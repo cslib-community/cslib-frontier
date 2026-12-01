@@ -44,7 +44,7 @@ theorem exists_runFrom_counterGate_bounded {p q r m : ℕ} (M : MultiTapeTM k Bo
     let context : Context := ⟨w.length, b, σ, i.val, m, chunk.val, r * m⟩
     let params := QueryGate.gateParams (s := 2 ^ m) context x
     ∃ T z, (machine M e).runFrom w (initial params) T =
-        .inl (params, (2 ^ m) ^ ((k * 3 + 1) * r), z) ∧
+        .inl ⟨params, (2 ^ m) ^ ((k * 3 + 1) * r), z⟩ ∧
       (z : ZMod p) = Packed.counterGateExtension (by positivity : 0 < 2 ^ m)
         (Packed.packBits hb) (Packed.unpackBits hb) f x chunk ∧
       (machine M e).halted ((machine M e).runFrom w (initial params) T) = true ∧
@@ -57,7 +57,7 @@ theorem exists_runFrom_counterGate_bounded {p q r m : ℕ} (M : MultiTapeTM k Bo
   let params := QueryGate.gateParams (s := 2 ^ m) context x
   let table := QueryGate.gateTable (by positivity : 0 < 2 ^ m)
     (Packed.packBits hb) (Packed.unpackBits hb) f chunk
-  have hsupplier : ∀ j < params.2.2.2, ∃ T,
+  have hsupplier : ∀ j < params.limit, ∃ T,
       (∀ t < T, (SupplierChunk.machine M e).halted ((SupplierChunk.machine M e).runFrom w
         (start e (QueryGate.sumState params table j)) t) = false) ∧
       (SupplierChunk.machine M e).halted ((SupplierChunk.machine M e).runFrom w
@@ -75,19 +75,19 @@ theorem exists_runFrom_counterGate_bounded {p q r m : ℕ} (M : MultiTapeTM k Bo
   obtain ⟨T, hrun, hsize⟩ := QueryGate.exists_runFrom_sumState_encoding_le
     encContext (SupplierChunk.encState (k := k) (Q := Q)) params (SupplierChunk.machine M e)
     (start e) (SupplierChunk.answer M e) w table (calleeSpace k s Q context) hp hsupplier
-    params.2.2.2 le_rfl
-  have hfinal : QueryGate.sumState params table params.2.2.2 =
-      (params, params.2.2.2,
-        interpolateGrid p (2 ^ m) ((k * 3 + 1) * r) table params.2.2.1) :=
-    Prod.ext rfl (Prod.ext (QueryGate.sumState_counter params table params.2.2.2) rfl)
+    params.limit le_rfl
+  have hfinal : QueryGate.sumState params table params.limit =
+      ⟨params, params.limit,
+        interpolateGrid p (2 ^ m) ((k * 3 + 1) * r) table params.point⟩ :=
+    QueryGate.State.ext rfl (QueryGate.sumState_counter params table params.limit) rfl
   have hactual : (machine M e).runFrom w (initial params) T =
-      .inl (params, params.2.2.2,
-        interpolateGrid p (2 ^ m) ((k * 3 + 1) * r) table params.2.2.1) := by
+      .inl ⟨params, params.limit,
+        interpolateGrid p (2 ^ m) ((k * 3 + 1) * r) table params.point⟩ := by
     rw [machine_runFrom_eq_params M e params w (initial params) T]
     simpa only [initial, hfinal] using hrun
   refine ⟨T, _, hactual, rfl, ?_, fun t ht => ?_⟩
   · rw [hactual]
-    change decide (params.2.2.2 ≤ params.2.2.2) = true
+    change decide (params.limit ≤ params.limit) = true
     simp
   · rw [machine_runFrom_eq_params M e params w (initial params) t]
     exact hsize t ht
@@ -105,7 +105,7 @@ theorem exists_runFrom_gateExtension_bounded {p q r m : ℕ} [Fact p.Prime]
     let context : Context := ⟨w.length, b, σ, i.val, m, chunk.val, r * m⟩
     let params := QueryGate.gateParams (s := 2 ^ m) context x
     ∃ T z, (machine M e).runFrom w (initial params) T =
-        .inl (params, (2 ^ m) ^ ((k * 3 + 1) * r), z) ∧
+        .inl ⟨params, (2 ^ m) ^ ((k * 3 + 1) * r), z⟩ ∧
       (z : ZMod p) = Packed.gateExtension h (Packed.packBits hb) (Packed.unpackBits hb)
         f x chunk ∧
       (machine M e).halted ((machine M e).runFrom w (initial params) T) = true ∧

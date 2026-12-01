@@ -561,20 +561,20 @@ abbrev ListReplaceState (Value : Type u) := ℕ × (Bool × Value)
 /-- Once replacement is complete, the stream emits each remaining element unchanged. -/
 theorem streamEmit_listReplace_done (encValue : Value ↪ List Bool)
     (remaining : ℕ) (replacement : Value) (list : List Value) :
-    streamEmit listReplaceNext (fun input => frame (encValue (listReplaceEmit input)))
+    streamEmit listReplaceNext (fun input => delimit (encValue (listReplaceEmit input)))
       (remaining, true, replacement) list = encList encValue list := by
   induction list with
   | nil => rfl
   | cons element list ih =>
       rw [streamEmit]
-      change frame (encValue element) ++
+      change delimit (encValue element) ++
           streamEmit listReplaceNext _ (remaining, true, replacement) list = _
       rw [ih, encList_cons]
 
 /-- The replacement stream agrees with `List.modify`; an out-of-range index changes nothing. -/
 theorem streamEmit_listReplace (encValue : Value ↪ List Bool) (replacement : Value) :
     ∀ (index : ℕ) (list : List Value),
-      streamEmit listReplaceNext (fun input => frame (encValue (listReplaceEmit input)))
+      streamEmit listReplaceNext (fun input => delimit (encValue (listReplaceEmit input)))
           (index, false, replacement) list =
         encList encValue (list.modify index fun _ => replacement) := by
   intro index list
@@ -584,13 +584,13 @@ theorem streamEmit_listReplace (encValue : Value ↪ List Bool) (replacement : V
       cases index with
       | zero =>
           rw [streamEmit]
-          change frame (encValue replacement) ++
+          change delimit (encValue replacement) ++
               streamEmit listReplaceNext _ (0, true, replacement) list =
             encList encValue (replacement :: list)
           rw [streamEmit_listReplace_done, encList_cons]
       | succ index =>
           rw [streamEmit]
-          change frame (encValue element) ++
+          change delimit (encValue element) ++
               streamEmit listReplaceNext _ (index, false, replacement) list =
             encList encValue (element :: list.modify index fun _ => replacement)
           rw [ih index, encList_cons]
@@ -681,12 +681,12 @@ theorem streamEmit_listReplace (encValue : Value ↪ List Bool) (replacement : V
     cases done with
     | false =>
         change encList encValue (list.modify index fun _ => replacement) =
-          streamEmit listReplaceNext (fun input => frame (encValue (listReplaceEmit input)))
+          streamEmit listReplaceNext (fun input => delimit (encValue (listReplaceEmit input)))
             (index, false, replacement) list ++ []
         rw [streamEmit_listReplace, List.append_nil]
     | true =>
         change encList encValue list =
-          streamEmit listReplaceNext (fun input => frame (encValue (listReplaceEmit input)))
+          streamEmit listReplaceNext (fun input => delimit (encValue (listReplaceEmit input)))
             (index, true, replacement) list ++ []
         rw [streamEmit_listReplace_done, List.append_nil]
   · intro input j hj

@@ -129,8 +129,8 @@ private theorem outputBound_access {φ : CNF ℕ} (sites : List Point) {p q a : 
 
 private theorem lastLiteral_bounds {φ : CNF ℕ} {o : Occurrence ℕ}
     (ho : o ∈ Cslib.Logic.PL.occurrences φ) (sites : List Point) :
-    OutputBound φ (variablePosition (lastLiteral sites (occurrencePath φ o) o.lit.2).1.1) ∧
-      ∀ a ∈ (lastLiteral sites (occurrencePath φ o) o.lit.2).2, OutputBound φ a := by
+    OutputBound φ (variablePosition (lastLiteral sites (occurrencePath φ o) o.lit.2).lit.1) ∧
+      ∀ a ∈ (lastLiteral sites (occurrencePath φ o) o.lit.2).route, OutputBound φ a := by
   let r := occurrencePath φ o
   have hlen : 2 ≤ r.length := PlanarCompile.occurrencePath_length_ge_two ho
   have hp : CellBound φ (r.getD (r.length - 2) (0, 0)) :=
@@ -152,9 +152,9 @@ private theorem lastLiteral_bounds {φ : CNF ℕ} {o : Occurrence ℕ}
     · exact outputBound_variable hp
 
 private def ClauseBound (φ : CNF ℕ) (pc : PlacedClause) : Prop :=
-  OutputBound φ pc.2.1 ∧
-    (∀ l ∈ pc.1, OutputBound φ (variablePosition l.1)) ∧
-      ∀ r ∈ pc.2.2, ∀ a ∈ r, OutputBound φ a
+  OutputBound φ pc.position ∧
+    (∀ l ∈ pc.clause, OutputBound φ (variablePosition l.1)) ∧
+      ∀ r ∈ pc.routes, ∀ a ∈ r, OutputBound φ a
 
 
 private theorem originalClauses_bounds (φ : CNF ℕ) (sites : List Point) :
@@ -288,7 +288,7 @@ theorem positions_length_le (φ : CNF ℕ) :
   omega
 
 private theorem original_route_count (φ : CNF ℕ) (sites : List Point) :
-    ((originalClauses φ sites).map fun c => c.2.2.length).sum = φ.vars.length := by
+    ((originalClauses φ sites).map fun c => c.routes.length).sum = φ.vars.length := by
   rw [CNF.length_vars]
   simp only [originalClauses, List.map_map, Function.comp_def, List.length_map,
     List.length_zipIdx]
@@ -297,10 +297,10 @@ private theorem original_route_count (φ : CNF ℕ) (sites : List Point) :
 
 private theorem original_route_cost (φ : CNF ℕ) (sites : List Point) (cost : Route → ℕ)
     (k : ℕ) (h : ∀ o ∈ Cslib.Logic.PL.occurrences φ,
-      cost (lastLiteral sites (occurrencePath φ o) o.lit.2).2 = k) :
-    ((originalClauses φ sites).map fun c => (c.2.2.map cost).sum).sum = k * φ.vars.length := by
-  have hm : (originalClauses φ sites).map (fun c => (c.2.2.map cost).sum) =
-      (originalClauses φ sites).map (fun c => k * c.2.2.length) :=
+      cost (lastLiteral sites (occurrencePath φ o) o.lit.2).route = k) :
+    ((originalClauses φ sites).map fun c => (c.routes.map cost).sum).sum = k * φ.vars.length := by
+  have hm : (originalClauses φ sites).map (fun c => (c.routes.map cost).sum) =
+      (originalClauses φ sites).map (fun c => k * c.routes.length) :=
     List.map_congr_left fun c hc => by
       rw [List.map_congr_left (g := fun _ => k) fun r hr => by
         obtain ⟨_, _, _, ho, rfl⟩ := (exists_occurrence_of_mem_originalClauses hc).2 r hr
@@ -310,11 +310,11 @@ private theorem original_route_cost (φ : CNF ℕ) (sites : List Point) (cost : 
 
 private theorem total_route_cost (φ : CNF ℕ) (cost : Route → ℕ)
     (source ordinary crossing seam : ℕ)
-    (hs : ((originalClauses φ (crossingSites φ)).map fun c => (c.2.2.map cost).sum).sum =
+    (hs : ((originalClauses φ (crossingSites φ)).map fun c => (c.routes.map cost).sum).sum =
       source * φ.vars.length)
-    (ho : ∀ p, ((ordinaryClauses p).map fun c => (c.2.2.map cost).sum).sum = ordinary)
-    (hc : ∀ p, ((crossingClauses p).map fun c => (c.2.2.map cost).sum).sum = crossing)
-    (hl : ∀ r, ((links (crossingSites φ) r).map fun c => (c.2.2.map cost).sum).sum =
+    (ho : ∀ p, ((ordinaryClauses p).map fun c => (c.routes.map cost).sum).sum = ordinary)
+    (hc : ∀ p, ((crossingClauses p).map fun c => (c.routes.map cost).sum).sum = crossing)
+    (hl : ∀ r, ((links (crossingSites φ) r).map fun c => (c.routes.map cost).sum).sum =
       seam * (r.length - 2)) :
     ((routes φ).map cost).sum = source * φ.vars.length +
       ordinary * (ordinaryCells φ).length + crossing * (crossingSites φ).length +
@@ -332,19 +332,19 @@ private theorem links_stat (sites : List Point) (r : Route) (cost : PlacedClause
   ring
 
 private theorem ordinary_route_costs (p : Point) :
-    ((ordinaryClauses p).map fun c => c.2.2.length).sum = 16 ∧
+    ((ordinaryClauses p).map fun c => c.routes.length).sum = 16 ∧
       ((ordinaryClauses p).map fun c =>
-        (c.2.2.map fun r => r.consecutivePairs.length).sum).sum = 16 ∧
-      ((ordinaryClauses p).map fun c => (c.2.2.map wireLength).sum).sum = 800 := by
+        (c.routes.map fun r => r.consecutivePairs.length).sum).sum = 16 ∧
+      ((ordinaryClauses p).map fun c => (c.routes.map wireLength).sum).sum = 800 := by
   simp only [ordinaryClauses, List.map_map, Function.comp_def, List.length_map,
     consecutivePairs_length_translate, wireLength_translate]
   decide +kernel
 
 private theorem crossing_route_costs (p : Point) :
-    ((crossingClauses p).map fun c => c.2.2.length).sum = 162 ∧
+    ((crossingClauses p).map fun c => c.routes.length).sum = 162 ∧
       ((crossingClauses p).map fun c =>
-        (c.2.2.map fun r => r.consecutivePairs.length).sum).sum = 407 ∧
-      ((crossingClauses p).map fun c => (c.2.2.map wireLength).sum).sum = 2192 := by
+        (c.routes.map fun r => r.consecutivePairs.length).sum).sum = 407 ∧
+      ((crossingClauses p).map fun c => (c.routes.map wireLength).sum).sum = 2192 := by
   simp only [crossingClauses, List.map_map, Function.comp_def, List.length_map,
     consecutivePairs_length_translate, wireLength_translate]
   decide +kernel
@@ -356,7 +356,7 @@ private theorem access_wire_cost (sites : List Point) (p q : Point) (lane : Fin 
 
 private theorem lastLiteral_wire_cost (sites : List Point) (r : Route) (b : Bool)
     (h : Orthogonal.length (r.getD (r.length - 2) (0, 0)) (r.getLastD (0, 0)) = 1) :
-    wireLength (lastLiteral sites r b).2 = 150 := by
+    wireLength (lastLiteral sites r b).route = 150 := by
   dsimp only [lastLiteral]
   rw [finalRoute_eq_translate sites h, wireLength_translate]
   generalize side (r.getLastD (0, 0)) (r.getD (r.length - 2) (0, 0)) = s
@@ -369,7 +369,7 @@ theorem length_routes (φ : CNF ℕ) :
   have hs := original_route_cost φ (crossingSites φ) (fun _ => 1) 1 (fun _ _ => rfl)
   have ho (p : Point) := (ordinary_route_costs p).1
   have hc (p : Point) := (crossing_route_costs p).1
-  have hl (r : Route) := links_stat (crossingSites φ) r (fun c => c.2.2.length) 2
+  have hl (r : Route) := links_stat (crossingSites φ) r (fun c => c.routes.length) 2
     (by intro p q lane; by_cases h : lane = 0 <;> simp [link, h])
   have h := total_route_cost φ (fun _ => 1) 1 16 162 4 (by simpa using hs)
     (fun p => by simpa using ho p) (fun p => by simpa using hc p)
@@ -387,7 +387,7 @@ theorem drawingSegmentCount_eq (φ : CNF ℕ) :
   have ho (p : Point) := (ordinary_route_costs p).2.1
   have hc (p : Point) := (crossing_route_costs p).2.1
   have hl (r : Route) := links_stat (crossingSites φ) r
-    (fun c => (c.2.2.map fun r => r.consecutivePairs.length).sum) 2
+    (fun c => (c.routes.map fun r => r.consecutivePairs.length).sum) 2
     (by intro p q lane; by_cases h : lane = 0 <;> simp [link, h, access, List.consecutivePairs])
   exact total_route_cost φ _ 3 16 407 4 hs ho hc hl
 
@@ -401,7 +401,7 @@ theorem drawingWireLength_eq (φ : CNF ℕ) :
   have ho (p : Point) := (ordinary_route_costs p).2.2
   have hc (p : Point) := (crossing_route_costs p).2.2
   have hl (r : Route) := links_stat (crossingSites φ) r
-    (fun c => (c.2.2.map wireLength).sum) 40
+    (fun c => (c.routes.map wireLength).sum) 40
     (by intro p q lane; by_cases h : lane = 0 <;> simp [link, h, access_wire_cost])
   exact total_route_cost φ _ 150 800 2192 80 hs ho hc hl
 

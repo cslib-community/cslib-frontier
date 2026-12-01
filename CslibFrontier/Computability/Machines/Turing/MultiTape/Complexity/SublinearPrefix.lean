@@ -26,9 +26,9 @@ import Mathlib.Tactic.Ring
 /-!
 # Reading a prefix of a pair
 
-Projections of `encPair encA encBits (a, v) = frame (encA a) ++ v` whose bounds do not depend on the
-second component. `Turing.MultiTapeTM.ComputableInO.fst` and the linear list operations charge the
-whole input instead.
+Projections of `encPair encA encBits (a, v) = delimit (encA a) ++ v` whose bounds do not depend on
+the second component. `Turing.MultiTapeTM.ComputableInO.fst` and the linear list operations charge
+the whole input instead.
 
 ## Main results
 
@@ -53,20 +53,20 @@ theorem ComputableInO.fstAfterFrame {α β : Type} (encA : α ↪ List Bool) (en
     fun ⟨a, _⟩ => by dsimp only; omega⟩
   set u := encA a
   set v := encB b
-  have hr : frameValueReader.read frameValueReader.q₀ (frame u ++ v) =
-      (u, (frame u).length) := read_frameValueReader u v
-  have h₁ := (transformsTapesAt_appendRead frameValueReader (0 : Fin 2) (frame u ++ v)
-    ⟨1, by simp⟩ (by simp) []).wordsAt (p := 1) (p' := 1 + (frame u).length) (ws := fun _ => [])
+  have hr : frameValueReader.read frameValueReader.q₀ (delimit u ++ v) =
+      (u, (delimit u).length) := read_frameValueReader u v
+  have h₁ := (transformsTapesAt_appendRead frameValueReader (0 : Fin 2) (delimit u ++ v)
+    ⟨1, by simp⟩ (by simp) []).wordsAt (p := 1) (p' := 1 + (delimit u).length) (ws := fun _ => [])
     (ws' := Function.update (fun _ => []) 0 u) (e := [])
     (fun q hq => ⟨rfl, hq, rfl⟩) (fun _ _ _ _ _ hQ => by
       simpa only [Nat.sub_self, List.drop_zero, hr, List.nil_append] using hQ)
   have h₂ := ((transformsTapes_emitWord (Function.Embedding.refl (Fin (0 + 2))) true u).words
     (ws := Function.update (fun _ => []) 0 u) (ws' := Function.update (fun _ => []) 0 u) (e := u)
-    (fun _ => ⟨by simp, by simp⟩) (fun _ _ _ h => h)).freezeInput (frame u ++ v)
-    (1 + (frame u).length)
+    (fun _ => ⟨by simp, by simp⟩) (fun _ _ _ h => h)).freezeInput (delimit u ++ v)
+    (1 + (delimit u).length)
   obtain ⟨p', ws', _, hrun, ⟨_, _, _, rfl⟩, hspace⟩ := ((h₁.seq h₂).mono
     (t' := 30 * (u.length + 1)) (s' := 30 * (u.length + 1))
-    (by simp only [Nat.sub_self, List.drop_zero, hr, length_frame]; simp; omega)
+    (by simp only [Nat.sub_self, List.drop_zero, hr, length_delimit]; simp; omega)
     (by simp only [Nat.sub_self, List.drop_zero, hr]; simp; omega)) _ ⟨1, by simp⟩ _ []
     ⟨rfl, rfl, rfl⟩
   obtain ⟨rp, h0, h1, h2, h3⟩ := (exists_runPath_iff_runFrom rfl).mpr
@@ -93,7 +93,7 @@ private instance : Finite CopyAfterFrameState :=
     match o with | none => .copy | some true => .skipMarker | some false => .skipBit)
     fun q => by cases q; exacts [⟨some true, rfl⟩, ⟨some false, rfl⟩, ⟨none, rfl⟩]
 
-/-- One-work-tape machine that skips `frame u` on the input tape, then copies as many bits as the
+/-- One-work-tape machine that skips `delimit u` on the input tape, then copies as many bits as the
 unary length `L` stored on work tape `0` (stopping early at end-of-input if `v.length < L`). -/
 private noncomputable def copyLenAfterFrameTM : MultiTapeTM 1 Bool CopyAfterFrameState :=
   MultiTapeTM.ofTr .skipMarker fun q inp work =>
@@ -132,7 +132,7 @@ private def copyCfg (input : List Bool) (st : Option CopyAfterFrameState)
   ⟨st, pos, fun _ => tapeOfList w, fun _ => wp, o⟩
 
 private theorem runFrom_copyLenAfterFrame_skip (u rest w Lword : List Bool) (i : ℕ)
-    (hw : w.drop i = frame u ++ rest) (hi : i + 2 * u.length + 2 < w.length + 2) (o : List Bool) :
+    (hw : w.drop i = delimit u ++ rest) (hi : i + 2 * u.length + 2 < w.length + 2) (o : List Bool) :
     copyLenAfterFrameTM.runFrom
       (copyCfg w (some .skipMarker) ⟨i + 1, by omega⟩ Lword 0 o) (2 * u.length + 1) =
       copyCfg w (some .copy) ⟨i + 2 * u.length + 2, hi⟩ Lword 0 o := by
@@ -146,7 +146,7 @@ private theorem runFrom_copyLenAfterFrame_skip (u rest w Lword : List Bool) (i :
     exact hs
   | cons b u ih =>
     simp only [List.length_cons] at hi
-    rw [frame_cons] at hw
+    rw [delimit_cons] at hw
     have h0 := symbol_of_drop hw (copyCfg w (some .skipMarker) ⟨i + 1, by omega⟩ Lword 0 o) rfl
     have h1 := symbol_of_drop h0.2 (copyCfg w (some .skipBit) ⟨i + 2, by omega⟩ Lword 0 o) rfl
     have hs0 : copyLenAfterFrameTM.step (copyCfg w (some .skipMarker) ⟨i + 1, by omega⟩ Lword 0 o) =
@@ -224,30 +224,30 @@ private theorem runFrom_copyLenAfterFrame_copy (w : List Bool) (L : ℕ) :
         simp [runFrom_one, hstep]⟩
 
 private theorem exists_runPath_copyLenAfterFrame (u v : List Bool) (L : ℕ) :
-    ∃ p : copyLenAfterFrameTM.RunPath (frame u ++ v),
-      p.head = wordsCfg (frame u ++ v) (some copyLenAfterFrameTM.q₀)
+    ∃ p : copyLenAfterFrameTM.RunPath (delimit u ++ v),
+      p.head = wordsCfg (delimit u ++ v) (some copyLenAfterFrameTM.q₀)
         (fun _ => List.replicate L true) [] ∧
       p.last.Halted ∧ p.last.output = v.take L ∧
       p.time ≤ 2 * u.length + L + 2 ∧ p.space ≤ 2 * u.length + L + 3 := by
-  have hskip := runFrom_copyLenAfterFrame_skip u v (frame u ++ v) (List.replicate L true) 0
+  have hskip := runFrom_copyLenAfterFrame_skip u v (delimit u ++ v) (List.replicate L true) 0
     (by simp) (by simp; omega) []
-  obtain ⟨t, ht, pos, wp, hcopy⟩ := runFrom_copyLenAfterFrame_copy (frame u ++ v) L L
+  obtain ⟨t, ht, pos, wp, hcopy⟩ := runFrom_copyLenAfterFrame_copy (delimit u ++ v) L L
     (2 * u.length + 1) 0 (by simp) (by omega) []
   have hcomb : copyLenAfterFrameTM.runFrom
-      (wordsCfg (frame u ++ v) (some copyLenAfterFrameTM.q₀)
+      (wordsCfg (delimit u ++ v) (some copyLenAfterFrameTM.q₀)
         (fun _ => List.replicate L true) []) (2 * u.length + 1 + t) =
-      copyCfg (frame u ++ v) none pos (List.replicate L true) wp (v.take L) := by
-    have hhead_eq : wordsCfg (frame u ++ v) (some copyLenAfterFrameTM.q₀)
+      copyCfg (delimit u ++ v) none pos (List.replicate L true) wp (v.take L) := by
+    have hhead_eq : wordsCfg (delimit u ++ v) (some copyLenAfterFrameTM.q₀)
         (fun _ => List.replicate L true) [] =
-        copyCfg (frame u ++ v) (some .skipMarker) ⟨0 + 1, by simp⟩
+        copyCfg (delimit u ++ v) (some .skipMarker) ⟨0 + 1, by simp⟩
           (List.replicate L true) 0 [] := by
       tm_step [copyCfg, copyLenAfterFrameTM]
     rw [hhead_eq, runFrom_add, hskip]
-    have hdrop : (frame u ++ v).drop (2 * u.length + 1) = v := by
-      rw [← length_frame u, List.drop_left]
+    have hdrop : (delimit u ++ v).drop (2 * u.length + 1) = v := by
+      rw [← length_delimit u, List.drop_left]
     simpa [hdrop] using hcopy
   let p := MultiTapeNTM.RunPath.ofDeterministic copyLenAfterFrameTM
-    (wordsCfg (frame u ++ v) (some copyLenAfterFrameTM.q₀)
+    (wordsCfg (delimit u ++ v) (some copyLenAfterFrameTM.q₀)
       (fun _ => List.replicate L true) []) (2 * u.length + 1 + t)
   refine ⟨p, rfl, ?_, ?_, by change 2 * u.length + 1 + t ≤ _; omega, ?_⟩
   · change (copyLenAfterFrameTM.runFrom _ (2 * u.length + 1 + t)).Halted
@@ -280,7 +280,7 @@ theorem ComputableInO.takeAfterFrame {α : Type} {encA : α ↪ List Bool}
     set u := encA a
     have hphase1 := (htmL (a, v)).outputToWord
     obtain ⟨ws₁, em₁, ⟨hws₁, hem₁⟩, p₀, hp₀_head, hp₀_last, hp₀_time, hp₀_space⟩ :=
-      hphase1 (frame u ++ v) (fun _ => []) [] ⟨rfl, rfl⟩
+      hphase1 (delimit u ++ v) (fun _ => []) [] ⟨rfl, rfl⟩
     subst hws₁; subst hem₁
     obtain ⟨p₁, hp₁_head, hp₁_halt, hp₁_out, hp₁_time, hp₁_space⟩ :=
       exists_runPath_copyLenAfterFrame u v (L a)
@@ -299,7 +299,7 @@ theorem ComputableInO.takeAfterFrame {α : Type} {encA : α ↪ List Bool}
     have hp₀_halt : p₀.last.Halted := by rw [hp₀_last]; rfl
     obtain ⟨q, hq_head, hq_last, hq_time, hq_space, -⟩ :=
       exists_runPath_seq (p₀ := p₀) (p₁ := p₁_ext) hp₀_halt hp₁_ext_head
-    have hq_init : q.head = tm.initCfg (frame u ++ v) := by
+    have hq_init : q.head = tm.initCfg (delimit u ++ v) := by
       rw [hq_head, hp₀_head]
       simp only [Cfg.mapState, handOver, wordsCfg, MultiTapeNTM.initCfg, tapeOfList_nil,
         tm, MultiTapeTM.seq, MultiTapeTM.combine, MultiTapeTM.outputToWord]
@@ -334,11 +334,11 @@ theorem ComputableInO.takeAfterFrame {α : Type} {encA : α ↪ List Bool}
         Nat.le_mul_of_pos_right (2 * k) (by omega)
       have hCeq := hC (u.length + S_L a + 1)
       omega
-    have hq_run : tm.runFrom (tm.initCfg (frame u ++ v)) q.time = q.last := by
+    have hq_run : tm.runFrom (tm.initCfg (delimit u ++ v)) q.time = q.last := by
       rw [← hq_init]; exact (runPath_last_eq_runFrom q).symm
     refine ⟨⟨q.time, by rw [hq_run]; exact hq_halt, by rw [hq_run]; exact hq_out⟩, ?_, ?_⟩
     · refine runsInTime_iff_halted.mpr ?_
-      have hrunT : tm.runFrom (tm.initCfg (frame u ++ v))
+      have hrunT : tm.runFrom (tm.initCfg (delimit u ++ v))
           (C * (u.length + T_L a + 1)) = q.last := by
         rw [← hq_init]; exact runFrom_eq_of_runPath hq_halt hT_le
       rw [hrunT]; exact hq_halt

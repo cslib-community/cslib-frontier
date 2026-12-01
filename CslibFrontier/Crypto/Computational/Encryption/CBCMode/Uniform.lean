@@ -540,7 +540,7 @@ private theorem isOraclePPTOn_cbcBodyQueries :
       obtain ⟨c, hc, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
       obtain ⟨reply, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hc
       have htailLen : (encList encBits blocks.tail).length ≤ (encList encBits blocks).length :=
-        ((List.tail_sublist blocks).flatMap (frame ∘ encBits)).length_le
+        ((List.tail_sublist blocks).flatMap (delimit ∘ encBits)).length_le
       have htake := List.length_take_le a.1 reply
       simp only [EState, length_encPair, encBits_apply, List.length_append]
       omega)

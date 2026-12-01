@@ -212,9 +212,9 @@ theorem exists_index_le_two_pow_levinStage_isSome {enc : α ↪ List Bool}
         max (i₀ + 1) T ≤ K →
         (levinStage enc V a K).isSome = true := by
   let d : Desc := desc eS eBit M
-  let i₀ : ℕ := Ladner.index (frame (eDesc d))
+  let i₀ : ℕ := Ladner.index (delimit (eDesc d))
   refine ⟨i₀, ?_, fun a T K hhalt hv hK => ?_⟩
-  · simpa only [i₀, length_frame] using Ladner.index_add_two_le (frame (eDesc d))
+  · simpa only [i₀, length_delimit] using Ladner.index_add_two_le (delimit (eDesc d))
   · refine isSome_levinStage_iff.mpr ⟨i₀, by omega, _, ?_, hv⟩
     simpa only [i₀, Ladner.word_index, undelimit_delimit, decodeDesc_eDesc] using
       runWord_desc_of_halted eS M hhalt (by omega)

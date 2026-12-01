@@ -73,7 +73,7 @@ theorem ComputableInTimeAndSpace.streamFold_pair_list {α σ β γ : Type}
       Nat.mul_le_mul_left _ (hpow_le (by omega))⟩
   obtain ⟨c, hc⟩ := ComputableTidilyInTimeAndSpace.streamFold_pair_sum
     (g := g) (encOut := encList encB) (encF := encUnit)
-    frameValueReader (fun a => frame (encA a)) (fun a => frame_ne_nil (encA a))
+    frameValueReader (fun a => delimit (encA a)) (fun a => delimit_ne_nil (encA a))
     (fun a rest => read_frameValueReader (encA a) rest)
     init elems
     (fun x => by rw [hL x, encPair_apply]; rfl)

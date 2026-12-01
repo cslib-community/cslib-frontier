@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Strategic.Basic
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Geometry.Convex.ConvexSpace.Defs
+import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.BigOperators.Finsupp.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -128,22 +129,15 @@ theorem sum_productWeight_mul_apply {p : ∀ i, S i → ℝ} {i : ι}
 /-- The **product distribution** of the mixed strategies `p i`, as a finitely supported
 distribution on profiles. -/
 noncomputable def productDist {p : ∀ i, S i → ℝ} (hp0 : ∀ i a, 0 ≤ p i a)
-    (hp1 : ∀ i, ∑ a, p i a = 1) : Convexity.StdSimplex ℝ (∀ i, S i) where
-  weights := Finsupp.equivFunOnFinite.symm (productWeight p)
-  nonneg s := by
-    simp only [Finsupp.coe_zero, Pi.zero_apply, Finsupp.coe_equivFunOnFinite_symm]
-    exact productWeight_nonneg hp0 s
-  total := by
-    rw [Finsupp.sum_fintype _ _ fun _ => rfl]
-    simp only [Finsupp.coe_equivFunOnFinite_symm]
-    exact sum_productWeight hp1
+    (hp1 : ∀ i, ∑ a, p i a = 1) : Convexity.StdSimplex ℝ (∀ i, S i) :=
+  .ofFintype (productWeight p) (productWeight_nonneg hp0) (sum_productWeight hp1)
 
 /-- Expectations under the product distribution are sums over all profiles. -/
 theorem productDist_sum {p : ∀ i, S i → ℝ} (hp0 : ∀ i a, 0 ≤ p i a) (hp1 : ∀ i, ∑ a, p i a = 1)
     (f : (∀ i, S i) → ℝ) :
     (productDist hp0 hp1).weights.sum (fun s w => w * f s) = ∑ s, productWeight p s * f s := by
   rw [Finsupp.sum_fintype _ _ fun _ => zero_mul _]
-  simp only [productDist, Finsupp.coe_equivFunOnFinite_symm]
+  simp only [productDist, Convexity.StdSimplex.weights_ofFintype]
 
 /-- Resampling coordinate `i` from `p i` preserves the product distribution: if `p i` has total
 mass `1`, then `∑ a, p i a * E_{s ∼ p}[f (update s i a)] = E_{s ∼ p}[f s]`. The proof is the

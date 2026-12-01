@@ -509,6 +509,30 @@ private theorem scaleActivePrices_pos [DecidableEq G] {p : G → ℝ} (hp : ∀ 
   · exact mul_pos hx (hp g)
   · exact hp g
 
+private theorem le_scaleActivePrices [DecidableEq G] {p : G → ℝ} (hp : ∀ g, 0 < p g)
+    (J : Finset G) {x : ℝ} (hx : 1 ≤ x) (g : G) :
+    p g ≤ scaleActivePrices p J x g := by
+  dsimp only [scaleActivePrices]
+  split_ifs
+  · nlinarith [hp g]
+  · exact le_rfl
+
+/-- Scaling the goods in `J` by `x` scales the value of `S ∩ J` and keeps that of `S \ J`. -/
+private theorem goodValue_scaleActivePrices [DecidableEq G] (M : LinearFisherMarket I G)
+    (p : G → ℝ) (J S : Finset G) (x : ℝ) :
+    M.goodValue (scaleActivePrices p J x) S =
+      x * M.goodValue p (S ∩ J) + M.goodValue p (S \ J) := by
+  rw [goodValue, ← Finset.sum_inter_add_sum_sdiff S J, goodValue, goodValue, Finset.mul_sum]
+  congr 1 <;> refine Finset.sum_congr rfl fun g hg => ?_
+  · simp only [scaleActivePrices, (Finset.mem_inter.1 hg).2, ↓reduceIte]; ring
+  · simp only [scaleActivePrices, (Finset.mem_sdiff.1 hg).2, ↓reduceIte]
+
+private theorem goodValue_scaleActivePrices_of_subset [DecidableEq G]
+    (M : LinearFisherMarket I G) (p : G → ℝ) {J S : Finset G} (hS : S ⊆ J) (x : ℝ) :
+    M.goodValue (scaleActivePrices p J x) S = x * M.goodValue p S := by
+  rw [goodValue_scaleActivePrices, Finset.inter_eq_left.2 hS, Finset.sdiff_eq_empty_iff_subset.2 hS]
+  simp [goodValue]
+
 /-- Active goods `J = {g | ∃ i ∈ H, M.IsEqualityEdge p i g}` desired by buyers in `H`
 ([Vazirani2007], Section 5.8, p. 116). -/
 noncomputable def activeGoods [Fintype G] (M : LinearFisherMarket I G) (p : G → ℝ)
@@ -522,6 +546,16 @@ theorem mem_activeGoods [Fintype G] {M : LinearFisherMarket I G} {p : G → ℝ}
     g ∈ M.activeGoods p H ↔ ∃ i ∈ H, M.IsEqualityEdge p i g := by
   classical
   simp [activeGoods]
+
+/-- Every buyer has an equality edge, so a nonempty `H` has a nonempty set of active goods. -/
+private theorem activeGoods_nonempty [Fintype G] {M : LinearFisherMarket I G} (p : G → ℝ)
+    (hbuyer : ∀ i, ∃ g, 0 < M.utility i g) {H : Finset I} (hH : H.Nonempty) :
+    (M.activeGoods p H).Nonempty := by
+  obtain ⟨i₀, hi₀⟩ := hH
+  obtain ⟨g₀, -⟩ := hbuyer i₀
+  have : Nonempty G := ⟨g₀⟩
+  obtain ⟨g, hE⟩ := exists_isEqualityEdge M p i₀
+  exact ⟨g, mem_activeGoods.2 ⟨i₀, hi₀, hE⟩⟩
 
 /-- Submarket restricting buyer budgets to `H` (zeroing budgets outside `H`) while keeping supplies
 and utilities unchanged, allowing `findTightSetProgram` to run directly on `(J, H)` for Event 1
@@ -561,6 +595,29 @@ private theorem activeMarket_buyerNeighborhood [Fintype I] (M : LinearFisherMark
 private theorem activeMarket_goodValue (M : LinearFisherMarket I G) (H : Finset I)
     (p : G → ℝ) (S : Finset G) :
     (M.activeMarket H).goodValue p S = M.goodValue p S := rfl
+
+/-- `minTightRatio_mul_goodValue_le` on the active market `(J, H)`, restated in `M`. -/
+private theorem active_minTightRatio_mul_goodValue_le [Fintype I] [DecidableEq I]
+    {M : LinearFisherMarket I G} {p : G → ℝ} (hp : ∀ g, 0 < p g) (hsup_pos : ∀ g, 0 < M.supply g)
+    {H : Finset I} {J : Finset G} (hJ : J.Nonempty) {S : Finset G} (hS : S ⊆ J) :
+    (M.activeMarket H).minTightRatio p J hJ * M.goodValue p S ≤
+      M.budgetSum (M.buyerNeighborhood p S ∩ H) := by
+  have h := minTightRatio_mul_goodValue_le (M := M.activeMarket H) hJ
+    (fun g _ => mul_pos (hp g) (hsup_pos g)) hS
+  rwa [activeMarket_goodValue, activeMarket_buyerNeighborhood, activeMarket_budgetSum] at h
+
+/-- `tightSetAtMinRatio_spec` on the active market `(J, H)`, restated in `M`. -/
+private theorem active_tightSetAtMinRatio_spec [Fintype I] [DecidableEq I] [DecidableEq G]
+    {M : LinearFisherMarket I G} {p : G → ℝ} (hp : ∀ g, 0 < p g) (hsup_pos : ∀ g, 0 < M.supply g)
+    {H : Finset I} {J : Finset G} (hJ : J.Nonempty) :
+    let S := (M.activeMarket H).tightSetAtMinRatio p J hJ
+    S ⊆ J ∧ S.Nonempty ∧
+      (M.activeMarket H).minTightRatio p J hJ * M.goodValue p S =
+        M.budgetSum (M.buyerNeighborhood p S ∩ H) := by
+  obtain ⟨hsub, hne, htight, -⟩ := tightSetAtMinRatio_spec (M := M.activeMarket H) (p := p) hJ
+    (fun g _ => mul_pos (hp g) (hsup_pos g))
+  rw [activeMarket_goodValue, activeMarket_buyerNeighborhood, activeMarket_budgetSum] at htight
+  exact ⟨hsub, hne, htight⟩
 
 /-- Candidate `(buyer, good)` pairs for Event 2: active buyer `i ∈ H`, inactive good `g ∉ J`, and
 strictly positive utility `0 < M.utility i g`. -/
@@ -681,6 +738,16 @@ theorem le_event2Ratio_iff [Fintype G] [DecidableEq G] {M : LinearFisherMarket I
       rw [bangPerBuck_eq, ← mul_div_assoc, div_le_iff₀ (hp ig.2)] at hmax
       exact (le_div_iff₀ hu).2 hmax
 
+private theorem bangPerBuck_scaleActivePrices_of_mem [DecidableEq G] (M : LinearFisherMarket I G)
+    (p : G → ℝ) {J : Finset G} (x : ℝ) (i : I) {g : G} (hg : g ∈ J) :
+    M.bangPerBuck (scaleActivePrices p J x) i g = M.bangPerBuck p i g / x := by
+  simp only [bangPerBuck_eq, scaleActivePrices, hg, ↓reduceIte, div_mul_eq_div_div_swap]
+
+private theorem bangPerBuck_scaleActivePrices_of_notMem [DecidableEq G]
+    (M : LinearFisherMarket I G) (p : G → ℝ) {J : Finset G} (x : ℝ) (i : I) {g : G} (hg : g ∉ J) :
+    M.bangPerBuck (scaleActivePrices p J x) i g = M.bangPerBuck p i g := by
+  simp only [bangPerBuck_eq, scaleActivePrices, hg, ↓reduceIte]
+
 /-- Equality-edge characterization for active buyers `i ∈ H` when scaling `J = M.activeGoods p H`
 by `1 ≤ x` not exceeding `event2Ratio`. -/
 private theorem active_buyer_equalityEdge_scale [Fintype G] [DecidableEq G]
@@ -701,10 +768,7 @@ private theorem active_buyer_equalityEdge_scale [Fintype G] [DecidableEq G]
   have hbb_le : ∀ g : G, M.bangPerBuck p' i g ≤ maxBangPerBuck M p i / x := by
     intro g
     by_cases hgJ : g ∈ J
-    · have hEq : M.bangPerBuck p' i g = M.bangPerBuck p i g / x := by
-        simp only [bangPerBuck_eq, p', scaleActivePrices, hgJ, ↓reduceIte]
-        rw [div_mul_eq_div_div_swap]
-      rw [hEq]
+    · rw [bangPerBuck_scaleActivePrices_of_mem M p x i hgJ]
       exact div_le_div_of_nonneg_right (bangPerBuck_le_maxBangPerBuck i g) hx_pos.le
     · simp only [bangPerBuck_eq, p', scaleActivePrices, hgJ, ↓reduceIte]
       rcases (M.utility_nonneg i g).eq_or_lt with hu0 | hu_pos
@@ -720,8 +784,7 @@ private theorem active_buyer_equalityEdge_scale [Fintype G] [DecidableEq G]
     obtain ⟨g₀, hE₀⟩ := exists_isEqualityEdge M p i
     have hg₀J : g₀ ∈ J := mem_activeGoods.2 ⟨i, hi, hE₀⟩
     refine ⟨g₀, ?_⟩
-    simp only [bangPerBuck_eq, p', scaleActivePrices, hg₀J, ↓reduceIte]
-    rw [div_mul_eq_div_div_swap, ← bangPerBuck_eq,
+    rw [bangPerBuck_scaleActivePrices_of_mem M p x i hg₀J,
       (isEqualityEdge_iff_eq_maxBangPerBuck i g₀).1 hE₀]
   have hmax_eq : maxBangPerBuck M p' i = maxBangPerBuck M p i / x := by
     obtain ⟨g₀, hg₀⟩ := hex_att
@@ -731,11 +794,35 @@ private theorem active_buyer_equalityEdge_scale [Fintype G] [DecidableEq G]
     rw [hdef]
     exact Finset.sup'_le hG _ fun g _ => hbb_le g
   refine ⟨hmax_eq, fun g hgJ => ?_⟩
-  rw [isEqualityEdge_iff_eq_maxBangPerBuck, isEqualityEdge_iff_eq_maxBangPerBuck, hmax_eq]
-  have hEq : M.bangPerBuck p' i g = M.bangPerBuck p i g / x := by
-    simp only [bangPerBuck_eq, p', scaleActivePrices, hgJ, ↓reduceIte]
-    rw [div_mul_eq_div_div_swap]
-  rw [hEq, div_left_inj₀ hx_pos.ne']
+  rw [isEqualityEdge_iff_eq_maxBangPerBuck, isEqualityEdge_iff_eq_maxBangPerBuck, hmax_eq,
+    bangPerBuck_scaleActivePrices_of_mem M p x i hgJ, div_left_inj₀ hx_pos.ne']
+
+/-- At the Event-2 ratio `x2`, some active buyer `i ∈ H` gains an equality edge to a good outside
+`J = M.activeGoods p H`. -/
+private theorem exists_equalityEdge_of_event2Ratio [Fintype G] [DecidableEq G]
+    {M : LinearFisherMarket I G} {p : G → ℝ} (hp : ∀ g, 0 < p g)
+    (hbuyer : ∀ i, ∃ g, 0 < M.utility i g) {H : Finset I} {x2 : ℝ}
+    (hratio : M.event2Ratio p H (M.activeGoods p H) = some x2) :
+    ∃ i ∈ H, ∃ g ∉ M.activeGoods p H,
+      M.IsEqualityEdge (scaleActivePrices p (M.activeGoods p H) x2) i g := by
+  have hx2_gt1 : 1 < x2 := one_lt_event2Ratio hp hratio
+  have hx2_le : ∀ r, M.event2Ratio p H (M.activeGoods p H) = some r → x2 ≤ r := fun r hr =>
+    (Option.some.inj (hratio.symm.trans hr)).le
+  unfold event2Ratio at hratio
+  split_ifs at hratio with hne
+  injection hratio with hx2_eq
+  obtain ⟨ig, hig_mem, hig_eq⟩ := Finset.exists_mem_eq_inf' hne
+    (fun ig : I × G => maxBangPerBuck M p ig.1 * p ig.2 / M.utility ig.1 ig.2)
+  obtain ⟨hprod, hu_pos⟩ := Finset.mem_filter.1 hig_mem
+  obtain ⟨hiH, hgNotJ⟩ := Finset.mem_product.1 hprod
+  have hgNot : ig.2 ∉ M.activeGoods p H := (Finset.mem_sdiff.1 hgNotJ).2
+  refine ⟨ig.1, hiH, ig.2, hgNot, ?_⟩
+  rw [isEqualityEdge_iff_eq_maxBangPerBuck,
+    (active_buyer_equalityEdge_scale hp hbuyer hx2_gt1.le hx2_le hiH).1]
+  simp only [bangPerBuck_eq, scaleActivePrices, hgNot, ↓reduceIte]
+  rw [← hx2_eq, hig_eq]
+  have hα_pos := maxBangPerBuck_pos hp (hbuyer ig.1)
+  field_simp [hu_pos.ne', (hp ig.2).ne', hα_pos.ne']
 
 /-- Equality-edge characterization for buyers `k` having at least one equality edge outside `J`
 when `J` is scaled by `x ≥ 1` (and strictly dropped on `J` when `x > 1`). -/
@@ -754,21 +841,14 @@ private theorem outside_buyer_equalityEdge_scale [Fintype G] [DecidableEq G]
   have hbb_le : ∀ g : G, M.bangPerBuck p' k g ≤ maxBangPerBuck M p k := by
     intro g
     by_cases hgJ : g ∈ J
-    · have hEq : M.bangPerBuck p' k g = M.bangPerBuck p k g / x := by
-        simp only [bangPerBuck_eq, p', scaleActivePrices, hgJ, ↓reduceIte]
-        rw [div_mul_eq_div_div_swap]
-      rw [hEq]
+    · rw [bangPerBuck_scaleActivePrices_of_mem M p x k hgJ]
       have hnn : 0 ≤ M.bangPerBuck p k g := by
         rw [bangPerBuck_eq]; exact div_nonneg (M.utility_nonneg k g) (hp g).le
       exact (div_le_self hnn hx1).trans (bangPerBuck_le_maxBangPerBuck k g)
-    · have hEq : M.bangPerBuck p' k g = M.bangPerBuck p k g := by
-        simp only [bangPerBuck_eq, p', scaleActivePrices, hgJ, ↓reduceIte]
-      rw [hEq]
+    · rw [bangPerBuck_scaleActivePrices_of_notMem M p x k hgJ]
       exact bangPerBuck_le_maxBangPerBuck k g
   have hbb_out : M.bangPerBuck p' k g_out = maxBangPerBuck M p k := by
-    have hEq : M.bangPerBuck p' k g_out = M.bangPerBuck p k g_out := by
-      simp only [bangPerBuck_eq, p', scaleActivePrices, hg_out, ↓reduceIte]
-    rw [hEq]
+    rw [bangPerBuck_scaleActivePrices_of_notMem M p x k hg_out]
     exact (isEqualityEdge_iff_eq_maxBangPerBuck k g_out).1 hE_out
   have hmax_eq : maxBangPerBuck M p' k = maxBangPerBuck M p k := by
     refine le_antisymm ?_ (hbb_out ▸ bangPerBuck_le_maxBangPerBuck k g_out)
@@ -777,13 +857,10 @@ private theorem outside_buyer_equalityEdge_scale [Fintype G] [DecidableEq G]
     rw [hdef]
     exact Finset.sup'_le hG _ fun g _ => hbb_le g
   refine ⟨hmax_eq, fun g hgJ => ?_, fun hx_gt g hgJ hE => ?_⟩
-  · rw [isEqualityEdge_iff_eq_maxBangPerBuck, isEqualityEdge_iff_eq_maxBangPerBuck, hmax_eq]
-    simp only [bangPerBuck_eq, p', scaleActivePrices, hgJ, ↓reduceIte]
-  · rw [isEqualityEdge_iff_eq_maxBangPerBuck, hmax_eq] at hE
-    have hEq : M.bangPerBuck p' k g = M.bangPerBuck p k g / x := by
-      simp only [bangPerBuck_eq, p', scaleActivePrices, hgJ, ↓reduceIte]
-      rw [div_mul_eq_div_div_swap]
-    rw [hEq] at hE
+  · rw [isEqualityEdge_iff_eq_maxBangPerBuck, isEqualityEdge_iff_eq_maxBangPerBuck, hmax_eq,
+      bangPerBuck_scaleActivePrices_of_notMem M p x k hgJ]
+  · rw [isEqualityEdge_iff_eq_maxBangPerBuck, hmax_eq,
+      bangPerBuck_scaleActivePrices_of_mem M p x k hgJ] at hE
     have hlt : M.bangPerBuck p k g / x < maxBangPerBuck M p k := by
       have h1 : M.bangPerBuck p k g / x ≤ maxBangPerBuck M p k / x :=
         div_le_div_of_nonneg_right (bangPerBuck_le_maxBangPerBuck k g) hx_pos.le
@@ -890,11 +967,7 @@ theorem surplusSqNorm_drop_of_minSurplus_lt [Fintype I] [Fintype G] [DecidableEq
       M.surplusSqNorm f' ≤
         M.surplusSqNorm f - (H.inf' hH (M.surplus f) - H'.inf' hH' (M.surplus f')) ^ 2 := by
   intro p' H' hH' hlt
-  have hp'_nn : ∀ g, 0 ≤ p' g := fun g => by
-    dsimp only [p', scaleActivePrices]
-    split_ifs
-    · exact mul_nonneg (by linarith) (hp g).le
-    · exact (hp g).le
+  have hp'_nn : ∀ g, 0 ≤ p' g := fun g => (scaleActivePrices_pos hp _ (by linarith) g).le
   obtain ⟨i, -, hdrop⟩ := exists_surplus_drop_of_residual_expand hp'_nn hbal' hH
   have hf_feas' : M.IsEqualityFlow p' f :=
     isEqualityFlow_scaleActivePrices hp hbuyer hf hclosed hx1 hx_le
@@ -966,6 +1039,49 @@ noncomputable def dpsvPhaseProgram (M : LinearFisherMarket I G) (p : G → ℝ) 
   else
     pure ⟨p, f, ∅, 0⟩
 
+omit [DecidableEq I] [Fintype G] in
+/-- Scaling `J` by `1 ≤ x` keeps every buyer adjacent to `S \ J` adjacent to `S`. -/
+private theorem buyerNeighborhood_sdiff_subset_scale [Finite G] {M : LinearFisherMarket I G}
+    {p : G → ℝ}
+    (hp : ∀ g, 0 < p g) (hbuyer : ∀ i, ∃ g, 0 < M.utility i g) {J : Finset G} {x : ℝ}
+    (hx1 : 1 ≤ x) (S : Finset G) :
+    M.buyerNeighborhood p (S \ J) ⊆ M.buyerNeighborhood (scaleActivePrices p J x) S := by
+  have := Fintype.ofFinite G
+  intro i hi
+  obtain ⟨g, hgSR, hE⟩ := mem_buyerNeighborhood.1 hi
+  obtain ⟨hgS, hgJ⟩ := Finset.mem_sdiff.1 hgSR
+  exact mem_buyerNeighborhood.2 ⟨g, hgS,
+    (outside_buyer_equalityEdge_scale hp hbuyer hx1 hgJ hE).2.1 g hgJ |>.2 hE⟩
+
+/-- Scaling `J = M.activeGoods p H` by `1 ≤ x` not exceeding `event2Ratio`: the active neighbors of
+`S ∩ J` and the neighbors of `S \ J` are disjoint and all remain adjacent to `S`. -/
+private theorem budgetSum_neighborhood_split_le {M : LinearFisherMarket I G} {p : G → ℝ}
+    (hp : ∀ g, 0 < p g) (hbuyer : ∀ i, ∃ g, 0 < M.utility i g) {H : Finset I} {x : ℝ}
+    (hx1 : 1 ≤ x) (hx_le : ∀ r, M.event2Ratio p H (M.activeGoods p H) = some r → x ≤ r)
+    (S : Finset G) :
+    M.budgetSum (M.buyerNeighborhood p (S ∩ M.activeGoods p H) ∩ H) +
+        M.budgetSum (M.buyerNeighborhood p (S \ M.activeGoods p H)) ≤
+      M.budgetSum (M.buyerNeighborhood (scaleActivePrices p (M.activeGoods p H) x) S) := by
+  set J := M.activeGoods p H
+  have hSJ_nbr_sub :
+      M.buyerNeighborhood p (S ∩ J) ∩ H ⊆ M.buyerNeighborhood (scaleActivePrices p J x) S := by
+    intro i hi
+    obtain ⟨hiNbr, hiH⟩ := Finset.mem_inter.1 hi
+    obtain ⟨g, hgSJ, hE⟩ := mem_buyerNeighborhood.1 hiNbr
+    obtain ⟨hgS, hgJ⟩ := Finset.mem_inter.1 hgSJ
+    exact mem_buyerNeighborhood.2 ⟨g, hgS,
+      (active_buyer_equalityEdge_scale hp hbuyer hx1 hx_le hiH).2 g hgJ |>.2 hE⟩
+  have hdisj : Disjoint (M.buyerNeighborhood p (S ∩ J) ∩ H) (M.buyerNeighborhood p (S \ J)) := by
+    rw [Finset.disjoint_left]
+    intro i hi1 hi2
+    obtain ⟨g, hgSR, hE⟩ := mem_buyerNeighborhood.1 hi2
+    exact (Finset.mem_sdiff.1 hgSR).2 (mem_activeGoods.2 ⟨i, (Finset.mem_inter.1 hi1).2, hE⟩)
+  unfold budgetSum
+  rw [← Finset.sum_union hdisj]
+  exact Finset.sum_le_sum_of_subset_of_nonneg
+    (Finset.union_subset hSJ_nbr_sub (buyerNeighborhood_sdiff_subset_scale hp hbuyer hx1 S))
+    fun i _ _ => M.budget_nonneg i
+
 /-- Invariant preservation under scaling `J = M.activeGoods p H` by `1 ≤ x ≤ min x₁ x₂`. -/
 private theorem satisfiesInvariant_scaleActivePrices {M : LinearFisherMarket I G} {p : G → ℝ}
     (hp : ∀ g, 0 < p g) (hsup_pos : ∀ g, 0 < M.supply g)
@@ -973,90 +1089,28 @@ private theorem satisfiesInvariant_scaleActivePrices {M : LinearFisherMarket I G
     {H : Finset I} (hH : H.Nonempty)
     {x : ℝ} (hx1 : 1 ≤ x)
     (hx_le1 : x ≤ (M.activeMarket H).minTightRatio p (M.activeGoods p H)
-      (by
-        obtain ⟨i₀, hi₀⟩ := hH
-        obtain ⟨g₀, -⟩ := hbuyer i₀
-        have : Nonempty G := ⟨g₀⟩
-        obtain ⟨g, hE⟩ := exists_isEqualityEdge M p i₀
-        exact ⟨g, mem_activeGoods.2 ⟨i₀, hi₀, hE⟩⟩))
+      (activeGoods_nonempty p hbuyer hH))
     (hx_le2 : ∀ r, M.event2Ratio p H (M.activeGoods p H) = some r → x ≤ r) :
     M.SatisfiesInvariant (scaleActivePrices p (M.activeGoods p H) x) := by
   set J := M.activeGoods p H
   set p' := scaleActivePrices p J x
-  have hJ : J.Nonempty := by
-    obtain ⟨i₀, hi₀⟩ := hH
-    obtain ⟨g₀, -⟩ := hbuyer i₀
-    have : Nonempty G := ⟨g₀⟩
-    obtain ⟨g, hE⟩ := exists_isEqualityEdge M p i₀
-    exact ⟨g, mem_activeGoods.2 ⟨i₀, hi₀, hE⟩⟩
-  have hp'_pos : ∀ g, 0 < p' g := fun g => by
-    dsimp only [p', scaleActivePrices]
-    split_ifs
-    · exact mul_pos (by linarith) (hp g)
-    · exact hp g
+  have hp'_pos : ∀ g, 0 < p' g := scaleActivePrices_pos hp J (by linarith)
   rw [satisfiesInvariant_iff fun g => (hp'_pos g).le]
   intro S
   set SJ := S ∩ J
   set SR := S \ J
-  have hS_union : SJ ∪ SR = S := by
-    ext g
-    by_cases hg : g ∈ J <;> simp [SJ, SR]
-  have hS_disj : Disjoint SJ SR := Finset.disjoint_sdiff.mono_left Finset.inter_subset_right
-  have hval_split : M.goodValue p' S = x * M.goodValue p SJ + M.goodValue p SR := by
-    rw [← hS_union, goodValue, Finset.sum_union hS_disj]
-    have h1 : ∑ g ∈ SJ, p' g * M.supply g = x * M.goodValue p SJ := by
-      rw [goodValue, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun g hg => ?_
-      have hgJ : g ∈ J := (Finset.mem_inter.1 hg).2
-      simp only [p', scaleActivePrices, hgJ, ↓reduceIte]
-      ring
-    have h2 : ∑ g ∈ SR, p' g * M.supply g = M.goodValue p SR := by
-      rw [goodValue]
-      refine Finset.sum_congr rfl fun g hg => ?_
-      have hgJ : g ∉ J := (Finset.mem_sdiff.1 hg).2
-      simp only [p', scaleActivePrices, hgJ, ↓reduceIte]
-    rw [h1, h2]
+  have hval_split : M.goodValue p' S = x * M.goodValue p SJ + M.goodValue p SR :=
+    goodValue_scaleActivePrices M p J S x
   -- Active part `SJ ⊆ J`: bounded by `M.budgetSum (Γ_p(SJ) ∩ H)`.
   have hSJ_bound : x * M.goodValue p SJ ≤ M.budgetSum (M.buyerNeighborhood p SJ ∩ H) := by
     have hgv_nn : 0 ≤ M.goodValue p SJ :=
       Finset.sum_nonneg fun g _ => mul_nonneg (hp g).le (M.supply_nonneg g)
-    have hstep1 := mul_le_mul_of_nonneg_right hx_le1 hgv_nn
-    have hstep2 := minTightRatio_mul_goodValue_le (M := M.activeMarket H) (p := p) hJ
-      (fun g _ => mul_pos (hp g) (hsup_pos g)) (Finset.inter_subset_right (s₁ := S) (s₂ := J))
-    rw [activeMarket_goodValue, activeMarket_buyerNeighborhood, activeMarket_budgetSum] at hstep2
-    exact hstep1.trans hstep2
+    exact (mul_le_mul_of_nonneg_right hx_le1 hgv_nn).trans
+      (active_minTightRatio_mul_goodValue_le hp hsup_pos _ Finset.inter_subset_right)
   -- Inactive part `SR ⊆ univ \ J`: `Γ_p(SR)` is disjoint from `H` and preserved at `p'`.
   have hSR_bound : M.goodValue p SR ≤ M.budgetSum (M.buyerNeighborhood p SR) :=
     (satisfiesInvariant_iff fun g => (hp g).le).1 hinv SR
-  have hSJ_nbr_sub : M.buyerNeighborhood p SJ ∩ H ⊆ M.buyerNeighborhood p' S := by
-    intro i hi
-    obtain ⟨hiNbr, hiH⟩ := Finset.mem_inter.1 hi
-    obtain ⟨g, hgSJ, hE⟩ := mem_buyerNeighborhood.1 hiNbr
-    have hgS : g ∈ S := (Finset.mem_inter.1 hgSJ).1
-    have hgJ : g ∈ J := (Finset.mem_inter.1 hgSJ).2
-    exact mem_buyerNeighborhood.2 ⟨g, hgS,
-      (active_buyer_equalityEdge_scale hp hbuyer hx1 hx_le2 hiH).2 g hgJ |>.2 hE⟩
-  have hSR_nbr_sub : M.buyerNeighborhood p SR ⊆ M.buyerNeighborhood p' S := by
-    intro i hi
-    obtain ⟨g, hgSR, hE⟩ := mem_buyerNeighborhood.1 hi
-    have hgS : g ∈ S := (Finset.mem_sdiff.1 hgSR).1
-    have hgJ : g ∉ J := (Finset.mem_sdiff.1 hgSR).2
-    exact mem_buyerNeighborhood.2 ⟨g, hgS,
-      (outside_buyer_equalityEdge_scale hp hbuyer hx1 hgJ hE).2.1 g hgJ |>.2 hE⟩
-  have hdisj_nbr : Disjoint (M.buyerNeighborhood p SJ ∩ H) (M.buyerNeighborhood p SR) := by
-    rw [Finset.disjoint_left]
-    intro i hi1 hi2
-    have hiH : i ∈ H := (Finset.mem_inter.1 hi1).2
-    obtain ⟨g, hgSR, hE⟩ := mem_buyerNeighborhood.1 hi2
-    exact (Finset.mem_sdiff.1 hgSR).2 (mem_activeGoods.2 ⟨i, hiH, hE⟩)
-  have hbud_sum :
-      M.budgetSum (M.buyerNeighborhood p SJ ∩ H) + M.budgetSum (M.buyerNeighborhood p SR) ≤
-      M.budgetSum (M.buyerNeighborhood p' S) := by
-    unfold budgetSum
-    rw [← Finset.sum_union hdisj_nbr]
-    exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.union_subset hSJ_nbr_sub hSR_nbr_sub)
-      fun i _ _ => M.budget_nonneg i
-  linarith
+  linarith [budgetSum_neighborhood_split_le hp hbuyer hx1 hx_le2 S]
 
 /-- Whenever every buyer in `H` has positive surplus (`0 < δ`), the Event-1 scale ratio on
 `(M.activeGoods p H, H)` is strictly greater than `1`. -/
@@ -1069,14 +1123,9 @@ private theorem one_lt_active_minTightRatio {M : LinearFisherMarket I G} {p : G 
   classical
   set J := M.activeGoods p H
   set S := (M.activeMarket H).tightSetAtMinRatio p J hJ
-  obtain ⟨hSJ, hSne, hStight, -⟩ :=
-    tightSetAtMinRatio_spec (M := M.activeMarket H) (p := p) hJ
-      (fun g _ => mul_pos (hp g) (hsup_pos g))
-  rw [activeMarket_goodValue, activeMarket_buyerNeighborhood, activeMarket_budgetSum] at hStight
-  have hgv_pos : 0 < M.goodValue p S := by
-    obtain ⟨g₀, hg₀⟩ := hSne
-    exact (mul_pos (hp g₀) (hsup_pos g₀)).trans_le
-      (Finset.single_le_sum (fun g _ => mul_nonneg (hp g).le (M.supply_nonneg g)) hg₀)
+  obtain ⟨hSJ, hSne, hStight⟩ := active_tightSetAtMinRatio_spec (H := H) hp hsup_pos hJ
+  have hgv_pos : 0 < M.goodValue p S :=
+    goodValue_pos_of_nonempty (fun g _ => mul_pos (hp g) (hsup_pos g)) Finset.Subset.rfl hSne
   obtain ⟨g₀, hg₀⟩ := hSne
   obtain ⟨i₀, hi₀H, hE₀⟩ := mem_activeGoods.1 (hSJ hg₀)
   have hi₀_mem : i₀ ∈ M.buyerNeighborhood p S ∩ H :=
@@ -1180,32 +1229,20 @@ private theorem surplus_pos_of_event2 {M : LinearFisherMarket I G} {p : G → �
   -- `S0 ∩ J` must be nonempty; otherwise `k` strictly enlarges `Γ(S0)` while `p'(S0) = p(S0)`.
   set SJ := S0 ∩ J
   set SR := S0 \ J
-  have hSR_nbr_sub : M.buyerNeighborhood p SR ⊆ M.buyerNeighborhood p' S0 := by
-    intro j hj
-    obtain ⟨g, hgSR, hE⟩ := mem_buyerNeighborhood.1 hj
-    exact mem_buyerNeighborhood.2 ⟨g, (Finset.mem_sdiff.1 hgSR).1,
-      (outside_buyer_equalityEdge_scale hp hbuyer hx2_gt1.le (Finset.mem_sdiff.1 hgSR).2 hE).2.1
-        g (Finset.mem_sdiff.1 hgSR).2 |>.2 hE⟩
+  have hSR_nbr_sub : M.buyerNeighborhood p SR ⊆ M.buyerNeighborhood p' S0 :=
+    buyerNeighborhood_sdiff_subset_scale hp hbuyer hx2_gt1.le S0
+  have hval_split : M.goodValue p' S0 = x2 * M.goodValue p SJ + M.goodValue p SR :=
+    goodValue_scaleActivePrices M p J S0 x2
+  have hinv_SR := (satisfiesInvariant_iff fun g => (hp g).le).1 hinv SR
+  unfold IsTightSet at hS0_tight
   have hSJ_ne : SJ.Nonempty := by
     by_contra hempty
     rw [Finset.not_nonempty_iff_eq_empty] at hempty
-    have hSR_eq : SR = S0 := by
-      ext g
-      simp only [SR, Finset.mem_sdiff, and_iff_left_iff_imp]
-      intro hgS0 hgJ
-      have : g ∈ SJ := Finset.mem_inter.2 ⟨hgS0, hgJ⟩
-      rw [hempty] at this
-      exact Finset.notMem_empty g this
+    have hgv_SJ : M.goodValue p SJ = 0 := by rw [hempty]; simp [goodValue]
     have hk_not_old : k ∉ M.buyerNeighborhood p SR := by
       intro hk_old
       obtain ⟨g, hgSR, hE⟩ := mem_buyerNeighborhood.1 hk_old
       exact (Finset.mem_sdiff.1 hgSR).2 (mem_activeGoods.2 ⟨k, hkH, hE⟩)
-    have hgv_eq : M.goodValue p' S0 = M.goodValue p SR := by
-      rw [hSR_eq]
-      refine Finset.sum_congr rfl fun g hg => ?_
-      have hgJ : g ∉ J := by
-        rw [← hSR_eq] at hg; exact (Finset.mem_sdiff.1 hg).2
-      simp only [p', scaleActivePrices, hgJ, ↓reduceIte]
     have hsub_erase : M.buyerNeighborhood p SR ⊆ (M.buyerNeighborhood p' S0).erase k :=
       Finset.subset_erase.2 ⟨hSR_nbr_sub, hk_not_old⟩
     have hbud_lt :
@@ -1217,54 +1254,17 @@ private theorem surplus_pos_of_event2 {M : LinearFisherMarket I G} {p : G → �
       change M.budget k + M.budgetSum ((M.buyerNeighborhood p' S0).erase k) =
         M.budgetSum (M.buyerNeighborhood p' S0) at hadd
       linarith [hbud_pos k]
-    have hinv_SR := (satisfiesInvariant_iff fun g => (hp g).le).1 hinv SR
-    unfold IsTightSet at hS0_tight
+    rw [hgv_SJ, mul_zero, zero_add] at hval_split
     linarith
   -- Split `S0 = SJ ⊔ SR`: `x2 * p(SJ) ≥ m(Γ_p(SJ) ∩ H)`, contradicting `x2 < x1`!
-  have hSJ_nbr_sub : M.buyerNeighborhood p SJ ∩ H ⊆ M.buyerNeighborhood p' S0 := by
-    intro j hj
-    obtain ⟨hjNbr, hjH⟩ := Finset.mem_inter.1 hj
-    obtain ⟨g, hgSJ, hE⟩ := mem_buyerNeighborhood.1 hjNbr
-    exact mem_buyerNeighborhood.2 ⟨g, (Finset.mem_inter.1 hgSJ).1,
-      (active_buyer_equalityEdge_scale hp hbuyer hx2_gt1.le
-        (fun r hr => by rw [hx2_eq] at hr; injection hr with hr; exact hr.le) hjH).2 g
-        (Finset.mem_inter.1 hgSJ).2 |>.2 hE⟩
-  have hdisj : Disjoint (M.buyerNeighborhood p SJ ∩ H) (M.buyerNeighborhood p SR) := by
-    rw [Finset.disjoint_left]
-    intro j hj1 hj2
-    obtain ⟨g, hgSR, hE⟩ := mem_buyerNeighborhood.1 hj2
-    exact (Finset.mem_sdiff.1 hgSR).2 (mem_activeGoods.2 ⟨j, (Finset.mem_inter.1 hj1).2, hE⟩)
-  have hbud_ge :
-      M.budgetSum (M.buyerNeighborhood p SJ ∩ H) + M.budgetSum (M.buyerNeighborhood p SR) ≤
-      M.budgetSum (M.buyerNeighborhood p' S0) := by
-    unfold budgetSum
-    rw [← Finset.sum_union hdisj]
-    exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.union_subset hSJ_nbr_sub hSR_nbr_sub)
-      fun i _ _ => M.budget_nonneg i
-  have hval_split : M.goodValue p' S0 = x2 * M.goodValue p SJ + M.goodValue p SR := by
-    have hu : SJ ∪ SR = S0 := by ext g; by_cases hg : g ∈ J <;> simp [SJ, SR]
-    have hd : Disjoint SJ SR := Finset.disjoint_sdiff.mono_left Finset.inter_subset_right
-    rw [← hu, goodValue, Finset.sum_union hd]
-    have h1 : ∑ g ∈ SJ, p' g * M.supply g = x2 * M.goodValue p SJ := by
-      rw [goodValue, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun g hg => ?_
-      simp only [p', scaleActivePrices, (Finset.mem_inter.1 hg).2, ↓reduceIte]
-      ring
-    have h2 : ∑ g ∈ SR, p' g * M.supply g = M.goodValue p SR := by
-      refine Finset.sum_congr rfl fun g hg => ?_
-      simp only [p', scaleActivePrices, (Finset.mem_sdiff.1 hg).2, ↓reduceIte]
-    rw [h1, h2]
-  have hinv_SR := (satisfiesInvariant_iff fun g => (hp g).le).1 hinv SR
+  have hbud_ge := budgetSum_neighborhood_split_le hp hbuyer hx2_gt1.le
+    (fun r hr => (Option.some.inj (hx2_eq.symm.trans hr)).le) S0
   have hle_SJ : M.budgetSum (M.buyerNeighborhood p SJ ∩ H) ≤ x2 * M.goodValue p SJ := by
-    unfold IsTightSet at hS0_tight
     linarith
-  have hgv_pos : 0 < M.goodValue p SJ := by
-    obtain ⟨g₀, hg₀⟩ := hSJ_ne
-    exact (mul_pos (hp g₀) (hsup_pos g₀)).trans_le
-      (Finset.single_le_sum (fun g _ => mul_nonneg (hp g).le (M.supply_nonneg g)) hg₀)
-  have hmin_le := minTightRatio_mul_goodValue_le (M := M.activeMarket H) (p := p) hJ
-    (fun g _ => mul_pos (hp g) (hsup_pos g)) (Finset.inter_subset_right (s₁ := S0) (s₂ := J))
-  rw [activeMarket_goodValue, activeMarket_buyerNeighborhood, activeMarket_budgetSum] at hmin_le
+  have hgv_pos : 0 < M.goodValue p SJ :=
+    goodValue_pos_of_nonempty (fun g _ => mul_pos (hp g) (hsup_pos g)) Finset.Subset.rfl hSJ_ne
+  have hmin_le := active_minTightRatio_mul_goodValue_le (H := H) hp hsup_pos hJ
+    (Finset.inter_subset_right (s₁ := S0) (s₂ := J))
   have hlt_mul := mul_lt_mul_of_pos_right hx2_lt hgv_pos
   linarith
 
@@ -1290,10 +1290,7 @@ private theorem surplusSqNorm_drop_of_event1 {M : LinearFisherMarket I G} {p : G
   set x1 := (M.activeMarket H).minTightRatio p J hJ
   set S1 := (M.activeMarket H).tightSetAtMinRatio p J hJ
   set p' := scaleActivePrices p J x1
-  obtain ⟨hS1_sub, hS1_ne, hS1_tight, -⟩ :=
-    tightSetAtMinRatio_spec (M := M.activeMarket H) (p := p) hJ
-      (fun g _ => mul_pos (hp g) (hsup_pos g))
-  rw [activeMarket_goodValue, activeMarket_buyerNeighborhood, activeMarket_budgetSum] at hS1_tight
+  obtain ⟨hS1_sub, hS1_ne, hS1_tight⟩ := active_tightSetAtMinRatio_spec (H := H) hp hsup_pos hJ
   set T1 : Finset I := M.buyerNeighborhood p S1 ∩ H
   have hT1_ne : T1.Nonempty := by
     obtain ⟨g₀, hg₀⟩ := hS1_ne
@@ -1309,14 +1306,12 @@ private theorem surplusSqNorm_drop_of_event1 {M : LinearFisherMarket I G} {p : G
     supply_nonneg := fun g => M.supply_nonneg g.val
     utility_nonneg := fun i g => by
       split_ifs
-      · simp only [p', scaleActivePrices, hS1_sub g.property, ↓reduceIte]
-        exact mul_nonneg (by linarith) (hp g.val).le
+      · exact (scaleActivePrices_pos hp J (by linarith) g.val).le
       · exact le_rfl
   }
   let psub : {g : G // g ∈ S1} → ℝ := fun g => p' g.val
-  have hpsub_pos : ∀ g : {g : G // g ∈ S1}, 0 < psub g := fun g => by
-    simp only [psub, p', scaleActivePrices, hS1_sub g.property, ↓reduceIte]
-    exact mul_pos (by linarith) (hp g.val)
+  have hpsub_pos : ∀ g : {g : G // g ∈ S1}, 0 < psub g := fun g =>
+    scaleActivePrices_pos hp J (by linarith) g.val
   have hMsub_edge : ∀ (i : {i : I // i ∈ T1}) (g : {g : G // g ∈ S1}),
       Msub.IsEqualityEdge psub i g ↔ M.IsEqualityEdge p i.val g.val := by
     intro i g
@@ -1349,11 +1344,9 @@ private theorem surplusSqNorm_drop_of_event1 {M : LinearFisherMarket I G} {p : G
       obtain ⟨g', -, rfl⟩ := Finset.mem_map.1 hg
       exact g'.property
     have hgv : Msub.goodValue psub A = x1 * M.goodValue p A' := by
-      rw [goodValue, goodValue, Finset.mul_sum, Finset.sum_map]
-      refine Finset.sum_congr rfl fun g _ => ?_
-      simp only [Function.Embedding.coeFn_mk, Msub, psub, p', scaleActivePrices, hS1_sub g.property,
-        ↓reduceIte]
-      ring
+      rw [← goodValue_scaleActivePrices_of_subset M p (hA'_sub.trans hS1_sub), goodValue, goodValue,
+        Finset.sum_map]
+      rfl
     have hnbr_eq : (Msub.buyerNeighborhood psub A).map ⟨Subtype.val, Subtype.val_injective⟩ =
         M.buyerNeighborhood p A' ∩ H := by
       ext i
@@ -1372,9 +1365,7 @@ private theorem surplusSqNorm_drop_of_event1 {M : LinearFisherMarket I G} {p : G
       rw [← hnbr_eq, budgetSum, budgetSum, Finset.sum_map]
       rfl
     rw [hgv, hbud]
-    have hle := minTightRatio_mul_goodValue_le (M := M.activeMarket H) (p := p) hJ
-      (fun g _ => mul_pos (hp g) (hsup_pos g)) (hA'_sub.trans hS1_sub)
-    rwa [activeMarket_goodValue, activeMarket_buyerNeighborhood, activeMarket_budgetSum] at hle
+    exact active_minTightRatio_mul_goodValue_le hp hsup_pos hJ (hA'_sub.trans hS1_sub)
   obtain ⟨fsub, hfsub_bal⟩ :=
     exists_isBalancedFlow (M := Msub) (p := psub) fun g => (hpsub_pos g).le
   have hfsub_max := hfsub_bal.isMaxEqualityFlow fun g => (hpsub_pos g).le
@@ -1390,9 +1381,8 @@ private theorem surplusSqNorm_drop_of_event1 {M : LinearFisherMarket I G} {p : G
       have h1 : ∑ g : {g : G // g ∈ S1}, ∑ i : {i : I // i ∈ T1}, fsub g i =
           x1 * M.goodValue p S1 := by
         simp_rw [hfsub_satG]
-        rw [goodValue, Finset.mul_sum, ← Finset.sum_attach S1]
-        refine Finset.sum_congr rfl fun g _ => ?_
-        simp only [p', scaleActivePrices, hS1_sub g.property, ↓reduceIte]; ring
+        rw [← goodValue_scaleActivePrices_of_subset M p hS1_sub, goodValue, ← Finset.sum_attach S1]
+        rfl
       have h2 : ∑ i : {i : I // i ∈ T1}, M.budget i.val = M.budgetSum T1 := by
         rw [budgetSum, ← Finset.sum_attach T1]; rfl
       rw [h1, h2, hS1_tight, sub_self]
@@ -1514,12 +1504,7 @@ private theorem dpsvPhaseLoop_spec {M : LinearFisherMarket I G}
   | succ k ih =>
     intro p f H hH hp hinv hbal hclosed hpos hk
     set J := M.activeGoods p H
-    have hJ : J.Nonempty := by
-      obtain ⟨i₀, hi₀⟩ := hH
-      obtain ⟨g₀, -⟩ := hbuyer i₀
-      have : Nonempty G := ⟨g₀⟩
-      obtain ⟨g, hE⟩ := exists_isEqualityEdge M p i₀
-      exact ⟨g, mem_activeGoods.2 ⟨i₀, hi₀, hE⟩⟩
+    have hJ : J.Nonempty := activeGoods_nonempty p hbuyer hH
     obtain ⟨hft_eval, hft_q⟩ := findTightSetProgram_spec (M := M.activeMarket H) (p := p) hJ
       (fun g _ => mul_pos (hp g) (hsup_pos g)) horacle
     set x1 := (M.activeMarket H).minTightRatio p J hJ
@@ -1527,249 +1512,156 @@ private theorem dpsvPhaseLoop_spec {M : LinearFisherMarket I G}
     have hx1_gt1 : 1 < x1 := one_lt_active_minTightRatio hp hsup_pos hinv hbal hclosed hpos hJ
     have hft_q_le : ((M.activeMarket H).findTightSetProgram p J).countQueries oracle ≤
         Fintype.card G := hft_q.trans (Finset.card_le_univ J)
-    -- Helper for the Event-1 branch (used both when `event2Ratio = none` and when `¬ x2 < x1`).
-    have hEvent1 :
-        (∀ r, M.event2Ratio p H J = some r → x1 ≤ r) →
-        let p' := scaleActivePrices p J x1
-        let f' := (M.balancedFlowProgram p').eval oracle
-        (∀ g, 0 < p' g) ∧
-        (∀ g, p g ≤ p' g) ∧
-        M.SatisfiesInvariant p' ∧
-        M.IsBalancedFlow p' f' ∧
-        1 ≤ (1 : ℕ) ∧
-        1 ≤ Fintype.card G - J.card + 1 ∧
-        ((M.activeMarket H).findTightSetProgram p J).countQueries oracle +
-            (M.balancedFlowProgram p').countQueries oracle ≤ 2 * Fintype.card G * 1 ∧
-        M.surplusSqNorm f' ≤
-          M.surplusSqNorm f - (H.inf' hH (M.surplus f)) ^ 2 / ((1 : ℕ) : ℝ) ∧
-        S1.Nonempty ∧
-        (∀ g ∈ S1, p g < p' g) ∧
-        ((∀ i, ∑ j : I, M.surplus f j < M.budget i) → M.IsTightSet p' S1) := by
-      intro hx1_le2 p' f'
-      have hp'_pos : ∀ g, 0 < p' g := fun g => by
-        dsimp only [p', scaleActivePrices]; split_ifs
-        · exact mul_pos (by linarith) (hp g)
-        · exact hp g
-      have hp_le : ∀ g, p g ≤ p' g := fun g => by
-        dsimp only [p', scaleActivePrices]; split_ifs
-        · nlinarith [hp g]
-        · exact le_rfl
+    by_cases hev : ∃ x2, M.event2Ratio p H J = some x2 ∧ x2 < x1
+    · -- Event 2: scale by `x2 < x1`, recompute balanced flow `f'`, expand `H` to `H'`, recurse!
+      obtain ⟨x2, hratio, hlt⟩ := hev
+      set p' := scaleActivePrices p J x2
+      have hx2_gt1 : 1 < x2 := one_lt_event2Ratio hp hratio
+      have hx2_le2 : ∀ r, M.event2Ratio p H J = some r → x2 ≤ r := fun r hr =>
+        (Option.some.inj (hratio.symm.trans hr)).le
+      have hp'_pos : ∀ g, 0 < p' g := scaleActivePrices_pos hp J (by linarith)
+      have hp_le : ∀ g, p g ≤ p' g := le_scaleActivePrices hp J hx2_gt1.le
       have hinv' : M.SatisfiesInvariant p' :=
-        satisfiesInvariant_scaleActivePrices hp hsup_pos hbuyer hinv hH hx1_gt1.le
-          le_rfl hx1_le2
-      obtain ⟨-, hbal', hbf_q⟩ :=
+        satisfiesInvariant_scaleActivePrices hp hsup_pos hbuyer hinv hH hx2_gt1.le
+          hlt.le hx2_le2
+      obtain ⟨hf'max, hbal', hbf_q⟩ :=
         balancedFlowProgram_spec (fun g => (hp'_pos g).le) hinv' horacle
-      obtain ⟨hS1_sub, hS1_ne, hS1_tight, -⟩ :=
-        tightSetAtMinRatio_spec (M := M.activeMarket H) (p := p) hJ
-          (fun g _ => mul_pos (hp g) (hsup_pos g))
-      rw [activeMarket_goodValue, activeMarket_buyerNeighborhood,
-        activeMarket_budgetSum] at hS1_tight
-      have hdrop := surplusSqNorm_drop_of_event1 hp hsup_pos hbuyer hbal hH hclosed hJ
-        hx1_gt1 hx1_le2 hbal'
-      have hstrict : ∀ g ∈ S1, p g < p' g := fun g hg => by
-        simp only [p', scaleActivePrices, hS1_sub hg, ↓reduceIte]
-        nlinarith [hp g]
-      have htight_low : (∀ i, ∑ j : I, M.surplus f j < M.budget i) → M.IsTightSet p' S1 := by
-        intro hlow
-        -- Under `∑ j, surplus f j < budget i` for all `i`, every `i ∉ H` spends positively in `f`,
-        -- hence must have an equality edge outside `J` (since `f` sends `0` from `J` outside `H`).
-        -- Therefore every `i ∉ H` drops all edges to `J` at `x1 > 1`!
-        have hnbr_eq : M.buyerNeighborhood p' S1 = M.buyerNeighborhood p S1 ∩ H := by
-          ext i
-          simp only [Finset.mem_inter, mem_buyerNeighborhood]
-          constructor
-          · rintro ⟨g, hgS1, hE'⟩
-            have hgJ : g ∈ J := hS1_sub hgS1
-            have hiH : i ∈ H := by
-              by_contra hiNotH
-              have hsurp_lt : M.surplus f i < M.budget i :=
-                (Finset.single_le_sum (fun j _ => sub_nonneg.2 (hbal.1.2.2.2 j))
-                  (Finset.mem_univ i)).trans_lt (hlow i)
-              have hspent_pos : 0 < ∑ g' : G, f g' i := by unfold surplus at hsurp_lt; linarith
-              obtain ⟨g_out, -, hfg_pos⟩ :=
-                Finset.exists_lt_of_sum_lt (f := fun _ => (0 : ℝ)) (by simpa using hspent_pos)
-              have hg_out_notJ : g_out ∉ J := fun hg_outJ =>
-                hfg_pos.ne' (no_flow_from_activeGoods_outside hbal.1 hclosed hg_outJ hiNotH)
-              exact (outside_buyer_equalityEdge_scale hp hbuyer hx1_gt1.le hg_out_notJ
-                (hbal.1.2.1 g_out i hfg_pos)).2.2 hx1_gt1 g hgJ hE'
-            exact ⟨⟨g, hgS1,
-              (active_buyer_equalityEdge_scale hp hbuyer hx1_gt1.le hx1_le2 hiH).2 g hgJ |>.1 hE'⟩,
-              hiH⟩
-          · rintro ⟨⟨g, hgS1, hE⟩, hiH⟩
-            exact ⟨g, hgS1,
-              (active_buyer_equalityEdge_scale hp hbuyer hx1_gt1.le hx1_le2 hiH).2 g
-                (hS1_sub hgS1) |>.2 hE⟩
-        have hgv_eq : M.goodValue p' S1 = x1 * M.goodValue p S1 := by
-          rw [goodValue, goodValue, Finset.mul_sum]
-          refine Finset.sum_congr rfl fun g hg => ?_
-          simp only [p', scaleActivePrices, hS1_sub hg, ↓reduceIte]; ring
-        rw [IsTightSet, hgv_eq, hnbr_eq, hS1_tight]
-      refine ⟨hp'_pos, hp_le, hinv', hbal', le_rfl, by omega, by omega, by simpa using hdrop,
-        hS1_ne, hstrict, htight_low⟩
-    -- Now case split on `M.event2Ratio p H J` and `x2 < x1`!
-    cases hratio : M.event2Ratio p H J with
-    | none =>
-      have hE1 := hEvent1 (fun r hr => by rw [hratio] at hr; cases hr)
-      have heval : (dpsvPhaseLoop M (k + 1) p f H).eval oracle =
-          ⟨scaleActivePrices p J x1,
-            (M.balancedFlowProgram (scaleActivePrices p J x1)).eval oracle, S1, 1⟩ := by
-        rw [dpsvPhaseLoop, FreeM.eval_bind, hft_eval]
-        simp [J, hratio]
-      have hcount : (dpsvPhaseLoop M (k + 1) p f H).countQueries oracle =
-          ((M.activeMarket H).findTightSetProgram p J).countQueries oracle +
-            (M.balancedFlowProgram (scaleActivePrices p J x1)).countQueries oracle := by
-        rw [dpsvPhaseLoop, FreeM.countQueries_bind, hft_eval]
-        simp [J, hratio]
-      simpa only [heval, hcount] using hE1
-    | some x2 =>
-      by_cases hlt : x2 < x1
-      · -- Event 2: scale by `x2 < x1`, recompute balanced flow `f'`, expand `H` to `H'`, recurse!
-        set p' := scaleActivePrices p J x2
-        have hx2_gt1 : 1 < x2 := one_lt_event2Ratio hp hratio
-        have hx2_le2 : ∀ r, M.event2Ratio p H J = some r → x2 ≤ r := fun r hr => by
-          rw [hratio] at hr; injection hr with hr; exact hr.le
-        have hp'_pos : ∀ g, 0 < p' g := scaleActivePrices_pos hp J (by linarith)
-        have hp_le : ∀ g, p g ≤ p' g := fun g => by
-          dsimp only [p', scaleActivePrices]; split_ifs
-          · nlinarith [hp g]
-          · exact le_rfl
-        have hinv' : M.SatisfiesInvariant p' :=
-          satisfiesInvariant_scaleActivePrices hp hsup_pos hbuyer hinv hH hx2_gt1.le
-            hlt.le hx2_le2
-        obtain ⟨hf'max, hbal', hbf_q⟩ :=
-          balancedFlowProgram_spec (fun g => (hp'_pos g).le) hinv' horacle
-        set f' := (M.balancedFlowProgram p').eval oracle
-        let H' : Finset I := Finset.univ.filter fun u => ∃ v ∈ H, M.ResidualReachable p' f' u v
-        have hH_sub_H' : H ⊆ H' := fun v hv =>
-          Finset.mem_filter.2 ⟨Finset.mem_univ v, v, hv, .refl⟩
-        have hH' : H'.Nonempty := hH.mono hH_sub_H'
-        have hclosed' : IsResidualClosed M p' f' H' := by
-          intro u v huv hvH'
-          obtain ⟨w, hwH, hvw⟩ := (Finset.mem_filter.1 hvH').2
-          exact Finset.mem_filter.2 ⟨Finset.mem_univ u, w, hwH, huv.trans hvw⟩
-        have hprop1' := (isBalancedFlow_iff_satisfiesPropertyOne hf'max).1 hbal'
-        have hpos' : ∀ u ∈ H', 0 < M.surplus f' u := by
-          intro u hu
-          obtain ⟨v, hvH, huv⟩ := (Finset.mem_filter.1 hu).2
-          have hv_pos : 0 < M.surplus f' v :=
-            surplus_pos_of_event2 hp hsup_pos hbud_pos hbuyer hinv hJ hratio hlt hinv' hbal' hvH
-          by_contra hle
-          push Not at hle
-          exact hprop1' u v (lt_of_le_of_lt hle hv_pos) huv
-        -- Show `J ⊂ J' = M.activeGoods p' H'` strictly!
-        set J' := M.activeGoods p' H'
-        have hJ_sub_J' : J ⊆ J' := by
-          intro g hgJ
-          obtain ⟨i, hiH, hE⟩ := mem_activeGoods.1 hgJ
+      set f' := (M.balancedFlowProgram p').eval oracle
+      let H' : Finset I := Finset.univ.filter fun u => ∃ v ∈ H, M.ResidualReachable p' f' u v
+      have hH_sub_H' : H ⊆ H' := fun v hv =>
+        Finset.mem_filter.2 ⟨Finset.mem_univ v, v, hv, .refl⟩
+      have hH' : H'.Nonempty := hH.mono hH_sub_H'
+      have hclosed' : IsResidualClosed M p' f' H' := by
+        intro u v huv hvH'
+        obtain ⟨w, hwH, hvw⟩ := (Finset.mem_filter.1 hvH').2
+        exact Finset.mem_filter.2 ⟨Finset.mem_univ u, w, hwH, huv.trans hvw⟩
+      have hprop1' := (isBalancedFlow_iff_satisfiesPropertyOne hf'max).1 hbal'
+      have hpos' : ∀ u ∈ H', 0 < M.surplus f' u := by
+        intro u hu
+        obtain ⟨v, hvH, huv⟩ := (Finset.mem_filter.1 hu).2
+        have hv_pos : 0 < M.surplus f' v :=
+          surplus_pos_of_event2 hp hsup_pos hbud_pos hbuyer hinv hJ hratio hlt hinv' hbal' hvH
+        by_contra hle
+        push Not at hle
+        exact hprop1' u v (lt_of_le_of_lt hle hv_pos) huv
+      -- `J ⊂ J' = M.activeGoods p' H'`: old edges survive and Event 2 adds a new one.
+      have hJ_ssub : J ⊂ M.activeGoods p' H' := by
+        refine (Finset.ssubset_iff_of_subset fun g hgJ => ?_).2 ?_
+        · obtain ⟨i, hiH, hE⟩ := mem_activeGoods.1 hgJ
           exact mem_activeGoods.2 ⟨i, hH_sub_H' hiH,
             (active_buyer_equalityEdge_scale hp hbuyer hx2_gt1.le hx2_le2 hiH).2 g hgJ |>.2 hE⟩
-        have hJ_ssub : J ⊂ J' := by
-          refine Finset.ssubset_iff_of_subset hJ_sub_J' |>.2 ?_
-          unfold event2Ratio at hratio
-          split_ifs at hratio with hne
-          · injection hratio with hx2_eq
-            obtain ⟨ig, hig_mem, hig_eq⟩ := Finset.exists_mem_eq_inf' hne
-              (fun ig : I × G => maxBangPerBuck M p ig.1 * p ig.2 / M.utility ig.1 ig.2)
-            obtain ⟨hprod, hu_pos⟩ := Finset.mem_filter.1 hig_mem
-            obtain ⟨hiH, hgNotJ⟩ := Finset.mem_product.1 hprod
-            have hgNot : ig.2 ∉ J := (Finset.mem_sdiff.1 hgNotJ).2
-            refine ⟨ig.2, mem_activeGoods.2 ⟨ig.1, hH_sub_H' hiH, ?_⟩, hgNot⟩
-            rw [isEqualityEdge_iff_eq_maxBangPerBuck,
-              (active_buyer_equalityEdge_scale hp hbuyer hx2_gt1.le hx2_le2 hiH).1]
-            simp only [bangPerBuck_eq, p', scaleActivePrices, hgNot, ↓reduceIte]
-            have hx2_val : x2 = maxBangPerBuck M p ig.1 * p ig.2 / M.utility ig.1 ig.2 :=
-              hx2_eq.symm.trans hig_eq
-            rw [hx2_val]
-            have hα_pos := maxBangPerBuck_pos hp (hbuyer ig.1)
-            field_simp [hu_pos.ne', (hp ig.2).ne', hα_pos.ne']
-        have hcard_lt : J.card < J'.card := Finset.card_lt_card hJ_ssub
-        have hJ'_le_n : J'.card ≤ Fintype.card G := Finset.card_le_univ J'
-        have hk' : Fintype.card G - J'.card + 1 ≤ k := by omega
-        obtain ⟨hih_pos, hih_le, hih_inv, hih_bal, hih_it1, hih_it_le, hih_q, hih_drop,
-            hih_Sne, hih_Sstrict, hih_Stight⟩ :=
-          ih p' f' H' hH' hp'_pos hinv' hbal' hclosed' hpos' hk'
-        -- Combine step drop (Lemma 5.20 / Corollary 5.18) with IH drop `δ'² / r`!
-        set δ := H.inf' hH (M.surplus f)
-        set δ' := H'.inf' hH' (M.surplus f')
-        set r := (dpsvPhaseLoop M k p' f' H').eval oracle |>.iters
-        have hδ_pos : 0 < δ := by rw [Finset.lt_inf'_iff]; exact hpos
-        have hδ'_pos : 0 < δ' := by rw [Finset.lt_inf'_iff]; exact hpos'
-        have hr_pos : (0 : ℝ) < (r : ℝ) := Nat.cast_pos.2 (by omega)
-        have hstep_le : M.surplusSqNorm f' ≤ M.surplusSqNorm f :=
-          surplusSqNorm_scaleActivePrices_le hp hbuyer hbal.1 hclosed hx2_gt1.le hx2_le2 hbal'
-        have htotal_drop : M.surplusSqNorm ((dpsvPhaseLoop M k p' f' H').eval oracle).flow ≤
-            M.surplusSqNorm f - δ ^ 2 / ((r + 1 : ℕ) : ℝ) := by
-          push_cast
-          by_cases hδlt : δ' < δ
-          · have h520 := surplusSqNorm_drop_of_minSurplus_lt hp hbuyer hbal.1 hH hclosed
-              hx2_gt1.le hx2_le2 hbal' hδlt
-            have halg : δ ^ 2 / ((r : ℝ) + 1) ≤ (δ - δ') ^ 2 + δ' ^ 2 / (r : ℝ) := by
-              rw [← sub_nonneg]
-              have hident : (δ - δ') ^ 2 + δ' ^ 2 / (r : ℝ) - δ ^ 2 / ((r : ℝ) + 1) =
-                  ((r : ℝ) * δ - ((r : ℝ) + 1) * δ') ^ 2 / ((r : ℝ) * ((r : ℝ) + 1)) := by
-                field_simp [hr_pos.ne', (show (r : ℝ) + 1 ≠ 0 by linarith)]
-                ring
-              rw [hident]
-              positivity
-            linarith
-          · push Not at hδlt
-            have h1 : δ ^ 2 / ((r : ℝ) + 1) ≤ δ' ^ 2 / (r : ℝ) := by
-              calc
-                δ ^ 2 / ((r : ℝ) + 1) ≤ δ ^ 2 / (r : ℝ) :=
-                  div_le_div_of_nonneg_left (sq_nonneg δ) hr_pos (by linarith)
-                _ ≤ δ' ^ 2 / (r : ℝ) :=
-                  div_le_div_of_nonneg_right (by nlinarith) hr_pos.le
-            linarith
-        -- Low total surplus is preserved from `f` to `f'` since `p ≤ p'`!
-        have hlow_mono : (∀ i, ∑ j : I, M.surplus f j < M.budget i) →
-            ∀ i, ∑ j : I, M.surplus f' j < M.budget i := by
-          intro hlow i
-          have hsum_le : ∑ j : I, M.surplus f' j ≤ ∑ j : I, M.surplus f j := by
-            rw [sum_surplus_eq (fun g => (hp'_pos g).le) hinv' hf'max,
-              sum_surplus_eq (fun g => (hp g).le) hinv (hbal.isMaxEqualityFlow fun g => (hp g).le)]
-            have hgv : ∑ g : G, p g * M.supply g ≤ ∑ g : G, p' g * M.supply g :=
-              Finset.sum_le_sum fun g _ => mul_le_mul_of_nonneg_right (hp_le g) (M.supply_nonneg g)
-            linarith
-          exact hsum_le.trans_lt (hlow i)
-        have heval : (dpsvPhaseLoop M (k + 1) p f H).eval oracle =
-            let res := (dpsvPhaseLoop M k p' f' H').eval oracle
-            ⟨res.price, res.flow, res.tightSet, res.iters + 1⟩ := by
-          rw [dpsvPhaseLoop, FreeM.eval_bind, hft_eval]
-          simp [J, hratio, hlt, p', f', H']
-        have hcount : (dpsvPhaseLoop M (k + 1) p f H).countQueries oracle =
+        · obtain ⟨i, hiH, g, hgJ, hE⟩ := exists_equalityEdge_of_event2Ratio hp hbuyer hratio
+          exact ⟨g, mem_activeGoods.2 ⟨i, hH_sub_H' hiH, hE⟩, hgJ⟩
+      have hcard_lt := Finset.card_lt_card hJ_ssub
+      have hJ'_le_n := Finset.card_le_univ (M.activeGoods p' H')
+      obtain ⟨hih_pos, hih_le, hih_inv, hih_bal, hih_it1, hih_it_le, hih_q, hih_drop,
+          hih_Sne, hih_Sstrict, hih_Stight⟩ :=
+        ih p' f' H' hH' hp'_pos hinv' hbal' hclosed' hpos' (by omega)
+      have heval : (dpsvPhaseLoop M (k + 1) p f H).eval oracle =
+            { (dpsvPhaseLoop M k p' f' H').eval oracle with
+              iters := ((dpsvPhaseLoop M k p' f' H').eval oracle).iters + 1 } ∧
+          (dpsvPhaseLoop M (k + 1) p f H).countQueries oracle =
             ((M.activeMarket H).findTightSetProgram p J).countQueries oracle +
               (M.balancedFlowProgram p').countQueries oracle +
               (dpsvPhaseLoop M k p' f' H').countQueries oracle := by
-          rw [dpsvPhaseLoop, FreeM.countQueries_bind, hft_eval]
-          simp [J, hratio, hlt, p', f', H', Nat.add_assoc]
-        dsimp only
-        rw [heval, hcount]
-        dsimp only
-        have hit_bound : r + 1 ≤ Fintype.card G - J.card + 1 := by
-          have : r ≤ Fintype.card G - J'.card + 1 := hih_it_le
-          omega
-        refine ⟨hih_pos, fun g => (hp_le g).trans (hih_le g), hih_inv, hih_bal, by omega, hit_bound,
-          ?_, htotal_drop, hih_Sne, fun g hg => lt_of_le_of_lt (hp_le g) (hih_Sstrict g hg),
-          fun hlow => hih_Stight (hlow_mono hlow)⟩
-        have hq_rec : (dpsvPhaseLoop M k p' f' H').countQueries oracle ≤
-            2 * Fintype.card G * r := hih_q
-        have hmul : 2 * Fintype.card G * (r + 1) = 2 * Fintype.card G + 2 * Fintype.card G * r := by
-          ring
-        change _ ≤ 2 * Fintype.card G * (r + 1)
-        omega
-      · -- Event 1 (`x1 ≤ x2`)!
-        have hE1 := hEvent1 (fun r hr => by rw [hratio] at hr; injection hr with hr; linarith)
-        have heval : (dpsvPhaseLoop M (k + 1) p f H).eval oracle =
-            ⟨scaleActivePrices p J x1,
-              (M.balancedFlowProgram (scaleActivePrices p J x1)).eval oracle, S1, 1⟩ := by
-          rw [dpsvPhaseLoop, FreeM.eval_bind, hft_eval]
-          simp [J, hratio, hlt]
-        have hcount : (dpsvPhaseLoop M (k + 1) p f H).countQueries oracle =
+        rw [dpsvPhaseLoop, FreeM.eval_bind, FreeM.countQueries_bind, hft_eval]
+        simp [J, hratio, hlt, p', f', H', Nat.add_assoc]
+      -- Combine step drop (Lemma 5.20 / Corollary 5.18) with IH drop `δ'² / r`!
+      set δ := H.inf' hH (M.surplus f)
+      set δ' := H'.inf' hH' (M.surplus f')
+      set r := (dpsvPhaseLoop M k p' f' H').eval oracle |>.iters
+      have hδ_pos : 0 < δ := by rw [Finset.lt_inf'_iff]; exact hpos
+      have hr_pos : (0 : ℝ) < (r : ℝ) := Nat.cast_pos.2 (by omega)
+      have hstep_le : M.surplusSqNorm f' ≤ M.surplusSqNorm f :=
+        surplusSqNorm_scaleActivePrices_le hp hbuyer hbal.1 hclosed hx2_gt1.le hx2_le2 hbal'
+      have htotal_drop : M.surplusSqNorm ((dpsvPhaseLoop M k p' f' H').eval oracle).flow ≤
+          M.surplusSqNorm f - δ ^ 2 / ((r + 1 : ℕ) : ℝ) := by
+        push_cast
+        by_cases hδlt : δ' < δ
+        · have h520 := surplusSqNorm_drop_of_minSurplus_lt hp hbuyer hbal.1 hH hclosed
+            hx2_gt1.le hx2_le2 hbal' hδlt
+          have halg : δ ^ 2 / ((r : ℝ) + 1) ≤ (δ - δ') ^ 2 + δ' ^ 2 / (r : ℝ) := by
+            have := sq_nonneg ((r : ℝ) * δ - ((r : ℝ) + 1) * δ')
+            field_simp
+            nlinarith
+          linarith
+        · push Not at hδlt
+          have h1 : δ ^ 2 / ((r : ℝ) + 1) ≤ δ' ^ 2 / (r : ℝ) :=
+            (div_le_div_of_nonneg_left (sq_nonneg δ) hr_pos (by linarith)).trans
+              (div_le_div_of_nonneg_right (by nlinarith) hr_pos.le)
+          linarith
+      -- Low total surplus is preserved from `f` to `f'` since `p ≤ p'`!
+      have hlow_mono : (∀ i, ∑ j : I, M.surplus f j < M.budget i) →
+          ∀ i, ∑ j : I, M.surplus f' j < M.budget i := by
+        intro hlow i
+        refine lt_of_le_of_lt ?_ (hlow i)
+        rw [sum_surplus_eq (fun g => (hp'_pos g).le) hinv' hf'max,
+          sum_surplus_eq (fun g => (hp g).le) hinv (hbal.isMaxEqualityFlow fun g => (hp g).le)]
+        linarith [Finset.sum_le_sum fun g (_ : g ∈ Finset.univ) =>
+          mul_le_mul_of_nonneg_right (hp_le g) (M.supply_nonneg g)]
+      dsimp only
+      rw [heval.1, heval.2]
+      dsimp only
+      refine ⟨hih_pos, fun g => (hp_le g).trans (hih_le g), hih_inv, hih_bal, by omega, by omega,
+        ?_, htotal_drop, hih_Sne, fun g hg => (hp_le g).trans_lt (hih_Sstrict g hg),
+        fun hlow => hih_Stight (hlow_mono hlow)⟩
+      rw [Nat.mul_succ]
+      omega
+    · -- Event 1 (`event2Ratio = none` or `x1 ≤ x2`): scale by `x1`, `S1` goes tight, stop!
+      push Not at hev
+      set p' := scaleActivePrices p J x1
+      have hp'_pos : ∀ g, 0 < p' g := scaleActivePrices_pos hp J (by linarith)
+      have hinv' : M.SatisfiesInvariant p' :=
+        satisfiesInvariant_scaleActivePrices hp hsup_pos hbuyer hinv hH hx1_gt1.le le_rfl hev
+      obtain ⟨-, hbal', hbf_q⟩ :=
+        balancedFlowProgram_spec (fun g => (hp'_pos g).le) hinv' horacle
+      set f' := (M.balancedFlowProgram p').eval oracle
+      have heval : (dpsvPhaseLoop M (k + 1) p f H).eval oracle = ⟨p', f', S1, 1⟩ ∧
+          (dpsvPhaseLoop M (k + 1) p f H).countQueries oracle =
             ((M.activeMarket H).findTightSetProgram p J).countQueries oracle +
-              (M.balancedFlowProgram (scaleActivePrices p J x1)).countQueries oracle := by
-          rw [dpsvPhaseLoop, FreeM.countQueries_bind, hft_eval]
-          simp [J, hratio, hlt]
-        simpa only [heval, hcount] using hE1
+              (M.balancedFlowProgram p').countQueries oracle := by
+        rw [dpsvPhaseLoop, FreeM.eval_bind, FreeM.countQueries_bind, hft_eval]
+        cases hratio : M.event2Ratio p H J with
+        | none => simp [J, p', f']
+        | some x2 => simp [J, not_lt.2 (hev x2 hratio), p', f']
+      obtain ⟨hS1_sub, hS1_ne, hS1_tight⟩ := active_tightSetAtMinRatio_spec (H := H) hp hsup_pos hJ
+      dsimp only
+      rw [heval.1, heval.2]
+      dsimp only
+      refine ⟨hp'_pos, le_scaleActivePrices hp J hx1_gt1.le, hinv', hbal', le_rfl, by omega,
+        by omega, ?_, hS1_ne, fun g hg => ?_, fun hlow => ?_⟩
+      · simpa using surplusSqNorm_drop_of_event1 hp hsup_pos hbuyer hbal hH hclosed hJ hx1_gt1 hev
+          hbal'
+      · simp only [p', scaleActivePrices, hS1_sub hg, ↓reduceIte]
+        nlinarith [hp g]
+      -- Under `∑ j, surplus f j < budget i` for all `i`, every `i ∉ H` spends positively in `f`,
+      -- hence must have an equality edge outside `J` (since `f` sends `0` from `J` outside `H`).
+      -- Therefore every `i ∉ H` drops all edges to `J` at `x1 > 1`!
+      have hnbr_eq : M.buyerNeighborhood p' S1 = M.buyerNeighborhood p S1 ∩ H := by
+        ext i
+        simp only [Finset.mem_inter, mem_buyerNeighborhood]
+        constructor
+        · rintro ⟨g, hgS1, hE'⟩
+          have hgJ : g ∈ J := hS1_sub hgS1
+          have hiH : i ∈ H := by
+            by_contra hiNotH
+            have hsurp_lt : M.surplus f i < M.budget i :=
+              (Finset.single_le_sum (fun j _ => sub_nonneg.2 (hbal.1.2.2.2 j))
+                (Finset.mem_univ i)).trans_lt (hlow i)
+            have hspent_pos : 0 < ∑ g' : G, f g' i := by unfold surplus at hsurp_lt; linarith
+            obtain ⟨g_out, -, hfg_pos⟩ :=
+              Finset.exists_lt_of_sum_lt (f := fun _ => (0 : ℝ)) (by simpa using hspent_pos)
+            have hg_out_notJ : g_out ∉ J := fun hg_outJ =>
+              hfg_pos.ne' (no_flow_from_activeGoods_outside hbal.1 hclosed hg_outJ hiNotH)
+            exact (outside_buyer_equalityEdge_scale hp hbuyer hx1_gt1.le hg_out_notJ
+              (hbal.1.2.1 g_out i hfg_pos)).2.2 hx1_gt1 g hgJ hE'
+          exact ⟨⟨g, hgS1,
+            (active_buyer_equalityEdge_scale hp hbuyer hx1_gt1.le hev hiH).2 g hgJ |>.1 hE'⟩, hiH⟩
+        · rintro ⟨⟨g, hgS1, hE⟩, hiH⟩
+          exact ⟨g, hgS1,
+            (active_buyer_equalityEdge_scale hp hbuyer hx1_gt1.le hev hiH).2 g
+              (hS1_sub hgS1) |>.2 hE⟩
+      rw [IsTightSet, goodValue_scaleActivePrices_of_subset M p hS1_sub, hnbr_eq, hS1_tight]
 
 /-- **Lemmas 5.14 and 5.21** ([Vazirani2007], Section 5.10, pp. 119, 121): when `N(p)` satisfies
 the Invariant at positive prices `p` and balanced flow `f` has at least one buyer with positive
@@ -1824,13 +1716,8 @@ theorem dpsvPhaseProgram_spec {M : LinearFisherMarket I G}
     exact Finset.mem_filter.2 ⟨Finset.mem_univ _, le_antisymm hu_le hu_ge⟩
   have hpos0 : ∀ i ∈ H0, 0 < M.surplus f i := fun i hi =>
     (Finset.mem_filter.1 hi).2.symm ▸ hδ_pos
-  have hJ0_ne : (M.activeGoods p H0).Nonempty := by
-    obtain ⟨i₀, hi₀⟩ := hH0
-    obtain ⟨g₀, -⟩ := hbuyer i₀
-    have : Nonempty G := ⟨g₀⟩
-    obtain ⟨g, hE⟩ := exists_isEqualityEdge M p i₀
-    exact ⟨g, mem_activeGoods.2 ⟨i₀, hi₀, hE⟩⟩
-  have hJ0_card : 1 ≤ (M.activeGoods p H0).card := Finset.one_le_card.2 hJ0_ne
+  have hJ0_card : 1 ≤ (M.activeGoods p H0).card :=
+    Finset.one_le_card.2 (activeGoods_nonempty p hbuyer hH0)
   have hJ0_le : (M.activeGoods p H0).card ≤ n := Finset.card_le_univ _
   have hprog_eq : prog = dpsvPhaseLoop M n p f H0 := by
     simp [prog, dpsvPhaseProgram, hnot_all0, hI, δ, H0, n]

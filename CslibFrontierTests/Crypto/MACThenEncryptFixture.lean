@@ -49,7 +49,7 @@ theorem echo_pairLen :
   subst htag
   rw [encPair_apply]
   dsimp only
-  rw [length_frame_append, encBits_apply, hmsg]
+  rw [length_delimit_append, encBits_apply, hmsg]
   omega
 
 end CslibFrontierTests.Crypto.MACThenEncrypt

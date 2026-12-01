@@ -21,12 +21,15 @@ VeriPB [Bogaerts, Gocht, McCreesh and Nordström][BogaertsGochtMcCreeshNordstrom
 hinted `rup C : hints;` of the kernel format (§5.2.1 of the VeriPB/CakePB documentation,
 22 June 2026 edition).
 
-The engine is untrusted: it has no correctness theorem. The kernel checker
-(`Cslib.Logic.PL.VeriPB.rup`) checks the hints that appear in the emitted kernel proof, but not
-all do: the elaborator trims the top-level `pol` and `rup` steps that the rest of the proof does
-not use, and a hintless `rup` so trimmed is accepted only because the engine reported a conflict.
-So a faithfulness theorem for the elaborator (`elaborate_faithful`, #8782) still needs a soundness
-proof of the engine's hints. It is written for compiled execution: its state
+The kernel checker (`Cslib.Logic.PL.VeriPB.rup`) checks the hints that appear in the emitted
+kernel proof, but not all do: the elaborator trims the top-level `pol` and `rup` steps that the
+rest of the proof does not use, and a hintless `rup` so trimmed is accepted only because the
+engine reported a conflict. So a faithfulness theorem for the elaborator (`elaborate_faithful`,
+#8782) needs the soundness of the engine's hints. That a conflict it reports is one is proved in
+`CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.PropagateSound`
+(`Cslib.Logic.PL.VeriPB.Elab.Engine.Built.rupHints_sound`): the negation and the constraints of the
+engine then reach a conflict by the kernel's propagation, along some list of hints. Its
+completeness is not proved. It is written for compiled execution: its state
 is one value, private to this module, updated in place by pure functions while it is uniquely
 referenced. The engine's interface is `Cslib.Logic.PL.VeriPB.Elab.Engine.new` and the
 operations `add`, `kill`, `rupHints` and `extend`, pure functions too. Its loops are total: those

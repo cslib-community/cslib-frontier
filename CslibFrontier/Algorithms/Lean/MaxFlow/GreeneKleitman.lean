@@ -17,10 +17,8 @@ import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Option
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 import Mathlib.Topology.Compactness.Compact
 import Mathlib.Topology.Constructions
 import Mathlib.Topology.Instances.Discrete
@@ -128,129 +126,59 @@ theorem isKChainFamily_iff {k : ℕ} {S : Finset α} :
       ∀ A : Finset α, A ⊆ S → IsAntichain (· ≤ ·) (A : Set α) → A.card ≤ k := by
   rfl
 
-/-- A `1`-antichain family is an antichain. -/
-theorem isKAntichainFamily_one_iff {S : Finset α} :
-    IsKAntichainFamily 1 S ↔ IsAntichain (· ≤ ·) (S : Set α) := by
+omit [PartialOrder α] in
+/-- Bounding the subsets of `S` satisfying `P` is bounding the finsets of the subtype `S` whose
+image satisfies `P`. -/
+private theorem forall_subset_card_le_iff {P : Set α → Prop} {S : Finset α} {k : ℕ} :
+    (∀ C : Finset α, C ⊆ S → P C → C.card ≤ k) ↔
+      ∀ C : Finset S, P (Subtype.val '' (C : Set S)) → C.card ≤ k := by
   classical
-  constructor
-  · intro hS x hx y hy hxy hle
-    have hsub : ({x, y} : Finset α) ⊆ S := by
-      intro z hz
-      rcases Finset.mem_insert.mp hz with rfl | hz
-      · exact hx
-      · exact (Finset.mem_singleton.mp hz) ▸ hy
-    have hch : IsChain (· ≤ ·) (({x, y} : Finset α) : Set α) := by
-      intro a ha b hb _
-      simp only [Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff,
-        Set.mem_singleton_iff] at ha hb
-      rcases ha with rfl | rfl <;> rcases hb with rfl | rfl
-      · exact .inl le_rfl
-      · exact .inl hle
-      · exact .inr hle
-      · exact .inl le_rfl
-    have hcard := hS {x, y} hsub hch
-    rw [Finset.card_pair hxy] at hcard
-    omega
-  · intro hA C hCS hC
-    exact Finset.card_le_one.mpr fun x hx y hy => by
-      by_contra hne
-      rcases hC hx hy hne with hle | hle
-      · exact hA (hCS hx) (hCS hy) hne hle
-      · exact hA (hCS hy) (hCS hx) (Ne.symm hne) hle
-
-/-- A `1`-chain family is a chain. -/
-theorem isKChainFamily_one_iff {S : Finset α} :
-    IsKChainFamily 1 S ↔ IsChain (· ≤ ·) (S : Set α) := by
-  classical
-  constructor
-  · intro hS x hx y hy hxy
-    by_contra h
-    push Not at h
-    have hsub : ({x, y} : Finset α) ⊆ S := by
-      intro z hz
-      rcases Finset.mem_insert.mp hz with rfl | hz
-      · exact hx
-      · exact (Finset.mem_singleton.mp hz) ▸ hy
-    have hanti : IsAntichain (· ≤ ·) (({x, y} : Finset α) : Set α) := by
-      intro a ha b hb hab hle
-      simp only [Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff,
-        Set.mem_singleton_iff] at ha hb
-      rcases ha with rfl | rfl <;> rcases hb with rfl | rfl
-      · exact hab rfl
-      · exact h.1 hle
-      · exact h.2 hle
-      · exact hab rfl
-    have hcard := hS {x, y} hsub hanti
-    rw [Finset.card_pair hxy] at hcard
-    omega
-  · intro hC A hAS hA
-    exact Finset.card_le_one.mpr fun x hx y hy => by
-      by_contra hne
-      rcases hC (hAS hx) (hAS hy) hne with hle | hle
-      · exact hA hx hy hne hle
-      · exact hA hy hx (Ne.symm hne) hle
+  refine ⟨fun h C hC => ?_, fun h C hCS hC => ?_⟩
+  · simpa using h (C.map (Function.Embedding.subtype _))
+      (fun x hx => by obtain ⟨a, -, rfl⟩ := Finset.mem_map.mp hx; exact a.property)
+      (by simpa using hC)
+  · have hmap := Finset.subtype_map_of_mem (p := (· ∈ S)) hCS
+    simpa [Finset.filter_true_of_mem hCS] using
+      h (C.subtype (· ∈ S)) (by rw [← hmap, Finset.coe_map] at hC; exact hC)
 
 /-- `S` is a `k`-antichain family iff `S` is covered by `k` antichains (by Mirsky's theorem). -/
 theorem isKAntichainFamily_iff_exists_antichain_coloring {k : ℕ} {S : Finset α} :
     IsKAntichainFamily k S ↔ ∃ f : S → Fin k, ∀ i, IsAntichain (· ≤ ·) (f ⁻¹' {i}) := by
   classical
-  rw [exists_antichain_coloring_iff]
-  constructor
-  · intro hS C hC
-    let C' : Finset α := C.map ⟨Subtype.val, Subtype.val_injective⟩
-    have hsub : C' ⊆ S := by
-      intro x hx
-      obtain ⟨a, -, rfl⟩ := Finset.mem_map.mp hx
-      exact a.property
-    have hch : IsChain (· ≤ ·) (C' : Set α) := by
-      intro x hx y hy hxy
-      obtain ⟨a, ha, rfl⟩ := Finset.mem_map.mp hx
-      obtain ⟨b, hb, rfl⟩ := Finset.mem_map.mp hy
-      exact hC ha hb fun hab => hxy (congrArg Subtype.val hab)
-    simpa [C'] using hS C' hsub hch
-  · intro h C hCS hC
-    let emb : {x : α // x ∈ C} ↪ S :=
-      ⟨fun x => ⟨x.val, hCS x.property⟩,
-        fun _ _ heq => Subtype.ext (congrArg (Subtype.val : S → α) heq)⟩
-    let C' : Finset S := C.attach.map emb
-    have hcard : C'.card = C.card := by simp [C']
-    have hch : IsChain (· ≤ ·) (C' : Set S) := by
-      intro a ha b hb hab
-      obtain ⟨⟨x, hx⟩, -, rfl⟩ := Finset.mem_map.mp ha
-      obtain ⟨⟨y, hy⟩, -, rfl⟩ := Finset.mem_map.mp hb
-      exact hC hx hy fun hxy => hab (Subtype.ext hxy)
-    exact hcard ▸ h C' hch
+  rw [exists_antichain_coloring_iff, isKAntichainFamily_iff, forall_subset_card_le_iff]
+  exact forall_congr' fun C =>
+    imp_congr_left (IsChain.image_embedding_iff (φ := OrderEmbedding.subtype _))
 
 /-- `S` is a `k`-chain family iff `S` is covered by `k` chains (by Dilworth's theorem). -/
 theorem isKChainFamily_iff_exists_chain_coloring {k : ℕ} {S : Finset α} :
     IsKChainFamily k S ↔ ∃ f : S → Fin k, ∀ i, IsChain (· ≤ ·) (f ⁻¹' {i}) := by
   classical
-  rw [exists_chain_coloring_iff]
-  constructor
-  · intro hS A hA
-    let A' : Finset α := A.map ⟨Subtype.val, Subtype.val_injective⟩
-    have hsub : A' ⊆ S := by
-      intro x hx
-      obtain ⟨a, -, rfl⟩ := Finset.mem_map.mp hx
-      exact a.property
-    have hanti : IsAntichain (· ≤ ·) (A' : Set α) := by
-      intro x hx y hy hxy hle
-      obtain ⟨a, ha, rfl⟩ := Finset.mem_map.mp hx
-      obtain ⟨b, hb, rfl⟩ := Finset.mem_map.mp hy
-      exact hA ha hb (fun hab => hxy (congrArg Subtype.val hab)) hle
-    simpa [A'] using hS A' hsub hanti
-  · intro h A hAS hA
-    let emb : {x : α // x ∈ A} ↪ S :=
-      ⟨fun x => ⟨x.val, hAS x.property⟩,
-        fun _ _ heq => Subtype.ext (congrArg (Subtype.val : S → α) heq)⟩
-    let A' : Finset S := A.attach.map emb
-    have hcard : A'.card = A.card := by simp [A']
-    have hanti : IsAntichain (· ≤ ·) (A' : Set S) := by
-      intro a ha b hb hab hle
-      obtain ⟨⟨x, hx⟩, -, rfl⟩ := Finset.mem_map.mp ha
-      obtain ⟨⟨y, hy⟩, -, rfl⟩ := Finset.mem_map.mp hb
-      exact hA hx hy (fun hxy => hab (Subtype.ext hxy)) hle
-    exact hcard ▸ h A' hanti
+  rw [exists_chain_coloring_iff, isKChainFamily_iff, forall_subset_card_le_iff]
+  exact forall_congr' fun C =>
+    imp_congr_left (IsAntichain.image_embedding_iff (φ := OrderEmbedding.subtype _))
+
+omit [PartialOrder α] in
+/-- A one-colour colouring is a statement about the whole type. -/
+private theorem exists_fin_one_iff {T : Type*} {Q : Set T → Prop} :
+    (∃ f : T → Fin 1, ∀ i, Q (f ⁻¹' {i})) ↔ Q Set.univ := by
+  refine ⟨fun ⟨f, hf⟩ => ?_,
+    fun h => ⟨fun _ => 0, fun i => by simpa [Fin.fin_one_eq_zero i] using h⟩⟩
+  rw [← Set.eq_univ_of_forall (s := f ⁻¹' {0}) fun x => Fin.fin_one_eq_zero (f x)]
+  exact hf 0
+
+/-- A `1`-antichain family is an antichain. -/
+theorem isKAntichainFamily_one_iff {S : Finset α} :
+    IsKAntichainFamily 1 S ↔ IsAntichain (· ≤ ·) (S : Set α) := by
+  rw [isKAntichainFamily_iff_exists_antichain_coloring, exists_fin_one_iff,
+    ← IsAntichain.image_embedding_iff (φ := OrderEmbedding.subtype _)]
+  simp
+
+/-- A `1`-chain family is a chain. -/
+theorem isKChainFamily_one_iff {S : Finset α} :
+    IsKChainFamily 1 S ↔ IsChain (· ≤ ·) (S : Set α) := by
+  rw [isKChainFamily_iff_exists_chain_coloring, exists_fin_one_iff,
+    ← IsChain.image_embedding_iff (φ := OrderEmbedding.subtype _)]
+  simp
 
 /-- A partition of a poset `α` into pairwise disjoint nonempty chains. -/
 structure IsChainPartition (𝒞 : Finset (Finset α)) : Prop where
@@ -343,33 +271,21 @@ theorem IsKChainFamily.card_le_sum_min {k : ℕ} {S : Finset α}
     hS (S ∩ A) Finset.inter_subset_left
       ((hanti A hA).subset (Finset.coe_subset.mpr Finset.inter_subset_right))
 
+/-- `k`-antichain families are monotone in `k`. -/
+private theorem IsKAntichainFamily.mono {k k' : ℕ} {S : Finset α} (hS : IsKAntichainFamily k S)
+    (hk : k ≤ k') : IsKAntichainFamily k' S :=
+  fun C hCS hC => (hS C hCS hC).trans hk
+
+/-- `k`-chain families are monotone in `k`. -/
+private theorem IsKChainFamily.mono {k k' : ℕ} {S : Finset α} (hS : IsKChainFamily k S)
+    (hk : k ≤ k') : IsKChainFamily k' S :=
+  fun A hAS hA => (hS A hAS hA).trans hk
+
 end Families
 
-/-! ### Shared flow-to-partition and duality helpers -/
+/-! ### Shared flow-to-partition helpers -/
 
 section FlowHelpers
-
-/-- Integer flow-potential telescoping identity:
-`∑ u, ∑ v, f u v * (π u - π v) = ∑ u, M.balance u * π u`. -/
-private theorem sum_flow_mul_potential_diff {V : Type*} [Fintype V] {M : CostNetwork V ℤ}
-    (f : M.Flow) (π : V → ℤ) :
-    (∑ u : V, ∑ v : V, (f u v : ℤ) * (π u - π v)) = ∑ u : V, M.balance u * π u := by
-  simp only [mul_sub, Finset.sum_sub_distrib]
-  rw [Finset.sum_comm (f := fun u v => (f u v : ℤ) * π v), ← Finset.sum_sub_distrib]
-  refine Finset.sum_congr rfl fun u _ => ?_
-  rw [← Finset.sum_mul, ← Finset.sum_mul, ← sub_mul, f.balance_eq u]
-
-/-- Complementary slackness on any strictly unsaturated arc forces the reduced-cost term to
-vanish. -/
-private theorem mul_reducedCost_eq_zero_of_lt_cap {V : Type*} [Fintype V] {M : CostNetwork V ℤ}
-    {f : M.Flow} {π : V → ℤ} (hcs : M.CompSlackness f π) {u v : V} (hlt : f u v < M.cap u v) :
-    (f u v : ℤ) * (M.cost u v + π u - π v) = 0 := by
-  rcases Nat.eq_zero_or_pos (f u v) with h0 | hpos
-  · simp [h0]
-  · have h1 := hcs.1 u v hlt
-    have h2 := hcs.2 u v hpos
-    have hzero : M.cost u v + π u - π v = 0 := by omega
-    rw [hzero, mul_zero]
 
 /-- If `f : β → ℕ` sums to at most `1`, at most one argument has `f x = 1`. -/
 private theorem eq_of_sum_le_one {β : Type*} [Fintype β] {f : β → ℕ} {a b : β}
@@ -451,91 +367,42 @@ private theorem exists_chain_coloring_of_splitFlow [PartialOrder α] [Fintype α
 
 /-- Build a pairwise disjoint nonempty partition of `α` satisfying `P` (where `P` holds on
 singletons) from a `P`-colouring of a subset `T` using `m` colours together with singletons for
-`α \ T`, bounding its `k`-norm by `m * k + (|α| - |T|)` when `1 ≤ k`. -/
+`α \ T`, bounding its `k`-norm by `m * k + (|α| - |T|)`. -/
 private theorem exists_partition_of_subset_coloring [Fintype α] [DecidableEq α]
-    {P : Set α → Prop} (hPsing : ∀ x : α, P {x}) (T : Finset α) {m k : ℕ} (hk : 1 ≤ k)
+    {P : Set α → Prop} (hPsing : ∀ x : α, P {x}) (T : Finset α) {m k : ℕ}
     (g : T → Fin m) (hg : ∀ i, P (Subtype.val '' (g ⁻¹' {i}))) :
     ∃ parts : Finset (Finset α),
       (∀ C ∈ parts, P (C : Set α)) ∧ (∀ C ∈ parts, C.Nonempty) ∧
       (parts : Set (Finset α)).PairwiseDisjoint id ∧ (∀ x : α, ∃ C ∈ parts, x ∈ C) ∧
       ∑ C ∈ parts, min C.card k ≤ m * k + (Finset.univ \ T).card := by
-  let fibre (i : Fin m) : Finset α := T.filter fun x => ∃ hx : x ∈ T, g ⟨x, hx⟩ = i
-  let big : Finset (Finset α) := (Finset.univ.image fibre).erase ∅
-  let sing : Finset (Finset α) := (Finset.univ \ T).image fun x => ({x} : Finset α)
-  have hbig_sub : ∀ C ∈ big, C ⊆ T := fun C hC => by
-    obtain ⟨i, -, rfl⟩ := Finset.mem_image.mp (Finset.mem_of_mem_erase hC)
-    exact Finset.filter_subset _ T
-  have hbig_ne : ∀ C ∈ big, C.Nonempty := fun C hC =>
-    Finset.ne_empty_iff_nonempty.mp (Finset.ne_of_mem_erase hC)
-  have hdisj_bs : Disjoint big sing := by
-    rw [Finset.disjoint_left]
-    intro C hCb hCs
-    obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hCs
-    exact (Finset.mem_sdiff.mp hx).2 (hbig_sub {x} hCb (Finset.mem_singleton_self x))
-  have hfibre_coe : ∀ i : Fin m, (fibre i : Set α) = Subtype.val '' (g ⁻¹' {i}) := fun i => by
-    ext x
-    simp only [fibre, Finset.coe_filter, Set.mem_ofPred_eq, Set.mem_image,
-      Set.mem_preimage, Set.mem_singleton_iff, Subtype.exists]
-    exact ⟨fun ⟨hx, _, hgx⟩ => ⟨x, hx, hgx, rfl⟩, fun ⟨_, hx, hgx, hval⟩ =>
-      hval ▸ ⟨hx, hx, hgx⟩⟩
-  refine ⟨big ∪ sing, ?_, ?_, ?_, ?_, ?_⟩
-  · intro C hC
-    rcases Finset.mem_union.mp hC with hCb | hCs
-    · obtain ⟨i, -, rfl⟩ := Finset.mem_image.mp (Finset.mem_of_mem_erase hCb)
-      rw [hfibre_coe i]
-      exact hg i
-    · obtain ⟨x, -, rfl⟩ := Finset.mem_image.mp hCs
-      simpa using hPsing x
-  · intro C hC
-    rcases Finset.mem_union.mp hC with hCb | hCs
-    · exact hbig_ne C hCb
-    · obtain ⟨x, -, rfl⟩ := Finset.mem_image.mp hCs
-      exact Finset.singleton_nonempty x
-  · intro C₁ hC₁ C₂ hC₂ hne
-    rcases Finset.mem_union.mp hC₁ with h1b | h1s <;>
-      rcases Finset.mem_union.mp hC₂ with h2b | h2s
-    · obtain ⟨i₁, -, rfl⟩ := Finset.mem_image.mp (Finset.mem_of_mem_erase h1b)
-      obtain ⟨i₂, -, rfl⟩ := Finset.mem_image.mp (Finset.mem_of_mem_erase h2b)
-      rw [Function.onFun, id, id, Finset.disjoint_left]
-      intro x hx₁ hx₂
-      have h1 := (Finset.mem_filter.mp hx₁).2
-      have h2 := (Finset.mem_filter.mp hx₂).2
-      obtain ⟨hxT, hi₁⟩ := h1
-      obtain ⟨_, hi₂⟩ := h2
-      exact hne (congrArg fibre (hi₁.symm.trans hi₂))
-    · obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp h2s
-      rw [Function.onFun, id, id, Finset.disjoint_singleton_right]
-      exact fun hmem => (Finset.mem_sdiff.mp hx).2 (hbig_sub C₁ h1b hmem)
-    · obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp h1s
-      rw [Function.onFun, id, id, Finset.disjoint_singleton_left]
-      exact fun hmem => (Finset.mem_sdiff.mp hx).2 (hbig_sub C₂ h2b hmem)
-    · obtain ⟨x₁, -, rfl⟩ := Finset.mem_image.mp h1s
-      obtain ⟨x₂, -, rfl⟩ := Finset.mem_image.mp h2s
-      rw [Function.onFun, id, id, Finset.disjoint_singleton]
-      exact fun h => hne (congrArg (fun x => ({x} : Finset α)) h)
-  · intro x
-    by_cases hx : x ∈ T
-    · refine ⟨fibre (g ⟨x, hx⟩), Finset.mem_union_left _ ?_, ?_⟩
-      · refine Finset.mem_erase.mpr ⟨?_, Finset.mem_image_of_mem _ (Finset.mem_univ _)⟩
-        exact Finset.ne_empty_iff_nonempty.mpr
-          ⟨x, Finset.mem_filter.mpr ⟨hx, hx, rfl⟩⟩
-      · exact Finset.mem_filter.mpr ⟨hx, hx, rfl⟩
-    · exact ⟨{x}, Finset.mem_union_right _
-        (Finset.mem_image_of_mem _ (Finset.mem_sdiff.mpr ⟨Finset.mem_univ x, hx⟩)),
-        Finset.mem_singleton_self x⟩
-  · rw [Finset.sum_union hdisj_bs]
-    have hbig_le : ∑ C ∈ big, min C.card k ≤ m * k := by
-      calc ∑ C ∈ big, min C.card k
-          ≤ ∑ _C ∈ big, k := Finset.sum_le_sum fun _ _ => Nat.min_le_right _ _
-        _ = big.card * k := by rw [Finset.sum_const, smul_eq_mul]
-        _ ≤ m * k := Nat.mul_le_mul_right k <|
-            (Finset.card_erase_le.trans Finset.card_image_le).trans (by simp)
-    have hsing_eq : ∑ C ∈ sing, min C.card k = (Finset.univ \ T).card := by
-      rw [Finset.sum_image (fun x _ y _ h => Finset.singleton_injective h)]
-      have h1 : ∀ x ∈ Finset.univ \ T, min ({x} : Finset α).card k = 1 := fun x _ => by
-        rw [Finset.card_singleton, Nat.min_eq_left hk]
-      rw [Finset.sum_congr rfl h1, Finset.sum_const, smul_eq_mul, mul_one]
-    omega
+  -- Colour each `x ∈ T` by `g x` and each `x ∉ T` by itself; the parts are the colour classes.
+  let key (x : α) : Fin m ⊕ α := if hx : x ∈ T then .inl (g ⟨x, hx⟩) else .inr x
+  let cls (j : Fin m ⊕ α) : Finset α := Finset.univ.filter (key · = j)
+  have hmem : ∀ x, x ∈ cls (key x) := fun x => by simp [cls]
+  have hinl : ∀ i, (cls (.inl i) : Set α) = Subtype.val '' (g ⁻¹' {i}) := fun i => by
+    ext y; by_cases hy : y ∈ T <;> simp [cls, key, hy]
+  have hinr : ∀ x, cls (.inr x) = if x ∈ T then ∅ else {x} := fun x => by
+    ext y; by_cases hx : x ∈ T <;> by_cases hy : y ∈ T <;> simp [cls, key, hx, hy] <;> grind
+  refine ⟨Finset.univ.image (cls ∘ key), Finset.forall_mem_image.mpr fun x _ => ?_,
+    Finset.forall_mem_image.mpr fun x _ => ⟨x, hmem x⟩, ?_,
+    fun x => ⟨_, Finset.mem_image_of_mem _ (Finset.mem_univ x), hmem x⟩, ?_⟩
+  · by_cases hx : x ∈ T
+    · simpa [key, hx, hinl] using hg (g ⟨x, hx⟩)
+    · simpa [key, hx, hinr] using hPsing x
+  · rw [Finset.coe_image]
+    rintro _ ⟨x, -, rfl⟩ _ ⟨y, -, rfl⟩ hne
+    exact Finset.disjoint_filter.mpr fun z _ hx hy => hne (by simp [Function.comp, ← hx, ← hy])
+  · calc ∑ C ∈ Finset.univ.image (cls ∘ key), min C.card k
+        ≤ ∑ C ∈ Finset.univ.image cls, min C.card k := by
+          rw [← Finset.image_image]
+          exact Finset.sum_le_sum_of_subset (Finset.image_subset_image (Finset.subset_univ _))
+      _ ≤ ∑ j, min (cls j).card k := Finset.sum_image_le_of_nonneg fun _ _ => Nat.zero_le _
+      _ ≤ ∑ _i : Fin m, k + ∑ x : α, if x ∈ T then 0 else 1 := by
+          rw [Fintype.sum_sum_type]
+          gcongr with i _ x
+          · exact min_le_right _ _
+          · rw [hinr]; split_ifs <;> simp
+      _ = m * k + (Finset.univ \ T).card := by simp [Finset.sum_ite, Finset.filter_not]
 
 /-- A strictly antitone integer potential on `T` taking values in `(lo, hi]` yields an antichain
 colouring of `T` using `(hi - lo).toNat` colours. -/
@@ -557,75 +424,146 @@ private theorem exists_antichain_coloring_of_strictAnti [PartialOrder α] {T : F
   have hylo := hlo y.val y.property
   omega
 
-/-- Pointwise complementary-slackness bound on a unit-capacity element arc `(u, v)` of cost `-1`:
-its reduced-cost contribution is `≤ 0` when `π v < π u`, and `≤ -1` otherwise. -/
-private theorem element_arc_reducedCost_le {V : Type*} [Fintype V] {M : CostNetwork V ℤ}
-    {f : M.Flow} {π : V → ℤ} (hcs : M.CompSlackness f π) {u v : V}
-    (hcap : M.cap u v = 1) (hcost : M.cost u v = -1) :
-    (f u v : ℤ) * (-1 + π u - π v) ≤ if π v < π u then 0 else -1 := by
-  by_cases hlt : π v < π u
-  · simp only [hlt, ↓reduceIte]
-    rcases Nat.eq_zero_or_pos (f u v) with h0 | hpos
-    · simp [h0]
-    · have h2 := hcs.2 u v hpos
-      rw [hcost] at h2
-      have : -1 + π u - π v = 0 := by omega
-      rw [this, mul_zero]
-  · simp only [hlt, ↓reduceIte]
-    have hf1 : f u v = 1 := by
-      have hle : f u v ≤ 1 := hcap ▸ f.le_cap u v
-      by_contra hne
-      have h1 := hcs.1 u v (by omega)
-      rw [hcost] at h1
-      omega
-    rw [hf1]
-    omega
-
-/-- The singleton partition of a finite type `α` satisfies any predicate holding on singletons. -/
-private theorem singleton_partition_spec [Fintype α] [DecidableEq α]
-    {P : Set α → Prop} (hPsing : ∀ x : α, P {x}) :
-    let parts : Finset (Finset α) := Finset.univ.image fun x : α => ({x} : Finset α)
-    (∀ C ∈ parts, P (C : Set α)) ∧ (∀ C ∈ parts, C.Nonempty) ∧
-      (parts : Set (Finset α)).PairwiseDisjoint id ∧ (∀ x : α, ∃ C ∈ parts, x ∈ C) := by
-  refine ⟨fun C hC => ?_, fun C hC => ?_, fun C₁ h₁ C₂ h₂ hne => ?_, fun x => ?_⟩
-  · obtain ⟨x, -, rfl⟩ := Finset.mem_image.mp hC
-    simpa using hPsing x
-  · obtain ⟨x, -, rfl⟩ := Finset.mem_image.mp hC
-    exact Finset.singleton_nonempty x
-  · obtain ⟨x₁, -, rfl⟩ := Finset.mem_image.mp h₁
-    obtain ⟨x₂, -, rfl⟩ := Finset.mem_image.mp h₂
-    rw [Function.onFun, id, id, Finset.disjoint_singleton]
-    exact fun h => hne (congrArg (fun x => ({x} : Finset α)) h)
-  · exact ⟨{x}, Finset.mem_image_of_mem _ (Finset.mem_univ x), Finset.mem_singleton_self x⟩
-
-/-- Counting complement elements via a `{0, -1}` indicator sum. -/
-private theorem sum_ite_mem_zero_neg_one [Fintype α] [DecidableEq α] (S : Finset α) :
-    (∑ x : α, if x ∈ S then (0 : ℤ) else -1) = -((Finset.univ \ S).card : ℤ) := by
-  rw [Finset.sum_ite, Finset.sum_const_zero, zero_add, Finset.filter_notMem_eq_sdiff,
-    Finset.sum_const, nsmul_eq_mul, mul_neg_one]
-
 end FlowHelpers
 
-/-! ### Greene–Kleitman theorem (`k`-antichain families vs chain partitions) -/
+/-! ### The split-poset network -/
 
-section GreeneKleitman
+section SplitNetwork
 
-/-- Circulation network for the Greene–Kleitman theorem (`k`-antichain families): vertices are
-`none` (hub), `some (.inl x)` (`x⁻`), and `some (.inr x)` (`x⁺`). Sending a chain through `x`
-pays `k` upon leaving `none` and `-1` on `(x⁻, x⁺)`. -/
-private def gkCircNetwork [PartialOrder α] [DecidableEq α] [DecidableLT α] (k : ℕ) :
-    CostNetwork (Option (α ⊕ α)) ℤ where
+variable [PartialOrder α] [DecidableEq α] [DecidableLT α] {β : Type*} [DecidableEq β]
+
+/-- Split-poset min-cost flow network with terminal vertices `β`: each element `x` is split into
+`x⁻ = .inr (.inl x)` and `x⁺ = .inr (.inr x)`, joined by an element arc of capacity `1` and cost
+`-1`. Poset arcs `x⁺ → y⁻` (`x < y`), source arcs `src → x⁻` of cost `c`, and sink arcs `x⁺ → snk`
+have capacity `2`; arcs between terminals have capacities `capT` and cost `0`; only terminals carry
+balances `bal`. -/
+@[simps -isSimp]
+private def splitNetwork (src snk : β) (c : ℤ) (capT : β → β → ℕ) (bal : β → ℤ) :
+    CostNetwork (β ⊕ (α ⊕ α)) ℤ where
   cap
-    | none, some (.inl _) => 2
-    | some (.inr _), none => 2
-    | some (.inl x), some (.inr y) => if x = y then 1 else 0
-    | some (.inr x), some (.inl y) => if x < y then 2 else 0
+    | .inl s, .inl t => capT s t
+    | .inl s, .inr (.inl _) => if s = src then 2 else 0
+    | .inr (.inr _), .inl t => if t = snk then 2 else 0
+    | .inr (.inl x), .inr (.inr y) => if x = y then 1 else 0
+    | .inr (.inr x), .inr (.inl y) => if x < y then 2 else 0
     | _, _ => 0
   cost
-    | none, some (.inl _) => (k : ℤ)
-    | some (.inl x), some (.inr y) => if x = y then -1 else 0
+    | .inl s, .inr (.inl _) => if s = src then c else 0
+    | .inr (.inl x), .inr (.inr y) => if x = y then -1 else 0
     | _, _ => 0
-  balance _ := 0
+  balance
+    | .inl b => bal b
+    | .inr _ => 0
+
+variable [Fintype α] [Fintype β] {src snk : β} {c : ℤ} {capT : β → β → ℕ} {bal : β → ℤ}
+
+/-- Arcs of zero capacity carry no flow. -/
+private theorem splitNetwork_flow_eq_zero {f : (splitNetwork (α := α) src snk c capT bal).Flow}
+    {u v : β ⊕ (α ⊕ α)} (h : (splitNetwork src snk c capT bal).cap u v = 0) : f u v = 0 :=
+  Nat.le_zero.mp (h ▸ f.le_cap u v)
+
+/-- **Split-network duality.** Let `f` be a flow on `splitNetwork` with complementary-slackness
+potentials `π`, and `m = ∑ x, f src x⁻`. The elements `F` whose element arc carries flow are covered
+by `m` chains (Fulkerson); the elements `T = {x | π x⁺ < π x⁻}` are covered by `π src + c - π snk`
+antichains (potential layers); and `c m - |F| + ∑ b, bal b π b ≤ |T| - |α|`, because the
+reduced-cost sum `f.totalCost + ∑ b, bal b π b` has a nonpositive term on every arc and a term
+`≤ -1` on the element arc of each `x ∉ T`. -/
+private theorem splitNetwork_duality
+    {f : (splitNetwork (α := α) src snk c capT bal).Flow} {π : β ⊕ (α ⊕ α) → ℤ}
+    (hcs : (splitNetwork src snk c capT bal).CompSlackness f π) :
+    ∃ F T : Finset α,
+      (∃ g : F → Fin (∑ x, f (.inl src) (.inr (.inl x))), ∀ i, IsChain (· ≤ ·) (g ⁻¹' {i})) ∧
+      (∃ g : T → Fin (π (.inl src) + c - π (.inl snk)).toNat,
+        ∀ i, IsAntichain (· ≤ ·) (g ⁻¹' {i})) ∧
+      c * ∑ x, (f (.inl src) (.inr (.inl x)) : ℤ) - F.card + ∑ b, bal b * π (.inl b) ≤
+        T.card - Fintype.card α := by
+  have hfV : ∀ x : α, f (.inr (.inl x)) (.inr (.inr x)) ≤ 1 := fun x => by
+    simpa [splitNetwork_cap] using f.le_cap (.inr (.inl x)) (.inr (.inr x))
+  have hEdge_lt : ∀ x y : α, 0 < f (.inr (.inr x)) (.inr (.inl y)) → x < y := fun x y hpos => by
+    by_contra hlt
+    exact hpos.ne' (splitNetwork_flow_eq_zero (by simp [splitNetwork_cap, hlt]))
+  -- Conservation at `y⁻` and at `x⁺`.
+  have hIn : ∀ y : α, f (.inl src) (.inr (.inl y)) + ∑ x, f (.inr (.inr x)) (.inr (.inl y)) =
+      f (.inr (.inl y)) (.inr (.inr y)) := fun y => by
+    have hb := f.balance_eq (.inr (.inl y))
+    simp only [Fintype.sum_sum_type, splitNetwork_cap, splitNetwork_balance,
+      splitNetwork_flow_eq_zero, Nat.cast_zero, Finset.sum_const_zero, zero_add] at hb
+    rw [Fintype.sum_eq_single y, Fintype.sum_eq_single src] at hb
+    · zify; omega
+    all_goals intro x hx; simp [splitNetwork_flow_eq_zero, splitNetwork_cap, hx, Ne.symm hx]
+  have hOut : ∀ x : α, f (.inr (.inr x)) (.inl snk) + ∑ y, f (.inr (.inr x)) (.inr (.inl y)) =
+      f (.inr (.inl x)) (.inr (.inr x)) := fun x => by
+    have hb := f.balance_eq (.inr (.inr x))
+    simp only [Fintype.sum_sum_type, splitNetwork_cap, splitNetwork_balance,
+      splitNetwork_flow_eq_zero, Nat.cast_zero, Finset.sum_const_zero, add_zero, zero_add] at hb
+    rw [Fintype.sum_eq_single snk,
+      Fintype.sum_eq_single (f := fun y => (f (.inr (.inl y)) (.inr (.inr x)) : ℤ)) x] at hb
+    · zify; omega
+    all_goals intro y hy; simp [splitNetwork_flow_eq_zero, splitNetwork_cap, hy]
+  -- Complementary slackness on the unsaturated source, sink and poset arcs.
+  have hπ_src : ∀ x : α, π (.inr (.inl x)) ≤ π (.inl src) + c := fun x => by
+    have h := hcs.1 (.inl src) (.inr (.inl x))
+      (by simp [splitNetwork_cap]; have := hIn x; have := hfV x; omega)
+    simp [splitNetwork_cost] at h; omega
+  have hπ_snk : ∀ x : α, π (.inl snk) ≤ π (.inr (.inr x)) := fun x => by
+    have h := hcs.1 (.inr (.inr x)) (.inl snk)
+      (by simp [splitNetwork_cap]; have := hOut x; have := hfV x; omega)
+    simp [splitNetwork_cost] at h; omega
+  have hπ_edge : ∀ x y : α, x < y → π (.inr (.inl y)) ≤ π (.inr (.inr x)) := fun x y hxy => by
+    have hle := Finset.single_le_sum (f := fun z => f (.inr (.inr x)) (.inr (.inl z)))
+      (fun _ _ => Nat.zero_le _) (Finset.mem_univ y)
+    have h := hcs.1 (.inr (.inr x)) (.inr (.inl y))
+      (by simp [splitNetwork_cap, hxy]; have := hOut x; have := hfV x; omega)
+    simp [splitNetwork_cost] at h; omega
+  let F : Finset α := Finset.univ.filter fun x => f (.inr (.inl x)) (.inr (.inr x)) = 1
+  let T : Finset α := Finset.univ.filter fun x => π (.inr (.inr x)) < π (.inr (.inl x))
+  refine ⟨F, T, exists_chain_coloring_of_splitFlow hfV hEdge_lt hIn hOut,
+    exists_antichain_coloring_of_strictAnti (p := fun x => π (.inr (.inl x)))
+      (fun x hx => (hπ_snk x).trans_lt (Finset.mem_filter.mp hx).2) (fun x _ => hπ_src x)
+      (fun x hx y _ hxy => (hπ_edge x y hxy).trans_lt (Finset.mem_filter.mp hx).2), ?_⟩
+  -- Reduced-cost accounting.
+  set red := fun u v => f u v • ((splitNetwork src snk c capT bal).cost u v + π u - π v)
+  have hred_nonpos : ∀ u v, red u v ≤ 0 := fun u v =>
+    (f u v).eq_zero_or_pos.elim (fun h => by simp [red, h]) fun h => nsmul_nonpos (hcs.2 u v h) _
+  have helem : ∀ x : α, red (.inr (.inl x)) (.inr (.inr x)) ≤ (if x ∈ T then 1 else 0) - 1 :=
+    fun x => by
+    by_cases hx : x ∈ T
+    · simpa [hx] using hred_nonpos (.inr (.inl x)) (.inr (.inr x))
+    · have hx' : π (.inr (.inl x)) ≤ π (.inr (.inr x)) := by simpa [T] using hx
+      have h1 : f (.inr (.inl x)) (.inr (.inr x)) = 1 := by
+        by_contra hne
+        have := hcs.1 (.inr (.inl x)) (.inr (.inr x))
+          (by simp [splitNetwork_cap]; have := hfV x; omega)
+        simp [splitNetwork_cost] at this; omega
+      simp [red, hx, h1, splitNetwork_cost]; omega
+  have hsum : ∑ u, ∑ v, red u v ≤ T.card - Fintype.card α := calc
+    ∑ u, ∑ v, red u v = ∑ p : _ × _, red p.1 p.2 := (Fintype.sum_prod_type' red).symm
+    _ ≤ ∑ p ∈ Finset.univ.map ⟨fun x : α => (.inr (.inl x), .inr (.inr x)), fun x y h => by
+          simpa using congrArg Prod.fst h⟩, red p.1 p.2 :=
+      Finset.sum_le_sum_of_subset_of_nonpos (Finset.subset_univ _) fun p _ _ => hred_nonpos _ _
+    _ ≤ ∑ x : α, ((if x ∈ T then 1 else 0) - 1) := by
+      rw [Finset.sum_map]; exact Finset.sum_le_sum fun x _ => helem x
+    _ = T.card - Fintype.card α := by simp [Finset.sum_sub_distrib, Finset.sum_boole, T]
+  have hF : (F.card : ℤ) = ∑ x, (f (.inr (.inl x)) (.inr (.inr x)) : ℤ) := by
+    rw [Finset.card_filter, Nat.cast_sum]
+    refine Finset.sum_congr rfl fun x _ => ?_
+    have := hfV x
+    split_ifs <;> omega
+  have hcost : f.totalCost = c * ∑ x, (f (.inl src) (.inr (.inl x)) : ℤ) -
+      ∑ x, (f (.inr (.inl x)) (.inr (.inr x)) : ℤ) := by
+    simp [CostNetwork.Flow.totalCost, splitNetwork_cost, Fintype.sum_sum_type, Finset.sum_mul,
+      mul_comm c, sub_eq_add_neg]
+  have htel : ∑ u, ∑ v, red u v = f.totalCost + ∑ b, bal b * π (.inl b) := by
+    simp only [red, add_sub_assoc, nsmul_add, Finset.sum_add_distrib,
+      CostNetwork.sum_balance_smul_potential]
+    simp [CostNetwork.Flow.totalCost, Fintype.sum_sum_type, splitNetwork_balance]
+  linarith
+
+end SplitNetwork
+
+/-! ### Greene–Kleitman and Greene theorems -/
+
+section GreeneKleitman
 
 /-- **Greene–Kleitman theorem** ([GreeneKleitman1976]; [Schrijver2003], Chapter 14, locators not
 verified against primary sources): for every finite poset `α` and `k : ℕ`, there exist a
@@ -637,201 +575,23 @@ theorem exists_isKAntichainFamily_and_chainPartition [PartialOrder α] [Finite �
       IsKAntichainFamily k S ∧ IsChainPartition 𝒞 ∧ S.card = ∑ C ∈ 𝒞, min C.card k := by
   classical
   cases nonempty_fintype α
-  rcases Nat.eq_zero_or_pos k with rfl | hk
-  · obtain ⟨h1, h2, h3, h4⟩ := singleton_partition_spec (α := α)
-      (P := IsChain (· ≤ ·)) fun _ => Set.subsingleton_singleton.isChain
-    exact ⟨∅, _, fun C hC _ => by simp [Finset.subset_empty.mp hC], ⟨h1, h2, h3, h4⟩, by simp⟩
-  let M := gkCircNetwork (α := α) k
+  -- A circulation through a single hub: every chain pays `k` on leaving the hub.
   obtain ⟨f, π, -, hcs⟩ := CostNetwork.exists_isMinCost_of_feasible
-    ⟨CostNetwork.Flow.zero M fun _ => rfl⟩
-  have hzero_cap : ∀ u v, M.cap u v = 0 → f u v = 0 := fun u v h =>
-    Nat.le_zero.mp (h ▸ f.le_cap u v)
-  have hfV : ∀ x : α, f (some (.inl x)) (some (.inr x)) ≤ 1 := fun x => by
-    simpa [M, gkCircNetwork] using f.le_cap (some (.inl x)) (some (.inr x))
-  have hEdge_lt : ∀ x y : α, 0 < f (some (.inr x)) (some (.inl y)) → x < y := fun x y hpos => by
-    by_contra hlt
-    have h0 := hzero_cap (some (.inr x)) (some (.inl y)) (by simp [M, gkCircNetwork, hlt])
-    omega
-  have hIn : ∀ y : α, f none (some (.inl y)) +
-      ∑ x : α, f (some (.inr x)) (some (.inl y)) = f (some (.inl y)) (some (.inr y)) := fun y => by
-    have hb := f.balance_eq (some (.inl y))
-    simp only [M, gkCircNetwork, Fintype.sum_option, Fintype.sum_sum_type] at hb
-    have hout0 : f (some (.inl y)) none = 0 := hzero_cap _ _ rfl
-    have houtL : ∑ x : α, (f (some (.inl y)) (some (.inl x)) : ℤ) = 0 :=
-      Finset.sum_eq_zero fun x _ => by rw [hzero_cap _ _ rfl]; rfl
-    have houtR : ∑ x : α, (f (some (.inl y)) (some (.inr x)) : ℤ) =
-        (f (some (.inl y)) (some (.inr y)) : ℤ) :=
-      Finset.sum_eq_single y (fun x _ hne => by
-        rw [hzero_cap _ _ (by simp [M, gkCircNetwork, hne.symm])]; rfl) (by simp)
-    have hinL : ∑ x : α, (f (some (.inl x)) (some (.inl y)) : ℤ) = 0 :=
-      Finset.sum_eq_zero fun x _ => by rw [hzero_cap _ _ rfl]; rfl
-    rw [hout0, houtL, houtR, hinL] at hb
-    have : ((f none (some (.inl y)) + ∑ x : α, f (some (.inr x)) (some (.inl y)) : ℕ) : ℤ) =
-        (f (some (.inl y)) (some (.inr y)) : ℤ) := by
-      push_cast; omega
-    exact Int.ofNat.inj this
-  have hOut : ∀ x : α, f (some (.inr x)) none +
-      ∑ y : α, f (some (.inr x)) (some (.inl y)) = f (some (.inl x)) (some (.inr x)) := fun x => by
-    have hb := f.balance_eq (some (.inr x))
-    simp only [M, gkCircNetwork, Fintype.sum_option, Fintype.sum_sum_type] at hb
-    have houtR : ∑ y : α, (f (some (.inr x)) (some (.inr y)) : ℤ) = 0 :=
-      Finset.sum_eq_zero fun y _ => by rw [hzero_cap _ _ rfl]; rfl
-    have hin0 : f none (some (.inr x)) = 0 := hzero_cap _ _ rfl
-    have hinR : ∑ y : α, (f (some (.inr y)) (some (.inr x)) : ℤ) = 0 :=
-      Finset.sum_eq_zero fun y _ => by rw [hzero_cap _ _ rfl]; rfl
-    have hinL : ∑ y : α, (f (some (.inl y)) (some (.inr x)) : ℤ) =
-        (f (some (.inl x)) (some (.inr x)) : ℤ) :=
-      Finset.sum_eq_single x (fun y _ hne => by
-        rw [hzero_cap _ _ (by simp [M, gkCircNetwork, hne])]; rfl) (by simp)
-    rw [houtR, hin0, hinR, hinL] at hb
-    have : ((f (some (.inr x)) none + ∑ y : α, f (some (.inr x)) (some (.inl y)) : ℕ) : ℤ) =
-        (f (some (.inl x)) (some (.inr x)) : ℤ) := by
-      push_cast; omega
-    exact Int.ofNat.inj this
-  -- Strictly unsaturated arcs: every arc except `(x⁻, x⁺)` has `f u v ≤ 1 < 2 = cap u v`.
-  have hlt_root_in : ∀ x : α, f none (some (.inl x)) < M.cap none (some (.inl x)) := fun x => by
-    have := hIn x; have := hfV x; change f none (some (.inl x)) < 2; omega
-  have hlt_out_root : ∀ x : α, f (some (.inr x)) none < M.cap (some (.inr x)) none := fun x => by
-    have := hOut x; have := hfV x; change f (some (.inr x)) none < 2; omega
-  have hlt_edge : ∀ x y : α, x < y →
-      f (some (.inr x)) (some (.inl y)) < M.cap (some (.inr x)) (some (.inl y)) := fun x y hxy => by
-    have hle : f (some (.inr x)) (some (.inl y)) ≤ ∑ z : α, f (some (.inr x)) (some (.inl z)) :=
-      Finset.single_le_sum (f := fun z => f (some (.inr x)) (some (.inl z)))
-        (fun _ _ => Nat.zero_le _) (Finset.mem_univ y)
-    have := hOut x; have := hfV x
-    simp only [M, gkCircNetwork, hxy, ↓reduceIte]
-    omega
-  -- Potential bounds from complementary slackness on unsaturated arcs.
-  have hπ_in_le : ∀ x : α, π (some (.inl x)) ≤ π none + (k : ℤ) := fun x => by
-    have h := hcs.1 none (some (.inl x)) (hlt_root_in x)
-    simp only [M, gkCircNetwork] at h; omega
-  have hπ_out_ge : ∀ x : α, π none ≤ π (some (.inr x)) := fun x => by
-    have h := hcs.1 (some (.inr x)) none (hlt_out_root x)
-    simp only [M, gkCircNetwork] at h; omega
-  have hπ_edge : ∀ x y : α, x < y → π (some (.inl y)) ≤ π (some (.inr x)) := fun x y hxy => by
-    have h := hcs.1 (some (.inr x)) (some (.inl y)) (hlt_edge x y hxy)
-    simp only [M, gkCircNetwork] at h; omega
-  -- Construct the `k`-antichain family `S = {x | π x⁺ < π x⁻}`.
-  let S : Finset α := Finset.univ.filter fun x : α => π (some (.inr x)) < π (some (.inl x))
-  have hS : IsKAntichainFamily k S := by
-    rw [isKAntichainFamily_iff_exists_antichain_coloring]
-    obtain ⟨g, hg⟩ := exists_antichain_coloring_of_strictAnti (T := S)
-      (p := fun x => π (some (.inl x))) (lo := π none) (hi := π none + (k : ℤ))
-      (fun x hx => lt_of_le_of_lt (hπ_out_ge x) (Finset.mem_filter.mp hx).2)
-      (fun x _ => hπ_in_le x)
-      (fun x hx y _ hxy => lt_of_le_of_lt (hπ_edge x y hxy) (Finset.mem_filter.mp hx).2)
-    have hk' : (π none + (k : ℤ) - π none).toNat = k := by omega
-    exact ⟨fun x => finCongr hk' (g x), fun i a ha b hb =>
-      hg (g b) (by simpa using congrArg (finCongr hk').symm (ha.trans hb.symm)) rfl⟩
-  -- Construct the chain partition `𝒞` from `f` on `T = {x | f x⁻ x⁺ = 1}` + singletons on `α \ T`.
-  let T : Finset α := Finset.univ.filter fun x : α => f (some (.inl x)) (some (.inr x)) = 1
-  obtain ⟨gT, hgT⟩ := exists_chain_coloring_of_splitFlow hfV hEdge_lt hIn hOut
+    ⟨CostNetwork.Flow.zero (splitNetwork (α := α) () () k 0 0) fun v => by
+      rcases v with _ | _ | _ <;> rfl⟩
+  obtain ⟨F, S, ⟨g, hg⟩, ⟨g', hg'⟩, hdual⟩ := splitNetwork_duality hcs
+  have hS : IsKAntichainFamily k S :=
+    (isKAntichainFamily_iff_exists_antichain_coloring.mpr ⟨g', hg'⟩).mono (by omega)
   obtain ⟨𝒞, h𝒞ch, h𝒞ne, h𝒞disj, h𝒞cov, h𝒞norm⟩ := exists_partition_of_subset_coloring
-    (P := IsChain (· ≤ ·)) (fun x => Set.subsingleton_singleton.isChain) T hk gT
-    (fun i _ ⟨a, ha, hae⟩ _ ⟨b, hb, hbe⟩ hab => by
-      subst hae; subst hbe
-      exact hgT i ha hb (fun h => hab (congrArg Subtype.val h)))
+    (P := IsChain (· ≤ ·)) (k := k) (fun _ => Set.subsingleton_singleton.isChain) F g
+    fun i => (hg i).image_of_map_rel _ _ Subtype.val fun _ _ => id
   have h𝒞 : IsChainPartition 𝒞 := ⟨h𝒞ch, h𝒞ne, h𝒞disj, h𝒞cov⟩
-  -- Compare `totalCost f` with both `|S| - |α|` (via `π`) and `k * m - |T|` (directly).
-  have hcost_eq : f.totalCost =
-      (k : ℤ) * (∑ x : α, (f none (some (.inl x)) : ℤ)) - (T.card : ℤ) := by
-    have hTsum : (∑ x : α, (f (some (.inl x)) (some (.inr x)) : ℤ)) = (T.card : ℤ) := by
-      rw [Finset.card_filter, Nat.cast_sum]
-      refine Finset.sum_congr rfl fun x _ => ?_
-      have := hfV x
-      split_ifs <;> omega
-    have htc : f.totalCost = ∑ u, ∑ v, (f u v : ℤ) * M.cost u v := rfl
-    rw [htc]
-    simp only [M, gkCircNetwork, Fintype.sum_option, Fintype.sum_sum_type, mul_zero,
-      Finset.sum_const_zero, add_zero, zero_add]
-    have hdiag : ∀ x : α, (∑ y : α, (f (some (.inl x)) (some (.inr y)) : ℤ) *
-        (if x = y then (-1 : ℤ) else 0)) = -(f (some (.inl x)) (some (.inr x)) : ℤ) := fun x => by
-      simp [mul_ite]
-    simp_rw [hdiag, Finset.sum_neg_distrib, hTsum, ← Finset.sum_mul]
-    ring
-  have hdual_le : f.totalCost ≤ -((Finset.univ \ S).card : ℤ) := by
-    have htel : f.totalCost = ∑ u, ∑ v, (f u v : ℤ) * (M.cost u v + π u - π v) := by
-      have hbal0 := sum_flow_mul_potential_diff f π
-      simp only [M, gkCircNetwork, zero_mul, Finset.sum_const_zero] at hbal0
-      have hsplit : ∀ u v, (f u v : ℤ) * (M.cost u v + π u - π v) =
-          (f u v : ℤ) * M.cost u v + (f u v : ℤ) * (π u - π v) := fun _ _ => by ring
-      simp_rw [hsplit, Finset.sum_add_distrib, hbal0, add_zero]
-      rfl
-    rw [htel]
-    have hterm : ∀ u v, (f u v : ℤ) * (M.cost u v + π u - π v) =
-        match u, v with
-        | some (.inl x), some (.inr y) =>
-          if x = y then (f (some (.inl x)) (some (.inr x)) : ℤ) *
-            (-1 + π (some (.inl x)) - π (some (.inr x))) else 0
-        | _, _ => 0 := fun u v => by
-      cases u with
-      | none =>
-        cases v with
-        | none => simp [hzero_cap none none rfl]
-        | some v =>
-          cases v with
-          | inl x => exact mul_reducedCost_eq_zero_of_lt_cap hcs (hlt_root_in x)
-          | inr x => simp [hzero_cap none (some (.inr x)) rfl]
-      | some u =>
-        cases u with
-        | inl x =>
-          cases v with
-          | none => simp [hzero_cap (some (.inl x)) none rfl]
-          | some v =>
-            cases v with
-            | inl y => simp [hzero_cap (some (.inl x)) (some (.inl y)) rfl]
-            | inr y =>
-              by_cases hxy : x = y
-              · subst hxy; simp [M, gkCircNetwork]
-              · have h0 := hzero_cap (some (.inl x)) (some (.inr y))
-                  (by simp [M, gkCircNetwork, hxy])
-                simp only [hxy, ↓reduceIte, h0, Nat.cast_zero, zero_mul]
-        | inr x =>
-          cases v with
-          | none => exact mul_reducedCost_eq_zero_of_lt_cap hcs (hlt_out_root x)
-          | some v =>
-            cases v with
-            | inl y =>
-              by_cases hlt : x < y
-              · exact mul_reducedCost_eq_zero_of_lt_cap hcs (hlt_edge x y hlt)
-              · have h0 := hzero_cap (some (.inr x)) (some (.inl y))
-                  (by simp [M, gkCircNetwork, hlt])
-                simp only [h0, Nat.cast_zero, zero_mul]
-            | inr y => simp [hzero_cap (some (.inr x)) (some (.inr y)) rfl]
-    simp_rw [hterm]
-    simp only [Fintype.sum_option, Fintype.sum_sum_type, Finset.sum_const_zero, add_zero, zero_add]
-    have hdiag : ∀ x : α, (∑ y : α, if x = y then (f (some (.inl x)) (some (.inr x)) : ℤ) *
-        (-1 + π (some (.inl x)) - π (some (.inr x))) else 0) =
-        (f (some (.inl x)) (some (.inr x)) : ℤ) *
-          (-1 + π (some (.inl x)) - π (some (.inr x))) := fun x => by
-      exact Fintype.sum_ite_eq x _
-    simp_rw [hdiag]
-    have hpt : ∀ x : α, (f (some (.inl x)) (some (.inr x)) : ℤ) *
-        (-1 + π (some (.inl x)) - π (some (.inr x))) ≤ if x ∈ S then 0 else -1 := fun x => by
-      have h := element_arc_reducedCost_le hcs (u := some (.inl x)) (v := some (.inr x))
-        (by simp [M, gkCircNetwork]) (by simp [M, gkCircNetwork])
-      simpa [S] using h
-    exact (Finset.sum_le_sum fun x _ => hpt x).trans (sum_ite_mem_zero_neg_one S).le
-  have hS_le : S.card ≤ ∑ C ∈ 𝒞, min C.card k :=
-    hS.card_le_sum_min h𝒞.isChain fun x _ => h𝒞.cover x
-  have hTle : T.card ≤ Fintype.card α := Finset.card_le_univ T
-  have hSle : S.card ≤ Fintype.card α := Finset.card_le_univ S
-  have hSdiff : (Finset.univ \ S).card = Fintype.card α - S.card := by
-    rw [Finset.card_sdiff, Finset.inter_univ, Finset.card_univ]
-  have hTdiff : (Finset.univ \ T).card = Fintype.card α - T.card := by
-    rw [Finset.card_sdiff, Finset.inter_univ, Finset.card_univ]
-  have hsum_eq : ∑ C ∈ 𝒞, min C.card k ≤ S.card := by
-    have hnormZ : ((∑ C ∈ 𝒞, min C.card k : ℕ) : ℤ) ≤
-        (k : ℤ) * (∑ x : α, (f none (some (.inl x)) : ℤ)) + ((Finset.univ \ T).card : ℤ) := by
-      have : ∑ C ∈ 𝒞, min C.card k ≤ (∑ x : α, f none (some (.inl x))) * k +
-          (Finset.univ \ T).card := h𝒞norm
-      have hcast : ((∑ C ∈ 𝒞, min C.card k : ℕ) : ℤ) ≤
-          ((∑ x : α, f none (some (.inl x)) : ℕ) : ℤ) * (k : ℤ) + ((Finset.univ \ T).card : ℤ) := by
-        exact_mod_cast this
-      rw [mul_comm, Nat.cast_sum] at hcast
-      simpa only [Nat.cast_sum] using hcast
-    omega
-  exact ⟨S, 𝒞, hS, h𝒞, le_antisymm hS_le hsum_eq⟩
+  refine ⟨S, 𝒞, hS, h𝒞, le_antisymm (hS.card_le_sum_min h𝒞.isChain fun x _ => h𝒞.cover x) ?_⟩
+  rw [Finset.card_univ_sdiff] at h𝒞norm
+  have := F.card_le_univ
+  simp only [Pi.zero_apply, zero_mul, Finset.sum_const_zero, add_zero] at hdual
+  zify [this] at h𝒞norm ⊢
+  linarith
 
 /-- **Greene–Kleitman theorem**, min–max form: a finite poset admits a chain partition of `k`-norm
 at most `m` iff every `k`-antichain family has at most `m` elements. -/
@@ -845,33 +605,6 @@ theorem exists_chainPartition_sum_min_le_iff [PartialOrder α] [Finite α] {k m 
     obtain ⟨S, 𝒞, hS, h𝒞, heq⟩ := exists_isKAntichainFamily_and_chainPartition (α := α) k
     exact ⟨𝒞, h𝒞, heq ▸ h S hS⟩
 
-end GreeneKleitman
-
-/-! ### Greene's theorem (`k`-chain families vs antichain partitions) -/
-
-section GreeneDual
-
-/-- Split-poset min-cost flow network for Greene's theorem (`k`-chain families): vertices are
-`.inl false` (source, balance `k`), `.inl true` (sink, balance `-k`), `.inr (.inl x)` (`x⁻`), and
-`.inr (.inr x)` (`x⁺`). The bypass arc `(src, snk)` has capacity `k + 1` and cost `0`; each
-element arc `(x⁻, x⁺)` has capacity `1` and cost `-1`. -/
-private def gkSplitNetwork [PartialOrder α] [DecidableEq α] [DecidableLT α] (k : ℕ) :
-    CostNetwork (Bool ⊕ (α ⊕ α)) ℤ where
-  cap
-    | .inl false, .inl true => k + 1
-    | .inl false, .inr (.inl _) => 2
-    | .inr (.inr _), .inl true => 2
-    | .inr (.inl x), .inr (.inr y) => if x = y then 1 else 0
-    | .inr (.inr x), .inr (.inl y) => if x < y then 2 else 0
-    | _, _ => 0
-  cost
-    | .inr (.inl x), .inr (.inr y) => if x = y then -1 else 0
-    | _, _ => 0
-  balance
-    | .inl false => (k : ℤ)
-    | .inl true => -(k : ℤ)
-    | .inr _ => 0
-
 /-- **Greene's theorem** (dual Greene–Kleitman theorem; [Greene1976]; [Schrijver2003], Chapter 14,
 locators not verified against primary sources): for every finite poset `α` and `k : ℕ`, there
 exist a `k`-chain family `S` and a partition `𝒜` of `α` into nonempty antichains such that
@@ -882,253 +615,38 @@ theorem exists_isKChainFamily_and_antichainPartition [PartialOrder α] [Finite �
       IsKChainFamily k S ∧ IsAntichainPartition 𝒜 ∧ S.card = ∑ A ∈ 𝒜, min A.card k := by
   classical
   cases nonempty_fintype α
-  rcases Nat.eq_zero_or_pos k with rfl | hk
-  · obtain ⟨h1, h2, h3, h4⟩ := singleton_partition_spec (α := α)
-      (P := IsAntichain (· ≤ ·)) fun _ => Set.subsingleton_singleton.isAntichain _
-    exact ⟨∅, _, fun A hA _ => by simp [Finset.subset_empty.mp hA], ⟨h1, h2, h3, h4⟩, by simp⟩
-  let M := gkSplitNetwork (α := α) k
+  -- `k` units from `src = false` to `snk = true`, through chains or the bypass arc of capacity
+  -- `k + 1`.
+  let M := splitNetwork (α := α) false true 0 (fun s t => if s < t then k + 1 else 0)
+    fun b => if b then -(k : ℤ) else k
   let f₀ : M.Flow :=
-    { toFun := fun u v => match u, v with | .inl false, .inl true => k | _, _ => 0
-      le_cap := fun u v => by
-        cases u with
-        | inl b => cases b <;> cases v with
-          | inl b' => cases b' <;> simp [M, gkSplitNetwork]
-          | inr _ => simp [M, gkSplitNetwork]
-        | inr _ => simp [M, gkSplitNetwork]
-      balance_eq := fun v => by
-        cases v with
-        | inl b => cases b <;> simp [M, gkSplitNetwork, Fintype.sum_sum_type]
-        | inr w => cases w <;> simp [M, gkSplitNetwork] }
+    { toFun u v := if u = .inl false ∧ v = .inl true then k else 0
+      le_cap := by rintro ((_ | _) | _ | _) ((_ | _) | _ | _) <;> simp [M, splitNetwork_cap]
+      balance_eq := by
+        rintro ((_ | _) | _ | _) <;> simp [M, splitNetwork_balance] }
   obtain ⟨f, π, -, hcs⟩ := CostNetwork.exists_isMinCost_of_feasible ⟨f₀⟩
-  have hzero_cap : ∀ u v, M.cap u v = 0 → f u v = 0 := fun u v h =>
-    Nat.le_zero.mp (h ▸ f.le_cap u v)
-  have hfV : ∀ x : α, f (.inr (.inl x)) (.inr (.inr x)) ≤ 1 := fun x => by
-    simpa [M, gkSplitNetwork] using f.le_cap (.inr (.inl x)) (.inr (.inr x))
-  have hEdge_lt : ∀ x y : α, 0 < f (.inr (.inr x)) (.inr (.inl y)) → x < y := fun x y hpos => by
-    by_contra hlt
-    have h0 := hzero_cap (.inr (.inr x)) (.inr (.inl y)) (by simp [M, gkSplitNetwork, hlt])
-    omega
-  have hSrc : f (.inl false) (.inl true) + ∑ x : α, f (.inl false) (.inr (.inl x)) = k := by
-    have hb := f.balance_eq (.inl false)
-    simp only [M, gkSplitNetwork, Fintype.sum_sum_type, Fintype.sum_bool] at hb
-    have h00 : f (.inl false) (.inl false) = 0 := hzero_cap _ _ rfl
-    have h10 : f (.inl true) (.inl false) = 0 := hzero_cap _ _ rfl
-    have h0R : ∑ x : α, (f (.inl false) (.inr (.inr x)) : ℤ) = 0 :=
-      Finset.sum_eq_zero fun x _ => by rw [hzero_cap _ _ rfl]; rfl
-    have hL0 : ∑ x : α, (f (.inr (.inl x)) (.inl false) : ℤ) = 0 :=
-      Finset.sum_eq_zero fun x _ => by rw [hzero_cap _ _ rfl]; rfl
-    have hR0 : ∑ x : α, (f (.inr (.inr x)) (.inl false) : ℤ) = 0 :=
-      Finset.sum_eq_zero fun x _ => by rw [hzero_cap _ _ rfl]; rfl
-    rw [h00, h10, h0R, hL0, hR0] at hb
-    have : ((f (.inl false) (.inl true) + ∑ x : α, f (.inl false) (.inr (.inl x)) : ℕ) : ℤ) =
-        (k : ℤ) := by
-      push_cast; omega
-    exact Int.ofNat.inj this
-  have hIn : ∀ y : α, f (.inl false) (.inr (.inl y)) +
-      ∑ x : α, f (.inr (.inr x)) (.inr (.inl y)) = f (.inr (.inl y)) (.inr (.inr y)) := fun y => by
-    have hb := f.balance_eq (.inr (.inl y))
-    simp only [M, gkSplitNetwork, Fintype.sum_sum_type, Fintype.sum_bool] at hb
-    have hout0 : f (.inr (.inl y)) (.inl false) = 0 := hzero_cap _ _ rfl
-    have hout1 : f (.inr (.inl y)) (.inl true) = 0 := hzero_cap _ _ rfl
-    have houtL : ∑ x : α, (f (.inr (.inl y)) (.inr (.inl x)) : ℤ) = 0 :=
-      Finset.sum_eq_zero fun x _ => by rw [hzero_cap _ _ rfl]; rfl
-    have houtR : ∑ x : α, (f (.inr (.inl y)) (.inr (.inr x)) : ℤ) =
-        (f (.inr (.inl y)) (.inr (.inr y)) : ℤ) :=
-      Finset.sum_eq_single y (fun x _ hne => by
-        rw [hzero_cap _ _ (by simp [M, gkSplitNetwork, hne.symm])]; rfl) (by simp)
-    have hin1 : f (.inl true) (.inr (.inl y)) = 0 := hzero_cap _ _ rfl
-    have hinL : ∑ x : α, (f (.inr (.inl x)) (.inr (.inl y)) : ℤ) = 0 :=
-      Finset.sum_eq_zero fun x _ => by rw [hzero_cap _ _ rfl]; rfl
-    rw [hout0, hout1, houtL, houtR, hin1, hinL] at hb
-    have : ((f (.inl false) (.inr (.inl y)) +
-        ∑ x : α, f (.inr (.inr x)) (.inr (.inl y)) : ℕ) : ℤ) =
-        (f (.inr (.inl y)) (.inr (.inr y)) : ℤ) := by
-      push_cast; omega
-    exact Int.ofNat.inj this
-  have hOut : ∀ x : α, f (.inr (.inr x)) (.inl true) +
-      ∑ y : α, f (.inr (.inr x)) (.inr (.inl y)) = f (.inr (.inl x)) (.inr (.inr x)) := fun x => by
-    have hb := f.balance_eq (.inr (.inr x))
-    simp only [M, gkSplitNetwork, Fintype.sum_sum_type, Fintype.sum_bool] at hb
-    have hout0 : f (.inr (.inr x)) (.inl false) = 0 := hzero_cap _ _ rfl
-    have houtR : ∑ y : α, (f (.inr (.inr x)) (.inr (.inr y)) : ℤ) = 0 :=
-      Finset.sum_eq_zero fun y _ => by rw [hzero_cap _ _ rfl]; rfl
-    have hin0 : f (.inl false) (.inr (.inr x)) = 0 := hzero_cap _ _ rfl
-    have hin1 : f (.inl true) (.inr (.inr x)) = 0 := hzero_cap _ _ rfl
-    have hinR : ∑ y : α, (f (.inr (.inr y)) (.inr (.inr x)) : ℤ) = 0 :=
-      Finset.sum_eq_zero fun y _ => by rw [hzero_cap _ _ rfl]; rfl
-    have hinL : ∑ y : α, (f (.inr (.inl y)) (.inr (.inr x)) : ℤ) =
-        (f (.inr (.inl x)) (.inr (.inr x)) : ℤ) :=
-      Finset.sum_eq_single x (fun y _ hne => by
-        rw [hzero_cap _ _ (by simp [M, gkSplitNetwork, hne])]; rfl) (by simp)
-    rw [hout0, houtR, hin0, hin1, hinR, hinL] at hb
-    have : ((f (.inr (.inr x)) (.inl true) +
-        ∑ y : α, f (.inr (.inr x)) (.inr (.inl y)) : ℕ) : ℤ) =
-        (f (.inr (.inl x)) (.inr (.inr x)) : ℤ) := by
-      push_cast; omega
-    exact Int.ofNat.inj this
-  -- Strictly unsaturated arcs: every arc except `(x⁻, x⁺)`.
-  have hlt_bypass : f (.inl false) (.inl true) < M.cap (.inl false) (.inl true) := by
-    change f (.inl false) (.inl true) < k + 1; omega
-  have hlt_src_in : ∀ x : α, f (.inl false) (.inr (.inl x)) < M.cap (.inl false) (.inr (.inl x)) :=
-    fun x => by have := hIn x; have := hfV x; change f (.inl false) (.inr (.inl x)) < 2; omega
-  have hlt_out_snk : ∀ x : α, f (.inr (.inr x)) (.inl true) < M.cap (.inr (.inr x)) (.inl true) :=
-    fun x => by have := hOut x; have := hfV x; change f (.inr (.inr x)) (.inl true) < 2; omega
-  have hlt_edge : ∀ x y : α, x < y →
-      f (.inr (.inr x)) (.inr (.inl y)) < M.cap (.inr (.inr x)) (.inr (.inl y)) := fun x y hxy => by
-    have hle : f (.inr (.inr x)) (.inr (.inl y)) ≤
-        ∑ z : α, f (.inr (.inr x)) (.inr (.inl z)) :=
-      Finset.single_le_sum (f := fun z => f (.inr (.inr x)) (.inr (.inl z)))
-        (fun _ _ => Nat.zero_le _) (Finset.mem_univ y)
-    have := hOut x; have := hfV x
-    simp only [M, gkSplitNetwork, hxy, ↓reduceIte]
-    omega
-  -- Potential bounds from complementary slackness on unsaturated arcs.
-  have hπ_st : π (.inl true) ≤ π (.inl false) := by
-    have h := hcs.1 (.inl false) (.inl true) hlt_bypass
-    simp only [M, gkSplitNetwork] at h; omega
-  have hπ_in_le : ∀ x : α, π (.inr (.inl x)) ≤ π (.inl false) := fun x => by
-    have h := hcs.1 (.inl false) (.inr (.inl x)) (hlt_src_in x)
-    simp only [M, gkSplitNetwork] at h; omega
-  have hπ_out_ge : ∀ x : α, π (.inl true) ≤ π (.inr (.inr x)) := fun x => by
-    have h := hcs.1 (.inr (.inr x)) (.inl true) (hlt_out_snk x)
-    simp only [M, gkSplitNetwork] at h; omega
-  have hπ_edge : ∀ x y : α, x < y → π (.inr (.inl y)) ≤ π (.inr (.inr x)) := fun x y hxy => by
-    have h := hcs.1 (.inr (.inr x)) (.inr (.inl y)) (hlt_edge x y hxy)
-    simp only [M, gkSplitNetwork] at h; omega
-  -- Construct the `k`-chain family `S = {x | f x⁻ x⁺ = 1}` via split-flow chain colouring.
-  let S : Finset α := Finset.univ.filter fun x : α => f (.inr (.inl x)) (.inr (.inr x)) = 1
-  have hS : IsKChainFamily k S := by
-    rw [isKChainFamily_iff_exists_chain_coloring]
-    obtain ⟨g, hg⟩ := exists_chain_coloring_of_splitFlow hfV hEdge_lt hIn hOut
-    have hm : ∑ x : α, f (.inl false) (.inr (.inl x)) ≤ k := by omega
-    exact ⟨fun x => Fin.castLE hm (g x), fun i a ha b hb =>
-      hg (g b) (Fin.castLE_injective _ (ha.trans hb.symm)) rfl⟩
-  -- Construct the antichain partition `𝒜` on `T = {x | π x⁺ < π x⁻}` + singletons on `B = α \ T`.
-  let T : Finset α := Finset.univ.filter fun x : α => π (.inr (.inr x)) < π (.inr (.inl x))
-  obtain ⟨gT, hgT⟩ := exists_antichain_coloring_of_strictAnti (T := T)
-    (p := fun x => π (.inr (.inl x))) (lo := π (.inl true)) (hi := π (.inl false))
-    (fun x hx => lt_of_le_of_lt (hπ_out_ge x) (Finset.mem_filter.mp hx).2)
-    (fun x _ => hπ_in_le x)
-    (fun x hx y _ hxy => lt_of_le_of_lt (hπ_edge x y hxy) (Finset.mem_filter.mp hx).2)
+  obtain ⟨S, T, ⟨g, hg⟩, ⟨g', hg'⟩, hdual⟩ := splitNetwork_duality hcs
+  -- Conservation at the source: the chains and the bypass carry `k` units in total.
+  have hsrc : f (.inl false) (.inl true) + ∑ x, f (.inl false) (.inr (.inl x)) = k := by
+    zify
+    simpa [M, splitNetwork_cap, splitNetwork_balance, Fintype.sum_sum_type,
+      splitNetwork_flow_eq_zero] using f.balance_eq (.inl false)
+  have hS : IsKChainFamily k S :=
+    (isKChainFamily_iff_exists_chain_coloring.mpr ⟨g, hg⟩).mono (by omega)
+  have hπ : π (.inl true) ≤ π (.inl false) := by
+    have h := hcs.1 (.inl false) (.inl true) (by simp [M, splitNetwork_cap]; omega)
+    simp [M, splitNetwork_cost] at h; omega
   obtain ⟨𝒜, h𝒜anti, h𝒜ne, h𝒜disj, h𝒜cov, h𝒜norm⟩ := exists_partition_of_subset_coloring
-    (P := IsAntichain (· ≤ ·)) (fun x => Set.subsingleton_singleton.isAntichain _) T hk gT
-    (fun i _ ⟨a, ha, hae⟩ _ ⟨b, hb, hbe⟩ hab => by
-      subst hae; subst hbe
-      exact hgT i ha hb (fun h => hab (congrArg Subtype.val h)))
+    (P := IsAntichain (· ≤ ·)) (k := k) (fun _ => Set.subsingleton_singleton.isAntichain _) T g'
+    fun i => (hg' i).image Subtype.val fun _ _ => id
   have h𝒜 : IsAntichainPartition 𝒜 := ⟨h𝒜anti, h𝒜ne, h𝒜disj, h𝒜cov⟩
-  -- Strong duality bound from `sum_flow_mul_potential_diff`.
-  have hcost_eq : f.totalCost = -(S.card : ℤ) := by
-    have hSsum : (∑ x : α, (f (.inr (.inl x)) (.inr (.inr x)) : ℤ)) = (S.card : ℤ) := by
-      rw [Finset.card_filter, Nat.cast_sum]
-      refine Finset.sum_congr rfl fun x _ => ?_
-      have := hfV x
-      split_ifs <;> omega
-    have htc : f.totalCost = ∑ u, ∑ v, (f u v : ℤ) * M.cost u v := rfl
-    rw [htc]
-    simp only [M, gkSplitNetwork, Fintype.sum_sum_type, mul_zero,
-      Finset.sum_const_zero, add_zero, zero_add]
-    have hdiag : ∀ x : α, (∑ y : α, (f (.inr (.inl x)) (.inr (.inr y)) : ℤ) *
-        (if x = y then (-1 : ℤ) else 0)) = -(f (.inr (.inl x)) (.inr (.inr x)) : ℤ) := fun x => by
-      simp [mul_ite]
-    simp_rw [hdiag, Finset.sum_neg_distrib, hSsum]
-  have hdual_le : -(S.card : ℤ) + (k : ℤ) * (π (.inl false) - π (.inl true)) ≤
-      -((Finset.univ \ T).card : ℤ) := by
-    have htel : -(S.card : ℤ) + (k : ℤ) * (π (.inl false) - π (.inl true)) =
-        ∑ u, ∑ v, (f u v : ℤ) * (M.cost u v + π u - π v) := by
-      have hbal : (∑ u, M.balance u * π u) =
-          -(k : ℤ) * π (.inl true) + (k : ℤ) * π (.inl false) := by
-        simp [M, gkSplitNetwork, Fintype.sum_sum_type]
-      have hsplit : ∀ u v, (f u v : ℤ) * (M.cost u v + π u - π v) =
-          (f u v : ℤ) * M.cost u v + (f u v : ℤ) * (π u - π v) := fun _ _ => by ring
-      simp_rw [hsplit, Finset.sum_add_distrib]
-      rw [sum_flow_mul_potential_diff f π, hbal]
-      change -(S.card : ℤ) + (k : ℤ) * (π (.inl false) - π (.inl true)) =
-        f.totalCost + (-(k : ℤ) * π (.inl true) + (k : ℤ) * π (.inl false))
-      rw [hcost_eq]
-      ring
-    rw [htel]
-    have hterm : ∀ u v, (f u v : ℤ) * (M.cost u v + π u - π v) =
-        match u, v with
-        | .inr (.inl x), .inr (.inr y) =>
-          if x = y then (f (.inr (.inl x)) (.inr (.inr x)) : ℤ) *
-            (-1 + π (.inr (.inl x)) - π (.inr (.inr x))) else 0
-        | _, _ => 0 := fun u v => by
-      cases u with
-      | inl b =>
-        cases b with
-        | false =>
-          cases v with
-          | inl b' =>
-            cases b' with
-            | false => simp [hzero_cap (.inl false) (.inl false) rfl]
-            | true => exact mul_reducedCost_eq_zero_of_lt_cap hcs hlt_bypass
-          | inr w =>
-            cases w with
-            | inl x => exact mul_reducedCost_eq_zero_of_lt_cap hcs (hlt_src_in x)
-            | inr x => simp [hzero_cap (.inl false) (.inr (.inr x)) rfl]
-        | true =>
-          cases v with
-          | inl b' => cases b' <;> simp [hzero_cap (.inl true) _ rfl]
-          | inr w => cases w <;> simp [hzero_cap (.inl true) _ rfl]
-      | inr w =>
-        cases w with
-        | inl x =>
-          cases v with
-          | inl b' =>
-            cases b' with
-            | false => simp [hzero_cap (.inr (.inl x)) (.inl false) rfl]
-            | true => simp [hzero_cap (.inr (.inl x)) (.inl true) rfl]
-          | inr w' =>
-            cases w' with
-            | inl y => simp [hzero_cap (.inr (.inl x)) (.inr (.inl y)) rfl]
-            | inr y =>
-              by_cases hxy : x = y
-              · subst hxy; simp [M, gkSplitNetwork]
-              · have h0 := hzero_cap (.inr (.inl x)) (.inr (.inr y))
-                  (by simp [M, gkSplitNetwork, hxy])
-                simp only [hxy, ↓reduceIte, h0, Nat.cast_zero, zero_mul]
-        | inr x =>
-          cases v with
-          | inl b' =>
-            cases b' with
-            | false => simp [hzero_cap (.inr (.inr x)) (.inl false) rfl]
-            | true => exact mul_reducedCost_eq_zero_of_lt_cap hcs (hlt_out_snk x)
-          | inr w' =>
-            cases w' with
-            | inl y =>
-              by_cases hlt : x < y
-              · exact mul_reducedCost_eq_zero_of_lt_cap hcs (hlt_edge x y hlt)
-              · have h0 := hzero_cap (.inr (.inr x)) (.inr (.inl y))
-                  (by simp [M, gkSplitNetwork, hlt])
-                simp only [h0, Nat.cast_zero, zero_mul]
-            | inr y => simp [hzero_cap (.inr (.inr x)) (.inr (.inr y)) rfl]
-    simp_rw [hterm]
-    simp only [Fintype.sum_sum_type, Finset.sum_const_zero, add_zero, zero_add]
-    have hdiag : ∀ x : α, (∑ y : α, if x = y then (f (.inr (.inl x)) (.inr (.inr x)) : ℤ) *
-        (-1 + π (.inr (.inl x)) - π (.inr (.inr x))) else 0) =
-        (f (.inr (.inl x)) (.inr (.inr x)) : ℤ) *
-          (-1 + π (.inr (.inl x)) - π (.inr (.inr x))) := fun x => by
-      exact Fintype.sum_ite_eq x _
-    simp_rw [hdiag]
-    have hpt : ∀ x : α, (f (.inr (.inl x)) (.inr (.inr x)) : ℤ) *
-        (-1 + π (.inr (.inl x)) - π (.inr (.inr x))) ≤ if x ∈ T then 0 else -1 := fun x => by
-      have h := element_arc_reducedCost_le hcs (u := .inr (.inl x)) (v := .inr (.inr x))
-        (by simp [M, gkSplitNetwork]) (by simp [M, gkSplitNetwork])
-      simpa [T] using h
-    exact (Finset.sum_le_sum fun x _ => hpt x).trans (sum_ite_mem_zero_neg_one T).le
-  have hS_le : S.card ≤ ∑ A ∈ 𝒜, min A.card k :=
-    hS.card_le_sum_min h𝒜.isAntichain fun x _ => h𝒜.cover x
-  have hsum_le : ∑ A ∈ 𝒜, min A.card k ≤ S.card := by
-    have hcast : ((∑ A ∈ 𝒜, min A.card k : ℕ) : ℤ) ≤
-        (((π (.inl false) - π (.inl true)).toNat : ℕ) : ℤ) * (k : ℤ) +
-          ((Finset.univ \ T).card : ℤ) := by
-      exact_mod_cast h𝒜norm
-    have htoNat : (((π (.inl false) - π (.inl true)).toNat : ℕ) : ℤ) =
-        π (.inl false) - π (.inl true) := by omega
-    rw [htoNat] at hcast
-    have : ((∑ A ∈ 𝒜, min A.card k : ℕ) : ℤ) ≤ (S.card : ℤ) := by linarith
-    exact_mod_cast this
-  exact ⟨S, 𝒜, hS, h𝒜, le_antisymm hS_le hsum_le⟩
+  refine ⟨S, 𝒜, hS, h𝒜, le_antisymm (hS.card_le_sum_min h𝒜.isAntichain fun x _ => h𝒜.cover x) ?_⟩
+  rw [Finset.card_univ_sdiff] at h𝒜norm
+  have := T.card_le_univ
+  simp only [Fintype.sum_bool, ↓reduceIte, Bool.false_eq_true] at hdual
+  zify [this] at h𝒜norm ⊢
+  rw [Int.toNat_of_nonneg (by omega)] at h𝒜norm
+  linarith
 
 /-- **Greene's theorem**, min–max form: a finite poset admits an antichain partition of `k`-norm
 at most `m` iff every `k`-chain family has at most `m` elements. -/
@@ -1142,7 +660,8 @@ theorem exists_antichainPartition_sum_min_le_iff [PartialOrder α] [Finite α] {
     obtain ⟨S, 𝒜, hS, h𝒜, heq⟩ := exists_isKChainFamily_and_antichainPartition (α := α) k
     exact ⟨𝒜, h𝒜, heq ▸ h S hS⟩
 
-end GreeneDual
+end GreeneKleitman
+
 
 /-! ### Perfection of cocomparability graphs -/
 
@@ -1195,14 +714,9 @@ theorem exists_chain_coloring_iff_forall_isAntichain_card_le [PartialOrder α] {
         fun f hf x hx y hy => hf x (Finset.mem_union_left _ hx) y (Finset.mem_union_left _ hy),
         fun f hf x hx y hy => hf x (Finset.mem_union_right _ hx) y (Finset.mem_union_right _ hy)⟩
     have hne : ∀ S : Finset α, (C S).Nonempty := fun S => by
-      have hS : ∀ A : Finset S, IsAntichain (· ≤ ·) (A : Set S) → A.card ≤ w := fun A hA => by
-        let A' : Finset α := A.map ⟨Subtype.val, Subtype.val_injective⟩
-        have hA' : IsAntichain (· ≤ ·) (A' : Set α) := by
-          intro x hx y hy hxy hle
-          obtain ⟨a, ha, rfl⟩ := Finset.mem_map.mp hx
-          obtain ⟨b, hb, rfl⟩ := Finset.mem_map.mp hy
-          exact hA ha hb (fun hab => hxy (congrArg Subtype.val hab)) hle
-        simpa [A'] using hw A' hA'
+      have hS : ∀ A : Finset S, IsAntichain (· ≤ ·) (A : Set S) → A.card ≤ w := fun A hA =>
+        forall_subset_card_le_iff.mp (fun A _ => hw A) A
+          (hA.image_embedding (OrderEmbedding.subtype _))
       obtain ⟨g, hg⟩ := (exists_chain_coloring_iff (α := S)).mpr hS
       refine ⟨fun x => if hx : x ∈ S then g ⟨x, hx⟩ else Classical.arbitrary (Fin w),
         fun x hx y hy hxy => ?_⟩

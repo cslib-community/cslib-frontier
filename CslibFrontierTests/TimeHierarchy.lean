@@ -21,11 +21,11 @@ open Cslib Cslib.Complexity Turing Turing.MultiTapeTM Turing.MultiTapeTM.Univers
 /-- Framing and splitting: two framed words, an incomplete final frame, and round-trip encoding of
 framed lists and padded descriptions. -/
 example (l : List (List Bool)) :
-    frames (frame [false] ++ frame []) = [[false], []] ∧
+    frames (delimit [false] ++ delimit []) = [[false], []] ∧
     frames [true, true] = [[true]] ∧
     frames (encList encBits l) = l ∧
-    (decodeDesc (undelimit (frame (eDesc ⟨2, 3, []⟩) ++ [true, false]))).q₀ = 3 :=
-  ⟨by rw [frames_frame_append, ← List.append_nil (frame []), frames_frame_append, frames_nil],
+    (decodeDesc (undelimit (delimit (eDesc ⟨2, 3, []⟩) ++ [true, false]))).q₀ = 3 :=
+  ⟨by rw [frames_delimit_append, ← List.append_nil (delimit []), frames_delimit_append, frames_nil],
    by rw [frames_of_ne_nil (by simp)]; simp [undelimit, dropDelimited],
    (frames_encList encBits l).trans (List.map_id l),
    by rw [decodeDesc_undelimit_delimit_append]⟩
@@ -47,7 +47,7 @@ example : ∃ e c : ℕ, ∀ w : List Bool, (eDesc (decodeDesc w)).length ≤ c 
   exact ⟨e, c, fun w => hc w⟩
 
 /-- Plain automation composes description decoding with framing of its input. -/
-example : ComputableInPolyTime (fun w : List Bool => (decodeDesc w, frame w)) encBits
+example : ComputableInPolyTime (fun w : List Bool => (decodeDesc w, delimit w)) encBits
     (encPair eDesc encBits) := by
   fun_prop
 
@@ -84,9 +84,9 @@ private def unitNum : Unit ↪ ℕ := ⟨fun _ => 0, fun _ _ _ => rfl⟩
 /-- On the padded description of a machine answering `b`, the diagonal answers `!b`, so the
 diagonal problem is neither empty nor everything. -/
 example (b : Bool) (pad : List Bool) :
-    diagonal (frame (eDesc (desc unitNum eBit (answer b))) ++ pad) = !b := by
-  obtain ⟨hhalt, hout⟩ := runFrom_answer b (frame (eDesc (desc unitNum eBit (answer b))) ++ pad)
-    (t := 2 ^ (frame (eDesc (desc unitNum eBit (answer b))) ++ pad).length) Nat.one_le_two_pow
+    diagonal (delimit (eDesc (desc unitNum eBit (answer b))) ++ pad) = !b := by
+  obtain ⟨hhalt, hout⟩ := runFrom_answer b (delimit (eDesc (desc unitNum eBit (answer b))) ++ pad)
+    (t := 2 ^ (delimit (eDesc (desc unitNum eBit (answer b))) ++ pad).length) Nat.one_le_two_pow
   exact diagonal_desc unitNum (answer b) pad hhalt hout
 
 /-! ### The separation -/

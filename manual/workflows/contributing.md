@@ -104,7 +104,7 @@ The axiom audit checks allowed dependencies of declarations stored in imported C
 ## Make the handoff reviewable
 
 Before approval, inspect the CI **Parallel-definition**, **Duplicate-statement**,
-**Repeated-proof-block** and **High-fan-in module impact** notices for the reviewed revision.
+**Repeated-proof-block**, **Long-proof** and **High-fan-in module impact** notices for the reviewed revision.
 Follow the source links, compare both declarations or proof
 blocks, and record reuse, generalization or the concrete reason to retain both. Link existing
 resolutions instead of repeating them. Skipped or incomplete scans need an explicit coverage

@@ -7,6 +7,7 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctValidHistory
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.ReducedKWise
 import CslibFrontier.Tactic.Realize
@@ -33,6 +34,11 @@ transition, space, initialization, and expected probe-excess bounds.
   `Cslib.DataStructure.Dictionary.WordRAM.Succinct.DictStateInv`:
   coupling between `Dictionary.State U` and `BucketStateInv` via one-round Feistel reconstruction
   `feistelReconstruct`.
+* `Cslib.DataStructure.Dictionary.WordRAM.Succinct.HashKeyArgs`,
+  `Cslib.DataStructure.Dictionary.WordRAM.Succinct.HashInsertArgs`,
+  `Cslib.DataStructure.Dictionary.WordRAM.Succinct.DeleteFinishHashArgs`:
+  argument records and `word_enc_structure` register encodings (`hashKeyArgsWords`,
+  `hashInsertArgsWords`, `deleteFinishHashArgsWords`) for the Feistel-dispatched operations.
 * `Cslib.DataStructure.Dictionary.WordRAM.Succinct.extractQuotProg`,
   `Cslib.DataStructure.Dictionary.WordRAM.Succinct.queryWithHashProg`,
   `Cslib.DataStructure.Dictionary.WordRAM.Succinct.insertWithHashProg`,
@@ -632,62 +638,126 @@ private theorem fits_and_mask_xor {U V w₀ n_max h_space w base : ℕ}
   exact (fits_bucketBits_and_mask henv hw hnU hU).2.of_le
     (Nat.le_sub_one_of_lt (feistelBucket_lt (bucketBits n_max) (fun _ => h_q) u))
 
-/-- Parameter-free Feistel-dispatched `query` in `Memory.Prog` (`d = (dp, ((base, u), h_q))`). -/
+/-- Input arguments `(base, key, hashVal)` for Feistel-dispatched query and delete preparation. -/
+structure HashKeyArgs where
+  /-- Dictionary base address in memory. -/
+  base : ℕ
+  /-- Key `u < U` being queried or deleted. -/
+  key : ℕ
+  /-- Pre-evaluated quotient hash `h(keyQuotient u) < 2 ^ totalMicroBits n_max`. -/
+  hashVal : ℕ
+
+/-- 3-word register encoding `[base, key, hashVal]` of `HashKeyArgs`, preserving the former
+`(ℕ × ℕ) × ℕ` word layout. -/
+word_enc_structure hashKeyArgsWords : HashKeyArgs where
+  base : wordWords,
+  key : wordWords,
+  hashVal : wordWords
+
+/-- Input arguments `(base, key, val, hashVal)` for Feistel-dispatched insertion. -/
+structure HashInsertArgs where
+  /-- Dictionary base address in memory. -/
+  base : ℕ
+  /-- Key `u < U` being inserted. -/
+  key : ℕ
+  /-- Value `v < V` to associate with `key`. -/
+  val : ℕ
+  /-- Pre-evaluated quotient hash `h(keyQuotient u) < 2 ^ totalMicroBits n_max`. -/
+  hashVal : ℕ
+
+/-- 4-word register encoding `[base, key, val, hashVal]` of `HashInsertArgs`, preserving the former
+`((ℕ × ℕ) × ℕ) × ℕ` word layout. -/
+word_enc_structure hashInsertArgsWords : HashInsertArgs where
+  base : wordWords,
+  key : wordWords,
+  val : wordWords,
+  hashVal : wordWords
+
+/-- Input arguments for Phase 2 (`deleteFinish`) of Feistel-dispatched deletion. -/
+structure DeleteFinishHashArgs where
+  /-- Dictionary base address in memory. -/
+  base : ℕ
+  /-- Key `u < U` being deleted. -/
+  key : ℕ
+  /-- Pre-evaluated quotient hash `h(keyQuotient u)` of `key`. -/
+  hashVal : ℕ
+  /-- Presence flag (`1` if `key` was found in Phase 1, `0` otherwise). -/
+  found : ℕ
+  /-- Bucket-local logical slot index `j_del` of `key` when `found = 1`. -/
+  delIdx : ℕ
+  /-- Physical slot index `phys_del` of `key` when `found = 1`. -/
+  delPhys : ℕ
+  /-- Pre-evaluated quotient hash `h(q_last)` of the last slot's quotient `q_last`. -/
+  lastHashVal : ℕ
+
+/-- 7-word register encoding `[base, key, hashVal, found, delIdx, delPhys, lastHashVal]` of
+`DeleteFinishHashArgs`, preserving the former `(((ℕ × ℕ) × ℕ) × ((ℕ × ℕ) × ℕ)) × ℕ` word
+layout. -/
+word_enc_structure deleteFinishHashArgsWords : DeleteFinishHashArgs where
+  base : wordWords,
+  key : wordWords,
+  hashVal : wordWords,
+  found : wordWords,
+  delIdx : wordWords,
+  delPhys : wordWords,
+  lastHashVal : wordWords
+
+/-- Parameter-free Feistel-dispatched `query` in `Memory.Prog`. -/
 @[expose]
-def queryWithHashGenProg (d : DictParams × ((ℕ × ℕ) × ℕ)) : Memory.Prog (Option ℕ) := do
+def queryWithHashGenProg (d : DictParams × HashKeyArgs) : Memory.Prog (Option ℕ) := do
   let b_bits ← pure (dpBucketBits d.1)
   let b_mask ← pure (dpBucketMask d.1)
-  let u_low ← pure (d.2.1.2 &&& b_mask)
-  let h_low ← pure (d.2.2 &&& b_mask)
+  let u_low ← pure (d.2.key &&& b_mask)
+  let h_low ← pure (d.2.hashVal &&& b_mask)
   let b ← pure (h_low ^^^ u_low)
-  let q ← pure (d.2.1.2 >>> b_bits)
-  let m ← pure (d.2.2 >>> b_bits)
-  queryBodyGenProg (d.1, (((d.2.1.1, b), q), m))
+  let q ← pure (d.2.key >>> b_bits)
+  let m ← pure (d.2.hashVal >>> b_bits)
+  queryBodyGenProg (d.1, (((d.2.base, b), q), m))
 
-/-- Feistel-dispatched `query` in `Memory.Prog` (`d = ((base, u), h_q)`): computes
-`b = (h_q &&& (2 ^ b_bits - 1)) ^^^ (u &&& (2 ^ b_bits - 1))`, `q = u >>> b_bits`, and
-`m = h_q >>> b_bits`, then runs `queryBodyProg`. -/
+/-- Feistel-dispatched `query` in `Memory.Prog`: computes
+`b = (d.hashVal &&& (2 ^ b_bits - 1)) ^^^ (d.key &&& (2 ^ b_bits - 1))`, `q = d.key >>> b_bits`,
+and `m = d.hashVal >>> b_bits`, then runs `queryBodyProg`. -/
 @[expose]
-def queryWithHashProg (U V w₀ n_max : ℕ) (d : (ℕ × ℕ) × ℕ) : Memory.Prog (Option ℕ) :=
+def queryWithHashProg (U V w₀ n_max : ℕ) (d : HashKeyArgs) : Memory.Prog (Option ℕ) :=
   queryWithHashGenProg (mkDictParams U V w₀ n_max (hashSpace U w₀ n_max), d)
 
 @[simp]
-theorem queryWithHashGenProg_mk (U V w₀ n_max : ℕ) (d : (ℕ × ℕ) × ℕ) :
+theorem queryWithHashGenProg_mk (U V w₀ n_max : ℕ) (d : HashKeyArgs) :
     queryWithHashGenProg (mkDictParams U V w₀ n_max (hashSpace U w₀ n_max), d) =
       queryWithHashProg U V w₀ n_max d := by
   rfl
 
 /-- Precondition for `queryWithHashProg` in `Realizes`. -/
 @[expose]
-def QueryWithHashPre (U V w₀ n_max w : ℕ) (d : (ℕ × ℕ) × ℕ) (s : Memory.State) : Prop :=
-  let b := (d.2 &&& (2 ^ bucketBits n_max - 1)) ^^^ (d.1.2 &&& (2 ^ bucketBits n_max - 1))
-  let q := d.1.2 >>> bucketBits n_max
-  let m := d.2 >>> bucketBits n_max
+def QueryWithHashPre (U V w₀ n_max w : ℕ) (d : HashKeyArgs) (s : Memory.State) : Prop :=
+  let b := (d.hashVal &&& (2 ^ bucketBits n_max - 1)) ^^^ (d.key &&& (2 ^ bucketBits n_max - 1))
+  let q := d.key >>> bucketBits n_max
+  let m := d.hashVal >>> bucketBits n_max
   DictParamsWf U V w₀ n_max ∧
-  d.1.2 < U ∧
-  d.2 < 2 ^ totalMicroBits n_max ∧
-  SearchMicroChainPre U V w₀ n_max (hashSpace U w₀ n_max) w (((d.1.1, b), q), m) s
+  d.key < U ∧
+  d.hashVal < 2 ^ totalMicroBits n_max ∧
+  SearchMicroChainPre U V w₀ n_max (hashSpace U w₀ n_max) w (((d.base, b), q), m) s
 
 /-- Parameter-free precondition for `queryWithHashGenProg` in `Realizes`. -/
 @[expose]
-def QueryWithHashGenPre (w : ℕ) (d : DictParams × ((ℕ × ℕ) × ℕ)) (s : Memory.State) : Prop :=
-  let b := (d.2.2 &&& dpBucketMask d.1) ^^^ (d.2.1.2 &&& dpBucketMask d.1)
-  let q := d.2.1.2 >>> dpBucketBits d.1
-  let m := d.2.2 >>> dpBucketBits d.1
+def QueryWithHashGenPre (w : ℕ) (d : DictParams × HashKeyArgs) (s : Memory.State) : Prop :=
+  let b := (d.2.hashVal &&& dpBucketMask d.1) ^^^ (d.2.key &&& dpBucketMask d.1)
+  let q := d.2.key >>> dpBucketBits d.1
+  let m := d.2.hashVal >>> dpBucketBits d.1
   DictParamsWf (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) ∧
-  d.2.1.2 < dpU d.1 ∧
-  d.2.2 < 2 ^ totalMicroBits (dpNMax d.1) ∧
-  SearchMicroChainGenPre w (d.1, (((d.2.1.1, b), q), m)) s
+  d.2.key < dpU d.1 ∧
+  d.2.hashVal < 2 ^ totalMicroBits (dpNMax d.1) ∧
+  SearchMicroChainGenPre w (d.1, (((d.2.base, b), q), m)) s
 
 @[simp]
-theorem queryWithHashGenPre_mk (U V w₀ n_max w : ℕ) (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
+theorem queryWithHashGenPre_mk (U V w₀ n_max w : ℕ) (d : HashKeyArgs) (s : Memory.State) :
     QueryWithHashGenPre w (mkDictParams U V w₀ n_max (hashSpace U w₀ n_max), d) s ↔
       QueryWithHashPre U V w₀ n_max w d s := Iff.rfl
 
 /-- Parameter-free `Realizes .exact` certificate for `queryWithHashGenProg`. -/
 theorem realizes_queryWithHashGen :
     Realizes .exact queryWithHashGenProg
-      (WordEncoding.encode (α := DictParams × ((ℕ × ℕ) × ℕ)))
+      (appendWords (WordEncoding.encode (α := DictParams)) hashKeyArgsWords)
       (WordEncoding.encode (α := Option ℕ))
       QueryWithHashGenPre
       (fun _ _ => 0) := by
@@ -698,7 +768,7 @@ theorem realizes_queryWithHashGen :
     simpDictParamsWith [queryWithHashGenPre_mk, QueryWithHashPre,
       searchMicroChainGenPre_mk, SearchMicroChainPre, queryBodyGenProg_mk]
   )
-  · exact fits_and_mask_xor h.2.2.2.1 hw hnU hU d.2 d.1.2
+  · exact fits_and_mask_xor h.2.2.2.1 hw hnU hU d.hashVal d.key
   · exact h.2.2.2
 
 section
@@ -706,9 +776,9 @@ section
 attribute [local irreducible] mkDictParams
 
 theorem validProg_queryWithHash {U V w n_max : ℕ}
-    {d : (ℕ × ℕ) × ℕ} {s : Memory.State}
+    {d : HashKeyArgs} {s : Memory.State}
     (hpre : QueryWithHashPre U V w n_max w d s) :
-    ValidProg w (dictFrontier U V w n_max (hashSpace U w n_max) d.1.1) s
+    ValidProg w (dictFrontier U V w n_max (hashSpace U w n_max) d.base) s
       (queryWithHashProg U V w n_max d) := by
   simp only [queryWithHashProg, queryWithHashGenProg, succinct_param_simps, pure_bind,
     queryBodyGenProg_mk]
@@ -716,61 +786,60 @@ theorem validProg_queryWithHash {U V w n_max : ℕ}
 
 end
 
-/-- Parameter-free Feistel-dispatched `insert` in `Memory.Prog`
-(`d = (dp, (((base, u), v_new), h_q))`). -/
+/-- Parameter-free Feistel-dispatched `insert` in `Memory.Prog`. -/
 @[expose]
-def insertWithHashGenProg (d : DictParams × (((ℕ × ℕ) × ℕ) × ℕ)) : Memory.Prog Unit := do
+def insertWithHashGenProg (d : DictParams × HashInsertArgs) : Memory.Prog Unit := do
   let b_bits ← pure (dpBucketBits d.1)
   let b_mask ← pure (dpBucketMask d.1)
-  let u_low ← pure (d.2.1.1.2 &&& b_mask)
-  let h_low ← pure (d.2.2 &&& b_mask)
+  let u_low ← pure (d.2.key &&& b_mask)
+  let h_low ← pure (d.2.hashVal &&& b_mask)
   let b ← pure (h_low ^^^ u_low)
-  let q ← pure (d.2.1.1.2 >>> b_bits)
-  let m ← pure (d.2.2 >>> b_bits)
-  insertBodyGenProg (d.1, ((((d.2.1.1.1, b), q), d.2.1.2), m))
+  let q ← pure (d.2.key >>> b_bits)
+  let m ← pure (d.2.hashVal >>> b_bits)
+  insertBodyGenProg (d.1, ((((d.2.base, b), q), d.2.val), m))
 
-/-- Feistel-dispatched `insert` in `Memory.Prog` (`d = (((base, u), v_new), h_q)`). -/
+/-- Feistel-dispatched `insert` in `Memory.Prog`. -/
 @[expose]
-def insertWithHashProg (U V w₀ n_max : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog Unit :=
+def insertWithHashProg (U V w₀ n_max : ℕ) (d : HashInsertArgs) : Memory.Prog Unit :=
   insertWithHashGenProg (mkDictParams U V w₀ n_max (hashSpace U w₀ n_max), d)
 
 @[simp]
-theorem insertWithHashGenProg_mk (U V w₀ n_max : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ) :
+theorem insertWithHashGenProg_mk (U V w₀ n_max : ℕ) (d : HashInsertArgs) :
     insertWithHashGenProg (mkDictParams U V w₀ n_max (hashSpace U w₀ n_max), d) =
       insertWithHashProg U V w₀ n_max d := by
   rfl
 
 /-- Precondition for `insertWithHashProg` in `Realizes`. -/
 @[expose]
-def InsertWithHashPre (U V w₀ n_max w : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) : Prop :=
-  let b := (d.2 &&& (2 ^ bucketBits n_max - 1)) ^^^ (d.1.1.2 &&& (2 ^ bucketBits n_max - 1))
-  let q := d.1.1.2 >>> bucketBits n_max
-  let m := d.2 >>> bucketBits n_max
+def InsertWithHashPre (U V w₀ n_max w : ℕ) (d : HashInsertArgs) (s : Memory.State) : Prop :=
+  let b := (d.hashVal &&& (2 ^ bucketBits n_max - 1)) ^^^ (d.key &&& (2 ^ bucketBits n_max - 1))
+  let q := d.key >>> bucketBits n_max
+  let m := d.hashVal >>> bucketBits n_max
   DictParamsWf U V w₀ n_max ∧
-  d.1.1.2 < U ∧
-  d.2 < 2 ^ totalMicroBits n_max ∧
-  InsertBodyPre U V w₀ n_max (hashSpace U w₀ n_max) w ((((d.1.1.1, b), q), d.1.2), m) s
+  d.key < U ∧
+  d.hashVal < 2 ^ totalMicroBits n_max ∧
+  InsertBodyPre U V w₀ n_max (hashSpace U w₀ n_max) w ((((d.base, b), q), d.val), m) s
 
 /-- Parameter-free precondition for `insertWithHashGenProg` in `Realizes`. -/
 @[expose]
-def InsertWithHashGenPre (w : ℕ) (d : DictParams × (((ℕ × ℕ) × ℕ) × ℕ)) (s : Memory.State) : Prop :=
-  let b := (d.2.2 &&& dpBucketMask d.1) ^^^ (d.2.1.1.2 &&& dpBucketMask d.1)
-  let q := d.2.1.1.2 >>> dpBucketBits d.1
-  let m := d.2.2 >>> dpBucketBits d.1
+def InsertWithHashGenPre (w : ℕ) (d : DictParams × HashInsertArgs) (s : Memory.State) : Prop :=
+  let b := (d.2.hashVal &&& dpBucketMask d.1) ^^^ (d.2.key &&& dpBucketMask d.1)
+  let q := d.2.key >>> dpBucketBits d.1
+  let m := d.2.hashVal >>> dpBucketBits d.1
   DictParamsWf (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) ∧
-  d.2.1.1.2 < dpU d.1 ∧
-  d.2.2 < 2 ^ totalMicroBits (dpNMax d.1) ∧
-  InsertBodyGenPre w (d.1, ((((d.2.1.1.1, b), q), d.2.1.2), m)) s
+  d.2.key < dpU d.1 ∧
+  d.2.hashVal < 2 ^ totalMicroBits (dpNMax d.1) ∧
+  InsertBodyGenPre w (d.1, ((((d.2.base, b), q), d.2.val), m)) s
 
 @[simp]
-theorem insertWithHashGenPre_mk (U V w₀ n_max w : ℕ) (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
+theorem insertWithHashGenPre_mk (U V w₀ n_max w : ℕ) (d : HashInsertArgs) (s : Memory.State) :
     InsertWithHashGenPre w (mkDictParams U V w₀ n_max (hashSpace U w₀ n_max), d) s ↔
       InsertWithHashPre U V w₀ n_max w d s := Iff.rfl
 
 /-- Parameter-free `Realizes .exact` certificate for `insertWithHashGenProg`. -/
 theorem realizes_insertWithHashGen :
     Realizes .exact insertWithHashGenProg
-      (WordEncoding.encode (α := DictParams × (((ℕ × ℕ) × ℕ) × ℕ)))
+      (appendWords (WordEncoding.encode (α := DictParams)) hashInsertArgsWords)
       (WordEncoding.encode (α := Unit))
       InsertWithHashGenPre
       (fun _ _ => 0) := by
@@ -781,7 +850,7 @@ theorem realizes_insertWithHashGen :
     simpDictParamsWith [insertWithHashGenPre_mk, InsertWithHashPre,
       insertBodyGenPre_mk, InsertBodyPre, SearchMicroChainPre, insertBodyGenProg_mk]
   )
-  · exact fits_and_mask_xor h.2.2.2.1.1 hw hnU hU d.2 d.1.1.2
+  · exact fits_and_mask_xor h.2.2.2.1.1 hw hnU hU d.hashVal d.key
   · exact h.2.2.2
 
 section
@@ -789,9 +858,9 @@ section
 attribute [local irreducible] mkDictParams
 
 theorem validProg_insertWithHash {U V w n_max : ℕ}
-    {d : ((ℕ × ℕ) × ℕ) × ℕ} {s : Memory.State}
+    {d : HashInsertArgs} {s : Memory.State}
     (hpre : InsertWithHashPre U V w n_max w d s) :
-    ValidProg w (dictFrontier U V w n_max (hashSpace U w n_max) d.1.1.1) s
+    ValidProg w (dictFrontier U V w n_max (hashSpace U w n_max) d.base) s
       (insertWithHashProg U V w n_max d) := by
   simp only [insertWithHashProg, insertWithHashGenProg, succinct_param_simps, pure_bind,
     insertBodyGenProg_mk]
@@ -799,29 +868,28 @@ theorem validProg_insertWithHash {U V w n_max : ℕ}
 
 end
 
-/-- Parameter-free Phase 1 of Feistel-dispatched `delete` in `Memory.Prog`
-(`d = (dp, ((base, u), h_q))`). -/
+/-- Parameter-free Phase 1 of Feistel-dispatched `delete` in `Memory.Prog`. -/
 @[expose]
-def deletePrepWithHashGenProg (d : DictParams × ((ℕ × ℕ) × ℕ)) :
+def deletePrepWithHashGenProg (d : DictParams × HashKeyArgs) :
     Memory.Prog (((ℕ × ℕ) × ℕ) × ℕ) := do
   let b_bits ← pure (dpBucketBits d.1)
   let b_mask ← pure (dpBucketMask d.1)
-  let u_low ← pure (d.2.1.2 &&& b_mask)
-  let h_low ← pure (d.2.2 &&& b_mask)
+  let u_low ← pure (d.2.key &&& b_mask)
+  let h_low ← pure (d.2.hashVal &&& b_mask)
   let b ← pure (h_low ^^^ u_low)
-  let q ← pure (d.2.1.2 >>> b_bits)
-  let m ← pure (d.2.2 >>> b_bits)
-  deletePrepGenProg (d.1, (((d.2.1.1, b), q), m))
+  let q ← pure (d.2.key >>> b_bits)
+  let m ← pure (d.2.hashVal >>> b_bits)
+  deletePrepGenProg (d.1, (((d.2.base, b), q), m))
 
-/-- Phase 1 of Feistel-dispatched `delete` in `Memory.Prog` (`d = ((base, u), h_q)`):
-computes `(b, q, m)` from `(u, h_q)` and runs `deletePrepProg`. -/
+/-- Phase 1 of Feistel-dispatched `delete` in `Memory.Prog`: computes `(b, q, m)` from
+`(d.key, d.hashVal)` and runs `deletePrepProg`. -/
 @[expose]
-def deletePrepWithHashProg (U V w₀ n_max : ℕ) (d : (ℕ × ℕ) × ℕ) :
+def deletePrepWithHashProg (U V w₀ n_max : ℕ) (d : HashKeyArgs) :
     Memory.Prog (((ℕ × ℕ) × ℕ) × ℕ) :=
   deletePrepWithHashGenProg (mkDictParams U V w₀ n_max (hashSpace U w₀ n_max), d)
 
 @[simp]
-theorem deletePrepWithHashGenProg_mk (U V w₀ n_max : ℕ) (d : (ℕ × ℕ) × ℕ) :
+theorem deletePrepWithHashGenProg_mk (U V w₀ n_max : ℕ) (d : HashKeyArgs) :
     deletePrepWithHashGenProg (mkDictParams U V w₀ n_max (hashSpace U w₀ n_max), d) =
       deletePrepWithHashProg U V w₀ n_max d := by
   rfl
@@ -829,7 +897,7 @@ theorem deletePrepWithHashGenProg_mk (U V w₀ n_max : ℕ) (d : (ℕ × ℕ) ×
 /-- Parameter-free `Realizes .exact` certificate for `deletePrepWithHashGenProg`. -/
 theorem realizes_deletePrepWithHashGen :
     Realizes .exact deletePrepWithHashGenProg
-      (WordEncoding.encode (α := DictParams × ((ℕ × ℕ) × ℕ)))
+      (appendWords (WordEncoding.encode (α := DictParams)) hashKeyArgsWords)
       (WordEncoding.encode (α := ((ℕ × ℕ) × ℕ) × ℕ))
       QueryWithHashGenPre
       (fun _ _ => 0) := by
@@ -840,7 +908,7 @@ theorem realizes_deletePrepWithHashGen :
     simpDictParamsWith [queryWithHashGenPre_mk, QueryWithHashPre,
       searchMicroChainGenPre_mk, SearchMicroChainPre, deletePrepGenProg_mk]
   )
-  · exact fits_and_mask_xor h.2.2.2.1 hw hnU hU d.2 d.1.2
+  · exact fits_and_mask_xor h.2.2.2.1 hw hnU hU d.hashVal d.key
   · exact h.2.2.2
 
 section
@@ -848,9 +916,9 @@ section
 attribute [local irreducible] mkDictParams
 
 theorem validProg_deletePrepWithHash {U V w n_max : ℕ}
-    {d : (ℕ × ℕ) × ℕ} {s : Memory.State}
+    {d : HashKeyArgs} {s : Memory.State}
     (hpre : QueryWithHashPre U V w n_max w d s) :
-    ValidProg w (dictFrontier U V w n_max (hashSpace U w n_max) d.1.1) s
+    ValidProg w (dictFrontier U V w n_max (hashSpace U w n_max) d.base) s
       (deletePrepWithHashProg U V w n_max d) := by
   simp only [deletePrepWithHashProg, deletePrepWithHashGenProg, succinct_param_simps, pure_bind,
     deletePrepGenProg_mk]
@@ -858,33 +926,31 @@ theorem validProg_deletePrepWithHash {U V w n_max : ℕ}
 
 end
 
-/-- Parameter-free Phase 2 of Feistel-dispatched `delete` in `Memory.Prog`
-(`d = (dp, ((((base, u), h_q), ((found, j_del), phys_del)), h_q_last))`). -/
+/-- Parameter-free Phase 2 of Feistel-dispatched `delete` in `Memory.Prog`. -/
 @[expose]
 def deleteFinishWithHashGenProg
-    (d : DictParams × ((((ℕ × ℕ) × ℕ) × ((ℕ × ℕ) × ℕ)) × ℕ)) : Memory.Prog Unit := do
+    (d : DictParams × DeleteFinishHashArgs) : Memory.Prog Unit := do
   let b_bits ← pure (dpBucketBits d.1)
   let b_mask ← pure (dpBucketMask d.1)
-  let u_low ← pure (d.2.1.1.1.2 &&& b_mask)
-  let h_low ← pure (d.2.1.1.2 &&& b_mask)
+  let u_low ← pure (d.2.key &&& b_mask)
+  let h_low ← pure (d.2.hashVal &&& b_mask)
   let b ← pure (h_low ^^^ u_low)
-  let m ← pure (d.2.1.1.2 >>> b_bits)
-  let m_last ← pure (d.2.2 >>> b_bits)
+  let m ← pure (d.2.hashVal >>> b_bits)
+  let m_last ← pure (d.2.lastHashVal >>> b_bits)
   deleteFinishGenProg
-    (d.1, (((((d.2.1.1.1.1, b), d.2.1.2.1), d.2.1.2.2), m), m_last))
+    (d.1, (((((d.2.base, b), (d.2.found, d.2.delIdx)), d.2.delPhys), m), m_last))
 
-/-- Phase 2 of Feistel-dispatched `delete` in `Memory.Prog`
-(`d = ((((base, u), h_q), ((found, j_del), phys_del)), h_q_last)`):
-computes `(b, m)` from `(u, h_q)` and `m_last = h_q_last >>> bucketBits n_max`, then runs
+/-- Phase 2 of Feistel-dispatched `delete` in `Memory.Prog`: computes `(b, m)` from
+`(d.key, d.hashVal)` and `m_last = d.lastHashVal >>> bucketBits n_max`, then runs
 `deleteFinishProg`. -/
 @[expose]
 def deleteFinishWithHashProg (U V w₀ n_max : ℕ)
-    (d : (((ℕ × ℕ) × ℕ) × ((ℕ × ℕ) × ℕ)) × ℕ) : Memory.Prog Unit :=
+    (d : DeleteFinishHashArgs) : Memory.Prog Unit :=
   deleteFinishWithHashGenProg (mkDictParams U V w₀ n_max (hashSpace U w₀ n_max), d)
 
 @[simp]
 theorem deleteFinishWithHashGenProg_mk (U V w₀ n_max : ℕ)
-    (d : (((ℕ × ℕ) × ℕ) × ((ℕ × ℕ) × ℕ)) × ℕ) :
+    (d : DeleteFinishHashArgs) :
     deleteFinishWithHashGenProg (mkDictParams U V w₀ n_max (hashSpace U w₀ n_max), d) =
       deleteFinishWithHashProg U V w₀ n_max d := by
   rfl
@@ -892,39 +958,39 @@ theorem deleteFinishWithHashGenProg_mk (U V w₀ n_max : ℕ)
 /-- Precondition for `deleteFinishWithHashProg` in `Realizes`. -/
 @[expose]
 def DeleteFinishWithHashPre (U V w₀ n_max w : ℕ)
-    (d : (((ℕ × ℕ) × ℕ) × ((ℕ × ℕ) × ℕ)) × ℕ) (s : Memory.State) : Prop :=
-  let b := (d.1.1.2 &&& (2 ^ bucketBits n_max - 1)) ^^^ (d.1.1.1.2 &&& (2 ^ bucketBits n_max - 1))
-  let m := d.1.1.2 >>> bucketBits n_max
-  let m_last := d.2 >>> bucketBits n_max
+    (d : DeleteFinishHashArgs) (s : Memory.State) : Prop :=
+  let b := (d.hashVal &&& (2 ^ bucketBits n_max - 1)) ^^^ (d.key &&& (2 ^ bucketBits n_max - 1))
+  let m := d.hashVal >>> bucketBits n_max
+  let m_last := d.lastHashVal >>> bucketBits n_max
   DictParamsWf U V w₀ n_max ∧
-  d.1.1.2 < 2 ^ totalMicroBits n_max ∧
-  d.2 < 2 ^ totalMicroBits n_max ∧
+  d.hashVal < 2 ^ totalMicroBits n_max ∧
+  d.lastHashVal < 2 ^ totalMicroBits n_max ∧
   DeleteFinishPre U V w₀ n_max (hashSpace U w₀ n_max) w
-    (((((d.1.1.1.1, b), d.1.2.1), d.1.2.2), m), m_last) s
+    (((((d.base, b), (d.found, d.delIdx)), d.delPhys), m), m_last) s
 
 /-- Parameter-free precondition for `deleteFinishWithHashGenProg` in `Realizes`. -/
 @[expose]
 def DeleteFinishWithHashGenPre (w : ℕ)
-    (d : DictParams × ((((ℕ × ℕ) × ℕ) × ((ℕ × ℕ) × ℕ)) × ℕ)) (s : Memory.State) : Prop :=
-  let b := (d.2.1.1.2 &&& dpBucketMask d.1) ^^^ (d.2.1.1.1.2 &&& dpBucketMask d.1)
-  let m := d.2.1.1.2 >>> dpBucketBits d.1
-  let m_last := d.2.2 >>> dpBucketBits d.1
+    (d : DictParams × DeleteFinishHashArgs) (s : Memory.State) : Prop :=
+  let b := (d.2.hashVal &&& dpBucketMask d.1) ^^^ (d.2.key &&& dpBucketMask d.1)
+  let m := d.2.hashVal >>> dpBucketBits d.1
+  let m_last := d.2.lastHashVal >>> dpBucketBits d.1
   DictParamsWf (dpU d.1) (dpV d.1) (dpW d.1) (dpNMax d.1) ∧
-  d.2.1.1.2 < 2 ^ totalMicroBits (dpNMax d.1) ∧
-  d.2.2 < 2 ^ totalMicroBits (dpNMax d.1) ∧
+  d.2.hashVal < 2 ^ totalMicroBits (dpNMax d.1) ∧
+  d.2.lastHashVal < 2 ^ totalMicroBits (dpNMax d.1) ∧
   DeleteFinishGenPre w
-    (d.1, (((((d.2.1.1.1.1, b), d.2.1.2.1), d.2.1.2.2), m), m_last)) s
+    (d.1, (((((d.2.base, b), (d.2.found, d.2.delIdx)), d.2.delPhys), m), m_last)) s
 
 @[simp]
 theorem deleteFinishWithHashGenPre_mk (U V w₀ n_max w : ℕ)
-    (d : (((ℕ × ℕ) × ℕ) × ((ℕ × ℕ) × ℕ)) × ℕ) (s : Memory.State) :
+    (d : DeleteFinishHashArgs) (s : Memory.State) :
     DeleteFinishWithHashGenPre w (mkDictParams U V w₀ n_max (hashSpace U w₀ n_max), d) s ↔
       DeleteFinishWithHashPre U V w₀ n_max w d s := Iff.rfl
 
 /-- Parameter-free `Realizes .exact` certificate for `deleteFinishWithHashGenProg`. -/
 theorem realizes_deleteFinishWithHashGen :
     Realizes .exact deleteFinishWithHashGenProg
-      (WordEncoding.encode (α := DictParams × ((((ℕ × ℕ) × ℕ) × ((ℕ × ℕ) × ℕ)) × ℕ)))
+      (appendWords (WordEncoding.encode (α := DictParams)) deleteFinishHashArgsWords)
       (WordEncoding.encode (α := Unit))
       DeleteFinishWithHashGenPre
       (fun _ _ => 0) := by
@@ -935,7 +1001,7 @@ theorem realizes_deleteFinishWithHashGen :
     simpDictParamsWith [deleteFinishWithHashGenPre_mk, DeleteFinishWithHashPre,
       deleteFinishGenPre_mk, DeleteFinishPre, DeleteFoundPre, deleteFinishGenProg_mk]
   )
-  · exact fits_and_mask_xor h.2.2.2.1 hw hnU hU d.1.1.2 d.1.1.1.2
+  · exact fits_and_mask_xor h.2.2.2.1 hw hnU hU d.hashVal d.key
   · exact h.2.2.2
 
 section
@@ -943,9 +1009,9 @@ section
 attribute [local irreducible] mkDictParams
 
 theorem validProg_deleteFinishWithHash {U V w n_max : ℕ}
-    {d : (((ℕ × ℕ) × ℕ) × ((ℕ × ℕ) × ℕ)) × ℕ} {s : Memory.State}
+    {d : DeleteFinishHashArgs} {s : Memory.State}
     (hpre : DeleteFinishWithHashPre U V w n_max w d s) :
-    ValidProg w (dictFrontier U V w n_max (hashSpace U w n_max) d.1.1.1.1) s
+    ValidProg w (dictFrontier U V w n_max (hashSpace U w n_max) d.base) s
       (deleteFinishWithHashProg U V w n_max d) := by
   simp only [deleteFinishWithHashProg, deleteFinishWithHashGenProg, succinct_param_simps,
     pure_bind, deleteFinishGenProg_mk]
@@ -976,7 +1042,7 @@ private theorem dispatch_spec {U V w₀ n_max w base : ℕ}
     (h_q &&& (2 ^ bucketBits n_max - 1)) ^^^ (u.val &&& (2 ^ bucketBits n_max - 1)) = b ∧
       u.val >>> bucketBits n_max = q ∧ h_q >>> bucketBits n_max = m ∧
       b < numBuckets n_max ∧ m < numMicroPerBucket n_max ∧
-      QueryWithHashPre U V w₀ n_max w ((base, u.val), h_q) s := by
+      QueryWithHashPre U V w₀ n_max w ⟨base, u.val, h_q⟩ s := by
   intro q h_q b m
   obtain ⟨L, hb_inv⟩ := hinv.hbucket
   have hb_eq := and_mask_xor_eq_feistelBucket (bucketBits n_max) u.val h_q
@@ -995,7 +1061,7 @@ theorem queryWithHashProg_dict_spec {U V w₀ n_max w base : ℕ}
     (θ : QuotHashSeed U n_max) {s_abs : Dictionary.State U} {s : Memory.State}
     (hinv : DictStateInv U V w₀ n_max base θ s_abs s) (u : Fin U) :
     let h_q := hValOfSeed U n_max θ (keyQuotient (bucketBits n_max) u.val)
-    let d := ((base, u.val), h_q)
+    let d : HashKeyArgs := ⟨base, u.val, h_q⟩
     let prog := queryWithHashProg U V w₀ n_max d
     QueryWithHashPre U V w₀ n_max w d s ∧
     (Memory.spec 0).clientState s prog = s ∧
@@ -1032,7 +1098,7 @@ theorem insertWithHashProg_dict_spec {U V w₀ n_max w base : ℕ}
     (u : Fin U) (v : ℕ)
     (hval : (Dynamic.spec U V n_max).valid s_abs (.insert u v)) :
     let h_q := hValOfSeed U n_max θ (keyQuotient (bucketBits n_max) u.val)
-    let d := (((base, u.val), v), h_q)
+    let d : HashInsertArgs := ⟨base, u.val, v, h_q⟩
     let prog := insertWithHashProg U V w₀ n_max d
     let s' := (Memory.spec 0).clientState s prog
     let gm₀ := gmAt base U V w₀ n_max (hashSpace U w₀ n_max) s.mem
@@ -1090,12 +1156,12 @@ theorem deleteWithHashProg_dict_spec {U V w₀ n_max w base : ℕ}
     (θ : QuotHashSeed U n_max) {s_abs : Dictionary.State U} {s : Memory.State}
     (hinv : DictStateInv U V w₀ n_max base θ s_abs s) (u : Fin U) :
     let h_q := hValOfSeed U n_max θ (keyQuotient (bucketBits n_max) u.val)
-    let d_prep := ((base, u.val), h_q)
+    let d_prep : HashKeyArgs := ⟨base, u.val, h_q⟩
     let prog_prep := deletePrepWithHashProg U V w₀ n_max d_prep
     ∃ found j_del phys_del q_last : ℕ,
       let prep := (((found, j_del), phys_del), q_last)
       let h_q_last := hValOfSeed U n_max θ q_last
-      let d_fin := ((((base, u.val), h_q), ((found, j_del), phys_del)), h_q_last)
+      let d_fin : DeleteFinishHashArgs := ⟨base, u.val, h_q, found, j_del, phys_del, h_q_last⟩
       let prog_fin := deleteFinishWithHashProg U V w₀ n_max d_fin
       let s' := (Memory.spec 0).clientState s prog_fin
       let gm₀ := gmAt base U V w₀ n_max (hashSpace U w₀ n_max) s.mem

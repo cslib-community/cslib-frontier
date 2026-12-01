@@ -301,7 +301,7 @@ theorem AuxiliaryInputZeroKnowledge.unboundedAuxiliaryInputZeroKnowledge
         c_A * ((encPair (encPair encUnary enc) encBits ((n, a n), v)).length + 1) ^ d_A ≤
           T_A n (a n) := by
       refine Nat.mul_le_mul_left c_A (Nat.pow_le_pow_left ?_ d_A)
-      simp only [encPair_apply, encBits_apply, List.length_append, length_frame]
+      simp only [encPair_apply, encBits_apply, List.length_append, length_delimit]
       omega
     have hgame_real (n : ℕ) :
         distinguishingGame (zkRealView (prover n (a n) (w n)) (Vstar n (a n) (z_V n)))

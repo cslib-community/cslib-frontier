@@ -109,7 +109,7 @@ example :
   · rw [hframes]
     rfl
   · simp only [NativeCompiler.outputBits, hframes, List.map_cons, List.map_nil, encList_cons,
-      encList_nil, encUnary_apply, length_frame, List.length_append, List.length_replicate,
+      encList_nil, encUnary_apply, length_delimit, List.length_append, List.length_replicate,
       List.length_cons, List.length_nil]
 
 /-- Bounded reply decoding can use the retained direct list-prefix kernel. -/

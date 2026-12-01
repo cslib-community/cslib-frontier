@@ -177,6 +177,36 @@ private theorem exists_disjoint_vertex_disks (h : D.IsEmbedding)
   · intro v hv
     exact Set.disjoint_left.mpr fun _ hz hk => hsub v hv hz (Or.inr hk)
 
+/-- Small disjoint vertex disks meet only the declared center vertex and the
+first or last third of the incident edges and avoid a prescribed closed set. -/
+theorem IsEmbedding.exists_vertex_disks_avoiding_other_arcs {D : ContinuousDrawing G}
+    (h : D.IsEmbedding) (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
+    {K : Set ℂ} (hK : IsClosed K) (hKvertex : ∀ v ∈ G.vertices, D.vertex v ∉ K) :
+    ∃ radius : ℕ → ℝ, (∀ v ∈ G.vertices, 0 < radius v) ∧
+      (∀ v ∈ G.vertices, ∀ w ∈ G.vertices, v ≠ w →
+        Disjoint (Metric.closedBall (D.vertex v) (radius v))
+          (Metric.closedBall (D.vertex w) (radius w))) ∧
+      (∀ v ∈ G.vertices, Disjoint (Metric.closedBall (D.vertex v) (radius v)) K) ∧
+      ∀ v ∈ G.vertices, ∀ e t, t ∈ Icc (0 : ℝ) 1 →
+        (D.route e).extend t ∈ Metric.closedBall (D.vertex v) (radius v) →
+        (G.edgeEndpoint e false = v ∧ t < 1 / 3) ∨
+          (G.edgeEndpoint e true = v ∧ 2 / 3 < t) := by
+  obtain ⟨radius, hpos, hdisj, hwindow, hclear⟩ := D.exists_disjoint_vertex_disks h
+    (fun _ => 1 / 3) (fun _ => ⟨by norm_num, le_rfl⟩) hG (fun _ => K) (fun _ => hK) hKvertex
+  refine ⟨radius, hpos, hdisj, hclear, fun v hv e t ht hb => ?_⟩
+  by_contra! hbad
+  have hw : t ∈ cutWindow (fun _ => 1 / 3) v e := by
+    unfold cutWindow
+    constructor
+    · split
+      · exact hbad.1 ‹_›
+      · exact ht.1
+    · split
+      · have ht' := hbad.2 ‹_›
+        linarith
+      · exact ht.2
+  exact (hwindow v hv e t hw).not_ge (Metric.mem_closedBall.mp hb)
+
 /-- All edges of a continuous embedding can be trimmed simultaneously at disjoint round
 vertex disks. Prescribed positive windows of at most a third of each path bound where
 the cuts are made. The open trimmed paths stay outside every disk. The disks
