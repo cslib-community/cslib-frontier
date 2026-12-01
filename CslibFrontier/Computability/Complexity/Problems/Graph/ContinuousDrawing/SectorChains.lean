@@ -65,18 +65,12 @@ private theorem exists_path_through_shrinking_joins {X : Type*} [PseudoMetricSpa
     {U : Set X} {c : X} (y : ℕ → X) (r : ℕ → ℝ)
     (hr : Tendsto r atTop (𝓝 0)) (hrAnti : Antitone r)
     (hj : ∀ n, JoinedIn (ball c (r n) ∩ U) (y (n + 1)) (y n)) :
-    ∃ p : Path c (y 0), (∀ t : unitInterval, t ≠ 0 → p t ∈ ball c (r 0) ∩ U) ∧
-      ∀ n, y n ∈ range p := by
+    ∃ p : Path c (y 0), ∀ t : unitInterval, t ≠ 0 → p t ∈ ball c (r 0) ∩ U := by
   classical
   let a (n : ℕ) := (1 / 2 : ℝ) ^ n
   have ha : StrictAnti a := pow_right_strictAnti₀ (by norm_num) (by norm_num)
   have ha₀ (n : ℕ) : 0 < a n := by dsimp [a]; positivity
   have ha₁ (n : ℕ) : a n ≤ 1 := ha.antitone (Nat.zero_le n)
-  have hasmall (t : ℝ) (ht : 0 < t) : ∃ n, a n < t := by
-    have haLim : Tendsto a atTop (𝓝 0) :=
-      tendsto_pow_atTop_nhds_zero_of_lt_one (by norm_num) (by norm_num)
-    obtain ⟨n, hn⟩ := Metric.tendsto_atTop.mp haLim t ht
-    exact ⟨n, by simpa only [dist_zero_right, Real.norm_of_nonneg (ha₀ n).le] using hn n le_rfl⟩
   let u (n : ℕ) (t : ℝ) := (t - a (n + 1)) / (a n - a (n + 1))
   let piece (n : ℕ) (t : ℝ) := (hj n).somePath.extend (u n t)
   have hgap (n : ℕ) : 0 < a n - a (n + 1) := sub_pos.mpr (ha (Nat.lt_succ_self n))
@@ -98,30 +92,25 @@ private theorem exists_path_through_shrinking_joins {X : Type*} [PseudoMetricSpa
     have hk : k ≤ n := Nat.find_min' ex ht.1
     rcases hk.eq_or_lt with he | hlt
     · rw [show Nat.find ex = n from he]
-    · have hp : a (k + 1) ≤ t := Nat.find_spec ex
-      have hkn : k + 1 ≤ n := hlt
-      have htk := ht.2.trans (ha.antitone hkn)
-      have ht₀ : t = a (k + 1) := le_antisymm htk hp
-      have ht₁ : t = a n := le_antisymm ht.2 (ht₀ ▸ ha.antitone hkn)
-      have he : k + 1 = n := ha.injective (ht₀.symm.trans ht₁)
-      calc
-        piece k t = y (k + 1) := ht₀ ▸ hleft k
-        _ = y n := congrArg y he
-        _ = piece n t := ht₁ ▸ (hright n).symm
+    · have he : k + 1 = n := by
+        refine le_antisymm hlt (le_of_not_gt fun hn => ?_)
+        exact (ht.2.trans_lt (ha hn)).not_ge (Nat.find_spec ex)
+      subst n
+      have ht₀ : t = a (k + 1) := le_antisymm ht.2 (Nat.find_spec ex)
+      change piece k t = piece (k + 1) t
+      rw [ht₀, hleft k, hright (k + 1)]
   have hcover {t : ℝ} (ht : t ∈ Icc 0 1) (ht₀ : 0 < t) :
       ∃ n, t ∈ Icc (a (n + 1)) (a n) := by
-    obtain ⟨N, hN⟩ := hasmall t ht₀
-    have ex : ∃ n, a (n + 1) ≤ t :=
-      ⟨N, (ha (Nat.lt_succ_self N)).le.trans hN.le⟩
+    obtain ⟨N, hN⟩ := exists_pow_lt_of_lt_one ht₀ (by norm_num : (1 / 2 : ℝ) < 1)
+    have ex : ∃ n, a (n + 1) ≤ t := ⟨N, (ha (Nat.lt_succ_self N)).le.trans hN.le⟩
     refine ⟨Nat.find ex, Nat.find_spec ex, ?_⟩
     cases he : Nat.find ex with
     | zero => exact ht.2
     | succ n => exact le_of_not_ge (Nat.find_min ex (by omega : n < Nat.find ex))
-  have hp_cont (n : ℕ) : ContinuousOn f (Icc (a (n + 1)) (a n)) := by
-    have hcont : Continuous (piece n) :=
-      (hj n).somePath.continuous_extend.comp
-        ((continuous_id.sub continuous_const).div_const _)
-    exact hcont.continuousOn.congr fun _ ht => hpiece n ht
+  have hp_cont (n : ℕ) : ContinuousOn f (Icc (a (n + 1)) (a n)) :=
+    ((hj n).somePath.continuous_extend.comp
+      ((continuous_id.sub continuous_const).div_const _)).continuousOn.congr
+        (fun _ ht => hpiece n ht)
   have htrunc (n : ℕ) : ContinuousOn f (Icc (a n) 1) := by
     induction n with
     | zero => exact (hp_cont 0).mono (Icc_subset_Icc_left (ha₁ 1))
@@ -131,9 +120,8 @@ private theorem exists_path_through_shrinking_joins {X : Type*} [PseudoMetricSpa
   have hmem (n : ℕ) {t : ℝ} (ht : t ∈ Icc (a (n + 1)) (a n)) :
       f t ∈ ball c (r n) ∩ U := by
     rw [hpiece n ht]
-    change (hj n).somePath.extend (u n t) ∈ ball c (r n) ∩ U
-    rw [(hj n).somePath.extend_apply (hparam n ht)]
-    exact (hj n).somePath_mem ⟨u n t, hparam n ht⟩
+    simpa only [piece, Path.extend_apply _ (hparam n ht)] using
+      (hj n).somePath_mem ⟨u n t, hparam n ht⟩
   have hf : ContinuousOn f (Icc 0 1) := by
     intro t ht
     rcases ht.1.eq_or_lt with hzero | hpos
@@ -151,87 +139,35 @@ private theorem exists_path_through_shrinking_joins {X : Type*} [PseudoMetricSpa
         by_contra! hlt
         exact hzN.not_ge ((ha.antitone (Nat.succ_le_of_lt hlt)).trans hn.1)
       rw [hf₀]
-      have hrlt : r n < ε := (le_abs_self (r n)).trans_lt (by
-        simpa only [Real.dist_eq, sub_zero] using hN n hNn)
-      exact (mem_ball.mp (hmem n hn).1).trans_le hrlt.le
-    · obtain ⟨n, hn⟩ := hasmall t hpos
+      exact (mem_ball.mp (hmem n hn).1).trans_le ((le_abs_self (r n)).trans (by
+        simpa only [Real.dist_eq, sub_zero] using (hN n hNn).le))
+    · obtain ⟨n, hn⟩ := exists_pow_lt_of_lt_one hpos (by norm_num : (1 / 2 : ℝ) < 1)
       have hnear : Icc (a n) 1 ∈ 𝓝[Icc 0 1] t :=
         mem_nhdsWithin_iff_exists_mem_nhds_inter.mpr
           ⟨Ioi (a n), isOpen_Ioi.mem_nhds hn, fun _ hz => ⟨hz.1.le, hz.2.2⟩⟩
       exact (htrunc n t ⟨hn.le, ht.2⟩).mono_of_mem_nhdsWithin hnear
-  have htime (n : ℕ) : f (a n) = y n :=
-    (hpiece n ⟨(ha (Nat.lt_succ_self n)).le, le_rfl⟩).trans (hright n)
-  let p := Path.ofLine hf hf₀ (htime 0)
-  refine ⟨p, fun t ht => ?_, fun n => ⟨⟨a n, (ha₀ n).le, ha₁ n⟩, htime n⟩⟩
+  have hf₁ : f 1 = y 0 :=
+    (hpiece 0 ⟨ha₁ 1, le_rfl⟩).trans (hright 0)
+  refine ⟨Path.ofLine hf hf₀ hf₁, fun t ht => ?_⟩
   have ht₀ : 0 < (t : ℝ) := t.property.1.lt_of_ne fun he => ht (Subtype.ext he.symm)
   obtain ⟨n, hn⟩ := hcover t.property ht₀
   exact ⟨ball_subset_ball (hrAnti (Nat.zero_le n)) (hmem n hn).1, (hmem n hn).2⟩
 
-/-- Join a sequence approaching the center to a prescribed final path. The concatenation
-visits the sequence and stays within the largest open ball before its final endpoint. -/
-private theorem exists_path_through_shrinking_joins_with_tail {X : Type*} [PseudoMetricSpace X]
-    {U : Set X} {c z : X} {y : ℕ → X} {r : ℕ → ℝ}
-    (hr : ∀ n, 0 < r n) (hstep : ∀ n, r (n + 1) ≤ r n / 2)
-    (hj : ∀ n, JoinedIn (ball c (r n) ∩ U) (y (n + 1)) (y n))
-    (q : Path (y 0) z) (hq : ∀ t, q t ∈ U)
-    (hqBall : ∀ t : unitInterval, t ≠ 1 → q t ∈ ball c (r 0)) :
-    ∃ p : Path c z, (∀ t : unitInterval, t ≠ 0 → p t ∈ U) ∧
-      (∀ t : unitInterval, t ≠ 1 → p t ∈ ball c (r 0)) ∧ ∀ n, y n ∈ range p := by
-  have hpow : Tendsto (fun n : ℕ => (1 / 2 : ℝ) ^ n) atTop (𝓝 0) :=
-    tendsto_pow_atTop_nhds_zero_of_lt_one (by norm_num) (by norm_num)
-  have hdecay : Tendsto (fun n => (1 / 2 : ℝ) ^ n * r 0) atTop (𝓝 0) := by
-    simpa only [zero_mul] using hpow.mul_const (r 0)
-  have hlim : Tendsto r atTop (𝓝 0) :=
-    tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds hdecay
-      (fun n => (hr n).le) (fun n => le_geom (by norm_num) n fun k _ => by linarith [hstep k])
-  have hanti : Antitone r := antitone_nat_of_succ_le fun n =>
-    (hstep n).trans (half_lt_self (hr n)).le
-  obtain ⟨p, hp, hvisit⟩ := exists_path_through_shrinking_joins y r hlim hanti hj
-  have hpBall (t : unitInterval) : p t ∈ ball c (r 0) := by
-    by_cases ht : t = 0
-    · rw [ht, p.source]
-      exact mem_ball_self (hr 0)
-    · exact (hp t ht).1
-  refine ⟨p.trans q, fun _ ht => Path.trans_mem_of_ne_zero (fun t ht => (hp t ht).2) hq ht,
-    fun _ ht => Path.trans_mem_of_ne_one hpBall hqBall ht, fun n => ?_⟩
-  rw [Path.trans_range]
-  exact Or.inl (hvisit n)
-
 variable {G : Graph} {D : ContinuousDrawing G}
 
-/-- One decreasing sequence of radii gives compatible exits in every sector.
-Consecutive exits are joined in the original complement within the preceding
-ball. Each exit lies on its specified circle between the first incident contacts
-of its two bounding arms, with the full-turn convention at a leaf. A single
-access path starts at the vertex, visits all the smaller exits, and first
-reaches the outer circle at its marked endpoint. Its last contact with every
-sufficiently small cut circle lies in the prescribed sector. -/
-theorem IsEmbedding.exists_nested_vertex_sector_exits (h : D.IsEmbedding)
+/-- The shrinking sequence of local components gives an access in each
+prescribed sector at every sufficiently small cut. -/
+private theorem IsEmbedding.exists_vertex_sector_accesses (h : D.IsEmbedding)
     (hG : ∀ w ∈ G.incidenceVertices, w ∈ G.vertices) {v : ℕ} (hv : v ∈ G.vertices) :
-    ∃ (η : RotationSystem G) (ε : ℝ) (r : ℕ → ℝ)
-      (x : ℕ → {d : G.Dart // d.vertex = v} → ℂ),
-      η.NumericalGenusZero ∧ 0 < ε ∧
+    ∃ (η : RotationSystem G) (ε : ℝ), 0 < ε ∧
       (∀ cuts : D.DiskCuts, (∀ w ∈ G.vertices, cuts.radius w < ε) → cuts.ClockwiseOrder η) ∧
-      (∀ n, 0 < r n) ∧ (∀ n, r (n + 1) ≤ r n / 2) ∧
-      (∀ n d, x n d ∈ sphere (D.vertex v) (r n) ∩ D.support) ∧
-      ∀ d : {d : G.Dart // d.vertex = v}, ∃ (y : ℕ → ℂ) (p : Path (D.vertex v) (y 0)),
+      ∀ d : {d : G.Dart // d.vertex = v}, ∃ (z : ℂ) (p : Path (D.vertex v) z),
         (∀ t : unitInterval, t ≠ 0 → p t ∉ D.support) ∧
-        (∀ t : unitInterval, t ≠ 1 → p t ∈ ball (D.vertex v) (r 0)) ∧
-        (∀ n, y n ∈ range p) ∧
-        (∀ n, y n ∈ sphere (D.vertex v) (r n) \ D.support) ∧
-        (∀ n, JoinedIn (ball (D.vertex v) (r n) \ D.support) (y (n + 2)) (y (n + 1))) ∧
-        (∀ n,
-          let a : {d : G.Dart // d.vertex = v} :=
-            ⟨η.rotate d.val, (η.vertex_rotate d.val).trans d.property⟩
-          if η.rotate d.val = d.val then
-            ((y n - D.vertex v).arg : Real.Angle) ≠ (x n d - D.vertex v).arg
-          else sbtw ((x n a - D.vertex v).arg : Real.Angle)
-            ((y n - D.vertex v).arg : Real.Angle) ((x n d - D.vertex v).arg)) ∧
         ∃ δ > (0 : ℝ), ∀ cuts : D.DiskCuts, cuts.radius v < δ →
           ∃ s : unitInterval, p s ∈ sphere (D.vertex v) (cuts.radius v) ∧
             (∀ u : unitInterval, s < u → cuts.radius v < dist (p u) (D.vertex v)) ∧
             cuts.InVertexSector η d.val ((p s - D.vertex v).arg : Real.Angle) := by
-  obtain ⟨η, ε, hη, hε, hrotation, R, hR, x, hx, _, _, _, hsector, hexit⟩ :=
+  obtain ⟨η, ε, _, hε, hrotation, R, hR, x, _, _, _, _, hsector, hexit⟩ :=
     h.exists_joined_vertex_sector_exits hG hv
   obtain ⟨L, hL, hlocal⟩ := h.exists_finite_local_components hG hv
   let B := min R L
@@ -251,8 +187,15 @@ theorem IsEmbedding.exists_nested_vertex_sector_exits (h : D.IsEmbedding)
     linarith [(hδ (ρ n)).2]
   have hrδ (n : ℕ) : r (n + 1) < δ (ρ n) := half_lt_self (hδ (ρ n)).1
   have hrlt (n : ℕ) : r (n + 1) < r n := (hrδ n).trans_le (hδ (ρ n)).2
-  refine ⟨η, ε, r, fun n => x (s n), hη, hε, hrotation, fun n => (ρ n).property.1, hstep,
-    fun n => hx (s n), fun d => ?_⟩
+  have hpow : Tendsto (fun n : ℕ => (1 / 2 : ℝ) ^ n) atTop (𝓝 0) :=
+    tendsto_pow_atTop_nhds_zero_of_lt_one (by norm_num) (by norm_num)
+  have hdecay : Tendsto (fun n => (1 / 2 : ℝ) ^ n * r 0) atTop (𝓝 0) := by
+    simpa only [zero_mul] using hpow.mul_const (r 0)
+  have hlim : Tendsto r atTop (𝓝 0) :=
+    tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds hdecay
+      (fun n => (ρ n).property.1.le)
+      (fun n => le_geom (by norm_num) n fun k _ => by linarith [hstep k])
+  refine ⟨η, ε, hε, hrotation, fun d => ?_⟩
   let c := D.vertex v
   let U (n : ℕ) := ball c (r n) \ D.support
   let Local (n : ℕ) := {C : Set ℂ | ∃ z ∈ ball c (δ (ρ n)) \ D.support,
@@ -260,14 +203,10 @@ theorem IsEmbedding.exists_nested_vertex_sector_exits (h : D.IsEmbedding)
   have : ∀ n, Finite (Local n) := fun n => hfinite (ρ n)
   let a : {d : G.Dart // d.vertex = v} :=
     ⟨η.rotate d.val, (η.vertex_rotate d.val).trans d.property⟩
-  let mark (n : ℕ) (y : ℂ) : Prop :=
-    if η.rotate d.val = d.val then
-      ((y - c).arg : Real.Angle) ≠ (x (s n) d - c).arg
-    else sbtw ((x (s n) a - c).arg : Real.Angle)
-      ((y - c).arg : Real.Angle) ((x (s n) d - c).arg)
-  let Marked (n : ℕ) := {C : Local n | ∃ y ∈ sphere c (r (n + 1)) \ D.support,
-    y ∈ C.val ∧ mark (n + 1) y ∧
-    ∃ w ∈ sphere c (r n) \ D.support, mark n w ∧ ∃ p : Path y w,
+  let Marked (n : ℕ) := {C : Local n | ∃ y ∈ C.val,
+    ∃ w ∈ sphere c (r n), (η.rotate d.val ≠ d.val →
+      sbtw ((x (s n) a - c).arg : Real.Angle) ((w - c).arg : Real.Angle)
+        ((x (s n) d - c).arg : Real.Angle)) ∧ ∃ p : Path y w,
       (∀ t, p t ∉ D.support) ∧ ∀ t : unitInterval, t ≠ 1 → p t ∈ ball c (r n)}
   have : ∀ n, Finite (Marked n) := fun _ => inferInstance
   have hprefix (N : ℕ) : ∃ f : ∀ n, n ≤ N → Marked n,
@@ -285,8 +224,9 @@ theorem IsEmbedding.exists_nested_vertex_sector_exits (h : D.IsEmbedding)
       ⟨ball_subset_ball (hδ (ρ n)).2 (hyδ n hn).1, (hyδ n hn).2⟩
     let f (n : ℕ) (hn : n ≤ N) : Marked n :=
       ⟨⟨connectedComponentIn (U n) (y n hn), y n hn, hyδ n hn, rfl⟩,
-        y n hn, hy n hn, mem_connectedComponentIn (hyU n hn), hs d (inner n hn),
-        exit d (index n hn), hexits d (index n hn), hs d (index n hn),
+        y n hn, mem_connectedComponentIn (hyU n hn), exit d (index n hn),
+        (hexits d (index n hn)).1, fun hfix => by
+          simpa only [ite_eq_right hfix] using hs d (index n hn),
         hp d (inner n hn) (index n hn) (hrlt n)⟩
     refine ⟨f, fun n hn => ?_⟩
     let hn₀ := Nat.le_of_succ_le hn
@@ -300,7 +240,7 @@ theorem IsEmbedding.exists_nested_vertex_sector_exits (h : D.IsEmbedding)
       (fun _ hz => ⟨ball_subset_ball (hrlt n).le hz.1, hz.2⟩)
   obtain ⟨F, hF⟩ := exists_sequence_of_finite_chains
     (fun n (X : Marked (n + 1)) (Y : Marked n) => X.val.val ⊆ Y.val.val) hprefix
-  choose y hy hmem hmark houter using fun n => (F n).property
+  choose y hmem houter using fun n => (F n).property
   have hj (n : ℕ) : JoinedIn (U n) (y (n + 1)) (y n) := by
     obtain ⟨z, hz, he⟩ := (F n).val.property
     have hopen : IsOpen (U n) := isOpen_ball.sdiff D.isCompact_support.isClosed
@@ -309,25 +249,19 @@ theorem IsEmbedding.exists_nested_vertex_sector_exits (h : D.IsEmbedding)
     exact (hopen.joinedIn_iff_connectedComponentIn_eq
       (connectedComponentIn_subset _ _ ha) (connectedComponentIn_subset _ _ hb)).mpr
         ((connectedComponentIn_eq ha).symm.trans (connectedComponentIn_eq hb))
+  obtain ⟨p, hp⟩ := exists_path_through_shrinking_joins (U := D.supportᶜ) y r hlim
+    (antitone_nat_of_succ_le fun n => (hrlt n).le) hj
   obtain ⟨z, hz, hzmark, q, hqFree, hqBall⟩ := houter 0
-  obtain ⟨p, havoid, hinside, hvisit⟩ := exists_path_through_shrinking_joins_with_tail
-    (U := D.supportᶜ) (fun n => (ρ n).property.1) hstep hj q hqFree hqBall
-  let Y (n : ℕ) : ℂ := Nat.casesOn n z y
-  refine ⟨Y, p, havoid, hinside, ?_, ?_, hj, ?_, ?_⟩
-  · intro n
-    cases n with
-    | zero => exact ⟨1, p.target⟩
-    | succ n => exact hvisit n
-  · intro n
-    cases n with
-    | zero => exact hz
-    | succ n => exact hy n
-  · intro n
-    cases n with
-    | zero => exact hzmark
-    | succ n => exact hmark n
-  · exact hsector (s 0) d hz.1 p havoid hinside (fun hfix => by
-      simpa only [mark, ite_eq_right hfix] using hzmark)
+  have hpBall (t : unitInterval) : p t ∈ ball c (r 0) := by
+    by_cases ht : t = 0
+    · rw [ht, p.source]
+      exact mem_ball_self (ρ 0).property.1
+    · exact (hp t ht).1
+  have havoid (t : unitInterval) (ht : t ≠ 0) : (p.trans q) t ∉ D.support :=
+    Path.trans_mem_of_ne_zero (fun t ht => (hp t ht).2) hqFree ht
+  exact ⟨z, p.trans q, havoid,
+    hsector (s 0) d hz (p.trans q) havoid (fun _ ht => Path.trans_mem_of_ne_one hpBall hqBall ht)
+      hzmark⟩
 
 /-- Every dart's clockwise sector has an access into the original complement component
 assigned to its face orbit. The accesses realize their prescribed sectors on a common
@@ -357,10 +291,10 @@ theorem IsEmbedding.exists_face_map_with_sector_accesses (h : D.IsEmbedding)
           ∃ t : unitInterval, p t ∈ sphere (D.vertex d.vertex) (Q.radius d.vertex) ∧
             (∀ u : unitInterval, t < u → Q.radius d.vertex < dist (p u) (D.vertex d.vertex)) ∧
             Q.InVertexSector r d ((p t - D.vertex d.vertex).arg : Real.Angle) := by
-    obtain ⟨r, ε, _, _, _, hε, hclock, _, _, _, hlocal⟩ :=
-      h.exists_nested_vertex_sector_exits hG (RotationSystem.vertex_mem hG d)
-    obtain ⟨y, p, hp, _, _, _, _, _, δ, hδ, hsector⟩ := hlocal ⟨d, rfl⟩
-    exact ⟨r, min ε δ, y 0, p, lt_min hε hδ,
+    obtain ⟨r, ε, hε, hclock, hlocal⟩ :=
+      h.exists_vertex_sector_accesses hG (RotationSystem.vertex_mem hG d)
+    obtain ⟨z, p, hp, δ, hδ, hsector⟩ := hlocal ⟨d, rfl⟩
+    exact ⟨r, min ε δ, z, p, lt_min hε hδ,
       fun Q hQ => hclock Q (fun v hv => (hQ v hv).trans_le (min_le_left ε δ)), hp,
       fun Q hQ => hsector Q (hQ.trans_le (min_le_right ε δ))⟩
   choose rotation radius x p hpos hclock hfree hsector using haccess
