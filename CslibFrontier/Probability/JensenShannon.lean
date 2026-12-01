@@ -24,8 +24,8 @@ import Mathlib.Tactic.Ring
 Defines the Jensen–Shannon divergence in bits (`jensenShannon`) for arbitrary finite probability
 mass functions, establishes its entropy decomposition (`jensenShannon_eq_entropy_sub`), identifies
 it with the Csiszár `f`-divergence for `jensenShannonGen` (`ofReal_jensenShannon_eq_efDiv`), and
-derives nonnegativity, definiteness, data processing under Markov kernels and deterministic maps,
-injective invariance, joint convexity under mixtures, and the quadratic Hellinger comparison
+derives nonnegativity, definiteness, data processing under Markov kernels, joint convexity under
+mixtures, and the quadratic Hellinger comparison
 `hellingerSq p q / 2 ≤ jensenShannon p q` (`half_hellingerSq_le_jensenShannon`) from `FDivergence`.
 
 ## Main definitions
@@ -39,8 +39,7 @@ injective invariance, joint convexity under mixtures, and the quadratic Hellinge
   `f`-divergence.
 * `Cslib.Probability.PMF.jensenShannon_nonneg`, `jensenShannon_self`,
   `jensenShannon_eq_zero_iff`: nonnegativity and definiteness.
-* `Cslib.Probability.PMF.jensenShannon_bind_le`, `jensenShannon_map_le`,
-  `jensenShannon_map_of_injective`: data processing and injective invariance.
+* `Cslib.Probability.PMF.jensenShannon_bind_le`: data processing under Markov kernels.
 * `Cslib.Probability.PMF.jensenShannon_bind_le_sum`: joint convexity under mixtures.
 * `Cslib.Probability.PMF.half_hellingerSq_le_jensenShannon`:
   `hellingerSq p q / 2 ≤ jensenShannon p q`.
@@ -171,20 +170,6 @@ theorem jensenShannon_bind_le [Finite α] [Finite β] (p q : PMF α) (K : α →
   have h := efDiv_bind_le isFDivGen_jensenShannonGen p q K
   rw [← ofReal_jensenShannon_eq_efDiv, ← ofReal_jensenShannon_eq_efDiv] at h
   exact (ENNReal.ofReal_le_ofReal_iff (jensenShannon_nonneg p q)).mp h
-
-/-- Deterministic post-processing cannot increase Jensen–Shannon divergence. -/
-theorem jensenShannon_map_le [Finite α] [Finite β] (p q : PMF α) (f : α → β) :
-    jensenShannon (p.map f) (q.map f) ≤ jensenShannon p q := by
-  simpa only [PMF.map, Function.comp_def] using jensenShannon_bind_le p q (fun a => PMF.pure (f a))
-
-/-- Injective relabeling preserves Jensen–Shannon divergence. -/
-theorem jensenShannon_map_of_injective [Finite α] [Finite β] (p q : PMF α) {f : α → β}
-    (hf : Function.Injective f) :
-    jensenShannon (p.map f) (q.map f) = jensenShannon p q := by
-  have h := efDiv_map_of_injective jensenShannonGen (1 / 2) p q hf
-  rw [← ofReal_jensenShannon_eq_efDiv, ← ofReal_jensenShannon_eq_efDiv] at h
-  exact (ENNReal.ofReal_eq_ofReal_iff (jensenShannon_nonneg _ _)
-    (jensenShannon_nonneg _ _)).mp h
 
 /-- **Joint convexity** of Jensen–Shannon divergence under finite mixtures, derived from
 `efDiv_bind_mixture_le`. -/

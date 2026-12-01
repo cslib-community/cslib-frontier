@@ -485,25 +485,6 @@ theorem renyiDiv_map_le {α : ℝ} (hα : 0 < α) (p q : PMF X) (f : X → Y) :
   rw [← _root_.PMF.bind_pure_comp, ← _root_.PMF.bind_pure_comp]
   exact renyiDiv_bind_le hα p q _
 
-/-- Injective relabeling preserves Rényi divergence at every order `α`. -/
-theorem renyiDiv_map_of_injective (α : ℝ) (p q : PMF X) {f : X → Y}
-    (hf : Function.Injective f) :
-    renyiDiv α (p.map f) (q.map f) = renyiDiv α p q := by
-  by_cases h1 : α = 1
-  · subst h1
-    rw [renyiDiv_one, renyiDiv_one]
-    exact efDiv_map_of_injective InformationTheory.klFun ⊤ p q hf
-  · have hmom : renyiMoment α (p.map f) (q.map f) = renyiMoment α p q := by
-      have hzero (r : PMF X) (y : Y) (hy : y ∉ Set.range f) : (r.map f) y = 0 := by
-        rw [_root_.PMF.apply_eq_zero_iff, _root_.PMF.support_map]
-        exact fun ⟨x, _, hx⟩ => hy ⟨x, hx⟩
-      have hcomp (r : PMF X) : ((r.map f) : Y → ℝ≥0∞) ∘ f = r := funext fun x => by
-        classical
-        simp only [Function.comp_apply, _root_.PMF.map_apply, hf.eq_iff, tsum_ite_eq']
-      rw [renyiMoment_comp_of_injective hf α (hzero p), hcomp p, hcomp q]
-    classical
-    simp only [renyiDiv, h1, ↓reduceIte, hmom]
-
 /-! ### Monotonicity in order `α` -/
 
 /-- Shared Jensen step for Rényi order monotonicity: if `1 < s`, `(γ - 1) * s = δ - 1`, and
@@ -648,174 +629,192 @@ private theorem renyiDiv_mono_lt_one {α β : ℝ} (hα0 : 0 < α) (hαβ : α <
   have hmul := mul_le_mul_of_nonneg_right hlog h1β.le
   linarith
 
-private lemma mul_klFun_rpow_log_le {a b c e : ℝ} (ha : 0 < a) (hb : 0 < b) (hc : 0 < c) :
-    b * InformationTheory.klFun (a / b) = a * Real.log (a / b) + b - a ∧
-      a * (e * Real.log (a / b) - Real.log c) ≤ a * ((a / b) ^ e / c - 1) := by
-  refine ⟨?_, ?_⟩
-  · rw [InformationTheory.klFun_apply]
-    field_simp [hb.ne']
-  · have hdiv : 0 < a / b := div_pos ha hb
-    have hlog := Real.log_le_sub_one_of_pos (div_pos (Real.rpow_pos_of_pos hdiv e) hc)
-    rw [Real.log_div (Real.rpow_pos_of_pos hdiv e).ne' hc.ne', Real.log_rpow hdiv] at hlog
-    exact mul_le_mul_of_nonneg_left hlog ha.le
+private lemma efDivTerm_klFun_eq_ofReal {a b : ℝ≥0∞} (hb0 : b ≠ 0) (hb : b ≠ ⊤) :
+    efDivTerm InformationTheory.klFun ⊤ a b =
+        ENNReal.ofReal (a.toReal * Real.log (a.toReal / b.toReal) - a.toReal + b.toReal) ∧
+      0 ≤ a.toReal * Real.log (a.toReal / b.toReal) - a.toReal + b.toReal := by
+  have hb_pos : 0 < b.toReal := ENNReal.toReal_pos hb0 hb
+  have hkl : b.toReal * InformationTheory.klFun (a.toReal / b.toReal) =
+      a.toReal * Real.log (a.toReal / b.toReal) - a.toReal + b.toReal := by
+    rw [InformationTheory.klFun_apply]
+    field_simp [hb_pos.ne']
+    ring
+  refine ⟨?_, hkl ▸ mul_nonneg hb_pos.le
+    (InformationTheory.klFun_nonneg (div_nonneg ENNReal.toReal_nonneg hb_pos.le))⟩
+  rw [efDivTerm_of_ne_zero _ _ hb0]
+  conv_lhs => arg 1; rw [← ENNReal.ofReal_toReal hb]
+  rw [← ENNReal.ofReal_mul hb_pos.le, hkl]
 
-/-- For `1 < β`, KL divergence (`renyiDiv 1`) is at most `renyiDiv β`. -/
+private lemma efDivTerm_klFun_rpow_eq_ofReal {a b : ℝ≥0∞} (ha0 : a ≠ 0) (ha : a ≠ ⊤)
+    (hb0 : b ≠ 0) (hb : b ≠ ⊤) (e : ℝ) :
+    efDivTerm InformationTheory.klFun ⊤ a (a * (a / b) ^ e) =
+        ENNReal.ofReal (-e * (a.toReal * Real.log (a.toReal / b.toReal)) - a.toReal +
+          a.toReal * (a.toReal / b.toReal) ^ e) ∧
+      0 ≤ -e * (a.toReal * Real.log (a.toReal / b.toReal)) - a.toReal +
+        a.toReal * (a.toReal / b.toReal) ^ e := by
+  have hdiv0 : a / b ≠ 0 := ENNReal.div_ne_zero.mpr ⟨ha0, hb⟩
+  have hdiv_top : a / b ≠ ⊤ := ENNReal.div_ne_top ha hb0
+  have hrp0 : (a / b) ^ e ≠ 0 := (ENNReal.rpow_pos (pos_iff_ne_zero.mpr hdiv0) hdiv_top).ne'
+  have hrp_top : (a / b) ^ e ≠ ⊤ :=
+    ENNReal.rpow_ne_top_of_nonneg' (pos_iff_ne_zero.mpr hdiv0) hdiv_top
+  obtain ⟨hef, hnn⟩ := efDivTerm_klFun_eq_ofReal (a := a) (mul_ne_zero ha0 hrp0)
+    (ENNReal.mul_ne_top ha hrp_top)
+  have ha_pos : 0 < a.toReal := ENNReal.toReal_pos ha0 ha
+  have hdiv_pos : 0 < a.toReal / b.toReal := div_pos ha_pos (ENNReal.toReal_pos hb0 hb)
+  have hrew : a.toReal * Real.log (a.toReal / (a * (a / b) ^ e).toReal) - a.toReal +
+        (a * (a / b) ^ e).toReal =
+      -e * (a.toReal * Real.log (a.toReal / b.toReal)) - a.toReal +
+        a.toReal * (a.toReal / b.toReal) ^ e := by
+    rw [ENNReal.toReal_mul, ← ENNReal.toReal_rpow, ENNReal.toReal_div,
+      ← div_div, div_self ha_pos.ne', one_div, Real.log_inv, Real.log_rpow hdiv_pos]
+    ring
+  rw [hrew] at hef hnn
+  exact ⟨hef, hnn⟩
+
+private lemma efDivTerm_klFun_rpow_pointwise {α : ℝ} (hα : 0 < α) {a b : ℝ≥0∞}
+    (ha : a ≠ ⊤) (hb : b ≠ ⊤) (hsupp : a ≠ 0 → b ≠ 0) :
+    (1 < α →
+      efDivTerm InformationTheory.klFun ⊤ a (a * (a / b) ^ (α - 1)) +
+          ENNReal.ofReal (α - 1) * efDivTerm InformationTheory.klFun ⊤ a b + ENNReal.ofReal α * a =
+        a * (a / b) ^ (α - 1) + ENNReal.ofReal (α - 1) * b) ∧
+    (α < 1 →
+      efDivTerm InformationTheory.klFun ⊤ a (a * (a / b) ^ (α - 1)) +
+          ENNReal.ofReal α * a + ENNReal.ofReal (1 - α) * b =
+        ENNReal.ofReal (1 - α) * efDivTerm InformationTheory.klFun ⊤ a b +
+          a * (a / b) ^ (α - 1)) := by
+  rcases eq_or_ne a 0 with rfl | ha0
+  · rcases eq_or_ne b 0 with rfl | hb0
+    · exact ⟨fun _ => by simp, fun _ => by simp⟩
+    · exact ⟨fun _ => by simp [efDivTerm_of_ne_zero _ _ hb0, InformationTheory.klFun_zero],
+        fun _ => by simp [efDivTerm_of_ne_zero _ _ hb0, InformationTheory.klFun_zero]⟩
+  · have hb0 : b ≠ 0 := hsupp ha0
+    obtain ⟨h1, h1_nn⟩ := efDivTerm_klFun_rpow_eq_ofReal ha0 ha hb0 hb (α - 1)
+    obtain ⟨h2, h2_nn⟩ := efDivTerm_klFun_eq_ofReal (a := a) hb0 hb
+    have hrpow_top : (a / b) ^ (α - 1) ≠ ⊤ :=
+      ENNReal.rpow_ne_top_of_nonneg'
+        (pos_iff_ne_zero.mpr (ENNReal.div_ne_zero.mpr ⟨ha0, hb⟩)) (ENNReal.div_ne_top ha hb0)
+    refine ⟨fun h1α => ?_, fun hα1 => ?_⟩
+    · have : 0 < α - 1 := sub_pos.mpr h1α
+      rw [h1, h2]
+      ennreal_to_real
+      ring
+    · have : 0 < 1 - α := sub_pos.mpr hα1
+      rw [h1, h2]
+      ennreal_to_real
+      ring
+
+private theorem efDivTerm_klFun_one_renyiMoment_le (α : ℝ) (p q : PMF X)
+    (hM_top : renyiMoment α p q ≠ ⊤) :
+    efDivTerm InformationTheory.klFun ⊤ 1 (renyiMoment α p q) ≤
+      ∑' x, efDivTerm InformationTheory.klFun ⊤ (p x) (p x * (p x / q x) ^ (α - 1)) := by
+  have h := efDivTerm_tsum_le isFDivGen_klFun (u := p)
+    (v := fun x => p x * (p x / q x) ^ (α - 1))
+    (p.tsum_coe.trans_ne ENNReal.one_ne_top) hM_top
+  simpa only [p.tsum_coe, renyiMoment] using h
+
+/-- For `1 < β`, KL divergence (`renyiDiv 1`) is at most `renyiDiv β`, via
+`efDivTerm_tsum_le isFDivGen_klFun`. -/
 private theorem renyiDiv_one_le_of_gt_one {β : ℝ} (hβ : 1 < β) (p q : PMF X) :
     renyiDiv 1 p q ≤ renyiDiv β p q := by
   rcases eq_or_ne (renyiDiv β p q) ⊤ with htop | htop
   · simp [htop]
   have hM_top : renyiMoment β p q ≠ ⊤ := (renyiDiv_eq_top_iff hβ p q).not.mp htop
   have hr : 0 < β - 1 := sub_pos.mpr hβ
-  set r : ℝ := β - 1
-  set c : ℝ := (renyiMoment β p q).toReal
-  have hc1 : 1 ≤ c := by ennreal_to_real using one_le_renyiMoment hβ p q
-  have hc0 : 0 < c := zero_lt_one.trans_le hc1
-  have hlog_nn : 0 ≤ Real.log c := Real.log_nonneg hc1
+  have hβ0 : 0 < β := zero_lt_one.trans hβ
+  have hM1 : 1 ≤ renyiMoment β p q := one_le_renyiMoment hβ p q
+  have hM0 : renyiMoment β p q ≠ 0 := (zero_lt_one.trans_le hM1).ne'
   have hsupp : ∀ x, p x ≠ 0 → q x ≠ 0 := fun x hpx hqx => by
-    have hinf : p x * (p x / q x) ^ r = ⊤ := by
+    have hinf : p x * (p x / q x) ^ (β - 1) = ⊤ := by
       rw [hqx, ENNReal.div_zero hpx, ENNReal.top_rpow_of_pos hr, ENNReal.mul_top hpx]
-    exact hM_top (top_unique (hinf ▸ le_tsum (fun y => p y * (p y / q y) ^ r) x))
-  have hpt (x : X) :
-      efDivTerm InformationTheory.klFun ⊤ (p x) (q x) + ENNReal.ofReal (1 / r + 1) * p x ≤
-        ENNReal.ofReal (1 / (r * c)) * (p x * (p x / q x) ^ r) +
-          ENNReal.ofReal (Real.log c / r) * p x + q x := by
-    by_cases hpx : p x = 0
-    · by_cases hqx : q x = 0
-      · simp [hpx, hqx]
-      · simp [hpx, efDivTerm_of_ne_zero _ _ hqx, InformationTheory.klFun_zero]
-    · have hqx : q x ≠ 0 := hsupp x hpx
-      rw [efDivTerm_of_ne_zero _ _ hqx]
-      have hp_pos : 0 < (p x).toReal := ENNReal.toReal_pos hpx (p.apply_ne_top x)
-      have hq_pos : 0 < (q x).toReal := ENNReal.toReal_pos hqx (q.apply_ne_top x)
-      obtain ⟨hmul_kl, hineq⟩ := mul_klFun_rpow_log_le (e := r) hp_pos hq_pos hc0
-      have halg : (q x).toReal * InformationTheory.klFun ((p x).toReal / (q x).toReal) +
-          (1 / r + 1) * (p x).toReal ≤
-          1 / (r * c) * ((p x).toReal * ((p x).toReal / (q x).toReal) ^ r) +
-            Real.log c / r * (p x).toReal + (q x).toReal := by
-        rw [hmul_kl]
-        have hdiv := div_le_div_of_nonneg_right hineq hr.le
-        have h1 : (p x).toReal * (r * Real.log ((p x).toReal / (q x).toReal) - Real.log c) / r =
-            (p x).toReal * Real.log ((p x).toReal / (q x).toReal) -
-              Real.log c / r * (p x).toReal := by
-          field_simp [hr.ne']
-        have h2 : (p x).toReal * (((p x).toReal / (q x).toReal) ^ r / c - 1) / r =
-            1 / (r * c) * ((p x).toReal * ((p x).toReal / (q x).toReal) ^ r) -
-              (1 / r) * (p x).toReal := by
-          field_simp [hr.ne', hc0.ne']
-        linarith
-      have hkl_nn : 0 ≤ InformationTheory.klFun ((p x).toReal / (q x).toReal) :=
-        InformationTheory.klFun_nonneg (div_nonneg hp_pos.le hq_pos.le)
-      have hrpow_top : (p x / q x) ^ r ≠ ⊤ :=
-        ENNReal.rpow_ne_top_of_nonneg hr.le (ENNReal.div_ne_top (p.apply_ne_top x) hqx)
-      have hp_top := p.apply_ne_top x
-      have hq_top := q.apply_ne_top x
-      ennreal_to_real using halg
-  have hsum : efDiv InformationTheory.klFun ⊤ p q + ENNReal.ofReal (1 / r + 1) ≤
-      ENNReal.ofReal (Real.log c / r) + ENNReal.ofReal (1 / r + 1) := by
-    calc efDiv InformationTheory.klFun ⊤ p q + ENNReal.ofReal (1 / r + 1)
-        = ∑' x, (efDivTerm InformationTheory.klFun ⊤ (p x) (q x) +
-            ENNReal.ofReal (1 / r + 1) * p x) := by
-          rw [efDiv_eq_tsum, tsum_add, ENNReal.tsum_mul_left, p.tsum_coe, mul_one]
-      _ ≤ ∑' x, (ENNReal.ofReal (1 / (r * c)) * (p x * (p x / q x) ^ r) +
-            ENNReal.ofReal (Real.log c / r) * p x + q x) := tsum_le_tsum hpt
-      _ = ENNReal.ofReal (1 / (r * c)) * renyiMoment β p q +
-            ENNReal.ofReal (Real.log c / r) + 1 := by
-          rw [tsum_add, tsum_add, ENNReal.tsum_mul_left, ENNReal.tsum_mul_left, p.tsum_coe,
-            q.tsum_coe, mul_one, renyiMoment]
-      _ = ENNReal.ofReal (Real.log c / r) + ENNReal.ofReal (1 / r + 1) := by
-          rw [← ENNReal.ofReal_toReal hM_top, show (renyiMoment β p q).toReal = c from rfl,
-            ← ENNReal.ofReal_mul (by positivity), ← ENNReal.ofReal_one,
-            ← ENNReal.ofReal_add (by positivity) (by positivity),
-            ← ENNReal.ofReal_add (by positivity) zero_le_one,
-            ← ENNReal.ofReal_add (by positivity) (by positivity)]
-          congr 1
-          field_simp [hr.ne', hc0.ne']
-          ring
-  rw [renyiDiv_one, renyiDiv_of_ne_top hβ hM_top]
-  exact (ENNReal.add_le_add_iff_right ENNReal.ofReal_ne_top).mp hsum
+    exact hM_top (top_unique (hinf ▸ le_tsum (fun y => p y * (p y / q y) ^ (β - 1)) x))
+  have hsum : efDivTerm InformationTheory.klFun ⊤ 1 (renyiMoment β p q) +
+        ENNReal.ofReal (β - 1) * efDiv InformationTheory.klFun ⊤ p q + ENNReal.ofReal β ≤
+      renyiMoment β p q + ENNReal.ofReal (β - 1) := by
+    calc efDivTerm InformationTheory.klFun ⊤ 1 (renyiMoment β p q) +
+            ENNReal.ofReal (β - 1) * efDiv InformationTheory.klFun ⊤ p q + ENNReal.ofReal β
+        ≤ (∑' x, efDivTerm InformationTheory.klFun ⊤ (p x) (p x * (p x / q x) ^ (β - 1))) +
+            ENNReal.ofReal (β - 1) * efDiv InformationTheory.klFun ⊤ p q + ENNReal.ofReal β := by
+          gcongr; exact efDivTerm_klFun_one_renyiMoment_le β p q hM_top
+      _ = ∑' x, (efDivTerm InformationTheory.klFun ⊤ (p x) (p x * (p x / q x) ^ (β - 1)) +
+            ENNReal.ofReal (β - 1) * efDivTerm InformationTheory.klFun ⊤ (p x) (q x) +
+            ENNReal.ofReal β * p x) := by
+          rw [efDiv_eq_tsum, tsum_add, tsum_add, ENNReal.tsum_mul_left, ENNReal.tsum_mul_left,
+            p.tsum_coe, mul_one]
+      _ = renyiMoment β p q + ENNReal.ofReal (β - 1) := by
+          rw [tsum_congr fun x => (efDivTerm_klFun_rpow_pointwise hβ0 (p.apply_ne_top x)
+            (q.apply_ne_top x) (hsupp x)).1 hβ, tsum_add, ENNReal.tsum_mul_left, q.tsum_coe,
+            mul_one, renyiMoment]
+  obtain ⟨hM_ef, hM_nn⟩ := efDivTerm_klFun_eq_ofReal (a := 1) hM0 hM_top
+  have hlog_nn : 0 ≤ Real.log (renyiMoment β p q).toReal :=
+    Real.log_nonneg (by ennreal_to_real using hM1)
+  have hM_eq : renyiMoment β p q + ENNReal.ofReal (β - 1) =
+      (efDivTerm InformationTheory.klFun ⊤ 1 (renyiMoment β p q) + ENNReal.ofReal β) +
+        ENNReal.ofReal (Real.log (renyiMoment β p q).toReal) := by
+    rw [hM_ef]
+    simp only [ENNReal.toReal_one, one_mul, one_div, Real.log_inv] at hM_nn ⊢
+    ennreal_to_real
+    ring
+  rw [hM_eq, add_right_comm] at hsum
+  have hfin : efDivTerm InformationTheory.klFun ⊤ 1 (renyiMoment β p q) + ENNReal.ofReal β ≠ ⊤ := by
+    rw [hM_ef]; exact ENNReal.add_ne_top.mpr ⟨ENNReal.ofReal_ne_top, ENNReal.ofReal_ne_top⟩
+  have hmul := (ENNReal.add_le_add_iff_left hfin).mp hsum
+  rw [renyiDiv_one, renyiDiv_of_ne_top hβ hM_top, ENNReal.ofReal_div_of_pos hr]
+  exact (ENNReal.le_div_iff_mul_le (Or.inl (ENNReal.ofReal_pos.mpr hr).ne')
+    (Or.inl ENNReal.ofReal_ne_top)).mpr (by rwa [mul_comm])
 
-/-- For `0 < α < 1`, `renyiDiv α p q ≤ renyiDiv 1 p q` (KL divergence). -/
+/-- For `0 < α < 1`, `renyiDiv α p q ≤ renyiDiv 1 p q` (KL divergence), via
+`efDivTerm_tsum_le isFDivGen_klFun`. -/
 private theorem renyiDiv_le_one_of_lt_one {α : ℝ} (hα0 : 0 < α) (hα1 : α < 1) (p q : PMF X) :
     renyiDiv α p q ≤ renyiDiv 1 p q := by
   rw [renyiDiv_one]
   rcases eq_or_ne (efDiv InformationTheory.klFun ⊤ p q) ⊤ with htop | htop
   · simp [htop]
-  set r : ℝ := 1 - α
-  have hr : 0 < r := sub_pos.mpr hα1
-  set D : ℝ := (efDiv InformationTheory.klFun ⊤ p q).toReal
-  have hD_nn : 0 ≤ D := ENNReal.toReal_nonneg
-  set c : ℝ := Real.exp (-(r * D))
-  have hc0 : 0 < c := Real.exp_pos _
+  have hr : 0 < 1 - α := sub_pos.mpr hα1
+  have hM_le1 : renyiMoment α p q ≤ 1 := renyiMoment_le_one hα0 hα1 p q
+  have hM_top : renyiMoment α p q ≠ ⊤ := renyiMoment_ne_top_of_lt_one hα0 hα1 p q
   have hsupp : ∀ x, p x ≠ 0 → q x ≠ 0 := fun x hpx hqx => by
-    have hinf : efDivTerm InformationTheory.klFun ⊤ (p x) (q x) = ⊤ := by
-      rw [hqx, efDivTerm_zero_right, ENNReal.top_mul hpx]
     have hle := le_tsum (fun y => efDivTerm InformationTheory.klFun ⊤ (p y) (q y)) x
-    rw [hinf, ← efDiv_eq_tsum] at hle
+    rw [hqx, efDivTerm_zero_right, ENNReal.top_mul hpx, ← efDiv_eq_tsum] at hle
     exact htop (top_unique hle)
-  have hpt (x : X) :
-      ENNReal.ofReal (D + 1 / r) * p x + q x ≤
-        ENNReal.ofReal (1 / (r * c)) * (p x * (p x / q x) ^ (α - 1)) +
-          efDivTerm InformationTheory.klFun ⊤ (p x) (q x) + p x := by
-    rcases eq_or_ne (p x) 0 with hpx | hpx
-    · rcases eq_or_ne (q x) 0 with hqx | hqx
-      · simp [hpx, hqx]
-      · simp [hpx, efDivTerm_of_ne_zero _ _ hqx, InformationTheory.klFun_zero]
-    · have hqx : q x ≠ 0 := hsupp x hpx
-      rw [efDivTerm_of_ne_zero _ _ hqx]
-      have hp_pos : 0 < (p x).toReal := ENNReal.toReal_pos hpx (p.apply_ne_top x)
-      have hq_pos : 0 < (q x).toReal := ENNReal.toReal_pos hqx (q.apply_ne_top x)
-      obtain ⟨hmul_kl, hineq⟩ := mul_klFun_rpow_log_le (e := α - 1) hp_pos hq_pos hc0
-      rw [Real.log_exp] at hineq
-      have halg : (D + 1 / r) * (p x).toReal + (q x).toReal ≤
-          1 / (r * c) * ((p x).toReal * ((p x).toReal / (q x).toReal) ^ (α - 1)) +
-            (q x).toReal * InformationTheory.klFun ((p x).toReal / (q x).toReal) +
-            (p x).toReal := by
-        rw [hmul_kl]
-        have hdiv := div_le_div_of_nonneg_right hineq hr.le
-        have h1 : (p x).toReal * ((α - 1) * Real.log ((p x).toReal / (q x).toReal) - -(r * D)) / r =
-            -(p x).toReal * Real.log ((p x).toReal / (q x).toReal) + D * (p x).toReal := by
-          rw [show α - 1 = -r by dsimp only [r]; ring]
-          field_simp [hr.ne']
-          ring
-        have h2 : (p x).toReal * (((p x).toReal / (q x).toReal) ^ (α - 1) / c - 1) / r =
-            1 / (r * c) * ((p x).toReal * ((p x).toReal / (q x).toReal) ^ (α - 1)) -
-              (1 / r) * (p x).toReal := by
-          field_simp [hr.ne', hc0.ne']
-        linarith
-      have hkl_nn : 0 ≤ InformationTheory.klFun ((p x).toReal / (q x).toReal) :=
-        InformationTheory.klFun_nonneg (div_nonneg hp_pos.le hq_pos.le)
-      have hdiv_ne0 : p x / q x ≠ 0 := ENNReal.div_ne_zero.mpr ⟨hpx, q.apply_ne_top x⟩
-      have hrpow_top : (p x / q x) ^ (α - 1) ≠ ⊤ :=
-        ENNReal.rpow_ne_top_of_nonneg' (pos_iff_ne_zero.mpr hdiv_ne0)
-          (ENNReal.div_ne_top (p.apply_ne_top x) hqx)
-      have hp_top := p.apply_ne_top x
-      have hq_top := q.apply_ne_top x
-      ennreal_to_real using halg
-  have hsum : ENNReal.ofReal (1 / r) + (ENNReal.ofReal D + 1) ≤
-      ENNReal.ofReal (1 / (r * c)) * renyiMoment α p q + (ENNReal.ofReal D + 1) := by
-    calc ENNReal.ofReal (1 / r) + (ENNReal.ofReal D + 1)
-        = ENNReal.ofReal (D + 1 / r) + 1 := by
-          rw [ENNReal.ofReal_add hD_nn (by positivity)]; ring
-      _ = ∑' x, (ENNReal.ofReal (D + 1 / r) * p x + q x) := by
-          rw [tsum_add, ENNReal.tsum_mul_left, p.tsum_coe, q.tsum_coe, mul_one]
-      _ ≤ ∑' x, (ENNReal.ofReal (1 / (r * c)) * (p x * (p x / q x) ^ (α - 1)) +
-            efDivTerm InformationTheory.klFun ⊤ (p x) (q x) + p x) := tsum_le_tsum hpt
-      _ = ENNReal.ofReal (1 / (r * c)) * renyiMoment α p q +
-            efDiv InformationTheory.klFun ⊤ p q + 1 := by
-          rw [tsum_add, tsum_add, ENNReal.tsum_mul_left, p.tsum_coe, renyiMoment, ← efDiv_eq_tsum]
-      _ = ENNReal.ofReal (1 / (r * c)) * renyiMoment α p q + (ENNReal.ofReal D + 1) := by
-          rw [ENNReal.ofReal_toReal htop, add_assoc]
-  have hrc := (ENNReal.add_le_add_iff_right
-    (ENNReal.add_ne_top.mpr ⟨ENNReal.ofReal_ne_top, ENNReal.one_ne_top⟩)).mp hsum
-  have hc_le : ENNReal.ofReal c ≤ renyiMoment α p q := by
-    have hmul := mul_le_mul_right hrc (ENNReal.ofReal (r * c))
-    rw [← ENNReal.ofReal_mul (by positivity), ← mul_assoc,
-      ← ENNReal.ofReal_mul (by positivity)] at hmul
-    have h1 : r * c * (1 / r) = c := by field_simp [hr.ne']
-    have h2 : r * c * (1 / (r * c)) = 1 := by field_simp [hr.ne', hc0.ne']
-    rwa [h1, h2, ENNReal.ofReal_one, one_mul] at hmul
-  rw [← ENNReal.ofReal_toReal htop, renyiDiv_le_ofReal_iff_of_lt_one hα0 hα1 p q hD_nn]
-  simpa only [c, r, neg_mul] using hc_le
+  have hsum : efDivTerm InformationTheory.klFun ⊤ 1 (renyiMoment α p q) + 1 ≤
+      ENNReal.ofReal (1 - α) * efDiv InformationTheory.klFun ⊤ p q + renyiMoment α p q := by
+    calc efDivTerm InformationTheory.klFun ⊤ 1 (renyiMoment α p q) + 1
+        ≤ (∑' x, efDivTerm InformationTheory.klFun ⊤ (p x) (p x * (p x / q x) ^ (α - 1))) +
+            ENNReal.ofReal α + ENNReal.ofReal (1 - α) := by
+          rw [add_assoc, ← ENNReal.ofReal_add hα0.le hr.le, add_sub_cancel, ENNReal.ofReal_one]
+          gcongr; exact efDivTerm_klFun_one_renyiMoment_le α p q hM_top
+      _ = ∑' x, (efDivTerm InformationTheory.klFun ⊤ (p x) (p x * (p x / q x) ^ (α - 1)) +
+            ENNReal.ofReal α * p x + ENNReal.ofReal (1 - α) * q x) := by
+          rw [tsum_add, tsum_add, ENNReal.tsum_mul_left, ENNReal.tsum_mul_left, p.tsum_coe,
+            q.tsum_coe, mul_one, mul_one]
+      _ = ENNReal.ofReal (1 - α) * efDiv InformationTheory.klFun ⊤ p q + renyiMoment α p q := by
+          rw [tsum_congr fun x => (efDivTerm_klFun_rpow_pointwise hα0 (p.apply_ne_top x)
+            (q.apply_ne_top x) (hsupp x)).2 hα1, tsum_add, ENNReal.tsum_mul_left, ← efDiv_eq_tsum,
+            renyiMoment]
+  have hM0 : renyiMoment α p q ≠ 0 := by
+    intro h0
+    rw [h0, efDivTerm_zero_right, mul_one, top_add, top_le_iff] at hsum
+    exact ENNReal.add_ne_top.mpr
+      ⟨ENNReal.mul_ne_top ENNReal.ofReal_ne_top htop, ENNReal.zero_ne_top⟩ hsum
+  obtain ⟨hM_ef, hM_nn⟩ := efDivTerm_klFun_eq_ofReal (a := 1) hM0 hM_top
+  have hneglog_nn : 0 ≤ -Real.log (renyiMoment α p q).toReal :=
+    neg_nonneg.mpr (Real.log_nonpos (ENNReal.toReal_pos hM0 hM_top).le
+      (by ennreal_to_real using hM_le1))
+  have hlhs_eq : efDivTerm InformationTheory.klFun ⊤ 1 (renyiMoment α p q) + 1 =
+      ENNReal.ofReal (-Real.log (renyiMoment α p q).toReal) + renyiMoment α p q := by
+    rw [hM_ef]
+    simp only [ENNReal.toReal_one, one_mul, one_div, Real.log_inv] at hM_nn ⊢
+    ennreal_to_real
+    ring
+  rw [hlhs_eq] at hsum
+  have hmul := (ENNReal.add_le_add_iff_right hM_top).mp hsum
+  rw [renyiDiv_of_lt_one hα0 hα1 hM0,
+    show Real.log (renyiMoment α p q).toReal / (α - 1) =
+      -Real.log (renyiMoment α p q).toReal / (1 - α) by
+      rw [show α - 1 = -(1 - α) by ring, div_neg, neg_div],
+    ENNReal.ofReal_div_of_pos hr]
+  exact (ENNReal.div_le_iff_le_mul (Or.inl (ENNReal.ofReal_pos.mpr hr).ne')
+    (Or.inl ENNReal.ofReal_ne_top)).mpr (by rwa [mul_comm])
 
 /-- **Monotonicity of Rényi divergence in the order `α`** (monotonicity half of
 [vanErvenHarremoes2014, §II-C, Theorem 3]): for all `0 < α ≤ β` and arbitrary discrete
@@ -837,8 +836,8 @@ theorem renyiDiv_mono {α β : ℝ} (hα : 0 < α) (hαβ : α ≤ β) (p q : PM
 
 /-- The max-divergence (`α = ∞` Rényi divergence) of discrete distributions `p, q : PMF X`,
 defined directly by the countable-space closed-form formula `log (⨆ x, p x / q x)` in `ℝ≥0∞`
-(cf. [vanErvenHarremoes2014, §II-C, Theorem 6; Mironov2017, §III]; the limit theorem
-`lim_{α ↑ ∞} D_α = D_∞` of Theorem 6 is not proved here). -/
+(matching the countable-space closed form discussed after [vanErvenHarremoes2014, §II-C,
+Theorem 6]; the limit theorem `lim_{α ↑ ∞} D_α = D_∞` of Theorem 6 is not proved here). -/
 noncomputable def maxDiv (p q : PMF X) : ℝ≥0∞ :=
   open Classical in
   if (⨆ x, p x / q x) = ⊤ then ⊤

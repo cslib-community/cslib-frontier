@@ -20,6 +20,7 @@ public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
@@ -54,8 +55,8 @@ Note that the reference/denominator distribution `q` is the **second** argument,
 * `Cslib.Probability.PMF.ofReal_four_mul_dist_sq_le_echiSquare`, `dist_le_sqrt_chiSquare_div_two`,
   `tvDist_le_sqrt_chiSquare`: `TV ≤ √(χ²) / 2` (for half-`L¹` `dist` and full-`L¹` `tvDist`).
 * `Cslib.Probability.PMF.echiSquare_eq_efDiv`: identification as a Csiszár `f`-divergence.
-* `Cslib.Probability.PMF.echiSquare_bind_le`, `chiSquare_bind_le`, `chiSquare_map_le`,
-  `echiSquare_map_of_injective`: data processing and injective invariance via `FDivergence`.
+* `Cslib.Probability.PMF.echiSquare_bind_le`, `chiSquare_bind_le`, `chiSquare_map_le`:
+  data processing via `FDivergence`.
 * `Cslib.Probability.PMF.one_add_chiSquare_bind_eq`, `one_add_chiSquare_bind_iid_eq`:
   the mixture second-moment identity (`Ingster` / `Le Cam`).
 * `Cslib.Probability.PMF.exp_neg_half_sum_mul_log_div_le_bhattacharyya`:
@@ -240,52 +241,32 @@ theorem echiSquare_eq_zero_iff {p q : PMF α} : echiSquare p q = 0 ↔ p = q := 
 
 theorem one_add_echiSquare_eq_tsum (p q : PMF α) :
     1 + echiSquare p q = ∑' a, p a ^ 2 / q a := by
-  by_cases h : p.support ⊆ q.support
-  · have hpt (a : α) :
-        ENNReal.ofReal (((p a).toReal - (q a).toReal) ^ 2) / q a + 2 * p a =
-          p a ^ 2 / q a + q a := by
-      rcases eq_or_ne (q a) 0 with hqa | hqa
-      · simp [hqa, apply_eq_zero_of_support h hqa]
-      · have hq_pos : 0 < (q a).toReal := ENNReal.toReal_pos hqa (q.apply_ne_top a)
-        have hpa_top := p.apply_ne_top a
-        have hqa_top := q.apply_ne_top a
-        have halg : ((p a).toReal - (q a).toReal) ^ 2 / (q a).toReal + 2 * (p a).toReal =
-            (p a).toReal ^ 2 / (q a).toReal + (q a).toReal := by
-          field_simp [hq_pos.ne']
-          ring
-        have hlhs : ENNReal.ofReal (((p a).toReal - (q a).toReal) ^ 2) / q a + 2 * p a =
-            ENNReal.ofReal
-              (((p a).toReal - (q a).toReal) ^ 2 / (q a).toReal + 2 * (p a).toReal) := by
-          rw [ENNReal.ofReal_add (div_nonneg (sq_nonneg _) hq_pos.le) (by positivity),
-            ENNReal.ofReal_div_of_pos hq_pos, ENNReal.ofReal_toReal hqa_top,
-            ENNReal.ofReal_mul zero_le_two, ENNReal.ofReal_ofNat, ENNReal.ofReal_toReal hpa_top]
-        have hrhs : p a ^ 2 / q a + q a =
-            ENNReal.ofReal ((p a).toReal ^ 2 / (q a).toReal + (q a).toReal) := by
-          rw [ENNReal.ofReal_add (div_nonneg (sq_nonneg _) hq_pos.le) hq_pos.le,
-            ENNReal.ofReal_div_of_pos hq_pos, ENNReal.ofReal_pow ENNReal.toReal_nonneg,
-            ENNReal.ofReal_toReal hpa_top, ENNReal.ofReal_toReal hqa_top]
-        rw [hlhs, hrhs, halg]
-    have hsum : echiSquare p q + 2 = (∑' a, p a ^ 2 / q a) + 1 := by
-      calc echiSquare p q + 2
-          = ∑' a, (ENNReal.ofReal (((p a).toReal - (q a).toReal) ^ 2) / q a + 2 * p a) := by
+  have hpt (a : α) :
+      ENNReal.ofReal (((p a).toReal - (q a).toReal) ^ 2) / q a + 2 * p a =
+        p a ^ 2 / q a + q a := by
+    rcases eq_or_ne (q a) 0 with hqa | hqa
+    · rcases eq_or_ne (p a) 0 with hpa | hpa
+      · simp [hqa, hpa]
+      · have hpos : 0 < (p a).toReal := ENNReal.toReal_pos hpa (p.apply_ne_top a)
+        rw [hqa, ENNReal.toReal_zero, sub_zero,
+          ENNReal.div_zero (ENNReal.ofReal_pos.mpr (sq_pos_of_pos hpos)).ne',
+          ENNReal.div_zero (pow_ne_zero 2 hpa), top_add, top_add]
+    · have hq_pos : 0 < (q a).toReal := ENNReal.toReal_pos hqa (q.apply_ne_top a)
+      have hpa_top := p.apply_ne_top a
+      have hqa_top := q.apply_ne_top a
+      have halg : ((p a).toReal - (q a).toReal) ^ 2 / (q a).toReal + 2 * (p a).toReal =
+          (p a).toReal ^ 2 / (q a).toReal + (q a).toReal := by
+        field_simp [hq_pos.ne']
+        ring
+      ennreal_to_real using halg
+  have hsum : (1 + echiSquare p q) + 1 = (∑' a, p a ^ 2 / q a) + 1 := by
+    calc (1 + echiSquare p q) + 1
+        = echiSquare p q + 2 := by rw [add_comm 1 (echiSquare p q), add_assoc, one_add_one_eq_two]
+      _ = ∑' a, (ENNReal.ofReal (((p a).toReal - (q a).toReal) ^ 2) / q a + 2 * p a) := by
             rw [tsum_add, ENNReal.tsum_mul_left, p.tsum_coe, mul_one, echiSquare]
-        _ = ∑' a, (p a ^ 2 / q a + q a) := tsum_congr hpt
-        _ = (∑' a, p a ^ 2 / q a) + 1 := by rw [tsum_add, q.tsum_coe]
-    have hsum' : (1 + echiSquare p q) + 1 = (∑' a, p a ^ 2 / q a) + 1 := by
-      rw [← hsum, add_comm 1 (echiSquare p q), add_assoc, one_add_one_eq_two]
-    exact (ENNReal.add_left_inj ENNReal.one_ne_top).mp hsum'
-  · rcases Set.not_subset.mp h with ⟨a, hap, haq⟩
-    have hqa : q a = 0 := (PMF.apply_eq_zero_iff q a).mpr haq
-    have hpa : p a ≠ 0 := (PMF.mem_support_iff p a).mp hap
-    have hlhs : echiSquare p q = ⊤ := by
-      rw [echiSquare_eq_efDiv, efDiv_eq_tsum]
-      exact top_unique <| by
-        simpa [hqa, ENNReal.top_mul hpa] using
-          le_tsum (fun x => efDivTerm chiSquareGen ⊤ (p x) (q x)) a
-    have hrhs : ∑' x, p x ^ 2 / q x = ⊤ := top_unique <| by
-      have hle := le_tsum (fun x => p x ^ 2 / q x) a
-      rwa [hqa, ENNReal.div_zero (pow_ne_zero 2 hpa)] at hle
-    rw [hlhs, hrhs, add_top]
+      _ = ∑' a, (p a ^ 2 / q a + q a) := tsum_congr hpt
+      _ = (∑' a, p a ^ 2 / q a) + 1 := by rw [tsum_add, q.tsum_coe]
+  exact (ENNReal.add_left_inj ENNReal.one_ne_top).mp hsum
 
 /-- Multiplicative tensorization of `1 + echiSquare` over finite independent products, valid
 without any support assumption. -/
@@ -400,18 +381,6 @@ deterministic map. -/
 theorem echiSquare_map_le (p q : PMF α) (f : α → β) :
     echiSquare (p.map f) (q.map f) ≤ echiSquare p q := by
   simpa only [PMF.map, Function.comp_def] using echiSquare_bind_le p q (fun a => PMF.pure (f a))
-
-/-- Injective relabeling preserves extended `χ²` divergence. -/
-theorem echiSquare_map_of_injective (p q : PMF α) {f : α → β} (hf : Function.Injective f) :
-    echiSquare (p.map f) (q.map f) = echiSquare p q := by
-  rw [echiSquare_eq_efDiv, echiSquare_eq_efDiv]
-  exact efDiv_map_of_injective chiSquareGen ⊤ p q hf
-
-/-- Joint convexity of extended `χ²` divergence under mixtures. -/
-theorem echiSquare_bind_mixture_le (μ : PMF θ) (p q : θ → PMF α) :
-    echiSquare (μ.bind p) (μ.bind q) ≤ ∑' t, μ t * echiSquare (p t) (q t) := by
-  simp only [echiSquare_eq_efDiv]
-  exact efDiv_bind_mixture_le isFDivGen_chiSquareGen μ p q
 
 /-- **Mixture second-moment identity** (Ingster / Le Cam):
 for a mixture `μ.bind K` and reference distribution `q` with `(K t).support ⊆ q.support` for all
@@ -548,15 +517,16 @@ theorem toReal_klDiv_le_log_one_add_chiSquare [Finite α] [MeasurableSpace α]
 
 /-- Unconditional comparison between squared Hellinger distance and `χ²` divergence via
 `efDiv_mono_gen`: `ENNReal.ofReal (2 * hellingerSq p q) ≤ echiSquare p q`. -/
-theorem ofReal_two_mul_hellingerSq_le_echiSquare (p q : PMF α) :
+private theorem ofReal_two_mul_hellingerSq_le_echiSquare (p q : PMF α) :
     ENNReal.ofReal (2 * hellingerSq p q) ≤ echiSquare p q :=
   echiSquare_eq_efDiv p q ▸
     ofReal_two_mul_hellingerSq_le_efDiv (fun _ => two_mul_hellingerSqGen_le_chiSquareGen) p q
 
 /-- Unconditional extended KL-to-`χ²` bound via `efDiv_mono_gen`:
 `klDiv p.toMeasure q.toMeasure ≤ echiSquare p q`. -/
-theorem klDiv_toMeasure_le_echiSquare [Finite α] [MeasurableSpace α] [MeasurableSingletonClass α]
-    (p q : PMF α) : klDiv p.toMeasure q.toMeasure ≤ echiSquare p q := by
+private theorem klDiv_toMeasure_le_echiSquare [Finite α] [MeasurableSpace α]
+    [MeasurableSingletonClass α] (p q : PMF α) :
+    klDiv p.toMeasure q.toMeasure ≤ echiSquare p q := by
   rw [klDiv_toMeasure_eq_efDiv, echiSquare_eq_efDiv]
   simpa only [ENNReal.ofReal_one, one_mul] using
     efDiv_mono_gen (recF := ⊤) (recG := ⊤) zero_le_one

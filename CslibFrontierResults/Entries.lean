@@ -13091,8 +13091,8 @@ register_result "renyi-divergence-properties" where
       locator := "arXiv:1702.07476v3, §III (Definition 3, Post-processing, Proposition 1), \
         §IV (Proposition 3), and Appendix A" },
     { paper := vanErvenHarremoes2014,
-      theorem := "Theorem 9 (Data Processing Inequality; cf. Example 1)",
-      locator := "arXiv:1206.2459v2, §III-A (Theorem 9) and §II-B (Example 1)" },
+      theorem := "Theorem 9 (Data Processing Inequality; cf. Example 2)",
+      locator := "arXiv:1206.2459v2, §III-A (Theorem 9) and §II-B (Example 2)" },
     { paper := Renyi1961,
       theorem := "Definition of order-α information (eq. (3.3))",
       locator := "§3, eq. (3.3), printed p. 554" }
@@ -13110,18 +13110,20 @@ register_result "renyi-divergence-properties" where
     0 < α (at α = 1 defined directly as efDiv InformationTheory.klFun ⊤, matching \
     InformationTheory.klDiv on finite types; for 0 < α < 1 taking ⊤ iff supports are disjoint; \
     for 1 < α taking ⊤ iff renyiMoment = ⊤). Data processing (renyiDiv_bind_le, renyiDiv_map_le) \
-    holds for all 0 < α (matching van Erven–Harremoës 2014, Theorem 9 / Example 1, excluding \
+    holds for all 0 < α (matching van Erven–Harremoës 2014, Theorem 9 / Example 2, excluding \
     α = 0); nonnegativity (one_le_renyiMoment), adaptive two-stage composition \
     (renyiDiv_bind_pair_le on joint transcripts under x ∈ p.support), and hockey-stick conversion \
     (hockeyStick_le_of_renyiDiv_le for all 0 < δ, extending 0 < δ < 1 trivially when δ ≥ 1) hold \
     for 1 < α (1 ≤ α in renyiMoment_bind_le). PMF.maxDiv defines the α = ∞ countable-space \
     formula directly; neither α = 0 nor the limit theorems lim_{α → 1} D_α = D_1 and \
-    lim_{α ↑ ∞} D_α = D_∞ are proved. Source check: 1 < α properties checked against \
-    arXiv:1702.07476v3 (renyi.tex SHA-256 \
+    lim_{α ↑ ∞} D_α = D_∞ are proved."
+  review := .recorded
+  reviewNote := "Pending fresh independent source review of the PR #9603 delta (0 < α extension \
+    against van Erven–Harremoës 2014, arXiv:1206.2459v2, Theorem 9 / Example 2). Prior 1 < α \
+    properties were checked against arXiv:1702.07476v3 (renyi.tex SHA-256 \
     3b43d215025874ad33c3ad5ff9b75360a3f815909f016bdf93508dafb5a44fef) and Rényi (1961) by \
-    outside-fleet agent (reviewer-codex-edemaine) on PR #7481 \
-    (https://github.com/cslib-community/cslib-frontier/pull/7481#pullrequestreview-6012987466); \
-    0 < α extension against van Erven–Harremoës (2014, arXiv:1206.2459v2) updated on PR #9603."
+    outside-fleet agent reviewer-codex-edemaine on PR #7481 \
+    (https://github.com/cslib-community/cslib-frontier/pull/7481#pullrequestreview-6012987466)."
 
 register_result "mironov-renyi-differential-privacy" where
   title := "Post-processing, adaptive sequential composition, and approximate-DP conversion for \

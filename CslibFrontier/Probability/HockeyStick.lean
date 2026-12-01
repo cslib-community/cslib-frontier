@@ -36,11 +36,9 @@ divergence* `hockeyStick c p q = ∑' a, (p a - c * q a)` is the total truncated
   `Cslib.Probability.PMF.hockeyStick_one_le_iff_closeTo`: pure-ratio and `c = 1` characterizations.
 * `Cslib.Probability.PMF.tsum_mul_le_mul_tsum_mul_add_hockeyStick`: `[0, 1]`-valued expectation
   transfer.
-* `Cslib.Probability.PMF.hockeyStick_eq_efDiv`,
-  `Cslib.Probability.PMF.hockeyStick_top_eq_efDiv`: identification as a Csiszár `f`-divergence.
-* `Cslib.Probability.PMF.hockeyStick_bind_le`, `Cslib.Probability.PMF.hockeyStick_map_le`,
-  `Cslib.Probability.PMF.hockeyStick_map_of_injective`: data processing and injective invariance
-  via `FDivergence`.
+* `Cslib.Probability.PMF.hockeyStick_eq_efDiv`: identification as a Csiszár `f`-divergence.
+* `Cslib.Probability.PMF.hockeyStick_bind_le`, `Cslib.Probability.PMF.hockeyStick_map_le`:
+  data processing via `FDivergence`.
 * `Cslib.Probability.PMF.hockeyStick_mul_le`: multiplicative triangle inequality across an
   intermediate distribution.
 * `Cslib.Probability.PMF.hockeyStick_bind_pair_le`: adaptive two-stage composition.
@@ -209,7 +207,7 @@ theorem hockeyStick_eq_efDiv {c : ℝ≥0∞} (hc : c ≠ ⊤) (p q : PMF α) :
 
 /-- Identification of infinite-factor hockey-stick divergence (`c = ⊤`) as a Csiszár
 `f`-divergence with zero generator and recession slope `1`. -/
-theorem hockeyStick_top_eq_efDiv (p q : PMF α) :
+private theorem hockeyStick_top_eq_efDiv (p q : PMF α) :
     hockeyStick ⊤ p q = efDiv (fun _ => 0) 1 p q := by
   rw [hockeyStick, efDiv_eq_tsum]
   refine tsum_congr fun a => ?_
@@ -231,16 +229,6 @@ theorem hockeyStick_bind_le (c : ℝ≥0∞) (p q : PMF α) (K : α → PMF β) 
 theorem hockeyStick_map_le (c : ℝ≥0∞) (p q : PMF α) (f : α → β) :
     hockeyStick c (p.map f) (q.map f) ≤ hockeyStick c p q := by
   simpa only [_root_.PMF.bind_pure_comp] using hockeyStick_bind_le c p q (_root_.PMF.pure ∘ f)
-
-/-- Injective relabeling preserves the hockey-stick divergence. -/
-theorem hockeyStick_map_of_injective (c : ℝ≥0∞) (p q : PMF α) {f : α → β}
-    (hf : Function.Injective f) :
-    hockeyStick c (p.map f) (q.map f) = hockeyStick c p q := by
-  rcases eq_or_ne c ⊤ with rfl | hc
-  · rw [hockeyStick_top_eq_efDiv, hockeyStick_top_eq_efDiv]
-    exact efDiv_map_of_injective _ _ p q hf
-  · rw [hockeyStick_eq_efDiv hc, hockeyStick_eq_efDiv hc]
-    exact efDiv_map_of_injective _ _ p q hf
 
 /-- **Multiplicative triangle inequality** (group privacy step): comparing `p` to `r` at factor
 `c₁ * c₂` is bounded by `hockeyStick c₁ p q + c₁ * hockeyStick c₂ q r`. -/
