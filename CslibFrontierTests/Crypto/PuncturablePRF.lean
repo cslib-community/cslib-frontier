@@ -39,8 +39,8 @@ open scoped NNReal
 
 private def toyPRG : PRG.Generator (BitString 3) (BitString 6) where
   toFun s i :=
-    if h : i.1 < 3 then xor (s ⟨i.1, by omega⟩) (decide (i.1 = 0))
-    else xor (s ⟨(i.1 - 3 + 1) % 3, Nat.mod_lt _ (by omega)⟩) (s ⟨i.1 - 3, by omega⟩)
+    if h : i.val < 3 then xor (s ⟨i.val, by omega⟩) (decide (i.val = 0))
+    else xor (s ⟨(i.val - 3 + 1) % 3, Nat.mod_lt _ (by omega)⟩) (s ⟨i.val - 3, by omega⟩)
 
 private def testSeed : BitString 3 := ![true, false, true]
 private def testPuncturedPoint : BitString 3 := ![true, false, true]
@@ -89,9 +89,9 @@ theorem concrete_hybrid_security_bounds :
           (2 * (3 : ℕ)) * (1 : ℝ≥0) ∧
       Game.advantage
           ((pprfRealDist toyPRG testPuncturedPoint).bind
-            fun p => PMF.pure (headCircuit (packPPRF p.1.copath p.2)))
+            fun p => PMF.pure (headCircuit (packPPRF p.fst.copath p.snd)))
           ((pprfIdealDist toyPRG testPuncturedPoint).bind
-            fun p => PMF.pure (headCircuit (packPPRF p.1.copath p.2))) ≤
+            fun p => PMF.pure (headCircuit (packPPRF p.fst.copath p.snd))) ≤
           (2 * (3 : ℝ≥0)) * (1 : ℝ≥0) := by
   refine ⟨?_, ?_, ?_⟩
   · apply NNReal.coe_le_coe.mp

@@ -209,7 +209,7 @@ noncomputable def pprfHybridWith {κ : ℕ} (G : PRG.Generator (BitString κ) (B
   | _ + 1, xStar, idealLeaf, j + 1 =>
       (uniformOfFintype (BitString κ)).bind fun sib =>
         (pprfHybridWith G (Fin.tail xStar) idealLeaf j).map fun p =>
-          (⟨xStar, Fin.cons sib p.1.copath⟩, p.2)
+          (⟨xStar, Fin.cons sib p.fst.copath⟩, p.snd)
 
 /-- Hop-`j` PRG distinguisher extracting the single-hop advantage between `pprfHybridWith ... j`
 and `pprfHybridWith ... (j + 1)` against a PPRF distinguisher `dist`. -/
@@ -231,7 +231,7 @@ noncomputable def pprfHopAdversaryWith {κ : ℕ}
   | _ + 1, xStar, idealLeaf, j + 1, dist => fun out =>
       (uniformOfFintype (BitString κ)).bind fun sib =>
         pprfHopAdversaryWith G (Fin.tail xStar) idealLeaf j
-          (fun p => dist (⟨xStar, Fin.cons sib p.1.copath⟩, p.2)) out
+          (fun p => dist (⟨xStar, Fin.cons sib p.fst.copath⟩, p.snd)) out
 
 @[simp] theorem pprfHybridWith_false_zero {κ n : ℕ}
     (G : PRG.Generator (BitString κ) (BitString (2 * κ))) (xStar : BitString n) :
@@ -248,7 +248,7 @@ noncomputable def pprfHopAdversaryWith {κ : ℕ}
   | succ n => rfl
 
 private def finConsEquiv (α : Type*) (n : ℕ) : (α × (Fin n → α)) ≃ (Fin (n + 1) → α) where
-  toFun p := Fin.cons p.1 p.2
+  toFun p := Fin.cons p.fst p.snd
   invFun f := (f 0, Fin.tail f)
   left_inv p := by simp [Fin.cons_zero, Fin.tail_cons]
   right_inv f := funext fun i => Fin.cases rfl (fun _ => rfl) i
@@ -284,7 +284,7 @@ private theorem finZeroFun_unique {α : Type*} (f : Fin 0 → α) : f = Fin.elim
 
 private def pairFinTwoEquiv (α : Type*) : (Fin 2 → α) ≃ α × α where
   toFun f := (f 0, f 1)
-  invFun p | ⟨0, _⟩ => p.1 | ⟨1, _⟩ => p.2
+  invFun p | ⟨0, _⟩ => p.fst | ⟨1, _⟩ => p.snd
   left_inv _ := funext fun | ⟨0, _⟩ => rfl | ⟨1, _⟩ => rfl
   right_inv | (_, _) => rfl
 
@@ -383,7 +383,7 @@ private theorem bind_pprfHybridWith_eq_experiments {κ n : ℕ}
     | succ j =>
       have hj' : j < n := Nat.lt_of_succ_lt_succ hj
       let distTail : BitString κ → PuncturedKey κ n × BitString κ → PMF Bool :=
-        fun sib p => dist (⟨xStar, Fin.cons sib p.1.copath⟩, p.2)
+        fun sib p => dist (⟨xStar, Fin.cons sib p.fst.copath⟩, p.snd)
       have hsub := fun sib => ih (Fin.tail xStar) hj' (distTail sib)
       constructor
       · have hcomm :
@@ -396,7 +396,7 @@ private theorem bind_pprfHybridWith_eq_experiments {κ n : ℕ}
         rw [hcomm]
         simp only [pprfHybridWith, PMF.bind_bind, PMF.bind_map]
         refine congrArg (PMF.bind (uniformOfFintype (BitString κ))) (funext fun sib => ?_)
-        exact (hsub sib).1
+        exact (hsub sib).left
       · have hcomm :
             Generator.idealExperiment (pprfHopAdversaryWith G xStar idealLeaf (j + 1) dist) =
               (uniformOfFintype (BitString κ)).bind fun sib =>
@@ -407,7 +407,7 @@ private theorem bind_pprfHybridWith_eq_experiments {κ n : ℕ}
         rw [hcomm]
         simp only [pprfHybridWith, PMF.bind_bind, PMF.bind_map]
         refine congrArg (PMF.bind (uniformOfFintype (BitString κ))) (funext fun sib => ?_)
-        exact (hsub sib).2
+        exact (hsub sib).right
 
 /-- Exact single-hop identity: the distinguishing advantage between adjacent hybrids `j` and
 `j + 1` equals `G.advantage` on the hop-`j` PRG distinguisher `pprfHopAdversaryWith`. -/
@@ -419,7 +419,7 @@ theorem advantage_pprfHybridWith_hop {κ n : ℕ}
         ((pprfHybridWith G xStar idealLeaf (j + 1)).bind dist) : ℝ) =
       G.advantage (pprfHopAdversaryWith G xStar idealLeaf j dist) := by
   have h := bind_pprfHybridWith_eq_experiments G xStar idealLeaf hj dist
-  rw [h.1, h.2, PRG.Generator.advantage_eq_game]
+  rw [h.left, h.right, PRG.Generator.advantage_eq_game]
 
 /-- Common `n`-hop sum bound between `pprfHybridWith ... idealLeaf 0` and `pprfSimDist xStar`. -/
 private theorem advantage_hybrid_zero_sim_le {κ n : ℕ}
@@ -594,7 +594,7 @@ private theorem advantage_pprfHopAdversaryWith_le_of_circuit {κ m n₀ t : ℕ}
     (pack : (Fin n → BitString κ) → BitString κ → BitString m)
     (hpack : WireOrConst n κ m pack) :
     G.advantage (pprfHopAdversaryWith G xStar idealLeaf j
-      (fun p => PMF.pure (D (pack p.1.copath p.2)))) ≤ ε := by
+      (fun p => PMF.pure (D (pack p.fst.copath p.snd)))) ≤ ε := by
   induction j generalizing n pack with
   | zero =>
     cases n with
@@ -678,7 +678,7 @@ private theorem advantage_pprfHopAdversaryWith_le_of_circuit {κ m n₀ t : ℕ}
     | succ n' =>
       have havg := advantage_bind_uniform_le G
         (fun sib => pprfHopAdversaryWith G (Fin.tail xStar) idealLeaf j
-          (fun p => PMF.pure (D (pack (Fin.cons sib p.1.copath) p.2))))
+          (fun p => PMF.pure (D (pack (Fin.cons sib p.fst.copath) p.snd))))
         fun sib => ih (Nat.le_trans (Nat.le_succ n') hn) (Fin.tail xStar)
           (Nat.lt_of_succ_lt_succ hj) (fun cp' y => pack (Fin.cons sib cp') y)
           (wireOrConst_cons hpack sib)
@@ -696,11 +696,11 @@ theorem ggmPPRF_privacy_of_circuit_secure {κ n t : ℕ}
     (xStar : BitString n) (D : BitString ((n + 1) * κ) → Bool)
     (hD : complexity interpretation (single D) ≤ t) :
     Game.advantage
-        ((pprfRealDist G xStar).bind fun p => PMF.pure (D (packPPRF p.1.copath p.2)))
-        ((pprfIdealDist G xStar).bind fun p => PMF.pure (D (packPPRF p.1.copath p.2))) ≤
+        ((pprfRealDist G xStar).bind fun p => PMF.pure (D (packPPRF p.fst.copath p.snd)))
+        ((pprfIdealDist G xStar).bind fun p => PMF.pure (D (packPPRF p.fst.copath p.snd))) ≤
       (2 * (n : ℝ≥0)) * ε := by
   let dist : PuncturedKey κ n × BitString κ → PMF Bool :=
-    fun p => PMF.pure (D (packPPRF p.1.copath p.2))
+    fun p => PMF.pure (D (packPPRF p.fst.copath p.snd))
   apply NNReal.coe_le_coe.mp
   refine (ggmPPRF_privacy_le G xStar dist).trans ?_
   have hsum (idealLeaf : Bool) :
