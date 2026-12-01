@@ -21,31 +21,49 @@ import Mathlib.Logic.Function.Basic
 
 For every positive `ε`, a constant `C` bounds the complexity of every Boolean function specified
 on `D` inputs by `(1 + ε) |D| / log₂ |D| + C (n + 1)`. The leading term uses the actual support
-size, uniformly in the input dimension and the support. This is the general partial-function
-synthesis bound of [Andreev1989], extending the range established by [Sholomov1969]; see
-[Jukna2012, Section 1.4.2]. The additive `1` includes empty input families.
+size, uniformly in the input dimension and the support. This proves the unweighted De Morgan-basis
+specialization of the arbitrary-support partial-function upper bound of [Andreev1989] (extending
+[Sholomov1969]; see [Jukna2012, Section 1.4.2, equation (1.7), printed p. 27]).
 
 An injective linear hash compresses the specified inputs to `2 p` bits, where
 `p = ⌈log₂ |D|⌉`. The shared row-pattern implementation costs `24 n + o(2 ^ p / p)` gates.
 Partial synthesis on the compressed domain retains `|D| / p` as its leading term. The finitely
-many small support sizes are absorbed into the additive term. All circuits use the native
-De Morgan basis, counting AND, OR, NOT and constant gates, with shared wires free.
+many small support sizes are absorbed into the additive term.
+
+## Model and source scope
+
+All circuits use the native unweighted fan-in-at-most-2 De Morgan basis
+`Cslib.Circuits.Boolean.interpretation`, counting every AND, OR, NOT, and constant gate, with
+fan-out and output pointers free. Two scope and convention differences from the cited sources
+apply:
+
+* [Andreev1989] states the bound `ρ(B) m / log₂ m + O(n)` over arbitrary complete weighted bases
+  `B` with reduced weight `ρ(B)`. This module proves only the unweighted De Morgan basis (`ρ = 1`)
+  and does not formalize the number-of-ones refinement (`|f⁻¹(1)| = N₁`) also recalled after
+  equation (1.7) in [Jukna2012, Section 1.4.2, printed p. 27].
+* [Jukna2012] (§1.2, printed pp. 13–14; §1.4.1–1.4.2, printed pp. 22, 26–29) allows constants `0`
+  and `1` as free inputs (and, in tight-negation DeMorgan circuits, uncharged input negations).
+  Because `Cslib.Circuits.Boolean.interpretation` charges both NOT and constant gates, the upper
+  bound here is stronger for `n ≥ 1`, while charging constants at `n = 0` necessitates the `+ 1`
+  in `C * (n + 1)` of `complexityOn_le` (covering empty and zero-input supports as well as the
+  conventions `log₂ 0 = log₂ 1 = 0`).
 
 ## Main results
 
 * `Cslib.Circuits.Boolean.PartialSynthesis.eventually_complexityOn_le`: the sharp leading
   coefficient with a fixed additive `24 n` overhead, once the support is large enough.
 * `Cslib.Circuits.Boolean.PartialSynthesis.complexityOn_le`: the sharp leading coefficient
-  for arbitrary support sizes, with an additive term linear in the input dimension.
+  for arbitrary support sizes, with an additive term linear in `n + 1`.
 
 ## References
 
 * [A. E. Andreev, *On the complexity of the realization of partial Boolean functions by circuits
-  of functional elements*][Andreev1989], the asymptotic bound in the article's Math-Net abstract.
+  of functional elements*][Andreev1989] (Math-Net record/abstract; full article not inspected).
 * [L. A. Sholomov, *On the realization of incompletely defined Boolean functions by circuits of
   functional elements*][Sholomov1969].
-* [S. Jukna, *Boolean Function Complexity: Advances and Frontiers*][Jukna2012], Section 1.4.2,
-  equation (1.7).
+* [S. Jukna, *Boolean Function Complexity: Advances and Frontiers*][Jukna2012], Section 1.2
+  (printed pp. 12–14) and Section 1.4.2, equation (1.7) (printed pp. 26–29, equation (1.7) on
+  p. 27; `bool-V7.pdf` PDF pp. 33–36, p. 34; published `chapter1.pdf` PDF pp. 24–27, p. 25).
 -/
 
 public section
@@ -143,8 +161,9 @@ private theorem complexityOn_le_small {n : ℕ} (D : Finset (BitString n))
 
 /-- The general partial-function bound has a fixed linear overhead: for every positive `ε`,
 all sufficiently large supports admit `(1 + ε) |D| / log₂ |D| + 24 n` gates, uniformly in the
-input dimension and the labels. This is the De Morgan-basis specialization of the arbitrary-
-support upper bound of [Andreev1989], as stated in [Jukna2012, equation (1.7)]. -/
+input dimension and the labels. This is the unweighted De Morgan-basis specialization (`ρ = 1`,
+counting AND, OR, NOT, and constant gates) of the arbitrary-support upper bound of [Andreev1989],
+as stated in [Jukna2012, Section 1.4.2, equation (1.7), printed p. 27]. -/
 theorem eventually_complexityOn_le (ε : ℝ) (hε : 0 < ε) :
     ∃ w₀ : ℕ, ∀ (n : ℕ) (D : Finset (BitString n)), w₀ ≤ #D →
       ∀ u : BooleanFunction n,
@@ -215,8 +234,9 @@ theorem eventually_complexityOn_le (ε : ℝ) (hε : 0 < ε) :
 
 /-- General partial-function synthesis for every support, including the small boundary cases.
 The constant is uniform in the input dimension, the specified input set, and its labels.
-The denominator is the real logarithm of the actual support cardinality; the additive `1`
-covers zero inputs and the conventions `log₂ 0 = log₂ 1 = 0`. -/
+The denominator is the real logarithm of the actual support cardinality; the additive `1` in
+`C * (n + 1)` covers zero inputs (where constant gates are charged) and the conventions
+`log₂ 0 = log₂ 1 = 0`. -/
 theorem complexityOn_le (ε : ℝ) (hε : 0 < ε) :
     ∃ C : ℝ, 0 < C ∧ ∀ (n : ℕ) (D : Finset (BitString n)) (u : BooleanFunction n),
       (complexityOn interpretation D (single u) : ℝ) ≤

@@ -34,8 +34,10 @@ The computed map is the existing `BitString.LinearHash.hash` used by the collisi
 
 ## References
 
-* [O. B. Lupanov, *On rectifier and switching-and-rectifier circuits*][Lupanov1956], §2.
-  The additive interpretation uses the same partition into disjoint row classes.
+* [O. B. Lupanov, *On rectifier and switching-and-rectifier circuits*][Lupanov1956], section 2°,
+  Theorem 1 (proof, part 1; English translation, PDF p. 3). The additive interpretation uses the
+  same blocked partition into disjoint row classes, then compiles each sum gate into a native
+  De Morgan parity circuit.
 -/
 
 public section
@@ -112,8 +114,10 @@ theorem complexity_linearHash_le (rows : Fin m → BitString n) :
   have hsize := Rectifier.size_layer A
   nlinarith only [h, hcost, hsize]
 
-/-- Sharing the row-pattern parities in blocks of `s` outputs gives Lupanov's matrix bound
-in the native binary De Morgan basis. Every gate, including constants, is counted. -/
+/-- Native De Morgan parity-circuit compilation of Lupanov's blocked row-pattern rectifier
+decomposition (`Rectifier.exists_twoLayer_sum`; [Lupanov1956], section 2° treats rectifier
+`(p, q)`-circuits rather than binary De Morgan XOR circuits). Every gate, including constants, is
+counted. -/
 theorem complexity_linearHash_le_blocked (rows : Fin m → BitString n) {s : ℕ} (hs : 0 < s) :
     complexity interpretation (BitString.LinearHash.hash rows) ≤
       4 * ((m ⌈/⌉ s) * n + m * 2 ^ (s - 1)) + (m ⌈/⌉ s) * 2 ^ s + m := by

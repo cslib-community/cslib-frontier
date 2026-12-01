@@ -444,7 +444,9 @@ theorem exists_depth_two_blocked_exact (A : Matrix (Fin p) (Fin q) Bool) {s : �
 
 The row classes partition the inputs to each output. Consequently the same circuit computes
 their sum in any additive commutative monoid, with no repeated summands. In the Boolean ring,
-this interprets the construction as a linear circuit over XOR. -/
+this interprets the construction as a linear circuit over XOR. For linear maps over the binary
+additive basis `{0, +}`, see `Cslib.Circuits.Additive` in
+`CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.AdditiveDefs`. -/
 
 /-- Interpret an arity-indexed gate as the sum of its arguments. -/
 @[expose] def sumInterpretation (R : Type*) [AddCommMonoid R] : Interpretation signature R :=
@@ -499,7 +501,6 @@ private theorem eval_blockCircuit_sum {R : Type*} [AddCommMonoid R] {b s : ℕ}
           · simp [hp, hc]
         · simp [hp]
       · simp only [mem_univ, not_true_eq_false, false_implies]
-
 
 private theorem size_blockCircuit {b s : ℕ} (A : Matrix (Fin p) (Fin (b * s)) Bool)
     (select : Fin q → Fin (b * s)) : (blockCircuit A select).size = b * 2 ^ s + q := by
