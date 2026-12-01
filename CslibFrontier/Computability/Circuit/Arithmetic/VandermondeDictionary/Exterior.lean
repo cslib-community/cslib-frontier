@@ -32,12 +32,15 @@ column and a later copy before one of a later column and an earlier copy
 (`Matrix.exteriorForm_eq_neg_one_pow_mul_prod`). So the exterior form is a sign times the product
 of the `h` minor tables of the copies.
 
-**The sign, site by site.** When the `d * a` columns are `d` sites of `a` slots each, the pairs
-listed the other way round are those within a site, and those across two sites, which count
+**The sign, site by site.** When the `d * a` columns are `d` sites of `a` slots each, the slot
+`j` of the site `i` being the column `finProdFinEquiv (i, j) = j + a i`, the pairs listed the other
+way round are those within a site, and those across two sites, which count
 `n_{ie} n_{i'e'}` for the numbers `n_{ie}` of occupied slots of the site `i` in the copy `e`
 (`Cslib.Circuits.card_copyInversions_eq`). Modulo two only their parities matter, so the sign is a
-sign for each site, from its own word, times a sign of the parities of the blocks
-(`Cslib.Circuits.neg_one_pow_copyInversions`, `Matrix.exteriorForm_eq_sites`).
+sign for each site, from its own word, times a sign of the parities of the blocks: `-1` for each
+inversion of the `d × h` table of parities, the same `Cslib.Circuits.copyInversions` applied to
+`Cslib.Circuits.siteParity x` (`Cslib.Circuits.neg_one_pow_copyInversions`,
+`Matrix.exteriorForm_eq_sites`).
 
 This is the algebraic identity in the proof of the parity correction
 [Anonymous, Lemma 15][Anonymous2026MonotoneCNF]. The price inequality of Lemma 15 is not
@@ -48,11 +51,8 @@ formalized here; it remains open in #8623.
 * `Matrix.exteriorForm`: the exterior form `Ω_h(C)` on the wedge monomials.
 * `Cslib.Circuits.copyInversions`: the pairs of occupied positions listed in opposite orders by
   the columns and by the copies.
-* `Cslib.Circuits.slotCol`, `Cslib.Circuits.siteWord`, `Cslib.Circuits.blockCount`,
-  `Cslib.Circuits.siteParity`: the column of a slot, and the word, the numbers of occupied slots and
-  their parities, of a site.
-* `Cslib.Circuits.parityInversions`: the pairs of odd blocks with the earlier copy at the later
-  site.
+* `Cslib.Circuits.siteWord`, `Cslib.Circuits.blockCount`, `Cslib.Circuits.siteParity`: the word,
+  the numbers of occupied slots and their parities, of a site.
 
 ## Main results
 
@@ -286,108 +286,69 @@ namespace Cslib.Circuits
 
 variable {d a h : ℕ}
 
-/-- The column of the slot `j` of the site `i`: `j + a i`, so that the columns of a site are
-consecutive. -/
-@[expose] def slotCol (i : Fin d) (j : Fin a) : Fin (d * a) :=
-  finProdFinEquiv (i, j)
-
-/-- The word of the site `i`: its slots in every copy. -/
+/-- The word of the site `i`: its slots `j`, the columns `finProdFinEquiv (i, j) = j + a i`, in
+every copy. -/
 @[expose] def siteWord (x : Fin (d * a) → Fin h → Bool) (i : Fin d) : Fin a → Fin h → Bool :=
-  fun j e => x (slotCol i j) e
+  fun j e => x (finProdFinEquiv (i, j)) e
 
 /-- The number of occupied slots of the site `i` in the copy `e`. -/
 @[expose] def blockCount (x : Fin (d * a) → Fin h → Bool) (i : Fin d) (e : Fin h) : ℕ :=
-  (univ.filter fun j => x (slotCol i j) e).card
+  (univ.filter fun j => x (finProdFinEquiv (i, j)) e).card
 
-/-- Whether the site `i` has an odd number of occupied slots in the copy `e`. -/
+/-- Whether the site `i` has an odd number of occupied slots in the copy `e`. The inversions
+`copyInversions (siteParity x)` of this table are the pairs of odd blocks with the earlier copy at
+the later site. -/
 @[expose] def siteParity (x : Fin (d * a) → Fin h → Bool) (i : Fin d) (e : Fin h) : Bool :=
   decide (Odd (blockCount x i e))
 
-/-- The pairs of odd blocks `(i, e)` and `(i', e')` with the earlier copy `e < e'` at the later
-site `i' < i`. -/
-@[expose] def parityInversions (π : Fin d → Fin h → Bool) :
-    Finset ((Fin d × Fin h) × (Fin d × Fin h)) :=
-  univ.filter fun ⟨P, Q⟩ => π P.1 P.2 ∧ π Q.1 Q.2 ∧ P.2 < Q.2 ∧ Q.1 < P.1
-
-/-- The inversions of a word, counted in the coordinates of the sites. -/
-private theorem card_copyInversions_eq_sum (x : Fin (d * a) → Fin h → Bool) :
-    (copyInversions x).card = ∑ P : (Fin d × Fin a) × Fin h, ∑ Q : (Fin d × Fin a) × Fin h,
-      if x (finProdFinEquiv P.1) P.2 ∧ x (finProdFinEquiv Q.1) Q.2 ∧ P.2 < Q.2 ∧
-        finProdFinEquiv Q.1 < finProdFinEquiv P.1 then 1 else 0 := by
-  rw [copyInversions, card_filter, Fintype.sum_prod_type]
-  let E : (Fin d × Fin a) × Fin h ≃ Fin (d * a) × Fin h :=
-    Equiv.prodCongr finProdFinEquiv (Equiv.refl _)
-  rw [← E.sum_comp]
-  refine sum_congr rfl fun P _ => ?_
-  rw [← E.sum_comp]
+/-- The inversions of a word, summed over the pairs of copies and then over the pairs of
+columns. -/
+private theorem card_copyInversions_eq_sum {n : ℕ} (y : Fin n → Fin h → Bool) :
+    (copyInversions y).card = ∑ e, ∑ e', ∑ l, ∑ l',
+      if y l e ∧ y l' e' ∧ e < e' ∧ l' < l then 1 else 0 := by
+  let σ : Fin h × Fin h × Fin n × Fin n ≃ (Fin n × Fin h) × (Fin n × Fin h) :=
+    ⟨fun t => ((t.2.2.1, t.1), (t.2.2.2, t.2.1)), fun p => (p.1.2, p.2.2, p.1.1, p.2.1),
+      fun _ => rfl, fun _ => rfl⟩
+  rw [copyInversions, card_filter, ← σ.sum_comp]
+  simp only [Fintype.sum_prod_type]
   rfl
-
-/-- Reordering five finite sums. -/
-private theorem sum_five_comm {A B C : Type*} [Fintype A] [Fintype B] [Fintype C]
-    (F : A → B → C → A → B → ℕ) :
-    ∑ j, ∑ e, ∑ i', ∑ j', ∑ e', F j e i' j' e' = ∑ i', ∑ e, ∑ e', ∑ j, ∑ j', F j e i' j' e' := by
-  calc ∑ j, ∑ e, ∑ i', ∑ j', ∑ e', F j e i' j' e'
-      = ∑ e, ∑ j, ∑ i', ∑ j', ∑ e', F j e i' j' e' := sum_comm
-    _ = ∑ e, ∑ i', ∑ j, ∑ j', ∑ e', F j e i' j' e' := sum_congr rfl fun _ _ => sum_comm
-    _ = ∑ i', ∑ e, ∑ j, ∑ j', ∑ e', F j e i' j' e' := sum_comm
-    _ = ∑ i', ∑ e, ∑ j, ∑ e', ∑ j', F j e i' j' e' :=
-        sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => sum_comm
-    _ = ∑ i', ∑ e, ∑ e', ∑ j, ∑ j', F j e i' j' e' :=
-        sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => sum_comm
 
 /-- **The inversions, site by site**: those within each site, and for each pair of blocks with the
 earlier copy at the later site, all pairs of their occupied slots. -/
 theorem card_copyInversions_eq (x : Fin (d * a) → Fin h → Bool) :
     (copyInversions x).card = ∑ i, (copyInversions (siteWord x i)).card +
-      ∑ i, ∑ i', ∑ e, ∑ e',
+      ∑ e, ∑ e', ∑ i, ∑ i',
         if i' < i ∧ e < e' then blockCount x i e * blockCount x i' e' else 0 := by
-  rw [card_copyInversions_eq_sum]
+  -- The columns `l` are the slots `(i, j)`.
+  have hcol (F : Fin (d * a) → ℕ) : ∑ l, F l = ∑ i, ∑ j, F (finProdFinEquiv (i, j)) := by
+    rw [← finProdFinEquiv.sum_comp, Fintype.sum_prod_type]
+  simp only [card_copyInversions_eq_sum, hcol, siteWord, blockCount, card_filter, sum_mul_sum]
+  conv_rhs => arg 1; rw [sum_comm]; enter [2, e]; rw [sum_comm]
+  rw [← sum_add_distrib]
+  refine sum_congr rfl fun e _ => ?_
+  rw [← sum_add_distrib]
+  refine sum_congr rfl fun e' _ => ?_
+  rw [← sum_add_distrib]
+  refine sum_congr rfl fun i _ => ?_
+  conv_lhs => rw [sum_comm]
   -- Split each pair by its two sites: the same site, or the earlier copy at the later site.
-  have hsplit (P Q : (Fin d × Fin a) × Fin h) :
-      (if x (finProdFinEquiv P.1) P.2 ∧ x (finProdFinEquiv Q.1) Q.2 ∧ P.2 < Q.2 ∧
-        finProdFinEquiv Q.1 < finProdFinEquiv P.1 then 1 else 0) =
-      (if Q.1.1 = P.1.1 then (if x (finProdFinEquiv P.1) P.2 ∧ x (finProdFinEquiv Q.1) Q.2 ∧
-        P.2 < Q.2 ∧ Q.1.2 < P.1.2 then 1 else 0) else 0) +
-      (if Q.1.1 < P.1.1 ∧ P.2 < Q.2 then (if x (finProdFinEquiv P.1) P.2 then 1 else 0) *
-        (if x (finProdFinEquiv Q.1) Q.2 then 1 else 0) else 0) := by
-    obtain ⟨⟨i, j⟩, e⟩ := P
-    obtain ⟨⟨i', j'⟩, e'⟩ := Q
+  have hsplit (i' : Fin d) (j j' : Fin a) :
+      (if x (finProdFinEquiv (i, j)) e ∧ x (finProdFinEquiv (i', j')) e' ∧ e < e' ∧
+        finProdFinEquiv (i', j') < finProdFinEquiv (i, j) then 1 else 0) =
+      (if i' = i then (if x (finProdFinEquiv (i, j)) e ∧ x (finProdFinEquiv (i, j')) e' ∧
+        e < e' ∧ j' < j then 1 else 0) else 0) +
+      (if i' < i ∧ e < e' then (if x (finProdFinEquiv (i, j)) e then 1 else 0) *
+        (if x (finProdFinEquiv (i', j')) e' then 1 else 0) else 0) := by
     simp only [finProdFinEquiv_lt_iff]
-    by_cases hii : i' = i
-    · subst hii
-      simp
-    · by_cases hlt : i' < i
-      · by_cases h1 : x (finProdFinEquiv (i, j)) e <;>
-          by_cases h2 : x (finProdFinEquiv (i', j')) e' <;>
-          by_cases h3 : e < e' <;> simp [hii, hlt, h1, h2, h3]
-      · simp [hii, hlt]
-  simp only [hsplit, sum_add_distrib]
-  congr 1
-  · -- Within a site.
-    rw [Fintype.sum_prod_type, Fintype.sum_prod_type]
-    refine sum_congr rfl fun i _ => ?_
-    rw [copyInversions, card_filter, Fintype.sum_prod_type, Fintype.sum_prod_type]
-    refine sum_congr rfl fun j _ => sum_congr rfl fun e _ => ?_
-    clear hsplit
-    simp only [Fintype.sum_prod_type, sum_ite_irrel, sum_const_zero, sum_ite_eq', mem_univ,
-      ↓reduceIte, siteWord, slotCol]
-    rfl
-  · -- Across sites.
-    clear hsplit
-    have hblock (i i' : Fin d) (e e' : Fin h) :
-        (if i' < i ∧ e < e' then blockCount x i e * blockCount x i' e' else 0) =
-          ∑ j, ∑ j', if i' < i ∧ e < e' then
-            (if x (finProdFinEquiv (i, j)) e then 1 else 0) *
-              (if x (finProdFinEquiv (i', j')) e' then 1 else 0) else 0 := by
-      by_cases hc : i' < i ∧ e < e'
-      · rw [blockCount, blockCount, card_filter, card_filter, sum_mul_sum]
-        simp only [hc, and_self, ↓reduceIte]
-        rfl
-      · simp [hc]
-    simp only [hblock, Fintype.sum_prod_type]
-    exact sum_congr rfl fun i _ => sum_five_comm fun j e i' j' e' => if i' < i ∧ e < e' then
-      (if x (finProdFinEquiv (i, j)) e then 1 else 0) *
-        (if x (finProdFinEquiv (i', j')) e' then 1 else 0) else 0
+    rcases lt_trichotomy i' i with hlt | rfl | hgt
+    · by_cases h1 : x (finProdFinEquiv (i, j)) e <;>
+        by_cases h2 : x (finProdFinEquiv (i', j')) e' <;>
+        by_cases h3 : e < e' <;> simp [hlt, hlt.ne, h1, h2, h3]
+    · simp
+    · simp [hgt.ne', hgt.not_gt]
+  simp only [hsplit, sum_add_distrib, sum_ite_irrel, sum_const_zero, sum_ite_eq', mem_univ,
+    ↓reduceIte]
+  rfl
 
 /-- A natural number in `ZMod 2` is its parity. -/
 private theorem natCast_zmod_two (m : ℕ) : (m : ZMod 2) = if Odd m then 1 else 0 := by
@@ -402,18 +363,16 @@ the later site. -/
 theorem neg_one_pow_copyInversions (x : Fin (d * a) → Fin h → Bool) :
     (-1 : ℤ) ^ (copyInversions x).card =
       (∏ i, (-1 : ℤ) ^ (copyInversions (siteWord x i)).card) *
-        (-1) ^ (parityInversions (siteParity x)).card := by
+        (-1) ^ (copyInversions (siteParity x)).card := by
   rw [card_copyInversions_eq, pow_add, prod_pow_eq_pow_sum]
   congr 1
-  rw [neg_one_pow_eq_pow_mod_two, neg_one_pow_eq_pow_mod_two (n := (parityInversions _).card)]
+  rw [neg_one_pow_eq_pow_mod_two, neg_one_pow_eq_pow_mod_two (n := (copyInversions _).card)]
   congr 1
-  rw [← ZMod.natCast_eq_natCast_iff']
   -- Both counts modulo two.
-  rw [parityInversions, card_filter, Fintype.sum_prod_type]
-  simp only [Fintype.sum_prod_type]
+  rw [← ZMod.natCast_eq_natCast_iff', card_copyInversions_eq_sum]
   push_cast
-  refine sum_congr rfl fun i _ => sum_comm.trans <| sum_congr rfl fun e _ =>
-    sum_congr rfl fun i' _ => sum_congr rfl fun e' _ => ?_
+  refine sum_congr rfl fun e _ => sum_congr rfl fun e' _ => sum_congr rfl fun i _ =>
+    sum_congr rfl fun i' _ => ?_
   by_cases hc : i' < i ∧ e < e'
   · simp only [hc, and_self, ↓reduceIte, natCast_zmod_two, siteParity, decide_eq_true_eq,
       and_true]
@@ -437,7 +396,7 @@ theorem exteriorForm_eq_sites (C : Matrix (Fin k) (Fin (d * a)) K)
     (x : Fin (d * a) → Fin h → Bool) :
     C.exteriorForm h x =
       ((∏ i, (-1 : K) ^ (copyInversions (siteWord x i)).card) *
-        (-1) ^ (parityInversions (siteParity x)).card) *
+        (-1) ^ (copyInversions (siteParity x)).card) *
         ∏ e, C.minorTable fun l => x l e := by
   rw [exteriorForm_eq_neg_one_pow_mul_prod]
   congr 1
