@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.ConnectedPaths
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.CrossingParityColors
+import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.HananiTutte
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Rotation
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SeparatingPairOrder
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Subdrawing
@@ -518,5 +519,29 @@ example :
         crossingParity_of_embedding hD (hindex.ne (fun he => hbo (congrArg Subtype.val he.symm)))]
       rfl
   simpa [anchor, hzero, Bool.add_eq_xor] using hrank a b
+
+-- The diamond has two components off the separating pair 0, 1, and a direct edge between them.
+-- The embedding preserves all four rotations, including the three-dart terminal cycles.
+example :
+    let diamond : Graph := ⟨[0, 1, 2, 3], [(0, 2), (2, 1), (0, 3), (3, 1), (0, 1)]⟩
+    let cert : RotationCertificate := ⟨[8, 2, 1, 7, 0, 6, 5, 9, 4, 3]⟩
+    let r := RotationCertificate.decode diamond cert (by decide)
+    ∃ (E : PolygonalDrawing diamond) (t : RotationSystem diamond),
+      E.IsEmbedding ∧ E.Realizes t ∧ ∀ d, t.rotate d = r.rotate d := by
+  intro diamond cert r
+  have hG : ∀ v ∈ diamond.incidenceVertices, v ∈ diamond.vertices := by decide
+  have hr : r.NumericalGenusZero :=
+    (RotationCertificate.verifyEuler_eq_true_iff (by decide :
+      RotationCertificate.verifyRotation diamond cert = true)).mp (by decide)
+  have simple : ∀ d e : Dart diamond, d.vertex = e.vertex →
+      d.reverse.vertex = e.reverse.vertex → d = e := by decide
+  obtain ⟨D, hD, hR⟩ := r.exists_polygonalDrawing hG hr
+  have hreg := hD.hasRegularContacts (RotationSystem.vertex_mem hG) (by decide)
+  have heven : D.EvenCrossings (fun _ => True) :=
+    fun _ _ hne _ => crossingParity_of_embedding hD hne
+  obtain ⟨E, t, hE, ht, preserve⟩ := hreg.exists_embedding_of_evenCrossings hR hD.simple
+    hD.vertices_injective hG (fun _ d e h =>
+      Subtype.ext (simple d.val e.val (d.property.trans e.property.symm) h)) heven
+  exact ⟨E, t, hE, ht, fun d => preserve d trivial⟩
 
 end CslibFrontierTests.DartPathColors

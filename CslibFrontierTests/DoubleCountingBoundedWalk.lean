@@ -126,9 +126,9 @@ private theorem edgeNext_inSpace :
 private theorem routines : Nonempty (Routines (machine edge start verdict 1 moving)
     (fun _ : List Bool => (machine edge start verdict 1 moving).init) encBits budget) := by
   have hstart : ComputableInSpace (fun p : Fin 3 × Fin 3 => start p.1 p.2)
-      (encPair (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat))
+      (encProd (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat))
       (encOption encBool) (fun p =>
-        (encPair (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat) p).length) :=
+        (encProd (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat) p).length) :=
     budget_const none
   have hresult : ComputableInSpace id (encOption encBool) (encOption encBool)
       (fun s => (encOption encBool s).length) := of_inO ComputableInDegree.id'.inO_one
@@ -234,7 +234,7 @@ private def runtimeRegisters (p : Bool × ℕ) : Registers (runtimeDimension p) 
 
 /-- A single native entry routine loads a two- or four-vertex graph and the supplied fuel. -/
 example :
-    let enc := encPair encBool encNat
+    let enc := encProd encBool encNat
     ComputableInSpace (fun p => Runtime.entry edge runtimeStart verdict 1 p.1 (runtimeRegisters p))
       enc (Runtime.encState encBool (encOption encBool)) (fun p => (enc p).length) := by
   intro enc
@@ -251,14 +251,14 @@ private theorem runtimeDimension_pos (p : Bool × ℕ) : 0 < runtimeDimension p 
 
 /-- The binary entry accepts a caller-supplied rank and fuel at either runtime dimension. -/
 example :
-    let enc := encPair encBool (encPair encNat encNat)
+    let enc := encProd encBool (encProd encNat encNat)
     ComputableInSpace
       (fun (enabled, rank, fuel) => Runtime.entryRanks edge runtimeStart verdict 1 enabled
         (runtimeDimension_pos (enabled, 0)) rank (if enabled then 3 else 1) fuel)
       enc (Runtime.encState encBool (encOption encBool)) (fun p => (enc p).length) := by
   intro enc
-  have hcontext := fst encBool (encPair encNat encNat)
-  have hdata := snd encBool (encPair encNat encNat)
+  have hcontext := fst encBool (encProd encNat encNat)
+  have hdata := snd encBool (encProd encNat encNat)
   exact Runtime.entryRanks_budget edge runtimeStart verdict 1 encBool (encOption encBool)
     (fun p => runtimeDimension_pos (p.1, 0)) hcontext
     (budget_finite (fun b : Bool => if b then 4 else 2) hcontext) (fst' hdata)
@@ -277,7 +277,7 @@ example :
 
 /-- The same native call update works at two dimensions with a runtime clock remainder. -/
 example :
-    let enc := encPair encBool encNat
+    let enc := encProd encBool encNat
     let dest (p : Bool × ℕ) := (runtimeRegisters p).target
     let callee (p : Bool × ℕ) := if p.1 then some true else none
     let initial := Runtime.entry edge runtimeStart verdict 1 false moving
@@ -310,7 +310,7 @@ example :
 /-- One choice certificate covers a valid rank at width three and an out-of-range rank
 at width two, with fuel and adjacency context supplied by the caller. -/
 example :
-    let enc := encPair encBool encNat
+    let enc := encProd encBool encNat
     let reader (p : Bool × ℕ) : Turing.DoubleCounting.NondeterministicChoice.State :=
       let width := if p.1 then 3 else 2
       ⟨true, false, ⟨runtimeDimension p, width, width, width, false⟩⟩
@@ -358,7 +358,7 @@ example :
       (fun s => (encOption encBool s).length) := of_inO ComputableInDegree.id'.inO_one
   exact Runtime.next_inSpace edge runtimeStart verdict 1 initial encBool (encOption encBool)
     (budget_finite (fun b : Bool => if b then none else some false)
-      (fst encBool (encPair encNat encNat)))
+      (fst encBool (encProd encNat encNat)))
     edgeNext_inSpace (budget_optionIsSome hresult) (budget_optionGetD false hresult)
 
 end CslibFrontierTests.DoubleCountingBoundedWalk

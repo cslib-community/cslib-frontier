@@ -74,19 +74,19 @@ example : ComputableInPolyTime
     (fun p : (ℕ × ℕ) × List (List (List ℕ)) =>
       let S := heavyVarList p.1.1 p.1.2 p.2
       prepareBranch p.1.1 S (List.replicate S.length true) p.2)
-    (encPair (encPair encUnary encNat) (encList (encList (encList encNat))))
+    (encProd (encProd encUnary encNat) (encList (encList (encList encNat))))
     encBranchOutcome := by fun_prop
 
 example : ComputableInPolyTime
     (fun p : List ℕ × (List Bool × List (List ℕ)) =>
       relabelEquation p.1 (substituteEquation p.1 p.2.1 p.2.2))
-    (encPair (encList encNat) (encPair encBits (encList (encList encNat))))
+    (encProd (encList encNat) (encProd encBits (encList (encList encNat))))
     (encList (encList encNat)) := by fun_prop
 
 -- Uniform `ComputableInO` streaming instantiation with polynomial workspace (`no 2 ^ |S|` factor).
 private noncomputable def zeroSolverCert :
     NativeCertificate (fun _ : ℕ × List (List (List ℕ)) => 0)
-      (encPair encUnary (encList (encList (encList encNat)))) encNat :=
+      (encProd encUnary (encList (encList (encList encNat)))) encNat :=
   NativeCertificate.const 0
 
 example :

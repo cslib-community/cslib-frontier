@@ -50,6 +50,6 @@ table and the coins are framed; the query index is not. -/
 noncomputable abbrev encTableCoinsQuery {α R Q : Type} [Fintype α]
     (coinsEncoding : R ↪ List Bool) (queryEncoding : Q ↪ List Bool) :
     (α → α → Bool) × R × Q ↪ List Bool :=
-  encPair encConstraintTable (encPair coinsEncoding queryEncoding)
+  encProd encConstraintTable (encProd coinsEncoding queryEncoding)
 
 end Cslib.PCP.Encoded

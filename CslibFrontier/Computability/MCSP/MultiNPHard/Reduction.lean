@@ -336,9 +336,9 @@ theorem two_pow_arity_le_seedLength (S : SetSystem) (k : ℕ) :
   rw [seedLength_eval]
   have hN := length_le_length_encList encNat S.ground
   have ht := length_le_length_encList (encList encNat) S.sets
-  have hpair : ((encPair encSetSystem encNat) (S, k)).length ≤ (encSetCover (S, k)).length := le_rfl
-  have hleft := (length_le_encPair_left encSetSystem encNat (S, k)).trans hpair
-  rw [encSetSystem_apply, encSetSystemFields, length_encPair] at hleft
+  have hpair : ((encProd encSetSystem encNat) (S, k)).length ≤ (encSetCover (S, k)).length := le_rfl
+  have hleft := (length_le_encProd_left encSetSystem encNat (S, k)).trans hpair
+  rw [encSetSystem_apply, encSetSystemFields, length_encProd] at hleft
   simp only [encNatSetList] at ht hleft
   exact (two_pow_arity_le S).trans
     (Nat.mul_le_mul_left 64 (Nat.pow_le_pow_left (by simp only [bound]; omega) 6))
@@ -374,7 +374,7 @@ constants. Soundness uses the library's union bound in place of the source's Lem
 `MultiMCSP.rpReducible_gapSetCover` discharges the running-time hypothesis. -/
 theorem rpReducible_of_computableInPolyTime
     (hpoly : Turing.MultiTapeTM.ComputableInPolyTime reduce
-      (Turing.MultiTapeTM.encPair encSetCover Turing.MultiTapeTM.encBits) encInstance) :
+      (Cslib.Encoding.encProd encSetCover Turing.MultiTapeTM.encBits) encInstance) :
     PromiseProblem.RPReducible encSetCover encInstance (GapSetCover 3)
       ((PromiseProblem.ofSet (MultiMCSP I)).restrict {x | x.Positive}) := by
   classical

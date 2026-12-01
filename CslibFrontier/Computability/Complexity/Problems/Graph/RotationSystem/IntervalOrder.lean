@@ -388,6 +388,11 @@ theorem sourceTailEquiv_symm_val {G : Graph} (r : RotationSystem G) (o : Dart G)
     List (Dart G) :=
   List.ofFn fun i => ((r.sourceTailEquiv o).symm i).val
 
+/-- The source tail lists each remaining dart once. -/
+theorem nodup_sourceTail {G : Graph} (r : RotationSystem G) (o : Dart G) :
+    (r.sourceTail o).Nodup :=
+  List.nodup_ofFn.mpr (fun _ _ h => (r.sourceTailEquiv o).symm.injective (Subtype.ext h))
+
 /-- The source tail contains all other darts of the cut dart's vertex. -/
 theorem mem_sourceTail_iff {G : Graph} (r : RotationSystem G) (o d : Dart G) :
     d ∈ r.sourceTail o ↔ d.vertex = o.vertex ∧ d ≠ o := by
@@ -418,20 +423,29 @@ theorem map_range_eq_cons_sourceTail {G : Graph} (r : RotationSystem G) (o : Dar
       rw [← List.map_coe_finRange_eq_range, List.map_map]
       rfl
 
-/-- A dart embedding that commutes with the clockwise successors carries the full
-ordered tail of each source cycle. -/
+/-- A dart embedding that commutes with the clockwise successors on the chosen
+vertex fiber carries its full ordered tail. -/
 theorem sourceTail_eq_map_of_semiconj {H : Graph} (s : RotationSystem H)
-    (e : Dart G ↪ Dart H) (h : Function.Semiconj e r.rotate s.rotate) (o : Dart G) :
+    (e : Dart G ↪ Dart H) (o : Dart G)
+    (h : ∀ d, d.vertex = o.vertex → e (r.rotate d) = s.rotate (e d)) :
     s.sourceTail (e o) = (r.sourceTail o).map e := by
+  have iterates (n : ℕ) : e (r.rotate^[n] o) = s.rotate^[n] (e o) := by
+    induction n with
+    | zero => rfl
+    | succ n ih =>
+      rw [Function.iterate_succ_apply', Function.iterate_succ_apply', ← ih]
+      apply h
+      rw [r.rotate.iterate_eq_pow]
+      exact (r.sameCycle_iff _ _).mp (Equiv.Perm.sameCycle_pow_left.mpr .rfl)
   have hperiod : Function.minimalPeriod s.rotate (e o) = Function.minimalPeriod r.rotate o :=
     Function.minimalPeriod_eq_minimalPeriod_iff.mpr fun k => by
       change s.rotate^[k] (e o) = e o ↔ r.rotate^[k] o = o
-      rw [← h.iterate_right k o, e.injective.eq_iff]
+      rw [← iterates k, e.injective.eq_iff]
   have hword : ((List.range (Function.minimalPeriod s.rotate (e o))).map
       fun k => id (s.rotate^[k] (e o))) =
       (List.range (Function.minimalPeriod r.rotate o)).map fun k => e (r.rotate^[k] o) := by
     rw [hperiod]
-    exact List.map_congr_left fun k _ => (h.iterate_right k o).symm
+    exact List.map_congr_left fun k _ => (iterates k).symm
   rw [s.map_range_eq_cons_sourceTail (e o) id, r.map_range_eq_cons_sourceTail o e,
     List.map_id] at hword
   exact (List.cons.inj hword).2
@@ -456,11 +470,11 @@ theorem formPerm_map_sourceTail {G : Graph} (r : RotationSystem G) (o : Dart G)
   let word := (List.range period).map readAt
   have hword : word = read o :: (r.sourceTail o).map read := by
     exact r.map_range_eq_cons_sourceTail o read
-  have hn : word.Nodup := List.nodup_range.map_on fun i hi j hj he => by
-    have vertex (k : ℕ) (hk : k ∈ List.range period) : (r.rotate^[k] o).vertex = o.vertex :=
-      (hmem _).mp (List.mem_map.mpr ⟨k, hk, rfl⟩)
-    exact (Function.iterate_eq_iterate_iff_of_lt_minimalPeriod
-      (List.mem_range.mp hi) (List.mem_range.mp hj)).mp (hinj (vertex i hi) (vertex j hj) he)
+  have hn : word.Nodup := by
+    have hrooted : (o :: r.sourceTail o).Nodup := List.nodup_cons.mpr
+      ⟨fun h => ((r.mem_sourceTail_iff o o).mp h).2 rfl, r.nodup_sourceTail o⟩
+    rw [hword, ← List.map_cons, ← horbit]
+    exact (horbit.symm ▸ hrooted).map_on fun d hd e he => hinj ((hmem d).mp hd) ((hmem e).mp he)
   rw [← hword]
   refine ⟨hn, fun d hd => ?_⟩
   obtain ⟨i, hi, rfl⟩ := List.mem_map.mp ((hmem d).mpr hd)
@@ -546,32 +560,50 @@ theorem rotate_eq_iff_no_intermediate (a c : Dart G) (hac : a.vertex = c.vertex)
       hac hmove.symm hnc hne).mpr
     simpa only [hone] using hlt
 
-/-- A dart equivalence that matches one vertex fiber and its directed intervals carries
-the successor there. The correspondence of vertex labels is only needed at that fiber. -/
+/-- A dart embedding that covers one target vertex fiber and matches its directed
+intervals carries the successor there. -/
+theorem rotate_eq_of_embedding_incident_intervals {H : Graph} (s : RotationSystem H)
+    (e : Dart G ↪ Dart H) (a : Dart G)
+    (hfiber : ∀ d, d.vertex = a.vertex ↔ (e d).vertex = (e a).vertex)
+    (hcover : ∀ d, d.vertex = (e a).vertex → d ∈ Set.range e)
+    (horder : ∀ b c : Dart G, a.vertex = b.vertex → b.vertex = c.vertex →
+      a ≠ b → b ≠ c → a ≠ c →
+      (b ∈ r.rotationInterval a c ↔ e b ∈ s.rotationInterval (e a) (e c))) :
+    e (r.rotate a) = s.rotate (e a) := by
+  classical
+  obtain ⟨b, hb⟩ := hcover (s.rotate (e a)) (s.vertex_rotate (e a))
+  have hab : a.vertex = b.vertex :=
+    ((hfiber b).mpr ((congrArg Dart.vertex hb).trans (s.vertex_rotate (e a)))).symm
+  have hc := r.vertex_rotate a
+  have hc' := (hfiber (r.rotate a)).mp hc
+  have fixed {K : Graph} (t : RotationSystem K) (x y : Dart K)
+      (ht : t.rotate x = x) (hxy : x.vertex = y.vertex) : y = x :=
+    (t.pow_rotationDistance x y hxy).symm.trans (Equiv.Perm.pow_apply_eq_self_of_apply_eq_self ht _)
+  by_cases hr : r.rotate a = a
+  · rw [hr, ← hb, fixed r a b hr hab]
+  by_cases hs : s.rotate (e a) = e a
+  · exact (fixed s (e a) (e (r.rotate a)) hs hc'.symm).trans hs.symm
+  have hab' : a ≠ b := fun he => hs (hb.symm.trans (congrArg e he.symm))
+  have hrs : r.rotate a = b := by
+    apply (r.rotate_eq_iff_no_intermediate a b hab hab').mpr
+    intro d hd hda hdb hm
+    apply (s.rotate_eq_iff_no_intermediate (e a) (s.rotate (e a))
+      (s.vertex_rotate (e a)).symm (Ne.symm hs)).mp rfl (e d) ((hfiber d).mp hd)
+      (e.injective.ne hda) (fun he => hdb (e.injective (he.trans hb.symm)))
+    rw [← hb]
+    exact (horder d b hd.symm (hd.trans hab) hda.symm hdb hab').mp hm
+  exact (congrArg e hrs).trans hb
+
+/-- A dart equivalence matching one vertex fiber and its directed intervals
+carries the successor on that fiber. -/
 theorem rotate_eq_of_equiv_incident_intervals {H : Graph} (s : RotationSystem H)
     (e : Dart G ≃ Dart H) (a : Dart G)
     (hfiber : ∀ d, d.vertex = a.vertex ↔ (e d).vertex = (e a).vertex)
     (horder : ∀ b c : Dart G, a.vertex = b.vertex → b.vertex = c.vertex →
       a ≠ b → b ≠ c → a ≠ c →
-      (b ∈ r.rotationInterval a c ↔ e b ∈ s.rotationInterval (e a) (e c))) :
-    e (r.rotate a) = s.rotate (e a) := by
-  let b := e.symm (s.rotate (e a))
-  have hb : e b = s.rotate (e a) := e.apply_symm_apply _
-  have hab : a.vertex = b.vertex :=
-    ((hfiber b).mpr ((congrArg Dart.vertex hb).trans (s.vertex_rotate (e a)))).symm
-  by_cases hr : r.rotate a = a
-  · rw [hr, ← hb, ((r.sameCycle_iff a b).mpr hab).eq_of_left hr]
-  by_cases hs : s.rotate (e a) = e a
-  · have hf := (hfiber (r.rotate a)).mp (r.vertex_rotate a)
-    exact (((s.sameCycle_iff _ _).mpr hf.symm).eq_of_left hs).symm.trans hs.symm
-  have hab' : a ≠ b := fun h => hs (hb.symm.trans (congrArg e h.symm))
-  have hforward : r.rotate a = b := by
-    apply (r.rotate_eq_iff_no_intermediate a b hab hab').mpr
-    intro d hd hda hdb hdab
-    have hbetween := (horder d b hd.symm (hd.trans hab) hda.symm hdb hab').mp hdab
-    exact (s.rotate_eq_iff_no_intermediate (e a) (e b)
-      ((hfiber b).mp hab.symm).symm (e.injective.ne hab')).mp hb.symm
-      (e d) ((hfiber d).mp hd) (e.injective.ne hda) (e.injective.ne hdb) hbetween
-  exact (congrArg e hforward).trans hb
+        (b ∈ r.rotationInterval a c ↔ e b ∈ s.rotationInterval (e a) (e c))) :
+    e (r.rotate a) = s.rotate (e a) :=
+  r.rotate_eq_of_embedding_incident_intervals s e.toEmbedding a hfiber
+    (fun d _ => e.surjective d) horder
 
 end Cslib.Complexity.Graph.RotationSystem

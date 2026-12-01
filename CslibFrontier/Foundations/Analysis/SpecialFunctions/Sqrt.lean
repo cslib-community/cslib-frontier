@@ -21,6 +21,8 @@ Cauchy–Schwarz bounds the mean square root by the square root of an upper boun
 (`Finset.sum_sqrt_le_card_mul_sqrt`), and `Real.sqrt_mul_div_self` rescales square-root regret
 bounds to time averages. `Real.natCeil_sqrt_eq` writes `⌈√m⌉₊` with the integer square root, the
 ceiling counterpart of Mathlib's `Real.nat_floor_real_sqrt_eq_nat_sqrt`.
+`Real.sqrt_mul_le_add_div_two` is the two-term AM–GM inequality `√(u v) ≤ (u + v) / 2` for
+nonnegative reals.
 
 `Real.log_add_one_le_sqrt` is the bound `log (x + 1) ≤ √x` for `x ≥ 0`, which turns a product of
 `deg v + 1` choices into a sum of square roots of degrees. [KhannaPuttermanSong2026] uses it in
@@ -53,6 +55,12 @@ theorem sum_sqrt_le_card_mul_sqrt {ι : Type*} (s : Finset ι) {F : ι → ℝ}
   nlinarith [(by positivity : (0 : ℝ) ≤ #s)]
 
 end Finset
+
+/-- Two-term AM–GM inequality: `√(u v) ≤ (u + v) / 2` for nonnegative reals `u, v`. -/
+theorem Real.sqrt_mul_le_add_div_two {u v : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v) :
+    √(u * v) ≤ (u + v) / 2 := by
+  rw [Real.sqrt_mul hu]
+  nlinarith [sq_nonneg (√u - √v), Real.mul_self_sqrt hu, Real.mul_self_sqrt hv]
 
 /-- Dividing the square root of `T * L` by `T > 0` yields `√(L / T)`. -/
 theorem Real.sqrt_mul_div_self {T L : ℝ} (hT : 0 < T) : √(T * L) / T = √(L / T) := by

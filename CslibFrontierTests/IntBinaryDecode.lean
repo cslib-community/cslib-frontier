@@ -20,7 +20,7 @@ example : decodeIntBin [true, true, false, true] = -5 ∧
   ⟨by decide +kernel, by decide +kernel, decodeIntBin_encIntBin _⟩
 
 example : ComputableInPolyTime (fun p : List Bool × List Bool =>
-    decodeIntBin p.1 - decodeIntBin p.2) (encPair encBits encBits) encIntBin := by
+    decodeIntBin p.1 - decodeIntBin p.2) (encProd encBits encBits) encIntBin := by
   fun_prop
 
 example : (Decoder.list Decoder.intBin).decode (encList encIntBin [-3, 0, 7]) = [-3, 0, 7] :=

@@ -212,7 +212,7 @@ private theorem isLogSpaceUniform_mixedCircuit :
   have hDepth : ComputableInLogSpace (fun _ : Unit => mixedCircuit.depth) encUnitIdx encUnary :=
     ComputableInLogSpace.const 1
   have hWidth : ComputableInLogSpace (fun q : Unit × ℕ => mixedCircuit.width q.2)
-      (encPair encUnitIdx encUnary) encUnary :=
+      (encProd encUnitIdx encUnary) encUnary :=
     (ComputableInLogSpace.ite_decide
       (ComputableInLogSpace.unaryLeConst 0 (ComputableInLogSpace.snd encUnitIdx encUnary))
       (ComputableInLogSpace.const 2) (ComputableInLogSpace.const 1)).congr_fun fun q => by

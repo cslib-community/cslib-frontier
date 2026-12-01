@@ -66,9 +66,9 @@ positive-real certificate of #8858 milestone 3.
 `Immittance.verdict F B E` returns a `Cslib.LinearAlgebra.GainVerdict`: `proved` when the check
 accepts, otherwise `violated ω` for a rational `ω ≥ 0` of the band where `den (i ω) ≠ 0` and the
 exact rational values of the real part, the imaginary part and the squared modulus break a bound
-(`ImmittanceBounds.violated`), otherwise `inconclusive`. Candidates are the untrusted sign samples
-(`Cslib.LinearAlgebra.signSamples`) of the checked polynomials; only the final rational check is
-trusted (`Immittance.verdict_holds`).
+(`ImmittanceBounds.violated`), otherwise `inconclusive`. Candidates are the untrusted sign
+samples (`Cslib.LinearAlgebra.witnessCandidates`) of the checked polynomials; only the final
+rational check is trusted (`Immittance.verdict_holds`).
 
 ## Composition
 
@@ -431,12 +431,12 @@ private theorem aeval_ratCast (cs : List ℚ) (q : ℚ) :
 @[expose] def pointOk (F : Immittance) (B : FreqBand) (ω : ℚ) : Bool :=
   decide (0 ≤ ω) && B.memRat ω && evalAt F.absDen (ω * ω) != 0
 
-/-- The first sign sample (`signSamples`) of the checked polynomials (`polys`, in `ω`) that passes
-`pointOk` and at which the exact rational real part, imaginary part and squared modulus of
-`F (i ω)` break a bound of `E`. -/
+/-- The first sign sample (`witnessCandidates`) of the checked polynomials (`polys`, in `ω`)
+that passes `pointOk` and at which the exact rational real part, imaginary part and squared
+modulus of `F (i ω)` break a bound of `E`. -/
 @[expose] def findWitness (F : Immittance) (B : FreqBand) (E : ImmittanceBounds)
     (polys : List (List ℚ)) : Option ℚ :=
-  (polys.flatMap fun P => signSamples P B).find? fun ω =>
+  (polys.flatMap fun P => witnessCandidates P B).find? fun ω =>
     F.pointOk B ω && E.violated (evalAt F.reNum (ω * ω) / evalAt F.absDen (ω * ω))
       (ω * evalAt F.imNum (ω * ω) / evalAt F.absDen (ω * ω))
       (evalAt F.absNum (ω * ω) / evalAt F.absDen (ω * ω))

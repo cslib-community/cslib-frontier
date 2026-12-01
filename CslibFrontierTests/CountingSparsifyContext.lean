@@ -53,22 +53,22 @@ example (N : ℕ) : ((stepWith (fun _ : ℕ => countingThreshold 2) 2 (fun x => 
 
 /-- One step for a runtime base `M` given in binary, with any leaf counter certificate. -/
 example {g : ℕ × CNF ℕ → ℕ} {t s : ℕ × CNF ℕ → ℕ}
-    (hg : ComputableInO g (encPair encNat encCNF) encNat t s) (K : ℕ) :
+    (hg : ComputableInO g (encProd encNat encCNF) encNat t s) (K : ℕ) :
     ∃ d, ComputableInO (stepWith (fun c => countingThreshold c) K g)
-      (encPair encNat encState)
-      (encPair encNat encState)
-      (fun x => ((encPair encNat encState x).length + 1) ^ d +
+      (encProd encNat encState)
+      (encProd encNat encState)
+      (fun x => ((encProd encNat encState x).length + 1) ^ d +
         if x.2.stack.isEmpty = false ∧
             isSparse (countingThreshold x.1) K (x.2.stack.headD []) = true
         then t (x.1, x.2.stack.headD []) +
-          ((encPair encNat encState x).length +
+          ((encProd encNat encState x).length +
             (encNat (g (x.1, x.2.stack.headD []))).length + 1) ^ d
         else 0)
-      (fun x => ((encPair encNat encState x).length + 1) ^ d +
+      (fun x => ((encProd encNat encState x).length + 1) ^ d +
         if x.2.stack.isEmpty = false ∧
             isSparse (countingThreshold x.1) K (x.2.stack.headD []) = true
         then s (x.1, x.2.stack.headD []) +
-          ((encPair encNat encState x).length +
+          ((encProd encNat encState x).length +
             (encNat (g (x.1, x.2.stack.headD []))).length + 1) ^ d
         else 0) :=
   exists_computableInO_stepWith computableInPolyTime_countingThreshold_le_binary K hg

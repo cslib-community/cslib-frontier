@@ -240,11 +240,11 @@ open GapLin
 theorem GapLin.computableInPolyTime_reduce :
     ComputableInPolyTime reduce encCNF XORSAT.encoding := by
   have := XORSAT.computableInPolyTime_sum
-  have hodd : ComputableInPolyTime oddEquation (encList (encPair encNat encBool))
+  have hodd : ComputableInPolyTime oddEquation (encList (encProd encNat encBool))
       (encAffineEquation encNat) := by
     unfold oddEquation
     fun_prop
-  have hclause : ComputableInPolyTime clauseEquations (encList (encPair encNat encBool))
+  have hclause : ComputableInPolyTime clauseEquations (encList (encProd encNat encBool))
       XORSAT.encoding := by
     unfold clauseEquations XORSAT.encoding
     fun_prop
@@ -252,8 +252,8 @@ theorem GapLin.computableInPolyTime_reduce :
     ComputableInPolyTime.ite
       (by
         unfold encCNF
-        exact (ListEncoding.isEmpty (enc₁ := encList (encPair encNat encBool))
-          (enc := encList (encList (encPair encNat encBool)))).computableInPolyTime)
+        exact (ListEncoding.isEmpty (enc₁ := encList (encProd encNat encBool))
+          (enc := encList (encList (encProd encNat encBool)))).computableInPolyTime)
       (.const _) (ComputableInPolyTime.id' (encIn := encCNF))
   unfold reduce XORSAT.encoding
   unfold encCNF at hne

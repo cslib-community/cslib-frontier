@@ -167,7 +167,7 @@ example {setup : ℕ → PMF schnorrDecodableGroups.Desc}
     (hDDH : schnorrDecodableGroups.toPrimeOrderGroupFamily.DDH setup)
     {seedLen : ℕ → schnorrDecodableGroups.Desc → ℕ}
     (hseed : ComputableInPolyTime (fun p : ℕ × schnorrDecodableGroups.Desc => seedLen p.1 p.2)
-      (encPair encUnary schnorrDecodableGroups.encDesc) encUnary)
+      (encProd encUnary schnorrDecodableGroups.encDesc) encUnary)
     {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n)
     (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ schnorrDecodableGroups.order d)
     (hinv : Negligible fun n => (1 / m n : ℝ≥0)) :

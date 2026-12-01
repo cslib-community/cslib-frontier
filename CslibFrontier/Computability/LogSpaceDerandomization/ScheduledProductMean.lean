@@ -148,7 +148,7 @@ theorem scheduled_correctionAtom_denseAtom_mean_le
     (hKc : 0 < Kc) (hIQ : ∀ v r, Q v ≠ 0 → ρF r ≠ 0 → I v r = 1)
     {gF : ℝ} (hgF : gF ≤ 1) (hτclose : ∀ r, gF ≤ r → τ r = 0)
     (hYt : ∀ t y, Yt t y → Y t y) (hKB : 0 < KB)
-    {eB gB : ℝ} (heB : 0 ≤ eB) (hkzero : ∀ v, v ≤ eB → k v = 0)
+    {eB gB : ℝ} (hkzero : ∀ v, v ≤ eB → k v = 0)
     (hgB : gB ≤ eB) (hρBclose : ∀ r, gB ≤ r → ρB r = 0)
     {A a c₁ C πf : ℝ} (hA : 0 ≤ A) (hC : 0 ≤ C) (ha : 0 < a) (hab : a ≤ b)
     (hc₁ : 0 < c₁) (hbf : c₁ * b ≤ f) (huf : u ≤ f) (hπf : 0 < πf)
@@ -191,7 +191,7 @@ theorem scheduled_correctionAtom_denseAtom_mean_le
     (KF := KF) (I := I) (τ := τ) (Q := Q) (hF := hF) (ρF := ρF)
     (k := k) (hB := hB) (ρB := ρB) (b := b) drawF drawB G G' H H' g g'
     (by decide : 4 ≠ 0) hN hu hf hQ0 hk0 hρF0 hρF1 hτ0 hτ1 hρB0 hρB1
-    hg0 hg'0 hg'1 hAF hAB hQbound hkbound hKc hIQ hgF hτclose hYt hKB heB hkzero hgB hρBclose
+    hg0 hg'0 hg'1 hAF hAB hQbound hkbound hKc hIQ hgF hτclose hYt hKB hkzero hgB hρBclose
   have hmean := Cslib.rootDistPow_conditionalTableMean_mul_le (by decide : 4 ≠ 0) hN hu
     (X := fun σ x => X (drawF σ).1 x) (Y := fun σ y => Yt (drawB σ) y)
     (H := fun σ x y => ∑ z ∈ ({z | Zt (drawF σ).2 z} : Finset V),
