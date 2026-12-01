@@ -598,7 +598,11 @@ theorem reverseDecode_correct {f : List Bool → ℝ} (hf : IsSemimeasure f)
         have hA : resolvedPrefix f x (i + 1) ++ codeSuffix f x (i + 1) = code :=
           resolvedPrefix_append_codeSuffix hf hpos (by omega)
         have := congrArg (·[(prefixCode f x (i + 1)).length]?) hA
-        simp [resolvedPrefix, show prefixDepth f x (i + 1) ≠ 0 by omega] at this
+        simp only [resolvedPrefix, show prefixDepth f x (i + 1) ≠ 0 by omega, ↓reduceIte,
+          List.append_assoc, List.cons_append, List.nil_append, List.length_append,
+          List.length_cons,
+          List.length_replicate, lt_add_iff_pos_right, Order.lt_add_one_iff, zero_le, getElem?_pos,
+          Std.le_refl, List.getElem_append_right, tsub_self, List.getElem_cons_zero] at this
         simpa [List.getElem?_eq_getElem hidx_lt] using this.symm
       · push Not at hcond
         rw [ite_eq_right (by tauto), ite_eq_right (by omega), hsig (by omega),
