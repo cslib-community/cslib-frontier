@@ -28,6 +28,12 @@ register_result "ordered-fo-bit-arithmetic-equiv" where
     Cslib.Logic.FO.Ordered.realize_arithToOrdered_formula,
     Cslib.Logic.FO.Ordered.realize_orderedToArith
   ]
+  review := .agentReviewed
+  reviewNote := "reviewer-neon-6a8b-pr9347 checked Immerman (1999) Theorem 1.17 (ch0_1_2.pdf, \
+    printed p. 17 / PDF p. 29, Provisos 1.14–1.15) and Libkin (2004) Theorem 6.12 / Corollary \
+    6.15 (fmt.pdf, printed pp. 95–98 / PDF pp. 107–110) against ArithRel, arithLanguage, \
+    arithExpansion, arithStructure, bitFormula, arithToOrdered, orderedToArith, and the three \
+    registered theorems in PR #9347 (agent check, not human review)."
   scope := "Finite ordered domains Fin n with purely relational non-modular arithmetic \
     arithLanguage (weak order ≤, ternary addition x + y = z, ternary multiplication x * y = z, \
     no primitive constants) and Cslib.Logic.FO.Ordered.language L (expanding any vocabulary L by \

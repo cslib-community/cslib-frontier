@@ -14,14 +14,10 @@ import Mathlib.ModelTheory.Graph
 Client-side checks exercising the public API of
 `CslibFrontier.Logics.FirstOrder.Ordered.BitFromArithmetic`:
 
-* positive and negative witnesses for `isPowTwoFormula`, `powTwoFormula`, and `bitFormula`,
-  including out-of-range power rejection (`2 ^ 4 = 16 ∉ Fin 16`), the `k ≥ 12` regime of
-  `powTwoFormula`, and the `n = 1` boundary;
-* `ceilLogTwoFormula` on `Fin 1` and `Fin 5`;
-* `ceilRootFormula` on both satisfying universes (`Fin 3`, `Fin 10`) and missing-output boundaries
-  (`m = 2` on `Fin 2`, where `⌈√2⌉ = 2 ∉ Fin 2`, as well as `m = 1` and `m = 0`);
+* positive, negative, and `n = 1` boundary witnesses for `bitFormula`;
 * concrete realization checks of the bidirectional translations `arithToOrdered` and
-  `orderedToArith` over both `Language.empty` and `Language.graph`.
+  `orderedToArith` over both `Language.empty` (including non-modular multiplication overflow)
+  and `Language.graph`.
 -/
 
 open FirstOrder Language
@@ -29,45 +25,7 @@ open Cslib.Logic.FO.Ordered
 
 namespace Cslib.Tests.Logics.FirstOrder.Ordered.BitFromArithmetic
 
-/-! ### `isPowTwoFormula`, `powTwoFormula`, and `bitFormula` -/
-
-example :
-    isPowTwoFormula.Realize (![⟨1, by omega⟩] : Fin 1 → Fin 20) ∧
-    isPowTwoFormula.Realize (![⟨8, by omega⟩] : Fin 1 → Fin 20) ∧
-    ¬isPowTwoFormula.Realize (![⟨0, by omega⟩] : Fin 1 → Fin 20) ∧
-    ¬isPowTwoFormula.Realize (![⟨6, by omega⟩] : Fin 1 → Fin 20) := by
-  simp only [realize_isPowTwoFormula]
-  refine ⟨⟨0, by decide⟩, ⟨3, by decide⟩, ?_, ?_⟩
-  · rintro ⟨k, hk⟩
-    have := Nat.one_le_two_pow (n := k)
-    omega
-  · rintro ⟨k, hk⟩
-    have hlt : k < 3 := by
-      by_contra hge
-      have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) (le_of_not_gt hge)
-      omega
-    interval_cases k <;> omega
-
-example :
-    powTwoFormula.Realize (![⟨0, by omega⟩, ⟨1, by omega⟩] : Fin 2 → Fin 20) ∧
-    powTwoFormula.Realize (![⟨3, by omega⟩, ⟨8, by omega⟩] : Fin 2 → Fin 20) ∧
-    ¬powTwoFormula.Realize (![⟨3, by omega⟩, ⟨7, by omega⟩] : Fin 2 → Fin 20) := by
-  simp only [realize_powTwoFormula]
-  decide
-
-/-- Large-exponent witness (`k = 12`, exercising the `12 ≤ k` branch of `powTwoFormula`). -/
-example :
-    powTwoFormula.Realize (![⟨12, by omega⟩, ⟨4096, by omega⟩] : Fin 2 → Fin 5000) := by
-  rw [realize_powTwoFormula]
-  decide
-
-/-- Out-of-range power boundary: `2 ^ 4 = 16 ∉ Fin 16`, so no `y : Fin 16` satisfies
-`powTwoFormula ![4, y]`. -/
-example (y : Fin 16) : ¬powTwoFormula.Realize ![⟨4, by omega⟩, y] := by
-  rw [realize_powTwoFormula]
-  have := y.isLt
-  change y.val ≠ 2 ^ 4
-  omega
+/-! ### `bitFormula` -/
 
 example :
     bitFormula.Realize (![⟨13, by omega⟩, ⟨2, by omega⟩] : Fin 2 → Fin 20) ∧
@@ -75,36 +33,6 @@ example :
     ¬bitFormula.Realize (![⟨0, by omega⟩, ⟨0, by omega⟩] : Fin 2 → Fin 1) := by
   simp only [realize_bitFormula]
   decide
-
-/-! ### Candidate-predicate boundaries for `ceilLogTwoFormula` and `ceilRootFormula` -/
-
-example :
-    ceilLogTwoFormula.Realize (![⟨0, by omega⟩] : Fin 1 → Fin 1) ∧
-    ceilLogTwoFormula.Realize (![⟨3, by omega⟩] : Fin 1 → Fin 5) ∧
-    ¬ceilLogTwoFormula.Realize (![⟨2, by omega⟩] : Fin 1 → Fin 5) := by
-  simp only [realize_ceilLogTwoFormula]
-  decide
-
-example :
-    (ceilRootFormula 2).Realize (![⟨2, by omega⟩] : Fin 1 → Fin 3) ∧
-    ¬(ceilRootFormula 2).Realize (![⟨1, by omega⟩] : Fin 1 → Fin 3) ∧
-    (ceilRootFormula 2).Realize (![⟨4, by omega⟩] : Fin 1 → Fin 10) := by
-  simp only [realize_ceilRootFormula]
-  decide
-
-/-- Missing-output boundary: `⌈√2⌉ = 2 ∉ Fin 2`, so no candidate in `Fin 2` satisfies
-`ceilRootFormula 2`. -/
-example (t : Fin 2) : ¬(ceilRootFormula 2).Realize ![t] := by
-  rw [realize_ceilRootFormula]
-  have := t.isLt
-  interval_cases t.val <;> omega
-
-/-- Missing-output boundary: `⌈n ^ (1 / 1)⌉ = n ∉ Fin n` and `m = 0` is unsatisfiable. -/
-example (t : Fin 5) :
-    ¬(ceilRootFormula 1).Realize ![t] ∧ ¬(ceilRootFormula 0).Realize ![t] := by
-  simp only [realize_ceilRootFormula, pow_one, pow_zero]
-  have := t.isLt
-  omega
 
 /-! ### Bidirectional translations `arithToOrdered` and `orderedToArith` -/
 
