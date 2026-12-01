@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Realization.WordEncoding.Equiv
+public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Queue.WordRAM.Model
 import CslibFrontier.Tactic.Realize
 
@@ -52,14 +52,11 @@ structure Counts where
   rear : ℕ
   deriving DecidableEq, Repr
 
-/-- Equivalence between `Counts` and the ordered pair `(front, rear)` of count words. -/
-def Counts.equiv : Counts ≃ ℕ × ℕ where
-  toFun c := (c.front, c.rear)
-  invFun := fun (front, rear) => ⟨front, rear⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful two-word encoding of `Counts`. -/
+word_enc_structure encCounts : Counts where
+  front : wordWords, rear : wordWords
 
-instance : WordEncoding Counts := .ofEquiv Counts.equiv
+instance : WordEncoding Counts := ⟨2, encCounts⟩
 
 /-- One exact source transfer step; the counts are values, not cells. -/
 def move (d : Input) : Memory.Prog Counts := do
