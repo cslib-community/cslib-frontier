@@ -259,9 +259,10 @@ private theorem ScopeFaceWalks.exists_with_extra_vertices {F : CSP Rel V} {G : G
     (Graph.vertex_disjointDartEquiv_inr _ _ _).trans (by simp [b])
   have hh : h.vertex = 2 * a.vertex := Graph.vertex_disjointDartEquiv_inl _ _ _
   have hne : h.vertex ≠ k.vertex := by omega
-  have hsep : ¬SameComponent (G.disjointUnion S) h.vertex k.vertex := by
-    exact (sameComponent_disjointUnion_iff hG (starGraph_endpoints_declared m)
-      (.inl a) (.inr b)).mp
+  have hS := starGraph_endpoints_declared m
+  have hUnion := Graph.endpoints_declared_disjointUnion G S hG hS
+  have hsep : ¬SameComponent (G.disjointUnion S) h.vertex k.vertex :=
+    (sameComponent_disjointUnion_iff hG hS (.inl a) (.inr b)).mp
   let H := mergeGraph h k
   let s := u.mergeVertices h k hne
   let f := mergeDartEquiv h k
@@ -289,23 +290,13 @@ private theorem ScopeFaceWalks.exists_with_extra_vertices {F : CSP Rel V} {G : G
           (fun he => ha _ (Sum.inl.inj (e.injective he)).symm)
           (fun he => by cases e.injective he)]
         rfl }
-  have hdecl : ∀ v ∈ H.incidenceVertices, v ∈ H.vertices :=
-    mergeGraph_endpoints_declared h k
-      (Graph.endpoints_declared_disjointUnion G S hG (starGraph_endpoints_declared m))
   have hz : s.NumericalGenusZero := u.numericalGenusZero_mergeVertices_of_not_sameComponent
-    (Graph.endpoints_declared_disjointUnion G S hG (starGraph_endpoints_declared m))
-    (r.numericalGenusZero_disjointUnion _ hG (starGraph_endpoints_declared m)
-      hr (numericalGenusZero_starRotation m)) h k hne hsep
-  let even : ℕ ↪ ℕ := ⟨fun v => 2 * v, by
-    intro x y he
-    change 2 * x = 2 * y at he
-    omega⟩
-  let odd : ℕ ↪ ℕ := ⟨fun v => 2 * v + 1, by
-    intro x y he
-    change 2 * x + 1 = 2 * y + 1 at he
-    omega⟩
+    hUnion (r.numericalGenusZero_disjointUnion _ hG hS hr (numericalGenusZero_starRotation m))
+    h k hne hsep
+  let even : ℕ ↪ ℕ := ⟨fun v => 2 * v, mul_right_injective₀ (by decide : (2 : ℕ) ≠ 0)⟩
+  let odd : ℕ ↪ ℕ := ⟨fun v => 2 * v + 1, fun _ _ he => even.injective (Nat.add_right_cancel he)⟩
   have memH (v : ℕ) : v ∈ H.vertices ↔
-      (∃ x ∈ G.vertices, 2 * x = v) ∨ ∃ i : Fin m, 2 * i.val + 1 = v := by
+      (∃ x ∈ G.vertices, 2 * x = v) ∨ ∃ i < m, 2 * i + 1 = v := by
     change v ∈ (((G.vertices.map fun v => 2 * v) ++
       (List.range (m + 1)).map fun v => 2 * v + 1).map
         (Function.update id k.vertex h.vertex)) ↔ _
@@ -321,34 +312,31 @@ private theorem ScopeFaceWalks.exists_with_extra_vertices {F : CSP Rel V} {G : G
         · rw [Function.update_self, hh]
           exact .inl ⟨a.vertex, vertex_mem hG a, rfl⟩
         · rw [Function.update_of_ne (by omega), id_eq]
-          exact .inr ⟨⟨i, hlt⟩, rfl⟩
-    · rintro (hv | ⟨i, rfl⟩)
+          exact .inr ⟨i, hlt, rfl⟩
+    · rintro (hv | ⟨i, hi, rfl⟩)
       · exact .inl hv
-      · refine .inr ⟨i.val, Nat.lt_succ_of_lt i.isLt, ?_⟩
-        rw [Function.update_of_ne (by have := i.isLt; omega), id_eq]
+      · exact .inr ⟨i, Nat.lt_succ_of_lt hi, Function.update_of_ne (by omega) _ _⟩
   have hcard : H.vertices.toFinset.card = G.vertices.toFinset.card + m := by
     have hset : H.vertices.toFinset =
         G.vertices.toFinset.map even ∪ (Finset.range m).map odd := by
       ext v
       simp only [List.mem_toFinset, Finset.mem_union, Finset.mem_map, Finset.mem_range, memH]
-      exact or_congr Iff.rfl
-        ⟨fun ⟨i, he⟩ => ⟨i.val, i.isLt, he⟩, fun ⟨i, hi, he⟩ => ⟨⟨i, hi⟩, he⟩⟩
+      rfl
     rw [hset, Finset.card_union_of_disjoint, Finset.card_map, Finset.card_map, Finset.card_range]
     rw [Finset.disjoint_left]
     simp only [Finset.mem_map]
     rintro v ⟨x, _, rfl⟩ ⟨i, _, hi⟩
     change 2 * i + 1 = 2 * x at hi
     omega
-  refine ⟨H, s, next, hcard, hz, hdecl, ?_⟩
+  refine ⟨H, s, next, hcard, hz, mergeGraph_endpoints_declared h k hUnion, ?_⟩
   intro v hv
-  rcases (memH v).mp hv with ⟨x, hx, rfl⟩ | ⟨i, rfl⟩
+  rcases (memH v).mp hv with ⟨x, hx, rfl⟩ | ⟨i, hi, rfl⟩
   · obtain ⟨d, hd, hn⟩ := hfree x hx
     exact ⟨left d, (leftVertex d).trans (congrArg (2 * ·) hd),
       fun o he => hn o (left.injective he)⟩
-  · let d := starDartEquiv m (i, false)
+  · let d := starDartEquiv m (⟨i, hi⟩, false)
     refine ⟨f (e (.inr d)), ?_, fun o he => ?_⟩
-    · rw [rightVertex, show d.vertex = i.val by simp [d],
-        Function.update_of_ne (by have := i.isLt; omega), id_eq]
+    · rw [rightVertex, show d.vertex = i by simp [d], Function.update_of_ne (by omega), id_eq]
     · have he' : (Sum.inr d : Graph.Dart G ⊕ Graph.Dart S) = .inl (walks.darts o) :=
         e.injective (f.injective he)
       cases he'
