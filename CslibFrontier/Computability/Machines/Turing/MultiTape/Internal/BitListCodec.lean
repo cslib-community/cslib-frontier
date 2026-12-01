@@ -39,12 +39,12 @@ def bitsToBoolListT : Transducer Bool Bool where
 
 /-- The framing transducer emits exactly the standard Boolean-list encoding. -/
 theorem bitsToBoolListT_run (word : List Bool) :
-    bitsToBoolListT.run bitsToBoolListT.q₀ (frame word) = encList encBool word := by
+    bitsToBoolListT.run bitsToBoolListT.q₀ (delimit word) = encList encBool word := by
   induction word with
   | nil => rfl
   | cons b word ih =>
-    change bitsToBoolListT.run false (frame word) = encList encBool word at ih
-    change true :: b :: false :: bitsToBoolListT.run false (frame word) = _
+    change bitsToBoolListT.run false (delimit word) = encList encBool word at ih
+    change true :: b :: false :: bitsToBoolListT.run false (delimit word) = _
     rw [ih]
     rfl
 

@@ -20,19 +20,40 @@ reductions, preimage counting, and self-reduction preimage finding (Corollary C.
 
 namespace CslibFrontierTests.LocalMapCounting
 
-open Cslib.Complexity Cslib.Logic.PL
+open Cslib.Complexity Cslib.Logic.PL Turing.MultiTapeTM
+
+/-- `encLocalOutput` and `encLocalMap` preserve the former tuple encodings identically. -/
+example (scope : List ℕ) (accepts : List (List Bool)) :
+    encLocalOutput ⟨scope, accepts⟩ =
+      encPair (encList encNat) (encList (encList encBool)) (scope, accepts) := rfl
+
+example (numVars : ℕ) (outputs : List LocalOutput) :
+    encLocalMap ⟨numVars, outputs⟩ =
+      encPair encUnary (encList encLocalOutput) (numVars, outputs) := rfl
+
+example (numVars : ℕ) (outputs : List LocalOutput) :
+    encLocalMap ⟨numVars, outputs⟩ =
+      encPair encUnary (encList (encPair (encList encNat) (encList (encList encBool))))
+        (numVars, outputs.map fun c => (c.scope, c.accepts)) := by
+  simp only [encLocalMap_apply, encLocalMapFields, encPair_apply]
+  congr 1
+  induction outputs with
+  | nil => rfl
+  | cons c cs ih =>
+    simp only [List.map_cons, encList_cons, ih]
+    rfl
 
 /-- Local output computing `x₀ ^^ x₁` on scope `[0, 1]` (accepting `[0, 1]` and `[1, 0]`). -/
 def xor01 : LocalOutput :=
-  ([0, 1], [[false, true], [true, false]])
+  ⟨[0, 1], [[false, true], [true, false]]⟩
 
 /-- Local output computing `x₁ && x₂` on scope `[1, 2]` (accepting pattern `[1, 1]`). -/
 def and12 : LocalOutput :=
-  ([1, 2], [[true, true]])
+  ⟨[1, 2], [[true, true]]⟩
 
 /-- A 2-local map `G : {0, 1}³ → {0, 1}²` given by `G(x₀, x₁, x₂) = (x₀ ^^ x₁, x₁ && x₂)`. -/
 def map3to2 : LocalMap :=
-  (3, [xor01, and12])
+  ⟨3, [xor01, and12]⟩
 
 /-! ### 1. Validity and Evaluation on Concrete Maps -/
 
@@ -50,7 +71,7 @@ example :
 
 -- A 1-local map `G : {0, 1}² → {0, 1}²` with constant-zero outputs (`satTable = []`).
 def zeroMap : LocalMap :=
-  (2, [([0], []), ([0], [])])
+  ⟨2, [⟨[0], []⟩, ⟨[0], []⟩]⟩
 
 -- Preimage counts and CSP / declared-CNF reductions on `[false, false]` (3 preimages),
 -- `[false, true]` (1 preimage), mismatched target `[true]` (0 preimages), and `zeroMap`.

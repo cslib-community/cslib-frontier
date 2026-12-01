@@ -102,6 +102,21 @@ structure RetentionChannels {V ι κ : Type*} [Fintype ι] [Fintype κ] (X : ι 
   tail : ∀ A : Finset V, A.Nonempty →
     (dens {s | 2 * (#{x ∈ A | X s x} : ℝ) < #A * π} : ℝ) ≤ Cvar / (#A * π)
 
+/-- Retention channels on fewer vertices. -/
+theorem RetentionChannels.comp {V W ι κ : Type*} [Fintype ι] [Fintype κ] {X : ι → V → Prop}
+    {Y : κ → V → Prop} [∀ s v, Decidable (X s v)] [∀ t v, Decidable (Y t v)]
+    {f π cπ Cπ Cpair Cvar : ℝ} (h : RetentionChannels X Y f π cπ Cπ Cpair Cvar) (e : W ↪ V) :
+    RetentionChannels (fun s w => X s (e w)) (fun t w => Y t (e w)) f π cπ Cπ Cpair Cvar where
+  dens_X w := h.dens_X (e w)
+  dens_Y w := h.dens_Y (e w)
+  lower := h.lower
+  upper := h.upper
+  pair w y hwy := h.pair _ _ fun he => hwy (e.injective he)
+  tail A hA := by
+    classical
+    have ht := h.tail (A.map e) (hA.map)
+    simpa only [card_map, filter_map, Function.comp_def] using ht
+
 end Cslib.Probability
 
 namespace Matrix

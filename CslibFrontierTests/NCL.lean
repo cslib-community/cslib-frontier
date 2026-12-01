@@ -23,8 +23,8 @@ example {E : Type} (encE : E ↪ List Bool) (p : WeightedPort E) :
 example {E : Type} (encE : E ↪ List Bool) (v : Vertex E) :
     encVertex encE v = encPair (encList (encPair (encPort encE) encNat)) encNat
       (v.ports.map (fun p => (p.port, p.weight)), v.minInflow) := by
-  change frame (v.ports.flatMap _) ++ encNat v.minInflow =
-    frame ((v.ports.map _).flatMap _) ++ encNat v.minInflow
+  change delimit (v.ports.flatMap _) ++ encNat v.minInflow =
+    delimit ((v.ports.map _).flatMap _) ++ encNat v.minInflow
   simp only [List.flatMap_map, Function.comp_def, encWeightedPort_apply]
 
 private def graphData : AndOrGraph :=

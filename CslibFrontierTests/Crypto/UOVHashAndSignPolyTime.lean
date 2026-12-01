@@ -91,7 +91,7 @@ example (sLen : ℕ) (m : List Bool) (r : BitString sLen) :
 -- Salt words with wrong bit-length (`≠ sLen`) are rejected cleanly (`none`) by `parseSaltedQuery?`.
 example :
     parseSaltedQuery? 2 (encPair encBits encBits ([true], [false])) = none := by
-  simp [parseSaltedQuery?, encPair, isValidWordPair, undelimit, dropDelimited, frame]
+  simp [parseSaltedQuery?, encPair, isValidWordPair, undelimit, dropDelimited, delimit]
 
 example (tLen : ℕ) (y : BitString tLen) (xOpt : Option (List Bool)) :
     decodeWordPSReply tLen (encPair encBits (encOption encBits) (encBitString tLen y, xOpt)) =
@@ -115,7 +115,7 @@ example (sLen : ℕ) (c : List Bool) (t : ℕ) (r : BitString sLen) :
 
 -- An unframed `[true]` without a stop bit is rejected cleanly (`none`) by `parseWordTag?`.
 example : parseWordTag? [true] = none := by
-  simp [parseWordTag?, isValidWordPair, undelimit, dropDelimited, frame]
+  simp [parseWordTag?, isValidWordPair, undelimit, dropDelimited, delimit]
 
 /-! ### 2. Concrete trapdoor system (`WordPreimageSimulatable` vs `WordPreimageResistant`) -/
 
@@ -295,13 +295,13 @@ private theorem not_wordPreimageSimulatable_noneSys :
     have hy_nil : y = [] :=
       List.eq_nil_of_length_eq_zero (BitString.length_of_mem_support_uniformList hy)
     subst hy_nil
-    simp [encPair, encOption, frame]
+    simp [encPair, encOption, delimit]
   have hsim : ∀ n, ProbComp.eval (wordPsGameSim noneWordTrapdoorSys simSomeDistinguisher n) =
       PMF.pure true := by
     intro n
     simp [wordPsGameSim, noneWordTrapdoorSys, simSomeDistinguisher,
       WordTrapdoorPreimageSystem.wordSampleSimPair, ProbComp.eval_pure, ProbOracleComp.run_query,
-      encPair, encOption, frame]
+      encPair, encOption, delimit]
   have hadv : ∀ n, Game.advantage
       (ProbComp.eval (wordPsGameReal noneWordTrapdoorSys simSomeDistinguisher n))
       (ProbComp.eval (wordPsGameSim noneWordTrapdoorSys simSomeDistinguisher n)) = 1 := by

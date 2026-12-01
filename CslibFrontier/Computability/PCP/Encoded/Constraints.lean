@@ -166,7 +166,7 @@ theorem length_encoding_mapConstraints_le (g : Graph C) (f : C → C') (bound : 
           (encPair encUnary (encPair encUnary enc) _).length + bound
         simp only [length_encPair]
         linarith [hf e.constraint]
-      simp only [List.map_cons, encList_cons, List.length_append, length_frame, List.length_cons]
+      simp only [List.map_cons, encList_cons, List.length_append, length_delimit, List.length_cons]
       nlinarith
   change (encPair encUnary (encList (Edge.encoding enc'))
       (g.vertices, g.edges.map fun e => ⟨e.src, e.dst, f e.constraint⟩)).length ≤

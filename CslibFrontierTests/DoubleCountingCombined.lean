@@ -19,7 +19,7 @@ open Combined
 
 -- The existing parameter prefix is framed once; the canonical MSB ID word is unchanged.
 example : encInput ⟨⟨3, 2⟩, [true, false]⟩ =
-    frame (VertexParameters.encParameters ⟨3, 2⟩) ++ [true, false] := rfl
+    delimit (VertexParameters.encParameters ⟨3, 2⟩) ++ [true, false] := rfl
 example : (start ⟨⟨3, 2⟩, []⟩).skip = 15 := by decide +kernel
 
 -- Public step computation needs no public feed helper.

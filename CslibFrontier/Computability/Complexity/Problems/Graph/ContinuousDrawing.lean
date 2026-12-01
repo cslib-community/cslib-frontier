@@ -109,14 +109,6 @@ structure DiskCuts where
   outside : ∀ e t, t ∈ Ioo (start e) (finish e) → ∀ v ∈ G.vertices,
     (D.route e).extend t ∉ Metric.closedBall (D.vertex v) (radius v)
 
-private theorem exists_first_level_after {f : ℝ → ℝ} (hf : Continuous f) {a b r : ℝ}
-    (hab : a ≤ b) (ha : r < f a) (hb : f b ≤ r) :
-    ∃ t ∈ Ioc a b, f t = r ∧ ∀ u ∈ Ico a t, r < f u := by
-  obtain ⟨t, ht, he, hafter⟩ := (hf.comp continuous_neg).exists_last_level_before
-    (neg_le_neg hab) (by simpa using hb) (by simpa using ha)
-  exact ⟨-t, ⟨by linarith [ht.2], by linarith [ht.1]⟩, by simpa using he, fun u hu => by
-    simpa using hafter (-u) ⟨by linarith [hu.2], neg_le_neg hu.1⟩⟩
-
 private noncomputable def cutWindow (δ : Fin G.edges.length → ℝ) (v : ℕ)
     (e : Fin G.edges.length) : Set ℝ :=
   Icc (if G.edgeEndpoint e false = v then δ e else 0)
@@ -177,6 +169,36 @@ private theorem exists_disjoint_vertex_disks (h : D.IsEmbedding)
   · intro v hv
     exact Set.disjoint_left.mpr fun _ hz hk => hsub v hv hz (Or.inr hk)
 
+/-- Small disjoint vertex disks meet only the declared center vertex and the
+first or last third of the incident edges and avoid a prescribed closed set. -/
+theorem IsEmbedding.exists_vertex_disks_avoiding_other_arcs {D : ContinuousDrawing G}
+    (h : D.IsEmbedding) (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
+    {K : Set ℂ} (hK : IsClosed K) (hKvertex : ∀ v ∈ G.vertices, D.vertex v ∉ K) :
+    ∃ radius : ℕ → ℝ, (∀ v ∈ G.vertices, 0 < radius v) ∧
+      (∀ v ∈ G.vertices, ∀ w ∈ G.vertices, v ≠ w →
+        Disjoint (Metric.closedBall (D.vertex v) (radius v))
+          (Metric.closedBall (D.vertex w) (radius w))) ∧
+      (∀ v ∈ G.vertices, Disjoint (Metric.closedBall (D.vertex v) (radius v)) K) ∧
+      ∀ v ∈ G.vertices, ∀ e t, t ∈ Icc (0 : ℝ) 1 →
+        (D.route e).extend t ∈ Metric.closedBall (D.vertex v) (radius v) →
+        (G.edgeEndpoint e false = v ∧ t < 1 / 3) ∨
+          (G.edgeEndpoint e true = v ∧ 2 / 3 < t) := by
+  obtain ⟨radius, hpos, hdisj, hwindow, hclear⟩ := D.exists_disjoint_vertex_disks h
+    (fun _ => 1 / 3) (fun _ => ⟨by norm_num, le_rfl⟩) hG (fun _ => K) (fun _ => hK) hKvertex
+  refine ⟨radius, hpos, hdisj, hclear, fun v hv e t ht hb => ?_⟩
+  by_contra! hbad
+  have hw : t ∈ cutWindow (fun _ => 1 / 3) v e := by
+    unfold cutWindow
+    constructor
+    · split
+      · exact hbad.1 ‹_›
+      · exact ht.1
+    · split
+      · have ht' := hbad.2 ‹_›
+        linarith
+      · exact ht.2
+  exact (hwindow v hv e t hw).not_ge (Metric.mem_closedBall.mp hb)
+
 /-- All edges of a continuous embedding can be trimmed simultaneously at disjoint round
 vertex disks. Prescribed positive windows of at most a third of each path bound where
 the cuts are made. The open trimmed paths stay outside every disk. The disks
@@ -216,7 +238,7 @@ theorem IsEmbedding.exists_diskCuts_within {D : ContinuousDrawing G} (h : D.IsEm
       dist ((D.route e).extend s) (D.vertex (last e)) = radius (last e) ∧
       ∀ t ∈ Ico (1 - δ e) s, radius (last e) < dist ((D.route e).extend t) (D.vertex (last e)) := by
     obtain ⟨s, hs, he, hout⟩ :=
-      exists_first_level_after ((D.route e).continuous_extend.dist continuous_const)
+      ((D.route e).continuous_extend.dist continuous_const).exists_first_level_after
       (by linarith [hδlow e] : 1 - δ e ≤ 1)
       (hmiddle e _ ⟨by linarith [hδhigh e], le_rfl⟩ _ (hlast e))
       (by simpa only [Path.extend_one, last, dist_self] using (hpos _ (hlast e)).le)

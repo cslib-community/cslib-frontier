@@ -25,7 +25,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 `BPP` is defined through deterministic polynomial-time machines that read a random string
 [Arora and Barak, Section 7.1][AroraBarak09]: `A ∈ BPP enc` when there are a polynomial `p`
 and a function `V : α × List Bool → Bool`, computable in polynomial time on inputs
-`encPair enc encBits (a, r) = frame (enc a) ++ r`, such that for every instance `a`, at least two
+`encPair enc encBits (a, r) = delimit (enc a) ++ r`, such that for every instance `a`, at least two
 thirds of the random strings `r` of length `p (enc a).length` give the right answer:
 `V (a, r) = true` exactly when `a ∈ A`.
 

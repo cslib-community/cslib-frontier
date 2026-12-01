@@ -55,16 +55,16 @@ private noncomputable def satProofSystem : ProofSystem encCNF SAT :=
     (a₀ := φ) ⟨fun _ => true, rfl⟩
 
 /-- The assignment `x₀ ↦ true`, `x₁ ↦ true`, padded, proves `φ`. -/
-example : satProofSystem (frame (encCNF φ) ++
+example : satProofSystem (delimit (encCNF φ) ++
     ([true, true] ++ List.replicate ((encCNF φ).length - 2) false)) = φ :=
-  ProofSystem.ofVerifier_frame_append _ _ _ _ (by
+  ProofSystem.ofVerifier_delimit_append _ _ _ _ (by
     have h : 2 ≤ (encCNF φ).length := by decide
     simp only [List.length_append, List.length_cons, List.length_nil, List.length_replicate,
       Polynomial.eval_X]
     omega) rfl
 
 /-- No certificate satisfies `ψ`, so a word starting with `ψ` proves the default formula `φ`. -/
-example (w : List Bool) : satProofSystem (frame (encCNF ψ) ++ w) = φ := by
+example (w : List Bool) : satProofSystem (delimit (encCNF ψ) ++ w) = φ := by
   have hψ : ¬ ψ.Satisfiable := fun ⟨σ, h⟩ => by
     cases h0 : σ 0 <;> simp [ψ, CNF.eval, Clause.eval, Literal.eval, h0] at h
   change (if _ then _ else _) = φ
@@ -107,10 +107,10 @@ private noncomputable def decodedWordsProofSystem : ProofSystem encBits Set.univ
   .ofVerifier bitsDecoder (.const true) isVerifier_univ (a₀ := [true]) (Set.mem_univ _)
 
 /-- The empty word has no framed instance, but total decoding still accepts it. -/
-example : ¬ ∃ a w : List Bool, frame a ++ w = [] := by
+example : ¬ ∃ a w : List Bool, delimit a ++ w = [] := by
   rintro ⟨a, w, h⟩
   have := congrArg List.length h
-  simp [length_frame] at this
+  simp [length_delimit] at this
 
 private theorem decodedWordsProofSystem_nil : decodedWordsProofSystem [] = [] := by
   change (if ProofSystem.verifierAccepts bitsDecoder 0 (fun _ => true) [] then
