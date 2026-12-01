@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Model
+public import CslibFrontier.Computability.WordRAM.Realization.Absorb
 public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
-public import CslibFrontier.Computability.WordRAM.Realization.WordEncoding.Equiv
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.NodeStep
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Tactic.Realize
