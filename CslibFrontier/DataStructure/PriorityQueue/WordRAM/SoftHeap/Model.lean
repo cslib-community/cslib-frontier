@@ -1501,13 +1501,6 @@ private structure ForestPoolIds (nc₀ B ic₀ I nodeBase : ℕ) (roots : List S
   dead_nodes_empty : ∀ idx, nc₀ < idx → idx ≤ B → idx ∉ forestNodeIds roots →
     mem (nodeBase + 12 * idx + 4) = 0
 
-private theorem SHInv.forestPoolIds {w ic₀ nc₀ maxItems maxNodes : ℕ} {h : SHHandle}
-    {roots : List SHTree} {created : ℕ → ℕ} {s : Memory.State}
-    (hinv : SHInv w ic₀ nc₀ maxItems maxNodes h roots created s) :
-    ForestPoolIds nc₀ h.nodeCount ic₀ h.itemCount h.nodeBase roots s.mem :=
-  ⟨hinv.nodeIds_nodup, hinv.nodeIds_range, hinv.itemIds_nodup, hinv.itemIds_range,
-    hinv.dead_nodes_empty⟩
-
 /-- `ForestPoolIds` depends on memory only through the item-list heads of the pool nodes. -/
 private theorem ForestPoolIds.congr {nc₀ B ic₀ I nodeBase : ℕ} {roots : List SHTree}
     {mem mem' : ℕ → ℕ} (h : ForestPoolIds nc₀ B ic₀ I nodeBase roots mem)
@@ -1637,19 +1630,6 @@ private theorem SHInv.forestEntries_length_le {w ic₀ nc₀ maxItems maxNodes :
     (forestEntries roots).length ≤ h.itemCount - ic₀ := by
   have hlen : (forestItemIds roots).length = (forestEntries roots).length := by
     simp [forestItemIds, forestEntries, SHTree.itemIds, SHTree.allItems]
-  have hnd : ((forestItemIds roots).map (fun id => id - (ic₀ + 1))).Nodup := by
-    refine List.Nodup.map_on ?_ hinv.itemIds_nodup
-    intro a ha b hb _
-    have ha' := (hinv.itemIds_range a ha).1
-    have hb' := (hinv.itemIds_range b hb).1
-    omega
-  have hle : (forestItemIds roots).length ≤ h.itemCount - ic₀ := by
-    rw [← List.length_map (f := fun id => id - (ic₀ + 1))]
-    refine List.length_le_of_nodup_lt hnd ?_
-    intro y hy
-    rcases List.mem_map.mp hy with ⟨id, hid, rfl⟩
-    have hid' := hinv.itemIds_range id hid
-    omega
-  omega
+  exact hlen ▸ length_le_of_nodup_Ioc hinv.itemIds_nodup hinv.itemIds_range
 
 end Cslib.DataStructure.PriorityQueue.WordRAM.SoftHeap

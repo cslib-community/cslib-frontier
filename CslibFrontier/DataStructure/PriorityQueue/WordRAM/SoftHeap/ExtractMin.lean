@@ -12,11 +12,11 @@ public import CslibFrontier.Computability.WordRAM.Realization.Absorb
 public import CslibFrontier.Computability.WordRAM.Realization.While
 public import CslibFrontier.Computability.WordRAM.Realization.Loop
 -- `import all` reads `Program`'s `extractPopItem`/`unlinkLinks`/`extractFixup`/`shExtractMinRaw`
--- (`shExtractMin` body), plus `Model`'s `RootListLinksOnly`, `ItemListRep.pop`, `vec*` lemmas.
+-- (`shExtractMin` body), plus `Model`'s `RootListLinksOnly`, `ItemListRep.pop`, `vec*` lemmas,
+-- and `Defill`'s private `defill_forest_spec`.
 import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Program
 import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Model
 import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Defill
-import CslibFrontier.Foundations.Data.List.Range
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Memory.Frame
@@ -47,16 +47,6 @@ public section
 namespace Cslib.DataStructure.PriorityQueue.WordRAM.SoftHeap
 
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
-
-private theorem xPop_itemIds_sub {id r ck : ℕ} {it₀ : SHItem} {rest : List SHItem}
-    {l r' : Option SHTree} {aid : ℕ}
-    (ha : aid ∈ (SHTree.node id r ck rest l r').itemIds) :
-    aid ∈ (SHTree.node id r ck (it₀ :: rest) l r').itemIds := by
-  simp only [SHTree.itemIds_node, List.map_cons, List.mem_append, List.mem_cons] at ha ⊢
-  rcases ha with (h1 | h2) | h3
-  · exact Or.inl (Or.inl (Or.inr h1))
-  · exact Or.inl (Or.inr h2)
-  · exact Or.inr h3
 
 private theorem suffixMinTree_key_id_congr (xs ys : List SHTree)
     (h : xs.map (fun t => (t.rootId, t.ckey)) = ys.map (fun t => (t.rootId, t.ckey))) :
@@ -861,10 +851,8 @@ private theorem shInv_replace_mid {w ic₀ nc₀ maxItems maxNodes : ℕ}
     hids.itemIds_range, hids.dead_nodes_empty,
     ?_, forall_mem_replace_mid hother_mem hx'_mem, hrl, hfirst, hinv₀.created_zero, ?_, ?_, ?_⟩
   · have := hinv₀.nc_roots_le; simp only [List.length_append] at this ⊢; omega
-  · exact forall_mem_replace_mid (fun t ht => hinv₀.trees_valid t (by
-      rcases List.mem_append.mp ht with hp | hs
-      · exact List.mem_append_left _ (List.mem_append_left _ hp)
-      · exact List.mem_append_right _ hs)) hx'_val
+  · exact forall_mem_replace_mid
+      (fun t ht => hinv₀.trees_valid t (mem_append_mid_of_mem ht)) hx'_val
   · intro k
     have hc := hinv₀.created_step k
     have hmid : [x'].countP (fun t => decide (t.rank = k)) =
@@ -880,10 +868,8 @@ private theorem shInv_replace_mid {w ic₀ nc₀ maxItems maxNodes : ℕ}
     simp only [List.map_append, List.map_cons, List.map_nil, List.sum_append,
       List.sum_cons, List.sum_nil, add_zero] at hl ⊢
     omega
-  · exact forall_mem_replace_mid (fun t ht => hinv₀.rank_le t (by
-      rcases List.mem_append.mp ht with hp | hs
-      · exact List.mem_append_left _ (List.mem_append_left _ hp)
-      · exact List.mem_append_right _ hs)) (hx'_rk ▸ hinv₀.rank_le x hx_in)
+  · exact forall_mem_replace_mid (fun t ht => hinv₀.rank_le t (mem_append_mid_of_mem ht))
+      (hx'_rk ▸ hinv₀.rank_le x hx_in)
 
 private theorem extractFixup_noDefill_post
     {w ic₀ nc₀ maxItems maxNodes fuel xId xRank xCk : ℕ}
@@ -1123,8 +1109,8 @@ private theorem extractFixup_leaf_nil_spec {w ic₀ nc₀ maxItems maxNodes fuel
     have := hinv₀.nc_max
     right; rcases hj with rfl | rfl | rfl <;> omega
   · rw [hres, hs_eq]; exact hinv₂
-  · simp [forestItems, forestEntries]
-  · intro p hp; exact ⟨p.2, by simpa [forestEntries, xPop] using hp, le_rfl⟩
+  · simp [SHTree.allItems_node]
+  · intro p hp; exact ⟨p.2, by simpa [xPop] using hp, le_rfl⟩
   · have hm_q : (memoryCost (extractFixup
         ![h.itemBase, h.nodeBase, h.firstRoot, xId, fuel]) s₁ : ℚ) ≤
         8 + 6 * (pre.length : ℚ) := by
@@ -1840,9 +1826,8 @@ theorem shExtractMin_spec {w ic₀ nc₀ maxItems maxNodes fuel : ℕ}
         have hperm_final : (it₀ :: forestItems roots').Perm (forestItems roots) := by
           rw [hroots_eq]
           refine (List.Perm.cons it₀ hperm').trans ?_
-          simp only [forestItems, forestEntries, List.flatMap_append, List.flatMap_cons,
-            List.flatMap_nil, List.map_append, SHTree.allEntries_node,
-            List.map_cons, List.append_assoc, List.cons_append]
+          simp only [forestItems_append, forestItems_cons, forestItems_nil, SHTree.allItems_node,
+            List.append_assoc, List.cons_append]
           exact List.perm_middle.symm
         have hit₀_mem : (it₀, xCk) ∈ forestEntries roots := by rw [hroots_eq]; simp
         refine ⟨hv_sh, hsafe_raw, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun h0 => absurd h0 hne, ?_⟩

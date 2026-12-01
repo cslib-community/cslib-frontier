@@ -12,7 +12,8 @@ public import CslibFrontier.Computability.WordRAM.Realization.Absorb
 public import CslibFrontier.Computability.WordRAM.Realization.While
 public import CslibFrontier.Computability.WordRAM.Realization.Loop
 -- `import all` reads `Program`'s `shInsertInit`/`combine*`/`shInsertRaw`/`shInsertLinkRoot`
--- (and `shInsert` body), plus `Model`'s `InPoolRaw` and `suffixMinTree_spec` lemmas.
+-- (and `shInsert` body), plus `Model`'s `InPoolRaw` and `suffixMinTree_spec` lemmas,
+-- and `Defill`'s private `defill_forest_spec`.
 import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Program
 import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Model
 import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Defill
@@ -1076,33 +1077,22 @@ theorem shInsert_spec {w ic₀ nc₀ maxItems maxNodes val origKey fuel : ℕ}
         (fun _ it hit => by rw [List.mem_singleton.mp hit])
         (fun h => by simp at h) (fun _ h => by cases h) (fun _ h => by cases h)
         (fun _ h => by cases h) (fun _ h => by cases h)
-    · simp only [forestNodeIds, List.flatMap_cons, z₀, SHTree.nodeIds_node, Option.elim_none,
-        List.append_nil, List.cons_append, List.nil_append, List.nodup_cons]
-      refine ⟨fun h => by have := (hinv.nodeIds_range _ h).2; omega, hinv.nodeIds_nodup⟩
+    · exact List.nodup_cons.mpr
+        ⟨fun h => by have := (hinv.nodeIds_range _ h).2; omega, hinv.nodeIds_nodup⟩
     · intro id hid
-      simp only [forestNodeIds, List.flatMap_cons, List.mem_append, z₀, SHTree.nodeIds_node,
-        Option.elim_none, List.append_nil, List.mem_cons, List.not_mem_nil, or_false] at hid
-      rcases hid with rfl | h2
+      rcases List.mem_cons.mp hid with rfl | h2
       · have := hinv.nc_le; omega
       · have := hinv.nodeIds_range id h2; omega
-    · simp only [forestItemIds, List.flatMap_cons, z₀, SHTree.itemIds_node, Option.elim_none,
-        List.append_nil, List.map_cons, List.map_nil, List.cons_append, List.nil_append,
-        List.nodup_cons, newIt]
-      refine ⟨fun hmem => by have := (hinv.itemIds_range _ hmem).2; omega, hinv.itemIds_nodup⟩
+    · exact List.nodup_cons.mpr
+        ⟨fun hmem => by have := (hinv.itemIds_range (h.itemCount + 1) hmem).2; omega,
+          hinv.itemIds_nodup⟩
     · intro id hid
-      simp only [forestItemIds, List.flatMap_cons, List.mem_append, z₀, SHTree.itemIds_node,
-        Option.elim_none, List.append_nil, List.map_cons, List.map_nil, List.mem_cons,
-        List.not_mem_nil, or_false, newIt] at hid
-      rcases hid with rfl | h2
-      · have := hinv.ic_le; omega
+      rcases List.mem_cons.mp hid with rfl | h2
+      · exact ⟨Nat.lt_succ_of_le hinv.ic_le, le_rfl⟩
       · have := hinv.itemIds_range id h2; omega
     · intro idx h1 h2 hnot
-      have hne_last : idx ≠ h.nodeCount + 1 := fun heq => hnot (by
-        simp [forestNodeIds, z₀, heq])
-      have h_not_r : idx ∉ forestNodeIds roots := fun h => by
-        apply hnot
-        simp only [forestNodeIds, List.flatMap_cons, List.mem_append]
-        exact Or.inr h
+      have hne_last : idx ≠ h.nodeCount + 1 := fun heq => hnot (by simp [z₀, heq])
+      have h_not_r : idx ∉ forestNodeIds roots := fun h => hnot (by simp [h])
       have hs0 := hinv.dead_nodes_empty idx h1 (by omega) h_not_r
       have h10 : s₁.mem (h.nodeBase + 12 * idx + 4) = s.mem (h.nodeBase + 12 * idx + 4) := by
         by_contra hdiff
@@ -1126,12 +1116,9 @@ theorem shInsert_spec {w ic₀ nc₀ maxItems maxNodes val origKey fuel : ℕ}
       rcases List.mem_cons.mp ht with rfl | ht'
       · exact Nat.zero_le _
       · have := hinv.rank_le t ht'; omega
-    · simp [forestItems, forestEntries, z₀]
+    · simp [z₀, SHTree.allItems_node]
     · intro p hp
-      simp only [forestEntries, List.flatMap_cons, List.mem_append, z₀, SHTree.allEntries_node,
-        Option.elim_none, List.append_nil, List.map_cons, List.map_nil, List.mem_cons,
-        List.not_mem_nil, or_false] at hp
-      rcases hp with rfl | h2
+      rcases List.mem_cons.mp hp with rfl | h2
       · exact Or.inl ⟨rfl, le_rfl⟩
       · exact Or.inr ⟨p.2, h2, le_rfl⟩
   have hmeas : roots.length + 1 ≤ fuel := by
