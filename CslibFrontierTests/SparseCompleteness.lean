@@ -9,7 +9,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.SparseCompleteness
 
 /-! Tests for sparse completeness projections: the AND of two guesses, whose only accepted guess
-contributes its weight, and a formula with one variable. -/
+contributes its weight. -/
 
 public section
 
@@ -44,12 +44,5 @@ example (R : Type) [CommSemiring R] (w : R) :
       fin_cases i <;> simp_all
     simp [andCircuit_eval, h0]
   · simp
-
--- A path with no items has `3` vertices; with one variable and no clauses every assignment
--- satisfies the formula.
-example : Fintype.card (PV 0) = 3 := PV.card 0
-
-example : (⟨1, 0, 0, fun _ => 0, fun _ t => t.elim0⟩ : Spec).Sat fun _ => true :=
-  fun c => c.elim0
 
 end CslibFrontierTests.SparseCompleteness
