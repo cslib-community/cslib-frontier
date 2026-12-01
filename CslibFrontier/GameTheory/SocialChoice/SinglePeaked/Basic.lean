@@ -21,7 +21,8 @@ holds a `PeakedRanking (Set.Icc a b)` (`CslibFrontier.GameTheory.SocialChoice.Si
 whose preference strictly decreases as one moves away from `peak` on either side.
 
 This module builds on the shared peaked-preference axioms and update-induction lemmas in
-`SinglePeaked/Core.lean` to establish the interval-specific structural theorems:
+`CslibFrontier/GameTheory/SocialChoice/SinglePeaked/Core.lean` to establish the interval-specific
+structural theorems:
 
 * **Lemma 10.1** ([SchummerVohra2007], §10.2, pp. 245–246): for a strategy-proof rule on finitely
   many agents, surjectivity (onto), unanimity, and Pareto-optimality are all equivalent. Moreover,
@@ -60,7 +61,8 @@ This module builds on the shared peaked-preference axioms and update-induction l
 * `Cslib.GameTheory.SocialChoice.SinglePeaked.Rule.IsStrategyProof.surjective_iff_isParetoOptimal`,
   `Rule.IsStrategyProof.isUnanimous_iff_isParetoOptimal`: **Lemma 10.1** of
   [SchummerVohra2007], pp. 245–246 (together with
-  `PeakedRule.IsStrategyProof.surjective_iff_isUnanimous` in `SinglePeaked/Core.lean`).
+  `PeakedRule.IsStrategyProof.surjective_iff_isUnanimous` in
+  `CslibFrontier/GameTheory/SocialChoice/SinglePeaked/Core.lean`).
 * `Cslib.GameTheory.SocialChoice.SinglePeaked.Rule.IsStrategyProof.isClosed_optionSet`:
   closedness of option sets under strategy-proofness alone ([SchummerVohra2007], footnote 6,
   p. 249).

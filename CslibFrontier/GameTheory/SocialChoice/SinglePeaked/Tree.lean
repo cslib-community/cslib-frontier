@@ -23,10 +23,10 @@ of [SchummerVohra2002], Theorem 1 (and `ThreeLeafTree.lean`) from symmetric path
 to arbitrary ordinal tree-single-peaked weak orders.
 
 Building on the shared peaked-preference axioms and update-induction lemmas in
-`SinglePeaked/Core.lean`, each agent holds a `PeakedRanking (MetricGraph W)` such that moving
-strictly along the unique shortest path toward `peak` strictly improves preference
-(`y ∈ interval peak x → y ≠ x → y ≻ x`, matching [SchummerVohra2007], Exercise 10.5, p. 265, with
-strict decrease as in §10.2, p. 245 footnote 4).
+`CslibFrontier/GameTheory/SocialChoice/SinglePeaked/Core.lean`, each agent holds a
+`PeakedRanking (MetricGraph W)` such that moving strictly along the unique shortest path toward
+`peak` strictly improves preference (`y ∈ interval peak x → y ≠ x → y ≻ x`, matching
+[SchummerVohra2007], Exercise 10.5, p. 265, with strict decrease as in §10.2, p. 245 footnote 4).
 
 ## Main definitions
 
@@ -51,7 +51,8 @@ strict decrease as in §10.2, p. 245 footnote 4).
 * `Tree.Rule.IsStrategyProof.surjective_iff_isParetoOptimal`,
   `Tree.Rule.IsStrategyProof.isUnanimous_iff_isParetoOptimal`: tree generalization of Lemma 10.1
   ([SchummerVohra2007], §10.2, pp. 245–246, together with
-  `PeakedRule.IsStrategyProof.surjective_iff_isUnanimous` in `SinglePeaked/Core.lean`).
+  `PeakedRule.IsStrategyProof.surjective_iff_isUnanimous` in
+  `CslibFrontier/GameTheory/SocialChoice/SinglePeaked/Core.lean`).
 * `Tree.Rule.IsStrategyProof.isClosed_optionSet`,
   `Tree.Rule.IsStrategyProof.isConvex_optionSet`,
   `Tree.Rule.IsStrategyProof.apply_eq_gate_optionSet`: option sets of strategy-proof onto rules on

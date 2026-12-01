@@ -50,8 +50,9 @@ restriction lemmas.
 * `PeakedRule.IsStrategyProof.surjective_iff_isUnanimous`: for a strategy-proof rule on a finite
   electorate over any domain realizing all peaks, surjectivity is equivalent to unanimity
   ([SchummerVohra2007], Lemma 10.1, pp. 245–246).
-* `PeakedRule.IsParetoOptimal.isUnanimous`: every Pareto-optimal rule on a peaked domain is
-  unanimous.
+* `PeakedRule.IsParetoOptimal.isUnanimous`, `PeakedRule.IsUnanimous.surjective`: every
+  Pareto-optimal rule on a peaked domain is unanimous, and every unanimous rule on a domain
+  realizing all peaks is surjective.
 * `PeakedRule.IsStrategyProof.eq_of_update_comparisons`,
   `PeakedRule.IsStrategyProof.mem_optionSet_of_split`,
   `PeakedRule.isPeaksOnly_of_update_eq`: update-induction invariance, option-set convexity, and
