@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.MarkovChain.Spectral
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.Quantile
 import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -17,7 +18,7 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Conductance, Lawler–Sokal Cheeger inequality, and Markov expander mixing
+# Conductance and the Lawler–Sokal Cheeger inequality
 
 For a finite Markov chain `P : MarkovChain S` and a reference distribution `π : PMF S`, the
 **ergodic flow** (stationary edge flow) from `A` to `B` is
@@ -29,6 +30,12 @@ convention `0` when `π` is a point mass. Zero-mass states (`π(x) = 0`) are sup
 throughout, so degree-weighted walks on graphs with isolated vertices satisfy the same theorems
 without positivity hypotheses.
 
+Basic ergodic-flow and lazy-chain interface lemmas include `edgeFlow_univ_right`
+(`Q(A, univ) = π(A)`), `edgeFlow_add_compl_right` (`Q(A, B) + Q(A, Bᶜ) = π(A)`),
+`IsReversible.edgeFlow_comm` (`Q(A, B) = Q(B, A)`), `edgeFlow_lazy_of_disjoint`
+(`Q_{P.lazy}(A, B) = Q(A, B) / 2` for disjoint `A, B`), and `conductance_lazy`
+(`Φ_*(P.lazy) = Φ_*(P) / 2`).
+
 For any finite reversible Markov chain `hrev : P.IsReversible π`:
 
 1. **Easy half of Cheeger's inequality**: applying the Poincaré inequality to indicator functions
@@ -37,22 +44,19 @@ For any finite reversible Markov chain `hrev : P.IsReversible π`:
    (`IsReversible.spectralGap_le_two_mul_conductance`, [LevinPeres2017], Section 13.2.2,
    Theorem 13.10, `(13.6)`, p. 183; [LawlerSokal1988]; [SinclairJerrum1989]).
 2. **Sweep-cut rounding and hard half of Cheeger's inequality**: splitting any `π`-mean-zero
-   function at a `π`-weighted median, peeling level sets of `φ²` on `π.support`, and applying
-   Cauchy–Schwarz produces an explicit threshold sweep cut `A` (`0 < π(A) ≤ 1 / 2`) with
-   `1 - √(1 - (Q(A, Aᶜ) / π(A))²) ≤ 𝓔(f) / Var_π(f)` (`IsReversible.exists_sweep_cut_le`,
-   generalizing [Chung1997], §2.3, pp. 26–28, to arbitrary reversible chains). Taking the infimum
-   over `f` yields the strengthened quadratic bound `1 - √(1 - Φ_*²) ≤ γ`
-   (`IsReversible.one_sub_sqrt_one_sub_conductance_sq_le_spectralGap`; cf. the proof of
-   [LevinPeres2017], Theorem 13.10, p. 185, and [Chung1997], Theorem 2.3, p. 27;
+   function at a `π`-weighted median (`Cslib.Probability.PMF.exists_quantile`), peeling level sets
+   of `φ²` on `π.support`, and applying Cauchy–Schwarz produces an explicit threshold sweep cut `A`
+   (`0 < π(A) ≤ 1 / 2`) with `1 - √(1 - (Q(A, Aᶜ) / π(A))²) ≤ 𝓔(f) / Var_π(f)`
+   (`IsReversible.exists_sweep_cut_le`, generalizing [Chung1997], §2.3, pp. 26–28, to arbitrary
+   reversible chains). Taking the infimum over `f` yields the strengthened quadratic bound
+   `1 - √(1 - Φ_*²) ≤ γ` (`IsReversible.one_sub_sqrt_one_sub_conductance_sq_le_spectralGap`; cf.
+   the proof of [LevinPeres2017], Theorem 13.10, p. 185, and [Chung1997], Theorem 2.3, p. 27;
    [LawlerSokal1988]; [SinclairJerrum1989]) and hence Cheeger's lower bound `Φ_*² / 2 ≤ γ`
    (`IsReversible.conductance_sq_div_two_le_spectralGap`, [LevinPeres2017], Section 13.2.2,
    Theorem 13.10, `(13.6)`, p. 183; [LawlerSokal1988]; [SinclairJerrum1989]), strict when
    `0 < Φ_*` (`IsReversible.conductance_sq_div_two_lt_spectralGap`), together with the resulting
    lazy conductance mixing-time bound (`IsReversible.mixingTime_lazy_le_of_conductance_pos`).
-3. **Stationary / reversible expander mixing**: for any `π`-stationary chain and `t : ℕ`,
-   `|Q_{P^t}(A, B) - π(A) π(B)| ≤ λ_*^t √(π(A)(1 - π(A)) π(B)(1 - π(B)))`
-   (`IsStationary.abs_edgeFlow_pow_sub_le`, `IsStationary.abs_edgeFlow_sub_le`).
-4. **Reversible walks from symmetric edge conductances**: `ofSymmetricWeights` and
+3. **Reversible walks from symmetric edge conductances**: `ofSymmetricWeights` and
    `stationaryOfWeights` build a reversible Markov chain from any symmetric nonnegative edge
    weights `c(x, y)` dominated by vertex weights `w(x) ≥ ∑_y c(x, y)` with `∑_x w(x) > 0`,
    placing the excess `w(x) - ∑_y c(x, y)` on a holding self-loop. Specializing the theorems here
@@ -68,6 +72,10 @@ For any finite reversible Markov chain `hrev : P.IsReversible π`:
 
 ## Main results
 
+* `Cslib.Probability.MarkovChain.IsReversible.edgeFlow_comm`,
+  `Cslib.Probability.MarkovChain.edgeFlow_lazy_of_disjoint`,
+  `Cslib.Probability.MarkovChain.conductance_lazy`: symmetry of ergodic flow and halving of flow
+  and conductance under laziness.
 * `Cslib.Probability.MarkovChain.IsReversible.spectralGap_mul_le_edgeFlow`,
   `Cslib.Probability.MarkovChain.IsReversible.spectralGap_le_two_mul_conductance`: easy half of
   Cheeger's inequality (`γ ≤ 2 Φ_*`).
@@ -79,8 +87,6 @@ For any finite reversible Markov chain `hrev : P.IsReversible π`:
   Cheeger's inequality (`Φ_*² / 2 ≤ 1 - √(1 - Φ_*²) ≤ γ`).
 * `Cslib.Probability.MarkovChain.IsReversible.mixingTime_lazy_le_of_conductance_pos`: lazy mixing
   time bounded in terms of `4 / Φ_*²`.
-* `Cslib.Probability.MarkovChain.IsStationary.abs_edgeFlow_pow_sub_le`,
-  `Cslib.Probability.MarkovChain.IsStationary.abs_edgeFlow_sub_le`: Markov-chain expander mixing.
 * `Cslib.Probability.MarkovChain.isReversible_ofSymmetricWeights`,
   `Cslib.Probability.MarkovChain.edgeFlow_ofSymmetricWeights_of_disjoint`,
   `Cslib.Probability.MarkovChain.dirichletForm_ofSymmetricWeights`: reversibility, disjoint-set
@@ -169,20 +175,22 @@ theorem edgeFlow_lazy_of_disjoint (P : MarkovChain S) (π : PMF S) {A B : Finset
 
 variable [Fintype S]
 
+private theorem sum_mul_ite_and_eq_edgeFlow [DecidableEq S] (P : MarkovChain S) (π : PMF S)
+    (A B : Finset S) :
+    ∑ x, ∑ y, (π x).toReal * (P x y).toReal * (if x ∈ A ∧ y ∈ B then (1 : ℝ) else 0) =
+      P.edgeFlow π A B := by
+  rw [edgeFlow_eq_sum]
+  simp [mul_ite, ite_and, sum_ite_mem]
+
 /-- For a reversible chain, the Dirichlet form of the indicator `1_A` equals the cut flow
 `Q(A, Aᶜ)`. -/
-theorem IsReversible.dirichletForm_indicator [DecidableEq S] {P : MarkovChain S} {π : PMF S}
-    (hrev : P.IsReversible π) (A : Finset S) :
+private theorem IsReversible.dirichletForm_indicator [DecidableEq S] {P : MarkovChain S}
+    {π : PMF S} (hrev : P.IsReversible π) (A : Finset S) :
     P.dirichletForm π (fun x => if x ∈ A then (1 : ℝ) else 0) = P.edgeFlow π A Aᶜ := by
-  have hflow_ite (B C : Finset S) :
-      ∑ x, ∑ y, (π x).toReal * (P x y).toReal * (if x ∈ B ∧ y ∈ C then (1 : ℝ) else 0) =
-        P.edgeFlow π B C := by
-    rw [edgeFlow_eq_sum]
-    simp [mul_ite, ite_and, sum_ite_mem]
   have hsplit : ∑ x, ∑ y, (π x).toReal * (P x y).toReal *
       ((if x ∈ A then (1 : ℝ) else 0) - if y ∈ A then 1 else 0) ^ 2 =
       P.edgeFlow π A Aᶜ + P.edgeFlow π Aᶜ A := by
-    rw [← hflow_ite A Aᶜ, ← hflow_ite Aᶜ A]
+    rw [← sum_mul_ite_and_eq_edgeFlow P π A Aᶜ, ← sum_mul_ite_and_eq_edgeFlow P π Aᶜ A]
     simp_rw [← sum_add_distrib, ← mul_add]
     refine sum_congr rfl fun x _ => sum_congr rfl fun y _ => ?_
     by_cases hx : x ∈ A <;> by_cases hy : y ∈ A <;> simp [hx, hy]
@@ -367,37 +375,16 @@ private theorem exists_weighted_median (π : PMF S) (f : S → ℝ) :
       (∑ x with m < f x, (π x).toReal) ≤ 1 / 2 ∧
       (∑ x with f x < m, (π x).toReal) ≤ 1 / 2 := by
   classical
-  have : Nonempty S := π.support_nonempty.nonempty
-  set A : Finset S := univ.filter fun u => 1 / 2 ≤ ∑ x with f x ≤ f u, (π x).toReal
-  obtain ⟨v_max, -, hv_max⟩ := univ.exists_max_image f univ_nonempty
-  have hA_ne : A.Nonempty := by
-    refine ⟨v_max, mem_filter.2 ⟨mem_univ _, ?_⟩⟩
-    have hall : (univ.filter fun x => f x ≤ f v_max) = univ :=
-      filter_true_of_mem fun x _ => hv_max x (mem_univ x)
-    rw [hall, sum_toReal]
-    norm_num
-  obtain ⟨v₀, hv₀A, hv₀_min⟩ := A.exists_min_image f hA_ne
-  refine ⟨f v₀, ?_, ?_⟩
-  · have hv₀W : 1 / 2 ≤ ∑ x with f x ≤ f v₀, (π x).toReal := (mem_filter.1 hv₀A).2
-    have hsplit : (∑ x with f x ≤ f v₀, (π x).toReal) +
-        (∑ x with f v₀ < f x, (π x).toReal) = 1 := by
+  obtain ⟨m, -, hlt, hle⟩ :=
+    Cslib.Probability.PMF.exists_quantile π f (δ := 1 / 2) (by norm_num) (by norm_num)
+  refine ⟨m, ?_, ?_⟩
+  · have hsplit : (∑ x with f x ≤ m, (π x).toReal) +
+        (∑ x with m < f x, (π x).toReal) = 1 := by
       simpa only [not_le, sum_toReal] using
-        sum_filter_add_sum_filter_not univ (fun x => f x ≤ f v₀) fun x => (π x).toReal
+        sum_filter_add_sum_filter_not univ (fun x => f x ≤ m) fun x => (π x).toReal
+    rw [← sum_filter] at hle
     linarith
-  · set L : Finset S := univ.filter fun x => f x < f v₀
-    rcases L.eq_empty_or_nonempty with hL | hL
-    · rw [hL, sum_empty]; norm_num
-    · obtain ⟨v₁, hv₁L, hv₁_max⟩ := L.exists_max_image f hL
-      have hv₁_lt : f v₁ < f v₀ := (mem_filter.1 hv₁L).2
-      have hv₁_notA : v₁ ∉ A := fun hmem => not_le.2 hv₁_lt (hv₀_min v₁ hmem)
-      simp only [A, mem_filter, mem_univ, true_and, not_le] at hv₁_notA
-      have hL_eq : L = univ.filter fun x => f x ≤ f v₁ := by
-        ext x
-        simp only [L, mem_filter, mem_univ, true_and]
-        exact ⟨fun hx => hv₁_max x (mem_filter.2 ⟨mem_univ x, hx⟩),
-          fun hx => lt_of_le_of_lt hx hv₁_lt⟩
-      rw [hL_eq]
-      exact hv₁_notA.le
+  · simpa only [sum_filter] using hlt
 
 private theorem sq_max_sub_max_add_sq_max_sub_max_le (a b : ℝ) :
     (max a 0 - max b 0) ^ 2 + (max (-a) 0 - max (-b) 0) ^ 2 ≤ (a - b) ^ 2 := by
@@ -494,17 +481,8 @@ private theorem IsReversible.two_mul_sum_le_sum_abs_sub [DecidableEq S] {P : Mar
               ψ x₀ * ((π x).toReal * (P x y).toReal * (if x ∈ Tᶜ ∧ y ∈ T then 1 else 0))) := by
         rw [abs_sub_peel_min hψ hT_zero hmin x y]
         ring
-      have hflow (A B : Finset S) :
-          ∑ x, ∑ y, (π x).toReal * (P x y).toReal * (if x ∈ A ∧ y ∈ B then 1 else 0) =
-            P.edgeFlow π A B := by
-        rw [edgeFlow_eq_sum]
-        rw [← sum_subset (subset_univ A) fun x _ hx =>
-          sum_eq_zero fun y _ => by simp only [hx, false_and, ↓reduceIte, mul_zero]]
-        refine sum_congr rfl fun x hx => ?_
-        rw [← sum_subset (subset_univ B) fun y _ hy => by
-          simp only [hy, and_false, ↓reduceIte, mul_zero]]
-        exact sum_congr rfl fun y hy => by simp only [hx, hy, and_self, ↓reduceIte, mul_one]
-      simp_rw [hterm, sum_add_distrib, ← mul_sum, hflow, hrev.edgeFlow_comm Tᶜ T]
+      simp_rw [hterm, sum_add_distrib, ← mul_sum, sum_mul_ite_and_eq_edgeFlow,
+        hrev.edgeFlow_comm Tᶜ T]
       ring
     rw [hpeel]
     have hcut_T : c * (∑ x ∈ T, (π x).toReal) ≤ P.edgeFlow π T Tᶜ := by
@@ -859,9 +837,8 @@ theorem IsReversible.mixingTime_lazy_le_of_conductance_pos [DecidableEq S]
     by_contra hnot
     rw [P.conductance_eq_zero_of_support_subsingleton (Set.not_nontrivial_iff.1 hnot)] at hΦ
     exact lt_irrefl 0 hΦ
-  have : Nontrivial S := hnt_supp.coe_sort |> fun _ => by
-    obtain ⟨a, _, b, _, hab⟩ := hnt_supp
-    exact ⟨⟨a, b, hab⟩⟩
+  obtain ⟨a, _, b, _, hab⟩ := hnt_supp
+  have : Nontrivial S := ⟨⟨a, b, hab⟩⟩
   have hgap_lb : P.conductance π ^ 2 / 4 ≤ P.lazy.absSpectralGap π := by
     rw [hrev.absSpectralGap_lazy hπ_nz]
     linarith [hrev.conductance_sq_div_two_le_spectralGap]
@@ -875,87 +852,6 @@ theorem IsReversible.mixingTime_lazy_le_of_conductance_pos [DecidableEq S]
   · push Not at hL
     exact ENat.natCast_le_natCast.mpr (Nat.ceil_mono (mul_le_mul_of_nonneg_right
       ((inv_anti₀ hpos_lb hgap_lb).trans_eq (inv_div _ _)) hL.le))
-
-/-! ### Stationary / reversible expander mixing lemma -/
-
-/-- **`t`-step Markov expander mixing lemma**: for any finite `π`-stationary chain and `A, B ⊆ S`,
-`|Q_{P^t}(A, B) - π(A) π(B)| ≤ λ_*^t √(π(A)(1 - π(A)) π(B)(1 - π(B)))`. -/
-theorem IsStationary.abs_edgeFlow_pow_sub_le {P : MarkovChain S} {π : PMF S}
-    (hπ : P.IsStationary π) (A B : Finset S) (t : ℕ) :
-    |(P ^ t).edgeFlow π A B - (∑ x ∈ A, (π x).toReal) * (∑ y ∈ B, (π y).toReal)| ≤
-      P.spectralContraction π ^ t *
-        Real.sqrt ((∑ x ∈ A, (π x).toReal) * (1 - ∑ x ∈ A, (π x).toReal) *
-          (∑ y ∈ B, (π y).toReal) * (1 - ∑ y ∈ B, (π y).toReal)) := by
-  classical
-  set pA := ∑ x ∈ A, (π x).toReal
-  set pB := ∑ y ∈ B, (π y).toReal
-  let f : S → ℝ := fun x => (if x ∈ A then 1 else 0) - pA
-  let g : S → ℝ := fun y => (if y ∈ B then 1 else 0) - pB
-  let q : S → ℝ := fun x => ∑ y ∈ B, ((P ^ t) x y).toReal
-  have hg_mean : ∑ y, (π y).toReal * g y = 0 := by
-    simp_rw [g, mul_sub, sum_sub_distrib, ← sum_mul, sum_toReal, one_mul, mul_ite, mul_one,
-      mul_zero, sum_ite_mem, univ_inter, pB, sub_self]
-  have hstep_g (x : S) : (P ^ t).stepOp g x = q x - pB := by
-    rw [stepOp_sub_const, stepOp_apply]
-    simp only [q, mul_ite, mul_one, mul_zero, sum_ite_mem, univ_inter]
-  have hpair : ∑ x, (π x).toReal * f x * (P ^ t).stepOp g x =
-      (P ^ t).edgeFlow π A B - pA * pB := by
-    have hstat_B : ∑ x, (π x).toReal * q x = pB := by
-      have h := (hπ.pow t).sum_mul_stepOp (fun y => if y ∈ B then (1 : ℝ) else 0)
-      simp only [stepOp_apply, mul_ite, mul_one, mul_zero, sum_ite_mem, univ_inter] at h
-      exact h
-    have hAB : ∑ x, (π x).toReal * (if x ∈ A then (1 : ℝ) else 0) * q x =
-        (P ^ t).edgeFlow π A B := by
-      rw [edgeFlow_eq_sum]
-      simp_rw [q, mul_ite, mul_one, mul_zero, ite_mul, zero_mul, sum_ite_mem, univ_inter, mul_sum]
-    have hA_sum : ∑ x, (π x).toReal * (if x ∈ A then (1 : ℝ) else 0) = pA := by
-      simp [mul_ite, pA]
-    have hexp : ∑ x, (π x).toReal * f x * (P ^ t).stepOp g x =
-        (∑ x, (π x).toReal * (if x ∈ A then (1 : ℝ) else 0) * q x) -
-          pB * (∑ x, (π x).toReal * (if x ∈ A then (1 : ℝ) else 0)) -
-          pA * (∑ x, (π x).toReal * q x) +
-          pA * pB * (∑ x, (π x).toReal) := by
-      simp_rw [f, hstep_g, mul_sum, ← sum_sub_distrib, ← sum_add_distrib]
-      exact sum_congr rfl fun _ _ => by ring
-    rw [hexp, hAB, hA_sum, hstat_B, sum_toReal]
-    ring
-  have hf_sq : ∑ x, (π x).toReal * f x ^ 2 = pA * (1 - pA) :=
-    sum_indicator_sub_mean_sq π A
-  have hg_sq : ∑ y, (π y).toReal * g y ^ 2 = pB * (1 - pB) :=
-    sum_indicator_sub_mean_sq π B
-  have hpA_nn : 0 ≤ pA := sum_nonneg fun _ _ => ENNReal.toReal_nonneg
-  have hpA_le : pA ≤ 1 :=
-    (sum_le_univ_sum_of_nonneg fun _ => ENNReal.toReal_nonneg).trans_eq (sum_toReal π)
-  have hpB_nn : 0 ≤ pB := sum_nonneg fun _ _ => ENNReal.toReal_nonneg
-  have hpB_le : pB ≤ 1 :=
-    (sum_le_univ_sum_of_nonneg fun _ => ENNReal.toReal_nonneg).trans_eq (sum_toReal π)
-  have hprod_nn : 0 ≤ pA * (1 - pA) * pB * (1 - pB) :=
-    mul_nonneg (mul_nonneg (mul_nonneg hpA_nn (sub_nonneg.2 hpA_le)) hpB_nn) (sub_nonneg.2 hpB_le)
-  refine abs_le_of_sq_le_sq ?_
-    (mul_nonneg (pow_nonneg (P.spectralContraction_nonneg π) t) (Real.sqrt_nonneg _))
-  rw [← hpair]
-  calc (∑ x, (π x).toReal * f x * (P ^ t).stepOp g x) ^ 2
-      ≤ (∑ x, (π x).toReal * f x ^ 2) *
-          (∑ x, (π x).toReal * (P ^ t).stepOp g x ^ 2) :=
-        sq_sum_mul_le π f ((P ^ t).stepOp g)
-    _ ≤ (∑ x, (π x).toReal * f x ^ 2) *
-          (P.spectralContraction π ^ (2 * t) * ∑ y, (π y).toReal * g y ^ 2) :=
-        mul_le_mul_of_nonneg_left (hπ.sum_mul_stepOp_pow_sq_le hg_mean t)
-          (sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _))
-    _ = (P.spectralContraction π ^ t * Real.sqrt (pA * (1 - pA) * pB * (1 - pB))) ^ 2 := by
-        rw [hf_sq, hg_sq, mul_pow, Real.sq_sqrt hprod_nn, pow_mul']
-        ring
-
-/-- **One-step Markov expander mixing lemma**: for any finite `π`-stationary chain (in particular
-any reversible chain via `hrev.isStationary`) and `A, B ⊆ S`,
-`|Q(A, B) - π(A) π(B)| ≤ λ_* √(π(A)(1 - π(A)) π(B)(1 - π(B)))`. -/
-theorem IsStationary.abs_edgeFlow_sub_le {P : MarkovChain S} {π : PMF S}
-    (hπ : P.IsStationary π) (A B : Finset S) :
-    |P.edgeFlow π A B - (∑ x ∈ A, (π x).toReal) * (∑ y ∈ B, (π y).toReal)| ≤
-      P.spectralContraction π *
-        Real.sqrt ((∑ x ∈ A, (π x).toReal) * (1 - ∑ x ∈ A, (π x).toReal) *
-          (∑ y ∈ B, (π y).toReal) * (1 - ∑ y ∈ B, (π y).toReal)) := by
-  simpa only [pow_one] using hπ.abs_edgeFlow_pow_sub_le A B 1
 
 /-! ### Reversible walks from symmetric edge conductances and vertex weights -/
 

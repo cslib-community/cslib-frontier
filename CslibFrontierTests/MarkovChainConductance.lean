@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Probability.MarkovChain.Conductance
 import CslibFrontier.Probability.MarkovChain.RandomWalk
-import CslibFrontier.Probability.MarkovChain.RotationMap
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -17,17 +16,16 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Tests for Reversible Markov Conductance, Lawler–Sokal Cheeger, and Expander Mixing
+# Tests for Reversible Markov Conductance and Lawler–Sokal Cheeger
 
 Concrete witnesses and model-boundary checks exercising
-`CslibFrontier.Probability.MarkovChain.Conductance` and its graph / expander bridges:
+`CslibFrontier.Probability.MarkovChain.Conductance` and its graph random-walk bridge:
 
 1. **Asymmetric weighted chain with holding self-loops (`weightedPath3` on `Fin 3`)**:
    edge weights `c(0, 1) = 1`, `c(1, 2) = 2` and vertex weights `w = (2, 4, 4)` (`W = 10`,
    stationary masses `(1 / 5, 2 / 5, 2 / 5)`). Exact conductance `Φ_* = 1 / 2` (cut ratios
-   `1 / 2`, `3 / 4`, `1 / 2`), lazy conductance `1 / 4`, Lawler–Sokal Cheeger bounds
-   `1 / 8 < 1 - √(3 / 4) ≤ γ ≤ 1`, and reversible expander mixing certifying a positive lower
-   bound on `λ_*`.
+   `1 / 2`, `3 / 4`, `1 / 2`), lazy conductance `1 / 4`, and Lawler–Sokal Cheeger bounds
+   `1 / 8 < 1 - √(3 / 4) ≤ γ ≤ 1`.
 2. **Zero-mass state boundary (`zeroMassChain` on `Fin 3`)**:
    stationary distribution `(1 / 2, 1 / 2, 0)` where state `2` has zero mass, verifying exact
    `Φ_* = 1`, `γ = 2 = 2 Φ_*` (tightness of `spectralGap_le_two_mul_conductance`), and
@@ -35,15 +33,15 @@ Concrete witnesses and model-boundary checks exercising
 3. **Point-mass boundary on a nontrivial state space**:
    `PMF.pure (0 : Fin 3)` has singleton support, so both `conductance` and `spectralGap` vanish
    even though `Fin 3` is `Nontrivial`.
-4. **Graph and regular-multigraph bridges**:
-   `spectralGap_randomWalk` and `conductance_randomWalk` for both `SimpleGraph` and `RotationMap`.
+4. **Graph random-walk bridge**:
+   concrete numerical values of `spectralGap_randomWalk` and `conductance_randomWalk` on `K₂`.
 -/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.MarkovChainConductance
 
-open Finset Cslib Cslib.RotationMap Cslib.Probability Cslib.Probability.MarkovChain
+open Finset Cslib Cslib.Probability Cslib.Probability.MarkovChain
 open scoped BigOperators ENNReal
 
 /-! ### 1. Asymmetric weighted 3-state chain with holding self-loops -/
@@ -171,25 +169,6 @@ example :
   refine ⟨hΦ, hlazy, by linarith, ?_, by linarith⟩
   convert hstr using 2
   norm_num
-
-/-- Reversible expander mixing on `weightedPath3` between disjoint non-adjacent singletons `{0}`
-and `{2}`: `Q({0}, {2}) = 0` while `π({0}) π({2}) = 2 / 25`, certifying a concrete lower bound on
-`spectralContraction`. -/
-example :
-    2 / 25 ≤ weightedPath3.spectralContraction weightedPath3Stat * Real.sqrt (24 / 625) := by
-  have hmix := isReversible_weightedPath3.isStationary.abs_edgeFlow_sub_le ({0} : Finset (Fin 3))
-    ({2} : Finset (Fin 3))
-  have hflow0 : weightedPath3.edgeFlow weightedPath3Stat {0} {2} = 0 := by
-    rw [weightedPath3, weightedPath3Stat,
-      edgeFlow_ofSymmetricWeights_of_disjoint _ _ _ _ _ (by decide), path3_total_eq,
-      sum_singleton, sum_singleton]
-    norm_num [path3Edge]
-  rw [hflow0, sum_singleton, sum_singleton, weightedPath3Stat_toReal.1,
-    weightedPath3Stat_toReal.2.2] at hmix
-  have habs : |(0 : ℝ) - (1 / 5) * (2 / 5)| = 2 / 25 := by norm_num
-  have hrad : (1 / 5 : ℝ) * (1 - 1 / 5) * (2 / 5) * (1 - 2 / 5) = 24 / 625 := by norm_num
-  rw [habs, hrad] at hmix
-  exact hmix
 
 /-! ### 2. Zero-mass isolated-state boundary (`π = (1 / 2, 1 / 2, 0)`) -/
 
@@ -337,7 +316,7 @@ example (P : MarkovChain (Fin 3)) :
   exact ⟨P.conductance_eq_zero_of_support_subsingleton hsub,
     P.spectralGap_eq_zero_of_support_subsingleton hsub⟩
 
-/-! ### 4. Graph and regular-multigraph bridge checks -/
+/-! ### 4. Graph random-walk bridge check -/
 
 private theorem top_bool_ne_bot : (⊤ : SimpleGraph Bool) ≠ ⊥ := top_ne_bot
 
@@ -357,15 +336,5 @@ example :
           (⊤ : SimpleGraph Bool).vol T ≤ #((⊤ : SimpleGraph Bool).interedges T Tᶜ) := by decide
     simpa using (by exact_mod_cast hcheck S hpos h2 :
       ((⊤ : SimpleGraph Bool).vol S : ℝ) ≤ #((⊤ : SimpleGraph Bool).interedges S Sᶜ))
-
-private def flipRot : RotationMap Bool Unit :=
-  ofInvolutive (!·) Bool.not_not
-
-example :
-    flipRot.randomWalk.spectralGap (PMF.uniformOfFintype Bool) = 1 - flipRot.secondEigenvalue ∧
-      flipRot.randomWalk.conductance (PMF.uniformOfFintype Bool) = flipRot.edgeExpansion := by
-  refine ⟨flipRot.spectralGap_randomWalk, ?_⟩
-  rw [flipRot.conductance_randomWalk]
-  simp
 
 end CslibFrontierTests.MarkovChainConductance

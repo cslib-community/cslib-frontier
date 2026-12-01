@@ -1213,6 +1213,16 @@ theorem exists_card_sweep_cut_le {f : V → ℝ} (horth : ∑ v, f v = 0) (hne :
     refine ⟨card_pos.1 (by exact_mod_cast (div_pos_iff_of_pos_right hcard_pos).1 h1), ?_⟩
     rw [div_le_div_iff₀ hcard_pos zero_lt_two] at h2
     exact_mod_cast (by linarith : (2 * #S : ℝ) ≤ Fintype.card V)
+  have hstrip {π : PMF V} (hπ_nz : ∀ v, π v ≠ 0) {S : Finset V}
+      (hthresh : (∃ t : ℝ, S = univ.filter fun v => π v ≠ 0 ∧ t ≤ f v) ∨
+        ∃ t : ℝ, S = univ.filter fun v => π v ≠ 0 ∧ f v ≤ t) :
+      (∃ t : ℝ, S = univ.filter fun v => t ≤ f v) ∨
+        ∃ t : ℝ, S = univ.filter fun v => f v ≤ t := by
+    rcases hthresh with ⟨t, rfl⟩ | ⟨t, rfl⟩
+    · exact Or.inl ⟨t, by ext v; simp only [mem_filter, mem_univ, true_and, hπ_nz, ne_eq,
+        not_false_eq_true]⟩
+    · exact Or.inr ⟨t, by ext v; simp only [mem_filter, mem_univ, true_and, hπ_nz, ne_eq,
+        not_false_eq_true]⟩
   rcases Nat.eq_zero_or_pos G.maxDegree with hΔ0 | hΔ
   · let π := PMF.uniformOfFintype V
     have hπ_val : ∀ v : V, (π v).toReal = (Fintype.card V : ℝ)⁻¹ := fun v => by
@@ -1232,12 +1242,7 @@ theorem exists_card_sweep_cut_le {f : V → ℝ} (horth : ∑ v, f v = 0) (hne :
       have := G.degree_pos_of_adj hadj
       have := G.degree_le_maxDegree u
       omega
-    refine ⟨S, ?_, hS_ne, hS_2, by simp [hinter0, hΔ0]⟩
-    rcases hthresh with ⟨t, rfl⟩ | ⟨t, rfl⟩
-    · exact Or.inl ⟨t, by ext v; simp only [mem_filter, mem_univ, true_and, hπ_nz, ne_eq,
-        not_false_eq_true]⟩
-    · exact Or.inr ⟨t, by ext v; simp only [mem_filter, mem_univ, true_and, hπ_nz, ne_eq,
-        not_false_eq_true]⟩
+    exact ⟨S, hstrip hπ_nz hthresh, hS_ne, hS_2, by simp [hinter0, hΔ0]⟩
   · have hΔ_pos : (0 : ℝ) < G.maxDegree := Nat.cast_pos.2 hΔ
     obtain ⟨P, π, hrev, hπ_nz, hmass, hcut, hlin, hsq, hray⟩ := G.maxDegreeWalk_identities hΔ
     obtain ⟨S, hthresh, hS_pos, hS_half, -, h2⟩ := hrev.exists_sweep_cut_le
@@ -1254,12 +1259,7 @@ theorem exists_card_sweep_cut_le {f : V → ℝ} (horth : ∑ v, f v = 0) (hne :
         2 * G.maxDegree * ((f ⬝ᵥ (G.lapMatrix ℝ *ᵥ f)) / (f ⬝ᵥ f)) := by
       refine hsq_le.trans_eq ?_
       field_simp [hΔ_pos.ne']
-    refine ⟨S, ?_, hS_ne, hS_2, hc_bound⟩
-    rcases hthresh with ⟨t, rfl⟩ | ⟨t, rfl⟩
-    · exact Or.inl ⟨t, by ext v; simp only [mem_filter, mem_univ, true_and, hπ_nz, ne_eq,
-        not_false_eq_true]⟩
-    · exact Or.inr ⟨t, by ext v; simp only [mem_filter, mem_univ, true_and, hπ_nz, ne_eq,
-        not_false_eq_true]⟩
+    exact ⟨S, hstrip hπ_nz hthresh, hS_ne, hS_2, hc_bound⟩
 
 /-- **Combinatorial Cheeger lower bound (product form)** ([Chung1997], §2.5, p. 35;
 [AlonMilman1985]): `(h'_G)² ≤ 2 Δ λ'_1` for every finite simple graph `G`. -/
