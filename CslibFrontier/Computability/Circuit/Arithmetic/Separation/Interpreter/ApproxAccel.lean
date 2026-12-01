@@ -12,11 +12,6 @@ public import CslibFrontier.Foundations.RingTheory.MvPolynomial.Line
 public import CslibFrontier.Foundations.RingTheory.LaurentPolynomial.OrderSpan
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.AccProg
 import Mathlib.Algebra.MvPolynomial.CommRing
-import Mathlib.Algebra.Polynomial.Laurent
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # The parts of low degree of an approximated polynomial

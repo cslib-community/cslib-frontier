@@ -15,12 +15,7 @@ public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Forall2
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import Mathlib.Tactic.Continuity
-import Std.Tactic.BVDecide.Normalize.Bool
 
 /-!
 # Back to equality
@@ -83,7 +78,7 @@ structure RelX (κ : List Bool → E) (S : Set (List Bool)) (c : ℕ) (r : Run A
   cost : r.cost ≤ c
 
 omit [Algebra A E] in
-theorem RelX.mono {κ : List Bool → E} {S : Set (List Bool)} {c d : ℕ} {r : Run A}
+private theorem RelX.mono {κ : List Bool → E} {S : Set (List Bool)} {c d : ℕ} {r : Run A}
     {q : ExtractTerm E}
     (h : RelX κ S c r q) (hd : c ≤ d) : RelX κ S d r q :=
   ⟨h.th, h.out, h.bill, h.names, h.cost.trans hd⟩

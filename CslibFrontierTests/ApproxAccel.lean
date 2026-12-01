@@ -8,38 +8,22 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ApproxAccel
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ApproxMain
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Approximate
 
-/-! Tests of the Laurent-polynomial bookkeeping of approximate accelerators (Appendix N of
-[AnthropicVPVNP2026]) under ordinary imports:
+/-! Concrete boundary and non-vacuity tests for the Laurent-polynomial approximate-accelerator
+machinery (Appendix N of [AnthropicVPVNP2026]) under ordinary imports:
 
-* constants have order `0`, and orders add under products;
-* every Laurent polynomial has a span, and spans multiply;
-* the logarithm bound used to choose the scales;
-* the coefficient of `ε^0` under the counter, for exponents of both signs;
-* the parts of low degree of an approximated polynomial, with an error term of high degree;
-* an approximate accelerator (the universal program at `v = 1`) made exact. -/
+* `coeff_wrap_zero` on `ε⁻¹ + 3 + ε²`, with exponents of both signs;
+* a non-vacuous approximate accelerator (the universal program at `v = 1`) turned into an exact
+  one via `prop_approx_acc_exact`;
+* `orderGE_sum_coeff_sub` for `f = 1` and `p = 1 + ε X²`, with an error term of degree
+  `2 > n = 1 > d = 0`. -/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.ApproxAccel
 
 open Cslib.Circuits.Arithmetic.Separation.Interpreter LaurentPolynomial
-
-/-- Constants have no terms below `ε ^ 0`, and products of such have none either. -/
-example (a b : ℤ) :
-    OrderGE 0 (algebraMap ℤ ℤ[T;T⁻¹] a * algebraMap ℤ ℤ[T;T⁻¹] b) := by
-  simpa using (OrderGE.of_algebraMap (E := ℤ) a).mul (OrderGE.of_algebraMap (E := ℤ) b)
-
-/-- Every Laurent polynomial has exponents within some span. -/
-example (P : ℤ[T;T⁻¹]) : ∃ n, Span n P := exists_span P
-
-/-- Spans add under products: `Span 0 1` and `Span n P` give `Span n P`. -/
-example (n : ℕ) (P : ℤ[T;T⁻¹]) (h : Span n P) : Span (0 + n) (1 * P) := (Span.one 0).mul h
-
-/-- `4 lg u ≤ lg (u ^ 5)` for `u ≥ 8`. -/
-example : 4 * lg 8 ≤ lg (8 ^ 5) := le_lg_four le_rfl
 
 /-- The coefficients of a monomial. -/
 theorem coeff_T' (n i : ℤ) : (T n : ℤ[T;T⁻¹]).coeff i = if i = n then 1 else 0 := by

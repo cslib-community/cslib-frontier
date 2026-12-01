@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.Laurent
-import Mathlib.Algebra.Order.Star.Int
 import Mathlib.Data.Int.Interval
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -156,6 +154,13 @@ theorem Span.add {n : ℕ} {P Q : E[T;T⁻¹]} (h : Span n P) (h' : Span n Q) : 
   by_cases h1 : P.coeff i = 0
   · exact h' i (by simpa [h1] using hi)
   · exact h i h1
+
+theorem Span.list_sum {n : ℕ} {l : List E[T;T⁻¹]} (h : ∀ P ∈ l, Span n P) : Span n l.sum := by
+  induction l with
+  | nil => simpa using Span.zero n
+  | cons P l ih =>
+    rw [List.sum_cons]
+    exact (h P List.mem_cons_self).add (ih fun Q hQ => h Q (List.mem_cons_of_mem _ hQ))
 
 theorem Span.mul {n m : ℕ} {P Q : E[T;T⁻¹]} (h : Span n P) (h' : Span m Q) : Span (n + m)
     (P * Q) := by

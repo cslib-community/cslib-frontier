@@ -9,12 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ApproxExtract
-import Mathlib.Algebra.Order.Ring.Star
-import CslibFrontier.Foundations.Data.List.Forall2
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.AccSize
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!

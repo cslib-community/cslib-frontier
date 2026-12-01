@@ -11,11 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Scale
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ApproxBack
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Next
-import Mathlib.Algebra.Order.Ring.Star
-import Mathlib.Algebra.Polynomial.Laurent
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -46,10 +41,17 @@ public section
 namespace Cslib.Circuits.Arithmetic.Separation.Interpreter
 
 open Cslib.BitString (lsbValue)
-open Cslib.Circuits.Arithmetic.Separation.Interpreter
 open Cslib.Circuits.Arithmetic.Separation.Interpreter.Tree LaurentPolynomial
 
 variable {A : Type} [CommRing A] {θ : List Bool → A} {E : Type} [CommRing E] [Algebra A E]
+
+private theorem list_sum_map_sub {α G : Type*} [AddCommGroup G] (l : List α) (a b : α → G) :
+    (l.map fun x => a x - b x).sum = (l.map a).sum - (l.map b).sum := by
+  induction l with
+  | nil => simp
+  | cons x l ih =>
+    simp only [List.map_cons, List.sum_cons, ih]
+    rw [add_sub_add_comm]
 
 /-- **Paper: proof of Proposition N.4, one round.** So the new value lies in ∑_e λ^e(pv(z_e) + ε^r
 E[ε]) ⊆ (value of p) + εE[ε] ⊆ pv(z) + εE[ε]: the new program guesses e, cuts z_e, and lets the
@@ -85,18 +87,11 @@ private theorem prop_approx_acc_round {H u v : ℕ} {K' : KT E[T;T⁻¹]} {B' : 
     subst hK2
     exact ⟨KT.lk_map (f : E[T;T⁻¹] →+* E[T;T⁻¹]) K' q,
       (KT.inB_map f _ K' q).2 (hq.mono (Nat.add_le_add_right (le_max_right _ _) _))⟩
-  have hqs : ∀ q ∈ (K.expand B).budg J,
-      q.1.ht ≤ K.ht + B + J + 1 ∧ q.1.nds ≤ (K.expand B).nds * (J + 1) := by
-    intro q hq
-    have h1 := KT.ht_budg hq
-    have h2 := KT.ht_expand B K
-    exact ⟨by omega, KT.nds_budg hq⟩
   have hsz : ∀ z : Tree, z.size ≤ v ^ (H - 32) → ∀ q ∈ (K.expand B).budg J,
       (zq p z q.1).size ≤ s := by
     intro z hz q hq
-    have h1 := Bt.size_enc q.1
-    have h2 := (hqs q hq).2
-    simp only [zq, Tree.size]
+    have := size_zq_le p z q.1
+    have := (budg_expand_bounds hq).2
     omega
   have inner : ∀ z : Tree, z.size ≤ v ^ (H - 32) → ∀ q ∈ (K.expand B).budg J,
       Hl θ (Fm.ofTree G) (zq p z q.1) ∧ ∀ r ∈ evl θ (Fm.ofTree G) (zq p z q.1),
@@ -151,7 +146,7 @@ private theorem prop_approx_acc_round {H u v : ℕ} {K' : KT E[T;T⁻¹]} {B' : 
     have diff : ∀ q ∈ L, OrderGE 1 (S1 q - S2 q) := by
       intro q hq
       rw [hL] at hq
-      obtain ⟨q1, q2⟩ := hqs q hq
+      obtain ⟨q1, q2⟩ := budg_expand_bounds hq
       have pl : Plain θ τ' (zq p z q.1) :=
           Plain.of_le (hze q hq).1 ((Nat.add_le_add_right (Nat.add_le_add_right
         (Nat.mul_le_mul_right _
@@ -163,17 +158,10 @@ private theorem prop_approx_acc_round {H u v : ℕ} {K' : KT E[T;T⁻¹]} {B' : 
       simp only
       rw [v2, ← mul_sub, map_list_sum, List.map_map, sumF]
       refine ((hn q hq).orderGE.mul (s := ((n : ℤ) + 1)) ?_).mono (by omega)
-      have e : ∀ (l : List (Run A)) (a b : Run A → E[T;T⁻¹]),
-          (∀ r ∈ l, OrderGE ((n : ℤ) + 1) (a r - b r)) → OrderGE ((n : ℤ) + 1)
-              ((l.map a).sum - (l.map b).sum) := by
-        intro l a b hab
-        induction l with
-        | nil => simpa using OrderGE.zero _
-        | cons x l ih =>
-          simp only [List.map_cons, List.sum_cons]
-          rw [add_sub_add_comm]
-          exact (hab x List.mem_cons_self).add (ih fun r hr' => hab r (List.mem_cons_of_mem _ hr'))
-      refine e _ _ _ fun r hr' => ?_
+      rw [← list_sum_map_sub]
+      refine OrderGE.list_sum fun P hP => ?_
+      rw [List.mem_map] at hP
+      obtain ⟨r, hr', rfl⟩ := hP
       obtain ⟨a1, a2, a3, a4⟩ := (hG.list _ (hsz z hz q hq)).2 r hr'
       have h1 := OrderGE.prod_sub (E := E) (r := 1) zero_le_one r.out.toList
         (fun y => val K'.lk (evl θ (Fm.ofTree D) y)) (pv θ) fun y hy => hD.val y (a4 y hy)
@@ -186,13 +174,7 @@ private theorem prop_approx_acc_round {H u v : ℕ} {K' : KT E[T;T⁻¹]} {B' : 
       exact h3.mono (by omega)
     have e : (L.map S1).sum - algebraMap A E[T;T⁻¹] (pv θ z) =
         (L.map fun q => S1 q - S2 q).sum + ((L.map S2).sum - algebraMap A E[T;T⁻¹] (pv θ z)) := by
-      have : ∀ l : List (Bt × E[T;T⁻¹]),
-          (l.map fun q => S1 q - S2 q).sum = (l.map S1).sum - (l.map S2).sum := by
-        intro l
-        induction l with
-        | nil => simp
-        | cons x l ih => simp only [List.map_cons, List.sum_cons, ih]; ring
-      rw [this]
+      rw [list_sum_map_sub]
       ring
     rw [e]
     refine (OrderGE.list_sum ?_).add hval
@@ -426,7 +408,6 @@ theorem prop_approx_acc_next {h : ℕ} (hh : 17 ≤ h) {u α : ℕ} (hα : 5 ≤
   have hu4 : 2000 ≤ u := by omega
   have hUF : UF.code.size ≤ u := by rw [← hsU]; omega
   have hu1 : 1 ≤ u := by omega
-  have pu : ∀ a, u ^ (a + 1) = u * u ^ a := fun a => by rw [pow_succ]; ring
   have pbig := (scale_bounds hu4).1
   have hαX : 2 * α + 2 ≤ X := by
     have : (2 * α + 2) * 1 ≤ (2 * α + 2) * (J + 1) := Nat.mul_le_mul_left _ (by omega)
@@ -441,20 +422,8 @@ theorem prop_approx_acc_next {h : ℕ} (hh : 17 ≤ h) {u α : ℕ} (hα : 5 ≤
   have e16 : 16 * h * α = 16 * (h * α) := by ring
   have e4 : 4 * h * α = 4 * (h * α) := by ring
   have e17 : 16 * h * (2 * α) = 32 * (h * α) := by ring
-  have hsize : ∀ n ≤ 2 * α + 1, u + n * (u ^ (h * α + 2) + u ^ (16 * h + 1)) ≤ u ^ (4 * h * α) := by
-    intro n hn
-    obtain ⟨a, ha⟩ : ∃ a, 4 * h * α = a + 1 := ⟨4 * h * α - 1, by omega⟩
-    have t1 : n * (u ^ (h * α + 2) + u ^ (16 * h + 1)) ≤ u * (u ^ (h * α + 2) + u ^ (16 * h + 1)) :=
-      Nat.mul_le_mul_right _ (by omega)
-    have t2 : u * (u ^ (h * α + 2) + u ^ (16 * h + 1)) = u ^ (h * α + 3) + u ^ (16 * h + 2) := by
-      rw [mul_add, ← pu, ← pu]
-    have t3 : u ^ (h * α + 3) ≤ u ^ a := pow_le_pow_right₀ hu1 (by omega)
-    have t4 : u ^ (16 * h + 2) ≤ u ^ a := pow_le_pow_right₀ hu1 (by omega)
-    have t5 : u ^ 1 ≤ u ^ a := pow_le_pow_right₀ hu1 (by omega)
-    have t6 := pbig a
-    rw [pow_one] at t5
-    rw [ha]
-    omega
+  have hsize : ∀ n ≤ 2 * α + 1, u + n * (u ^ (h * α + 2) + u ^ (16 * h + 1)) ≤ u ^ (4 * h * α) :=
+    fun _ hn => round_size_le hh hα hu4 (by omega)
   have hnds : ∀ n ≤ 2 * α + 1, n * (K'.nds + 1) + 1 ≤ K'.nds * (4 * α + 5) := by
     intro n hn
     have h1 := KT.nds_pos K'
@@ -563,32 +532,23 @@ theorem prop_approx_acc_exact {H v t t' : ℕ} {K : KT E[T;T⁻¹]} {B : ℕ} {D
     omega
   obtain ⟨K', hK'⟩ : ∃ K', K' = coefK J m K₂ := ⟨_, rfl⟩
   obtain ⟨g, hg⟩ : ∃ g, g = xF J m W K₂ [] := ⟨_, rfl⟩
+  have key : ∀ z : Tree, z.size ≤ v ^ (H - 32) → KV θ K'.lk {p | K'.InB 1 p} (extF D g) z
+      ((xL J m W K₂).map fun q => q.coef * ((if lsbValue q.digits = 0 then 1 else 0) *
+        algebraMap A E
+            ((evl θ (Fm.ofTree D) z).map fun r => if ok q.budget r.bill =
+                true then r.th else 0).sum)).sum t' := by
+    intro z hz
+    obtain ⟨hD1, hD2⟩ := hD.run z hz
+    obtain ⟨lx, ex, rx⟩ := xF_ev (θ := θ) (κ := K'.lk) (S := {p | K'.InB 1 p}) (J := J) (m := m)
+        (W := W) z K₂ []
+      fun p hp => by subst hK'; exact ⟨rfl, hp⟩
+    rw [← hg] at ex
+    refine (extF_kv ex rx hD1.ev (fun r hr => (hD2 r hr).1) (H := K.ht + B + J + 1)
+        (n := K₂.nds * (J + 1))
+      fun q hq => ⟨(bt_xL q hq).1.trans (by omega), (bt_xL q hq).2, length_xL q hq⟩).mono ?_
+    omega
   refine ⟨K', (extF D g).code, ⟨?_, ?_⟩, hK' ▸ nds_coefK J m K₂,
     hK' ▸ (ht_coefK J m K₂).trans (by omega), ?_⟩
-  rotate_left 2
-  · have h1 := size_xF J m W K₂ []
-    rw [← hg, List.length_nil] at h1
-    have h2 : K₂.nds * (2 ^ (J + m) * (4 * (0 + K₂.ht) + 8 * (J + m + W) + xcst + 31)) ≤
-        K₂.nds * (2 ^ (J + m) * (8 * (K.ht + B + J + m + W) + xcst + 31)) :=
-      Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (by omega))
-    have h3 := size_extF D g
-    omega
-  all_goals
-    have key : ∀ z : Tree, z.size ≤ v ^ (H - 32) → KV θ K'.lk {p | K'.InB 1 p} (extF D g) z
-        ((xL J m W K₂).map fun q => q.coef * ((if lsbValue q.digits = 0 then 1 else 0) *
-          algebraMap A E
-              ((evl θ (Fm.ofTree D) z).map fun r => if ok q.budget r.bill =
-                  true then r.th else 0).sum)).sum t' := by
-      intro z hz
-      obtain ⟨hD1, hD2⟩ := hD.run z hz
-      obtain ⟨lx, ex, rx⟩ := xF_ev (θ := θ) (κ := K'.lk) (S := {p | K'.InB 1 p}) (J := J) (m := m)
-          (W := W) z K₂ []
-        fun p hp => by subst hK'; exact ⟨rfl, hp⟩
-      rw [← hg] at ex
-      refine (extF_kv ex rx hD1.ev (fun r hr => (hD2 r hr).1) (H := K.ht + B + J + 1)
-          (n := K₂.nds * (J + 1))
-        fun q hq => ⟨(bt_xL q hq).1.trans (by omega), (bt_xL q hq).2, length_xL q hq⟩).mono ?_
-      omega
   · intro z hz
     rw [Fm.ofTree_code]
     exact ⟨(key z hz).hl, fun r hr => (key z hz).evl.1 r hr⟩
@@ -653,23 +613,25 @@ theorem prop_approx_acc_exact {H v t t' : ℕ} {K : KT E[T;T⁻¹]} {B : ℕ} {D
     have hspan : Span (K₂.nds * 2 ^ J * (2 ^ B * M))
         (Cslib.Circuits.Arithmetic.Separation.Interpreter.val K.lk l) := by
       rw [hbud]
-      have hq : ∀ q ∈ K₂.budg J, Span (K₂.nds * 2 ^ J * (2 ^ B * M)) q.2 := by
+      refine Span.list_sum fun P hP => ?_
+      rw [List.mem_map] at hP
+      obtain ⟨q, hq, rfl⟩ := hP
+      have hq' : Span (K₂.nds * 2 ^ J * (2 ^ B * M)) q.2 := by
         subst hK₂
-        exact fun q hq => span_expand_budg hM hq
-      revert hq
-      generalize K₂.budg J = L
-      intro hq
-      induction L with
-      | nil => simpa using Span.zero _
-      | cons q L ih =>
-        rw [List.map_cons, List.sum_cons]
-        refine Span.add ?_ (ih fun x hx => hq x (List.mem_cons_of_mem _ hx))
-        simpa using (hq q List.mem_cons_self).mul (Span.of_algebraMap (E := E) (s q.1) 0)
+        exact span_expand_budg hM hq
+      simpa using hq'.mul (Span.of_algebraMap (E := E) (s q.1) 0)
     rw [coeff_wrap_zero hspan hW]
     have := hv 0 zero_lt_one
     simp only
         [AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply, sub_eq_zero, coeff_algebraMap, ite_true]
             at this
     exact this
+  · have h1 := size_xF J m W K₂ []
+    rw [← hg, List.length_nil] at h1
+    have h2 : K₂.nds * (2 ^ (J + m) * (4 * (0 + K₂.ht) + 8 * (J + m + W) + xcst + 31)) ≤
+        K₂.nds * (2 ^ (J + m) * (8 * (K.ht + B + J + m + W) + xcst + 31)) :=
+      Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (by omega))
+    have h3 := size_extF D g
+    omega
 
 end Cslib.Circuits.Arithmetic.Separation.Interpreter

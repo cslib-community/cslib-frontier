@@ -13,10 +13,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpre
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.NamedValue
 import CslibFrontier.Foundations.Data.List.Forall2
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Scale
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # One round for approximate accelerators
