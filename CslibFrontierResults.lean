@@ -16,6 +16,7 @@ import CslibFrontierResults.Entries.DictionaryLowerBound
 import CslibFrontierResults.Entries.VeriPBSubgraphIso
 import CslibFrontierResults.Entries.SergeevAdditiveMultiplicative
 import CslibFrontierResults.Entries.RangeAvoidance
+import CslibFrontierResults.Entries.HennieStearns
 import CslibFrontierResults.Entries.Frugality
 import CslibFrontierResults.Entries.BoundedSimultaneousMessages
 import CslibFrontierResults.Entries.HadamardRigidity
@@ -108,6 +109,7 @@ import CslibFrontierResults.Entries.NetworkContagion
 import CslibFrontierResults.Entries.BanditRegret
 import CslibFrontierResults.Entries.NetworkUtilityMax
 import CslibFrontierResults.Entries.SamplableNotComputable
+import CslibFrontierResults.Entries.MarkovChainConductance
 import CslibFrontierResults.Entries.DHKEM
 import CslibFrontierResults.Entries.ACC0Simulation
 import CslibFrontierResults.Entries.SecondSmallest
@@ -143,6 +145,7 @@ import CslibFrontierResults.Entries.ExtensiveSequenceLP
 import CslibFrontierResults.Entries.BranchAndBound
 import CslibFrontierResults.Entries.DigitalGoods
 import CslibFrontierResults.Entries.DistributedConcurrentObjects
+import CslibFrontierResults.Entries.QuantumRaz
 import CslibFrontierResults.Entries.DDNNFNegation
 import CslibFrontierResults.Entries.MatrixRigidity
 import CslibFrontierResults.Entries.CeqPRobustness

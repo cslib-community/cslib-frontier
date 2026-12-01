@@ -144,7 +144,7 @@ theorem realizeInfinitary_iff_of_isPebbleBackAndForth {M N : Type*} [L.Structure
     {φ : FiniteVariable.InfinitaryFormula.{w, u, v} L k} (hφ : φ.freeVars = ∅) :
     RealizeInfinitary (M := M) φ ↔ RealizeInfinitary (M := N) φ := by
   rw [realizeInfinitary_iff_realize hφ a, realizeInfinitary_iff_realize hφ b]
-  exact hInv.realize_infinitaryFormula_iff hab (by rw [hφ])
+  exact hInv.realize_infinitaryGenFormula_iff hab (by rw [hφ])
 
 /-- **Measure-independent infinitary transfer (probability `1`).** If a finite set `T₀` of
 first-order sentences holds with probability tending to `1` under `μ n`, and every nonempty finite
@@ -355,8 +355,8 @@ theorem isPebbleBackAndForth_of_satisfies_extensionAxiom_lt {V W : Type*}
       (PartialIsoOn Language.graph (M := V) (N := W) (k := k)) := by
   let _ := G.structure
   let _ := H.structure
-  refine ⟨fun h => h, fun h i c => forth_partialIsoOn_of_satisfies_extensionAxiom_lt G H hH h i c,
-    fun h i d => ?_⟩
+  refine ⟨fun h => h, fun h i =>
+    ⟨fun c => forth_partialIsoOn_of_satisfies_extensionAxiom_lt G H hH h i c, fun d => ?_⟩⟩
   obtain ⟨c, hc⟩ := forth_partialIsoOn_of_satisfies_extensionAxiom_lt H G hG h.symm i d
   exact ⟨c, hc.symm⟩
 
@@ -637,7 +637,8 @@ theorem isPebbleBackAndForth_of_hasExtension_lt {M N : Type*} [L.Structure M] [L
     {k : ℕ} (hM : ∀ m < k, ∀ p : NewAtom L m → Bool, HasExtension M p)
     (hN : ∀ m < k, ∀ p : NewAtom L m → Bool, HasExtension N p) :
     IsPebbleBackAndForth L (PartialIsoOn L (M := M) (N := N) (k := k)) := by
-  refine ⟨fun h => h, fun h i c => forth_partialIsoOn_of_hasExtension_lt hN h i c, fun h i d => ?_⟩
+  refine ⟨fun h => h, fun h i =>
+    ⟨fun c => forth_partialIsoOn_of_hasExtension_lt hN h i c, fun d => ?_⟩⟩
   obtain ⟨c, hc⟩ := forth_partialIsoOn_of_hasExtension_lt hM h.symm i d
   exact ⟨c, hc.symm⟩
 

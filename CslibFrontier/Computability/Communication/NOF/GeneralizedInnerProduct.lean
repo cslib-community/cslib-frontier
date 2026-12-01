@@ -206,7 +206,7 @@ theorem PublicCoin.pow_le_of_ecomplexityFun_gip_le [Nonempty ι] {n c : ℕ} {γ
     (2 * γ) ^ (2 ^ Fintype.card ι) ≤
       2 ^ (c * 2 ^ Fintype.card ι) * (1 - 2 / 2 ^ Fintype.card ι) ^ n := by
   classical
-  have hd := PublicCoin.two_mul_le_two_pow_mul_discrepancy h
+  have hd := ViewProtocol.PublicCoin.two_mul_le_two_pow_mul_discrepancy h
     (PMF.uniformOfFintype (ι → BitString n))
   calc (2 * γ) ^ (2 ^ Fintype.card ι)
       ≤ (2 ^ c * discrepancy (PMF.uniformOfFintype (ι → BitString n)) gip) ^
@@ -245,7 +245,7 @@ theorem Protocol.two_mul_le_four_pow_mul_of_ecomplexityFun_gip_le [Nonempty ι] 
     2 * n ≤ 4 ^ Fintype.card ι * c := by
   classical
   exact two_mul_le_four_pow_mul_of_cube_discrepancy Fintype.card_ne_zero
-    (Protocol.one_le_two_pow_mul_discrepancy_of_ecomplexityFun_le h
+    (ViewProtocol.one_le_two_pow_mul_discrepancy_of_ecomplexityFun_le h
       (PMF.uniformOfFintype (ι → BitString n)))
     (discrepancy_gip_pow_le n)
 

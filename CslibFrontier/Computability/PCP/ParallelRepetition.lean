@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.PCP.ParallelRepetition.Embedding
 public import CslibFrontier.Computability.PCP.ParallelRepetition.Factorization
 public import CslibFrontier.Computability.PCP.ParallelRepetition.Recursion
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-import CslibFrontier.Probability.PMF.Event
 
 /-!
 # The parallel repetition theorem
@@ -157,39 +156,8 @@ theorem exists_winProbOn_insert_le (hCu : C ≠ univ) :
   classical
   have := Fintype.ofFinite X
   have := Fintype.ofFinite Y
-  have hne : Cᶜ.Nonempty := (Finset.compl_ne_univ_iff_nonempty Cᶜ).mp (by rwa [compl_compl])
-  rcases (G.winProbOn_nonneg ha hb C).eq_or_lt with hp | hp
-  · obtain ⟨j, hj⟩ := hne
-    refine ⟨j, Finset.mem_compl.mp hj, ?_⟩
-    rw [← hp, zero_mul]
-    exact hp ▸ G.winProbOn_anti ha hb (Finset.subset_insert j C)
-  -- With positive probability, `W_C` contains a possible question tuple.
-  have hC : ∃ q ∈ G.winsOn ha hb C, q ∈ (G.pow n).questions.support :=
-    (Cslib.Probability.PMF.toOuterMeasure_toReal_pos_iff _ _).mp hp
-  obtain ⟨ε, hemb, hsum⟩ := G.exists_isEmbeddable_filter_questions ha hb hC
-  set Z := #C * Real.log (Fintype.card A * Fintype.card B) + Real.log (1 / G.winProbOn ha hb C)
-  -- The number of free coordinates is `n - #C > 0`.
-  have hcompl : (#Cᶜ : ℝ) = n - #C := by
-    rw [Finset.card_compl, Fintype.card_fin,
-      Nat.cast_sub (by simpa using Finset.card_le_univ C)]
-  have hk : (0 : ℝ) < #Cᶜ := by exact_mod_cast Finset.card_pos.mpr hne
-  have hcard : Fintype.card {i // i ∉ C} = #Cᶜ := by
-    simp only [← Finset.mem_compl, Fintype.card_coe]
-  have hfree : (univ : Finset {i // i ∉ C}).Nonempty :=
-    Finset.univ_nonempty_iff.2 (Fintype.card_pos_iff.1 (hcard ▸ Finset.card_pos.mpr hne))
-  -- Averaging: some free coordinate has at most the average error.
-  have hsqrt : #Cᶜ * Real.sqrt (Z / #Cᶜ) = Real.sqrt (#Cᶜ * Z) := by
-    rw [← Real.sqrt_sq hk.le, ← Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq hk.le]
-    congr 1
-    field_simp
-  obtain ⟨j, -, hj⟩ := Finset.exists_le_of_sum_le hfree (f := ε)
-    (g := fun _ => 27 / Real.sqrt 2 * Real.sqrt (Z / #Cᶜ)) (by
-      rw [Finset.sum_const, Finset.card_univ, hcard, nsmul_eq_mul]
-      calc _ ≤ _ := hsum
-        _ = _ := by rw [← hsqrt]; ring)
-  refine ⟨j, j.property, ?_⟩
-  rw [← hcompl]
-  exact G.winProbOn_insert_le ha hb C j hC ((hemb j).mono hj)
+  exact exists_winProbOn_insert_le_of_sum_embeddable hCu (27 / Real.sqrt 2) _
+    (G.exists_isEmbeddable_filter_questions ha hb)
 
 end Step
 
@@ -233,54 +201,21 @@ theorem winProb_pow_le (hAB : 2 ≤ Fintype.card A * Fintype.card B) {n : ℕ}
     rw [div_le_iff₀ (by positivity)]
     nlinarith [Real.sq_sqrt (show (0 : ℝ) ≤ 2 by norm_num), Real.sqrt_nonneg 2]
   set L := Real.logb 2 (Fintype.card A * Fintype.card B)
-  -- One step of the greedy choice: add a coordinate given by Lemma 6.5.
-  let next : Finset (Fin n) → Finset (Fin n) := fun C =>
-    if hC : C = univ then C else insert (G.exists_winProbOn_insert_le ha hb hC).choose C
-  have hnext (C : Finset (Fin n)) (hC : C ≠ univ) :
-      ∃ j ∉ C, next C = insert j C ∧ G.winProbOn ha hb (insert j C) ≤ G.winProbOn ha hb C *
-        (G.value + 27 / Real.sqrt 2 * Real.sqrt ((#C * Real.log (Fintype.card A *
-          Fintype.card B) + Real.log (1 / G.winProbOn ha hb C)) / (n - #C))) := by
-    obtain ⟨hj, hle⟩ := (G.exists_winProbOn_insert_le ha hb hC).choose_spec
-    exact ⟨_, hj, dite_eq_right hC, hle⟩
-  have hsub (C : Finset (Fin n)) : C ⊆ next C := by
-    by_cases hC : C = univ
-    · rw [show next C = C from dite_eq_left hC]
-    · obtain ⟨j, -, he, -⟩ := hnext C hC
-      exact he ▸ Finset.subset_insert j C
-  -- The sets `C_m` and their probabilities `p_m`.
-  set Cs : ℕ → Finset (Fin n) := fun m => next^[m] ∅
-  have hCs (m : ℕ) : Cs (m + 1) = next (Cs m) := Function.iterate_succ_apply' next m ∅
-  have hcard (m : ℕ) (hm : m ≤ n) : #(Cs m) = m := by
-    induction m with
-    | zero => rfl
-    | succ m ih =>
-      obtain ⟨j, hj, he, -⟩ := hnext (Cs m) ((Finset.card_lt_iff_ne_univ _).mp
-        (by rw [ih (by omega), Fintype.card_fin]; omega))
-      rw [hCs, he, Finset.card_insert_of_notMem hj, ih (by omega)]
-  set p : ℕ → ℝ := fun m => G.winProbOn ha hb (Cs m)
+  -- Build a greedy chain of coordinate sets `∅ = C_0 ⊂ ⋯ ⊂ C_n = univ` by Lemma 6.5.
+  obtain ⟨p, hp0, hpn, hnn, hmono, hstep'⟩ := exists_winProbOn_chain ha hb
+    (fun m x => G.value + 27 / Real.sqrt 2 *
+      Real.sqrt ((m * Real.log (Fintype.card A * Fintype.card B) + Real.log (1 / x)) / (n - m)))
+    (fun C hC => G.exists_winProbOn_insert_le ha hb hC)
   have hstep : ∀ m < n, p (m + 1) ≤
       p m * (G.value + 27 / Real.sqrt 2 * Real.sqrt ((m * L + Real.log (1 / p m)) / (n - m))) := by
     intro m hm
-    obtain ⟨j, -, he, hle⟩ := hnext (Cs m) ((Finset.card_lt_iff_ne_univ _).mp
-      (by rwa [hcard m hm.le, Fintype.card_fin]))
-    have hpm : 0 ≤ p m := G.winProbOn_nonneg ha hb _
+    have hpm : 0 ≤ p m := hnn m
     have hnm : (0 : ℝ) ≤ n - m := sub_nonneg.2 (by exact_mod_cast hm.le)
-    calc p (m + 1) = G.winProbOn ha hb (insert j (Cs m)) := by
-          change G.winProbOn ha hb (Cs (m + 1)) = _
-          rw [hCs, he]
-      _ ≤ _ := hle
-      _ ≤ _ := by
-        -- `gcongr` closes the side goals with `hpm` and `hnm`, and the main goal with `hlog`.
-        rw [hcard m hm.le]
-        gcongr
-  have hrec := le_rpow_of_step G.value_nonneg G.value_le_one (by positivity) hK hL (p := p)
-    (by simp [p, Cs]) (fun m => G.winProbOn_nonneg ha hb _)
-    (fun m => by
-      change G.winProbOn ha hb (Cs (m + 1)) ≤ G.winProbOn ha hb (Cs m)
-      rw [hCs]
-      exact G.winProbOn_anti ha hb (hsub (Cs m))) hstep
-  have hn : Cs n = univ := Finset.eq_univ_of_card _ (by rw [hcard n le_rfl, Fintype.card_fin])
-  rwa [← G.winProbOn_univ, ← hn]
+    -- `gcongr` closes the side goals with `hpm` and `hnm`, and the main goal with `hlog`.
+    exact (hstep' m hm).trans (by gcongr)
+  have hrec := le_rpow_of_step G.value_nonneg G.value_le_one (by positivity) hK hL hp0 hnn hmono
+    hstep
+  rwa [hpn] at hrec
 
 /-- **Holenstein's parallel repetition theorem** [Holenstein, Theorem 2.5][Holenstein2009]. For a
 two-prover one-round game `G` with value `v` and answer sets with `|A| |B| ≥ 2`, the value of the

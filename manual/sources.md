@@ -158,6 +158,16 @@ Saeed Alaei.
 *SIAM Journal on Computing* 43(2), 930–972, 2014 (bibliography key `Alaei2014`). https://doi.org/10.1137/120878422 . Bibliographic metadata was checked via secondary search records on 2026-11-29 UTC; the full journal text was not inspected locally, so no internal theorem, lemma, or section locators are attributed here.
 Cited in [MultiProphet.lean](../CslibFrontier/Probability/OptimalStopping/MultiProphet.lean) for the `γ`-conservative magician and the `1 - 1 / √(k + 3)` multiple-choice `k`-prophet inequality.
 
+<a id="alambardarmeybodipoureidi2024"></a>
+## alambardarmeybodipoureidi2024
+
+Mohsen Alambardar Meybodi and Abolfazl Poureidi.
+"On `[1, 2]`-Domination in Interval and Circle Graphs."
+*Discrete Mathematics & Theoretical Computer Science* 26:3 #6, 1–24, 2024 (bibliography key `AlambardarMeybodiPoureidi2024`). https://doi.org/10.46298/dmtcs.13194 ; published PDF https://dmtcs.episciences.org/articles/14343/download ; preprint arXiv:2403.04694v4.
+Checked firsthand on 2026-12-01 UTC against the published DMTCS PDF (24 pages, SHA-256 `b6ed78eda37533a7026e3c1d18af5e5edbee0bcebd13ed7f4e42caa2e604ca33`): §1.1 (pp. 2–3: `[1, j]`-dominating set and circle-graph definitions), §3 (pp. 18–22: Theorem 2 on p. 18, the 34-vertex clause gadget with literal chords `t_j^l`, `f_j^l`, pairs `a_j^l`, `p_j^l`, selection chords `(u_{12}, w_{12})`, `(u_{13}, w_{13})`, `(u_{23}, w_{23})`, guards `g_1`, `g_2`, and claws `c_1`, `c_2` on pp. 18–20 and Figs. 10–12, the claw-anchored consistency chords `tf`, `ft`, `tt`, `ff` on pp. 20–21 and Fig. 13, Lemma 12 on pp. 21–22, and Lemma 13 on p. 22).
+Cited by [Gadget.lean](../CslibFrontier/Computability/Complexity/Problems/CircleOneTwoDomination/Gadget.lean) and [Proofs.lean](../CslibFrontier/Computability/Complexity/Problems/CircleOneTwoDomination/Proofs.lean) as an intermediate step toward Theorem 2, covering the combinatorial circle-graph gadget construction (§3, pp. 18–21, Figs. 10–13) and the two combinatorial reduction correctness directions on `CNF.IsExactThreeDistinct` (after §3, Lemmas 12–13, pp. 21–22: exact bound `7m + 2t` forward and `≤ 7m + 2t` reverse), not Theorem 2 (`NP`-completeness) itself.
+Those modules work strictly in the combinatorial CNF/graph model and make no claim about bit-string encodings, `ComputableInPolyTime`, or `NP` membership; the separate encoded Theorem 2 direction is recorded in [roadmap/complexity.md](../roadmap/complexity.md).
+
 <a id="akerlof70"></a>
 ## akerlof70
 
@@ -912,6 +922,14 @@ Robert G. Bland.
 "New Finite Pivoting Rules for the Simplex Method."
 *Mathematics of Operations Research* 2(2), 103–107, 1977. https://doi.org/10.1287/moor.2.2.103 . Bibliographic data from the DOI record and search summaries; the paper was not inspected in this pass, and no theorem number is claimed.
 The manual credits it with the smallest-subscript pivoting rule and its finiteness; the formalized no-cycling proof is the standard largest-fickle-variable argument as presented in textbooks such as [chvatal83](#chvatal83), Chapter 3.
+
+<a id="bluestein70"></a>
+## bluestein70
+
+Leo I. Bluestein.
+"A Linear Filtering Approach to the Computation of Discrete Fourier Transform."
+*IEEE Transactions on Audio and Electroacoustics* 18(4), 451–455, 1970. https://doi.org/10.1109/TAU.1970.1162132 . Bibliography key `Bluestein1970`.
+Cited in [`ToeplitzPacking.lean`](../CslibFrontier/Computability/Circuit/Linear/ToeplitzPacking.lean) and [`ToeplitzLowerBound.lean`](../CslibFrontier/Computability/Circuit/Linear/ToeplitzLowerBound.lean) for the quadratic chirp identity `2 a x = a^2 + x^2 - (a - x)^2` expressing a cyclic Fourier transform via diagonal scalings and convolution; bibliographic metadata only, and no theorem number is attributed.
 
 <a id="blum67"></a>
 ## blum67
@@ -5049,6 +5067,18 @@ Each additive spectral point used in the paper satisfies the local covering ineq
 For finite fields with ports the derivation uses Proposition 14.1 of *Euclidean Geometry in the Asymptotic Spectrum of Tensors* and Theorem 12.1 of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*.
 The [source transfer](../CslibFrontier/Computability/Circuit/Boolean/ElementDistinctness/SourceTransfer.lean) derives the exact list-volume and all-record-count circuit conclusions from those two inputs.
 Their native exact compiler and signed hard-batch proofs remain open in [#8448](https://github.com/cslib-community/cslib-frontier/issues/8448).
+
+<a id="openai-finite-fourier26"></a>
+## openai-finite-fourier26
+
+OpenAI.
+*The Logarithmic Exponent of Finite Fourier Transforms*.
+AI-authored preprint, 24 November 2026, unrefereed.
+Bibliography key `OpenAI2026FiniteFourier`; source revision `3344da59991ed94f9ba711217b29c1d760badfa6`.
+[Theorem 1.1](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/The-logarithmic-exponent-of-finite-Fourier-transforms-November-24-2026/build/intro.tex#L25-L36) and the released Lean theorem [`OAI.LinearAlgebra.FiniteFourier.batchedFourierComplexity`](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/LinearAlgebra/FiniteFourier/BatchedTheorem.lean#L93-L103) (comparator statement `ComparatorChallenges/ExactFourier.lean`, SHA-256 `5647dfdad6071be05e6445534ad417f88aec0c9cdbe2ec7dd029eabd708571d4`) state uniform lower and upper linear-circuit bounds for batches of equal-order finite abelian Fourier transforms.
+[`FourierBlock.lean`](../CslibFrontier/Computability/Circuit/Linear/FourierBlock.lean) adapts the `Transform`, `Cyclic`, and `Batched` block definitions from that release.
+[`FourierSize.lean`](../CslibFrontier/Computability/Circuit/Linear/FourierSize.lean) defines `Cslib.Circuits.FourierSizeBounds`, packaging the acyclic specialization at `ε = 1/2` over `Cslib.Circuits.linearComplexity` (minimum `Circuit.multiarySize` over fan-in-two circuits on `affineSignature K`, which coincides over every field with the binary linear circuit gate count of the release by taking homogeneous parts `w(x) - w(0)` and encoding readouts with free arity-`0`/`1` gates).
+Theorem 1.1 itself is not proved in `CslibFrontier` and remains open in [#8463](https://github.com/cslib-community/cslib-frontier/issues/8463); [`ToeplitzLowerBound.lean`](../CslibFrontier/Computability/Circuit/Linear/ToeplitzLowerBound.lean) formalizes the conditional reduction step from `FourierSizeBounds` to `Ω(m √(log₂ m))` gate lower bounds for `binaryToeplitz m`.
 
 <a id="openai-logspace26"></a>
 ## openai-logspace26

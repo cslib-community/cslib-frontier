@@ -2121,7 +2121,7 @@ private theorem dischargeCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst
         have hpot_step : curPotential (defaultAdj inst.n) s' + 1 =
             curPotential (defaultAdj inst.n) s :=
           curPotential_advance_step (defaultAdj inst.n) hus hut hcur_cons
-        have hpot_d' := curPotential_discharge_le hadj (norm := id) (fun _ => rfl) u hs'
+        have hpot_d' := (discharge_spec hadj (norm := id) (fun _ => rfl) u hs').curPotential_le
         refine ⟨z, 26, hbr, ⟨hzc, hzpos.trans hy₁_pos, hzu,
           fun a ha => (hzmem a (by have := u.isLt; omega)).trans (hy₁_mem ▸ hytop a ha),
           s', k + 1, bRel, hs', hzca, hzex.trans hy₁_exr, hzhu.trans hy₁_hu,
@@ -2364,12 +2364,11 @@ private theorem outerCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.wor
     have hrca : (rtfLoop (defaultAdj inst.n) id id (rtfFuel (Fin inst.n)) st).2.ca =
         (rtfLoop (defaultAdj inst.n) id id (rtfFuel (Fin inst.n)) st').2.ca :=
       congrArg RTFState.ca hr2
-    obtain ⟨_, _, hdnr, _, _, hd_rel_iff, _⟩ :=
-      discharge_spec hadj (norm := id) (fun _ => rfl) u hst_mem.hinv.caInv
+    have hd := discharge_spec hadj (norm := id) (fun _ => rfl) u hst_mem.hinv.caInv
     have hst'_ca : st'.ca = d.ca := by dsimp only [st']; split_ifs <;> rfl
     have hpot_d : curPotential (defaultAdj inst.n) st'.ca ≤
         curPotential (defaultAdj inst.n) st.ca :=
-      hst'_ca ▸ curPotential_discharge_le hadj (norm := id) (fun _ => rfl) u hst_mem.hinv.caInv
+      hst'_ca ▸ hd.curPotential_le
     have hpot_z_step : ∀ (z : Data 32) (T_branch : ℕ),
         ExecWithin w outerBranch y₂ z T_branch →
         RTFMem inst st' z →
@@ -2387,12 +2386,12 @@ private theorem outerCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.wor
             st.ca.pr.numRelabels d.ops +
               st'.ca.pr.numRelabels
                 (rtfLoop (defaultAdj inst.n) id id (rtfFuel (Fin inst.n)) st').1 := by
-        rw [hr1, State.numRelabels_append, ← hdnr, hst'_ca]
+        rw [hr1, State.numRelabels_append, ← hd.pr_eq_run, hst'_ca]
       have hbr_rel : T_br ≤ 3 + (8 * inst.n + 7) * st.ca.pr.numRelabels d.ops := by
         by_cases hrel : d.relabeled = true
         · have h1 : T_br ≤ 8 * inst.n + 7 := by simpa [hrel] using hTbr
           have hmul := Nat.le_mul_of_pos_right (8 * inst.n + 7)
-            (show 0 < st.ca.pr.numRelabels d.ops from hd_rel_iff.mp hrel)
+            (show 0 < st.ca.pr.numRelabels d.ops from hd.relabeled_iff.mp hrel)
           omega
         · have h2 : T_br ≤ 3 := by simpa [hrel] using hTbr
           omega

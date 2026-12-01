@@ -34,7 +34,7 @@ const M = (() => {
     `${meta.repoUrl}/blob/${meta.sha}/${path}${line ? "#L" + line : ""}`;
   const tree = (path) => `${meta.repoUrl}/tree/${meta.sha}/${path}`;
   const issue = (n) => `${meta.repoUrl}/issues/${n}`;
-  const resultHref = (id) => `../viz/results.html#id=${encodeURIComponent(id)}`;
+  const resultHref = (id) => `../viz/results.html#r=${encodeURIComponent(id)}`;
 
   function tiles(el, items) {
     if (!el) return;

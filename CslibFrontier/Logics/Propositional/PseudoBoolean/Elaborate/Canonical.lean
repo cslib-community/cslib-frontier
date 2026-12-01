@@ -45,7 +45,9 @@ way.
 * `fadd_keyOf`, `fmul_keyOf`, `fdiv_keyOf`, `fsat_keyOf`, `fweaken_keyOf`, `litKey_eq`: the
   operations on canonical forms are the kernel's rules, for constraints in normal form and, for
   `fdiv`, a positive divisor; `fadd` through `mergeTerms_spec`.
-* `keyOfParsed_eq`: on a constraint in normal form, `keyOfParsed` is `keyOf`.
+* `keyOfParsed_eq`, `normalizeParsed_eq`, `negateParsed_eq`: on a constraint in normal form,
+  `keyOfParsed` is `keyOf`, and `normalizeParsed` and `negateParsed` are the kernel's
+  normalization and negation.
 * `canon_perm`, `holds_canon`, `keyOf_ofKey`, `keyOf_normalize`, `keyOf_eq_keyOf_iff`,
   `isContradiction_keyOf`: `canon` is the normal form up to the order of terms, `keyOf` inverts
   `ofKey`, two constraints have the same canonical form exactly when their normal forms agree up
@@ -919,6 +921,19 @@ private theorem keyOfParsed_eq {c : PBConstr} (hd : (c.terms.map termVar).Nodup)
     (hpos : ∀ t ∈ c.terms, 0 < t.1) : keyOfParsed c = keyOf c :=
   have h := sortKey_spec (E := c) ⟨hd, hpos⟩
   eq_keyOf h.1 h.2
+
+/-- On a constraint in normal form, as the parser produces, `normalizeParsed` is the kernel's
+normalization (`Cslib.Logic.PL.PBConstr.normalize`). -/
+private theorem normalizeParsed_eq {c : PBConstr} (hd : (c.terms.map termVar).Nodup)
+    (hpos : ∀ t ∈ c.terms, 0 < t.1) : normalizeParsed c = c.normalize :=
+  (normalize_of_nodup hd hpos).symm
+
+/-- On a constraint in normal form, as the parser produces, `negateParsed` is the kernel's
+negation (`Cslib.Logic.PL.PBConstr.negate`). -/
+private theorem negateParsed_eq {c : PBConstr} (hd : (c.terms.map termVar).Nodup)
+    (hpos : ∀ t ∈ c.terms, 0 < t.1) : negateParsed c = c.negate := by
+  rw [negate, normalize_of_nodup hd hpos, negateParsed]
+  simp [coeffSum, List.map_reverse, List.sum_reverse]
 
 /-- Addition in canonical form is the kernel's (`Cslib.Logic.PL.PBConstr.add`), on constraints
 in normal form. -/

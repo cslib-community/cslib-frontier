@@ -69,9 +69,6 @@ concrete hash instantiations such as `linearHashRandomMAC` in
   `Cslib.Crypto.Protocols.CarterWegman.randomNonceStrongGame`,
   `Cslib.Crypto.Protocols.CarterWegman.randomNonceGame`: randomized Carter–Wegman handlers,
   verification predicates, and experiments (Boneh–Shoup Section 7.4, Theorem 7.9).
-* `Cslib.Crypto.Protocols.CarterWegman.randomNonceDifferenceGuess`,
-  `Cslib.Crypto.Protocols.CarterWegman.checkRandomNonceDifference`: predict and check the digest
-  difference associated with a reused nonce.
 * `Cslib.Crypto.Protocols.CarterWegman.carterWegmanRandomMAC`,
   `Cslib.Crypto.Protocols.CarterWegman.prfRandomNonceToPrfDistinguisher`,
   `Cslib.Crypto.Protocols.CarterWegman.randomNonceToDUF`: the word-level `MACScheme` and its
@@ -322,20 +319,6 @@ private def checkRandomNonceOrCollision (hash : K → M → Y) (k : K) (padFn : 
     (tr : List ((M × N) × Y)) (out : (M × N) × Y) : Bool :=
   !decide (tr.map (fun e => e.1.2)).Nodup || checkNonceSUF hash k padFn tr out
 
-/-- Read the signing response at the candidate nonce and predict the digest difference from the
-two tags. An unused nonce yields no prediction. -/
-@[expose] def randomNonceDifferenceGuess (tr : List ((M × N) × Y)) :
-    (M × N) × Y → Option (UHF.DifferenceGuess M Y)
-  | ((msg, nonce), tag) =>
-    (tr.find? fun ((_, priorNonce), _) => priorNonce == nonce).map fun ((priorMsg, _), priorTag) =>
-      { first := priorMsg, second := msg, difference := tag - priorTag }
-
-/-- Check a transcript prediction against the keyed hash, requiring distinct messages. -/
-@[expose] def checkRandomNonceDifference (hash : K → M → Y) (k : K) (tr : List ((M × N) × Y))
-    (out : (M × N) × Y) : Bool :=
-  (randomNonceDifferenceGuess tr out).any fun g =>
-    decide (g.first ≠ g.second ∧ hash k g.second - hash k g.first = g.difference)
-
 /-- Randomized Carter–Wegman EUF-CMA implies SUF-CMA (`checkRandomNonceSUF`), since a fresh message
 `m'` cannot appear in any issued transcript triple `((mᵢ, xᵢ), tᵢ) ∈ tr`. -/
 theorem checkRandomNonceEUF_imp_checkRandomNonceSUF (hash : K → M → Y) (k : K) (padFn : N → Y)
@@ -445,27 +428,6 @@ private theorem seed_uniform_probOracleComp_checkRandomNonceSUF_le_simulated {α
   simp only [PMF.map, Function.comp_def, hsim]
   let simPMF := ProbOracleComp.runWith randomNonceSimHandler prog []
   pmf_hoist simPMF
-
-omit [Fintype N] [Nonempty N] [Fintype Y] [Nonempty Y] in
-private theorem checkNonceSUF_imp_checkRandomNonceDifference {hash : K → M → Y} {k : K}
-    {tr : List ((M × N) × Y)} {out : (M × N) × Y} {table : N → Y}
-    (hx : out.1.2 ∈ tr.map (fun e => e.1.2))
-    (hcheck : checkNonceSUF hash k (reconstructPadFn hash k tr table) tr out = true) :
-    checkRandomNonceDifference hash k tr out = true := by
-  obtain ⟨⟨m', x'⟩, t'⟩ := out
-  cases hfind : tr.find? (fun ((_, priorNonce), _) => priorNonce == x') with
-  | none =>
-    obtain ⟨entry, hmem, hnonce⟩ := List.mem_map.mp hx
-    exact False.elim ((List.find?_eq_none.mp hfind entry hmem) (beq_iff_eq.mpr hnonce))
-  | some entry =>
-    have hmem := List.mem_of_find?_eq_some hfind
-    have hselected := List.find?_some hfind
-    have hnonce : entry.1.2 = x' := beq_iff_eq.mp hselected
-    obtain ⟨⟨m, x⟩, t⟩ := entry
-    change x = x' at hnonce
-    subst x'
-    obtain ⟨hne, hdiff⟩ := difference_of_checkNonceSUF_reusedNonce hash k tr table hmem hcheck
-    simp [checkRandomNonceDifference, randomNonceDifferenceGuess, hfind, Ne.symm hne, hdiff]
 
 private theorem seed_uniform_probOracleComp_checkRandomNonceSUF_le_sum_add_max {α : Type}
     {seed : PMF K} {hash : K → M → Y} {ε : ℝ≥0∞}
@@ -589,12 +551,12 @@ theorem seed_uniform_probOracleComp_checkRandomNonceSUF_le_add_prediction {α : 
       ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ≥0∞) / Fintype.card N +
         (Fintype.card Y : ℝ≥0∞)⁻¹ +
         ((ProbOracleComp.runWith randomNonceSimHandler prog []).bind fun res =>
-          seed.bind fun k => PMF.pure (checkRandomNonceDifference hash k res.2 (out res.1)))
+          seed.bind fun k => PMF.pure (checkNonceDifference hash k res.2 (out res.1)))
           true := by
   let sim := ProbOracleComp.runWith randomNonceSimHandler prog []
   let collision (res : α × List ((M × N) × Y)) := !decide (res.2.map (fun e => e.1.2)).Nodup
   let predicts (res : α × List ((M × N) × Y)) (k : K) :=
-    checkRandomNonceDifference hash k res.2 (out res.1)
+    checkNonceDifference hash k res.2 (out res.1)
   refine (seed_uniform_probOracleComp_checkRandomNonceSUF_le_simulated seed hash prog out).trans
     ((bind_apply_le_add_const_on_support sim
       (c := (Fintype.card Y : ℝ≥0∞)⁻¹)
@@ -603,15 +565,7 @@ theorem seed_uniform_probOracleComp_checkRandomNonceSUF_le_add_prediction {α : 
   · by_cases hnodup : (res.2.map (fun e => e.1.2)).Nodup
     · simp only [collision, checkRandomNonceOrCollision, decide_eq_true hnodup, Bool.not_true,
         Bool.false_or]
-      by_cases hx : (out res.1).1.2 ∈ res.2.map (fun e => e.1.2)
-      · refine (bind_apply_mono_on_support seed true fun k _ => ?_).trans le_self_add
-        have h := map_true_mono (PMF.uniformOfFintype (N → Y))
-          (E := fun table => checkNonceSUF hash k (reconstructPadFn hash k res.2 table)
-            res.2 (out res.1)) (F := fun _ => predicts res k) fun _ _ =>
-          checkNonceSUF_imp_checkRandomNonceDifference hx
-        simpa only [PMF.map, Function.comp_def, PMF.bind_const] using h
-      · exact (seed_uniform_checkNonceSUF_freshNonce_le seed hash res.2 hx).trans
-          le_add_self
+      exact seed_uniform_checkNonceSUF_le_add_prediction seed hash res.2 (out res.1)
     · simpa only [collision, decide_eq_false hnodup, Bool.not_false, Bool.true_or, PMF.bind_const,
         PMF.pure_apply, ↓reduceIte] using (PMF.coe_le_one _ _).trans le_self_add
   · have hsplit := bind_apply_le_add_on_support sim
@@ -989,7 +943,7 @@ private theorem randomNoncePredictWord_eq_typed (msgLen : ℕ → ℕ) (n : ℕ)
     (out : List Bool × List Bool)
     (tr : List ((BitString (msgLen n) × BitString n) × BitString n)) :
     randomNoncePredictWord (msgLen n) n out (tr.map ofRandomBitTriple).reverse =
-      match randomNonceDifferenceGuess tr (toRandomBitTriple msgLen n out) with
+      match nonceDifferenceGuess tr (toRandomBitTriple msgLen n out) with
       | none =>
         let msg := List.ofFn (BitString.ofList (msgLen n) out.1)
         ⟨⟨msg, msg⟩, []⟩
@@ -1003,7 +957,7 @@ private theorem randomNoncePredictWord_eq_typed (msgLen : ℕ → ℕ) (n : ℕ)
       Bool.beq_eq_decide_eq, List.ofFn_inj]
   simp only [randomNoncePredictWord, BitString.listRow_zero, List.reverse_reverse, List.find?_map]
   rw [hp]
-  simp only [toRandomBitTriple, randomNonceDifferenceGuess]
+  simp only [toRandomBitTriple, nonceDifferenceGuess]
   cases tr.find? (fun entry => entry.1.2 == nonce) with
   | none => rfl
   | some entry =>
@@ -1030,7 +984,7 @@ private theorem eval_randomNonceToDUF_eq_typed (msgLen : ℕ → ℕ) (adversary
     let run := ProbOracleComp.runWith randomNonceSimHandler
       (adaptRandomNonceForger msgLen adversary n) []
     ProbComp.eval (randomNonceToDUF msgLen adversary n) = run.map fun ((out, _), tr) =>
-      match randomNonceDifferenceGuess tr (toRandomBitTriple msgLen n out) with
+      match nonceDifferenceGuess tr (toRandomBitTriple msgLen n out) with
       | none =>
         let msg := List.ofFn (BitString.ofList (msgLen n) out.1)
         ⟨⟨msg, msg⟩, []⟩
@@ -1055,7 +1009,7 @@ private theorem differenceGame_randomNonceToDUF_eq {K : ℕ → Type} [∀ n, Fi
       encBitString (fun p => randomNonceToDUF msgLen adversary p.1) n =
       run.bind fun ((out, _), tr) =>
         ((PMF.uniformOfFintype (K n)).map (keyCode n)).bind fun k =>
-          PMF.pure (checkRandomNonceDifference
+          PMF.pure (checkNonceDifference
             (fun k msg => BitString.ofList n (hash n k (List.ofFn msg)))
             k tr (toRandomBitTriple msgLen n out)) := by
   simp only [UHF.differenceGame, ProbComp.eval_pure, Game.withSetup_pure,
@@ -1064,9 +1018,9 @@ private theorem differenceGame_randomNonceToDUF_eq {K : ℕ → Type} [∀ n, Fi
   apply congrArg (PMF.bind _)
   funext res
   rcases res with ⟨⟨out, log⟩, tr⟩
-  cases hguess : randomNonceDifferenceGuess tr (toRandomBitTriple msgLen n out) with
-  | none => simp [checkRandomNonceDifference, hguess]
-  | some guess => simp [checkRandomNonceDifference, hguess, List.ofFn_inj]
+  cases hguess : nonceDifferenceGuess tr (toRandomBitTriple msgLen n out) with
+  | none => simp [checkNonceDifference, hguess]
+  | some guess => simp [checkNonceDifference, hguess, UHF.DifferenceGuess.check, List.ofFn_inj]
 
 private theorem isQueryBounded_adaptRandomNonceStep (msgLen : ℕ → ℕ) (n : ℕ)
     {α : Type} {prog : WordOracleComp Unit α} {Q : ℕ} (hprog : prog.IsQueryBounded Q)
