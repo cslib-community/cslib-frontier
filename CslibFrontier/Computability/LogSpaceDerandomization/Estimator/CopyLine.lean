@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Exact
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowStep
+import CslibFrontier.Computability.LogSpaceDerandomization.ProductError
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -29,6 +30,11 @@ a weight of the parent of the source. The symbols move to the suffixes of the ma
 * `retainedMask_parent`: the mask of a vertex by its parent.
 * `rootDistPow_copyTable_le`: the error of a copy.
 * `conditionalTableMean_copyTable`: the mean of a copy with a deterministic weight.
+
+## References
+
+* [OpenAI, *Exact Derandomization of Logarithmic Space: L = RL = BPL*][OpenAI2026LogSpace],
+  Section 7.2, (7.3) (preprint, not peer reviewed).
 -/
 
 public section
@@ -169,36 +175,16 @@ theorem rootDistPow_copyTable_le {i j : Fin (HP.m + 1)} {s t : Fin J} {ks kt K :
     have hT0' := hT' σ x y
     have hw0 := hw σ x
     have hw0' := hw' σ x
-    have hpow {a : ℝ} (ha : 0 ≤ a) : (a ^ (4⁻¹ : ℝ)) ^ 4 = a := by
-      have := Real.rpow_inv_natCast_pow ha (n := 4) (by decide)
-      simpa using this
-    change |(w σ x * T σ x y) ^ (4⁻¹ : ℝ) - (w' σ x * T' σ x y) ^ (4⁻¹ : ℝ)| ^ 4 ≤ _
-    rw [Real.mul_rpow hw0.1 hT0.1, Real.mul_rpow hw0'.1 hT0'.1]
-    have hp := Real.rpow_nonneg hw0.1 (4⁻¹ : ℝ)
-    have hp1 : w σ x ^ (4⁻¹ : ℝ) ≤ 1 := Real.rpow_le_one hw0.1 hw0.2 (by norm_num)
-    have hq := Real.rpow_nonneg hT0'.1 (4⁻¹ : ℝ)
-    have hq4 := hpow hT0'.1
-    have hzero : T' σ x y = 0 → T' σ x y ^ (4⁻¹ : ℝ) = 0 := fun h => by
-      rw [h, Real.zero_rpow (by norm_num)]
-    generalize w σ x ^ (4⁻¹ : ℝ) = p at *
-    generalize w' σ x ^ (4⁻¹ : ℝ) = p' at *
-    generalize T σ x y ^ (4⁻¹ : ℝ) = r at *
-    generalize T' σ x y ^ (4⁻¹ : ℝ) = q at *
-    have habs : |p * r - p' * q| ≤ |r - q| + q * |p - p'| := by
-      rw [show p * r - p' * q = p * (r - q) + q * (p - p') by ring]
-      refine (abs_add_le _ _).trans (add_le_add ?_ ?_)
-      · rw [abs_mul, abs_of_nonneg hp]
-        exact mul_le_of_le_one_left (abs_nonneg _) hp1
-      · rw [abs_mul, abs_of_nonneg hq]
-    refine (pow_le_pow_left₀ (abs_nonneg _) habs 4).trans ?_
-    have hadd := add_pow_le (abs_nonneg (r - q)) (mul_nonneg hq (abs_nonneg (p - p'))) 4
-    norm_num only [Nat.reduceSub, Nat.reducePow] at hadd
-    refine hadd.trans (mul_le_mul_of_nonneg_left (add_le_add_right ?_ _) (by norm_num))
-    split_ifs with h
-    · rw [mul_pow, hq4]
-      exact mul_le_mul_of_nonneg_right hT0'.2 (by positivity)
-    · rw [hzero (not_not.1 h)]
-      simp
+    have h := root_mul_sub_pow_le four_ne_zero hT0.1 hT0'.1 hw0.1 hw0'.1
+    have h8 : (2 : ℝ) ^ 3 = 8 := by norm_num
+    simp only [Nat.cast_ofNat, Nat.reduceSub, h8] at h
+    simp only [f]
+    rw [mul_comm (w σ x), mul_comm (w' σ x)]
+    refine h.trans (mul_le_mul_of_nonneg_left (add_le_add
+      (mul_le_of_le_one_left (by positivity) hw0.2) ?_) (by norm_num))
+    split_ifs with h0
+    · exact mul_le_mul_of_nonneg_right hT0'.2 (by positivity)
+    · rw [not_not.1 h0, zero_mul]
   have hsum (σ : Environment P J) : ∑ x ∈ ({x | X' σ x} : Finset (ZMod P)),
       ∑ y ∈ ({y | Y' σ y} : Finset (ZMod P)), f σ x y ≤
       8 * (∑ x ∈ ({x | X' σ x} : Finset (ZMod P)), ∑ y ∈ ({y | Y' σ y} : Finset (ZMod P)),

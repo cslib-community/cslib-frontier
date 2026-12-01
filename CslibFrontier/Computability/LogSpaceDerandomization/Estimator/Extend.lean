@@ -38,38 +38,27 @@ namespace Matrix
 
 variable {W V : Type*} (e : W ↪ V)
 
-open Classical in
-/-- The extension of a vector by zero. -/
-@[expose] noncomputable def extendVec (v : W → ℝ) (x : V) : ℝ :=
-  if h : ∃ a, e a = x then v h.choose else 0
-
-open Classical in
 /-- The extension of a matrix by zero. -/
 @[expose] noncomputable def extendZero (G : Matrix W W ℝ) : Matrix V V ℝ :=
-  of fun x y => if h : (∃ a, e a = x) ∧ ∃ b, e b = y then G h.1.choose h.2.choose else 0
+  of (Function.extend e (fun a => Function.extend e (G a) 0) 0)
 
 variable {e}
 
-@[simp] theorem extendVec_apply (v : W → ℝ) (a : W) : extendVec e v (e a) = v a := by
-  have h : ∃ b, e b = e a := ⟨a, rfl⟩
-  rw [extendVec, dite_eq_left h, e.injective h.choose_spec]
-
-theorem extendVec_of_not (v : W → ℝ) {x : V} (h : ¬∃ a, e a = x) : extendVec e v x = 0 := by
-  rw [extendVec, dite_eq_right h]
-
 @[simp] theorem extendZero_apply (G : Matrix W W ℝ) (a b : W) :
     extendZero e G (e a) (e b) = G a b := by
-  have h : (∃ a', e a' = e a) ∧ ∃ b', e b' = e b := ⟨⟨a, rfl⟩, b, rfl⟩
-  rw [extendZero, of_apply, dite_eq_left h, e.injective h.1.choose_spec,
-    e.injective h.2.choose_spec]
+  rw [extendZero, of_apply, e.injective.extend_apply, e.injective.extend_apply]
 
 theorem extendZero_of_not_left (G : Matrix W W ℝ) {x : V} (y : V) (h : ¬∃ a, e a = x) :
     extendZero e G x y = 0 := by
-  rw [extendZero, of_apply, dite_eq_right fun h' => h h'.1]
+  rw [extendZero, of_apply, Function.extend_apply' _ _ _ h, Pi.zero_apply, Pi.zero_apply]
 
 theorem extendZero_of_not_right (G : Matrix W W ℝ) (x : V) {y : V} (h : ¬∃ b, e b = y) :
     extendZero e G x y = 0 := by
-  rw [extendZero, of_apply, dite_eq_right fun h' => h h'.2]
+  by_cases hx : ∃ a, e a = x
+  · obtain ⟨a, rfl⟩ := hx
+    rw [extendZero, of_apply, e.injective.extend_apply, Function.extend_apply' _ _ _ h,
+      Pi.zero_apply]
+  · exact extendZero_of_not_left G y hx
 
 /-- A matrix that agrees with `G` on the image and vanishes elsewhere is its extension. -/
 theorem eq_extendZero {G : Matrix W W ℝ} {G' : Matrix V V ℝ} (h : ∀ a b, G' (e a) (e b) = G a b)
@@ -103,19 +92,13 @@ theorem extendZero_zero : extendZero e (0 : Matrix W W ℝ) = 0 :=
 
 variable [Fintype W] [Fintype V]
 
-/-- A sum over the vertices of a function that vanishes off the image. -/
-theorem sum_eq_sum_image (f : V → ℝ) (h : ∀ x, (¬∃ a, e a = x) → f x = 0) :
-    ∑ x, f x = ∑ a, f (e a) := by
-  rw [← sum_map univ e f]
-  exact (sum_subset (subset_univ _) fun x _ hx => h x fun ⟨a, ha⟩ =>
-    hx (mem_map.2 ⟨a, mem_univ _, ha⟩)).symm
-
 theorem extendZero_mul (G H : Matrix W W ℝ) :
     extendZero e (G * H) = extendZero e G * extendZero e H := by
   refine (eq_extendZero (fun a b => ?_) (fun x y hx => ?_) fun x y hy => ?_).symm
-  · rw [Matrix.mul_apply, Matrix.mul_apply, sum_eq_sum_image (e := e) _ fun z hz => by
-      rw [extendZero_of_not_left H _ hz, mul_zero]]
-    simp only [extendZero_apply]
+  · rw [Matrix.mul_apply, Matrix.mul_apply]
+    refine (Fintype.sum_of_injective e e.injective _ _ (fun z hz => ?_) fun z => ?_).symm
+    · rw [extendZero_of_not_left H _ hz, mul_zero]
+    · rw [extendZero_apply, extendZero_apply]
   · exact sum_eq_zero fun z _ => by
       change extendZero e G x z * extendZero e H z y = 0
       rw [extendZero_of_not_left G _ hx, zero_mul]
@@ -156,7 +139,7 @@ variable {ι κ : Type*} [Fintype ι] [Fintype κ] {X : ι → V → Prop} {Y : 
 
 omit [Fintype κ] in
 open Classical in
-theorem rowGate_extendZero (hK : 0 < K) (G : Matrix W W ℝ) (t : κ) (a : W) :
+private theorem rowGate_extendZero (hK : 0 < K) (G : Matrix W W ℝ) (t : κ) (a : W) :
     rowGate ρ K f (extendZero e G) ({w | Y t w} : Finset V) (e a) =
       rowGate ρ K f G ({w | Y t (e w)} : Finset W) a := by
   unfold rowGate
@@ -167,11 +150,12 @@ open Classical in
 /-- The detector of an extension by zero. -/
 theorem columnDetector_extendZero (hJ : 0 < J) (hK : 0 < K) (hϕ : ϕ 0 = 0) (G : Matrix W W ℝ) :
     columnDetector X Y ϕ ρ J K f (extendZero e G) =
-      extendVec e (columnDetector (fun s a => X s (e a)) (fun t a => Y t (e a)) ϕ ρ J K f G) := by
+      Function.extend e
+        (columnDetector (fun s a => X s (e a)) (fun t a => Y t (e a)) ϕ ρ J K f G) 0 := by
   funext y
   by_cases hy : ∃ b, e b = y
   · obtain ⟨b, rfl⟩ := hy
-    rw [extendVec_apply]
+    rw [e.injective.extend_apply]
     unfold columnDetector
     refine expect_congr rfl fun s _ => expect_congr rfl fun t _ => ?_
     unfold detectorTrial
@@ -179,7 +163,7 @@ theorem columnDetector_extendZero (hJ : 0 < J) (hK : 0 < K) (hϕ : ϕ 0 = 0) (G 
       rw [extendZero_of_not_left G _ hx, zero_div, hϕ, zero_mul]]
     refine kthLargest_congr fun a _ => ?_
     simp only [Function.comp_apply, extendZero_apply, rowGate_extendZero hK]
-  · rw [extendVec_of_not _ hy]
+  · rw [Function.extend_apply' _ _ _ hy, Pi.zero_apply]
     unfold columnDetector
     refine expect_eq_zero fun s _ => expect_eq_zero fun t _ => ?_
     unfold detectorTrial
@@ -193,7 +177,7 @@ section Pilot
 variable {c γ : ℝ → ℝ} {U : Matrix V V ℝ → V → ℝ} {U' : Matrix W W ℝ → W → ℝ}
 
 /-- The pilot of an extension by zero. -/
-theorem pilot_extendZero (hc : c 0 = 0) (hU : ∀ G, U (extendZero e G) = extendVec e (U' G))
+theorem pilot_extendZero (hc : c 0 = 0) (hU : ∀ G, U (extendZero e G) = Function.extend e (U' G) 0)
     (C : Matrix W W ℝ) (i : ℕ) :
     pilotCorrection c γ U (extendZero e C) i = extendZero e (pilotCorrection c γ U' C i) ∧
       ∀ a, pilotMax c γ U (extendZero e C) i (e a) = pilotMax c γ U' C i a := by
@@ -207,7 +191,7 @@ theorem pilot_extendZero (hc : c 0 = 0) (hU : ∀ G, U (extendZero e G) = extend
         pilotMax c γ U' C (i + 1) a := by
       rw [pilotMax_succ, pilotMax_succ, Pi.sup_apply, Pi.sup_apply, ih.2]
       congr 1
-      rw [pilotInput, hin, hU, extendVec_apply, pilotInput]
+      rw [pilotInput, hin, hU, e.injective.extend_apply, pilotInput]
     refine ⟨?_, hmax⟩
     refine eq_extendZero (fun a b => ?_) (fun x y hx => ?_) fun x y hy => ?_
     · rw [pilotCorrection_succ_apply, pilotCorrection_succ_apply, hmax, pilotInput, hin,
@@ -218,8 +202,8 @@ theorem pilot_extendZero (hc : c 0 = 0) (hU : ∀ G, U (extendZero e G) = extend
         zero_mul]
 
 /-- The correction of an extension by zero, for multipliers that agree on the image. -/
-theorem cutoffCorrectionIter_extendZero {φ : V → ℝ → ℝ} {φ' : W → ℝ → ℝ} (h0 : ∀ y, φ y 0 = 0)
-    (hφ : ∀ a t, φ (e a) t = φ' a t) (C : Matrix W W ℝ) (i : ℕ) :
+private theorem cutoffCorrectionIter_extendZero {φ : V → ℝ → ℝ} {φ' : W → ℝ → ℝ}
+    (h0 : ∀ y, φ y 0 = 0) (hφ : ∀ a t, φ (e a) t = φ' a t) (C : Matrix W W ℝ) (i : ℕ) :
     cutoffCorrectionIter φ (extendZero e C) i =
       extendZero e (cutoffCorrectionIter φ' C i) := by
   induction i with
@@ -243,12 +227,12 @@ variable {q cπ Cπ Cpair Cvar : ℝ} (P : HierarchyParams q cπ Cπ Cpair Cvar)
   [Fintype ι] [Fintype κ] (X : ι → V → Prop) (Y : κ → V → Prop) (f : ℝ) (C : Matrix W W ℝ)
   (hK : 0 < P.K)
 
-theorem Q_zero : P.Q 0 = 0 :=
+private theorem Q_zero : P.Q 0 = 0 :=
   le_antisymm ((P.Q_le 0).trans (max_le (by linarith [P.θ_pos]) le_rfl)) (P.Q_nonneg 0)
 
-theorem cutoff_zero : P.cutoff f 0 = 0 := by rw [cutoff_apply, zero_div, Q_zero, mul_zero]
+private theorem cutoff_zero : P.cutoff f 0 = 0 := by rw [cutoff_apply, zero_div, Q_zero, mul_zero]
 
-theorem ϕ_at_zero : P.ϕ 0 = 0 := P.ϕ_zero 0 P.δ₀_pos.le
+private theorem ϕ_at_zero : P.ϕ 0 = 0 := P.ϕ_zero 0 P.δ₀_pos.le
 
 include hK
 

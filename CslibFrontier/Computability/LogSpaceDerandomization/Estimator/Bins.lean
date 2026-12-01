@@ -29,6 +29,12 @@ tail of small entries add up to the matrix.
 * `sum_binFn`: the bins and the tail add up to the entry.
 * `binFn_zero`, `binFn_mem`: the support and the range of a bin.
 * `exists_bin_rowFunction`: the bins are row functions, with one set of constants.
+
+## References
+
+* [OpenAI, *Exact Derandomization of Logarithmic Space: L = RL = BPL*][OpenAI2026LogSpace],
+  Section 5.2, (5.6)–(5.9) (preprint, not peer reviewed). The source has a bin for every rate; here
+  the bins stop at a rate and the rest of an entry is its tail.
 -/
 
 public section
@@ -38,16 +44,13 @@ namespace Matrix.HierarchyParams.H4RankEnvironment
 open Finset Cslib Cslib.RowCompression Matrix.FourthRootHierarchyParams.NormalizedRow
 open scoped BigOperators
 
-/-- The switch between neighboring bins. -/
-@[expose] noncomputable def binSwitch (t : ℝ) : ℝ := polynomialSwitch4 (1 / 2) 1 t
-
-theorem binSwitch_mem (t : ℝ) : binSwitch t ∈ Set.Icc 0 1 :=
+private theorem cutoff_mem (t : ℝ) : cutoff t ∈ Set.Icc 0 1 :=
   ⟨polynomialSwitch4_nonneg _ _ _, polynomialSwitch4_le_one _ _ _⟩
 
-theorem binSwitch_zero {t : ℝ} (ht : t ≤ 1 / 2) : binSwitch t = 0 :=
+private theorem cutoff_zero {t : ℝ} (ht : t ≤ 1 / 2) : cutoff t = 0 :=
   polynomialSwitch4_of_le (by norm_num) ht
 
-theorem binSwitch_one {t : ℝ} (ht : 1 ≤ t) : binSwitch t = 1 :=
+private theorem cutoff_one {t : ℝ} (ht : 1 ≤ t) : cutoff t = 1 :=
   polynomialSwitch4_of_ge (by norm_num) ht
 
 variable (HP : FourthRootHierarchyParams 16 1 16 32 8)
@@ -61,16 +64,16 @@ theorem one_le_entryCap : 1 ≤ entryCap HP := by
 
 /-- The entry function of the bin `k`, with the weight `route` of the entry. -/
 @[expose] noncomputable def binFn (k : ℕ) (route : ℝ → ℝ) (d : ℝ) : ℝ :=
-  boundedRoutedBinCutoff binSwitch rate (entryCap HP) k route d
+  boundedRoutedBinCutoff cutoff rate (entryCap HP) k route d
 
 /-- The tail of an entry below the rate `n`. -/
 @[expose] noncomputable def binTail (n : ℕ) (route : ℝ → ℝ) (w : ℝ) : ℝ :=
-  w * (1 - binSwitch (w / rate n)) * route w
+  w * (1 - cutoff (w / rate n)) * route w
 
-theorem rate_mul_binFn {w : ℝ} (h0 : 0 ≤ w) (hw : w ≤ entryCap HP) (k : ℕ) (route : ℝ → ℝ) :
-    rate k * binFn HP k route (w / rate k) = w * binWeight binSwitch rate k w * route w := by
+private theorem rate_mul_binFn {w : ℝ} (h0 : 0 ≤ w) (hw : w ≤ entryCap HP) (k : ℕ) (route : ℝ → ℝ) :
+    rate k * binFn HP k route (w / rate k) = w * binWeight cutoff rate k w * route w := by
   have hk := rate_pos k
-  rw [← mul_routedBinCutoff (χ := binSwitch) (b := rate) hk.ne' w, binFn, boundedRoutedBinCutoff]
+  rw [← mul_routedBinCutoff (χ := cutoff) (b := rate) hk.ne' w, binFn, boundedRoutedBinCutoff]
   have hd : 0 ≤ w / rate k := by positivity
   split_ifs with h h'
   · subst h
@@ -91,7 +94,7 @@ theorem binTail_mem {w : ℝ} (h0 : 0 ≤ w) (n : ℕ) {route : ℝ → ℝ}
     (hr : ∀ w, route w ∈ Set.Icc 0 1) :
     binTail n route w ∈ Set.Icc 0 (rate n) ∧ binTail n route w ≤ w := by
   have hn := rate_pos n
-  obtain ⟨h1, h2⟩ := binSwitch_mem (w / rate n)
+  obtain ⟨h1, h2⟩ := cutoff_mem (w / rate n)
   obtain ⟨h3, h4⟩ := hr w
   have hle : binTail n route w ≤ w := by
     unfold binTail
@@ -100,27 +103,25 @@ theorem binTail_mem {w : ℝ} (h0 : 0 ≤ w) (n : ℕ) {route : ℝ → ℝ}
   refine ⟨⟨mul_nonneg (mul_nonneg h0 (by linarith)) h3, ?_⟩, hle⟩
   rcases le_or_gt w (rate n) with h | h
   · exact hle.trans h
-  · rw [binTail, binSwitch_one ((one_le_div hn).2 h.le)]
+  · rw [binTail, cutoff_one ((one_le_div hn).2 h.le)]
     simpa using hn.le
 
 /-- The support of a bin. -/
 theorem binFn_zero (k : ℕ) (route : ℝ → ℝ) {d : ℝ} (hd : d ≤ 1 / 2) : binFn HP k route d = 0 :=
-  boundedRoutedBinCutoff_eq_zero (by linarith [one_le_entryCap HP]) (fun _ => binSwitch_zero)
+  boundedRoutedBinCutoff_eq_zero (by linarith [one_le_entryCap HP]) (fun _ => cutoff_zero)
     rate_pos rate_antitone hd k route
 
-theorem rate_succ (k : ℕ) : rate k = 16 * rate (k + 1) := by
-  rw [rate_eq_source_grid, rate_eq_source_grid, pow_succ]
-  ring
+private theorem rate_succ (k : ℕ) : rate k = 16 * rate (k + 1) :=
+  (div_eq_iff (rate_pos _).ne').1 (adjacent_rate_ratio k)
 
 /-- The entries of a bin are bounded. -/
 theorem binFn_mem (k : ℕ) {route : ℝ → ℝ} (hr : ∀ w, route w ∈ Set.Icc 0 1) (d : ℝ) :
     binFn HP k route d ∈ Set.Icc 0 (max (entryCap HP) 16) :=
   boundedRoutedBinCutoff_mem_Icc (by linarith [one_le_entryCap HP])
     (le_max_of_le_right (by norm_num)) (le_max_left _ _)
-    (monotone_polynomialSwitch4 (by norm_num)) (fun _ => binSwitch_zero) (fun _ => binSwitch_one)
-    binSwitch_mem rate_pos rate_antitone (fun i => by
-      rw [rate_succ i, mul_div_cancel_right₀ _ (rate_pos _).ne']
-      exact le_max_right _ _) route hr k d
+    (monotone_polynomialSwitch4 (by norm_num)) (fun _ => cutoff_zero) (fun _ => cutoff_one)
+    cutoff_mem rate_pos rate_antitone
+    (fun i => (adjacent_rate_ratio i).le.trans (le_max_right _ _)) route hr k d
 
 /-- The weight of the copies of symbol `j` of an entry of stage `l`. -/
 @[expose] noncomputable def copyRoute (l : ℕ) (j : Fin (HP.m + 1)) (w : ℝ) : ℝ :=
@@ -159,15 +160,15 @@ theorem exists_bin_rowFunction {ζ : ℝ} (hζ : 0 < ζ) (pad : ℕ) : ∃ L : �
   have h₂ := hmono ((le_max_right _ _).trans (le_max_left _ _)) hK₂
   have h₃ := hmono (le_max_right _ _) hK₃
   have hcap : 1 / 2 ≤ entryCap HP := by linarith [one_le_entryCap HP]
-  obtain ⟨L₁, hL₁⟩ := exists_copyBin_rowFunction HP (χ := binSwitch) (cap := entryCap HP) (q := 16)
+  obtain ⟨L₁, hL₁⟩ := exists_copyBin_rowFunction HP (χ := cutoff) (cap := entryCap HP) (q := 16)
     (K := K) (Λ := 16 ^ pad) hζ hcap (by norm_num) hK (by positivity)
-    (fun t => (binSwitch_mem t).1) (fun t => (binSwitch_mem t).2) (fun _ => binSwitch_zero)
-    (fun _ => binSwitch_one) h₁ h₂ h₃
+    (fun t => (cutoff_mem t).1) (fun t => (cutoff_mem t).2) (fun _ => cutoff_zero)
+    (fun _ => cutoff_one) h₁ h₂ h₃
   obtain ⟨Lρ, hLρ, hr⟩ := exists_entryOutput_rowFunction HP
-  have hentry (k : ℕ) := boundedRoutedBinCutoff_rowEntry (χ := binSwitch) (route := fun _ => 1)
+  have hentry (k : ℕ) := boundedRoutedBinCutoff_rowEntry (χ := cutoff) (route := fun _ => 1)
     (b := rate) (cap := entryCap HP) (q := 16) (K := K) (Kr := 0) k hcap (by norm_num) rate_pos
-    rate_succ (fun t => (binSwitch_mem t).1) (fun t => (binSwitch_mem t).2)
-    (fun _ => binSwitch_zero) (fun _ => binSwitch_one) hK h₁ h₂ (fun _ => zero_le_one)
+    rate_succ (fun t => (cutoff_mem t).1) (fun t => (cutoff_mem t).2)
+    (fun _ => cutoff_zero) (fun _ => cutoff_one) hK h₁ h₂ (fun _ => zero_le_one)
     (fun _ => le_rfl) le_rfl (fun s t => by simp)
   have hmargin : 3 * HP.η₂ < 1 / 2 := by
     linarith [threshold_margin HP, HP.θ_lt_θ₂, HP.θ₂_lt]

@@ -88,8 +88,8 @@ theorem exists_start_estimate (HP : FourthRootHierarchyParams 16 1 16 32 8) : �
         let z := B.embed P L hL (primary B x L)
         let R : Finset (Environment P 3) := {σ | (startTask P L).frame.X (copyBase P HP) σ z}
         R.Nonempty ∧ (#{σ ∈ R | 1 / 4 < |q x - (estimates (c.toParams L) B
-          (extendVec (B.embed P 0 h0) e) (8 * c.budget * L)).vec (startTask P L) σ z|} : ℝ) ≤
-            1 / 4 * #R := by
+          (Function.extend (B.embed P 0 h0) e 0) (8 * c.budget * L)).vec (startTask P L) σ z|} :
+            ℝ) ≤ 1 / 4 * #R := by
   obtain ⟨pad, ζ, η, Cb, A, hζ, hCb, hd, htr⟩ := exists_trusted (HP := HP)
   obtain ⟨walk, hwalk⟩ := exists_contraction_pow_le 3
     (show (0 : ℝ) < ((2 * 256 : ℝ)⁻¹) ^ 4 by norm_num)
@@ -117,14 +117,14 @@ theorem exists_start_estimate (HP : FourthRootHierarchyParams 16 1 16 32 8) : �
   let Hz : Horizon P := ⟨(1 + D) * L, 0, hroof, (Fact.out : P.Prime).pos⟩
   have hLroof : L ≤ (1 + D) * L := Nat.le_mul_of_pos_left L (by omega)
   have hfit : B.Fits Hz L := ⟨hsize L le_rfl, hLroof⟩
-  set e₀ := extendVec (B.embed P 0 (hsize 0 (Nat.zero_le _))) e
+  set e₀ : ZMod P → ℝ := Function.extend (B.embed P 0 (hsize 0 (Nat.zero_le _))) e 0
   set M : ℕ := 8 * D * L
   have he₀ (y : ZMod P) : e₀ y ∈ Set.Icc 0 1 := by
     by_cases hy : ∃ a, B.embed P 0 (hsize 0 (Nat.zero_le _)) a = y
     · obtain ⟨a, rfl⟩ := hy
-      rw [show e₀ _ = e a from extendVec_apply _ _]
+      rw [show e₀ _ = e a from (B.embed P 0 _).injective.extend_apply _ _ _]
       exact ⟨he0 a, he1 a⟩
-    · rw [show e₀ y = 0 from extendVec_of_not _ hy]
+    · rw [show e₀ y = 0 from Function.extend_apply' _ _ _ hy]
       exact ⟨le_rfl, zero_le_one⟩
   have hbase : copyBase P HP ≠ 0 := by
     intro h

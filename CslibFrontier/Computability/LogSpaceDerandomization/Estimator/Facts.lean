@@ -190,10 +190,9 @@ theorem truth_eq (hζ : p.ζ ≠ 0) (σ : Environment P 3) (x y : ZMod P) : τ.t
   have hmain (φ : ℝ → ℝ) (G : Matrix (ZMod P) (ZMod P) ℝ) (q : ZMod P → ZMod P → ℝ)
       (hy : F.Y (copyBase P HP) F.t σ y) :
       trueRowTable F (copyBase P HP) HP.K p.ζ (entryOutput HP φ p.ζ) G q σ x y =
-        φ (G x y / rate F.a) * HP.ρ (rankOf F (copyBase P HP) HP.K G σ x) / clipHalf (q x y) := by
+        φ (G x y / rate F.a) * HP.ρ (rankOf F (copyBase P HP) HP.K G σ x) / clip (q x y) := by
     have hr := firstRank_target F (copyBase P HP) HP.K G q p.ζ σ x
     simp only [trueRowTable, hr, entryOutput, ite_eq_left hy, mul_div_cancel_left₀ _ hζ]
-    rfl
   have hdense (φ : ℝ → ℝ) (G : Matrix (ZMod P) (ZMod P) ℝ) :
       mainTruth F (copyBase P HP) HP.K φ (polynomialPrepCutoff4 HP.θ) HP.ρ G σ x y =
       if ¬F.Y (copyBase P HP) F.t σ y then 0 else
@@ -332,7 +331,7 @@ private theorem shape_of_state (p : EstimatorParams) (hζ : 0 < p.ζ) (τ : RowT
     (mul_le_of_le_one_right (hpre σ x y).1 (hgate σ y).2).trans (hpre σ x y).2⟩, fun σ x => ?_,
     fun σ y hτ => ?_, fun σ x y hm hy => ?_⟩
   · refine (card_le_card fun y hy => ?_).trans (card_rowFunction_lt hH
-      {z | τ.frame.Y (copyBase P HP) τ.frame.a σ z} HierarchyBase.K_pos (st σ x)).le
+      {z | τ.frame.Y (copyBase P HP) τ.frame.a σ z} (rank_pos HP) (st σ x)).le
     obtain ⟨hy₁, hy₂⟩ := mem_filter.1 hy
     exact mem_filter.2 ⟨hy₁, hne σ x y (left_ne_zero_of_mul hy₂)⟩
   · simp only [hτ, ↓reduceIte]

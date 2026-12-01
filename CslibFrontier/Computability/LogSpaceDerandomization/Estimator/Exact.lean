@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Extend
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankEnvironment
 public import CslibFrontier.Computability.LogSpaceDerandomization.DetectedHierarchy
+import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Output
 
 /-!
 # The exact hierarchy over a prime field
@@ -29,13 +30,18 @@ use one frame of the environment, without roles or suffixes.
 * `HierarchyBase.exact_channels`: the channels of a stage.
 * `HierarchyBase.stage_bounds`: the entries and the rows of a stage.
 * `HierarchyBase.stage_succ`: the next stage, by the last digits of the vertices.
+
+## References
+
+* [OpenAI, *Exact Derandomization of Logarithmic Space: L = RL = BPL*][OpenAI2026LogSpace],
+  Sections 4.4–4.5 (preprint, not peer reviewed), for the stages and their copies.
 -/
 
 public section
 
 namespace Matrix.HierarchyParams.H4RankEnvironment
 
-open Finset Cslib Cslib.Probability
+open Finset Cslib Cslib.Probability Matrix.FourthRootHierarchyParams.NormalizedRow
 open scoped BigOperators
 
 /-- Retention channels on fewer vertices. -/
@@ -160,7 +166,7 @@ theorem exact_channels {Hz : Horizon P} {l : ℕ} (h : B.Fits Hz l) :
 
 open Classical in
 /-- The rows and the entries of the hierarchy. -/
-theorem exact_bounds {Hz : Horizon P} {l : ℕ} (h : B.Fits Hz l) :
+private theorem exact_bounds {Hz : Horizon P} {l : ℕ} (h : B.Fits Hz l) :
     (∀ x y, 0 ≤ B.exact P l x y) ∧ B.exact P l *ᵥ 1 ≤ 1 ∧ ∀ x y, B.exact P l x y ≤ rate l := by
   have hinv := hierarchy_invariant (P := HP.toHierarchyParams) (e := radixCopyEquiv B.n HP.m)
     (X := fun l (A : FrameChannel P 4 1) (v : Fin (B.n * (HP.m + 1) ^ l)) =>
@@ -214,21 +220,14 @@ theorem stage_bounds {Hz : Horizon P} {l : ℕ} (h : B.Fits Hz l) :
   · obtain ⟨a, rfl⟩ := hx
     have := h1 a
     simp only [mulVec, dotProduct, Pi.one_apply, mul_one] at this ⊢
-    rw [sum_eq_sum_image (e := B.embed P l h.size_le) _ fun y hy => by
-      rw [stage_eq h.size_le, extendZero_of_not_right _ _ hy]]
-    simpa only [stage_eq h.size_le, extendZero_apply] using this
+    rwa [← Fintype.sum_of_injective (B.embed P l h.size_le) (B.embed P l h.size_le).injective
+      (B.exact P l a) _ (fun y hy => by rw [stage_eq h.size_le, extendZero_of_not_right _ _ hy])
+      fun b => by rw [stage_eq h.size_le, extendZero_apply]]
   · simp only [mulVec, dotProduct, Pi.one_apply, mul_one]
     rw [sum_eq_zero fun y _ => by rw [stage_eq h.size_le, extendZero_of_not_left _ _ hx]]
     exact zero_le_one
 
 /-! ### The next stage -/
-
-/-- The rank of the row gates is positive. -/
-theorem K_pos : 0 < HP.K := by
-  have hg := HP.gate
-  have hη := HP.η_pos
-  have : (0 : ℝ) < HP.K := lt_of_lt_of_le (by positivity) hg
-  exact_mod_cast this
 
 variable (HP) in
 /-- The parent of a vertex of the next stage. -/
@@ -267,7 +266,7 @@ theorem pilotVec_embed {l : ℕ} (h : B.size l ≤ P) (c : Fin (B.size l)) :
       (fun (A : FrameChannel P 4 1) (v : Fin (B.size l)) => frameMask P l A (v.val : ZMod P))
       (fun (A : FrameChannel P 4 1) (v : Fin (B.size l)) => frameMask P l A (v.val : ZMod P))
       (rate l) (B.exact P l) c := by
-  rw [pilotVec, stage_eq h, HP.pilot_extendZero _ _ _ _ K_pos]
+  rw [pilotVec, stage_eq h, HP.pilot_extendZero _ _ _ _ (rank_pos HP)]
   rfl
 
 open Classical in
@@ -289,7 +288,7 @@ theorem stage_succ {Hz : Horizon P} {l : ℕ} (h : B.Fits Hz (l + 1)) {x y : ZMo
         (fun (A : FrameChannel P 4 1) (v : Fin (B.size l)) => frameMask P l A (v.val : ZMod P))
         (fun (A : FrameChannel P 4 1) (v : Fin (B.size l)) => frameMask P l A (v.val : ZMod P))
         (rate l) (B.exact P l) c d := by
-    rw [resid, stage_eq h'.size_le, HP.residual_extendZero _ _ _ _ K_pos, extendZero_apply]
+    rw [resid, stage_eq h'.size_le, HP.residual_extendZero _ _ _ _ (rank_pos HP), extendZero_apply]
     rfl
   rw [hres (ofLex (radixCopyEquiv B.n HP.m l a)).1 (ofLex (radixCopyEquiv B.n HP.m l b)).1,
     detectorWeight,

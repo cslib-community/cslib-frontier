@@ -33,7 +33,7 @@ open Cslib Cslib.RowCompression Matrix.FourthRootHierarchyParams.NormalizedRow
 variable (HP : FourthRootHierarchyParams 16 1 16 32 8)
 
 /-- An entry function times the rank gate is a row function. -/
-theorem exists_gated_rowFunction {φ : ℝ → ℝ} {e T R L : ℝ} (hφ : RowEntry φ e T R L)
+private theorem exists_gated_rowFunction {φ : ℝ → ℝ} {e T R L : ℝ} (hφ : RowEntry φ e T R L)
     (hmargin : 3 * HP.η₂ < e) (he : e ≤ T) : ∃ L' : ℝ,
     RowFunction (fun x _ q => φ x * HP.ρ q) e HP.η₂ HP.η T (2 * R) L' := by
   obtain ⟨Lρ, _, hr⟩ := exists_entryOutput_rowFunction HP
@@ -58,12 +58,12 @@ theorem exists_gated_rowFunction {φ : ℝ → ℝ} {e T R L : ℝ} (hφ : RowEn
     linarith [abs_nonneg (v - v')]
   · exact fun x _ q => by rw [heq]; exact h.root_le _ _ _
 
-theorem eta_lt : 3 * HP.η₂ < HP.δ₀ := by linarith [HP.η₂_lt]
+private theorem eta_lt : 3 * HP.η₂ < HP.δ₀ := by linarith [HP.η₂_lt]
 
-theorem delta_lt : HP.δ₀ < HP.θ / 100 := HP.δ₀_lt_δ₁.trans HP.δ₁_lt
+private theorem delta_lt : HP.δ₀ < HP.θ / 100 := HP.δ₀_lt_δ₁.trans HP.δ₁_lt
 
 /-- A switch is an entry function. -/
-theorem exists_switch_rowEntry {α β : ℝ} (h : α < β) : ∃ L : ℝ,
+private theorem exists_switch_rowEntry {α β : ℝ} (h : α < β) : ∃ L : ℝ,
     RowEntry (polynomialSwitch4 α β) α β 1 L := by
   obtain ⟨K, hK⟩ := exists_lipschitzWith_polynomialSwitch4_root α β
   exact ⟨K, ⟨polynomialSwitch4_nonneg α β, fun d hd => polynomialSwitch4_of_le h hd,

@@ -52,7 +52,7 @@ variable (HP) in
 
 theorem tableCap_le_lineCap : tableCap HP ≤ lineCap HP := by
   have h1 := one_le_tableCap (HP := HP)
-  have hK : (1 : ℝ) ≤ HP.K := by exact_mod_cast HierarchyBase.K_pos (HP := HP)
+  have hK : (1 : ℝ) ≤ HP.K := by exact_mod_cast FourthRootHierarchyParams.NormalizedRow.rank_pos HP
   unfold lineCap
   nlinarith [mul_le_mul hK h1 zero_le_one (by linarith)]
 

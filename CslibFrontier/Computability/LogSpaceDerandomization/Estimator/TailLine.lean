@@ -50,43 +50,14 @@ open Classical in
   truth σ x y := if F.Y D n σ y then T x y / rate n else 0
   est _ _ _ _ := 0
 
-open Classical in
-theorem dens_mask (F : RowFrame P J) (D : ZMod P) (k : ℕ) (y : ZMod P) :
-    (dens ({A | F.mask D k A y} : Finset (FrameChannel P 4 1)) : ℝ) = gridMass P k := by
-  unfold gridMass
-  rw [← dens_frame (side_le P k) (CopyPadding.identifier D F.st y)]
-  congr 2
-  ext A
-  simp only [mem_filter, mem_univ, true_and]
-  exact Iff.rfl
-
-open Classical in
 /-- The account of a tail. -/
 theorem account_tailLine (F : RowFrame P J) (D : ZMod P) {n : ℕ} (hn : F.a ≤ n)
     (T : Matrix (ZMod P) (ZMod P) ℝ) (x y : ZMod P) :
     (tailLine F D n T).account F D x y = T x y / rate F.a := by
-  have hmean : conditionalTableMean (F.X D) (F.Y D F.a) (tailLine F D n T).truth x y =
-      𝔼 A ∈ ({A | F.mask D F.a A y} : Finset (FrameChannel P 4 1)),
-        if F.mask D n A y then T x y / rate n else 0 :=
-    expect_terminal F D F.a (fun A => if F.mask D n A y then T x y / rate n else 0) x y
-  have hsub : ({A | F.mask D n A y} : Finset (FrameChannel P 4 1)) ⊆
-      ({A | F.mask D F.a A y} : Finset (FrameChannel P 4 1)) := fun A hA =>
-    mem_filter.2 ⟨mem_univ _, mem_retentionBox.2 fun i =>
-      (mem_retentionBox.1 (mem_filter.1 hA).2 i).trans_le (side_anti hn)⟩
-  have hexp := expect_mul_dens_div_of_subset hsub (F.mask_nonempty D n y)
-    (fun A => if F.mask D n A y then T x y / rate n else 0) fun A _ hA => by
-      rw [ite_eq_right fun h => hA (mem_filter.2 ⟨mem_univ _, h⟩)]
-  rw [dens_mask, dens_mask, ← mul_expect] at hexp
-  have hone : 𝔼 A ∈ ({A | F.mask D n A y} : Finset (FrameChannel P 4 1)),
-      (if F.mask D n A y then T x y / rate n else 0) = T x y / rate n := by
-    rw [expect_congr rfl fun A hA => by rw [ite_eq_left (mem_filter.1 hA).2]]
-    exact expect_const (M := ℝ) (F.mask_nonempty D n y) _
-  rw [hone] at hexp
-  have hr := (rate_pos n).ne'
-  have ha := (rate_pos F.a).ne'
-  rw [RowLine.account, hmean]
+  rw [RowLine.account]
   simp only [tailLine, one_mul]
-  rw [lineScale, max_eq_right hn, mul_assoc, hexp]
+  rw [lineScale_mul_mean_mask F D (max_eq_right hn).symm fun x y => T x y / rate n]
+  have := (rate_pos n).ne'
   field_simp
 
 theorem tailLine_mem (F : RowFrame P J) (D : ZMod P) (n : ℕ) {T : Matrix (ZMod P) (ZMod P) ℝ}
@@ -97,33 +68,6 @@ theorem tailLine_mem (F : RowFrame P J) (D : ZMod P) (n : ℕ) {T : Matrix (ZMod
   split_ifs
   · exact ⟨div_nonneg (hT x y).1 (rate_pos n).le, (div_le_iff₀ (rate_pos n)).2 (hT x y).2⟩
   · exact ⟨le_rfl, hC⟩
-
-open Classical in
-theorem dens_pair (F : RowFrame P J) (D : ZMod P) (k : ℕ) (x y : ZMod P) :
-    (dens ({σ | F.X D σ x ∧ F.Y D k σ y} : Finset (Environment P J)) : ℝ) =
-      gridMass P F.u * gridMass P k := by
-  have h := independent (P := P) F.source F.terminal F.ne.symm (side P F.u) (side P k)
-    (CopyPadding.identifier D F.ss x) (CopyPadding.identifier D F.st y)
-  have h₁ := dens_frame (side_le P F.u) (CopyPadding.identifier D F.ss x)
-  have h₂ := dens_frame (side_le P k) (CopyPadding.identifier D F.st y)
-  have h' := congrArg (NNRat.cast : ℚ≥0 → ℝ) h
-  rw [NNRat.cast_mul] at h'
-  unfold gridMass
-  rw [← h₁, ← h₂]
-  convert h' using 2
-  congr 1
-  ext A
-  simp only [mem_filter, mem_univ, true_and]
-  exact Iff.rfl
-
-open Classical in
-/-- Some environment retains a source and a terminal. -/
-theorem pair_nonempty (F : RowFrame P J) (D : ZMod P) (k : ℕ) (x y : ZMod P) :
-    ({σ | F.X D σ x ∧ F.Y D k σ y} : Finset (Environment P J)).Nonempty := by
-  have h : (0 : ℝ) < dens ({σ | F.X D σ x ∧ F.Y D k σ y} : Finset (Environment P J)) := by
-    rw [dens_pair]
-    exact mul_pos (gridMass_pos _) (gridMass_pos _)
-  exact dens_pos.1 (by exact_mod_cast h)
 
 open Classical in
 /-- The error of a deterministic table on a mask is bounded by the mass of its rows. -/

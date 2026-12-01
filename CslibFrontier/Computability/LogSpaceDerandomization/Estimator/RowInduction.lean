@@ -89,7 +89,7 @@ theorem exists_taskTable_error {e g η₀ T R₀ L ζ scale η : ℝ} (hs : 0 < 
   set c' : ℝ := max c (4 ^ pad)
   have hc' : 0 ≤ c' := le_max_of_le_left hc
   obtain ⟨C, hC, hstep⟩ := rowTable_rootDistPow_le (e := e) (g := g) (R₀ := R₀) (L := L)
-    (K := HP.K) HierarchyBase.K_pos hs hmargin hsmall hcapscale (Mass := HP.k)
+    (K := HP.K) (rank_pos HP) hs hmargin hsmall hcapscale (Mass := HP.k)
     (Nat.cast_nonneg _) hη hηs hη1 hηθ (scaleCount HP) (K₀ := domConst HP) (C₁ := lineCap HP)
     (zero_le_one.trans (le_max_left _ _)) lineCap_nonneg
   refine ⟨C * c' ^ 4, by positivity, ?_⟩

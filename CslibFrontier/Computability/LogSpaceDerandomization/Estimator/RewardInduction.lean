@@ -48,7 +48,7 @@ private theorem vecMean_const (F : RowFrame P 3) (D : ZMod P) (c : ℝ) (x : ZMo
     vecMean F D (fun _ _ => c) x = c := by
   unfold vecMean
   refine expect_const (M := ℝ) ?_ c
-  obtain ⟨A, hA⟩ := frame_nonempty F.u (CopyPadding.identifier D F.ss x)
+  obtain ⟨A, hA⟩ := F.smask_nonempty D x
   exact ⟨fun _ => A, mem_filter.2 ⟨mem_univ _, (mem_filter.1 hA).2⟩⟩
 
 open Classical in
@@ -261,7 +261,7 @@ private theorem vertexNormPow_tableVec_le {F : RowFrame P 3} {D : ZMod P} {l : �
   have hNu : (0 : ℝ) ≤ P * rate τ.frame.u := by positivity
   have hcap : (0 : ℝ) ≤ tableCap HP := zero_le_one.trans one_le_tableCap
   have hs0 := subConst_nonneg (HP := HP)
-  have hK1 : (1 : ℝ) ≤ HP.K := by exact_mod_cast HierarchyBase.K_pos (HP := HP)
+  have hK1 : (1 : ℝ) ≤ HP.K := by exact_mod_cast FourthRootHierarchyParams.NormalizedRow.rank_pos HP
   have hKc1 : (1 : ℝ) ≤ colCap HP := by exact_mod_cast colCap_pos (HP := HP)
   obtain ⟨hmid0, hmid1⟩ := midScale_mem (P := P) τ.frame.a
   set X := τ.frame.X (copyBase P HP)

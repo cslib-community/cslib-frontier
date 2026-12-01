@@ -90,7 +90,7 @@ theorem exists_trusted : ∃ (pad : ℕ) (ζ η Cb : ℝ) (A₀ : ℕ), 0 < ζ �
   obtain ⟨pad, ζ, η, C, hζ, hd, hC, hrow⟩ := exists_row_step HP
   obtain ⟨⟨Lκ, hκ⟩, -⟩ := HP.cutoff_roots HP.κ (by simp)
   have hcap := one_le_tableCap (HP := HP)
-  have hK1 : (1 : ℝ) ≤ HP.K := by exact_mod_cast HierarchyBase.K_pos (HP := HP)
+  have hK1 : (1 : ℝ) ≤ HP.K := by exact_mod_cast FourthRootHierarchyParams.NormalizedRow.rank_pos HP
   set Cb : ℝ := HP.K * tableCap HP * 16
   have hKc : (1 : ℝ) ≤ HP.K * tableCap HP := one_le_mul_of_one_le_of_one_le hK1 hcap
   have hCb : 1 ≤ Cb := by dsimp only [Cb]; linarith

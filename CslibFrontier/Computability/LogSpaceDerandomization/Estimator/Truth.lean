@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowStep
 public import CslibFrontier.Computability.LogSpaceDerandomization.TrueSampleMeans
+import CslibFrontier.Foundations.Probability.CoordinateFactorization
 
 /-!
 # True tables of dense tasks
@@ -24,14 +25,17 @@ function of the entries.
 
 ## Main results
 
-* `expect_terminal`: the mean of a function of the terminal frame.
+* `expect_pair`: the mean of a function of the source frame and the terminal frame.
+* `mean_mask_change`: conditional means over a wider terminal mask.
+* `lineScale_mul_mean_mask`: the account of a deterministic table on a terminal mask.
 * `prepTruth_eq`: the true preparation by a row function.
 * `lineScale_mul_mean_mainTruth`: the true account of a dense line.
 
 ## References
 
 * [OpenAI, *Exact Derandomization of Logarithmic Space: L = RL = BPL*][OpenAI2026LogSpace],
-  Section 7 (preprint, not peer reviewed). The true tables here are those of dense tasks.
+  Section 5.2 and Lemma 5.1, for the tables, and Section 7.2 and Lemma 7.1, for their accounts
+  (preprint, not peer reviewed).
 -/
 
 public section
@@ -39,7 +43,7 @@ public section
 namespace Matrix.HierarchyParams.H4RankEnvironment
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation Cslib.RowCompression
-  NormalizedMoments
+  Matrix.FourthRootHierarchyParams.NormalizedRow NormalizedMoments
 open scoped BigOperators
 
 variable {P J : ℕ} [Fact P.Prime]
@@ -52,7 +56,7 @@ variable {P J : ℕ} [Fact P.Prime]
   frameRetains P 4 (side P k) A (CopyPadding.identifier D F.st y)
 
 open Classical in
-theorem frame_nonempty (k : ℕ) (a : ZMod P) :
+private theorem frame_nonempty (k : ℕ) (a : ZMod P) :
     ({A : FrameChannel P 4 1 | frameRetains P 4 (side P k) A a} : Finset _).Nonempty := by
   have h := dens_frame (side_le P k) a
   have hpos : (0 : ℝ) < ((side P k : ℕ) / P : ℝ) ^ 4 := gridMass_pos k
@@ -65,50 +69,107 @@ theorem RowFrame.mask_nonempty (F : RowFrame P J) (D : ZMod P) (k : ℕ) (y : ZM
   obtain ⟨A, hA⟩ := frame_nonempty k (CopyPadding.identifier D F.st y)
   exact ⟨A, mem_filter.2 ⟨mem_univ _, (mem_filter.1 hA).2⟩⟩
 
+/-- The source mask, as a condition on the source frame. -/
+@[expose] def RowFrame.smask (F : RowFrame P J) (D : ZMod P) (A : FrameChannel P 4 1)
+    (x : ZMod P) : Prop :=
+  frameRetains P 4 (side P F.u) A (CopyPadding.identifier D F.ss x)
+
 open Classical in
-/-- The mean of a function of the terminal frame, under conditions on the source frame and on the
-terminal frame, is taken over the terminal frame. -/
-theorem expect_terminal (F : RowFrame P J) (D : ZMod P) (k : ℕ) (f : FrameChannel P 4 1 → ℝ)
-    (x y : ZMod P) :
+theorem RowFrame.smask_nonempty (F : RowFrame P J) (D : ZMod P) (x : ZMod P) :
+    ({A | F.smask D A x} : Finset (FrameChannel P 4 1)).Nonempty := by
+  obtain ⟨A, hA⟩ := frame_nonempty F.u (CopyPadding.identifier D F.ss x)
+  exact ⟨A, mem_filter.2 ⟨mem_univ _, (mem_filter.1 hA).2⟩⟩
+
+open Classical in
+/-- The density of a terminal mask, in one frame. -/
+theorem dens_mask (F : RowFrame P J) (D : ZMod P) (k : ℕ) (y : ZMod P) :
+    (dens ({A | F.mask D k A y} : Finset (FrameChannel P 4 1)) : ℝ) = gridMass P k := by
+  unfold gridMass
+  rw [← dens_frame (side_le P k) (CopyPadding.identifier D F.st y)]
+  congr 2
+  ext A
+  simp only [mem_filter, mem_univ, true_and]
+  exact Iff.rfl
+
+open Classical in
+/-- The density of the environments that retain a source and a terminal. -/
+theorem dens_pair (F : RowFrame P J) (D : ZMod P) (k : ℕ) (x y : ZMod P) :
+    (dens ({σ | F.X D σ x ∧ F.Y D k σ y} : Finset (Environment P J)) : ℝ) =
+      gridMass P F.u * gridMass P k := by
+  have h := independent (P := P) F.source F.terminal F.ne.symm (side P F.u) (side P k)
+    (CopyPadding.identifier D F.ss x) (CopyPadding.identifier D F.st y)
+  have h₁ := dens_frame (side_le P F.u) (CopyPadding.identifier D F.ss x)
+  have h₂ := dens_frame (side_le P k) (CopyPadding.identifier D F.st y)
+  have h' := congrArg (NNRat.cast : ℚ≥0 → ℝ) h
+  rw [NNRat.cast_mul] at h'
+  unfold gridMass
+  rw [← h₁, ← h₂]
+  convert h' using 2
+  congr 1
+  ext A
+  simp only [mem_filter, mem_univ, true_and]
+  exact Iff.rfl
+
+open Classical in
+/-- Some environment retains a source and a terminal. -/
+theorem pair_nonempty (F : RowFrame P J) (D : ZMod P) (k : ℕ) (x y : ZMod P) :
+    ({σ | F.X D σ x ∧ F.Y D k σ y} : Finset (Environment P J)).Nonempty := by
+  have h : (0 : ℝ) < dens ({σ | F.X D σ x ∧ F.Y D k σ y} : Finset (Environment P J)) := by
+    rw [dens_pair]
+    exact mul_pos (gridMass_pos _) (gridMass_pos _)
+  exact dens_pos.1 (by exact_mod_cast h)
+
+open Classical in
+/-- **A wider terminal mask.** A table that vanishes off the mask of exponent `t`, read in a row of
+exponent `a`, at a scale `k` with `t = max a k`. -/
+theorem mean_mask_change (F : RowFrame P J) (D : ZMod P) {a k t : ℕ} (hat : t = max a k)
+    (T : Environment P J → ZMod P → ZMod P → ℝ) (hT : ∀ σ x y, ¬F.Y D t σ y → T σ x y = 0)
+    (x y : ZMod P) : lineScale P a k * conditionalTableMean (F.X D) (F.Y D a) T x y =
+      rate k / rate a * conditionalTableMean (F.X D) (F.Y D t) T x y := by
+  have hsub : ({σ | F.X D σ x ∧ F.Y D t σ y} : Finset (Environment P J)) ⊆
+      ({σ | F.X D σ x ∧ F.Y D a σ y} : Finset (Environment P J)) := fun σ hσ => by
+    obtain ⟨-, hx, hy⟩ := mem_filter.1 hσ
+    exact mem_filter.2 ⟨mem_univ _, hx,
+      NormalizedMoments.retainedMask_mono (hat ▸ le_max_left _ _) hy⟩
+  have h := expect_mul_dens_div_of_subset hsub (pair_nonempty F D t x y) (fun σ => T σ x y)
+    fun σ hσ hσ' => hT σ x y fun hy => hσ' (mem_filter.2 ⟨mem_univ _, (mem_filter.1 hσ).2.1, hy⟩)
+  rw [dens_pair, dens_pair, ← mul_expect] at h
+  have hu := (gridMass_pos (P := P) F.u).ne'
+  rw [mul_div_mul_left _ _ hu] at h
+  unfold conditionalTableMean
+  rw [lineScale, ← hat, mul_assoc, h]
+
+open Classical in
+/-- The account of a deterministic table on a terminal mask. -/
+theorem lineScale_mul_mean_mask (F : RowFrame P J) (D : ZMod P) {a k t : ℕ} (hat : t = max a k)
+    (T : ZMod P → ZMod P → ℝ) (x y : ZMod P) :
+    lineScale P a k * conditionalTableMean (F.X D) (F.Y D a)
+      (fun σ x y => if F.Y D t σ y then T x y else 0) x y = rate k / rate a * T x y := by
+  rw [mean_mask_change F D hat _ fun σ x y hy => ite_eq_right hy, conditionalTableMean,
+    expect_congr rfl fun σ hσ => by rw [ite_eq_left (mem_filter.1 hσ).2.2]]
+  exact congrArg _ (expect_const (M := ℝ) (pair_nonempty F D t x y) _)
+
+open Classical in
+/-- The mean of a function of the source frame and the terminal frame, under conditions on both. -/
+theorem expect_pair (F : RowFrame P J) (D : ZMod P) (k : ℕ)
+    (f : FrameChannel P 4 1 → FrameChannel P 4 1 → ℝ) (x y : ZMod P) :
+    𝔼 σ ∈ ({σ | F.X D σ x ∧ F.Y D k σ y} : Finset (Environment P J)),
+      f (σ F.source) (σ F.terminal) =
+      𝔼 p ∈ ({A | F.smask D A x} : Finset (FrameChannel P 4 1)) ×ˢ
+        ({A | F.mask D k A y} : Finset (FrameChannel P 4 1)), f p.1 p.2 := by
+  rw [expect_product' _ _ f]
+  refine (expect_pi_split_filter F.ne (fun A => F.smask D A x) (fun A => F.mask D k A y)
+    fun rest => f (rest ⟨F.source, F.ne⟩)).trans ?_
+  exact expect_pi_eval_filter F.source (fun A => F.smask D A x) fun A =>
+    𝔼 A' ∈ ({A | F.mask D k A y} : Finset (FrameChannel P 4 1)), f A A'
+
+open Classical in
+private theorem expect_terminal (F : RowFrame P J) (D : ZMod P) (k : ℕ)
+    (f : FrameChannel P 4 1 → ℝ) (x y : ZMod P) :
     𝔼 σ ∈ ({σ | F.X D σ x ∧ F.Y D k σ y} : Finset (Environment P J)), f (σ F.terminal) =
       𝔼 A ∈ ({A | F.mask D k A y} : Finset (FrameChannel P 4 1)), f A := by
-  let e := terminalSplit (P := P) F.terminal
-  let SX : Finset (Spectators P J F.terminal) :=
-    {γ | frameRetains P 4 (side P F.u) (γ ⟨F.source, F.ne⟩) (CopyPadding.identifier D F.ss x)}
-  have hes (σ : Environment P J) : (e σ).1 ⟨F.source, F.ne⟩ = σ F.source := by
-    simp [e, terminalSplit, Equiv.piSplitAt]
-  have het (σ : Environment P J) : (e σ).2 = σ F.terminal := by
-    simp [e, terminalSplit, Equiv.piSplitAt]
-  have hSX : SX.Nonempty := by
-    obtain ⟨A, hA⟩ := frame_nonempty F.u (CopyPadding.identifier D F.ss x)
-    exact ⟨fun _ => A, mem_filter.2 ⟨mem_univ _, (mem_filter.1 hA).2⟩⟩
-  have hstep : 𝔼 σ ∈ ({σ | F.X D σ x ∧ F.Y D k σ y} : Finset (Environment P J)),
-      f (σ F.terminal) =
-        𝔼 p ∈ SX ×ˢ ({A | F.mask D k A y} : Finset (FrameChannel P 4 1)), f p.2 := by
-    refine expect_nbij' e e.symm ?_ ?_ ?_ ?_ ?_
-    · intro σ hσ
-      obtain ⟨-, hx, hy⟩ := mem_filter.1 hσ
-      refine mem_product.2 ⟨mem_filter.2 ⟨mem_univ _, ?_⟩, mem_filter.2 ⟨mem_univ _, ?_⟩⟩
-      · rw [hes]; exact hx
-      · rw [het]; exact hy
-    · intro p hp
-      obtain ⟨hx, hy⟩ := mem_product.1 hp
-      have hx' := (mem_filter.1 hx).2
-      have hy' := (mem_filter.1 hy).2
-      refine mem_filter.2 ⟨mem_univ _, ?_, ?_⟩
-      · have := hes (e.symm p)
-        rw [Equiv.apply_symm_apply] at this
-        rw [this] at hx'
-        exact hx'
-      · have := het (e.symm p)
-        rw [Equiv.apply_symm_apply] at this
-        rw [this] at hy'
-        exact hy'
-    · exact fun σ _ => e.symm_apply_apply σ
-    · exact fun p _ => e.apply_symm_apply p
-    · exact fun σ _ => by rw [het]
-  rw [hstep, expect_product' SX _ fun _ A => f A]
-  exact expect_const (M := ℝ) hSX _
+  rw [expect_pair F D k fun _ => f, expect_product' _ _ fun _ => f]
+  exact expect_const (M := ℝ) (F.smask_nonempty D x) _
 
 /-! ### Dense tables -/
 
@@ -123,18 +184,12 @@ open Classical in
     (G : Matrix (ZMod P) (ZMod P) ℝ) (σ : Environment P J) (x y : ZMod P) : ℝ :=
   h (G x y / rate F.a) * ρ (rankOf F D K G σ x)
 
-/-- The denominators are clipped to `[1 / 2, 1]`. -/
-@[expose] noncomputable def clipHalf (v : ℝ) : ℝ := max (1 / 2) (min 1 v)
-
-/-- The row function of a preparation. -/
-@[expose] noncomputable def prepFn (h ρ : ℝ → ℝ) (x _v r : ℝ) : ℝ := h x * ρ r
-
 open Classical in
-/-- The true table of a dense task. -/
+/-- The true table of a dense task [OpenAI2026LogSpace, (5.11)]. -/
 @[expose] noncomputable def mainTruth (F : RowFrame P J) (D : ZMod P) (K : ℕ) (φ h ρ : ℝ → ℝ)
     (G : Matrix (ZMod P) (ZMod P) ℝ) (σ : Environment P J) (x y : ZMod P) : ℝ :=
   if F.Y D F.t σ y then φ (G x y / rate F.a) * ρ (rankOf F D K G σ x) /
-    clipHalf (conditionalTableMean (F.X D) (F.Y D F.t) (prepTruth F D K h ρ G) x y) else 0
+    clip (conditionalTableMean (F.X D) (F.Y D F.t) (prepTruth F D K h ρ G) x y) else 0
 
 open Classical in
 theorem firstRank_target (F : RowFrame P J) (D : ZMod P) (K : ℕ)
@@ -148,13 +203,13 @@ theorem firstRank_target (F : RowFrame P J) (D : ZMod P) (K : ℕ)
 /-- The true preparation is that of its row function. -/
 theorem prepTruth_eq (F : RowFrame P J) (D : ZMod P) (K : ℕ) (h ρ : ℝ → ℝ) (ζ : ℝ)
     (G q : Matrix (ZMod P) (ZMod P) ℝ) :
-    prepTruth F D K h ρ G = trueRowTable F D K ζ (prepFn h ρ) G q := by
+    prepTruth F D K h ρ G = trueRowTable F D K ζ (fun d _ r => h d * ρ r) G q := by
   funext σ x y
   have hr := firstRank_target F D K G q ζ σ x
-  simp only [trueRowTable, hr, prepFn, prepTruth]
+  simp only [trueRowTable, hr, prepTruth]
 
 open Classical in
-theorem mean_prepTruth (F : RowFrame P J) (D : ZMod P) (K : ℕ) (h ρ : ℝ → ℝ)
+private theorem mean_prepTruth (F : RowFrame P J) (D : ZMod P) (K : ℕ) (h ρ : ℝ → ℝ)
     (G : Matrix (ZMod P) (ZMod P) ℝ) (k : ℕ) (x y : ZMod P) :
     conditionalTableMean (F.X D) (F.Y D k) (prepTruth F D K h ρ G) x y =
       atomNormalizer (F.mask D F.a) (F.mask D k) h ρ K (rate F.a) G x y :=
@@ -175,29 +230,9 @@ theorem pair_count (F : RowFrame P J) {D : ZMod P} (hD : D ≠ 0) {Hz : Horizon 
     (hk : F.a ≤ Hz.maxExponent) (k : ℕ) {w y : ZMod P} (hwy : w ≠ y) :
     (#({A | F.mask D k A y ∧ F.mask D F.a A w} : Finset (FrameChannel P 4 1)) : ℝ) ≤
       32 * rate F.a * #({A | F.mask D k A y} : Finset (FrameChannel P 4 1)) := by
-  have h := mixed_pair_density (P := P) (J := 1) 0 Hz hk (side P k) (side_le P k)
-    (w := CopyPadding.identifier D F.st w) (y := CopyPadding.identifier D F.st y)
-    (fun he => hwy (CopyPadding.identifier_injective hD F.st he))
-  have hd (p : FrameChannel P 4 1 → Prop) [DecidablePred p] :
-      (dens {σ : Environment P 1 | p (σ 0)} : ℝ) =
-      dens {A | p A} := by
-    rw [dens_filter_pi_eval 0 p]
-  have h : (dens ({A | F.mask D F.a A w ∧ F.mask D k A y} : Finset (FrameChannel P 4 1)) : ℝ) ≤
-      32 * rate F.a * dens ({A | F.mask D k A y} : Finset (FrameChannel P 4 1)) := by
-    rw [← hd fun A => F.mask D F.a A w ∧ F.mask D k A y, ← hd fun A => F.mask D k A y]
-    convert h using 4
-    · exact Iff.rfl
-    · ext A
-      simp only [mem_filter, mem_univ, true_and]
-      exact Iff.rfl
-  simp only [dens, NNRat.cast_div, NNRat.cast_natCast] at h
-  have hcard : (0 : ℝ) < Fintype.card (FrameChannel P 4 1) := by exact_mod_cast Fintype.card_pos
-  rw [← mul_div_assoc, div_le_div_iff_of_pos_right hcard] at h
-  refine le_trans (le_of_eq ?_) h
-  congr 2
-  ext A
-  simp only [mem_filter, mem_univ, true_and]
-  exact and_comm
+  refine card_filter_and_le_of_dens_le ?_
+  convert frame_pair_density Hz hk (side P k) (side_le P k)
+    ((CopyPadding.identifier_injective hD F.st).ne hwy) using 5 <;> exact Iff.rfl
 
 open Classical in
 /-- **The true account of a dense line.** The child of exponent `F.a` is read in a row of exponent
@@ -214,21 +249,13 @@ theorem lineScale_mul_mean_mainTruth (F : RowFrame P J) {D : ZMod P} (hD : D ≠
         denseAtom (F.mask D F.a) (F.mask D F.t) φ h ρ K (rate F.a) G A x y := by
     rw [← expect_terminal F D a]
     exact expect_congr rfl fun σ _ => mainTruth_eq_denseAtom F D K φ h ρ G σ x y
-  have hdens (k : ℕ) : (dens ({A | F.mask D k A y} : Finset (FrameChannel P 4 1)) : ℝ) =
-      gridMass P k := by
-    unfold gridMass
-    rw [← dens_frame (side_le P k) (CopyPadding.identifier D F.st y)]
-    congr 2
-    ext A
-    simp only [mem_filter, mem_univ, true_and]
-    exact Iff.rfl
   have hatom := expect_denseAtom_change_usage (Y := F.mask D F.a) (Ya := F.mask D a)
     (Yt := F.mask D F.t) (k := φ) (h := h) (ρ := ρ) (K := K) (b := rate F.a) (G := G) (x := x)
     (y := y) (fun A hA => mem_retentionBox.2 fun i => (mem_retentionBox.1 hA i).trans_le
       (side_anti (hat ▸ le_max_left _ _))) (F.mask_nonempty D F.t y) hφh hρ0 hρ1 hη hρη (rate_pos _)
     (hG x) (hMass x) (by norm_num) hK fun w hwy => pair_count F hD hk F.t hwy
   rw [hmean, lineScale, ← hat]
-  rw [hdens, hdens, ← mul_expect] at hatom
+  rw [dens_mask, dens_mask, ← mul_expect] at hatom
   have ha := (rate_pos a).ne'
   calc _ = (rate a)⁻¹ * (rate F.a * (gridMass P a / gridMass P F.t) *
         𝔼 A ∈ ({A | F.mask D a A y} : Finset (FrameChannel P 4 1)),

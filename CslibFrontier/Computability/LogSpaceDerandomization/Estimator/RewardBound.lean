@@ -65,7 +65,8 @@ private theorem corrE_eq_extend {l : ℕ} (h : B.size l ≤ P) :
   have hc : exactCorr B P l = HP.correction (vertexMask B P l) (vertexMask B P l)
       ((16 : ℝ)⁻¹ ^ l) (B.exact P l) := hierarchyCorrection_eq _ _ _ _ _ _
   rw [HierarchyBase.corrE, correctionIter_last, HierarchyBase.stage_eq h,
-    HP.correction_extendZero _ _ _ _ HierarchyBase.K_pos, rate_eq_source_grid, hc]
+    HP.correction_extendZero _ _ _ _ (FourthRootHierarchyParams.NormalizedRow.rank_pos HP),
+    rate_eq_source_grid, hc]
   rfl
 
 open Classical in
@@ -81,8 +82,8 @@ private theorem detectorWeight_embed {l : ℕ} (h : B.size l ≤ P) (j : Fin (HP
 
 /-- **The rewards of the stages that fit** are those of the hierarchy, extended by zero. -/
 private theorem rewardVec_eq_extend (e : Fin (B.size 0) → ℝ) (h0 : B.size 0 ≤ P) {l : ℕ}
-    (hl : B.size l ≤ P) : rewardVec B (extendVec (B.embed P 0 h0) e) l =
-      extendVec (B.embed P l hl) (exactReward B P e l) := by
+    (hl : B.size l ≤ P) : rewardVec B (Function.extend (B.embed P 0 h0) e 0) l =
+      Function.extend (B.embed P l hl) (exactReward B P e l) 0 := by
   classical
   induction l with
   | zero =>
@@ -101,15 +102,15 @@ private theorem rewardVec_eq_extend (e : Fin (B.size 0) → ℝ) (h0 : B.size 0 
       let c : Fin (B.size l) := (ofLex (radixCopyEquiv B.n HP.m l a)).1
       have hc : HierarchyBase.parent HP (B.embed P (l + 1) hl a) = B.embed P l hl' c :=
         HierarchyBase.parent_embed hl hl' a
-      rw [extendVec_apply, hc, HierarchyBase.symbol_embed hl, extendVec_apply,
-        detectorWeight_embed]
+      rw [(B.embed P (l + 1) hl).injective.extend_apply, hc, HierarchyBase.symbol_embed hl,
+        (B.embed P l hl').injective.extend_apply, detectorWeight_embed]
       have hsum : ∑ z, extendZero (B.embed P l hl') (exactCorr B P l) (B.embed P l hl' c) z *
-            extendVec (B.embed P l hl') (exactReward B P e l) z =
+            Function.extend (B.embed P l hl') (exactReward B P e l) 0 z =
           (exactCorr B P l *ᵥ exactReward B P e l) c := by
-        rw [sum_eq_sum_image (e := B.embed P l hl') _ fun z hz => by
-          rw [extendVec_of_not _ hz, mul_zero]]
-        simp only [extendZero_apply, extendVec_apply]
-        rfl
+        refine (Fintype.sum_of_injective (B.embed P l hl') (B.embed P l hl').injective _ _
+          (fun z hz => ?_) fun z => ?_).symm
+        · rw [Function.extend_apply' _ _ _ hz, Pi.zero_apply, mul_zero]
+        · rw [extendZero_apply, (B.embed P l hl').injective.extend_apply]
       rw [hsum]
       have hstep : exactReward B P e (l + 1) = exactProj B P l *ᵥ
           (exactReward B P e l + exactCorr B P l *ᵥ exactReward B P e l) :=
@@ -123,8 +124,8 @@ private theorem rewardVec_eq_extend (e : Fin (B.size 0) → ℝ) (h0 : B.size 0 
         rw [B.exists_embed_iff hl', not_lt]
         rw [B.exists_embed_iff hl, not_lt] at hx
         exact size_le_parent hx
-      rw [extendVec_of_not _ hx, extendVec_of_not _ hx', sum_eq_zero fun z _ => by
-        rw [extendZero_of_not_left _ _ hx', zero_mul]]
+      rw [Function.extend_apply' _ _ _ hx, Function.extend_apply' _ _ _ hx',
+        sum_eq_zero fun z _ => by rw [extendZero_of_not_left _ _ hx', zero_mul]]
       simp
 
 end Exact
@@ -139,18 +140,18 @@ variable {B : HierarchyBase HP} {P L : ℕ} [Fact P.Prime] {Hz : Horizon P}
 the solution `p` of `(1 - S) p = e` is in the unit interval. -/
 theorem rewardVec_mem_Icc (hL : B.Fits Hz L) (h0 : B.size 0 ≤ P) {p e : Fin (B.size 0) → ℝ}
     (hp : (1 - B.matrix) *ᵥ p = e) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (he : 0 ≤ e) (x : ZMod P) :
-    rewardVec B (extendVec (B.embed P 0 h0) e) L x ∈ Set.Icc 0 1 := by
+    rewardVec B (Function.extend (B.embed P 0 h0) e 0) L x ∈ Set.Icc 0 1 := by
   classical
   rw [rewardVec_eq_extend e h0 hL.size_le]
   by_cases hx : ∃ a, B.embed P L hL.size_le a = x
   · obtain ⟨a, rfl⟩ := hx
-    rw [extendVec_apply]
+    rw [(B.embed P L hL.size_le).injective.extend_apply]
     exact hierarchyReward_mem_Icc (P := HP.toHierarchyParams) (e := radixCopyEquiv B.n HP.m)
       (X := vertexMask B P) (Y := vertexMask B P) (S := B.matrix)
       (fun l a b => radixCopyEquiv_lt B.n HP.m l)
       (fun l hl => HierarchyBase.exact_channels (hL.mono hl.le)) (by norm_num)
       B.upper B.nonneg B.row hp hp0 hp1 (by norm_num) he a
-  · rw [extendVec_of_not _ hx]
+  · rw [Function.extend_apply' _ _ _ hx]
     exact ⟨le_rfl, zero_le_one⟩
 
 variable (B) in
@@ -162,10 +163,10 @@ noncomputable def primary (x : Fin (B.size 0)) (l : ℕ) : Fin (B.size l) :=
 /-- **The rewards approach the solution** along primary copies. -/
 theorem sub_rewardVec_mem_Icc (hL : B.Fits Hz L) (h0 : B.size 0 ≤ P) {p e : Fin (B.size 0) → ℝ}
     (hp : (1 - B.matrix) *ᵥ p = e) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (x : Fin (B.size 0)) :
-    p x - rewardVec B (extendVec (B.embed P 0 h0) e) L (B.embed P L hL.size_le
+    p x - rewardVec B (Function.extend (B.embed P 0 h0) e 0) L (B.embed P L hL.size_le
       (primary B x L)) ∈ Set.Icc 0 (B.n * ((2 : ℝ) ^ 3)⁻¹ ^ L) := by
   classical
-  rw [rewardVec_eq_extend e h0 hL.size_le, extendVec_apply]
+  rw [rewardVec_eq_extend e h0 hL.size_le, (B.embed P L hL.size_le).injective.extend_apply]
   have h := sub_hierarchyReward_le (P := HP.toHierarchyParams) (e := radixCopyEquiv B.n HP.m)
     (X := vertexMask B P) (Y := vertexMask B P) (S := B.matrix) (c := 3)
     (fun l a b => radixCopyEquiv_lt B.n HP.m l)

@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.MatrixFacts
-import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -20,7 +19,6 @@ The true contributions of the lines of a raw row add up to the matrix of the tas
 
 ## Main results
 
-* `mean_mask_change`: conditional means over a wider terminal mask.
 * `account_neg`, `account_tail`: the accounts of the negative term and of the tail.
 * `sum_account`: the lines of a task add up.
 -/
@@ -34,27 +32,6 @@ open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation
 open scoped BigOperators
 
 variable {P : ℕ} [Fact P.Prime]
-
-open Classical in
-/-- **A wider terminal mask.** A table that vanishes off the mask of exponent `t`, read in a row of
-exponent `a`, at a scale `k` with `t = max a k`. -/
-theorem mean_mask_change {J : ℕ} (F : RowFrame P J) (D : ZMod P) {a k t : ℕ} (hat : t = max a k)
-    (T : Environment P J → ZMod P → ZMod P → ℝ) (hT : ∀ σ x y, ¬F.Y D t σ y → T σ x y = 0)
-    (x y : ZMod P) : lineScale P a k * conditionalTableMean (F.X D) (F.Y D a) T x y =
-      rate k / rate a * conditionalTableMean (F.X D) (F.Y D t) T x y := by
-  have hsub : ({σ | F.X D σ x ∧ F.Y D t σ y} : Finset (Environment P J)) ⊆
-      ({σ | F.X D σ x ∧ F.Y D a σ y} : Finset (Environment P J)) := fun σ hσ => by
-    obtain ⟨-, hx, hy⟩ := mem_filter.1 hσ
-    exact mem_filter.2 ⟨mem_univ _, hx,
-      NormalizedMoments.retainedMask_mono (hat ▸ le_max_left _ _) hy⟩
-  have h := expect_mul_dens_div_of_subset hsub (pair_nonempty F D t x y) (fun σ => T σ x y)
-    fun σ hσ hσ' => hT σ x y fun hy => hσ' (mem_filter.2 ⟨mem_univ _, (mem_filter.1 hσ).2.1, hy⟩)
-  rw [dens_pair, dens_pair, ← mul_expect] at h
-  have hu := (gridMass_pos (P := P) F.u).ne'
-  have ht := (gridMass_pos (P := P) t).ne'
-  rw [mul_div_mul_left _ _ hu] at h
-  unfold conditionalTableMean
-  rw [lineScale, ← hat, mul_assoc, h]
 
 variable {HP : FourthRootHierarchyParams 16 1 16 32 8} {B : HierarchyBase HP} {Hz : Horizon P}
   {n d : ℕ}
@@ -246,20 +223,11 @@ open Classical in
 private theorem account_exact (k : ℕ) (x y : ZMod P) :
     (lineOf B n E τ (.exact k)).account τ.frame (copyBase P HP) x y =
       binPart (HP := HP) k (fun _ => 1) (B.stage P τ.stage x y) / rate τ.frame.a := by
-  have hchange := mean_mask_change τ.frame (copyBase P HP) (a := τ.frame.a) (k := k)
-    (t := max τ.frame.a k) rfl (exactTable B τ k) (fun σ x y hy => by
-      rw [exactTable, ite_eq_right hy]) x y
-  have hmean : conditionalTableMean (τ.frame.X (copyBase P HP))
-      (τ.frame.Y (copyBase P HP) (max τ.frame.a k)) (exactTable B τ k) x y =
-      binFn HP k (fun _ => 1) (B.stage P τ.stage x y / rate k) := by
-    unfold conditionalTableMean
-    rw [expect_congr rfl fun σ hσ => by
-      rw [exactTable, ite_eq_left (mem_filter.1 hσ).2.2]]
-    exact expect_const (M := ℝ) (pair_nonempty τ.frame (copyBase P HP) _ x y) _
   rw [RowLine.account]
   simp only [lineOf, one_mul]
-  refine Eq.trans hchange ?_
-  rw [hmean, binPart, div_mul_eq_mul_div]
+  refine (lineScale_mul_mean_mask τ.frame (copyBase P HP) (a := τ.frame.a) (k := k) rfl
+    (fun x y => binFn HP k (fun _ => 1) (B.stage P τ.stage x y / rate k)) x y).trans ?_
+  rw [binPart, div_mul_eq_mul_div]
 
 open Classical in
 /-- The account of a copy. -/
@@ -306,7 +274,7 @@ omit hg in
 private theorem resid_zero {l : ℕ} (h : B.Fits Hz l) {x y : ZMod P}
     (hxy : B.size l ≤ x.val ∨ B.size l ≤ y.val) : B.resid P l x y = 0 := by
   rw [HierarchyBase.resid, HierarchyBase.stage_eq h.size_le,
-    HP.residual_extendZero _ _ _ _ HierarchyBase.K_pos]
+    HP.residual_extendZero _ _ _ _ (rank_pos HP)]
   rcases hxy with hx | hy
   · exact extendZero_of_not_left _ _ fun he =>
       hx.not_gt ((B.exists_embed_iff h.size_le x).1 he)
