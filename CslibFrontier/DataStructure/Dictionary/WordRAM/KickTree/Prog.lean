@@ -383,13 +383,6 @@ word_enc_structure encKickQueryInput : KickQueryInput where
 
 instance : WordEncoding KickQueryInput := ⟨15, encKickQueryInput⟩
 
-/-- Every encoded word of `d : KickQueryInput` fits in `w` bits when its fields do. -/
-theorem fits_encode_kickQueryInput {w : ℕ} {d : KickQueryInput}
-    (hrp : ∀ i, Fits w (WordEncoding.encode d.rp i))
-    (hbase : Fits w d.base) (hslot : Fits w d.slot) (hq : Fits w d.q) :
-    ∀ i, Fits w (WordEncoding.encode d i) :=
-  encKickQueryInput_fits hrp hbase hslot hq
-
 /-- Parameter-free bit-packed slot lookup returning `Option ℕ`. Checks `Occupancy[slot]` first so
 that an empty slot (`none`) and a stored value `0` (`some 0`, even at quotient `0`) are distinct. -/
 def querySlotGenProg (d : KickQueryInput) : Memory.Prog (Option ℕ) := do
@@ -507,13 +500,6 @@ word_enc_structure encKickMetaReadInput : KickMetaReadInput where
 
 instance : WordEncoding KickMetaReadInput := ⟨14, encKickMetaReadInput⟩
 
-/-- Every encoded word of `d : KickMetaReadInput` fits in `w` bits when its fields do. -/
-theorem fits_encode_kickMetaReadInput {w : ℕ} {d : KickMetaReadInput}
-    (hrp : ∀ i, Fits w (WordEncoding.encode d.rp i))
-    (hbase : Fits w d.base) (hidx : Fits w d.idx) :
-    ∀ i, Fits w (WordEncoding.encode d i) :=
-  encKickMetaReadInput_fits hrp hbase hidx
-
 /-- Parameter-free bit-packed read from `SlotMeta[d.idx]`. -/
 def readMetaGenProg (d : KickMetaReadInput) : Memory.Prog ℕ :=
   readPackedGenProg (((d.base, d.rp.offMeta), (d.rp.metaBits, d.rp.w)), d.idx)
@@ -577,13 +563,6 @@ word_enc_structure encKickMetaWriteInput : KickMetaWriteInput where
   rp : encKickRuntimeParams, base : wordWords, idx : wordWords, val : wordWords
 
 instance : WordEncoding KickMetaWriteInput := ⟨15, encKickMetaWriteInput⟩
-
-/-- Every encoded word of `d : KickMetaWriteInput` fits in `w` bits when its fields do. -/
-theorem fits_encode_kickMetaWriteInput {w : ℕ} {d : KickMetaWriteInput}
-    (hrp : ∀ i, Fits w (WordEncoding.encode d.rp i))
-    (hbase : Fits w d.base) (hidx : Fits w d.idx) (hval : Fits w d.val) :
-    ∀ i, Fits w (WordEncoding.encode d i) :=
-  encKickMetaWriteInput_fits hrp hbase hidx hval
 
 /-- Parameter-free bit-packed write to `SlotMeta[d.idx]`. -/
 def writeMetaGenProg (d : KickMetaWriteInput) : Memory.Prog Unit :=
@@ -663,13 +642,6 @@ word_enc_structure encKickStepEnv : KickStepEnv where
 
 instance : WordEncoding KickStepEnv := ⟨14, encKickStepEnv⟩
 
-/-- Every encoded word of `e : KickStepEnv` fits in `w` bits when its fields do. -/
-theorem fits_encode_kickStepEnv {w : ℕ} {e : KickStepEnv}
-    (hrp : ∀ i, Fits w (WordEncoding.encode e.rp i))
-    (hbase : Fits w e.base) (hpath : Fits w e.pathBase) :
-    ∀ i, Fits w (WordEncoding.encode e i) :=
-  encKickStepEnv_fits hrp hbase hpath
-
 /-- Loop state carried across bounded kick displacement steps (`active > 0` while an item remains
 in flight; `active = 0` once placed into a vacant slot). -/
 structure KickStepState where
@@ -691,13 +663,6 @@ word_enc_structure encKickStepState : KickStepState where
   stepIdx : wordWords, quot : wordWords, val : wordWords, elevated : wordWords, active : wordWords
 
 instance : WordEncoding KickStepState := ⟨5, encKickStepState⟩
-
-/-- Every encoded word of `st : KickStepState` fits in `w` bits when its fields do. -/
-theorem fits_encode_kickStepState {w : ℕ} {st : KickStepState}
-    (hs : Fits w st.stepIdx) (hq : Fits w st.quot) (hv : Fits w st.val)
-    (he : Fits w st.elevated) (ha : Fits w st.active) :
-    ∀ i, Fits w (WordEncoding.encode st i) :=
-  encKickStepState_fits hs hq hv he ha
 
 /-- Precondition for one step of `kickStepGenProg`. -/
 @[expose] def KickStepSafe (w : ℕ) (d : KickStepEnv × KickStepState) (s : Memory.State) : Prop :=
@@ -1165,13 +1130,6 @@ word_enc_structure encKickClearInput : KickClearInput where
 
 instance : WordEncoding KickClearInput := ⟨14, encKickClearInput⟩
 
-/-- Every encoded word of `d : KickClearInput` fits in `w` bits when its fields do. -/
-theorem fits_encode_kickClearInput {w : ℕ} {d : KickClearInput}
-    (hrp : ∀ i, Fits w (WordEncoding.encode d.rp i))
-    (hbase : Fits w d.base) (hslot : Fits w d.slot) :
-    ∀ i, Fits w (WordEncoding.encode d i) :=
-  encKickClearInput_fits hrp hbase hslot
-
 /-- Parameter-free bit-packed slot-vacating subroutine: zeroes `Quotients[slot]`, `Values[slot]`,
 `Elevated[slot]`, and `Occupancy[slot]` at `slot` without moving other hashed items out of their
 assigned bins. For Section 5.2 full-cubby deletion, callers pair `clearSlotProg` on the hashed
@@ -1278,13 +1236,6 @@ word_enc_structure encKickPopInput : KickPopInput where
   rp : encKickRuntimeParams, base : wordWords, slot : wordWords, lastSlot : wordWords
 
 instance : WordEncoding KickPopInput := ⟨15, encKickPopInput⟩
-
-/-- Every encoded word of `d : KickPopInput` fits in `w` bits when its fields do. -/
-theorem fits_encode_kickPopInput {w : ℕ} {d : KickPopInput}
-    (hrp : ∀ i, Fits w (WordEncoding.encode d.rp i))
-    (hbase : Fits w d.base) (hslot : Fits w d.slot) (hlast : Fits w d.lastSlot) :
-    ∀ i, Fits w (WordEncoding.encode d i) :=
-  encKickPopInput_fits hrp hbase hslot hlast
 
 /-- Local formalization adaptation: parameter-free bit-packed pop-and-compact subroutine strictly
 for an **unindexed** `[0, len)` slot array (`Facility.TailCubby`, where entries occupy `[0, len)`

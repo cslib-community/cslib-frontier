@@ -689,7 +689,7 @@ theorem test_native_query_nonvacuous :
     dsimp [x]; rw [dite_eq_right (by omega), ite_eq_left rfl]
   have hms : memoryState frontier x = ⟨mQ, totalSpace testParams⟩ := Memory.State.ext rfl hxf
   have hfit_d : ∀ i : Fin 15, Fits 64 (WordEncoding.encode d i) :=
-    fits_encode_kickQueryInput
+    encKickQueryInput_fits
       (fits_encode_mkKickRuntimeParams testParams test_kickEnvGen_64.1 (by decide) (by decide))
       (by decide) (by decide) (by decide)
   have hmQ_fit : ∀ a, Fits 64 (mQ a) := by
@@ -766,7 +766,7 @@ theorem test_native_clear_nonvacuous :
     dsimp [x]; rw [dite_eq_right (by omega), ite_eq_left rfl]
   have hms : memoryState frontier x = ⟨mC, totalSpace testParams⟩ := Memory.State.ext rfl hxf
   have hfit_d : ∀ i : Fin 14, Fits 64 (WordEncoding.encode d i) :=
-    fits_encode_kickClearInput
+    encKickClearInput_fits
       (fits_encode_mkKickRuntimeParams testParams test_kickEnvGen_64.1 (by decide) (by decide))
       (by decide) (by decide)
   have hmC_fit : ∀ a, Fits 64 (mC a) :=
