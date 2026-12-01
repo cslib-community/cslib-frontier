@@ -1141,6 +1141,14 @@ Andrej Bogdanov and Luca Trevisan.
 Foundations and Trends in Theoretical Computer Science 2(1), 1–106, 2006. https://doi.org/10.1561/0400000004 ; arXiv:cs/0606037.
 Definition, lemma and theorem numbers (Definitions 1, 2, 6, 8–11 and 17, Proposition 7, Lemma 18, Theorem 19, Claim 20) were checked against the arXiv text on 2026-11-07.
 
+<a id="buchbinderfeldmannaorschwartz2015"></a>
+## buchbinderfeldmannaorschwartz2015
+
+Niv Buchbinder, Moran Feldman, Joseph (Seffi) Naor and Roy Schwartz.
+"A Tight Linear Time (1/2)-Approximation for Unconstrained Submodular Maximization."
+*SIAM Journal on Computing* 44(5), 1384–1402, 2015. https://doi.org/10.1137/130929205 . Bibliographic metadata checked via publisher/search records on 2026-12-01 UTC; the full journal text was not inspected on disk, so no internal theorem or section locator is claimed.
+Cited (`BuchbinderFeldmanNaorSchwartz2015`) in [DoubleGreedy.lean](../CslibFrontier/Algorithms/Lean/Submodular/DoubleGreedy.lean) for deterministic (`1/3`) and randomized (`1/2`) Double Greedy unconstrained non-monotone submodular maximization with exact `2n` value-oracle queries.
+
 <a id="budish11"></a>
 ## budish11
 
@@ -3621,6 +3629,14 @@ Subhash Khot.
 *2010 IEEE 25th Annual Conference on Computational Complexity (CCC)*, 99–121, 2010. https://doi.org/10.1109/CCC.2010.19 . Author-hosted copy inspected: https://cs.nyu.edu/~khot/papers/UGCSurvey.pdf (Section 2.4, p. 6 of the author copy: the second paragraph after Definition 2.4, beginning "Let us return", on finding a satisfying labelling of a value-1 instance by trying every label for one vertex and propagating along each connected component, and the remark after Conjecture 2.5 that the conjecture would be false with `ε = 0`).
 The page range and DOI are from the bibliographic record and were not checked against the typeset proceedings.
 
+<a id="khullermossnaor1999"></a>
+## khullermossnaor1999
+
+Samir Khuller, Anna Moss and Joseph Naor.
+"The Budgeted Maximum Coverage Problem."
+*Information Processing Letters* 70(1), 39–45, 1999. https://doi.org/10.1016/S0020-0190(99)00031-9 . Bibliographic metadata checked via bibliographic/search records on 2026-12-01 UTC; the journal text was not inspected on disk, so no internal theorem or section locator is claimed.
+Cited (`KhullerMossNaor1999`) in [KnapsackGreedy.lean](../CslibFrontier/Algorithms/Lean/Submodular/KnapsackGreedy.lean) for cost-benefit density greedy + best feasible singleton (`(1/2)(1 - 1/e)` approximation).
+
 <a id="kimleeson2025"></a>
 ## kimleeson2025
 
@@ -5969,6 +5985,14 @@ Lars-Gunnar Svensson.
 *Strategy-Proof Allocation of Indivisible Goods*.
 Social Choice and Welfare 16(4), 557–567, 1999. https://doi.org/10.1007/s003550050160 . Bibliographic metadata checked via search records on 2026-11-24 UTC; the publisher's text is paywalled and was not inspected, so no internal theorem or page locator is claimed.
 Cited alongside [ma94](#ma94) and [papai00](#papai00) (`Svensson1999`) for non-bossiness, group strategy-proofness, and the axiomatic characterization of top trading cycles.
+
+<a id="sviridenko2004"></a>
+## sviridenko2004
+
+Maxim Sviridenko.
+"A Note on Maximizing a Submodular Set Function Subject to a Knapsack Constraint."
+*Operations Research Letters* 32(1), 41–43, 2004. https://doi.org/10.1016/S0167-6377(03)00063-4 . Bibliographic metadata checked via bibliographic/search records on 2026-12-01 UTC; the journal text was not inspected on disk, so no internal theorem or section locator is claimed.
+Cited (`Sviridenko2004`) in [KnapsackGreedy.lean](../CslibFrontier/Algorithms/Lean/Submodular/KnapsackGreedy.lean) for partial enumeration (size `≤ 3` seeds) + filtered density greedy (`1 - 1/e` approximation).
 
 <a id="talagrand2010small"></a>
 ## talagrand2010small
