@@ -136,8 +136,8 @@ theorem tableDCF_zmod7_correct : (tableDCF (n := 3) (G := ZMod 7)).Correct :=
 theorem tableDCF_zmod7_zero_adv (b : Bool) (α₁ α₂ : Fin 3 → Bool) (β₁ β₂ : ZMod 7)
     (D : ((Fin 3 → Bool) → ZMod 7) → Experiment) :
     distAdvantage
-      (do let p ← (tableDCF (n := 3) (G := ZMod 7)).gen α₁ β₁; pure (if b then p.2 else p.1))
-      (do let p ← (tableDCF (n := 3) (G := ZMod 7)).gen α₂ β₂; pure (if b then p.2 else p.1))
+      (do let p ← (tableDCF (n := 3) (G := ZMod 7)).gen α₁ β₁; pure (if b then p.snd else p.fst))
+      (do let p ← (tableDCF (n := 3) (G := ZMod 7)).gen α₂ β₂; pure (if b then p.snd else p.fst))
       D = 0 :=
   tableDCF_distAdvantage_eq_zero b α₁ α₂ β₁ β₂ D
 
@@ -151,7 +151,8 @@ theorem treeDCF_zmod7_privacy_bound (b : Bool) (α : Fin 3 → Bool) (β : ZMod 
 
 def testPrg2 (s : BitString 4) : (BitString 4 × ZMod 2 × Bool) × (BitString 4 × ZMod 2 × Bool) :=
   let (l, r) := testPrg7 s
-  ((l.1, if l.2.1 = 0 then 0 else 1, l.2.2), (r.1, if r.2.1 = 0 then 0 else 1, r.2.2))
+  ((l.fst, if l.snd.fst = 0 then 0 else 1, l.snd.snd),
+   (r.fst, if r.snd.fst = 0 then 0 else 1, r.snd.snd))
 
 def testConvert2 (s : BitString 4) : ZMod 2 :=
   if s 0 then 1 else 0
@@ -176,7 +177,7 @@ def corruptValCW1 (k : DCFTreeKey 4 3 (ZMod 7)) : DCFTreeKey 4 3 (ZMod 7) :=
 noncomputable def brokenTreeDCF : TwoPartyDCF (DCFTreeKey 4 3 (ZMod 7)) 3 (ZMod 7) where
   gen α β := do
     let p ← (treeDCF testPrg7 testConvert7).gen α β
-    pure (p.1, corruptValCW1 p.2)
+    pure (p.fst, corruptValCW1 p.snd)
   eval := (treeDCF testPrg7 testConvert7).eval
 
 theorem broken_valCW_fails_cmpFn :

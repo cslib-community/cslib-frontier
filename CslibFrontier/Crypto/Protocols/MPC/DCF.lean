@@ -321,8 +321,8 @@ theorem tableDCF_distAdvantage_eq_zero {n : ℕ} {G : Type} [AddCommGroup G] [Fi
     [Nonempty G] (b : Bool) (α₁ α₂ : Fin n → Bool) (β₁ β₂ : G)
     (D : ((Fin n → Bool) → G) → Experiment) :
     distAdvantage
-      (do let p ← (tableDCF (n := n) (G := G)).gen α₁ β₁; pure (if b then p.2 else p.1))
-      (do let p ← (tableDCF (n := n) (G := G)).gen α₂ β₂; pure (if b then p.2 else p.1))
+      (do let p ← (tableDCF (n := n) (G := G)).gen α₁ β₁; pure (if b then p.snd else p.fst))
+      (do let p ← (tableDCF (n := n) (G := G)).gen α₂ β₂; pure (if b then p.snd else p.fst))
       D = 0 := by
   apply distAdvantage_eq_zero_of_eval_eq
   simp only [ProbComp.eval_bind, ProbComp.eval_pure]
@@ -552,18 +552,18 @@ theorem dcfEvalTail_eq_of_eq {κ : ℕ} {G : Type} [AddCommGroup G]
     abel
   | _ + 1, st, acc₀, acc₁, cws, cwOut, x => by
     have hstep :
-        (dcfStep prg false st (cws 0) (x 0)).1 = (dcfStep prg true st (cws 0) (x 0)).1 ∧
-        (dcfStep prg false st (cws 0) (x 0)).2 +
-          (dcfStep prg true st (cws 0) (x 0)).2 = 0 := by
+        (dcfStep prg false st (cws 0) (x 0)).fst = (dcfStep prg true st (cws 0) (x 0)).fst ∧
+        (dcfStep prg false st (cws 0) (x 0)).snd +
+          (dcfStep prg true st (cws 0) (x 0)).snd = 0 := by
       simp [dcfStep, dcfStepOut, signVal]
     rcases hstep with ⟨hst, hdelta⟩
     rw [dcfEvalTail, dcfEvalTail]
     dsimp only
     rw [← hst, dcfEvalTail_eq_of_eq prg convert]
-    rw [show acc₀ + (dcfStep prg false st (cws 0) (x 0)).2 +
-        (acc₁ + (dcfStep prg true st (cws 0) (x 0)).2) =
-      (acc₀ + acc₁) + ((dcfStep prg false st (cws 0) (x 0)).2 +
-        (dcfStep prg true st (cws 0) (x 0)).2) by abel, hdelta, add_zero]
+    rw [show acc₀ + (dcfStep prg false st (cws 0) (x 0)).snd +
+        (acc₁ + (dcfStep prg true st (cws 0) (x 0)).snd) =
+      (acc₀ + acc₁) + ((dcfStep prg false st (cws 0) (x 0)).snd +
+        (dcfStep prg true st (cws 0) (x 0)).snd) by abel, hdelta, add_zero]
 
 /-- Single-level on-path and off-path invariant for `dcfGenCW`:
 when `st₁.ctrl = !st₀.ctrl`, stepping along `dir = keep` preserves `st₁'.ctrl = !st₀'.ctrl`,
@@ -587,21 +587,21 @@ theorem treeDCF_step_invariant {κ : ℕ} {G : Type} [AddCommGroup G]
       Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.not_true, Bool.true_and,
       Bool.false_and, Bool.xor_false]
   · refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
-    cases (prg s₀).1.2.2 <;> cases (prg s₁).1.2.2 <;> rfl
+    cases (prg s₀).fst.snd.snd <;> cases (prg s₁).fst.snd.snd <;> rfl
   · refine ⟨fun h => (by cases h), fun _ => ⟨?_, by abel⟩⟩
     exact DCFNode.ext (bit_cancel_mid _ _).symm (xor_cancel_mid _ _).symm
   · refine ⟨fun h => (by cases h), fun _ => ⟨?_, by abel⟩⟩
     exact DCFNode.ext (bit_cancel_mid _ _).symm (xor_cancel_mid _ _).symm
   · refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
-    cases (prg s₀).2.2.2 <;> cases (prg s₁).2.2.2 <;> rfl
+    cases (prg s₀).snd.snd.snd <;> cases (prg s₁).snd.snd.snd <;> rfl
   · refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
-    cases (prg s₀).1.2.2 <;> cases (prg s₁).1.2.2 <;> rfl
+    cases (prg s₀).fst.snd.snd <;> cases (prg s₁).fst.snd.snd <;> rfl
   · refine ⟨fun h => (by cases h), fun _ => ⟨?_, by abel⟩⟩
     exact DCFNode.ext (BitString.add_cancel_left _ _) (xor_cancel_left' _ _)
   · refine ⟨fun h => (by cases h), fun _ => ⟨?_, by abel⟩⟩
     exact DCFNode.ext (BitString.add_cancel_left _ _) (xor_cancel_left' _ _)
   · refine ⟨fun _ => ?_, fun h => absurd rfl h⟩
-    cases (prg s₀).2.2.2 <;> cases (prg s₁).2.2.2 <;> rfl
+    cases (prg s₀).snd.snd.snd <;> cases (prg s₁).snd.snd.snd <;> rfl
 
 /-- Level-by-level tail invariant for `treeDCF`: starting from any node pair `(st₀, st₁)` with
 opposite control bits `st₁.ctrl = !st₀.ctrl` and any partial accumulators `(acc₀, acc₁)`,
@@ -637,9 +637,9 @@ theorem treeDCF_invariant {κ : ℕ} {G : Type} [AddCommGroup G]
       rw [heval0, heval1]
       dsimp only
       have hctrl' : st₁'.ctrl = !st₀'.ctrl := by
-        have hstep : (dcfStep prg true st₁ cw (α 0)).1.ctrl =
-            !(dcfStep prg false st₀ cw (α 0)).1.ctrl :=
-          (treeDCF_step_invariant prg hctrl acc₀ acc₁ (α 0) (α 0) β).1 rfl
+        have hstep : (dcfStep prg true st₁ cw (α 0)).fst.ctrl =
+            !(dcfStep prg false st₀ cw (α 0)).fst.ctrl :=
+          (treeDCF_step_invariant prg hctrl acc₀ acc₁ (α 0) (α 0) β).left rfl
         rw [h0, h1] at hstep
         exact hstep
       have ih := treeDCF_invariant prg convert (m := m) hctrl'
@@ -649,10 +649,10 @@ theorem treeDCF_invariant {κ : ℕ} {G : Type} [AddCommGroup G]
       dsimp only at ih
       rw [ih]
       simp [cmpFn, bitVecLt, hx]
-    · have hinv : (dcfStep prg false st₀ cw (x 0)).1 = (dcfStep prg true st₁ cw (x 0)).1 ∧
-          (acc₀ + (dcfStep prg false st₀ cw (x 0)).2) +
-            (acc₁ + (dcfStep prg true st₁ cw (x 0)).2) = if α 0 then β else 0 :=
-        (treeDCF_step_invariant prg hctrl acc₀ acc₁ (α 0) (x 0) β).2 hx
+    · have hinv : (dcfStep prg false st₀ cw (x 0)).fst = (dcfStep prg true st₁ cw (x 0)).fst ∧
+          (acc₀ + (dcfStep prg false st₀ cw (x 0)).snd) +
+            (acc₁ + (dcfStep prg true st₁ cw (x 0)).snd) = if α 0 then β else 0 :=
+        (treeDCF_step_invariant prg hctrl acc₀ acc₁ (α 0) (x 0) β).right hx
       rcases h0x : dcfStep prg false st₀ cw (x 0) with ⟨stx₀, dx₀⟩
       rcases h1x : dcfStep prg true st₁ cw (x 0) with ⟨stx₁, dx₁⟩
       rw [h0x, h1x] at hinv
@@ -725,7 +725,7 @@ noncomputable def treeDCFKeyProg {κ n : ℕ} {G : Type} [AddCommGroup G]
     (convert : BitString κ → G) (b : Bool) (α : Fin n → Bool) (β : G) :
     ProbComp (DCFTreeKey κ n G) := do
   let p ← (treeDCF prg convert).gen α β
-  pure (if b then p.2 else p.1)
+  pure (if b then p.snd else p.fst)
 
 /-- Simulator program for a single party's key in `treeDCF`: samples a uniform `DCFTreeKey`. -/
 noncomputable def treeDCFSimKey {κ n : ℕ} {G : Type} [AddCommGroup G] [Fintype G] :
@@ -818,7 +818,7 @@ private def dcfGenTailParty {κ : ℕ} {G : Type} [AddCommGroup G]
     (Fin.elim0, dcfCWOut convert st₀ st₁ accSum)
   | _ + 1, stB, sOther, accSum, α, β =>
     let (cw, sOther', accSum') := dcfStepFromOut prg b stB (prg sOther) accSum (α 0) β
-    let stB' := (dcfStep prg b stB cw (α 0)).1
+    let stB' := (dcfStep prg b stB cw (α 0)).fst
     let (cws, cwOut) := dcfGenTailParty prg convert b stB' sOther' accSum' (Fin.tail α) β
     (Fin.cons cw cws, cwOut)
 
@@ -837,48 +837,48 @@ private theorem dcfGenTailParty_eq_dcfGenTail {κ : ℕ} {G : Type} [AddCommGrou
     cases b
     · dsimp only [dcfGenTailParty, dcfGenTail, Bool.false_eq_true, ↓reduceIte]
       set cw := dcfGenCW prg stB ⟨sOther, !stB.ctrl⟩ accSum (α 0) β
-      have hcw : (dcfStepFromOut prg false stB (prg sOther) accSum (α 0) β).1 = cw := rfl
+      have hcw : (dcfStepFromOut prg false stB (prg sOther) accSum (α 0) β).fst = cw := rfl
       have hinv := (treeDCF_step_invariant prg (st₀ := stB) (st₁ := ⟨sOther, !stB.ctrl⟩)
-        rfl accSum 0 (α 0) (α 0) β).1 rfl
+        rfl accSum 0 (α 0) (α 0) β).left rfl
       rw [add_zero] at hinv
       have hother_node :
-          (⟨(dcfStepFromOut prg false stB (prg sOther) accSum (α 0) β).2.1,
-              !(dcfStep prg false stB cw (α 0)).1.ctrl⟩ : DCFNode κ) =
-            (dcfStep prg true ⟨sOther, !stB.ctrl⟩ cw (α 0)).1 := by
+          (⟨(dcfStepFromOut prg false stB (prg sOther) accSum (α 0) β).snd.fst,
+              !(dcfStep prg false stB cw (α 0)).fst.ctrl⟩ : DCFNode κ) =
+            (dcfStep prg true ⟨sOther, !stB.ctrl⟩ cw (α 0)).fst := by
         refine DCFNode.ext rfl hinv.symm
       have hacc :
-          (dcfStepFromOut prg false stB (prg sOther) accSum (α 0) β).2.2 =
-            accSum + ((dcfStep prg false stB cw (α 0)).2 +
-              (dcfStep prg true ⟨sOther, !stB.ctrl⟩ cw (α 0)).2) := by
+          (dcfStepFromOut prg false stB (prg sOther) accSum (α 0) β).snd.snd =
+            accSum + ((dcfStep prg false stB cw (α 0)).snd +
+              (dcfStep prg true ⟨sOther, !stB.ctrl⟩ cw (α 0)).snd) := by
         dsimp [dcfStepFromOut, dcfStep, cw]; abel
       change (Fin.cons (α := fun _ => DCFCW κ G)
-          (dcfStepFromOut prg false stB (prg sOther) accSum (α 0) β).1 _, _) = _
+          (dcfStepFromOut prg false stB (prg sOther) accSum (α 0) β).fst _, _) = _
       rw [hcw, dcfGenTailParty_eq_dcfGenTail prg convert false (m := m)]
       simp only [Bool.false_eq_true, ↓reduceIte, hother_node, hacc]
       rfl
     · dsimp only [dcfGenTailParty, dcfGenTail, ↓reduceIte]
       set cw := dcfGenCW prg ⟨sOther, !stB.ctrl⟩ stB accSum (α 0) β
-      have hcw : (dcfStepFromOut prg true stB (prg sOther) accSum (α 0) β).1 = cw := rfl
+      have hcw : (dcfStepFromOut prg true stB (prg sOther) accSum (α 0) β).fst = cw := rfl
       have hctrl : stB.ctrl = !(!stB.ctrl) := (Bool.not_not stB.ctrl).symm
-      have hinv : (dcfStep prg true stB cw (α 0)).1.ctrl =
-          !(dcfStep prg false ⟨sOther, !stB.ctrl⟩ cw (α 0)).1.ctrl :=
+      have hinv : (dcfStep prg true stB cw (α 0)).fst.ctrl =
+          !(dcfStep prg false ⟨sOther, !stB.ctrl⟩ cw (α 0)).fst.ctrl :=
         (treeDCF_step_invariant prg (st₀ := ⟨sOther, !stB.ctrl⟩) (st₁ := stB)
-          hctrl accSum 0 (α 0) (α 0) β).1 rfl
-      have hother_ctrl : (!(dcfStep prg true stB cw (α 0)).1.ctrl) =
-          (dcfStep prg false ⟨sOther, !stB.ctrl⟩ cw (α 0)).1.ctrl := by
+          hctrl accSum 0 (α 0) (α 0) β).left rfl
+      have hother_ctrl : (!(dcfStep prg true stB cw (α 0)).fst.ctrl) =
+          (dcfStep prg false ⟨sOther, !stB.ctrl⟩ cw (α 0)).fst.ctrl := by
         rw [hinv, Bool.not_not]
       have hother_node :
-          (⟨(dcfStepFromOut prg true stB (prg sOther) accSum (α 0) β).2.1,
-              !(dcfStep prg true stB cw (α 0)).1.ctrl⟩ : DCFNode κ) =
-            (dcfStep prg false ⟨sOther, !stB.ctrl⟩ cw (α 0)).1 := by
+          (⟨(dcfStepFromOut prg true stB (prg sOther) accSum (α 0) β).snd.fst,
+              !(dcfStep prg true stB cw (α 0)).fst.ctrl⟩ : DCFNode κ) =
+            (dcfStep prg false ⟨sOther, !stB.ctrl⟩ cw (α 0)).fst := by
         refine DCFNode.ext rfl hother_ctrl
       have hacc :
-          (dcfStepFromOut prg true stB (prg sOther) accSum (α 0) β).2.2 =
-            accSum + ((dcfStep prg false ⟨sOther, !stB.ctrl⟩ cw (α 0)).2 +
-              (dcfStep prg true stB cw (α 0)).2) := by
+          (dcfStepFromOut prg true stB (prg sOther) accSum (α 0) β).snd.snd =
+            accSum + ((dcfStep prg false ⟨sOther, !stB.ctrl⟩ cw (α 0)).snd +
+              (dcfStep prg true stB cw (α 0)).snd) := by
         dsimp [dcfStepFromOut, dcfStep, cw]; abel
       change (Fin.cons (α := fun _ => DCFCW κ G)
-          (dcfStepFromOut prg true stB (prg sOther) accSum (α 0) β).1 _, _) = _
+          (dcfStepFromOut prg true stB (prg sOther) accSum (α 0) β).fst _, _) = _
       rw [hcw, dcfGenTailParty_eq_dcfGenTail prg convert true (m := m)]
       simp only [↓reduceIte, hother_node, hacc]
       rfl
@@ -901,7 +901,7 @@ private noncomputable def dcfHybridLoop {κ : ℕ} {G : Type} [AddCommGroup G] [
     let cw ← ProbComp.uniform (DCFCW κ G)
     let accSum' ← ProbComp.uniform G
     let (cws, cwOut) ←
-      dcfHybridLoop prg convert b skip (dcfStep prg b stB cw (α 0)).1 accSum' (Fin.tail α) β
+      dcfHybridLoop prg convert b skip (dcfStep prg b stB cw (α 0)).fst accSum' (Fin.tail α) β
     pure (Fin.cons cw cws, cwOut)
 
 /-- One-step reduction experiment plugging `out` into the `skip`-th level of the hybrid. -/
@@ -913,14 +913,14 @@ private noncomputable def dcfHybridStep {κ : ℕ} {G : Type} [AddCommGroup G] [
   | _, 0, _, _, _, _, _ => pure (Fin.elim0, 0)
   | 0, _ + 1, stB, accSum, α, β, out =>
     let (cw, sOther', accSum') := dcfStepFromOut prg b stB out accSum (α 0) β
-    let stB' := (dcfStep prg b stB cw (α 0)).1
+    let stB' := (dcfStep prg b stB cw (α 0)).fst
     let (cws, cwOut) := dcfGenTailParty prg convert b stB' sOther' accSum' (Fin.tail α) β
     pure (Fin.cons cw cws, cwOut)
   | skip + 1, _ + 1, stB, _accSum, α, β, out => do
     let cw ← ProbComp.uniform (DCFCW κ G)
     let accSum' ← ProbComp.uniform G
     let (cws, cwOut) ←
-      dcfHybridStep prg convert b skip (dcfStep prg b stB cw (α 0)).1 accSum' (Fin.tail α) β out
+      dcfHybridStep prg convert b skip (dcfStep prg b stB cw (α 0)).fst accSum' (Fin.tail α) β out
     pure (Fin.cons cw cws, cwOut)
 
 private theorem eval_dcfHybridLoop_zero_wrap {κ : ℕ} {G : Type} [AddCommGroup G] [Fintype G]
@@ -958,16 +958,16 @@ private theorem eval_dcfHybridStep_real {κ : ℕ} {G : Type} [AddCommGroup G] [
     refine congrArg ((PMF.uniformOfFintype G).bind) (funext fun accSum' => ?_)
     calc (PMF.uniformOfFintype (BitString κ)).bind (fun s =>
           (ProbComp.eval (dcfHybridStep prg convert b skip
-            (dcfStep prg b stB cw (α 0)).1 accSum' (Fin.tail α) β (prg s))).bind
-            (fun r => PMF.pure (Fin.cons (α := fun _ => DCFCW κ G) cw r.1, r.2)))
+            (dcfStep prg b stB cw (α 0)).fst accSum' (Fin.tail α) β (prg s))).bind
+            (fun r => PMF.pure (Fin.cons (α := fun _ => DCFCW κ G) cw r.fst, r.snd)))
         = ((PMF.uniformOfFintype (BitString κ)).bind (fun s =>
             ProbComp.eval (dcfHybridStep prg convert b skip
-              (dcfStep prg b stB cw (α 0)).1 accSum' (Fin.tail α) β (prg s)))).bind
-            (fun r => PMF.pure (Fin.cons (α := fun _ => DCFCW κ G) cw r.1, r.2)) :=
+              (dcfStep prg b stB cw (α 0)).fst accSum' (Fin.tail α) β (prg s)))).bind
+            (fun r => PMF.pure (Fin.cons (α := fun _ => DCFCW κ G) cw r.fst, r.snd)) :=
           (PMF.bind_bind _ _ _).symm
       _ = (ProbComp.eval (dcfHybridLoop prg convert b skip
-            (dcfStep prg b stB cw (α 0)).1 accSum' (Fin.tail α) β)).bind
-            (fun r => PMF.pure (Fin.cons (α := fun _ => DCFCW κ G) cw r.1, r.2)) := by
+            (dcfStep prg b stB cw (α 0)).fst accSum' (Fin.tail α) β)).bind
+            (fun r => PMF.pure (Fin.cons (α := fun _ => DCFCW κ G) cw r.fst, r.snd)) := by
           rw [eval_dcfHybridStep_real prg convert b skip hlt]
 
 private theorem eval_dcfHybridStep_ideal {κ : ℕ} {G : Type} [AddCommGroup G] [Fintype G]
@@ -1009,16 +1009,16 @@ private theorem eval_dcfHybridStep_ideal {κ : ℕ} {G : Type} [AddCommGroup G] 
     refine congrArg ((PMF.uniformOfFintype G).bind) (funext fun accSum' => ?_)
     calc (PMF.uniformOfFintype ((BitString κ × G × Bool) × (BitString κ × G × Bool))).bind
           (fun out => (ProbComp.eval (dcfHybridStep prg convert b skip
-            (dcfStep prg b stB cw (α 0)).1 accSum' (Fin.tail α) β out)).bind
-            (fun r => PMF.pure (Fin.cons (α := fun _ => DCFCW κ G) cw r.1, r.2)))
+            (dcfStep prg b stB cw (α 0)).fst accSum' (Fin.tail α) β out)).bind
+            (fun r => PMF.pure (Fin.cons (α := fun _ => DCFCW κ G) cw r.fst, r.snd)))
         = ((PMF.uniformOfFintype ((BitString κ × G × Bool) × (BitString κ × G × Bool))).bind
             (fun out => ProbComp.eval (dcfHybridStep prg convert b skip
-              (dcfStep prg b stB cw (α 0)).1 accSum' (Fin.tail α) β out))).bind
-            (fun r => PMF.pure (Fin.cons (α := fun _ => DCFCW κ G) cw r.1, r.2)) :=
+              (dcfStep prg b stB cw (α 0)).fst accSum' (Fin.tail α) β out))).bind
+            (fun r => PMF.pure (Fin.cons (α := fun _ => DCFCW κ G) cw r.fst, r.snd)) :=
           (PMF.bind_bind _ _ _).symm
       _ = (ProbComp.eval (dcfHybridLoop prg convert b (skip + 1)
-            (dcfStep prg b stB cw (α 0)).1 accSum' (Fin.tail α) β)).bind
-            (fun r => PMF.pure (Fin.cons (α := fun _ => DCFCW κ G) cw r.1, r.2)) := by
+            (dcfStep prg b stB cw (α 0)).fst accSum' (Fin.tail α) β)).bind
+            (fun r => PMF.pure (Fin.cons (α := fun _ => DCFCW κ G) cw r.fst, r.snd)) := by
           rw [eval_dcfHybridStep_ideal prg convert b skip hlt]
 
 private theorem eval_dcfHybridLoop_full {κ : ℕ} {G : Type} [AddCommGroup G] [Fintype G]
@@ -1035,10 +1035,10 @@ private theorem eval_dcfHybridLoop_full {κ : ℕ} {G : Type} [AddCommGroup G] [
         (PMF.uniformOfFintype G).bind (fun accSum' =>
           (PMF.uniformOfFintype (BitString κ)).bind fun sOther =>
             PMF.pure (Fin.cons (α := fun _ => DCFCW κ G) cw (Fin.elim0 : Fin 0 → DCFCW κ G),
-              dcfCWOut convert (if b then ⟨sOther, !(dcfStep prg b stB cw (α 0)).1.ctrl⟩
-                else (dcfStep prg b stB cw (α 0)).1)
-                (if b then (dcfStep prg b stB cw (α 0)).1
-                  else ⟨sOther, !(dcfStep prg b stB cw (α 0)).1.ctrl⟩) accSum')) =
+              dcfCWOut convert (if b then ⟨sOther, !(dcfStep prg b stB cw (α 0)).fst.ctrl⟩
+                else (dcfStep prg b stB cw (α 0)).fst)
+                (if b then (dcfStep prg b stB cw (α 0)).fst
+                  else ⟨sOther, !(dcfStep prg b stB cw (α 0)).fst.ctrl⟩) accSum')) =
           PMF.map (fun g =>
             (Fin.cons (α := fun _ => DCFCW κ G) cw (Fin.elim0 : Fin 0 → DCFCW κ G), g))
             (PMF.uniformOfFintype G) := by
@@ -1046,17 +1046,17 @@ private theorem eval_dcfHybridLoop_full {κ : ℕ} {G : Type} [AddCommGroup G] [
       have hs (sOther : BitString κ) :
           (PMF.uniformOfFintype G).bind (fun accSum' =>
             PMF.pure (Fin.cons (α := fun _ => DCFCW κ G) cw (Fin.elim0 : Fin 0 → DCFCW κ G),
-              dcfCWOut convert (if b then ⟨sOther, !(dcfStep prg b stB cw (α 0)).1.ctrl⟩
-                else (dcfStep prg b stB cw (α 0)).1)
-                (if b then (dcfStep prg b stB cw (α 0)).1
-                  else ⟨sOther, !(dcfStep prg b stB cw (α 0)).1.ctrl⟩) accSum')) =
+              dcfCWOut convert (if b then ⟨sOther, !(dcfStep prg b stB cw (α 0)).fst.ctrl⟩
+                else (dcfStep prg b stB cw (α 0)).fst)
+                (if b then (dcfStep prg b stB cw (α 0)).fst
+                  else ⟨sOther, !(dcfStep prg b stB cw (α 0)).fst.ctrl⟩) accSum')) =
             PMF.map (fun g =>
               (Fin.cons (α := fun _ => DCFCW κ G) cw (Fin.elim0 : Fin 0 → DCFCW κ G), g))
               (PMF.uniformOfFintype G) := by
-        set st₀' := if b then ⟨sOther, !(dcfStep prg b stB cw (α 0)).1.ctrl⟩
-          else (dcfStep prg b stB cw (α 0)).1
-        set st₁' := if b then (dcfStep prg b stB cw (α 0)).1
-          else ⟨sOther, !(dcfStep prg b stB cw (α 0)).1.ctrl⟩
+        set st₀' := if b then ⟨sOther, !(dcfStep prg b stB cw (α 0)).fst.ctrl⟩
+          else (dcfStep prg b stB cw (α 0)).fst
+        set st₁' := if b then (dcfStep prg b stB cw (α 0)).fst
+          else ⟨sOther, !(dcfStep prg b stB cw (α 0)).fst.ctrl⟩
         let eg : G ≃ G :=
           { toFun := fun a => dcfCWOut convert st₀' st₁' a
             invFun := fun g => -(signVal st₁'.ctrl g) - (convert st₀'.seed - convert st₁'.seed)
@@ -1078,8 +1078,8 @@ private theorem eval_dcfHybridLoop_full {κ : ℕ} {G : Type} [AddCommGroup G] [
       simp only [hs, _root_.PMF.bind_const]
     simp_rw [hinner]
     let efull : (DCFCW κ G × G) ≃ ((Fin 1 → DCFCW κ G) × G) :=
-      { toFun := fun p => (Fin.cons (α := fun _ => DCFCW κ G) p.1 Fin.elim0, p.2)
-        invFun := fun q => (q.1 0, q.2)
+      { toFun := fun p => (Fin.cons (α := fun _ => DCFCW κ G) p.fst Fin.elim0, p.snd)
+        invFun := fun q => (q.fst 0, q.snd)
         left_inv := fun ⟨_, _⟩ => rfl
         right_inv := fun ⟨f, g⟩ => Prod.ext (funext fun i => by fin_cases i; rfl) rfl }
     have hprod :
@@ -1099,24 +1099,24 @@ private theorem eval_dcfHybridLoop_full {κ : ℕ} {G : Type} [AddCommGroup G] [
     simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
     have hih (cw : DCFCW κ G) (accSum' : G) :
         ProbComp.eval (dcfHybridLoop prg convert b (m + 1)
-          (dcfStep prg b stB cw (α 0)).1 accSum' (Fin.tail α) β) =
+          (dcfStep prg b stB cw (α 0)).fst accSum' (Fin.tail α) β) =
           PMF.uniformOfFintype ((Fin (m + 1) → DCFCW κ G) × G) :=
       eval_dcfHybridLoop_full prg convert b (m + 1) _ accSum' (Fin.tail α) β
     simp_rw [hih]
     have hdrop : (PMF.uniformOfFintype (DCFCW κ G)).bind (fun cw =>
         (PMF.uniformOfFintype G).bind fun _ =>
           (PMF.uniformOfFintype ((Fin (m + 1) → DCFCW κ G) × G)).bind fun r =>
-            PMF.pure (Fin.cons (α := fun _ => DCFCW κ G) cw r.1, r.2)) =
+            PMF.pure (Fin.cons (α := fun _ => DCFCW κ G) cw r.fst, r.snd)) =
         (PMF.uniformOfFintype (DCFCW κ G)).bind (fun cw =>
           (PMF.uniformOfFintype ((Fin (m + 1) → DCFCW κ G) × G)).bind fun r =>
-            PMF.pure (Fin.cons (α := fun _ => DCFCW κ G) cw r.1, r.2)) := by
+            PMF.pure (Fin.cons (α := fun _ => DCFCW κ G) cw r.fst, r.snd)) := by
       refine congrArg ((PMF.uniformOfFintype (DCFCW κ G)).bind) (funext fun cw => ?_)
       exact _root_.PMF.bind_const _ _
     rw [hdrop]
     let efull : (DCFCW κ G × ((Fin (m + 1) → DCFCW κ G) × G)) ≃
         ((Fin (m + 2) → DCFCW κ G) × G) :=
-      { toFun := fun p => (Fin.cons (α := fun _ => DCFCW κ G) p.1 p.2.1, p.2.2)
-        invFun := fun q => (q.1 0, (Fin.tail q.1, q.2))
+      { toFun := fun p => (Fin.cons (α := fun _ => DCFCW κ G) p.fst p.snd.fst, p.snd.snd)
+        invFun := fun q => (q.fst 0, (Fin.tail q.fst, q.snd))
         left_inv := fun p => by
           rcases p with ⟨cw, cws, g⟩
           simp only [Fin.cons_zero, Fin.tail_cons]
@@ -1125,7 +1125,7 @@ private theorem eval_dcfHybridLoop_full {κ : ℕ} {G : Type} [AddCommGroup G] [
           simp only [Fin.cons_self_tail] }
     rw [show (PMF.uniformOfFintype (DCFCW κ G)).bind (fun cw =>
         (PMF.uniformOfFintype ((Fin (m + 1) → DCFCW κ G) × G)).bind (fun r =>
-          PMF.pure (Fin.cons (α := fun _ => DCFCW κ G) cw r.1, r.2))) =
+          PMF.pure (Fin.cons (α := fun _ => DCFCW κ G) cw r.fst, r.snd))) =
         PMF.map efull
           (PMF.uniformOfFintype (DCFCW κ G × ((Fin (m + 1) → DCFCW κ G) × G))) by
       conv_rhs => rw [← PMF.uniformOfFintype_prod, _root_.PMF.map_bind]
@@ -1140,15 +1140,15 @@ private theorem eval_treeDCFKeyProg_eq_hybrid_zero {κ n : ℕ} {G : Type} [AddC
     ProbComp.eval (treeDCFKeyProg prg convert b α β) =
       (PMF.uniformOfFintype (BitString κ)).bind fun sB =>
         (ProbComp.eval (dcfHybridLoop prg convert b 0 ⟨sB, b⟩ 0 α β)).bind fun r =>
-          PMF.pure ⟨sB, r.1, r.2⟩ := by
+          PMF.pure ⟨sB, r.fst, r.snd⟩ := by
   simp only [treeDCFKeyProg, treeDCF, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
   have hswap : ∀ s₀ s₁ : BitString κ,
-      (if b then (treeDCFGenOfSeeds prg convert s₀ s₁ α β).2
-        else (treeDCFGenOfSeeds prg convert s₀ s₁ α β).1) =
+      (if b then (treeDCFGenOfSeeds prg convert s₀ s₁ α β).snd
+        else (treeDCFGenOfSeeds prg convert s₀ s₁ α β).fst) =
       let sB := if b then s₁ else s₀
       let sOther := if b then s₀ else s₁
       let r := dcfGenTailParty prg convert b ⟨sB, b⟩ sOther 0 α β
-      (⟨sB, r.1, r.2⟩ : DCFTreeKey κ n G) := by
+      (⟨sB, r.fst, r.snd⟩ : DCFTreeKey κ n G) := by
     intro s₀ s₁
     cases b
     · dsimp only [Bool.false_eq_true, ↓reduceIte, treeDCFGenOfSeeds]
@@ -1160,12 +1160,12 @@ private theorem eval_treeDCFKeyProg_eq_hybrid_zero {κ n : ℕ} {G : Type} [AddC
   have hbranch (f : BitString κ → BitString κ → DCFTreeKey κ n G)
       (hf : ∀ sB sOther, f sB sOther =
         let r := dcfGenTailParty prg convert b ⟨sB, b⟩ sOther 0 α β
-        (⟨sB, r.1, r.2⟩ : DCFTreeKey κ n G)) :
+        (⟨sB, r.fst, r.snd⟩ : DCFTreeKey κ n G)) :
       (PMF.uniformOfFintype (BitString κ)).bind (fun sB =>
         (PMF.uniformOfFintype (BitString κ)).bind (fun sOther => PMF.pure (f sB sOther))) =
       (PMF.uniformOfFintype (BitString κ)).bind (fun sB =>
         (ProbComp.eval (dcfHybridLoop prg convert b 0 ⟨sB, b⟩ 0 α β)).bind fun r =>
-          PMF.pure ⟨sB, r.1, r.2⟩) := by
+          PMF.pure ⟨sB, r.fst, r.snd⟩) := by
     refine congrArg ((PMF.uniformOfFintype (BitString κ)).bind) (funext fun sB => ?_)
     rw [eval_dcfHybridLoop_zero_wrap]
     simp only [PMF.bind_bind, PMF.pure_bind]
@@ -1184,7 +1184,7 @@ private theorem eval_treeDCFSimKey_eq_hybrid_full {κ n : ℕ} {G : Type} [AddCo
     ProbComp.eval (treeDCFSimKey (κ := κ) (n := n) (G := G)) =
       (PMF.uniformOfFintype (BitString κ)).bind fun sB =>
         (ProbComp.eval (dcfHybridLoop prg convert b n ⟨sB, b⟩ 0 α β)).bind fun r =>
-          PMF.pure ⟨sB, r.1, r.2⟩ := by
+          PMF.pure ⟨sB, r.fst, r.snd⟩ := by
   simp_rw [eval_dcfHybridLoop_full prg convert b n]
   rw [eval_treeDCFSimKey, ← uniformOfFintype_map_equiv (dcfTreeKeyEquivProd κ n G).symm]
   rw [← PMF.uniformOfFintype_prod, _root_.PMF.map_bind]
@@ -1214,7 +1214,7 @@ private noncomputable def hybridGame {κ n : ℕ} {G : Type} [AddCommGroup G] [F
     (D : DCFTreeKey κ n G → Experiment) (skip : ℕ) : Game :=
   ((PMF.uniformOfFintype (BitString κ)).bind fun sB =>
     (ProbComp.eval (dcfHybridLoop prg convert b skip ⟨sB, b⟩ 0 α β)).bind fun r =>
-      ProbComp.eval (D ⟨sB, r.1, r.2⟩))
+      ProbComp.eval (D ⟨sB, r.fst, r.snd⟩))
 
 private theorem treeDCFReduction_real_and_ideal {κ n : ℕ} {G : Type} [AddCommGroup G] [Fintype G]
     [NeZero n]
@@ -1238,10 +1238,10 @@ private theorem treeDCFReduction_real_and_ideal {κ n : ℕ} {G : Type} [AddComm
     refine congrArg ((PMF.uniformOfFintype (BitString κ)).bind) (funext fun sB => ?_)
     calc (PMF.uniformOfFintype (BitString κ)).bind (fun s =>
           (ProbComp.eval (dcfHybridStep prg convert b i.val ⟨sB, b⟩ 0 α β (prg s))).bind
-            fun r => ProbComp.eval (D ⟨sB, r.1, r.2⟩))
+            fun r => ProbComp.eval (D ⟨sB, r.fst, r.snd⟩))
         = ((PMF.uniformOfFintype (BitString κ)).bind fun s =>
             ProbComp.eval (dcfHybridStep prg convert b i.val ⟨sB, b⟩ 0 α β (prg s))).bind
-            fun r => ProbComp.eval (D ⟨sB, r.1, r.2⟩) := (PMF.bind_bind _ _ _).symm
+            fun r => ProbComp.eval (D ⟨sB, r.fst, r.snd⟩) := (PMF.bind_bind _ _ _).symm
       _ = _ := by rw [eval_dcfHybridStep_real prg convert b i.val i.isLt]
   · rw [PRG.Generator.idealExperiment]
     change (PMF.uniformOfFintype ((BitString κ × G × Bool) × (BitString κ × G × Bool))).bind
@@ -1256,10 +1256,10 @@ private theorem treeDCFReduction_real_and_ideal {κ n : ℕ} {G : Type} [AddComm
     refine congrArg ((PMF.uniformOfFintype (BitString κ)).bind) (funext fun sB => ?_)
     calc (PMF.uniformOfFintype ((BitString κ × G × Bool) × (BitString κ × G × Bool))).bind
           (fun out => (ProbComp.eval (dcfHybridStep prg convert b i.val ⟨sB, b⟩ 0 α β out)).bind
-            fun r => ProbComp.eval (D ⟨sB, r.1, r.2⟩))
+            fun r => ProbComp.eval (D ⟨sB, r.fst, r.snd⟩))
         = ((PMF.uniformOfFintype ((BitString κ × G × Bool) × (BitString κ × G × Bool))).bind
             fun out => ProbComp.eval (dcfHybridStep prg convert b i.val ⟨sB, b⟩ 0 α β out)).bind
-            fun r => ProbComp.eval (D ⟨sB, r.1, r.2⟩) := (PMF.bind_bind _ _ _).symm
+            fun r => ProbComp.eval (D ⟨sB, r.fst, r.snd⟩) := (PMF.bind_bind _ _ _).symm
       _ = _ := by rw [eval_dcfHybridStep_ideal prg convert b i.val i.isLt]
 
 /-- Exact `n`-hop PRG security identity for single-key `treeDCF` privacy over any `[AddCommGroup G]`
@@ -1290,7 +1290,7 @@ theorem treeDCF_privacy_eq {κ n : ℕ} {G : Type} [AddCommGroup G] [Fintype G] 
   have hif1 : (fun i : Fin n => if i.val < n then hybridGame prg convert b α β D (i.val + 1)
       else PMF.pure false) = fun i => hybridGame prg convert b α β D (i.val + 1) :=
     funext fun i => by simp [i.isLt]
-  rw [hif0, hif1, ← hstep.1, ← hstep.2, PRG.Generator.advantage_eq_game]
+  rw [hif0, hif1, ← hstep.left, ← hstep.right, PRG.Generator.advantage_eq_game]
   push_cast
   rfl
 
