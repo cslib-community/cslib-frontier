@@ -55,6 +55,11 @@ def productDensity {ι : Type*} {k : ℕ} (ρ : Fin k → Matrix ι ι ℂ) :
     Matrix (Fin k → ι) (Fin k → ι) ℂ :=
   Matrix.of fun x y => ∏ i, ρ i (x i) (y i)
 
+@[simp] theorem productDensity_apply {ι : Type*} {k : ℕ} (ρ : Fin k → Matrix ι ι ℂ)
+    (x y : Fin k → ι) :
+    productDensity ρ x y = ∏ i, ρ i (x i) (y i) := by
+  rfl
+
 /-- Tensor products of finite tuples of density matrices are density matrices. -/
 theorem isDensityMatrix_productDensity {ι : Type*} [Fintype ι] {k : ℕ}
     (ρ : Fin k → Matrix ι ι ℂ) (hρ : ∀ i, IsDensityMatrix (ρ i)) :
