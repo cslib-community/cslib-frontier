@@ -8614,6 +8614,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Razborov.MiddleSlice
 public import CslibFrontier.Computability.PCP.WrappedDeBruijn
 public import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.FrameRetention
 public import CslibFrontier.Algorithms.Lean.KCenter.KSupplier
+public import CslibFrontier.Foundations.Data.Fin.Third
 public import CslibFrontier.Probability.PMF.EmbeddingPerm
 public import CslibFrontier.Logics.Propositional.CNF.ThreeCNF.Exact.PolyTime
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Basic

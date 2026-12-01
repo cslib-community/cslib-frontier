@@ -30,8 +30,10 @@ smaller budgets. No task asks for a matrix of the hierarchy itself.
 
 * [OpenAI, *Exact Derandomization of Logarithmic Space: L = RL = BPL*][OpenAI2026LogSpace],
   Sections 7–8 (preprint, not peer reviewed). The ranks follow the formalization that accompanies
-  the preprint (`openai/math`, revision `3344da59`); the tables do not, and no code is taken from
-  it.
+  the preprint, in `lean/OAI/Computability/Logspace/HierarchicalEstimator.lean` at
+  revision `3344da59991ed94f9ba711217b29c1d760badfa6`. The locators are `Kind.depth`,
+  `lag` and `Quest.key` (lines 110–153) and `Peek.key` (lines 218–221). The reference tables
+  are defined here from the library hierarchy.
 -/
 
 public section
@@ -83,13 +85,6 @@ open Classical in
 end HierarchyBase
 
 /-! ### Tasks -/
-
-/-- The third role. -/
-@[expose] def third (s t : Fin 3) : Fin 3 := -(s + t)
-
-theorem third_ne_left : ∀ {s t : Fin 3}, s ≠ t → third s t ≠ s := by decide
-
-theorem third_ne_right : ∀ {s t : Fin 3}, s ≠ t → third s t ≠ t := by decide
 
 /-- The kinds of the row tasks, at the symbols `S`. -/
 inductive RowKind (S : Type)
