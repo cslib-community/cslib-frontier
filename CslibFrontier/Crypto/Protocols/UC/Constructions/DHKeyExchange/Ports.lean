@@ -116,7 +116,7 @@ private def pairToDuplexBackdoor : Bool × Bool → DuplexBackdoor
   | (true, b) => .release (boolToFin2 b)
 
 private def encDuplexBackdoor : DuplexBackdoor ↪ List Bool :=
-  embedOfLeftInv (encPair encBool encBool) duplexBackdoorToPair pairToDuplexBackdoor
+  embedOfLeftInv (encProd encBool encBool) duplexBackdoorToPair pairToDuplexBackdoor
     fun q => by cases q <;> simp [pairToDuplexBackdoor, duplexBackdoorToPair, boolToFin2_fin2ToBool]
 
 private def duplexBackdoorDecoder : Decoder encDuplexBackdoor :=
@@ -151,7 +151,7 @@ private def keBackdoorDecoder : Decoder encKeBackdoor :=
           fin2ToBool_boolToFin2])
 
 /-- Binary encoding of `KeGroupStatus F` in declaration field order `(desc, req0, req1)` via
-`encPair F.encDesc (encPair encBool encBool)`: framed `F.encDesc st.desc`, framed one-bit
+`encProd F.encDesc (encProd encBool encBool)`: framed `F.encDesc st.desc`, framed one-bit
 `encBool st.req0 = [st.req0]`, and unframed one-bit `encBool st.req1 = [st.req1]`. -/
 enc_structure encKeGroupStatus (F : DecodablePrimeOrderGroupFamily) : KeGroupStatus F where
   desc : F.encDesc, req0 : encBool, req1 : encBool
@@ -179,7 +179,7 @@ def keGroupInputPort (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder
 Option (F.Desc ⊕ List Bool)`), defined as `WordPort.party (keGroupInputPort F descDecoder)`.
 
 Wire layout:
-* *Query `(i, x)`*: `encPair (encFinEnum (Fin 2)) encBool (i, tag x)` — unary party index
+* *Query `(i, x)`*: `encProd (encFinEnum (Fin 2)) encBool (i, tag x)` — unary party index
   `encUnary i.val` (`0 ↦ []`, `1 ↦ [true]`) framed via `delimit`, followed by one unframed bit
   (`KeGroupInput.params ↦ [false]`, `KeGroupInput.key ↦ [true]`).
 * *Reply `r`*: `encOption (encSum F.encDesc encBits) r` — `none ↦ []`,
@@ -240,7 +240,7 @@ Wire layout:
   `KeBackdoor.deliver i ↦ [true, false, decide (i = 1)]` (one-bit party tag), and
   `KeBackdoor.setKey k ↦ true :: true :: k` (unframed raw bit-string `k`).
 * *Reply `st`*: `encKeGroupStatus F st`, i.e.,
-  `encPair F.encDesc (encPair encBool encBool) (st.desc, st.req0, st.req1)` — framed
+  `encProd F.encDesc (encProd encBool encBool) (st.desc, st.req0, st.req1)` — framed
   `F.encDesc st.desc`, framed one-bit `[st.req0]`, and unframed one-bit `[st.req1]`. -/
 def keBackdoorPort (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc) :
     WordPort KeBackdoor (KeGroupStatus F) where
@@ -262,7 +262,7 @@ abbrev dhIdealNetPort (F : DecodablePrimeOrderGroupFamily)
 @[simp] theorem keGroupPartyPort_query (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (i : Fin 2) (x : KeGroupInput) :
     (keGroupPartyPort F descDecoder).query (i, x) =
-      encPair (encFinEnum (Fin 2)) encBool (i, match x with | .params => false | .key => true) := by
+      encProd (encFinEnum (Fin 2)) encBool (i, match x with | .params => false | .key => true) := by
   cases x <;> rfl
 
 /-- Encoding equation for `keGroupPartyPort.reply`. -/
@@ -274,7 +274,7 @@ abbrev dhIdealNetPort (F : DecodablePrimeOrderGroupFamily)
 /-- Encoding equation for `duplexPartyPort.query`. -/
 @[simp] theorem duplexPartyPort_query (i : Fin 2) (x : AuthInput) :
     duplexPartyPort.query (i, x) =
-      encPair (encFinEnum (Fin 2)) (encOption encBits)
+      encProd (encFinEnum (Fin 2)) (encOption encBits)
         (i, match x with | .recv => none | .send w => some w) := by
   cases x <;> rfl
 
@@ -286,7 +286,7 @@ abbrev dhIdealNetPort (F : DecodablePrimeOrderGroupFamily)
 /-- Encoding equation for `duplexBackdoorPort.query`. -/
 @[simp] theorem duplexBackdoorPort_query (q : DuplexBackdoor) :
     duplexBackdoorPort.query q =
-      encPair encBool encBool
+      encProd encBool encBool
         (match q with
           | .leak i => (false, decide (i = 1))
           | .release i => (true, decide (i = 1))) := by

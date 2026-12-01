@@ -185,7 +185,7 @@ def smtBack : WordPort SmtBackdoor SmtStatus where
   queryDecoder := (Decoder.option Decoder.bool).map SmtBackdoor.equivOptionBool.symm
     SmtBackdoor.equivOptionBool SmtBackdoor.equivOptionBool.symm_apply_apply
     (fun _ => by simp only [encOfEquiv_apply, Equiv.apply_symm_apply])
-  reply := encOfEquiv SmtStatus.equivProd (encPair encBool (encPair encBool encBool))
+  reply := encOfEquiv SmtStatus.equivProd (encProd encBool (encProd encBool encBool))
   replyDecoder := (Decoder.bool.pair (Decoder.bool.pair Decoder.bool)).map
     SmtStatus.equivProd.symm SmtStatus.equivProd SmtStatus.equivProd.symm_apply_apply
     (fun _ => by simp only [encOfEquiv_apply, Equiv.apply_symm_apply])
@@ -204,7 +204,7 @@ def keBack : WordPort KeBackdoor (Bool × Bool) where
     KeBackdoor.equivOptionSum.symm KeBackdoor.equivOptionSum
     KeBackdoor.equivOptionSum.symm_apply_apply
     (fun _ => by simp only [encOfEquiv_apply, Equiv.apply_symm_apply])
-  reply := encPair encBool encBool
+  reply := encProd encBool encBool
   replyDecoder := Decoder.bool.pair Decoder.bool
 
 /-! ### Composite party and network word ports -/

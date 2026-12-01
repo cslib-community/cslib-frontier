@@ -72,7 +72,7 @@ theorem EfficientSpecialHVZK.comap {R' : ∀ i, X' i → Y' i → Prop}
     {simulate : ∀ i, Y' i → C i → PMF (T i × Z i)} {δ : I → ℝ≥0∞}
     (h : EfficientSpecialHVZK P' R' enc' simulate δ) {R : ∀ i, X i → Y i → Prop}
     (hf : ∀ i x y, R i x y → R' i (f i x y) (g i y))
-    (hgw : ComputableInPolyTime gw (encPair enc'.index encBits) encBits)
+    (hgw : ComputableInPolyTime gw (encProd enc'.index encBits) encBits)
     (hg : ∀ i y, gw (i, encY i y) = enc'.statement i (g i y)) :
     EfficientSpecialHVZK (fun i => (P' i).comap (f i) (g i)) R (enc'.withStatement encY)
       (fun i y c => simulate i (g i y) c) δ where
@@ -96,7 +96,7 @@ extractor of `P'`. -/
 theorem EfficientSpecialSoundness.comap {R' : ∀ i, W i → Y' i → Prop}
     {encW : ∀ i, W i ↪ List Bool} {extract : ∀ i, Y' i → T i → C i → Z i → C i → Z i → W i}
     (h : EfficientSpecialSoundness P' R' enc' encW extract) (f : ∀ i, X i → Y i → X' i)
-    (hgw : ComputableInPolyTime gw (encPair enc'.index encBits) encBits)
+    (hgw : ComputableInPolyTime gw (encProd enc'.index encBits) encBits)
     (hg : ∀ i y, gw (i, encY i y) = enc'.statement i (g i y)) :
     EfficientSpecialSoundness (fun i => (P' i).comap (f i) (g i)) (fun i w y => R' i w (g i y))
       (enc'.withStatement encY) encW (fun i y => extract i (g i y)) where
@@ -114,7 +114,7 @@ theorem EfficientSpecialSoundness.mapWitness
     (h : EfficientSpecialSoundness P R enc encW extract) (k : ∀ i, W i → Y i → W' i)
     (hk : ∀ i w y, R i w y → R' i (k i w y) y) (encW' : ∀ i, W' i ↪ List Bool)
     {kw : I × List Bool × List Bool → List Bool}
-    (hkw : ComputableInPolyTime kw (encPair enc.index (encPair encBits encBits)) encBits)
+    (hkw : ComputableInPolyTime kw (encProd enc.index (encProd encBits encBits)) encBits)
     (hkreal : ∀ i w y, kw (i, encW i w, enc.statement i y) = encW' i (k i w y)) :
     EfficientSpecialSoundness P R' enc encW'
       (fun i y t c z c' z' => k i (extract i y t c z c' z') y) where
@@ -127,7 +127,7 @@ theorem EfficientSpecialSoundness.mapWitness
 /-- Efficient verification is inherited when the statement map is polynomial time on encodings:
 the derived verifier computes `g` and runs the verifier of `P'`. -/
 theorem EfficientVerifier.comap (h : EfficientVerifier P' enc') (f : ∀ i, X i → Y i → X' i)
-    (hgw : ComputableInPolyTime gw (encPair enc'.index encBits) encBits)
+    (hgw : ComputableInPolyTime gw (encProd enc'.index encBits) encBits)
     (hg : ∀ i y, gw (i, encY i y) = enc'.statement i (g i y)) :
     EfficientVerifier (fun i => (P' i).comap (f i) (g i)) (enc'.withStatement encY) := by
   obtain ⟨v, hv, hreal⟩ := h

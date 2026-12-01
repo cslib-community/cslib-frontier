@@ -31,6 +31,8 @@ multipliers off by testing the identity on chosen directions `d`, never on matri
 
 ## Main results
 
+* `LinearMap.exists_kkt_of_forall_tight_le`: KKT multipliers from the linearized cone of the
+  constraints tight at a point.
 * `LinearMap.exists_kkt_of_forall_eventually_le`: KKT multipliers at a point of a polyhedron.
 -/
 
@@ -43,11 +45,12 @@ namespace LinearMap
 
 variable {ι κ : Type*} [Fintype ι] [Fintype κ]
 
-/-- **KKT multipliers on a polyhedron**: if `z ∈ {A z ≤ b}` and `g ⬝ᵥ d ≤ 0` along every direction
-`d` with `A (z + t • d) ≤ b` for all small `t ≥ 0`, then some `μ ≥ 0` satisfies complementary
-slackness `μ i * (A z i - b i) = 0` and `μ ⬝ᵥ A d = g ⬝ᵥ d` for every `d`. -/
-theorem exists_kkt_of_forall_eventually_le (A : (κ → ℝ) →ₗ[ℝ] ι → ℝ) {b : ι → ℝ} {z g : κ → ℝ}
-    (hz : A z ≤ b) (h : ∀ d, (∀ᶠ t in 𝓝[≥] (0 : ℝ), A (z + t • d) ≤ b) → g ⬝ᵥ d ≤ 0) :
+/-- **KKT multipliers from the linearized cone**: if `g ⬝ᵥ d ≤ 0` along every direction `d` with
+`A d i ≤ 0` on each constraint `i` tight at `z` (`A z i = b i`), then some `μ ≥ 0` satisfies
+complementary slackness `μ i * (A z i - b i) = 0` and `μ ⬝ᵥ A d = g ⬝ᵥ d` for every `d`. The point
+`z` need not satisfy `A z ≤ b`. -/
+theorem exists_kkt_of_forall_tight_le (A : (κ → ℝ) →ₗ[ℝ] ι → ℝ) {b : ι → ℝ} {z g : κ → ℝ}
+    (h : ∀ d, (∀ i, A z i = b i → A d i ≤ 0) → g ⬝ᵥ d ≤ 0) :
     ∃ μ : ι → ℝ, 0 ≤ μ ∧ (∀ i, μ i * (A z i - b i) = 0) ∧ ∀ d, μ ⬝ᵥ A d = g ⬝ᵥ d := by
   classical
   -- the rows of `A` tight at `z`, with the other rows replaced by zero
@@ -57,10 +60,7 @@ theorem exists_kkt_of_forall_eventually_le (A : (κ → ℝ) →ₗ[ℝ] ι → 
     simp [N, hi, mulVec, dotProduct]
   -- Farkas: `g` is a nonnegative combination of the tight rows
   obtain ⟨μ, hμ0, hμ⟩ := (exists_nonneg_mulVec_eq_iff Nᵀ g).2 fun y hy => by
-    have h' := h (-y) <| (eventually_all.2 fun i =>
-      eventually_add_mul_le_nhdsGE (b := A (-y) i) (hz i) fun hi => by
-        simpa [vecMul_transpose, hN y i hi] using hy i).mono fun t ht => Pi.le_def.2 fun i => by
-      simpa only [map_add, map_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul] using ht i
+    have h' := h (-y) fun i hi => by simpa [vecMul_transpose, hN y i hi] using hy i
     rw [dotProduct_neg] at h'
     rw [dotProduct_comm]
     linarith
@@ -76,5 +76,15 @@ theorem exists_kkt_of_forall_eventually_le (A : (κ → ℝ) →ₗ[ℝ] ι → 
     congr 1
     ext j
     simp [N, vecMul, dotProduct, ite_mul, mul_ite]
+
+/-- **KKT multipliers on a polyhedron**: if `z ∈ {A z ≤ b}` and `g ⬝ᵥ d ≤ 0` along every direction
+`d` with `A (z + t • d) ≤ b` for all small `t ≥ 0`, then some `μ ≥ 0` satisfies complementary
+slackness `μ i * (A z i - b i) = 0` and `μ ⬝ᵥ A d = g ⬝ᵥ d` for every `d`. -/
+theorem exists_kkt_of_forall_eventually_le (A : (κ → ℝ) →ₗ[ℝ] ι → ℝ) {b : ι → ℝ} {z g : κ → ℝ}
+    (hz : A z ≤ b) (h : ∀ d, (∀ᶠ t in 𝓝[≥] (0 : ℝ), A (z + t • d) ≤ b) → g ⬝ᵥ d ≤ 0) :
+    ∃ μ : ι → ℝ, 0 ≤ μ ∧ (∀ i, μ i * (A z i - b i) = 0) ∧ ∀ d, μ ⬝ᵥ A d = g ⬝ᵥ d :=
+  A.exists_kkt_of_forall_tight_le fun d hd => h d <| (eventually_all.2 fun i =>
+    eventually_add_mul_le_nhdsGE (hz i) (hd i)).mono fun t ht => Pi.le_def.2 fun i => by
+      simpa only [map_add, map_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul] using ht i
 
 end LinearMap
