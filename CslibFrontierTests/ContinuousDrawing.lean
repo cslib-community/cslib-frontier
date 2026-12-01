@@ -598,14 +598,10 @@ example : ∃ cuts : loopDrawing.DiskCuts, (∀ v ∈ oneLoop.vertices, cuts.rad
   let C : {C : Set ℂ | ∃ z ∉ loopDrawing.support,
       connectedComponentIn loopDrawing.supportᶜ z = C} := ⟨_, 0, hcenter, rfl⟩
   have hball : Metric.ball (0 : ℂ) 1 ⊆ C.val := by
-    intro z hz
-    have hj := ((convex_ball (0 : ℂ) 1).isPathConnected
-      ⟨0, Metric.mem_ball_self zero_lt_one⟩).joinedIn _ (Metric.mem_ball_self zero_lt_one) _ hz
     have hsub : Metric.ball (0 : ℂ) 1 ⊆ loopDrawing.supportᶜ := fun {_} hw hs =>
       (mem_ball_zero_iff.mp hw).ne (mem_sphere_zero_iff_norm.mp (loopDrawing_support ▸ hs))
-    change z ∈ connectedComponentIn loopDrawing.supportᶜ (0 : ℂ)
-    rw [(hj.mono hsub).connectedComponentIn_eq]
-    exact mem_connectedComponentIn (hsub hz)
+    exact (convex_ball (0 : ℂ) 1).isPreconnected.subset_connectedComponentIn
+      (Metric.mem_ball_self zero_lt_one) hsub
   have hboundary : (-1 : ℂ) ∈ frontier C.val := by
     rw [frontier_eq_closure_inter_closure]
     refine ⟨closure_mono hball ?_, subset_closure ?_⟩
