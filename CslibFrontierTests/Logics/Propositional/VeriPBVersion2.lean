@@ -22,10 +22,13 @@ puts one back.
 * the core-guided log of the same instance: `red` with `begin`, `proofgoal #1`, `end -1` and
   `end`, `ia`, `del id`, `s` and literal axioms in `p`;
 * `--log-debug=1`: `*` comments and `e`;
-* `conclusion UNSAT : id`, for an OPB instance and a DIMACS formula, and `conclusion SAT : lits`.
+* `conclusion UNSAT : id`, for an OPB instance and a DIMACS formula, and `conclusion SAT : lits`;
+* a `red` with an empty witness, as RoundingSat writes it for the cuts of its LP solver (written
+  by hand), rewritten to `pbc`.
 
-And rejections: the bound `4` in place of `3`, both changed `red` subproofs that VeriPB rejects,
-and the short rules `u`, `#` and `w` of version 2.0, which the front end does not read. -/
+And rejections: the bound `4` in place of `3`, the changed `red` subproofs and cut that VeriPB
+rejects, the short rules `u`, `#` and `w` of version 2.0, which the front end does not read, and a
+proof goal in the subproof of a `red` with an empty witness. -/
 
 set_option linter.hashCommand false
 set_option linter.privateModule false
@@ -264,5 +267,51 @@ def frontEndError (pbp : String) : Option String :=
 -- So is an operation of `pol` that version 2.0 does not have.
 #guard frontEndError (php32Log.replace "p 1 10 +" "p 1 2 c") ==
   some "line 8: the operation `c` of `pol` is not in version 2.0"
+
+/-! A `red` with an empty witness is a proof by contradiction, `pbc` in version 3.0. RoundingSat
+writes one for each cut of its LP solver (`src/LpSolver.cpp`; only in a build with SoPlex): the
+derivation of a contradiction from the negation of the cut directly in the subproof, closed by
+`end -1`. The log below is written by hand in that spelling, as RoundingSat was not built with
+SoPlex; VeriPB 3.0.2 accepts it and its rewriting, and rejects it with the multiplier `2` left
+out. -/
+
+/-- An instance in which `2 x1 + 2 x2 ≥ 1` is cut to `x1 + x2 ≥ 1`. -/
+def cut : String := "* #variable= 2 #constraint= 2 #equal= 0 intsize= 1
++2 x1 +2 x2 >= 1 ;
++1 ~x1 >= 1 ;
+"
+
+/-- The cut, as RoundingSat logs it: the negation is constraint `3`, the cut `5`. -/
+def cutLog : String := "pseudo-Boolean proof version 2.0
+f 2
+* Cut Generation
+red +1 x1 +1 x2 >= 1 ; ; begin
+pol 1 3 2 * +
+end -1
+p 5 2 +
+output NONE
+conclusion NONE
+end pseudo-Boolean proof
+"
+
+#guard (toVersion3 cutLog).toOption == some "pseudo-Boolean proof version 3.0
+f 2;
+
+pbc +1 x1 +1 x2 >= 1 : subproof
+pol 1 3 2 * +;
+qed : -1;
+pol 5 2 +;
+output NONE;
+conclusion NONE;
+end pseudo-Boolean proof;"
+#guard checkAugmented cut cutLog == some .noClaim
+#guard checkAugmented cut (cutLog.replace "pol 1 3 2 * +" "pol 1 3 +") == none
+-- Without a subproof, the rule is `pbc C;`.
+#guard (toVersion3 "pseudo-Boolean proof version 2.0\nred +1 x1 +1 x2 >= 1 ; ;").toOption ==
+  some "pseudo-Boolean proof version 3.0\npbc +1 x1 +1 x2 >= 1 ;"
+-- A proof goal in its subproof, which `pbc` does not have, is rejected at its line.
+#guard frontEndError
+    (cutLog.replace "pol 1 3 2 * +\nend -1" "proofgoal #1\npol 1 -1 2 * +\nend -1\nend") ==
+  some "line 5: `proofgoal` in the subproof of a `red` with an empty witness is not supported"
 
 end CslibFrontierTests.Logics.Propositional.VeriPBVersion2

@@ -67,6 +67,15 @@ namespace Cslib.Logic.PL.VeriPB.Elab
 
 open Text
 
+/-- **Elaborate a proof of either version**: `Cslib.Logic.PL.VeriPB.Elab.elaborate` on the proof
+`pbp`, after `Cslib.Logic.PL.VeriPB.Elab.toVersion3` has rewritten it into version 3.0 if it is of
+version 2.0. The entry point of `Cslib.Logic.PL.VeriPB.Elab.checkAugmented`,
+`Cslib.Logic.PL.VeriPB.Elab.checkAugmentedDIMACS` and the `veripb_elab` executable. -/
+def elaborateAnyVersion (F : List PBConstr) (obj : Option Objective) (pres : Option (List ℕ))
+    (pbp : String) (N : Names := stdNames ⟨F, obj, pres⟩) (labels : List (String × ℕ) := []) :
+    Except String Result :=
+  (toVersion3 pbp).bind fun pbp => elaborate F obj pres pbp N labels
+
 /-- Check the kernel proof of an elaboration for the formula `F`, the objective `obj` and the
 preserved set `pres`: its conclusion if accepted, with the output section `NONE` or `IMPLICIT`. -/
 def checkResult (F : List PBConstr) (obj : Option Objective) (pres : Option (List ℕ)) :
@@ -77,21 +86,21 @@ def checkResult (F : List PBConstr) (obj : Option Objective) (pres : Option (Lis
   | _ => none
 
 /-- **Check an augmented proof for an OPB instance**: parse the instance, elaborate the proof (of
-version 3.0, or of version 2.0 through `Cslib.Logic.PL.VeriPB.Elab.toVersion3`) and check the
-kernel proof; the conclusion, if accepted. The proof may refer to the constraints of
-the instance by their labels (`Cslib.Logic.PL.VeriPB.Text.parseOPBLabelled`). -/
+version 3.0 or 2.0, `Cslib.Logic.PL.VeriPB.Elab.elaborateAnyVersion`) and check the kernel proof;
+the conclusion, if accepted. The proof may refer to the constraints of the instance by their
+labels (`Cslib.Logic.PL.VeriPB.Text.parseOPBLabelled`). -/
 def checkAugmented (opb pbp : String) : Option Conclusion :=
   let N := opbNames opb
   (parseOPBLabelled N opb).bind fun (I, L) =>
     checkResult I.constraints I.objective I.preserved
-      ((toVersion3 pbp).bind fun pbp => elaborate I.constraints I.objective I.preserved pbp N L)
+      (elaborateAnyVersion I.constraints I.objective I.preserved pbp N L)
 
 /-- **Check an augmented proof for a DIMACS CNF formula**, its clause `1 -2 3 0` read as the
 constraint `x1 + ~x2 + x3 >= 1`. -/
 def checkAugmentedDIMACS (cnf pbp : String) : Option Conclusion :=
   (parseDIMACS cnf).bind fun φ =>
     checkResult (φ.map Clause.toPB) none none
-      ((toVersion3 pbp).bind fun pbp => elaborate (φ.map Clause.toPB) none none pbp)
+      (elaborateAnyVersion (φ.map Clause.toPB) none none pbp)
 
 /-- An accepted elaboration has a kernel proof with its conclusion, accepted by the kernel
 checker. -/

@@ -44,9 +44,14 @@ legacy_v2`), each rewritten to the rule of version 3.0 on the right:
 * `soli lits` to `soli lits;`;
 * `del id ids`, with an optional `;` after the references, to `del id ids;`, the repeated
   references dropped, as VeriPB does;
-* `red C; ω`, with an optional `;` after the witness `ω`, to `red C : ω;`, and `red C; ω; begin`
-  to `red C : ω : subproof`, which opens a subproof; in it, `proofgoal g` opens a proof goal, and
-  `end [id]` closes the goal or the subproof, as `qed [: id];`;
+* `red C; ω`, with an optional `;` after a nonempty witness `ω`, to `red C : ω;`, and
+  `red C; ω; begin` to `red C : ω : subproof`, which opens a subproof; in it, `proofgoal g` opens a
+  proof goal, and `end [id]` closes the goal or the subproof, as `qed [: id];`;
+* `red` with an empty witness, a proof by contradiction, which version 3.0 writes as `pbc`
+  (VeriPB's `migration_guide.md`): `red C; ;` to `pbc C;`, and `red C; ; begin` to
+  `pbc C : subproof`, with `end [id]` to `qed [: id];`. RoundingSat writes the latter for the cuts
+  of its LP solver (`src/LpSolver.cpp`), with the derivation directly in the subproof. A
+  `proofgoal` in it, which the subproof of `pbc` does not have, is rejected;
 * `output G [T]` to `output G [T];`;
 * `conclusion` with `NONE`, `UNSAT [: id]`, `SAT [: lits]` or `BOUNDS lb [: id] ub [: lits]`
   (each bound an integer or `INF`), with `;` appended;
@@ -93,12 +98,20 @@ private def fail {α : Type} (n : ℕ) (msg : String) : Except String α :=
 private def supported : String :=
   "f, p, pol, rup, ia, e, soli, del id, red, proofgoal, end, output, conclusion"
 
+/-- A block open at a line of a proof of version 2.0: the subproof of a `red` with a witness, the
+subproof of a `red` with an empty witness (a `pbc` in version 3.0), or a proof goal. -/
+private inductive Block
+  | red
+  | pbc
+  | goal
+
 /-- The line of version 3.0 for the line `l`, number `n`, of a proof of version 2.0, after its
-header, inside `depth` open subproofs and proof goals; with the depth after it, and whether it
-ends the proof. -/
-private def rule (n depth : ℕ) (l : String) : Except String (String × ℕ × Bool) := do
+header, inside the open blocks `blocks`, innermost first; with the open blocks after it, and
+whether it ends the proof. -/
+private def rule (n : ℕ) (blocks : List Block) (l : String) :
+    Except String (String × List Block × Bool) := do
   let t := l.trimAscii
-  if t.isEmpty || t.startsWith "*" then return ("", depth, false)
+  if t.isEmpty || t.startsWith "*" then return ("", blocks, false)
   let ws := words l
   let w := ws.headD ""
   -- The text after the first word, with the whitespace before it.
@@ -109,63 +122,71 @@ private def rule (n depth : ℕ) (l : String) : Except String (String × ℕ × 
   let noSemi : Except String Unit :=
     if rest.contains ';' then fail n s!"unexpected `;` after `{w}`" else pure ()
   match w with
-  | "f" => noSemi; return (s!"f{rest};", depth, false)
+  | "f" => noSemi; return (s!"f{rest};", blocks, false)
   | "p" | "pol" =>
     noSemi
     if let some o := (words rest).find? (["c", "m", "n", "-"].contains ·) then
       fail n s!"the operation `{o}` of `pol` is not in version 2.0"
-    return (s!"pol{rest};", depth, false)
+    return (s!"pol{rest};", blocks, false)
   | "rup" | "ia" | "e" =>
     let (c, h) := splitSemi rest
     let some h := h | fail n s!"expected `;` after the constraint of `{w}`"
     if h.contains ';' then fail n s!"unexpected `;` after the hints of `{w}`"
-    return (if blank h then s!"{w}{c};" else s!"{w}{c}:{h};", depth, false)
-  | "soli" => noSemi; return (s!"soli{rest};", depth, false)
+    return (if blank h then s!"{w}{c};" else s!"{w}{c}:{h};", blocks, false)
+  | "soli" => noSemi; return (s!"soli{rest};", blocks, false)
   | "del" =>
     match words rest with
     | "id" :: _ =>
       let (ids, after) := splitSemi (((rest.trimAscii).drop 2).toString)
       if !blank (after.getD "") then
         fail n "checked deletion (a witness after `del id`) is not supported in version 2.0"
-      return (s!"del id {" ".intercalate (words ids).eraseDups};", depth, false)
+      return (s!"del id {" ".intercalate (words ids).eraseDups};", blocks, false)
     | k :: _ => fail n s!"the deletion `del {k}` of version 2.0 is not supported"
     | [] => fail n "expected `id` after `del`"
   | "red" =>
     let (c, r) := splitSemi rest
     let some r := r | fail n "expected `;` after the constraint of `red`"
     let (ω, r) := splitSemi r
+    -- With an empty witness, the rule is a proof by contradiction, `pbc` in version 3.0, which
+    -- does not allow an empty witness in `red` (VeriPB's `migration_guide.md`).
+    let empty := blank ω
     match r.map words with
     | none | some [] =>
       if (words ω).contains "begin" then fail n "expected `;` before `begin`"
-      return (s!"red{c}:{ω};", depth, false)
-    | some ["begin"] => return (s!"red{c}:{ω}: subproof", depth + 1, false)
+      return (if empty then s!"pbc{c};" else s!"red{c}:{ω};", blocks, false)
+    | some ["begin"] =>
+      return if empty then (s!"pbc{c}: subproof", .pbc :: blocks, false)
+        else (s!"red{c}:{ω}: subproof", .red :: blocks, false)
     | some _ => fail n "expected `begin` or the end of the line after the witness of `red`"
   | "proofgoal" =>
-    if depth == 0 then fail n "`proofgoal` outside a subproof"
-    return (s!"proofgoal{rest}", depth + 1, false)
+    match blocks with
+    | .red :: _ => return (s!"proofgoal{rest}", .goal :: blocks, false)
+    | .pbc :: _ =>
+      fail n "`proofgoal` in the subproof of a `red` with an empty witness is not supported"
+    | _ => fail n "`proofgoal` outside the subproof of a `red`"
   | "end" =>
     match ws with
     | ["end", "pseudo-Boolean", "proof"] =>
-      if depth != 0 then fail n "the proof ends inside a subproof"
-      return ("end pseudo-Boolean proof;", 0, true)
+      if !blocks.isEmpty then fail n "the proof ends inside a subproof"
+      return ("end pseudo-Boolean proof;", [], true)
     | ["end"] =>
-      if depth == 0 then fail n "`end` outside a subproof"
-      return ("qed;", depth - 1, false)
+      if blocks.isEmpty then fail n "`end` outside a subproof"
+      return ("qed;", blocks.tail, false)
     | ["end", h] =>
-      if depth == 0 then fail n "`end` outside a subproof"
-      return (s!"qed : {h};", depth - 1, false)
+      if blocks.isEmpty then fail n "`end` outside a subproof"
+      return (s!"qed : {h};", blocks.tail, false)
     | _ => fail n "expected a constraint reference or the end of the line after `end`"
   | "output" =>
     noSemi
-    if depth != 0 then fail n "`output` inside a subproof"
-    return (s!"output{rest};", depth, false)
+    if !blocks.isEmpty then fail n "`output` inside a subproof"
+    return (s!"output{rest};", blocks, false)
   | "conclusion" =>
     noSemi
     match words rest with
     | k :: _ =>
       if !["NONE", "UNSAT", "SAT", "BOUNDS"].contains k then
         fail n s!"the conclusion `{k}` is not in version 2.0"
-      return (s!"conclusion{rest};", depth, false)
+      return (s!"conclusion{rest};", blocks, false)
     | [] => fail n "expected a conclusion after `conclusion`"
   | "pseudo-Boolean" => fail n "a second header"
   | _ => fail n s!"the rule `{w}` of version 2.0 is not supported (supported: {supported})"
@@ -177,16 +198,22 @@ end Version2
 
 open Version2 in
 /-- **The front end of version 2.0**: for the text `pbp` of a proof of version 2.0 of the VeriPB
-format, the same proof in version 3.0, rewritten line by line, or an error naming the first line
-it does not read; any other text unchanged. A text is of version 2.0 when its first line other than
-a blank line or a `*` comment is `pseudo-Boolean proof version 2.0`. Untrusted, as the reader of
-version 3.0 is. -/
+format, its rewriting into version 3.0, line by line, or an error naming the first line it does not
+read; any other text unchanged. A text is of version 2.0 when its first line other than a blank
+line or a `*` comment is `pseudo-Boolean proof version 2.0`.
+
+Only the rules and spellings listed in the module documentation, those that RoundingSat writes,
+are read, each into the rule of version 3.0 that VeriPB's migration guide gives for it (`red`
+with an empty witness into `pbc`); every other line is rejected. The arguments of a rule
+(constraints, literals, witnesses, references) are copied, not checked, so the result is a text for
+the local reader of version 3.0 (`Cslib.Logic.PL.VeriPB.Elab.Parse`), which checks them; it is not
+claimed to be the same proof for any other reader. Untrusted, as that reader is. -/
 def toVersion3 (pbp : String) : Except String String := do
   let first := pbp.lines.find? fun l => let t := l.trimAscii; !t.isEmpty && !t.startsWith "*"
   let some h := first | return pbp
   if words h.toString != header then return pbp
   let mut out : Array String := #[]
-  let mut depth := 0
+  let mut blocks : List Block := []
   let mut seen := false
   let mut n := 0
   for l in pbp.lines do
@@ -196,9 +223,9 @@ def toVersion3 (pbp : String) : Except String String := do
       seen := true
       out := out.push "pseudo-Boolean proof version 3.0"
       continue
-    let (l', d, stop) ← rule n depth l
+    let (l', d, stop) ← rule n blocks l
     out := out.push l'
-    depth := d
+    blocks := d
     if stop then break
   return "\n".intercalate out.toList
 
