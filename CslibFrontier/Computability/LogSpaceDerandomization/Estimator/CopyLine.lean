@@ -72,6 +72,7 @@ variable (HP) in
   if symbol HP x = i ∧ symbol HP y = j then w σ (parent HP x) * T σ (parent HP x) (parent HP y)
   else 0
 
+/-- Copying with weights in `[0, 1]` preserves the range `[0, C]` of the table. -/
 theorem copyTable_mem {i j : Fin (HP.m + 1)} {w : Environment P J → ZMod P → ℝ}
     {T : Environment P J → ZMod P → ZMod P → ℝ} {C : ℝ} (hw : ∀ σ x, w σ x ∈ Set.Icc 0 1)
     (hT : ∀ σ x y, T σ x y ∈ Set.Icc 0 C) (σ : Environment P J) (x y : ZMod P) :

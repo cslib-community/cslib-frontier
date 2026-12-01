@@ -20,6 +20,10 @@ The true table of a correction task is a row table times the gate of the column 
 multiplier. Its conditional mean is a cutoff of the exact matrix times the multiplier, and the mean
 of its product with a dense table is the product of both matrices.
 
+The narrow table normalizes by a conditional mean over environments.
+`narrowTruth_eq_correctionAtom` reduces this mean to the source and terminal frames of the
+correction atom.
+
 ## Main definitions
 
 * `auxTruth`: the auxiliary scores.
@@ -70,17 +74,20 @@ private theorem expect_triple (F : RowFrame P J) (D : ZMod P) {m : Fin J} (hm : 
 
 /-! ### Narrow tables -/
 
-/-- The true auxiliary scores [OpenAI2026LogSpace, (5.5)]. -/
+open Classical in
+/-- The auxiliary score on the terminals retained by the rank frame of `σ`
+[OpenAI2026LogSpace, (5.5)]. -/
 @[expose] noncomputable def auxTruth (F : RowFrame P J) (D : ZMod P) (K : ℕ) (I : ℝ → ℝ → ℝ)
     (G : Matrix (ZMod P) (ZMod P) ℝ) (σ : Environment P J) (x y : ZMod P) : ℝ :=
-  I (G x y / rate F.a) (rankOf F D K G σ x)
+  auxScore I K (rate F.a) G {z | F.Y D F.a σ z} x y
 
 open Classical in
-/-- The true preparation of a narrow task [OpenAI2026LogSpace, (5.13)]. -/
+/-- The correction preparation on the sources and rank terminals retained by `σ`
+[OpenAI2026LogSpace, (5.13)]. -/
 @[expose] noncomputable def narrowPrep (F : RowFrame P J) (D : ZMod P) (K Kc : ℕ)
     (I : ℝ → ℝ → ℝ) (τ h ρ : ℝ → ℝ) (G : Matrix (ZMod P) (ZMod P) ℝ) (σ : Environment P J)
     (x y : ZMod P) : ℝ :=
-  prepTruth F D K h ρ G σ x y * columnGate (F.X D) τ Kc (auxTruth F D K I G) σ y
+  correctionPrep I τ K Kc (rate F.a) G h ρ {z | F.X D σ z} {z | F.Y D F.a σ z} x y
 
 open Classical in
 /-- The true table of a narrow task, with the multiplier `g` [OpenAI2026LogSpace, (5.14)]. -/
@@ -110,8 +117,10 @@ theorem narrowTruth_eq_correctionAtom (F : RowFrame P J) (D : ZMod P) (K Kc : �
   rfl
 
 open Classical in
-theorem smask_pair_count (F : RowFrame P J) {D : ZMod P} (hD : D ≠ 0) {Hz : Horizon P} {l : ℕ}
-    (hl : l ≤ Hz.maxExponent) (hlu : l ≤ F.u) {w x : ZMod P} (hwx : w ≠ x) :
+/-- Bound the count of source frames retaining two distinct vertices. -/
+private theorem smask_pair_count (F : RowFrame P J) {D : ZMod P} (hD : D ≠ 0)
+    {Hz : Horizon P} {l : ℕ} (hl : l ≤ Hz.maxExponent) (hlu : l ≤ F.u)
+    {w x : ZMod P} (hwx : w ≠ x) :
     (#({A | F.smask D A x ∧ F.smask D A w} : Finset (FrameChannel P 4 1)) : ℝ) ≤
       32 * rate l * #({A | F.smask D A x} : Finset (FrameChannel P 4 1)) := by
   let F' : RowFrame P J := { F with a := l, st := F.ss, t := l, usage_le := le_rfl }
