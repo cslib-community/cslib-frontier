@@ -62,21 +62,21 @@ namespace ToListReg
 /-- The base of the scratch stack. -/
 @[expose] def rStack : Fin 12 := 2
 /-- The next free stack slot. -/
-@[expose] def rSp : Fin 12 := 3
+private def rSp : Fin 12 := 3
 /-- Scratch: a tag. -/
-@[expose] def rTag : Fin 12 := 4
+private def rTag : Fin 12 := 4
 /-- Scratch: an address. -/
-@[expose] def rTmp : Fin 12 := 5
+private def rTmp : Fin 12 := 5
 /-- Scratch: a length. -/
-@[expose] def rLen : Fin 12 := 6
+private def rLen : Fin 12 := 6
 /-- The constant `1`. -/
-@[expose] def rOne : Fin 12 := 7
+private def rOne : Fin 12 := 7
 /-- Scratch: the next element to copy. -/
-@[expose] def rSrc : Fin 12 := 8
+private def rSrc : Fin 12 := 8
 /-- Scratch: the end of the leaf being copied. -/
-@[expose] def rEnd : Fin 12 := 9
+private def rEnd : Fin 12 := 9
 /-- Scratch: a word in transit. -/
-@[expose] def rVal : Fin 12 := 10
+private def rVal : Fin 12 := 10
 end ToListReg
 
 open ToListReg
