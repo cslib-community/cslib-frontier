@@ -16,6 +16,21 @@ public import Mathlib.Logic.Relation
 A pair of words gives a rewrite rule. The rewriting relation applies a rule inside an arbitrary
 prefix and suffix. We retain the `PostCorrespondence` namespace and its top and bottom convention
 so the existing correspondence constructions use the same rules.
+
+## Main definitions
+
+* `Cslib.PostCorrespondence.Domino`: a pair of words, its top and its bottom.
+* `Cslib.PostCorrespondence.Rewrites`: one rewriting step replacing an occurrence of a domino's
+  top word by its bottom word.
+
+## Main results
+
+* `Cslib.PostCorrespondence.Rewrites.append_left`,
+  `Cslib.PostCorrespondence.Rewrites.append_right`: single rewriting steps are closed under
+  prepending and appending arbitrary words.
+* `Cslib.PostCorrespondence.reflTransGen_rewrites_append_left`,
+  `Cslib.PostCorrespondence.reflTransGen_rewrites_append_right`: multi-step rewriting is closed
+  under prepending and appending arbitrary words.
 -/
 
 public section

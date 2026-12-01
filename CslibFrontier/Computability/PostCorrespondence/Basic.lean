@@ -29,7 +29,6 @@ for Mathlib's `ComputablePred` and many-one reducibility `≤₀`. Their undecid
 
 ## Main definitions
 
-* `Cslib.PostCorrespondence.Domino`: a pair of words.
 * `Cslib.PostCorrespondence.tops`, `Cslib.PostCorrespondence.bottoms`: the concatenations of the
   top and the bottom words of a sequence of dominoes.
 * `Cslib.PostCorrespondence.Solvable`: solvability of a PCP instance.

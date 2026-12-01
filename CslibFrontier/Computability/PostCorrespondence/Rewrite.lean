@@ -26,7 +26,6 @@ occurrence of `e` rewrites the current word to the next one.
 
 ## Main definitions
 
-* `Cslib.PostCorrespondence.Rewrites`: one rewriting step.
 * `Cslib.PostCorrespondence.copy`: the copy domino of a letter.
 
 ## Main results

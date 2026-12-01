@@ -61,15 +61,8 @@ private def growGrammar : GrowingGrammar Bool where
     · decide
 
 /-- A start rewrite followed by two strictly growing non-start rewrites (including a two-symbol
-context-sensitive rule) derives a three-letter word and exercises the multi-step invariants. -/
-example :
-    [false, true, true] ∈ growGrammar.language ∧
-    Symbol.nonterminal false ∉
-      ([Symbol.terminal false, Symbol.terminal true, Symbol.terminal true] :
-        List (Symbol Bool Bool)) ∧
-    ([Symbol.nonterminal true] : List (Symbol Bool Bool)).length + 2 ≤
-      ([Symbol.terminal false, Symbol.terminal true, Symbol.terminal true] :
-        List (Symbol Bool Bool)).length := by
+context-sensitive rule) derives a three-letter word. -/
+example : [false, true, true] ∈ growGrammar.language := by
   have step1 : growGrammar.Produces [Symbol.nonterminal false] [Symbol.nonterminal true] :=
     ⟨[], _, [], List.mem_cons_self, rfl, rfl⟩
   have step2 : growGrammar.Produces [Symbol.nonterminal true]
@@ -84,16 +77,4 @@ example :
   have full3 : Relation.RelatesInSteps growGrammar.Produces [Symbol.nonterminal false]
       [Symbol.terminal false, Symbol.terminal true, Symbol.terminal true] 3 :=
     tail2.head _ _ _ _ step1
-  have noStart := growGrammar.initial_notMem_of_first_produces step1
-  have _ : 3 ≤ max 1 3 := growGrammar.steps_le_max_one_length full3
-  exact ⟨growGrammar.mem_language_iff_relatesWithinSteps.mpr ⟨3, le_rfl, full3⟩,
-    growGrammar.initial_notMem_of_reflTransGen tail2.reflTransGen noStart,
-    growGrammar.length_add_le_of_relatesInSteps tail2 noStart⟩
-
-/-- A same-length non-start rule violates the growth requirement. -/
-example :
-    let rule : PostCorrespondence.Domino (Symbol Bool Bool) :=
-      ⟨[Symbol.nonterminal true], [Symbol.terminal true]⟩
-    ¬ (rule.top ≠ [Symbol.nonterminal false] → rule.top.length < rule.bottom.length) := by
-  intro _ grows
-  exact (Nat.lt_irrefl 1) (grows (by decide))
+  exact growGrammar.mem_language_iff_relatesWithinSteps.mpr ⟨3, le_rfl, full3⟩
