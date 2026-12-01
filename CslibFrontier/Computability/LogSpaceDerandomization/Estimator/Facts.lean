@@ -291,7 +291,7 @@ private theorem shape_of_state (p : EstimatorParams) (hζ : 0 < p.ζ) (τ : RowT
     exact mem_filter.2 ⟨hy₁, hne σ x y (left_ne_zero_of_mul hy₂)⟩
   · simp only [hτ, ↓reduceIte]
     let score x := polynomialAuxCutoff4 HP.θ ((st σ x).row y 0) (rk σ x)
-    refine (card_filter_lt_of_kthLargest (h := score) HP.incomingCap_pos one_pos
+    refine (card_filter_lt_of_kthLargest (t := 1) (h := score) HP.incomingCap_pos
       (fun x _ hx => ?_) (fun hrank x _ => ?_)).le
     · exact (aux_of_taskFn_ne_zero p hτ (hne σ x y (left_ne_zero_of_mul hx))).ge
     · have hgate : columnGate (τ.frame.X (copyBase P HP)) HP.incomingCutoff HP.incomingCap

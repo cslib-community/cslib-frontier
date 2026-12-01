@@ -242,8 +242,9 @@ theorem card_filter_correctionAtom_col_ne_zero_lt (hKc : 0 < Kc)
     (hτ : ∀ r, g ≤ r → τ r = 0) (d : ι × κ) (y : V) :
     #{x ∈ ({w | X d.1 w} : Finset V) | correctionAtom I τ K Kc f G X Y Yt Q h ρ g₀ d x y ≠ 0} <
       Kc := by
-  refine card_filter_lt_of_kthLargest (h := fun x => auxScore I K f G {w | Y d.2 w} x y)
-    hKc one_pos (fun x _ hx => ?_) (fun hrank x _ => ?_)
+  refine card_filter_lt_of_kthLargest (t := 1)
+    (h := fun x => auxScore I K f G {w | Y d.2 w} x y)
+    hKc (fun x _ hx => ?_) (fun hrank x _ => ?_)
   · refine le_of_eq (hIQ _ _ (fun hQ => hx ?_) (fun hρ => hx ?_)).symm
     · rw [correctionAtom]; split_ifs <;> simp [hQ]
     · rw [correctionAtom]; split_ifs <;> simp [rowGate, hρ]

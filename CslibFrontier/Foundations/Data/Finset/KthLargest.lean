@@ -131,17 +131,18 @@ theorem le_kthLargest_iff (hk : 0 < k) (ht : 0 < t) :
   kthLargest_threshold_iff hk (not_le.mpr ht) fun h hle => h.trans hle
 
 /-- The support has fewer than `k` elements if each supported score reaches a
-positive threshold and reaching that threshold at the `k`-th score clears the support. -/
+threshold and reaching that threshold at the `k`-th score clears the support. -/
 theorem card_filter_lt_of_kthLargest {support : α → Prop} [DecidablePred support]
-    (hk : 0 < k) (ht : 0 < t) (hscore : ∀ x ∈ s, support x → t ≤ h x)
+    (hk : 0 < k) (hscore : ∀ x ∈ s, support x → t ≤ h x)
     (hclear : t ≤ kthLargest k s h → ∀ x ∈ s, ¬support x) :
     #{x ∈ s | support x} < k := by
   by_contra! hle
-  have hc : k ≤ #{x ∈ s | t ≤ h x} := hle.trans (card_le_card fun x hx => by
-    obtain ⟨hxS, hxs⟩ := mem_filter.mp hx
-    exact mem_filter.mpr ⟨hxS, hscore x hxS hxs⟩)
-  obtain ⟨x, hx⟩ := card_pos.mp (hk.trans_le hle)
-  exact hclear ((le_kthLargest_iff hk ht).mpr hc) x (mem_filter.mp hx).1 (mem_filter.mp hx).2
+  obtain ⟨x, hxs, hs⟩ := filter_nonempty_iff.mp (card_pos.mp (hk.trans_le hle))
+  have hlt : kthLargest k s h < t := lt_of_not_ge fun h => hclear h x hxs hs
+  have ht := kthLargest_nonneg.trans_lt hlt
+  have hc : k ≤ #{x ∈ s | t ≤ h x} :=
+    hle.trans (card_le_card (monotone_filter_right s hscore))
+  exact hclear ((le_kthLargest_iff hk ht).mpr hc) x hxs hs
 
 open Classical in
 /-- Taking the preimage along an embedding preserves the positive order statistics if the

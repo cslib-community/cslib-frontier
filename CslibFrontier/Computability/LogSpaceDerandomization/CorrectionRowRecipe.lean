@@ -261,8 +261,9 @@ theorem card_filter_normalized_col_ne_zero_lt (y : V) (hKc : 0 < Kc)
     {g : ℝ} (hg : g ≤ 1) (hτ : ∀ r, g ≤ r → τ r = 0) :
     #{x ∈ ({w | Xs σ.1 w} : Finset V) |
       normalized I τ ρ Q γ K Kc f Xs Z Zt input prep maximum σ x y ≠ 0} < Kc := by
-  refine card_filter_lt_of_kthLargest (h := fun x => auxScore I K f input {w | Z σ.2 w} x y)
-    hKc one_pos (fun x _ hx => ?_) (fun hrank x _ => ?_)
+  refine card_filter_lt_of_kthLargest (t := 1)
+    (h := fun x => auxScore I K f input {w | Z σ.2 w} x y)
+    hKc (fun x _ hx => ?_) (fun hrank x _ => ?_)
   · exact le_of_eq (hIQ _ _ (fun hQ => hx (by simp [normalized, hQ]))
       (fun hρ => hx (by simp [normalized, rowGate, hρ]))).symm
   · have hgate : incomingGate I τ K Kc f input {w | Xs σ.1 w} {w | Z σ.2 w} y = 0 :=
