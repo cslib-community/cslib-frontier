@@ -21,13 +21,7 @@ and computes a list of bits, each weighted by a constant or by a variable, every
 once in the list. Its value is the sum, over the accepted guesses, of the product of the weights of
 the listed bits that are true (`Cslib.Circuits.IncidenceCNF.WeightedVerifier.value`). Its length
 counts the guesses, the gates, the wires and the listed bits
-(`Cslib.Circuits.IncidenceCNF.WeightedVerifier.length`). Lemma 3.4 of that paper projects the
-Hamiltonian cycle polynomial of order `O(s + 1)` onto the value of every verifier of length `s`,
-with each variable on a single arc (`Cslib.Circuits.IncidenceCNF.SparseCompletenessProjection`;
-the lemma also bounds the degrees of the graph and makes the variable arcs disjoint, which is not
-needed here). It holds over every field
-(`Cslib.Circuits.IncidenceCNF.sparseCompletenessProjection`), by
-`Cslib.Circuits.Circuit.exists_hamiltonianCycleSum_labels` with order at most `148 (s + 1)`.
+(`Cslib.Circuits.IncidenceCNF.WeightedVerifier.length`).
 
 Section 11 of [Anonymous][Anonymous2026MonotoneCNF] expands `P_n` over pairs of disjoint vertex
 sets `I, J`:
@@ -37,23 +31,29 @@ weighted `x_v` for each vertex, a bit `e ⊄ I` weighted `y_e` for each edge and
 weighted `-1` (`Cslib.Circuits.IncidenceCNF.incidenceVerifier`). Its value is `P_n` over every
 commutative ring (`Cslib.Circuits.IncidenceCNF.value_incidenceVerifier`), and its length is at most
 `15 N + 3` on `N = n + n (n - 1) / 2` bits
-(`Cslib.Circuits.IncidenceCNF.length_incidenceVerifier_le`). So Lemma 3.4 gives the projection
-that Corollary 6 needs (`Cslib.Circuits.IncidenceCNF.verifierProjection`), and the Section 11
-transfer to the single-cycle predicate rests on the bound of Theorem 1 alone
-(`Cslib.Circuits.IncidenceCNF.rpow_le_size_cycleFn_of_smlBound`).
+(`Cslib.Circuits.IncidenceCNF.length_incidenceVerifier_le`).
+
+The manuscript applies Lemma 3.4 of [OpenAI][OpenAI2026HamiltonianPermanent] to this verifier, and
+uses only its Hamiltonian-cycle part with each variable on a single arc. That part is
+`Cslib.Circuits.Circuit.exists_hamiltonianCycleSum_labels`, applied to the circuit of the verifier
+with the weights of its listed bits as polynomials. It gives the projection of `HC_m`, `m = O(N)`,
+onto `P_n` over every commutative ring (`Cslib.Circuits.IncidenceCNF.verifierProjection`), so the
+Section 11 transfer to the single-cycle predicate rests on the bound of Theorem 1 alone
+(`Cslib.Circuits.IncidenceCNF.rpow_le_size_cycleFn_of_smlBound`). The rest of Lemma 3.4 is not
+proved: the bound of three on the in- and out-degrees, the disjoint endpoints of the variable arcs,
+the projection of the permanent outside characteristic two and the polynomial-time construction
+(#8623).
 
 ## Main definitions
 
 * `Cslib.Circuits.IncidenceCNF.WeightedVerifier`: weighted Boolean verifiers, their value and
   length.
-* `Cslib.Circuits.IncidenceCNF.SparseCompletenessProjection`: the statement of Lemma 3.4.
 * `Cslib.Circuits.IncidenceCNF.incidenceVerifier`: the verifier of Section 11 for `P_n`.
 
 ## Main results
 
 * `Cslib.Circuits.IncidenceCNF.value_incidenceVerifier`: its value is `P_n`.
 * `Cslib.Circuits.IncidenceCNF.length_incidenceVerifier_le`: its length is `O(N)`.
-* `Cslib.Circuits.IncidenceCNF.sparseCompletenessProjection`: Lemma 3.4, over every field.
 * `Cslib.Circuits.IncidenceCNF.verifierProjection`: the projection of Section 11.
 * `Cslib.Circuits.IncidenceCNF.rpow_le_size_cycleFn_of_smlBound`: the Section 11 transfer,
   conditional on `SMLBound` only.
@@ -117,16 +117,6 @@ abbrev gateWeight (op : (fullSignature 2 Bool).Op) : ℕ := (fullSignature 2 Boo
 
 end WeightedVerifier
 
-/-- **Sparse completeness projections**, the statement of [OpenAI, Lemma 3.4]
-[OpenAI2026HamiltonianPermanent] for the Hamiltonian cycle polynomial: for an absolute `A`, the
-value of every weighted Boolean verifier of length `s` over the field `F` is the Hamiltonian cycle
-sum of a labelling of order at most `A (s + 1)` with each variable on at most one arc. The lemma
-also bounds the in- and out-degrees by three and makes the variable arcs disjoint; that part is not
-stated. It is proved in `Cslib.Circuits.IncidenceCNF.sparseCompletenessProjection`. -/
-def SparseCompletenessProjection (F : Type*) [Field F] : Prop :=
-  ∃ A : ℕ, ∀ (N : ℕ) (V : WeightedVerifier F N), ∃ m ≤ A * (V.length + 1),
-    ∃ ℓ : ArcLabels F N m, ℓ.matrix.hamiltonianCycleSum = V.value
-
 /-! ### Boolean formulas of fan-in two -/
 
 section Formulas
@@ -142,17 +132,12 @@ private def gate2 (f : Bool → Bool → Bool) (a b : Formula (fullSignature 2 B
 private def constB (c : Bool) : Formula (fullSignature 2 Bool) k :=
   .gate (.con c) fun i => Fin.elim0 i
 
-/-- The conjunction of `m` formulas. -/
-private def andF : (m : ℕ) → (Fin m → Formula (fullSignature 2 Bool) k) →
-    Formula (fullSignature 2 Bool) k
-  | 0, _ => constB true
-  | m + 1, f => gate2 (· && ·) (f 0) (andF m (Fin.tail f))
-
-/-- The parity of `m` formulas. -/
-private def xorF : (m : ℕ) → (Fin m → Formula (fullSignature 2 Bool) k) →
-    Formula (fullSignature 2 Bool) k
-  | 0, _ => constB false
-  | m + 1, f => gate2 xor (f 0) (xorF m (Fin.tail f))
+/-- The fold of `m` formulas by the binary operation `op` with unit `u`: their conjunction for
+`(· && ·)` and `true`, their parity for `xor` and `false`. -/
+private def foldF (op : Bool → Bool → Bool) (u : Bool) :
+    (m : ℕ) → (Fin m → Formula (fullSignature 2 Bool) k) → Formula (fullSignature 2 Bool) k
+  | 0, _ => constB u
+  | m + 1, f => gate2 op (f 0) (foldF op u m (Fin.tail f))
 
 private theorem eval_gate2 (f : Bool → Bool → Bool) (a b : Formula (fullSignature 2 Bool) k)
     (x : Fin k → Bool) :
@@ -166,26 +151,27 @@ private theorem eval_constB (c : Bool) (x : Fin k → Bool) :
 
 private theorem eval_andF (x : Fin k → Bool) :
     ∀ (m : ℕ) (f : Fin m → Formula (fullSignature 2 Bool) k),
-      (andF m f).eval fullInterpretation x = true ↔ ∀ i, (f i).eval fullInterpretation x = true
-  | 0, f => by simp [andF, eval_constB]
+      (foldF (· && ·) true m f).eval fullInterpretation x = true ↔
+        ∀ i, (f i).eval fullInterpretation x = true
+  | 0, f => by simp [foldF, eval_constB]
   | m + 1, f => by
-    rw [andF, eval_gate2, Bool.and_eq_true, eval_andF x m (Fin.tail f), Fin.forall_fin_succ]
+    rw [foldF, eval_gate2, Bool.and_eq_true, eval_andF x m (Fin.tail f), Fin.forall_fin_succ]
     rfl
 
 /-- The sign of the parity of `m` formulas is the product of their signs. -/
 private theorem sign_xorF {R : Type*} [CommRing R] (x : Fin k → Bool) :
     ∀ (m : ℕ) (f : Fin m → Formula (fullSignature 2 Bool) k),
-      (if (xorF m f).eval fullInterpretation x then (-1 : R) else 1) =
+      (if (foldF xor false m f).eval fullInterpretation x then (-1 : R) else 1) =
         ∏ i, if (f i).eval fullInterpretation x then -1 else 1
-  | 0, f => by simp [xorF, eval_constB]
+  | 0, f => by simp [foldF, eval_constB]
   | m + 1, f => by
     have ih := sign_xorF (R := R) x m (Fin.tail f)
     simp only [Fin.tail] at ih
-    rw [xorF, eval_gate2, Fin.prod_univ_succ]
+    rw [foldF, eval_gate2, Fin.prod_univ_succ]
     refine Eq.trans ?_ (congrArg
       (fun t => (if (f 0).eval fullInterpretation x then (-1 : R) else 1) * t) ih)
     cases (f 0).eval fullInterpretation x <;>
-      cases (xorF m (Fin.tail f)).eval fullInterpretation x <;> simp
+      cases (foldF xor false m (Fin.tail f)).eval fullInterpretation x <;> simp
 
 private theorem cost_gate2 (w : (fullSignature 2 Bool).Op → ℕ) (f : Bool → Bool → Bool)
     (a b : Formula (fullSignature 2 Bool) k) :
@@ -194,26 +180,14 @@ private theorem cost_gate2 (w : (fullSignature 2 Bool).Op → ℕ) (f : Bool →
   rw [Fin.sum_univ_two]
   rfl
 
-private theorem cost_andF_le :
+private theorem cost_foldF_le (op : Bool → Bool → Bool) (u : Bool) :
     ∀ (m : ℕ) (f : Fin m → Formula (fullSignature 2 Bool) k) (c : ℕ),
       (∀ i, (f i).cost WeightedVerifier.gateWeight ≤ c) →
-        (andF m f).cost WeightedVerifier.gateWeight ≤ (c + 3) * m + 1
+        (foldF op u m f).cost WeightedVerifier.gateWeight ≤ (c + 3) * m + 1
   | 0, _, _, _ => le_rfl
   | m + 1, f, c, hf => by
-    rw [andF, cost_gate2]
-    have := cost_andF_le m (Fin.tail f) c fun i => hf i.succ
-    have h0 := hf 0
-    change _ + _ + 3 ≤ _
-    nlinarith
-
-private theorem cost_xorF_le :
-    ∀ (m : ℕ) (f : Fin m → Formula (fullSignature 2 Bool) k) (c : ℕ),
-      (∀ i, (f i).cost WeightedVerifier.gateWeight ≤ c) →
-        (xorF m f).cost WeightedVerifier.gateWeight ≤ (c + 3) * m + 1
-  | 0, _, _, _ => le_rfl
-  | m + 1, f, c, hf => by
-    rw [xorF, cost_gate2]
-    have := cost_xorF_le m (Fin.tail f) c fun i => hf i.succ
+    rw [foldF, cost_gate2]
+    have := cost_foldF_le op u m (Fin.tail f) c fun i => hf i.succ
     have h0 := hf 0
     change _ + _ + 3 ≤ _
     nlinarith
@@ -237,13 +211,13 @@ private noncomputable abbrev ends (e : Edge (Fin n)) : Fin n × Fin n := Quot.ou
 
 /-- Acceptance: `I` and `J` are disjoint. -/
 private def acceptF : Formula (fullSignature 2 Bool) (n + n) :=
-  andF n fun v => gate2 (fun a b => !(a && b)) (inI n v) (inJ n v)
+  foldF (· && ·) true n fun v => gate2 (fun a b => !(a && b)) (inI n v) (inJ n v)
 
 /-- The listed bits: `v ∈ I ∪ J` for a vertex, `e ⊄ I` for an edge, and the parity of
 `|J|`. -/
 private noncomputable def bitF (j : Fin (n + n.choose 2 + 1)) :
     Formula (fullSignature 2 Bool) (n + n) :=
-  Fin.lastCases (xorF n (inJ n))
+  Fin.lastCases (foldF xor false n (inJ n))
     (fun i => Sum.elim (fun v => gate2 (· || ·) (inI n v) (inJ n v))
       (fun e => gate2 (fun a b => !(a && b)) (inI n (ends n e).1) (inI n (ends n e).2))
       (inputEquiv n i)) j
@@ -414,19 +388,19 @@ theorem value_incidenceVerifier (F : Type*) [CommRing F] :
       rw [← (inputEquiv n).prod_comp]
       simp only [Equiv.symm_apply_apply]
     rw [hre]
-    · rw [Fintype.prod_sum_type]
-      simp only [Sum.elim_inl, Sum.elim_inr]
-      have he : (∏ e : Edge (Fin n), if (!decide (Inside x e)) = true then
-          (X ((inputEquiv n).symm (.inr e)) : MvPolynomial _ F) else 1) =
-          ∏ e, if Inside x e then 1 else X ((inputEquiv n).symm (.inr e)) := by
-        refine prod_congr rfl fun e _ => ?_
-        by_cases h : Inside x e
-        · rw [ite_eq_left_of_eq_true _ _ (eq_true h), decide_eq_true h]
-          rfl
-        · rw [ite_eq_right_of_eq_false _ _ (eq_false h), decide_eq_false h]
-          rfl
-      rw [mul_right_comm]
-      exact congrArg₂ (· * ·) rfl he
+    rw [Fintype.prod_sum_type]
+    simp only [Sum.elim_inl, Sum.elim_inr]
+    have he : (∏ e : Edge (Fin n), if (!decide (Inside x e)) = true then
+        (X ((inputEquiv n).symm (.inr e)) : MvPolynomial _ F) else 1) =
+        ∏ e, if Inside x e then 1 else X ((inputEquiv n).symm (.inr e)) := by
+      refine prod_congr rfl fun e _ => ?_
+      by_cases h : Inside x e
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true h), decide_eq_true h]
+        rfl
+      · rw [ite_eq_right_of_eq_false _ _ (eq_false h), decide_eq_false h]
+        rfl
+    rw [mul_right_comm]
+    exact congrArg₂ (· * ·) rfl he
   · have hna : (incidenceVerifier n F).accepts (guessEquiv (x, J)) = false :=
       Bool.eq_false_iff.2 fun h => hd (hacc.1 h)
     rw [hna, ite_eq_right_of_eq_false _ _ (eq_false hd)]
@@ -437,11 +411,11 @@ bits. -/
 theorem length_incidenceVerifier_le (F : Type*) [Neg F] [One F] :
     (incidenceVerifier n F).length ≤ 15 * (n + n.choose 2) + 3 := by
   have hacc : (acceptF n).cost WeightedVerifier.gateWeight ≤ 6 * n + 1 := by
-    refine (cost_andF_le n _ 3 fun v => ?_).trans (by nlinarith)
+    refine (cost_foldF_le _ _ n _ 3 fun v => ?_).trans (by nlinarith)
     rw [cost_gate2]
     rfl
-  have hpar : (xorF n (inJ n)).cost WeightedVerifier.gateWeight ≤ 3 * n + 1 :=
-    (cost_xorF_le n _ 0 fun v => le_rfl).trans (by nlinarith)
+  have hpar : (foldF xor false n (inJ n)).cost WeightedVerifier.gateWeight ≤ 3 * n + 1 :=
+    (cost_foldF_le _ _ n _ 0 fun v => le_rfl).trans (by nlinarith)
   have hbit (i : Fin (n + n.choose 2)) :
       (bitF n i.castSucc).cost WeightedVerifier.gateWeight ≤ 3 := by
     rw [bitF, Fin.lastCases_castSucc]
@@ -467,47 +441,24 @@ end Incidence
 
 /-! ### The projection and the transfer -/
 
-/-- **Lemma 3.4 gives the projection of Section 11.** The verifier of Section 11 has value `P_n`
-and length `O(N)`, so sparse completeness projections project `HC_m` with `m = O(N)` onto `P_n`,
-each variable on at most one arc. -/
-theorem verifierProjection_of_sparseCompletenessProjection {F : Type*} [Field F]
-    (h : SparseCompletenessProjection F) : VerifierProjection F := by
-  obtain ⟨A, hA⟩ := h
-  refine ⟨19 * A, fun n => ?_⟩
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · -- On no vertices, `P_0 = 1` is the Hamiltonian cycle sum of the empty matrix.
-    refine ⟨0, le_rfl, ⟨fun p => p.1.elim0, fun p => p.1.elim0⟩, ?_⟩
-    classical
-    change Matrix.hamiltonianCycleSum (_ : Matrix (Fin 0) (Fin 0) (MvPolynomial (Fin 0) F)) =
-      (multilinearExtension (fun z : Fin 0 → Bool => bitVal F (fn 0 z)) : MvPolynomial (Fin 0) F)
-    simp only [Matrix.hamiltonianCycleSum, Equiv.Perm.isCycleOn_of_subsingleton, Finset.filter_true,
-      Fintype.sum_unique, Fin.prod_univ_zero, multilinearExtension, indicatorPoly]
-    simp [fn, H]
-  · obtain ⟨m, hm, ℓ, hℓ⟩ := hA _ (incidenceVerifier n F)
-    refine ⟨m, hm.trans ?_, ℓ, hℓ.trans (value_incidenceVerifier F)⟩
-    have hlen := length_incidenceVerifier_le (n := n) F
-    have hN : 1 ≤ n + n.choose 2 := by omega
-    calc A * ((incidenceVerifier n F).length + 1) ≤ A * (15 * (n + n.choose 2) + 4) :=
-          Nat.mul_le_mul_left _ (by omega)
-      _ ≤ 19 * A * (n + n.choose 2) := by nlinarith
-
-/-! ### Lemma 3.4 -/
-
 /-- A verifier has at most as many gates as gates and wires. -/
-theorem WeightedVerifier.size_le_cost {F : Type*} {N : ℕ} (V : WeightedVerifier F N) :
+private theorem WeightedVerifier.size_le_cost {F : Type*} {N : ℕ} (V : WeightedVerifier F N) :
     V.circuit.size ≤ V.circuit.program.cost WeightedVerifier.gateWeight := by
   have : V.circuit.program.cost (fun _ => 1) ≤ V.circuit.program.cost WeightedVerifier.gateWeight :=
     Program.cost_mono _ fun _ => by simp
   rwa [Program.cost_const, one_mul] at this
 
-/-- **Sparse completeness projections hold over every field**, by
-`Cslib.Circuits.Circuit.exists_hamiltonianCycleSum_labels` applied to the circuit of the verifier,
-with the weights of its listed bits as polynomials: the value of every weighted Boolean verifier of
-length `s` is the Hamiltonian cycle sum of arc labels of order at most `148 (s + 1)`, each variable
-on at most one arc [OpenAI, Lemma 3.4][OpenAI2026HamiltonianPermanent]. -/
-theorem sparseCompletenessProjection (F : Type*) [Field F] : SparseCompletenessProjection F := by
+/-- The Hamiltonian-cycle step toward [OpenAI, Lemma 3.4][OpenAI2026HamiltonianPermanent] for a
+weighted verifier: its value is the Hamiltonian cycle sum of arc labels of order at most
+`148 (s + 1)` for length `s`, each variable on at most one arc. This is
+`Cslib.Circuits.Circuit.exists_hamiltonianCycleSum_labels` applied to its circuit, with the weights
+of its listed bits as polynomials. The lemma's bound of three on the in- and out-degrees, the
+disjoint endpoints of the variable arcs, its permanent part and its polynomial-time construction are
+not proved (#8623). -/
+private theorem WeightedVerifier.exists_arcLabels {F : Type*} [CommRing F] {N : ℕ}
+    (V : WeightedVerifier F N) :
+    ∃ m ≤ 148 * (V.length + 1), ∃ ℓ : ArcLabels F N m, ℓ.matrix.hamiltonianCycleSum = V.value := by
   classical
-  refine ⟨148, fun N V => ?_⟩
   obtain ⟨m, hm, lab, hinj, hval⟩ := V.circuit.exists_hamiltonianCycleSum_labels
   let label : Fin m × Fin m → Fin N ⊕ F := fun p =>
     match lab p.1 p.2 with
@@ -536,19 +487,34 @@ theorem sparseCompletenessProjection (F : Type*) [Field F] : SparseCompletenessP
     rw [hval]
     rfl
 
-/-- **The projection of Section 11** over every field: `HC_m` with `m = O(N)` projects onto `P_n`,
-each variable on at most one arc, by the verifier of Section 11 and Lemma 3.4. -/
-theorem verifierProjection (F : Type*) [Field F] : VerifierProjection F :=
-  verifierProjection_of_sparseCompletenessProjection (sparseCompletenessProjection F)
+/-- **The projection of Section 11** [Anonymous, Section 11][Anonymous2026MonotoneCNF] over every
+commutative ring: `HC_m` with `m = O(N)` projects onto `P_n`, each variable on at most one arc. The
+manuscript obtains it from the verifier of Section 11 and [OpenAI, Lemma 3.4]
+[OpenAI2026HamiltonianPermanent]; it uses only the Hamiltonian-cycle part of that lemma
+(`Cslib.Circuits.Circuit.exists_hamiltonianCycleSum_labels`), which is what this proof applies to
+`incidenceVerifier`. -/
+theorem verifierProjection (F : Type*) [CommRing F] : VerifierProjection F := by
+  refine ⟨19 * 148, fun n => ?_⟩
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · -- On no vertices, `P_0 = 1` is the Hamiltonian cycle sum of the empty matrix.
+    refine ⟨0, le_rfl, ⟨fun p => p.1.elim0, fun p => p.1.elim0⟩, ?_⟩
+    rw [hamiltonianCycleSum_fin_zero]
+    change (1 : MvPolynomial (Fin 0) F) =
+      multilinearExtension (fun z : Fin 0 → Bool => bitVal F (fn 0 z))
+    simp [multilinearExtension, indicatorPoly, fn, H]
+  · obtain ⟨m, hm, ℓ, hℓ⟩ := (incidenceVerifier n F).exists_arcLabels
+    have hlen := length_incidenceVerifier_le (n := n) F
+    have hN : 1 ≤ n + n.choose 2 := by omega
+    exact ⟨m, by omega, ℓ, hℓ.trans (value_incidenceVerifier F)⟩
 
-/-- **The Section 11 transfer to the single-cycle predicate, conditional on Theorem 1**
-[Anonymous, Corollary 6 and Section 11][Anonymous2026MonotoneCNF]. This is not Corollary 6 as
-stated in the manuscript: it assumes the bound of Theorem 1 with exponent `δ` over `F`
-(`SMLBound`), which is not formalized unconditionally. The verifier, Lemma 3.4 of
-[OpenAI][OpenAI2026HamiltonianPermanent] and the rest of the transfer are proved. For every
-`0 < γ < δ / 2` and every large `m`, every syntactically multilinear arithmetic circuit over `F`
-computing the multilinear representative of `B_m` on `m²` bits has at least `2 ^ ((m²) ^ γ)`
-gates. -/
+/-- **The Section 11 transfer to the single-cycle predicate, conditional on Theorem 1**, a step of
+[Anonymous, Corollary 6][Anonymous2026MonotoneCNF] and not Corollary 6 as stated: it assumes the
+bound of Theorem 1 with exponent `δ` over `F` (`SMLBound`), which is not formalized
+unconditionally (#8623). The verifier, the projection (`verifierProjection`) and the rest of the
+transfer are proved. For every `0 < γ < δ / 2` and every large `m`, every syntactically
+multilinear arithmetic circuit over `F` computing the multilinear representative of `B_m` on `m²`
+bits has at least `2 ^ ((m²) ^ γ)` gates. Sizes count gates, as in `SMLBound`, where Corollary 6
+counts wires. -/
 theorem rpow_le_size_cycleFn_of_smlBound {F : Type*} [Field F] {δ γ : ℝ} (hT : SMLBound F δ)
     (hγ : 0 < γ) (hγδ : γ < δ / 2) :
     ∀ᶠ m : ℕ in atTop, ∀ A : Circuit (arithSignature F) (m * m) 1,

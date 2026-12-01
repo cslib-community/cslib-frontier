@@ -6,33 +6,61 @@ Authors: Vincent Liew
 
 module
 
-public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Verifier
+-- `import all` reads the unexposed body of `incidenceVerifier` and its private output formulas
+-- `outF` and `bitF`, to evaluate the verifier's circuit on concrete guesses.
+import all CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Verifier
 
-/-! Tests for the verifier of Section 11: its value and length on three vertices, and the Section 11
-transfer from the bound of Theorem 1, with Lemma 3.4 proved. -/
+/-! Tests for the verifier of Section 11 on two vertices: its circuit evaluated on concrete
+guesses, and its value at concrete points. -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.IncidenceCNFVerifier
 
-open Cslib Cslib.Circuits Cslib.Circuits.IncidenceCNF BitString Filter
+open Cslib Cslib.Circuits Cslib.Circuits.IncidenceCNF BitString MvPolynomial
 
--- On three vertices (`N = 6` bits) the verifier's value is `P_3` and its length is at most `93`.
-example : (incidenceVerifier 3 ℚ).value = multilinearExtension
-    fun z => bitVal ℚ (fn 3 z) :=
-  value_incidenceVerifier ℚ
+-- The guesses list `I` and then `J`. With `I = {0}` and `J = {1}` the sets are disjoint, so the
+-- verifier accepts.
+example : (incidenceVerifier 2 ℚ).accepts ![true, false, false, true] = true := by
+  change (Circuit.pi (m := 2 + Nat.choose 2 2 + 1 + 1) fun j =>
+    (outF 2 j).toCircuit).eval fullInterpretation ![true, false, false, true] 0 = true
+  simp only [Circuit.eval_pi, Formula.eval_toCircuit, outF_zero]
+  decide
 
-example : (incidenceVerifier 3 ℚ).length ≤ 93 :=
-  (length_incidenceVerifier_le ℚ).trans (by decide)
+-- With `I = J = {0}` the sets meet, so the verifier rejects.
+example : (incidenceVerifier 2 ℚ).accepts ![true, false, true, false] = false := by
+  change (Circuit.pi (m := 2 + Nat.choose 2 2 + 1 + 1) fun j =>
+    (outF 2 j).toCircuit).eval fullInterpretation ![true, false, true, false] 0 = false
+  simp only [Circuit.eval_pi, Formula.eval_toCircuit, outF_zero]
+  decide
 
--- With Lemma 3.4 proved, the bound of Theorem 1 alone gives the transfer to the single-cycle
--- predicate.
-example (F : Type) [Field F] (hT : SMLBound F (1 / 4)) :
-    ∀ᶠ m : ℕ in atTop, ∀ A : Circuit (arithSignature F) (m * m) 1,
-      A.IsSyntacticallyMultilinear → A.ComputesMultilinear (cycleFn m) →
-        (2 : ℝ) ^ (((m * m : ℕ) : ℝ) ^ (1 / 10 : ℝ)) ≤ A.size :=
-  rpow_le_size_cycleFn_of_smlBound hT (by norm_num) (by norm_num)
+-- With `J = {1}`, `|J| = 1` is odd, so the parity bit (the last listed bit) is set; with
+-- `J = {0, 1}` it is clear.
+example : (incidenceVerifier 2 ℚ).bit ![true, false, false, true] (Fin.last _) = true := by
+  change (Circuit.pi (m := 2 + Nat.choose 2 2 + 1 + 1) fun j =>
+    (outF 2 j).toCircuit).eval fullInterpretation ![true, false, false, true]
+      (Fin.last (2 + Nat.choose 2 2)).succ = true
+  simp only [Circuit.eval_pi, Formula.eval_toCircuit, outF_succ, bitF, Fin.lastCases_last]
+  decide
 
-example : VerifierProjection ℚ := verifierProjection ℚ
+example : (incidenceVerifier 2 ℚ).bit ![false, false, true, true] (Fin.last _) = false := by
+  change (Circuit.pi (m := 2 + Nat.choose 2 2 + 1 + 1) fun j =>
+    (outF 2 j).toCircuit).eval fullInterpretation ![false, false, true, true]
+      (Fin.last (2 + Nat.choose 2 2)).succ = false
+  simp only [Circuit.eval_pi, Formula.eval_toCircuit, outF_succ, bitF, Fin.lastCases_last]
+  decide
+
+-- `P_2` vanishes at the all-false point (the edge is neither marked nor covered) and is one at the
+-- all-true point.
+example : eval (bitPoint fun _ => false) (incidenceVerifier 2 ℚ).value = 0 := by
+  rw [value_incidenceVerifier, eval_multilinearExtension]
+  simp only [fn, H, bitVal, Function.comp_apply, Bool.false_eq_true, or_self, imp_false,
+    Fin.forall_fin_two, Fin.isValue, Subtype.forall, decide_eq_true_eq, ite_eq_right_iff,
+    one_ne_zero, not_forall, not_and, Decidable.not_not]
+  exact ⟨s(0, 1), by simp, by simp⟩
+
+example : eval (bitPoint fun _ => true) (incidenceVerifier 2 ℚ).value = 1 := by
+  rw [value_incidenceVerifier, eval_multilinearExtension]
+  simp [fn, H, bitVal]
 
 end CslibFrontierTests.IncidenceCNFVerifier
