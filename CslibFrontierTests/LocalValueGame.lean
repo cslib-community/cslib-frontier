@@ -45,10 +45,6 @@ example : ¬ Wins (update decoder enc) (position decoder enc ⟨0, true⟩) := b
   rw [wins_position_iff descends value values]
   decide
 
-/-- Every branch of either root claim terminates within one move. -/
-example (b : Bool) : Ends (update decoder enc) 1 (position decoder enc ⟨0, b⟩) :=
-  by simpa [rank] using ends_position (encC := enc) descends (⟨0, b⟩ : Claim (Fin 3))
-
 /-- The concrete nonterminal decoder has one actual native machine, including both correct and
 incorrect claims, with jointly inhabited preparation, round, and time certificates. -/
 example : ∃ (k : ℕ) (State : Type) (_ : Finite State) (atm : MultiTapeATM k Bool State)
@@ -65,19 +61,19 @@ example : ∃ (k : ℕ) (State : Type) (_ : Finite State) (atm : MultiTapeATM k 
   let charge (m : Move (Fin 3)) := tF (encMove enc m).length + (enc m.claim).length + 1
   let bound := Finset.univ.sup charge
   let budget (a : Fin 3) := if a = 0 then bound else 0
-  have hcost (c : Claim (Fin 3)) (u b : Bool)
+  have hcost (c : Claim (Fin 3)) (b : Bool)
       (hc : ∀ v, decoder.op c.wire ≠ .const v) :
-      tF (encMove enc ⟨u, b, c⟩).length + (enc c).length + 1 +
+      tF (encMove enc ⟨player decoder c, b, c⟩).length + (enc c).length + 1 +
         budget (next decoder c b).wire ≤ budget c.wire := by
     have hc0 : c.wire = 0 := by
       by_contra hn
       exact hc (c.wire == 1) (by simp [decoder, hn])
     have hn : (next decoder c b).wire ≠ 0 := by
       cases b <;> simp [LocalValueGame.next, decoder, hc0]
-    have hbound := Finset.le_sup (f := charge) (Finset.mem_univ ⟨u, b, c⟩)
+    have hbound := Finset.le_sup (f := charge) (Finset.mem_univ ⟨player decoder c, b, c⟩)
     simpa only [budget, hn, hc0, ↓reduceIte, add_zero] using hbound
   obtain ⟨C, k, State, hfin, atm, h⟩ :=
-    exists_machine decoder enc descends value values hI hF budget hcost
+    exists_machine decoder enc value values hI hF budget hcost
   let clock (c : Claim (Fin 3)) := C * (tI (enc c).length + budget c.wire + 1)
   refine ⟨k, State, hfin, atm, Finset.univ.sup clock, fun c => ⟨(h c).1, ?_⟩⟩
   exact (h c).2.mono (Finset.le_sup (f := clock) (Finset.mem_univ c))

@@ -7,7 +7,7 @@ Authors: Sam
 module
 -- upstream: candidate
 
-public import Cslib.Computability.Circuit.Boolean.Basic
+public import CslibFrontier.Computability.Circuit.Boolean.OpValue
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.WordGame
 
 /-!
@@ -19,8 +19,8 @@ for a true conjunction or false disjunction. Constants terminate immediately.
 
 This is a semantic interface to local gate access, not a free-oracle machine model. Native
 implementations must separately implement the encoded update and charge its running time.
-The rank in the correctness and termination theorems is proof data, not a table computed by
-the evaluator. It can be circuit depth rather than circuit size.
+The rank in the correctness theorem is proof data, not a table computed by the evaluator. It can
+be circuit depth rather than circuit size.
 
 ## Main definitions
 
@@ -34,14 +34,10 @@ the evaluator. It can be circuit depth rather than circuit size.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.LocalValueGame.Decoder.eval_eq_interpretation`: agreement with the
-  standard Boolean gate interpretation.
 * `Cslib.Circuits.Boolean.LocalValueGame.wins_position_iff`: the existential player wins exactly
   the true bit claims.
-* `Cslib.Circuits.Boolean.LocalValueGame.ends_position`,
-  `Cslib.Circuits.Boolean.LocalValueGame.reach_position`,
-  `Cslib.Circuits.Boolean.LocalValueGame.length_position_le`: termination within rank, reachability
-  of encoded claims, and position length bound.
+* `Cslib.Circuits.Boolean.LocalValueGame.reach_position`: every reachable word remains an encoded
+  query with no larger rank.
 -/
 
 public section
@@ -67,21 +63,9 @@ structure Claim (α : Type) where
 
 variable {α : Type} (D : Decoder α) (encC : Claim α ↪ List Bool)
 
-/-- The local equation defining the value of a decoded gate. -/
+/-- The local equation defining the value of a decoded gate, via `Op.value`. -/
 @[expose] def Decoder.eval (value : α → Bool) (a : α) : Bool :=
-  match D.op a with
-  | .const b => b
-  | .not => !value (D.child a false)
-  | .and => value (D.child a false) && value (D.child a true)
-  | .or => value (D.child a false) || value (D.child a true)
-
-/-- Local evaluation is the ordinary Boolean interpretation of the operation. -/
-theorem Decoder.eval_eq_interpretation (value : α → Bool) (a : α) :
-    D.eval value a = interpretation (D.op a)
-      (fun i => value (D.child a (i.val != 0))) := by
-  unfold Decoder.eval
-  generalize D.op a = op
-  cases op <;> rfl
+  (D.op a).value (value (D.child a false)) (value (D.child a true))
 
 /-- A rank decreases along every child actually used by an operation. -/
 @[expose] def Decoder.Descends (rank : α → ℕ) : Prop :=
@@ -148,15 +132,15 @@ theorem potential_position_le (rank : α → ℕ) (c : Claim α) :
   | const b => simp only [position, ho]; split <;> exact Nat.zero_le _
   | not | and | or => simp only [position, ho, potential_cons, le_refl]
 
-/-- A nonterminal position retains the encoded claim. -/
+/-- A nonterminal position retains the player bit and encoded claim. -/
 theorem position_eq_cons {c : Claim α} {u x : Bool} {r : List Bool}
     (h : position D encC c = u :: x :: r) :
-    (∀ b, D.op c.wire ≠ .const b) ∧ r = encC c := by
+    (∀ b, D.op c.wire ≠ .const b) ∧ u = player D c ∧ r = encC c := by
   cases ho : D.op c.wire with
   | const b => simp only [position, ho] at h; split at h <;> simp at h
   | not | and | or =>
     simp only [position, ho, List.cons.injEq] at h
-    exact ⟨by intro b; simp, h.2.2.symm⟩
+    exact ⟨by intro b; simp, h.1.symm, h.2.2.symm⟩
 
 /-- Every move from a nonconstant gate decreases the given rank. -/
 private theorem rank_next_lt {rank : α → ℕ} (hd : D.Descends rank) (c : Claim α)
@@ -191,7 +175,7 @@ theorem wins_position_iff {rank : α → ℕ} (hd : D.Descends rank) (value : α
     cases ho : D.op c.wire with
     | const b =>
       rw [wins_position_const c b ho, hv c.wire]
-      simp [Decoder.eval, ho]
+      simp [Decoder.eval, Op.value, ho]
     | not | and | or =>
       have hc : ∀ b, D.op c.wire ≠ .const b := by intro b; simp [ho]
       rw [wins_position_nonconst c hc]
@@ -200,28 +184,8 @@ theorem wins_position_iff {rank : α → ℕ} (hd : D.Descends rank) (value : α
       rw [hv c.wire]
       cases hval : c.value <;> cases h₀ : value (D.child c.wire false) <;>
         cases h₁ : value (D.child c.wire true) <;>
-        simp [player, next, Decoder.eval, ho, hval, h₀, h₁,
+        simp [player, next, Decoder.eval, Op.value, ho, hval, h₀, h₁,
           Bool.forall_bool, Bool.exists_bool]
-
-/-- All branches terminate within the rank of the starting query. -/
-theorem ends_position {rank : α → ℕ} (hd : D.Descends rank) (c : Claim α) :
-    Ends (update D encC) (rank c.wire) (position D encC c) := by
-  induction hn : rank c.wire using Nat.strong_induction_on generalizing c with
-  | _ n ih =>
-    cases ho : D.op c.wire with
-    | const b =>
-      simp only [position, ho]
-      split <;> cases n <;> trivial
-    | not | and | or =>
-      have hc : ∀ b, D.op c.wire ≠ .const b := by intro b; simp [ho]
-      have hlt (b : Bool) : rank (next D c b).wire < n := hn ▸ rank_next_lt hd c hc b
-      cases n with
-      | zero => have := hlt false; omega
-      | succ n =>
-        simp only [position, ho, Ends]
-        intro b
-        rw [update_cons]
-        exact (ih _ (hlt b) (next D c b) rfl).mono (by have := hlt b; omega)
 
 /-- Every reachable word remains a query, with no larger rank than the starting address. -/
 theorem reach_position {rank : α → ℕ} (hd : D.Descends rank) {c₀ : Claim α} {w : List Bool}
@@ -231,14 +195,8 @@ theorem reach_position {rank : α → ℕ} (hd : D.Descends rank) {c₀ : Claim 
   | start => exact ⟨c₀, rfl, le_rfl⟩
   | move b _ ih =>
     obtain ⟨c, he, hr⟩ := ih
-    obtain ⟨hc, rfl⟩ := position_eq_cons he.symm
+    obtain ⟨hc, _, rfl⟩ := position_eq_cons he.symm
     rw [update_cons]
     exact ⟨next D c b, rfl, (Nat.le_of_lt (rank_next_lt hd c hc b)).trans hr⟩
-
-/-- The position adds at most two bits to the encoded query. -/
-theorem length_position_le (c : Claim α) :
-    (position D encC c).length ≤ (encC c).length + 2 := by
-  cases ho : D.op c.wire <;> simp [position, ho]
-  split <;> simp
 
 end Cslib.Circuits.Boolean.LocalValueGame

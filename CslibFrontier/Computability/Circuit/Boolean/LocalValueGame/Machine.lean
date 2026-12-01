@@ -83,27 +83,36 @@ layout is required by `wordGame`; the fields are not encoded as a framed tuple. 
 clock, encoded claim length, and control overhead from the potential. Constants are handled by the
 charged preparation or preceding update. The same finite machine handles all encoded claims, with
 a uniform machine-dependent constant `C`. -/
-theorem exists_machine {rank : α → ℕ} (hd : D.Descends rank) (value : α → Bool)
+theorem exists_machine (value : α → Bool)
     (hv : ∀ a, value a = D.eval value a)
     {tI sI : Claim α → ℕ} {tF sF : Move α → ℕ}
     (hI : ComputableInTimeAndSpace (position D encC) encC encBits tI sI)
     (hF : ComputableInTimeAndSpace (step D encC) (encMove encC) encBits tF sF)
     (budget : α → ℕ)
-    (hcost : ∀ (c : Claim α) (u b : Bool), (∀ v, D.op c.wire ≠ .const v) →
-      tF ⟨u, b, c⟩ + (encC c).length + 1 + budget (next D c b).wire ≤ budget c.wire) :
+    (hcost : ∀ (c : Claim α) (b : Bool), (∀ v, D.op c.wire ≠ .const v) →
+      tF ⟨player D c, b, c⟩ + (encC c).length + 1 + budget (next D c b).wire ≤ budget c.wire) :
     ∃ (C k : ℕ) (State : Type) (_ : Finite State) (atm : MultiTapeATM k Bool State),
       ∀ c, (atm.Accepts (encC c) ↔ value c.wire = c.value) ∧
         atm.toPTM.toNTM.RunsInTime (encC c) (C * (tI c + budget c.wire + 1)) := by
+  have hd : D.Descends budget := by
+    intro a b
+    cases ho : D.op a with
+    | const _ => trivial
+    | not | and | or =>
+      have hc : ∀ v, D.op (Claim.mk a false).wire ≠ .const v := by intro v; simp [ho]
+      have h := hcost ⟨a, false⟩ b hc
+      simp only [next, ho] at h
+      omega
   obtain ⟨C, k, State, hfin, atm, h⟩ := exists_wordGame hI hF
     (fun _ w => 3 * potential encC budget w) (by
       intro c₀ u x r b hr
       obtain ⟨c, he, _⟩ := reach_position hd hr
-      obtain ⟨hc, henc⟩ := position_eq_cons he.symm
-      subst r
-      refine ⟨⟨u, b, c⟩, rfl, (update_cons c u b).symm, ?_⟩
+      obtain ⟨hc, hu, henc⟩ := position_eq_cons he.symm
+      subst hu henc
+      refine ⟨⟨player D c, b, c⟩, rfl, (update_cons c (player D c) b).symm, ?_⟩
       rw [potential_cons, length_encMove]
       have hp := potential_position_le (D := D) (encC := encC) budget (next D c b)
-      have ht := hcost c u b hc
+      have ht := hcost c b hc
       change _ + 3 * potential encC budget (position D encC (next D c b)) ≤ _
       dsimp only
       omega)
