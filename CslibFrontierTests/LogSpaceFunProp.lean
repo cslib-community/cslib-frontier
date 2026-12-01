@@ -19,48 +19,49 @@ open Turing.MultiTapeTM
 
 /-- Pairs, projections and word operations. -/
 example : ComputableInLogSpace (fun p : List Bool × List Bool => (p.2 ++ p.1, p.1.headD false))
-    (encPair encBits encBits) (encPair encBits encBool) := by
+    (encProd encBits encBits) (encProd encBits encBool) := by
   fun_prop
 
 /-- A case distinction between the counter-program primitives. -/
 example : ComputableInLogSpace
     (fun p : List Bool × ℕ => if p.1.headD false then p.1.take p.2 else p.1.drop p.2)
-    (encPair encBits encUnary) encBits := by
+    (encProd encBits encUnary) encBits := by
   fun_prop
 
 /-- List lookup at a computed index, with a default value. -/
 example : ComputableInLogSpace (fun p : List (List Bool) × ℕ => (p.1[p.2 + p.2]?).getD [])
-    (encPair (encList encBits) encUnary) encBits := by
+    (encProd (encList encBits) encUnary) encBits := by
   fun_prop
 
 /-- Unary arithmetic and a comparison with a constant. -/
 example : ComputableInLogSpace (fun p : ℕ × ℕ => decide (p.1 * 3 + p.2 ≤ 5))
-    (encPair encUnary encUnary) encBool := by
+    (encProd encUnary encUnary) encBool := by
   fun_prop
 
 /-- A supplied logspace certificate composes with the registered rules. -/
 example (f : List Bool → Bool) (hf : ComputableInLogSpace f encBits encBool) :
     ComputableInLogSpace (fun p : List Bool × List Bool => [f (p.1 ++ p.2), f p.2])
-      (encPair encBits encBits) (encList encBool) := by
+      (encProd encBits encBits) (encList encBool) := by
   fun_prop
 
 /-- **The transition to polynomial time**: a polynomial-time goal about a logspace certificate. -/
 example (f : List Bool → Bool) (hf : ComputableInLogSpace f encBits encBool) :
-    ComputableInPolyTime (fun p : List Bool × ℕ => f (p.1.drop p.2)) (encPair encBits encUnary)
+    ComputableInPolyTime (fun p : List Bool × ℕ => f (p.1.drop p.2)) (encProd encBits encUnary)
       encBool := by
   fun_prop
 
 /-- Raw encoding views, framing and unframing compose under `fun_prop`. -/
 example {α : Type} (encA : α ↪ List Bool) (g : List Bool → α)
     (hg : ComputableInLogSpace g encBits encA) :
-    ComputableInLogSpace (fun p : List Bool × List Bool => frame (encA (g (unframe p.1))) ++ p.2)
-      (encPair encBits encBits) encBits := by
+    ComputableInLogSpace
+      (fun p : List Bool × List Bool => delimit (encA (g (undelimit p.1))) ++ p.2)
+      (encProd encBits encBits) encBits := by
   fun_prop
 
 /-- Unary bit replication with both constant and computed Boolean bits. -/
 example : ComputableInLogSpace
     (fun p : ℕ × Bool => List.replicate p.1 false ++ List.replicate p.1 (!p.2))
-    (encPair encUnary encBool) encBits := by
+    (encProd encUnary encBool) encBits := by
   fun_prop
 
 /-- Binary-count bit replication is rejected without a unary certificate. -/

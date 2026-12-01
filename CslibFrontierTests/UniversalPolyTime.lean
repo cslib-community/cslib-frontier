@@ -19,7 +19,7 @@ namespace CslibFrontierTests.UniversalPolyTime
 
 example :
     ComputableInPolyTime (fun x : List Bool => (decodeDesc x, x.map eBit)) encBits
-      (encPair eDesc (encList encUnary)) ∧
+      (encProd eDesc (encList encUnary)) ∧
     ComputableInPolyTime (fun b : Bool => eBit b) encBool encUnary :=
   ⟨by fun_prop, by fun_prop⟩
 

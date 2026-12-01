@@ -172,12 +172,8 @@ private theorem eval_millerRabinTest (n t : ℕ) :
 theorem eval_millerRabinTest_true (n t : ℕ) :
     ProbComp.eval (millerRabinTest n t) true = ProbComp.eval (millerRabinRound n) true ^ t := by
   have hall : (fun verdicts : List Bool => verdicts.all id) ⁻¹' {true} =
-      {verdicts | ∀ b ∈ verdicts, id b = true} := by
-    ext verdicts
-    simp
-  have hone : {b : Bool | id b = true} = {true} := by
-    ext b
-    simp
+      {verdicts | ∀ b ∈ verdicts, id b = true} := Set.ext fun _ => by simp
+  have hone : {b : Bool | id b = true} = {true} := Set.ext fun _ => by simp
   rw [eval_millerRabinTest, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
     hall, ProbComp.toOuterMeasure_replicate_forall, hone, PMF.toOuterMeasure_apply_singleton]
 
@@ -191,8 +187,7 @@ Theorem 9.33). The bound holds for every `n` that is not prime, including `0` an
 theorem eval_millerRabinTest_le_of_not_prime {n : ℕ} (hn : ¬ n.Prime) (t : ℕ) :
     ProbComp.eval (millerRabinTest n t) true ≤ (2 ^ t)⁻¹ := by
   rw [eval_millerRabinTest_true, ENNReal.inv_pow]
-  gcongr
-  exact eval_millerRabinRound_le_of_not_prime hn
+  exact pow_le_pow_left' (eval_millerRabinRound_le_of_not_prime hn) t
 
 /-! ### Efficiency -/
 
@@ -205,7 +200,7 @@ theorem isPPTOn_millerRabinRound : Probability.IsPPTOn encNat encBool millerRabi
     simpa only [two_mul] using hsize.unary_add' hsize
   have hverdict : ComputableInPolyTime
       (fun x : ℕ × List Bool => !Complexity.MillerRabin.verifier x)
-      (encPair encNat encBits) encBool := by
+      (encProd encNat encBits) encBool := by
     have h := Complexity.MillerRabin.verifier_polyTime
     fun_prop
   refine (Probability.IsPPTOn.of_seeded hcount hverdict).congr fun n => ?_
@@ -215,9 +210,9 @@ theorem isPPTOn_millerRabinRound : Probability.IsPPTOn encNat encBool millerRabi
 /-- **The test is a strict PPT program** in the binary length of `n` and the number of rounds
 `t`, given in unary. -/
 theorem isPPTOn_millerRabinTest :
-    Probability.IsPPTOn (encPair encNat encUnary) encBool
+    Probability.IsPPTOn (encProd encNat encUnary) encBool
       fun x : ℕ × ℕ => millerRabinTest x.1 x.2 := by
-  have hround : Probability.IsPPTOn (encPair encNat encUnary) encBool
+  have hround : Probability.IsPPTOn (encProd encNat encUnary) encBool
       fun x : ℕ × ℕ => millerRabinRound x.1 :=
     isPPTOn_millerRabinRound.preprocess (by fun_prop)
   have hall : ComputableInPolyTime (fun verdicts : List Bool => verdicts.all id) encBits

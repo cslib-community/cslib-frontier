@@ -24,18 +24,18 @@ example : ∃ c d : ℕ, ∀ n i, i < n + 1 → (n + i) ^ 2 ≤ c * (n + 1) ^ d 
 example : ComputableInPolyTime (fun p : ℕ × ℕ =>
     (EntropyGrid.seedLength p.1 (p.1 + 1) (p.2 + 1) p.1 p.2,
       EntropyGrid.outputLength p.1 (p.1 + 1) (p.2 + 1) p.1 p.2))
-    (encPair encUnary encUnary) (encPair encUnary encUnary) := by polytime
+    (encProd encUnary encUnary) (encProd encUnary encUnary) := by polytime
 
 example : ComputableInPolyTime (fun p : ℕ × List Bool =>
     EntropyGrid.generate p.1 2 1 3 p.1 (fun seed => (seed.take 1, seed.getD 1 false)) p.2)
-    (encPair encUnary encBits) encBits := by polytime
+    (encProd encUnary encBits) encBits := by polytime
 
 example (generator : ℕ → List Bool → List Bool)
     (hgenerator : ComputableInPolyTime (fun p => generator p.1 p.2)
-      (encPair encUnary encBits) encBits) :
+      (encProd encUnary encBits) encBits) :
     ComputableInPolyTime (fun p : ℕ × List Bool =>
       GeneratorPadding.generate p.1 (p.1 + 3) (generator p.1) p.2)
-      (encPair encUnary encBits) encBits := by
+      (encProd encUnary encBits) encBits := by
   fail_if_success (clear hgenerator; polytime)
   polytime
 
@@ -44,17 +44,17 @@ example : ComputableInPolyTime (fun seed : List Bool =>
     ((seed.take 2 ++ [true]) ++ seed.drop 2).take 5) (encList encBool) encBits := by polytime
 
 example (adversary : ℕ → List Bool → ProbComp Bool)
-    (hadversary : IsPPTOn (encPair encUnary encBits) encBool
+    (hadversary : IsPPTOn (encProd encUnary encBits) encBool
       (fun p => adversary p.1 p.2)) :
-    IsPPTOn (encPair encUnary encBits) encBool (fun p : ℕ × List Bool =>
+    IsPPTOn (encProd encUnary encBits) encBool (fun p : ℕ × List Bool =>
       GeneratorPadding.test p.1 (p.1 + 3) (adversary p.1) p.2) := by
   fail_if_success (clear hadversary; ppt)
   ppt
 
 example (adversary : ℕ → List Bool → ProbComp Bool)
-    (hadversary : IsPPTOn (encPair encUnary encBits) encBool
+    (hadversary : IsPPTOn (encProd encUnary encBits) encBool
       (fun p => adversary p.1 p.2)) :
-    IsPPTOn (encPair encUnary encBits) encBool (fun p : ℕ × List Bool => do
+    IsPPTOn (encProd encUnary encBits) encBool (fun p : ℕ × List Bool => do
       let padding ← sampleList ((p.1 + 3) - p.1)
       adversary p.1 ((p.2 ++ padding).take (p.1 + 4))) := by ppt
 

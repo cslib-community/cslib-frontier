@@ -93,7 +93,7 @@ example : Turing.MultiTapeTM.ComputableInPolyTime
 example : Turing.MultiTapeTM.ComputableInPolyTime
     (fun p : CNF ℕ × Graph.OrthogonalDrawing =>
       (⟨p.1, p.2⟩ : DrawnPlanarPositiveOneInExactThreeSATThreeInstance))
-    (Turing.MultiTapeTM.encPair encCNF Graph.encOrthogonalDrawing)
+    (Cslib.Encoding.encProd encCNF Graph.encOrthogonalDrawing)
     encDrawnPlanarPositiveOneInExactThreeSATThree := by
   fun_prop
 

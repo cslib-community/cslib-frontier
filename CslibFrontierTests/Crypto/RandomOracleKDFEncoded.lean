@@ -79,8 +79,8 @@ theorem decZModVal_eq_some_iff (q : ℕ) [NeZero q] (w : List Bool) (a : ZMod q)
 theorem computableInPolyTime_isSome_decZModVal {q : ℕ → ℕ} [∀ n, NeZero (q n)]
     (hq : ComputableInPolyTime q encUnary encNat) :
     ComputableInPolyTime (fun p : ℕ × List Bool => (decZModVal (q p.1) p.2).isSome)
-      (encPair encUnary encBits) encBool := by
-  let E := encPair encUnary encBits
+      (encProd encUnary encBits) encBool := by
+  let E := encProd encUnary encBits
   have hn : ComputableInPolyTime (fun p : ℕ × List Bool => p.1) E encUnary := by fun_prop
   have hw : ComputableInPolyTime (fun p : ℕ × List Bool => p.2) E encBits := by fun_prop
   have hval : ComputableInPolyTime (fun p : ℕ × List Bool => ofBits p.2) E encNat :=
@@ -353,7 +353,7 @@ theorem isPPT_leakedResidueProbeDistinguisher :
   have hraw : ComputableInPolyTime
       (fun y : WordROInput (fun n => ZMod (3 ^ (n + 1))) =>
         (y.secParam, encX y.secParam y.sideInfo, y.key))
-      E (encPair encUnary (encPair encBits encBits)) :=
+      E (encProd encUnary (encProd encBits encBits)) :=
     ComputableInPolyTime.of_enc_eq (ComputableInPolyTime.id' (encIn := E)) fun y => by
       simp [E, encWordROInput_apply]
   have hx : ComputableInPolyTime
@@ -370,12 +370,12 @@ theorem isPPT_leakedResidueProbeDistinguisher :
   have hcmp : ComputableInPolyTime
       (fun p : WordROInput (fun n => ZMod (3 ^ (n + 1))) × List Bool =>
         p.2 == p.1.key.take 2)
-      (encPair E encBits) encBool := by
+      (encProd E encBits) encBool := by
     have hp₁ := ComputableInPolyTime.fst E encBits
     have hp₂ := ComputableInPolyTime.snd E encBits
     have htake : ComputableInPolyTime
         (fun p : WordROInput (fun n => ZMod (3 ^ (n + 1))) × List Bool => p.1.key.take 2)
-        (encPair E encBits) encBits := by
+        (encProd E encBits) encBits := by
       have hz' := hz.comp hp₁
       fun_prop
     exact ComputableInPolyTime.beq hp₂ htake

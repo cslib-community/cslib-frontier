@@ -111,7 +111,7 @@ example : (fun n => (huge n).sign) ∈ CountingFunction 8 encUnary encIntBin := 
 /-- A product followed by a sum realizes the conservative F_8 → F_13 bookkeeping. -/
 example {α : Type} {enc : α ↪ List Bool} (D : Decoder enc)
     {f : (α × List Bool) × List Bool → ℕ} {p b r : α → ℕ}
-    (hf : f ∈ CountingFunction 8 (encPair (encPair enc encBits) encBits) encNat)
+    (hf : f ∈ CountingFunction 8 (encProd (encProd enc encBits) encBits) encNat)
     (hp : ComputableInPolyTime p enc encNat)
     (hb : ComputableInPolyTime b enc encUnary)
     (hr : ComputableInPolyTime r enc encUnary) :
@@ -127,9 +127,9 @@ example {α : Type} {enc : α ↪ List Bool} (D : Decoder enc)
 example {α : Type} {enc : α ↪ List Bool} (D : Decoder enc)
     {f : (α × List Bool) × List Bool → ℕ}
     {innerPrime innerWidth : α × List Bool → ℕ} {p r : α → ℕ}
-    (hf : f ∈ CountingFunction 13 (encPair (encPair enc encBits) encBits) encNat)
-    (hip : ComputableInPolyTime innerPrime (encPair enc encBits) encNat)
-    (hiw : ComputableInPolyTime innerWidth (encPair enc encBits) encUnary)
+    (hf : f ∈ CountingFunction 13 (encProd (encProd enc encBits) encBits) encNat)
+    (hip : ComputableInPolyTime innerPrime (encProd enc encBits) encNat)
+    (hiw : ComputableInPolyTime innerWidth (encProd enc encBits) encUnary)
     (hp : ComputableInPolyTime p enc encNat) (hr : ComputableInPolyTime r enc encUnary) :
     (fun x => primeFieldProduct (p x) (r x) (fun i =>
       primeFieldProduct (innerPrime (x, i)) (innerWidth (x, i)) (fun j => f ((x, i), j)))) ∈
@@ -141,18 +141,18 @@ example {α : Type} {enc : α ↪ List Bool} (D : Decoder enc)
 No characteristic-coefficient computation or real-feasibility theorem is assumed or asserted. -/
 example {α : Type} {enc : α ↪ List Bool} (D : Decoder enc)
     {X : α × List Bool → ℤ} (R : IntegerResidueAccess X)
-    (hR : R.InCountingFunction 21 (encPair enc encBits)) {L : α × List Bool → ℕ}
-    (hL : ComputableInPolyTime L (encPair enc encBits) encNat)
+    (hR : R.InCountingFunction 21 (encProd enc encBits)) {L : α × List Bool → ℕ}
+    (hL : ComputableInPolyTime L (encProd enc encBits) encNat)
     (hcover : ∀ w p, p ∈ Cslib.PrimeWindowSign.primes (R.magnitudeExponent w) (L w) →
       R.admissible w p)
     {r : α → ℕ} (hr : ComputableInPolyTime r enc encUnary) :
     {x | ∃ i : List Bool, i.length = r x ∧ 0 < X (x, i)} ∈ CountingLevel 26 enc := by
   classical
   have hs : (fun w => (X w).sign) ∈
-      CountingFunction 24 (encPair enc encBits) encIntBin :=
+      CountingFunction 24 (encProd enc encBits) encIntBin :=
     IntegerResidueAccess.sign_mem_CountingFunction (Decoder.pair D Decoder.bits) R hR hL hcover
   have hpos : (fun w => decide (0 < X w)) ∈
-      CountingFunction 24 (encPair enc encBits) encBool := by
+      CountingFunction 24 (encProd enc encBits) encBool := by
     simpa only [Int.sign_pos_iff] using
       CountingFunction.map hs ComputableInPolyTime.intBin_isPos
   have hex : (fun x => decide (∃ i : List Bool, i.length = r x ∧ 0 < X (x, i))) ∈

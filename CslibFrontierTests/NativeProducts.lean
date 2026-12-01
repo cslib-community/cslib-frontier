@@ -46,9 +46,9 @@ example (empty : Empty ↪ List Bool) {f : ℕ → Fin 2 → ℕ} {T S : Fin 2 �
       (encPi encUnary) (encPi encUnary)
       (fun v => (encPi encUnary v).length) (fun v => (encPi encUnary v).length) ∧
     ComputableInO (fun p : (Fin 2 → ℕ) × ℕ => Function.update p.1 1 p.2)
-      (encPair (encPi encUnary) encUnary) (encPi encUnary)
-      (fun p => (encPair (encPi encUnary) encUnary p).length)
-      (fun p => (encPair (encPi encUnary) encUnary p).length) ∧
+      (encProd (encPi encUnary) encUnary) (encPi encUnary)
+      (fun p => (encProd (encPi encUnary) encUnary p).length)
+      (fun p => (encProd (encPi encUnary) encUnary p).length) ∧
     ComputableInO f encUnary (encPi encUnary)
       (fun n => (encUnary n).length + ∑ i, T i n)
       (fun n => (encUnary n).length + ∑ i, S i n) ∧
@@ -56,9 +56,9 @@ example (empty : Empty ↪ List Bool) {f : ℕ → Fin 2 → ℕ} {T S : Fin 2 �
       (fun n => 3 * (encUnary n).length) (fun n => 3 * (encUnary n).length) ∧
     ComputableInO
       (fun p : (Fin 2 → ℕ) × ℕ => Function.update p.1 1 p.2 1)
-      (encPair (encPi encUnary) encUnary) encUnary
-      (fun p => (encPair (encPi encUnary) encUnary p).length)
-      (fun p => (encPair (encPi encUnary) encUnary p).length) := by
+      (encProd (encPi encUnary) encUnary) encUnary
+      (fun p => (encProd (encPi encUnary) encUnary p).length)
+      (fun p => (encProd (encPi encUnary) encUnary p).length) := by
   refine ⟨?_, by fun_prop, ComputableInO.pi_gather encUnary (fun _ => 1),
     ComputableInO.pi_gather encUnary (fun i => Fin.elim0 i), by fun_prop,
     ComputableInO.pi h, ?_,
@@ -72,7 +72,7 @@ example (empty : Empty ↪ List Bool) {f : ℕ → Fin 2 → ℕ} {T S : Fin 2 �
     convert h2 using 1 <;> funext n <;> simp only [Fin.sum_univ_two] <;> omega
 
 /-- Option input with an independent number retained by both handlers. -/
-def inputEncoding : ℕ × Option ℕ ↪ List Bool := encPair encUnary (encOption encUnary)
+def inputEncoding : ℕ × Option ℕ ↪ List Bool := encProd encUnary (encOption encUnary)
 
 /-- The `some` handler combines the retained input and payload; `none` copies the retained input. -/
 def retained (q : ℕ × Option ℕ) : ℕ × ℕ := q.2.elim (q.1, q.1) (fun n => (q.1, n))
@@ -80,23 +80,23 @@ def retained (q : ℕ × Option ℕ) : ℕ × ℕ := q.2.elim (q.1, q.1) (fun n 
 /-- Conservative selected-handler bound supplied by the native option rule. -/
 def retainedCost (q : ℕ × Option ℕ) : ℕ :=
   3 * (inputEncoding q).length + q.2.elim (2 * (inputEncoding q).length)
-    (fun n => (encPair inputEncoding encUnary (q, n)).length)
+    (fun n => (encProd inputEncoding encUnary (q, n)).length)
 
 /-- A nonvacuous native certificate, with input retention and payload extraction charged. -/
-theorem retained_inO : ComputableInO retained inputEncoding (encPair encUnary encUnary)
+theorem retained_inO : ComputableInO retained inputEncoding (encProd encUnary encUnary)
     retainedCost retainedCost := by
   have hvalue := ComputableInO.snd encUnary (encOption encUnary)
   have hfst := ComputableInO.fst encUnary (encOption encUnary)
   have hbody : ComputableInDegree
       (fun p : (ℕ × Option ℕ) × ℕ => (p.1.1, p.2))
-      (encPair inputEncoding encUnary) (encPair encUnary encUnary) 1 1 := by
+      (encProd inputEncoding encUnary) (encProd encUnary encUnary) 1 1 := by
     exact ((ComputableInDegree.fst encUnary (encOption encUnary)).comp
       (ComputableInDegree.fst inputEncoding encUnary)).prod
       (ComputableInDegree.snd inputEncoding encUnary)
   have h := ComputableInO.optionElimWithInput
     (body := fun q n => (q.1, n)) hvalue (hfst.prod hfst) hbody.inO_one
   convert h using 1 <;> first | rfl |
-    (funext q; simp only [retainedCost, inputEncoding, two_mul]; omega)
+    (funext q; simp only [retainedCost, inputEncoding, length_encProd, two_mul]; omega)
 
 -- Concrete `retained` values and empty payload elimination on an inhabited input type.
 example (empty : Empty ↪ List Bool) :
@@ -107,9 +107,9 @@ example (empty : Empty ↪ List Bool) :
       (fun n => 4 * (encUnary n).length) (fun n => 4 * (encUnary n).length) := by
   refine ⟨rfl, rfl, ?_⟩
   have hb : ComputableInO (fun p : ℕ × Empty => Empty.elim p.2)
-      (encPair encUnary empty) encUnary
-      (fun p => (encPair encUnary empty p).length)
-      (fun p => (encPair encUnary empty p).length) :=
+      (encProd encUnary empty) encUnary
+      (fun p => (encProd encUnary empty p).length)
+      (fun p => (encProd encUnary empty p).length) :=
     (ComputableInDegree.of_finite _).inO_one
   have h := ComputableInO.optionElimWithInput (body := fun _ e => Empty.elim e)
     (ComputableInO.const (encIn := encUnary) (encMid := encOption empty) none)

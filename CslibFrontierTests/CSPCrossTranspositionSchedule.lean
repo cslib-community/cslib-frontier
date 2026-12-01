@@ -186,12 +186,12 @@ example (c : Graph.RotationCertificate) (js : List ℕ) :
 theorem computableInPolyTime_anyRel {Rel : Type} {ar : Rel → ℕ} {sem : Rel → List Bool → Bool}
     (g : PPGadget ar sem cross) (w : GadgetWitness g) (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (fun p : State Rel × List ℕ => transposeSchedule g w p.1 p.2)
-      (encPair (encState encRel) (encList encNat)) (encState encRel) :=
+      (encProd (encState encRel) (encList encNat)) (encState encRel) :=
   computableInPolyTime_transposeSchedule g w encRel
 
 example (encRel : Unit ↪ List Bool) :
     ComputableInPolyTime (fun p : State Unit × List ℕ => (transposeSchedule g w p.1 p.2).ports)
-      (encPair (encState encRel) (encList encNat)) (encList encNat) :=
+      (encProd (encState encRel) (encList encNat)) (encList encNat) :=
   encState_ports_polyTime encRel (computableInPolyTime_transposeSchedule g w encRel)
 
 end CslibFrontierTests.CSPCrossTranspositionSchedule
