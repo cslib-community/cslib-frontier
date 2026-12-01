@@ -656,7 +656,8 @@ theorem eval_cpaOneTimeGame_extendOneTimeCPAAdversary (E : SymmetricCipher) (ctB
           PMF.map_bind, PMF.pure_map, Prod.map_apply, id_eq,
           PMF.bind_bind, PMF.pure_bind]
         simp only [Bool.and_eq_true, beq_iff_eq] at hcond
-        have hmbLen : (if bit then dropDelimited request.2 else undelimit request.2).length = n := by
+        have hmbLen :
+            (if bit then dropDelimited request.2 else undelimit request.2).length = n := by
           cases bit <;> simp [hcond]
         apply PMF.bind_congr_on_support
         intro c hc

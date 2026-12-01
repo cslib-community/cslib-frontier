@@ -65,8 +65,8 @@ and Theorem 5.2, printed pp. 183–189) that witnesses joint non-vacuity of all 
    * `decrypt n k ct` checks canonical pair framing
      `encPair encBits encBits (undelimit ct, dropDelimited ct) == ct`, checks
      `(undelimit ct).length == M.msgLen n`, and verifies `M.verify (dropDelimited k) (undelimit ct)
-     (dropDelimited ct)`; if all three hold, it returns `E.decrypt n (undelimit k) (undelimit ct)`, and
-     otherwise `none`.
+     (dropDelimited ct)`; if all three hold, it returns `E.decrypt n (undelimit k) (undelimit ct)`,
+     and otherwise `none`.
    Because `encPair encBits encBits` is injective, ciphertext freshness in `ciGame` (and
    `ciOneTimeGame`) coincides with message-tag pair freshness in `M.sufCmaGame` (and
    `M.sufOneTimeGame`), yielding exact per-parameter equalities for both multi-query and one-time
@@ -343,8 +343,9 @@ noncomputable def etmToMACHandler (E : SymmetricCipher) (n tagBound : ℕ) (ke :
 /-- Ciphertext-integrity to SUF-CMA reduction `etmToMACForger` ([BonehShoup2023], Section 9.4.1,
 Theorem 9.2, Part 1, printed pp. 367–368): samples `ke ← E.keyGen n`, runs `adversary n []`
 against `etmToMACHandler E n (tagBound n) ke`, and when the candidate ciphertext `out.1` has
-canonical pair framing and `E.decrypt n ke (undelimit out.1)` succeeds, outputs the candidate forgery
-pair `(undelimit out.1, dropDelimited out.1)`; otherwise outputs a dummy pair of first-component length
+canonical pair framing and `E.decrypt n ke (undelimit out.1)` succeeds, outputs the candidate
+forgery pair `(undelimit out.1, dropDelimited out.1)`; otherwise outputs a dummy pair of
+first-component length
 `≠ M.msgLen n` that is rejected by `M.sufCmaGame`. -/
 noncomputable def etmToMACForger (E : SymmetricCipher) (M : MACScheme) (tagBound : ℕ → ℕ)
     (adversary : CIAdversary) : Forger :=
@@ -753,7 +754,8 @@ noncomputable def etmToOneTimeMACHandler (E : SymmetricCipher) (n tagBound : ℕ
 /-- One-time ciphertext-integrity to `OneTimeSUFCMA` reduction `etmToOneTimeMACForger`
 ([BonehShoup2023], Section 9.4.1, Theorem 9.2, printed p. 367): samples `ke ← E.keyGen n`, runs
 `adversary n []` against `etmToOneTimeMACHandler E n (tagBound n) ke` starting from `false`, and
-extracts the candidate forgery pair `(undelimit out.1, dropDelimited out.1)` when `out.1` has canonical
+extracts the candidate forgery pair `(undelimit out.1, dropDelimited out.1)` when `out.1` has
+canonical
 pair framing and `E.decrypt n ke (undelimit out.1)` succeeds. -/
 noncomputable def etmToOneTimeMACForger (E : SymmetricCipher) (M : MACScheme) (tagBound : ℕ → ℕ)
     (adversary : CIAdversary) : Forger :=
@@ -978,7 +980,8 @@ theorem eval_cpaGame_etmToCPAAdversary (E : SymmetricCipher) (M : MACScheme)
   unfold etmToCPAHandler symmetricCPAReplyOn
   dsimp only [encryptThenMAC, StateT.run]
   rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
-  by_cases hlenEq : ((undelimit payload).length == n && (dropDelimited payload).length == n) = true
+  by_cases hlenEq :
+          ((undelimit payload).length == n && (dropDelimited payload).length == n) = true
   · simp only [hlenEq, ↓reduceIte, runWith_norm, pmf_norm]
     simp only [Bool.and_eq_true, beq_iff_eq] at hlenEq
     have hmbLen : (if bit then dropDelimited payload else undelimit payload).length = n := by
@@ -1506,7 +1509,8 @@ theorem eval_prfRealGame_cpaToPrfDistinguisher (family : List Bool → List Bool
   refine runWith_unit_map_fst_eq_evalWith _ _ (fun ⟨⟨⟩, payload⟩ => ?_) (adversary n [])
   unfold cpaToPrfHandler symmetricCPAReplyOn
   dsimp only [prfCipher, StateT.run]
-  by_cases hlenEq : ((undelimit payload).length == n && (dropDelimited payload).length == n) = true
+  by_cases hlenEq :
+          ((undelimit payload).length == n && (dropDelimited payload).length == n) = true
   · simp only [hlenEq, ↓reduceIte, runWith_norm, pmf_norm, BitString.eval_sampleList]
     refine PMF.bind_congr_on_support _ _ _ fun r hr => ?_
     have hrLen : r.length = n := BitString.length_of_mem_support_uniformList hr
@@ -1602,7 +1606,8 @@ private theorem eval_prfIdealGame_cpaToPrfDistinguisher (adversary : OracleDisti
     (fun ⟨⟨⟩, payload⟩ cache => by
       unfold cpaToPrfHandler prfCipherFaithfulStep
       dsimp only [StateT.run, id_eq]
-      by_cases hlenEq : ((undelimit payload).length == n && (dropDelimited payload).length == n) = true
+      by_cases hlenEq :
+          ((undelimit payload).length == n && (dropDelimited payload).length == n) = true
       · simp only [hlenEq, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
           ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, BitString.eval_sampleList,
           StateLens.zoom, PRFCipherBadState.cacheLens, Prod.map_apply, id_eq, pmf_norm]
@@ -1632,7 +1637,8 @@ private theorem run_prfCipherForgetfulStep_map_fst (adversary : OracleDistinguis
     (prfCipherOTPOracle n) (fun _ => ()) (fun _ _ => rfl)
     (fun ⟨⟨⟩, payload⟩ s _ => by
       unfold prfCipherForgetfulStep prfCipherOTPOracle
-      by_cases hlenEq : ((undelimit payload).length == n && (dropDelimited payload).length == n) = true
+      by_cases hlenEq :
+          ((undelimit payload).length == n && (dropDelimited payload).length == n) = true
       · simp only [hlenEq, ↓reduceIte, Prod.map_apply, id_eq, pmf_norm]
         simp only [Bool.and_eq_true, beq_iff_eq] at hlenEq
         have hmsgLen : (if bit then dropDelimited payload else undelimit payload).length = n := by
@@ -1661,7 +1667,8 @@ private theorem identicalUntilBad_prfCipherStep (n : ℕ) (bit : Bool) :
   refine PRFCipherBadState.badLens.probIdenticalUntilBad_latch _ _
     fun request st _ _ st' hst' => ?_
   unfold prfCipherFaithfulStep prfCipherForgetfulStep
-  by_cases hlenEq : ((undelimit request.2).length == n && (dropDelimited request.2).length == n) = true
+  by_cases hlenEq :
+      ((undelimit request.2).length == n && (dropDelimited request.2).length == n) = true
   · simp only [hlenEq, ↓reduceIte, Probability.PMF.monad_bind_eq_bind, PMF.bind_apply]
     refine tsum_congr fun r => congrArg (_ * ·) ?_
     cases hlookup : st.cache.lookup r with
@@ -1685,7 +1692,8 @@ private theorem step_bad_prfCipherForgetfulStep_le (n : ℕ) (bit : Bool)
         {x | PRFCipherBadState.badLens.Bad x.2} ≤
       (st.cache.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) := by
   unfold prfCipherForgetfulStep
-  by_cases hlenEq : ((undelimit request.2).length == n && (dropDelimited request.2).length == n) = true
+  by_cases hlenEq :
+      ((undelimit request.2).length == n && (dropDelimited request.2).length == n) = true
   · simp only [hlenEq, ↓reduceIte, Probability.PMF.monad_bind_eq_bind]
     refine (Probability.PMF.toOuterMeasure_bind_failure_le
       (BitString.uniformList n) _ {r : List Bool | (st.cache.lookup r).isSome = false}
