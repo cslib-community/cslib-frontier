@@ -51,7 +51,7 @@ a plain function on events.
 
 namespace Turing.MultiTapeTM
 
-/-- The bits of `w`, each after a marker `true`: `frame w` is `doubled w` followed by `false`. -/
+/-- The bits of `w`, each after a marker `true`: `delimit w` is `doubled w` followed by `false`. -/
 @[expose] public def doubled (w : List Bool) : List Bool := w.flatMap fun b => [true, b]
 
 @[simp] public lemma doubled_nil : doubled [] = [] := rfl
@@ -62,7 +62,7 @@ namespace Turing.MultiTapeTM
 @[simp] public lemma doubled_append (u v : List Bool) : doubled (u ++ v) = doubled u ++ doubled v :=
   by simp [doubled]
 
-public lemma frame_eq_doubled (w : List Bool) : frame w = doubled w ++ [false] := rfl
+public lemma delimit_eq_doubled (w : List Bool) : delimit w = doubled w ++ [false] := rfl
 
 /-- Doubles its input. -/
 def doubledT : Transducer Bool Unit where
@@ -133,8 +133,8 @@ public instance : Finite InState :=
 @[expose] public def tok (n : ℕ) : List Bool := List.replicate n true ++ [false]
 
 /-- The translator skips a framed word at the start of the input. -/
-public lemma inTr_run_frame (w v : List Bool) :
-    inTr.run .descMarker (frame w ++ v) = inTr.run .marker v := by
+public lemma inTr_run_delimit (w v : List Bool) :
+    inTr.run .descMarker (delimit w ++ v) = inTr.run .marker v := by
   induction w with
   | nil => rfl
   | cons b w ih => cases b <;> exact ih
@@ -147,31 +147,31 @@ public lemma inTr_run_steps (v : List Bool) : inTr.run .steps v = (.steps, []) :
 
 /-- The translator turns a symbol of the framed list into its events. -/
 public lemma inTr_run_symbol (n : ℕ) (v : List Bool) :
-    inTr.run .marker (doubled (frame (List.replicate n true)) ++ v) =
+    inTr.run .marker (doubled (delimit (List.replicate n true)) ++ v) =
       ((inTr.run .marker v).1, tok n ++ (inTr.run .marker v).2) := by
   induction n with
   | zero => simp [Translator.run, tok]
   | succ n ih =>
-    simp [List.replicate_succ, frame_cons, Translator.run, ih, tok]
+    simp [List.replicate_succ, delimit_cons, Translator.run, ih, tok]
 
 /-- The events of an input made of a framed word, a framed list of symbols `x` and anything else
 are the events of the symbols of `x`. -/
-public theorem inTr_events_frame (w : List Bool) (x : List ℕ) (v : List Bool) :
-    inTr.events (frame w ++ (frame (encList encUnary x) ++ v)) = (x.map tok).flatten := by
+public theorem inTr_events_delimit (w : List Bool) (x : List ℕ) (v : List Bool) :
+    inTr.events (delimit w ++ (delimit (encList encUnary x) ++ v)) = (x.map tok).flatten := by
   have hx (v : List Bool) : inTr.run .marker (doubled (encList encUnary x) ++ v) =
       ((inTr.run .marker v).1, (x.map tok).flatten ++ (inTr.run .marker v).2) := by
     induction x with
     | nil => simp
     | cons n x ih =>
       simp [encList_cons, List.append_assoc, encUnary_apply, inTr_run_symbol, ih]
-  rw [Translator.events, show inTr.q₀ = .descMarker from rfl, inTr_run_frame, frame_eq_doubled,
+  rw [Translator.events, show inTr.q₀ = .descMarker from rfl, inTr_run_delimit, delimit_eq_doubled,
     List.append_assoc, hx, List.singleton_append]
   simp [Translator.run, inTr_run_steps]
 
 /-- **The events of the encoded input** are the events of the symbols of `x`. -/
 public theorem events_eIn (d : Desc) (x : List ℕ) (t : ℕ) :
     inTr.events (eIn (d, x, t)) = (x.map tok).flatten :=
-  inTr_events_frame _ _ _
+  inTr_events_delimit _ _ _
 
 /-! ### The countdown -/
 
@@ -258,7 +258,7 @@ head. -/
 
 /-- The emitted symbol, as its part of the encoded output. -/
 @[expose] public def foldEmit (s : St) : List Bool :=
-  (stepAt s).2.elim [] fun n => doubled (frame (encUnary n))
+  (stepAt s).2.elim [] fun n => doubled (delimit (encUnary n))
 
 /-- Whether another pass follows. -/
 @[expose] public def foldCont (s : St) : Bool := s.2.1 ≠ 0
@@ -305,7 +305,7 @@ public theorem passState_fold (d : Desc) (x : List ℕ) (t i : ℕ) :
 lemma foldEmit_pass (d : Desc) (x : List ℕ) (t i : ℕ) :
     foldEmit (streamState (passState (foldInit (d, x, t)) foldNext foldEnd (events x) i) foldNext
       (events x) (events x).length) =
-      if i < t then (step d x (run d x i)).2.elim [] fun n => doubled (frame (encUnary n))
+      if i < t then (step d x (run d x i)).2.elim [] fun n => doubled (delimit (encUnary n))
       else [] := by
   rw [passState_fold, streamState_foldNext, List.take_length, foldEmit, stepAt_scan]
   by_cases h : i < t
@@ -331,8 +331,8 @@ public theorem eOut_universal (d : Desc) (x : List ℕ) (t : ℕ) :
       eHalted (foldFinish (passState (foldInit (d, x, t)) foldNext foldEnd (events x)
         (t - 1 + 1))) := by
   have hout (out : List ℕ) (b : Bool) : eOut (out, b) =
-      (out.map fun n => doubled (frame (encUnary n))).flatten ++ eHalted b := by
-    rw [show eOut (out, b) = frame (encList encUnary out) ++ [b] from rfl, frame_eq_doubled,
+      (out.map fun n => doubled (delimit (encUnary n))).flatten ++ eHalted b := by
+    rw [show eOut (out, b) = delimit (encList encUnary out) ++ [b] from rfl, delimit_eq_doubled,
       List.append_assoc]
     congr 1
     induction out with
@@ -470,11 +470,11 @@ public lemma foldEmit_inO : ComputableInO foldEmit eSt encBits
   have hsome := (ComputableInDegree.isSome encUnary).inO_one.comp_linear ho
   have hn := (ComputableInDegree.getD (enc₁ := encUnary) (enc := eSym) 0).inO_one.comp_linear
     ho
-  have hdbl : ComputableInO (fun n => doubled (frame (encUnary n))) encUnary encBits
+  have hdbl : ComputableInO (fun n => doubled (delimit (encUnary n))) encUnary encBits
       (fun n => (encUnary n).length) fun n => (encUnary n).length :=
     (of_linear (ComputableInDegree.of_transducer doubledT (f := doubled) (encIn := encBits)
       (encMid := encBits) fun w => (doubledT_run w).symm)).comp_linear
-      (of_linear (.of_frame (f := fun n => frame (encUnary n)) fun _ => rfl))
+      (of_linear (.of_delimit (f := fun n => delimit (encUnary n)) fun _ => rfl))
   refine ((hsome.ite (hdbl.comp_linear hn) (const (encMid := encBits) [])).of_enc_eq
     (g := foldEmit) fun s => ?_).mono 100 (fun s => ?_) fun s => ?_
   · simp only [foldEmit, Function.comp_apply]
@@ -526,7 +526,7 @@ public instance : Finite ExState :=
       exacts [⟨0, rfl⟩, ⟨1, rfl⟩, ⟨2, rfl⟩, ⟨3, rfl⟩, ⟨4, rfl⟩]
 
 /-- Copies the framed description, drops the framed input and copies the rest, the number of
-steps (`Turing.MultiTapeTM.Universal.extractT_run_frame`). -/
+steps (`Turing.MultiTapeTM.Universal.extractT_run_delimit`). -/
 public def extractT : Transducer Bool ExState where
   q₀ := .descMarker
   step
@@ -542,14 +542,14 @@ public def extractT : Transducer Bool ExState where
   length_final_le _ := by simp
 
 /-- The extracting transducer copies a framed word and drops the framed word after it. -/
-public lemma extractT_run_frame (w u v : List Bool) :
-    extractT.run extractT.q₀ (frame w ++ (frame u ++ v)) = frame w ++ v := by
+public lemma extractT_run_delimit (w u v : List Bool) :
+    extractT.run extractT.q₀ (delimit w ++ (delimit u ++ v)) = delimit w ++ v := by
   have h₁ (w v : List Bool) :
-      extractT.run .descMarker (frame w ++ v) = frame w ++ extractT.run .marker v := by
+      extractT.run .descMarker (delimit w ++ v) = delimit w ++ extractT.run .marker v := by
     induction w with
     | nil => rfl
     | cons b w ih => exact congrArg (fun l => true :: b :: l) ih
-  have h₂ (w v : List Bool) : extractT.run .marker (frame w ++ v) = extractT.run .steps v := by
+  have h₂ (w v : List Bool) : extractT.run .marker (delimit w ++ v) = extractT.run .steps v := by
     induction w with
     | nil => rfl
     | cons b w ih => exact ih
@@ -565,7 +565,7 @@ public lemma foldInit_inO : ComputableInO foldInit eIn eSt
     fun i => (encPair eDesc encNat (i.1, i.2.2)).length + 1 := by
   have hext := ComputableInO.of_transducer extractT (f := fun i : Desc × List ℕ × ℕ =>
     (i.1, i.2.2)) (encIn := eIn) (encOut := encPair eDesc encNat)
-    fun i => (extractT_run_frame (eDesc i.1) (encList encUnary i.2.1) (encNat i.2.2)).symm
+    fun i => (extractT_run_delimit (eDesc i.1) (encList encUnary i.2.1) (encNat i.2.2)).symm
   have hd := fst eDesc encNat
   have ht := snd eDesc encNat
   have hg := (hd.prod (init_inO.comp hd)).prod

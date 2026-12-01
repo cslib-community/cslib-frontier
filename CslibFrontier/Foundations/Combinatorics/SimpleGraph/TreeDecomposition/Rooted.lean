@@ -49,6 +49,8 @@ single bag (`SimpleGraph.TreeDecomposition.exists_subset_bag_of_isClique`).
   has a rooted decomposition of width at most `k`.
 * `SimpleGraph.TreeDecomposition.exists_subset_bag_of_isClique`: every finite clique lies in some
   bag.
+* `SimpleGraph.RootedTreeDecomposition.exists_forall_of_extend`: local assignments that extend
+  from each parent bag to its children glue to one global assignment.
 * `SimpleGraph.TreeDecomposition.card_le_width_add_one_of_isClique`: so a decomposition has width
   at least the size of any clique minus one.
 
@@ -198,6 +200,55 @@ theorem exists_subset_bag_of_isClique {K : Finset V} (hK : G.IsClique (K : Set V
   rcases eq_or_ne w u with rfl | hwu
   · exact R.mem_bag_top w
   · exact R.mem_bag_top_of_adj (hK huK hwK hwu.symm) (hu w hwK)
+
+/-- A vertex in the bag of a node other than its topmost node also lies in the parent's bag. -/
+theorem mem_bag_parent_of_top_ne {v : V} {i : Fin (n + 1)} (hi : v ∈ R.bag i)
+    (hne : R.top v ≠ i) : v ∈ R.bag (R.parent i) := by
+  by_contra h
+  exact hne (R.isTop_iff.1 ⟨hi, Or.inr h⟩).symm
+
+/-- Gluing local assignments top-down along a rooted tree decomposition. If the root bag admits an
+assignment satisfying `P`, and every assignment satisfying `P` at a parent extends to one at each
+child that agrees on the vertices the two bags share, then one global assignment satisfies `P` at
+every bag. -/
+theorem exists_forall_of_extend {β : Sort*} {P : ∀ i, (R.bag i → β) → Prop}
+    (hroot : ∃ f, P 0 f)
+    (hstep : ∀ i ≠ 0, ∀ f, P (R.parent i) f → ∃ f', P i f' ∧
+      ∀ v (hi : v ∈ R.bag i) (hp : v ∈ R.bag (R.parent i)), f' ⟨v, hi⟩ = f ⟨v, hp⟩) :
+    ∃ g : V → β, ∀ i, P i fun v => g v := by
+  -- Build `g` on the vertices whose topmost node precedes `m`, one node at a time.
+  suffices h : ∀ m ≤ n + 1, ∃ g : ∀ v, (R.top v).val < m → β,
+      ∀ i (hi : i.val < m), P i fun v => g v (Nat.lt_of_le_of_lt (R.top_le_of_mem v.property) hi) by
+    obtain ⟨g, hg⟩ := h (n + 1) le_rfl
+    exact ⟨fun v => g v (R.top v).isLt, fun i => hg i i.isLt⟩
+  intro m hm
+  induction m with
+  | zero => exact ⟨fun _ h => absurd h (Nat.not_lt_zero _), fun _ h => absurd h (Nat.not_lt_zero _)⟩
+  | succ m ih =>
+    obtain ⟨g, hg⟩ := ih (by omega)
+    obtain ⟨f, hf, hfg⟩ : ∃ f, P ⟨m, hm⟩ f ∧
+        ∀ v (hi : v ∈ R.bag ⟨m, hm⟩) (hlt : (R.top v).val < m), f ⟨v, hi⟩ = g v hlt := by
+      generalize hi₀ : (⟨m, hm⟩ : Fin (n + 1)) = i₀
+      rcases eq_or_ne i₀ 0 with rfl | h0
+      · obtain ⟨f, hf⟩ := hroot
+        exact ⟨f, hf, fun v _ hlt =>
+          absurd (Fin.val_eq_of_eq hi₀) (by simp only [Fin.val_zero]; omega)⟩
+      · obtain ⟨f, hf, hfg⟩ := hstep i₀ h0 _ (hg _ (hi₀ ▸ R.parent_lt i₀ h0))
+        exact ⟨f, hf, fun v hi hlt =>
+          hfg v hi (R.mem_bag_parent_of_top_ne hi (Fin.ne_of_lt (hi₀ ▸ hlt)))⟩
+    have htop {v} (hv : (R.top v).val < m + 1) (h : ¬(R.top v).val < m) : v ∈ R.bag ⟨m, hm⟩ :=
+      (Fin.ext (show (R.top v).val = m by omega) : R.top v = ⟨m, hm⟩) ▸ R.mem_bag_top v
+    refine ⟨fun v hv => if h : (R.top v).val < m then g v h else f ⟨v, htop hv h⟩,
+      fun i hi => ?_⟩
+    rcases Nat.lt_succ_iff_lt_or_eq.1 hi with hi | hi
+    · convert hg i hi using 2 with v
+      exact dite_eq_left _
+    · obtain rfl : i = ⟨m, hm⟩ := Fin.ext hi
+      convert hf using 2 with v
+      dsimp only
+      split_ifs with h
+      · exact (hfg v v.property h).symm
+      · rfl
 
 /-- The index tree of a rooted tree decomposition. -/
 def tree : SimpleGraph (Fin (n + 1)) := parentTree R.parent

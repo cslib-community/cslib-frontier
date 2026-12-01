@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Monotone.BipartiteMatching.Approximator
+public import CslibFrontier.Foundations.GroupTheory.Perm.MatrixBits
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Perm
@@ -16,9 +17,9 @@ import Mathlib.Data.Fintype.Perm
 # Positive errors of matching approximators
 
 The positive test inputs are the `n!` perfect matchings `{(i, σ i)}` of permutations `σ`
-(`Cslib.Circuits.BipartiteMatching.ofPerm`). At most `(n - #E)!` of them contain a set `E` of edges
-(`Cslib.Circuits.BipartiteMatching.card_filter_contains_ofPerm_le`): those containing it are a coset
-of the permutations fixing its left endpoints.
+(`Equiv.Perm.matrixBits`). At most `(n - #E)!` of them contain a set `E` of edges
+(`Cslib.Circuits.BipartiteMatching.card_filter_contains_matrixBits_le`): those containing it are a
+coset of the permutations fixing its left endpoints.
 
 Closing only adds matchings, so constants and disjunctions make no positive errors. A conjunction
 errs on `σ` only if each argument has a matching in the perfect matching of `σ` but their
@@ -34,7 +35,6 @@ on at most `(r - 1) ^ (2 s) (n - s - 1)!` of them
 
 ## Main definitions
 
-* `Cslib.Circuits.BipartiteMatching.ofPerm`: the perfect matching of a permutation.
 * `Cslib.Circuits.BipartiteMatching.Razborov.Positive.errorCap`,
   `Cslib.Circuits.BipartiteMatching.Razborov.Positive.errorCost`,
   `Cslib.Circuits.BipartiteMatching.Razborov.Positive.exceptions`: the per-conjunction error cap,
@@ -44,7 +44,7 @@ on at most `(r - 1) ^ (2 s) (n - s - 1)!` of them
 
 ## Main results
 
-* `Cslib.Circuits.BipartiteMatching.card_filter_contains_ofPerm_le`: at most `(n - #E)!`
+* `Cslib.Circuits.BipartiteMatching.card_filter_contains_matrixBits_le`: at most `(n - #E)!`
   permutations contain a set `E` of edges.
 
 ## References
@@ -64,46 +64,42 @@ variable {n : ℕ}
 
 /-! ### Perfect matchings of permutations -/
 
-/-- The perfect matching of a permutation `σ`: the graph with the edges `(i, σ i)`. -/
-def ofPerm (σ : Equiv.Perm (Fin n)) : BitString (n * n) :=
-  fun i => decide (σ (finProdFinEquiv.symm i).1 = (finProdFinEquiv.symm i).2)
-
 /-- The edges of the perfect matching of `σ` are the pairs `(i, σ i)`. -/
-@[simp] theorem graph_ofPerm (σ : Equiv.Perm (Fin n)) (e : Fin n × Fin n) :
-    graph (ofPerm σ) e = decide (σ e.1 = e.2) := by
-  simp only [graph, ofPerm, Equiv.symm_apply_apply]
+@[simp] theorem graph_matrixBits (σ : Equiv.Perm (Fin n)) (e : Fin n × Fin n) :
+    graph σ.matrixBits e = decide (σ e.1 = e.2) := by
+  simp only [graph, Equiv.Perm.matrixBits, Equiv.symm_apply_apply]
 
 /-- The perfect matching of `σ` contains `E` when `σ e.1 = e.2` for every edge `e` of `E`. -/
-theorem contains_ofPerm_iff {σ : Equiv.Perm (Fin n)} {E : Finset (Fin n × Fin n)} :
-    Contains (ofPerm σ) E ↔ ∀ e ∈ E, σ e.1 = e.2 := by
+theorem contains_matrixBits_iff {σ : Equiv.Perm (Fin n)} {E : Finset (Fin n × Fin n)} :
+    Contains σ.matrixBits E ↔ ∀ e ∈ E, σ e.1 = e.2 := by
   simp [Contains]
 
 /-- The perfect matching of a permutation has a perfect matching. -/
-theorem bipartitePerfectMatching_ofPerm (σ : Equiv.Perm (Fin n)) :
-    bipartitePerfectMatching n (ofPerm σ) = true :=
+theorem bipartitePerfectMatching_matrixBits (σ : Equiv.Perm (Fin n)) :
+    bipartitePerfectMatching n σ.matrixBits = true :=
   bipartitePerfectMatching_eq_true_iff.2 ⟨σ, fun v => by simp⟩
 
 /-- A set of edges inside a perfect matching is a matching. -/
-theorem isMatching_of_contains_ofPerm {σ : Equiv.Perm (Fin n)} {E : Finset (Fin n × Fin n)}
-    (h : Contains (ofPerm σ) E) : IsMatching E := by
+theorem isMatching_of_contains_matrixBits {σ : Equiv.Perm (Fin n)} {E : Finset (Fin n × Fin n)}
+    (h : Contains σ.matrixBits E) : IsMatching E := by
   intro e he e' he' h'
-  have h1 := contains_ofPerm_iff.1 h e he
-  have h2 := contains_ofPerm_iff.1 h e' he'
+  have h1 := contains_matrixBits_iff.1 h e he
+  have h2 := contains_matrixBits_iff.1 h e' he'
   have hfst : e.1 = e'.1 := h'.elim id fun h' => σ.injective (h1.trans (h'.trans h2.symm))
   exact Prod.ext hfst (by rw [← h1, ← h2, hfst])
 
 /-- **Permutations through a set of edges.** At most `(n - #E)!` permutations `σ` have
 `σ e.1 = e.2` for every edge `e` of `E`: if `σ₀` is one, the others are `σ₀ τ` for the permutations
 `τ` fixing the left endpoints of `E`. -/
-theorem card_filter_contains_ofPerm_le (E : Finset (Fin n × Fin n)) :
-    #{σ : Equiv.Perm (Fin n) | Contains (ofPerm σ) E} ≤ (n - E.card)! := by
-  rcases (univ.filter fun σ : Equiv.Perm (Fin n) => Contains (ofPerm σ) E).eq_empty_or_nonempty
+theorem card_filter_contains_matrixBits_le (E : Finset (Fin n × Fin n)) :
+    #{σ : Equiv.Perm (Fin n) | Contains σ.matrixBits E} ≤ (n - E.card)! := by
+  rcases (univ.filter fun σ : Equiv.Perm (Fin n) => Contains σ.matrixBits E).eq_empty_or_nonempty
     with h | ⟨σ₀, hσ₀⟩
   · rw [h, card_empty]
     exact Nat.zero_le _
   have h₀ := (mem_filter.1 hσ₀).2
   have hU : (E.image Prod.fst).card = E.card := card_image_of_injOn fun e he e' he' h =>
-    isMatching_of_contains_ofPerm h₀ e he e' he' (Or.inl h)
+    isMatching_of_contains_matrixBits h₀ e he e' he' (Or.inl h)
   have hfix := Equiv.Perm.card_filter_forall_eq_self (E.image Prod.fst)
   rw [Fintype.card_fin] at hfix
   rw [← hU, ← hfix]
@@ -111,8 +107,8 @@ theorem card_filter_contains_ofPerm_le (E : Finset (Fin n × Fin n)) :
     fun σ _ σ' _ h => mul_left_cancel h
   simp only [coe_filter, mem_univ, true_and, Set.mem_ofPred_eq, mem_image] at hσ ⊢
   rintro _ ⟨e, he, rfl⟩
-  rw [Equiv.Perm.mul_apply, contains_ofPerm_iff.1 hσ e he, Equiv.Perm.inv_eq_iff_eq,
-    contains_ofPerm_iff.1 h₀ e he]
+  rw [Equiv.Perm.mul_apply, contains_matrixBits_iff.1 hσ e he, Equiv.Perm.inv_eq_iff_eq,
+    contains_matrixBits_iff.1 h₀ e he]
 
 namespace Razborov.Positive
 
@@ -125,7 +121,7 @@ variable {r s : ℕ}
 one of `G` with more than `s` edges together. -/
 def largeUnions (s : ℕ) (F G : Finset (Finset (Fin n × Fin n))) : Finset (Equiv.Perm (Fin n)) :=
   ((minimals F ×ˢ minimals G).filter fun p => s < (p.1 ∪ p.2).card).biUnion fun p =>
-    univ.filter fun σ => Contains (ofPerm σ) (p.1 ∪ p.2)
+    univ.filter fun σ => Contains σ.matrixBits (p.1 ∪ p.2)
 
 /-- The number of positive errors charged to a conjunction. -/
 def errorCap (n r s : ℕ) : ℕ :=
@@ -137,9 +133,9 @@ theorem card_largeUnions_le (hr : 2 ≤ r) (A B : Approximator n r s) :
     (largeUnions s A.terms B.terms).card ≤ errorCap n r s := by
   set M := (minimals A.terms ×ˢ minimals B.terms).filter fun p => s < (p.1 ∪ p.2).card
   calc (largeUnions s A.terms B.terms).card
-      ≤ ∑ p ∈ M, #{σ : Equiv.Perm (Fin n) | Contains (ofPerm σ) (p.1 ∪ p.2)} := card_biUnion_le
+      ≤ ∑ p ∈ M, #{σ : Equiv.Perm (Fin n) | Contains σ.matrixBits (p.1 ∪ p.2)} := card_biUnion_le
     _ ≤ ∑ _p ∈ M, (n - (s + 1))! := sum_le_sum fun p hp =>
-        (card_filter_contains_ofPerm_le _).trans
+        (card_filter_contains_matrixBits_le _).trans
           (Nat.factorial_le (Nat.sub_le_sub_left (mem_filter.1 hp).2 n))
     _ ≤ ((r - 1) ^ s * (r - 1) ^ s) * (n - (s + 1))! := by
         rw [sum_const, smul_eq_mul]
@@ -176,8 +172,8 @@ theorem card_exceptions_le (hr : 2 ≤ r) (op : Op)
 /-- Away from its exceptions, a gate is positively correct on perfect matchings. -/
 theorem gate_correct (op : Op) (A : Fin (signature.Arity op) → Approximator n r s)
     (σ : Equiv.Perm (Fin n)) (hσ : σ ∉ exceptions op A) :
-    Monotone.interpretation op (fun i => (A i).decode (ofPerm σ)) ≤
-      (Approximator.interpretation op A).decode (ofPerm σ) := by
+    Monotone.interpretation op (fun i => (A i).decode σ.matrixBits) ≤
+      (Approximator.interpretation op A).decode σ.matrixBits := by
   rw [Bool.le_iff_imp]
   intro h
   cases op with
@@ -193,11 +189,11 @@ theorem gate_correct (op : Op) (A : Fin (signature.Arity op) → Approximator n 
     obtain ⟨⟨X₀, hX₀, hσX₀⟩, ⟨Y₀, hY₀, hσY₀⟩⟩ := h
     obtain ⟨X, hX, hXX₀⟩ := exists_mem_minimals_subset hX₀
     obtain ⟨Y, hY, hYY₀⟩ := exists_mem_minimals_subset hY₀
-    have hσXY : Contains (ofPerm σ) (X ∪ Y) := fun e he =>
+    have hσXY : Contains σ.matrixBits (X ∪ Y) := fun e he =>
       (mem_union.1 he).elim (fun he => hσX₀ e (hXX₀ he)) fun he => hσY₀ e (hYY₀ he)
     by_cases hXY : (X ∪ Y).card ≤ s
     · have hP : X ∪ Y ∈ matchings n s :=
-        mem_matchings.2 ⟨isMatching_of_contains_ofPerm hσXY, hXY⟩
+        mem_matchings.2 ⟨isMatching_of_contains_matrixBits hσXY, hXY⟩
       rw [decode_eq_true, terms_interpretation_and]
       refine ⟨X ∪ Y, mem_inter.2 ⟨?_, ?_⟩, hσXY⟩
       · exact (A 0).isClosed.mem_of_subset (minimals_subset _ hX) subset_union_left hP
@@ -213,8 +209,8 @@ approximate value is at least the exact one away from the exceptions of the conj
 def scheme (hs : 1 ≤ s) :
     Approximation.Scheme Monotone.interpretation
       (Approximator.interpretation (n := n) (r := r) (s := s))
-      (fun (A : Approximator n r s) (σ : Equiv.Perm (Fin n)) => A.decode (ofPerm σ))
-      ofPerm Approximator.input where
+      (fun (A : Approximator n r s) (σ : Equiv.Perm (Fin n)) => A.decode σ.matrixBits)
+      Equiv.Perm.matrixBits Approximator.input where
   relation := (· ≤ ·)
   relation_trans := le_trans
   map_relation op _ _ h := interpretation_mono op h

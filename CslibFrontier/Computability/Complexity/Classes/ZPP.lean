@@ -20,7 +20,7 @@ import CslibFrontier.Foundations.Data.BitString.WordCount
 `ZPP` is defined like `RP` (`Cslib.Complexity.RP`), through deterministic polynomial-time machines
 that read a random string, but with zero error: `A ∈ ZPP enc` when there are a polynomial `p` and
 a function `V : α × List Bool → Option Bool`, computable in polynomial time on inputs
-`frame (enc a) ++ r`, such that for every instance `a` an answer `V (a, r) = some b` is always
+`delimit (enc a) ++ r`, such that for every instance `a` an answer `V (a, r) = some b` is always
 right, `b = true` exactly when `a ∈ A`, and at least half of the random strings `r` of length
 `p (enc a).length` give an answer (`Cslib.Complexity.DecidesWithZeroError`). These are the
 algorithms that never err and say "don't know" with probability at most `1 / 2`

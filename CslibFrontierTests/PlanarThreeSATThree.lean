@@ -95,7 +95,17 @@ example : (default : DrawnPlanarThreeSATThreeInstance) = ⟨default, default⟩ 
 example : SAT.ParsimoniousPlanar.encVariable ((0, 0), .inl (0, 0)) ≠
     SAT.ParsimoniousPlanar.encVariable ((0, 0), .inr .center) := by decide +kernel
 
+-- `encPlacedClause` preserves the former right-nested tuple encoding word-for-word.
+example (c : Clause SAT.ParsimoniousPlanar.Variable) (p : Cslib.Orthogonal.Point)
+    (rs : List Cslib.Orthogonal.Route) :
+    SAT.ParsimoniousPlanar.encPlacedClause ⟨c, p, rs⟩ =
+      Turing.MultiTapeTM.encPair
+        (Turing.MultiTapeTM.encList (Turing.MultiTapeTM.encPair
+          SAT.ParsimoniousPlanar.encVariable Turing.MultiTapeTM.encBool))
+        (Turing.MultiTapeTM.encPair Cslib.Orthogonal.encPoint
+          (Turing.MultiTapeTM.encList Cslib.Orthogonal.encRoute)) (c, p, rs) := rfl
+
 example : (SAT.ParsimoniousPlanar.encPlacedClause
-    ([(((0, 0), .inl (0, 0)), true)], (0, 0), [[(0, 0)]])).isEmpty = false := by decide +kernel
+    ⟨[(((0, 0), .inl (0, 0)), true)], (0, 0), [[(0, 0)]]⟩).isEmpty = false := by decide +kernel
 
 end CslibFrontierTests.PlanarThreeSATThree

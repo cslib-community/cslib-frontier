@@ -142,7 +142,7 @@ structure WordClaim where
   deriving DecidableEq
 
 /-- Encode a `WordClaim` (`index` with `encNat`, `preimage` with `encBits`; identical word layout
-to `encPair encNat encBits`). -/
+to `encProd encNat encBits`). -/
 enc_structure encWordClaim : WordClaim where
   index : encNat, preimage : encBits
 
@@ -162,7 +162,7 @@ structure WordTargetsInput where
   deriving DecidableEq
 
 /-- Encode a `WordTargetsInput` (`pk` with `encBits`, `targets` with `encList encBits`; identical
-word layout to `encPair encBits (encList encBits)`). -/
+word layout to `encProd encBits (encList encBits)`). -/
 enc_structure encWordTargetsInput : WordTargetsInput where
   pk : encBits, targets : (encList encBits)
 
@@ -363,21 +363,21 @@ theorem isOraclePPT_reduceRedemptionsWord {budget : ℕ → ℕ}
     (hbudget : ComputableInPolyTime (fun n => budget n + 1) encUnary encUnary)
     {slotWord : ℕ → List Bool → ℕ}
     (hslot : ComputableInPolyTime (fun p : ℕ × List Bool => slotWord p.1 p.2)
-      (encPair encUnary encBits) encNat)
+      (encProd encUnary encBits) encNat)
     {A : WordRedemptionAdversary} (hA : IsOraclePPT (encRedemptionTokenList encBits) A) :
     IsOraclePPT encBits (reduceRedemptionsWord budget slotWord A) := by
   have henc : ComputableInPolyTime
       (fun q : (ℕ × List Bool) × List (Token (List Bool) Unit (List Bool)) =>
         encWordClaimList ((q.2.take (budget q.1.1 + 1)).map fun tok =>
           (⟨slotWord q.1.1 tok.payload.message, tok.signature⟩ : WordClaim)))
-      (encPair (encPair encUnary encBits) (encRedemptionTokenList encBits)) encBits :=
+      (encProd (encProd encUnary encBits) (encRedemptionTokenList encBits)) encBits :=
     (ComputableInPolyTime.of_eq (f := encWordClaimList) (encOut := encBits) fun _ => rfl).comp <|
       ComputableInPolyTime.mapWithInput
         (ComputableInPolyTime.listTakeWithInput
           (ComputableInPolyTime.snd _ _)
           (hbudget.comp (ComputableInPolyTime.fst _ _).fst'))
         (by fun_prop)
-  have hon : IsOraclePPTOn (encPair encUnary encBits) encBits
+  have hon : IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun p => reduceRedemptionsWord budget slotWord A p.1 p.2) := by
     simpa only [reduceRedemptionsWord] using hA.on.map_with henc
   exact hon.isOraclePPT
@@ -518,7 +518,7 @@ theorem negligible_extractedRedemptionWordGame_of_wordOneMoreUnforgeable
     (hOneMore : WordOneMoreUnforgeable S N targets budget)
     (hbudget : ComputableInPolyTime (fun n => budget n + 1) encUnary encUnary)
     (hslot : ComputableInPolyTime (fun p : ℕ × List Bool => slotWord p.1 p.2)
-      (encPair encUnary encBits) encNat)
+      (encProd encUnary encBits) encNat)
     (hslotEq : ∀ n w, slotWord n w = (slot n ((dec n).decode w)).val)
     (A : WordRedemptionAdversary) (hA : IsOraclePPT (encRedemptionTokenList encBits) A) :
     Negligible (fun n => Game.succProbability (ProbComp.eval

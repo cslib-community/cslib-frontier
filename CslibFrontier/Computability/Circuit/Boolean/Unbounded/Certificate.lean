@@ -738,7 +738,7 @@ private theorem computableInPolyTime_smallDepths (d : ℕ)
     (growth := 2 * (d + 1) + 5) fun sd g => by
       have := smallDepthOp_le d g.1 (g.2.map (sd.getD · (d + 1)))
       simp only [encList_append, List.length_append, encList_cons, encList_nil, List.append_nil,
-        length_frame, encUnary_apply, List.length_replicate]
+        length_delimit, encUnary_apply, List.length_replicate]
       omega
 
 /-- **The certificate check is polynomial-time**, for a fixed depth bound `d` and inputs, gates,

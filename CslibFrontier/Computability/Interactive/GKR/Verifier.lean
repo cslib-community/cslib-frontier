@@ -485,7 +485,7 @@ private lemma challengeCount_pt {I : Type} {encI : I ↪ List Bool}
   have hrng : ComputableInPolyTime (fun ι => List.range (F.circuit ι).depth)
       encI (encList encUnary) := range.comp hd
   have hterm : ComputableInPolyTime (fun q : I × ℕ => 2 * (F.circuit q.1).width q.2 + 1)
-      (encPair encI encUnary) encUnary :=
+      (encProd encI encUnary) encUnary :=
     ((const 2).unary_mul' hw).unary_add' (const 1)
   exact hwd.unary_add' (unary_sum_pt.comp (mapWith hterm id' hrng))
 
@@ -499,7 +499,7 @@ private lemma layerCost_pt {I : Type} {encI : I ↪ List Bool}
   have hrng : ComputableInPolyTime (fun ι => List.range (F.circuit ι).depth)
       encI (encList encUnary) := range.comp hd
   have hterm : ComputableInPolyTime (fun q : I × ℕ => 5 * (F.circuit q.1).width q.2)
-      (encPair encI encUnary) encUnary :=
+      (encProd encI encUnary) encUnary :=
     (const 5).unary_mul' hw
   exact ((const 1).unary_add' hwd).unary_add' (unary_sum_pt.comp (mapWith hterm id' hrng))
 
@@ -537,7 +537,7 @@ private lemma lineMod_pt {γ : Type} {encIn : γ ↪ List Bool}
       (fun q : γ × ℕ =>
         ((y q.1).getD q.2 0 +
           t q.1 * subModNat (p q.1) ((w q.1).getD q.2 0) ((y q.1).getD q.2 0)) % p q.1)
-      (encPair encIn encUnary) encNat := by
+      (encProd encIn encUnary) encNat := by
     have hyj := listGetDWithInput (hy.comp (fst _ _)) (snd _ _) 0
     have hwj := listGetDWithInput (hw.comp (fst _ _)) (snd _ _) 0
     have hsub := computableInPolyTime_subModNat (hp.comp (fst _ _)) hwj hyj
@@ -576,26 +576,26 @@ private lemma evalTableMLEMod_pt {γ : Type} {encIn : γ ↪ List Bool}
       encIn (encList encUnary) :=
     range.comp hlen
   have hidxBits : ComputableInPolyTime (fun q : γ × ℕ => q.2.bits)
-      (encPair encIn encUnary) encBits :=
+      (encProd encIn encUnary) encBits :=
     natBits.comp (unary_to_binary.comp (snd encIn encUnary))
   have hcond : ComputableInPolyTime (fun q : γ × ℕ => decide (q.2.bits.length ≤ k q.1))
-      (encPair encIn encUnary) encBool :=
+      (encProd encIn encUnary) encBool :=
     unary_le.comp ((length_bits.comp hidxBits).prod (hk.comp (fst _ _)))
   have hw : ComputableInPolyTime (fun q : γ × ℕ => binaryWord (k q.1) q.2)
-      (encPair encIn encUnary) encBits := by
+      (encProd encIn encUnary) encBits := by
     unfold binaryWord
     have hpad := (bitsReplicate false).comp
       (unary_sub.comp ((hk.comp (fst _ _)).prod (length_bits.comp hidxBits)))
     have hrev := bitsReverse.comp hidxBits
     exact bitsAppend hpad hrev
   have hrngK : ComputableInPolyTime (fun q : γ × ℕ => List.range (k q.1))
-      (encPair encIn encUnary) (encList encUnary) :=
+      (encProd encIn encUnary) (encList encUnary) :=
     range.comp (hk.comp (fst _ _))
   have hlit : ComputableInPolyTime
       (fun u : (γ × ℕ) × ℕ =>
         litFactorNat (p u.1.1) ((binaryWord (k u.1.1) u.1.2).getD u.2 false)
           ((r u.1.1).getD u.2 0))
-      (encPair (encPair encIn encUnary) encUnary) encNat :=
+      (encProd (encProd encIn encUnary) encUnary) encNat :=
     computableInPolyTime_litFactorNat (hp.comp ((fst _ _).comp (fst _ _)))
       (bitsGetDWithInput (hw.comp (fst _ _)) (snd _ _) false)
       (listGetDWithInput (hr.comp ((fst _ _).comp (fst _ _))) (snd _ _) 0)
@@ -604,7 +604,7 @@ private lemma evalTableMLEMod_pt {γ : Type} {encIn : γ ↪ List Bool}
         ((List.range (k q.1)).map fun j =>
           litFactorNat (p q.1) ((binaryWord (k q.1) q.2).getD j false) ((r q.1).getD j 0)).prod %
             p q.1)
-      (encPair encIn encUnary) encNat :=
+      (encProd encIn encUnary) encNat :=
     binary_mod' (binary_prod.comp (mapWith hlit id' hrngK)) (hp.comp (fst _ _))
   have hterm : ComputableInPolyTime
       (fun q : γ × ℕ =>
@@ -614,7 +614,7 @@ private lemma evalTableMLEMod_pt {γ : Type} {encIn : γ ↪ List Bool}
               litFactorNat (p q.1) ((binaryWord (k q.1) q.2).getD j false)
                 ((r q.1).getD j 0)).prod % p q.1)) % p q.1
         else 0)
-      (encPair encIn encUnary) encNat :=
+      (encProd encIn encUnary) encNat :=
     ite_decide hcond
       (binary_mod'
         (binary_mul' (binary_mod' (listGetDWithInput (hvals.comp (fst _ _)) (snd _ _) 0)
@@ -778,7 +778,7 @@ private lemma uniform_width_polyBounded {I : Type} {encI : I ↪ List Bool}
   refine ⟨cW * (2 * cD + 5) ^ dW, dD * dW + dW, fun ι i hi => ?_⟩
   have hwi := hW (ι, i)
   have hid : i ≤ cD * ((encI ι).length + 1) ^ dD := hi.trans (hD ι)
-  have hpair : (encPair encI encUnary (ι, i)).length = 2 * (encI ι).length + 1 + i := by
+  have hpair : (encProd encI encUnary (ι, i)).length = 2 * (encI ι).length + 1 + i := by
     simp [encUnary_apply, List.length_replicate]
   rw [hpair] at hwi
   set n := (encI ι).length + 1
@@ -810,10 +810,10 @@ private lemma uniform_width_polyBounded {I : Type} {encI : I ↪ List Bool}
         Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hn1 hexp)
 
 private lemma sumcheckStep_ppt :
-    IsOraclePPTOn (encPair (encPair encNat encUnary) encWordState) encWordState
+    IsOraclePPTOn (encProd (encProd encNat encUnary) encWordState) encWordState
       (fun pair : (ℕ × ℕ) × WordState => sumcheckStep pair.1.1 pair.1.2 pair.2) := by
   unfold sumcheckStep
-  let encIn := encPair (encPair encNat encUnary) encWordState
+  let encIn := encProd (encProd encNat encUnary) encWordState
   have hp : ComputableInPolyTime (fun x : (ℕ × ℕ) × WordState => x.1.1) encIn encNat := by
     fun_prop
   have hcw : ComputableInPolyTime (fun x : (ℕ × ℕ) × WordState => x.1.2) encIn encUnary := by
@@ -824,15 +824,15 @@ private lemma sumcheckStep_ppt :
   have hAsk : IsOraclePPTOn encIn encBits
       (fun x => List.take (polyLimit x.1.1 2) <$> ProbOracleComp.query ((), [])) :=
     IsOraclePPTOn.query_take () (const []) (polyLimit_pt hp (const 2))
-  have hSample : IsOraclePPTOn (encPair encIn encBits) encNat
+  have hSample : IsOraclePPTOn (encProd encIn encBits) encNat
       (fun u => ProbOracleComp.sample (sampleModNat u.1.1.2 u.1.1.1)) :=
     (isPPTOn_sampleModNat (hcw.comp (fst _ _)) (hp.comp (fst _ _))).isOraclePPTOn
       (Operation := Unit)
-  have hSend : IsOraclePPTOn (encPair (encPair encIn encBits) encNat) encBits
+  have hSend : IsOraclePPTOn (encProd (encProd encIn encBits) encNat) encBits
       (fun u => List.take 0 <$> ProbOracleComp.query ((), encNat u.2)) :=
     IsOraclePPTOn.query_take ()
       ((of_eq (f := encNat) (encIn := encNat) (encOut := encBits) fun _ => rfl).comp
-        (snd (encPair encIn encBits) encNat))
+        (snd (encProd encIn encBits) encNat))
       (const 0)
   have hPost : ComputableInPolyTime
       (fun u : ((((ℕ × ℕ) × WordState) × List Bool) × ℕ) × List Bool =>
@@ -840,8 +840,8 @@ private lemma sumcheckStep_ppt :
         let raw := u.1.1.2
         let r := u.1.2
         x.2.advance x.1.1 (decodeResidues x.1.1 2 raw) r)
-      (encPair (encPair (encPair encIn encBits) encNat) encBits) encWordState := by
-    let encAll := encPair (encPair (encPair encIn encBits) encNat) encBits
+      (encProd (encProd (encProd encIn encBits) encNat) encBits) encWordState := by
+    let encAll := encProd (encProd (encProd encIn encBits) encNat) encBits
     have hx : ComputableInPolyTime (fun u => u.1.1.1) encAll encIn := by fun_prop
     have hp' := hp.comp hx
     have hsc' := hsc.comp hx
@@ -875,13 +875,13 @@ private lemma lineStepExec_post_pt {I : Type} {encI : I ↪ List Bool}
            point := lineMod p kIn y w t,
            value := evalCoeffListMod p t rs,
            ok := u.2.2.ok && lineOk } : LayerState))
-      (encPair (encPair (encPair
-        (encPair (encPair (encInstance I encI) encUnary) (encPair encLayerState encWordState))
+      (encProd (encProd (encProd
+        (encProd (encProd (encInstance I encI) encUnary) (encProd encLayerState encWordState))
         encBits) encNat) encBits)
       encLayerState := by
   let encIn :=
-    encPair (encPair (encInstance I encI) encUnary) (encPair encLayerState encWordState)
-  let encAll := encPair (encPair (encPair encIn encBits) encNat) encBits
+    encProd (encProd (encInstance I encI) encUnary) (encProd encLayerState encWordState)
+  let encAll := encProd (encProd (encProd encIn encBits) encNat) encBits
   have hu : ComputableInPolyTime
       (fun q : ((((Instance I × ℕ) × (LayerState × WordState)) × List Bool) × ℕ) × List Bool =>
         q.1.1.1) encAll encIn := by fun_prop
@@ -927,12 +927,12 @@ private lemma lineStepExec_post_pt {I : Type} {encI : I ↪ List Bool}
 private lemma lineStepExec_ppt {I : Type} {encI : I ↪ List Bool}
     (F : UniformGKRFamily I encI) :
     IsOraclePPTOn
-      (encPair (encPair (encInstance I encI) encUnary) (encPair encLayerState encWordState))
+      (encProd (encProd (encInstance I encI) encUnary) (encProd encLayerState encWordState))
       encLayerState
       (fun u => lineStepExec F u.1.1 u.1.2 u.2.1 u.2.2) := by
   unfold lineStepExec
   let encIn :=
-    encPair (encPair (encInstance I encI) encUnary) (encPair encLayerState encWordState)
+    encProd (encProd (encInstance I encI) encUnary) (encProd encLayerState encWordState)
   have hInst : ComputableInPolyTime (fun u : (Instance I × ℕ) × (LayerState × WordState) =>
       u.1.1) encIn (encInstance I encI) := by fun_prop
   have hcw : ComputableInPolyTime (fun u : (Instance I × ℕ) × (LayerState × WordState) =>
@@ -951,27 +951,27 @@ private lemma lineStepExec_ppt {I : Type} {encI : I ↪ List Bool}
         List.take (polyLimit u.1.1.modulus ((F.circuit u.1.1.index).width (u.2.1.remaining - 1)))
           <$> ProbOracleComp.query ((), [])) :=
     IsOraclePPTOn.query_take () (const []) (polyLimit_pt hP hkIn)
-  have hSample : IsOraclePPTOn (encPair encIn encBits) encNat
+  have hSample : IsOraclePPTOn (encProd encIn encBits) encNat
       (fun q => ProbOracleComp.sample (sampleModNat q.1.1.2 q.1.1.1.modulus)) :=
     (isPPTOn_sampleModNat (hcw.comp (fst _ _)) (hP.comp (fst _ _))).isOraclePPTOn
       (Operation := Unit)
-  have hSend : IsOraclePPTOn (encPair (encPair encIn encBits) encNat) encBits
+  have hSend : IsOraclePPTOn (encProd (encProd encIn encBits) encNat) encBits
       (fun q => List.take 0 <$> ProbOracleComp.query ((), encNat q.2)) :=
     IsOraclePPTOn.query_take ()
       ((of_eq (f := encNat) (encIn := encNat) (encOut := encBits) fun _ => rfl).comp
-        (snd (encPair encIn encBits) encNat))
+        (snd (encProd encIn encBits) encNat))
       (const 0)
   exact hAsk.bind_with (hSample.bind_with (hSend.bind_with
     ((lineStepExec_post_pt F).isOraclePPTOn (Operation := Unit))))
 
 private lemma layerExec_sumcheckLoop_ppt {I : Type} {encI : I ↪ List Bool}
     (F : UniformGKRFamily I encI) :
-    IsOraclePPTOn (encPair (encPair (encInstance I encI) encUnary) encLayerState) encWordState
+    IsOraclePPTOn (encProd (encProd (encInstance I encI) encUnary) encLayerState) encWordState
       (fun pair => OracleComp.iterate
         (2 * (F.circuit pair.1.1.index).width (pair.2.remaining - 1))
         (sumcheckStep pair.1.1.modulus pair.1.2)
         ⟨[], pair.2.value, pair.2.ok⟩) := by
-  let encOuter := encPair (encPair (encInstance I encI) encUnary) encLayerState
+  let encOuter := encProd (encProd (encInstance I encI) encUnary) encLayerState
   have hInst : ComputableInPolyTime (fun p : (Instance I × ℕ) × LayerState => p.1.1)
       encOuter (encInstance I encI) := by fun_prop
   have hcw : ComputableInPolyTime (fun p : (Instance I × ℕ) × LayerState => p.1.2)
@@ -994,13 +994,13 @@ private lemma layerExec_sumcheckLoop_ppt {I : Type} {encI : I ↪ List Bool}
       encOuter encWordState :=
     encWordState_mk_polyTime (const []) (encLayerState_value_polyTime hSt)
       (encLayerState_ok_polyTime hSt)
-  have hStep' : IsOraclePPTOn (encPair encOuter encWordState) encWordState
+  have hStep' : IsOraclePPTOn (encProd encOuter encWordState) encWordState
       (fun q => sumcheckStep q.1.1.1.modulus q.1.1.2 q.2) := by
     have hPre : ComputableInPolyTime
         (fun q : ((Instance I × ℕ) × LayerState) × WordState =>
           ((q.1.1.1.modulus, q.1.1.2), q.2))
-        (encPair encOuter encWordState)
-        (encPair (encPair encNat encUnary) encWordState) := by
+        (encProd encOuter encWordState)
+        (encProd (encProd encNat encUnary) encWordState) := by
       have hp := encInstance_modulus_polyTime I encI (hInst.comp (fst encOuter encWordState))
       have hc := hcw.comp (fst encOuter encWordState)
       exact (hp.prod hc).prod (snd encOuter encWordState)
@@ -1036,18 +1036,18 @@ private lemma layerExec_sumcheckLoop_ppt {I : Type} {encI : I ↪ List Bool}
       · exact (evalCoeffListMod_size_le).trans (by omega))
     hSize
     (fun p j sc hj hsc => by
-      have hOuterLen : (encPair (encInstance I encI) encUnary p.1).length ≤
+      have hOuterLen : (encProd (encInstance I encI) encUnary p.1).length ≤
           (encOuter p).length :=
-        length_le_encPair_left _ _ p
+        length_le_encProd_left _ _ p
       have hInstLen : (encInstance I encI p.1.1).length ≤ (encOuter p).length :=
-        (length_le_encPair_left _ _ p.1).trans hOuterLen
+        (length_le_encProd_left _ _ p.1).trans hOuterLen
       have hcwLen : p.1.2 ≤ (encOuter p).length := by
-        refine le_trans ?_ ((length_le_encPair_right _ _ p.1).trans hOuterLen)
+        refine le_trans ?_ ((length_le_encProd_right _ _ p.1).trans hOuterLen)
         simp [encUnary_apply]
       have hModLen : (encNat p.1.1.modulus).length ≤ (encOuter p).length :=
         (encInstance_modulus_length_le I encI p.1.1).trans hInstLen
       have hStLen : (encLayerState p.2).length ≤ (encOuter p).length :=
-        length_le_encPair_right _ _ p
+        length_le_encProd_right _ _ p
       have hchLen := length_encNatList_of_forall_size hsc.2.1
       have hj' : j ≤ 2 * (cK * ((encOuter p).length + 1) ^ dK) :=
         hj.trans (Nat.mul_le_mul_left 2 (hK p))
@@ -1061,22 +1061,22 @@ private lemma layerExec_sumcheckLoop_ppt {I : Type} {encI : I ↪ List Bool}
 
 private lemma layerExec_ppt {I : Type} {encI : I ↪ List Bool}
     (F : UniformGKRFamily I encI) :
-    IsOraclePPTOn (encPair (encPair (encInstance I encI) encUnary) encLayerState) encLayerState
+    IsOraclePPTOn (encProd (encProd (encInstance I encI) encUnary) encLayerState) encLayerState
       (fun pair => layerExec F pair.1.1 pair.1.2 pair.2) := by
-  let encOuter := encPair (encPair (encInstance I encI) encUnary) encLayerState
+  let encOuter := encProd (encProd (encInstance I encI) encUnary) encLayerState
   have h1 : ComputableInPolyTime (fun q : ((Instance I × ℕ) × LayerState) × WordState =>
-      q.1.1) (encPair encOuter encWordState) (encPair (encInstance I encI) encUnary) :=
-    (fst (encPair (encInstance I encI) encUnary) encLayerState).comp
+      q.1.1) (encProd encOuter encWordState) (encProd (encInstance I encI) encUnary) :=
+    (fst (encProd (encInstance I encI) encUnary) encLayerState).comp
       (fst encOuter encWordState)
   have h2 : ComputableInPolyTime (fun q : ((Instance I × ℕ) × LayerState) × WordState =>
-      q.1.2) (encPair encOuter encWordState) encLayerState :=
-    (snd (encPair (encInstance I encI) encUnary) encLayerState).comp
+      q.1.2) (encProd encOuter encWordState) encLayerState :=
+    (snd (encProd (encInstance I encI) encUnary) encLayerState).comp
       (fst encOuter encWordState)
   have h3 : ComputableInPolyTime (fun q : ((Instance I × ℕ) × LayerState) × WordState =>
-      q.2) (encPair encOuter encWordState) encWordState :=
+      q.2) (encProd encOuter encWordState) encWordState :=
     snd encOuter encWordState
   have hLinePre := h1.prod (h2.prod h3)
-  have hLine : IsOraclePPTOn (encPair encOuter encWordState) encLayerState
+  have hLine : IsOraclePPTOn (encProd encOuter encWordState) encLayerState
       (fun q => lineStepExec F q.1.1.1 q.1.1.2 q.1.2 q.2) := by
     refine ((lineStepExec_ppt F).preprocess hLinePre).congr fun q State oracle s =>
       congrArg (fun p => ProbOracleComp.runWith oracle p s) ?_
@@ -1089,7 +1089,7 @@ private lemma layerExec_ppt {I : Type} {encI : I ↪ List Bool}
 
 private lemma verifier_layerLoop_ppt {I : Type} {encI : I ↪ List Bool}
     (F : UniformGKRFamily I encI) :
-    IsOraclePPTOn (encPair (encPair (encInstance I encI) encNatList) encBits) encLayerState
+    IsOraclePPTOn (encProd (encProd (encInstance I encI) encNatList) encBits) encLayerState
       (fun p =>
         OracleComp.iterate (F.circuit p.1.1.index).depth
           (layerExec F p.1.1
@@ -1100,7 +1100,7 @@ private lemma verifier_layerLoop_ppt {I : Type} {encI : I ↪ List Bool}
                ((F.circuit p.1.1.index).width (F.circuit p.1.1.index).depth)
                p.1.1.claimedOutput p.1.2,
              ok := true } : LayerState)) := by
-  let encA := encPair (encPair (encInstance I encI) encNatList) encBits
+  let encA := encProd (encProd (encInstance I encI) encNatList) encBits
   have h1 : ComputableInPolyTime (fun p : (Instance I × List ℕ) × List Bool => p.1.1)
       encA (encInstance I encI) :=
     (fst (encInstance I encI) encNatList).comp (fst _ encBits)
@@ -1124,7 +1124,7 @@ private lemma verifier_layerLoop_ppt {I : Type} {encI : I ↪ List Bool}
            ok := true } : LayerState))
       encA encLayerState :=
     encLayerState_mk_polyTime hd hr hval (const true)
-  have hStep : IsOraclePPTOn (encPair encA encLayerState) encLayerState
+  have hStep : IsOraclePPTOn (encProd encA encLayerState) encLayerState
       (fun q => layerExec F q.1.1.1 (coinBits q.1.1.1.modulus
         (challengeCount (F.circuit q.1.1.1.index))) q.2) :=
     (layerExec_ppt F).preprocess
@@ -1154,12 +1154,12 @@ private lemma verifier_layerLoop_ppt {I : Type} {encI : I ↪ List Bool}
       a.1.2.length ≤ (encA a).length ∧
       (∀ v ∈ a.1.2, (encNat v).length ≤ (encA a).length) := by
     intro a
-    have hPair : (encPair (encInstance I encI) encNatList a.1).length ≤ (encA a).length :=
-      length_le_encPair_left _ _ a
+    have hPair : (encProd (encInstance I encI) encNatList a.1).length ≤ (encA a).length :=
+      length_le_encProd_left _ _ a
     have hInst : (encInstance I encI a.1.1).length ≤ (encA a).length :=
-      (length_le_encPair_left _ _ a.1).trans hPair
+      (length_le_encProd_left _ _ a.1).trans hPair
     have hList : (encNatList a.1.2).length ≤ (encA a).length :=
-      (length_le_encPair_right _ _ a.1).trans hPair
+      (length_le_encProd_right _ _ a.1).trans hPair
     refine ⟨(encInstance_index_length_le I encI a.1.1).trans hInst,
       (encInstance_modulus_length_le I encI a.1.1).trans hInst,
       (length_le_length_encList encNat a.1.2).trans hList, fun v hv => ?_⟩
@@ -1251,20 +1251,20 @@ theorem UniformGKRFamily.isOraclePPTOn_verifier {I : Type} {encI : I ↪ List Bo
           (sampleModNat (coinBits inst.modulus (challengeCount (F.circuit inst.index)))
             inst.modulus))) :=
     ((isPPTOn_sampleModNat hcw hP).replicate hkOut).isOraclePPTOn (Operation := Unit)
-  have hSend : IsOraclePPTOn (encPair (encInstance I encI) encNatList) encBits
+  have hSend : IsOraclePPTOn (encProd (encInstance I encI) encNatList) encBits
       (fun p => List.take 0 <$> ProbOracleComp.query ((), encNatList p.2)) :=
     IsOraclePPTOn.query_take ()
       ((of_eq (f := encNatList) (encIn := encNatList) (encOut := encBits) fun _ => rfl).comp
         (snd (encInstance I encI) encNatList))
       (const 0)
-  let encA := encPair (encPair (encInstance I encI) encNatList) encBits
+  let encA := encProd (encProd (encInstance I encI) encNatList) encBits
   have hFinal : ComputableInPolyTime
       (fun p : ((Instance I × List ℕ) × List Bool) × LayerState =>
         p.2.ok && decide
           (evalTableMLEMod p.1.1.1.modulus ((F.circuit p.1.1.1.index).width 0)
             p.1.1.1.input p.2.point = p.2.value % p.1.1.1.modulus))
-      (encPair encA encLayerState) encBool := by
-    let encB := encPair encA encLayerState
+      (encProd encA encLayerState) encBool := by
+    let encB := encProd encA encLayerState
     have hpa : ComputableInPolyTime (fun p : ((Instance I × List ℕ) × List Bool) × LayerState =>
         p.1.1.1) encB (encInstance I encI) :=
       (fst (encInstance I encI) encNatList).comp ((fst _ encBits).comp (fst encA encLayerState))
@@ -1274,7 +1274,7 @@ theorem UniformGKRFamily.isOraclePPTOn_verifier {I : Type} {encI : I ↪ List Bo
       (encLayerState_point_polyTime hpst)
     have hvalMod := binary_mod' (encLayerState_value_polyTime hpst) (hP.comp hpa)
     exact (encLayerState_ok_polyTime hpst).bool_and' (decide_eq' hmle hvalMod)
-  have hTail : IsOraclePPTOn (encPair (encInstance I encI) encNatList) encBool
+  have hTail : IsOraclePPTOn (encProd (encInstance I encI) encNatList) encBool
       (fun a : Instance I × List ℕ => do
         let _ ← List.take 0 <$> ProbOracleComp.query ((), encNatList a.2)
         let init : LayerState :=

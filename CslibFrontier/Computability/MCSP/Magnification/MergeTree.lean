@@ -178,7 +178,7 @@ theorem length_encQuery (q : Query) :
     (encQuery q).length =
       2 * (q.arity + q.size + q.subcube.length + q.levels + q.bitField.length) + 8 +
         q.payload.length := by
-  simp only [encQuery_apply, encQueryFields, length_encPair, encUnary_apply,
+  simp only [encQuery_apply, encQueryFields, length_encProd, encUnary_apply,
     List.length_replicate, encBits_apply, encBool_apply, List.length_singleton]
   ring
 

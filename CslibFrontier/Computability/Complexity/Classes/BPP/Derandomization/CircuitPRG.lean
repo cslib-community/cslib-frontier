@@ -244,7 +244,7 @@ theorem exists_complexity_verifierTest_le (p : Polynomial ℕ) {V : α × List B
   have hBpoly : PolynomiallyBounded fun N => p.eval N + Tc N + 2 := by fun_prop
   obtain ⟨c, a, hB⟩ := polynomiallyBounded_iff_le.1 hBpoly
   refine ⟨c, a, fun x => ⟨by have := hB (enc x).length; omega, fun L hL => ?_⟩⟩
-  have h := length_frame (enc x) ▸ complexity_le_of_append_take L' (frame (enc x)) hL
+  have h := length_delimit (enc x) ▸ complexity_le_of_append_take L' (delimit (enc x)) hL
     (f := fun y : BitString L => V (x, (List.ofFn y).take (p.eval (enc x).length))) fun y => by
       rw [hVL', encPair_apply, encBits_apply]
   have := hB (enc x).length

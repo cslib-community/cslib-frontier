@@ -141,7 +141,7 @@ private theorem finish_support (caller request coins : List Bool)
   rw [samplePre, BitString.eval_sampleList] at hcoins
   have hcoinsLength := BitString.length_of_mem_support_uniformList hcoins
   simp only [finish, replyBound, encLog, encMemoCache, encList_cons, List.length_append,
-    length_frame, length_encPair, encBits_apply, logGrowth]
+    length_delimit, length_encPair, encBits_apply, logGrowth]
   constructor
   · trivial
   constructor <;> lia

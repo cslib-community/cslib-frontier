@@ -53,8 +53,8 @@ variable {Value : Type u}
 /-- Retained standard-list tail, dropping exactly the first framed occurrence when present. -/
 @[expose] def listTailCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler List.tail (encList encValue) (encList encValue) :=
-  (dropFrameDecoder.ofInputEq (fun list => encList encValue list) fun _ => rfl).ofOutputEq
-    fun list => by cases list <;> simp [dropFrame, encList_cons, dropFrame_frame_append]
+  (dropDelimitedDecoder.ofInputEq (fun list => encList encValue list) fun _ => rfl).ofOutputEq
+    fun list => by cases list <;> simp [encList_cons, dropDelimited_delimit_append]
 
 /-- Retained standard-list constructor, framing the new head and appending the encoded tail. -/
 @[expose] def listConsCompiler (encValue : Value ↪ List Bool) :
@@ -351,7 +351,7 @@ variable {Input : Type u} {Output : Type v} {mapValue : Input → Output}
     (encOutput : Output ↪ List Bool)
     (compiler : NativeCompiler mapValue encInput encOutput) :
     NativeCompiler (fun input : Unit × Input => mapValue input.2)
-      (encPair encUnit encInput) (encFramed encOutput) :=
+      (encPair encUnit encInput) (encDelimited encOutput) :=
   (framedValue encOutput).comp (compiler.comp (second encUnit encInput))
 
 /-- List-map finalization emits no additional bits. -/
@@ -398,7 +398,7 @@ variable {Input : Type u} {Output : Type v} {mapValue : Input → Output}
     induction input.2 with
     | nil => rfl
     | cons element list ih =>
-        simpa [streamEmit, encFramed_apply, encList_cons] using ih
+        simpa [streamEmit, encDelimited_apply, encList_cons] using ih
   · intro input j hj
     exact Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp only [hj, dite_true]; rfl)
   · intro input j hj
@@ -459,7 +459,7 @@ variable {Left : Type u} {Right : Type v} {Zipped : Type w}
     (compiler : NativeCompiler zipValue (encPair encLeft encRight) encZipped) :
     NativeCompiler
       (fun input : List Right × Left => zipValue (input.2, input.1.headD default))
-      (encPair (encList encRight) encLeft) (encFramed encZipped) := by
+      (encPair (encList encRight) encLeft) (encDelimited encZipped) := by
   let rights := first (encList encRight) encLeft
   let left := second (encList encRight) encLeft
   let right := (listHeadD default encRight).comp rights
@@ -519,7 +519,7 @@ variable {Left : Type u} {Right : Type v} {Zipped : Type w}
     | nil => rfl
     | cons left lefts ih =>
         cases rights <;>
-          simp [streamEmit, listZipWithLeft, encFramed_apply, encList_cons, ih]
+          simp [streamEmit, listZipWithLeft, encDelimited_apply, encList_cons, ih]
   · intro input j hj
     exact Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp only [hj, dite_true]; rfl)
   · intro input j hj
@@ -561,20 +561,20 @@ abbrev ListReplaceState (Value : Type u) := ℕ × (Bool × Value)
 /-- Once replacement is complete, the stream emits each remaining element unchanged. -/
 theorem streamEmit_listReplace_done (encValue : Value ↪ List Bool)
     (remaining : ℕ) (replacement : Value) (list : List Value) :
-    streamEmit listReplaceNext (fun input => frame (encValue (listReplaceEmit input)))
+    streamEmit listReplaceNext (fun input => delimit (encValue (listReplaceEmit input)))
       (remaining, true, replacement) list = encList encValue list := by
   induction list with
   | nil => rfl
   | cons element list ih =>
       rw [streamEmit]
-      change frame (encValue element) ++
+      change delimit (encValue element) ++
           streamEmit listReplaceNext _ (remaining, true, replacement) list = _
       rw [ih, encList_cons]
 
 /-- The replacement stream agrees with `List.modify`; an out-of-range index changes nothing. -/
 theorem streamEmit_listReplace (encValue : Value ↪ List Bool) (replacement : Value) :
     ∀ (index : ℕ) (list : List Value),
-      streamEmit listReplaceNext (fun input => frame (encValue (listReplaceEmit input)))
+      streamEmit listReplaceNext (fun input => delimit (encValue (listReplaceEmit input)))
           (index, false, replacement) list =
         encList encValue (list.modify index fun _ => replacement) := by
   intro index list
@@ -584,13 +584,13 @@ theorem streamEmit_listReplace (encValue : Value ↪ List Bool) (replacement : V
       cases index with
       | zero =>
           rw [streamEmit]
-          change frame (encValue replacement) ++
+          change delimit (encValue replacement) ++
               streamEmit listReplaceNext _ (0, true, replacement) list =
             encList encValue (replacement :: list)
           rw [streamEmit_listReplace_done, encList_cons]
       | succ index =>
           rw [streamEmit]
-          change frame (encValue element) ++
+          change delimit (encValue element) ++
               streamEmit listReplaceNext _ (index, false, replacement) list =
             encList encValue (element :: list.modify index fun _ => replacement)
           rw [ih index, encList_cons]
@@ -681,12 +681,12 @@ theorem streamEmit_listReplace (encValue : Value ↪ List Bool) (replacement : V
     cases done with
     | false =>
         change encList encValue (list.modify index fun _ => replacement) =
-          streamEmit listReplaceNext (fun input => frame (encValue (listReplaceEmit input)))
+          streamEmit listReplaceNext (fun input => delimit (encValue (listReplaceEmit input)))
             (index, false, replacement) list ++ []
         rw [streamEmit_listReplace, List.append_nil]
     | true =>
         change encList encValue list =
-          streamEmit listReplaceNext (fun input => frame (encValue (listReplaceEmit input)))
+          streamEmit listReplaceNext (fun input => delimit (encValue (listReplaceEmit input)))
             (index, true, replacement) list ++ []
         rw [streamEmit_listReplace_done, List.append_nil]
   · intro input j hj

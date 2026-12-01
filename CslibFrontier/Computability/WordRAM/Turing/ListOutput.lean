@@ -139,7 +139,7 @@ theorem iterate_readRound (j fill : ℕ) (memory : SparseMemory ℕ ℕ) (addres
 
 /-- The encoding of the reading loop state. -/
 abbrev readLoopEncoding : ((ℕ × SparseMemory ℕ ℕ) × (ℕ × List ℕ)) ↪ List Bool :=
-  encPair (encPair encNat (SparseMemory.encoding encNat encNat)) (encPair encNat (encList encNat))
+  encProd (encProd encNat (SparseMemory.encoding encNat encNat)) (encProd encNat (encList encNat))
 
 /-- One reading round is cubic, with linear output: one sparse-memory scan and linear copying. -/
 theorem readRound_degree : ComputableInDegree readRound readLoopEncoding readLoopEncoding 3 1 := by

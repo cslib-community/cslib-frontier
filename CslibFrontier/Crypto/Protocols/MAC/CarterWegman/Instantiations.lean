@@ -330,7 +330,7 @@ noncomputable def linearHashNonceMAC (msgLen : ℕ → ℕ)
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     (hfamily : ComputableInPolyTime
       (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) : NonceMACScheme :=
+      (encProd encBits encBits) encBits) : NonceMACScheme :=
   carterWegmanNonceMAC msgLen (fun n => BitString.sampleList (n * msgLen n))
     BitString.LinearHash.wordHash family hmsgLen (isPPTOn_linearHashSeed hmsgLen)
     computableInPolyTime_linearHashWordHash hfamily
@@ -345,7 +345,7 @@ theorem sufCmaGame_linearHashNonceMAC_toReal_le
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     (hfamily : ComputableInPolyTime
       (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (n : ℕ) (adversary : NonceMACForger) :
     (ProbComp.eval
       ((linearHashNonceMAC msgLen family hmsgLen hfamily).sufCmaGame adversary n) true).toReal ≤
@@ -400,11 +400,10 @@ theorem _root_.Cslib.Crypto.PseudorandomFunction.eufCma_linearHashNonceMAC
     (linearHashNonceMAC msgLen family hmsgLen hprf.polyTime).EUFCMA :=
   (hprf.sufCma_linearHashNonceMAC hmsgLen).eufCma
 
-/-- Asymptotic counter SUF-CMA security of `linearHashNonceMAC`, after [BonehShoup2023], Section 7.5
-and the remark after Theorem 7.10 (p. 274), a step and not a cited result: the Boolean-matrix
-linear hash instance of `PseudorandomFunction.counterSufCma_carterWegmanNonceMAC_of_statisticalDUF`,
-whose only assumption is that `family` is a `PseudorandomFunction`; the hash is a statistical DUF,
-as `PseudorandomFunction.sufCma_linearHashNonceMAC` explains. -/
+/-- Counter SUF-CMA for `linearHashNonceMAC` follows from its SUF-CMA security and the
+generic counter-nonce reduction. The hash is a statistical DUF, as
+`PseudorandomFunction.sufCma_linearHashNonceMAC` explains. See the remark after
+[BonehShoup2023], Theorem 7.10 (p. 274). -/
 theorem _root_.Cslib.Crypto.PseudorandomFunction.counterSufCma_linearHashNonceMAC
     {msgLen : ℕ → ℕ} {family : List Bool → List Bool → List Bool}
     (hprf : PseudorandomFunction family)
@@ -420,7 +419,7 @@ noncomputable def linearHashRandomMAC (msgLen : ℕ → ℕ)
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     (hfamily : ComputableInPolyTime
       (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) : MACScheme :=
+      (encProd encBits encBits) encBits) : MACScheme :=
   carterWegmanRandomMAC msgLen (fun n => BitString.sampleList (n * msgLen n))
     BitString.LinearHash.wordHash family hmsgLen (isPPTOn_linearHashSeed hmsgLen)
     computableInPolyTime_linearHashWordHash hfamily
@@ -436,7 +435,7 @@ theorem sufCmaGame_linearHashRandomMAC_toReal_le
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     (hfamily : ComputableInPolyTime
       (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     {n Q : ℕ} {adversary : Forger} (hq : (adversary n []).IsQueryBounded Q) :
     (ProbComp.eval
       ((linearHashRandomMAC msgLen family hmsgLen hfamily).sufCmaGame adversary n) true).toReal ≤

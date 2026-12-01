@@ -118,8 +118,8 @@ theorem exists_framedGuess_machine (enc : α ↪ List Bool) (p : Polynomial ℕ)
           ((BitString.enumList (p.eval (enc a).length)).map
             (fun word => encPair enc encBits (a, word))) := by
   obtain ⟨ks, State, hfinite, source, sourceClock, hnon, hs⟩ := exists_guess_machine enc p
-  have hframe : ComputableInPolyTime (fun a => frame (enc a)) enc encBits :=
-    (ComputableInDegree.of_frame (f := fun a => frame (enc a))
+  have hframe : ComputableInPolyTime (fun a => delimit (enc a)) enc encBits :=
+    (ComputableInDegree.of_delimit (f := fun a => delimit (enc a))
       (encIn := enc) (encMid := encBits) fun _ => rfl).computableInPolyTime
   obtain ⟨c, d, ki, InitState, hfinite', initializer, hi⟩ :=
     Turing.MultiTapeTM.Internal.NormalForm.polyTime hframe
@@ -131,7 +131,7 @@ theorem exists_framedGuess_machine (enc : α ↪ List Bool) (p : Polynomial ℕ)
   refine ⟨_, _, inferInstance, compiled, prepareClock + sourceClock,
     (nonblocking_ofDeterministic prepare).seq hnonrunner, fun a => ?_⟩
   have hprep : prepare.runFrom (prepare.initCfg (enc a)) (prepareClock.eval (enc a).length) =
-      wordsCfg (enc a) none (fun _ => []) (frame (enc a)) := by
+      wordsCfg (enc a) none (fun _ => []) (delimit (enc a)) := by
     simpa only [prepareClock, eval_mul, eval_C, eval_pow, eval_add, eval_X, eval_one,
       encBits_apply] using
       ((hi a).extendTapes (Fin.castAddEmb ks)).runFrom_initCfg_eq
@@ -141,19 +141,21 @@ theorem exists_framedGuess_machine (enc : α ↪ List Bool) (p : Polynomial ℕ)
     exact HaltsWithin.embed hnon _ (source.initialConfig (enc a)) _ _ _ (hs a).1
   constructor
   · simpa only [eval_add] using haltsWithin_seq_prependOutput prepare runner hnonrunner
-      (enc a) (frame (enc a)) _ _ hprep hrunner
+      (enc a) (delimit (enc a)) _ _ hprep hrunner
   · simp only [eval_add]
-    rw [runList_seq_prependOutput prepare runner (enc a) (frame (enc a))
+    rw [runList_seq_prependOutput prepare runner (enc a) (delimit (enc a))
       _ _ hprep hrunner, List.map_map]
     change ((runList runner (sourceClock.eval (enc a).length)
-      (runner.initialConfig (enc a)).tapes).map (fun final => frame (enc a) ++ final.output)).Perm _
+      (runner.initialConfig (enc a)).tapes).map
+        (fun final => delimit (enc a) ++ final.output)).Perm _
     rw [initialConfig_extendTapes, runList_embed]
     dsimp only [Config.emptyOracleEquiv]
     rw [List.map_map]
     change ((source.runList (sourceClock.eval (enc a).length)
-      (source.initialConfig (enc a)).tapes).map (fun final => frame (enc a) ++ final.output)).Perm _
+      (source.initialConfig (enc a)).tapes).map
+        (fun final => delimit (enc a) ++ final.output)).Perm _
     simpa only [List.map_map, Function.comp_def, encPair_apply, encBits_apply] using
-      ((hs a).2).map (frame (enc a) ++ ·)
+      ((hs a).2).map (delimit (enc a) ++ ·)
 
 /-- Run the native verifier once for each witness. Equal Boolean outcomes retain separate List
 occurrences; all branches halt at one polynomial clock in the original encoded input length. -/

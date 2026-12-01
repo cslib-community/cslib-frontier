@@ -53,7 +53,7 @@ namespace Turing.MultiTapeTM.Universal
 
 /-- Build the self-delimiting encoded description `program` into the input of `controller`. -/
 @[expose] def specialize (controller program : Desc) : Desc :=
-  hardwire controller (frame (eDesc program))
+  hardwire controller (delimit (eDesc program))
 
 /-- A concrete upper bound on the unary `eDesc` length of a specialized description. -/
 @[expose] def specializeSize (controller program : Desc) : ℕ :=
@@ -72,24 +72,24 @@ theorem descLen_specialize_le (controller program : Desc) :
   calc
     descLen (specialize controller program) ≤
         2500 * (encPair eDesc encBits
-          (controller, frame (eDesc program))).length ^ 2 :=
-      Hardwire.descLen_hardwire_le controller (frame (eDesc program))
+          (controller, delimit (eDesc program))).length ^ 2 :=
+      Hardwire.descLen_hardwire_le controller (delimit (eDesc program))
     _ = specializeSize controller program := by
-      simp only [length_encPair, descLen, encBits_apply, length_frame, specializeSize]
+      simp only [length_encPair, descLen, encBits_apply, length_delimit, specializeSize]
       ring
 
 /-- The specialized controller computes exactly what the controller computes after its framed
 program description and the residual input have been concatenated. -/
 theorem Desc.computes_specialize (controller program : Desc) (x : List Bool) (o : List ℕ) :
     (specialize controller program).Computes (x.map eBit) o ↔
-      controller.Computes ((frame (eDesc program) ++ x).map eBit) o := by
-  exact Desc.computes_hardwire controller (frame (eDesc program)) x o
+      controller.Computes ((delimit (eDesc program) ++ x).map eBit) o := by
+  exact Desc.computes_hardwire controller (delimit (eDesc program)) x o
 
 /-- Specialization preserves halting with the framed program description prepended. -/
 theorem Desc.halts_specialize (controller program : Desc) (x : List Bool) :
     (specialize controller program).Halts (x.map eBit) ↔
-      controller.Halts ((frame (eDesc program) ++ x).map eBit) := by
-  exact Desc.halts_hardwire controller (frame (eDesc program)) x
+      controller.Halts ((delimit (eDesc program) ++ x).map eBit) := by
+  exact Desc.halts_hardwire controller (delimit (eDesc program)) x
 
 /-- The complete online clock map: preparation costs `specializePrepareSteps program x`, then each
 controller step costs exactly one specialized-description step. The right side retains the
@@ -99,27 +99,27 @@ theorem iterate_specialize (controller program : Desc) (x : List Bool) (t : ℕ)
         specializePrepareSteps program x + t]
       (init (specialize controller program), []) =
         (Redirect.redirectCfg (fun q => 2 * q + 1) (x.length + 1) 0 []
-          ((frame (eDesc program) ++ x).map eBit) [] []
-          (((stepOut controller ((frame (eDesc program) ++ x).map eBit))^[t]
+          ((delimit (eDesc program) ++ x).map eBit) [] []
+          (((stepOut controller ((delimit (eDesc program) ++ x).map eBit))^[t]
             (init controller, [])).1),
-          ((stepOut controller ((frame (eDesc program) ++ x).map eBit))^[t]
+          ((stepOut controller ((delimit (eDesc program) ++ x).map eBit))^[t]
             (init controller, [])).2) := by
   change
-    (stepOut (hardwire controller (frame (eDesc program))) (x.map eBit))^[
+    (stepOut (hardwire controller (delimit (eDesc program))) (x.map eBit))^[
         specializePrepareSteps program x + t]
-      (init (hardwire controller (frame (eDesc program))), []) = _
+      (init (hardwire controller (delimit (eDesc program))), []) = _
   rw [show specializePrepareSteps program x =
-      2 * ((frame (eDesc program)).length + x.length) + 4 by
-    simp only [specializePrepareSteps, descLen, length_frame]
+      2 * ((delimit (eDesc program)).length + x.length) + 4 by
+    simp only [specializePrepareSteps, descLen, length_delimit]
     omega]
-  exact Hardwire.iterate_hardwire controller (frame (eDesc program)) x t
+  exact Hardwire.iterate_hardwire controller (delimit (eDesc program)) x t
 
 /-- Executing the specialized description for its preparation clock plus `t` steps returns exactly
 the controller's `t`-step result on the embedded program and residual input. -/
 theorem simulate_specialize (controller program : Desc) (x : List Bool) (t : ℕ) :
     simulate (specialize controller program) (x.map eBit)
         (specializePrepareSteps program x + t) =
-      simulate controller ((frame (eDesc program) ++ x).map eBit) t := by
+      simulate controller ((delimit (eDesc program) ++ x).map eBit) t := by
   rw [simulate, simulate, iterate_specialize]
   simp [Redirect.redirectCfg]
 
@@ -127,7 +127,7 @@ theorem simulate_specialize (controller program : Desc) (x : List Bool) (t : ℕ
 theorem universal_specialize (controller program : Desc) (x : List Bool) (t : ℕ) :
     universal (specialize controller program, x.map eBit,
         specializePrepareSteps program x + t) =
-      universal (controller, (frame (eDesc program) ++ x).map eBit, t) := by
+      universal (controller, (delimit (eDesc program) ++ x).map eBit, t) := by
   exact simulate_specialize controller program x t
 
 /-- A concrete upper bound on the unary encoding length of the universal-interpreter request for
@@ -197,6 +197,6 @@ theorem computableInPolyTime_specialize :
   unfold specialize
   exact computableInPolyTime_hardwire.comp
     ((ComputableInPolyTime.fst eDesc eDesc).prod
-      (ComputableInPolyTime.frame.comp (ComputableInPolyTime.snd eDesc eDesc).encoding_comp))
+      (ComputableInPolyTime.delimit.comp (ComputableInPolyTime.snd eDesc eDesc).encoding_comp))
 
 end Turing.MultiTapeTM.Universal

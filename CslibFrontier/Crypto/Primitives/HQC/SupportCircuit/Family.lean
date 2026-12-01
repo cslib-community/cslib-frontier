@@ -152,14 +152,14 @@ move its output block to the measured prefix. -/
 auxiliary input. No deterministic input bit is used as a fair sampler seed. -/
 private theorem classicalRun_clearInput {s width : ℕ} (hwidth : 2 * s + 1 ≤ width) :
     classicalRun (flipCodes (List.range (2 * s)))
-      (inputState width (encPair encUnary encBits (s, []))) = inputState width [] := by
+      (inputState width (encProd encUnary encBits (s, []))) = inputState width [] := by
   apply funext_readBit
   intro c
   rw [readBit_classicalRun_flipCodes List.nodup_range
       (fun j hj => Nat.lt_of_lt_of_le (List.mem_range.mp hj) (by omega)),
     readBit_inputState (by simp [encUnary_apply]; omega), readBit_inputState (Nat.zero_le width)]
-  simp only [encPair_apply, encUnary_apply, encBits_apply, List.append_nil,
-    frame_replicate_true]
+  simp only [encProd_apply, encUnary_apply, encBits_apply, List.append_nil,
+    delimit_replicate_true]
   by_cases hc : c ≤ 2 * s
   · rw [List.getD_replicate_true_append_false_of_le [] hc]
     by_cases hlt : c < 2 * s <;> simp [hlt]
@@ -168,7 +168,7 @@ private theorem classicalRun_clearInput {s width : ℕ} (hwidth : 2 * s + 1 ≤ 
 
 private theorem run_gateCodes (s : ℕ) :
     Circuit.run (Circuit.ofCodes (S.activeWidth s) (S.gateCodes s))
-        (inputState (S.activeWidth s) (encPair encUnary encBits (s, []))) =
+        (inputState (S.activeWidth s) (encProd encUnary encBits (s, []))) =
       Circuit.eval (Circuit.ofCodes (S.activeWidth s)
           (prefixSwapCodes
             (samplerOutputStart (S.seedBits s) (S.circuit s).code)
@@ -189,7 +189,7 @@ Boolean sampler law. Input clearing and output-prefix movement add no approximat
 theorem measureOut_gateCodes (s : ℕ) :
     measureOut
         (Circuit.run (Circuit.ofCodes (S.activeWidth s) (S.gateCodes s))
-          (inputState (S.activeWidth s) (encPair encUnary encBits (s, []))))
+          (inputState (S.activeWidth s) (encProd encUnary encBits (s, []))))
         (Circuit.norm_run _ _) (blockReadout 0 (S.universeSize s)) =
       samplerDist (S.circuit s) := by
   let source := samplerOutputStart (S.seedBits s) (S.circuit s).code
@@ -206,7 +206,7 @@ theorem measureOut_gateCodes (s : ℕ) :
   calc
     measureOut
         (Circuit.run (Circuit.ofCodes (S.activeWidth s) (S.gateCodes s))
-          (inputState (S.activeWidth s) (encPair encUnary encBits (s, []))))
+          (inputState (S.activeWidth s) (encProd encUnary encBits (s, []))))
         (Circuit.norm_run _ _) (blockReadout 0 (S.universeSize s)) =
       measureOut
         (Circuit.eval
@@ -283,7 +283,7 @@ private theorem output_family_eq_measureOut (s : ℕ) :
     S.family.output s [] (fun _ _ => false) (ket (fun _ => false)) (norm_ket _) =
       (measureOut
         (Circuit.run (Circuit.ofCodes (S.activeWidth s) (S.gateCodes s))
-          (inputState (S.activeWidth s) (encPair encUnary encBits (s, []))))
+          (inputState (S.activeWidth s) (encProd encUnary encBits (s, []))))
         (Circuit.norm_run _ _) (blockReadout 0 (S.universeSize s))).map List.ofFn := by
   let H : (Fin (S.family.description s 0).queryWidth → Bool) →
       Fin (S.family.description s 0).responseWidth → Bool := fun _ _ => false
@@ -293,7 +293,7 @@ private theorem output_family_eq_measureOut (s : ℕ) :
       (OracleCircuit.toCircuit (S.family.description s 0).width H
         (S.family.description s 0).instructions)
       (ket (inputState (S.family.description s 0).width
-        (encPair encUnary encBits (s, ([] : List Bool)) ++ List.ofFn z)))
+        (encProd encUnary encBits (s, ([] : List Bool)) ++ List.ofFn z)))
   have hψ : ‖ψ‖ = 1 := (Circuit.norm_eval _ _).trans (norm_ket _)
   calc
     S.family.output s [] (fun _ _ => false) (ket (fun _ => false)) (norm_ket _) =
@@ -381,7 +381,7 @@ theorem exists_generator :
         (fun s => certificate.resources ⟨s, 0⟩) := by
   obtain ⟨certificate⟩ := S.family.exists_generatorCertificate
   refine ⟨certificate, certificate.resources_isPolynomial ?_⟩
-  simpa only [encOracleInputSize_apply, encOracleInputSizeFields, length_encPair,
+  simpa only [encOracleInputSize_apply, encOracleInputSizeFields, length_encProd,
     encUnary_apply, List.length_replicate, Nat.add_zero] using
       (((PolynomiallyBounded.const 2).mul .id).add (.const 1))
 
