@@ -14,7 +14,6 @@ public import CslibFrontier.Foundations.Combinatorics.Words.Avoidability
 import Mathlib.Data.Fintype.Basic
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Logic.Relation
-import CslibFrontier.Foundations.Combinatorics.Words.SquareFree
 import CslibFrontier.Foundations.Data.List.Counting
 
 /-!
@@ -71,23 +70,6 @@ namespace Cslib.Word
 section AffineDesubstitution
 
 variable {A : Type*}
-
-/-- Deleting letters from `l` before a `flatMap` is the same as sending deleted letters to `[]`. -/
-private theorem flatMap_deleteLetters {B : Type*} (X : Set A) [DecidablePred (· ∈ X)]
-    (f : A → List B) (l : List A) :
-    (deleteLetters X l).flatMap f = l.flatMap fun z ↦ if z ∈ X then [] else f z := by
-  induction l with
-  | nil => simp
-  | cons z l ih =>
-    by_cases hz : z ∈ X
-    · simp [deleteLetters_cons_of_mem hz, hz, ih]
-    · simp [deleteLetters_cons_of_not_mem hz, hz, ih]
-
-private theorem deleteLetters_flatMap {B : Type*} (X : Set A) (f : B → List A) (l : List B) :
-    deleteLetters X (l.flatMap f) = l.flatMap fun b ↦ deleteLetters X (f b) := by
-  induction l with
-  | nil => simp
-  | cons b l ih => simp [ih]
 
 private theorem range_prefix_range {a b : ℕ} (h : a ≤ b) : List.range a <+: List.range b :=
   List.prefix_iff_eq_take.mpr (by rw [List.length_range, List.take_range, Nat.min_eq_left h])
