@@ -62,14 +62,14 @@ theorem isPPTOn_twoStageCoin_roundTrip :
 /-! ### 2. Open halting `ComputesOracleInTimeOn` & `ComputesOracleInTimeAndQueriesOn` -/
 
 /-- Submit `q` on channel `()` and read at most `limit` reply bits, given
-`encPair encBits encUnary`. -/
+`encProd encBits encUnary`. -/
 def probePrefix (req : List Bool × ℕ) : WordOracleComp Unit (List Bool) :=
   List.take req.2 <$> ProbOracleComp.query ((), req.1)
 
 /-- `probePrefix` runs in `4 * |q| + 2 * limit + 6` halting steps while making at most `1` query
 (`1 < 4 * |q| + 2 * limit + 6` for every input). -/
 theorem computesOracleInTimeAndQueriesOn_probePrefix :
-    ComputesOracleInTimeAndQueriesOn (encPair encBits encUnary) encBits
+    ComputesOracleInTimeAndQueriesOn (encProd encBits encUnary) encBits
       (fun req => 4 * req.1.length + 2 * req.2 + 6) (fun _ => 1) probePrefix := by
   refine ⟨ComputesOracleInTimeOn.query_take_pair (), fun req => ?_⟩
   exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
@@ -86,12 +86,12 @@ theorem runWith_probePrefix_stateful :
 /-- Round-trip `probePrefix` through
 `isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn`. -/
 theorem isOraclePPTOn_probePrefix_roundTrip :
-    IsOraclePPTOn (encPair encBits encUnary) encBits probePrefix := by
+    IsOraclePPTOn (encProd encBits encUnary) encBits probePrefix := by
   refine isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mpr
     ⟨fun req => 4 * req.1.length + 2 * req.2 + 6, ?_,
       computesOracleInTimeAndQueriesOn_probePrefix.1⟩
   refine PolyBounded.of_forall_le 6 1 fun req => ?_
-  simp only [length_encPair, encBits_apply, encUnary_apply, List.length_replicate, pow_one]
+  simp only [length_encProd, encBits_apply, encUnary_apply, List.length_replicate, pow_one]
   omega
 
 /-! ### 3. Concrete `(t, q, ε)` game security, reduction composition, and asymptotic bridge -/

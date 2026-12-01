@@ -60,12 +60,12 @@ theorem polyTime_count : ComputableInPolyTime count encBits encUnary := by
   fun_prop
 
 theorem polyTime_query :
-    ComputableInPolyTime query (encPair encBits encUnary) encBits := by
+    ComputableInPolyTime query (encProd encBits encUnary) encBits := by
   unfold query
   fun_prop
 
 theorem polyTime_combine :
-    ComputableInPolyTime combine (encPair encBits encBits) encBool := by
+    ComputableInPolyTime combine (encProd encBits encBits) encBool := by
   unfold combine
   fun_prop
 
@@ -80,7 +80,7 @@ example : language ∈ LWPP encBits ∧ language ∈ WPP encBits :=
   ⟨reduction.mem_LWPP oracle_mem_LWPP,
    reduction.mem_WPP (LWPP_subset_WPP oracle_mem_LWPP)⟩
 
-theorem joint_mem_LWPP : query ⁻¹' oracle ∈ LWPP (encPair encBits encUnary) :=
+theorem joint_mem_LWPP : query ⁻¹' oracle ∈ LWPP (encProd encBits encUnary) :=
   PolyTimeReducible.mem_LWPP ⟨query, polyTime_query, fun _ => Iff.rfl⟩ oracle_mem_LWPP
 
 example : language ∈ LWPP encBits ∧ language ∈ WPP encBits :=
@@ -120,10 +120,10 @@ example : {w | (fun x : List Bool × List Bool => x.1.getD 0 false)
 /-- The pairs `(w, i)` whose `i`-th bit is set. -/
 def bitLanguage : Set (List Bool × ℕ) := {x | x.1.getD x.2 false = true}
 
-theorem bitLanguage_mem_LWPP : bitLanguage ∈ LWPP (encPair encBits encUnary) := by
+theorem bitLanguage_mem_LWPP : bitLanguage ∈ LWPP (encProd encBits encUnary) := by
   let g (x : List Bool × ℕ) : ℤ :=
-    if x.1.getD x.2 false then target ((encPair encBits encUnary) x).length else 0
-  have hg : ComputableInPolyTime g (encPair encBits encUnary) encIntBin := by
+    if x.1.getD x.2 false then target ((encProd encBits encUnary) x).length else 0
+  have hg : ComputableInPolyTime g (encProd encBits encUnary) encIntBin := by
     dsimp only [g]
     fun_prop
   refine ⟨g, mem_GapP_of_polyTime hg, target, polyTime_target, target_ne_zero, ?_, ?_⟩

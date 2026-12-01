@@ -39,10 +39,10 @@ open scoped List
     let check : (List (ℕ × ℕ) × ℕ) × List (ℕ × ℕ) → Bool :=
       fun p => p.2.isSublist p.1.1 && decide ((p.2.map Prod.fst).sum ≤ p.1.2)
     refine mem_P.mpr ⟨check, ?_, fun p => ?_⟩
-    · have hsub := (isSublist (encPair encNat encNat)).comp
+    · have hsub := (isSublist (encProd encNat encNat)).comp
         (show ComputableInPolyTime
           (fun p : (List (ℕ × ℕ) × ℕ) × List (ℕ × ℕ) => (p.2, p.1.1))
-          (encPair encInstance encItems) (encPair encItems encItems) from by fun_prop)
+          (encProd encInstance encItems) (encProd encItems encItems) from by fun_prop)
       have hsum := binary_sum
       have hweight := hsum.comp ((map (fst encNat encNat)).comp (snd encInstance encItems))
       have hcapacity := (snd encItems encNat).comp (fst encInstance encItems)
@@ -50,7 +50,7 @@ open scoped List
     · simp [check]
   solution_length_bound := ⟨Polynomial.X, fun x s hs => by
     rw [Polynomial.eval_X]
-    exact (length_encList_sublist _ hs.1).trans (length_le_encPair_left _ _ x)⟩
+    exact (length_encList_sublist _ hs.1).trans (length_le_encProd_left _ _ x)⟩
   value p := (p.2.map Prod.snd).sum
   computableInPolyTime_value := by
     have hsum := binary_sum

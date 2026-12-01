@@ -50,14 +50,14 @@ def d23 : schnorrDecodableGroups.Desc :=
 -- 12` (and with reduced coin `12 % 11 = 1`), which decrypts to `16`.
 example :
     let pk := schnorrDecodableGroups.encodeElGamalPublicKey (d23, 3)
-    let ct₁ := encPair encBits encBits
+    let ct₁ := encProd encBits encBits
       (schnorrDecodableGroups.encodeElGamalEncrypt (d23, pk, (2 : ℕ).bits, 5))
-    let ct₂ := encPair encBits encBits
+    let ct₂ := encProd encBits encBits
       (schnorrDecodableGroups.encodeElGamalEncrypt (d23, pk, (8 : ℕ).bits, 7))
     let ct := schnorrDecodableGroups.elGamalAddCiphertext d23 ct₁ ct₂
-    ct = encPair encBits encBits
+    ct = encProd encBits encBits
         (schnorrDecodableGroups.encodeElGamalEncrypt (d23, pk, (16 : ℕ).bits, 12)) ∧
-      ct = encPair encBits encBits
+      ct = encProd encBits encBits
         (schnorrDecodableGroups.encodeElGamalEncrypt (d23, pk, (16 : ℕ).bits, 1)) ∧
       schnorrDecodableGroups.elGamalDecryptDet (fun _ => d23) 0 (encNat 3) ct = (16 : ℕ).bits := by
   decide
@@ -66,7 +66,7 @@ example :
     ComputableInPolyTime
       (fun p : schnorrDecodableGroups.Desc × List Bool × List Bool =>
         schnorrDecodableGroups.elGamalAddCiphertext p.1 p.2.1 p.2.2)
-      (encPair schnorrDecodableGroups.encDesc (encPair encBits encBits)) encBits :=
+      (encProd schnorrDecodableGroups.encDesc (encProd encBits encBits)) encBits :=
   schnorrDecodableGroups.computableInPolyTime_elGamalAddCiphertext
 
 -- Support closure and decryption completeness on `elGamalEncryptProb` outputs at `d23`.

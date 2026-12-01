@@ -54,12 +54,12 @@ example : ProbComp.eval (collisionExperiment hash (pure ⟨0, 0⟩)) true = 0 :=
 example :
     ProbComp.eval (differenceExperiment (fun (_ : Unit) (m : ZMod 3) => m)
       (pure ⟨⟨0, 1⟩, 1⟩)) true = 1 := by
-  simp [differenceExperiment, ProbComp.eval_uniform]
+  simp [differenceExperiment, DifferenceGuess.check, ProbComp.eval_uniform]
 
 example :
     ProbComp.eval (differenceExperiment (fun (_ : Unit) (m : ZMod 3) => m)
       (pure ⟨⟨0, 0⟩, 0⟩)) true = 0 := by
-  simp [differenceExperiment, ProbComp.eval_uniform]
+  simp [differenceExperiment, DifferenceGuess.check, ProbComp.eval_uniform]
 
 /-- A repeated message does not hide the collision of the two distinct messages. -/
 example :

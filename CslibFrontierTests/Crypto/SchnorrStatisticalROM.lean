@@ -101,7 +101,7 @@ private def nativeForger (_ : ℕ) (_ : List Bool) :
   let digest ← List.take 3 <$> ProbOracleComp.query (true, sig)
   return (digest, sig)
 
-private theorem nativeForger_ppt : IsOraclePPT (encPair encBits encBits) nativeForger := by
+private theorem nativeForger_ppt : IsOraclePPT (encProd encBits encBits) nativeForger := by
   unfold IsOraclePPT nativeForger
   apply IsOraclePPTOn.bind_with (middle := encBits)
   · fun_prop
@@ -115,7 +115,7 @@ private theorem nativeForger_ppt : IsOraclePPT (encPair encBits encBits) nativeF
 -- The constant description is a finite example, not an asymptotic security assumption.
 example : ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
     (machine : MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ),
-    IsOraclePPTOn encReplayInput (encPair encBits encBits)
+    IsOraclePPTOn encReplayInput (encProd encBits encBits)
       (savedWordReplay machine (fun op word => ProbOracleComp.query (op, word)) c e keyC keyD) ∧
     ∀ n,
       let A := savedCoinForger machine (encBitString 3) c e keyC keyD n
