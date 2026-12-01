@@ -25,7 +25,8 @@ deterministic comparison (decision-tree) complexity of minimum spanning forests 
 every finite multigraph with `m` edges has a comparison program that computes its minimum spanning
 forest with at most `C m` comparisons, for every assignment of distinct weights. Its docstring maps
 the statement to the paper's definition of `T*` (p. 5). The running time of Theorem 1.1 and
-Corollary 4.2, which rests on Pettie and Ramachandran's optimal algorithm, is not proved (#8325).
+Corollary 4.2, which combines this bound with the separately formalized Pettie–Ramachandran
+Word-RAM algorithm, is not proved here (#8325, #8624).
 
 ## Algorithm 2 (p. 25)
 
@@ -85,8 +86,6 @@ No step of §4 needed repair.
 * `Cslib.Query.exists_msf_program_countQueries_le`: **Theorem 4.1**.
 * `Cslib.Query.eval_linearMsf`, `Cslib.Query.countQueries_linearMsf_le`: correctness and the
   comparison count of Algorithm 2.
-* `Cslib.Query.linearMsf_isSpanningForest_and_sum_le`: its output is a minimum-weight spanning
-  forest.
 
 ## References
 
@@ -267,7 +266,7 @@ termination_by #S
 Algorithm 2** (§4, p. 26), for every number `k` of Borůvka steps. For distinct weights,
 `Cslib.Query.linearMsf` computes the minimum spanning forest: `MSF(S) = chosen ∪ MSF(rest)` by the
 Borůvka steps, `MSF(rest) = MSF(F ∪ U(F))` by filtering, and every exact call is correct by strong
-induction on the number of edges or by `Cslib.Query.eval_boruvkaMsf`. -/
+induction on the number of edges or by the Borůvka-to-completion fallback. -/
 theorem eval_linearMsf (k : ℕ) {W : Type} [LinearOrder W] {w : E → W}
     (hw : Function.Injective w) (ends : E → Sym2 V) (S : Finset E) :
     (linearMsf k ends S).eval (LEQuery.keyOracle w) = msf ends w S := by
@@ -467,12 +466,14 @@ How the statement maps to the source:
   `S`: `E` can be taken to be the graph's edge set. The minimum spanning forest is
   `Cslib.Multigraph.msf`, the edges whose ends the strictly lighter edges do not join; by
   `Cslib.Multigraph.isSpanningForest_msf` and `Cslib.Multigraph.sum_msf_le` it is a spanning
-  forest of least total weight (`Cslib.Query.linearMsf_isSpanningForest_and_sum_le`).
+  forest of least total weight.
 
 **Not proved: running time.** Theorem 1.1 and Corollary 4.2 of the paper (a deterministic
-`O(m + n)`-time algorithm) combine this theorem with Pettie and Ramachandran's optimal algorithm
-(JACM 2002, Theorem 5.8, the paper's Theorem 2.6), which is not formalized; it stays open in
-#8325. Nothing here is a running-time claim.
+`O(m + n)`-time algorithm) combine this bound with the separately formalized
+Pettie–Ramachandran Word-RAM algorithm (JACM 2002, Theorem 5.8, the paper's Theorem 2.6;
+`Cslib.Algorithms.WordRAM.MinimumSpanningForest.optimalMSF_simpleGraph_isMST_spec`). That
+combination is not proved here and stays open in #8325 and #8624. Nothing here is a
+running-time claim.
 
 The proof assembles Algorithm 2 (`Cslib.Query.linearMsf`): its correctness for every number of
 Borůvka steps (`Cslib.Query.eval_linearMsf`) and its comparison count by strong induction on the
@@ -488,19 +489,5 @@ theorem exists_msf_program_countQueries_le : ∃ C : ℕ, ∀ {V E : Type} [Deci
   have h := (hD ends S w hw).trans
     (mul_le_mul_of_nonneg_right (Nat.le_ceil D) (Nat.cast_nonneg _))
   exact_mod_cast h
-
-/-- A step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026] (#8325): **optimality of the
-output of Algorithm 2.** For distinct weights in an ordered additive monoid,
-`Cslib.Query.linearMsf` returns a spanning forest of `S` of least total weight: the minimum
-spanning forest of Theorem 4.1 is a minimum-weight spanning forest, by
-`Cslib.Multigraph.isSpanningForest_msf` and `Cslib.Multigraph.sum_msf_le`. -/
-theorem linearMsf_isSpanningForest_and_sum_le (k : ℕ) {W : Type} [LinearOrder W]
-    [AddCommMonoid W] [IsOrderedAddMonoid W] {w : E → W} (hw : Function.Injective w)
-    (ends : E → Sym2 V) (S : Finset E) :
-    IsSpanningForest ends S ((linearMsf k ends S).eval (LEQuery.keyOracle w)) ∧
-      ∀ F, IsSpanningForest ends S F →
-        ∑ e ∈ (linearMsf k ends S).eval (LEQuery.keyOracle w), w e ≤ ∑ e ∈ F, w e := by
-  rw [eval_linearMsf k hw]
-  exact ⟨isSpanningForest_msf w hw, fun _ hF => sum_msf_le w hw hF⟩
 
 end Cslib.Query

@@ -31,6 +31,7 @@ register_result "khanna-putterman-song-linear-msf-comparisons" where
     weights as in §2 (p. 11). W : Type is no restriction: injective weights in any universe \
     induce, by LinearOrder.lift', an order on E with the same comparison answers, path and msf; \
     nor is injectivity on all of E, which can be taken to be the graph's edge set. No \
-    tie-breaking corollary is registered. The \
-    running time of Theorem 1.1 / Corollary 4.2 is not proved: it rests on Pettie and \
-    Ramachandran 2002, which is not formalized, and stays open in #8325."
+    tie-breaking corollary is registered. The running time of Theorem 1.1 / Corollary 4.2 \
+    (combining this bound with the separately formalized Pettie–Ramachandran Word-RAM algorithm \
+    Cslib.Algorithms.WordRAM.MinimumSpanningForest.optimalMSF_simpleGraph_isMST_spec) is not \
+    proved here and stays open in #8325 and #8624."

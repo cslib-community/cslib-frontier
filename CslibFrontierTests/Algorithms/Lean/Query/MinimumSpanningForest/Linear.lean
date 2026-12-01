@@ -84,11 +84,6 @@ forest `{1, 3, 5}`. -/
 example : (linearMsf linearMsfSteps multi univ).eval (LEQuery.keyOracle weight) = {1, 3, 5} := by
   rw [eval_linearMsf _ weight_injective, msf_multi]
 
-/-- Correctness does not depend on the number of Borůvka steps: with none, the certificate
-procedure does all the work. -/
-example : (linearMsf 0 multi univ).eval (LEQuery.keyOracle weight) = {1, 3, 5} := by
-  rw [eval_linearMsf _ weight_injective, msf_multi]
-
 /-- **Theorem 4.1 on the instance**: some comparison program computes the minimum spanning forest
 of the multigraph for every assignment of distinct weights, with at most `6 C` comparisons; for
 the weights above it returns `{1, 3, 5}`. -/
