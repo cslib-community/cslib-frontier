@@ -8,7 +8,7 @@ module
 
 -- The stored-declaration axiom audit below also inspects private compiler declarations.
 import all CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Size
-import CslibFrontier.Computability.Complexity.Problems.CSP.PlanarSAT
+import CslibFrontier.Computability.Complexity.Problems.CSP.PlanarSAT.Hardness
 -- Kernel equality computations below unfold the table's derived `DecidableEq` instance.
 import all CslibFrontier.Logics.Propositional.CSP.Table
 import Mathlib.Data.Fin.VecNotation
@@ -255,6 +255,51 @@ example : verifyRotationCertificate naeShortScope naeShortCert = true ∧
   refine ⟨by decide, by decide, by decide, ?_⟩
   rw [OrderedPolygonalCSPSAT.mem_iff_recover]
   exact fun h => (by decide : ¬ naeShortScope.WellFormed naeArity) h.2.1
+
+-- NAE fails the ordinary Schaefer criterion. CROSS supplies a bad cyclic difference
+-- while preserving the common complement shared with NAE.
+private def naeCrossArity (crossSymbol : Bool) : ℕ := if crossSymbol then 4 else 3
+private def naeCrossSem (crossSymbol : Bool) (row : List Bool) : Bool :=
+  if crossSymbol then
+    (row.getD 0 false == row.getD 2 false) && (row.getD 1 false == row.getD 3 false)
+  else naeSem () row
+
+private theorem naeCross_not_schaefer :
+    ¬HasSchaeferPolymorphism naeCrossArity naeCrossSem := by
+  unfold HasSchaeferPolymorphism HasPolymorphism Cslib.Logic.IsPolymorphism booleanRelation
+  simp only [Bool.forall_bool, Set.mem_ofPred_eq, not_or]
+  exact ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩
+
+example : HasPolymorphism naeCrossArity naeCrossSem (fun a : Fin 1 → Bool => !(a 0)) := by
+  unfold HasPolymorphism Cslib.Logic.IsPolymorphism booleanRelation
+  decide
+
+private theorem cross_not_evenDelta :
+    ¬IsEvenDeltaMatroid (cyclicDifferenceRelation
+      (booleanRelation naeCrossArity naeCrossSem true)) := by
+  rw [← booleanRelation_differenceTable]
+  unfold booleanRelation
+  intro h
+  have hx : (fun _ : Fin 4 => false) ∈ {x | (differenceTable naeCrossArity naeCrossSem true).sem
+      (List.ofFn x) = true} := by decide
+  have hy : (fun _ : Fin 4 => true) ∈ {x | (differenceTable naeCrossArity naeCrossSem true).sem
+      (List.ofFn x) = true} := by decide
+  obtain ⟨j, _, hj⟩ := h.isDeltaMatroid.exchange hx hy (i := (0 : Fin 4)) (by decide)
+  have hflip : ∀ i : Fin 4, (differenceTable naeCrossArity naeCrossSem true).sem
+      (List.ofFn (flipOn {(0 : Fin 4), i} (fun _ => false))) ≠ true := by decide
+  exact hflip j hj
+
+example : NPComplete (encCSP encBool encNat)
+    (OrderedPolygonalCSPSAT naeCrossArity naeCrossSem) := by
+  apply (OrderedPolygonalCSPSAT.dichotomy encBool naeCrossArity naeCrossSem).2
+  intro h
+  rcases h with hs | hp
+  · exact naeCross_not_schaefer hs
+  · have hne : (booleanRelation naeCrossArity naeCrossSem true).Nonempty := by
+      refine ⟨fun _ => false, ?_⟩
+      unfold booleanRelation
+      decide
+    exact cross_not_evenDelta (hp true hne).2
 
 -- Empty symbols are allowed by the static criterion and are rejected only when they occur.
 private def nullaryArity (_ : Bool) : ℕ := 0

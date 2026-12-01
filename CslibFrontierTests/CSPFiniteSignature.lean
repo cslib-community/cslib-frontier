@@ -8,15 +8,16 @@ module
 
 public import CslibFrontier.Logics.Propositional.CSP.Boolean.FiniteSignature
 public import CslibFrontier.Computability.Complexity.Problems.CSP.OneHot3
+import CslibFrontier.Computability.Complexity.Problems.CSP.PlanarSAT.Hardness
 
 /-!
 # Static six-symbol selection with infinite and repeated target symbols
 
-The client uses the existing OneHot3 semantics and finite Boolean calculations, rather than
-a hardness theorem, to exercise a non-Schaefer language. Repeating that relation over
-`Nat` tests an infinite target alphabet without a target `Finite` instance. A one-symbol
-target forces repetitions. Empty languages and empty nullary relations remain tractable
-under the existing criterion's unary constants.
+The static selection client uses the existing OneHot3 semantics and finite Boolean calculations
+to exercise a non-Schaefer language. A separate client applies ordered polygonal hardness on the
+ordinary encoding. Repeating OneHot3 over `Nat` tests an infinite target alphabet, while a
+one-symbol target forces repetitions. The unary constant criterion handles empty languages
+and empty nullary relations.
 -/
 
 public section
@@ -31,6 +32,15 @@ private theorem oneHot_missing : ¬HasSchaeferPolymorphism OneHot3.arity OneHot3
   simp only [Set.mem_ofPred_eq, not_or]
   exact ⟨by decide +kernel, by decide +kernel, by decide +kernel,
     by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+open Cslib.Complexity Cslib.Logic.PL Turing.MultiTapeTM in
+example : NPComplete (encCSP encUnit encNat)
+    (OrderedPolygonalCSPSAT OneHot3.arity OneHot3.sem) := by
+  apply OrderedPolygonalCSPSAT.npComplete_of_not_hasSchaeferPolymorphism_of_not_hasComplement
+    encUnit _ _ oneHot_missing
+  unfold HasPolymorphism IsPolymorphism booleanRelation OneHot3.arity
+  simp only [Set.mem_ofPred_eq]
+  decide +kernel
 
 example : OneHot3.sem () [true, false, false] = true ∧
     OneHot3.sem () [false, false, false] = false := by decide
