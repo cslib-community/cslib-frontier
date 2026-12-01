@@ -61,10 +61,7 @@ with `Bᵀ P + P B ≺ 0`; the free choice of `ε` makes that unnecessary here.
 * `Matrix.eq_zero_of_lyapunov_eq_zero_of_add_ne_zero`,
   `Matrix.existsUnique_lyapunov_eq_of_add_ne_zero`: the Lyapunov equation of a real `B` with no
   two eigenvalues summing to `0` has exactly one solution
-* `Matrix.exists_dotProduct_mulVec_neg_of_not_isHurwitz`,
-  `Matrix.exists_dotProduct_mulVec_neg_of_re_nonneg`: the inertia lemma
-* `Matrix.exists_rat_shift`: a rational shift that keeps an unstable eigenvalue and makes the
-  Lyapunov map injective
+* `Matrix.exists_dotProduct_mulVec_neg_of_not_isHurwitz`: the inertia lemma
 * `Matrix.exists_shift_lyapunov_eq_neg_one_of_re_pos`,
   `Matrix.exists_shift_lyapunov_eq_neg_one_of_map_ratCast`: the instability data, over `ℝ` and
   over `ℚ`
@@ -75,8 +72,8 @@ with `Bᵀ P + P B ≺ 0`; the free choice of `ε` makes that unnecessary here.
 
 * A. Ostrowski and H. Schneider, "Some theorems on the inertia of general matrices",
   *J. Math. Anal. Appl.* 4 (1962); O. Taussky, "A generalization of a theorem of Lyapunov",
-  *J. SIAM* 9 (1961). Cited for context, as listed in cslib-frontier issue #8940; the results
-  here are proved directly and do not follow either paper.
+  *J. SIAM* 9 (1961). Cited for context; the results here are proved directly and do not follow
+  either paper.
 -/
 
 public section
@@ -161,13 +158,6 @@ theorem exists_dotProduct_mulVec_neg_of_not_isHurwitz {B P : Matrix n n ℝ} (hP
   have hpsd : P.PosSemidef := .of_dotProduct_mulVec_nonneg hP (by simpa using hx)
   exact hB (isHurwitz_iff_exists_posDef.2 ⟨P, hpsd.posDef_of_lyapunov hR, hR⟩)
 
-/-- **The inertia lemma.** If the real matrix `B` has a complex eigenvalue `μ` with `re μ ≥ 0`,
-`P` is symmetric and `Bᵀ P + P B ≺ 0`, then `xᵀ P x < 0` for some real `x`. -/
-theorem exists_dotProduct_mulVec_neg_of_re_nonneg {B P : Matrix n n ℝ} (hP : P.IsHermitian)
-    (hR : (-(Bᵀ * P + P * B)).PosDef) {μ : ℂ} (hμ : μ ∈ spectrum ℂ (B.map (algebraMap ℝ ℂ)))
-    (hre : 0 ≤ μ.re) : ∃ x : n → ℝ, x ⬝ᵥ P *ᵥ x < 0 :=
-  exists_dotProduct_mulVec_neg_of_not_isHurwitz hP hR fun h => (h μ hμ).not_ge hre
-
 /-- The eigenvalues of `A - σ • 1` are those of `A` shifted by `-σ`. -/
 private theorem mem_spectrum_sub_smul_one_iff {A : Matrix n n ℝ} {σ : ℝ} {ν : ℂ} :
     ν ∈ spectrum ℂ ((A - σ • 1).map (algebraMap ℝ ℂ)) ↔
@@ -189,7 +179,7 @@ private theorem mem_spectrum_sub_smul_one_iff {A : Matrix n n ℝ} {σ : ℝ} {�
 eigenvalue `μ - ε` in the right half-plane, so not Hurwitz, while no two eigenvalues of
 `A - ε • 1` sum to `0`, so its Lyapunov map is injective: `ε` only has to avoid the finitely many
 numbers `re (μ₁ + μ₂) / 2` for eigenvalues `μ₁`, `μ₂` of `A`. -/
-theorem exists_rat_shift {A : Matrix n n ℝ} {μ : ℂ}
+private theorem exists_rat_shift {A : Matrix n n ℝ} {μ : ℂ}
     (hμ : μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ))) (hre : 0 < μ.re) :
     ∃ ε : ℚ, 0 < ε ∧ (ε : ℝ) < μ.re ∧ ¬(A - (ε : ℝ) • 1).IsHurwitz ∧
       ∀ X : Matrix n n ℝ, (A - (ε : ℝ) • 1)ᵀ * X + X * (A - (ε : ℝ) • 1) = 0 → X = 0 := by
@@ -216,7 +206,7 @@ theorem exists_rat_shift {A : Matrix n n ℝ} {μ : ℂ}
 /-- **Instability data over `ℝ`.** If the real matrix `A` has an eigenvalue `μ` with `re μ > 0`,
 there are a rational `ε` with `0 < ε < re μ`, a symmetric `P` with
 `(A - ε • 1)ᵀ P + P (A - ε • 1) = -1` and an `x₀` with `x₀ᵀ P x₀ < 0`: `P` is the unique solution
-for the shift of `Matrix.exists_rat_shift`, and `x₀` comes from the inertia lemma
+for a rational shift with an injective Lyapunov map, and `x₀` comes from the inertia lemma
 `Matrix.exists_dotProduct_mulVec_neg_of_not_isHurwitz`. -/
 theorem exists_shift_lyapunov_eq_neg_one_of_re_pos {A : Matrix n n ℝ} {μ : ℂ}
     (hμ : μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ))) (hre : 0 < μ.re) :
@@ -249,9 +239,8 @@ theorem exists_dotProduct_mulVec_neg_of_map_ratCast {P : Matrix n n ℚ} {x : n 
 /-- **Instability data over `ℚ`.** If a rational matrix `A` has, read over `ℝ`, an eigenvalue `μ`
 with `re μ > 0`, there are a rational `ε` with `0 < ε < re μ`, a symmetric rational `P` with
 `(A - ε • 1)ᵀ P + P (A - ε • 1) = -1` and a rational `x₀` with `x₀ᵀ P x₀ < 0`. The Lyapunov map of
-the rational shift is injective (`Matrix.exists_rat_shift`,
-`Matrix.eq_zero_of_lyapunov_eq_zero_of_map_ratCast`), so the solution is rational, and no
-rounding is needed. -/
+the rational shift is injective (`Matrix.eq_zero_of_lyapunov_eq_zero_of_map_ratCast`), so the
+solution is rational, and no rounding is needed. -/
 theorem exists_shift_lyapunov_eq_neg_one_of_map_ratCast {A : Matrix n n ℚ} {μ : ℂ}
     (hμ : μ ∈ spectrum ℂ ((A.map ((↑) : ℚ → ℝ)).map (algebraMap ℝ ℂ))) (hre : 0 < μ.re) :
     ∃ ε : ℚ, 0 < ε ∧ (ε : ℝ) < μ.re ∧ ∃ P : Matrix n n ℚ, Pᵀ = P ∧

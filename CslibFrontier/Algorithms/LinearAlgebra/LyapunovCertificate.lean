@@ -83,7 +83,8 @@ abscissa, `ε ≤ α(A) < σ`.
 **Completeness.** For a given `P` and rate `ε`, some certificate is accepted exactly when `A` and
 `P` are both lists of `n` rows of `n` entries, `P` is symmetric, `xᵀ P x < 0` for some real `x`
 and the shifted residual is `⪰ 0` over `ℝ` (`InstabilityCert.exists_check_iff`). With `P` free and
-`ε > 0`, a rational `A` has an accepted certificate exactly when `α(A) > 0`
+`ε > 0`, a rational `A` of `n` rows of `n` entries has an accepted certificate exactly when
+`α(A) > 0`
 (`InstabilityCert.exists_check_iff_exists_re_pos`). If `A` has an eigenvalue with `re μ > 0`, a
 rational `ε ∈ (0, re μ)` that avoids the finitely many values `re (μ₁ + μ₂) / 2` makes the
 Lyapunov map of `A - ε • 1` injective, so `(A - ε • 1)ᵀ P + P (A - ε • 1) = -1` has a unique
@@ -93,7 +94,8 @@ rounding is needed.
 
 **The boundary `α(A) = 0` is not decided.** The stability certificate exists iff `α(A) < 0` and
 the instability certificate with `ε > 0` iff `α(A) > 0`, since both rest on open conditions: a
-rational `A` has neither exactly when `α(A) = 0`
+rational `A` of `n` rows of `n` entries has neither a stability certificate nor a positive-rate
+instability certificate exactly when `α(A) = 0`
 (`InstabilityCert.not_exists_check_and_not_exists_check_iff`).
 Neither applies to the ideal LC matrix `!![0, 1; -1, 0]`, which is Lyapunov stable but not
 asymptotically stable, nor to the double integrator `!![0, 1; 0, 0]`, which is unstable with linear
@@ -111,9 +113,9 @@ matrix with `P = -1`, but it never proves an unbounded trajectory.
 * `Cslib.LinearAlgebra.InstabilityCert.exists_check_iff`,
   `Cslib.LinearAlgebra.InstabilityCert.exists_check_iff_exists_re_pos`: completeness, for a given
   `P` and rate, and with a positive rate for some `P` iff `α(A) > 0`.
-* `Cslib.LinearAlgebra.InstabilityCert.forall_re_nonpos_iff_forall_rate_nonpos`,
-  `Cslib.LinearAlgebra.InstabilityCert.not_exists_check_and_not_exists_check_iff`: no
-  instability certificate means `α(A) ≤ 0`, and neither certificate exists iff `α(A) = 0`.
+* `Cslib.LinearAlgebra.InstabilityCert.not_exists_check_and_not_exists_check_iff`: for a
+  rational `A` of `n` rows of `n` entries, neither a Lyapunov certificate nor a positive-rate
+  instability certificate exists iff `α(A) = 0`.
 * `Cslib.LinearAlgebra.InstabilityCert.sqrt_mul_exp_le_norm_of_check`: the explicit growth bound
   `‖exp (t • A) *ᵥ x₀‖ ≥ C exp (ε t)`, for a rate of any sign, with `C > 0`
   (`Cslib.LinearAlgebra.InstabilityCert.sqrt_pos_of_check`).
@@ -303,9 +305,7 @@ theorem exists_check_iff_exists_re_pos :
   constructor
   · rintro ⟨P, c, h, hr⟩
     obtain ⟨μ, hμ, hle⟩ := exists_mem_spectrum_le_re_of_check h
-    have hc := h
-    simp only [check, Bool.and_eq_true] at hc
-    exact ⟨hc.1.1.1.1.1.1, μ, hμ, (Rat.cast_pos.2 hr).trans_le hle⟩
+    exact ⟨(exists_check_iff.1 ⟨c, rfl, h⟩).1, μ, hμ, (Rat.cast_pos.2 hr).trans_le hle⟩
   · rintro ⟨hA, μ, hμ, hre⟩
     obtain ⟨ε, hε, -, P, hPt, hP, x₀, hx₀⟩ := exists_shift_lyapunov_eq_neg_one_of_map_ratCast hμ hre
     obtain ⟨rows, hshape, rfl⟩ := exists_isShape_ofLists_eq P
@@ -319,16 +319,6 @@ theorem exists_check_iff_exists_re_pos :
     obtain ⟨c, rfl, h⟩ := exists_check_iff.2 ⟨hA, hshape, hPt,
       ⟨_, dotProduct_mulVec_ratCast_neg hx₀⟩, by rw [hR, neg_neg]; exact PosSemidef.one⟩
     exact ⟨rows, c, h, hε⟩
-
-/-- **No certificate bounds the spectral abscissa.** If a rational `A` of `n` rows of `n`
-entries has no accepted instability certificate with positive rate, for any `P`, then every
-eigenvalue of `A` over `ℂ` has `re μ ≤ 0`; and conversely. -/
-theorem forall_re_nonpos_iff_forall_rate_nonpos (hA : isShape n n A = true) :
-    (∀ μ ∈ spectrum ℂ (((ofLists n n A).map ((↑) : ℚ → ℝ)).map (algebraMap ℝ ℂ)), μ.re ≤ 0) ↔
-      ∀ (P : List (List ℚ)) (c : InstabilityCert), c.check n A P = true → c.rate ≤ 0 := by
-  have h := (exists_check_iff_exists_re_pos (n := n) (A := A)).not
-  simp only [hA, true_and, not_exists, not_and, not_lt] at h
-  exact h.symm
 
 /-- **The rational classification away from the boundary.** A rational `A` of `n` rows of `n`
 entries has neither an accepted Lyapunov certificate nor an accepted instability certificate
