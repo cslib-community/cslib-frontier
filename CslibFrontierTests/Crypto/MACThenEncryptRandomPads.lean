@@ -44,9 +44,9 @@ open scoped NNReal ENNReal
 -- A canonical tagged pair is accepted; a wrong tag, a wrong message length and a word that is no
 -- pair encoding are rejected.
 example :
-    let p := encPair encBits encBits ([false, true], [false, true])
+    let p := encProd encBits encBits ([false, true], [false, true])
     mtePlaintextValid echoMAC 2 [] p = true ∧
-    mtePlaintextValid echoMAC 2 [] (encPair encBits encBits ([false, true], [true, true])) = false ∧
+    mtePlaintextValid echoMAC 2 [] (encProd encBits encBits ([false, true], [true, true])) = false ∧
     mtePlaintextValid echoMAC 3 [] p = false ∧
     mtePlaintextValid echoMAC 0 [] [] = false := by
   simp only [mtePlaintextValid, echoMAC]
@@ -68,8 +68,8 @@ example :
 -- `hpairLen` allows a schedule that is not injective: two-bit tags on the empty message and empty
 -- tags on one-bit messages both frame to three bits.
 example :
-    (encPair encBits encBits (([] : List Bool), [true, true])).length = 3 ∧
-      (encPair encBits encBits ([true], ([] : List Bool))).length = 3 := by
+    (encProd encBits encBits (([] : List Bool), [true, true])).length = 3 ∧
+      (encProd encBits encBits ([true], ([] : List Bool))).length = 3 := by
   decide
 
 -- For such a schedule the reduction recovers the wrong parameter: at PRF parameter `ptLen 0 = 3`
@@ -90,7 +90,7 @@ def echoFamily : List Bool → List Bool → List Bool := fun _ query => query
 
 theorem echoFamily_polyTime :
     ComputableInPolyTime (fun pair : List Bool × List Bool => echoFamily pair.1 pair.2)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
   ComputableInPolyTime.snd _ _
 
 /-- MAC-then-encrypt of the echo MAC over the one-block cipher of the echo family. -/
@@ -127,7 +127,7 @@ example :
     let st : MteState := { cache := [(rec1.iv, rec1.pad)], history := [rec1] }
     st.history.map (MteRec.ct 4) =
       [[true, false, false, false] ++
-        List.zipWith xor [false, false, false, false] (encPair encBits encBits ([true], [true]))] :=
+        List.zipWith xor [false, false, false, false] (encProd encBits encBits ([true], [true]))] :=
   rfl
 
 /-- Asks for encryptions of `0ⁿ` and `1ⁿ` and outputs the second ciphertext. -/

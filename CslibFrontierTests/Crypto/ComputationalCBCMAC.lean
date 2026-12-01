@@ -169,12 +169,12 @@ def directReplyPrefixFreeAdv : OracleDistinguisher := fun n _ => do
   return tag2.headD false
 
 theorem isOraclePPT_directReplyPrefixFreeAdv : IsOraclePPT encBool directReplyPrefixFreeAdv := by
-  let EIn := encPair encUnary encBits
+  let EIn := encProd encUnary encBits
   have hq1 : IsOraclePPTOn EIn encBits
       (fun p : ℕ × List Bool =>
         List.take (2 * p.1) <$> ProbOracleComp.query ((), List.replicate p.1 false)) :=
     IsOraclePPTOn.query_take () (by dsimp only [EIn]; polytime) (by dsimp only [EIn]; polytime)
-  let EPost := encPair EIn encBits
+  let EPost := encProd EIn encBits
   have hnPost : ComputableInPolyTime (fun x : (ℕ × List Bool) × List Bool => x.1.1)
       EPost encUnary := by dsimp only [EPost, EIn]; fun_prop
   have hmsg2 : ComputableInPolyTime
@@ -292,12 +292,12 @@ def adaptivePrefixFreeAdv : OracleDistinguisher := fun n _ => do
   return tag2.headD false
 
 theorem isOraclePPT_adaptivePrefixFreeAdv : IsOraclePPT encBool adaptivePrefixFreeAdv := by
-  let EIn := encPair encUnary encBits
+  let EIn := encProd encUnary encBits
   have hq1 : IsOraclePPTOn EIn encBits
       (fun p : ℕ × List Bool =>
         List.take p.1 <$> ProbOracleComp.query ((), List.replicate p.1 true)) :=
     IsOraclePPTOn.query_take () (by dsimp only [EIn]; polytime) (by dsimp only [EIn]; fun_prop)
-  let EPost := encPair EIn encBits
+  let EPost := encProd EIn encBits
   have hnPost : ComputableInPolyTime (fun x : (ℕ × List Bool) × List Bool => x.1.1)
       EPost encUnary := by dsimp only [EPost, EIn]; fun_prop
   have hmsg2 : ComputableInPolyTime

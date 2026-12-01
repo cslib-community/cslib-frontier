@@ -103,7 +103,7 @@ example : 2 ^ 3 ≡ 4 ^ 2 [MOD 8] ∧ ∀ x : ZMod 8, x ^ 3 ≠ 4 := ⟨by decid
 on `encNat`. -/
 example : ComputableInPolyTime
     (fun p : ℕ × ℕ × ℕ × ℕ × ℕ => commonRoot p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
-    (encPair encNat (encPair encNat (encPair encNat (encPair encNat encNat)))) encNat :=
+    (encProd encNat (encProd encNat (encProd encNat (encProd encNat encNat)))) encNat :=
   computableInPolyTime_commonRoot (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
     (by fun_prop)
 

@@ -48,14 +48,14 @@ open scoped NNReal
 
 /-! ### 1. Word-layout equalities, checked decoding, malformed words, and index rejection -/
 
--- `encWordClaim` keeps the exact word layout of `encPair encNat encBits`.
+-- `encWordClaim` keeps the exact word layout of `encProd encNat encBits`.
 example (c : WordClaim) :
-    encWordClaim c = encPair encNat encBits (c.index, c.preimage) :=
+    encWordClaim c = encProd encNat encBits (c.index, c.preimage) :=
   rfl
 
--- `encWordTargetsInput` keeps the exact word layout of `encPair encBits (encList encBits)`.
+-- `encWordTargetsInput` keeps the exact word layout of `encProd encBits (encList encBits)`.
 example (x : WordTargetsInput) :
-    encWordTargetsInput x = encPair encBits (encList encBits) (x.pk, x.targets) :=
+    encWordTargetsInput x = encProd encBits (encList encBits) (x.pk, x.targets) :=
   rfl
 
 example :
@@ -197,11 +197,11 @@ private theorem slotWordFinTwo_eq (n : ℕ) (w : List Bool) :
 
 private theorem computableInPolyTime_slotWordFinTwo :
     ComputableInPolyTime (fun p : ℕ × List Bool => slotWordFinTwo p.1 p.2)
-      (encPair encUnary encBits) encNat := by
+      (encProd encUnary encBits) encNat := by
   have hsnd : ComputableInPolyTime (fun p : ℕ × List Bool => p.2)
-      (encPair encUnary encBits) encBits := ComputableInPolyTime.snd _ _
+      (encProd encUnary encBits) encBits := ComputableInPolyTime.snd _ _
   have hhead : ComputableInPolyTime (fun p : ℕ × List Bool => p.2.headD false)
-      (encPair encUnary encBits) encBool :=
+      (encProd encUnary encBits) encBool :=
     (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp hsnd
   exact (ComputableInPolyTime.of_finite (encIn := encBool) (encOut := encNat) Bool.toNat).comp
     hhead
@@ -239,12 +239,12 @@ private theorem slotWordFinPoly_eq (n : ℕ) (w : List Bool) :
 
 private theorem computableInPolyTime_slotWordFinPoly :
     ComputableInPolyTime (fun p : ℕ × List Bool => slotWordFinPoly p.1 p.2)
-      (encPair encUnary encBits) encNat := by
+      (encProd encUnary encBits) encNat := by
   have h1 : ComputableInPolyTime (fun p : ℕ × List Bool => p.2.length)
-      (encPair encUnary encBits) encUnary :=
+      (encProd encUnary encBits) encUnary :=
     Decoder.unary.computableInPolyTime.comp (ComputableInPolyTime.snd _ _)
   have h2 : ComputableInPolyTime (fun p : ℕ × List Bool => p.1 + 1)
-      (encPair encUnary encBits) encUnary :=
+      (encProd encUnary encBits) encUnary :=
     (ComputableInPolyTime.fst _ _).unary_add' (ComputableInPolyTime.const 1)
   exact ComputableInPolyTime.unary_to_binary.comp
     (ComputableInPolyTime.unary_min.comp (h1.prod h2))
@@ -310,21 +310,21 @@ private theorem slotWordFixedBits_eq (n : ℕ) (w : List Bool) :
 
 private theorem computableInPolyTime_slotWordFixedBits :
     ComputableInPolyTime (fun p : ℕ × List Bool => slotWordFixedBits p.1 p.2)
-      (encPair encUnary encBits) encNat := by
+      (encProd encUnary encBits) encNat := by
   have hlen : ComputableInPolyTime (fun p : ℕ × List Bool => p.1 + 1)
-      (encPair encUnary encBits) encUnary := by
+      (encProd encUnary encBits) encUnary := by
     have hfst : ComputableInPolyTime (fun p : ℕ × List Bool => p.1)
-        (encPair encUnary encBits) encUnary := ComputableInPolyTime.fst _ _
+        (encProd encUnary encBits) encUnary := ComputableInPolyTime.fst _ _
     exact hfst.unary_add' (ComputableInPolyTime.const 1)
   have hpad : ComputableInPolyTime (fun p : ℕ × List Bool => List.replicate (p.1 + 1) false)
-      (encPair encUnary encBits) encBits :=
+      (encProd encUnary encBits) encBits :=
     (ComputableInPolyTime.bitsReplicate false).comp hlen
   have happ : ComputableInPolyTime (fun p : ℕ × List Bool => p.2 ++ List.replicate (p.1 + 1) false)
-      (encPair encUnary encBits) encBits :=
+      (encProd encUnary encBits) encBits :=
     ComputableInPolyTime.bitsAppend (ComputableInPolyTime.snd _ _) hpad
   have htake : ComputableInPolyTime
       (fun p : ℕ × List Bool => (p.2 ++ List.replicate (p.1 + 1) false).take (p.1 + 1))
-      (encPair encUnary encBits) encBits :=
+      (encProd encUnary encBits) encBits :=
     ComputableInPolyTime.bitsTakeWithInput happ hlen
   exact ComputableInPolyTime.bitsToNat.comp htake
 
@@ -341,7 +341,7 @@ private def wordCollisionAttack : WordRedemptionAdversary :=
 
 private theorem isOraclePPT_wordCollisionAttack :
     IsOraclePPT (encRedemptionTokenList encBits) wordCollisionAttack := by
-  let encIn := encPair encUnary encBits
+  let encIn := encProd encUnary encBits
   have hin : ComputableInPolyTime (fun p : ℕ × List Bool => p.2) encIn encBits :=
     ComputableInPolyTime.snd _ _
   have hdec : ComputableInPolyTime
@@ -367,7 +367,7 @@ private theorem isOraclePPT_wordCollisionAttack :
       (fun q : (ℕ × List Bool) × List Bool =>
         ([⟨⟨[false], ()⟩, q.2⟩, ⟨⟨[true], ()⟩, q.2⟩] :
           List (Token (List Bool) Unit (List Bool))))
-      (encPair encIn encBits) (encRedemptionTokenList encBits) := by
+      (encProd encIn encBits) (encRedemptionTokenList encBits) := by
     fun_prop
   have heq : (fun p : ℕ × List Bool =>
       (fun sig => ([⟨⟨[false], ()⟩, sig⟩, ⟨⟨[true], ()⟩, sig⟩] :
