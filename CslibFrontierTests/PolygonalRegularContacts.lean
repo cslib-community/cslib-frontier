@@ -186,6 +186,45 @@ example :
   · exact ((by decide : ¬(2 = 0 ∨ 2 = 1)) (h.1 true)).elim
   · exact h
 
+private abbrev parallelDiamond : Cslib.Complexity.Graph :=
+  ⟨[0, 1, 2, 3], [(0, 2), (2, 1), (0, 3), (3, 1), (0, 1), (1, 0)]⟩
+
+-- A component and two parallel direct edges give distinct pieces of the partition.
+example :
+    let v : {w : ℕ // w ≠ 0} := ⟨1, by decide⟩
+    let K := parallelDiamond.toSimpleGraph.induce {w | w ≠ 0 ∧ w ≠ 1}
+    let two : {w : ℕ // w ≠ 0 ∧ w ≠ 1} := ⟨2, by decide⟩
+    let arm : parallelDiamond.SeparatorPiece 0 v := .inl (K.connectedComponentMk two)
+    let first : parallelDiamond.SeparatorPiece 0 v := .inr 4
+    let second : parallelDiamond.SeparatorPiece 0 v := .inr 5
+    arm ∈ parallelDiamond.separatorPieces 0 v ∧ first ∈ parallelDiamond.separatorPieces 0 v ∧
+      second ∈ parallelDiamond.separatorPieces 0 v ∧
+      Disjoint (parallelDiamond.separatorPieceEdges 0 v arm)
+        (parallelDiamond.separatorPieceEdges 0 v first) ∧
+      Disjoint (parallelDiamond.separatorPieceEdges 0 v first)
+        (parallelDiamond.separatorPieceEdges 0 v second) ∧
+      ∀ p ∈ parallelDiamond.separatorPieces 0 v,
+        0 ∈ parallelDiamond.separatorPieceEdges 0 v p ↔ p = arm := by
+  intro v K two arm first second
+  have hG : ∀ w ∈ parallelDiamond.incidenceVertices, w ∈ parallelDiamond.vertices := by decide
+  have harm : arm ∈ parallelDiamond.separatorPieces 0 v :=
+    (parallelDiamond.mem_separatorPieces_component 0 v _).mpr ⟨two, rfl, by decide⟩
+  have hfirst : first ∈ parallelDiamond.separatorPieces 0 v :=
+    (parallelDiamond.mem_separatorPieces_edge 0 v _).mpr (by decide)
+  have hsecond : second ∈ parallelDiamond.separatorPieces 0 v :=
+    (parallelDiamond.mem_separatorPieces_edge 0 v _).mpr (by decide)
+  have hne : first ≠ second := fun h =>
+    (by decide : (4 : Fin parallelDiamond.edges.length) ≠ 5) (Sum.inr.inj h)
+  have hbridge : 0 ∈ parallelDiamond.separatorPieceEdges 0 v arm :=
+    (mem_separatorSideEdges_component (K.connectedComponentMk two) hG 0).mpr
+      (.inr ((mem_separatorComponentVertices _ 2).mpr ⟨by decide, ⟨two, rfl, rfl⟩⟩))
+  refine ⟨harm, hfirst, hsecond, disjoint_separatorPieceEdges v hG harm hfirst Sum.inl_ne_inr,
+    disjoint_separatorPieceEdges v hG hfirst hsecond hne, ?_⟩
+  intro p hp
+  obtain ⟨_, _, huniq⟩ := existsUnique_separatorPiece_of_edge v hG 0
+  exact ⟨fun h => (huniq p ⟨hp, h⟩).trans (huniq arm ⟨harm, hbridge⟩).symm,
+    fun he => he.symm ▸ hbridge⟩
+
 private theorem star_two_opposite (w : ℕ) :
     Function.Injective fun d : {d : Dart (starGraph 2) // d.vertex = w} =>
       d.val.reverse.vertex := by
