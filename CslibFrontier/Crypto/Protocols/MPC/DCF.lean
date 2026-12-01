@@ -58,6 +58,12 @@ This module formalizes:
 * `Cslib.Crypto.Protocols.MPC.DCF.treeDCF_privacy_eq`,
   `Cslib.Crypto.Protocols.MPC.DCF.treeDCF_privacy_le`: concrete `n`-hop PRG security reduction for
   single-key `treeDCF` privacy.
+
+## Scope
+
+`treeDCF_privacy_eq` and `treeDCF_privacy_le` establish concrete finite-type `n`-hop PRG
+reduction identities and bounds for `treeDCFReduction` against `treeDCFPRG prg` without an
+asymptotic `isPPT` efficiency witness.
 -/
 
 public section
@@ -242,10 +248,6 @@ variable {K : Type} {n : ℕ} {G : Type} [AddCommGroup G]
   ∀ α β k₀ k₁, (k₀, k₁) ∈ (ProbComp.eval (d.gen α β)).support →
     ∀ x, d.eval false k₀ x + d.eval true k₁ x = cmpFn α β x
 
-/-- Full-domain evaluation table for party `b` under key `k`. -/
-@[expose] def evalAll (d : TwoPartyDCF K n G) (b : Bool) (k : K) : (Fin n → Bool) → G :=
-  d.eval b k
-
 /-- Party `p`'s additive share of `intervalFn a b β` computed from keys `ka` (for `a`) and `kb`
 (for `b`). -/
 @[expose] def intervalEval (d : TwoPartyDCF K n G) (p : Bool) (ka kb : K)
@@ -350,17 +352,13 @@ corrections `ctrlL` and `ctrlR`. -/
   ctrlR : Bool
   deriving DecidableEq
 
-/-- Explicit equivalence between `DCFCW κ G` and its product representation for `Fintype`. -/
-@[expose] def dcfCWEquivProd (κ : ℕ) (G : Type) :
-    DCFCW κ G ≃ BitString κ × G × Bool × Bool where
-  toFun cw := (cw.seedCW, cw.valCW, cw.ctrlL, cw.ctrlR)
-  invFun
-    | (seedCW, valCW, ctrlL, ctrlR) => ⟨seedCW, valCW, ctrlL, ctrlR⟩
-  left_inv cw := by cases cw; rfl
-  right_inv t := by rcases t with ⟨_, _, _, _⟩; rfl
-
 instance (κ : ℕ) (G : Type) [Fintype G] : Fintype (DCFCW κ G) :=
-  Fintype.ofEquiv _ (dcfCWEquivProd κ G).symm
+  Fintype.ofEquiv (BitString κ × G × Bool × Bool)
+    { toFun
+        | (seedCW, valCW, ctrlL, ctrlR) => ⟨seedCW, valCW, ctrlL, ctrlR⟩
+      invFun cw := (cw.seedCW, cw.valCW, cw.ctrlL, cw.ctrlR)
+      left_inv t := by rcases t with ⟨_, _, _, _⟩; rfl
+      right_inv cw := by cases cw; rfl }
 
 instance (κ : ℕ) (G : Type) [Zero G] : Nonempty (DCFCW κ G) :=
   ⟨⟨0, 0, false, false⟩⟩
@@ -383,8 +381,8 @@ instance (κ : ℕ) (G : Type) [Zero G] : Nonempty (DCFCW κ G) :=
   cwOut : G
   deriving DecidableEq
 
-/-- Explicit equivalence between `DCFTreeKey κ n G` and its product representation. -/
-@[expose] def dcfTreeKeyEquivProd (κ n : ℕ) (G : Type) :
+/-- Equivalence between `DCFTreeKey κ n G` and its product representation. -/
+private def dcfTreeKeyEquivProd (κ n : ℕ) (G : Type) :
     DCFTreeKey κ n G ≃ BitString κ × (Fin n → DCFCW κ G) × G where
   toFun k := (k.initSeed, k.cws, k.cwOut)
   invFun
@@ -393,7 +391,12 @@ instance (κ : ℕ) (G : Type) [Zero G] : Nonempty (DCFCW κ G) :=
   right_inv t := by rcases t with ⟨_, _, _⟩; rfl
 
 instance (κ n : ℕ) (G : Type) [Fintype G] : Fintype (DCFTreeKey κ n G) :=
-  Fintype.ofEquiv _ (dcfTreeKeyEquivProd κ n G).symm
+  Fintype.ofEquiv (BitString κ × (Fin n → DCFCW κ G) × G)
+    { toFun
+        | (initSeed, cws, cwOut) => ⟨initSeed, cws, cwOut⟩
+      invFun k := (k.initSeed, k.cws, k.cwOut)
+      left_inv t := by rcases t with ⟨_, _, _⟩; rfl
+      right_inv k := by cases k; rfl }
 
 instance (κ n : ℕ) (G : Type) [Zero G] : Nonempty (DCFTreeKey κ n G) :=
   ⟨⟨0, fun _ => ⟨0, 0, false, false⟩, 0⟩⟩
@@ -407,10 +410,6 @@ instance (κ n : ℕ) (G : Type) [Zero G] : Nonempty (DCFTreeKey κ n G) :=
 
 @[simp] theorem signVal_true {G : Type} [AddCommGroup G] (g : G) :
     signVal true g = -g := rfl
-
-theorem signVal_false_add_signVal_true {G : Type} [AddCommGroup G] (g : G) :
-    signVal false g + signVal true g = 0 := by
-  simp [signVal]
 
 @[simp] theorem signVal_self {G : Type} [AddCommGroup G] (b : Bool) (g : G) :
     signVal b (signVal b g) = g := by
@@ -1295,18 +1294,16 @@ theorem treeDCF_privacy_eq {κ n : ℕ} {G : Type} [AddCommGroup G] [Fintype G] 
   push_cast
   rfl
 
-/-- Concrete PRG hybrid security bound: if `treeDCFReduction` has advantage at most `ε` against
-`treeDCFPRG prg`, then distinguishing party `b`'s key from a uniform `DCFTreeKey` has advantage at
-most `n * ε`. -/
+/-- Concrete PRG hybrid security bound: distinguishing party `b`'s key from a uniform `DCFTreeKey`
+has advantage at most `n * (treeDCFPRG prg).advantage (treeDCFReduction prg convert b α β D)`. -/
 theorem treeDCF_privacy_le {κ n : ℕ} {G : Type} [AddCommGroup G] [Fintype G] [NeZero n]
     (prg : BitString κ → (BitString κ × G × Bool) × (BitString κ × G × Bool))
     (convert : BitString κ → G) (b : Bool) (α : Fin n → Bool) (β : G)
-    (D : DCFTreeKey κ n G → Experiment) {ε : ℝ}
-    (hε : (treeDCFPRG prg).advantage (treeDCFReduction prg convert b α β D) ≤ ε) :
+    (D : DCFTreeKey κ n G → Experiment) :
     (distAdvantage (treeDCFKeyProg prg convert b α β)
-      (treeDCFSimKey (κ := κ) (n := n) (G := G)) D : ℝ) ≤ (n : ℝ) * ε := by
-  rw [treeDCF_privacy_eq prg convert b α β D]
-  exact mul_le_mul_of_nonneg_left hε (Nat.cast_nonneg n)
+      (treeDCFSimKey (κ := κ) (n := n) (G := G)) D : ℝ) ≤
+      (n : ℝ) * (treeDCFPRG prg).advantage (treeDCFReduction prg convert b α β D) :=
+  (treeDCF_privacy_eq prg convert b α β D).le
 
 end Privacy
 

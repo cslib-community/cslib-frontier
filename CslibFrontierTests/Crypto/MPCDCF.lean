@@ -142,12 +142,12 @@ theorem tableDCF_zmod7_zero_adv (b : Bool) (α₁ α₂ : Fin 3 → Bool) (β₁
   tableDCF_distAdvantage_eq_zero b α₁ α₂ β₁ β₂ D
 
 theorem treeDCF_zmod7_privacy_bound (b : Bool) (α : Fin 3 → Bool) (β : ZMod 7)
-    (D : DCFTreeKey 4 3 (ZMod 7) → Experiment) {ε : ℝ}
-    (hε : (treeDCFPRG testPrg7).advantage
-      (treeDCFReduction testPrg7 testConvert7 b α β D) ≤ ε) :
+    (D : DCFTreeKey 4 3 (ZMod 7) → Experiment) :
     (distAdvantage (treeDCFKeyProg testPrg7 testConvert7 b α β)
-      (treeDCFSimKey (κ := 4) (n := 3) (G := ZMod 7)) D : ℝ) ≤ 3 * ε := by
-  simpa using treeDCF_privacy_le testPrg7 testConvert7 b α β D hε
+      (treeDCFSimKey (κ := 4) (n := 3) (G := ZMod 7)) D : ℝ) ≤
+      3 * (treeDCFPRG testPrg7).advantage
+        (treeDCFReduction testPrg7 testConvert7 b α β D) := by
+  simpa using treeDCF_privacy_le testPrg7 testConvert7 b α β D
 
 def testPrg2 (s : BitString 4) : (BitString 4 × ZMod 2 × Bool) × (BitString 4 × ZMod 2 × Bool) :=
   let (l, r) := testPrg7 s
