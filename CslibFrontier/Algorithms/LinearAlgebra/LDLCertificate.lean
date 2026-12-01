@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.Matrix.RowTable
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDef
 public import Mathlib.Algebra.Order.Star.Real
 public import Mathlib.Basic.Real.Basic
@@ -128,8 +129,10 @@ the dimensions, and the kernel's GMP-accelerated `Nat` operations do the arithme
   `Cslib.LinearAlgebra.LyapunovCert.exists_check_iff`: the residual check and the Lyapunov
   checker are complete, for a given `P`.
 * `Cslib.LinearAlgebra.exists_isShape_ofLists_eq`, `Cslib.LinearAlgebra.isShape_rowsMap₂`: every
-  matrix has rows of the right shape (`Cslib.LinearAlgebra.rowsOfMatrix`), and `rowsMap₂`
-  returns them.
+  matrix has rows of the right shape, those of `Cslib.RowTable.ofMatrix`
+  (`Cslib.LinearAlgebra.ofLists_rows_ofMatrix`), and `rowsMap₂` returns them. The bridges
+  `Cslib.LinearAlgebra.ofLists_rows_eq_toMatrix` and `Cslib.LinearAlgebra.isShape_iff_wellFormed`
+  identify `ofLists` and `isShape` with `Cslib.RowTable.toMatrix` and `Cslib.RowTable.WellFormed`.
 * `Cslib.LinearAlgebra.LDLCert.posDef_of_factorsLyapunovResidual`,
   `Cslib.LinearAlgebra.LDLCert.posSemidef_of_factorsLyapunovResidual`: residual soundness for a
   symmetric `P`.
@@ -272,26 +275,30 @@ theorem getD_zipWith_mul [MulZeroClass α] (a b : List α) (k : ℕ) :
 @[expose] def isShape (m n : ℕ) (rows : List (List α)) : Bool :=
   rows.length == m && rows.all (·.length == n)
 
-/-- The rows of an `m × n` matrix, as `m` lists of `n` entries. -/
-@[expose] def rowsOfMatrix {m n : ℕ} (M : Matrix (Fin m) (Fin n) α) : List (List α) :=
-  List.ofFn fun i => List.ofFn (M i)
-
-/-- `rowsOfMatrix M` has `m` rows of `n` entries. -/
-theorem isShape_rowsOfMatrix {m n : ℕ} (M : Matrix (Fin m) (Fin n) α) :
-    isShape m n (rowsOfMatrix M) = true := by
-  simp [isShape, rowsOfMatrix]
-
-/-- `rowsOfMatrix M` is read back as `M`. -/
-@[simp]
-theorem ofLists_rowsOfMatrix [Zero α] {m n : ℕ} (M : Matrix (Fin m) (Fin n) α) :
-    ofLists m n (rowsOfMatrix M) = M := by
+/-- `ofLists` reads the rows of a `Cslib.RowTable` as `RowTable.toMatrix` does: both read at the
+declared dimensions and pad with `0`. -/
+theorem ofLists_rows_eq_toMatrix [Zero α] (T : Cslib.RowTable α) :
+    ofLists T.numRows T.numCols T.rows = T.toMatrix := by
   ext i j
-  simp [rowsOfMatrix, ofLists_apply, ofList_apply, List.getD_eq_getElem?_getD]
+  simp [Cslib.RowTable.entry, ofLists_apply, ofList_apply]
 
-/-- Every matrix is read from some list of `m` rows of `n` entries. -/
+/-- `isShape` decides `Cslib.RowTable.WellFormed`. -/
+theorem isShape_iff_wellFormed (T : Cslib.RowTable α) :
+    isShape T.numRows T.numCols T.rows = true ↔ T.WellFormed := by
+  simp [isShape, Cslib.RowTable.WellFormed]
+
+/-- The rows of `Cslib.RowTable.ofMatrix M` are read back as `M`. -/
+@[simp]
+theorem ofLists_rows_ofMatrix [Zero α] {m n : ℕ} (M : Matrix (Fin m) (Fin n) α) :
+    ofLists m n (Cslib.RowTable.ofMatrix M).rows = M :=
+  (ofLists_rows_eq_toMatrix _).trans (Cslib.RowTable.toMatrix_ofMatrix M)
+
+/-- Every matrix is read from some list of `m` rows of `n` entries, the rows of
+`Cslib.RowTable.ofMatrix M`. -/
 theorem exists_isShape_ofLists_eq [Zero α] {m n : ℕ} (M : Matrix (Fin m) (Fin n) α) :
     ∃ rows : List (List α), isShape m n rows = true ∧ ofLists m n rows = M :=
-  ⟨rowsOfMatrix M, isShape_rowsOfMatrix M, ofLists_rowsOfMatrix M⟩
+  ⟨(Cslib.RowTable.ofMatrix M).rows,
+    (isShape_iff_wellFormed _).2 (Cslib.RowTable.wellFormed_ofMatrix M), ofLists_rows_ofMatrix M⟩
 
 private theorem length_rowMap₂ [Zero α] [Zero β] (f : α → β → γ) :
     ∀ (n : ℕ) (r : List α) (s : List β), (rowMap₂ f n r s).length = n

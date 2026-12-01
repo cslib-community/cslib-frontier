@@ -54,8 +54,9 @@ preserves the transfer function (`LTISystem.transferFunction_reindexState`, at e
 response kernel (`LTISystem.responseKernel_reindexState`, at every `t`). Series composition is
 associative (`LTISystem.series_assoc`), and parallel composition is associative and commutative
 (`LTISystem.parallel_assoc`, `LTISystem.parallel_comm`), as equalities of realizations after the
-permutations `Equiv.sumAssoc` and `Equiv.sumComm`; the corresponding equalities of transfer
-functions and response kernels follow.
+permutations `Equiv.sumAssoc` and `Equiv.sumComm`. The equalities of transfer functions and
+response kernels follow by rewriting with these laws and the `@[simp]` lemmas
+`LTISystem.transferFunction_reindexState` and `LTISystem.responseKernel_reindexState`.
 
 ## Main definitions
 
@@ -68,11 +69,7 @@ functions and response kernels follow.
   `LTISystem.isSolutionOn_parallel_iff`, `LTISystem.parallel_output`: the realizations.
 * `LTISystem.transferFunction_series`, `LTISystem.transferFunction_parallel`.
 * `LTISystem.transferFunction_reindexState`, `LTISystem.responseKernel_reindexState`.
-* `LTISystem.series_assoc`, `LTISystem.parallel_assoc`, `LTISystem.parallel_comm`, and the
-  transfer-function and response-kernel forms `LTISystem.transferFunction_series_assoc`,
-  `LTISystem.responseKernel_series_assoc`, `LTISystem.transferFunction_parallel_assoc`,
-  `LTISystem.responseKernel_parallel_assoc`, `LTISystem.transferFunction_parallel_comm`,
-  `LTISystem.responseKernel_parallel_comm`.
+* `LTISystem.series_assoc`, `LTISystem.parallel_assoc`, `LTISystem.parallel_comm`.
 -/
 
 public section
@@ -292,47 +289,6 @@ theorem parallel_comm (S₁ : LTISystem n₁ m p) (S₂ : LTISystem n₂ m p) :
   · ext (i | i) (j | j) <;> simp
   · ext (i | i) j <;> simp
   · ext i (j | j) <;> simp
-
-variable [Fintype n₁] [DecidableEq n₁] [Fintype n₂] [DecidableEq n₂] [Fintype n₃]
-  [DecidableEq n₃]
-
-/-- The transfer function of a cascade does not depend on the bracketing, at every `s`. -/
-theorem transferFunction_series_assoc [Fintype p] [Fintype q] (S₁ : LTISystem n₁ m p)
-    (S₂ : LTISystem n₂ p q) (S₃ : LTISystem n₃ q r) (s : ℂ) :
-    ((S₁.series S₂).series S₃).transferFunction s =
-      (S₁.series (S₂.series S₃)).transferFunction s := by
-  rw [← series_assoc, transferFunction_reindexState]
-
-/-- The response kernel of a cascade does not depend on the bracketing, at every `t`. -/
-theorem responseKernel_series_assoc [Fintype p] [Fintype q] (S₁ : LTISystem n₁ m p)
-    (S₂ : LTISystem n₂ p q) (S₃ : LTISystem n₃ q r) (t : ℝ) :
-    ((S₁.series S₂).series S₃).responseKernel t =
-      (S₁.series (S₂.series S₃)).responseKernel t := by
-  rw [← series_assoc, responseKernel_reindexState]
-
-/-- The transfer function of a parallel connection does not depend on the bracketing. -/
-theorem transferFunction_parallel_assoc (S₁ : LTISystem n₁ m p) (S₂ : LTISystem n₂ m p)
-    (S₃ : LTISystem n₃ m p) (s : ℂ) :
-    ((S₁.parallel S₂).parallel S₃).transferFunction s =
-      (S₁.parallel (S₂.parallel S₃)).transferFunction s := by
-  rw [← parallel_assoc, transferFunction_reindexState]
-
-/-- The response kernel of a parallel connection does not depend on the bracketing. -/
-theorem responseKernel_parallel_assoc (S₁ : LTISystem n₁ m p) (S₂ : LTISystem n₂ m p)
-    (S₃ : LTISystem n₃ m p) (t : ℝ) :
-    ((S₁.parallel S₂).parallel S₃).responseKernel t =
-      (S₁.parallel (S₂.parallel S₃)).responseKernel t := by
-  rw [← parallel_assoc, responseKernel_reindexState]
-
-/-- The transfer function of a parallel connection does not depend on the order. -/
-theorem transferFunction_parallel_comm (S₁ : LTISystem n₁ m p) (S₂ : LTISystem n₂ m p)
-    (s : ℂ) : (S₁.parallel S₂).transferFunction s = (S₂.parallel S₁).transferFunction s := by
-  rw [← parallel_comm, transferFunction_reindexState]
-
-/-- The response kernel of a parallel connection does not depend on the order. -/
-theorem responseKernel_parallel_comm (S₁ : LTISystem n₁ m p) (S₂ : LTISystem n₂ m p) (t : ℝ) :
-    (S₁.parallel S₂).responseKernel t = (S₂.parallel S₁).responseKernel t := by
-  rw [← parallel_comm, responseKernel_reindexState]
 
 end Order
 
