@@ -25,6 +25,7 @@ the dot product `x ⬝ᵥ r`.
 ## Main results
 
 * `Cslib.BitString.listDot_ofFn`: on finite bit strings, `listDot` is the dot product `⬝ᵥ`.
+* `Cslib.BitString.listDot_eq_sum_getD`: `listDot` as a sum over indices of the first list.
 -/
 
 @[expose] public section

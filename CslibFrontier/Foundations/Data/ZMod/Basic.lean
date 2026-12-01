@@ -22,6 +22,7 @@ equivalence of list range sums with residue sums, and recovery of a unit from it
 ## Main results
 
 * `ZMod.val_finEquiv`: valuation preservation under `ZMod.finEquiv`.
+* `ZMod.finEquiv_eq_natCast`: `ZMod.finEquiv m i = (i.val : ZMod m)`.
 * `ZMod.val_finEquiv_symm`: valuation preservation under `(ZMod.finEquiv m).symm`.
 * `ZMod.val_sub_eq_mod`: residue subtraction on values.
 * `ZMod.sum_range_eq_sum_zmod`: a sum over `List.range m` is a sum over `ZMod m`.

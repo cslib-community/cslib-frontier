@@ -14,29 +14,54 @@ public import CslibFrontier.Computability.Circuit.Linear.ToeplitzPadding
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.BitMatrixPrinter
 
 /-!
-# A polynomial-time constructible family of hard binary Toeplitz matrices
+# Conditional superlinear circuit lower bound for an explicit binary Toeplitz family
 
-The executable `binaryToeplitz` is a square binary Toeplitz matrix at every dimension.
-A deterministic multitape Turing machine prints all its entries in polynomial time from the
-unary dimension. Assuming [OpenAI, Theorem 1.1][OpenAI2026FiniteFourier], its circuit
-size is Ω(m √(log₂ m)) for all sufficiently large m.
+This module constructs an executable square binary Toeplitz matrix `binaryToeplitz m` at every
+dimension `m`, proves that a deterministic multitape Turing machine prints all `m²` entries in
+row-major order in polynomial time from unary `m` (`binaryToeplitz_polyTime`), and proves a
+**conditional reduction step** from `Cslib.Circuits.FourierSizeBounds`
+([OpenAI, Theorem 1.1][OpenAI2026FiniteFourier], not yet proved in `CslibFrontier`; tracked in
+#8463) to an `Ω(m √(log₂ m))` lower bound on fan-in-two circuits over `affineSignature (ZMod 2)`
+(`binaryToeplitz_multiarySize_of_fourierSizeBounds`) and on `{0, +}` XOR circuits over
+`Additive.signature` (`binaryToeplitz_additive_innerSize_of_fourierSizeBounds`).
 
-This construction answers the Toeplitz question on page 6 of the 24 November 2026 note
-*Explicit Linear Maps over F₂ That Are Hard for XOR Circuits and Rigid*.
-It uses Bluestein's chirp factorization [Bluestein1970] and the finite-field trace
-to pack independent cyclic transforms into a binary circulant. Interleaving many copies retains
-the logarithmic factor between consecutive construction sizes. The circuits have unrestricted
-depth and fan-out. Every binary linear gate has arbitrary coefficients in the two-element
-field and the outputs can select wires freely.
+The trace-chirp packing reduction is original to this library. It uses Bluestein's chirp
+factorization [Bluestein1970] and the finite-field trace to pack independent cyclic Fourier
+transforms into a binary circulant, then interleaves copies on residue classes to fill all
+dimensions while keeping ordinary Toeplitz diagonals. The circuits have unrestricted depth and
+fan-out, with constants and unary scalings free.
+
+## Main definitions
+
+* `Cslib.Circuits.ToeplitzLowerBound.binaryToeplitz`: the explicit `m × m` binary Toeplitz matrix.
+
+## Main results
+
+* `Cslib.Circuits.ToeplitzLowerBound.binaryToeplitz_polyTime`: polynomial-time row-major printer
+  for `binaryToeplitz m` from unary `m`.
+* `Cslib.Circuits.ToeplitzLowerBound.exists_toeplitz_eq_binaryToeplitz`: `binaryToeplitz m` is a
+  Toeplitz matrix at every dimension `m`.
+* `Cslib.Circuits.ToeplitzLowerBound.binaryToeplitz_multiarySize_of_fourierSizeBounds`: conditional
+  reduction step from `FourierSizeBounds` (#8463) to `Ω(m √(log₂ m))` multiary gates for every
+  fan-in-two circuit over `affineSignature (ZMod 2)`.
+* `Cslib.Circuits.ToeplitzLowerBound.binaryToeplitz_additive_innerSize_of_fourierSizeBounds`:
+  conditional reduction step for `{0, +}` XOR circuits over `Additive.signature`.
+
+## References
+
+* [L. I. Bluestein, *A Linear Filtering Approach to the Computation of Discrete Fourier
+  Transform*][Bluestein1970]
+* [OpenAI, *The Logarithmic Exponent of Finite Fourier Transforms*][OpenAI2026FiniteFourier],
+  Theorem 1.1
 -/
 
 public section
 
-namespace Cslib.Circuit.ToeplitzLowerBound
+namespace Cslib.Circuits.ToeplitzLowerBound
 
-open ToeplitzPacking Cslib.Circuit.Linear
+open ToeplitzPacking
 open Turing.MultiTapeTM Filter
-open scoped Topology
+open scoped Topology _root_.Matrix
 
 /-- The dimension-`m` binary Toeplitz matrix, computed from its integer coordinates. -/
 @[expose] def binaryToeplitz (m : ℕ) : Matrix (Fin m) (Fin m) (ZMod 2) :=
@@ -81,18 +106,10 @@ private theorem trace_index (r x y : ℕ) :
     tracePowers (degree r) (long r) (short r)
       (chirpIndex (long r) (cyclicDiff (long r) x y)) (cyclicDiff (short r) x y) =
     BitString.bitEquiv (stageKernel r ((x : ZMod (long r)) - y, (x : ZMod (short r)) - y)) := by
-  let n := long r
-  let ℓ := short r
-  let u : ZMod n := ((n + 1) / 2 : ℕ)
-  have h := tracePowers_eq_kernel (degree_pos r).ne' (long_dvd r) (short_dvd r) u
-    (((x : ZMod n) - y), ((x : ZMod ℓ) - y))
-  change tracePowers _ _ _ _ _ = _ at h
-  convert h using 1
-  · congr 1
-    · change chirpIndex n (cyclicDiff n x y) = (-u * ((x : ZMod n) - y) ^ 2).val
-      rw [chirpIndex_eq_val, cyclicDiff_eq_val, ZMod.natCast_zmod_val]
-    · exact cyclicDiff_eq_val ℓ x y
-  · rfl
+  rw [chirpIndex_eq_val, cyclicDiff_eq_val, cyclicDiff_eq_val, ZMod.natCast_zmod_val]
+  exact tracePowers_eq_kernel (degree_pos r).ne' (long_dvd r) (short_dvd r)
+    (((long r + 1) / 2 : ℕ) : ZMod (long r))
+    (((x : ZMod (long r)) - y), ((x : ZMod (short r)) - y))
 
 private theorem binaryToeplitz_eq_interleave (m : ℕ) :
     binaryToeplitz m = interleave (stageKernel (stage m)) (m / size (stage m)) m := by
@@ -110,13 +127,10 @@ theorem exists_toeplitz_eq_binaryToeplitz (m : ℕ) :
   rw [binaryToeplitz_eq_interleave]
   exact exists_toeplitz_interleave _ hm.ne'
 
-/-- From the published batched Fourier bounds, the explicit binary Toeplitz family requires
-Ω(m √(log₂ m)) gates in shared, unbounded-depth, fan-in-two linear circuits over `ZMod 2`.
-The Fourier constants are uniform across fields and orders. -/
-theorem binaryToeplitz_size_of_fourierSizeBounds {c C : ℝ} (hc : 0 < c) (hC : 0 < C)
-    (hF : ∀ (K : Type) [Field K], FourierSizeBounds K c C) :
+private theorem binaryToeplitz_linearComplexity_of_fourierSizeBounds {c C : ℝ}
+    (hc : 0 < c) (hC : 0 < C) (hF : ∀ (K : Type) [Field K], FourierSizeBounds K c C) :
     ∀ᶠ m : ℕ in atTop, c / 36 * m * Real.sqrt (Real.logb 2 m) ≤
-      (complexity (binaryToeplitz m) : ℝ) := by
+      (linearComplexity (binaryToeplitz m) : ℝ) := by
   filter_upwards [eventually_batch_bound hc hC] with m hm
   let r := stage m
   let J := m / size r
@@ -136,11 +150,42 @@ theorem binaryToeplitz_size_of_fourierSizeBounds {c C : ℝ} (hc : 0 < c) (hC : 
     (axisChar_one hk (short_dvd r)) hψ hℓK hdegree (frobeniusFreq_injective r) _
     (add_half_succ_eq_one (odd_long r))
   have hslots : long r * short r * J ≤ m := by rwa [long_mul_short, Nat.mul_comm]
-  have hpad := complexity_batch_circulant_le_interleave (coprime_long_short r) hslots
+  have hpad := linearComplexity_batch_circulant_le_interleave (coprime_long_short r) hslots
     (stageKernel r)
   apply hbound
   rw [binaryToeplitz_eq_interleave]
   apply le_trans ?_ (add_le_add (Nat.cast_le.mpr hpad) (le_refl _))
   simpa only [stageKernel, ρ, ψ, hk, r, Nat.cast_mul, mul_assoc] using hcost
 
-end Cslib.Circuit.ToeplitzLowerBound
+/-- **Conditional reduction step** (not an unconditional lower bound in `CslibFrontier`;
+proving `FourierSizeBounds` in this library is tracked in #8463). Assuming the batched Fourier
+estimates `FourierSizeBounds` ([OpenAI, Theorem 1.1][OpenAI2026FiniteFourier]) uniformly across
+fields, every fan-in-two circuit `cir : Circuit (affineSignature (ZMod 2)) m m` computing
+`x ↦ binaryToeplitz m *ᵥ x` has multiary size (and hence `cir.innerSize` and `cir.size`) at least
+`(c / 36) * m * √(log₂ m)` for all sufficiently large `m`. -/
+theorem binaryToeplitz_multiarySize_of_fourierSizeBounds {c C : ℝ} (hc : 0 < c) (hC : 0 < C)
+    (hF : ∀ (K : Type) [Field K], FourierSizeBounds K c C) :
+    ∀ᶠ m : ℕ in atTop, ∀ (cir : Circuit (affineSignature (ZMod 2)) m m),
+      cir.FanInAtMost 2 →
+      cir.Computes (affineInterpretation (ZMod 2)) (fun x => binaryToeplitz m *ᵥ x) →
+      c / 36 * m * Real.sqrt (Real.logb 2 m) ≤ (cir.multiarySize : ℝ) := by
+  filter_upwards [binaryToeplitz_linearComplexity_of_fourierSizeBounds hc hC hF] with m hm
+  intro cir hfan hcomp
+  exact hm.trans (Nat.cast_le.mpr (linearComplexity_le_multiarySize cir hfan hcomp))
+
+/-- **Conditional reduction step for `{0, +}` XOR circuits** (not an unconditional lower bound in
+`CslibFrontier`; proving `FourierSizeBounds` in this library is tracked in #8463). Assuming
+`FourierSizeBounds` uniformly across fields, every additive circuit
+`cir : Circuit Additive.signature m m` computing `x ↦ binaryToeplitz m *ᵥ x` over `ZMod 2` has
+inner size (number of XOR `.add` gates, hence also `cir.size`) at least `(c / 36) * m * √(log₂ m)`
+for all sufficiently large `m`. -/
+theorem binaryToeplitz_additive_innerSize_of_fourierSizeBounds {c C : ℝ} (hc : 0 < c) (hC : 0 < C)
+    (hF : ∀ (K : Type) [Field K], FourierSizeBounds K c C) :
+    ∀ᶠ m : ℕ in atTop, ∀ (cir : Circuit Additive.signature m m),
+      cir.Computes (Additive.interpretation (ZMod 2)) (fun x => binaryToeplitz m *ᵥ x) →
+      c / 36 * m * Real.sqrt (Real.logb 2 m) ≤ (cir.innerSize : ℝ) := by
+  filter_upwards [binaryToeplitz_linearComplexity_of_fourierSizeBounds hc hC hF] with m hm
+  intro cir hcomp
+  exact hm.trans (Nat.cast_le.mpr (linearComplexity_le_additive_innerSize cir hcomp))
+
+end Cslib.Circuits.ToeplitzLowerBound

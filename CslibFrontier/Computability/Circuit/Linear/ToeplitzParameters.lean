@@ -20,11 +20,29 @@ For a short cyclic axis of length `3 ^ (r + 1)`, the residue of `2` generates th
 This makes the Frobenius conjugates distinct frequencies on that axis. Removing
 the short factor from the binary field's multiplicative-group order leaves a
 coprime long axis, so their product is cyclic.
+
+## Main definitions
+
+* `Cslib.Circuits.ToeplitzLowerBound.degree`, `Cslib.Circuits.ToeplitzLowerBound.short`,
+  `Cslib.Circuits.ToeplitzLowerBound.size`, `Cslib.Circuits.ToeplitzLowerBound.long`:
+  binary extension degree and cyclic axis lengths at stage `r`.
+* `Cslib.Circuits.ToeplitzLowerBound.stage`: largest stage fitting in dimension `m`.
+
+## Main results
+
+* `Cslib.Circuits.ToeplitzLowerBound.long_mul_short`,
+  `Cslib.Circuits.ToeplitzLowerBound.coprime_long_short`: the long and short axes factor `size r`
+  into coprime cyclic factors.
+* `Cslib.Circuits.ToeplitzLowerBound.frobeniusFreq_injective`: the Frobenius conjugate frequencies
+  are distinct on the short axis.
+* `Cslib.Circuits.ToeplitzLowerBound.stage_bounds`: `size (stage m) ≤ m < size (stage m + 1)`.
+* `Cslib.Circuits.ToeplitzLowerBound.eventually_batch_bound`: asymptotic absorption of the two
+  short-transform upper estimates into the batched long-transform lower estimate.
 -/
 
 public section
 
-namespace Cslib.Circuit.ToeplitzLowerBound
+namespace Cslib.Circuits.ToeplitzLowerBound
 
 /-- Degree of the binary extension field used at stage `r`. -/
 @[expose] def degree (r : ℕ) : ℕ := 2 * 3 ^ r
@@ -52,18 +70,15 @@ theorem size_add_one (r : ℕ) : size r + 1 = 2 ^ degree r := by
   have h : 0 < 2 ^ degree r := by positivity
   simp [size, Nat.sub_add_cancel h]
 
-/-- The cyclic convolution at every stage has at least one coordinate. -/
-theorem size_pos (r : ℕ) : 0 < size r := by
+private theorem size_pos (r : ℕ) : 0 < size r := by
   have h := one_lt_pow₀ (by decide : 1 < (2 : ℕ)) (degree_pos r).ne'
   have := size_add_one r
   lia
 
-/-- The conjugate frequencies use exactly two thirds of the short coordinates. -/
-theorem degree_mul_three (r : ℕ) : degree r * 3 = 2 * short r := by
+private theorem degree_mul_three (r : ℕ) : degree r * 3 = 2 * short r := by
   simp [degree, short, pow_succ, Nat.mul_assoc]
 
-/-- Successive field cardinalities are related by cubing. -/
-theorem size_succ_add_one (r : ℕ) : size (r + 1) + 1 = (size r + 1) ^ 3 := by
+private theorem size_succ_add_one (r : ℕ) : size (r + 1) + 1 = (size r + 1) ^ 3 := by
   rw [size_add_one, size_add_one, ← pow_mul]
   simp [degree, pow_succ, Nat.mul_assoc]
 
@@ -133,8 +148,7 @@ theorem stage_bounds {m : ℕ} (hm : 3 ≤ m) :
   have := (le_stage_iff hm).2 h
   lia
 
-/-- Every fixed stage is eventually passed by the stage-selection algorithm. -/
-theorem tendsto_stage : Filter.Tendsto stage Filter.atTop Filter.atTop := by
+private theorem tendsto_stage : Filter.Tendsto stage Filter.atTop Filter.atTop := by
   apply Filter.tendsto_atTop.mpr
   intro r
   filter_upwards [Filter.eventually_ge_atTop (max 3 (size r))] with m hm
@@ -162,8 +176,7 @@ private theorem logb_size_add_one_le (r : ℕ) :
       logb_le_logb_of_le (by norm_num) (by positivity) (by linarith)
     _ = _ := by rw [logb_mul (by norm_num) hpos.ne', logb_self_eq_one (by norm_num)]
 
-/-- The largest stage below an arbitrary dimension preserves its logarithm within a factor six. -/
-theorem logb_le_stage (m : ℕ) (hm : 3 ≤ m) :
+private theorem logb_le_stage (m : ℕ) (hm : 3 ≤ m) :
     logb 2 m ≤ 6 * logb 2 (size (stage m)) := by
   have hdim : m ≤ (size (stage m) + 1) ^ 3 := by
     have h := (stage_bounds hm).2
@@ -200,9 +213,7 @@ private theorem logb_size_le_long : ∀ᶠ r in atTop, logb 2 (size r) ≤ 2 * l
     rw [← hm, logb_mul hl.ne' (by linarith)]
   linarith [short_le_logb_size r]
 
-/-- At large stages the two short transforms cost a vanishing fraction of the long transform's
-square-root logarithm. The dimension comparisons hold uniformly before choosing a batch size. -/
-theorem eventually_log_bounds {ε : ℝ} (hε : 0 < ε) :
+private theorem eventually_log_bounds {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ r in atTop, 2 ≤ long r ∧ logb 2 (size r) ≤ 2 * logb 2 (long r) ∧
       1 + logb 2 (short r) ≤ ε * sqrt (logb 2 (long r)) := by
   have hlog : (logb 2) =o[atTop] sqrt := by
@@ -291,4 +302,4 @@ theorem eventually_batch_bound {c C : ℝ} (hc : 0 < c) (hC : 0 < C) :
     _ = (c / 3) * ((j : ℝ) * size r) * sqrt (logb 2 (long r)) := by ring
     _ ≤ _ := hlong
 
-end Cslib.Circuit.ToeplitzLowerBound
+end Cslib.Circuits.ToeplitzLowerBound

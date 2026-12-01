@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzPacking
 public import CslibFrontier.Computability.PolyTime.BinaryField
-import CslibFrontier.Foundations.Data.BitString.Enumeration
+public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -21,13 +21,31 @@ import Mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup
 
 The binary field is represented in the power basis of the least irreducible polynomial of
 the requested degree. Searching its coordinate words in order supplies a primitive root
-of each requested order dividing the size of the unit group. The trace of the product of
-two powers can then be evaluated entirely on bit lists.
+of each requested order dividing the size of the unit group (`rootWord`, `root`). The trace of the
+product of two powers can then be evaluated entirely on bit lists (`tracePowers`), exposed for
+module-encapsulated evaluation and certified polynomial-time on unary inputs.
+
+## Main definitions
+
+* `Cslib.Circuits.ToeplitzPacking.rootWord`: executable search for the first coordinate word of
+  exact multiplicative order `d` in `BinaryField k`.
+* `Cslib.Circuits.ToeplitzPacking.root`: the corresponding element of `BinaryField k`.
+* `Cslib.Circuits.ToeplitzPacking.tracePowers`: executable bit-list evaluator for the absolute
+  trace of the product of two root powers.
+
+## Main results
+
+* `Cslib.Circuits.ToeplitzPacking.isPrimitiveRoot_root`: `root hk d` is a primitive `d`-th root
+  whenever `d ∣ 2 ^ k - 1`.
+* `Cslib.Circuits.ToeplitzPacking.tracePowers_eq_kernel`: `tracePowers` computes the algebraic
+  trace kernel `kernel`.
+* `Cslib.Circuits.ToeplitzPacking.tracePowers_polyTime`: `tracePowers` is polynomial-time whenever
+  `2 ^ k` is polynomially bounded in the input length.
 -/
 
 public section
 
-namespace Cslib.Circuit.ToeplitzPacking
+namespace Cslib.Circuits.ToeplitzPacking
 
 open Cslib.BinaryField Cslib.BitString
 open Turing.MultiTapeTM ComputableInPolyTime
@@ -54,8 +72,16 @@ private theorem exactOrder_iff {k d : ℕ} (hk : k ≠ 0) (hd : 0 < d) (w : List
 
 /-- The first coordinate word with multiplicative order `d` in the explicit degree-`k`
 binary field, or the empty word if the order is absent. -/
-def rootWord (k d : ℕ) : List Bool :=
-  ((enumList k).find? (exactOrder k (fieldTable k) d)).getD []
+@[expose] def rootWord (k d : ℕ) : List Bool :=
+  let tab := fieldTable k
+  let isOne (w : List Bool) : Bool :=
+    (List.range k).all fun i => w.getD i false == [true].getD i false
+  ((enumList k).find? fun w =>
+    isOne (powerWord tab w d) &&
+      (List.range d).all fun i => i == 0 || !isOne (powerWord tab w i)).getD []
+
+private theorem rootWord_eq (k d : ℕ) :
+    rootWord k d = ((enumList k).find? (exactOrder k (fieldTable k) d)).getD [] := rfl
 
 /-- The field element computed by the bounded coordinate search for an order-`d` root. -/
 noncomputable def root {k : ℕ} (hk : k ≠ 0) (d : ℕ) : BinaryField k :=
@@ -80,20 +106,19 @@ theorem isPrimitiveRoot_root {k d : ℕ} (hk : k ≠ 0) (hd : 0 < d) (hdvd : d �
   have hpass : exactOrder k (fieldTable k) d v = true := by
     rw [exactOrder_iff hk hd, fieldOfBits_ofFn, AddEquiv.symm_apply_apply]
     exact hprim
-  unfold root rootWord
+  rw [root, rootWord_eq]
   cases h : (enumList k).find? (exactOrder k (fieldTable k) d) with
   | none => exact False.elim ((List.find?_eq_none.mp h v hv) hpass)
   | some x => exact (exactOrder_iff hk hd x).mp (List.find?_some h)
 
 /-- A bit-list algorithm for the absolute trace of the product of two root powers. The
 arguments are the field degree, two root orders, and their respective exponents. -/
-def tracePowers (k n ℓ e b : ℕ) : Bool :=
+@[expose] def tracePowers (k n ℓ e b : ℕ) : Bool :=
   let tab := fieldTable k
   listDot (traceVector tab)
     (fieldMul tab (powerWord tab (rootWord k n) e) (powerWord tab (rootWord k ℓ) b))
 
-/-- The trace computed on words agrees with the algebraic field trace. -/
-theorem tracePowers_eq {k : ℕ} (hk : k ≠ 0) (n ℓ e b : ℕ) :
+private theorem tracePowers_eq {k : ℕ} (hk : k ≠ 0) (n ℓ e b : ℕ) :
     tracePowers k n ℓ e b = bitEquiv (Algebra.trace (ZMod 2) (BinaryField k)
       (root hk n ^ e * root hk ℓ ^ b)) := by
   simp only [tracePowers, listDot_traceVector (isMulTable_fieldTable hk),
@@ -111,8 +136,6 @@ theorem tracePowers_eq_kernel {k n ℓ : ℕ} [NeZero n] [NeZero ℓ]
   rw [tracePowers_eq hk]
   rfl
 
-
-attribute [local irreducible] ComputableInPolyTime
 attribute [local fun_prop] powerWord_polyTime
 
 variable {I : Type} {enc : I ↪ List Bool}
@@ -138,7 +161,7 @@ private theorem rootWord_polyTime {k d : I → ℕ} (hk : ComputableInPolyTime k
     (henum : ComputableInPolyTime (fun i => enumList (k i)) enc (encList encBits))
     (hd : ComputableInPolyTime d enc encUnary) :
     ComputableInPolyTime (fun i => rootWord (k i) (d i)) enc encBits := by
-  unfold rootWord
+  simp_rw [rootWord_eq]
   exact (findWithInput henum (exactOrder_polyTime (hk.comp (fst _ _)) (htab.comp (fst _ _))
     (hd.comp (fst _ _)) (snd _ _))).optionGetDWithInput (const [])
 
@@ -160,5 +183,4 @@ theorem tracePowers_polyTime {k n ℓ e b : I → ℕ}
       (powerWord_polyTime htab (rootWord_polyTime hk htab henum hn) he)
       (powerWord_polyTime htab (rootWord_polyTime hk htab henum hℓ) hb))
 
-
-end Cslib.Circuit.ToeplitzPacking
+end Cslib.Circuits.ToeplitzPacking

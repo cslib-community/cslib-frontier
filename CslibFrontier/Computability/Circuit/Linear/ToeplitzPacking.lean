@@ -17,15 +17,36 @@ import Mathlib.Tactic.Ring
 /-!
 # Packing cyclic Fourier transforms into binary convolution
 
-The absolute trace of a quadratic chirp times a short cyclic character gives a kernel over
-`ZMod 2`. The Fourier transform in the short coordinate separates the Frobenius conjugates
-of the chirp whenever their frequencies are distinct. Bluestein's diagonal factors then give
-one independent cyclic Fourier transform for each conjugate.
+The absolute trace of a quadratic chirp times a short cyclic character gives a convolution kernel
+over `ZMod 2` (`Cslib.Circuits.ToeplitzPacking.kernel`). The Fourier transform in the short
+coordinate separates the Frobenius conjugates of the chirp whenever their frequencies are distinct.
+Bluestein's diagonal chirp factors [Bluestein1970] then recover one independent cyclic Fourier
+transform for each conjugate (`Cslib.Circuits.ToeplitzPacking.decode_mul_circulant_mul_encode`).
+
+## Main definitions
+
+* `Cslib.Circuits.ToeplitzPacking.kernel`: two-variable binary convolution kernel over `ZMod 2`.
+* `Cslib.Circuits.ToeplitzPacking.shortFourier`: short-axis Fourier transform at each long index.
+* `Cslib.Circuits.ToeplitzPacking.frequency`, `Cslib.Circuits.ToeplitzPacking.chirp`: Frobenius
+  conjugate frequencies and Bluestein diagonal chirp weights.
+* `Cslib.Circuits.ToeplitzPacking.encode`, `Cslib.Circuits.ToeplitzPacking.decode`: short-axis
+  transform and diagonal chirp sandwich factors.
+
+## Main results
+
+* `Cslib.Circuits.ToeplitzPacking.decode_mul_circulant_mul_encode`: sandwiching the binary
+  circulant between `decode` and `encode` produces the block-diagonal family of Frobenius-conjugate
+  cyclic Fourier matrices.
+
+## References
+
+* [L. I. Bluestein, *A Linear Filtering Approach to the Computation of Discrete Fourier
+  Transform*][Bluestein1970]
 -/
 
 public section
 
-namespace Cslib.Circuit.ToeplitzPacking
+namespace Cslib.Circuits.ToeplitzPacking
 
 open Matrix
 open scoped BigOperators
@@ -167,4 +188,4 @@ theorem decode_mul_circulant_mul_encode (ρ : AddChar (ZMod n) K) {ψ : AddChar 
     simp [decode, Matrix.diagonal_mul, shortFourier, frequency, Ne.symm hy]
   · simp
 
-end Cslib.Circuit.ToeplitzPacking
+end Cslib.Circuits.ToeplitzPacking

@@ -14,6 +14,11 @@ public import CslibFrontier.Foundations.Data.Matrix.Binary
 
 A polynomial-time bit lookup and polynomial-time unary dimensions suffice to print the whole
 matrix in the library's fixed-width row-major representation.
+
+## Main results
+
+* `Turing.MultiTapeTM.ComputableInPolyTime.matrixToBinary_one`: polynomial-time printing of an
+  indexed `ZMod 2` matrix in width-one row-major order.
 -/
 
 public section

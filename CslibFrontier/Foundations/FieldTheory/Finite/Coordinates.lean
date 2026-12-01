@@ -28,6 +28,7 @@ These operations are shared by affine dispersers, hardness encodings and small-b
 * `Cslib.BinaryField.ofBits`, `Cslib.BinaryField.fieldOfBits`: elements with given coordinates.
 * `Cslib.BinaryField.IsMulTable`: the specification of a multiplication table.
 * `Cslib.BinaryField.fieldMul`: multiplication using that table.
+* `Cslib.BinaryField.traceVector`: basis trace bits from a multiplication table.
 
 ## Main results
 

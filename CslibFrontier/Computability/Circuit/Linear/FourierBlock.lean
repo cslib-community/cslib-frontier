@@ -18,17 +18,44 @@ import Mathlib.GroupTheory.SpecificGroups.Cyclic
 /-!
 # Finite abelian Fourier blocks
 
-A block records the splitting field hypothesis, an enumeration of the group and its
-characters, and a forward or inverse transform. Independent blocks share one matrix format.
-For a cyclic group, enumerating the characters by powers of a primitive root recovers the DFT.
+A block records the splitting-field hypothesis (`Cslib.Circuits.Admissible`), an enumeration of a
+finite abelian group and its character group, and a forward or normalized inverse transform
+direction. Independent blocks combine into one block-diagonal batch matrix
+(`Cslib.Circuits.batchMatrix`). For a cyclic group `ZMod n`, enumerating the characters by powers
+of a primitive root recovers the positive-sign DFT matrix (`Cslib.Circuits.dftMatrix`).
 
-Adapted from `Transform`, `Cyclic` and `Batched` of the Lean release accompanying
+Adapted from `Transform`, `Cyclic`, and `Batched` of the Lean release accompanying
 [OpenAI2026FiniteFourier], Theorem 1.1.
+
+## Main definitions
+
+* `Cslib.Circuits.Character`: multiplicative characters of an additive commutative group.
+* `Cslib.Circuits.fourierMatrix`, `Cslib.Circuits.inverseFourierMatrix`: forward and normalized
+  inverse finite abelian Fourier matrices.
+* `Cslib.Circuits.Admissible`: invertibility of the group order and presence of a primitive root of
+  the group exponent.
+* `Cslib.Circuits.cyclicCharacterEquiv`, `Cslib.Circuits.dftMatrix`: cyclic character enumeration
+  and positive-sign DFT matrix.
+* `Cslib.Circuits.FourierBlock`, `Cslib.Circuits.FourierBlock.matrix`,
+  `Cslib.Circuits.batchMatrix`: a single Fourier transform block and a batch direct sum.
+
+## Main results
+
+* `Cslib.Circuits.card_character`: under `Admissible`, the character group has the same cardinality
+  as the group.
+* `Cslib.Circuits.admissible_zmod`: a primitive `n`-th root yields `Admissible (ZMod n) K`.
+* `Cslib.Circuits.reindex_fourierMatrix_zmod`: in cyclic frequency order, `fourierMatrix` equals
+  `dftMatrix`.
+
+## References
+
+* [OpenAI, *The Logarithmic Exponent of Finite Fourier Transforms*][OpenAI2026FiniteFourier],
+  Theorem 1.1
 -/
 
 public section
 
-namespace Cslib.Circuit.Linear
+namespace Cslib.Circuits
 
 universe u v
 
@@ -70,7 +97,7 @@ section Cyclic
 
 variable {K : Type*} [Field K] {n : ℕ} [NeZero n] {ζ : K}
 
-/-- A primitive root of order `n` gives the manuscript's splitting hypothesis for `ZMod n`. -/
+/-- A primitive root of order `n` gives the splitting hypothesis for `ZMod n`. -/
 theorem admissible_zmod (hζ : IsPrimitiveRoot ζ n) : Admissible (ZMod n) K := by
   rw [Admissible, ZMod.card, ZMod.exponent]
   exact ⟨hζ.neZero'.out, ζ, hζ⟩
@@ -152,4 +179,4 @@ end FourierBlock
 
 end
 
-end Cslib.Circuit.Linear
+end Cslib.Circuits

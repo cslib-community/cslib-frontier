@@ -9,22 +9,31 @@ module
 
 public import CslibFrontier.Computability.Circuit.Linear.FourierSize
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzPacking
-import CslibFrontier.Computability.Circuit.Linear.Model.Operations
 import CslibFrontier.Foundations.Data.ZMod.Basic
 
 /-!
 # Gate bounds for the cyclic Fourier blocks of a Toeplitz reduction
 
-The finite Fourier theorem counts binary linear gates and permits different frequency
-enumerations in a batch. A primitive root identifies the explicit cyclic characters
-with those enumerations.
+Assuming `Cslib.Circuits.FourierSizeBounds`, this module translates the algebraic packing identity
+`decode_mul_circulant_mul_encode` into a `linearComplexity` inequality: a fan-in-two linear circuit
+over `ZMod 2` for `J` copies of the trace circulant yields a splitting-field circuit for all
+`J * k` long cyclic Fourier transforms, incurring only the cost of the two short-axis transforms.
+
+## Main results
+
+* `Cslib.Circuits.ToeplitzPacking.fourier_le_batchCost_add`: conditional gate-count inequality
+  relating batched long Fourier transforms to `J` copies of the binary trace circulant plus two
+  short-axis transforms.
+
+## References
+
+* [OpenAI, *The Logarithmic Exponent of Finite Fourier Transforms*][OpenAI2026FiniteFourier],
+  Theorem 1.1
 -/
 
 public section
 
-open Cslib.Circuit.Linear
-
-namespace Cslib.Circuit.ToeplitzPacking
+namespace Cslib.Circuits.ToeplitzPacking
 
 variable {K : Type} [Field K] {c C : ℝ}
 variable {n : ℕ} [NeZero n]
@@ -39,8 +48,8 @@ private theorem cyclic_batch_bounds {T : Type} [Fintype T] [DecidableEq T]
     (χ : T → AddChar (ZMod n) K) (hχ : ∀ t, IsPrimitiveRoot (χ t 1) n) :
     let h : ℝ := Fintype.card T * (n : ℝ)
     let M := Matrix.blockDiagonal fun t => Matrix.of (fun x y : ZMod n => χ t (x * y))
-    c * h * Real.sqrt (Real.logb 2 n) ≤ (complexity M : ℝ) ∧
-      (complexity M : ℝ) ≤ C * h * (1 + Real.logb 2 n) := by
+    c * h * Real.sqrt (Real.logb 2 n) ≤ (linearComplexity M : ℝ) ∧
+      (linearComplexity M : ℝ) ≤ C * h * (1 + Real.logb 2 n) := by
   let e := (Fintype.equivFin T).symm
   let f := (ZMod.finEquiv n).toEquiv
   let B (t : Fin (Fintype.card T)) : FourierBlock K n :=
@@ -61,68 +70,74 @@ private theorem cyclic_batch_bounds {T : Type} [Fintype T] [DecidableEq T]
       simpa only [↓reduceIte, hB, dftMatrix, Matrix.of_apply, f, RingEquiv.toEquiv_eq_coe,
         RingEquiv.coe_toEquiv] using char_fin_mul (χ (e t)) x y
     · simp only [ite_eq_right h, ite_eq_right (e.injective.ne h)]
-  have hc : complexity M = complexity (batchMatrix B) := by
-    rw [← hM, complexity_reindex]
-  change _ ≤ (complexity M : ℝ) ∧ (complexity M : ℝ) ≤ _
+  have hc : linearComplexity M = linearComplexity (batchMatrix B) := by
+    rw [← hM, linearComplexity_reindex]
+  change _ ≤ (linearComplexity M : ℝ) ∧ (linearComplexity M : ℝ) ≤ _
   rw [hc]
   exact hF B hT hn
 
 private theorem short_cost {ℓ : ℕ} [NeZero ℓ] (hF : FourierSizeBounds K c C)
     (hℓ : 2 ≤ ℓ) (ψ : AddChar (ZMod ℓ) K) (hψ : IsPrimitiveRoot (ψ 1) ℓ) :
-    (complexity (shortFourier (n := n) ψ) : ℝ) ≤
+    (linearComplexity (shortFourier (n := n) ψ) : ℝ) ≤
       C * ((n : ℝ) * ℓ) * (1 + Real.logb 2 ℓ) := by
   let F := Matrix.blockDiagonal (fun _ : ZMod n => Matrix.of fun x y : ZMod ℓ => ψ (x * y))
   let e := Equiv.prodComm (ZMod ℓ) (ZMod n)
   have he : Matrix.reindex e e F = shortFourier ψ := by
     ext ⟨x, i⟩ ⟨y, j⟩
     rfl
-  rw [← he, complexity_reindex]
+  rw [← he, linearComplexity_reindex]
   have hcard : 1 ≤ Fintype.card (ZMod n) := by
     rw [ZMod.card]
     exact Nat.pos_of_neZero _
   have hb := (cyclic_batch_bounds hF hℓ hcard (fun _ => ψ) (fun _ => hψ)).2
   simpa only [F, ZMod.card] using hb
 
-private theorem realizable_encode {ℓ k : ℕ} [NeZero ℓ]
+private theorem linearComplexity_encode_le {ℓ k : ℕ} [NeZero ℓ]
     (ρ : AddChar (ZMod n) K) (ψ : AddChar (ZMod ℓ) K)
     (u : ZMod n) (hdistinct : Function.Injective fun j : Fin k => (2 : ZMod ℓ) ^ j.val) :
-    RealizableAtMost (encode (k := k) ρ ψ u) (complexity (shortFourier (n := n) ψ)) := by
+    linearComplexity (encode (k := k) ρ ψ u) ≤ linearComplexity (shortFourier (n := n) ψ) := by
   let f : ZMod n × Fin k ↪ ZMod n × ZMod ℓ :=
     Function.Embedding.prodMap (Function.Embedding.refl _) ⟨_, hdistinct⟩
-  have h := ((realizableAtMost_complexity (shortFourier (n := n) ψ)).submatrix id f).diagonal
-    (fun _ => 1) (chirp ρ u)
-  convert h using 1
-  ext a ⟨x, i⟩
-  simp [encode, Matrix.mul_diagonal, mul_comm, f, frequency]
+  have heq : encode (k := k) ρ ψ u =
+      Matrix.of fun a b => 1 * (chirp ρ u b * (shortFourier (n := n) ψ).submatrix id f a b) := by
+    ext a ⟨x, i⟩
+    simp [encode, Matrix.mul_diagonal, mul_comm, f, frequency]
+  rw [heq]
+  exact (linearComplexity_diagonal_le _ (fun _ => 1) (chirp ρ u)).trans
+    (linearComplexity_submatrix_le _ id f)
 
-private theorem realizable_decode {ℓ k : ℕ} [NeZero ℓ]
+private theorem linearComplexity_decode_le {ℓ k : ℕ} [NeZero ℓ]
     (ρ : AddChar (ZMod n) K) (ψ : AddChar (ZMod ℓ) K) (u : ZMod n) :
-    RealizableAtMost (decode (k := k) ρ ψ u) (complexity (shortFourier (n := n) (-ψ))) := by
-  have h := ((realizableAtMost_complexity (shortFourier (n := n) (-ψ))).submatrix
-    (frequency (n := n) (ℓ := ℓ) (k := k)) (Function.Embedding.refl _)).diagonal
-      (chirp ρ u) (fun _ => 1)
-  convert h using 1
-  ext a b
-  simp [decode, Matrix.diagonal_mul]
+    linearComplexity (decode (k := k) ρ ψ u) ≤ linearComplexity (shortFourier (n := n) (-ψ)) := by
+  have heq : decode (k := k) ρ ψ u =
+      Matrix.of fun a b =>
+        chirp ρ u a * (1 * (shortFourier (n := n) (-ψ)).submatrix
+          (frequency (n := n) (ℓ := ℓ) (k := k)) (Function.Embedding.refl _) a b) := by
+    ext a b
+    simp [decode, Matrix.diagonal_mul]
+  rw [heq]
+  exact (linearComplexity_diagonal_le _ (chirp ρ u) (fun _ => 1)).trans
+    (linearComplexity_submatrix_le _ (frequency (n := n) (ℓ := ℓ) (k := k))
+      (Function.Embedding.refl _))
 
-private theorem complexity_repeated_blocks {ι T J : Type} [Fintype ι] [Fintype T] [Fintype J]
-    [DecidableEq T] [DecidableEq J] (M : T → Matrix ι ι K) :
-    complexity (Matrix.blockDiagonal fun _ : J => Matrix.blockDiagonal M) =
-      complexity (Matrix.blockDiagonal fun t : T × J => M t.1) := by
+private theorem linearComplexity_repeated_blocks {ι T J : Type}
+    [Fintype ι] [Fintype T] [Fintype J] [DecidableEq T] [DecidableEq J]
+    (M : T → Matrix ι ι K) :
+    linearComplexity (Matrix.blockDiagonal fun _ : J => Matrix.blockDiagonal M) =
+      linearComplexity (Matrix.blockDiagonal fun t : T × J => M t.1) := by
   let e := Equiv.prodAssoc ι T J
   have he : Matrix.reindex e e (Matrix.blockDiagonal fun _ : J => Matrix.blockDiagonal M) =
       Matrix.blockDiagonal (fun t : T × J => M t.1) := by
     ext ⟨x, t, j⟩ ⟨y, a, b⟩
     by_cases ht : t = a <;> by_cases hj : j = b <;>
       simp [e, Matrix.reindex_apply, Matrix.blockDiagonal_apply, ht, hj]
-  rw [← he, complexity_reindex]
+  rw [← he, linearComplexity_reindex]
 
 variable {ℓ k J : ℕ} [NeZero ℓ] [Finite K] [Algebra (ZMod 2) K]
 
-/-- A circuit over the two-element field for any number of copies of the trace convolution
-would give one splitting-field circuit for all long Fourier transforms. Only the short
-transforms incur an additional charge. Inputs, intermediate wires and outputs can be shared
-across all copies in the original binary circuit. -/
+/-- Conditional on `FourierSizeBounds`, a circuit over `ZMod 2` for `J` copies of the trace
+convolution gives one splitting-field circuit for all `J * k` long Fourier transforms, incurring
+only the cost of the two short-axis transforms. -/
 theorem fourier_le_batchCost_add (hF : FourierSizeBounds K c C) (hn : 2 ≤ n) (hℓ : 2 ≤ ℓ)
     (hk : 0 < k) (hJ : 0 < J) (hnOdd : Nat.Coprime 2 n)
     (ρ : AddChar (ZMod n) K) (ψ : AddChar (ZMod ℓ) K)
@@ -131,7 +146,8 @@ theorem fourier_le_batchCost_add (hF : FourierSizeBounds K c C) (hn : 2 ≤ n) (
     (hdistinct : Function.Injective fun j : Fin k => (2 : ZMod ℓ) ^ j.val)
     (u : ZMod n) (hu : u + u = 1) :
     c * ((J * k : ℕ) : ℝ) * (n : ℝ) * Real.sqrt (Real.logb 2 n) ≤
-      (complexity (Matrix.blockDiagonal fun _ : Fin J => Matrix.circulant (kernel ρ ψ u)) : ℝ) +
+      (linearComplexity (Matrix.blockDiagonal fun _ : Fin J =>
+          Matrix.circulant (kernel ρ ψ u)) : ℝ) +
         2 * C * (J : ℝ) * n * ℓ * (1 + Real.logb 2 ℓ) := by
   let A := Matrix.circulant (kernel ρ ψ u)
   let φ := algebraMap (ZMod 2) K
@@ -142,34 +158,58 @@ theorem fourier_le_batchCost_add (hF : FourierSizeBounds K c C) (hn : 2 ≤ n) (
   have hpack : H * A.map φ * E = Matrix.blockDiagonal L :=
     decode_mul_circulant_mul_encode ρ hψ hℓK hdegree hdistinct u hu
   let B := Matrix.blockDiagonal fun _ : Fin J => A
-  have hB := (realizableAtMost_complexity B).mapCoeff φ
-  change RealizableAtMost ((Matrix.blockDiagonal fun _ : Fin J => A).map φ) (complexity B) at hB
-  rw [Matrix.blockDiagonal_map _ _ (map_zero _)] at hB
-  have hs := (((realizable_decode (k := k) ρ ψ u).blockDiagonal (Fin J)).mul hB).mul
-    ((realizable_encode ρ ψ u hdistinct).blockDiagonal (Fin J))
-  rw [← Matrix.blockDiagonal_mul, ← Matrix.blockDiagonal_mul] at hs
-  change RealizableAtMost (Matrix.blockDiagonal fun _ : Fin J => H * A.map φ * E) _ at hs
-  rw [hpack] at hs
-  have hcost := (complexity_le_iff ..).2 hs
-  rw [complexity_repeated_blocks] at hcost
+  have hB : linearComplexity (Matrix.blockDiagonal fun _ : Fin J => A.map φ) ≤
+      linearComplexity B := by
+    rw [← Matrix.blockDiagonal_map _ _ (map_zero _)]
+    exact linearComplexity_map_le B φ
+  have hH : linearComplexity (Matrix.blockDiagonal fun _ : Fin J => H) ≤
+      J * linearComplexity (shortFourier (n := n) (-ψ)) := by
+    simpa only [Fintype.card_fin] using
+      (linearComplexity_blockDiagonal_le (Fin J) H).trans
+        (Nat.mul_le_mul_left _ (linearComplexity_decode_le ρ ψ u))
+  have hE : linearComplexity (Matrix.blockDiagonal fun _ : Fin J => E) ≤
+      J * linearComplexity (shortFourier (n := n) ψ) := by
+    simpa only [Fintype.card_fin] using
+      (linearComplexity_blockDiagonal_le (Fin J) E).trans
+        (Nat.mul_le_mul_left _ (linearComplexity_encode_le ρ ψ u hdistinct))
+  have hmul :
+      linearComplexity (Matrix.blockDiagonal fun _ : Fin J => Matrix.blockDiagonal L) ≤
+        J * linearComplexity (shortFourier (n := n) (-ψ)) + linearComplexity B +
+          J * linearComplexity (shortFourier (n := n) ψ) := by
+    have hbd :
+        (Matrix.blockDiagonal fun _ : Fin J => Matrix.blockDiagonal L) =
+          (Matrix.blockDiagonal fun _ : Fin J => H) *
+            (Matrix.blockDiagonal fun _ : Fin J => A.map φ) *
+            (Matrix.blockDiagonal fun _ : Fin J => E) := by
+      rw [← Matrix.blockDiagonal_mul, ← Matrix.blockDiagonal_mul]
+      simp only [hpack]
+    rw [hbd]
+    have h1 := linearComplexity_mul_le
+      ((Matrix.blockDiagonal fun _ : Fin J => H) *
+        (Matrix.blockDiagonal fun _ : Fin J => A.map φ))
+      (Matrix.blockDiagonal fun _ : Fin J => E)
+    have h2 := linearComplexity_mul_le
+      (Matrix.blockDiagonal fun _ : Fin J => H)
+      (Matrix.blockDiagonal fun _ : Fin J => A.map φ)
+    omega
+  rw [linearComplexity_repeated_blocks] at hmul
   have hprim (j : Fin k × Fin J) : IsPrimitiveRoot (χ j.1 1) n :=
     hρ.pow_of_coprime _ (hnOdd.pow_left _)
   have hcount : 1 ≤ Fintype.card (Fin k × Fin J) := by
     rw [Fintype.card_prod, Fintype.card_fin, Fintype.card_fin]
     exact Nat.mul_pos hk hJ
   have hl := (cyclic_batch_bounds hF hn hcount (fun j : Fin k × Fin J => χ j.1) hprim).1
-  have hcost' : (complexity (Matrix.blockDiagonal fun j : Fin k × Fin J => L j.1) : ℝ) ≤
-      J * (complexity (shortFourier (n := n) (-ψ)) : ℝ) + (complexity B : ℝ) +
-        J * (complexity (shortFourier (n := n) ψ) : ℝ) := by
-    exact_mod_cast (by simpa only [Fintype.card_fin] using hcost :
-      complexity (Matrix.blockDiagonal fun j : Fin k × Fin J => L j.1) ≤ _)
+  have hcost' : (linearComplexity (Matrix.blockDiagonal fun j : Fin k × Fin J => L j.1) : ℝ) ≤
+      J * (linearComplexity (shortFourier (n := n) (-ψ)) : ℝ) + (linearComplexity B : ℝ) +
+        J * (linearComplexity (shortFourier (n := n) ψ) : ℝ) := by
+    exact_mod_cast hmul
   have hsize := hl.trans hcost'
   simp only [Fintype.card_prod, Fintype.card_fin, Nat.cast_mul] at hsize ⊢
   have hminus : IsPrimitiveRoot ((-ψ) 1) ℓ := by
     simpa only [AddChar.neg_apply'] using hψroot.inv
   have h1 := mul_le_mul_of_nonneg_left (short_cost (n := n) hF hℓ ψ hψroot) (Nat.cast_nonneg J)
   have h2 := mul_le_mul_of_nonneg_left (short_cost (n := n) hF hℓ (-ψ) hminus) (Nat.cast_nonneg J)
-  change _ ≤ (complexity B : ℝ) + _
+  change _ ≤ (linearComplexity B : ℝ) + _
   linarith only [hsize, h1, h2]
 
-end Cslib.Circuit.ToeplitzPacking
+end Cslib.Circuits.ToeplitzPacking

@@ -29,6 +29,10 @@ spaces; logarithmic degrees make the search polynomial in the latter constructio
 
 * `Cslib.BinaryField.computableInPolyTime_leastIrreducibleCode`: bounded modulus search.
 * `Cslib.BinaryField.computableInPolyTime_fieldMul`: coordinate multiplication.
+* `Cslib.BinaryField.computableInPolyTime_traceVector`: polynomial-time basis trace vector.
+* `Cslib.BinaryField.computableInPolyTime_fieldTable`: polynomial-time multiplication table when
+  `2 ^ k` is polynomially bounded.
+* `Cslib.BinaryField.powerWord_polyTime`: polynomial-time coordinate powering.
 -/
 
 @[expose] public section
@@ -180,12 +184,6 @@ theorem computableInPolyTime_fieldTable {α : Type} {input : α ↪ List Bool} {
   simpa only [fieldTable, modulusBits, Function.comp_def] using
     computableInPolyTime_powerMulTable.comp hmod
 
-end Cslib.BinaryField
-
-namespace Cslib.BitString
-
-open Cslib.BinaryField Turing.MultiTapeTM ComputableInPolyTime
-
 /-- Coordinate powering is polynomial-time in the unary exponent, input word and table. -/
 theorem powerWord_polyTime {α : Type} {encIn : α ↪ List Bool}
     {tab : α → List (List (List Bool))} {x : α → List Bool} {i : α → ℕ}
@@ -200,4 +198,4 @@ theorem powerWord_polyTime {α : Type} {encIn : α ↪ List Bool}
       (hx.comp (fst _ _))
   · simp [length_fieldMul]
 
-end Cslib.BitString
+end Cslib.BinaryField

@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Toeplitz
-public import CslibFrontier.Computability.Circuit.Linear.Model.Basic
+public import CslibFrontier.Computability.Circuit.Linear.AffineComplexity
 public import Mathlib.LinearAlgebra.Matrix.Circulant
 public import Mathlib.Data.ZMod.Basic
-import CslibFrontier.Computability.Circuit.Linear.Model.Rewire
 import Mathlib.Data.Nat.ModEq
 import Mathlib.Logic.Equiv.Fin.Basic
 
@@ -21,15 +20,26 @@ import Mathlib.Logic.Equiv.Fin.Basic
 
 For coprime cyclic lengths, the Chinese remainder theorem places one copy of a bivariate
 convolution on ordinary cyclic diagonals. Placing its entries every `J` diagonals packs
-`J` independent copies into the leading principal submatrix. The remaining rows and columns
-extend the same diagonals to the requested dimension.
+`J` independent copies into the leading principal submatrix (`interleave`), while extending the
+same diagonals to the requested dimension `M` preserves the Toeplitz property.
+
+## Main definitions
+
+* `Cslib.Circuits.ToeplitzPacking.interleave`: interleaved `M × M` matrix packing `J` copies of a
+  bivariate cyclic kernel on residue classes modulo `J`.
+
+## Main results
+
+* `Cslib.Circuits.ToeplitzPacking.exists_toeplitz_interleave`: `interleave h J M` is a Toeplitz
+  matrix for every positive `M`.
+* `Cslib.Circuits.ToeplitzPacking.linearComplexity_batch_circulant_le_interleave`: a circuit for
+  `interleave h J M` restricts to the `J`-fold block-diagonal circulant with no additional multiary
+  gates.
 -/
 
 public section
 
-namespace Cslib.Circuit.ToeplitzPacking
-
-open Cslib.Circuit.Linear
+namespace Cslib.Circuits.ToeplitzPacking
 
 /-- Read a cyclic kernel on the quotient coordinates of a common residue class modulo `J`.
 Distinct residue classes supply the zero blocks between copies. -/
@@ -88,29 +98,31 @@ private theorem residueIndex_spec {n ℓ : ℕ} [NeZero n] [NeZero ℓ] (hc : n.
 
 /-- A circuit for the padded matrix realizes the whole direct sum, with the same gate budget.
 The circuit is free to share intermediate values between different residue classes. -/
-theorem complexity_batch_circulant_le_interleave {K : Type*} [CommSemiring K] {n ℓ J M : ℕ}
+theorem linearComplexity_batch_circulant_le_interleave {K : Type*} [Semiring K] {n ℓ J M : ℕ}
     [NeZero n] [NeZero ℓ] (hc : n.Coprime ℓ) (hfit : n * ℓ * J ≤ M)
     (h : ZMod n × ZMod ℓ → K) :
-    complexity (Matrix.blockDiagonal fun _ : Fin J => Matrix.circulant h) ≤
-      complexity (interleave h J M) := by
+    linearComplexity (Matrix.blockDiagonal fun _ : Fin J => Matrix.circulant h) ≤
+      linearComplexity (interleave h J M) := by
   let e := ((residueIndex hc).prodMap (Function.Embedding.refl (Fin J))).trans
     (finProdFinEquiv.toEmbedding.trans (Fin.castLEEmb hfit))
   have he (x : ZMod n × ZMod ℓ) (j : Fin J) :
-      (e (x,j)).val = j.val + J * (residueIndex hc x).val := rfl
-  apply (complexity_le_iff ..).2
-  convert (realizableAtMost_complexity (interleave h J M)).submatrix e e using 1
-  ext ⟨x,i⟩ ⟨y,j⟩
-  have hJ : 0 < J := Nat.zero_lt_of_lt i.isLt
-  have hmod (x : ZMod n × ZMod ℓ) (i : Fin J) : (e (x,i)).val % J = i.val := by
-    rw [he, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt i.isLt]
-  have hdiv (x : ZMod n × ZMod ℓ) (i : Fin J) :
-      (e (x,i)).val / J = (residueIndex hc x).val := by
-    rw [he, Nat.add_mul_div_left _ _ hJ, Nat.div_eq_of_lt i.isLt, Nat.zero_add]
-  simp only [Matrix.blockDiagonal_apply', Matrix.submatrix_apply, interleave, Matrix.of_apply,
-    hmod, hdiv, Fin.val_inj, Matrix.circulant_apply]
-  by_cases hij : i = j
-  · simp only [hij, ↓reduceIte]
-    exact congrArg h ((congrArg₂ (· - ·) (residueIndex_spec hc x) (residueIndex_spec hc y)).symm)
-  · simp [hij]
+      (e (x, j)).val = j.val + J * (residueIndex hc x).val := rfl
+  have hsub : (interleave h J M).submatrix e e =
+      Matrix.blockDiagonal fun _ : Fin J => Matrix.circulant h := by
+    ext ⟨x, i⟩ ⟨y, j⟩
+    have hJ : 0 < J := Nat.zero_lt_of_lt i.isLt
+    have hmod (x : ZMod n × ZMod ℓ) (i : Fin J) : (e (x, i)).val % J = i.val := by
+      rw [he, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt i.isLt]
+    have hdiv (x : ZMod n × ZMod ℓ) (i : Fin J) :
+        (e (x, i)).val / J = (residueIndex hc x).val := by
+      rw [he, Nat.add_mul_div_left _ _ hJ, Nat.div_eq_of_lt i.isLt, Nat.zero_add]
+    simp only [Matrix.blockDiagonal_apply', Matrix.submatrix_apply, interleave, Matrix.of_apply,
+      hmod, hdiv, Fin.val_inj, Matrix.circulant_apply]
+    by_cases hij : i = j
+    · simp only [hij, ↓reduceIte]
+      exact congrArg h (congrArg₂ (· - ·) (residueIndex_spec hc x) (residueIndex_spec hc y))
+    · simp [hij]
+  rw [← hsub]
+  exact linearComplexity_submatrix_le (interleave h J M) e e
 
-end Cslib.Circuit.ToeplitzPacking
+end Cslib.Circuits.ToeplitzPacking

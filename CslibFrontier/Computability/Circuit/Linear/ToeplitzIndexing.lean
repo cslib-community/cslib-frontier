@@ -25,11 +25,27 @@ The stage and its cyclic dimensions are computed from unary input dimension. The
 most four more elements than that dimension, including at the small dimensions below stage zero.
 Thus enumerating the binary field and evaluating the traces takes polynomial time in the
 dimension. The row and column bookkeeping uses natural representatives of cyclic residues.
+
+## Main definitions
+
+* `Cslib.Circuits.ToeplitzLowerBound.cyclicDiff`: natural representative of a residue difference.
+* `Cslib.Circuits.ToeplitzLowerBound.chirpIndex`: natural representative of the negative quadratic
+  chirp exponent.
+* `Cslib.Circuits.ToeplitzLowerBound.entryBit`: executable entry evaluator for `binaryToeplitz`.
+
+## Main results
+
+* `Cslib.Circuits.ToeplitzLowerBound.cyclicDiff_eq_val`,
+  `Cslib.Circuits.ToeplitzLowerBound.chirpIndex_eq_val`,
+  `Cslib.Circuits.ToeplitzLowerBound.add_half_succ_eq_one`: arithmetic identities linking natural
+  index representatives to `ZMod` arithmetic.
+* `Cslib.Circuits.ToeplitzLowerBound.entryBit_polyTime`: `entryBit` is polynomial-time from unary
+  dimension, row, and column indices.
 -/
 
 public section
 
-namespace Cslib.Circuit.ToeplitzLowerBound
+namespace Cslib.Circuits.ToeplitzLowerBound
 
 open Turing.MultiTapeTM ComputableInPolyTime
 
@@ -60,8 +76,7 @@ theorem add_half_succ_eq_one {n : ℕ} (hn : Odd n) :
   have h : (n + 1) / 2 + (n + 1) / 2 = n + 1 := by obtain ⟨t, ht⟩ := hn; lia
   rw [← Nat.cast_add, h, Nat.cast_add_one, ZMod.natCast_self, zero_add]
 
-/-- The field can be exhaustively searched in a polynomial in the unary dimension. -/
-theorem fieldSize_stage_le (m : ℕ) : 2 ^ degree (stage m) ≤ m + 4 := by
+private theorem fieldSize_stage_le (m : ℕ) : 2 ^ degree (stage m) ≤ m + 4 := by
   by_cases h : 3 ≤ m
   · have := (stage_bounds h).1
     rw [← size_add_one]
@@ -107,7 +122,7 @@ private theorem chirpIndex_polyTime {I : Type} {enc : I ↪ List Bool} {n a : I 
   unary_mod' (unary_sub' hn (unary_mod'
     (unary_mul' (unary_mul' (unary_div' (unary_add' hn (const 1)) (const 2)) ha) ha) hn)) hn
 
-open Cslib.Circuit.ToeplitzPacking (tracePowers tracePowers_polyTime)
+open Cslib.Circuits.ToeplitzPacking (tracePowers tracePowers_polyTime)
 
 /-- Entry of the dimension-`m` Toeplitz matrix at row `i` and column `j`. -/
 @[expose] def entryBit (m i j : ℕ) : Bool :=
@@ -137,4 +152,4 @@ theorem entryBit_polyTime {I : Type} {enc : I ↪ List Bool} {m i j : I → ℕ}
   simpa only [entryBit, decide_eq_true_eq, Function.comp_apply] using
     htest.ite hkernel (const false)
 
-end Cslib.Circuit.ToeplitzLowerBound
+end Cslib.Circuits.ToeplitzLowerBound
