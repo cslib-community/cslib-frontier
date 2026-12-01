@@ -424,7 +424,7 @@ auxiliary-input simulator reads this triple; a transcript distinguisher reads it
 parameter, paired with an encoded transcript, with an auxiliary input word in the `z` slot. -/
 abbrev Encoding.encStatementAux (enc : Encoding I sI StmtI) :
     I × List Bool × List Bool ↪ List Bool :=
-  encPair enc.index (encPair encBits encBits)
+  encProd enc.index (encProd encBits encBits)
 
 /-- The program `program` realizes the auxiliary-input simulator family `Sim` on encodings up to
 statistical distance `δ`: on `(i, enc.statement i x, encAux i z)`, its output is within `δ i` of
@@ -508,7 +508,7 @@ structure Reduction.ComputationalHVZK
     (rel : ∀ i, StmtI i → WitI i → Prop) (enc : Encoding I sI StmtI)
     (program : I × List Bool → ProbComp (List Bool)) : Prop where
   /-- The simulator program is uniform strict PPT in `(i, enc.statement i x)`. -/
-  ppt : IsPPTOn (encPair enc.index encBits) encBits program
+  ppt : IsPPTOn (encProd enc.index encBits) encBits program
   /-- Honest and simulated encoded transcripts have negligible distinguishing advantage across all
   polynomially bounded valid families and auxiliary inputs. -/
   indistinguishable :
@@ -519,7 +519,7 @@ structure Reduction.ComputationalHVZK
       (∀ n, rel (idx n) (x n) (w n)) →
       ∀ D : ℕ → I → List Bool → List Bool → List Bool → ProbComp Bool,
         IsPPTOn
-          (encPair (encPair encUnary enc.encStatementAux) encBits)
+          (encProd (encProd encUnary enc.encStatementAux) encBits)
           encBool (fun ⟨⟨n, i, xw, zw⟩, τw⟩ => D n i xw zw τw) →
         Negligible (fun n => Game.advantage
           ((((R (idx n)).honestTranscript (x n) (w n)).map (enc.transcript (idx n))).bind
@@ -551,7 +551,7 @@ structure Reduction.ComputationalAuxHVZK
       (∀ n, rel (idx n) (x n) (w n)) →
       ∀ D : ℕ → I → List Bool → List Bool → List Bool → ProbComp Bool,
         IsPPTOn
-          (encPair (encPair encUnary enc.encStatementAux) encBits)
+          (encProd (encProd encUnary enc.encStatementAux) encBits)
           encBool (fun ⟨⟨n, i, xw, zw⟩, τw⟩ => D n i xw zw τw) →
         Negligible (fun n => Game.advantage
           ((((R (idx n)).honestTranscript (x n) (w n)).map (enc.transcript (idx n))).bind
@@ -925,9 +925,7 @@ theorem Verifier.KnowledgeSound.seqProd
     rintro ⟨τ, w₁', w₂'⟩ ⟨⟨⟨y₁, y₂⟩, hout, hy₁, hy₂⟩, hnot⟩
     rw [Verifier.outputOn_seqProd_eq_some_iff] at hout
     simp only [relProd, Verifier.extractSeqProd, not_and_or] at hnot
-    rcases hnot with hn₁ | hn₂
-    · exact Or.inl ⟨⟨y₁, hout.1, hy₁⟩, hn₁⟩
-    · exact Or.inr ⟨⟨y₂, hout.2, hy₂⟩, hn₂⟩
+    exact hnot.imp (fun hn₁ => ⟨⟨y₁, hout.1, hy₁⟩, hn₁⟩) fun hn₂ => ⟨⟨y₂, hout.2, hy₂⟩, hn₂⟩
   refine le_trans (MeasureTheory.measure_mono hsub)
     (le_trans (MeasureTheory.measure_union_le _ _) (add_le_add ?_ ?_))
   · let P₁ : ProbOracleComp OracleSpec.empty

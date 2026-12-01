@@ -16,11 +16,11 @@ open Cslib Cslib.Probability Turing.MultiTapeTM
 
 -- Computed labels and captured predicates work for ordinary framed lists.
 example : ComputableInPolyTime (fun p : List ℕ × ℕ => p.1.count p.2)
-    (encPair (encList encUnary) encUnary) encUnary := by fun_prop
+    (encProd (encList encUnary) encUnary) encUnary := by fun_prop
 
 example : ComputableInPolyTime
     (fun p : List ℕ × ℕ => p.1.countP (fun n => decide (n ≤ p.2 + 1)))
-    (encPair (encList encUnary) encUnary) encUnary := by polytime
+    (encProd (encList encUnary) encUnary) encUnary := by polytime
 
 -- Equivalent spellings, with both raw and framed bit-list inputs.
 example : ComputableInPolyTime (fun word : List Bool => word.count true)

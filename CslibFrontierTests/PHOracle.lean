@@ -32,20 +32,20 @@ example {α : Type} (enc : α ↪ List Bool) {L : Set α}
     (Set.mem_iUnion₂.mpr ⟨_, (image_SigmaSAT_sigmaPComplete (by omega)).1, hL⟩)).2
 
 -- The zero-length conjunction accepts every input, including the empty word.
-example (B : Set (List Bool × ℕ)) (hB : B ∈ SigmaP 2 (encPair encBits encUnary)) :
+example (B : Set (List Bool × ℕ)) (hB : B ∈ SigmaP 2 (encProd encBits encUnary)) :
     (Set.univ : Set (List Bool)) ∈ SigmaP 2 encBits := by
   simpa only [Nat.not_lt_zero, IsEmpty.forall_iff, implies_true, Set.ofPred_true] using
     mem_SigmaP_of_forall_lt (N := fun _ => 0) (.const 0) hB
 
 -- A polynomial family of Σ₂ conditions still needs only two blocks.
 example {α : Type} (enc : α ↪ List Bool) {B : Set (α × ℕ)}
-    (hB : B ∈ SigmaP 2 (encPair enc encUnary)) :
+    (hB : B ∈ SigmaP 2 (encProd enc encUnary)) :
     {a | ∀ i < (enc a).length ^ 2, (a, i) ∈ B} ∈ SigmaP 2 enc :=
   mem_SigmaP_of_forall_lt (by fun_prop) hB
 
 -- The CNF SAT equality transports an arbitrary second-level problem to an oracle verifier.
 example {α : Type} (enc : α ↪ List Bool) {L : Set α} (hL : L ∈ SigmaP 2 enc) :
-    ∃ p V, ComputableInPolyTimeWithOracle (encCNF '' SAT) V (encPair enc encBits) encBool ∧
+    ∃ p V, ComputableInPolyTimeWithOracle (encCNF '' SAT) V (encProd enc encBits) encBool ∧
       IsVerifier enc p V L :=
   mem_NPWithOracle.mp (by rwa [← SigmaP_two_eq_NPWithOracle_SAT enc])
 

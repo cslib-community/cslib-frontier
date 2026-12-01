@@ -21,30 +21,30 @@ namespace CslibFrontierTests.Crypto.LeveledTapePartition
 
 open Turing.MultiTapeTM Cslib.Crypto.Homomorphic
 
-private abbrev inputEncoding := encPair encBits (encPair encUnary encUnary)
+private abbrev inputEncoding := encProd encBits (encProd encUnary encUnary)
 
 private def partition (p : List Bool × ℕ × ℕ) : List Bool × List Bool × List Bool :=
   (p.1.take p.2.1, (p.1.drop p.2.1).take p.2.2, (p.1.drop p.2.1).drop p.2.2)
 
 private theorem partition_linear : ComputableInDegree partition inputEncoding
-    (encPair encBits (encPair encBits encBits)) 1 1 := by
-  have hw := ComputableInDegree.fst encBits (encPair encUnary encUnary)
+    (encProd encBits (encProd encBits encBits)) 1 1 := by
+  have hw := ComputableInDegree.fst encBits (encProd encUnary encUnary)
   have hc := (ComputableInDegree.fst encUnary encUnary).comp
-    (ComputableInDegree.snd encBits (encPair encUnary encUnary))
+    (ComputableInDegree.snd encBits (encProd encUnary encUnary))
   have he := (ComputableInDegree.snd encUnary encUnary).comp
-    (ComputableInDegree.snd encBits (encPair encUnary encUnary))
+    (ComputableInDegree.snd encBits (encProd encUnary encUnary))
   have hrest := ComputableInDegree.bitsDrop.comp (hw.prod hc)
   exact (ComputableInDegree.bitsTake.comp (hw.prod hc)).prod
     ((ComputableInDegree.bitsTake.comp (hrest.prod he)).prod
       (ComputableInDegree.bitsDrop.comp (hrest.prod he)))
 
 -- No fixed cutoff or tape-length bound: every unary count and raw word is charged linearly.
-example : ComputableInO partition inputEncoding (encPair encBits (encPair encBits encBits))
+example : ComputableInO partition inputEncoding (encProd encBits (encProd encBits encBits))
     (fun p => p.1.length + p.2.1 + p.2.2 + 1)
     (fun p => p.1.length + p.2.1 + p.2.2 + 1) := by
   apply (ComputableInO.of_linear partition_linear).mono 2 <;>
     intro p <;>
-    simp only [inputEncoding, length_encPair, encBits_apply, encUnary_apply,
+    simp only [inputEncoding, length_encProd, encBits_apply, encUnary_apply,
       List.length_replicate] <;> omega
 
 -- This equality checks the real consumer, including the selected message and false tag.

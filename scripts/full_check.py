@@ -65,12 +65,15 @@ STEPS = (
     # runs first.
     Step("Test Python tooling", ("python3 -m unittest discover -s scripts -p 'test_*.py'",)),
     Step("Source hygiene", ("python3 -B scripts/check_hygiene.py --check-simp",)),
+    Step("Bibliography cross-index", ("python3 -B scripts/check_bib_sources.py --check",)),
     Step("Forbid TimeM", ("python3 -B scripts/check_timem.py --report",)),
     Step("Encoding readability ratchet (changed modules)",
          ('python3 -B scripts/check_encoding_readability.py --base "$BASE"',)),
     Step("Projection chain ratchet (changed modules)",
          ('python3 -B scripts/check_projection_chains.py --base "$BASE"',)),
     Step("Documentation pins", ("python3 -B scripts/check_docs.py --config-only",)),
+    Step("Playground Lean declaration links",
+         ("python3 -B -m unittest discover -s tools/playground -p 'test_*.py'",)),
     Step("Test Lake build handoff reuse",
          ("python3 -B -m unittest test_cache_handoff.HandoffTests"
           ".test_real_lake_reuses_module_and_native_outputs_without_setup_inputs",),
@@ -98,12 +101,12 @@ STEPS = (
           "python3 -B -m unittest scripts/test_parallel_defs.py",
           "python3 -B -m unittest scripts/test_check_init_imports.py")),
     Step("Tidy statement ratchet", ("python3 -B scripts/check_tidy_surface.py",)),
-    # Advisory: these two fail when the scan cannot run or the baseline is malformed, never on
-    # what the scan finds. Run the command by hand to read that.
+    # Advisory: fails when the scan cannot run or the baseline is malformed, never on what the
+    # scan finds. Run the command by hand to read that.
     Step("Security premise report (changed modules)",
          ('python3 -B scripts/check_security_premises.py --base "$BASE" --advisory',)),
-    Step("Reduction witness report (changed modules)",
-         ('python3 -B scripts/check_reduction_witnesses.py --base "$BASE" --advisory',)),
+    Step("Reduction witness ratchet (changed modules)",
+         ('python3 -B scripts/check_reduction_witnesses.py --base "$BASE"',)),
     Step("Named assumptions (whole library)",
          ("python3 -B scripts/check_hardness_assumptions.py",)),
     Step("Result registry references", ("python3 -B scripts/results_registry.py --compiled",)),
@@ -141,14 +144,28 @@ CI_ONLY = {
     "Named assumptions report": "main pushes only; reports and always succeeds",
     "Repeated-proof-block notice (advisory)":
         "advisory; never fails the job. Run `scripts/proof_copies.py --base REF` to see it",
+    "Long-proof notice (advisory)":
+        "advisory; never fails the job. Run `scripts/proof_lengths.py --base REF` to see it",
     "High-fan-in module impact (advisory)":
         "advisory; never fails the job. Run `scripts/check_hub_impact.py --base REF` to see it",
     "lake lint (affected modules)":
         "pull requests only (#5163); local full_check runs whole-library `lake lint` above",
+    "lake build (merge group, fail fast)":
+        "merge groups only; the `lake build` step with `--fail-fast`, so a failing group ends sooner",
     "Sample runner disk use": "hosted-runner disk telemetry",
     "Report runner disk use": "hosted-runner disk telemetry",
     "Reclaim unused hosted-runner SDK space": "hosted-runner disk cleanup",
-    "Restore .lake from the Actions cache": "CI cache; check.sh runs scripts/cache/ensure.sh",
+    "Restore .lake/build from the Actions cache":
+        "CI cache; check.sh runs scripts/cache/ensure.sh",
+    "Restore the earlier whole .lake snapshot":
+        "CI cache, transition from the single `.lake` entry (#9913)",
+    "Choose the restore order":
+        "CI cache; sets the order of the snapshot and handoff restores (SPLIT_LAKE_RESTORE, #9913)",
+    "Restore .lake/packages from the Actions cache":
+        "CI cache; check.sh runs scripts/cache/ensure.sh",
+    "Restore .lake/build after a build handoff miss":
+        "CI cache, SPLIT_LAKE_RESTORE (#9913); check.sh runs scripts/cache/ensure.sh",
+    "Save .lake/packages to the Actions cache": "main pushes only; CI cache",
     "Restore Mathlib cache with retries": "CI cache; check.sh runs scripts/cache/ensure.sh",
     "Restore nearest ancestor merge-group build outputs":
         "merge groups only; downloads an ancestor's merge-group artifact through the GitHub API",
@@ -160,11 +177,13 @@ CI_ONLY = {
         "CI cache; check.sh runs scripts/cache/ensure.sh",
     "Restore validated merge-group build outputs":
         "main pushes only; downloads a merge-group artifact through the GitHub API",
-    "Save .lake to the Actions cache": "main pushes only; CI cache",
+    "Save .lake/build to the Actions cache": "main pushes only; CI cache",
     "Parallel-definition and duplicate-statement notices (advisory)":
         "advisory; never fails the job. Run `scripts/parallel_defs.py [--theorems]` to see it",
+    "Upload early Lean advisory notices":
+        "pull requests only; uploads the advisory parallel/duplicate summary before tail checks",
     "PR description names (advisory)":
-        "advisory; reads the pull request event. Run `scripts/check_pr_names.py --pr N`",
+        "advisory; reads the pull request event in `pr-notices`. Run `scripts/check_pr_names.py --pr N`",
     "Stage merge-group build outputs":
         "merge groups only; build handoff to main and to later merge groups",
     "Upload merge-group build outputs":

@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Foundations.Combinatorics.Expander.TannerCode
 public import CslibFrontier.Foundations.Data.BitString.ParityTestBounds
 public import CslibFrontier.Foundations.Data.BitString.List.Dot
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Computability.GenericRAM.Native.BooleanFold
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.InitialTests
@@ -284,8 +285,7 @@ private theorem allPositiveIndices_cert {α γ : Type} {encIn : α ↪ List Bool
     (NativeCertificate.ofPolyTime_isPolynomial (hctx.prod hinit))
     (.ofPolyTime hbody) (K := fun _ => 1)
     (B := fun a => 2 * (encCtx (ctx a)).length + 2)
-    (fun _ => le_rfl)
-    (((PolyBounded.const 2).mul hctx.polyBounded_length).add (.const 2))
+    (fun _ => le_rfl) (by growth_poly)
     (fun _ _ _ => le_rfl) fun a j _ => ?_).snd.snd).mono_const 1 fun _ => by omega).congr hf⟩
   rw [length_encPair, run_allIndex_fst test]; simp only [encBool_apply, List.length_singleton]
   omega
@@ -777,9 +777,11 @@ def buildShortenedTannerRows (m ell d c : ℕ) (shifts H0 : List (List Bool)) : 
 
 @[simp] theorem length_buildShortenedTannerRows (m ell d c : ℕ) (shifts H0 : List (List Bool)) :
     (buildShortenedTannerRows m ell d c shifts H0).length = 2 * 2 ^ ell * c := by
-  simp only [buildShortenedTannerRows, List.flatMap_cons, List.flatMap_nil, List.length_append,
-    List.length_nil, List.length_flatMap, List.length_map, List.length_range, List.map_const',
-    List.sum_replicate, smul_eq_mul]; ring
+  rw [buildShortenedTannerRows, List.length_flatMap_of_forall_length_eq
+    (k := 2 ^ ell * c) (fun _ _ => by
+      rw [List.length_flatMap_of_forall_length_eq (k := c)
+        (fun _ _ => by simp only [List.length_map, List.length_range]), List.length_range])]
+  simp [Nat.mul_assoc]
 theorem length_mem_buildShortenedTannerRows {m ell d c : ℕ} {shifts H0 : List (List Bool)}
     {row : List Bool} (hrow : row ∈ buildShortenedTannerRows m ell d c shifts H0) :
     row.length = m := by
@@ -893,11 +895,9 @@ theorem le_mul_weight_of_buildShortenedTannerRows_params {n m B : ℕ}
       (greedyRowListLength B m : ℝ) = (dG m B : ℝ) * ((qG m B * dG m B : ℕ) : ℝ) := by
     dsimp only [D]; unfold greedyRowListLength qG mu; push_cast; field_simp; ring
   rw [hP_ident] at hmulP
-  have hle : ((qG m B * dG m B : ℕ) : ℝ) ≤ ((greedyRowListLength B m * weight z : ℕ) : ℝ) :=
-    le_of_mul_le_mul_left (hmulP.trans_eq (show (dG m B : ℝ) * (weight z : ℝ) *
-      (greedyRowListLength B m : ℝ) = (dG m B : ℝ) * ((greedyRowListLength B m * weight z : ℕ) : ℝ)
-        by push_cast; ring)) (by exact_mod_cast hd)
-  exact (le_qG_mul_dG hm hB).trans (Nat.cast_le.mp hle)
+  have := le_of_mul_le_mul_left (hmulP.trans_eq ((mul_right_comm _ _ _).trans (mul_assoc _ _ _)))
+    (by exact_mod_cast hd : (0 : ℝ) < dG m B)
+  exact (le_qG_mul_dG hm hB).trans (by exact_mod_cast this)
 /-- Plain polynomial-time certificate for `buildShortenedTannerRows` when `2 ^ ell ≤ bound`. -/
 theorem buildShortenedTannerRows_polyTime {α : Type} {encIn : α ↪ List Bool}
     {m ell d c bound : α → ℕ} {shifts H0 : α → List (List Bool)}
@@ -956,15 +956,12 @@ private theorem exists_shifts_params {m B : ℕ} [NeZero (dG m B)] (hB : 1 ≤ B
       push_cast; field_simp; ring
     rw [Fintype.card_fin, hexp, Real.exp_neg, mul_inv_lt_iff₀ (Real.exp_pos _), one_mul]
     have hell_mu := ellG_le_mu m B
-    have h8 : (2 : ℝ) * 2 ^ ellG m B ≤ (8 : ℝ) ^ mu m :=
-      calc (2 : ℝ) * 2 ^ ellG m B = (2 : ℝ) ^ (ellG m B + 1) := by rw [pow_succ']
-        _ ≤ (2 : ℝ) ^ (3 * mu m) := pow_le_pow_right₀ (by norm_num) (by omega)
-        _ = (8 : ℝ) ^ mu m := by rw [pow_mul]; norm_num
+    have h8 : (2 : ℝ) * 2 ^ ellG m B ≤ (8 : ℝ) ^ mu m := by
+      rw [← pow_succ', show (8 : ℝ) = 2 ^ 3 by norm_num, ← pow_mul]
+      exact pow_le_pow_right₀ (by norm_num) (by omega)
     have he4 : (8 : ℝ) < Real.exp 4 := by
-      rw [show Real.exp 4 = Real.exp 1 ^ 4 by rw [← Real.exp_nat_mul]; norm_num]
-      exact (by norm_num : (8 : ℝ) < 2 ^ 4).trans
-        (pow_lt_pow_left₀ Real.exp_one_gt_two (by norm_num) (by decide : (4 : ℕ) ≠ 0))
-    rw [show (4 : ℝ) * (mu m : ℝ) = (mu m : ℝ) * 4 by ring, Real.exp_nat_mul]
+      linarith [Real.quadratic_le_exp_of_nonneg (by norm_num : (0 : ℝ) ≤ 4)]
+    rw [show (4 : ℝ) * (mu m : ℝ) = (mu m : ℝ) * 4 by ring, Real.exp_natCast_mul]
     exact h8.trans_lt (pow_lt_pow_left₀ he4 (by norm_num) (by omega))
 private theorem exists_localMatrix_params {m B : ℕ} (hm : 1 ≤ m) (hB : 1 ≤ B) :
     ∃ A : Fin (cG m B) → Fin (dG m B) → Bool,
@@ -1051,16 +1048,13 @@ private theorem linear_mb_le_two_pow (m B : ℕ) :
     (Nat.pow_le_pow_right (by decide : 0 < 2) (by dsimp only [X]; omega))
   have hB : B < 2 ^ (X + 1) := Nat.lt_two_pow_self.trans_le
     (Nat.pow_le_pow_right (by decide : 0 < 2) (by dsimp only [X]; omega))
-  have : 2 ^ (X + 4) = 8 * 2 ^ (X + 1) := by
-    rw [show X + 4 = (X + 1) + 3 by omega, Nat.pow_add]; ring
+  have : 2 ^ (X + 4) = 8 * 2 ^ (X + 1) := by ring
   omega
 private theorem exists_pow_of_polyBounded_mb {u : ℕ × ℕ → ℕ}
     (hu : PolyBounded (fun p => (encMB p).length) u) :
     ∃ E : ℕ × ℕ → ℕ, PolyBounded (fun p => p.2 + Nat.log 2 (p.1 + 2)) E ∧ ∀ p, u p ≤ 2 ^ E p := by
   obtain ⟨c, d, hle⟩ := hu.exists_le
-  refine ⟨fun p => c + d * (p.2 + Nat.log 2 (p.1 + 2) + 4),
-    (PolyBounded.const c).add ((PolyBounded.const d).mul (PolyBounded.self.add (.const 4))),
-    fun p => ?_⟩
+  refine ⟨fun p => c + d * (p.2 + Nat.log 2 (p.1 + 2) + 4), by growth_poly, fun p => ?_⟩
   have hlen : (encMB p).length + 1 = 2 * p.1 + 2 + p.2 := by enc_len [encMB]
   rw [Nat.pow_add]; refine (hle p).trans (Nat.mul_le_mul Nat.lt_two_pow_self.le ?_)
   rw [Nat.mul_comm, Nat.pow_mul, hlen]; exact Nat.pow_le_pow_left (linear_mb_le_two_pow p.1 p.2) d
@@ -1113,15 +1107,12 @@ theorem initialTestsRows_computableInO :
     (PolyBounded.self.add (.const 1)).mono fun p => by
       have := Nat.add_le_add_right (Nat.log_mono_right (by omega : p.1 ≤ p.1 + 2) (b := 2)) 1
       dsimp only [X, mu] at this ⊢; omega
-  have hdG_X : PolyBounded X (fun p => dG p.1 p.2) :=
-    (((PolyBounded.const 320000).mul (hB_X.mul hB_X)).mul
-      (hmu_X.mul (hmu_X.mul hmu_X))).mono fun p => by
-      refine (Nat.min_le_right _ _).trans ?_; unfold initialRowWeightBound mu; ring_nf; exact le_rfl
-  have hell_X : PolyBounded X (fun p => ellG p.1 p.2) := hmu_X.mono fun p => ellG_le_mu p.1 p.2
-  have hcG_X : PolyBounded X (fun p => cG p.1 p.2) :=
-    (hdG_X.add (.const 1)).mono fun p => cG_le_dG_add_one p.1 p.2
-  obtain ⟨q, hq_poly, hEq⟩ := ((((hdG_X.mul hell_X).add hell_X).add
-    ((hcG_X.mul hdG_X).add hdG_X)).add hEpP)
+  have hdG_X : PolyBounded X (fun p => dG p.1 p.2) := by
+    growth_poly [fun p : ℕ × ℕ => Nat.min_le_right (64 * p.1) (initialRowWeightBound p.1 p.2)]
+  obtain ⟨q, hq_poly, hEq⟩ := (show PolyBounded X
+      (fun p => dG p.1 p.2 * ellG p.1 p.2 + ellG p.1 p.2 +
+        (cG p.1 p.2 * dG p.1 p.2 + dG p.1 p.2) + Ep p) by
+    growth_poly [ellG_le_mu, cG_le_dG_add_one])
   refine ⟨q, S, hq_poly, hS_poly, hcFull.mono_le (fun p => ?_) hSpace⟩
   refine (Nat.mul_le_mul_left _ (hEp p)).trans ?_
   rw [← Nat.pow_add]; exact Nat.pow_le_pow_right (by decide : 0 < 2)
@@ -1152,8 +1143,7 @@ theorem initialTestsRows_computableInO_nmb :
       enc_len [encNMB, encMB]
     have h1 := Nat.pow_le_pow_right (by decide : 0 < 2) (by omega : X + 4 ≤ q X + (X + 4))
     have h2 := Nat.pow_le_pow_right (by decide : 0 < 2) (by omega : q X ≤ q X + (X + 4))
-    have h3 : 2 ^ q' X = 2 * 2 ^ (q X + (X + 4)) := by
-      dsimp only [q']; rw [show q X + (X + 5) = (q X + (X + 4)) + 1 by omega, Nat.pow_succ']
+    have h3 : 2 ^ q' X = 2 * 2 ^ (q X + (X + 4)) := by dsimp only [q']; ring
     have hmb : 2 * p.2.1 + 2 + p.2.2 ≤ 2 ^ (X + 4) := linear_mb_le_two_pow p.2.1 p.2.2; omega
   · change (encNMB p).length + S (p.2.1 + p.2.2) ≤ 2 * (S' (p.1 + p.2.1 + p.2.2) + 1)
     have hs : (encNMB p).length + S (p.2.1 + p.2.2) ≤ S' (p.1 + p.2.1 + p.2.2) := hSpace p; omega

@@ -412,20 +412,20 @@ def Encoding.toInteractiveEncoding (enc : Encoding I YF TF CF ZF) :
   index := enc.index
   statement := enc.statement
   transcript i :=
-    ⟨fun τ => encPair (enc.commitment i) (encPair (enc.challenge i) (enc.response i))
+    ⟨fun τ => encProd (enc.commitment i) (encProd (enc.challenge i) (enc.response i))
       ((PF i).conversationOfTranscript τ),
-     (encPair (enc.commitment i) (encPair (enc.challenge i) (enc.response i))).injective.comp
+     (encProd (enc.commitment i) (encProd (enc.challenge i) (enc.response i))).injective.comp
       (PF i).conversationOfTranscript_injective⟩
 
 theorem Encoding.toInteractiveEncoding_transcript_apply
     (enc : Encoding I YF TF CF ZF) (i : I) (τ : Transcript (PF i).interactiveSpec) :
     (enc.toInteractiveEncoding PF).transcript i τ =
-      encPair encBits (encPair encBits encBits)
+      encProd encBits (encProd encBits encBits)
         (enc.commitment i ((PF i).commitOfTranscript τ),
           (enc.challenge i ((PF i).challengeOfTranscript τ),
             enc.response i ((PF i).responseOfTranscript τ))) := by
   simp only [toInteractiveEncoding, conversationOfTranscript, commitOfTranscript,
-    challengeOfTranscript, responseOfTranscript, Function.Embedding.coeFn_mk, encPair_apply,
+    challengeOfTranscript, responseOfTranscript, Function.Embedding.coeFn_mk, encProd_apply,
     encBits, Function.Embedding.coe_refl, id_eq]
 
 /-- Combine a challenge sampler `sampleChallenge` with a word-level Sigma-protocol simulator
@@ -436,7 +436,7 @@ def interactiveSimWord (enc : Encoding I YF TF CF ZF)
     (sampleChallenge : ∀ i, ProbComp (CF i)) :
     I × List Bool → ProbComp (List Bool) :=
   fun p =>
-    encPair encBits (encPair encBits encBits) <$> do
+    encProd encBits (encProd encBits encBits) <$> do
       let cBits ← enc.challenge p.1 <$> sampleChallenge p.1
       (fun tzBits => (tzBits.1, (cBits, tzBits.2))) <$> program (p.1, p.2, cBits)
 
@@ -445,30 +445,17 @@ def interactiveSimWord (enc : Encoding I YF TF CF ZF)
 theorem isPPTOn_interactiveSimWord {enc : Encoding I YF TF CF ZF}
     {program : I × List Bool × List Bool → ProbComp (List Bool × List Bool)}
     {sampleChallenge : ∀ i, ProbComp (CF i)}
-    (hprog : IsPPTOn (encSimulatorWordInput enc.index) (encPair encBits encBits) program)
+    (hprog : IsPPTOn (encSimulatorWordInput enc.index) (encProd encBits encBits) program)
     (hchal : IsPPTOn enc.index encBits fun i => enc.challenge i <$> sampleChallenge i) :
-    IsPPTOn (encPair enc.index encBits) encBits
+    IsPPTOn (encProd enc.index encBits) encBits
       (interactiveSimWord enc program sampleChallenge) := by
-  let encIn := encPair enc.index encBits
-  have h1 : IsPPTOn encIn encBits
-      (fun p : I × List Bool => enc.challenge p.1 <$> sampleChallenge p.1) :=
-    hchal.preprocess (by fun_prop)
-  let encMid := encPair encIn encBits
-  have h2 : IsPPTOn encMid (encPair encBits encBits)
-      (fun q : (I × List Bool) × List Bool => program (q.1.1, q.1.2, q.2)) :=
-    hprog.preprocess (by fun_prop)
-  have h3 : IsPPTOn encMid (encPair encBits (encPair encBits encBits))
-      (fun q : (I × List Bool) × List Bool =>
-        (fun tzBits : List Bool × List Bool => (tzBits.1, (q.2, tzBits.2))) <$>
-          program (q.1.1, q.1.2, q.2)) :=
-    h2.map_with (by fun_prop)
-  have h4 : IsPPTOn encIn (encPair encBits (encPair encBits encBits))
-      (fun p : I × List Bool => do
-        let cBits ← enc.challenge p.1 <$> sampleChallenge p.1
-        (fun tzBits : List Bool × List Bool => (tzBits.1, (cBits, tzBits.2))) <$>
-          program (p.1, p.2, cBits)) :=
-    h1.bind_with h3
-  exact isPPTOn_iff_encoded.mp h4
+  have h1 := hchal.preprocess (input := encProd enc.index encBits) (prepare := Prod.fst)
+    (by fun_prop)
+  have h2 := hprog.preprocess (input := encProd (encProd enc.index encBits) encBits)
+    (prepare := fun q : (I × List Bool) × List Bool => (q.1.1, q.1.2, q.2)) (by fun_prop)
+  exact isPPTOn_iff_encoded.mp (h1.bind_with
+    (h2.map_with (right := encProd encBits (encProd encBits encBits))
+      (f := fun q tzBits => (tzBits.1, (q.2, tzBits.2))) (by fun_prop)))
 
 variable [∀ i, Fintype (CF i)] [∀ i, Nonempty (CF i)]
 
@@ -492,7 +479,7 @@ theorem simulatorRealizedBy_interactiveSimWord
       (fun i => δC i + δ i) := by
   intro i y
   let pack (cBits : List Bool) (tzBits : List Bool × List Bool) : List Bool :=
-    encPair encBits (encPair encBits encBits) (tzBits.1, (cBits, tzBits.2))
+    encProd encBits (encProd encBits encBits) (tzBits.1, (cBits, tzBits.2))
   have hlhs :
       (ProbComp.eval ((PF i).interactiveSim (simComp i) y)).map
           ((enc.toInteractiveEncoding PF).transcript i) =

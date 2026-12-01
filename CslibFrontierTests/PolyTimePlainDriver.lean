@@ -12,10 +12,10 @@ import CslibFrontier.Tactic.PolyTime
 open Turing.MultiTapeTM
 
 example : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 &&& p.2)
-    (encPair encNat encNat) encNat := by fun_prop
+    (encProd encNat encNat) encNat := by fun_prop
 
 example : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 &&& p.2)
-    (encPair encNat encNat) encNat := by polytime
+    (encProd encNat encNat) encNat := by polytime
 
 example (B : Cslib.WordRAM.Basis) (c : ℕ) : ComputableInPolyTime
     (B.genericModel.checkedConstant c) encUnary (encOption encNat) := by fun_prop
@@ -24,9 +24,9 @@ example (B : Cslib.WordRAM.Basis) (c : ℕ) : ComputableInPolyTime
     (B.genericModel.checkedConstant c) encUnary (encOption encNat) := by polytime
 
 example (routine : ℕ × ℕ → ℕ)
-    (hroutine : ComputableInPolyTime routine (encPair encNat encNat) encNat) :
+    (hroutine : ComputableInPolyTime routine (encProd encNat encNat) encNat) :
     ComputableInPolyTime (fun p : ℕ × ℕ => routine (p.2, p.1))
-      (encPair encNat encNat) encNat := by polytime
+      (encProd encNat encNat) encNat := by polytime
 
 namespace PlainDriverTests
 

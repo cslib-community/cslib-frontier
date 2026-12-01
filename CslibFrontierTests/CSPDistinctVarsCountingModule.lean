@@ -29,7 +29,7 @@ example {Rel V : Type} [DecidableEq V] (encRel : Rel ↪ List Bool) (encV : V �
 -- Both the moved rule and the transitive Vars rule compose without local registration.
 example : ComputableInPolyTime
     (fun F : CSP Bool ℕ => (F.vars, F.distinctVars))
-    (encCSP encBool encNat) (encPair (encList encNat) (encList encNat)) := by
+    (encCSP encBool encNat) (encProd (encList encNat) (encList encNat)) := by
   fun_prop
 
 example : CSP.distinctVars

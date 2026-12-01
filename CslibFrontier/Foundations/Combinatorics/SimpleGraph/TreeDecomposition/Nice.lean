@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Subtree
 public import Mathlib.Data.Finset.Sort
+import Mathlib.Data.List.MinMax
 
 /-!
 # Nice tree decompositions
@@ -27,7 +28,7 @@ decomposition whose root and leaves have empty bags and whose every internal nod
   `Disjoint (left.subtreeVerts \ left.bag) right.subtreeVerts`.
 
 We model the syntax algebraically as `SimpleGraph.NiceTree V`, define its validity
-(`NiceTree.LocalValid`, `NiceTree.CoversFinset`) and conversion to
+(`NiceTree.LocalValid`, `NiceTree.CoversFinset`, `NiceTree.EdgesCovered`) and conversion to
 `SimpleGraph.RootedTreeDecomposition` (`NiceTree.toRootedTreeDecomposition`), and prove that every
 finite clique lies in some bag (`NiceTree.exists_coversFinset_of_isClique`). Conversely,
 `RootedTreeDecomposition.prune` contracts redundant subset bags so that a finite vertex type
@@ -245,6 +246,43 @@ private theorem pair_subset_of_mem {S : Finset V} {x y : V} (hx : x ∈ S) (hy :
     {x, y} ⊆ S :=
   Finset.insert_subset hx (Finset.singleton_subset_iff.2 hy)
 
+/-- A set containing the introduced vertex `v` that is covered by `introduce v child` lies in the
+top bag, since `v` does not occur below it. -/
+theorem CoversFinset.subset_bag_of_introduce {v : V} {child : NiceTree V} {K : Finset V}
+    (hv : v ∉ child.subtreeVerts) (hvK : v ∈ K) (h : (introduce v child).CoversFinset K) :
+    K ⊆ insert v child.bag :=
+  h.resolve_right fun hc => hv (coversFinset_subset_subtreeVerts hc hvK)
+
+/-- Every edge of `G` with both endpoints in `T.subtreeVerts` lies in some bag of `T`. -/
+@[expose] def EdgesCovered (G : SimpleGraph V) (T : NiceTree V) : Prop :=
+  ∀ ⦃u v : V⦄, G.Adj u v → u ∈ T.subtreeVerts → v ∈ T.subtreeVerts → T.CoversFinset {u, v}
+
+/-- Edge coverage passes from an introduce node to its child. -/
+theorem EdgesCovered.of_introduce {v : V} {child : NiceTree V} (hv : v ∉ child.subtreeVerts)
+    (h : (introduce v child).EdgesCovered G) : child.EdgesCovered G := fun _ _ hxy hx hy =>
+  (h hxy (Finset.mem_insert_of_mem hx) (Finset.mem_insert_of_mem hy)).elim
+    (fun hp => coversFinset_of_subset_bag fun _ hz => (Finset.mem_insert.1 (hp hz)).resolve_left
+      fun hzv => hv (hzv ▸ pair_subset_of_mem hx hy hz)) id
+
+/-- Edge coverage passes from a forget node to its child. -/
+theorem EdgesCovered.of_forget {v : V} {child : NiceTree V}
+    (h : (forget v child).EdgesCovered G) : child.EdgesCovered G := fun _ _ hxy hx hy =>
+  (h hxy hx hy).elim (fun hp => coversFinset_of_subset_bag (hp.trans (Finset.erase_subset v _))) id
+
+/-- Edge coverage passes from a valid join node to its left child. -/
+theorem EdgesCovered.of_join_left {left right : NiceTree V}
+    (hdisj : Disjoint (left.subtreeVerts \ left.bag) right.subtreeVerts)
+    (h : (join left right).EdgesCovered G) : left.EdgesCovered G := fun _ _ hxy hx hy =>
+  coversFinset_of_join_branch hdisj (pair_subset_of_mem hx hy)
+    (h hxy (Finset.mem_union_left _ hx) (Finset.mem_union_left _ hy))
+
+/-- Edge coverage passes from a valid join node to its right child. -/
+theorem EdgesCovered.of_join_right {left right : NiceTree V} (hbag : left.bag = right.bag)
+    (hdisj : Disjoint (left.subtreeVerts \ left.bag) right.subtreeVerts)
+    (h : (join left right).EdgesCovered G) : right.EdgesCovered G := fun _ _ hxy hx hy =>
+  coversFinset_of_join_branch (disjoint_join_right hbag hdisj) (pair_subset_of_mem hx hy)
+    ((h hxy (Finset.mem_union_right _ hx) (Finset.mem_union_right _ hy)).imp (hbag ▸ ·) Or.symm)
+
 /-- Every finite clique contained in `T.subtreeVerts` lies in some bag of `T` whenever every
 edge of `G` inside `T.subtreeVerts` is covered. -/
 theorem exists_coversFinset_of_isClique {T : NiceTree V} (hvalid : T.LocalValid)
@@ -260,29 +298,17 @@ theorem exists_coversFinset_of_isClique {T : NiceTree V} (hvalid : T.LocalValid)
     obtain ⟨hv_sub, hc⟩ := hvalid
     by_cases hvK : v ∈ K
     · refine Or.inl fun w hw => if hwv : w = v then hwv ▸ Finset.mem_insert_self _ _ else ?_
-      rcases hedge (hK hvK hw (Ne.symm hwv)) (Finset.mem_insert_self _ _) (hsub hw) with hp | hcov
-      · exact hp (by simp)
-      · exact absurd (coversFinset_subset_subtreeVerts hcov (by simp)) hv_sub
-    · refine Or.inr (ih hc (fun x y hxy hx hy =>
-        (hedge hxy (Finset.mem_insert_of_mem hx) (Finset.mem_insert_of_mem hy)).elim
-          (fun hp => coversFinset_of_subset_bag fun z hz =>
-            (Finset.mem_insert.1 (hp hz)).resolve_left fun hzv =>
-              hv_sub (hzv ▸ pair_subset_of_mem hx hy hz)) id) fun w hw =>
+      exact CoversFinset.subset_bag_of_introduce hv_sub (by simp)
+        (hedge (hK hvK hw (Ne.symm hwv)) (Finset.mem_insert_self _ _) (hsub hw)) (by simp)
+    · exact Or.inr (ih hc (EdgesCovered.of_introduce hv_sub hedge) fun w hw =>
         (Finset.mem_insert.1 (hsub hw)).resolve_left fun h => hvK (h ▸ hw))
-  | forget v child ih =>
-    exact Or.inr (ih hvalid.2 (fun x y hxy hx hy => (hedge hxy hx hy).elim
-      (fun hp => coversFinset_of_subset_bag (hp.trans (Finset.erase_subset v _))) id) hsub)
+  | forget v child ih => exact Or.inr (ih hvalid.2 (EdgesCovered.of_forget hedge) hsub)
   | join left right ihL ihR =>
     obtain ⟨hbag, hdisj, hcL, hcR⟩ := hvalid
     by_cases hL : K ⊆ left.subtreeVerts
-    · exact Or.inr (Or.inl (ihL hcL (fun x y hxy hx hy => coversFinset_of_join_branch hdisj
-        (pair_subset_of_mem hx hy)
-        (hedge hxy (Finset.mem_union_left _ hx) (Finset.mem_union_left _ hy))) hL))
+    · exact Or.inr (Or.inl (ihL hcL (EdgesCovered.of_join_left hdisj hedge) hL))
     · by_cases hR : K ⊆ right.subtreeVerts
-      · exact Or.inr (Or.inr (ihR hcR (fun x y hxy hx hy => coversFinset_of_join_branch
-          (disjoint_join_right hbag hdisj) (pair_subset_of_mem hx hy)
-          ((hedge hxy (Finset.mem_union_right _ hx) (Finset.mem_union_right _ hy)).imp
-            (hbag ▸ ·) Or.symm)) hR))
+      · exact Or.inr (Or.inr (ihR hcR (EdgesCovered.of_join_right hbag hdisj hedge) hR))
       · obtain ⟨u, huK, huL⟩ := Finset.not_subset.1 hL
         obtain ⟨w, hwK, hwR⟩ := Finset.not_subset.1 hR
         have hwL := (Finset.mem_union.1 (hsub hwK)).resolve_right hwR
@@ -437,9 +463,7 @@ private theorem shiftEntry_parent_lt {m n : ℕ} (off : ℕ) (hlen : off + m ≤
   dsimp only [shiftEntry]
   split_ifs with hj
   · exact Fin.lt_def.2 (by dsimp; omega)
-  · have := hchild j hj
-    rw [Fin.lt_def] at this
-    exact Fin.lt_def.2 (by dsimp; omega)
+  · exact Fin.lt_def.2 (by have := Fin.lt_def.1 (hchild j hj); dsimp; omega)
 
 private def unaryRootedData (rootBag : Finset V) (child : NiceTree V)
     (dChild : Fin (child.sizePred + 1) → Fin (child.sizePred + 1) × Finset V)
@@ -635,8 +659,8 @@ private abbrev bagInduce (T : NiceTree V) (v : V) :=
 `s : RootedShift T C off`. -/
 private def RootedShift.induceHom {T C : NiceTree V} {off : ℕ} (s : RootedShift T C off) (v : V) :
     bagInduce C v →g bagInduce T v where
-  toFun k := ⟨⟨off + k.1.val, by have := k.1.isLt; have := s.bound; omega⟩, by
-    change v ∈ (rootedData T _).2; rw [s.bag k.1]; exact k.2⟩
+  toFun k := ⟨⟨off + k.val.val, by have := k.val.isLt; have := s.bound; omega⟩, by
+    change v ∈ (rootedData T _).2; rw [s.bag k.val]; exact k.property⟩
   map_rel' {a b} hab := by
     have step : ∀ {x y : Fin (C.sizePred + 1)},
         x ≠ 0 → (rootedData C x).1 = y →
@@ -646,27 +670,27 @@ private def RootedShift.induceHom {T C : NiceTree V} {off : ℕ} (s : RootedShif
       intro x y hx hpx
       refine ⟨Fin.ne_of_val_ne (by dsimp; have := s.pos; omega), Fin.ext ?_⟩
       dsimp; rw [s.parent_ne x (Fin.val_ne_of_ne hx), hpx]
-    change (parentTree _).Adj a.1 b.1 at hab
+    change (parentTree _).Adj a.val b.val at hab
     change (parentTree _).Adj _ _
     rw [parentTree_adj (fun k hk => rootedData_parent_lt C k (Fin.val_ne_of_ne hk))] at hab
     rw [parentTree_adj (fun k hk => rootedData_parent_lt T k (Fin.val_ne_of_ne hk))]
     exact hab.imp (fun h => step h.1 h.2) (fun h => step h.1 h.2)
 
 private theorem RootedShift.exists_eq {T C : NiceTree V} {off : ℕ} (s : RootedShift T C off)
-    {v : V} (a : {k | v ∈ (rootedData T k).2}) (h₁ : off ≤ a.1.val)
-    (h₂ : a.1.val < off + (C.sizePred + 1)) :
+    {v : V} (a : {k | v ∈ (rootedData T k).2}) (h₁ : off ≤ a.val.val)
+    (h₂ : a.val.val < off + (C.sizePred + 1)) :
     ∃ (j : {k | v ∈ (rootedData C k).2}), a = s.induceHom v j := by
-  let k : Fin (C.sizePred + 1) := ⟨a.1.val - off, by omega⟩
+  let k : Fin (C.sizePred + 1) := ⟨a.val.val - off, by omega⟩
   have hk : (⟨off + k.val, by have := k.isLt; have := s.bound; omega⟩ : Fin (T.sizePred + 1)) =
-      a.1 := Fin.ext (by dsimp [k]; omega)
-  exact ⟨⟨k, by change v ∈ (rootedData C k).2; rw [← s.bag k, hk]; exact a.2⟩,
+      a.val := Fin.ext (by dsimp [k]; omega)
+  exact ⟨⟨k, by change v ∈ (rootedData C k).2; rw [← s.bag k, hk]; exact a.property⟩,
     Subtype.ext hk.symm⟩
 
 private theorem RootedShift.reach_of_preconnected {T C : NiceTree V} {off : ℕ}
     (s : RootedShift T C off) {v : V} (hc : (bagInduce C v).Preconnected)
     {a b : {k | v ∈ (rootedData T k).2}}
-    (ha₁ : off ≤ a.1.val) (ha₂ : a.1.val < off + (C.sizePred + 1))
-    (hb₁ : off ≤ b.1.val) (hb₂ : b.1.val < off + (C.sizePred + 1)) :
+    (ha₁ : off ≤ a.val.val) (ha₂ : a.val.val < off + (C.sizePred + 1))
+    (hb₁ : off ≤ b.val.val) (hb₂ : b.val.val < off + (C.sizePred + 1)) :
     (bagInduce T v).Reachable a b := by
   obtain ⟨ja, rfl⟩ := s.exists_eq a ha₁ ha₂
   obtain ⟨jb, rfl⟩ := s.exists_eq b hb₁ hb₂
@@ -728,7 +752,7 @@ private theorem rootedData_preconnected_of_mem_bag :
 
 private theorem RootedShift.mem_subtreeVerts {T C : NiceTree V} {off : ℕ}
     (s : RootedShift T C off) {v : V} (a : {k | v ∈ (rootedData T k).2})
-    (h₁ : off ≤ a.1.val) (h₂ : a.1.val < off + (C.sizePred + 1)) : v ∈ C.subtreeVerts := by
+    (h₁ : off ≤ a.val.val) (h₂ : a.val.val < off + (C.sizePred + 1)) : v ∈ C.subtreeVerts := by
   obtain ⟨⟨_, hj⟩, -⟩ := s.exists_eq a h₁ h₂
   exact mem_subtreeVerts_of_rootedData hj
 
@@ -737,32 +761,32 @@ private theorem RootedShift.reach_unary {T child : NiceTree V} (s : RootedShift 
     (hc : (bagInduce child v).Preconnected) (a b : {k | v ∈ (rootedData T k).2}) :
     (bagInduce T v).Reachable a b :=
   s.reach_of_preconnected hc
-    (Nat.one_le_iff_ne_zero.2 (rootedData_val_ne_zero hv a.2)) (by have := a.1.isLt; omega)
-    (Nat.one_le_iff_ne_zero.2 (rootedData_val_ne_zero hv b.2)) (by have := b.1.isLt; omega)
+    (Nat.one_le_iff_ne_zero.2 (rootedData_val_ne_zero hv a.property)) (by have := a.val.isLt; omega)
+    (Nat.one_le_iff_ne_zero.2 (rootedData_val_ne_zero hv b.property)) (by have := b.val.isLt; omega)
 
 private theorem rootedData_preconnected {T : NiceTree V} {v : V} (hvalid : T.LocalValid) :
     (bagInduce T v).Preconnected := fun a b => by
   by_cases hv : v ∈ T.bag
-  · exact (rootedData_preconnected_of_mem_bag hvalid hv a.1 a.2).trans
-      (rootedData_preconnected_of_mem_bag hvalid hv b.1 b.2).symm
+  · exact (rootedData_preconnected_of_mem_bag hvalid hv a.val a.property).trans
+      (rootedData_preconnected_of_mem_bag hvalid hv b.val b.property).symm
   · cases T with
-    | leaf => exact absurd a.2 (Finset.notMem_empty v)
+    | leaf => exact absurd a.property (Finset.notMem_empty v)
     | introduce w child =>
       exact (introduceShift w child).reach_unary hv rfl (rootedData_preconnected hvalid.2) a b
     | forget w child =>
       exact (forgetShift w child).reach_unary hv rfl (rootedData_preconnected hvalid.2) a b
     | join left right =>
       obtain ⟨_, hdisj, hcL, hcR⟩ := hvalid
-      have hpos (c : {k | v ∈ (rootedData (.join left right) k).2}) : 1 ≤ c.1.val :=
-        Nat.one_le_iff_ne_zero.2 (rootedData_val_ne_zero hv c.2)
+      have hpos (c : {k | v ∈ (rootedData (.join left right) k).2}) : 1 ≤ c.val.val :=
+        Nat.one_le_iff_ne_zero.2 (rootedData_val_ne_zero hv c.property)
       have hlast (c : {k | v ∈ (rootedData (.join left right) k).2}) :
-          c.1.val < left.sizePred + 2 + (right.sizePred + 1) := by
-        have := c.1.isLt; simp only [sizePred] at this; omega
+          c.val.val < left.sizePred + 2 + (right.sizePred + 1) := by
+        have := c.val.isLt; simp only [sizePred] at this; omega
       have hnotBoth : ¬(v ∈ left.subtreeVerts ∧ v ∈ right.subtreeVerts) := fun ⟨hL, hR⟩ =>
         Finset.disjoint_left.1 hdisj (Finset.mem_sdiff.2 ⟨hL, hv⟩) hR
       let sL := joinLeftShift left right
       let sR := joinRightShift left right
-      by_cases haL : a.1.val ≤ left.sizePred + 1 <;> by_cases hbL : b.1.val ≤ left.sizePred + 1
+      by_cases haL : a.val.val ≤ left.sizePred + 1 <;> by_cases hbL : b.val.val ≤ left.sizePred + 1
       · exact sL.reach_of_preconnected (rootedData_preconnected hcL)
           (hpos a) (by omega) (hpos b) (by omega)
       · exact absurd ⟨sL.mem_subtreeVerts a (hpos a) (by omega),
@@ -919,14 +943,10 @@ def contractStep {n : ℕ} (R : G.RootedTreeDecomposition (n + 1)) (c : Fin (n +
     parent_zero := hp0
     parent_lt := hplt
     bag := fun j => R.bag (c.succAbove j)
-    exists_mem_bag := fun v => by
-      obtain ⟨i, hi⟩ := R.exists_mem_bag v
-      obtain ⟨j, hj⟩ := hcov i
-      exact ⟨j, hj hi⟩
-    exists_adj_mem_bag := fun _ _ huv => by
-      obtain ⟨i, hu, hv⟩ := R.exists_adj_mem_bag huv
-      obtain ⟨j, hj⟩ := hcov i
-      exact ⟨j, hj hu, hj hv⟩
+    exists_mem_bag := fun v =>
+      (R.exists_mem_bag v).elim fun i hi => (hcov i).imp fun _ hj => hj hi
+    exists_adj_mem_bag := fun _ _ huv =>
+      (R.exists_adj_mem_bag huv).elim fun i ⟨hu, hv⟩ => (hcov i).imp fun _ hj => ⟨hj hu, hj hv⟩
     top_unique := fun v _ _ hi hit hj hjt => by
       have htop_ne : R.top v ≠ c := fun htc => by
         have htop := R.isTop_iff_mem.1 (R.isTop_top v)
@@ -937,7 +957,8 @@ def contractStep {n : ℕ} (R : G.RootedTreeDecomposition (n + 1)) (c : Fin (n +
       have hreach := contractStep_reach R c hc0 hsub parent' (fun _ => rfl) hplt v htop_ne ht'
         fun k hk hnt => by by_contra hnot; exact hnt (R.isTop_iff_mem.2 ⟨hk, Or.inr hnot⟩)
       exact eq_of_preconnected_parentTree hp0 hplt
-        (fun a b => (hreach _ a.1 rfl a.2).trans (hreach _ b.1 rfl b.2).symm) hi hit hj hjt }
+        (fun a b => (hreach _ a.val rfl a.property).trans (hreach _ b.val rfl b.property).symm)
+        hi hit hj hjt }
 
 theorem contractStep_width_le {n : ℕ} (R : G.RootedTreeDecomposition (n + 1)) (c : Fin (n + 2))
     (hc0 : c ≠ 0) (hsub : R.bag c ⊆ R.bag (R.parent c)) :
@@ -976,13 +997,8 @@ theorem not_subset_parent_of_prune :
     rw [prune]
     split <;> dsimp only at *
     · rename_i hnone
-      intro c hc hsub
-      have hmem : c ∈ Finset.univ.filter fun c : Fin (n + 2) =>
-          c ≠ 0 ∧ R.bag c ⊆ R.bag (R.parent c) :=
-        Finset.mem_filter.2 ⟨Finset.mem_univ _, hc, hsub⟩
-      have := Finset.min_le hmem
-      rw [hnone] at this
-      exact absurd this (not_le_of_gt (WithTop.coe_lt_top _))
+      exact fun c hc hsub => Finset.eq_empty_iff_forall_notMem.1 (Finset.min_eq_top.1 hnone) c
+        (Finset.mem_filter.2 ⟨Finset.mem_univ _, hc, hsub⟩)
     · rename_i c' hsome
       intro c hc
       have hc' := (Finset.mem_filter.1 (Finset.mem_of_min hsome)).2
@@ -994,8 +1010,8 @@ theorem prune_nodes_le [Fintype V] {n : ℕ} (R : G.RootedTreeDecomposition n) :
     R.prune.1 ≤ Fintype.card V := by
   classical
   let R' := R.prune.2
-  have hdiff (c : {c : Fin (R.prune.1 + 1) // c ≠ 0}) : ∃ v : V, R'.top v = c.1 := by
-    obtain ⟨v, hvc, hvp⟩ := Finset.not_subset.1 (not_subset_parent_of_prune R c.1 c.2)
+  have hdiff (c : {c : Fin (R.prune.1 + 1) // c ≠ 0}) : ∃ v : V, R'.top v = c.val := by
+    obtain ⟨v, hvc, hvp⟩ := Finset.not_subset.1 (not_subset_parent_of_prune R c.val c.property)
     exact ⟨v, (R'.isTop_iff.1 (R'.isTop_iff_mem.2 ⟨hvc, Or.inr hvp⟩)).symm⟩
   have hcard := Fintype.card_le_of_injective (fun c => (hdiff c).choose) fun a b hab =>
     Subtype.ext (by
@@ -1278,19 +1294,9 @@ private theorem length_le_card_of_listSpec {toList : Finset V → List V} (hs : 
   rw [← List.toFinset_card_of_nodup (hs.nodup S), toFinset_of_listSpec hs]
 
 omit [DecidableEq V] in
-private theorem foldr_max_le_of_forall {α : Type*} (f : α → ℕ) (k : ℕ) :
-    ∀ (l : List α), (∀ x ∈ l, f x ≤ k) → (l.map f).foldr max 0 ≤ k
-  | [], _ => Nat.zero_le k
-  | x :: xs, hx => max_le (hx x List.mem_cons_self)
-      (foldr_max_le_of_forall f k xs fun y hy => hx y (List.mem_cons_of_mem _ hy))
-
-omit [DecidableEq V] in
 private theorem children_eq_empty_of_sort_nil {n : ℕ} {R : G.RootedTreeDecomposition n}
     {i : Fin (n + 1)} (hcs : (R.children i).sort (· ≤ ·) = []) : R.children i = ∅ :=
-  Finset.eq_empty_of_forall_notMem fun _ hc => by
-    have := (Finset.mem_sort (· ≤ ·)).2 hc
-    rw [hcs] at this
-    exact List.not_mem_nil this
+  Finset.eq_empty_of_forall_notMem fun _ hc => by simpa [hcs] using (Finset.mem_sort (· ≤ ·)).2 hc
 
 private theorem niceStep_props {toList : Finset V → List V} (hs : ListSpec toList)
     {n : ℕ} {R : G.RootedTreeDecomposition n} {i c : Fin (n + 1)} (hc : c ∈ R.children i)
@@ -1340,8 +1346,7 @@ private theorem toNiceSubtreeCore_props_nil (toList : Finset V → List V) (hs :
       (∀ j, R.IsDescendant j i → (introduceChain (toList (R.bag i)) .leaf).CoversFinset
         (R.bag j)) := by
   have hempty := children_eq_empty_of_sort_nil hcs
-  have hno : ∀ c, c ∉ R.children i := fun c hc => by
-    rw [hempty] at hc; exact Finset.notMem_empty c hc
+  have hno : ∀ c, c ∉ R.children i := fun c => hempty ▸ Finset.notMem_empty c
   have hsub_eq : R.subtreeVerts i = R.bag i :=
     Finset.Subset.antisymm (fun v hv => by_contra fun hvi => by
       obtain ⟨c, hc, -⟩ := R.exists_mem_children_of_mem_subtreeVerts hv hvi
@@ -1411,12 +1416,11 @@ private theorem joinBranches_props {n : ℕ} {R : G.RootedTreeDecomposition n}
       (fun u w => Disjoint (u.subtreeVerts \ R.bag i) w.subtreeVerts) := by
     rw [← List.map_cons, List.pairwise_map]
     refine hpair_nd.imp_of_mem fun {c₁ c₂} hc₁ hc₂ hne => ?_
-    have hc₁' := (hmem_sort c₁).1 hc₁
-    have hc₂' := (hmem_sort c₂).1 hc₂
-    rw [(hbr c₁ hc₁').2.1, (hbr c₂ hc₂').2.1, Finset.disjoint_left]
+    rw [hmem_sort] at hc₁ hc₂
+    rw [(hbr c₁ hc₁).2.1, (hbr c₂ hc₂).2.1, Finset.disjoint_left]
     intro v hv₁ hv₂
     obtain ⟨h1, hvnot⟩ := Finset.mem_sdiff.1 hv₁
-    exact hne (R.eq_of_mem_subtreeVerts_of_mem_children hc₁' hc₂'
+    exact hne (R.eq_of_mem_subtreeVerts_of_mem_children hc₁ hc₂
       ((Finset.mem_union.1 h1).resolve_left hvnot)
       ((Finset.mem_union.1 hv₂).resolve_left hvnot) hvnot)
   refine ⟨(bag_joinTrees _ _).trans (hbr c₀ hc₀).1,
@@ -1426,7 +1430,8 @@ private theorem joinBranches_props {n : ℕ} {R : G.RootedTreeDecomposition n}
     obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hu; exact (hbr c (hcs_mem hc)).2.2.1
   · refine (maxBagCard_joinTrees_le _ _ fun u hu =>
         (hbag_cs u hu).trans (hbr c₀ hc₀).1.symm).trans
-      (max_le (hbr c₀ hc₀).2.2.2.1 (foldr_max_le_of_forall maxBagCard _ _ fun _ hu => ?_))
+      (max_le (hbr c₀ hc₀).2.2.2.1
+        (List.max_le_of_forall_le _ _ (List.forall_mem_map.mpr fun _ hu => ?_)))
     obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hu; exact (hbr c (hcs_mem hc)).2.2.2.1
   · by_cases hji : j = i
     · subst hji; exact coversFinset_of_subset_bag (by rw [bag_joinTrees, (hbr c₀ hc₀).1])
@@ -1466,9 +1471,8 @@ omit [DecidableEq V] in
 open scoped Classical in
 private theorem subtreeNodes_zero {n : ℕ} (R : G.RootedTreeDecomposition n) :
     subtreeNodes R 0 = n + 1 := by
-  have : Finset.univ.filter (R.IsDescendant · (0 : Fin (n + 1))) = Finset.univ :=
-    Finset.ext fun j => by simp [R.isDescendant_zero j]
-  rw [subtreeNodes, this, Finset.card_univ, Fintype.card_fin]
+  rw [subtreeNodes, Finset.filter_true_of_mem fun j _ => R.isDescendant_zero j, Finset.card_univ,
+    Fintype.card_fin]
 
 omit [DecidableEq V] in
 open scoped Classical in
@@ -1489,10 +1493,8 @@ private theorem subtreeNodes_eq {n : ℕ} (R : G.RootedTreeDecomposition n) (i :
     exact fun c hc hci => absurd (R.lt_of_mem_children hc) (not_lt.2 hci.le)
   have hdisj : Set.PairwiseDisjoint (R.children i : Set (Fin (n + 1)))
       fun c => Finset.univ.filter (R.IsDescendant · c) := by
-    intro c₁ hc₁ c₂ hc₂ hne s h1 h2 j hj
-    have hj1 := (Finset.mem_filter.1 (h1 hj)).2
-    have hj2 := (Finset.mem_filter.1 (h2 hj)).2
-    exact absurd (R.eq_of_mem_children hc₁ hc₂ hj1 hj2) hne
+    exact fun c₁ hc₁ c₂ hc₂ hne s h1 h2 j hj => absurd (R.eq_of_mem_children hc₁ hc₂
+      (Finset.mem_filter.1 (h1 hj)).2 (Finset.mem_filter.1 (h2 hj)).2) hne
   rw [subtreeNodes, hpart, Finset.card_insert_of_notMem hnot, Finset.card_biUnion hdisj,
     Nat.add_comm]
   rfl

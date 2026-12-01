@@ -22,7 +22,7 @@ open Cslib.BitString Cslib.Probability
 example {n count : ℕ} {Image : Type*} (encodeImage : Image ↪ List Bool)
     (observation : Observation n count Image) :
     encObservation encodeImage observation =
-      encPair encBits (encPair encUnary (encPair encBits (encPair encBits encBits)))
+      encProd encBits (encProd encUnary (encProd encBits (encProd encBits encBits)))
         (encodeImage observation.image, observation.index.val, List.ofFn observation.matrix,
           List.ofFn observation.digest, List.ofFn observation.query) := rfl
 

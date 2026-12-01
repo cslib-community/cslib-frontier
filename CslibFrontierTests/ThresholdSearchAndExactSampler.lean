@@ -532,12 +532,12 @@ def hammingOneSelfReducible : SelfReducible encHammingOneCap hammingOneWitness w
     open ComputableInPolyTime in
     have hx := fst encHammingOneCap encBool
     have hb : ComputableInPolyTime (fun p : HammingOneCap × Bool => decide (p.2 = true))
-        (encPair encHammingOneCap encBool) encBool :=
+        (encProd encHammingOneCap encBool) encBool :=
       (snd encHammingOneCap encBool).of_enc_eq fun ⟨_, b⟩ => by cases b <;> rfl
     have hr1 := unary_sub' (encHammingOneCap_remLen_polyTime hx) (const 1)
     have hcan_b := encHammingOneCap_canUseOne_polyTime hx
     have hcan : ComputableInPolyTime (fun p : HammingOneCap × Bool => decide (p.1.canUseOne = true))
-        (encPair encHammingOneCap encBool) encBool :=
+        (encProd encHammingOneCap encBool) encBool :=
       hcan_b.of_enc_eq fun ⟨⟨_, canOne, _⟩, _⟩ => by cases canOne <;> rfl
     have hal := encHammingOneCap_alive_polyTime hx
     have hfalse := encHammingOneCap_mk_polyTime hr1 hcan_b hal
@@ -659,7 +659,7 @@ theorem hammingOne_fpaus_and_oracle_lift (A : Set (List Bool)) :
         (hammingOneSelfReducible.boundedConditionalSample hammingOneCount)) ∧
     hammingOneWitness ∈ FPAUS encHammingOneCap ∧
     ∃ sampler : HammingOneCap → ℕ → WordOracleComp Unit (Option (List Bool)),
-      IsOraclePPTOn (encPair encHammingOneCap encUnary) (encOption encBits)
+      IsOraclePPTOn (encProd encHammingOneCap encUnary) (encOption encBits)
         (Function.uncurry sampler) ∧
       ∀ x q, CloseTo
         (OracleComp.interpret

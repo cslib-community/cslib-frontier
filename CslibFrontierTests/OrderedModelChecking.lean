@@ -191,7 +191,7 @@ example :
       | [.read e _ _ _] => e.eval [3]
       | _ => 0) = 20 ∧
     ComputableInSpace (fun p : ℕ × ℕ => p.1.testBit p.2)
-      (encPair encNat encNat) encBool (fun p => (encPair encNat encNat p).length) ∧
+      (encProd encNat encNat) encBool (fun p => (encProd encNat encNat p).length) ∧
     (Expr.bit (.const 8) (.const 3)).eval [] = 1 ∧
     (Expr.bit (.const 8) (.const 8)).eval [] = 0 ∧
     (Expr.sub (.const 0) (.const 1)).eval [] = 0 ∧
