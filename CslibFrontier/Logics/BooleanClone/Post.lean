@@ -265,7 +265,7 @@ theorem and_mem_of_xor_of_not_affine (hnot : notOp ∈ C.operations 1)
   exact fun h => hbad h.symm
 
 /-- Fixing the last argument of a ternary operation to `0` keeps it in the clone. -/
-theorem fix_last_false_mem (hfalse : (fun _ : Fin 1 → Bool => false) ∈ C.operations 1)
+private theorem fix_last_false_mem (hfalse : (fun _ : Fin 1 → Bool => false) ∈ C.operations 1)
     {g : (Fin 3 → Bool) → Bool} (hg : g ∈ C.operations 3) :
     (fun a : Fin 2 → Bool => g ![a 0, a 1, false]) ∈ C.operations 2 := by
   convert C.comp (by decide) (by decide) (g := ![(fun a : Fin 2 → Bool => a 0), (fun a => a 1),
