@@ -10,11 +10,14 @@ module
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalJacobianEvaluation
 import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledBoundedSum
 import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledCoordinateLift
+import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledDegreePiece
+import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledFirstCoefficient
 import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledIndexedFeasibility
 import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledPositivity
 import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledPowerSection
 import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledRelativeCoefficient
 import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledRelativeValue
+import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledTwoBlockDecision
 import CslibFrontier.Computability.Complexity.RealAlgebraic.CoordinateFingerprintWitness
 import CslibFrontier.Computability.Complexity.RealAlgebraic.CoordinateSelection
 import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalCoordinateCandidates
@@ -22,6 +25,7 @@ import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalCoordinateCo
 import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalCoordinateCoefficientSign
 import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalCoordinateEvaluation
 import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalPolynomialEvaluation
+import CslibFrontier.Computability.Complexity.RealAlgebraic.RelativeWordCriterion
 import CslibFrontier.Computability.Complexity.RealAlgebraic.WordCoordinateFingerprintLabels
 import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BranchGrowth
@@ -29,6 +33,7 @@ import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.DegreePieceSeparati
 import CslibFrontier.Foundations.Analysis.MvPolynomial.CoordinateCriticalLimit
 import CslibFrontier.Foundations.Analysis.MvPolynomial.CriticalCoercive
 import CslibFrontier.Foundations.Analysis.MvPolynomial.CriticalMinimumValue
+import CslibFrontier.Foundations.Analysis.MvPolynomial.RelativeCandidateCoverage
 import CslibFrontier.Foundations.Analysis.MvPolynomial.RelativeFiberSeparation
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.RelativeValueSection
@@ -76,7 +81,7 @@ example :
   let Z := {x : Fin 1 → ℝ // eval x F = 0}
   let coord (z : Z) := z.val 0
   let C : Set Z := coord ⁻¹' Set.Ioi 0
-  have hcoord : Continuous coord := (continuous_apply 0).comp continuous_subtype_val
+  have hcoord : Continuous coord := (continuous_apply 0).comp continuous_subtypeVal
   have hne (z : Z) : coord z ≠ 0 := by
     intro hz
     have h := z.property
@@ -771,7 +776,7 @@ example : IsClopen {x : {x : ℝ // x ≠ 0} | 0 < x.val} := by
   let P : {x : ℝ // x ≠ 0} → Polynomial ℝ := fun _ => Polynomial.X
   refine Polynomial.eventualSign_isClopen_of_fixed_degree P 1
     (fun _ => continuous_const) (fun _ => by simp [P]) (fun _ => by simp [P])
-    (fun x v => x.val * v) ((continuous_subtype_val.comp continuous_fst).mul continuous_snd)
+    (fun x v => x.val * v) ((continuous_subtypeVal.comp continuous_fst).mul continuous_snd)
     (fun x => 0 < x.val) ?_ ?_ ?_
   · intro x v hz
     have hv : v = 0 := (mul_eq_zero.mp hz).resolve_left x.property
@@ -840,7 +845,7 @@ example :
         (specializedRelativeValueSection_ne_zero (n := 1) (m := 1) (by decide) P hP (fun _ => r))⟩
   refine ⟨fun k => ?_, ⟨atDegree 0, rfl, ?_⟩, ⟨atDegree 1, rfl, ?_⟩⟩
   · exact isClopen_relative_emptyFibers_of_fixed_degree (by decide) (by decide) P hP
-      (fun (r : Piece k) (_ : Fin 1) => r.val) (continuous_pi fun _ => continuous_subtype_val)
+      (fun (r : Piece k) (_ : Fin 1) => r.val) (continuous_pi fun _ => continuous_subtypeVal)
       (fun r z => by rw [heval]; exact sq_nonneg _) k
       (fun r => r.property.1) (fun r => r.property.2)
   · intro h
@@ -848,5 +853,144 @@ example :
   · rintro ⟨z, hz⟩
     rw [heval] at hz
     norm_num [atDegree] at hz
+
+-- The constant input 1 has an empty fiber. The theorem supplies a zero of its degree lift
+-- that belongs to the actual coordinate root grid.
+example :
+    let P : MvPolynomial (Fin (1 + 1)) ℤ := 1
+    let hP : P.totalDegree ≤ 1 := by simp [P]
+    let E := finiteRelativeValueSection (n := 1) (m := 1) (ell := 1) (by decide) P hP
+    let N := E.totalDegree
+    let D := 2 * (N + 1)
+    ∃ k ≤ N,
+      let W := degreePiecePolynomial E N k
+      ∃ y : Fin 2 → ℝ, eval y (W.map (Int.castRingHom ℝ)) = 0 ∧
+        y ∈ coordinateRootGrid (ell := 2 * (D + 1) + 1) (by omega) (W ^ 2)
+          ((totalDegree_pow W 2).trans (by
+            have h : W.totalDegree ≤ D := totalDegree_degreePiecePolynomial_le E N k
+            omega)) := by
+  intro P hP E N D
+  have hD (k : ℕ) : (degreePiecePolynomial E N k).totalDegree ≤ D :=
+    totalDegree_degreePiecePolynomial_le E N k
+  obtain ⟨k, hk, y, hy, _, hgrid⟩ := exists_degreePiece_coordinateRootGrid_of_emptyFiber
+    (n := 1) (m := 1) (by decide) (by decide) P hP (fun _ _ => by simp [P])
+    N le_rfl D hD ⟨0, by simp [P]⟩
+  exact ⟨k, hk, y, hy, hgrid⟩
+
+-- The coefficient at address 1 retains the trailing coordinate. Address 2 returns zero.
+example :
+    let C₀ : Controlled (fun _ : ℕ => X (0 : Fin 2)) encNat 0 :=
+      Controlled.coordinate (.const 2) (fun _ => 0) (.const 0)
+    let C₁ : Controlled (fun _ : ℕ => X (1 : Fin 2)) encNat 0 :=
+      Controlled.coordinate (.const 2) (fun _ => 1) (.const 1)
+    let Q := (C₀.mul C₁).firstVariableCoefficient (n := fun _ => 1) Decoder.nat (.const 1)
+      id ComputableInPolyTime.id'
+    Q.evaluate (1, 7, [3]) = 3 ∧ Q.evaluate (2, 7, [3]) = 0 := by
+  intro C₀ C₁ Q
+  have hcut (w : ℕ) (hw : w ≤ 2) : Q.cutoff w < 7 := by
+    simp only [Q, Controlled.cutoff_firstVariableCoefficient, C₀, C₁, Controlled.mul,
+      Controlled.coordinate, id_eq]
+    omega
+  have hX : finSuccEquiv ℤ 1 (X (1 : Fin 2)) = Polynomial.C (X (0 : Fin 1)) :=
+    finSuccEquiv_X_succ (j := (0 : Fin 1))
+  constructor
+  · rw [Q.evaluate_eq _ _ _ (by decide) (hcut _ (by decide))]
+    norm_num [evaluation, finSuccEquiv_X_zero, hX, Polynomial.coeff_X_mul, ZMod.val_natCast]
+    decide
+  · rw [Q.evaluate_eq _ _ _ (by decide) (hcut _ (by decide))]
+    norm_num [evaluation, finSuccEquiv_X_zero, hX, Polynomial.coeff_X_mul]
+
+-- For P = X₀, the k = 0 lift contributes one from the inverse equation and
+-- one from the coefficient of degree 1.
+example :
+    let C : Controlled (fun _ : ℕ => X (0 : Fin 2)) encNat 0 :=
+      Controlled.coordinate (.const 2) (fun _ => 0) (.const 0)
+    let W := C.degreePiece (n := fun _ => 1) Decoder.nat (.const 1)
+      (fun _ => 1) (fun _ => 0) (.const 1) (.const 0)
+    ∃ p, p.Prime ∧ W.cutoff 0 < p ∧ W.evaluate (0, p, [1, 3]) = (2 : ZMod p).val := by
+  intro C W
+  obtain ⟨p, hbound, hp⟩ := Nat.exists_infinite_primes (W.cutoff 0 + 1)
+  have hcut : W.cutoff 0 < p := hbound
+  refine ⟨p, hp, hcut, ?_⟩
+  rw [W.evaluate_eq _ p _ hp hcut, evaluation]
+  have hpoint : (fun i : Fin 2 => (([1, 3][i.val]?.getD 0 : ℕ) : ZMod p)) =
+      Fin.cons (1 : ZMod p) (fun _ : Fin 1 => 3) := by
+    funext i
+    refine Fin.cases ?_ (fun j => ?_) i
+    · simp
+    · have hj : j = 0 := Subsingleton.elim _ _
+      subst j
+      simp
+  have hI : Finset.Ioc (0 : ℕ) 1 = {1} := by decide
+  rw [hpoint, eval₂_degreePiecePolynomial]
+  norm_num [hI, finSuccEquiv_X_zero]
+
+-- Choosing degree 0 or 1 for X₀ gives the same degree, coefficient norm and prime budgets.
+example :
+    let C : Controlled (fun _ : ℕ => X (0 : Fin 2)) encNat 0 :=
+      Controlled.coordinate (.const 2) (fun _ => 0) (.const 0)
+    let L := C.boundedDegreePiece (n := fun _ => 1) Decoder.nat (.const 1)
+      (fun _ => 0) (.const 0) (fun _ => Nat.zero_le _)
+    let R := C.boundedDegreePiece (n := fun _ => 1) Decoder.nat (.const 1)
+      (fun _ => 1) (.const 1) (fun _ => le_rfl)
+    (L.degreeBound 0 = 4 ∧ L.massExponent 0 = degreePieceMassExponent 1 0 ∧ L.cutoff 0 = 2) ∧
+      R.degreeBound 0 = L.degreeBound 0 ∧ R.massExponent 0 = L.massExponent 0 ∧
+        R.cutoff 0 = L.cutoff 0 := by
+  intro C L R
+  simp only [L, R, Controlled.degreeBound_boundedDegreePiece,
+    Controlled.massExponent_boundedDegreePiece, Controlled.cutoff_boundedDegreePiece]
+  simp [C, Controlled.coordinate]
+
+-- At bound 2, the two-bit prefix 10 selects degree 2 and 11 wraps to 0.
+example (suffix : List Bool) :
+    (Controlled.decodeDegreeChoice 2 ([true, false] ++ suffix)).val = 2 ∧
+      (Controlled.decodeDegreeChoice 2 ([true, true] ++ suffix)).val = 0 ∧
+        ([true, false] ++ suffix).drop 2 = suffix := by
+  simp only [Controlled.decodeDegreeChoice, show (2 : ℕ).size = 2 by decide,
+    List.take_left' (by decide : [true, false].length = 2),
+    List.take_left' (by decide : [true, true].length = 2),
+    List.drop_left' (by decide : [true, false].length = 2)]
+  decide
+
+-- The controlled lift uses the source budgets for both empty and nonempty words.
+example :
+    let C : Controlled (fun _ : ℕ => X (0 : Fin 2)) encNat 0 :=
+      Controlled.coordinate (.const 2) (fun _ => 0) (.const 0)
+    let W := C.wordDegreePiece (n := fun _ => 1) Decoder.nat (.const 1)
+    W.cutoff (0, [true, false]) = 2 ∧ W.degreeBound (0, []) = 4 := by
+  intro C W
+  simp only [W, Controlled.wordDegreePiece, Controlled.cutoff_boundedDegreePiece,
+    Controlled.degreeBound_boundedDegreePiece]
+  exact ⟨rfl, rfl⟩
+
+-- The constant polynomial 1 has an empty zero fiber even when both blocks have arity zero.
+example :
+    let P : MvPolynomial (Fin (0 + 0)) ℤ := 1
+    let E := finiteRelativeValueSection (n := 0) (m := 0) (ell := 1) (by decide) P (by simp [P])
+    let N := E.totalDegree
+    ∃ word : List Bool, word.length = N.size +
+      coordinateFingerprintWitnessWidth (2 * (2 * (N + 1) + 1) + 1) 1 := by
+  intro P E N
+  have hpos (x z : Fin 0 → ℝ) : 0 ≤ eval₂ (Int.castRingHom ℝ) (Fin.addCases z x) P := by
+    simp [P]
+  obtain ⟨word, hlength, _⟩ := (exists_emptyFiber_iff_selectionWord
+    (n := 0) (m := 0) (ell := 1) (by decide) (by decide) P (by simp [P]) hpos
+    N E.coeffNorm1.size le_rfl (Nat.lt_size_self _).le).mp
+      ⟨Fin.elim0, fun _ => by simp [P]⟩
+  exact ⟨word, by simpa only [Nat.zero_add, pow_one] using hlength⟩
+
+-- A negative constant is accepted with both blocks empty.
+example : (Set.univ : Set ℕ) ∈ CountingLevel 60 encNat := by
+  let family : Controlled (fun _ : ℕ => (C (-1) : MvPolynomial (Fin 0) ℤ)) encNat 0 :=
+    Controlled.constant (.const 0) (fun _ => -1) (.const (-1))
+  have h := family.twoBlock_mem (n := fun _ => 0) (m := fun _ => 0) Decoder.nat
+    (.const 0) (.const 0)
+  have hset : {w : ℕ | ∃ x : Fin 0 → ℝ, ∀ z : Fin 0 → ℝ,
+      eval₂ (Int.castRingHom ℝ) (Fin.addCases z x) (C (-1)) ≠ 0} = Set.univ := by
+    apply Set.eq_univ_of_forall
+    intro w
+    exact ⟨Fin.elim0, fun z => by norm_num [eval₂_C]⟩
+  rw [← hset]
+  exact h
 
 end CslibFrontierTests.RealAlgebraicCriticalEvaluation

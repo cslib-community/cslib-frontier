@@ -10,8 +10,6 @@ Containments, separations, closure properties, complete problems and reductions 
 
 ### Structure, time and space
 
-- **Real-algebraic counting bounds** ([#6560](https://github.com/cslib-community/cslib-frontier/issues/6560)): port lean-canny's ETR/∃ℝ containment in C₂₆P and existential–universal real truth in C₆₀P, with PSPACE corollaries.
-  Extract reusable implicit-polynomial, coefficient and trace algorithms while preserving uniformity, encodings and full evaluator costs.
 - **Planar Boolean CSP dichotomy** ([#3091](https://github.com/cslib-community/cslib-frontier/issues/3091)): extend the native Boolean classification to ordered planar instances of arbitrary fixed relation arity, preserving individual incidence occurrences and cyclic argument order.
   The endpoint must prove the embedding and recognition interface, the cyclic-difference reduction, the even delta-matroid edge-CSP algorithm and planar hardness transfer internally, including the additional self-complementary tractable family.
   Supplied-embedding or matching-realizable-only milestones leave it open.
@@ -89,7 +87,7 @@ Containments, separations, closure properties, complete problems and reductions 
   The endpoint is the cross-examination protocol for encoded machines, with prover time, verifier time and verifier query bounds, under a Lipschitz hypothesis whose exact form is settled in the issue.
   Correctness for a prefix-indexed step law alone leaves it open.
   Then prover-estimator debate (arXiv:2506.13609).
-- **Statistical zero knowledge** ([#3205](https://github.com/cslib-community/cslib-frontier/issues/3205)): interactive honest-verifier and general SZK with simulators and equivalence with `PromiseSZK`, giving `SD` membership and completeness in the interactive sense, Entropy Difference (Goldreich–Vadhan), and closure under complement (Okamoto). The `SZK ⊆ AM ∩ coAM` inclusions use the Statistical Difference definition.
+- **Statistical zero knowledge** ([#3205](https://github.com/cslib-community/cslib-frontier/issues/3205)): interactive honest-verifier and general `PromiseSZK`/`SZK` with simulators and equivalence with `PromiseReducibleToSD`, giving `SD` membership and completeness in the interactive sense, `SZK ⊆ AM ∩ coAM`, Entropy Difference (Goldreich–Vadhan), and closure under complement (Okamoto). Current AM and coAM protocols cover `ReducibleToSD`.
   Instances are pairs of De Morgan circuits, with general pairs padded to common input and output counts.
 
 ### Descriptive complexity and first-order reductions

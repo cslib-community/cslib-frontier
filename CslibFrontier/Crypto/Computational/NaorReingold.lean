@@ -319,19 +319,22 @@ theorem computableInPolyTime_naorReingoldProdNat :
     exact (by enc_len : (encNat v).length ≤ (encPair encNat encBool (v, true)).length).trans
       (length_le_encList_of_mem (encPair encNat encBool) hmem)
 
+private theorem computableInPolyTime_zip_seeds_bits {β : Type} {encβ : β ↪ List Bool} :
+    ComputableInPolyTime
+      (fun input : F.Desc × β × List ℕ × List Bool => input.2.2.1.zip input.2.2.2)
+      (encPair F.encDesc (encPair encβ (encPair (encList encNat) encBits)))
+      (encList (encPair encNat encBool)) :=
+  (ComputableInPolyTime.zip encNat encBool).comp
+    ((by fun_prop : ComputableInPolyTime _ _ (encList encNat)).prod
+      (ComputableInPolyTime.bitsToList.comp (by fun_prop)))
+
 /-- `naorReingoldWordSuffix` is computable in polynomial time. -/
 theorem computableInPolyTime_naorReingoldWordSuffix :
     ComputableInPolyTime
       (fun input : F.Desc × List Bool × List ℕ × List Bool =>
         F.naorReingoldWordSuffix input.1 input.2.1 input.2.2.1 input.2.2.2)
       (encPair F.encDesc (encPair encBits (encPair (encList encNat) encBits))) encBits := by
-  have hzip : ComputableInPolyTime
-      (fun input : F.Desc × List Bool × List ℕ × List Bool => input.2.2.1.zip input.2.2.2)
-      (encPair F.encDesc (encPair encBits (encPair (encList encNat) encBits)))
-      (encList (encPair encNat encBool)) :=
-    (ComputableInPolyTime.zip encNat encBool).comp
-      ((by fun_prop : ComputableInPolyTime _ _ (encList encNat)).prod
-        (ComputableInPolyTime.bitsToList.comp (by fun_prop)))
+  have hzip := computableInPolyTime_zip_seeds_bits (F := F) (encβ := encBits)
   have hprod : ComputableInPolyTime
       (fun input : F.Desc × List Bool × List ℕ × List Bool =>
         naorReingoldProdNat 1 (input.2.2.1.zip input.2.2.2))
@@ -353,13 +356,7 @@ theorem computableInPolyTime_naorReingoldWordEval :
       (fun input : F.Desc × ℕ × List ℕ × List Bool => input.1)
       (encPair F.encDesc (encPair encNat (encPair (encList encNat) encBits))) F.encDesc := by
     fun_prop
-  have hzip : ComputableInPolyTime
-      (fun input : F.Desc × ℕ × List ℕ × List Bool => input.2.2.1.zip input.2.2.2)
-      (encPair F.encDesc (encPair encNat (encPair (encList encNat) encBits)))
-      (encList (encPair encNat encBool)) :=
-    (ComputableInPolyTime.zip encNat encBool).comp
-      ((by fun_prop : ComputableInPolyTime _ _ (encList encNat)).prod
-        (ComputableInPolyTime.bitsToList.comp (by fun_prop)))
+  have hzip := computableInPolyTime_zip_seeds_bits (F := F) (encβ := encNat)
   have hprod : ComputableInPolyTime
       (fun input : F.Desc × ℕ × List ℕ × List Bool =>
         naorReingoldProdNat input.2.1 (input.2.2.1.zip input.2.2.2))
@@ -375,7 +372,7 @@ theorem computableInPolyTime_naorReingoldWordEval :
 -/
 def naorReingoldSuffixExp (d : F.Desc) {n : ℕ} (k : ℕ)
     (α : Fin n → ZMod (F.order d)) (x : BitString n) : ZMod (F.order d) :=
-  ∏ i : Fin n, if k ≤ i.1 ∧ x i then α i else 1
+  ∏ i : Fin n, if k ≤ i.val ∧ x i then α i else 1
 
 @[simp]
 theorem naorReingoldSuffixExp_zero (d : F.Desc) {n : ℕ}
@@ -403,8 +400,8 @@ theorem naorReingoldSuffixExp_eq_mul_succ (d : F.Desc) {n k : ℕ} (hk : k < n)
     rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ (⟨k, hk⟩ : Fin n))]
     simp only [Nat.add_one_le_iff, lt_self_iff_false, false_and, ↓reduceIte, one_mul]
     refine Finset.prod_congr rfl fun i hi => ?_
-    have hne : i.1 ≠ k := Fin.val_ne_of_ne (Finset.mem_erase.mp hi).1
-    by_cases hlt : k < i.1 <;> simp [hlt, show k ≤ i.1 ↔ k < i.1 by omega]
+    have hne : i.val ≠ k := Fin.val_ne_of_ne (Finset.mem_erase.mp hi).1
+    by_cases hlt : k < i.val <;> simp [hlt, show k ≤ i.val ↔ k < i.val by omega]
 
 /-- Updating `α` at `⟨k, hk⟩` does not affect `naorReingoldSuffixExp` at depth `k + 1`. -/
 theorem naorReingoldSuffixExp_succ_update (d : F.Desc) {n k : ℕ} (hk : k < n)
@@ -412,7 +409,7 @@ theorem naorReingoldSuffixExp_succ_update (d : F.Desc) {n k : ℕ} (hk : k < n)
     F.naorReingoldSuffixExp d (k + 1) (Function.update α ⟨k, hk⟩ a) x =
       F.naorReingoldSuffixExp d (k + 1) α x := by
   refine Finset.prod_congr rfl fun i _ => ?_
-  by_cases h : k + 1 ≤ i.1
+  by_cases h : k + 1 ≤ i.val
   · simp [show i ≠ ⟨k, hk⟩ by fin_index]
   · simp [h]
 

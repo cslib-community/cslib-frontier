@@ -43,8 +43,7 @@ theorem exec_readLength {w : ℕ} (x : Data 16) (h3 : Fits w 3) :
     let y := x.set address 0 |>.set inputLength (x.mem 0) |>.set three 3 |>.set answer 0
     ExecWithin w readLength x y 4 := by
   dsimp only
-  unfold readLength
-  wram_exec
+  wram_exec [readLength]
 
 /-- Header initialization exposes its three controls and preserves the preprocessing input. -/
 theorem exec_readLength_init {w r : ℕ} (input : List ℤ) (h3 : Fits w 3) :
@@ -77,11 +76,8 @@ theorem exec_small {κ w r : ℕ} (input : List ℤ) (c : Host.Callee r)
       ¬Cslib.Algorithms.ThreeSum.HasSolution (fun i : Fin input.length => input[i]) := by
   obtain ⟨y, hr, ha, hlen, ht, _⟩ := exec_readLength_init (r := r) input h3
   have hcopy : ExecWithin (B := .standard) w
-      (.op (.copy (controllerRegisters r answer) (controllerRegisters r answer))) y y 1 := by
-    have hself : y.set (controllerRegisters r answer) (y.regs (controllerRegisters r answer)) =
-        y := by ext i <;> simp [Data.set]
-    simpa only [hself] using (ExecWithin.copy (B := .standard) (w := w)
-      (x := y) (d := controllerRegisters r answer) (s := controllerRegisters r answer))
+      (.op (.copy (controllerRegisters r answer) (controllerRegisters r answer))) y y 1 :=
+    ExecWithin.copy_self
   refine ⟨y, ?_, ha, not_hasSolution_of_length_lt_three _ hn⟩
   simpa only [program] using hr.seq (hcopy.branch_pos (neg := large κ c.code)
     (by simpa only [Cond.holds_lt, hlen, ht] using hn))

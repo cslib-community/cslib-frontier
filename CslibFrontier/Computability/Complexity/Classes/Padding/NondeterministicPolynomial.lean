@@ -24,7 +24,7 @@ after multiplying the exponents by a positive integer `k`, up to one more degree
 (`Cslib.Complexity.NTIME_pow_mul_subset_of_subset`).
 
 The padded language `Cslib.Complexity.polynomialPadded A (k + 1)` of `A` consists of the words
-`x` carrying a word `y = unframe x` framed at their start, with
+`x` carrying a word `y = undelimit x` framed at their start, with
 `(y.length + 1) ^ (k + 1) ≤ x.length` and `y ∈ A`
 (`CslibFrontier.Computability.Complexity.Classes.Padding.Language`). Both directions guess a
 certificate and run a verifier (`Cslib.Complexity.setOf_exists_mem_NTIME`), with the linear-time
@@ -50,6 +50,7 @@ hidden in the statements.
 
 ## Main results
 
+* `Cslib.Complexity.polynomialPadded_eq_setOf_exists`: the padded language as guess and verify.
 * `Cslib.Complexity.polynomialPadded_mem_NTIME`: padding into nondeterministic time.
 * `Cslib.Complexity.mem_NTIME_of_polynomialPadded_mem`: unpadding out of nondeterministic time.
 * `Cslib.Complexity.NTIME_pow_mul_subset_of_subset`: a nondeterministic polynomial-time collapse
@@ -67,6 +68,28 @@ namespace Cslib.Complexity
 
 open Turing.MultiTapeTM
 
+/-- **The padded language as guess and verify, for any certificate length.** If `V` verifies `A`
+with every certificate length `L ≥ c * t |a| + c`, and `Lc m` is such a length for every instance
+length `m`, then the padded language with exponent `k + 1` is the set of words with a certificate
+of the length `Lc |y|` (for the framed word `y`) accepted by `V` on `y` once the padding is long
+enough, and with the empty certificate length otherwise. -/
+theorem polynomialPadded_eq_setOf_exists {A : Set (List Bool)} {k c : ℕ} {t Lc : ℕ → ℕ}
+    {V : List Bool × List Bool → Bool}
+    (hc : ∀ a L, c * t (encBits a).length + c ≤ L →
+      (a ∈ A ↔ ∃ w : List Bool, w.length = L ∧ V (a, w) = true))
+    (hL : ∀ m, c * t m + c ≤ Lc m) :
+    polynomialPadded A (k + 1) = {x | ∃ w : List Bool,
+      w.length = (if decide (((undelimit x).length + 1) ^ (k + 1) ≤ x.length) then
+        Lc (undelimit x).length else 0) ∧
+      (if decide (((undelimit x).length + 1) ^ (k + 1) ≤ x.length) then V (undelimit x, w)
+        else false) = true} := by
+  ext x
+  simp only [mem_polynomialPadded_iff, Set.mem_ofPred_eq]
+  by_cases hg : ((undelimit x).length + 1) ^ (k + 1) ≤ x.length
+  · simp only [hg, decide_true, ↓reduceIte, true_and]
+    exact hc (undelimit x) (Lc _) (by simpa only [encBits_apply] using hL _)
+  · simp [hg]
+
 /-- **Padding into nondeterministic time.** If `A` is in nondeterministic time
 `O((n + 1) ^ (b * k))`, with `2 ≤ b` and `1 ≤ k`, then its padded language with exponent `k + 1`,
 of the words carrying a word `y` of `A` framed at their start padded to a length of at least
@@ -76,37 +99,32 @@ theorem polynomialPadded_mem_NTIME {A : Set (List Bool)} {b k : ℕ} (hb : 2 ≤
     polynomialPadded A (k + 1) ∈ NTIME encBits (fun n => (n + 1) ^ b) := by
   classical
   obtain ⟨V, c, hV, hc⟩ := exists_verifier_of_mem_NTIME hA
-  -- the certificate length for `y = unframe x`, rounded to a power of two, when padded enough
-  let guard (x : List Bool) : Bool := decide (((unframe x).length + 1) ^ (k + 1) ≤ x.length)
-  let L (x : List Bool) : ℕ := 2 ^ (b * k * Nat.size ((unframe x).length + 1) + (c + 1))
+  -- the certificate length for `y = undelimit x`, rounded to a power of two, when padded enough
+  let guard (x : List Bool) : Bool := decide (((undelimit x).length + 1) ^ (k + 1) ≤ x.length)
+  let L (x : List Bool) : ℕ := 2 ^ (b * k * Nat.size ((undelimit x).length + 1) + (c + 1))
   let ℓ (x : List Bool) : ℕ := if guard x then L x else 0
-  let V' (p : List Bool × List Bool) : Bool := if guard p.1 then V (unframe p.1, p.2) else false
-  have hL (x : List Bool) :
-      c * ((unframe x).length + 1) ^ (b * k) + c ≤ L x := by
-    have hp := (polynomialPaddingPower_bounds (b * k) (unframe x).length).1
+  let V' (p : List Bool × List Bool) : Bool := if guard p.1 then V (undelimit p.1, p.2) else false
+  have hL (m : ℕ) : c * (m + 1) ^ (b * k) + c ≤ 2 ^ (b * k * Nat.size (m + 1) + (c + 1)) := by
+    have hp := (polynomialPaddingPower_bounds (b * k) m).1
     have hc' : 2 * c ≤ 2 ^ (c + 1) := (Nat.mul_le_mul_left 2 Nat.lt_two_pow_self.le).trans_eq
       (pow_succ' 2 c).symm
-    have h1 : 1 ≤ ((unframe x).length + 1) ^ (b * k) := Nat.one_le_pow _ _ (by omega)
+    have h1 : 1 ≤ (m + 1) ^ (b * k) := Nat.one_le_pow _ _ (by omega)
     calc
-      _ ≤ 2 * c * ((unframe x).length + 1) ^ (b * k) := by nlinarith
-      _ ≤ 2 ^ (c + 1) * 2 ^ (b * k * Nat.size ((unframe x).length + 1)) := Nat.mul_le_mul hc' hp
-      _ = L x := by rw [Nat.mul_comm, ← pow_add]
+      _ ≤ 2 * c * (m + 1) ^ (b * k) := by nlinarith
+      _ ≤ 2 ^ (c + 1) * 2 ^ (b * k * Nat.size (m + 1)) := Nat.mul_le_mul hc' hp
+      _ = _ := by rw [Nat.mul_comm, ← pow_add]
   have hset : polynomialPadded A (k + 1) =
-      {x | ∃ w : List Bool, w.length = ℓ x ∧ V' (x, w) = true} := by
-    ext x
-    simp only [mem_polynomialPadded_iff, Set.mem_ofPred_eq, ℓ, V', guard]
-    by_cases hg : ((unframe x).length + 1) ^ (k + 1) ≤ x.length
-    · simp only [hg, decide_true, ↓reduceIte, true_and]
-      exact hc (unframe x) (L x) (by simpa only [encBits_apply] using hL x)
-    · simp [hg]
+      {x | ∃ w : List Bool, w.length = ℓ x ∧ V' (x, w) = true} :=
+    polynomialPadded_eq_setOf_exists (t := fun n => (n + 1) ^ (b * k))
+      (Lc := fun m => 2 ^ (b * k * Nat.size (m + 1) + (c + 1))) hc hL
   rw [hset]
   -- the certificate length and the verifier, as plain computations
-  have hlen := ComputableInO.lengthNat.comp ComputableInO.unframe
+  have hlen := ComputableInO.lengthNat.comp ComputableInO.undelimit
   have hℓ := (computableInO_polynomialPaddingGuard (k + 1)).ite
     ((computableInO_unary_roundedPower (k := b * k) (Nat.one_le_iff_ne_zero.mpr
       (Nat.mul_ne_zero (by omega) (by omega))) (c + 1)).comp hlen)
     (ComputableInO.const (encIn := encBits) (encMid := encUnary) 0)
-  have hpair := (ComputableInO.unframe.comp (ComputableInO.fst encBits encBits)).prod
+  have hpair := (ComputableInO.undelimit.comp (ComputableInO.fst encBits encBits)).prod
     (ComputableInO.snd encBits encBits)
   have hV' := ((computableInO_polynomialPaddingGuard (k + 1)).comp
     (ComputableInO.fst encBits encBits)).ite (hV.comp hpair)
@@ -115,8 +133,8 @@ theorem polynomialPadded_mem_NTIME {A : Set (List Bool)} {b k : ℕ} (hb : 2 ≤
     (C := 40 + 8 * 2 ^ (b * k + (c + 1))) fun x w hw => ?_
   -- the bound
   set n := x.length with hn
-  set m := (unframe x).length with hm
-  have hmn : m ≤ n := length_unframe_le x
+  set m := (undelimit x).length with hm
+  have hmn : m ≤ n := length_undelimit_le x
   have hsq : (n + 1) ^ 2 ≤ (n + 1) ^ b := Nat.pow_le_pow_right (by omega) hb
   have hsq' : (m + 1) ^ 2 ≤ (n + 1) ^ b :=
     (Nat.pow_le_pow_left (by omega) 2).trans hsq
@@ -142,9 +160,7 @@ theorem polynomialPadded_mem_NTIME {A : Set (List Bool)} {b k : ℕ} (hb : 2 ≤
         _ = 2 ^ (b * k + (c + 1)) * (m + 1) ^ (b * k) := by rw [pow_add]; ring
         _ ≤ _ := Nat.mul_le_mul_left _ (hpow.trans hpad)
     calc
-      _ ≤ 40 * (n + 1) ^ b + 8 * (2 ^ (b * k + (c + 1)) * (n + 1) ^ b) := by
-        have := hpow.trans hpad
-        omega
+      _ ≤ 40 * (n + 1) ^ b + 8 * (2 ^ (b * k + (c + 1)) * (n + 1) ^ b) := by omega
       _ = (40 + 8 * 2 ^ (b * k + (c + 1))) * (n + 1) ^ b := by ring
       _ ≤ _ := Nat.le_add_right _ _
   · simp only [hw, ℓ, guard, ← hn, ← hm, decide_eq_true_eq, hg, ↓reduceIte]

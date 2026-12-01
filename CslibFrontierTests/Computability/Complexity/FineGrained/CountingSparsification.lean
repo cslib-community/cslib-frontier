@@ -72,10 +72,11 @@ word is `[]`, witnessing `CountingTreeBound M 1 B L_coeff` unconditionally. -/
 theorem countingTreeBound_one {M : ℕ} (hM : 1 ≤ M) (B L_coeff : ℕ) :
     CountingSparsify.CountingTreeBound M 1 B L_coeff hM le_rfl := by
   intro ψ declared _
-  have hsparse : ClauseSet.Sparsification.Sparse (countingThreshold M) ψ.1.toClauseSet := by
+  have hsparse : ClauseSet.Sparsification.Sparse (countingThreshold M) ψ.val.toClauseSet := by
     intro c H hH
     obtain ⟨D, hD⟩ := hH.flower_nonempty (one_le_countingThreshold hM)
-    have hDcard : D.card ≤ 1 := ψ.2.card_le D (ClauseSet.Sparsification.flower_subset _ _ _ hD)
+    have hDcard : D.card ≤ 1 :=
+        ψ.property.card_le D (ClauseSet.Sparsification.flower_subset _ _ _ hD)
     have hDc : D.card = c := (ClauseSet.Sparsification.mem_flower.mp hD).2.1
     have := hH.1
     have := hH.2.1
@@ -127,5 +128,31 @@ example :
   convert h using 1
   change (1 / 2 : ℝ) * (2 : ℝ) ^ n = (2 : ℝ) ^ (1 : ℕ) * ((1 / 4 : ℝ) * (2 : ℝ) ^ n)
   ring
+
+-- On the all-false two-bit prefix, the leaf counter overestimates by one.
+example :
+    let φ : CNF ℕ := [[(0, true)]]
+    let V (p : CNF ℕ × List Bool) :=
+      if p.2.any id then p.1.modelCount else p.1.modelCount + 1
+    (acceptCount (fun p => CountingSparsify.search 2 1 1 2
+      (fun ψ => V (ψ, p.2.take 2)) p.1 != p.1.modelCount) φ 3 : ℝ) ≤ 4 := by
+  intro φ V
+  let bad (p : CNF ℕ × List Bool) := !(p.2.any id)
+  have hbad : acceptCount bad [] 2 = 1 := by decide
+  have hleaf (ψ : CNF ℕ) : acceptCount (fun p => V p != p.1.modelCount) ψ 2 = 1 := by
+    rw [acceptCount_congr (W := bad) (fun w => ?_) 2]
+    · exact hbad
+    · change ((if w.any id then ψ.modelCount else ψ.modelCount + 1) != ψ.modelCount) =
+        !(w.any id)
+      cases w.any id <;> simp
+  have h := CountingSparsify.acceptCount_search_error_le (M := 2) (K := 1)
+    (φ := φ) (B := 2) (L_coeff := 1) (by decide) le_rfl le_rfl le_rfl
+    (countingTreeBound_one (by decide) 2 1) (by simp [φ]) V (fun _ => 2) 3
+    (ε := 1 / 4) (by norm_num) (fun ψ _ _ _ _ _ _ => ⟨by decide, by
+      rw [hleaf]
+      norm_num⟩)
+  have hvars : φ.numVars = 1 := by decide
+  norm_num [hvars] at h
+  exact_mod_cast h
 
 end Cslib.Complexity.Tests

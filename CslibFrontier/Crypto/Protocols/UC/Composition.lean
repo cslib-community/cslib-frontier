@@ -84,7 +84,9 @@ operation that replaces many sessions in one step.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.corruptRouter_comp`: routing in front of a composition routes the outer
+* `Cslib.Crypto.Protocols.UC.routeCorrupt_comp`,
+  `Cslib.Crypto.Protocols.UC.routeCorrupt_comp_handle`,
+  `Cslib.Crypto.Protocols.UC.corruptRouter_comp`: routing in front of a composition routes the outer
   machine.
 * `Cslib.Crypto.Protocols.UC.exec_compose_dummy`,
   `Cslib.Crypto.Protocols.UC.eval_exec_compose_hybridSim`,
@@ -97,6 +99,8 @@ operation that replaces many sessions in one step.
   statistical, call-bounded single-subroutine static-corruption composition (#6043).
 * `Cslib.Crypto.Protocols.UC.Realizes.compose`, `Cslib.Crypto.Protocols.UC.Realizes.compose_trans`:
   statistical, call-bounded single-subroutine ideal-functionality replacement (#6043).
+* `Cslib.Crypto.Protocols.UC.RealizesWithin.compose_trans`: concrete single-subroutine
+  modular ideal-functionality composition (#6043).
 
 ## References
 
@@ -159,7 +163,7 @@ calls, counting private samples and subroutine calls. -/
     (sumHandler
       (fun k => OracleComp.query (spec := probOracleSpec (protocolSpec n In Out NetQ NetR))
         (Sum.inl k))
-      fun p => ProbOracleComp.query (spec := protocolSpec n In Out NetQ NetR) (Sum.inl p))
+      fun p => queryParty p.1 p.2)
     program
 
 /-- The machine of a hybrid protocol with its subroutine calls sent to the party port of an
@@ -173,8 +177,7 @@ imported protocol, whose network port is exposed beside the hybrid protocol's ow
   handle
     | .inl p => fun s => liftParty ((M.handle (.inl p)).run s)
     | .inr (.inl q) => fun s => liftParty ((Sum.inl <$> M.handle (.inr q)).run s)
-    | .inr (.inr q) => StateT.lift
-        (Sum.inr <$> ProbOracleComp.query (spec := protocolSpec n SubIn SubOut NQ NR) (Sum.inr q))
+    | .inr (.inr q) => StateT.lift (Sum.inr <$> queryAdv q)
 
 /-- Static-corruption routing in front of a machine that may make calls, as `corruptRouter` does
 for closed machines. -/
@@ -185,9 +188,7 @@ for closed machines. -/
   init := P.init
   handle
     | .inl (i, x) => if i ∈ C then pure none else P.handle (.inl (i, x))
-    | .inr (.inl (i, x)) =>
-        if i ∈ C then Sum.inl <$> P.handle (.inl (i, x)) else pure (.inl none)
-    | .inr (.inr q) => Sum.inr <$> P.handle (.inr q)
+    | .inr q => routeNet C (fun i x => P.handle (.inl (i, x))) (fun b => P.handle (.inr b)) q
 
 /-- Subroutine replacement `ρ^σ`: the hybrid protocol `ρ` with its subroutine calls answered by the
 protocol `σ` behind static-corruption routing, for the same parties and corruptions. The network
@@ -208,17 +209,35 @@ private theorem prodAssoc_runFrom_run_map {ιI ιJ : Type} {I : ιI → Type} {J
   rw [StateT.run_map, Machine.runFrom_map, Functor.map_map, Functor.map_map]
   rfl
 
+/-- Corruption routing in front of a composition routes the outer machine, activation by
+activation. -/
+theorem routeCorrupt_comp_handle {ιI ιJ : Type} {I : ιI → Type} {J : ιJ → Type}
+    (C : Finset (Fin n)) (M : Machine J (protocolSpec n In Out NetQ NetR)) (P : Machine I J)
+    (q : (Fin n × In) ⊕ RoutedNetQ n In NetQ) (s : M.State × P.State) :
+    ((routeCorrupt C (M.comp P)).handle q).run s =
+      (((routeCorrupt C M).comp P).handle q).run s := by
+  rcases q with ⟨i, x⟩ | ⟨i, x⟩ | q
+  · by_cases hi : i ∈ C <;> simp only [routeCorrupt, Machine.comp, hi, ↓reduceIte]
+    rfl
+  · by_cases hi : i ∈ C <;> simp only [routeCorrupt, routeNet, Machine.comp, hi, ↓reduceIte]
+    exacts [(StateT.run_map _ _ _).trans (prodAssoc_runFrom_run_map P _ _ _ _).symm, rfl]
+  · simp only [routeCorrupt, routeNet, Machine.comp]
+    exact (StateT.run_map _ _ _).trans (prodAssoc_runFrom_run_map P _ _ _ _).symm
+
+/-- Corruption routing in front of a composition routes the outer machine, for an open inner
+machine `P`. -/
+theorem routeCorrupt_comp {ιI ιJ : Type} {I : ιI → Type} {J : ιJ → Type} (C : Finset (Fin n))
+    (M : Machine J (protocolSpec n In Out NetQ NetR)) (P : Machine I J) :
+    routeCorrupt C (M.comp P) = (routeCorrupt C M).comp P := by
+  simp only [routeCorrupt, Machine.comp]
+  congr 1 with q s : 2
+  exact routeCorrupt_comp_handle C M P q s
+
 /-- Corruption routing in front of a composition routes the outer machine. -/
 theorem corruptRouter_comp {ιJ : Type} {J : ιJ → Type} (C : Finset (Fin n))
     (M : Machine J (protocolSpec n In Out NetQ NetR)) (P : Machine OracleSpec.empty J) :
-    corruptRouter C (M.comp P) = (routeCorrupt C M).comp P := by
-  simp only [corruptRouter, routeCorrupt, Machine.comp]
-  congr 1 with q s : 2
-  rcases q with ⟨i, x⟩ | ⟨i, x⟩ | q
-  · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte] <;> rfl
-  · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
-    exacts [(StateT.run_map _ _ _).trans (prodAssoc_runFrom_run_map P _ _ _ _).symm, rfl]
-  · exact (StateT.run_map _ _ _).trans (prodAssoc_runFrom_run_map P _ _ _ _).symm
+    corruptRouter C (M.comp P) = (routeCorrupt C M).comp P :=
+  routeCorrupt_comp C M P
 
 /-! ### The subroutine's environment -/
 
@@ -260,7 +279,7 @@ Replies of the subroutine part do not occur where it is used. -/
 
 /-- A program calling the subroutine's routed network port, as a program calling the composed
 network port: the call `q` becomes `.inr (.inr q)`. -/
-private def liftSubNet
+@[expose] def liftSubNet
     (program : ProbOracleComp (netSpec (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR)) α) :
     ProbOracleComp (netSpec (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ))
       (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR))) α :=
@@ -269,14 +288,12 @@ private def liftSubNet
       (fun k => OracleComp.query (spec := probOracleSpec (netSpec
         (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ))
         (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR)))) (Sum.inl k))
-      fun q => subReply <$> ProbOracleComp.query (spec := netSpec
-        (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ))
-        (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR))) (Sum.inr (Sum.inr q)))
+      fun q => subReply <$> queryNet (.inr (.inr q)))
     program
 
 /-- The composed simulator's machine: queries for `ρ` are forwarded, and queries for the
 subroutine are answered by the subroutine simulator `S`. -/
-def hybridSimMachine
+@[expose] def hybridSimMachine
     (S : Machine (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂))
       (netSpec (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁))) :
     Machine (netSpec (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
@@ -286,12 +303,8 @@ def hybridSimMachine
   State := S.State
   init := S.init
   handle
-    | .inl p => StateT.lift (outerReply <$> ProbOracleComp.query (spec := netSpec
-        (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
-        (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂))) (.inl p))
-    | .inr (.inl q) => StateT.lift (outerReply <$> ProbOracleComp.query (spec := netSpec
-        (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
-        (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂))) (.inr (.inl q)))
+    | .inl p => StateT.lift (outerReply <$> queryNet (.inl p))
+    | .inr (.inl q) => StateT.lift (outerReply <$> queryNet (.inr (.inl q)))
     | .inr (.inr q) => fun s =>
         liftSubNet (((fun r => Sum.inr (Sum.inr r)) <$> S.handle q).run s)
 
@@ -356,7 +369,7 @@ theorem routeCorrupt_handle_inr_inl {ιI : Type} {I : ιI → Type} (C : Finset 
     ((routeCorrupt C P).handle (.inr (.inl (i, x)))).run s =
       if i ∈ C then (fun p => (Sum.inl p.1, p.2)) <$> (P.handle (.inl (i, x))).run s
       else pure (.inl none, s) := by
-  by_cases hi : i ∈ C <;> simp [routeCorrupt, hi, StateT.run_map]
+  by_cases hi : i ∈ C <;> simp [routeCorrupt, routeNet, hi, StateT.run_map]
 
 theorem routeCorrupt_handle_inr_inr {ιI : Type} {I : ιI → Type} (C : Finset (Fin n))
     (P : Machine I (protocolSpec n In Out NetQ NetR)) (q : NetQ) (s : P.State) :
@@ -713,7 +726,7 @@ theorem EmulatesWithin.compose {pρ g : Polynomial ℕ}
     {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0} (hρ : ρ.PolyBounded pρ)
     (h : EmulatesWithin π φ g ε) :
     EmulatesWithin (compose ρ π) (compose ρ φ)
-      (Polynomial.X * (g.comp (Polynomial.X + 1) + 1 + 1) + (g.comp (Polynomial.X + 1) + 1))
+      (compSimPoly (g.comp (Polynomial.X + 1) + 1))
       (fun pA pZ => ε 1 (absorbPoly (absorbPoly pZ pA) pρ)) := by
   obtain ⟨pD, hg, hD⟩ := h.emulatesDummyWithin
   intro AdvQ AdvR A pA hA
@@ -721,9 +734,9 @@ theorem EmulatesWithin.compose {pρ g : Polynomial ℕ}
   refine ⟨S, pS, hS, fun κ => (hSg κ).trans ?_, hadv⟩
   have hD' : pD.eval (κ + pA.eval κ) ≤ g.eval (κ + pA.eval κ + 1) := by
     simpa only [Polynomial.eval_one] using hg (κ + pA.eval κ)
-  simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_one,
-    Polynomial.eval_comp]
-  gcongr
+  exact eval_compSimPoly_mono (by
+    simpa only [Polynomial.eval_add, Polynomial.eval_comp, Polynomial.eval_X,
+      Polynomial.eval_one] using Nat.add_le_add_right hD' 1)
 
 /-- Composition for `Emulates`, this library's novel call-bounded, fixed-`n`-party, port-model
 emulation notion, which is related to but is not UC emulation (Definition 9 of [Canetti2020]): a
@@ -758,5 +771,23 @@ theorem Realizes.compose_trans {BackQ BackR GQ GR : Type} {π : Protocol n SubIn
     {pρ : Polynomial ℕ} (hρ : ρ.PolyBounded pρ) (hπ : Realizes π F)
     (hρG : Realizes (UC.compose ρ F.toProtocol) G) : Realizes (UC.compose ρ π) G :=
   (hπ.compose hρ).trans hρG
+
+/-- Concrete modular protocol design for `RealizesWithin`, this library's novel call-bounded,
+fixed-`n`-party, port-model notion: a step after corollary (b) of Theorem 3 of Section 2.3 of
+[Canetti2020], not that corollary (#6043). If `ρ^F` realizes `G` with overhead `g'` and error `ε'`
+(monotone in the adversary's budget), and `π` realizes `F` with overhead `g` and error `ε`, then
+`ρ^π` realizes `G`. -/
+theorem RealizesWithin.compose_trans {BackQ BackR GQ GR : Type}
+    {π : Protocol n SubIn SubOut NQ NR}
+    {F : IdealFunctionality n SubIn SubOut BackQ BackR} {G : IdealFunctionality n In Out GQ GR}
+    {pρ g g' : Polynomial ℕ} {ε ε' : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
+    (hρ : ρ.PolyBounded pρ) (hπ : RealizesWithin π F g ε)
+    (hρG : RealizesWithin (UC.compose ρ F.toProtocol) G g' ε')
+    (hmono : ∀ p p' pZ κ, (∀ κ', p.eval κ' ≤ p'.eval κ') → ε' p pZ κ ≤ ε' p' pZ κ) :
+    RealizesWithin (UC.compose ρ π) G
+      (g'.comp (Polynomial.X + compSimPoly (g.comp (Polynomial.X + 1) + 1)))
+      (fun pA pZ κ => ε 1 (absorbPoly (absorbPoly pZ pA) pρ) κ +
+        ε' ((compSimPoly (g.comp (Polynomial.X + 1) + 1)).comp (Polynomial.X + pA)) pZ κ) :=
+  (EmulatesWithin.compose hρ hπ).trans hρG hmono
 
 end Cslib.Crypto.Protocols.UC
