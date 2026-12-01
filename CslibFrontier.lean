@@ -257,6 +257,7 @@ public import CslibFrontier.Computability.Communication.QuadFormSignRank
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordBoxProduct.Bounds
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Num
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryPair
+public import CslibFrontier.Probability.MarkovChain.PairLaw
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.CopyPlacement
 public import CslibFrontier.Foundations.Quantum.Algebra.CompletedMeasurement
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Insert
@@ -2357,6 +2358,7 @@ public import CslibFrontier.Crypto.Primitives.SLHDSA.Address
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CoordinateFingerprintWitness
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TrivalentVolume
+public import CslibFrontier.Probability.MarkovChain.PathLaw
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.FinEnumBridges
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingIntermediates
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Join
@@ -8913,6 +8915,7 @@ public import CslibFrontier.Crypto.Protocols.FRI.Soundness.BinaryBCS
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.MaxCost
 public import CslibFrontier.Probability.PMF.ToReal
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndepNum
+public import CslibFrontier.Probability.MarkovChain.PaddedWalk
 public import CslibFrontier.Computability.PCP.Approximation.MaxCSP.UpperBounds
 public import CslibFrontier.Crypto.Protocols.BCS.ROM
 public import CslibFrontier.Crypto.Protocols.FRI.Soundness.SmoothEscape
