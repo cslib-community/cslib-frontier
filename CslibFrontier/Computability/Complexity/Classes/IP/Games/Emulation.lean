@@ -509,6 +509,15 @@ theorem computableInPolyTime_shape {γ : Type} {encIn : γ ↪ List Bool}
   | nil => rfl
   | cons y ys ih => obtain ⟨_ | _, n⟩ := y <;> simp [shape, stepFn, ih]
 
+private structure CheckParam where
+  B : ℕ
+  Z : ℕ
+  K : ℕ
+  deriving Repr, DecidableEq
+
+private enc_structure encCheckParam : CheckParam where
+  B : encUnary, Z : encUnary, K : encUnary
+
 private structure CheckState where
   κ : ℕ
   p : List Bool
@@ -519,7 +528,8 @@ private structure CheckState where
 private enc_structure encCheckState : CheckState where
   κ : encUnary, p : encBits, w : encBits, ok : encBool
 
-private def checkStep (B Z K : ℕ) (st : CheckState) (move : GamePlayer × ℕ) : CheckState :=
+private def checkStep (par : CheckParam) (st : CheckState) (move : GamePlayer × ℕ) : CheckState :=
+  let {B, Z, K} := par
   let {κ, p, w, ok} := st
   match move with
   | (.verifier, n) =>
@@ -533,11 +543,11 @@ private def checkStep (B Z K : ℕ) (st : CheckState) (move : GamePlayer × ℕ)
   | (.prover, n) =>
     { κ := κ, p := p ++ w.take n, w := w.drop n, ok := ok }
 
-private theorem foldl_checkStep (B Z K : ℕ) (V : List Bool → Bool)
+private theorem foldl_checkStep (par : CheckParam) (V : List Bool → Bool)
     (g : GameShape) (κ : ℕ) (p w : List Bool) (ok : Bool) :
-    (let st := g.foldl (checkStep B Z K) { κ := κ, p := p, w := w, ok := ok };
+    (let st := g.foldl (checkStep par) { κ := κ, p := p, w := w, ok := ok };
       st.ok && decide (st.κ = 0) && V st.p) =
-      (ok && check B Z K V g κ p w) := by
+      (ok && check par.B par.Z par.K V g κ p w) := by
   induction g generalizing κ p w ok with
   | nil => exact Bool.and_assoc _ _ _
   | cons a g ih =>
@@ -548,56 +558,13 @@ private theorem foldl_checkStep (B Z K : ℕ) (V : List Bool → Bool)
 
 private theorem computableInPolyTime_checkStep :
     ComputableInPolyTime
-      (fun q : ((ℕ × ℕ × ℕ) × CheckState) × (GamePlayer × ℕ) =>
-        checkStep q.1.1.1 q.1.1.2.1 q.1.1.2.2 q.1.2 q.2)
-      (encPair (encPair (encPair encUnary (encPair encUnary encUnary)) encCheckState)
-        (encPair encGamePlayer encUnary))
-      encCheckState := by
-  let encCh := encPair (encPair (encPair encUnary (encPair encUnary encUnary)) encCheckState)
-    (encPair encGamePlayer encUnary)
-  have hstq : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ × ℕ) × CheckState) × (GamePlayer × ℕ) => q.1.2) encCh encCheckState :=
-    (ComputableInPolyTime.fst _ _).snd'
-  have hnq : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ × ℕ) × CheckState) × (GamePlayer × ℕ) => q.2.2) encCh encUnary :=
-    (ComputableInPolyTime.snd _ _).snd'
-  have hwq := encCheckState_w_polyTime hstq
-  have hpq := encCheckState_p_polyTime hstq
-  have hκq := encCheckState_κ_polyTime hstq
-  have hokq := encCheckState_ok_polyTime hstq
-  have hvBranch : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ × ℕ) × CheckState) × (GamePlayer × ℕ) =>
-        checkStep q.1.1.1 q.1.1.2.1 q.1.1.2.2 q.1.2 (.verifier, q.2.2))
-      encCh encCheckState := by
-    have hBq : ComputableInPolyTime (fun q : ((ℕ × ℕ × ℕ) × CheckState) × (GamePlayer × ℕ) =>
-        q.1.1.1) encCh encUnary := (ComputableInPolyTime.fst _ _).fst'.fst'
-    have hZq : ComputableInPolyTime (fun q : ((ℕ × ℕ × ℕ) × CheckState) × (GamePlayer × ℕ) =>
-        q.1.1.2.1) encCh encUnary := (ComputableInPolyTime.fst _ _).fst'.snd'.fst'
-    have hKq : ComputableInPolyTime (fun q : ((ℕ × ℕ × ℕ) × CheckState) × (GamePlayer × ℕ) =>
-        q.1.1.2.2) encCh encUnary := (ComputableInPolyTime.fst _ _).fst'.snd'.snd'
-    have hnZ := hnq.unary_add' hZq
-    have hP := (hBq.unary_mul' hnZ).unary_add' hBq
-    have hy := hwq.bitsDropWithInput hP
-    have hb := (hy.bitsTakeWithInput hBq).bitsCountWithInput (ComputableInPolyTime.const true)
-    have hyB := hy.bitsDropWithInput hBq
-    have hx := hyB.bitsTakeWithInput hnZ
-    have hhash := computableInPolyTime_hashZero hBq hnZ (hwq.bitsTakeWithInput hP) hx
-    have hpad := ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.bitsAnyWithInput
-      (test := fun _ b => b)
-      ((hx.bitsDropWithInput hnq).bitsTakeWithInput ((hZq.unary_add' hκq).unary_sub'
-        (hb.unary_add' hKq))) (ComputableInPolyTime.snd _ _))
-    exact (encCheckState_mk_polyTime hb (hpq.bitsAppend (hx.bitsTakeWithInput hnq))
-      (hyB.bitsDropWithInput hnZ) ((hokq.bool_and' hhash).bool_and' hpad)).of_enc_eq fun _ => rfl
-  have hpBranch : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ × ℕ) × CheckState) × (GamePlayer × ℕ) =>
-        checkStep q.1.1.1 q.1.1.2.1 q.1.1.2.2 q.1.2 (.prover, q.2.2))
-      encCh encCheckState :=
-    (encCheckState_mk_polyTime hκq (hpq.bitsAppend (hwq.bitsTakeWithInput hnq))
-      (hwq.bitsDropWithInput hnq) hokq).of_enc_eq fun _ => rfl
-  exact GamePlayer.computableInPolyTime_cases
-    (m := fun q : ((ℕ × ℕ × ℕ) × CheckState) × (GamePlayer × ℕ) => q.2.1)
-    (f := fun q m => checkStep q.1.1.1 q.1.1.2.1 q.1.1.2.2 q.1.2 (m, q.2.2))
-    (by fun_prop) hvBranch hpBranch
+      (fun q : (CheckParam × CheckState) × (GamePlayer × ℕ) => checkStep q.1.1 q.1.2 q.2)
+      (encPair (encPair encCheckParam encCheckState) (encPair encGamePlayer encUnary))
+      encCheckState :=
+  GamePlayer.computableInPolyTime_cases
+    (m := fun q : (CheckParam × CheckState) × (GamePlayer × ℕ) => q.2.1)
+    (f := fun q m => checkStep q.1.1 q.1.2 (m, q.2.2))
+    (by fun_prop) (by dsimp only [checkStep]; fun_prop) (by dsimp only [checkStep]; fun_prop)
 
 /-- **`Emulation.check` on a dynamic shape `g` is polynomial-time.** -/
 theorem computableInPolyTime_check {γ : Type} {encIn : γ ↪ List Bool}
@@ -622,11 +589,11 @@ theorem computableInPolyTime_check {γ : Type} {encIn : γ ↪ List Bool}
         ((hp.polyBounded_length.add hg.polyBounded_length).add hw.polyBounded_length))).add
         (.const 8)
   have hspec := ComputableInPolyTime.foldlWith_spec
-    (encP := encPair encUnary (encPair encUnary encUnary))
-    (encB := encCheckState) (encA := encPair encGamePlayer encUnary) (encL := encGameShape)
-    (par := fun x => (B x, Z x, K x)) (list := g)
+    (encP := encCheckParam) (encB := encCheckState)
+    (encA := encPair encGamePlayer encUnary) (encL := encGameShape)
+    (par := fun x => { B := B x, Z := Z x, K := K x }) (list := g)
     (init := fun x => { κ := κ x, p := p x, w := w x, ok := true })
-    (step := fun par => checkStep par.1 par.2.1 par.2.2)
+    (step := checkStep)
     (by fun_prop) hg (by fun_prop) computableInPolyTime_checkStep
     (fun x pre st => st.κ ≤ max (κ x) (B x) ∧
       st.p.length ≤ (p x).length + transcriptLength pre ∧ st.w.length ≤ (w x).length)
@@ -652,7 +619,7 @@ theorem computableInPolyTime_check {γ : Type} {encIn : γ ↪ List Bool}
     ((encCheckState_κ_polyTime hst).decide_eq' (.const 0))).bool_and'
     (hV (encCheckState_p_polyTime hst))).of_enc_eq fun x => by
     simpa only [Bool.true_and] using
-      congrArg encBool (foldl_checkStep (B x) (Z x) (K x) (V x) (g x) (κ x) (p x) (w x) true).symm
+      congrArg encBool (foldl_checkStep ⟨B x, Z x, K x⟩ (V x) (g x) (κ x) (p x) (w x) true).symm
 
 end Emulation
 

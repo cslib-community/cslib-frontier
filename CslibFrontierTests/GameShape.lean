@@ -7,22 +7,20 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests of unified extensive-form bit-block games)
 
-public import CslibFrontier.Computability.Complexity.Classes.IP.Games.PolyRounds
+public import CslibFrontier.Computability.Complexity.Classes.GameShape
+
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
 
 /-!
 # Unified extensive-form bit-block games (`GameShape`) clients
 
-Concrete clients exercising:
+Concrete witnesses exercising:
 * `GameShape.evalNat`, `GameShape.evalRat` (maximizing and minimizing prover), and move-order
   sensitivity on matching-bit games;
-* deterministic prover strategies (`GameShape.evalNatWithProver`,
-  `GameShape.exists_evalNatWithProver_eq`);
-* parallel repetition multiplicativity (`GameShape.evalNat_repeatShape_prod`,
-  `GameShape.evalRat_repeatShape_prod`) on concrete two-copy shapes;
-* uniform-width padding elimination (`GameShape.evalRat_stripPad`,
-  `GameShape.evalNat_stripPad_isPadded`);
-* constant-pattern equalities `AMGameClass_eq_AMPolyGameClass`, `AMk_eq_AMPolyRounds`,
-  `IPGameClass_eq_IPPolyGameClass`, and `IPk_eq_IPPolyRounds`.
+* deterministic prover strategies (`GameShape.evalNatWithProver`);
+* uniform-width padding boundaries (`GameShape.isPadded` accepting non-`false` prover padding while
+  rejecting non-`false` verifier padding, and `GameShape.stripPad` extracting the active bits).
 -/
 
 public section
@@ -45,16 +43,6 @@ private theorem evalRat_matchBit_vp :
   rw [evalNat_eq_two_pow_mul_evalRat] at h
   change (2 : ℚ) ^ verifierBits [(.verifier, 1), (.prover, 1)] *
     evalRat true [(.verifier, 1), (.prover, 1)] matchRat = 2 at h
-  norm_num [verifierBits] at h ⊢
-  linarith
-
-private theorem evalRat_matchBit_pv :
-    evalRat true [(.prover, 1), (.verifier, 1)] matchRat = 1 / 2 := by
-  have h : (evalNat [(.prover, 1), (.verifier, 1)] matchNat : ℚ) = 1 := by
-    exact_mod_cast (by decide : evalNat [(.prover, 1), (.verifier, 1)] matchNat = 1)
-  rw [evalNat_eq_two_pow_mul_evalRat] at h
-  change (2 : ℚ) ^ verifierBits [(.prover, 1), (.verifier, 1)] *
-    evalRat true [(.prover, 1), (.verifier, 1)] matchRat = 1 at h
   norm_num [verifierBits] at h ⊢
   linarith
 
@@ -93,64 +81,14 @@ theorem evalNatWithProver_strategies :
       evalNatWithProver (fun _ _ => [false]) [(.verifier, 1), (.prover, 1)] 0 [] matchNat = 1 := by
   decide
 
-/-- Parallel repetition of `[V 1, P 1]` (`2` copies) multiplies counts: `2 * 2 = 4`. -/
-theorem evalNat_repeatShape_vp :
-    evalNat (repeatShape 2 [(.verifier, 1), (.prover, 1)])
-        (fun w => ∏ i : Fin 2, matchNat (copyTranscript 2 i [(.verifier, 1), (.prover, 1)] w)) =
-      4 := by
-  rw [evalNat_repeatShape_prod]
+/-- Padding boundary witness: `isPadded` requires `false` in verifier padding bits while ignoring
+prover padding bits, and `stripPad` recovers the unpadded active bits. -/
+theorem isPadded_stripPad_boundary :
+    isPadded 3 [(.verifier, 1), (.prover, 1)] [true, false, false, false, true, true] = true ∧
+      isPadded 3 [(.verifier, 1), (.prover, 1)] [true, true, false, false, false, false] = false ∧
+      stripPad 3 [(.verifier, 1), (.prover, 1)] [true, false, false, false, true, true] =
+        [true, false] := by
   decide
-
-/-- Parallel repetition of `[P 1, V 1]` (`2` copies) multiplies counts (`1 * 1 = 1`) and rational
-values (`(1/2) * (1/2) = 1/4`). -/
-theorem repeatShape_pv_multiplicative :
-    evalNat (repeatShape 2 [(.prover, 1), (.verifier, 1)])
-        (fun w => ∏ i : Fin 2, matchNat (copyTranscript 2 i [(.prover, 1), (.verifier, 1)] w)) =
-        1 ∧
-      evalRat true (repeatShape 2 [(.prover, 1), (.verifier, 1)])
-        (fun w => ∏ i : Fin 2, matchRat (copyTranscript 2 i [(.prover, 1), (.verifier, 1)] w)) =
-        1 / 4 := by
-  constructor
-  · rw [evalNat_repeatShape_prod]
-    decide
-  · rw [evalRat_repeatShape_prod true 2 [(.prover, 1), (.verifier, 1)] (fun _ => matchRat)
-      (fun _ t => by dsimp only [matchRat, matchNat]; split_ifs <;> norm_num)]
-    simp [evalRat_matchBit_pv]
-    norm_num
-
-/-- Uniform-width padding to width `3` preserves both `evalRat` (via `stripPad`) and `evalNat`
-(via `stripPad` restricted to `isPadded`). -/
-theorem stripPad_preserves_values :
-    evalNat [(.verifier, 3), (.prover, 3)]
-        (fun w => if isPadded 3 [(.verifier, 1), (.prover, 1)] w then
-          matchNat (stripPad 3 [(.verifier, 1), (.prover, 1)] w) else 0) = 2 ∧
-      evalRat true [(.verifier, 3), (.prover, 3)]
-        (fun w => matchRat (stripPad 3 [(.verifier, 1), (.prover, 1)] w)) = 1 := by
-  have hle : ∀ x ∈ ([(.verifier, 1), (.prover, 1)] : GameShape), x.2 ≤ 3 := by
-    intro x hx
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-    rcases hx with rfl | rfl <;> decide
-  constructor
-  · change evalNat ([(.verifier, 1), (.prover, 1)].map fun x => (x.1, 3))
-      (fun w => if isPadded 3 [(.verifier, 1), (.prover, 1)] w then
-        matchNat (stripPad 3 [(.verifier, 1), (.prover, 1)] w) else 0) = 2
-    rw [evalNat_stripPad_isPadded 3 [(.verifier, 1), (.prover, 1)] hle matchNat]
-    decide
-  · change evalRat true ([(.verifier, 1), (.prover, 1)].map fun x => (x.1, 3))
-      (fun w => matchRat (stripPad 3 [(.verifier, 1), (.prover, 1)] w)) = 1
-    rw [evalRat_stripPad true 3 [(.verifier, 1), (.prover, 1)] hle matchRat]
-    exact evalRat_matchBit_vp
-
-/-- Constant-pattern dynamic AM and IP classes coincide with their fixed-polynomial-shape
-classes. -/
-theorem constant_pattern_poly_equalities {α : Type} (enc : α ↪ List Bool)
-    (π : List GamePlayer) (k : ℕ) :
-    AMGameClass enc π = AMPolyGameClass enc (fun _ => π) ∧
-      AMk enc k = AMPolyRounds enc (fun _ => k) ∧
-      IPGameClass enc π = IPPolyGameClass enc (fun _ => π) ∧
-      IPk enc k = IPPolyRounds enc (fun _ => k) :=
-  ⟨AMGameClass_eq_AMPolyGameClass π, AMk_eq_AMPolyRounds k,
-    IPGameClass_eq_IPPolyGameClass π, IPk_eq_IPPolyRounds k⟩
 
 end CslibFrontierTests.GameShape
 

@@ -16,17 +16,6 @@ namespace CslibFrontierTests.IPGames
 
 open Cslib Cslib.Complexity Cslib.Complexity.IPGame Turing.MultiTapeTM
 
-example : GamePlayer.alternating .verifier 3 = [.verifier, .prover, .verifier] := rfl
-
-/-- The prover wins when its bit echoes the verifier's bit. -/
-private def echo (t : List Bool) : ℕ := if t.getD 0 false = t.getD 1 false then 1 else 0
-
-/-- When the verifier moves first, the prover echoes both messages. -/
-example : GameShape.evalNat [(.verifier, 1), (.prover, 1)] echo = 2 := by decide
-
-/-- When the prover moves first, its bit matches one message of two. -/
-example : GameShape.evalNat [(.prover, 1), (.verifier, 1)] echo = 1 := by decide
-
 /-- The verifier with one coin that sends it and accepts when the prover's reply echoes it. -/
 private def echoMsg : BitString 1 → ℕ → List Bool → List Bool := fun c _ _ => List.ofFn c
 

@@ -1006,7 +1006,7 @@ private theorem sim_verifier_bounds {enc : α ↪ List Bool} {A : Set α}
 
 /-- Every polynomial-query oracle-PPT interactive proof embeds into `IP[2 * q(n)]` when `q` is
 computable in polynomial time. -/
-theorem IPPolyQueryBounded_subset_IPPolyRounds {enc : α ↪ List Bool} {q : ℕ → ℕ}
+private theorem IPPolyQueryBounded_subset_IPPolyRounds {enc : α ↪ List Bool} {q : ℕ → ℕ}
     (hqPoly : ComputableInPolyTime q encUnary encUnary) :
     IPPolyQueryBounded enc q ⊆ IPPolyRounds enc (fun n => 2 * q n) := by
   rintro A ⟨verifier, hV, hq, hproof⟩
@@ -1373,7 +1373,7 @@ private theorem execProg_acceptProb_proverOfIPGame {enc : α ↪ List Bool}
 
 /-- Every dynamic `IP[2 * q(n)]` game class is simulated by an oracle-PPT verifier making at most
 `q(n)` queries when `q` is computable in polynomial time. -/
-theorem IPPolyRounds_subset_IPPolyQueryBounded {enc : α ↪ List Bool} {q : ℕ → ℕ}
+private theorem IPPolyRounds_subset_IPPolyQueryBounded {enc : α ↪ List Bool} {q : ℕ → ℕ}
     (hqPoly : ComputableInPolyTime q encUnary encUnary) :
     IPPolyRounds enc (fun n => 2 * q n) ⊆ IPPolyQueryBounded enc q := by
   rintro A ⟨g, ρ, msg, dec, hgmap, hg, hρ, hmsg, hdec, hA⟩

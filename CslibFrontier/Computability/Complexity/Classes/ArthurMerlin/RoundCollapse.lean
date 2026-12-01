@@ -29,13 +29,11 @@ coins can be replaced by the coins followed by the message. Write the game as
    and at most `1 / 32` on non-members, and Merlin's message has `Q = 48 q` bits.
 2. Arthur sends the coins of the `A` move for `2 k` independent copies of the rest of the game,
    with `k = 6 (Q + 4)`. Merlin then sends one message of `Q` bits, common to all copies, and the
-   copies of `τ` run in parallel. The verifier takes the majority vote
-   (`Cslib.Complexity.AMGame.swapVerifier`).
+   copies of `τ` run in parallel. The verifier takes the majority vote.
 3. On a member, Merlin sends the best message of the amplified game, and the majority vote keeps
    its value up to `(8 / 9) ^ k`. On a non-member, each fixed message fails the majority except
    with probability `(8 / 9) ^ k / 2`. A union bound over the `2 ^ Q` messages gives
-   `2 ^ Q (8 / 9) ^ k / 2 ≤ 1 / 32` (`Cslib.Complexity.AMGame.value_swap_le`,
-   `Cslib.Complexity.AMGame.value_swap_ge`).
+   `2 ^ Q (8 / 9) ^ k / 2 ≤ 1 / 32`.
 
 With merging of consecutive moves of the same player (`Cslib.Complexity.AMGameClass_merge`) and
 padding (`Cslib.Complexity.AMGameClass_insert`), any pattern after a leading `A M` reduces to `A M`
@@ -80,7 +78,7 @@ private theorem sup'_le_sum {ι : Type} [Fintype ι] [Nonempty ι] (φ : ι → 
 for `2 k` copies of the rest of the game (`P` bits), then Merlin's message `y` (`q` bits), then
 the `2 k` copies of the rest of the game. It accepts when more than `k` copies accept on
 `s ++ y ++ (copy i)`. -/
-def swapVerifier (L P q : ℕ) (g' : GameShape) (k : ℕ) (V : List Bool → Bool)
+private def swapVerifier (L P q : ℕ) (g' : GameShape) (k : ℕ) (V : List Bool → Bool)
     (w : List Bool) : Bool :=
   majority g' k (fun u => V (w.take L ++ ((w.drop (L + P)).take q ++ u)))
     ((w.drop L).take P ++ w.drop (L + P + q))
@@ -173,7 +171,7 @@ private theorem swap_pointwise_ge (τ : GameShape) (q p k : ℕ)
   · linarith [not_le.mp hc]
 
 /-- **The swap, upper bound.** -/
-theorem value_swap_le (σ τ : GameShape) (q p k : ℕ) (V : List Bool → Bool) :
+private theorem value_swap_le (σ τ : GameShape) (q p k : ℕ) (V : List Bool → Bool) :
     evalRat true (σ ++ (.verifier, 2 * k * p) :: (.prover, q) :: repeatShape (2 * k) τ)
         (fun w =>
           ((swapVerifier (transcriptLength σ) (2 * k * p) q ((.verifier, p) :: τ) k V w).toNat : ℚ))
@@ -186,7 +184,7 @@ theorem value_swap_le (σ τ : GameShape) (q p k : ℕ) (V : List Bool → Bool)
   exact swap_pointwise_le τ q p k (fun y u => V (s ++ (List.ofFn y ++ u)))
 
 /-- **The swap, lower bound.** -/
-theorem value_swap_ge (σ τ : GameShape) (q p k : ℕ) (V : List Bool → Bool) :
+private theorem value_swap_ge (σ τ : GameShape) (q p k : ℕ) (V : List Bool → Bool) :
     3 * evalRat true (σ ++ (.prover, q) :: (.verifier, p) :: τ) (fun w => ((V w).toNat : ℚ)) +
         (-2 - (8 / 9) ^ k) ≤
       evalRat true (σ ++ (.verifier, 2 * k * p) :: (.prover, q) :: repeatShape (2 * k) τ)

@@ -148,7 +148,7 @@ theorem AMGameClass_merge {enc : α ↪ List Bool} (σ τ : List GamePlayer) (x 
       hA a
 
 /-- Game classes grow along sublists of move patterns, inside any fixed prefix. -/
-theorem AMGameClass_mono_sublist_append {enc : α ↪ List Bool} {l₁ l₂ : List GamePlayer}
+private theorem AMGameClass_mono_sublist_append {enc : α ↪ List Bool} {l₁ l₂ : List GamePlayer}
     (h : List.Sublist l₁ l₂) (σ : List GamePlayer) :
     AMGameClass enc (σ ++ l₁) ⊆ AMGameClass enc (σ ++ l₂) := by
   induction h generalizing σ with

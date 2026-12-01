@@ -150,14 +150,14 @@ theorem alternating_two_mul_add_one (p : GamePlayer) (m : ℕ) :
   | succ k ih => simp [alternating, ih]
 
 /-- Boolean tag of a player: `false` for `.verifier`, `true` for `.prover`. -/
-@[expose] def toBool : GamePlayer → Bool
+private def toBool : GamePlayer → Bool
   | .verifier => false
   | .prover => true
 
 end GamePlayer
 
 /-- Binary encoding of a game player (`[false]` for `.verifier`, `[true]` for `.prover`). -/
-@[expose] def encGamePlayer : GamePlayer ↪ List Bool :=
+def encGamePlayer : GamePlayer ↪ List Bool :=
   ⟨fun p => encBool p.toBool, fun x y h => by
     have hb := encBool.injective h
     cases x <;> cases y <;> simp_all [GamePlayer.toBool]⟩
@@ -328,7 +328,9 @@ theorem copyTranscript_ofFn_append {m n : ℕ} (i : Fin m) (p : GamePlayer) (g :
   rw [copyTranscript, List.drop_left' List.length_ofFn, BitString.listRow_eq_ofFn,
     BitString.ofList_ofFn_append]
 
-private theorem exists_eq_ofFn_append {k L : ℕ} {u : List Bool} (hu : u.length = k + L) :
+/-- Split a bit list of length `k + L` into a `k`-bit prefix represented as `List.ofFn r` and a
+suffix of length `L`. -/
+theorem exists_eq_ofFn_append {k L : ℕ} {u : List Bool} (hu : u.length = k + L) :
     ∃ (r : BitString k) (v : List Bool), u = List.ofFn r ++ v ∧ v.length = L :=
   ⟨BitString.ofList k u, u.drop k, by
     rw [BitString.ofFn_ofList_eq_take, List.take_append_of_le_length (by omega),
@@ -579,7 +581,7 @@ the move index `j` and the transcript prefix `p` so far. -/
       let y := List.ofFn (BitString.ofList n (P j p))
       evalWithProver onVerifier P g (j + 1) (p ++ y) fun t => f (y ++ t)
 
-theorem evalWithProver_congr {R : Type*} (onV : ∀ n, ((Fin n → Bool) → R) → R)
+private theorem evalWithProver_congr {R : Type*} (onV : ∀ n, ((Fin n → Bool) → R) → R)
     {P P' : ℕ → List Bool → List Bool} (g : GameShape) (j : ℕ) (p : List Bool)
     (f : List Bool → R) (h : ∀ i q, j ≤ i → p.IsPrefix q → P i q = P' i q) :
     evalWithProver onV P g j p f = evalWithProver onV P' g j p f := by
@@ -753,13 +755,6 @@ theorem evalNat_append (g h : GameShape) (f : List Bool → ℕ) :
     evalNat (g ++ h) f = evalNat g fun s => evalNat h fun t => f (s ++ t) :=
   eval_append _ _ g h f
 
-theorem evalNat_mono_of_length (g : GameShape) {f f' : List Bool → ℕ}
-    (h : ∀ t : List Bool, t.length = transcriptLength g → f t ≤ f' t) :
-    evalNat g f ≤ evalNat g f' :=
-  eval_mono_of_length (onV := fun _ ψ => ∑ r, ψ r) (onP := fun _ ψ => univ.sup ψ)
-    (fun _ _ _ hle => sum_le_sum fun r _ => hle r)
-    (fun _ _ _ hle => Finset.sup_mono_fun fun y _ => hle y) g h
-
 theorem evalNat_congr_of_length (g : GameShape) {f f' : List Bool → ℕ}
     (h : ∀ t : List Bool, t.length = transcriptLength g → f t = f' t) :
     evalNat g f = evalNat g f' :=
@@ -827,11 +822,6 @@ theorem evalRat_mono_of_length (b : Bool) (g : GameShape) {f f' : List Bool → 
 theorem evalRat_mono (b : Bool) (g : GameShape) {f f' : List Bool → ℚ} (h : ∀ t, f t ≤ f' t) :
     evalRat b g f ≤ evalRat b g f' :=
   evalRat_mono_of_length b g fun t _ => h t
-
-theorem evalRat_congr_of_length (b : Bool) (g : GameShape) {f f' : List Bool → ℚ}
-    (h : ∀ t : List Bool, t.length = transcriptLength g → f t = f' t) :
-    evalRat b g f = evalRat b g f' :=
-  eval_congr_of_length _ _ g h
 
 /-- Rational game values commute with nonnegative affine maps. -/
 theorem evalRat_affine (b : Bool) (g : GameShape) (f : List Bool → ℚ) {c : ℚ} (hc : 0 ≤ c)
@@ -1106,6 +1096,23 @@ theorem transcriptLength_le_length_encGameShape (g : GameShape) :
     obtain ⟨m, n⟩ := x
     enc_len [transcriptLength, List.map_cons, List.sum_cons, encGameShape] at ih ⊢
 
+/-- Every polynomial-time dynamic game shape of constant pattern `π` admits a uniform polynomial
+bound `P` on all move lengths, whose padded shape `π.map (·, P)` evaluates at `n` to
+`(g n).map fun x => (x.1, P.eval n)`. -/
+theorem exists_poly_uniform_bound {g : ℕ → GameShape} {π : List GamePlayer}
+    (hg : ∀ n, (g n).map Prod.fst = π)
+    (hgp : ComputableInPolyTime g encUnary encGameShape) :
+    ∃ P : Polynomial ℕ,
+      (∀ n, ∀ x ∈ g n, x.2 ≤ P.eval n) ∧
+      (∀ n, evalShape (π.map (·, P)) n = (g n).map fun x => (x.1, P.eval n)) := by
+  obtain ⟨c, d, hglen⟩ := hgp.polyBounded_length.exists_le
+  refine ⟨Polynomial.C c * (Polynomial.X + 1) ^ d, fun n x hx => ?_, fun n => ?_⟩
+  · have h1 : x.2 ≤ (encGameShape (g n)).length :=
+      (le_transcriptLength_of_mem hx).trans (transcriptLength_le_length_encGameShape (g n))
+    simpa using h1.trans (hglen n)
+  · rw [← hg n]
+    simp [evalShape, Function.comp_def]
+
 /-- Evaluating a fixed polynomial shape `G` at unary `n` is polynomial-time. -/
 theorem computableInPolyTime_evalShape (G : List (GamePlayer × Polynomial ℕ)) :
     ComputableInPolyTime (evalShape G) encUnary encGameShape := by
@@ -1138,6 +1145,7 @@ theorem computableInPolyTime_verifierMoves {γ : Type} {encIn : γ ↪ List Bool
     (.const GamePlayer.verifier)
 
 /-- `moveLength` on a polynomial-time shape is polynomial-time. -/
+@[fun_prop]
 theorem computableInPolyTime_moveLength {γ : Type} {encIn : γ ↪ List Bool}
     {g : γ → GameShape} {j : γ → ℕ}
     (hg : ComputableInPolyTime g encIn encGameShape)
@@ -1258,6 +1266,7 @@ private theorem foldl_stripStep (P : ℕ) (g : GameShape) (w acc : List Bool) :
     simp only [List.foldl_cons, stripStep, ih, stripPad, List.append_assoc]
 
 /-- `stripPad` on a dynamic shape and uniform block width is polynomial-time. -/
+@[fun_prop]
 theorem computableInPolyTime_stripPad {γ : Type} {encIn : γ ↪ List Bool}
     {P : γ → ℕ} {g : γ → GameShape} {w : γ → List Bool}
     (hP : ComputableInPolyTime P encIn encUnary)

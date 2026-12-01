@@ -271,15 +271,6 @@ theorem exists_card_filter_run_eq_bestCount {ρ : ℕ}
       #(univ.filter fun c => dec c (run (msg c) P g 0 []) = true) = bestCount msg dec g :=
   exists_card_filter_run_eq msg g 0 [] univ dec
 
-/-- The count of a verifier that reads its coins as a list does not depend on how the number of
-coins is written. -/
-theorem bestCount_ofFn_congr {K K' : ℕ} (hK : K = K') (msg : List Bool → ℕ → List Bool → List Bool)
-    (dec : List Bool → List Bool → Bool) (g : GameShape) :
-    bestCount (ρ := K) (fun c => msg (List.ofFn c)) (fun c => dec (List.ofFn c)) g =
-      bestCount (ρ := K') (fun c => msg (List.ofFn c)) (fun c => dec (List.ofFn c)) g := by
-  subst hK
-  rfl
-
 /-- Dropping a trailing verifier move by folding its message directly into the verifier's final
 decision preserves `bestCount`. -/
 theorem bestCount_append_verifier {ρ : ℕ} (msg : BitString ρ → ℕ → List Bool → List Bool)
@@ -435,27 +426,16 @@ theorem computableInPolyTime_agrees {γ : Type} {enc : α ↪ List Bool} {encIn 
   have hstep : ComputableInPolyTime
       (fun q : ((α × List Bool) × AgreesState) × (GamePlayer × ℕ) => agreesStep msg q.1.1 q.1.2 q.2)
       encAg encAgreesState := by
-    have hst : ComputableInPolyTime (fun q : ((α × List Bool) × AgreesState) × (GamePlayer × ℕ) =>
-        q.1.2) encAg encAgreesState := (ComputableInPolyTime.fst _ _).snd'
-    have hj' := encAgreesState_j_polyTime hst
-    have hp' := encAgreesState_p_polyTime hst
-    have ht' := encAgreesState_t_polyTime hst
-    have hn' : ComputableInPolyTime (fun q : ((α × List Bool) × AgreesState) × (GamePlayer × ℕ) =>
-        q.2.2) encAg encUnary := (ComputableInPolyTime.snd _ _).snd'
-    have htake := ht'.bitsTakeWithInput hn'
-    have hmsg' := hmsg.comp ((ComputableInPolyTime.fst _ _).fst'.fst'.prod
-      ((ComputableInPolyTime.fst _ _).fst'.snd'.prod (hj'.prod hp')))
-    have hcheck := GamePlayer.computableInPolyTime_cases
+    refine (GamePlayer.computableInPolyTime_cases (encOut := encAgreesState)
       (m := fun q : ((α × List Bool) × AgreesState) × (GamePlayer × ℕ) => q.2.1)
-      (f := fun q m => match m with
-        | .verifier => decide (q.1.2.t.take q.2.2 =
-            BitString.listRow q.2.2 0 (msg (q.1.1.1, q.1.1.2, q.1.2.j, q.1.2.p)))
-        | .prover => true)
-      (ComputableInPolyTime.snd _ _).fst'
-      (htake.decide_eq' (hn'.bitsRowWithInput (.const 0) hmsg')) (.const true)
-    exact (encAgreesState_mk_polyTime (hj'.unary_add' (.const 1)) (hp'.bitsAppend htake)
-      (ht'.bitsDropWithInput hn') ((encAgreesState_ok_polyTime hst).bool_and' hcheck)).of_enc_eq
-      fun _ => rfl
+      (f := fun q m => agreesStep msg q.1.1 q.1.2 (m, q.2.2))
+      (by fun_prop) ?_ (by dsimp only [agreesStep]; fun_prop)).of_enc_eq fun _ => rfl
+    dsimp only [agreesStep]
+    have hmsg' : ComputableInPolyTime
+        (fun q : ((α × List Bool) × AgreesState) × (GamePlayer × ℕ) =>
+          msg (q.1.1.1, q.1.1.2, q.1.2.j, q.1.2.p)) encAg encBits :=
+      hmsg.comp (by fun_prop)
+    fun_prop
   have hbound : PolyBounded (fun x => (encIn x).length)
       (fun x => 2 * ((encUnary (j₀ x)).length + (encGameShape (g x)).length) +
         4 * ((encBits (p₀ x)).length + (encBits (t₀ x)).length) + 6) :=
@@ -484,16 +464,15 @@ theorem computableInPolyTime_agrees {γ : Type} {enc : α ↪ List Bool} {encIn 
       simp only [encAgreesState_apply, length_encPair, encUnary_apply,
         List.length_replicate, encBits_apply, encBool_apply, List.length_singleton]
       omega)
-  exact ((show ComputableInPolyTime (fun st : AgreesState => st.ok) encAgreesState encBool by
-    fun_prop).comp hspec.1).of_enc_eq fun x => by
-    simp only [Function.comp_apply, foldl_agreesStep, Bool.true_and]
+  exact (encAgreesState_ok_polyTime hspec.1).of_enc_eq fun x => by
+    simp only [foldl_agreesStep, Bool.true_and]
 
 /-! ### Public coins are private coins -/
 
 /-- Whether the coins `w` agree with the verifier's messages in the transcript `t` of `g`: at each
 verifier move the next bits of `w` are the verifier's message, and at each prover move the next
 bits of `w` are skipped. -/
-def matchVerifier : GameShape → List Bool → List Bool → Bool
+private def matchVerifier : GameShape → List Bool → List Bool → Bool
   | [], _, _ => true
   | (.verifier, n) :: g, w, t =>
     decide (t.take n = List.ofFn (BitString.ofList n w)) && matchVerifier g (w.drop n) (t.drop n)
@@ -501,7 +480,7 @@ def matchVerifier : GameShape → List Bool → List Bool → Bool
 
 /-- The verifier that sends its coins as its messages agrees with a transcript exactly when its
 coins agree with the verifier messages. -/
-theorem agrees_reveal (g : GameShape) (j : ℕ) (p w t : List Bool)
+private theorem agrees_reveal (g : GameShape) (j : ℕ) (p w t : List Bool)
     (ht : t.length = transcriptLength g) :
     agrees (fun _ q => w.drop q.length) g j p t = matchVerifier g (w.drop p.length) t := by
   induction g generalizing j p t with
@@ -515,7 +494,7 @@ theorem agrees_reveal (g : GameShape) (j : ℕ) (p w t : List Bool)
 
 /-- Exactly `2 ^ proverBits g` coin strings agree with the verifier's messages in a transcript:
 verifier bits are determined, prover bits are free. -/
-theorem card_filter_matchVerifier (g : GameShape) (t : List Bool)
+private theorem card_filter_matchVerifier (g : GameShape) (t : List Bool)
     (ht : t.length = transcriptLength g) :
     #(univ.filter fun w : BitString (transcriptLength g) =>
       matchVerifier g (List.ofFn w) t = true) = 2 ^ proverBits g := by
@@ -554,7 +533,7 @@ theorem card_filter_matchVerifier (g : GameShape) (t : List Bool)
 
 /-- The coins accepting a transcript of the verifier that sends its coins as verifier messages
 and then runs the public-coin verifier `V`. -/
-theorem acceptedCoins_reveal (g : GameShape) (V : List Bool → Bool) {K : ℕ}
+private theorem acceptedCoins_reveal (g : GameShape) (V : List Bool → Bool) {K : ℕ}
     (hK : K = transcriptLength g) (t : List Bool) (ht : t.length = transcriptLength g) :
     acceptedCoins (ρ := K) (fun c _ q => (List.ofFn c).drop q.length) (fun _ t => V t) g t =
       2 ^ proverBits g * (V t).toNat := by

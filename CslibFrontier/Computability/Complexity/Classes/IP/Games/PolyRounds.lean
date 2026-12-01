@@ -46,7 +46,7 @@ on round collapse (`AMk_eq_AM`, which is unavailable when `k(n)` grows with `n`)
   message and decision maps in their displayed encodings.
 * The parallel repetition count `R(n) = 72 * c(n) * W(n)` and its arithmetic are original to this
   implementation. They beat the `μ ^ c(n)` soundness factor of `Emulation.three_mul_value_le_one`
-  uniformly in `n` (`Cslib.Complexity.Emulation.six_mul_pow_mul_two_pow_le_three_pow`).
+  uniformly in `n`.
 
 Proof sketch:
 1. When `k(n)` is odd, the prover never sees the trailing verifier move, so folding that move into
@@ -98,7 +98,7 @@ namespace Emulation
 /-- **Uniform soundness arithmetic for polynomial round counts:** for `1 ≤ c ≤ W` and
 `R = 72 * c * W`, `B = R * W`, the soundness factor of `Emulation.three_mul_value_le_one` is
 strictly dominated by `(3 / 2) ^ R` for all `n`. -/
-theorem six_mul_pow_mul_two_pow_le_three_pow {c W : ℕ} (hc : 1 ≤ c) (hcW : c ≤ W) :
+private theorem six_mul_pow_mul_two_pow_le_three_pow {c W : ℕ} (hc : 1 ≤ c) (hcW : c ≤ W) :
     6 * (72 * c ^ 2 * (72 * c * W * W + 1) ^ 2) ^ c * 2 ^ (72 * c * W) ≤
       3 ^ (72 * c * W) := by
   have hW1 : 1 ≤ W := hc.trans hcW
@@ -278,63 +278,24 @@ theorem IPGameClass_eq_IPPolyGameClass {enc : α ↪ List Bool} (π : List GameP
     · simp [evalShape, ← hG]
     · simpa [IsIPGameVerifier, countAt] using hA a
   · rintro A ⟨g, ρ, msg, dec, hg, hgp, hρp, hmsg, hdec, hA⟩
-    obtain ⟨c, d, hglen⟩ := hgp.polyBounded_length.exists_le
+    obtain ⟨P, hP_ge, hev⟩ := exists_poly_uniform_bound hg hgp
     obtain ⟨c', d', hρlen⟩ := hρp.polyBounded_length.exists_le
-    let P : Polynomial ℕ := Polynomial.C c * (Polynomial.X + 1) ^ d
     let R : Polynomial ℕ := Polynomial.C c' * (Polynomial.X + 1) ^ d'
-    have hP_ge (n : ℕ) (x : GamePlayer × ℕ) (hx : x ∈ g n) : x.2 ≤ P.eval n := by
-      have h1 : x.2 ≤ (encGameShape (g n)).length :=
-        (le_transcriptLength_of_mem hx).trans (transcriptLength_le_length_encGameShape (g n))
-      simpa [P] using h1.trans (hglen n)
-    have hρ_le (n : ℕ) : ρ n ≤ R.eval n := by
-      simpa [R, encUnary_apply] using hρlen n
-    have haM : ComputableInPolyTime (fun x : α × List Bool × ℕ × List Bool => x.1)
-        (encMsgInput enc) enc := .fst _ _
-    have hnM := (ComputableInPolyTime.encoding_length enc).comp haM
-    have hcM : ComputableInPolyTime (fun x : α × List Bool × ℕ × List Bool => x.2.1)
-        (encMsgInput enc) encBits := (ComputableInPolyTime.snd _ _).fst'
-    have hjM : ComputableInPolyTime (fun x : α × List Bool × ℕ × List Bool => x.2.2.1)
-        (encMsgInput enc) encUnary := (ComputableInPolyTime.snd _ _).snd'.fst'
-    have hpM : ComputableInPolyTime (fun x : α × List Bool × ℕ × List Bool => x.2.2.2)
-        (encMsgInput enc) encBits := (ComputableInPolyTime.snd _ _).snd'.snd'
-    have hgM := hgp.comp hnM
-    have hmsg' : ComputableInPolyTime
-        (fun x : α × List Bool × ℕ × List Bool =>
-          BitString.listRow (moveLength (g (enc x.1).length) x.2.2.1) 0
-            (msg (x.1, x.2.1.take (ρ (enc x.1).length), x.2.2.1,
-              stripPad (P.eval (enc x.1).length) ((g (enc x.1).length).take x.2.2.1) x.2.2.2)))
-        (encMsgInput enc) encBits :=
-      (computableInPolyTime_moveLength hgM hjM).bitsRowWithInput (.const 0)
-        (hmsg.comp (haM.prod ((hcM.bitsTakeWithInput (hρp.comp hnM)).prod
-          (hjM.prod (computableInPolyTime_stripPad ((ComputableInPolyTime.unary_eval P).comp hnM)
-            (ComputableInPolyTime.listTakeWithInput hgM hjM) hpM)))))
-    have haD : ComputableInPolyTime (fun x : α × List Bool × List Bool => x.1)
-        (encDecInput enc) enc := .fst _ _
-    have hnD := (ComputableInPolyTime.encoding_length enc).comp haD
-    have hcD : ComputableInPolyTime (fun x : α × List Bool × List Bool => x.2.1)
-        (encDecInput enc) encBits := (ComputableInPolyTime.snd _ _).fst'
-    have hwD : ComputableInPolyTime (fun x : α × List Bool × List Bool => x.2.2)
-        (encDecInput enc) encBits := (ComputableInPolyTime.snd _ _).snd'
-    have hdec' : ComputableInPolyTime
-        (fun x : α × List Bool × List Bool =>
-          dec (x.1, x.2.1.take (ρ (enc x.1).length),
-            stripPad (P.eval (enc x.1).length) (g (enc x.1).length) x.2.2))
-        (encDecInput enc) encBool :=
-      hdec.comp (haD.prod ((hcD.bitsTakeWithInput (hρp.comp hnD)).prod
-        (computableInPolyTime_stripPad ((ComputableInPolyTime.unary_eval P).comp hnD)
-          (hgp.comp hnD) hwD)))
-    refine ⟨π.map (·, P), R, _, _, by simp [Function.comp_def], hmsg', hdec', fun a => ?_⟩
+    have hρ_le (n : ℕ) : ρ n ≤ R.eval n := by simpa [R, encUnary_apply] using hρlen n
+    refine ⟨π.map (·, P), R,
+      fun x => BitString.listRow (moveLength (g (enc x.1).length) x.2.2.1) 0
+        (msg (x.1, x.2.1.take (ρ (enc x.1).length), x.2.2.1,
+          stripPad (P.eval (enc x.1).length) ((g (enc x.1).length).take x.2.2.1) x.2.2.2)),
+      fun x => dec (x.1, x.2.1.take (ρ (enc x.1).length),
+        stripPad (P.eval (enc x.1).length) (g (enc x.1).length) x.2.2),
+      by simp [Function.comp_def], by fun_prop, by fun_prop, fun a => ?_⟩
     set n := (enc a).length
-    have hev : evalShape (π.map (·, P)) n = (g n).map fun x => (x.1, P.eval n) := by
-      have hπ : (g n).map Prod.fst = π := hg n
-      rw [← hπ]
-      simp [evalShape, Function.comp_def]
     have hbc := bestCount_padMsg (hρ_le n) (g n) (hP_ge n)
       (fun c j p => msg (a, c, j, p)) (fun c t => dec (a, c, t))
     have hpow : 2 ^ R.eval n = 2 ^ (R.eval n - ρ n) * 2 ^ ρ n := by
       rw [← pow_add, Nat.sub_add_cancel (hρ_le n)]
     dsimp only [countAt]
-    rw [hev, hbc, hpow]
+    rw [hev n, hbc, hpow]
     obtain ⟨h1, h2⟩ := hA a
     exact ⟨fun ha => by
         have := Nat.mul_le_mul_left (2 ^ (R.eval n - ρ n)) (h1 ha)

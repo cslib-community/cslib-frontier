@@ -62,7 +62,7 @@ emulation of private coins by public coins [Goldwasser and Sipser][GoldwasserSip
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity
 
@@ -104,12 +104,6 @@ theorem eq_ofList_flatMap_iff {t n : ℕ} (r : BitString (t * n)) (F : ℕ → B
     rfl
   rw [h, BitString.ofList_ofFn, Equiv.eq_symm_apply, funext_iff]
   rfl
-
-private theorem exists_eq_ofFn_append {k L : ℕ} {u : List Bool} (hu : u.length = k + L) :
-    ∃ (r : BitString k) (v : List Bool), u = List.ofFn r ++ v ∧ v.length = L :=
-  ⟨BitString.ofList k u, u.drop k, by
-    rw [BitString.ofFn_ofList_eq_take, List.take_append_of_le_length (by omega),
-      List.take_append_drop], by simp [hu]⟩
 
 theorem repeatMsg_append_cons (t : ℕ) (pre g : GameShape) (v : GamePlayer) (n : ℕ)
     (msg : ℕ → ℕ → List Bool → List Bool) (p : List Bool) :
@@ -253,19 +247,20 @@ end IPGame
 open IPGame
 
 /-- Random coin string `x.2.1` of a repeated verifier message input `(inst, coins, round, tr)`. -/
-abbrev IPGame.msgCoins {α : Type} (x : α × List Bool × ℕ × List Bool) : List Bool := x.2.1
+private abbrev IPGame.msgCoins {α : Type} (x : α × List Bool × ℕ × List Bool) : List Bool := x.2.1
 
 /-- Round index `x.2.2.1` of a repeated verifier message input `(inst, coins, round, tr)`. -/
-abbrev IPGame.msgRound {α : Type} (x : α × List Bool × ℕ × List Bool) : ℕ := x.2.2.1
+private abbrev IPGame.msgRound {α : Type} (x : α × List Bool × ℕ × List Bool) : ℕ := x.2.2.1
 
 /-- Transcript prefix `x.2.2.2` of a repeated verifier message input `(inst, coins, round, tr)`. -/
-abbrev IPGame.msgTranscript {α : Type} (x : α × List Bool × ℕ × List Bool) : List Bool := x.2.2.2
+private abbrev IPGame.msgTranscript {α : Type} (x : α × List Bool × ℕ × List Bool) : List Bool :=
+  x.2.2.2
 
 /-- Random coin string `x.2.1` of a repeated verifier decision input `(inst, coins, tr)`. -/
-abbrev IPGame.decCoins {α : Type} (x : α × List Bool × List Bool) : List Bool := x.2.1
+private abbrev IPGame.decCoins {α : Type} (x : α × List Bool × List Bool) : List Bool := x.2.1
 
 /-- Full transcript `x.2.2` of a repeated verifier decision input `(inst, coins, tr)`. -/
-abbrev IPGame.decTranscript {α : Type} (x : α × List Bool × List Bool) : List Bool := x.2.2
+private abbrev IPGame.decTranscript {α : Type} (x : α × List Bool × List Bool) : List Bool := x.2.2
 
 /-- The messages of `T(n)` parallel copies of a private-coin game verifier `msg` with shape `G`
 and `ρ(n)` coins: copy `i` uses row `i` of the coins. -/
@@ -307,6 +302,14 @@ theorem IPGame.computableInPolyTime_repeatVerifierDec {enc : α ↪ List Bool}
   exact computableInPolyTime_repeatDec (.fst _ _) ((ComputableInPolyTime.snd _ _).fst')
     ((computableInPolyTime_evalShape G).comp hn) ((ComputableInPolyTime.unary_eval T).comp hn)
     ((ComputableInPolyTime.unary_eval ρ).comp hn) ((ComputableInPolyTime.snd _ _).snd') hdec
+
+private theorem bestCount_ofFn_congr {K K' : ℕ} (hK : K = K')
+    (msg : List Bool → ℕ → List Bool → List Bool)
+    (dec : List Bool → List Bool → Bool) (g : GameShape) :
+    bestCount (ρ := K) (fun c => msg (List.ofFn c)) (fun c => dec (List.ofFn c)) g =
+      bestCount (ρ := K') (fun c => msg (List.ofFn c)) (fun c => dec (List.ofFn c)) g := by
+  subst hK
+  rfl
 
 /-- **Parallel repetition of a private-coin game verifier.** Against an optimal prover, `T(n)`
 parallel copies that accept when all copies accept are accepted on `countAt ^ T(n)` of their coin

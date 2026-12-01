@@ -99,30 +99,14 @@ theorem AMGameClass_eq_AMPolyGameClass {enc : α ↪ List Bool} (π : List GameP
     refine ⟨evalShape G, V, fun n => ?_, computableInPolyTime_evalShape G, hV, hA⟩
     simp [evalShape, ← hG]
   · rintro A ⟨g, V, hg, hgp, hV, hA⟩
-    obtain ⟨c, d, hglen⟩ := hgp.polyBounded_length.exists_le
-    let P : Polynomial ℕ := Polynomial.C c * (Polynomial.X + 1) ^ d
-    have hP_ge (n : ℕ) (x : GamePlayer × ℕ) (hx : x ∈ g n) : x.2 ≤ P.eval n := by
-      have h1 : x.2 ≤ (encGameShape (g n)).length :=
-        (le_transcriptLength_of_mem hx).trans (transcriptLength_le_length_encGameShape (g n))
-      simpa [P] using h1.trans (hglen n)
-    have hn : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
-        (encPair enc encBits) encUnary :=
-      (ComputableInPolyTime.encoding_length enc).comp (.fst _ _)
+    obtain ⟨P, hP_ge, hev⟩ := exists_poly_uniform_bound hg hgp
     refine ⟨π.map (·, P),
       fun x => V (x.1, stripPad (P.eval (enc x.1).length) (g (enc x.1).length) x.2),
-      by simp [Function.comp_def],
-      hV.comp ((ComputableInPolyTime.fst _ _).prod
-        (computableInPolyTime_stripPad ((ComputableInPolyTime.unary_eval P).comp hn)
-          (hgp.comp hn) (.snd _ _))), ?_⟩
+      by simp [Function.comp_def], by fun_prop, ?_⟩
     rw [isAMPolyGameVerifier_iff_value] at hA
     rw [isAMGameVerifier_iff_value]
     intro a
-    have hev : evalShape (π.map (·, P)) (enc a).length =
-        (g (enc a).length).map fun x => (x.1, P.eval (enc a).length) := by
-      have hπ : (g (enc a).length).map Prod.fst = π := hg (enc a).length
-      rw [← hπ]
-      simp [evalShape, Function.comp_def]
-    rw [hev, evalRat_stripPad true (P.eval (enc a).length) (g (enc a).length)
+    rw [hev (enc a).length, evalRat_stripPad true (P.eval (enc a).length) (g (enc a).length)
       (hP_ge (enc a).length) fun t => ((V (a, t)).toNat : ℚ)]
     exact hA a
 

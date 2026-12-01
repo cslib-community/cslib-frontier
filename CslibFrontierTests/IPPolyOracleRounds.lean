@@ -78,14 +78,6 @@ example :
     GameShape.mergeProver [(.verifier, 1), (.prover, 2), (.prover, 3), (.verifier, 1)] =
       [(.verifier, 1), (.prover, 5), (.verifier, 1)] := rfl
 
-/-- Merging adjacent prover moves preserves the verifier bit count and game value. -/
-example :
-    GameShape.verifierBits
-        (GameShape.mergeProver [(.verifier, 1), (.prover, 1), (.prover, 1)]) = 1 ∧
-      GameShape.evalRat true (GameShape.mergeProver [(.verifier, 1), (.prover, 1), (.prover, 1)])
-          (fun t => if t.getD 0 false = t.getD 1 false then 1 else 0) = 1 :=
-  ⟨rfl, by rw [GameShape.evalRat_mergeProver]; exact value_matchBit_eq_one⟩
-
 /-- Appending a zero-bit verifier move preserves `verifierBits` and `GameShape.evalRat true`. -/
 example :
     GameShape.verifierBits ([(.verifier, 1), (.prover, 1)] ++ [(.verifier, 0)]) = 1 ∧

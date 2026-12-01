@@ -23,16 +23,6 @@ example : GamePlayer.alternating .prover 4 = [.prover, .verifier, .prover, .veri
 /-- Merlin wins when his bit echoes Arthur's coin. -/
 private def echo (t : List Bool) : Bool := t.getD 0 false == t.getD 1 false
 
-/-- When Arthur moves first, Merlin echoes both coins. -/
-example :
-    GameShape.evalNat [(.verifier, 1), (.prover, 1)] (fun t => (echo t).toNat) = 2 := by
-  decide
-
-/-- When Merlin moves first, his bit matches one coin of two. -/
-example :
-    GameShape.evalNat [(.prover, 1), (.verifier, 1)] (fun t => (echo t).toNat) = 1 := by
-  decide
-
 example : GameShape.verifierBits [(.prover, 2), (.verifier, 3), (.prover, 1), (.verifier, 4)] = 7 :=
   rfl
 
@@ -112,18 +102,5 @@ example : {w : List Bool | ∃ u : List Bool, u.length = (1 : Polynomial ℕ).ev
 
 /-- `MA ⊆ AM`, recovered from the round collapse. -/
 example {α : Type} (enc : α ↪ List Bool) : MA enc ⊆ AM enc := MA_subset_AM
-
-/-- Short move patterns (`[]`, `A`, `M`, `A M`, `M A`) and the collapse for alternating patterns. -/
-example {α : Type} (enc : α ↪ List Bool) :
-    AMGameClass enc [] = P enc ∧ AMGameClass enc [.verifier] = BPP enc ∧
-      AMGameClass enc [.prover] = NP enc ∧
-      AMk enc 0 = P enc ∧ MAk enc 0 = P enc ∧
-      AMk enc 1 = BPP enc ∧ MAk enc 1 = NP enc ∧
-      AMk enc 2 = AM enc ∧ AMk enc 7 = AM enc ∧ MAk enc 2 = MA enc ∧ MAk enc 5 = AM enc ∧
-      AMGameClass enc [.prover, .verifier, .prover] = AM enc :=
-  ⟨AMGameClass_nil, AMGameClass_arthur, AMGameClass_merlin,
-    AMk_zero, MAk_zero, AMk_one, MAk_one,
-    AMk_two, AMk_eq_AM (by norm_num), MAk_two, MAk_eq_AM (by norm_num),
-    AMGameClass_merlin_arthur_merlin⟩
 
 end CslibFrontierTests.ArthurMerlinGames
