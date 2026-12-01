@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Keep security theorems from assuming what they should prove (#5293).
+"""Point a reviewer at security theorems that assume something about an object they construct
+(#5293).
 
 Usage: python3 scripts/check_security_premises.py [--base REF | --all | --report | --list [PREFIX]]
-           [--update-baseline] [--no-build-check] [--baseline FILE]
+           [--advisory] [--update-baseline] [--json FILE] [--summary-json]
+           [--no-build-check] [--baseline FILE]
 
-This checks the rule "Security theorems" in AGENTS.md. A security theorem may assume named
+This is an advisory search for the rule "Security theorems" in AGENTS.md: on a pull request it
+prints what it finds in the changed modules and does not fail. A security theorem may assume named
 hardness assumptions, stated relative to the setup sampler or component they concern, that the
 adversary is in the admitted class, and properties of components that the cited result takes as
 given. It must not assume anything about an object that its proof constructs, whether from the
@@ -29,35 +32,44 @@ to another variable (`hreal : eval (prfRealGame family D n) = … nonceFnDisting
 n)`, from the Carter–Wegman theorems that #5347 deleted), so that the theorem takes the reduction
 from the caller. The Lean file's docstring gives the exact rules and the known gaps.
 
-`scripts/security_premises_baseline.json` records the flagged theorems that are allowed, one per
-line, as `{theorem: {"module": source path, "premises": [binder names], "why": justification}}`.
+`scripts/security_premises_baseline.json` records the flagged theorems that are known, one per
+line, as `{theorem: {"module": source path, "premises": [binder names], "why": note}}`.
 The conclusion counts as the premise `⊢`, and a premise without an accessible name, such as one
 written with an arrow, as `#i` for the theorem's `i`-th binder. An entry is a deliberately
 conditional lemma, named and documented as such (an *algebraic helper*, such as a concrete bound
 in terms of `Adv(B_A)` that an asymptotic theorem consumes together with `B_A`'s efficiency proof),
 a premise that the rule allows but the checker cannot tell apart (a named assumption about a
 component the scheme uses, such as circular security or collision resistance of its hash, or the
-hypothesis of a cited generic theorem), or a misformalization being fixed under #5293. Every entry
-needs a one-line justification.
+hypothesis of a cited generic theorem), or a misformalization tracked under #5293. Its `why` says
+which. An entry is a note that the item is known, so that the report does not repeat it. It is not
+a clearance, and the number of entries does not measure progress.
 
-In a module that the change touches (adds, modifies or deletes, against the merge base of
-`--base`, default `origin/main`, and the working tree, as `scripts/check_changed_files.py`
-computes it), a flagged premise without an entry fails, and so does an entry that no longer
-matches a flagged premise, until the baseline drops it in the same change: the baseline only
-shrinks unless a change adds an entry on purpose. A change that adds or modifies the checker or
-the baseline enforces every module. Differences in other modules are printed as a notice but do
-not fail: a change can cause them without touching those modules, for example by changing a
-definition that a flagged premise unfolds. Pull requests run this mode. `--all` enforces every
-module. `--report` prints every difference and always succeeds; merge groups and pushes to `main`
-run it, so that a queued pull request is never ejected by a change elsewhere. `--list [PREFIX]`
-ignores the baseline and prints every flagged theorem in the modules under the path PREFIX.
-`--update-baseline` adds entries with an empty justification for the unrecorded flagged premises
-of the enforced modules and removes their stale entries; fill in each `why`, or the check fails.
+The modules that a change touches are those it adds, modifies or deletes, against the merge base
+of `--base` (default `origin/main`) and the working tree, as `scripts/check_changed_files.py`
+computes them. A change that adds or modifies the checker or the baseline covers every module.
+
+Pull requests run `--base REF --advisory`. It prints the differences from the baseline in the
+touched modules (a flagged premise without an entry, an entry that no longer matches a flagged
+premise, an entry without a `why`), emits a GitHub `::notice` when running in Actions, and
+succeeds. A flagged premise is a prompt for the reviewer to open the statement, not a failure. The
+scan still fails when it cannot run or the baseline is malformed, because that is a broken tool
+and not a finding. `--report` prints every difference in every module and always succeeds; pushes
+to `main` run it.
+
+Without `--advisory`, `--base` and `--all` enforce, which CI no longer does and which remains for
+local use: a difference in a touched module (`--all`: in any module) fails, and differences in
+other modules are printed but do not fail, since a change can cause them without touching those
+modules, for example by changing a definition that a flagged premise unfolds.
+
+`--list [PREFIX]` ignores the baseline and prints every flagged theorem in the modules under the
+path PREFIX. `--update-baseline` adds entries with an empty `why` for the unrecorded flagged
+premises of the touched modules and removes their stale entries; fill in each `why`, which the
+checker's unit tests require of the committed baseline.
 
 This is a post-build check: it needs the outputs of `lake build CslibFrontier`, and refuses stale
 ones unless `--no-build-check` is given.
 
-The check supplements review: a clean run is not evidence that a security theorem is right. It
+The scan supplements review: a clean run is not evidence that a security theorem is right. It
 does not judge vacuous or misdefined notions, games and assumptions; a wrong or nonstandard
 assumption (such as an MLWE variant without the short secrets that ML-KEM's security needs);
 anything outside `Cslib.Crypto`; or names and docstrings that overclaim. Its rules are syntactic
@@ -70,6 +82,7 @@ prove, and a realization stated other than as an equation.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from dataclasses import dataclass
 import json
 import os
@@ -84,7 +97,7 @@ import lean_outputs as lo  # noqa: E402
 
 BASELINE = ROOT / "scripts/security_premises_baseline.json"
 TOOL = "scripts/SecurityPremises.lean"
-# A change to the checker or its baseline enforces every module, so that its own CI run sees
+# A change to the checker or its baseline covers every module, so that its own CI run shows
 # whether the whole library still matches.
 CHECKER_FILES = frozenset({TOOL, "scripts/check_security_premises.py",
                            "scripts/security_premises_baseline.json"})
@@ -227,10 +240,17 @@ def describe(hit: Hit, binders: list[str]) -> list[str]:
     return out
 
 
-def report(problems: Problems) -> str:
+def report(problems: Problems, advisory: bool = False) -> str:
+    """The differences as text: as failures to fix, or with `advisory` as prompts for a reviewer."""
     out = []
     if problems.new:
-        out += ["Security theorems may not assume anything about an object that their proof "
+        out += ["Premises about an object that the theorem's proof constructs, which the baseline "
+                f"does not record ({RULE}). Each is a prompt to open the statement, not a "
+                "failure. A theorem presented as a cited result must not assume its reduction's "
+                "advantage, class membership or efficiency; a deliberately conditional lemma (an "
+                "algebraic helper, such as a bound in terms of `Adv(B_A)`) says so in its name "
+                f"and docstring. `{UPDATE}` records an item as known." if advisory else
+                "Security theorems may not assume anything about an object that their proof "
                 f"constructs, from the adversary or not ({RULE}). Prove the premise instead: "
                 "certify the "
                 "reduction with an efficiency witness (`isPPT_…`, `isOraclePPT_…` or a "
@@ -242,6 +262,8 @@ def report(problems: Problems) -> str:
             out += describe(hit, binders)
     if problems.stale:
         out += ([""] if out else []) + [
+            f"Baseline entries that no longer match a flagged premise (`{UPDATE}` drops them):"
+            if advisory else
             "Baseline entries that no longer match a flagged premise; remove or update them in "
             f"the same change (`{UPDATE}`):"]
         for name, entry, gone in problems.stale:
@@ -251,6 +273,127 @@ def report(problems: Problems) -> str:
         out += ([""] if out else []) + ["Baseline entries without a justification (`why`):"]
         out += [f"  {name}" for name in problems.unjustified]
     return "\n".join(out)
+
+
+def is_compiler_aux(hit: Hit) -> bool:
+    """Whether `hit` is a compiler-generated matcher or congruence theorem (line 0)."""
+    return hit.line == 0 and (".match_" in hit.name or ".congr_eq" in hit.name)
+
+
+def write_json(path: str, payload: dict) -> None:
+    """Write formatted JSON to `path`, or stdout when `path == '-'`."""
+    rendered = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+    if path == "-":
+        sys.stdout.write(rendered)
+    else:
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(rendered, encoding="utf-8")
+
+
+def summary_data(hits: dict[str, Hit], baseline: dict[str, dict] | None = None,
+                 problems: Problems | None = None, elsewhere: Problems | None = None,
+                 scope_text: str | None = None) -> dict:
+    """Machine-readable counts of flagged premises, baseline entries, and stale/new drift."""
+    aux_count = sum(1 for h in hits.values() if is_compiler_aux(h))
+    kind_counts = Counter(
+        kind for h in hits.values() for kinds, _ in h.premises.values() for kind in kinds
+    )
+    data: dict = {
+        "flagged_theorems": len(hits),
+        "user_flagged_theorems": len(hits) - aux_count,
+        "compiler_aux_flagged_theorems": aux_count,
+        "flagged_premises": sum(len(h.premises) for h in hits.values()),
+        "premises_by_kind": dict(sorted(kind_counts.items())),
+    }
+    if scope_text is not None:
+        data["scope"] = scope_text
+    if baseline is not None:
+        data["baseline_total"] = len(baseline)
+    if problems is not None:
+        new_aux = sum(1 for h, _ in problems.new if is_compiler_aux(h))
+        stale_list = [
+            {
+                "name": name,
+                "module": entry["module"],
+                "stale_premises": gone,
+                "reason": (f"no longer flagged: {', '.join(gone)}" if gone else "module moved"),
+            }
+            for name, entry, gone in problems.stale
+        ]
+        elsewhere_count = (
+            len(elsewhere.new) + len(elsewhere.stale) + len(elsewhere.unjustified)
+            if elsewhere else 0
+        )
+        data.update({
+            "new_count": len(problems.new),
+            "new_user_count": len(problems.new) - new_aux,
+            "new_compiler_aux_count": new_aux,
+            "stale_baseline_count": len(problems.stale),
+            "stale_baseline": stale_list,
+            "unjustified_baseline_count": len(problems.unjustified),
+            "elsewhere_count": elsewhere_count,
+            "ok": not bool(problems),
+        })
+    return data
+
+
+def json_report(mode: str, hits: dict[str, Hit], baseline: dict[str, dict] | None = None,
+                problems: Problems | None = None, elsewhere: Problems | None = None,
+                scope_text: str | None = None) -> dict:
+    """Full structured export of flagged security premises and baseline differences."""
+    base = baseline or {}
+    items = []
+    for _, hit in sorted(hits.items(), key=lambda i: (i[1].path, i[1].line, i[0])):
+        entry = base.get(hit.name)
+        recorded = set(entry["premises"]) if entry else set()
+        items.append({
+            "name": hit.name,
+            "module": hit.path,
+            "line": hit.line,
+            "compiler_aux": is_compiler_aux(hit),
+            "baselined": entry is not None,
+            "baseline_why": entry["why"] if entry else None,
+            "premises": [
+                {
+                    "binder": binder,
+                    "kinds": list(kinds),
+                    "constants": list(consts),
+                    "baselined": binder in recorded,
+                }
+                for binder, (kinds, consts) in hit.premises.items()
+            ],
+        })
+    payload: dict = {
+        "schema_version": 1,
+        "tool": "check_security_premises",
+        "mode": mode,
+        "summary": summary_data(hits, baseline, problems, elsewhere, scope_text),
+        "hits": items,
+    }
+    if problems is not None:
+        payload["differences"] = {
+            "new": [
+                {
+                    "name": hit.name,
+                    "module": hit.path,
+                    "line": hit.line,
+                    "compiler_aux": is_compiler_aux(hit),
+                    "premises": [
+                        {
+                            "binder": b,
+                            "kinds": list(hit.premises[b][0]),
+                            "constants": list(hit.premises[b][1]),
+                        }
+                        for b in binders
+                    ],
+                }
+                for hit, binders in problems.new
+            ],
+            "stale_baseline": payload["summary"]["stale_baseline"],
+            "unjustified_baseline": list(problems.unjustified),
+        }
+    return payload
 
 
 def listing(hits: dict[str, Hit], prefix: str) -> str:
@@ -281,35 +424,56 @@ def main(argv: list[str] | None = None) -> int:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument("--base", default="origin/main",
-                       help="enforce in the modules changed since the merge base with this "
-                            "revision (default origin/main)")
-    scope.add_argument("--all", action="store_true", help="enforce in every module")
+                       help="check the modules changed since the merge base with this revision "
+                            "(default origin/main)")
+    scope.add_argument("--all", action="store_true", help="check every module")
     scope.add_argument("--report", action="store_true",
                        help="report every difference from the baseline and succeed")
     scope.add_argument("--list", nargs="?", const="", metavar="PREFIX",
                        help="ignore the baseline and list every flagged theorem in the modules "
                             "under the path PREFIX; always succeeds")
+    parser.add_argument("--advisory", action="store_true",
+                        help="print the differences in the checked modules as prompts for a "
+                             "reviewer and succeed, instead of failing on them; pull requests "
+                             "run `--base REF --advisory`")
     parser.add_argument("--update-baseline", action="store_true",
-                        help="record the flagged premises of the enforced modules")
+                        help="record the flagged premises of the checked modules")
+    parser.add_argument("--json", metavar="FILE",
+                        help="write structured flagged-premise and baseline JSON to FILE "
+                             "(or `-` for stdout)")
+    parser.add_argument("--summary-json", action="store_true",
+                        help="print compact JSON metrics and stale-baseline entries to stdout")
     parser.add_argument("--no-build-check", action="store_true",
                         help="do not check that the build outputs are current")
     parser.add_argument("--baseline", type=Path, default=BASELINE)
     args = parser.parse_args(argv)
-    if (args.report or args.list is not None) and args.update_baseline:
-        parser.error("--report and --list do not combine with --update-baseline")
+    if (args.report or args.advisory or args.list is not None
+            or args.json or args.summary_json) and args.update_baseline:
+        parser.error("--report, --advisory, --list, --json and --summary-json do not combine "
+                     "with --update-baseline")
+    if args.json == "-" and args.summary_json:
+        parser.error("--json - and --summary-json both write JSON to stdout")
     if not args.no_build_check and not lo.lake_outputs_current(("CslibFrontier",)):
         sys.exit("build outputs are missing or stale; run `lake build CslibFrontier` "
                  "(or pass --no-build-check)")
     hits = scan(ROOT, lo.DEFAULT_BUILD_DIR)
+    stdout_json = args.json == "-" or args.summary_json
     if args.list is not None:
-        print(listing(hits, args.list))
+        chosen = {n: h for n, h in hits.items() if h.path.startswith(args.list)}
+        if args.json:
+            write_json(args.json, json_report("list", chosen, scope_text=args.list or "all"))
+        if args.summary_json:
+            write_json("-", summary_data(chosen, scope_text=args.list or "all"))
+        elif not stdout_json:
+            print(listing(hits, args.list))
         return 0
     baseline = load_baseline(args.baseline) if args.baseline.exists() else {}
     whole = args.all or args.report
     if not whole and checker_changed(ROOT, args.base):
         whole = True
-        print("This change edits the security-premise checker or its baseline, so every module "
-              "is enforced.")
+        if not stdout_json:
+            print("This change edits the security-premise checker or its baseline, so every "
+                  f"module is {'reported' if args.advisory else 'enforced'}.")
     paths = None if whole else cer.touched_modules(ROOT, args.base)
     scope_text = "every module" if whole else f"{len(paths)} changed module(s)"
     if args.update_baseline:
@@ -320,15 +484,38 @@ def main(argv: list[str] | None = None) -> int:
               + (f" Fill in `why` for: {', '.join(empty)}." if empty else ""))
         return 0
     problems = compare(hits, baseline, paths)
+    elsewhere = (outside(compare(hits, baseline, None), problems)
+                 if not args.report and paths is not None else None)
+    mode_name = "report" if args.report else ("advisory" if args.advisory else "enforce")
+    if args.json:
+        write_json(args.json, json_report(mode_name, hits, baseline, problems, elsewhere,
+                                          scope_text))
+    if args.summary_json:
+        write_json("-", summary_data(hits, baseline, problems, elsewhere, scope_text))
     status = (f"{len(hits)} flagged theorem(s), {len(baseline)} baseline entries, "
               f"checking {scope_text}")
     if args.report:
-        if problems:
-            print(report(problems) + "\n")
-        print(f"{status}; report only, nothing is enforced.")
+        if not stdout_json:
+            if problems:
+                print(report(problems, advisory=True) + "\n")
+            print(f"{status}; report only, nothing is enforced.")
         return 0
-    elsewhere = outside(compare(hits, baseline, None), problems) if paths is not None else None
-    if elsewhere:
+    if args.advisory:
+        if not stdout_json:
+            if problems:
+                print(report(problems, advisory=True) + "\n")
+                if os.environ.get("GITHUB_ACTIONS") == "true":
+                    count = len(problems.new) + len(problems.stale) + len(problems.unjustified)
+                    print(f"::notice title=Security premises (advisory)::{count} difference(s) "
+                          "from the baseline in the modules this change touches, for the reviewer "
+                          "to open; see the step log. Nothing is enforced.")
+            more = (len(elsewhere.new) + len(elsewhere.stale) + len(elsewhere.unjustified)
+                    if elsewhere else 0)
+            print(f"{status}; advisory, nothing is enforced."
+                  + (f" {more} more difference(s) in modules this change does not touch; "
+                     "`--report` lists them." if more else ""))
+        return 0
+    if elsewhere and not stdout_json:
         print("Not enforced: differences from the baseline in modules this change does not touch. "
               "They fail the next change to those modules. A change can cause them without "
               "touching those modules, for example by changing a definition that a flagged "
@@ -340,7 +527,8 @@ def main(argv: list[str] | None = None) -> int:
     if problems:
         print(report(problems), file=sys.stderr)
         return 1
-    print(f"{status}; every flagged premise is recorded.")
+    if not stdout_json:
+        print(f"{status}; every flagged premise is recorded.")
     return 0
 
 

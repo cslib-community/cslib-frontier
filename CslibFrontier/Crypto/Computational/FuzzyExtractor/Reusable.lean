@@ -61,13 +61,16 @@ lemmas; Theorem 1 against efficient adversaries is `weaklyReusable_commonMatrixF
 `FuzzyExtractor.Reusable.Security`.
 
 Correctness is stated averaged over the public parameters (`SetupCorrectHammingWithError`), and is
-derived from the average-case decoder hypothesis `DecoderCorrectWithError` over a uniform matrix.
+derived as a decoder-relative step from a caller-supplied average-case decoder hypothesis
+`DecoderCorrectWithError` over a uniform matrix; no concrete random-subset LWE decoder
+([FullerMengReyzin2020], Construction 4.9 / Lemma 4.10) is formalized yet (#6040).
 
 Finally, we formalize the observation of Section 3.3 (p. 10 of ePrint 2017/755) that
 `commonMatrixFuzzyExtractor` is not strongly reusable: a 1-query strong-reuse attacker
 (`commonMatrixStrongAttack`) querying `δ = 0` decodes `c* - c₁ = A (s* - s₁)` and adds `r₁` to
-recover `r*`. If the decoder fails with probability at most `δ` on error `0`, the attacker's
-strong-reuse advantage is at least `1 - δ - 1 / q ^ k`.
+recover `r*`. Relative to a caller-supplied decoder that fails with probability at most `δ` on
+error `0` (`DecoderCorrectWithError decode 0 δ`, #6040), the attacker's strong-reuse advantage is
+at least `1 - δ - 1 / q ^ k`.
 
 ## Main definitions
 
@@ -98,27 +101,33 @@ strong-reuse advantage is at least `1 - δ - 1 / q ^ k`.
 * `Cslib.Crypto.FuzzyExtractor.weakReuseAdvantage_ofDistinguisher_eq_securityAdvantage`: a
   single-enrollment distinguisher, run as a weak-reuse adversary that makes no query, has its
   basic security advantage (the remark after Definition 2).
-* `Cslib.Crypto.FuzzyExtractor.DecoderCorrectWithError.setupCorrect_commonMatrixFuzzyExtractor`:
-  `δ`-error reproduction correctness of `commonMatrixFuzzyExtractor` over a uniform matrix.
+* `Cslib.Crypto.FuzzyExtractor.setupCorrect_commonMatrixFuzzyExtractor_of_decoderCorrectWithError`:
+  a decoder-relative step establishing `δ`-error setup reproduction correctness of
+  `commonMatrixFuzzyExtractor` over a uniform matrix from `DecoderCorrectWithError decode t δ`
+  (#6040).
 * `Cslib.Crypto.FuzzyExtractor.weakReuseAdvantage_commonMatrixFuzzyExtractor_eq`: the reduction
   step of Theorem 1 as an exact advantage identity.
 * `Cslib.Crypto.FuzzyExtractor.weakReuseAdvantage_commonMatrixFuzzyExtractor_le`: a step bounding
   the weak-reuse advantage of each adversary by two decisional LWE advantages of explicit
   reductions.
-* `Cslib.Crypto.FuzzyExtractor.strongReuseAdvantage_commonMatrixStrongAttack_ge`: the Section 3.3
-  attack has strong-reuse advantage at least `1 - δ - 1 / q ^ k`.
+* `Cslib.Crypto.FuzzyExtractor.strongReuseAdvantage_commonMatrixStrongAttack_ge`: relative to
+  `DecoderCorrectWithError decode 0 δ` (#6040), the Section 3.3 attack has strong-reuse advantage
+  at least `1 - δ - 1 / q ^ k`.
 
 ## What is not proved
 
 * The Section 3.2 attack on independent-matrix FMR (`lweFuzzyExtractor` with fresh `A_i` per
   enrollment), which relies on the concrete `Decode_t` algorithm analysis.
 * The Section 4 random-oracle transformation from weak to strong reusability (Theorem 2).
-* Hardness of decisional LWE and concrete `Decode_t` success probability / running time.
+* Hardness of decisional LWE and the concrete random-subset LWE decoder `Decode_t`
+  ([FullerMengReyzin2020], Construction 4.9 / Lemma 4.10, #6040) and its running time.
 
 ## References
 
 * [D. Apon, C. Cho, K. Eldefrawy, and J. Katz, *Efficient, Reusable Fuzzy Extractors from
   LWE*][AponChoEldefrawyKatz2017], Sections 2.1, 2.2, and 3.3 (Definitions 1–3, Theorem 1).
+* [B. Fuller, X. Meng, and L. Reyzin, *Computational Fuzzy Extractors*][FullerMengReyzin2020],
+  Section 4 (Construction 4.9, Lemma 4.10, Theorem 4.11).
 -/
 
 public section
@@ -166,9 +175,7 @@ within the bound is kept unchanged, and an out-of-range shift is replaced by `0`
 theorem hammingNorm_clampShift_le {m q : ℕ} (t : ℕ) (δ : Fin m → ZMod q) :
     hammingNorm (clampShift t δ) ≤ t := by
   unfold clampShift
-  split_ifs with h
-  · exact h
-  · simp
+  split_ifs with h <;> simp [*]
 
 /-- A shift whose Hamming weight is already at most `t` is unchanged by `clampShift`. -/
 theorem clampShift_of_le {m q : ℕ} {t : ℕ} {δ : Fin m → ZMod q} (h : hammingNorm δ ≤ t) :
@@ -332,17 +339,11 @@ weak-reusability advantage of `WeakReuseAdversary.ofDistinguisher D` equals
     (W : PMF (Fin m → ZMod q)) (t : ℕ) (D : Key → Helper → Experiment) :
     weakReuseAdvantage setup (fun _ => fe₀) W t (WeakReuseAdversary.ofDistinguisher D) =
       fe₀.securityAdvantage W D := by
-  have hreal : weakReuseRealGame setup (fun _ => fe₀) W t
-      (WeakReuseAdversary.ofDistinguisher D) = fe₀.realGame W D := by
-    simp [weakReuseRealGame, FuzzyExtractor.realGame, Game.withSetup, weakReuseRealExperiment,
-      FuzzyExtractor.realExperiment, WeakReuseAdversary.ofDistinguisher,
-      ProbComp.eval_bind, PMF.bind_const]
-  have hideal : weakReuseIdealGame setup (fun _ => fe₀) W t
-      (WeakReuseAdversary.ofDistinguisher D) = fe₀.idealGame W D := by
-    simp [weakReuseIdealGame, FuzzyExtractor.idealGame, Game.withSetup, weakReuseIdealExperiment,
-      FuzzyExtractor.idealExperiment, WeakReuseAdversary.ofDistinguisher,
-      ProbComp.eval_bind, PMF.bind_const]
-  simp [weakReuseAdvantage, FuzzyExtractor.securityAdvantage, hreal, hideal]
+  simp [weakReuseAdvantage, FuzzyExtractor.securityAdvantage,
+    weakReuseRealGame, FuzzyExtractor.realGame, weakReuseIdealGame, FuzzyExtractor.idealGame,
+    Game.withSetup, weakReuseRealExperiment, FuzzyExtractor.realExperiment,
+    weakReuseIdealExperiment, FuzzyExtractor.idealExperiment,
+    WeakReuseAdversary.ofDistinguisher, ProbComp.eval_bind, PMF.bind_const]
 
 end Relations
 
@@ -396,11 +397,14 @@ the common public matrix `A : Matrix (Fin m) (Fin (k + l)) (ZMod q)`:
     | some s' => return fun i => s' (Fin.castAdd l i)
     | none => return 0
 
-/-- `δ`-error decoder correctness over a uniform matrix (`DecoderCorrectWithError decode t δ`)
-implies `δ`-error Hamming reproduction correctness of `commonMatrixFuzzyExtractor`, averaged over
-a uniform common matrix `A` ([AponChoEldefrawyKatz2017], Section 3.3, correctness inherited from
-[FullerMengReyzin2020], Theorem 4.11). -/
-theorem DecoderCorrectWithError.setupCorrect_commonMatrixFuzzyExtractor
+/-- A step after [AponChoEldefrawyKatz2017] Section 3.3 (p. 9) establishing `δ`-error Hamming
+setup correctness of `commonMatrixFuzzyExtractor` over a uniform common matrix `A` relative to a
+caller-supplied decoder (`hdec : DecoderCorrectWithError decode t δ`), not the unconditional
+correctness inherited from [FullerMengReyzin2020] Theorem 4.11 (p. 17) that
+[AponChoEldefrawyKatz2017] Theorem 1 (p. 9) presupposes, because no non-toy
+`DecoderCorrectWithError` instance (such as the random-subset LWE decoder of
+[FullerMengReyzin2020] Construction 4.9 / Lemma 4.10, pp. 15–16) is formalized yet (#6040). -/
+theorem setupCorrect_commonMatrixFuzzyExtractor_of_decoderCorrectWithError
     {decode : Matrix (Fin m) (Fin (k + l)) (ZMod q) → (Fin m → ZMod q) →
       ProbComp (Option (Fin (k + l) → ZMod q))}
     {t : ℕ} {δ : ℝ≥0} (hdec : DecoderCorrectWithError decode t δ) :
@@ -565,7 +569,7 @@ theorem commonMatrix_recover_key_of_zero_shift
         fun i => sStar (Fin.castAdd l i) := by
   constructor
   · rw [add_sub_add_right_eq_sub, ← Matrix.mulVec_sub]
-  · ext i
+  · ext
     simp
 
 /-- The 1-query strong-reusability attacker against `commonMatrixFuzzyExtractor`
@@ -585,10 +589,13 @@ noncomputable def commonMatrixStrongAttack
       | none => 0
   guess recovered r := return decide (r = recovered)
 
-/-- If `decode` fails with probability at most `δ` on error `0` over a uniform matrix
-(`DecoderCorrectWithError decode 0 δ`), then the 1-query attack `commonMatrixStrongAttack decode`
-outputs `false` in the real strong-reusability game against `commonMatrixFuzzyExtractor` (uniform
-common matrix) with probability at most `δ`, for every source `W`. -/
+/-- Decoder-relative step for the Section 3.3 attack ([AponChoEldefrawyKatz2017], p. 10):
+relative to a caller-supplied decoder that fails with probability at most `δ` on error `0` over a
+uniform matrix (`hdec : DecoderCorrectWithError decode 0 δ`), the 1-query attack
+`commonMatrixStrongAttack decode` outputs `false` in the real strong-reusability game against
+`commonMatrixFuzzyExtractor` (uniform common matrix) with probability at most `δ`, for every
+source `W`. Instantiating `hdec` beyond toy dimensions awaits the concrete LWE decoder of
+[FullerMengReyzin2020] Construction 4.9 / Lemma 4.10 (#6040). -/
 theorem failProbability_strongReuseRealGame_commonMatrixStrongAttack_le
     {decode : Matrix (Fin m) (Fin (k + l)) (ZMod q) → (Fin m → ZMod q) →
       ProbComp (Option (Fin (k + l) → ZMod q))}
@@ -608,13 +615,13 @@ theorem failProbability_strongReuseRealGame_commonMatrixStrongAttack_le
   pmf_hoist (PMF.uniformOfFintype (Fin (k + l) → ZMod q))
   refine PMF.bind_apply_le_on_support _ fun sStar _ =>
     PMF.bind_apply_le_on_support _ fun s₁ _ => ?_
-  have hsub : ∀ A : Matrix (Fin m) (Fin (k + l)) (ZMod q),
-      (A.mulVec sStar + w) - (A.mulVec s₁ + w) = A.mulVec (sStar - s₁) + 0 := fun A => by
+  have hsub (A : Matrix (Fin m) (Fin (k + l)) (ZMod q)) :
+      (A.mulVec sStar + w) - (A.mulVec s₁ + w) = A.mulVec (sStar - s₁) + 0 := by
     rw [add_zero, (commonMatrix_recover_key_of_zero_shift A sStar s₁ w).1]
   simp only [hsub]
-  refine uniform_bind_decode_bind_apply_false_le_of_failProbability_le decode (sStar - s₁) 0 _
-    (fun A => ?_) (hdec (sStar - s₁) 0 (by simp))
-  simp only [(commonMatrix_recover_key_of_zero_shift A sStar s₁ w).2, decide_true]
+  exact uniform_bind_decode_bind_apply_false_le_of_failProbability_le decode (sStar - s₁) 0 _
+    (fun _ => by simp [funext_iff])
+    (hdec (sStar - s₁) 0 (by simp))
 
 /-- In the ideal strong-reusability game against `commonMatrixFuzzyExtractor`, the attack
 `commonMatrixStrongAttack decode` outputs `true` with probability exactly `1 / q ^ k`: the uniform
@@ -637,11 +644,13 @@ theorem strongReuseIdealGame_commonMatrixStrongAttack_apply_true
   rw [Probability.PMF.bind_pure_decide_eq_apply_true', PMF.uniformOfFintype_apply]
   simp [ZMod.card]
 
-/-- The Section 3.3 attack as an advantage lower bound ([AponChoEldefrawyKatz2017], p. 10): if
-`decode` fails with probability at most `δ` on error `0` over a uniform matrix, then the 1-query
-attack `commonMatrixStrongAttack decode` has strong-reusability advantage at least
-`1 - δ - 1 / q ^ k` against `commonMatrixFuzzyExtractor`, for every source `W`. So the scheme is not
-strongly reusable whenever the decoder works and `q ^ k` is large. -/
+/-- Decoder-relative step for the Section 3.3 attack ([AponChoEldefrawyKatz2017], p. 10):
+relative to a caller-supplied decoder (`hdec : DecoderCorrectWithError decode 0 δ`) that fails
+with probability at most `δ` on error `0` over a uniform matrix, the 1-query attack
+`commonMatrixStrongAttack decode` has strong-reusability advantage at least `1 - δ - 1 / q ^ k`
+against `commonMatrixFuzzyExtractor`, for every source `W`. Instantiating `hdec` beyond toy
+dimensions awaits the concrete LWE decoder of [FullerMengReyzin2020] Construction 4.9 /
+Lemma 4.10 (#6040). -/
 theorem strongReuseAdvantage_commonMatrixStrongAttack_ge
     {decode : Matrix (Fin m) (Fin (k + l)) (ZMod q) → (Fin m → ZMod q) →
       ProbComp (Option (Fin (k + l) → ZMod q))}
@@ -650,10 +659,12 @@ theorem strongReuseAdvantage_commonMatrixStrongAttack_ge
     1 - (δ : ℝ) - 1 / (q : ℝ) ^ k ≤
       strongReuseAdvantage (ProbComp.uniform (Matrix (Fin m) (Fin (k + l)) (ZMod q)))
         (commonMatrixFuzzyExtractor m k l q decode) W t (commonMatrixStrongAttack decode) := by
-  have hfail := failProbability_strongReuseRealGame_commonMatrixStrongAttack_le hdec W t
-  have hsum := Game.succProbability_add_failProbability (strongReuseRealGame
-    (ProbComp.uniform (Matrix (Fin m) (Fin (k + l)) (ZMod q)))
-    (commonMatrixFuzzyExtractor m k l q decode) W t (commonMatrixStrongAttack decode))
+  set real := strongReuseRealGame (ProbComp.uniform (Matrix (Fin m) (Fin (k + l)) (ZMod q)))
+    (commonMatrixFuzzyExtractor m k l q decode) W t (commonMatrixStrongAttack decode)
+  have hsum : (Game.succProbability real : ℝ) + (Game.failProbability real : ℝ) = 1 := by
+    exact_mod_cast Game.succProbability_add_failProbability real
+  have hfail : (Game.failProbability real : ℝ) ≤ δ := by
+    exact_mod_cast failProbability_strongReuseRealGame_commonMatrixStrongAttack_le hdec W t
   have hideal : (Game.succProbability (strongReuseIdealGame
       (ProbComp.uniform (Matrix (Fin m) (Fin (k + l)) (ZMod q)))
       (commonMatrixFuzzyExtractor m k l q decode) W t (commonMatrixStrongAttack decode)) : ℝ) =
@@ -661,17 +672,6 @@ theorem strongReuseAdvantage_commonMatrixStrongAttack_ge
     rw [Game.coe_succProbability, strongReuseIdealGame_commonMatrixStrongAttack_apply_true]
     simp [ENNReal.toReal_inv]
   rw [strongReuseAdvantage, Game.coe_advantage, hideal]
-  have hsumR : (Game.succProbability (strongReuseRealGame
-      (ProbComp.uniform (Matrix (Fin m) (Fin (k + l)) (ZMod q)))
-      (commonMatrixFuzzyExtractor m k l q decode) W t (commonMatrixStrongAttack decode)) : ℝ) +
-      (Game.failProbability (strongReuseRealGame
-      (ProbComp.uniform (Matrix (Fin m) (Fin (k + l)) (ZMod q)))
-      (commonMatrixFuzzyExtractor m k l q decode) W t (commonMatrixStrongAttack decode)) : ℝ) =
-      1 := by exact_mod_cast hsum
-  have hfailR : (Game.failProbability (strongReuseRealGame
-      (ProbComp.uniform (Matrix (Fin m) (Fin (k + l)) (ZMod q)))
-      (commonMatrixFuzzyExtractor m k l q decode) W t (commonMatrixStrongAttack decode)) : ℝ) ≤
-      δ := by exact_mod_cast hfail
   exact le_trans (by linarith) (le_abs_self _)
 
 end CommonMatrix

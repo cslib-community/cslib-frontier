@@ -18,13 +18,13 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
 
 /-!
-# ML-DSA forgeries, self-target MSIS and Module-LWE: the key-only reduction
+# A finite forgery bound for uncompressed keys and polynomial challenges
 
-The security argument for Dilithium ([DucasEtAl2018]) replaces the public key `t = A s₁ + s₂`
-by a uniform vector, which costs a Module-LWE distinguishing advantage, and then turns a forgery
-against a *uniform* key into a solution of the *self-target* Module-SIS problem for the matrix
-`[I_k | A | -t]`. This module formalizes both steps for key-only attacks (no signing queries,
-fixed hash function), with explicit reductions:
+The model publishes the full matrix and vector `(A, t)` and verifies a response and a challenge
+polynomial `(z, c)` using a fixed hash. Following the algebraic argument of [DucasEtAl2018], the
+proof changes `t = A s₁ + s₂` to a uniform vector at a Module-LWE distinguishing cost, then
+extracts a self-target solution for `[I_k | A | -t]`. The FIPS 204 byte verifier and its
+seeded key-only game are in `CslibFrontier.Crypto.Computational.MLDSA.FIPS204`.
 
 * **Self-target MSIS.** `IsSelfTargetSolution G ζ pk s` says that the candidate
   `s = (M, u, z, c)` (a `SelfTargetCandidate`) is a solution: `‖u‖_∞, ‖z‖_∞ ≤ ζ`, `c ∈ B_τ`, and
@@ -38,7 +38,7 @@ fixed hash function), with explicit reductions:
 * **Experiments.** For a fixed public key, `koaExperiment` and `selfTargetExperiment` are
   `ProbComp Bool` programs. The games `koaGame` and `selfTargetGame` draw the key from a key
   distribution and run the experiment on it.
-* **Key-only unforgeability.** The honest key `(A, A s₁ + s₂)` is a Module-LWE sample with short
+* **Finite key-only bound.** The honest key `(A, A s₁ + s₂)` is a Module-LWE sample with short
   secret `s₁` and error `s₂` (`SecretKey.publicKey_t`), so the forgery game for honest keys
   (`keyLaw`) is the real Module-LWE game of the explicit distinguisher `forgeryDistinguisher`
   (`koaGame_keyLaw`), and for uniform keys (`uniformKeyLaw`) it is the random one
@@ -50,12 +50,9 @@ fixed hash function), with explicit reductions:
   of the uniform-secret `Cslib.Crypto.DecisionModuleLWE`. The bound here is for one parameter set,
   and no efficiency certificate for `forgeryDistinguisher` is proved.
 
-Hardness of self-target MSIS for the hash `H(HighBits(·), ·)` is the assumption, as in
-[DucasEtAl2018]; it is neither proved nor reduced to standard Module-SIS here.
-
-This is the key-only core of the reduction. Chosen-message security additionally simulates the
-signing oracle (zero knowledge of the aborting identification scheme, in the random-oracle
-model); that step, and the asymptotic packaging, are not formalized here.
+The bound leaves the self-target success probability as an explicit term. Applying hardness
+assumptions to efficient reductions and simulating signing queries are further steps in a
+chosen-message security proof.
 
 ## Main definitions
 
@@ -171,10 +168,9 @@ theorem isSelfTargetSolution_of_verify (hP : P.Valid) {H : Hash P} {pk : PublicK
   simp only [verify, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨hz, hc⟩, hH⟩ := h
   have hγq : (2 * P.γ₂ : ℤ) < P.q := by
-    have h1 := hP.one_lt_q
-    have h2 := Nat.le_of_dvd (by omega) hP.two_mul_γ₂_dvd
-    have : 2 * P.γ₂ < P.q := by omega
-    exact_mod_cast this
+    have := hP.one_lt_q
+    have := Nat.le_of_dvd (by omega) hP.two_mul_γ₂_dvd
+    exact_mod_cast (by omega : 2 * P.γ₂ < P.q)
   refine ⟨fun i j => ?_, fun i j => ?_, hc, ?_⟩
   · -- `‖u‖_∞ ≤ γ₂`.
     set b := lowBits P.q P.γ₂ (verifierCommitment P pk σ.z σ.c i j)
@@ -184,13 +180,10 @@ theorem isSelfTargetSolution_of_verify (hP : P.Valid) {H : Hash P} {pk : PublicK
     · rw [abs_neg]
       exact hb.trans (by exact_mod_cast le_max_right _ _)
     · rw [abs_le] at hb
-      simp only [Set.mem_Ioc]
-      constructor <;> linarith [hb.1, hb.2]
+      exact ⟨by linarith, by linarith⟩
   · -- `‖z‖_∞ < γ₁ - β ≤ γ₁`.
-    have := hz i j
     have hγ : ((P.γ₁ : ℕ) : ℤ) ≤ (max P.γ₁ P.γ₂ : ℕ) := by exact_mod_cast le_max_left _ _
-    have hβ : (0 : ℤ) ≤ P.β := Int.natCast_nonneg _
-    exact le_of_lt (by linarith)
+    exact le_of_lt (by linarith [hz i j, Int.natCast_nonneg P.β])
   · -- The hash of `2 γ₂ · HighBits(w')` is the hash of `HighBits(w')`, which is `c`.
     rw [selfTargetHash, selfTargetMap_forgeryLowPart]
     convert hH using 3
@@ -302,7 +295,7 @@ theorem succProbability_koaGame_le_selfTargetGame (hP : P.Valid) (keys : PMF (Pu
   · rw [Bool.not_eq_true] at hv
     simp [hv]
 
-/-- **Key-only unforgeability from Module-LWE and self-target MSIS.** Against honest keys, the
+/-- **Finite key-only bound in the uncompressed, fixed-hash model.** Against its honest keys, the
 success probability of a key-only forger is at most the Module-LWE advantage of
 `forgeryDistinguisher`, with secret and error drawn coefficientwise from `secret`, plus the success
 probability of `selfTargetReduction` against self-target MSIS for a uniform matrix `[A | t]`. -/

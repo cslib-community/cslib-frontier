@@ -15,9 +15,9 @@ import Mathlib.Tactic.Ring
 /-!
 # Bits as numbers: `0`/`1` values and `±1` signs
 
-Analysis on the Boolean cube reads a bit in two ways. As a value in a commutative ring `R`, a bit
-is `0` or `1` (`BitString.bitVal`); this is the reading of multilinear polynomials and of `𝔽₂`.
-As a real sign, a bit is `1` or `-1` (`BitString.signVal`), with `false ↦ 1` and `true ↦ -1`;
+Analysis on the Boolean cube reads a bit in two ways. As a value in a type `R` with `0` and `1`,
+a bit is `0` or `1` (`BitString.bitVal`); this is the reading of multilinear polynomials and of
+`𝔽₂`. As a real sign, a bit is `1` or `-1` (`BitString.signVal`), with `false ↦ 1` and `true ↦ -1`;
 this is the reading of Fourier analysis, under which exclusive or becomes multiplication
 (`BitString.signVal_xor`) [O'Donnell, Chapter 1][ODonnell2014]. The two readings are related by
 `signVal b = 1 - 2 bitVal b` (`BitString.signVal_eq_one_sub_two_mul_bitVal`).
@@ -27,7 +27,7 @@ the Fourier or low-degree theory built on them.
 
 ## Main definitions
 
-* `Cslib.BitString.bitVal`: a bit read as `0` or `1` in a commutative ring.
+* `Cslib.BitString.bitVal`: a bit read as `0` or `1` in a type with `0` and `1`.
 * `Cslib.BitString.signVal`: a bit read as a real sign, `false ↦ 1` and `true ↦ -1`.
 
 ## Main results
@@ -35,8 +35,8 @@ the Fourier or low-degree theory built on them.
 * `Cslib.BitString.signVal_xor`, `Cslib.BitString.neg_one_pow_toNat_xor`: the sign of an
   exclusive or is the product of the signs.
 * `Cslib.BitString.signVal_mul_self`, `Cslib.BitString.abs_signVal`,
-  `Cslib.BitString.signVal_mul_signVal`, `Cslib.BitString.sq_signVal_sub_signVal`: arithmetic of
-  signs.
+  `Cslib.BitString.signVal_mul_le_abs`, `Cslib.BitString.signVal_mul_signVal`,
+  `Cslib.BitString.sq_signVal_sub_signVal`: arithmetic of signs.
 * `Cslib.BitString.signVal_eq_neg_one_pow`,
   `Cslib.BitString.neg_one_pow_toNat_eq_one_sub_two_mul_bitVal`,
   `Cslib.BitString.signVal_eq_one_sub_two_mul_bitVal`: the readings as powers of `-1` and as
@@ -57,7 +57,7 @@ namespace Cslib.BitString
 
 section BitVal
 
-variable (R : Type*) [CommRing R]
+variable (R : Type*) [Zero R] [One R]
 
 /-- A bit read as `0` or `1` in `R`. -/
 def bitVal (b : Bool) : R :=
@@ -71,6 +71,12 @@ variable {R}
 /-- The bit `false` reads as `0`. -/
 @[simp] theorem bitVal_false : bitVal R false = 0 := rfl
 
+end BitVal
+
+section BitValRing
+
+variable {R : Type*} [CommRing R]
+
 /-- A bit read in `R` is idempotent. -/
 theorem bitVal_pow (b : Bool) {k : ℕ} (hk : k ≠ 0) : bitVal R b ^ k = bitVal R b := by
   cases b <;> simp [bitVal, hk]
@@ -79,7 +85,7 @@ theorem bitVal_pow (b : Bool) {k : ℕ} (hk : k ≠ 0) : bitVal R b ^ k = bitVal
 theorem bitVal_not (b : Bool) : bitVal R (!b) = 1 - bitVal R b := by
   cases b <;> simp [bitVal]
 
-end BitVal
+end BitValRing
 
 /-! ### Bits read as signs -/
 
@@ -104,6 +110,10 @@ theorem signVal_mul_self (b : Bool) : signVal b * signVal b = 1 := by
 /-- A sign has absolute value one. -/
 @[simp] theorem abs_signVal (b : Bool) : |signVal b| = 1 := by
   cases b <;> simp
+
+/-- A sign times a real number is at most its absolute value. -/
+theorem signVal_mul_le_abs (b : Bool) (a : ℝ) : signVal b * a ≤ |a| :=
+  (le_abs_self _).trans_eq (by rw [abs_mul, abs_signVal, one_mul])
 
 /-- The product of two signs records whether the bits agree. -/
 theorem signVal_mul_signVal (a b : Bool) : signVal a * signVal b = if a = b then 1 else -1 := by

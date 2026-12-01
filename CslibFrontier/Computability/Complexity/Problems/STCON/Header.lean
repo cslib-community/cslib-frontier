@@ -27,6 +27,8 @@ says that it stores `n`, `s` and `t` in the registers `0`, `1` and `2`, emitting
 
 * `Cslib.Complexity.STCONInstance.reachesOut_headerCode`: the header is read into the registers
   `0`, `1` and `2`.
+* `Cslib.Complexity.STCONInstance.regs_le`: the registers `[n, s, t, r, c]` of such a writer are
+  bounded once `n`, the row and the column are.
 -/
 
 @[expose] public section
@@ -51,6 +53,15 @@ def headerCode (b : ℕ) : List Instr :=
 
 variable (I : STCONInstance) {P : CounterProgram} {B : ℕ}
 
+/-- **The registers `[n, s, t, r, c]` of a writer are bounded** by `B` once `n`, the row `r` and
+the column `c` are, since the terminals are below `n`. -/
+theorem regs_le {r c : ℕ} (hn : I.n ≤ B) (hr : r ≤ B) (hc : c ≤ B) :
+    ∀ x ∈ [I.n, (I.s : ℕ), (I.t : ℕ), r, c], x ≤ B := by
+  have := I.s.isLt
+  have := I.t.isLt
+  simp only [List.mem_cons, List.not_mem_nil, or_false]
+  omega
+
 /-- **The header is read**: from the registers `0, 0, 0` followed by `rest`, the code stores `n`,
 `s` and `t` in the registers `0`, `1` and `2`, emitting nothing, while every register stays at
 most `B`. -/
@@ -61,14 +72,10 @@ theorem reachesOut_headerCode {b : ℕ} (hP : P.CodeAt b (headerCode b)) {rest :
   have hs := I.s.isLt
   have ht := I.t.isLt
   have hi (i : ℕ) (h : i < 6) := hP i (by simpa [headerCode] using h)
-  have hbd : ∀ {x y z : ℕ}, x ≤ I.n → y ≤ I.n → z ≤ I.n → ∀ r ∈ x :: y :: z :: rest, r ≤ B := by
-    intro x y z hx hy hz r hr
-    simp only [List.mem_cons] at hr
-    rcases hr with rfl | rfl | rfl | hr
-    · omega
-    · omega
-    · omega
-    · exact hrest r hr
+  have hbd {x y z : ℕ} (hx : x ≤ I.n) (hy : y ≤ I.n) (hz : z ≤ I.n) :
+      ∀ r ∈ x :: y :: z :: rest, r ≤ B := by
+    simp only [List.forall_mem_cons]
+    refine ⟨?_, ?_, ?_, hrest⟩ <;> omega
   have hn := reachesOut_count (w := I.encode) (B := B) (n := I.n) (u := 0) (c := b)
     (fun j => j :: 0 :: 0 :: rest) (hi 0 (by omega)) (hi 1 (by omega)) (fun _ _ => by simp)
     (fun j hj => hbd hj (by omega) (by omega))

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.SchnorrSignature
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 
@@ -20,7 +21,11 @@ In Schnorr's random-oracle signature scheme ([BonehShoup2023], Section 19.2), si
 `m₀ ≠ m₁` under nonces `r` and `a * r + b` with known `a, b : ZMod q` exposes the signing key via
 `relatedNonceExtract` whenever `a * ι c₀ ≠ ι c₁` ([BonehShoup2023], Exercise 19.1). Under a lazily
 sampled uniform random oracle, a two-query attacker recovers the secret key with probability at
-least `1 - 1 / |C|` (`one_sub_inv_card_le_succProbability_relatedNonceGame`).
+least `1 - 1 / |C|` (`one_sub_inv_card_le_succProbability_relatedNonceGame`). This is a step
+toward Exercise 19.1, not the cited result: an attack is only meaningful for an efficient
+adversary, since an unbounded one can compute the key from the public key, and nothing here
+certifies `relatedNonceAttacker` as efficient. The word-level game for general `(a, b)` is open
+(#5293).
 
 **Differences from Boneh–Shoup.** The book fixes a cyclic group with generator `g`, hashes to a
 challenge set `C`, and states that the adversary recovers the secret key with high probability. Here
@@ -52,6 +57,9 @@ game and PPT adversary are in `CslibFrontier.Crypto.Computational.SchnorrLeakedN
   recovery without a group-generator hypothesis.
 * `Cslib.Crypto.Protocols.SigmaProtocol.relatedNonceAttacker_isQueryBounded`: `relatedNonceAttacker`
   makes at most two hash queries.
+
+## Step toward Exercise 19.1
+
 * `Cslib.Crypto.Protocols.SigmaProtocol.one_sub_inv_card_le_succProbability_relatedNonceGame`:
   success probability at least `1 - 1 / |C|` for `m₀ ≠ m₁`.
 
@@ -80,8 +88,7 @@ theorem schnorr_accepts_affine {u t : G} {c : C} {z : ZMod q}
     (schnorr (Function.Embedding.refl (ZMod q)) g).Accepts u (a • t + b • g) (a * ι c)
       (a * z + b) := by
   rw [schnorr_accepts_iff] at h ⊢
-  rw [Function.Embedding.refl_apply, add_smul, mul_smul, h, smul_add, mul_smul]
-  abel
+  rw [Function.Embedding.refl_apply, add_smul, mul_smul, h, smul_add, mul_smul]; abel
 
 /-- The key computed from two Schnorr signatures whose nonces are `r` and `a * r + b`
 ([BonehShoup2023], Exercise 19.1): from the challenges `c₀, c₁` and the responses `z₀, z₁`. It is
@@ -96,13 +103,9 @@ theorem relatedNonceExtract_smul [Fact q.Prime] {u t₀ t₁ : G} {a b : ZMod q}
     (h₁ : (schnorr ι g).Accepts u t₁ c₁ z₁) (ht : t₁ = a • t₀ + b • g)
     (hc : a * ι c₀ ≠ ι c₁) :
     relatedNonceExtract a b (ι c₀) z₀ (ι c₁) z₁ • g = u := by
-  have h₁' : (schnorr (Function.Embedding.refl (ZMod q)) g).Accepts u
-      (a • t₀ + b • g) (ι c₁) z₁ := by
-    rw [schnorr_accepts_iff] at h₁ ⊢
-    rw [← ht]
-    exact h₁
-  exact schnorr_specialSoundness (ι := Function.Embedding.refl (ZMod q)) (g := g) u _ _ _ _ _ hc
-    (schnorr_accepts_affine h₀ a b) h₁'
+  refine schnorr_specialSoundness (ι := Function.Embedding.refl (ZMod q)) (g := g) u _ _ _ _ _ hc
+    (schnorr_accepts_affine h₀ a b) ?_
+  rwa [schnorr_accepts_iff, ← ht, ← schnorr_accepts_iff]
 
 /-- **Related nonces reveal the signing key** ([BonehShoup2023], Exercise 19.1): from the honest
 responses with nonces `r` and `a * r + b`, with `a * ι c₀ ≠ ι c₁`. No hypothesis on `g`. -/
@@ -110,10 +113,8 @@ theorem relatedNonceExtract_respond [Fact q.Prime] (α : ZMod q) (u : G) (r a b 
     {c₀ c₁ : C} (hc : a * ι c₀ ≠ ι c₁) :
     relatedNonceExtract a b (ι c₀) ((schnorr ι g).respond α u r c₀) (ι c₁)
       ((schnorr ι g).respond α u (a * r + b) c₁) = α := by
-  have hne : a * ι c₀ - ι c₁ ≠ 0 := sub_ne_zero.mpr hc
   change (a * ι c₀ - ι c₁)⁻¹ * (a * (r + ι c₀ • α) + b - (a * r + b + ι c₁ • α)) = α
-  rw [smul_eq_mul, smul_eq_mul, inv_mul_eq_iff_eq_mul₀ hne]
-  ring
+  rw [smul_eq_mul, smul_eq_mul, inv_mul_eq_iff_eq_mul₀ (sub_ne_zero.mpr hc)]; ring
 
 end Algebra
 
@@ -157,19 +158,22 @@ adversary sees both signatures and wins when it returns the signing key. -/
   let x ← (interpret (oracle C) (relatedNonceAttacker ι a b m₀ s₀.1 m₁ s₁.1)).run s₁.2
   return decide (x.1 = sk.1)
 
-/-- **Related-nonce key recovery** ([BonehShoup2023], Exercise 19.1): for two different messages
-signed with affine-related nonces `r` and `a * r + b`, `relatedNonceAttacker` recovers the signing
-key with probability at least `1 - 1 / |C|`. -/
+/-- Typed related-nonce key recovery, a step toward [BonehShoup2023], Exercise 19.1, not the cited
+result: for two different messages signed with affine-related nonces `r` and `a * r + b`,
+`relatedNonceAttacker` recovers the signing key with probability at least `1 - 1 / |C|`. An attack
+has content only for an efficient adversary; nothing here certifies `relatedNonceAttacker` as
+efficient, and the polynomial-time word extraction
+`PrimeOrderGroupFamily.computableInPolyTime_schnorrRelatedNonceExtractWord` is not yet joined to
+this game for general `(a, b)` (#5293). For `a = 0` the certified attack is
+`PrimeOrderGroupFamily.one_sub_inv_two_pow_le_succProbability_schnorrLeakedNonceWordGame`. -/
 theorem one_sub_inv_card_le_succProbability_relatedNonceGame (ι : C ↪ ZMod q) (g : G)
     (a b : ZMod q) {m₀ m₁ : M} (hm : m₀ ≠ m₁) :
     1 - (Fintype.card C : ℝ≥0)⁻¹ ≤ Game.succProbability (relatedNonceGame ι g a b m₀ m₁) := by
   have hfail : relatedNonceGame ι g a b m₀ m₁ false ≤ (Fintype.card C : ℝ≥0∞)⁻¹ := by
-    simp only [relatedNonceGame, relatedNonceAttacker, schnorrROMScheme, fiatShamir, interpret_map,
-      interpret_query, interpret_bind, interpret_pure, StateT.run_map, StateT.run_bind,
-      StateT.run_pure, pmf_norm, PMF.monad_map_eq_map, PMF.bind_bind, PMF.pure_bind,
-      PMF.map, Function.Embedding.refl_apply]
-    refine PMF.bind_apply_le_on_support _ fun key _ => ?_
-    refine PMF.bind_apply_le_on_support _ fun r _ => ?_
+    simp only [relatedNonceGame, relatedNonceAttacker, schnorrROMScheme, fiatShamir, interp_norm,
+      pmf_norm, PMF.map, Function.Embedding.refl_apply]
+    refine PMF.bind_apply_le_on_support _ fun key _ =>
+      PMF.bind_apply_le_on_support _ fun r _ => ?_
     rw [run_oracle_of_lookup_eq_none (cache := []) rfl]
     simp only [PMF.bind_bind, PMF.pure_bind]
     refine PMF.bind_apply_le_on_support _ fun c₀ _ => ?_
@@ -177,26 +181,25 @@ theorem one_sub_inv_card_le_succProbability_relatedNonceGame (ι : C ↪ ZMod q)
     have hne' : ((m₀, r • g) == (m₁, (a * r + b) • g)) = false := by simp [hm]
     rw [run_oracle_of_lookup_eq_none (by simp [List.lookup, hne])]
     simp only [PMF.bind_bind, PMF.pure_bind]
-    have hsum : ∑' c₁ : C, PMF.uniformOfFintype C c₁ *
-        (if a * ι c₀ = ι c₁ then (1 : ℝ≥0∞) else 0) ≤ (Fintype.card C : ℝ≥0∞)⁻¹ := by
-      simpa only [PMF.bind_apply, PMF.pure_apply, true_eq_decide_iff] using
+    rw [PMF.bind_apply]
+    refine (tsum_le_tsum
+      (g := fun c₁ => PMF.uniformOfFintype C c₁ * if a * ι c₀ = ι c₁ then (1 : ℝ≥0∞) else 0)
+      fun c₁ => mul_le_mul_right ?_ _).trans ?_
+    · by_cases hc : a * ι c₀ = ι c₁
+      · rw [ite_eq_left hc]
+        exact PMF.coe_le_one _ _
+      · rw [ite_eq_right hc, run_oracle_of_lookup_eq_some (c := c₀) (by simp [List.lookup, hne']),
+          PMF.pure_bind, run_oracle_of_lookup_eq_some (c := c₁) (by simp [List.lookup]),
+          PMF.pure_bind, relatedNonceExtract_respond key.1 key.2 r a b hc]
+        simp
+    · simpa only [PMF.bind_apply, PMF.pure_apply, true_eq_decide_iff] using
         PMF.uniformOfFintype_bind_pure_apply_true_le (α := C)
           (E := fun c₁ => decide (a * ι c₀ = ι c₁)) fun x hx y hy =>
             ι.injective ((of_decide_eq_true hx).symm.trans (of_decide_eq_true hy))
-    rw [PMF.bind_apply]
-    refine le_trans (tsum_le_tsum fun c₁ => mul_le_mul_right ?_ _) hsum
-    by_cases hc : a * ι c₀ = ι c₁
-    · rw [ite_eq_left hc]
-      exact PMF.coe_le_one _ _
-    · rw [ite_eq_right hc, run_oracle_of_lookup_eq_some (c := c₀) (by simp [List.lookup, hne']),
-        PMF.pure_bind, run_oracle_of_lookup_eq_some (c := c₁) (by simp [List.lookup]),
-        PMF.pure_bind, relatedNonceExtract_respond key.1 key.2 r a b hc]
-      simp
-  have hf : Game.failProbability (relatedNonceGame ι g a b m₀ m₁) ≤
-      (Fintype.card C : ℝ≥0)⁻¹ := by
+  have hf : Game.failProbability (relatedNonceGame ι g a b m₀ m₁) ≤ (Fintype.card C : ℝ≥0)⁻¹ := by
     rw [Game.failProbability, ← ENNReal.toNNReal_coe ((Fintype.card C : ℝ≥0)⁻¹)]
-    refine ENNReal.toNNReal_mono ENNReal.coe_ne_top ?_
-    rwa [ENNReal.coe_inv (by simp), ENNReal.coe_natCast]
+    exact ENNReal.toNNReal_mono ENNReal.coe_ne_top
+      (by rwa [ENNReal.coe_inv (by simp), ENNReal.coe_natCast])
   rw [tsub_le_iff_right]
   calc (1 : ℝ≥0) = Game.succProbability (relatedNonceGame ι g a b m₀ m₁) +
         Game.failProbability (relatedNonceGame ι g a b m₀ m₁) :=

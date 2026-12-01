@@ -173,9 +173,7 @@ theorem evalPure_kilianCheckProg (h : List Bool → List Bool) (V : PCPVerifier 
   simp only [kilianCheckProg, OracleComp.evalPure_bind, OracleComp.evalPure_mapM,
     OracleComp.evalPure_pure, kilianCheck, List.all_map]
   congr 2
-  refine List.all_congr rfl ?_
-  rintro ⟨a, o⟩
-  simp [MerkleOpening.verify]
+  exact List.all_congr rfl fun ⟨a, o⟩ => by simp [MerkleOpening.verify]
 
 @[simp]
 theorem evalPure_kilianVerifyProg (h : List Bool → List Bool) (V : PCPVerifier α) (x : α)
@@ -185,9 +183,7 @@ theorem evalPure_kilianVerifyProg (h : List Bool → List Bool) (V : PCPVerifier
   simp only [kilianVerifyProg, OracleComp.evalPure_bind, OracleComp.evalPure_mapM,
     OracleComp.evalPure_pure, kilianVerify, List.all_map]
   congr 1
-  refine List.all_congr rfl ?_
-  rintro ⟨ρ, answers⟩
-  simp
+  exact List.all_congr rfl fun ⟨ρ, answers⟩ => by simp
 
 /-! #### Micali prover, verifier and perfect completeness -/
 
@@ -254,23 +250,26 @@ theorem evalPure_micaliVerify (hTree : List Bool → List Bool)
   simp [micaliVerify, micaliVerifyPure]
 
 /-- **Perfect completeness of Micali's construction (pure oracle form)**: for any deterministic
-Merkle oracle `hTree` and Fiat–Shamir oracle `hFS`, if `V.tableVerifier` accepts `(x, table)` and
-every challenge string returned by `hFS` on `(x, root)` has `V.coins x` bits, then
-`micaliVerifyPure` accepts the proof produced by `micaliProvePure`. -/
-theorem micaliVerifyPure_micaliProvePure_eq_true {hTree : List Bool → List Bool}
+Merkle oracle `hTree` whose digests all have one length and any Fiat–Shamir oracle `hFS`, if
+`V.tableVerifier` accepts `(x, table)` and every challenge string returned by `hFS` on
+`(x, root)` has `V.coins x` bits, then `micaliVerifyPure` accepts the proof produced by
+`micaliProvePure`. -/
+theorem micaliVerifyPure_micaliProvePure_eq_true {hTree : List Bool → List Bool} {ℓ : ℕ}
+    (hlen : ∀ y, (hTree y).length = ℓ)
     {hFS : α × List Bool → List (List Bool)} {V : PCPVerifier α} {x : α}
     {table : List Bool} (htable : V.tableVerifier (x, table) = true)
     (hρs : ∀ ρ ∈ hFS (x, kilianCommit (fun _ => hTree) V [] x table),
       ρ.length = V.coins x) :
     micaliVerifyPure hTree hFS V x (micaliProvePure hTree hFS V x table) = true := by
   simpa [micaliProvePure, micaliVerifyPure] using
-    kilianVerify_kilianRespond (H := fun _ => hTree) htable [] hρs
+    kilianVerify_kilianRespond (H := fun _ => hTree) htable [] hlen hρs
 
 /-- **Perfect completeness of Micali's construction (`OracleComp` simulation form)**: under any
-deterministic oracle `(hTree, hFS)` whose Fiat–Shamir challenges have length `V.coins x`, running
-`micaliProve` followed by `micaliVerify` returns `true` on every table accepted by
-`V.tableVerifier`. -/
-theorem micaliVerify_micaliProve_eq_true {hTree : List Bool → List Bool}
+deterministic oracle `(hTree, hFS)` whose Merkle digests all have one length and whose
+Fiat–Shamir challenges have length `V.coins x`, running `micaliProve` followed by `micaliVerify`
+returns `true` on every table accepted by `V.tableVerifier`. -/
+theorem micaliVerify_micaliProve_eq_true {hTree : List Bool → List Bool} {ℓ : ℕ}
+    (hlen : ∀ y, (hTree y).length = ℓ)
     {hFS : α × List Bool → List (List Bool)} {V : PCPVerifier α} {x : α}
     {table : List Bool} (htable : V.tableVerifier (x, table) = true)
     (hρs : ∀ ρ ∈ hFS (x, kilianCommit (fun _ => hTree) V [] x table),
@@ -278,7 +277,7 @@ theorem micaliVerify_micaliProve_eq_true {hTree : List Bool → List Bool}
     OracleComp.evalPure (micaliOracle hTree hFS) (do
       let proof ← micaliProve V x table
       micaliVerify V x proof) = true := by
-  simp [micaliVerifyPure_micaliProvePure_eq_true htable hρs]
+  simp [micaliVerifyPure_micaliProvePure_eq_true hlen htable hρs]
 
 /-! #### The Micali random-oracle experiment -/
 
@@ -312,15 +311,13 @@ the honest Micali ROM experiment accepts with probability `1`. -/
 theorem micaliHonestGame_eq_pure_true [DecidableEq α] (V : PCPVerifier α) {x : α}
     {table : List Bool} (htable : V.tableVerifier (x, table) = true) (σ m : ℕ) :
     micaliHonestGame V x table σ m = PMF.pure true := by
-  unfold micaliHonestGame
   refine OracleComp.map_fst_runWith_answer_eq_pure (micaliOracleDist V σ m)
     (micaliHonestProg V x table) true fun h hh => ?_
-  have hsplit : h = micaliOracle (fun msg => h (.inl msg))
-      (fun xrt => h (.inr xrt)) := by
-    ext q
-    cases q <;> rfl
+  have hsplit : h = micaliOracle (fun msg => h (.inl msg)) (fun xrt => h (.inr xrt)) :=
+    funext fun | .inl _ | .inr _ => rfl
   rw [hsplit]
-  refine micaliVerify_micaliProve_eq_true htable fun ρ hρ => ?_
+  refine micaliVerify_micaliProve_eq_true
+    (fun y => BitString.length_of_mem_support_uniformList (hh (.inl y))) htable fun ρ hρ => ?_
   have hmem := hh (.inr (x, kilianCommit (fun _ => fun msg => h (.inl msg)) V [] x table))
   simp only [micaliOracleDist, kilianChallenges, ProbComp.mem_support_replicate_iff] at hmem
   exact BitString.length_of_mem_support_uniformList (by simpa using hmem.2 ρ hρ)

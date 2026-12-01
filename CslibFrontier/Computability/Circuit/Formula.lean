@@ -558,7 +558,7 @@ variable (I cost) in
 /-- The least depth with costs `cost` of a formula computing `f` under `I`, or `⊤` if no formula
 computes `f`. -/
 noncomputable def minDepthWith (f : (Fin n → U) → U) : ℕ∞ :=
-  ⨅ F : {F : Formula σ n // F.Computes I f}, (F.1.depthWith cost : ℕ∞)
+  ⨅ F : {F : Formula σ n // F.Computes I f}, (F.val.depthWith cost : ℕ∞)
 
 /-- The least depth is at most the depth of every formula computing the function. -/
 theorem minDepthWith_le {F : Formula σ n} (hF : F.Computes I f) :
@@ -581,7 +581,7 @@ theorem exists_depthWith_eq_minDepthWith (h : ∃ F : Formula σ n, F.Computes I
     ∃ F : Formula σ n, F.Computes I f ∧ (F.depthWith cost : ℕ∞) = minDepthWith I cost f := by
   have : Nonempty {F : Formula σ n // F.Computes I f} := nonempty_subtype.2 h
   obtain ⟨⟨F, hF⟩, hmin⟩ := ENat.exists_eq_iInf
-    fun F : {F : Formula σ n // F.Computes I f} => (F.1.depthWith cost : ℕ∞)
+    fun F : {F : Formula σ n // F.Computes I f} => (F.val.depthWith cost : ℕ∞)
   exact ⟨F, hF, hmin⟩
 
 end MinDepthWith
@@ -681,6 +681,15 @@ def rename (f : Fin n → Fin m) (F : Formula σ n) : Formula σ m :=
   induction F with
   | input i => rfl
   | gate op args ih => simp only [rename, gate_bind, leafSize_gate] at ih ⊢; simp only [ih]
+
+/-- Renaming the inputs preserves the sum of arbitrary operation weights. -/
+@[simp] theorem cost_rename (weight : σ.Op → ℕ) (f : Fin n → Fin m) (F : Formula σ n) :
+    (F.rename f).cost weight = F.cost weight := by
+  induction F with
+  | input i => rfl
+  | gate op args ih =>
+    simp only [rename, gate_bind, cost_gate] at ih ⊢
+    simp only [ih]
 
 /-- Renaming the inputs by `f` and then by `g` renames them by `g ∘ f`. -/
 @[simp] theorem rename_rename {k : ℕ} (f : Fin n → Fin m) (g : Fin m → Fin k) (F : Formula σ n) :
@@ -787,3 +796,4 @@ theorem depth_toCircuit_le (F : Formula σ n) : F.toCircuit.depth ≤ F.depth :=
 end Formula
 
 end Cslib.Circuits
+

@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.StreamFold
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Comp
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.SelectTapes
 import CslibFrontier.Foundations.Data.Fin.Embedding
 import CslibFrontier.Foundations.Data.List.Flatten
 import Mathlib.Tactic.Linarith
@@ -397,11 +398,11 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum_after {α : Type u}
   -- the framed next state, and finalization from the framed final state
   obtain ⟨cfr, hfr⟩ := Internal.NormalForm.linear <|
     ComputableInDegree.of_frame (f := id) (encIn := encS)
-    (encMid := encFramed encS) fun _ => rfl
+    (encMid := encDelimited encS) fun _ => rfl
   -- vendored: crei's `comp` is `comp_linear` here, as cslib #1111 restates `comp`
   obtain ⟨cN, hN'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hnext
-  obtain ⟨cuf, huf⟩ := Internal.NormalForm.linear <| ComputableInDegree.of_unframe (f := id)
-    (encIn := encFramed encS) (encMid := encS) fun s => by simp
+  obtain ⟨cuf, huf⟩ := Internal.NormalForm.linear <| ComputableInDegree.of_undelimit (f := id)
+    (encIn := encDelimited encS) (encMid := encS) fun s => by simp
   -- vendored: crei's `comp` is `comp_linear` here, as cslib #1111 restates `comp`
   obtain ⟨cF, hF'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfinish huf
   obtain ⟨kE, SE, _, tmE, htmE⟩ := hemit
@@ -412,17 +413,14 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum_after {α : Type u}
   let V : Fin (M + 3) := ⟨M, by omega⟩
   let N : Fin (M + 3) := ⟨M + 1, by omega⟩
   let F : Fin (M + 3) := ⟨M + 2, by omega⟩
-  have hVN : V ≠ N := by simp [V, N, Fin.ext_iff]
-  have hVF : V ≠ F := by simp [V, F, Fin.ext_iff]
-  have hNF : N ≠ F := by simp [N, F, Fin.ext_iff]
+  have ⟨hVN, hVF, hNF⟩ : V ≠ N ∧ V ≠ F ∧ N ≠ F := by simp [V, N, F, Fin.ext_iff]
   obtain ⟨eI, heI⟩ := Fin.exists_embedding_eq (K := M + 3) (by omega) (Fin.last kI) V
-  obtain ⟨eE, heE⟩ := Fin.exists_embedding_eq (K := M + 3) (by omega)
-    (Fin.natAdd kE (0 : Fin 2)) V
-  obtain ⟨eN, heN, heN'⟩ := Fin.exists_embedding_eq₂ (K := M + 3) (by omega)
-    (i := Fin.natAdd (kN + 1) (0 : Fin 2)) (o := (Fin.last kN).castAdd 2)
-    (by simp [Fin.ext_iff]) hVN
-  obtain ⟨eF, heF⟩ := Fin.exists_embedding_eq (K := M + 3) (by omega)
-    (Fin.natAdd kF (0 : Fin 2)) V
+  obtain ⟨eE, hE⟩ := TransformsTapes.exists_extendTapes_self (K := M + 3)
+    (tmE.inputFromWord true) (by omega) V fun a => (htmE a).inputFromWord true
+  obtain ⟨eN, hN⟩ := TransformsTapes.exists_extendTapes_pair (K := M + 3)
+    (tmN.onWords true) (by simp [Fin.ext_iff]) (by omega) hVN fun a => (htmN a).onWords true
+  obtain ⟨eF, hF⟩ := TransformsTapes.exists_extendTapes_self (K := M + 3)
+    (tmF.inputFromWord true) (by omega) V fun a => (htmF a).inputFromWord true
   refine ⟨(40 * M + 200) * (cfr + cN + cuf + cF + M + 100), _, _, inferInstance,
     streamTM r (I eI) ((tmE.inputFromWord true).extendTapes eE)
       ((tmN.onWords true).extendTapes eN) ((tmF.inputFromWord true).extendTapes eF)
@@ -434,8 +432,6 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum_after {α : Type u}
   have hSj (j : ℕ) (hj : j ≤ n) : (encS (st j)).length ≤ L := hS x j hj
   have hI := hinit eI x
   rw [heI] at hI
-  have hE := fun p => (htmE p).inputFromWord_extendTapes true heE
-  have hN := fun p => (htmN p).onWords_extendTapes true heN heN'
   have hloop := transformsTapesAt_streamLoop_encoded_after r tok htok hread hVN hVF hNF (pre x)
     (init x) l next (fun p => encE (emit p)) hE hN
     (roundCost := fun j => (cfr + cN + 60) * roundCost x j)
@@ -445,12 +441,12 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum_after {α : Type u}
     have h := computesTidily_streamTM_after (r := r) hVN hVF hNF (encIn x) (pre x)
       (frame (encS (init x))) (frame (encS (st n)))
       (streamEmit next (fun p => encE (emit p)) (init x) l) (encF (finish (st n)))
-      hI hloop ((htmF (st n)).inputFromWord_extendTapes true heF)
+      hI hloop (hF (st n))
     rw [hg x]
     have hSn : (encS (st n)).length ≤ L := hSj n le_rfl
     set D := cfr + cN + cuf + cF + M + 100 with hD
     refine h.mono ?_ ?_
-    · simp only [id_eq, encFramed_apply, length_frame, st] at hSn ⊢
+    · simp only [id_eq, encDelimited_apply, length_frame, st] at hSn ⊢
       rw [← hl, ← hn, ← hLdef]
       clear_value D L
       have hD1 : 1 ≤ D := by omega
@@ -472,7 +468,7 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum_after {α : Type u}
       have z₂ := Nat.zero_le (D * ∑ j ∈ Finset.range n, roundCost x j)
       ring_nf at f₂ f₃ f₄ f₅ f₆ f₇ f₈ f₉ f₁₀ z₁ ⊢
       linarith
-    · simp only [id_eq, encFramed_apply, length_frame, st] at hSn ⊢
+    · simp only [id_eq, encDelimited_apply, length_frame, st] at hSn ⊢
       rw [← hl, ← hn, ← hLdef]
       have hpeak : sMax x + (cfr + cN + 10 * M + 40) * (L + 1) + 16 * L + 4 * (M + 3) + 26 ≤
           sMax x + (cfr + cN + 20 * M + 100) * (L + 1) := by nlinarith
@@ -512,7 +508,7 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum_after {α : Type u}
     have hm₁ := Nat.mul_le_mul_left cfr hsize
     have hm₂ := Nat.mul_le_mul_left cN hsize
     dsimp only [st, l] at hnext hm₁ hm₂ ⊢
-    simp only [Function.comp_apply, id_eq, encFramed_apply, hnext, length_frame]
+    simp only [Function.comp_apply, id_eq, encDelimited_apply, hnext, length_frame]
     linarith only [ht, hm₁, hm₂]
   · intro j hj
     have h₀ := hSj j hj.le
@@ -524,7 +520,7 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum_after {α : Type u}
     have hm₂ := Nat.mul_le_mul_left cN (Nat.add_le_add_right h₁ 1)
     dsimp only [st, l] at hnext hm₁ hm₂ h₀ h₁ ⊢
     simp only [← hLdef] at ha
-    simp only [Function.comp_apply, id_eq, encFramed_apply, hnext, length_frame,
+    simp only [Function.comp_apply, id_eq, encDelimited_apply, hnext, length_frame,
       encPair_apply, List.length_append]
     have : kE ≤ M := by omega
     have : kN ≤ M := by omega
@@ -580,7 +576,7 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum {α : Type u} {σ :
   -- the initial state is computed from the whole input and framed onto the selected tape
   obtain ⟨cfr, hfr⟩ := Internal.NormalForm.linear <|
     ComputableInDegree.of_frame (f := id) (encIn := encS)
-    (encMid := encFramed encS) fun _ => rfl
+    (encMid := encDelimited encS) fun _ => rfl
   -- vendored: crei's `comp` is `comp_linear` here, as cslib #1111 restates `comp`
   obtain ⟨cI, hI'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hinit
   obtain ⟨kI, SI, _, tmI, htmI⟩ := hI'
@@ -606,7 +602,7 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum {α : Type u} {σ :
     have h₂ := Nat.mul_le_mul_left cI h₀
     refine ((htmI x).outputToWord_onTape rfl).transformsTapesAt_eq.imp (fun _ _ _ h => h)
       (fun _ _ _ _ _ _ _ ⟨_, hp, hws, he⟩ => ⟨hp, by simpa using hws, he⟩) ?_ ?_ <;>
-    · simp only [Function.comp_apply, id_eq, encFramed_apply, length_frame, hC]
+    · simp only [Function.comp_apply, id_eq, encDelimited_apply, length_frame, hC]
       nlinarith
 
 -- upstream: vendored crei:crei/tidy-universal @7f7c0696 (unsubmitted)

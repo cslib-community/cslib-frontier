@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 
 /-!
 # Tabulating an oracle on a list of points
@@ -62,8 +63,7 @@ theorem interpret_tabulate {m : Type → Type*} [Monad m] [LawfulMonad m]
   induction ps with
   | nil => simp only [tabulate, OracleComp.interpret_pure, List.not_mem_nil, ite_false]; rfl
   | cons p ps ih =>
-    simp only [tabulate, OracleComp.interpret_bind, interpret_query, ih, pure_bind,
-      OracleComp.interpret_pure]
+    simp only [tabulate, interp_norm, ih, pure_bind]
     congr 1 with p' : 1
     by_cases h : p' = p
     · subst h
@@ -96,11 +96,10 @@ theorem isCostBounded_tabulate_eq {T : Type} [DecidableEq T] (f : Query → T) (
       (ih hps.2).bind fun table =>
         IsCostBounded.pure (Function.update table p a) 0).mono ?_
     by_cases h1 : f (q p) = t
-    · have h2 : ¬ ∃ p' ∈ ps, f (q p') = t := by
-        rintro ⟨p', hp', hp't⟩
-        exact hps.1 (hq (hp't.trans h1.symm) ▸ hp')
+    · have h2 : ¬∃ p' ∈ ps, f (q p') = t := fun ⟨p', hp', hp't⟩ =>
+        hps.1 (hq (hp't.trans h1.symm) ▸ hp')
       simp [h1, h2]
-    · by_cases h2 : ∃ p' ∈ ps, f (q p') = t <;> simp [h1, h2]
+    · simp [h1]
 
 /-- Uniform `1`-bound form of `isCostBounded_tabulate_eq`: when `ps` has no duplicates and
 `f ∘ q` is injective, at most one tabulated query has image `t` under `f` for every `t`. -/

@@ -29,6 +29,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinato
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OLoops
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -192,27 +193,21 @@ theorem decidableInExpTime (r : SizeSensitiveReduction encA encB μA μB)
   have hX : 1 ≤ X := Real.one_le_rpow (by norm_num) (by positivity)
   have hexp : (2 : ℝ) ^ (δ * μB (r.toFun a)) ≤ 2 ^ (δ * r.offset) * X := by
     rw [← Real.rpow_add (by norm_num)]
-    refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
-    have hm : (μB (r.toFun a) : ℝ) ≤ r.scale * μA a + r.offset := by
-      exact_mod_cast r.measure_le a
-    nlinarith
-  have hsum : P + (t (r.toFun a) : ℝ) ≤ K * (X * P ^ (e + 1)) :=
-    reduction_add_time_le (C := (2 : ℝ) ^ (δ * r.offset)) hP hX (by positivity)
-      (by dsimp only [P]; exact_mod_cast hl a) hexp (ht (r.toFun a))
+    have hm : (μB (r.toFun a) : ℝ) ≤ r.scale * μA a + r.offset := by exact_mod_cast r.measure_le a
+    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by nlinarith)
   push_cast
   rw [pow_mul]
-  exact hsum.trans (mul_le_mul_of_nonneg_right (Nat.le_ceil K) (by positivity))
+  exact (reduction_add_time_le (C := (2 : ℝ) ^ (δ * r.offset)) hP hX (by positivity)
+    ((Nat.cast_le.mpr (hl a)).trans_eq (by simp [P])) hexp (ht (r.toFun a))).trans
+    (mul_le_mul_of_nonneg_right (Nat.le_ceil K) (by positivity))
 
 /-- **Subexponential-time transfer along a size-sensitive reduction.** -/
 theorem decidableInSubexpTime (r : SizeSensitiveReduction encA encB μA μB)
     {A : Set α} {B : Set β} (hAB : ∀ a, a ∈ A ↔ r.toFun a ∈ B)
     (hB : DecidableInSubexpTime B encB μB) : DecidableInSubexpTime A encA μA := by
   intro ε hε
-  set δ : ℝ := ε / (r.scale + 1)
-  refine (r.decidableInExpTime hAB (by positivity : 0 ≤ δ) (hB δ (by positivity))).mono ?_
-  dsimp only [δ]
-  rw [mul_div_assoc', div_le_iff₀ (by positivity)]
-  nlinarith
+  refine (r.decidableInExpTime hAB (by positivity)
+    (hB (ε / (r.scale + 1)) (by positivity))).mono (natCast_mul_div_add_one_le hε.le r.scale)
 
 /-- **Independent time and live-workspace composition.** Composing `g` (`ComputableInO g encB encC
 Tg Sg`) with `r` bounds workspace by a polynomial in `|encA a|` plus `Sg (r.toFun a)` (never by
@@ -225,13 +220,8 @@ theorem exists_computableInO_comp (r : SizeSensitiveReduction encA encB μA μB)
       ComputableInO (g ∘ r.toFun) encA encC
         (fun a => ((encA a).length + 1) ^ d + Tg (r.toFun a)) S := by
   obtain ⟨d, _, hf⟩ := r.computableInPolyTime_toFun.exists_degree
-  have hcomp := hg.comp hf.inO
-  have hS : PolyBounded (fun a => (encA a).length)
-      (fun a => ((encA a).length + 1) ^ d + Sg (r.toFun a)) := by
-    have hpow : PolyBounded (fun a => (encA a).length)
-        (fun a => ((encA a).length + 1) ^ d) := by growth_poly
-    exact hpow.add (hSg.comp r.polyBounded_output_length)
-  exact ⟨d, _, hS, hcomp⟩
+  refine ⟨d, _, ?_, hg.comp hf.inO⟩
+  growth_poly [r.polyBounded_output_length]
 
 /-- Polynomial space transfers along any `SizeSensitiveReduction`. -/
 theorem computableInPolySpace_comp (r : SizeSensitiveReduction encA encB μA μB)
@@ -407,24 +397,14 @@ theorem foldl_add_eq {β : Type} (g : β → ℕ) (xs : List β) (acc : CappedNa
     (hacc : acc.total ≤ acc.cap) :
     xs.foldl (fun s b => s.add (g b)) acc =
       ⟨acc.cap, min acc.cap (acc.total + (xs.map g).sum)⟩ := by
-  induction xs generalizing acc with
-  | nil =>
-    ext
-    · rfl
-    · simp [Nat.min_eq_right hacc]
-  | cons b xs ih =>
-    simp only [List.foldl_cons, List.map_cons, List.sum_cons]
-    rw [ih (acc.add (g b)) (acc.add_total_le_cap (g b))]
-    ext
-    · rfl
-    · simp only [add_cap, add_total]
-      omega
+  simpa only [List.foldl_min_add_eq acc.cap g hacc] using
+    List.foldl_hom (CappedNatAcc.mk acc.cap) (g₁ := fun n b => min acc.cap (n + g b))
+      (g₂ := fun s b => s.add (g b)) (l := xs) (init := acc.total) (fun _ _ => rfl)
 
 /-- Folding `CappedNatAcc.add` from `init c` yields `min c ((xs.map g).sum)`. -/
 theorem foldl_add_init_total {β : Type} (g : β → ℕ) (xs : List β) (c : ℕ) :
     (xs.foldl (fun s b => s.add (g b)) (init c)).total = min c ((xs.map g).sum) := by
-  rw [foldl_add_eq g xs (init c) (Nat.zero_le c)]
-  simp
+  simp [foldl_add_eq g xs (init c) (Nat.zero_le c)]
 
 /-- When the true sum does not exceed `c`, the capped fold computes `(xs.map g).sum` exactly. -/
 theorem foldl_add_init_total_eq_sum {β : Type} (g : β → ℕ) (xs : List β) {c : ℕ}
@@ -437,11 +417,9 @@ length at most `3 * (k + 1) + 2`. -/
 theorem length_encCappedNatAcc_le_of_le_two_pow {acc : CappedNatAcc} {k : ℕ}
     (htot : acc.total ≤ acc.cap) (hcap : acc.cap ≤ 2 ^ k) :
     (encCappedNatAcc acc).length ≤ 3 * (k + 1) + 2 := by
-  have hpow : (encNat (2 ^ k)).length = k + 1 := by
-    rw [encNat_two_pow, List.length_append, List.length_replicate, List.length_singleton]
-  have hc : (encNat acc.cap).length ≤ k + 1 := hpow ▸ length_encNat_mono hcap
+  have hc : (encNat acc.cap).length ≤ k + 1 := length_encNat_two_pow k ▸ length_encNat_mono hcap
   have ht : (encNat acc.total).length ≤ k + 1 :=
-    hpow ▸ length_encNat_mono (htot.trans hcap)
+    length_encNat_two_pow k ▸ length_encNat_mono (htot.trans hcap)
   rw [encCappedNatAcc_apply]
   enc_len [encCappedNatAccFields]
 
@@ -449,40 +427,52 @@ open ComputableInPolyTime in
 @[fun_prop]
 theorem computableInPolyTime_init {α : Type} {encA : α ↪ List Bool} {c : α → ℕ}
     (hc : ComputableInPolyTime c encA encNat) :
-    ComputableInPolyTime (fun a => init (c a)) encA encCappedNatAcc := by
-  unfold init
-  fun_prop
+    ComputableInPolyTime (fun a => init (c a)) encA encCappedNatAcc :=
+  encCappedNatAcc_mk_polyTime hc (.const 0)
 
 open ComputableInPolyTime in
 @[fun_prop]
 theorem computableInPolyTime_add :
     ComputableInPolyTime (fun p : CappedNatAcc × ℕ => p.1.add p.2)
       (encPair encCappedNatAcc encNat) encCappedNatAcc := by
-  have hsum : ComputableInPolyTime (fun p : CappedNatAcc × ℕ => p.1.total + p.2)
-      (encPair encCappedNatAcc encNat) encNat :=
-    binary_add' (encCappedNatAcc_total_polyTime (fst encCappedNatAcc encNat))
-      (snd encCappedNatAcc encNat)
-  have hcap : ComputableInPolyTime (fun p : CappedNatAcc × ℕ => p.1.cap)
-      (encPair encCappedNatAcc encNat) encNat :=
-    encCappedNatAcc_cap_polyTime (fst encCappedNatAcc encNat)
-  have hle : ComputableInPolyTime (fun p : CappedNatAcc × ℕ => decide (p.1.cap ≤ p.1.total + p.2))
-      (encPair encCappedNatAcc encNat) encBool :=
-    binary_le' hcap hsum
-  have hmin : ComputableInPolyTime
-      (fun p : CappedNatAcc × ℕ => min p.1.cap (p.1.total + p.2))
-      (encPair encCappedNatAcc encNat) encNat :=
-    (ComputableInPolyTime.ite' hle hcap hsum).of_enc_eq fun p => by
-      by_cases h : p.1.cap ≤ p.1.total + p.2 <;> simp [h, Nat.min_def]
-  exact encCappedNatAcc_mk_polyTime hcap hmin
+  have hsum := binary_add' (encCappedNatAcc_total_polyTime (fst encCappedNatAcc encNat))
+    (snd encCappedNatAcc encNat)
+  have hcap := encCappedNatAcc_cap_polyTime (fst encCappedNatAcc encNat)
+  refine encCappedNatAcc_mk_polyTime hcap
+    ((ComputableInPolyTime.ite' (binary_le' hcap hsum) hcap hsum).of_enc_eq fun p => ?_)
+  by_cases h : p.1.cap ≤ p.1.total + p.2 <;> simp [h, Nat.min_def]
 
 end CappedNatAcc
+
+private theorem computableInO_cappedAcc_total {α : Type} {encA : α ↪ List Bool}
+    {res : α → CappedNatAcc} {countA T₀ S₀ B : α → ℕ}
+    (hres : ComputableInO res encA encCappedNatAcc T₀ S₀)
+    (hS₀ : PolyBounded (fun a => (encA a).length) S₀)
+    (hB_poly : PolyBounded (fun a => (encA a).length) B)
+    (hB : ∀ a, (encCappedNatAcc (res a)).length ≤ B a)
+    (hcount : ∀ a, (res a).total = countA a) :
+    ∃ dtot : ℕ, ∃ Space : α → ℕ,
+      PolyBounded (fun a => (encA a).length) Space ∧
+      ComputableInO countA encA encNat (fun a => T₀ a + (B a + 1) ^ dtot) Space ∧
+      ComputableInPolySpace countA encA encNat := by
+  obtain ⟨dtot, _, htot_pt⟩ := (encCappedNatAcc_total_polyTime
+    (ComputableInPolyTime.id' (encIn := encCappedNatAcc))).exists_degree
+  have hout_raw := (htot_pt.inO.comp hres).of_enc_eq (encC := encNat) (g := countA) fun a => by
+    simp only [Function.comp_apply, hcount a]
+  have hout : ComputableInO countA encA encNat
+      (fun a => T₀ a + (B a + 1) ^ dtot) (fun a => S₀ a + (B a + 1) ^ dtot) :=
+    hout_raw.mono_le
+      (fun a => Nat.add_le_add_left (Nat.pow_le_pow_left (Nat.add_le_add_right (hB a) 1) dtot) _)
+      (fun a => Nat.add_le_add_left (Nat.pow_le_pow_left (Nat.add_le_add_right (hB a) 1) dtot) _)
+  have hSpace : PolyBounded (fun a => (encA a).length) (fun a => S₀ a + (B a + 1) ^ dtot) := by
+    growth_poly
+  exact ⟨dtot, _, hSpace, hout,
+    ComputableInPolySpace.of_inSpace hSpace (ComputableInSpace.of_inO hout)⟩
 
 private theorem cast_listMax_le {β : Type} (f : β → ℕ) (xs : List β) {B : ℝ} (hB0 : 0 ≤ B)
     (hf : ∀ b ∈ xs, (f b : ℝ) ≤ B) : (listMax f xs : ℝ) ≤ B := by
   induction xs with
-  | nil =>
-    simp only [listMax, List.map_nil, List.foldr_nil, Nat.cast_zero]
-    exact hB0
+  | nil => simp [listMax, hB0]
   | cons b xs ih =>
     simp only [listMax, List.map_cons, List.foldr_cons, Nat.cast_max]
     exact max_le (hf b (List.mem_cons_self ..))
@@ -548,13 +538,12 @@ private theorem listMax_exp_le (r : DisjointBatchReduction encA encB μA μB)
   refine cast_listMax_le t (r.toBatch a).items (by positivity) fun b hb => ?_
   have hexp : (2 : ℝ) ^ (δ * μB b) ≤ 2 ^ (δ * r.offset) * 2 ^ ((r.scale * δ) * μA a) := by
     rw [← Real.rpow_add (by norm_num)]
-    refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
     have hm : (μB b : ℝ) ≤ r.scale * μA a + r.offset := by exact_mod_cast r.measure_mem_le a hb
-    nlinarith
-  have hblen : ((encB b).length : ℝ) ≤ (encList encB (r.toBatch a).items).length := by
-    exact_mod_cast length_le_encList_of_mem encB hb
+    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by nlinarith)
   have hpow : (((encB b).length : ℝ) + 1) ^ e ≤
-      (((encList encB (r.toBatch a).items).length : ℝ) + 1) ^ e := by gcongr
+      (((encList encB (r.toBatch a).items).length : ℝ) + 1) ^ e :=
+    pow_le_pow_left₀ (by positivity)
+      (add_le_add_left (Nat.cast_le.mpr (length_le_encList_of_mem encB hb)) 1) e
   have hmul := mul_le_mul_of_nonneg_left (mul_le_mul hexp hpow (by positivity) (by positivity))
     (Nat.cast_nonneg k : (0 : ℝ) ≤ k)
   linarith [ht b]
@@ -567,38 +556,131 @@ private theorem batch_exp_absorb_le {base itemsLen listLen perItem maxT Cp k e o
     (hmax : (maxT : ℝ) ≤ k * 2 ^ (δ * offset) * X * ((listLen : ℝ) + 1) ^ e + k) :
     ((base + (itemsLen + 1) * (perItem + maxT) : ℕ) : ℝ) ≤
       Cp * (1 + k * 2 ^ (δ * offset) + k) * (X * P) := by
-  have hl_e : ((listLen : ℝ) + 1) * ((listLen : ℝ) + 1) ^ e ≤ Cp * P := by
-    have h0 : (0 : ℝ) ≤ (base : ℝ) + ((listLen : ℝ) + 1) * (perItem : ℝ) := by positivity
-    linarith
-  have hl_1 : ((listLen : ℝ) + 1) ≤ Cp * P := by
-    have hge1 : (1 : ℝ) ≤ ((listLen : ℝ) + 1) ^ e :=
-      one_le_pow₀ (le_add_of_nonneg_left (Nat.cast_nonneg _))
-    nlinarith
-  have hit_len : ((itemsLen : ℝ) + 1) ≤ (listLen : ℝ) + 1 := by
-    exact_mod_cast Nat.add_le_add_right hitems 1
-  have hXP : P ≤ X * P := le_mul_of_one_le_left hP0 hX1
-  have hbase_le : (base : ℝ) + ((itemsLen : ℝ) + 1) * (perItem : ℝ) ≤ Cp * (X * P) := by
-    have h₁ : ((itemsLen : ℝ) + 1) * (perItem : ℝ) ≤
-        ((listLen : ℝ) + 1) * ((perItem : ℝ) + ((listLen : ℝ) + 1) ^ e) := by
-      have : (0 : ℝ) ≤ ((listLen : ℝ) + 1) ^ e := by positivity
-      exact mul_le_mul hit_len (by linarith) (by positivity) (by positivity)
-    have h₂ : (Cp : ℝ) * P ≤ Cp * (X * P) :=
-      mul_le_mul_of_nonneg_left hXP (Nat.cast_nonneg Cp)
-    linarith
-  have hmax_mul : ((itemsLen : ℝ) + 1) * (maxT : ℝ) ≤
-      Cp * (k * 2 ^ (δ * offset) + k) * (X * P) := by
-    have h₁ := mul_le_mul hit_len hmax (by positivity) (by positivity)
-    have h₂ := mul_le_mul_of_nonneg_left hl_e
-      (by positivity : (0 : ℝ) ≤ k * 2 ^ (δ * offset) * X)
-    have h₃ : ((listLen : ℝ) + 1) * k ≤ Cp * k * (X * P) := by
-      have hk := mul_le_mul_of_nonneg_right hl_1 (Nat.cast_nonneg k)
-      have hk' : Cp * P * (k : ℝ) ≤ Cp * (X * P) * k :=
-        mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hXP (Nat.cast_nonneg Cp))
-          (Nat.cast_nonneg k)
-      linarith
-    linarith
+  have h0 : (0 : ℝ) ≤ (base : ℝ) + ((listLen : ℝ) + 1) * (perItem : ℝ) := by positivity
+  have hl_e : ((listLen : ℝ) + 1) * ((listLen : ℝ) + 1) ^ e ≤ Cp * P := by linarith
+  have hl_1 : ((listLen : ℝ) + 1) ≤ Cp * P :=
+    (le_mul_of_one_le_right (by positivity)
+      (one_le_pow₀ (le_add_of_nonneg_left (Nat.cast_nonneg listLen)))).trans hl_e
+  have hit_len : ((itemsLen : ℝ) + 1) ≤ (listLen : ℝ) + 1 := mod_cast Nat.add_le_add_right hitems 1
+  have hXP : Cp * P ≤ Cp * (X * P) :=
+    mul_le_mul_of_nonneg_left (le_mul_of_one_le_left hP0 hX1) (Nat.cast_nonneg Cp)
+  have h₁ : ((itemsLen : ℝ) + 1) * (perItem : ℝ) ≤
+      ((listLen : ℝ) + 1) * ((perItem : ℝ) + ((listLen : ℝ) + 1) ^ e) :=
+    mul_le_mul hit_len (le_add_of_nonneg_right (by positivity)) (by positivity) (by positivity)
+  have h₂ := mul_le_mul hit_len hmax (by positivity) (by positivity)
+  have h₃ := mul_le_mul_of_nonneg_left hl_e (by positivity : (0 : ℝ) ≤ k * 2 ^ (δ * offset) * X)
+  have h₄ : ((listLen : ℝ) + 1) * k ≤ Cp * k * (X * P) :=
+    (mul_le_mul_of_nonneg_right (hl_1.trans hXP) (Nat.cast_nonneg k)).trans_eq
+      (mul_right_comm _ _ _)
   push_cast
   linarith
+
+private theorem batch_poly_exp_le (r : DisjointBatchReduction encA encB μA μB)
+    {base perItem : α → ℕ} {t : β → ℕ} {δ : ℝ} (hδ : 0 ≤ δ) {k e : ℕ}
+    (hbasePoly : PolyBounded (fun a => (encA a).length) base)
+    (hperPoly : PolyBounded (fun a => (encA a).length) perItem)
+    (ht : ∀ b, (t b : ℝ) ≤ k * (2 ^ (δ * μB b) * ((encB b).length + 1) ^ e) + k) :
+    ∃ C₀ E : ℕ, ∀ a,
+      ((base a + ((r.toBatch a).length + 1) *
+          (perItem a + listMax t (r.toBatch a).items) : ℕ) : ℝ) ≤
+        C₀ * (2 ^ ((r.scale * δ) * μA a) * (((encA a).length : ℝ) + 1) ^ E) := by
+  let listLen (a : α) : ℕ := (encList encB (r.toBatch a).items).length
+  have hpoly : PolyBounded (fun a => (encA a).length)
+      (fun a => base a + (listLen a + 1) * (perItem a + (listLen a + 1) ^ e)) := by
+    have hll : PolyBounded (fun a => (encA a).length) listLen := r.polyBounded_batch_length
+    growth_poly
+  obtain ⟨Cp, E, hCp⟩ := hpoly.exists_le
+  set K : ℝ := Cp * (1 + k * 2 ^ (δ * r.offset) + k)
+  refine ⟨⌈K⌉₊, E, fun a => ?_⟩
+  have hCp_a : (base a : ℝ) + ((listLen a : ℝ) + 1) *
+      ((perItem a : ℝ) + ((listLen a : ℝ) + 1) ^ e) ≤
+        Cp * (((encA a).length : ℝ) + 1) ^ E := by exact_mod_cast hCp a
+  have habs := batch_exp_absorb_le (by positivity)
+    (Real.one_le_rpow (by norm_num) (by positivity) : 1 ≤ (2 : ℝ) ^ ((r.scale * δ) * μA a))
+    (SizedListEncoding.length_le (encA := encB) (encL := encList encB) (r.toBatch a).items)
+    hCp_a (r.listMax_exp_le hδ ht a)
+  exact habs.trans (mul_le_mul_of_nonneg_right (Nat.le_ceil K) (by positivity))
+
+private theorem exists_computableInO_foldl_of_ansBound
+    (r : DisjointBatchReduction encA encB μA μB)
+    {init : α → δ} (hinit : ComputableInPolyTime init encA encD)
+    {combine : δ → γ → δ}
+    (hcombine : ComputableInPolyTime (fun p : δ × γ => combine p.1 p.2)
+      (encPair encD encG) encD)
+    {g : β → γ} {Tg Sg : β → ℕ} (hg : ComputableInO g encB encG Tg Sg)
+    {accBound ansMax sgMax : α → ℕ}
+    (haccPoly : PolyBounded (fun a => (encA a).length) accBound)
+    (hansPoly : PolyBounded (fun a => (encA a).length) ansMax)
+    (hacc : ∀ a, ∀ i ≤ (r.toBatch a).items.length,
+      (encD (((r.toBatch a).items.take i).foldl (fun s b => combine s (g b)) (init a))).length ≤
+        accBound a)
+    (hans : ∀ a, ∀ b ∈ (r.toBatch a).items, (encG (g b)).length ≤ ansMax a)
+    (hsg : ∀ a, ∀ b ∈ (r.toBatch a).items, Sg b ≤ sgMax a) :
+    ∃ c e : ℕ,
+      ComputableInO
+        (fun a => ((r.toBatch a).items).foldl (fun s b => combine s (g b)) (init a))
+        encA encD
+        (fun a => c * ((encA a).length + 1) ^ e +
+          ((r.toBatch a).length + 1) *
+            (c * ((encA a).length + 1) ^ e + listMax Tg (r.toBatch a).items))
+        (fun a => c * ((encA a).length + 1) ^ e + sgMax a) := by
+  have hlist_pt : ComputableInPolyTime (fun a => (r.toBatch a).items) encA (encList encB) :=
+    computableInPolyTime_instanceBatch_items r.computableInPolyTime_toBatch
+  obtain ⟨dl, _, hlist⟩ := hlist_pt.exists_degree
+  obtain ⟨di, _, hi⟩ := hinit.exists_degree
+  obtain ⟨dc, _, hc⟩ := hcombine.exists_degree
+  have hstep := hc.inO.comp ((ComputableInO.fst encD encB).prod
+    (hg.comp (ComputableInO.snd encD encB)))
+  let listLen (a : α) : ℕ := (encList encB (r.toBatch a).items).length
+  let pairBound (a : α) : ℕ := 2 * accBound a + listLen a + 1
+  let ansPairBound (a : α) : ℕ := 2 * accBound a + ansMax a + 1
+  let stepPoly (a : α) : ℕ := 2 * pairBound a + (ansPairBound a + 1) ^ dc
+  let R (a : α) : ℕ := stepPoly a + listMax Tg (r.toBatch a).items
+  let Q (a : α) : ℕ := stepPoly a + sgMax a
+  have hbase (a : α) {i : ℕ} (hi : i < (r.toBatch a).items.length) {F : β → ℕ} {fBound : ℕ}
+      (hf : F (r.toBatch a).items[i] ≤ fBound) :
+      (encPair encD encB
+          (((r.toBatch a).items.take i).foldl (fun s b => combine s (g b)) (init a),
+            (r.toBatch a).items[i])).length +
+        ((encPair encD encB
+            (((r.toBatch a).items.take i).foldl (fun s b => combine s (g b)) (init a),
+              (r.toBatch a).items[i])).length + F (r.toBatch a).items[i]) +
+        ((encPair encD encG
+          (((r.toBatch a).items.take i).foldl (fun s b => combine s (g b)) (init a),
+            g (r.toBatch a).items[i])).length + 1) ^ dc ≤
+        stepPoly a + fBound := by
+    have hblen : (encB (r.toBatch a).items[i]).length ≤ listLen a :=
+      length_le_encList_of_mem encB (List.getElem_mem hi)
+    have hacc_i := hacc a i hi.le
+    have hg_i := hans a _ (List.getElem_mem hi)
+    have hp : (encPair encD encB
+        (((r.toBatch a).items.take i).foldl (fun s b => combine s (g b)) (init a),
+          (r.toBatch a).items[i])).length ≤ pairBound a := by
+      enc_len [pairBound]
+    have hp_ans : (encPair encD encG
+        (((r.toBatch a).items.take i).foldl (fun s b => combine s (g b)) (init a),
+          g (r.toBatch a).items[i])).length ≤ ansPairBound a := by
+      enc_len [ansPairBound]
+    have hpow := Nat.pow_le_pow_left (Nat.add_le_add_right hp_ans 1) dc
+    dsimp only [stepPoly]
+    omega
+  have hfold := ComputableInO.foldl (encL := encList encB) hlist.inO hi.inO hstep
+    (R := R) (Q := Q) (B := accBound)
+    (fun a i hi => hbase a hi (le_listMax (List.getElem_mem hi)))
+    (fun a i hi => hbase a hi (hsg a _ (List.getElem_mem hi)))
+    hacc
+  have hlistPoly : PolyBounded (fun a => (encA a).length) listLen := r.polyBounded_batch_length
+  have hOverhead : PolyBounded (fun a => (encA a).length)
+      (fun a => ((encA a).length + 1) ^ dl + ((encA a).length + 1) ^ di +
+        stepPoly a + accBound a + listLen a) := by
+    growth_poly
+  obtain ⟨c, e, hce⟩ := hOverhead.exists_le
+  refine ⟨c, e, hfold.mono_le (fun a => ?_) (fun a => ?_)⟩
+  · have h₁ := hce a
+    dsimp only [InstanceBatch.length, R, listLen] at h₁ ⊢
+    exact Nat.add_le_add (by omega) (Nat.mul_le_mul_left _ (by omega))
+  · have h₁ := hce a
+    dsimp only [Q, listLen] at h₁ ⊢; omega
 
 /-- **Sequential left-fold resource transfer with bounded live workspace.**
 Evaluating `g : β → γ` sequentially across `(r.toBatch a).items` and folding answers via a
@@ -625,93 +707,19 @@ theorem exists_computableInO_foldl (r : DisjointBatchReduction encA encB μA μB
           ((r.toBatch a).length + 1) *
             (c * ((encA a).length + 1) ^ e + listMax Tg (r.toBatch a).items))
         S := by
-  have hlist_pt : ComputableInPolyTime (fun a => (r.toBatch a).items) encA (encList encB) :=
-    computableInPolyTime_instanceBatch_items r.computableInPolyTime_toBatch
-  obtain ⟨dl, _, hlist⟩ := hlist_pt.exists_degree
-  obtain ⟨di, _, hi⟩ := hinit.exists_degree
-  obtain ⟨dc, _, hc⟩ := hcombine.exists_degree
   obtain ⟨kg, hglen⟩ := hg.length_le
-  have hstep_raw := hc.inO.comp ((ComputableInO.fst encD encB).prod
-    (hg.comp (ComputableInO.snd encD encB)))
-  have hpair_gb (p : δ × β) :
-      ((encPair encD encG (p.1, g p.2)).length + 1) ^ dc ≤
-        (4 * (kg + 1)) ^ dc * ((encPair encD encB p).length + Sg p.2 + 1) ^ dc := by
-    rw [← mul_pow]
-    refine Nat.pow_le_pow_left ?_ dc
-    have hgl := hglen p.2
-    simp only [length_encPair]
-    nlinarith
-  have hstep : ComputableInO (fun p : δ × β => combine p.1 (g p.2))
-      (encPair encD encB) encD
-      (fun p => ((encPair encD encB p).length + Sg p.2 + 1) ^ dc +
-        (encPair encD encB p).length + Tg p.2)
-      (fun p => ((encPair encD encB p).length + Sg p.2 + 1) ^ dc +
-        (encPair encD encB p).length + Sg p.2) := by
-    refine hstep_raw.mono ((4 * (kg + 1)) ^ dc + 2) (fun p => ?_) (fun p => ?_) <;>
-    · simp only [Function.comp_apply]
-      have hp := hpair_gb p
-      have h1 : 1 ≤ (4 * (kg + 1)) ^ dc := Nat.one_le_pow _ _ (by positivity)
-      generalize (4 * (kg + 1)) ^ dc = F at hp h1 ⊢
-      generalize ((encPair encD encB p).length + Sg p.2 + 1) ^ dc = Q at hp ⊢
-      generalize ((encPair encD encG (p.1, g p.2)).length + 1) ^ dc = R at hp ⊢
-      generalize (encPair encD encB p).length = L
-      nlinarith
   obtain ⟨cs, ds, hSg_le⟩ := hSg.exists_le
-  let listLen (a : α) : ℕ := (encList encB (r.toBatch a).items).length
-  let sgMax (a : α) : ℕ := cs * (listLen a + 1) ^ ds
-  have hsg_mem (a : α) {b : β} (hb : b ∈ (r.toBatch a).items) : Sg b ≤ sgMax a := by
-    have hblen : (encB b).length ≤ listLen a := length_le_encList_of_mem encB hb
-    exact (hSg_le b).trans (Nat.mul_le_mul_left cs
-      (Nat.pow_le_pow_left (Nat.add_le_add_right hblen 1) ds))
-  let pairBound (a : α) : ℕ := 2 * accBound a + listLen a + 1
-  let Q (a : α) : ℕ := (pairBound a + sgMax a + 1) ^ dc + pairBound a + sgMax a
-  let R (a : α) : ℕ := (pairBound a + sgMax a + 1) ^ dc + pairBound a +
-    listMax Tg (r.toBatch a).items
-  have hfold := ComputableInO.foldl (encL := encList encB) hlist.inO hi.inO hstep
-    (R := R) (Q := Q) (B := accBound)
-    (fun a i hi => by
-      have hmem := List.getElem_mem hi
-      have hblen : (encB (r.toBatch a).items[i]).length ≤ listLen a :=
-        length_le_encList_of_mem encB hmem
-      have hacc_i := hacc a i hi.le
-      have hp : (encPair encD encB
-          (((r.toBatch a).items.take i).foldl (fun s b => combine s (g b)) (init a),
-            (r.toBatch a).items[i])).length ≤ pairBound a := by
-        enc_len [pairBound]
-      have hsg := hsg_mem a hmem
-      have htg := le_listMax (f := Tg) hmem
-      have hpow := Nat.pow_le_pow_left (Nat.add_le_add_right (Nat.add_le_add hp hsg) 1) dc
-      dsimp only [R]
-      omega)
-    (fun a i hi => by
-      have hmem := List.getElem_mem hi
-      have hblen : (encB (r.toBatch a).items[i]).length ≤ listLen a :=
-        length_le_encList_of_mem encB hmem
-      have hacc_i := hacc a i hi.le
-      have hp : (encPair encD encB
-          (((r.toBatch a).items.take i).foldl (fun s b => combine s (g b)) (init a),
-            (r.toBatch a).items[i])).length ≤ pairBound a := by
-        enc_len [pairBound]
-      have hsg := hsg_mem a hmem
-      have hpow := Nat.pow_le_pow_left (Nat.add_le_add_right (Nat.add_le_add hp hsg) 1) dc
-      dsimp only [Q]
-      omega)
-    (fun a i hi => hacc a i hi)
-  have hlistPoly : PolyBounded (fun a => (encA a).length) listLen := r.polyBounded_batch_length
-  have hOverhead : PolyBounded (fun a => (encA a).length)
-      (fun a => ((encA a).length + 1) ^ dl + ((encA a).length + 1) ^ di +
-        (pairBound a + sgMax a + 1) ^ dc + pairBound a + sgMax a + accBound a + listLen a) := by
-    dsimp only [pairBound, sgMax]
-    growth_poly
-  obtain ⟨c, e, hce⟩ := hOverhead.exists_le
-  refine ⟨c, e, fun a => c * ((encA a).length + 1) ^ e, by growth_poly, ?_⟩
-  refine hfold.mono_le (fun a => ?_) (fun a => ?_)
-  · have h₁ := hce a
-    dsimp only [InstanceBatch.length, R, listLen] at h₁ ⊢
-    exact Nat.add_le_add (by omega) (Nat.mul_le_mul_left _ (by omega))
-  · have h₁ := hce a
-    dsimp only [Q, listLen] at h₁ ⊢
-    omega
+  let sgMax (a : α) : ℕ := cs * ((encList encB (r.toBatch a).items).length + 1) ^ ds
+  have hsg_mem (a : α) (b : β) (hb : b ∈ (r.toBatch a).items) : Sg b ≤ sgMax a :=
+    (hSg_le b).trans (Nat.mul_le_mul_left cs
+      (Nat.pow_le_pow_left (Nat.add_le_add_right (length_le_encList_of_mem encB hb) 1) ds))
+  have hansPoly : PolyBounded (fun a => (encA a).length) (fun a => kg * (sgMax a + 1)) := by
+    growth_poly [r.polyBounded_batch_length]
+  obtain ⟨c, e, hfold⟩ := r.exists_computableInO_foldl_of_ansBound hinit hcombine hg haccPoly
+    hansPoly hacc (fun a b hb => (hglen b).trans
+      (Nat.mul_le_mul_left kg (Nat.add_le_add_right (hsg_mem a b hb) 1))) hsg_mem
+  refine ⟨c, e, _, ?_, hfold⟩
+  growth_poly [r.polyBounded_batch_length]
 
 /-- **Exponential-time OR transfer over a summed-measure disjoint-instance batch.**
 If `a ∈ A ↔ ∃ b ∈ (r.toBatch a).items, b ∈ B`, then a decider for `B` within time
@@ -723,89 +731,28 @@ theorem decidableInExpTime_or (r : DisjointBatchReduction encA encB μA μB)
     DecidableInExpTime A encA μA (r.scale * δ) := by
   obtain ⟨e, h⟩ := hB
   obtain ⟨g, t, k, hg, hgB, ht⟩ := h.exists_computableInO
-  have hlist_pt : ComputableInPolyTime (fun a => (r.toBatch a).items) encA (encList encB) :=
-    computableInPolyTime_instanceBatch_items r.computableInPolyTime_toBatch
-  obtain ⟨dl, _, hlist⟩ := hlist_pt.exists_degree
-  obtain ⟨do', _, hor⟩ := ComputableInPolyTime.bool_or.exists_degree
-  have hstep_raw := hor.inO.comp ((ComputableInO.fst encBool encB).prod
-    (hg.comp (ComputableInO.snd encBool encB)))
-  have h4 (p : Bool × Bool) : (encPair encBool encBool p).length = 4 := by simp
-  have hstep : ComputableInO (fun p : Bool × β => p.1 || g p.2) (encPair encBool encB) encBool
-      (fun p => (encPair encBool encB p).length + t p.2)
-      (fun p => (encPair encBool encB p).length + t p.2) := by
-    refine hstep_raw.mono (5 ^ do' + 3) (fun p => ?_) (fun p => ?_) <;>
-    · simp only [Function.comp_apply, h4]
-      have hF : 1 ≤ (4 + 1) ^ do' := Nat.one_le_pow _ _ (by norm_num)
-      generalize (4 + 1) ^ do' = F at hF ⊢
-      generalize (encPair encBool encB p).length = L
-      generalize t p.2 = T
-      nlinarith
-  let listLen (a : α) : ℕ := (encList encB (r.toBatch a).items).length
-  let R (a : α) : ℕ := 3 + listLen a + listMax t (r.toBatch a).items
-  have hfold := ComputableInO.foldl (encL := encList encB) (step := fun s b => s || g b)
-    hlist.inO (.const false) hstep
-    (R := R) (Q := R) (B := fun _ => 1)
-    (fun a i hi => by
-      have hmem := List.getElem_mem hi
-      have hblen : (encB (r.toBatch a).items[i]).length ≤ listLen a :=
-        length_le_encList_of_mem encB hmem
-      have htg := le_listMax (f := t) hmem
-      dsimp only [R]
-      enc_len [List.length_singleton])
-    (fun a i hi => by
-      have hmem := List.getElem_mem hi
-      have hblen : (encB (r.toBatch a).items[i]).length ≤ listLen a :=
-        length_le_encList_of_mem encB hmem
-      have htg := le_listMax (f := t) hmem
-      dsimp only [R]
-      enc_len [List.length_singleton])
-    (fun _ _ _ => by simp)
+  obtain ⟨c, ef, hfold⟩ := r.exists_computableInO_foldl_of_ansBound (.const false)
+    ComputableInPolyTime.bool_or hg (PolyBounded.const 1) (PolyBounded.const 1)
+    (fun _ _ _ => by simp) (fun _ _ _ => by simp) (fun _ _ hb => le_listMax hb)
   have hfold_eq (xs : List β) (acc : Bool) :
       xs.foldl (fun s b => s || g b) acc = (acc || xs.any g) := by
     induction xs generalizing acc with
     | nil => simp
     | cons b xs ih => rw [List.foldl_cons, ih, List.any_cons, Bool.or_assoc]
-  have hpoly : PolyBounded (fun a => (encA a).length)
-      (fun a => ((encA a).length + 1) ^ dl + (encA a).length +
-        (listLen a + 1) * (4 + 2 * listLen a + (listLen a + 1) ^ e)) := by
-    have hll : PolyBounded (fun a => (encA a).length) listLen := r.polyBounded_batch_length
-    growth_poly
-  obtain ⟨Cp, E, hCp⟩ := hpoly.exists_le
-  set K : ℝ := Cp * (1 + k * 2 ^ (δ * r.offset) + k)
-  refine DecidableInExpTime.of_computableInO hfold
-    (fun a => by
-      rw [hAB a, hfold_eq, Bool.false_or, List.any_eq_true]
-      exact ⟨fun ⟨b, hb, hB'⟩ => ⟨b, hb, (hgB b).mp hB'⟩,
-        fun ⟨b, hb, hg'⟩ => ⟨b, hb, (hgB b).mpr hg'⟩⟩)
-    ⌈K⌉₊ E fun a => ?_
-  set P : ℝ := (((encA a).length : ℝ) + 1) ^ E
-  set X : ℝ := 2 ^ ((r.scale * δ) * μA a)
-  have hCp_a : ((((encA a).length + 1) ^ dl + (encA a).length : ℕ) : ℝ) +
-      ((listLen a : ℝ) + 1) * ((4 + 2 * listLen a : ℕ) + ((listLen a : ℝ) + 1) ^ e) ≤ Cp * P := by
-    dsimp only [P]
-    exact_mod_cast hCp a
-  have habs := batch_exp_absorb_le (by positivity)
-    (Real.one_le_rpow (by norm_num) (by positivity) : 1 ≤ X)
-    (SizedListEncoding.length_le (encA := encB) (encL := encList encB) (r.toBatch a).items)
-    hCp_a (r.listMax_exp_le hδ ht a)
-  have htotal : (((((encA a).length + 1) ^ dl + (encA a).length +
-      ((r.toBatch a).items.length + 1) * (R a + 1 + listLen a) : ℕ) : ℝ)) ≤ K * (X * P) := by
-    have heq : R a + 1 + listLen a =
-        (4 + 2 * listLen a) + listMax t (r.toBatch a).items := by dsimp only [R]; omega
-    rw [heq]
-    exact habs
-  exact htotal.trans (mul_le_mul_of_nonneg_right (Nat.le_ceil K) (by positivity))
+  obtain ⟨C₀, E, hT⟩ := r.batch_poly_exp_le hδ
+    (base := fun a => c * ((encA a).length + 1) ^ ef)
+    (perItem := fun a => c * ((encA a).length + 1) ^ ef)
+    (by growth_poly) (by growth_poly) ht
+  exact DecidableInExpTime.of_computableInO hfold
+    (fun a => by simp only [hAB a, hfold_eq, Bool.false_or, List.any_eq_true, ← hgB]) C₀ E hT
 
 /-- **Subexponential-time OR transfer over a summed-measure disjoint-instance batch.** -/
 theorem decidableInSubexpTime_or (r : DisjointBatchReduction encA encB μA μB)
     {A : Set α} {B : Set β} (hAB : ∀ a, a ∈ A ↔ ∃ b ∈ (r.toBatch a).items, b ∈ B)
     (hB : DecidableInSubexpTime B encB μB) : DecidableInSubexpTime A encA μA := by
   intro ε hε
-  set δ : ℝ := ε / (r.scale + 1)
-  refine (r.decidableInExpTime_or hAB (by positivity : 0 ≤ δ) (hB δ (by positivity))).mono ?_
-  dsimp only [δ]
-  rw [mul_div_assoc', div_le_iff₀ (by positivity)]
-  nlinarith
+  refine (r.decidableInExpTime_or hAB (by positivity)
+    (hB (ε / (r.scale + 1)) (by positivity))).mono (natCast_mul_div_add_one_le hε.le r.scale)
 
 /-- **Capped summed-counting transfer with polynomial live workspace.**
 When `countA a = ((r.toBatch a).items.map countB).sum ≤ 2 ^ capBits a` with `capBits` computable
@@ -833,8 +780,6 @@ theorem exists_computableInO_cappedSum (r : DisjointBatchReduction encA encB μA
   have hinit : ComputableInPolyTime (fun a => CappedNatAcc.init (2 ^ capBits a))
       encA encCappedNatAcc :=
     CappedNatAcc.computableInPolyTime_init hcapPow
-  have hcapPoly : PolyBounded (fun a => (encA a).length) capBits := by
-    simpa only [encUnary_apply, List.length_replicate] using hcap.polyBounded_length
   have haccPoly : PolyBounded (fun a => (encA a).length)
       (fun a => 3 * (capBits a + 1) + 2) := by growth_poly
   have haccBound (a : α) (i : ℕ) (_ : i ≤ (r.toBatch a).items.length) :
@@ -845,70 +790,17 @@ theorem exists_computableInO_cappedSum (r : DisjointBatchReduction encA encB μA
     exact CappedNatAcc.length_encCappedNatAcc_le_of_le_two_pow (Nat.min_le_left _ _) le_rfl
   obtain ⟨cf, ef, S₀, hS₀, hfold⟩ := r.exists_computableInO_foldl hinit
     CappedNatAcc.computableInPolyTime_add hg hSg haccPoly haccBound
-  obtain ⟨dtot, _, htot_pt⟩ := (encCappedNatAcc_total_polyTime
-    (ComputableInPolyTime.id' (encIn := encCappedNatAcc))).exists_degree
-  have hout := (htot_pt.inO.comp hfold).of_enc_eq (g := countA) fun a => by
-    simp only [Function.comp_apply]
-    rw [CappedNatAcc.foldl_add_init_total_eq_sum countB (r.toBatch a).items
-      (by rw [← hsum a]; exact hle a), ← hsum a]
-  set listLen : α → ℕ := fun a => (encList encB (r.toBatch a).items).length
-  have hpoly : PolyBounded (fun a => (encA a).length)
-      (fun a => (3 * (capBits a + 1) + 3) ^ dtot + cf * ((encA a).length + 1) ^ ef +
-        (listLen a + 1) * (cf * ((encA a).length + 1) ^ ef + (listLen a + 1) ^ e)) := by
-    have hll : PolyBounded (fun a => (encA a).length) listLen := r.polyBounded_batch_length
-    growth_poly
-  obtain ⟨Cp, E, hCp⟩ := hpoly.exists_le
-  have hacc_fin (a : α) :
-      (encCappedNatAcc (((r.toBatch a).items).foldl
-        (fun s b => s.add (countB b)) (CappedNatAcc.init (2 ^ capBits a)))).length ≤
-        3 * (capBits a + 1) + 2 := by
-    have ha := haccBound a (r.toBatch a).items.length le_rfl
-    rwa [List.take_length] at ha
-  have hS_upper : PolyBounded (fun a => (encA a).length)
-      (fun a => S₀ a + (3 * (capBits a + 1) + 3) ^ dtot) := by growth_poly
-  have hS_full : PolyBounded (fun a => (encA a).length)
-      (fun a => S₀ a +
-        ((encCappedNatAcc (((r.toBatch a).items).foldl
-          (fun s b => s.add (countB b)) (CappedNatAcc.init (2 ^ capBits a)))).length + 1) ^ dtot) :=
-    hS_upper.mono fun a => by
-      have ha := hacc_fin a
-      exact Nat.add_le_add_left (Nat.pow_le_pow_left (by omega) dtot) (S₀ a)
-  have hps : ComputableInPolySpace countA encA encNat :=
-    ComputableInPolySpace.of_inSpace hS_full (ComputableInSpace.of_inO hout)
-  set K : ℝ := Cp * (1 + k * 2 ^ (δ * r.offset) + k)
-  refine ⟨_, _, ⌈K⌉₊, E, hS_full, hout, hps, fun a => ?_⟩
-  set P : ℝ := (((encA a).length : ℝ) + 1) ^ E
-  set X : ℝ := 2 ^ ((r.scale * δ) * μA a)
-  have hCp_nat : ((((3 * (capBits a + 1) + 3) ^ dtot + cf * ((encA a).length + 1) ^ ef : ℕ) : ℝ)) +
-      ((listLen a : ℝ) + 1) *
-        ((cf * ((encA a).length + 1) ^ ef : ℕ) + ((listLen a : ℝ) + 1) ^ e) ≤ Cp * P := by
-    dsimp only [P]
-    exact_mod_cast hCp a
-  have habs := batch_exp_absorb_le (by positivity)
-    (Real.one_le_rpow (by norm_num) (by positivity) : 1 ≤ X)
-    (SizedListEncoding.length_le (encA := encB) (encL := encList encB) (r.toBatch a).items)
-    hCp_nat (r.listMax_exp_le hδ hTg a)
-  have hpost_le : ((encCappedNatAcc (((r.toBatch a).items).foldl
-      (fun s b => s.add (countB b)) (CappedNatAcc.init (2 ^ capBits a)))).length + 1) ^ dtot ≤
-      (3 * (capBits a + 1) + 3) ^ dtot :=
-    Nat.pow_le_pow_left (Nat.add_le_add_right (hacc_fin a) 1) dtot
-  have hnat_le : cf * ((encA a).length + 1) ^ ef +
-      ((r.toBatch a).length + 1) *
-        (cf * ((encA a).length + 1) ^ ef + listMax Tg (r.toBatch a).items) +
-      ((encCappedNatAcc (((r.toBatch a).items).foldl
-        (fun s b => s.add (countB b)) (CappedNatAcc.init (2 ^ capBits a)))).length + 1) ^ dtot ≤
-      ((3 * (capBits a + 1) + 3) ^ dtot + cf * ((encA a).length + 1) ^ ef) +
-        ((r.toBatch a).length + 1) *
-          (cf * ((encA a).length + 1) ^ ef + listMax Tg (r.toBatch a).items) := by omega
-  have htotal : ((cf * ((encA a).length + 1) ^ ef +
-      ((r.toBatch a).length + 1) *
-        (cf * ((encA a).length + 1) ^ ef + listMax Tg (r.toBatch a).items) +
-      ((encCappedNatAcc (((r.toBatch a).items).foldl
-        (fun s b => s.add (countB b)) (CappedNatAcc.init (2 ^ capBits a)))).length + 1) ^ dtot :
-        ℕ) : ℝ) ≤ K * (X * P) :=
-    (Nat.cast_le.mpr hnat_le).trans habs
-  exact (htotal.trans (mul_le_mul_of_nonneg_right (Nat.le_ceil K) (by positivity))).trans
-    (le_add_of_nonneg_right (Nat.cast_nonneg _))
+  obtain ⟨dtot, Space, hSpacePoly, hout, hps⟩ := computableInO_cappedAcc_total hfold hS₀ haccPoly
+    (fun a => List.take_length (l := (r.toBatch a).items) ▸ haccBound a _ le_rfl)
+    (fun a => (CappedNatAcc.foldl_add_init_total_eq_sum countB _ (hsum a ▸ hle a)).trans
+      (hsum a).symm)
+  obtain ⟨C₀, E, hT⟩ := r.batch_poly_exp_le hδ
+    (base := fun a => cf * ((encA a).length + 1) ^ ef + (3 * (capBits a + 1) + 2 + 1) ^ dtot)
+    (perItem := fun a => cf * ((encA a).length + 1) ^ ef)
+    (by growth_poly) (by growth_poly) hTg
+  refine ⟨_, Space, C₀, E, hSpacePoly, hout, hps, fun a => ?_⟩
+  rw [Nat.add_right_comm]
+  exact (hT a).trans (le_add_of_nonneg_right (Nat.cast_nonneg _))
 
 end DisjointBatchReduction
 
@@ -1203,55 +1095,18 @@ theorem exists_computableInO_step (S : StackAccumulationSpec encA encK encS encB
               (encG (g (S.leafInstance (S.topNode st)))).length + 1) ^ d
         else 0) := by
   let encSt := encStackSearchState encK encS encD
-  have hstk : ComputableInPolyTime (fun st : StackSearchState κ σ δ => st.stack)
-      encSt (encList encS) :=
-    computableInPolyTime_stackSearchState_stack .id'
-  have hctx : ComputableInPolyTime (fun st : StackSearchState κ σ δ => st.ctx) encSt encK :=
-    computableInPolyTime_stackSearchState_ctx .id'
-  have hacc : ComputableInPolyTime (fun st : StackSearchState κ σ δ => st.acc) encSt encD :=
-    computableInPolyTime_stackSearchState_acc .id'
-  have hdone : ComputableInPolyTime (fun st : StackSearchState κ σ δ => st.stack.isEmpty)
-      encSt encBool :=
-    (listIsEmpty (encA := encS) (encL := encList encS)).comp hstk
-  have hhead : ComputableInPolyTime
-      (fun st : StackSearchState κ σ δ => st.stack.headD S.defaultNode) encSt encS :=
-    (headD S.defaultNode).comp hstk
-  have htail : ComputableInPolyTime (fun st : StackSearchState κ σ δ => st.stack.tail)
-      encSt (encList encS) :=
-    (tail (encA := encS) (encL := encList encS)).comp hstk
+  have := S.computableInPolyTime_isLeaf
+  have := S.computableInPolyTime_leafInstance
+  have := S.computableInPolyTime_expand
+  have := S.computableInPolyTime_combine
   have htopNode : ComputableInPolyTime S.topNode encSt (encStackNodeInput encK encS) :=
-    computableInPolyTime_stackNodeInput_mk hctx hhead
-  have hleaf : ComputableInPolyTime (fun st => S.isLeaf (S.topNode st)) encSt encBool :=
-    S.computableInPolyTime_isLeaf.comp htopNode
-  have htop : ComputableInPolyTime (fun st => S.leafInstance (S.topNode st)) encSt encB :=
-    S.computableInPolyTime_leafInstance.comp htopNode
-  have hexpList : ComputableInPolyTime
-      (fun st : StackSearchState κ σ δ => S.expand (S.topNode st) ++ st.stack.tail)
-      encSt (encList encS) :=
-    listAppend' (S.computableInPolyTime_expand.comp htopNode) htail
-  have hexpand : ComputableInPolyTime
-      (fun st : StackSearchState κ σ δ =>
-        StackSearchState.mk st.ctx (S.expand (S.topNode st) ++ st.stack.tail) st.acc)
-      encSt encSt :=
-    computableInPolyTime_stackSearchState_mk hctx hexpList hacc
-  have hpSt : ComputableInPolyTime (fun p : StackSearchState κ σ δ × γ => p.1)
-      (encPair encSt encG) encSt := fst encSt encG
-  have hpG : ComputableInPolyTime (fun p : StackSearchState κ σ δ × γ => p.2)
-      (encPair encSt encG) encG := snd encSt encG
-  have hcombIn : ComputableInPolyTime
-      (fun p : StackSearchState κ σ δ × γ => StackCombineInput.mk p.1.ctx p.1.acc p.2)
-      (encPair encSt encG) (encStackCombineInput encK encD encG) :=
-    computableInPolyTime_stackCombineInput_mk
-      (computableInPolyTime_stackSearchState_ctx hpSt)
-      (computableInPolyTime_stackSearchState_acc hpSt) hpG
-  have hrecord : ComputableInPolyTime
-      (fun p : StackSearchState κ σ δ × γ =>
-        StackSearchState.mk p.1.ctx p.1.stack.tail (S.combine ⟨p.1.ctx, p.1.acc, p.2⟩))
-      (encPair encSt encG) encSt :=
-    computableInPolyTime_stackSearchState_mk
-      (computableInPolyTime_stackSearchState_ctx hpSt)
-      (htail.comp hpSt) (S.computableInPolyTime_combine.comp hcombIn)
-  obtain ⟨d, h⟩ := exists_computableInO_searchStep hdone hleaf htop hexpand hrecord hg
+    computableInPolyTime_stackNodeInput_mk (by fun_prop) (by fun_prop)
+  obtain ⟨d, h⟩ := exists_computableInO_searchStep (encS := encSt)
+    (done := fun st => st.stack.isEmpty) (isLeaf := fun st => S.isLeaf (S.topNode st))
+    (top := fun st => S.leafInstance (S.topNode st))
+    (expand := fun st => ⟨st.ctx, S.expand (S.topNode st) ++ st.stack.tail, st.acc⟩)
+    (record := fun p => ⟨p.1.ctx, p.1.stack.tail, S.combine ⟨p.1.ctx, p.1.acc, p.2⟩⟩)
+    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) hg
   exact ⟨d, h.of_enc_eq fun _ => rfl⟩
 
 private theorem topNode_encLength_le (S : StackAccumulationSpec encA encK encS encB encG encD)
@@ -1289,42 +1144,28 @@ private theorem stack_exp_absorb {A_ov B_ov R_cnt leafMax Cp : ℝ} {K₀ K₁ M
   have hP1 : 1 ≤ P := one_le_pow₀ (le_add_of_nonneg_left (Nat.cast_nonneg _))
   have hX1 : 1 ≤ X := Real.one_le_rpow (by norm_num) (by positivity)
   have hY1 : 1 ≤ Y := Real.one_le_rpow (by norm_num) (by positivity)
+  have hexp : (2 : ℝ) ^ (δ * ((scale * μ + offset : ℕ) : ℝ)) = 2 ^ (δ * offset) * Y := by
+    rw [← Real.rpow_add (by norm_num)]
+    exact congrArg (2 ^ ·) (by push_cast; ring)
+  have hmul : k * 2 ^ (δ * offset) * Y * ((leafLen : ℝ) + 1) ^ e ≤
+      k * 2 ^ (δ * offset) * Cp * Y * P :=
+    (mul_le_mul_of_nonneg_left hll (by positivity)).trans_eq (by ring)
   have hleaf' : leafMax ≤ k * 2 ^ (δ * offset) * Cp * Y * P + (k + 1) := by
-    have hexp : (2 : ℝ) ^ (δ * ((scale * μ + offset : ℕ) : ℝ)) = 2 ^ (δ * offset) * Y := by
-      dsimp only [Y]
-      rw [← Real.rpow_add (by norm_num)]
-      congr 1
-      push_cast
-      ring
-    have hmul := mul_le_mul_of_nonneg_left hll
-      (show (0 : ℝ) ≤ k * ((2 : ℝ) ^ (δ * offset) * Y) from
-        mul_nonneg (Nat.cast_nonneg k) (mul_nonneg (Real.rpow_nonneg (by norm_num) _)
-          (by positivity)))
-    rw [hexp] at hleaf
-    have heq1 : (k : ℝ) * ((2 : ℝ) ^ (δ * offset) * Y * ((leafLen : ℝ) + 1) ^ e) =
-        k * ((2 : ℝ) ^ (δ * offset) * Y) * ((leafLen : ℝ) + 1) ^ e := by ring
-    have heq2 : (k : ℝ) * ((2 : ℝ) ^ (δ * offset) * Y) * (Cp * P) =
-        k * (2 : ℝ) ^ (δ * offset) * Cp * Y * P := by ring
+    rw [hexp, ← mul_assoc] at hleaf
     linarith
   have hXY : (2 : ℝ) ^ ((1 / M + scale * δ) * μ) = X * Y := by
-    dsimp only [X, Y]
     rw [← Real.rpow_add (by norm_num)]
-    congr 1
-    ring
-  have hYP1 : 1 ≤ Y * P := one_le_mul_of_one_le_of_one_le hY1 hP1
+    exact congrArg (2 ^ ·) (by ring)
   have hround_sum : B_ov + leafMax ≤ (Cp + k * 2 ^ (δ * offset) * Cp + (k + 1)) * (Y * P) := by
-    have h₁ : Cp * P ≤ Cp * (Y * P) :=
-      mul_le_mul_of_nonneg_left (le_mul_of_one_le_left (by positivity) hY1) hCp0
-    have h₂ : ((k : ℝ) + 1) ≤ (k + 1) * (Y * P) :=
-      le_mul_of_one_le_right (by positivity) hYP1
-    linarith
+    linarith [mul_le_mul_of_nonneg_left (le_mul_of_one_le_left (by positivity : 0 ≤ P) hY1) hCp0,
+      le_mul_of_one_le_right (by positivity : (0 : ℝ) ≤ k + 1)
+        (one_le_mul_of_one_le_of_one_le hY1 hP1)]
   have hprod : R_cnt * (B_ov + leafMax) ≤
       (K₀ * 2 ^ K₁ + 1) * (Cp + k * 2 ^ (δ * offset) * Cp + (k + 1)) * (X * Y * P) := by
-    have h₁ := mul_le_mul hR hround_sum (by linarith) (by positivity)
-    linarith
-  have hA_xyp : Cp * P ≤ Cp * (X * Y * P) := by
-    have hXY1 : 1 ≤ X * Y := one_le_mul_of_one_le_of_one_le hX1 hY1
-    exact mul_le_mul_of_nonneg_left (le_mul_of_one_le_left (by positivity) hXY1) hCp0
+    linarith [mul_le_mul hR hround_sum (by linarith) (by positivity)]
+  have hA_xyp : Cp * P ≤ Cp * (X * Y * P) :=
+    mul_le_mul_of_nonneg_left
+      (le_mul_of_one_le_left (by positivity) (one_le_mul_of_one_le_of_one_le hX1 hY1)) hCp0
   rw [hXY]
   linarith
 
@@ -1340,11 +1181,43 @@ private theorem rounds_succ_exp_le {rounds ν μA : α → ℕ} {K₀ K₁ M : �
     rw [Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast, one_div_mul_eq_div]
     exact Real.rpow_le_rpow_of_exponent_le (by norm_num) Nat.cast_div_le
   have h₃ : (1 : ℝ) ≤ 2 ^ ((1 / M : ℝ) * μA a) := Real.one_le_rpow (by norm_num) (by positivity)
-  have h₄ : (rounds a : ℝ) ≤ (K₀ * 2 ^ K₁ : ℝ) * ((2 ^ (μA a / M) : ℕ) : ℝ) := by
-    exact_mod_cast h₁
-  have h₅ := mul_le_mul_of_nonneg_left h₂ (by positivity : (0 : ℝ) ≤ K₀ * 2 ^ K₁)
+  have h₄ : (rounds a : ℝ) ≤ (K₀ * 2 ^ K₁ : ℝ) * 2 ^ ((1 / M : ℝ) * μA a) :=
+    (show (rounds a : ℝ) ≤ (K₀ * 2 ^ K₁ : ℝ) * ((2 ^ (μA a / M) : ℕ) : ℝ) from mod_cast h₁).trans
+      (mul_le_mul_of_nonneg_left h₂ (by positivity))
   rw [Nat.cast_succ]
   linarith
+
+private theorem stack_poly_exp_le
+    {α : Type} {encA : α ↪ List Bool} {μA ν rounds leafLen leafMax A_ov B_ov : α → ℕ}
+    {K₀ M K₁ scale offset k e : ℕ} {δ : ℝ} (hδ : 0 ≤ δ)
+    (hA_poly : PolyBounded (fun a => (encA a).length) A_ov)
+    (hB_poly : PolyBounded (fun a => (encA a).length) B_ov)
+    (hleafPoly : PolyBounded (fun a => (encA a).length) leafLen)
+    (hrounds : ∀ a, rounds a ≤ K₀ * 2 ^ (ν a))
+    (hν : ∀ a, ν a ≤ μA a / M + K₁)
+    (hleafMax_le : ∀ a, (leafMax a : ℝ) ≤
+      k * ((2 : ℝ) ^ (δ * ((scale * μA a + offset : ℕ) : ℝ)) * ((leafLen a : ℝ) + 1) ^ e) +
+        (k + 1)) :
+    ∃ C₀ E : ℕ, ∀ a,
+      ((A_ov a + (rounds a + 1) * (B_ov a + leafMax a) : ℕ) : ℝ) ≤
+        C₀ * (2 ^ ((1 / M + scale * δ) * μA a) * (((encA a).length : ℝ) + 1) ^ E) := by
+  have hpoly : PolyBounded (fun a => (encA a).length)
+      (fun a => A_ov a + B_ov a + (leafLen a + 1) ^ e) := by growth_poly
+  obtain ⟨Cp, E, hCp⟩ := hpoly.exists_le
+  set K : ℝ := Cp + (K₀ * 2 ^ K₁ + 1) * (Cp + k * 2 ^ (δ * offset) * Cp + (k + 1))
+  refine ⟨⌈K⌉₊, E, fun a => ?_⟩
+  have hCp_a := Nat.cast_le (α := ℝ).mpr (hCp a)
+  push_cast at hCp_a
+  have h0 : (0 : ℝ) ≤ ((leafLen a : ℝ) + 1) ^ e := by positivity
+  have hll : ((leafLen a : ℝ) + 1) ^ e ≤ Cp * (((encA a).length : ℝ) + 1) ^ E := by
+    linarith [Nat.cast_nonneg (α := ℝ) (A_ov a), Nat.cast_nonneg (α := ℝ) (B_ov a)]
+  have habs := stack_exp_absorb (A_ov := A_ov a) hδ (Nat.cast_nonneg Cp)
+    (Nat.cast_nonneg (B_ov a)) (Nat.cast_nonneg _)
+    (by linarith [Nat.cast_nonneg (α := ℝ) (B_ov a)])
+    (by linarith [Nat.cast_nonneg (α := ℝ) (A_ov a)])
+    (rounds_succ_exp_le hrounds hν a) (hleafMax_le a) hll
+  push_cast at habs ⊢
+  exact habs.trans (mul_le_mul_of_nonneg_right (Nat.le_ceil K) (by positivity))
 
 private theorem step_cost_le (S : StackAccumulationSpec encA encK encS encB encG encD)
     {g : β → γ} {F : β → ℕ} {st : StackSearchState κ σ δ} {stateBound ansBound fBound d : ℕ}
@@ -1362,11 +1235,30 @@ private theorem step_cost_le (S : StackAccumulationSpec encA encK encS encB encG
       ((stateBound + 1) ^ d + (stateBound + ansBound + 1) ^ d) + fBound := by
   have hp1 := Nat.pow_le_pow_left (Nat.add_le_add_right hst 1) d
   split_ifs with hact
-  · have ha_len := hans hact
-    have hf_le := hf hact
-    have hp2 := Nat.pow_le_pow_left (Nat.add_le_add_right (Nat.add_le_add hst ha_len) 1) d
+  · have hp2 := Nat.pow_le_pow_left (Nat.add_le_add_right (Nat.add_le_add hst (hans hact)) 1) d
+    have := hf hact
     omega
   · omega
+
+private theorem exists_leafLen_le (S : StackAccumulationSpec encA encK encS encB encG encD)
+    {g : β → γ} {stateBound : α → ℕ}
+    (hstatePoly : PolyBounded (fun a => (encA a).length) stateBound)
+    (hstate : ∀ a, ∀ i ≤ S.rounds a,
+      (encStackSearchState encK encS encD ((S.step g)^[i] (S.initState a))).length ≤ stateBound a) :
+    ∃ leafLen : α → ℕ, PolyBounded (fun a => (encA a).length) leafLen ∧
+      ∀ a, ∀ i ≤ S.rounds a,
+        (encB (S.leafInstance (S.topNode ((S.step g)^[i] (S.initState a))))).length ≤
+          leafLen a := by
+  obtain ⟨cl, dl, hleaf_len⟩ := S.computableInPolyTime_leafInstance.polyBounded_length.exists_le
+  let leafLen (a : α) : ℕ :=
+    cl * (2 * stateBound a + (encS S.defaultNode).length + 3) ^ dl
+  refine ⟨leafLen, by growth_poly, fun a i hi => ?_⟩
+  have hst := hstate a i hi
+  have htn : (encStackNodeInput encK encS
+      (S.topNode ((S.step g)^[i] (S.initState a)))).length ≤
+      2 * stateBound a + (encS S.defaultNode).length + 2 :=
+    (S.topNode_encLength_le _).trans (by omega)
+  exact (hleaf_len _).trans (Nat.mul_le_mul_left cl (Nat.pow_le_pow_left (by omega) dl))
 
 private theorem exists_leafMax_exp_le (S : StackAccumulationSpec encA encK encS encB encG encD)
     {g : β → γ} {Tg : β → ℕ} {μA : α → ℕ} {μB : β → ℕ} {stateBound : α → ℕ}
@@ -1388,38 +1280,93 @@ private theorem exists_leafMax_exp_le (S : StackAccumulationSpec encA encK encS 
         let st := (S.step g)^[i] (S.initState a)
         st.stack.isEmpty = false ∧ S.isLeaf (S.topNode st) = true →
           Tg (S.leafInstance (S.topNode st)) ≤ leafMax a) := by
-  obtain ⟨cl, dl, hleaf_len⟩ := S.computableInPolyTime_leafInstance.polyBounded_length.exists_le
-  let leafLen (a : α) : ℕ :=
-    cl * (2 * stateBound a + (encS S.defaultNode).length + 3) ^ dl
+  obtain ⟨leafLen, hleafPoly, hleafLen⟩ := S.exists_leafLen_le hstatePoly hstate
   let leafMax (a : α) : ℕ :=
     ⌈(k : ℝ) * (2 ^ (δ * ((scale * μA a + offset : ℕ) : ℝ)) * ((leafLen a : ℝ) + 1) ^ e) + k⌉₊
-  have hleafPoly : PolyBounded (fun a => (encA a).length) leafLen := by
-    dsimp only [leafLen]
-    growth_poly
   have hceil (a : α) : (leafMax a : ℝ) ≤
       k * ((2 : ℝ) ^ (δ * ((scale * μA a + offset : ℕ) : ℝ)) * ((leafLen a : ℝ) + 1) ^ e) +
-        (k + 1) := by
-    set X : ℝ :=
-      (k : ℝ) * (2 ^ (δ * ((scale * μA a + offset : ℕ) : ℝ)) * ((leafLen a : ℝ) + 1) ^ e) + k
-    have hlt := Nat.ceil_lt_add_one (by positivity : 0 ≤ X)
-    dsimp only [leafMax, X] at hlt ⊢
-    linarith
+        (k + 1) :=
+    (Nat.ceil_lt_add_one (by positivity)).le.trans_eq (add_assoc ..)
   refine ⟨leafLen, leafMax, hleafPoly, hceil, fun a i hi hact => ?_⟩
-  set st := (S.step g)^[i] (S.initState a)
-  set b := S.leafInstance (S.topNode st)
-  have hm : μB b ≤ scale * μA a + offset := hmeas a i hi hact
-  have hst : (encStackSearchState encK encS encD st).length ≤ stateBound a := hstate a i hi
-  have htn : (encStackNodeInput encK encS (S.topNode st)).length ≤
-      2 * stateBound a + (encS S.defaultNode).length + 2 :=
-    (S.topNode_encLength_le st).trans (by omega)
-  have hblen : (encB b).length ≤ leafLen a :=
-    (hleaf_len (S.topNode st)).trans (Nat.mul_le_mul_left cl (Nat.pow_le_pow_left (by omega) dl))
+  set b := S.leafInstance (S.topNode ((S.step g)^[i] (S.initState a)))
   have hexp : (2 : ℝ) ^ (δ * μB b) ≤ 2 ^ (δ * ((scale * μA a + offset : ℕ) : ℝ)) :=
     Real.rpow_le_rpow_of_exponent_le (by norm_num)
-      (mul_le_mul_of_nonneg_left (by exact_mod_cast hm) hδ)
-  have hpow : (((encB b).length : ℝ) + 1) ^ e ≤ ((leafLen a : ℝ) + 1) ^ e := by gcongr
+      (mul_le_mul_of_nonneg_left (by exact_mod_cast hmeas a i hi hact) hδ)
+  have hpow : (((encB b).length : ℝ) + 1) ^ e ≤ ((leafLen a : ℝ) + 1) ^ e := by
+    have hblen : (encB b).length ≤ leafLen a := hleafLen a i hi
+    gcongr
   refine Nat.cast_le.mp ((hTg b).trans ((?_ : _ ≤ _).trans (Nat.le_ceil _)))
   gcongr
+
+private theorem exists_computableInO_run_of_spaceBound
+    (S : StackAccumulationSpec encA encK encS encB encG encD)
+    {g : β → γ} {Tg Sg : β → ℕ} (hg : ComputableInO g encB encG Tg Sg)
+    {stateBound ansBound leafMax sgBound : α → ℕ}
+    (hstatePoly : PolyBounded (fun a => (encA a).length) stateBound)
+    (hansPoly : PolyBounded (fun a => (encA a).length) ansBound)
+    (hstate : ∀ a, ∀ i ≤ S.rounds a,
+      (encStackSearchState encK encS encD ((S.step g)^[i] (S.initState a))).length ≤ stateBound a)
+    (hans : ∀ a, ∀ i ≤ S.rounds a,
+      let st := (S.step g)^[i] (S.initState a)
+      st.stack.isEmpty = false ∧ S.isLeaf (S.topNode st) = true →
+        (encG (g (S.leafInstance (S.topNode st)))).length ≤ ansBound a)
+    (htime : ∀ a, ∀ i ≤ S.rounds a,
+      let st := (S.step g)^[i] (S.initState a)
+      st.stack.isEmpty = false ∧ S.isLeaf (S.topNode st) = true →
+        Tg (S.leafInstance (S.topNode st)) ≤ leafMax a)
+    (hsg : ∀ a, ∀ i ≤ S.rounds a,
+      let st := (S.step g)^[i] (S.initState a)
+      st.stack.isEmpty = false ∧ S.isLeaf (S.topNode st) = true →
+        Sg (S.leafInstance (S.topNode st)) ≤ sgBound a) :
+    ∃ c e : ℕ,
+      ComputableInO (S.run g) encA encD
+        (fun a => c * ((encA a).length + 1) ^ e +
+          (S.rounds a + 1) * (c * ((encA a).length + 1) ^ e + leafMax a))
+        (fun a => c * ((encA a).length + 1) ^ e + sgBound a) := by
+  classical
+  rcases isEmpty_or_nonempty α with hα | hα
+  · exact ⟨0, 0,
+      ((ComputableInO.const (encIn := encA) (encMid := encBits) ([] : List Bool)).mono_le
+        (fun a => hα.elim a) (fun a => hα.elim a)).of_enc_eq fun a => hα.elim a⟩
+  obtain ⟨a₀⟩ := hα
+  let _ : Inhabited (StackSearchState κ σ δ) := ⟨S.initState a₀⟩
+  let encSt := encStackSearchState encK encS encD
+  obtain ⟨d, hstep⟩ := S.exists_computableInO_step hg
+  have hinit_pt : ComputableInPolyTime S.initState encA encSt :=
+    computableInPolyTime_stackSearchState_mk S.computableInPolyTime_initCtx
+      S.computableInPolyTime_initStack S.computableInPolyTime_initAcc
+  have hacc_pt : ComputableInPolyTime (fun st : StackSearchState κ σ δ => st.acc) encSt encD :=
+    computableInPolyTime_stackSearchState_acc .id'
+  obtain ⟨dn, _, hn⟩ := S.computableInPolyTime_rounds.exists_degree
+  obtain ⟨di, _, hi⟩ := hinit_pt.exists_degree
+  obtain ⟨da, _, ha⟩ := hacc_pt.exists_degree
+  let stepPoly (a : α) : ℕ :=
+    (stateBound a + 1) ^ d + (stateBound a + ansBound a + 1) ^ d
+  have hloop := ComputableInO.iterate hn.inO hi.inO hstep
+    (R := fun a => stepPoly a + leafMax a) (Q := fun a => stepPoly a + sgBound a)
+    (fun a i hi => S.step_cost_le (hstate a i hi) (hans a i hi) (htime a i hi))
+    (fun a i hi => S.step_cost_le (hstate a i hi) (hans a i hi) (hsg a i hi))
+    hstate
+  have hwhole := (ha.inO.comp hloop).of_enc_eq (g := S.run g) fun _ => rfl
+  let clockLen (a : α) : ℕ := (encNat (S.rounds a)).length
+  have hOverhead : PolyBounded (fun a => (encA a).length)
+      (fun a => ((encA a).length + 1) ^ dn + ((encA a).length + 1) ^ di +
+        (stateBound a + 1) ^ da + stepPoly a + stateBound a +
+        (clockLen a + 1) ^ 2 + clockLen a) := by
+    growth_poly [S.computableInPolyTime_rounds]
+  obtain ⟨c, e, hce⟩ := hOverhead.exists_le
+  dsimp only [clockLen] at hce
+  have hfin (a : α) : ((encSt ((S.step g)^[S.rounds a] (S.initState a))).length + 1) ^ da ≤
+      (stateBound a + 1) ^ da :=
+    Nat.pow_le_pow_left (Nat.add_le_add_right (hstate a (S.rounds a) le_rfl) 1) da
+  refine ⟨c, e, hwhole.mono_le (fun a => ?_) (fun a => ?_)⟩
+  · have hfa := hfin a
+    have h₁ := hce a
+    rw [Nat.add_right_comm]
+    exact Nat.add_le_add (by omega) (Nat.mul_le_mul_left _ (by omega))
+  · have hfa := hfin a
+    have h₁ := hce a
+    omega
 
 /-- **Accumulated-time and polynomial-live-workspace transfer for `S.run g`.**
 When the live encoded search state and leaf answers are polynomially bounded along `S.rounds a`
@@ -1449,101 +1396,15 @@ theorem exists_computableInO_run (S : StackAccumulationSpec encA encK encS encB 
           (S.rounds a + 1) * (c * ((encA a).length + 1) ^ e + leafMax a))
         Space ∧
       ComputableInPolySpace (S.run g) encA encD := by
-  classical
-  rcases isEmpty_or_nonempty α with hα | hα
-  · have hz : ComputableInO (S.run g) encA encD
-        (fun a => 0 * ((encA a).length + 1) ^ 0 +
-          (S.rounds a + 1) * (0 * ((encA a).length + 1) ^ 0 + leafMax a))
-        (fun _ => 0) :=
-      ((ComputableInO.const (encIn := encA) (encMid := encBits) ([] : List Bool)).mono_le
-        (fun a => hα.elim a) (fun a => hα.elim a)).of_enc_eq fun a => hα.elim a
-    exact ⟨0, 0, fun _ => 0, .const 0, hz,
-      ComputableInPolySpace.of_inSpace (.const 0) (ComputableInSpace.of_inO hz)⟩
-  obtain ⟨a₀⟩ := hα
-  let _ : Inhabited (StackSearchState κ σ δ) := ⟨S.initState a₀⟩
-  let encSt := encStackSearchState encK encS encD
-  obtain ⟨d, hstep⟩ := S.exists_computableInO_step hg
-  have hinit_pt : ComputableInPolyTime S.initState encA encSt :=
-    computableInPolyTime_stackSearchState_mk S.computableInPolyTime_initCtx
-      S.computableInPolyTime_initStack S.computableInPolyTime_initAcc
-  have hacc_pt : ComputableInPolyTime (fun st : StackSearchState κ σ δ => st.acc) encSt encD :=
-    computableInPolyTime_stackSearchState_acc .id'
-  obtain ⟨dn, _, hn⟩ := S.computableInPolyTime_rounds.exists_degree
-  obtain ⟨di, _, hi⟩ := hinit_pt.exists_degree
-  obtain ⟨da, _, ha⟩ := hacc_pt.exists_degree
-  obtain ⟨cl, dl, hleaf_len⟩ := S.computableInPolyTime_leafInstance.polyBounded_length.exists_le
+  obtain ⟨leafLen, hleafPoly, hleafLen⟩ := S.exists_leafLen_le hstatePoly hstate
   obtain ⟨cs, ds, hSg_le⟩ := hSg.exists_le
-  let leafLen (a : α) : ℕ :=
-    cl * (2 * stateBound a + (encS S.defaultNode).length + 3) ^ dl
   let sgBound (a : α) : ℕ := cs * (leafLen a + 1) ^ ds
-  let stepPoly (a : α) : ℕ :=
-    (stateBound a + 1) ^ d + (stateBound a + ansBound a + 1) ^ d
-  have hround_t (a : α) (i : ℕ) (hi : i ≤ S.rounds a) :
-      ((encSt ((S.step g)^[i] (S.initState a))).length + 1) ^ d +
-        (if ((S.step g)^[i] (S.initState a)).stack.isEmpty = false ∧
-            S.isLeaf (S.topNode ((S.step g)^[i] (S.initState a))) = true then
-          Tg (S.leafInstance (S.topNode ((S.step g)^[i] (S.initState a)))) +
-            ((encSt ((S.step g)^[i] (S.initState a))).length +
-              (encG (g (S.leafInstance (S.topNode ((S.step g)^[i] (S.initState a)))))).length +
-              1) ^ d
-        else 0) ≤ stepPoly a + leafMax a :=
-    S.step_cost_le (hstate a i hi) (hans a i hi) (htime a i hi)
-  have hround_s (a : α) (i : ℕ) (hi : i ≤ S.rounds a) :
-      ((encSt ((S.step g)^[i] (S.initState a))).length + 1) ^ d +
-        (if ((S.step g)^[i] (S.initState a)).stack.isEmpty = false ∧
-            S.isLeaf (S.topNode ((S.step g)^[i] (S.initState a))) = true then
-          Sg (S.leafInstance (S.topNode ((S.step g)^[i] (S.initState a)))) +
-            ((encSt ((S.step g)^[i] (S.initState a))).length +
-              (encG (g (S.leafInstance (S.topNode ((S.step g)^[i] (S.initState a)))))).length +
-              1) ^ d
-        else 0) ≤ stepPoly a + sgBound a :=
-    S.step_cost_le (hstate a i hi) (hans a i hi) fun _ => by
-      have hst : (encStackSearchState encK encS encD
-          ((S.step g)^[i] (S.initState a))).length ≤ stateBound a := hstate a i hi
-      have htn :
-          (encStackNodeInput encK encS (S.topNode ((S.step g)^[i] (S.initState a)))).length ≤
-          2 * stateBound a + (encS S.defaultNode).length + 2 :=
-        (S.topNode_encLength_le _).trans (by omega)
-      have hblen : (encB (S.leafInstance (S.topNode ((S.step g)^[i] (S.initState a))))).length ≤
-          leafLen a :=
-        (hleaf_len _).trans (Nat.mul_le_mul_left cl (Nat.pow_le_pow_left (by omega) dl))
-      exact (hSg_le _).trans
-        (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (Nat.add_le_add_right hblen 1) ds))
-  have hloop := ComputableInO.iterate hn.inO hi.inO hstep hround_t hround_s hstate
-  have hwhole := (ha.inO.comp hloop).of_enc_eq (g := S.run g) fun _ => rfl
-  let clockLen (a : α) : ℕ := (encNat (S.rounds a)).length
-  have hclkPoly : PolyBounded (fun a => (encA a).length) clockLen :=
-    S.computableInPolyTime_rounds.polyBounded_length
-  have hOverhead : PolyBounded (fun a => (encA a).length)
-      (fun a => ((encA a).length + 1) ^ dn + ((encA a).length + 1) ^ di +
-        (stateBound a + 1) ^ da + stepPoly a + sgBound a + stateBound a +
-        (clockLen a + 1) ^ 2 + clockLen a) := by
-    dsimp only [stepPoly, sgBound, leafLen]
-    growth_poly
-  obtain ⟨c, e, hce⟩ := hOverhead.exists_le
-  let Space (a : α) : ℕ := c * ((encA a).length + 1) ^ e
-  have hSpacePoly : PolyBounded (fun a => (encA a).length) Space := by
-    dsimp only [Space]
-    growth_poly
-  have hcert : ComputableInO (S.run g) encA encD
-      (fun a => c * ((encA a).length + 1) ^ e +
-        (S.rounds a + 1) * (c * ((encA a).length + 1) ^ e + leafMax a)) Space := by
-    refine hwhole.mono_le (fun a => ?_) (fun a => ?_)
-    · have hfin : ((encSt ((S.step g)^[S.rounds a] (S.initState a))).length + 1) ^ da ≤
-          (stateBound a + 1) ^ da :=
-        Nat.pow_le_pow_left (Nat.add_le_add_right (hstate a (S.rounds a) le_rfl) 1) da
-      have h₁ := hce a
-      dsimp only [clockLen] at h₁
-      rw [Nat.add_right_comm]
-      exact Nat.add_le_add (by omega) (Nat.mul_le_mul_left _ (by omega))
-    · have hfin : ((encSt ((S.step g)^[S.rounds a] (S.initState a))).length + 1) ^ da ≤
-          (stateBound a + 1) ^ da :=
-        Nat.pow_le_pow_left (Nat.add_le_add_right (hstate a (S.rounds a) le_rfl) 1) da
-      have h₁ := hce a
-      dsimp only [Space, clockLen] at h₁ ⊢
-      omega
-  exact ⟨c, e, Space, hSpacePoly, hcert,
-    ComputableInPolySpace.of_inSpace hSpacePoly (ComputableInSpace.of_inO hcert)⟩
+  obtain ⟨c, e, hcert⟩ := S.exists_computableInO_run_of_spaceBound hg hstatePoly hansPoly
+    hstate hans htime fun a i hi _ => (hSg_le _).trans
+      (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (Nat.add_le_add_right (hleafLen a i hi) 1) ds))
+  have hSpacePoly : PolyBounded (fun a => (encA a).length)
+      (fun a => c * ((encA a).length + 1) ^ e + sgBound a) := by growth_poly
+  exact ⟨c, e, _, hSpacePoly, hcert, .of_inSpace hSpacePoly (.of_inO hcert)⟩
 
 /-- **Exponential-time decision transfer along a Boolean-OR `StackAccumulationSpec`.**
 When `S.rounds a ≤ K₀ * 2 ^ (ν a)` with `ν a ≤ μA a / M + K₁` and every active leaf subinstance
@@ -1573,73 +1434,13 @@ theorem decidableInExpTime_of_stack
   have hspec := hAB g hgB
   obtain ⟨leafLen, leafMax, hleafPoly, hleafMax_le, htime⟩ :=
     S.exists_leafMax_exp_le hstatePoly hδ (fun a => (hspec a).2.1) (fun a => (hspec a).2.2) ht
-  rcases isEmpty_or_nonempty α with hα | hα
-  · exact DecidableInExpTime.of_computableInO (.const false)
-      (fun a => hα.elim a) 1 0 (fun a => hα.elim a)
-  obtain ⟨a₀⟩ := hα
-  let _ : Inhabited (StackSearchState κ σ Bool) := ⟨S.initState a₀⟩
-  let encSt := encStackSearchState encK encS encBool
-  obtain ⟨d, hstep⟩ := S.exists_computableInO_step hg
-  have hinit_pt : ComputableInPolyTime S.initState encA encSt :=
-    computableInPolyTime_stackSearchState_mk S.computableInPolyTime_initCtx
-      S.computableInPolyTime_initStack S.computableInPolyTime_initAcc
-  have hacc_pt : ComputableInPolyTime (fun st : StackSearchState κ σ Bool => st.acc)
-      encSt encBool :=
-    computableInPolyTime_stackSearchState_acc .id'
-  obtain ⟨dn, _, hn⟩ := S.computableInPolyTime_rounds.exists_degree
-  obtain ⟨di, _, hi⟩ := hinit_pt.exists_degree
-  obtain ⟨da, _, ha⟩ := hacc_pt.exists_degree
-  let stepPoly (a : α) : ℕ := (stateBound a + 1) ^ d + (stateBound a + 1 + 1) ^ d
-  have hround (a : α) (i : ℕ) (hi : i ≤ S.rounds a) :
-      ((encSt ((S.step g)^[i] (S.initState a))).length + 1) ^ d +
-        (if ((S.step g)^[i] (S.initState a)).stack.isEmpty = false ∧
-            S.isLeaf (S.topNode ((S.step g)^[i] (S.initState a))) = true then
-          t (S.leafInstance (S.topNode ((S.step g)^[i] (S.initState a)))) +
-            ((encSt ((S.step g)^[i] (S.initState a))).length +
-              (encBool (g (S.leafInstance (S.topNode ((S.step g)^[i] (S.initState a)))))).length +
-              1) ^ d
-        else 0) ≤ stepPoly a + leafMax a :=
-    S.step_cost_le ((hspec a).2.1 i hi) (fun _ => by simp) (htime a i hi)
-  have hloop := ha.inO.comp (ComputableInO.iterate hn.inO hi.inO hstep hround hround
-    fun a i hi => (hspec a).2.1 i hi)
-  let clockLen (a : α) : ℕ := (encNat (S.rounds a)).length
-  have hclkPoly : PolyBounded (fun a => (encA a).length) clockLen :=
-    S.computableInPolyTime_rounds.polyBounded_length
-  have hpoly : PolyBounded (fun a => (encA a).length)
-      (fun a => ((encA a).length + 1) ^ dn + ((encA a).length + 1) ^ di +
-        (stateBound a + 1) ^ da + (stepPoly a + stateBound a + (clockLen a + 1) ^ 2) +
-        (leafLen a + 1) ^ e) := by
-    dsimp only [stepPoly]
-    growth_poly
-  obtain ⟨Cp, E, hCp⟩ := hpoly.exists_le
-  set K : ℝ := Cp + (K₀ * 2 ^ K₁ + 1) * (Cp + k * 2 ^ (δ * offset) * Cp + (k + 1))
-  refine DecidableInExpTime.of_computableInO hloop (fun a => (hspec a).1) ⌈K⌉₊ E fun a => ?_
-  have hCp_a := hCp a
-  have hfin_da : ((encSt ((S.step g)^[S.rounds a] (S.initState a))).length + 1) ^ da ≤
-      (stateBound a + 1) ^ da :=
-    Nat.pow_le_pow_left (Nat.add_le_add_right ((hspec a).2.1 (S.rounds a) le_rfl) 1) da
-  have hA : ((((encA a).length + 1) ^ dn + ((encA a).length + 1) ^ di +
-      ((encSt ((S.step g)^[S.rounds a] (S.initState a))).length + 1) ^ da : ℕ) : ℝ) ≤
-      Cp * (((encA a).length : ℝ) + 1) ^ E := by
-    exact_mod_cast (show ((encA a).length + 1) ^ dn + ((encA a).length + 1) ^ di +
-      ((encSt ((S.step g)^[S.rounds a] (S.initState a))).length + 1) ^ da ≤
-      Cp * ((encA a).length + 1) ^ E by omega)
-  have hB_ov : ((stepPoly a + stateBound a + (clockLen a + 1) ^ 2 : ℕ) : ℝ) ≤
-      Cp * (((encA a).length : ℝ) + 1) ^ E := by
-    exact_mod_cast (show stepPoly a + stateBound a + (clockLen a + 1) ^ 2 ≤
-      Cp * ((encA a).length + 1) ^ E by omega)
-  have hll : ((leafLen a : ℝ) + 1) ^ e ≤ Cp * (((encA a).length : ℝ) + 1) ^ E := by
-    exact_mod_cast (show (leafLen a + 1) ^ e ≤ Cp * ((encA a).length + 1) ^ E by omega)
-  have habs := stack_exp_absorb hδ (Nat.cast_nonneg Cp) (Nat.cast_nonneg _)
-    (Nat.cast_nonneg _) hA hB_ov (rounds_succ_exp_le hrounds hν a) (hleafMax_le a) hll
-  have htot : (((((encA a).length + 1) ^ dn + ((encA a).length + 1) ^ di +
-      (S.rounds a + 1) * (stepPoly a + leafMax a + stateBound a + (clockLen a + 1) ^ 2) +
-      ((encSt ((S.step g)^[S.rounds a] (S.initState a))).length + 1) ^ da : ℕ) : ℝ)) ≤
-      K * (2 ^ ((1 / M + scale * δ) * μA a) * (((encA a).length : ℝ) + 1) ^ E) := by
-    dsimp only [K, clockLen] at habs ⊢
-    push_cast at habs ⊢
-    linarith
-  exact htot.trans (mul_le_mul_of_nonneg_right (Nat.le_ceil K) (by positivity))
+  obtain ⟨cs, es, hrun⟩ := S.exists_computableInO_run_of_spaceBound hg hstatePoly
+    (PolyBounded.const 1) (fun a => (hspec a).2.1) (fun _ _ _ _ => by simp) htime htime
+  obtain ⟨C₀, E, hT⟩ := stack_poly_exp_le hδ
+    (A_ov := fun a => cs * ((encA a).length + 1) ^ es)
+    (B_ov := fun a => cs * ((encA a).length + 1) ^ es)
+    (by growth_poly) (by growth_poly) hleafPoly hrounds hν hleafMax_le
+  exact DecidableInExpTime.of_computableInO hrun (fun a => (hspec a).1) C₀ E hT
 
 /-- **Subexponential-time decision transfer along a family of Boolean-OR stack reductions.** -/
 theorem decidableInSubexpTime_of_stack
@@ -1665,17 +1466,13 @@ theorem decidableInSubexpTime_of_stack
   have hMpos : (0 : ℝ) < M := lt_trans (by positivity) hM
   obtain ⟨S, ν, stateBound, K₀, K₁, offset, hrounds, hν, hstatePoly, hAB⟩ :=
     hfamily M (Nat.cast_pos.mp hMpos)
-  set δ : ℝ := ε / (2 * (scale + 1))
+  set δ : ℝ := ε / 2 / (scale + 1)
   have hδ : 0 < δ := by positivity
   refine (S.decidableInExpTime_of_stack hrounds hν hstatePoly hAB hδ.le (hB δ hδ)).mono ?_
   have hMε : 1 / (M : ℝ) < ε / 2 := by
     rw [div_lt_iff₀ hMpos]
-    rw [div_lt_iff₀ hε] at hM
-    linarith
-  have hcδ : (scale : ℝ) * δ ≤ ε / 2 := by
-    dsimp only [δ]
-    rw [mul_div_assoc', div_le_iff₀ (by positivity)]
-    nlinarith
+    linarith [(div_lt_iff₀ hε).mp hM]
+  have hcδ : (scale : ℝ) * δ ≤ ε / 2 := natCast_mul_div_add_one_le (half_pos hε).le scale
   linarith
 
 /-- **Capped summed-counting transfer along `StackAccumulationSpec` with polynomial live
@@ -1719,56 +1516,20 @@ theorem exists_computableInO_cappedSum_of_stack
     S.exists_leafMax_exp_le hstatePoly hδ hstate hmeas hTg
   obtain ⟨cs, es, Space₀, hSpace₀, hrun, _⟩ :=
     S.exists_computableInO_run hg hSg hstatePoly hansPoly hstate hans htime
-  obtain ⟨dtot, _, htot_pt⟩ := (encCappedNatAcc_total_polyTime
-    (ComputableInPolyTime.id' (encIn := encCappedNatAcc))).exists_degree
-  have hout := (htot_pt.inO.comp hrun).of_enc_eq (encC := encNat) (g := countA) fun a => by
-    simp only [Function.comp_apply, hcorrect a]
-  have hrun_len (a : α) : (encCappedNatAcc (S.run countB a)).length ≤ stateBound a := by
-    have hst := hstate a (S.rounds a) le_rfl
-    have hle : (encCappedNatAcc ((S.step countB)^[S.rounds a] (S.initState a)).acc).length ≤
+  have hrun_len (a : α) : (encCappedNatAcc (S.run countB a)).length ≤ stateBound a :=
+    (show (encCappedNatAcc ((S.step countB)^[S.rounds a] (S.initState a)).acc).length ≤
         (encStackSearchState encK encS encCappedNatAcc
-          ((S.step countB)^[S.rounds a] (S.initState a))).length := by
-      enc_len [encStackSearchState_apply]
-    exact hle.trans hst
-  let Space (a : α) : ℕ := Space₀ a + ((encCappedNatAcc (S.run countB a)).length + 1) ^ dtot
-  have hSpaceUpper : PolyBounded (fun a => (encA a).length)
-      (fun a => Space₀ a + (stateBound a + 1) ^ dtot) := by growth_poly
-  have hSpacePoly : PolyBounded (fun a => (encA a).length) Space :=
-    hSpaceUpper.mono fun a =>
-      Nat.add_le_add_left (Nat.pow_le_pow_left (Nat.add_le_add_right (hrun_len a) 1) dtot) _
-  have hps : ComputableInPolySpace countA encA encNat :=
-    ComputableInPolySpace.of_inSpace hSpacePoly (ComputableInSpace.of_inO hout)
-  have hpoly : PolyBounded (fun a => (encA a).length)
-      (fun a => cs * ((encA a).length + 1) ^ es + (stateBound a + 1) ^ dtot +
-        (leafLen a + 1) ^ e) := by growth_poly
-  obtain ⟨Cp, E, hCp⟩ := hpoly.exists_le
-  set K : ℝ := Cp + (K₀ * 2 ^ K₁ + 1) * (Cp + k * 2 ^ (δ * offset) * Cp + (k + 1))
-  refine ⟨_, Space, ⌈K⌉₊, E, hSpacePoly, hout, hps, fun a => ?_⟩
-  have hCp_a := hCp a
-  have hpost_dtot := Nat.pow_le_pow_left (Nat.add_le_add_right (hrun_len a) 1) dtot
-  have hA : ((cs * ((encA a).length + 1) ^ es +
-      ((encCappedNatAcc (S.run countB a)).length + 1) ^ dtot : ℕ) : ℝ) ≤
-      Cp * (((encA a).length : ℝ) + 1) ^ E := by
-    exact_mod_cast (show cs * ((encA a).length + 1) ^ es +
-      ((encCappedNatAcc (S.run countB a)).length + 1) ^ dtot ≤
-      Cp * ((encA a).length + 1) ^ E by omega)
-  have hB_ov : ((cs * ((encA a).length + 1) ^ es : ℕ) : ℝ) ≤
-      Cp * (((encA a).length : ℝ) + 1) ^ E := by
-    exact_mod_cast (show cs * ((encA a).length + 1) ^ es ≤
-      Cp * ((encA a).length + 1) ^ E by omega)
-  have hll : ((leafLen a : ℝ) + 1) ^ e ≤ Cp * (((encA a).length : ℝ) + 1) ^ E := by
-    exact_mod_cast (show (leafLen a + 1) ^ e ≤ Cp * ((encA a).length + 1) ^ E by omega)
-  have habs := stack_exp_absorb hδ (Nat.cast_nonneg Cp) (Nat.cast_nonneg _) (Nat.cast_nonneg _)
-    hA hB_ov (rounds_succ_exp_le hrounds hν a) (hleafMax_le a) hll
-  have htot : ((cs * ((encA a).length + 1) ^ es +
-      (S.rounds a + 1) * (cs * ((encA a).length + 1) ^ es + leafMax a) +
-      ((encCappedNatAcc (S.run countB a)).length + 1) ^ dtot : ℕ) : ℝ) ≤
-      K * (2 ^ ((1 / M + scale * δ) * μA a) * (((encA a).length : ℝ) + 1) ^ E) := by
-    dsimp only [K] at habs ⊢
-    push_cast at habs ⊢
-    linarith
-  exact (htot.trans (mul_le_mul_of_nonneg_right (Nat.le_ceil K) (by positivity))).trans
-    (le_add_of_nonneg_right (Nat.cast_nonneg _))
+          ((S.step countB)^[S.rounds a] (S.initState a))).length by
+      enc_len [encStackSearchState_apply]).trans (hstate a (S.rounds a) le_rfl)
+  obtain ⟨dtot, Space, hSpacePoly, hout, hps⟩ :=
+    computableInO_cappedAcc_total hrun hSpace₀ hstatePoly hrun_len hcorrect
+  obtain ⟨C₀, E, hT⟩ := stack_poly_exp_le hδ
+    (A_ov := fun a => cs * ((encA a).length + 1) ^ es + (stateBound a + 1) ^ dtot)
+    (B_ov := fun a => cs * ((encA a).length + 1) ^ es)
+    (by growth_poly) (by growth_poly) hleafPoly hrounds hν hleafMax_le
+  refine ⟨_, Space, C₀, E, hSpacePoly, hout, hps, fun a => ?_⟩
+  rw [Nat.add_right_comm]
+  exact (hT a).trans (le_add_of_nonneg_right (Nat.cast_nonneg _))
 
 /-! ### Bridge to `BinaryBranching` and disjoint sparsification -/
 
@@ -1793,11 +1554,9 @@ theorem iterate_step_eq_binaryBranching
       | nil => rfl
       | cons s rest =>
         by_cases hs : T.IsLeaf s
-        · have hs' : S.isLeaf ⟨c, s⟩ = true := (hleaf s).mpr hs
-          simp [step, topNode, BinaryBranching.searchStep, hs, hs']
-        · have hs' : S.isLeaf ⟨c, s⟩ = false := by
-            simpa using fun h => hs ((hleaf s).mp h)
-          simp [step, topNode, BinaryBranching.searchStep, hs, hs', hexp s hs]
+        · simp [step, topNode, BinaryBranching.searchStep, hs, (hleaf s).mpr hs]
+        · simp [step, topNode, BinaryBranching.searchStep, hs,
+            Bool.eq_false_iff.mpr (mt (hleaf s).mp hs), hexp s hs]
     rw [Function.iterate_succ_apply, Function.iterate_succ_apply, hone]
     exact ih _ _
 
@@ -1830,29 +1589,25 @@ theorem run_eq_foldl_leafWords
   let f := fun (d : δ) (s : σ) =>
     S.combine ⟨S.initCtx a, d, g (S.leafInstance ⟨S.initCtx a, s⟩)⟩
   obtain ⟨L, hnd, hL, N, hN, hsearch⟩ := T.exists_iterate_searchStep hT f root hh
-  have hNR : N ≤ S.rounds a := by
-    have := hrounds L hnd hL
-    omega
+  have hrl := hrounds L hnd hL
   obtain ⟨hfin, hpref⟩ := hsearch [] (S.initAcc a)
-  have hfix : ∀ k, (T.searchStep f)^[k] ([], (L.map (T.walk root)).foldl f (S.initAcc a)) =
-      ([], (L.map (T.walk root)).foldl f (S.initAcc a)) :=
-    Function.iterate_fixed (by rfl)
+  have hfix := Function.iterate_fixed (f := T.searchStep f)
+    (x := ([], (L.map (T.walk root)).foldl f (S.initAcc a))) rfl
   have hafter (m : ℕ) (hm : N ≤ m) :
       (T.searchStep f)^[m] ([root], S.initAcc a) =
         ([], (L.map (T.walk root)).foldl f (S.initAcc a)) := by
-    rw [show m = (m - N) + N by omega, Function.iterate_add_apply, hfin, hfix]
+    rw [← Nat.sub_add_cancel hm, Function.iterate_add_apply, hfin, hfix]
   refine ⟨L, hnd, hL, ?_, fun i hi => ?_⟩
   · simp only [run, initState, hinit]
     rw [S.iterate_step_eq_binaryBranching g (S.initCtx a) T hleaf hexp (S.rounds a) [root]
-      (S.initAcc a), hafter (S.rounds a) hNR]
+      (S.initAcc a), hafter (S.rounds a) (by omega)]
   · dsimp only [initState]
     rw [hinit, S.iterate_step_eq_binaryBranching g (S.initCtx a) T hleaf hexp i [root]
       (S.initAcc a)]
     by_cases hiN : i ≤ N
     · obtain ⟨stk, L', hL', heq, hlen, hmem⟩ := hpref i hiN
       rw [List.append_nil] at heq
-      rw [heq]
-      exact ⟨hlen, hmem, L', hL', rfl⟩
+      exact heq ▸ ⟨hlen, hmem, L', hL', rfl⟩
     · rw [hafter i (by omega)]
       exact ⟨Nat.zero_le _, fun _ ht => by simp at ht, L, List.prefix_rfl, rfl⟩
 
@@ -1883,19 +1638,13 @@ theorem run_cappedSum_eq_root
     S.run_eq_foldl_leafWords g a T hT hinit hleaf hexp hh hrounds
   have hcomb_eq : (fun (d : CappedNatAcc) (s : σ) =>
       S.combine ⟨S.initCtx a, d, g (S.leafInstance ⟨S.initCtx a, s⟩)⟩) =
-      fun d s => d.add (g (S.leafInstance ⟨S.initCtx a, s⟩)) := by
-    funext d s
-    exact hcombine d _
-  rw [hrun_eq, hinitAcc, hcomb_eq, CappedNatAcc.foldl_add_init_total]
-  have hsum_eq : ((L.map (T.walk root)).map (fun s => g (S.leafInstance ⟨S.initCtx a, s⟩))).sum =
-      val root := by
-    rw [List.map_map]
-    have hcongr : List.map ((fun s => g (S.leafInstance ⟨S.initCtx a, s⟩)) ∘ T.walk root) L =
-        L.map (fun w => val (T.walk root w)) :=
-      List.map_congr_left fun w hw => hval_leaf _ ((hL w).mp hw).isLeaf_walk
-    rw [hcongr, ← List.sum_toFinset _ hnd]
-    exact T.sum_leafWords_eq hT hadd root fun w => by rw [List.mem_toFinset, hL]
-  rw [hsum_eq, Nat.min_eq_right hcap]
+      fun d s => d.add (g (S.leafInstance ⟨S.initCtx a, s⟩)) :=
+    funext₂ fun d _ => hcombine d _
+  have hsum_eq := T.sum_leafWords_eq hT hadd root fun w => List.mem_toFinset.trans (hL w)
+  rw [hrun_eq, hinitAcc, hcomb_eq, CappedNatAcc.foldl_add_init_total, List.map_map,
+    Function.comp_def]
+  rw [List.map_congr_left fun w hw => hval_leaf _ ((hL w).mp hw).isLeaf_walk,
+    ← List.sum_toFinset _ hnd, hsum_eq, Nat.min_eq_right hcap]
 
 end StackAccumulationSpec
 

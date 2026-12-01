@@ -449,26 +449,13 @@ theorem isPPTOn_interactiveSimWord {enc : Encoding I YF TF CF ZF}
     (hchal : IsPPTOn enc.index encBits fun i => enc.challenge i <$> sampleChallenge i) :
     IsPPTOn (encPair enc.index encBits) encBits
       (interactiveSimWord enc program sampleChallenge) := by
-  let encIn := encPair enc.index encBits
-  have h1 : IsPPTOn encIn encBits
-      (fun p : I × List Bool => enc.challenge p.1 <$> sampleChallenge p.1) :=
-    hchal.preprocess (by fun_prop)
-  let encMid := encPair encIn encBits
-  have h2 : IsPPTOn encMid (encPair encBits encBits)
-      (fun q : (I × List Bool) × List Bool => program (q.1.1, q.1.2, q.2)) :=
-    hprog.preprocess (by fun_prop)
-  have h3 : IsPPTOn encMid (encPair encBits (encPair encBits encBits))
-      (fun q : (I × List Bool) × List Bool =>
-        (fun tzBits : List Bool × List Bool => (tzBits.1, (q.2, tzBits.2))) <$>
-          program (q.1.1, q.1.2, q.2)) :=
-    h2.map_with (by fun_prop)
-  have h4 : IsPPTOn encIn (encPair encBits (encPair encBits encBits))
-      (fun p : I × List Bool => do
-        let cBits ← enc.challenge p.1 <$> sampleChallenge p.1
-        (fun tzBits : List Bool × List Bool => (tzBits.1, (cBits, tzBits.2))) <$>
-          program (p.1, p.2, cBits)) :=
-    h1.bind_with h3
-  exact isPPTOn_iff_encoded.mp h4
+  have h1 := hchal.preprocess (input := encPair enc.index encBits) (prepare := Prod.fst)
+    (by fun_prop)
+  have h2 := hprog.preprocess (input := encPair (encPair enc.index encBits) encBits)
+    (prepare := fun q : (I × List Bool) × List Bool => (q.1.1, q.1.2, q.2)) (by fun_prop)
+  exact isPPTOn_iff_encoded.mp (h1.bind_with
+    (h2.map_with (right := encPair encBits (encPair encBits encBits))
+      (f := fun q tzBits => (tzBits.1, (q.2, tzBits.2))) (by fun_prop)))
 
 variable [∀ i, Fintype (CF i)] [∀ i, Nonempty (CF i)]
 
@@ -619,10 +606,8 @@ def andCommit (sample₀ : X₀ → Y₀ → ProbComp (T₀ × P₀.State))
 
 /-- `ProbComp` simulator for `P₀.andProof P₁`. -/
 def andSimComp (sim₀ : Y₀ → C → ProbComp (T₀ × Z₀)) (sim₁ : Y₁ → C → ProbComp (T₁ × Z₁))
-    (y : Y₀ × Y₁) (c : C) : ProbComp ((T₀ × T₁) × (Z₀ × Z₁)) := do
-  let a ← sim₀ y.1 c
-  let b ← sim₁ y.2 c
-  return ((a.1, b.1), (a.2, b.2))
+    (y : Y₀ × Y₁) (c : C) : ProbComp ((T₀ × T₁) × (Z₀ × Z₁)) :=
+  andSimulator (I := Unit) (fun _ => sim₀) (fun _ => sim₁) () y c
 
 theorem commitRealizedBy_andProof {sample₀ : X₀ → Y₀ → ProbComp (T₀ × P₀.State)}
     {sample₁ : X₁ → Y₁ → ProbComp (T₁ × P₁.State)}
@@ -638,7 +623,7 @@ theorem eval_andSimComp {simulate₀ : Y₀ → C → PMF (T₀ × Z₀)}
     (h₁ : ∀ y c, ProbComp.eval (sim₁ y c) = simulate₁ y c)
     (y : Y₀ × Y₁) (c : C) :
     ProbComp.eval (andSimComp sim₀ sim₁ y c) = andSimulate simulate₀ simulate₁ y c := by
-  simp only [pmf_norm, andSimComp, andSimulate, h₀ y.1 c, h₁ y.2 c]
+  simp only [pmf_norm, andSimComp, andSimulator, andSimulate, h₀ y.1 c, h₁ y.2 c]
 
 variable [AddCommGroup C] [Fintype C] [Nonempty C]
 
@@ -662,11 +647,8 @@ noncomputable def orCommit (sample₀ : X₀ → Y₀ → ProbComp (T₀ × P₀
 /-- `ProbComp` simulator for `orProof P₀ P₁ simulate₀ simulate₁`. -/
 noncomputable def orSimComp (sim₀ : Y₀ → C → ProbComp (T₀ × Z₀))
     (sim₁ : Y₁ → C → ProbComp (T₁ × Z₁)) (y : Y₀ × Y₁) (c : C) :
-    ProbComp ((T₀ × T₁) × C × Z₀ × Z₁) := do
-  let c₀ ← ProbComp.uniform C
-  let a ← sim₀ y.1 c₀
-  let b ← sim₁ y.2 (c - c₀)
-  return ((a.1, b.1), c₀, a.2, b.2)
+    ProbComp ((T₀ × T₁) × C × Z₀ × Z₁) :=
+  orSimulator (I := Unit) (fun _ => ProbComp.uniform C) (fun _ => sim₀) (fun _ => sim₁) () y c
 
 theorem commitRealizedBy_orProof
     {simulate₀ : Y₀ → C → PMF (T₀ × Z₀)} {simulate₁ : Y₁ → C → PMF (T₁ × Z₁)}
@@ -679,8 +661,8 @@ theorem commitRealizedBy_orProof
     (orProof P₀ P₁ simulate₀ simulate₁).CommitRealizedBy
       (orCommit sample₀ sample₁ sim₀ sim₁) := by
   rintro (x | x) y
-  · simp only [pmf_norm, orCommit, orProof, ProbComp.eval_uniform, h₀ x y.1, hs₁]
-  · simp only [pmf_norm, orCommit, orProof, ProbComp.eval_uniform, h₁ x y.2, hs₀]
+  · simp only [pmf_norm, orCommit, orProof, orProofWith, ProbComp.eval_uniform, h₀ x y.1, hs₁]
+  · simp only [pmf_norm, orCommit, orProof, orProofWith, ProbComp.eval_uniform, h₁ x y.2, hs₀]
 
 theorem eval_orSimComp
     {simulate₀ : Y₀ → C → PMF (T₀ × Z₀)} {simulate₁ : Y₁ → C → PMF (T₁ × Z₁)}
@@ -689,7 +671,7 @@ theorem eval_orSimComp
     (hs₁ : ∀ y c, ProbComp.eval (sim₁ y c) = simulate₁ y c)
     (y : Y₀ × Y₁) (c : C) :
     ProbComp.eval (orSimComp sim₀ sim₁ y c) = orSimulate simulate₀ simulate₁ y c := by
-  simp only [pmf_norm, orSimComp, orSimulate, ProbComp.eval_uniform, hs₀, hs₁]
+  simp only [pmf_norm, orSimComp, orSimulator, orSimulate, ProbComp.eval_uniform, hs₀, hs₁]
 
 end Composition
 

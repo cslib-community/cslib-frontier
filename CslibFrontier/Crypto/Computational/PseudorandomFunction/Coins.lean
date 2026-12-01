@@ -210,11 +210,11 @@ theorem isOraclePPT_coinDistinguisher {adversary : OracleDistinguisher}
   refine (hadversary.on.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
     (handler := fun c => coinQuery c.1) (prepare := id) (resources := fun _ w => w.length)
     ComputableInPolyTime.id' ?_ (by polytime) fun _ request reply hreply => ?_).isOraclePPT
-  · refine IsOraclePPTOn.query_take' () ?_ (by polytime)
+  · refine IsOraclePPTOn.query_take () ?_ (by polytime)
     unfold padRequest
     polytime
   · obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-    exact (List.length_take_le _ _).trans (length_dropFrame_le request.2)
+    exact (List.length_take_le _ _).trans (length_dropDelimited_le request.2)
 
 /-- **A pseudorandom function gives pseudorandom coins**: the real and ideal coin games are
 indistinguishable for every oracle-PPT adversary, with the same advantage as the forwarded

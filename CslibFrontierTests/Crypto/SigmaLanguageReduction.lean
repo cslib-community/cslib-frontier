@@ -109,7 +109,7 @@ theorem encryptedBit_sound :
     (encryptedBit q g).toInteractiveVerifier.Sound World.plain
       (language (Function.swap (bitRel q g))) Set.univ (1 / (Fintype.card (ZMod q) : ℝ≥0∞)) :=
   (languageReduction_bit q g).sound
-    (orProof_specialSoundness chaumPedersen_specialSoundness chaumPedersen_specialSoundness)
+    (orProofWith_specialSoundness chaumPedersen_specialSoundness chaumPedersen_specialSoundness)
 
 /-- Here a witness can be mapped back (by the identity), so the protocol is special sound for the
 relation itself. -/
@@ -117,7 +117,7 @@ theorem encryptedBit_specialSoundness :
     (encryptedBit q g).SpecialSoundness (bitRel q g) fun y t c z c' z' =>
       orExtract (linearExtract (Function.Embedding.refl _))
         (linearExtract (Function.Embedding.refl _)) (bitStmt g y) t c z c' z' :=
-  ((orProof_specialSoundness chaumPedersen_specialSoundness
+  ((orProofWith_specialSoundness chaumPedersen_specialSoundness
     chaumPedersen_specialSoundness).comap (fun x _ => x) (bitStmt g)).mapWitness (fun x' _ => x')
       fun x' y h => (bitRel_iff q g x' y).mp h
 
@@ -273,7 +273,7 @@ def encSumStatement (i : ℕ × F.Desc) : F.Carrier i.2 × F.Carrier i.2 ↪ Lis
 
 /-- The statement map on words: split the pair and add with the family's word addition. -/
 def sumStatementWord (p : (ℕ × F.Desc) × List Bool) : List Bool :=
-  F.add (p.1.2, unframe p.2, dropFrame p.2)
+  F.add (p.1.2, undelimit p.2, dropDelimited p.2)
 
 theorem computableInPolyTime_sumStatementWord :
     ComputableInPolyTime F.sumStatementWord (encPair F.schnorrEncoding.index encBits) encBits := by
@@ -282,14 +282,15 @@ theorem computableInPolyTime_sumStatementWord :
   have hw : ComputableInPolyTime (fun p : (ℕ × F.Desc) × List Bool => p.2)
       (encPair (encPair encUnary F.encDesc) encBits) encBits := by fun_prop
   exact F.computableInPolyTime_add.comp
-    (hd.prod ((ComputableInPolyTime.unframe.comp hw).prod (ComputableInPolyTime.dropFrame.comp hw)))
+    (hd.prod ((ComputableInPolyTime.undelimit.comp hw).prod (ComputableInPolyTime.dropDelimited.comp
+      hw)))
 
 theorem sumStatementWord_encSumStatement (i : ℕ × F.Desc)
     (y : F.Carrier i.2 × F.Carrier i.2) :
     F.sumStatementWord (i, F.encSumStatement i y) =
       F.schnorrEncoding.statement i (F.sumStatement i y) := by
   obtain ⟨u₀, u₁⟩ := y
-  simp only [sumStatementWord, encSumStatement, unframe_encPair, dropFrame_encPair,
+  simp only [sumStatementWord, encSumStatement, undelimit_encPair, dropDelimited_encPair,
     schnorrEncoding, encodeEmbedding, Function.Embedding.coeFn_mk, sumStatement]
   exact F.add_encode i.2 u₀ u₁
 
@@ -300,15 +301,16 @@ noncomputable def schnorrSumFamily (i : ℕ × F.Desc) :
       (F.Carrier i.2) (ZMod (F.order i.2)) (ZMod (F.order i.2)) :=
   (F.schnorrFamily i).comap (fun x _ => x.1 + x.2) (F.sumStatement i)
 
-/-- Efficient special HVZK transfers, with the same error. -/
-theorem efficientSpecialHVZK_schnorrSum :
+/-- Efficient special HVZK against the ideal-sampling honest prover transfers, with the same
+error. -/
+theorem efficientSpecialHVZK_schnorrSum_ideal :
     EfficientSpecialHVZK F.schnorrSumFamily
       (fun i x y => x.1 • F.generator i.2 = y.1 ∧ x.2 • F.generator i.2 = y.2)
       (F.schnorrEncoding.withStatement F.encSumStatement)
       (fun i y c => linearSimulate (fun _ => LinearMap.toSpanSingleton (ZMod (F.order i.2))
         (F.Carrier i.2) (F.generator i.2)) id (Function.Embedding.refl _) (F.sumStatement i y) c)
       (fun i => 1 / 2 ^ i.1) :=
-  F.efficientSpecialHVZK_schnorr.comap
+  F.efficientSpecialHVZK_schnorr_ideal.comap
     (fun i x y h => by simp only [sumStatement, add_smul, h.1, h.2])
     F.computableInPolyTime_sumStatementWord F.sumStatementWord_encSumStatement
 
@@ -373,7 +375,7 @@ example :
       (fun p => (lyubashevskyFamily p).comap (fun x _ => x) (fun y : _ × List Bool => y.1))
       (lyubashevskyEncoding.withStatement fun p =>
         encPair (lyubashevskyEncoding.statement p) encBits) :=
-  efficientVerifier_lyubashevsky.comap (fun _ x _ => x) (gw := fun p => unframe p.2)
-    (by fun_prop) fun _ y => unframe_encPair _ _ y.1 y.2
+  efficientVerifier_lyubashevsky.comap (fun _ x _ => x) (gw := fun p => undelimit p.2)
+    (by fun_prop) fun _ y => undelimit_encPair _ _ y.1 y.2
 
 end

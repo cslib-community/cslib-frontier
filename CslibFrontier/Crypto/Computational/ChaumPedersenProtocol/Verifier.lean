@@ -25,9 +25,11 @@ Figure 19.7) as a deterministic polynomial-time word function: it checks `z • 
 ## Main results
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.verifierRealizedBy_chaumPedersenVerifyWord`:
-  `chaumPedersenVerifyWord` realizes the verifier of `chaumPedersenFamily` on encodings.
-* `Cslib.Crypto.PrimeOrderGroupFamily.efficientVerifier_chaumPedersen`: the Chaum–Pedersen family
-  has an efficient verifier.
+  `chaumPedersenVerifyWord` realizes the verifier of `chaumPedersenFamily` (and
+  `chaumPedersenProbFamily`) on encodings.
+* `Cslib.Crypto.PrimeOrderGroupFamily.efficientVerifier_chaumPedersen`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.efficientVerifier_chaumPedersenProb`: both Chaum–Pedersen
+  families have an efficient verifier.
 
 ## References
 
@@ -50,50 +52,17 @@ def chaumPedersenVerifyWord
     (p : (ℕ × F.Desc) × List Bool × List Bool × List Bool × List Bool) : Bool :=
   let ((_, d), y, t, c, z) := p
   decide (F.smul (d, ofBits z, F.encode d (F.generator d)) =
-      F.add (d, unframe t, F.smul (d, ofBits c, unframe (dropFrame y)))) &&
-    decide (F.smul (d, ofBits z, unframe y) =
-      F.add (d, dropFrame t, F.smul (d, ofBits c, dropFrame (dropFrame y))))
+      F.add (d, undelimit t, F.smul (d, ofBits c, undelimit (dropDelimited y)))) &&
+    decide (F.smul (d, ofBits z, undelimit y) =
+      F.add (d, dropDelimited t, F.smul (d, ofBits c, dropDelimited (dropDelimited y))))
 
 /-- `chaumPedersenVerifyWord` is computable in polynomial time. -/
 theorem computableInPolyTime_chaumPedersenVerifyWord :
     ComputableInPolyTime F.chaumPedersenVerifyWord
       (encPair F.chaumPedersenEncoding.index
         (encPair encBits (encPair encBits (encPair encBits encBits)))) encBool := by
-  let encIn := encPair (encPair encUnary F.encDesc)
-    (encPair encBits (encPair encBits (encPair encBits encBits)))
-  have hd : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc) × List Bool × List Bool × List Bool × List Bool => p.1.2)
-      encIn F.encDesc := by fun_prop
-  have hy : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc) × List Bool × List Bool × List Bool × List Bool => p.2.1)
-      encIn encBits := by fun_prop
-  have ht : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc) × List Bool × List Bool × List Bool × List Bool => p.2.2.1)
-      encIn encBits := by fun_prop
-  have hc : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc) × List Bool × List Bool × List Bool × List Bool => p.2.2.2.1)
-      encIn encBits := by fun_prop
-  have hz : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc) × List Bool × List Bool × List Bool × List Bool => p.2.2.2.2)
-      encIn encBits := by fun_prop
-  have hvw := ComputableInPolyTime.dropFrame.comp hy
-  have hcn := ComputableInPolyTime.bitsToNat.comp hc
-  have hzn := ComputableInPolyTime.bitsToNat.comp hz
-  have hsmul {k : (ℕ × F.Desc) × List Bool × List Bool × List Bool × List Bool → ℕ}
-      {x : (ℕ × F.Desc) × List Bool × List Bool × List Bool × List Bool → List Bool}
-      (hk : ComputableInPolyTime k encIn encNat) (hx : ComputableInPolyTime x encIn encBits) :
-      ComputableInPolyTime (fun p => F.smul (p.1.2, k p, x p)) encIn encBits :=
-    F.computableInPolyTime_smul.comp (hd.prod (hk.prod hx))
-  have hadd {x y : (ℕ × F.Desc) × List Bool × List Bool × List Bool × List Bool → List Bool}
-      (hx : ComputableInPolyTime x encIn encBits) (hy : ComputableInPolyTime y encIn encBits) :
-      ComputableInPolyTime (fun p => F.add (p.1.2, x p, y p)) encIn encBits :=
-    F.computableInPolyTime_add.comp (hd.prod (hx.prod hy))
-  exact ((hsmul hzn (F.computableInPolyTime_generator.comp hd)).decide_eq'
-      (hadd (ComputableInPolyTime.unframe.comp ht)
-        (hsmul hcn (ComputableInPolyTime.unframe.comp hvw)))).bool_and'
-    ((hsmul hzn (ComputableInPolyTime.unframe.comp hy)).decide_eq'
-      (hadd (ComputableInPolyTime.dropFrame.comp ht)
-        (hsmul hcn (ComputableInPolyTime.dropFrame.comp hvw))))
+  unfold chaumPedersenVerifyWord
+  fun_prop
 
 /-- On encodings, `chaumPedersenVerifyWord` is the verifier of `chaumPedersenFamily`. -/
 theorem verifierRealizedBy_chaumPedersenVerifyWord :
@@ -103,7 +72,8 @@ theorem verifierRealizedBy_chaumPedersenVerifyWord :
   rw [Bool.eq_iff_iff]
   change _ ↔ (F.chaumPedersenFamily (n, d)).Accepts (u, v, w) (t₁, t₂) c z
   rw [chaumPedersenFamily, chaumPedersen_accepts_iff]
-  simp only [chaumPedersenVerifyWord, chaumPedersenEncoding, unframe_encPair, dropFrame_encPair,
+  simp only [chaumPedersenVerifyWord, chaumPedersenEncoding, undelimit_encPair,
+    dropDelimited_encPair,
     encodeEmbedding, encScalar, Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits,
     F.smul_encode, F.add_encode, Bool.and_eq_true, decide_eq_true_eq,
     (F.encode_injective d).eq_iff, ZMod.natCast_zmod_val, Function.Embedding.refl_apply]
@@ -113,5 +83,10 @@ theorem efficientVerifier_chaumPedersen :
     EfficientVerifier F.chaumPedersenFamily F.chaumPedersenEncoding :=
   ⟨F.chaumPedersenVerifyWord, F.computableInPolyTime_chaumPedersenVerifyWord,
     F.verifierRealizedBy_chaumPedersenVerifyWord⟩
+
+/-- **The fair-coin Chaum–Pedersen protocol has an efficient verifier.** -/
+theorem efficientVerifier_chaumPedersenProb :
+    EfficientVerifier F.chaumPedersenProbFamily F.chaumPedersenEncoding :=
+  F.efficientVerifier_chaumPedersen
 
 end Cslib.Crypto.PrimeOrderGroupFamily

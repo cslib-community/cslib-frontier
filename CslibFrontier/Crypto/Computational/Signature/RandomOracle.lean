@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Signature.Bridge
 public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 
@@ -100,9 +101,8 @@ theorem correctOn_toROM {S : Scheme PK SK M Sig} {adm : M → Prop}
       ∀ σ ∈ (ProbComp.eval (S.sign keys.2 m)).support, S.verify keys.1 m σ = true) :
     S.toROM.CorrectOn adm := by
   dsimp only [ROMSignature.Scheme.CorrectOn, toROM]
-  intro keys hkeys m hm σ hσ cache signed hsigned verified hverified
-  simp only [interpret_pure, StateT.run_pure, PMF.monad_pure_eq_pure,
-    PMF.mem_support_pure_iff] at hsigned hverified
+  rintro keys hkeys m hm σ hσ _ _ hsigned _ hverified
+  simp only [interp_norm, PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff] at hsigned hverified
   subst hsigned hverified
   exact h keys hkeys m hm σ hσ
 
@@ -124,43 +124,25 @@ private theorem runWith_runLoggedForger_toROM (S : Scheme PK SK M Sig) (A : Forg
       ProbComp.eval ((A pk).runLogWith (Signer.ofSign S.sign sk)) := by
   rw [ProbOracleComp.runLogWith, ProbOracleComp.eval_runState]
   unfold ROMSignature.runLoggedForger Forger.toROM
-  have hcomp :
-      interpret
-        (sumHandler
-          (fun k => StateT.lift (ProbOracleComp.sample
-            (spec := ROMSignature.ForgerSpec M Empty Sig Unit) (ProbComp.unifFin k)))
-          ROMSignature.logSigning)
-        (interpret
-          (sumHandler
-            (fun k => ProbOracleComp.sample (spec := ROMSignature.ForgerSpec M Empty Sig Unit)
-              (ProbComp.unifFin k))
-            (fun m => ProbOracleComp.query (spec := ROMSignature.ForgerSpec M Empty Sig Unit)
-              (.inl m)))
-          (A pk)) =
-      interpret
-        (sumHandler
-          (fun k => StateT.lift (ProbOracleComp.sample
-            (spec := ROMSignature.ForgerSpec M Empty Sig Unit) (ProbComp.unifFin k)))
-          (fun m => ROMSignature.logSigning (.inl m)))
-        (A pk) := by
-    rw [interpret_interpret]
-    congr 1 with q : 1
-    cases q with
-    | inl k =>
-      simp [sumHandler, ProbOracleComp.sample, ProbComp.unifFin, interpret_query]
-    | inr m =>
-      simp [sumHandler, ProbOracleComp.query, interpret_query]
-  rw [hcomp, ProbOracleComp.runWith_run_interpret, PMF.map_comp]
+  rw [interpret_interpret, show (fun x => interpret (sumHandler
+      (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))) ROMSignature.logSigning)
+      (sumHandler (fun k => ProbOracleComp.sample (ProbComp.unifFin k))
+        (fun m => ProbOracleComp.query (.inl m)) x)) =
+      sumHandler (fun k => StateT.lift (ProbOracleComp.sample
+        (spec := ROMSignature.ForgerSpec M Empty Sig Unit) (ProbComp.unifFin k)))
+        fun m => ROMSignature.logSigning (.inl m) from funext fun
+    | .inl _ => by simp [sumHandler, ProbOracleComp.sample, ProbComp.unifFin]
+    | .inr _ => by simp [sumHandler, ProbOracleComp.query],
+    ProbOracleComp.runWith_run_interpret, PMF.map_comp]
   exact ProbOracleComp.runWith_map_state _
     (fun m log => ProbComp.eval (ProbOracleComp.logOracle (Signer.ofSign S.sign sk) m log))
     (fun (state : List (M × Sig) × List (Empty × Unit)) => state.1.reverse)
     (fun m ⟨pairs, cache⟩ => by
-      simp only [ROMSignature.forgerWorldImpl, toROM, StateT.run, interpret_pure,
-        PMF.monad_bind_eq_bind, ROMSignature.logSigning, bind_pure_comp,
-        ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, sumHandler, PMF.map_bind,
-        PMF.map_comp, Function.comp_def]
-      have hpure : ∀ σ : Sig, (pure σ : StateT (List (Empty × Unit)) PMF Sig) cache =
-          PMF.pure (σ, cache) := fun _ => rfl
+      simp only [ROMSignature.forgerWorldImpl, toROM, StateT.run, interp_norm, pmf_norm,
+        ROMSignature.logSigning, bind_pure_comp, ProbOracleComp.runWith_map,
+        ProbOracleComp.runWith_query]
+      have hpure (σ : Sig) : (pure σ : StateT (List (Empty × Unit)) PMF Sig) cache =
+          PMF.pure (σ, cache) := rfl
       simp only [Prod.map_fst, List.reverse_cons, hpure, PMF.pure_map, ProbOracleComp.logOracle,
         Signer.ofSign_apply, ProbComp.eval_map]
       rfl)
@@ -180,8 +162,8 @@ theorem worldGame_toROM (S : Scheme PK SK M Sig) (fresh : M → Sig → List (M 
   refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ _ => ?_
   dsimp only
   rw [ROMSignature.eval_world_worldRealize, ← runWith_runLoggedForger_toROM, PMF.bind_map]
-  simp only [toROM_verify, interpret_pure, StateT.run_pure, PMF.monad_bind_eq_bind,
-    PMF.monad_pure_eq_pure, PMF.pure_bind]
+  simp only [toROM_verify, interp_norm, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    PMF.pure_bind]
   rfl
 
 /-- The random-oracle EUF-CMA experiment of `S.toROM` is `S.eufCmaExperiment`. -/
@@ -189,11 +171,10 @@ theorem worldGame_toROM_eufCma [DecidableEq M] (S : Scheme PK SK M Sig) (A : For
     ROMSignature.worldGame S.toROM A.toROM
         (fun verified ⟨m, _⟩ pairs => verified && !(pairs.map Prod.fst).contains m) =
       ProbComp.eval (S.eufCmaExperiment A) := by
-  refine Eq.trans ?_ (S.worldGame_toROM freshMessage A)
+  rw [← S.worldGame_toROM freshMessage A]
   congr 1
-  funext verified msig pairs
-  have hmem : ∀ x, x ∈ pairs.reverse.map Prod.fst ↔ x ∈ pairs.map Prod.fst := by
-    simp [List.mem_map]
+  funext _ _ pairs
+  have hmem (x) : x ∈ pairs.reverse.map Prod.fst ↔ x ∈ pairs.map Prod.fst := by simp [List.mem_map]
   simp only [freshMessage, hmem, List.contains_eq_mem, decide_not]
 
 /-- The random-oracle SUF-CMA experiment of `S.toROM` is `S.sufCmaExperiment`. -/
@@ -202,9 +183,9 @@ theorem worldGame_toROM_sufCma [DecidableEq M] [DecidableEq Sig] (S : Scheme PK 
     ROMSignature.worldGame S.toROM A.toROM
         (fun verified msig pairs => verified && !pairs.contains msig) =
       ProbComp.eval (S.sufCmaExperiment A) := by
-  refine Eq.trans ?_ (S.worldGame_toROM freshPair A)
+  rw [← S.worldGame_toROM freshPair A]
   congr 1
-  funext verified msig pairs
+  funext _ _ _
   simp [freshPair]
 
 end Scheme
@@ -220,16 +201,15 @@ theorem SignatureScheme.eufCmaGame_eq_worldGame_toROM (S : SignatureScheme) (adv
         (fun verified (⟨m, _⟩ : List Bool × List Bool) pairs =>
           verified && !(pairs.map Prod.fst).contains m) := by
   rw [S.eufCmaGame_eq_eufCmaExperiment, ← Signature.Scheme.worldGame_toROM_eufCma]
-  congr 1
-  funext verified msig pairs
-  simp only [List.contains_eq_mem]
-  congr
+  exact congrArg _ (funext fun _ => funext fun ⟨_, _⟩ => funext fun _ =>
+    congrArg (_ && !·) (by simp [List.contains_eq_mem, decide_eq_decide]))
 
 /-- At each parameter `n`, honest signatures of `n`-bit messages verify in
 `(S.toScheme n).toROM`. -/
 theorem SignatureScheme.correctOn_toROM (S : SignatureScheme) (n : ℕ) :
     (S.toScheme n).toROM.CorrectOn (fun m => m.length = n) :=
   Signature.Scheme.correctOn_toROM fun keys hkeys m hm σ hσ => by
+    simp only [toScheme_sign, hm, beq_self_eq_true, ↓reduceIte] at hσ
     simpa [hm] using S.verify_sign n keys hkeys m hm σ hσ
 
 /-- At each parameter `n`, the unrestricted word-level EUF-CMA game is the random-oracle EUF-CMA
@@ -241,10 +221,8 @@ theorem WordSignatureScheme.eufCmaGame_eq_worldGame_toROM (S : WordSignatureSche
         (fun verified (⟨m, _⟩ : List Bool × List Bool) pairs =>
           verified && !(pairs.map Prod.fst).contains m) := by
   rw [S.eufCmaGame_eq_eufCmaExperiment, ← Signature.Scheme.worldGame_toROM_eufCma]
-  congr 1
-  funext verified msig pairs
-  simp only [List.contains_eq_mem]
-  congr
+  exact congrArg _ (funext fun _ => funext fun ⟨_, _⟩ => funext fun _ =>
+    congrArg (_ && !·) (by simp [List.contains_eq_mem, decide_eq_decide]))
 
 /-- At each parameter `n`, `(S.toScheme n).toROM` is correct on every message. -/
 theorem WordSignatureScheme.correct_toROM (S : WordSignatureScheme) (n : ℕ) :

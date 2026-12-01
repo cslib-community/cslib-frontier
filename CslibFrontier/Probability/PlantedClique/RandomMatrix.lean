@@ -54,11 +54,9 @@ private theorem inner_noise_eq_sum {n : ℕ} (S : Finset (Fin n)) (ω : Coins n)
   simp only [add_mul, sum_add_distrib, mul_add, mul_sum]
   rw [sum_comm (f := fun i j => x i * (upperNoise S ω j i * x j))]
   rw [← sum_add_distrib, Fintype.sum_prod_type]
-  apply sum_congr rfl
-  intro i hi
+  refine sum_congr rfl fun i _ => ?_
   rw [← sum_add_distrib]
-  apply sum_congr rfl
-  intro j hj
+  refine sum_congr rfl fun j _ => ?_
   by_cases h : i < j ∧ ¬(i ∈ S ∧ j ∈ S)
   · simp only [quadraticCoeff, upperNoise, h, true_and, not_false_eq_true, ite_true]
     ring
@@ -81,7 +79,7 @@ private theorem sum_quadraticCoeff_sq_le {n : ℕ} (S : Finset (Fin n))
       exact le_rfl
     · ring_nf
       exact le_rfl
-    · norm_num only
+    · simp only [zero_pow two_ne_zero, add_zero]
       positivity
   have hsum : 2 * (∑ p, quadraticCoeff S x p ^ 2) ≤
       4 * (‖x‖ ^ 2 * ‖x‖ ^ 2) := by
@@ -181,7 +179,7 @@ theorem dens_noise_opNorm_gt_le_mul {n : ℕ} (S : Finset (Fin n)) {c : ℝ} (hc
       linarith
     calc
       (33 : ℝ) ^ n ≤ (exp ((7 : ℝ) / 2)) ^ n := by gcongr
-      _ = exp ((7 : ℝ) / 2 * n) := by rw [← exp_nat_mul]; congr 1; ring
+      _ = exp ((7 : ℝ) / 2 * n) := by rw [← exp_natCast_mul]; congr 1; ring
   calc
     (dens ({ω : Coins n | c * sqrt n < ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (noise S ω)‖} :
         Finset _) : ℝ) ≤ (33 : ℝ) ^ n * (2 * exp (-((7 * c * sqrt n / 8) ^ 2) / 4)) := h

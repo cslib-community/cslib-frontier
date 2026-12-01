@@ -105,11 +105,11 @@ theorem gap_mul_sq_norm_sub_projection_le (j : Fin n) (x : E) (μ gap : ℝ)
   · simp only [hij, ite_true, mul_one, sub_self, zero_pow (by omega : 2 ≠ 0), mul_zero]
     exact sq_nonneg _
   · simp only [hij, ite_false, mul_zero, sub_zero]
-    have hs := (sq_le_sq₀ hgap (abs_nonneg _)).mpr (hsep i hij)
-    rw [sq_abs] at hs
-    have hm := mul_le_mul_of_nonneg_right hs (sq_nonneg (b.repr x i))
+    have hs : gap ^ 2 ≤ (hT.eigenvalues hn i - μ) ^ 2 := by
+      simpa only [sq_abs] using (sq_le_sq₀ hgap (abs_nonneg _)).mpr (hsep i hij)
     calc
-      _ ≤ (hT.eigenvalues hn i - μ) ^ 2 * (b.repr x i) ^ 2 := hm
+      _ ≤ (hT.eigenvalues hn i - μ) ^ 2 * (b.repr x i) ^ 2 :=
+        mul_le_mul_of_nonneg_right hs (sq_nonneg _)
       _ = _ := by ring
 
 /-- A residual bounds the error in an eigenvalue, weighted by the component of the candidate
@@ -176,14 +176,10 @@ theorem third_eigenvalue_le_of_orthogonal_complement (hnthree : 3 ≤ n) (p q : 
     ring
   have hXne : X d ≠ 0 := by
     intro hzero
-    have hs := hcoords d
-    rw [hzero, norm_zero, zero_pow (by omega : 2 ≠ 0)] at hs
-    have h₀ : d 0 = 0 := by nlinarith [sq_nonneg (d 1), sq_nonneg (d 2)]
-    have h₁ : d 1 = 0 := by nlinarith [sq_nonneg (d 0), sq_nonneg (d 2)]
-    have h₂ : d 2 = 0 := by nlinarith [sq_nonneg (d 0), sq_nonneg (d 1)]
+    have hs := by simpa only [hzero, norm_zero, zero_pow (by omega : 2 ≠ 0)] using hcoords d
     apply hd
     funext i
-    fin_cases i <;> assumption
+    fin_cases i <;> dsimp <;> nlinarith [sq_nonneg (d 0), sq_nonneg (d 1), sq_nonneg (d 2)]
   have hp : inner ℝ p (X d) = 0 := congrArg Prod.fst hLd
   have hq : inner ℝ q (X d) = 0 := congrArg Prod.snd hLd
   have heig (i : Fin n) : T (b i) = hT.eigenvalues hn i • b i :=
@@ -221,8 +217,8 @@ theorem second_eigenvalue_separation_of_rank_two
   have hww : inner ℝ w w = 1 := by rw [real_inner_self_eq_norm_sq, hw]; norm_num
   have htop : a - ε ≤ hT.eigenvalues hn ⟨0, by omega⟩ := by
     have hr : ‖R w‖ ≤ ε := by simpa only [hw, mul_one] using herror w
-    have hi := abs_real_inner_le_norm w (R w)
-    rw [hw, one_mul] at hi
+    have hi : |inner ℝ w (R w)| ≤ ‖R w‖ := by
+      simpa only [hw, one_mul] using abs_real_inner_le_norm w (R w)
     have heq : inner ℝ w (R w) = inner ℝ w (T w) - a - b * inner ℝ w u ^ 2 := by
       simp only [R, inner_sub_right, inner_add_right, real_inner_smul_right, hww,
         real_inner_comm u w, mul_one]
@@ -244,15 +240,12 @@ theorem second_eigenvalue_separation_of_rank_two
   intro i hi
   by_cases hi₀ : i = ⟨0, by omega⟩
   · subst i
-    exact (show gap ≤ hT.eigenvalues hn ⟨0, by omega⟩ - b by linarith).trans
-      (le_abs_self _)
-  · have hi₂ : (⟨2, by omega⟩ : Fin n) ≤ i := by
-      have : i.val ≠ 0 := fun h => hi₀ (Fin.ext h)
-      have : i.val ≠ 1 := fun h => hi (Fin.ext h)
-      change 2 ≤ i.val
-      omega
-    have hupp := (hT.eigenvalues_antitone hn hi₂).trans hthird
-    exact (show gap ≤ -(hT.eigenvalues hn i - b) by linarith).trans (neg_le_abs _)
+    exact (le_abs_self _).trans' (by linarith)
+  · have : i.val ≠ 0 := fun h => hi₀ (Fin.ext h)
+    have : i.val ≠ 1 := fun h => hi (Fin.ext h)
+    have h2 : 2 ≤ i.val := by omega
+    have hupp := hthird.trans' (hT.eigenvalues_antitone hn h2)
+    exact (neg_le_abs _).trans' (by linarith)
 
 private theorem rank_two_spectral_data
     (hnthree : 3 ≤ n) {w u : E} (hw : ‖w‖ = 1) (hu : ‖u‖ = 1)

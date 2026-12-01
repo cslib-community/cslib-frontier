@@ -114,30 +114,24 @@ def compl (G : Graph) : Graph :=
 /-- On the vertices of a graph, adjacency in the complement is non-adjacency in the graph. -/
 theorem compl_adj_iff {G : Graph} {u v : ℕ} (hu : u ∈ G.vertices) (hv : v ∈ G.vertices) :
     G.compl.toSimpleGraph.Adj u v ↔ u ≠ v ∧ ¬G.toSimpleGraph.Adj u v := by
-  have hedge : ∀ {a b}, (a, b) ∈ G.compl.edges ↔ a ∈ G.vertices ∧ b ∈ G.vertices ∧
-      (a ≠ b ∧ (a, b) ∉ G.edges ∧ (b, a) ∉ G.edges) := by
-    intro a b
+  have hedge {a b : ℕ} : (a, b) ∈ G.compl.edges ↔
+      a ∈ G.vertices ∧ b ∈ G.vertices ∧ a ≠ b ∧ (a, b) ∉ G.edges ∧ (b, a) ∉ G.edges := by
     simp only [compl, List.mem_flatMap, List.mem_map, List.mem_filter, decide_eq_true_eq,
-      Prod.mk.injEq]
-    constructor
-    · rintro ⟨a', ha', b', ⟨hb', hne⟩, rfl, rfl⟩
-      exact ⟨ha', hb', hne⟩
-    · rintro ⟨ha, hb, hne⟩
-      exact ⟨a, ha, b, ⟨hb, hne⟩, rfl, rfl⟩
+      Prod.mk.injEq, and_assoc]
+    exact ⟨fun ⟨_, ha, _, hb, h1, h2, h3, rfl, rfl⟩ => ⟨ha, hb, h1, h2, h3⟩,
+      fun ⟨ha, hb, h1, h2, h3⟩ => ⟨a, ha, b, hb, h1, h2, h3, rfl, rfl⟩⟩
   simp only [toSimpleGraph_adj, ne_eq, hedge]
-  constructor
-  · rintro ⟨huv, ⟨-, -, -, h₁, h₂⟩ | ⟨-, -, -, h₁, h₂⟩⟩
-    · exact ⟨huv, fun ⟨_, h⟩ => h.elim h₁ h₂⟩
-    · exact ⟨huv, fun ⟨_, h⟩ => h.elim h₂ h₁⟩
-  · rintro ⟨huv, h⟩
-    refine ⟨huv, Or.inl ⟨hu, hv, huv, fun h₁ => h ⟨huv, Or.inl h₁⟩, fun h₂ => h ⟨huv, Or.inr h₂⟩⟩⟩
+  exact ⟨fun ⟨huv, h⟩ => ⟨huv, fun ⟨_, he⟩ =>
+      h.elim (fun h => he.elim h.2.2.2.1 h.2.2.2.2) fun h => he.elim h.2.2.2.2 h.2.2.2.1⟩,
+    fun ⟨huv, h⟩ => ⟨huv, .inl ⟨hu, hv, huv, fun h₁ => h ⟨huv, .inl h₁⟩,
+      fun h₂ => h ⟨huv, .inr h₂⟩⟩⟩⟩
 
 /-- The induced graph of the complement is the complement of the induced graph. -/
 @[simp]
 theorem induced_compl (G : Graph) :
     (G.compl.induced : SimpleGraph {v // v ∈ G.vertices}) = G.inducedᶜ := by
   ext u v
-  exact (compl_adj_iff (G := G) u.2 v.2).trans
+  exact (compl_adj_iff (G := G) u.property v.property).trans
     ((and_congr_left' Subtype.ext_iff.not.symm).trans (G.induced.compl_adj u v).symm)
 
 /-- **Independent sets are cliques of the complement.** -/
@@ -158,42 +152,7 @@ theorem compl_mem_IndependentSet_iff (G : Graph) (m : ℕ) :
 @[fun_prop]
 theorem computableInPolyTime_compl :
     ComputableInPolyTime compl encGraph encGraph := by
-  have hne : ComputableInPolyTime
-      (fun x : (Graph × ℕ) × ℕ => decide (x.1.2 ≠ x.2))
-      (encPair (encPair encGraph encNat) encNat)
-      encBool := by
-    simpa only [ne_eq, decide_not, Function.comp_def] using
-      ComputableInPolyTime.bool_not.comp
-        (ComputableInPolyTime.decide_eq' (by fun_prop) (by fun_prop))
-  have h1 : ComputableInPolyTime
-      (fun x : (Graph × ℕ) × ℕ => decide ((x.1.2, x.2) ∉ x.1.1.edges))
-      (encPair (encPair encGraph encNat) encNat)
-      encBool := by fun_prop
-  have h2 : ComputableInPolyTime
-      (fun x : (Graph × ℕ) × ℕ => decide ((x.2, x.1.2) ∉ x.1.1.edges))
-      (encPair (encPair encGraph encNat) encNat)
-      encBool := by fun_prop
-  have hpred : ComputableInPolyTime
-      (fun x : (Graph × ℕ) × ℕ =>
-        decide (x.1.2 ≠ x.2 ∧ (x.1.2, x.2) ∉ x.1.1.edges ∧ (x.2, x.1.2) ∉ x.1.1.edges))
-      (encPair (encPair encGraph encNat) encNat)
-      encBool := by
-    simpa only [Bool.decide_and, Function.comp_def] using
-      ComputableInPolyTime.bool_and.comp
-        (hne.prod (ComputableInPolyTime.bool_and.comp (h1.prod h2)))
-  have hV : ComputableInPolyTime (fun G : Graph => G.vertices) encGraph (encList encNat) := by
-    fun_prop
-  have hE : ComputableInPolyTime
-      (fun G : Graph => G.vertices.flatMap fun u =>
-        (G.vertices.filter fun v =>
-          decide (u ≠ v ∧ (u, v) ∉ G.edges ∧ (v, u) ∉ G.edges)).map fun v => (u, v))
-      encGraph (encList (encPair encNat encNat)) := by
-    exact ComputableInPolyTime.flatMapWithInput (by fun_prop)
-      (ComputableInPolyTime.mapWithInput
-        (ComputableInPolyTime.filterWithInput (by fun_prop) hpred)
-        (by fun_prop))
-  unfold compl
-  fun_prop
+  fun_prop [compl]
 
 end Graph
 
@@ -207,26 +166,19 @@ def verifier : CliqueInstance × List Bool → Bool :=
 /-- `Clique.verifier` verifies `Clique` with certificates as long as the encoded instance. -/
 theorem isVerifier :
     IsVerifier encCliqueInstance Polynomial.X verifier Clique := by
-  have h := Graph.isVerifier_verifySubset (rel := Graph.adjBool)
-    (P := fun G u v => G.toSimpleGraph.Adj u v)
-    (fun G u v _ => by rw [Graph.adjBool_eq_true_iff])
   intro x
-  have hx := h (x.graph, x.m)
-  simp only [Clique, Set.mem_ofPred_eq, SimpleGraph.isNClique_iff, SimpleGraph.IsClique, verifier]
-  rw [encCliqueInstance_apply]
-  exact hx
+  simp only [Clique, Set.mem_ofPred_eq, SimpleGraph.isNClique_iff, SimpleGraph.IsClique,
+    verifier, encCliqueInstance_apply]
+  exact Graph.isVerifier_verifySubset (rel := Graph.adjBool)
+    (P := fun G u v => G.toSimpleGraph.Adj u v)
+    (fun G u v _ => Graph.adjBool_eq_true_iff G u v) (x.graph, x.m)
 
 /-- The `Clique` verifier is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
     ComputableInPolyTime verifier
       (encPair encCliqueInstance encBits) encBool := by
-  have h1 : ComputableInPolyTime
-      (fun p : CliqueInstance × List Bool => ((p.1.graph, p.1.m), p.2))
-      (encPair encCliqueInstance encBits)
-      (encPair (encPair encGraph encNat) encBits) := by
-    fun_prop
-  exact (Graph.computableInPolyTime_verifySubset Graph.computableInPolyTime_adjBool).comp h1
+  fun_prop [verifier]
 
 /-- `Clique` belongs to `NP`. -/
 theorem mem_NP : Clique ∈ NP encCliqueInstance :=

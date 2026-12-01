@@ -5,18 +5,19 @@ Authors: Karn Seth
 -/
 
 import CslibFrontier.Crypto.Protocols.UC.Composition
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 
 /-!
-# Tests for subroutine replacement and the UC composition theorem
+# Tests for subroutine replacement and call-bounded UC composition
 
 The one-party hybrid protocol `relay` answers every input by asking its subroutine. Composed with
 the functionality `bitFunc b`, which answers every input with `b`, the environment `askParty` sees
 `b` whatever the adversary (`eval_exec_compose_relay`): the composed protocol really runs the
 subroutine. Consequently, `relay` composed with `bitFunc true` does not emulate `relay` composed
-with `bitFunc false` (`not_emulatesDummyWithin_compose_relay`), so the conclusion of the composition
-theorem is not trivially true. The composition theorem itself is instantiated on self-emulation,
-with the explicit simulator budget and error it produces, and the budgets of the composed protocol
-and of the absorbed environment are checked on `relay`.
+with `bitFunc false` (`not_emulatesDummyWithin_compose_relay`), so the conclusion of the
+call-bounded composition theorem (`UC.Emulates.compose`, #6043) is not trivially true. That theorem
+is instantiated on self-emulation, with the explicit simulator budget and error it produces, and the
+budgets of the composed protocol and of the absorbed environment are checked on `relay`.
 -/
 
 namespace CslibFrontierTests.Crypto.UCComposition
@@ -73,11 +74,11 @@ theorem eval_exec_compose_relay (b : Bool) {AdvQ AdvR : Type}
   simp only [exec, Machine.run, Machine.link, askParty, execMachine, Machine.comp,
     Machine.closeProgram_bind, Machine.closeProgram_map, Machine.closeProgram_sample,
     Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure]
-  simp only [liftAdversary, StateT.run, compose, Machine.comp, corruptRouter, hybridWrap, relay,
-    bitFunc, IdealFunctionality.toProtocol, StateT.run_pure, ProbOracleComp.sample_pure,
-    Finset.notMem_empty, ↓reduceIte, bind_pure_comp, map_pure, Fin.isValue, StateT.lift,
-    Machine.runFrom_map, Machine.runFrom_query, Prod.map_apply, id_eq, Machine.closeProgram_pure,
-    ProbComp.eval_map, liftParty, OracleComp.interpret_map, ProbOracleComp.interpret_query]
+  simp only [liftAdversary, Machine.liftRight, StateT.run, compose, Machine.comp, corruptRouter,
+    hybridWrap, relay, bitFunc, IdealFunctionality.toProtocol, interp_norm,
+    ProbOracleComp.sample_pure, Finset.notMem_empty, ↓reduceIte, bind_pure_comp, map_pure,
+    Fin.isValue, StateT.lift, Machine.runFrom_map, Machine.runFrom_query, Prod.map_apply, id_eq,
+    Machine.closeProgram_pure, ProbComp.eval_map, liftParty]
   calc _ = PMF.map (Function.const _ b) _ := by congr 1 with a : 1; cases b <;> rfl
     _ = PMF.pure b := PMF.map_const _ _
 
@@ -120,9 +121,32 @@ example (b : Bool) :
 /-- The concrete composition theorem on `relay`, with its explicit simulator overhead. -/
 example (b : Bool) :
     EmulatesWithin (compose relay (bitFunc b).toProtocol) (compose relay (bitFunc b).toProtocol)
-      (Polynomial.X * ((Polynomial.X * (1 + 1) + 1).comp (Polynomial.X + 1) + 1 + 1) +
-        ((Polynomial.X * (1 + 1) + 1).comp (Polynomial.X + 1) + 1)) (fun _ _ _ => 0) :=
+      (compSimPoly ((compSimPoly 1).comp (Polynomial.X + 1) + 1)) (fun _ _ _ => 0) :=
   ((emulatesDummyWithin_refl b).emulatesWithin).compose relay_polyBounded
+
+/-- Evaluation check for `eval_compSimPoly` on the composed simulator overhead above. -/
+example (κ : ℕ) :
+    (compSimPoly ((compSimPoly 1).comp (Polynomial.X + 1) + 1)).eval κ =
+      κ * (2 * κ + 5) + (2 * κ + 4) := by
+  simp only [eval_compSimPoly, Polynomial.eval_add, Polynomial.eval_comp, Polynomial.eval_X,
+    Polynomial.eval_one]
+  ring
+
+/-- Signature check for `RealizesWithin.compose_trans` on `relay` and `bitFunc b` with a
+hypothetical outer realization `hρG` (not a security claim; non-vacuity of composition is
+`not_emulatesDummyWithin_compose_relay`). -/
+example {GQ GR : Type} (b : Bool) (G : IdealFunctionality 1 Unit Bool GQ GR)
+    (g' : Polynomial ℕ) (ε' : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0)
+    (hρG : RealizesWithin (compose relay (bitFunc b).toProtocol) G g' ε')
+    (hmono : ∀ p p' pZ κ, (∀ κ', p.eval κ' ≤ p'.eval κ') → ε' p pZ κ ≤ ε' p' pZ κ) :
+    RealizesWithin (compose relay (bitFunc b).toProtocol) G
+      (g'.comp (Polynomial.X + compSimPoly ((compSimPoly 1).comp (Polynomial.X + 1) + 1)))
+      (fun pA pZ κ => 0 +
+        ε' ((compSimPoly ((compSimPoly 1).comp (Polynomial.X + 1) + 1)).comp
+          (Polynomial.X + pA)) pZ κ) :=
+  RealizesWithin.compose_trans relay_polyBounded
+    (show RealizesWithin (bitFunc b).toProtocol (bitFunc b) (compSimPoly 1) (fun _ _ _ => 0) from
+      (emulatesDummyWithin_refl b).emulatesWithin) hρG hmono
 
 /-- The asymptotic composition theorem on `relay`. -/
 example (b : Bool) :
