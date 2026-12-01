@@ -8243,6 +8243,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.NaimarkAgreement
 public import CslibFrontier.Crypto.Computational.MerkleDamgard
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Bounds
 public import CslibFrontier.Crypto.Computational.MLDSA.SigningSimulation
+public import CslibFrontier.Computability.MCSP.TwoCornerStructure
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.RealCut
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.CanonicalDerandomizer

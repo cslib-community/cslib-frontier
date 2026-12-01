@@ -253,12 +253,14 @@ theorem agrees_of_selectedPins (op : Op) (x y : Fin (signature.Arity op) → Boo
     cases hx₀ : x 0 <;> cases hx₁ : x 1 <;>
       simp_all [selectedPins, interpretation, Fin.forall_fin_two]
 
-private def argumentStates {W : Type*} [DecidableEq W] (op : Op)
+/-- Source wire–value pairs queried by `selectedPins op x`. -/
+@[expose] def argumentStates {W : Type*} [DecidableEq W] (op : Op)
     (sources : Fin (signature.Arity op) → W) (x : Fin (signature.Arity op) → Bool) :
     Finset (W × Bool) :=
   (selectedPins op x).image fun a => (sources a, x a)
 
-private theorem card_argumentStates_le {W : Type*} [DecidableEq W] (op : Op)
+/-- At most two argument states are queried by a binary or unary gate. -/
+theorem card_argumentStates_le {W : Type*} [DecidableEq W] (op : Op)
     (sources : Fin (signature.Arity op) → W) (x : Fin (signature.Arity op) → Bool) :
     (argumentStates op sources x).card ≤ 2 :=
   Finset.card_image_le.trans ((Finset.card_le_univ _).trans (by cases op <;> simp))
@@ -283,7 +285,9 @@ private theorem union_bound_of_short {W : Type*} [DecidableEq W] (op : Op)
   · obtain rfl := hunique x y hx' hy'
     simpa using hx
 
-private theorem union_bound {W : Type*} [DecidableEq W] (op : Op)
+/-- Across two evaluations, at most two (when equal) or three distinct argument states are
+queried. -/
+theorem union_bound {W : Type*} [DecidableEq W] (op : Op)
     (sources : Fin (signature.Arity op) → W) (x y : Fin (signature.Arity op) → Bool) :
     (argumentStates op sources x ∪ argumentStates op sources y).card ≤
       if interpretation op x = interpretation op y then 2 else 3 := by
@@ -317,12 +321,14 @@ variable {n g : ℕ}
 @[expose] def cornerValue (p : Program signature n g) (b : Bool) (w : Wire n g) : Bool :=
   p.trace interpretation (fun _ => b) w
 
-private def cornerArguments (p : Program signature n g) (k : Fin g) (b : Bool) :
+/-- Argument `(wire, cornerValue)` pairs queried at gate `k` on constant input `b`. -/
+@[expose] def cornerArguments (p : Program signature n g) (k : Fin g) (b : Bool) :
     Finset (Wire n g × Bool) :=
   argumentStates (p.lines k).op (p.lines k).wires
     (fun a => cornerValue p b ((p.lines k).wires a))
 
-private theorem cornerValue_gate (p : Program signature n g) (b : Bool) (k : Fin g) :
+/-- Unfolding of `cornerValue` at a gate wire. -/
+theorem cornerValue_gate (p : Program signature n g) (b : Bool) (k : Fin g) :
     cornerValue p b (.gate k) = interpretation (p.lines k).op
       (fun a => cornerValue p b ((p.lines k).wires a)) :=
   p.trace_gate interpretation (fun _ => b) k
@@ -401,7 +407,8 @@ private theorem card_requestedArguments_le (p : Program signature n g) (root : W
     omega
 
 open scoped Classical in
-private theorem card_stateSet (marked : Wire n g × Bool → Prop) :
+/-- Partition a wire–value predicate's cardinality into input demands and per-gate counts. -/
+theorem card_stateSet (marked : Wire n g × Bool → Prop) :
     (Finset.univ.filter marked).card =
       (Finset.univ.filter fun i => marked (.input i, false)).card +
         (Finset.univ.filter fun i => marked (.input i, true)).card +
