@@ -7,8 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.CAT0.Toolkit
+public import CslibFrontier.Foundations.Geometry.CAT0.Basic
 public import Mathlib.Algebra.BigOperators.Expect
+import CslibFrontier.Foundations.Geometry.CAT0.Toolkit
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Logic.Equiv.Fin.Basic
@@ -90,88 +91,62 @@ private theorem sum_swap {P : ∀ i, α i → α i → ℝ} (hP : ∀ i a b, P i
 /-- The point that takes the coordinates of `t` from `v'` and the others from `v`. -/
 private abbrev hyb (t : Finset ι) (v v' : ∀ i, α i) : ∀ i, α i := t.piecewise v' v
 
+omit [Fintype ι] [∀ i, Fintype (α i)] in
+/-- Exchanging the block `u` turns the point that takes `t` from the second point into the one
+that takes `t ∆ u`. -/
+private theorem hyb_swap (t u : Finset ι) (v v' : ∀ i, α i) :
+    hyb t (swap u (v, v')).1 (swap u (v, v')).2 = hyb (symmDiff t u) v v' := by
+  ext i
+  by_cases ht : i ∈ t <;> by_cases hu : i ∈ u <;> simp [swap, mem_symmDiff, ht, hu]
+
 /-- **The induction over blocks.** Exchanging the coordinates of `s` costs at most the sum over
 `r ∈ s` of the costs of exchanging `r` alone. -/
 private theorem sum_mul_dist_sq_hyb_le {P : ∀ i, α i → α i → ℝ} (hP0 : ∀ i a b, 0 ≤ P i a b)
     (hP : ∀ i a b, P i a b = P i b a) (f : (∀ i, α i) → Y) (s : Finset ι) :
     ∑ v, ∑ v', weight P v v' * dist (f v) (f (hyb s v v')) ^ 2 ≤
       ∑ r ∈ s, ∑ v, ∑ v', weight P v v' * dist (f v) (f (Function.update v r (v' r))) ^ 2 := by
+  -- The mean square distance between the points that take `x` and `y` from the second point.
+  set T : Finset ι → Finset ι → ℝ := fun x y =>
+    ∑ v, ∑ v', weight P v v' * dist (f (hyb x v v')) (f (hyb y v v')) ^ 2 with hT
+  have hT0 (y : Finset ι) :
+      T ∅ y = ∑ v, ∑ v', weight P v v' * dist (f v) (f (hyb y v v')) ^ 2 := by
+    simp only [hT, hyb, piecewise_empty]
+  -- Exchanging a block `w` preserves the law.
+  have hTw (w x y : Finset ι) : T (symmDiff x w) (symmDiff y w) = T x y := by
+    simp only [hT, ← hyb_swap _ w]
+    exact sum_swap hP w fun v v' => dist (f (hyb x v v')) (f (hyb y v v')) ^ 2
   induction s using Finset.induction_on with
   | empty => simp [hyb]
   | insert r t hr ih =>
-    rw [sum_insert hr]
-    -- The four corners of the quadrilateral.
-    set S : ((∀ i, α i) → (∀ i, α i) → ∀ i, α i) → ((∀ i, α i) → (∀ i, α i) → ∀ i, α i) → ℝ :=
-      fun x y => ∑ v, ∑ v', weight P v v' * dist (f (x v v')) (f (y v v')) ^ 2 with hS
-    let a : (∀ i, α i) → (∀ i, α i) → ∀ i, α i := fun v _ => v
-    let b : (∀ i, α i) → (∀ i, α i) → ∀ i, α i := fun v v' => hyb t v v'
-    let c : (∀ i, α i) → (∀ i, α i) → ∀ i, α i := fun v v' => hyb (insert r t) v v'
-    let e : (∀ i, α i) → (∀ i, α i) → ∀ i, α i := fun v v' => Function.update v r (v' r)
-    have he : ∀ v v' : ∀ i, α i, e v v' = hyb {r} v v' := by
-      intro v v'
-      funext i
-      by_cases hi : i = r
-      · subst hi; simp [e, hyb]
-      · simp [e, hyb, hi]
-    -- The quadrilateral inequality, summed with the weights.
-    have hquad : S a c + S b e ≤ S a b + S b c + S c e + S a e := by
-      simp only [hS, ← sum_add_distrib, ← mul_add]
-      refine sum_le_sum fun v _ => sum_le_sum fun v' _ => mul_le_mul_of_nonneg_left ?_
-        (prod_nonneg fun i _ => hP0 i _ _)
-      have := dist_sq_add_dist_sq_le_sides (f (a v v')) (f (c v v')) (f (b v v')) (f (e v v'))
-      linarith
-    -- Exchanging `t` swaps `a ↔ b` and `c ↔ e`; exchanging `r` swaps `a ↔ e` and `b ↔ c`.
-    have hswap (u : Finset ι) (x y x' y' : (∀ i, α i) → (∀ i, α i) → ∀ i, α i)
-        (hx : ∀ v v', x (swap u (v, v')).1 (swap u (v, v')).2 = x' v v')
-        (hy : ∀ v v', y (swap u (v, v')).1 (swap u (v, v')).2 = y' v v') :
-        S x y = S x' y' := by
-      simp only [hS]
-      rw [← sum_swap hP u (fun v v' => dist (f (x v v')) (f (y v v')) ^ 2)]
-      simp only [hx, hy]
-    have hrt : r ∉ t := hr
-    have hbe : S b e = S a c := by
-      refine hswap t b e a c (fun v v' => ?_) (fun v v' => ?_)
-      · funext i; by_cases hi : i ∈ t <;> simp [swap, b, a, hyb, hi]
-      · rw [he]
-        funext i
-        by_cases hi : i ∈ t
-        · have : i ≠ r := fun h => hrt (h ▸ hi)
-          simp [swap, hyb, hi, this, c]
-        · by_cases hir : i = r
-          · subst hir; simp [swap, hyb, hi, c]
-          · simp [swap, hyb, hi, hir, c]
-    have hsym : ∀ x y, S x y = S y x := fun x y => by
-      simp only [hS]
-      exact sum_congr rfl fun v _ => sum_congr rfl fun v' _ => by rw [dist_comm]
-    have hce : S c e = S a b := by
-      rw [hsym a b]
-      refine hswap {r} c e b a (fun v v' => ?_) (fun v v' => ?_)
-      · funext i
-        by_cases hir : i = r
-        · subst hir; simp [swap, hyb, hrt, b, c]
-        · by_cases hi : i ∈ t <;> simp [swap, hyb, hi, hir, b, c]
-      · rw [he]
-        funext i
-        by_cases hir : i = r
-        · subst hir; simp [swap, hyb, a]
-        · simp [swap, hyb, hir, a]
-    have hbc : S b c = S a e := by
-      refine hswap t b c a e (fun v v' => ?_) (fun v v' => ?_)
-      · funext i; by_cases hi : i ∈ t <;> simp [swap, b, a, hyb, hi]
-      · rw [he]
-        funext i
-        by_cases hi : i ∈ t
-        · have : i ≠ r := fun h => hrt (h ▸ hi)
-          simp [swap, hyb, hi, this, c]
-        · by_cases hir : i = r
-          · subst hir; simp [swap, hyb, hi, c]
-          · simp [swap, hyb, hi, hir, c]
-    have hstep : S a c ≤ S a b + S a e := by linarith
-    have hab : S a b ≤ ∑ r ∈ t, ∑ v, ∑ v', weight P v v' *
-        dist (f v) (f (Function.update v r (v' r))) ^ 2 := ih
-    have hae : S a e = ∑ v, ∑ v', weight P v v' *
-        dist (f v) (f (Function.update v r (v' r))) ^ 2 := rfl
-    change S a c ≤ _
+    have hT1 : T ∅ {r} =
+        ∑ v, ∑ v', weight P v v' * dist (f v) (f (Function.update v r (v' r))) ^ 2 := by
+      simp only [hT0, hyb, piecewise_singleton]
+    rw [sum_insert hr, ← hT0, ← hT1]
+    rw [← hT0] at ih
+    -- The quadrilateral inequality on `v, v^{t}, v^{t ∪ {r}}, v^{(r)}`, summed with the weights.
+    have hquad : T ∅ (insert r t) + T t {r} ≤
+        T ∅ t + T t (insert r t) + T (insert r t) {r} + T ∅ {r} := by
+      simp only [hT, ← sum_add_distrib, ← mul_add]
+      refine sum_le_sum fun v _ => sum_le_sum fun v' _ => mul_le_mul_of_nonneg_left
+        (dist_sq_add_dist_sq_le_sides _ _ _ _) (prod_nonneg fun i _ => hP0 i _ _)
+    -- Exchanging `t` swaps the diagonals and `v^{t}, v^{t ∪ {r}}` with `v, v^{(r)}`; exchanging
+    -- `r` swaps `v^{t ∪ {r}}, v^{(r)}` with `v^{t}, v`.
+    have e (x : Finset ι) : symmDiff x x = ∅ := by simp
+    have e₀ : symmDiff ∅ t = t := by ext i; simp [mem_symmDiff]
+    have e₁ : symmDiff {r} t = insert r t := by
+      ext i; by_cases hi : i = r <;> simp [mem_symmDiff, hi, hr]
+    have e₂ : symmDiff (insert r t) t = {r} := by
+      ext i; by_cases hi : i = r <;> simp [mem_symmDiff, hi, hr]
+    have e₃ : symmDiff (insert r t) {r} = t := by
+      ext i; by_cases hi : i = r <;> simp [mem_symmDiff, hi, hr]
+    have h₁ := hTw t t {r}
+    have h₂ := hTw t t (insert r t)
+    have h₃ := hTw {r} (insert r t) {r}
+    have h₄ := hTw t ∅ t
+    rw [e, e₁] at h₁
+    rw [e, e₂] at h₂
+    rw [e, e₃] at h₃
+    rw [e, e₀] at h₄
     linarith
 
 /-- **The coordinate-exchange inequality** [OpenAI, Equation (5.3)][OpenAI2026HamiltonianPermanent]
@@ -190,23 +165,20 @@ theorem sum_mul_dist_sq_le_sum_exchange (P : ∀ i, α i → α i → ℝ) (hP0 
 /-- The mean of a function of one coordinate over the uniform points of the product. -/
 private theorem expect_comp_eval [∀ i, Nonempty (α i)] (r : ι) (φ : α r → ℝ) :
     𝔼 v : ∀ i, α i, φ (v r) = 𝔼 a, φ a := by
-  classical
-  simp only [Fintype.expect_eq_sum_div_card]
-  rw [← (Equiv.piSplitAt r α).symm.sum_comp, Fintype.sum_prod_type]
-  simp only [Equiv.piSplitAt_symm_apply, dite_true, sum_const, card_univ, nsmul_eq_mul]
-  rw [← mul_sum, Fintype.card_congr (Equiv.piSplitAt r α), Fintype.card_prod]
-  have h : (Fintype.card (∀ i : {j // j ≠ r}, α i) : ℝ) ≠ 0 := by
-    exact_mod_cast Fintype.card_ne_zero
-  push_cast
-  field_simp
+  calc _ = 𝔼 p : α r × (∀ i : {j // j ≠ r}, α i), φ p.1 :=
+        Fintype.expect_equiv (Equiv.piSplitAt r α) _ _ fun _ => rfl
+    _ = _ := by rw [← univ_product_univ, expect_product]; simp
 
 /-- **The coordinate-exchange inequality for uniform coordinates**
 [OpenAI, Equations (5.3) and (7.1)][OpenAI2026HamiltonianPermanent]. For independent uniform points
 `v, v'` of a finite product and every map `f` into a complete CAT(0) space,
 `𝔼 d(f v, f v')² ≤ ∑_r 𝔼_v 𝔼_a d(f v, f (v with coordinate r set to a))²`. -/
-theorem expect_dist_sq_le_sum_expect_update [∀ i, Nonempty (α i)] (f : (∀ i, α i) → Y) :
+theorem expect_dist_sq_le_sum_expect_update (f : (∀ i, α i) → Y) :
     𝔼 v, 𝔼 v', dist (f v) (f v') ^ 2 ≤
       ∑ r, 𝔼 v, 𝔼 a : α r, dist (f v) (f (Function.update v r a)) ^ 2 := by
+  rcases isEmpty_or_nonempty (∀ i, α i) with h | ⟨⟨v₀⟩⟩
+  · simp
+  have : ∀ i, Nonempty (α i) := fun i => ⟨v₀ i⟩
   have h := sum_mul_dist_sq_le_sum_exchange (fun _ _ _ => (1 : ℝ)) (fun _ _ _ => zero_le_one)
     (fun _ _ _ => rfl) f
   simp only [prod_const_one, one_mul] at h
