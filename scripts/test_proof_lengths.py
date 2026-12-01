@@ -48,6 +48,14 @@ class ProofLengthsTests(unittest.TestCase):
                "B.lean": proof("moved", 80) + proof("new", 61)
                + proof("moved", 80).replace("theorem moved", "theorem renamed")}
         self.assertEqual([row["name"] for row in pl.long_proofs(old, new)], ["grown", "new"])
+        # Only the same declaration supplies an old length, also when it moves with a changed body.
+        shared = "public section\nnamespace {0}\n" + proof("shared", 90) + "end {0}\nend\n"
+        later = shared.format("B.C").replace("_step", "_other").replace("  shared_other\n", "", 20)
+        old = {"A.lean": shared.format("A"), "M.lean": shared.format("M").replace("_step", "_m")}
+        new = {"A.lean": shared.format("A"), "B.lean": later,
+               "N.lean": shared.format("M").replace("_step", "_n")}
+        self.assertEqual([(row["full_name"], row["body_lines"]) for row in pl.long_proofs(old, new)],
+                         [("B.C.shared", 70)])
 
     def test_meta_command_boundaries(self) -> None:
         cases = (

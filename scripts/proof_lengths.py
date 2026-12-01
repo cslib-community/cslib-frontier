@@ -63,6 +63,9 @@ STATEMENT_TOKEN = re.compile(
     r"|(?<![\w'.!?])(?:(?P<binder>let|letI|have|haveI)|(?P<alternatives>match|fun(?=\s*\|))"
     r"|(?P<where>where)|(?P<with>with))(?![\w'!?])"
 )
+# The commands that open or close a scope, with the scope's name.
+SCOPE = re.compile(r"^(?:@\[[^\]\n]*\]\s*)*" + MODIFIERS
+                   + r"(namespace|section|mutual|end)\b(?:[ \t]+([^\s«]+))?", re.M)
 # `let x ← e` in `do` notation binds without a `:=` of its own.
 DO_BIND = re.compile(r"[^=←\n]*←")
 # The last character of a complete term, after which a line starting with `|` may begin
@@ -299,6 +302,22 @@ def signature_end(statement: str) -> tuple[int, int]:
     raise ValueError("Theorem has neither a top-level := body nor equation clauses")
 
 
+def scope_prefixes(syntax: str) -> list[tuple[int, str]]:
+    """The namespace prefix (`A.B.` or empty) in force after each offset where it may change."""
+    prefixes: list[tuple[int, str]] = [(0, "")]
+    scopes: list[str] = []  # one entry per open scope: a namespace component, or "" for a section
+    for match in SCOPE.finditer(syntax):
+        components = match[2].split(".") if match[2] else [""]
+        if match[1] == "end":
+            del scopes[max(0, len(scopes) - len(components)):]
+        elif match[1] == "namespace":
+            scopes += components
+        else:
+            scopes += [""] * len(components)
+        prefixes.append((match.start(), "".join(scope + "." for scope in scopes if scope)))
+    return prefixes
+
+
 def scan(text: str, path: str) -> list[dict]:
     return [row for row, _ in scan_bodies(text, path)]
 
@@ -311,6 +330,7 @@ def scan_bodies(text: str, path: str) -> list[tuple[dict, str]]:
     status = upstream[1] if upstream else "unmarked"
     relative = path.removeprefix("CslibFrontier/")
     group = next((name for name, prefix in GROUPS if relative.startswith(prefix)), "Other library modules")
+    prefixes = scope_prefixes(syntax)
     rows = []
     for match in DECL.finditer(syntax):
         start = match.start()
@@ -321,9 +341,12 @@ def scan_bodies(text: str, path: str) -> list[tuple[dict, str]]:
             raise ValueError(f"{match[2]}: {error}") from error
         body = re.sub(r"^\s*by\b", "", code[offset:end], count=1)
         body_lines = [line.strip() for line in body.splitlines() if line.strip()]
+        prefix = prefixes[bisect.bisect_right(prefixes, start, key=lambda item: item[0]) - 1][1]
+        name = match[2]
         rows.append(({
+            "full_name": name.removeprefix("_root_.") if name.startswith("_root_.") else prefix + name,
             "file": path, "line": text.count("\n", 0, start) + 1,
-            "name": match[2], "kind": match[1], "status": status, "group": group,
+            "name": name, "kind": match[1], "status": status, "group": group,
             "body_lines": len(body_lines),
             "statement_lines": text.count("\n", start, offset) + 1,
         }, "\n".join(body_lines)))
@@ -331,15 +354,37 @@ def scan_bodies(text: str, path: str) -> list[tuple[dict, str]]:
 
 
 def long_proofs(old: dict[str, str], new: dict[str, str]) -> list[dict]:
-    """The long proofs that a change of these sources (text by path) adds or lengthens."""
-    bodies, lengths = set(), defaultdict(int)
-    for path, text in old.items():
-        for row, body in scan_bodies(text, path):
-            bodies.add(body)
-            lengths[row["name"]] = max(lengths[row["name"]], row["body_lines"])
-    found = [row for path, text in new.items() for row, body in scan_bodies(text, path)
-             if row["body_lines"] > LONG_PROOF and body not in bodies
-             and row["body_lines"] > lengths.get(row["name"], -LONG_GROWTH) + LONG_GROWTH]
+    """The long proofs that a change of these sources (text by path) adds or lengthens.
+
+    A proof's old length is that of the declaration with the same path and full name, or, when there
+    is none, of the only declaration with that full name that the change takes from another path."""
+    def declarations(sources: dict[str, str]) -> dict[tuple[str, str], tuple[dict, str]]:
+        return {(path, row["full_name"]): (row, body) for path, text in sources.items()
+                for row, body in scan_bodies(text, path)}
+
+    before, after = declarations(old), declarations(new)
+    bodies = {body for _, body in before.values()}
+    removed, added = defaultdict(list), defaultdict(list)
+    for key, entry in before.items():
+        if key not in after:
+            removed[key[1]].append(entry)
+    for key, entry in after.items():
+        if key not in before:
+            added[key[1]].append(entry)
+
+    def old_length(key: tuple[str, str]) -> int | None:
+        if key in before:
+            return before[key][0]["body_lines"]
+        moved = removed[key[1]]
+        return moved[0][0]["body_lines"] if len(moved) == len(added[key[1]]) == 1 else None
+
+    found = []
+    for key, (row, body) in after.items():
+        if row["body_lines"] <= LONG_PROOF or body in bodies:
+            continue
+        length = old_length(key)
+        if length is None or row["body_lines"] > length + LONG_GROWTH:
+            found.append(row)
     return sorted(found, key=lambda row: (-row["body_lines"], row["file"], row["line"]))
 
 
@@ -359,7 +404,7 @@ def report_changes(ref: str, github: bool) -> None:
     lines = [f"### Long-proof notice (advisory)\n\n{len(rows)} added or lengthened proofs over "
              f"{LONG_PROOF} lines. The review record's *Proofs* answer names each of them "
              "(policy/review.md, \"Review record\").\n"]
-    lines += [f'- {row["body_lines"]} lines: `{row["name"]}` ({row["file"]}:{row["line"]})'
+    lines += [f'- {row["body_lines"]} lines: `{row["full_name"]}` ({row["file"]}:{row["line"]})'
               for row in rows]
     report = "\n".join(lines) + "\n"
     print(report, end="")

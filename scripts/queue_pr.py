@@ -740,23 +740,26 @@ def record_refusal(posts: list[ReviewPost], sha: str) -> str | None:
     return read_record(posts, sha)[0]
 
 
-def read_record(posts: list[ReviewPost], sha: str) -> tuple[str | None, str | None]:
-    """The reason for a refusal (see `record_refusal`), or else the `Proofs:` answers in the verdicts
-    at the heads on the way to the whole verdict, when that verdict must name the long proofs."""
+def read_record(posts: list[ReviewPost], sha: str) -> tuple[str | None, list[str] | None]:
+    """The reason for a refusal (see `record_refusal`), or else the joined `Proofs:` answers of each
+    chain of verdicts from an approval of `sha` to a complete whole verdict, newest approval first.
+
+    The answers are `None` if a chain ends in a verdict that need not name the long proofs. Only the
+    verdicts of a chain contribute to its answers, not others at the same heads."""
     verdicts = [(post, verdict) for post in posts if (verdict := _verdict(post)) is not None]
 
-    heads: frozenset[str] | None = None  # on the way to a verdict that must name the long proofs
-
-    def follow(head: str, seen: frozenset[str], approval: bool) -> str | None:
-        nonlocal heads
+    def follow(head: str, seen: frozenset[str],
+               approval: bool) -> tuple[str, list[list[ReviewPost] | None]]:
         problem = f"no {'**APPROVE**' if approval else 'verdict'} at {head[:12]}"
+        chains: list[list[ReviewPost] | None] = []
         for post, verdict in reversed(verdicts):
             if not (head.startswith(verdict[1]) or verdict[1].startswith(head)):
                 continue
             if approval and verdict[0] != "APPROVE":
                 continue
             if post.posted < RECORD_REQUIRED_SINCE:
-                return None
+                chains.append(None)
+                continue
             fields = _record_fields(post.body)
             scope = SCOPE_VALUE.fullmatch(fields.get("Scope", ""))
             if scope is None:
@@ -764,36 +767,42 @@ def read_record(posts: list[ReviewPost], sha: str) -> tuple[str | None, str | No
             elif scope[2] is None:
                 missing = [label for label in RECORD_LABELS
                            if not fields.get(label, "").strip(" .")]
-                if not missing:
-                    heads = seen if post.posted >= PROOFS_NAMED_SINCE else None
-                    return None
-                problem = f"its whole verdict does not answer {', '.join(missing)} ({post.url})"
+                if missing:
+                    problem = f"its whole verdict does not answer {', '.join(missing)} ({post.url})"
+                else:
+                    chains.append([post] if post.posted >= PROOFS_NAMED_SINCE else None)
             elif any(scope[2].startswith(old) or old.startswith(scope[2]) for old in seen):
                 problem = f"its scope refers back to an already visited head ({post.url})"
-            elif (deeper := follow(scope[2], seen | {scope[2]}, scope[1] == "restack of")) is None:
-                return None
             else:
-                problem = deeper
-        return problem
+                problem, deeper = follow(scope[2], seen | {scope[2]}, scope[1] == "restack of")
+                chains += [None if chain is None else [post, *chain] for chain in deeper]
+        return problem, chains
 
-    problem = follow(sha, frozenset({sha}), True)
-    if problem is not None:
+    problem, chains = follow(sha, frozenset({sha}), True)
+    if not chains:
         return (f"the approval of {sha[:12]} lacks a complete review record: {problem}; see "
                 "policy/review.md#review-record"), None
-    if heads is None:
+    if None in chains:
         return None, None
-    return None, "\n".join(
-        _record_fields(post.body).get("Proofs", "") for post, verdict in verdicts
-        if any(head.startswith(verdict[1]) or verdict[1].startswith(head) for head in heads))
+    return None, ["\n".join(_record_fields(post.body).get("Proofs", "") for post in chain)
+                  for chain in chains]
 
 
-def unnamed_proofs_refusal(owner: str, name: str, number: int, sha: str, answers: str) -> str | None:
-    """Why `answers` do not name each long proof the PR adds or lengthens."""
-    rows = [row for row in pr_long_proofs(owner, name, number, sha)
-            if not re.search(rf"(?<![\w']){re.escape(row['name'])}(?![\w'])", answers)]
-    if not rows:
+def unnamed_proofs_refusal(owner: str, name: str, number: int, sha: str,
+                           answers: list[str]) -> str | None:
+    """Why no text in `answers` names each long proof the PR adds or lengthens. Proofs that share
+    their last name component must be named in full."""
+    proofs = pr_long_proofs(owner, name, number, sha)
+    short = [row["name"] for row in proofs]
+    labels = [(row["name"] if short.count(row["name"]) == 1 else row["full_name"], row)
+              for row in proofs]
+    unnamed = [[(label, row) for label, row in labels
+                if not re.search(rf"(?<![\w']){re.escape(label)}(?![\w'])", answer)]
+               for answer in answers]
+    if not all(unnamed):
         return None
-    listed = ", ".join(f"`{row['name']}` ({row['body_lines']} lines)" for row in rows[:10])
+    rows = unnamed[0]
+    listed = ", ".join(f"`{label}` ({row['body_lines']} lines)" for label, row in rows[:10])
     more = f" and {len(rows) - 10} more" if len(rows) > 10 else ""
     return (f"the `Proofs:` answer does not name {listed}{more}; see "
             "policy/review.md#review-record")
@@ -823,7 +832,7 @@ def pr_long_proofs(owner: str, name: str, number: int, sha: str) -> list[dict]:
                 base = base or gh(f"repos/{owner}/{name}/compare/main...{sha}?per_page=1",
                                   "--jq", ".merge_base_commit.sha").strip()
                 old[before] = source(before, base)
-            if (status != "removed" and item["additions"] > proof_lengths.LONG_GROWTH
+            if (status != "removed" and item["changes"]
                     and path.startswith("CslibFrontier/") and path.endswith(".lean")):
                 new[path] = source(path, sha)
         return proof_lengths.long_proofs(old, new)

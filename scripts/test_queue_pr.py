@@ -943,6 +943,16 @@ class RecordRefusalTests(unittest.TestCase):
         with patch.object(queue_pr, "pr_long_proofs", return_value=rows):
             refusal = queue_pr.unnamed_proofs_refusal("o", "r", 12, SHA, answers)
         self.assertIn("does not name `Foo.b` (70 lines), `Foo.x` (70 lines); see", refusal)
+        # Another verdict at the same head, outside the chain, does not supply a missing name.
+        stray = self.verdict(SHA, "Scope: partly\nProofs: `Foo.b` and `Foo.x`", posted=late)
+        self.assertEqual(queue_pr.read_record([whole, stray, delta], SHA), (None, answers))
+        # Proofs with the same last component are told apart by their full names.
+        shared = [{"name": "x", "full_name": f"{scope}.x", "body_lines": 70} for scope in "AB"]
+        with patch.object(queue_pr, "pr_long_proofs", return_value=shared):
+            self.assertIn("does not name `B.x`", queue_pr.unnamed_proofs_refusal(
+                "o", "r", 12, SHA, ["`A.x` by induction"]))
+            self.assertIsNone(queue_pr.unnamed_proofs_refusal(
+                "o", "r", 12, SHA, ["`A.x`", "`A.x` and `B.x`"]))
         early = self.verdict(self.OLD, f"Scope: whole\n{self.ANSWERS}")
         self.assertEqual(queue_pr.read_record([early, delta], SHA), (None, None))
         with patch.object(queue_pr, "fetch_pr", return_value=pr(check_run())), \
