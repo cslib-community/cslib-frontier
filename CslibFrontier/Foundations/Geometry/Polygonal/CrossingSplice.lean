@@ -77,29 +77,6 @@ private abbrev IntervalEvaluation (p q : Route) {i j : Fin p.segments} (s t : �
        0 ≤ lo ∧ lo < hi ∧ hi ≤ 1 ∧ ∀ u : ℝ,
          q.eval k u = p.eval (e k).val (AffineMap.lineMap lo hi u)
 
-private theorem interval_eval_injective {p q : Route} {i j : Fin p.segments} {s t : ℝ}
-    {e : Fin q.segments ≃o Set.Icc i j} (hspec : IntervalEvaluation p q s t e)
-    (hp : ∀ k : Fin p.segments, p.point k.castSucc ≠ p.point k.succ)
-    (k : Fin q.segments) : Function.Injective (q.eval k) := by
-  obtain ⟨_, hlt, _, he⟩ := hspec k
-  intro u v h
-  rw [he u, he v] at h
-  exact AffineMap.lineMap_injective ℝ hlt.ne (AffineMap.lineMap_injective ℝ (hp _) h)
-
-private theorem affineSpan_eq_of_reparam {p q : Route} {k : Fin q.segments}
-    {l : Fin p.segments} {f : ℝ → ℝ} (hf : f 0 ≠ f 1)
-    (he : ∀ u, q.eval k u = p.eval l (f u)) :
-    affineSpan ℝ ({q.point k.castSucc, q.point k.succ} : Set ℂ) =
-      affineSpan ℝ ({p.point l.castSucc, p.point l.succ} : Set ℂ) := by
-  have h₀ := he 0
-  have h₁ := he 1
-  simp only [eval, AffineMap.lineMap_apply_zero, AffineMap.lineMap_apply_one] at h₀ h₁
-  rw [h₀, h₁]
-  by_cases hp : p.point l.castSucc = p.point l.succ
-  · simp only [hp, AffineMap.lineMap_same_apply]
-  · exact affineSpan_pair_eq_of_mem_of_mem_of_ne
-      (AffineMap.lineMap_mem_affineSpan_pair _ _ _) (AffineMap.lineMap_mem_affineSpan_pair _ _ _)
-      ((AffineMap.lineMap_injective ℝ hp).ne hf)
 
 private theorem exists_parameter_at_point (p : Route) (a : Fin (p.segments + 1)) :
     ∃ (k : Fin p.segments) (u : ℝ), u ∈ Set.Icc 0 1 ∧ u ∉ Set.Ioo 0 1 ∧
@@ -119,6 +96,14 @@ private theorem position_ne_nat_of_mem_Ioo {p : Route} (k : Fin p.segments) {u :
   have hhi : n < k.val + 1 := mod_cast (by linarith [hu.2] : (n : ℝ) < k.val + 1)
   omega
 
+private theorem eq_of_position_eq {p : Route} {k l : Fin p.segments} {u v : ℝ}
+    (hu : u ∈ Set.Ioo 0 1) (hv : v ∈ Set.Ioo 0 1) (h : p.position k u = p.position l v) :
+    k = l := by
+  dsimp only [position] at h
+  have h₁ : k.val < l.val + 1 := mod_cast (by linarith [hu.1, hv.2] : (k.val : ℝ) < l.val + 1)
+  have h₂ : l.val < k.val + 1 := mod_cast (by linarith [hu.2, hv.1] : (l.val : ℝ) < k.val + 1)
+  exact Fin.ext (by omega)
+
 private noncomputable abbrev intervalTime {p q : Route} {i j : Fin p.segments} (s t : ℝ)
     (e : Fin q.segments ≃o Set.Icc i j) (k : Fin q.segments) (u : ℝ) : ℝ :=
   AffineMap.lineMap (if (e k).val = i then s else 0) (if (e k).val = j then t else 1) u
@@ -129,22 +114,29 @@ private abbrev IntervalPositions (p q : Route) {i j : Fin p.segments} (s t : ℝ
     p.position (e k).val (intervalTime s t e k u) =
       p.position (e l).val (intervalTime s t e l v) → q.position k u = q.position l v
 
-private theorem interval_source_position_bounds {p : Route} {i j : Fin p.segments} {s t v : ℝ}
-    (hi : s ≤ 1) (hj : 0 ≤ t) (k : Set.Icc i j) (hv₀ : v ∈ Set.Icc 0 1)
-    (hv : v ∈ Set.Icc (if k.val = i then s else 0) (if k.val = j then t else 1)) :
-    p.position k.val v ∈ Set.Icc (p.position i s) (p.position j t) := by
+private theorem interval_position_bounds {p q : Route} {i j : Fin p.segments} {s t : ℝ}
+    {e : Fin q.segments ≃o Set.Icc i j} (hspec : IntervalEvaluation p q s t e) (hs : s ≤ 1)
+    (ht : 0 ≤ t) (k : Fin q.segments) {u : ℝ} (hu : u ∈ Set.Icc 0 1) :
+    p.position (e k).val (intervalTime s t e k u) ∈
+      Set.Icc (p.position i s) (p.position j t) := by
+  obtain ⟨hlo, hlt, hhi, -⟩ := hspec k
+  have hv : intervalTime s t e k u ∈ Set.Icc _ _ :=
+    segment_eq_Icc hlt.le ▸ lineMap_mem_segment ℝ _ _ hu
+  have hv₀ := hlo.trans hv.1
+  have hv₁ := hv.2.trans hhi
   constructor
-  · by_cases h : k.val = i
+  · by_cases h : (e k).val = i
     · simpa only [position, h, add_le_add_iff_left, ↓reduceIte] using hv.1
-    · have hstep : (i.val : ℝ) + 1 ≤ k.val.val :=
-        mod_cast lt_of_le_of_ne k.property.1 (Ne.symm h)
+    · have hstep : (i.val : ℝ) + 1 ≤ (e k).val.val :=
+        mod_cast lt_of_le_of_ne (e k).property.1 (Ne.symm h)
       dsimp only [position]
-      linarith only [hi, hv₀.1, hstep]
-  · by_cases h : k.val = j
+      linarith only [hs, hv₀, hstep]
+  · by_cases h : (e k).val = j
     · simpa only [position, h, add_le_add_iff_left, ↓reduceIte] using hv.2
-    · have hstep : (k.val.val : ℝ) + 1 ≤ j.val := mod_cast lt_of_le_of_ne k.property.2 h
+    · have hstep : ((e k).val.val : ℝ) + 1 ≤ j.val := mod_cast lt_of_le_of_ne (e k).property.2 h
       dsimp only [position]
-      linarith only [hj, hv₀.2, hstep]
+      linarith only [ht, hv₁, hstep]
+
 
 private theorem interval_first {n : ℕ} {i j : Fin n} (hij : i ≤ j) {m : ℕ}
     (e : Fin (m + 1) ≃o Set.Icc i j) : (e 0).val = i :=
@@ -156,65 +148,115 @@ private theorem interval_last {n : ℕ} {i j : Fin n} (hij : i ≤ j) {m : ℕ}
   le_antisymm (e (Fin.last m)).property.2 (Subtype.mk_le_mk.mp
     (e.apply_symm_apply ⟨j, hij, le_rfl⟩ ▸ e.monotone (Fin.le_last _)))
 
-private theorem interval_open_eval {p q : Route} {i j : Fin p.segments} {s t : ℝ}
-    {e : Fin q.segments ≃o Set.Icc i j} (hspec : IntervalEvaluation p q s t e)
-    (k : Fin q.segments) {u : ℝ} (hu : u ∈ Set.Ioo 0 1) :
-    ∃ v ∈ Set.Ioo (if (e k).val = i then s else 0) (if (e k).val = j then t else 1),
-      v ∈ Set.Ioo 0 1 ∧ q.eval k u = p.eval (e k).val v ∧ v = intervalTime s t e k u := by
-  obtain ⟨hl, hlt, hh, he⟩ := hspec k
-  let lo := if (e k).val = i then s else 0
-  let hi := if (e k).val = j then t else 1
-  have hv : AffineMap.lineMap lo hi u ∈ Set.Ioo lo hi :=
-    openSegment_eq_Ioo hlt ▸ lineMap_mem_openSegment ℝ lo hi hu
-  exact ⟨_, hv, ⟨hl.trans_lt hv.1, hv.2.trans_le hh⟩, he u, rfl⟩
+/-- Segment `k` of `q` runs affinely along segment `l` of `p` from time `α` to time `β`.
+Its interior avoids `B`, and an end time strictly inside `(0, 1)` gives a point of `C`. -/
+private structure Traces (q p : Route) (k : Fin q.segments) (l : Fin p.segments) (α β : ℝ)
+    (B C : Set ℂ) : Prop where
+  ne : α ≠ β
+  left_mem : α ∈ Set.Icc (0 : ℝ) 1
+  right_mem : β ∈ Set.Icc (0 : ℝ) 1
+  eval_eq : ∀ u, q.eval k u = p.eval l (AffineMap.lineMap α β u)
+  interior : ∀ u ∈ Set.Ioo (0 : ℝ) 1, p.eval l (AffineMap.lineMap α β u) ∉ B
+  ends : ∀ x, (x = α ∨ x = β) → x ∈ Set.Ioo (0 : ℝ) 1 → p.eval l x ∈ C
 
-private theorem interval_exterior_interior_iff {p q : Route} {i j : Fin p.segments} {s t : ℝ}
-    {e : Fin q.segments ≃o Set.Icc i j} (hspec : IntervalEvaluation p q s t e)
-    {B : Set ℂ} (hstart : s = 0 ∨ p.eval i s ∈ B) (hfinish : t = 1 ∨ p.eval j t ∈ B)
-    (k : Fin q.segments) {u v : ℝ} (hu : u ∈ Set.Icc 0 1)
-    (htime : v = intervalTime s t e k u) (hout : p.eval (e k).val v ∉ B) :
-    u ∈ Set.Ioo 0 1 ↔ v ∈ Set.Ioo 0 1 := by
-  constructor
-  · intro hu'
-    obtain ⟨w, _, hw, _, hwtime⟩ := interval_open_eval hspec k hu'
-    exact (hwtime.trans htime.symm) ▸ hw
-  · intro hv
-    refine ⟨lt_of_le_of_ne hu.1 fun h => hv.1.ne' ?_, lt_of_le_of_ne hu.2 fun h => hv.2.ne ?_⟩
-    · simp only [intervalTime, ← h, AffineMap.lineMap_apply_zero] at htime
-      split_ifs at htime with hk
-      · exact hstart.elim htime.trans fun hs => (hout (by simpa only [hk, htime] using hs)).elim
-      · exact htime
-    · simp only [intervalTime, h, AffineMap.lineMap_apply_one] at htime
-      split_ifs at htime with hk
-      · exact hfinish.elim htime.trans fun ht => (hout (by simpa only [hk, htime] using ht)).elim
-      · exact htime
+namespace Traces
 
-private theorem interval_closed_eval {p q : Route} {i j : Fin p.segments} {s t : ℝ}
-    (hij : i ≤ j) {e : Fin q.segments ≃o Set.Icc i j} (hspec : IntervalEvaluation p q s t e)
-    (k : Fin q.segments) {u : ℝ} (hu : u ∈ Set.Icc 0 1) :
-    ∃ v ∈ Set.Icc (if (e k).val = i then s else 0) (if (e k).val = j then t else 1),
-      v ∈ Set.Icc 0 1 ∧ q.eval k u = p.eval (e k).val v ∧
-      ((e k).val = i → v = s → q.position k u = 0) ∧
-      ((e k).val = j → v = t → q.position k u = q.segments) ∧
-      v = intervalTime s t e k u := by
-  obtain ⟨hl, hlt, hh, he⟩ := hspec k
-  let lo := if (e k).val = i then s else 0
-  let hi := if (e k).val = j then t else 1
-  let v := AffineMap.lineMap lo hi u
-  have hv : v ∈ Set.Icc lo hi := segment_eq_Icc hlt.le ▸ lineMap_mem_segment ℝ lo hi hu
-  have hinj := AffineMap.lineMap_injective ℝ (show lo ≠ hi from hlt.ne)
-  refine ⟨v, hv, ⟨hl.trans hv.1, hv.2.trans hh⟩, he u, ?_, ?_, rfl⟩
-  · intro hk heq
-    have hk₀ : k = 0 := e.injective (Subtype.ext (hk.trans (interval_first hij e).symm))
-    have hu₀ : u = 0 := hinj
-      (by simpa only [v, lo, hk, ↓reduceIte, AffineMap.lineMap_apply_zero] using heq)
-    simp [position, hk₀, hu₀]
-  · intro hk heq
-    have hk₁ : k = Fin.last q.bends :=
-      e.injective (Subtype.ext (hk.trans (interval_last hij e).symm))
-    have hu₁ : u = 1 := hinj
-      (by simpa only [v, hi, hk, ↓reduceIte, AffineMap.lineMap_apply_one] using heq)
-    simp [position, hk₁, hu₁, segments]
+variable {q p : Route} {k : Fin q.segments} {l : Fin p.segments} {α β : ℝ} {B C : Set ℂ}
+
+private theorem congr (h : Traces q p k l α β B C) {r : Route} {m : Fin r.segments}
+    (he : ∀ u, r.eval m u = q.eval k u) : Traces r p m l α β B C :=
+  { h with eval_eq := fun u => (he u).trans (h.eval_eq u) }
+
+private theorem reverse {k : Fin q.reverse.segments} (h : Traces q p k.rev l α β B C) :
+    Traces q.reverse p k l β α B C where
+  ne := h.ne.symm
+  left_mem := h.right_mem
+  right_mem := h.left_mem
+  eval_eq u := by rw [eval_reverse, h.eval_eq, AffineMap.lineMap_apply_one_sub]
+  interior u hu := by
+    simpa only [AffineMap.lineMap_apply_one_sub] using h.interior _ (Set.Ioo.one_sub_mem hu)
+  ends x hx := h.ends x hx.symm
+
+private theorem lineMap_mem_Icc (h : Traces q p k l α β B C) {u : ℝ} (hu : u ∈ Set.Icc 0 1) :
+    AffineMap.lineMap α β u ∈ Set.Icc (0 : ℝ) 1 :=
+  (convex_Icc (0 : ℝ) 1).segment_subset h.left_mem h.right_mem (lineMap_mem_segment ℝ α β hu)
+
+private theorem lineMap_mem_Ioo (h : Traces q p k l α β B C) {u : ℝ} (hu : u ∈ Set.Ioo 0 1) :
+    AffineMap.lineMap α β u ∈ Set.Ioo (0 : ℝ) 1 := by
+  have hv := openSegment_eq_Ioo' h.ne ▸ lineMap_mem_openSegment ℝ α β hu
+  exact ⟨(le_min h.left_mem.1 h.right_mem.1).trans_lt hv.1,
+    hv.2.trans_le (max_le h.left_mem.2 h.right_mem.2)⟩
+
+/-- A closed-interval time that is not interior to `q`'s segment is one of its two ends. -/
+private theorem eval_mem_of_not_mem_Ioo (h : Traces q p k l α β B C) {u : ℝ}
+    (hu : u ∈ Set.Icc 0 1) (hend : u ∉ Set.Ioo 0 1)
+    (hv : AffineMap.lineMap α β u ∈ Set.Ioo (0 : ℝ) 1) :
+    p.eval l (AffineMap.lineMap α β u) ∈ C := by
+  rcases eq_or_lt_of_le hu.1 with rfl | h₀
+  · rw [AffineMap.lineMap_apply_zero] at hv ⊢
+    exact h.ends _ (Or.inl rfl) hv
+  rcases eq_or_lt_of_le hu.2 with rfl | h₁
+  · rw [AffineMap.lineMap_apply_one] at hv ⊢
+    exact h.ends _ (Or.inr rfl) hv
+  exact (hend ⟨h₀, h₁⟩).elim
+
+private theorem mem_Ioo_iff (h : Traces q p k l α β B C) (hC : C ⊆ B) {u : ℝ}
+    (hu : u ∈ Set.Icc 0 1) (hout : p.eval l (AffineMap.lineMap α β u) ∉ B) :
+    u ∈ Set.Ioo 0 1 ↔ AffineMap.lineMap α β u ∈ Set.Ioo (0 : ℝ) 1 :=
+  ⟨h.lineMap_mem_Ioo, fun hv => by_contra fun hend =>
+    hout (hC (h.eval_mem_of_not_mem_Ioo hu hend hv))⟩
+
+/-- Without points of `C` inside segment `l`, the traced times are `0` and `1` in some order. -/
+private theorem lineMap_half (h : Traces q p k l α β B C)
+    (hC : ∀ x ∈ Set.Ioo (0 : ℝ) 1, p.eval l x ∉ C) :
+    AffineMap.lineMap α β (1 / 2 : ℝ) = 1 / 2 := by
+  have hend (x : ℝ) (hx : x = α ∨ x = β) (hm : x ∈ Set.Icc (0 : ℝ) 1) : x = 0 ∨ x = 1 := by
+    by_contra hne
+    push Not at hne
+    have hx' : x ∈ Set.Ioo (0 : ℝ) 1 := ⟨hm.1.lt_of_ne hne.1.symm, hm.2.lt_of_ne hne.2⟩
+    exact hC x hx' (h.ends x hx hx')
+  have hne := h.ne
+  rcases hend α (Or.inl rfl) h.left_mem with rfl | rfl <;>
+    rcases hend β (Or.inr rfl) h.right_mem with rfl | rfl <;>
+    first | exact (hne rfl).elim | norm_num [AffineMap.lineMap_apply_module]
+
+private theorem injective (h : Traces q p k l α β B C)
+    (hp : p.point l.castSucc ≠ p.point l.succ) : Function.Injective (q.eval k) := fun u v huv =>
+  AffineMap.lineMap_injective ℝ h.ne (AffineMap.lineMap_injective ℝ hp
+    (by rwa [h.eval_eq, h.eval_eq] at huv))
+
+private theorem affineSpan_eq (h : Traces q p k l α β B C) :
+    affineSpan ℝ ({q.point k.castSucc, q.point k.succ} : Set ℂ) =
+      affineSpan ℝ ({p.point l.castSucc, p.point l.succ} : Set ℂ) := by
+  have h₀ := h.eval_eq 0
+  have h₁ := h.eval_eq 1
+  simp only [eval, AffineMap.lineMap_apply_zero, AffineMap.lineMap_apply_one] at h₀ h₁
+  rw [h₀, h₁]
+  by_cases hp : p.point l.castSucc = p.point l.succ
+  · simp only [hp, AffineMap.lineMap_same_apply]
+  · exact affineSpan_pair_eq_of_mem_of_mem_of_ne
+      (AffineMap.lineMap_mem_affineSpan_pair _ _ _) (AffineMap.lineMap_mem_affineSpan_pair _ _ _)
+      ((AffineMap.lineMap_injective ℝ hp).ne h.ne)
+
+/-- Each segment of a subroute between two times traces its source segment. -/
+private theorem of_interval {p q : Route} {i j : Fin p.segments} {s t : ℝ}
+    {e : Fin q.segments ≃o Set.Icc i j} (hspec : IntervalEvaluation p q s t e) (k : Fin q.segments)
+    (hin : ∀ v ∈ Set.Ioo (if (e k).val = i then s else 0) (if (e k).val = j then t else 1),
+      v ∈ Set.Icc 0 1 → p.eval (e k).val v ∉ B)
+    (hs : s ∈ Set.Ioo 0 1 → p.eval i s ∈ C) (ht : t ∈ Set.Ioo 0 1 → p.eval j t ∈ C) :
+    Traces q p k (e k).val (if (e k).val = i then s else 0) (if (e k).val = j then t else 1)
+      B C := by
+  obtain ⟨hlo, hlt, hhi, he⟩ := hspec k
+  refine ⟨hlt.ne, ⟨hlo, hlt.le.trans hhi⟩, ⟨hlo.trans hlt.le, hhi⟩, he, fun u hu => ?_, ?_⟩
+  · have hv : AffineMap.lineMap _ _ u ∈ Set.Ioo _ _ :=
+      openSegment_eq_Ioo hlt ▸ lineMap_mem_openSegment ℝ _ _ hu
+    exact hin _ hv ⟨hlo.trans hv.1.le, hv.2.le.trans hhi⟩
+  · rintro x (rfl | rfl) hx <;> split_ifs at hx ⊢ with h
+    exacts [by rw [h]; exact hs hx, (hx.1.ne rfl).elim, by rw [h]; exact ht hx,
+      (hx.2.ne rfl).elim]
+
+end Traces
+
 
 private theorem exists_route_support_between (p : Route) (i j : Fin p.segments) (hij : i ≤ j)
     {s t : ℝ} (hs : s ∈ Set.Ico 0 1) (ht : t ∈ Set.Ioc 0 1) (hst : i = j → s < t) :
@@ -463,34 +505,26 @@ theorem exists_splice_of_isolated_crossing (p : Route) (i j : Fin p.segments) (h
   have cover : p.support \ B ⊆ E := by
     rintro w ⟨hw, hout⟩
     obtain ⟨k, u, hu, rfl⟩ := (p.mem_support_iff w).mp hw
-    have intoA (hk : k ≤ i) (ht : k = i → u ≤ li) : p.eval k u ∈ E :=
-      Or.inl (Or.inl (hA ▸ ⟨k, ⟨Fin.zero_le k, hk⟩, u, by
-        simpa only [Set.mem_Icc, ite_self] using
-          And.intro hu.1 (by split_ifs <;> simp [*, hu.2]), rfl⟩))
-    have intoM (hki : i ≤ k) (hkj : k ≤ j) (hlo : k = i → ui ≤ u)
-        (hhi : k = j → u ≤ lj) : p.eval k u ∈ E :=
-      Or.inl (Or.inr (hM ▸ ⟨k, ⟨hki, hkj⟩, u,
-        ⟨by split_ifs <;> simp [*, hu.1],
-         by split_ifs <;> simp [*, hu.2]⟩, rfl⟩))
-    have intoS (hk : j ≤ k) (ht : k = j → uj ≤ u) : p.eval k u ∈ E :=
-      Or.inr (hS ▸ ⟨k, ⟨hk, Fin.le_last k⟩, u, by
-        simpa only [Set.mem_Icc, ite_self] using
-          And.intro (by split_ifs <;> simp [*, hu.1]) hu.2, rfl⟩)
+    have into {i' j' : Fin p.segments} {s t : ℝ} (hk : k ∈ Set.Icc i' j') (hs : k = i' → s ≤ u)
+        (ht : k = j' → u ≤ t) : p.eval k u ∈ intervalSupport p i' j' s t :=
+      ⟨k, hk, u, ⟨by split_ifs with h; exacts [hs h, hu.1],
+        by split_ifs with h; exacts [ht h, hu.2]⟩, rfl⟩
     rcases lt_trichotomy k i with hki | rfl | hik
-    · exact intoA hki.le (fun h => (hki.ne h).elim)
+    · exact Or.inl (Or.inl (hA ▸ into ⟨Fin.zero_le k, hki.le⟩ (fun _ => hu.1)
+        fun h => (hki.ne h).elim))
     · by_cases h : u ≤ li
-      · exact intoA le_rfl (fun _ => h)
-      · have hu' : ui ≤ u := le_of_not_ge (fun h' =>
-          hout ((hiBall u).mpr ⟨le_of_lt (lt_of_not_ge h), h'⟩))
-        exact intoM le_rfl hij.le (fun _ => hu') (fun h => (hij.ne h).elim)
+      · exact Or.inl (Or.inl (hA ▸ into ⟨Fin.zero_le k, le_rfl⟩ (fun _ => hu.1) fun _ => h))
+      · have hu' : ui ≤ u := le_of_not_gt fun h' => hout ((hiBall u).mpr ⟨(not_le.mp h).le, h'.le⟩)
+        exact Or.inl (Or.inr (hM ▸ into ⟨le_rfl, hij.le⟩ (fun _ => hu') fun h => (hij.ne h).elim))
     · rcases lt_trichotomy k j with hkj | rfl | hjk
-      · exact intoM hik.le hkj.le (fun h => (hik.ne' h).elim) (fun h => (hkj.ne h).elim)
+      · exact Or.inl (Or.inr (hM ▸ into ⟨hik.le, hkj.le⟩ (fun h => (hik.ne' h).elim)
+          fun h => (hkj.ne h).elim))
       · by_cases h : u ≤ lj
-        · exact intoM hij.le le_rfl (fun h => (hij.ne' h).elim) (fun _ => h)
-        · have hu' : uj ≤ u := le_of_not_ge (fun h' =>
-            hout ((hjBall u).mpr ⟨le_of_lt (lt_of_not_ge h), h'⟩))
-          exact intoS le_rfl (fun _ => hu')
-      · exact intoS hjk.le (fun h => (hjk.ne' h).elim)
+        · exact Or.inl (Or.inr (hM ▸ into ⟨hij.le, le_rfl⟩ (fun h => (hij.ne' h).elim) fun _ => h))
+        · have hu' : uj ≤ u :=
+            le_of_not_gt fun h' => hout ((hjBall u).mpr ⟨(not_le.mp h).le, h'.le⟩)
+          exact Or.inr (hS ▸ into ⟨le_rfl, Fin.le_last k⟩ (fun _ => hu') fun _ => hu.2)
+      · exact Or.inr (hS ▸ into ⟨hjk.le, Fin.le_last k⟩ (fun h => (hjk.ne' h).elim) fun _ => hu.2)
   have hother (k : Fin p.segments) (u : ℝ) (hu : u ∈ Set.Icc 0 1)
       (hki : k ≠ i) (hkj : k ≠ j) (hw : p.eval k u ∈ B) : False :=
     Set.disjoint_left.mp (honly k hki hkj) (lineMap_mem_segment ℝ _ _ hu) hw
@@ -505,242 +539,34 @@ theorem exists_splice_of_isolated_crossing (p : Route) (i j : Fin p.segments) (h
     · have hu' := (hjBall u).mp (hj ▸ hw)
       exact (hkj hj).elim (fun h => h.not_ge hu'.1) (fun h => h.not_ge hu'.2)
     exact hother k u hu hi hj hw
-  let inPrefix (k : Fin p.segments) (v : ℝ) := k ∈ Set.Icc 0 i ∧ (k = i → v < li)
-  let inMiddle (k : Fin p.segments) (v : ℝ) := k ∈ Set.Icc i j ∧ (k = j → v < lj)
-  -- The cut parameters distinguish the two retained pieces of either cut segment.
-  let indexAt (k : Fin p.segments) (v : ℝ) : ℕ :=
-    if hp : inPrefix k v then (eA.symm ⟨k, hp.1⟩).val
-    else if hm : inMiddle k v then (A.concat L).segments + (eM.symm ⟨k, hm.1⟩).rev.val
-    else if hs : k ∈ Set.Icc j jlast then
-      (((A.concat L).concat M.reverse).concat R).segments + (eS.symm ⟨k, hs⟩).val
-    else 0
-  have hAtrace (k : Fin A.segments) {u : ℝ} (hu : u ∈ Set.Ioo 0 1) :
-      ∃ v ∈ Set.Ioo 0 1, indexAt (eA k).val v = k.val ∧
-        A.eval k u = p.eval (eA k).val v ∧ A.eval k u ∉ B := by
-    obtain ⟨v, hv, hv₀, he, _⟩ := interval_open_eval hAt k hu
-    have hbefore (hi : (eA k).val = i) : v < li := by simpa only [hi, ↓reduceIte] using hv.2
-    have hp : inPrefix (eA k).val v := ⟨(eA k).property, hbefore⟩
-    refine ⟨v, hv₀, ?_, he, he.symm ▸ hretained _ _ (Set.Ioo_subset_Icc_self hv₀)
-      (fun hi => Or.inl (hbefore hi)) fun hj => (hij.not_ge (hj ▸ (eA k).property.2)).elim⟩
-    simp only [indexAt, dite_eq_left hp, Subtype.eta, eA.symm_apply_apply]
-  have hMtrace (k : Fin M.reverse.segments) {u : ℝ} (hu : u ∈ Set.Ioo 0 1) :
-      ∃ v ∈ Set.Ioo 0 1, indexAt (eM k.rev).val v = (A.concat L).segments + k.val ∧
-        M.reverse.eval k u = p.eval (eM k.rev).val v ∧ M.reverse.eval k u ∉ B := by
-    have hu' := Set.Ioo.one_sub_mem hu
-    obtain ⟨v, hv, hv₀, he, _⟩ := interval_open_eval hMt k.rev hu'
-    have hafter (hi : (eM k.rev).val = i) : ui < v := by
-      simpa only [hi, ↓reduceIte] using hv.1
-    have hbefore (hj : (eM k.rev).val = j) : v < lj := by
-      simpa only [hj, ↓reduceIte] using hv.2
-    have hp : ¬ inPrefix (eM k.rev).val v := by
-      rintro ⟨⟨_, hle⟩, hb⟩
-      have hi := le_antisymm hle (eM k.rev).property.1
-      exact (hi₀.trans (hafter hi)).not_gt (hb hi)
-    have hm : inMiddle (eM k.rev).val v := ⟨(eM k.rev).property, hbefore⟩
-    have he' := (eval_reverse M k u).trans he
-    refine ⟨v, hv₀, ?_, he', he'.symm ▸ hretained _ _ (Set.Ioo_subset_Icc_self hv₀)
-      (fun h => Or.inr (hafter h)) fun h => Or.inl (hbefore h)⟩
-    simp only [indexAt, dite_eq_right hp, dite_eq_left hm, Subtype.eta]
-    rw [eM.symm_apply_apply k.rev]
-    exact congrArg (fun l : Fin M.segments => (A.concat L).segments + l.val) (Fin.rev_rev k)
-  have hStrace (k : Fin S.segments) {u : ℝ} (hu : u ∈ Set.Ioo 0 1) :
-      ∃ v ∈ Set.Ioo 0 1,
-        indexAt (eS k).val v = (((A.concat L).concat M.reverse).concat R).segments + k.val ∧
-        S.eval k u = p.eval (eS k).val v ∧ S.eval k u ∉ B := by
-    obtain ⟨v, hv, hv₀, he, _⟩ := interval_open_eval hSt k hu
-    have hafter (hj : (eS k).val = j) : uj < v := by simpa only [hj, ↓reduceIte] using hv.1
-    have hp : ¬ inPrefix (eS k).val v := by
-      rintro ⟨⟨_, hle⟩, _⟩
-      exact hij.not_ge ((eS k).property.1.trans hle)
-    have hm : ¬ inMiddle (eS k).val v := by
-      rintro ⟨⟨_, hle⟩, hb⟩
-      have hj := le_antisymm hle (eS k).property.1
-      exact (hj₀.trans (hafter hj)).not_gt (hb hj)
-    refine ⟨v, hv₀, ?_, he, he.symm ▸ hretained _ _ (Set.Ioo_subset_Icc_self hv₀)
-      (fun hi => (hij.not_ge (hi ▸ (eS k).property.1)).elim) fun hj => Or.inr (hafter hj)⟩
-    simp only [indexAt, dite_eq_right hp, dite_eq_right hm, dite_eq_left (eS k).property,
-      Subtype.eta, eS.symm_apply_apply]
-  have hparts (k : Fin q.segments) :
-      (∃ l : Fin A.segments, k.val = l.val ∧ ∀ u, q.eval k u = A.eval l u) ∨
-      (k.val = A.segments ∧ ∀ u, q.eval k u = AffineMap.lineMap a c u) ∨
-      (∃ l : Fin M.reverse.segments, k.val = (A.concat L).segments + l.val ∧
-        ∀ u, q.eval k u = M.reverse.eval l u) ∨
-      (k.val = ((A.concat L).concat M.reverse).segments ∧
-        ∀ u, q.eval k u = AffineMap.lineMap b d u) ∨
-      (∃ l : Fin S.segments, k.val = (((A.concat L).concat M.reverse).concat R).segments + l.val ∧
-        ∀ u, q.eval k u = S.eval l u) := by
-    rcases concat_eval_cases _ S hjoinS k with ⟨k₄, h₄, he₄⟩ | ⟨kS, hS, heS⟩
-    · rcases concat_eval_cases _ R hjoinR k₄ with ⟨k₃, h₃, he₃⟩ | ⟨kR, hR, heR⟩
-      · rcases concat_eval_cases _ M.reverse hjoinM k₃ with ⟨k₂, h₂, he₂⟩ | ⟨kM, hM, heM⟩
-        · rcases concat_eval_cases A L hjoinL k₂ with ⟨kA, hkA, heA⟩ | ⟨kL, hL, heL⟩
-          · exact Or.inl ⟨kA, h₄.trans (h₃.trans (h₂.trans hkA)),
-              fun u => (he₄ u).trans ((he₃ u).trans ((he₂ u).trans (heA u)))⟩
-          · rw [Nat.lt_one_iff.mp kL.isLt, add_zero] at hL
-            exact Or.inr (Or.inl ⟨h₄.trans (h₃.trans (h₂.trans hL)),
-              fun u => by rw [he₄, he₃, he₂, heL, eval_line]⟩)
-        · exact Or.inr (Or.inr (Or.inl ⟨kM, h₄.trans (h₃.trans hM),
-            fun u => (he₄ u).trans ((he₃ u).trans (heM u))⟩))
-      · rw [Nat.lt_one_iff.mp kR.isLt, add_zero] at hR
-        exact Or.inr (Or.inr (Or.inr (Or.inl ⟨h₄.trans hR,
-          fun u => by rw [he₄, heR, eval_line]⟩)))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨kS, hS, heS⟩)))
-  have hnondeg (hp : ∀ k : Fin p.segments, p.point k.castSucc ≠ p.point k.succ)
-      (k : Fin q.segments) : q.point k.castSucc ≠ q.point k.succ := by
-    have hinj : Function.Injective (q.eval k) := by
-      intro u v heq
-      rcases hparts k with ⟨l, _, he⟩ | ⟨_, he⟩ | ⟨l, _, he⟩ | ⟨_, he⟩ | ⟨l, _, he⟩ <;>
-        rw [he u, he v] at heq
-      · exact interval_eval_injective hAt hp l heq
-      · exact AffineMap.lineMap_injective ℝ (hport_ne hli' hlj' ha) heq
-      · rw [eval_reverse, eval_reverse] at heq
-        linarith only [interval_eval_injective hMt hp l.rev heq]
-      · exact AffineMap.lineMap_injective ℝ (hport_ne hui' huj' hb) heq
-      · exact interval_eval_injective hSt hp l heq
-    exact fun he => zero_ne_one (hinj
-      (by simpa only [eval, AffineMap.lineMap_apply_zero, AffineMap.lineMap_apply_one] using he))
-  let segmentLine (P : Route) (k : Fin P.segments) :=
-    affineSpan ℝ ({P.point k.castSucc, P.point k.succ} : Set ℂ)
-  have hlocation (k : Fin q.segments) {u : ℝ} (hu : u ∈ Set.Ioo 0 1) :
-      (∃ l : Fin p.segments, ∃ v ∈ Set.Ioo 0 1, indexAt l v = k.val ∧
-        q.eval k u = p.eval l v ∧ q.eval k u ∉ B ∧ segmentLine q k = segmentLine p l) ∨
-      (k.val = A.segments ∧ q.eval k u ∈ segment ℝ a c) ∨
-      (k.val = ((A.concat L).concat M.reverse).segments ∧ q.eval k u ∈ segment ℝ b d) := by
-    rcases hparts k with ⟨kA, hk, hval⟩ | ⟨hk, hval⟩ | ⟨kM, hk, hval⟩ |
-      ⟨hk, hval⟩ | ⟨kS, hk, hval⟩
-    · obtain ⟨v, hv, hidx, he, hw⟩ := hAtrace kA hu
-      obtain ⟨_, hlt, _, hEval⟩ := hAt kA
-      exact Or.inl ⟨_, v, hv, hidx.trans hk.symm, (hval u).trans he, (hval u).symm ▸ hw,
-        affineSpan_eq_of_reparam ((AffineMap.lineMap_injective ℝ hlt.ne).ne zero_ne_one)
-          (fun t => (hval t).trans (hEval t))⟩
-    · exact Or.inr (Or.inl
-        ⟨hk, (hval u).symm ▸ lineMap_mem_segment ℝ _ _ (Set.Ioo_subset_Icc_self hu)⟩)
-    · obtain ⟨v, hv, hidx, he, hw⟩ := hMtrace kM hu
-      obtain ⟨_, hlt, _, hEval⟩ := hMt kM.rev
-      have hrev : (1 : ℝ) - 0 ≠ 1 - 1 := by norm_num
-      exact Or.inl ⟨_, v, hv, hidx.trans hk.symm, (hval u).trans he, (hval u).symm ▸ hw,
-        affineSpan_eq_of_reparam (f := fun t => intervalTime ui lj eM kM.rev (1 - t))
-          (fun h => hrev (AffineMap.lineMap_injective ℝ hlt.ne h))
-          (fun t => (hval t).trans ((eval_reverse M kM t).trans (hEval (1 - t))))⟩
-    · exact Or.inr (Or.inr
-        ⟨hk, (hval u).symm ▸ lineMap_mem_segment ℝ _ _ (Set.Ioo_subset_Icc_self hu)⟩)
-    · obtain ⟨v, hv, hidx, he, hw⟩ := hStrace kS hu
-      obtain ⟨_, hlt, _, hEval⟩ := hSt kS
-      exact Or.inl ⟨_, v, hv, hidx.trans hk.symm, (hval u).trans he, (hval u).symm ▸ hw,
-        affineSpan_eq_of_reparam ((AffineMap.lineMap_injective ℝ hlt.ne).ne zero_ne_one)
-          (fun t => (hval t).trans (hEval t))⟩
-  have hcut_injective (k : Fin p.segments)
-      (hz : z ∈ openSegment ℝ (p.point k.castSucc) (p.point k.succ)) :
-      Function.Injective (p.eval k) :=
-    AffineMap.lineMap_injective ℝ fun he => by
-      simp only [he, openSegment_same, Set.mem_singleton_iff] at hz
-      exact hends k.succ (hz ▸ Metric.mem_closedBall_self hρ.le)
-  have hindexAt (k : Fin p.segments) {u v : ℝ} (he : p.eval k u = p.eval k v) :
-      indexAt k u = indexAt k v := by
-    rcases eq_or_ne k i with rfl | hi
-    · rw [hcut_injective k hzi he]
-    rcases eq_or_ne k j with rfl | hj
-    · rw [hcut_injective k hzj he]
-    simp [indexAt, inPrefix, inMiddle, hi, hj]
-  let through (P : Route) (w : ℂ) :=
-    {k : Fin P.segments // w ∈ openSegment ℝ (P.point k.castSucc) (P.point k.succ)}
-  have hthrough (w : ℂ) (k : through q w) :
-      (∃ l : through p w, ∃ v, p.eval l.val v = w ∧ indexAt l.val v = k.val ∧
-        w ∉ B ∧ segmentLine q k.val = segmentLine p l.val) ∨
-        ((k.val : ℕ) = A.segments ∧ w ∈ segment ℝ a c) ∨
-        ((k.val : ℕ) = ((A.concat L).concat M.reverse).segments ∧ w ∈ segment ℝ b d) := by
-    obtain ⟨u, hu, he⟩ := by simpa only [openSegment_eq_image_lineMap] using k.property
-    change q.eval k.val u = w at he
-    rcases hlocation k.val hu with ⟨l, v, hv, hi, hvEq, hout, hline⟩ | hc | hd
-    · have hw : p.eval l v = w := hvEq.symm.trans he
-      exact Or.inl ⟨⟨l, hw ▸ lineMap_mem_openSegment ℝ _ _ hv⟩, v, hw, hi, he ▸ hout, hline⟩
-    · exact Or.inr (Or.inl ⟨hc.1, he ▸ hc.2⟩)
-    · exact Or.inr (Or.inr ⟨hd.1, he ▸ hd.2⟩)
-  have hexterior_open (w : ℂ) (hw : w ∉ B) :
-      ∃ f : through q w ↪ through p w, ∀ k, segmentLine q k.val = segmentLine p (f k).val := by
-    have ht (k : through q w) :
-        ∃ l : through p w, ∃ v, p.eval l.val v = w ∧ indexAt l.val v = k.val ∧
-          w ∉ B ∧ segmentLine q k.val = segmentLine p l.val :=
-      (hthrough w k).resolve_right (fun h => hw (hNew (h.elim
-        (fun h => Or.inl h.2) (fun h => Or.inr h.2))))
-    choose f v he hi _ hline using ht
-    refine ⟨⟨f, ?_⟩, hline⟩
-    intro k l hkl
-    have hf := congrArg Subtype.val hkl
-    apply Subtype.ext
-    apply Fin.ext
-    calc
-      _ = indexAt (f k).val (v k) := (hi k).symm
-      _ = indexAt (f k).val (v l) := hindexAt (f k).val (by rw [he k, hf, he l])
-      _ = _ := by rw [hf, hi l]
-  have hCross : openSegmentCrossings (fun k : Fin q.segments => q.point k.castSucc)
-      (fun k => q.point k.succ) ⊆ openSegmentCrossings
-        (fun k : Fin p.segments => p.point k.castSucc) (fun k => p.point k.succ) \ B := by
-    rintro w ⟨k, l, hkl, hk, hl⟩
-    let k' : through q w := ⟨k, hk⟩
-    let l' : through q w := ⟨l, hl⟩
-    have hkl' : k' ≠ l' := fun h => hkl (congrArg Subtype.val h)
-    have hw : w ∉ B := by
-      intro hw
-      have chord (m : through q w) :
-          ((m.val : ℕ) = A.segments ∧ w ∈ segment ℝ a c) ∨
-            ((m.val : ℕ) = ((A.concat L).concat M.reverse).segments ∧ w ∈ segment ℝ b d) :=
-        (hthrough w m).resolve_left (by rintro ⟨_, _, _, _, hout, _⟩; exact hout hw)
-      rcases chord k' with hk | hk <;> rcases chord l' with hl | hl
-      · exact hkl (Fin.ext (hk.1.trans hl.1.symm))
-      · exact Set.disjoint_left.mp hdisjoint hk.2 hl.2
-      · exact Set.disjoint_left.mp hdisjoint hl.2 hk.2
-      · exact hkl (Fin.ext (hk.1.trans hl.1.symm))
-    obtain ⟨f, _⟩ := hexterior_open w hw
-    exact ⟨⟨(f k').val, (f l').val, fun h => hkl' (f.injective (Subtype.ext h)),
-      (f k').property, (f l').property⟩, hw⟩
-  have hshift (P : Route) (k : Fin q.segments) (l : Fin P.segments) {n : ℕ}
-      (hk : k.val = n + l.val) (u : ℝ) : q.position k u = (n : ℝ) + P.position l u := by
-    simp only [position, hk, Nat.cast_add]
-    ring
+  have htA (l : Fin A.segments) := Traces.of_interval (B := B) (C := Metric.sphere z ρ) hAt l
+    (fun v hv hv₀ => hretained _ v hv₀ (fun h => Or.inl (by simpa only [h, ↓reduceIte] using hv.2))
+      fun h => (hij.not_ge (h ▸ (eA l).property.2)).elim)
+    (fun h => (h.1.ne rfl).elim) (fun _ => ha)
+  have htM (l : Fin M.segments) := Traces.of_interval (B := B) (C := Metric.sphere z ρ) hMt l
+    (fun v hv hv₀ => hretained _ v hv₀ (fun h => Or.inr (by simpa only [h, ↓reduceIte] using hv.1))
+      fun h => Or.inl (by simpa only [h, ↓reduceIte] using hv.2))
+    (fun _ => hb) (fun _ => hc)
+  have htS (l : Fin S.segments) := Traces.of_interval (B := B) (C := Metric.sphere z ρ) hSt l
+    (fun v hv hv₀ => hretained _ v hv₀ (fun h => (hij.not_ge (h ▸ (eS l).property.1)).elim)
+      fun h => Or.inr (by simpa only [h, ↓reduceIte] using hv.1))
+    (fun _ => hd) (fun h => (h.2.ne rfl).elim)
   let aSource (l : Fin A.segments) (u : ℝ) := p.position (eA l).val (intervalTime 0 li eA l u)
   let mSource (l : Fin M.segments) (u : ℝ) := p.position (eM l).val (intervalTime ui lj eM l u)
   let sSource (l : Fin S.segments) (u : ℝ) := p.position (eS l).val (intervalTime uj 1 eS l u)
-  let reversePosition (x : ℝ) := ((A.concat L).segments : ℝ) + (M.segments - x)
-  let suffixPosition (x : ℝ) := ((((A.concat L).concat M.reverse).concat R).segments : ℝ) + x
+  let mOffset := (A.concat L).segments
+  let rOffset := ((A.concat L).concat M.reverse).segments
+  let sOffset := (((A.concat L).concat M.reverse).concat R).segments
+  let reversePosition (x : ℝ) := (mOffset : ℝ) + (M.segments - x)
+  let suffixPosition (x : ℝ) := (sOffset : ℝ) + x
   let lifts (P : Route) (source : Fin P.segments → ℝ → ℝ) (orient : ℝ → ℝ) (x y : ℝ) : Prop :=
     ∃ l u, u ∈ Set.Icc (0 : ℝ) 1 ∧ source l u = x ∧ orient (P.position l u) = y
+  -- Positions of retained points of `p` and of the corresponding points of `q`.
   let retained (x y : ℝ) : Prop :=
     (x ≤ p.position i li ∧ lifts A aSource id x y) ∨
-    (p.position i ui ≤ x ∧ x ≤ p.position j lj ∧ lifts M mSource reversePosition x y) ∨
+    (p.position i ui ≤ x ∧ x ≤ p.position j lj ∧
+      lifts M mSource reversePosition x y) ∨
     (p.position j uj ≤ x ∧ lifts S sSource suffixPosition x y)
-  have hExterior (k : Fin q.segments) {u : ℝ} (hu : u ∈ Set.Icc 0 1) (hw : q.eval k u ∉ B) :
-      ∃ (r : Fin p.segments) (v : ℝ), v ∈ Set.Icc 0 1 ∧ p.eval r v = q.eval k u ∧
-        (u ∈ Set.Ioo 0 1 ↔ v ∈ Set.Ioo 0 1) ∧
-        retained (p.position r v) (q.position k u) := by
-    rcases hparts k with ⟨l, hk, he⟩ | ⟨_, he⟩ | ⟨l, hk, he⟩ | ⟨_, he⟩ | ⟨l, hk, he⟩ <;>
-      specialize he u
-    · obtain ⟨v, hv, hv₀, hvEq, _, _, ht⟩ := interval_closed_eval (Fin.zero_le i) hAt l hu
-      have h := interval_source_position_bounds zero_le_one hli.le (eA l) hv₀ hv
-      have hclass := interval_exterior_interior_iff hAt (Or.inl rfl)
-        (Or.inr (Metric.sphere_subset_closedBall ha)) l hu ht (he.trans hvEq ▸ hw)
-      refine ⟨_, v, hv₀, (he.trans hvEq).symm, hclass, Or.inl ⟨h.2, l, u, hu, ?_, ?_⟩⟩
-      · exact congrArg (p.position (eA l).val) ht.symm
-      · simp only [id_eq, position, hk]
-    · exact (hw (hNew (Or.inl (he.symm ▸ lineMap_mem_segment ℝ _ _ hu)))).elim
-    · have hu' := Set.Icc.one_sub_mem hu
-      obtain ⟨v, hv, hv₀, hvEq, _, _, ht⟩ := interval_closed_eval hij.le hMt l.rev hu'
-      have h := interval_source_position_bounds hui.le hlj.le (eM l.rev) hv₀ hv
-      have hev := he.trans ((eval_reverse M l u).trans hvEq)
-      have hclass := interval_exterior_interior_iff hMt
-        (Or.inr (Metric.sphere_subset_closedBall hb)) (Or.inr (Metric.sphere_subset_closedBall hc))
-        l.rev hu' ht (hev ▸ hw)
-      refine ⟨_, v, hv₀, hev.symm, Set.Ioo.mem_iff_one_sub_mem.trans hclass,
-        Or.inr (Or.inl ⟨h.1, h.2, l.rev, 1 - u, hu', ?_, ?_⟩)⟩
-      · exact congrArg (p.position (eM l.rev).val) ht.symm
-      · rw [hshift M.reverse k l hk u, position_reverse]
-    · exact (hw (hNew (Or.inr (he.symm ▸ lineMap_mem_segment ℝ _ _ hu)))).elim
-    · obtain ⟨v, hv, hv₀, hvEq, _, _, ht⟩ := interval_closed_eval (Fin.le_last j) hSt l hu
-      have h := interval_source_position_bounds huj.le zero_le_one (eS l) hv₀ hv
-      have hclass := interval_exterior_interior_iff hSt
-        (Or.inr (Metric.sphere_subset_closedBall hd)) (Or.inl rfl) l hu ht (he.trans hvEq ▸ hw)
-      refine ⟨_, v, hv₀, (he.trans hvEq).symm, hclass, Or.inr (Or.inr ⟨h.1, l, u, hu, ?_, ?_⟩)⟩
-      · exact congrArg (p.position (eS l).val) ht.symm
-      · exact (hshift S k l hk u).symm
   have hlift (P : Route) (source : Fin P.segments → ℝ → ℝ) (orient : ℝ → ℝ)
       (hpos : ∀ (k l : Fin P.segments) {u v : ℝ}, u ∈ Set.Icc 0 1 → v ∈ Set.Icc 0 1 →
         source k u = source l v → P.position k u = P.position l v)
@@ -749,24 +575,121 @@ theorem exists_splice_of_isolated_crossing (p : Route) (i j : Fin p.segments) (h
     obtain ⟨k, u, hu, hx, hy⟩ := hy
     obtain ⟨l, v, hv, hx', hy'⟩ := hy'
     rw [← hy, ← hy', hpos k l hu hv (hx.trans hx'.symm)]
+  have hiGap : p.position i li < p.position i ui := add_lt_add_right hi₀ _
+  have hjGap : p.position j lj < p.position j uj := add_lt_add_right hj₀ _
+  have hspan : p.position i ui ≤ p.position j lj := by
+    have hstep : (i.val : ℝ) + 1 ≤ j.val := mod_cast hij
+    dsimp only [position]
+    linarith only [hui, hlj, hstep]
+  -- The three retained ranges of positions in `p` are disjoint.
   have hretained_unique {x y y' : ℝ} (hy : retained x y) (hy' : retained x y') : y = y' := by
-    have hiGap : p.position i li < p.position i ui := add_lt_add_right hi₀ _
-    have hjGap : p.position j lj < p.position j uj := add_lt_add_right hj₀ _
-    have hspan : p.position i ui ≤ p.position j lj := by
-      have hstep : (i.val : ℝ) + 1 ≤ j.val := mod_cast hij
-      dsimp only [position]
-      linarith only [hui, hlj, hstep]
-    rcases hy with ⟨ha, hy⟩ | ⟨hm₀, hm₁, hy⟩ | ⟨hs, hy⟩ <;>
-      rcases hy' with ⟨ha', hy'⟩ | ⟨hm₀', hm₁', hy'⟩ | ⟨hs', hy'⟩
-    · exact hlift A aSource id hApos hy hy'
-    · exact (hiGap.not_ge (hm₀'.trans ha)).elim
-    · linarith only [ha, hs', hiGap, hspan, hjGap]
-    · exact (hiGap.not_ge (hm₀.trans ha')).elim
-    · exact hlift M mSource reversePosition hMpos hy hy'
-    · exact (hjGap.not_ge (hs'.trans hm₁)).elim
-    · linarith only [ha', hs, hiGap, hspan, hjGap]
-    · exact (hjGap.not_ge (hs.trans hm₁')).elim
-    · exact hlift S sSource suffixPosition hSpos hy hy'
+    rcases hy with ⟨h₁, hy⟩ | ⟨h₁, h₂, hy⟩ | ⟨h₁, hy⟩ <;>
+      rcases hy' with ⟨h₁', hy'⟩ | ⟨h₁', h₂', hy'⟩ | ⟨h₁', hy'⟩ <;>
+      first
+      | exact hlift A aSource id hApos hy hy'
+      | exact hlift M mSource reversePosition hMpos hy hy'
+      | exact hlift S sSource suffixPosition hSpos hy hy'
+      | exfalso; linarith
+  -- Every segment of `q` traces a retained piece of `p` or lies on one of the two chords.
+  have hview (k : Fin q.segments) :
+      (∃ (l : Fin p.segments) (α β : ℝ), Traces q p k l α β B (Metric.sphere z ρ) ∧
+        ∀ u ∈ Set.Icc (0 : ℝ) 1,
+          retained (p.position l (AffineMap.lineMap α β u)) (q.position k u)) ∨
+      (k.val = A.segments ∧ ∀ u, q.eval k u = AffineMap.lineMap a c u) ∨
+      (k.val = rOffset ∧ ∀ u, q.eval k u = AffineMap.lineMap b d u) := by
+    rcases concat_eval_cases _ S hjoinS k with ⟨k₄, h₄, he₄⟩ | ⟨l, hk, he⟩
+    · rcases concat_eval_cases _ R hjoinR k₄ with ⟨k₃, h₃, he₃⟩ | ⟨kR, hR, heR⟩
+      · rcases concat_eval_cases _ M.reverse hjoinM k₃ with ⟨k₂, h₂, he₂⟩ | ⟨l, hk, he⟩
+        · rcases concat_eval_cases A L hjoinL k₂ with ⟨l, hk, he⟩ | ⟨kL, hL, heL⟩
+          · refine Or.inl ⟨_, _, _, (htA l).congr fun u => by rw [he₄, he₃, he₂, he], fun u hu =>
+              Or.inl ⟨(interval_position_bounds hAt zero_le_one hli.le l hu).2, l, u, hu, rfl, ?_⟩⟩
+            simp only [id, position, h₄, h₃, h₂, hk]
+          · rw [Nat.lt_one_iff.mp kL.isLt, add_zero] at hL
+            exact Or.inr (Or.inl ⟨h₄.trans (h₃.trans (h₂.trans hL)),
+              fun u => by rw [he₄, he₃, he₂, heL, eval_line]⟩)
+        · refine Or.inl ⟨_, _, _, (htM l.rev).reverse.congr fun u => by rw [he₄, he₃, he],
+            fun u hu => ?_⟩
+          have hu' := Set.Icc.one_sub_mem hu
+          have h := interval_position_bounds hMt hui.le hlj.le l.rev hu'
+          rw [← AffineMap.lineMap_apply_one_sub]
+          refine Or.inr (Or.inl ⟨h.1, h.2, l.rev, 1 - u, hu', rfl, ?_⟩)
+          have hr := position_reverse M l u
+          simp only [reversePosition, mOffset, position, h₄, h₃, hk, Nat.cast_add] at hr ⊢
+          linarith only [hr]
+      · rw [Nat.lt_one_iff.mp kR.isLt, add_zero] at hR
+        exact Or.inr (Or.inr ⟨h₄.trans hR, fun u => by rw [he₄, heR, eval_line]⟩)
+    · refine Or.inl ⟨_, _, _, (htS l).congr he, fun u hu => Or.inr (Or.inr
+        ⟨(interval_position_bounds hSt huj.le zero_le_one l hu).1, l, u, hu, rfl, ?_⟩)⟩
+      simp only [suffixPosition, sOffset, position, hk, Nat.cast_add]
+      ring
+  have hnondeg (hp : ∀ k : Fin p.segments, p.point k.castSucc ≠ p.point k.succ)
+      (k : Fin q.segments) : q.point k.castSucc ≠ q.point k.succ := by
+    intro he
+    replace he : q.eval k 0 = q.eval k 1 := by
+      simpa only [eval, AffineMap.lineMap_apply_zero, AffineMap.lineMap_apply_one] using he
+    rcases hview k with ⟨l, _, _, ht, _⟩ | ⟨_, hc⟩ | ⟨_, hc⟩
+    · exact zero_ne_one (ht.injective (hp l) he)
+    all_goals rw [hc, hc, AffineMap.lineMap_apply_zero, AffineMap.lineMap_apply_one] at he
+    exacts [hport_ne hli' hlj' ha he, hport_ne hui' huj' hb he]
+  have hcut_injective (k : Fin p.segments)
+      (hz : z ∈ openSegment ℝ (p.point k.castSucc) (p.point k.succ)) :
+      Function.Injective (p.eval k) :=
+    AffineMap.lineMap_injective ℝ fun he => by
+      simp only [he, openSegment_same, Set.mem_singleton_iff] at hz
+      exact hends k.succ (hz ▸ Metric.mem_closedBall_self hρ.le)
+  let through (P : Route) (w : ℂ) :=
+    {k : Fin P.segments // w ∈ openSegment ℝ (P.point k.castSucc) (P.point k.succ)}
+  have hthrough (w : ℂ) (k : through q w) : ∃ u ∈ Set.Ioo (0 : ℝ) 1, q.eval k.val u = w := by
+    have h := k.property
+    rw [openSegment_eq_image_lineMap] at h
+    exact h
+  have hexterior_open (w : ℂ) (hw : w ∉ B) :
+      ∃ f : through q w ↪ through p w, ∀ k,
+        affineSpan ℝ ({q.point k.val.castSucc, q.point k.val.succ} : Set ℂ) =
+          affineSpan ℝ ({p.point (f k).val.castSucc, p.point (f k).val.succ} : Set ℂ) := by
+    have ht (k : through q w) : ∃ (l : through p w) (α β u : ℝ), u ∈ Set.Ioo 0 1 ∧
+        q.eval k.val u = w ∧ Traces q p k.val l.val α β B (Metric.sphere z ρ) ∧
+        ∀ u ∈ Set.Icc (0 : ℝ) 1,
+          retained (p.position l.val (AffineMap.lineMap α β u)) (q.position k.val u) := by
+      obtain ⟨u, hu, he⟩ := hthrough w k
+      rcases hview k.val with ⟨l, α, β, ht, hret⟩ | ⟨_, hc⟩ | ⟨_, hc⟩
+      · refine ⟨⟨l, ?_⟩, α, β, u, hu, he, ht, hret⟩
+        rw [← he, ht.eval_eq]
+        exact lineMap_mem_openSegment ℝ _ _ (ht.lineMap_mem_Ioo hu)
+      all_goals refine (hw (he ▸ hNew ?_)).elim
+      · exact Or.inl (hc u ▸ lineMap_mem_segment ℝ _ _ (Set.Ioo_subset_Icc_self hu))
+      · exact Or.inr (hc u ▸ lineMap_mem_segment ℝ _ _ (Set.Ioo_subset_Icc_self hu))
+    choose f α β u hu he ht hret using ht
+    refine ⟨⟨f, fun k k' hkk => ?_⟩, fun k => (ht k).affineSpan_eq⟩
+    have hl : (f k).val = (f k').val := congrArg Subtype.val hkk
+    -- Find a common source time of the two segments, then compare their positions in `q`.
+    obtain ⟨x, x', hx, hx', hxx⟩ : ∃ x x' : ℝ, x ∈ Set.Ioo 0 1 ∧ x' ∈ Set.Ioo 0 1 ∧
+        AffineMap.lineMap (α k) (β k) x = AffineMap.lineMap (α k') (β k') x' := by
+      by_cases hcut : (f k).val = i ∨ (f k).val = j
+      · refine ⟨u k, u k', hu k, hu k',
+          hcut_injective (f k).val (by rcases hcut with h | h <;> rwa [h]) ?_⟩
+        rw [← (ht k).eval_eq, hl]
+        exact (he k).trans ((he k').symm.trans ((ht k').eval_eq _))
+      · push Not at hcut
+        have hC (y : ℝ) (hy : y ∈ Set.Ioo (0 : ℝ) 1) : p.eval (f k).val y ∉ Metric.sphere z ρ :=
+          fun hs => hother _ y (Set.Ioo_subset_Icc_self hy) hcut.1 hcut.2
+            (Metric.sphere_subset_closedBall hs)
+        have hhalf : (1 / 2 : ℝ) ∈ Set.Ioo 0 1 := by norm_num
+        exact ⟨_, _, hhalf, hhalf, by
+          rw [(ht k).lineMap_half hC, (ht k').lineMap_half (by rwa [← hl])]⟩
+    have hk := hret k x (Set.Ioo_subset_Icc_self hx)
+    rw [hl, hxx] at hk
+    exact Subtype.ext (eq_of_position_eq hx hx'
+      (hretained_unique hk (hret k' x' (Set.Ioo_subset_Icc_self hx'))))
+  have hExterior (k : Fin q.segments) {u : ℝ} (hu : u ∈ Set.Icc 0 1) (hw : q.eval k u ∉ B) :
+      ∃ (r : Fin p.segments) (v : ℝ), v ∈ Set.Icc 0 1 ∧ p.eval r v = q.eval k u ∧
+        (u ∈ Set.Ioo 0 1 ↔ v ∈ Set.Ioo 0 1) ∧
+        retained (p.position r v) (q.position k u) := by
+    rcases hview k with ⟨l, α, β, ht, hret⟩ | ⟨_, hc⟩ | ⟨_, hc⟩
+    · exact ⟨l, _, ht.lineMap_mem_Icc hu, (ht.eval_eq u).symm,
+        ht.mem_Ioo_iff Metric.sphere_subset_closedBall hu (ht.eval_eq u ▸ hw), hret u hu⟩
+    · exact (hw (hNew (Or.inl (hc u ▸ lineMap_mem_segment ℝ _ _ hu)))).elim
+    · exact (hw (hNew (Or.inr (hc u ▸ lineMap_mem_segment ℝ _ _ hu)))).elim
   have hExteriorContact (k l : Fin q.segments) {s t : ℝ} (hs : s ∈ Set.Icc 0 1)
       (ht : t ∈ Set.Icc 0 1) (hw : q.eval k s ∉ B) (he : q.eval k s = q.eval l t)
       (hpos : q.position k s ≠ q.position l t) :
@@ -777,72 +700,82 @@ theorem exists_splice_of_isolated_crossing (p : Route) (i j : Fin p.segments) (h
     obtain ⟨b, v, hv, hb, hib, hLiftB⟩ := hExterior l ht (he ▸ hw)
     exact ⟨a, b, u, v, hu, hv, ha, hb,
       fun heq => hpos (hretained_unique hLiftA (heq.symm ▸ hLiftB)), hia, hib⟩
-  let rOffset := ((A.concat L).concat M.reverse).segments
+  -- The four cut points, as retained points of `p`, sit at the chord ends of `q`.
+  -- The four cut points, as retained points of `p`, sit at the chord ends of `q`.
+  have hcutA : retained (p.position i li) ((A.segments : ℝ) + 0) :=
+    Or.inl ⟨le_rfl, Fin.last _, 1, ⟨zero_le_one, le_rfl⟩,
+      by simp [aSource, interval_last (Fin.zero_le i) eA], by simp [position, segments]⟩
+  have hcutMi : retained (p.position i ui) ((rOffset : ℝ) + 0) :=
+    Or.inr (Or.inl ⟨le_rfl, hspan, 0, 0, ⟨le_rfl, zero_le_one⟩,
+      by simp [mSource, interval_first hij.le eM],
+      by simp [reversePosition, mOffset, rOffset, position, reverse, segments]⟩)
+  have hcutMj : retained (p.position j lj) ((A.segments : ℝ) + 1) :=
+    Or.inr (Or.inl ⟨hspan, le_rfl, Fin.last _, 1, ⟨zero_le_one, le_rfl⟩,
+      by simp [mSource, interval_last hij.le eM],
+      by simp [reversePosition, mOffset, position, L, line, segments]⟩)
+  have hcutS : retained (p.position j uj) ((rOffset : ℝ) + 1) :=
+    Or.inr (Or.inr ⟨le_rfl, 0, 0, ⟨le_rfl, zero_le_one⟩,
+      by simp [sSource, interval_first (Fin.le_last j) eS],
+      by simp [suffixPosition, sOffset, rOffset, position, R, line]⟩)
   have hcontact (k : Fin q.segments) {u : ℝ} (hu : u ∈ Set.Icc 0 1)
       (hw : q.eval k u ∈ B) :
       (∃ v ∈ Set.Icc (0 : ℝ) 1, q.eval k u = AffineMap.lineMap a c v ∧
         q.position k u = (A.segments : ℝ) + v) ∨
       (∃ v ∈ Set.Icc (0 : ℝ) 1, q.eval k u = AffineMap.lineMap b d v ∧
         q.position k u = (rOffset : ℝ) + v) := by
-    rcases hparts k with ⟨l, hk, hp⟩ | ⟨hk, hp⟩ | ⟨l, hk, hp⟩ | ⟨hk, hp⟩ | ⟨l, hk, hp⟩ <;>
-      specialize hp u
-    · obtain ⟨v, hv, hv₀, he, _, hfinish, _⟩ := interval_closed_eval (Fin.zero_le i) hAt l hu
-      have hw' : p.eval (eA l).val v ∈ B := (hp.trans he) ▸ hw
-      by_cases hi : (eA l).val = i
-      · have hcut : v = li := le_antisymm (by simpa only [hi, ↓reduceIte] using hv.2)
-          ((hiBall v).mp (hi ▸ hw')).1
-        refine Or.inl ⟨0, ⟨le_rfl, zero_le_one⟩, ?_, ?_⟩
-        · rw [hp, he, hi, hcut, AffineMap.lineMap_apply_zero]
-        · simpa only [position, hk, add_zero] using hfinish hi hcut
-      · exact (hother _ _ hv₀ hi (((eA l).property.2.trans_lt hij).ne) hw').elim
-    · exact Or.inl ⟨u, hu, hp, by simp only [position, hk]⟩
-    · obtain ⟨v, hv, hv₀, he, hfirst, hfinish, _⟩ :=
-        interval_closed_eval hij.le hMt l.rev (Set.Icc.one_sub_mem hu)
-      have heval := hp.trans ((eval_reverse M l u).trans he)
-      have hw' : p.eval (eM l.rev).val v ∈ B := heval ▸ hw
-      have hpos := hshift M.reverse k l hk u
-      rw [position_reverse] at hpos
-      by_cases hi : (eM l.rev).val = i
-      · have hcut : v = ui := le_antisymm ((hiBall v).mp (hi ▸ hw')).2
-          (by simpa only [hi, ↓reduceIte] using hv.1)
-        refine Or.inr ⟨0, ⟨le_rfl, zero_le_one⟩, ?_, ?_⟩
-        · rw [heval, hi, hcut, AffineMap.lineMap_apply_zero]
-        · rw [hpos, hfirst hi hcut]
-          simp [rOffset, Nat.cast_add, reverse]
-      · by_cases hj : (eM l.rev).val = j
-        · have hcut : v = lj := le_antisymm (by simpa only [hj, ↓reduceIte] using hv.2)
-            ((hjBall v).mp (hj ▸ hw')).1
-          refine Or.inl ⟨1, ⟨zero_le_one, le_rfl⟩, ?_, ?_⟩
-          · rw [heval, hj, hcut, AffineMap.lineMap_apply_one]
-          · rw [hpos, hfinish hj hcut]
-            simp [L, line, Nat.cast_add]
-        · exact (hother _ _ hv₀ hi hj hw').elim
-    · exact Or.inr ⟨u, hu, hp, by simp only [position, rOffset, hk]⟩
-    · obtain ⟨v, hv, hv₀, he, hfirst, _, _⟩ := interval_closed_eval (Fin.le_last j) hSt l hu
-      have hw' : p.eval (eS l).val v ∈ B := (hp.trans he) ▸ hw
-      by_cases hj : (eS l).val = j
-      · have hcut : v = uj := le_antisymm ((hjBall v).mp (hj ▸ hw')).2
-          (by simpa only [hj, ↓reduceIte] using hv.1)
-        refine Or.inr ⟨1, ⟨zero_le_one, le_rfl⟩, ?_, ?_⟩
-        · rw [hp, he, hj, hcut, AffineMap.lineMap_apply_one]
-        · rw [hshift S k l hk u, hfirst hj hcut]
-          simp [R, line, rOffset, Nat.cast_add]
-      · exact (hother _ _ hv₀ (hij.trans_le (eS l).property.1).ne' hj hw').elim
+    rcases hview k with ⟨l, α, β, ht, hret⟩ | ⟨hk, he⟩ | ⟨hk, he⟩
+    · -- A retained segment meets the disk only at an end, which is a cut point.
+      rw [ht.eval_eq] at hw ⊢
+      have hpos := hret u hu
+      have hvI : AffineMap.lineMap α β u ∈ Set.Ioo (0 : ℝ) 1 := by
+        by_contra hv
+        obtain ⟨m, hm, -⟩ := exists_point_at_end_parameter l (ht.lineMap_mem_Icc hu) hv
+        exact hends m (hm ▸ hw)
+      have hs := ht.eval_mem_of_not_mem_Ioo hu (fun h => ht.interior u h hw) hvI
+      have h₀ : (0 : ℝ) ∈ Set.Icc 0 1 := ⟨le_rfl, zero_le_one⟩
+      have h₁ : (1 : ℝ) ∈ Set.Icc 0 1 := ⟨zero_le_one, le_rfl⟩
+      by_cases hi : l = i
+      · rw [hi] at hs hpos ⊢
+        rcases (hiSphere _).mp hs with h | h <;> rw [h] at hpos ⊢
+        exacts [Or.inl ⟨0, h₀, (AffineMap.lineMap_apply_zero _ _).symm,
+          hretained_unique hpos hcutA⟩, Or.inr ⟨0, h₀, (AffineMap.lineMap_apply_zero _ _).symm,
+          hretained_unique hpos hcutMi⟩]
+      by_cases hj : l = j
+      · rw [hj] at hs hpos ⊢
+        rcases (hjSphere _).mp hs with h | h <;> rw [h] at hpos ⊢
+        exacts [Or.inl ⟨1, h₁, (AffineMap.lineMap_apply_one _ _).symm,
+          hretained_unique hpos hcutMj⟩, Or.inr ⟨1, h₁, (AffineMap.lineMap_apply_one _ _).symm,
+          hretained_unique hpos hcutS⟩]
+      exact (hother l _ (ht.lineMap_mem_Icc hu) hi hj hw).elim
+    · exact Or.inl ⟨u, hu, he u, by simp only [position, hk]⟩
+    · exact Or.inr ⟨u, hu, he u, by simp only [position, hk]⟩
   have hpositions (k l : Fin q.segments) {s t : ℝ} (hs : s ∈ Set.Icc 0 1)
       (ht : t ∈ Set.Icc 0 1) (hw : q.eval k s ∈ B) (he : q.eval k s = q.eval l t) :
       q.position k s = q.position l t := by
     rcases hcontact k hs hw with ⟨x, hx, hx₁, hx₂⟩ | ⟨x, hx, hx₁, hx₂⟩ <;>
-      rcases hcontact l ht (he ▸ hw) with ⟨y, hy, hy₁, hy₂⟩ | ⟨y, hy, hy₁, hy₂⟩
-    · rw [hx₂, hy₂, AffineMap.lineMap_injective ℝ (hport_ne hli' hlj' ha)
-        (hx₁.symm.trans (he.trans hy₁))]
-    · exact (Set.disjoint_left.mp hdisjoint
-        (hx₁.symm ▸ lineMap_mem_segment ℝ _ _ hx)
-        (he.symm ▸ hy₁.symm ▸ lineMap_mem_segment ℝ _ _ hy)).elim
-    · exact (Set.disjoint_left.mp hdisjoint
-        (he.symm ▸ hy₁.symm ▸ lineMap_mem_segment ℝ _ _ hy)
-        (hx₁.symm ▸ lineMap_mem_segment ℝ _ _ hx)).elim
-    · rw [hx₂, hy₂, AffineMap.lineMap_injective ℝ (hport_ne hui' huj' hb)
-        (hx₁.symm.trans (he.trans hy₁))]
+      rcases hcontact l ht (he ▸ hw) with ⟨y, hy, hy₁, hy₂⟩ | ⟨y, hy, hy₁, hy₂⟩ <;>
+      rw [hx₁, hy₁] at he
+    · rw [hx₂, hy₂, AffineMap.lineMap_injective ℝ (hport_ne hli' hlj' ha) he]
+    · exact (Set.disjoint_left.mp hdisjoint (lineMap_mem_segment ℝ _ _ hx)
+        (he ▸ lineMap_mem_segment ℝ _ _ hy)).elim
+    · exact (Set.disjoint_left.mp hdisjoint (lineMap_mem_segment ℝ _ _ hy)
+        (he.symm ▸ lineMap_mem_segment ℝ _ _ hx)).elim
+    · rw [hx₂, hy₂, AffineMap.lineMap_injective ℝ (hport_ne hui' huj' hb) he]
+  have hCross : openSegmentCrossings (fun k : Fin q.segments => q.point k.castSucc)
+      (fun k => q.point k.succ) ⊆ openSegmentCrossings
+        (fun k : Fin p.segments => p.point k.castSucc) (fun k => p.point k.succ) \ B := by
+    rintro w ⟨k, l, hkl, hk, hl⟩
+    let k' : through q w := ⟨k, hk⟩
+    let l' : through q w := ⟨l, hl⟩
+    have hw : w ∉ B := by
+      intro hw
+      obtain ⟨u, hu, hku⟩ := hthrough w k'
+      obtain ⟨v, hv, hlv⟩ := hthrough w l'
+      exact hkl (eq_of_position_eq hu hv (hpositions k l (Set.Ioo_subset_Icc_self hu)
+        (Set.Ioo_subset_Icc_self hv) (hku ▸ hw) (hku.trans hlv.symm)))
+    obtain ⟨f, _⟩ := hexterior_open w hw
+    exact ⟨⟨(f k').val, (f l').val, fun h => hkl (congrArg Subtype.val (f.injective
+      (Subtype.ext h))), (f k').property, (f l').property⟩, hw⟩
   have hExteriorVisit (k : Fin q.segments) {u : ℝ} (hu : u ∈ Set.Icc 0 1) (hw : q.eval k u ∉ B) :=
     (hExterior k hu hw).imp fun _ => Exists.imp fun _ h => And.intro h.1 (And.intro h.2.1 h.2.2.1)
   have hPoints (hp : Function.Injective p.point) : Function.Injective q.point := by
