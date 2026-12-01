@@ -73,24 +73,29 @@ jobs:
       # With no root build, every module of the nearest published ancestor is missing, so the
       # missing-only restore of Lean CI downloads a complete set. The helper exits 0 after a miss
       # or a failed origin; its log lines give the matched revision, the module counts and the
-      # origin's outcome and elapsed time.
+      # origin's outcome and elapsed time. Any other exit status fails this step.
       - name: Restore every root output from the origin
         id: restore
         continue-on-error: true
         timeout-minutes: 15
         run: |
+          set -o pipefail
           rm -rf .lake/build
           scripts/cache/get-missing.sh 2>&1 | tee "$RUNNER_TEMP/restore.log"
       # Compiles what the origin did not provide: the commits after the matched revision, or
-      # everything after a failed restore, which the timeout cuts short. No `--wfail`: this job
-      # validates nothing.
+      # everything after a failed restore, which the timeout cuts short. The targets are those of
+      # the `lake build` step in lean_action_ci.yml, so the time and the module count are what a
+      # push to `main` would still have to do after such a restore; the remote cache holds only
+      # `CslibFrontier` and `CslibFrontierTests`, which `publish.py stage` maps. No `--wfail`:
+      # this job validates nothing.
       - name: Build what the restore left
         id: build
         continue-on-error: true
         timeout-minutes: 30
         run: |
           set -o pipefail
-          lake build CslibFrontier CslibFrontierTests 2>&1 | tee "$RUNNER_TEMP/build.log"
+          lake build @cslib-frontier CslibFrontierTests @/mk_all @/checkInitImports @mathlib/lint-style \
+            2>&1 | tee "$RUNNER_TEMP/build.log"
       # `publish.py stage` packs one `.ltar` archive for each module that has none. On `main` the
       # restored snapshot supplies nearly all of them. Here the archives are deleted and Lake's
       # artifact cache is an empty directory, so staging packs every archive: the cost `main`
