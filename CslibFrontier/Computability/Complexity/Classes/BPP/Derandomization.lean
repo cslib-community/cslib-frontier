@@ -174,9 +174,9 @@ theorem PromiseBPP_subset_PromiseP_of_isAverageCaseHard {L : Language Bool} {c :
     rwa [Nat.mul_div_cancel_left _ hc] at h
   set test : BooleanFunction m := fun r => V (x, List.ofFn r) with htest_def
   have htest : complexity interpretation (single test) ≤ Tc N + 2 := by
-    have h := complexity_le_of_append_take L' (frame (enc x)) le_rfl (f := test) fun r => by
+    have h := complexity_le_of_append_take L' (delimit (enc x)) le_rfl (f := test) fun r => by
       rw [htest_def, List.take_of_length_le (by simp), hVL', encPair_apply, encBits_apply]
-    rwa [length_frame] at h
+    rwa [length_delimit] at h
   have hgap := abs_card_div_sub_card_div_lt (Design.greedy _ _ _ _ hlen) hhard hs hεs test htest
   refine seedDecider_eq_of_boundedError (fun h => boundedErrorAt_true_iff.1 (h ▸ hans))
     (fun h => boundedErrorAt_false_iff.1 (h ▸ hans)) _ _ ?_

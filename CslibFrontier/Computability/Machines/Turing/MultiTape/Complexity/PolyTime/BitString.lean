@@ -93,8 +93,8 @@ namespace ComputableInPolyTime
 /-- Frame the existing input encoding, charging every delimiter. -/
 @[fun_prop]
 theorem bitsFrame {α : Type} (enc : α ↪ List Bool) :
-    ComputableInPolyTime (fun a => Turing.MultiTapeTM.frame (enc a)) enc encBits :=
-  frame.comp (of_eq (f := enc) (encOut := encBits) fun _ => rfl)
+    ComputableInPolyTime (fun a => Cslib.Encoding.delimit (enc a)) enc encBits :=
+  delimit.comp (of_eq (f := enc) (encOut := encBits) fun _ => rfl)
 
 /-- Saturating binary decoding to unary is polynomial time on arbitrary input words. -/
 @[fun_prop]

@@ -103,11 +103,11 @@ theorem clockedDiagonal_two_pow : clockedDiagonal (2 ^ ·) = diagonal := rfl
 within the clock. -/
 theorem clockedDiagonal_desc {k : ℕ} {State : Type} [Fintype State] (eS : State ↪ ℕ)
     (tm : MultiTapeTM k Bool State) (pad : List Bool) (J : ℕ → ℕ) {b : Bool}
-    (hhalt : (tm.runFrom (tm.initCfg (frame (eDesc (desc eS eBit tm)) ++ pad))
-      (J (frame (eDesc (desc eS eBit tm)) ++ pad).length)).Halted)
-    (hout : (tm.runFrom (tm.initCfg (frame (eDesc (desc eS eBit tm)) ++ pad))
-      (J (frame (eDesc (desc eS eBit tm)) ++ pad).length)).output = [b]) :
-    clockedDiagonal J (frame (eDesc (desc eS eBit tm)) ++ pad) = !b := by
+    (hhalt : (tm.runFrom (tm.initCfg (delimit (eDesc (desc eS eBit tm)) ++ pad))
+      (J (delimit (eDesc (desc eS eBit tm)) ++ pad).length)).Halted)
+    (hout : (tm.runFrom (tm.initCfg (delimit (eDesc (desc eS eBit tm)) ++ pad))
+      (J (delimit (eDesc (desc eS eBit tm)) ++ pad).length)).output = [b]) :
+    clockedDiagonal J (delimit (eDesc (desc eS eBit tm)) ++ pad) = !b := by
   rw [clockedDiagonal, decodeDesc_undelimit_delimit_append, universal_desc, hout]
   simp only [List.map_cons, List.map_nil, Cfg.Halted] at hhalt ⊢
   rw [hhalt]
@@ -117,11 +117,11 @@ theorem clockedDiagonal_desc {k : ℕ} {State : Type} [Fintype State] (eS : Stat
 exponential clock. -/
 theorem diagonal_desc {k : ℕ} {State : Type} [Fintype State] (eS : State ↪ ℕ)
     (tm : MultiTapeTM k Bool State) (pad : List Bool) {b : Bool}
-    (hhalt : (tm.runFrom (tm.initCfg (frame (eDesc (desc eS eBit tm)) ++ pad))
-      (2 ^ (frame (eDesc (desc eS eBit tm)) ++ pad).length)).Halted)
-    (hout : (tm.runFrom (tm.initCfg (frame (eDesc (desc eS eBit tm)) ++ pad))
-      (2 ^ (frame (eDesc (desc eS eBit tm)) ++ pad).length)).output = [b]) :
-    diagonal (frame (eDesc (desc eS eBit tm)) ++ pad) = !b :=
+    (hhalt : (tm.runFrom (tm.initCfg (delimit (eDesc (desc eS eBit tm)) ++ pad))
+      (2 ^ (delimit (eDesc (desc eS eBit tm)) ++ pad).length)).Halted)
+    (hout : (tm.runFrom (tm.initCfg (delimit (eDesc (desc eS eBit tm)) ++ pad))
+      (2 ^ (delimit (eDesc (desc eS eBit tm)) ++ pad).length)).output = [b]) :
+    diagonal (delimit (eDesc (desc eS eBit tm)) ++ pad) = !b :=
   clockedDiagonal_desc eS tm pad (2 ^ ·) hhalt hout
 
 /-- **The diagonal argument.** No finite binary machine halts within a polynomially bounded time
@@ -137,7 +137,7 @@ theorem not_forall_halted_diagonal {k : ℕ} {State : Type} [Finite State]
   obtain ⟨c, d, hle⟩ := ht.exists_le
   obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp
     (PolynomiallyBounded.eventually_lt_two_pow (f := fun n => c * (n + 1) ^ d) (by fun_prop))
-  set x := frame (eDesc (desc eS eBit tm)) ++ List.replicate N false with hx
+  set x := delimit (eDesc (desc eS eBit tm)) ++ List.replicate N false with hx
   have hlen : N ≤ x.length := by simp [x]
   have htime : t x ≤ 2 ^ x.length := (hle x).trans (hN _ hlen).le
   obtain ⟨hhalt, hout⟩ := h x

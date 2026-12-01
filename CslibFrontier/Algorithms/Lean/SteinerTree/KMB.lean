@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.SteinerTree.Graph
-import CslibFrontier.Algorithms.Lean.Euler.Handshake
+import CslibFrontier.Algorithms.Lean.Euler.Circuit
 import CslibFrontier.Algorithms.Lean.Kruskal.SimpleGraph
 import Mathlib.Data.List.TakeWhile
 import Mathlib.Tactic.Linarith
@@ -44,7 +44,8 @@ Markowsky and Berman [KouMarkowskyBerman1981]:
   vertices of `T` of degree `1`, and `leafCount T := (leaves T).length`.
 * `IsTreeEdges T` characterizes an edge list forming a finite tree (either empty, or connected on
   `vertices T` with `T.length + 1 = (vertices T).length`, which precludes self-loops, parallel
-  edges and cycles via `Kruskal.SimpleGraph`).
+  edges and cycles: on its vertex subtype `T` is then a Mathlib `SimpleGraph.IsTree` by
+  `SimpleGraph.isTree_iff_connected_and_card`).
 
 ## Proof of the `2 (1 - 1/ℓ)` bound
 
@@ -323,29 +324,113 @@ private theorem mem_vertices_of_eqvGen_ne {T : List (α × α)} {u v : α}
       · exact hbc ▸ ih1 (hbc ▸ hne)
       · exact ⟨(ih1 hab).1, (ih2 hbc).2⟩
 
+/-! ### The simple graph of a tree edge list -/
+
+/-- The simple graph on the vertices of `T` joining the endpoints of every non-loop edge of `T`. -/
+private abbrev treeGraph (T : List (α × α)) : SimpleGraph {v // v ∈ vertices T} :=
+  SimpleGraph.fromRel fun u v => (u.val, v.val) ∈ T
+
+/-- An edge of `T` as an unordered pair of vertices of `T`. -/
+private def liftEdge (T : List (α × α)) (e : {e // e ∈ T}) : Sym2 {v // v ∈ vertices T} :=
+  s(⟨e.val.1, mem_vertices.mpr ⟨_, e.property, Or.inl rfl⟩⟩,
+    ⟨e.val.2, mem_vertices.mpr ⟨_, e.property, Or.inr rfl⟩⟩)
+
+/-- Every edge of `treeGraph T` is the lift of an edge of `T`. -/
+private theorem edgeSet_treeGraph_subset (T : List (α × α)) :
+    (treeGraph T).edgeSet ⊆ {x | x ∈ T.attach.map (liftEdge T)} := by
+  rintro ⟨u, v⟩ ⟨-, h | h⟩
+  · exact List.mem_map.mpr ⟨⟨_, h⟩, List.mem_attach _ _, rfl⟩
+  · exact List.mem_map.mpr ⟨⟨_, h⟩, List.mem_attach _ _, Sym2.eq_swap⟩
+
+/-- Vertices joined by `T` are both or neither endpoints of `T`. -/
+private theorem eqvGen_mem_vertices_iff {T : List (α × α)} {s t : α}
+    (hst : Relation.EqvGen (fun p q => (p, q) ∈ T) s t) :
+    s ∈ vertices T ↔ t ∈ vertices T := by
+  induction hst with
+  | rel p q hpq =>
+    exact ⟨fun _ => mem_vertices.mpr ⟨(p, q), hpq, Or.inr rfl⟩,
+      fun _ => mem_vertices.mpr ⟨(p, q), hpq, Or.inl rfl⟩⟩
+  | refl => exact Iff.rfl
+  | symm _ _ _ ih => exact ih.symm
+  | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
+
+/-- Endpoints of `T` joined by `T` are joined in `treeGraph T`. -/
+private theorem reachable_treeGraph_of_eqvGen {T : List (α × α)} {a b : α}
+    (h : Relation.EqvGen (fun x y => (x, y) ∈ T) a b) (ha : a ∈ vertices T)
+    (hb : b ∈ vertices T) : (treeGraph T).Reachable ⟨a, ha⟩ ⟨b, hb⟩ := by
+  induction h with
+  | rel x y hxy =>
+    by_cases hxy' : x = y
+    · subst hxy'; rfl
+    · exact Adj.reachable ⟨fun h => hxy' (congrArg Subtype.val h), Or.inl hxy⟩
+  | refl => rfl
+  | symm _ _ _ ih => exact (ih hb ha).symm
+  | trans _ y _ hxy _ ih1 ih2 =>
+    have hy := (eqvGen_mem_vertices_iff hxy).mp ha
+    exact (ih1 ha hy).trans (ih2 hy hb)
+
+/-- For a nonempty `IsTreeEdges T`, `treeGraph T` is a Mathlib tree whose edges are exactly the
+(pairwise distinct) edges of `T`. -/
+private theorem isTree_treeGraph {T : List (α × α)} (hT : IsTreeEdges T) (hne : T ≠ []) :
+    (treeGraph T).IsTree ∧ (treeGraph T).edgeSet = {x | x ∈ T.attach.map (liftEdge T)} ∧
+      (T.attach.map (liftEdge T)).Nodup := by
+  obtain ⟨hconn, hlen⟩ := hT.resolve_left hne
+  set L := T.attach.map (liftEdge T)
+  obtain ⟨e, he⟩ := List.exists_mem_of_ne_nil T hne
+  have hG : (treeGraph T).Connected :=
+    { preconnected := fun u v =>
+        reachable_treeGraph_of_eqvGen (hconn _ u.property _ v.property) u.property v.property
+      nonempty := ⟨⟨_, mem_vertices.mpr ⟨e, he, Or.inl rfl⟩⟩⟩ }
+  have hV : Nat.card {v // v ∈ vertices T} = T.length + 1 :=
+    (Nat.card_eq_of_equiv_fin ((nodup_vertices T).getEquiv _).symm).trans hlen.symm
+  have hsub : (treeGraph T).edgeSet.ncard ≤ L.toFinset.card := by
+    rw [← Set.ncard_coe_finset, List.coe_toFinset]
+    exact Set.ncard_le_ncard (edgeSet_treeGraph_subset T) (List.finite_toSet L)
+  have hcard := hG.card_vert_le_card_edgeSet_add_one
+  rw [hV, Nat.card_coe_set_eq] at hcard
+  have hLlen : L.length = T.length := by simp [L]
+  have hLcard := L.toFinset_card_le
+  refine ⟨isTree_iff_connected_and_card.mpr ⟨hG, by rw [hV, Nat.card_coe_set_eq]; omega⟩,
+    Set.eq_of_subset_of_ncard_le (edgeSet_treeGraph_subset T) ?_ (List.finite_toSet L),
+    List.nodup_iff_length_dedup_eq.mpr ?_⟩
+  · rw [← List.coe_toFinset, Set.ncard_coe_finset]
+    omega
+  rw [← List.card_toFinset]
+  omega
+
+/-- The degree of a vertex in `treeGraph T` is its degree in `T`. -/
+private theorem degree_treeGraph {T : List (α × α)} (hT : IsTreeEdges T) (hne : T ≠ [])
+    (v : {v // v ∈ vertices T}) [Fintype ((treeGraph T).neighborSet v)] :
+    (treeGraph T).degree v = Euler.degree T v.val := by
+  classical
+  obtain ⟨-, hE, hnd⟩ := isTree_treeGraph hT hne
+  have hloop : ∀ e : {e // e ∈ T}, ¬ (liftEdge T e).IsDiag := fun e =>
+    (treeGraph T).not_isDiag_of_mem_edgeSet
+      (by rw [hE]; exact List.mem_map_of_mem (List.mem_attach _ e))
+  rw [← card_incidenceFinset_eq_degree, incidenceFinset_eq_filter, Finset.card_filter,
+    show (treeGraph T).edgeFinset = (T.attach.map (liftEdge T)).toFinset by ext; simp [hE],
+    List.sum_toFinset _ hnd, List.map_map, Euler.degree,
+    show T.map (ends v.val) = T.attach.map (ends v.val ∘ Subtype.val) by
+      rw [← List.map_map, List.attach_map_subtype_val]]
+  refine congrArg List.sum (List.map_congr_left fun e _ => ?_)
+  have hab : e.val.1 ≠ e.val.2 := fun h => hloop e (Sym2.mk_isDiag_iff.mpr (Subtype.ext h))
+  simp only [Function.comp, liftEdge, Sym2.mem_iff, Subtype.ext_iff, ends]
+  grind
+
 /-- Every nonempty finite tree has at least two leaves. -/
 theorem two_le_leafCount_of_isTreeEdges {T : List (α × α)} (hT : IsTreeEdges T) (hne : T ≠ []) :
     2 ≤ leafCount T := by
-  have htree := hT.resolve_left hne
-  have hhand : ((vertices T).map (Euler.degree T)).sum = 2 * T.length :=
-    Euler.sum_map_degree (nodup_vertices T) fun e he =>
-      ⟨mem_vertices.mpr ⟨e, he, Or.inl rfl⟩, mem_vertices.mpr ⟨e, he, Or.inr rfl⟩⟩
-  have hbound : ∀ L : List α, (∀ v ∈ L, 0 < Euler.degree T v) →
-      2 * L.length ≤ (L.map (Euler.degree T)).sum +
-        (L.filter fun v => decide (Euler.degree T v = 1)).length := by
-    intro L hpos
-    induction L with
-    | nil => simp
-    | cons v vs ih =>
-      have hv := hpos v List.mem_cons_self
-      have hvs := ih fun x hx => hpos x (List.mem_cons_of_mem _ hx)
-      by_cases h1 : Euler.degree T v = 1
-      · simp [h1] at hvs ⊢; omega
-      · simp [h1] at hvs ⊢; omega
-  have hlb := hbound (vertices T) fun v hv => degree_pos_of_mem_vertices hv
-  rw [hhand] at hlb
-  change 2 * (vertices T).length ≤ 2 * T.length + leafCount T at hlb
-  omega
+  classical
+  obtain ⟨hG, -⟩ := isTree_treeGraph hT hne
+  have : Nontrivial {v // v ∈ vertices T} := Finite.one_lt_card_iff_nontrivial.mp <| by
+    rw [Nat.card_eq_of_equiv_fin ((nodup_vertices T).getEquiv _).symm,
+      ← (hT.resolve_left hne).2]
+    exact Nat.lt_add_of_pos_left (List.length_pos_of_ne_nil hne)
+  obtain ⟨u, v, huv, hu, hv⟩ := hG.exists_ne_and_degree_eq_one
+  rw [degree_treeGraph hT hne] at hu hv
+  have hsub : [u.val, v.val] ⊆ leaves T := by simp [mem_leaves, hu, hv]
+  have hnd : [u.val, v.val].Nodup := by simpa using fun h => huv (Subtype.ext h)
+  exact (hnd.subperm hsub).length_le
 
 /-! ### KMB non-terminal leaf pruning -/
 
@@ -572,244 +657,15 @@ theorem leafCount_pruneNonTerminalLeaves_le (R : List α) (T : List (α × α)) 
     List.mem_dedup.mpr (mem_of_degree_pruneNonTerminalLeaves_eq_one R T (mem_leaves.mp hv))
   exact ((nodup_leaves _).subperm hsub).length_le
 
-/-! ### Tree reindexing and the leaf-segment coverage lemma -/
-
-/-- Reindex an edge list `T` onto `Fin (vertices T).length`. -/
-private def indexedEdges (T : List (α × α)) : List (WeightedEdge (vertices T).length ℕ) :=
-  T.pmap
-    (fun e he =>
-      ⟨⟨(vertices T).idxOf e.1, List.idxOf_lt_length_iff.mpr
-          (mem_vertices.mpr ⟨e, he, Or.inl rfl⟩)⟩,
-       ⟨(vertices T).idxOf e.2, List.idxOf_lt_length_iff.mpr
-          (mem_vertices.mpr ⟨e, he, Or.inr rfl⟩)⟩, 0⟩)
-    (fun _ h => h)
-
-private theorem length_indexedEdges (T : List (α × α)) :
-    (indexedEdges T).length = T.length := by
-  simp [indexedEdges]
-
-private theorem mem_indexedEdges {T : List (α × α)}
-    {f : WeightedEdge (vertices T).length ℕ} :
-    f ∈ indexedEdges T ↔ ∃ e ∈ T,
-      (vertices T)[f.u] = e.1 ∧ (vertices T)[f.v] = e.2 ∧ f.weight = 0 := by
-  simp only [indexedEdges, List.mem_pmap]
-  constructor
-  · rintro ⟨e, he, rfl⟩
-    exact ⟨e, he, List.getElem_idxOf _, List.getElem_idxOf _, rfl⟩
-  · rintro ⟨e, he, hu, hv, hw⟩
-    refine ⟨e, he, ?_⟩
-    cases f with
-    | mk u v w =>
-      dsimp at hu hv hw
-      subst hw
-      have hu1 : (vertices T)[(vertices T).idxOf e.1]'(List.idxOf_lt_length_iff.mpr
-          (mem_vertices.mpr ⟨e, he, Or.inl rfl⟩)) = e.1 := List.getElem_idxOf _
-      have hv1 : (vertices T)[(vertices T).idxOf e.2]'(List.idxOf_lt_length_iff.mpr
-          (mem_vertices.mpr ⟨e, he, Or.inr rfl⟩)) = e.2 := List.getElem_idxOf _
-      congr 1
-      · exact Fin.ext ((nodup_vertices T).getElem_inj_iff.mp (hu1.trans hu.symm))
-      · exact Fin.ext ((nodup_vertices T).getElem_inj_iff.mp (hv1.trans hv.symm))
-
-/-- Reindexing a nonempty `IsTreeEdges T` produces a Mathlib `SimpleGraph.IsTree` on
-`Fin (vertices T).length` whose adjacency and degrees match `T`. -/
-private theorem eqvGen_mem_vertices_iff {T : List (α × α)} {s t : α}
-    (hst : Relation.EqvGen (fun p q => (p, q) ∈ T) s t) :
-    s ∈ vertices T ↔ t ∈ vertices T := by
-  induction hst with
-  | rel p q hpq =>
-    exact ⟨fun _ => mem_vertices.mpr ⟨(p, q), hpq, Or.inr rfl⟩,
-      fun _ => mem_vertices.mpr ⟨(p, q), hpq, Or.inl rfl⟩⟩
-  | refl => exact Iff.rfl
-  | symm _ _ _ ih => exact ih.symm
-  | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
-
-private theorem toSimpleGraph_indexedEdges_isTree {T : List (α × α)} (hT : IsTreeEdges T)
-    (hne : T ≠ []) :
-    (toSimpleGraph (indexedEdges T)).IsTree ∧
-    (∀ i j : Fin (vertices T).length,
-      (toSimpleGraph (indexedEdges T)).Adj i j ↔
-        ((vertices T)[i], (vertices T)[j]) ∈ T ∨ ((vertices T)[j], (vertices T)[i]) ∈ T) ∧
-    (∀ i : Fin (vertices T).length,
-      (toSimpleGraph (indexedEdges T)).degree i = Euler.degree T (vertices T)[i]) := by
-  obtain ⟨hconn, hlen⟩ := hT.resolve_left hne
-  have hVpos : 0 < (vertices T).length := by omega
-  have hreach : ∀ a b : Fin (vertices T).length,
-      Relation.EqvGen (fun x y => ∃ f ∈ indexedEdges T, x = f.u ∧ y = f.v) a b := by
-    intro a b
-    have hc := hconn (vertices T)[a] (List.getElem_mem _) (vertices T)[b] (List.getElem_mem _)
-    suffices ∀ x y, Relation.EqvGen (fun u w => (u, w) ∈ T) x y →
-        ∀ (hx : x ∈ vertices T) (hy : y ∈ vertices T),
-          Relation.EqvGen (fun i j => ∃ f ∈ indexedEdges T, i = f.u ∧ j = f.v)
-            ⟨(vertices T).idxOf x, List.idxOf_lt_length_iff.mpr hx⟩
-            ⟨(vertices T).idxOf y, List.idxOf_lt_length_iff.mpr hy⟩ by
-      have h1 := this (vertices T)[a] (vertices T)[b] hc (List.getElem_mem _) (List.getElem_mem _)
-      have ha : (⟨(vertices T).idxOf (vertices T)[a],
-          List.idxOf_lt_length_iff.mpr (List.getElem_mem _)⟩ : Fin (vertices T).length) = a :=
-        Fin.ext ((nodup_vertices T).idxOf_getElem a.val a.isLt)
-      have hb : (⟨(vertices T).idxOf (vertices T)[b],
-          List.idxOf_lt_length_iff.mpr (List.getElem_mem _)⟩ : Fin (vertices T).length) = b :=
-        Fin.ext ((nodup_vertices T).idxOf_getElem b.val b.isLt)
-      rwa [ha, hb] at h1
-    intro x y hxy
-    induction hxy with
-    | rel u w huw =>
-      intro hu hw
-      refine .rel _ _ ⟨⟨⟨(vertices T).idxOf u, List.idxOf_lt_length_iff.mpr hu⟩,
-        ⟨(vertices T).idxOf w, List.idxOf_lt_length_iff.mpr hw⟩, 0⟩, ?_, rfl, rfl⟩
-      exact mem_indexedEdges.mpr ⟨(u, w), huw, List.getElem_idxOf _, List.getElem_idxOf _, rfl⟩
-    | refl => intro _ _; exact .refl _
-    | symm _ _ _ ih => intro hu hw; exact .symm _ _ (ih hw hu)
-    | trans u w z huw _ ih1 ih2 =>
-      intro hu hz
-      have hw : w ∈ vertices T := (eqvGen_mem_vertices_iff huw).mp hu
-      exact .trans _ _ _ (ih1 hu hw) (ih2 hw hz)
-  have hcomp : (edgePartition (indexedEdges T)).numComponents = 1 := by
-    rw [numComponents_edgePartition_eq_one_iff_connected]
-    have : Nonempty (Fin (vertices T).length) := ⟨⟨0, hVpos⟩⟩
-    exact ⟨fun a b => (rel_edgePartition_iff_reachable (indexedEdges T) a b).mp
-      ((rel_edgePartition_iff_eqvGen (indexedEdges T) a b).mpr (hreach a b))⟩
-  have hacyc : Kruskal.IsAcyclic (indexedEdges T) := by
-    rw [isAcyclic_iff, hcomp, length_indexedEdges]
-    omega
-  obtain ⟨hG_acyc, hG_nodup, hG_noloop⟩ := (isAcyclic_iff_toSimpleGraph (indexedEdges T)).mp hacyc
-  have hG_conn : (toSimpleGraph (indexedEdges T)).Connected :=
-    (numComponents_edgePartition_eq_one_iff_connected (indexedEdges T)).mp hcomp
-  have hadj : ∀ i j : Fin (vertices T).length,
-      (toSimpleGraph (indexedEdges T)).Adj i j ↔
-        ((vertices T)[i], (vertices T)[j]) ∈ T ∨ ((vertices T)[j], (vertices T)[i]) ∈ T := by
-    intro i j
-    rw [toSimpleGraph_adj]
-    constructor
-    · rintro ⟨hmem, _⟩
-      obtain ⟨f, hf, hsym⟩ := List.mem_map.mp hmem
-      obtain ⟨e, he, hu, hv, _⟩ := mem_indexedEdges.mp hf
-      rw [WeightedEdge.sym2_eq, Sym2.eq_iff] at hsym
-      rcases hsym with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · left; rwa [hu, hv]
-      · right; rwa [hu, hv]
-    · intro hmem
-      rcases hmem with hmem | hmem
-      · let f : WeightedEdge (vertices T).length ℕ := ⟨i, j, 0⟩
-        have hf : f ∈ indexedEdges T :=
-          mem_indexedEdges.mpr ⟨((vertices T)[i], (vertices T)[j]), hmem, rfl, rfl, rfl⟩
-        exact ⟨List.mem_map_of_mem hf, hG_noloop f hf⟩
-      · let f : WeightedEdge (vertices T).length ℕ := ⟨j, i, 0⟩
-        have hf : f ∈ indexedEdges T :=
-          mem_indexedEdges.mpr ⟨((vertices T)[j], (vertices T)[i]), hmem, rfl, rfl, rfl⟩
-        refine ⟨?_, (hG_noloop f hf).symm⟩
-        have hsf : s(i, j) = f.sym2 := by simp [f, Sym2.eq_swap]
-        rw [hsf]
-        exact List.mem_map_of_mem hf
-  have hdeg : ∀ i : Fin (vertices T).length,
-      (toSimpleGraph (indexedEdges T)).degree i = Euler.degree T (vertices T)[i] := by
-    intro i
-    have hcard_eq : (toSimpleGraph (indexedEdges T)).degree i =
-        ((indexedEdges T).filter fun f => decide (f.u = i ∨ f.v = i)).length := by
-      have hnb : (toSimpleGraph (indexedEdges T)).neighborFinset i =
-          (((indexedEdges T).filter fun f => decide (f.u = i ∨ f.v = i)).map
-            fun f => if f.u = i then f.v else f.u).toFinset := by
-        ext j
-        simp only [SimpleGraph.mem_neighborFinset, toSimpleGraph_adj, List.mem_toFinset,
-          List.mem_map, List.mem_filter, decide_eq_true_eq]
-        constructor
-        · rintro ⟨⟨f, hf, hsym⟩, hij⟩
-          rw [WeightedEdge.sym2_eq, Sym2.eq_iff] at hsym
-          rcases hsym with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-          · exact ⟨f, ⟨hf, Or.inl rfl⟩, by simp⟩
-          · exact ⟨f, ⟨hf, Or.inr rfl⟩, by simp [hij.symm]⟩
-        · rintro ⟨f, ⟨hf, hfi | hfi⟩, rfl⟩
-          · refine ⟨⟨f, hf, ?_⟩, ?_⟩
-            · simp [hfi]
-            · simp only [hfi, ↓reduceIte]; exact hfi ▸ hG_noloop f hf
-          · have hne' : f.u ≠ i := hfi ▸ hG_noloop f hf
-            refine ⟨⟨f, hf, ?_⟩, ?_⟩
-            · simp [hne', hfi, Sym2.eq_swap]
-            · simp only [hne', ↓reduceIte]; exact hne'.symm
-      have hnd_map : (((indexedEdges T).filter fun f => decide (f.u = i ∨ f.v = i)).map
-          fun f => if f.u = i then f.v else f.u).Nodup := by
-        have hnd_filt : (((indexedEdges T).filter fun f => decide (f.u = i ∨ f.v = i)).map
-            WeightedEdge.sym2).Nodup := hG_nodup.sublist (List.filter_sublist.map _)
-        refine List.Nodup.of_map (fun j => s(i, j)) ?_
-        rw [List.map_map]
-        have hcongr : List.map ((fun j => s(i, j)) ∘ fun f : WeightedEdge (vertices T).length ℕ =>
-              if f.u = i then f.v else f.u)
-              ((indexedEdges T).filter fun f => decide (f.u = i ∨ f.v = i)) =
-            ((indexedEdges T).filter fun f => decide (f.u = i ∨ f.v = i)).map
-              WeightedEdge.sym2 := by
-          refine List.map_congr_left fun f hf => ?_
-          have hfi := of_decide_eq_true (List.mem_filter.mp hf).2
-          rcases hfi with h1 | h2
-          · simp [h1]
-          · by_cases h1 : f.u = i
-            · simp [h1]
-            · simp [h1, h2, Sym2.eq_swap]
-        rwa [hcongr]
-      rw [SimpleGraph.degree, hnb, List.toFinset_card_of_nodup hnd_map, List.length_map]
-    rw [hcard_eq]
-    have hmap_ends : (indexedEdges T).map (fun f => if f.u = i ∨ f.v = i then (1 : ℕ) else 0) =
-        T.map (ends (vertices T)[i]) := by
-      refine List.ext_getElem (by simp [indexedEdges]) fun k hk1 hk2 => ?_
-      have hkT : k < T.length := by simpa [indexedEdges] using hk1
-      simp only [indexedEdges, List.getElem_map, List.getElem_pmap]
-      set e := T[k]'hkT
-      have he : e ∈ T := List.getElem_mem hkT
-      have h1 : (vertices T)[(vertices T).idxOf e.1]'(List.idxOf_lt_length_iff.mpr
-          (mem_vertices.mpr ⟨e, he, Or.inl rfl⟩)) = e.1 := List.getElem_idxOf _
-      have h2 : (vertices T)[(vertices T).idxOf e.2]'(List.idxOf_lt_length_iff.mpr
-          (mem_vertices.mpr ⟨e, he, Or.inr rfl⟩)) = e.2 := List.getElem_idxOf _
-      have he_ne : e.1 ≠ e.2 := by
-        have hf : (⟨⟨(vertices T).idxOf e.1, List.idxOf_lt_length_iff.mpr
-            (mem_vertices.mpr ⟨e, he, Or.inl rfl⟩)⟩,
-          ⟨(vertices T).idxOf e.2, List.idxOf_lt_length_iff.mpr
-            (mem_vertices.mpr ⟨e, he, Or.inr rfl⟩)⟩, 0⟩ :
-            WeightedEdge (vertices T).length ℕ) ∈ indexedEdges T :=
-          mem_indexedEdges.mpr ⟨e, he, h1, h2, rfl⟩
-        intro heq
-        exact hG_noloop _ hf (Fin.ext (by simp [heq]))
-      have hidx_eq : ∀ (x : α) (hx : x ∈ vertices T),
-          (⟨(vertices T).idxOf x, List.idxOf_lt_length_iff.mpr hx⟩ : Fin (vertices T).length) = i ↔
-            (vertices T)[i] = x := by
-        intro x hx
-        have hget : (vertices T)[(vertices T).idxOf x]'(List.idxOf_lt_length_iff.mpr hx) = x :=
-          List.getElem_idxOf _
-        exact ⟨fun h => by rw [← h]; exact hget,
-          fun h => Fin.ext ((nodup_vertices T).getElem_inj_iff.mp (hget.trans h.symm))⟩
-      have eq1 := hidx_eq e.1 (mem_vertices.mpr ⟨e, he, Or.inl rfl⟩)
-      have eq2 := hidx_eq e.2 (mem_vertices.mpr ⟨e, he, Or.inr rfl⟩)
-      change (if (⟨(vertices T).idxOf e.1, List.idxOf_lt_length_iff.mpr
-          (mem_vertices.mpr ⟨e, he, Or.inl rfl⟩)⟩ : Fin (vertices T).length) = i ∨
-          (⟨(vertices T).idxOf e.2, List.idxOf_lt_length_iff.mpr
-          (mem_vertices.mpr ⟨e, he, Or.inr rfl⟩)⟩ : Fin (vertices T).length) = i
-          then 1 else 0) = ends (vertices T)[i] e
-      simp only [ends, eq1, eq2]
-      by_cases ha : (vertices T)[i.val] = e.1
-      · simp [ha, he_ne]
-      · by_cases hb : (vertices T)[i.val] = e.2
-        · simp [hb, he_ne.symm]
-        · simp [ha, hb]
-    have hfilt_sum : ∀ L : List (WeightedEdge (vertices T).length ℕ),
-        (L.filter fun f => decide (f.u = i ∨ f.v = i)).length =
-          (L.map fun f => if f.u = i ∨ f.v = i then 1 else 0).sum := by
-      intro L
-      induction L with
-      | nil => simp
-      | cons f fs ih =>
-        rw [List.filter_cons, List.map_cons, List.sum_cons]
-        by_cases h : f.u = i ∨ f.v = i
-        · simp only [decide_eq_true h, ↓reduceIte, List.length_cons, ite_eq_left h, ih]; omega
-        · simp only [decide_eq_false h, Bool.false_eq_true, ↓reduceIte, ite_eq_right h, ih,
-            Nat.zero_add]
-    rw [hfilt_sum, hmap_ends]
-    rfl
-  exact ⟨⟨hG_conn, hG_acyc⟩, hadj, hdeg⟩
+/-! ### The leaf-segment coverage lemma -/
 
 /-- In a finite tree `G`, for every neighbor `x` of `z`, there is a degree-1 vertex (leaf)
 reachable from `x` in `G` by a walk avoiding `z`. -/
-private theorem exists_leaf_avoiding {n : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
-    (hG : G.IsTree) {z x : Fin n} (hxz : G.Adj z x) :
-    ∃ l : Fin n, G.degree l = 1 ∧ ∃ p : G.Walk x l, z ∉ p.support := by
+private theorem exists_leaf_avoiding {V : Type*} [Fintype V] {G : SimpleGraph V}
+    [DecidableRel G.Adj] (hG : G.IsTree) {z x : V} (hxz : G.Adj z x) :
+    ∃ l : V, G.degree l = 1 ∧ ∃ p : G.Walk x l, z ∉ p.support := by
   classical
-  let A : Finset (Fin n) := Finset.univ.filter fun u => ∃ p : G.Walk x u, z ∉ p.support
+  let A : Finset V := Finset.univ.filter fun u => ∃ p : G.Walk x u, z ∉ p.support
   have hxA : x ∈ A := Finset.mem_filter.mpr ⟨Finset.mem_univ _, Walk.nil, by simp [hxz.ne]⟩
   obtain ⟨u, huA, hmax⟩ := A.exists_max_image (fun u => G.dist z u) ⟨x, hxA⟩
   obtain ⟨pxu, hpxu⟩ := (Finset.mem_filter.mp huA).2
@@ -841,102 +697,62 @@ private theorem mem_walk_of_forall_leaves_mem {T : List (α × α)} (hT : IsTree
     (hw_leaves : ∀ l ∈ leaves T, l ∈ w) {z : α} (hz : z ∈ vertices T) : z ∈ w := by
   classical
   by_contra hzw
-  obtain ⟨hG_tree, hadj, hdeg⟩ := toSimpleGraph_indexedEdges_isTree hT hne
-  let G := toSimpleGraph (indexedEdges T)
-  have hz_not_leaf : Euler.degree T z ≠ 1 := fun h1 => hzw (hw_leaves z (mem_leaves.mpr h1))
-  have hz_pos : 0 < Euler.degree T z := degree_pos_of_mem_vertices hz
-  have hz_ge2 : 2 ≤ Euler.degree T z := by omega
-  let iz : Fin (vertices T).length := ⟨(vertices T).idxOf z, List.idxOf_lt_length_iff.mpr hz⟩
-  have hVz : (vertices T)[iz] = z := List.getElem_idxOf _
-  have hGdeg : 2 ≤ G.degree iz := by
-    change 2 ≤ (toSimpleGraph (indexedEdges T)).degree iz
-    rw [hdeg iz, hVz]
-    exact hz_ge2
-  obtain ⟨x₁, hx₁, x₂, hx₂, hxne⟩ := Finset.one_lt_card.mp (by
-    rw [← SimpleGraph.degree]; omega : 1 < (G.neighborFinset iz).card)
-  have hadj1 : G.Adj iz x₁ := (SimpleGraph.mem_neighborFinset G iz x₁).mp hx₁
-  have hadj2 : G.Adj iz x₂ := (SimpleGraph.mem_neighborFinset G iz x₂).mp hx₂
-  obtain ⟨l₁, hl₁_deg, p₁, hp₁⟩ := exists_leaf_avoiding hG_tree hadj1
-  obtain ⟨l₂, hl₂_deg, p₂, hp₂⟩ := exists_leaf_avoiding hG_tree hadj2
-  have hl₁_w : (vertices T)[l₁] ∈ w :=
-    hw_leaves (vertices T)[l₁] (mem_leaves.mpr (by rw [← hdeg l₁]; exact hl₁_deg))
-  have hl₂_w : (vertices T)[l₂] ∈ w :=
-    hw_leaves (vertices T)[l₂] (mem_leaves.mpr (by rw [← hdeg l₂]; exact hl₂_deg))
-  have hwalk_w : ∀ {u : List α}, (∀ e ∈ u.consecutivePairs, e ∈ T ∨ (e.2, e.1) ∈ T) →
-      (∀ y ∈ u, y ∈ vertices T) → z ∉ u →
-      ∀ a b : Fin (vertices T).length, (vertices T)[a] ∈ u → (vertices T)[b] ∈ u →
-        ∃ q : G.Walk a b, iz ∉ q.support := by
-    intro u hu_edges hu_V huz
-    induction u with
-    | nil => intro _ _ ha; cases ha
-    | cons c cs ih =>
-      intro a b ha hb
-      have hcV : c ∈ vertices T := hu_V c List.mem_cons_self
-      let ic : Fin (vertices T).length :=
-        ⟨(vertices T).idxOf c, List.idxOf_lt_length_iff.mpr hcV⟩
-      have hVc : (vertices T)[ic] = c := List.getElem_idxOf _
-      have hic_ne : ic ≠ iz := fun h => huz (by
-        have : c = z := by rw [← hVc, h, hVz]
-        simp [this])
-      have hto_head : ∀ x : Fin (vertices T).length, (vertices T)[x] ∈ c :: cs →
-          ∃ q : G.Walk ic x, iz ∉ q.support := by
-        intro x hx
-        rcases List.mem_cons.mp hx with hxc | hx'
-        · obtain rfl : ic = x :=
-            Fin.ext ((nodup_vertices T).getElem_inj_iff.mp (hVc.trans hxc.symm))
-          exact ⟨Walk.nil, by simp [hic_ne.symm]⟩
-        · obtain ⟨d, ds, rfl⟩ := List.exists_cons_of_ne_nil (List.ne_nil_of_mem hx')
-          have hdV : d ∈ vertices T := hu_V d (List.mem_cons_of_mem _ List.mem_cons_self)
-          let id_ : Fin (vertices T).length :=
-            ⟨(vertices T).idxOf d, List.idxOf_lt_length_iff.mpr hdV⟩
-          have hVd : (vertices T)[id_] = d := List.getElem_idxOf _
-          have hcd_adj : G.Adj ic id_ :=
-            (hadj ic id_).mpr (by
-              rw [hVc, hVd]
-              exact hu_edges (c, d) (by simp))
-          obtain ⟨q', hq'⟩ := ih
-            (fun e he => hu_edges e (by simp [List.consecutivePairs_cons_cons, he]))
-            (fun y hy => hu_V y (List.mem_cons_of_mem _ hy))
-            (fun hz' => huz (List.mem_cons_of_mem _ hz'))
-            id_ x (hVd.symm ▸ List.mem_cons_self) hx'
-          exact ⟨Walk.cons hcd_adj q', by simp [hic_ne.symm, hq']⟩
-      obtain ⟨qa, hqa⟩ := hto_head a ha
-      obtain ⟨qb, hqb⟩ := hto_head b hb
-      exact ⟨qa.reverse.append qb, fun h => by
-        rw [Walk.support_append, List.mem_append] at h
-        rcases h with h | h
-        · exact hqa (by simpa [Walk.support_reverse] using h)
-        · exact hqb (List.mem_of_mem_tail h)⟩
-  have hw_V : ∀ y ∈ w, y ∈ vertices T := by
+  obtain ⟨hG, hE, -⟩ := isTree_treeGraph hT hne
+  set G := treeGraph T
+  have hleaf : ∀ v, G.degree v = 1 → v.val ∈ w := fun v hv =>
+    hw_leaves _ (mem_leaves.mpr (degree_treeGraph hT hne v ▸ hv))
+  -- `z` is not a leaf, so it has two distinct neighbours `x₁`, `x₂`, each leading to a leaf.
+  have hz2 : 1 < (G.neighborFinset ⟨z, hz⟩).card := by
+    have h0 := degree_pos_of_mem_vertices hz
+    have h1 : Euler.degree T z ≠ 1 := fun h => hzw (hw_leaves z (mem_leaves.mpr h))
+    rw [card_neighborFinset_eq_degree, degree_treeGraph hT hne]
+    dsimp only
+    omega
+  obtain ⟨x₁, hx₁, x₂, hx₂, hxne⟩ := Finset.one_lt_card.mp hz2
+  rw [mem_neighborFinset] at hx₁ hx₂
+  obtain ⟨l₁, hl₁, p₁, hp₁⟩ := exists_leaf_avoiding hG hx₁
+  obtain ⟨l₂, hl₂, p₂, hp₂⟩ := exists_leaf_avoiding hG hx₂
+  -- Read `w` as a walk of `G`; it contains both leaves and avoids `z`.
+  have hwV : ∀ y ∈ w, y ∈ vertices T := by
     intro y hy
     obtain ⟨a, u, rfl⟩ := List.exists_cons_of_ne_nil (List.ne_nil_of_mem hy)
     have hstep : ∀ e ∈ (a :: u).consecutivePairs,
         Relation.EqvGen (fun x y => (x, y) ∈ T) e.1 e.2 := fun e he =>
       (hw_edges e he).elim (fun h => .rel _ _ h) fun h => .symm _ _ (.rel _ _ h)
-    exact (eqvGen_mem_vertices_iff (.trans _ _ _ (.symm _ _ (eqvGen_of_mem_cons hstep _ hl₁_w))
-      (eqvGen_of_mem_cons hstep _ hy))).mp (List.getElem_mem _)
-  obtain ⟨q₁₂, hq₁₂⟩ := hwalk_w hw_edges hw_V hzw l₁ l₂ hl₁_w hl₂_w
-  let q_avoid : G.Walk x₁ x₂ := (p₁.append q₁₂).append p₂.reverse
-  have hq_avoid : iz ∉ q_avoid.support := by
+    exact (eqvGen_mem_vertices_iff (.trans _ _ _
+      (.symm _ _ (eqvGen_of_mem_cons hstep _ (hleaf l₁ hl₁))) (eqvGen_of_mem_cons hstep _ hy))).mp
+      l₁.property
+  have hadj : ∀ e (he : e ∈ T), G.Adj ⟨e.1, mem_vertices.mpr ⟨e, he, Or.inl rfl⟩⟩
+      ⟨e.2, mem_vertices.mpr ⟨e, he, Or.inr rfl⟩⟩ := fun e he =>
+    G.mem_edgeSet.mp (hE ▸ List.mem_map_of_mem (f := liftEdge T) (List.mem_attach _ ⟨e, he⟩))
+  have hchain : (w.pmap Subtype.mk hwV).IsChain G.Adj := by
+    rw [List.isChain_pmap, List.isChain_iff_forall_mem_consecutivePairs]
+    intro e he
+    refine ⟨hwV _ (List.fst_mem_of_mem_consecutivePairs he),
+      hwV _ (List.snd_mem_of_mem_consecutivePairs he), ?_⟩
+    rcases hw_edges e he with h | h
+    · exact hadj e h
+    · exact (hadj _ h).symm
+  let W := Walk.ofSupport _ (by simpa using List.ne_nil_of_mem (hleaf l₁ hl₁)) hchain
+  have hW : ∀ v, v ∈ W.support ↔ v.val ∈ w := fun v => by
+    rw [Walk.support_ofSupport, List.mem_pmap]
+    exact ⟨fun ⟨a, ha, h⟩ => h ▸ ha, fun h => ⟨_, h, rfl⟩⟩
+  -- Joining `x₁ → l₁ → l₂ → x₂` gives a walk avoiding `z`, contradicting acyclicity.
+  let q := ((p₁.append (W.takeUntil l₁ ((hW _).mpr (hleaf l₁ hl₁))).reverse).append
+    (W.takeUntil l₂ ((hW _).mpr (hleaf l₂ hl₂)))).append p₂.reverse
+  have hq : ⟨z, hz⟩ ∉ q.support := by
     intro h
-    rw [Walk.support_append, List.mem_append] at h
-    rcases h with h | h
-    · rw [Walk.support_append, List.mem_append] at h
-      rcases h with h | h
-      · exact hp₁ h
-      · exact hq₁₂ (List.mem_of_mem_tail h)
-    · exact hp₂ (by simpa [Walk.support_reverse] using List.mem_of_mem_tail h)
-  let p_avoid := q_avoid.toPath
-  have hp_avoid_no_iz : iz ∉ p_avoid.val.support := fun h =>
-    hq_avoid (Walk.support_toPath_subset_support _ h)
-  let p_through : G.Walk x₁ x₂ := Walk.cons hadj1.symm (Walk.cons hadj2 Walk.nil)
-  have hp_through_path : p_through.IsPath := by
-    simp only [p_through, Walk.cons_isPath_iff, Walk.support_cons, Walk.support_nil,
-      List.mem_cons, List.not_mem_nil, or_false, not_or]
-    exact ⟨⟨Walk.IsPath.nil, hadj2.ne⟩, hadj1.ne.symm, hxne⟩
-  have huniq := congrArg Subtype.val
-    ((hG_tree.isAcyclic.subsingleton_path x₁ x₂).elim p_avoid ⟨p_through, hp_through_path⟩)
-  exact hp_avoid_no_iz (huniq ▸ by simp [p_through])
+    simp only [q, Walk.mem_support_append_iff, Walk.support_reverse, List.mem_reverse] at h
+    rcases h with ((h | h) | h) | h
+    · exact hp₁ h
+    · exact hzw ((hW _).mp (W.support_takeUntil_subset_support _ h))
+    · exact hzw ((hW _).mp (W.support_takeUntil_subset_support _ h))
+    · exact hp₂ h
+  have hx := hG.isAcyclic.mem_support_of_ne_mem_support_of_adj_of_isPath
+    (p := .cons hx₁.symm .nil) (by simp [hx₁.ne']) q.toPath.property hx₂
+    (fun h => hq (q.support_toPath_subset_support h))
+  simp only [Walk.support_cons, Walk.support_nil, List.mem_cons, List.not_mem_nil, or_false] at hx
+  exact hx.elim (fun h => hxne h.symm) fun h => hx₂.ne h.symm
 
 /-! ### The `2 (1 - 1/ℓ)` Kou–Markowsky–Berman leaf bound -/
 

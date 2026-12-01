@@ -815,7 +815,7 @@ theorem isPPTOn_run_overwriteProgramWordHandler {β : Type} (input : Caller ↪ 
           have hdigest := hdist caller digest hdigestSupport
           have hpt := hpoint caller word coins hcoins
           refine ⟨hdigest, by simpa using And.intro hdigest hcache, ?_⟩
-          simp only [encMemoCache, encList_cons, List.length_append, length_frame, length_encPair,
+          simp only [encMemoCache, encList_cons, List.length_append, length_delimit, length_encPair,
             encBits_apply]
           lia)
         hinactive hfinish hstate hresult)

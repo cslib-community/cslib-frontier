@@ -95,7 +95,7 @@ lemma length_blanks (k : ℕ) : (encList eTape (List.replicate k Tape.blank)).le
   induction k with
   | zero => rfl
   | succ k ih =>
-    rw [List.replicate_succ, encList_cons, List.length_append, length_frame, ih]
+    rw [List.replicate_succ, encList_cons, List.length_append, length_delimit, ih]
     simp [Tape.blank]
     omega
 

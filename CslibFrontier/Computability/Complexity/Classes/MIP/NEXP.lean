@@ -809,7 +809,7 @@ theorem MIP_subset_NEXP : MIP enc ⊆ NEXP enc := by
       Nat.le_self_pow (by norm_num) _
     simp only [f]
     lia
-  let g (a : α) : List Bool := frame (enc a) ++ List.replicate (2 ^ f (enc a).length) true
+  let g (a : α) : List Bool := delimit (enc a) ++ List.replicate (2 ^ f (enc a).length) true
   have hNP : MIP.paddedMIP M c d ∈ NP encBits := MIP.paddedMIP_mem_NP M c d
   have hpre : A = g ⁻¹' MIP.paddedMIP M c d := by
     ext a

@@ -730,7 +730,7 @@ theorem schnorrGroups_encode_length_le (d : schnorrGroups.Desc) (x : schnorrGrou
     hbits _ _ (le_of_lt (ZMod.val_lt _))
   have hdesc : (encNat d.val.1).length ≤ (schnorrGroups.encDesc d).length := by
     change (encNat d.val.1).length ≤ (encPair encNat (encPair encNat encNat) d.val).length
-    simp only [encPair_apply, List.length_append, length_frame]
+    simp only [encPair_apply, List.length_append, length_delimit]
     omega
   exact hsize.trans hdesc
 

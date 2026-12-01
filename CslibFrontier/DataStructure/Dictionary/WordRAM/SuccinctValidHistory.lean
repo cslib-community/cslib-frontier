@@ -294,13 +294,6 @@ theorem validProg_readBucketCount {U V w n_max h_space : ℕ} {d : ℕ × ℕ} {
     have hr_lt : 4 + 3 * d.2 + 1 < globalMetaLen n_max := gmRIdx_lt hb_pos hb
     valid_prog
 
-/-- Base address `d.1.1` of a left-nested dictionary input `((base, idx), extra)`. -/
-abbrev dictArgBase {α β : Type} (d : (ℕ × α) × β) : ℕ := d.1.1
-
-/-- Primary index `d.1.2` (bucket or slab index) of a left-nested dictionary input
-`((base, idx), extra)`. -/
-abbrev dictArgIdx {β : Type} (d : (ℕ × ℕ) × β) : ℕ := d.1.2
-
 /-- Loop-invariant environment `d.1.1` of an `iterate` input `((env, init), steps)`. -/
 abbrev loopEnv {α β : Type} (d : (α × β) × ℕ) : α := d.1.1
 
@@ -989,9 +982,10 @@ theorem validProg_copyLastPayload {U V w n_max h_space : ℕ}
     ValidProg w (dictFrontier U V w n_max h_space (dictArgBase d)) s
       (copyLastPayloadProg U V w n_max h_space d) := by
   rcases hpre with ⟨_, hinv, hb, hbc, hdst⟩
-  have hsrc : slotOf n_max (gmAt d.1.1 U V w n_max h_space s.mem) d.1.2
-      (bCount n_max (gmAt d.1.1 U V w n_max h_space s.mem) d.1.2 - 1) < n_max :=
-    (slotOf_lt_and_injective hinv).1 d.1.2 hb _ (by omega)
+  have hsrc : slotOf n_max (gmAt (dictArgBase d) U V w n_max h_space s.mem) (dictArgIdx d)
+      (bCount n_max (gmAt (dictArgBase d) U V w n_max h_space s.mem) (dictArgIdx d) - 1) <
+        n_max :=
+    (slotOf_lt_and_injective hinv).1 (dictArgIdx d) hb _ (by omega)
   simp only [copyLastPayloadProg, copyLastPayloadGenProg, lastSlotOfGenProg_mk, readQuotGenProg_mk,
     readValGenProg_mk, writeQuotGenProg_mk, writeValGenProg_mk]
   valid_prog [validProg_lastSlotOf]

@@ -117,7 +117,7 @@ private theorem table_bits (different input : Bool) :
   cases input <;> cases different <;> simp_all [address]
 
 private theorem initialized_run (different input : Bool) :
-    ∃ regs out, (coinTableProgram (machine different) 1).ReachesOut (frame [input])
+    ∃ regs out, (coinTableProgram (machine different) 1).ReachesOut (delimit [input])
       ((coinTableProgram (machine different) 1).Active 27)
       (0, [0, 0, 0, 0]) (22, regs) out ∧
       out.length = 1458 ∧ out.getD address false = input ∧
@@ -129,28 +129,28 @@ private theorem initialized_run (different input : Bool) :
     (table_bits different input).2⟩
 
 -- One accepting coin, with all parameters counted or enumerated from zero registers.
-example : ∃ regs out, (coinTableProgram (machine true) 1).ReachesOut (frame [true])
+example : ∃ regs out, (coinTableProgram (machine true) 1).ReachesOut (delimit [true])
     ((coinTableProgram (machine true) 1).Active 27)
     (0, [0, 0, 0, 0]) (22, regs) out ∧
     out.length = 1458 ∧ out.getD address false = true ∧
     out.getD (address + 1) false = false := initialized_run true true
 
 -- Changing just the original input bit changes the same table entry to count zero.
-example : ∃ regs out, (coinTableProgram (machine true) 1).ReachesOut (frame [false])
+example : ∃ regs out, (coinTableProgram (machine true) 1).ReachesOut (delimit [false])
     ((coinTableProgram (machine true) 1).Active 27)
     (0, [0, 0, 0, 0]) (22, regs) out ∧
     out.length = 1458 ∧ out.getD address false = false ∧
     out.getD (address + 1) false = false := initialized_run true false
 
 -- The same entry records two when the two coin successors coincide.
-example : ∃ regs out, (coinTableProgram (machine false) 1).ReachesOut (frame [true])
+example : ∃ regs out, (coinTableProgram (machine false) 1).ReachesOut (delimit [true])
     ((coinTableProgram (machine false) 1).Active 27)
     (0, [0, 0, 0, 0]) (22, regs) out ∧
     out.length = 1458 ∧ out.getD address false = true ∧
     out.getD (address + 1) false = true := initialized_run false true
 
 -- Empty original input still counts its marker correctly and emits all 8 × 8 entries.
-example : ∃ regs out, (coinTableProgram (machine true) 1).ReachesOut (frame [])
+example : ∃ regs out, (coinTableProgram (machine true) 1).ReachesOut (delimit [])
     ((coinTableProgram (machine true) 1).Active 8)
     (0, [0, 0, 0, 0]) (22, regs) out ∧ out.length = 128 := by
   obtain ⟨regs, hr, _⟩ := reachesOut_coinTableProgram (machine true) 1 []
@@ -158,7 +158,7 @@ example : ∃ regs out, (coinTableProgram (machine true) 1).ReachesOut (frame []
   exact ⟨regs, _, hr, by rw [length_coinTable]; decide⟩
 
 -- Exponent zero produces a one-entry ambient box, with the count scratch still bounded by two.
-example : ∃ regs out, (coinTableProgram (machine true) 0).ReachesOut (frame [])
+example : ∃ regs out, (coinTableProgram (machine true) 0).ReachesOut (delimit [])
     ((coinTableProgram (machine true) 0).Active 2)
     (0, [0, 0, 0, 0]) (22, regs) out ∧ out.length = 2 := by
   obtain ⟨regs, hr, _⟩ := reachesOut_coinTableProgram (machine true) 0 []

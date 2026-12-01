@@ -87,7 +87,7 @@ example {α β : Type} {input : α ↪ List Bool} {word _unknown : α → List B
     undelimit [true] = [] ∧
     dropDelimited [true] = [] ∧
     dropDelimited [false, true] = [true] ∧
-    ComputableInPolyTime (fun a => (frame (word a), undelimit (word a), dropDelimited (word a)))
+    ComputableInPolyTime (fun a => (delimit (word a), undelimit (word a), dropDelimited (word a)))
       input (encPair encBits (encPair encBits encBits)) ∧
     ComputableInPolyTime (fun a => left a ^^ right a) encA encBool ∧
     ComputableInPolyTime (fun a => decide (pLeft a ∧ pRight a)) encA encBool ∧

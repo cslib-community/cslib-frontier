@@ -571,7 +571,7 @@ register_result "tmsat-np-complete" where
   theorems := [Cslib.Complexity.TMSAT.npComplete]
   scope := "Instances (α, x, 1^n, 1^t) as the structure TMSATInstance under encTMSATInstance, \
     with the native machine description, raw input bits and unary n and t. Acceptance is a \
-    halted run with output [true] of the universal interpreter for t steps on frame x ++ u, \
+    halted run with output [true] of the universal interpreter for t steps on delimit x ++ u, \
     for a witness u of exactly n bits. Hardness for every NP problem and instance encoding."
 
 register_result "truth-table-cnf-size" where

@@ -180,7 +180,7 @@ private theorem length_encExtCircuit_const_le (op : Unbounded.ExtOp)
     · simp [c, Circuit.oneGate, Circuit.code, Wire.toNat_gate]
   rw [Circuit.encCircuit_apply, hcode, length_encPair, encUnary_apply, List.length_replicate,
     Circuit.encCode, length_encPair, encList_cons, encList_nil, List.append_nil, encList_cons,
-    encList_nil, List.append_nil, length_frame, length_frame, Circuit.encGate, length_encPair,
+    encList_nil, List.append_nil, length_delimit, length_delimit, Circuit.encGate, length_encPair,
     encList_nil, List.length_nil]
   dsimp only
   have hop : (Unbounded.encExtOp op).length = op.toNat := by

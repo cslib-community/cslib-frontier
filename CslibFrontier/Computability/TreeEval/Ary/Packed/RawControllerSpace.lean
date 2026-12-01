@@ -107,7 +107,7 @@ private theorem length_bankMap (q : BankPar) (l : List ℕ) (j : ℕ) :
     have ht := ih (j + 1)
     simp only [Nat.add_assoc, Nat.add_comm 1] at ht
     simp only [List.mapIdx_cons, encList_cons, List.length_append,
-      length_frame, List.length_cons, Nat.add_zero]
+      length_delimit, List.length_cons, Nat.add_zero]
     nlinarith
 
 private theorem bankFoldStep_inSpace :
@@ -206,7 +206,7 @@ theorem padded_width_le_encoding (p : ℕ) (bank : List ℕ)
   | cons v bank ih =>
     have hv := length_encNat_mono (hpad v List.mem_cons_self)
     have ht := ih (fun v hv => hpad v (List.mem_cons_of_mem _ hv))
-    simp only [List.length_cons, encList_cons, List.length_append, length_frame]
+    simp only [List.length_cons, encList_cons, List.length_append, length_delimit]
     nlinarith
 
 private def paddingStep (p : ℕ) (good : Bool) (v : ℕ) : Bool :=

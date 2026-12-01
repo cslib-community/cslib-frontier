@@ -73,7 +73,7 @@ private theorem firstLabel_replay (base : List Bool) (values : List (Bool × Boo
     ProbComp.eval (firstLabel values) = (uniformList budget).map (fun coins =>
       (firstLabelRaw coins (encPair encBits (encList (encPair encBool encBool))
         (base, values))).headD false) := by
-  have hbase : dropDelimited (frame base) = [] := by
+  have hbase : dropDelimited (delimit base) = [] := by
     simpa using dropDelimited_delimit_append base []
   have hread (coins : List Bool) :
       (firstLabelRaw coins (encPair encBits (encList (encPair encBool encBool))

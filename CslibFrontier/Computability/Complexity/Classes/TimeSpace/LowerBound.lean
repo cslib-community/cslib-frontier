@@ -59,14 +59,14 @@ namespace Cslib.Complexity
 open Turing.MultiTapeTM Turing.MultiTapeTM.Universal
 
 private def paddedInput (c a : ℕ) (x : List Bool) : List Bool :=
-  frame x ++ List.replicate ((2 * c + 1) * (x.length + 1) ^ a) true
+  delimit x ++ List.replicate ((2 * c + 1) * (x.length + 1) ^ a) true
 
 private theorem paddedInput_length (c a : ℕ) (x : List Bool) :
     (paddedInput c a x).length = 2 * x.length + 1 + (2 * c + 1) * (x.length + 1) ^ a := by
-  simp [paddedInput, length_frame]
+  simp [paddedInput, length_delimit]
 
 private def paddedSymbol (c a : ℕ) (y : List Bool × ℕ) : Option ℕ :=
-  if y.2 < 2 * y.1.length + 2 then inputSymbol ((frame y.1).map eBit) y.2
+  if y.2 < 2 * y.1.length + 2 then inputSymbol ((delimit y.1).map eBit) y.2
   else if y.2 < 2 * y.1.length + 2 + (2 * c + 1) * (y.1.length + 1) ^ a then some 1
   else none
 
@@ -74,20 +74,20 @@ private theorem paddedSymbol_eq (c a : ℕ) (x : List Bool) (j : ℕ) :
     paddedSymbol c a (x, j) = inputSymbol ((paddedInput c a x).map eBit) j := by
   unfold paddedSymbol paddedInput
   simp only [inputSymbol, List.map_append, List.map_replicate, List.drop_append, List.length_map,
-    length_frame, List.drop_replicate]
+    length_delimit, List.drop_replicate]
   have hbit : eBit true = 1 := rfl
   by_cases hzero : j = 0
   · subst j
     simp
   · by_cases hframe : j < 2 * x.length + 2
-    · have hne : (List.drop (j - 1) ((frame x).map eBit)).head?.isSome := by
+    · have hne : (List.drop (j - 1) ((delimit x).map eBit)).head?.isSome := by
         rw [List.isSome_head?, ← List.length_pos_iff, List.length_drop, List.length_map,
-          length_frame]
+          length_delimit]
         omega
       simp only [hframe, hzero, ↓reduceIte, List.head?_append]
-      cases h : (List.drop (j - 1) ((frame x).map eBit)).head? <;> simp_all
-    · have hnil : List.drop (j - 1) ((frame x).map eBit) = [] :=
-        List.drop_eq_nil_of_le (by simp only [List.length_map, length_frame]; omega)
+      cases h : (List.drop (j - 1) ((delimit x).map eBit)).head? <;> simp_all
+    · have hnil : List.drop (j - 1) ((delimit x).map eBit) = [] :=
+        List.drop_eq_nil_of_le (by simp only [List.length_map, length_delimit]; omega)
       simp only [hframe, hzero, ↓reduceIte, hnil, List.nil_append, List.head?_replicate, hbit]
       split_ifs <;> first | rfl | omega
 
@@ -111,26 +111,26 @@ private theorem paddedSymbol_inO (c a : ℕ) :
     ComputableInPolyTime.binary_pow' (by fun_prop) (.const a)
   have htotal := cutoff_inO (f := fun n => 2 * n + 2 + (2 * c + 1) * (n + 1) ^ a) (by fun_prop)
   have hprefix := computableInO_map_eBit.comp_linear
-    (ComputableInO.frame' (ComputableInO.fst encBits encNat))
+    (ComputableInO.delimit' (ComputableInO.fst encBits encNat))
   have hread := inputSymbol_stream_inO.comp
     (hprefix.prod (ComputableInO.snd encBits encNat))
   have h := hframe.ite hread
     (htotal.ite (ComputableInO.const (some 1)) (ComputableInO.const none))
   refine (h.mono 12 (fun y => ?_) (fun y => ?_)).of_enc_eq ?_
-  · have hprefixLen := length_encList_map_eBit_le (frame y.1)
-    rw [length_frame] at hprefixLen
+  · have hprefixLen := length_encList_map_eBit_le (delimit y.1)
+    rw [length_delimit] at hprefixLen
     simp only [Function.comp_apply]
     unfold symbolBudget
     have hB := Nat.le_mul_of_pos_right ((encPair encBits encNat y).length + 1)
       (show 0 < ((encNat y.2).length + 1) ^ 2 by positivity)
     have hreadBound := Nat.mul_le_mul_right (((encNat y.2).length + 1) ^ 2)
-      (show (encList encUnary ((frame y.1).map eBit)).length + 1 ≤
+      (show (encList encUnary ((delimit y.1).map eBit)).length + 1 ≤
         4 * ((encPair encBits encNat y).length + 1) by
         simp only [length_encPair, encBits_apply]; omega)
     rw [Nat.mul_assoc] at hreadBound
     split_ifs <;> nlinarith
-  · have hprefixLen := length_encList_map_eBit_le (frame y.1)
-    rw [length_frame] at hprefixLen
+  · have hprefixLen := length_encList_map_eBit_le (delimit y.1)
+    rw [length_delimit] at hprefixLen
     have hB := Nat.le_mul_of_pos_right ((encPair encBits encNat y).length + 1)
       (show 0 < ((encNat y.2).length + 1) ^ 2 by positivity)
     simp only [Function.comp_apply, length_encPair, encBits_apply] at hB ⊢
