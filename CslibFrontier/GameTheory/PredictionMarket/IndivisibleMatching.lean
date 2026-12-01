@@ -559,9 +559,7 @@ private theorem hasDivisibleMatch_iff_exists_intOrderPayoff (O : List CompoundOr
     HasDivisibleMatch O ↔ ∃ x : Fin O.length → ℝ, 1 ≤ ∑ i, x i ∧ (∀ i, 0 ≤ x i) ∧
       ∀ ω : ℕ → Bool, ∑ i, (intOrderPayoff O[i] ω : ℝ) * x i ≤ 0 := by
   let d (i : Fin O.length) : ℝ := (O[i].quantity.den : ℝ) * O[i].price.den
-  have hd (i : Fin O.length) : 1 ≤ d i := by
-    simp only [d]
-    exact_mod_cast Nat.mul_pos O[i].quantity.den_pos O[i].price.den_pos
+  have hd (i : Fin O.length) : 1 ≤ d i := one_le_den_mul_den O[i]
   have hd₀ (i : Fin O.length) : 0 < d i := zero_lt_one.trans_le (hd i)
   -- Under `α = d * y` the auctioneer surplus is the negated integer-scaled trader payoff.
   have hpay (y : Fin O.length → ℝ) (ω : ℕ → Bool) :
