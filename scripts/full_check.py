@@ -156,6 +156,12 @@ CI_ONLY = {
     "Report runner disk use": "hosted-runner disk telemetry",
     "Reclaim unused hosted-runner SDK space": "hosted-runner disk cleanup",
     "Restore .lake from the Actions cache": "CI cache; check.sh runs scripts/cache/ensure.sh",
+    "Restore .lake/packages from the Actions cache":
+        "CI cache, SPLIT_LAKE_RESTORE experiment (#9913); check.sh runs scripts/cache/ensure.sh",
+    "Look up the .lake/packages entry": "main pushes only; CI cache",
+    "Restore .lake after a build handoff miss":
+        "CI cache, SPLIT_LAKE_RESTORE experiment (#9913); check.sh runs scripts/cache/ensure.sh",
+    "Save .lake/packages to the Actions cache": "main pushes only; CI cache",
     "Restore Mathlib cache with retries": "CI cache; check.sh runs scripts/cache/ensure.sh",
     "Restore nearest ancestor merge-group build outputs":
         "merge groups only; downloads an ancestor's merge-group artifact through the GitHub API",

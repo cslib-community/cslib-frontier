@@ -187,13 +187,14 @@ a tracked sweep ([#1656](https://github.com/cslib-community/cslib-frontier/issue
 encoding-readability lint checks rule 1 against a per-module baseline that may only fall.
 
 1. **Name repeated compound encodings.** A *compound encoding* is a term of type
-   `α ↪ List Bool` in which one of the generic combinators `encPair`, `encList`, `encOption`,
+   `α ↪ List Bool` in which one of the generic combinators `encProd`, `encList`, `encOption`,
    `encSum`, `encSigma`, `encDelimited`, `encPi` or `encDPi` is applied to another application of
-   one of them, such as `encPair encS (encOption encBool)`. When the same compound encoding, up
+   one of them, such as `encProd encS (encOption encBool)`. (`encPair` is a former name of
+   `encProd`; do not use it in new code.) When the same compound encoding, up
    to the names of local variables, occurs in the types of three or more public declarations of a
    module, give it a named `abbrev` and write the name in those statements. Occurrences inside
    larger terms count, including bounds that restate an input encoding, such as
-   `fun p => (encPair encS (encOption encBool) p).length`. The varying encodings become the
+   `fun p => (encProd encS (encOption encBool) p).length`. The varying encodings become the
    `abbrev`'s parameters. Define it in that module, or in the lowest module its users share, and
    once a name exists, use it instead of restating its body.
 2. **Document the layout.** The `abbrev`'s docstring says what is encoded and how: the order of
@@ -201,7 +202,7 @@ encoding-readability lint checks rule 1 against a per-module baseline that may o
    is "a state paired with the bit read; the state is framed".
 3. **Keep it reducible.** Use `abbrev`, not `def`. The statement is definitionally identical to
    the spelled-out one: `enc_len`, `fun_prop`, instance search and `simp` with the combinators'
-   lemmas such as `length_encPair` see through the name, and so does `rw`, except where the name
+   lemmas such as `length_encProd` see through the name, and so does `rw`, except where the name
    heads the rewritten term. Syntactic tools may not: `omega` takes `(encX e p).length` and its
    spelled-out form as different atoms, so the facts it combines must use one form, which can
    need small proof edits. Do not abbreviate an encoding with a `local notation`: the lint reads
@@ -220,8 +221,8 @@ encoding-readability lint checks rule 1 against a per-module baseline that may o
    shows the declaration and what it generates. Migrating a tuple to a record keeps its encoded
    words, which `IsPPTOn` and the other machine predicates read. `enc_structure` frames every
    field but the last and adds no nested grouping, so it reproduces a right-nested tuple such as
-   `encPair a (encPair b c)` but not a left-grouped one such as
-   `encPair (encPair a b) (encPair c d)`. For a left-grouped tuple, nest sub-records whose
+   `encProd a (encProd b c)` but not a left-grouped one such as
+   `encProd (encProd a b) (encProd c d)`. For a left-grouped tuple, nest sub-records whose
    generated layout matches, or define the encoding as `encOfEquiv` into the former tuple encoding
    and keep the named projection and constructor certificates. Every migration, including a
    right-nested one, adds a checked equality `encX r = <former tuple encoding> (…)` to the tests

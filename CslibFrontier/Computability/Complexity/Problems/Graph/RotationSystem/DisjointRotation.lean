@@ -76,8 +76,8 @@ theorem sourceTail_disjointUnion_inl {G H : Graph} (r : RotationSystem G) (s : R
       (r.sourceTail d).map (fun e => disjointDartEquiv G H (.inl e)) := by
   let e : Dart G ↪ Dart (G.disjointUnion H) :=
     Function.Embedding.inl.trans (disjointDartEquiv G H).toEmbedding
-  exact r.sourceTail_eq_map_of_semiconj (r.disjointUnion s) e
-    (fun x => (rotate_disjointUnion r s (.inl x)).symm) d
+  exact r.sourceTail_eq_map_of_semiconj (r.disjointUnion s) e d
+    (fun x _ => (rotate_disjointUnion r s (.inl x)).symm)
 
 /-- The clockwise tail of a right dart is carried into the right block of the disjoint union. -/
 theorem sourceTail_disjointUnion_inr {G H : Graph} (r : RotationSystem G) (s : RotationSystem H)
@@ -86,8 +86,8 @@ theorem sourceTail_disjointUnion_inr {G H : Graph} (r : RotationSystem G) (s : R
       (s.sourceTail d).map (fun e => disjointDartEquiv G H (.inr e)) := by
   let e : Dart H ↪ Dart (G.disjointUnion H) :=
     Function.Embedding.inr.trans (disjointDartEquiv G H).toEmbedding
-  exact s.sourceTail_eq_map_of_semiconj (r.disjointUnion s) e
-    (fun x => (rotate_disjointUnion r s (.inr x)).symm) d
+  exact s.sourceTail_eq_map_of_semiconj (r.disjointUnion s) e d
+    (fun x _ => (rotate_disjointUnion r s (.inr x)).symm)
 
 /-- The corresponding inverse-rotation face successor has the same source-block chirality. -/
 theorem faceNext_disjointUnion {G H : Graph} (r : RotationSystem G) (s : RotationSystem H)

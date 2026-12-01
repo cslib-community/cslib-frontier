@@ -330,7 +330,7 @@ noncomputable def linearHashNonceMAC (msgLen : ℕ → ℕ)
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     (hfamily : ComputableInPolyTime
       (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) : NonceMACScheme :=
+      (encProd encBits encBits) encBits) : NonceMACScheme :=
   carterWegmanNonceMAC msgLen (fun n => BitString.sampleList (n * msgLen n))
     BitString.LinearHash.wordHash family hmsgLen (isPPTOn_linearHashSeed hmsgLen)
     computableInPolyTime_linearHashWordHash hfamily
@@ -345,7 +345,7 @@ theorem sufCmaGame_linearHashNonceMAC_toReal_le
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     (hfamily : ComputableInPolyTime
       (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (n : ℕ) (adversary : NonceMACForger) :
     (ProbComp.eval
       ((linearHashNonceMAC msgLen family hmsgLen hfamily).sufCmaGame adversary n) true).toReal ≤
@@ -419,7 +419,7 @@ noncomputable def linearHashRandomMAC (msgLen : ℕ → ℕ)
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     (hfamily : ComputableInPolyTime
       (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits) : MACScheme :=
+      (encProd encBits encBits) encBits) : MACScheme :=
   carterWegmanRandomMAC msgLen (fun n => BitString.sampleList (n * msgLen n))
     BitString.LinearHash.wordHash family hmsgLen (isPPTOn_linearHashSeed hmsgLen)
     computableInPolyTime_linearHashWordHash hfamily
@@ -435,7 +435,7 @@ theorem sufCmaGame_linearHashRandomMAC_toReal_le
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     (hfamily : ComputableInPolyTime
       (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     {n Q : ℕ} {adversary : Forger} (hq : (adversary n []).IsQueryBounded Q) :
     (ProbComp.eval
       ((linearHashRandomMAC msgLen family hmsgLen hfamily).sufCmaGame adversary n) true).toReal ≤

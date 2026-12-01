@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
+import os
 import pathlib
+import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -213,6 +218,131 @@ class ProofLengthsTests(unittest.TestCase):
             with self.subTest(directory=dirname):
                 matched = any(rel.startswith(prefix) for _, prefix in pl.GROUPS)
                 self.assertTrue(matched, f"CslibFrontier/{dirname}/ falls into Other library modules")
+
+    def test_normalize_and_match_path_filters(self) -> None:
+        self.assertEqual(
+            pl.normalize_path_filters(["CslibFrontier/Crypto/", "./CslibFrontier/Crypto",
+                                       "CslibFrontier/GameTheory/Market/Negishi.lean"]),
+            ["CslibFrontier/Crypto", "CslibFrontier/GameTheory/Market/Negishi.lean"],
+        )
+        self.assertEqual(
+            pl.normalize_path_filters([str(pl.ROOT / "CslibFrontier" / "Crypto")]),
+            ["CslibFrontier/Crypto"],
+        )
+        for bad in ("scripts/proof_lengths.py", "../CslibFrontier", ".", "CslibFrontierTests"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                pl.normalize_path_filters([bad])
+        filters = ["CslibFrontier/Crypto", "CslibFrontier/GameTheory/Market/Negishi.lean"]
+        self.assertTrue(pl.matches_paths("CslibFrontier/Crypto/A.lean", filters))
+        self.assertTrue(pl.matches_paths("CslibFrontier/GameTheory/Market/Negishi.lean", filters))
+        self.assertFalse(pl.matches_paths("CslibFrontier/CryptoExtra/A.lean", filters))
+        self.assertFalse(pl.matches_paths("CslibFrontier/GameTheory/Market/Other.lean", filters))
+        self.assertTrue(pl.matches_paths("CslibFrontier/Anything.lean", []))
+
+    def test_file_totals_reports_files_and_declaration_deltas(self) -> None:
+        def proof(name: str, lines: int) -> str:
+            return f"theorem {name} : True := by\n" + "  trivial\n" * lines + "\n"
+
+        old = {
+            "CslibFrontier/A.lean": proof("big", 100) + proof("dead", 10) + proof("same", 5),
+            "CslibFrontier/Removed.lean": proof("gone", 12),
+        }
+        new = {
+            "CslibFrontier/A.lean": proof("big", 30) + proof("helper", 20) + proof("same", 5),
+            "CslibFrontier/NewHelper.lean": proof("shared", 15),
+        }
+        per_file, changed = pl.file_totals(old, new)
+        self.assertEqual(
+            [(r["file"], r["before_proofs"], r["after_proofs"],
+              r["before_lines"], r["after_lines"], r["delta"]) for r in per_file],
+            [
+                ("CslibFrontier/A.lean", 3, 3, 115, 55, -60),
+                ("CslibFrontier/NewHelper.lean", 0, 1, 0, 15, 15),
+                ("CslibFrontier/Removed.lean", 1, 0, 12, 0, -12),
+            ],
+        )
+        self.assertEqual(
+            [(r["full_name"], r["before_lines"], r["after_lines"], r["delta"]) for r in changed],
+            [
+                ("big", 100, 30, -70),
+                ("helper", 0, 20, 20),
+                ("shared", 0, 15, 15),
+                ("gone", 12, 0, -12),
+                ("dead", 10, 0, -10),
+            ],
+        )
+
+    def test_base_and_file_totals_honor_ref_in_git_repo(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = pathlib.Path(tmp)
+            env = {
+                "GIT_AUTHOR_NAME": "Test",
+                "GIT_AUTHOR_EMAIL": "test@example.com",
+                "GIT_COMMITTER_NAME": "Test",
+                "GIT_COMMITTER_EMAIL": "test@example.com",
+                "PATH": os.environ.get("PATH", ""),
+            }
+
+            def git(*args: str) -> str:
+                return subprocess.check_output(["git", *args], cwd=repo, env=env, text=True).strip()
+
+            git("init", "-q")
+            (repo / "CslibFrontier").mkdir()
+            target = repo / "CslibFrontier" / "Sample.lean"
+            target.write_text("theorem big : True := by\n" + "  trivial\n" * 100, encoding="utf-8")
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            c1 = git("rev-parse", "HEAD")
+
+            target.write_text("theorem big : True := by\n" + "  trivial\n" * 40, encoding="utf-8")
+            git("add", ".")
+            git("commit", "-q", "-m", "shrink")
+            c2 = git("rev-parse", "HEAD")
+
+            target.write_text(
+                "theorem big : True := by\n" + "  trivial\n" * 40
+                + "theorem added_long : True := by\n" + "  trivial\n" * 70,
+                encoding="utf-8",
+            )
+            git("add", ".")
+            git("commit", "-q", "-m", "later")
+
+            old_root = pl.ROOT
+            try:
+                pl.ROOT = repo
+                buf_base = io.StringIO()
+                with contextlib.redirect_stdout(buf_base):
+                    pl.report_changes(c1, False, head_ref=c2)
+                self.assertIn("0 added or lengthened proofs", buf_base.getvalue())
+                self.assertNotIn("added_long", buf_base.getvalue())
+
+                buf_totals = io.StringIO()
+                with contextlib.redirect_stdout(buf_totals):
+                    pl.report_file_totals(c1, c2, 20, [])
+                out = buf_totals.getvalue()
+                self.assertIn("100 -> 40\t-60", out)
+                self.assertNotIn("added_long", out)
+
+                target.unlink()
+                added = repo / "CslibFrontier" / "New.lean"
+                added.write_text("theorem new_proof : True := by\n" + "  trivial\n" * 70,
+                                 encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "at comparison path: CslibFrontier/Typo"):
+                    pl.report_file_totals(c1, None, 20, ["CslibFrontier/Typo"])
+                with self.assertRaisesRegex(ValueError, "at comparison path: CslibFrontier/New"):
+                    pl.report_file_totals(c1, c2, 20, ["CslibFrontier/New.lean"])
+                buf_working = io.StringIO()
+                with contextlib.redirect_stdout(buf_working):
+                    pl.report_file_totals(c1, None, 20,
+                                          ["CslibFrontier/Sample.lean", "CslibFrontier/New.lean"])
+                self.assertIn("100 -> 0\t-100", buf_working.getvalue())
+                self.assertIn("0 -> 70\t+70", buf_working.getvalue())
+                buf_base_working = io.StringIO()
+                with contextlib.redirect_stdout(buf_base_working):
+                    pl.report_changes(c1, False)
+                self.assertNotIn("new_proof", buf_base_working.getvalue())
+            finally:
+                pl.ROOT = old_root
 
 
 if __name__ == "__main__":

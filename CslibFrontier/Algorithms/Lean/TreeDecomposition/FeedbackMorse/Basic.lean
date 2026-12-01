@@ -98,6 +98,58 @@ theorem isUnmatched_iff_not_isMatched (M : _root_.Digraph V) (v : V) :
     IsUnmatched M v ↔ ¬ IsMatched M v :=
   Iff.rfl
 
+/-- A vertex is matched in `M` iff it is an endpoint of some arc of `M`. -/
+theorem isMatched_iff_exists_adj {M : _root_.Digraph V} {v : V} :
+    IsMatched M v ↔ ∃ a b, M.Adj a b ∧ (v = a ∨ v = b) := by
+  constructor
+  · rintro (⟨w, h⟩ | ⟨u, h⟩)
+    exacts [⟨v, w, h, Or.inl rfl⟩, ⟨u, v, h, Or.inr rfl⟩]
+  · rintro ⟨a, b, h, rfl | rfl⟩
+    exacts [Or.inl ⟨b, h⟩, Or.inr ⟨a, h⟩]
+
+/-- A vertex is matched in `M₁ ⊔ M₂` iff it is matched in `M₁` or in `M₂`. -/
+theorem isMatched_sup {M₁ M₂ : _root_.Digraph V} {v : V} :
+    IsMatched (M₁ ⊔ M₂) v ↔ IsMatched M₁ v ∨ IsMatched M₂ v := by
+  simp only [isMatched_iff, Digraph.sup_adj, exists_or]
+  tauto
+
+/-- Two arcs of an arc matching that share an endpoint `x` coincide. -/
+theorem IsArcMatching.eq_of_adj {D M : _root_.Digraph V} (h : IsArcMatching D M)
+    {a b c d x : V} (hab : M.Adj a b) (hcd : M.Adj c d) (hx₁ : x = a ∨ x = b)
+    (hx₂ : x = c ∨ x = d) : a = c ∧ b = d := by
+  rcases hx₁ with rfl | rfl <;> rcases hx₂ with rfl | rfl
+  · exact ⟨rfl, h.out_unique hab hcd⟩
+  · exact (h.no_consecutive hcd hab).elim
+  · exact (h.no_consecutive hab hcd).elim
+  · exact ⟨h.in_unique hab hcd, rfl⟩
+
+/-- A loopless `M ≤ D` whose arcs sharing an endpoint coincide is an arc matching of `D`. -/
+theorem IsArcMatching.of_eq_of_adj {D M : _root_.Digraph V} (hle : M ≤ D)
+    (hloop : IsLoopless M)
+    (heq : ∀ ⦃a b c d x : V⦄, M.Adj a b → M.Adj c d → (x = a ∨ x = b) → (x = c ∨ x = d) →
+      a = c ∧ b = d) :
+    IsArcMatching D M where
+  le := hle
+  out_unique _ _ _ h₁ h₂ := (heq h₁ h₂ (Or.inl rfl) (Or.inl rfl)).2
+  in_unique _ _ _ h₁ h₂ := (heq h₁ h₂ (Or.inr rfl) (Or.inr rfl)).1
+  no_consecutive _ _ _ h₁ h₂ := hloop _ ((heq h₁ h₂ (Or.inr rfl) (Or.inl rfl)).1 ▸ h₁)
+
+/-- The union of arc matchings `M₁` of `D₁` and `M₂` of `D₂` is an arc matching of `D₁ ⊔ D₂`
+when every arc of `M₁` sharing an endpoint with an arc of `M₂` coincides with it. -/
+theorem IsArcMatching.sup {D₁ D₂ M₁ M₂ : _root_.Digraph V} (h₁ : IsArcMatching D₁ M₁)
+    (h₂ : IsArcMatching D₂ M₂)
+    (hcross : ∀ ⦃a b c d x : V⦄, M₁.Adj a b → M₂.Adj c d → (x = a ∨ x = b) →
+      (x = c ∨ x = d) → a = c ∧ b = d) :
+    IsArcMatching (D₁ ⊔ D₂) (M₁ ⊔ M₂) := by
+  refine .of_eq_of_adj (sup_le_sup h₁.le h₂.le)
+    (fun v hv => hv.elim (h₁.isLoopless v) (h₂.isLoopless v))
+    fun a b c d x hab hcd hx₁ hx₂ => ?_
+  rcases hab with hab | hab <;> rcases hcd with hcd | hcd
+  · exact h₁.eq_of_adj hab hcd hx₁ hx₂
+  · exact hcross hab hcd hx₁ hx₂
+  · exact (hcross hcd hab hx₂ hx₁).imp Eq.symm Eq.symm
+  · exact h₂.eq_of_adj hab hcd hx₁ hx₂
+
 /-- The digraph `reverseArcs D M` obtained from `D` by deleting all arcs of `M` in their forward
 orientation and inserting their reversals. -/
 def reverseArcs (D M : _root_.Digraph V) : _root_.Digraph V where

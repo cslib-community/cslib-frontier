@@ -86,6 +86,13 @@ checks need not invoke quick mode.
 
 `lake exe mk_all` regenerates `CslibFrontier.lean` after adding a file. New test files go in
 `CslibFrontierTests/`; the test library is built from a Lake glob, so there is no aggregator to update.
+A test that reads a committed file with `include_str` goes in a dedicated small test library
+instead (as `CslibFrontierKiCadTests/` does for KiCad exports), with the file declared as an
+`[[input_file]]` (not a `.lean` file) in that library's `needs` in `lakefile.toml`, since Lake
+does not track `include_str` itself. Editing such a file then rebuilds only that library. A
+module of `CslibFrontierTests` (for KiCad, `CslibFrontierTests/KiCad.lean`) imports each of its
+modules so that `lake test` checks them, and the dedicated library does not import
+`CslibFrontierTests`.
 
 ## File rules
 

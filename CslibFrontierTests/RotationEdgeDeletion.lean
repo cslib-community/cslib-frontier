@@ -11,6 +11,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Edge
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletionTransport
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FaceRestriction
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Lifting
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.SeparatorJoin
 import Mathlib.Tactic.FinCases
 
 /-! Literal deletion, the matrix Euler bound, and separate point conventions. -/
@@ -171,6 +172,76 @@ example :
     bigonGenus (m := 0) bigonDirections (by decide) (fun i => (Nat.zero_add i.val).symm)
   exact ⟨by decide, r, hr, hface 0 1 (by decide +kernel), hface 1 0 (by decide +kernel)⟩
 
+-- One real terminal edge is represented by a bigon with an extra marker.
+-- Reassembly deletes the marker and returns a rotation on the original bridge.
+example : ∃ r : RotationSystem bridge, r.NumericalGenusZero ∧
+    ∀ tag, r.rotate (0, tag) = (0, tag) := by
+  let v : {w : ℕ // w ≠ 0} := ⟨1, by decide⟩
+  let I := ↥(bridge.separatorPieces 0 v)
+  let m : Dart (lastEdgeGraph bridge 0 1) := lastEdgeDart bridge 0 1 false
+  let root : I := ⟨.inr ⟨0, by decide⟩,
+    (bridge.mem_separatorPieces_edge 0 v ⟨0, by decide⟩).mpr (by decide)⟩
+  have all (i : I) : i = root := by
+    apply Subtype.ext
+    rcases i with ⟨C | j, hi⟩
+    · obtain ⟨x, _, hx⟩ := (bridge.mem_separatorPieces_component 0 v C).mp hi
+      have hx' : x.val = 0 ∨ x.val = 1 := by simpa [bridge] using hx
+      exact (hx'.elim x.property.1 x.property.2).elim
+    · exact congrArg Sum.inr (Fin.ext (Nat.lt_one_iff.mp j.isLt))
+  have hb (i : I) : (⟨0, by decide⟩ : Fin bridge.edges.length) ∈
+      bridge.separatorPieceEdges 0 v i.val := by
+    rw [all i]
+    exact Finset.mem_singleton_self _
+  let zero : Fin (lastEdgeGraph bridge 0 1).edges.length := ⟨0, by decide⟩
+  have keepZero : zero ≠ m.1 := by decide
+  have onlyZero (j : Fin (lastEdgeGraph bridge 0 1).edges.length) (hj : j ≠ m.1) :
+      j = zero := by
+    apply Fin.ext
+    change j.val = 0
+    have bound : j.val < 2 := j.isLt
+    have ne : j.val ≠ 1 := fun h => hj (Fin.ext h)
+    omega
+  let payload (i : I) : {d : Dart (lastEdgeGraph bridge 0 1) // d.1 ≠ m.1} ≃
+      {d : Dart bridge // d.1 ∈ bridge.separatorPieceEdges 0 v i.val} :=
+    { toFun := fun d => ⟨(⟨0, by decide⟩, d.val.2), hb i⟩
+      invFun := fun d => ⟨(zero, d.val.2), keepZero⟩
+      left_inv := by
+        rintro ⟨⟨j, b⟩, hj⟩
+        exact Subtype.ext (Prod.ext (onlyZero j hj).symm rfl)
+      right_inv := by
+        rintro ⟨⟨j, b⟩, _⟩
+        exact Subtype.ext (Prod.ext (Fin.ext (Nat.lt_one_iff.mp j.isLt).symm) rfl) }
+  obtain ⟨s, hs, front, back, _⟩ := exists_numericalGenusZero_glueSeparatorPieces v (by decide)
+    (fun _ => lastEdgeGraph bridge 0 1) (fun _ => sphereBigon) (fun _ => m)
+    (fun _ => by decide) (fun _ => bigonGenus) (fun _ => by decide) payload
+    (by
+      intro i d
+      rcases d with ⟨⟨j, b⟩, hj⟩
+      obtain rfl : j = zero := onlyZero j hj
+      cases b <;> rfl)
+    (fun _ _ => rfl) root [] (by simp) (fun i => List.mem_singleton.mpr (all i))
+  have tail (b : Bool) : sphereBigon.sourceTail (lastEdgeDart bridge 0 1 b) = [(zero, b)] := by
+    have injective : Function.Injective (Dart.index (G := lastEdgeGraph bridge 0 1)) :=
+      fun _ _ h => (Dart.indexEquiv _).injective (Fin.ext h)
+    apply List.map_injective_iff.mpr injective
+    rw [sphereBigon.sourceTail_map_index (by decide)]
+    cases b <;> decide +kernel
+  let read (d : Dart (lastEdgeGraph bridge 0 1)) : Option (Dart bridge) :=
+    if h : d.1 ≠ m.1 then some (payload root ⟨d, h⟩).val else none
+  have readZero (b : Bool) : read (zero, b) = some (0, b) := dite_eq_left keepZero
+  refine ⟨s, hs, fun tag => ?_⟩
+  cases tag
+  · have h := front (0, false) rfl
+    change ((sphereBigon.sourceTail (lastEdgeDart bridge 0 1 false)).filterMap read ++
+      []).formPerm (0, false) = _ at h
+    simpa only [tail, List.filterMap_cons, List.filterMap_nil, readZero, List.append_nil,
+      List.formPerm_singleton, Equiv.Perm.one_apply] using h.symm
+  · have h := back (0, true) rfl
+    change ((sphereBigon.sourceTail (lastEdgeDart bridge 0 1 true)).filterMap read ++
+      []).formPerm (0, true) = _ at h
+    simpa only [tail, List.filterMap_cons, List.filterMap_nil, readZero, List.append_nil,
+      List.formPerm_singleton, Equiv.Perm.one_apply] using h.symm
+
 -- Actual deletion consumes the universal bound to prove genus zero; its target certificate
 -- and forward successor table are checked independently as well.
 example : sphereBigon.deleteLastEdge.NumericalGenusZero :=
@@ -193,11 +264,12 @@ example : RotationCertificate.verifyGenusZero bridge
 example : ∃ (H : Graph) (s : RotationSystem H)
     (lift : Dart H ↪ Dart (lastEdgeGraph bridge 0 1)),
     H.edges = [(0, 1)] ∧ s.NumericalGenusZero ∧
+      (⟨0, by decide⟩, false) ∉ Set.range lift ∧ (⟨1, by decide⟩, true) ∈ Set.range lift ∧
       ∀ d, lift d = (⟨1, by decide⟩, d.2) ∧ s.rotate d = d := by
-  obtain ⟨H, s, lift, _, hedges, hz, hcoords, hstep⟩ :=
+  obtain ⟨H, s, lift, _, hedges, hz, hcoords, cover, hstep⟩ :=
     sphereBigon.exists_numericalGenusZero_deleteNonloopEdge (by decide) bigonGenus
       ⟨0, by decide⟩ (by decide)
-  refine ⟨H, s, lift, hedges, hz, ?_⟩
+  refine ⟨H, s, lift, hedges, hz, fun h => (cover _).mp h rfl, (cover _).mpr (by decide), ?_⟩
   intro d
   obtain ⟨_, htag, hidx⟩ := hcoords d
   have hlenH : H.edges.length = 1 := (congrArg List.length hedges).trans (by decide)
