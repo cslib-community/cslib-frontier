@@ -268,7 +268,7 @@ example :
     ComputableInPolyTime
       (fun x : ℕ ⊕ (Fin 2 ⊕ (ℕ × ℕ)) =>
         (NatCodec.nat.sum ((NatCodec.nat.pair .nat).finSum 2)) x)
-      (encSum encNat (encSum encFin2 (encPair encUnary encNat))) encNat := by
+      (encSum encNat (encSum encFin2 (encProd encUnary encNat))) encNat := by
   fun_prop
 
 example :

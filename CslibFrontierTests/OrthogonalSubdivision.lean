@@ -42,7 +42,7 @@ example :
     subdivideWithin 5 signedRoute = subdivide signedRoute ∧
     Turing.MultiTapeTM.ComputableInPolyTime
       (fun p : ℕ × Route => subdivideWithin p.1 p.2)
-      (Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encUnary encRoute) encRoute ∧
+      (Cslib.Encoding.encProd Turing.MultiTapeTM.encUnary encRoute) encRoute ∧
     (subdivide (Layout.route 2 0 0 1 1 2)).Nodup :=
   ⟨support_subdivide signedRoute_orthogonal,
     fun _ he => subdivide_unit signedRoute_orthogonal he,

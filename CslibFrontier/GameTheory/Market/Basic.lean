@@ -17,6 +17,7 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
+import Mathlib.Topology.Instances.Real.Lemmas
 
 /-!
 # Exchange and Fisher markets: Walras's law and the First Welfare Theorem
@@ -117,6 +118,10 @@ theorem expenditure_add (p b₁ b₂ : G → ℝ) :
     expenditure p (b₁ + b₂) = expenditure p b₁ + expenditure p b₂ := by
   simp only [expenditure, Pi.add_apply, mul_add, Finset.sum_add_distrib]
 
+theorem expenditure_add_left (p₁ p₂ b : G → ℝ) :
+    expenditure (p₁ + p₂) b = expenditure p₁ b + expenditure p₂ b := by
+  simp only [expenditure, Pi.add_apply, add_mul, Finset.sum_add_distrib]
+
 theorem expenditure_sub (p b₁ b₂ : G → ℝ) :
     expenditure p (b₁ - b₂) = expenditure p b₁ - expenditure p b₂ := by
   simp only [expenditure, Pi.sub_apply, mul_sub, Finset.sum_sub_distrib]
@@ -133,6 +138,23 @@ theorem expenditure_smul_right (c : ℝ) (p b : G → ℝ) :
 theorem expenditure_nonneg {p b : G → ℝ} (hp : ∀ g, 0 ≤ p g) (hb : ∀ g, 0 ≤ b g) :
     0 ≤ expenditure p b :=
   Finset.sum_nonneg fun g _ => mul_nonneg (hp g) (hb g)
+
+/-- Expenditure is jointly continuous in prices and consumption bundles. -/
+theorem continuous_expenditure :
+    Continuous fun pq : (G → ℝ) × (G → ℝ) => expenditure pq.1 pq.2 := by
+  simp_rw [expenditure_eq_sum]
+  exact continuous_finsetSum Finset.univ fun g _ =>
+    ((continuous_apply g).comp continuous_fst).mul ((continuous_apply g).comp continuous_snd)
+
+/-- Expenditure `p ↦ expenditure p b` is continuous for any fixed bundle `b`. -/
+theorem continuous_expenditure_left (b : G → ℝ) :
+    Continuous fun p : G → ℝ => expenditure p b :=
+  continuous_expenditure.comp (continuous_id.prodMk continuous_const)
+
+/-- Expenditure `b ↦ expenditure p b` is continuous for any fixed price vector `p`. -/
+theorem continuous_expenditure_right (p : G → ℝ) :
+    Continuous fun b : G → ℝ => expenditure p b :=
+  continuous_expenditure.comp (continuous_const.prodMk continuous_id)
 
 /-- Bundle `b` is **budget-feasible on `X`** at prices `p` and scalar budget `m` if `b ∈ X` and
 its expenditure is at most `m`. -/

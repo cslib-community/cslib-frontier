@@ -229,6 +229,21 @@ theorem HasConvexPreferences.of_quasiconcaveOn {u : (G → ℝ) → ℝ}
     (lt_min hb₁.2 hb₂.2).trans_le
       (hq _ ⟨hb₁.1, min_le_left _ _⟩ ⟨hb₂.1, min_le_right _ _⟩ ha hc hac).2⟩
 
+/-- Convex strictly-preferred upper contour sets imply quasiconcavity on `ℝ_+^G`. -/
+theorem HasConvexPreferences.quasiconcaveOn {u : (G → ℝ) → ℝ}
+    (hconv : HasConvexPreferences u) :
+    QuasiconcaveOn ℝ {b : G → ℝ | ∀ g, 0 ≤ b g} u := by
+  intro c x hx y hy a b ha hb hab
+  refine ⟨fun g => add_nonneg (mul_nonneg ha (hx.1 g)) (mul_nonneg hb (hy.1 g)), ?_⟩
+  by_contra! hlt
+  let z := a • x + b • y
+  have hz_nn : ∀ g, 0 ≤ z g := fun g => add_nonneg (mul_nonneg ha (hx.1 g)) (mul_nonneg hb (hy.1 g))
+  have hx' : x ∈ {w : G → ℝ | (∀ g, 0 ≤ w g) ∧ u z < u w} :=
+    ⟨hx.1, lt_of_lt_of_le hlt hx.2⟩
+  have hy' : y ∈ {w : G → ℝ | (∀ g, 0 ≤ w g) ∧ u z < u w} :=
+    ⟨hy.1, lt_of_lt_of_le hlt hy.2⟩
+  exact lt_irrefl (u z) ((hconv hz_nn) hx' hy' ha hb hab).2
+
 theorem HasConvexPreferences.of_concaveOn {u : (G → ℝ) → ℝ}
     (hc : ConcaveOn ℝ {b : G → ℝ | ∀ g, 0 ≤ b g} u) :
     HasConvexPreferences u := by

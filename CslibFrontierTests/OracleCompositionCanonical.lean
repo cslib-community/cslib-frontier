@@ -37,7 +37,7 @@ assert_not_exists Turing.MultiTapePTM.Internal.Oracle.IsTidyOraclePPTOn
 noncomputable def retainedBit (word : List Bool) : WordOracleComp Unit (List Bool × Bool) :=
   (fun bit => (word, bit)) <$> ProbOracleComp.sample (ProbComp.uniform Bool)
 
-example : IsOraclePPTOn encBits (encPair encBits encBool) retainedBit :=
+example : IsOraclePPTOn encBits (encProd encBits encBool) retainedBit :=
   (isPPTOn_uniform_bool encBits).isOraclePPTOn.map_with
     (f := fun word bit => (word, bit)) ComputableInPolyTime.id'
 
@@ -67,10 +67,10 @@ example : ProbOracleComp.runWith echoCount (selectedRequest [true, false]) 0 =
 noncomputable def sampledStep (word : List Bool) (state : Bool) : WordOracleComp Unit Bool :=
   if word.headD false then ProbOracleComp.sample (ProbComp.uniform Bool) else pure state
 
-theorem sampledStep_isOraclePPTOn : IsOraclePPTOn (encPair encBits encBool) encBool
+theorem sampledStep_isOraclePPTOn : IsOraclePPTOn (encProd encBits encBool) encBool
     (fun pair => sampledStep pair.1 pair.2) :=
   IsOraclePPTOn.cond (by fun_prop)
-    (isPPTOn_uniform_bool (encPair encBits encBool)).isOraclePPTOn
+    (isPPTOn_uniform_bool (encProd encBits encBool)).isOraclePPTOn
     (ComputableInPolyTime.snd encBits encBool).isOraclePPTOn
 
 /-- Counted iteration keeps every state at the fixed one-bit encoding size. -/

@@ -48,6 +48,14 @@ variable {G : Graph} {D : ContinuousDrawing G}
       (sbtw (cuts.direction c) (cuts.direction b) (cuts.direction a) ↔
         b ∈ r.rotationInterval a c)
 
+/-- One choice of disk contacts determines at most one clockwise rotation. -/
+theorem ClockwiseOrder.rotate_eq {cuts : D.DiskCuts} {r s : RotationSystem G}
+    (hr : cuts.ClockwiseOrder r) (hs : cuts.ClockwiseOrder s) (d : G.Dart) :
+    r.rotate d = s.rotate d :=
+  r.rotate_eq_of_equiv_incident_intervals s (Equiv.refl _) d (fun _ => Iff.rfl)
+    fun e f hde hef hnde hnef hndf =>
+      (hr d e f hde hef hnde hnef hndf).symm.trans (hs d e f hde hef hnde hnef hndf)
+
 /-- A positive multiple of the disk contact vector has the same direction. -/
 theorem direction_eq_of_germ_eq (cuts : D.DiskCuts) {P : PolygonalDrawing G}
     (hg : ∀ d, P.germ d = (1 / 4 : ℝ) • (cuts.contact d - D.vertex d.vertex))

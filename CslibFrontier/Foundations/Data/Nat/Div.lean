@@ -29,6 +29,8 @@ and exact quotient identities for division by `m` with remainder strictly below 
 * `Nat.mul_add_div_of_lt`, `Nat.add_mul_div_of_lt`: dividing `k * m + i` or `i + k * m` by `m`
   when `i < m` yields `k`.
 * `Nat.mul_add_div_fin`: the same for `i : Fin m`.
+* `Nat.add_sub_one_div_eq_ite`: the ceiling `(a + b - 1) / b` is `a / b`, plus one when `b` does
+  not divide `a`.
 * `Nat.eq_of_add_mul_eq`: `a + b * W = a' + b' * W` with `a, a' < W` forces `a = a'` and `b = b'`.
 * `Nat.add_sub_mod_mod_eq_ite`: difference of remainders modulo `d`, in the form
   `(a + d - b % d) % d`.
@@ -80,6 +82,19 @@ theorem mul_add_div_of_lt (k : ℕ) {i m : ℕ} (hi : i < m) : (k * m + i) / m =
 /-- Dividing `i + k * m` by `m` when `i < m` yields `k`. -/
 theorem add_mul_div_of_lt (k : ℕ) {i m : ℕ} (hi : i < m) : (i + k * m) / m = k := by
   rw [Nat.add_mul_div_right _ _ (Nat.zero_lt_of_lt hi), Nat.div_eq_of_lt hi, Nat.zero_add]
+
+/-- Rounding `a / b` up adds one exactly when `b` does not divide `a`. -/
+theorem add_sub_one_div_eq_ite {a b : ℕ} (hb : 0 < b) :
+    (a + b - 1) / b = a / b + if 0 < a % b then 1 else 0 := by
+  have hd := Nat.div_add_mod a b
+  have hm := Nat.mod_lt a hb
+  have e : a + b - 1 = (a % b + b - 1) + b * (a / b) := by omega
+  rw [e, Nat.add_mul_div_left _ _ hb]
+  by_cases h : 0 < a % b
+  · have h1 : (a % b + b - 1) / b = 1 := Nat.div_eq_of_lt_le (by omega) (by omega)
+    simp only [h1, h, ↓reduceIte]; omega
+  · have h0 : (a % b + b - 1) / b = 0 := Nat.div_eq_of_lt (by omega)
+    simp only [h0, h, ↓reduceIte]; omega
 
 /-- Division with remainder by `W` is unique: `a + b * W = a' + b' * W` with `a, a' < W` forces
 `a = a'` and `b = b'`. -/

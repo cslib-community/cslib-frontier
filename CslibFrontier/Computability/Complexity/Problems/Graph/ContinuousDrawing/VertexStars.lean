@@ -139,6 +139,26 @@ private theorem endArc_mem_support {v : ℕ} (d : {d : G.Dart // d.vertex = v}) 
     endArc (D := D) d t ∈ D.support :=
   Or.inr (mem_iUnion.mpr ⟨d.val.1, endTime d.val.2 t, endTime_mem t.property _, rfl⟩)
 
+private theorem IsEmbedding.endArcs_disjoint_with_access (h : D.IsEmbedding)
+    {v : ℕ} (hv : v ∈ G.vertices) {a b : {d : G.Dart // d.vertex = v}} (hab : a ≠ b)
+    {x : ℂ} (p : Path (D.vertex v) x) (hp : ∀ t : unitInterval, t ≠ 0 → p t ∉ D.support) :
+    let ends : Fin 3 → ℂ := Fin.cases ((D.route a.val.1).extend (endTime a.val.2 1))
+      (Fin.cases x (fun _ => (D.route b.val.1).extend (endTime b.val.2 1)))
+    let paths : ∀ i, Path (D.vertex v) (ends i) :=
+      Fin.cases (endArc (D := D) a) (Fin.cases p (fun _ => endArc (D := D) b))
+    ∀ i j : Fin 3, i ≠ j → ∀ t u : unitInterval, t ≠ 0 → u ≠ 0 → paths i t ≠ paths j u := by
+  intro ends paths i j hij t u ht hu he
+  fin_cases i <;> fin_cases j
+  · exact hij rfl
+  · exact hp u hu (he ▸ endArc_mem_support a t)
+  · exact endArc_avoids_center h hv a ht (endArc_meet h a b hab t u he)
+  · exact hp t ht (he.symm ▸ endArc_mem_support a u)
+  · exact hij rfl
+  · exact hp t ht (he.symm ▸ endArc_mem_support b u)
+  · exact endArc_avoids_center h hv b ht (endArc_meet h b a hab.symm t u he)
+  · exact hp u hu (he ▸ endArc_mem_support b t)
+  · exact hij rfl
+
 private theorem radius_lt_of_closedBall_subset_ball {z : ℂ} {r ε : ℝ} (hε : 0 ≤ ε)
     (h : closedBall z r ⊆ ball z ε) : r < ε := by
   obtain ⟨w, hw⟩ := (NormedSpace.sphere_nonempty (E := ℂ) (x := z)).mpr hε
@@ -282,20 +302,8 @@ theorem IsEmbedding.exists_stable_access_contact_order (h : D.IsEmbedding)
     · exact endArc_avoids_center h ha da ht
     · exact fun he => hp t ht (he.symm ▸ hvertex)
     · exact endArc_avoids_center h ha db ht
-  have hdisj (i j : Fin 3) (hij : i ≠ j) (s t : unitInterval) (hs : s ≠ 0) (ht : t ≠ 0)
-      (he : q i s = q j t) : False := by
-    fin_cases i <;> fin_cases j
-    · exact hij rfl
-    · exact hp t ht (he ▸ endArc_mem_support da s)
-    · exact endArc_avoids_center h ha da hs
-        (endArc_meet h da db (fun h => hne (congrArg Subtype.val h)) s t he)
-    · exact hp s hs (he.symm ▸ endArc_mem_support da t)
-    · exact hij rfl
-    · exact hp s hs (he.symm ▸ endArc_mem_support db t)
-    · exact endArc_avoids_center h ha db hs
-        (endArc_meet h db da (fun h => hne (congrArg Subtype.val h.symm)) s t he)
-    · exact hp t ht (he ▸ endArc_mem_support db s)
-    · exact hij rfl
+  have hdab : da ≠ db := fun he => hne (congrArg Subtype.val he)
+  have hdisj := h.endArcs_disjoint_with_access ha hdab p hp
   obtain ⟨δ, hδ, hstable⟩ := exists_stable_path_contact_order q hneq hdisj
   have hdata (C : D.DiskCuts) (u : unitInterval) (hu : p u ∈ sphere (D.vertex v) (C.radius v))
       (hpost : ∀ w : unitInterval, u < w → C.radius v < dist (p w) (D.vertex v)) :
@@ -541,9 +549,67 @@ private theorem IsEmbedding.exists_first_endArc_contacts (h : D.IsEmbedding)
   choose τ hτ hcircle hbefore using hfirst
   exact ⟨τ, hτ, hcircle, hbefore⟩
 
+private theorem IsEmbedding.sbtw_access_iff_contacts (h : D.IsEmbedding)
+    {v : ℕ} (hv : v ∈ G.vertices) {r : ℝ} {cuts : D.DiskCuts} (hr : cuts.radius v < r)
+    {a b : {d : G.Dart // d.vertex = v}} (hab : a ≠ b)
+    {x : ℂ} (p : Path (D.vertex v) x) (hp : ∀ t : unitInterval, t ≠ 0 → p t ∉ D.support)
+    {ta tb sa sb s : unitInterval} (ha : sa < ta) (hb : sb < tb) (hs : s < 1)
+    (hca : endArc (D := D) a sa = cuts.contact a.val)
+    (hcb : endArc (D := D) b sb = cuts.contact b.val)
+    (hsa : dist (endArc (D := D) a sa) (D.vertex v) = cuts.radius v)
+    (hsb : dist (endArc (D := D) b sb) (D.vertex v) = cuts.radius v)
+    (hss : dist (p s) (D.vertex v) = cuts.radius v)
+    (hta : endArc (D := D) a ta ∈ sphere (D.vertex v) r)
+    (htb : endArc (D := D) b tb ∈ sphere (D.vertex v) r) (hx : x ∈ sphere (D.vertex v) r)
+    (hpostA : ∀ u : unitInterval, sa < u →
+      cuts.radius v < dist (endArc (D := D) a u) (D.vertex v))
+    (hpostB : ∀ u : unitInterval, sb < u →
+      cuts.radius v < dist (endArc (D := D) b u) (D.vertex v))
+    (hpostP : ∀ u : unitInterval, s < u → cuts.radius v < dist (p u) (D.vertex v))
+    (hpreA : ∀ u : unitInterval, u < ta → endArc (D := D) a u ∈ ball (D.vertex v) r)
+    (hpreB : ∀ u : unitInterval, u < tb → endArc (D := D) b u ∈ ball (D.vertex v) r)
+    (hpreP : ∀ u : unitInterval, u ≠ 1 → p u ∈ ball (D.vertex v) r) :
+    sbtw (cuts.direction a.val) ((p s - D.vertex v).arg : Real.Angle) (cuts.direction b.val) ↔
+      sbtw ((endArc (D := D) a ta - D.vertex v).arg : Real.Angle)
+        ((x - D.vertex v).arg : Real.Angle)
+        ((endArc (D := D) b tb - D.vertex v).arg : Real.Angle) := by
+  let ends : Fin 3 → ℂ := Fin.cases ((D.route a.val.1).extend (endTime a.val.2 1))
+    (Fin.cases x (fun _ => (D.route b.val.1).extend (endTime b.val.2 1)))
+  let paths : ∀ i, Path (D.vertex v) (ends i) :=
+    Fin.cases (endArc (D := D) a) (Fin.cases p (fun _ => endArc (D := D) b))
+  have hdisj := h.endArcs_disjoint_with_access hv hab p hp
+  let inner : Fin 3 → unitInterval := ![sa, s, sb]
+  let outer : Fin 3 → unitInterval := ![ta, 1, tb]
+  have ho := Cslib.Polygonal.sbtw_arg_last_contacts_iff_first_contacts paths
+    (cuts.radius_pos v hv) hr inner outer
+    (fun i => by fin_cases i; exacts [ha, hs, hb])
+    (fun i => by fin_cases i; exacts [hsa, hss, hsb])
+    (fun i => by
+      fin_cases i
+      · exact mem_sphere.mp hta
+      · change dist (p 1) (D.vertex v) = r
+        rw [p.target]
+        exact mem_sphere.mp hx
+      · exact mem_sphere.mp htb)
+    (fun i => by fin_cases i; exacts [hpostA, hpostP, hpostB])
+    (fun i u hu => by
+      fin_cases i
+      · exact mem_ball.mp (hpreA u hu)
+      · exact mem_ball.mp (hpreP u hu.ne)
+      · exact mem_ball.mp (hpreB u hu))
+    hdisj
+  change sbtw ((endArc (D := D) a sa - D.vertex v).arg : Real.Angle)
+    ((p s - D.vertex v).arg : Real.Angle) ((endArc (D := D) b sb - D.vertex v).arg : Real.Angle) ↔
+    sbtw ((endArc (D := D) a ta - D.vertex v).arg : Real.Angle)
+      ((p 1 - D.vertex v).arg : Real.Angle)
+      ((endArc (D := D) b tb - D.vertex v).arg : Real.Angle) at ho
+  simpa only [hca, hcb, Path.target, DiskCuts.direction, a.property, b.property] using ho
+
 /-- Small circles around an embedded vertex have a family of incident edge
 contacts. Every sufficiently small cut preserves those contacts and supplies
-disjoint initial paths whose portions in the cut disk lie on the radial segments. -/
+disjoint initial paths whose portions in the cut disk lie on the radial segments.
+An access ending at its first contact with the outer circle has the same angular
+order relative to the incident arms there and at its last contact with the cut. -/
 theorem IsEmbedding.exists_cut_paths_to_sphere (h : D.IsEmbedding)
     (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) {v : ℕ} (hv : v ∈ G.vertices) :
     ∃ R > (0 : ℝ), ∀ r ∈ Ioc 0 R,
@@ -553,13 +619,24 @@ theorem IsEmbedding.exists_cut_paths_to_sphere (h : D.IsEmbedding)
           if d.val.2 then (2 : ℝ) / 3 ≤ t.val else t.val ≤ (1 : ℝ) / 3) ∧
         Function.Injective x ∧
         ∃ δ > (0 : ℝ), δ < r ∧ ∀ cuts : D.DiskCuts, cuts.radius v < δ →
-          ∃ q : ∀ d, Path (D.vertex v) (x d),
+          (∃ q : ∀ d, Path (D.vertex v) (x d),
             (∀ d, Function.Injective (q d)) ∧
             (∀ d e, d ≠ e → ∀ t u, q d t = q e u → q d t = D.vertex v) ∧
             (∀ d, range (q d) ⊆ cuts.support) ∧
             (∀ d (t : unitInterval), t ≠ 1 → q d t ∈ ball (D.vertex v) r) ∧
             ∀ d, range (q d) ∩ closedBall (D.vertex v) (cuts.radius v) ⊆
-              cuts.radialSegment d.val := by
+              cuts.radialSegment d.val) ∧
+          ∀ {y : ℂ}, y ∈ sphere (D.vertex v) r → ∀ p : Path (D.vertex v) y,
+            (∀ t : unitInterval, t ≠ 0 → p t ∉ D.support) →
+            (∀ t : unitInterval, t ≠ 1 → p t ∈ ball (D.vertex v) r) →
+            ∃ s : unitInterval, p s ∈ sphere (D.vertex v) (cuts.radius v) ∧
+              (∀ u : unitInterval, s < u → cuts.radius v < dist (p u) (D.vertex v)) ∧
+              (∀ a : {d : G.Dart // d.vertex = v}, p s ≠ cuts.contact a.val) ∧
+              ∀ a b : {d : G.Dart // d.vertex = v}, a ≠ b →
+                (sbtw (cuts.direction a.val) ((p s - D.vertex v).arg : Real.Angle)
+                  (cuts.direction b.val) ↔
+                sbtw ((x a - D.vertex v).arg : Real.Angle) ((y - D.vertex v).arg : Real.Angle)
+                  ((x b - D.vertex v).arg : Real.Angle)) := by
   obtain ⟨R, hR, hcontact⟩ := h.exists_first_endArc_contacts hG hv
   refine ⟨R, hR, fun r hr => ?_⟩
   obtain ⟨τ, hτ, hcircle, hbefore⟩ := hcontact r hr
@@ -590,13 +667,28 @@ theorem IsEmbedding.exists_cut_paths_to_sphere (h : D.IsEmbedding)
     by_contra hne
     have hcenter := endArc_meet h d e hne _ _ he
     exact hr.1.ne (by simpa only [hcenter, dist_self] using mem_sphere.mp (hcircle d))
-  choose t _ hdist hafter hkeep hradial using fun d : DartAt => cuts.exists_endArc_last_contact hv d
+  choose t hct hdist hafter hkeep hradial using
+    fun d : DartAt => cuts.exists_endArc_last_contact hv d
   have hlt (d : DartAt) : t d < τ d := by
     by_contra! hle
     have hd := (hsmall.trans_le (min_le_left _ _)).trans ((hδm d).trans_le (hbound d _ hle))
     exact hd.ne' (hdist d)
-  exact cuts.exists_vertex_paths_of_last_le_first h hG hv (hsmall.trans hεr)
-    hlt hbefore hafter hkeep hradial
+  have hcut := hsmall.trans hεr
+  refine ⟨cuts.exists_vertex_paths_of_last_le_first h hG hv hcut
+    hlt hbefore hafter hkeep hradial, ?_⟩
+  intro y hy access hfree hinside
+  obtain ⟨s, hs, hsdist, hspost⟩ := access.exists_last_sphere_contact
+    (by simpa only [dist_self] using (cuts.radius_pos v hv).le)
+    (hcut.trans_eq (mem_sphere.mp hy).symm)
+  have hs₀ : s ≠ 0 := by
+    intro he
+    rw [he, access.source, dist_self] at hsdist
+    exact (cuts.radius_pos v hv).ne' hsdist.symm
+  exact ⟨s, mem_sphere.mpr hsdist, hspost,
+    fun a he => hfree s hs₀ (((hct a).trans he.symm) ▸ endArc_mem_support a (t a)),
+    fun a b hab => h.sbtw_access_iff_contacts hv hcut hab access hfree (hlt a) (hlt b) hs
+      (hct a) (hct b) (hdist a) (hdist b) hsdist (hcircle a) (hcircle b) hy
+      (hafter a) (hafter b) hspost (hbefore a) (hbefore b) hinside⟩
 
 private theorem IsEmbedding.edge_time_eq_of_extend_eq_interior (h : D.IsEmbedding)
     (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) {e f : Fin G.edges.length} {t s : ℝ}
