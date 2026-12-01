@@ -1116,7 +1116,7 @@ private theorem differenceGame_nonceToDUF_eq {K : ℕ → Type} [∀ n, Fintype 
   obtain ⟨⟨out, log⟩, tr⟩ := res
   cases hguess : nonceDifferenceGuess tr (toBitTriple (msgLen n) n out) with
   | none => simp [checkNonceDifference, hguess]
-  | some guess => simp [checkNonceDifference, hguess, List.ofFn_inj]
+  | some guess => simp [checkNonceDifference, hguess, UHF.DifferenceGuess.check, List.ofFn_inj]
 
 private theorem cwNonceAccept_imp_checkNonceSUF (msgLen : ℕ → ℕ)
     (hash : ℕ → List Bool → List Bool → List Bool)
