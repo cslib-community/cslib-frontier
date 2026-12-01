@@ -82,7 +82,7 @@ theorem mixed_two_one_theorems_four_one (i j : Fin 4) :
       (gradecastOutput ({3} : Finset (Fin 4)) 3 1
         mixedTwoOneSchedFourOne j).grade.val).natAbs ≤ 1 := by
   have h0 : gradecastOutput ({3} : Finset (Fin 4)) 3 1 mixedTwoOneSchedFourOne 0 = ⟨true, 2⟩ :=
-    mixed_two_one_four_one.1
+    mixed_two_one_four_one.left
   exact ⟨consistency (by decide : 3 * 1 < 4) (by decide : ({3} : Finset (Fin 4)).card ≤ 1)
     3 mixedTwoOneSchedFourOne h0 j,
     grade_gap_le_one (by decide : 3 * 1 < 4) (by decide : ({3} : Finset (Fin 4)).card ≤ 1)

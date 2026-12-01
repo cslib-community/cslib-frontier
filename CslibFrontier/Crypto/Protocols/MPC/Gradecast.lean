@@ -338,13 +338,13 @@ theorem validity {n t : ℕ} {Val : Type*} [DecidableEq Val] [Inhabited Val]
     intro s _
     have hcount : gradeTwoThreshold n t ≤ countSome (round2Inbox F dealer sched s) v := by
       refine le_trans hHcard (le_countSome_of_subset fun u hu => ?_)
-      have huh := (Finset.mem_sdiff.mp hu).2
+      have huh := (Finset.mem_sdiff.mp hu).right
       simp [round2Inbox, round1Inbox, huh, hd, hinit]
     exact (findMajority_eq_some_iff_of_subsingleton (pos_gradeTwoThreshold h3t)
       (fun u₁ u₂ hu₁ hu₂ => round3Inbox_gradeTwo_unique h3t _ hu₁ hu₂) v).mpr hcount
   have hr3Count : gradeTwoThreshold n t ≤ countSome (round3Inbox F dealer t sched i) v := by
     refine le_trans hHcard (le_countSome_of_subset fun s hs => ?_)
-    have hsh := (Finset.mem_sdiff.mp hs).2
+    have hsh := (Finset.mem_sdiff.mp hs).right
     simp only [round3Inbox, hsh, ↓reduceIte]
     exact hr3Vote s hsh
   have hmaj : findMajority (gradeTwoThreshold n t) (round3Inbox F dealer t sched i) = some v :=
@@ -431,7 +431,7 @@ theorem grade_gap_le_one {n t : ℕ} {Val : Type*} [DecidableEq Val] [Inhabited 
         ⟨(gradecastOutput F dealer t sched a).val, 2⟩ := by
       cases ho : gradecastOutput F dealer t sched a
       simp_all
-    exact (consistency h3t hF dealer sched heq b).2
+    exact (consistency h3t hF dealer sched heq b).right
   rcases hgi : (gradecastOutput F dealer t sched i).grade with ⟨gi, hgi_lt⟩
   rcases hgj : (gradecastOutput F dealer t sched j).grade with ⟨gj, hgj_lt⟩
   have htwo_ij : gi = 2 → 1 ≤ gj := by
@@ -460,7 +460,7 @@ theorem agreement_of_grade_two {n t : ℕ} {Val : Type*} [DecidableEq Val] [Inha
     (hi : gradecastOutput F dealer t sched i = ⟨v₁, 2⟩)
     (hj : gradecastOutput F dealer t sched j = ⟨v₂, 2⟩) :
     v₁ = v₂ := by
-  have hc := (consistency h3t hF dealer sched hi j).1
+  have hc := (consistency h3t hF dealer sched hi j).left
   rw [hj] at hc
   exact hc.symm
 
