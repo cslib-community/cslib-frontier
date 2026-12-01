@@ -186,24 +186,18 @@ private theorem iterate_augStep_spec (hB : ∀ u v, W u v ≤ B) (f : (Network.m
     exact (f.le_cap _ _).trans (hB _ _)
   obtain ⟨hres1, hst1⟩ := augStep_spec (c := c) (δ := δ) cur.isLt (parOf cur).isLt
     hparent hfB hδ
-  have haddr : ∀ a b a' b' : Fin n, flowAddr c a.val b.val = flowAddr c a'.val b'.val →
-      a = a' ∧ b = b' := fun a b a' b' h => by
-    dsimp only [c, flowAddr] at h
-    exact List.fin_mul_add_inj (by omega)
   refine ⟨hres1, fun x y => ?_⟩
   rw [hst1]
   dsimp only
   rw [hf_rev, hf_fwd]
-  by_cases hxy : (x, y) = (parOf cur, cur)
-  · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hxy
-    rw [ite_eq_left rfl, Function.update_self]
-  · rw [ite_eq_right hxy, Function.update_of_ne (fun h => hxy (Prod.ext (haddr _ _ _ _ h).1
-      (haddr _ _ _ _ h).2))]
-    by_cases hyx : (y, x) = (parOf cur, cur)
-    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hyx
-      rw [ite_eq_left rfl, Function.update_self]
-    · rw [ite_eq_right hyx, Function.update_of_ne (fun h => hyx (Prod.ext (haddr _ _ _ _ h).2
-        (haddr _ _ _ _ h).1))]
+  simp only [Function.update_apply, flowAddr, Nat.add_assoc, Nat.add_right_inj,
+    List.fin_mul_add_inj, Prod.mk.injEq, and_comm]
+  split_ifs with h h
+  · obtain ⟨rfl, rfl⟩ := h
+    rfl
+  · obtain ⟨rfl, rfl⟩ := h
+    rfl
+  · rfl
 
 end AugWalk
 

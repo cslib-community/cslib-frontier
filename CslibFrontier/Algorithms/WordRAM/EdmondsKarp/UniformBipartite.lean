@@ -648,10 +648,9 @@ private theorem bmBuild_spec {m r : ℕ} (G : Fin m × Fin r → Bool) {st : Mem
     refine ⟨fun a' ha' => ?_, fun x y => ?_⟩
     · exact (Function.update_of_ne (by omega) _ _).trans (hlo a' ha')
     · have hc : bmMatBase m r + x.val * bmNodes m r + y.val = bmMatBase m r + a * bmNodes m r + b ↔
-          x.val = a ∧ y.val = b :=
-        ⟨fun h => (List.fin_mul_add_inj (x₂ := ⟨a, ha⟩) (y₂ := ⟨b, hb⟩)
-          (by dsimp only; omega)).imp (congrArg Fin.val) (congrArg Fin.val),
-          fun ⟨h1, h2⟩ => by rw [h1, h2]⟩
+          x.val = a ∧ y.val = b := by
+        simpa only [Nat.add_assoc, Nat.add_right_inj, Fin.ext_iff] using
+          (List.fin_mul_add_inj (x₁ := x) (y₁ := y) (x₂ := ⟨a, ha⟩) (y₂ := ⟨b, hb⟩))
       simp only [Function.update_apply, hc, hmat]
       exact hF x.val y.val x.isLt y.isLt
   have h2 := iterate_invariant_of bmSrcStep (m, r)

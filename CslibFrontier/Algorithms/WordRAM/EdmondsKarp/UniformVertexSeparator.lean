@@ -561,10 +561,9 @@ private theorem sepBuild_spec {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel 
     refine (hInv _ _).2 ⟨fun a' ha' => (Function.update_of_ne (by omega) _ _).trans (hlo a' ha'),
       fun x y => ?_⟩
     have hc : sepMatBase n + x.val * sepNodes n + y.val = sepMatBase n + a * sepNodes n + b ↔
-        x.val = a ∧ y.val = b :=
-      ⟨fun h => (List.fin_mul_add_inj (x₂ := ⟨a, ha⟩) (y₂ := ⟨b, hb⟩)
-        (by dsimp only; omega)).imp (congrArg Fin.val) (congrArg Fin.val),
-        fun ⟨h1, h2⟩ => by rw [h1, h2]⟩
+        x.val = a ∧ y.val = b := by
+      simpa only [Nat.add_assoc, Nat.add_right_inj, Fin.ext_iff] using
+        (List.fin_mul_add_inj (x₁ := x) (y₁ := y) (x₂ := ⟨a, ha⟩) (y₂ := ⟨b, hb⟩))
     refine (Function.update_apply _ _ _ _).trans <| (if_congr hc rfl (hmat x y)).trans ?_
     by_cases h : x.val = a ∧ y.val = b
     · rw [ite_eq_left h, h.1, h.2, hv]

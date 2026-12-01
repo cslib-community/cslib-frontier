@@ -243,10 +243,10 @@ private theorem iterate_pushUnitStep_spec {n : ℕ} {G : SimpleGraph (Fin n)} [D
         have hf := f.le_cap (parOf cur) cur
         unfold Network.Flow.resCap at hrc
         omega
-      have haddr {x y x' y' : Fin M}
-          (h : flowBase n + x.val * M + y.val = flowBase n + x'.val * M + y'.val) :
-          x = x' ∧ y = y' :=
-        List.fin_mul_add_inj (by omega)
+      have haddr {a b u v : Fin M} :
+          flowBase n + a.val * M + b.val = flowBase n + u.val * M + v.val ↔ a = u ∧ b = v := by
+        simpa only [Nat.add_assoc, Nat.add_right_inj] using
+          (List.fin_mul_add_inj (x₁ := a) (y₁ := b) (x₂ := u) (y₂ := v))
       have hne_pc : parOf cur ≠ cur := fun h => by
         have := (hpar cur hpos hlt).1
         rw [h] at this
@@ -277,47 +277,27 @@ private theorem iterate_pushUnitStep_spec {n : ℕ} {G : SimpleGraph (Fin n)} [D
           have hmin1 : min 1 (f cur (parOf cur)) = 1 := min_eq_left hrev0
           change Function.update t.mem (flowBase n + cur.val * M + (parOf cur).val)
             (f cur (parOf cur) - 1) (flowBase n + x.val * M + y.val) = _
-          by_cases hxy : (x, y) = (parOf cur, cur)
-          · injection hxy with hx hy
-            rw [hx, hy]
-            simp only [↓reduceIte]
-            have hne_addr : flowBase n + (parOf cur).val * M + cur.val ≠
-                flowBase n + cur.val * M + (parOf cur).val :=
-              fun h => hne_pc (haddr h).1
-            rw [Function.update_of_ne hne_addr, hf_fwd, hmin1]
-            omega
-          · simp only [hxy, ↓reduceIte]
-            by_cases hyx : (y, x) = (parOf cur, cur)
-            · injection hyx with hy hx
-              rw [hy, hx]
-              simp only [↓reduceIte]
-              rw [Function.update_self, hmin1]
-            · simp only [hyx, ↓reduceIte]
-              have hne_addr : flowBase n + x.val * M + y.val ≠
-                  flowBase n + cur.val * M + (parOf cur).val :=
-                fun h => hyx (Prod.ext (haddr h).2 (haddr h).1)
-              exact Function.update_of_ne hne_addr _ _
+          simp only [Function.update_apply, haddr, Prod.mk.injEq, and_comm]
+          by_cases hxy : x = parOf cur ∧ y = cur
+          · obtain ⟨rfl, rfl⟩ := hxy
+            simp [hne_pc, hf_fwd, hmin1]
+          · by_cases hyx : x = cur ∧ y = parOf cur
+            · obtain ⟨rfl, rfl⟩ := hyx
+              simp [hxy, hmin1]
+            · simp [hxy, hyx, M]
         · have hrev_eq : f cur (parOf cur) = 0 := by omega
           rw [ite_eq_right hrev0, clientState_bind_read, hf_fwd, ite_eq_left (hf_lt_cap hrev0),
             clientState_bind_write]
           change Function.update t.mem (flowBase n + (parOf cur).val * M + cur.val)
             (f (parOf cur) cur + 1) (flowBase n + x.val * M + y.val) = _
-          by_cases hxy : (x, y) = (parOf cur, cur)
-          · injection hxy with hx hy
-            rw [hx, hy]
-            have hmin0 : min 1 (0 : ℕ) = 0 := min_eq_right (Nat.zero_le 1)
-            simp only [↓reduceIte, hrev_eq, hmin0, Nat.sub_zero]
-            rw [Function.update_self]
-          · simp only [hxy, ↓reduceIte]
-            have hne_addr : flowBase n + x.val * M + y.val ≠
-                flowBase n + (parOf cur).val * M + cur.val :=
-              fun h => hxy (Prod.ext (haddr h).1 (haddr h).2)
-            rw [Function.update_of_ne hne_addr]
-            by_cases hyx : (y, x) = (parOf cur, cur)
-            · injection hyx with hy hx
-              rw [hy, hx]
-              simp [hf_rev, hrev_eq]
-            · simp only [hyx, ↓reduceIte]; rfl
+          simp only [Function.update_apply, haddr, Prod.mk.injEq, and_comm]
+          by_cases hxy : x = parOf cur ∧ y = cur
+          · obtain ⟨rfl, rfl⟩ := hxy
+            simp [hrev_eq]
+          · by_cases hyx : x = cur ∧ y = parOf cur
+            · obtain ⟨rfl, rfl⟩ := hyx
+              simp [hxy, hf_rev, hrev_eq]
+            · simp [hxy, hyx, M]
     ) rem cur s hrem hcur hp_mem hf_sub
   exact ⟨fun a ha => hkeep a (Or.inl ha), hr⟩
 
