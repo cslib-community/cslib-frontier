@@ -291,11 +291,12 @@ private theorem shape_of_state (p : EstimatorParams) (hζ : 0 < p.ζ) (τ : RowT
     exact mem_filter.2 ⟨hy₁, hne σ x y (left_ne_zero_of_mul hy₂)⟩
   · simp only [hτ, ↓reduceIte]
     let score x := polynomialAuxCutoff4 HP.θ ((st σ x).row y 0) (rk σ x)
-    refine (Matrix.card_filter_lt_of_rankGate (s := score) HP.incomingCap_pos HP.τ₁_le_one
-      (fun r hr => HP.incomingCutoff_zero hr) (fun x _ hx => ?_) (fun hgate x _ => ?_)).le
+    refine (card_filter_lt_of_kthLargest (h := score) HP.incomingCap_pos one_pos
+      (fun x _ hx => ?_) (fun hrank x _ => ?_)).le
     · exact (aux_of_taskFn_ne_zero p hτ (hne σ x y (left_ne_zero_of_mul hx))).ge
-    · change columnGate (τ.frame.X (copyBase P HP)) HP.incomingCutoff HP.incomingCap
-        (fun σ x y => polynomialAuxCutoff4 HP.θ ((st σ x).row y 0) (rk σ x)) σ y = 0 at hgate
+    · have hgate : columnGate (τ.frame.X (copyBase P HP)) HP.incomingCutoff HP.incomingCap
+          (fun σ x y => polynomialAuxCutoff4 HP.θ ((st σ x).row y 0) (rk σ x)) σ y = 0 :=
+        HP.incomingCutoff_zero (HP.τ₁_le_one.trans hrank)
       dsimp only [rk] at hgate
       simp [hgate]
   · simp only [RowTask.maskedRow, hm, hy, not_false_eq_true, and_self, ↓reduceIte, zero_mul]
