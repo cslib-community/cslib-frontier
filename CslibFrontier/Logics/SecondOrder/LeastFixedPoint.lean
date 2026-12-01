@@ -13,27 +13,42 @@ public import Mathlib.Order.FixedPoints
 /-!
 # Second-order logic with least fixed points
 
-An inductive predicate in SO(LFP) can take both elements and relations as arguments.
-A fixed-point application binds one such predicate and a mixed tuple of arguments in
-its body. It tests membership of a specified tuple in the least fixed point of the body.
+SO(LFP) extends relational second-order logic by a least-fixed-point operator on mixed tuples.
+A fixed-point application binds a recursive predicate, whose arguments are a block of elements
+and a block of relations, and tests membership of a specified mixed tuple in the least fixed
+point of its body. It is the least-fixed-point counterpart of the transitive-closure operator of
+`CslibFrontier.Logics.SecondOrder.Basic` and shares its `MixedTuple` arguments. The syntax, with
+recursive predicates typed by the `Shape` of their arguments, is this library's formulation and
+is not transcribed from a source. Second-order quantification continues to range over ordinary
+relations on elements, as in plain SO [Immerman, Chapter 7][Immerman1999].
 
-The polarity check ensures that each inductive predicate occurs positively in its own
-body, including below nested fixed-point applications. Second-order quantification
-continues to range over ordinary relations on elements
-[Immerman1999].
+`BoundedFormula` is unchecked syntax. Its satisfaction relation interprets every fixed-point
+binder by the intersection of the pre-fixed sets of the body, which need not be a fixed point
+when the bound predicate occurs negatively. `BoundedFormula.Positive` checks that each bound
+predicate occurs only positively in its own body, also below nested binders and with the sign
+reversed in implication antecedents. Positivity is proved to imply monotonicity, and `Sentence`
+and `LFPDefinable` admit checked formulas only.
+
+This development defines satisfaction and finite-structure definability. Complexity capture is a
+separate result.
 
 ## Main definitions
 
 * `Cslib.Logic.SO.LFP.BoundedFormula`: formulas with typed recursive predicates.
-* `Cslib.Logic.SO.LFP.BoundedFormula.Positive`: syntactic polarity check.
+* `Cslib.Logic.SO.LFP.BoundedFormula.Positive`, `BoundedFormula.WellFormed`: the syntactic
+  polarity check.
 * `Cslib.Logic.SO.LFP.BoundedFormula.Realize`: satisfaction for the raw syntax.
-* `Cslib.Logic.SO.LFPDefinable`: definability by a checked SO(LFP) sentence.
+* `Cslib.Logic.SO.LFP.BoundedFormula.operator`: the monotone operator of a positive body.
+* `Cslib.Logic.SO.LFP.Sentence`, `Cslib.Logic.SO.LFPDefinable`: checked sentences and
+  definability of classes of finite structures.
 
 ## Main results
 
-* `Cslib.Logic.SO.LFP.BoundedFormula.Positive.realize_mono`: polarity implies monotonicity.
-* `Cslib.Logic.SO.LFP.BoundedFormula.realize_lfp`: a checked application uses Mathlib's least
-  fixed point.
+* `Cslib.Logic.SO.LFP.BoundedFormula.Positive.realize_mono`: satisfaction is monotone in the
+  predicates a formula uses positively and antitone in those it uses negatively.
+* `Cslib.Logic.SO.LFP.BoundedFormula.realize_lfp`: a positive fixed-point application is
+  membership in Mathlib's `OrderHom.lfp` of `operator`, so the fixed-point laws apply.
+* `Cslib.Logic.SO.LFPDefinable.of_so`: every SO-definable class is SO(LFP)-definable.
 -/
 
 public section
@@ -191,8 +206,8 @@ intersection of pre-fixed relations, which is the least fixed point for a monoto
       φ.Realize e free bound
   | _, _, _, .lfp (s := s) terms relations body, _, e, free, bound =>
     let F (S : Set (s.Value M)) : Set (s.Value M) := {x |
-      letI := ESO.varLanguage.structure x.2
-      body.Realize (e.cons S) free (Fin.append bound x.1)}
+      letI := ESO.varLanguage.structure x.relations
+      body.Realize (e.cons S) free (Fin.append bound x.elements)}
     MixedTuple.realize terms relations (Sum.elim free bound) ∈ sInf {S | F S ⊆ S}
 
 /-- Positive occurrences are monotone under the specified changes of interpretation. -/
@@ -229,35 +244,34 @@ theorem Positive.realize_mono {φ : BoundedFormula α Γ L n} {p : Polarities Γ
     exact ih hφ he free bound (h R)
   | lfp terms relations body ih =>
     intro inst free bound
-    rw [Realize, Realize]
+    change _ ∈ sInf _ → _ ∈ sInf _
     intro h S hS
     apply h S
     intro x hx
-    let _ := ESO.varLanguage.structure x.2
+    let _ := ESO.varLanguage.structure x.relations
     apply hS
-    exact ih hφ (he.cons Set.Subset.rfl) free (Fin.append bound x.1) hx
+    exact ih hφ (he.cons Set.Subset.rfl) free (Fin.append bound x.elements) hx
 
 /-- Interpret the body of a positive fixed-point binder as a monotone predicate transformer. -/
-@[expose] def operator {s : Shape}
+@[expose] def operator {s : Shape} {p : Polarities Γ}
     (body : BoundedFormula α (s :: Γ) (L.sum (ESO.varLanguage s.arity)) (n + s.elements))
-    (h : body.Positive (Polarities.bind (Polarities.unrestricted Γ) s))
+    (h : body.Positive (p.bind s))
     [L.Structure M] (e : Env Γ M) (free : α → M) (bound : Fin n → M) :
     Set (s.Value M) →o Set (s.Value M) where
   toFun S := {x |
-    letI := ESO.varLanguage.structure x.2
-    body.Realize (e.cons S) free (Fin.append bound x.1)}
+    letI := ESO.varLanguage.structure x.relations
+    body.Realize (e.cons S) free (Fin.append bound x.elements)}
   monotone' S S' hSS' x hx := by
-    let _ := ESO.varLanguage.structure x.2
-    have he : Env.Below (Polarities.unrestricted Γ) e e :=
-      Env.Below.refl (Polarities.unrestricted Γ) e
-    exact h.realize_mono (Env.Below.cons (p := Polarities.unrestricted Γ) he hSS') free
-      (Fin.append bound x.1) hx
+    let _ := ESO.varLanguage.structure x.relations
+    exact h.realize_mono (Env.Below.cons (Env.Below.refl p e) hSS') free
+      (Fin.append bound x.elements) hx
 
 /-- A positive fixed-point application realizes membership in Mathlib's least fixed point. -/
-theorem realize_lfp {s : Shape} {terms : Fin s.elements → L.Term (α ⊕ Fin n)}
+theorem realize_lfp {s : Shape} {p : Polarities Γ}
+    {terms : Fin s.elements → L.Term (α ⊕ Fin n)}
     {relations : ∀ i, L.Relations (s.arity i)}
     {body : BoundedFormula α (s :: Γ) (L.sum (ESO.varLanguage s.arity)) (n + s.elements)}
-    (h : body.Positive (Polarities.bind (Polarities.unrestricted Γ) s))
+    (h : body.Positive (p.bind s))
     [L.Structure M] (e : Env Γ M) (free : α → M) (bound : Fin n → M) :
     (lfp terms relations body).Realize e free bound ↔
       MixedTuple.realize terms relations (Sum.elim free bound) ∈

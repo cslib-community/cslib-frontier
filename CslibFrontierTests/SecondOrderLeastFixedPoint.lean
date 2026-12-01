@@ -77,4 +77,83 @@ example {L : Language} (r : L.Relations 1) :
   simp [recur, BoundedFormula.WellFormed, BoundedFormula.Positive, Polarities.bind,
     Polarities.flip]
 
+/-- A fixed point in the scope of an outer predicate of the same shape, applied to the same
+arguments as above. Its body applies the predicate `x` to the tuple bound by the inner binder:
+`Var.head` is the inner predicate and `Var.tail .head` the outer one. -/
+private def nested {L : Language} {n : ℕ} (r : L.Relations 1) (x : Var [shape, shape] shape) :
+    BoundedFormula Bool [shape] L n :=
+  .lfp (s := shape) (fun _ => .var (.inl true)) (fun _ => r)
+    (.atom x (fun _ => .var (.inr (Fin.last n))) (fun i => .inr ⟨i, rfl⟩))
+
+/-- Below the inner binder, `Var.tail .head` still denotes the outer predicate. The inner body is
+then constantly the outer relation, here the full one, which is the inner least fixed point. -/
+example {L : Language} [L.Structure Bool] (r : L.Relations 1) :
+    (nested (n := 0) r (.tail .head)).Realize
+      (Env.cons (Γ := []) (fun v => nomatch v) Set.univ) id Fin.elim0 :=
+  fun _ hS => hS trivial
+
+/-- `Var.head` denotes the inner predicate. With the same full outer relation the application
+fails, because the least solution of `Y(b, S) = Y(b, S)` is empty. -/
+example {L : Language} [L.Structure Bool] (r : L.Relations 1) :
+    ¬ (nested (n := 0) r .head).Realize
+      (Env.cons (Γ := []) (fun v => nomatch v) Set.univ) id Fin.elim0 :=
+  fun h => h ∅ fun _ hx => hx
+
+/-- The positivity check tells the two predicates apart in the same way. Under a negation, an
+inner body that applies the outer predicate makes it occur negatively in its own body. -/
+example {L : Language} (r : L.Relations 1) :
+    ¬ (BoundedFormula.lfp (s := shape) (fun _ => .var (.inl true)) (fun _ => r)
+      (.imp (nested (.inr ⟨⟨0, by decide⟩, rfl⟩) (.tail .head)) (.ofSO (.ofFirstOrder ⊥))) :
+      BoundedFormula Bool [] L 0).WellFormed := by
+  simp [nested, BoundedFormula.WellFormed, BoundedFormula.Positive, Polarities.bind,
+    Polarities.flip]
+
+/-- An inner body that applies its own predicate is accepted under the same negation: the inner
+predicate is positive in its own body and the outer predicate does not occur. -/
+example {L : Language} (r : L.Relations 1) :
+    (BoundedFormula.lfp (s := shape) (fun _ => .var (.inl true)) (fun _ => r)
+      (.imp (nested (.inr ⟨⟨0, by decide⟩, rfl⟩) .head) (.ofSO (.ofFirstOrder ⊥))) :
+      BoundedFormula Bool [] L 0).WellFormed := by
+  simp [nested, BoundedFormula.WellFormed, BoundedFormula.Positive, Polarities.bind]
+
+/-- An outer fixed point that seeds `(false, R)` and derives `(true, R)` by evaluating an inner
+fixed point whose body applies `x` to its bound tuple: `Var.tail .head` reads the outer predicate
+and `Var.head` reads the inner one. -/
+private def nestedLfp {L : Language} (r : L.Relations 1) (x : Var [shape, shape] shape) :
+    BoundedFormula Bool [] L 0 :=
+  let isFalse : BoundedFormula Bool [shape] (L.sum (ESO.varLanguage shape.arity)) 1 :=
+    .ofSO (.ofFirstOrder (.var (.inr 0) =' .var (.inl false)))
+  let inner : BoundedFormula Bool [shape] (L.sum (ESO.varLanguage shape.arity)) 1 :=
+    .lfp (s := shape) (fun _ => .var (.inl false)) (fun i => .inr ⟨i, rfl⟩)
+      (.atom x (fun _ => .var (.inr 1)) (fun i => .inr ⟨i, rfl⟩))
+  .lfp (s := shape) (fun _ => .var (.inl true)) (fun _ => r)
+    (.imp (.imp isFalse (.ofSO (.ofFirstOrder ⊥))) inner)
+
+/-- In `nestedLfp`, reading the outer predicate (`Var.tail .head`) inside the inner fixed point
+propagates the seeded `(false, r)` tuple to `(true, r)`. -/
+example {L : Language} [L.Structure Bool] (r : L.Relations 1) :
+    (nestedLfp r (.tail .head)).WellFormed ∧
+      (nestedLfp r (.tail .head)).Realize (fun v => nomatch v) id Fin.elim0 := by
+  refine ⟨by simp [nestedLfp, BoundedFormula.WellFormed, BoundedFormula.Positive,
+    Polarities.bind], ?_⟩
+  intro S hS
+  have hfalse :
+      SO.MixedTuple.realize (fun _ => .var (.inl false)) (fun _ => r)
+        (Sum.elim id Fin.elim0) ∈ S :=
+    hS fun h => (h rfl).elim
+  exact hS fun _ T hT => hT hfalse
+
+/-- Reading the inner predicate (`Var.head`) instead leaves the inner least fixed point empty, so
+only tuples with element `false` enter the outer least fixed point and `(true, r)` fails. -/
+example {L : Language} [L.Structure Bool] (r : L.Relations 1) :
+    (nestedLfp r .head).WellFormed ∧
+      ¬ (nestedLfp r .head).Realize (fun v => nomatch v) id Fin.elim0 := by
+  refine ⟨by simp [nestedLfp, BoundedFormula.WellFormed, BoundedFormula.Positive,
+    Polarities.bind], ?_⟩
+  intro h
+  have hmem := h {x : shape.Value Bool | x.elements ⟨0, by decide⟩ = false} fun x hx => by
+    by_contra hne
+    exact hx hne ∅ fun _ hy => hy
+  exact Bool.noConfusion hmem
+
 end CslibFrontierTests.SecondOrderLeastFixedPoint
