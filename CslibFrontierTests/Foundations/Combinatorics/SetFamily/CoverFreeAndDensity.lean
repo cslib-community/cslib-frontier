@@ -64,16 +64,13 @@ private def bit100 : BitString 3 := ![true, false, false]
 private def bit010 : BitString 3 := ![false, true, false]
 private def bit111 : BitString 3 := ![true, true, true]
 
--- Computable one-step and iterated shadow checks on `BitString 3`.
+-- Computable one-step shadow checks on `BitString 3`.
 example : lowerShadow 3 2 {bit110} = {bit100, bit010} := by decide
 example : upperShadow 3 2 {bit110} = {bit111} := by decide
-example : iterUpperShadow 3 0 2 {fun _ ↦ false} = BitString.weightLayer 3 2 := by decide
-example : iterLowerShadow 3 3 2 {bit111} = BitString.weightLayer 3 1 := by decide
 
--- Model boundary: elements outside `BitString.weightLayer n k` (and layers `k > n`) yield `∅`.
+-- Model boundary: elements outside `BitString.weightLayer n k` yield `∅`.
 example : upperShadow 3 1 {fun _ ↦ false} = ∅ := by decide
 example : lowerShadow 3 1 {bit111} = ∅ := by decide
-example : iterLowerShadow 3 4 1 {bit111} = ∅ := by decide
 
 -- Concrete `sliceMeasure` evaluation via ordinary-import equation `sliceMeasure_eq`.
 private def pairInSlice2 : Finset (BitString 4) :=

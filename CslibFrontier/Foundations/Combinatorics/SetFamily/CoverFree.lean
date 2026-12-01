@@ -24,25 +24,23 @@ import Mathlib.Tactic.Positivity
 /-!
 # Cover-Free Set Families and Ground-Set Lower Bounds
 
-Defines `r`-cover-free families of subsets of a finite ground set and proves a non-asymptotic,
-explicit-constant form of the D'yachkov–Rykov / Ruszinkó–Füredi ground-set lower bound
-[DyachkovRykov1982; Ruszinko1994; Furedi1996]: every `r`-cover-free family `F ⊆ 2^S` with `r ≥ 2`
-and `|F| ≥ r ^ 2` satisfies `|S| ≥ (1 / 64) * r ^ 2 * log₂ |F| / log₂ r`.
+Defines `r`-cover-free families of subsets of a finite ground set and proves a library-original
+non-asymptotic, explicit-constant ground-set lower bound: every `r`-cover-free family `F ⊆ 2^S`
+with `r ≥ 2` and `|F| ≥ r ^ 2` satisfies `|S| ≥ (1 / 64) * r ^ 2 * log₂ |F| / log₂ r`
+(equivalently `log₂ |F| / |S| ≤ 64 log₂ r / r ^ 2`), proved by randomized peeling together with
+private-subset counting.
 
-In the classical literature, D'yachkov and Rykov [DyachkovRykov1982] established the asymptotic
-rate bound `log₂ |F| / |S| ≤ (2 + o(1)) log₂ r / r ^ 2` as `|S| → ∞` (quoted in [Ruszinko1994],
-§2, eq. (2), p. 304, with an absolute constant `c₃`). Ruszinkó [Ruszinko1994] (§3, Theorem 3.1,
-eq. (6), pp. 307–308; verified against the REAL MTA published PDF) gave a purely combinatorial
-proof via set-compression peeling (§3, Lemma 3.3, p. 307) yielding
-`log₂ T(r, n) / n ≤ 8 log₂ r / r ^ 2` for sufficiently large `n`. Füredi [Furedi1996] subsequently
-gave a short elementary proof improving the rate to `log₂ |F| / |S| ≤ (4 log₂ r + O(1)) / r ^ 2`.
-Primary texts for [DyachkovRykov1982] and [Furedi1996] were not directly inspected.
-
-The theorem `coverFree_groundSet_lower` here states a non-asymptotic, explicit-constant (`1 / 64`,
-equivalently `log₂ |F| / |S| ≤ 64 log₂ r / r ^ 2`) lower bound valid for all finite `S`, `2 ≤ r`,
-and `r ^ 2 ≤ |F|`, using randomized peeling together with private-subset counting. Its leading
-constant `1 / 64` is weaker than Ruszinkó's `1 / 8`, Füredi's `1 / 4`, and D'yachkov–Rykov's
-`1 / 2`.
+For comparison with the classical literature, [Ruszinko1994] (§2, p. 303; §2, eq. (2), p. 304)
+recalls D'yachkov and Rykov's bound [DyachkovRykov1982] in the form
+`log T(r, n) / n ≤ c₃ · log r / r ^ 2` for some absolute constant `c₃` and any `n`, and gives an
+elementary combinatorial proof via set-compression peeling (§3, Lemma 3.3, p. 307) establishing
+Theorem 3.1, eq. (6), p. 307 (proof pp. 307–308; with "for `n` sufficiently large" in Abstract,
+p. 302 and §2, p. 303): `log₂ T(r, n) / n ≤ 8 log₂ r / r ^ 2`. Subsequent elementary improvements
+were given by Füredi [Furedi1996]. The theorem `coverFree_groundSet_lower` here is not a
+formalization of [Ruszinko1994] Theorem 3.1: its leading constant `1 / 64` (rate
+`64 log₂ r / r ^ 2`) is `8×` weaker than Ruszinkó's `8 log₂ r / r ^ 2`, and it holds in the
+non-asymptotic regime `r ^ 2 ≤ |F|` over arbitrary finite `S` rather than for fixed `r` and
+sufficiently large `|S|`.
 
 We also show in `coverFree_boundary_counterexample` that weakening `|F| ≥ r ^ 2` to `|F| ≥ r + 1`
 causes every bound of the form `|S| ≥ c * r ^ 2 * log₂ |F| / log₂ r` (`c > 0`) to fail for large
@@ -57,8 +55,9 @@ causes every bound of the form `|S| ≥ c * r ^ 2 * log₂ |F| / log₂ r` (`c >
 
 * `Cslib.Combinatorics.SetFamily.IsRCoverFree.not_subset_biUnion_of_card_le`: in an
   `r`-cover-free family, no member is contained in the union of *at most* `r` other members.
-* `Cslib.Combinatorics.SetFamily.coverFree_groundSet_lower`: explicit-constant ground-set lower
-  bound `(1 / 64) * r ^ 2 * log₂ |F| / log₂ r ≤ |S|` for `2 ≤ r` and `r ^ 2 ≤ |F|`.
+* `Cslib.Combinatorics.SetFamily.coverFree_groundSet_lower`: library-original non-asymptotic
+  explicit-constant ground-set lower bound `(1 / 64) * r ^ 2 * log₂ |F| / log₂ r ≤ |S|` for
+  `2 ≤ r` and `r ^ 2 ≤ |F|`.
 * `Cslib.Combinatorics.SetFamily.coverFree_boundary_counterexample`: separation showing that
   `|F| ≥ r + 1` does not suffice for any positive constant `c`.
 
@@ -78,7 +77,10 @@ open Finset Real
 section CoverFree
 
 /-- A family `F ⊆ 2^S` of at least `r + 1` subsets is `r`-cover-free if no set `A ∈ F` is
-contained in the union of any `r` other distinct sets of `F`. -/
+contained in the union of any `r` other distinct sets of `F`.
+
+The cardinality lower bound `r + 1 ≤ F.card` is an added non-degeneracy guard not present in
+[Ruszinko1994] (§2, p. 303), ensuring that `r`-element subfamilies of `F.erase A` exist. -/
 @[expose] def IsRCoverFree {S : Type*} [DecidableEq S] (r : ℕ) (F : Finset (Finset S)) : Prop :=
   r + 1 ≤ F.card ∧ ∀ A ∈ F, ∀ G ⊆ F.erase A, G.card = r → ¬ (A ⊆ G.biUnion id)
 
@@ -181,7 +183,7 @@ private theorem mul_log_exp_div_mono {m x y : ℝ} (hx : 0 < x) (hxy : x ≤ y) 
       linarith [Real.log_le_log ht0 htm])
   exact hmono ⟨le_rfl, hxy⟩ ⟨hxy, le_rfl⟩ hxy
 
-/-- Private-subset lemma (cf. [Furedi1996]): in an `r`-cover-free family `F`, every `A ∈ F` with
+/-- Private-subset lemma: in an `r`-cover-free family `F`, every `A ∈ F` with
 `A.card ≤ r * d` contains a subset `P ⊆ A` of size `≤ d` contained in no other member of `F`. -/
 private theorem exists_private_subset_of_card_le {S : Type*} [DecidableEq S]
     {r d : ℕ} {F : Finset (Finset S)} (hcf : IsRCoverFree r F)
@@ -463,10 +465,13 @@ private theorem exists_peeled_coverFree_subfamily {S : Type*} [Fintype S] [Decid
   obtain ⟨A, hAF₂, rfl⟩ := Finset.mem_image.mp hA'
   exact (Finset.mem_filter.mp hAF₂).2
 
-/-- Explicit-constant ground-set lower bound for `r`-cover-free families (non-asymptotic
-explicit-constant form of [Ruszinko1994], §3, Theorem 3.1, eq. (6), pp. 307–308; cf. also
-[DyachkovRykov1982; Furedi1996]): every `r`-cover-free family `F ⊆ 2^S` with `r ≥ 2` and
-`|F| ≥ r ^ 2` satisfies `|S| ≥ (1 / 64) * r ^ 2 * log₂ |F| / log₂ r`. -/
+/-- Library-original non-asymptotic explicit-constant ground-set lower bound for `r`-cover-free
+families: every `r`-cover-free family `F ⊆ 2^S` with `r ≥ 2` and `|F| ≥ r ^ 2` satisfies
+`|S| ≥ (1 / 64) * r ^ 2 * log₂ |F| / log₂ r` (equivalently `log₂ |F| / |S| ≤ 64 log₂ r / r ^ 2`).
+
+This is not a formalization of [Ruszinko1994] Theorem 3.1, eq. (6), p. 307 (proof pp. 307–308;
+"for `n` sufficiently large" in Abstract, p. 302 and §2, p. 303), which proves the tighter
+asymptotic rate `log₂ T(r, n) / n ≤ 8 log₂ r / r ^ 2`. -/
 theorem coverFree_groundSet_lower {S : Type*} [Fintype S] [DecidableEq S] {r : ℕ} (hr : 2 ≤ r)
     {F : Finset (Finset S)} (hN : r ^ 2 ≤ F.card) (hcf : IsRCoverFree r F) :
     (1 / 64 : ℝ) * (r : ℝ) ^ 2 * Real.logb 2 (F.card : ℝ) / Real.logb 2 (r : ℝ) ≤
@@ -504,7 +509,7 @@ theorem coverFree_groundSet_lower {S : Type*} [Fintype S] [DecidableEq S] {r : �
   have hq8 : 8 ≤ q := by omega
   have hrq8 : 8 ≤ r - q := by omega
   obtain ⟨F'', hF''_card, hF''_cf, hF''_smallR⟩ := exists_peeled_coverFree_subfamily hr17 hN hcf
-  -- Apply Füredi's lemma to `F''` with `d = Nat.ceil (2 * m / (q * (r - q)))`.
+  -- Apply the private-subset lemma to `F''` with `d = Nat.ceil (2 * m / (q * (r - q)))`.
   set d := Nat.ceil ((2 * (m : ℝ)) / ((q : ℝ) * ((r - q : ℕ) : ℝ)))
   have hd_pos : 1 ≤ d := Nat.one_le_iff_ne_zero.mpr (by
     intro hd0
@@ -529,11 +534,10 @@ theorem coverFree_groundSet_lower {S : Type*} [Fintype S] [DecidableEq S] {r : �
       if h : A' ∈ F'' then
         (exists_private_subset_of_card_le hF''_cf h (hF''_small A' h)).choose
       else ∅
-    have hpriv_sub : ∀ A' ∈ F'', priv A' ∈ Finset.univ.powerset.filter (·.card ≤ d) := by
+    have hpriv_sub : ∀ A' ∈ F'', priv A' ∈ Finset.univ.filter (fun P : Finset S ↦ P.card ≤ d) := by
       intro A' hA'
-      simp only [priv, hA', ↓reduceDIte, Finset.mem_filter, Finset.mem_powerset]
-      exact ⟨Finset.subset_univ _,
-        (exists_private_subset_of_card_le hF''_cf hA' (hF''_small A' hA')).choose_spec.2.1⟩
+      simp only [priv, hA', ↓reduceDIte, Finset.mem_filter, Finset.mem_univ, true_and]
+      exact (exists_private_subset_of_card_le hF''_cf hA' (hF''_small A' hA')).choose_spec.2.1
     have hpriv_inj : Set.InjOn priv (F'' : Set (Finset S)) := by
       intro A₁ hA₁ A₂ hA₂ hEq
       by_contra hne
@@ -546,10 +550,7 @@ theorem coverFree_groundSet_lower {S : Type*} [Fintype S] [DecidableEq S] {r : �
       simp only [priv, hA₁', hA₂', ↓reduceDIte] at hEq
       exact hspec₁.2.2 A₂ hA₂ (Ne.symm hne) (hEq ▸ hspec₂.1)
     have hle := Finset.card_le_card_of_injOn priv hpriv_sub hpriv_inj
-    have hsum_eq : (Finset.univ.powerset.filter (fun P : Finset S ↦ P.card ≤ d)).card =
-        ∑ i ∈ Finset.range (d + 1), m.choose i := by
-      simpa [m] using Finset.card_filter_powerset_card_le_eq_sum_choose (Finset.univ : Finset S) d
-    exact hle.trans_eq hsum_eq
+    exact hle.trans_eq (Finset.card_filter_card_le_eq_sum_choose (α := S) d)
   -- Check `r ^ 2 ≤ 9 * m` (else `d = 1` gives `N / 4 ≤ m + 1`, contradicting `N ≥ r ^ 2`).
   have hqr_ge : (r : ℝ) ^ 2 / 4 ≤ (q : ℝ) * ((r - q : ℕ) : ℝ) + 1 := by
     have hq2 : 2 * q = r ∨ 2 * q + 1 = r := by omega

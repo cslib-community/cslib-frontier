@@ -14,46 +14,44 @@ import CslibFrontier.Foundations.Combinatorics.SetFamily.KruskalKatonaDensity
 -/
 
 register_result "cover-free-ground-set-lower" where
-  title := "Explicit-constant ground-set lower bound for r-cover-free set families"
+  title := "Non-asymptotic explicit-constant ground-set lower bound for r-cover-free set families"
   topic := "combinatorics"
-  sources := [
-    { paper := Ruszinko1994, theorem := "Theorem 3.1",
-      locator := "Section 3, eq. (6), pp. 307–308 (REAL MTA published PDF)" }
-  ]
+  original := true
+  sources := []
   theorems := [Cslib.Combinatorics.SetFamily.coverFree_groundSet_lower]
-  scope := "For any finite ground set S, r ≥ 2, and r-cover-free family F ⊆ 2^S with |F| ≥ r ^ 2, \
-    proves the non-asymptotic bound (1 / 64) * r ^ 2 * log₂ |F| / log₂ r ≤ |S| (equivalently \
-    log₂ |F| / |S| ≤ 64 log₂ r / r ^ 2). The leading constant 1 / 64 is weaker than Ruszinkó's \
-    asymptotic 1 / 8 (rate 8 log₂ r / r ^ 2, Theorem 3.1), Füredi's 1 / 4 (Furedi1996, primary \
-    text not inspected), and D'yachkov–Rykov's 1 / 2 (DyachkovRykov1982, primary text not \
-    inspected). The companion theorem coverFree_boundary_counterexample witnesses that r + 1 ≤ |F| \
-    does not suffice for any positive constant c."
+  scope := "Library-original non-asymptotic explicit-constant bound: for any finite ground set S, \
+    r ≥ 2, and r-cover-free family F ⊆ 2^S with |F| ≥ r ^ 2 (where IsRCoverFree includes the added \
+    non-degeneracy guard r + 1 ≤ |F| not present in Ruszinko1994 §2 p. 303), proves \
+    (1 / 64) * r ^ 2 * log₂ |F| / log₂ r ≤ |S| (equivalently log₂ |F| / |S| ≤ 64 log₂ r / r ^ 2). \
+    This is not a formalization of Ruszinkó's asymptotic benchmark (Ruszinko1994, §3, Theorem 3.1, \
+    eq. (6), p. 307; proof pp. 307–308; 'for n sufficiently large' in Abstract p. 302 and §2 \
+    p. 303), which proves the 8× tighter asymptotic rate log₂ T(r, n) / n ≤ 8 log₂ r / r ^ 2 for \
+    fixed r and large n. The companion theorem coverFree_boundary_counterexample witnesses that \
+    r + 1 ≤ |F| does not suffice for any positive constant c."
 
 register_result "kruskal-katona-density" where
-  title := "Real-exponent slice-density Kruskal–Katona inequalities and iterated shadow bounds"
+  title := "Real-exponent and additive-logarithmic slice-density Kruskal–Katona inequalities"
   topic := "combinatorics"
   sources := [
     { paper := ODonnellWimmer2013, theorem := "Kruskal-Katona Corollary",
-      locator := "CMU preprint (2009-08-15), §1.2, p. 3 and footnote 5" },
-    { paper := Katona1968, theorem := "Theorem 1",
-      locator := "§2, p. 189 (REAL MTA published PDF)" }
+      locator := "CMU preprint (2009-08-15), §1.2, p. 3 and footnote 5" }
   ]
   theorems := [
     Cslib.Combinatorics.SetFamily.kruskalKatona_lower_sharp,
     Cslib.Combinatorics.SetFamily.kruskalKatona_upper_sharp,
-    Cslib.Combinatorics.SetFamily.kruskalKatona_lower,
-    Cslib.Combinatorics.SetFamily.kruskalKatona_upper,
-    Cslib.Combinatorics.SetFamily.kruskalKatona_iterUpper,
-    Cslib.Combinatorics.SetFamily.kruskalKatona_iterLower
+    Cslib.Combinatorics.SetFamily.kruskalKatona_upper_add_log
   ]
   scope := "On Cslib.BitString n with layer measure μ_k(A) = |A ∩ weightLayer n k| / C(n, k), \
-    kruskalKatona_lower_sharp (2 ≤ k ≤ n) and kruskalKatona_upper_sharp (k + 2 ≤ n) prove the \
-    real-exponent slice-density bounds μ_k(A)^(1 - 1/k) ≤ μ_{k - 1}(∂^d A) and \
-    μ_k(A)^(1 - 1/(n - k)) ≤ μ_{k + 1}(∂^u A) stated in ODonnellWimmer2013 (credited there to \
-    Bollobás–Thomason 1987). These are strictly weaker real-exponent consequences of the exact \
-    cascade Kruskal–Katona theorem (Katona1968 §2 Theorem 1; Kruskal1963; exact form already in \
-    Mathlib as Finset.kruskal_katona). The uniform-exponent bounds kruskalKatona_lower / \
-    kruskalKatona_upper relax the exponent to 1 - 1/n for 2 ≤ n, and kruskalKatona_iterUpper / \
-    kruskalKatona_iterLower iterate them to (1 - 1/n)^t (relaxed from telescoping (k - t)/k and \
-    (n - k - t)/(n - k)). All operations restrict A to weightLayer n k, so every bound holds for \
-    arbitrary A : Finset (BitString n)."
+    formalizes ODonnellWimmer2013's displayed Kruskal-Katona Corollary (§1.2, p. 3, credited there \
+    to Bollobás–Thomason 1987) and dual footnote 5: kruskalKatona_upper_sharp (k + 2 ≤ n) proves \
+    μ_k(A)^(1 - 1/(n - k)) ≤ μ_{k + 1}(∂^u A), kruskalKatona_upper_add_log (k < n) proves the \
+    additive-logarithmic upper-shadow bound \
+    μ_k(A) + μ_k(A) * ln(1 / μ_k(A)) / (n - k) ≤ μ_{k + 1}(∂^u A) (combining the second \
+    inequality μ + μ ln(1 / μ) / (n - k) ≤ μ^(1 - 1/(n - k)) with kruskalKatona_upper_sharp, \
+    and also covering k = n - 1), and kruskalKatona_lower_sharp (2 ≤ k ≤ n) proves \
+    μ_k(A)^(1 - 1/k) ≤ μ_{k - 1}(∂^d A). The hypotheses 2 ≤ k and k + 2 ≤ n on the two \
+    real-exponent theorems exclude the source's exponent-0 endpoints k = 1 and k = n - 1 (needed \
+    in Lean for A = ∅ since 0 ^ 0 = 1). These are strictly weaker real-exponent consequences of \
+    the exact cascade Kruskal–Katona theorem (Katona1968 §2 Theorem 1, p. 189; Kruskal1963; exact \
+    form already in Mathlib as Finset.kruskal_katona). All operations restrict A to weightLayer \
+    n k, so every bound holds for arbitrary A : Finset (BitString n)."
