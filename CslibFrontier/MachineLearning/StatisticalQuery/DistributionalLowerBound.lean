@@ -42,9 +42,8 @@ family $\mathcal{D}$.
 ## Main results
 
 * `Cslib.MachineLearning.StatisticalQuery.discNorm_eq_top_iff`,
-  `discNorm_le_ofReal_iff`, `le_statDim_of_hasStatDimAtLeast`,
-  `hasStatDimAtLeast_of_le_statDim`: characterization of discrimination norm and statistical
-  dimension.
+  `le_statDim_of_hasStatDimAtLeast`, `hasStatDimAtLeast_of_le_statDim`: characterization of
+  discrimination norm and statistical dimension.
 * `Cslib.MachineLearning.StatisticalQuery.mvstat_query_lower_bound_of_statDim`:
   any randomized $q$-query `MVSTAT(1 / (12 κ² L), L)` algorithm distinguishing $D$ from
   $\mathcal{D}$ with probability at least $2/3$ satisfies $q \ge d / (3 L)$.

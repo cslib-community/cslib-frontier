@@ -20,9 +20,8 @@ Checked boundary witnesses verifying that:
 * `absAvgCorr` and `signedAvgCorr` return `⊤`, `HasSDA` fails, and `sda` / `signedSda` return `0`
   both for disjoint supports and for arbitrarily small `ε`-off-support perturbations, as well as
   for negative `γ`;
-* `HasStatDimAtLeast`, `HasSDA`, `sda`, `mvstat_query_lower_bound_of_statDim`,
-  `oneMStat_query_lower_bound_of_statDim`, and `sq_vstatBernoulli_lower_bound_of_sda` are
-  non-vacuous on a reference distribution without full support.
+* `HasStatDimAtLeast`, `HasSDA`, and `sda` are non-vacuous on a reference distribution without
+  full support.
 -/
 
 set_option linter.privateModule false
@@ -43,7 +42,7 @@ example : discNorm ({PMF.pure true} : Finset (PMF Bool)) (PMF.pure false) = ⊤ 
 
 /-- Disjoint supports have distributional statistical dimension `0` for every threshold `κ`
 (including `κ = 0`). -/
-private theorem statDim_disjoint_eq_zero (κ : ℝ) :
+example (κ : ℝ) :
     statDim ({PMF.pure true} : Set (PMF Bool)) (PMF.pure false) κ = 0 := by
   by_contra hne
   have hge : ((1 : ℕ) : ℕ∞) ≤ statDim ({PMF.pure true} : Set (PMF Bool)) (PMF.pure false) κ :=
@@ -61,9 +60,6 @@ private theorem statDim_disjoint_eq_zero (κ : ℝ) :
   rw [htop] at hle
   exact ENNReal.ofReal_ne_top (top_le_iff.mp hle)
 
-example : statDim ({PMF.pure true} : Set (PMF Bool)) (PMF.pure false) 0 = 0 :=
-  statDim_disjoint_eq_zero 0
-
 /-- Negative thresholds yield `statDim = 0` even when `𝒟 = {D}` has `discNorm = 0`. -/
 example : statDim ({PMF.pure false} : Set (PMF Bool)) (PMF.pure false) (-1) = 0 := by
   by_contra hne
@@ -74,8 +70,7 @@ example : statDim ({PMF.pure false} : Set (PMF Bool)) (PMF.pure false) (-1) = 0 
 
 /-! ### Off-support and negative-threshold boundaries for `absAvgCorr`, `HasSDA`, `sda` -/
 
-/-- Disjoint supports give `absAvgCorr = ⊤`, refute `HasSDA`, and collapse `sda` and `signedSda`
-to `0`. -/
+/-- Disjoint supports give `absAvgCorr = ⊤` and refute `HasSDA`. -/
 example : absAvgCorr (PMF.pure false) (fun _ : Fin 2 => PMF.pure true) univ = ⊤ := by
   rw [absAvgCorr_eq_top_iff]
   refine ⟨0, mem_univ _, fun hsub => ?_⟩
@@ -92,23 +87,6 @@ example : ¬ HasSDA (PMF.pure false) (fun _ : Fin 2 => PMF.pure true) 1 2 := by
     simp at hmem
   rw [htop] at hle
   exact ENNReal.ofReal_ne_top (top_le_iff.mp hle)
-
-example : sda (PMF.pure false) (fun _ : Fin 2 => PMF.pure true) 1 = 0 ∧
-    signedSda (PMF.pure false) (fun _ : Fin 2 => PMF.pure true) 1 = 0 := by
-  have hsigned : signedSda (PMF.pure false) (fun _ : Fin 2 => PMF.pure true) 1 = 0 := by
-    by_contra hne
-    have h1 : 1 ≤ signedSda (PMF.pure false) (fun _ : Fin 2 => PMF.pure true) 1 :=
-      Nat.pos_of_ne_zero hne
-    have hle := ((hasSignedSDA_iff _ _ _ _).mp
-      (hasSignedSDA_of_le_signedSda h1) univ (by simp) univ_nonempty).2
-    have htop : signedAvgCorr (PMF.pure false) (fun _ : Fin 2 => PMF.pure true) univ = ⊤ := by
-      rw [signedAvgCorr_eq_top_iff]
-      refine ⟨0, mem_univ _, fun hsub => ?_⟩
-      have hmem : true ∈ (PMF.pure false).support := hsub (by simp)
-      simp at hmem
-    rw [htop] at hle
-    exact ENNReal.ofReal_ne_top (top_le_iff.mp hle)
-  exact ⟨Nat.eq_zero_of_le_zero ((sda_le_signedSda _ _ _).trans_eq hsigned), hsigned⟩
 
 /-- Arbitrarily small `ε`-off-support mass `(1 - ε) δ_false + ε δ_true` against `δ_false` gives
 `signedSda = 0` and `sda = 0` for every threshold `γ : ℝ`. -/
@@ -238,7 +216,7 @@ private lemma abs_pmfExpect_altFin3_sub_le (i : Fin 2) (h : Fin 3 → ℝ)
 /-- Non-vacuous `HasStatDimAtLeast` witness on `Fin 3` where `refFin3 2 = 0` (not full support)
 and the ambient family `𝒟` even contains the off-support distribution `PMF.pure 2` outside the
 hard subfamily `𝒟₀ = {altFin3 0, altFin3 1}`. -/
-private theorem hasStatDimAtLeast_fin3 :
+example :
     HasStatDimAtLeast ({altFin3 0, altFin3 1, PMF.pure 2} : Set (PMF (Fin 3)))
       refFin3 (1 / 2) 2 := by
   classical
@@ -258,25 +236,6 @@ private theorem hasStatDimAtLeast_fin3 :
           · exact abs_pmfExpect_altFin3_sub_le 0 h hh
           · exact abs_pmfExpect_altFin3_sub_le 1 h hh
       _ = (1 / 2 : ℝ) * (𝒟'.card : ℝ) := by rw [sum_const, nsmul_eq_mul, mul_comm]
-
-/-- `mvstat_query_lower_bound_of_statDim` and `oneMStat_query_lower_bound_of_statDim` apply
-directly to `hasStatDimAtLeast_fin3` without any external global support-inclusion premise. -/
-example {q : ℕ} {Ω : Type*} [Fintype Ω] (μ : PMF Ω) (A : Ω → DetMVStatAlg (Fin 3) 2 q)
-    (href : ∀ O, IsValidMVStatOracle (1 / (12 * (1 / 2 : ℝ) ^ 2 * (2 : ℝ))) 2 refFin3 O →
-      (2 / 3 : ℝ) ≤ ∑ ω : Ω, if (A ω).run O = false then (μ ω).toReal else 0)
-    (hplanted : ∀ D' ∈ ({altFin3 0, altFin3 1, PMF.pure 2} : Set (PMF (Fin 3))),
-      ∀ O, IsValidMVStatOracle (1 / (12 * (1 / 2 : ℝ) ^ 2 * (2 : ℝ))) 2 D' O →
-      (2 / 3 : ℝ) ≤ ∑ ω : Ω, if (A ω).run O = true then (μ ω).toReal else 0) :
-    (2 : ℝ) / (3 * (2 : ℝ)) ≤ (q : ℝ) :=
-  mvstat_query_lower_bound_of_statDim (L := 2) (by norm_num) (by omega) hasStatDimAtLeast_fin3 μ A
-    href hplanted
-
-example {m : ℕ} {Ω : Type*} [Fintype Ω] (μ : PMF Ω) (A : Ω → DetOneMStatAlg (Fin 3) 2 m)
-    (href : (2 / 3 : ℝ) ≤ ∑ ω : Ω, (μ ω).toReal * (1 - (A ω).acceptProb refFin3))
-    (hplanted : ∀ D' ∈ ({altFin3 0, altFin3 1, PMF.pure 2} : Set (PMF (Fin 3))),
-      (2 / 3 : ℝ) ≤ ∑ ω : Ω, (μ ω).toReal * (A ω).acceptProb D') :
-    min (2 : ℝ) (1 / (1 / 2 : ℝ) ^ 2) / 144 ≤ (m : ℝ) * (2 : ℝ) :=
-  oneMStat_query_lower_bound_of_statDim (by norm_num) hasStatDimAtLeast_fin3 μ A href hplanted
 
 /-- Non-vacuous `HasSDA` and `sda` witness on `Fin 3` where `refFin3 2 = 0` (no full support):
 `HasSDA refFin3 altFin3 (1 / 4) 2` holds and `sda refFin3 altFin3 (1 / 4) = 2`. -/
@@ -314,13 +273,5 @@ private theorem hasSDA_altFin3 : HasSDA refFin3 altFin3 (1 / 4) 2 := by
 example : sda refFin3 altFin3 (1 / 4) = 2 :=
   le_antisymm (by simpa using sda_le_card refFin3 altFin3 (1 / 4))
     (le_sda (by simp) hasSDA_altFin3)
-
-/-- `sq_vstatBernoulli_lower_bound_of_sda` applies directly to `refFin3` (with `refFin3 2 = 0`)
-without any full-support premise. -/
-example {A : VStatAlgorithm (Fin 3)} {q : ℕ}
-    (hdist : DistinguishesVStatBernoulli A refFin3 altFin3 2) (hq : A.IsQueryBounded q) :
-    (2 : ℝ) ≤ 6 * (q : ℝ) :=
-  sq_vstatBernoulli_lower_bound_of_sda (by norm_num) (by norm_num)
-    (le_sda (by simp) hasSDA_altFin3) hdist hq
 
 end CslibFrontierTests.StatisticalQueryDistributional

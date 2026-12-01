@@ -60,8 +60,6 @@ bounds for distinguishing a family of distributions from a reference distributio
 
 ## Main results
 
-* `Cslib.MachineLearning.StatisticalQuery.signedAvgCorr_eq_top_iff`,
-  `Cslib.MachineLearning.StatisticalQuery.absAvgCorr_eq_top_iff`: off-support characterization.
 * `Cslib.MachineLearning.StatisticalQuery.sq_vstat_lower_bound_of_signedSda` and
   `Cslib.MachineLearning.StatisticalQuery.sq_vstat_lower_bound_of_sda`: whenever
   `d ≤ signedSda D₀ F γ` (in particular whenever `d ≤ sda D₀ F γ` by the triangle inequality
