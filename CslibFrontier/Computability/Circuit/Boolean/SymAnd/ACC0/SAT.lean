@@ -14,18 +14,19 @@ import Cslib.Computability.Circuit.Composition
 import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
+import CslibFrontier.Foundations.Data.List.FoldMax
 import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
@@ -788,35 +789,15 @@ theorem symAndSAT_eq_true_iff (q : SymAndInstance × SymOutParam) :
 private def maxNatLen (l : List ℕ) : ℕ :=
   l.foldl (fun acc z => max acc (encNat z).length) 0
 
-private theorem le_foldl_maxNatLen (l : List ℕ) (a : ℕ) :
-    a ≤ l.foldl (fun acc z => max acc (encNat z).length) a := by
-  induction l generalizing a with
-  | nil => exact le_rfl
-  | cons z zs ih => exact (le_max_left a _).trans (ih _)
-
 private theorem mem_le_maxNatLen {l : List ℕ} {z : ℕ} (hz : z ∈ l) :
     (encNat z).length ≤ maxNatLen l := by
-  suffices ∀ a, (encNat z).length ≤ l.foldl (fun acc w => max acc (encNat w).length) a from this 0
-  induction l with
-  | nil => exact absurd hz List.not_mem_nil
-  | cons w ws ih =>
-    intro a
-    simp only [List.foldl_cons]
-    rcases List.mem_cons.1 hz with rfl | hz'
-    · exact (le_max_right a _).trans (le_foldl_maxNatLen ws _)
-    · exact ih hz' _
+  simpa only [maxNatLen, List.foldl_map] using
+    (List.mem_le_foldl_max (a := 0) (List.mem_map_of_mem (f := fun w => (encNat w).length) hz))
 
 private theorem maxNatLen_le {l : List ℕ} {B : ℕ} (h : ∀ z ∈ l, (encNat z).length ≤ B) :
     maxNatLen l ≤ B := by
-  suffices ∀ a, a ≤ B → l.foldl (fun acc z => max acc (encNat z).length) a ≤ B from
-    this 0 (Nat.zero_le B)
-  induction l with
-  | nil => intro a ha; exact ha
-  | cons z zs ih =>
-    intro a ha
-    simp only [List.foldl_cons]
-    exact ih (fun w hw => h w (List.mem_cons_of_mem z hw)) _
-      (max_le ha (h z List.mem_cons_self))
+  simpa only [maxNatLen, List.foldl_map] using
+    List.foldl_max_le (Nat.zero_le B) (List.forall_mem_map.mpr h)
 
 private def streamAnyEval (r : SymOutParam × List ℕ) : List Bool :=
   r.2.flatMap fun z => if r.1.eval z then [true] else []
@@ -1209,22 +1190,13 @@ private theorem computableInPolyTime_acc0Guard (d q : ℕ) :
   exact ((computableInPolyTime_acc0GuardRaw d q).comp ((hdep.prod hlen).prod hn)).of_enc_eq fun c =>
     congrArg encBool (by unfold acc0Guard; simp only [Function.comp_apply, encC])
 
-private theorem computableInPolyTime_nthRoot_nat_unary (p_root : ℕ) (hp : 0 < p_root) :
-    ComputableInPolyTime (fun n : ℕ => Nat.nthRoot p_root n) encUnary encUnary := by
-  have hroot := ComputableInPolyTime.binary_nthRoot'
-    (ComputableInPolyTime.const (encIn := encUnary) p_root)
-    ComputableInPolyTime.unary_to_binary
-  exact ComputableInPolyTime.binary_to_unary_bounded hroot ComputableInPolyTime.id'
-    (nthRoot_le_self hp)
-
-private theorem computableInPolyTime_nthRoot_unary (p_root : ℕ) (hp : 0 < p_root) :
+private theorem computableInPolyTime_nthRoot_unary (p_root : ℕ) :
     ComputableInPolyTime
       (fun c : Σ n, Circuit Unbounded.extSignature n 1 => Nat.nthRoot p_root c.1)
       (Unbounded.encExtCircuit 1) encUnary :=
-  ((computableInPolyTime_nthRoot_nat_unary p_root hp).comp
+  .unary_nthRoot' (.const p_root)
     (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
-      Unbounded.encExtOp 1).fst').of_enc_eq fun _ =>
-    congrArg encUnary (by simp only [Function.comp_apply])
+      Unbounded.encExtOp 1).fst'
 
 end GuardPolyTime
 
@@ -1769,9 +1741,8 @@ private theorem computableInO_acc0Decider (d : ℕ) {m : ℕ} (hm : 0 < m) :
   set K := 5 ^ ((d + 2) * (m + 2)) + 1
   set p_root := 2 * K + 2
   set q_root := 4 * K + 4
-  have hp_pos : 0 < p_root := by omega
   obtain ⟨dg, _, hguardDeg⟩ := (computableInPolyTime_acc0Guard d q_root).exists_degree
-  obtain ⟨dr, _, hrootDeg⟩ := (computableInPolyTime_nthRoot_unary p_root hp_pos).exists_degree
+  obtain ⟨dr, _, hrootDeg⟩ := (computableInPolyTime_nthRoot_unary p_root).exists_degree
   obtain ⟨C_exp, hexp⟩ := computableInO_orExpand
   have hpairRoot : ComputableInO
       (fun c : Σ n, Circuit Unbounded.extSignature n 1 => (c, Nat.nthRoot p_root c.1))

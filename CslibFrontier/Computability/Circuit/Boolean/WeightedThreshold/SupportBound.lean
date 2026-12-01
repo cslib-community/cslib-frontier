@@ -12,6 +12,7 @@ public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Computability.Circuit.Frontier.IncidenceComponents
 import CslibFrontier.Foundations.Combinatorics.HypergraphCut
 import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 
@@ -75,11 +76,9 @@ noncomputable def inputDegree (p : Program signature n g) (i : Fin n) : ℕ :=
 theorem sum_inputDegree (p : Program signature n g) :
     ∑ i, inputDegree p i = ∑ gate : inputGates p, (inputSupport p gate.val).card := by
   classical
-  simp only [inputDegree, card_filter]
-  rw [sum_comm]
-  refine sum_congr rfl fun gate _ => ?_
-  rw [← card_filter]
-  simp [inputSupport]
+  simpa only [inputDegree, bipartiteAbove, bipartiteBelow, filter_mem_eq_inter, univ_inter] using
+    sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
+      (s := univ) (t := univ) (fun i (gate : inputGates p) => i ∈ inputSupport p gate.val)
 
 /-- Fixing high-incidence coordinates leaves degree at most `T`; their number times `T + 1`
 is at most the total direct input incidence bound. -/
@@ -90,15 +89,11 @@ theorem exists_fixed_inputs_of_inputSupport_card_le (p : Program signature n g)
   classical
   let F := univ.filter fun i => T < inputDegree p i
   refine ⟨F, fun i hi => by simpa [F] using hi, ?_⟩
-  · calc
-      (T + 1) * F.card = ∑ _i ∈ F, (T + 1) := by simp [mul_comm]
-      _ ≤ ∑ i ∈ F, inputDegree p i := sum_le_sum fun i hi =>
-        (mem_filter.mp hi).2
-      _ ≤ ∑ i, inputDegree p i := sum_le_sum_of_subset_of_nonneg (subset_univ _)
-        (fun _ _ _ => Nat.zero_le _)
-      _ = ∑ gate : inputGates p, (inputSupport p gate.val).card := sum_inputDegree p
-      _ ≤ ∑ _gate : inputGates p, d := sum_le_sum fun gate _ => hd gate.val
-      _ = d * (inputGates p).card := by simp [mul_comm]
+  simpa only [card_univ, Fintype.card_coe, Nat.mul_comm] using
+    (card_mul_le_card_mul (s := F) (t := univ) (m := T + 1) (n := d)
+      (fun i (gate : inputGates p) => i ∈ inputSupport p gate.val)
+      (fun i hi => (mem_filter.mp hi).2)
+      (fun gate _ => (card_le_card fun _ hi => (mem_filter.mp hi).2).trans (hd gate.val)))
 
 private noncomputable def residualSupport (p : Program signature n g)
     (F : Finset (Fin n)) (gate : Fin g) : Finset ↥Fᶜ :=
@@ -211,6 +206,10 @@ private theorem residual_deficit_lt (p : Program signature n g)
     push_cast at h'
     linarith
 
+private theorem card_compl_coe_add_card (F : Finset (Fin n)) :
+    Fintype.card ↥Fᶜ + F.card = n := by
+  simpa only [Fintype.card_coe, Fintype.card_fin] using card_compl_add_card F
+
 /-- After fixing `F`, bounded incidence gives a support-sensitive lower bound. Only effective
 coefficients on original input coordinates are counted. -/
 theorem le_inputGates_of_bounded_incidence (p : Program signature n g)
@@ -230,8 +229,7 @@ theorem le_inputGates_of_bounded_incidence (p : Program signature n g)
       simpa only [mem_residualSupport, inputDegree] using
         hD i.val (mem_compl.mp i.property))
     (residual_deficit_lt p readout hreadout hf hK F)
-  have hcard : Fintype.card ↥Fᶜ + F.card = n := by
-    simpa only [Fintype.card_coe, Fintype.card_fin] using card_compl_add_card F
+  have hcard := card_compl_coe_add_card F
   have hcardR : (Fintype.card ↥Fᶜ : ℝ) + F.card = n := by exact_mod_cast hcard
   have hfc0 : (0 : ℝ) ≤ F.card := Nat.cast_nonneg _
   have hroot : 2 * Real.sqrt (Fintype.card ↥Fᶜ / 2) ≤ Real.sqrt (2 * (n : ℝ)) := by
@@ -299,8 +297,7 @@ theorem two_mul_lt_inputGates_of_inputSupport_card_le_three (p : Program signatu
       simpa only [mem_residualSupport, inputDegree] using
         hdegree i.val (mem_compl.mp i.property))
     (residual_disjoint_deficit_lt p readout hreadout hf hK F)
-  have hcard : Fintype.card ↥Fᶜ + F.card = n := by
-    simpa only [Fintype.card_coe, Fintype.card_fin] using card_compl_add_card F
+  have hcard := card_compl_coe_add_card F
   have hle : Fintype.card ↥Fᶜ ≤ n := by omega
   rw [Fintype.card_coe (inputGates p)] at h
   have hlog := Nat.mul_le_mul_left (max 3 T)
