@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Primitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
@@ -72,10 +73,6 @@ open Cslib.BinaryField
 namespace Cslib.AffineDisperser
 
 open Turing.MultiTapeTM ComputableInPolyTime Explicit
-
--- `fun_prop` tries lemmas whose encodings do not match the goal; keep each failed attempt from
--- unfolding `ComputableInPolyTime` down to the machine semantics.
-attribute [local irreducible] ComputableInPolyTime
 
 /-! ### Lists of unary naturals -/
 
@@ -318,10 +315,6 @@ private theorem computableInPolyTime_esymmStep : ComputableInPolyTime
   unfold esymmStep
   fun_prop
 
-private theorem length_esymmStep (tab : List (List (List Bool))) (E : List (List Bool))
-    (z : List Bool) : (esymmStep tab E z).length = E.length := by
-  simp [esymmStep]
-
 /-- **The elementary symmetric polynomial `e_t` in coordinates**: the dynamic program keeps `t`
 words of at most `n` coordinates. -/
 private theorem computableInPolyTime_esymmCoords : ComputableInPolyTime
@@ -339,10 +332,11 @@ private theorem computableInPolyTime_esymmCoords : ComputableInPolyTime
     (by fun_prop) (by fun_prop) (by fun_prop) computableInPolyTime_esymmStep
     (fun p _ state => state.length = p.1.2 ∧ ∀ e ∈ state, e.length ≤ p.1.1.length)
     (fun p => by simp) (fun p consumed state value _ h => by
-      refine ⟨by rw [length_esymmStep, h.1], fun e he => ?_⟩
-      simp only [esymmStep, List.mem_map, List.mem_range] at he
-      obtain ⟨j, -, rfl⟩ := he
-      simp)
+      refine ⟨?_, fun e he => ?_⟩
+      · simpa only [esymmStep, List.length_map, List.length_range] using h.1
+      · simp only [esymmStep, List.mem_map, List.mem_range] at he
+        obtain ⟨j, -, rfl⟩ := he
+        simp)
     (size := fun p => p.1.2 * (2 * p.1.1.length + 1)) hsize.polyBounded
     (fun p consumed state _ h => by
       rw [length_encList, ← h.1]
@@ -366,33 +360,6 @@ theorem computableInPolyTime_esymmCoords' {α : Type} {input : α ↪ List Bool}
     ComputableInPolyTime (fun x => esymmCoords (tab x) (t x) (zs x)) input encBits := by
   simpa only [Function.comp_def] using
     computableInPolyTime_esymmCoords.comp ((htab.prod ht).prod hzs)
-
-/-- The traces of the basis elements, from the diagonals of the multiplication table. -/
-private theorem computableInPolyTime_traceVector :
-    ComputableInPolyTime traceVector encTable encBits := by
-  unfold traceVector
-  fun_prop
-
-/-- The traces of the basis elements, as a composition rule. -/
-@[fun_prop]
-theorem computableInPolyTime_traceVector' {α : Type} {input : α ↪ List Bool}
-    {tab : α → List (List (List Bool))} (htab : ComputableInPolyTime tab input encTable) :
-    ComputableInPolyTime (fun x => traceVector (tab x)) input encBits := by
-  simpa only [Function.comp_def] using computableInPolyTime_traceVector.comp htab
-
-/-- The trace as a bit. -/
-private theorem computableInPolyTime_traceBit : ComputableInPolyTime
-    (fun p : List Bool × List Bool => traceBit p.1 p.2) (encPair encBits encBits) encBool := by
-  unfold traceBit
-  fun_prop
-
-/-- The trace as a bit, as a composition rule. -/
-@[fun_prop]
-theorem computableInPolyTime_traceBit' {α : Type} {input : α ↪ List Bool}
-    {τ a : α → List Bool} (hτ : ComputableInPolyTime τ input encBits)
-    (ha : ComputableInPolyTime a input encBits) :
-    ComputableInPolyTime (fun x => traceBit (τ x) (a x)) input encBool := by
-  simpa only [Function.comp_def] using computableInPolyTime_traceBit.comp (hτ.prod ha)
 
 /-- **`traceSym 1 r t` in coordinates**, uniformly in the multiplication table, `r` and `t` in
 unary, and the input bits. -/
@@ -418,7 +385,7 @@ theorem computableInPolyTime_traceSymCoords : ComputableInPolyTime
   have hrQ : ComputableInPolyTime (fun q => q.1.1.1.2) encQ encUnary :=
     hrP.comp (fst _ _)
   unfold traceSymCoords
-  refine computableInPolyTime_traceBit' (computableInPolyTime_traceVector' htabP)
+  refine bitsListDot (computableInPolyTime_traceVector htabP)
     (computableInPolyTime_esymmCoords' htabP htP ?_)
   refine mapWithInput (unary_range' hrP) ?_
   exact computableInPolyTime_powerPred' htabQ

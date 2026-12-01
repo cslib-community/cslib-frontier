@@ -16,9 +16,9 @@ The certificate procedure of [Khanna, Putterman and Song][KhannaPuttermanSong202
 Algorithm 1, pp. 12–14) maintains, within one call, a set `P` of *portals*, a *spoke* `σ(v)` for
 some vertices `v` (an edge from `v` to the portal `π(v)`), and a forest `F`.
 `Cslib.Query.Certificate.State` records these together with the instance itself: its vertex set
-and its ends map. Following the program's shared design, every instance of the recursion has the
-root's edge type `E` and vertex type `V`; a child instance differs only in its vertex set and its
-ends map (a projected edge `e` gets the ends `s(π u, π v)`).
+and its ends map. Every instance of the recursion shares the root's edge type `E` and vertex type
+`V`; a child instance differs only in its vertex set and its ends map (a projected edge `e` gets
+the ends `s(π u, π v)`).
 
 The portal `π(v)` is not stored: it is the end of the spoke `σ(v)` other than `v`
 (`Cslib.Query.Certificate.State.proj`), and `v` itself when `v` has no spoke.
@@ -40,13 +40,10 @@ procedure (§3.2) preserves and that the correctness argument of §3.3 uses:
 
 * `Cslib.Query.Certificate.otherEnd`: the end of an unordered pair other than a given vertex.
 * `Cslib.Query.Certificate.State`: the state of a call; `State.init` is its initial value
-  (Algorithm 1, lines 3–4).
+  (Algorithm 1, lines 3–4), which satisfies the invariant
+  (`Cslib.Query.Certificate.State.invariant_init`).
 * `Cslib.Query.Certificate.State.proj`: the portal `π(v)` at the far end of the spoke of `v`.
 * `Cslib.Query.Certificate.State.Invariant`: the invariant described above.
-
-## Main results
-
-* `Cslib.Query.Certificate.State.invariant_init`: the initial state satisfies the invariant.
 
 ## References
 

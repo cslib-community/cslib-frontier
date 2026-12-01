@@ -78,9 +78,10 @@ theorem exists_hittingSet_card_mul_le {ι α : Type*} [DecidableEq α] (X : Fins
     have hne : ∀ i ∈ I, ∃ x, x ∈ S i := fun i hi =>
       card_pos.1 ((Nat.one_le_pow _ _ hr).trans (hcard i hi))
     choose f hf using hne
-    refine ⟨I.attach.image fun i => f i.1 i.2, fun x hx => ?_, fun i hi => ⟨f i hi, ?_⟩, ?_⟩
+    refine ⟨I.attach.image fun i => f i.val i.property, fun x hx => ?_, fun i hi => ⟨f i hi, ?_⟩,
+      ?_⟩
     · obtain ⟨i, -, rfl⟩ := mem_image.1 hx
-      exact hS i.1 i.2 (hf i.1 i.2)
+      exact hS i.val i.property (hf i.val i.property)
     · exact mem_inter.2 ⟨mem_image.2 ⟨⟨i, hi⟩, mem_attach _ _, rfl⟩, hf i hi⟩
     · -- double counting: `|I| r² ≤ ∑ |S i| = ∑_{x ∈ X} #{i | x ∈ S i} ≤ |X| (r - 1)`
       have hdc : ∑ i ∈ I, #(S i) = ∑ x ∈ X, #{i ∈ I | x ∈ S i} := by
@@ -97,7 +98,7 @@ theorem exists_hittingSet_card_mul_le {ι α : Type*} [DecidableEq α] (X : Fins
         rw [mul_comm]
         exact (sum_le_card_nsmul _ _ _ fun x hx => Nat.le_sub_one_of_lt (h x hx)).trans_eq
           (by simp [mul_comm])
-      have himg : #(I.attach.image fun i => f i.1 i.2) ≤ #I :=
+      have himg : #(I.attach.image fun i => f i.val i.property) ≤ #I :=
         card_image_le.trans (card_attach).le
       have key : #I * r ≤ #X := by
         by_contra hlt
@@ -108,7 +109,8 @@ theorem exists_hittingSet_card_mul_le {ι α : Type*} [DecidableEq α] (X : Fins
         have h3 : #X * (r - 1) + #X * 1 = #X * r := by
           rw [← mul_add, Nat.sub_add_cancel hr]
         nlinarith
-      calc #(I.attach.image fun i => f i.1 i.2) * r ≤ #I * r := Nat.mul_le_mul_right _ himg
+      calc #(I.attach.image fun i => f i.val i.property) * r ≤ #I * r :=
+            Nat.mul_le_mul_right _ himg
         _ ≤ #I + #X := by omega
 
 end Cslib
