@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.F
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.OriginalFaces
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Polygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.RadialHomotopy
+import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorEscapes
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorTransport
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexSectors
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexStars

@@ -448,6 +448,7 @@ class SiteShellTests(unittest.TestCase):
             shutil.copytree(self.root / "tools/viz/_site", self.docs / "viz")
             index_data = json.loads((self.docs / "declarations/declaration-data.bmp").read_text())
             self.write(self.docs / "class-inclusions/index.html", ci_builder.render(index_data))
+            self.write(self.docs / "class-inclusions/zoo.js", "")
             shutil.copyfile(REPO_ROOT / "docbuild/404.html", self.docs / "404.html")
             summary = site_shell.build_site_shell(self.docs, repo=self.root, sha=sha)
             # 3. Run the full post-assembly verification (matching docs.yml: check_docs.py --guide).
@@ -540,10 +541,14 @@ class SiteShellTests(unittest.TestCase):
         )
         self.assertEqual(by_title["SAT → 3-SAT"]["url"], "maps/reductions.html#sat-3sat")
         self.assertEqual(by_title["SQL NULL & Join Sandbox"]["url"], "playground/sql.html")
-        self.assertIn("2.10", " ".join(k for k, v in by_title.items() if v["kind"] == "Textbook"))
+        self.assertFalse(any(row["kind"] == "Textbook" for row in search_entries))
+        tb_entries = json.loads((self.docs / "site-search-textbooks.json").read_text())
+        self.assertEqual(len(tb_entries), summary["textbook_search_entries"])
+        self.assertTrue(tb_entries and all(row["kind"] == "Textbook" for row in tb_entries))
+        self.assertIn("2.10", " ".join(row["title"] for row in tb_entries))
         for bad in ("Rejected external", "Rejected traversal", "Missing target"):
             self.assertNotIn(bad, by_title)
-        for row in search_entries:
+        for row in (*search_entries, *tb_entries):
             self.assertFalse(row["url"].startswith("/"), row)
             self.assertTrue(site_shell.doc_exists(self.docs, row["url"]), row)
 
@@ -914,7 +919,10 @@ class SiteShellTests(unittest.TestCase):
         self.assertEqual(len(ddh_rows), 1)
         self.assertEqual(ddh_rows[0]["url"], "maps/crypto.html#mode=assumptions&id=PrimeOrderGroupFamily.DDH")
         self.assertTrue(any(r["kind"] == "Assumption" and r["title"] == "OnlyInManual" for r in entries))
-        tb_open = next(r for r in entries if r["kind"] == "Textbook" and "2.1: Open item" in r["title"])
+        self.assertFalse(any(r["kind"] == "Textbook" for r in entries))
+        tb_entries = json.loads((self.docs / "site-search-textbooks.json").read_text(encoding="utf-8"))
+        self.assertTrue(tb_entries and all(r["kind"] == "Textbook" for r in tb_entries))
+        tb_open = next(r for r in tb_entries if "2.1: Open item" in r["title"])
         self.assertEqual(tb_open["url"], "viz/textbooks.html#book=arora-barak&q=2.1")
 
         css = (self.docs / "site-shell.css").read_text(encoding="utf-8")
@@ -924,7 +932,17 @@ class SiteShellTests(unittest.TestCase):
         self.assertIn("MutationObserver", js)
         self.assertIn("ev.stopPropagation();", js)
         self.assertIn('indexState !== "ready"', js)
+        self.assertIn("site-search-textbooks.json", js)
+        self.assertIn("Searching textbook audit…", js)
+        self.assertIn('textbooksState !== "loading"', js)
+        self.assertIn("activeIdx = kept >= 0 ? kept : 0;", js)
         self.assertIn("localStorage.setItem('theme',t)", home)
+
+        # Rebuilding with no textbook entries removes the stale site-search-textbooks.json split.
+        (self.docs / "viz/textbooks.html").unlink()
+        rebuild = site_shell.build_site_shell(self.docs, repo=self.root, sha=sha)
+        self.assertEqual(rebuild["textbook_search_entries"], 0)
+        self.assertFalse((self.docs / "site-search-textbooks.json").exists())
 
 
 if __name__ == "__main__":

@@ -263,15 +263,31 @@ variable (p : EstimatorParams) (B : HierarchyBase HP) (e₀ : ZMod P → ℝ) (E
   | _, prep => !prep
 
 open Classical in
+/-- Evaluate a row function at the two signals and rank of a supplied state, with the usage mask. -/
+@[expose] noncomputable def RowTask.maskedRow (τ : RowTask P HP) (H : ℝ → ℝ → ℝ → ℝ)
+    (st : State (ZMod P)) (σ : Environment P 3) (y : ZMod P) : ℝ :=
+  if τ.masked = true ∧ ¬τ.frame.Y (copyBase P HP) τ.frame.t σ y then 0
+  else H (st.row y 0) (st.row y 1)
+    (firstRank {z | τ.frame.Y (copyBase P HP) τ.frame.a σ z} HP.K st.defaultValue st.row)
+
+open Classical in
 /-- The table of a task before the gate and the multiplier of its columns. -/
 @[expose] noncomputable def preTable (τ : RowTask P HP) (σ : Environment P 3) (x y : ZMod P) : ℝ :=
-  if τ.masked = true ∧ ¬τ.frame.Y (copyBase P HP) τ.frame.t σ y then 0
-  else taskTable p B E M τ (taskFn p τ) σ x y
+  τ.maskedRow (taskFn p τ)
+    (rowState τ.frame (copyBase P HP) p.walk HP.K p.η p.ζ
+      (lineSet p.roof p.pad τ) (lineOf B p.roof E τ) (prepEst E τ) M σ x) σ y
+
+open Classical in
+/-- The pre-gate estimate is the estimated row table restricted by the task mask. -/
+theorem preTable_eq (τ : RowTask P HP) (σ : Environment P 3) (x y : ZMod P) :
+    preTable p B E M τ σ x y =
+      if τ.masked = true ∧ ¬τ.frame.Y (copyBase P HP) τ.frame.t σ y then 0
+      else taskTable p B E M τ (taskFn p τ) σ x y := rfl
 
 open Classical in
 /-- The gate of the columns of a narrow task. -/
 @[expose] noncomputable def taskGate (τ : RowTask P HP) (σ : Environment P 3) (y : ZMod P) : ℝ :=
-  columnGate (τ.frame.X (copyBase P HP)) HP.incomingCutoff (colCap HP)
+  columnGate (τ.frame.X (copyBase P HP)) HP.incomingCutoff HP.incomingCap
     (taskTable p B E M τ fun x _ q => polynomialAuxCutoff4 HP.θ x q) σ y
 
 /-- The multiplier of the columns of a narrow task. -/
