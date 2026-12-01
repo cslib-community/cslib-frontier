@@ -555,6 +555,8 @@ class QuickCheckTests(unittest.TestCase):
                 ('["@/fixture"]', 'name = "fixture"\npath = "./DemoTests/Data/f.txt"\n'),
                 ('["@/fixture"]', 'name = "fixture"\npath = "DemoTests/../DemoTests/Data/f.txt"\n'),
                 ('["@/fixture"]', 'name = "fixture"\npath = "DemoTests/Data/missing.txt"\n'),
+                # A Lean module declared as an input file would leave the module selection.
+                ('["@/fixture"]', 'name = "fixture"\npath = "Demo/Base.lean"\n'),
                 ('[]', fixture)):
             with self.subTest(needs=needs, declaration=declaration):
                 self.setUp()
@@ -1046,7 +1048,13 @@ class RepositoryLayoutTests(unittest.TestCase):
         kicad = {m for m in modules if m.startswith("CslibFrontierKiCadTests.")}
         shim = "CslibFrontierTests/KiCad.lean"
         self.assertTrue(kicad)
-        self.assertEqual(kicad - set(QuickCheckTests.simple_headers(REPO, [shim])[shim]), set())
+        # The header parser of the hub check, which skips comments and reads `public import`.
+        spec = importlib.util.spec_from_file_location(
+            "check_hub_impact", Path(__file__).with_name("check_hub_impact.py"))
+        hub = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hub)
+        _, imports = hub.scan_local_imports(REPO / shim)
+        self.assertEqual(kicad - {header.module for header in imports}, set())
 
     def test_repository_lint_driver_is_in_quick_scope(self):
         # Another lint driver or invalid default targets would send every quick check to the full

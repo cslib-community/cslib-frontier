@@ -139,7 +139,7 @@ def library_inputs(root: Path) -> dict[str, list[str]]:
     rebuilds all of them when such a file changes (as for a file read with `include_str`, which
     Lake does not track by itself). Only `needs` entries naming a declared input file of this
     package are in quick-check scope; any other need, or an input file outside the checkout, falls
-    back to the full check.
+    back to the full check, and so does a `.lean` file declared as an input file.
     """
     try:
         config = tomllib.loads((root / "lakefile.toml").read_text())
@@ -159,6 +159,10 @@ def library_inputs(root: Path) -> dict[str, list[str]]:
         if (not isinstance(path, str) or Path(path).as_posix() != path or Path(path).is_absolute()
                 or ".." in Path(path).parts):
             raise FullCheck(f"unsupported input file path {path!r}")
+        # A Lean source is a module too: as an input file it would leave the module selection,
+        # the hygiene checks and the reverse-import traversal below, so it needs full checks.
+        if path.endswith(".lean"):
+            raise FullCheck(f"Lean source declared as an input file: {path}")
         # Resolving changes the path if any component is a symlink.
         if not (root / path).is_file() or (root / path).resolve() != root.resolve() / path:
             raise FullCheck(f"missing or symlinked input file {path}")

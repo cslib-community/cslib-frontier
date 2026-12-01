@@ -19,6 +19,10 @@ def manual_markdown_path(path: str) -> bool:
         r"manual/(?:(?!data/)[a-z][a-z0-9-]*/)?[A-Za-z0-9_-]+\.md", path) is not None
 
 
+# A Lean source of the library or of a test or results library.
+LEAN_SOURCE = re.compile(r"CslibFrontier(?:Tests|KiCadTests|Results)?(?:/[^/]+)*\.lean")
+
+
 def classify(event: str, paths: list[str]) -> tuple[bool, bool, bool]:
     """Return whether to run Lean, the origin suite, and Lean-side Python tooling unit tests.
 
@@ -28,12 +32,12 @@ def classify(event: str, paths: list[str]) -> tuple[bool, bool, bool]:
     docs_only = all(prose_path(path) for path in paths)
     origin_unaffected = all(
         prose_path(path) or path == "references.bib"
-        or re.fullmatch(r"CslibFrontier(?:Tests|Results)?(?:/[^/]+)*\.lean", path)
+        or LEAN_SOURCE.fullmatch(path)
         for path in paths)
     tooling_unaffected = all(
         prose_path(path) or path == "references.bib" or manual_markdown_path(path)
         or (path != "CslibFrontierResults/Registry.lean"
-            and re.fullmatch(r"CslibFrontier(?:Tests|Results)?(?:/[^/]+)*\.lean", path) is not None)
+            and LEAN_SOURCE.fullmatch(path) is not None)
         for path in paths)
     return (event != "pull_request" or not docs_only,
             not origin_unaffected,

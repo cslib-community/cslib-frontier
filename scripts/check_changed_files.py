@@ -321,7 +321,8 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
         return 1
     scope = "source " if args.source_only else ""
     print(f"Changed-file {scope}lints passed ({len(modules)} changed library module(s), "
-          f"{sum(rel.startswith(TEST_DIRS) for rel in added)} new test file(s)).")
+          f"{sum(rel.startswith(TEST_DIRS) and rel.endswith('.lean') for rel in added)} "
+          "new test file(s)).")
     return 0
 
 
