@@ -24,7 +24,6 @@ import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
-import Mathlib.Algebra.CharP.Two
 
 /-!
 # Non-black-box `G8 → G8.5` CRT witness-reuse decoupling for VOLE-ACT
@@ -72,8 +71,7 @@ public section
 namespace Cslib.Crypto.AnonymousToken.CRTDecoupling
 
 open Probability
-open Probability.PMF (uniformOfFintype uniformOfFintype_apply uniformOfFintype_map_equiv
-  uniformOfFintype_prod)
+open Probability.PMF (uniformOfFintype uniformOfFintype_apply uniformOfFintype_map_equiv)
 open Cslib.Crypto.AnonymousToken.Unlinkability
 open Cslib.Crypto.AnonymousToken.CRTHazard
 open scoped ENNReal NNReal
@@ -492,10 +490,6 @@ private lemma g8_tables_eq_g8Handler [Fintype IV]
   simp only [runWith_map_fst_of_answer _ _ (hans h5 cmult), Function.Involutive.coe_toPerm, swap,
     hext]
 
-/-- Masks and openings are vectors over `ZMod 2`. -/
-private lemma vec_add_self (v : Fin lam → ZMod 2) : v + v = 0 :=
-  funext fun k => CharTwo.add_self_eq_zero (v k)
-
 /-- `G8` over the draws of `G8.5`: substitute the mask `d = r + u` and draw `H5` after the IVs. -/
 private lemma g8Game_eq_setupDraws [Fintype IV]
     (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok) :
@@ -510,7 +504,7 @@ private lemma g8Game_eq_setupDraws [Fintype IV]
     rw [← uniformOfFintype_map_equiv (Equiv.addLeft r), PMF.bind_map, Function.comp_def]
   pmf_swap
   have hlab (a b c : Fin lam → ZMod 2) : a + (b + c) + b = a + c := by
-    rw [add_comm b c, ← add_assoc, add_assoc, vec_add_self, add_zero]
+    rw [add_comm b c, ← add_assoc, add_assoc, zmod2_vec_add_self, add_zero]
   simp only [Equiv.coe_addLeft, Pi.add_apply, badH5Key, hlab]
   rfl
 
@@ -573,7 +567,7 @@ private lemma g85Bad_le_hiding [DecidableEq C] [Fintype IV]
       refine List.any_eq_true.mpr ⟨_, hqmem, ?_⟩
       have hlab : setup.baseLabel ck j₀ e₀ + d j₀ + r j₀ + setup.baseLabel ck j₀ e₀ + d j₀ =
           r j₀ := by
-        rw [add_assoc _ _ (d j₀), add_comm _ (r j₀), add_assoc, vec_add_self, add_zero]
+        rw [add_assoc _ _ (d j₀), add_comm _ (r j₀), add_assoc, zmod2_vec_add_self, add_zero]
       simp [badH5Key, hlab]
     calc (PMF.pure true) true = (qTok : ℝ≥0∞) * (qTok : ℝ≥0∞)⁻¹ := by
           rw [PMF.pure_apply_self, ENNReal.mul_inv_cancel (by simp [NeZero.ne qTok])
