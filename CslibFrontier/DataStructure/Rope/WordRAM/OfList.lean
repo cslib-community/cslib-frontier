@@ -116,10 +116,10 @@ private def segWords (cs : List (List ℕ)) (lo hi : ℕ) : ℕ :=
   (((cs.drop lo).take (hi - lo)).map (·.length + 2)).sum + 5 * (hi - lo - 1)
 
 /-- The words that the tasks still have to allocate. -/
-private def words (cs : List (List ℕ)) : List Task → ℕ
+private def taskWords (cs : List (List ℕ)) : List Task → ℕ
   | [] => 0
-  | .build lo hi :: ts => segWords cs lo hi + words cs ts
-  | .combine :: ts => 5 + words cs ts
+  | .build lo hi :: ts => segWords cs lo hi + taskWords cs ts
+  | .combine :: ts => 5 + taskWords cs ts
 
 /-- The instructions that the construction loop spends on the tasks. -/
 private def time (cs : List (List ℕ)) : List Task → ℕ
@@ -687,7 +687,7 @@ private structure Inv (xs : List ℕ) (B I A T V cap total : ℕ) (x₀ x : Data
     hi ≤ (xs.toChunks B).length
   room : Room cap ts
   sizes : (vs.map fun p => p.rope.length + p.rope.height + 1).sum + A ≤ F
-  front_eq : F + words (xs.toChunks B) ts = A + total
+  front_eq : F + taskWords (xs.toChunks B) ts = A + total
   frame : ∀ b, b < A ∨ A + total ≤ b ∧ b < T ∨ T + cap * 2 ≤ b ∧ b < V ∨ V + cap ≤ b →
     x.mem b = x₀.mem b
 
@@ -741,7 +741,7 @@ private theorem combine_case {w B I A T V cap total F : ℕ} {xs : List ℕ} {x�
   have hsz := hI.sizes
   simp only [List.map_cons, List.sum_cons] at hsz
   simp only [weight] at hroom
-  have hw : F + 5 ≤ A + total := by have := hI.front_eq; simp only [words] at this; omega
+  have hw : F + 5 ≤ A + total := by have := hI.front_eq; simp only [taskWords] at this; omega
   have em : ∀ b < F, x₁.mem b = x.mem b := fun b _ => by rw [hp.mem]
   have hP := hI.params
   have lo₀ := hp.lo
@@ -781,7 +781,7 @@ private theorem combine_case {w B I A T V cap total F : ℕ} {xs : List ℕ} {x�
       simp only [List.map_cons, List.sum_cons, length_node, height_node]
       have : max l.height r.height ≤ l.height + r.height := max_le (by omega) (by omega)
       omega
-    front_eq := by have := hI.front_eq; simp only [words] at this; omega
+    front_eq := by have := hI.front_eq; simp only [taskWords] at this; omega
     frame := hI.frame_alloc hAT hTV hw hm }
 
 private theorem split_case {w B I A T V cap total F lo hi : ℕ} {xs : List ℕ} {x₀ x x₁ : Data 29}
@@ -839,7 +839,7 @@ private theorem split_case {w B I A T V cap total F lo hi : ℕ} {xs : List ℕ}
     front_eq := by
       have := segWords_split (cs := xs.toChunks B) (by omega : lo + 2 ≤ hi)
       have := hI.front_eq
-      simp only [words] at this ⊢
+      simp only [taskWords] at this ⊢
       omega
     frame := fun b hb => by rw [ey b (by omega)]; exact hI.frame b hb }
 
@@ -862,7 +862,7 @@ private theorem leaf_case {w B I A T V cap total F lo : ℕ} {xs : List ℕ} {x�
   simp only [weight, Nat.add_sub_cancel_left, Nat.clog_one_right] at hroom
   have hle := (show Settles ts (vs.length + 1) from hI.bal).le
   have hfe := hI.front_eq
-  simp only [words] at hfe
+  simp only [taskWords] at hfe
   have hP := hI.params
   have lo₀ := hp.lo
   have hi₀ := hp.hi
@@ -1022,7 +1022,7 @@ private theorem build_spec {w I A T V cap B : ℕ} {xs : List ℕ} {x : Data 29}
     task_ok := by simp; omega
     room := by simp only [Room, weight, List.length_nil]; exact ⟨by omega, trivial⟩
     sizes := by simp
-    front_eq := by simp [words]
+    front_eq := by simp [taskWords]
     frame := fun b hb => by rw [fr₁ b (by omega)]; rfl }
   wram_call (loop_spec hB hIA hin (by omega) hTV hfit _ _ _ y₁ hInv) with y₂ ⟨vs, F, hI₂⟩
   have hbal := hI₂.bal
@@ -1033,7 +1033,7 @@ private theorem build_spec {w I A T V cap B : ℕ} {xs : List ℕ} {x : Data 29}
     seg_all hB] at hrun
   have hP := hI₂.params
   have hFeq := hI₂.front_eq
-  simp only [words] at hFeq
+  simp only [taskWords] at hFeq
   wram_call (valPop_spec (w := w) (vs := []) (a := root) rRoot (by decide) (by decide) (by decide)
     hP.vals (by simpa using hI₂.vtop) hP.one (by simpa using hI₂.vstack)
     (hfit.of_le (by simp))) with y ⟨-, -, hroot, hm, hr⟩
