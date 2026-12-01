@@ -88,7 +88,7 @@ be at most `2 * B`. -/
 flow. -/
 @[expose] def bfsProg (d : Ctx × ℕ) : Memory.Prog Unit :=
   ResidualBfs.search Ctx.n distAddr predAddr
-    bfsLayerStep fillRange d
+    bfsLayerStep d
 
 /-- One step of the bottleneck walk (`d = (c, (cur, δ))`): move to the parent `p` of `cur` and
 take the minimum of `δ` and the residual capacity of `(p, cur)`. -/
@@ -245,7 +245,7 @@ private theorem bfsProg_realizes :
       (WordEncoding.encode (α := Unit))
       (fun w d _ => CtxFits w d.1 ∧ d.2 < d.1.n) (fun _ _ => 0) := by
   unfold bfsProg ResidualBfs.search
-  realize [fillRange_realizes, bfsLayerStep_realizes]
+  realize [realizes_fillConstProg_of_fits, bfsLayerStep_realizes]
   all_goals
     obtain ⟨⟨hlay, hws, hwb⟩, hs⟩ := h
     try ek_side
@@ -348,7 +348,7 @@ theorem preservesAt_bfsProg {a : ℕ} {d : Ctx × ℕ} (hs : d.2 < d.1.n)
     (ha : a < distAddr d.1 0 ∨ predAddr d.1 d.1.n ≤ a) : PreservesAt a (bfsProg d) := by
   obtain ⟨c, src⟩ := d
   dsimp only at hs ha
-  refine preservesAt_bind (fun s => (fillRange_spec _ _ _ s).2 _ (by ek_omega)) fun _ =>
+  refine preservesAt_bind (fun s => (fillConstProg_state _ _ _ s).2 _ (by ek_omega)) fun _ =>
     preservesAt_bind (preservesAt_write _ (by ek_omega)) fun _ =>
     preservesAt_bind (preservesAt_write _ (by ek_omega)) fun _ =>
     preservesAt_bind (preservesAt_iterate (fun _ => ?_) _ _) fun _ => preservesAt_pure _ _

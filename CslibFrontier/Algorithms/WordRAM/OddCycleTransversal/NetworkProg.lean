@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.Range
 public import CslibFrontier.Algorithms.WordRAM.ResidualBfs
+public import CslibFrontier.Computability.WordRAM.Realization.ArrayFill
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -255,14 +256,14 @@ private theorem bfsLayerStep_realizes :
 /-- Layered residual-graph BFS computing shortest distances and parents from source `0`. -/
 @[expose] def bfsProg (d : ℕ × ℕ) : Memory.Prog Unit :=
   ResidualBfs.search (fun c => splitCount c.1)
-    (fun c i => distBase c.1 + i) (fun c i => parBase c.1 + i) bfsLayerStep fillRange (d, 0)
+    (fun c i => distBase c.1 + i) (fun c i => parBase c.1 + i) bfsLayerStep (d, 0)
 
 private theorem bfsProg_realizes :
     Realizes .exact bfsProg (WordEncoding.encode (α := ℕ × ℕ))
       (WordEncoding.encode (α := Unit))
       (fun w d _ => Fits w (octWorkspace d.1)) (fun _ _ => 0) := by
   unfold bfsProg ResidualBfs.search
-  realize [fillRange_realizes, bfsLayerStep_realizes]
+  realize [realizes_fillConstProg_of_fits, bfsLayerStep_realizes]
   all_goals
     dsimp -failIfUnchanged only [octWorkspace, parBase, distBase, flowBase, splitCount] at *
     have hsq := splitCount_sq d.1
@@ -282,7 +283,7 @@ theorem preservesAt_bfsProg {a : ℕ} {d : ℕ × ℕ}
   have h1 : a < distBase d.1 ∨ distBase d.1 + splitCount d.1 ≤ a := by
     dsimp only [parBase] at ha; omega
   unfold bfsProg ResidualBfs.search
-  refine preservesAt_bind (preservesAt_fillRange h1) fun _ => ?_
+  refine preservesAt_bind (preservesAt_fillConstProg h1) fun _ => ?_
   refine preservesAt_bind (preservesAt_write _ (by dsimp only [parBase, splitCount] at ha ⊢; omega))
     fun _ => ?_
   refine preservesAt_bind (preservesAt_write _ (by dsimp only [parBase, splitCount] at ha ⊢; omega))
@@ -450,7 +451,7 @@ theorem clientResult_extractSepStep (d : ℕ × (ℕ × ℕ)) (s : Memory.State)
 @[expose] def minSepProg (d : ℕ × ℕ) : Memory.Prog ℕ := do
   let n := d.1
   let M := splitCount n
-  fillRange ((flowBase n, 0), M * M)
+  fillConstProg (flowBase n) 0 (M * M)
   let _ ← iterate augRoundStep d n 0
   bfsProg d
   let res ← iterate extractSepStep n n (0, 0)
@@ -461,7 +462,8 @@ theorem minSepProg_realizes :
       (WordEncoding.encode (α := ℕ))
       (fun w d _ => Fits w (octWorkspace d.1)) (fun _ _ => 0) := by
   unfold minSepProg
-  realize [fillRange_realizes, augRoundStep_realizes, bfsProg_realizes, extractSepStep_realizes]
+  realize [realizes_fillConstProg_of_fits, augRoundStep_realizes, bfsProg_realizes,
+    extractSepStep_realizes]
   all_goals
     dsimp -failIfUnchanged only [octWorkspace, flowBase, splitCount] at *
     have hsq := splitCount_sq d.1
@@ -486,7 +488,7 @@ theorem minSepProg_realizes :
 theorem preservesAt_minSepProg {a : ℕ} {d : ℕ × ℕ} (ha : a < flowBase d.1) :
     PreservesAt a (minSepProg d) := by
   unfold minSepProg
-  refine preservesAt_bind (preservesAt_fillRange (Or.inl ha)) fun _ => ?_
+  refine preservesAt_bind (preservesAt_fillConstProg (Or.inl ha)) fun _ => ?_
   refine preservesAt_bind (preservesAt_iterate (fun r => ?_) _ _) fun _ => ?_
   · unfold augRoundStep
     refine preservesAt_bind (preservesAt_bfsProg (Or.inl (by

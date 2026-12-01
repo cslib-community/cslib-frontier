@@ -87,11 +87,9 @@ theorem bfsProg_spec (hB : ∀ u v, W u v ≤ B) (hlay : mb + n * n ≤ sb)
           f.resDist u + 1 = f.resDist x ∧
           0 < f.resCap u x) :=
   ResidualBfs.search_spec Ctx.n (fun c => distAddr c 0) (fun c => predAddr c 0)
-    readResCap fillRange (c := ⟨n, mb, sb, B⟩) (N := Network.mk W src snk) f (by rfl)
+    readResCap (c := ⟨n, mb, sb, B⟩) (N := Network.mk W src snk) f (by rfl)
     (fun t ht u v => ⟨readResCap_spec hB (hW.congr hlay ht) (hf.congr ht) u v,
       readResCap_state _ t⟩)
-    (let h := fillRange_spec (distAddr ⟨n, mb, sb, B⟩ 0) n n s
-     ⟨h.1, fun a ha => h.2 a (Or.inl ha)⟩)
 
 end Semantics
 

@@ -92,7 +92,8 @@ private theorem validHistory_bfsProg {w : ℕ} {d : ℕ × ℕ} {s : Memory.Stat
   dsimp only
   generalize hL : splitCount n - 1 = L
   refine validHistory_bind_ready hs
-    (validHistory_fillRange hs (by wram_omega) (hw.of_le (by wram_omega))) fun _ s1 hs1 => ?_
+    (validHistory_fillConstProg hs.1 (by have := hs.2; wram_omega)
+      (hw.of_le (by wram_omega))) fun _ s1 hs1 => ?_
   refine validHistory_write_bind (by wram_omega [hs1.2]) (fits_zero w)
     (validHistory_write_bind (by wram_omega [hs1.2]) (fits_zero w) ?_)
   refine validHistory_bind_step
@@ -135,7 +136,8 @@ private theorem validHistory_minSepProg {w : ℕ} {d : ℕ × ℕ} {s : Memory.S
   have hsq := splitCount_sq n
   unfold minSepProg
   dsimp only
-  refine validHistory_bind_ready hs (validHistory_fillRange hs (by wram_omega) (fits_zero w))
+  refine validHistory_bind_ready hs
+    (validHistory_fillConstProg hs.1 (by have := hs.2; wram_omega) (fits_zero w))
     fun _ s1 hs1 => ?_
   refine validHistory_bind_ready hs1
     (validHistory_iterate_inv (MemReady w n) augRoundStep (n, m)
@@ -202,7 +204,8 @@ private theorem validHistory_leafProg {w : ℕ} {d : ((ℕ × ℕ) × ℕ) × �
       ((Memory.spec w).clientHistory s (unpackGuessProg (n, L))) := by
     unfold unpackGuessProg
     dsimp only
-    have hf := validHistory_fillRange (d := ((guessBase n, 0), n)) hs (by wram_omega) (fits_zero w)
+    have hf := validHistory_fillConstProg (base := guessBase n) (val := 0) (count := n)
+      hs.1 (by have := hs.2; wram_omega) (fits_zero w)
     refine validHistory_bind_step hf (validHistory_bind_step
       (validHistory_iterate_nat (Inv := MemReady w n) L 0 (fun j hj t ht => ⟨?_, ?_⟩)
         (MonotoneMemInv.pres hs hf))
@@ -241,10 +244,12 @@ private theorem validHistory_leafProg {w : ℕ} {d : ((ℕ × ℕ) × ℕ) × �
   refine validHistory_bind_ready hs2 ?_ fun _ t3 hs3 => ?_
   · unfold buildTerminalsProg
     dsimp only [GraphStepArgs.n]
-    refine validHistory_bind_ready hs2 (validHistory_fillRange hs2 (by wram_omega) (fits_zero w))
+    refine validHistory_bind_ready hs2
+      (validHistory_fillConstProg hs2.1 (by have := hs2.2; wram_omega) (fits_zero w))
       fun _ _ hs2a => ?_
     refine validHistory_bind_ready hs2a
-      (validHistory_fillRange hs2a (by wram_omega) (fits_zero w)) fun _ _ hs2b => ?_
+      (validHistory_fillConstProg hs2a.1 (by have := hs2a.2; wram_omega)
+        (fits_zero w)) fun _ _ hs2b => ?_
     refine validHistory_bind_step
       (validHistory_iterate_nat (Inv := MemReady w n) n 0 (fun v hv t ht => ⟨?_, ?_⟩) hs2b)
       (validHistory_pure _ _ _)
@@ -296,7 +301,8 @@ private theorem validHistory_compressProg {w : ℕ} {d : ((ℕ × ℕ) × ℕ) �
   dsimp only at hw hL hs
   unfold compressProg
   dsimp only [CompressCfg.n]
-  refine validHistory_bind_ready hs (validHistory_fillRange hs (by wram_omega) (fits_zero w))
+  refine validHistory_bind_ready hs
+    (validHistory_fillConstProg hs.1 (by have := hs.2; wram_omega) (fits_zero w))
     fun _ _ hs1 => ?_
   refine validHistory_bind_step
     (validHistory_boundedWhile_inv (MemReady w n) (fun _ (st : ℕ × ℕ) => st.1 = 0) guessStep
@@ -360,9 +366,11 @@ theorem validHistory_octProg {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G
   have hs1 : MemReady w n ((Memory.spec 0).clientState s₀ (Memory.alloc (octScratch n))) :=
     ⟨wellFormed_clientState hwf0 halloc,
       ((congrArg (· + octScratch n) hfr0).trans (frontier_add_octScratch n)).ge⟩
-  refine validHistory_bind_ready hs1 (validHistory_fillRange hs1 (by wram_omega) (fits_zero w))
+  refine validHistory_bind_ready hs1
+    (validHistory_fillConstProg hs1.1 (by have := hs1.2; wram_omega) (fits_zero w))
     fun _ _ hs2 => ?_
-  refine validHistory_bind_ready hs2 (validHistory_fillRange hs2 (by wram_omega) (fits_zero w))
+  refine validHistory_bind_ready hs2
+    (validHistory_fillConstProg hs2.1 (by have := hs2.2; wram_omega) (fits_zero w))
     fun _ _ hs3 => ?_
   refine validHistory_bind_step
     (validHistory_iterate_fst (Inv := MemReady w n) n 0 1 (fun m hm alive t ht => ⟨?_, ?_⟩) hs3)

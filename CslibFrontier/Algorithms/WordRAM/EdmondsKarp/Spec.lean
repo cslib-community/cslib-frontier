@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.GomoryHu.WeightedCut
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core
+public import CslibFrontier.Computability.WordRAM.Realization.ArrayFill
 import CslibFrontier.Algorithms.Lean.MaxFlow.EdmondsKarp
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.BfsSemantics
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Bounds
@@ -500,7 +501,7 @@ private theorem roundStep_idle {d : (Ctx × (ℕ × ℕ)) × ℕ} (h : d.2 ≠ 0
 search. -/
 def ekProg (d : Ctx × (ℕ × ℕ)) : Memory.Prog ℕ := do
   let c := d.1
-  fillRange ((flowAddr c 0 0, 0), c.n * c.n)
+  fillConstProg (flowAddr c 0 0) 0 (c.n * c.n)
   let _ ← iterate roundStep d (c.n * c.n * c.n) 0
   let r ← iterate cutOuterStep c c.n (0, 0)
   pure r.2
@@ -510,7 +511,7 @@ theorem ekProg_realizes :
       (WordEncoding.encode (α := ℕ))
       (fun w d _ => let (c, s, t) := d; CtxFits w c ∧ s < c.n ∧ t < c.n) (fun _ _ => 0) := by
   unfold ekProg
-  realize [fillRange_realizes, roundStep_realizes, cutOuterStep_realizes]
+  realize [realizes_fillConstProg_of_fits, roundStep_realizes, cutOuterStep_realizes]
   all_goals
     obtain ⟨⟨hlay, hws, hwb⟩, hs, ht⟩ := h
     try
@@ -538,7 +539,7 @@ theorem memoryCost_ekProg_le (c : Ctx) (s t : ℕ) (st : Memory.State) :
   unfold ekProg
   dsimp only
   set n := c.n
-  refine le_trans (memoryCost_bind_le (memoryCost_fillRange_le _ _ _ st) fun _ t1 =>
+  refine le_trans (memoryCost_bind_le (memoryCost_fillConstProg_le _ _ _ st) fun _ t1 =>
     memoryCost_bind_le (memoryCost_iterate_le_of roundStep (13 * (n + 1) ^ 2) (c, (s, t))
       (fun _ _ => memoryCost_roundStep_le _ _) (n * n * n) 0 t1) fun _ t2 =>
       memoryCost_bind_le (memoryCost_iterate_le_of cutOuterStep (1 + 2 * n) c
@@ -564,7 +565,8 @@ theorem validHistory_ekProg {w : ℕ} {c : Ctx} {src snk : ℕ} {s : Memory.Stat
   have hr : EkReady w c s := ⟨hwf, hfr⟩
   unfold ekProg
   dsimp only
-  have hfill := validHistory_fillRange (base := flowAddr c 0 0) (val := 0) (len := c.n * c.n) hwf
+  have hfill := validHistory_fillConstProg (base := flowAddr c 0 0) (val := 0) (count := c.n * c.n)
+    hwf
     (by ek_omega) (fits_zero w)
   refine validHistory_bind_step hfill ?_
   have hr1 : EkReady w c _ := MonotoneMemInv.pres hr hfill
@@ -585,7 +587,7 @@ theorem preservesAt_ekProg {a : ℕ} {c : Ctx} {src snk : ℕ} (hs : src < c.n)
     PreservesAt a (ekProg (c, (src, snk))) := by
   unfold ekProg
   dsimp only
-  refine preservesAt_bind (fun s => (fillRange_spec _ _ _ s).2 _ (by ek_omega)) fun _ => ?_
+  refine preservesAt_bind (fun s => (fillConstProg_state _ _ _ s).2 _ (by ek_omega)) fun _ => ?_
   refine preservesAt_bind (preservesAt_iterate
     (fun sv => preservesAt_roundStep (c := c) (src := src) (snk := snk) (sv := sv)
       hs ha) _ _) fun _ => ?_
@@ -627,8 +629,8 @@ private theorem ekProg_flow_spec {n mb sb B : ℕ} (N : Network (Fin n)) (hst : 
         st.mem a :=
     fun a ha => preservesAt_ekProg (c := ⟨n, mb, sb, B⟩) (src := N.s.val) (snk := N.t.val)
       N.s.isLt ha st
-  set s1 := (Memory.spec 0).clientState st (fillRange ((flowAddr ⟨n, mb, sb, B⟩ 0 0, 0), n * n))
-  have hs1 := fillRange_spec (flowAddr ⟨n, mb, sb, B⟩ 0 0) 0 (n * n) st
+  set s1 := (Memory.spec 0).clientState st (fillConstProg (flowAddr ⟨n, mb, sb, B⟩ 0 0) 0 (n * n))
+  have hs1 := fillConstProg_state (flowAddr ⟨n, mb, sb, B⟩ 0 0) 0 (n * n) st
   have hW1 : MatLoaded n mb N.cap s1 := fun u v => by
     rw [hs1.2 _ (Or.inl (by have := List.mul_add_lt_sq u.isLt v.isLt; ek_omega))]
     exact hW u v

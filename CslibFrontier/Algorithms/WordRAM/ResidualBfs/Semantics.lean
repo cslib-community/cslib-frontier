@@ -226,20 +226,16 @@ private theorem scanLayer_spec
 
 /-- The layered search preserves memory below the distance array and records exact residual
 distances and valid predecessors. The capacity reader may consult any preserved part of memory. -/
-theorem search_spec (fillRange : (ℕ × ℕ) × ℕ → Memory.Prog Unit)
-    {s : Memory.State} (f : N.Flow)
+theorem search_spec {s : Memory.State} (f : N.Flow)
     (hlay : distBase c + size c ≤ predBase c)
     (hread : ∀ t, (∀ a < distBase c, t.mem a = s.mem a) → ∀ u v : Fin (size c),
       (Memory.spec 0).clientResult t (readCap ((c, u.val), v.val)) = f.resCap u v ∧
-        (Memory.spec 0).clientState t (readCap ((c, u.val), v.val)) = t)
-    (hfill : let t := (Memory.spec 0).clientState s (fillRange ((distBase c, size c), size c))
-      (∀ i < size c, t.mem (distBase c + i) = size c) ∧
-      (∀ a < distBase c, t.mem a = s.mem a)) :
+        (Memory.spec 0).clientState t (readCap ((c, u.val), v.val)) = t) :
     let t := (Memory.spec 0).clientState s
       (search size (fun c i => distBase c + i) (fun c i => predBase c + i)
         (visitLayer size (visitVertex size (fun c i => distBase c + i)
           (visitNeighbor size (fun c i => distBase c + i) (fun c i => predBase c + i) readCap)))
-        fillRange (c, N.s.val))
+        (c, N.s.val))
     (∀ a < distBase c, t.mem a = s.mem a) ∧
       (∀ x : Fin (size c), t.mem (distBase c + x.val) = f.resDist x) ∧
       (∀ x : Fin (size c), 0 < f.resDist x → f.resDist x < size c →
@@ -249,7 +245,8 @@ theorem search_spec (fillRange : (ℕ × ℕ) × ℕ → Memory.Prog Unit)
           0 < f.resCap u x) := by
   intro t
   let M := size c
-  set s1 := (Memory.spec 0).clientState s (fillRange ((distBase c, M), M))
+  set s1 := (Memory.spec 0).clientState s (fillConstProg (distBase c) M M)
+  have hfill := fillConstProg_state (distBase c) M M s
   set s2 : Memory.State :=
     ⟨Function.update (Function.update s1.mem (distBase c + N.s.val) 0)
       (predBase c + N.s.val) N.s.val, s1.frontier⟩
@@ -260,7 +257,7 @@ theorem search_spec (fillRange : (ℕ × ℕ) × ℕ → Memory.Prog Unit)
     have hne2 : a ≠ (distBase c + N.s.val) := by omega
     dsimp only [s2]
     rw [Function.update_of_ne hne1, Function.update_of_ne hne2]
-    exact hfill.2 a ha
+    exact hfill.2 a (Or.inl ha)
   have hdist_fill : ∀ x : Fin (size c), s1.mem (distBase c + x.val) = size c := fun x =>
     hfill.1 x.val x.isLt
   have hinv0 : LayerInv size distBase predBase (c := c) f 0 s2 := by
@@ -310,7 +307,7 @@ theorem search_spec (fillRange : (ℕ × ℕ) × ℕ → Memory.Prog Unit)
   have ht_eq : t = s3 := by
     change (Memory.spec 0).clientState s
       (search size (fun c i => distBase c + i) (fun c i => predBase c + i)
-        (layerStep size distBase predBase readCap) fillRange (c, N.s.val)) = s3
+        (layerStep size distBase predBase readCap) (c, N.s.val)) = s3
     unfold search
     dsimp only
     rw [clientState_bind, clientState_bind_write, clientState_bind_write,

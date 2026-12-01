@@ -198,14 +198,13 @@ private theorem bfsProg_spec {n : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G
           f.resDist u + 1 = f.resDist x ∧
           0 < f.resCap u x) := by
   apply ResidualBfs.search_spec (fun c : ℕ × ℕ => splitCount c.1)
-    (fun c => distBase c.1) (fun c => parBase c.1) readResCap fillRange
+    (fun c => distBase c.1) (fun c => parBase c.1) readResCap
     (c := (n, m)) (N := splitNet G m s₀) f (by rfl)
   · intro t ht u v
     apply clientResult_readResCap hG (fun a ha => (ht a (by dsimp only [distBase]; omega)).trans
       (hlow a ha)) _ u v
     intro x y
     rw [ht _ (by dsimp only [distBase]; nlinarith [x.isLt, y.isLt]), hf x y]
-  · exact ⟨(fillRange_spec _ _ _ s).1, fun a ha => (fillRange_spec _ _ _ s).2 a (Or.inl ha)⟩
 
 private theorem iterate_pushUnitStep_spec {n : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
     {m : ℕ} {s₀ : Memory.State} (f : (splitNet G m s₀).Flow)
@@ -415,8 +414,8 @@ theorem minSepProg_spec {n : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
   let M := splitCount n
   have hst_ne : N.s ≠ N.t := by
     intro h; have := congrArg Fin.val h; dsimp only [N, splitNet] at this; omega
-  set s1 := (Memory.spec 0).clientState s (fillRange ((flowBase n, 0), M * M))
-  have hs1 := fillRange_spec (flowBase n) 0 (M * M) s
+  set s1 := (Memory.spec 0).clientState s (fillConstProg (flowBase n) 0 (M * M))
+  have hs1 := fillConstProg_state (flowBase n) 0 (M * M) s
   have hf0 : FlowStored (Network.Flow.zero N) s1 := by
     intro x y
     have hxy := hs1.1 (x.val * M + y.val) (by dsimp only [M]; nlinarith [x.isLt, y.isLt])

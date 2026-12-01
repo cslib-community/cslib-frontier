@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+public import CslibFrontier.Computability.WordRAM.Realization.ArrayFill
 
 /-!
 # Layered residual-graph breadth-first search
@@ -61,10 +61,9 @@ nonempty layer-step execution used by the Word-RAM realization. -/
 
 /-- Initialize the search arrays and visit all layers reachable from the source. -/
 @[expose] def search (layer : Ctx × ℕ → Memory.Prog ℕ)
-    (fillRange : (ℕ × ℕ) × ℕ → Memory.Prog Unit)
     (d : Ctx × ℕ) : Memory.Prog Unit := do
   let (c, src) := d
-  fillRange ((distAddr c 0, size c), size c)
+  fillConstProg (distAddr c 0) (size c) (size c)
   Memory.write (distAddr c src) 0
   Memory.write (predAddr c src) src
   let _ ← iterate layer c (size c - 1) 0

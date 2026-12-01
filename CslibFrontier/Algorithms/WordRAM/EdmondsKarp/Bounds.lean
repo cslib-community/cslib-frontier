@@ -167,7 +167,7 @@ private theorem memoryCost_bfsProg_le (d : Ctx × ℕ) (s : Memory.State) :
   dsimp only
   rw [memoryCost_bind', memoryCost_bind', memoryCost_write, memoryCost_bind', memoryCost_write,
     memoryCost_bind', memoryCost_pure]
-  have hfill := memoryCost_fillRange_le (distAddr c 0) c.n c.n s
+  have hfill := memoryCost_fillConstProg_le (distAddr c 0) c.n c.n s
   set t₀ := (Memory.spec 0).clientState _ (Memory.write (predAddr c src) src)
   have hlayers := memoryCost_iterate_le_potential bfsLayerStep c
     (fun j (layer : ℕ) _ => layer + j = c.n - 1)
@@ -307,7 +307,7 @@ private theorem validHistory_bfsProg {w : ℕ} {d : Ctx × ℕ} {t : Memory.Stat
   obtain ⟨hlay, hws, hwb⟩ := hc
   unfold bfsProg ResidualBfs.search
   dsimp only
-  have hfill := validHistory_fillRange (base := distAddr c 0) (val := c.n) (len := c.n) ht.1
+  have hfill := validHistory_fillConstProg (base := distAddr c 0) (val := c.n) (count := c.n) ht.1
     (by have := ht.2; ek_omega) (hws.of_le (by ek_omega))
   refine validHistory_bind_step hfill ?_
   have ht1 : EkReady w c _ := MonotoneMemInv.pres ht hfill
