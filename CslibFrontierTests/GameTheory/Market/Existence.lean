@@ -25,19 +25,12 @@ import Mathlib.Tactic.Ring
 /-!
 # Tests for the Gale–Nikaido–Debreu lemma and competitive equilibrium existence
 
-* `isFixedPt_priceRaisingMap_iff` characterization on `priceSimplex (Fin 2)`.
 * Direct test of single-valued GND (`exists_excessDemand_le_zero_of_continuousOn`) on a smooth
   Walras-law excess demand field `z p = ![p 1 - p 0, p 0 - p 1]`.
-* Direct test of set-valued GND (`exists_excessDemand_le_zero_of_upperHemicontinuousOn`).
-* Concrete competitive equilibrium existence via `ExchangeMarket.exists_isCompetitiveEquilibrium` on
-  a 2-trader, 2-good linear exchange market with strictly positive endowments.
 * Asymmetric 2-trader, 2-good Cobb–Douglas exchange economy (`cd2x2`) proving equilibrium existence
   via `ExchangeMarket.exists_isCompetitiveEquilibrium` and verifying exact agreement with
   `Market/GrossSubstitutes.lean`'s `cobbDouglasDemand` and the normalized equilibrium price vector
   `![7 / 17, 10 / 17]`.
-* Concrete strictly quasiconcave equilibrium existence via
-  `ExchangeMarket.exists_isCompetitiveEquilibrium_of_strictQuasiconcaveOn` for utility
-  `u(x) = (x 0 + 1) * (x 1 + 1)`.
 * Boundary/zero-endowment counterexample showing that relaxing strict positivity of endowments
   (`∀ i g, 0 < E.endowment i g`) allows markets with no competitive equilibrium at all.
 -/
@@ -50,16 +43,6 @@ open Cslib.GameTheory.Market
 open Finset Set
 
 section GNDTests
-
-theorem priceRaisingMap_fixed_test :
-    let z : (Fin 2 → ℝ) → Fin 2 → ℝ := fun _ => ![-1, -2]
-    let p : Fin 2 → ℝ := ![1 / 2, 1 / 2]
-    Function.IsFixedPt (priceRaisingMap z) p := by
-  intro z p
-  have hwalras : expenditure p (z p) ≤ 0 := by
-    simp only [expenditure_eq_sum, Fin.sum_univ_two]
-    norm_num [p, z]
-  exact (isFixedPt_priceRaisingMap_iff hwalras).mpr fun g => by fin_cases g <;> norm_num [z]
 
 theorem gnd_continuous_test :
     ∃ p ∈ priceSimplex (Fin 2), ∀ g, (![p 1 - p 0, p 0 - p 1] : Fin 2 → ℝ) g ≤ 0 := by
@@ -76,49 +59,7 @@ theorem gnd_continuous_test :
     nlinarith [sq_nonneg (p 0 - p 1)]
   exact exists_excessDemand_le_zero_of_continuousOn hz_cont hz_walras
 
-theorem gnd_correspondence_test :
-    ∃ p ∈ priceSimplex (Fin 2), ∃ z ∈ ({0} : Set (Fin 2 → ℝ)), ∀ g, z g ≤ 0 := by
-  let Z : (Fin 2 → ℝ) → Set (Fin 2 → ℝ) := fun _ => {0}
-  have hZ_uhc : UpperHemicontinuousOn Z (priceSimplex (Fin 2)) :=
-    upperHemicontinuousOn_iff_forall_isOpen.mpr fun _ _ _ _ h =>
-      Filter.Eventually.of_forall fun _ => h
-  exact exists_excessDemand_le_zero_of_upperHemicontinuousOn (Z := Z)
-    (fun _ _ => ⟨0, rfl⟩) (fun _ _ => isCompact_singleton) (fun _ _ => convex_singleton 0)
-    hZ_uhc fun _ _ z hz => by rw [mem_singleton_iff.mp hz, expenditure_zero_right]
-
 end GNDTests
-
-section LinearMarketTest
-
-/-- A 2-trader, 2-good linear exchange economy with strictly positive endowments. -/
-def linearMarket2x2 : ExchangeMarket (Fin 2) (Fin 2) where
-  endowment := ![![2, 1], ![1, 2]]
-  utility i := linearUtility (if i = 0 then ![1, 2] else ![2, 1])
-  endowment_nonneg i g := by fin_cases i <;> fin_cases g <;> norm_num
-
-theorem linearMarket2x2_exists_equilibrium :
-    ∃ x : Fin 2 → Fin 2 → ℝ, ∃ p ∈ priceSimplex (Fin 2),
-      linearMarket2x2.IsCompetitiveEquilibrium x p := by
-  refine linearMarket2x2.exists_isCompetitiveEquilibrium ?_ ?_ ?_ ?_
-  · intro i g
-    fin_cases i <;> fin_cases g <;> norm_num [linearMarket2x2]
-  · intro i
-    refine Continuous.continuousOn ?_
-    change Continuous fun x : Fin 2 → ℝ =>
-      linearUtility (if i = 0 then ![1, 2] else ![2, 1]) x
-    simp_rw [linearUtility_eq_sum, Fin.sum_univ_two]
-    exact (continuous_const.mul (continuous_apply 0)).add
-      (continuous_const.mul (continuous_apply 1))
-  · intro i
-    exact hasConvexPreferences_linearUtility _
-  · intro i
-    dsimp [linearMarket2x2]
-    rw [isLocallyNonsatiated_linearUtility_iff]
-    fin_cases i
-    · exact ⟨0, by norm_num⟩
-    · exact ⟨0, by norm_num⟩
-
-end LinearMarketTest
 
 section CobbDouglasTest
 
@@ -410,157 +351,6 @@ theorem cd2x2_exists_equilibrium_and_matches_cobbDouglasDemand :
   exact ⟨x, p, hp, heq, hp_eq, hx_cd, hx0_eq, hx1_eq⟩
 
 end CobbDouglasTest
-
-section StrictQuasiconcaveTest
-
-/-- A 2-trader, 2-good exchange economy with smooth strictly quasiconcave utilities
-`u(x) = (x 0 + 1) * (x 1 + 1)`. -/
-def shiftedProductMarket2x2 : ExchangeMarket (Fin 2) (Fin 2) where
-  endowment := ![![2, 1], ![1, 2]]
-  utility _ x := (x 0 + 1) * (x 1 + 1)
-  endowment_nonneg i g := by fin_cases i <;> fin_cases g <;> norm_num
-
-private lemma shiftedProduct_strictQuasiconcave {x y : Fin 2 → ℝ}
-    (hx : ∀ g, 0 ≤ x g) (hy : ∀ g, 0 ≤ y g) (hne : x ≠ y)
-    {a b : ℝ} (ha : 0 < a) (hb : 0 < b) (hab : a + b = 1) :
-    min ((x 0 + 1) * (x 1 + 1)) ((y 0 + 1) * (y 1 + 1)) <
-      ((a • x + b • y) 0 + 1) * ((a • x + b • y) 1 + 1) := by
-  have hx0 : 0 < x 0 + 1 := by linarith [hx 0]
-  have hx1 : 0 < x 1 + 1 := by linarith [hx 1]
-  have hy0 : 0 < y 0 + 1 := by linarith [hy 0]
-  have hy1 : 0 < y 1 + 1 := by linarith [hy 1]
-  have hz0_pos : 0 < (a • x + b • y) 0 + 1 := by
-    simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-    nlinarith [hx 0, hy 0]
-  have hz1_pos : 0 < (a • x + b • y) 1 + 1 := by
-    simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-    nlinarith [hx 1, hy 1]
-  have hmid :
-      ((a • x + b • y) 0 + 1) * ((a • x + b • y) 1 + 1) =
-        a * ((x 0 + 1) * (x 1 + 1)) + b * ((y 0 + 1) * (y 1 + 1)) -
-          a * b * (y 0 - x 0) * (y 1 - x 1) := by
-    simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-    calc
-      (a * x 0 + b * y 0 + 1) * (a * x 1 + b * y 1 + 1)
-          = (a * (x 0 + 1) + b * (y 0 + 1)) * (a * (x 1 + 1) + b * (y 1 + 1)) := by
-              rw [show a * x 0 + b * y 0 + 1 = a * (x 0 + 1) + b * (y 0 + 1) by
-                calc a * x 0 + b * y 0 + 1 = a * x 0 + b * y 0 + (a + b) := by rw [hab]
-                _ = a * (x 0 + 1) + b * (y 0 + 1) := by ring]
-              rw [show a * x 1 + b * y 1 + 1 = a * (x 1 + 1) + b * (y 1 + 1) by
-                calc a * x 1 + b * y 1 + 1 = a * x 1 + b * y 1 + (a + b) := by rw [hab]
-                _ = a * (x 1 + 1) + b * (y 1 + 1) := by ring]
-      _ = (a ^ 2 + a * b) * ((x 0 + 1) * (x 1 + 1)) +
-            (b ^ 2 + a * b) * ((y 0 + 1) * (y 1 + 1)) -
-            a * b * (y 0 - x 0) * (y 1 - x 1) := by ring
-      _ = a * ((x 0 + 1) * (x 1 + 1)) + b * ((y 0 + 1) * (y 1 + 1)) -
-            a * b * (y 0 - x 0) * (y 1 - x 1) := by
-              rw [show a ^ 2 + a * b = a * (a + b) by ring,
-                show b ^ 2 + a * b = b * (a + b) by ring, hab, mul_one, mul_one]
-  have hmin_le : min ((x 0 + 1) * (x 1 + 1)) ((y 0 + 1) * (y 1 + 1)) ≤
-      a * ((x 0 + 1) * (x 1 + 1)) + b * ((y 0 + 1) * (y 1 + 1)) := by
-    have hm1 : a * min ((x 0 + 1) * (x 1 + 1)) ((y 0 + 1) * (y 1 + 1)) ≤
-        a * ((x 0 + 1) * (x 1 + 1)) := mul_le_mul_of_nonneg_left (min_le_left _ _) ha.le
-    have hm2 : b * min ((x 0 + 1) * (x 1 + 1)) ((y 0 + 1) * (y 1 + 1)) ≤
-        b * ((y 0 + 1) * (y 1 + 1)) := mul_le_mul_of_nonneg_left (min_le_right _ _) hb.le
-    have hsum : (a + b) * min ((x 0 + 1) * (x 1 + 1)) ((y 0 + 1) * (y 1 + 1)) =
-        min ((x 0 + 1) * (x 1 + 1)) ((y 0 + 1) * (y 1 + 1)) := by rw [hab, one_mul]
-    linarith
-  have hdiff_ne : x 0 ≠ y 0 ∨ x 1 ≠ y 1 := by
-    by_contra! h
-    apply hne
-    ext g
-    fin_cases g
-    · exact h.1
-    · exact h.2
-  rcases le_or_gt (x 0) (y 0) with hx0y | hy0x <;> rcases le_or_gt (x 1) (y 1) with hx1y | hy1x
-  · have hstrict : x 0 < y 0 ∨ x 1 < y 1 := by
-      rcases hx0y.lt_or_eq with h | h
-      · exact Or.inl h
-      · exact Or.inr ((hx1y.lt_or_eq).resolve_right fun h1 => hdiff_ne.elim (fun h0 => h0 h)
-          (fun h1' => h1' h1))
-    have hux_lt_uy : (x 0 + 1) * (x 1 + 1) < (y 0 + 1) * (y 1 + 1) := by
-      rcases hstrict with h0 | h1
-      · nlinarith
-      · nlinarith
-    have hz0 : x 0 < (a • x + b • y) 0 ∨ x 1 < (a • x + b • y) 1 := by
-      simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-      rcases hstrict with h0 | h1
-      · exact Or.inl (by nlinarith)
-      · exact Or.inr (by nlinarith)
-    have hz0_ge : x 0 ≤ (a • x + b • y) 0 := by simp [Pi.add_apply, Pi.smul_apply]; nlinarith
-    have hz1_ge : x 1 ≤ (a • x + b • y) 1 := by simp [Pi.add_apply, Pi.smul_apply]; nlinarith
-    rw [min_eq_left hux_lt_uy.le]
-    rcases hz0 with h0 | h1
-    · nlinarith
-    · nlinarith
-  · rcases hx0y.lt_or_eq with h0 | h0
-    · have hprod : a * b * (y 0 - x 0) * (y 1 - x 1) < 0 :=
-        mul_neg_of_pos_of_neg (mul_pos (mul_pos ha hb) (sub_pos.mpr h0)) (sub_neg.mpr hy1x)
-      linarith
-    · rw [h0] at hx0
-      have hz1 : y 1 < (a • x + b • y) 1 := by simp [Pi.add_apply, Pi.smul_apply]; nlinarith
-      have hmin_eq : min ((x 0 + 1) * (x 1 + 1)) ((y 0 + 1) * (y 1 + 1)) = (y 0 + 1) * (y 1 + 1) :=
-        min_eq_right (by rw [h0]; exact mul_le_mul_of_nonneg_left (by linarith) hy0.le)
-      rw [hmin_eq]
-      have hz0_eq : (a • x + b • y) 0 = y 0 := by
-        simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, h0]
-        calc a * y 0 + b * y 0 = (a + b) * y 0 := by ring
-        _ = y 0 := by rw [hab, one_mul]
-      rw [hz0_eq]
-      exact mul_lt_mul_of_pos_left (by linarith) hy0
-  · rcases hx1y.lt_or_eq with h1 | h1
-    · have hprod : a * b * (y 0 - x 0) * (y 1 - x 1) < 0 :=
-        mul_neg_of_neg_of_pos (mul_neg_of_pos_of_neg (mul_pos ha hb) (sub_neg.mpr hy0x))
-          (sub_pos.mpr h1)
-      linarith
-    · have hz0 : y 0 < (a • x + b • y) 0 := by simp [Pi.add_apply, Pi.smul_apply]; nlinarith
-      have hmin_eq : min ((x 0 + 1) * (x 1 + 1)) ((y 0 + 1) * (y 1 + 1)) = (y 0 + 1) * (y 1 + 1) :=
-        min_eq_right (by rw [h1]; exact mul_le_mul_of_nonneg_right (by linarith) hy1.le)
-      rw [hmin_eq]
-      have hz1_eq : (a • x + b • y) 1 = y 1 := by
-        simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, h1]
-        calc a * y 1 + b * y 1 = (a + b) * y 1 := by ring
-        _ = y 1 := by rw [hab, one_mul]
-      rw [hz1_eq]
-      exact mul_lt_mul_of_pos_right (by linarith) hy1
-  · have hux_gt_uy : (y 0 + 1) * (y 1 + 1) < (x 0 + 1) * (x 1 + 1) := by nlinarith
-    have hz0 : y 0 < (a • x + b • y) 0 := by simp [Pi.add_apply, Pi.smul_apply]; nlinarith
-    have hz1 : y 1 < (a • x + b • y) 1 := by simp [Pi.add_apply, Pi.smul_apply]; nlinarith
-    rw [min_eq_right hux_gt_uy.le]
-    nlinarith
-
-theorem shiftedProductMarket2x2_exists_equilibrium :
-    ∃ x : Fin 2 → Fin 2 → ℝ, ∃ p ∈ priceSimplex (Fin 2),
-      shiftedProductMarket2x2.IsCompetitiveEquilibrium x p := by
-  refine shiftedProductMarket2x2.exists_isCompetitiveEquilibrium_of_strictQuasiconcaveOn
-    ?_ ?_ ?_ ?_
-  · intro i g
-    fin_cases i <;> fin_cases g <;> norm_num [shiftedProductMarket2x2]
-  · intro _
-    exact Continuous.continuousOn
-      (((continuous_apply 0).add continuous_const).mul ((continuous_apply 1).add continuous_const))
-  · intro _ x y hx hy hne a b ha hb hab
-    exact shiftedProduct_strictQuasiconcave hx hy hne ha hb hab
-  · intro _ b hb ε hε
-    let b' : Fin 2 → ℝ := fun g => if g = 0 then b 0 + ε / 2 else b 1
-    refine ⟨b', fun g => ?_, fun g => ?_, ?_⟩
-    · fin_cases g
-      · dsimp [b']
-        linarith [hb 0]
-      · exact hb 1
-    · fin_cases g
-      · dsimp [b']
-        rw [add_sub_cancel_left, abs_of_pos (half_pos hε)]
-        exact half_lt_self hε
-      · dsimp [b']
-        rw [sub_self, abs_zero]
-        exact hε
-    · dsimp [shiftedProductMarket2x2, b']
-      have h0 : 0 < ε / 2 := half_pos hε
-      have h1 : 0 < b 1 + 1 := by linarith [hb 1]
-      nlinarith
-
-end StrictQuasiconcaveTest
 
 section ZeroEndowmentCounterexample
 

@@ -122,6 +122,10 @@ theorem expenditure_add (p b₁ b₂ : G → ℝ) :
     expenditure p (b₁ + b₂) = expenditure p b₁ + expenditure p b₂ := by
   simp only [expenditure, Pi.add_apply, mul_add, Finset.sum_add_distrib]
 
+theorem expenditure_add_left (p₁ p₂ b : G → ℝ) :
+    expenditure (p₁ + p₂) b = expenditure p₁ b + expenditure p₂ b := by
+  simp only [expenditure, Pi.add_apply, add_mul, Finset.sum_add_distrib]
+
 theorem expenditure_sub (p b₁ b₂ : G → ℝ) :
     expenditure p (b₁ - b₂) = expenditure p b₁ - expenditure p b₂ := by
   simp only [expenditure, Pi.sub_apply, mul_sub, Finset.sum_sub_distrib]

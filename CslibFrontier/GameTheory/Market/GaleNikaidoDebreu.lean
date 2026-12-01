@@ -8,17 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Analysis.Brouwer.Simplex
-public import CslibFrontier.Foundations.Analysis.Kakutani
 public import CslibFrontier.GameTheory.Market.Basic
+public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Basic.Real.Basic
-public import Mathlib.Dynamics.FixedPoints.Defs
 public import Mathlib.Geometry.Convex.ConvexSpace.Defs
 public import Mathlib.Topology.Instances.Real.Lemmas
 public import Mathlib.Topology.Semicontinuity.Hemicontinuity
 import CslibFrontier.Foundations.Analysis.Berge
+import CslibFrontier.Foundations.Analysis.Brouwer.Simplex
+import CslibFrontier.Foundations.Analysis.Kakutani
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Dynamics.FixedPoints.Defs
 import Mathlib.Geometry.Convex.ConvexSpace.CompactSpaceStdSimplex
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -32,27 +33,21 @@ import Mathlib.Topology.Order.Lattice
 /-!
 # The Gale–Nikaido–Debreu lemma
 
-This module proves **Lean variants of the Gale–Nikaido–Debreu (GND) lemma** (historically credited
-to [Gale1955], [Nikaido1956], and [Debreu1956]; primary-source theorem locators and hypothesis
-mappings remain open and unverified) on the standard unit price simplex
-`priceSimplex G = {p : G → ℝ | (∀ g, 0 ≤ p g) ∧ ∑ g, p g = 1}` (the coordinate-weight range of
-Mathlib's `Convexity.StdSimplex ℝ G`) for a finite nonempty type of goods `G`.
+This module defines the shared unit price simplex `priceSimplex G` and proves **intermediate Lean
+variants of the Gale–Nikaido–Debreu (GND) lemma** for #8636 (historically credited to [Gale1955],
+[Nikaido1956], and [Debreu1956]; primary-source theorem locators and hypothesis mappings remain open
+in #8636). For a finite nonempty type of goods `G`, `priceSimplex G = {p : G → ℝ | (∀ g, 0 ≤ p g) ∧
+∑ g, p g = 1}` equals the coordinate-weight range of Mathlib's `Convexity.StdSimplex ℝ G`
+(`priceSimplex_eq_range_stdSimplex`).
 
 ## Main definitions
 
-* `Cslib.GameTheory.Market.priceSimplex`: standard unit price simplex on a finite type `G`,
-  bridged to Mathlib's `Convexity.StdSimplex ℝ G` via
-  `Cslib.GameTheory.Market.priceSimplex_eq_range_stdSimplex`.
-* `Cslib.GameTheory.Market.priceRaisingMap`: price-adjustment map sending `p` to
-  `(p + z⁺) / (1 + ∑ k, (z p k)⁺)`.
+* `Cslib.GameTheory.Market.priceSimplex`: standard unit price simplex on a finite type `G`.
 
 ## Main results
 
-* `Cslib.GameTheory.Market.priceSimplex_eq_range_stdSimplex`,
-  `Cslib.GameTheory.Market.isCompact_priceSimplex`: shared bridge identifying `priceSimplex G` with
-  the weight range of `Convexity.StdSimplex ℝ G` and deriving compactness (hence closedness).
-* `Cslib.GameTheory.Market.isFixedPt_priceRaisingMap_iff`: fixed-point characterization of
-  `priceRaisingMap z` under weak Walras's law `expenditure p (z p) ≤ 0`.
+* `Cslib.GameTheory.Market.isCompact_priceSimplex`: compactness (hence closedness) of
+  `priceSimplex G`, derived from `Convexity.StdSimplex ℝ G`.
 * `Cslib.GameTheory.Market.exists_excessDemand_le_zero_of_continuousOn`: single-valued Lean GND
   variant for `ContinuousOn z (priceSimplex G)` satisfying `expenditure p (z p) ≤ 0`, proved via
   `Cslib.Brouwer.exists_isFixedPt_simplex`.
@@ -64,10 +59,10 @@ Mathlib's `Convexity.StdSimplex ℝ G`) for a finite nonempty type of goods `G`.
 
 ## References
 
-* [D. Gale, *The Law of Supply and Demand*][Gale1955] (primary source mapping unverified)
+* [D. Gale, *The Law of Supply and Demand*][Gale1955] (primary source mapping open in #8636)
 * [H. Nikaido, *On the Classical Multilateral Exchange Problem*][Nikaido1956]
-  (primary source mapping unverified)
-* [G. Debreu, *Market Equilibrium*][Debreu1956] (primary source mapping unverified)
+  (primary source mapping open in #8636)
+* [G. Debreu, *Market Equilibrium*][Debreu1956] (primary source mapping open in #8636)
 -/
 
 public section
@@ -119,10 +114,10 @@ variable {G : Type*} [Fintype G]
 
 /-- The Gale–Nikaido–Debreu price-raising map sending `p` to
 `fun g => (p g + max 0 (z p g)) / (1 + ∑ k, max 0 (z p k))`. -/
-@[expose] noncomputable def priceRaisingMap (z : (G → ℝ) → (G → ℝ)) (p : G → ℝ) : G → ℝ :=
+private noncomputable def priceRaisingMap (z : (G → ℝ) → (G → ℝ)) (p : G → ℝ) : G → ℝ :=
   fun g => (p g + max 0 (z p g)) / (1 + ∑ k, max 0 (z p k))
 
-theorem priceRaisingMap_mem_priceSimplex (z : (G → ℝ) → (G → ℝ))
+private lemma priceRaisingMap_mem_priceSimplex (z : (G → ℝ) → (G → ℝ))
     {p : G → ℝ} (hp : p ∈ priceSimplex G) :
     priceRaisingMap z p ∈ priceSimplex G := by
   have hS_nn : 0 ≤ ∑ k, max 0 (z p k) := Finset.sum_nonneg fun _ _ => le_max_left 0 _
@@ -131,7 +126,7 @@ theorem priceRaisingMap_mem_priceSimplex (z : (G → ℝ) → (G → ℝ))
   simp only [priceRaisingMap, ← Finset.sum_div, Finset.sum_add_distrib, hp.2]
   exact div_self hden_pos.ne'
 
-theorem continuousOn_priceRaisingMap {z : (G → ℝ) → (G → ℝ)}
+private lemma continuousOn_priceRaisingMap {z : (G → ℝ) → (G → ℝ)}
     (hz : ContinuousOn z (priceSimplex G)) :
     ContinuousOn (priceRaisingMap z) (priceSimplex G) := by
   have hden_pos : ∀ p ∈ priceSimplex G, 1 + ∑ k, max 0 (z p k) ≠ 0 := fun p _ => by
@@ -147,10 +142,7 @@ theorem continuousOn_priceRaisingMap {z : (G → ℝ) → (G → ℝ)}
   refine continuousOn_pi.mpr fun g => ?_
   exact ((continuous_apply g).continuousOn.add (hterm g)).div hden hden_pos
 
-/-- Standalone fixed-point characterization of `priceRaisingMap`: for a price vector `p`
-satisfying Walras's law `expenditure p (z p) ≤ 0`, `p` is a fixed point of `priceRaisingMap z` iff
-excess demand `z p g` is nonpositive for every good `g`. -/
-theorem isFixedPt_priceRaisingMap_iff {z : (G → ℝ) → (G → ℝ)} {p : G → ℝ}
+private lemma isFixedPt_priceRaisingMap_iff {z : (G → ℝ) → (G → ℝ)} {p : G → ℝ}
     (hwalras : expenditure p (z p) ≤ 0) :
     IsFixedPt (priceRaisingMap z) p ↔ ∀ g, z p g ≤ 0 := by
   constructor
@@ -204,10 +196,11 @@ theorem isFixedPt_priceRaisingMap_iff {z : (G → ℝ) → (G → ℝ)} {p : G �
     have hmax : ∀ k, max 0 (z p k) = 0 := fun k => max_eq_left (hle k)
     simp [priceRaisingMap, hmax]
 
-/-- **Single-valued Lean Gale–Nikaido–Debreu variant** (historically credited to [Gale1955],
-[Nikaido1956], and [Debreu1956]; primary-source theorem mapping unverified): any excess demand
-function continuous on `priceSimplex G` satisfying weak Walras's law `expenditure p (z p) ≤ 0`
-admits a price `p ∈ priceSimplex G` with `∀ g, z p g ≤ 0`. -/
+/-- **Single-valued Lean Gale–Nikaido–Debreu variant** (intermediate result for #8636,
+historically credited to [Gale1955], [Nikaido1956], and [Debreu1956]; primary-source theorem
+mapping open in #8636): any excess demand function continuous on `priceSimplex G` satisfying weak
+Walras's law `expenditure p (z p) ≤ 0` admits a price `p ∈ priceSimplex G` with `∀ g, z p g ≤ 0`.
+-/
 theorem exists_excessDemand_le_zero_of_continuousOn [Nonempty G]
     {z : (G → ℝ) → (G → ℝ)} (hz_cont : ContinuousOn z (priceSimplex G))
     (hwalras : ∀ p ∈ priceSimplex G, expenditure p (z p) ≤ 0) :
@@ -220,11 +213,11 @@ end SingleValuedGND
 
 section SetValuedGND
 
-/-- **Set-valued Lean Gale–Nikaido–Debreu variant** (historically credited to [Gale1955],
-[Nikaido1956], and [Debreu1956]; primary-source theorem mapping unverified): an upper
-hemicontinuous correspondence `Z` on `priceSimplex G` with nonempty, compact, convex values
-satisfying weak Walras's law `expenditure p z ≤ 0` admits `p ∈ priceSimplex G` and `z ∈ Z p` with
-`∀ g, z g ≤ 0`. -/
+/-- **Set-valued Lean Gale–Nikaido–Debreu variant** (intermediate result for #8636, historically
+credited to [Gale1955], [Nikaido1956], and [Debreu1956]; primary-source theorem mapping open in
+#8636): an upper hemicontinuous correspondence `Z` on `priceSimplex G` with nonempty, compact,
+convex values satisfying weak Walras's law `expenditure p z ≤ 0` admits `p ∈ priceSimplex G` and
+`z ∈ Z p` with `∀ g, z g ≤ 0`. -/
 theorem exists_excessDemand_le_zero_of_upperHemicontinuousOn {G : Type*} [Fintype G] [Nonempty G]
     {Z : (G → ℝ) → Set (G → ℝ)}
     (hZ_ne : ∀ p ∈ priceSimplex G, (Z p).Nonempty)
@@ -272,108 +265,79 @@ theorem exists_excessDemand_le_zero_of_upperHemicontinuousOn {G : Type*} [Fintyp
   have hK_ne : K.Nonempty := ⟨0, fun _ _ => ⟨by simp [hR_nn], hR_nn⟩⟩
   have hK_comp : IsCompact K := isCompact_univ_pi fun _ => isCompact_Icc
   have hK_conv : Convex ℝ K := convex_pi fun _ _ => convex_Icc (-R) R
-  -- Step 2: Embed `priceSimplex G ×ˢ K` into `G ⊕ G → ℝ`.
-  let inl : (G ⊕ G → ℝ) → (G → ℝ) := fun w g => w (Sum.inl g)
-  let inr : (G ⊕ G → ℝ) → (G → ℝ) := fun w g => w (Sum.inr g)
-  let S : Set (G ⊕ G → ℝ) := {w | inl w ∈ priceSimplex G ∧ inr w ∈ K}
-  have hinl_cont : Continuous inl := continuous_pi fun g => continuous_apply (Sum.inl g)
-  have hinr_cont : Continuous inr := continuous_pi fun g => continuous_apply (Sum.inr g)
-  have hS_eq_image :
-      S = (fun p : (G → ℝ) × (G → ℝ) => Sum.elim p.1 p.2) '' (priceSimplex G ×ˢ K) := by
-    ext w
-    simp only [S, mem_ofPred_eq, Set.mem_image]
-    refine ⟨fun ⟨hp, hz⟩ => ⟨(inl w, inr w), ⟨hp, hz⟩, ?_⟩, ?_⟩
-    · ext x
-      rcases x with g | g <;> rfl
-    · rintro ⟨⟨p, z⟩, ⟨hp, hz⟩, rfl⟩
-      exact ⟨hp, hz⟩
-  have helim_cont : Continuous fun p : (G → ℝ) × (G → ℝ) => Sum.elim p.1 p.2 :=
-    continuous_pi fun x => by
-      rcases x with g | g
-      · exact (continuous_apply g).comp continuous_fst
-      · exact (continuous_apply g).comp continuous_snd
-  have hS_ne : S.Nonempty := by
-    obtain ⟨p, hp⟩ := nonempty_priceSimplex (G := G)
-    obtain ⟨z, hz⟩ := hK_ne
-    exact ⟨Sum.elim p z, hp, hz⟩
-  have hS_comp : IsCompact S := by
-    rw [hS_eq_image]
-    exact ((isCompact_priceSimplex G).prod hK_comp).image helim_cont
-  have hS_conv : Convex ℝ S := by
-    intro w₁ hw₁ w₂ hw₂ a b ha hb hab
-    exact ⟨convex_priceSimplex hw₁.1 hw₂.1 ha hb hab, hK_conv hw₁.2 hw₂.2 ha hb hab⟩
-  -- Step 3: Kakutani fixed point of `(p, z) ↦ argmax_q (q ⋅ z) × Z(p)`.
-  let Φ : (G ⊕ G → ℝ) → Set (G ⊕ G → ℝ) := fun w =>
-    {v | (inl v ∈ priceSimplex G ∧
-      ∀ q ∈ priceSimplex G, expenditure q (inr w) ≤ expenditure (inl v) (inr w)) ∧
-      inr v ∈ Z (inl w)}
-  have hΦ_ne : ∀ w ∈ S, (Φ w).Nonempty := by
-    intro w hw
+  -- Step 2: Apply Kakutani directly on `S = priceSimplex G ×ˢ K`.
+  let S : Set ((G → ℝ) × (G → ℝ)) := priceSimplex G ×ˢ K
+  have hS_ne : S.Nonempty := nonempty_priceSimplex.prod hK_ne
+  have hS_comp : IsCompact S := (isCompact_priceSimplex G).prod hK_comp
+  have hS_conv : Convex ℝ S := convex_priceSimplex.prod hK_conv
+  let Φ : (G → ℝ) × (G → ℝ) → Set ((G → ℝ) × (G → ℝ)) := fun pz =>
+    {qv | (qv.1 ∈ priceSimplex G ∧
+      ∀ q ∈ priceSimplex G, expenditure q pz.2 ≤ expenditure qv.1 pz.2) ∧
+      qv.2 ∈ Z pz.1}
+  have hΦ_ne : ∀ pz ∈ S, (Φ pz).Nonempty := by
+    intro pz hpz
     obtain ⟨p', hp', hmax⟩ := (isCompact_priceSimplex G).exists_isMaxOn nonempty_priceSimplex
-      (continuous_expenditure_left (inr w)).continuousOn
-    obtain ⟨z', hz'⟩ := hZ_ne (inl w) hw.1
-    exact ⟨Sum.elim p' z', ⟨hp', fun q hq => hmax hq⟩, hz'⟩
-  have hΦ_sub : ∀ w ∈ S, Φ w ⊆ S := by
-    rintro w hw v ⟨⟨hv_simplex, _⟩, hvZ⟩
-    exact ⟨hv_simplex, hZ_sub_K (inl w) hw.1 hvZ⟩
-  have hΦ_conv : ∀ w ∈ S, Convex ℝ (Φ w) := by
-    rintro w hw v₁ ⟨⟨hv₁_simplex, hv₁_max⟩, hv₁Z⟩ v₂ ⟨⟨hv₂_simplex, hv₂_max⟩, hv₂Z⟩ a b ha hb hab
+      (continuous_expenditure_left pz.2).continuousOn
+    obtain ⟨z', hz'⟩ := hZ_ne pz.1 hpz.1
+    exact ⟨(p', z'), ⟨hp', fun q hq => hmax hq⟩, hz'⟩
+  have hΦ_sub : ∀ pz ∈ S, Φ pz ⊆ S := by
+    rintro pz hpz qv ⟨⟨hq_simplex, _⟩, hvZ⟩
+    exact ⟨hq_simplex, hZ_sub_K pz.1 hpz.1 hvZ⟩
+  have hΦ_conv : ∀ pz ∈ S, Convex ℝ (Φ pz) := by
+    rintro pz hpz v₁ ⟨⟨hv₁_simplex, hv₁_max⟩, hv₁Z⟩ v₂ ⟨⟨hv₂_simplex, hv₂_max⟩, hv₂Z⟩
+      a b ha hb hab
     refine ⟨⟨convex_priceSimplex hv₁_simplex hv₂_simplex ha hb hab, fun q hq => ?_⟩,
-      hZ_conv (inl w) hw.1 hv₁Z hv₂Z ha hb hab⟩
-    have hinl_lin : inl (a • v₁ + b • v₂) = a • inl v₁ + b • inl v₂ := rfl
-    rw [hinl_lin]
-    simp_rw [expenditure_eq_sum]
+      hZ_conv pz.1 hpz.1 hv₁Z hv₂Z ha hb hab⟩
+    change expenditure q pz.2 ≤ expenditure (a • v₁.1 + b • v₂.1) pz.2
+    rw [expenditure_add_left, expenditure_smul_left, expenditure_smul_left]
     have h1 := mul_le_mul_of_nonneg_left (hv₁_max q hq) ha
     have h2 := mul_le_mul_of_nonneg_left (hv₂_max q hq) hb
-    simp_rw [expenditure_eq_sum] at h1 h2
-    have hlhs : ∑ g, q g * inr w g =
-        a * ∑ g, q g * inr w g + b * ∑ g, q g * inr w g := by
-      rw [← add_mul, hab, one_mul]
-    have hrhs : ∑ g, (a • inl v₁ + b • inl v₂) g * inr w g =
-        a * ∑ g, inl v₁ g * inr w g + b * ∑ g, inl v₂ g * inr w g := by
-      simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, add_mul, mul_assoc,
-        Finset.sum_add_distrib, ← Finset.mul_sum]
-    linarith
+    linarith [show a * expenditure q pz.2 + b * expenditure q pz.2 = expenditure q pz.2 by
+      rw [← add_mul, hab, one_mul]]
   have hZ_closed : ∀ p ∈ priceSimplex G, IsClosed (Z p) := fun p hp => (hZ_comp p hp).isClosed
   have hZ_graph_closed :
       IsClosed {pq : (G → ℝ) × (G → ℝ) | pq.1 ∈ priceSimplex G ∧ pq.2 ∈ Z pq.1} :=
     Cslib.Berge.isClosed_graph_of_upperHemicontinuousOn
       (isCompact_priceSimplex G).isClosed hZ_closed hZ_uhc
-  have hΦ_graph : IsClosed {p : (G ⊕ G → ℝ) × (G ⊕ G → ℝ) | p.1 ∈ S ∧ p.2 ∈ Φ p.1} := by
-    have hEq : {p : (G ⊕ G → ℝ) × (G ⊕ G → ℝ) | p.1 ∈ S ∧ p.2 ∈ Φ p.1} =
-        {p | p.1 ∈ S} ∩ {p | inl p.2 ∈ priceSimplex G} ∩
-        (⋂ q ∈ priceSimplex G,
-          {p | expenditure q (inr p.1) ≤ expenditure (inl p.2) (inr p.1)}) ∩
-        {p | inl p.1 ∈ priceSimplex G ∧ inr p.2 ∈ Z (inl p.1)} := by
-      ext ⟨w, v⟩
-      simp only [Φ, mem_ofPred_eq, mem_inter_iff, mem_iInter]
-      exact ⟨fun ⟨hwS, ⟨hvinl, hmax⟩, hvZ⟩ => ⟨⟨⟨hwS, hvinl⟩, hmax⟩, hwS.1, hvZ⟩,
-        fun ⟨⟨⟨hwS, hvinl⟩, hmax⟩, _, hvZ⟩ => ⟨hwS, ⟨hvinl, hmax⟩, hvZ⟩⟩
+  have hΦ_graph :
+      IsClosed {p : ((G → ℝ) × (G → ℝ)) × ((G → ℝ) × (G → ℝ)) | p.1 ∈ S ∧ p.2 ∈ Φ p.1} := by
+    let p₁z (p : ((G → ℝ) × (G → ℝ)) × ((G → ℝ) × (G → ℝ))) := Prod.fst p.1
+    let p₂z (p : ((G → ℝ) × (G → ℝ)) × ((G → ℝ) × (G → ℝ))) := Prod.snd p.1
+    let q₁v (p : ((G → ℝ) × (G → ℝ)) × ((G → ℝ) × (G → ℝ))) := Prod.fst p.2
+    let q₂v (p : ((G → ℝ) × (G → ℝ)) × ((G → ℝ) × (G → ℝ))) := Prod.snd p.2
+    have hEq : {p : ((G → ℝ) × (G → ℝ)) × ((G → ℝ) × (G → ℝ)) | p.1 ∈ S ∧ p.2 ∈ Φ p.1} =
+        {p | p.1 ∈ S} ∩ {p | q₁v p ∈ priceSimplex G} ∩
+        (⋂ q ∈ priceSimplex G, {p | expenditure q (p₂z p) ≤ expenditure (q₁v p) (p₂z p)}) ∩
+        {p | p₁z p ∈ priceSimplex G ∧ q₂v p ∈ Z (p₁z p)} := by
+      ext ⟨pz, qv⟩
+      simp only [Φ, p₁z, p₂z, q₁v, q₂v, mem_ofPred_eq, mem_inter_iff, mem_iInter]
+      exact ⟨fun ⟨hpzS, ⟨hq_simp, hmax⟩, hvZ⟩ => ⟨⟨⟨hpzS, hq_simp⟩, hmax⟩, hpzS.1, hvZ⟩,
+        fun ⟨⟨⟨hpzS, hq_simp⟩, hmax⟩, _, hvZ⟩ => ⟨hpzS, ⟨hq_simp, hmax⟩, hvZ⟩⟩
     rw [hEq]
+    have hp₁_cont : Continuous p₁z := continuous_fst.comp continuous_fst
+    have hp₂_cont : Continuous p₂z := continuous_snd.comp continuous_fst
+    have hq₁_cont : Continuous q₁v := continuous_fst.comp continuous_snd
+    have hq₂_cont : Continuous q₂v := continuous_snd.comp continuous_snd
     refine (((hS_comp.isClosed.preimage continuous_fst).inter
-      ((isCompact_priceSimplex G).isClosed.preimage (hinl_cont.comp continuous_snd))).inter
-        ?_).inter
-      (hZ_graph_closed.preimage ((hinl_cont.comp continuous_fst).prodMk
-        (hinr_cont.comp continuous_snd)))
+      ((isCompact_priceSimplex G).isClosed.preimage hq₁_cont)).inter ?_).inter
+      (hZ_graph_closed.preimage (hp₁_cont.prodMk hq₂_cont))
     refine isClosed_biInter fun q _ => ?_
-    exact isClosed_le
-      ((continuous_expenditure_right q).comp (hinr_cont.comp continuous_fst))
-      (continuous_expenditure.comp ((hinl_cont.comp continuous_snd).prodMk
-        (hinr_cont.comp continuous_fst)))
-  obtain ⟨w, hwS, hwΦ⟩ :=
+    exact isClosed_le ((continuous_expenditure_right q).comp hp₂_cont)
+      (continuous_expenditure.comp (hq₁_cont.prodMk hp₂_cont))
+  obtain ⟨⟨p, z⟩, hpzS, hfix⟩ :=
     Cslib.Kakutani.exists_mem_of_isClosed_graph hS_ne hS_comp hS_conv hΦ_ne hΦ_sub hΦ_conv hΦ_graph
-  refine ⟨inl w, hwS.1, inr w, hwΦ.2, fun g => ?_⟩
+  refine ⟨p, hpzS.1, z, hfix.2, fun g => ?_⟩
   let e_g : Convexity.StdSimplex ℝ G := .single g
   have he_mem : (e_g.weights : G → ℝ) ∈ priceSimplex G := ⟨e_g.weights_nonneg, e_g.total_of_fintype⟩
-  have hsingle : expenditure (e_g.weights : G → ℝ) (inr w) = inr w g := by
+  have hsingle : expenditure (e_g.weights : G → ℝ) z = z g := by
     rw [expenditure_eq_sum]
     refine (Finset.sum_eq_single g (fun k _ hne => by simp [e_g, Finsupp.single_eq_of_ne hne])
       (by simp)).trans ?_
     simp [e_g]
   calc
-    inr w g = expenditure (e_g.weights : G → ℝ) (inr w) := hsingle.symm
-    _ ≤ expenditure (inl w) (inr w) := hwΦ.1.2 (e_g.weights : G → ℝ) he_mem
-    _ ≤ 0 := hwalras (inl w) hwS.1 (inr w) hwΦ.2
+    z g = expenditure (e_g.weights : G → ℝ) z := hsingle.symm
+    _ ≤ expenditure p z := hfix.1.2 (e_g.weights : G → ℝ) he_mem
+    _ ≤ 0 := hwalras p hpzS.1 z hfix.2
 
 end SetValuedGND
 
