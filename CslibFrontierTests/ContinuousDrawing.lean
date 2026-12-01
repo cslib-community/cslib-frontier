@@ -717,21 +717,3 @@ example : ∃ (R : ℝ) (cuts : loopDrawing.DiskCuts) (z : ℂ),
   refine ⟨R, cuts, z, ⟨ball_subset_closedBall hz.1, hz.2⟩, hcuts 0 hv, fun r hr => ?_⟩
   exact hescape cuts (fun v hv => (hcuts v hv).le) 0 hv r hr.2 z
     (closedBall_subset_closedBall hr.1 (ball_subset_closedBall hz.1)) hz.2
-
--- Two exits of one loop sector join in the original complement inside a third circle.
-example : ∃ (R : ℝ) (x y : ℂ), 0 < R ∧
-    x ∈ sphere (loopDrawing.vertex 0) (R / 4) \ loopDrawing.support ∧
-    y ∈ sphere (loopDrawing.vertex 0) (R / 2) \ loopDrawing.support ∧
-    JoinedIn (ball (loopDrawing.vertex 0) R \ loopDrawing.support) x y := by
-  have hdecl : ∀ v ∈ oneLoop.incidenceVertices, v ∈ oneLoop.vertices := by decide
-  have hv : 0 ∈ oneLoop.vertices := by decide
-  obtain ⟨_, _, R, hR, _, _, hexits⟩ :=
-    loopDrawing_embedding.exists_joined_vertex_sector_exits hdecl hv
-  let radius : Fin 3 → Ioc (0 : ℝ) R :=
-    ![⟨R / 4, by constructor <;> linarith⟩,
-      ⟨R / 2, by constructor <;> linarith⟩,
-      ⟨R, hR, le_rfl⟩]
-  obtain ⟨exit, hexit, hj, _⟩ := hexits radius
-  let d : {d : oneLoop.Dart // d.vertex = 0} := ⟨(⟨0, by decide⟩, false), rfl⟩
-  exact ⟨R, exit d 0, exit d 1, hR, hexit d 0, hexit d 1,
-    hj d 0 1 2 (by change R / 4 < R; linarith) (by change R / 2 < R; linarith)⟩

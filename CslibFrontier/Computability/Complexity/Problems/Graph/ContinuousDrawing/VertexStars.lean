@@ -15,11 +15,11 @@ import CslibFrontier.Foundations.Geometry.ArcStar
 import CslibFrontier.Foundations.Geometry.ComplementLogarithm
 import CslibFrontier.Foundations.Geometry.Polygonal.AnnularPaths
 import CslibFrontier.Foundations.Topology.FirstContact
-import Mathlib.Topology.Subpath
 import CslibFrontier.Foundations.Topology.RelativeComponents
 import Mathlib.Algebra.Order.Field.Pi
 import Mathlib.Analysis.Normed.Module.Convex
 import Mathlib.Analysis.Normed.Module.RCLike.Real
+import Mathlib.Topology.Subpath
 
 /-!
 # Complement components under radial cuts
@@ -509,6 +509,9 @@ theorem IsEmbedding.exists_cut_paths_to_sphere (h : D.IsEmbedding)
     ∃ R > (0 : ℝ), ∀ r ∈ Ioc 0 R,
       ∃ x : {d : G.Dart // d.vertex = v} → ℂ,
         (∀ d, x d ∈ sphere (D.vertex v) r ∩ D.support) ∧
+        (∀ d, ∃ t : unitInterval, x d = D.route d.val.1 t ∧
+          if d.val.2 then (2 : ℝ) / 3 ≤ t.val else t.val ≤ (1 : ℝ) / 3) ∧
+        Function.Injective x ∧
         ∃ δ > (0 : ℝ), δ < r ∧ ∀ cuts : D.DiskCuts, cuts.radius v < δ →
           ∃ q : ∀ d, Path (D.vertex v) (x d),
             (∀ d, Function.Injective (q d)) ∧
@@ -550,7 +553,18 @@ theorem IsEmbedding.exists_cut_paths_to_sphere (h : D.IsEmbedding)
   let ε := min δ (r / 2)
   have hεr : ε < r := (min_le_right _ _).trans_lt (half_lt_self hr.1)
   refine ⟨fun d => p d (τ d), fun d => ⟨hcircle d, endArc_mem_support d (τ d)⟩,
-    ε, lt_min hδ (half_pos hr.1), hεr, fun cuts hsmall => ?_⟩
+    ?_, ?_, ε, lt_min hδ (half_pos hr.1), hεr, fun cuts hsmall => ?_⟩
+  · intro d
+    let t : unitInterval := ⟨endTime d.val.2 (τ d), endTime_mem (τ d).property _⟩
+    refine ⟨t, Path.extend_apply _ t.property, ?_⟩
+    cases hs : d.val.2 <;>
+      simp only [t, endTime, hs, Bool.false_eq_true, ↓reduceIte] <;>
+      linarith [(τ d).property.2]
+  · intro d e he
+    by_contra hne
+    have hcenter := endArc_meet h d e hne _ _ he
+    change p d (τ d) = D.vertex v at hcenter
+    exact hr.1.ne (by simpa only [hcenter, dist_self] using mem_sphere.mp (hcircle d))
   choose t _ hdist hafter hkeep hradial using fun d : DartAt => cuts.exists_endArc_last_contact hv d
   have hlt (d : DartAt) : t d < τ d := by
     by_contra! hle
