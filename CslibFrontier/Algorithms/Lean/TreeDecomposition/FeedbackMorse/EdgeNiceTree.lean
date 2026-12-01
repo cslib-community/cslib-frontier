@@ -7,25 +7,30 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.FeedbackMorse.Basic
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.EdgeNice
+import CslibFrontier.Foundations.Data.List.InsertIdx
 import Mathlib.Tactic
 
 /-!
 # Edge-Refined Nice Tree Decompositions and Boundary Order Surgery
 
-Refines rooted nice tree decompositions (`SimpleGraph.NiceTreeDecomposition`) with unary
-arc-introduction nodes (`EdgeNiceTree`) for loopless digraphs and provides boundary-order
-insertion and merging combinators for treewidth dynamic programming.
+Refines rooted nice tree decompositions (`SimpleGraph.NiceTreeDecomposition`) with directed
+arc-introduction semantics on `Cslib.SimpleGraph.EdgeNiceTree` for loopless digraphs and provides
+boundary-order insertion and merging combinators for treewidth dynamic programming.
 
 ## Main definitions
-* `EdgeNiceTree`, `EdgeNiceTree.Valid`, `refineNiceTree`, `extendOrderIntro`, `mergeAlongBoundary`.
+* `processedGraph`, `DigraphValid`, `refineNiceTree`, `extendOrderIntro`, `mergeAlongBoundary`.
 
 ## Main results
-* `refineNiceTree_decomposition`: width-preserving linear-size refinement to a valid `EdgeNiceTree`.
+* `refineNiceTree_decomposition`: width-preserving linear-size refinement to a `DigraphValid`
+  `SimpleGraph.EdgeNiceTree`.
 -/
 
 public section
 
 namespace Cslib.Algorithms.Lean.TreeDecomposition.FeedbackMorse
+
+open Cslib.SimpleGraph
 
 /-! ### Sublist index-order preservation and `insertIdx` filtering -/
 
@@ -63,60 +68,21 @@ theorem sublist_idxOf_lt_iff {V : Type*} [DecidableEq V] {l₁ l₂ : List V}
         fun hlt => Nat.succ_lt_succ ((ih hys_nodup ha' hb').mpr (Nat.lt_of_succ_lt_succ hlt))⟩
 
 /-- Filtering `g.insertIdx i v` away from `v` recovers `g` whenever `v ∉ g` and `i ≤ g.length`. -/
-theorem filter_ne_insertIdx {V : Type*} [DecidableEq V] {g : List V} {v : V} (hv : v ∉ g) :
-    ∀ {i : ℕ}, i ≤ g.length → (g.insertIdx i v).filter (· ≠ v) = g := by
-  induction g with
-  | nil =>
-    intro i hi
-    obtain rfl : i = 0 := Nat.le_zero.mp hi
-    simp
-  | cons a gs ih =>
-    intro i hi
-    have hav : a ≠ v := fun h => hv (h ▸ List.mem_cons_self)
-    have hv_gs : v ∉ gs := fun h => hv (List.mem_cons_of_mem a h)
-    cases i with
-    | zero =>
-      simp only [List.insertIdx_zero, List.filter_cons, ne_eq, not_true_eq_false, decide_false,
-        Bool.false_eq_true, ↓reduceIte, hav, not_false_eq_true, decide_true]
-      congr 1
-      exact List.filter_eq_self.mpr fun x hx => decide_eq_true (fun hxv => hv_gs (hxv ▸ hx))
-    | succ j =>
-      simp only [List.length_cons] at hi
-      rw [List.insertIdx_succ_cons, List.filter_cons_of_pos (by simp [hav]),
-        ih hv_gs (Nat.le_of_succ_le_succ hi)]
+theorem filter_ne_insertIdx {V : Type*} [DecidableEq V] {g : List V} {v : V} (hv : v ∉ g)
+    {i : ℕ} (hi : i ≤ g.length) : (g.insertIdx i v).filter (· ≠ v) = g := by
+  rw [List.insertIdx_eq_take_append_cons_drop v hi, List.filter_append,
+    List.filter_cons_of_neg (by simp)]
+  have htake : (g.take i).filter (· ≠ v) = g.take i :=
+    List.filter_eq_self.mpr fun x hx => decide_eq_true fun h => hv (h ▸ List.mem_of_mem_take hx)
+  have hdrop : (g.drop i).filter (· ≠ v) = g.drop i :=
+    List.filter_eq_self.mpr fun x hx => decide_eq_true fun h => hv (h ▸ List.mem_of_mem_drop hx)
+  rw [htake, hdrop, List.take_append_drop]
 
-/-! ### Edge-refined nice tree decompositions (`EdgeNiceTree`) and `(T1)`–`(T5)` -/
+/-! ### Directed arc semantics on `SimpleGraph.EdgeNiceTree` and `(T1)`–`(T5)` -/
 
-/-- Rooted nice tree decomposition syntax refined with unary `introduceEdge u v` nodes. -/
-inductive EdgeNiceTree (V : Type*) where
-  | leaf : EdgeNiceTree V
-  | introduceVertex (v : V) (child : EdgeNiceTree V) : EdgeNiceTree V
-  | introduceEdge (u v : V) (child : EdgeNiceTree V) : EdgeNiceTree V
-  | forgetVertex (v : V) (child : EdgeNiceTree V) : EdgeNiceTree V
-  | join (left right : EdgeNiceTree V) : EdgeNiceTree V
-  deriving DecidableEq, Repr
-
-namespace EdgeNiceTree
+section DirectedSemantics
 
 variable {V : Type*}
-
-/-- Number of nodes in an `EdgeNiceTree`. -/
-@[expose] def size : EdgeNiceTree V → ℕ
-  | .leaf => 1
-  | .introduceVertex _ c => c.size + 1
-  | .introduceEdge _ _ c => c.size + 1
-  | .forgetVertex _ c => c.size + 1
-  | .join l r => l.size + r.size + 1
-
-@[simp] theorem size_leaf : (leaf : EdgeNiceTree V).size = 1 := rfl
-@[simp] theorem size_introduceVertex (v : V) (c : EdgeNiceTree V) :
-    (introduceVertex v c).size = c.size + 1 := rfl
-@[simp] theorem size_introduceEdge (u v : V) (c : EdgeNiceTree V) :
-    (introduceEdge u v c).size = c.size + 1 := rfl
-@[simp] theorem size_forgetVertex (v : V) (c : EdgeNiceTree V) :
-    (forgetVertex v c).size = c.size + 1 := rfl
-@[simp] theorem size_join (l r : EdgeNiceTree V) :
-    (join l r).size = l.size + r.size + 1 := rfl
 
 /-- Single directed arc digraph `(u, v)`. -/
 @[expose] def singleArc (u v : V) : _root_.Digraph V where
@@ -126,131 +92,62 @@ variable {V : Type*}
 theorem singleArc_adj (u v a b : V) : (singleArc u v).Adj a b ↔ a = u ∧ b = v :=
   Iff.rfl
 
-/-- Processed subgraph `G_t` at node `t`, consisting of all arcs introduced in the subtree
-of `t`. -/
-@[expose] def processedGraph : EdgeNiceTree V → _root_.Digraph V
+/-- Processed directed subgraph `G_t` at node `t`, consisting of all arcs introduced in the
+subtree of `t`. -/
+@[expose] def processedGraph : SimpleGraph.EdgeNiceTree V → _root_.Digraph V
   | .leaf => ⊥
-  | .introduceVertex _ c => c.processedGraph
-  | .introduceEdge u v c => c.processedGraph ⊔ singleArc u v
-  | .forgetVertex _ c => c.processedGraph
-  | .join l r => l.processedGraph ⊔ r.processedGraph
+  | .introduceVertex _ c => processedGraph c
+  | .introduceEdge u v c => processedGraph c ⊔ singleArc u v
+  | .forget _ c => processedGraph c
+  | .join l r => processedGraph l ⊔ processedGraph r
 
-@[simp] theorem processedGraph_leaf : (leaf : EdgeNiceTree V).processedGraph = ⊥ := rfl
-@[simp] theorem processedGraph_introduceVertex (v : V) (c : EdgeNiceTree V) :
-    (introduceVertex v c).processedGraph = c.processedGraph := rfl
-@[simp] theorem processedGraph_introduceEdge (u v : V) (c : EdgeNiceTree V) :
-    (introduceEdge u v c).processedGraph = c.processedGraph ⊔ singleArc u v := rfl
-@[simp] theorem processedGraph_forgetVertex (v : V) (c : EdgeNiceTree V) :
-    (forgetVertex v c).processedGraph = c.processedGraph := rfl
-@[simp] theorem processedGraph_join (l r : EdgeNiceTree V) :
-    (join l r).processedGraph = l.processedGraph ⊔ r.processedGraph := rfl
+@[simp] theorem processedGraph_leaf :
+    processedGraph (SimpleGraph.EdgeNiceTree.leaf : SimpleGraph.EdgeNiceTree V) = ⊥ := rfl
+@[simp] theorem processedGraph_introduceVertex (v : V) (c : SimpleGraph.EdgeNiceTree V) :
+    processedGraph (.introduceVertex v c) = processedGraph c := rfl
+@[simp] theorem processedGraph_introduceEdge (u v : V) (c : SimpleGraph.EdgeNiceTree V) :
+    processedGraph (.introduceEdge u v c) = processedGraph c ⊔ singleArc u v := rfl
+@[simp] theorem processedGraph_forget (v : V) (c : SimpleGraph.EdgeNiceTree V) :
+    processedGraph (.forget v c) = processedGraph c := rfl
+@[simp] theorem processedGraph_join (l r : SimpleGraph.EdgeNiceTree V) :
+    processedGraph (.join l r) = processedGraph l ⊔ processedGraph r := rfl
 
 section Decidable
 
 variable [DecidableEq V]
 
-/-- Bag `X_t` at the root of `t`. -/
-@[expose] def bag : EdgeNiceTree V → Finset V
-  | .leaf => ∅
-  | .introduceVertex v c => insert v c.bag
-  | .introduceEdge _ _ c => c.bag
-  | .forgetVertex v c => c.bag.erase v
-  | .join l _ => l.bag
-
-@[simp] theorem bag_leaf : (leaf : EdgeNiceTree V).bag = ∅ := rfl
-@[simp] theorem bag_introduceVertex (v : V) (c : EdgeNiceTree V) :
-    (introduceVertex v c).bag = insert v c.bag := rfl
-@[simp] theorem bag_introduceEdge (u v : V) (c : EdgeNiceTree V) :
-    (introduceEdge u v c).bag = c.bag := rfl
-@[simp] theorem bag_forgetVertex (v : V) (c : EdgeNiceTree V) :
-    (forgetVertex v c).bag = c.bag.erase v := rfl
-@[simp] theorem bag_join (l r : EdgeNiceTree V) :
-    (join l r).bag = l.bag := rfl
-
-/-- Maximum bag cardinality across all nodes of `t`. -/
-@[expose] def maxBagCard : EdgeNiceTree V → ℕ
-  | .leaf => 0
-  | .introduceVertex v c => max (insert v c.bag).card c.maxBagCard
-  | .introduceEdge _ _ c => max c.bag.card c.maxBagCard
-  | .forgetVertex v c => max (c.bag.erase v).card c.maxBagCard
-  | .join l r => max l.bag.card (max l.maxBagCard r.maxBagCard)
-
-@[simp] theorem maxBagCard_leaf : (leaf : EdgeNiceTree V).maxBagCard = 0 := rfl
-@[simp] theorem maxBagCard_introduceVertex (v : V) (c : EdgeNiceTree V) :
-    (introduceVertex v c).maxBagCard = max (insert v c.bag).card c.maxBagCard := rfl
-@[simp] theorem maxBagCard_introduceEdge (u v : V) (c : EdgeNiceTree V) :
-    (introduceEdge u v c).maxBagCard = max c.bag.card c.maxBagCard := rfl
-@[simp] theorem maxBagCard_forgetVertex (v : V) (c : EdgeNiceTree V) :
-    (forgetVertex v c).maxBagCard = max (c.bag.erase v).card c.maxBagCard := rfl
-@[simp] theorem maxBagCard_join (l r : EdgeNiceTree V) :
-    (join l r).maxBagCard = max l.bag.card (max l.maxBagCard r.maxBagCard) := rfl
-
-/-- Width of `t`: largest bag size minus one. -/
-@[expose] def width (t : EdgeNiceTree V) : ℕ :=
-  t.maxBagCard - 1
-
-theorem width_eq_maxBagCard_sub_one (t : EdgeNiceTree V) : t.width = t.maxBagCard - 1 := rfl
-
-theorem bag_card_le_maxBagCard (t : EdgeNiceTree V) : t.bag.card ≤ t.maxBagCard := by
-  cases t <;> simp
-
-/-- Subtree vertex set `W_t`. -/
-@[expose] def subtreeVerts : EdgeNiceTree V → Finset V
-  | .leaf => ∅
-  | .introduceVertex v c => insert v c.subtreeVerts
-  | .introduceEdge _ _ c => c.subtreeVerts
-  | .forgetVertex _ c => c.subtreeVerts
-  | .join l r => l.subtreeVerts ∪ r.subtreeVerts
-
-@[simp] theorem subtreeVerts_leaf : (leaf : EdgeNiceTree V).subtreeVerts = ∅ := rfl
-@[simp] theorem subtreeVerts_introduceVertex (v : V) (c : EdgeNiceTree V) :
-    (introduceVertex v c).subtreeVerts = insert v c.subtreeVerts := rfl
-@[simp] theorem subtreeVerts_introduceEdge (u v : V) (c : EdgeNiceTree V) :
-    (introduceEdge u v c).subtreeVerts = c.subtreeVerts := rfl
-@[simp] theorem subtreeVerts_forgetVertex (v : V) (c : EdgeNiceTree V) :
-    (forgetVertex v c).subtreeVerts = c.subtreeVerts := rfl
-@[simp] theorem subtreeVerts_join (l r : EdgeNiceTree V) :
-    (join l r).subtreeVerts = l.subtreeVerts ∪ r.subtreeVerts := rfl
-
-theorem bag_subset_subtreeVerts (t : EdgeNiceTree V) : t.bag ⊆ t.subtreeVerts := by
-  induction t with
-  | leaf => exact Finset.Subset.rfl
-  | introduceVertex v _ ih => exact Finset.insert_subset_insert v ih
-  | introduceEdge _ _ _ ih => exact ih
-  | forgetVertex v _ ih => exact (Finset.erase_subset v _).trans ih
-  | join _ _ ihL _ => exact ihL.trans Finset.subset_union_left
-
-/-- Structural validity of an `EdgeNiceTree` capturing the nice tree invariants and properties
-`(T1)`–`(T5)`. -/
-@[expose] def Valid : EdgeNiceTree V → Prop
+/-- Structural validity of a `SimpleGraph.EdgeNiceTree` for directed feedback Morse DP,
+capturing the nice tree invariants and properties `(T1)`–`(T5)`. -/
+@[expose] def DigraphValid : SimpleGraph.EdgeNiceTree V → Prop
   | .leaf => True
-  | .introduceVertex v c => v ∉ c.subtreeVerts ∧ c.Valid
+  | .introduceVertex v c => v ∉ c.subtreeVerts ∧ DigraphValid c
   | .introduceEdge u v c =>
-      u ∈ c.bag ∧ v ∈ c.bag ∧ u ≠ v ∧ ¬ c.processedGraph.Adj u v ∧ c.Valid
-  | .forgetVertex v c => v ∈ c.bag ∧ c.Valid
+      u ∈ c.bag ∧ v ∈ c.bag ∧ u ≠ v ∧ ¬ (processedGraph c).Adj u v ∧ DigraphValid c
+  | .forget v c => v ∈ c.bag ∧ DigraphValid c
   | .join l r =>
       l.bag = r.bag ∧
       Disjoint (l.subtreeVerts \ l.bag) r.subtreeVerts ∧
-      (∀ u ∈ l.bag, ∀ v ∈ l.bag, l.processedGraph.Adj u v ↔ r.processedGraph.Adj u v) ∧
-      l.Valid ∧ r.Valid
+      (∀ u ∈ l.bag, ∀ v ∈ l.bag, (processedGraph l).Adj u v ↔ (processedGraph r).Adj u v) ∧
+      DigraphValid l ∧ DigraphValid r
 
-@[simp] theorem valid_leaf : (leaf : EdgeNiceTree V).Valid := trivial
-theorem valid_introduceVertex_iff (v : V) (c : EdgeNiceTree V) :
-    (introduceVertex v c).Valid ↔ v ∉ c.subtreeVerts ∧ c.Valid := Iff.rfl
-theorem valid_introduceEdge_iff (u v : V) (c : EdgeNiceTree V) :
-    (introduceEdge u v c).Valid ↔
-      u ∈ c.bag ∧ v ∈ c.bag ∧ u ≠ v ∧ ¬ c.processedGraph.Adj u v ∧ c.Valid := Iff.rfl
-theorem valid_forgetVertex_iff (v : V) (c : EdgeNiceTree V) :
-    (forgetVertex v c).Valid ↔ v ∈ c.bag ∧ c.Valid := Iff.rfl
-theorem valid_join_iff (l r : EdgeNiceTree V) :
-    (join l r).Valid ↔
+@[simp] theorem digraphValid_leaf :
+    DigraphValid (SimpleGraph.EdgeNiceTree.leaf : SimpleGraph.EdgeNiceTree V) := trivial
+@[simp] theorem digraphValid_introduceVertex_iff (v : V) (c : SimpleGraph.EdgeNiceTree V) :
+    DigraphValid (.introduceVertex v c) ↔ v ∉ c.subtreeVerts ∧ DigraphValid c := Iff.rfl
+@[simp] theorem digraphValid_introduceEdge_iff (u v : V) (c : SimpleGraph.EdgeNiceTree V) :
+    DigraphValid (.introduceEdge u v c) ↔
+      u ∈ c.bag ∧ v ∈ c.bag ∧ u ≠ v ∧ ¬ (processedGraph c).Adj u v ∧ DigraphValid c := Iff.rfl
+@[simp] theorem digraphValid_forget_iff (v : V) (c : SimpleGraph.EdgeNiceTree V) :
+    DigraphValid (.forget v c) ↔ v ∈ c.bag ∧ DigraphValid c := Iff.rfl
+@[simp] theorem digraphValid_join_iff (l r : SimpleGraph.EdgeNiceTree V) :
+    DigraphValid (.join l r) ↔
       l.bag = r.bag ∧ Disjoint (l.subtreeVerts \ l.bag) r.subtreeVerts ∧
-      (∀ u ∈ l.bag, ∀ v ∈ l.bag, l.processedGraph.Adj u v ↔ r.processedGraph.Adj u v) ∧
-      l.Valid ∧ r.Valid := Iff.rfl
+      (∀ u ∈ l.bag, ∀ v ∈ l.bag, (processedGraph l).Adj u v ↔ (processedGraph r).Adj u v) ∧
+      DigraphValid l ∧ DigraphValid r := Iff.rfl
 
-/-- Every arc of `t.processedGraph` is loopless and has both endpoints inside `t.subtreeVerts`. -/
-theorem Valid.adj_mem_subtreeVerts {t : EdgeNiceTree V} (ht : t.Valid) {a b : V}
-    (hab : t.processedGraph.Adj a b) :
+/-- Every arc of `processedGraph t` is loopless and has both endpoints inside `t.subtreeVerts`. -/
+theorem DigraphValid.adj_mem_subtreeVerts {t : SimpleGraph.EdgeNiceTree V} (ht : DigraphValid t)
+    {a b : V} (hab : (processedGraph t).Adj a b) :
     a ∈ t.subtreeVerts ∧ b ∈ t.subtreeVerts ∧ a ≠ b := by
   induction t with
   | leaf => exact hab.elim
@@ -262,7 +159,7 @@ theorem Valid.adj_mem_subtreeVerts {t : EdgeNiceTree V} (ht : t.Valid) {a b : V}
     rcases hab with hc_ab | ⟨rfl, rfl⟩
     · exact ih hc hc_ab
     · exact ⟨c.bag_subset_subtreeVerts hu, c.bag_subset_subtreeVerts hv, hne_uv⟩
-  | forgetVertex _ _ ih => exact ih ht.2 hab
+  | forget _ _ ih => exact ih ht.2 hab
   | join _ _ ihL ihR =>
     obtain ⟨_, _, _, hl, hr⟩ := ht
     rcases hab with hl_ab | hr_ab
@@ -271,66 +168,61 @@ theorem Valid.adj_mem_subtreeVerts {t : EdgeNiceTree V} (ht : t.Valid) {a b : V}
     · obtain ⟨ha, hb, hne⟩ := ihR hr hr_ab
       exact ⟨Finset.mem_union_right _ ha, Finset.mem_union_right _ hb, hne⟩
 
-/-- `t.processedGraph` is always loopless when `t.Valid`. -/
-theorem Valid.isLoopless {t : EdgeNiceTree V} (ht : t.Valid) :
-    MorseDigraph.IsLoopless t.processedGraph :=
-  fun _ hvv => (ht.adj_mem_subtreeVerts hvv).2.2 rfl
-
 end Decidable
 
-end EdgeNiceTree
+end DirectedSemantics
 
-/-! ### Refining `SimpleGraph.NiceTreeDecomposition` into `EdgeNiceTree` -/
+/-! ### Refining `SimpleGraph.NiceTreeDecomposition` into `SimpleGraph.EdgeNiceTree` -/
 
 section Refinement
 
-private def addArcList {V : Type*} : List (V × V) → EdgeNiceTree V → EdgeNiceTree V
+private def addArcList {V : Type*} :
+    List (V × V) → SimpleGraph.EdgeNiceTree V → SimpleGraph.EdgeNiceTree V
   | [], t => t
   | (u, v) :: es, t => .introduceEdge u v (addArcList es t)
 
 private theorem addArcList_bag {V : Type*} [DecidableEq V] (es : List (V × V))
-    (t : EdgeNiceTree V) : (addArcList es t).bag = t.bag := by
+    (t : SimpleGraph.EdgeNiceTree V) : (addArcList es t).bag = t.bag := by
   induction es with
   | nil => rfl
   | cons _ _ ih => exact ih
 
 private theorem addArcList_subtreeVerts {V : Type*} [DecidableEq V] (es : List (V × V))
-    (t : EdgeNiceTree V) : (addArcList es t).subtreeVerts = t.subtreeVerts := by
+    (t : SimpleGraph.EdgeNiceTree V) : (addArcList es t).subtreeVerts = t.subtreeVerts := by
   induction es with
   | nil => rfl
   | cons _ _ ih => exact ih
 
-private theorem addArcList_size {V : Type*} (es : List (V × V)) (t : EdgeNiceTree V) :
+private theorem addArcList_size {V : Type*} (es : List (V × V)) (t : SimpleGraph.EdgeNiceTree V) :
     (addArcList es t).size = t.size + es.length := by
   induction es with
   | nil => simp [addArcList]
   | cons _ _ ih =>
-    simp only [addArcList, EdgeNiceTree.size, List.length_cons, ih]
+    simp only [addArcList, SimpleGraph.EdgeNiceTree.size, List.length_cons, ih]
     omega
 
 private theorem addArcList_maxBagCard {V : Type*} [DecidableEq V] (es : List (V × V))
-    (t : EdgeNiceTree V) : (addArcList es t).maxBagCard = t.maxBagCard := by
+    (t : SimpleGraph.EdgeNiceTree V) : (addArcList es t).maxBagCard = t.maxBagCard := by
   induction es with
   | nil => rfl
-  | cons _ _ ih =>
-    simp only [addArcList, EdgeNiceTree.maxBagCard, addArcList_bag, ih]
-    exact max_eq_right t.bag_card_le_maxBagCard
+  | cons _ _ ih => exact ih
 
 private theorem addArcList_processedGraph_adj {V : Type*} (es : List (V × V))
-    (t : EdgeNiceTree V) (a b : V) :
-    (addArcList es t).processedGraph.Adj a b ↔ t.processedGraph.Adj a b ∨ (a, b) ∈ es := by
+    (t : SimpleGraph.EdgeNiceTree V) (a b : V) :
+    (processedGraph (addArcList es t)).Adj a b ↔ (processedGraph t).Adj a b ∨ (a, b) ∈ es := by
   induction es with
   | nil => simp [addArcList]
   | cons e _ ih =>
     rcases e with ⟨u, v⟩
-    simp only [addArcList, EdgeNiceTree.processedGraph, Digraph.sup_adj, ih,
-      EdgeNiceTree.singleArc_adj, List.mem_cons, Prod.mk.injEq]
+    simp only [addArcList, processedGraph, Digraph.sup_adj, ih, singleArc_adj, List.mem_cons,
+      Prod.mk.injEq]
     tauto
 
 private theorem addArcList_valid {V : Type*} [DecidableEq V] {es : List (V × V)}
-    {t : EdgeNiceTree V} (hnodup : es.Nodup) (ht : t.Valid)
-    (hes : ∀ p ∈ es, p.1 ∈ t.bag ∧ p.2 ∈ t.bag ∧ p.1 ≠ p.2 ∧ ¬ t.processedGraph.Adj p.1 p.2) :
-    (addArcList es t).Valid := by
+    {t : SimpleGraph.EdgeNiceTree V} (hnodup : es.Nodup) (ht : DigraphValid t)
+    (hes : ∀ p ∈ es, p.1 ∈ t.bag ∧ p.2 ∈ t.bag ∧ p.1 ≠ p.2 ∧
+      ¬ (processedGraph t).Adj p.1 p.2) :
+    DigraphValid (addArcList es t) := by
   induction es with
   | nil => exact ht
   | cons e es ih =>
@@ -349,7 +241,7 @@ private theorem addArcList_valid {V : Type*} [DecidableEq V] {es : List (V × V)
 immediately above each `introduce v child` node, introduce every arc of `D` between `v` and
 `child.bag`. -/
 noncomputable def refineNiceTree {V : Type*} [DecidableEq V] (D : _root_.Digraph V) :
-    SimpleGraph.NiceTree V → EdgeNiceTree V
+    SimpleGraph.NiceTree V → SimpleGraph.EdgeNiceTree V
   | .leaf => .leaf
   | .introduce v child =>
       let _ : DecidableRel D.Adj := Classical.decRel D.Adj
@@ -358,13 +250,36 @@ noncomputable def refineNiceTree {V : Type*} [DecidableEq V] (D : _root_.Digraph
       let outArcs := (bl.filter fun w => decide (w ≠ v ∧ D.Adj v w)).map fun w => (v, w)
       let inArcs := (bl.filter fun w => decide (w ≠ v ∧ D.Adj w v)).map fun w => (w, v)
       addArcList (outArcs ++ inArcs) (.introduceVertex v c)
-  | .forget v child => .forgetVertex v (refineNiceTree D child)
+  | .forget v child => .forget v (refineNiceTree D child)
   | .join left right => .join (refineNiceTree D left) (refineNiceTree D right)
 
+private theorem hedge_join_child {V : Type*} [DecidableEq V] {D : _root_.Digraph V}
+    {t₁ t₂ : SimpleGraph.NiceTree V}
+    (hdisj : Disjoint (t₁.subtreeVerts \ t₁.bag) t₂.subtreeVerts)
+    (hedge : ∀ ⦃a b : V⦄, (underlyingGraph D).Adj a b →
+      a ∈ t₁.subtreeVerts ∪ t₂.subtreeVerts → b ∈ t₁.subtreeVerts ∪ t₂.subtreeVerts →
+      t₁.bag ⊇ {a, b} ∨ t₁.CoversFinset {a, b} ∨ t₂.CoversFinset {a, b}) :
+    ∀ ⦃a b : V⦄, (underlyingGraph D).Adj a b →
+      a ∈ t₁.subtreeVerts → b ∈ t₁.subtreeVerts → t₁.CoversFinset {a, b} := by
+  intro a b hab ha hb
+  rcases hedge hab (Finset.mem_union_left _ ha) (Finset.mem_union_left _ hb) with
+    hp | hcov₁ | hcov₂
+  · exact SimpleGraph.NiceTree.coversFinset_of_subset_bag hp
+  · exact hcov₁
+  · refine SimpleGraph.NiceTree.coversFinset_of_subset_bag fun x hx => ?_
+    have hx₁ : x ∈ t₁.subtreeVerts := by
+      rcases Finset.mem_insert.mp hx with rfl | hxb
+      · exact ha
+      · rw [Finset.mem_singleton] at hxb; subst hxb; exact hb
+    have hx₂ : x ∈ t₂.subtreeVerts :=
+      SimpleGraph.NiceTree.coversFinset_subset_subtreeVerts hcov₂ hx
+    by_contra hnot
+    exact Finset.disjoint_left.mp hdisj (Finset.mem_sdiff.mpr ⟨hx₁, hnot⟩) hx₂
+
 /-- Inductive correctness of `refineNiceTree`: preserves bags, subtree vertices, and width, bounds
-size by `(2 * maxBagCard + 1) * T.size`, establishes `Valid` (`(T1)`–`(T5)`), and ensures
+size by `(2 * maxBagCard + 1) * T.size`, establishes `DigraphValid` (`(T1)`–`(T5)`), and ensures
 `processedGraph` equals the induced subdigraph of `D` on `T.subtreeVerts`. -/
-theorem refineNiceTree_props {V : Type*} [DecidableEq V] {D : _root_.Digraph V}
+private theorem refineNiceTree_props {V : Type*} [DecidableEq V] {D : _root_.Digraph V}
     (hD : MorseDigraph.IsLoopless D) {T : SimpleGraph.NiceTree V} (hloc : T.LocalValid)
     (hedge : ∀ ⦃a b : V⦄, (underlyingGraph D).Adj a b →
       a ∈ T.subtreeVerts → b ∈ T.subtreeVerts → T.CoversFinset {a, b}) :
@@ -372,14 +287,16 @@ theorem refineNiceTree_props {V : Type*} [DecidableEq V] {D : _root_.Digraph V}
     (refineNiceTree D T).subtreeVerts = T.subtreeVerts ∧
     (refineNiceTree D T).maxBagCard = T.maxBagCard ∧
     (refineNiceTree D T).size ≤ (2 * T.maxBagCard + 1) * T.size ∧
-    (∀ a b : V, (refineNiceTree D T).processedGraph.Adj a b ↔
+    (∀ a b : V, (processedGraph (refineNiceTree D T)).Adj a b ↔
       a ∈ T.subtreeVerts ∧ b ∈ T.subtreeVerts ∧ D.Adj a b) ∧
-    (refineNiceTree D T).Valid := by
+    DigraphValid (refineNiceTree D T) := by
   classical
   induction T with
   | leaf =>
     simp [refineNiceTree, SimpleGraph.NiceTree.bag, SimpleGraph.NiceTree.subtreeVerts,
-      SimpleGraph.NiceTree.maxBagCard]
+      SimpleGraph.NiceTree.maxBagCard, SimpleGraph.EdgeNiceTree.bag,
+      SimpleGraph.EdgeNiceTree.subtreeVerts, SimpleGraph.EdgeNiceTree.maxBagCard,
+      SimpleGraph.EdgeNiceTree.size]
   | introduce v child ih =>
     obtain ⟨hv_not_sub, hc_loc⟩ := hloc
     have hedge_c : ∀ ⦃a b : V⦄, (underlyingGraph D).Adj a b →
@@ -415,8 +332,8 @@ theorem refineNiceTree_props {V : Type*} [DecidableEq V] {D : _root_.Digraph V}
       injection heq with hw₂v _
       exact (decide_eq_true_eq.mp (List.mem_filter.mp hw₂).2).1 hw₂v
     have hnd_all : (outArcs ++ inArcs).Nodup := List.nodup_append.mpr ⟨hout_nd, hin_nd, hdisj_arcs⟩
-    have hbag_iv : (EdgeNiceTree.introduceVertex v c).bag = insert v child.bag := by
-      simp [EdgeNiceTree.bag, c, hbag]
+    have hbag_iv : (SimpleGraph.EdgeNiceTree.introduceVertex v c).bag = insert v child.bag := by
+      simp [SimpleGraph.EdgeNiceTree.bag, c, hbag]
     have hlen_le : (outArcs ++ inArcs).length ≤ 2 * (insert v child.bag).card := by
       have h1 : outArcs.length ≤ child.bag.card := by
         simp only [outArcs, List.length_map]
@@ -428,16 +345,39 @@ theorem refineNiceTree_props {V : Type*} [DecidableEq V] {D : _root_.Digraph V}
         Finset.card_le_card (Finset.subset_insert _ _)
       rw [List.length_append]
       omega
-    have hmax_iv : (EdgeNiceTree.introduceVertex v c).maxBagCard =
+    have hmax_iv : (SimpleGraph.EdgeNiceTree.introduceVertex v c).maxBagCard =
         (SimpleGraph.NiceTree.introduce v child).maxBagCard := by
-      simp [EdgeNiceTree.maxBagCard, SimpleGraph.NiceTree.maxBagCard, c, hbag, hmax]
+      simp [SimpleGraph.EdgeNiceTree.maxBagCard, SimpleGraph.NiceTree.maxBagCard, c, hbag, hmax]
+    have hmem_out : ∀ {a b : V}, (a, b) ∈ outArcs ↔ a = v ∧ b ∈ child.bag ∧ b ≠ v ∧ D.Adj v b := by
+      intro a b
+      simp only [outArcs, List.mem_map, List.mem_filter, bl, Finset.mem_toList,
+        decide_eq_true_eq, Prod.mk.injEq]
+      constructor
+      · rintro ⟨w, ⟨hw, hne, hadj⟩, rfl, rfl⟩; exact ⟨rfl, hw, hne, hadj⟩
+      · rintro ⟨rfl, hb, hne, hadj⟩; exact ⟨b, ⟨hb, hne, hadj⟩, rfl, rfl⟩
+    have hmem_in : ∀ {a b : V}, (a, b) ∈ inArcs ↔ b = v ∧ a ∈ child.bag ∧ a ≠ v ∧ D.Adj a v := by
+      intro a b
+      simp only [inArcs, List.mem_map, List.mem_filter, bl, Finset.mem_toList,
+        decide_eq_true_eq, Prod.mk.injEq]
+      constructor
+      · rintro ⟨w, ⟨hw, hne, hadj⟩, rfl, rfl⟩; exact ⟨rfl, hw, hne, hadj⟩
+      · rintro ⟨rfl, ha, hne, hadj⟩; exact ⟨a, ⟨ha, hne, hadj⟩, rfl, rfl⟩
+    have hcov_bag : ∀ {x y : V}, (underlyingGraph D).Adj x y →
+        x = v → y ∈ child.subtreeVerts → y ∈ child.bag := by
+      intro x y hxy hx hy
+      subst hx
+      rcases hedge hxy (Finset.mem_insert_self _ _) (Finset.mem_insert_of_mem hy) with hsub | hcov
+      · have hy' := hsub (Finset.mem_insert_of_mem (Finset.mem_singleton_self y))
+        exact (Finset.mem_insert.mp hy').resolve_left (fun h => hxy.ne.symm h)
+      · exact (hv_not_sub (SimpleGraph.NiceTree.coversFinset_subset_subtreeVerts hcov
+          (Finset.mem_insert_self _ _))).elim
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [addArcList_bag, hbag_iv]; rfl
     · rw [addArcList_subtreeVerts]
-      simp [EdgeNiceTree.subtreeVerts, SimpleGraph.NiceTree.subtreeVerts, c, hsubv]
+      simp [SimpleGraph.EdgeNiceTree.subtreeVerts, SimpleGraph.NiceTree.subtreeVerts, c, hsubv]
     · rw [addArcList_maxBagCard, hmax_iv]
     · rw [addArcList_size]
-      simp only [EdgeNiceTree.size, SimpleGraph.NiceTree.size_introduce]
+      simp only [SimpleGraph.EdgeNiceTree.size, SimpleGraph.NiceTree.size_introduce]
       have hM : (insert v child.bag).card ≤ (SimpleGraph.NiceTree.introduce v child).maxBagCard :=
         le_max_left _ _
       have hM_c : child.maxBagCard ≤ (SimpleGraph.NiceTree.introduce v child).maxBagCard :=
@@ -451,75 +391,37 @@ theorem refineNiceTree_props {V : Type*} [DecidableEq V] {D : _root_.Digraph V}
               ring
     · intro a b
       rw [addArcList_processedGraph_adj]
-      simp only [EdgeNiceTree.processedGraph, c, hadj_c, List.mem_append,
+      simp only [processedGraph, c, hadj_c, List.mem_append, hmem_out, hmem_in,
         SimpleGraph.NiceTree.subtreeVerts]
       constructor
-      · rintro (⟨ha, hb, hab⟩ | hp_out | hp_in)
+      · rintro (⟨ha, hb, hab⟩ | ⟨rfl, hb, _, hab⟩ | ⟨rfl, ha, _, hab⟩)
         · exact ⟨Finset.mem_insert_of_mem ha, Finset.mem_insert_of_mem hb, hab⟩
-        · obtain ⟨w, hw, heq⟩ := List.mem_map.mp hp_out
-          rcases Prod.mk.inj heq with ⟨hva, hwb⟩
-          rw [← hva, ← hwb]
-          obtain ⟨hw_mem, hw_prop⟩ := List.mem_filter.mp hw
-          change w ∈ child.bag.toList at hw_mem
-          have hw_bag : w ∈ child.bag := Finset.mem_toList.mp hw_mem
-          exact ⟨Finset.mem_insert_self v _,
-            Finset.mem_insert_of_mem (child.bag_subset_subtreeVerts hw_bag),
-            (decide_eq_true_eq.mp hw_prop).2⟩
-        · obtain ⟨w, hw, heq⟩ := List.mem_map.mp hp_in
-          rcases Prod.mk.inj heq with ⟨hwa, hvb⟩
-          rw [← hwa, ← hvb]
-          obtain ⟨hw_mem, hw_prop⟩ := List.mem_filter.mp hw
-          change w ∈ child.bag.toList at hw_mem
-          have hw_bag : w ∈ child.bag := Finset.mem_toList.mp hw_mem
-          exact ⟨Finset.mem_insert_of_mem (child.bag_subset_subtreeVerts hw_bag),
-            Finset.mem_insert_self v _,
-            (decide_eq_true_eq.mp hw_prop).2⟩
+        · exact ⟨Finset.mem_insert_self _ _,
+            Finset.mem_insert_of_mem (child.bag_subset_subtreeVerts hb), hab⟩
+        · exact ⟨Finset.mem_insert_of_mem (child.bag_subset_subtreeVerts ha),
+            Finset.mem_insert_self _ _, hab⟩
       · rintro ⟨ha, hb, hab⟩
         have hne_ab : a ≠ b := fun h => hD a (h ▸ hab)
+        have hadj_ug : (underlyingGraph D).Adj a b :=
+          (underlyingGraph_adj D a b).mpr ⟨hne_ab, Or.inl hab⟩
         rcases Finset.mem_insert.mp ha with rfl | ha_c <;>
           rcases Finset.mem_insert.mp hb with rfl | hb_c
         · exact (hne_ab rfl).elim
-        · have hadj_ug : (underlyingGraph D).Adj a b :=
-            (underlyingGraph_adj D a b).mpr ⟨hne_ab, Or.inl hab⟩
-          rcases hedge hadj_ug (Finset.mem_insert_self _ _) (Finset.mem_insert_of_mem hb_c) with
-            hsub_bag | hcov_c
-          · have hb_bag : b ∈ child.bag := by
-              have hmem := hsub_bag (Finset.mem_insert_of_mem (Finset.mem_singleton_self b))
-              exact (Finset.mem_insert.mp hmem).resolve_left hne_ab.symm
-            refine Or.inr (Or.inl (List.mem_map.mpr ⟨b, List.mem_filter.mpr ⟨?_, ?_⟩, rfl⟩))
-            · exact Finset.mem_toList.mpr hb_bag
-            · simp [hne_ab.symm, hab]
-          · exact (hv_not_sub (SimpleGraph.NiceTree.coversFinset_subset_subtreeVerts hcov_c
-              (Finset.mem_insert_self _ _))).elim
-        · have hadj_ug : (underlyingGraph D).Adj a b :=
-            (underlyingGraph_adj D a b).mpr ⟨hne_ab, Or.inl hab⟩
-          rcases hedge hadj_ug (Finset.mem_insert_of_mem ha_c) (Finset.mem_insert_self _ _) with
-            hsub_bag | hcov_c
-          · have ha_bag : a ∈ child.bag := by
-              have hmem := hsub_bag (Finset.mem_insert_self a {b})
-              exact (Finset.mem_insert.mp hmem).resolve_left hne_ab
-            refine Or.inr (Or.inr (List.mem_map.mpr ⟨a, List.mem_filter.mpr ⟨?_, ?_⟩, rfl⟩))
-            · exact Finset.mem_toList.mpr ha_bag
-            · simp [hne_ab, hab]
-          · exact (hv_not_sub (SimpleGraph.NiceTree.coversFinset_subset_subtreeVerts hcov_c
-              (Finset.mem_insert_of_mem (Finset.mem_singleton_self b)))).elim
+        · exact Or.inr (Or.inl ⟨rfl, hcov_bag hadj_ug rfl hb_c, hne_ab.symm, hab⟩)
+        · exact Or.inr (Or.inr ⟨rfl, hcov_bag hadj_ug.symm rfl ha_c, hne_ab, hab⟩)
         · exact Or.inl ⟨ha_c, hb_c, hab⟩
     · have hv_not_c : v ∉ c.subtreeVerts := by rw [hsubv]; exact hv_not_sub
       refine addArcList_valid hnd_all ⟨hv_not_c, hval_c⟩ ?_
-      intro p hp
+      rintro ⟨a, b⟩ hp
       rw [hbag_iv]
-      simp only [EdgeNiceTree.processedGraph, c, hadj_c]
+      simp only [processedGraph, c, hadj_c]
       rcases List.mem_append.mp hp with hp_out | hp_in
-      · obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hp_out
-        obtain ⟨hw_mem, hw_prop⟩ := List.mem_filter.mp hw
-        obtain ⟨hw_ne, _⟩ := decide_eq_true_eq.mp hw_prop
-        exact ⟨Finset.mem_insert_self _ _, Finset.mem_insert_of_mem (Finset.mem_toList.mp hw_mem),
-          hw_ne.symm, fun ⟨hv_sub, _, _⟩ => hv_not_sub hv_sub⟩
-      · obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hp_in
-        obtain ⟨hw_mem, hw_prop⟩ := List.mem_filter.mp hw
-        obtain ⟨hw_ne, _⟩ := decide_eq_true_eq.mp hw_prop
-        exact ⟨Finset.mem_insert_of_mem (Finset.mem_toList.mp hw_mem), Finset.mem_insert_self _ _,
-          hw_ne, fun ⟨_, hv_sub, _⟩ => hv_not_sub hv_sub⟩
+      · obtain ⟨rfl, hb, hne, _⟩ := hmem_out.mp hp_out
+        exact ⟨Finset.mem_insert_self _ _, Finset.mem_insert_of_mem hb, hne.symm,
+          fun ⟨hv_sub, _, _⟩ => hv_not_sub hv_sub⟩
+      · obtain ⟨rfl, ha, hne, _⟩ := hmem_in.mp hp_in
+        exact ⟨Finset.mem_insert_of_mem ha, Finset.mem_insert_self _ _, hne,
+          fun ⟨_, hv_sub, _⟩ => hv_not_sub hv_sub⟩
   | forget v child ih =>
     obtain ⟨hv_bag, hc_loc⟩ := hloc
     have hedge_c : ∀ ⦃a b : V⦄, (underlyingGraph D).Adj a b →
@@ -529,11 +431,13 @@ theorem refineNiceTree_props {V : Type*} [DecidableEq V] {D : _root_.Digraph V}
       · exact SimpleGraph.NiceTree.coversFinset_of_subset_bag (hsub.trans (Finset.erase_subset v _))
       · exact hcov
     obtain ⟨hbag, hsubv, hmax, hsz, hadj_c, hval_c⟩ := ih hc_loc hedge_c
-    refine ⟨by simp [refineNiceTree, SimpleGraph.NiceTree.bag, hbag],
-      by simp [refineNiceTree, SimpleGraph.NiceTree.subtreeVerts, hsubv],
-      by simp [refineNiceTree, SimpleGraph.NiceTree.maxBagCard, hbag, hmax],
+    refine ⟨by simp [refineNiceTree, SimpleGraph.NiceTree.bag, SimpleGraph.EdgeNiceTree.bag, hbag],
+      by simp [refineNiceTree, SimpleGraph.NiceTree.subtreeVerts,
+        SimpleGraph.EdgeNiceTree.subtreeVerts, hsubv],
+      by simp [refineNiceTree, SimpleGraph.NiceTree.maxBagCard,
+        SimpleGraph.EdgeNiceTree.maxBagCard, hbag, hmax],
       ?_, hadj_c, ⟨hbag ▸ hv_bag, hval_c⟩⟩
-    simp only [refineNiceTree, EdgeNiceTree.size, SimpleGraph.NiceTree.size_forget]
+    simp only [refineNiceTree, SimpleGraph.EdgeNiceTree.size, SimpleGraph.NiceTree.size_forget]
     have hM_c : child.maxBagCard ≤ (SimpleGraph.NiceTree.forget v child).maxBagCard :=
       le_max_right _ _
     have hsz' : (refineNiceTree D child).size ≤
@@ -542,45 +446,24 @@ theorem refineNiceTree_props {V : Type*} [DecidableEq V] {D : _root_.Digraph V}
     nlinarith
   | join left right ihL ihR =>
     obtain ⟨hbag_eq, hdisj, hl_loc, hr_loc⟩ := hloc
-    have hedge_L : ∀ ⦃a b : V⦄, (underlyingGraph D).Adj a b →
-        a ∈ left.subtreeVerts → b ∈ left.subtreeVerts → left.CoversFinset {a, b} := by
-      intro a b hab ha hb
-      rcases hedge hab (Finset.mem_union_left _ ha) (Finset.mem_union_left _ hb) with
-        hp | hcovL | hcovR
-      · exact SimpleGraph.NiceTree.coversFinset_of_subset_bag hp
-      · exact hcovL
-      · refine SimpleGraph.NiceTree.coversFinset_of_subset_bag fun x hx => ?_
-        have hxL : x ∈ left.subtreeVerts := by
-          rcases Finset.mem_insert.mp hx with rfl | hxb
-          · exact ha
-          · rw [Finset.mem_singleton] at hxb; subst hxb; exact hb
-        have hxR : x ∈ right.subtreeVerts :=
-          SimpleGraph.NiceTree.coversFinset_subset_subtreeVerts hcovR hx
-        by_contra hnot
-        exact Finset.disjoint_left.mp hdisj (Finset.mem_sdiff.mpr ⟨hxL, hnot⟩) hxR
+    have hedge_L := hedge_join_child hdisj fun a b hab ha hb => by
+      simpa [SimpleGraph.NiceTree.CoversFinset, SimpleGraph.NiceTree.bag] using hedge hab ha hb
     have hdisj_R := SimpleGraph.NiceTree.disjoint_join_right hbag_eq hdisj
-    have hedge_R : ∀ ⦃a b : V⦄, (underlyingGraph D).Adj a b →
-        a ∈ right.subtreeVerts → b ∈ right.subtreeVerts → right.CoversFinset {a, b} := by
-      intro a b hab ha hb
-      rcases hedge hab (Finset.mem_union_right _ ha) (Finset.mem_union_right _ hb) with
+    have hedge_R := hedge_join_child hdisj_R fun a b hab ha hb => by
+      rcases hedge hab (Finset.mem_union.mpr (Finset.mem_union.mp ha).symm)
+          (Finset.mem_union.mpr (Finset.mem_union.mp hb).symm) with
         hp | hcovL | hcovR
-      · exact SimpleGraph.NiceTree.coversFinset_of_subset_bag (hbag_eq ▸ hp)
-      · refine SimpleGraph.NiceTree.coversFinset_of_subset_bag fun x hx => ?_
-        have hxR : x ∈ right.subtreeVerts := by
-          rcases Finset.mem_insert.mp hx with rfl | hxb
-          · exact ha
-          · rw [Finset.mem_singleton] at hxb; subst hxb; exact hb
-        have hxL : x ∈ left.subtreeVerts :=
-          SimpleGraph.NiceTree.coversFinset_subset_subtreeVerts hcovL hx
-        by_contra hnot
-        exact Finset.disjoint_left.mp hdisj_R (Finset.mem_sdiff.mpr ⟨hxR, hnot⟩) hxL
-      · exact hcovR
+      · exact Or.inl (hbag_eq ▸ hp)
+      · exact Or.inr (Or.inr hcovL)
+      · exact Or.inr (Or.inl hcovR)
     obtain ⟨hbagL, hsubL, hmaxL, hszL, hadjL, hvalL⟩ := ihL hl_loc hedge_L
     obtain ⟨hbagR, hsubR, hmaxR, hszR, hadjR, hvalR⟩ := ihR hr_loc hedge_R
-    refine ⟨by simp [refineNiceTree, SimpleGraph.NiceTree.bag, hbagL],
-      by simp [refineNiceTree, SimpleGraph.NiceTree.subtreeVerts, hsubL, hsubR],
-      by simp [refineNiceTree, SimpleGraph.NiceTree.maxBagCard, hbagL, hmaxL, hmaxR], ?_, ?_, ?_⟩
-    · simp only [refineNiceTree, EdgeNiceTree.size, SimpleGraph.NiceTree.size_join]
+    refine ⟨by simp [refineNiceTree, SimpleGraph.NiceTree.bag, SimpleGraph.EdgeNiceTree.bag, hbagL],
+      by simp [refineNiceTree, SimpleGraph.NiceTree.subtreeVerts,
+        SimpleGraph.EdgeNiceTree.subtreeVerts, hsubL, hsubR],
+      by simp [refineNiceTree, SimpleGraph.NiceTree.maxBagCard,
+        SimpleGraph.EdgeNiceTree.maxBagCard, hbagL, hmaxL, hmaxR], ?_, ?_, ?_⟩
+    · simp only [refineNiceTree, SimpleGraph.EdgeNiceTree.size, SimpleGraph.NiceTree.size_join]
       have hML : left.maxBagCard ≤ (SimpleGraph.NiceTree.join left right).maxBagCard :=
         (le_max_left _ _).trans (le_max_right _ _)
       have hMR : right.maxBagCard ≤ (SimpleGraph.NiceTree.join left right).maxBagCard :=
@@ -598,7 +481,7 @@ theorem refineNiceTree_props {V : Type*} [DecidableEq V] {D : _root_.Digraph V}
         _ ≤ (2 * (SimpleGraph.NiceTree.join left right).maxBagCard + 1) *
               (left.size + right.size + 1) := by nlinarith
     · intro a b
-      simp only [refineNiceTree, EdgeNiceTree.processedGraph, Digraph.sup_adj, hadjL, hadjR,
+      simp only [refineNiceTree, processedGraph, Digraph.sup_adj, hadjL, hadjR,
         SimpleGraph.NiceTree.subtreeVerts, Finset.mem_union]
       constructor
       · rintro (⟨ha, hb, hab⟩ | ⟨ha, hb, hab⟩)
@@ -631,16 +514,16 @@ theorem refineNiceTree_props {V : Type*} [DecidableEq V] {D : _root_.Digraph V}
       simp [huL, hvL, huR, hvR]
 
 /-- Root properties when refining a full `SimpleGraph.NiceTreeDecomposition` of `underlyingGraph D`:
-empty root bag, `subtreeVerts = Finset.univ`, `processedGraph = D`, `width ≤ N.width`, and
-`size ≤ (2 * N.width + 3) * N.size`. -/
+empty root bag, `subtreeVerts = Finset.univ`, `processedGraph = D`, `DigraphValid`,
+`width ≤ N.width`, and `size ≤ (2 * N.width + 3) * N.size`. -/
 theorem refineNiceTree_decomposition {V : Type*} [Fintype V] [DecidableEq V]
     {D : _root_.Digraph V} (hD : MorseDigraph.IsLoopless D)
     (N : (underlyingGraph D).NiceTreeDecomposition) :
     let t := refineNiceTree D N.tree
     t.bag = ∅ ∧
     t.subtreeVerts = Finset.univ ∧
-    t.processedGraph = D ∧
-    t.Valid ∧
+    processedGraph t = D ∧
+    DigraphValid t ∧
     t.maxBagCard ≤ N.width + 1 ∧
     t.size ≤ (2 * N.width + 3) * N.size := by
   obtain ⟨hbag, hsub, hmax, hsz, hadj, hval⟩ :=
@@ -776,16 +659,7 @@ theorem extendOrderIntro_props {V : Type*} [DecidableEq V] {W_s X_s : Finset V} 
   have herase_eq : g'.erase v = g₁ ++ g₂ := by
     rw [hg'_eq, List.erase_append_right _ hv_not_g₁, List.erase_cons_head]
   have hidx_eq : g'.idxOf v = g₁.length := by
-    rw [hg'_eq]
-    clear hg'_eq herase_eq
-    induction g₁ with
-    | nil => simp
-    | cons a as ih =>
-      have hav : a ≠ v := fun h => hv_not_g₁ (h ▸ List.mem_cons_self)
-      have hv_not_as : v ∉ as := fun h => hv_not_g₁ (List.mem_cons_of_mem a h)
-      have hnd_tail : (as ++ v :: g₂).Nodup := (List.nodup_cons.mp hg'_nd).2
-      rw [List.cons_append, List.idxOf_cons_ne _ hav, List.length_cons,
-        ih hv_not_as hnd_tail]
+    rw [hg'_eq, List.idxOf_append_of_notMem hv_not_g₁, List.idxOf_cons_self, Nat.add_zero]
   cases g₁ with
   | nil =>
     simp only [List.nil_append] at hg'_eq herase_eq

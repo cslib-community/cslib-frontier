@@ -4,24 +4,50 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Edward Lockhart
 -/
 
+module
+
 import CslibFrontier.Algorithms.Lean.TreeDecomposition.FeedbackMorse.Algorithm
 
 /-!
 # Ordinary-Import Regression Tests for Feedback Morse DP
 
-Exercises `dpTable_eq_rfmoOpt` on a valid `EdgeNiceTree` join node with a nonempty common bag
-`{0, 1}`, a shared backward arc `(1, 0)` present in both children, and forgotten vertices `2` and
-`3` outside the common bag.
+Exercises `dpTable_eq_rfmoOpt` on a valid `SimpleGraph.EdgeNiceTree` join node with a nonempty
+common bag `{0, 1}`, a shared backward arc `(1, 0)` present in both children, and forgotten
+vertices `2` and `3` outside the common bag, plus the self-loop boundary counterexample for
+order-induced acyclicity.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Algorithms.Lean.TreeDecomposition.FeedbackMorse
 
 open Cslib.Algorithms.Lean.TreeDecomposition.FeedbackMorse
+open Cslib.SimpleGraph
+
+/-- **Self-loop boundary counterexample for order-induced acyclicity**: if a digraph `D` is allowed
+to have a self-loop `(v, v)`, the strict total order on `Unit` has empty backward-arc set (an arc
+matching, hence satisfying the feedback Morse order condition), yet reversing `backwardArcs` leaves
+the self-loop intact so `D_{M(π)}` is not acyclic. -/
+theorem order_induced_dag_selfLoop_counterexample :
+    ∃ (D : _root_.Digraph Unit) (lt : Unit → Unit → Prop),
+      MorseDigraph.IsFeedbackMorseOrder D lt ∧
+      ¬ Relation.Acyclic
+        (MorseDigraph.reverseArcs D (MorseDigraph.backwardArcs D lt)).Adj := by
+  refine ⟨⊤, (· < ·), ?_, ?_⟩
+  · refine ⟨inferInstance, ?_⟩
+    have hbot : MorseDigraph.backwardArcs (⊤ : _root_.Digraph Unit) (· < ·) = ⊥ := by
+      ext u v
+      simp
+    rw [hbot]
+    exact MorseDigraph.IsArcMatching.bot ⊤
+  · intro hacyc
+    exact hacyc.irrefl ()
+      (.single ((MorseDigraph.reverseArcs_adj _ _ () ()).mpr (Or.inl ⟨trivial, by simp⟩)))
 
 private abbrev sharedBag : Finset (Fin 4) := {0, 1}
 
 private def child (v : Fin 4) : EdgeNiceTree (Fin 4) :=
-  .forgetVertex v <|
+  .forget v <|
     .introduceVertex v <|
       .introduceEdge 1 0 <|
         .introduceVertex 1 <|
@@ -30,19 +56,17 @@ private def child (v : Fin 4) : EdgeNiceTree (Fin 4) :=
 private def sharedBackwardArcJoinTree : EdgeNiceTree (Fin 4) :=
   .join (child 2) (child 3)
 
-private theorem child_valid {v : Fin 4} (hv : v ∉ sharedBag) : (child v).Valid := by
+private theorem child_valid {v : Fin 4} (hv : v ∉ sharedBag) : DigraphValid (child v) := by
   have hv0 : v ≠ 0 := fun h => hv (by simp [sharedBag, h])
   have hv1 : v ≠ 1 := fun h => hv (by simp [sharedBag, h])
-  simp only [child, EdgeNiceTree.valid_forgetVertex_iff, EdgeNiceTree.valid_introduceVertex_iff,
-    EdgeNiceTree.valid_introduceEdge_iff, EdgeNiceTree.valid_leaf,
-    EdgeNiceTree.bag_introduceVertex, EdgeNiceTree.bag_introduceEdge, EdgeNiceTree.bag_leaf,
-    EdgeNiceTree.subtreeVerts_introduceVertex, EdgeNiceTree.subtreeVerts_introduceEdge,
-    EdgeNiceTree.subtreeVerts_leaf, EdgeNiceTree.processedGraph_introduceVertex,
-    EdgeNiceTree.processedGraph_leaf]
+  simp only [child, digraphValid_forget_iff, digraphValid_introduceVertex_iff,
+    digraphValid_introduceEdge_iff, digraphValid_leaf,
+    EdgeNiceTree.bag, EdgeNiceTree.subtreeVerts, processedGraph_introduceVertex,
+    processedGraph_leaf]
   simp [hv0, hv1]
 
-private theorem sharedBackwardArcJoinTree_valid : sharedBackwardArcJoinTree.Valid := by
-  rw [sharedBackwardArcJoinTree, EdgeNiceTree.valid_join_iff]
+private theorem sharedBackwardArcJoinTree_valid : DigraphValid sharedBackwardArcJoinTree := by
+  rw [sharedBackwardArcJoinTree, digraphValid_join_iff]
   refine ⟨?_, ?_, ?_, child_valid (by decide), child_valid (by decide)⟩
   · decide
   · decide
@@ -52,19 +76,18 @@ private theorem sharedBackwardArcJoinTree_valid : sharedBackwardArcJoinTree.Vali
 private theorem isVertexOrder_sharedBag :
     IsVertexOrder sharedBackwardArcJoinTree.bag ([0, 1] : List (Fin 4)) := by
   refine ⟨by decide, fun x => ?_⟩
-  simp [sharedBackwardArcJoinTree, child]
+  simp [sharedBackwardArcJoinTree, child, EdgeNiceTree.bag]
   omega
 
 private theorem bagInternalMatched_shared :
-    bagInternalMatched (child 2).processedGraph (child 2).bag ([0, 1] : List (Fin 4)) =
+    bagInternalMatched (processedGraph (child 2)) (child 2).bag ([0, 1] : List (Fin 4)) =
       sharedBag := by
   ext x
   unfold bagInternalMatched
-  simp only [Finset.mem_filter, sharedBag, child, EdgeNiceTree.bag_forgetVertex,
-    EdgeNiceTree.bag_introduceVertex, EdgeNiceTree.bag_introduceEdge, EdgeNiceTree.bag_leaf,
-    EdgeNiceTree.processedGraph_forgetVertex, EdgeNiceTree.processedGraph_introduceVertex,
-    EdgeNiceTree.processedGraph_introduceEdge, EdgeNiceTree.processedGraph_leaf,
-    bot_sup_eq, EdgeNiceTree.singleArc_adj]
+  simp only [Finset.mem_filter, sharedBag, child, EdgeNiceTree.bag,
+    processedGraph_forget, processedGraph_introduceVertex,
+    processedGraph_introduceEdge, processedGraph_leaf,
+    bot_sup_eq, singleArc_adj]
   fin_cases x <;> simp
 
 private theorem dpTable_child {v : Fin 4} (hv : v ∉ sharedBag) (ω : Fin 4 → ℝ) :
@@ -84,7 +107,8 @@ private theorem dpTable_child {v : Fin 4} (hv : v ∉ sharedBag) (ω : Fin 4 →
       simp only [Finset.mem_range] at hi
       omega
     rcases hi' with rfl | rfl | rfl <;>
-      simp [dpTable, dpIntroVertex, dpIntroEdge, dpLeaf, sharedBag, hv0, hv1, hv0.symm, hv1.symm]
+      simp [dpTable, dpIntroVertex, dpIntroEdge, dpLeaf, sharedBag, EdgeNiceTree.bag,
+        hv0, hv1, hv0.symm, hv1.symm]
   unfold child
   rw [dpTable, dpForgetVertex]
   change (Finset.range 3).inf _ = _
@@ -95,7 +119,7 @@ private theorem dpTable_child {v : Fin 4} (hv : v ∉ sharedBag) (ω : Fin 4 →
 /-- At a join node with nonempty common bag `{0, 1}` and shared backward arc `(1, 0)`,
 `dpTable_eq_rfmoOpt` charges only the forgotten vertices `2` and `3` outside the common bag. -/
 theorem rfmoOpt_sharedBackwardArcJoinTree_eq (ω : Fin 4 → ℝ) :
-    rfmoOpt sharedBackwardArcJoinTree.subtreeVerts sharedBackwardArcJoinTree.processedGraph ω
+    rfmoOpt sharedBackwardArcJoinTree.subtreeVerts (processedGraph sharedBackwardArcJoinTree) ω
       sharedBackwardArcJoinTree.bag [0, 1] sharedBag = ((ω 2 + ω 3 : ℝ) : WithTop ℝ) := by
   have hU : sharedBag ⊆ sharedBackwardArcJoinTree.bag := by decide
   rw [← dpTable_eq_rfmoOpt ω sharedBackwardArcJoinTree_valid isVertexOrder_sharedBag hU]
@@ -108,7 +132,7 @@ theorem rfmoOpt_sharedBackwardArcJoinTree_eq (ω : Fin 4 → ℝ) :
 
 /-- Omitting the shared backward arc's endpoints from the boundary mask yields `⊤`. -/
 theorem rfmoOpt_sharedBackwardArcJoinTree_empty (ω : Fin 4 → ℝ) :
-    rfmoOpt sharedBackwardArcJoinTree.subtreeVerts sharedBackwardArcJoinTree.processedGraph ω
+    rfmoOpt sharedBackwardArcJoinTree.subtreeVerts (processedGraph sharedBackwardArcJoinTree) ω
       sharedBackwardArcJoinTree.bag [0, 1] ∅ = ⊤ := by
   rw [← dpTable_eq_rfmoOpt ω sharedBackwardArcJoinTree_valid isVertexOrder_sharedBag
     (Finset.empty_subset _)]
