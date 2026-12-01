@@ -94,15 +94,13 @@ public lemma read_deg : ComputableInDegree Tape.read eTape eSym 1 1 := by
 @[local fun_prop]
 public lemma movePos_deg :
     ComputableInDegree (fun t : Tape => t.move .pos) eTape eTape 1 1 := by
-  simp only [Tape.move]
-  degree
+  degree [Tape.move]
 
 /-- A left move. -/
 @[local fun_prop]
 public lemma moveNeg_deg :
     ComputableInDegree (fun t : Tape => t.move .neg) eTape eTape 1 1 := by
-  simp only [Tape.move]
-  degree
+  degree [Tape.move]
 
 /-- Moving the head. -/
 @[local fun_prop]

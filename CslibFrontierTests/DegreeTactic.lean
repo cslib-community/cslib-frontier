@@ -63,8 +63,16 @@ def stepGuard (p : ℕ × Bool) : ℕ :=
 example : ComputableInDegree stepGuard (encPair encUnary encBool) encUnary 1 1 := by
   degree [stepGuard]
 
+-- Shared certificate preparation exposes local encoding `let`s and structure-field certificates.
+example {α : Type} {enc : α ↪ List Bool} {f g : α → ℕ}
+    (h : ComputableInDegree f enc encNat 1 1 ∧ ComputableInDegree g enc encNat 1 1) :
+    ComputableInDegree (fun a => (f a + 1, g a + 1)) enc (encPair encNat encNat) 1 1 := by
+  let input := enc
+  change ComputableInDegree _ input _ 1 1
+  degree
+
 -- Unknown identifiers in `degree [...]` fail immediately.
-/-- error: Unknown constant `noSuchDef` -/
+/-- error: Unknown identifier `noSuchDef` -/
 #guard_msgs in
 example : ComputableInDegree (fun n : ℕ => n) encUnary encUnary 1 1 := by
   degree [noSuchDef]
