@@ -96,6 +96,7 @@ without importing the UC ideal-functionality or execution modules.
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.lazySessionStep_isQueryBounded`,
+  `Cslib.Crypto.Protocols.UC.IdealFunctionality.multiSession_polyBounded_of_zero`,
   `Cslib.Crypto.Protocols.UC.IdealFunctionality.multiSessionProtocol_isBounded`,
   `Cslib.Crypto.Protocols.UC.IdealFunctionality.multiSessionProtocol_polyBounded`,
   `Cslib.Crypto.Protocols.UC.toJoint_polyBounded`,
@@ -254,6 +255,52 @@ with `(F.multiSession SSID).toProtocol` (`exec_multiSessionProtocol_eq`). -/
             ProbOracleComp.sample
               (lazySessionStep (F.init κ C) (F.onBackdoor req.query) req.ssid s _root_.id) }
 
+private theorem isQueryBounded_lazySessionStep_onInput {n : ℕ}
+    {SubIn SubOut BackQ BackR SSID S : Type} [DecidableEq SSID]
+    {F : IdealFunctionality n SubIn SubOut BackQ BackR} {κ t : ℕ} {C : Finset (Fin n)}
+    (hF : (F.toProtocol κ C).IsBounded t) (i : Fin n) (req : SubSessionInput SSID SubIn)
+    (sessions : SSID → Option F.State) (wrap : (SSID → Option F.State) → S) :
+    (ProbOracleComp.sample (spec := OracleSpec.empty)
+      (lazySessionStep (F.init κ C) (F.onInput i req.input) req.ssid sessions
+        wrap)).IsQueryBounded (2 * t) :=
+  Machine.isQueryBounded_sample (lazySessionStep_isQueryBounded hF.1
+    (fun fState => by
+      simpa only [IdealFunctionality.toProtocol, StateT.run, Machine.closeProgram_sample] using
+        Machine.isQueryBounded_closeProgram (hF.2 (.inl (i, req.input)) fState))
+    req.ssid sessions wrap)
+
+private theorem isQueryBounded_lazySessionStep_onBackdoor {n : ℕ}
+    {SubIn SubOut BackQ BackR SSID S : Type} [DecidableEq SSID]
+    {F : IdealFunctionality n SubIn SubOut BackQ BackR} {κ t : ℕ} {C : Finset (Fin n)}
+    (hF : (F.toProtocol κ C).IsBounded t) (req : SubSessionBackdoor SSID BackQ)
+    (sessions : SSID → Option F.State) (wrap : (SSID → Option F.State) → S) :
+    (ProbOracleComp.sample (spec := OracleSpec.empty)
+      (lazySessionStep (F.init κ C) (F.onBackdoor req.query) req.ssid sessions
+        wrap)).IsQueryBounded (2 * t) :=
+  Machine.isQueryBounded_sample (lazySessionStep_isQueryBounded hF.1
+    (fun fState => by
+      simpa only [IdealFunctionality.toProtocol, StateT.run, Machine.closeProgram_sample] using
+        Machine.isQueryBounded_closeProgram (hF.2 (.inr req.query) fState))
+    req.ssid sessions wrap)
+
+/-- Any `0`-bounded ideal functionality's lazy multi-session extension `(F.multiSession SSID)`
+has polynomial call budget `0` (the uniform zero bound on `F.toProtocol` applies at every stored
+`s.secParam` and `s.corrupted`). -/
+theorem IdealFunctionality.multiSession_polyBounded_of_zero {n : ℕ}
+    {SubIn SubOut BackQ BackR : Type} (SSID : Type) [DecidableEq SSID]
+    {F : IdealFunctionality n SubIn SubOut BackQ BackR}
+    (hF : F.toProtocol.PolyBounded 0) :
+    (F.multiSession SSID).toProtocol.PolyBounded 0 := fun _ _ => by
+  rw [Polynomial.eval_zero]
+  refine ⟨OracleComp.IsCostBounded.pure _ 0, fun q s => ?_⟩
+  have hF' : (F.toProtocol s.secParam s.corrupted).IsBounded 0 := by
+    simpa only [Polynomial.eval_zero] using hF s.secParam s.corrupted
+  rcases q with ⟨i, req⟩ | req
+  · exact isQueryBounded_lazySessionStep_onInput hF' i req s.sessions
+      fun sessions' => { s with sessions := sessions' }
+  · exact isQueryBounded_lazySessionStep_onBackdoor hF' req s.sessions
+      fun sessions' => { s with sessions := sessions' }
+
 /-- Every activation of `F.multiSessionProtocol SSID κ C` makes at most `2 * t` calls whenever
 `F.toProtocol κ C` has per-activation budget `t` (at most `t` for lazy `F.init κ C` on first
 touch plus at most `t` for the delegated handler). -/
@@ -264,16 +311,8 @@ theorem IdealFunctionality.multiSessionProtocol_isBounded {n : ℕ}
     (F.multiSessionProtocol SSID κ C).IsBounded (2 * t) := by
   refine ⟨OracleComp.IsCostBounded.pure _ (2 * t), fun q s => ?_⟩
   rcases q with ⟨i, req⟩ | req
-  · exact Machine.isQueryBounded_sample (lazySessionStep_isQueryBounded hF.1
-      (fun fState => by
-        simpa only [IdealFunctionality.toProtocol, StateT.run, Machine.closeProgram_sample] using
-          Machine.isQueryBounded_closeProgram (hF.2 (.inl (i, req.input)) fState))
-      req.ssid s _root_.id)
-  · exact Machine.isQueryBounded_sample (lazySessionStep_isQueryBounded hF.1
-      (fun fState => by
-        simpa only [IdealFunctionality.toProtocol, StateT.run, Machine.closeProgram_sample] using
-          Machine.isQueryBounded_closeProgram (hF.2 (.inr req.query) fState))
-      req.ssid s _root_.id)
+  · exact isQueryBounded_lazySessionStep_onInput hF i req s _root_.id
+  · exact isQueryBounded_lazySessionStep_onBackdoor hF req s _root_.id
 
 /-- Protocol-level lazy multi-session extension preserves polynomial call budgets with factor `2`:
 if `F.toProtocol` has budget `pF`, then `F.multiSessionProtocol SSID` has budget `2 * pF`. -/
@@ -571,17 +610,18 @@ private theorem link_toJoint_eq_relabelSessionProg {m n : ℕ}
         rcases nq with ⟨i, x⟩ | q | ⟨i, req⟩ | req
         · simp only [demuxNetQuery]; erw [Machine.runFrom_query, Machine.runFrom_query]
           by_cases hi : i ∈ C
-          · simp only [routeCorrupt, hi, ↓reduceIte, hybridWrap, multiHybridWrap,
+          · simp only [routeCorrupt, routeNet, hi, ↓reduceIte, hybridWrap, multiHybridWrap,
               MultiHybridProtocol.toJoint]
             repeat erw [StateT.run_map]
             simp only [StateT.run]
             erw [interpret_liftParty_toJoint (((ρ κ C).handle (.inl (i, x))).run sρ),
               OracleComp.interpret_map, bind_map_left, bind_map_left]
             exact bind_congr fun p => ih (Sum.inl p.1) p.2
-          · simp only [routeCorrupt, hi, ↓reduceIte, StateT.run]
+          · simp only [routeCorrupt, routeNet, hi, ↓reduceIte, StateT.run]
             erw [OracleComp.interpret_pure, pure_bind]; exact ih (.inl none) sρ
         · simp only [demuxNetQuery]; erw [Machine.runFrom_query, Machine.runFrom_query]
-          simp only [routeCorrupt, hybridWrap, multiHybridWrap, MultiHybridProtocol.toJoint]
+          simp only [routeCorrupt, routeNet, hybridWrap, multiHybridWrap,
+            MultiHybridProtocol.toJoint]
           simp only [StateT.run_map]; simp only [StateT.run]
           erw [liftParty_map, liftMultiParty_map,
             interpret_liftParty_toJoint (((ρ κ C).handle (.inr q)).run sρ),
@@ -590,7 +630,7 @@ private theorem link_toJoint_eq_relabelSessionProg {m n : ℕ}
           exact bind_congr fun (x : NetR × _) => ih (Sum.inr (Sum.inl x.1)) x.2
         all_goals
           simp only [demuxNetQuery]; erw [Machine.runFrom_query, Machine.runFrom_query]
-          simp only [routeCorrupt, hybridWrap, multiHybridWrap]
+          simp only [routeCorrupt, routeNet, hybridWrap, multiHybridWrap]
           repeat erw [StateT.run_map]
           repeat erw [StateT.run_lift]
           simp only [bind_pure_comp, Functor.map_map, bind_map_left]
@@ -624,7 +664,7 @@ private theorem run_corruptRouter_stripCorruptHandler {n : ℕ}
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | q⟩ <;> dsimp only [stripCorruptHandler] <;>
     (try split_ifs with hi) <;> try exact Machine.runFrom_query _ _ _
   all_goals
-    simp only [corruptRouter, hi, ↓reduceIte]
+    simp only [corruptRouter, routeNet, hi, ↓reduceIte]
     rfl
 
 private theorem handle_corruptRouter_multiSession_inl {m n : ℕ}
@@ -656,7 +696,7 @@ private theorem handle_corruptRouter_multiSession_inr {m n : ℕ}
         ((SSP.parFinLazy fun _ : Fin m => corruptRouter C (F.toProtocol κ C)).handle
           (j, .inr nq)).run s := by
   rcases nq with ⟨i, x⟩ | bq <;> dsimp only [SSP.parFinLazy] at s ⊢ <;>
-    simp only [corruptRouter, hnq, ↓reduceIte, StateT.run_map]
+    simp only [corruptRouter, routeNet, hnq, ↓reduceIte, StateT.run_map]
   all_goals
     erw [StateT.run_map]
     dsimp only [IdealFunctionality.multiSession, IdealFunctionality.toProtocol, lazySessionStep,
@@ -735,7 +775,7 @@ private theorem eval_run_multiSession_relabel {m n : ℕ}
     rcases q with ⟨i, x⟩ | ⟨i, x⟩ | bq <;> dsimp only [stripHandler] <;>
       (try split_ifs with hi) <;> try exact Machine.runFrom_query _ _ _
     all_goals
-      simp only [SSP.parFin, M, corruptRouter, hi, ↓reduceIte,
+      simp only [SSP.parFin, M, corruptRouter, routeNet, hi, ↓reduceIte,
         StateT.run_pure, map_pure, Function.update_eq_self]
       rfl
   rw [hP₂, hLazy, SSP.run_parFinLazy_eq_parFin, hEager]
