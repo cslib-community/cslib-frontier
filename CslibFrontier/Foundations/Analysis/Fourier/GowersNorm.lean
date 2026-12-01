@@ -388,7 +388,7 @@ private theorem conj_expect {ι : Type*} [Fintype ι] (g : ι → ℂ) :
   simp only [Fintype.expect_eq_sum_div_card, map_div₀, map_sum, map_natCast]
 
 /-- Cauchy–Schwarz for averages: `‖𝔼 z‖² ≤ 𝔼 ‖z‖²`. -/
-private theorem norm_expect_sq_le {ι : Type*} [Fintype ι] [Nonempty ι] (z : ι → ℂ) :
+private theorem norm_expect_sq_le {ι : Type*} [Fintype ι] (z : ι → ℂ) :
     ‖𝔼 i, z i‖ ^ 2 ≤ 𝔼 i, ‖z i‖ ^ 2 := by
   exact (pow_le_pow_left₀ (norm_nonneg _) (RCLike.norm_expect_le (K := ℝ)) 2).trans
     (Finset.sq_expect_le_expect_sq _ _)
