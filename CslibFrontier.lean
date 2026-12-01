@@ -2744,6 +2744,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.FPL
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 public import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.SegmentTree
 public import CslibFrontier.Foundations.Algebra.BigOperators.PiFinset
+public import CslibFrontier.Foundations.Combinatorics.Digraph.Finite
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.SingleMinded
 public import CslibFrontier.Logics.FirstOrder.Ordered.Addition
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates
@@ -9130,7 +9131,6 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Atom
 public import CslibFrontier.Computability.Complexity.Classes.AWPP.Amplification
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Program
 public import CslibFrontier.Computability.Circuit.Boolean.Word
-public import CslibFrontier.Foundations.Combinatorics.Digraph.Superconcentrator
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Decode
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.ProbeOccurrences
 public import CslibFrontier.Computability.Complexity.Problems.PlanarPositiveOneInThreeSAT
