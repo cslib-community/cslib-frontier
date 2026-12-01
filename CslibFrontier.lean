@@ -8417,6 +8417,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.Subbotovskaya
 public import CslibFrontier.Foundations.MeasureTheory.Function.L2Space
 public import CslibFrontier.Computability.DecisionTree.CanonicalTree
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Closure
+public import CslibFrontier.DataStructure.Rope.WordRAM.Get
 public import CslibFrontier.Crypto.Computational.Encryption.CTRMode
 public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.Basic
 public import CslibFrontier.Logics.FirstOrder.Ordered.BitSum
@@ -10761,6 +10762,7 @@ public import CslibFrontier.Computability.Circuit.Basic
 public import CslibFrontier.GameTheory.Mechanism.Frugality
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.FirstMoment
 public import CslibFrontier.Foundations.Combinatorics.SetFamily.BeckFiala
+public import CslibFrontier.DataStructure.Rope.WordRAM.Encoding
 public import CslibFrontier.MachineLearning.PACLearning.AgnosticFiniteClass
 public import CslibFrontier.Foundations.Combinatorics.Multidigraph.Connectivity
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ListOption
