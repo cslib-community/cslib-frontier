@@ -692,3 +692,27 @@ example : Nat.card {C : Set ℂ | ∃ z ∉ loopDrawing.support,
   have heuler := loopDrawing_embedding.compl_components_euler (by decide) hconn (by decide)
   change 1 + _ = 1 + 2 at heuler
   omega
+
+-- A point in a loop's cut sector can escape to every circle in the larger disk.
+example : ∃ (R : ℝ) (cuts : loopDrawing.DiskCuts) (z : ℂ),
+    z ∈ closedBall (loopDrawing.vertex 0) (cuts.radius 0) \ cuts.support ∧ cuts.radius 0 < R ∧
+    ∀ r ∈ Icc (cuts.radius 0) R, ∃ y ∈ sphere (loopDrawing.vertex 0) r,
+      JoinedIn (cuts.supportᶜ ∩ closedBall (loopDrawing.vertex 0) r) z y := by
+  have hdecl : ∀ v ∈ oneLoop.incidenceVertices, v ∈ oneLoop.vertices := by decide
+  have hv : 0 ∈ oneLoop.vertices := by decide
+  obtain ⟨R, hR, hescape⟩ := loopDrawing_embedding.exists_cut_complement_escape_radius hdecl
+  obtain ⟨cuts, _, _, _, hsmall, _, _, _, _, _, _, _, _⟩ :=
+    loopDrawing_embedding.exists_diskCuts_preserving_frontiers hdecl hR isClosed_empty
+      (fun _ _ => notMem_empty _)
+  have hcuts (v : ℕ) (hv : v ∈ oneLoop.vertices) : cuts.radius v < R :=
+    (hsmall v hv).1.trans_le (hsmall v hv).2
+  obtain ⟨r, _, hclock⟩ := cuts.exists_rotation loopDrawing_embedding hdecl
+  let d : oneLoop.Dart := (⟨0, by decide⟩, false)
+  have hrad := cuts.radius_pos 0 hv
+  have hd : d.vertex = 0 := rfl
+  obtain ⟨z, hz, _, _⟩ := cuts.exists_vertex_sector_sample loopDrawing_embedding hdecl hclock d
+    (R := cuts.radius 0) hrad (le_of_eq (congrArg cuts.radius hd).symm)
+  rw [hd] at hz
+  refine ⟨R, cuts, z, ⟨ball_subset_closedBall hz.1, hz.2⟩, hcuts 0 hv, fun r hr => ?_⟩
+  exact hescape cuts (fun v hv => (hcuts v hv).le) 0 hv r hr.2 z
+    (closedBall_subset_closedBall hr.1 (ball_subset_closedBall hz.1)) hz.2
