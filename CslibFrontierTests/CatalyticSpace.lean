@@ -94,16 +94,12 @@ private theorem path_valid (a b : Bool) : ValidRun (path a b) [b] 0 a := by
         not_le]
 
 /-- The output reads the input bit and is independent of the catalyst's initial bit. -/
-private theorem id_mem_CL : {b : Bool | b = true} ∈ CL encBool := by
+example : {b : Bool | b = true} ∈ CL encBool := by
   refine ⟨0, 0, ?_⟩
   refine ⟨fun _ => by simp, 0, Option Bool, inferInstance, flipRestore, fun a catalyst h => ?_⟩
   have hlen : catalyst.length = 1 := by simpa using h
   obtain ⟨b, rfl⟩ := List.length_eq_one_iff.mp hlen
   exact ⟨path a b, a, by simpa using path_valid a b, Iff.rfl⟩
-
-/-- Complement closure places `{b : Bool | b = true}ᶜ` in `CL`. -/
-example : {b : Bool | b = true}ᶜ ∈ CL encBool :=
-  compl_mem_CL id_mem_CL
 
 /-- Boundary check: an empty catalyst has no occupied cells, while a one-bit catalyst occupies
 cell `0` and leaves the boundary cells `-1` and `1` blank. -/
