@@ -596,12 +596,10 @@ private theorem flp_fair_extension {M' : Type*} [DecidableEq P] [DecidableEq M']
     ∃ ss xs_tail, ss 0 = s₀ ∧ ss xl.length = s ∧
       a.lts.OmegaExecution ss (xl ++ω xs_tail) ∧
       ∀ p, Cslib.FLP.ProcFair p ss (xl ++ω xs_tail) := by
-  let d : Cslib.FLP.DeliverMsg P M' S := fun st m => ([some m], a.recvMsg m st)
-  have hd : a.FairDeliverMsg d Set.univ (fun _ => True) := fun _ _ ⟨hm_in, _, _⟩ =>
-    ⟨LTS.MTr.stepL ⟨hm_in, rfl⟩ LTS.MTr.refl, List.mem_singleton.mpr rfl, trivial⟩
   obtain ⟨ss_tail, he_tail, hs0_tail, _, _, _, hfair_tail⟩ :=
-    Cslib.FLP.FairScheduler.fair_omegaExecution hd s trivial
-  let xs_tail := (a.fairSegActions d Set.univ s).flatten
+    Cslib.FLP.FairScheduler.fair_omegaExecution
+      (Cslib.FLP.PseudoConsensus.simpleDeliver_fair (a := a) Set.univ) s trivial
+  let xs_tail := (a.fairSegActions (a.simpleDeliver Set.univ) Set.univ s).flatten
   obtain ⟨ss_full, he_full, hs0_full, hsK_full, hdrop_ss⟩ :=
     LTS.OmegaExecution.append hmtr he_tail hs0_tail
   have hfair_full : ∀ p, Cslib.FLP.ProcFair p ss_full (xl ++ω xs_tail) := by
@@ -610,29 +608,6 @@ private theorem flp_fair_extension {M' : Type*} [DecidableEq P] [DecidableEq M']
       ωSequence.drop_append_ωSequence]
     exact hfair_tail p (Set.mem_univ p)
   exact ⟨ss_full, xs_tail, hs0_full, hsK_full, he_full, hfair_full⟩
-
-/-- Determinism of `TotalOrderBroadcastAlg.lts` on finite prefixes of an `OmegaExecution`. -/
-private theorem bcast_mTr_det {V : Type*} [DecidableEq P] [DecidableEq M] [DecidableEq V]
-    (π : TotalOrderBroadcastAlg P M S V) {s₀ s : BcastState P M S V}
-    {xl : List (BcastAction P M V)} (hmtr : π.lts.MTr s₀ xl s)
-    {ss : ωSequence (BcastState P M S V)} {xs : ωSequence (BcastAction P M V)}
-    (he : π.lts.OmegaExecution ss xs) :
-    ∀ k, ss k = s₀ → (∀ (i : ℕ) (hi : i < xl.length), xs (k + i) = xl[i]) →
-      ss (k + xl.length) = s := by
-  induction hmtr with
-  | refl => intro k hk _; simpa using hk
-  | @stepL _ act s₁ _ _ htr _ ih =>
-    intro k hk hxl
-    have hek := he k
-    have hact0 : xs k = act := by simpa using hxl 0 (Nat.zero_lt_succ _)
-    rw [hk, hact0] at hek
-    have h1 : ss (k + 1) = s₁ := by
-      cases act with
-      | none => exact hek.trans htr.symm
-      | some e => exact hek.2.trans htr.2.symm
-    have hres := ih (k + 1) h1 (fun i hi => by
-      simpa [Nat.add_assoc, Nat.add_comm 1 i] using hxl (i + 1) (Nat.succ_lt_succ hi))
-    simpa [Nat.add_assoc, Nat.add_comm 1] using hres
 
 private theorem liftAdmissibleRun [Fintype P] [DecidableEq P] [DecidableEq M]
     (π : TotalOrderBroadcastAlg P M S Bool) {inp : P → Bool} {f : ℕ}
@@ -968,13 +943,23 @@ theorem uniformTotalOrder_of_solvesTotalOrderBroadcast [Fintype P] [DecidableEq 
   obtain ⟨ss_full, xs_full, hs0_full, hxs_full, _, he_full, hfault_iff, hfair_iff⟩ :=
     liftFLPToBcast htoWrap_inj (fun _ => rfl) unWrapEvt (fun ⟨_, _⟩ => rfl)
       toWrapState (fun _ => rfl) htoWrap_step hs0_w he_w
-  have hsK_full : ss_full xl.length = s :=
-    (zero_add xl.length) ▸ bcast_mTr_det π hmtr he_full 0 hs0_full fun i hi => by
-      have hi' : i < (xl.map (Option.map toWrapMsg)).length := by simpa using hi
-      rw [hxs_full, zero_add, ωSequence.get_append_left i _ _ hi', List.getElem_map]
+  have : π.lts.Deterministic := ⟨fun _ act _ _ h₁ h₂ => by
+    cases act with
+    | none => exact h₁.trans h₂.symm
+    | some _ => exact h₁.2.trans h₂.2.symm⟩
+  have hsK_full : ss_full xl.length = s := by
+    have h1 := he_full.extract_mTr (Nat.zero_le xl.length)
+    have hextr : xs_full.extract 0 xl.length = xl := by
+      refine List.ext_getElem (by simp [ωSequence.length_extract]) fun i hi _ => ?_
+      have hi' : i < (xl.map (Option.map toWrapMsg)).length := by
+        simpa [ωSequence.length_extract] using hi
+      rw [ωSequence.get_extract (by simpa [ωSequence.length_extract] using hi),
+        Nat.zero_add, hxs_full, ωSequence.get_append_left i _ _ hi', List.getElem_map]
       cases xl[i] with
       | none => rfl
       | some e => cases e; rfl
+    rw [hs0_full, hextr] at h1
+    exact LTS.Deterministic.eq_of_mTr h1 hmtr
   have hnum_le : Cslib.FLP.numProcFaulty ss_w (xl.map (Option.map toWrapMsg) ++ω xs_tail_w) ≤ f :=
     le_trans
       (by simpa [Nat.card_eq_fintype_card] using
