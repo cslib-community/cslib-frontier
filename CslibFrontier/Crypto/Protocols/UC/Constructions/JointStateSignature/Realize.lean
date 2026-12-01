@@ -60,6 +60,7 @@ Turing machines of [Canetti2020], Section 3.2.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.jucSigAdversaryAdmissible_dummy`: the dummy adversary is admissible.
 * `Cslib.Crypto.Protocols.UC.jucSig_dummy_witness`: the dummy adversary is simulated by
   `jucSigSim m` itself.
 * `Cslib.Crypto.Protocols.UC.isPPT_compSim_jucSigSim`: the composed simulator of an admissible

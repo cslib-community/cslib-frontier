@@ -75,17 +75,6 @@ private theorem reportsKeyGen_eq (r : RoutedNetR SigOutput SigBackR) :
     reportsKeyGen r = decide (r = .inr (.keyGenPending true)) := by
   rcases r with _ | (b | _ | _ | _) <;> simp [reportsKeyGen]
 
-/-- The message that a reply reports as waiting for a signature. -/
-private def reportedSign : RoutedNetR SigOutput SigBackR → Option (List Bool)
-  | .inr (.signPending msg) => msg
-  | _ => none
-
-/-- The verification request that a reply reports as unanswered. -/
-private def reportedVerify :
-    RoutedNetR SigOutput SigBackR → Option (List Bool × List Bool × List Bool)
-  | .inr (.verifyPending req) => req
-  | _ => none
-
 /-- The output in a reply to an input of a corrupted party. -/
 private def partyReply : RoutedNetR SigOutput SigBackR → Option SigOutput :=
   Sum.elim id fun _ => none
@@ -97,28 +86,6 @@ private theorem computable_reportsKeyGen_aux :
       (ComputableInPolyTime.const (encIn := sigPartyPort.reply) (encOut := encBool) false)
       ((ComputableInPolyTime.sumElim ComputableInPolyTime.id'
         (ComputableInPolyTime.const false)).comp computable_sigBackREquiv))
-    fun r => by rcases r with _ | (_ | _ | _ | _) <;> rfl
-
-private theorem computable_reportedSign_aux :
-    ComputableInPolyTime reportedSign sigIdealNetPort.reply (encOption encBits) :=
-  ComputableInPolyTime.of_enc_eq
-    (ComputableInPolyTime.sumElim
-      (ComputableInPolyTime.const (encIn := sigPartyPort.reply) (encOut := encOption encBits) none)
-      ((ComputableInPolyTime.sumElim (ComputableInPolyTime.const none)
-        (ComputableInPolyTime.sumElim ComputableInPolyTime.id'
-          (ComputableInPolyTime.const none))).comp computable_sigBackREquiv))
-    fun r => by rcases r with _ | (_ | _ | _ | _) <;> rfl
-
-private theorem computable_reportedVerify_aux :
-    ComputableInPolyTime reportedVerify sigIdealNetPort.reply (encOption encTriple) :=
-  ComputableInPolyTime.of_enc_eq
-    (ComputableInPolyTime.sumElim
-      (ComputableInPolyTime.const (encIn := sigPartyPort.reply) (encOut := encOption encTriple)
-        none)
-      ((ComputableInPolyTime.sumElim (ComputableInPolyTime.const none)
-        (ComputableInPolyTime.sumElim (ComputableInPolyTime.const none)
-          (ComputableInPolyTime.sumElim ComputableInPolyTime.id'
-            (ComputableInPolyTime.const none)))).comp computable_sigBackREquiv))
     fun r => by rcases r with _ | (_ | _ | _ | _) <;> rfl
 
 private theorem computable_partyReply_aux :
@@ -135,16 +102,16 @@ private theorem computable_reportsKeyGen {r : α → RoutedNetR SigOutput SigBac
   computable_reportsKeyGen_aux.comp hr
 
 @[local fun_prop]
-private theorem computable_reportedSign {r : α → RoutedNetR SigOutput SigBackR}
+private theorem computable_signRequest_comp {r : α → RoutedNetR SigOutput SigBackR}
     (hr : ComputableInPolyTime r encIn sigIdealNetPort.reply) :
-    ComputableInPolyTime (fun a => reportedSign (r a)) encIn (encOption encBits) :=
-  computable_reportedSign_aux.comp hr
+    ComputableInPolyTime (fun a => signRequest (r a)) encIn (encOption encBits) :=
+  computable_signRequest.comp hr
 
 @[local fun_prop]
-private theorem computable_reportedVerify {r : α → RoutedNetR SigOutput SigBackR}
+private theorem computable_verifyRequest_comp {r : α → RoutedNetR SigOutput SigBackR}
     (hr : ComputableInPolyTime r encIn sigIdealNetPort.reply) :
-    ComputableInPolyTime (fun a => reportedVerify (r a)) encIn (encOption encTriple) :=
-  computable_reportedVerify_aux.comp hr
+    ComputableInPolyTime (fun a => verifyRequest (r a)) encIn (encOption encTriple) :=
+  computable_verifyRequest.comp hr
 
 /-! ### Inputs and queries as words -/
 
@@ -277,12 +244,12 @@ private def submitState {m : ℕ} (C : Finset (Fin 2)) (i : Fin 2) (j : Fin m) (
 private theorem submitState_eq {m : ℕ} (C : Finset (Fin 2)) (i : Fin 2) (j : Fin m)
     (e : SigState) (r : RoutedNetR SigOutput SigBackR) :
     submitState C i j e r =
-      if (reportedSign r).isSome then
-        (sigRoutedCall C i (.sign (tagSession j ((reportedSign r).getD []))) e).2
-      else if (reportedVerify r).isSome then
-        (sigRoutedCall C i (.verify ((reportedVerify r).getD ([], [], [])).1
-          (tagSession j ((reportedVerify r).getD ([], [], [])).2.1)
-          ((reportedVerify r).getD ([], [], [])).2.2) e).2
+      if (signRequest r).isSome then
+        (sigRoutedCall C i (.sign (tagSession j ((signRequest r).getD []))) e).2
+      else if (verifyRequest r).isSome then
+        (sigRoutedCall C i (.verify ((verifyRequest r).getD ([], [], [])).1
+          (tagSession j ((verifyRequest r).getD ([], [], [])).2.1)
+          ((verifyRequest r).getD ([], [], [])).2.2) e).2
       else e := by
   rcases r with _ | (_ | (_ | msg) | (_ | ⟨pk, msg, sig⟩) | _) <;> rfl
 
