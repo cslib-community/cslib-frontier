@@ -104,7 +104,7 @@ theorem eval_tabulateList {β : Type} [DecidableEq α] (oracle : {ι : Type} →
     funext x
     by_cases hx : x = a <;> simp [hx]
 
-theorem cost_tabulateList {β T : Type} [DecidableEq α] [AddCommMonoid T]
+theorem cost_tabulateList {β T : Type} [DecidableEq α] [AddMonoid T]
     (oracle : {ι : Type} → Q ι → ι) (weight : {ι : Type} → Q ι → T) (f : α → FreeM Q β) :
     ∀ l : List α,
       (tabulateList f l).cost oracle weight = (l.map fun a => (f a).cost oracle weight).sum
