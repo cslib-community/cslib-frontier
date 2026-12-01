@@ -18,16 +18,45 @@ import Mathlib.Tactic.Ring
 
 Structural restriction of resolution proofs under partial assignments (`IsResProof.restrict`,
 `resolution_under_restrictions`), variable-restricted proof normalization
-(`IsResProof.restrict_to_vars`), and refutation completeness with the explicit `2^(|var(Γ)| + 1)`
-size upper bound for resolution and `SBC⁻` (`exists_isResProof_le_two_pow`,
-`sizeRes_le_two_pow_vars`, `sizeSBCNoNew_le_two_pow_vars`).
+(`IsResProof.restrict_to_vars`), embedding of resolution into `SBC⁻` (`sizeSBCNoNew_le_sizeRes`),
+and refutation completeness with the explicit `2^(|var(Γ)| + 1) - 1` size upper bound
+(`exists_isResProof_le_two_pow`, `sizeRes_le_two_pow_vars`).
+
+## Relationship to list-based `CNF` resolution modules
+
+List-based resolution restrictions, lifting, and completeness live in
+`CslibFrontier/Logics/Propositional/Resolution/Proof.lean` (`Cslib.Logic.PL.CNF.IsProof.restrict`,
+`Cslib.Logic.PL.CNF.IsProof.lift`, `Cslib.Logic.PL.CNF.IsProof.restrictBy`,
+`Cslib.Logic.PL.CNF.exists_refutableInSize_iff_not_satisfiable`) and
+`CslibFrontier/Logics/Propositional/Resolution/Restrict.lean`. The results here are proved
+directly for the set-based `ClauseSet V` resolution system with explicit nontautological weakening
+and nontautological resolvents, providing the restriction monotonicity of `sizeRes`, the
+no-new-variable embedding into `sizeSBCNoNew`, and the explicit `2^(|var(Γ)| + 1) - 1` size bound
+used in proof-complexity arguments for redundancy systems [BussThapen2021; Yolcu2024].
+
+## Main results
+
+* `IsResProof.restrict`, `resolution_under_restrictions`: restricting a resolution proof of `Γ`
+  under a partial assignment `α` yields a resolution proof of `Γ|_α` of size at most the original,
+  so `sizeRes (restrictFormula α Γ) ≤ sizeRes Γ`.
+* `IsResProof.restrict_to_vars`, `sizeSBCNoNew_le_sizeRes`: every resolution proof normalizes to
+  variables of `Γ` without increasing size, giving `sizeSBCNoNew Γ ≤ sizeRes Γ`.
+* `exists_isResProof_le_two_pow`, `sizeRes_le_two_pow_vars`: every unsatisfiable formula `Γ` has a
+  resolution refutation of length at most `2^(|var(Γ)| + 1) - 1`, so
+  `sizeRes Γ ≤ 2^(|var(Γ)| + 1)`.
+
+## References
+
+* [S. Buss, N. Thapen, *DRAT and Propagation Redundancy Proofs Without New
+  Variables*][BussThapen2021]
+* [E. Yolcu, *Lower Bounds for Set-Blocked Clauses Proofs*][Yolcu2024]
 -/
 
 public section
 
-namespace Cslib.Logics.Propositional.Redundancy
+namespace Cslib.Logic.PL.Redundancy
 
-open Cslib.Logic.PL Finset
+open Finset
 
 section ResolutionRestrictions
 
@@ -45,6 +74,96 @@ private lemma not_satisfiesClause_of_subset {α : PartialAssign V} {C D : Finset
     (h : C ⊆ D) (hD : ¬ SatisfiesClause α D) : ¬ SatisfiesClause α C := fun hC => by
   obtain ⟨l, hl, hsat⟩ := satisfiesClause_iff.mp hC
   exact hD (satisfiesClause_iff.mpr ⟨l, h hl, hsat⟩)
+
+private lemma subset_restrictClause_of_not_mem {α : PartialAssign V}
+    {D' D R : Finset (Literal V)} {l : Literal V}
+    (hsub : D' ⊆ restrictClause α D) (hl : l ∉ D') (herase : D.erase l ⊆ R) :
+    D' ⊆ restrictClause α R := by
+  intro m hm
+  obtain ⟨hmD, hmf⟩ := mem_restrictClause.mp (hsub hm)
+  exact mem_restrictClause.mpr ⟨herase (mem_erase.mpr ⟨fun h => hl (h ▸ hm), hmD⟩), hmf⟩
+
+private lemma restrict_resolvent_sat_side {α : PartialAssign V}
+    {D₁ D₂ R : Finset (Literal V)} {l : Literal V}
+    (hsat₁ : SatisfiesClause α D₁) (hunsatR : ¬ SatisfiesClause α R)
+    (hsub₁ : D₁.erase l ⊆ R) (hsub₂ : D₂.erase l.negate ⊆ R) :
+    ¬ SatisfiesClause α D₂ ∧ restrictClause α D₂ ⊆ restrictClause α R := by
+  obtain ⟨m, hm, hmsat⟩ := satisfiesClause_iff.mp hsat₁
+  have hml : m = l := by
+    by_contra hne
+    exact hunsatR (satisfiesClause_iff.mpr ⟨m, hsub₁ (mem_erase.mpr ⟨hne, hm⟩), hmsat⟩)
+  have hαl : α l.1 = some l.2 := by simpa [hml, satisfiesLit_iff] using hmsat
+  have hunsat₂ : ¬ SatisfiesClause α D₂ := fun hsat₂ => by
+    obtain ⟨q, hq, hqsat⟩ := satisfiesClause_iff.mp hsat₂
+    by_cases hql : q = l.negate
+    · rw [hql, satisfiesLit_iff] at hqsat
+      rcases l with ⟨x, b⟩
+      simp [Std.Sat.Literal.negate, hαl] at hqsat
+    · exact hunsatR (satisfiesClause_iff.mpr ⟨q, hsub₂ (mem_erase.mpr ⟨hql, hq⟩), hqsat⟩)
+  have hnot_mem : l.negate ∉ restrictClause α D₂ := by
+    intro hmem
+    have hne := (mem_restrictClause.mp hmem).2
+    rcases l with ⟨x, b⟩
+    simp [Std.Sat.Literal.negate, hαl] at hne
+  exact ⟨hunsat₂, subset_restrictClause_of_not_mem Subset.rfl hnot_mem hsub₂⟩
+
+private lemma restrict_res_step {α : PartialAssign V}
+    {Γ Φ : ClauseSet V} {ds : List (Finset (Literal V))} {R : Finset (Literal V)}
+    (hdderiv : IsClauseDerivation IsResStep (restrictFormula α Γ) ds)
+    (hdown : ∀ C ∈ Φ, ¬ SatisfiesClause α C →
+      ∃ D ∈ restrictFormula α Γ ∪ ds.toFinset, D ⊆ restrictClause α C)
+    (hstep : IsResStep Φ R) (hunsatR : ¬ SatisfiesClause α R) :
+    ∃ ds' : List (Finset (Literal V)),
+      ds'.length ≤ ds.length + 1 ∧
+      IsClauseDerivation IsResStep (restrictFormula α Γ) ds' ∧
+      ds.toFinset ⊆ ds'.toFinset ∧
+      (∃ D ∈ restrictFormula α Γ ∪ ds'.toFinset, D ⊆ restrictClause α R) ∧
+      (∀ D ∈ ds'.toFinset, D ∈ ds.toFinset ∨ D ⊆ restrictClause α R) := by
+  rcases isResStep_iff.mp hstep with ⟨D₁, hD₁, D₂, hD₂, x, hRes⟩ | ⟨E, hE, hW⟩
+  · obtain ⟨-, -, hnt, hReq⟩ := isResolvent_iff.mp hRes
+    have hsub₁R : D₁.erase (x, true) ⊆ R := hReq ▸ subset_union_left
+    have hsub₂R : D₂.erase (x, false) ⊆ R := hReq ▸ subset_union_right
+    by_cases hsat₁ : SatisfiesClause α D₁
+    · obtain ⟨hunsat₂, hsubR⟩ := restrict_resolvent_sat_side hsat₁ hunsatR hsub₁R hsub₂R
+      obtain ⟨D₂', hD₂', hsub₂⟩ := hdown D₂ hD₂ hunsat₂
+      exact ⟨ds, Nat.le_succ _, hdderiv, Subset.rfl,
+        ⟨D₂', hD₂', hsub₂.trans hsubR⟩, fun _ hD => Or.inl hD⟩
+    · by_cases hsat₂ : SatisfiesClause α D₂
+      · obtain ⟨-, hsubR⟩ :=
+          restrict_resolvent_sat_side (l := (x, false)) hsat₂ hunsatR hsub₂R hsub₁R
+        obtain ⟨D₁', hD₁', hsub₁⟩ := hdown D₁ hD₁ hsat₁
+        exact ⟨ds, Nat.le_succ _, hdderiv, Subset.rfl,
+          ⟨D₁', hD₁', hsub₁.trans hsubR⟩, fun _ hD => Or.inl hD⟩
+      · obtain ⟨D₁', hD₁', hsub₁⟩ := hdown D₁ hD₁ hsat₁
+        obtain ⟨D₂', hD₂', hsub₂⟩ := hdown D₂ hD₂ hsat₂
+        by_cases hx₁ : (x, true) ∈ D₁'
+        · by_cases hx₂ : (x, false) ∈ D₂'
+          · let R' := D₁'.erase (x, true) ∪ D₂'.erase (x, false)
+            have hR'sub : R' ⊆ restrictClause α R := union_subset
+              (subset_restrictClause_of_not_mem (Subset.trans (erase_subset _ _) hsub₁)
+                (notMem_erase _ _) hsub₁R)
+              (subset_restrictClause_of_not_mem (Subset.trans (erase_subset _ _) hsub₂)
+                (notMem_erase _ _) hsub₂R)
+            have hR'nt : IsNontaut R' :=
+              ((hReq ▸ hnt).subset (restrictClause_subset α R)).subset hR'sub
+            have hstepR' : IsResStep (restrictFormula α Γ ∪ ds.toFinset) R' :=
+              isResStep_iff.mpr (Or.inl ⟨D₁', hD₁', D₂', hD₂', x,
+                isResolvent_iff.mpr ⟨hx₁, hx₂, hR'nt, rfl⟩⟩)
+            refine ⟨ds ++ [R'], by simp,
+              hdderiv.append (IsClauseDerivation.singleton hstepR'),
+              by intro D hD; simp [hD], ⟨R', by simp, hR'sub⟩, fun D hD => ?_⟩
+            simp only [List.mem_toFinset, List.mem_append, List.mem_singleton] at hD
+            exact hD.elim (fun h => Or.inl (List.mem_toFinset.mpr h)) fun h => Or.inr (h ▸ hR'sub)
+          · exact ⟨ds, Nat.le_succ _, hdderiv, Subset.rfl,
+              ⟨D₂', hD₂', subset_restrictClause_of_not_mem hsub₂ hx₂ hsub₂R⟩,
+              fun _ hD => Or.inl hD⟩
+        · exact ⟨ds, Nat.le_succ _, hdderiv, Subset.rfl,
+            ⟨D₁', hD₁', subset_restrictClause_of_not_mem hsub₁ hx₁ hsub₁R⟩,
+            fun _ hD => Or.inl hD⟩
+  · obtain ⟨hEsub, -⟩ := isWeakening_iff.mp hW
+    obtain ⟨E', hE', hsubE⟩ := hdown E hE (not_satisfiesClause_of_subset hEsub hunsatR)
+    exact ⟨ds, Nat.le_succ _, hdderiv, Subset.rfl,
+      ⟨E', hE', hsubE.trans (restrictClause_mono hEsub)⟩, fun _ hD => Or.inl hD⟩
 
 /-- Structural restriction of a resolution proof under a partial assignment `α`: produces a
 resolution proof of `Γ|_α` of size at most `|pf|` such that every clause in the new proof is a
@@ -84,128 +203,18 @@ theorem IsResProof.restrict {Γ : ClauseSet V} {pf : List (ClauseSet V)}
       set Φk : ClauseSet V := Γ ∪ (cs.take k).toFinset
       set Φk1 : ClauseSet V := Γ ∪ (cs.take (k + 1)).toFinset
       have hΦk1 : Φk1 = insert cs[k] Φk := union_toFinset_take_succ Γ cs hlt
-      have hstepk : IsResStep Φk cs[k] := isClauseDerivation_iff.mp hderiv k hlt
       by_cases hsatk : SatisfiesClause α cs[k]
       · refine ⟨ds, hdslen.trans (Nat.le_succ k), hdderiv, ?_, ?_⟩
         · intro C hC hunsat
           rw [hΦk1] at hC
-          rcases mem_insert.mp hC with rfl | hC'
-          · exact absurd hsatk hunsat
-          · exact hdown C hC' hunsat
+          exact (mem_insert.mp hC).elim (fun h => absurd (h ▸ hsatk) hunsat)
+            (fun hC' => hdown C hC' hunsat)
         · intro D hD
           obtain ⟨C, hC, hunsat, hsub⟩ := hup D hD
           exact ⟨C, hΦk1 ▸ mem_insert_of_mem hC, hunsat, hsub⟩
-      · have hcase : ∃ ds' : List (Finset (Literal V)),
-            ds'.length ≤ k + 1 ∧
-            IsClauseDerivation IsResStep (restrictFormula α Γ) ds' ∧
-            ds.toFinset ⊆ ds'.toFinset ∧
-            (∃ D ∈ restrictFormula α Γ ∪ ds'.toFinset, D ⊆ restrictClause α cs[k]) ∧
-            (∀ D ∈ ds'.toFinset, D ∈ ds.toFinset ∨ D ⊆ restrictClause α cs[k]) := by
-          rcases isResStep_iff.mp hstepk with ⟨D₁, hD₁, D₂, hD₂, x, hRes⟩ | ⟨E, hE, hW⟩
-          · obtain ⟨hpos, hneg, hnt, hReq⟩ := isResolvent_iff.mp hRes
-            by_cases hsat₁ : SatisfiesClause α D₁
-            · obtain ⟨l, hl, hlsat⟩ := satisfiesClause_iff.mp hsat₁
-              have hlx : l = (x, true) := by
-                by_contra hne
-                have hlR : l ∈ cs[k] := by
-                  rw [hReq]
-                  exact mem_union_left _ (mem_erase.mpr ⟨hne, hl⟩)
-                exact hsatk (satisfiesClause_iff.mpr ⟨l, hlR, hlsat⟩)
-              have hαx : α x = some true := by
-                simpa [hlx, satisfiesLit_iff] using hlsat
-              have hunsat₂ : ¬ SatisfiesClause α D₂ := fun hsat₂ => by
-                obtain ⟨m, hm, hmsat⟩ := satisfiesClause_iff.mp hsat₂
-                by_cases hmx : m = (x, false)
-                · rw [hmx, satisfiesLit_iff] at hmsat
-                  simp [hαx] at hmsat
-                · exact hsatk (satisfiesClause_iff.mpr
-                    ⟨m, hReq ▸ mem_union_right _ (mem_erase.mpr ⟨hmx, hm⟩), hmsat⟩)
-              obtain ⟨D₂', hD₂', hsub₂⟩ := hdown D₂ hD₂ hunsat₂
-              have hsubR : restrictClause α D₂ ⊆ restrictClause α cs[k] := by
-                intro m hm
-                obtain ⟨hmD₂, hmne⟩ := mem_restrictClause.mp hm
-                have hmx : m ≠ (x, false) := by
-                  rintro rfl
-                  simp [hαx] at hmne
-                exact mem_restrictClause.mpr
-                  ⟨hReq ▸ mem_union_right _ (mem_erase.mpr ⟨hmx, hmD₂⟩), hmne⟩
-              exact ⟨ds, hdslen.trans (Nat.le_succ k), hdderiv, Subset.rfl,
-                ⟨D₂', hD₂', hsub₂.trans hsubR⟩, fun D hD => Or.inl hD⟩
-            · by_cases hsat₂ : SatisfiesClause α D₂
-              · obtain ⟨l, hl, hlsat⟩ := satisfiesClause_iff.mp hsat₂
-                have hlx : l = (x, false) := by
-                  by_contra hne
-                  have hlR : l ∈ cs[k] := by
-                    rw [hReq]
-                    exact mem_union_right _ (mem_erase.mpr ⟨hne, hl⟩)
-                  exact hsatk (satisfiesClause_iff.mpr ⟨l, hlR, hlsat⟩)
-                have hαx : α x = some false := by
-                  simpa [hlx, satisfiesLit_iff] using hlsat
-                obtain ⟨D₁', hD₁', hsub₁⟩ := hdown D₁ hD₁ hsat₁
-                have hsubR : restrictClause α D₁ ⊆ restrictClause α cs[k] := by
-                  intro m hm
-                  obtain ⟨hmD₁, hmne⟩ := mem_restrictClause.mp hm
-                  have hmx : m ≠ (x, true) := by
-                    rintro rfl
-                    simp [hαx] at hmne
-                  exact mem_restrictClause.mpr
-                    ⟨hReq ▸ mem_union_left _ (mem_erase.mpr ⟨hmx, hmD₁⟩), hmne⟩
-                exact ⟨ds, hdslen.trans (Nat.le_succ k), hdderiv, Subset.rfl,
-                  ⟨D₁', hD₁', hsub₁.trans hsubR⟩, fun D hD => Or.inl hD⟩
-              · obtain ⟨D₁', hD₁', hsub₁⟩ := hdown D₁ hD₁ hsat₁
-                obtain ⟨D₂', hD₂', hsub₂⟩ := hdown D₂ hD₂ hsat₂
-                by_cases hx₁ : (x, true) ∈ D₁'
-                · by_cases hx₂ : (x, false) ∈ D₂'
-                  · let R' := D₁'.erase (x, true) ∪ D₂'.erase (x, false)
-                    have hR'sub : R' ⊆ restrictClause α cs[k] := by
-                      intro m hm
-                      rcases mem_union.mp hm with hm₁ | hm₂
-                      · obtain ⟨hne, hm₁'⟩ := mem_erase.mp hm₁
-                        obtain ⟨hmD₁, hmf⟩ := mem_restrictClause.mp (hsub₁ hm₁')
-                        exact mem_restrictClause.mpr
-                          ⟨hReq ▸ mem_union_left _ (mem_erase.mpr ⟨hne, hmD₁⟩), hmf⟩
-                      · obtain ⟨hne, hm₂'⟩ := mem_erase.mp hm₂
-                        obtain ⟨hmD₂, hmf⟩ := mem_restrictClause.mp (hsub₂ hm₂')
-                        exact mem_restrictClause.mpr
-                          ⟨hReq ▸ mem_union_right _ (mem_erase.mpr ⟨hne, hmD₂⟩), hmf⟩
-                    have hR'nt : IsNontaut R' :=
-                      ((hReq ▸ hnt).subset (restrictClause_subset α cs[k])).subset hR'sub
-                    have hstepR' : IsResStep (restrictFormula α Γ ∪ ds.toFinset) R' :=
-                      isResStep_iff.mpr (Or.inl ⟨D₁', hD₁', D₂', hD₂', x,
-                        isResolvent_iff.mpr ⟨hx₁, hx₂, hR'nt, rfl⟩⟩)
-                    refine ⟨ds ++ [R'], by simp; omega,
-                      hdderiv.append (IsClauseDerivation.singleton hstepR'),
-                      by intro D hD; simp [hD],
-                      ⟨R', by simp, hR'sub⟩,
-                      fun D hD => by
-                        simp only [List.toFinset_append, List.toFinset_cons, List.toFinset_nil,
-                          insert_empty_eq, mem_union, mem_singleton] at hD
-                        rcases hD with h | rfl
-                        · exact Or.inl h
-                        · exact Or.inr hR'sub⟩
-                  · have hsubR : D₂' ⊆ restrictClause α cs[k] := by
-                      intro m hm
-                      obtain ⟨hmD₂, hmf⟩ := mem_restrictClause.mp (hsub₂ hm)
-                      have hne : m ≠ (x, false) := fun h => hx₂ (h ▸ hm)
-                      exact mem_restrictClause.mpr
-                        ⟨hReq ▸ mem_union_right _ (mem_erase.mpr ⟨hne, hmD₂⟩), hmf⟩
-                    exact ⟨ds, hdslen.trans (Nat.le_succ k), hdderiv, Subset.rfl,
-                      ⟨D₂', hD₂', hsubR⟩, fun D hD => Or.inl hD⟩
-                · have hsubR : D₁' ⊆ restrictClause α cs[k] := by
-                    intro m hm
-                    obtain ⟨hmD₁, hmf⟩ := mem_restrictClause.mp (hsub₁ hm)
-                    have hne : m ≠ (x, true) := fun h => hx₁ (h ▸ hm)
-                    exact mem_restrictClause.mpr
-                      ⟨hReq ▸ mem_union_left _ (mem_erase.mpr ⟨hne, hmD₁⟩), hmf⟩
-                  exact ⟨ds, hdslen.trans (Nat.le_succ k), hdderiv, Subset.rfl,
-                    ⟨D₁', hD₁', hsubR⟩, fun D hD => Or.inl hD⟩
-          · obtain ⟨hEsub, -⟩ := isWeakening_iff.mp hW
-            have hunsatE : ¬ SatisfiesClause α E := not_satisfiesClause_of_subset hEsub hsatk
-            obtain ⟨E', hE', hsubE⟩ := hdown E hE hunsatE
-            exact ⟨ds, hdslen.trans (Nat.le_succ k), hdderiv, Subset.rfl,
-              ⟨E', hE', hsubE.trans (restrictClause_mono hEsub)⟩, fun D hD => Or.inl hD⟩
-        obtain ⟨ds', hds'len, hds'deriv, hds_sub, hnew, hup'⟩ := hcase
-        refine ⟨ds', hds'len, hds'deriv, ?_, ?_⟩
+      · obtain ⟨ds', hds'len, hds'deriv, hds_sub, hnew, hup'⟩ :=
+          restrict_res_step hdderiv hdown (isClauseDerivation_iff.mp hderiv k hlt) hsatk
+        refine ⟨ds', hds'len.trans (Nat.add_le_add_right hdslen 1), hds'deriv, ?_, ?_⟩
         · intro C hC hunsat
           rw [hΦk1] at hC
           rcases mem_insert.mp hC with rfl | hC'
@@ -225,11 +234,7 @@ theorem IsResProof.restrict {Γ : ClauseSet V} {pf : List (ClauseSet V)}
     obtain ⟨l, hl, -⟩ := satisfiesClause_iff.mp h; simp at hl
   have hbot' : (∅ : Finset (Literal V)) ∈ restrictFormula α Γ ∪ ds.toFinset := by
     obtain ⟨D, hD, hsub⟩ := hdown ∅ (by simpa using hbot) hbot_unsat
-    have hDempty : D = ∅ := by
-      have hem : restrictClause α (∅ : Finset (Literal V)) = ∅ :=
-        Finset.subset_empty.mp (restrictClause_subset α ∅)
-      rw [hem] at hsub
-      exact Finset.subset_empty.mp hsub
+    have hDempty : D = ∅ := Finset.subset_empty.mp (hsub.trans (restrictClause_subset α ∅))
     rwa [hDempty] at hD
   refine ⟨traceOfClauses (restrictFormula α Γ) ds,
     isResProof_iff.mpr (isClauseProof_traceOfClauses hdderiv hbot'),
@@ -337,9 +342,7 @@ private lemma not_formulaSat_restrict_single {Γ : ClauseSet V} {v : V} {b : Boo
       cases b' <;> cases b <;> simp_all
     exact ⟨(u, b'), huC, by simpa [Function.update_of_ne huv] using hsat'⟩
 
-/-- Inserting a literal of a variable not occurring in a nontautological clause preserves
-nontautologicality. -/
-lemma isNontaut_insert_fresh {C : Finset (Literal V)} {l : Literal V}
+private lemma isNontaut_insert_fresh {C : Finset (Literal V)} {l : Literal V}
     (hC : IsNontaut C) (hfresh : l.1 ∉ varsClause C) : IsNontaut (insert l C) := by
   rw [isNontaut_iff]
   intro m hm hmn
@@ -365,12 +368,6 @@ private lemma lift_res_derivation {Γ : ClauseSet V} {v : V} {b : Bool}
       ∀ D ∈ restrictFormula (fun u => if u = v then some b else none) Γ ∪ ds.toFinset,
         ∃ C ∈ Γ ∪ cs.toFinset, D ⊆ C ∧ C ⊆ insert (v, !b) D := by
   set α : PartialAssign V := fun u => if u = v then some b else none
-  have hv_all : ∀ D ∈ restrictFormula α Γ ∪ ds.toFinset, v ∉ varsClause D := by
-    intro D hD hvD
-    rcases mem_union.mp hD with hDΓ | hDds
-    · have := varsFormula_restrictFormula_single (mem_varsFormula.mpr ⟨D, hDΓ, hvD⟩)
-      exact (mem_erase.mp this).1 rfl
-    · exact hv_ds D (List.mem_toFinset.mp hDds) hvD
   have hbuild : ∀ k (hk : k ≤ ds.length),
       ∃ cs : List (Finset (Literal V)),
         cs.length ≤ k ∧
@@ -385,22 +382,16 @@ private lemma lift_res_derivation {Γ : ClauseSet V} {v : V} {b : Bool}
       intro D hD
       simp only [List.take_zero, List.toFinset_nil, union_empty] at hD
       obtain ⟨C, hC, -, rfl⟩ := mem_restrictFormula.mp hD
-      refine ⟨C, mem_union_left _ hC, restrictClause_subset α C, fun l hl => ?_⟩
-      by_cases hl' : l ∈ restrictClause α C
-      · exact mem_insert_of_mem hl'
-      · have hfal : α l.1 = some (!l.2) := by
-          by_contra hne
-          exact hl' (mem_restrictClause.mpr ⟨hl, hne⟩)
-        by_cases hlv : l.1 = v
-        · rcases l with ⟨u, b'⟩
-          dsimp at hlv
-          subst hlv
+      refine ⟨C, mem_union_left _ hC, restrictClause_subset α C, fun ⟨u, b'⟩ hl => ?_⟩
+      by_cases hfal : α u = some (!b')
+      · by_cases huv : u = v
+        · subst huv
           simp only [α, ↓reduceIte, Option.some.injEq] at hfal
           have hb' : b' = !b := by cases b <;> cases b' <;> first | rfl | cases hfal
           subst hb'
           exact mem_insert_self _ _
-        · simp only [α, hlv, ↓reduceIte] at hfal
-          cases hfal
+        · simp [α, huv] at hfal
+      · exact mem_insert_of_mem (mem_restrictClause.mpr ⟨hl, hfal⟩)
     | succ k ih =>
       intro hk
       have hlt : k < ds.length := Nat.lt_of_succ_le hk
@@ -414,35 +405,21 @@ private lemma lift_res_derivation {Γ : ClauseSet V} {v : V} {b : Bool}
         · obtain ⟨hx₁, hx₂, hnt, hReq⟩ := isResolvent_iff.mp hRes
           obtain ⟨C₁, hC₁, hD₁C₁, hC₁sub⟩ := hlift D₁ hD₁
           obtain ⟨C₂, hC₂, hD₂C₂, hC₂sub⟩ := hlift D₂ hD₂
-          have hxv : x ≠ v := by
-            intro hxv
-            subst hxv
-            have hD₁in : D₁ ∈ restrictFormula α Γ ∪ ds.toFinset := by
-              rcases mem_union.mp hD₁ with h | h
-              · exact mem_union_left _ h
-              · exact mem_union_right _
-                  (List.mem_toFinset.mpr (List.mem_of_mem_take (List.mem_toFinset.mp h)))
-            exact hv_all D₁ hD₁in (mem_varsClause.mpr ⟨true, hx₁⟩)
           let R' := C₁.erase (x, true) ∪ C₂.erase (x, false)
           have hsub₁ : ds[k] ⊆ R' := by
             rw [hReq]
-            intro l hl
-            rcases mem_union.mp hl with hl₁ | hl₂
-            · obtain ⟨hne, hlD₁⟩ := mem_erase.mp hl₁
-              exact mem_union_left _ (mem_erase.mpr ⟨hne, hD₁C₁ hlD₁⟩)
-            · obtain ⟨hne, hlD₂⟩ := mem_erase.mp hl₂
-              exact mem_union_right _ (mem_erase.mpr ⟨hne, hD₂C₂ hlD₂⟩)
+            exact union_subset
+              (erase_subset_erase _ hD₁C₁ |>.trans subset_union_left)
+              (erase_subset_erase _ hD₂C₂ |>.trans subset_union_right)
           have hsub₂ : R' ⊆ insert (v, !b) ds[k] := by
             intro l hl
             rcases mem_union.mp hl with hl₁ | hl₂
             · obtain ⟨hne, hlC₁⟩ := mem_erase.mp hl₁
-              rcases mem_insert.mp (hC₁sub hlC₁) with rfl | hlD₁
-              · exact mem_insert_self _ _
-              · exact mem_insert_of_mem (hReq ▸ mem_union_left _ (mem_erase.mpr ⟨hne, hlD₁⟩))
+              exact (mem_insert.mp (hC₁sub hlC₁)).elim (fun h => h ▸ mem_insert_self _ _)
+                fun hlD₁ => mem_insert_of_mem (hReq ▸ mem_union_left _ (mem_erase.mpr ⟨hne, hlD₁⟩))
             · obtain ⟨hne, hlC₂⟩ := mem_erase.mp hl₂
-              rcases mem_insert.mp (hC₂sub hlC₂) with rfl | hlD₂
-              · exact mem_insert_self _ _
-              · exact mem_insert_of_mem (hReq ▸ mem_union_right _ (mem_erase.mpr ⟨hne, hlD₂⟩))
+              exact (mem_insert.mp (hC₂sub hlC₂)).elim (fun h => h ▸ mem_insert_self _ _)
+                fun hlD₂ => mem_insert_of_mem (hReq ▸ mem_union_right _ (mem_erase.mpr ⟨hne, hlD₂⟩))
           have hR'nt : IsNontaut R' :=
             (isNontaut_insert_fresh (hReq ▸ hnt) hv_k).subset hsub₂
           exact ⟨R', isResStep_iff.mpr (Or.inl ⟨C₁, hC₁, C₂, hC₂, x,
@@ -458,16 +435,12 @@ private lemma lift_res_derivation {Γ : ClauseSet V} {v : V} {b : Bool}
       obtain ⟨C, hCstep, hsub₁, hsub₂⟩ := hstep_lift
       refine ⟨cs ++ [C], by simp; omega,
         hcsderiv.append (IsClauseDerivation.singleton hCstep), fun D hD => ?_⟩
-      have hD' : D = ds[k] ∨ D ∈ Ψk := by
-        rw [union_toFinset_take_succ (restrictFormula α Γ) ds hlt] at hD
-        exact mem_insert.mp hD
-      rcases hD' with rfl | hDold
+      rw [union_toFinset_take_succ (restrictFormula α Γ) ds hlt] at hD
+      rcases mem_insert.mp hD with rfl | hDold
       · exact ⟨C, by simp, hsub₁, hsub₂⟩
       · obtain ⟨C', hC', h1, h2⟩ := hlift D hDold
-        exact ⟨C', by
-          simp only [List.toFinset_append, List.toFinset_cons, List.toFinset_nil, insert_empty_eq,
-            ← union_assoc]
-          exact mem_union_left _ hC', h1, h2⟩
+        exact ⟨C', by rw [List.toFinset_append, ← union_assoc]; exact mem_union_left _ hC',
+          h1, h2⟩
   obtain ⟨cs, hcslen, hcsderiv, hlift⟩ := hbuild ds.length le_rfl
   rw [List.take_length] at hlift
   exact ⟨cs, hcslen, hcsderiv, hlift⟩
@@ -575,11 +548,6 @@ theorem sizeRes_le_two_pow_vars {Γ : ClauseSet V} (hunsat : ¬ ClauseSet.Satisf
   obtain ⟨pf, hpf, hlen⟩ := exists_isResProof_le_two_pow (varsFormula Γ).card le_rfl hunsat
   exact (sizeRes_le_of_proof hpf).trans (ENat.natCast_le_natCast.mpr (hlen.trans (Nat.sub_le _ _)))
 
-/-- Every unsatisfiable formula has finite `SBC⁻` proof size at most `2^(|var(Γ)| + 1)`. -/
-theorem sizeSBCNoNew_le_two_pow_vars {Γ : ClauseSet V} (hunsat : ¬ ClauseSet.Satisfiable Γ) :
-    sizeSBCNoNew Γ ≤ ((2 ^ ((varsFormula Γ).card + 1) : ℕ) : ℕ∞) :=
-  (sizeSBCNoNew_le_sizeRes Γ).trans (sizeRes_le_two_pow_vars hunsat)
-
 end ResolutionCompleteness
 
-end Cslib.Logics.Propositional.Redundancy
+end Cslib.Logic.PL.Redundancy

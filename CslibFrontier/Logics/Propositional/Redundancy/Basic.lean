@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Logics.Propositional.ClauseSet.Basic
 public import CslibFrontier.Logics.Propositional.ClauseSet.Satisfiable
 public import Mathlib.Data.ENat.Lattice
-import Mathlib.Data.Finset.Card
 import Mathlib.Data.Finset.Image
 
 /-!
@@ -19,33 +18,63 @@ import Mathlib.Data.Finset.Image
 Core definitions for propositional clause sets with partial assignments, clause and formula
 restrictions, projection onto a literal, resolution, unit propagation, extended resolution (`ER`),
 blocked clauses (`BC`), resolution asymmetric tautologies (`RAT`), set-blocked clauses (`SBC`),
-generalized extended resolution (`GER`), their no-new-variable (`⁻`) fragments, and minimum proof
-sizes.
+generalized extended resolution (`GER`), the no-new-variable fragment `SBC⁻`, and minimum proof
+sizes `sizeRes` and `sizeSBCNoNew`.
 
 All definitions build directly on `Cslib.Logic.PL.Literal` (`V × Bool`) and
 `Cslib.Logic.PL.ClauseSet` (`Finset (Finset (Literal V))`) over an arbitrary variable type `V`.
 
+## Relationship to list-based `CNF` modules
+
+Existing propositional proof modules on `Cslib.Logic.PL.CNF`—including
+`Cslib.Logic.PL.CNF.IsProof` (`CslibFrontier/Logics/Propositional/Resolution/Proof.lean`),
+`Cslib.Logic.PL.CNF.restrictBy` (`CslibFrontier/Logics/Propositional/Resolution/Restrict.lean`),
+and the executable hint-checked `LRAT`/`RAT` verifier `Cslib.Logic.PL.CNF.checkLRATRat`
+(`CslibFrontier/Logics/Propositional/CNF/LRATRat.lean`)—represent clauses and formulas as lists
+and formalize resolution without weakening. This hierarchy works over set-based `ClauseSet V`
+instead so that clause insertion, set differences, and projections onto a literal are canonical
+without list-order or deduplication bookkeeping, resolution includes explicit nontautological
+weakening and nontautological resolvents, and the redundancy systems `BC`, `RAT`, `SBC`, `ER`,
+`GER`, and `SBC⁻` match the set-based proof-complexity presentation in [Kullmann1999],
+[KieslSeidlTompitsBiere2018], [BussThapen2021], and [Yolcu2024].
+
 ## Main definitions
 
-* `IsTautology`, `IsNontaut`, `IsNontautFormula`: nontautological clauses and formulas.
-* `varsClause`, `varsFormula`, `negLitSet`, `clauseOrFormula`, `proj`: syntactic operations on
-  clauses and formulas, including projection onto a literal.
+* `IsTautology`, `IsNontaut`, `IsNontautFormula`: tautological and nontautological clauses and
+  formulas.
+* `varsClause`, `varsFormula`, `negLitSet`, `proj`: syntactic operations on clauses and formulas,
+  including projection onto a literal.
 * `PartialAssign`, `SatisfiesLit`, `SatisfiesClause`, `SatisfiesFormula`, `restrictClause`,
-  `restrictFormula`: partial assignments, satisfaction, and restrictions.
-* `IsResProof`, `sizeRes`, `IsUnitPropProof`, `UnitPropDerives`: resolution proofs and unit
+  `restrictFormula`, `assignOfLitSet`, `negAssign`, `sbcAssign`: partial assignments,
+  satisfaction, and restrictions.
+* `Equisatisfiable`: equisatisfiability of two clause sets via `ClauseSet.Satisfiable`.
+* `IsResolvent`, `IsWeakening`, `IsResStep`, `IsUnitResStep`, `IsClauseProof`, `IsResProof`,
+  `sizeRes`, `IsUnitPropProof`, `UnitPropDerives`: resolution proofs, proof size, and unit
   propagation.
-* `IsExtensionClauses`, `IsExtension`, `IsERProof`, `sizeER`: extended resolution.
-* `IsBC`, `IsRAT`, `IsSBC`: blocked clauses, resolution asymmetric tautologies, and set-blocked
-  clauses.
-* `IsBCProof`, `IsRATProof`, `IsSBCProof`, `IsBlockedExtension`, `IsGERProof`, and their
-  no-new-variable (`⁻`) variants and proof-size functions.
+* `ExtensionStep`, `extensionClauses`, `IsExtensionSeq`, `IsExtension`, `IsERProof`: extended
+  resolution.
+* `IsBC`, `IsBlockedClause`, `IsRAT`, `IsRATClause`, `IsSBC`, `IsSBCClause`: blocked clauses,
+  resolution asymmetric tautologies, and set-blocked clauses.
+* `ProofNoNewVars`, `IsBCProof`, `IsRATProof`, `IsSBCProof`, `IsSBCNoNewVarProof`,
+  `sizeSBCNoNew`, `IsBlockedExtension`, `IsGERProof`: redundancy proof systems and `SBC⁻` size.
+
+## References
+
+* [G. S. Tseitin, *On the Complexity of Derivation in Propositional Calculus*][Tseitin1983]
+* [O. Kullmann, *On a Generalization of Extended Resolution*][Kullmann1999]
+* [M. Järvisalo, M. J. H. Heule, A. Biere, *Inprocessing Rules*][JarvisaloHeuleBiere2012]
+* [B. Kiesl, M. Seidl, H. Tompits, A. Biere, *Local Redundancy in SAT: Generalizations of Blocked
+  Clauses*][KieslSeidlTompitsBiere2018]
+* [S. Buss, N. Thapen, *DRAT and Propagation Redundancy Proofs Without New
+  Variables*][BussThapen2021]
+* [E. Yolcu, *Lower Bounds for Set-Blocked Clauses Proofs*][Yolcu2024]
 -/
 
 public section
 
-namespace Cslib.Logics.Propositional.Redundancy
+namespace Cslib.Logic.PL.Redundancy
 
-open Cslib.Logic.PL Finset
+open Finset
 
 section BasicLogic
 
@@ -112,14 +141,6 @@ lemma isNontaut_iff {C : Finset (Literal V)} :
 lemma isNontaut_empty : IsNontaut (∅ : Finset (Literal V)) := by
   simp [IsNontaut, IsTautology]
 
-lemma isNontaut_singleton (l : Literal V) : IsNontaut ({l} : Finset (Literal V)) := by
-  intro ⟨m, hm, hmn⟩
-  simp only [mem_singleton] at hm hmn
-  subst hm
-  cases m with
-  | mk v b =>
-    simp [Std.Sat.Literal.negate] at hmn
-
 lemma IsNontaut.subset {C D : Finset (Literal V)} (hD : IsNontaut D) (hCD : C ⊆ D) :
     IsNontaut C :=
   fun ⟨l, hl, hln⟩ => hD ⟨l, hCD hl, hCD hln⟩
@@ -142,7 +163,7 @@ lemma formulaSat_iff_exists_partialAssign {Γ : ClauseSet V} :
   · rintro ⟨α, hα⟩
     refine ⟨fun v => (α v).getD false, fun C hC => ?_⟩
     obtain ⟨l, hl, hsat⟩ := hα C hC
-    exact ⟨l, hl, by simp [SatisfiesLit] at hsat; simp [hsat]⟩
+    exact ⟨l, hl, by simp only [SatisfiesLit] at hsat; simp [hsat]⟩
 
 end BasicLogic
 
@@ -170,11 +191,6 @@ def varsFormula (Γ : ClauseSet V) : Finset V :=
 def negLitSet (L : Finset (Literal V)) : Finset (Literal V) :=
   L.image Std.Sat.Literal.negate
 
-/-- Disjunction of a clause with a formula, keeping only
-nontautological unions. -/
-def clauseOrFormula (C : Finset (Literal V)) (Δ : ClauseSet V) : ClauseSet V :=
-  (Δ.filter fun D => IsNontaut (C ∪ D)).image fun D => C ∪ D
-
 /-- The projection of a formula `Γ` onto a literal `p`. -/
 def proj (p : Literal V) (Γ : ClauseSet V) : ClauseSet V :=
   (Γ.filter fun C => p ∈ C).image fun C => C.erase p
@@ -182,10 +198,6 @@ def proj (p : Literal V) (Γ : ClauseSet V) : ClauseSet V :=
 /-- The restriction `Γ|_α` of a formula under a partial assignment. -/
 def restrictFormula (α : PartialAssign V) (Γ : ClauseSet V) : ClauseSet V :=
   (Γ.filter fun C => ¬ SatisfiesClause α C).image (restrictClause α)
-
-/-- A clause `C` is redundant with respect to `Γ`. -/
-def IsRedundant (C : Finset (Literal V)) (Γ : ClauseSet V) : Prop :=
-  Equisatisfiable (Γ.erase C) Γ ∧ Equisatisfiable Γ (insert C Γ)
 
 /-- The partial assignment corresponding to a set of literals `L`: sets `v ↦ true` if
 `(v, true) ∈ L` and `v ↦ false` if `(v, false) ∈ L` (well-defined when `L` is nontautological). -/
@@ -199,7 +211,7 @@ def assignOfLitSet (L : Finset (Literal V)) : PartialAssign V :=
 def negAssign (C : Finset (Literal V)) : PartialAssign V :=
   assignOfLitSet (negLitSet C)
 
-/-- The partial assignment `L ∪ \lneg{C'}` associated with a clause partition `L ⊔ C'`. -/
+/-- The partial assignment `L ∪ ¬C'` associated with a clause partition `L ⊔ C'`. -/
 def sbcAssign (L C' : Finset (Literal V)) : PartialAssign V :=
   assignOfLitSet (L ∪ negLitSet C')
 
@@ -266,43 +278,13 @@ lemma isNontaut_negLitSet {L : Finset (Literal V)} (hL : IsNontaut L) :
   rw [mem_negLitSet] at hl hln
   exact hL ⟨l.negate, hl, by simpa [negate_negate] using hln⟩
 
-lemma isNontaut_of_vars_disjoint {C D : Finset (Literal V)} (hC : IsNontaut C) (hD : IsNontaut D)
-    (hdisj : Disjoint (varsClause C) (varsClause D)) : IsNontaut (C ∪ D) := by
-  rw [isNontaut_union_iff hC hD]
-  intro l hl hln
-  have h1 : l.1 ∈ varsClause C := mem_varsClause.mpr ⟨l.2, hl⟩
-  have h2 : l.1 ∈ varsClause D := mem_varsClause.mpr ⟨!l.2, hln⟩
-  exact Finset.disjoint_left.mp hdisj h1 h2
-
-lemma mem_clauseOrFormula {C : Finset (Literal V)} {Δ : ClauseSet V} {E : Finset (Literal V)} :
-    E ∈ clauseOrFormula C Δ ↔ ∃ D ∈ Δ, IsNontaut (C ∪ D) ∧ C ∪ D = E := by
-  simp [clauseOrFormula, and_assoc]
-
 lemma mem_proj {p : Literal V} {Γ : ClauseSet V} {D' : Finset (Literal V)} :
     D' ∈ proj p Γ ↔ ∃ D ∈ Γ, p ∈ D ∧ D.erase p = D' := by
   simp [proj, and_assoc]
 
-lemma isNontautFormula_proj {p : Literal V} {Γ : ClauseSet V} (hΓ : IsNontautFormula Γ) :
-    IsNontautFormula (proj p Γ) := by
-  intro D' hD'
-  obtain ⟨D, hD, -, rfl⟩ := mem_proj.mp hD'
-  exact (hΓ D hD).subset (erase_subset p D)
-
-lemma isNontautFormula_clauseOrFormula {C : Finset (Literal V)} {Δ : ClauseSet V} :
-    IsNontautFormula (clauseOrFormula C Δ) := by
-  intro E hE
-  obtain ⟨D, -, hnt, rfl⟩ := mem_clauseOrFormula.mp hE
-  exact hnt
-
 lemma mem_restrictFormula {α : PartialAssign V} {Γ : ClauseSet V} {D : Finset (Literal V)} :
     D ∈ restrictFormula α Γ ↔ ∃ C ∈ Γ, ¬ SatisfiesClause α C ∧ restrictClause α C = D := by
   simp [restrictFormula, and_assoc]
-
-lemma isNontautFormula_restrictFormula {α : PartialAssign V} {Γ : ClauseSet V}
-    (hΓ : IsNontautFormula Γ) : IsNontautFormula (restrictFormula α Γ) := by
-  intro D hD
-  obtain ⟨C, hC, -, rfl⟩ := mem_restrictFormula.mp hD
-  exact (hΓ C hC).subset (restrictClause_subset α C)
 
 lemma restrictClause_eq_self {α : PartialAssign V} {C : Finset (Literal V)}
     (h : ∀ v ∈ varsClause C, α v = none) : restrictClause α C = C := by
@@ -312,7 +294,7 @@ lemma restrictClause_eq_self {α : PartialAssign V} {C : Finset (Literal V)}
   have hnone := h l.1 (mem_varsClause.mpr ⟨l.2, hl⟩)
   simp [hnone]
 
-lemma not_satisfiesClause_of_none {α : PartialAssign V} {C : Finset (Literal V)}
+private lemma not_satisfiesClause_of_none {α : PartialAssign V} {C : Finset (Literal V)}
     (h : ∀ v ∈ varsClause C, α v = none) : ¬ SatisfiesClause α C := by
   rintro ⟨l, hl, hsat⟩
   have hnone := h l.1 (mem_varsClause.mpr ⟨l.2, hl⟩)
@@ -357,7 +339,7 @@ lemma satisfiesLit_negAssign_iff {C : Finset (Literal V)} (hC : IsNontaut C) {l 
     SatisfiesLit (negAssign C) l ↔ l.negate ∈ C := by
   rw [negAssign, satisfiesLit_assignOfLitSet_iff (isNontaut_negLitSet hC), mem_negLitSet]
 
-lemma isNontaut_union_negLitSet_sdiff {C L : Finset (Literal V)} (hC : IsNontaut C)
+private lemma isNontaut_union_negLitSet_sdiff {C L : Finset (Literal V)} (hC : IsNontaut C)
     (hLC : L ⊆ C) : IsNontaut (L ∪ negLitSet (C \ L)) := by
   rw [isNontaut_union_iff (hC.subset hLC) (isNontaut_negLitSet (hC.subset sdiff_subset))]
   intro l hl hln
@@ -423,27 +405,31 @@ def IsUnitPropProof (Γ : ClauseSet V) (pf : List (ClauseSet V)) : Prop :=
 def UnitPropDerives (Γ : ClauseSet V) (L : Finset (Literal V)) : Prop :=
   ∃ pf, IsUnitPropProof (Γ ∪ L.image fun l => {l.negate}) pf
 
+/-- A single Tseitin extension step introducing fresh variable `var` for `lit₁ ∧ lit₂`. -/
+structure ExtensionStep (V : Type*) where
+  /-- The fresh extension variable introduced by this step. -/
+  var : V
+  /-- The first operand literal. -/
+  lit₁ : Literal V
+  /-- The second operand literal. -/
+  lit₂ : Literal V
+
 /-- The three extension clauses `{¬x ∨ p, ¬x ∨ q, x ∨ ¬p ∨ ¬q}` for fresh variable `x` and
 literals `p, q`. -/
 def extensionClauses (x : V) (p q : Literal V) : ClauseSet V :=
   {{(x, false), p}, {(x, false), q}, {(x, true), p.negate, q.negate}}
 
-/-- `ext` is a valid set of extension clauses for `Γ` introducing new variable `x`. Note that
-`p ≠ q.negate` is required so that `x ∨ ¬p ∨ ¬q` is a nontautological clause. -/
-def IsExtensionClauses (Γ ext : ClauseSet V) (x : V) (p q : Literal V) : Prop :=
-  x ∉ varsFormula Γ ∧ x ≠ p.1 ∧ x ≠ q.1 ∧ p ≠ q.negate ∧ ext = extensionClauses x p q
-
 /-- `Λ` is built by an ordered sequence of extension-clause introductions over `Γ`. -/
-inductive IsExtensionSeq : ClauseSet V → List (V × Literal V × Literal V) → ClauseSet V → Prop
+inductive IsExtensionSeq : ClauseSet V → List (ExtensionStep V) → ClauseSet V → Prop
   | nil (Γ : ClauseSet V) : IsExtensionSeq Γ [] ∅
-  | cons {Γ Λ : ClauseSet V} {steps : List (V × Literal V × Literal V)}
-      {x : V} {p q : Literal V} :
+  | cons {Γ Λ : ClauseSet V} {steps : List (ExtensionStep V)}
+      {step : ExtensionStep V} :
       IsExtensionSeq Γ steps Λ →
-      x ∉ varsFormula (Γ ∪ Λ) →
-      x ≠ p.1 →
-      x ≠ q.1 →
-      p ≠ q.negate →
-      IsExtensionSeq Γ ((x, p, q) :: steps) (Λ ∪ extensionClauses x p q)
+      step.var ∉ varsFormula (Γ ∪ Λ) →
+      step.var ≠ step.lit₁.1 →
+      step.var ≠ step.lit₂.1 →
+      step.lit₁ ≠ step.lit₂.negate →
+      IsExtensionSeq Γ (step :: steps) (Λ ∪ extensionClauses step.var step.lit₁ step.lit₂)
 
 /-- `Λ` is an extension for `Γ`. -/
 def IsExtension (Γ Λ : ClauseSet V) : Prop :=
@@ -452,10 +438,6 @@ def IsExtension (Γ Λ : ClauseSet V) : Prop :=
 /-- An extended resolution (`ER`) proof of `Γ` is a pair `(Λ, pf)`. -/
 def IsERProof (Γ Λ : ClauseSet V) (pf : List (ClauseSet V)) : Prop :=
   IsExtension Γ Λ ∧ IsResProof (Γ ∪ Λ) pf
-
-/-- Minimum size `|Λ| + |pf|` of an `ER` proof of `Γ`, or `⊤` if none exists. -/
-noncomputable def sizeER (Γ : ClauseSet V) : ℕ∞ :=
-  sInf { n : ℕ∞ | ∃ Λ pf, IsERProof Γ Λ pf ∧ ((Λ.card + pf.length : ℕ) : ℕ∞) = n }
 
 /-! ### Redundancy criteria -/
 
@@ -523,17 +505,9 @@ def ProofNoNewVars (Γ : ClauseSet V) (pf : List (ClauseSet V)) : Prop :=
 def IsBCProof (Γ : ClauseSet V) (pf : List (ClauseSet V)) : Prop :=
   IsClauseProof IsBCStep Γ pf
 
-/-- Blocked clauses without new variables (`BC⁻`) proof. -/
-def IsBCNoNewVarProof (Γ : ClauseSet V) (pf : List (ClauseSet V)) : Prop :=
-  IsBCProof Γ pf ∧ ProofNoNewVars Γ pf
-
 /-- Resolution asymmetric tautologies (`RAT`) proof. -/
 def IsRATProof (Γ : ClauseSet V) (pf : List (ClauseSet V)) : Prop :=
   IsClauseProof IsRATStep Γ pf
-
-/-- `RAT⁻` proof (without new variables). -/
-def IsRATNoNewVarProof (Γ : ClauseSet V) (pf : List (ClauseSet V)) : Prop :=
-  IsRATProof Γ pf ∧ ProofNoNewVars Γ pf
 
 /-- Set-blocked clauses (`SBC`) proof. -/
 def IsSBCProof (Γ : ClauseSet V) (pf : List (ClauseSet V)) : Prop :=
@@ -556,31 +530,11 @@ def IsBlockedExtension (Γ Λ : ClauseSet V) : Prop :=
 def IsGERProof (Γ Λ : ClauseSet V) (pf : List (ClauseSet V)) : Prop :=
   IsBlockedExtension Γ Λ ∧ IsResProof (Γ ∪ Λ) pf
 
-/-- `GER⁻` proof (without new variables). -/
-def IsGERNoNewVarProof (Γ Λ : ClauseSet V) (pf : List (ClauseSet V)) : Prop :=
-  IsGERProof Γ Λ pf ∧ varsFormula Λ ⊆ varsFormula Γ ∧ ProofNoNewVars Γ pf
-
-/-- Minimum proof size in `BC⁻`. -/
-noncomputable def sizeBCNoNew (Γ : ClauseSet V) : ℕ∞ :=
-  sInf { n : ℕ∞ | ∃ pf, IsBCNoNewVarProof Γ pf ∧ (pf.length : ℕ∞) = n }
-
-/-- Minimum proof size in `RAT⁻`. -/
-noncomputable def sizeRATNoNew (Γ : ClauseSet V) : ℕ∞ :=
-  sInf { n : ℕ∞ | ∃ pf, IsRATNoNewVarProof Γ pf ∧ (pf.length : ℕ∞) = n }
-
 /-- Minimum proof size in `SBC⁻`. -/
 noncomputable def sizeSBCNoNew (Γ : ClauseSet V) : ℕ∞ :=
   sInf { n : ℕ∞ | ∃ pf, IsSBCNoNewVarProof Γ pf ∧ (pf.length : ℕ∞) = n }
 
-/-- Minimum proof size in `GER⁻`. -/
-noncomputable def sizeGERNoNew (Γ : ClauseSet V) : ℕ∞ :=
-  sInf { n : ℕ∞ | ∃ Λ pf, IsGERNoNewVarProof Γ Λ pf ∧ ((Λ.card + pf.length : ℕ) : ℕ∞) = n }
-
 /-! ### Basic monotonicity & proof-structure helpers -/
-
-lemma IsBC.anti {C : Finset (Literal V)} {p : Literal V} {Γ Δ : ClauseSet V}
-    (h : IsBC C p Δ) (hΓΔ : Γ ⊆ Δ) : IsBC C p Γ :=
-  ⟨h.1, h.2.1, fun D hD hp => h.2.2 D (hΓΔ hD) hp⟩
 
 lemma IsSBC.anti {C L : Finset (Literal V)} {Γ Δ : ClauseSet V}
     (h : IsSBC C L Δ) (hΓΔ : Γ ⊆ Δ) : IsSBC C L Γ :=
@@ -591,34 +545,11 @@ lemma IsSBCClause.anti {C : Finset (Literal V)} {Γ Δ : ClauseSet V}
   let ⟨L, hL⟩ := h
   ⟨L, hL.anti hΓΔ⟩
 
-lemma IsSBC.union {C L : Finset (Literal V)} {Γ Δ : ClauseSet V}
-    (hΓ : IsSBC C L Γ) (hΔ : IsSBC C L Δ) : IsSBC C L (Γ ∪ Δ) := by
-  refine ⟨hΓ.1, hΓ.2.1, hΓ.2.2.1, fun D hD hne hdisj => ?_⟩
-  rcases mem_union.mp hD with hD | hD
-  · exact hΓ.2.2.2 D hD hne hdisj
-  · exact hΔ.2.2.2 D hD hne hdisj
-
 lemma IsResStep.mono {Φ Ψ : ClauseSet V} {C : Finset (Literal V)}
     (h : IsResStep Φ C) (hsub : Φ ⊆ Ψ) : IsResStep Ψ C := by
   rcases h with ⟨D₁, hD₁, D₂, hD₂, x, hR⟩ | ⟨D, hD, hW⟩
   · exact Or.inl ⟨D₁, hsub hD₁, D₂, hsub hD₂, x, hR⟩
   · exact Or.inr ⟨D, hsub hD, hW⟩
-
-lemma IsUnitResStep.mono {Φ Ψ : ClauseSet V} {C : Finset (Literal V)}
-    (h : IsUnitResStep Φ C) (hsub : Φ ⊆ Ψ) : IsUnitResStep Ψ C := by
-  rcases h with ⟨D₁, hD₁, D₂, hD₂, x, hcard, hR⟩ | ⟨D, hD, hW⟩
-  · exact Or.inl ⟨D₁, hsub hD₁, D₂, hsub hD₂, x, hcard, hR⟩
-  · exact Or.inr ⟨D, hsub hD, hW⟩
-
-lemma IsResStep.isNontaut {Φ : ClauseSet V} {C : Finset (Literal V)} (h : IsResStep Φ C) :
-    IsNontaut C := by
-  rcases h with ⟨_, _, _, _, _, _, _, hnt, rfl⟩ | ⟨_, _, _, hnt⟩ <;> exact hnt
-
-lemma IsSBCStep.isNontaut {Φ : ClauseSet V} {C : Finset (Literal V)} (h : IsSBCStep Φ C) :
-    IsNontaut C := by
-  rcases h with hres | ⟨_, hnt, _⟩
-  · exact hres.isNontaut
-  · exact hnt
 
 lemma IsClauseProof.mono_step {s₁ s₂ : ClauseSet V → Finset (Literal V) → Prop}
     {Γ : ClauseSet V} {pf : List (ClauseSet V)} (h : IsClauseProof s₁ Γ pf)
@@ -627,58 +558,6 @@ lemma IsClauseProof.mono_step {s₁ s₂ : ClauseSet V → Finset (Literal V) �
   refine ⟨hne, hhead, hbot, fun i hi => ?_⟩
   obtain ⟨C, hCeq, hC⟩ := hstep i hi
   exact ⟨C, hCeq, hs _ _ hC⟩
-
-lemma IsClauseProof.subset_of_le {step : ClauseSet V → Finset (Literal V) → Prop}
-    {Γ : ClauseSet V} {pf : List (ClauseSet V)} (h : IsClauseProof step Γ pf)
-    {i j : ℕ} (hij : i ≤ j) (hj : j < pf.length) : pf[i] ⊆ pf[j] := by
-  obtain ⟨_, _, _, hstep⟩ := h
-  induction j with
-  | zero =>
-    have hi0 : i = 0 := Nat.eq_zero_of_le_zero hij
-    subst hi0
-    exact Subset.rfl
-  | succ j ih =>
-    rcases Nat.eq_or_lt_of_le hij with rfl | hlt
-    · exact Subset.rfl
-    · have hij' : i ≤ j := Nat.lt_succ_iff.mp hlt
-      obtain ⟨C, hCeq, -⟩ := hstep j hj
-      exact (ih hij' (Nat.lt_of_succ_lt hj)).trans (hCeq ▸ subset_insert C pf[j])
-
-lemma IsClauseProof.head_subset {step : ClauseSet V → Finset (Literal V) → Prop}
-    {Γ : ClauseSet V} {pf : List (ClauseSet V)} (h : IsClauseProof step Γ pf)
-    {i : ℕ} (hi : i < pf.length) : Γ ⊆ pf[i] := by
-  have h0 : pf[0]'(Nat.zero_lt_of_lt hi) = Γ := by
-    obtain ⟨hne, hhead, -, -⟩ := h
-    simpa [List.head_eq_getElem_zero] using hhead
-  simpa [h0] using h.subset_of_le (Nat.zero_le i) hi
-
-lemma IsResProof.add_axioms {Γ Δ : ClauseSet V} {pf : List (ClauseSet V)}
-    (h : IsResProof Γ pf) :
-    ∃ pf', IsResProof (Γ ∪ Δ) pf' ∧ pf'.length = pf.length ∧
-      ∀ Φ ∈ pf', varsFormula Φ ⊆
-        varsFormula Δ ∪ (pf.foldr (fun Ψ acc => varsFormula Ψ ∪ acc) ∅) := by
-  obtain ⟨hne, hhead, hbot, hstep⟩ := h
-  refine ⟨pf.map (· ∪ Δ), ⟨by simpa using hne, ?_, ?_, ?_⟩, by simp, ?_⟩
-  · rw [List.head_map, hhead]
-  · rw [List.getLast_map]
-    exact mem_union_left Δ hbot
-  · intro i hi
-    have hi' : i + 1 < pf.length := by simpa using hi
-    obtain ⟨C, hCeq, hC⟩ := hstep i hi'
-    refine ⟨C, ?_, hC.mono (by simp)⟩
-    simp [hCeq, insert_union]
-  · intro Φ hΦ
-    obtain ⟨Ψ, hΨ, rfl⟩ := List.mem_map.mp hΦ
-    rw [varsFormula_union]
-    refine union_subset (Subset.trans ?_ subset_union_right) subset_union_left
-    clear hne hhead hbot hstep hΦ
-    induction pf with
-    | nil => simp at hΨ
-    | cons A rest ih =>
-      simp only [List.foldr_cons]
-      rcases List.mem_cons.mp hΨ with rfl | hmem
-      · exact subset_union_left
-      · exact (ih hmem).trans subset_union_right
 
 lemma isResProof_singleton_of_empty_mem {Γ : ClauseSet V} (h : (∅ : Finset (Literal V)) ∈ Γ) :
     IsResProof Γ [Γ] :=
@@ -808,14 +687,8 @@ lemma proofNoNewVars_iff {Γ : ClauseSet V} {pf : List (ClauseSet V)} :
 lemma isBCProof_iff {Γ : ClauseSet V} {pf : List (ClauseSet V)} :
     IsBCProof Γ pf ↔ IsClauseProof IsBCStep Γ pf := Iff.rfl
 
-lemma isBCNoNewVarProof_iff {Γ : ClauseSet V} {pf : List (ClauseSet V)} :
-    IsBCNoNewVarProof Γ pf ↔ IsBCProof Γ pf ∧ ProofNoNewVars Γ pf := Iff.rfl
-
 lemma isRATProof_iff {Γ : ClauseSet V} {pf : List (ClauseSet V)} :
     IsRATProof Γ pf ↔ IsClauseProof IsRATStep Γ pf := Iff.rfl
-
-lemma isRATNoNewVarProof_iff {Γ : ClauseSet V} {pf : List (ClauseSet V)} :
-    IsRATNoNewVarProof Γ pf ↔ IsRATProof Γ pf ∧ ProofNoNewVars Γ pf := Iff.rfl
 
 lemma isSBCProof_iff {Γ : ClauseSet V} {pf : List (ClauseSet V)} :
     IsSBCProof Γ pf ↔ IsClauseProof IsSBCStep Γ pf := Iff.rfl
@@ -834,10 +707,6 @@ lemma isBlockedExtension_iff {Γ Λ : ClauseSet V} :
 
 lemma isGERProof_iff {Γ Λ : ClauseSet V} {pf : List (ClauseSet V)} :
     IsGERProof Γ Λ pf ↔ IsBlockedExtension Γ Λ ∧ IsResProof (Γ ∪ Λ) pf := Iff.rfl
-
-lemma isGERNoNewVarProof_iff {Γ Λ : ClauseSet V} {pf : List (ClauseSet V)} :
-    IsGERNoNewVarProof Γ Λ pf ↔
-      IsGERProof Γ Λ pf ∧ varsFormula Λ ⊆ varsFormula Γ ∧ ProofNoNewVars Γ pf := Iff.rfl
 
 /-! ### Proof-size `sInf` API -/
 
@@ -860,53 +729,9 @@ lemma sizeRes_eq_top_of_not_exists {Γ : ClauseSet V} (h : ¬ ∃ pf, IsResProof
     exact h ⟨pf, hpf⟩
   rw [sizeRes, hempty, sInf_empty]
 
-lemma sizeER_le_of_proof {Γ Λ : ClauseSet V} {pf : List (ClauseSet V)} (h : IsERProof Γ Λ pf) :
-    sizeER Γ ≤ ((Λ.card + pf.length : ℕ) : ℕ∞) :=
-  sInf_le ⟨Λ, pf, h, rfl⟩
-
-lemma le_sizeER_of_forall {Γ : ClauseSet V} {m : ℕ∞}
-    (h : ∀ Λ pf, IsERProof Γ Λ pf → m ≤ ((Λ.card + pf.length : ℕ) : ℕ∞)) : m ≤ sizeER Γ := by
-  refine le_sInf ?_
-  rintro _ ⟨Λ, pf, hpf, rfl⟩
-  exact h Λ pf hpf
-
-lemma sizeER_eq_top_of_not_exists {Γ : ClauseSet V} (h : ¬ ∃ Λ pf, IsERProof Γ Λ pf) :
-    sizeER Γ = ⊤ := by
-  have hempty : { n : ℕ∞ | ∃ Λ pf, IsERProof Γ Λ pf ∧
-      ((Λ.card + pf.length : ℕ) : ℕ∞) = n } = ∅ := by
-    ext n
-    simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_exists, not_and]
-    intro Λ pf hpf _
-    exact h ⟨Λ, pf, hpf⟩
-  rw [sizeER, hempty, sInf_empty]
-
-lemma exists_min_erProof {Γ : ClauseSet V} (hex : ∃ Λ pf, IsERProof Γ Λ pf) :
-    ∃ Λ pf, IsERProof Γ Λ pf ∧ ((Λ.card + pf.length : ℕ) : ℕ∞) = sizeER Γ := by
-  let S : Set ℕ∞ := { n : ℕ∞ | ∃ Λ pf, IsERProof Γ Λ pf ∧ ((Λ.card + pf.length : ℕ) : ℕ∞) = n }
-  have hne : S.Nonempty := by
-    obtain ⟨Λ, pf, h⟩ := hex
-    exact ⟨((Λ.card + pf.length : ℕ) : ℕ∞), Λ, pf, h, rfl⟩
-  exact csInf_mem hne
-
-lemma sizeRATNoNew_le_of_proof {Γ : ClauseSet V} {pf : List (ClauseSet V)}
-    (h : IsRATNoNewVarProof Γ pf) : sizeRATNoNew Γ ≤ (pf.length : ℕ∞) :=
-  sInf_le ⟨pf, h, rfl⟩
-
-lemma le_sizeRATNoNew_of_forall {Γ : ClauseSet V} {m : ℕ∞}
-    (h : ∀ pf, IsRATNoNewVarProof Γ pf → m ≤ (pf.length : ℕ∞)) : m ≤ sizeRATNoNew Γ := by
-  refine le_sInf ?_
-  rintro _ ⟨pf, hpf, rfl⟩
-  exact h pf hpf
-
 lemma sizeSBCNoNew_le_of_proof {Γ : ClauseSet V} {pf : List (ClauseSet V)}
     (h : IsSBCNoNewVarProof Γ pf) : sizeSBCNoNew Γ ≤ (pf.length : ℕ∞) :=
   sInf_le ⟨pf, h, rfl⟩
-
-lemma le_sizeSBCNoNew_of_forall {Γ : ClauseSet V} {m : ℕ∞}
-    (h : ∀ pf, IsSBCNoNewVarProof Γ pf → m ≤ (pf.length : ℕ∞)) : m ≤ sizeSBCNoNew Γ := by
-  refine le_sInf ?_
-  rintro _ ⟨pf, hpf, rfl⟩
-  exact h pf hpf
 
 lemma sizeSBCNoNew_eq_top_of_not_exists {Γ : ClauseSet V}
     (h : ¬ ∃ pf, IsSBCNoNewVarProof Γ pf) : sizeSBCNoNew Γ = ⊤ := by
@@ -917,17 +742,6 @@ lemma sizeSBCNoNew_eq_top_of_not_exists {Γ : ClauseSet V}
     exact h ⟨pf, hpf⟩
   rw [sizeSBCNoNew, hempty, sInf_empty]
 
-lemma sizeGERNoNew_le_of_proof {Γ Λ : ClauseSet V} {pf : List (ClauseSet V)}
-    (h : IsGERNoNewVarProof Γ Λ pf) : sizeGERNoNew Γ ≤ ((Λ.card + pf.length : ℕ) : ℕ∞) :=
-  sInf_le ⟨Λ, pf, h, rfl⟩
-
-lemma le_sizeGERNoNew_of_forall {Γ : ClauseSet V} {m : ℕ∞}
-    (h : ∀ Λ pf, IsGERNoNewVarProof Γ Λ pf → m ≤ ((Λ.card + pf.length : ℕ) : ℕ∞)) :
-    m ≤ sizeGERNoNew Γ := by
-  refine le_sInf ?_
-  rintro _ ⟨Λ, pf, hpf, rfl⟩
-  exact h Λ pf hpf
-
 end ProofSystems
 
-end Cslib.Logics.Propositional.Redundancy
+end Cslib.Logic.PL.Redundancy

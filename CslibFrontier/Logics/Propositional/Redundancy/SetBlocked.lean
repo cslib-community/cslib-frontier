@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.Redundancy.Basic
-import Mathlib.Data.Finset.Card
 import Mathlib.Data.List.TakeDrop
 
 /-!
@@ -16,28 +15,54 @@ import Mathlib.Data.List.TakeDrop
 
 Soundness of resolution, unit propagation, blocked clauses (`BC`), resolution asymmetric
 tautologies (`RAT`), set-blocked clauses (`SBC`), extended resolution (`ER`), and generalized
-extended resolution (`GER`), together with two structural theorems on redundancy proof systems:
+extended resolution (`GER`), together with the preprocessing normal form for `SBC⁻` and the
+projection characterizations of blocked and set-blocked clauses on nontautological formulas.
 
-* **Preprocessing normal form for `SBC⁻`** (`wlog_sbc_preprocesses`, `wlog_sbc_preprocesses_proof`):
-  in any set-blocked clauses proof without new variables, all set-blocked clause additions may be
-  moved ahead of all resolution and weakening steps without increasing proof size or introducing
-  new variables.
-* **Projection characterizations** (`isBC_iff_satisfiesFormula_proj`, `IsSBC.satisfiesFormula_proj`,
-  `IsSBC.not_mem_of_unsat_proj`): a nontautological clause `C` containing `p` is blocked for `p`
-  with respect to `Γ` iff `¬(C \ {p})` satisfies `proj_{¬p}(Γ)`; if `C` is set-blocked for
-  `L ⊆ C` with respect to `Γ`, then `L ∪ ¬(C \ L)` satisfies `proj_{¬p}(Γ)` for every `p ∈ L`,
-  so no literal whose negation has an unsatisfiable projection can belong to `L`.
+Soundness holds for arbitrary clause sets `Γ : ClauseSet V` without requiring `Γ` to be
+nontautological, because every total assignment already satisfies any tautological clause.
+By contrast, the projection characterizations (`isBC_iff_satisfiesFormula_proj`,
+`IsSBC.satisfiesFormula_proj`, `IsSBC.not_mem_of_unsat_proj`) require `IsNontautFormula Γ`.
+
+## Main results
+
+* `IsResProof.not_formulaSat`, `IsUnitPropProof.not_formulaSat`, `IsBCProof.not_formulaSat`,
+  `IsRATProof.not_formulaSat`, `IsSBCProof.not_formulaSat`, `IsERProof.not_formulaSat`,
+  `IsGERProof.not_formulaSat`: refutation soundness for resolution, unit propagation, `BC`, `RAT`,
+  `SBC`, `ER`, and `GER`.
+* `IsRAT.formulaSat_insert`, `IsSBC.formulaSat_insert`, `IsBC.formulaSat_insert`,
+  `IsExtensionSeq.equisatisfiable`, `IsBlockedExtension.equisatisfiable`: satisfiability
+  preservation for single redundancy additions and extensions.
+* `wlog_sbc_preprocesses`: preprocessing normal form for `SBC⁻` — in any set-blocked clauses proof
+  without new variables, all set-blocked clause additions can be moved ahead of all resolution and
+  weakening steps without increasing proof size or introducing new variables.
+* `isBC_iff_satisfiesFormula_proj`, `IsSBC.satisfiesFormula_proj`, `IsSBC.not_mem_of_unsat_proj`:
+  projection characterizations of blocked and set-blocked clauses on nontautological formulas.
+
+## References
+
+* [G. S. Tseitin, *On the Complexity of Derivation in Propositional Calculus*][Tseitin1983]
+* [O. Kullmann, *On a Generalization of Extended Resolution*][Kullmann1999]
+* [M. Järvisalo, M. J. H. Heule, A. Biere, *Inprocessing Rules*][JarvisaloHeuleBiere2012]
+* [B. Kiesl, M. Seidl, H. Tompits, A. Biere, *Local Redundancy in SAT: Generalizations of Blocked
+  Clauses*][KieslSeidlTompitsBiere2018]
+* [S. Buss, N. Thapen, *DRAT and Propagation Redundancy Proofs Without New
+  Variables*][BussThapen2021]
+* [E. Yolcu, *Lower Bounds for Set-Blocked Clauses Proofs*][Yolcu2024]
 -/
 
 public section
 
-namespace Cslib.Logics.Propositional.Redundancy
+namespace Cslib.Logic.PL.Redundancy
 
-open Cslib.Logic.PL Finset
+open Finset
 
 section ClauseTraces
 
 variable {V : Type*} [DecidableEq V]
+
+private lemma toFinset_append_singleton {α : Type*} [DecidableEq α] (l : List α) (a : α) :
+    (l ++ [a]).toFinset = insert a l.toFinset := by
+  simp [Finset.union_singleton]
 
 /-- Cumulative sequence of formulas `[Γ, insert c₁ Γ, ..., Γ ∪ cs.toFinset]`. -/
 def traceOfClauses (Γ : ClauseSet V) : List (Finset (Literal V)) → List (ClauseSet V)
@@ -73,11 +98,8 @@ lemma traceOfClauses_getLast (Γ : ClauseSet V) (cs : List (Finset (Literal V)))
   induction cs generalizing Γ with
   | nil => simp [traceOfClauses]
   | cons c cs ih =>
-    simp only [traceOfClauses, List.getLast_cons (traceOfClauses_ne_nil (insert c Γ) cs),
-      ih (insert c Γ), List.toFinset_cons]
-    ext D
-    simp only [mem_union, mem_insert]
-    tauto
+    simp [traceOfClauses, List.getLast_cons (traceOfClauses_ne_nil (insert c Γ) cs),
+      ih (insert c Γ), insert_union, union_insert]
 
 lemma traceOfClauses_getElem (Γ : ClauseSet V) (cs : List (Finset (Literal V)))
     {i : ℕ} (hi : i < (traceOfClauses Γ cs).length) :
@@ -93,20 +115,12 @@ lemma traceOfClauses_getElem (Γ : ClauseSet V) (cs : List (Finset (Literal V)))
     | succ j =>
       have hj : j < (traceOfClauses (insert c Γ) cs).length := by
         simpa [traceOfClauses] using hi
-      simp only [traceOfClauses, List.getElem_cons_succ, ih (insert c Γ) hj, List.take_succ_cons,
-        List.toFinset_cons]
-      ext D
-      simp only [mem_union, mem_insert]
-      tauto
+      simp [traceOfClauses, ih (insert c Γ) hj, List.take_succ_cons, insert_union, union_insert]
 
 lemma union_toFinset_take_succ (Γ : ClauseSet V) (cs : List (Finset (Literal V)))
     {i : ℕ} (hi : i < cs.length) :
     Γ ∪ (cs.take (i + 1)).toFinset = insert cs[i] (Γ ∪ (cs.take i).toFinset) := by
-  rw [List.take_succ_eq_append_getElem hi, List.toFinset_append, List.toFinset_cons,
-    List.toFinset_nil, insert_empty_eq]
-  ext D
-  simp only [mem_union, mem_insert, mem_singleton]
-  tauto
+  rw [List.take_succ_eq_append_getElem hi, toFinset_append_singleton, union_insert]
 
 lemma mem_traceOfClauses_iff {Γ : ClauseSet V} {cs : List (Finset (Literal V))} {Φ : ClauseSet V} :
     Φ ∈ traceOfClauses Γ cs ↔ ∃ i ≤ cs.length, Φ = Γ ∪ (cs.take i).toFinset := by
@@ -136,7 +150,7 @@ lemma isClauseProof_traceOfClauses {step : ClauseSet V → Finset (Literal V) �
   · rw [traceOfClauses_getElem Γ cs (Nat.lt_of_succ_lt hi)]
     exact hderiv i hi'
 
-lemma proofNoNewVars_traceOfClauses {Γ : ClauseSet V} {cs : List (Finset (Literal V))}
+private lemma proofNoNewVars_traceOfClauses {Γ : ClauseSet V} {cs : List (Finset (Literal V))}
     (hvars : ∀ C ∈ cs, varsClause C ⊆ varsFormula Γ) :
     ProofNoNewVars Γ (traceOfClauses Γ cs) := by
   rw [proofNoNewVars_iff]
@@ -156,65 +170,33 @@ lemma IsClauseProof.exists_trace {step : ClauseSet V → Finset (Literal V) → 
       cs.length + 1 = pf.length ∧
       IsClauseDerivation step Γ cs ∧
       (∅ : Finset (Literal V)) ∈ Γ ∪ cs.toFinset := by
-  obtain ⟨hne, hhead, hbot, hstep⟩ := isClauseProof_iff.mp h
-  have hchain : ∀ k (hk : k < pf.length),
-      ∃ cs : List (Finset (Literal V)),
-        cs.length = k ∧
-        (∀ j (hj : j ≤ k), pf[j]'(Nat.lt_of_le_of_lt hj hk) = Γ ∪ (cs.take j).toFinset) ∧
-        IsClauseDerivation step Γ cs := by
-    intro k
-    induction k with
-    | zero =>
-      intro hk
-      refine ⟨[], rfl, fun j hj => ?_, fun i hi => by simp at hi⟩
-      have hj0 : j = 0 := Nat.eq_zero_of_le_zero hj
-      subst hj0
-      simpa [List.head_eq_getElem_zero] using hhead
-    | succ k ih =>
-      intro hk
-      obtain ⟨cs, hlen, hpf, hderiv⟩ := ih (Nat.lt_of_succ_lt hk)
-      obtain ⟨C, hCeq, hCstep⟩ := hstep k hk
-      refine ⟨cs ++ [C], by simp [hlen], fun j hj => ?_, fun i hi => ?_⟩
-      · rcases Nat.eq_or_lt_of_le hj with rfl | hlt
-        · rw [hCeq, hpf k le_rfl]
-          have htake1 : (cs ++ [C]).take (k + 1) = cs ++ [C] := by
-            rw [List.take_of_length_le]; simp [hlen]
-          have htake0 : cs.take k = cs := by rw [List.take_of_length_le]; omega
-          rw [htake1, htake0, List.toFinset_append, List.toFinset_cons, List.toFinset_nil,
-            insert_empty_eq]
-          ext D
-          simp only [mem_insert, mem_union, mem_singleton]
-          tauto
-        · have hj' : j ≤ k := Nat.lt_succ_iff.mp hlt
-          rw [hpf j hj', List.take_append_of_le_length (by omega)]
-      · have hi' : i < k + 1 := by simp [hlen] at hi; omega
-        rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hi') with hlt | heqi
-        · have hlt' : i < cs.length := by omega
-          rw [List.take_append_of_le_length (by omega), List.getElem_append_left hlt']
-          exact hderiv i hlt'
-        · subst heqi
-          have htake : (cs ++ [C]).take i = cs := by
-            rw [List.take_append_of_le_length (by omega), List.take_of_length_le (by omega)]
-          have hget : (cs ++ [C])[i]'hi = C := by
-            simp [hlen]
-          rw [htake, hget]
-          have hk_eq : pf[i]'(Nat.lt_of_succ_lt hk) = Γ ∪ cs.toFinset := by
-            have := hpf i le_rfl
-            rwa [List.take_of_length_le (by omega)] at this
-          simpa [hk_eq] using hCstep
-  have hpos : 0 < pf.length := List.length_pos_of_ne_nil hne
-  obtain ⟨cs, hlen, hpf, hderiv⟩ := hchain (pf.length - 1) (Nat.sub_lt hpos Nat.one_pos)
-  have hlen1 : cs.length + 1 = pf.length := by omega
-  have hpf_eq : pf = traceOfClauses Γ cs := by
-    apply List.ext_getElem (by rw [traceOfClauses_length, hlen1])
-    intro i hi₁ hi₂
-    rw [traceOfClauses_getElem Γ cs hi₂]
-    exact hpf i (by omega)
-  refine ⟨cs, hpf_eq, hlen1, hderiv, ?_⟩
-  have hlast : pf.getLast hne = Γ ∪ cs.toFinset := by
-    rw [List.getLast_eq_getElem, hpf (pf.length - 1) le_rfl,
-      List.take_of_length_le (by omega)]
-  rwa [hlast] at hbot
+  induction pf generalizing Γ with
+  | nil => exact absurd rfl h.ne_nil
+  | cons Φ rest ih =>
+    obtain ⟨hne, hhead, hbot, hstep⟩ := isClauseProof_iff.mp h
+    simp only [List.head_cons] at hhead
+    subst hhead
+    cases rest with
+    | nil =>
+      exact ⟨[], rfl, rfl, fun _ hi => by simp at hi, by simpa using hbot⟩
+    | cons Ψ tail =>
+      obtain ⟨C, hΨ, hCstep⟩ := hstep 0 (by simp)
+      simp only [List.getElem_cons_succ, List.getElem_cons_zero] at hΨ hCstep
+      have htail : IsClauseProof step (insert C Φ) (Ψ :: tail) := by
+        refine isClauseProof_iff.mpr ⟨List.cons_ne_nil _ _, by simpa using hΨ,
+          by simpa [List.getLast_cons (List.cons_ne_nil Ψ tail)] using hbot, fun i hi => ?_⟩
+        have hi' : i + 1 + 1 < (Φ :: Ψ :: tail).length := by simpa using hi
+        simpa using hstep (i + 1) hi'
+      obtain ⟨cs, htrace, hlen, hderiv, hbot'⟩ := ih htail
+      refine ⟨C :: cs, by simp [traceOfClauses, htrace], by simp [hlen], ?_, ?_⟩
+      · intro i hi
+        cases i with
+        | zero => simpa using hCstep
+        | succ j =>
+          have hj : j < cs.length := by simpa using hi
+          simpa [List.take_succ_cons, List.toFinset_cons, union_insert, insert_union] using
+            hderiv j hj
+      · simpa [List.toFinset_cons, union_insert, insert_union] using hbot'
 
 lemma IsClauseDerivation.nil (step : ClauseSet V → Finset (Literal V) → Prop) (Γ : ClauseSet V) :
     IsClauseDerivation step Γ [] :=
@@ -241,11 +223,6 @@ lemma IsClauseDerivation.mono_axioms {step : ClauseSet V → Finset (Literal V) 
     (h : IsClauseDerivation step Γ cs) : IsClauseDerivation step Δ cs :=
   fun i hi => hmono (union_subset_union_left hsub) (h i hi)
 
-lemma IsClauseDerivation.mono_step {s₁ s₂ : ClauseSet V → Finset (Literal V) → Prop}
-    (hs : ∀ Φ C, s₁ Φ C → s₂ Φ C) {Γ : ClauseSet V} {cs : List (Finset (Literal V))}
-    (h : IsClauseDerivation s₁ Γ cs) : IsClauseDerivation s₂ Γ cs :=
-  fun i hi => hs _ _ (h i hi)
-
 lemma IsClauseDerivation.singleton {step : ClauseSet V → Finset (Literal V) → Prop}
     {Γ : ClauseSet V} {C : Finset (Literal V)} (h : step Γ C) :
     IsClauseDerivation step Γ [C] := by
@@ -261,6 +238,31 @@ end ClauseTraces
 section Soundness
 
 variable {V : Type*} [DecidableEq V]
+
+omit [DecidableEq V] in
+private lemma clause_sat_of_isTautology {D : Finset (Literal V)} (htaut : IsTautology D)
+    (σ : V → Bool) : ∃ l ∈ D, σ l.1 = l.2 := by
+  obtain ⟨⟨v, b⟩, hl, hln⟩ := isTautology_iff.mp htaut
+  cases hσv : σ v <;> cases b
+  · exact ⟨(v, false), hl, hσv⟩
+  · exact ⟨(v, false), hln, hσv⟩
+  · exact ⟨(v, true), hln, hσv⟩
+  · exact ⟨(v, true), hl, hσv⟩
+
+omit [DecidableEq V] in
+private lemma var_ne_of_ne_of_ne_negate {l p : Literal V}
+    (hne : l ≠ p) (hnen : l ≠ p.negate) : l.1 ≠ p.1 := by
+  rcases l with ⟨v, b⟩
+  rcases p with ⟨v', b'⟩
+  rintro rfl
+  cases b <;> cases b' <;> simp_all [Std.Sat.Literal.negate]
+
+private lemma not_mem_varsClause_of_not_mem {L : Finset (Literal V)} {l : Literal V}
+    (hl : l ∉ L) (hln : l.negate ∉ L) : l.1 ∉ varsClause L := by
+  intro hv
+  obtain ⟨b, hb⟩ := mem_varsClause.mp hv
+  rcases l with ⟨v, b'⟩
+  cases b <;> cases b' <;> simp_all [Std.Sat.Literal.negate]
 
 private lemma clause_sat_of_isResolvent {σ : V → Bool} {D₁ D₂ R : Finset (Literal V)} {x : V}
     (hR : IsResolvent D₁ D₂ R x)
@@ -355,9 +357,9 @@ lemma UnitPropDerives.sat_of_sat {Γ : ClauseSet V} {L : Finset (Literal V)}
 
 /-- Soundness of adding a RAT clause. -/
 lemma IsRAT.formulaSat_insert {Γ : ClauseSet V} {C : Finset (Literal V)} {p : Literal V}
-    (hΓ : IsNontautFormula Γ) (hRAT : IsRAT C p Γ) (hsat : ClauseSet.Satisfiable Γ) :
+    (hRAT : IsRAT C p Γ) (hsat : ClauseSet.Satisfiable Γ) :
     ClauseSet.Satisfiable (insert C Γ) := by
-  obtain ⟨hCnt, hpC, hrat⟩ := isRAT_iff.mp hRAT
+  obtain ⟨-, hpC, hrat⟩ := isRAT_iff.mp hRAT
   obtain ⟨σ, hσ⟩ := hsat
   by_cases hσC : ∃ l ∈ C, σ l.1 = l.2
   · exact ⟨σ, fun D hD => (mem_insert.mp hD).elim (fun h => h ▸ hσC) (hσ D)⟩
@@ -366,41 +368,26 @@ lemma IsRAT.formulaSat_insert {Γ : ClauseSet V} {C : Finset (Literal V)} {p : L
     refine ⟨σ', fun D hD => ?_⟩
     rcases mem_insert.mp hD with rfl | hDΓ
     · exact ⟨p, hpC, by simp [σ']⟩
-    · by_cases hnp : p.negate ∈ D
-      · obtain ⟨l, hlU, hsatl⟩ := (hrat D hDΓ hnp).sat_of_sat hσ
-        rcases mem_union.mp hlU with hlC' | hlD'
-        · exact absurd hsatl (hσC l (mem_of_mem_erase hlC'))
-        · have hlD : l ∈ D := mem_of_mem_erase hlD'
-          have hne_var : l.1 ≠ p.1 := by
-            intro hvar
-            rcases l with ⟨v, b⟩
-            rcases p with ⟨v', b'⟩
-            dsimp at hvar
-            subst hvar
-            by_cases hb : b = b'
-            · subst hb
-              exact (isNontaut_iff.mp (isNontautFormula_iff.mp hΓ D hDΓ)) (v, b) hlD hnp
-            · have hneg : (v, b) = Std.Sat.Literal.negate (v, b') := by
-                cases b <;> cases b' <;> simp_all [Std.Sat.Literal.negate]
-              exact (mem_erase.mp hlD').1 hneg
+    · by_cases hDtaut : IsTautology D
+      · exact clause_sat_of_isTautology hDtaut σ'
+      · by_cases hnp : p.negate ∈ D
+        · obtain ⟨l, hlU, hsatl⟩ := (hrat D hDΓ hnp).sat_of_sat hσ
+          rcases mem_union.mp hlU with hlC' | hlD'
+          · exact absurd hsatl (hσC l (mem_of_mem_erase hlC'))
+          · have hlD : l ∈ D := mem_of_mem_erase hlD'
+            have hne_var : l.1 ≠ p.1 := var_ne_of_ne_of_ne_negate
+              (fun hlp => hDtaut (isTautology_iff.mpr ⟨p, hlp ▸ hlD, hnp⟩))
+              (mem_erase.mp hlD').1
+            exact ⟨l, hlD, by simpa [σ', Function.update_of_ne hne_var] using hsatl⟩
+        · obtain ⟨l, hlD, hsatl⟩ := hσ D hDΓ
+          have hne_var : l.1 ≠ p.1 := var_ne_of_ne_of_ne_negate
+            (fun hlp => hσC p hpC (hlp ▸ hsatl))
+            (fun hlnp => hnp (hlnp ▸ hlD))
           exact ⟨l, hlD, by simpa [σ', Function.update_of_ne hne_var] using hsatl⟩
-      · obtain ⟨l, hlD, hsatl⟩ := hσ D hDΓ
-        have hne_var : l.1 ≠ p.1 := by
-          intro hvar
-          rcases l with ⟨v, b⟩
-          rcases p with ⟨v', b'⟩
-          dsimp at hvar
-          subst hvar
-          by_cases hb : b = b'
-          · subst hb; exact hσC (v, b) hpC hsatl
-          · have hneg : (v, b) = Std.Sat.Literal.negate (v, b') := by
-              cases b <;> cases b' <;> simp_all [Std.Sat.Literal.negate]
-            exact hnp (hneg ▸ hlD)
-        exact ⟨l, hlD, by simpa [σ', Function.update_of_ne hne_var] using hsatl⟩
 
 /-- Soundness of adding an SBC clause. -/
 lemma IsSBC.formulaSat_insert {Γ : ClauseSet V} {C L : Finset (Literal V)}
-    (hΓ : IsNontautFormula Γ) (hSBC : IsSBC C L Γ) (hsat : ClauseSet.Satisfiable Γ) :
+    (hSBC : IsSBC C L Γ) (hsat : ClauseSet.Satisfiable Γ) :
     ClauseSet.Satisfiable (insert C Γ) := by
   obtain ⟨hCnt, ⟨l₀, hl₀⟩, hLC, hblock⟩ := isSBC_iff.mp hSBC
   obtain ⟨σ, hσ⟩ := hsat
@@ -419,118 +406,86 @@ lemma IsSBC.formulaSat_insert {Γ : ClauseSet V} {C L : Finset (Literal V)}
     refine ⟨σ', fun D hD => ?_⟩
     rcases mem_insert.mp hD with rfl | hDΓ
     · exact ⟨l₀, hLC hl₀, hσ'L l₀ hl₀⟩
-    · by_cases hDL : ¬ Disjoint D L
-      · rw [Finset.not_disjoint_iff] at hDL
-        obtain ⟨l, hlD, hlL⟩ := hDL
-        exact ⟨l, hlD, hσ'L l hlL⟩
-      · push Not at hDL
-        by_cases hDnL : (D ∩ negLitSet L).Nonempty
-        · have htaut := hblock D hDΓ hDnL hDL
-          rw [isTautology_union_iff (hCnt.subset sdiff_subset)
-            ((isNontautFormula_iff.mp hΓ D hDΓ).subset sdiff_subset)] at htaut
-          obtain ⟨l, hlCL, hlnDnL⟩ := htaut
-          have hlC : l ∈ C := (mem_sdiff.mp hlCL).1
-          have hlnD : l.negate ∈ D := (mem_sdiff.mp hlnDnL).1
-          have hln_not_nL : l.negate ∉ negLitSet L := (mem_sdiff.mp hlnDnL).2
-          have hl_not_L : l ∉ L := (mem_sdiff.mp hlCL).2
-          have hln_not_L : l.negate ∉ L := Finset.disjoint_left.mp hDL hlnD
-          have hv_not_L : l.negate.1 ∉ varsClause L := by
-            intro hv
-            obtain ⟨b, hb⟩ := mem_varsClause.mp hv
-            rcases l with ⟨v, b'⟩
-            simp only [Std.Sat.Literal.negate] at hl_not_L hln_not_L hb
-            cases b <;> cases b' <;> simp_all
-          refine ⟨l.negate, hlnD, ?_⟩
-          rw [hσ'_other _ hv_not_L]
-          have hσl := hσC l hlC
-          rcases l with ⟨v, b⟩
-          simp only [Std.Sat.Literal.negate] at hσl ⊢
-          cases hσv : σ v <;> cases b <;> simp_all
-        · rw [Finset.not_nonempty_iff_eq_empty] at hDnL
-          obtain ⟨l, hlD, hsatl⟩ := hσ D hDΓ
-          have hl_not_L : l ∉ L := Finset.disjoint_left.mp hDL hlD
-          have hl_not_nL : l ∉ negLitSet L := fun h => by
-            have : l ∈ D ∩ negLitSet L := mem_inter.mpr ⟨hlD, h⟩
-            rw [hDnL] at this
-            simp at this
-          have hv_not_L : l.1 ∉ varsClause L := by
-            intro hv
-            obtain ⟨b, hb⟩ := mem_varsClause.mp hv
-            rcases l with ⟨v, b'⟩
-            rw [mem_negLitSet] at hl_not_nL
-            simp only [Std.Sat.Literal.negate] at hl_not_nL
-            cases b <;> cases b' <;> simp_all
-          exact ⟨l, hlD, by rw [hσ'_other _ hv_not_L]; exact hsatl⟩
-
-private lemma isClauseProof_not_formulaSat_nontaut
-    {step : ClauseSet V → Finset (Literal V) → Prop}
-    (hnt_step : ∀ Φ C, step Φ C → IsNontaut C)
-    (hsound : ∀ Φ C, IsNontautFormula Φ → step Φ C →
-      ClauseSet.Satisfiable Φ → ClauseSet.Satisfiable (insert C Φ))
-    {Γ : ClauseSet V} (hΓ : IsNontautFormula Γ) {pf : List (ClauseSet V)}
-    (hpf : IsClauseProof step Γ pf) : ¬ ClauseSet.Satisfiable Γ := by
-  obtain ⟨cs, rfl, -, hderiv, hbot⟩ := hpf.exists_trace
-  intro hsat
-  have hfinal := (clauseDerivation_invariant
-    (P := fun Φ => IsNontautFormula Φ ∧ ClauseSet.Satisfiable Φ) hderiv ⟨hΓ, hsat⟩
-    fun Φ C hst ⟨hnt, hs⟩ => ⟨isNontautFormula_iff.mpr fun D hD =>
-      (mem_insert.mp hD).elim (fun h => h ▸ hnt_step _ _ hst) (isNontautFormula_iff.mp hnt D),
-      hsound _ _ hnt hst hs⟩).2
-  obtain ⟨σ, hσ⟩ := hfinal
-  obtain ⟨l, hl, -⟩ := hσ ∅ hbot
-  simp at hl
+    · by_cases hDtaut : IsTautology D
+      · exact clause_sat_of_isTautology hDtaut σ'
+      · have hDnt : IsNontaut D :=
+          isNontaut_iff.mpr fun l hl hln => hDtaut (isTautology_iff.mpr ⟨l, hl, hln⟩)
+        by_cases hDL : ¬ Disjoint D L
+        · rw [Finset.not_disjoint_iff] at hDL
+          obtain ⟨l, hlD, hlL⟩ := hDL
+          exact ⟨l, hlD, hσ'L l hlL⟩
+        · push Not at hDL
+          by_cases hDnL : (D ∩ negLitSet L).Nonempty
+          · have htaut := hblock D hDΓ hDnL hDL
+            rw [isTautology_union_iff (hCnt.subset sdiff_subset)
+              (hDnt.subset sdiff_subset)] at htaut
+            obtain ⟨l, hlCL, hlnDnL⟩ := htaut
+            have hlC : l ∈ C := (mem_sdiff.mp hlCL).1
+            have hlnD : l.negate ∈ D := (mem_sdiff.mp hlnDnL).1
+            have hv_not_L : l.negate.1 ∉ varsClause L :=
+              not_mem_varsClause_of_not_mem (Finset.disjoint_left.mp hDL hlnD)
+                (by simpa [negate_negate] using (mem_sdiff.mp hlCL).2)
+            refine ⟨l.negate, hlnD, ?_⟩
+            rw [hσ'_other _ hv_not_L]
+            have hσl := hσC l hlC
+            rcases l with ⟨v, b⟩
+            simp only [Std.Sat.Literal.negate] at hσl ⊢
+            cases hσv : σ v <;> cases b <;> simp_all
+          · rw [Finset.not_nonempty_iff_eq_empty] at hDnL
+            obtain ⟨l, hlD, hsatl⟩ := hσ D hDΓ
+            have hl_not_nL : l.negate ∉ L := fun h => by
+              have hmem : l ∈ D ∩ negLitSet L := mem_inter.mpr ⟨hlD, mem_negLitSet.mpr h⟩
+              rw [hDnL] at hmem
+              simp at hmem
+            have hv_not_L : l.1 ∉ varsClause L :=
+              not_mem_varsClause_of_not_mem (Finset.disjoint_left.mp hDL hlD) hl_not_nL
+            exact ⟨l, hlD, by rw [hσ'_other _ hv_not_L]; exact hsatl⟩
 
 /-- Soundness of adding a blocked clause, derived from SBC soundness for `{p}`. -/
 lemma IsBC.formulaSat_insert {Γ : ClauseSet V} {C : Finset (Literal V)} {p : Literal V}
-    (hΓ : IsNontautFormula Γ) (hBC : IsBC C p Γ) (hsat : ClauseSet.Satisfiable Γ) :
+    (hBC : IsBC C p Γ) (hsat : ClauseSet.Satisfiable Γ) :
     ClauseSet.Satisfiable (insert C Γ) :=
-  hBC.isSBC.formulaSat_insert hΓ hsat
+  hBC.isSBC.formulaSat_insert hsat
 
-/-- Soundness of `BC` proofs on nontautological formulas. -/
-theorem IsBCProof.not_formulaSat {Γ : ClauseSet V} (hΓ : IsNontautFormula Γ)
-    {pf : List (ClauseSet V)} (hpf : IsBCProof Γ pf) : ¬ ClauseSet.Satisfiable Γ :=
-  isClauseProof_not_formulaSat_nontaut
-    (fun _ _ h => (isBCStep_iff.mp h).elim IsResStep.isNontaut fun hbc =>
-      let ⟨_, h⟩ := isBlockedClause_iff.mp hbc; (isBC_iff.mp h).1)
-    (fun _ _ hnt h hsat => (isBCStep_iff.mp h).elim
+/-- Soundness of `BC` proofs. -/
+theorem IsBCProof.not_formulaSat {Γ : ClauseSet V} {pf : List (ClauseSet V)}
+    (hpf : IsBCProof Γ pf) : ¬ ClauseSet.Satisfiable Γ :=
+  (isBCProof_iff.mp hpf).not_formulaSat_of_step fun _ _ h hsat =>
+    (isBCStep_iff.mp h).elim
       (fun hr => let ⟨σ, hσ⟩ := hsat; ⟨σ, hr.sat_insert hσ⟩)
-      fun hbc => let ⟨_, h⟩ := isBlockedClause_iff.mp hbc; h.formulaSat_insert hnt hsat)
-    hΓ (isBCProof_iff.mp hpf)
+      fun hbc => let ⟨_, h⟩ := isBlockedClause_iff.mp hbc; h.formulaSat_insert hsat
 
-/-- Soundness of `RAT` proofs on nontautological formulas. -/
-theorem IsRATProof.not_formulaSat {Γ : ClauseSet V} (hΓ : IsNontautFormula Γ)
-    {pf : List (ClauseSet V)} (hpf : IsRATProof Γ pf) : ¬ ClauseSet.Satisfiable Γ :=
-  isClauseProof_not_formulaSat_nontaut
-    (fun _ _ h => (isRATStep_iff.mp h).elim IsResStep.isNontaut fun hrat =>
-      let ⟨_, h⟩ := isRATClause_iff.mp hrat; (isRAT_iff.mp h).1)
-    (fun _ _ hnt h hsat => (isRATStep_iff.mp h).elim
+/-- Soundness of `RAT` proofs. -/
+theorem IsRATProof.not_formulaSat {Γ : ClauseSet V} {pf : List (ClauseSet V)}
+    (hpf : IsRATProof Γ pf) : ¬ ClauseSet.Satisfiable Γ :=
+  (isRATProof_iff.mp hpf).not_formulaSat_of_step fun _ _ h hsat =>
+    (isRATStep_iff.mp h).elim
       (fun hr => let ⟨σ, hσ⟩ := hsat; ⟨σ, hr.sat_insert hσ⟩)
-      fun hrat => let ⟨_, h⟩ := isRATClause_iff.mp hrat; h.formulaSat_insert hnt hsat)
-    hΓ (isRATProof_iff.mp hpf)
+      fun hrat => let ⟨_, h⟩ := isRATClause_iff.mp hrat; h.formulaSat_insert hsat
 
-/-- Soundness of `SBC` proofs on nontautological formulas. -/
-theorem IsSBCProof.not_formulaSat {Γ : ClauseSet V} (hΓ : IsNontautFormula Γ)
-    {pf : List (ClauseSet V)} (hpf : IsSBCProof Γ pf) : ¬ ClauseSet.Satisfiable Γ :=
-  isClauseProof_not_formulaSat_nontaut
-    (fun _ _ => IsSBCStep.isNontaut)
-    (fun _ _ hnt h hsat => (isSBCStep_iff.mp h).elim
+/-- Soundness of `SBC` proofs. -/
+theorem IsSBCProof.not_formulaSat {Γ : ClauseSet V} {pf : List (ClauseSet V)}
+    (hpf : IsSBCProof Γ pf) : ¬ ClauseSet.Satisfiable Γ :=
+  (isSBCProof_iff.mp hpf).not_formulaSat_of_step fun _ _ h hsat =>
+    (isSBCStep_iff.mp h).elim
       (fun hr => let ⟨σ, hσ⟩ := hsat; ⟨σ, hr.sat_insert hσ⟩)
-      fun hsbc => let ⟨_, h⟩ := isSBCClause_iff.mp hsbc; h.formulaSat_insert hnt hsat)
-    hΓ (isSBCProof_iff.mp hpf)
+      fun hsbc => let ⟨_, h⟩ := isSBCClause_iff.mp hsbc; h.formulaSat_insert hsat
 
 /-- Extension clauses preserve satisfiability. -/
 lemma IsExtensionSeq.equisatisfiable {Γ Λ : ClauseSet V}
-    {steps : List (V × Literal V × Literal V)} (hext : IsExtensionSeq Γ steps Λ) :
+    {steps : List (ExtensionStep V)} (hext : IsExtensionSeq Γ steps Λ) :
     Equisatisfiable Γ (Γ ∪ Λ) := by
   induction hext with
   | nil =>
     rw [union_empty]
     exact equisatisfiable_refl _
-  | @cons Λ steps x p q _ hfresh hxp hxq _ ih =>
+  | @cons Λ steps step _ hfresh hxp hxq _ ih =>
+    rcases step with ⟨x, p, q⟩
+    dsimp only at hfresh hxp hxq ⊢
     rw [equisatisfiable_iff] at ih ⊢
     constructor
     · intro hsat
-      obtain ⟨σ, hσ⟩ := (ih.mp hsat)
+      obtain ⟨σ, hσ⟩ := ih.mp hsat
       let bval : Bool := (σ p.1 == p.2) && (σ q.1 == q.2)
       refine ⟨Function.update σ x bval, fun D hD => ?_⟩
       rw [← union_assoc] at hD
@@ -578,8 +533,8 @@ theorem IsERProof.not_formulaSat {Γ Λ : ClauseSet V} {pf : List (ClauseSet V)}
   intro hsat
   exact hres.not_formulaSat ((equisatisfiable_iff.mp hseq.equisatisfiable).mp hsat)
 
-/-- Blocked extensions preserve satisfiability on nontautological formulas. -/
-lemma IsBlockedExtension.equisatisfiable {Γ Λ : ClauseSet V} (hΓ : IsNontautFormula Γ)
+/-- Blocked extensions preserve satisfiability. -/
+lemma IsBlockedExtension.equisatisfiable {Γ Λ : ClauseSet V}
     (hbe : IsBlockedExtension Γ Λ) : Equisatisfiable Γ (Γ ∪ Λ) := by
   obtain ⟨Γ', hΓ'Γ, cs, -, hcs_set, hblock⟩ := isBlockedExtension_iff.mp hbe
   rw [equisatisfiable_iff]
@@ -587,17 +542,9 @@ lemma IsBlockedExtension.equisatisfiable {Γ Λ : ClauseSet V} (hΓ : IsNontautF
   · intro hsat
     obtain ⟨σ, hσ⟩ := hsat
     have hsat' : ClauseSet.Satisfiable Γ' := ⟨σ, fun D hD => hσ D (hΓ'Γ hD)⟩
-    have hnt' : IsNontautFormula Γ' :=
-      isNontautFormula_iff.mpr fun D hD => isNontautFormula_iff.mp hΓ D (hΓ'Γ hD)
-    have hfinal := (clauseDerivation_invariant
-      (step := fun Φ C => IsBlockedClause C Φ)
-      (P := fun Φ => IsNontautFormula Φ ∧ ClauseSet.Satisfiable Φ) hblock ⟨hnt', hsat'⟩
-      fun Φ C hbl ⟨hnt, hs⟩ => by
-        obtain ⟨p, hbc⟩ := isBlockedClause_iff.mp hbl
-        exact ⟨isNontautFormula_iff.mpr fun D hD =>
-          (mem_insert.mp hD).elim (fun h => h ▸ (isBC_iff.mp hbc).1)
-            (isNontautFormula_iff.mp hnt D),
-          hbc.formulaSat_insert hnt hs⟩).2
+    have hfinal := clauseDerivation_invariant
+      (step := fun Φ C => IsBlockedClause C Φ) (P := ClauseSet.Satisfiable) hblock hsat'
+      fun _ _ hbl hs => let ⟨_, hbc⟩ := isBlockedClause_iff.mp hbl; hbc.formulaSat_insert hs
     rwa [hcs_set, Finset.union_comm Λ (Γ \ Γ'), ← Finset.union_assoc,
       Finset.union_sdiff_of_subset hΓ'Γ] at hfinal
   · intro hsat
@@ -605,22 +552,19 @@ lemma IsBlockedExtension.equisatisfiable {Γ Λ : ClauseSet V} (hΓ : IsNontautF
     exact ⟨σ, fun D hD => hσ D (mem_union_left _ hD)⟩
 
 /-- Soundness of generalized extended resolution (`GER`). -/
-theorem IsGERProof.not_formulaSat {Γ Λ : ClauseSet V} (hΓ : IsNontautFormula Γ)
+theorem IsGERProof.not_formulaSat {Γ Λ : ClauseSet V}
     {pf : List (ClauseSet V)} (h : IsGERProof Γ Λ pf) : ¬ ClauseSet.Satisfiable Γ := by
   obtain ⟨hbe, hres⟩ := isGERProof_iff.mp h
   intro hsat
-  exact hres.not_formulaSat ((equisatisfiable_iff.mp (hbe.equisatisfiable hΓ)).mp hsat)
+  exact hres.not_formulaSat ((equisatisfiable_iff.mp hbe.equisatisfiable).mp hsat)
 
 lemma sizeRes_eq_top_of_sat {Γ : ClauseSet V} (hsat : ClauseSet.Satisfiable Γ) : sizeRes Γ = ⊤ :=
   sizeRes_eq_top_of_not_exists fun ⟨_, hpf⟩ => hpf.not_formulaSat hsat
 
-lemma sizeER_eq_top_of_sat {Γ : ClauseSet V} (hsat : ClauseSet.Satisfiable Γ) : sizeER Γ = ⊤ :=
-  sizeER_eq_top_of_not_exists fun ⟨_, _, hpf⟩ => hpf.not_formulaSat hsat
-
-lemma sizeSBCNoNew_eq_top_of_sat {Γ : ClauseSet V} (hΓ : IsNontautFormula Γ)
+lemma sizeSBCNoNew_eq_top_of_sat {Γ : ClauseSet V}
     (hsat : ClauseSet.Satisfiable Γ) : sizeSBCNoNew Γ = ⊤ :=
   sizeSBCNoNew_eq_top_of_not_exists fun ⟨_, hpf⟩ =>
-    (isSBCNoNewVarProof_iff.mp hpf).1.not_formulaSat hΓ hsat
+    (isSBCNoNewVarProof_iff.mp hpf).1.not_formulaSat hsat
 
 end Soundness
 
@@ -668,14 +612,10 @@ theorem wlog_sbc_preprocesses {Γ : ClauseSet V} {pf : List (ClauseSet V)}
       obtain ⟨sbcCs, resCs, hsum, hunion, hsbc, hres⟩ := ih (Nat.le_of_lt hlt)
       have hstepk := isSBCStep_iff.mp (hderiv k hlt)
       have htake_eq : (cs.take (k + 1)).toFinset = insert cs[k] (cs.take k).toFinset := by
-        rw [List.take_succ_eq_append_getElem hlt, List.toFinset_append, List.toFinset_cons,
-          List.toFinset_nil, insert_empty_eq]
-        ext D; simp only [mem_union, mem_insert, mem_singleton]; tauto
+        rw [List.take_succ_eq_append_getElem hlt, toFinset_append_singleton]
       by_cases hresk : IsResStep (Γ ∪ (cs.take k).toFinset) cs[k]
       · refine ⟨sbcCs, resCs ++ [cs[k]], by simp; omega, ?_, hsbc, ?_⟩
-        · rw [htake_eq, ← hunion, List.toFinset_append, List.toFinset_cons, List.toFinset_nil,
-            insert_empty_eq]
-          ext D; simp only [mem_union, mem_insert, mem_singleton]; tauto
+        · rw [toFinset_append_singleton, union_insert, hunion, htake_eq]
         · refine hres.append (IsClauseDerivation.singleton ?_)
           have hsub : Γ ∪ (cs.take k).toFinset ⊆ (Γ ∪ sbcCs.toFinset) ∪ resCs.toFinset := by
             rw [← hunion, union_assoc]
@@ -687,9 +627,7 @@ theorem wlog_sbc_preprocesses {Γ : ClauseSet V} {pf : List (ClauseSet V)}
         have hsbck' : IsSBCClause cs[k] (Γ ∪ sbcCs.toFinset) := hsbck.anti hsub_sbc
         refine ⟨sbcCs ++ [cs[k]], resCs, by simp; omega, ?_,
           hsbc.append (IsClauseDerivation.singleton hsbck'), ?_⟩
-        · rw [htake_eq, ← hunion, List.toFinset_append, List.toFinset_cons, List.toFinset_nil,
-            insert_empty_eq]
-          ext D; simp only [mem_union, mem_insert, mem_singleton]; tauto
+        · rw [toFinset_append_singleton, insert_union, hunion, htake_eq]
         · exact hres.mono_axioms (fun hsub h => h.mono hsub)
             (union_subset_union_right (by intro D hD; simp [hD]))
   obtain ⟨sbcCs, resCs, hsum, hunion, hsbc, hres⟩ := hpart cs.length le_rfl
@@ -717,75 +655,6 @@ theorem wlog_sbc_preprocesses {Γ : ClauseSet V} {pf : List (ClauseSet V)}
     exact h1.trans hvars_Γsbc
   · rw [traceOfClauses_length, traceOfClauses_length]
     omega
-
-/-- Reordered-proof form of `SBC⁻` preprocessing: every `SBC⁻`
-proof of `Γ` yields an `SBC⁻` proof of `Γ` of the same length in which all set-blocked clause
-additions precede all resolution and weakening steps. -/
-theorem wlog_sbc_preprocesses_proof {Γ : ClauseSet V} {pf : List (ClauseSet V)}
-    (hpf : IsSBCNoNewVarProof Γ pf) :
-    ∃ (k : ℕ) (pf' : List (ClauseSet V)),
-      IsSBCNoNewVarProof Γ pf' ∧
-      pf'.length = pf.length ∧
-      k < pf'.length ∧
-      (∀ (i : ℕ) (hi : i + 1 < pf'.length), i < k →
-        ∃ C, pf'[i + 1] = insert C pf'[i] ∧ IsSBCClause C pf'[i]) ∧
-      (∀ (i : ℕ) (hi : i + 1 < pf'.length), k ≤ i →
-        ∃ C, pf'[i + 1] = insert C pf'[i] ∧ IsResStep pf'[i] C) := by
-  obtain ⟨sbcCs, pfRes, hsbc, hsbc_vars, hres, hres_vars, hlen⟩ := wlog_sbc_preprocesses hpf
-  obtain ⟨resCs, rfl, -, hres_deriv, hbot⟩ := (isResProof_iff.mp hres).exists_trace
-  have hres_cs_vars : ∀ C ∈ resCs, varsClause C ⊆ varsFormula Γ := by
-    intro C hC
-    have hΦmem : (Γ ∪ sbcCs.toFinset) ∪ resCs.toFinset ∈
-        traceOfClauses (Γ ∪ sbcCs.toFinset) resCs :=
-      mem_traceOfClauses_iff.mpr ⟨resCs.length, le_rfl, by simp⟩
-    intro v hv
-    exact proofNoNewVars_iff.mp hres_vars _ hΦmem
-      (mem_varsFormula.mpr ⟨C, mem_union_right _ (List.mem_toFinset.mpr hC), hv⟩)
-  have hderiv_all : IsClauseDerivation IsSBCStep Γ (sbcCs ++ resCs) :=
-    (hsbc.mono_step fun _ _ h => isSBCStep_iff.mpr (Or.inr h)).append
-      (hres_deriv.mono_step fun _ _ h => isSBCStep_iff.mpr (Or.inl h))
-  have hbot_all : (∅ : Finset (Literal V)) ∈ Γ ∪ (sbcCs ++ resCs).toFinset := by
-    rw [List.toFinset_append, ← union_assoc]
-    exact hbot
-  let pf' := traceOfClauses Γ (sbcCs ++ resCs)
-  have hpf'_len : pf'.length = pf.length := by
-    simp only [pf', traceOfClauses_length, List.length_append]
-    rw [traceOfClauses_length] at hlen
-    omega
-  refine ⟨sbcCs.length, pf',
-    isSBCNoNewVarProof_iff.mpr
-      ⟨isSBCProof_iff.mpr (isClauseProof_traceOfClauses hderiv_all hbot_all),
-        proofNoNewVars_traceOfClauses fun C hC =>
-          (List.mem_append.mp hC).elim (hsbc_vars C) (hres_cs_vars C)⟩,
-    hpf'_len, by simp [pf'], ?_, ?_⟩
-  · intro i hi hik
-    have hlt : i < (sbcCs ++ resCs).length := by
-      simp only [pf', traceOfClauses_length] at hi; omega
-    refine ⟨sbcCs[i], ?_, ?_⟩
-    · simp only [pf']
-      rw [traceOfClauses_getElem Γ (sbcCs ++ resCs) hi,
-        traceOfClauses_getElem Γ (sbcCs ++ resCs) (Nat.lt_of_succ_lt hi),
-        union_toFinset_take_succ Γ (sbcCs ++ resCs) hlt,
-        List.getElem_append_left hik]
-    · simp only [pf']
-      rw [traceOfClauses_getElem Γ (sbcCs ++ resCs) (Nat.lt_of_succ_lt hi),
-        List.take_append_of_le_length (Nat.le_of_lt hik)]
-      exact hsbc i hik
-  · intro i hi hki
-    have hlt : i < (sbcCs ++ resCs).length := by
-      simp only [pf', traceOfClauses_length] at hi; omega
-    have hi₂ : i - sbcCs.length < resCs.length := by
-      simp only [pf', traceOfClauses_length, List.length_append] at hi; omega
-    refine ⟨resCs[i - sbcCs.length], ?_, ?_⟩
-    · simp only [pf']
-      rw [traceOfClauses_getElem Γ (sbcCs ++ resCs) hi,
-        traceOfClauses_getElem Γ (sbcCs ++ resCs) (Nat.lt_of_succ_lt hi),
-        union_toFinset_take_succ Γ (sbcCs ++ resCs) hlt,
-        List.getElem_append_right hki]
-    · simp only [pf']
-      rw [traceOfClauses_getElem Γ (sbcCs ++ resCs) (Nat.lt_of_succ_lt hi),
-        List.take_append, List.take_of_length_le hki, List.toFinset_append, ← union_assoc]
-      exact hres_deriv (i - sbcCs.length) hi₂
 
 end SBCPreprocessing
 
@@ -868,4 +737,4 @@ lemma IsSBC.not_mem_of_unsat_proj {Γ : ClauseSet V} (hΓ : IsNontautFormula Γ)
 
 end ProjectionLemmas
 
-end Cslib.Logics.Propositional.Redundancy
+end Cslib.Logic.PL.Redundancy
