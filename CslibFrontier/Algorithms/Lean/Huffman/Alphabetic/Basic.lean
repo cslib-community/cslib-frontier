@@ -30,7 +30,7 @@ This module provides:
    (`exists_huffman_strictly_lt_alphabetic`): on weights `[1, 2, 1]`, the optimal unconstrained
    Huffman tree achieves `weightedPathLength = 6`, strictly smaller than `7` attained by every
    alphabetic tree on `[0, 1, 2]`.
-4. **Phase 2 linear-time alphabetic reconstruction from leaf depths** (`buildFromDepths`): a
+4. **Phase 2 linear-step alphabetic reconstruction from leaf depths** (`buildFromDepths`): a
    stack-based left-to-right merge algorithm that reconstructs the unique alphabetic `CodeTree`
    with a given `(symbol, depth)` list whenever one exists (`buildFromDepths_eq_some_iff`), in
    exact `2 * ds.length - 1` `pushMerge` calls (`ds.length - 1` merges)
@@ -42,10 +42,10 @@ This module provides:
   preserving the left-to-right leaf list `xs`.
 * `Cslib.Algorithms.Lean.Huffman.toBST`, `ofBST`: exact bijection between alphabetic `CodeTree`s
   and `OptimalBST.IsBST i j`.
-* `Cslib.Algorithms.Lean.Huffman.pushMerge`, `buildStack`, `buildFromDepths`: stack-based Phase 2
-  alphabetic tree reconstruction from `(symbol, depth)` pairs.
-* `Cslib.Algorithms.Lean.Huffman.pushMergeSteps`, `buildStackSteps`: exact `pushMerge` call count
-  of Phase 2 reconstruction.
+* `Cslib.Algorithms.Lean.Huffman.buildFromDepths`: stack-based Phase 2 alphabetic tree
+  reconstruction from `(symbol, depth)` pairs.
+* `Cslib.Algorithms.Lean.Huffman.buildStackSteps`: exact `pushMerge` call count of Phase 2
+  reconstruction.
 
 ## Main results
 
@@ -54,14 +54,16 @@ This module provides:
 * `Cslib.Algorithms.Lean.Huffman.treeCost_toBST`, `weightedPathLength_ofBST`,
   `weightedPathLength_eq_optCost_of_isAlphabeticOptimal`: exact cost equivalence with
   `OptimalBST.optCost` for zero internal key weights (`p = 0`).
+* `Cslib.Algorithms.Lean.Huffman.CodeTree.weightedPathLength_map`: mapping leaf labels preserves
+  `weightedPathLength` when weights agree along the map.
 * `Cslib.Algorithms.Lean.Huffman.exists_isAlphabeticOptimal`: existence of an optimal alphabetic
   `CodeTree` for every nonempty leaf sequence.
 * `Cslib.Algorithms.Lean.Huffman.exists_huffman_strictly_lt_alphabetic`: strict separation between
   unconstrained Huffman coding (`6`) and optimal alphabetic coding (`7`) on weights `[1, 2, 1]`.
 * `Cslib.Algorithms.Lean.Huffman.buildFromDepths_eq_some_iff`: `buildFromDepths ds = some t` if and
   only if `t.leafDepths = ds`.
-* `Cslib.Algorithms.Lean.Huffman.buildFromDepths_steps_eq`: exact linear `2 * ds.length - 1` call
-  count for Phase 2 reconstruction.
+* `Cslib.Algorithms.Lean.Huffman.buildFromDepths_steps_eq`: exact linear `2 * ds.length - 1`
+  `pushMerge` call count for Phase 2 reconstruction.
 
 ## References
 
@@ -246,7 +248,8 @@ theorem weightedPathLength_eq_optCost_of_isAlphabeticOptimal {β : Type*}
     exact hopt.2 _ (hr.symm ▸ leaves_ofBST hopt_tree)
   exact le_antisymm hle hge
 
-private theorem weightedPathLength_map {α γ β : Type*} [Add β] [Zero β]
+/-- Mapping leaf symbols along `f` preserves `weightedPathLength` whenever `w₂ ∘ f = w₁`. -/
+theorem CodeTree.weightedPathLength_map {α γ β : Type*} [Add β] [Zero β]
     {w₁ : α → β} {w₂ : γ → β} {f : α → γ} (t : CodeTree α) (hw : ∀ a, w₂ (f a) = w₁ a) :
     (t.map f).weightedPathLength w₂ = t.weightedPathLength w₁ := by
   induction t with
@@ -277,7 +280,8 @@ theorem exists_isAlphabeticOptimal {α β : Type*}
   have ht_leaves : t.leaves = xs := by
     rw [CodeTree.leaves_map, hb_leaves, hmap_xs]
   have ht_wpl : t.weightedPathLength w = optCost (knuthWeight (fun _ => 0) q) 0 n := by
-    rw [weightedPathLength_map (w₁ := q) (f := fun i => xs.getD i fb) (ofBST 0 b) (fun _ => rfl),
+    rw [CodeTree.weightedPathLength_map (w₁ := q) (f := fun i => xs.getD i fb) (ofBST 0 b)
+        (fun _ => rfl),
       weightedPathLength_ofBST q hb, treeCost_optTree _ (Nat.zero_le n)]
   refine ⟨t, ht_leaves, fun t' ht' => ?_⟩
   have hlen' : t'.leaves.length = n - 0 + 1 := by rw [ht', hlen]; omega
@@ -373,11 +377,11 @@ theorem exists_huffman_strictly_lt_alphabetic :
   exact ⟨T_h, hT_h, hle, fun T_a hleaves => by
     rw [alphabetic_cost_three_eq_seven hleaves]; omega⟩
 
-/-! ## Phase 2: Linear-time stack reconstruction from `(symbol, depth)` pairs -/
+/-! ## Phase 2: Linear-step stack reconstruction from `(symbol, depth)` pairs -/
 
 /-- Push subtree `t` at target depth `d` onto the right-to-left reconstruction stack `st`,
 repeatedly combining adjacent equal-depth siblings of positive depth. -/
-@[expose] def pushMerge {α : Type*} :
+private def pushMerge {α : Type*} :
     List (CodeTree α × ℕ) → CodeTree α → ℕ → List (CodeTree α × ℕ)
   | (t₁, d₁) :: st, t₂, d₂ =>
     if d₁ = d₂ ∧ 0 < d₂ then
@@ -387,19 +391,19 @@ repeatedly combining adjacent equal-depth siblings of positive depth. -/
   | [], t₂, d₂ => [(t₂, d₂)]
 
 /-- Final reconstruction stack after feeding all `(symbol, depth)` pairs `ds` left-to-right. -/
-@[expose] def buildStack {α : Type*} (ds : List (α × ℕ)) : List (CodeTree α × ℕ) :=
+private def buildStack {α : Type*} (ds : List (α × ℕ)) : List (CodeTree α × ℕ) :=
   ds.foldl (fun st p => pushMerge st (.leaf p.1) p.2) []
 
 /-- Phase 2 of Garsia–Wachs: reconstruct the unique alphabetic `CodeTree α` whose `leafDepths`
 equals `ds`, or `none` if no such alphabetic tree exists. -/
-@[expose] def buildFromDepths {α : Type*} (ds : List (α × ℕ)) : Option (CodeTree α) :=
+def buildFromDepths {α : Type*} (ds : List (α × ℕ)) : Option (CodeTree α) :=
   match buildStack ds with
   | [(t, 0)] => some t
   | _ => none
 
 /-- Exact number of `pushMerge` calls performed when pushing `(t, d)` onto `st` (1 initial push
 plus 1 per sibling merge). -/
-@[expose] def pushMergeSteps {α : Type*} :
+private def pushMergeSteps {α : Type*} :
     List (CodeTree α × ℕ) → CodeTree α → ℕ → ℕ
   | (t₁, d₁) :: st, t₂, d₂ =>
     if d₁ = d₂ ∧ 0 < d₂ then
@@ -408,8 +412,8 @@ plus 1 per sibling merge). -/
       1
   | [], _, _ => 1
 
-/-- Exact total number of `pushMerge` calls performed by `buildStack ds`. -/
-@[expose] def buildStackSteps {α : Type*} (ds : List (α × ℕ)) : ℕ :=
+/-- Exact total number of `pushMerge` calls performed by Phase 2 stack reconstruction on `ds`. -/
+def buildStackSteps {α : Type*} (ds : List (α × ℕ)) : ℕ :=
   (ds.foldl (fun (acc : List (CodeTree α × ℕ) × ℕ) p =>
     (pushMerge acc.1 (.leaf p.1) p.2, acc.2 + pushMergeSteps acc.1 (.leaf p.1) p.2)) ([], 0)).2
 
@@ -529,10 +533,9 @@ private theorem foldl_buildStackSteps_spec {α : Type*} (ds : List (α × ℕ))
     have hstep := pushMergeSteps_add_length st (.leaf p.1) p.2
     exact ⟨h1, by omega⟩
 
-/-- Exact linear-time operation count for Phase 2 (`buildFromDepths`): for every `(symbol, depth)`
-list `ds`, `buildStackSteps ds + (buildStack ds).length = 2 * ds.length`, so `buildStackSteps ds`
-is at most `2 * ds.length`. -/
-theorem buildStackSteps_add_length {α : Type*} (ds : List (α × ℕ)) :
+/-- Exact linear `pushMerge` call-count invariant for Phase 2 (`buildFromDepths`): for every
+`(symbol, depth)` list `ds`, `buildStackSteps ds + (buildStack ds).length = 2 * ds.length`. -/
+private theorem buildStackSteps_add_length {α : Type*} (ds : List (α × ℕ)) :
     buildStackSteps ds + (buildStack ds).length = 2 * ds.length := by
   obtain ⟨h1, h2⟩ := foldl_buildStackSteps_spec ds [] 0
   simp only [buildStackSteps, buildStack]

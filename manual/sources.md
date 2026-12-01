@@ -2167,7 +2167,7 @@ Jean-Christophe Filliâtre.
 "A Functional Implementation of the Garsia–Wachs Algorithm (Functional Pearl)."
 *Proceedings of the 2008 ACM SIGPLAN Workshop on ML (ML '08)*, 91–96, ACM, 2008. https://doi.org/10.1145/1411304.1411317 (`Filliatre2008`).
 Bibliographic metadata only was checked; the full text was not locally inspected and no section or theorem numbers are cited.
-[GarsiaWachs.lean](../CslibFrontier/Algorithms/Lean/Huffman/Alphabetic/GarsiaWachs.lean) implements a pure-list two-phase Garsia–Wachs algorithm with quadratic worst-case comparison count (`gwPhase1Comparisons_le`), matching the functional-list architecture without claiming an `O(n log n)` balanced-tree bound.
+As an unregistered milestone step toward `#9320`, [GarsiaWachs.lean](../CslibFrontier/Algorithms/Lean/Huffman/Alphabetic/GarsiaWachs.lean) implements a pure-list two-phase Garsia–Wachs algorithm with quadratic worst-case comparison count (`gwPhase1Comparisons_le`), matching the functional-list architecture without claiming an `O(n log n)` balanced-tree bound.
 
 <a id="fips1804"></a>
 ## fips1804
@@ -2424,7 +2424,7 @@ Adriano M. Garsia and Michelle L. Wachs.
 "A New Algorithm for Minimum Cost Binary Trees."
 *SIAM Journal on Computing* 6(4), 622–642, 1977. https://doi.org/10.1137/0206045 (`GarsiaWachs1977`).
 Bibliographic metadata only was checked; the full text was not locally inspected and no section or theorem numbers are cited.
-[Alphabetic/Basic.lean](../CslibFrontier/Algorithms/Lean/Huffman/Alphabetic/Basic.lean) and [Alphabetic/GarsiaWachs.lean](../CslibFrontier/Algorithms/Lean/Huffman/Alphabetic/GarsiaWachs.lean) formalize alphabetic `CodeTree` optimality, the exact bijection and cost equivalence with `OptimalBST.optCost` under zero internal weights, Phase 2 linear-step stack reconstruction (`buildFromDepths`), and the complete optimality proof of the two-phase Garsia–Wachs algorithm (`garsiaWachs_spec`, `isAlphabeticOptimal_garsiaWachs`).
+As an unregistered milestone step toward `#9320`, [Alphabetic/Basic.lean](../CslibFrontier/Algorithms/Lean/Huffman/Alphabetic/Basic.lean) and [Alphabetic/GarsiaWachs.lean](../CslibFrontier/Algorithms/Lean/Huffman/Alphabetic/GarsiaWachs.lean) formalize alphabetic `CodeTree` optimality, the exact bijection and cost equivalence with `OptimalBST.optCost` under zero internal weights, Phase 2 linear-step stack reconstruction (`buildFromDepths`), and exact optimality of the pure-list two-phase Garsia–Wachs algorithm (`garsiaWachs_spec`, `isAlphabeticOptimal_garsiaWachs`); primary-source locator verification/registration and an `O(n log n)` Phase 1 implementation remain open on `#9320`.
 
 <a id="gaspers26"></a>
 ## gaspers26
@@ -3660,7 +3660,7 @@ Jeffrey H. Kingston.
 "A New Proof of the Garsia–Wachs Algorithm."
 *Journal of Algorithms* 9(1), 129–136, 1988. https://doi.org/10.1016/0196-6774(88)90009-0 (`Kingston1988`).
 Bibliographic metadata only was checked; the full text was not locally inspected and no section or theorem numbers are cited.
-[GarsiaWachs.lean](../CslibFrontier/Algorithms/Lean/Huffman/Alphabetic/GarsiaWachs.lean) proves Garsia–Wachs optimality by a self-contained algebraic level-cut and tree-surgery argument over ordered cancellative additive commutative monoids.
+As an unregistered milestone step toward `#9320`, [GarsiaWachs.lean](../CslibFrontier/Algorithms/Lean/Huffman/Alphabetic/GarsiaWachs.lean) proves pure-list Garsia–Wachs optimality by a self-contained algebraic level-cut and tree-surgery argument over ordered cancellative additive commutative monoids.
 
 <a id="kirshnersamorodnitsky21"></a>
 ## kirshnersamorodnitsky21
