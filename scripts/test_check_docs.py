@@ -1039,7 +1039,7 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
             '<script id="data" type="application/json">{"note":"<a href=\\"missing.html\\">x</a>"}</script>'
         ))
         self.write(self.docs / "guide/index.html", '<base href="./"/><a href="Sub/">sub</a>')
-        self.write(self.docs / "guide/Peer/index.html", '<base href="./../"/><main id="top"></main>')
+        self.write(self.docs / "guide/Peer/index.html", '<base href="./../"/><main></main>')
         self.write(self.docs / "guide/Sub/index.html", (
             '<head><base href="./../"/><link rel="stylesheet" href="../site-shell.css"/></head>'
             '<body><a href="Peer/#top">peer</a><a href="../viz/">viz</a><a href="../">home</a></body>'
@@ -1062,10 +1062,14 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
         self.write(self.docs / "navbar.html", "<nav></nav>")
         self.write(self.docs / "app.js", "console.log(1);")
         self.write(self.docs / "diagram.svg", "<svg/>")
+        self.write(self.docs / "it's.svg", "<svg/>")
         self.write(self.docs / "clip.mp4", "")
         self.write(self.docs / "audio.ogg", "")
         self.write(self.docs / "class-inclusions/index.html", '<main id="zoo"></main>')
-        self.write(self.docs / "CslibFrontier/A/Peer.html", '<div id="Peer.T"></div><a name="legacy"></a>')
+        self.write(
+            self.docs / "CslibFrontier/A/Peer.html",
+            '<div id="Peer.T"></div><div id="Peer.T\'"></div><a name="legacy"></a><a name="legacy\'"></a>',
+        )
         valid_page = (
             '<html><head>'
             '<script src="../../app.js"></script>'
@@ -1076,6 +1080,7 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
             '<form action="https://example.org/ext"></form>'
             '<button onclick="javascript: form.action=\'../../search.html\';">Search</button>'
             '<img src="../../diagram.svg" data-src="ignored.png"/>'
+            '<img src="../../it\'s.svg"/>'
             '<img src="data:image/png;base64,AA=="/>'
             '<img src="blob:https://example.org/123"/>'
             '<img src=""/>'
@@ -1083,10 +1088,16 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
             '<video src="../../clip.mp4"><source src="../../clip.mp4"/></video>'
             '<audio src="../../audio.ogg"></audio>'
             '<div id="self-sec"></div>'
+            '<div id="Foo.bar\'"></div>'
             '<a href="#self-sec">self</a>'
+            '<a href="#Foo.bar\'">primed-self</a>'
+            '<a href="#top">top-no-id</a>'
+            '<a href="#TOP">top-upper</a>'
             '<a href="#">empty-frag</a>'
             '<a href="Peer.html#Peer.T">id</a>'
+            '<a href="Peer.html#Peer.T\'">primed-id</a>'
             '<a href="Peer.html#legacy">a-name</a>'
+            '<a href="Peer.html#legacy\'">primed-a-name</a>'
             '<a href="Peer.html#Peer.T.casesOn">omitted-recursor</a>'
             '<a href="../../class-inclusions/index.html#tab=uniform&amp;cls=NP">spa</a>'
             '<a href="javascript:void(0)">js</a>'
@@ -1128,6 +1139,10 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
             (
                 '<a href="Peer.html#Missing.casesOn">unparented-recursor</a>',
                 "Broken internal anchor in CslibFrontier/A/Mod.html: CslibFrontier/A/Peer.html#Missing.casesOn",
+            ),
+            (
+                '<a href="Peer.html#Peer.missing\'">bad-primed</a>',
+                "Broken internal anchor in CslibFrontier/A/Mod.html: CslibFrontier/A/Peer.html#Peer.missing'",
             ),
         )
         for html_body, expected_msg in failure_cases:

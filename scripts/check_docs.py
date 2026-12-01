@@ -93,15 +93,15 @@ GENERATED_RECURSOR_SUFFIXES = frozenset({
 HREF_RE = re.compile(r'href="([^"]*)"')
 TAG_HREF_RE = re.compile(r'<(?!base\b)[a-zA-Z][^>]*?\bhref="([^"]*)"', re.IGNORECASE)
 TAG_SRC_RE = re.compile(
-    r'<(?:script|img|iframe|source|video|audio)\b[^>]*?(?<![\w.-])src=(["\'])([^"\']*)\1',
+    r'<(?:script|img|iframe|source|video|audio)\b[^>]*?(?<![\w.-])src=(?:"([^"]*)"|\'([^\']*)\')',
     re.IGNORECASE,
 )
 FORM_ACTION_RE = re.compile(
-    r'<form\b[^>]*?(?<![\w.-])action=(["\'])([^"\']*)\1',
+    r'<form\b[^>]*?(?<![\w.-])action=(?:"([^"]*)"|\'([^\']*)\')',
     re.IGNORECASE,
 )
 INLINE_FORM_ACTION_RE = re.compile(
-    r'<[a-zA-Z][^>]*?\bform\.action\s*=\s*(["\'])([^"\']*)\1(?![ \t]*\+)',
+    r'<[a-zA-Z][^>]*?\bform\.action\s*=\s*(?:"([^"]*)"|\'([^\']*)\')(?![ \t]*\+)',
     re.IGNORECASE,
 )
 REL_URL_ATTR_RE = re.compile(r'\b(href|src)="([^"]*)"')
@@ -114,13 +114,12 @@ MARKUP_WITH_SCRIPT_TAGS_RE = re.compile(
     r'<!--.*?-->|(<script\b[^>]*>).*?</script>|<style\b[^>]*>.*?</style>',
     re.IGNORECASE | re.DOTALL,
 )
-ID_ATTR_RE = re.compile(r'id="([^"]*)"')
 TAG_ID_ATTR_RE = re.compile(
-    r'<[a-zA-Z][^>]*?(?<![\w.-])id=(["\'])([^"\']*)\1',
+    r'<[a-zA-Z][^>]*?(?<![\w.-])id=(?:"([^"]*)"|\'([^\']*)\')',
     re.IGNORECASE,
 )
 A_NAME_ATTR_RE = re.compile(
-    r'<a\b[^>]*?(?<![\w.-])name=(["\'])([^"\']*)\1',
+    r'<a\b[^>]*?(?<![\w.-])name=(?:"([^"]*)"|\'([^\']*)\')',
     re.IGNORECASE,
 )
 EMPTY_INSTANCES_FOR_RE = re.compile(
@@ -461,10 +460,14 @@ def is_local_doc_module_relpath(norm):
     return top in LOCAL_DOC_ROOTS
 
 
+def quoted_match_value(match):
+    return match.group(1) if match.group(1) is not None else match.group(2)
+
+
 def extract_markup_anchors(markup):
-    anchors = {html.unescape(m.group(2)) for m in TAG_ID_ATTR_RE.finditer(markup)}
+    anchors = {html.unescape(quoted_match_value(m)) for m in TAG_ID_ATTR_RE.finditer(markup)}
     if "name=" in markup or "NAME=" in markup:
-        anchors.update(html.unescape(m.group(2)) for m in A_NAME_ATTR_RE.finditer(markup))
+        anchors.update(html.unescape(quoted_match_value(m)) for m in A_NAME_ATTR_RE.finditer(markup))
     return anchors
 
 
@@ -1207,7 +1210,11 @@ def check_internal_links(docs):
             if not check_fragment or not fragment or target.suffix.lower() != ".html":
                 return
             anchor = unquote(fragment)
-            if "=" in fragment or "=" in anchor:
+            if (
+                "=" in fragment
+                or "=" in anchor
+                or (anchor.isascii() and anchor.lower() == "top")
+            ):
                 return
             anchors = anchor_cache.get(target)
             if anchors is None:
@@ -1239,14 +1246,14 @@ def check_internal_links(docs):
 
         if "action=" in markup or "ACTION=" in markup:
             for match in FORM_ACTION_RE.finditer(markup):
-                check_target(match.group(2), "form action")
+                check_target(quoted_match_value(match), "form action")
         if "form.action" in markup:
             for match in INLINE_FORM_ACTION_RE.finditer(markup):
-                check_target(match.group(2), "form action")
+                check_target(quoted_match_value(match), "form action")
         if "src=" in raw_text or "SRC=" in raw_text:
             markup_with_scripts = strip_non_markup_keep_script_tags(raw_text)
             for match in TAG_SRC_RE.finditer(markup_with_scripts):
-                check_target(match.group(2), "asset")
+                check_target(quoted_match_value(match), "asset")
 
 
 def check_module_inventory(names, expected, label):

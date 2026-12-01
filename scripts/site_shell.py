@@ -1588,7 +1588,10 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
       } else if (ev.key === "Enter") {
         ev.preventDefault();
         const q = inputEl.value.trim();
-        if (ev.shiftKey || ((indexState === "ready" || indexState === "error") && !shownItems.length && q)) {
+        if (
+          ev.shiftKey ||
+          ((indexState === "error" || (indexState === "ready" && textbooksState !== "loading")) && !shownItems.length && q)
+        ) {
           window.location.href = handoffEl.href;
         } else if (shownItems[activeIdx]) {
           window.location.href = new URL(resolveUrl(shownItems[activeIdx].url), document.baseURI).href;
@@ -1653,7 +1656,7 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
     }
     if (preserveItem) {
       const kept = shownItems.indexOf(preserveItem);
-      if (kept >= 0) activeIdx = kept;
+      activeIdx = kept >= 0 ? kept : 0;
     }
     if (activeIdx >= shownItems.length) activeIdx = 0;
     if (!shownItems.length) {

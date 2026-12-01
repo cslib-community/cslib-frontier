@@ -934,6 +934,8 @@ class SiteShellTests(unittest.TestCase):
         self.assertIn('indexState !== "ready"', js)
         self.assertIn("site-search-textbooks.json", js)
         self.assertIn("Searching textbook audit…", js)
+        self.assertIn('textbooksState !== "loading"', js)
+        self.assertIn("activeIdx = kept >= 0 ? kept : 0;", js)
         self.assertIn("localStorage.setItem('theme',t)", home)
 
         # Rebuilding with no textbook entries removes the stale site-search-textbooks.json split.
