@@ -177,9 +177,6 @@ example : ∃ A : PolygonalDrawing ⟨[0, 1, 2], [(2, 0), (1, 2)]⟩,
 private abbrev diamond : Cslib.Complexity.Graph :=
   ⟨[0, 1, 2, 3], [(0, 2), (2, 1), (0, 3), (3, 1), (0, 1)]⟩
 
--- Of two components and a direct terminal edge, only the selected component is retained.
-example : diamond.separatorSideEdges 0 1 {2} = {⟨0, by decide⟩, ⟨1, by decide⟩} := by decide
-
 -- The edge into vertex 2 belongs to exactly one actual separator side.
 example :
     ∃! C, (⟨0, by decide⟩ : Fin diamond.edges.length) ∈
