@@ -56,7 +56,7 @@ example :
         encBits encBits t s) ∧
     (∃ (p : Polynomial ℕ) (V : Logic.PL.CNF ℕ × List Bool → Bool) (t s : ℕ → ℕ),
       PolynomiallyBounded t ∧ PolynomiallyBounded s ∧
-        ComputableInTimeAndSpaceOfLength V (encPair encCNF encBits) encBool t s ∧
+        ComputableInTimeAndSpaceOfLength V (encProd encCNF encBits) encBool t s ∧
           IsVerifier encCNF p V SAT) ∧
     (∃ c, ComputableInTimeAndSpace (id : List Bool → List Bool) encBits encBits
       (fun w => w.length + 1) (fun w => c * (w.length + 1) + c)) := by
@@ -94,9 +94,9 @@ example {β γ : Type} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
     {f g : α → Bool} (hf : ComputableInPolyTime f enc encBool)
     (hg : ComputableInPolyTime g enc encBool)
     {count : α → ℕ} (hcount : ComputableInPolyTime count enc encNat)
-    {fp : α → β × γ} (hfp : ComputableInPolyTime fp enc (encPair encB encC))
+    {fp : α → β × γ} (hfp : ComputableInPolyTime fp enc (encProd encB encC))
     {fl : α → List ℕ} (hfl : ComputableInPolyTime fl enc (encList encNat))
-    {fnb : α → ℕ × Bool} (hfnb : ComputableInPolyTime fnb enc (encPair encNat encBool))
+    {fnb : α → ℕ × Bool} (hfnb : ComputableInPolyTime fnb enc (encProd encNat encBool))
     {list : α → List Bool} (hlist : ComputableInPolyTime list enc encBits)
     {A : Set α} {B : Set β} {Bbool : Set Bool} (hBbool : Bbool ∈ P encBool) :
     ComputableInPolyTime (fun n : ℕ => List.replicate n true) encUnary encBits ∧
@@ -107,7 +107,7 @@ example {β γ : Type} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
       ComputableInTimeAndSpaceOfLength (fun w : List Bool => w.headD false) encBits encBool t s) ∧
     ComputableInPolyTime (fun a => if f a then !g a else g a) enc encBool ∧
     ComputableInPolyTime (fun a => ((count a + 1, f a).2 && f a, count a)) enc
-      (encPair encBool encNat) ∧
+      (encProd encBool encNat) ∧
     (ComputableInPolyTime (fun a => (fp a).1) enc encB ∧
       ComputableInPolyTime (fun a => (fp a).2) enc encC) ∧
     ComputableInPolyTime (fun a => (fl a).length) enc encUnary ∧
@@ -138,7 +138,7 @@ example {β γ : Type} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
 callback certificate remain necessary. -/
 example {list : α → List Bool} {test : α → Bool → Bool}
     (hlist : ComputableInPolyTime list enc encBits)
-    (htest : ComputableInPolyTime (fun p : α × Bool => test p.1 p.2) (encPair enc encBool)
+    (htest : ComputableInPolyTime (fun p : α × Bool => test p.1 p.2) (encProd enc encBool)
       encBool)
     {f : α → Bool} (hf : ComputableInPolyTime f enc encBool) :
     ComputableInPolyTime (fun a => (list a).any (test a)) enc encBool ∧

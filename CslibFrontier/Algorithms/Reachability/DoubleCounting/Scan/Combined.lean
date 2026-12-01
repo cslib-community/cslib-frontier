@@ -33,7 +33,7 @@ whole supplied word; it does not generate nondeterministic choices or implement 
 * `native_run`: one native machine with workspace bounded by a uniform constant times that
   parameter length, independently of the supplied choice suffix length.
 
-The combined encoding is `frame (encParameters parameters) ++ choices`. Parameter extraction
+The combined encoding is `delimit (encParameters parameters) ++ choices`. Parameter extraction
 uses the existing finite `readFrameT` transducer with zero workspace. The streaming backend
 runs native preparation once, resets to the original input, skips the header with a binary
 counter and feeds only the declared ID prefix to the existing reader. It scans the rest of
@@ -136,25 +136,25 @@ private theorem fold_rejected (bits : List Bool) : bits.foldl feed rejected = re
 
 private theorem prefix_eq (x : Input) (j : ℕ) :
     (encInput x |>.take j).foldl (fun s b => step (s, b)) (start x) =
-      if j ≤ (frame (encParameters x.parameters)).length then
-        ⟨(frame (encParameters x.parameters)).length - j, (start x).reader⟩
-      else ⟨0, (x.choices.take (j - (frame (encParameters x.parameters)).length)).foldl
+      if j ≤ (delimit (encParameters x.parameters)).length then
+        ⟨(delimit (encParameters x.parameters)).length - j, (start x).reader⟩
+      else ⟨0, (x.choices.take (j - (delimit (encParameters x.parameters)).length)).foldl
         feed (start x).reader⟩ := by
-  have hh : (start x).skip = (frame (encParameters x.parameters)).length := by
+  have hh : (start x).skip = (delimit (encParameters x.parameters)).length := by
     simp [start]
   rw [encInput_apply]
   simp only [encInputFields, encPair_apply, encBits_apply, List.take_append, List.foldl_append]
-  have hstart : start x = ⟨(frame (encParameters x.parameters)).length, (start x).reader⟩ :=
+  have hstart : start x = ⟨(delimit (encParameters x.parameters)).length, (start x).reader⟩ :=
     hh ▸ rfl
   rw [hstart]
-  rw [fold_skip (start x).reader ((frame (encParameters x.parameters)).take j)
-    (frame (encParameters x.parameters)).length (by simp only [List.length_take]; omega)]
+  rw [fold_skip (start x).reader ((delimit (encParameters x.parameters)).take j)
+    (delimit (encParameters x.parameters)).length (by simp only [List.length_take]; omega)]
   dsimp only
-  by_cases hj : j ≤ (frame (encParameters x.parameters)).length
+  by_cases hj : j ≤ (delimit (encParameters x.parameters)).length
   · simp only [hj, ite_true, Nat.sub_eq_zero_of_le hj, List.length_take,
       Nat.min_eq_left hj, List.take_zero, List.foldl_nil]
   · simp only [hj, ite_false, List.length_take, Nat.min_eq_right (by omega :
-        (frame (encParameters x.parameters)).length ≤ j), Nat.sub_self]
+        (delimit (encParameters x.parameters)).length ≤ j), Nat.sub_self]
     exact fold_zero _ _
 
 /-- Exact semantic agreement with validation and the existing ID reader, including rejection. -/
@@ -164,7 +164,7 @@ theorem run_eq (x : Input) :
   have hfull := prefix_eq x (encInput x).length
   rw [List.take_length] at hfull
   have hlen : (encInput x).length =
-      (frame (encParameters x.parameters)).length + x.choices.length := by
+      (delimit (encParameters x.parameters)).length + x.choices.length := by
     simp [encInput_apply, encInputFields]
   have hstate : (encInput x).foldl (fun s b => step (s, b)) (start x) =
       ⟨0, x.choices.foldl feed (start x).reader⟩ := by
@@ -172,8 +172,8 @@ theorem run_eq (x : Input) :
     by_cases he : x.choices = []
     · simpa [he] using hfull
     · have hp : 0 < x.choices.length := List.length_pos_iff.mpr he
-      simpa [he, show ¬(frame (encParameters x.parameters)).length + x.choices.length ≤
-        (frame (encParameters x.parameters)).length by omega] using hfull
+      simpa [he, show ¬(delimit (encParameters x.parameters)).length + x.choices.length ≤
+        (delimit (encParameters x.parameters)).length by omega] using hfull
   rw [run, hstate]
   cases hp : prepare x.parameters with
   | none =>
@@ -222,13 +222,13 @@ theorem prefix_length_le (x : Input) (j : ℕ) :
   · have hr := reader_length_le x.parameters []
     change (encState (start x).reader).length ≤ _ at hr
     have hk := (length_encNat_le_self
-      ((frame (encParameters x.parameters)).length - j)).trans (Nat.sub_le _ _)
-    simp only [length_frame] at hk
-    simp only [encContext_apply, encContextFields, length_encPair, length_frame]
+      ((delimit (encParameters x.parameters)).length - j)).trans (Nat.sub_le _ _)
+    simp only [length_delimit] at hk
+    simp only [encContext_apply, encContextFields, length_encPair, length_delimit]
     omega
   · have hr := reader_length_le x.parameters
-      (x.choices.take (j - (frame (encParameters x.parameters)).length))
-    change (encState ((x.choices.take (j - (frame (encParameters x.parameters)).length)).foldl
+      (x.choices.take (j - (delimit (encParameters x.parameters)).length))
+    change (encState ((x.choices.take (j - (delimit (encParameters x.parameters)).length)).foldl
       feed (start x).reader)).length ≤ _ at hr
     simp only [encContext_apply, encContextFields, length_encPair]
     have hz : (encNat 0).length = 0 := rfl

@@ -452,7 +452,7 @@ time (`hinLen`). -/
 theorem isPPT_evaluatorSim {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool} {Φ : SideInfo Fn Λ}
     {S : ℕ → PrvSimulator Λ} (hinLen : ComputableInPolyTime G.inLen encFn encUnary)
     (hΦ : ComputableInPolyTime Φ.phi encFn encΛ)
-    (hS : IsPPTOn (encPair encUnary (encPair encBits encΛ)) encPrvView
+    (hS : IsPPTOn (encProd encUnary (encProd encBits encΛ)) encPrvView
       (fun (k, y, φ) => S k y φ)) :
     (evaluatorSim G Φ S).IsPPT (encoding G encFn) := by
   have hn : ComputableInPolyTime (fun x : SimInput (family G) {1} => x.secParam)
@@ -471,13 +471,13 @@ theorem isPPT_evaluatorSim {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool}
   have hprep : ComputableInPolyTime (fun x : SimInput (family G) {1} =>
       (x.secParam, (encoding G encFn).output.rep x.secParam x.desc 1
         (x.outputs ⟨1, Finset.mem_singleton_self 1⟩), Φ.phi x.desc.fn))
-      (encSimInput (encoding G encFn)) (encPair encUnary (encPair encBits encΛ)) :=
+      (encSimInput (encoding G encFn)) (encProd encUnary (encProd encBits encΛ)) :=
     hn.prod (hy.prod (hΦ.comp hfn))
   have hword : ComputableInPolyTime (fun p : SimInput (family G) {1} × PrvView =>
       evaluatorSimWord (G.inLen p.1.desc.fn) p.1.desc.garblerLen
         ((encoding G encFn).input.rep p.1.secParam p.1.desc 1
           (p.1.inputs ⟨1, Finset.mem_singleton_self 1⟩)) p.2)
-      (encPair (encSimInput (encoding G encFn)) encPrvView) encBits :=
+      (encProd (encSimInput (encoding G encFn)) encPrvView) encBits :=
     (ComputableInPolyTime.pi fun _ => (viewWordsOfPrvView_polyTime
       ((hinLen.comp hfn).comp (.fst _ _)) ((encParams_garblerLen_polyTime hc).comp (.fst _ _))
       (hx₁.comp (.fst _ _)) (.snd _ _)).encoding_comp).encoding_comp
@@ -504,7 +504,7 @@ theorem isPPT_oneSidedEvaluatorSim {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ Li
     {Φ : SideInfo Fn Λ} {S : ℕ → PrvSimulator Λ}
     (hinLen : ComputableInPolyTime G.inLen encFn encUnary)
     (hΦ : ComputableInPolyTime Φ.phi encFn encΛ)
-    (hS : IsPPTOn (encPair encUnary (encPair encBits encΛ)) encPrvView
+    (hS : IsPPTOn (encProd encUnary (encProd encBits encΛ)) encPrvView
       (fun (k, y, φ) => S k y φ)) :
     (oneSidedEvaluatorSim G Φ S).IsPPT (oneSidedEncoding G encFn) := by
   have htwo := isPPTOn_iff_encoded.mp (isPPT_evaluatorSim (G := G) (encFn := encFn) hinLen hΦ hS)
@@ -537,13 +537,13 @@ parameters are drawn by a PPT sampler `samp`, and `G` reads input lengths (`hinL
 `ev` (`hev`) in polynomial time. -/
 theorem isPPT_evaluatorToPrvSim {encFn : Fn ↪ List Bool} {samp : ℕ → ProbComp (Params G)}
     {Z : Environment (family G) {1}} (hinLen : ComputableInPolyTime G.inLen encFn encUnary)
-    (hev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encPair encFn encBits) encBits)
+    (hev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encProd encFn encBits) encBits)
     (hsamp : IsPPTOn encUnary (encParams encFn) samp) (hZ : Z.IsPPT (encoding G encFn)) :
     TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encPrvView) encBool
       (encReductionState (G := G) encFn) (evaluatorToPrvSim samp Z) where
   choose := by
-    let E₁ := encPair (encPair encUnary encUnit) (encParams (G := G) encFn)
-    let E₂ := encPair E₁ (encPair (encDPi (encoding G encFn).input.enc) encBits)
+    let E₁ := encProd (encProd encUnary encUnit) (encParams (G := G) encFn)
+    let E₂ := encProd E₁ (encProd (encDPi (encoding G encFn).input.enc) encBits)
     have hfn : ComputableInPolyTime (fun q : ((ℕ × Unit) × Params G) ×
         (((i : Fin 2) → List Bool) × List Bool) => q.1.2.fn) E₂ encFn :=
       encParams_fn_polyTime ((ComputableInPolyTime.snd _ _).comp (.fst _ _))
@@ -558,13 +558,13 @@ theorem isPPT_evaluatorToPrvSim {encFn : Fn ↪ List Bool} {samp : ℕ → ProbC
         (((i : Fin 2) → List Bool) × List Bool) =>
           ((⟨q.1.2.fn, q.2.1 0 ++ q.2.1 1⟩ : Query Fn),
             (⟨q.1.2, q.2.2, q.2.1 1, G.ev q.1.2.fn (q.2.1 0 ++ q.2.1 1)⟩ : ReductionState G)))
-        E₂ (encPair (encQuery Fn encFn) (encReductionState (G := G) encFn)) :=
+        E₂ (encProd (encQuery Fn encFn) (encReductionState (G := G) encFn)) :=
       (encQuery_mk_polyTime Fn encFn hfn happ).prod (encReductionState_mk_polyTime encFn
         ((ComputableInPolyTime.snd _ _).comp (.fst _ _))
         ((ComputableInPolyTime.snd _ _).comp (.snd _ _)) hx₁
         (hev.comp (hfn.prod happ)))
-    have hprog : IsPPTOn (encPair encUnary encUnit)
-        (encPair (encQuery Fn encFn) (encReductionState (G := G) encFn)) (fun x : ℕ × Unit => do
+    have hprog : IsPPTOn (encProd encUnary encUnit)
+        (encProd (encQuery Fn encFn) (encReductionState (G := G) encFn)) (fun x : ℕ × Unit => do
           let c ← samp x.1
           let cw : ((i : Fin 2) → List Bool) × List Bool ←
             (fun ch => ((fun i => (encoding G encFn).input.rep x.1 c i (ch.inputs i)),
@@ -582,7 +582,7 @@ theorem isPPT_evaluatorToPrvSim {encFn : Fn ↪ List Bool} {samp : ℕ → ProbC
     rfl
   guess := by
     obtain ⟨W, hW, hWeq⟩ := hZ.guess.exists_bool_factor (encGuessInput_apply (encoding G encFn))
-    let E := encPair encUnary (encPair (encReductionState (G := G) encFn) (encOption encPrvView))
+    let E := encProd encUnary (encProd (encReductionState (G := G) encFn) (encOption encPrvView))
     have hk : ComputableInPolyTime (fun p : ℕ × ReductionState G × Option PrvView => p.1) E
         encUnary := .fst _ _
     have hst : ComputableInPolyTime (fun p : ℕ × ReductionState G × Option PrvView => p.2.1) E
@@ -669,7 +669,7 @@ private theorem isPPT_liftEvaluatorEnv {encFn : Fn ↪ List Bool}
 input lengths (`hinLen`) and evaluates `ev` (`hev`) in polynomial time. -/
 theorem isPPT_oneSidedEvaluatorToPrvSim {encFn : Fn ↪ List Bool} {samp : ℕ → ProbComp (Params G)}
     {Z : Environment (oneSidedFamily G) {1}} (hinLen : ComputableInPolyTime G.inLen encFn encUnary)
-    (hev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encPair encFn encBits) encBits)
+    (hev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encProd encFn encBits) encBits)
     (hsamp : IsPPTOn encUnary (encParams encFn) samp) (hZ : Z.IsPPT (oneSidedEncoding G encFn)) :
     TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encPrvView) encBool
       (encReductionState (G := G) encFn) (oneSidedEvaluatorToPrvSim samp Z) := by
@@ -723,7 +723,7 @@ private theorem isPPT_oneSidedFullSim {encFn : Fn ↪ List Bool}
     (heff : G.IsEfficient encFn) (hproj : G.encode = projectiveEncode) :
     (oneSidedFullSim G).IsPPT (oneSidedEncoding G encFn) := by
   let E := oneSidedEncoding G encFn
-  let P := encPair (encSimInput (I := Finset.univ) E) encBits
+  let P := encProd (encSimInput (I := Finset.univ) E) encBits
   have hnSim := encSimInput_secParam_polyTime E (I := Finset.univ) .id'
   have hcSim := encSimInput_desc_polyTime E (I := Finset.univ) .id'
   have hfnSim := encParams_fn_polyTime hcSim
@@ -868,7 +868,7 @@ theorem Scheme.PrvSimSecureUniversal.yaoOneSidedHybridSemiHonestSecure_evaluator
     {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool}
     {Φ : SideInfo Fn Λ} (hG : G.PrvSimSecureUniversal Φ encFn encΛ)
     (hinLen : ComputableInPolyTime G.inLen encFn encUnary)
-    (hev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encPair encFn encBits) encBits)
+    (hev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encProd encFn encBits) encBits)
     (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct)
     (hΦ : ComputableInPolyTime Φ.phi encFn encΛ) {samp : ℕ → ProbComp (Yao.Params G)}
     (hsamp : IsPPTOn encUnary (Yao.encParams encFn) samp) :
@@ -933,7 +933,7 @@ theorem Scheme.PrvSimSecureUniversal.yaoHybridSemiHonestSecure_evaluator
     {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool}
     {Φ : SideInfo Fn Λ} (hG : G.PrvSimSecureUniversal Φ encFn encΛ)
     (hinLen : ComputableInPolyTime G.inLen encFn encUnary)
-    (hev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encPair encFn encBits) encBits)
+    (hev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encProd encFn encBits) encBits)
     (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct)
     (hΦ : ComputableInPolyTime Φ.phi encFn encΛ) {samp : ℕ → ProbComp (Yao.Params G)}
     (hsamp : IsPPTOn encUnary (Yao.encParams encFn) samp) :

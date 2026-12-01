@@ -55,13 +55,13 @@ example {Msg AD : Type} (encMsg : Msg ↪ List Bool) (encAD : AD ↪ List Bool)
     (m₀ m₁ : Msg) (ad : AD) (st : List Bool)
     (s t s₁ t₁ s₂ t₂ a b c : ℕ) (u h h₁ h₂ v w e z' : List Bool) :
     encADChoiceOut encMsg encAD ⟨m₀, m₁, ad, st⟩ =
-      encPair (encPair (encPair encMsg encMsg) encAD) encBits (((m₀, m₁), ad), st) ∧
+      encProd (encProd (encProd encMsg encMsg) encAD) encBits (((m₀, m₁), ad), st) ∧
     encCramerShoupSK ⟨s, t, s₁, t₁, s₂, t₂⟩ =
-      encPair (encPair encNat encNat) (encPair (encPair encNat encNat) (encPair encNat encNat))
+      encProd (encProd encNat encNat) (encProd (encProd encNat encNat) (encProd encNat encNat))
         ((s, t), ((s₁, t₁), (s₂, t₂))) ∧
     encCramerShoupPublicKeyWords ⟨u, h, h₁, h₂⟩ = encBits4 (u, h, h₁, h₂) ∧
     encCramerShoupCiphertextWords ⟨v, w, e, z'⟩ = encBits4 (v, w, e, z') ∧
-    encCramerShoupTripleExponents ⟨a, b, c⟩ = encPair encNat (encPair encNat encNat) (a, b, c) :=
+    encCramerShoupTripleExponents ⟨a, b, c⟩ = encProd encNat (encProd encNat encNat) (a, b, c) :=
   ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Concrete algebraic encryption/decryption roundtrip on `d23` (with and without associated data):
@@ -105,7 +105,7 @@ example :
     extractCramerShoupTuple (encBits4 ([true], [false], [true, false], [])) [true, true] =
       encBits4 ([true], [false], [true, false], [true, true]) ∧
     splitCramerShoupQuery false [true, false] = ([true, false], []) ∧
-    splitCramerShoupQuery true (encPair encBits encBits ([true], [false])) = ([true], [false]) ∧
+    splitCramerShoupQuery true (encProd encBits encBits ([true], [false])) = ([true], [false]) ∧
     schnorrGroups.encodeCramerShoupEncrypt testHash d23 ⟨[], [], [], []⟩ [] [] 1 ≠
       schnorrGroups.encodeCramerShoupEncrypt testHash d23 ⟨[], [], [], []⟩ [] [] 2 := by
   refine ⟨decodeBits4_encBits4 _, decodeCramerShoupPublicKeyWords_encCramerShoupPublicKeyWords _,
@@ -121,7 +121,7 @@ example :
     let sk : CramerShoupSK ℕ := ⟨1, 2, 3, 4, 5, 6⟩
     let u := (4 : ℕ).bits
     let pk := decodeCramerShoupPublicKeyWords
-      (dropFrame (schnorrGroups.encodeCramerShoupPublicKey d23 u sk))
+      (dropDelimited (schnorrGroups.encodeCramerShoupPublicKey d23 u sk))
     let m := (3 : ℕ).bits
     let ct := schnorrGroups.encodeCramerShoupEncrypt testHash d23 pk m [] 7
     let adHash (p : schnorrGroups.Desc × List Bool) : List Bool := p.2.reverse.take 3
@@ -146,7 +146,7 @@ example :
     let sk : CramerShoupSK ℕ := ⟨1, 0, 3, 0, 5, 0⟩
     let u := (4 : ℕ).bits
     let pk := decodeCramerShoupPublicKeyWords
-      (dropFrame (schnorrGroups.encodeCramerShoupPublicKey d23 u sk))
+      (dropDelimited (schnorrGroups.encodeCramerShoupPublicKey d23 u sk))
     let m := (3 : ℕ).bits
     let dhCt := schnorrGroups.encodeCramerShoupEncrypt testHash d23 pk m [] 1
     let nonDH_v := (2 : ℕ).bits
@@ -191,7 +191,7 @@ example :
 
 /-- Keyed native roundtrip on `d23` with hash key `hk = [true, false]`: the public key word
 carries `hk` (`cramerShoupPkHashKey`), decryption with the secret key word
-`encPair encBits encCramerShoupSK (hk, sk)` recovers an encryption made under `hk` (with and
+`encProd encBits encCramerShoupSK (hk, sk)` recovers an encryption made under `hk` (with and
 without associated data), and decryption with a secret key word carrying a different hash key
 rejects the same ciphertext, so the key reaches the hash on both sides. -/
 example :
@@ -199,7 +199,7 @@ example :
     let sk : CramerShoupSK ℕ := ⟨1, 2, 3, 4, 5, 6⟩
     let u := (4 : ℕ).bits
     let pkWord := schnorrGroups.withKey.encodeCramerShoupPublicKey (d23, hk) u sk
-    let pk := decodeCramerShoupPublicKeyWords (dropFrame pkWord)
+    let pk := decodeCramerShoupPublicKeyWords (dropDelimited pkWord)
     let m := (3 : ℕ).bits
     let ct := schnorrGroups.withKey.encodeCramerShoupEncrypt testKeyedHash
       (d23, cramerShoupPkHashKey pkWord) pk m [] 7
@@ -207,11 +207,11 @@ example :
       (d23, cramerShoupPkHashKey pkWord) pk m [true] 7
     cramerShoupPkHashKey pkWord = hk ∧
     schnorrGroups.cramerShoupDecryptOpt testKeyedHash isSchnorrElem (fun _ => d23) 0
-      (encPair encBits encCramerShoupSK (hk, sk)) ct = some m ∧
+      (encProd encBits encCramerShoupSK (hk, sk)) ct = some m ∧
     schnorrGroups.cramerShoupADDecryptOpt testKeyedHash isSchnorrElem (fun _ => d23) 0
-      (encPair encBits encCramerShoupSK (hk, sk)) adCt [true] = some m ∧
+      (encProd encBits encCramerShoupSK (hk, sk)) adCt [true] = some m ∧
     schnorrGroups.cramerShoupDecryptOpt testKeyedHash isSchnorrElem (fun _ => d23) 0
-      (encPair encBits encCramerShoupSK ([false, true], sk)) ct = none := by
+      (encProd encBits encCramerShoupSK ([false, true], sk)) ct = none := by
   decide
 
 open scoped NNReal
@@ -239,53 +239,53 @@ example {H : schnorrGroups.Desc × List Bool → List Bool}
     {HK : schnorrGroups.withKey.Desc × List Bool → List Bool}
     {isElem : schnorrGroups.Desc × List Bool → Bool}
     {d : ℕ → schnorrGroups.Desc} {keyLen : ℕ → ℕ}
-    (hH : ComputableInPolyTime H (encPair schnorrGroups.encDesc encBits) encBits)
-    (hHK : ComputableInPolyTime HK (encPair schnorrGroups.withKey.encDesc encBits) encBits)
-    (hisElem : ComputableInPolyTime isElem (encPair schnorrGroups.encDesc encBits) encBool)
+    (hH : ComputableInPolyTime H (encProd schnorrGroups.encDesc encBits) encBits)
+    (hHK : ComputableInPolyTime HK (encProd schnorrGroups.withKey.encDesc encBits) encBits)
+    (hisElem : ComputableInPolyTime isElem (encProd schnorrGroups.encDesc encBits) encBool)
     (hd : ComputableInPolyTime d encUnary schnorrGroups.encDesc)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
     ComputableInPolyTime
       (fun p : schnorrGroups.Desc × List Bool × CramerShoupSK ℕ =>
         schnorrGroups.encodeCramerShoupPublicKey p.1 p.2.1 p.2.2)
-      (encPair schnorrGroups.encDesc (encPair encBits encCramerShoupSK)) encBits ∧
+      (encProd schnorrGroups.encDesc (encProd encBits encCramerShoupSK)) encBits ∧
     ComputableInPolyTime
       (fun p : schnorrGroups.Desc × CramerShoupPublicKey (List Bool) ×
           List Bool × List Bool × ℕ =>
         schnorrGroups.encodeCramerShoupEncrypt H p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
-      (encPair schnorrGroups.encDesc
-        (encPair encCramerShoupPublicKeyWords (encPair encBits (encPair encBits encNat))))
+      (encProd schnorrGroups.encDesc
+        (encProd encCramerShoupPublicKeyWords (encProd encBits (encProd encBits encNat))))
       encBits ∧
     ComputableInPolyTime
       (fun p : schnorrGroups.Desc × CramerShoupSK ℕ ×
           List Bool × List Bool × List Bool × List Bool =>
         schnorrGroups.encodeCramerShoupChallenge H p.1 p.2.1 p.2.2.1 p.2.2.2.1
           p.2.2.2.2.1 p.2.2.2.2.2)
-      (encPair schnorrGroups.encDesc
-        (encPair encCramerShoupSK
-          (encPair encBits (encPair encBits (encPair encBits encBits))))) encBits ∧
+      (encProd schnorrGroups.encDesc
+        (encProd encCramerShoupSK
+          (encProd encBits (encProd encBits (encProd encBits encBits))))) encBits ∧
     ComputableInPolyTime
       (fun p : schnorrGroups.Desc × CramerShoupSK ℕ × List Bool × List Bool =>
         schnorrGroups.decodeCramerShoup H isElem p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encPair schnorrGroups.encDesc
-        (encPair encCramerShoupSK (encPair encBits encBits))) (encOption encBits) ∧
+      (encProd schnorrGroups.encDesc
+        (encProd encCramerShoupSK (encProd encBits encBits))) (encOption encBits) ∧
     ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool × List Bool =>
         schnorrGroups.cramerShoupValid isElem d p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encPair encUnary (encPair encBits (encPair encBits encBits))) encBool ∧
-    IsPPTOn encUnary (encPair encBits encBits) (schnorrGroups.cramerShoupKeyGenProb d keyLen) ∧
-    IsPPTOn (encPair encUnary (encPair encBits (encPair encBits encBits))) encBits
+      (encProd encUnary (encProd encBits (encProd encBits encBits))) encBool ∧
+    IsPPTOn encUnary (encProd encBits encBits) (schnorrGroups.cramerShoupKeyGenProb d keyLen) ∧
+    IsPPTOn (encProd encUnary (encProd encBits (encProd encBits encBits))) encBits
       (fun p =>
         schnorrGroups.cramerShoupADEncryptProb encBits HK d p.1 p.2.1 p.2.2.1 p.2.2.2) ∧
     ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool × List Bool =>
         schnorrGroups.cramerShoupADDecryptOpt HK isElem d p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encPair encUnary (encPair encBits (encPair encBits encBits))) (encOption encBits) ∧
-    IsPPTOn (encPair encUnary (encPair encBits encBits)) encBits
+      (encProd encUnary (encProd encBits (encProd encBits encBits))) (encOption encBits) ∧
+    IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
       (fun p => schnorrGroups.cramerShoupEncryptProb HK d p.1 p.2.1 p.2.2) ∧
     ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool =>
         schnorrGroups.cramerShoupDecryptOpt HK isElem d p.1 p.2.1 p.2.2)
-      (encPair encUnary (encPair encBits encBits)) (encOption encBits) :=
+      (encProd encUnary (encProd encBits encBits)) (encOption encBits) :=
   ⟨schnorrGroups.computableInPolyTime_encodeCramerShoupPublicKey,
    schnorrGroups.computableInPolyTime_encodeCramerShoupEncrypt hH,
    schnorrGroups.computableInPolyTime_encodeCramerShoupChallenge hH,
@@ -360,10 +360,10 @@ example :
       ⟨2, 3, 4, 5, 6, 7⟩ [true] [] [true] = [] ∧
     schnorrGroups.cramerShoupPhase2Reply true testHash isSchnorrElem d23
       ⟨2, 3, 4, 5, 6, 7⟩ adCt [true]
-      (encPair encBits encBits (adCt, [true])) = [] ∧
+      (encProd encBits encBits (adCt, [true])) = [] ∧
     schnorrGroups.cramerShoupPhase2Reply true testHash isSchnorrElem d23
       ⟨2, 3, 4, 5, 6, 7⟩ adCt [false]
-      (encPair encBits encBits (adCt, [true])) = encOption encBits (some m) := by
+      (encProd encBits encBits (adCt, [true])) = encOption encBits (some m) := by
   decide
 
 /-- Concrete `cramerShoupPhase2Reply` decryption when the queried ciphertext is a distinct valid
@@ -386,17 +386,17 @@ example {H : schnorrGroups.Desc × List Bool → List Bool}
     {adAdversary : Encryption.WordADCCA2Adversary (List Bool)}
     {adversary : Encryption.WordCCA2Adversary}
     {keyLen : ℕ → ℕ} {D : schnorrGroups.withKey.DDHDistinguisher}
-    (hH : ComputableInPolyTime H (encPair schnorrGroups.encDesc encBits) encBits)
-    (hisElem : ComputableInPolyTime isElem (encPair schnorrGroups.encDesc encBits) encBool)
+    (hH : ComputableInPolyTime H (encProd schnorrGroups.encDesc encBits) encBits)
+    (hisElem : ComputableInPolyTime isElem (encProd schnorrGroups.encDesc encBits) encBool)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) (hD : D.IsPPT)
     (hADA : adAdversary.IsPPT encBits)
     (hA : adversary.IsPPT) (bit : Bool) :
     (schnorrGroups.cramerShoupADToDDHDistinguisher encBits H isElem adAdversary bit).IsPPT ∧
-    IsPPTOn (encPair encUnary schnorrGroups.encDesc) (encPair encBits encBits)
+    IsPPTOn (encProd encUnary schnorrGroups.encDesc) (encProd encBits encBits)
       (fun p =>
         schnorrGroups.cramerShoupADToCollisionFinder encBits H isElem adAdversary bit p.1 p.2) ∧
     (schnorrGroups.cramerShoupToDDHDistinguisher H isElem adversary bit).IsPPT ∧
-    IsPPTOn (encPair encUnary schnorrGroups.encDesc) (encPair encBits encBits)
+    IsPPTOn (encProd encUnary schnorrGroups.encDesc) (encProd encBits encBits)
       (fun p => schnorrGroups.cramerShoupToCollisionFinder H isElem adversary bit p.1 p.2) ∧
     (schnorrGroups.ddhSampleKey keyLen D).IsPPT :=
   ⟨schnorrGroups.isPPT_cramerShoupADToDDHDistinguisher hH hisElem hADA bit,
@@ -493,7 +493,7 @@ supplying an external `isElem`, `hisElem`, or `hmem` parameter. -/
 example
     {H : schnorrDecodableGroups.withKey.Desc × List Bool → List Bool}
     {d : ℕ → schnorrDecodableGroups.Desc} {keyLen : ℕ → ℕ}
-    (hH : ComputableInPolyTime H (encPair schnorrDecodableGroups.withKey.encDesc encBits) encBits)
+    (hH : ComputableInPolyTime H (encProd schnorrDecodableGroups.withKey.encDesc encBits) encBits)
     (hd : ComputableInPolyTime d encUnary schnorrDecodableGroups.encDesc)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hDDH : schnorrDecodableGroups.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)))
@@ -542,8 +542,8 @@ example
     {H : schnorrGroups.withKey.Desc × List Bool → List Bool}
     {isElem : schnorrGroups.Desc × List Bool → Bool}
     {d : ℕ → schnorrGroups.Desc} {keyLen : ℕ → ℕ}
-    (hH : ComputableInPolyTime H (encPair schnorrGroups.withKey.encDesc encBits) encBits)
-    (hisElem : ComputableInPolyTime isElem (encPair schnorrGroups.encDesc encBits) encBool)
+    (hH : ComputableInPolyTime H (encProd schnorrGroups.withKey.encDesc encBits) encBits)
+    (hisElem : ComputableInPolyTime isElem (encProd schnorrGroups.encDesc encBits) encBool)
     (hd : ComputableInPolyTime d encUnary schnorrGroups.encDesc)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (schnorrGroups.encode d))

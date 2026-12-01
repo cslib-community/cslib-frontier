@@ -82,14 +82,14 @@ example : ¬ ComputableInPolyTime (fun n : ℕ => 2 ^ n) encUnary encUnary := by
 /-- 16-bit digests are not collision resistant, by brute force. -/
 example {H : List Bool → List Bool → List Bool}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k m, (H k m).length = 16) : ¬ CollisionResistant H :=
   not_collisionResistant_of_two_pow_polyTime (ℓ := fun _ => 16) hH (.const _) hlen
 
 /-- The same by the birthday attack, with 23-bit messages (`2 ^ 23 ≥ 100 · 2 ^ 16`). -/
 example {H : List Bool → List Bool → List Bool}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k m, (H k m).length = 16) : ¬ CollisionResistant H :=
   not_collisionResistantOn_of_birthday (ℓ := fun _ => 16) (msgLen := fun _ => 23) hH
     (.const _) (.const _) (fun k m _ => hlen k m) (fun _ _ _ => rfl) (fun _ => by norm_num)
@@ -108,14 +108,14 @@ example : ComputableInPolyTime (fun n : ℕ => 2 ^ Nat.clog 2 n) encUnary encUna
 /-- Digests of `⌈log₂ n⌉` bits are not collision resistant, by brute force. -/
 example {H : List Bool → List Bool → List Bool}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k m, (H k m).length = Nat.clog 2 k.length) : ¬ CollisionResistant H :=
   not_collisionResistant_of_two_pow_polyTime (ℓ := fun n => Nat.clog 2 n) hH (by fun_prop) hlen
 
 /-- The same by the birthday attack, with messages 7 bits longer than the digests. -/
 example {H : List Bool → List Bool → List Bool}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hlen : ∀ k m, (H k m).length = Nat.clog 2 k.length) : ¬ CollisionResistant H :=
   not_collisionResistantOn_of_birthday (ℓ := fun n => Nat.clog 2 n)
     (msgLen := fun n => Nat.clog 2 n + 7) hH (by fun_prop) (by fun_prop)

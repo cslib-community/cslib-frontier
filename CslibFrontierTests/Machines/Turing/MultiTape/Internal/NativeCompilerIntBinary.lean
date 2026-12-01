@@ -22,10 +22,10 @@ open Turing.MultiTapeTM Turing.MultiTapeTM.Internal Turing.MultiTapeTM.Internal.
 example :
     let compiler :
         NativeCompiler (fun input : ℤ × ℤ => decide (0 < input.1 - input.2))
-          (encPair encIntBin encIntBin) encBool :=
+          (encProd encIntBin encIntBin) encBool :=
       intBinIsPosBool.comp intBinSub
     compiler.table.toTM.ComputesFunInTimeAndSpace
-      (encPair encIntBin encIntBin) encBool
+      (encProd encIntBin encIntBin) encBool
       (fun input : ℤ × ℤ => decide (0 < input.1 - input.2))
       compiler.time compiler.workspace := by
   exact (intBinIsPosBool.comp intBinSub).computesInTimeAndSpace
@@ -34,7 +34,7 @@ example :
 example :
     let compiler :
         NativeCompiler (fun input : ℤ × ℤ => decide (0 < input.1 - input.2))
-          (encPair encIntBin encIntBin) encBool :=
+          (encProd encIntBin encIntBin) encBool :=
       intBinIsPosBool.comp intBinSub
     ∀ (state : compiler.State) (input : Option Bool)
         (work : Fin compiler.tapeCount → Option Bool),
@@ -43,5 +43,17 @@ example :
         (Option.map Universal.eBit ∘ work) := by
   exact fun state input work =>
     (intBinIsPosBool.comp intBinSub).description_holds state input work
+
+/-- The guarded subtraction machine writes a long borrow without the leading zero, and the empty
+word when the operands are reversed. -/
+example :
+    natSub.table.toTM.ComputesInTimeAndSpace (encProd encNat encNat (65536, 1))
+      (List.replicate 16 true) (natSub.time (65536, 1)) (natSub.workspace (65536, 1)) ∧
+    natSub.table.toTM.ComputesInTimeAndSpace (encProd encNat encNat (1, 65536))
+      [] (natSub.time (1, 65536)) (natSub.workspace (1, 65536)) := by
+  have h (p : ℕ × ℕ) := natSub.computesInTimeAndSpace p
+  have e₁ : encNat (65536 - 1) = List.replicate 16 true := by decide +kernel
+  have e₂ : encNat (1 - 65536) = [] := by decide +kernel
+  exact ⟨e₁ ▸ h (65536, 1), e₂ ▸ h (1, 65536)⟩
 
 end CslibFrontierTests.Machines.Turing.MultiTape.Internal.NativeCompilerIntBinary

@@ -27,8 +27,8 @@ example : moduleLWEKeyGen matrix (fun j i => (secret j i : ZMod 6))
 /-- All five canonical calls use the same obtained runtime function and certificate. -/
 example : ∃ run : (((ℕ × ℕ) × ℕ) × List Bool × List Bool × List Bool) → List Bool,
     ComputableInPolyTime run
-      (encPair (encPair (encPair encUnary encUnary) encNat)
-        (encPair encBits (encPair encBits encBits))) encBits ∧
+      (encProd (encProd (encProd encUnary encUnary) encNat)
+        (encProd encBits (encProd encBits encBits))) encBits ∧
     run (((2, 2), 6), (ModuleSIS.encodeMatrix matrix,
       (ModuleSIS.encodeVec secret, ModuleSIS.encodeVec error))) =
       ModuleLWE.encodeSample (matrix, ![![1, 2], ![5, 1]]) ∧
@@ -63,7 +63,7 @@ example : ∃ run : (((ℕ × ℕ) × ℕ) × List Bool × List Bool × List Boo
     decide
 
 /-- The reused total framing/number parsers do not assert canonical-input rejection. -/
-example : frames [true] = [[]] := by simp [frames, unframe, dropFrame]
+example : frames [true] = [[]] := by simp [frames, undelimit, dropDelimited]
 example : decodeIntBin [true, false, false] = 0 := by decide
 example : (Decoder.list Decoder.nat).decode [true, true] = [1] := by
   change (frames [true, true]).map Decoder.nat.decode = [1]

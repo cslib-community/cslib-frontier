@@ -124,7 +124,7 @@ example {I₁ M C σ : Type} (enc : I₁ → M → ProbComp C) (A : TwoStage I�
 -- A family with deterministic polynomial-time stages is PPT. The saved state is a typed pair, a
 -- flag and the public key; the guess reads the flag back.
 example : TwoStage.IsPPT encBits (encMessagePair encBits) encBits encBool
-    (encPair encBool encBits)
+    (encProd encBool encBits)
     (fun _ => ⟨fun pk => pure (⟨pk, pk⟩, (true, pk)), fun state _ => pure state.1⟩) where
   choose := by
     refine ComputableInPolyTime.isPPTOn ?_
@@ -133,7 +133,7 @@ example : TwoStage.IsPPT encBits (encMessagePair encBits) encBits encBool
       ((ComputableInPolyTime.const true).prod hpk)
   guess := ComputableInPolyTime.isPPTOn
     (ComputableInPolyTime.fst' (ComputableInPolyTime.fst'
-      (ComputableInPolyTime.snd encUnary (encPair (encPair encBool encBits) encBits))))
+      (ComputableInPolyTime.snd encUnary (encProd (encProd encBool encBits) encBits))))
 
 -- Swapping the challenge messages is polynomial time on the message-pair encoding.
 example : ComputableInPolyTime
@@ -146,7 +146,7 @@ example : ComputableInPolyTime
 -- Encoded words unchanged: a message pair and its saved state are encoded exactly as the word
 -- choice output `((m₀, m₁), state)` under `Encryption.encChoiceOut`.
 example {Msg : Type} (encMsg : Msg ↪ List Bool) (pair : MessagePair Msg) (state : List Bool) :
-    encPair (encMessagePair encMsg) encBits (pair, state) =
+    encProd (encMessagePair encMsg) encBits (pair, state) =
       Encryption.encChoiceOut encMsg ((pair.msg₀, pair.msg₁), state) :=
   rfl
 

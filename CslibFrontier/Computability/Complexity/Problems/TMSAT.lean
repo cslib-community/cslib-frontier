@@ -33,7 +33,7 @@ makes the machine described by `α` accept the pair `⟨x, u⟩` within `t` step
   description of a machine this is the machine's own run
   (`Cslib.Complexity.TMSATInstance.accepts_desc_iff`). Every description is meaningful: the
   interpreter is total.
-* The pair `⟨x, u⟩` is `encPair encBits encBits (x, u) = frame x ++ u`, the pairing that `NP`
+* The pair `⟨x, u⟩` is `encPair encBits encBits (x, u) = delimit x ++ u`, the pairing that `NP`
   verifiers read.
 * Instances are encoded by `Cslib.Complexity.encTMSATInstance` as the tuple of the description
   (`Turing.MultiTapeTM.Universal.eDesc`), the input bits, and the witness length and the step
@@ -103,8 +103,8 @@ attribute [fun_prop] encTMSATInstance_machine_polyTime encTMSATInstance_input_po
 
 namespace TMSATInstance
 
-/-- The witness `u` makes the machine of `a` accept `⟨a.input, u⟩ = frame a.input ++ u`: run by the
-universal interpreter for `a.steps` steps, it has halted with the output `[true]`. -/
+/-- The witness `u` makes the machine of `a` accept `⟨a.input, u⟩ = delimit a.input ++ u`: run by
+the universal interpreter for `a.steps` steps, it has halted with the output `[true]`. -/
 @[expose] def Accepts (a : TMSATInstance) (u : List Bool) : Prop :=
   universal (a.machine, (encPair encBits encBits (a.input, u)).map eBit, a.steps) =
     ([eBit true], true)

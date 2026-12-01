@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
 public import CslibFrontier.Foundations.Data.BitString.Weight
+import CslibFrontier.Foundations.LinearAlgebra.Interpolation
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.Tactic.Ring
 
 /-!
@@ -21,13 +21,15 @@ to multiplicative characters `phaseChar ω S x = ∏ i ∈ S, ω ^ (x i).toNat` 
 field `F`: in characteristic `q`, a primitive `p`-th root of unity (`p ≠ q`) satisfies both
 `ω ≠ 0` and `ω ≠ 1`.
 
-On the cube, `ω ^ b.toNat = 1 + (ω - 1) · bitVal F b`, so every coordinate factor has degree at
-most one (`phaseChar_mem_lowDegree`), every monomial expands into `phaseChar` functions, and every
-single-coordinate factor has inverse `ω⁻¹ (1 + ω - ω ^ b.toNat)` of degree at most one. Hence if
-a function `Q` of degree at most `D` agrees with `phaseChar ω univ` (`ω ^ weight x`) on a set `G`,
-every function on `G` agrees with one of degree at most `|ι| / 2 + D` (`exists_agree_of_phaseChar`),
-bounding `#G` by the dimension bound `card_le_of_forall_exists_agree`
-(`card_agree_phaseCharOn_univ_le`, `card_agree_phaseChar_le`).
+On the cube, `ω ^ b.toNat = 1 + (ω - 1) · bitVal F b`, so `phaseChar ω S` is a combination of the
+monomials of subsets of `S` (`phaseChar_eq_sum_monomial`, `phaseChar_mem_span_monomial`,
+`phaseChar_mem_lowDegree`), every monomial expands into `phaseChar` functions, and `phaseChar ω⁻¹ S`
+inverts `phaseChar ω S` (`phaseChar_mul_phaseChar_inv`). Hence it suffices that every character
+agrees on `G` with a member of a subspace `V` (`exists_agree_of_forall_phaseChar`). If a function
+`Q` of degree at most `D` agrees with `phaseChar ω univ` (`ω ^ weight x`) on `G`, every function on
+`G` agrees with one of degree at most `|ι| / 2 + D` (`exists_agree_of_phaseChar`), bounding `#G` by
+the dimension count `Cslib.LinearAlgebra.card_le_of_forall_exists_mem_span_eq`
+(`card_le_of_forall_exists_agree`, `card_agree_phaseCharOn_univ_le`, `card_agree_phaseChar_le`).
 
 ## Main definitions
 
@@ -35,8 +37,12 @@ bounding `#G` by the dimension bound `card_le_of_forall_exists_agree`
 
 ## Main results
 
+* `Cslib.BitString.phaseChar_mem_span_monomial`: `phaseChar ω S` is a combination of the
+  monomials of the subsets of `S`.
 * `Cslib.BitString.card_le_of_forall_exists_agree`: a set on which every function agrees with a
   degree-`H` function has size at most the number of sets of at most `H` coordinates.
+* `Cslib.BitString.exists_agree_of_forall_phaseChar`: if every character agrees on `G` with a
+  member of `V`, so does every function.
 * `Cslib.BitString.exists_agree_of_phaseChar`: if `Q` of degree `D` agrees with `phaseChar ω univ`
   on `G` (`ω ≠ 0, 1`), every function on `G` agrees with one of degree at most `|ι| / 2 + D`.
 * `Cslib.BitString.card_agree_phaseCharOn_univ_le`, `Cslib.BitString.card_agree_phaseChar_le`:
@@ -89,43 +95,31 @@ private theorem pow_toNat_eq_one_add_mul_bitVal (ω : R) (b : Bool) :
     ω ^ b.toNat = 1 + (ω - 1) * bitVal R b := by
   cases b <;> simp [bitVal]
 
+/-- Expanding each coordinate factor `1 + (ω - 1) · bitVal R b`, the multiplicative character of
+`S` is a combination of the monomials of the subsets of `S`. -/
+theorem phaseChar_eq_sum_monomial (ω : R) (S : Finset ι) :
+    phaseChar ω S = ∑ T ∈ S.powerset, (ω - 1) ^ #T • monomial R T := by
+  funext x
+  simp only [phaseChar, pow_toNat_eq_one_add_mul_bitVal, prod_one_add, prod_mul_distrib,
+    prod_const, Finset.sum_apply, Pi.smul_apply, smul_eq_mul, monomial]
+
+/-- The multiplicative character of `S` lies in the span of the monomials of the subsets of `S`. -/
+theorem phaseChar_mem_span_monomial (ω : R) (S : Finset ι) :
+    phaseChar ω S ∈ Submodule.span R (monomial R '' {T | T ⊆ S}) := by
+  rw [phaseChar_eq_sum_monomial]
+  exact Submodule.sum_mem _ fun T hT =>
+    Submodule.smul_mem _ _ (Submodule.subset_span ⟨T, mem_powerset.1 hT, rfl⟩)
+
 /-- The multiplicative character of `S` has degree at most `#S`. -/
 theorem phaseChar_mem_lowDegree (ω : R) (S : Finset ι) :
-    phaseChar ω S ∈ lowDegree R ι #S := by
-  have hfun : phaseChar ω S =
-      ∏ i ∈ S, (1 + (ω - 1) • fun x : ι → Bool => bitVal R (x i)) := by
-    funext x
-    simp [phaseChar, Finset.prod_apply, pow_toNat_eq_one_add_mul_bitVal]
-  rw [hfun]
-  simpa using prod_mem_lowDegree S (a := 1) fun i _ =>
-    Submodule.add_mem _ (one_mem_lowDegree 1) (Submodule.smul_mem _ _ (bitVal_mem_lowDegree i))
+    phaseChar ω S ∈ lowDegree R ι #S :=
+  Submodule.span_mono (Set.image_mono fun _ => card_le_card) (phaseChar_mem_span_monomial ω S)
 
 end CommRing
 
 /-! ### Dimension and agreement bounds over a field -/
 
 section Field
-
-variable {F : Type*} [Field F] {ι : Type*} [Fintype ι]
-
-/-- If every function agrees on `G` with a function of degree at most `H`, then `G` has at most as
-many points as there are sets of at most `H` coordinates. -/
-theorem card_le_of_forall_exists_agree {H : ℕ} (G : Finset (ι → Bool))
-    (hG : ∀ f : (ι → Bool) → F, ∃ p ∈ lowDegree F ι H, ∀ x ∈ G, p x = f x) :
-    #G ≤ #{S : Finset ι | #S ≤ H} := by
-  classical
-  -- restricting to `G` is onto
-  let restrict : lowDegree F ι H →ₗ[F] (G → F) :=
-    { toFun p x := p.val x.val, map_add' _ _ := rfl, map_smul' _ _ := rfl }
-  have hsurj : Function.Surjective restrict := fun g => by
-    obtain ⟨p, hp, hpx⟩ := hG fun x => if hx : x ∈ G then g ⟨x, hx⟩ else 0
-    exact ⟨⟨p, hp⟩, funext fun x => (hpx x.val x.property).trans (dite_eq_left x.property)⟩
-  have h := LinearMap.finrank_range_le restrict
-  rw [LinearMap.range_eq_top.2 hsurj, finrank_top, Module.finrank_fintype_fun_eq_card,
-    Fintype.card_coe] at h
-  exact h.trans (finrank_lowDegree_le H)
-
-section
 
 variable {F : Type*} [Field F] {ι : Type*}
 
@@ -146,63 +140,31 @@ private theorem monomial_mem_span_phaseChar {ω : F} (hω1 : ω ≠ 1) (S : Fins
   exact hfun ▸ Submodule.sum_mem _ fun T _ =>
     Submodule.smul_mem _ _ (Submodule.subset_span ⟨T, rfl⟩)
 
-end
+/-- For `ω ≠ 0`, the character with base `ω⁻¹` inverts the character with base `ω`. -/
+theorem phaseChar_mul_phaseChar_inv {ω : F} (hω0 : ω ≠ 0) (S : Finset ι) (x : ι → Bool) :
+    phaseChar ω S x * phaseChar ω⁻¹ S x = 1 := by
+  rw [phaseChar, phaseChar, ← prod_mul_distrib]
+  exact prod_eq_one fun i _ => by rw [← mul_pow, mul_inv_cancel₀ hω0, one_pow]
 
-/-- If `Q` has degree at most `D` and agrees with `phaseChar ω univ` (`ω ≠ 0, 1`) on `G`, every
-function agrees on `G` with a function of degree at most `|ι| / 2 + D`. -/
-theorem exists_agree_of_phaseChar {ω : F} (hω0 : ω ≠ 0) (hω1 : ω ≠ 1) {D : ℕ}
-    {Q : (ι → Bool) → F} (hQ : Q ∈ lowDegree F ι D) (G : Finset (ι → Bool))
-    (hG : ∀ x ∈ G, Q x = phaseChar ω univ x) (f : (ι → Bool) → F) :
-    ∃ p ∈ lowDegree F ι (Fintype.card ι / 2 + D), ∀ x ∈ G, p x = f x := by
-  classical
-  -- every function lies in the span of `phaseChar ω`
+section Finite
+
+variable [Finite ι]
+
+/-- If every multiplicative character `phaseChar ω S` (`ω ≠ 1`) agrees on `G` with a member of a
+subspace `V`, then so does every function: the characters span all functions. -/
+theorem exists_agree_of_forall_phaseChar {ω : F} (hω1 : ω ≠ 1)
+    {V : Submodule F ((ι → Bool) → F)} {G : Finset (ι → Bool)}
+    (hV : ∀ S, ∃ p ∈ V, ∀ x ∈ G, p x = phaseChar ω S x) (f : (ι → Bool) → F) :
+    ∃ p ∈ V, ∀ x ∈ G, p x = f x := by
+  have := Fintype.ofFinite ι
   have hf : f ∈ Submodule.span F (Set.range (phaseChar ω (ι := ι))) := by
-    have hle : lowDegree F ι (Fintype.card ι) ≤
-        Submodule.span F (Set.range (phaseChar ω (ι := ι))) := by
-      rw [lowDegree, Submodule.span_le]
-      rintro _ ⟨S, _, rfl⟩
-      exact monomial_mem_span_phaseChar hω1 S
-    exact hle (mem_lowDegree_self f)
-  -- degree-1 inverse factor for `ω ^ (x i).toNat`
-  let invFactor (i : ι) (x : ι → Bool) : F := ω⁻¹ * (1 + ω - ω ^ (x i).toNat)
-  have hinv_deg (i : ι) : invFactor i ∈ lowDegree F ι 1 := by
-    have hfun : invFactor i =
-        1 - (ω⁻¹ * (ω - 1)) • fun x : ι → Bool => bitVal F (x i) := by
-      funext x
-      simp only [invFactor, Pi.sub_apply, Pi.one_apply, Pi.smul_apply, smul_eq_mul]
-      cases x i
-      · simp only [Bool.toNat_false, pow_zero, add_sub_cancel_left, bitVal_false, mul_zero,
-          sub_zero]
-        exact inv_mul_cancel₀ hω0
-      · simp only [Bool.toNat_true, pow_one, add_sub_cancel_right, mul_one, bitVal_true]
-        rw [mul_sub, mul_one, inv_mul_cancel₀ hω0]
-        ring
-    rw [hfun]
-    exact Submodule.sub_mem _ (one_mem_lowDegree 1)
-      (Submodule.smul_mem _ _ (bitVal_mem_lowDegree i))
-  have hinv_mul (T : Finset ι) (x : ι → Bool) :
-      phaseChar ω T x * ∏ i ∈ T, invFactor i x = 1 := by
-    rw [phaseChar, ← prod_mul_distrib]
-    exact prod_eq_one fun i _ => by
-      dsimp only [invFactor]
-      cases x i
-      · simp [inv_mul_cancel₀ hω0]
-      · simp [mul_inv_cancel₀ hω0]
+    refine (Submodule.span_le.2 ?_ : lowDegree F ι (Fintype.card ι) ≤ _) (mem_lowDegree_self f)
+    rintro _ ⟨S, _, rfl⟩
+    exact monomial_mem_span_phaseChar hω1 S
   induction hf using Submodule.span_induction with
   | mem g hg =>
     obtain ⟨S, rfl⟩ := hg
-    by_cases hS : #S ≤ Fintype.card ι / 2
-    · exact ⟨phaseChar ω S, lowDegree_mono (by omega) (phaseChar_mem_lowDegree ω S), fun _ _ => rfl⟩
-    · refine ⟨Q * ∏ i ∈ Sᶜ, invFactor i, ?_, fun x hx => ?_⟩
-      · have hc : #Sᶜ ≤ Fintype.card ι / 2 := by
-          rw [card_compl]
-          omega
-        have hprod : (∏ i ∈ Sᶜ, invFactor i) ∈ lowDegree F ι (Fintype.card ι / 2) :=
-          lowDegree_mono (by simpa using hc) (prod_mem_lowDegree Sᶜ fun i _ => hinv_deg i)
-        exact lowDegree_mono (by omega) (mul_mem_lowDegree hQ hprod)
-      · simp only [Pi.mul_apply, Finset.prod_apply]
-        rw [hG x hx, ← union_compl S, phaseChar_union ω (disjoint_compl_right : Disjoint S Sᶜ),
-          mul_assoc, hinv_mul Sᶜ x, mul_one]
+    exact hV S
   | zero => exact ⟨0, Submodule.zero_mem _, fun _ _ => rfl⟩
   | add f g _ _ hf hg =>
     obtain ⟨p, hp, hpx⟩ := hf
@@ -211,6 +173,37 @@ theorem exists_agree_of_phaseChar {ω : F} (hω0 : ω ≠ 0) (hω1 : ω ≠ 1) {
   | smul c f _ hf =>
     obtain ⟨p, hp, hpx⟩ := hf
     exact ⟨c • p, Submodule.smul_mem _ c hp, fun x hx => by simp [hpx x hx]⟩
+
+end Finite
+
+variable [Fintype ι]
+
+/-- If every function agrees on `G` with a function of degree at most `H`, then `G` has at most as
+many points as there are sets of at most `H` coordinates. -/
+theorem card_le_of_forall_exists_agree {H : ℕ} (G : Finset (ι → Bool))
+    (hG : ∀ f : (ι → Bool) → F, ∃ p ∈ lowDegree F ι H, ∀ x ∈ G, p x = f x) :
+    #G ≤ #{S : Finset ι | #S ≤ H} :=
+  Cslib.LinearAlgebra.card_le_of_forall_exists_mem_span_eq G _ (monomial F) <| by
+    rw [coe_filter_univ]
+    exact hG
+
+/-- If `Q` has degree at most `D` and agrees with `phaseChar ω univ` (`ω ≠ 0, 1`) on `G`, every
+function agrees on `G` with a function of degree at most `|ι| / 2 + D`. -/
+theorem exists_agree_of_phaseChar {ω : F} (hω0 : ω ≠ 0) (hω1 : ω ≠ 1) {D : ℕ}
+    {Q : (ι → Bool) → F} (hQ : Q ∈ lowDegree F ι D) (G : Finset (ι → Bool))
+    (hG : ∀ x ∈ G, Q x = phaseChar ω univ x) (f : (ι → Bool) → F) :
+    ∃ p ∈ lowDegree F ι (Fintype.card ι / 2 + D), ∀ x ∈ G, p x = f x := by
+  classical
+  refine exists_agree_of_forall_phaseChar hω1 (fun S => ?_) f
+  by_cases hS : #S ≤ Fintype.card ι / 2
+  · exact ⟨phaseChar ω S, lowDegree_mono (by omega) (phaseChar_mem_lowDegree ω S), fun _ _ => rfl⟩
+  -- otherwise multiply `Q` by the inverse character of the fewer than half coordinates outside `S`
+  refine ⟨Q * phaseChar ω⁻¹ Sᶜ, lowDegree_mono ?_ (mul_mem_lowDegree hQ
+    (phaseChar_mem_lowDegree _ _)), fun x hx => ?_⟩
+  · rw [card_compl]
+    omega
+  · rw [Pi.mul_apply, hG x hx, ← union_compl S, phaseChar_union ω disjoint_compl_right, mul_assoc,
+      phaseChar_mul_phaseChar_inv hω0, mul_one]
 
 /-- A function of degree at most `D` agrees with `phaseChar ω univ` (`ω ≠ 0, 1`) on at most as many
 inputs as there are sets of at most `|ι| / 2 + D` coordinates. -/

@@ -714,7 +714,7 @@ private theorem hybViewWord_eq_data (k : ℕ) (f : ValidCircuit) (x : List Bool)
   rfl
 
 variable (hf : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-  (encPair encBits encBits) encBits)
+  (encProd encBits encBits) encBits)
 
 attribute [local fun_prop] labelWord_polyTime tweak_polyTime wireWidth_polyTime permOf_polyTime
   keyOf_polyTime labelOf_polyTime simLabel_polyTime
@@ -804,7 +804,7 @@ private theorem hybInput_polyTime :
     ComputableInPolyTime (fun p : ℕ × ℕ × ℕ × List Bool × List Bool =>
       ((List.range p.2.1).map fun i => labelOf p.1 (p.2.1 + p.2.2.1) p.2.2.2.2 i
         (permOf p.2.2.2.1 i ^^ permOf p.2.2.2.2 i)).flatten)
-      (encPair encUnary (encPair encUnary (encPair encUnary (encPair encBits encBits))))
+      (encProd encUnary (encProd encUnary (encProd encUnary (encProd encBits encBits))))
       encBits := by
   polytime
 
@@ -827,7 +827,7 @@ private theorem hybViewWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   have hn : ComputableInPolyTime (fun p => (f p).val.n) encIn encUnary := hd.fst'
   have hm : ComputableInPolyTime (fun p => (f p).val.m) encIn encUnary := hd.snd'.fst'
   have hg : ComputableInPolyTime (fun p => (f p).val.gateList) encIn
-      (encList (encPair encNat (encPair encNat encBits))) := hd.snd'.snd'
+      (encList (encProd encNat (encProd encNat encBits))) := hd.snd'.snd'
   have hq : ComputableInPolyTime (fun p => (f p).val.gateList.length) encIn encUnary :=
     (ComputableInPolyTime.length_list _).comp hg
   have hws : ComputableInPolyTime (fun p => (f p).val.wires (x p) (f p).val.q) encIn encBits :=
@@ -835,10 +835,10 @@ private theorem hybViewWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   have hcap : ComputableInPolyTime (fun p => ((f p).val.wires (x p) (f p).val.q).length + 1) encIn
       encUnary :=
     ComputableInPolyTime.unary_add' hws.length_bits_comp (ComputableInPolyTime.const 1)
-  have hp := ComputableInPolyTime.fst encIn (encPair encUnary (encPair encUnary
-    (encPair encUnary encUnary)))
-  have hr := ComputableInPolyTime.snd encIn (encPair encUnary (encPair encUnary
-    (encPair encUnary encUnary)))
+  have hp := ComputableInPolyTime.fst encIn (encProd encUnary (encProd encUnary
+    (encProd encUnary encUnary)))
+  have hr := ComputableInPolyTime.snd encIn (encProd encUnary (encProd encUnary
+    (encProd encUnary encUnary)))
   have ht := (ComputableInPolyTime.listGetDWithInput (hg.comp hp) hr.fst' (0, 0, [])).snd'.snd'
   have hrow := hybRowData_polyTime hf (hk.comp hp) (hn.comp hp) (hq.comp hp) (hj.comp hp)
     (hws.comp hp) (hkc.comp hp) (hsc.comp hp) (hrs.comp hp) hr.snd'.fst' hr.snd'.snd'.fst' ht
@@ -871,7 +871,7 @@ variable {σ : Type} {encσ : σ ↪ List Bool} {B : ℕ → PrvSimAdversary Val
 labels. -/
 private abbrev encDrawn (encσ : σ ↪ List Bool) :
     ((((ℕ × List Bool) × (Query ValidCircuit × σ)) × ℕ) × List Bool) × List Bool ↪ List Bool :=
-  encPair (encPair (encPair (encPrvChosen encValidCircuit encσ) encUnary) encBits) encBits
+  encProd (encProd (encProd (encPrvChosen encValidCircuit encσ) encUnary) encBits) encBits
 
 include hf hB in
 /-- The valid branch of the reduction after the draws: collect the answers and run `B`'s guess on
@@ -885,7 +885,7 @@ private theorem isOraclePPTOn_prvSimGuess :
             p.2 rs)))) := by
   let E := encDrawn encσ
   have h₀ := ComputableInPolyTime.fst
-    (encPair (encPair (encPrvChosen encValidCircuit encσ) encUnary) encBits) encBits
+    (encProd (encProd (encPrvChosen encValidCircuit encσ) encUnary) encBits) encBits
   have h₁ := h₀.fst'
   have hchosen := h₁.fst'
   have hk := hchosen.fst'.fst'
@@ -894,7 +894,7 @@ private theorem isOraclePPTOn_prvSimGuess :
   have hj := h₁.snd'
   have hkc := h₀.snd'
   have hsc := ComputableInPolyTime.snd
-    (encPair (encPair (encPrvChosen encValidCircuit encσ) encUnary) encBits) encBits
+    (encProd (encProd (encPrvChosen encValidCircuit encσ) encUnary) encBits) encBits
   have hfn := encQuery_fn_polyTime _ _ hquery
   have hx := encQuery_input_polyTime _ _ hquery
   have hq : ComputableInPolyTime (fun p : ((((ℕ × List Bool) × (Query ValidCircuit × σ)) × ℕ) ×
@@ -921,10 +921,10 @@ theorem isOraclePPT_prvSimReduction {P : ℕ → ℕ}
     (hP : ComputableInPolyTime P encUnary encUnary) :
     IsOraclePPT encBool (prvSimReduction family B P) := by
   let E := encPrvChosen encValidCircuit encσ
-  have hk := (ComputableInPolyTime.fst (encPair encUnary encBits)
-    (encPair (encQuery ValidCircuit encValidCircuit) encσ)).fst'
-  have hquery := (ComputableInPolyTime.snd (encPair encUnary encBits)
-    (encPair (encQuery ValidCircuit encValidCircuit) encσ)).fst'
+  have hk := (ComputableInPolyTime.fst (encProd encUnary encBits)
+    (encProd (encQuery ValidCircuit encValidCircuit) encσ)).fst'
+  have hquery := (ComputableInPolyTime.snd (encProd encUnary encBits)
+    (encProd (encQuery ValidCircuit encValidCircuit) encσ)).fst'
   have hfn := encQuery_fn_polyTime _ _ hquery
   have hx := encQuery_input_polyTime _ _ hquery
   have hd := circuitData_polyTime.comp hfn
@@ -937,15 +937,15 @@ theorem isOraclePPT_prvSimReduction {P : ℕ → ℕ}
   have hj := (isPPTOn_sampleDyadicIndex (hP.comp hk)).isOraclePPTOn (Operation := Unit)
   have hf1 := ComputableInPolyTime.fst E encUnary
   have hlen : ComputableInPolyTime (fun p : ((ℕ × List Bool) × (Query ValidCircuit × σ)) × ℕ =>
-      (p.1.2.1.fn.val.n + p.1.2.1.fn.val.q) * (2 * (p.1.1.1 + 1) + 1)) (encPair E encUnary)
+      (p.1.2.1.fn.val.n + p.1.2.1.fn.val.q) * (2 * (p.1.1.1 + 1) + 1)) (encProd E encUnary)
       encUnary := by
     have := hn.comp hf1; have := hq.comp hf1; have := hk.comp hf1
     polytime
   have hkc := (isPPTOn_sampleList.preprocess hlen).isOraclePPTOn (Operation := Unit)
-  have hf2 := hf1.comp (ComputableInPolyTime.fst (encPair E encUnary) encBits)
+  have hf2 := hf1.comp (ComputableInPolyTime.fst (encProd E encUnary) encBits)
   have hsimLen : ComputableInPolyTime (fun p : (((ℕ × List Bool) × (Query ValidCircuit × σ)) × ℕ) ×
       List Bool => simCoinLen p.1.1.1.1 p.1.1.2.1.fn.val.n p.1.1.2.1.fn.val.q)
-      (encPair (encPair E encUnary) encBits) encUnary := by
+      (encProd (encProd E encUnary) encBits) encUnary := by
     have := hn.comp hf2; have := hq.comp hf2; have := hk.comp hf2
     unfold simCoinLen; polytime
   have hsc := (isPPTOn_sampleList.preprocess hsimLen).isOraclePPTOn (Operation := Unit)

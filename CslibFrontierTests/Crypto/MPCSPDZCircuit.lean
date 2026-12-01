@@ -131,11 +131,11 @@ private theorem triple7B_valid : triple7B.Valid alpha7 := by
   decide
 
 private def triples7 : ProgramMulGate C7.program → AuthTriple 7 3 :=
-  fun g => if g.1.1 = 0 then triple7A else triple7B
+  fun g => if g.val.val = 0 then triple7A else triple7B
 
 private theorem triples7_valid : ∀ g, (triples7 g).Valid alpha7 := by
   intro g
-  by_cases hg : g.1.1 = 0 <;> simp [triples7, hg, triple7A_valid, triple7B_valid]
+  by_cases hg : g.val.val = 0 <;> simp [triples7, hg, triple7A_valid, triple7B_valid]
 
 private theorem honest7_eval_and_valid :
     let res := evalAuthCircuit C7 inputs7 triples7
@@ -146,7 +146,7 @@ private theorem honest7_eval_and_valid :
   obtain ⟨hw, hde, ho⟩ :=
     evalAuthCircuit_valid C7 inputs7 triples7 inputs7_valid triples7_valid
   have hsec := (evalAuthCircuit_secret C7 inputs7 triples7
-    (fun g => (triples7_valid g).2.2.2)).2.2.1 0
+    (fun g => (triples7_valid g).right.right.right)).right.right.left 0
   rw [inputs7_secret, eval_C7] at hsec
   have hval : ((2 * 4 + 3) * (2 + 1) : ZMod 7) = 5 := by decide
   exact ⟨hw, hde, ho, hsec.trans hval⟩
@@ -165,7 +165,7 @@ private theorem honest7_macCheck_eq_one :
 /-! ### 2. Tampered intermediate opening (`mulShifts` on gate 0) caught with `≤ 2 / 7` -/
 
 private def tamperMulShifts7 : ProgramMulGate C7.program → ZMod 7 × ZMod 7 :=
-  fun g => if g.1.1 = 0 then (1, 0) else (0, 0)
+  fun g => if g.val.val = 0 then (1, 0) else (0, 0)
 
 private theorem tampered7_output_eq_three :
     (evalAuthCircuitWith C7 inputs7 triples7 tamperMulShifts7 (fun _ => 0)).openedOutputs 0 =
@@ -184,7 +184,7 @@ private theorem tampered7_batchError_ne_zero :
     circuitBatchError
       (evalAuthCircuitWith C7 inputs7 triples7 tamperMulShifts7 (fun _ => 0)) ≠ 0 :=
   circuitBatchError_ne_zero_of_output_ne C7 inputs7 triples7 tamperMulShifts7 (fun _ => 0)
-    (fun g => (triples7_valid g).2.2.2) tampered7_output_ne_eval
+    (fun g => (triples7_valid g).right.right.right) tampered7_output_ne_eval
 
 private theorem tampered7_soundness_le (deltaShift : (Fin (circuitBatchLen C7) → ZMod 7) → ZMod 7) :
     (ProbComp.eval (macCheckSoundnessGame 7 (circuitBatchLen C7)
@@ -193,7 +193,7 @@ private theorem tampered7_soundness_le (deltaShift : (Fin (circuitBatchLen C7) �
       deltaShift)) true ≤ 2 / (7 : ℝ≥0∞) := by
   have : Fact (Nat.Prime 7) := ⟨by decide⟩
   exact eval_macCheckSoundness_circuit_le C7 inputs7 triples7 tamperMulShifts7 (fun _ => 0)
-    (fun g => (triples7_valid g).2.2.2) tampered7_output_ne_eval deltaShift
+    (fun g => (triples7_valid g).right.right.right) tampered7_output_ne_eval deltaShift
 
 private theorem tampered7_adv_soundness_le
     (deltaShift : Unit → (Fin (circuitBatchLen C7) → ZMod 7) → ZMod 7) :
@@ -252,11 +252,11 @@ private theorem triple17B_valid : triple17B.Valid alpha17 := by
   decide
 
 private def triples17 : ProgramMulGate C17.program → AuthTriple 17 2 :=
-  fun g => if g.1.1 = 0 then triple17A else triple17B
+  fun g => if g.val.val = 0 then triple17A else triple17B
 
 private theorem triples17_valid : ∀ g, (triples17 g).Valid alpha17 := by
   intro g
-  by_cases hg : g.1.1 = 0 <;> simp [triples17, hg, triple17A_valid, triple17B_valid]
+  by_cases hg : g.val.val = 0 <;> simp [triples17, hg, triple17A_valid, triple17B_valid]
 
 private theorem honest17_eval_and_soundness :
     (evalAuthCircuit C17 inputs17 triples17).openedOutputs 0 = 10 ∧
@@ -266,7 +266,7 @@ private theorem honest17_eval_and_soundness :
         (fun _ => 0))) true ≤ 2 / (17 : ℝ≥0∞) := by
   have : Fact (Nat.Prime 17) := ⟨by decide⟩
   have hsec := (evalAuthCircuit_secret C17 inputs17 triples17
-    (fun g => (triples17_valid g).2.2.2)).2.2.1 0
+    (fun g => (triples17_valid g).right.right.right)).right.right.left 0
   rw [inputs17_secret, eval_C17] at hsec
   have hval : ((3 * 5 + 4) * (3 + 2) : ZMod 17) = 10 := rfl
   have hhon : (evalAuthCircuit C17 inputs17 triples17).openedOutputs 0 = 10 :=
@@ -286,7 +286,8 @@ private theorem honest17_eval_and_soundness :
     rw [h0, inputs17_secret, eval_C17]
     decide +revert
   exact ⟨hhon, eval_macCheckSoundness_circuit_le C17 inputs17 triples17
-    (fun _ => (0, 0)) (fun _ => 2) (fun g => (triples17_valid g).2.2.2) hne (fun _ => 0)⟩
+    (fun _ => (0, 0)) (fun _ => 2) (fun g => (triples17_valid g).right.right.right)
+    hne (fun _ => 0)⟩
 
 /-! ### 4. Exact online-phase simulation and uniform opened-mask distribution (`ZMod 7`) -/
 

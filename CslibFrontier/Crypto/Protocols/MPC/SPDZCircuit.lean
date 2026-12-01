@@ -196,13 +196,13 @@ noncomputable instance instFintypeProgramMulGate {q inCount size : ℕ}
 @[expose] def mulLeftWire {q inCount size : ℕ}
     {p : Program (arithSignature (ZMod q)) inCount size} (g : ProgramMulGate p) :
     Wire inCount size :=
-  (p.lines g.1).wires (Fin.cast (by rw [g.2]) (0 : Fin 2))
+  (p.lines g.val).wires (Fin.cast (by rw [g.property]) (0 : Fin 2))
 
 /-- Right input wire of a multiplication gate in `p`. -/
 @[expose] def mulRightWire {q inCount size : ℕ}
     {p : Program (arithSignature (ZMod q)) inCount size} (g : ProgramMulGate p) :
     Wire inCount size :=
-  (p.lines g.1).wires (Fin.cast (by rw [g.2]) (1 : Fin 2))
+  (p.lines g.val).wires (Fin.cast (by rw [g.property]) (1 : Fin 2))
 
 /-- Evaluate a single arithmetic gate on `AuthShare` inputs, consuming `triple` and additive
 opening shift `shift` when `op = .mul`. -/
@@ -217,8 +217,8 @@ opening shift `shift` when `op = .mul`. -/
   | .mul =>
     let tr := triple rfl
     let sh := shift rfl
-    let d := (args 0 - tr.a).secret + sh.1
-    let e := (args 1 - tr.b).secret + sh.2
+    let d := (args 0 - tr.a).secret + sh.fst
+    let e := (args 1 - tr.b).secret + sh.snd
     AuthShare.mulOnline tr.a tr.b tr.c d e
 
 /-- Gate-by-gate online SPDZ evaluation of a straight-line arithmetic `Program`, allowing
@@ -232,8 +232,8 @@ per-multiplication additive opening shifts `shifts`. -/
   | 0, .empty, _, _, _ => Fin.elim0
   | size + 1, .gate p line, inputs, triples, shifts =>
     let prior := evalAuthProgramWith p inputs
-      (fun g => triples ⟨g.1.castSucc, by simpa [Program.lines_gate_castSucc] using g.2⟩)
-      (fun g => shifts ⟨g.1.castSucc, by simpa [Program.lines_gate_castSucc] using g.2⟩)
+      (fun g => triples ⟨g.val.castSucc, by simpa [Program.lines_gate_castSucc] using g.property⟩)
+      (fun g => shifts ⟨g.val.castSucc, by simpa [Program.lines_gate_castSucc] using g.property⟩)
     let argShares : Fin line.op.arity → AuthShare q m :=
       fun s => Wire.elim inputs prior (line.wires s)
     let lastVal := evalAuthGate line.op argShares
@@ -276,8 +276,8 @@ opened multiplication masks and `outShifts` on the final output openings. -/
   { wireShares := wires
     dShares := dShares
     eShares := eShares
-    openedMasks := fun g => ((dShares g).secret + (mulShifts g).1,
-      (eShares g).secret + (mulShifts g).2)
+    openedMasks := fun g => ((dShares g).secret + (mulShifts g).fst,
+      (eShares g).secret + (mulShifts g).snd)
     outputShares := fun j => wires (C.outputs j)
     openedOutputs := fun j => (wires (C.outputs j)).secret + outShifts j }
 
@@ -315,10 +315,10 @@ theorem evalAuthProgramWith_valid {q m inCount : ℕ} [NeZero m] {alpha : ZMod q
   | 0, .empty, _, _, _, _, _, k => k.elim0
   | size + 1, .gate p line, inputs, triples, shifts, hinputs, htriples, k => by
     have hprior := evalAuthProgramWith_valid p inputs
-      (fun g => triples ⟨g.1.castSucc, by simpa [Program.lines_gate_castSucc] using g.2⟩)
-      (fun g => shifts ⟨g.1.castSucc, by simpa [Program.lines_gate_castSucc] using g.2⟩)
+      (fun g => triples ⟨g.val.castSucc, by simpa [Program.lines_gate_castSucc] using g.property⟩)
+      (fun g => shifts ⟨g.val.castSucc, by simpa [Program.lines_gate_castSucc] using g.property⟩)
       hinputs
-      (fun g => htriples ⟨g.1.castSucc, by simpa [Program.lines_gate_castSucc] using g.2⟩)
+      (fun g => htriples ⟨g.val.castSucc, by simpa [Program.lines_gate_castSucc] using g.property⟩)
     cases k using Fin.lastCases with
     | last =>
       simp only [evalAuthProgramWith, Fin.lastCases_last]
@@ -375,7 +375,7 @@ theorem evalAuthCircuit_valid {q m inCount outCount : ℕ} [NeZero m]
       (∀ g, (res.dShares g).Valid alpha ∧ (res.eShares g).Valid alpha) ∧
       (∀ j, (res.outputShares j).Valid alpha) :=
   evalAuthCircuitWith_valid C inputs triples (fun _ => (0, 0)) (fun _ => 0) hinputs
-    (fun g => ⟨(htriples g).1, (htriples g).2.1, (htriples g).2.2.1⟩)
+    (fun g => ⟨(htriples g).left, (htriples g).right.left, (htriples g).right.right.left⟩)
 
 private theorem evalAuthGate_secret {q m : ℕ} [NeZero m]
     {op : ArithOp (ZMod q)} {args : Fin op.arity → AuthShare q m}
@@ -404,8 +404,8 @@ theorem evalAuthProgramWith_zero_secret {q m inCount : ℕ} [NeZero m] :
   | 0, .empty, _, _, _, k => k.elim0
   | size + 1, .gate p line, inputs, triples, htriples, k => by
     have hprior := evalAuthProgramWith_zero_secret p inputs
-      (fun g => triples ⟨g.1.castSucc, by simpa [Program.lines_gate_castSucc] using g.2⟩)
-      (fun g => htriples ⟨g.1.castSucc, by simpa [Program.lines_gate_castSucc] using g.2⟩)
+      (fun g => triples ⟨g.val.castSucc, by simpa [Program.lines_gate_castSucc] using g.property⟩)
+      (fun g => htriples ⟨g.val.castSucc, by simpa [Program.lines_gate_castSucc] using g.property⟩)
     cases k using Fin.lastCases with
     | last =>
       simp only [evalAuthProgramWith, Program.eval_gate_last, Line.eval, Fin.lastCases_last]
@@ -415,7 +415,8 @@ theorem evalAuthProgramWith_zero_secret {q m inCount : ℕ} [NeZero m] :
       funext s
       change (Wire.elim inputs
           (evalAuthProgramWith p inputs
-            (fun g => triples ⟨g.1.castSucc, by simpa [Program.lines_gate_castSucc] using g.2⟩)
+            (fun g => triples ⟨g.val.castSucc,
+              by simpa [Program.lines_gate_castSucc] using g.property⟩)
             (fun _ => (0, 0)))
           (line.wires s)).secret =
         Wire.elim (fun i => (inputs i).secret)
@@ -471,7 +472,7 @@ theorem evalAuthCircuitWith_eq_eval_of_zero_shifts {q m inCount outCount : ℕ} 
     let res := evalAuthCircuitWith C inputs triples (fun _ => (0, 0)) (fun _ => 0)
     ∀ j, res.openedOutputs j =
       C.eval (arithInterpretation (ZMod q)) (fun i => (inputs i).secret) j :=
-  (evalAuthCircuit_secret C inputs triples htriples).2.2.1
+  (evalAuthCircuit_secret C inputs triples htriples).right.right.left
 
 /-! ### Batch `MACCheck` completeness and `2 / q` active tampering soundness -/
 
@@ -512,8 +513,8 @@ noncomputable def circuitBatchOpened {q m inCount outCount : ℕ}
     {C : Circuit (arithSignature (ZMod q)) inCount outCount}
     (res : AuthCircuitResult C q m) : Fin (circuitBatchLen C) → OpenedValue q :=
   fun l => match (circuitOpenEquiv C).symm l with
-    | .inl (g, false) => ⟨(res.openedMasks g).1, (res.dShares g).delta⟩
-    | .inl (g, true) => ⟨(res.openedMasks g).2, (res.eShares g).delta⟩
+    | .inl (g, false) => ⟨(res.openedMasks g).fst, (res.dShares g).delta⟩
+    | .inl (g, true) => ⟨(res.openedMasks g).snd, (res.eShares g).delta⟩
     | .inr j => ⟨res.openedOutputs j, (res.outputShares j).delta⟩
 
 /-- Batch opening error vector `err l = (opened l).value - (shares l).secret`. -/
@@ -555,7 +556,7 @@ theorem circuitPartyCheckInput_authenticFor {q m inCount outCount : ℕ} [NeZero
       (circuitPartyCheckInput res keyShares weights) := by
   intro res
   have hvalid := evalAuthCircuitWith_valid C inputs triples mulShifts outShifts hinputs
-    (fun g => ⟨(htriples g).1, (htriples g).2.1, (htriples g).2.2.1⟩)
+    (fun g => ⟨(htriples g).left, (htriples g).right.left, (htriples g).right.right.left⟩)
   refine ⟨fun _ => rfl, fun _ => rfl, fun _ _ => rfl, fun l => ?_, hkey, fun l => ?_⟩
   · simp only [circuitBatchOpened, circuitBatchShares]
     rcases (circuitOpenEquiv C).symm l with ⟨g, b⟩ | j
@@ -564,9 +565,9 @@ theorem circuitPartyCheckInput_authenticFor {q m inCount outCount : ℕ} [NeZero
   · simp only [circuitBatchShares]
     rcases (circuitOpenEquiv C).symm l with ⟨g, b⟩ | j
     · cases b
-      · exact (hvalid.2.1 g).1
-      · exact (hvalid.2.1 g).2
-    · exact hvalid.2.2 j
+      · exact (hvalid.right.left g).left
+      · exact (hvalid.right.left g).right
+    · exact hvalid.right.right j
 
 /-- Honest circuit evaluation (`evalAuthCircuit`, zero shifts) produces a `PartyCheckInput.Honest`
 batch. -/
@@ -801,7 +802,7 @@ namespace CorruptAuthShare
 @[expose] def constShare {q m : ℕ} (I : Finset (Fin m)) (c : ZMod q) :
     CorruptAuthShare I q where
   delta := -c
-  valShares i := if i.1.val = 0 then c else 0
+  valShares i := if i.val.val = 0 then c else 0
   macShares _ := 0
 
 /-- Coordinatewise addition on coalition `I`'s share slices. -/
@@ -822,7 +823,7 @@ namespace CorruptAuthShare
 @[expose] def addConst {q m : ℕ} {I : Finset (Fin m)} (e : ZMod q)
     (s : CorruptAuthShare I q) : CorruptAuthShare I q where
   delta := s.delta - e
-  valShares i := if i.1.val = 0 then s.valShares i + e else s.valShares i
+  valShares i := if i.val.val = 0 then s.valShares i + e else s.valShares i
   macShares := s.macShares
 
 /-- Online Beaver multiplication on coalition `I`'s share slices given public openings `(d, e)`. -/
@@ -949,7 +950,7 @@ private def simGate {q m : ℕ} {I : Finset (Fin m)}
       else
         compl ⟨j, Finset.mem_compl.mpr hj⟩
     let openSum := ∑ j : Fin m, msgs j
-    (CorruptAuthShare.mulOnline trI.aShare trI.bShare trI.cShare openSum.1 openSum.2,
+    (CorruptAuthShare.mulOnline trI.aShare trI.bShare trI.cShare openSum.fst openSum.snd,
       fun _ => msgs)
 
 private def evalSimProgram {q m inCount : ℕ} {I : Finset (Fin m)} :
@@ -958,26 +959,26 @@ private def evalSimProgram {q m inCount : ℕ} {I : Finset (Fin m)} :
     (ProgramMulGate p → CorruptAuthTriple I q) →
     (ProgramMulGate p → (Iᶜ : Finset (Fin m)) → ZMod q × ZMod q) →
     (Fin size → CorruptAuthShare I q) × (ProgramMulGate p → Fin m → ZMod q × ZMod q)
-  | 0, .empty, _, _, _ => (Fin.elim0, fun g => g.1.elim0)
+  | 0, .empty, _, _, _ => (Fin.elim0, fun g => g.val.elim0)
   | size + 1, .gate p line, corruptIn, triplesI, msgsCompl =>
     let prior := evalSimProgram p corruptIn
-      (fun g => triplesI ⟨g.1.castSucc, by simpa [Program.lines_gate_castSucc] using g.2⟩)
-      (fun g => msgsCompl ⟨g.1.castSucc, by simpa [Program.lines_gate_castSucc] using g.2⟩)
+      (fun g => triplesI ⟨g.val.castSucc, by simpa [Program.lines_gate_castSucc] using g.property⟩)
+      (fun g => msgsCompl ⟨g.val.castSucc, by simpa [Program.lines_gate_castSucc] using g.property⟩)
     let args : Fin line.op.arity → CorruptAuthShare I q :=
-      fun s => Wire.elim corruptIn prior.1 (line.wires s)
+      fun s => Wire.elim corruptIn prior.fst (line.wires s)
     let step := simGate line.op args
       (fun hk => triplesI ⟨Fin.last size, by simpa [Program.lines_gate_last] using hk⟩)
       (fun hk => msgsCompl ⟨Fin.last size, by simpa [Program.lines_gate_last] using hk⟩)
-    (Fin.lastCases step.1 prior.1, fun g => by
-      cases hg : g.1 using Fin.lastCases with
+    (Fin.lastCases step.fst prior.fst, fun g => by
+      cases hg : g.val using Fin.lastCases with
       | last =>
         have hop : line.op = .mul := by
-          simpa [Program.lines_gate_last, hg] using g.2
-        exact step.2 hop
+          simpa [Program.lines_gate_last, hg] using g.property
+        exact step.snd hop
       | cast j =>
         have hop : (p.lines j).op = .mul := by
-          simpa [Program.lines_gate_castSucc, hg] using g.2
-        exact prior.2 ⟨j, hop⟩)
+          simpa [Program.lines_gate_castSucc, hg] using g.property
+        exact prior.snd ⟨j, hop⟩)
 
 private noncomputable def sampleSimTriple (q m : ℕ) [NeZero q] (I : Finset (Fin m)) :
     ProbComp (CorruptAuthTriple I q) := do
@@ -1007,8 +1008,8 @@ noncomputable def spdzOnlineSim {q m inCount outCount : ℕ} [NeZero q]
   let simRes := evalSimProgram C.program corruptInputs triplesI msgsCompl
   return ({
     corruptTriples := triplesI
-    mulMsgs := simRes.2
-    corruptOutputs := fun j => Wire.elim corruptInputs simRes.1 (C.outputs j)
+    mulMsgs := simRes.snd
+    corruptOutputs := fun j => Wire.elim corruptInputs simRes.fst (C.outputs j)
     publicOutputs := publicOutputs })
 
 private def realProgramState {q m inCount : ℕ} :
@@ -1038,7 +1039,7 @@ private noncomputable def simProgramState {q m inCount : ℕ} [NeZero q]
   let msgsCompl ← ProbComp.sampleEach
     (fun (_ : ProgramMulGate p) => ProbComp.uniform ((Iᶜ : Finset (Fin m)) → ZMod q × ZMod q))
   let simRes := evalSimProgram p corruptInputs triplesI msgsCompl
-  return (triplesI, simRes.2, simRes.1)
+  return (triplesI, simRes.snd, simRes.fst)
 
 private theorem pi_sumEquiv {ι κ : Type*} [Fintype ι] [Fintype κ]
     {α : Type*} [Finite α] (p : PMF α) (e : κ ⊕ Unit ≃ ι) :
@@ -1091,13 +1092,13 @@ private def realTripleAndComplEquiv {q m : ℕ} (I : Finset (Fin m)) (w₀ w₁ 
   toFun
     | (aVal, bVal, cI, aMacI, bMacI, cMacI) =>
       (⟨I.restrict aVal, I.restrict bVal, cI, aMacI, bMacI, cMacI⟩,
-       fun j => (w₀ j.1 - aVal j.1, w₁ j.1 - bVal j.1))
+       fun j => (w₀ j.val - aVal j.val, w₁ j.val - bVal j.val))
   invFun
     | (trI, msgsC) =>
       (fun j => if hj : j ∈ I then trI.aVal ⟨j, hj⟩ else
-          w₀ j - (msgsC ⟨j, Finset.mem_compl.mpr hj⟩).1,
+          w₀ j - (msgsC ⟨j, Finset.mem_compl.mpr hj⟩).fst,
        fun j => if hj : j ∈ I then trI.bVal ⟨j, hj⟩ else
-          w₁ j - (msgsC ⟨j, Finset.mem_compl.mpr hj⟩).2,
+          w₁ j - (msgsC ⟨j, Finset.mem_compl.mpr hj⟩).snd,
        trI.cVal, trI.aMac, trI.bMac, trI.cMac)
   left_inv
     | (aVal, bVal, cI, aMacI, bMacI, cMacI) => by
@@ -1132,8 +1133,8 @@ private theorem map_sampleAuthTriple_eq_sim {q m : ℕ} [NeZero q] [NeZero m]
     (w₀ w₁ : Fin m → ZMod q) :
     (ProbComp.eval (sampleAuthTriple q m alpha)).map (fun tr =>
       (tr.restrict I,
-       fun j : (Iᶜ : Finset (Fin m)) => (w₀ j.1 - tr.a.valShares j.1,
-         w₁ j.1 - tr.b.valShares j.1))) =
+       fun j : (Iᶜ : Finset (Fin m)) => (w₀ j.val - tr.a.valShares j.val,
+         w₁ j.val - tr.b.valShares j.val))) =
       (ProbComp.eval (sampleSimTriple q m I)).bind (fun trI =>
         (PMF.uniformOfFintype ((j : (Iᶜ : Finset (Fin m))) → ZMod q × ZMod q)).map
           (fun msgsC => (trI, msgsC))) := by
@@ -1154,7 +1155,7 @@ private theorem map_sampleAuthTriple_eq_sim {q m : ℕ} [NeZero q] [NeZero m]
             ((⟨I.restrict aVal, I.restrict bVal, I.restrict cVal,
                 I.restrict aMac, I.restrict bMac, I.restrict cMac⟩ : CorruptAuthTriple I q),
              fun j : (Iᶜ : Finset (Fin m)) =>
-               (w₀ j.1 - aVal j.1, w₁ j.1 - bVal j.1))) =
+               (w₀ j.val - aVal j.val, w₁ j.val - bVal j.val))) =
       ((PMF.uniformOfFintype (I → ZMod q)).bind fun cI =>
         (PMF.uniformOfFintype (I → ZMod q)).bind fun aMacI =>
         (PMF.uniformOfFintype (I → ZMod q)).bind fun bMacI =>
@@ -1163,23 +1164,23 @@ private theorem map_sampleAuthTriple_eq_sim {q m : ℕ} [NeZero q] [NeZero m]
             ((⟨I.restrict aVal, I.restrict bVal, cI, aMacI, bMacI, cMacI⟩ :
                 CorruptAuthTriple I q),
              fun j : (Iᶜ : Finset (Fin m)) =>
-               (w₀ j.1 - aVal j.1, w₁ j.1 - bVal j.1))) := by
+               (w₀ j.val - aVal j.val, w₁ j.val - bVal j.val))) := by
     have hcMac (cI aMacI bMacI : I → ZMod q) :
         ((ProbComp.eval
             (ProbComp.sampleAdditiveShares m (alpha * ((∑ i, aVal i) * ∑ i, bVal i)))).bind
             fun cMac => PMF.pure
               ((⟨I.restrict aVal, I.restrict bVal, cI, aMacI, bMacI, I.restrict cMac⟩ :
                   CorruptAuthTriple I q),
-               fun j : (Iᶜ : Finset (Fin m)) => (w₀ j.1 - aVal j.1, w₁ j.1 - bVal j.1))) =
+               fun j : (Iᶜ : Finset (Fin m)) => (w₀ j.val - aVal j.val, w₁ j.val - bVal j.val))) =
           (PMF.uniformOfFintype (I → ZMod q)).bind fun cMacI => PMF.pure
             ((⟨I.restrict aVal, I.restrict bVal, cI, aMacI, bMacI, cMacI⟩ :
                 CorruptAuthTriple I q),
-             fun j : (Iᶜ : Finset (Fin m)) => (w₀ j.1 - aVal j.1, w₁ j.1 - bVal j.1)) := by
+             fun j : (Iᶜ : Finset (Fin m)) => (w₀ j.val - aVal j.val, w₁ j.val - bVal j.val)) := by
       let f : (I → ZMod q) →
           CorruptAuthTriple I q × ((j : (Iᶜ : Finset (Fin m))) → ZMod q × ZMod q) :=
         fun cMacI =>
           ((⟨I.restrict aVal, I.restrict bVal, cI, aMacI, bMacI, cMacI⟩ : CorruptAuthTriple I q),
-           fun j : (Iᶜ : Finset (Fin m)) => (w₀ j.1 - aVal j.1, w₁ j.1 - bVal j.1))
+           fun j : (Iᶜ : Finset (Fin m)) => (w₀ j.val - aVal j.val, w₁ j.val - bVal j.val))
       change (ProbComp.eval (ProbComp.sampleAdditiveShares m
           (alpha * ((∑ i, aVal i) * ∑ i, bVal i)))).map (f ∘ I.restrict) =
         (PMF.uniformOfFintype (I → ZMod q)).map f
@@ -1193,14 +1194,14 @@ private theorem map_sampleAuthTriple_eq_sim {q m : ℕ} [NeZero q] [NeZero m]
               ((⟨I.restrict aVal, I.restrict bVal, cI, aMacI, I.restrict bMac, I.restrict cMac⟩ :
                   CorruptAuthTriple I q),
                fun j : (Iᶜ : Finset (Fin m)) =>
-                 (w₀ j.1 - aVal j.1, w₁ j.1 - bVal j.1))) =
+                 (w₀ j.val - aVal j.val, w₁ j.val - bVal j.val))) =
         ((PMF.uniformOfFintype (I → ZMod q)).bind fun bMacI =>
           (PMF.uniformOfFintype (I → ZMod q)).bind fun cMacI =>
             PMF.pure
               ((⟨I.restrict aVal, I.restrict bVal, cI, aMacI, bMacI, cMacI⟩ :
                   CorruptAuthTriple I q),
                fun j : (Iᶜ : Finset (Fin m)) =>
-                 (w₀ j.1 - aVal j.1, w₁ j.1 - bVal j.1))) := by
+                 (w₀ j.val - aVal j.val, w₁ j.val - bVal j.val))) := by
       simp_rw [hcMac]
       rw [← hMac (alpha * ∑ i, bVal i), PMF.bind_map]
       rfl
@@ -1214,7 +1215,7 @@ private theorem map_sampleAuthTriple_eq_sim {q m : ℕ} [NeZero q] [NeZero m]
               ((⟨I.restrict aVal, I.restrict bVal, cI, I.restrict aMac, I.restrict bMac,
                   I.restrict cMac⟩ : CorruptAuthTriple I q),
                fun j : (Iᶜ : Finset (Fin m)) =>
-                 (w₀ j.1 - aVal j.1, w₁ j.1 - bVal j.1))) =
+                 (w₀ j.val - aVal j.val, w₁ j.val - bVal j.val))) =
         ((PMF.uniformOfFintype (I → ZMod q)).bind fun aMacI =>
           (PMF.uniformOfFintype (I → ZMod q)).bind fun bMacI =>
           (PMF.uniformOfFintype (I → ZMod q)).bind fun cMacI =>
@@ -1222,7 +1223,7 @@ private theorem map_sampleAuthTriple_eq_sim {q m : ℕ} [NeZero q] [NeZero m]
               ((⟨I.restrict aVal, I.restrict bVal, cI, aMacI, bMacI, cMacI⟩ :
                   CorruptAuthTriple I q),
                fun j : (Iᶜ : Finset (Fin m)) =>
-                 (w₀ j.1 - aVal j.1, w₁ j.1 - bVal j.1))) := by
+                 (w₀ j.val - aVal j.val, w₁ j.val - bVal j.val))) := by
       simp_rw [hbMac]
       rw [← hMac (alpha * ∑ i, aVal i), PMF.bind_map]
       rfl
@@ -1243,19 +1244,19 @@ private def progMulGateNoMulEquiv {q inCount size : ℕ}
     (line : Line (arithSignature (ZMod q)) inCount size)
     (hne : line.op ≠ .mul) :
     ProgramMulGate p ≃ ProgramMulGate (p.gate line) where
-  toFun g := ⟨g.1.castSucc, by simpa [Program.lines_gate_castSucc] using g.2⟩
+  toFun g := ⟨g.val.castSucc, by simpa [Program.lines_gate_castSucc] using g.property⟩
   invFun g :=
-    if hlt : g.1.1 < size then
-      ⟨⟨g.1.1, hlt⟩, by
-        have hg := g.2
-        rw [show g.1 = (⟨g.1.1, hlt⟩ : Fin size).castSucc from rfl,
+    if hlt : g.val.val < size then
+      ⟨⟨g.val.val, hlt⟩, by
+        have hg := g.property
+        rw [show g.val = (⟨g.val.val, hlt⟩ : Fin size).castSucc from rfl,
           Program.lines_gate_castSucc, Line.mapWires_op] at hg
         exact hg⟩
     else
-      have hlast : g.1 = Fin.last size := by
+      have hlast : g.val = Fin.last size := by
         ext; simp only [Fin.val_last]; omega
-      absurd (by simpa [Program.lines_gate_last, hlast] using g.2) hne
-  left_inv g := by simp [g.1.isLt]
+      absurd (by simpa [Program.lines_gate_last, hlast] using g.property) hne
+  left_inv g := by simp [g.val.isLt]
   right_inv g := by
     rcases g with ⟨⟨k, hk⟩, h⟩
     by_cases hlt : k < size
@@ -1270,18 +1271,18 @@ private def progMulGateMulEquiv {q inCount size : ℕ}
     (hmul : line.op = .mul) :
     ProgramMulGate p ⊕ Unit ≃ ProgramMulGate (p.gate line) where
   toFun
-    | .inl g => ⟨g.1.castSucc, by simpa [Program.lines_gate_castSucc] using g.2⟩
+    | .inl g => ⟨g.val.castSucc, by simpa [Program.lines_gate_castSucc] using g.property⟩
     | .inr () => ⟨Fin.last size, by simpa [Program.lines_gate_last] using hmul⟩
   invFun g :=
-    if hlt : g.1.1 < size then
-      .inl ⟨⟨g.1.1, hlt⟩, by
-        have hg := g.2
-        rw [show g.1 = (⟨g.1.1, hlt⟩ : Fin size).castSucc from rfl,
+    if hlt : g.val.val < size then
+      .inl ⟨⟨g.val.val, hlt⟩, by
+        have hg := g.property
+        rw [show g.val = (⟨g.val.val, hlt⟩ : Fin size).castSucc from rfl,
           Program.lines_gate_castSucc, Line.mapWires_op] at hg
         exact hg⟩
     else .inr ()
   left_inv
-    | .inl g => by simp [g.1.isLt]
+    | .inl g => by simp [g.val.isLt]
     | .inr () => by simp
   right_inv g := by
     rcases g with ⟨⟨k, hk⟩, h⟩
@@ -1317,20 +1318,20 @@ private theorem mulLine_wire_eq {q inCount size : ℕ}
 private theorem mulLeftWire_castSucc {q inCount size : ℕ}
     (p : Program (arithSignature (ZMod q)) inCount size)
     (line : Line (arithSignature (ZMod q)) inCount size)
-    (g : ProgramMulGate p) (hk' : ((p.gate line).lines g.1.castSucc).op = .mul) :
-    mulLeftWire (⟨g.1.castSucc, hk'⟩ : ProgramMulGate (p.gate line)) =
+    (g : ProgramMulGate p) (hk' : ((p.gate line).lines g.val.castSucc).op = .mul) :
+    mulLeftWire (⟨g.val.castSucc, hk'⟩ : ProgramMulGate (p.gate line)) =
       (mulLeftWire g).castSucc :=
-  mulLine_wire_eq _ _ (Program.lines_gate_castSucc p line g.1) hk'
-    (by simpa [Line.mapWires_op] using g.2) 0
+  mulLine_wire_eq _ _ (Program.lines_gate_castSucc p line g.val) hk'
+    (by simpa [Line.mapWires_op] using g.property) 0
 
 private theorem mulRightWire_castSucc {q inCount size : ℕ}
     (p : Program (arithSignature (ZMod q)) inCount size)
     (line : Line (arithSignature (ZMod q)) inCount size)
-    (g : ProgramMulGate p) (hk' : ((p.gate line).lines g.1.castSucc).op = .mul) :
-    mulRightWire (⟨g.1.castSucc, hk'⟩ : ProgramMulGate (p.gate line)) =
+    (g : ProgramMulGate p) (hk' : ((p.gate line).lines g.val.castSucc).op = .mul) :
+    mulRightWire (⟨g.val.castSucc, hk'⟩ : ProgramMulGate (p.gate line)) =
       (mulRightWire g).castSucc :=
-  mulLine_wire_eq _ _ (Program.lines_gate_castSucc p line g.1) hk'
-    (by simpa [Line.mapWires_op] using g.2) 1
+  mulLine_wire_eq _ _ (Program.lines_gate_castSucc p line g.val) hk'
+    (by simpa [Line.mapWires_op] using g.property) 1
 
 private theorem mulLeftWire_last {q inCount size : ℕ}
     (p : Program (arithSignature (ZMod q)) inCount size)
@@ -1359,7 +1360,7 @@ private theorem eval_realProgramState_eq_sim {q m inCount : ℕ} [NeZero q] [NeZ
   | 0, .empty => by
     have hempty : IsEmpty (ProgramMulGate (Program.empty :
         Program (arithSignature (ZMod q)) inCount 0)) :=
-      ⟨fun g => g.1.elim0⟩
+      ⟨fun g => g.val.elim0⟩
     simp only [sampleProgramTriples, simProgramState, ProbComp.eval_bind,
       ProbComp.eval_sampleEach, ProbComp.eval_pure]
     have hpi {α' : Type} [Finite α'] (d : PMF α') :
@@ -1391,18 +1392,18 @@ private theorem eval_realProgramState_eq_sim {q m inCount : ℕ} [NeZero q] [NeZ
             (ProgramMulGate (p.gate line) → Fin m → ZMod q × ZMod q) ×
             (Fin (size + 1) → CorruptAuthShare I q) :=
         let args : Fin 2 → CorruptAuthShare I q := fun s =>
-          Wire.elim corruptIn st.2.2 (line.wires (Fin.cast (by rw [hmul]) s))
+          Wire.elim corruptIn st.snd.snd (line.wires (Fin.cast (by rw [hmul]) s))
         let msgsLast : Fin m → ZMod q × ZMod q := fun j =>
           if hj : j ∈ I then
-            ((args 0).valShares ⟨j, hj⟩ - last.1.aVal ⟨j, hj⟩,
-             (args 1).valShares ⟨j, hj⟩ - last.1.bVal ⟨j, hj⟩)
-          else last.2 ⟨j, Finset.mem_compl.mpr hj⟩
+            ((args 0).valShares ⟨j, hj⟩ - last.fst.aVal ⟨j, hj⟩,
+             (args 1).valShares ⟨j, hj⟩ - last.fst.bVal ⟨j, hj⟩)
+          else last.snd ⟨j, Finset.mem_compl.mpr hj⟩
         let openSum := ∑ j : Fin m, msgsLast j
-        let gateLast := CorruptAuthShare.mulOnline last.1.aShare last.1.bShare last.1.cShare
-          openSum.1 openSum.2
-        (fun g => Sum.elim st.1 (fun _ => last.1) (e.symm g),
-         fun g => Sum.elim st.2.1 (fun _ => msgsLast) (e.symm g),
-         Fin.lastCases gateLast st.2.2)
+        let gateLast := CorruptAuthShare.mulOnline last.fst.aShare last.fst.bShare last.fst.cShare
+          openSum.fst openSum.snd
+        (fun g => Sum.elim st.fst (fun _ => last.fst) (e.symm g),
+         fun g => Sum.elim st.snd.fst (fun _ => msgsLast) (e.symm g),
+         Fin.lastCases gateLast st.snd.snd)
       have hreal :
           (ProbComp.eval (sampleProgramTriples q m (p.gate line) alpha)).map
               (realProgramState (p.gate line) I inputs) =
@@ -1432,10 +1433,10 @@ private theorem eval_realProgramState_eq_sim {q m inCount : ℕ} [NeZero q] [NeZ
           fun g => Sum.elim triples_p (fun _ => tr_last) (e.symm g)
         have hsub :
             (fun g : ProgramMulGate p =>
-              triples' ⟨g.1.castSucc, by simpa [Program.lines_gate_castSucc] using g.2⟩) =
+              triples' ⟨g.val.castSucc, by simpa [Program.lines_gate_castSucc] using g.property⟩) =
                 triples_p := by
           funext g
-          have heq : (⟨g.1.castSucc, by simpa [Program.lines_gate_castSucc] using g.2⟩ :
+          have heq : (⟨g.val.castSucc, by simpa [Program.lines_gate_castSucc] using g.property⟩ :
               ProgramMulGate (p.gate line)) = e (.inl g) := rfl
           simp only [triples', heq, e.symm_apply_apply, Sum.elim_inl]
         have hlast :
@@ -1524,7 +1525,8 @@ private theorem eval_realProgramState_eq_sim {q m inCount : ℕ} [NeZero q] [NeZ
               evalAuthProgramWith]
             change CorruptAuthShare.ofAuthShare I (evalAuthGate line.op
               (fun s => Wire.elim inputs (evalAuthProgramWith p inputs
-                (fun g => triples' ⟨g.1.castSucc, by simpa [Program.lines_gate_castSucc] using g.2⟩)
+                (fun g => triples' ⟨g.val.castSucc,
+                  by simpa [Program.lines_gate_castSucc] using g.property⟩)
                 (fun _ => (0, 0))) (line.wires s))
               (fun hk => triples' ⟨Fin.last size, by simpa [Program.lines_gate_last] using hk⟩)
               (fun _ => (0, 0))) = _
@@ -1566,7 +1568,8 @@ private theorem eval_realProgramState_eq_sim {q m inCount : ℕ} [NeZero q] [NeZ
       have htsub :
           (fun g : ProgramMulGate p =>
             (fun g' => Sum.elim triplesI_p (fun _ => trI_last) (e.symm g'))
-              ⟨g.1.castSucc, by simpa [Program.lines_gate_castSucc] using g.2⟩) = triplesI_p := by
+              ⟨g.val.castSucc,
+                by simpa [Program.lines_gate_castSucc] using g.property⟩) = triplesI_p := by
         ext g
         · change (Sum.elim triplesI_p (fun _ => trI_last) (e.symm (e (.inl g)))).aVal _ = _
           rw [e.symm_apply_apply]; rfl
@@ -1583,11 +1586,12 @@ private theorem eval_realProgramState_eq_sim {q m inCount : ℕ} [NeZero q] [NeZ
       have hmsub :
           (fun g : ProgramMulGate p =>
             (fun g' => Sum.elim msgsC_p (fun _ => compl_last) (e.symm g'))
-              ⟨g.1.castSucc, by simpa [Program.lines_gate_castSucc] using g.2⟩) = msgsC_p := by
+              ⟨g.val.castSucc,
+                by simpa [Program.lines_gate_castSucc] using g.property⟩) = msgsC_p := by
         ext g j
-        · change (Sum.elim msgsC_p (fun _ => compl_last) (e.symm (e (.inl g))) j).1 = _
+        · change (Sum.elim msgsC_p (fun _ => compl_last) (e.symm (e (.inl g))) j).fst = _
           rw [e.symm_apply_apply]; rfl
-        · change (Sum.elim msgsC_p (fun _ => compl_last) (e.symm (e (.inl g))) j).2 = _
+        · change (Sum.elim msgsC_p (fun _ => compl_last) (e.symm (e (.inl g))) j).snd = _
           rw [e.symm_apply_apply]; rfl
       have htlast :
           (fun hk => (fun g' => Sum.elim triplesI_p (fun _ => trI_last) (e.symm g'))
@@ -1630,10 +1634,11 @@ private theorem eval_realProgramState_eq_sim {q m inCount : ℕ} [NeZero q] [NeZ
           | ⟨.const c, _⟩ => CorruptAuthShare.constShare I c
           | ⟨.add, wires⟩ =>
             CorruptAuthShare.add
-              (Wire.elim corruptIn st.2.2 (wires 0))
-              (Wire.elim corruptIn st.2.2 (wires 1))
+              (Wire.elim corruptIn st.snd.snd (wires 0))
+              (Wire.elim corruptIn st.snd.snd (wires 1))
           | ⟨.mul, _⟩ => default
-        (fun g => st.1 (e.symm g), fun g => st.2.1 (e.symm g), Fin.lastCases gateLast st.2.2)
+        (fun g => st.fst (e.symm g), fun g => st.snd.fst (e.symm g),
+          Fin.lastCases gateLast st.snd.snd)
       have hreal :
           (ProbComp.eval (sampleProgramTriples q m (p.gate line) alpha)).map
               (realProgramState (p.gate line) I inputs) =
@@ -1644,7 +1649,7 @@ private theorem eval_realProgramState_eq_sim {q m inCount : ℕ} [NeZero q] [NeZ
         refine congrArg (PMF.map · (PMF.pi fun _ : ProgramMulGate (p.gate line) =>
           ProbComp.eval (sampleAuthTriple q m alpha))) (funext fun triples => ?_)
         have hsub : (fun g : ProgramMulGate p =>
-            triples ⟨g.1.castSucc, by simpa [Program.lines_gate_castSucc] using g.2⟩) =
+            triples ⟨g.val.castSucc, by simpa [Program.lines_gate_castSucc] using g.property⟩) =
             fun g => triples (e g) := rfl
         refine Prod.ext (funext fun g => ?_) (Prod.ext (funext fun g => ?_) (funext fun k => ?_))
         · simp [realProgramState, stepNoMul]
@@ -1705,10 +1710,10 @@ private theorem eval_realProgramState_eq_sim {q m inCount : ℕ} [NeZero q] [NeZ
         congr 1
         simp only [evalSimProgram, stepNoMul]
         have htsub : (fun g : ProgramMulGate p =>
-            triplesI ⟨g.1.castSucc, by simpa [Program.lines_gate_castSucc] using g.2⟩) =
+            triplesI ⟨g.val.castSucc, by simpa [Program.lines_gate_castSucc] using g.property⟩) =
             fun g => triplesI (e g) := rfl
         have hmsub : (fun g : ProgramMulGate p =>
-            msgsC ⟨g.1.castSucc, by simpa [Program.lines_gate_castSucc] using g.2⟩) =
+            msgsC ⟨g.val.castSucc, by simpa [Program.lines_gate_castSucc] using g.property⟩) =
             fun g => msgsC (e g) := rfl
         rw [htsub, hmsub]
         refine Prod.ext (funext fun g => by simp)
@@ -1752,9 +1757,9 @@ theorem eval_spdzOnlineReal_eq_sim {q m inCount outCount : ℕ} [NeZero q] [NeZe
   let projectView (st : (ProgramMulGate C.program → CorruptAuthTriple I q) ×
         (ProgramMulGate C.program → Fin m → ZMod q × ZMod q) ×
         (Fin C.size → CorruptAuthShare I q)) : AuthCircuitOnlineView C I q m :=
-    { corruptTriples := st.1
-      mulMsgs := st.2.1
-      corruptOutputs := fun j => Wire.elim corruptIn st.2.2 (C.outputs j)
+    { corruptTriples := st.fst
+      mulMsgs := st.snd.fst
+      corruptOutputs := fun j => Wire.elim corruptIn st.snd.snd (C.outputs j)
       publicOutputs := publicOut }
   have hreal :
       ProbComp.eval (spdzOnlineReal C I alpha inputs) =
@@ -1767,14 +1772,14 @@ theorem eval_spdzOnlineReal_eq_sim {q m inCount outCount : ℕ} [NeZero q] [NeZe
       intro g
       simp only [sampleProgramTriples, ProbComp.eval_sampleEach, PMF.mem_support_pi_iff] at htriples
       exact mem_support_sampleAuthTriple_valid alpha (htriples g)
-    have hsec := evalAuthCircuit_secret C inputs triples (fun g => (htr g).2.2.2)
+    have hsec := evalAuthCircuit_secret C inputs triples (fun g => (htr g).right.right.right)
     refine AuthCircuitOnlineView.ext rfl rfl ?_ ?_
     · funext j
       dsimp only [projectView, realProgramState, evalAuthCircuit, evalAuthCircuitWith,
         Function.comp_apply]
       cases C.outputs j <;> rfl
     · funext j
-      exact hsec.2.2.1 j
+      exact hsec.right.right.left j
   have hsim :
       ProbComp.eval (spdzOnlineSim C I corruptIn publicOut) =
         (ProbComp.eval (simProgramState C.program I corruptIn)).map projectView := by
@@ -1793,14 +1798,14 @@ private theorem eval_sumCompl_uniform {q m : ℕ} [NeZero q] [NeZero m] :
   let E : Finset ((∅ : Finset (Fin m))ᶜ : Finset (Fin m)) := Finset.univ.erase j₀
   let idxEquiv : Fin m ≃ ((∅ : Finset (Fin m))ᶜ : Finset (Fin m)) :=
     { toFun := fun j => ⟨j, Finset.mem_compl.mpr (Finset.notMem_empty j)⟩
-      invFun := fun i => i.1
+      invFun := fun i => i.val
       left_inv := fun _ => rfl
       right_inv := fun ⟨_, _⟩ => rfl }
   let splitEquiv :
       ((((∅ : Finset (Fin m))ᶜ : Finset (Fin m)) → ZMod q × ZMod q)) ≃
       (ZMod q × ZMod q) × (E → ZMod q × ZMod q) :=
     { toFun := fun f =>
-        (∑ j : Fin m, f (idxEquiv j), fun k => f k.1)
+        (∑ j : Fin m, f (idxEquiv j), fun k => f k.val)
       invFun := fun (s, rest) k =>
         if hk : k = j₀ then
           s - ∑ i : E, rest i
@@ -1815,7 +1820,7 @@ private theorem eval_sumCompl_uniform {q m : ℕ} [NeZero q] [NeZero m] :
                 ∑ i : ((∅ : Finset (Fin m))ᶜ : Finset (Fin m)), f i :=
               Fintype.sum_equiv idxEquiv _ f (fun _ => rfl)
             rw [hsum, ← Finset.add_sum_erase _ f (Finset.mem_univ j₀), ← Finset.sum_attach E]
-            exact add_sub_cancel_right (f j₀).1 _
+            exact add_sub_cancel_right (f j₀).fst _
           · simp [hk]
         · by_cases hk : k = j₀
           · subst hk
@@ -1824,10 +1829,10 @@ private theorem eval_sumCompl_uniform {q m : ℕ} [NeZero q] [NeZero m] :
                 ∑ i : ((∅ : Finset (Fin m))ᶜ : Finset (Fin m)), f i :=
               Fintype.sum_equiv idxEquiv _ f (fun _ => rfl)
             rw [hsum, ← Finset.add_sum_erase _ f (Finset.mem_univ j₀), ← Finset.sum_attach E]
-            exact add_sub_cancel_right (f j₀).2 _
+            exact add_sub_cancel_right (f j₀).snd _
           · simp [hk]
       right_inv := fun (s, rest) => by
-        refine Prod.ext ?_ (by ext ⟨k, hk⟩ <;> simp [(Finset.mem_erase.mp hk).1])
+        refine Prod.ext ?_ (by ext ⟨k, hk⟩ <;> simp [(Finset.mem_erase.mp hk).left])
         dsimp only
         have hsum :
             (∑ j : Fin m,
@@ -1846,7 +1851,7 @@ private theorem eval_sumCompl_uniform {q m : ℕ} [NeZero q] [NeZero m] :
               ∑ i : E, rest i := by
           rw [← Finset.sum_attach E]
           refine Finset.sum_congr rfl fun ⟨i, hi⟩ _ => ?_
-          have hne : i ≠ j₀ := (Finset.mem_erase.mp hi).1
+          have hne : i ≠ j₀ := (Finset.mem_erase.mp hi).left
           simp [hne]
         rw [hrest, sub_add_cancel] }
   change (PMF.uniformOfFintype _).map (Prod.fst ∘ splitEquiv) = _
@@ -1895,11 +1900,11 @@ theorem eval_openedMasks_eq_uniform {q m inCount outCount : ℕ} [NeZero q] [NeZ
         (msgsCompl : ProgramMulGate p →
           ((∅ : Finset (Fin m))ᶜ : Finset (Fin m)) → ZMod q × ZMod q)
         (g : ProgramMulGate p) (j : Fin m),
-        (evalSimProgram p corruptIn triplesI msgsCompl).2 g j =
+        (evalSimProgram p corruptIn triplesI msgsCompl).snd g j =
           msgsCompl g ⟨j, Finset.mem_compl.mpr (Finset.notMem_empty j)⟩ := by
       intro size p
       induction p with
-      | empty => intro _ _ _ g; exact g.1.elim0
+      | empty => intro _ _ _ g; exact g.val.elim0
       | @gate size' p line ih =>
         intro corruptIn triplesI msgsCompl g j
         rcases g with ⟨k, hk⟩
@@ -1914,8 +1919,10 @@ theorem eval_openedMasks_eq_uniform {q m inCount outCount : ℕ} [NeZero q] [NeZ
         | cast j' =>
           simp only [Program.lines_gate_castSucc, Line.mapWires_op] at hk
           have ih' := ih corruptIn
-            (fun g => triplesI ⟨g.1.castSucc, by simpa [Program.lines_gate_castSucc] using g.2⟩)
-            (fun g => msgsCompl ⟨g.1.castSucc, by simpa [Program.lines_gate_castSucc] using g.2⟩)
+            (fun g => triplesI ⟨g.val.castSucc,
+              by simpa [Program.lines_gate_castSucc] using g.property⟩)
+            (fun g => msgsCompl ⟨g.val.castSucc,
+              by simpa [Program.lines_gate_castSucc] using g.property⟩)
             ⟨j', hk⟩ j
           simpa only [evalSimProgram, Fin.lastCases_castSucc] using ih'
     simp only [spdzOnlineSim, ProbComp.eval_bind, ProbComp.eval_sampleEach, ProbComp.eval_pure,
@@ -1925,7 +1932,7 @@ theorem eval_openedMasks_eq_uniform {q m inCount outCount : ℕ} [NeZero q] [NeZ
         (msgsCompl : ProgramMulGate C.program →
           ((∅ : Finset (Fin m))ᶜ : Finset (Fin m)) → ZMod q × ZMod q),
         (fun g => ∑ j : Fin m, (evalSimProgram C.program
-            (fun i => CorruptAuthShare.ofAuthShare ∅ (inputs i)) triplesI msgsCompl).2 g j) =
+            (fun i => CorruptAuthShare.ofAuthShare ∅ (inputs i)) triplesI msgsCompl).snd g j) =
           fun g => ∑ j : Fin m,
             msgsCompl g ⟨j, Finset.mem_compl.mpr (Finset.notMem_empty j)⟩ := by
       intro triplesI msgsCompl

@@ -72,7 +72,7 @@ example : k21.modulus = 21 ∧ k21.z = 20 := ⟨rfl, rfl⟩
 
 /-- The `KeyDesc` record keeps the former left-grouped triple encoding `((p, q), z)`. -/
 example (k : KeyDesc) :
-    encKeyDesc k = encPair (encPair encNat encNat) encNat ((k.p, k.q), k.z) := rfl
+    encKeyDesc k = encProd (encProd encNat encNat) encNat ((k.p, k.q), k.z) := rfl
 example : ciphertext 21 20 false 5 = 4 ∧ ciphertext 21 20 true 5 = 17 := by decide
 example : decryptNat 3 7 4 = false ∧ decryptNat 3 7 17 = true := by decide
 
@@ -81,32 +81,32 @@ noncomputable def constKeyGen : ℕ → ProbComp KeyDesc := fun _ => pure k21
 theorem isPPTOn_constKeyGen : IsPPTOn encUnary encKeyDesc constKeyGen :=
   (ComputableInPolyTime.const k21).isPPTOn
 
-example : IsPPTOn encUnary (encPair encBits encBits) (keyGen constKeyGen) :=
+example : IsPPTOn encUnary (encProd encBits encBits) (keyGen constKeyGen) :=
   isPPTOn_keyGen isPPTOn_constKeyGen
 
 theorem mem_support_keyGen_k21 (n : ℕ) :
-    (encPair encNat encNat (21, 20), encPair encNat encNat (3, 7)) ∈
+    (encProd encNat encNat (21, 20), encProd encNat encNat (3, 7)) ∈
       (ProbComp.eval (keyGen constKeyGen n)).support := by
   simp only [keyGen, constKeyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
     PMF.support_pure, Set.mem_singleton_iff]
   rfl
 
 example (n : ℕ) (m : Bool) {ct : List Bool}
-    (hct : ct ∈ (ProbComp.eval (encrypt n (encPair encNat encNat (21, 20)) m)).support) :
-    decrypt (encPair encNat encNat (3, 7)) ct = m :=
+    (hct : ct ∈ (ProbComp.eval (encrypt n (encProd encNat encNat (21, 20)) m)).support) :
+    decrypt (encProd encNat encNat (3, 7)) ct = m :=
   decrypt_encrypt (gen := constKeyGen) (mem_support_keyGen_k21 n) m hct
 
 example (n : ℕ) {ct₁ ct₂ : List Bool}
-    (hct₁ : ct₁ ∈ (ProbComp.eval (encrypt n (encPair encNat encNat (21, 20)) true)).support)
-    (hct₂ : ct₂ ∈ (ProbComp.eval (encrypt n (encPair encNat encNat (21, 20)) true)).support) :
-    decrypt (encPair encNat encNat (3, 7))
-      (mulCiphertexts (encPair encNat encNat (21, 20)) ct₁ ct₂) = false :=
+    (hct₁ : ct₁ ∈ (ProbComp.eval (encrypt n (encProd encNat encNat (21, 20)) true)).support)
+    (hct₂ : ct₂ ∈ (ProbComp.eval (encrypt n (encProd encNat encNat (21, 20)) true)).support) :
+    decrypt (encProd encNat encNat (3, 7))
+      (mulCiphertexts (encProd encNat encNat (21, 20)) ct₁ ct₂) = false :=
   decrypt_mulCiphertexts (gen := constKeyGen) (mem_support_keyGen_k21 n) hct₁ hct₂
 
 example (n : ℕ) {cts : List (List Bool)}
     (hcts : cts ∈ (ProbComp.eval
-      (encryptBits n (encPair encNat encNat (21, 20)) [true, false, true, true])).support) :
-    decryptBits (encPair encNat encNat (3, 7)) cts = [true, false, true, true] :=
+      (encryptBits n (encProd encNat encNat (21, 20)) [true, false, true, true])).support) :
+    decryptBits (encProd encNat encNat (3, 7)) cts = [true, false, true, true] :=
   decryptBits_encryptBits (gen := constKeyGen) (mem_support_keyGen_k21 n)
     [true, false, true, true] hcts
 
@@ -114,15 +114,15 @@ example (n : ℕ) {cts : List (List Bool)}
 bit pairs and under unequal-length `List.zipWith` truncation on `k21`. -/
 example (n : ℕ) {cts₁ cts₂ cts₃ : List (List Bool)}
     (hcts₁ : cts₁ ∈ (ProbComp.eval
-      (encryptBits n (encPair encNat encNat (21, 20)) [true, false, true, false])).support)
+      (encryptBits n (encProd encNat encNat (21, 20)) [true, false, true, false])).support)
     (hcts₂ : cts₂ ∈ (ProbComp.eval
-      (encryptBits n (encPair encNat encNat (21, 20)) [true, true, false, false])).support)
+      (encryptBits n (encProd encNat encNat (21, 20)) [true, true, false, false])).support)
     (hcts₃ : cts₃ ∈ (ProbComp.eval
-      (encryptBits n (encPair encNat encNat (21, 20)) [true, true])).support) :
-    decryptBits (encPair encNat encNat (3, 7))
-      (xorCiphertexts (encPair encNat encNat (21, 20)) cts₁ cts₂) = [false, true, true, false] ∧
-    decryptBits (encPair encNat encNat (3, 7))
-      (xorCiphertexts (encPair encNat encNat (21, 20)) cts₁ cts₃) = [false, true] :=
+      (encryptBits n (encProd encNat encNat (21, 20)) [true, true])).support) :
+    decryptBits (encProd encNat encNat (3, 7))
+      (xorCiphertexts (encProd encNat encNat (21, 20)) cts₁ cts₂) = [false, true, true, false] ∧
+    decryptBits (encProd encNat encNat (3, 7))
+      (xorCiphertexts (encProd encNat encNat (21, 20)) cts₁ cts₃) = [false, true] :=
   ⟨decryptBits_xorCiphertexts (gen := constKeyGen) (mem_support_keyGen_k21 n) hcts₁ hcts₂,
    decryptBits_xorCiphertexts (gen := constKeyGen) (mem_support_keyGen_k21 n) hcts₁ hcts₃⟩
 
@@ -131,7 +131,7 @@ example (b₁ b₂ : Bool) :
     (do
       let ct₁ ← idealEncrypt k21.modulus k21.zUnit b₁
       let ct₂ ← idealEncrypt k21.modulus k21.zUnit b₂
-      pure (mulCiphertexts (encPair encNat encNat (21, 20)) ct₁ ct₂)) =
+      pure (mulCiphertexts (encProd encNat encNat (21, 20)) ct₁ ct₂)) =
       idealEncrypt k21.modulus k21.zUnit (b₁ ^^ b₂) := by
   have hpk : (21, 20) = (k21.modulus, k21.zUnit.val.val) := Prod.ext rfl k21.val_zUnit.symm
   rw [hpk]
@@ -140,7 +140,7 @@ example (b₁ b₂ : Bool) :
 example (m : Bool) :
     (do
       let ct ← idealEncrypt k21.modulus k21.zUnit false
-      pure (mulCiphertexts (encPair encNat encNat (21, 20))
+      pure (mulCiphertexts (encProd encNat encNat (21, 20))
         (encNat ((if m then k21.zUnit else 1) * (1 : (ZMod k21.modulus)ˣ) ^ 2).val.val) ct)) =
       idealEncrypt k21.modulus k21.zUnit m := by
   have hpk : (21, 20) = (k21.modulus, k21.zUnit.val.val) := Prod.ext rfl k21.val_zUnit.symm
@@ -150,10 +150,10 @@ example (m : Bool) :
 /-! ### Blum-modulus key generation on the constant modulus `21` -/
 
 /-- `ModulusDesc` is encoded as the binary pair `(p, q)`. -/
-example (d : ModulusDesc) : encModulusDesc d = encPair encNat encNat (d.p, d.q) := rfl
+example (d : ModulusDesc) : encModulusDesc d = encProd encNat encNat (d.p, d.q) := rfl
 
 /-- The Blum public key at `N = 21` is the `k21` public key `⟨21, 20⟩`. -/
-example : blumPublicKey 21 = encPair encNat encNat (k21.modulus, k21.z) := rfl
+example : blumPublicKey 21 = encProd encNat encNat (k21.modulus, k21.z) := rfl
 
 noncomputable def constBlumGen : ℕ → ProbComp ModulusDesc := fun _ => pure d21
 
@@ -163,7 +163,7 @@ theorem isBlum_constBlumGen (n : ℕ) :
   simp only [constBlumGen, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
   exact hd ▸ isBlumModulus_3_7
 
-example : IsPPTOn encUnary (encPair encBits encBits) (blumKeyGen constBlumGen) :=
+example : IsPPTOn encUnary (encProd encBits encBits) (blumKeyGen constBlumGen) :=
   isPPTOn_blumKeyGen (ComputableInPolyTime.const d21).isPPTOn
 
 example (n : ℕ) {keys : List Bool × List Bool}
@@ -184,17 +184,17 @@ example : ∀ m : Bool, decryptNat 3 7 (ciphertext 21 2 m 5) = m := by decide
 
 theorem advantage_badZ2_eq_one (n : ℕ) :
     Game.advantage
-      (Encryption.publicKeyGame (PMF.pure (encPair encNat encNat (21, 2)))
+      (Encryption.publicKeyGame (PMF.pure (encProd encNat encNat (21, 2)))
         encrypt jacobiAttackAdversary false n)
-      (Encryption.publicKeyGame (PMF.pure (encPair encNat encNat (21, 2)))
+      (Encryption.publicKeyGame (PMF.pure (encProd encNat encNat (21, 2)))
         encrypt jacobiAttackAdversary true n) = 1 :=
   advantage_jacobiAttackAdversary_eq_one d21 badZ2 badZ2_mem_jacobiNegSet n
 
 example : ¬ Negligible fun n =>
     Game.advantage
-      (Encryption.publicKeyGame (PMF.pure (encPair encNat encNat (21, 2)))
+      (Encryption.publicKeyGame (PMF.pure (encProd encNat encNat (21, 2)))
         encrypt jacobiAttackAdversary false n)
-      (Encryption.publicKeyGame (PMF.pure (encPair encNat encNat (21, 2)))
+      (Encryption.publicKeyGame (PMF.pure (encProd encNat encNat (21, 2)))
         encrypt jacobiAttackAdversary true n) := by
   simpa only [advantage_badZ2_eq_one] using not_negligible_const (one_ne_zero : (1 : ℝ≥0) ≠ 0)
 

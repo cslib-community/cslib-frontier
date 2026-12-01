@@ -464,7 +464,7 @@ private theorem length_addResidues_le (q : ℕ) (a b : List ℕ) :
 coin word. -/
 theorem length_encDetWord_le (P : Params) (pk m coins : List Bool) :
     (encDetWord P pk m coins).length ≤ ctLength P := by
-  simp only [encDetWord, encCiphertextResidues, encPair_apply, List.length_append, length_frame,
+  simp only [encDetWord, encCiphertextResidues, encPair_apply, List.length_append, length_delimit,
     encryptResidues, ctLength]
   have hcomp {d : ℕ} {xs : List ℕ} (hxs : xs.length ≤ P.n) :
       (encList encNat (compressResidues P.q d xs)).length ≤ P.n * (2 * d + 1) :=

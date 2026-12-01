@@ -413,9 +413,9 @@ theorem value_bestReply (n : ℕ) (h : History) (m : List Bool) :
 open Turing.MultiTapeTM in
 /-- The input of a computation of a reply, encoded by its fields: the instance (or advice word),
 the history, and the message, in this order, with no tag bits: the bit list is
-`frame (enc a) ++ frame (encHistory h) ++ m`, where `frame` is the framing of the first component
-of `encPair` and the trailing message `m` is not framed. The history is encoded as the list of its
-pairs of message and reply. -/
+`delimit (enc a) ++ delimit (encHistory h) ++ m`, where `delimit` is the framing of the first
+component of `encPair` and the trailing message `m` is not framed. The history is encoded as the
+list of its pairs of message and reply. -/
 abbrev encReplyInput {α : Type} (enc : α ↪ List Bool) : α × (History × List Bool) ↪ List Bool :=
   encPair enc (encPair (encList (encPair encBits encBits)) encBits)
 

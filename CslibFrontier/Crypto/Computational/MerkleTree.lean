@@ -384,8 +384,8 @@ theorem isCollision_extractMerkleCollision {leaf₁ leaf₂ : List Bool} {i : �
 (`isDigestPair_eq_true_iff`). For `ℓ` the digest length, these are the hash inputs of internal
 nodes, the pairs of digests `Y²` in the domain of the hash of [BonehShoup2023], Section 8.9. -/
 def isDigestPair (ℓ : ℕ) (x : List Bool) : Bool :=
-  (unframe x).length == ℓ && (dropFrame x).length == ℓ &&
-    encPair encBits encBits (unframe x, dropFrame x) == x
+  (undelimit x).length == ℓ && (dropDelimited x).length == ℓ &&
+    encPair encBits encBits (undelimit x, dropDelimited x) == x
 
 /-- A pairing is a digest pair exactly when both components have `ℓ` bits. -/
 theorem isDigestPair_encPair (ℓ : ℕ) (l r : List Bool) :
@@ -576,7 +576,7 @@ theorem computableInPolyTime_merklePath
     have hlevel := length_encList_level_le (fun y hy => (hinv.1.1 y hy).le) hinv.1.2
     have hpath := length_encList_level_le hinv.2.2.1
       (hinv.2.2.2.trans (hj.trans (Nat.lt_pow_self (by norm_num)).le))
-    simp only [encPair_apply, encUnary_apply, List.length_append, length_frame,
+    simp only [encPair_apply, encUnary_apply, List.length_append, length_delimit,
       List.length_replicate]
     have := hinv.2.1
     omega
@@ -613,7 +613,7 @@ theorem computableInPolyTime_merkleInputs
       unfold merkleInputsStep
       split_ifs <;>
       · simp only [encPair_apply, encBits_apply, encUnary_apply, encList_cons, List.length_append,
-          length_frame, List.length_replicate, hnode]
+          length_delimit, List.length_replicate, hnode]
         have := Nat.div_le_self state.2 2
         omega)
   exact (ComputableInPolyTime.fst _ _).comp hfold

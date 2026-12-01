@@ -463,21 +463,21 @@ theorem exists_computableInO_toOV : ∃ e, ComputableInO toOV encCNF encOV
     fun φ => 2 ^ (φ.numVars - φ.numVars / 2) * ((encCNF φ).length + 1) ^ e := by
   obtain ⟨e₁, h₁⟩ := OV.exists_computableInO_stream OV.computableInPolyTime_firstVars
     OV.length_firstVars_le
-    (wrap := fun v => ((Turing.MultiTapeTM.frame v).map fun b => [true, b]).flatten)
+    (wrap := fun v => ((Cslib.Encoding.delimit v).map fun b => [true, b]).flatten)
     (by fun_prop) [false]
   obtain ⟨e₂, h₂⟩ := OV.exists_computableInO_stream OV.computableInPolyTime_secondVars
-    OV.length_secondVars_le (wrap := Turing.MultiTapeTM.frame) (bitsFrame encBits) []
+    OV.length_secondVars_le (wrap := Cslib.Encoding.delimit) (bitsFrame encBits) []
   have hfm (l : List (List Bool)) (g : Bool → List Bool) :
       l.flatten.flatMap g = (l.map (·.flatMap g)).flatten := by
     induction l <;> simp [List.flatMap_append, *]
   have hencList (L : List (List Bool)) :
-      encList encBits L = (L.map Turing.MultiTapeTM.frame).flatten := by
+      encList encBits L = (L.map Cslib.Encoding.delimit).flatten := by
     induction L with
     | nil => rfl
     | cons v L ih => rw [encList_cons, ih]; rfl
   have h := h₁.append h₂ (g := toOV) (encOut := encOV) fun φ => by
     rw [encOV, encPair_apply, hencList, hencList]
-    simp only [toOV, encBits_apply, List.append_nil, Turing.MultiTapeTM.frame_eq,
+    simp only [toOV, encBits_apply, List.append_nil, Turing.MultiTapeTM.delimit_eq,
       hfm, List.map_map]
     rfl
   refine ⟨e₁ + e₂, h.mono 2 (fun φ => ?_) fun φ => ?_⟩ <;>

@@ -105,7 +105,7 @@ open Probability Turing.MultiTapeTM in
 example (M : MACScheme) (tagBound : ℕ → ℕ)
     (htagBound : ComputableInPolyTime tagBound encUnary encUnary)
     (F : BlockwiseMACForger) (hF : IsOraclePPT encForgerOutput F) :
-    IsOraclePPT (encPair encBits encBits)
+    IsOraclePPT (encProd encBits encBits)
       (M.blockwiseBoundedReduction fullEncoder tagBound F) :=
   M.isOraclePPT_blockwiseBoundedReduction isPolyTimeEncoder_fullEncoder htagBound hF
 

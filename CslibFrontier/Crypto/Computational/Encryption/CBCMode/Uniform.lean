@@ -540,7 +540,7 @@ private theorem isOraclePPTOn_cbcBodyQueries :
       obtain ⟨c, hc, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
       obtain ⟨reply, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hc
       have htailLen : (encList encBits blocks.tail).length ≤ (encList encBits blocks).length :=
-        ((List.tail_sublist blocks).flatMap (frame ∘ encBits)).length_le
+        ((List.tail_sublist blocks).flatMap (delimit ∘ encBits)).length_le
       have htake := List.length_take_le a.1 reply
       simp only [EState, length_encPair, encBits_apply, List.length_append]
       omega)
@@ -623,9 +623,9 @@ private theorem eval_run_cbcToPrfDistinguisher_table (adversary : OracleDistingu
   refine hL.eval_run_congr fun request hrequest => ?_
   unfold symmetricCPAReplyOn blockModeWordQuery
   dsimp only
-  by_cases hvalid : blockPairValid n (unframe request.2) (dropFrame request.2) = true
-  · have hℓ : (unframe request.2).length / n ≤ L :=
-      (Nat.div_le_self _ _).trans ((length_unframe_le _).trans hrequest)
+  by_cases hvalid : blockPairValid n (undelimit request.2) (dropDelimited request.2) = true
+  · have hℓ : (undelimit request.2).length / n ≤ L :=
+      (Nat.div_le_self _ _).trans ((length_undelimit_le _).trans hrequest)
     have hsel := blockModeSelect_toBlocks bit hvalid hℓ
     simp only [hvalid, ↓reduceIte, cbcWordEncrypt, ivModeEncrypt, ProbOracleComp.run_map,
       ProbOracleComp.run_query, blockModeOracle, hsel, ProbComp.eval_bind, ProbComp.eval_map,

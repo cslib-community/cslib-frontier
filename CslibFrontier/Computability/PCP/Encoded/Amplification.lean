@@ -66,9 +66,9 @@ theorem isPolyTime_amplify {Input : Type} {input : Input ↪ List Bool}
     {graph : Input → Graph C} {eval : C → α → α → Bool} {rotate : ℕ × (ℕ × D) → ℕ × D}
     (hgraph : ComputableInPolyTime graph input (encoding enc))
     (hrotate : ComputableInPolyTime rotate
-      (encPair encUnary (encPair encUnary labelEncoding)) (encPair encUnary labelEncoding))
+      (encProd encUnary (encProd encUnary labelEncoding)) (encProd encUnary labelEncoding))
     (heval : ComputableInPolyTime (fun p : C × (α × α) => eval p.1 p.2.1 p.2.2)
-      (encPair enc (encPair alphabet alphabet)) encBool)
+      (encProd enc (encProd alphabet alphabet)) encBool)
     (fallback : C) (T q : ℕ) [NeZero q] :
     ComputableInPolyTime (fun x => (graph x).amplify eval fallback rotate T q)
       input (encoding encConstraintTable) :=

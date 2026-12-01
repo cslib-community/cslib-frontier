@@ -29,11 +29,11 @@ For a function `f` the advice for the bound `N` is the encoded list
 `encList (encPair encBits encBits) A`, where `A !! m` is the pair of codes
 (`Cslib.Circuits.Boolean.evalPrefix`) of two small circuits at input length `m`, for every
 `m < 2 * B + N + 1` with `B` a bound on the length of `f x` for `|x| ≤ N`. The first circuit
-decides the language of `frame (replicate j true) ++ x` with `(f x)[j] = true`, and the second the
+decides the language of `delimit (replicate j true) ++ x` with `(f x)[j] = true`, and the second the
 language of those words with `j < |f x|`; both languages are in `PSPACE` and so, by the
 hypothesis, have polynomial-size circuits. The evaluator `G (w, x)` decodes the list `A` from
 `w`, computes the length of `f x` as the number of `j` for which the second circuit accepts
-`frame (replicate j true) ++ x`, and then reads the bits of `f x` from the first circuit, running
+`delimit (replicate j true) ++ x`, and then reads the bits of `f x` from the first circuit, running
 every circuit with the polynomial-time circuit evaluator `circuitEvalLanguage`. The evaluator is
 total, whatever the advice.
 
@@ -61,21 +61,22 @@ open Turing.MultiTapeTM Cslib.Circuits Cslib.Circuits.Boolean
 private def decAdvice : Decoder (encList (encPair encBits encBits)) :=
   Decoder.list (Decoder.pair Decoder.bits Decoder.bits)
 
-/-- The word `frame (replicate j true) ++ x`, of length `2 j + 1 + |x|`, that selects the `j`-th
+/-- The word `delimit (replicate j true) ++ x`, of length `2 j + 1 + |x|`, that selects the `j`-th
 output bit of a function on the input `x`. -/
 private def queryWord (j : ℕ) (x : List Bool) : List Bool :=
-  frame (List.replicate j true) ++ x
+  delimit (List.replicate j true) ++ x
 
 private theorem length_queryWord (j : ℕ) (x : List Bool) :
     (queryWord j x).length = 2 * j + 1 + x.length := by
-  simp only [queryWord, List.length_append, length_frame, List.length_replicate]
+  simp only [queryWord, List.length_append, length_delimit, List.length_replicate]
 
-private theorem unframe_queryWord (j : ℕ) (x : List Bool) :
-    unframe (queryWord j x) = List.replicate j true :=
-  unframe_frame_append _ _
+private theorem undelimit_queryWord (j : ℕ) (x : List Bool) :
+    undelimit (queryWord j x) = List.replicate j true :=
+  undelimit_delimit_append _ _
 
-private theorem dropFrame_queryWord (j : ℕ) (x : List Bool) : dropFrame (queryWord j x) = x :=
-  dropFrame_frame_append _ _
+private theorem dropDelimited_queryWord (j : ℕ) (x : List Bool) :
+    dropDelimited (queryWord j x) = x :=
+  dropDelimited_delimit_append _ _
 
 /-- **The evaluator with advice**, given a Boolean evaluator `E` of circuit-code words. On the
 pair `(w, x)` it decodes `w` as a list `A` of pairs of codes and returns the list of the bits
@@ -112,7 +113,7 @@ private theorem adviceEval_computable {E : List Bool → Bool}
       (encPair (encPair encBits encBits) encUnary) encBits := (snd _ _).comp (fst _ _)
   have hq : ComputableInPolyTime (fun q : (List Bool × List Bool) × ℕ => queryWord q.2 q.1.2)
       (encPair (encPair encBits encBits) encUnary) encBits :=
-    bitsAppend (ComputableInPolyTime.frame.comp hrep) hx
+    bitsAppend (ComputableInPolyTime.delimit.comp hrep) hx
   have hA' : ComputableInPolyTime
       (fun q : (List Bool × List Bool) × ℕ => decAdvice.decode q.1.1)
       (encPair (encPair encBits encBits) encUnary) (encList (encPair encBits encBits)) :=
@@ -198,29 +199,29 @@ private theorem adviceEval_encList (E : List Bool → Bool) (A : List (List Bool
 
 /-! ### Languages of the bits and of the length of a function -/
 
-/-- The bit of `f x` selected by a query word `frame (replicate j true) ++ x`. -/
+/-- The bit of `f x` selected by a query word `delimit (replicate j true) ++ x`. -/
 private def outputBit (f : List Bool → List Bool) (y : List Bool) : Bool :=
-  (f (dropFrame y)).getD (unframe y).length false
+  (f (dropDelimited y)).getD (undelimit y).length false
 
 /-- Whether the length of `f x` exceeds the index `j` of a query word
-`frame (replicate j true) ++ x`. -/
+`delimit (replicate j true) ++ x`. -/
 private def outputLong (f : List Bool → List Bool) (y : List Bool) : Bool :=
-  decide ((f (dropFrame y)).drop (unframe y).length ≠ [])
+  decide ((f (dropDelimited y)).drop (undelimit y).length ≠ [])
 
 private theorem outputBit_queryWord (f : List Bool → List Bool) (j : ℕ) (x : List Bool) :
     outputBit f (queryWord j x) = (f x).getD j false := by
-  simp only [outputBit, unframe_queryWord, dropFrame_queryWord, List.length_replicate]
+  simp only [outputBit, undelimit_queryWord, dropDelimited_queryWord, List.length_replicate]
 
 private theorem outputLong_queryWord (f : List Bool → List Bool) (j : ℕ) (x : List Bool) :
     outputLong f (queryWord j x) = true ↔ j < (f x).length := by
-  simp only [outputLong, unframe_queryWord, dropFrame_queryWord, List.length_replicate,
+  simp only [outputLong, undelimit_queryWord, dropDelimited_queryWord, List.length_replicate,
     decide_eq_true_eq, ne_eq, List.drop_eq_nil_iff, not_le]
 
 private theorem outputBit_computable {f : List Bool → List Bool}
     (hf : ComputableInPolySpace f encBits encBits) :
     ComputableInPolySpace (outputBit f) encBits encBool := by
-  have h2 := (hf.comp (ComputableInPolySpace.of_polyTime ComputableInPolyTime.dropFrame)).prod
-    (ComputableInPolySpace.of_polyTime ComputableInPolyTime.unframe)
+  have h2 := (hf.comp (ComputableInPolySpace.of_polyTime ComputableInPolyTime.dropDelimited)).prod
+    (ComputableInPolySpace.of_polyTime ComputableInPolyTime.undelimit)
   have h3 : ComputableInPolySpace (fun p : List Bool × List Bool => p.1.getD p.2.length false)
       (encPair encBits encBits) encBool :=
     .of_polyTime (ComputableInPolyTime.bitsGetDWithInput (ComputableInPolyTime.fst _ _)
@@ -230,8 +231,8 @@ private theorem outputBit_computable {f : List Bool → List Bool}
 private theorem outputLong_computable {f : List Bool → List Bool}
     (hf : ComputableInPolySpace f encBits encBits) :
     ComputableInPolySpace (outputLong f) encBits encBool := by
-  have h2 := (hf.comp (ComputableInPolySpace.of_polyTime ComputableInPolyTime.dropFrame)).prod
-    (ComputableInPolySpace.of_polyTime ComputableInPolyTime.unframe)
+  have h2 := (hf.comp (ComputableInPolySpace.of_polyTime ComputableInPolyTime.dropDelimited)).prod
+    (ComputableInPolySpace.of_polyTime ComputableInPolyTime.undelimit)
   have h3 : ComputableInPolySpace
       (fun p : List Bool × List Bool => decide (p.1.drop p.2.length ≠ []))
       (encPair encBits encBits) encBool :=
@@ -314,7 +315,7 @@ theorem exists_adviceEval_of_PSPACE_subset_PPoly
         length_evalPrefix_le_of_le hm.le (Cb m) hrb
       have hl : (evalPrefix (Cl m)).length ≤ bb N :=
         length_evalPrefix_le_of_le hm.le (Cl m) hrl
-      simp only [encPair_apply, encBits_apply, List.length_append, length_frame]
+      simp only [encPair_apply, encBits_apply, List.length_append, length_delimit]
       omega
   · -- the advice computes `f x`
     have hg : (f x).length ≤ q.eval N := by

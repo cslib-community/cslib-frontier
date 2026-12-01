@@ -45,6 +45,10 @@ refuter.
   `exec_moveAffineCode`, `exec_restrictCode`: each state operation turns the image of `P` at `L`
   into the image of the operated state, with its instruction count, register frame and memory
   frame, under the table lengths that its writes need.
+
+Supporting lemmas, not results: `exec_copyReg` (one register copy) and
+`exec_deleteGateCode_of_codeOK` (`exec_deleteGateCode` with the bounds of the packed state from
+`CodeOK`).
 -/
 
 public section
@@ -378,12 +382,11 @@ private theorem exec_setEqnCode {w e u : ℕ} {L : Layout} (x : Data 32)
 
 /-! ### Dropping and deleting equations, deleting gates, adding pairs -/
 
-/-- Copy a register into `Reg.argB`. -/
-private theorem exec_copyArgB {w : ℕ} (src : Fin 32) (x : Data 32) :
-    ∃ y, ExecWithin w (.op (.copy Reg.argB src) : Code .standard 32) x y 1 ∧ y.mem = x.mem ∧
-      y.regs Reg.argB = x.regs src ∧
-      ∀ j : Fin 32, j ≠ Reg.argB → y.regs j = x.regs j := by
-  exact ⟨_, ExecWithin.copy, Data.set_mem .., by simp,
+/-- One register copy `d ← s` of a register holding `v`. -/
+theorem exec_copyReg {w v : ℕ} (d s : Fin 32) (x : Data 32) (hs : x.regs s = v) :
+    ∃ y, ExecWithin w (.op (.copy d s) : Code .standard 32) x y 1 ∧ y.mem = x.mem ∧
+      y.regs d = v ∧ ∀ j : Fin 32, j ≠ d → y.regs j = x.regs j :=
+  ⟨_, ExecWithin.copy, Data.set_mem .., by simp [hs],
     fun j hj => by rw [Data.set_regs, Function.update_of_ne hj]⟩
 
 open Reg in
@@ -470,7 +473,7 @@ private theorem exec_substStateCode_copy {w v la ln : ℕ} {L : Layout} {P : Pac
       ∀ c, c ≠ L.base + 3 → (c < L.rowAddr 0 0 ∨ L.phiAddr 0 ≤ c) → y₂.mem c = x.mem c := by
   obtain ⟨y₁, he₁, hI₁, -, hr₁, hf₁⟩ := exec_substStateCode x hb hN hE hv hla
     hln hvN haN hln1 h4 hw haddr hI hgl hel htt heq hout
-  obtain ⟨y₂, he₂, hm₂, hB₂, hr₂⟩ := exec_copyArgB (w := w) Reg.passVar y₁
+  obtain ⟨y₂, he₂, hm₂, hB₂, hr₂⟩ := exec_copyReg (w := w) Reg.argB Reg.passVar y₁ rfl
   refine ⟨y₁, y₂, he₁, he₂, by rw [hm₂]; exact hI₁, ?_, fun i hi h₁ h₂ h₃ h₄ h₅ h₆ => ?_,
     fun c h₃ hc => ?_⟩
   · exact hB₂.trans
@@ -517,6 +520,22 @@ theorem exec_deleteGateCode {w J la ln : ℕ} {L : Layout} {P : PackedState} (x 
   · rw [hr₃ i hi h₄, hr₂ i hi h₁ h₂ h₃ h₄ h₅ h₆]
   · rw [hm₃, Function.update_of_ne (by unfold Layout.phiAddr at hc; omega),
       hf₂ c (by unfold Layout.phiAddr at hc; omega) (by unfold Layout.rowAddr; omega)]
+
+/-- `exec_deleteGateCode` with the bounds of the packed state from `CodeOK L.N L.E L.n P`. -/
+theorem exec_deleteGateCode_of_codeOK {w J la ln : ℕ} {L : Layout} {P : PackedState}
+    (x : Data 32) (hb : x.regs Reg.base = L.base) (hN : x.regs Reg.argN = L.N)
+    (hE : x.regs Reg.numE = L.E) (hv : x.regs Reg.passVar = J) (hla : x.regs Reg.argB = la)
+    (hln : x.regs Reg.argC = ln) (hJN : J < L.N) (haN : la < L.N + 2) (hln1 : ln ≤ 1)
+    (h4 : 4 ≤ w) (hw : L.N + 2 ≤ w) (haddr : Fits w (L.phiAddr 0)) (hI : Stored L P x.mem)
+    (hP : CodeOK L.N L.E L.n P) :
+    ∃ y, ExecWithin w deleteGateCode x y (37 * L.N + 14 * L.E + 60) ∧
+      Stored L (P.deleteGate L.N J la ln) y.mem ∧
+      (∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.passBase → i ≠ Reg.passLen → i ≠ Reg.passWord →
+        i ≠ Reg.argA → i ≠ Reg.argB → i ≠ Reg.argD → y.regs i = x.regs i) ∧
+      ∀ c, (c < L.base ∨ L.phiAddr 0 ≤ c) → y.mem c = x.mem c :=
+  exec_deleteGateCode x hb hN hE hv hla hln hJN haN hln1 h4 hw haddr hI hP.gateRows_length
+    hP.eqnRows_length (hP.fits_tt h4) hP.eqnRow_lt (hP.fits_out hw)
+    (Fits.mono hP.gates_lt (by omega))
 
 open Reg in
 /-- `PackedState.deleteEqn` on the image: the substitution step with the auxiliary name in
@@ -699,12 +718,12 @@ theorem exec_swapCode {w x Q u : ℕ} {L : Layout} {P : PackedState} (y₀ : Dat
   have hf0 : Fits w (b + 0) := haddr.of_le (by omega)
   have hf1 : Fits w (b + 1) := haddr.of_le (by omega)
   -- the two masks
-  obtain ⟨y₁, e₁, m₁, B₁, r₁⟩ := exec_copyArgB (w := w) Reg.passVar y₀
+  obtain ⟨y₁, e₁, m₁, B₁, r₁⟩ := exec_copyReg (w := w) Reg.argB Reg.passVar y₀ rfl
   obtain ⟨y₂, e₂, m₂, r₂⟩ := exec_clearMaskAt (k := 0) y₁ ((r₁ _ (by decide)).trans hb)
     (B₁.trans hx) hf0 (by rw [m₁, Nat.add_zero, hI.params]; exact hpar) hfx
   have hI₂ : Stored ⟨b, N, E, n⟩ { P with params := clearBit P.params x } y₂.mem := by
     rw [m₂, m₁, Nat.add_zero, hI.params]; exact hI.withParams _
-  obtain ⟨y₃, e₃, m₃, B₃, r₃⟩ := exec_copyArgB (w := w) Reg.argQ y₂
+  obtain ⟨y₃, e₃, m₃, B₃, r₃⟩ := exec_copyReg (w := w) Reg.argB Reg.argQ y₂ rfl
   have hk₃ (i : Fin 32) (hi : 14 ≤ i.val) (h₁ : i ≠ Reg.argA) (h₂ : i ≠ Reg.argB) :
       y₃.regs i = y₀.regs i := by
     rw [r₃ i h₂, r₂ i hi h₁, r₁ i h₂]
@@ -724,7 +743,7 @@ theorem exec_swapCode {w x Q u : ℕ} {L : Layout} {P : PackedState} (y₀ : Dat
   have hI₅ : Stored ⟨b, N, E, n⟩
       { P with params := setBit (clearBit P.params x) Q, aux := clearBit P.aux Q } y₅.mem := by
     rw [m₅, hI₄.aux]; exact hI₄.withAux _
-  obtain ⟨y₆, e₆, m₆, B₆, r₆⟩ := exec_copyArgB (w := w) Reg.passVar y₅
+  obtain ⟨y₆, e₆, m₆, B₆, r₆⟩ := exec_copyReg (w := w) Reg.argB Reg.passVar y₅ rfl
   have hk₆ (i : Fin 32) (hi : 14 ≤ i.val) (h₁ : i ≠ Reg.argA) (h₂ : i ≠ Reg.argB) :
       y₆.regs i = y₀.regs i := by
     rw [r₆ i h₂, r₅ i hi h₁, r₄ i hi h₁, hk₃ i hi h₁ h₂]
@@ -1235,7 +1254,7 @@ theorem exec_restrictCode {w x la ln : ℕ} {L : Layout} {P : PackedState} (y₀
       y₄.regs i = y₀.regs i := by
     rw [r₄ i hi, r₃ i hi h₁ h₂, k₁ i hi h₁ h₂ h₃ h₄' h₅]
   -- the parameter bit
-  obtain ⟨y₅, e₅, m₅, B₅, r₅⟩ := exec_copyArgB (w := w) Reg.passVar y₄
+  obtain ⟨y₅, e₅, m₅, B₅, r₅⟩ := exec_copyReg (w := w) Reg.argB Reg.passVar y₄ rfl
   have hx₄ := (k₄ _ (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide)).trans hx
   rw [hx₄] at B₅

@@ -20,10 +20,10 @@ example : ComputableInDegree (fun word : List Bool => word)
     (encList encBool) encBits 1 1 := ComputableInDegree.listToBits
 
 example : ComputableInDegree (fun p : List Bool × ℕ => p.1.take p.2)
-    (encPair encBits encUnary) encBits 1 1 := ComputableInDegree.bitsTake
+    (encProd encBits encUnary) encBits 1 1 := ComputableInDegree.bitsTake
 
 example : ComputableInDegree (fun p : List Bool × ℕ => p.1.drop p.2)
-    (encPair encBits encUnary) encBits 1 1 := ComputableInDegree.bitsDrop
+    (encProd encBits encUnary) encBits 1 1 := ComputableInDegree.bitsDrop
 
 example : encList encBool [false, true] = [true, false, false, true, true, false] := rfl
 
@@ -40,6 +40,6 @@ example {α : Type} {input : α ↪ List Bool} {word : α → List Bool} {count 
     (hw : ComputableInPolyTime word input encBits)
     (hc : ComputableInPolyTime count input encUnary) :
     ComputableInPolyTime (fun a => ((word a).take (count a), (word a).drop (count a)))
-      input (encPair encBits encBits) :=
+      input (encProd encBits encBits) :=
   (ComputableInPolyTime.bitsTakeWithInput hw hc).prod
     (ComputableInPolyTime.bitsDropWithInput hw hc)
