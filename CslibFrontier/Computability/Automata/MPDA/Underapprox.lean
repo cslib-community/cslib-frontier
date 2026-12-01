@@ -10,9 +10,10 @@ module
 public import CslibFrontier.Computability.Automata.MPDA.Holes
 public import CslibFrontier.Foundations.Data.List.Splits
 public import Mathlib.Computability.Language
+import CslibFrontier.Computability.Automata.MPDA.OneHole
 import CslibFrontier.Foundations.Data.List.Extract
 
-/-! # Context-, round- and scope-bounded sequences of multistack pushdown automata
+/-! # Context-, round-, scope- and phase-bounded sequences of multistack pushdown automata
 
 Reachability for multistack pushdown automata is undecidable, so verification focuses on
 restricted classes of runs. Section 2 of [AkshayGastinKrishnaRoychowdhury2020] recalls the
@@ -22,15 +23,18 @@ classes that hole-bounded sequences generalize:
 - `MPDA.RoundBounded`: at most `K` rounds, where a round is one possibly empty context for each
   stack `0, …, n - 1`, in this order.
 - `MPDA.ScopeBounded`: at most `K` context switches between a push and its matching pop.
+- `MPDA.PhaseBounded`: at most `K` phases, where a phase pops from at most one stack (any two of
+  its pops use the same stack) and may push on any stack.
 
 ## Main definitions
 
-- `MPDA.IsContext`, `MPDA.IsRound`: contexts and rounds.
-- `MPDA.ContextBounded`, `MPDA.RoundBounded`, `MPDA.ScopeBounded`.
+- `MPDA.IsContext`, `MPDA.IsRound`, `MPDA.IsPhase`: contexts, rounds and phases.
+- `MPDA.ContextBounded`, `MPDA.RoundBounded`, `MPDA.ScopeBounded`, `MPDA.PhaseBounded`.
 - `MPDA.boundedLanguage`: acceptance restricted to a class of runs.
 
 ## Main results
 
+- `MPDA.IsContextOf.wellNested`: a balanced run on one stack is well-nested.
 - `MPDA.RoundBounded.contextBounded`: `K` rounds give at most `K * n` contexts.
 - `MPDA.ContextBounded.scopeBounded`: a sequence with at most `K` contexts is `K`-scope-bounded.
 
@@ -84,6 +88,28 @@ theorem IsContext.of_isInfix {u w : List (α × Op n Γ)} (hu : u <:+: w) (h : I
   let ⟨o, ho⟩ := h
   ⟨o, fun μ hμ => ho μ (hu.subset hμ)⟩
 
+private theorem net_eq_zero_of_isContextOf {i j : Fin n} (hij : i ≠ j) :
+    ∀ {u : List (α × Op n Γ)}, IsContextOf i u → net j u = 0
+  | [], _ => rfl
+  | (a, op) :: u, h => by
+    rw [net_cons, net_eq_zero_of_isContextOf hij fun μ hμ => h μ (List.mem_cons_of_mem _ hμ)]
+    rcases h (a, op) List.mem_cons_self with h' | h' <;> cases op <;>
+      simp_all [Op.stack, Op.net]
+
+/-- A run that uses one stack, never goes below the initial height of that stack and returns to
+it is well-nested. -/
+theorem IsContextOf.wellNested {State : Type*} {M : MPDA n State α Γ} {c c' : Config n State Γ}
+    {v : List (α × Op n Γ)} {i : Fin n} (hv : IsContextOf i v) (hrun : M.configLTS.MTr c v c')
+    (hnet : net i v = 0) (hk : ∀ k, 0 ≤ net i (v.take k)) : WellNested v := by
+  refine wellNested_of_not_crossing hrun (fun j => ?_) ?_
+  · rcases eq_or_ne i j with rfl | hij
+    · exact ⟨hnet, hk⟩
+    · exact ⟨net_eq_zero_of_isContextOf hij hv, fun k =>
+        (net_eq_zero_of_isContextOf hij fun μ hμ => hv μ (List.mem_of_mem_take hμ)).symm.le⟩
+  · rintro ⟨i', j', p, q, z, hij, -, -, ⟨a, γ, hp⟩, ⟨b, δ, hq⟩, -, -⟩
+    exact hij ((by simpa [Op.stack] using hv _ (List.mem_of_getElem? hp) : i' = i).trans
+      (by simpa [Op.stack] using hv _ (List.mem_of_getElem? hq) : j' = i).symm)
+
 private theorem IsRound.contextBounded {w : List (α × Op n Γ)} (h : IsRound w) :
     ContextBounded n w := by
   obtain ⟨vs, rfl, hvs⟩ := h
@@ -113,6 +139,20 @@ contexts. -/
 theorem ContextBounded.scopeBounded {K : ℕ} {w : List (α × Op n Γ)} (h : ContextBounded K w) :
     ScopeBounded K w :=
   fun p m _ => (h.of_isInfix (w.extract_isInfix p (m + 1))).mono_bound (Nat.le_succ K)
+
+/-! ## Phase-bounded sequences -/
+
+/-- A phase is a sequence of transitions that pops from at most one stack: any two of its pops
+use the same stack. It may push on any stack, and a sequence without pops is a phase. -/
+@[expose] def IsPhase (w : List (α × Op n Γ)) : Prop :=
+  ∀ μ ∈ w, ∀ ν ∈ w, ∀ (i j : Fin n) (γ δ : Γ), μ.2 = .pop i γ → ν.2 = .pop j δ → i = j
+
+/-- At most `K` phases. -/
+@[expose] def PhaseBounded (K : ℕ) (w : List (α × Op n Γ)) : Prop := List.Splits IsPhase K w
+
+theorem IsPhase.of_isInfix {u w : List (α × Op n Γ)} (hu : u <:+: w) (h : IsPhase w) :
+    IsPhase u :=
+  fun μ hμ ν hν => h μ (hu.subset hμ) ν (hu.subset hν)
 
 /-! ## Bounded acceptance -/
 

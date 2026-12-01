@@ -53,8 +53,8 @@ variable {Value : Type u}
 /-- Retained standard-list tail, dropping exactly the first framed occurrence when present. -/
 @[expose] def listTailCompiler (encValue : Value ↪ List Bool) :
     NativeCompiler List.tail (encList encValue) (encList encValue) :=
-  (dropFrameDecoder.ofInputEq (fun list => encList encValue list) fun _ => rfl).ofOutputEq
-    fun list => by cases list <;> simp [dropFrame, encList_cons, dropFrame_frame_append]
+  (dropDelimitedDecoder.ofInputEq (fun list => encList encValue list) fun _ => rfl).ofOutputEq
+    fun list => by cases list <;> simp [encList_cons, dropDelimited_delimit_append]
 
 /-- Retained standard-list constructor, framing the new head and appending the encoded tail. -/
 @[expose] def listConsCompiler (encValue : Value ↪ List Bool) :
@@ -114,11 +114,7 @@ private theorem foldl_listGetNatNext_found (remaining : ℕ) (value : Value)
       (remaining, some value) = (remaining, some value) := by
   induction list with
   | nil => rfl
-  | cons element list ih =>
-      rw [List.foldl_cons]
-      rw [show listGetNatNext ((remaining, some value), element) =
-        (remaining, some value) by simp [listGetNatNext]]
-      exact ih
+  | cons element list ih => exact ih
 
 private theorem listGetNatFinish_foldl (default : Value) (index : ℕ) : ∀ list : List Value,
     listGetNatFinish default
@@ -129,10 +125,7 @@ private theorem listGetNatFinish_foldl (default : Value) (index : ℕ) : ∀ lis
       cases index with
       | zero =>
           rw [List.foldl_cons]
-          rw [show listGetNatNext ((0, none), element) = (0, some element) by
-            simp [listGetNatNext]]
-          rw [foldl_listGetNatNext_found]
-          rfl
+          exact congrArg (listGetNatFinish default) (foldl_listGetNatNext_found 0 element list)
       | succ index =>
           simpa [listGetNatNext, listGetNatFinish] using
             listGetNatFinish_foldl default index list
@@ -152,10 +145,7 @@ private theorem listGetNatOption_foldl (index : ℕ) : ∀ list : List Value,
       cases index with
       | zero =>
           rw [List.foldl_cons]
-          rw [show listGetNatNext ((0, none), element) = (0, some element) by
-            simp [listGetNatNext]]
-          rw [foldl_listGetNatNext_found]
-          rfl
+          exact congrArg Prod.snd (foldl_listGetNatNext_found 0 element list)
       | succ index => simpa [listGetNatNext] using listGetNatOption_foldl index list
 
 /-- The completed countdown scan also implements optional list access without a sentinel. -/
@@ -257,37 +247,12 @@ theorem listGetNatOption_streamState (list : List Value) (index : ℕ) :
   · intro input
     simp only [encUnit_apply, streamEmit_const_nil, List.nil_append]
   · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range input.2.length)
-      (f := fun j => if hj : j < input.2.length then
-        let pair := (streamState input.1 listGetNatNext input.2 j, input.2[j])
-        inputFromWordWorkspace
-            (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
-            emitCompiler pair +
-          onWordsWorkspace
-            (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
-            (streamFramedNext nextCompiler) pair
-        else 0)
-      (Finset.mem_range.mpr hj)
-    simpa only [listGetNatSMax, nextCompiler, emitCompiler, finishCompiler, hj, dite_true]
-      using hsup
+    exact Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp only [hj, dite_true]; rfl)
   · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range (input.2.length + 1))
-      (f := fun j => if hj : j ≤ input.2.length then
-        ((encPair encNat (encOption encValue))
-          (streamState input.1 listGetNatNext input.2 j)).length else 0)
-      (Finset.mem_range.mpr (by omega : j < input.2.length + 1))
-    refine Nat.le_trans ?_ (Nat.le_max_left _ _)
-    simpa only [hj, dite_true] using hsup
+    exact le_max_of_le_left <|
+      Finset.le_sup_of_le (Finset.mem_range.mpr (Nat.lt_succ_of_le hj)) (by simp [hj])
   · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range input.2.length)
-      (f := fun j => if hj : j < input.2.length then
-        (encValue input.2[j]).length else 0)
-      (Finset.mem_range.mpr hj)
-    refine Nat.le_trans ?_ (Nat.le_max_right _ _)
-    simpa only [hj, dite_true] using hsup
+    exact le_max_of_le_right (Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp [hj]))
 
 /-- Retained binary-countdown scan returning `none` exactly for an out-of-range index. -/
 @[expose] def listGetNatOptionStreamCompiler
@@ -305,37 +270,12 @@ theorem listGetNatOption_streamState (list : List Value) (index : ℕ) :
   · intro input
     simp only [encUnit_apply, streamEmit_const_nil, List.nil_append]
   · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range input.2.length)
-      (f := fun j => if hj : j < input.2.length then
-        let pair := (streamState input.1 listGetNatNext input.2 j, input.2[j])
-        inputFromWordWorkspace
-            (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
-            emitCompiler pair +
-          onWordsWorkspace
-            (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
-            (streamFramedNext nextCompiler) pair
-        else 0)
-      (Finset.mem_range.mpr hj)
-    simpa only [listGetNatOptionSMax, nextCompiler, emitCompiler, finishCompiler, hj, dite_true]
-      using hsup
+    exact Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp only [hj, dite_true]; rfl)
   · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range (input.2.length + 1))
-      (f := fun j => if hj : j ≤ input.2.length then
-        ((encPair encNat (encOption encValue))
-          (streamState input.1 listGetNatNext input.2 j)).length else 0)
-      (Finset.mem_range.mpr (by omega : j < input.2.length + 1))
-    refine Nat.le_trans ?_ (Nat.le_max_left _ _)
-    simpa only [hj, dite_true] using hsup
+    exact le_max_of_le_left <|
+      Finset.le_sup_of_le (Finset.mem_range.mpr (Nat.lt_succ_of_le hj)) (by simp [hj])
   · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range input.2.length)
-      (f := fun j => if hj : j < input.2.length then
-        (encValue input.2[j]).length else 0)
-      (Finset.mem_range.mpr hj)
-    refine Nat.le_trans ?_ (Nat.le_max_right _ _)
-    simpa only [hj, dite_true] using hsup
+    exact le_max_of_le_right (Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp [hj]))
 
 /-- Retained marshalling from `(list, binary index)` to countdown stream state. -/
 @[expose] def listGetNatMarshalCompiler (encValue : Value ↪ List Bool) :
@@ -411,7 +351,7 @@ variable {Input : Type u} {Output : Type v} {mapValue : Input → Output}
     (encOutput : Output ↪ List Bool)
     (compiler : NativeCompiler mapValue encInput encOutput) :
     NativeCompiler (fun input : Unit × Input => mapValue input.2)
-      (encPair encUnit encInput) (encFramed encOutput) :=
+      (encPair encUnit encInput) (encDelimited encOutput) :=
   (framedValue encOutput).comp (compiler.comp (second encUnit encInput))
 
 /-- List-map finalization emits no additional bits. -/
@@ -458,37 +398,14 @@ variable {Input : Type u} {Output : Type v} {mapValue : Input → Output}
     induction input.2 with
     | nil => rfl
     | cons element list ih =>
-        simpa [streamEmit, encFramed_apply, encList_cons] using ih
+        simpa [streamEmit, encDelimited_apply, encList_cons] using ih
   · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range input.2.length)
-      (f := fun j => if hj : j < input.2.length then
-        let pair := (streamState input.1 Prod.fst input.2 j, input.2[j])
-        inputFromWordWorkspace
-            (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
-            emitCompiler pair +
-          onWordsWorkspace
-            (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
-            (streamFramedNext nextCompiler) pair
-        else 0)
-      (Finset.mem_range.mpr hj)
-    simpa only [listMapSMax, nextCompiler, emitCompiler, finishCompiler, hj, dite_true]
-      using hsup
+    exact Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp only [hj, dite_true]; rfl)
   · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range (input.2.length + 1))
-      (f := fun j => if _hj : j ≤ input.2.length then (encUnit ()).length else 0)
-      (Finset.mem_range.mpr (by omega : j < input.2.length + 1))
-    refine Nat.le_trans ?_ (Nat.le_max_left _ _)
-    simpa only [hj, dite_true] using hsup
+    exact le_max_of_le_left <|
+      Finset.le_sup_of_le (Finset.mem_range.mpr (Nat.lt_succ_of_le hj)) (by simp [hj])
   · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range input.2.length)
-      (f := fun j => if hj : j < input.2.length then
-        (encInput input.2[j]).length else 0)
-      (Finset.mem_range.mpr hj)
-    refine Nat.le_trans ?_ (Nat.le_max_right _ _)
-    simpa only [hj, dite_true] using hsup
+    exact le_max_of_le_right (Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp [hj]))
 
 /-- Retained marshalling from a standard list to the unit-state stream layout. -/
 @[expose] def listMapMarshalCompiler (encInput : Input ↪ List Bool) :
@@ -542,7 +459,7 @@ variable {Left : Type u} {Right : Type v} {Zipped : Type w}
     (compiler : NativeCompiler zipValue (encPair encLeft encRight) encZipped) :
     NativeCompiler
       (fun input : List Right × Left => zipValue (input.2, input.1.headD default))
-      (encPair (encList encRight) encLeft) (encFramed encZipped) := by
+      (encPair (encList encRight) encLeft) (encDelimited encZipped) := by
   let rights := first (encList encRight) encLeft
   let left := second (encList encRight) encLeft
   let right := (listHeadD default encRight).comp rights
@@ -602,42 +519,14 @@ variable {Left : Type u} {Right : Type v} {Zipped : Type w}
     | nil => rfl
     | cons left lefts ih =>
         cases rights <;>
-          simp [streamEmit, listZipWithLeft, encFramed_apply, encList_cons, ih]
+          simp [streamEmit, listZipWithLeft, encDelimited_apply, encList_cons, ih]
   · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range input.2.length)
-      (f := fun j => if hj : j < input.2.length then
-        let pair :=
-          (streamState input.1 (fun pair : List Right × Left => pair.1.tail) input.2 j,
-            input.2[j])
-        inputFromWordWorkspace
-            (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
-            emitCompiler pair +
-          onWordsWorkspace
-            (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
-            (streamFramedNext nextCompiler) pair
-        else 0)
-      (Finset.mem_range.mpr hj)
-    simpa only [listZipWithLeftSMax, nextCompiler, emitCompiler, finishCompiler, hj,
-      dite_true] using hsup
+    exact Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp only [hj, dite_true]; rfl)
   · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range (input.2.length + 1))
-      (f := fun j => if hj : j ≤ input.2.length then
-        (encList encRight
-          (streamState input.1 (fun pair : List Right × Left => pair.1.tail) input.2 j)).length
-        else 0)
-      (Finset.mem_range.mpr (by omega : j < input.2.length + 1))
-    refine Nat.le_trans ?_ (Nat.le_max_left _ _)
-    simpa only [hj, dite_true] using hsup
+    exact le_max_of_le_left <|
+      Finset.le_sup_of_le (Finset.mem_range.mpr (Nat.lt_succ_of_le hj)) (by simp [hj])
   · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range input.2.length)
-      (f := fun j => if hj : j < input.2.length then
-        (encLeft input.2[j]).length else 0)
-      (Finset.mem_range.mpr hj)
-    refine Nat.le_trans ?_ (Nat.le_max_right _ _)
-    simpa only [hj, dite_true] using hsup
+    exact le_max_of_le_right (Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp [hj]))
 
 /-- Retained left-length zip, including the charged input reordering pass. -/
 @[expose] def listZipWithLeftCompiler (default : Right)
@@ -677,12 +566,10 @@ theorem streamEmit_listReplace_done (encValue : Value ↪ List Bool)
   induction list with
   | nil => rfl
   | cons element list ih =>
-      have hemit : listReplaceEmit ((remaining, true, replacement), element) = element := by
-        simp [listReplaceEmit]
-      have hnext : listReplaceNext ((remaining, true, replacement), element) =
-          (remaining, true, replacement) := by
-        simp [listReplaceNext]
-      rw [streamEmit, hemit, hnext, ih, encList_cons]
+      rw [streamEmit]
+      change frame (encValue element) ++
+          streamEmit listReplaceNext _ (remaining, true, replacement) list = _
+      rw [ih, encList_cons]
 
 /-- The replacement stream agrees with `List.modify`; an out-of-range index changes nothing. -/
 theorem streamEmit_listReplace (encValue : Value ↪ List Bool) (replacement : Value) :
@@ -696,24 +583,17 @@ theorem streamEmit_listReplace (encValue : Value ↪ List Bool) (replacement : V
   | cons element list ih =>
       cases index with
       | zero =>
-          have hemit : listReplaceEmit ((0, false, replacement), element) = replacement := by
-            simp [listReplaceEmit]
-          have hnext : listReplaceNext ((0, false, replacement), element) =
-              (0, true, replacement) := by
-            simp [listReplaceNext]
-          have hmodify : (element :: list).modify 0 (fun _ => replacement) =
-              replacement :: list := rfl
-          rw [streamEmit, hemit, hnext,
-            streamEmit_listReplace_done encValue 0 replacement list, hmodify, encList_cons]
+          rw [streamEmit]
+          change frame (encValue replacement) ++
+              streamEmit listReplaceNext _ (0, true, replacement) list =
+            encList encValue (replacement :: list)
+          rw [streamEmit_listReplace_done, encList_cons]
       | succ index =>
-          have hemit : listReplaceEmit ((index + 1, false, replacement), element) = element := by
-            simp [listReplaceEmit]
-          have hnext : listReplaceNext ((index + 1, false, replacement), element) =
-              (index, false, replacement) := by
-            simp [listReplaceNext]
-          have hmodify : (element :: list).modify (index + 1) (fun _ => replacement) =
-              element :: list.modify index (fun _ => replacement) := rfl
-          rw [streamEmit, hemit, hnext, ih index, hmodify, encList_cons]
+          rw [streamEmit]
+          change frame (encValue element) ++
+              streamEmit listReplaceNext _ (index, false, replacement) list =
+            encList encValue (element :: list.modify index fun _ => replacement)
+          rw [ih index, encList_cons]
 
 /-- Retained per-occurrence state update for unary-indexed replacement. -/
 @[expose] def listReplaceNextCompiler (encValue : Value ↪ List Bool) :
@@ -810,37 +690,12 @@ theorem streamEmit_listReplace (encValue : Value ↪ List Bool) (replacement : V
             (index, true, replacement) list ++ []
         rw [streamEmit_listReplace_done, List.append_nil]
   · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range input.2.length)
-      (f := fun j => if hj : j < input.2.length then
-        let pair := (streamState input.1 listReplaceNext input.2 j, input.2[j])
-        inputFromWordWorkspace
-            (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
-            emitCompiler pair +
-          onWordsWorkspace
-            (streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler)
-            (streamFramedNext nextCompiler) pair
-        else 0)
-      (Finset.mem_range.mpr hj)
-    simpa only [listReplaceSMax, nextCompiler, emitCompiler, finishCompiler, hj, dite_true]
-      using hsup
+    exact Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp only [hj, dite_true]; rfl)
   · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range (input.2.length + 1))
-      (f := fun j => if hj : j ≤ input.2.length then
-        ((encPair encUnary (encPair encBool encValue))
-          (streamState input.1 listReplaceNext input.2 j)).length else 0)
-      (Finset.mem_range.mpr (by omega : j < input.2.length + 1))
-    refine Nat.le_trans ?_ (Nat.le_max_left _ _)
-    simpa only [hj, dite_true] using hsup
+    exact le_max_of_le_left <|
+      Finset.le_sup_of_le (Finset.mem_range.mpr (Nat.lt_succ_of_le hj)) (by simp [hj])
   · intro input j hj
-    have hsup := Finset.le_sup
-      (s := Finset.range input.2.length)
-      (f := fun j => if hj : j < input.2.length then
-        (encValue input.2[j]).length else 0)
-      (Finset.mem_range.mpr hj)
-    refine Nat.le_trans ?_ (Nat.le_max_right _ _)
-    simpa only [hj, dite_true] using hsup
+    exact le_max_of_le_right (Finset.le_sup_of_le (Finset.mem_range.mpr hj) (by simp [hj]))
 
 /-- Retained marshalling from `(list, unary index, replacement)` to replacement stream state. -/
 @[expose] def listReplaceMarshalCompiler (encValue : Value ↪ List Bool) :

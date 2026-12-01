@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.Recursion.StackRecursionTree
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Explicit
-public import CslibFrontier.Computability.GenericRAM.Native.StackRecursionTree
+public import CslibFrontier.Computability.GenericRAM.Native.StackRecursion
 public import CslibFrontier.Computability.PolyTime.GaloisRingArithmetic
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Words
@@ -64,7 +65,7 @@ multiplied with the operations; an entry is a leaf, evaluated by the evaluator. 
 operations (`DescribedNetwork.sumValue`, `DescribedNetwork.eval_sumRoot`). So a native certificate
 of the evaluator, with any bounds, gives one native machine for the sum on every input
 (`DescribedNetwork.contractionCertificate`), through
-`Cslib.GenericRAM.StackRecursion.Scheme.certificate`. If the evaluator takes time `E`, space `ES`
+`Cslib.Algorithms.StackRecursion.Scheme.certificate`. If the evaluator takes time `E`, space `ES`
 and outputs at most `Ev` bits on every vertex, and reduced values are at most `Rv` bits, the
 machine takes time `2 ^ m (k + 1) + 1` times `K (n + Ev + Rv + 1) ^ K + 2 E` and space
 `K (n + Ev + Rv + 1) ^ K + ES` on inputs of length `n`
@@ -103,7 +104,7 @@ contraction algorithm, with implicit packet tensors as descriptors.
 
 namespace Cslib.Circuits.Frontier
 
-open Finset Cslib.BitString Cslib.GenericRAM Cslib.GenericRAM.StackRecursion Turing.MultiTapeTM
+open Finset Cslib.BitString Cslib.GenericRAM Cslib.Algorithms.StackRecursion Turing.MultiTapeTM
 
 /-! ### Values and their operations -/
 
@@ -458,8 +459,6 @@ abbrev encAcc : ℕ × Y ↪ List Bool := encPair encNat encY
 abbrev encVertex : List ℕ × T ↪ List Bool := encPair (encList encNat) encT
 
 variable {encQ encY encT}
-
-attribute [local irreducible] ComputableInPolyTime
 
 /-- The number of edges of a described network, in unary. -/
 theorem numEdges_polyTime :
@@ -983,13 +982,9 @@ theorem _root_.Cslib.Circuits.Frontier.SumOps.mod_polyTime :
   one := GaloisRingArith.computableInPolyTime_mod_two_pow (ComputableInPolyTime.const 1)
     ComputableInPolyTime.id'
   add := GaloisRingArith.computableInPolyTime_mod_two_pow
-    (ComputableInPolyTime.binary_add.comp ((ComputableInPolyTime.fst encNat encNat).comp
-      (ComputableInPolyTime.snd _ _) |>.prod ((ComputableInPolyTime.snd encNat encNat).comp
-        (ComputableInPolyTime.snd _ _)))) (ComputableInPolyTime.fst _ _)
+    (ComputableInPolyTime.binary_add.comp (by fun_prop)) (by fun_prop)
   mul := GaloisRingArith.computableInPolyTime_mod_two_pow
-    (ComputableInPolyTime.binary_mul' ((ComputableInPolyTime.fst encNat encNat).comp
-      (ComputableInPolyTime.snd _ _)) ((ComputableInPolyTime.snd encNat encNat).comp
-        (ComputableInPolyTime.snd _ _))) (ComputableInPolyTime.fst _ _)
+    (ComputableInPolyTime.binary_mul' (by fun_prop) (by fun_prop)) (by fun_prop)
 
 /-- Coefficient lists are polynomial-time, with `p` in unary and the coefficients of `f` in
 binary. -/
@@ -999,22 +994,10 @@ theorem _root_.Cslib.Circuits.Frontier.SumOps.galois_polyTime :
     ((ComputableInPolyTime.length_list encNat).comp (ComputableInPolyTime.snd _ _))
     (ComputableInPolyTime.const 0)
   one := GaloisRingArith.computableInPolyTime_one (ComputableInPolyTime.snd _ _)
-  add := by
-    have hq := ComputableInPolyTime.fst (encPair encUnary (encList encNat))
-      (encPair (encList encNat) (encList encNat))
-    have hcd := ComputableInPolyTime.snd (encPair encUnary (encList encNat))
-      (encPair (encList encNat) (encList encNat))
-    exact GaloisRingArith.computableInPolyTime_add ((ComputableInPolyTime.fst _ _).comp hq)
-      ((ComputableInPolyTime.snd _ _).comp hq) ((ComputableInPolyTime.fst _ _).comp hcd)
-      ((ComputableInPolyTime.snd _ _).comp hcd)
-  mul := by
-    have hq := ComputableInPolyTime.fst (encPair encUnary (encList encNat))
-      (encPair (encList encNat) (encList encNat))
-    have hcd := ComputableInPolyTime.snd (encPair encUnary (encList encNat))
-      (encPair (encList encNat) (encList encNat))
-    exact GaloisRingArith.computableInPolyTime_mul ((ComputableInPolyTime.fst _ _).comp hq)
-      ((ComputableInPolyTime.snd _ _).comp hq) ((ComputableInPolyTime.fst _ _).comp hcd)
-      ((ComputableInPolyTime.snd _ _).comp hcd)
+  add := GaloisRingArith.computableInPolyTime_add (by fun_prop) (by fun_prop) (by fun_prop)
+    (by fun_prop)
+  mul := GaloisRingArith.computableInPolyTime_mul (by fun_prop) (by fun_prop) (by fun_prop)
+    (by fun_prop)
 
 /-- **Direct summation modulo `2 ^ P`**: one native machine for `d.contraction eval % 2 ^ P` on
 every input `(P, d)`, with `P` in unary, from a native certificate of a natural-number
