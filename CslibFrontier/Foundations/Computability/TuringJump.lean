@@ -8,7 +8,7 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/Computability/TuringDegree.lean`)
 
 public import CslibFrontier.Foundations.Computability.KleenePostJump
-public import CslibFrontier.Foundations.Computability.RecursiveInSmn
+import CslibFrontier.Foundations.Computability.RecursiveInSmn
 
 /-!
 # The Turing jump

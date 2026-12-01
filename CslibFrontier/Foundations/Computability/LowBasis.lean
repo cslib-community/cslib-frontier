@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Computability.TuringJump
-public import Mathlib.Computability.Halting
+public import Mathlib.Computability.RE
+import CslibFrontier.Foundations.Computability.ComputablePred
+import CslibFrontier.Foundations.Data.BitString.Primrec
 import Mathlib.Topology.Compactness.Compact
 import Mathlib.Topology.Constructions
 import Mathlib.Topology.Order
@@ -52,8 +54,9 @@ This is the source's forcing argument with `Π⁰₁` classes. Write `Conv e σ`
 `b` of decisions determines the subtree of the nodes `σ ∈ T` with `¬ Conv i σ` for every `i` with
 `b[i] = true`. Starting from the empty list, stage `e` asks whether the subtree obtained by also
 forcing `e` to diverge is infinite; it records `true` if so and `false` otherwise, and each stage's
-tree stays infinite. This question is `Π⁰₁`, since the strings of a given length can be listed,
-so `∅'` answers it (`Nat.RecursiveIn.KleenePost.exists_primrec_dom_iff_mem_halting`), and the
+tree stays infinite. This question is `Π⁰₁`: its failure, some length at which none of the
+listed strings (`Cslib.BitString.enumList`) is a node, is r.e. (`ComputablePred.rePred_exists`).
+So `∅'` answers it (`Nat.RecursiveIn.KleenePost.exists_primrec_dom_iff_mem_halting`), and the
 whole sequence of decisions is computable from `∅'`. The stage trees decrease, so by compactness of
 Cantor space some `x` is a path of all of them. If stage `e` recorded `true`, no prefix of `x`
 makes `e` converge, so `e ∉ x'`; if it recorded `false`, every long enough node of the stage-`e`
@@ -98,7 +101,7 @@ private theorem ofFn_eq_pre (x : ℕ → Bool) (k : ℕ) :
 /-- `conv e σ`: the oracle code numbered `e` converges on input `e` within `|σ|` steps, reading
 the oracle prefix `σ` with `false = 0` and `true = 1`. -/
 private def conv (e : ℕ) (σ : List Bool) : Bool :=
-  (evaln (σ.map Bool.toNat) σ.length (ofNat Code e) e).isSome
+  (evaln (KleenePost.bits σ) σ.length (ofNat Code e) e).isSome
 
 private theorem conv_mono {e : ℕ} {σ τ : List Bool} (h : σ <+: τ) (hσ : conv e σ) :
     conv e τ := by
@@ -108,17 +111,15 @@ private theorem conv_mono {e : ℕ} {σ τ : List Bool} (h : σ <+: τ) (hσ : c
 open _root_.Primrec in
 private theorem primrec_conv : Primrec₂ conv :=
   option_isSome.comp <| primrec_evaln.comp <|
-    (list_map snd ((dom_bool Bool.toNat).comp snd).to₂).pair
+    (KleenePost.primrec_bits.comp snd).pair
       (((list_length.comp snd).pair ((_root_.Primrec.ofNat Code).comp fst)).pair fst)
 
 /-- A computation relative to the path `x` converges iff it converges on some prefix of `x`. -/
 private theorem dom_iff_exists_conv (x : ℕ → Bool) (e : ℕ) :
     (eval ((fun n => (x n).toNat : ℕ → ℕ) : ℕ →. ℕ) (ofNat Code e) e).Dom ↔
       ∃ k, conv e (pre x k) := by
-  have hmap : ∀ k, (pre x k).map Bool.toNat = prefixOf (fun n => (x n).toNat) k := fun k => by
-    simp [pre, prefixOf]
-  simp only [conv, hmap, length_pre, Part.dom_iff_mem, Option.isSome_iff_exists,
-    mem_eval_iff_exists_evaln, Option.mem_def]
+  simp only [conv, pre, KleenePost.prefixOf_bool_eq_bits, List.length_map, List.length_range,
+    Part.dom_iff_mem, Option.isSome_iff_exists, mem_eval_iff_exists_evaln, Option.mem_def]
   exact ⟨fun ⟨v, s, hs⟩ => ⟨s, v, hs⟩, fun ⟨s, v, hs⟩ => ⟨v, s, hs⟩⟩
 
 /-! ### The stage trees -/
@@ -258,112 +259,43 @@ private theorem mem_jump_iff {x : ℕ → Bool} (hx : ∀ n k, Node T (decisions
 
 /-! ### Computing the decisions from `∅'` -/
 
-/-- The strings of length `k`. -/
-private def strings (k : ℕ) : List (List Bool) :=
-  Nat.rec (motive := fun _ => List (List Bool)) [[]]
-    (fun _ L => L.flatMap fun σ => [false :: σ, true :: σ]) k
-
-private theorem mem_strings {σ : List Bool} {k : ℕ} : σ ∈ strings k ↔ σ.length = k := by
-  induction k generalizing σ with
-  | zero => simp [strings, List.length_eq_zero_iff]
-  | succ k ih =>
-    change σ ∈ (strings k).flatMap _ ↔ _
-    rcases σ with _ | ⟨a, σ⟩
-    · simp
-    · cases a <;> simp [ih]
-
-open _root_.Primrec in
-private theorem primrec_strings : _root_.Primrec strings :=
-  nat_rec₁ [[]] <| (list_flatMap snd
-    (list_cons.comp (list_cons.comp (const false) snd)
-      (list_cons.comp (list_cons.comp (const true) snd) (const []))).to₂).to₂
-
-/-- Membership in the tree of the decision list `b`, as a Boolean test from a decider `p` of `T`.
--/
-private def nodeB (p : List Bool → Bool) (b σ : List Bool) : Bool :=
-  p σ && (List.range b.length).all fun i => !b.getD i false || !conv i σ
-
-private theorem getD_eq_true_iff {b : List Bool} {i : ℕ} :
-    b.getD i false = true ↔ b[i]? = some true := by
-  rw [List.getD_eq_getElem?_getD]
-  cases b[i]? <;> simp
-
-private theorem nodeB_iff {p : List Bool → Bool} (hp : ∀ σ, p σ = true ↔ σ ∈ T)
-    {b σ : List Bool} : nodeB p b σ = true ↔ Node T b σ := by
-  simp only [nodeB, Bool.and_eq_true, hp, List.all_eq_true, List.mem_range, Bool.or_eq_true,
-    Bool.not_eq_true', Node]
-  refine and_congr_right fun _ => ⟨fun h i hi => ?_, fun h i _ => ?_⟩
-  · have hlt := (List.getElem?_eq_some_iff.1 hi).1
-    exact (h i hlt).resolve_left (by rw [getD_eq_true_iff.2 hi]; simp)
-  · by_cases hi : b[i]? = some true
-    · exact Or.inr (h i hi)
-    · exact Or.inl (Bool.eq_false_iff.2 (mt getD_eq_true_iff.1 hi))
-
-/-- `List.all` of a list and a test that are only computable is computable. -/
-private theorem computable_list_all {α β : Type*} [Primcodable α] [Primcodable β] [Inhabited β]
-    {f : α → List β} {q : α → β → Bool} (hf : Computable f) (hq : Computable₂ q) :
-    Computable fun a => (f a).all (q a) := by
-  have h := Computable.nat_rec (h := fun a (p : ℕ × Bool) => p.2 && q a ((f a).getD p.1 default))
-    (Computable.list_length.comp hf) (Computable.const true)
-    (_root_.Primrec.and.to_comp.comp (Computable.snd.comp Computable.snd)
-      (hq.comp Computable.fst ((_root_.Primrec.list_getD default).to_comp.comp
-        (hf.comp Computable.fst) (Computable.fst.comp Computable.snd)))).to₂
-  refine h.of_eq fun a => ?_
-  suffices ∀ n ≤ (f a).length, Nat.rec (motive := fun _ => Bool) true
-      (fun i acc => acc && q a ((f a).getD i default)) n = ((f a).take n).all (q a) by
-    simpa using this _ le_rfl
-  intro n hn
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    have hlt : n < (f a).length := by omega
-    have htake : (f a).take (n + 1) = (f a).take n ++ [(f a).getD n default] := by
-      rw [List.take_add_one, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]; rfl
-    rw [htake, List.all_append, ← ih (by omega)]
-    simp only [List.all_cons, List.all_nil, Bool.and_true]
-
-open _root_.Primrec in
-private theorem computable₂_nodeB {p : List Bool → Bool} (hp : Computable p) :
-    Computable₂ (nodeB p) :=
-  (_root_.Primrec.and.to_comp.comp (hp.comp Computable.snd) <| to_comp <|
-    list_all (list_range.comp (list_length.comp fst)) <|
-      (_root_.Primrec.or.comp
-        (_root_.Primrec.not.comp ((list_getD false).comp (fst.comp fst) snd))
-        (_root_.Primrec.not.comp (primrec_conv.comp snd (snd.comp fst)))).to₂)
-
-/-- The test that the tree of `b ++ [true]` has no node of length `k`. -/
-private def finB (p : List Bool → Bool) (b : List Bool) (k : ℕ) : Bool :=
-  (strings k).all fun σ => !nodeB p (b ++ [true]) σ
-
-private theorem finB_iff {p : List Bool → Bool} (hp : ∀ σ, p σ = true ↔ σ ∈ T)
-    {b : List Bool} {k : ℕ} :
-    finB p b k = true ↔ ∀ σ, σ.length = k → ¬Node T (b ++ [true]) σ := by
-  simp only [finB, List.all_eq_true, Bool.not_eq_true', mem_strings]
-  refine forall_congr' fun σ => imp_congr_right fun _ => ?_
-  rw [← nodeB_iff hp]
-  simp
+/-- Membership in the tree of a decision list is computable in the list and the string. -/
+private theorem computablePred_node (hT : ComputablePred (· ∈ T)) :
+    ComputablePred fun q : List Bool × List Bool => Node T q.1 q.2 := by
+  open _root_.Primrec in
+  have hforced : PrimrecPred fun x : (List Bool × List Bool) × ℕ => x.1.1[x.2]? = some true :=
+    PrimrecRel.comp _root_.Primrec.eq (list_getElem?.comp (fst.comp fst) snd) (const (some true))
+  open _root_.Primrec in
+  have hdiv : PrimrecPred fun x : (List Bool × List Bool) × ℕ => conv x.2 x.1.2 = false :=
+    PrimrecRel.comp _root_.Primrec.eq (primrec_conv.comp snd (snd.comp fst)) (const false)
+  refine ((hT.comp Computable.snd).and <| ComputablePred.forall_lt
+    (p := fun q i => q.1[i]? = some true → conv i q.2 = false)
+    (hforced.computablePred.imp hdiv.computablePred)
+    (Computable.list_length.comp Computable.fst)).of_eq fun q => and_congr_right fun _ => ?_
+  exact ⟨fun h i hi => h i (List.getElem?_eq_some_iff.1 hi).1 hi, fun h i _ => h i⟩
 
 /-- Whether forcing one more divergence leaves an infinite tree is decidable from `∅'`,
-uniformly in the decision list. -/
+uniformly in the decision list: its failure, some length with no node, is r.e. -/
 private theorem exists_primrec_infinite_iff (hT : ComputablePred (· ∈ T)) :
     ∃ K : List Bool → ℕ, _root_.Primrec K ∧
       ∀ b, Infinite (Node T (b ++ [true])) ↔ K b ∉ KleenePost.halting := by
-  obtain ⟨p, hp, hpT⟩ := ComputablePred.computable_iff.1 hT
-  have hp' : ∀ σ, p σ = true ↔ σ ∈ T := fun σ => by
-    rw [congrFun hpT σ]
-  have hfin : Computable₂ (finB p) :=
-    computable_list_all (primrec_strings.to_comp.comp Computable.snd)
-      ((_root_.Primrec.not.to_comp.comp ((computable₂_nodeB hp).comp
-        ((Computable.list_append.comp (Computable.fst.comp Computable.fst)
-          (Computable.const [true]))) Computable.snd)).to₂)
-  obtain ⟨K, hK, hKiff⟩ := KleenePost.exists_primrec_dom_iff_mem_halting
-    (_root_.Partrec.rfind hfin.partrec₂)
+  have hnode : ComputablePred (Function.uncurry fun (q : List Bool × ℕ) σ =>
+      Node T (q.1 ++ [true]) σ) :=
+    (computablePred_node hT).comp <| (Computable.list_append.comp
+      (Computable.fst.comp Computable.fst) (Computable.const [true])).pair Computable.snd
+  have hre : REPred fun b : List Bool =>
+      ∃ k, ¬∃ σ ∈ Cslib.BitString.enumList k, Node T (b ++ [true]) σ :=
+    ComputablePred.rePred_exists (p := fun b k =>
+      ¬∃ σ ∈ Cslib.BitString.enumList k, Node T (b ++ [true]) σ)
+      (ComputablePred.exists_mem_list hnode
+        (Cslib.BitString.primrec_enumList.to_comp.comp Computable.snd)).not
+  obtain ⟨K, hK, hKiff⟩ := KleenePost.exists_primrec_dom_iff_mem_halting hre
   refine ⟨K, hK, fun b => ?_⟩
-  rw [← hKiff, Nat.rfind_dom]
-  simp only [PFun.coe_val, Part.mem_some_iff, Part.some_dom, implies_true, and_true,
-    eq_comm (a := true), finB_iff hp', Infinite]
-  push Not
-  rfl
+  have hdom : (Part.assert (∃ k, ¬∃ σ ∈ Cslib.BitString.enumList k, Node T (b ++ [true]) σ)
+      fun _ => Part.some ()).Dom ↔ ∃ k, ¬∃ σ ∈ Cslib.BitString.enumList k, Node T (b ++ [true]) σ :=
+    ⟨fun h => h.1, fun h => ⟨h, trivial⟩⟩
+  rw [← hKiff, iff_not_comm, hdom]
+  simp [Infinite]
 
 /-- A sequence whose next term is computed primitive recursively from the previous term and the
 answer of the total oracle `o` at a query computed primitive recursively from the previous term
