@@ -2896,6 +2896,7 @@ public import CslibFrontier.Foundations.Relation.FiniteClosure
 public import CslibFrontier.Computability.WordRAM.ArrayNormalize
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Operations
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Agnostic
+public import CslibFrontier.GameTheory.SocialChoice.SinglePeaked.Core
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder
 public import CslibFrontier.Foundations.BooleanAnalysis.SubsetZeta
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Reduction
