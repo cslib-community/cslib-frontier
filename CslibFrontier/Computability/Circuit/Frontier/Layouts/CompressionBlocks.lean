@@ -117,8 +117,6 @@ def merge [DecidableEq V] {B B' : List V} (hB : B ∈ c.blocks) (hB' : B' ∈ c.
   have hmem {C : List V} : C ∈ insert (B ++ B') ((c.blocks.erase B).erase B') ↔
       C = B ++ B' ∨ (C ≠ B' ∧ C ≠ B ∧ C ∈ c.blocks) := by
     simp only [Finset.mem_insert, Finset.mem_erase]
-  have happ (L L' : List V) : {v | v ∈ L ++ L'} = {v | v ∈ L} ∪ {v | v ∈ L'} :=
-    Set.ext fun _ => List.mem_append
   refine { blocks := insert (B ++ B') ((c.blocks.erase B).erase B')
            exists_mem := ?_, eq_of_mem := ?_, nodup := ?_, ne_nil := ?_,
            ncard_edgeCut_le := ?_ }
@@ -147,7 +145,7 @@ def merge [DecidableEq V] {B B' : List V} (hB : B ∈ c.blocks) (hB' : B' ∈ c.
     · exact c.ne_nil C hC
   · simp only [hmem]
     rintro C (rfl | ⟨-, -, hC⟩)
-    · rwa [happ]
+    · simpa only [List.mem_append, Set.ofPred_or] using hcut
     · exact c.ncard_edgeCut_le C hC
 
 /-- The blocks of a merge replace the two input lists by their concatenation. -/

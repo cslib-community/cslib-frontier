@@ -168,12 +168,12 @@ private theorem exists_merge {B B' : List V} (hB : B ∈ c.blocks) (hB' : B' ∈
     simp only [merged, CompressionBlocks.blocks_merge, Finset.mem_insert, Finset.mem_erase]
     rintro C (rfl | ⟨-, -, hC⟩)
     exacts [h₁, h₂ C hC]
+  have hconnected : (G.induce {v | v ∈ B ++ B'}).toSimpleGraph.Connected := by
+    rw [show {v | v ∈ B ++ B'} = {v | v ∈ B} ∪ {v | v ∈ B'} by
+      simp only [List.mem_append, Set.ofPred_or]]
+    exact connected_union_of_edgeCut_inter (c.connected B hB) (c.connected B' hB') hjoin
   refine ⟨{ toCompressionBlocks := merged
-            connected := hall (by
-              rw [show {v | v ∈ B ++ B'} = {v | v ∈ B} ∪ {v | v ∈ B'} from
-                Set.ext fun _ => List.mem_append]
-              exact connected_union_of_edgeCut_inter (c.connected B hB) (c.connected B' hB') hjoin)
-              c.connected
+            connected := hall hconnected c.connected
             weight_le := hall (by simpa [List.map_append, List.sum_append] using hwt) c.weight_le },
     ?_⟩
   change merged.blocks.card < c.blocks.card

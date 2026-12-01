@@ -122,14 +122,10 @@ theorem ncard_internal_add_join_le [DecidableEq V] [Finite E] {B B' : List V}
       lrat_tauto [hd (G.src e), hd (G.tgt e)]
   have hdisj : Disjoint {e | ∃ D ∈ c.blocks, G.src e ∈ D ∧ G.tgt e ∈ D}
       (G.edgeCut {v | v ∈ B} ∩ G.edgeCut {v | v ∈ B'}) := by
-    refine disjoint_left.2 ?_
-    rintro e ⟨D, hD, hs, ht⟩ ⟨h₁, h₂⟩
-    have key (C : List V) (hC : C ∈ c.blocks) (h : e ∈ G.edgeCut {v | v ∈ C}) : D = C := by
-      simp only [mem_edgeCut, mem_ofPred_eq] at h
-      by_cases hs' : G.src e ∈ C
-      · exact c.eq_of_mem D hD C hC _ hs hs'
-      · exact c.eq_of_mem D hD C hC _ ht (by tauto)
-    exact hne ((key B hB h₁).symm.trans (key B' hB' h₂))
+    rw [← c.compl_external, c.edgeCut_block ⟨B, hB⟩]
+    refine disjoint_left.mpr fun e he hecut => ?_
+    obtain ⟨f, _, rfl⟩ := hecut.1
+    exact he f.property
   exact (ncard_union_eq hdisj).symm.trans_le (ncard_le_ncard hsub)
 
 /-- **Ordered merge.** Replace two distinct blocks `B` and `B'` joined by an edge (with
@@ -141,8 +137,6 @@ def merge [DecidableEq V] [Finite E] {B B' : List V} (hB : B ∈ c.blocks) (hB' 
   have hmem {C : List V} : C ∈ insert (B ++ B') ((c.blocks.erase B).erase B') ↔
       C = B ++ B' ∨ (C ≠ B' ∧ C ≠ B ∧ C ∈ c.blocks) := by
     simp only [Finset.mem_insert, Finset.mem_erase]
-  have happ (L L' : List V) : {v | v ∈ L ++ L'} = {v | v ∈ L} ∪ {v | v ∈ L'} :=
-    Set.ext fun _ => List.mem_append
   refine { toCompressionBlocks := c.toCompressionBlocks.merge hB hB' hne hcut
            ncard_edgeCut_take_le := ?_, card_le := ?_ }
   all_goals rw [CompressionBlocks.blocks_merge]
@@ -164,7 +158,7 @@ def merge [DecidableEq V] [Finite E] {B B' : List V} (hB : B ∈ c.blocks) (hB' 
           exact Nat.log_mono_right (by omega)
         have h₆ := Nat.mul_le_mul_left d h₅
         simp only [Nat.mul_add, Nat.mul_one] at h₆
-        rw [happ]
+        simp only [List.mem_append, Set.ofPred_or]
         omega
     · exact c.ncard_edgeCut_take_le C hC k hk
   · have hcard := c.card_insert_append_erase_add_one hB hB' hne
