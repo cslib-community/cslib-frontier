@@ -243,13 +243,13 @@ variable (I : ℝ → ℝ → ℝ) (τ ρ Q γ : ℝ → ℝ) (K Kc : ℕ) (f : 
 
 /-- Arbitrary preparatory/vector children cannot enlarge the row support of the first gate. -/
 theorem card_filter_normalized_row_ne_zero_lt (x : V) (hK : 0 < K) {e g : ℝ}
-    (he : 0 ≤ e) (hQ : ∀ d, d ≤ e → Q d = 0) (hg : g ≤ e)
+    (hQ : ∀ d, d ≤ e → Q d = 0) (hg : g ≤ e)
     (hρ : ∀ r, g ≤ r → ρ r = 0) :
     #{y ∈ ({w | Z σ.2 w} : Finset V) |
       normalized I τ ρ Q γ K Kc f Xs Z Zt input prep maximum σ x y ≠ 0} < K := by
   refine lt_of_le_of_lt (card_le_card fun y hy => ?_)
     (card_filter_mul_rowGate_ne_zero_lt (G := input) (a := f)
-      {w | Z σ.2 w} x hK he hQ hg hρ)
+      {w | Z σ.2 w} x hK hQ hg hρ)
   rw [mem_filter] at hy ⊢
   refine ⟨hy.1, fun h0 => hy.2 ?_⟩
   unfold normalized
