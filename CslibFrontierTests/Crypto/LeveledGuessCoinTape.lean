@@ -260,7 +260,8 @@ private theorem evaluateEncrypt_native : ComputableInO
     (encProd (encProd encUnary (encProd encBits encBool)) encBits) encBits
     (fun p => (encProd (encProd encUnary (encProd encBits encBool)) encBits p).length)
     (fun p => (encProd (encProd encUnary (encProd encBits encBool)) encBits p).length) := by
-  have hinput : ComputableInO Prod.fst (encProd (encProd encUnary (encProd encBits encBool)) encBits)
+  have hinput : ComputableInO Prod.fst
+      (encProd (encProd encUnary (encProd encBits encBool)) encBits)
       (encProd encUnary (encProd encBits encBool))
       (fun p => (encProd (encProd encUnary (encProd encBits encBool)) encBits p).length)
       (fun p => (encProd (encProd encUnary (encProd encBits encBool)) encBits p).length) :=
