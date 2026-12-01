@@ -34,6 +34,7 @@ is at least `t` exactly when at least `k` values are at least `t` (`Finset.le_kt
 
 * `Finset.kthLargest_nonneg`, `Finset.kthLargest_le`: bounds.
 * `Finset.kthLargest_congr`: congruence under pointwise equality on `s`.
+* `Finset.kthLargest_preimage`: positive order statistics under an index embedding.
 * `Finset.lt_kthLargest_iff`, `Finset.le_kthLargest_iff`: the threshold characterizations.
 * `Finset.kthLargest_le_of_lt_imp`: comparing ranks of two functions through a threshold.
 * `Finset.kthLargest_eq_of_eq_or_gt`: replacing values strictly above a bounded rank preserves it.
