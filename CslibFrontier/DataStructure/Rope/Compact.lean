@@ -23,12 +23,13 @@ is well-formed, every leaf except the last holds exactly `B` elements, and the h
 
 ## Main results
 
-* `Rope.toList_compact`: compaction keeps the sequence.
-* `Rope.isWF_compact`: for `1 ≤ B`, the output is well-formed.
 * `Rope.length_of_mem_dropLast_chunks_compact`: for `1 ≤ B`, every leaf except the last holds
   exactly `B` elements.
 * `Rope.length_chunks_compact`: for `1 ≤ B`, there are `⌈n / B⌉` leaves.
 * `Rope.height_compact`: for `1 ≤ B`, the height is `⌈log₂ ⌈n / B⌉⌉`.
+
+`Rope.toList_compact` and `Rope.isWF_compact` specialize `Rope.toList_ofList` and
+`Rope.isWF_ofList`: compaction keeps the sequence and, for `1 ≤ B`, is well-formed.
 -/
 
 public section

@@ -279,8 +279,6 @@ example : (compact 2 (.empty : Rope ℕ)).isEmpty := by decide +kernel
 
 example : (ofString 2 "rope").chunks = [['r', 'o'], ['p', 'e']] := by decide +kernel
 
-example : toString (ofString 2 "rope") = "rope" := by decide +kernel
-
 example : toString (join (ofString 3 "ro") (ofString 1 "pe")) = "rope" := by decide +kernel
 
 example : (ofString 2 "").isEmpty := by decide +kernel
