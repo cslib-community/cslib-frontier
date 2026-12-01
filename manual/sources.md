@@ -1577,7 +1577,7 @@ Kosaraju's two-pass strongly connected components algorithm in [DFS/SCC.lean](..
 Giulia Codenotti, Thomas Hall and Johannes Hofscheier.
 *Generalised Flatness Constants: A Framework Applied in Dimension 2*.
 Preprint arXiv:2110.02770 (bibliography key `CodenottiHallHofscheier2021`), https://arxiv.org/abs/2110.02770.
-PDF of arXiv:2110.02770v1 (2021-09-21) checked on 2026-12-01 at https://arxiv.org/pdf/2110.02770v1 : Section 1 ("Introduction", p. 1) defines convex bodies `𝒦^d` as nonempty compact convex sets in `ℝ^d`, defines the lattice width `width_u(K) := sup_{x, y ∈ K} |u(x) - u(y)|` and `width(K) := min_{u ∈ (ℤ^d)* \ {0}} width_u(K)`, and states Khinchin's flatness theorem ([khinchin1948](#khinchin1948)): for every dimension `d` there exists a constant bounding the width of convex bodies disjoint from `ℤ^d` (defining `Flt_d = sup { width(K) : K ∈ 𝒦^d, K ∩ ℤ^d = ∅ }`).
+PDF of arXiv:2110.02770v1 (2021-09-21) checked on 2026-12-01 at https://arxiv.org/pdf/2110.02770v1 : Section 1 ("Introduction", p. 1) defines convex bodies `K^d` as nonempty compact convex sets in `ℝ^d`, defines the lattice width `width_u(K) := sup_{x, y ∈ K} |u(x) - u(y)|` and `width(K) := min_{u ∈ (ℤ^d)* \ {0}} width_u(K)`, and states Khinchin's flatness theorem ([khinchin1948](#khinchin1948)): for every dimension `d` there exists a constant bounding the width of convex bodies disjoint from `ℤ^d` (defining `Flt_d = sup { width(K) : K ∈ K^d, K ∩ ℤ^d = ∅ }`).
 Cited in [Flatness.lean](../CslibFrontier/Foundations/Geometry/Flatness.lean) and [KhinchinFlatness.lean](../CslibFrontierResults/Entries/KhinchinFlatness.lean) as the inspected secondary formulation of Khinchin's dimension-only flatness theorem.
 
 <a id="codenottivaradarajan2007"></a>

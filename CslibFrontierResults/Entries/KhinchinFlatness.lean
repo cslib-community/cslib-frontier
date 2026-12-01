@@ -33,9 +33,9 @@ register_result "khinchin-flatness-theorem" where
     where flatnessConst n = 2 * n^2 * (n + 1) * 2^(n - 1) * (n - 1)! (flatnessConst 1 = 4). \
     Matches the unnumbered statement of Khinchin's flatness theorem in \
     CodenottiHallHofscheier2021 (arXiv:2110.02770v1, Section 1, p. 1), which defines convex \
-    bodies 𝒦^d as nonempty compact convex sets in ℝ^d, lattice width \
+    bodies K^d as nonempty compact convex sets in ℝ^d, lattice width \
     width_u(K) = sup_{x, y ∈ K} |u(x) - u(y)| for u ∈ (ℤ^d)* \\ {0}, and \
-    Flt_d = sup { width(K) : K ∈ 𝒦^d, K ∩ ℤ^d = ∅ } < ∞; by symmetry of (x, y), the Lean \
+    Flt_d = sup { width(K) : K ∈ K^d, K ∩ ℤ^d = ∅ } < ∞; by symmetry of (x, y), the Lean \
     inequality is equivalent to width_w(K) ≤ flatnessConst n, and the Lean statement also handles \
     empty K and witnesses finiteness with the explicit elementary bound flatnessConst n. For \
     asymptotic comparison (not a source of this theorem), ReisRothvoss2023 Corollary 9 \
