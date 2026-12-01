@@ -58,15 +58,15 @@ namespace GetReg
 /-- The element found, or `0`. -/
 @[expose] def rVal : Fin 10 := 3
 /-- Scratch: tag of the current record. -/
-@[expose] def rTag : Fin 10 := 4
+private def rTag : Fin 10 := 4
 /-- Scratch: an address. -/
-@[expose] def rTmp : Fin 10 := 5
+private def rTmp : Fin 10 := 5
 /-- Scratch: a length. -/
-@[expose] def rLen : Fin 10 := 6
+private def rLen : Fin 10 := 6
 /-- The constant `1`. -/
-@[expose] def rOne : Fin 10 := 7
+private def rOne : Fin 10 := 7
 /-- Scratch: address of the left child. -/
-@[expose] def rLeft : Fin 10 := 8
+private def rLeft : Fin 10 := 8
 end GetReg
 
 open GetReg
