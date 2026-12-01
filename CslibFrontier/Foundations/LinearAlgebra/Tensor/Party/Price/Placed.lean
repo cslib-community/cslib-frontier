@@ -41,8 +41,11 @@ nonzero tensor with all its legs at one point has price zero (`PricedSpace.price
 transport rule (P2) of [OpenAI2026HamiltonianPermanent, Lemma 2.1],
 `|H(t; z) - H(t; z')| ≤ ∑ p, d(z p, z' p) log q_p` for local dimensions `q_p`, follows by the
 paper's proof (`PricedSpace.transport`): place the legs at both families at once and move each leg
-along a wire of its dimension (`Cslib.PartyTensor.SpectralPoint.apply_push_le`). The other parts of
-that lemma, the sum rule (P3) and the closedness of price sublevels, are not formalized here.
+along a wire of its dimension (`Cslib.PartyTensor.SpectralPoint.apply_push_le`). The sum rule (P3),
+`H(∑_{j ≤ L} T_j) ≤ max_j H(T_j) + δ(A) log L`, holds with the scale `D_z` of the placement as the
+diagonal rate `δ(A)` (`PricedSpace.price_le_of_coveredBy`): a cover is a sum of restrictions, and
+the spectral point is subadditive on covers. The third part of that lemma, the closedness of price
+sublevels, is not formalized here.
 
 The *weighted price* of a tensor with real weights on the letters of its legs
 [OpenAI2026HamiltonianPermanent, Equation (11.1)] is the supremum over `h ≥ 1` and the weights
@@ -62,8 +65,9 @@ the grouped power onto the words of weight `w p` (`PartyTensor.sector`,
 
 * `Cslib.PartyTensor.PricedSpace.price_push`, `PricedSpace.price_le_of_le`,
   `PricedSpace.price_mul`, `PricedSpace.price_const`: the rules (P1).
-* `Cslib.PartyTensor.PricedSpace.transport`: transport (P2) [OpenAI2026HamiltonianPermanent,
-  Lemma 2.1], in priced spaces.
+* `Cslib.PartyTensor.PricedSpace.transport`, `PricedSpace.price_le_of_coveredBy`:
+  transport (P2) and the sum rule (P3) [OpenAI2026HamiltonianPermanent, Lemma 2.1], in priced
+  spaces.
 * `Cslib.PartyTensor.PricedSpace.price_le_card_log`: a nonzero tensor at points within distance
   one of a single point costs at most the logarithms of its local dimensions.
 * `Cslib.PartyTensor.PricedSpace.le_weightedPrice`: each nonzero sector bounds the weighted price
@@ -233,6 +237,41 @@ theorem price_le_card_log (z : I → X) (o : X) (hz : ∀ p, dist (z p) o ≤ 1)
   have hcard : (1 : ℝ) ≤ Fintype.card (t.Index p) := by
     exact_mod_cast Fintype.card_pos_iff.2 ⟨y p⟩
   exact mul_le_of_le_one_left (Real.log_nonneg hcard) (hz p)
+
+/-- **The sum rule** (P3) [OpenAI2026HamiltonianPermanent, Lemma 2.1, Equation (2.2)], in priced
+spaces: a nonzero tensor covered by `L` tensors placed at `z`, each zero or of price at most `c`,
+has price at most `c + D_z log L`, where the scale `D_z` of the placement plays the diagonal rate
+`δ(A)` of its sites. The proof is the paper's: a cover is a sum of restrictions, and the spectral
+point is at most the sum of its values on them. -/
+theorem price_le_of_coveredBy [Nonempty I] (z : I → X) {L : ℕ} {s : PartyTensor K I}
+    {b : Fin L → PartyTensor K I} (hs : s.CoveredBy b) {y : ∀ p, s.Index p} (hy : s.entry y ≠ 0)
+    {c : ℝ} (hb : ∀ k, (∀ x, (b k).entry x = 0) ∨ P.price z (b k) ≤ c) :
+    P.price z s ≤ c + P.scale z * Real.log L := by
+  have hD := P.scale_pos z
+  have hF (k : Fin L) : P.point z (b k) ≤ Real.exp (c / P.scale z) := by
+    rcases hb k with h0 | hk
+    · rw [(P.point z).toUpperFunctional.eq_zero h0]
+      exact (Real.exp_pos _).le
+    · by_cases hpos : 0 < P.point z (b k)
+      · rw [← Real.exp_log hpos]
+        exact Real.exp_le_exp.2 ((le_div_iff₀ hD).2 (by rw [mul_comm]; exact hk))
+      · exact (not_lt.1 hpos).trans (Real.exp_pos _).le
+  have h1 := (P.point z).toUpperFunctional.one_le hy
+  have hsum : P.point z s ≤ L * Real.exp (c / P.scale z) := by
+    refine ((P.point z).toUpperFunctional.le_sum s b hs).trans ?_
+    simpa using Finset.sum_le_sum fun k (_ : k ∈ univ) => hF k
+  have hL : (1 : ℝ) ≤ L := by
+    rcases Nat.eq_zero_or_pos L with rfl | hL
+    · simp at hsum; linarith
+    · exact_mod_cast hL
+  rw [price]
+  calc P.scale z * Real.log (P.point z s)
+      ≤ P.scale z * Real.log (L * Real.exp (c / P.scale z)) :=
+        mul_le_mul_of_nonneg_left (Real.log_le_log (by linarith) hsum) hD.le
+    _ = c + P.scale z * Real.log L := by
+        rw [Real.log_mul (by linarith) (Real.exp_pos _).ne', Real.log_exp, mul_add,
+          mul_div_cancel₀ _ hD.ne']
+        ring
 
 /-- The *weighted price* of `t` with weights `wt` on the letters of its legs, placed at `z`
 [OpenAI2026HamiltonianPermanent, Equation (11.1)]: the supremum over `h ≥ 1` and `w` of
