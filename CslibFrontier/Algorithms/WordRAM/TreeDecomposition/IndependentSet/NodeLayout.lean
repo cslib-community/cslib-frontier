@@ -235,26 +235,20 @@ structure InitNodesArgs where
   /-- Number of tree-decomposition nodes `numNodes + 1`. -/
   count : ℕ
 
-/-- Tuple equivalence encoding `InitNodesArgs` into Word-RAM registers. -/
-@[expose] def InitNodesArgs.equiv : InitNodesArgs ≃ ℕ × ℕ where
-  toFun a := (a.rawBagsPtr, a.count)
-  invFun := fun (r, c) => ⟨r, c⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful two-word encoding of `InitNodesArgs`. -/
+word_enc_structure encInitNodesArgs : InitNodesArgs where
+  rawBagsPtr : wordWords, count : wordWords
 
-instance : WordEncoding InitNodesArgs := .ofEquiv InitNodesArgs.equiv
+instance : WordEncoding InitNodesArgs := ⟨2, encInitNodesArgs⟩
 
 private structure InitNodeState where
   curRaw : ℕ
   curIdx : ℕ
 
-private def InitNodeState.equiv : InitNodeState ≃ ℕ × ℕ where
-  toFun s := (s.curRaw, s.curIdx)
-  invFun := fun (r, i) => ⟨r, i⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encInitNodeState : InitNodeState where
+  curRaw : wordWords, curIdx : wordWords
 
-private instance : WordEncoding InitNodeState := .ofEquiv InitNodeState.equiv
+private instance : WordEncoding InitNodeState := ⟨2, encInitNodeState⟩
 
 private def initNodeStep (p : ℕ × InitNodeState) : Memory.Prog InitNodeState := do
   let descBase := p.1

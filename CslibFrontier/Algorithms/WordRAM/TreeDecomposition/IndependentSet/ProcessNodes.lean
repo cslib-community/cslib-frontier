@@ -63,15 +63,12 @@ structure ProcessNodesArgs where
   /-- Number `n` of nonroot nodes (`1 .. n`). -/
   numNodes : ℕ
 
-/-- Tuple equivalence encoding `ProcessNodesArgs` into Word-RAM registers. -/
-@[expose] def ProcessNodesArgs.equiv :
-    ProcessNodesArgs ≃ ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a := (((((a.numVerts, a.adjPtr), a.wtPtr), a.parPtr), a.descBase), a.numNodes)
-  invFun := fun (((((nv, ap), wp), pp), db), nn) => ⟨nv, ap, wp, pp, db, nn⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful six-word encoding of `ProcessNodesArgs`. -/
+word_enc_structure encProcessNodesArgs : ProcessNodesArgs where
+  numVerts : wordWords, adjPtr : wordWords, wtPtr : wordWords, parPtr : wordWords,
+  descBase : wordWords, numNodes : wordWords
 
-instance : WordEncoding ProcessNodesArgs := .ofEquiv ProcessNodesArgs.equiv
+instance : WordEncoding ProcessNodesArgs := ⟨6, encProcessNodesArgs⟩
 
 private def processNodeStep (q : ProcessNodesArgs × ℕ) : Memory.Prog ℕ := do
   let a := q.1
