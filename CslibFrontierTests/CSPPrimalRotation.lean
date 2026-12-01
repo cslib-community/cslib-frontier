@@ -86,12 +86,6 @@ example : (Quotient.mk _ (polygonDart (F := identical) ⟨⟨0, by decide⟩, �
   rw [polygonFaceEquiv_black, polygonFaceEquiv_black] at he
   exact (by decide : (0 : Fin 2) ≠ 1) (Sum.inl.inj he)
 
--- Retaining the second row of a duplicate pair keeps its designated facial walk.
-example : AdmitsScopeFaceDrawing ([⟨(), [7]⟩] : CSP Unit ℕ) := by
-  have h := (admitsScopeFaceDrawing_iff_ordered_incidence identical).mpr
-    ⟨identicalRotation, (verifyEuler_eq_true_iff (by decide)).mp (by decide), identical_order⟩
-  exact h.of_sublist (.cons _ (.refl _))
-
 private abbrev disconnected : CSP Unit ℕ := [⟨(), [7]⟩, ⟨(), [2 ^ 100]⟩]
 private noncomputable def disconnectedRotation :
     Graph.RotationSystem (incidenceGraph disconnected) :=
@@ -113,8 +107,10 @@ example : ∃ (G : Graph) (D : Graph.PolygonalDrawing G) (hD : D.IsEmbedding),
       Nonempty (ScopeFaceWalks disconnected hD.rotation) := by
   have h := (admitsScopeFaceDrawing_iff_ordered_incidence disconnected).mpr
     ⟨disconnectedRotation, (verifyEuler_eq_true_iff (by decide)).mp (by decide), disconnected_order⟩
-  obtain ⟨G, D, hD, hV, hconn, _, hfaces⟩ := h.exists_connected_on_distinctVars (by decide)
-  exact ⟨G, D, hD, hV, hconn, hfaces⟩
+  rcases (admitsScopeFaceDrawing_iff_connected_or_noVars disconnected).mp h with
+    hzero | ⟨G, D, hD, hV, hconn, _, hfaces⟩
+  · exact ((by decide : disconnected.numVars ≠ 0) hzero).elim
+  · exact ⟨G, D, hD, hV, hconn, hfaces⟩
 
 private abbrev emptyBody : CSP Unit ℕ := []
 private noncomputable def emptyRotation : Graph.RotationSystem (incidenceGraph emptyBody) :=

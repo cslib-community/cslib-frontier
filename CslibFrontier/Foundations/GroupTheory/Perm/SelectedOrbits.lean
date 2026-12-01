@@ -132,18 +132,6 @@ theorem card_orbitOn_splice_selected [Finite α] [DecidableEq α] (f : Perm α) 
     card_orbits_splice_sameCycle _ _ _ (Perm.sameCycle_subtypePerm.mpr hc),
     Nat.card_congr (subtypeOrbitEquiv f p hp)]
 
-/-- A splice between different selected cycles merges two selected orbit classes. -/
-theorem card_orbitOn_splice_selected_of_not_sameCycle [Finite α] [DecidableEq α]
-    (f : Perm α) (p : α → Prop) (hp : ∀ a, p (f a) ↔ p a)
-    (h k : α) (hh : p h) (hk : p k) (hc : ¬ f.SameCycle h k) :
-    Nat.card (OrbitOn (splice f h k) (extendedPredicate p True)) + 1 =
-      Nat.card (OrbitOn f p) := by
-  let hp' := splice_preserves f p hp h k True (iff_true_intro hh) (iff_true_intro hk)
-  rw [← Nat.card_congr (subtypeOrbitEquiv (splice f h k) _ hp'),
-    ← selected_splice_permCongr f p hp h k hh hk, CycleSurgery.card_orbits_permCongr,
-    ← Nat.card_congr (subtypeOrbitEquiv f p hp)]
-  exact card_orbits_splice_of_not_sameCycle _ _ _ (hc ∘ Perm.sameCycle_subtypePerm.mp)
-
 /-- Excluding both new ends leaves exactly the old selected darts. -/
 @[expose] def unselectedPointEquiv (p : α → Prop) :
     {a // p a} ≃ {z // extendedPredicate p False z} where

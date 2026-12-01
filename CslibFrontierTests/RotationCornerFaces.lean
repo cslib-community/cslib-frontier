@@ -95,19 +95,6 @@ example : ∃ (H : Graph) (s : Graph.RotationSystem H) (lift : Graph.Dart mixed 
     mixedRotation.exists_copy_faceDarts (by decide) mixedGenus bridgeDirections
   exact ⟨H, s, lift, hz, hindex 0, hindex 1, hface (0, false), hface (0, true)⟩
 
--- Joining the two edge components preserves the separate loop and declared point.
-example : (mixedRotation.insertEdge (0, false) (1, false)).NumericalGenusZero := by
-  apply numericalGenusZero_insertEdge_of_not_sameComponent _ (by decide) mixedGenus
-  change ¬ Graph.RotationCertificate.SameComponent mixed 0 2
-  rw [← Graph.RotationCertificate.componentBool_eq_true_iff (by decide)]
-  decide
-
-example :
-    Graph.RotationCertificate.SameComponent
-      (cornerGraph (G := mixed) (0, false) (1, false)) 1 3 := by
-  rw [← Graph.RotationCertificate.componentBool_eq_true_iff (by decide)]
-  decide
-
 -- The appended edge leaves the third component's face successor unchanged.
 example : (mixedRotation.insertEdge (0, false) (1, false)).faceNext
     (oldCornerDart (G := mixed) (0, false) (1, false) (2, true)) =

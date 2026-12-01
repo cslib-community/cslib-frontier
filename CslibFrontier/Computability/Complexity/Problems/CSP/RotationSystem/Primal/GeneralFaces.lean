@@ -9,11 +9,14 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.Recognition
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Points
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CornerContraction
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CornerGenus
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FaceRestriction
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.ParallelFace
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.ContractionGenus
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Equivalence
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Transport
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexJoinGenus
 import Mathlib.Data.List.NodupEquivFin
 
 /-!
@@ -162,8 +165,16 @@ private theorem ScopeFaceWalks.exists_connected {F : CSP Rel V} (root n : ℕ) {
           (by rw [hsuccessor]; exact (hnot _).symm)
           (by rw [hsuccessor]; exact (knot _).symm)).trans (congrArg lift hsuccessor) }
   have hK := cornerGraph_endpoints_declared h k hG
-  have hgen := r.numericalGenusZero_insertEdge_of_not_sameComponent hG hr h k
-    (by simpa only [hh, hk] using hunreachable)
+  have hsep : ¬ SameComponent G k.vertex h.vertex := fun he =>
+    hunreachable (by simpa only [hh, hk] using he.symm)
+  have hne : h.vertex ≠ k.vertex := by
+    intro he
+    exact hsep (by rw [← he]; exact SameComponent.refl (vertex_mem hG h))
+  have hgen : s.NumericalGenusZero := by
+    apply (s.numericalGenusZero_contractLastEdge_iff hne hK).mp
+    change ((r.insertEdge h k).contractLastEdge hne).NumericalGenusZero
+    rw [contractLastEdge_insertEdge]
+    exact r.numericalGenusZero_mergeVertices_of_not_sameComponent hG hr k h hne.symm hsep
   have hfree' (x : ℕ) (hx : x ∈ K.vertices) :
       ∃ d : Graph.Dart K, d.vertex = x ∧ ∀ o, d ≠ next.darts o := by
     obtain ⟨d, hd, hneq⟩ := hfree x (hvertices ▸ hx)
@@ -176,8 +187,11 @@ private theorem ScopeFaceWalks.exists_connected {F : CSP Rel V} (root n : ℕ) {
     apply Finset.card_lt_card ((Finset.ssubset_iff_of_subset hsubset).mpr ⟨v, ?_, ?_⟩)
     · simp only [Graph.componentVertexSet, Finset.mem_filter, List.mem_toFinset]
       refine ⟨hvertices.symm ▸ hv, ?_⟩
-      exact (sameComponent_cornerGraph_iff_join h k (hh.symm ▸ hroot) (hk.symm ▸ hv) _ _).mpr
-        (.inr (.inl ⟨hh.symm ▸ SameComponent.refl hroot, hk.symm ▸ SameComponent.refl hv⟩))
+      have hreach := sameComponent_reverse hK (newCornerDart h k false)
+      change SameComponent K (newCornerDart h k false).vertex
+        (newCornerDart h k true).vertex at hreach
+      simpa only [vertex_newCornerDart, Bool.false_eq_true, ite_false, ↓reduceIte, hh, hk]
+        using hreach
     · simp only [Graph.componentVertexSet, Finset.mem_filter, List.mem_toFinset,
         hv, true_and]
       exact hunreachable
@@ -196,43 +210,6 @@ walks. The face permutation is read from the drawing itself. -/
   ∃ (G : Graph) (D : Graph.PolygonalDrawing G) (hD : D.IsEmbedding),
     (∀ v ∈ G.incidenceVertices, v ∈ G.vertices) ∧ Nonempty (ScopeFaceWalks F hD.rotation)
 
-omit [DecidableEq V] in
-/-- Keeping a sublist of constraint rows preserves their designated scope-face walks.
-Every retained row keeps its complete cyclic argument order. -/
-theorem AdmitsScopeFaceDrawing.of_sublist {A F : CSP Rel V} (h : AdmitsScopeFaceDrawing F)
-    (hsub : A.Sublist F) : AdmitsScopeFaceDrawing A := by
-  obtain ⟨G, D, hD, hG, ⟨walks⟩⟩ := h
-  obtain ⟨f, hf⟩ := List.sublist_iff_exists_fin_orderEmbedding_get_eq.mp hsub
-  have hscope (i : Fin A.length) : A[i.val].scope = F[(f i).val].scope :=
-    congrArg Constraint.scope (hf i)
-  let lift : A.Occurrence ↪ F.Occurrence :=
-    ⟨fun o => ⟨f o.1, Fin.cast (congrArg List.length (hscope o.1)) o.2⟩, by
-      rintro ⟨i, a⟩ ⟨j, b⟩ he
-      obtain rfl : i = j := f.injective (congrArg Sigma.fst he)
-      exact congrArg (Sigma.mk i) (Fin.ext (congrArg (fun o : F.Occurrence => o.2.val) he))⟩
-  have hvar (o : A.Occurrence) : (lift o).var = o.var := by
-    have get_cast {xs ys : List V} (he : xs = ys) (i : Fin xs.length) :
-        ys.get (Fin.cast (congrArg List.length he) i) = xs.get i := by
-      subst ys
-      rfl
-    exact get_cast (hscope o.1) o.2
-  have hsucc (o : A.Occurrence) :
-      argumentPermutation F (lift o) = lift (argumentPermutation A o) := by
-    let e := congrArg List.length (hscope o.1)
-    change (⟨f o.1, finRotate _ (Fin.cast e o.2)⟩ : F.Occurrence) =
-      ⟨f o.1, Fin.cast e (finRotate _ o.2)⟩
-    apply congrArg (Sigma.mk (f o.1))
-    apply Fin.ext
-    simp only [val_finRotate, Fin.val_cast, e]
-  refine ⟨G, D, hD, hG, ⟨⟨lift.trans walks.darts, ?_, ?_⟩⟩⟩
-  · intro o p
-    change (walks.darts (lift o)).vertex = (walks.darts (lift p)).vertex ↔ _
-    rw [walks.vertex_eq_iff, hvar, hvar]
-  · intro o
-    change hD.rotation.faceNext (walks.darts (lift o)) =
-      walks.darts (lift (argumentPermutation A o))
-    rw [walks.successor, hsucc]
-
 /-- The arbitrary polygonal facial representation and the ordered incidence rotation
 represent the same inputs. -/
 theorem admitsScopeFaceDrawing_iff_ordered_incidence (F : CSP Rel V) :
@@ -250,7 +227,7 @@ theorem admitsScopeFaceDrawing_iff_ordered_incidence (F : CSP Rel V) :
 /-- With at least one occurring variable, a scope-face drawing has a connected witness
 whose vertices are exactly the dense occurring variables. The designated walks retain
 each indexed constraint's scope, including repeated variables. -/
-theorem AdmitsScopeFaceDrawing.exists_connected_on_distinctVars {F : CSP Rel V}
+private theorem AdmitsScopeFaceDrawing.exists_connected_on_distinctVars {F : CSP Rel V}
     (h : AdmitsScopeFaceDrawing F) (hvars : 0 < F.numVars) :
     ∃ (G : Graph) (D : Graph.PolygonalDrawing G) (hD : D.IsEmbedding),
       G.vertices = List.range F.numVars ∧ G.induced.Connected ∧
