@@ -176,4 +176,39 @@ theorem not_lag_series_decay : ¬ ∃ M : ℝ, ∀ x : ℝ → EuclideanSpace �
   have : t ≤ M := le_of_mul_le_mul_right this hpos
   linarith [le_abs_self M]
 
+/-! ### Explicit constants -/
+
+/-- The coupling `B₂ C₁ = 1` of the cascade of two lags has Frobenius norm `1`. -/
+theorem lag_coupling : ∑ i, ∑ j, (lag.B * lag.C) i j ^ 2 ≤ (1 : ℝ) ^ 2 := by
+  simp [lag]
+
+/-- **The explicit bound at the equal rate**: `‖x t‖ ≤ (2 + t) exp (-t) ‖x 0‖` for the cascade
+of two lags, with `M₁ = M₂ = k = 1`. -/
+theorem lag_series_norm_le (x : ℝ → EuclideanSpace ℝ (Fin 1 ⊕ Fin 1))
+    (hx : (toEuclideanCLM (𝕜 := ℝ) (lag.series lag).A).IsTrajectoryOn x (Ici 0)) {t : ℝ}
+    (ht : 0 ≤ t) : ‖x t‖ ≤ (2 + t) * Real.exp (-t) * ‖x 0‖ := by
+  have h := LTISystem.norm_le_series zero_le_one zero_le_one zero_le_one lag_coupling
+    (fun x hx _ ht => lag_decay x hx ht) (fun x hx _ ht => lag_decay x hx ht) x hx t ht
+  convert h using 3 <;> norm_num
+
+/-- **The explicit bound at the rate `1 / 2`**: `‖x t‖ ≤ (2 + 2 / e) exp (-t / 2) ‖x 0‖`. -/
+theorem lag_series_norm_le_half (x : ℝ → EuclideanSpace ℝ (Fin 1 ⊕ Fin 1))
+    (hx : (toEuclideanCLM (𝕜 := ℝ) (lag.series lag).A).IsTrajectoryOn x (Ici 0)) {t : ℝ}
+    (ht : 0 ≤ t) : ‖x t‖ ≤ (2 + 2 / Real.exp 1) * Real.exp (-(t / 2)) * ‖x 0‖ := by
+  have h := LTISystem.norm_le_series_of_lt (α := 1 / 2) zero_le_one zero_le_one zero_le_one
+    lag_coupling (fun x hx _ ht => lag_decay x hx ht) (fun x hx _ ht => lag_decay x hx ht)
+    (by norm_num) x hx t ht
+  rw [min_self] at h
+  convert h using 3
+  · field_simp
+    ring
+  · ring_nf
+
+/-- **The parallel connection of two lags** decays at the rate `1` with constant `1`. -/
+example (x : ℝ → EuclideanSpace ℝ (Fin 1 ⊕ Fin 1))
+    (hx : (toEuclideanCLM (𝕜 := ℝ) (lag.parallel lag).A).IsTrajectoryOn x (Ici 0)) {t : ℝ}
+    (ht : 0 ≤ t) : ‖x t‖ ≤ Real.exp (-t) * ‖x 0‖ := by
+  simpa using LTISystem.norm_le_parallel (by norm_num) (fun x hx _ ht => lag_decay x hx ht)
+    (fun x hx _ ht => lag_decay x hx ht) x hx t ht
+
 end CslibFrontierTests.LTIAcyclicStability

@@ -10,6 +10,10 @@ module
 public import CslibFrontier.Foundations.Analysis.ODE.Hurwitz
 public import CslibFrontier.Foundations.Analysis.ODE.Interconnection
 public import Mathlib.LinearAlgebra.Matrix.Block
+import CslibFrontier.Foundations.Analysis.ODE.VariationOfConstants
+import Mathlib.Analysis.Calculus.Deriv.Prod
+import Mathlib.Analysis.Calculus.FDeriv.WithLp
+import Mathlib.Topology.Instances.Matrix
 
 /-!
 # Acyclic interconnections preserve stability
@@ -51,10 +55,30 @@ If every eigenvalue of `A` has real part below `-α`, then `ẋ = A x` decays at
 (`Matrix.exists_norm_le_of_forall_re_lt`), by stability of the shifted matrix `A + α • 1`
 (`Matrix.isHurwitz_sub_smul_one_iff`). For a cascade of stages decaying at the rates `α₁` and
 `α₂`, every eigenvalue of `Aᵢ` has `re μ ≤ -αᵢ` (`Matrix.re_le_of_forall_norm_le`), so the
-cascade decays at **every rate `α < min α₁ α₂`** (`LTISystem.exists_norm_le_series`,
-`LTISystem.exists_norm_le_parallel`, and `Matrix.BlockTriangular.exists_norm_le` for networks).
-The rate `min α₁ α₂` itself is not claimed: for two equal stages the cascade may have a Jordan
-block and the trajectory `t exp (-α t)`, which no bound `M exp (-α t)` covers (see the tests).
+cascade decays at **every rate `α < min α₁ α₂`** (`Matrix.BlockTriangular.exists_norm_le` for
+networks; for two blocks `LTISystem.exists_norm_le_series` follows from the explicit constant
+below).
+
+## Explicit constants
+
+For two blocks the constant is explicit. Write `β = min α₁ α₂` and bound the coupling `K` of the
+cascade (`B₂ C₁`) by its Frobenius norm, `∑ i j, K i j ^ 2 ≤ k ^ 2`, which bounds its Euclidean
+operator norm and is checked entrywise. By variation of constants
+(`ContinuousLinearMap.eqOn_exp_smul_apply_add_integral_Ici`),
+`x₂ t = exp (t A₂) x₂ 0 + ∫ s in 0..t, exp ((t - s) A₂) (K x₁ s)`, so
+
+`‖x t‖ ≤ (M₁ + M₂ + M₁ M₂ k t) exp (-β t) ‖x 0‖`  (`LTISystem.norm_le_series`),
+
+and with `t exp (-β t) ≤ exp (-α t) / (e (β - α))`, for every `α < β`,
+
+`‖x t‖ ≤ (M₁ + M₂ + M₁ M₂ k / (e (β - α))) exp (-α t) ‖x 0‖`
+(`LTISystem.norm_le_series_of_lt`).
+
+The rate `β` itself holds only with the factor `t`: for two equal stages the cascade may have a
+Jordan block and the trajectory `t exp (-β t)`, which no bound `M exp (-β t)` covers (see the
+tests). A parallel connection has no coupling and loses nothing:
+`‖x t‖ ≤ max M₁ M₂ exp (-β t) ‖x 0‖` (`LTISystem.norm_le_parallel`,
+`LTISystem.exists_norm_le_parallel`).
 
 ## Main results
 
@@ -68,6 +92,10 @@ block and the trajectory `t exp (-α t)`, which no bound `M exp (-α t)` covers 
 * `LTISystem.isExponentiallyStable_series`, `LTISystem.isExponentiallyStable_parallel`.
 * `LTISystem.exists_norm_le_series`, `LTISystem.exists_norm_le_parallel`,
   `Matrix.BlockTriangular.exists_norm_le`: the decay rates.
+* `Matrix.norm_le_of_fromBlocks_zero₁₂`, `Matrix.norm_le_of_fromBlocks_zero₁₂_of_lt`,
+  `Matrix.norm_le_of_fromBlocks_diagonal`, `LTISystem.norm_le_series`,
+  `LTISystem.norm_le_series_of_lt`, `LTISystem.norm_le_parallel`: explicit constants, with
+  `Matrix.norm_toLp_mulVec_le_of_sum_sq_le` for the coupling.
 -/
 
 public section
@@ -253,6 +281,234 @@ theorem BlockTriangular.exists_norm_le [LinearOrder α] {b : ι → α} {A : Mat
 
 end Hurwitz
 
+/-! ### Explicit decay bounds for two blocks -/
+
+section Explicit
+
+variable {m n n₁ n₂ : Type*} [Fintype m] [Fintype n] [Fintype n₁] [DecidableEq n₁] [Fintype n₂]
+  [DecidableEq n₂]
+
+/-- **A Frobenius bound is a Euclidean gain bound.** If `∑ i j, K i j ^ 2 ≤ k ^ 2` with `0 ≤ k`,
+then `‖K v‖ ≤ k ‖v‖` in the Euclidean norms. -/
+theorem norm_toLp_mulVec_le_of_sum_sq_le (K : Matrix m n ℝ) {k : ℝ} (hk : 0 ≤ k)
+    (hK : ∑ i, ∑ j, K i j ^ 2 ≤ k ^ 2) (v : n → ℝ) :
+    ‖WithLp.toLp 2 (K *ᵥ v)‖ ≤ k * ‖WithLp.toLp 2 v‖ := by
+  rw [← sq_le_sq₀ (norm_nonneg _) (by positivity), mul_pow, EuclideanSpace.real_norm_sq_eq,
+    EuclideanSpace.real_norm_sq_eq]
+  calc ∑ i, (K *ᵥ v) i ^ 2 ≤ ∑ i, (∑ j, K i j ^ 2) * ∑ j, v j ^ 2 :=
+        Finset.sum_le_sum fun i _ => Finset.sum_mul_sq_le_sq_mul_sq _ _ _
+    _ = (∑ i, ∑ j, K i j ^ 2) * ∑ j, v j ^ 2 := by rw [Finset.sum_mul]
+    _ ≤ k ^ 2 * ∑ j, v j ^ 2 := by gcongr
+
+omit [DecidableEq n₁] [DecidableEq n₂] in
+/-- The squared Euclidean norm of a state on `n₁ ⊕ n₂` is the sum of those of its two parts. -/
+private theorem norm_toLp_sq_sum (y : n₁ ⊕ n₂ → ℝ) :
+    ‖WithLp.toLp 2 y‖ ^ 2 =
+      ‖WithLp.toLp 2 (y ∘ Sum.inl)‖ ^ 2 + ‖WithLp.toLp 2 (y ∘ Sum.inr)‖ ^ 2 := by
+  simp [EuclideanSpace.real_norm_sq_eq, Fintype.sum_sum_type]
+
+omit [DecidableEq n₁] [DecidableEq n₂] in
+/-- The two parts of a solution of `ẏ = [[A₁, 0], [K, A₂]] y`: `ẏ₁ = A₁ y₁` and
+`ẏ₂ = A₂ y₂ + K y₁`. -/
+private theorem hasDerivWithinAt_fromBlocks_zero₁₂ {A₁ : Matrix n₁ n₁ ℝ}
+    {K : Matrix n₂ n₁ ℝ} {A₂ : Matrix n₂ n₂ ℝ} {y : ℝ → n₁ ⊕ n₂ → ℝ}
+    (hy : ∀ τ ∈ Ici (0 : ℝ), HasDerivWithinAt y (fromBlocks A₁ 0 K A₂ *ᵥ y τ) (Ici 0) τ) :
+    (∀ τ ∈ Ici (0 : ℝ), HasDerivWithinAt (fun τ => y τ ∘ Sum.inl) (A₁ *ᵥ (y τ ∘ Sum.inl))
+      (Ici 0) τ) ∧
+    ∀ τ ∈ Ici (0 : ℝ), HasDerivWithinAt (fun τ => y τ ∘ Sum.inr)
+      (A₂ *ᵥ (y τ ∘ Sum.inr) + K *ᵥ (y τ ∘ Sum.inl)) (Ici 0) τ :=
+  ⟨fun τ hτ => hasDerivWithinAt_pi.2 fun i => by
+      simpa [fromBlocks_mulVec] using hasDerivWithinAt_pi.1 (hy τ hτ) (Sum.inl i),
+    fun τ hτ => hasDerivWithinAt_pi.2 fun i => by
+      simpa [fromBlocks_mulVec, add_comm] using hasDerivWithinAt_pi.1 (hy τ hτ) (Sum.inr i)⟩
+
+/-- `t exp (-β t) ≤ exp (-α t) / (e (β - α))` for `α < β`: from `u ≤ exp (u - 1)` at
+`u = (β - α) t`. -/
+private theorem mul_exp_neg_le {α β : ℝ} (h : α < β) (t : ℝ) :
+    t * Real.exp (-(β * t)) ≤ Real.exp (-(α * t)) / (Real.exp 1 * (β - α)) := by
+  rw [le_div_iff₀ (mul_pos (Real.exp_pos 1) (sub_pos.2 h))]
+  have h1 := Real.add_one_le_exp ((β - α) * t - 1)
+  have h2 : Real.exp ((β - α) * t - 1) * (Real.exp 1 * Real.exp (-(β * t))) =
+      Real.exp (-(α * t)) := by
+    rw [← Real.exp_add, ← Real.exp_add]
+    ring_nf
+  calc t * Real.exp (-(β * t)) * (Real.exp 1 * (β - α)) =
+        ((β - α) * t - 1 + 1) * (Real.exp 1 * Real.exp (-(β * t))) := by ring
+    _ ≤ Real.exp ((β - α) * t - 1) * (Real.exp 1 * Real.exp (-(β * t))) := by gcongr
+    _ = Real.exp (-(α * t)) := h2
+
+/-- **An explicit decay bound for a block lower triangular system.** If `ẋ₁ = A₁ x₁` and
+`ẋ₂ = A₂ x₂` decay as `‖xᵢ t‖ ≤ Mᵢ exp (-αᵢ t) ‖xᵢ 0‖`, and the coupling `K` has Frobenius norm
+at most `k` (`∑ i j, K i j ^ 2 ≤ k ^ 2`), then every trajectory of `[[A₁, 0], [K, A₂]]` has
+`‖x t‖ ≤ (M₁ + M₂ + M₁ M₂ k t) exp (-β t) ‖x 0‖` with `β = min α₁ α₂`.
+
+By variation of constants, `x₂ t = exp (t A₂) x₂ 0 + ∫ s in 0..t, exp ((t - s) A₂) (K x₁ s)`,
+and the integrand is at most `M₁ M₂ k exp (-β t) ‖x₁ 0‖`. The factor `t` is needed when
+`α₁ = α₂`. -/
+theorem norm_le_of_fromBlocks_zero₁₂ {A₁ : Matrix n₁ n₁ ℝ} {K : Matrix n₂ n₁ ℝ}
+    {A₂ : Matrix n₂ n₂ ℝ} {M₁ M₂ α₁ α₂ k : ℝ} (hM₁ : 0 ≤ M₁) (hM₂ : 0 ≤ M₂) (hk : 0 ≤ k)
+    (hK : ∑ i, ∑ j, K i j ^ 2 ≤ k ^ 2)
+    (h₁ : ∀ x : ℝ → EuclideanSpace ℝ n₁, (toEuclideanCLM (𝕜 := ℝ) A₁).IsTrajectoryOn x (Ici 0) →
+      ∀ t ≥ 0, ‖x t‖ ≤ M₁ * Real.exp (-(α₁ * t)) * ‖x 0‖)
+    (h₂ : ∀ x : ℝ → EuclideanSpace ℝ n₂, (toEuclideanCLM (𝕜 := ℝ) A₂).IsTrajectoryOn x (Ici 0) →
+      ∀ t ≥ 0, ‖x t‖ ≤ M₂ * Real.exp (-(α₂ * t)) * ‖x 0‖)
+    {x : ℝ → EuclideanSpace ℝ (n₁ ⊕ n₂)}
+    (hx : (toEuclideanCLM (𝕜 := ℝ) (fromBlocks A₁ 0 K A₂)).IsTrajectoryOn x (Ici 0))
+    {t : ℝ} (ht : 0 ≤ t) :
+    ‖x t‖ ≤ (M₁ + M₂ + M₁ * M₂ * k * t) * Real.exp (-(min α₁ α₂ * t)) * ‖x 0‖ := by
+  set β := min α₁ α₂
+  obtain ⟨y, rfl⟩ : ∃ y : ℝ → n₁ ⊕ n₂ → ℝ, x = fun τ => WithLp.toLp 2 (y τ) :=
+    ⟨fun τ => (x τ).ofLp, by funext τ; simp⟩
+  have hy := isTrajectoryOn_toEuclideanCLM_iff.1 hx
+  obtain ⟨hy₁, hy₂⟩ := hasDerivWithinAt_fromBlocks_zero₁₂ hy
+  dsimp only
+  set u₀ := ‖WithLp.toLp 2 (y 0 ∘ Sum.inl)‖
+  have hd₁ (τ : ℝ) (hτ : 0 ≤ τ) :
+      ‖WithLp.toLp 2 (y τ ∘ Sum.inl)‖ ≤ M₁ * Real.exp (-(α₁ * τ)) * u₀ :=
+    h₁ (fun τ => WithLp.toLp 2 (y τ ∘ Sum.inl)) (isTrajectoryOn_toEuclideanCLM_iff.2 hy₁) τ hτ
+  -- The flow of the second stage.
+  set A := toEuclideanCLM (𝕜 := ℝ) A₂
+  have hE (τ : ℝ) (hτ : 0 ≤ τ) (v : EuclideanSpace ℝ n₂) :
+      ‖NormedSpace.exp (τ • A) v‖ ≤ M₂ * Real.exp (-(α₂ * τ)) * ‖v‖ := by
+    simpa using h₂ _ (ContinuousLinearMap.isTrajectoryOn_exp_smul_apply A v _) τ hτ
+  -- The second stage is forced by `f = K x₁`.
+  set f : ℝ → EuclideanSpace ℝ n₂ := fun τ => WithLp.toLp 2 (K *ᵥ (y τ ∘ Sum.inl))
+  have hc : Continuous fun w : n₁ ⊕ n₂ → ℝ => WithLp.toLp 2 (K *ᵥ (w ∘ Sum.inl)) :=
+    (PiLp.continuous_toLp 2 _).comp (continuous_const.matrix_mulVec
+      (continuous_pi fun i => continuous_apply (Sum.inl i)))
+  have hf : ContinuousOn f (Ici 0) :=
+    hc.comp_continuousOn fun τ hτ => (hy τ hτ).continuousWithinAt
+  have hx₂ : ∀ τ ∈ Ici (0 : ℝ), HasDerivWithinAt (fun τ => WithLp.toLp 2 (y τ ∘ Sum.inr))
+      (A (WithLp.toLp 2 (y τ ∘ Sum.inr)) + f τ) (Ici 0) τ := fun τ hτ => by
+    have := (PiLp.hasFDerivAt_toLp (𝕜 := ℝ) 2 (E := fun _ : n₂ => ℝ) _).comp_hasDerivWithinAt τ
+      (hy₂ τ hτ)
+    simpa [A, f, toEuclideanCLM_toLp, Function.comp_def] using this
+  have hvc := ContinuousLinearMap.eqOn_exp_smul_apply_add_integral_Ici hf hx₂
+    (show t ∈ Ici 0 from ht)
+  simp only at hvc
+  have hint : ‖∫ s in (0 : ℝ)..t, NormedSpace.exp ((t - s) • A) (f s)‖ ≤
+      M₁ * M₂ * k * Real.exp (-(β * t)) * u₀ * |t - 0| := by
+    refine intervalIntegral.norm_integral_le_of_norm_le_const fun s hs => ?_
+    rw [Set.uIoc_of_le ht] at hs
+    have hs0 : 0 ≤ s := hs.1.le
+    have hts : 0 ≤ t - s := sub_nonneg.2 hs.2
+    have hfs : ‖f s‖ ≤ k * (M₁ * Real.exp (-(α₁ * s)) * u₀) :=
+      (norm_toLp_mulVec_le_of_sum_sq_le K hk hK _).trans (by gcongr; exact hd₁ s hs0)
+    have hexp : Real.exp (-(α₂ * (t - s))) * Real.exp (-(α₁ * s)) ≤ Real.exp (-(β * t)) := by
+      rw [← Real.exp_add, Real.exp_le_exp]
+      nlinarith [mul_nonneg (sub_nonneg.2 (min_le_right α₁ α₂)) hts,
+        mul_nonneg (sub_nonneg.2 (min_le_left α₁ α₂)) hs0]
+    calc ‖NormedSpace.exp ((t - s) • A) (f s)‖ ≤ M₂ * Real.exp (-(α₂ * (t - s))) * ‖f s‖ :=
+          hE _ hts _
+      _ ≤ M₂ * Real.exp (-(α₂ * (t - s))) * (k * (M₁ * Real.exp (-(α₁ * s)) * u₀)) := by
+          gcongr
+      _ = M₁ * M₂ * k * u₀ * (Real.exp (-(α₂ * (t - s))) * Real.exp (-(α₁ * s))) := by ring
+      _ ≤ M₁ * M₂ * k * u₀ * Real.exp (-(β * t)) := by gcongr
+      _ = M₁ * M₂ * k * Real.exp (-(β * t)) * u₀ := by ring
+  rw [sub_zero, abs_of_nonneg ht] at hint
+  have hd₂ : ‖WithLp.toLp 2 (y t ∘ Sum.inr)‖ ≤
+      M₂ * Real.exp (-(α₂ * t)) * ‖WithLp.toLp 2 (y 0 ∘ Sum.inr)‖ +
+        M₁ * M₂ * k * Real.exp (-(β * t)) * u₀ * t := by
+    rw [hvc]
+    exact (norm_add_le _ _).trans (add_le_add (hE t ht _) hint)
+  -- Combine the two parts.
+  have hsq := norm_toLp_sq_sum (y t)
+  have hsq₀ := norm_toLp_sq_sum (y 0)
+  have hn₁ : u₀ ≤ ‖WithLp.toLp 2 (y 0)‖ :=
+    (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).1 (by
+      nlinarith [sq_nonneg ‖WithLp.toLp 2 (y 0 ∘ Sum.inr)‖])
+  have hn₂ : ‖WithLp.toLp 2 (y 0 ∘ Sum.inr)‖ ≤ ‖WithLp.toLp 2 (y 0)‖ :=
+    (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).1 (by nlinarith [sq_nonneg u₀])
+  have hsplit : ‖WithLp.toLp 2 (y t)‖ ≤
+      ‖WithLp.toLp 2 (y t ∘ Sum.inl)‖ + ‖WithLp.toLp 2 (y t ∘ Sum.inr)‖ :=
+    (sq_le_sq₀ (norm_nonneg _) (by positivity)).1 (by
+      nlinarith [mul_nonneg (norm_nonneg (WithLp.toLp 2 (y t ∘ Sum.inl)))
+        (norm_nonneg (WithLp.toLp 2 (y t ∘ Sum.inr)))])
+  have he₁ : Real.exp (-(α₁ * t)) ≤ Real.exp (-(β * t)) :=
+    Real.exp_le_exp.2 (neg_le_neg (mul_le_mul_of_nonneg_right (min_le_left α₁ α₂) ht))
+  have he₂ : Real.exp (-(α₂ * t)) ≤ Real.exp (-(β * t)) :=
+    Real.exp_le_exp.2 (neg_le_neg (mul_le_mul_of_nonneg_right (min_le_right α₁ α₂) ht))
+  have a₁ : M₁ * Real.exp (-(α₁ * t)) * u₀ ≤ M₁ * Real.exp (-(β * t)) * ‖WithLp.toLp 2 (y 0)‖ := by
+    gcongr
+  have a₂ : M₂ * Real.exp (-(α₂ * t)) * ‖WithLp.toLp 2 (y 0 ∘ Sum.inr)‖ ≤
+      M₂ * Real.exp (-(β * t)) * ‖WithLp.toLp 2 (y 0)‖ := by
+    gcongr
+  have a₃ : M₁ * M₂ * k * Real.exp (-(β * t)) * u₀ * t ≤
+      M₁ * M₂ * k * Real.exp (-(β * t)) * ‖WithLp.toLp 2 (y 0)‖ * t := by
+    gcongr
+  have := hd₁ t ht
+  nlinarith
+
+/-- **An explicit decay bound at a lower rate.** Under the hypotheses of
+`Matrix.norm_le_of_fromBlocks_zero₁₂`, for `α < β = min α₁ α₂`, every trajectory of
+`[[A₁, 0], [K, A₂]]` has `‖x t‖ ≤ (M₁ + M₂ + M₁ M₂ k / (e (β - α))) exp (-α t) ‖x 0‖`, from
+`t exp (-β t) ≤ exp (-α t) / (e (β - α))`. -/
+theorem norm_le_of_fromBlocks_zero₁₂_of_lt {A₁ : Matrix n₁ n₁ ℝ} {K : Matrix n₂ n₁ ℝ}
+    {A₂ : Matrix n₂ n₂ ℝ} {M₁ M₂ α₁ α₂ α k : ℝ} (hM₁ : 0 ≤ M₁) (hM₂ : 0 ≤ M₂) (hk : 0 ≤ k)
+    (hK : ∑ i, ∑ j, K i j ^ 2 ≤ k ^ 2)
+    (h₁ : ∀ x : ℝ → EuclideanSpace ℝ n₁, (toEuclideanCLM (𝕜 := ℝ) A₁).IsTrajectoryOn x (Ici 0) →
+      ∀ t ≥ 0, ‖x t‖ ≤ M₁ * Real.exp (-(α₁ * t)) * ‖x 0‖)
+    (h₂ : ∀ x : ℝ → EuclideanSpace ℝ n₂, (toEuclideanCLM (𝕜 := ℝ) A₂).IsTrajectoryOn x (Ici 0) →
+      ∀ t ≥ 0, ‖x t‖ ≤ M₂ * Real.exp (-(α₂ * t)) * ‖x 0‖)
+    (hα : α < min α₁ α₂) {x : ℝ → EuclideanSpace ℝ (n₁ ⊕ n₂)}
+    (hx : (toEuclideanCLM (𝕜 := ℝ) (fromBlocks A₁ 0 K A₂)).IsTrajectoryOn x (Ici 0))
+    {t : ℝ} (ht : 0 ≤ t) :
+    ‖x t‖ ≤ (M₁ + M₂ + M₁ * M₂ * k / (Real.exp 1 * (min α₁ α₂ - α))) *
+      Real.exp (-(α * t)) * ‖x 0‖ := by
+  have h := norm_le_of_fromBlocks_zero₁₂ hM₁ hM₂ hk hK h₁ h₂ hx ht
+  have h1 : Real.exp (-(min α₁ α₂ * t)) ≤ Real.exp (-(α * t)) :=
+    Real.exp_le_exp.2 (neg_le_neg (mul_le_mul_of_nonneg_right hα.le ht))
+  have h2 := mul_exp_neg_le hα t
+  calc ‖x t‖ ≤ (M₁ + M₂ + M₁ * M₂ * k * t) * Real.exp (-(min α₁ α₂ * t)) * ‖x 0‖ := h
+    _ = (M₁ + M₂) * ‖x 0‖ * Real.exp (-(min α₁ α₂ * t)) +
+        M₁ * M₂ * k * ‖x 0‖ * (t * Real.exp (-(min α₁ α₂ * t))) := by ring
+    _ ≤ (M₁ + M₂) * ‖x 0‖ * Real.exp (-(α * t)) +
+        M₁ * M₂ * k * ‖x 0‖ * (Real.exp (-(α * t)) / (Real.exp 1 * (min α₁ α₂ - α))) := by
+      gcongr
+    _ = _ := by ring
+
+/-- **An explicit decay bound for a block diagonal system.** If `ẋ₁ = A₁ x₁` and `ẋ₂ = A₂ x₂`
+decay as `‖xᵢ t‖ ≤ Mᵢ exp (-αᵢ t) ‖xᵢ 0‖`, every trajectory of `[[A₁, 0], [0, A₂]]` has
+`‖x t‖ ≤ max M₁ M₂ exp (-min α₁ α₂ t) ‖x 0‖`: no loss in the rate or the constant. The
+hypothesis `0 ≤ max M₁ M₂` holds as soon as one stage has a nonzero state. -/
+theorem norm_le_of_fromBlocks_diagonal {A₁ : Matrix n₁ n₁ ℝ} {A₂ : Matrix n₂ n₂ ℝ}
+    {M₁ M₂ α₁ α₂ : ℝ} (hM : 0 ≤ max M₁ M₂)
+    (h₁ : ∀ x : ℝ → EuclideanSpace ℝ n₁, (toEuclideanCLM (𝕜 := ℝ) A₁).IsTrajectoryOn x (Ici 0) →
+      ∀ t ≥ 0, ‖x t‖ ≤ M₁ * Real.exp (-(α₁ * t)) * ‖x 0‖)
+    (h₂ : ∀ x : ℝ → EuclideanSpace ℝ n₂, (toEuclideanCLM (𝕜 := ℝ) A₂).IsTrajectoryOn x (Ici 0) →
+      ∀ t ≥ 0, ‖x t‖ ≤ M₂ * Real.exp (-(α₂ * t)) * ‖x 0‖)
+    {x : ℝ → EuclideanSpace ℝ (n₁ ⊕ n₂)}
+    (hx : (toEuclideanCLM (𝕜 := ℝ) (fromBlocks A₁ 0 0 A₂)).IsTrajectoryOn x (Ici 0))
+    {t : ℝ} (ht : 0 ≤ t) :
+    ‖x t‖ ≤ max M₁ M₂ * Real.exp (-(min α₁ α₂ * t)) * ‖x 0‖ := by
+  obtain ⟨y, rfl⟩ : ∃ y : ℝ → n₁ ⊕ n₂ → ℝ, x = fun τ => WithLp.toLp 2 (y τ) :=
+    ⟨fun τ => (x τ).ofLp, by funext τ; simp⟩
+  obtain ⟨hy₁, hy₂⟩ := hasDerivWithinAt_fromBlocks_zero₁₂ (isTrajectoryOn_toEuclideanCLM_iff.1 hx)
+  simp only [zero_mulVec, add_zero] at hy₂
+  dsimp only
+  have hm : 0 ≤ max M₁ M₂ * Real.exp (-(min α₁ α₂ * t)) :=
+    mul_nonneg hM (Real.exp_pos _).le
+  have hd₁ : ‖WithLp.toLp 2 (y t ∘ Sum.inl)‖ ≤
+      max M₁ M₂ * Real.exp (-(min α₁ α₂ * t)) * ‖WithLp.toLp 2 (y 0 ∘ Sum.inl)‖ :=
+    (h₁ _ (isTrajectoryOn_toEuclideanCLM_iff.2 hy₁) t ht).trans (by
+      gcongr
+      · exact le_max_left _ _
+      · exact min_le_left _ _)
+  have hd₂ : ‖WithLp.toLp 2 (y t ∘ Sum.inr)‖ ≤
+      max M₁ M₂ * Real.exp (-(min α₁ α₂ * t)) * ‖WithLp.toLp 2 (y 0 ∘ Sum.inr)‖ :=
+    (h₂ _ (isTrajectoryOn_toEuclideanCLM_iff.2 hy₂) t ht).trans (by
+      gcongr
+      · exact le_max_right _ _
+      · exact min_le_right _ _)
+  refine (sq_le_sq₀ (norm_nonneg _) (mul_nonneg hm (norm_nonneg _))).1 ?_
+  rw [mul_pow, norm_toLp_sq_sum, norm_toLp_sq_sum]
+  have := (sq_le_sq₀ (norm_nonneg _) (mul_nonneg hm (norm_nonneg _))).2 hd₁
+  have := (sq_le_sq₀ (norm_nonneg _) (mul_nonneg hm (norm_nonneg _))).2 hd₂
+  rw [mul_pow] at *
+  nlinarith
+
+end Explicit
+
 end Matrix
 
 namespace LTISystem
@@ -310,24 +566,71 @@ theorem isExponentiallyStable_parallel {S₁ : LTISystem n₁ m p} {S₂ : LTISy
 
 /-! ### Decay rates -/
 
-/-- Decay rates `α₁` and `α₂` of two state matrices put both spectra below `-α` for every
-`α < min α₁ α₂`. -/
-private theorem re_lt_of_decay {A₁ : Matrix n₁ n₁ ℝ} {A₂ : Matrix n₂ n₂ ℝ} {M₁ M₂ α₁ α₂ α : ℝ}
-    (h₁ : ∀ x : ℝ → EuclideanSpace ℝ n₁, (toEuclideanCLM (𝕜 := ℝ) A₁).IsTrajectoryOn x (Ici 0) →
+/-- A decay bound with constant `M` also holds with `|M|`. -/
+private theorem decay_abs {n : Type*} [Fintype n] [DecidableEq n] {A : Matrix n n ℝ} {M α : ℝ}
+    (h : ∀ x : ℝ → EuclideanSpace ℝ n, (toEuclideanCLM (𝕜 := ℝ) A).IsTrajectoryOn x (Ici 0) →
+      ∀ t ≥ 0, ‖x t‖ ≤ M * Real.exp (-(α * t)) * ‖x 0‖) :
+    ∀ x : ℝ → EuclideanSpace ℝ n, (toEuclideanCLM (𝕜 := ℝ) A).IsTrajectoryOn x (Ici 0) →
+      ∀ t ≥ 0, ‖x t‖ ≤ |M| * Real.exp (-(α * t)) * ‖x 0‖ :=
+  fun x hx t ht => (h x hx t ht).trans (by gcongr; exact le_abs_self M)
+
+/-- **An explicit decay bound for a cascade.** If the stages decay as
+`‖xᵢ t‖ ≤ Mᵢ exp (-αᵢ t) ‖xᵢ 0‖` with `Mᵢ ≥ 0`, and the coupling `K = B₂ C₁` has Frobenius norm
+at most `k` (`∑ i j, K i j ^ 2 ≤ k ^ 2`, a bound on its Euclidean operator norm that is
+checked entrywise), then every trajectory of the cascade has
+`‖x t‖ ≤ (M₁ + M₂ + M₁ M₂ k t) exp (-β t) ‖x 0‖` with `β = min α₁ α₂`.
+
+The proof is by variation of constants on the second stage, which is driven by `K x₁`
+(`Matrix.norm_le_of_fromBlocks_zero₁₂`). The factor `t` cannot be dropped for equal rates. -/
+theorem norm_le_series [Fintype p] {S₁ : LTISystem n₁ m p} {S₂ : LTISystem n₂ p q}
+    {M₁ M₂ α₁ α₂ k : ℝ} (hM₁ : 0 ≤ M₁) (hM₂ : 0 ≤ M₂) (hk : 0 ≤ k)
+    (hK : ∑ i, ∑ j, (S₂.B * S₁.C) i j ^ 2 ≤ k ^ 2)
+    (h₁ : ∀ x : ℝ → EuclideanSpace ℝ n₁, (toEuclideanCLM (𝕜 := ℝ) S₁.A).IsTrajectoryOn x (Ici 0) →
       ∀ t ≥ 0, ‖x t‖ ≤ M₁ * Real.exp (-(α₁ * t)) * ‖x 0‖)
-    (h₂ : ∀ x : ℝ → EuclideanSpace ℝ n₂, (toEuclideanCLM (𝕜 := ℝ) A₂).IsTrajectoryOn x (Ici 0) →
+    (h₂ : ∀ x : ℝ → EuclideanSpace ℝ n₂, (toEuclideanCLM (𝕜 := ℝ) S₂.A).IsTrajectoryOn x (Ici 0) →
+      ∀ t ≥ 0, ‖x t‖ ≤ M₂ * Real.exp (-(α₂ * t)) * ‖x 0‖) :
+    ∀ x : ℝ → EuclideanSpace ℝ (n₁ ⊕ n₂),
+      (toEuclideanCLM (𝕜 := ℝ) (S₁.series S₂).A).IsTrajectoryOn x (Ici 0) →
+        ∀ t ≥ 0, ‖x t‖ ≤ (M₁ + M₂ + M₁ * M₂ * k * t) * Real.exp (-(min α₁ α₂ * t)) * ‖x 0‖ :=
+  fun _ hx _ ht => norm_le_of_fromBlocks_zero₁₂ hM₁ hM₂ hk hK h₁ h₂ hx ht
+
+/-- **An explicit decay bound for a cascade at a lower rate.** Under the hypotheses of
+`LTISystem.norm_le_series`, for every `α < β = min α₁ α₂` every trajectory of the cascade has
+`‖x t‖ ≤ (M₁ + M₂ + M₁ M₂ k / (e (β - α))) exp (-α t) ‖x 0‖`, by
+`t exp (-β t) ≤ exp (-α t) / (e (β - α))`. -/
+theorem norm_le_series_of_lt [Fintype p] {S₁ : LTISystem n₁ m p} {S₂ : LTISystem n₂ p q}
+    {M₁ M₂ α₁ α₂ α k : ℝ} (hM₁ : 0 ≤ M₁) (hM₂ : 0 ≤ M₂) (hk : 0 ≤ k)
+    (hK : ∑ i, ∑ j, (S₂.B * S₁.C) i j ^ 2 ≤ k ^ 2)
+    (h₁ : ∀ x : ℝ → EuclideanSpace ℝ n₁, (toEuclideanCLM (𝕜 := ℝ) S₁.A).IsTrajectoryOn x (Ici 0) →
+      ∀ t ≥ 0, ‖x t‖ ≤ M₁ * Real.exp (-(α₁ * t)) * ‖x 0‖)
+    (h₂ : ∀ x : ℝ → EuclideanSpace ℝ n₂, (toEuclideanCLM (𝕜 := ℝ) S₂.A).IsTrajectoryOn x (Ici 0) →
       ∀ t ≥ 0, ‖x t‖ ≤ M₂ * Real.exp (-(α₂ * t)) * ‖x 0‖)
-    (hα : α < min α₁ α₂) {μ : ℂ}
-    (hμ : μ ∈ spectrum ℂ (A₁.map (algebraMap ℝ ℂ)) ∨ μ ∈ spectrum ℂ (A₂.map (algebraMap ℝ ℂ))) :
-    μ.re < -α := by
-  rcases hμ with hμ | hμ
-  · linarith [re_le_of_forall_norm_le h₁ hμ, min_le_left α₁ α₂]
-  · linarith [re_le_of_forall_norm_le h₂ hμ, min_le_right α₁ α₂]
+    (hα : α < min α₁ α₂) :
+    ∀ x : ℝ → EuclideanSpace ℝ (n₁ ⊕ n₂),
+      (toEuclideanCLM (𝕜 := ℝ) (S₁.series S₂).A).IsTrajectoryOn x (Ici 0) →
+        ∀ t ≥ 0, ‖x t‖ ≤ (M₁ + M₂ + M₁ * M₂ * k / (Real.exp 1 * (min α₁ α₂ - α))) *
+          Real.exp (-(α * t)) * ‖x 0‖ :=
+  fun _ hx _ ht => norm_le_of_fromBlocks_zero₁₂_of_lt hM₁ hM₂ hk hK h₁ h₂ hα hx ht
+
+/-- **An explicit decay bound for a parallel connection.** If the branches decay as
+`‖xᵢ t‖ ≤ Mᵢ exp (-αᵢ t) ‖xᵢ 0‖`, the parallel connection has
+`‖x t‖ ≤ max M₁ M₂ exp (-min α₁ α₂ t) ‖x 0‖`, at the rate `min α₁ α₂` itself. -/
+theorem norm_le_parallel {S₁ : LTISystem n₁ m p} {S₂ : LTISystem n₂ m p} {M₁ M₂ α₁ α₂ : ℝ}
+    (hM : 0 ≤ max M₁ M₂)
+    (h₁ : ∀ x : ℝ → EuclideanSpace ℝ n₁, (toEuclideanCLM (𝕜 := ℝ) S₁.A).IsTrajectoryOn x (Ici 0) →
+      ∀ t ≥ 0, ‖x t‖ ≤ M₁ * Real.exp (-(α₁ * t)) * ‖x 0‖)
+    (h₂ : ∀ x : ℝ → EuclideanSpace ℝ n₂, (toEuclideanCLM (𝕜 := ℝ) S₂.A).IsTrajectoryOn x (Ici 0) →
+      ∀ t ≥ 0, ‖x t‖ ≤ M₂ * Real.exp (-(α₂ * t)) * ‖x 0‖) :
+    ∀ x : ℝ → EuclideanSpace ℝ (n₁ ⊕ n₂),
+      (toEuclideanCLM (𝕜 := ℝ) (S₁.parallel S₂).A).IsTrajectoryOn x (Ici 0) →
+        ∀ t ≥ 0, ‖x t‖ ≤ max M₁ M₂ * Real.exp (-(min α₁ α₂ * t)) * ‖x 0‖ :=
+  fun _ hx _ ht => norm_le_of_fromBlocks_diagonal hM h₁ h₂ hx ht
 
 /-- **The decay rate of a cascade.** If the stages decay at the rates `α₁` and `α₂`,
 `‖xᵢ t‖ ≤ Mᵢ exp (-αᵢ t) ‖xᵢ 0‖`, the cascade decays at every rate `α < min α₁ α₂`, for every
-coupling: `‖x t‖ ≤ M exp (-α t) ‖x 0‖` for some `M`. The rate `min α₁ α₂` itself is not claimed;
-for equal rates it can fail by a factor `t`. -/
+coupling: `‖x t‖ ≤ M exp (-α t) ‖x 0‖` for some `M`. `LTISystem.norm_le_series_of_lt` gives
+`M`, and `LTISystem.norm_le_series` the bound at the rate `min α₁ α₂` with a factor `1 + t`;
+for equal rates that factor cannot be dropped. -/
 theorem exists_norm_le_series [Fintype p] {S₁ : LTISystem n₁ m p} {S₂ : LTISystem n₂ p q}
     {M₁ M₂ α₁ α₂ α : ℝ}
     (h₁ : ∀ x : ℝ → EuclideanSpace ℝ n₁, (toEuclideanCLM (𝕜 := ℝ) S₁.A).IsTrajectoryOn x (Ici 0) →
@@ -338,22 +641,21 @@ theorem exists_norm_le_series [Fintype p] {S₁ : LTISystem n₁ m p} {S₂ : LT
     ∃ M : ℝ, ∀ x : ℝ → EuclideanSpace ℝ (n₁ ⊕ n₂),
       (toEuclideanCLM (𝕜 := ℝ) (S₁.series S₂).A).IsTrajectoryOn x (Ici 0) →
         ∀ t ≥ 0, ‖x t‖ ≤ M * Real.exp (-(α * t)) * ‖x 0‖ :=
-  exists_norm_le_of_forall_re_lt fun _ hμ =>
-    re_lt_of_decay h₁ h₂ hα ((mem_spectrum_series_A_iff S₁ S₂).1 hμ)
+  ⟨_, norm_le_series_of_lt (abs_nonneg M₁) (abs_nonneg M₂) (Real.sqrt_nonneg _)
+    (Real.sq_sqrt (by positivity)).ge (decay_abs h₁) (decay_abs h₂) hα⟩
 
 /-- **The decay rate of a parallel connection.** If the branches decay at the rates `α₁` and
-`α₂`, the parallel connection decays at every rate `α < min α₁ α₂`. -/
+`α₂`, the parallel connection decays at the rate `min α₁ α₂`
+(`LTISystem.norm_le_parallel` gives the constant). -/
 theorem exists_norm_le_parallel {S₁ : LTISystem n₁ m p} {S₂ : LTISystem n₂ m p}
-    {M₁ M₂ α₁ α₂ α : ℝ}
+    {M₁ M₂ α₁ α₂ : ℝ}
     (h₁ : ∀ x : ℝ → EuclideanSpace ℝ n₁, (toEuclideanCLM (𝕜 := ℝ) S₁.A).IsTrajectoryOn x (Ici 0) →
       ∀ t ≥ 0, ‖x t‖ ≤ M₁ * Real.exp (-(α₁ * t)) * ‖x 0‖)
     (h₂ : ∀ x : ℝ → EuclideanSpace ℝ n₂, (toEuclideanCLM (𝕜 := ℝ) S₂.A).IsTrajectoryOn x (Ici 0) →
-      ∀ t ≥ 0, ‖x t‖ ≤ M₂ * Real.exp (-(α₂ * t)) * ‖x 0‖)
-    (hα : α < min α₁ α₂) :
+      ∀ t ≥ 0, ‖x t‖ ≤ M₂ * Real.exp (-(α₂ * t)) * ‖x 0‖) :
     ∃ M : ℝ, ∀ x : ℝ → EuclideanSpace ℝ (n₁ ⊕ n₂),
       (toEuclideanCLM (𝕜 := ℝ) (S₁.parallel S₂).A).IsTrajectoryOn x (Ici 0) →
-        ∀ t ≥ 0, ‖x t‖ ≤ M * Real.exp (-(α * t)) * ‖x 0‖ :=
-  exists_norm_le_of_forall_re_lt fun _ hμ =>
-    re_lt_of_decay h₁ h₂ hα ((mem_spectrum_parallel_A_iff S₁ S₂).1 hμ)
+        ∀ t ≥ 0, ‖x t‖ ≤ M * Real.exp (-(min α₁ α₂ * t)) * ‖x 0‖ :=
+  ⟨_, norm_le_parallel (le_max_of_le_left (abs_nonneg M₁)) (decay_abs h₁) (decay_abs h₂)⟩
 
 end LTISystem
