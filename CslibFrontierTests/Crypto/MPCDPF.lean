@@ -72,7 +72,7 @@ theorem tableDPF_zmod7_pir_correct {α : Fin 4} {k₀ k₁ : Fin 4 → ZMod 7}
 theorem tableDPF_zmod7_pir_private (b : Bool) (α : Fin 4)
     (D : (Fin 4 → ZMod 7) → Experiment) :
     distAdvantage
-      ((tableDPF (Fin 4) (ZMod 7)).pirQuery α >>= fun p => pure (if b then p.2 else p.1))
+      ((tableDPF (Fin 4) (ZMod 7)).pirQuery α >>= fun p => pure (if b then p.snd else p.fst))
       (ProbComp.uniform (Fin 4 → ZMod 7)) D = 0 :=
   tableDPF_pir_private b α D
 
@@ -131,30 +131,32 @@ def keysZMod2 : DPFTreeKey 4 3 (ZMod 2) × DPFTreeKey 4 3 (ZMod 2) :=
 
 theorem treeDPF_zmod7_all_8_leaves :
     ∀ x : Fin 3 → Bool,
-      let lf₀ := dpfEvalState toyPRG ⟨keysZMod7.1.initSeed, false⟩ keysZMod7.1.cws x
-      let lf₁ := dpfEvalState toyPRG ⟨keysZMod7.2.initSeed, true⟩ keysZMod7.2.cws x
-      dpfLeafShare convZMod7 false lf₀ keysZMod7.1.cwOut +
-        dpfLeafShare convZMod7 true lf₁ keysZMod7.2.cwOut = pointFn targetAlpha (5 : ZMod 7) x := by
+      let lf₀ := dpfEvalState toyPRG ⟨keysZMod7.fst.initSeed, false⟩ keysZMod7.fst.cws x
+      let lf₁ := dpfEvalState toyPRG ⟨keysZMod7.snd.initSeed, true⟩ keysZMod7.snd.cws x
+      dpfLeafShare convZMod7 false lf₀ keysZMod7.fst.cwOut +
+        dpfLeafShare convZMod7 true lf₁ keysZMod7.snd.cwOut =
+          pointFn targetAlpha (5 : ZMod 7) x := by
   decide
 
 theorem treeDPF_zmod7_onPath_and_offPath :
-    (let lf₀ := dpfEvalState toyPRG ⟨keysZMod7.1.initSeed, false⟩ keysZMod7.1.cws targetAlpha
-     let lf₁ := dpfEvalState toyPRG ⟨keysZMod7.2.initSeed, true⟩ keysZMod7.2.cws targetAlpha
-     dpfLeafShare convZMod7 false lf₀ keysZMod7.1.cwOut +
-       dpfLeafShare convZMod7 true lf₁ keysZMod7.2.cwOut = (5 : ZMod 7)) ∧
+    (let lf₀ := dpfEvalState toyPRG ⟨keysZMod7.fst.initSeed, false⟩ keysZMod7.fst.cws targetAlpha
+     let lf₁ := dpfEvalState toyPRG ⟨keysZMod7.snd.initSeed, true⟩ keysZMod7.snd.cws targetAlpha
+     dpfLeafShare convZMod7 false lf₀ keysZMod7.fst.cwOut +
+       dpfLeafShare convZMod7 true lf₁ keysZMod7.snd.cwOut = (5 : ZMod 7)) ∧
     (∀ x : Fin 3 → Bool, x ≠ targetAlpha →
-      let lf₀ := dpfEvalState toyPRG ⟨keysZMod7.1.initSeed, false⟩ keysZMod7.1.cws x
-      let lf₁ := dpfEvalState toyPRG ⟨keysZMod7.2.initSeed, true⟩ keysZMod7.2.cws x
-      dpfLeafShare convZMod7 false lf₀ keysZMod7.1.cwOut +
-        dpfLeafShare convZMod7 true lf₁ keysZMod7.2.cwOut = 0) := by
+      let lf₀ := dpfEvalState toyPRG ⟨keysZMod7.fst.initSeed, false⟩ keysZMod7.fst.cws x
+      let lf₁ := dpfEvalState toyPRG ⟨keysZMod7.snd.initSeed, true⟩ keysZMod7.snd.cws x
+      dpfLeafShare convZMod7 false lf₀ keysZMod7.fst.cwOut +
+        dpfLeafShare convZMod7 true lf₁ keysZMod7.snd.cwOut = 0) := by
   decide
 
 theorem treeDPF_zmod2_all_8_leaves :
     ∀ x : Fin 3 → Bool,
-      let lf₀ := dpfEvalState toyPRG ⟨keysZMod2.1.initSeed, false⟩ keysZMod2.1.cws x
-      let lf₁ := dpfEvalState toyPRG ⟨keysZMod2.2.initSeed, true⟩ keysZMod2.2.cws x
-      dpfLeafShare convZMod2 false lf₀ keysZMod2.1.cwOut +
-        dpfLeafShare convZMod2 true lf₁ keysZMod2.2.cwOut = pointFn targetAlpha (1 : ZMod 2) x := by
+      let lf₀ := dpfEvalState toyPRG ⟨keysZMod2.fst.initSeed, false⟩ keysZMod2.fst.cws x
+      let lf₁ := dpfEvalState toyPRG ⟨keysZMod2.snd.initSeed, true⟩ keysZMod2.snd.cws x
+      dpfLeafShare convZMod2 false lf₀ keysZMod2.fst.cwOut +
+        dpfLeafShare convZMod2 true lf₁ keysZMod2.snd.cwOut =
+          pointFn targetAlpha (1 : ZMod 2) x := by
   decide
 
 theorem treeDPF_invariant_check (k : ℕ) (x : Fin 3 → Bool) :
@@ -199,8 +201,8 @@ noncomputable def brokenTreeDPF :
 
 theorem broken_cw_nonzero_offPath :
     ∃ xOff : Fin 3 → Bool,
-      let k₀' := flipLevel0CtrlL keysZMod2.1
-      let k₁' := flipLevel0CtrlL keysZMod2.2
+      let k₀' := flipLevel0CtrlL keysZMod2.fst
+      let k₁' := flipLevel0CtrlL keysZMod2.snd
       let lf₀ := dpfEvalState toyPRG ⟨k₀'.initSeed, false⟩ k₀'.cws xOff
       let lf₁ := dpfEvalState toyPRG ⟨k₁'.initSeed, true⟩ k₁'.cws xOff
       xOff ≠ targetAlpha ∧
@@ -211,8 +213,8 @@ theorem broken_cw_nonzero_offPath :
 theorem not_brokenTreeDPF_correct : ¬ brokenTreeDPF.Correct := by
   intro hcorr
   obtain ⟨xOff, hxne, hnonzero⟩ := broken_cw_nonzero_offPath
-  let k₀' := flipLevel0CtrlL keysZMod2.1
-  let k₁' := flipLevel0CtrlL keysZMod2.2
+  let k₀' := flipLevel0CtrlL keysZMod2.fst
+  let k₁' := flipLevel0CtrlL keysZMod2.snd
   have hk : (k₀', k₁') ∈ (ProbComp.eval (brokenTreeDPF.gen targetAlpha 1)).support := by
     simp only [brokenTreeDPF, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
       PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]

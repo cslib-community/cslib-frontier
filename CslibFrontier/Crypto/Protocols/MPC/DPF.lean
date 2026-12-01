@@ -269,7 +269,7 @@ private def subPointFnEquiv (α : X) (β : G) : (X → G) ≃ (X → G) where
   right_inv k := funext fun x => sub_sub_cancel (pointFn α β x) (k x)
 
 private theorem tableDPF_key_eval (b : Bool) (α : X) (β : G) :
-    ProbComp.eval ((tableDPF X G).gen α β >>= fun p => pure (if b then p.2 else p.1)) =
+    ProbComp.eval ((tableDPF X G).gen α β >>= fun p => pure (if b then p.snd else p.fst)) =
       PMF.uniformOfFintype (X → G) := by
   cases b
   · simp only [tableDPF, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
@@ -283,14 +283,14 @@ private theorem tableDPF_key_eval (b : Bool) (α : X) (β : G) :
 /-- Exact perfect privacy for party `0`: `k₀` is uniformly distributed on `X → G`, completely
 independent of `(α, β)`. -/
 theorem tableDPF_fst_eval (α : X) (β : G) :
-    ProbComp.eval ((tableDPF X G).gen α β >>= fun p => pure p.1) =
+    ProbComp.eval ((tableDPF X G).gen α β >>= fun p => pure p.fst) =
       PMF.uniformOfFintype (X → G) :=
   tableDPF_key_eval false α β
 
 /-- Exact perfect privacy for party `1`: `k₁` is uniformly distributed on `X → G`, completely
 independent of `(α, β)`. -/
 theorem tableDPF_snd_eval (α : X) (β : G) :
-    ProbComp.eval ((tableDPF X G).gen α β >>= fun p => pure p.2) =
+    ProbComp.eval ((tableDPF X G).gen α β >>= fun p => pure p.snd) =
       PMF.uniformOfFintype (X → G) :=
   tableDPF_key_eval true α β
 
@@ -298,7 +298,7 @@ theorem tableDPF_snd_eval (α : X) (β : G) :
 input-independent uniform table on `X → G`. -/
 theorem tableDPF_distAdvantage_eq_zero (b : Bool) (α : X) (β : G)
     (D : (X → G) → Experiment) :
-    distAdvantage ((tableDPF X G).gen α β >>= fun p => pure (if b then p.2 else p.1))
+    distAdvantage ((tableDPF X G).gen α β >>= fun p => pure (if b then p.snd else p.fst))
       (ProbComp.uniform (X → G)) D = 0 :=
   distAdvantage_eq_zero_of_eval_eq (by rw [tableDPF_key_eval, ProbComp.eval_uniform]) D
 
@@ -306,7 +306,7 @@ theorem tableDPF_distAdvantage_eq_zero (b : Bool) (α : X) (β : G)
 uniformly distributed on `X → R`, independent of the retrieved index `α`. -/
 theorem tableDPF_pir_private {R : Type} [CommRing R] [Fintype R] [Nonempty R]
     (b : Bool) (α : X) (D : (X → R) → Experiment) :
-    distAdvantage ((tableDPF X R).pirQuery α >>= fun p => pure (if b then p.2 else p.1))
+    distAdvantage ((tableDPF X R).pirQuery α >>= fun p => pure (if b then p.snd else p.fst))
       (ProbComp.uniform (X → R)) D = 0 :=
   tableDPF_distAdvantage_eq_zero b α 1 D
 
@@ -787,10 +787,12 @@ private theorem dpfCWOut_map_uniform {κ : ℕ} {Out : Type} [AddCommGroup Out]
     (hconv : (PMF.uniformOfFintype (BitString κ)).map convert = PMF.uniformOfFintype Out)
     (b : Bool) (stB : DPFNode κ) (β : Out) :
     (PMF.uniformOfFintype (BitString κ)).map (fun sOther =>
-      (dpfGenTailParty prg convert b stB ⟨sOther, !stB.ctrl⟩ (Fin.elim0 : Fin 0 → Bool) β).2) =
+      (dpfGenTailParty prg convert b stB ⟨sOther, !stB.ctrl⟩
+        (Fin.elim0 : Fin 0 → Bool) β).snd) =
       PMF.uniformOfFintype Out := by
   have heq : (fun sOther : BitString κ =>
-      (dpfGenTailParty prg convert b stB ⟨sOther, !stB.ctrl⟩ (Fin.elim0 : Fin 0 → Bool) β).2) =
+      (dpfGenTailParty prg convert b stB ⟨sOther, !stB.ctrl⟩
+        (Fin.elim0 : Fin 0 → Bool) β).snd) =
       (if b then
         (fun y : Out =>
           if stB.ctrl then -(β - y + convert stB.seed) else β - y + convert stB.seed)
@@ -835,8 +837,8 @@ private def dpfHopEquiv {κ : ℕ}
     let stOther' := dpfStepOut outOther (!tB) cw keep
     (cw, stOther'.seed)
   invFun p :=
-    let cw := p.1
-    let sOther' := p.2
+    let cw := p.fst
+    let sOther' := p.snd
     let sStep := if !tB then sOther' + cw.seedCW else sOther'
     match prg sB with
     | ((sBL, tBL), (sBR, tBR)) =>
@@ -894,14 +896,14 @@ private noncomputable def hybridTailDist {κ : ℕ} {Out : Type} [AddCommGroup O
   | _ + 1, j + 1, b, stB, α, β =>
     (PMF.uniformOfFintype (DPFCW κ)).bind fun cw₀ =>
       (hybridTailDist prg convert j b (dpfStep prg stB cw₀ (α 0)) (Fin.tail α) β).map fun tail =>
-        (Fin.cons cw₀ tail.1, tail.2)
+        (Fin.cons cw₀ tail.fst, tail.snd)
 
 private theorem hybridTailDist_zero_eq_real {κ n : ℕ} {Out : Type} [AddCommGroup Out]
     (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × (BitString κ × Bool)))
     (convert : BitString κ → Out) (b : Bool) (α : Fin n → Bool) (β : Out) :
     (PMF.uniformOfFintype (BitString κ)).bind (fun sB =>
       (hybridTailDist prg convert 0 b ⟨sB, b⟩ α β).map fun tail =>
-        ({ initSeed := sB, cws := tail.1, cwOut := tail.2 } : DPFTreeKey κ n Out)) =
+        ({ initSeed := sB, cws := tail.fst, cwOut := tail.snd } : DPFTreeKey κ n Out)) =
       ProbComp.eval (treeDPFKeyProg prg convert b α β) := by
   have hhyb (sB : BitString κ) :
       hybridTailDist prg convert 0 b ⟨sB, b⟩ α β =
@@ -925,12 +927,12 @@ private theorem hybridTailDist_self_eq_uniform {κ : ℕ} {Out : Type} [AddCommG
     ∀ {n : ℕ} (b : Bool) (stB : DPFNode κ) (α : Fin n → Bool) (β : Out),
       hybridTailDist prg convert n b stB α β = PMF.uniformOfFintype ((Fin n → DPFCW κ) × Out)
   | 0, b, stB, α, β => by
-    have helim (f : (Fin 0 → DPFCW κ) × Out) : (Fin.elim0, f.2) = f :=
+    have helim (f : (Fin 0 → DPFCW κ) × Out) : (Fin.elim0, f.snd) = f :=
       Prod.ext (funext fun i => Fin.elim0 i) rfl
     have heq :
         hybridTailDist prg convert 0 b stB α β =
           ((PMF.uniformOfFintype (BitString κ)).map fun sOther =>
-            (dpfGenTailParty prg convert b stB ⟨sOther, !stB.ctrl⟩ α β).2).map
+            (dpfGenTailParty prg convert b stB ⟨sOther, !stB.ctrl⟩ α β).snd).map
               fun out => (Fin.elim0, out) := by
       simp only [hybridTailDist]
       rw [PMF.map_comp]
@@ -957,10 +959,10 @@ private theorem hybridTailDist_self_eq_uniform {κ : ℕ} {Out : Type} [AddCommG
     have hprod :
         ((PMF.uniformOfFintype (DPFCW κ)).bind fun cw₀ =>
           (PMF.uniformOfFintype ((Fin m → DPFCW κ) × Out)).map fun tail =>
-            (Fin.cons cw₀ tail.1, tail.2)) =
+            (Fin.cons cw₀ tail.fst, tail.snd)) =
           (PMF.uniformOfFintype (DPFCW κ × (Fin m → DPFCW κ) × Out)).map
             (fun p : DPFCW κ × (Fin m → DPFCW κ) × Out =>
-              ((Fin.cons p.1 p.2.1 : Fin (m + 1) → DPFCW κ), p.2.2)) := by
+              ((Fin.cons p.fst p.snd.fst : Fin (m + 1) → DPFCW κ), p.snd.snd)) := by
       conv_rhs => rw [← PMF.uniformOfFintype_prod]
       rw [PMF.map_bind]
       congr 1 with cw₀ : 1
@@ -980,14 +982,14 @@ private theorem hybridTailDist_n_eq_sim {κ n : ℕ} {Out : Type} [AddCommGroup 
     (b : Bool) (α : Fin n → Bool) (β : Out) :
     (PMF.uniformOfFintype (BitString κ)).bind (fun sB =>
       (hybridTailDist prg convert n b ⟨sB, b⟩ α β).map fun tail =>
-        ({ initSeed := sB, cws := tail.1, cwOut := tail.2 } : DPFTreeKey κ n Out)) =
+        ({ initSeed := sB, cws := tail.fst, cwOut := tail.snd } : DPFTreeKey κ n Out)) =
       ProbComp.eval (treeDPFSimKey κ n Out) := by
   simp_rw [hybridTailDist_self_eq_uniform prg convert hconv b _ α β]
   rw [eval_treeDPFSimKey]
   have hprod :
       ((PMF.uniformOfFintype (BitString κ)).bind fun sB =>
         (PMF.uniformOfFintype ((Fin n → DPFCW κ) × Out)).map fun tail =>
-          ({ initSeed := sB, cws := tail.1, cwOut := tail.2 } : DPFTreeKey κ n Out)) =
+          ({ initSeed := sB, cws := tail.fst, cwOut := tail.snd } : DPFTreeKey κ n Out)) =
         (PMF.uniformOfFintype (BitString κ × (Fin n → DPFCW κ) × Out)).map
           (dpfTreeKeyEquivProd κ n Out).symm := by
     conv_rhs => rw [← PMF.uniformOfFintype_prod]
@@ -1013,11 +1015,11 @@ private noncomputable def treeDPFStepAdv {κ : ℕ} {Out : Type} [AddCommGroup O
        let stB' := dpfStep prg stB cw (α 0)
        let stOther' := dpfStepOut prgOut (!stB.ctrl) cw (α 0)
        let tail := dpfGenTailParty prg convert b stB' stOther' (Fin.tail α) β
-       D (Fin.cons cw tail.1, tail.2))
+       D (Fin.cons cw tail.fst, tail.snd))
       (fun ω' =>
         (PMF.uniformOfFintype (DPFCW κ)).bind fun cw₀ =>
           treeDPFStepAdv b prg convert ω' (dpfStep prg stB cw₀ (α 0)) (Fin.tail α) β
-            (fun tail => D (Fin.cons cw₀ tail.1, tail.2)) prgOut)
+            (fun tail => D (Fin.cons cw₀ tail.fst, tail.snd)) prgOut)
       ω
 
 private theorem eval_stepAdv_real_and_ideal {κ : ℕ} {Out : Type} [AddCommGroup Out]
@@ -1052,12 +1054,12 @@ private theorem eval_stepAdv_real_and_ideal {κ : ℕ} {Out : Type} [AddCommGrou
             let stB' := dpfStep prg stB cw (α 0)
             let stOther' := dpfStepOut outOther (!stB.ctrl) cw (α 0)
             let tail := dpfGenTailParty prg convert b stB' stOther' (Fin.tail α) β
-            D (Fin.cons cw tail.1, tail.2)) =
+            D (Fin.cons cw tail.fst, tail.snd)) =
             ((PMF.uniformOfFintype (DPFCW κ)).bind fun cw₀ =>
               ((PMF.uniformOfFintype (BitString κ)).map fun sOther' =>
                 dpfGenTailParty prg convert b (dpfStep prg stB cw₀ (α 0))
                   ⟨sOther', !(dpfStep prg stB cw₀ (α 0)).ctrl⟩ (Fin.tail α) β).map fun tail =>
-                (Fin.cons cw₀ tail.1, tail.2)).bind D := by
+                (Fin.cons cw₀ tail.fst, tail.snd)).bind D := by
           rw [← PMF.uniformOfFintype_prod, PMF.bind_bind, PMF.bind_bind]
           congr 1 with cw₀ : 1
           rw [PMF.bind_map, PMF.bind_map, PMF.bind_map]
@@ -1099,26 +1101,26 @@ private theorem eval_stepAdv_real_and_ideal {κ : ℕ} {Out : Type} [AddCommGrou
               ((PMF.uniformOfFintype (BitString κ)).map fun sOther' =>
                 dpfGenTailParty prg convert b (dpfStep prg stB cw₀ (α 0))
                   ⟨sOther', !(dpfStep prg stB cw₀ (α 0)).ctrl⟩ (Fin.tail α) β).map fun tail =>
-                (Fin.cons cw₀ tail.1, tail.2) := by
+                (Fin.cons cw₀ tail.fst, tail.snd) := by
           cases m <;> rfl
         rw [hsimp, ← hhyb1]
         rfl
     · have ih (cw₀ : DPFCW κ) := eval_stepAdv_real_and_ideal b prg convert ω'
         (dpfStep prg stB cw₀ (α 0)) (Fin.tail α) β
-        (fun tail => D (Fin.cons cw₀ tail.1, tail.2))
+        (fun tail => D (Fin.cons cw₀ tail.fst, tail.snd))
       constructor
       · simp only [PRG.Generator.realExperiment, treeDPFStepAdv, Fin.cases_succ, Fin.val_succ,
           hybridTailDist]
         rw [PMF.bind_comm, PMF.bind_bind]
         congr 1 with cw₀ : 1
         rw [PMF.bind_map]
-        exact (ih cw₀).1
+        exact (ih cw₀).left
       · simp only [PRG.Generator.idealExperiment, treeDPFStepAdv, Fin.cases_succ, Fin.val_succ,
           hybridTailDist]
         rw [PMF.bind_comm, PMF.bind_bind]
         congr 1 with cw₀ : 1
         rw [PMF.bind_map]
-        exact (ih cw₀).2
+        exact (ih cw₀).right
 
 /-- Hybrid PRG reduction adversary for BGI's depth-`n` GGM-tree DPF when `NeZero n`: samples
 a random root seed `sB` and uniform level index `ω : Fin n`, runs `treeDPFStepAdv` on the PRG
@@ -1133,7 +1135,7 @@ noncomputable def treeDPFReduction {κ n : ℕ} [NeZero n] {Out : Type} [AddComm
     (PMF.uniformOfFintype (Fin n)).bind fun ω =>
       (PMF.uniformOfFintype (BitString κ)).bind fun sB =>
         treeDPFStepAdv b prg convert ω ⟨sB, b⟩ α β
-          (fun tail => D { initSeed := sB, cws := tail.1, cwOut := tail.2 }) prgOut
+          (fun tail => D { initSeed := sB, cws := tail.fst, cwOut := tail.snd }) prgOut
 
 /-- **Exact hybrid privacy identity for BGI's GGM-tree DPF (`[NeZero n]`)**: the distinguishing
 advantage between party `b`'s real key and a completely uniform key equals
@@ -1151,7 +1153,7 @@ theorem treeDPF_privacy_eq {κ n : ℕ} [NeZero n] {Out : Type} [AddCommGroup Ou
   let games : ℕ → Game := fun j =>
     ((PMF.uniformOfFintype (BitString κ)).bind fun sB =>
       (hybridTailDist prg convert j b ⟨sB, b⟩ α β).map fun tail =>
-        ({ initSeed := sB, cws := tail.1, cwOut := tail.2 } : DPFTreeKey κ n Out)).bind D
+        ({ initSeed := sB, cws := tail.fst, cwOut := tail.snd } : DPFTreeKey κ n Out)).bind D
   have havg := Game.advantage_hybrid_average games n n le_rfl
   have h0 : games 0 = (ProbComp.eval (treeDPFKeyProg prg convert b α β)).bind D := by
     simp only [games, hybridTailDist_zero_eq_real]
@@ -1168,7 +1170,7 @@ theorem treeDPF_privacy_eq {κ n : ℕ} [NeZero n] {Out : Type} [AddCommGroup Ou
     congr 1 with sB : 1
     rw [PMF.bind_map]
     exact (eval_stepAdv_real_and_ideal b prg convert ω ⟨sB, b⟩ α β
-      (fun tail => D { initSeed := sB, cws := tail.1, cwOut := tail.2 })).1
+      (fun tail => D { initSeed := sB, cws := tail.fst, cwOut := tail.snd })).left
   have hideal_red : PRG.Generator.idealExperiment (treeDPFReduction b prg convert α β D) =
       (PMF.uniformOfFintype (Fin n)).bind fun ω =>
         if ω.val < n then games (ω.val + 1) else PMF.pure false := by
@@ -1180,7 +1182,7 @@ theorem treeDPF_privacy_eq {κ n : ℕ} [NeZero n] {Out : Type} [AddCommGroup Ou
     congr 1 with sB : 1
     rw [PMF.bind_map]
     exact (eval_stepAdv_real_and_ideal b prg convert ω ⟨sB, b⟩ α β
-      (fun tail => D { initSeed := sB, cws := tail.1, cwOut := tail.2 })).2
+      (fun tail => D { initSeed := sB, cws := tail.fst, cwOut := tail.snd })).right
   rw [h0, hn_eq, ← hreal_red, ← hideal_red] at havg
   rw [PRG.Generator.advantage_eq_game]
   have hcoe := congrArg ((↑) : ℝ≥0 → ℝ) havg
