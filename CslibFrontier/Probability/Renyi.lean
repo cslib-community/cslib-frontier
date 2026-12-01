@@ -10,13 +10,10 @@ module
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 public import CslibFrontier.Probability.ChiSquare
-public import CslibFrontier.Probability.Collision
 public import CslibFrontier.Probability.Divergence
-public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.FDivergence
 public import CslibFrontier.Probability.Hellinger
 public import CslibFrontier.Probability.HockeyStick
-public import CslibFrontier.Probability.MinEntropy
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
@@ -27,7 +24,7 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Rényi moments, full-spectrum Rényi divergence, and Rényi entropy
+# Rényi moments and full-spectrum Rényi divergence
 
 For nonnegative weight functions `p, q : X → ℝ≥0∞` and order `α : ℝ`, the *Rényi moment*
 `renyiMoment α p q = ∑' x, p x * (p x / q x) ^ (α - 1)` is the power-ratio moment
@@ -39,25 +36,24 @@ For nonnegative weight functions `p, q : X → ℝ≥0∞` and order `α : ℝ`,
   `efDiv (renyiSubOneGen α) (ofReal α) p q + renyiMoment α p q = 1`.
 
 For discrete probability distributions `p, q : PMF X`, `PMF.renyiDiv α p q : ℝ≥0∞` defines the
-Rényi divergence `D_α(p ‖ q)` in natural logarithms across the full positive spectrum
-[Renyi1961, §3, eq. (3.3), p. 554; vanErvenHarremoes2014; Mironov2017, Definition 3]:
+Rényi divergence `D_α(p ‖ q)` in natural logarithms across the positive spectrum `0 < α`
+[Renyi1961, §3, eq. (3.3), p. 554; vanErvenHarremoes2014, §II-A–C; Mironov2017, §III, Definition 3]:
 * `α ∈ (0, 1)`: `log (renyiMoment α p q) / (α - 1)` (or `⊤` when `p` and `q` have disjoint
   supports), recovering `-2 * log (bhattacharyya p q)` at `α = 1 / 2`;
-* `α = 1`: `efDiv InformationTheory.klFun ⊤ p q` (which coincides with
+* `α = 1`: defined directly as `efDiv InformationTheory.klFun ⊤ p q` (which coincides with
   `InformationTheory.klDiv p.toMeasure q.toMeasure` on finite types);
 * `α > 1`: `log (renyiMoment α p q) / (α - 1)` (or `⊤` when `renyiMoment α p q = ⊤`), recovering
   `log (1 + chiSquare p q)` at `α = 2`;
-* `α = ∞`: `PMF.maxDiv p q = log (⨆ x, p x / q x)`.
+* `α = ∞`: `PMF.maxDiv p q`, defined directly by the countable-space closed-form formula
+  `log (⨆ x, p x / q x)` (cf. [vanErvenHarremoes2014, §II-C, Theorem 6; Mironov2017, §III]).
 
 Data processing under Markov kernels (`renyiDiv_bind_le`, `maxDiv_bind_le`,
-[vanErvenHarremoes2014, Theorem 9; Mironov2017, Section III]) and order monotonicity
-(`renyiDiv_mono`, `renyiDiv_le_maxDiv`, [vanErvenHarremoes2014, Theorem 3]) hold on arbitrary
-types `X` without `[Fintype X]` or `[MeasurableSpace X]`.
-
-For finite distributions `p : PMF X`, `PMF.renyiEntropy α p` defines Rényi entropy `H_α(p)` in
-bits [Renyi1961, §2, eq. (2.10), p. 551], unifying Shannon entropy (`α = 1`), collision entropy
-(`α = 2`, `-log₂ (collisionProbability p)`), and min-entropy (`α = ∞`, `minEntropy p`), with full
-antitonicity in `α` obtained directly from `renyiDiv_mono` against the uniform distribution.
+[vanErvenHarremoes2014, §III-A, Theorem 9; Mironov2017, §III]) and order monotonicity
+(`renyiDiv_mono`, `renyiDiv_le_maxDiv`, monotonicity half of [vanErvenHarremoes2014, §II-C,
+Theorem 3], for `0 < α ≤ β` and `α = ∞`, without `α = 0` or the constancy characterization) hold
+on arbitrary types `X` without `[Fintype X]` or `[MeasurableSpace X]`. The limit theorems
+`lim_{α → 1} D_α = D_1` and `lim_{α ↑ ∞} D_α = D_∞` ([vanErvenHarremoes2014, §II-C, Theorems 5–6])
+are not proved here.
 
 ## Main definitions
 
@@ -66,7 +62,6 @@ antitonicity in `α` obtained directly from `renyiDiv_mono` against the uniform 
 * `Cslib.Probability.PMF.renyiDiv`: extended `ℝ≥0∞`-valued Rényi divergence `D_α(p ‖ q)` across
   all `0 < α`.
 * `Cslib.Probability.PMF.maxDiv`: extended `ℝ≥0∞`-valued max-divergence `D_∞(p ‖ q)`.
-* `Cslib.Probability.PMF.renyiEntropy`: finite Rényi entropy `H_α(p)` in bits.
 
 ## Main results
 
@@ -76,19 +71,16 @@ antitonicity in `α` obtained directly from `renyiDiv_mono` against the uniform 
 * `Cslib.Probability.PMF.renyiDiv_half`, `Cslib.Probability.PMF.renyiDiv_one_eq_klDiv`,
   `Cslib.Probability.PMF.renyiDiv_two`: canonical order identifications (`α = 1/2, 1, 2`).
 * `Cslib.Probability.PMF.renyiDiv_mono`, `Cslib.Probability.PMF.renyiDiv_le_maxDiv`:
-  monotonicity in the order `α` [vanErvenHarremoes2014, Theorem 3].
+  monotonicity in the order `α` for `0 < α ≤ β` and `α = ∞` (monotonicity half of
+  [vanErvenHarremoes2014, §II-C, Theorem 3]).
 * `Cslib.Probability.PMF.renyiMoment_bind_le`, `Cslib.Probability.PMF.renyiDiv_bind_le`,
   `Cslib.Probability.PMF.renyiDiv_map_le`, `Cslib.Probability.PMF.maxDiv_bind_le`:
-  data-processing / post-processing inequalities [vanErvenHarremoes2014, Theorem 9;
-  Mironov2017, Section III].
+  data-processing / post-processing inequalities [vanErvenHarremoes2014, §III-A, Theorem 9;
+  Mironov2017, §III].
 * `Cslib.Probability.PMF.renyiDiv_bind_pair_le`: adaptive two-stage sequential composition
-  [Mironov2017, Proposition 1].
+  [Mironov2017, §III, Proposition 1].
 * `Cslib.Probability.PMF.hockeyStick_le_of_renyiDiv_le`: conversion from Rényi divergence to
-  `hockeyStick` divergence [Mironov2017, Proposition 3].
-* `Cslib.Probability.PMF.renyiEntropy_one`, `Cslib.Probability.PMF.renyiEntropy_two`,
-  `Cslib.Probability.PMF.renyiEntropy_anti`, `Cslib.Probability.PMF.minEntropy_le_renyiEntropy`,
-  `Cslib.Probability.PMF.minEntropy_le_collisionEntropy`,
-  `Cslib.Probability.PMF.collisionEntropy_le_entropy`: Rényi entropy unification and ordering.
+  `hockeyStick` divergence [Mironov2017, §IV, Proposition 3].
 
 ## References
 
@@ -245,13 +237,13 @@ theorem renyiMoment_le_one {α : ℝ} (hα0 : 0 < α) (hα1 : α < 1) (p q : PMF
   exact le_add_left le_rfl |>.trans_eq h
 
 /-- For `0 < α < 1`, the Rényi moment is finite. -/
-theorem renyiMoment_ne_top_of_lt_one {α : ℝ} (hα0 : 0 < α) (hα1 : α < 1) (p q : PMF X) :
+private theorem renyiMoment_ne_top_of_lt_one {α : ℝ} (hα0 : 0 < α) (hα1 : α < 1) (p q : PMF X) :
     renyiMoment α p q ≠ ⊤ :=
   ne_top_of_le_ne_top ENNReal.one_ne_top (renyiMoment_le_one hα0 hα1 p q)
 
 /-- For `α < 1`, `renyiMoment α p q` vanishes if and only if `p` and `q` have disjoint
 supports. -/
-theorem renyiMoment_eq_zero_iff_of_lt_one {α : ℝ} (hα1 : α < 1) (p q : PMF X) :
+private theorem renyiMoment_eq_zero_iff_of_lt_one {α : ℝ} (hα1 : α < 1) (p q : PMF X) :
     renyiMoment α p q = 0 ↔ Disjoint p.support q.support := by
   have ht_neg : α - 1 < 0 := sub_neg.mpr hα1
   rw [renyiMoment, tsum_eq_zero_iff, Set.disjoint_left]
@@ -466,8 +458,8 @@ theorem renyiDiv_le_ofReal_iff_of_lt_one {α ε : ℝ} (hα0 : 0 < α) (hα1 : �
       Real.le_log_iff_exp_le hMpos, ← ENNReal.ofReal_le_ofReal_iff hMpos.le,
       ENNReal.ofReal_toReal htop, show -(ε * (1 - α)) = -(1 - α) * ε by ring]
 
-/-- **Data-processing inequality** for Rényi divergence across the full positive spectrum
-`0 < α` [vanErvenHarremoes2014, Theorem 9; Mironov2017, Section III]: applying a Markov kernel
+/-- **Data-processing inequality** for Rényi divergence across the positive spectrum `0 < α`
+[vanErvenHarremoes2014, §III-A, Theorem 9; Mironov2017, §III]: applying a Markov kernel
 `K : X → PMF Y` cannot increase `renyiDiv α`. -/
 theorem renyiDiv_bind_le {α : ℝ} (hα : 0 < α) (p q : PMF X) (K : X → PMF Y) :
     renyiDiv α (p.bind K) (q.bind K) ≤ renyiDiv α p q := by
@@ -487,7 +479,7 @@ theorem renyiDiv_bind_le {α : ℝ} (hα : 0 < α) (p q : PMF X) (K : X → PMF 
       ((renyiDiv_le_ofReal_iff hα1 p q ENNReal.toReal_nonneg).mp (ENNReal.ofReal_toReal hp).ge)
 
 /-- Deterministic post-processing cannot increase Rényi divergence for any `0 < α`
-[vanErvenHarremoes2014, Theorem 9; Mironov2017, Section III]. -/
+[vanErvenHarremoes2014, §III-A, Theorem 9; Mironov2017, §III]. -/
 theorem renyiDiv_map_le {α : ℝ} (hα : 0 < α) (p q : PMF X) (f : X → Y) :
     renyiDiv α (p.map f) (q.map f) ≤ renyiDiv α p q := by
   rw [← _root_.PMF.bind_pure_comp, ← _root_.PMF.bind_pure_comp]
@@ -825,8 +817,10 @@ private theorem renyiDiv_le_one_of_lt_one {α : ℝ} (hα0 : 0 < α) (hα1 : α 
   rw [← ENNReal.ofReal_toReal htop, renyiDiv_le_ofReal_iff_of_lt_one hα0 hα1 p q hD_nn]
   simpa only [c, r, neg_mul] using hc_le
 
-/-- **Monotonicity of Rényi divergence in the order `α`** [vanErvenHarremoes2014, Theorem 3]:
-for all `0 < α ≤ β` and arbitrary `p, q : PMF X`, `renyiDiv α p q ≤ renyiDiv β p q`. -/
+/-- **Monotonicity of Rényi divergence in the order `α`** (monotonicity half of
+[vanErvenHarremoes2014, §II-C, Theorem 3]): for all `0 < α ≤ β` and arbitrary discrete
+distributions `p, q : PMF X`, `renyiDiv α p q ≤ renyiDiv β p q`. Scope: discrete `PMF`s on
+`0 < α ≤ β` (excluding `α = 0` and the constancy characterization of Theorem 3). -/
 theorem renyiDiv_mono {α β : ℝ} (hα : 0 < α) (hαβ : α ≤ β) (p q : PMF X) :
     renyiDiv α p q ≤ renyiDiv β p q := by
   rcases hαβ.eq_or_lt with rfl | hlt
@@ -841,9 +835,10 @@ theorem renyiDiv_mono {α β : ℝ} (hα : 0 < α) (hαβ : α ≤ β) (p q : PM
 
 /-! ### Max-divergence (`α = ∞` endpoint) -/
 
-/-- The max-divergence (`α = ∞` Rényi divergence) `D_∞(p ‖ q) = log (⨆ x, p x / q x)` of
-discrete distributions `p, q : PMF X`, valued in `ℝ≥0∞` [vanErvenHarremoes2014, Theorem 6;
-Mironov2017]. -/
+/-- The max-divergence (`α = ∞` Rényi divergence) of discrete distributions `p, q : PMF X`,
+defined directly by the countable-space closed-form formula `log (⨆ x, p x / q x)` in `ℝ≥0∞`
+(cf. [vanErvenHarremoes2014, §II-C, Theorem 6; Mironov2017, §III]; the limit theorem
+`lim_{α ↑ ∞} D_α = D_∞` of Theorem 6 is not proved here). -/
 noncomputable def maxDiv (p q : PMF X) : ℝ≥0∞ :=
   open Classical in
   if (⨆ x, p x / q x) = ⊤ then ⊤
@@ -921,7 +916,8 @@ theorem maxDiv_eq_zero_iff (p q : PMF X) : maxDiv p q = 0 ↔ p = q := by
   exact (efDiv_eq_zero_iff isFDivGen_tvGen.nonneg (by simp [tvGen])
     (fun t _ ht => by simpa [tvGen, sub_eq_zero] using ht) p q).mp htv
 
-/-- **Data-processing inequality** for max-divergence under a Markov kernel. -/
+/-- **Data-processing inequality** for max-divergence under a Markov kernel
+[vanErvenHarremoes2014, §III-A, Theorem 9]. -/
 theorem maxDiv_bind_le (p q : PMF X) (K : X → PMF Y) :
     maxDiv (p.bind K) (q.bind K) ≤ maxDiv p q := by
   rcases eq_or_ne (maxDiv p q) ⊤ with htop | htop
@@ -969,7 +965,8 @@ private theorem renyiDiv_le_maxDiv_of_gt_one {α : ℝ} (hα1 : 1 < α) (p q : P
         rw [ENNReal.tsum_mul_right, p.tsum_coe, one_mul]
 
 /-- Every finite-order Rényi divergence (`0 < α`) is bounded above by max-divergence `D_∞(p ‖ q)`
-[vanErvenHarremoes2014, Theorem 3]. -/
+(monotonicity half of [vanErvenHarremoes2014, §II-C, Theorem 3] at the `α = ∞` endpoint; discrete
+`PMF`s, excluding `α = 0` and the constancy characterization). -/
 theorem renyiDiv_le_maxDiv {α : ℝ} (hα : 0 < α) (p q : PMF X) :
     renyiDiv α p q ≤ maxDiv p q := by
   rcases le_or_gt α 1 with hα1 | hα1
@@ -1041,273 +1038,6 @@ theorem hockeyStick_le_of_renyiDiv_le {α ε δ : ℝ} (hα : 1 < α) (hε : 0 �
         have hexp : -((α - 1) * (ε + Real.log (1 / δ) / (α - 1))) + (α - 1) * ε = Real.log δ := by
           rw [one_div, Real.log_inv, mul_add, mul_div_cancel₀ _ ht.ne']; ring
         rw [hexp, Real.exp_log hδ]
-
-/-! ### Rényi entropy `renyiEntropy` -/
-
-/-- Rényi entropy of order `α` of a finite distribution `p`, in bits
-[Renyi1961, §2, eq. (2.10), p. 551]:
-* at `α = 1`, this is Shannon entropy `entropy p`;
-* for `α ≠ 1`, it is `log₂ (∑ x ∈ supp(p), (p x).toReal ^ α) / (1 - α)` (giving Hartley entropy
-  `log₂ |supp(p)|` at `α = 0`, collision entropy `-log₂ (collisionProbability p)` at `α = 2`,
-  and descending to `minEntropy p` as `α → ∞`). -/
-noncomputable def renyiEntropy [Finite X] (α : ℝ) (p : PMF X) : ℝ :=
-  open Classical in
-  if α = 1 then entropy p
-  else
-    let := Fintype.ofFinite X
-    Real.logb 2 (∑ x, if p x = 0 then 0 else (p x).toReal ^ α) / (1 - α)
-
-/-- Order-`1` Rényi entropy is Shannon entropy. -/
-@[simp] theorem renyiEntropy_one [Finite X] (p : PMF X) : renyiEntropy 1 p = entropy p := by
-  classical
-  simp [renyiEntropy]
-
-/-- Finite-sum formula for `renyiEntropy α p` when `0 < α` and `α ≠ 1`. -/
-theorem renyiEntropy_eq_logb_sum [Fintype X] {α : ℝ} (hα0 : 0 < α) (hα1 : α ≠ 1) (p : PMF X) :
-    renyiEntropy α p = Real.logb 2 (∑ x, (p x).toReal ^ α) / (1 - α) := by
-  classical
-  rw [renyiEntropy, ite_eq_right hα1, Subsingleton.elim (Fintype.ofFinite X) ‹Fintype X›]
-  dsimp only
-  have hsum : (∑ x : X, if p x = 0 then (0 : ℝ) else (p x).toReal ^ α) =
-      ∑ x : X, (p x).toReal ^ α :=
-    Finset.sum_congr rfl fun x _ => by
-      split_ifs with hx
-      · simp [hx, Real.zero_rpow hα0.ne']
-      · rfl
-  rw [hsum]
-
-/-- Order-`2` Rényi entropy is collision entropy `-log₂ (collisionProbability p)`. -/
-theorem renyiEntropy_two [Finite X] (p : PMF X) :
-    renyiEntropy 2 p = -Real.logb 2 (collisionProbability p) := by
-  let := Fintype.ofFinite X
-  rw [renyiEntropy_eq_logb_sum two_pos (by norm_num), collisionProbability_eq_sum]
-  have hsq : ∀ x : X, (p x).toReal ^ (2 : ℝ) = (p x).toReal ^ 2 := fun x => Real.rpow_two _
-  simp_rw [hsq]
-  ring
-
-private theorem renyiMoment_uniformOfFintype [Fintype X] [Nonempty X] {α : ℝ} (hα : 0 < α)
-    (p : PMF X) :
-    renyiMoment α p (uniformOfFintype X) =
-      ENNReal.ofReal ((Fintype.card X : ℝ) ^ (α - 1) * ∑ x, (p x).toReal ^ α) := by
-  have hN_pos : (0 : ℝ) < Fintype.card X := by exact_mod_cast Fintype.card_pos
-  have hN_ne0 : (Fintype.card X : ℝ≥0∞) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
-  have hN_top : (Fintype.card X : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
-  rw [renyiMoment, tsum_fintype, Finset.mul_sum,
-    ENNReal.ofReal_sum_of_nonneg fun x _ =>
-      mul_nonneg (Real.rpow_nonneg hN_pos.le _) (Real.rpow_nonneg ENNReal.toReal_nonneg _)]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  rcases eq_or_ne (p x) 0 with hpx | hpx
-  · simp [hpx, Real.zero_rpow hα.ne']
-  · have hp_pos : 0 < (p x).toReal := ENNReal.toReal_pos hpx (p.apply_ne_top x)
-    rw [uniformOfFintype_apply, div_eq_mul_inv, inv_inv]
-    have hmul_ne0 : p x * (Fintype.card X : ℝ≥0∞) ≠ 0 := mul_ne_zero hpx hN_ne0
-    have hmul_top : p x * (Fintype.card X : ℝ≥0∞) ≠ ⊤ :=
-      ENNReal.mul_ne_top (p.apply_ne_top x) hN_top
-    have hrpow_top : (p x * (Fintype.card X : ℝ≥0∞)) ^ (α - 1) ≠ ⊤ :=
-      ENNReal.rpow_ne_top_of_nonneg' (pos_iff_ne_zero.mpr hmul_ne0) hmul_top
-    have halg : (p x).toReal * ((p x).toReal * (Fintype.card X : ℝ)) ^ (α - 1) =
-        (Fintype.card X : ℝ) ^ (α - 1) * (p x).toReal ^ α := by
-      rw [Real.mul_rpow hp_pos.le hN_pos.le, ← mul_assoc,
-        ← Real.rpow_one_add' hp_pos.le (by linarith : 1 + (α - 1) ≠ 0),
-        add_sub_cancel, mul_comm]
-    have hp_top := p.apply_ne_top x
-    ennreal_to_real using halg
-
-private theorem renyiDiv_uniformOfFintype_ne_top [Fintype X] [Nonempty X] {α : ℝ} (hα : 0 < α)
-    (p : PMF X) :
-    renyiDiv α p (uniformOfFintype X) ≠ ⊤ := by
-  rcases lt_trichotomy α 1 with hα1 | rfl | hα1
-  · rw [ne_eq, renyiDiv_eq_top_iff_of_lt_one hα hα1]
-    obtain ⟨a, ha⟩ := p.support_nonempty
-    intro hdisj
-    exact Set.disjoint_left.mp hdisj ha (by simp [_root_.PMF.mem_support_iff])
-  · let : MeasurableSpace X := ⊤
-    have : MeasurableSingletonClass X := ⟨fun _ => trivial⟩
-    rw [renyiDiv_one_eq_klDiv, klDiv_toMeasure_ne_top_iff]
-    intro x _
-    simp [_root_.PMF.mem_support_iff]
-  · rw [ne_eq, renyiDiv_eq_top_iff hα1, renyiMoment_uniformOfFintype hα p]
-    exact ENNReal.ofReal_ne_top
-
-/-- **Rényi entropy via divergence from uniform**: for every `0 < α` and finite nonempty `X`,
-`renyiEntropy α p = log₂ |X| - (renyiDiv α p (uniformOfFintype X)).toReal / log 2`. -/
-theorem renyiEntropy_eq_logb_card_sub_renyiDiv [Fintype X] [Nonempty X] {α : ℝ} (hα : 0 < α)
-    (p : PMF X) :
-    renyiEntropy α p = Real.logb 2 (Fintype.card X) -
-      (renyiDiv α p (uniformOfFintype X)).toReal / Real.log 2 := by
-  by_cases h1 : α = 1
-  · subst h1
-    let : MeasurableSpace X := ⊤
-    have : MeasurableSingletonClass X := ⟨fun _ => trivial⟩
-    rw [renyiEntropy_one, renyiDiv_one_eq_klDiv, entropy_eq_logb_card_sub_klDiv]
-  · have hN_pos : (0 : ℝ) < Fintype.card X := by exact_mod_cast Fintype.card_pos
-    have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
-    have hsum_pos : 0 < ∑ x, (p x).toReal ^ α := by
-      obtain ⟨a, ha⟩ := p.support_nonempty
-      have hap : 0 < (p a).toReal :=
-        ENNReal.toReal_pos ((_root_.PMF.mem_support_iff p a).mp ha) (p.apply_ne_top a)
-      exact lt_of_lt_of_le (Real.rpow_pos_of_pos hap α)
-        (Finset.single_le_sum (fun x _ => Real.rpow_nonneg ENNReal.toReal_nonneg α)
-          (Finset.mem_univ a))
-    have hmom_eq := renyiMoment_uniformOfFintype hα p
-    have hprod_pos : 0 < (Fintype.card X : ℝ) ^ (α - 1) * ∑ x, (p x).toReal ^ α :=
-      mul_pos (Real.rpow_pos_of_pos hN_pos _) hsum_pos
-    have hmom_ne0 : renyiMoment α p (uniformOfFintype X) ≠ 0 := by
-      rw [hmom_eq]
-      exact (ENNReal.ofReal_pos.mpr hprod_pos).ne'
-    have hmom_top : renyiMoment α p (uniformOfFintype X) ≠ ⊤ := by
-      rw [hmom_eq]
-      exact ENNReal.ofReal_ne_top
-    have hdiv_eq : renyiDiv α p (uniformOfFintype X) =
-        ENNReal.ofReal (Real.log ((Fintype.card X : ℝ) ^ (α - 1) * ∑ x, (p x).toReal ^ α) /
-          (α - 1)) := by
-      rcases lt_or_gt_of_ne h1 with hlt | hgt
-      · rw [renyiDiv_of_lt_one hα hlt hmom_ne0, hmom_eq, ENNReal.toReal_ofReal hprod_pos.le]
-      · rw [renyiDiv_of_ne_top hgt hmom_top, hmom_eq, ENNReal.toReal_ofReal hprod_pos.le]
-    have hnn : 0 ≤ Real.log ((Fintype.card X : ℝ) ^ (α - 1) * ∑ x, (p x).toReal ^ α) / (α - 1) := by
-      rcases lt_or_gt_of_ne h1 with hlt | hgt
-      · have hle1 : (Fintype.card X : ℝ) ^ (α - 1) * ∑ x, (p x).toReal ^ α ≤ 1 := by
-          have hle := renyiMoment_le_one hα hlt p (uniformOfFintype X)
-          rw [hmom_eq, ← ENNReal.ofReal_one, ENNReal.ofReal_le_ofReal_iff zero_le_one] at hle
-          exact hle
-        exact div_nonneg_of_nonpos (Real.log_nonpos hprod_pos.le hle1) (sub_nonpos.mpr hlt.le)
-      · have hge1 : 1 ≤ (Fintype.card X : ℝ) ^ (α - 1) * ∑ x, (p x).toReal ^ α := by
-          have hge := one_le_renyiMoment hgt p (uniformOfFintype X)
-          rw [hmom_eq, ← ENNReal.ofReal_one, ENNReal.ofReal_le_ofReal_iff hprod_pos.le] at hge
-          exact hge
-        exact div_nonneg (Real.log_nonneg hge1) (sub_nonneg.mpr hgt.le)
-    rw [renyiEntropy_eq_logb_sum hα h1, hdiv_eq, ENNReal.toReal_ofReal hnn,
-      Real.log_mul (Real.rpow_pos_of_pos hN_pos _).ne' hsum_pos.ne', Real.log_rpow hN_pos,
-      Real.logb, Real.logb]
-    have hα1' : α - 1 ≠ 0 := sub_ne_zero.mpr h1
-    have h1α' : 1 - α ≠ 0 := sub_ne_zero.mpr (Ne.symm h1)
-    field_simp [hlog2.ne', hα1', h1α']
-    ring
-
-/-- **Min-entropy via max-divergence from uniform**: for finite nonempty `X`,
-`minEntropy p = log₂ |X| - (maxDiv p (uniformOfFintype X)).toReal / log 2`. -/
-theorem minEntropy_eq_logb_card_sub_maxDiv [Fintype X] [Nonempty X] (p : PMF X) :
-    minEntropy p = Real.logb 2 (Fintype.card X) -
-      (maxDiv p (uniformOfFintype X)).toReal / Real.log 2 := by
-  have hN_pos : (0 : ℝ) < Fintype.card X := by exact_mod_cast Fintype.card_pos
-  have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
-  obtain ⟨a₀, ha₀, hmin_eq⟩ := exists_surprisal_eq_minEntropy p
-  have ha₀_val : (p a₀).toReal = (2 : ℝ) ^ (-minEntropy p) := by
-    have hpos : 0 < (p a₀).toReal :=
-      ENNReal.toReal_pos ((_root_.PMF.mem_support_iff p a₀).mp ha₀) (p.apply_ne_top a₀)
-    have hlogb : Real.logb 2 (p a₀).toReal = -minEntropy p := by
-      rw [← hmin_eq, surprisal, neg_neg]
-    rw [← hlogb, Real.rpow_logb two_pos (by norm_num) hpos]
-  have hsup : (⨆ x, p x / (uniformOfFintype X) x) =
-      ENNReal.ofReal ((Fintype.card X : ℝ) * (2 : ℝ) ^ (-minEntropy p)) := by
-    refine le_antisymm (iSup_le fun x => ?_) ?_
-    · rw [uniformOfFintype_apply, div_eq_mul_inv, inv_inv,
-        ← ENNReal.ofReal_toReal (p.apply_ne_top x), ← ENNReal.ofReal_natCast,
-        ← ENNReal.ofReal_mul ENNReal.toReal_nonneg, mul_comm]
-      exact ENNReal.ofReal_le_ofReal
-        (mul_le_mul_of_nonneg_left (toReal_apply_le_rpow_neg_minEntropy p x) hN_pos.le)
-    · refine le_trans ?_ (le_iSup (fun x => p x / (uniformOfFintype X) x) a₀)
-      rw [uniformOfFintype_apply, div_eq_mul_inv, inv_inv,
-        ← ENNReal.ofReal_toReal (p.apply_ne_top a₀), ha₀_val, ← ENNReal.ofReal_natCast,
-        ← ENNReal.ofReal_mul (by positivity), mul_comm]
-  have hprod_ge1 : 1 ≤ (Fintype.card X : ℝ) * (2 : ℝ) ^ (-minEntropy p) := by
-    have h1 := one_le_iSup_div p (uniformOfFintype X)
-    rw [hsup, ← ENNReal.ofReal_one, ENNReal.ofReal_le_ofReal_iff (by positivity)] at h1
-    exact h1
-  have hmax_eq : maxDiv p (uniformOfFintype X) =
-      ENNReal.ofReal (Real.log ((Fintype.card X : ℝ) * (2 : ℝ) ^ (-minEntropy p))) := by
-    classical
-    rw [maxDiv, hsup, ite_eq_right ENNReal.ofReal_ne_top,
-      ENNReal.toReal_ofReal (by positivity : (0 : ℝ) ≤ _)]
-  rw [hmax_eq, ENNReal.toReal_ofReal (Real.log_nonneg hprod_ge1),
-    Real.log_mul hN_pos.ne' (by positivity), Real.log_rpow two_pos, Real.logb]
-  field_simp [hlog2.ne']
-  ring
-
-/-- **Antitonicity of Rényi entropy in the order `α`**: for `0 < α ≤ β`,
-`renyiEntropy β p ≤ renyiEntropy α p`. -/
-theorem renyiEntropy_anti [Finite X] {α β : ℝ} (hα : 0 < α) (hαβ : α ≤ β) (p : PMF X) :
-    renyiEntropy β p ≤ renyiEntropy α p := by
-  let := Fintype.ofFinite X
-  let : Nonempty X := ⟨p.support_nonempty.choose⟩
-  have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
-  rw [renyiEntropy_eq_logb_card_sub_renyiDiv hα p,
-    renyiEntropy_eq_logb_card_sub_renyiDiv (hα.trans_le hαβ) p]
-  have hle := ENNReal.toReal_mono
-    (renyiDiv_uniformOfFintype_ne_top (hα.trans_le hαβ) p)
-    (renyiDiv_mono hα hαβ p (uniformOfFintype X))
-  exact sub_le_sub_left (div_le_div_of_nonneg_right hle hlog2.le) _
-
-/-- Min-entropy is at most Rényi entropy of any positive order `α`:
-`minEntropy p ≤ renyiEntropy α p`. -/
-theorem minEntropy_le_renyiEntropy [Finite X] {α : ℝ} (hα : 0 < α) (p : PMF X) :
-    minEntropy p ≤ renyiEntropy α p := by
-  let := Fintype.ofFinite X
-  let : Nonempty X := ⟨p.support_nonempty.choose⟩
-  have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
-  have hmax_top : maxDiv p (uniformOfFintype X) ≠ ⊤ := by
-    have hsup_top : (⨆ x, p x / (uniformOfFintype X) x) ≠ ⊤ := by
-      refine ne_top_of_le_ne_top (ENNReal.natCast_ne_top (Fintype.card X)) (iSup_le fun x => ?_)
-      rw [uniformOfFintype_apply, div_eq_mul_inv, inv_inv]
-      exact mul_le_of_le_one_left' (p.coe_le_one x)
-    classical
-    rw [maxDiv, ite_eq_right hsup_top]
-    exact ENNReal.ofReal_ne_top
-  rw [minEntropy_eq_logb_card_sub_maxDiv p, renyiEntropy_eq_logb_card_sub_renyiDiv hα p]
-  have hle := ENNReal.toReal_mono hmax_top (renyiDiv_le_maxDiv hα p (uniformOfFintype X))
-  exact sub_le_sub_left (div_le_div_of_nonneg_right hle hlog2.le) _
-
-/-- Min-entropy is at most collision entropy: `minEntropy p ≤ -log₂ (collisionProbability p)`. -/
-theorem minEntropy_le_collisionEntropy [Finite X] (p : PMF X) :
-    minEntropy p ≤ -Real.logb 2 (collisionProbability p) := by
-  rw [← renyiEntropy_two]
-  exact minEntropy_le_renyiEntropy two_pos p
-
-/-- Collision entropy is at most Shannon entropy: `-log₂ (collisionProbability p) ≤ entropy p`. -/
-theorem collisionEntropy_le_entropy [Finite X] (p : PMF X) :
-    -Real.logb 2 (collisionProbability p) ≤ entropy p := by
-  rw [← renyiEntropy_two, ← renyiEntropy_one]
-  exact renyiEntropy_anti zero_lt_one one_le_two p
-
-/-- Rényi entropy of any positive order is nonnegative. -/
-theorem renyiEntropy_nonneg [Finite X] {α : ℝ} (hα : 0 < α) (p : PMF X) :
-    0 ≤ renyiEntropy α p :=
-  (minEntropy_nonneg p).trans (minEntropy_le_renyiEntropy hα p)
-
-/-- Rényi entropy of any positive order is at most `log₂ |X|`. -/
-theorem renyiEntropy_le_logb_card [Fintype X] {α : ℝ} (hα : 0 < α) (p : PMF X) :
-    renyiEntropy α p ≤ Real.logb 2 (Fintype.card X) := by
-  let : Nonempty X := ⟨p.support_nonempty.choose⟩
-  rw [renyiEntropy_eq_logb_card_sub_renyiDiv hα p]
-  have hlog2 : 0 ≤ Real.log 2 := (Real.log_pos one_lt_two).le
-  have hdiv : 0 ≤ (renyiDiv α p (uniformOfFintype X)).toReal / Real.log 2 :=
-    div_nonneg ENNReal.toReal_nonneg hlog2
-  linarith
-
-/-- The uniform distribution on a finite nonempty type has Rényi entropy `log₂ |X|` for every
-`0 < α`. -/
-@[simp] theorem renyiEntropy_uniform [Fintype X] [Nonempty X] {α : ℝ} (hα : 0 < α) :
-    renyiEntropy α (uniformOfFintype X) = Real.logb 2 (Fintype.card X) := by
-  rw [renyiEntropy_eq_logb_card_sub_renyiDiv hα, renyiDiv_self, ENNReal.toReal_zero, zero_div,
-    sub_zero]
-
-/-- A point mass has zero Rényi entropy for every `0 < α`. -/
-@[simp] theorem renyiEntropy_pure [Finite X] {α : ℝ} (hα : 0 < α) (a : X) :
-    renyiEntropy α (_root_.PMF.pure a) = 0 := by
-  by_cases h1 : α = 1
-  · subst h1
-    simp
-  · let := Fintype.ofFinite X
-    classical
-    rw [renyiEntropy_eq_logb_sum hα h1]
-    have hsum : ∑ x : X, ((_root_.PMF.pure a) x).toReal ^ α = 1 := by
-      rw [Finset.sum_eq_single a]
-      · simp
-      · intro x _ hxa
-        simp [_root_.PMF.pure_apply, hxa, Real.zero_rpow hα.ne']
-      · intro h; exact (h (Finset.mem_univ a)).elim
-    rw [hsum]
-    simp
 
 end PMF
 

@@ -6,6 +6,7 @@ import CslibFrontierResults.Entries.EvolutionaryGraphESS
 import CslibFrontierResults.Entries
 import CslibFrontierResults.Entries.MinimumSpanningTree
 import CslibFrontierResults.Entries.SergeevORComplement
+import CslibFrontierResults.Entries.FDivergenceRenyi
 import CslibFrontierResults.Entries.LocallyDecodable
 import CslibFrontierResults.Entries.CombinatorialAuction
 import CslibFrontierResults.Entries.PermanentXorGadget

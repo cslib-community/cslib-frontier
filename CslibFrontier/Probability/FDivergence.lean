@@ -9,13 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
-public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-public import CslibFrontier.Probability.StatisticalDistance.TotalVariation
+public import Cslib.Probability.StatisticalDistance
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.InformationTheory.KullbackLeibler.KLFun
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.Convex.Slope
@@ -33,13 +33,13 @@ For a nonnegative convex generator `f : ℝ → ℝ` on `[0, ∞)` with recessio
 `f`-divergence of discrete distributions `p, q : PMF X` is
 `efDiv f recTop p q = ∑' x, efDivTerm f recTop (p x) (q x)`, where the perspective term
 `efDivTerm f recTop u v` evaluates to `v * ofReal (f (u.toReal / v.toReal))` when `v ≠ 0` and
-`recTop * u` when `v = 0` [Csiszar1967; SasonVerdu2016].
+`recTop * u` when `v = 0` [PolyanskiyWu2025, §7.1, Definition 7.1, eq. (7.2), Remark 7.1;
+SasonVerdu2016, §II-B, Definition 3; Csiszar1967].
 
 Working in `ℝ≥0∞` with nonnegative generators avoids signed `tsum` convergence issues and yields
 every core inequality — Gibbs' lower bound, joint convexity under mixtures, Markov-kernel data
-processing, deterministic post-processing, injective invariance, binary event contraction, and
-generator comparison — on arbitrary types `X` with no `[Fintype X]` or `[MeasurableSpace X]`
-assumptions.
+processing, deterministic post-processing, injective invariance, and generator comparison — on
+arbitrary types `X` with no `[Fintype X]` or `[MeasurableSpace X]` assumptions.
 
 ## Main definitions
 
@@ -56,24 +56,27 @@ assumptions.
 * `Cslib.Probability.PMF.efDivTerm_tsum_le`: countable joint subadditivity of the perspective
   function.
 * `Cslib.Probability.PMF.efDiv_self`, `Cslib.Probability.PMF.efDiv_eq_zero_iff`,
-  `Cslib.Probability.PMF.efDiv_eq_zero_iff_of_strictConvexOn`: vanishing and definiteness.
+  `Cslib.Probability.PMF.efDiv_eq_zero_iff_of_strictConvexOn`: vanishing and definiteness
+  [PolyanskiyWu2025, §7.2, Theorem 7.5(a); SasonVerdu2016, §II-B, Proposition 1].
 * `Cslib.Probability.PMF.efDiv_ge_ofReal_one`: Gibbs' lower bound
-  `ofReal (f 1) ≤ efDiv f recTop p q`.
-* `Cslib.Probability.PMF.efDiv_mono_gen`: generator comparison `f ≤ c · g ⇒ D_f ≤ c · D_g`.
-* `Cslib.Probability.PMF.efDiv_bind_mixture_le`: joint convexity under mixtures.
+  `ofReal (f 1) ≤ efDiv f recTop p q` [PolyanskiyWu2025, §7.2, Theorem 7.5(a);
+  SasonVerdu2016, §II-B, Proposition 1].
+* `Cslib.Probability.PMF.efDiv_mono_gen`: upper-bound half of functional domination
+  `f ≤ c · g ⇒ D_f ≤ c · D_g` [SasonVerdu2016, §III-A, Theorem 1(a)].
+* `Cslib.Probability.PMF.efDiv_bind_mixture_le`: joint convexity under mixtures
+  [PolyanskiyWu2025, §7.2, Theorem 7.5(b)–(c)].
 * `Cslib.Probability.PMF.efDiv_bind_le`, `Cslib.Probability.PMF.efDiv_map_le`,
-  `Cslib.Probability.PMF.efDiv_map_of_injective`, `Cslib.Probability.PMF.efDiv_indicator_le`:
-  Markov-kernel data processing, post-processing, injective invariance, and binary event
-  contraction.
+  `Cslib.Probability.PMF.efDiv_map_of_injective`: Markov-kernel data processing, post-processing,
+  and injective invariance [PolyanskiyWu2025, §7.2, Theorem 7.4; Csiszar1967].
 * `Cslib.Probability.PMF.efDiv_tvGen_eq_tsum_tsub`,
-  `Cslib.Probability.PMF.closeTo_iff_efDiv_tvGen_le`,
-  `Cslib.Probability.PMF.efDiv_tvGen_eq_ofReal_dist`: identification of total variation / `CloseTo`
+  `Cslib.Probability.PMF.efDiv_tvGen_eq_ofReal_dist`: identification of total variation distance
   as an `f`-divergence.
 
 ## References
 
 * [I. Csiszár, *Information-Type Measures of Difference of Probability Distributions and Indirect
   Observations*][Csiszar1967]
+* [Y. Polyanskiy and Y. Wu, *Information Theory: From Coding to Learning*][PolyanskiyWu2025]
 * [I. Sason and S. Verdú, *$f$-Divergence Inequalities*][SasonVerdu2016]
 -/
 
@@ -137,7 +140,8 @@ theorem efDivTerm_of_ne_zero (f : ℝ → ℝ) (recTop : ℝ≥0∞) {u v : ℝ�
   simp [efDivTerm, hv]
 
 /-- Positive homogeneity of the perspective term: `φ(u · c, v · c) = c · φ(u, v)` for finite `c`. -/
-theorem efDivTerm_mul_right (f : ℝ → ℝ) (recTop : ℝ≥0∞) (u v : ℝ≥0∞) {c : ℝ≥0∞} (hc : c ≠ ⊤) :
+private theorem efDivTerm_mul_right (f : ℝ → ℝ) (recTop : ℝ≥0∞) (u v : ℝ≥0∞) {c : ℝ≥0∞}
+    (hc : c ≠ ⊤) :
     efDivTerm f recTop (u * c) (v * c) = c * efDivTerm f recTop u v := by
   rcases eq_or_ne c 0 with rfl | hc0
   · simp
@@ -212,6 +216,27 @@ theorem efDivTerm_tsum_le {f : ℝ → ℝ} {recTop : ℝ≥0∞} (hg : IsFDivGe
     congr 1
     dsimp only [r]
     field_simp [hVpos.ne']
+  have hsum_step (A B : X → ℝ≥0∞) (hAB : ∑' x, A x = ∑' x, B x) (hB_top : ∑' x, B x ≠ ⊤)
+      (hpt : ∀ x, v x * ENNReal.ofReal (f r) + A x ≤ efDivTerm f recTop (u x) (v x) + B x) :
+      V * ENNReal.ofReal (f r) ≤ ∑' x, efDivTerm f recTop (u x) (v x) := by
+    have hsum : V * ENNReal.ofReal (f r) + ∑' x, A x ≤
+        (∑' x, efDivTerm f recTop (u x) (v x)) + ∑' x, B x := by
+      rw [← ENNReal.tsum_mul_right, ← tsum_add, ← tsum_add]
+      exact tsum_le_tsum hpt
+    rw [hAB] at hsum
+    exact (ENNReal.add_le_add_iff_right hB_top).mp hsum
+  have hlin (x : X) (hvx : v x ≠ 0) :
+      (v x).toReal * f r + m * ((u x).toReal - r * (v x).toReal) ≤
+        (v x).toReal * f ((u x).toReal / (v x).toReal) := by
+    have hvx_pos : 0 < (v x).toReal := ENNReal.toReal_pos hvx (hv_top x)
+    have ht : 0 ≤ (u x).toReal / (v x).toReal := div_nonneg ENNReal.toReal_nonneg hvx_pos.le
+    have hmul := mul_le_mul_of_nonneg_left (hm _ ht) hvx_pos.le
+    have hdiv : (v x).toReal * ((u x).toReal / (v x).toReal) = (u x).toReal :=
+      mul_div_cancel₀ _ hvx_pos.ne'
+    have heq : (v x).toReal * (f r + m * ((u x).toReal / (v x).toReal - r)) =
+        (v x).toReal * f r + m * ((u x).toReal - r * (v x).toReal) := by
+      linear_combination m * hdiv
+    linarith
   rcases le_or_gt 0 m with hm_nn | hm_neg
   · have hm_rec : ENNReal.ofReal m ≤ recTop := by
       have h1 := hm (r + 1) (by linarith)
@@ -221,79 +246,55 @@ theorem efDivTerm_tsum_le {f : ℝ → ℝ} {recTop : ℝ≥0∞} (hg : IsFDivGe
         rw [← ENNReal.ofReal_add (hg.nonneg r hr.le) hm_nn]
         exact (ENNReal.ofReal_le_ofReal (by linarith)).trans hrec
       exact (ENNReal.add_le_add_iff_left ENNReal.ofReal_ne_top).mp hle
-    have hpt (x : X) :
-        v x * ENNReal.ofReal (f r) + ENNReal.ofReal m * u x ≤
-          efDivTerm f recTop (u x) (v x) + ENNReal.ofReal (m * r) * v x := by
-      rcases eq_or_ne (v x) 0 with hvx | hvx
-      · simp only [hvx, zero_mul, zero_add, efDivTerm_zero_right, mul_zero, add_zero]
-        gcongr
-      · rw [efDivTerm_of_ne_zero f recTop hvx]
-        have hvx_pos : 0 < (v x).toReal := ENNReal.toReal_pos hvx (hv_top x)
-        have ht : 0 ≤ (u x).toReal / (v x).toReal := div_nonneg ENNReal.toReal_nonneg hvx_pos.le
-        have hsub := hm ((u x).toReal / (v x).toReal) ht
-        have hreal : (v x).toReal * f r + m * (u x).toReal ≤
-            (v x).toReal * f ((u x).toReal / (v x).toReal) + m * r * (v x).toReal := by
-          have hmul := mul_le_mul_of_nonneg_left hsub hvx_pos.le
-          have hdiv : (v x).toReal * ((u x).toReal / (v x).toReal) = (u x).toReal :=
-            mul_div_cancel₀ _ hvx_pos.ne'
-          nlinarith
-        have hfr : 0 ≤ f r := hg.nonneg r hr.le
-        have hft : 0 ≤ f ((u x).toReal / (v x).toReal) := hg.nonneg _ ht
-        have hmr : 0 ≤ m * r := mul_nonneg hm_nn hr.le
-        have hux_top := hu_top x
-        have hvx_top := hv_top x
-        ennreal_to_real using hreal
-    have hsum : V * ENNReal.ofReal (f r) + ENNReal.ofReal m * U ≤
-        (∑' x, efDivTerm f recTop (u x) (v x)) + ENNReal.ofReal (m * r) * V := by
-      calc V * ENNReal.ofReal (f r) + ENNReal.ofReal m * U
-          = ∑' x, (v x * ENNReal.ofReal (f r) + ENNReal.ofReal m * u x) := by
-            rw [tsum_add, ENNReal.tsum_mul_right, ENNReal.tsum_mul_left]
-        _ ≤ ∑' x, (efDivTerm f recTop (u x) (v x) + ENNReal.ofReal (m * r) * v x) :=
-            tsum_le_tsum hpt
-        _ = (∑' x, efDivTerm f recTop (u x) (v x)) + ENNReal.ofReal (m * r) * V := by
-            rw [tsum_add, ENNReal.tsum_mul_left]
-    rw [hcancel m hm_nn] at hsum
-    exact (ENNReal.add_le_add_iff_right (ENNReal.mul_ne_top ENNReal.ofReal_ne_top hU)).mp hsum
+    refine hsum_step (fun x => ENNReal.ofReal m * u x) (fun x => ENNReal.ofReal (m * r) * v x)
+      (by rw [ENNReal.tsum_mul_left, ENNReal.tsum_mul_left, hcancel m hm_nn])
+      (by
+        rw [ENNReal.tsum_mul_left, hcancel m hm_nn]
+        exact ENNReal.mul_ne_top ENNReal.ofReal_ne_top hU)
+      fun x => ?_
+    rcases eq_or_ne (v x) 0 with hvx | hvx
+    · simp only [hvx, zero_mul, zero_add, efDivTerm_zero_right, mul_zero, add_zero]
+      gcongr
+    · rw [efDivTerm_of_ne_zero f recTop hvx]
+      have ht : 0 ≤ (u x).toReal / (v x).toReal :=
+        div_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg
+      have hreal : (v x).toReal * f r + m * (u x).toReal ≤
+          (v x).toReal * f ((u x).toReal / (v x).toReal) + m * r * (v x).toReal := by
+        linarith [hlin x hvx]
+      have hfr : 0 ≤ f r := hg.nonneg r hr.le
+      have hft : 0 ≤ f ((u x).toReal / (v x).toReal) := hg.nonneg _ ht
+      have hmr : 0 ≤ m * r := mul_nonneg hm_nn hr.le
+      have hux_top := hu_top x
+      have hvx_top := hv_top x
+      ennreal_to_real using hreal
   · set k : ℝ := -m
     have hk_pos : 0 < k := neg_pos.mpr hm_neg
-    have hpt (x : X) :
-        v x * ENNReal.ofReal (f r) + ENNReal.ofReal (k * r) * v x ≤
-          efDivTerm f recTop (u x) (v x) + ENNReal.ofReal k * u x := by
-      rcases eq_or_ne (v x) 0 with hvx | hvx
-      · simp [hvx]
-      · rw [efDivTerm_of_ne_zero f recTop hvx]
-        have hvx_pos : 0 < (v x).toReal := ENNReal.toReal_pos hvx (hv_top x)
-        have ht : 0 ≤ (u x).toReal / (v x).toReal := div_nonneg ENNReal.toReal_nonneg hvx_pos.le
-        have hsub := hm ((u x).toReal / (v x).toReal) ht
-        have hreal : (v x).toReal * f r + k * r * (v x).toReal ≤
-            (v x).toReal * f ((u x).toReal / (v x).toReal) + k * (u x).toReal := by
-          have hmul := mul_le_mul_of_nonneg_left hsub hvx_pos.le
-          have hdiv : (v x).toReal * ((u x).toReal / (v x).toReal) = (u x).toReal :=
-            mul_div_cancel₀ _ hvx_pos.ne'
-          dsimp only [k]
-          nlinarith
-        have hfr : 0 ≤ f r := hg.nonneg r hr.le
-        have hft : 0 ≤ f ((u x).toReal / (v x).toReal) := hg.nonneg _ ht
-        have hkr : 0 ≤ k * r := mul_nonneg hk_pos.le hr.le
-        have hux_top := hu_top x
-        have hvx_top := hv_top x
-        ennreal_to_real using hreal
-    have hsum : V * ENNReal.ofReal (f r) + ENNReal.ofReal (k * r) * V ≤
-        (∑' x, efDivTerm f recTop (u x) (v x)) + ENNReal.ofReal k * U := by
-      calc V * ENNReal.ofReal (f r) + ENNReal.ofReal (k * r) * V
-          = ∑' x, (v x * ENNReal.ofReal (f r) + ENNReal.ofReal (k * r) * v x) := by
-            rw [tsum_add, ENNReal.tsum_mul_right, ENNReal.tsum_mul_left]
-        _ ≤ ∑' x, (efDivTerm f recTop (u x) (v x) + ENNReal.ofReal k * u x) :=
-            tsum_le_tsum hpt
-        _ = (∑' x, efDivTerm f recTop (u x) (v x)) + ENNReal.ofReal k * U := by
-            rw [tsum_add, ENNReal.tsum_mul_left]
-    rw [hcancel k hk_pos.le] at hsum
-    exact (ENNReal.add_le_add_iff_right (ENNReal.mul_ne_top ENNReal.ofReal_ne_top hU)).mp hsum
+    refine hsum_step (fun x => ENNReal.ofReal (k * r) * v x) (fun x => ENNReal.ofReal k * u x)
+      (by rw [ENNReal.tsum_mul_left, ENNReal.tsum_mul_left, hcancel k hk_pos.le])
+      (by rw [ENNReal.tsum_mul_left]; exact ENNReal.mul_ne_top ENNReal.ofReal_ne_top hU)
+      fun x => ?_
+    rcases eq_or_ne (v x) 0 with hvx | hvx
+    · simp [hvx]
+    · rw [efDivTerm_of_ne_zero f recTop hvx]
+      have ht : 0 ≤ (u x).toReal / (v x).toReal :=
+        div_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg
+      have hreal : (v x).toReal * f r + k * r * (v x).toReal ≤
+          (v x).toReal * f ((u x).toReal / (v x).toReal) + k * (u x).toReal := by
+        have := hlin x hvx
+        dsimp only [k]
+        linarith
+      have hfr : 0 ≤ f r := hg.nonneg r hr.le
+      have hft : 0 ≤ f ((u x).toReal / (v x).toReal) := hg.nonneg _ ht
+      have hkr : 0 ≤ k * r := mul_nonneg hk_pos.le hr.le
+      have hux_top := hu_top x
+      have hvx_top := hv_top x
+      ennreal_to_real using hreal
 
 /-! ### Extended `f`-divergence and general theorems -/
 
 /-- Extended Csiszár `f`-divergence `D_f(p ‖ q)` of discrete distributions `p, q : PMF X`,
-valued in `ℝ≥0∞` [Csiszar1967; SasonVerdu2016]. -/
+valued in `ℝ≥0∞` [PolyanskiyWu2025, §7.1, Definition 7.1, eq. (7.2), Remark 7.1;
+SasonVerdu2016, §II-B, Definition 3; Csiszar1967]. -/
 noncomputable def efDiv (f : ℝ → ℝ) (recTop : ℝ≥0∞) (p q : PMF X) : ℝ≥0∞ :=
   ∑' x, efDivTerm f recTop (p x) (q x)
 
@@ -312,7 +313,8 @@ theorem efDiv_self {f : ℝ → ℝ} (hf1 : f 1 = 0) (recTop : ℝ≥0∞) (p : 
   · rw [efDivTerm_of_ne_zero f recTop hx,
       div_self (ENNReal.toReal_pos hx (p.apply_ne_top x)).ne', hf1, ENNReal.ofReal_zero, mul_zero]
 
-/-- **Gibbs' lower bound** for `f`-divergences: `ENNReal.ofReal (f 1) ≤ efDiv f recTop p q`. -/
+/-- **Gibbs' lower bound** for `f`-divergences [PolyanskiyWu2025, §7.2, Theorem 7.5(a);
+SasonVerdu2016, §II-B, Proposition 1]: `ENNReal.ofReal (f 1) ≤ efDiv f recTop p q`. -/
 theorem efDiv_ge_ofReal_one {f : ℝ → ℝ} {recTop : ℝ≥0∞} (hg : IsFDivGen f recTop)
     (p q : PMF X) : ENNReal.ofReal (f 1) ≤ efDiv f recTop p q := by
   have h := efDivTerm_tsum_le hg (u := p) (v := q)
@@ -352,7 +354,8 @@ theorem efDiv_eq_zero_iff {f : ℝ → ℝ} {recTop : ℝ≥0∞} (hf_nn : ∀ t
   ext x
   exact le_antisymm (tsub_eq_zero_iff_le.mp (tsum_eq_zero_iff.mp hdiff x)) (hle x)
 
-/-- Definiteness for strictly convex nonnegative generators with `f 1 = 0`:
+/-- Definiteness for strictly convex nonnegative generators with `f 1 = 0`
+[PolyanskiyWu2025, §7.2, Theorem 7.5(a); SasonVerdu2016, §II-B, Proposition 1]:
 `efDiv f recTop p q = 0 ↔ p = q`. -/
 theorem efDiv_eq_zero_iff_of_strictConvexOn {f : ℝ → ℝ} {recTop : ℝ≥0∞}
     (hf : StrictConvexOn ℝ (Set.Ici 0) f) (hf_nn : ∀ t, 0 ≤ t → 0 ≤ f t) (hf1 : f 1 = 0)
@@ -364,9 +367,10 @@ theorem efDiv_eq_zero_iff_of_strictConvexOn {f : ℝ → ℝ} {recTop : ℝ≥0�
   simp only [smul_eq_mul, hft, hf1, mul_zero, add_zero] at hlt
   exact (hf_nn _ (by linarith)).not_gt hlt
 
-/-- **Generator comparison**: if `f t ≤ c * g t` for all `t ≥ 0` (with `0 ≤ c`) and
-`recF ≤ ENNReal.ofReal c * recG`, then `efDiv f recF p q ≤ ENNReal.ofReal c * efDiv g recG p q`
-[SasonVerdu2016]. -/
+/-- **Generator comparison** (upper-bound half of functional domination, without the sharpness
+supremum) [SasonVerdu2016, §III-A, Theorem 1(a)]: if `f t ≤ c * g t` for all `t ≥ 0`
+(with `0 ≤ c`) and `recF ≤ ENNReal.ofReal c * recG`, then
+`efDiv f recF p q ≤ ENNReal.ofReal c * efDiv g recG p q`. -/
 theorem efDiv_mono_gen {f g : ℝ → ℝ} {recF recG : ℝ≥0∞} {c : ℝ} (hc : 0 ≤ c)
     (hfg : ∀ t, 0 ≤ t → f t ≤ c * g t) (hrec : recF ≤ ENNReal.ofReal c * recG)
     (p q : PMF X) : efDiv f recF p q ≤ ENNReal.ofReal c * efDiv g recG p q := by
@@ -384,8 +388,8 @@ theorem efDiv_mono_gen {f g : ℝ → ℝ} {recF recG : ℝ≥0∞} {c : ℝ} (h
       _ = ENNReal.ofReal c * (q x * ENNReal.ofReal (g ((p x).toReal / (q x).toReal))) := by
           rw [ENNReal.ofReal_mul hc]; ring
 
-/-- **Joint convexity under mixtures**: for any mixing distribution `μ : PMF ι` and families
-`p, q : ι → PMF X`,
+/-- **Joint convexity under mixtures** [PolyanskiyWu2025, §7.2, Theorem 7.5(b)–(c)]: for any
+mixing distribution `μ : PMF ι` and families `p, q : ι → PMF X`,
 `efDiv f recTop (μ.bind p) (μ.bind q) ≤ ∑' i, μ i * efDiv f recTop (p i) (q i)`. -/
 theorem efDiv_bind_mixture_le {f : ℝ → ℝ} {recTop : ℝ≥0∞} (hg : IsFDivGen f recTop)
     (μ : PMF ι) (p q : ι → PMF X) :
@@ -409,8 +413,8 @@ theorem efDiv_bind_mixture_le {f : ℝ → ℝ} {recTop : ℝ≥0∞} (hg : IsFD
     _ = ∑' i, μ i * efDiv f recTop (p i) (q i) :=
         tsum_congr fun i => ENNReal.tsum_mul_left
 
-/-- **Markov-kernel data processing inequality** [Csiszar1967]: applying a shared Markov kernel
-`K : X → PMF Y` cannot increase `efDiv f recTop`. -/
+/-- **Markov-kernel data processing inequality** [PolyanskiyWu2025, §7.2, Theorem 7.4;
+Csiszar1967]: applying a shared Markov kernel `K : X → PMF Y` cannot increase `efDiv f recTop`. -/
 theorem efDiv_bind_le {f : ℝ → ℝ} {recTop : ℝ≥0∞} (hg : IsFDivGen f recTop)
     (p q : PMF X) (K : X → PMF Y) :
     efDiv f recTop (p.bind K) (q.bind K) ≤ efDiv f recTop p q := by
@@ -451,27 +455,6 @@ theorem efDiv_map_of_injective (f : ℝ → ℝ) (recTop : ℝ≥0∞) (p q : PM
   rw [efDiv, efDiv, ← hg.tsum_eq fun y hy => by_contra fun hnot => by
     exact hy (by dsimp only; rw [hzero p y hnot, hzero q y hnot, efDivTerm_zero_right, mul_zero])]
   exact tsum_congr fun x => by rw [hmass p x, hmass q x]
-
-/-- **Binary / event data processing inequality**: testing membership in an event `S : Set X`
-cannot increase `efDiv f recTop`. -/
-theorem efDiv_indicator_le {f : ℝ → ℝ} {recTop : ℝ≥0∞} (hg : IsFDivGen f recTop)
-    (p q : PMF X) (S : Set X) :
-    efDivTerm f recTop (p.toOuterMeasure S) (q.toOuterMeasure S) +
-      efDivTerm f recTop (p.toOuterMeasure Sᶜ) (q.toOuterMeasure Sᶜ) ≤
-      efDiv f recTop p q := by
-  classical
-  let χ : X → Bool := fun x => decide (x ∈ S)
-  have htrue (r : PMF X) : (r.map χ) true = r.toOuterMeasure S := by
-    rw [_root_.PMF.map_apply, _root_.PMF.toOuterMeasure_apply]
-    refine tsum_congr fun x => ?_
-    by_cases hx : x ∈ S <;> simp [χ, hx]
-  have hfalse (r : PMF X) : (r.map χ) false = r.toOuterMeasure Sᶜ := by
-    rw [_root_.PMF.map_apply, _root_.PMF.toOuterMeasure_apply]
-    refine tsum_congr fun x => ?_
-    by_cases hx : x ∈ S <;> simp [χ, hx]
-  have hle := efDiv_map_le hg p q χ
-  rw [efDiv, tsum_fintype, Fintype.sum_bool, htrue p, htrue q, hfalse p, hfalse q] at hle
-  exact hle
 
 /-! ### Canonical generators -/
 
@@ -622,11 +605,6 @@ private theorem continuousOn_jensenShannonGen :
     exact ContinuousOn.log ((continuousOn_id.add continuousOn_const).div_const 2)
       fun x hx => by have : (0 : ℝ) ≤ x := hx; positivity
   exact hcont.congr fun x hx => jensenShannonGen_eq_alt hx
-
-theorem jensenShannonGen_zero : jensenShannonGen 0 = 1 / 2 := by
-  simp only [jensenShannonGen, zero_mul, zero_add, div_one, zero_add]
-  have hlog2 : Real.log 2 ≠ 0 := (Real.log_pos one_lt_two).ne'
-  field_simp [hlog2]
 
 theorem jensenShannonGen_one : jensenShannonGen 1 = 0 := by
   norm_num [jensenShannonGen]
@@ -803,7 +781,7 @@ theorem half_hellingerSqGen_le_jensenShannonGen {t : ℝ} (ht : 0 ≤ t) :
   rw [le_div_iff₀ (by positivity : (0 : ℝ) < 2 * Real.log 2)]
   nlinarith [sq_nonneg (Real.sqrt t - 1)]
 
-/-! ### Identification of total variation / `CloseTo` -/
+/-! ### Identification of total variation distance -/
 
 /-- Total variation `f`-divergence equals the positive-part sum `∑' x, (p x - q x)` on any
 type `X`. -/
@@ -843,21 +821,9 @@ theorem efDiv_tvGen_eq_tsum_tsub (p q : PMF X) :
     rw [one_div, ENNReal.inv_mul_cancel two_ne_zero ENNReal.ofNat_ne_top]
   rw [h12, one_mul]
 
-/-- Statistical closeness `CloseTo p q ε` is equivalently `efDiv tvGen (1 / 2) p q ≤ ε`. -/
-theorem closeTo_iff_efDiv_tvGen_le (p q : PMF X) (ε : ℝ≥0∞) :
-    CloseTo p q ε ↔ efDiv tvGen (1 / 2) p q ≤ ε := by
-  rw [closeTo_iff_tsum_tsub_le, efDiv_tvGen_eq_tsum_tsub]
-
 /-- On a finite type, `efDiv tvGen (1 / 2) p q` equals `ENNReal.ofReal (dist p q)`. -/
 theorem efDiv_tvGen_eq_ofReal_dist [Fintype X] (p q : PMF X) :
     efDiv tvGen (1 / 2) p q = ENNReal.ofReal (dist p q) := by
   rw [efDiv_tvGen_eq_tsum_tsub, ofReal_dist]
-
-/-- On a measurable space with measurable singletons, Mathlib's full-`L¹` `etvDist` is
-`2 * efDiv tvGen (1 / 2) p q`. -/
-theorem etvDist_toMeasure_eq_two_mul_efDiv_tvGen [MeasurableSpace X] [MeasurableSingletonClass X]
-    (p q : PMF X) :
-    MeasureTheory.etvDist p.toMeasure q.toMeasure = 2 * efDiv tvGen (1 / 2) p q := by
-  rw [etvDist_toMeasure, efDiv_tvGen_eq_tsum_tsub]
 
 end Cslib.Probability.PMF

@@ -212,10 +212,6 @@ theorem chiSquare_eq_zero_iff [Finite α] {p q : PMF α} (h : p.support ⊆ q.su
   · rintro rfl _ _
     simp
 
-theorem echiSquare_eq_zero_iff [Finite α] {p q : PMF α} : echiSquare p q = 0 ↔ p = q := by
-  exact ⟨fun h => (chiSquare_eq_zero_iff (echiSquare_ne_top_iff.mp (by simp [h]))).mp
-    (by simp [chiSquare, h]), fun h => h ▸ echiSquare_self p⟩
-
 /-- Identification of extended `χ²` divergence as a Csiszár `f`-divergence with generator
 `chiSquareGen` and recession slope `⊤`. -/
 theorem echiSquare_eq_efDiv (p q : PMF α) :
@@ -236,6 +232,11 @@ theorem echiSquare_eq_efDiv (p q : PMF α) :
     conv_rhs => arg 1; rw [← ENNReal.ofReal_toReal (q.apply_ne_top a)]
     rw [← ENNReal.ofReal_mul hq_pos.le, hsub, ENNReal.ofReal_div_of_pos hq_pos,
       ENNReal.ofReal_toReal (q.apply_ne_top a)]
+
+theorem echiSquare_eq_zero_iff {p q : PMF α} : echiSquare p q = 0 ↔ p = q := by
+  rw [echiSquare_eq_efDiv]
+  exact efDiv_eq_zero_iff isFDivGen_chiSquareGen.nonneg (by simp [chiSquareGen])
+    (fun t _ ht => by simpa [chiSquareGen, sub_eq_zero] using ht) p q
 
 theorem one_add_echiSquare_eq_tsum (p q : PMF α) :
     1 + echiSquare p q = ∑' a, p a ^ 2 / q a := by
@@ -494,15 +495,30 @@ theorem exp_neg_half_sum_mul_log_div_le_bhattacharyya [Fintype α] {p q : PMF α
             rw [← Real.sqrt_mul (sq_nonneg _)]
             exact congrArg Real.sqrt (by field_simp)
 
-/-- Comparison between squared Hellinger distance and KL divergence (natural log):
-`2 * hellingerSq p q ≤ (klDiv p.toMeasure q.toMeasure).toReal` when `p.support ⊆ q.support`. -/
+private lemma ofReal_two_mul_hellingerSq_le_efDiv {g : ℝ → ℝ}
+    (hg : ∀ t, 0 ≤ t → 2 * hellingerSqGen t ≤ g t) (p q : PMF α) :
+    ENNReal.ofReal (2 * hellingerSq p q) ≤ efDiv g ⊤ p q := by
+  have h := efDiv_mono_gen (f := hellingerSqGen) (g := g)
+    (recF := 1 / 2) (recG := ⊤) (c := 1 / 2) (by norm_num)
+    (fun t ht => by linarith [hg t ht])
+    (by
+      rw [ENNReal.mul_top (ENNReal.ofReal_pos.mpr (by norm_num : (0 : ℝ) < 1 / 2)).ne']
+      exact le_top) p q
+  rw [← ofReal_hellingerSq_eq_efDiv] at h
+  have h2 := mul_le_mul_right h (2 : ℝ≥0∞)
+  rw [← mul_assoc, ← ENNReal.ofReal_ofNat 2, ← ENNReal.ofReal_mul zero_le_two,
+    ← ENNReal.ofReal_mul zero_le_two] at h2
+  simpa only [show (2 : ℝ) * (1 / 2) = 1 by norm_num, ENNReal.ofReal_one, one_mul] using h2
+
+/-- Comparison between squared Hellinger distance and KL divergence (natural log), derived via
+`efDiv_mono_gen`: `2 * hellingerSq p q ≤ (klDiv p.toMeasure q.toMeasure).toReal` when
+`p.support ⊆ q.support`. -/
 theorem two_mul_hellingerSq_le_toReal_klDiv [Finite α] [MeasurableSpace α]
     [MeasurableSingletonClass α] {p q : PMF α} (h : p.support ⊆ q.support) :
     2 * hellingerSq p q ≤ (klDiv p.toMeasure q.toMeasure).toReal := by
-  let := Fintype.ofFinite α
-  rw [toReal_klDiv_toMeasure h, hellingerSq_eq_one_sub_bhattacharyya]
-  linarith [exp_neg_half_sum_mul_log_div_le_bhattacharyya h,
-    Real.add_one_le_exp (-(∑ a, (p a).toReal * Real.log ((p a).toReal / (q a).toReal)) / 2)]
+  have hle := ofReal_two_mul_hellingerSq_le_efDiv (fun _ => two_mul_hellingerSqGen_le_klFun) p q
+  rw [← klDiv_toMeasure_eq_efDiv, ← ENNReal.ofReal_toReal (klDiv_toMeasure_ne_top_iff.mpr h)] at hle
+  exact (ENNReal.ofReal_le_ofReal_iff ENNReal.toReal_nonneg).mp hle
 
 /-- KL divergence is bounded by `log (1 + χ²)`:
 `(klDiv p.toMeasure q.toMeasure).toReal ≤ Real.log (1 + chiSquare p q)`. -/
@@ -533,18 +549,9 @@ theorem toReal_klDiv_le_log_one_add_chiSquare [Finite α] [MeasurableSpace α]
 /-- Unconditional comparison between squared Hellinger distance and `χ²` divergence via
 `efDiv_mono_gen`: `ENNReal.ofReal (2 * hellingerSq p q) ≤ echiSquare p q`. -/
 theorem ofReal_two_mul_hellingerSq_le_echiSquare (p q : PMF α) :
-    ENNReal.ofReal (2 * hellingerSq p q) ≤ echiSquare p q := by
-  have h := efDiv_mono_gen (f := hellingerSqGen) (g := chiSquareGen)
-    (recF := 1 / 2) (recG := ⊤) (c := 1 / 2) (by norm_num)
-    (fun t ht => by linarith [two_mul_hellingerSqGen_le_chiSquareGen ht])
-    (by
-      rw [ENNReal.mul_top (ENNReal.ofReal_pos.mpr (by norm_num : (0 : ℝ) < 1 / 2)).ne']
-      exact le_top) p q
-  rw [← ofReal_hellingerSq_eq_efDiv, ← echiSquare_eq_efDiv] at h
-  have h2 := mul_le_mul_right h (2 : ℝ≥0∞)
-  rw [← mul_assoc, ← ENNReal.ofReal_ofNat 2, ← ENNReal.ofReal_mul zero_le_two,
-    ← ENNReal.ofReal_mul zero_le_two] at h2
-  simpa only [show (2 : ℝ) * (1 / 2) = 1 by norm_num, ENNReal.ofReal_one, one_mul] using h2
+    ENNReal.ofReal (2 * hellingerSq p q) ≤ echiSquare p q :=
+  echiSquare_eq_efDiv p q ▸
+    ofReal_two_mul_hellingerSq_le_efDiv (fun _ => two_mul_hellingerSqGen_le_chiSquareGen) p q
 
 /-- Unconditional extended KL-to-`χ²` bound via `efDiv_mono_gen`:
 `klDiv p.toMeasure q.toMeasure ≤ echiSquare p q`. -/

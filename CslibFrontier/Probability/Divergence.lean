@@ -173,13 +173,21 @@ theorem klDiv_toMeasure_eq_efDiv [Finite α] (p q : PMF α) :
     have hpa : p a ≠ 0 := (PMF.mem_support_iff p a).mp hap
     exact ⟨a, Finset.mem_univ _, by rw [hqa, efDivTerm_zero_right, ENNReal.top_mul hpa]⟩
 
-/-- **Data processing** for Kullback–Leibler divergence under a Markov kernel on finite types,
-derived from `efDiv_bind_le`. -/
-theorem klDiv_toMeasure_bind_le [Finite α] [Finite β] [MeasurableSpace β]
-    [MeasurableSingletonClass β] (p q : PMF α) (K : α → PMF β) :
+/-- **Data processing** for Kullback–Leibler divergence under a Markov kernel on a countable
+domain `α`, derived from Mathlib's `InformationTheory.klDiv_comp_right_le`. -/
+theorem klDiv_toMeasure_bind_le [Countable α] [MeasurableSpace β]
+    (p q : PMF α) (K : α → PMF β) :
     klDiv (p.bind K).toMeasure (q.bind K).toMeasure ≤ klDiv p.toMeasure q.toMeasure := by
-  rw [klDiv_toMeasure_eq_efDiv, klDiv_toMeasure_eq_efDiv]
-  exact efDiv_bind_le isFDivGen_klFun p q K
+  let κ : Kernel α β := ⟨fun a => (K a).toMeasure, measurable_of_countable _⟩
+  have : IsMarkovKernel κ := ⟨fun a => show IsProbabilityMeasure (K a).toMeasure from inferInstance⟩
+  have hbind (r : PMF α) : κ ∘ₘ r.toMeasure = (r.bind K).toMeasure := by
+    ext s hs
+    rw [Measure.comp_eq_sum_of_countable, Measure.sum_apply _ hs,
+      _root_.PMF.toMeasure_bind_apply r K s hs]
+    refine tsum_congr fun a => ?_
+    simp [κ, _root_.PMF.toMeasure_apply_singleton r a (measurableSet_singleton a)]
+  rw [← hbind p, ← hbind q]
+  exact klDiv_comp_right_le p.toMeasure q.toMeasure κ
 
 /-- **Data processing**: a deterministic map cannot increase the divergence of distributions on
 a countable type. -/

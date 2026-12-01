@@ -5,10 +5,9 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (tests for Csiszár f-divergences and full-spectrum Rényi divergence/entropy)
+-- upstream: local-only (tests for Csiszár f-divergences and full-spectrum Rényi divergence)
 
 import CslibFrontier.Probability.ChiSquare
-import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.FDivergence
 import CslibFrontier.Probability.Hellinger
 import CslibFrontier.Probability.HockeyStick
@@ -18,17 +17,14 @@ import CslibFrontier.Probability.Renyi
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
-# Csiszár `f`-divergence and full-spectrum Rényi divergence/entropy tests
+# Csiszár `f`-divergence and full-spectrum Rényi divergence tests
 
 Concrete checked witnesses exercising:
 * off-support atoms (`q x = 0`, `p x > 0`) verifying `recTop` across TV, hockey-stick, squared
   Hellinger, Jensen–Shannon, `χ²`, KL, and sub-unit vs super-unit Rényi divergence;
-* Jensen–Shannon data processing (`bind`, `map`), injective invariance, joint convexity, and
-  event data processing (`efDiv_indicator_le`);
-* full-spectrum Rényi divergence order identifications (`α = 1/2, 1, 2, ∞`), monotonicity in `α`,
-  and sub-unit data processing;
-* Rényi entropy unification (`H_∞ ≤ H_2 ≤ H_1 ≤ H_{1/2} ≤ log₂ |X|`) on a concrete biased coin
-  and boundary uniform / point-mass distributions.
+* partial off-support boundaries (`Bernoulli(1/2)` vs `δ_false`);
+* exact full-spectrum Rényi divergence values (`α = 1/2, 2, ∞`) on `Bernoulli(1/5)` vs
+  `Bernoulli(4/5)`.
 -/
 
 set_option linter.privateModule false
@@ -75,10 +71,14 @@ example :
     rw [← ofReal_hellingerSq_eq_efDiv, hellingerSq_eq_one_sub_bhattacharyya,
       (bhattacharyya_eq_zero_iff _ _).mpr hdisj, sub_zero, ENNReal.ofReal_one]
   have hjs_ef : efDiv jensenShannonGen (1 / 2) (PMF.pure true) (PMF.pure false) = 1 := by
+    have hjs0 : jensenShannonGen 0 = 1 / 2 := by
+      simp only [jensenShannonGen, zero_mul, zero_add, div_one]
+      have hlog2 : Real.log 2 ≠ 0 := (Real.log_pos one_lt_two).ne'
+      field_simp [hlog2]
     rw [efDiv_eq_tsum, tsum_fintype, Fintype.sum_bool]
     simp only [PMF.pure_apply, ↓reduceIte, Bool.true_eq_false, Bool.false_eq_true,
       efDivTerm_zero_right, mul_one, efDivTerm_of_ne_zero _ _ one_ne_zero, ENNReal.toReal_zero,
-      zero_div, jensenShannonGen_zero, one_mul]
+      zero_div, hjs0, one_mul]
     ennreal_to_real
     norm_num
   have hjs : jensenShannon (PMF.pure true) (PMF.pure false) = 1 := by
@@ -142,32 +142,14 @@ example :
     simp [q, ENNReal.div_zero hpt_ne0]
   exact ⟨htv, hchi, hr_half, hr_one, hr_two, hmax⟩
 
-/-- Jensen–Shannon DPI (`bind`, `map`), injective invariance, joint convexity, and binary event
-data processing (`efDiv_indicator_le`). -/
-example (p q : PMF Bool) (K : Bool → PMF (Fin 3)) (f : Bool → Fin 3) (hf : Function.Injective f)
-    (μ : PMF Bool) (P Q : Bool → PMF Bool) (S : Set Bool) :
-    jensenShannon (p.bind K) (q.bind K) ≤ jensenShannon p q ∧
-      jensenShannon (p.map f) (q.map f) = jensenShannon p q ∧
-      jensenShannon (μ.bind P) (μ.bind Q) ≤ ∑' b, (μ b).toReal * jensenShannon (P b) (Q b) ∧
-      efDivTerm jensenShannonGen (1 / 2) (p.toOuterMeasure S) (q.toOuterMeasure S) +
-        efDivTerm jensenShannonGen (1 / 2) (p.toOuterMeasure Sᶜ) (q.toOuterMeasure Sᶜ) ≤
-        efDiv jensenShannonGen (1 / 2) p q :=
-  ⟨jensenShannon_bind_le p q K, jensenShannon_map_of_injective p q hf,
-    jensenShannon_bind_le_sum μ P Q, efDiv_indicator_le isFDivGen_jensenShannonGen p q S⟩
-
-/-- Full-spectrum Rényi divergence identifications (`α = 1/2, 1, 2, ∞`), order monotonicity
-`D_{1/2} ≤ D_1 ≤ D_2 ≤ D_∞`, and sub-unit Markov-kernel DPI on `Bernoulli(1/5)` vs
+/-- Concrete full-spectrum Rényi divergence evaluations (`α = 1/2, 2, ∞`) on `Bernoulli(1/5)` vs
 `Bernoulli(4/5)`. -/
-example (K : Bool → PMF (Fin 3)) :
+example :
     let p := coinRat 1 5 (by decide) (by decide)
     let q := coinRat 4 5 (by decide) (by decide)
     renyiDiv (1 / 2) p q = ENNReal.ofReal (-2 * Real.log (4 / 5)) ∧
       renyiDiv 2 p q = ENNReal.ofReal (Real.log (13 / 4)) ∧
-      maxDiv p q ≤ ENNReal.ofReal (Real.log 4) ∧
-      renyiDiv (1 / 2) p q ≤ renyiDiv 1 p q ∧
-      renyiDiv 1 p q ≤ renyiDiv 2 p q ∧
-      renyiDiv 2 p q ≤ maxDiv p q ∧
-      renyiDiv (1 / 2) (p.bind K) (q.bind K) ≤ renyiDiv (1 / 2) p q := by
+      maxDiv p q ≤ ENNReal.ofReal (Real.log 4) := by
   intro p q
   have hbc : bhattacharyya p q = 4 / 5 := by
     rw [bhattacharyya_eq_sum, Fintype.sum_bool, coinRat_apply_true, coinRat_apply_true,
@@ -208,38 +190,6 @@ example (K : Bool → PMF (Fin 3)) :
       have h2 : (q true).toReal = 4 / 5 := by rw [coinRat_apply_true]; norm_num
       ennreal_to_real
       linarith
-  exact ⟨hr_half, hr_two, hmax, renyiDiv_mono (by norm_num) (by norm_num) p q,
-    renyiDiv_mono zero_lt_one one_le_two p q, renyiDiv_le_maxDiv two_pos p q,
-    renyiDiv_bind_le (by norm_num) p q K⟩
-
-/-- Rényi entropy unification and antitonicity chain on `Bernoulli(1/4)` plus uniform and
-point-mass endpoints. -/
-example :
-    let p := coinRat 1 4 (by decide) (by decide)
-    collisionProbability p = 5 / 8 ∧
-      renyiEntropy 2 p = -Real.logb 2 (5 / 8) ∧
-      renyiEntropy 1 p = entropy p ∧
-      minEntropy p ≤ -Real.logb 2 (collisionProbability p) ∧
-      -Real.logb 2 (collisionProbability p) ≤ entropy p ∧
-      entropy p ≤ renyiEntropy (1 / 2) p ∧
-      renyiEntropy (1 / 2) p ≤ 1 ∧
-      renyiEntropy (1 / 2) (uniformOfFintype Bool) = 1 ∧
-      renyiEntropy 2 (PMF.pure true) = 0 := by
-  intro p
-  have hcol : collisionProbability p = 5 / 8 := by
-    rw [collisionProbability_eq_sum, Fintype.sum_bool, coinRat_apply_true, coinRat_apply_false]
-    norm_num
-  have h2 : renyiEntropy 2 p = -Real.logb 2 (5 / 8) := by
-    rw [renyiEntropy_two, hcol]
-  have hle1 : renyiEntropy (1 / 2) p ≤ 1 := by
-    have h := renyiEntropy_le_logb_card (by norm_num : (0 : ℝ) < 1 / 2) p
-    simpa [Fintype.card_bool] using h
-  have hunif : renyiEntropy (1 / 2) (uniformOfFintype Bool) = 1 := by
-    rw [renyiEntropy_uniform (X := Bool) (by norm_num : (0 : ℝ) < 1 / 2), Fintype.card_bool]
-    norm_num
-  exact ⟨hcol, h2, renyiEntropy_one p, minEntropy_le_collisionEntropy p,
-    collisionEntropy_le_entropy p,
-    (renyiEntropy_one p ▸ renyiEntropy_anti (by norm_num) (by norm_num) p), hle1, hunif,
-    renyiEntropy_pure two_pos true⟩
+  exact ⟨hr_half, hr_two, hmax⟩
 
 end

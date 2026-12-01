@@ -104,23 +104,24 @@ theorem ofReal_jensenShannon_eq_efDiv [Finite α] (p q : PMF α) :
     rw [jensenShannon_eq_entropy_sub, entropy_eq_sum, entropy_eq_sum, entropy_eq_sum]
     simp only [term, hmix_apply, ← Finset.sum_div, Finset.sum_sub_distrib, Finset.sum_add_distrib]
     ring
-  have hterm_eq (a : α) :
-      ENNReal.ofReal (term a) = efDivTerm jensenShannonGen (1 / 2) (p a) (q a) := by
+  have hterm (a : α) :
+      0 ≤ term a ∧ ENNReal.ofReal (term a) = efDivTerm jensenShannonGen (1 / 2) (p a) (q a) := by
     have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
     rcases eq_or_ne (q a) 0 with hqa | hqa
     · rw [hqa, efDivTerm_zero_right]
-      rcases eq_or_ne (p a) 0 with hpa | hpa
-      · simp [term, hqa, hpa]
-      · have hp_pos : 0 < (p a).toReal := ENNReal.toReal_pos hpa (p.apply_ne_top a)
-        have hval : term a = (p a).toReal / 2 := by
+      have hval : term a = (p a).toReal / 2 := by
+        rcases eq_or_ne (p a) 0 with hpa | hpa
+        · simp [term, hqa, hpa]
+        · have hp_pos : 0 < (p a).toReal := ENNReal.toReal_pos hpa (p.apply_ne_top a)
           simp only [term, hqa, ENNReal.toReal_zero, add_zero, Real.negMulLog_zero]
           rw [Real.negMulLog, Real.negMulLog, Real.log_div hp_pos.ne' two_ne_zero]
           field_simp [hlog2.ne']
           ring
-        rw [hval, div_eq_inv_mul, ENNReal.ofReal_mul (by norm_num),
-          ENNReal.ofReal_toReal (p.apply_ne_top a)]
-        congr 1
-        rw [one_div, ENNReal.ofReal_inv_of_pos two_pos, ENNReal.ofReal_ofNat]
+      refine ⟨hval ▸ by positivity, ?_⟩
+      rw [hval, div_eq_inv_mul, ENNReal.ofReal_mul (by norm_num),
+        ENNReal.ofReal_toReal (p.apply_ne_top a)]
+      congr 1
+      rw [one_div, ENNReal.ofReal_inv_of_pos two_pos, ENNReal.ofReal_ofNat]
     · rw [efDivTerm_of_ne_zero _ _ hqa]
       have hq_pos : 0 < (q a).toReal := ENNReal.toReal_pos hqa (q.apply_ne_top a)
       have hval : term a = (q a).toReal * jensenShannonGen ((p a).toReal / (q a).toReal) := by
@@ -133,32 +134,19 @@ theorem ofReal_jensenShannon_eq_efDiv [Finite α] (p q : PMF α) :
           ring
         · have hp_pos : 0 < (p a).toReal := ENNReal.toReal_pos hpa (p.apply_ne_top a)
           have hpq_pos : 0 < (p a).toReal + (q a).toReal := by linarith
-          have h1 : 2 * ((p a).toReal / (q a).toReal) / ((p a).toReal / (q a).toReal + 1) =
-              2 * (p a).toReal / ((p a).toReal + (q a).toReal) := by
-            field_simp [hq_pos.ne']
-          have h2 : 2 / ((p a).toReal / (q a).toReal + 1) =
-              2 * (q a).toReal / ((p a).toReal + (q a).toReal) := by
-            field_simp [hq_pos.ne']
-          rw [h1, h2, Real.log_div (by positivity) hpq_pos.ne',
-            Real.log_mul two_ne_zero hp_pos.ne',
-            Real.log_div (by positivity) hpq_pos.ne',
-            Real.log_mul two_ne_zero hq_pos.ne',
+          rw [show 2 * ((p a).toReal / (q a).toReal) / ((p a).toReal / (q a).toReal + 1) =
+                2 * (p a).toReal / ((p a).toReal + (q a).toReal) by field_simp [hq_pos.ne'],
+            show 2 / ((p a).toReal / (q a).toReal + 1) =
+                2 * (q a).toReal / ((p a).toReal + (q a).toReal) by field_simp [hq_pos.ne'],
+            Real.log_div (by positivity) hpq_pos.ne', Real.log_mul two_ne_zero hp_pos.ne',
+            Real.log_div (by positivity) hpq_pos.ne', Real.log_mul two_ne_zero hq_pos.ne',
             Real.log_div hpq_pos.ne' two_ne_zero]
           field_simp [hlog2.ne', hq_pos.ne']
           ring
+      refine ⟨hval ▸ mul_nonneg hq_pos.le (jensenShannonGen_nonneg (by positivity)), ?_⟩
       rw [hval, ENNReal.ofReal_mul hq_pos.le, ENNReal.ofReal_toReal (q.apply_ne_top a)]
-  have hterm_nn (a : α) : 0 ≤ term a := by
-    have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
-    have hconc := Real.concaveOn_negMulLog.2 (ENNReal.toReal_nonneg (a := p a))
-      (ENNReal.toReal_nonneg (a := q a)) (by norm_num : (0 : ℝ) ≤ 1 / 2)
-      (by norm_num : (0 : ℝ) ≤ 1 / 2) (by norm_num)
-    simp only [smul_eq_mul] at hconc
-    have hmid : (1 / 2 : ℝ) * (p a).toReal + (1 / 2 : ℝ) * (q a).toReal =
-        ((p a).toReal + (q a).toReal) / 2 := by ring
-    rw [hmid] at hconc
-    exact div_nonneg (by linarith) hlog2.le
-  rw [hjs_sum, ENNReal.ofReal_sum_of_nonneg (fun a _ => hterm_nn a), efDiv_eq_tsum, tsum_fintype]
-  exact Finset.sum_congr rfl fun a _ => hterm_eq a
+  rw [hjs_sum, ENNReal.ofReal_sum_of_nonneg (fun a _ => (hterm a).1), efDiv_eq_tsum, tsum_fintype]
+  exact Finset.sum_congr rfl fun a _ => (hterm a).2
 
 /-- A distribution has zero Jensen–Shannon divergence from itself. -/
 @[simp]
