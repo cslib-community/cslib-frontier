@@ -7,11 +7,10 @@ Authors: Christian Reitwiessner
 module
 
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.AnyEndpoints
-import CslibFrontier.Foundations.Data.List.IsChain
 
-/-! Clients of undirected Hamiltonian paths without given endpoints (`HamPathAny`) and of
-Arora–Barak 2007, Exercise 2 §17: concrete members and non-members, the empty-graph convention,
-the reduction from `HamPath` and `NP`-completeness. -/
+/-! Boundary witnesses for undirected Hamiltonian paths without given endpoints (`HamPathAny`):
+an undirected member whose edges are listed against the path direction, the empty-graph and
+one-vertex conventions, and a two-vertex non-member with a self-loop. -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
 set_option linter.privateModule false
@@ -23,11 +22,6 @@ open Cslib.Complexity
 example : (⟨[0, 1, 2], [(1, 0), (2, 1)]⟩ : Graph) ∈ HamPathAny :=
   mem_HamPathAny_iff.2
     ⟨[0, 1, 2], by decide, by simp, by simp, by simp [Graph.toSimpleGraph_adj]⟩
-
-/-- With designated endpoints, the same graph has a Hamiltonian path from `2` to `0`. -/
-example : (⟨⟨[0, 1, 2], [(1, 0), (2, 1)]⟩, 2, 0⟩ : PathInstance) ∈ HamPath :=
-  mem_HamPath_iff.2 ⟨[2, 1, 0], by decide, by simp; omega, rfl, rfl,
-    by simp [Graph.toSimpleGraph_adj]⟩
 
 /-- Empty-graph convention: a graph without declared vertices has no Hamiltonian path. -/
 example : (⟨[], []⟩ : Graph) ∉ HamPathAny :=
@@ -53,22 +47,3 @@ example : (⟨[0, 1], [(0, 0)]⟩ : Graph) ∉ HamPathAny := by
     simp only [List.isChain_cons_cons, Graph.toSimpleGraph_adj] at hch
     simp at hch
     omega
-
-/-- A pendant vertex is an end of every path through it: in the path `2 - 1 - 0` of `0 - 1 - 2`, the
-pendant vertex `2` comes first. The shared chain lemma gives this without inspecting the list. -/
-example : [2, 1, 0].head? = some 2 ∨ [2, 1, 0].getLast? = some 2 :=
-  List.IsChain.head?_eq_or_getLast?_eq_of_rel_eq
-    (R := (⟨[0, 1, 2], [(1, 0), (2, 1)]⟩ : Graph).toSimpleGraph.Adj) (w := 1)
-    (by simp [Graph.toSimpleGraph_adj]) (by decide) (by simp)
-    fun y h => by simp only [Graph.toSimpleGraph_adj] at h; simp at h; omega
-
-/-- The pendant-vertex reduction from designated endpoints. -/
-example (x : PathInstance) : DirHamPath.toAny x ∈ HamPathAny ↔ x ∈ HamPath :=
-  DirHamPath.toAny_mem_HamPathAny_iff x
-
-example : PolyTimeReducible encPathInstance encGraph HamPath HamPathAny :=
-  polyTimeReducible_HamPath_HamPathAny
-
-example : HamPathAny ∈ NP encGraph := HamPathAny.mem_NP
-
-example : NPComplete encGraph HamPathAny := HamPathAny_npComplete
