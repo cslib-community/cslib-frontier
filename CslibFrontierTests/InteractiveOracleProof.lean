@@ -62,11 +62,14 @@ example :
 `true`. -/
 example :
     InteractiveOracleProof.acceptProb [{ challengeLength := 0, proofLength := 1 }]
-        verifier prover = 0 := by
-  simp only [InteractiveOracleProof.acceptProb, verifier, Prover.run_bind, Prover.run_pure,
+      (do
+        let _ ← ProbOracleComp.query (.challenge, [])
+        let _ ← ProbOracleComp.query (.challenge, [])
+        pure true)
+      prover = 0 := by
+  simp only [InteractiveOracleProof.acceptProb, Prover.run_bind, Prover.run_pure,
     Prover.run_query, proverOracle, prover, StateT.run, PMF.pure_bind, PMF.pure_map,
-    decodeAddress_encAddress]
-  change PMF.pure false true = 0
+    List.nil_append, List.cons_append, List.length_cons, List.length_nil, Bool.true_and]
   exact PMF.pure_apply_of_ne _ _ (by decide)
 
 /-- Reading at or past the prescribed proof length returns `false` even when the prover committed
