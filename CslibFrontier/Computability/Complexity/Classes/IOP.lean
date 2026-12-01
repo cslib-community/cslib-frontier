@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.IP
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -31,9 +32,10 @@ later rounds.
 The shape fixes the number of rounds and the lengths of the verifier challenges
 and the prover words. Only the challenge lengths use unary in the shape encoding.
 Binary proof lengths let the verifier specify exponentially long messages with a
-polynomial-time generator. Padding or truncation interprets an arbitrary response
-as a word of the prescribed length. A query outside the committed region returns
-false. A run that ends before or after the specified number of rounds rejects.
+polynomial-time generator. Padding or truncation interprets both verifier challenges
+and prover responses as words of their prescribed lengths. A query outside the
+committed region returns false. A run that ends before or after the specified number
+of rounds rejects.
 
 The strict polynomial clock is on the verifier, with each bit lookup supplied as
 an external oracle operation. The prover remains unrestricted. This follows
@@ -49,6 +51,11 @@ the reconstructed witness, giving completeness `1` and soundness error `0`.
 
 ## Main definitions
 
+* `Cslib.Complexity.InteractiveOracleProof.RoundShape` and
+  `Cslib.Complexity.InteractiveOracleProof.Shape`: per-round challenge and proof lengths and full
+  protocol shapes.
+* `Cslib.Complexity.InteractiveOracleProof.Address`: round and bit-position address for read
+  queries.
 * `Cslib.Complexity.InteractiveOracleProof.proverOracle`: a prover with persistent commitments.
 * `Cslib.Complexity.InteractiveOracleProof.acceptProb`: the probability of a valid accepting run.
 * `Cslib.Complexity.PromiseIOP` and `Cslib.Complexity.IOP`: the promise and language classes.
@@ -76,39 +83,61 @@ namespace InteractiveOracleProof
 inductive Request
   /-- Send a challenge word and commit the next proof. -/
   | challenge
-  /-- Read one bit at an encoded pair of indices. -/
+  /-- Read one bit at an encoded address. -/
   | read
   deriving DecidableEq
 
 instance : Fintype Request :=
   ⟨{.challenge, .read}, fun request => by cases request <;> simp⟩
 
+/-- The challenge and proof lengths prescribed for one round of an interactive oracle proof. -/
+structure RoundShape where
+  /-- Length of the verifier's challenge word for this round. -/
+  challengeLength : ℕ
+  /-- Prescribed length of the prover's committed proof word for this round. -/
+  proofLength : ℕ
+  deriving DecidableEq, Repr
+
+/-- Framed pair of a round's unary challenge length followed by its binary proof length. -/
+enc_structure encRoundShape : RoundShape where
+  challengeLength : encUnary,
+  proofLength : encNat
+
 /-- The challenge and proof lengths for each round. -/
-abbrev Shape := List (ℕ × ℕ)
+abbrev Shape := List RoundShape
 
-/-- Framed list encoding of a protocol shape: each round is encoded as a framed pair of its unary
-challenge length followed by its binary proof length. -/
+/-- Framed list encoding of a protocol shape: each round is encoded by `encRoundShape` (unary
+challenge length framed before the binary proof length). -/
 abbrev encShape : Shape ↪ List Bool :=
-  encList (encPair encUnary encNat)
+  encList encRoundShape
 
-/-- Framed pair of binary natural numbers encoding `(round, pos)` for a read query: the round
-number is framed, and the bit position is binary in the remaining word. -/
-abbrev encAddress : (ℕ × ℕ) ↪ List Bool := encPair encNat encNat
+/-- The round and bit position addressed by a read query. -/
+structure Address where
+  /-- Zero-based round index of the committed proof word. -/
+  round : ℕ
+  /-- Zero-based bit position within that round's proof word. -/
+  pos : ℕ
+  deriving DecidableEq, Repr
+
+/-- Framed binary round index followed by the binary bit position. -/
+enc_structure encAddress : Address where
+  round : encNat,
+  pos : encNat
 
 /-- Decode the address supplied to a read operation. -/
-@[expose] def decodeAddress (address : List Bool) : ℕ × ℕ :=
-  (ofBits (unframe address), ofBits (dropFrame address))
+@[expose] def decodeAddress (address : List Bool) : Address :=
+  ⟨ofBits (undelimit address), ofBits (dropDelimited address)⟩
 
 /-- The standard address encoding recovers both the round and the bit position. -/
-theorem decodeAddress_encAddress (q : ℕ × ℕ) : decodeAddress (encAddress q) = q := by
+theorem decodeAddress_encAddress (q : Address) : decodeAddress (encAddress q) = q := by
   obtain ⟨r, i⟩ := q
-  change (ofBits (unframe (frame (encNat r) ++ encNat i)),
-    ofBits (dropFrame (frame (encNat r) ++ encNat i))) = (r, i)
-  simp
+  simp only [decodeAddress, encAddress_apply, encAddressFields, encPair_apply, frame,
+    undelimit_delimit_append, dropDelimited_delimit_append, ofBits_encNat]
 
 /-- Read a committed bit within its prescribed proof length. Missing bits are zero. -/
-@[expose] def proofBit (shape : Shape) (words : List (List Bool)) (round pos : ℕ) : Bool :=
-  if pos < ((shape[round]?).getD (0, 0)).2 then ((words[round]?).getD [])[pos]?.getD false
+@[expose] def proofBit (shape : Shape) (words : List (List Bool)) (addr : Address) : Bool :=
+  if addr.pos < (shape[addr.round]?.getD { challengeLength := 0, proofLength := 0 }).proofLength
+  then ((words[addr.round]?).getD [])[addr.pos]?.getD false
   else false
 
 /-- Deliver each challenge to the prover and retain its reply as the next oracle word.
@@ -118,12 +147,12 @@ noncomputable abbrev proverOracle (shape : Shape) (P : Prover Unit) : Prover Req
   init := (P.init, [])
   respond
     | (.challenge, word), (state, words) =>
-      let len := ((shape[words.length]?).getD (0, 0)).1
+      let len :=
+        (shape[words.length]?.getD { challengeLength := 0, proofLength := 0 }).challengeLength
       ((P.respond ((), List.ofFn (BitString.ofList len word))).run state).map fun (reply, next) =>
         ([], next, words ++ [reply])
     | (.read, address), (state, words) =>
-      let (round, pos) := decodeAddress address
-      PMF.pure ([proofBit shape words round pos], state, words)
+      PMF.pure ([proofBit shape words (decodeAddress address)], state, words)
 
 /-- The probability of acceptance with the prescribed number of rounds. -/
 @[expose] noncomputable def acceptProb (shape : Shape) (V : WordOracleComp Request Bool)
@@ -137,7 +166,7 @@ noncomputable abbrev proverOracle (shape : Shape) (P : Prover Unit) : Prover Req
 /-- Read bit `w.length` of round `0`'s committed proof word and append it to `w`. -/
 private def readProofBit (w : List Bool) : WordOracleComp Request (List Bool) :=
   (fun reply => w ++ [reply.headD false]) <$>
-    (List.take 1 <$> ProbOracleComp.query (.read, encAddress (0, w.length)))
+    (List.take 1 <$> ProbOracleComp.query (.read, encAddress { round := 0, pos := w.length }))
 
 /-- One-round IOP verifier for an `NP` verifier `(p, V)`: send an empty challenge to commit one
 proof word, read its `p (enc a).length` bits via `.read`, and evaluate `V`. -/
@@ -150,10 +179,10 @@ private def npVerifier {α : Type} (enc : α ↪ List Bool) (p : Polynomial ℕ)
 private theorem isOraclePPTOn_readProofBit :
     IsOraclePPTOn encBits encBits readProofBit := by
   unfold readProofBit
-  have haddr : ComputableInPolyTime (fun w : List Bool => encAddress (0, w.length))
-      encBits encBits :=
+  have haddr : ComputableInPolyTime
+      (fun w : List Bool => encAddress { round := 0, pos := w.length }) encBits encBits :=
     ComputableInPolyTime.encoding_comp (output := encAddress)
-      ((ComputableInPolyTime.const 0).prod
+      (encAddress_mk_polyTime (ComputableInPolyTime.const 0)
         (ComputableInPolyTime.unary_to_binary.comp ComputableInPolyTime.length_bits))
   have hbit : ComputableInPolyTime (fun p : List Bool × List Bool => [p.2.headD false])
       (encPair encBits encBits) encBits :=
@@ -190,7 +219,8 @@ private theorem isOraclePPTOn_npVerifier {α : Type} {enc : α ↪ List Bool}
 
 private theorem run_iterate_readProofBit (m : ℕ) (P : Prover Unit) (state : P.State)
     (reply : List Bool) : ∀ k ≤ m,
-    (proverOracle [(0, m)] P).run (OracleComp.iterate k readProofBit []) (state, [reply]) =
+    (proverOracle [{ challengeLength := 0, proofLength := m }] P).run
+        (OracleComp.iterate k readProofBit []) (state, [reply]) =
       PMF.pure (List.ofFn (fun i : Fin k => reply.getD i false), (state, [reply]))
   | 0, _ => by simp
   | k + 1, hk => by
@@ -205,14 +235,15 @@ private theorem run_iterate_readProofBit (m : ℕ) (P : Prover Unit) (state : P.
 
 private theorem acceptProb_npVerifier {α : Type} (enc : α ↪ List Bool) (p : Polynomial ℕ)
     (V : α × List Bool → Bool) (a : α) (P : Prover Unit) :
-    acceptProb [(0, p.eval (enc a).length)] (npVerifier enc p V a) P =
+    acceptProb [{ challengeLength := 0, proofLength := p.eval (enc a).length }]
+        (npVerifier enc p V a) P =
       (((P.respond ((), [])).run P.init).map fun x =>
         V (a, List.ofFn fun i : Fin (p.eval (enc a).length) => x.1.getD i false)) true := by
   dsimp only [acceptProb, npVerifier]
   set m := p.eval (enc a).length
   have hchal :
-      (proverOracle [(0, m)] P).run (List.take 0 <$> ProbOracleComp.query (.challenge, []))
-        (P.init, []) =
+      (proverOracle [{ challengeLength := 0, proofLength := m }] P).run
+        (List.take 0 <$> ProbOracleComp.query (.challenge, [])) (P.init, []) =
       ((P.respond ((), [])).run P.init).map fun x => ([], x.2, [x.1]) := by
     simp only [Prover.run_map, Prover.run_query, proverOracle, StateT.run, List.length_nil,
       List.getElem?_cons_zero, Option.getD_some, List.ofFn_zero, List.nil_append, PMF.map_comp,
@@ -244,15 +275,18 @@ theorem PromiseNP_subset_PromiseIOP {α : Type} {enc : α ↪ List Bool} :
     PromiseNP enc ⊆ PromiseIOP enc := by
   intro X hX
   obtain ⟨p, V, hV, hyes, hno⟩ := mem_PromiseNP_iff.mp hX
-  have hshape : ComputableInPolyTime (fun a => [(0, p.eval (enc a).length)]) enc
+  let round : α → InteractiveOracleProof.RoundShape :=
+    fun a => { challengeLength := 0, proofLength := p.eval (enc a).length }
+  have hround : ComputableInPolyTime round enc InteractiveOracleProof.encRoundShape :=
+    InteractiveOracleProof.encRoundShape_mk_polyTime (ComputableInPolyTime.const 0)
+      (ComputableInPolyTime.unary_to_binary.comp
+        ((ComputableInPolyTime.unary_eval p).comp
+          (ComputableInPolyTime.encoding_length enc)))
+  have hshape : ComputableInPolyTime (fun a => [round a]) enc
       InteractiveOracleProof.encShape :=
-    (ComputableInPolyTime.cons (encPair encUnary encNat)).comp
-      (((ComputableInPolyTime.const 0).prod
-        (ComputableInPolyTime.unary_to_binary.comp
-          ((ComputableInPolyTime.unary_eval p).comp
-            (ComputableInPolyTime.encoding_length enc)))).prod
-        (ComputableInPolyTime.const []))
-  refine ⟨fun a => [(0, p.eval (enc a).length)], InteractiveOracleProof.npVerifier enc p V,
+    (ComputableInPolyTime.cons InteractiveOracleProof.encRoundShape).comp
+      (hround.prod (ComputableInPolyTime.const []))
+  refine ⟨fun a => [round a], InteractiveOracleProof.npVerifier enc p V,
     hshape, InteractiveOracleProof.isOraclePPTOn_npVerifier hV, fun a ha => ?_, fun a ha P => ?_⟩
   · obtain ⟨w, hw, hVw⟩ := hyes a ha
     refine ⟨Prover.const w, ?_⟩
