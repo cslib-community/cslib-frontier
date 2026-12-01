@@ -70,8 +70,7 @@ namespace UniformQuantifiedVerifier
 
 variable {k : ℕ} (V : UniformQuantifiedVerifier k)
 
-/-- The combined proof block as an embedding into the verifier's wires. -/
-@[expose] def proofWires (n : ℕ) : Fin (k * V.proofWidth n) ↪ Fin (V.width n) :=
+private def proofWires (n : ℕ) : Fin (k * V.proofWidth n) ↪ Fin (V.width n) :=
   blockEmb n (V.add_proofWidth_le n)
 
 private def splitProofs (n : ℕ) :
@@ -572,32 +571,12 @@ private theorem inputDensity_appendUnused {k : ℕ} (V : UniformQuantifiedVerifi
       change (r.val + p * (k + 1)) + n = r.val + (n + (k + 1) * p)
       ring
     exact congrArg y (Fin.ext hidx)
+  have he'1 (u : Fin (m + p) → Bool) :
+      (insertGapSplitEquiv (V.add_proofWidth_le x.length) u).1 = u ∘ e := rfl
   refine Matrix.ext fun (y z : Fin (m + p) → Bool) => ?_
-  have hlhs :
-      (V.appendUnused.inputDensity x states :
-        Matrix (Fin (m + p) → Bool) (Fin (m + p) → Bool) ℂ) y z =
-      (∏ i : Fin (k + 2), (states i).val
-        (V.appendUnused.splitProofs n (y ∘ pw') i)
-        (V.appendUnused.splitProofs n (z ∘ pw') i)) *
-      ((if (splitEquiv pw' y).2 = fun j => inputState (m + p) x j.val then 1 else 0) *
-        star (if (splitEquiv pw' z).2 = fun j => inputState (m + p) x j.val then 1 else 0)) :=
-    V.appendUnused.inputDensity_apply x states y z
-  rw [hlhs, Matrix.submatrix_apply, Matrix.kroneckerMap_apply,
-    V.inputDensity_apply x (Fin.init states)]
-  change (∏ i : Fin (k + 2), (states i).val
-        (V.appendUnused.splitProofs n (y ∘ pw') i)
-        (V.appendUnused.splitProofs n (z ∘ pw') i)) *
-      ((if (splitEquiv pw' y).2 = fun j => inputState (m + p) x j.val then 1 else 0) *
-        star (if (splitEquiv pw' z).2 = fun j => inputState (m + p) x j.val then 1 else 0)) =
-    ((∏ i : Fin (k + 1), (Fin.init states i).val
-        (V.splitProofs n ((y ∘ e) ∘ V.proofWires n) i)
-        (V.splitProofs n ((z ∘ e) ∘ V.proofWires n) i)) *
-      ((if (splitEquiv (V.proofWires n) (y ∘ e)).2 = fun j => inputState m x j.val
-        then 1 else 0) *
-        star (if (splitEquiv (V.proofWires n) (z ∘ e)).2 = fun j => inputState m x j.val
-          then 1 else 0))) *
-      (states (Fin.last (k + 1))).val (e' y).2 (e' z).2
-  rw [Fin.prod_univ_castSucc]
+  rw [V.appendUnused.inputDensity_apply x states y z, Matrix.submatrix_apply,
+    Matrix.kroneckerMap_apply, V.inputDensity_apply x (Fin.init states), he'1, he'1,
+    Fin.prod_univ_castSucc]
   have hprod_eq :
       (∏ i : Fin (k + 1), (states i.castSucc).val
         (V.appendUnused.splitProofs n (y ∘ pw') i.castSucc)
@@ -613,8 +592,12 @@ private theorem inputDensity_appendUnused {k : ℕ} (V : UniformQuantifiedVerifi
         (V.appendUnused.splitProofs n (z ∘ pw') (Fin.last (k + 1))) =
       (states (Fin.last (k + 1))).val (e' y).2 (e' z).2 := by
     rw [funext (hsplit_last y), funext (hsplit_last z)]
-  rw [hprod_eq, hlast_eq, if_congr (hfixed_iff y) rfl rfl, if_congr (hfixed_iff z) rfl rfl]
-  ring
+  rw [show ∀ a b c d : ℂ, a * b * (c * star d) = a * (c * star d) * b from fun _ _ _ _ => by ring]
+  exact congrArg₂ (· * ·)
+    (congrArg₂ (· * ·) hprod_eq
+      (congrArg₂ (· * ·) (if_congr (hfixed_iff y) rfl rfl)
+        (congrArg star (if_congr (hfixed_iff z) rfl rfl))))
+    hlast_eq
 
 /-- Appending an unused proof register preserves acceptance probabilities, depending only on the
 first `k + 1` proofs. -/

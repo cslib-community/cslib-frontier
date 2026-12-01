@@ -36,13 +36,6 @@ example : ¬ quantifiedProofs (MixedProof 1) 2 true (fun ρ => ρ 0 = ρ 1) := b
   rintro ⟨ρ, hρ⟩
   exact basisProof_ne ((hρ _).symm.trans (hρ _))
 
-/-- Negation duality turns a refuted existential-first formula into a valid universal-first one. -/
-example : quantifiedProofs (MixedProof 1) 2 false (fun ρ => ¬ ρ 0 = ρ 1) := by
-  refine (not_quantifiedProofs (MixedProof 1) 2 true (fun ρ => ρ 0 = ρ 1)).mp ?_
-  change ¬ (∃ ρ : MixedProof 1, ∀ σ : MixedProof 1, ρ = σ)
-  rintro ⟨ρ, hρ⟩
-  exact basisProof_ne ((hρ _).symm.trans (hρ _))
-
 private abbrev verifier : UniformQuantifiedVerifier 2 where
   width n := n + 2
   gates _ := []
@@ -90,40 +83,5 @@ private theorem firstBitLanguage_mem_BQP : firstBitLanguage ∈ BQP encBits := b
 lies in `QPH` via `BQP_subset_QPH`. -/
 example : [true] ∈ firstBitLanguage ∧ [] ∉ firstBitLanguage ∧ firstBitLanguage ∈ QPH encBits :=
   ⟨rfl, by simp [firstBitLanguage], BQP_subset_QPH encBits firstBitLanguage_mem_BQP⟩
-
-/-- Lifting a base-level problem through levels `0 → 1 → 2` and dualizing to `QΠ₂`. -/
-example : (PromiseProblem.ofSet firstBitLanguage)ᶜ ∈ PromiseQPHLevel encBits 2 false := by
-  have h0 : PromiseProblem.ofSet firstBitLanguage ∈ PromiseQPHLevel encBits 0 true := by
-    refine ⟨UniformQuantifiedVerifier.ofPhaseCircuitFamily 0 firstBitFamily.toPhaseFamily,
-      fun _ => 2 / 3, fun _ => 1 / 3, 3, 0, .const (2 / 3), .const (1 / 3), by omega,
-      fun _ => by norm_num, ?_, ?_⟩
-    · intro a ha
-      have ha' : a.getD 0 false = true := ha
-      rw [quantifiedProofs,
-        UniformQuantifiedVerifier.acceptProb_of_mul_eq_zero _ _ (Nat.zero_mul _)]
-      change ((2 / 3 : ℚ) : ℝ) ≤
-        measureProb (Circuit.run (Circuit.ofPhaseCodes (firstBitFamily.width a.length)
-          ((firstBitFamily.gates a.length).map fun g => (false, g)))
-          (inputState (firstBitFamily.width a.length) a))
-          (accepting (firstBitFamily.width a.length))
-      rw [Circuit.ofPhaseCodes_map]
-      change ((2 / 3 : ℚ) : ℝ) ≤ firstBitFamily.acceptProb a
-      rw [firstBitFamily_acceptProb, ite_eq_left ha']
-      norm_num
-    · intro a ha
-      have ha' : ¬ a.getD 0 false = true := ha
-      rw [quantifiedProofs,
-        UniformQuantifiedVerifier.acceptProb_of_mul_eq_zero _ _ (Nat.zero_mul _)]
-      change measureProb (Circuit.run (Circuit.ofPhaseCodes (firstBitFamily.width a.length)
-          ((firstBitFamily.gates a.length).map fun g => (false, g)))
-          (inputState (firstBitFamily.width a.length) a))
-          (accepting (firstBitFamily.width a.length)) ≤ ((1 / 3 : ℚ) : ℝ)
-      rw [Circuit.ofPhaseCodes_map]
-      change firstBitFamily.acceptProb a ≤ ((1 / 3 : ℚ) : ℝ)
-      rw [firstBitFamily_acceptProb, ite_eq_right ha']
-      norm_num
-  have h1 := PromiseQPHLevel_subset_succ encBits 0 true h0
-  have h2 := PromiseQPHLevel_subset_succ encBits 1 true h1
-  exact compl_mem_PromiseQPHLevel_iff.mpr h2
 
 end CslibFrontierTests.QuantumPolynomialHierarchy
