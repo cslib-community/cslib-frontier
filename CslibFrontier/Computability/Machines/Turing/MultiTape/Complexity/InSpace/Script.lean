@@ -54,19 +54,20 @@ variable {Q β R R' σ : Type}
 @[match_pattern] abbrev ask (q : Q) (next : β → Script Q β R) : Script Q β R :=
   PFunctor.FreeM.liftBind (P := PFunctor.monomial Q β) q next
 
-/-- Two scripts in sequence. -/
-abbrev bind (p : Script Q β R) (f : R → Script Q β R') : Script Q β R' := PFunctor.FreeM.bind p f
+/-- The result and the final state, if `oracle` answers the requests: the interpretation of the
+program in the state monad. -/
+@[expose] def run (oracle : Q → σ → β × σ) (p : Script Q β R) (s : σ) : R × σ :=
+  PFunctor.FreeM.liftM (m := StateM σ) (fun q : (PFunctor.monomial Q β).A => oracle q) p s
 
-/-- The result and the final state, if `oracle` answers the requests. -/
-@[expose] def run (oracle : Q → σ → β × σ) : Script Q β R → σ → R × σ
-  | ret r, s => (r, s)
-  | ask q next, s => run oracle (next (oracle q s).1) (oracle q s).2
+theorem run_ret (oracle : Q → σ → β × σ) (r : R) (s : σ) : run oracle (ret r) s = (r, s) := rfl
+
+theorem run_ask (oracle : Q → σ → β × σ) (q : Q) (next : β → Script Q β R) (s : σ) :
+    run oracle (ask q next) s = run oracle (next (oracle q s).1) (oracle q s).2 := rfl
 
 theorem run_bind (oracle : Q → σ → β × σ) (p : Script Q β R) (f : R → Script Q β R') (s : σ) :
-    (p.bind f).run oracle s = (f (p.run oracle s).1).run oracle (p.run oracle s).2 := by
-  induction p generalizing s with
-  | pure r => rfl
-  | liftBind q next ih => exact ih _ _
+    run oracle (p.bind f) s = run oracle (f (run oracle p s).1) (run oracle p s).2 :=
+  congrFun (PFunctor.FreeM.liftM_bind (m := StateM σ)
+    (fun q : (PFunctor.monomial Q β).A => oracle q) p f) s
 
 /-- All results of a script, for any answers, have a property. -/
 @[expose] def All (P : R → Prop) : Script Q β R → Prop
@@ -80,7 +81,7 @@ theorem All.mono {P P' : R → Prop} (h : ∀ r, P r → P' r) {p : Script Q β 
   | liftBind q next ih => exact fun b => ih b (hp b)
 
 theorem All.bind {P : R → Prop} {P' : R' → Prop} {p : Script Q β R} {f : R → Script Q β R'}
-    (hp : p.All P) (hf : ∀ r, P r → (f r).All P') : (p.bind f).All P' := by
+    (hp : p.All P) (hf : ∀ r, P r → (f r).All P') : All P' (p.bind f) := by
   induction p with
   | pure r => exact hf r hp
   | liftBind q next ih => exact fun b => ih b (hp b)
@@ -95,14 +96,12 @@ Saved frames and requests satisfy `Ok`. -/
       ∀ b, Follows view Ok (next b) (z, some b)
 
 /-- The script with other requests. -/
-@[expose] def mapAsk {Q' : Type} (f : Q → Q') : Script Q β R → Script Q' β R
-  | ret r => ret r
-  | ask q next => ask (f q) fun b => mapAsk f (next b)
+@[expose] def mapAsk {Q' : Type} (f : Q → Q') (p : Script Q β R) : Script Q' β R :=
+  PFunctor.FreeM.liftM (m := (PFunctor.monomial Q' β).FreeM)
+    (fun q : (PFunctor.monomial Q β).A => PFunctor.FreeM.lift (P := PFunctor.monomial Q' β) (f q)) p
 
-theorem mapAsk_id (p : Script Q β R) : p.mapAsk id = p := by
-  induction p with
-  | pure r => rfl
-  | liftBind q next ih => exact congrArg (ask q) (funext ih)
+theorem mapAsk_ask {Q' : Type} (f : Q → Q') (q : Q) (next : β → Script Q β R) :
+    mapAsk f (ask q next) = ask (f q) fun b => mapAsk f (next b) := rfl
 
 theorem All.mapAsk {Q' : Type} {f : Q → Q'} {P : R → Prop} {p : Script Q β R} (h : p.All P) :
     (p.mapAsk f).All P := by
@@ -138,7 +137,8 @@ theorem Follows.bind {Z Z' : Type} {view : Z × Option β → (Z × Q) ⊕ R}
     (hret : ∀ c c' r, Rel c c' → Res r → view c = .inr r → Follows view' Ok' (k r) c')
     {p : Script Q β R} (hres : p.All Res) {c : Z × Option β} {c' : Z' × Option β} (hc : Rel c c')
     (h : Follows view Ok p c) : Follows view' Ok' (p.bind k) c' :=
-  p.mapAsk_id ▸ Follows.mapAsk_bind (f := id) Rel hask hret hres hc h
+  (show p.mapAsk id = p from PFunctor.FreeM.liftM_lift_eq_self p) ▸
+    Follows.mapAsk_bind (f := id) Rel hask hret hres hc h
 
 /-- Following a script with other requests. -/
 theorem Follows.mapAsk {Z Q' : Type} {view : Z × Option β → (Z × Q) ⊕ R} {Ok : Z → Q → Prop}
@@ -176,7 +176,7 @@ theorem Follows.calls {p : Script Q β β} {c : Z × Option β} (hp : Follows vi
     (hchild : ∀ z q s, Ok z q → Inv s → Inv (oracle q s).2 ∧
       ∃ n₁, (encF (frame z)).length + 1 + n₁ ≤ n ∧
         Calls body encF encS a W (frame z :: l) ((child q, none), s) n₁ (oracle q s))
-    {s : σ} (hs : Inv s) : Calls body encF encS a W l (c₀, s) n (p.run oracle s) := by
+    {s : σ} (hs : Inv s) : Calls body encF encS a W l (c₀, s) n (run oracle p s) := by
   induction p generalizing c c₀ s with
   | pure r =>
     have hv : view c = .inr r := hp

@@ -27,6 +27,34 @@ namespace CslibFrontierTests.Procedures
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
 
+/-! ### Registers -/
+
+section Registers
+
+variable {Req : Type} {enc : Req ↪ List Bool} {F : Type} {encF : F ↪ List Bool}
+
+/-- The request in control, from the registers of the parameters. -/
+theorem request_space : ComputableInSpace (fun x : (Req × List F) × ℕ => x.1.1)
+    (encPair (encPair enc (encList encF)) encUnary) enc fun x =>
+      (encPair enc (encList encF) x.1).length + Nat.log2 (encUnary x.2).length := by
+  have h := budget_registers (encA := encUnary) (encR := encPair enc (encList encF))
+    (Bs := fun x => (encPair enc (encList encF) x.1).length + Nat.log2 (encUnary x.2).length)
+    (.of_le fun _ => le_rfl)
+  exact h.fst'
+
+/-- The request in control and the state, from the registers of a leaf. -/
+theorem leafRegs_space : ComputableInSpace
+    (fun x : ((Req × List F) × Unit) × ℕ => (x.1.1.1, x.1.2))
+    (encPair (encPair (encPair enc (encList encF)) encUnit) encUnary) (encPair enc encUnit) fun x =>
+      (encPair (encPair enc (encList encF)) encUnit x.1).length +
+        Nat.log2 (encUnary x.2).length := by
+  have h := budget_registers (encA := encUnary) (encR := encPair (encPair enc (encList encF))
+    encUnit) (Bs := fun x => (encPair (encPair enc (encList encF)) encUnit x.1).length +
+      Nat.log2 (encUnary x.2).length) (.of_le fun _ => le_rfl)
+  exact budget_prod h.fst'.fst' h.snd'
+
+end Registers
+
 /-! ### A loop -/
 
 /-- The encoding of the requests: an index, or no request. -/
@@ -89,19 +117,13 @@ noncomputable def residue : Proc encB encB encNat encNat :=
   finite := inferInstance
   kind q := if q.1 then some () else none
   proc _ := residue
-  leaf := fun ((q, _), s) => (q.2 % 2, s)
-  par := fun (((q, _), _), _) => q
+  leaf := fun (((q, _), s), _) => (q.2 % 2, s)
+  par := fun ((q, _), _) => q
   kind_space := budget_ite (encB := encOption (encFinite Unit)) (fst encBool encNat)
     (budget_const (some ())) (budget_const none)
-  leaf_space := budget_prod (budget_natMod (fst (encPair encB encB) encUnit).fst'.snd'
-    (budget_const 2)) (snd _ _)
-  par_space := by
-    have h := budget_registers (encA := encUnary) (encR := encPair (encPair encB (encList
-      (encPair encB (encOption (Cslib.Encoding.encSigma (encFinite Unit) fun _ => residue.enc)))))
-        encUnit) (Bs := fun x => (encPair (encPair encB (encList (encPair encB (encOption
-          (Cslib.Encoding.encSigma (encFinite Unit) fun _ => residue.enc))))) encUnit x.1).length +
-            Nat.log2 (encUnary x.2).length) (.of_le fun _ => le_rfl)
-    exact h.fst'.fst'
+  leaf_space := budget_prod (budget_natMod leafRegs_space.fst'.snd' (budget_const 2))
+    leafRegs_space.snd'
+  par_space := request_space
 
 /-- A frame that the loop saves holds a remainder and an index below the bound. -/
 theorem length_residue {n : ℕ} {z : residue.Z} {q : Bool × ℕ} (h : residue.Saves (true, n) z q) :
@@ -145,7 +167,7 @@ theorem calls_residues (n : ℕ) : Calls residues.body residues.encFrame encUnit
     (4 * (encNat n).length + 40) [] ((((true, n), none), none), ()) (4 * (encNat n).length + 41)
       ((residue.script (true, n)).run (fun q s => (q.2 % 2, s)) ()) := by
   refine residues.calls_proc (q := (true, n)) (k := ()) (p := (true, n)) (Inv := fun _ => True)
-    rfl (fun _ _ => rfl) ((length_residues none (m := 0) (by simp)).trans (by omega))
+    rfl rfl ((length_residues none (m := 0) (by simp)).trans (by omega))
     (fun z q' hz => ?_) (fun _ _ => Nat.zero_le _) (fun z q' s hz _ => ⟨trivial, 0, ?_, ?_⟩) trivial
   · exact (length_residues (some ⟨(), z⟩) (m := 2 * (encNat n).length + 20) (by
       rintro u z' ⟨⟩
@@ -203,23 +225,15 @@ abbrev encReq : Req ↪ List Bool := encPair encNat encNat
   finite := inferInstance
   kind q := if q.1 = 0 then none else some ()
   proc _ := gate
-  leaf := fun ((q, _), s) => (decide (q.2 % 2 = 1), s)
-  par := fun (((q, _), _), _) => q
+  leaf := fun (((q, _), s), _) => (decide (q.2 % 2 = 1), s)
+  par := fun ((q, _), _) => q
   kind_space := by
     have h := budget_ite (budget_natIsZero (fst encNat encNat))
       (budget_const (encB := encOption (encFinite Unit)) none) (budget_const (some ()))
     exact h.of_enc_eq fun q => by simp
-  leaf_space := by
-    have hq := fst (encPair encReq encReq) encUnit
-    exact budget_prod (budget_natEq (budget_natMod hq.fst'.snd' (budget_const 2))
-      (budget_const 1)) (snd _ _)
-  par_space := by
-    have h := budget_registers (encA := encUnary) (encR := encPair (encPair encReq (encList
-      (encPair encReq (encOption (Cslib.Encoding.encSigma (encFinite Unit) fun _ => gate.enc)))))
-        encUnit) (Bs := fun x => (encPair (encPair encReq (encList (encPair encReq (encOption
-          (Cslib.Encoding.encSigma (encFinite Unit) fun _ => gate.enc))))) encUnit x.1).length +
-            Nat.log2 (encUnary x.2).length) (.of_le fun _ => le_rfl)
-    exact h.fst'.fst'
+  leaf_space := budget_prod (budget_natEq (budget_natMod leafRegs_space.fst'.snd' (budget_const 2))
+    (budget_const 1)) leafRegs_space.snd'
+  par_space := request_space
 
 /-- The encoding of the frames of the gates. -/
 noncomputable abbrev encZ : (Σ _ : Unit, gate.Z) ↪ List Bool :=
@@ -282,7 +296,7 @@ theorem calls_tree (D : ℕ) : ∀ (n i : ℕ) (l : List gates.Frame), n ≤ D �
       rw [← pow_succ]; congr 1; omega
     rw [← run_gate]
     refine gates.calls_proc (q := (n + 1, i)) (k := ()) (p := (n + 1, i)) (Inv := fun _ => True)
-      (oracle := fun q s => (tree q.1 q.2, s)) rfl (fun _ _ => rfl)
+      (oracle := fun q s => (tree q.1 q.2, s)) rfl rfl
       (length_frame hn hD none) (fun z _ _ => length_frame hn hD (some ⟨(), z⟩))
       (fun _ _ => Nat.zero_le _) ?_ trivial
     intro z q' s hz _
