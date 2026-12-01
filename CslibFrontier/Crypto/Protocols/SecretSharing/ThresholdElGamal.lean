@@ -189,41 +189,44 @@ theorem dkg_jointSecret_and_corruptShares_uniform (params : Params F Party) (Q :
     (hT : T.card ≤ params.threshold) :
     (uniformOfFintype (F × Randomness params)).map
         (fun p =>
-          (dkgJointSecret Q (Function.update advSecrets h p.1),
+          (dkgJointSecret Q (Function.update advSecrets h p.fst),
            fun i : T =>
              dkgCombineShares Q (fun j =>
-               share params (Function.update advCoeffs h p.2 j)
-                 (Function.update advSecrets h p.1 j)) i)) =
+               share params (Function.update advCoeffs h p.snd j)
+                 (Function.update advSecrets h p.fst j)) i)) =
       uniformOfFintype (F × (T → F)) := by
   let advSecretSum : F := ∑ j ∈ Q.erase h, advSecrets j
   let advShareSum : T → F := fun i =>
     ∑ j ∈ Q.erase h, share params (advCoeffs j) (advSecrets j) i
   have hfn :
       (fun p : F × Randomness params =>
-          (dkgJointSecret Q (Function.update advSecrets h p.1),
+          (dkgJointSecret Q (Function.update advSecrets h p.fst),
            fun i : T =>
              dkgCombineShares Q (fun j =>
-               share params (Function.update advCoeffs h p.2 j)
-                 (Function.update advSecrets h p.1 j)) i)) =
-        fun p => (p.1 + advSecretSum, fun i : T => share params p.2 p.1 i + advShareSum i) := by
+               share params (Function.update advCoeffs h p.snd j)
+                 (Function.update advSecrets h p.fst j)) i)) =
+        fun p => (p.fst + advSecretSum, fun i : T => share params p.snd p.fst i + advShareSum i) :=
+    by
     funext p
     refine Prod.ext ?_ (funext fun i => ?_)
-    · rw [dkgJointSecret, ← Finset.add_sum_erase Q (Function.update advSecrets h p.1) hh,
+    · rw [dkgJointSecret, ← Finset.add_sum_erase Q (Function.update advSecrets h p.fst) hh,
         Function.update_self]
-      exact congrArg (p.1 + ·)
+      exact congrArg (p.fst + ·)
         (Finset.sum_congr rfl fun j hj =>
           Function.update_of_ne (Finset.ne_of_mem_erase hj) _ _)
     · simp only [dkgCombineShares]
-      rw [← Finset.add_sum_erase Q (fun j => share params (Function.update advCoeffs h p.2 j)
-        (Function.update advSecrets h p.1 j) i.1) hh, Function.update_self, Function.update_self]
-      refine congrArg (share params p.2 p.1 i.1 + ·)
+      rw [← Finset.add_sum_erase Q (fun j => share params (Function.update advCoeffs h p.snd j)
+        (Function.update advSecrets h p.fst j) i.val) hh,
+        Function.update_self, Function.update_self]
+      refine congrArg (share params p.snd p.fst i.val + ·)
         (Finset.sum_congr rfl fun j hj => ?_)
       have hjh : j ≠ h := Finset.ne_of_mem_erase hj
       rw [Function.update_of_ne hjh, Function.update_of_ne hjh]
   rw [hfn, ← uniformOfFintype_prod, PMF.map_bind]
   have hinner (s : F) :
       ((uniformOfFintype (Randomness params)).map (fun b => (s, b))).map
-          (fun p => (p.1 + advSecretSum, fun i : T => share params p.2 p.1 i + advShareSum i)) =
+          (fun p =>
+            (p.fst + advSecretSum, fun i : T => share params p.snd p.fst i + advShareSum i)) =
         (uniformOfFintype (T → F)).map (fun σ => (s + advSecretSum, σ)) := by
     rw [PMF.map_comp]
     have hcomp :
@@ -321,7 +324,7 @@ def thresholdElGamalEncrypt (g pk m : M) (r : F) : M × M :=
 
 /-- Party `i`'s partial ElGamal decryption share `sk_i • c₁` on ciphertext `ct = (c₁, c₂)`. -/
 def partialDecrypt (skShare : F) (ct : M × M) : M :=
-  skShare • ct.1
+  skShare • ct.fst
 
 /-- Combine partial decryption shares over an authorized coalition `s` using Shamir Lagrange
 interpolation weights at `0` ("interpolation in the exponent"). -/
@@ -332,7 +335,7 @@ noncomputable def combineDecryptions (params : Params F Party) (s : Finset Party
 /-- Threshold ElGamal decryption from a coalition `s` of partial decryptions `d`. -/
 noncomputable def thresholdDecrypt (params : Params F Party) (s : Finset Party) (d : Party → M)
     (ct : M × M) : M :=
-  ct.2 - combineDecryptions params s d
+  ct.snd - combineDecryptions params s d
 
 /-- **Threshold ElGamal decryption correctness**: for any authorized coalition `s`
 (`authorized params s`), combining partial decryptions of Shamir shares of `sk` recovers `m`. -/
@@ -344,9 +347,9 @@ theorem thresholdDecrypt_thresholdElGamalEncrypt (params : Params F Party)
   intro ct
   have hcomb :
       combineDecryptions params s (fun i => partialDecrypt (share params r sk i) ct) =
-        sk • ct.1 := by
+        sk • ct.fst := by
     simp only [combineDecryptions, partialDecrypt]
-    exact sum_lagrangeWeightAtZero_smul_share_smul params r sk hs ct.1
+    exact sum_lagrangeWeightAtZero_smul_share_smul params r sk hs ct.fst
   rw [thresholdDecrypt, hcomb]
   simp only [ct, thresholdElGamalEncrypt, dkgPublicKey, smul_smul, mul_comm sk β,
     add_sub_cancel_left]
@@ -399,60 +402,62 @@ theorem thresholdDecrypt_add (params : Params F Party) (s : Finset Party)
   exact add_sub_add_comm _ _ _ _
 
 /-- **Single-share decryption corruption shift**: if party `i₀ : s` submits a partial decryption
-shifted by `δ • ct.1` while all other coalition members submit honest partial decryptions,
-`thresholdDecrypt` shifts the decrypted message by `-(w₀ * δ) • ct.1`. -/
+shifted by `δ • ct.fst` while all other coalition members submit honest partial decryptions,
+`thresholdDecrypt` shifts the decrypted message by `-(w₀ * δ) • ct.fst`. -/
 theorem thresholdDecrypt_corruptShare [DecidableEq Party] (params : Params F Party)
     (r : Randomness params) (sk : F) (g m : M) (β δ : F) {s : Finset Party}
     (hs : authorized params s) (i₀ : s) :
     let ct := thresholdElGamalEncrypt g (dkgPublicKey g sk) m β
     let honest := fun i : Party => partialDecrypt (share params r sk i) ct
     let w₀ := Polynomial.lagrangeWeightAtZero (fun j : s => params.point j) i₀
-    thresholdDecrypt params s (Function.update honest i₀.1 (honest i₀.1 + δ • ct.1)) ct =
-      m - (w₀ * δ) • ct.1 := by
+    thresholdDecrypt params s (Function.update honest i₀.val (honest i₀.val + δ • ct.fst)) ct =
+      m - (w₀ * δ) • ct.fst := by
   intro ct honest w₀
   have hcomb :
-      combineDecryptions params s (Function.update honest i₀.1 (honest i₀.1 + δ • ct.1)) =
-        combineDecryptions params s honest + (w₀ * δ) • ct.1 := by
+      combineDecryptions params s (Function.update honest i₀.val (honest i₀.val + δ • ct.fst)) =
+        combineDecryptions params s honest + (w₀ * δ) • ct.fst := by
     simp only [combineDecryptions]
     have hterm : ∀ i : s,
         Polynomial.lagrangeWeightAtZero (fun j : s => params.point j) i •
-            Function.update honest i₀.1 (honest i₀.1 + δ • ct.1) i =
+            Function.update honest i₀.val (honest i₀.val + δ • ct.fst) i =
           Polynomial.lagrangeWeightAtZero (fun j : s => params.point j) i • honest i +
-            if i = i₀ then w₀ • (δ • ct.1) else 0 := by
+            if i = i₀ then w₀ • (δ • ct.fst) else 0 := by
       intro i
       by_cases hii : i = i₀
       · subst hii
         simp only [Function.update_self, smul_add, ↓reduceIte, w₀]
-      · have hi_ne : i.1 ≠ i₀.1 := fun h => hii (Subtype.ext h)
+      · have hi_ne : i.val ≠ i₀.val := fun h => hii (Subtype.ext h)
         simp only [Function.update_of_ne hi_ne, hii, ↓reduceIte, add_zero]
     simp_rw [hterm, Finset.sum_add_distrib]
     simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, smul_smul]
   rw [thresholdDecrypt, hcomb, sub_add_eq_sub_sub]
-  have hcorr : ct.2 - combineDecryptions params s honest = m :=
+  have hcorr : ct.snd - combineDecryptions params s honest = m :=
     thresholdDecrypt_thresholdElGamalEncrypt params r sk g m β hs
   rw [hcorr]
 
 /-- **Corrupted partial decryption breaks correctness**: if `δ ≠ 0` and scalar multiplication on
-`ct.1` has trivial kernel (`∀ c : F, c • ct.1 = 0 → c = 0`), then corrupting `i₀`'s partial
-decryption by `δ • ct.1` produces a result strictly different from `m`. -/
+`ct.fst` has trivial kernel (`∀ c : F, c • ct.fst = 0 → c = 0`), then corrupting `i₀`'s partial
+decryption by `δ • ct.fst` produces a result strictly different from `m`. -/
 theorem thresholdDecrypt_corruptShare_ne [DecidableEq Party] (params : Params F Party)
     (r : Randomness params) (sk : F) (g m : M) (β δ : F) (hδ : δ ≠ 0) {s : Finset Party}
     (hs : authorized params s) (i₀ : s)
-    (hfaith : ∀ c : F, c • (thresholdElGamalEncrypt g (dkgPublicKey g sk) m β).1 = 0 → c = 0) :
+    (hfaith :
+      ∀ c : F, c • (thresholdElGamalEncrypt g (dkgPublicKey g sk) m β).fst = 0 → c = 0) :
     let ct := thresholdElGamalEncrypt g (dkgPublicKey g sk) m β
     let honest := fun i : Party => partialDecrypt (share params r sk i) ct
-    thresholdDecrypt params s (Function.update honest i₀.1 (honest i₀.1 + δ • ct.1)) ct ≠ m := by
+    thresholdDecrypt params s
+      (Function.update honest i₀.val (honest i₀.val + δ • ct.fst)) ct ≠ m := by
   intro ct honest hEq
   dsimp only [ct, honest] at hEq
   rw [thresholdDecrypt_corruptShare params r sk g m β δ hs i₀] at hEq
   have hzero :
-      (Polynomial.lagrangeWeightAtZero (fun j : s => params.point j) i₀ * δ) • ct.1 = 0 :=
+      (Polynomial.lagrangeWeightAtZero (fun j : s => params.point j) i₀ * δ) • ct.fst = 0 :=
     sub_eq_self.mp hEq
   have hscalar := hfaith _ hzero
   rcases mul_eq_zero.mp hscalar with hlam | hδ0
   · exact Polynomial.lagrangeWeightAtZero_ne_zero
       (fun a b hab => Subtype.ext (params.point_injective hab))
-      (fun j => params.point_nonzero j.1) i₀ hlam
+      (fun j => params.point_nonzero j.val) i₀ hlam
   · exact hδ hδ0
 
 end ThresholdElGamal
@@ -480,9 +485,9 @@ theorem thresholdDecrypt_eq_elGamalDecrypt (F : PrimeOrderGroupFamily) (d : F.De
   have : Fact (Nat.Prime (F.order d)) := ⟨F.prime_order d⟩
   have hcomb :
       combineDecryptions params s (fun i => partialDecrypt (share params r sk i) ct) =
-        sk • ct.1 := by
+        sk • ct.fst := by
     simp only [combineDecryptions, partialDecrypt]
-    exact sum_lagrangeWeightAtZero_smul_share_smul params r sk hs ct.1
+    exact sum_lagrangeWeightAtZero_smul_share_smul params r sk hs ct.fst
   rw [thresholdDecrypt, hcomb]
   rfl
 

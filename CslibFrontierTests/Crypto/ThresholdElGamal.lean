@@ -45,15 +45,15 @@ private instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 private def params3 (q : ℕ) (hq : 3 < q) : Params (ZMod q) (Fin 3) where
   threshold := 1
   threshold_lt_card := by decide
-  point i := (i.1 + 1 : ℕ)
+  point i := (i.val + 1 : ℕ)
   point_injective i j hij := by
-    have hi : i.1 + 1 < q := by omega
-    have hj : j.1 + 1 < q := by omega
+    have hi : i.val + 1 < q := by omega
+    have hj : j.val + 1 < q := by omega
     have hval := congrArg ZMod.val hij
     rw [ZMod.val_natCast, ZMod.val_natCast, Nat.mod_eq_of_lt hi, Nat.mod_eq_of_lt hj] at hval
     exact Fin.ext (by omega)
   point_nonzero i h := by
-    have hi : i.1 + 1 < q := by omega
+    have hi : i.val + 1 < q := by omega
     have hval := congrArg ZMod.val h
     rw [ZMod.val_natCast, Nat.mod_eq_of_lt hi, ZMod.val_zero] at hval
     omega
@@ -207,11 +207,11 @@ theorem dkg_secrecy_zmod7 :
     let advCoeffs : Fin 3 → Randomness p := ![ ![0], ![2], ![6] ]
     (uniformOfFintype (ZMod 7 × Randomness p)).map
         (fun pair =>
-          (dkgJointSecret Q (Function.update advSecrets 0 pair.1),
+          (dkgJointSecret Q (Function.update advSecrets 0 pair.fst),
            fun i : T =>
              dkgCombineShares Q (fun j =>
-               share p (Function.update advCoeffs 0 pair.2 j)
-                 (Function.update advSecrets 0 pair.1 j)) i)) =
+               share p (Function.update advCoeffs 0 pair.snd j)
+                 (Function.update advSecrets 0 pair.fst j)) i)) =
       uniformOfFintype (ZMod 7 × (T → ZMod 7)) ∧
       (uniformOfFintype (Randomness p)).map
           (fun r (i : T) =>
@@ -223,7 +223,7 @@ theorem dkg_secrecy_zmod7 :
   refine ⟨dkg_jointSecret_and_corruptShares_uniform (params3 7 (by omega)) Finset.univ
     (Finset.mem_univ 0) ![0, 3, 4] ![ ![0], ![2], ![6] ] {1} hT, ?_⟩
   exact (dkg_corruptShares_uniform_given_jointSecret (params3 7 (by omega)) Finset.univ
-    (Finset.mem_univ 0) 5 ![0, 3, 4] ![ ![0], ![2], ![6] ] {1} hT).2
+    (Finset.mem_univ 0) 5 ![0, 3, 4] ![ ![0], ![2], ![6] ] {1} hT).right
 
 /-- Negative witness over `ZMod 11`: corrupting party `0`'s partial decryption in `{0, 2}` by
 `δ * c₁` with `δ = 3 ≠ 0` strictly shifts `thresholdDecrypt` away from `m = 9`. -/
@@ -235,13 +235,13 @@ theorem corrupt_partialDecrypt_breaks_decryption :
     let honest := fun i : Fin 3 => partialDecrypt (share p ![3] 2 i) ct
     let i₀ : ({0, 2} : Finset (Fin 3)) := ⟨0, by decide⟩
     thresholdDecrypt p ({0, 2} : Finset (Fin 3))
-      (Function.update honest i₀.1 (honest i₀.1 + (3 : ZMod 11) • ct.1)) ct ≠ 9 := by
+      (Function.update honest i₀.val (honest i₀.val + (3 : ZMod 11) • ct.fst)) ct ≠ 9 := by
   refine thresholdDecrypt_corruptShare_ne (params3 11 (by omega)) ![3] 2 (4 : ZMod 11) 9
     (5 : ZMod 11) 3 (by decide) (auth_pair_02 (params3 11 (by omega)) rfl) ⟨0, by decide⟩ ?_
   intro c hc
   have hct1 :
       (thresholdElGamalEncrypt (4 : ZMod 11) (dkgPublicKey (4 : ZMod 11) (2 : ZMod 11)) 9
-        (5 : ZMod 11)).1 = 9 := by
+        (5 : ZMod 11)).fst = 9 := by
     decide
   rw [hct1, smul_eq_mul] at hc
   exact (mul_eq_zero.mp hc).resolve_right (by decide)
