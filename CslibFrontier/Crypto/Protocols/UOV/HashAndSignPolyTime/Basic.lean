@@ -570,7 +570,7 @@ private theorem polyBounded_unary_and_bits {Caller : Type} {input : Caller ↪ L
     fun m => kConst * m + kParam * (c * (m + 1) ^ d) + kConst * m + kBase
   refine ⟨bound, by dsimp [bound]; fun_prop, fun ⟨a, w⟩ => ?_⟩
   have hlen : (encProd input encBits (a, w)).length = 2 * (input a).length + 1 + w.length :=
-    length_encProd (a, w)
+    length_encProd _ _ (a, w)
   have hpa : param a ≤ (encProd input encBits (a, w)).length := (hparam a).trans (by omega)
   have hfp : f (param a) ≤ c * ((encProd input encBits (a, w)).length + 1) ^ d :=
     (hfc (param a)).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.succ_le_succ hpa) d))

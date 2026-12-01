@@ -498,7 +498,7 @@ private theorem length_inputSum_le_query (q : Fin 2 × SigInput) :
     (sigIOPort.query q.2).length ≤ (sigPartyPort.query q).length := by
   have h : (sigPartyPort.query q).length =
       2 * (encFinEnum (Fin 2) q.1).length + 1 + (sigIOPort.query q.2).length :=
-    length_encProd q
+    length_encProd _ _ q
   omega
 
 /-- A party input lengthens the state word by at most four times the encoded input: a pending
