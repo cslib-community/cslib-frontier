@@ -29,7 +29,7 @@ pull-based word model, not Definition 6 of [Canetti2020]).
 
 Unlike a call-bounded query bound (which would require a global bound on
 `(encNat (F.order d)).length` because `Machine.IsBounded` leaves oracle replies unconstrained),
-`dhSimCertificate` imposes **no** global descriptor or order bound (given a total polynomial-time
+`isPPT_dhSim` imposes **no** global descriptor or order bound (given a total polynomial-time
 decoder `descDecoder : Decoder F.encDesc`): every `KeGroupStatus F` returned by `fkeGroup`'s
 backdoor is truncated to `PPTParam.replyBound` bits before decoding through
 `dhIdealNetPort F descDecoder`, so the binary encoded lengths of the decoded descriptor, group
@@ -40,17 +40,18 @@ corrupted party's `send w` payload is bounded by the incoming request word lengt
 Because `fauthDuplex (fun _ _ => true)` accepts arbitrary `send w` payloads and returns stored
 slot words on `leak` / `recv`, `dhSim F` is not globally `Machine.IsReplyBounded` over arbitrary
 pre-states. To certify `compSim (dhSim F) A` via `PPTCertificate.compOfReachable` without assuming
-anything about `dhSim` or `compSim`, we state the structural predicate `DhAdversaryAdmissible`
-solely in terms of `A`: reply-bound-independent state growth plus a uniform polynomial-time
-computable upper bound `sendCap κ req` on duplex `send` payloads emitted by `A`. The dummy
-adversary satisfies this predicate unconditionally (`dhAdversaryAdmissible_dummy`).
+anything about `dhSim` or `compSim`, we state the structural predicate structure
+`DhAdversaryAdmissible` solely in terms of `A`: reply-bound-independent state growth (`steady`)
+plus a uniform polynomial-time computable upper bound `sendCap κ req` on duplex `send` payloads
+emitted by `A`'s unlowered handler (`sends`). See `DhAdversaryAdmissible`'s docstring for the exact
+classes of stateful and active adversaries excluded by these two clauses; the dummy adversary
+satisfies them unconditionally (`dhAdversaryAdmissible_dummy`), so `dhDummyWitness_of_ddh` and
+`dhSource_tests_dummy` in `Realize.lean` cover every strict-PPT environment unconditionally.
+Removing this admissibility restriction for general adversaries is tracked in #5293.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.dhSimCertificate`: strict-PPT `PPTCertificate` for `dhSim F` over
-  `dhIdealNetPort` and `dhRealNetPort` (given a total polynomial-time `descDecoder`; no global
-  order bound).
-* `Cslib.Crypto.Protocols.UC.DhAdversaryAdmissible`: structural admissibility predicate on a
+* `Cslib.Crypto.Protocols.UC.DhAdversaryAdmissible`: structural admissibility structure on a
   real-world Diffie–Hellman adversary `A` (stating only properties of `A`, not `dhSim`).
 
 ## Main results
@@ -72,6 +73,117 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Probability Turing.MultiTapeTM
+
+/-! ### Private step-computability helpers for `dhSim` -/
+
+private def dhSimQTag : DhRealQ → Option Bool
+  | .inl _ => none
+  | .inr (.inl ()) => some false
+  | .inr (.inr _) => some true
+
+private def dhSimDefaultDup : RoutedNetQ 2 AuthInput DuplexBackdoor := .inr (.leak 0)
+
+private def dhSimGetDup : DhRealQ → RoutedNetQ 2 AuthInput DuplexBackdoor
+  | .inr (.inr a) => a
+  | _ => dhSimDefaultDup
+
+private theorem computable_dhSimQTag (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) :
+    ComputableInPolyTime dhSimQTag (dhRealNetPort F descDecoder).query
+      (encFinite (Option Bool)) := by
+  have hraw : ComputableInPolyTime (fun q : DhNetQ => dhSimQTag (.inr q))
+      (dhRawNetPort F descDecoder).query (encFinite (Option Bool)) :=
+    ((ComputableInPolyTime.sumElim (encA := encUnit) (encB := duplexNetPort.query)
+        (.const (some false)) (.const (some true))).comp
+      (ComputableInPolyTime.of_eq (f := id)
+        fun q => (dhRawNetPort_query F descDecoder q).symm)).of_enc_eq fun q => by
+      rcases q with ⟨⟩ | _ <;> rfl
+  exact (ComputableInPolyTime.sumElim (.const none) hraw).of_enc_eq fun q => by
+    rcases q with _ | (⟨⟩ | _) <;> rfl
+
+private theorem computable_dhSimGetDup (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) :
+    ComputableInPolyTime dhSimGetDup (dhRealNetPort F descDecoder).query duplexNetPort.query := by
+  have hraw : ComputableInPolyTime (fun q : DhNetQ => dhSimGetDup (.inr q))
+      (dhRawNetPort F descDecoder).query duplexNetPort.query :=
+    ((ComputableInPolyTime.sumElim (encA := encUnit) (encB := duplexNetPort.query)
+        (.const dhSimDefaultDup) .id').comp
+      (ComputableInPolyTime.of_eq (f := id)
+        fun q => (dhRawNetPort_query F descDecoder q).symm)).of_enc_eq fun q => by
+      rcases q with ⟨⟩ | _ <;> rfl
+  exact (ComputableInPolyTime.sumElim (.const dhSimDefaultDup) hraw).of_enc_eq fun q => by
+    rcases q with _ | (⟨⟩ | _) <;> rfl
+
+private theorem isOraclePPTOn_optQueryBackdoor (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) {α : Type} {enc : α ↪ List Bool}
+    {lim : α → ℕ} {ob : α → Option KeBackdoor}
+    (hlim : ComputableInPolyTime lim enc encUnary)
+    (hob : ComputableInPolyTime ob enc (encOption (keBackdoorPort F descDecoder).query)) :
+    IsOraclePPTOn enc encUnit (fun a => optQueryBackdoor F descDecoder (lim a) (ob a)) := by
+  have hkb := (ComputableInPolyTime.optionGetD (keBackdoorPort F descDecoder).query).comp
+    (hob.prod (.const KeBackdoor.status))
+  have hword : ComputableInPolyTime
+      (fun a => (dhIdealNetPort F descDecoder).query (.inr ((ob a).getD KeBackdoor.status)))
+      enc encBits :=
+    ((ComputableInPolyTime.sumInr (keGroupPartyPort F descDecoder).query
+      (keBackdoorPort F descDecoder).query).comp hkb).encoding_comp
+  have hyes := (IsOraclePPTOn.query_take () hword hlim).map (.const (encOut := encUnit) ())
+  have hno : IsOraclePPTOn (Operation := Unit) enc encUnit (fun _ => pure ()) :=
+    (ComputableInPolyTime.const (encIn := enc) (encOut := encUnit) ()).isPPTOn.isOraclePPTOn
+  refine (IsOraclePPTOn.cond hob.optionIsSome hyes hno).congr fun a σ o t => ?_
+  cases h : ob a with
+  | none => simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, optQueryBackdoor_none]
+  | some b =>
+    simp only [Option.isSome_some, ↓reduceIte, Option.getD_some, optQueryBackdoor_some]
+
+private theorem computable_dhSimParamReply (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) :
+    ComputableInPolyTime
+      (fun raw : KeGroupNetR F =>
+        (dhRealNetPort F descDecoder).reply (match raw with
+          | .inl _ => .inr (.inl none)
+          | .inr st => .inr (.inl (some st.desc))))
+      (dhIdealNetPort F descDecoder).reply encBits := by
+  have hdesc : ComputableInPolyTime KeGroupStatus.desc
+      (keBackdoorPort F descDecoder).reply F.encDesc := by
+    rw [keBackdoorPort_reply]
+    exact encKeGroupStatus_desc_polyTime F .id'
+  have hsome : ComputableInPolyTime
+      (fun st : KeGroupStatus F => (Sum.inl (some st.desc) : DhNetR F))
+      (keBackdoorPort F descDecoder).reply (dhRawNetPort F descDecoder).reply :=
+    ((ComputableInPolyTime.sumInl (encOption F.encDesc) duplexNetPort.reply).comp
+      ((ComputableInPolyTime.optionSome F.encDesc).comp hdesc)).of_enc_eq fun st =>
+      dhRawNetPort_reply F descDecoder (.inl (some st.desc))
+  exact (ComputableInPolyTime.sumElim
+    (.const ((dhRealNetPort F descDecoder).reply (.inr (.inl none))))
+    ((ComputableInPolyTime.sumInr (keGroupPartyPort F descDecoder).reply
+      (dhRawNetPort F descDecoder).reply).comp hsome).encoding_comp).of_enc_eq fun raw => by
+    cases raw <;> rfl
+
+private theorem computable_dhSimDuplexOut (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) :
+    ComputableInPolyTime
+      (fun p : DhExps × RoutedNetR (List Bool) (Option (List Bool)) × DuplexState =>
+        ((dhRealNetPort F descDecoder).reply (.inr (.inr p.2.1)),
+          encDhSimState { exps := some p.1, auth := p.2.2 }))
+      (encPair encDhExps (encPair duplexNetPort.reply encDuplexState))
+      (encPair encBits encBits) := by
+  let enc := encPair encDhExps (encPair duplexNetPort.reply encDuplexState)
+  let P := DhExps × RoutedNetR (List Bool) (Option (List Bool)) × DuplexState
+  have he : ComputableInPolyTime (fun p : P => p.1) enc encDhExps := by unfold enc P; fun_prop
+  have hr : ComputableInPolyTime (fun p : P => p.2.1) enc duplexNetPort.reply := by
+    unfold enc P; fun_prop
+  have hd : ComputableInPolyTime (fun p : P => p.2.2) enc encDuplexState := by
+    unfold enc P; fun_prop
+  have hraw : ComputableInPolyTime (fun p : P => (Sum.inr p.2.1 : DhNetR F))
+      enc (dhRawNetPort F descDecoder).reply :=
+    ((ComputableInPolyTime.sumInr (encOption F.encDesc) duplexNetPort.reply).comp hr).of_enc_eq
+      fun p => dhRawNetPort_reply F descDecoder (.inr p.2.1)
+  have hrep := ((ComputableInPolyTime.sumInr (keGroupPartyPort F descDecoder).reply
+    (dhRawNetPort F descDecoder).reply).comp hraw).encoding_comp
+  have hst := (encDhSimState_mk_polyTime ((ComputableInPolyTime.optionSome encDhExps).comp he)
+    hd).encoding_comp
+  exact hrep.prod hst
 
 /-! ### Strict-PPT certificate for `dhSim` -/
 
@@ -98,28 +210,8 @@ private theorem dhSim_handle_isOraclePPTOn (F : DecodablePrimeOrderGroupFamily)
     unfold eX X encHandlerCall; fun_prop
   have hC : ComputableInPolyTime (fun x : X => x.1.corrupted) eX (encFinite (Finset (Fin 2))) := by
     unfold eX X encHandlerCall; fun_prop
-  have hq : ComputableInPolyTime (fun x : X => realP.queryDecoder.decode x.2.1.2) eX
-      realP.query := realP.queryDecoder.computableInPolyTime.comp hreq
-  have hs : ComputableInPolyTime (fun x : X => dhSimStateDecoder.decode x.2.2) eX
-      encDhSimState := dhSimStateDecoder.computableInPolyTime.comp hstW
-  let qTag : DhRealQ → Option Bool
-    | .inl _ => none
-    | .inr (.inl ()) => some false
-    | .inr (.inr _) => some true
-  have htag : ComputableInPolyTime (fun x : X => qTag (realP.queryDecoder.decode x.2.1.2)) eX
-      (encFinite (Option Bool)) := by
-    have hraw : ComputableInPolyTime (fun q : DhNetQ => qTag (.inr q))
-        (dhRawNetPort F descDecoder).query (encFinite (Option Bool)) :=
-      ((ComputableInPolyTime.sumElim
-          (encA := encUnit) (encB := duplexNetPort.query)
-          (ComputableInPolyTime.const (some false)) (ComputableInPolyTime.const (some true))).comp
-        (ComputableInPolyTime.of_eq (f := id)
-          fun q => (dhRawNetPort_query F descDecoder q).symm)).of_enc_eq fun q => by
-        rcases q with ⟨⟩ | _ <;> rfl
-    have ht : ComputableInPolyTime qTag realP.query (encFinite (Option Bool)) :=
-      (ComputableInPolyTime.sumElim (.const none) hraw).of_enc_eq fun q => by
-        rcases q with _ | (⟨⟩ | _) <;> rfl
-    exact ht.comp hq
+  have hq := realP.queryDecoder.computableInPolyTime.comp hreq
+  have hs := dhSimStateDecoder.computableInPolyTime.comp hstW
   let getStatus (x : X) : WordOracleComp Unit (KeGroupNetR F) :=
     idealP.replyDecoder.decode <$>
       (List.take x.1.replyBound <$>
@@ -129,23 +221,6 @@ private theorem dhSim_handle_isOraclePPTOn (F : DecodablePrimeOrderGroupFamily)
     (IsOraclePPTOn.query_take () (.const (idealP.query (.inr .status))) hrb).map
       idealP.replyDecoder.computableInPolyTime
   let defaultSt : KeGroupStatus F := { desc := descDecoder.decode [], req0 := false, req1 := false }
-  let defaultDup : RoutedNetQ 2 AuthInput DuplexBackdoor := .inr (.leak 0)
-  let getDup : DhRealQ → RoutedNetQ 2 AuthInput DuplexBackdoor
-    | .inr (.inr a) => a
-    | _ => defaultDup
-  have hdup : ComputableInPolyTime (fun x : X => getDup (realP.queryDecoder.decode x.2.1.2)) eX
-      duplexNetPort.query := by
-    have hraw : ComputableInPolyTime (fun q : DhNetQ => getDup (.inr q))
-        (dhRawNetPort F descDecoder).query duplexNetPort.query :=
-      ((ComputableInPolyTime.sumElim (encA := encUnit) (encB := duplexNetPort.query)
-          (.const defaultDup) ComputableInPolyTime.id').comp
-        (ComputableInPolyTime.of_eq (f := id)
-          fun q => (dhRawNetPort_query F descDecoder q).symm)).of_enc_eq fun q => by
-        rcases q with ⟨⟩ | _ <;> rfl
-    have hd : ComputableInPolyTime getDup realP.query duplexNetPort.query :=
-      (ComputableInPolyTime.sumElim (.const defaultDup) hraw).of_enc_eq fun q => by
-        rcases q with _ | (⟨⟩ | _) <;> rfl
-    exact hd.comp hq
   let branch0 : X → WordOracleComp Unit (List Bool × List Bool) := fun x =>
     pure (realP.reply (.inl none), encDhSimState (dhSimStateDecoder.decode x.2.2))
   have hb0 : IsOraclePPTOn eX (encPair encBits encBits) branch0 :=
@@ -153,73 +228,26 @@ private theorem dhSim_handle_isOraclePPTOn (F : DecodablePrimeOrderGroupFamily)
       |>.isPPTOn.isOraclePPTOn
   let branch1 : X → WordOracleComp Unit (List Bool × List Bool) := fun x => do
     let raw ← getStatus x
-    match raw with
-    | .inl _ =>
-      pure (realP.reply (.inr (.inl none)), encDhSimState (dhSimStateDecoder.decode x.2.2))
-    | .inr st =>
-      pure (realP.reply (.inr (.inl (some st.desc))),
-        encDhSimState (dhSimStateDecoder.decode x.2.2))
-  have hb1 : IsOraclePPTOn eX (encPair encBits encBits) branch1 := by
-    have hsomeDesc : ComputableInPolyTime
-        (fun st : KeGroupStatus F => (Sum.inl (some st.desc) : DhNetR F))
-        (keBackdoorPort F descDecoder).reply (dhRawNetPort F descDecoder).reply :=
-      ((ComputableInPolyTime.sumInl (encOption F.encDesc) duplexNetPort.reply).comp
-        ((ComputableInPolyTime.optionSome F.encDesc).comp
-          (computable_statusDesc F descDecoder))).of_enc_eq fun st =>
-        dhRawNetPort_reply F descDecoder (.inl (some st.desc))
-    have hrep : ComputableInPolyTime
-        (fun raw : KeGroupNetR F =>
-          realP.reply (match raw with
-            | .inl _ => .inr (.inl none)
-            | .inr st => .inr (.inl (some st.desc)))) idealP.reply encBits :=
-      (ComputableInPolyTime.sumElim
-        (.const (realP.reply (.inr (.inl none))))
-        ((ComputableInPolyTime.sumInr (keGroupPartyPort F descDecoder).reply
-          (dhRawNetPort F descDecoder).reply).comp hsomeDesc).encoding_comp).of_enc_eq fun raw => by
-        cases raw <;> rfl
-    refine (hgetStatus.map_with
+    pure (realP.reply (match raw with
+        | .inl _ => .inr (.inl none)
+        | .inr st => .inr (.inl (some st.desc))),
+      encDhSimState (dhSimStateDecoder.decode x.2.2))
+  have hb1 : IsOraclePPTOn eX (encPair encBits encBits) branch1 :=
+    (hgetStatus.map_with
       (f := fun (x : X) (raw : KeGroupNetR F) =>
         (realP.reply (match raw with
-          | .inl _ => .inr (.inl none)
-          | .inr st => .inr (.inl (some st.desc))),
+            | .inl _ => .inr (.inl none)
+            | .inr st => .inr (.inl (some st.desc))),
           encDhSimState (dhSimStateDecoder.decode x.2.2)))
-      ((hrep.comp (ComputableInPolyTime.snd eX idealP.reply)).prod
-        (hs.encoding_comp.comp (ComputableInPolyTime.fst eX idealP.reply)))).congr
-      fun x σ o t => ?_
-    apply congrArg (fun prog => ProbOracleComp.runWith o prog t)
-    simp only [branch1, map_eq_bind_pure_comp]
-    exact congrArg (getStatus x >>= ·) (funext fun r => by cases r <;> rfl)
-  have mkOptQuery : ∀ {α : Type} {enc : α ↪ List Bool}
-      (lim : α → ℕ) (ob : α → Option KeBackdoor),
-      ComputableInPolyTime lim enc encUnary →
-      ComputableInPolyTime ob enc (encOption (keBackdoorPort F descDecoder).query) →
-      IsOraclePPTOn enc encUnit (fun a => optQueryBackdoor F descDecoder (lim a) (ob a)) := by
-    intro α enc lim ob hlim hob
-    have hkb : ComputableInPolyTime (fun a => (ob a).getD KeBackdoor.status) enc
-        (keBackdoorPort F descDecoder).query :=
-      (ComputableInPolyTime.optionGetD (keBackdoorPort F descDecoder).query).comp
-        (hob.prod (.const KeBackdoor.status))
-    have hword : ComputableInPolyTime
-        (fun a => idealP.query (.inr ((ob a).getD KeBackdoor.status))) enc encBits :=
-      ((ComputableInPolyTime.sumInr (keGroupPartyPort F descDecoder).query
-        (keBackdoorPort F descDecoder).query).comp hkb).encoding_comp
-    have hyes : IsOraclePPTOn enc encUnit (fun a =>
-        (fun _ => ()) <$> (List.take (lim a) <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-            ((), idealP.query (.inr ((ob a).getD KeBackdoor.status))))) :=
-      (IsOraclePPTOn.query_take () hword hlim).map (.const ())
-    have hno : IsOraclePPTOn (Operation := Unit) enc encUnit (fun _ => pure ()) :=
-      (ComputableInPolyTime.const (encIn := enc) (encOut := encUnit) ()).isPPTOn.isOraclePPTOn
-    refine (IsOraclePPTOn.cond hob.optionIsSome hyes hno).congr fun a σ o t => ?_
-    cases h : ob a with
-    | none => simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, optQueryBackdoor_none]
-    | some b =>
-      simp only [Option.isSome_some, ↓reduceIte, Option.getD_some, optQueryBackdoor_some]
-      rfl
+      (((computable_dhSimParamReply F descDecoder).comp
+          (ComputableInPolyTime.snd eX idealP.reply)).prod
+        (hs.encoding_comp.comp (ComputableInPolyTime.fst eX idealP.reply)))).congr fun x _ o t =>
+      congrArg (fun prog => ProbOracleComp.runWith o prog t) (by
+        simp only [branch1, map_eq_bind_pure_comp]; rfl)
   let onStatus (xr : X × KeGroupNetR F) : WordOracleComp Unit (List Bool × List Bool) :=
     let x := xr.1
     let s := dhSimStateDecoder.decode x.2.2
-    let a := getDup (realP.queryDecoder.decode x.2.1.2)
+    let a := dhSimGetDup (realP.queryDecoder.decode x.2.1.2)
     if xr.2.isRight then
       let st := xr.2.getRight?.getD defaultSt
       do
@@ -234,10 +262,8 @@ private theorem dhSim_handle_isOraclePPTOn (F : DecodablePrimeOrderGroupFamily)
       pure (realP.reply (.inr (.inr (.inl none))), encDhSimState s)
   have honStatus : IsOraclePPTOn (encPair eX idealP.reply) (encPair encBits encBits) onStatus := by
     let eXR := encPair eX idealP.reply
-    have hx : ComputableInPolyTime (fun p : X × KeGroupNetR F => p.1) eXR eX :=
-      ComputableInPolyTime.fst eX idealP.reply
-    have hr : ComputableInPolyTime (fun p : X × KeGroupNetR F => p.2) eXR idealP.reply :=
-      ComputableInPolyTime.snd eX idealP.reply
+    have hx := ComputableInPolyTime.fst eX idealP.reply
+    have hr := ComputableInPolyTime.snd eX idealP.reply
     have hgetR := ComputableInPolyTime.sumGetRight? hr
     have hisR : ComputableInPolyTime (fun p : X × KeGroupNetR F => p.2.isRight) eXR encBool :=
       hgetR.optionIsSome.of_enc_eq fun p => by cases p.2 <;> rfl
@@ -245,73 +271,51 @@ private theorem dhSim_handle_isOraclePPTOn (F : DecodablePrimeOrderGroupFamily)
         (fun p : X × KeGroupNetR F => p.2.getRight?.getD defaultSt) eXR
         (keBackdoorPort F descDecoder).reply :=
       (ComputableInPolyTime.optionGetD _).comp (hgetR.prod (.const defaultSt))
-    have hsexps : ComputableInPolyTime
-        (fun p : X × KeGroupNetR F => (dhSimStateDecoder.decode p.1.2.2).exps) eXR
-        (encOption encDhExps) :=
-      ((ComputableInPolyTime.fst (encOption encDhExps) encDuplexState).comp
-        (ComputableInPolyTime.of_eq (f := fun s : DhSimState => (s.exps, s.auth))
-          fun _ => rfl)).comp (hs.comp hx)
-    have hsauth : ComputableInPolyTime
-        (fun p : X × KeGroupNetR F => (dhSimStateDecoder.decode p.1.2.2).auth) eXR
-        encDuplexState :=
-      ((ComputableInPolyTime.snd (encOption encDhExps) encDuplexState).comp
-        (ComputableInPolyTime.of_eq (f := fun s : DhSimState => (s.exps, s.auth))
-          fun _ => rfl)).comp (hs.comp hx)
+    have hstDesc : ComputableInPolyTime
+        (fun p : X × KeGroupNetR F => (p.2.getRight?.getD defaultSt).desc) eXR F.encDesc := by
+      have hstVal' : ComputableInPolyTime
+          (fun p : X × KeGroupNetR F => p.2.getRight?.getD defaultSt) eXR (encKeGroupStatus F) := by
+        simpa only [keBackdoorPort_reply] using hstVal
+      exact encKeGroupStatus_desc_polyTime F hstVal'
+    have hsx := hs.comp hx
     have hres : IsOraclePPTOn (Operation := Unit) eXR encDhExps (fun p =>
         ProbOracleComp.sample (dhResolveExps F p.1.1.secParam
           (p.2.getRight?.getD defaultSt).desc (dhSimStateDecoder.decode p.1.2.2).exps)) :=
       ((isPPTOn_dhResolveExps F).preprocess
-        (((hκ.comp hx).prod ((computable_statusDesc F descDecoder).comp hstVal)).prod hsexps))
-        |>.isOraclePPTOn
+        (((hκ.comp hx).prod hstDesc).prod (encDhSimState_exps_polyTime hsx))).isOraclePPTOn
     let eXRE := encPair eXR encDhExps
     let Q := (X × KeGroupNetR F) × DhExps
-    have hxr : ComputableInPolyTime (fun q : Q => q.1) eXRE eXR :=
-      ComputableInPolyTime.fst eXR encDhExps
-    have he : ComputableInPolyTime (fun q : Q => q.2) eXRE encDhExps :=
-      ComputableInPolyTime.snd eXR encDhExps
-    have hκBin : ComputableInPolyTime (fun q : Q => q.1.1.1.secParam) eXRE encNat :=
-      ComputableInPolyTime.unary_to_binary.comp ((hκ.comp hx).comp hxr)
+    have hxr := ComputableInPolyTime.fst eXR encDhExps
+    have he := ComputableInPolyTime.snd eXR encDhExps
+    have hsauth := encDhSimState_auth_polyTime (hsx.comp hxr)
     have hauth0 : ComputableInPolyTime
         (fun q : Q => ({ (dhSimStateDecoder.decode q.1.1.2.2).auth with
           secParam := q.1.1.1.secParam } : DuplexState)) eXRE encDuplexState :=
-      computable_mkDuplex hκBin
-        (computable_duplexSlot0.comp (hsauth.comp hxr))
-        (computable_duplexSlot1.comp (hsauth.comp hxr))
-    let stepOf (q : Q) :=
-      DuplexState.routed (fun _ _ => true) q.1.1.1.corrupted
-        (getDup (realP.queryDecoder.decode q.1.1.2.1.2))
-        (dhSyncAuth F q.1.1.1.corrupted (q.1.2.getRight?.getD defaultSt) q.2
-          { (dhSimStateDecoder.decode q.1.1.2.2).auth with secParam := q.1.1.1.secParam })
+      encDuplexState_mk_polyTime (ComputableInPolyTime.unary_to_binary.comp ((hκ.comp hx).comp hxr))
+        (encDuplexState_slot0_polyTime hsauth) (encDuplexState_slot1_polyTime hsauth)
     have hauth1 := (computable_dhSyncAuth F descDecoder).comp
       (((hC.comp hx).comp hxr).prod ((hstVal.comp hxr).prod (he.prod hauth0)))
-    have hstep : ComputableInPolyTime stepOf eXRE (encPair duplexNetPort.reply encDuplexState) :=
-      computable_duplexRouted.comp
-        (((hC.comp hx).comp hxr).prod (hauth1.prod ((hdup.comp hx).comp hxr)))
-    have hstep1 := (ComputableInPolyTime.fst duplexNetPort.reply encDuplexState).comp hstep
+    have hstep := computable_duplexRouted.comp
+      (((hC.comp hx).comp hxr).prod
+        (hauth1.prod (((computable_dhSimGetDup F descDecoder).comp hq).comp (hx.comp hxr))))
     have hstep2 := (ComputableInPolyTime.snd duplexNetPort.reply encDuplexState).comp hstep
     have hslots := (computable_dhFlushSlots F descDecoder).comp
-      (((hC.comp hx).comp hxr).prod
-        (((computable_statusDesc F descDecoder).comp (hstVal.comp hxr)).prod (he.prod hstep2)))
-    have hq0 := mkOptQuery (fun q : Q => q.1.1.1.replyBound)
-      (fun q => (dhFlushSlots F q.1.1.1.corrupted (q.1.2.getRight?.getD defaultSt).desc q.2
-        (stepOf q).2).1)
-      ((hrb.comp hx).comp hxr) ((ComputableInPolyTime.fst _ _).comp hslots)
-    have hq1 := mkOptQuery (fun q : Q => q.1.1.1.replyBound)
-      (fun q => (dhFlushSlots F q.1.1.1.corrupted (q.1.2.getRight?.getD defaultSt).desc q.2
-        (stepOf q).2).2)
-      ((hrb.comp hx).comp hxr) ((ComputableInPolyTime.snd _ _).comp hslots)
-    have hrawRep : ComputableInPolyTime (fun q : Q => (Sum.inr (stepOf q).1 : DhNetR F))
-        eXRE (dhRawNetPort F descDecoder).reply :=
-      ((ComputableInPolyTime.sumInr (encOption F.encDesc) duplexNetPort.reply).comp hstep1)
-        |>.of_enc_eq fun q => dhRawNetPort_reply F descDecoder (.inr (stepOf q).1)
-    have houtRep : ComputableInPolyTime (fun q : Q => realP.reply (.inr (.inr (stepOf q).1)))
-        eXRE encBits :=
-      ((ComputableInPolyTime.sumInr (keGroupPartyPort F descDecoder).reply
-        (dhRawNetPort F descDecoder).reply).comp hrawRep).encoding_comp
-    have houtSt : ComputableInPolyTime
-        (fun q : Q => encDhSimState { exps := some q.2, auth := (stepOf q).2 }) eXRE encBits :=
-      (((ComputableInPolyTime.optionSome encDhExps).comp he).prod hstep2).encoding_comp
-        |>.of_enc_eq fun _ => rfl
+      (((hC.comp hx).comp hxr).prod ((hstDesc.comp hxr).prod (he.prod hstep2)))
+    have hq0 := isOraclePPTOn_optQueryBackdoor F descDecoder ((hrb.comp hx).comp hxr)
+      ((ComputableInPolyTime.fst _ _).comp hslots)
+    have hq1 := isOraclePPTOn_optQueryBackdoor F descDecoder ((hrb.comp hx).comp hxr)
+      ((ComputableInPolyTime.snd _ _).comp hslots)
+    let stepOf (q : Q) :=
+      DuplexState.routed (fun _ _ => true) q.1.1.1.corrupted
+        (dhSimGetDup (realP.queryDecoder.decode q.1.1.2.1.2))
+        (dhSyncAuth F q.1.1.1.corrupted (q.1.2.getRight?.getD defaultSt) q.2
+          { (dhSimStateDecoder.decode q.1.1.2.2).auth with secParam := q.1.1.1.secParam })
+    have hseq := hq0.bind_with
+      (second := fun (q : Q) (_ : Unit) =>
+        optQueryBackdoor F descDecoder q.1.1.1.replyBound
+          (dhFlushSlots F q.1.1.1.corrupted (q.1.2.getRight?.getD defaultSt).desc q.2
+            (stepOf q).2).2)
+      (hq1.preprocess (ComputableInPolyTime.fst eXRE encUnit))
     have hafter : IsOraclePPTOn eXRE (encPair encBits encBits) (fun q =>
         let slots := dhFlushSlots F q.1.1.1.corrupted (q.1.2.getRight?.getD defaultSt).desc q.2
           (stepOf q).2
@@ -319,53 +323,48 @@ private theorem dhSim_handle_isOraclePPTOn (F : DecodablePrimeOrderGroupFamily)
           optQueryBackdoor F descDecoder q.1.1.1.replyBound slots.1
           optQueryBackdoor F descDecoder q.1.1.1.replyBound slots.2
           pure (realP.reply (.inr (.inr (stepOf q).1)),
-            encDhSimState { exps := some q.2, auth := (stepOf q).2 })) := by
-      have hseq := hq0.bind_with
-        (second := fun (q : Q) (_ : Unit) =>
-          optQueryBackdoor F descDecoder q.1.1.1.replyBound
-            (dhFlushSlots F q.1.1.1.corrupted (q.1.2.getRight?.getD defaultSt).desc q.2
-              (stepOf q).2).2)
-        (hq1.preprocess (ComputableInPolyTime.fst eXRE encUnit))
-      refine (hseq.map_with
+            encDhSimState { exps := some q.2, auth := (stepOf q).2 })) :=
+      (hseq.map_with
         (f := fun (q : Q) (_ : Unit) =>
           (realP.reply (.inr (.inr (stepOf q).1)),
             encDhSimState { exps := some q.2, auth := (stepOf q).2 }))
-        ((houtRep.prod houtSt).comp (ComputableInPolyTime.fst eXRE encUnit))).congr
-        fun q σ o t => ?_
-      apply congrArg (fun prog => ProbOracleComp.runWith o prog t)
-      simp only [map_eq_bind_pure_comp, bind_assoc]
-      rfl
+        (((computable_dhSimDuplexOut F descDecoder).comp (he.prod hstep)).comp
+          (ComputableInPolyTime.fst eXRE encUnit))).congr fun _ _ o t =>
+        congrArg (fun prog => ProbOracleComp.runWith o prog t) (by
+          simp only [map_eq_bind_pure_comp, bind_assoc]; rfl)
     have hno : IsOraclePPTOn (Operation := Unit) eXR (encPair encBits encBits) (fun p =>
         pure (realP.reply (.inr (.inr (.inl none))),
           encDhSimState (dhSimStateDecoder.decode p.1.2.2))) :=
       ((ComputableInPolyTime.const (realP.reply (.inr (.inr (.inl none))))).prod
-        (hs.encoding_comp.comp hx)).isPPTOn.isOraclePPTOn
+        hsx.encoding_comp).isPPTOn.isOraclePPTOn
     exact IsOraclePPTOn.cond hisR (hres.bind_with hafter) hno
   let branches : Option Bool → X → WordOracleComp Unit (List Bool × List Bool)
     | none => branch0
     | some false => branch1
     | some true => fun x => getStatus x >>= fun raw => onStatus (x, raw)
-  have hall := IsOraclePPTOn.finite_cases (branch := branches) htag fun c => by
+  have hall := IsOraclePPTOn.finite_cases (branch := branches)
+    ((computable_dhSimQTag F descDecoder).comp hq) fun c => by
     rcases c with _ | (_ | _)
     · exact hb0
     · exact hb1
     · exact hgetStatus.bind_with honStatus
-  refine hall.congr fun x σ o t => ?_
+  refine hall.congr fun x _ o t => ?_
   apply congrArg (fun prog => ProbOracleComp.runWith o prog t)
   rcases x with ⟨p, ⟨⟨⟩, req⟩, sw⟩
-  change branches (qTag (realP.queryDecoder.decode req)) (p, ((), req), sw) =
+  change branches (dhSimQTag (realP.queryDecoder.decode req)) (p, ((), req), sw) =
     wordHandle (dhSim F) (WordInterface.net idealP) (WordInterface.net realP)
       (fun _ _ => dhSimWordCodec) p ((), req) sw
   unfold wordHandle
   dsimp only [WordInterface.net]
   generalize hqd : realP.queryDecoder.decode req = q
   rcases q with pQ | ⟨⟨⟩ | a⟩
-  · simp only [branches, qTag, branch0, dhSim, dhSimWordCodec_enc, dhSimWordCodec_decode,
+  · simp only [branches, dhSimQTag, branch0, dhSim, dhSimWordCodec_enc, dhSimWordCodec_decode,
       StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
     rfl
-  · simp only [branches, qTag, branch1, getStatus, dhSim, dhSimWordCodec_enc, dhSimWordCodec_decode,
-      StateT.run, queryNet, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_query, WordInterface.lowerQuery, map_eq_bind_pure_comp, bind_assoc]
+  · simp only [branches, dhSimQTag, branch1, getStatus, dhSim, dhSimWordCodec_enc,
+      dhSimWordCodec_decode, StateT.run, queryNet, ProbOracleComp.lowerWith,
+      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, WordInterface.lowerQuery,
+      map_eq_bind_pure_comp, bind_assoc]
     refine congrArg (ProbOracleComp.query _ >>= ·) (funext fun w => ?_)
     simp only [pure_bind, Function.comp_apply]
     change _ = (fun result : DhRealR F × DhSimState =>
@@ -375,8 +374,8 @@ private theorem dhSim_handle_isOraclePPTOn (F : DecodablePrimeOrderGroupFamily)
           | .inl _ => pure (.inr (.inl none), dhSimStateDecoder.decode sw)
           | .inr st => pure (.inr (.inl (some st.desc)), dhSimStateDecoder.decode sw))
     cases idealP.replyDecoder.decode (List.take p.replyBound w) <;> rfl
-  · simp only [branches, qTag, onStatus, getStatus, getDup, hqd, dhSim, dhSimWordCodec_enc,
-      dhSimWordCodec_decode, StateT.run, queryNet, ProbOracleComp.lowerWith,
+  · simp only [branches, dhSimQTag, onStatus, getStatus, dhSimGetDup, hqd, dhSim,
+      dhSimWordCodec_enc, dhSimWordCodec_decode, StateT.run, queryNet, ProbOracleComp.lowerWith,
       ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, WordInterface.lowerQuery,
       map_eq_bind_pure_comp, bind_assoc]
     refine congrArg (ProbOracleComp.query _ >>= ·) (funext fun w => ?_)
@@ -385,9 +384,7 @@ private theorem dhSim_handle_isOraclePPTOn (F : DecodablePrimeOrderGroupFamily)
         (realP.reply result.1, encDhSimState result.2)) <$>
       ProbOracleComp.simulate ((WordInterface.net idealP).lowerQuery p.replyBound) _
     cases hraw : idealP.replyDecoder.decode (List.take p.replyBound w) with
-    | inl _ =>
-      simp only [Sum.isRight_inl, Bool.false_eq_true, ↓reduceIte]
-      rfl
+    | inl _ => simp only [Sum.isRight_inl, Bool.false_eq_true, ↓reduceIte]; rfl
     | inr st =>
       simp only [Sum.isRight_inr, ↓reduceIte, Sum.getRight?_inr, Option.getD_some,
         ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample, map_eq_bind_pure_comp,
@@ -402,103 +399,107 @@ private theorem dhSim_handle_isOraclePPTOn (F : DecodablePrimeOrderGroupFamily)
       simp only [ProbOracleComp.simulate_pure, pure_bind]
       exact (bind_assoc _ _ _).symm
 
-/-- Uniform strict-PPT certificate (`PPTCertificate`) for the Diffie–Hellman dummy-adversary
-simulator `dhSim F` over `dhIdealNetPort F descDecoder` and `dhRealNetPort F descDecoder` in the
-static-corruption pull-based word model (#8377 / #5293; not Definition 6 of [Canetti2020]), given
-a total polynomial-time decoder `descDecoder : Decoder F.encDesc`.
+private abbrev sendPred (mw : ℕ) : DhRealQ → Prop
+  | .inr (.inr (.inl (_, .send w))) => w.length ≤ mw
+  | _ => True
 
-No global bound on `F.order d` is assumed: per-activation oracle replies are truncated to
-`PPTParam.replyBound` bits before decoding, so the binary encoded lengths of the decoded
-descriptor, group order, reduced exponents, and generated public shares are all bounded by
-polynomials in `PPTParam.replyBound` (with fair-coin sampling cost also depending on `κ`), while
-any corrupted `send w` payload is bounded by the incoming request word length. -/
-noncomputable def dhSimCertificate (F : DecodablePrimeOrderGroupFamily)
+private theorem sendPred_decode_dhRealNetPort (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) (req : List Bool) :
+    sendPred req.length ((dhRealNetPort F descDecoder).queryDecoder.decode req) := by
+  cases h : (dhRealNetPort F descDecoder).queryDecoder.decode req with
+  | inl _ => trivial
+  | inr r =>
+    rcases r with _ | (⟨i, w | _⟩ | _)
+    · trivial
+    · exact length_send_le_of_decode_dhRealNetPort F descDecoder req i w h
+    · trivial
+    · trivial
+
+private noncomputable def dhSimGrowth {F : DecodablePrimeOrderGroupFamily}
+    {descDecoder : Decoder F.encDesc} (B : DhSimBounds F descDecoder) (mw : ℕ → List Bool → ℕ)
+    (p : PPTParam 2) (req : List Bool) : ℕ :=
+  6 * B.orderCap p.replyBound + 4 + 2 * p.secParam +
+    6 * (max (B.shareCap p.replyBound) (mw p.secParam req) + 1)
+
+private theorem polyBounded_dhSimGrowth {F : DecodablePrimeOrderGroupFamily}
+    {descDecoder : Decoder F.encDesc} (B : DhSimBounds F descDecoder) (mw : ℕ → List Bool → ℕ)
+    (hmw : ComputableInPolyTime (fun x : ℕ × List Bool => mw x.1 x.2)
+      (encPair encUnary encBits) encUnary) :
+    PolyBounded
+      (fun pair : PPTParam 2 × List Bool => (encPair (encPPTParam 2) encBits pair).length)
+      (fun pair => dhSimGrowth B mw pair.1 pair.2) := by
+  let enc := encPair (encPPTParam 2) encBits
+  have hκ : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => x.1.secParam) enc
+      encUnary := by unfold enc; fun_prop
+  have hrb : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => x.1.replyBound) enc
+      encUnary := by unfold enc; fun_prop
+  have hreq : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => x.2) enc encBits := by
+    unfold enc; fun_prop
+  have hmw' := hmw.comp (hκ.prod hreq)
+  have hdesc : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => B.descCap x.1.replyBound)
+      enc encUnary := by unfold DhSimBounds.descCap; fun_prop
+  have hord : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => B.orderCap x.1.replyBound)
+      enc encUnary := by unfold DhSimBounds.orderCap; fun_prop
+  have hsh : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => B.shareCap x.1.replyBound)
+      enc encUnary := by unfold DhSimBounds.shareCap; fun_prop
+  have hup : ComputableInPolyTime
+      (fun x : PPTParam 2 × List Bool =>
+        6 * B.orderCap x.1.replyBound + 4 + 2 * x.1.secParam +
+          6 * (B.shareCap x.1.replyBound + mw x.1.secParam x.2 + 1)) enc encUnary := by fun_prop
+  have hupP := hup.polyBounded_length
+  simp only [encUnary_apply, List.length_replicate] at hupP
+  exact hupP.mono fun x => by dsimp only [dhSimGrowth]; omega
+
+private theorem dhSim_init_isPPTOn (F : DecodablePrimeOrderGroupFamily) :
+    IsPPTOn (encPPTParam 2) encBits fun p =>
+      dhSimWordCodec.enc <$> (dhSim F p.secParam p.corrupted).init := by
+  have hκb : ComputableInPolyTime (fun p : PPTParam 2 => p.secParam) (encPPTParam 2) encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
+  have hdup := encDuplexState_mk_polyTime hκb (.const ({} : AuthSlot)) (.const ({} : AuthSlot))
+  have hinit := (encDhSimState_mk_polyTime (.const (none : Option DhExps)) hdup).encoding_comp
+  exact hinit.isPPTOn.congr fun p => by
+    simp only [dhSim, dhSimWordCodec_enc, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+
+private theorem dhSim_preserve (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) (p : PPTParam 2) (request : Unit × List Bool)
+    (s : (dhSim F p.secParam p.corrupted).State) (result : List Bool × List Bool)
+    (hresult : result ∈ OracleComp.support
+      (wordHandle (dhSim F) (WordInterface.net (dhIdealNetPort F descDecoder))
+        (WordInterface.net (dhRealNetPort F descDecoder))
+        (fun _ _ => dhSimWordCodec) p request (dhSimWordCodec.enc s))) :
+    result.2.length ≤ (dhSimWordCodec.enc s).length +
+      dhSimGrowth (mkDhSimBounds F descDecoder) (fun _ req => req.length) p request.2 := by
+  unfold wordHandle at hresult
+  dsimp only at hresult
+  obtain ⟨y, hy0, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
+  let sD : DhSimState := s
+  have hy : y ∈ OracleComp.support
+      (ProbOracleComp.lowerWith (WordInterface.net (dhIdealNetPort F descDecoder)) p.replyBound
+        (((dhSim F p.secParam p.corrupted).handle
+          ((dhRealNetPort F descDecoder).queryDecoder.decode request.2)).run sD)) :=
+    (dhSimWordCodec.decode_enc sD) ▸ hy0
+  change (dhSimWordCodec.enc y.2).length ≤ (dhSimWordCodec.enc sD).length +
+    dhSimGrowth (mkDhSimBounds F descDecoder) (fun _ req => req.length) p request.2
+  rw [dhSimWordCodec_enc]
+  exact length_encDhSimState_of_rel
+    (dhSim_step_bounds (mkDhSimBounds F descDecoder) p request.2.length _
+      (sendPred_decode_dhRealNetPort F descDecoder request.2) sD y hy).1
+
+private noncomputable def dhSimCertificate (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) :
     PPTCertificate (dhSim F)
       (WordInterface.net (dhIdealNetPort F descDecoder))
-      (WordInterface.net (dhRealNetPort F descDecoder)) := by
-  let B := mkDhSimBounds F descDecoder
-  let growth (p : PPTParam 2) (req : List Bool) : ℕ :=
-    6 * B.orderCap p.replyBound + 4 + 2 * p.secParam +
-      3 * (max (B.shareCap p.replyBound) req.length + 1)
-  have hgrowth : PolyBounded
-      (fun pair : PPTParam 2 × List Bool => (encPair (encPPTParam 2) encBits pair).length)
-      (fun pair => growth pair.1 pair.2) := by
-    let enc := encPair (encPPTParam 2) encBits
-    have hκ : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => x.1.secParam) enc
-        encUnary := by unfold enc; fun_prop
-    have hrb : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => x.1.replyBound) enc
-        encUnary := by unfold enc; fun_prop
-    have hrl : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => x.2.length) enc
-        encUnary := ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd _ _)
-    have hdesc : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => B.descCap x.1.replyBound)
-        enc encUnary := by unfold DhSimBounds.descCap; fun_prop
-    have hord : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => B.orderCap x.1.replyBound)
-        enc encUnary := by unfold DhSimBounds.orderCap; fun_prop
-    have hsh : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => B.shareCap x.1.replyBound)
-        enc encUnary := by unfold DhSimBounds.shareCap; fun_prop
-    have hup : ComputableInPolyTime
-        (fun x : PPTParam 2 × List Bool =>
-          6 * B.orderCap x.1.replyBound + 4 + 2 * x.1.secParam +
-            3 * (B.shareCap x.1.replyBound + x.2.length + 1)) enc encUnary := by fun_prop
-    have hupP := hup.polyBounded_length
-    simp only [encUnary_apply, List.length_replicate] at hupP
-    exact hupP.mono fun x => by dsimp only [growth]; omega
-  refine
-    { codec := fun _ _ => dhSimWordCodec
-      init := ?_
-      handle := dhSim_handle_isOraclePPTOn F descDecoder
-      normalize := (dhSimStateDecoder.computableInPolyTime.encoding_comp.comp
-        (ComputableInPolyTime.snd (encPPTParam 2) encBits)).of_enc_eq fun x => by
-        simp only [Function.comp_apply, dhSimWordCodec_enc, dhSimWordCodec_decode]
-        rfl
-      growth := growth
-      growth_poly := hgrowth
-      preserve := ?_ }
-  · have hinit : ComputableInPolyTime
-        (fun p : PPTParam 2 => encDhSimState { auth := { secParam := p.secParam } })
-        (encPPTParam 2) encBits := by
-      have hκb : ComputableInPolyTime (fun p : PPTParam 2 => p.secParam) (encPPTParam 2) encNat :=
-        ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
-      have hdup := computable_mkDuplex hκb (.const ({} : AuthSlot)) (.const ({} : AuthSlot))
-      exact (((ComputableInPolyTime.const (none : Option DhExps)).prod hdup).encoding_comp)
-        |>.of_enc_eq fun _ => rfl
-    exact hinit.isPPTOn.congr fun p => by
-      simp only [dhSim, dhSimWordCodec_enc, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
-      rfl
-  · intro p request s result hresult
-    unfold wordHandle at hresult
-    dsimp only at hresult
-    obtain ⟨y, hy0, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
-    let sD : DhSimState := s
-    let P : DhSimState → Prop := fun t =>
-      y ∈ OracleComp.support
-        (ProbOracleComp.lowerWith (WordInterface.net (dhIdealNetPort F descDecoder)) p.replyBound
-          (((dhSim F p.secParam p.corrupted).handle
-            ((WordInterface.net (dhRealNetPort F descDecoder)).decodeQuery request.1 request.2)).run
-              t))
-    have hy : P sD :=
-      (dhSimWordCodec.decode_enc sD) ▸ (hy0 : P (dhSimWordCodec.decode (dhSimWordCodec.enc sD)))
-    have hq : match (dhRealNetPort F descDecoder).queryDecoder.decode request.2 with
-        | .inr (.inr (.inl (_, .send w))) => w.length ≤ request.2.length
-        | _ => True := by
-      cases h : (dhRealNetPort F descDecoder).queryDecoder.decode request.2 with
-      | inl _ => trivial
-      | inr r =>
-        cases r with
-        | inl _ => trivial
-        | inr a =>
-          cases a with
-          | inr _ => trivial
-          | inl px =>
-            rcases px with ⟨i, x⟩
-            cases x with
-            | recv => trivial
-            | send w => exact length_send_le_of_decode_dhRealNetPort F descDecoder request.2 i w h
-    have hlen := length_encDhSimState_of_rel (dhSim_step_bounds B p request.2.length _ hq sD y hy).1
-    change (dhSimWordCodec.enc y.2).length ≤ (dhSimWordCodec.enc sD).length + growth p request.2
-    rw [dhSimWordCodec_enc]
-    exact hlen
+      (WordInterface.net (dhRealNetPort F descDecoder)) where
+  codec _ _ := dhSimWordCodec
+  init := dhSim_init_isPPTOn F
+  handle := dhSim_handle_isOraclePPTOn F descDecoder
+  normalize := (dhSimStateDecoder.computableInPolyTime.encoding_comp.comp
+    (ComputableInPolyTime.snd (encPPTParam 2) encBits)).of_enc_eq fun _ => by
+    simp only [Function.comp_apply, dhSimWordCodec_enc, dhSimWordCodec_decode]; rfl
+  growth := dhSimGrowth (mkDhSimBounds F descDecoder) (fun _ req => req.length)
+  growth_poly := polyBounded_dhSimGrowth (mkDhSimBounds F descDecoder) (fun _ req => req.length)
+    (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd encUnary encBits))
+  preserve := dhSim_preserve F descDecoder
 
 /-- `dhSim F` is uniform strict PPT over `dhIdealNetPort F descDecoder` and
 `dhRealNetPort F descDecoder` (static-corruption pull-based word model, #8377 / #5293). -/
@@ -509,89 +510,63 @@ theorem isPPT_dhSim (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder 
 /-! ### Composed simulator strict-PPT certificate under structural adversary admissibility -/
 
 /-- Structural admissibility predicate for a real-world Diffie–Hellman adversary `A` relative to
-`dhRealNetPort F descDecoder` and control port `control` (#8377 / #5293):
-
-1. `A` admits a strict-PPT certificate whose per-activation additive state-growth bound is
-   independent of `PPTParam.replyBound` (for example, an already strict-PPT adversary with a
-   constant-length state encoding such as `dummyAdversary 2 DhRealQ (DhRealR F)`; the separate
-   send-length bound in item 2 is still required).
-2. Every duplex-channel `send w` query emitted by `A` on a decoded control request `req` has
-   payload length at most `sendCap κ req` for a uniform polynomial-time computable function
-   `sendCap : ℕ → List Bool → ℕ`.
+`dhRealNetPort F descDecoder` and control port `control` (#8377 / #5293).
 
 This condition constrains only `A` itself (it does not mention `dhSim` or `compSim`) and is used to
 certify `compSim (dhSim F) A` against the parameter-free authenticated duplex channel
-`fauthDuplex (fun _ _ => true)` via `PPTCertificate.compOfReachable`. -/
-@[expose] def DhAdversaryAdmissible (F : DecodablePrimeOrderGroupFamily)
+`fauthDuplex (fun _ _ => true)` via `PPTCertificate.compOfReachable`.
+
+**Scope and excluded adversaries:**
+* `steady` (per-activation additive state growth independent of `PPTParam.replyBound`) excludes
+  stateful adversaries that store the sampled group description `d` or leaked peer shares across
+  activations.
+* `sends` (`QueriesSatisfy` on the unlowered handler quantified over all states `s` and all
+  untruncated oracle replies) excludes even stateless active corrupted-party adversaries that read
+  `d` and send `shareWord F d b` (when group-element encodings grow with `d`) or replay a leaked
+  share `m`.
+
+Note that `dhDummyWitness_of_ddh` and `dhSource_tests_dummy` in `Realize.lean` already cover every
+strict-PPT environment `Z` and strict-PPT sampler `draw` unconditionally against `dummyAdversary`
+(including active environments that observe `d` and inject corrupted shares). Removing this
+admissibility restriction for general adversaries is tracked in #5293. -/
+structure DhAdversaryAdmissible (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
-    (A : ExecAdversary 2 KeGroupInput (F.Desc ⊕ List Bool) DhNetQ (DhNetR F) AdvQ AdvR) : Prop :=
-  (∃ cert : PPTCertificate A (WordInterface.net (dhRealNetPort F descDecoder))
+    (A : ExecAdversary 2 KeGroupInput (F.Desc ⊕ List Bool) DhNetQ (DhNetR F) AdvQ AdvR) :
+    Prop where
+  /-- `A` admits a strict-PPT certificate whose per-activation additive state-growth bound does not
+  increase with `PPTParam.replyBound` (matching `PPTCertificate.exists_steady_of_subsingleton`). -/
+  steady : ∃ cert : PPTCertificate A (WordInterface.net (dhRealNetPort F descDecoder))
       (WordInterface.net control),
-    ∀ κ b₁ b₂ C req, cert.growth ⟨κ, b₁, C⟩ req = cert.growth ⟨κ, b₂, C⟩ req) ∧
-  (∃ sendCap : ℕ → List Bool → ℕ,
+    ∀ (p : PPTParam 2) (b : ℕ) (req : List Bool),
+      cert.growth ⟨p.secParam, b, p.corrupted⟩ req ≤ cert.growth p req
+  /-- Every duplex-channel `send w` query emitted by `A`'s unlowered handler on a decoded control
+  request `req` (from any state `s` and under any untruncated oracle replies) has payload length at
+  most `sendCap κ req` for a uniform polynomial-time computable `sendCap : ℕ → List Bool → ℕ`. -/
+  sends : ∃ sendCap : ℕ → List Bool → ℕ,
     ComputableInPolyTime (fun x : ℕ × List Bool => sendCap x.1 x.2)
       (encPair encUnary encBits) encUnary ∧
     ∀ κ C (req : List Bool) (s : (A κ C).State),
       (((A κ C).handle (control.queryDecoder.decode req)).run s).QueriesSatisfy fun nq =>
         match nq with
         | .inr (.inr (.inl (_, .send w))) => w.length ≤ sendCap κ req
-        | _ => True)
+        | _ => True
 
 /-- The dummy adversary satisfies `DhAdversaryAdmissible` unconditionally, with zero state growth
 and `sendCap _ req := req.length`. -/
 theorem dhAdversaryAdmissible_dummy (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) :
     DhAdversaryAdmissible F descDecoder (dhRealNetPort F descDecoder)
-      (dummyAdversary 2 DhRealQ (DhRealR F)) := by
-  let netP := dhRealNetPort F descDecoder
-  have hcert := Adversary.isPPT_dummyAdversary 2 netP
-  refine ⟨?_, fun _ req => req.length,
-    ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd encUnary encBits), ?_⟩
-  · obtain ⟨c⟩ := hcert
-    refine ⟨{ c with
-      growth := fun _ _ => 0
-      growth_poly := PolyBounded.const 0
-      preserve := fun p req s result hr => by
-        have hs : result.2 = (c.codec p.secParam p.corrupted).enc s := by
-          unfold wordHandle at hr
-          obtain ⟨y, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-          have hsub : Subsingleton (dummyAdversary 2 DhRealQ (DhRealR F)
-              p.secParam p.corrupted).State := inferInstanceAs (Subsingleton PUnit)
-          exact congrArg (c.codec p.secParam p.corrupted).enc (hsub.elim y.2 s)
-        rw [hs, Nat.add_zero] }, fun _ _ _ _ _ => rfl⟩
-  · intro κ C req s
-    refine OracleComp.QueriesSatisfy.bind (OracleComp.QueriesSatisfy.query ?_)
-      (fun _ => OracleComp.QueriesSatisfy.pure _)
-    dsimp only [Sum.elim]
-    cases h : netP.queryDecoder.decode req with
-    | inl _ => trivial
-    | inr r =>
-      cases r with
-      | inl _ => trivial
-      | inr a =>
-        cases a with
-        | inr _ => trivial
-        | inl px =>
-          rcases px with ⟨i, x⟩
-          cases x with
-          | recv => trivial
-          | send w => exact length_send_le_of_decode_dhRealNetPort F descDecoder req i w h
-
-private abbrev sendPred (mw : ℕ) : DhRealQ → Prop
-  | .inr (.inr (.inl (_, .send w))) => w.length ≤ mw
-  | _ => True
-
-private theorem slotLen_le_of_rel {F : DecodablePrimeOrderGroupFamily}
-    {descDecoder : Decoder F.encDesc} {B : DhSimBounds F descDecoder} {p : PPTParam 2} {mw : ℕ}
-    {s0 s : DhSimState} (hrel : DhSimRel B p mw s0 s) :
-    max (optWordLen s.auth.slot0.msg) (optWordLen s.auth.slot1.msg) ≤
-      max (B.shareCap p.replyBound) mw + (encDhSimState s0).length := by
-  have hslot (i : Fin 2) : optWordLen (s.auth.get i).msg ≤
-      max (B.shareCap p.replyBound) mw + (encDhSimState s0).length := by
-    rcases hrel.2.2 i with heq | ⟨m, heq, hm⟩
-    · rw [heq]; have := optWordLen_le_encDhSimState s0 i; omega
-    · rw [heq]; dsimp only [optWordLen]; omega
-  exact max_le (hslot 0) (hslot 1)
+      (dummyAdversary 2 DhRealQ (DhRealR F)) where
+  steady := by
+    obtain ⟨c⟩ := Adversary.isPPT_dummyAdversary 2 (dhRealNetPort F descDecoder)
+    exact c.exists_steady_of_subsingleton fun _ _ => inferInstanceAs (Subsingleton PUnit)
+  sends :=
+    ⟨fun _ req => req.length,
+      ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd encUnary encBits),
+      fun _ _ req _ =>
+        OracleComp.QueriesSatisfy.bind
+          (OracleComp.QueriesSatisfy.query (sendPred_decode_dhRealNetPort F descDecoder req))
+          (fun _ => OracleComp.QueriesSatisfy.pure _)⟩
 
 private theorem dhSim_runFrom_repliesFit {F : DecodablePrimeOrderGroupFamily}
     {descDecoder : Decoder F.encDesc} (B : DhSimBounds F descDecoder) (p : PPTParam 2) (mw : ℕ)
@@ -703,7 +678,8 @@ theorem isPPT_compSim_dhSim (F : DecodablePrimeOrderGroupFamily) (descDecoder : 
     {A : ExecAdversary 2 KeGroupInput (F.Desc ⊕ List Bool) DhNetQ (DhNetR F) AdvQ AdvR}
     (hA : DhAdversaryAdmissible F descDecoder control A) :
     (compSim (dhSim F) A).IsPPT (dhIdealNetPort F descDecoder) control := by
-  rcases hA with ⟨⟨a, hindep⟩, ⟨sendCap, hsendPoly, hsend⟩⟩
+  obtain ⟨a, hsteady⟩ := hA.steady
+  obtain ⟨sendCap, hsendPoly, hsend⟩ := hA.sends
   let d := dhSimCertificate F descDecoder
   let B := mkDhSimBounds F descDecoder
   let iE := WordInterface.net control
@@ -722,12 +698,9 @@ theorem isPPT_compSim_dhSim (F : DecodablePrimeOrderGroupFamily) (descDecoder : 
       unfold eX X encHandlerCall; fun_prop
     have hsw : ComputableInPolyTime (fun x : X => x.2.2) eX encBits := by
       unfold eX X encHandlerCall; fun_prop
-    have hsdLen : ComputableInPolyTime
-        (fun x : X => (encDhSimState (dhSimStateDecoder.decode (dropDelimited x.2.2))).length)
-        eX encUnary :=
-      ComputableInPolyTime.length_bits.comp
-        (dhSimStateDecoder.computableInPolyTime.encoding_comp.comp
-          (ComputableInPolyTime.dropDelimited.comp hsw))
+    have hsdLen := ComputableInPolyTime.length_bits.comp
+      (dhSimStateDecoder.computableInPolyTime.encoding_comp.comp
+        (ComputableInPolyTime.dropDelimited.comp hsw))
     have hsc := hsendPoly.comp (hκ.prod hreq)
     have hdc : ComputableInPolyTime (fun x : X => B.descCap x.1.replyBound) eX encUnary := by
       unfold DhSimBounds.descCap; fun_prop
@@ -737,46 +710,22 @@ theorem isPPT_compSim_dhSim (F : DecodablePrimeOrderGroupFamily) (descDecoder : 
     fun_prop
   let base (p : PPTParam 2) : PPTParam 2 := ⟨p.secParam, 0, p.corrupted⟩
   let growth (p : PPTParam 2) (req : List Bool) : ℕ :=
-    2 * a.growth (base p) req +
-      (6 * B.orderCap p.replyBound + 4 + 2 * p.secParam +
-        3 * (max (B.shareCap p.replyBound) (sendCap p.secParam req) + 1))
+    2 * a.growth (base p) req + dhSimGrowth B sendCap p req
   have hgrowth : PolyBounded
       (fun pair : PPTParam 2 × List Bool => (encPair (encPPTParam 2) encBits pair).length)
       (fun pair => growth pair.1 pair.2) := by
     let enc := encPair (encPPTParam 2) encBits
-    have hκ : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => x.1.secParam) enc
-        encUnary := by unfold enc; fun_prop
-    have hrb : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => x.1.replyBound) enc
-        encUnary := by unfold enc; fun_prop
-    have hreq : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => x.2) enc encBits := by
-      unfold enc; fun_prop
     have hbase : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => (base x.1, x.2)) enc enc :=
       by unfold base enc; fun_prop
     have haG : PolyBounded (fun x => (enc x).length) (fun x => 2 * a.growth (base x.1) x.2) :=
       (PolyBounded.const 2).mul (a.growth_poly.comp hbase.polyBounded_length)
-    have hsc := hsendPoly.comp (hκ.prod hreq)
-    have hdc : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => B.descCap x.1.replyBound)
-        enc encUnary := by unfold DhSimBounds.descCap; fun_prop
-    have hoc : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => B.orderCap x.1.replyBound)
-        enc encUnary := by unfold DhSimBounds.orderCap; fun_prop
-    have hsh : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => B.shareCap x.1.replyBound)
-        enc encUnary := by unfold DhSimBounds.shareCap; fun_prop
-    have hdUp : ComputableInPolyTime
-        (fun x : PPTParam 2 × List Bool =>
-          6 * B.orderCap x.1.replyBound + 4 + 2 * x.1.secParam +
-            3 * (B.shareCap x.1.replyBound + sendCap x.1.secParam x.2 + 1)) enc encUnary := by
-      fun_prop
-    have hdG := hdUp.polyBounded_length
-    simp only [encUnary_apply, List.length_replicate] at hdG
-    exact (haG.add hdG).mono fun x => by dsimp only [growth]; omega
+    exact haG.add (polyBounded_dhSimGrowth B sendCap hsendPoly)
   refine ⟨PPTCertificate.compOfReachable a d cap hcap ?_ growth hgrowth ?_⟩
-  · intro x σ o t
-    rcases x with ⟨p, ⟨ch, req⟩, sw⟩
+  · intro ⟨p, ⟨_, req⟩, sw⟩ _ o t
     have hsd : (d.codec p.secParam p.corrupted).decode (dropDelimited sw) =
         dhSimStateDecoder.decode (dropDelimited sw) :=
       congrFun dhSimWordCodec_decode (dropDelimited sw)
-    change RepliesFitOn _ _ _ _ _ _ _
-      ((d.codec p.secParam p.corrupted).decode (dropDelimited sw)) t
+    change RepliesFitOn _ _ _ _ _ _ _ ((d.codec p.secParam p.corrupted).decode (dropDelimited sw)) t
     rw [hsd]
     exact dhSim_runFrom_repliesFit B p (sendCap p.secParam req) o _ _ (DhSimRel.refl _ _ _ _) t _
       (hsend p.secParam p.corrupted req _)
@@ -797,26 +746,26 @@ theorem isPPT_compSim_dhSim (F : DecodablePrimeOrderGroupFamily) (descDecoder : 
         unfold wordHandle
         rw [WordCodec.decode_enc]
         exact OracleComp.mem_supportWith_map_iff.mpr ⟨v.1, hleaf.1, rfl⟩)
-    change ((a.codec p.secParam p.corrupted).enc v.1.2).length ≤
-      ((a.codec p.secParam p.corrupted).enc st.1).length +
-        a.growth ⟨p.secParam, L, p.corrupted⟩ req.2 at hcaller
-    rw [hindep p.secParam L 0 p.corrupted req.2] at hcaller
+    have hstLe := hsteady (base p) L req.2
     have hcallee := length_encDhSimState_of_rel hleaf.2
-    have henc : (d.codec p.secParam p.corrupted).enc = encDhSimState := dhSimWordCodec_enc
     have henc' (t1 : (A p.secParam p.corrupted).State) (t2 : DhSimState) :
         ((a.codec.comp d.codec p.secParam p.corrupted).enc (t1, t2)).length =
           2 * ((a.codec p.secParam p.corrupted).enc t1).length + 1 + (encDhSimState t2).length := by
       have hlp := @length_encPair _ _ (a.codec p.secParam p.corrupted).enc
         (d.codec p.secParam p.corrupted).enc (t1, t2)
       have h2 : (d.codec p.secParam p.corrupted).enc t2 = encDhSimState t2 :=
-        DFunLike.congr_fun henc t2
-      exact hlp.trans (congrArg (fun x => 2 * ((a.codec p.secParam p.corrupted).enc t1).length +
-        1 + x.length) h2)
+        DFunLike.congr_fun dhSimWordCodec_enc t2
+      exact hlp.trans (congrArg (fun x =>
+        2 * ((a.codec p.secParam p.corrupted).enc t1).length + 1 + x.length) h2)
     have hlhs := henc' v.1.2 v.2
     have hrhs := henc' st.1 st.2
     change ((a.codec.comp d.codec p.secParam p.corrupted).enc (v.1.2, v.2)).length ≤
       ((a.codec.comp d.codec p.secParam p.corrupted).enc (st.1, st.2)).length + growth p req.2
-    dsimp only [growth, base]
+    dsimp only [growth, dhSimGrowth]
+    dsimp only [base] at hstLe ⊢
+    change ((a.codec p.secParam p.corrupted).enc v.1.2).length ≤
+      ((a.codec p.secParam p.corrupted).enc st.1).length +
+        a.growth ⟨p.secParam, L, p.corrupted⟩ req.2 at hcaller
     omega
 
 end Cslib.Crypto.Protocols.UC

@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
@@ -68,20 +69,20 @@ bound `advantage_dh_sampled_le` folds `draw` into the environment (`absorbSample
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.isPPT_dhSampledDistinguisher`,
-  `Cslib.Crypto.Protocols.UC.isPPT_dhDistinguisher`: `dhSampledDistinguisher` and
-  `dhDistinguisher` are uniform strict PPT whenever `A`, `Z`, and `draw` are strict PPT and `A`
-  satisfies `AdversaryCap` at `C = ∅`.
+* `Cslib.Crypto.Protocols.UC.isPPT_dhSampledDistinguisher`: `dhSampledDistinguisher` is uniform
+  strict PPT whenever `A`, `Z`, and `draw` are strict PPT and `A` satisfies `AdversaryCap` at
+  `C = ∅`.
 * `Cslib.Crypto.Protocols.UC.advantage_dh_sampled_le`: sampled all-honest distinguishing advantage
   bounded by the DDH advantage of `dhSampledDistinguisher F A Z draw` plus `4 / 2 ^ κ`.
 * `Cslib.Crypto.Protocols.UC.dhSource_eligible_dummy`,
   `Cslib.Crypto.Protocols.UC.dhSource_tests_dummy`: the dummy adversary and every strict-PPT
   environment are admitted unconditionally by `dhSource`.
 * `Cslib.Crypto.Protocols.UC.dhWitness_of_ddh`, `Cslib.Crypto.Protocols.UC.dhDummyWitness_of_ddh`,
-  `Cslib.Crypto.Protocols.UC.dh_emulatesOn_of_ddh_control`,
-  `Cslib.Crypto.Protocols.UC.dh_emulatesOn_of_ddh`: computational UC realization of
+  `Cslib.Crypto.Protocols.UC.dh_emulatesOn_admissible_of_ddh`: computational UC realization of
   `(fkeGroup F gen).toProtocol` by `dhReal F gen` under
-  `F.toPrimeOrderGroupFamily.DDH (fun n => (gen n).eval)`.
+  `F.toPrimeOrderGroupFamily.DDH (fun n => (gen n).eval)` (unconditional against `dummyAdversary`,
+  and over `DhAdversaryAdmissible` adversaries for arbitrary `control`; general adversaries tracked
+  in #5293).
 
 ## References
 
@@ -116,14 +117,8 @@ def dhSampledDistinguisher (F : DecodablePrimeOrderGroupFamily) {AdvQ AdvR : Typ
 
 /-! ### Private word interface and PPT certificate for `dhTupleChallenge` -/
 
-private def encDhTuple (F : DecodablePrimeOrderGroupFamily) : DhTuple F ↪ List Bool where
-  toFun t := encPair F.encDesc (encPair encBits (encPair encBits encBits))
-    (t.desc, t.share0, t.share1, t.key)
-  inj' a b h := by
-    have h' := (encPair F.encDesc (encPair encBits (encPair encBits encBits))).injective h
-    rcases a with ⟨d₁, s0₁, s1₁, k₁⟩; rcases b with ⟨d₂, s0₂, s1₂, k₂⟩
-    simp only [Prod.mk.injEq] at h'
-    rcases h' with ⟨rfl, rfl, rfl, rfl⟩; rfl
+private enc_structure encDhTuple (F : DecodablePrimeOrderGroupFamily) : DhTuple F where
+  desc : F.encDesc, share0 : encBits, share1 : encBits, key : encBits
 
 private def dhTupleDecoder (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) : Decoder (encDhTuple F) :=
@@ -141,14 +136,8 @@ private def dhTupleWire (F : DecodablePrimeOrderGroupFamily) (descDecoder : Deco
       reply := encDhTuple F
       replyDecoder := dhTupleDecoder F descDecoder }
 
-private def encDhFlags : DhFlags ↪ List Bool where
-  toFun f := encPair encBool (encPair encBool (encPair encBool encBool))
-    (f.started0, f.started1, f.released0, f.released1)
-  inj' a b h := by
-    have h' := (encPair encBool (encPair encBool (encPair encBool encBool))).injective h
-    rcases a with ⟨a0, a1, a2, a3⟩; rcases b with ⟨b0, b1, b2, b3⟩
-    simp only [Prod.mk.injEq] at h'
-    rcases h' with ⟨rfl, rfl, rfl, rfl⟩; rfl
+private enc_structure encDhFlags : DhFlags where
+  started0 : encBool, started1 : encBool, released0 : encBool, released1 : encBool
 
 private def dhFlagsDecoder : Decoder encDhFlags :=
   (Decoder.pair Decoder.bool (Decoder.pair Decoder.bool
@@ -162,21 +151,67 @@ private def dhFlagsCodec : WordCodec DhFlags where
   decode := dhFlagsDecoder.decode
   decode_enc := dhFlagsDecoder.decode_enc
 
-private theorem length_encDhFlags (f : DhFlags) : (encDhFlags f).length = 10 := by
-  change (encPair encBool (encPair encBool (encPair encBool encBool)) _).length = 10
-  simp only [length_encPair, encBool_apply, List.length_singleton]
+private instance instFiniteDhFlags : Finite DhFlags :=
+  Finite.of_injective
+    (fun f : DhFlags => (f.started0, f.started1, f.released0, f.released1))
+    fun ⟨_, _, _, _⟩ ⟨_, _, _, _⟩ h => by
+      simp only [Prod.mk.injEq] at h
+      rcases h with ⟨rfl, rfl, rfl, rfl⟩; rfl
 
-private theorem tuple_field_lengths_le {F : DecodablePrimeOrderGroupFamily} (t : DhTuple F) :
-    (F.encDesc t.desc).length ≤ (encDhTuple F t).length ∧
-      t.share0.length ≤ (encDhTuple F t).length ∧
-      t.share1.length ≤ (encDhTuple F t).length ∧
-      t.key.length ≤ (encDhTuple F t).length := by
-  have hlen : (encDhTuple F t).length =
-      2 * (F.encDesc t.desc).length + 1 +
-        (2 * t.share0.length + 1 + (2 * t.share1.length + 1 + t.key.length)) := by
-    change (encPair F.encDesc (encPair encBits (encPair encBits encBits)) _).length = _
-    simp only [length_encPair, encBits_apply]
-  omega
+private theorem length_encDhFlags (f : DhFlags) : (encDhFlags f).length = 10 := by
+  simp only [encDhFlags_apply, encDhFlagsFields, length_encPair, encBool_apply,
+    List.length_singleton]
+
+private def dhRawTag : DhNetQ → Fin 6
+  | .inl () => 0
+  | .inr (.inl _) => 1
+  | .inr (.inr (.leak 0)) => 2
+  | .inr (.inr (.leak 1)) => 3
+  | .inr (.inr (.release 0)) => 4
+  | .inr (.inr (.release 1)) => 5
+
+private theorem computable_dhPartyTag (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) :
+    ComputableInPolyTime
+      (fun p : Fin 2 × KeGroupInput =>
+        (p.1, match p.2 with | .params => false | .key => true))
+      (keGroupPartyPort F descDecoder).query (encFinite (Fin 2 × Bool)) :=
+  (ComputableInPolyTime.of_finite (id : Fin 2 × Bool → Fin 2 × Bool)
+    (encIn := encPair (encFinEnum (Fin 2)) encBool) (encOut := encFinite (Fin 2 × Bool))).comp
+    (ComputableInPolyTime.of_eq fun ⟨i, k⟩ => (keGroupPartyPort_query F descDecoder i k).symm)
+
+private theorem computable_dhRawTag (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) :
+    ComputableInPolyTime dhRawTag (dhRawNetPort F descDecoder).query (encFinite (Fin 6)) := by
+  have hdupTag : ComputableInPolyTime
+      (fun b : DuplexBackdoor => match b with
+        | .leak 0 => (2 : Fin 6) | .leak 1 => 3 | .release 0 => 4 | .release 1 => 5)
+      duplexBackdoorPort.query (encFinite (Fin 6)) :=
+    ((ComputableInPolyTime.of_finite (fun p : Bool × Bool =>
+        match p with
+        | (false, false) => (2 : Fin 6) | (false, true) => 3
+        | (true, false) => 4 | (true, true) => 5)
+        (encIn := encPair encBool encBool) (encOut := encFinite (Fin 6))).comp
+      (ComputableInPolyTime.of_eq
+        (f := fun b : DuplexBackdoor => match b with
+          | .leak i => (false, decide (i = 1)) | .release i => (true, decide (i = 1)))
+        fun b => (duplexBackdoorPort_query b).symm)).of_enc_eq fun b => by
+        rcases b with i | i <;> fin_cases i <;> rfl
+  exact ((ComputableInPolyTime.sumElim (encA := encUnit) (encB := duplexNetPort.query)
+      (.const (0 : Fin 6)) (ComputableInPolyTime.sumElim (.const (1 : Fin 6)) hdupTag)).comp
+    (ComputableInPolyTime.of_eq (f := id)
+      fun q => (dhRawNetPort_query F descDecoder q).symm)).of_enc_eq fun q => by
+    rcases q with ⟨⟩ | (_ | (i | i))
+    · rfl
+    · rfl
+    · fin_cases i <;> rfl
+    · fin_cases i <;> rfl
+
+private theorem computable_dhTupleShare (F : DecodablePrimeOrderGroupFamily) (i : Fin 2) :
+    ComputableInPolyTime (fun t : DhTuple F => t.share i) (encDhTuple F) encBits := by
+  fin_cases i
+  · exact encDhTuple_share0_polyTime F .id'
+  · exact encDhTuple_share1_polyTime F .id'
 
 private theorem dhTupleChallenge_isPPT (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) :
@@ -185,7 +220,6 @@ private theorem dhTupleChallenge_isPPT (F : DecodablePrimeOrderGroupFamily)
   let party := keGroupPartyPort F descDecoder
   let raw := dhRawNetPort F descDecoder
   let iE := WordInterface.protocol party raw
-  let iI := dhTupleWire F descDecoder
   let X := PPTParam 2 × (iE.Channel × List Bool) × List Bool
   let eX := encHandlerCall (encPPTParam 2) (encFinite iE.Channel) encBits
   have hch : ComputableInPolyTime (fun x : X => x.2.1.1) eX (encFinite iE.Channel) := by
@@ -196,36 +230,7 @@ private theorem dhTupleChallenge_isPPT (F : DecodablePrimeOrderGroupFamily)
     unfold eX X encHandlerCall; fun_prop
   have hrb : ComputableInPolyTime (fun x : X => x.1.replyBound) eX encUnary := by
     unfold eX X encHandlerCall; fun_prop
-  have hfl : ComputableInPolyTime (fun x : X => dhFlagsDecoder.decode x.2.2) eX encDhFlags :=
-    dhFlagsDecoder.computableInPolyTime.comp hsw
-  have hflF : Finite DhFlags :=
-    Finite.of_injective
-      (fun f : DhFlags => (f.started0, f.started1, f.released0, f.released1))
-      fun a b h => by
-        rcases a with ⟨_, _, _, _⟩; rcases b with ⟨_, _, _, _⟩
-        simp only [Prod.mk.injEq] at h; rcases h with ⟨rfl, rfl, rfl, rfl⟩; rfl
-  let _ := hflF
-  have htupleFlat : ComputableInPolyTime
-      (fun t : DhTuple F => (t.desc, t.share0, t.share1, t.key))
-      (encDhTuple F) (encPair F.encDesc (encPair encBits (encPair encBits encBits))) :=
-    ComputableInPolyTime.of_eq fun _ => rfl
-  have htDesc : ComputableInPolyTime DhTuple.desc (encDhTuple F) F.encDesc :=
-    (ComputableInPolyTime.fst F.encDesc
-      (encPair encBits (encPair encBits encBits))).comp htupleFlat
-  have htS0 : ComputableInPolyTime DhTuple.share0 (encDhTuple F) encBits :=
-    ((ComputableInPolyTime.fst encBits (encPair encBits encBits)).comp
-      (ComputableInPolyTime.snd F.encDesc
-        (encPair encBits (encPair encBits encBits)))).comp htupleFlat
-  have htS1 : ComputableInPolyTime DhTuple.share1 (encDhTuple F) encBits :=
-    ((ComputableInPolyTime.fst encBits encBits).comp
-      ((ComputableInPolyTime.snd encBits (encPair encBits encBits)).comp
-        (ComputableInPolyTime.snd F.encDesc
-          (encPair encBits (encPair encBits encBits))))).comp htupleFlat
-  have htKey : ComputableInPolyTime DhTuple.key (encDhTuple F) encBits :=
-    ((ComputableInPolyTime.snd encBits encBits).comp
-      ((ComputableInPolyTime.snd encBits (encPair encBits encBits)).comp
-        (ComputableInPolyTime.snd F.encDesc
-          (encPair encBits (encPair encBits encBits))))).comp htupleFlat
+  have hfl := dhFlagsDecoder.computableInPolyTime.comp hsw
   let getTuple (x : X) : WordOracleComp Unit (DhTuple F) :=
     (dhTupleDecoder F descDecoder).decode <$>
       (List.take x.1.replyBound <$>
@@ -233,18 +238,24 @@ private theorem dhTupleChallenge_isPPT (F : DecodablePrimeOrderGroupFamily)
   have hgetTuple : IsOraclePPTOn eX (encDhTuple F) getTuple :=
     (IsOraclePPTOn.query_take () (.const (encUnit ())) hrb).map
       (dhTupleDecoder F descDecoder).computableInPolyTime
-  have hpTag : ComputableInPolyTime
-      (fun x : X => ((party.queryDecoder.decode x.2.1.2).1,
-        match (party.queryDecoder.decode x.2.1.2).2 with | .params => false | .key => true))
-      eX (encFinite (Fin 2 × Bool)) :=
-    ((ComputableInPolyTime.of_finite (id : Fin 2 × Bool → Fin 2 × Bool)
-        (encIn := encPair (encFinEnum (Fin 2)) encBool)
-        (encOut := encFinite (Fin 2 × Bool))).comp
-      (ComputableInPolyTime.of_eq
-        (f := fun p : Fin 2 × KeGroupInput =>
-          (p.1, match p.2 with | .params => false | .key => true))
-        fun ⟨i, k⟩ => (keGroupPartyPort_query F descDecoder i k).symm)).comp
-      (party.queryDecoder.computableInPolyTime.comp hreq)
+  have mapConstFlags {f : DhTuple F → List Bool}
+      (hf : ComputableInPolyTime f (encDhTuple F) encBits) :
+      IsOraclePPTOn eX (encPair encBits encBits) fun x =>
+        (fun t => (f t, encDhFlags (dhFlagsDecoder.decode x.2.2))) <$> getTuple x :=
+    hgetTuple.map_with ((hf.comp (ComputableInPolyTime.snd eX (encDhTuple F))).prod
+      (hfl.encoding_comp.comp (ComputableInPolyTime.fst eX (encDhTuple F))))
+  have mapCondFlags {cond : DhFlags → Bool} {next : DhFlags → DhFlags}
+      {f : DhTuple F → List Bool} (dflt : List Bool)
+      (hf : ComputableInPolyTime f (encDhTuple F) encBits) :
+      IsOraclePPTOn eX (encPair encBits encBits) fun x =>
+        let fl := dhFlagsDecoder.decode x.2.2
+        (fun t => (if cond fl then f t else dflt, encDhFlags (next fl))) <$> getTuple x :=
+    hgetTuple.map_with
+      (((((ComputableInPolyTime.of_finite (encOut := encBool) cond).comp hfl).comp
+          (ComputableInPolyTime.fst eX (encDhTuple F))).ite'
+        (hf.comp (ComputableInPolyTime.snd eX (encDhTuple F))) (.const dflt)).prod
+        (((ComputableInPolyTime.of_finite next).comp hfl).encoding_comp.comp
+          (ComputableInPolyTime.fst eX (encDhTuple F))))
   let partyBranch (x : X) : WordOracleComp Unit (List Bool × List Bool) :=
     let (i, inp) := party.queryDecoder.decode x.2.1.2
     let fl := dhFlagsDecoder.decode x.2.2
@@ -257,122 +268,67 @@ private theorem dhTupleChallenge_isPPT (F : DecodablePrimeOrderGroupFamily)
           encDhFlags fl₁)) <$>
       getTuple x
   have hpartyPPT : IsOraclePPTOn eX (encPair encBits encBits) partyBranch := by
-    have hmap : ∀ c : Fin 2 × Bool,
-        IsOraclePPTOn eX (encPair encBits encBits) fun x =>
-          let fl := dhFlagsDecoder.decode x.2.2
-          (fun t : DhTuple F =>
-            if c.2 then
-              let fl₁ := fl.setStarted c.1
-              (party.reply (if fl₁.released (1 - c.1) then some (.inr t.key) else none),
-                encDhFlags fl₁)
-            else (party.reply (some (.inl t.desc)), encDhFlags fl)) <$>
-            getTuple x := fun ⟨i, b⟩ => by
-      cases b with
-      | false =>
-        have hrep : ComputableInPolyTime
-            (fun t : DhTuple F => party.reply (some (.inl t.desc))) (encDhTuple F) encBits :=
-          ((ComputableInPolyTime.optionSome (encSum F.encDesc encBits)).comp
-            ((ComputableInPolyTime.sumInl F.encDesc encBits).comp htDesc)).of_enc_eq fun t => by
-            simp [party, keGroupPartyPort_reply]
-        exact hgetTuple.map_with
-          ((hrep.comp (ComputableInPolyTime.snd eX (encDhTuple F))).prod
-            (hfl.encoding_comp.comp (ComputableInPolyTime.fst eX (encDhTuple F))))
-      | true =>
-        have hnext : ComputableInPolyTime (fun f : DhFlags => f.setStarted i) encDhFlags
-            encDhFlags := ComputableInPolyTime.of_finite _
-        have hrel : ComputableInPolyTime (fun f : DhFlags => (f.setStarted i).released (1 - i))
-            encDhFlags encBool := ComputableInPolyTime.of_finite _
-        have hkey : ComputableInPolyTime
-            (fun t : DhTuple F => party.reply (some (.inr t.key))) (encDhTuple F) encBits :=
-          ((ComputableInPolyTime.optionSome (encSum F.encDesc encBits)).comp
-            ((ComputableInPolyTime.sumInr F.encDesc encBits).comp htKey)).of_enc_eq fun t => by
-            simp [party, keGroupPartyPort_reply]
-        have hrep := ((hrel.comp hfl).comp (ComputableInPolyTime.fst eX (encDhTuple F))).ite'
-          (hkey.comp (ComputableInPolyTime.snd eX (encDhTuple F)))
-          (.const (party.reply none))
-        refine hgetTuple.map_with ((hrep.of_enc_eq fun ⟨x, t⟩ => by
-          simp only [Function.comp_apply]
-          cases ((dhFlagsDecoder.decode x.2.2).setStarted i).released (1 - i) <;> rfl).prod
-          ((hnext.comp hfl).encoding_comp.comp (ComputableInPolyTime.fst eX (encDhTuple F))))
-    refine (IsOraclePPTOn.finite_cases hpTag hmap).congr fun x σ o t => ?_
-    apply congrArg (fun prog => ProbOracleComp.runWith o prog t)
-    dsimp only [partyBranch, Decoder.decode]
-    cases (party.queryDecoder.decode x.2.1.2).2 <;> simp only [Bool.false_eq_true, ↓reduceIte]
-  let rawTag : DhNetQ → Fin 6
-    | .inl () => 0
-    | .inr (.inl _) => 1
-    | .inr (.inr (.leak 0)) => 2
-    | .inr (.inr (.leak 1)) => 3
-    | .inr (.inr (.release 0)) => 4
-    | .inr (.inr (.release 1)) => 5
-  have hrawTag : ComputableInPolyTime (fun x : X => rawTag (raw.queryDecoder.decode x.2.1.2)) eX
-      (encFinite (Fin 6)) := by
-    have hdupTag : ComputableInPolyTime
-        (fun b : DuplexBackdoor => match b with
-          | .leak 0 => (2 : Fin 6) | .leak 1 => 3 | .release 0 => 4 | .release 1 => 5)
-        duplexBackdoorPort.query (encFinite (Fin 6)) :=
-      ((ComputableInPolyTime.of_finite (fun p : Bool × Bool =>
-          match p with
-          | (false, false) => (2 : Fin 6) | (false, true) => 3
-          | (true, false) => 4 | (true, true) => 5)
-          (encIn := encPair encBool encBool) (encOut := encFinite (Fin 6))).comp
-        (ComputableInPolyTime.of_eq
-          (f := fun b : DuplexBackdoor => match b with
-            | .leak i => (false, decide (i = 1)) | .release i => (true, decide (i = 1)))
-          fun b => (duplexBackdoorPort_query b).symm)).of_enc_eq fun b => by
-          rcases b with i | i <;> fin_cases i <;> rfl
-    have hrt : ComputableInPolyTime rawTag raw.query (encFinite (Fin 6)) :=
-      ((ComputableInPolyTime.sumElim (encA := encUnit)
-          (encB := duplexNetPort.query) (.const (0 : Fin 6))
-          (ComputableInPolyTime.sumElim (.const (1 : Fin 6)) hdupTag)).comp
-        (ComputableInPolyTime.of_eq (f := id)
-          fun q => (dhRawNetPort_query F descDecoder q).symm)).of_enc_eq fun q => by
-        rcases q with ⟨⟩ | (_ | (i | i))
-        · rfl
-        · rfl
-        · fin_cases i <;> rfl
-        · fin_cases i <;> rfl
-    exact hrt.comp (raw.queryDecoder.computableInPolyTime.comp hreq)
+    let pBranch (c : Fin 2 × Bool) (x : X) : WordOracleComp Unit (List Bool × List Bool) :=
+      let fl := dhFlagsDecoder.decode x.2.2
+      (fun t : DhTuple F =>
+        if c.2 then
+          let fl₁ := fl.setStarted c.1
+          (party.reply (if fl₁.released (1 - c.1) then some (.inr t.key) else none),
+            encDhFlags fl₁)
+        else (party.reply (some (.inl t.desc)), encDhFlags fl)) <$>
+        getTuple x
+    refine (IsOraclePPTOn.finite_cases (branch := pBranch)
+      ((computable_dhPartyTag F descDecoder).comp
+        (party.queryDecoder.computableInPolyTime.comp hreq)) fun ⟨i, b⟩ => ?_).congr
+      fun x _ o t => congrArg (fun prog => ProbOracleComp.runWith o prog t) (by
+        dsimp only [pBranch, partyBranch, Function.comp_apply]
+        cases (party.queryDecoder.decode x.2.1.2).2 <;> rfl)
+    cases b with
+    | false =>
+      exact mapConstFlags <|
+        ((ComputableInPolyTime.optionSome (encSum F.encDesc encBits)).comp
+          ((ComputableInPolyTime.sumInl F.encDesc encBits).comp
+            (encDhTuple_desc_polyTime F .id'))).of_enc_eq fun _ => by
+          simp [party, keGroupPartyPort_reply]
+    | true =>
+      have hkey : ComputableInPolyTime
+          (fun t : DhTuple F => party.reply (some (.inr t.key))) (encDhTuple F) encBits :=
+        ((ComputableInPolyTime.optionSome (encSum F.encDesc encBits)).comp
+          ((ComputableInPolyTime.sumInr F.encDesc encBits).comp
+            (encDhTuple_key_polyTime F .id'))).of_enc_eq fun _ => by
+          simp [party, keGroupPartyPort_reply]
+      exact (mapCondFlags (cond := fun f => (f.setStarted i).released (1 - i))
+        (next := fun f => f.setStarted i) (party.reply none) hkey).congr fun x _ o t =>
+        congrArg (fun prog => ProbOracleComp.runWith o prog t) (by
+          dsimp only [pBranch]
+          cases ((dhFlagsDecoder.decode x.2.2).setStarted i).released (1 - i) <;> rfl)
   let mkLeak (i : Fin 2) (x : X) : WordOracleComp Unit (List Bool × List Bool) :=
     let fl := dhFlagsDecoder.decode x.2.2
     (fun t : DhTuple F =>
       (raw.reply (.inr (.inr (if fl.started i then some (t.share i) else none))),
         encDhFlags fl)) <$> getTuple x
   have hleakPPT (i : Fin 2) : IsOraclePPTOn eX (encPair encBits encBits) (mkLeak i) := by
-    have hst : ComputableInPolyTime (fun f : DhFlags => f.started i) encDhFlags encBool :=
-      ComputableInPolyTime.of_finite _
-    have hsh : ComputableInPolyTime (fun t : DhTuple F => t.share i) (encDhTuple F) encBits := by
-      fin_cases i
-      · exact htS0
-      · exact htS1
-    have hopt : ComputableInPolyTime (fun t : DhTuple F => some (t.share i))
-        (encDhTuple F) duplexBackdoorPort.reply :=
-      ((ComputableInPolyTime.optionSome encBits).comp hsh).of_enc_eq fun t =>
-        duplexBackdoorPort_reply (some (t.share i))
     have hsome : ComputableInPolyTime
         (fun t : DhTuple F => raw.reply (.inr (.inr (some (t.share i))))) (encDhTuple F) encBits :=
-      ((ComputableInPolyTime.sumInr (encOption F.encDesc)
-        (WordPort.sum duplexPartyPort duplexBackdoorPort).reply).comp
+      ((ComputableInPolyTime.sumInr (encOption F.encDesc) duplexNetPort.reply).comp
         ((ComputableInPolyTime.sumInr duplexPartyPort.reply duplexBackdoorPort.reply).comp
-          hopt)).of_enc_eq fun t => by
+          (((ComputableInPolyTime.optionSome encBits).comp
+            (computable_dhTupleShare F i)).of_enc_eq fun _ =>
+            duplexBackdoorPort_reply _))).of_enc_eq fun _ => by
         simp [raw, dhRawNetPort_reply, WordPort.sum]
-    have hrep := ((hst.comp hfl).comp (ComputableInPolyTime.fst eX (encDhTuple F))).ite'
-      (hsome.comp (ComputableInPolyTime.snd eX (encDhTuple F)))
-      (.const (raw.reply (.inr (.inr none))))
-    exact hgetTuple.map_with ((hrep.of_enc_eq fun ⟨x, t⟩ => by
-      simp only [Function.comp_apply]
-      cases (dhFlagsDecoder.decode x.2.2).started i <;> rfl).prod
-      (hfl.encoding_comp.comp (ComputableInPolyTime.fst eX (encDhTuple F))))
+    exact (mapCondFlags (cond := fun f => f.started i) (next := id)
+      (raw.reply (.inr (.inr none))) hsome).congr fun x _ o t =>
+      congrArg (fun prog => ProbOracleComp.runWith o prog t) (by
+        dsimp only [mkLeak]; cases (dhFlagsDecoder.decode x.2.2).started i <;> rfl)
   let mkRel (i : Fin 2) (x : X) : WordOracleComp Unit (List Bool × List Bool) :=
     let fl := dhFlagsDecoder.decode x.2.2
     pure (raw.reply (.inr (.inr none)),
       encDhFlags (if fl.started i then fl.setReleased i else fl))
-  have hrelPPT (i : Fin 2) : IsOraclePPTOn eX (encPair encBits encBits) (mkRel i) := by
-    have hup : ComputableInPolyTime
-        (fun f : DhFlags => if f.started i then f.setReleased i else f) encDhFlags encDhFlags :=
-      ComputableInPolyTime.of_finite _
-    exact ((ComputableInPolyTime.const (raw.reply (.inr (.inr none)))).prod
-      (hup.comp hfl).encoding_comp).isPPTOn.isOraclePPTOn
+  have hrelPPT (i : Fin 2) : IsOraclePPTOn eX (encPair encBits encBits) (mkRel i) :=
+    ((ComputableInPolyTime.const (raw.reply (.inr (.inr none)))).prod
+      ((ComputableInPolyTime.of_finite
+        (fun f : DhFlags => if f.started i then f.setReleased i else f)).comp
+        hfl).encoding_comp).isPPTOn.isOraclePPTOn
   let rawBranches : Fin 6 → X → WordOracleComp Unit (List Bool × List Bool)
     | 0 => fun x => (fun t : DhTuple F =>
         (raw.reply (.inl (some t.desc)), encDhFlags (dhFlagsDecoder.decode x.2.2))) <$> getTuple x
@@ -382,18 +338,16 @@ private theorem dhTupleChallenge_isPPT (F : DecodablePrimeOrderGroupFamily)
     | 4 => mkRel 0
     | 5 => mkRel 1
   have hrawPPT : IsOraclePPTOn eX (encPair encBits encBits)
-      (fun x => rawBranches (rawTag (raw.queryDecoder.decode x.2.1.2)) x) := by
-    refine IsOraclePPTOn.finite_cases hrawTag fun c => ?_
+      (fun x => rawBranches (dhRawTag (raw.queryDecoder.decode x.2.1.2)) x) := by
+    refine IsOraclePPTOn.finite_cases
+      ((computable_dhRawTag F descDecoder).comp
+        (raw.queryDecoder.computableInPolyTime.comp hreq)) fun c => ?_
     fin_cases c
-    · have hdRep : ComputableInPolyTime
-          (fun t : DhTuple F => raw.reply (.inl (some t.desc))) (encDhTuple F) encBits :=
-        ((ComputableInPolyTime.sumInl (encOption F.encDesc)
-          (WordPort.sum duplexPartyPort duplexBackdoorPort).reply).comp
-          ((ComputableInPolyTime.optionSome F.encDesc).comp htDesc)).of_enc_eq fun t => by
+    · exact mapConstFlags <|
+        ((ComputableInPolyTime.sumInl (encOption F.encDesc) duplexNetPort.reply).comp
+          ((ComputableInPolyTime.optionSome F.encDesc).comp
+            (encDhTuple_desc_polyTime F .id'))).of_enc_eq fun _ => by
           simp [raw, dhRawNetPort_reply]
-      exact hgetTuple.map_with
-        ((hdRep.comp (ComputableInPolyTime.snd eX (encDhTuple F))).prod
-          (hfl.encoding_comp.comp (ComputableInPolyTime.fst eX (encDhTuple F))))
     · exact ((ComputableInPolyTime.const (raw.reply (.inr (.inl none)))).prod
         hfl.encoding_comp).isPPTOn.isOraclePPTOn
     · exact hleakPPT 0
@@ -402,7 +356,7 @@ private theorem dhTupleChallenge_isPPT (F : DecodablePrimeOrderGroupFamily)
     · exact hrelPPT 1
   let allBranch : iE.Channel → X → WordOracleComp Unit (List Bool × List Bool)
     | .inl () => partyBranch
-    | .inr () => fun x => rawBranches (rawTag (raw.queryDecoder.decode x.2.1.2)) x
+    | .inr () => fun x => rawBranches (dhRawTag (raw.queryDecoder.decode x.2.1.2)) x
   have hhandle := IsOraclePPTOn.finite_cases (branch := allBranch) hch fun c => by
     rcases c with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
     · exact hpartyPPT
@@ -423,7 +377,7 @@ private theorem dhTupleChallenge_isPPT (F : DecodablePrimeOrderGroupFamily)
       have hs := length_encDhFlags s
       change (encDhFlags y.2).length ≤ (encDhFlags s).length + 0
       omega }⟩
-  refine hhandle.congr fun x σ o t => ?_
+  refine hhandle.congr fun x _ o t => ?_
   apply congrArg (fun prog => ProbOracleComp.runWith o prog t)
   rcases x with ⟨p, ⟨⟨⟨⟩⟩ | ⟨⟨⟩⟩, req⟩, sw⟩
   · simp only [allBranch, partyBranch, party, getTuple, wordHandle, dhTupleChallenge,
@@ -438,16 +392,33 @@ private theorem dhTupleChallenge_isPPT (F : DecodablePrimeOrderGroupFamily)
       StateT.run, ProbOracleComp.lowerWith]
     generalize raw.queryDecoder.decode req = q
     rcases q with ⟨⟩ | (_ | (i | i))
-    · simp only [rawTag, rawBranches, getTuple, ProbOracleComp.simulate_bind,
+    · simp only [dhRawTag, rawBranches, getTuple, ProbOracleComp.simulate_bind,
         ProbOracleComp.simulate_query, WordInterface.lowerQuery, map_eq_bind_pure_comp, bind_assoc]
       exact congrArg (ProbOracleComp.query _ >>= ·) (funext fun _ => rfl)
     · rfl
     · fin_cases i <;>
-      · simp only [rawTag, rawBranches, mkLeak, getTuple, ProbOracleComp.simulate_bind,
+      · simp only [dhRawTag, rawBranches, mkLeak, getTuple, ProbOracleComp.simulate_bind,
           ProbOracleComp.simulate_query, WordInterface.lowerQuery, map_eq_bind_pure_comp,
           bind_assoc]
         exact congrArg (ProbOracleComp.query _ >>= ·) (funext fun _ => rfl)
     · fin_cases i <;> rfl
+
+private theorem mem_support_dhTuple_bind {F : DecodablePrimeOrderGroupFamily}
+    {descDecoder : Decoder F.encDesc} {α : Type} (replyBound : ℕ)
+    (k : DhTuple F → ProbOracleComp (DhTuplePort F) α) {y : α}
+    (hy : y ∈ OracleComp.support
+      (ProbOracleComp.lowerWith (dhTupleWire F descDecoder) replyBound
+        (ProbOracleComp.query (spec := DhTuplePort F) () >>= k))) :
+    ∃ w : List Bool,
+      y ∈ OracleComp.support
+        (ProbOracleComp.lowerWith (dhTupleWire F descDecoder) replyBound
+          (k ((dhTupleDecoder F descDecoder).decode (List.take replyBound w)))) := by
+  simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+    ProbOracleComp.simulate_query, WordInterface.lowerQuery, dhTupleWire, WordInterface.net] at hy
+  obtain ⟨_, ht, hy'⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
+  obtain ⟨_, hu, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp ht
+  obtain ⟨w, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hu
+  exact ⟨w, hy'⟩
 
 private theorem dhTupleChallenge_isReplyBounded (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) :
@@ -462,70 +433,54 @@ private theorem dhTupleChallenge_isReplyBounded (F : DecodablePrimeOrderGroupFam
   refine ⟨fun p => c * (p.replyBound + 1) ^ k + 5,
     ((PolyBounded.const c).mul ((hrb.add (PolyBounded.const 1)).pow k)).add (PolyBounded.const 5),
     fun p q s x hx => ?_⟩
-  have hdecLe (w : List Bool) :
-      (encDhTuple F ((dhTupleDecoder F descDecoder).decode (List.take p.replyBound w))).length ≤
-        c * (p.replyBound + 1) ^ k :=
-    (hc (List.take p.replyBound w)).trans (Nat.mul_le_mul_left c
-      (Nat.pow_le_pow_left (Nat.add_le_add_right (List.length_take_le _ _) 1) k))
-  have hoptSome : ∀ {α : Type} (e : α ↪ List Bool) (a : α),
-      (encOption e (some a)).length = (e a).length + 1 := fun _ _ => rfl
+  have htuple {α : Type} {kfun : DhTuple F → ProbOracleComp (DhTuplePort F) α} {z : α}
+      (hz : z ∈ OracleComp.support (ProbOracleComp.lowerWith (dhTupleWire F descDecoder)
+        p.replyBound (ProbOracleComp.query (spec := DhTuplePort F) () >>= kfun))) :
+      ∃ t : DhTuple F, (encDhTuple F t).length ≤ c * (p.replyBound + 1) ^ k ∧
+        z ∈ OracleComp.support
+          (ProbOracleComp.lowerWith (dhTupleWire F descDecoder) p.replyBound (kfun t)) := by
+    obtain ⟨w, hz'⟩ := mem_support_dhTuple_bind (descDecoder := descDecoder) p.replyBound _ hz
+    exact ⟨_, (hc (List.take p.replyBound w)).trans (Nat.mul_le_mul_left c
+      (Nat.pow_le_pow_left (Nat.add_le_add_right (List.length_take_le _ _) 1) k)), hz'⟩
   rcases q with ⟨i, inp⟩ | ⟨⟨⟩ | _ | i | i⟩
-  · simp only [dhTupleChallenge, HybridFunctionality.toMachine, StateT.run,
-      ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-      WordInterface.lowerQuery, dhTupleWire, WordInterface.net] at hx
-    obtain ⟨t, ht, hx'⟩ := OracleComp.mem_supportWith_bind_iff.mp hx
-    obtain ⟨u, hu, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp ht
-    obtain ⟨w, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hu
-    have hfl := tuple_field_lengths_le
-      ((dhTupleDecoder F descDecoder).decode (List.take p.replyBound w))
-    have hdl := hdecLe w
+  · obtain ⟨t, hdl, hx'⟩ := htuple hx
     cases inp with
     | params =>
       obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
-      change ((keGroupPartyPort F descDecoder).reply (some (.inl _))).length ≤
-        c * (p.replyBound + 1) ^ k + 5
-      rw [keGroupPartyPort_reply, hoptSome, encSum_inl, List.length_cons]
+      have hf := encDhTuple_desc_length_le F t
+      change ((keGroupPartyPort F descDecoder).reply (some (.inl t.desc))).length ≤ _
+      simp only [keGroupPartyPort_reply, encOption_some, encSum_inl, List.length_cons]
       omega
     | key =>
       obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
-      change ((keGroupPartyPort F descDecoder).reply _).length ≤ c * (p.replyBound + 1) ^ k + 5
+      have hf := encDhTuple_key_length_le F t
+      change ((keGroupPartyPort F descDecoder).reply _).length ≤ _
       split_ifs
-      · rw [keGroupPartyPort_reply, hoptSome, encSum_inr, List.length_cons, encBits_apply]
+      · simp only [keGroupPartyPort_reply, encOption_some, encSum_inr, List.length_cons,
+          encBits_apply] at hf ⊢
         omega
       · simp [keGroupPartyPort_reply, encOption]
-  · simp only [dhTupleChallenge, HybridFunctionality.toMachine, StateT.run,
-      ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-      WordInterface.lowerQuery, dhTupleWire, WordInterface.net] at hx
-    obtain ⟨t, ht, hx'⟩ := OracleComp.mem_supportWith_bind_iff.mp hx
-    obtain ⟨u, hu, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp ht
-    obtain ⟨w, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hu
+  · obtain ⟨t, hdl, hx'⟩ := htuple hx
     obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
-    have hfl := tuple_field_lengths_le
-      ((dhTupleDecoder F descDecoder).decode (List.take p.replyBound w))
-    have hdl := hdecLe w
-    change ((dhRawNetPort F descDecoder).reply (.inl (some _))).length ≤
-      c * (p.replyBound + 1) ^ k + 5
-    rw [dhRawNetPort_reply, encSum_inl, List.length_cons, hoptSome]
+    have hf := encDhTuple_desc_length_le F t
+    change ((dhRawNetPort F descDecoder).reply (.inl (some t.desc))).length ≤ _
+    simp only [dhRawNetPort_reply, encSum_inl, encOption_some, List.length_cons]
     omega
   · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx
     simp [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum, encOption]
-  · simp only [dhTupleChallenge, HybridFunctionality.toMachine, StateT.run,
-      ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-      WordInterface.lowerQuery, dhTupleWire, WordInterface.net] at hx
-    obtain ⟨t, ht, hx'⟩ := OracleComp.mem_supportWith_bind_iff.mp hx
-    obtain ⟨u, hu, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp ht
-    obtain ⟨w, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hu
+  · obtain ⟨t, hdl, hx'⟩ := htuple hx
     obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
-    have hfl := tuple_field_lengths_le
-      ((dhTupleDecoder F descDecoder).decode (List.take p.replyBound w))
-    have hdl := hdecLe w
-    change ((dhRawNetPort F descDecoder).reply _).length ≤ c * (p.replyBound + 1) ^ k + 5
+    have hf : (t.share i).length ≤ (encDhTuple F t).length := by
+      match i with
+      | 0 => simpa only [DhTuple.share, ↓reduceIte, encBits_apply] using
+          encDhTuple_share0_length_le F t
+      | 1 => simpa only [DhTuple.share, one_ne_zero, ↓reduceIte, encBits_apply] using
+          encDhTuple_share1_length_le F t
+    change ((dhRawNetPort F descDecoder).reply _).length ≤ _
     split_ifs
     · simp only [dhRawNetPort_reply, WordPort.sum, encSum_inr, duplexBackdoorPort_reply,
-        hoptSome, encBits_apply, List.length_cons]
-      match i with
-      | 0 => simp only [DhTuple.share, ↓reduceIte]; omega
-      | 1 => simp only [DhTuple.share, one_ne_zero, ↓reduceIte]; omega
+        encOption_some, encBits_apply, List.length_cons]
+      omega
     · simp [WordPort.sum, encOption]
   · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx
     simp [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum, encOption]
@@ -539,7 +494,8 @@ private theorem run_lower_dhTuple (F : DecodablePrimeOrderGroupFamily)
   refine congrArg K.run (funext fun _ => ?_)
   unfold WordInterface.lowerQuery
   rw [ProbOracleComp.run_map, ProbOracleComp.run_map, ProbOracleComp.run_query]
-  simp [dhTupleWire, WordInterface.net, (dhTupleDecoder F descDecoder).decode_enc]
+  simp only [dhTupleWire, WordInterface.net, map_pure, List.take_length,
+    (dhTupleDecoder F descDecoder).decode_enc]
 
 /-- **`dhSampledDistinguisher` is uniform strict PPT**: given strict-PPT `A`, `Z`, and
 auxiliary-input sampler `draw`, together with a reachable reply cap `AdversaryCap` for `A` at
@@ -567,7 +523,7 @@ theorem isPPT_dhSampledDistinguisher (F : DecodablePrimeOrderGroupFamily)
       ProbOracleComp.lowerWith wire e.replyBound (dhTupleContext F A Z e.secParam e.aux) :=
     hAZ.isOraclePPTOn_lowerWith_link
       ((dhTupleChallenge_isPPT F descDecoder).routeCorrupt
-        (computable_keGroupPartyIndex F descDecoder))
+        (WordPort.computable_partyIndex (keGroupInputPort F descDecoder)))
       (dhTupleChallenge_isReplyBounded F descDecoder).routeCorrupt ∅
   let ddhEnc := F.toPrimeOrderGroupFamily.encDDHInput
   let pairEnc := encPair ddhEnc encBits
@@ -576,25 +532,14 @@ theorem isPPT_dhSampledDistinguisher (F : DecodablePrimeOrderGroupFamily)
       share0 := F.encode x.groupParameters x.leftPublic
       share1 := F.encode x.groupParameters x.rightPublic
       key := F.encode x.groupParameters x.candidateShared }
-  let flatEnc := encPair encUnary (encPair F.encDesc (encPair encBits (encPair encBits encBits)))
-  let flatOf (x : F.toPrimeOrderGroupFamily.DDHInput) :=
-    (x.secParam, x.groupParameters, F.encode x.groupParameters x.leftPublic,
-      F.encode x.groupParameters x.rightPublic, F.encode x.groupParameters x.candidateShared)
-  have hflat : ∀ x : F.toPrimeOrderGroupFamily.DDHInput,
-      flatEnc (flatOf x) = ddhEnc x := fun x => by
-    simp only [flatEnc, flatOf, ddhEnc, F.toPrimeOrderGroupFamily.encDDHInput_apply, encPair_apply,
-      encBits_apply]
-  have hsec : ComputableInPolyTime (fun x : F.toPrimeOrderGroupFamily.DDHInput => x.secParam)
-      ddhEnc encUnary :=
-    (ComputableInPolyTime.fst encUnary
-      (encPair F.encDesc (encPair encBits (encPair encBits encBits)))).comp
-      (ComputableInPolyTime.of_eq hflat)
+  have hsec := F.toPrimeOrderGroupFamily.encDDHInput_secParam_polyTime .id'
   have htw : ComputableInPolyTime (fun x : F.toPrimeOrderGroupFamily.DDHInput =>
       encDhTuple F (tupleOf x)) ddhEnc encBits :=
-    ((ComputableInPolyTime.snd encUnary
-      (encPair F.encDesc (encPair encBits (encPair encBits encBits)))).comp
-      (ComputableInPolyTime.of_eq hflat)).encoding_comp
-      |>.of_enc_eq fun _ => rfl
+    (encDhTuple_mk_polyTime F
+      (F.toPrimeOrderGroupFamily.encDDHInput_groupParameters_polyTime .id')
+      (F.toPrimeOrderGroupFamily.encDDHInput_leftPublic_polyTime .id')
+      (F.toPrimeOrderGroupFamily.encDDHInput_rightPublic_polyTime .id')
+      (F.toPrimeOrderGroupFamily.encDDHInput_candidateShared_polyTime .id')).encoding_comp
   have htwPair : ComputableInPolyTime
       (fun a : F.toPrimeOrderGroupFamily.DDHInput × List Bool => encDhTuple F (tupleOf a.1))
       pairEnc encBits := htw.comp (ComputableInPolyTime.fst ddhEnc encBits)
@@ -636,10 +581,7 @@ theorem isPPT_dhSampledDistinguisher (F : DecodablePrimeOrderGroupFamily)
     let prog : ProbOracleComp (fun _ : Unit × List Bool => List Bool) Bool :=
       ProbOracleComp.lowerWith wire (encDhTuple F (tupleOf a.1)).length
         (dhTupleContext F A Z a.1.secParam a.2)
-    have hrl : (ProbOracleComp.runState prog
-        (fun _ => StateT.lift (pure (encDhTuple F (tupleOf a.1))))).run () =
-        (·, ()) <$> prog.run (fun _ => pure (encDhTuple F (tupleOf a.1))) :=
-      ProbOracleComp.runState_lift prog (fun _ => pure (encDhTuple F (tupleOf a.1))) ()
+    have hrl := ProbOracleComp.runState_lift prog (fun _ => pure (encDhTuple F (tupleOf a.1))) ()
     have h1 : Prod.fst <$> (ProbOracleComp.runState prog
         (fun _ => StateT.lift (pure (encDhTuple F (tupleOf a.1))))).run () =
         answerTuple (dhTupleContext F A Z a.1.secParam a.2) (tupleOf a.1) := by
@@ -648,26 +590,6 @@ theorem isPPT_dhSampledDistinguisher (F : DecodablePrimeOrderGroupFamily)
       exact run_lower_dhTuple F descDecoder (dhTupleContext F A Z a.1.secParam a.2) (tupleOf a.1)
     exact congrArg ProbComp.eval h1
   exact (hdraw.preprocess hsec).bind_with hclosed
-
-/-- **`dhDistinguisher` is uniform strict PPT** for every fixed auxiliary input `aux : List Bool`:
-direct specialization of `isPPT_dhSampledDistinguisher` to the constant sampler
-`fun _ => pure aux`. -/
-theorem isPPT_dhDistinguisher (F : DecodablePrimeOrderGroupFamily)
-    (descDecoder : Decoder F.encDesc) {AdvQ AdvR : Type} {control : WordPort AdvQ AdvR}
-    {A : ExecAdversary 2 KeGroupInput (F.Desc ⊕ List Bool) DhNetQ (DhNetR F) AdvQ AdvR}
-    {Z : Environment 2 KeGroupInput (F.Desc ⊕ List Bool) AdvQ AdvR}
-    (aux : List Bool)
-    (hA : A.IsPPT (dhRealNetPort F descDecoder) control)
-    (hZ : Z.IsPPT (keGroupPartyPort F descDecoder) control)
-    (hcapA : Computational.AdversaryCap (keGroupPartyPort F descDecoder)
-      (dhRealNetPort F descDecoder) control A ∅ Z) :
-    (dhDistinguisher F A Z aux).IsPPT := by
-  have hdraw : IsPPTOn encUnary encBits (fun _ : ℕ => (pure aux : ProbComp (List Bool))) :=
-    (ComputableInPolyTime.const (encIn := encUnary) (encOut := encBits) aux).isPPTOn
-  have h := isPPT_dhSampledDistinguisher F descDecoder hA hZ hcapA hdraw
-  exact h.congr fun x => by
-    simp only [dhSampledDistinguisher, dhDistinguisher, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.pure_bind]
 
 /-! ### Lifting the concrete DDH advantage bound over a sampled auxiliary input -/
 
@@ -775,7 +697,17 @@ theorem advantage_dh_sampled_le (F : DecodablePrimeOrderGroupFamily) (gen : ℕ 
 /-- Real-world computational UC profile for `dhReal F gen` with control port `control`
 (#8377 / #5293). Uses `dhRealNetPort F descDecoder`, admits adversaries satisfying
 `DhAdversaryAdmissible`, and admits testers satisfying `Computational.AdversaryCap`. Neither
-premise mentions `dhSim` or `compSim`. -/
+premise mentions `dhSim` or `compSim`.
+
+**Excluded adversaries:** because `DhAdversaryAdmissible` requires both reply-bound-independent
+additive state growth (`steady`) and a uniform `sendCap κ req` on unlowered `handle` across all
+states and untruncated oracle replies (`sends`), `dhSource` excludes stateful adversaries that
+store `d` or leaked peer shares across activations, as well as stateless active corrupted-party
+adversaries that read `d` and send `shareWord F d b` (when group-element encodings grow with `d`)
+or replay a leaked share `m`. Against `dummyAdversary`, `dhSource_eligible_dummy` and
+`dhSource_tests_dummy` admit every strict-PPT environment `Z` and sampler `draw` unconditionally
+(including active environments that observe `d` and inject corrupted shares); removing the
+admissibility restriction for general adversaries is tracked in #5293. -/
 @[expose] def dhSource (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc)
     {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR) :
     Computational.Profile 2 KeGroupInput (F.Desc ⊕ List Bool) DhNetQ (DhNetR F) AdvQ AdvR where
@@ -833,7 +765,15 @@ private theorem negligible_four_div_two_pow : Negligible (fun κ : ℕ => (4 / 2
 /-- Designated computational UC witness showing `compSim (dhSim F) A` simulates any
 `dhSource`-eligible adversary `A` over any control port `control` under
 `F.toPrimeOrderGroupFamily.DDH (fun n => (gen n).eval)` (static-corruption, pull-based, uniform
-strict-PPT word model, #8377 / #5293; not ITM UC [Canetti2020]). -/
+strict-PPT word model, #8377 / #5293; not ITM UC [Canetti2020]).
+
+`hA` requires `DhAdversaryAdmissible`, which excludes stateful adversaries storing `d` or leaked
+peer shares across activations (`steady`) and even stateless active corrupted-party adversaries
+that read `d` and send `shareWord F d b` (when group-element encodings grow with `d`) or replay a
+leaked share `m` (`sends`). For `dummyAdversary`, `dhDummyWitness_of_ddh` + `dhSource_tests_dummy`
+cover every strict-PPT environment `Z` and strict-PPT sampler `draw` unconditionally (including
+active environments that observe `d` and inject corrupted shares); general adversaries are tracked
+in #5293. -/
 theorem dhWitness_of_ddh (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc)
     (gen : ℕ → ProbComp F.Desc) {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
     (hddh : F.toPrimeOrderGroupFamily.DDH (fun n => (gen n).eval))
@@ -844,18 +784,20 @@ theorem dhWitness_of_ddh (F : DecodablePrimeOrderGroupFamily) (descDecoder : Dec
       (dhReal F gen) (fkeGroup F gen).toProtocol A (compSim (dhSim F) A) := by
   refine ⟨⟨isPPT_compSim_dhSim F descDecoder hA.2, trivial⟩,
     fun _ _ hZ => ⟨hZ.1, trivial⟩, fun C Z hZ => ?_⟩
-  by_cases hC : C = ∅
-  · subst hC
-    intro draw hdraw
+  rcases C.eq_empty_or_nonempty with rfl | hC
+  · intro draw hdraw
     have hD : (dhSampledDistinguisher F A Z draw).IsPPT :=
       isPPT_dhSampledDistinguisher F descDecoder hA.1 hZ.1 hZ.2 hdraw
     exact negligible_of_le ((hddh _ hD).add negligible_four_div_two_pow)
       (advantage_dh_sampled_le F gen A Z draw)
   · exact Computational.Close.of_eval_eq fun κ aux =>
-      eval_exec_dh_eq_of_nonempty F gen A (Finset.ne_empty_iff_nonempty.mp hC) Z κ aux
+      eval_exec_dh_eq_of_nonempty F gen A hC Z κ aux
 
 /-- Named dummy-adversary computational UC witness pairing `dummyAdversary 2 DhRealQ (DhRealR F)`
-directly with `dhSim F` (without an outer forwarding wrapper) under DDH (#8377 / #5293). -/
+directly with `dhSim F` (without an outer forwarding wrapper) under DDH (#8377 / #5293). Combined
+with `dhSource_tests_dummy`, this covers every strict-PPT environment `Z` and strict-PPT sampler
+`draw` unconditionally, including active environments that observe `d` and inject corrupted
+shares. -/
 theorem dhDummyWitness_of_ddh (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (gen : ℕ → ProbComp F.Desc)
     (hddh : F.toPrimeOrderGroupFamily.DDH (fun n => (gen n).eval)) :
@@ -879,12 +821,28 @@ theorem dhDummyWitness_of_ddh (F : DecodablePrimeOrderGroupFamily)
     rw [exec_compSim, absorbAdversary_dummy]
   rw [heq]
 
-/-- **Computational UC emulation for arbitrary control port `control`.** Under
-`F.toPrimeOrderGroupFamily.DDH (fun n => (gen n).eval)`, `dhReal F gen` realizes
-`(fkeGroup F gen).toProtocol` on `dhSource F descDecoder control → dhTarget F descDecoder AdvQ AdvR`
-in the static-corruption, pull-based, profile-restricted uniform strict-PPT word model
-(#8377 / #5293; no equivalence with ITM UC [Canetti2020] is claimed). -/
-theorem dh_emulatesOn_of_ddh_control (F : DecodablePrimeOrderGroupFamily)
+/-- **Computational UC emulation over admissible adversaries for arbitrary control port
+`control`.** Under `F.toPrimeOrderGroupFamily.DDH (fun n => (gen n).eval)`, `dhReal F gen` realizes
+`(fkeGroup F gen).toProtocol` on
+`dhSource F descDecoder control → dhTarget F descDecoder AdvQ AdvR` in the static-corruption,
+pull-based, profile-restricted uniform strict-PPT word model (#8377 / #5293; no equivalence with
+ITM UC [Canetti2020] is claimed).
+
+Corrupted sets (`C.Nonempty`) hold with exact zero distinguishing advantage via
+`eval_exec_dh_eq_of_nonempty`, lifted over any strict-PPT auxiliary-input sampler `draw`; the
+all-honest case (`C = ∅`) follows from `advantage_dh_sampled_le`, `isPPT_dhSampledDistinguisher`,
+and negligibility of `4 / 2 ^ κ`.
+
+**Excluded adversaries:** `dhSource` restricts adversaries via `DhAdversaryAdmissible`, whose
+`steady` clause excludes stateful adversaries storing `d` or leaked peer shares across activations
+and whose `sends` clause (quantified over all states `s` and all untruncated oracle replies of the
+unlowered handler) excludes even stateless active corrupted-party adversaries that read `d` and
+send `shareWord F d b` (when group-element encodings grow with `d`) or replay a leaked share `m`.
+For `dummyAdversary`, `dhDummyWitness_of_ddh` + `dhSource_tests_dummy` already cover every
+strict-PPT environment `Z` and strict-PPT sampler `draw` unconditionally (including active
+environments that observe `d` and inject corrupted shares). Removing the admissibility restriction
+for general adversaries is tracked in #5293. -/
+theorem dh_emulatesOn_admissible_of_ddh (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (gen : ℕ → ProbComp F.Desc)
     {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
     (hddh : F.toPrimeOrderGroupFamily.DDH (fun n => (gen n).eval)) :
@@ -892,25 +850,5 @@ theorem dh_emulatesOn_of_ddh_control (F : DecodablePrimeOrderGroupFamily)
       (dhSource F descDecoder control) (dhTarget F descDecoder AdvQ AdvR)
       (dhReal F gen) (fkeGroup F gen).toProtocol :=
   fun A hA => ⟨compSim (dhSim F) A, dhWitness_of_ddh F descDecoder gen control hddh A hA⟩
-
-/-- **Computational UC emulation for Diffie–Hellman key exchange over `fauthDuplex`.** Under
-`F.toPrimeOrderGroupFamily.DDH (fun n => (gen n).eval)`, the composed protocol `dhReal F gen`
-realizes `(fkeGroup F gen).toProtocol` with respect to `keGroupPartyPort F descDecoder` and
-`dhRealNetPort F descDecoder` on `dhSource` / `dhTarget` (static-corruption, pull-based,
-profile-restricted uniform strict-PPT word model, #8377 / #5293; no claim of equivalence with ITM
-UC [Canetti2020]).
-
-Corrupted sets (`C.Nonempty`) hold with exact zero distinguishing advantage via
-`eval_exec_dh_eq_of_nonempty`, lifted over any strict-PPT auxiliary-input sampler `draw`; the
-all-honest case (`C = ∅`) follows from `advantage_dh_sampled_le`, `isPPT_dhSampledDistinguisher`,
-and negligibility of `4 / 2 ^ κ`. -/
-theorem dh_emulatesOn_of_ddh (F : DecodablePrimeOrderGroupFamily)
-    (descDecoder : Decoder F.encDesc) (gen : ℕ → ProbComp F.Desc)
-    (hddh : F.toPrimeOrderGroupFamily.DDH (fun n => (gen n).eval)) :
-    Computational.EmulatesOn (keGroupPartyPort F descDecoder) (dhRealNetPort F descDecoder)
-      (dhSource F descDecoder (dhRealNetPort F descDecoder))
-      (dhTarget F descDecoder DhRealQ (DhRealR F))
-      (dhReal F gen) (fkeGroup F gen).toProtocol :=
-  dh_emulatesOn_of_ddh_control F descDecoder gen (dhRealNetPort F descDecoder) hddh
 
 end Cslib.Crypto.Protocols.UC

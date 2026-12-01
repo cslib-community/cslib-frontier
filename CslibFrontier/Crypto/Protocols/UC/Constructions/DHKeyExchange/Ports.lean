@@ -7,6 +7,7 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Defs
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
@@ -27,10 +28,14 @@ equivalence with ITM UC [Canetti2020].
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.keGroupPartyPort`: certified party port for `Fin 2 × KeGroupInput →
-  Option (F.Desc ⊕ List Bool)`.
-* `Cslib.Crypto.Protocols.UC.duplexPartyPort`, `Cslib.Crypto.Protocols.UC.duplexBackdoorPort`:
-  certified party and backdoor ports for `fauthDuplex`.
+* `Cslib.Crypto.Protocols.UC.encKeGroupStatus`: `enc_structure` binary encoding of
+  `KeGroupStatus F`.
+* `Cslib.Crypto.Protocols.UC.keGroupInputPort`, `Cslib.Crypto.Protocols.UC.keGroupPartyPort`:
+  per-party and `WordPort.party`-indexed certified party port for
+  `Fin 2 × KeGroupInput → Option (F.Desc ⊕ List Bool)`.
+* `Cslib.Crypto.Protocols.UC.duplexPartyPort`, `Cslib.Crypto.Protocols.UC.duplexBackdoorPort`,
+  `Cslib.Crypto.Protocols.UC.duplexNetPort`: certified party, backdoor, and corruption-routed
+  network ports for `fauthDuplex`.
 * `Cslib.Crypto.Protocols.UC.dhRawNetPort`, `Cslib.Crypto.Protocols.UC.dhRealNetPort`: certified
   unrouted and corruption-routed network ports for `dhReal`.
 * `Cslib.Crypto.Protocols.UC.keBackdoorPort`, `Cslib.Crypto.Protocols.UC.dhIdealNetPort`:
@@ -38,8 +43,6 @@ equivalence with ITM UC [Canetti2020].
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.computable_keGroupPartyIndex`: polynomial-time extraction of the
-  party index `Fin 2` from decoded party requests.
 * `Cslib.Crypto.Protocols.UC.length_encDesc_le_dhIdealNetPort_reply`: the encoded group
   description inside a backdoor reply is no longer than the encoded ideal network reply.
 * `Cslib.Crypto.Protocols.UC.length_send_le_of_decode_dhRealNetPort`: decoding a duplex `send w`
@@ -147,12 +150,11 @@ private def keBackdoorDecoder : Decoder encKeBackdoor :=
         simp [encKeBackdoor, embedOfLeftInv, sumToKeBackdoor, keBackdoorToSum,
           fin2ToBool_boolToFin2])
 
-private def encKeGroupStatus (F : DecodablePrimeOrderGroupFamily) :
-    KeGroupStatus F ↪ List Bool :=
-  embedOfLeftInv (encPair F.encDesc (encPair encBool encBool))
-    (fun st => (st.desc, st.req0, st.req1))
-    (fun p => { desc := p.1, req0 := p.2.1, req1 := p.2.2 })
-    (fun _ => rfl)
+/-- Binary encoding of `KeGroupStatus F` in declaration field order `(desc, req0, req1)` via
+`encPair F.encDesc (encPair encBool encBool)`: framed `F.encDesc st.desc`, framed one-bit
+`encBool st.req0 = [st.req0]`, and undelimitd one-bit `encBool st.req1 = [st.req1]`. -/
+enc_structure encKeGroupStatus (F : DecodablePrimeOrderGroupFamily) : KeGroupStatus F where
+  desc : F.encDesc, req0 : encBool, req1 : encBool
 
 private def keGroupStatusDecoder (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) : Decoder (encKeGroupStatus F) :=
@@ -163,20 +165,33 @@ private def keGroupStatusDecoder (F : DecodablePrimeOrderGroupFamily)
 
 /-! ### Public certified word ports -/
 
-/-- Certified party `WordPort` for `fkeGroup` and `dhReal`: encodes `Fin 2 × KeGroupInput` via
-`WordPort.party` (unary party index, one-bit `KeGroupInput` tag) and replies
-`Option (F.Desc ⊕ List Bool)` via `encOption (encSum F.encDesc encBits)`. -/
-def keGroupPartyPort (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc) :
+/-- Per-party `WordPort` wrapped by `keGroupPartyPort`: encodes `KeGroupInput` as one bit
+(`params ↦ [false]`, `key ↦ [true]`) and `F.Desc ⊕ List Bool` via `encSum F.encDesc encBits`
+(`false :: F.encDesc d` for `.inl d`, `true :: k` for `.inr k`). -/
+def keGroupInputPort (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc) :
+    WordPort KeGroupInput (F.Desc ⊕ List Bool) where
+  query := encKeGroupInput
+  queryDecoder := keGroupInputDecoder
+  reply := encSum F.encDesc encBits
+  replyDecoder := Decoder.sum descDecoder Decoder.bits
+
+/-- Certified party `WordPort` for `fkeGroup` and `dhReal` (`Fin 2 × KeGroupInput →
+Option (F.Desc ⊕ List Bool)`), defined as `WordPort.party (keGroupInputPort F descDecoder)`.
+
+Wire layout:
+* *Query `(i, x)`*: `encPair (encFinEnum (Fin 2)) encBool (i, tag x)` — unary party index
+  `encUnary i.val` (`0 ↦ []`, `1 ↦ [true]`) framed via `frame`, followed by one undelimitd bit
+  (`KeGroupInput.params ↦ [false]`, `KeGroupInput.key ↦ [true]`).
+* *Reply `r`*: `encOption (encSum F.encDesc encBits) r` — `none ↦ []`,
+  `some (.inl d) ↦ true :: false :: F.encDesc d`, and `some (.inr k) ↦ true :: true :: k`. -/
+abbrev keGroupPartyPort (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc) :
     WordPort (Fin 2 × KeGroupInput) (Option (F.Desc ⊕ List Bool)) :=
-  WordPort.party
-    { query := encKeGroupInput
-      queryDecoder := keGroupInputDecoder
-      reply := encSum F.encDesc encBits
-      replyDecoder := Decoder.sum descDecoder Decoder.bits }
+  WordPort.party (keGroupInputPort F descDecoder)
 
 /-- Certified party `WordPort` for the two-direction authenticated channel `fauthDuplex`: encodes
-`Fin 2 × AuthInput` via `WordPort.party` (`recv ↦ none`, `send w ↦ some w`) and replies
-`Option (List Bool)` via `encOption encBits`. -/
+`Fin 2 × AuthInput` via `WordPort.party` (framed unary `encUnary i.val`, then undelimitd
+`encOption encBits` with `recv ↦ []`, `send w ↦ true :: w`) and replies `Option (List Bool)` via
+`encOption encBits`. -/
 def duplexPartyPort : WordPort (Fin 2 × AuthInput) (Option (List Bool)) :=
   WordPort.party
     { query := encAuthInput
@@ -185,16 +200,24 @@ def duplexPartyPort : WordPort (Fin 2 × AuthInput) (Option (List Bool)) :=
       replyDecoder := Decoder.bits }
 
 /-- Certified backdoor `WordPort` for `fauthDuplex`: encodes `DuplexBackdoor` as a framed pair of
-booleans `(isRelease, isPartyOne)` and replies `Option (List Bool)` via `encOption encBits`. -/
+booleans `(isRelease, isPartyOne)` (`leak ↦ false`, `release ↦ true`; `0 ↦ false`, `1 ↦ true`) and
+replies `Option (List Bool)` via `encOption encBits`. -/
 def duplexBackdoorPort : WordPort DuplexBackdoor (Option (List Bool)) where
   query := encDuplexBackdoor
   queryDecoder := duplexBackdoorDecoder
   reply := encOption encBits
   replyDecoder := Decoder.option Decoder.bits
 
-/-- Certified unrouted network `WordPort` for `dhReal` (`DhNetQ → DhNetR F`): left branch carries
-the parameter-read query `Unit → Option F.Desc`, right branch carries the corruption-routed
-`fauthDuplex` network port `WordPort.sum duplexPartyPort duplexBackdoorPort`. -/
+/-- Certified corruption-routed network `WordPort` for `fauthDuplex`, built as the disjoint sum
+`WordPort.sum duplexPartyPort duplexBackdoorPort` (`false :: ...` for routed party queries,
+`true :: ...` for backdoor queries). -/
+abbrev duplexNetPort : WordPort (RoutedNetQ 2 AuthInput DuplexBackdoor)
+    (RoutedNetR (List Bool) (Option (List Bool))) :=
+  WordPort.sum duplexPartyPort duplexBackdoorPort
+
+/-- Certified unrouted network `WordPort` for `dhReal` (`DhNetQ → DhNetR F`): left branch
+(`false :: ...`) carries the parameter-read query `Unit → Option F.Desc` (`encUnit ↦ []`,
+`encOption F.encDesc`), and right branch (`true :: ...`) carries `duplexNetPort`. -/
 def dhRawNetPort (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc) :
     WordPort DhNetQ (DhNetR F) :=
   WordPort.sum
@@ -202,7 +225,7 @@ def dhRawNetPort (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.e
       queryDecoder := Decoder.unit
       reply := encOption F.encDesc
       replyDecoder := Decoder.option descDecoder }
-    (WordPort.sum duplexPartyPort duplexBackdoorPort)
+    duplexNetPort
 
 /-- Certified corruption-routed network `WordPort` for `dhReal` (`DhRealQ → DhRealR F`), built as
 the disjoint sum of `keGroupPartyPort` and `dhRawNetPort`. -/
@@ -210,7 +233,15 @@ abbrev dhRealNetPort (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) : WordPort DhRealQ (DhRealR F) :=
   WordPort.sum (keGroupPartyPort F descDecoder) (dhRawNetPort F descDecoder)
 
-/-- Certified backdoor `WordPort` for `fkeGroup` (`KeBackdoor → KeGroupStatus F`). -/
+/-- Certified backdoor `WordPort` for `fkeGroup` (`KeBackdoor → KeGroupStatus F`).
+
+Wire layout:
+* *Query `q`*: `encSum encUnit (encSum encBool encBits)` — `KeBackdoor.status ↦ [false]`,
+  `KeBackdoor.deliver i ↦ [true, false, decide (i = 1)]` (one-bit party tag), and
+  `KeBackdoor.setKey k ↦ true :: true :: k` (undelimitd raw bit-string `k`).
+* *Reply `st`*: `encKeGroupStatus F st`, i.e.,
+  `encPair F.encDesc (encPair encBool encBool) (st.desc, st.req0, st.req1)` — framed
+  `F.encDesc st.desc`, framed one-bit `[st.req0]`, and undelimitd one-bit `[st.req1]`. -/
 def keBackdoorPort (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc) :
     WordPort KeBackdoor (KeGroupStatus F) where
   query := encKeBackdoor
@@ -227,15 +258,6 @@ abbrev dhIdealNetPort (F : DecodablePrimeOrderGroupFamily)
 
 /-! ### Port encoding equations and bounds -/
 
-/-- Extracting the party index `Fin 2` from a decoded `keGroupPartyPort` request is computable in
-polynomial time. -/
-theorem computable_keGroupPartyIndex (F : DecodablePrimeOrderGroupFamily)
-    (descDecoder : Decoder F.encDesc) :
-    ComputableInPolyTime
-      (fun w => ((keGroupPartyPort F descDecoder).queryDecoder.decode w).1)
-      encBits (encFinite (Fin 2)) :=
-  WordPort.computable_partyIndex _
-
 /-- Encoding equation for `keGroupPartyPort.query`. -/
 @[simp] theorem keGroupPartyPort_query (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (i : Fin 2) (x : KeGroupInput) :
@@ -247,14 +269,6 @@ theorem computable_keGroupPartyIndex (F : DecodablePrimeOrderGroupFamily)
 @[simp] theorem keGroupPartyPort_reply (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (r : Option (F.Desc ⊕ List Bool)) :
     (keGroupPartyPort F descDecoder).reply r = encOption (encSum F.encDesc encBits) r := by
-  rfl
-
-/-- Decoding equation for `keGroupPartyPort.queryDecoder` on any raw word `w`. -/
-@[simp] theorem keGroupPartyPort_decode_query (F : DecodablePrimeOrderGroupFamily)
-    (descDecoder : Decoder F.encDesc) (w : List Bool) :
-    (keGroupPartyPort F descDecoder).queryDecoder.decode w =
-      (⟨(undelimit w).length % 2, Nat.mod_lt _ (by decide)⟩,
-        if (dropDelimited w).headD false then .key else .params) := by
   rfl
 
 /-- Encoding equation for `duplexPartyPort.query`. -/
@@ -287,14 +301,14 @@ theorem computable_keGroupPartyIndex (F : DecodablePrimeOrderGroupFamily)
 @[simp] theorem dhRawNetPort_query (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (q : DhNetQ) :
     (dhRawNetPort F descDecoder).query q =
-      encSum encUnit (WordPort.sum duplexPartyPort duplexBackdoorPort).query q := by
+      encSum encUnit duplexNetPort.query q := by
   rfl
 
 /-- Encoding equation for `dhRawNetPort.reply`. -/
 @[simp] theorem dhRawNetPort_reply (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (r : DhNetR F) :
     (dhRawNetPort F descDecoder).reply r =
-      encSum (encOption F.encDesc) (WordPort.sum duplexPartyPort duplexBackdoorPort).reply r := by
+      encSum (encOption F.encDesc) duplexNetPort.reply r := by
   rfl
 
 /-- Encoding equation for `keBackdoorPort.query`. -/
@@ -308,27 +322,19 @@ theorem computable_keGroupPartyIndex (F : DecodablePrimeOrderGroupFamily)
           | .setKey k => .inr (.inr k)) := by
   cases q <;> rfl
 
-/-- Encoding equation for `keBackdoorPort.reply`. -/
+/-- `keBackdoorPort.reply` is `encKeGroupStatus F`. -/
 @[simp] theorem keBackdoorPort_reply (F : DecodablePrimeOrderGroupFamily)
-    (descDecoder : Decoder F.encDesc) (st : KeGroupStatus F) :
-    (keBackdoorPort F descDecoder).reply st =
-      encPair F.encDesc (encPair encBool encBool) (st.desc, st.req0, st.req1) := by
+    (descDecoder : Decoder F.encDesc) :
+    (keBackdoorPort F descDecoder).reply = encKeGroupStatus F := by
   rfl
-
-/-- The encoded group description inside `st` is no longer than its `keBackdoorPort` reply word. -/
-theorem length_encDesc_le_keBackdoorPort_reply (F : DecodablePrimeOrderGroupFamily)
-    (descDecoder : Decoder F.encDesc) (st : KeGroupStatus F) :
-    (F.encDesc st.desc).length ≤ ((keBackdoorPort F descDecoder).reply st).length := by
-  rw [keBackdoorPort_reply]
-  exact length_le_encPair_left F.encDesc (encPair encBool encBool) (st.desc, st.req0, st.req1)
 
 /-- The encoded group description inside `.inr st` is no longer than its `dhIdealNetPort` reply
 word. -/
 theorem length_encDesc_le_dhIdealNetPort_reply (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (st : KeGroupStatus F) :
     (F.encDesc st.desc).length ≤ ((dhIdealNetPort F descDecoder).reply (.inr st)).length := by
-  simp only [WordPort.sum, encSum_inr, List.length_cons]
-  exact (length_encDesc_le_keBackdoorPort_reply F descDecoder st).trans (Nat.le_succ _)
+  simp only [WordPort.sum, encSum_inr, List.length_cons, keBackdoorPort_reply]
+  exact (encKeGroupStatus_desc_length_le F st).trans (Nat.le_succ _)
 
 /-- Decoding an arbitrary request word `req` through `dhRealNetPort` cannot yield a duplex `send w`
 payload longer than `req`. -/
@@ -336,8 +342,9 @@ theorem length_send_le_of_decode_dhRealNetPort (F : DecodablePrimeOrderGroupFami
     (descDecoder : Decoder F.encDesc) (req : List Bool) (i : Fin 2) (w : List Bool)
     (h : (dhRealNetPort F descDecoder).queryDecoder.decode req = .inr (.inr (.inl (i, .send w)))) :
     w.length ≤ req.length := by
-  dsimp only [dhRealNetPort, dhRawNetPort, duplexPartyPort, WordPort.sum, WordPort.party,
-    Decoder.sum, Decoder.pair, authInputDecoder, Decoder.map, Decoder.option, Decoder.bits] at h
+  dsimp only [dhRealNetPort, dhRawNetPort, duplexNetPort, duplexPartyPort, WordPort.sum,
+    WordPort.party, Decoder.sum, Decoder.pair, authInputDecoder, Decoder.map, Decoder.option,
+    Decoder.bits] at h
   split_ifs at h
   all_goals first
     | (cases h; done)
@@ -345,17 +352,5 @@ theorem length_send_le_of_decode_dhRealNetPort (F : DecodablePrimeOrderGroupFami
        have h1 := length_dropDelimited_le req.tail.tail.tail
        simp only [id_eq, List.length_tail] at h1 ⊢
        omega)
-
-/-- Decoding an empty word on `dhRealNetPort` routes to the left branch `(0, .params)`. -/
-@[simp] theorem dhRealNetPort_decode_nil (F : DecodablePrimeOrderGroupFamily)
-    (descDecoder : Decoder F.encDesc) :
-    (dhRealNetPort F descDecoder).queryDecoder.decode [] = .inl (0, .params) := by
-  rfl
-
-/-- Decoding an empty word on `keBackdoorPort` produces `KeBackdoor.status`. -/
-@[simp] theorem keBackdoorPort_decode_nil (F : DecodablePrimeOrderGroupFamily)
-    (descDecoder : Decoder F.encDesc) :
-    (keBackdoorPort F descDecoder).queryDecoder.decode [] = .status := by
-  rfl
 
 end Cslib.Crypto.Protocols.UC
