@@ -34,7 +34,7 @@ open MultiTapeNTM.ChoiceTable
 @[expose] noncomputable def metadataSpace
     (N b σ q m alphabet limit p d r : ℕ) : ℕ :=
   (QueryGate.encParams Interpolation.encContext
-    (⟨N, b, σ, q, m, r, r * m⟩, (p, alphabet, d * r), [], limit)).length
+    ⟨⟨N, b, σ, q, m, r, r * m⟩, ⟨p, alphabet, d * r⟩, [], limit⟩).length
 
 /-- Uniform replay allowance: origins are binary horizon counts and the head family is fixed. -/
 @[expose] noncomputable def replaySpace (k s : ℕ) (Q : Type)
@@ -80,14 +80,15 @@ private theorem interpolation_params_encoding_le
     (hi : i ≤ q) (hc : chunk ≤ r)
     (hpoint : (encList encNat point).length ≤ d * r * (2 * (encNat p).length + 1)) :
     (QueryGate.encParams Interpolation.encContext
-      (⟨N, b, σ, i, m, chunk, r * m⟩, (p, alphabet, d * r), point, limit)).length ≤
+      ⟨⟨N, b, σ, i, m, chunk, r * m⟩, ⟨p, alphabet, d * r⟩, point, limit⟩).length ≤
         metadataSpace N b σ q m alphabet limit p d r +
           2 * (d * r * (2 * (encNat p).length + 1)) := by
   have hi' := length_encNat_mono hi
   have hc' := length_encNat_mono hc
   have hnil : (encList encNat []).length = 0 := rfl
-  simp only [metadataSpace, QueryGate.encParams, Interpolation.encContext_apply,
-    Interpolation.encContextFields, encNat3, length_encPair, hnil]
+  simp only [metadataSpace, QueryGate.encParams_apply, QueryGate.encParamsFields,
+    QueryGate.encGridParams_apply, QueryGate.encGridParamsFields,
+    Interpolation.encContext_apply, Interpolation.encContextFields, length_encPair, hnil]
   omega
 
 /-- Every stored request point of the stated dimensions has one explicit uniform gate bound.
@@ -106,10 +107,10 @@ theorem allowance_le {k s : ℕ} {Q : Type}
   have hmax := interpolation_params_encoding_le N b σ q m alphabet limit p d r i r
     (NormalizePoint.normalize p point) hi le_rfl hpoint
   have hcallee := calleeSpace_le_replaySpace (k := k) (s := s) (Q := Q) N b σ q m r i hi
-  change 2 * GateVector.callerSpace ((⟨N, b, σ, i, m, 0, r * m⟩, (p, alphabet, d * r),
-      NormalizePoint.normalize p point, limit), r) +
-    16 * ((QueryGate.encParams Interpolation.encContext (⟨N, b, σ, i, m, r, r * m⟩,
-      (p, alphabet, d * r), NormalizePoint.normalize p point, limit)).length + 1) +
+  change 2 * GateVector.callerSpace (⟨⟨N, b, σ, i, m, 0, r * m⟩, ⟨p, alphabet, d * r⟩,
+      NormalizePoint.normalize p point, limit⟩, r) +
+    16 * ((QueryGate.encParams Interpolation.encContext ⟨⟨N, b, σ, i, m, r, r * m⟩,
+      ⟨p, alphabet, d * r⟩, NormalizePoint.normalize p point, limit⟩).length + 1) +
     Interpolation.calleeSpace k s Q ⟨N, b, σ, i, m, r, r * m⟩ + 5 ≤ _
   simp only [GateVector.callerSpace, GateVector.encParams, length_encPair, gateSpace,
     Nat.mul_assoc] at hparams hmax ⊢

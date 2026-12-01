@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.AffineDisperser.PolyTime
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.Generator
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -320,7 +321,7 @@ theorem computableInPolyTime_encodedProgramFromPts {γ : Type} {encIn : γ ↪ L
       (bitsTakeWithInput (bitsDropWithInput hyp (unary_mul.comp ((snd _ _).prod h4bp))) h4bp)
   have hlde := computableInPolyTime_ldeVal' htab h4b hb (const M) hE hpts hxs
   have hsel := bitsTakeWithInput (bitsDropWithInput hy hM4b) h4b
-  have helse := computableInPolyTime_traceBit' hsel hlde
+  have helse := bitsListDot hsel hlde
   unfold encodedProgramFromPts
   exact ite_decide (decide_eq' hb (const 0)) (const false) helse
 
