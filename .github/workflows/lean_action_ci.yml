@@ -203,11 +203,14 @@ jobs:
     runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MAIN_BUILD_RUNNER || github.event_name == 'merge_group' && vars.MERGE_GROUP_RUNNER || 'ubuntu-24.04' }}
     outputs:
       publication: ${{ steps.upload-publication.outputs.artifact-id }}
+      # For `prune-lake-caches`: the two entries to keep. The snapshot key is empty unless this
+      # job saved a snapshot.
+      packages-key: ${{ steps.packages-cache.outputs.cache-primary-key }}
+      snapshot-key: ${{ steps.save-build.outcome == 'success' && steps.lake-cache.outputs.cache-primary-key || '' }}
     permissions:
       contents: read
-      # Each consumer reads only successful main merge-group build artifacts. Write access is for
-      # one step: a push to `main` deletes superseded `.lake` entries from the Actions cache.
-      actions: write
+      # Each consumer reads only successful main merge-group build artifacts.
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Reclaim unused hosted-runner SDK space
@@ -670,26 +673,11 @@ jobs:
         with:
           path: ./.lake/packages
           key: ${{ steps.packages-cache.outputs.cache-primary-key }}
-      # Two build snapshots do not fit in the 10 GB Actions cache, and GitHub would evict entries
-      # that jobs are reading, so the other `lake-` entries of `main` are deleted before the new
-      # snapshot is saved (scripts/cache/README.md). Optional: the save runs either way.
-      - name: Delete superseded .lake entries from the Actions cache
-        if: >-
-          ${{ !cancelled() &&
-              github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-              vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
-              steps.lake-cache.outputs.cache-hit != 'true' &&
-              steps.build.outcome == 'success' }}
-        continue-on-error: true
-        timeout-minutes: 5
-        env:
-          GH_TOKEN: ${{ github.token }}
-          KEEP_KEY: ${{ steps.packages-cache.outputs.cache-primary-key }}
-        run: python3 -B scripts/ci/prune_lake_caches.py
       # Retain archives produced by staging alongside the validated build outputs. A later
       # check or staging failure still leaves reusable outputs, but never authorizes publication.
       # Cancellation before this point forfeits the snapshot; ordinary cache-save failures warn.
       - name: Save .lake/build to the Actions cache
+        id: save-build
         if: >-
           ${{ !cancelled() &&
               github.event_name == 'push' && github.ref == 'refs/heads/main' &&
@@ -717,6 +705,31 @@ jobs:
           steps.disk-sample.outcome == 'success'
         continue-on-error: true
         run: python3 -B scripts/ci/runner_disk.py report
+  # Two build snapshots do not fit in the 10 GB Actions cache, and GitHub would evict entries that
+  # jobs are reading, so once a push to `main` has saved its snapshot, the other `lake-` entries
+  # of `main` are deleted (scripts/cache/README.md). This job holds the write access to Actions
+  # that the deletion needs; `lean-checks`, which also builds pull requests and merge groups,
+  # does not. Optional: a failure here fails neither the run nor the required check.
+  prune-lake-caches:
+    needs: lean-checks
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          needs.lean-checks.outputs.snapshot-key != '' }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Delete superseded .lake entries from the Actions cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGES_KEY: ${{ needs.lean-checks.outputs.packages-key }}
+          SNAPSHOT_KEY: ${{ needs.lean-checks.outputs.snapshot-key }}
+        run: python3 -B scripts/ci/prune_lake_caches.py
+
   # Keep the existing required-check context while source-only and Lean validation overlap. The
   # Lean job may prepare an unused publication artifact when source validation fails, but no
   # publisher consumes it unless this aggregator succeeds.

@@ -180,8 +180,6 @@ CI_ONLY = {
     "Save .lake/build to the Actions cache": "main pushes only; CI cache",
     "Build the lint driver for the packages entry":
         "main pushes only; links `runLinter` into the packages entry before it is saved",
-    "Delete superseded .lake entries from the Actions cache":
-        "main pushes only; CI cache (scripts/ci/prune_lake_caches.py)",
     "Parallel-definition and duplicate-statement notices (advisory)":
         "advisory; never fails the job. Run `scripts/parallel_defs.py [--theorems]` to see it",
     "Upload early Lean advisory notices":

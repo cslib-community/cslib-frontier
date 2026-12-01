@@ -624,19 +624,33 @@ class SplitLakeRestoreTests(unittest.TestCase):
         self.assertEqual(self.at("Save .lake/packages to the Actions cache"), index + 1)
         self.assertLess(self.at("lake build"), index)
 
-    def test_superseded_entries_are_deleted_just_before_the_snapshot_save(self):
-        prune = self.step("Delete superseded .lake entries from the Actions cache")
-        save = self.step("Save .lake/build to the Actions cache")
-        self.assertEqual(self.at("Save .lake/build to the Actions cache"),
-                         self.at("Delete superseded .lake entries from the Actions cache") + 1)
-        self.assertEqual(prune["if"], save["if"])
-        self.assertEqual(prune["continue-on-error"], "true")
+    def test_superseded_entries_are_deleted_by_a_main_push_job_after_the_snapshot_save(self):
+        name = "Delete superseded .lake entries from the Actions cache"
+        self.assertNotIn(name, self.names)
+        self.assertEqual(self.step("Save .lake/build to the Actions cache").get("id"), "save-build")
+        # The job that builds pull requests and merge groups cannot write to Actions.
+        build = job_lines(self.text, "lean-checks")
+        build = build[:build.index("    steps:")]
+        self.assertIn("      actions: read", build)
+        self.assertNotIn("      actions: write", build)
+        self.assertIn("      packages-key: ${{ steps.packages-cache.outputs.cache-primary-key }}",
+                      build)
+        self.assertIn("      snapshot-key: ${{ steps.save-build.outcome == 'success' && "
+                      "steps.lake-cache.outputs.cache-primary-key || '' }}", build)
+        job = job_lines(self.text, "prune-lake-caches")
+        job = [line.strip() for line in job[:job.index("    steps:")]]
+        for line in ("needs: lean-checks", "continue-on-error: true", "actions: write",
+                     "${{ !cancelled() && " + self.MAIN + " &&",
+                     "needs.lean-checks.outputs.snapshot-key != '' }}"):
+            self.assertIn(line, job)
+        checkout, prune = job_steps(self.text, "prune-lake-caches")
+        self.assertTrue(checkout["uses"].startswith("actions/checkout@"))
+        self.assertEqual(prune["name"], name)
         self.assertEqual(prune["run"], "python3 -B scripts/ci/prune_lake_caches.py")
-        self.assertIn("KEEP_KEY: ${{ steps.packages-cache.outputs.cache-primary-key }}",
-                      prune["env"])
-        self.assertIn("GH_TOKEN: ${{ github.token }}", prune["env"])
-        lines = job_lines(self.text, "lean-checks")
-        self.assertIn("      actions: write", lines[:lines.index("    steps:")])
+        for line in ("GH_TOKEN: ${{ github.token }}",
+                     "PACKAGES_KEY: ${{ needs.lean-checks.outputs.packages-key }}",
+                     "SNAPSHOT_KEY: ${{ needs.lean-checks.outputs.snapshot-key }}"):
+            self.assertIn(line, prune["env"])
 
     def test_cold_cache_gate_waits_for_the_packages_entry(self):
         gate = job_steps(self.text, "cold-cache-gate")

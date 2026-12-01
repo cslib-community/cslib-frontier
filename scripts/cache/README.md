@@ -245,9 +245,12 @@ Lean CI keeps `.lake` in the Actions cache as two entries, both written only by 
 
 The repository's Actions cache holds 10 GB, and once a save takes it past that, GitHub evicts
 entries, including ones that jobs are reading. A push therefore deletes every other `lake-…`
-entry of `main` just before it saves its snapshot (`scripts/ci/prune_lake_caches.py`, which needs
-`actions: write`). Until the save completes, a job that needs the snapshot uses its build handoff
-or the remote cache.
+entry of `main` once it has saved its snapshot (`scripts/ci/prune_lake_caches.py`). The deletion
+needs `actions: write`, so it runs in its own job, `prune-lake-caches`, which only a push to
+`main` starts; the job that builds pull requests and merge groups keeps `actions: read`. Between
+the save and the deletion the cache holds two snapshots, and GitHub may evict an entry in that
+time: a job that then misses the snapshot uses its build handoff or the remote cache, and the
+next push to `main` saves a missing packages entry again.
 
 Every job restores the packages, then the build snapshot, then its handoff, which replaces that
 build. The repository variable `SPLIT_LAKE_RESTORE` (`pr` for pull requests, `all` for pull

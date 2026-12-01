@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Delete the `lake-` entries of `main` in the Actions cache, except the one named by KEEP_KEY.
+"""Delete the `lake-` entries of `main` in the Actions cache, except PACKAGES_KEY and SNAPSHOT_KEY.
 
-A push to `main` runs this just before it saves its build snapshot (scripts/cache/README.md).
-A failed deletion is reported, the rest are still tried, and the exit status is then 1. Needs
-`gh` with `actions: write`.
+A push to `main` runs this after it has saved its build snapshot (scripts/cache/README.md).
+Nothing is deleted unless that snapshot is listed. A failed deletion is reported, the rest are
+still tried, and the exit status is then 1. Needs `gh` with `actions: write`.
 """
 import os
 
@@ -17,15 +17,25 @@ PREFIX = "lake-"
 
 
 def main() -> int:
-    keep = os.environ["KEEP_KEY"]
-    if not keep.startswith(PREFIX + "packages-"):
-        raise SystemExit(f"error: KEEP_KEY is not a packages key: {keep!r}")
+    keep = {}
+    for variable, kind in (("PACKAGES_KEY", "packages"), ("SNAPSHOT_KEY", "build")):
+        keep[variable] = os.environ[variable]
+        if not keep[variable].startswith(f"{PREFIX}{kind}-"):
+            raise SystemExit(f"error: {variable} is not a {kind} key: {keep[variable]!r}")
     caches = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/caches"
+    # The query selects by ref and prefix already; a deletion checks again.
+    entries = [entry
+               for entry in gh(f"{caches}?ref={REF}&key={PREFIX}&per_page=100",
+                               items=".actions_caches[]")
+               if entry["ref"] == REF and entry["key"].startswith(PREFIX)]
+    snapshot = keep["SNAPSHOT_KEY"]
+    if all(entry["key"] != snapshot for entry in entries):
+        print(f"::warning::{snapshot} is not in the Actions cache; nothing deleted")
+        return 1
     status = 0
-    for entry in gh(f"{caches}?ref={REF}&key={PREFIX}&per_page=100", items=".actions_caches[]"):
+    for entry in entries:
         key = entry["key"]
-        # The query selects by ref and prefix already; a deletion checks again.
-        if entry["ref"] != REF or not key.startswith(PREFIX) or key == keep:
+        if key in keep.values():
             continue
         try:
             gh(f"{caches}/{entry['id']}", method="DELETE")
