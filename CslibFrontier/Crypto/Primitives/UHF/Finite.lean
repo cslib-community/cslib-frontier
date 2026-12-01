@@ -88,6 +88,11 @@ structure DifferenceGuess (M Y : Type) extends CollisionGuess M where
   /-- The predicted hash of the second message minus the hash of the first. -/
   difference : Y
 
+/-- Check a predicted digest difference for two distinct messages. -/
+@[expose] def DifferenceGuess.check [DecidableEq M] [AddGroup Y] [DecidableEq Y]
+    (guess : DifferenceGuess M Y) (hash : M → Y) : Bool :=
+  decide (guess.first ≠ guess.second ∧ hash guess.second - hash guess.first = guess.difference)
+
 /-- Attack Game 7.1 ([BonehShoup2023], v0.6, §7.1, p. 253). A guess wins when its two
 distinct messages hash to the same value under an independently sampled uniform key.
 The experiment rejects equal messages, which the source forbids submitting. -/
@@ -106,8 +111,7 @@ the source's cyclic group and the XOR example in Remark 7.3. -/
     ProbComp Bool := do
   let guess ← A
   let k ← ProbComp.uniform K
-  return decide (guess.first ≠ guess.second ∧
-    H k guess.second - H k guess.first = guess.difference)
+  return guess.check (H k)
 
 private theorem forall_eval_uniformGuess_le_iff {Guess : Type} [Fintype K] [Nonempty K]
     (legal : Guess → Prop) [DecidablePred legal] (wins : Guess → K → Prop)
@@ -141,8 +145,8 @@ theorem isDeltaUniversalHash_iff_eval_differenceExperiment_le [Fintype K] [Nonem
     [DecidableEq M] [AddGroup Y] [DecidableEq Y] (H : K → M → Y) (ε : ℝ≥0∞) :
     IsDeltaUniversalHash (PMF.uniformOfFintype K) H ε ↔
       ∀ A, ProbComp.eval (differenceExperiment H A) true ≤ ε := by
-  simp only [differenceExperiment, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    forall_eval_uniformGuess_le_iff]
+  simp only [differenceExperiment, DifferenceGuess.check, ProbComp.eval_bind, ProbComp.eval_uniform,
+    ProbComp.eval_pure, forall_eval_uniformGuess_le_iff]
   exact ⟨fun h guess hne => h guess.second guess.first hne.symm guess.difference,
     fun h m m' hne d => h ⟨⟨m', m⟩, d⟩ hne.symm⟩
 

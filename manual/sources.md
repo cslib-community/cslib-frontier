@@ -336,6 +336,16 @@ Here [25] is Indyk–Motwani, STOC 1998 ([indykmotwani98](#indykmotwani98)), and
 The same page takes `L = Θ(n^ρ)` with `ρ = ln(1/P₁)/ln(1/P₂)`.
 Cited as an exposition of the rule that stops the LSH query after `3L` candidates; the rule itself is credited to [25, 19].
 
+<a id="andreev1989"></a>
+## andreev1989
+
+A. E. Andreev.
+"On the Complexity of the Realization of Partial Boolean Functions by Circuits of Functional Elements" (in Russian).
+*Diskretnaya Matematika* 1(4), 36–45, 1989 (English translation in *Discrete Mathematics and Applications* 1(3), 251–261, 1991). https://www.mathnet.ru/eng/dm939 . The library's key is `Andreev1989`.
+Bibliographic data and abstract summary were checked via search-indexed Math-Net.Ru records (`https://www.mathnet.ru/eng/dm939`) on 2026-12-01 UTC (direct HTTP requests to `mathnet.ru` returned HTTP 403 / JavaScript-gated responses, and neither the 1989 Russian article nor the 1991 English translation was inspected directly), so no internal theorem number or page locator is claimed (`unverified`).
+According to the Math-Net record and [jukna2012](#jukna2012) (§1.4.2, equation (1.7), printed p. 27), the paper establishes the asymptotically optimal upper bound `ρ(B) m / log₂ m + O(n)` for realizing partial Boolean functions of `n` variables defined on `m` inputs by circuits over a complete non-degenerate weighted basis `B` of reduced weight `ρ(B)`.
+[PartialSynthesis.lean](../CslibFrontier/Computability/Circuit/Boolean/PartialSynthesis.lean) formalizes the unweighted De Morgan basis specialization (`ρ = 1`) as `Cslib.Circuits.Boolean.PartialSynthesis.eventually_complexityOn_le` and `Cslib.Circuits.Boolean.PartialSynthesis.complexityOn_le` (registered in [Entries/PartialSynthesis.lean](../CslibFrontierResults/Entries/PartialSynthesis.lean)); neither general weighted bases nor any number-of-ones refinement is claimed.
+
 <a id="angluin1980b"></a>
 ## angluin1980b
 
@@ -902,6 +912,14 @@ Robert G. Bland.
 "New Finite Pivoting Rules for the Simplex Method."
 *Mathematics of Operations Research* 2(2), 103–107, 1977. https://doi.org/10.1287/moor.2.2.103 . Bibliographic data from the DOI record and search summaries; the paper was not inspected in this pass, and no theorem number is claimed.
 The manual credits it with the smallest-subscript pivoting rule and its finiteness; the formalized no-cycling proof is the standard largest-fickle-variable argument as presented in textbooks such as [chvatal83](#chvatal83), Chapter 3.
+
+<a id="bluestein70"></a>
+## bluestein70
+
+Leo I. Bluestein.
+"A Linear Filtering Approach to the Computation of Discrete Fourier Transform."
+*IEEE Transactions on Audio and Electroacoustics* 18(4), 451–455, 1970. https://doi.org/10.1109/TAU.1970.1162132 . Bibliography key `Bluestein1970`.
+Cited in [`ToeplitzPacking.lean`](../CslibFrontier/Computability/Circuit/Linear/ToeplitzPacking.lean) and [`ToeplitzLowerBound.lean`](../CslibFrontier/Computability/Circuit/Linear/ToeplitzLowerBound.lean) for the quadratic chirp identity `2 a x = a^2 + x^2 - (a - x)^2` expressing a cyclic Fourier transform via diagonal scalings and convolution; bibliographic metadata only, and no theorem number is attributed.
 
 <a id="blum67"></a>
 ## blum67
@@ -3457,6 +3475,7 @@ Stasys Jukna.
 Springer, 2012 (Algorithms and Combinatorics 27). https://doi.org/10.1007/978-3-642-24508-4 ; author early draft PDF (`bool-V7.pdf`) https://web.vu.lt/mif/s.jukna/boolean/bool-V7.pdf (587 PDF pages, `PDF page = printed page + 7` throughout Chapters 1–20, SHA-256 `c8eef12631c393e1947a82b088670da8445d1a438e2a1b95de2c51d577f1ded7`), cross-checked against published Chapter 1 (`chapter1.pdf`, 52 pp., SHA-256 `5b670dcb681e3e9e4e57d66fd7c416bc25bb06b4125b49d46ecfb57c71ac9554`), Chapter 9 (`Chapter9.pdf`, 40 pp., SHA-256 `36e464d86d2f240bfa139fbf791258c96ae5793d6cf84a7a1216b63502e40aff`), and published Table of Contents (`TOC.pdf`, 7 pp., SHA-256 `cafcdf29fdfb3a08cbc70ee4b0f16ab41cba4f586743f6d0aae95a43ef7215c2`).
 The library's key is `Jukna2012`.
 A full chapter-by-chapter primary-source coverage audit across Chapters 1–20 of `bool-V7.pdf` was checked against this PDF on 2026-11-30 in [jukna-2012.md](../results/jukna-2012.md).
+Checked directly on 2026-12-01 UTC in both `bool-V7.pdf` and published `chapter1.pdf` for §1.2 (general circuits with free `0`/`1` constants, printed pp. 12–13, `bool-V7.pdf` PDF pp. 19–20, `chapter1.pdf` PDF pp. 10–11; DeMorgan circuits with tight uncharged input negations, printed pp. 13–14, `bool-V7.pdf` PDF p. 21, `chapter1.pdf` PDF pp. 11–12), §1.4.1 (`C(f)` over fanin-two `{∧, ∨, ¬}`, printed p. 22, `bool-V7.pdf` PDF p. 29, `chapter1.pdf` PDF p. 20), and §1.4.2 ("Approximation complexity", printed pp. 26–29, `bool-V7.pdf` PDF pp. 33–36, `chapter1.pdf` PDF pp. 24–27): equation (1.7) `C(f) ≤ (1 + o(1)) N / log₂ N + O(n)` for a partial Boolean function on `N = |D|` inputs (printed p. 27, `bool-V7.pdf` PDF p. 34, `chapter1.pdf` PDF p. 25, attributing arbitrary `N` to Andreev and noting the `N₁` refinement below it) together with Lemma 1.17 (printed pp. 27–28), Lemma 1.18 (printed p. 28), and the injective linear-hash reduction on printed pp. 28–29 (formalized in the charged-NOT, charged-constant De Morgan model in [PartialSynthesis.lean](../CslibFrontier/Computability/Circuit/Boolean/PartialSynthesis.lean)).
 
 <a id="juknasergeev2013"></a>
 ## juknasergeev2013
@@ -5021,6 +5040,18 @@ Each additive spectral point used in the paper satisfies the local covering ineq
 For finite fields with ports the derivation uses Proposition 14.1 of *Euclidean Geometry in the Asymptotic Spectrum of Tensors* and Theorem 12.1 of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*.
 The [source transfer](../CslibFrontier/Computability/Circuit/Boolean/ElementDistinctness/SourceTransfer.lean) derives the exact list-volume and all-record-count circuit conclusions from those two inputs.
 Their native exact compiler and signed hard-batch proofs remain open in [#8448](https://github.com/cslib-community/cslib-frontier/issues/8448).
+
+<a id="openai-finite-fourier26"></a>
+## openai-finite-fourier26
+
+OpenAI.
+*The Logarithmic Exponent of Finite Fourier Transforms*.
+AI-authored preprint, 24 November 2026, unrefereed.
+Bibliography key `OpenAI2026FiniteFourier`; source revision `3344da59991ed94f9ba711217b29c1d760badfa6`.
+[Theorem 1.1](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/The-logarithmic-exponent-of-finite-Fourier-transforms-November-24-2026/build/intro.tex#L25-L36) and the released Lean theorem [`OAI.LinearAlgebra.FiniteFourier.batchedFourierComplexity`](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/LinearAlgebra/FiniteFourier/BatchedTheorem.lean#L93-L103) (comparator statement `ComparatorChallenges/ExactFourier.lean`, SHA-256 `5647dfdad6071be05e6445534ad417f88aec0c9cdbe2ec7dd029eabd708571d4`) state uniform lower and upper linear-circuit bounds for batches of equal-order finite abelian Fourier transforms.
+[`FourierBlock.lean`](../CslibFrontier/Computability/Circuit/Linear/FourierBlock.lean) adapts the `Transform`, `Cyclic`, and `Batched` block definitions from that release.
+[`FourierSize.lean`](../CslibFrontier/Computability/Circuit/Linear/FourierSize.lean) defines `Cslib.Circuits.FourierSizeBounds`, packaging the acyclic specialization at `ε = 1/2` over `Cslib.Circuits.linearComplexity` (minimum `Circuit.multiarySize` over fan-in-two circuits on `affineSignature K`, which coincides over every field with the binary linear circuit gate count of the release by taking homogeneous parts `w(x) - w(0)` and encoding readouts with free arity-`0`/`1` gates).
+Theorem 1.1 itself is not proved in `CslibFrontier` and remains open in [#8463](https://github.com/cslib-community/cslib-frontier/issues/8463); [`ToeplitzLowerBound.lean`](../CslibFrontier/Computability/Circuit/Linear/ToeplitzLowerBound.lean) formalizes the conditional reduction step from `FourierSizeBounds` to `Ω(m √(log₂ m))` gate lower bounds for `binaryToeplitz m`.
 
 <a id="openai-logspace26"></a>
 ## openai-logspace26

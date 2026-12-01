@@ -12,7 +12,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.C
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.FromPolygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Polygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.RadialHomotopy
-import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorSamples
+import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorTransport
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexSectors
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexStars
 import CslibFrontier.Foundations.Topology.RelativeComponents
@@ -598,14 +598,10 @@ example : ∃ cuts : loopDrawing.DiskCuts, (∀ v ∈ oneLoop.vertices, cuts.rad
   let C : {C : Set ℂ | ∃ z ∉ loopDrawing.support,
       connectedComponentIn loopDrawing.supportᶜ z = C} := ⟨_, 0, hcenter, rfl⟩
   have hball : Metric.ball (0 : ℂ) 1 ⊆ C.val := by
-    intro z hz
-    have hj := ((convex_ball (0 : ℂ) 1).isPathConnected
-      ⟨0, Metric.mem_ball_self zero_lt_one⟩).joinedIn _ (Metric.mem_ball_self zero_lt_one) _ hz
     have hsub : Metric.ball (0 : ℂ) 1 ⊆ loopDrawing.supportᶜ := fun {_} hw hs =>
       (mem_ball_zero_iff.mp hw).ne (mem_sphere_zero_iff_norm.mp (loopDrawing_support ▸ hs))
-    change z ∈ connectedComponentIn loopDrawing.supportᶜ (0 : ℂ)
-    rw [(hj.mono hsub).connectedComponentIn_eq]
-    exact mem_connectedComponentIn (hsub hz)
+    exact (convex_ball (0 : ℂ) 1).isPreconnected.subset_connectedComponentIn
+      (Metric.mem_ball_self zero_lt_one) hsub
   have hboundary : (-1 : ℂ) ∈ frontier C.val := by
     rw [frontier_eq_closure_inter_closure]
     refine ⟨closure_mono hball ?_, subset_closure ?_⟩
@@ -640,3 +636,12 @@ example : ∃ cuts : loopDrawing.DiskCuts, (∀ v ∈ oneLoop.vertices, cuts.rad
     ⟨hboundary, hKW (mem_insert_of_mem _ (mem_singleton _))⟩
   rw [hfrontiers C] at hm
   exact ⟨cuts, hsmall, h0cut, hcomponent.symm ▸ hm.1⟩
+-- Every component of the cut complement of the embedded loop has a sector representative.
+example : ∃ (cuts : loopDrawing.DiskCuts) (sample : oneLoop.Dart → ℂ),
+    ∀ z ∉ cuts.support, ∃ d, JoinedIn cuts.supportᶜ z (sample d) := by
+  have hdecl : ∀ v ∈ oneLoop.incidenceVertices, v ∈ oneLoop.vertices := by decide
+  obtain ⟨cuts⟩ := loopDrawing_embedding.exists_diskCuts hdecl
+  obtain ⟨r, _, hclock⟩ := cuts.exists_rotation loopDrawing_embedding hdecl
+  obtain ⟨sample, _, _, _, hcover⟩ :=
+    cuts.exists_complement_samples_same_face_iff loopDrawing_embedding hdecl hclock
+  exact ⟨cuts, sample, hcover (by decide)⟩

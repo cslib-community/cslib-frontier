@@ -8,11 +8,14 @@ module
 -- upstream: local-only (ordinary-import regular-contact regression)
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.Polygonal
+import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.CutVertex
+import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.PathMarker
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SeparatorSide
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Rotation
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Star
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Subdrawing
 import CslibFrontier.Computability.Complexity.Problems.Graph.CutComponent
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Converse
 import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
@@ -101,7 +104,7 @@ private abbrev splitStar : Cslib.Complexity.Graph :=
 
 private abbrev splitLabels := Function.update (id : ℕ → ℕ) 5 4
 
-private theorem star_even (n : ℕ) : (D n).EvenCrossings (fun v => v = n) := by
+private theorem star_even (n : ℕ) (marked : ℕ → Prop) : (D n).EvenCrossings marked := by
   intro e f hef _
   classical
   change (Route.line ⟨(e.val : ℝ) + 1, 1⟩ 0).intersectionParity
@@ -163,7 +166,7 @@ example : ∃ A : PolygonalDrawing ⟨[0, 1, 2], [(2, 0), (1, 2)]⟩,
     fun x y _ => (Fin.fin_one_eq_zero x).trans (Fin.fin_one_eq_zero y).symm
   have hV : ∀ w ∈ H.vertices, w ∈ (starGraph 2).vertices := fun _ hw => hw
   obtain ⟨A, _, _, _, hsimple, hreg, _, heven⟩ := (regular 2).exists_even_path_marker
-    (star_even 2) edges hEnds hdecl hV path hedges
+    (star_even 2 (fun v => v = 2)) edges hEnds hdecl hV path hedges
     site hsite (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (fun e ⟨b, h⟩ => by
       have he : ∀ e b c, Dart.vertex (G := H) (e, b) = site 0 →
@@ -171,17 +174,46 @@ example : ∃ A : PolygonalDrawing ⟨[0, 1, 2], [(2, 0), (1, 2)]⟩,
       exact fun c => he e b c h)
   exact ⟨A, hsimple, hreg, heven 0 1 (by decide) (.inr ⟨false, true, rfl, rfl⟩)⟩
 
--- Of two components and a direct terminal edge, only the selected component is retained.
-example :
-    let J : Cslib.Complexity.Graph := ⟨[0, 1, 2, 3], [(0, 2), (2, 1), (0, 3), (3, 1), (0, 1)]⟩
-    J.separatorSideEdges 0 1 {2} = {⟨0, by decide⟩, ⟨1, by decide⟩} := by decide
-
 private theorem star_two_opposite (w : ℕ) :
     Function.Injective fun d : {d : Dart (starGraph 2) // d.vertex = w} =>
       d.val.reverse.vertex := by
   have h : ∀ d f : Dart (starGraph 2), d.vertex = f.vertex →
       d.reverse.vertex = f.reverse.vertex → d = f := by decide
   exact fun d f he => Subtype.ext (h d.val f.val (d.property.trans f.property.symm) he)
+
+-- Each side retains one edge for every marking of the center and leaves.
+example (marked : ℕ → Prop) : ∃ t : RotationSystem (starGraph 2), t.NumericalGenusZero ∧
+    ∀ d, marked d.vertex → t.rotate d = (star_isEmbedding 2).rotation.rotate d := by
+  refine (regular 2).exists_numericalGenusZero_of_cutVertex
+    (star_isEmbedding 2).realizes_rotation (star_isEmbedding 2).simple
+    (star_isEmbedding 2).vertices_injective (starGraph_endpoints_declared 2) star_two_opposite
+    (star_even 2 marked) (v := 2) ?_ ?_
+  · have reachable (u : Fin 2) : (starGraph 2).toSimpleGraph.Reachable 2 u.val := by
+      apply SimpleGraph.Adj.reachable
+      rw [Cslib.Complexity.Graph.toSimpleGraph_adj,
+        show (starGraph 2).edges = [(0, 2), (1, 2)] by decide]
+      fin_cases u <;> decide
+    refine ⟨⟨0, by decide⟩, ⟨1, by decide⟩, reachable 0, reachable 1, ?_⟩
+    have hdeleted : ((starGraph 2).toSimpleGraph.induce {v | v ≠ 2}) = ⊥ := by
+      ext u v
+      have hu : u.val ≠ 2 := u.property
+      have hv : v.val ≠ 2 := v.property
+      change (starGraph 2).toSimpleGraph.Adj u.val v.val ↔ False
+      rw [Cslib.Complexity.Graph.toSimpleGraph_adj,
+        show (starGraph 2).edges = [(0, 2), (1, 2)] by decide]
+      simp [hu, hv]
+    rw [hdeleted, SimpleGraph.reachable_bot]
+    exact fun h => (by decide : (0 : ℕ) ≠ 1) (congrArg Subtype.val h)
+  · intro H hlt A s m hreg hR hs _ hdecl _ _
+    refine ⟨s, hreg.numericalGenusZero_of_pairwise_even_crossings hs ?_ hR hdecl, fun _ _ => rfl⟩
+    intro i j hne
+    have hsize : H.edges.length < 2 := hlt
+    exact (hne (Fin.ext (by omega))).elim
+
+-- Of two components and a direct terminal edge, only the selected component is retained.
+example :
+    let J : Cslib.Complexity.Graph := ⟨[0, 1, 2, 3], [(0, 2), (2, 1), (0, 3), (3, 1), (0, 1)]⟩
+    J.separatorSideEdges 0 1 {2} = {⟨0, by decide⟩, ⟨1, by decide⟩} := by decide
 
 -- The two spokes through the center supply one marker between the leaves.
 example :
@@ -204,7 +236,8 @@ example :
     rw [he]
   obtain ⟨side⟩ :=
     (regular 2).exists_smaller_separatorSide
-    (star_even 2) (star_isEmbedding 2).simple (star_isEmbedding 2).vertices_injective
+    (star_even 2 (fun v => v = 2)) (star_isEmbedding 2).simple
+    (star_isEmbedding 2).vertices_injective
     (starGraph_endpoints_declared 2) star_two_opposite
     a b (by decide) ∅ (by simp) (by decide) (by simp) ha hb hr
   refine ⟨side.fewerEdges, side.drawing, side.rotation, side.regular, side.even,
@@ -270,7 +303,7 @@ example :
         A.EvenCrossings ((fun v => v = 4) ∘ splitLabels) := by
     obtain ⟨A, hA, _, hv, _, _, hParity⟩ := (regular 4).exists_component_subdrawing
       E.symm.toEmbedding 5 4 (by decide) hsep hdecl (fun _ h => List.mem_cons.mp h) hback root
-    exact ⟨A, hA, hv, hParity _ (star_even 4)⟩
+    exact ⟨A, hA, hv, hParity _ (star_even 4 _)⟩
   obtain ⟨A, hA, hvA, heA⟩ := restrict 5
   obtain ⟨B, hB, hvB, heB⟩ := restrict 4
   exact ⟨A, B, hA, hB, by rw [hvA, hvB]; rfl, heA, heB⟩
