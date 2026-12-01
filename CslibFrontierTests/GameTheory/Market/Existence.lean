@@ -210,27 +210,16 @@ theorem cd2x2_exists_equilibrium_and_matches_cobbDouglasDemand :
     have hsum_p := hp.2
     rw [Fin.sum_univ_two] at hsum_p
     have hpg₁ : p g₁ = 1 := by
-      by_cases hg : g = 0
-      · subst hg
-        dsimp [g₁]
-        linarith [hg0]
-      · have hg1 : g = 1 := by omega
-        subst hg1
-        dsimp [g₁]
-        linarith [hg0]
+      fin_cases g <;>
+        · dsimp [g₁] at hg0 ⊢
+          linarith [hg0]
     have hinc0_pos : 0 < cd2x2.toExchangeMarket.income p 0 := by
       rw [cd2x2.toExchangeMarket.income_eq, expenditure_eq_sum, Fin.sum_univ_two,
         cd2x2.toExchangeMarket_endowment]
-      by_cases hg : g = 0
-      · subst hg
-        dsimp [g₁] at hpg₁
-        dsimp [cd2x2]
-        nlinarith [hp.1 0, hp.1 1]
-      · have hg1 : g = 1 := by omega
-        subst hg1
-        dsimp [g₁] at hpg₁
-        dsimp [cd2x2]
-        nlinarith [hp.1 0, hp.1 1]
+      fin_cases g <;>
+        · dsimp [g₁] at hpg₁
+          dsimp [cd2x2]
+          nlinarith [hp.1 0, hp.1 1]
     let M : ℝ := cd2x2.toExchangeMarket.income p 0
     let M₁ : ℝ := cd2x2.toExchangeMarket.utility 0 (x 0)
     let K : ℝ := (M₁ + 1) ^ 2 / M + 1
@@ -242,14 +231,9 @@ theorem cd2x2_exists_equilibrium_and_matches_cobbDouglasDemand :
       split_ifs <;> linarith
     have hb'_exp : expenditure p b' = M := by
       rw [expenditure_eq_sum, Fin.sum_univ_two]
-      by_cases hg : g = 0
-      · subst hg
-        dsimp [b', g₁, M] at hpg₁ ⊢
-        simp only [Fin.isValue, ← hg0, hpg₁, zero_mul, zero_add, one_mul]
-      · have hg1 : g = 1 := by omega
-        subst hg1
-        dsimp [b', g₁, M] at hpg₁ ⊢
-        simp only [Fin.isValue, ← hg0, hpg₁, one_mul, zero_mul, add_zero]
+      fin_cases g <;>
+        · dsimp [b', g₁, M] at hg0 hpg₁ ⊢
+          simp [← hg0, hpg₁]
     have hutil_lt : M₁ < cd2x2.toExchangeMarket.utility 0 b' := by
       have hM₁_nn : 0 ≤ M₁ := by
         change 0 ≤ cd2x2.toExchangeMarket.utility 0 (x 0)
@@ -258,15 +242,12 @@ theorem cd2x2_exists_equilibrium_and_matches_cobbDouglasDemand :
       have h01 : cd2x2.toExchangeMarket.utility 0 b' = Real.sqrt (K * M) := by
         have hsqrt : ∀ t : ℝ, t ^ (1 / 2 : ℝ) = Real.sqrt t := fun t => (Real.sqrt_eq_rpow t).symm
         rw [cd2x2.toExchangeMarket_utility, Real.sqrt_mul hK_pos.le M]
-        by_cases hg : g = 0
-        · subst hg
-          simp only [cd2x2, cobbDouglasUtility_eq_prod, Fin.prod_univ_two,
+        fin_cases g
+        · simp only [cd2x2, cobbDouglasUtility_eq_prod, Fin.prod_univ_two,
             Matrix.cons_val_zero, Matrix.cons_val_one, b']
           norm_num
           rw [hsqrt, hsqrt]
-        · have hg1 : g = 1 := by omega
-          subst hg1
-          simp only [cd2x2, cobbDouglasUtility_eq_prod, Fin.prod_univ_two,
+        · simp only [cd2x2, cobbDouglasUtility_eq_prod, Fin.prod_univ_two,
             Matrix.cons_val_zero, Matrix.cons_val_one, b']
           norm_num
           rw [hsqrt, hsqrt, mul_comm]
@@ -310,44 +291,27 @@ theorem cd2x2_exists_equilibrium_and_matches_cobbDouglasDemand :
     have hsum_p := hp.2
     rw [Fin.sum_univ_two] at hsum_p
     ext g
-    by_cases hg : g = 0
-    · subst hg
-      simp only [Matrix.cons_val_zero]
-      linarith
-    · have hg1 : g = 1 := by omega
-      subst hg1
-      simp only [Matrix.cons_val_one, Matrix.cons_val_zero]
-      linarith
+    fin_cases g <;>
+      · dsimp
+        linarith
   have hx0_eq : x 0 = ![12 / 7, 6 / 5] := by
     ext g
     have h0 := congrFun (hx_cd 0) g
     simp only [cobbDouglasDemand_apply, cd2x2.toExchangeMarket.income_eq, expenditure_eq_sum,
       Fin.sum_univ_two, cd2x2.toExchangeMarket_endowment, hp_eq] at h0
-    by_cases hg : g = 0
-    · subst hg
-      simp only [cd2x2, Matrix.cons_val_zero, Matrix.cons_val_one, Fin.isValue] at h0 ⊢
-      norm_num at h0
-      exact h0
-    · have hg1 : g = 1 := by omega
-      subst hg1
-      simp only [cd2x2, Matrix.cons_val_zero, Matrix.cons_val_one, Fin.isValue] at h0 ⊢
-      norm_num at h0
-      exact h0
+    fin_cases g <;>
+      · simp only [cd2x2, Matrix.cons_val_zero, Matrix.cons_val_one, Fin.isValue] at h0 ⊢
+        norm_num at h0
+        exact h0
   have hx1_eq : x 1 = ![9 / 7, 9 / 5] := by
     ext g
     have h1 := congrFun (hx_cd 1) g
     simp only [cobbDouglasDemand_apply, cd2x2.toExchangeMarket.income_eq, expenditure_eq_sum,
       Fin.sum_univ_two, cd2x2.toExchangeMarket_endowment, hp_eq] at h1
-    by_cases hg : g = 0
-    · subst hg
-      simp only [cd2x2, Matrix.cons_val_zero, Matrix.cons_val_one, Fin.isValue] at h1 ⊢
-      norm_num at h1
-      exact h1
-    · have hg1 : g = 1 := by omega
-      subst hg1
-      simp only [cd2x2, Matrix.cons_val_zero, Matrix.cons_val_one, Fin.isValue] at h1 ⊢
-      norm_num at h1
-      exact h1
+    fin_cases g <;>
+      · simp only [cd2x2, Matrix.cons_val_zero, Matrix.cons_val_one, Fin.isValue] at h1 ⊢
+        norm_num at h1
+        exact h1
   exact ⟨x, p, hp, heq, hp_eq, hx_cd, hx0_eq, hx1_eq⟩
 
 end CobbDouglasTest

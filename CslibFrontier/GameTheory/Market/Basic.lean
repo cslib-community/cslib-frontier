@@ -61,10 +61,6 @@ exchange market where each buyer holds a budget-proportional share of every good
 
 ## Main results
 
-* `Cslib.GameTheory.Market.continuous_expenditure`,
-  `Cslib.GameTheory.Market.continuous_expenditure_left`,
-  `Cslib.GameTheory.Market.continuous_expenditure_right`: joint and marginal continuity of
-  `expenditure`.
 * `Cslib.GameTheory.Market.demandSet_smul`: Marshallian demand is homogeneous of degree zero in
   prices and budget (`0 < c`).
 * `Cslib.GameTheory.Market.IsLocallyNonsatiated.expenditure_eq_of_mem_demandSet`: locally
