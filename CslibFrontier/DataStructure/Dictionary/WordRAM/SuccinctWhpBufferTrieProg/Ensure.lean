@@ -193,20 +193,31 @@ private theorem bufAllocNodeRtProg_spec {c U V w n_max base ep cur ch r_nxt : �
   have hu_g : u < 2 ^ globalPtrBits n_max := lt_two_pow_globalPtrBits_of_le_n_max (by omega)
   have hcur_g : cur < 2 ^ globalPtrBits n_max := lt_two_pow_globalPtrBits_of_le_n_max (by omega)
   have hch_g : ch < 2 ^ globalPtrBits n_max := lt_two_pow_globalPtrBits_of_le_n_max (by omega)
+  have hstep : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
+      (bufAllocNodeRtProg ((rt, (cur, ch)), r_nxt))
+      { mem := writePacked (base + brOffMeta rt) (globalPtrBits n_max) w
+          (writePacked (base + brOffMeta rt) (globalPtrBits n_max) w
+            (writePacked (base + brOffMeta rt) (globalPtrBits n_max) w
+              (writePacked (base + brOffChild rt) (globalPtrBits n_max) w
+                (Function.update s.mem (base + brHdrNA rt) (u + 1))
+                (cur * 2 ^ bCharWhp n_max + ch) u) (4 * u) cur) (4 * u + 1) ch) (4 * u + 2) 0,
+        frontier := s.frontier } (u, r_nxt) 18 := by
+    unfold bufAllocNodeRtProg bufAllocMetaRtProg
+    simp only [pure_bind]
+    exact .mono ((CostBoundedStep.memRead hna_lt_sp hT.hdrNA_eq).bind
+      ((CostBoundedStep.memWrite hna_lt_sp (henv.fits_of_le_n_max (by omega))).bind
+      ((CostBoundedStep.writePackedGen hw hgk hidxC hc_seg).bind
+      (((CostBoundedStep.writePackedGen hw hgk hi0 hm_seg).bind
+        ((CostBoundedStep.writePackedGen hw hgk hi1 hm_seg).bind
+          (CostBoundedStep.writePackedGen hw hgk hi2 hm_seg))).bind (.pure _ _))))) le_rfl
   dsimp only
-  unfold bufAllocNodeRtProg bufAllocMetaRtProg
-  simp only [pure_bind]
-  refine CostBoundedStep.runSpecResult ((CostBoundedStep.memRead hna_lt_sp hT.hdrNA_eq).bind
-    ((CostBoundedStep.memWrite hna_lt_sp (henv.fits_of_le_n_max (by omega))).bind
-    ((CostBoundedStep.writePackedGen hw hgk hidxC hc_seg).bind
-    (((CostBoundedStep.writePackedGen hw hgk hi0 hm_seg).bind
-      ((CostBoundedStep.writePackedGen hw hgk hi1 hm_seg).bind
-        (CostBoundedStep.writePackedGen hw hgk hi2 hm_seg))).bind (.pure _ (u, r_nxt)))))) ?_
-    ((((bufEpFrame_write_hdrNA hw hep).trans (bufEpFrame_writeChild hw hep hidxC)).trans
+  rw [hstep.clientState_eq]
+  refine ⟨rfl, hstep.clientResult_eq, hstep.validProg, ?_,
+    (((bufEpFrame_write_hdrNA hw hep).trans (bufEpFrame_writeChild hw hep hidxC)).trans
       (bufEpFrame_writeMeta hw hep hi0)).trans
-      ((bufEpFrame_writeMeta hw hep hi1).trans (bufEpFrame_writeMeta hw hep hi2)))
+      ((bufEpFrame_writeMeta hw hep hi1).trans (bufEpFrame_writeMeta hw hep hi2))⟩
   -- Drop the layout facts so the `omega` calls on the table case splits below stay cheap.
-  clear hna_lt_sp hc_seg hm_seg hmt_lt hpbc_lt
+  clear hstep hna_lt_sp hc_seg hm_seg hmt_lt hpbc_lt
   refine BufTables.bufTrieMemRep (((((hT.writeHdrNA hd hw (u + 1)).writeChild hd hw hcur_max hch
     hu_g).writeMeta hd hw hi0 hcur_g).writeMeta hd hw hi1 hch_g).writeMeta hd hw hi2
     (Nat.two_pow_pos _)) (show u + 1 ≤ _ by omega) hia (fun _ _ _ _ => rfl)

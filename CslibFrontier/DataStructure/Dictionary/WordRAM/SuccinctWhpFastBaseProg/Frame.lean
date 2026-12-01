@@ -23,8 +23,8 @@ This module defines the compositional transition invariant `FastStateStep` for f
    `Memory.Prog`, with its `pure`/`bind`/`if` composition rules, transport to a program that
    runs like another one (`CostBoundedStep.of_run`), the single memory accesses as steps
    (`CostBoundedStep.memRead`, `.memWrite`, `.readPackedGen`, `.writePackedGen`), and
-   `CostBoundedStep.runSpec`, `.runSpecResult` and `.toSpec`, which read a spec's conclusions
-   (frontier or final state, result, cost, validity, final memory) off one step.
+   `CostBoundedStep.runSpec` and `.toSpec`, which read a spec's conclusions (frontier or final
+   state, result, cost, validity, final memory) off one step.
 4. `readPacked_writePacked_update`: a packed read after a packed write, as `Function.update`.
 
 ## Main definitions
@@ -40,8 +40,7 @@ This module defines the compositional transition invariant `FastStateStep` for f
   `bTreeSliceMemRep_congr`, `bufTrie_caps_of_bounds`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.CostBoundedStep.memRead`,
   `CostBoundedStep.memWrite`, `CostBoundedStep.readPackedGen`, `CostBoundedStep.writePackedGen`,
-  `CostBoundedStep.of_run`, `CostBoundedStep.runSpec`, `CostBoundedStep.runSpecResult`,
-  `CostBoundedStep.toSpec`.
+  `CostBoundedStep.of_run`, `CostBoundedStep.runSpec`, `CostBoundedStep.toSpec`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.readPacked_writePacked_update`.
 -/
 
@@ -306,17 +305,6 @@ theorem runSpec {p : Memory.Prog α} {r : α} {m : ℕ → ℕ} {P Q : (ℕ → 
       Q ((Memory.spec 0).clientState s p).mem := by
   rw [h.clientState_eq]
   exact ⟨rfl, h.memoryCost_le.trans hC, h.validProg, hP, hQ⟩
-
-/-- The frontier, result, validity and final-memory conclusions of a program spec, read off a
-cost-bounded run that ends in memory `m` with the frontier unchanged. -/
-theorem runSpecResult {p : Memory.Prog α} {r : α} {m : ℕ → ℕ} {P Q : (ℕ → ℕ) → Prop}
-    (h : CostBoundedStep w F s p { mem := m, frontier := s.frontier } r C) (hP : P m)
-    (hQ : Q m) :
-    ((Memory.spec 0).clientState s p).frontier = s.frontier ∧
-      (Memory.spec 0).clientResult s p = r ∧ ValidProg w F s p ∧
-      P ((Memory.spec 0).clientState s p).mem ∧ Q ((Memory.spec 0).clientState s p).mem := by
-  rw [h.clientState_eq]
-  exact ⟨rfl, h.clientResult_eq, h.validProg, hP, hQ⟩
 
 /-- The final-state, result, cost and validity conclusions of a program spec, read off a
 cost-bounded step whose result is `r'` and whose cost bound is at most `C'`. -/

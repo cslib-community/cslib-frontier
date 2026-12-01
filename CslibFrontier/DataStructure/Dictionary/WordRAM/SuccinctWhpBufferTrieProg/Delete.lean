@@ -65,24 +65,6 @@ attribute [local simp] clientResult_pure_whp clientState_pure_whp
       let zero_v ← pure 0
       writePackedGenProg ((((brBase rt, brOffMeta rt), (brGBits rt, brW rt)), idxAct), zero_v)
 
-private theorem bufDeleteLeafRtProg_eq (d : BufRt × ℕ) :
-    bufDeleteLeafRtProg d = (do
-      let rt := d.1
-      let idxLI ← pure (4 * d.2 + 2)
-      let id1 ← readPackedGenProg (((brBase rt, brOffMeta rt), (brGBits rt, brW rt)), idxLI)
-      if id1 = 0 then
-        pure ()
-      else
-        let idxAct ← pure (4 * d.2 + 3)
-        let act ← readPackedGenProg (((brBase rt, brOffMeta rt), (brGBits rt, brW rt)), idxAct)
-        if act = 0 then
-          pure ()
-        else
-          let zero_v ← pure 0
-          writePackedGenProg
-            ((((brBase rt, brOffMeta rt), (brGBits rt, brW rt)), idxAct), zero_v)) := by
-  unfold bufDeleteLeafRtProg; rfl
-
 private theorem realizes_bufDeleteLeafRt :
     Realizes .exact bufDeleteLeafRtProg
       (WordEncoding.encode (α := BufRt × ℕ))
@@ -145,16 +127,15 @@ theorem bufDeleteGenProg_spec {c U V w n_max base ep rKey : ℕ}
   have hm_seg := (rt_seg_le c U V w n_max base ep hep).meta_le
   obtain ⟨hna, hia, -, -, -, hpar, hlf, hit⟩ := bufTrieMemRep_iff_rt.mp hrep
   dsimp only
-  unfold bufDeleteGenProg
-  simp only [pure_bind]
+  unfold bufDeleteGenProg bufDeleteLeafRtProg
+  unfold bufDeleteLeafRtProg at hnone hsome
+  simp only [pure_bind] at hnone hsome ⊢
   rcases hwk : bufWalk (bCharWhp n_max) tr.trieChild rKey (cTabWhp c) 0 0 with _ | leaf
   · obtain ⟨hst, -, hmc, hvp⟩ := hnone hwk
     rw [bufDelete, hwk, hst]
     exact ⟨rfl, hmc.trans_le (Nat.le_add_right _ _), hvp, hrep, BufEpFrame.refl _⟩
   -- The walk hands over to the leaf program at the unchanged state.
   obtain ⟨hlf_lt, hst, -, hmc, hvp⟩ := hsome leaf hwk
-  rw [bufDeleteLeafRtProg_eq] at hst hmc hvp
-  simp only [pure_bind] at hst hmc hvp
   have hidx2 : 4 * leaf + 2 < 6 * maxTrieNodesWhp c n_max := by omega
   have hidx3 : 4 * leaf + 3 < 6 * maxTrieNodesWhp c n_max := by omega
   obtain ⟨hli, hact⟩ := hlf leaf hlf_lt

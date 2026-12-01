@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Rt
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Helpers
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Tables
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 import CslibFrontier.Tactic.Realize
 
@@ -194,18 +195,12 @@ theorem bufCheckSlotGenProg_spec {c U V w n_max base ep id : ℕ}
       (.pure s _))))))).toSpec
       (by simp [bufCheckSlot, hid, hv.bounds.2.1 _ (Nat.not_lt.mp hleaf)]) (by norm_num)
   obtain ⟨hli, hact⟩ := hrep_meta _ hleaf
-  have hpair : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
-      (bufReadItemPairRtProg (mkBufRt c U V w n_max base ep, id)) s
-      (1, (tr.itemBucket id, tr.itemLoc id)) 4 := by
-    rw [bufReadItemPairRtProg_eq]
-    simp only [pure_bind]
-    exact .mono ((CostBoundedStep.readPackedGen hw (by omega) hi_seg hb_r).bind
-      ((CostBoundedStep.readPackedGen hw (by omega) hi_seg hloc_r).bind (.pure s _))) le_rfl
   -- The flag word is read raw; it is `nodeActive` once the slot check has passed.
   refine (hrt.bind (hia.bind (.if_pos hid (hlf.bind (hna.bind (.if_pos hleaf
     ((CostBoundedStep.readPackedGen hw (by omega) hm_seg hli).bind (.ite
       ((CostBoundedStep.readPackedGen hw (by omega) hm_seg rfl).bind
-        (.ite ((CostBoundedStep.pure s _).mono (Nat.zero_le _)) hpair))
+        (.ite ((CostBoundedStep.pure s _).mono (Nat.zero_le _))
+          (bufReadItemPairRtProg_step henv hep (by omega) hb_r hloc_r)))
       ((CostBoundedStep.pure s _).mono (Nat.zero_le _)))))))))).toSpec ?_ (by norm_num)
   by_cases hli1 : tr.nodeLeafItem (tr.itemLeaf id) = id + 1
   · by_cases ha : tr.nodeActive (tr.itemLeaf id) = 0 <;>
