@@ -106,9 +106,9 @@ private theorem duplexRouter_handle_inr (dom : ℕ → List Bool → Bool) (κ :
   rcases a with ⟨i, x⟩ | b
   · by_cases hi : i ∈ C
     · rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
-      simp only [DuplexState.routed, routeNet, hi, ↓reduceIte]; rfl
+      simp only [DuplexState.routed, routedPure, routeNet, hi, ↓reduceIte]; rfl
     · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
-      simp only [DuplexState.routed, routeNet, hi, ↓reduceIte]; rfl
+      simp only [DuplexState.routed, routedPure, routeNet, hi, ↓reduceIte]; rfl
   · rw [corruptRouter_handle_inr_inr]; rfl
 
 private theorem fkeRouter_handle_backdoor (F : DecodablePrimeOrderGroupFamily)
@@ -363,7 +363,7 @@ theorem duplexRouted_props (C : Finset (Fin 2)) (a : RoutedNetQ 2 AuthInput Dupl
       | send w =>
         have hsd : (DuplexState.routed (fun _ _ => true) C (.inl (k, .send w)) d).2 =
             d.set k ((d.get k).submit (fun _ => true) w) := by
-          simp only [DuplexState.routed, routeNet, hk, ↓reduceIte]; rfl
+          simp only [DuplexState.routed, routedPure, routeNet, hk, ↓reduceIte]; rfl
         dsimp only; rw [hsd]
         refine ⟨fun i => ?_, fun i hi => ?_, fun i w0 hw0 => ?_, fun i => ?_,
           DuplexState.secParam_set _ _ _⟩
@@ -381,10 +381,10 @@ theorem duplexRouted_props (C : Finset (Fin 2)) (a : RoutedNetQ 2 AuthInput Dupl
           · rw [DuplexState.get_set_of_ne _ hik]; exact id
       | recv =>
         have hsd : (DuplexState.routed (fun _ _ => true) C (.inl (k, .recv)) d).2 = d := by
-          simp only [DuplexState.routed, routeNet, hk, ↓reduceIte]; rfl
+          simp only [DuplexState.routed, routedPure, routeNet, hk, ↓reduceIte]; rfl
         dsimp only; rw [hsd]; exact htriv
     · have hsd : (DuplexState.routed (fun _ _ => true) C (.inl (k, x)) d).2 = d := by
-        simp only [DuplexState.routed, routeNet, hk, ↓reduceIte]; rfl
+        simp only [DuplexState.routed, routedPure, routeNet, hk, ↓reduceIte]; rfl
       dsimp only; rw [hsd]; exact htriv
   · cases b with
     | leak k => exact htriv

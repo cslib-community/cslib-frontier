@@ -63,9 +63,10 @@ evaluated at `κ` plus the adversary's budget.
 * `Cslib.Crypto.Protocols.UC.RoutedNetQ`, `Cslib.Crypto.Protocols.UC.RoutedNetR`,
   `Cslib.Crypto.Protocols.UC.ExecAdversary`: the network port of a protocol behind
   static-corruption routing, and the adversaries that talk to it.
-* `Cslib.Crypto.Protocols.UC.routeNet`, `Cslib.Crypto.Protocols.UC.corruptRouter`,
-  `Cslib.Crypto.Protocols.UC.liftNet`, `Cslib.Crypto.Protocols.UC.liftAdversary`:
-  static-corruption routing and the adversary's place in front of the network port.
+* `Cslib.Crypto.Protocols.UC.routeNet`, `Cslib.Crypto.Protocols.UC.routedPure`,
+  `Cslib.Crypto.Protocols.UC.corruptRouter`, `Cslib.Crypto.Protocols.UC.liftNet`,
+  `Cslib.Crypto.Protocols.UC.liftAdversary`: static-corruption routing and the adversary's place in
+  front of the network port.
 * `Cslib.Crypto.Protocols.UC.execMachine`, `Cslib.Crypto.Protocols.UC.exec`,
   `Cslib.Crypto.Protocols.UC.advantage`: the execution experiment and its distinguishing advantage.
 * `Cslib.Crypto.Protocols.UC.Protocol.PolyBounded`,
@@ -221,6 +222,16 @@ and wraps the reply in `Sum.inr`. -/
     (C : Finset (Fin n)) (onIn : Fin n → In → m (Option Out)) (onBack : NetQ → m NetR)
     (q : NetQ) :
     routeNet C onIn onBack (.inr q) = Sum.inr <$> onBack q := rfl
+
+/-- Static-corruption routing, for corrupted parties `C`, of a functionality given by pure step
+functions `onIn` (party inputs) and `onBack` (backdoor queries): an input to a corrupted party runs
+the party's step, an input to an honest party is refused, and a backdoor query runs the backdoor
+step. -/
+@[expose] def routedPure {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin n))
+    (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S)
+    (q : RoutedNetQ n In BackQ) (s : S) : RoutedNetR Out BackR × S :=
+  Id.run ((routeNet (m := StateM S) C (fun i x => StateT.mk fun s => pure (onIn i x s))
+    (fun b => StateT.mk fun s => pure (onBack b s)) q).run s)
 
 /-- Static-corruption routing. The environment's input `(i, x)` reaches party `i` only when `i` is
 honest; the adversary's `.inl (i, x)` reaches party `i` only when `i` is corrupted; every other

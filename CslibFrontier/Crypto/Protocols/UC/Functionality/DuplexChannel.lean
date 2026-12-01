@@ -36,12 +36,6 @@ polynomial-time realizations and efficiency witnesses are tracked in #8377 and #
   `DuplexState.input`, `DuplexState.backdoor`, and `DuplexState.routed`.
 * `Cslib.Crypto.Protocols.UC.fauthDuplex`: the two-direction authenticated channel functionality.
 
-## Main results
-
-* `Cslib.Crypto.Protocols.UC.fauthDuplex_polyBounded`: `fauthDuplex` makes zero oracle calls or
-  private samples at initialization and in every activation (call-bounded model; computational
-  polynomial-time certificates are tracked in #8377 and #5293).
-
 ## References
 
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: the section "Authenticated
@@ -114,14 +108,11 @@ def DuplexState.backdoor (q : DuplexBackdoor) (s : DuplexState) :
   | .leak i => ((s.get i).msg, s)
   | .release i => (none, s.set i (s.get i).release)
 
-/-- Static-corruption-routed pure step of `fauthDuplex` built directly via `UC.routeNet`. -/
+/-- Static-corruption-routed pure step of `fauthDuplex` built via `routedPure`. -/
 def DuplexState.routed (dom : ℕ → List Bool → Bool) (C : Finset (Fin 2))
     (q : RoutedNetQ 2 AuthInput DuplexBackdoor) (s : DuplexState) :
     RoutedNetR (List Bool) (Option (List Bool)) × DuplexState :=
-  Id.run <|
-    (routeNet (m := StateM DuplexState) C
-      (fun i x => StateT.mk fun st => pure (DuplexState.input dom i x st))
-      (fun b => StateT.mk fun st => pure (DuplexState.backdoor b st)) q).run s
+  routedPure C (DuplexState.input dom) DuplexState.backdoor q s
 
 /-- Two-direction single-message authenticated channel between parties `0` and `1` for message
 domain `dom`: static corruption, one message per direction (first valid submission wins), and a
@@ -136,16 +127,5 @@ def fauthDuplex (dom : ℕ → List Bool → Bool) :
   init κ _ := pure { secParam := κ }
   onInput i x s := pure (DuplexState.input dom i x s)
   onBackdoor q s := pure (DuplexState.backdoor q s)
-
-/-- Every initialization and activation of `fauthDuplex` is purely deterministic and makes zero
-oracle calls or private samples (call-bounded model; see #8377 and #5293 for computational PPT). -/
-theorem fauthDuplex_polyBounded (dom : ℕ → List Bool → Bool) :
-    (fauthDuplex dom).toProtocol.PolyBounded 0 := by
-  intro κ C
-  rw [Polynomial.eval_zero]
-  refine ⟨OracleComp.IsCostBounded.pure _ 0, fun q s => ?_⟩
-  rcases q with ⟨i, x⟩ | b
-  · exact Machine.isQueryBounded_sample (OracleComp.IsCostBounded.pure _ 0)
-  · exact Machine.isQueryBounded_sample (OracleComp.IsCostBounded.pure _ 0)
 
 end Cslib.Crypto.Protocols.UC

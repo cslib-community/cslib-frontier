@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.Basic
-public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Probability.BitString
-import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 
 /-!
 # Sampling bit strings one fair bit at a time
@@ -26,8 +24,6 @@ certified separately in `Computability.Probabilistic.Sampling`.
 ## Main results
 
 * `Cslib.BitString.eval_sampleList`: agreement with the finite uniform distribution.
-* `Cslib.BitString.isQueryBounded_sampleList`: sampling `n` fair bits makes at most `n` oracle
-  queries.
 * `Cslib.ProbComp.eval_bind_of_uniformList`: concatenate fixed-length seeds for sequential runs.
 
 ## References
@@ -52,16 +48,6 @@ noncomputable def sampleList : ℕ → ProbComp (List Bool)
   induction n with
   | zero => simp [sampleList]
   | succ n ih => simp [sampleList, uniformList_succ, ih]
-
-/-- Sampling a word of `n` independent fair bits makes at most `n` oracle queries. -/
-theorem isQueryBounded_sampleList (n : ℕ) : (sampleList n).IsQueryBounded n := by
-  induction n with
-  | zero => exact OracleComp.IsCostBounded.pure _ 0
-  | succ n ih =>
-    have hbit : (ProbComp.uniform Bool).IsQueryBounded 1 :=
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbComp.isQueryBounded_unifFin _)
-    rw [sampleList, Nat.add_comm n 1]
-    exact hbit.bind fun _ => ih.bind fun _ => OracleComp.IsCostBounded.pure _ 0
 
 end Cslib.BitString
 

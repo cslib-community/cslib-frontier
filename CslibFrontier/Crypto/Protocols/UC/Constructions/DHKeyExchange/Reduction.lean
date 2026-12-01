@@ -337,7 +337,7 @@ private theorem realEmpty_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ �
     rcases a with ⟨i, x⟩ | ⟨i | i⟩
     · erw [Machine.closeEval_pure, Machine.closeEval_pure, PMF.pure_bind, PMF.pure_map]
       have h0 : DuplexState.routed (fun _ _ => true) ∅ (.inl (i, x)) d = (.inl none, d) := by
-        simp only [DuplexState.routed, routeNet, Finset.notMem_empty, ↓reduceIte]; rfl
+        simp only [DuplexState.routed, routedPure, routeNet, Finset.notMem_empty, ↓reduceIte]; rfl
       rw [h0]
       rfl
     · erw [Machine.closeEval_pure, Machine.closeEval_pure, PMF.pure_bind, PMF.pure_map]
@@ -620,7 +620,7 @@ private theorem idealEmpty_step (F : DecodablePrimeOrderGroupFamily) (gen : ℕ 
       refine Eq.trans ?_ (hrhsEq (.inl (i, x))).symm
       have hstep : DuplexState.routed (fun _ _ => true) ∅ (.inl (i, x)) auth₁ =
           (.inl none, auth₁) := by
-        simp only [DuplexState.routed, routeNet, Finset.notMem_empty, ↓reduceIte]; rfl
+        simp only [DuplexState.routed, routedPure, routeNet, Finset.notMem_empty, ↓reduceIte]; rfl
       dsimp only
       rw [hstep, hs0, hs1]
       rfl

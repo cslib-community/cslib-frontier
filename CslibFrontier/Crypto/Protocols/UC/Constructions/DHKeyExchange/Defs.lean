@@ -12,10 +12,9 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.DuplexChannel
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.KeyExchange
-import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 
 /-!
-# Sampled-setup UC Diffie–Hellman key exchange: definitions and call budgets
+# Sampled-setup UC Diffie–Hellman key exchange: definitions
 
 This module defines the ideal functionality, hybrid protocol, composed real-world protocol, and
 dummy-adversary simulator for two-party Diffie–Hellman key exchange over a two-direction
@@ -44,10 +43,9 @@ source. Key conventions:
 * *Lazy simulator exponent draw.* Because `dhSim F` receives `d` only when querying `fkeGroup`'s
   backdoor, it draws its pair of exponents on its first duplex-channel activation after observing
   `d`, keeping `dhSim F` independent of `gen`.
-* *Scope of call budgets.* `fkeGroup_polyBounded`, `dhProtocol_polyBounded`, and
-  `dhSim_polyBounded` count oracle calls and private samples only. Strict-PPT certificates and
-  `Computational.EmulatesOn` under `F.DDH (fun n => (gen n).eval)` are deferred to a stacked
-  follow-up PR (`feat/uc-dh-ke-ppt`, tracked under #8377 and #5293).
+* *Scope.* Strict-PPT certificates and `Computational.EmulatesOn` under
+  `F.DDH (fun n => (gen n).eval)` are deferred to a stacked follow-up PR (`feat/uc-dh-ke-ppt`,
+  tracked under #8377 and #5293).
 
 ## Main definitions
 
@@ -63,12 +61,6 @@ source. Key conventions:
 * `Cslib.Crypto.Protocols.UC.DhExps`, `Cslib.Crypto.Protocols.UC.DhSimState`,
   `Cslib.Crypto.Protocols.UC.dhSim`: the dummy-adversary simulator.
 
-## Main results
-
-* `Cslib.Crypto.Protocols.UC.fkeGroup_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.dhProtocol_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.dhSim_polyBounded`: call-count bounds in the call-bounded model.
-
 ## References
 
 * R. Canetti, H. Krawczyk, *Universally Composable Notions of Key Exchange and Secure Channels*,
@@ -81,8 +73,6 @@ source. Key conventions:
 @[expose] public section
 
 namespace Cslib.Crypto.Protocols.UC
-
-open Turing.MultiTapeTM
 
 /-! ### Group-word helpers -/
 
@@ -417,146 +407,5 @@ noncomputable def dhSim (F : DecodablePrimeOrderGroupFamily) :
               let step := DuplexState.routed (fun _ _ => true) C a auth₁
               dhCallBackdoors F (dhFlushBackdoor F C st.desc e step.2)
               pure (.inr (.inr step.1), { exps := some e, auth := step.2 }) }
-
-/-! ### Call-count bounds -/
-
-private theorem isQueryBounded_uniform_zmod (q : ℕ) [NeZero q] :
-    (ProbComp.uniform (ZMod q)).IsQueryBounded 1 :=
-  (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbComp.isQueryBounded_unifFin _)
-
-private theorem isQueryBounded_sampleExp (F : DecodablePrimeOrderGroupFamily) (κ : ℕ)
-    (d : F.Desc) : (F.sampleExp κ d).IsQueryBounded (κ + (encNat (F.order d)).length) := by
-  unfold PrimeOrderGroupFamily.sampleExp ProbComp.sampleModNat ProbComp.sampleBinaryNat
-  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    ((OracleComp.isCostBounded_map_iff _ _ _).mpr (BitString.isQueryBounded_sampleList _))
-
-private theorem length_dhFlushBackdoor_le (F : DecodablePrimeOrderGroupFamily)
-    (C : Finset (Fin 2)) (d : F.Desc) (e : DhExps) (auth : DuplexState) :
-    (dhFlushBackdoor F C d e auth).length ≤ 2 := by
-  have h10 : (1 : Fin 2) - 0 = 1 := rfl
-  have h11 : (1 : Fin 2) - 1 = 0 := rfl
-  unfold dhFlushBackdoor
-  rw [List.length_append]
-  by_cases h0 : (0 : Fin 2) ∈ C <;> by_cases h1 : (1 : Fin 2) ∈ C <;>
-    simp only [h10, h11, h0, h1, not_true_eq_false, not_false_eq_true, false_and, true_and,
-      ↓reduceIte, List.length_nil]
-  · omega
-  · cases (auth.get 0).released
-    · simp only [Bool.false_eq_true, ↓reduceIte, List.length_nil]; omega
-    · simp only [↓reduceIte]
-      cases (auth.get 0).msg.bind (deriveKey F d (e.get 1)) <;> simp
-  · cases (auth.get 1).released
-    · simp only [Bool.false_eq_true, ↓reduceIte, List.length_nil]; omega
-    · simp only [↓reduceIte]
-      cases (auth.get 1).msg.bind (deriveKey F d (e.get 0)) <;> simp
-  · cases (auth.get 1).released <;> cases (auth.get 0).released <;> simp
-
-/-- `fkeGroup F gen` is polynomially call-bounded whenever `gen` is: initialization runs `gen κ`
-plus at most one uniform draw on `ZMod (F.order d)`, and every activation makes zero calls. -/
-theorem fkeGroup_polyBounded (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
-    (p : Polynomial ℕ) (hgen : ∀ κ, (gen κ).IsQueryBounded (p.eval κ)) :
-    (fkeGroup F gen).toProtocol.PolyBounded (p + 1) := by
-  intro κ C
-  have heval : (p + 1).eval κ = p.eval κ + 1 := by
-    simp only [Polynomial.eval_add, Polynomial.eval_one]
-  refine ⟨?_, fun q s => ?_⟩
-  · rw [heval]
-    refine (hgen κ).bind fun d => ?_
-    by_cases hC : C = ∅
-    · simp only [hC, ↓reduceIte]
-      have huk : (uniformKey F d).IsQueryBounded 1 :=
-        (isQueryBounded_uniform_zmod (F.order d)).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-      exact huk.bind fun _ => OracleComp.IsCostBounded.pure _ 0
-    · simp only [hC, ↓reduceIte]
-      exact OracleComp.IsCostBounded.pure _ 1
-  · rcases q with ⟨i, x⟩ | b <;>
-      exact (Machine.isQueryBounded_sample (OracleComp.IsCostBounded.pure _ 0)).mono (Nat.zero_le _)
-
-/-- `dhProtocol F gen` is polynomially call-bounded when `gen` is call-bounded by `pg` and the
-binary bit-length of `F.order d` on the support of `gen κ` is bounded by `po`. Initialization makes
-at most `pg.eval κ + 2 * (κ + po.eval κ)` calls, and every activation makes at most two subroutine
-calls (`send` and `recv`). -/
-theorem dhProtocol_polyBounded (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc)
-    (pg po : Polynomial ℕ) (hgen : ∀ κ, (gen κ).IsQueryBounded (pg.eval κ))
-    (hord : ∀ κ, ∀ d ∈ (gen κ).support, (encNat (F.order d)).length ≤ po.eval κ) :
-    (dhProtocol F gen).PolyBounded (pg + 2 * (Polynomial.X + po) + 2) := by
-  intro κ C
-  have heval : (pg + 2 * (Polynomial.X + po) + 2).eval κ =
-      pg.eval κ + 2 * (κ + po.eval κ) + 2 := by
-    simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_ofNat]
-  refine ⟨?_, fun q s => ?_⟩
-  · have hinit : ((dhProtocol F gen κ C).init).IsQueryBounded
-        (pg.eval κ + ((κ + po.eval κ) + ((κ + po.eval κ) + 0))) :=
-      (hgen κ).bind_on_support fun d hd =>
-        let hse : (F.sampleExp κ d).IsQueryBounded (κ + po.eval κ) :=
-          (isQueryBounded_sampleExp F κ d).mono (Nat.add_le_add_left (hord κ d hd) κ)
-        hse.bind fun _ => hse.bind fun _ => OracleComp.IsCostBounded.pure _ 0
-    exact hinit.mono (by rw [heval]; omega)
-  · refine OracleComp.IsCostBounded.mono ?_ (show 2 ≤ _ by rw [heval]; omega)
-    rcases q with ⟨i, x⟩ | ⟨⟩
-    · by_cases hi : i ∈ C
-      · simp only [dhProtocol, hi, ↓reduceIte]
-        exact OracleComp.IsCostBounded.pure _ 2
-      · cases x with
-        | params =>
-          simp only [dhProtocol, hi, ↓reduceIte]
-          exact OracleComp.IsCostBounded.pure _ 2
-        | key =>
-          simp only [dhProtocol, hi, ↓reduceIte, StateT.run]
-          split_ifs
-          · exact (OracleComp.IsCostBounded.query _).bind fun _ =>
-              (OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-          · exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
-              OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-    · exact OracleComp.IsCostBounded.pure _ 2
-
-/-- `dhSim F` is polynomially call-bounded when `F.order d` has globally bounded bit-length
-`bound`. Unlike the strict-PPT model (where `lowerWith` caps oracle reply lengths per activation,
-tracked in #8377 and #5293), `Machine.IsBounded` quantifies over arbitrary unconstrained oracle
-replies `st.desc : F.Desc`, so bounding the fair-coin draws of `sampleExp κ st.desc` requires a
-uniform bound on `(encNat (F.order d)).length`. -/
-theorem dhSim_polyBounded (F : DecodablePrimeOrderGroupFamily) (bound : ℕ)
-    (hord : ∀ d : F.Desc, (encNat (F.order d)).length ≤ bound) :
-    (dhSim F).PolyBounded (2 * Polynomial.X + Polynomial.C (2 * bound + 3)) := by
-  intro κ C
-  have heval : (2 * Polynomial.X + Polynomial.C (2 * bound + 3)).eval κ =
-      2 * κ + (2 * bound + 3) := by
-    simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_C,
-      Polynomial.eval_ofNat]
-  refine ⟨OracleComp.IsCostBounded.pure _ _, fun q s => ?_⟩
-  rcases q with p | ⟨⟨⟩ | a⟩
-  · exact OracleComp.IsCostBounded.pure _ _
-  · have hq : (((dhSim F κ C).handle (.inr (.inl ()))).run s).IsQueryBounded (1 + 0) :=
-      (OracleComp.IsCostBounded.query _).bind fun raw => by
-        cases raw <;> exact OracleComp.IsCostBounded.pure _ 0
-    exact hq.mono (by rw [heval]; omega)
-  · have hq : (((dhSim F κ C).handle (.inr (.inr a))).run s).IsQueryBounded
-        (1 + (2 * (κ + bound) + (2 + 0))) := by
-      refine (OracleComp.IsCostBounded.query _).bind fun raw => ?_
-      cases raw with
-      | inl _ => exact OracleComp.IsCostBounded.pure _ _
-      | inr st =>
-        have hres : (dhResolveExps F κ st.desc s.exps).IsQueryBounded (2 * (κ + bound)) := by
-          cases s.exps with
-          | some _ => exact OracleComp.IsCostBounded.pure _ _
-          | none =>
-            have hse : (F.sampleExp κ st.desc).IsQueryBounded (κ + bound) :=
-              (isQueryBounded_sampleExp F κ st.desc).mono (Nat.add_le_add_left (hord st.desc) κ)
-            exact (hse.bind fun _ => hse.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono
-              (by omega)
-        refine (Machine.isQueryBounded_sample hres).bind fun e => ?_
-        have hcall : ∀ qs : List KeBackdoor, (dhCallBackdoors F qs).IsQueryBounded qs.length := by
-          intro qs
-          induction qs with
-          | nil => exact OracleComp.IsCostBounded.pure _ 0
-          | cons b rest ih =>
-            have hb : ((fun _ => ()) <$> queryNet (NetQ := KeGroupNetQ) (NetR := KeGroupNetR F)
-                (.inr b)).IsQueryBounded 1 :=
-              (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
-            rw [List.length_cons, Nat.add_comm]
-            exact hb.bind fun _ => ih
-        exact ((hcall _).mono (length_dhFlushBackdoor_le F C st.desc e _)).bind fun _ =>
-          OracleComp.IsCostBounded.pure _ 0
-    exact hq.mono (by rw [heval]; omega)
 
 end Cslib.Crypto.Protocols.UC
