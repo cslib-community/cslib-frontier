@@ -50,7 +50,8 @@ loading the three address registers and setting up the initial state are not cha
 
 * `Rope.WordRAM.Step.Spec.of_reg`: the contract of a step that keeps its state in a register.
 * `Rope.WordRAM.Step.Spec.call`: one call of a step in an injective bank of a larger register
-  file. `Step.Spec.set` and `Step.Spec.frame` carry its state across the caller's instructions.
+  file. `Step.Spec.load_call` loads the element from memory first. `Step.Spec.set` and
+  `Step.Spec.frame` carry the step's state across the caller's instructions.
 * `Rope.WordRAM.foldlCode_spec`: the state ends as `t.foldl g z`.
 * `Rope.WordRAM.foldrCode_spec`: the state ends as `t.foldr (fun a b => g b a) z`.
 -/
@@ -125,6 +126,21 @@ theorem Step.Spec.call (hs : s.Spec w g R Q c S len) (hf : f.Injective) {x : Dat
       ∀ i, (∀ j, f j ≠ i) → y.regs i = x.regs i := by
   obtain ⟨y, hy, ⟨hres, hmem⟩, hfr⟩ := ExecWithin.rename_post hf (hs.exec _ b a hb hQ harg)
   exact ⟨y, hy, hres, hmem, hfr⟩
+
+/-- Load an element from the address in `i` into `f s.arg`, then call the step. -/
+theorem Step.Spec.load_call (hs : s.Spec w g R Q c S len) (hf : f.Injective) {x : Data n}
+    {i : Fin n} {p a : ℕ} (hi : x.regs i = p) (hm : x.mem p = a) (hb : R b (x.comap f))
+    (hQ : Q a) :
+    ∃ y, ExecWithin w (.seq (.op (.load (f s.arg) i)) (s.code.rename f)) x y (c + 1) ∧
+      R (g b a) (y.comap f) ∧ (∀ m, m < S ∨ S + len ≤ m → y.mem m = x.mem m) ∧
+      ∀ j, (∀ k, f k ≠ j) → y.regs j = x.regs j := by
+  have hl : ExecWithin w (Code.op (B := .standard) (.load (f s.arg) i)) x
+      (x.set (f s.arg) a) 1 := by
+    wram_exec [hi, hm]
+  obtain ⟨y, hy, hres, hmem, hfr⟩ := hs.call hf (hs.set hb (fun _ hj => hf.ne hj) a) hQ
+    (by simp [Data.set_regs])
+  refine ⟨y, (hl.seq hy).mono (by omega), hres, hmem, fun j hj => ?_⟩
+  rw [hfr j hj, Data.set_regs, Function.update_of_ne (hj s.arg).symm]
 
 end Bank
 
@@ -213,15 +229,8 @@ private theorem visit_spec {r w c S len p a : ℕ} {σ : Type*} {g : σ → ℕ 
     ∃ y, ExecWithin w (visit s) x y (c + 1) ∧ R (g b a) (y.comap bank) ∧
       (∀ m, m < S ∨ S + len ≤ m → y.mem m = x.mem m) ∧
       ∀ k, y.regs (own k) = x.regs (own k) := by
-  have hl : ExecWithin w (Code.op (B := .standard) (.load (bank s.arg) rPos)) x
-      (x.set (bank s.arg) a) 1 := by
-    wram_exec [hpos, hm]
-  obtain ⟨y, hy, hres, hmem, hfr⟩ := hs.call bank_injective
-    (hs.set hb (fun _ hj => bank_injective.ne hj) a) hQ (by simp [Data.set_regs])
-  refine ⟨y, (hl.seq hy).mono (by omega), hres, hmem, fun k => ?_⟩
-  rw [hfr _ (own_not_bank k)]
-  simp only [Data.set_regs]
-  rw [Function.update_of_ne (own_not_bank k s.arg).symm]
+  obtain ⟨y, hy, hres, hmem, hfr⟩ := hs.load_call bank_injective hpos hm hb hQ
+  exact ⟨y, hy, hres, hmem, fun k => hfr _ (own_not_bank k)⟩
 
 /-- The elements `xs` lie in the buffer at `O`, outside the step's scratch block. -/
 private structure Buffer (S len O : ℕ) (xs : List ℕ) (m : ℕ → ℕ) : Prop where
