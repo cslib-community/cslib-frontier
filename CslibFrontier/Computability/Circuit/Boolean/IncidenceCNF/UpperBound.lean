@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Unconditional
-public import CslibFrontier.Computability.Circuit.DecomposableFormula
+import CslibFrontier.Computability.Circuit.DecomposableFormula
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 
 /-!
@@ -22,11 +22,13 @@ gives a syntactically multilinear circuit computing the multilinear representati
 `N = n + n (n - 1) / 2` bits with at most `2 ^ n (5 N + 3)` gates
 (`Cslib.Circuits.IncidenceCNF.exists_size_le_of_isSyntacticallyMultilinear`). Since `n ≤ √(2 N)`,
 this is `2 ^ O(√N)`, the upper bound of [Anonymous, Remark 20][Anonymous2026MonotoneCNF]. The
-remark reaches it differently, through a read-once branching program with `O(2 ^ n N)` edges and
-the prefix simulation of Section 6.1.
+remark reaches it differently, through a read-once branching program with `O(2 ^ n N)` edges
+(deterministic, and so also parity and algebraic) and the prefix simulation of Section 10.1. Those
+branching programs and their bound are not formalized here; only the circuit bound is.
 
-So no exponent above `1 / 2` is possible in Theorem 1: a `2 ^ (N ^ δ)` lower bound for every large
-`n`, in the form of `Cslib.Circuits.IncidenceCNF.exists_rpow_le_size_of_bound`, forces `δ ≤ 1 / 2`
+An immediate consequence, not stated in the manuscript, is that no exponent above `1 / 2` is
+possible in Theorem 1: a `2 ^ (N ^ δ)` lower bound for every large `n`, in the form of
+`Cslib.Circuits.IncidenceCNF.exists_rpow_le_size_of_bound`, forces `δ ≤ 1 / 2`
 (`Cslib.Circuits.IncidenceCNF.le_half_of_rpow_le_size`).
 
 ## Main results
@@ -294,14 +296,17 @@ private theorem size_upperFormula_le :
 
 /-! ### The upper bound -/
 
-variable (R n)
+variable (R)
 
 /-- **A `2 ^ O(√N)` syntactically multilinear circuit for the incidence-graph 2-CNF**, the upper
 bound of [Anonymous, Remark 20][Anonymous2026MonotoneCNF] by a direct formula. Over every
 commutative ring, some syntactically multilinear circuit computes the multilinear representative
 of the 2-CNF on `N = n + n (n - 1) / 2` bits with at most `2 ^ n (5 N + 3)` gates: it adds up,
-over the `2 ^ n` sets of marked vertices, the products of the factors of the inputs. -/
-theorem exists_size_le_of_isSyntacticallyMultilinear :
+over the `2 ^ n` sets of marked vertices, the products of the factors of the inputs. Sizes count
+gates where the remark counts wires; with fan-in at most two they differ by at most a factor of
+two. The remark's read-once branching programs with `O(2 ^ n N)` edges, from which it derives this
+bound through the prefix simulation of Section 10.1, are not formalized. -/
+theorem exists_size_le_of_isSyntacticallyMultilinear (n : ℕ) :
     ∃ A : Circuit (arithSignature R) (n + n.choose 2) 1, A.IsSyntacticallyMultilinear ∧
       A.ComputesMultilinear (fn n) ∧ A.size ≤ 2 ^ n * (5 * (n + n.choose 2) + 3) := by
   classical
@@ -327,8 +332,10 @@ private theorem five_sq_add_three_le (n : ℕ) (hn : 1 ≤ n) : 5 * n ^ 2 + 3 �
 /-- **No exponent above `1 / 2`.** If, for every large `n`, every syntactically multilinear circuit
 computing the multilinear representative of the 2-CNF on `N = n + n (n - 1) / 2` bits has at least
 `2 ^ (N ^ δ)` gates, the form of the conclusion of
-`Cslib.Circuits.IncidenceCNF.exists_rpow_le_size_of_bound`, then `δ ≤ 1 / 2`
-[Anonymous, Remark 20][Anonymous2026MonotoneCNF]. -/
+`Cslib.Circuits.IncidenceCNF.exists_rpow_le_size_of_bound`, then `δ ≤ 1 / 2`. The manuscript does
+not state this; it is an immediate consequence of the upper bound of
+[Anonymous, Remark 20][Anonymous2026MonotoneCNF] (`exists_size_le_of_isSyntacticallyMultilinear`)
+for the exponent of Theorem 1. -/
 theorem le_half_of_rpow_le_size {δ : ℝ}
     (h : ∀ᶠ n : ℕ in atTop, ∀ A : Circuit (arithSignature R) (n + n.choose 2) 1,
       A.IsSyntacticallyMultilinear → A.ComputesMultilinear (fn n) →
@@ -344,14 +351,10 @@ theorem le_half_of_rpow_le_size {δ : ℝ}
   -- `n² ≤ 2 N` and `N ≤ n²`, from `2 (n choose 2) = n (n - 1)`.
   have hc : 2 * n.choose 2 = n * (n - 1) := by
     rw [Nat.choose_two_right, Nat.mul_div_cancel' (Nat.even_mul_pred_self n).two_dvd]
-  have hN2 : n ^ 2 ≤ 2 * (n + n.choose 2) := by
+  have ⟨hN2, hNle⟩ : n ^ 2 ≤ 2 * (n + n.choose 2) ∧ n + n.choose 2 ≤ n ^ 2 := by
     obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
     simp only [Nat.add_sub_cancel] at hc
-    nlinarith
-  have hNle : n + n.choose 2 ≤ n ^ 2 := by
-    obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-    simp only [Nat.add_sub_cancel] at hc
-    nlinarith
+    constructor <;> nlinarith
   -- The circuit has at most `2 ^ (4 n)` gates.
   have hsize : (A.size : ℝ) ≤ (2 : ℝ) ^ ((4 * n : ℕ) : ℝ) := by
     have : A.size ≤ 2 ^ (4 * n) := by
