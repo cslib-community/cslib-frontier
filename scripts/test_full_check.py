@@ -49,6 +49,7 @@ SOURCE_CHECK_NAMES = frozenset({
     "Projection chain ratchet (changed modules)",
     "Projection chain report",
     "Documentation pins",
+    "Playground Lean declaration links",
 })
 PR_NOTICE_NAMES = frozenset({
     "Repeated-proof-block notice (advisory)",
