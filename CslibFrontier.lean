@@ -6041,6 +6041,7 @@ public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.Base
 public import CslibFrontier.Computability.Circuit.Monotone.BipartiteMatching.Approximator
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalParameterEvaluation
 public import CslibFrontier.Computability.Circuit.Quantum.Teleportation
+public import CslibFrontier.Algorithms.LinearAlgebra.MarginCertificate
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Program
 public import CslibFrontier.Algorithms.WordRAM.PPZ.Amplify
 public import CslibFrontier.Algorithms.WordRAM.ZFunction.ToPrefix
