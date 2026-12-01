@@ -398,43 +398,19 @@ private theorem exists_small_int_farkas (O : List CompoundOrder) (hno : ¬ HasDi
   set N := (orderVars O).length
   set m := O.length
   set L := (encOrderList O).length
-  -- Step 1: by Farkas' lemma, as no `α ≥ 0` with `∑ i, α i ≥ 1` keeps the auctioneer solvent on
-  -- every state `s : Fin N → Bool`, some `lam ≥ 0` gives every order weighted payoff `≥ 1`.
+  -- Step 1: by Farkas' lemma over the simplex, as no acceptance distribution keeps the auctioneer
+  -- solvent on every state `s : Fin N → Bool`, some `lam ≥ 0` gives every order payoff `≥ 1`.
   let U : Matrix (Fin N → Bool) (Fin m) ℝ := of fun s i => orderPayoff O[i] (evalState O s)
-  let A : Matrix ((Fin N → Bool) ⊕ Fin m ⊕ Unit) (Fin m) ℝ :=
-    fromRows U (fromRows (-1) (-replicateRow Unit 1))
-  let b : (Fin N → Bool) ⊕ Fin m ⊕ Unit → ℝ := Sum.elim 0 (Sum.elim 0 (-1))
-  have hinfeas : ¬ ∃ α, A *ᵥ α ≤ b := by
-    rintro ⟨α, hα⟩
-    have hU (s) : (U *ᵥ α) s ≤ 0 := by simpa [A, b] using hα (.inl s)
-    have hnn (i) : 0 ≤ α i := by simpa [A, b, neg_mulVec] using hα (.inr (.inl i))
-    have hsum : 1 ≤ ∑ i, α i := by
-      simpa [A, b, neg_mulVec, replicateRow_mulVec_eq_const, one_dotProduct] using
-        hα (.inr (.inr ()))
-    have hpos : 0 < ∑ i, α i := by linarith
-    refine hno ((hasDivisibleMatch_iff_exists_unit_sum O).2 ⟨(∑ j, α j)⁻¹ • α,
-      fun i => mul_nonneg (inv_nonneg.2 hpos.le) (hnn i), ?_, fun ω => ?_⟩)
-    · simp only [Pi.smul_apply, smul_eq_mul, ← mul_sum]
-      exact inv_mul_cancel₀ hpos.ne'
+  obtain ⟨lam, hlam_nn, hlam⟩ : ∃ lam, 0 ≤ lam ∧ ∀ i, 1 ≤ (lam ᵥ* U) i := by
+    by_contra h
+    obtain ⟨α, hα0, hα1, hUα⟩ := (exists_prob_mulVec_le_zero_iff U).2 h
+    refine hno ((hasDivisibleMatch_iff_exists_unit_sum O).2 ⟨α, hα0, hα1, fun ω => ?_⟩)
     obtain ⟨s, hs⟩ := exists_evalState_eq_orderPayoff O ω
-    have hpay : auctioneerPayoff O ((∑ j, α j)⁻¹ • α) ω = (∑ j, α j)⁻¹ * -(U *ᵥ α) s := by
-      simp only [auctioneerPayoff, U, mulVec, dotProduct, of_apply, Pi.smul_apply, smul_eq_mul,
-        mul_sum, ← sum_neg_distrib]
+    have hpay : auctioneerPayoff O α ω = -(U *ᵥ α) s := by
+      simp only [auctioneerPayoff, U, mulVec, dotProduct, of_apply, ← sum_neg_distrib]
       exact sum_congr rfl fun i _ => by rw [hs O[i] (List.getElem_mem i.isLt)]; ring
     rw [hpay]
-    exact mul_nonneg (inv_nonneg.2 hpos.le) (neg_nonneg.2 (hU s))
-  obtain ⟨y, hy, hyA, hyb⟩ := (not_exists_mulVec_le_iff A b).1 hinfeas
-  set t : ℝ := y (.inr (.inr ()))
-  have ht : 0 < t := by simpa [b, dotProduct, Fintype.sum_sum_type, t] using hyb
-  let lam : (Fin N → Bool) → ℝ := t⁻¹ • (y ∘ Sum.inl)
-  have hlam (i) : 1 ≤ (lam ᵥ* U) i := by
-    have h := congrFun hyA i
-    have ht' : ((y ∘ Sum.inr) ∘ Sum.inr ᵥ* replicateRow Unit 1) i = t := by
-      simp [vecMul, dotProduct, t]
-    simp only [A, vecMul_fromRows, vecMul_neg, vecMul_one, Pi.add_apply, Pi.neg_apply,
-      Pi.zero_apply, Function.comp_apply, ht'] at h
-    simp only [lam, smul_vecMul, Pi.smul_apply, smul_eq_mul, le_inv_mul_iff₀ ht]
-    linarith [show (0 : ℝ) ≤ y (.inr (.inl i)) from hy _]
+    exact neg_nonneg.2 (hUα s)
   -- Step 2: clear denominators order by order; the integer system `V z ≥ 1`, `z ≥ 0` has a
   -- small solution supported on at most `m` coordinates.
   let V : Matrix (Fin m) (Fin N → Bool) ℤ := of fun i s => intOrderPayoff O[i] (evalState O s)
@@ -457,7 +433,7 @@ private theorem exists_small_int_farkas (O : List CompoundOrder) (hno : ¬ HasDi
   obtain ⟨d, p, hd, hp_nn, hAp, hp_card, -, hp_le⟩ :=
     exists_int_nonneg_mulVec_eq_card_support_le (b := 1) hAint (fun _ => by simp [hB1])
       (x := Sum.elim lam (V.map (Int.cast : ℤ → ℝ) *ᵥ lam - 1))
-      (by rintro (s | i); exacts [mul_nonneg (inv_nonneg.2 ht.le) (hy _), sub_nonneg.2 (hV i)])
+      (by rintro (s | i); exacts [hlam_nn s, sub_nonneg.2 (hV i)])
       (by ext i; simp [Aint, fromCols_map, Matrix.map_neg, Matrix.map_one, neg_mulVec])
   rw [Fintype.card_fin] at hp_card hp_le
   -- Step 3: the support `T` of the state part of `p`, with weights `p`, is the certificate.

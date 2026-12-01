@@ -108,11 +108,11 @@ theorem exists_nonneg_mulVec_eq_forall_mulVec_eq_zero {A : Matrix m n K} {b : m 
   exact ⟨y, hy, hAy, fun j hj => hxy j (hsub j hj), hymin⟩
 termination_by #{j | x j ≠ 0}
 
-omit [IsStrictOrderedRing K] in
+omit [LinearOrder K] [IsStrictOrderedRing K] in
 /-- **Basic solutions are sparse.** If no nonzero kernel vector of `A` is supported inside the
 support of `y`, the columns of `A` on that support are linearly independent, so the support has at
 most `card m` elements. -/
-theorem card_support_le_of_forall_mulVec_eq_zero {A : Matrix m n K} {y : n → K}
+theorem card_support_le_of_forall_mulVec_eq_zero [DecidableEq K] {A : Matrix m n K} {y : n → K}
     (hy : ∀ w : n → K, (∀ j, y j = 0 → w j = 0) → A *ᵥ w = 0 → w = 0) :
     #{j | y j ≠ 0} ≤ Fintype.card m := by
   classical
