@@ -4902,6 +4902,7 @@ public import CslibFrontier.GameTheory.Mechanism.Taxation
 public import CslibFrontier.Crypto.Primitives.Garbling.CircuitInvertersPPT
 public import CslibFrontier.Languages.Probabilistic.QueriesWith
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
+public import CslibFrontier.Algorithms.Lean.Huffman.Alphabetic.Basic
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Law
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.GLAmp
 public import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.RegisterCompiler
@@ -9108,6 +9109,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BoundedSearch
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Compress
 public import CslibFrontier.GameTheory.Strategic.Universality.DattaThree
+public import CslibFrontier.Algorithms.Lean.Huffman.Alphabetic.GarsiaWachs
 public import CslibFrontier.Foundations.Geometry.SegmentSign
 public import CslibFrontier.Foundations.Data.Nat.Choose.PrimePowerDvd
 public import CslibFrontier.Foundations.Data.BitString.PadBlocks
