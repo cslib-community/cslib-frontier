@@ -244,7 +244,7 @@ private theorem numericalGenusZero_of_card_le_three {G : Graph} (r : RotationSys
 drawing with simple routes and even crossings of independent edge pairs admits a
 genus-zero rotation on the same indexed graph. It agrees with the drawing at every
 marked vertex whose incident edge pairs cross evenly. -/
-theorem HasRegularContacts.exists_numericalGenusZero_of_evenCrossings {G : Graph}
+private theorem HasRegularContacts.exists_numericalGenusZero_of_evenCrossings {G : Graph}
     {D : PolygonalDrawing G} (hD : D.HasRegularContacts) {r : RotationSystem G}
     (hR : D.Realizes r) (hsimple : ∀ i, (D.route i).IsSimple)
     (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
