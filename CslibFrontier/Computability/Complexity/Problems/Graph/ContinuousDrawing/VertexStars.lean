@@ -131,11 +131,6 @@ private theorem radius_lt_of_closedBall_subset_ball {z : ℂ} {r ε : ℝ} (hε 
   have hdist := mem_sphere.mp hw
   exact lt_of_not_ge fun hle => (mem_ball.mp (h (mem_closedBall.mpr (hdist.trans_le hle)))).ne hdist
 
-private theorem injective_triple {α : Type*} {a b c : α}
-    (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) : Function.Injective ![a, b, c] := by
-  simp only [Matrix.vecCons, Fin.cons_injective_iff]
-  simp [hab, hac, hbc, Function.Injective, eq_iff_true_of_subsingleton]
-
 private theorem exists_stable_path_contact_order {z : ℂ} {x : Fin 3 → ℂ}
     (p : ∀ i, Path z (x i))
     (hnz : ∀ i (t : unitInterval), t ≠ 0 → p i t ≠ z)
@@ -210,8 +205,10 @@ private theorem IsEmbedding.exists_stable_disk_contact_order (h : D.IsEmbedding)
           ((Q.contact b - D.vertex a.vertex).arg : Real.Angle)
           ((Q.contact c - D.vertex a.vertex).arg : Real.Angle)) := by
   let d : Fin 3 → {x : G.Dart // x.vertex = a.vertex} := ![⟨a, rfl⟩, ⟨b, hab.symm⟩, ⟨c, hac.symm⟩]
-  have hd : Function.Injective d := injective_triple (fun he => hnab (congrArg Subtype.val he))
-    (fun he => hnac (congrArg Subtype.val he)) (fun he => hnbc (congrArg Subtype.val he))
+  have hd : Function.Injective d := by
+    apply Fin.cons_injective_of_injective
+    · simpa using And.intro hnac hnab
+    · exact Matrix.injective_pair_iff_ne.mpr (fun he => hnbc (congrArg Subtype.val he))
   have hcenter (i : Fin 3) (t : unitInterval) (ht : t ≠ 0) :
       endArc (D := D) (d i) t ≠ D.vertex a.vertex :=
     fun he => ht (endArc_injective h ha (d i) (he.trans (endArc (d i)).source.symm))
