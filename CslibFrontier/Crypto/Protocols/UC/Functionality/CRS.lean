@@ -24,19 +24,19 @@ This module defines the single-session local ideal Common Reference String funct
 for `n` parties in the static-corruption UC framework
 (`CslibFrontier.Crypto.Protocols.UC.Execution`, #8377).
 
-## Modelling notes and differences from Canetti–Fischlin Figure 1
+## Modelling notes and differences from Canetti–Fischlin
 
-* **Eager local setup and implicit session**: Canetti–Fischlin ([CanettiFischlin2001], Figure 1)
-  samples on the first `(value, sid)` request from a registered party and returns that value on
-  subsequent requests. Here `fcrs n sample` models a single implicit session (no explicit `sid`)
-  and eagerly draws `crs ← sample κ` once in `init`, storing `crs` directly as its immutable state
-  `State := CRS`. Every party input `(i, ())` returns `some crs` without changing state, and every
-  adversary backdoor query `()` returns `crs` without changing state (a pullable public backdoor).
-  The external `corruptRouter` gates which party routes are accessible for a static corruption
-  set `C`. Eager sampling keeps `State` free of a security-parameter copy, uses zero coins per
-  post-initialization activation, and enforces cross-party consistency. This is a *local* setup
-  functionality (a simulator for a higher-level protocol may generate the CRS itself); global or
-  reusable CRS setup is out of scope.
+* **Eager local setup and implicit session**: Canetti–Fischlin ([CanettiFischlin2001]) models an
+  ideal CRS functionality that samples on the first `(value, sid)` request from a registered party
+  and returns that value on subsequent requests. Here `fcrs n sample` models a single implicit
+  session (no explicit `sid`) and eagerly draws `crs ← sample κ` once in `init`, storing `crs`
+  directly as its immutable state `State := CRS`. Every party input `(i, ())` returns `some crs`
+  without changing state, and every adversary backdoor query `()` returns `crs` without changing
+  state (a pullable public backdoor). The external `corruptRouter` gates which party routes are
+  accessible for a static corruption set `C`. Eager sampling keeps `State` free of a
+  security-parameter copy, uses zero coins per post-initialization activation, and enforces
+  cross-party consistency. This is a *local* setup functionality (a simulator for a higher-level
+  protocol may generate the CRS itself); global or reusable CRS setup is out of scope.
 * **Sampler-conditional certificates**: `fcrs_isBounded`, `fcrs_polyBounded`, and `fcrs_isPPT`
   certify `fcrs` conditionally on the corresponding bound or uniform strict-PPT certificate for
   `sample`.
@@ -63,9 +63,9 @@ for `n` parties in the static-corruption UC framework
 
 ## References
 
-* [R. Canetti, M. Fischlin, *Universally Composable Commitments*][CanettiFischlin2001]: Figure 1
-  ($\mathcal{F}_{\mathrm{crs}}$) and local-setup discussion, numbered as in the full version
-  (Cryptology ePrint Archive, Report 2001/055).
+* [R. Canetti, M. Fischlin, *Universally Composable Commitments*][CanettiFischlin2001]: ideal CRS
+  functionality $\mathcal{F}_{\mathrm{crs}}$ and local-setup CRS model (full version: Cryptology
+  ePrint Archive, Report 2001/055).
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC execution and hybrid models.
 -/
 
@@ -78,10 +78,9 @@ open Polynomial Probability Turing.MultiTapeTM
 /-! ### Ideal functionality `fcrs` -/
 
 /-- Single-session local ideal Common Reference String functionality `F_crs`
-([CanettiFischlin2001], Figure 1, adapted to Frontier's eager initialization, single implicit
-session, and pullable backdoor) for `n` parties: samples `crs ← sample κ` once at initialization
-and returns the same immutable `crs` to every party (`onInput`) and to the adversary
-(`onBackdoor`). -/
+([CanettiFischlin2001], adapted to Frontier's eager initialization, single implicit session, and
+pullable backdoor) for `n` parties: samples `crs ← sample κ` once at initialization and returns
+the same immutable `crs` to every party (`onInput`) and to the adversary (`onBackdoor`). -/
 def fcrs (n : ℕ) {CRS : Type} (sample : ℕ → ProbComp CRS) :
     IdealFunctionality n Unit CRS Unit CRS where
   State := CRS

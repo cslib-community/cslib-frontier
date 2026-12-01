@@ -22,7 +22,7 @@ inspiration from dual-mode encryption in Peikert–Vaikuntanathan–Waters (2008
 Damgård–Nielsen (2002)) in the single-session local $\mathcal{F}_{\mathrm{crs}}$-hybrid model
 against `Cslib.Crypto.Protocols.UC.fcom` (`fcomVal 0 Bool`), together with its unified
 dummy-adversary simulator `crsCommitSim`, algebraic correctness/extraction/equivocation lemmas,
-polynomial call-count budgets, and the fixed-CRS execution machine `fixedCRSMachine` (#8377).
+and the fixed-CRS execution machine `fixedCRSMachine` (#8377).
 
 Honest completeness, exact both-corrupt simulation (`0 ∈ C ∧ 1 ∈ C`), and unconditional
 corrupt-committer statistical binding (`0 ∈ C ∧ 1 ∉ C`, advantage at most
@@ -40,10 +40,10 @@ certificates, and asymptotic `Computational.EmulatesOn` composition are follow-u
 * **Single-session local `F_crs` and static corruptions**: The protocol is
   `compose (crsCommitHybrid F d) (fcrs 2 (crsSample F d)).toProtocol` in the static-corruption
   single-session UC framework of `CslibFrontier.Crypto.Protocols.UC.Execution`. Unlike
-  Canetti–Fischlin ([CanettiFischlin2001], Figures 1–2), `fcrs` initializes eagerly in one
-  implicit session with a pullable backdoor, and `fcom` uses simulator-driven `deliverCommit` /
-  `deliverOpen` delivery (with premature `deliverOpen` leaving the state unchanged). Global or
-  reusable CRS setup and adaptive corruptions are out of scope.
+  Canetti–Fischlin ([CanettiFischlin2001], CRS model and Section 2.2, Figure 2), `fcrs` initializes
+  eagerly in one implicit session with a pullable backdoor, and `fcom` uses simulator-driven
+  `deliverCommit` / `deliverOpen` delivery (with premature `deliverOpen` leaving the state
+  unchanged). Global or reusable CRS setup and adaptive corruptions are out of scope.
 * **Approximate exponent sampling**: Both `crsSample` and the protocol/simulator draw exponents via
   `PrimeOrderGroupFamily.sampleExp` (using `ProbComp.sampleModNat` over fair coins), accounting
   explicitly for the `1 / 2 ^ κ` statistical distance per draw.
@@ -52,8 +52,6 @@ certificates, and asymptotic `Computational.EmulatesOn` composition are follow-u
 * **Length-clamping preparation**: `crsCommitSim` applies `sanitizeSimState` on every `handle`
   entry and exit, and `fixedCRSMachineWith` clamps CRS and commitment/opening replies on all
   states, in preparation for follow-up word-model PPT and reply-bound certificates under #8377.
-  The polynomial bounds below count oracle queries and coin draws given a polynomial bound on
-  `κ + (encNat (F.order (d κ))).length`; they do not certify strict word-model running time.
 
 ## Main definitions
 
@@ -78,17 +76,12 @@ certificates, and asymptotic `Computational.EmulatesOn` composition are follow-u
   `Cslib.Crypto.Protocols.UC.dualModeCommit_equivocate`: algebraic completeness, verified-opening
   extraction on non-DDH CRSs (`verified opening → matching extraction`, not the converse), and
   algebraic equivocation equality on DDH CRSs (not computational hiding).
-* `Cslib.Crypto.Protocols.UC.fcrs_crsSample_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.crsCommitHybrid_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.crsCommitProtocol_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.crsCommitSim_polyBounded`: polynomial call-count budgets in the
-  call-bounded port model (#8377).
 
 ## References
 
-* [R. Canetti, M. Fischlin, *Universally Composable Commitments*][CanettiFischlin2001]: Figures 1–2
-  ($\mathcal{F}_{\mathrm{crs}}$ and $\mathcal{F}_{\mathrm{com}}$), numbered as in the full
-  version (Cryptology ePrint Archive, Report 2001/055).
+* [R. Canetti, M. Fischlin, *Universally Composable Commitments*][CanettiFischlin2001]: CRS model
+  ($\mathcal{F}_{\mathrm{crs}}$) and Section 2.2, Figure 2 ($\mathcal{F}_{\mathrm{com}}$, p. 10 in
+  Cryptology ePrint Archive, Report 2001/055).
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC execution and hybrid models.
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023]:
   Section 10.5 (Attack Game 10.6, DDH context for the dual-mode design).
@@ -98,9 +91,7 @@ certificates, and asymptotic `Computational.EmulatesOn` composition are follow-u
 
 namespace Cslib.Crypto.Protocols.UC
 
-open Polynomial Probability Turing.MultiTapeTM
 open Cslib.Crypto
-open scoped ENNReal NNReal
 
 /-! ### Types, length bounds, CRS sampler, and Dual-Mode DDH primitives -/
 
@@ -584,212 +575,6 @@ noncomputable def crsCommitSim (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) 
     FcomAdversary (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
       (RoutedNetR CommitmentOutput CRSCommitFullNetR) :=
   fun κ C => crsCommitSimWith F (d κ) C (F.sampleExp κ (d κ)) (F.sampleExp κ (d κ))
-
-/-! ### Call-count budgets (`PolyBounded`) -/
-
-private theorem sampleList_isQueryBounded (n : ℕ) :
-    (BitString.sampleList n).IsQueryBounded n := by
-  induction n with
-  | zero => exact OracleComp.IsCostBounded.pure _ 0
-  | succ k ih =>
-    have hbit : (ProbComp.uniform Bool).IsQueryBounded 1 := by
-      dsimp only [ProbComp.uniform, OracleComp.IsQueryBounded]
-      rw [PFunctor.FreeM.map_eq_map, OracleComp.isCostBounded_map_iff]
-      exact OracleComp.IsCostBounded.query _
-    exact (hbit.bind fun _ => (ih.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono
-      (Nat.add_zero k).le).mono (Nat.add_comm 1 k).le
-
-private theorem sampleExp_isQueryBounded (F : PrimeOrderGroupFamily) (κ : ℕ) (desc : F.Desc) :
-    (F.sampleExp κ desc).IsQueryBounded (κ + (encNat (F.order desc)).length) := by
-  dsimp only [PrimeOrderGroupFamily.sampleExp, ProbComp.sampleModNat, ProbComp.sampleBinaryNat,
-    OracleComp.IsQueryBounded]
-  rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
-  exact sampleList_isQueryBounded _
-
-/-- `fcrs 2 (crsSample F d)` has polynomial call budget `3 * p`. -/
-theorem fcrs_crsSample_polyBounded (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    {p : Polynomial ℕ} (hp : ∀ κ, κ + (encNat (F.order (d κ))).length ≤ p.eval κ) :
-    (fcrs 2 (crsSample F d)).toProtocol.PolyBounded (3 * p) := by
-  refine fcrs_polyBounded fun κ => ?_
-  have h1 := (sampleExp_isQueryBounded F κ (d κ)).mono (hp κ)
-  rw [Polynomial.eval_mul, Polynomial.eval_ofNat]
-  exact (h1.bind fun _ => h1.bind fun _ => h1.bind fun _ =>
-    OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-
-/-- `crsCommitHybrid F d` has polynomial call budget `p + 1`. -/
-theorem crsCommitHybrid_polyBounded (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    {p : Polynomial ℕ} (hp : ∀ κ, κ + (encNat (F.order (d κ))).length ≤ p.eval κ) :
-    (crsCommitHybrid F d).PolyBounded (p + 1) := by
-  intro κ C
-  rw [Polynomial.eval_add, Polynomial.eval_one]
-  have hq : ∀ q', OracleComp.IsQueryBounded
-      (ProbOracleComp.query (spec := partySpec 2 Unit CRSTriple) q') 1 :=
-    fun q' => OracleComp.IsCostBounded.query (Sum.inr q')
-  refine ⟨OracleComp.IsCostBounded.pure _ _, fun q st => ?_⟩
-  rcases q with ⟨i, x⟩ | q
-  · dsimp only [crsCommitHybrid, crsCommitHybridAt, StateT.run]
-    split_ifs with hi h0
-    · exact OracleComp.IsCostBounded.pure _ _
-    · cases x <;> cases st.1
-      · refine ((hq _).bind fun crs? => (?_ : OracleComp.IsQueryBounded _ (p.eval κ))).mono
-          (by omega)
-        cases crs?
-        · exact OracleComp.IsCostBounded.pure _ _
-        · exact ((Machine.isQueryBounded_sample ((sampleExp_isQueryBounded F κ (d κ)).mono
-            (hp κ))).bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-      all_goals exact OracleComp.IsCostBounded.pure _ _
-    · cases x <;> cases st.2 <;> exact OracleComp.IsCostBounded.pure _ _
-  · cases q with
-    | readCommit | readOpen =>
-      dsimp only [crsCommitHybrid, crsCommitHybridAt, StateT.run]
-      cases st.1 <;> exact OracleComp.IsCostBounded.pure _ _
-    | deliverCommit c =>
-      dsimp only [crsCommitHybrid, crsCommitHybridAt, StateT.run]
-      by_cases h1 : (1 : Fin 2) ∈ C
-      · simp only [h1, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
-      · simp only [h1, ↓reduceIte]
-        cases st.2 with
-        | waiting =>
-          by_cases h0 : (0 : Fin 2) ∈ C
-          · simp only [h0, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
-          · simp only [h0, ↓reduceIte]
-            cases st.1 <;> dsimp only <;> (try split_ifs) <;>
-              exact OracleComp.IsCostBounded.pure _ _
-        | _ => exact OracleComp.IsCostBounded.pure _ _
-    | deliverOpen o =>
-      dsimp only [crsCommitHybrid, crsCommitHybridAt, StateT.run]
-      by_cases h1 : (1 : Fin 2) ∈ C
-      · simp only [h1, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
-      · simp only [h1, ↓reduceIte]
-        cases st.2 with
-        | committed c =>
-          dsimp only; split_ifs
-          · refine ((hq _).bind fun crs? =>
-              (?_ : OracleComp.IsQueryBounded _ 0)).mono (by omega)
-            cases crs?
-            · exact OracleComp.IsCostBounded.pure _ 0
-            · dsimp only; split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0
-          · exact OracleComp.IsCostBounded.pure _ _
-        | _ => exact OracleComp.IsCostBounded.pure _ _
-
-/-- `crsCommitProtocol F d` has polynomial call budget via `compose_polyBounded`. -/
-theorem crsCommitProtocol_polyBounded (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    {p : Polynomial ℕ} (hp : ∀ κ, κ + (encNat (F.order (d κ))).length ≤ p.eval κ) :
-    (crsCommitProtocol F d).PolyBounded ((p + 1 + 1) * (3 * p + 1) + 3 * p) :=
-  compose_polyBounded (crsCommitHybrid_polyBounded F d hp) (fcrs_crsSample_polyBounded F d hp)
-
-/-- `crsCommitSim F d` has polynomial call budget `3 * p + 2`. -/
-theorem crsCommitSim_polyBounded (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    {p : Polynomial ℕ} (hp : ∀ κ, κ + (encNat (F.order (d κ))).length ≤ p.eval κ) :
-    (crsCommitSim F d).PolyBounded (3 * p + 2) := by
-  intro κ C
-  have h1 := (sampleExp_isQueryBounded F κ (d κ)).mono (hp κ)
-  have h1s : OracleComp.IsQueryBounded (ProbOracleComp.sample (spec := netSpec
-      (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
-      (RoutedNetR CommitmentOutput (Option CommitmentOutput))) (F.sampleExp κ (d κ)))
-      (p.eval κ) := Machine.isQueryBounded_sample h1
-  have hq : ∀ q', OracleComp.IsQueryBounded (ProbOracleComp.query (spec := netSpec
-      (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
-      (RoutedNetR CommitmentOutput (Option CommitmentOutput))) q') 1 :=
-    fun q' => OracleComp.IsCostBounded.query (Sum.inr q')
-  simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat]
-  refine ⟨?_, fun q st => ?_⟩
-  · dsimp only [crsCommitSim, crsCommitSimWith]; split_ifs
-    · exact (h1.bind fun _ => h1.bind fun _ => h1.bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-    · exact (h1.bind fun _ => h1.bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  · rcases q with _ | ⟨q | ⟨⟨i, ⟨⟩⟩ | ⟨⟩⟩⟩
-    · exact OracleComp.IsCostBounded.pure _ _
-    · cases q with
-      | readCommit =>
-        dsimp only [crsCommitSim, crsCommitSimWith, StateT.run]
-        by_cases h0 : (0 : Fin 2) ∈ C
-        · simp only [h0, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
-        · simp only [h0, ↓reduceIte]
-          cases (sanitizeSimState (elemLenBound F (d κ)) (F.order (d κ)) st).simCommit with
-          | some _ => exact OracleComp.IsCostBounded.pure _ _
-          | none =>
-            refine ((hq _).bind fun r => (?_ : OracleComp.IsQueryBounded _ (p.eval κ))).mono
-              (by omega)
-            rcases r with _ | (_ | _)
-            · exact OracleComp.IsCostBounded.pure _ _
-            · exact OracleComp.IsCostBounded.pure _ _
-            · exact (h1s.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-      | readOpen =>
-        dsimp only [crsCommitSim, crsCommitSimWith, StateT.run]
-        by_cases h0 : (0 : Fin 2) ∈ C
-        · simp only [h0, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
-        · simp only [h0, ↓reduceIte]
-          refine ((hq _).bind fun r => (?_ : OracleComp.IsQueryBounded _ (p.eval κ))).mono
-            (by omega)
-          rcases r with _ | (_ | (_ | b))
-          · exact OracleComp.IsCostBounded.pure _ _
-          · exact OracleComp.IsCostBounded.pure _ _
-          · exact OracleComp.IsCostBounded.pure _ _
-          · cases (sanitizeSimState (elemLenBound F (d κ)) (F.order (d κ)) st).simCommit with
-            | some _ => exact OracleComp.IsCostBounded.pure _ _
-            | none => exact (h1s.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-      | deliverCommit c =>
-        dsimp only [crsCommitSim, crsCommitSimWith, StateT.run]
-        by_cases h1 : (1 : Fin 2) ∈ C
-        · simp only [h1, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
-        · simp only [h1, ↓reduceIte]
-          cases (sanitizeSimState (elemLenBound F (d κ)) (F.order (d κ)) st).recState with
-          | waiting =>
-            by_cases h0 : (0 : Fin 2) ∈ C
-            · simp only [h0, ↓reduceIte]
-              exact ((hq _).bind fun _ => (hq _).bind fun _ =>
-                OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-            · simp only [h0, ↓reduceIte]
-              cases (sanitizeSimState (elemLenBound F (d κ)) (F.order (d κ)) st).simCommit with
-              | some _ =>
-                dsimp only; split_ifs
-                · exact ((hq _).bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-                · exact OracleComp.IsCostBounded.pure _ _
-              | none =>
-                refine ((hq _).bind fun r => (?_ : OracleComp.IsQueryBounded _ (p.eval κ + 1))).mono
-                  (by omega)
-                rcases r with _ | (_ | _)
-                · exact OracleComp.IsCostBounded.pure _ _
-                · exact OracleComp.IsCostBounded.pure _ _
-                · refine (h1s.bind fun _ => (?_ : OracleComp.IsQueryBounded _ 1)).mono (by omega)
-                  split_ifs
-                  · exact ((hq _).bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-                  · exact OracleComp.IsCostBounded.pure _ _
-          | _ => exact OracleComp.IsCostBounded.pure _ _
-      | deliverOpen o =>
-        dsimp only [crsCommitSim, crsCommitSimWith, StateT.run]
-        by_cases h1 : (1 : Fin 2) ∈ C
-        · simp only [h1, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
-        · simp only [h1, ↓reduceIte]
-          cases (sanitizeSimState (elemLenBound F (d κ)) (F.order (d κ)) st).recState with
-          | committed c? =>
-            by_cases h0 : (0 : Fin 2) ∈ C
-            · simp only [h0, ↓reduceIte]
-              cases c? with
-              | none => exact OracleComp.IsCostBounded.pure _ _
-              | some c =>
-                dsimp only; split_ifs
-                · exact ((hq _).bind fun _ => (hq _).bind fun _ =>
-                    OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-                · exact OracleComp.IsCostBounded.pure _ _
-            · simp only [h0, ↓reduceIte]
-              cases (sanitizeSimState (elemLenBound F (d κ)) (F.order (d κ)) st).simCommit with
-              | none => exact OracleComp.IsCostBounded.pure _ _
-              | some _ =>
-                refine ((hq _).bind fun r => (?_ : OracleComp.IsQueryBounded _ 1)).mono (by omega)
-                rcases r with _ | (_ | (_ | b'))
-                · exact OracleComp.IsCostBounded.pure _ _
-                · exact OracleComp.IsCostBounded.pure _ _
-                · exact OracleComp.IsCostBounded.pure _ _
-                · dsimp only; split_ifs <;>
-                    first | exact OracleComp.IsCostBounded.pure _ _ |
-                      exact ((hq _).bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-          | _ => exact OracleComp.IsCostBounded.pure _ _
-    · dsimp only [crsCommitSim, crsCommitSimWith, StateT.run]
-      split_ifs <;> exact OracleComp.IsCostBounded.pure _ _
-    · exact OracleComp.IsCostBounded.pure _ _
 
 /-! ### Fixed-CRS execution machine -/
 

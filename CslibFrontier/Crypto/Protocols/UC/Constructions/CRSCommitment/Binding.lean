@@ -63,10 +63,10 @@ commitment-specific strict-PPT word-model certificates, and asymptotic
 
 ## References
 
-* [R. Canetti, M. Fischlin, *Universally Composable Commitments*][CanettiFischlin2001]: Figures 1–2
-  ($\mathcal{F}_{\mathrm{crs}}$ and $\mathcal{F}_{\mathrm{com}}$), numbered as in the full
-  version (Cryptology ePrint Archive, Report 2001/055); see `CRS.lean` and `Commitment.lean` for
-  Frontier's eager initialization, single implicit session, pullable backdoor, and delivery API.
+* [R. Canetti, M. Fischlin, *Universally Composable Commitments*][CanettiFischlin2001]: CRS model
+  ($\mathcal{F}_{\mathrm{crs}}$) and Section 2.2, Figure 2 ($\mathcal{F}_{\mathrm{com}}$, p. 10 in
+  Cryptology ePrint Archive, Report 2001/055); see `CRS.lean` and `Commitment.lean` for Frontier's
+  eager initialization, single implicit session, pullable backdoor, and delivery API.
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC execution and hybrid models.
 -/
 
