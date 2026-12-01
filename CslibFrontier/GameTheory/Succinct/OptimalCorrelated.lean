@@ -490,9 +490,10 @@ theorem exists_isCorrelatedEquilibrium_obj_le_iff_compactLP [DecidableEq ι] [De
       have hR_eq (j : ι) : R j = R i := by
         let π := Equiv.swap i j
         dsimp only [R]
-        rw [← Equiv.sum_comp (permProfileEquiv π)]
+        rw [← Equiv.sum_comp (π.symm.arrowCongr (Equiv.refl A))]
         refine sum_congr rfl fun s _ => ?_
-        dsimp only [permProfileEquiv, Equiv.coe_fn_mk]
+        change w (s ∘ π) * (if (s ∘ π) j = a then
+          G.cost j (s ∘ π) - G.cost j (update (s ∘ π) j b) else 0) = _
         have h1 : G.cost j (s ∘ π) = G.cost (π j) s := hG π s j
         have h2 : G.cost j (update (s ∘ π) j b) = G.cost (π j) (update s (π j) b) := by
           rw [CostGame.update_comp_perm, hG π (update s (π j) b) j]
