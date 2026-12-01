@@ -13,12 +13,11 @@ import CslibFrontier.MachineLearning.InductiveInference.Informant
 together with `ℕ` itself are not identifiable from text, while the finite subsets alone are, and so
 is a two-language class whose languages are nested. Also checks that the empty language has a text
 (made of pauses), that neither the regular nor the context-free languages over `Bool` are
-identifiable, that Gold's theorem follows from the locking-sequence lemma, that every language over
-`ℕ` has an informant, that the finite subsets of `ℕ` together with `ℕ` are identifiable from
-informant while the class of all languages over `ℕ` is not, and that ordinary downstream modules
-can construct and eliminate `Identifiable`, `Identifies`, `IsTelltale`, `IsLockingSequence`,
-`IdentifiableFromInformant`, `IdentifiesFromInformant`, and `Informant.IsFor` and reason about
-membership in `Text.content` and `content`. -/
+identifiable, that every language over `ℕ` has an informant, that the finite subsets of `ℕ`
+together with `ℕ` are identifiable from informant while the class of all languages over `ℕ` is not,
+and that ordinary downstream modules can construct and eliminate `Identifiable`, `Identifies`,
+`IsTelltale`, `IsLockingSequence`, `IdentifiableFromInformant`, `IdentifiesFromInformant`, and
+`Informant.IsFor` and reason about membership in `Text.content` and `content`. -/
 
 namespace CslibFrontierTests.InductiveInference
 
@@ -79,21 +78,6 @@ example : ¬IsLockingSequence (fun _ : List (Option ℕ) ↦ (∅ : Set ℕ)) un
   intro ⟨_, hlock⟩
   have h := hlock [] (subset_univ _)
   exact empty_ne_univ h
-
-/-- Gold's theorem for the finite subsets of `ℕ` together with `ℕ`, rederived from the
-locking-sequence lemma: a learner locked on `ℕ` by `σ` stays on `ℕ` along a text for the finite
-language `content σ` that starts with `σ`. -/
-example (φ : Learner ℕ) (h : ∀ L ∈ insert (univ : Set ℕ) {L | L.Finite}, Identifies φ L) :
-    False := by
-  obtain ⟨σ, -, hlock⟩ := (h univ (mem_insert _ _)).exists_isLockingSequence
-  obtain ⟨t', ht'⟩ := Text.exists_content_eq (content σ)
-  have htext : Text.content (σ ++ω t') = content σ := by
-    rw [Text.content_append, ht', union_self]
-  obtain ⟨n, hφn, hn⟩ := ((h _ (mem_insert_of_mem _ (content_finite σ)) _ htext).and
-    (Filter.eventually_ge_atTop σ.length)).exists
-  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le hn
-  rw [← ωSequence.append_take, hlock _ (subset_univ _)] at hφn
-  exact infinite_univ (by rw [hφn]; exact content_finite σ)
 
 /-- Every language over `ℕ` has an informant, so informant identification is not vacuous. -/
 example (L : Set ℕ) : ∃ i : Informant ℕ, i.IsFor L := by

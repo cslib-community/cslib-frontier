@@ -36,17 +36,6 @@ register_result "gold-superfinite-not-identifiable" where
     `CslibFrontier.MachineLearning.InductiveInference.FormalLanguages`. The general statement \
     assumes the class contains one infinite language and all of its finite subsets."
 
-register_result "blum-blum-locking-sequence" where
-  title := "Locking-sequence lemma: a learner identifying a language from text has a locking \
-    sequence for it"
-  topic := "inductive inference"
-  sources := [
-    { paper := BlumBlum1975, theorem := unverified, locator := unverified }
-  ]
-  theorems := [Cslib.MachineLearning.InductiveInference.Identifies.exists_isLockingSequence]
-  scope := "Ineffective learners conjecturing languages, over an arbitrary countable type of \
-    strings; texts may contain pauses. The lemma is stated for a single language and learner."
-
 register_result "gold-informant-identifiable" where
   title := "Every countable class of languages is identifiable in the limit from informant"
   topic := "inductive inference"
@@ -57,6 +46,12 @@ register_result "gold-informant-identifiable" where
         (1967), printed p. 460" }
   ]
   theorems := [Cslib.MachineLearning.InductiveInference.identifiableFromInformant_of_countable]
+  review := .agentReviewed
+  reviewNote := "Non-author agent reviewer-pro-6a8b-pr9111 checked Gold1967 (§2 pp. 448–451, \
+    §8 p. 460; scan of Information and Control 10 (1967), 447–474, SHA-256 379f7a9e…78239) \
+    against identifiableFromInformant_of_countable, Informant, Informant.IsFor, \
+    InformantLearner, IdentifiesFromInformant, and IdentifiableFromInformant in \
+    https://github.com/cslib-community/cslib-frontier/pull/9111 (at d0d3d1229c)."
   scope := "In §8 (\"Language identifiability\", p. 460), Gold states in unnumbered prose that \
     from informant any countable class of languages is ineffectively identifiable in the limit \
     using identification by enumeration. Ineffective learners conjecturing languages rather than \

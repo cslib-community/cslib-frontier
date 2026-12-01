@@ -45,8 +45,8 @@ and its union.
 
 ## Main results
 
-* `Cslib.MachineLearning.InductiveInference.Identifies.exists_isLockingSequence`: the
-  locking-sequence lemma of Blum and Blum.
+* `Cslib.MachineLearning.InductiveInference.Identifies.exists_isLockingSequence`: a learner
+  that identifies a countable language from text has a locking sequence on it.
 * `Cslib.MachineLearning.InductiveInference.identifiable_iff`: over a countable set of strings, a
   class is identifiable from text iff it is countable and each of its languages has a telltale.
 * `Cslib.MachineLearning.InductiveInference.identifiable_of_finite`: every finite class is
@@ -70,11 +70,14 @@ languages pauses change nothing, since a learner can treat a pause as a repetiti
 string. The strings form an arbitrary type, countable where texts must exist; the words over an
 alphabet are one instance.
 
-This file is a port of the module `Linglib.Core.Computability.InductiveInference` of Linglib
+The text-identification framework, telltale characterization, and Gold's theorem in this file are a
+port of `Linglib.Core.Computability.InductiveInference` from Linglib
 (<https://github.com/linglib-community/linglib>, commit `64f3d2c6df`, Apache-2.0), by Robert
-Hawkins. The definitions, statements and proof strategies are his. The port moves the
-development into the `Cslib.MachineLearning.InductiveInference` namespace and replaces Mathlib's
-`Stream'` by CSLib's `ωSequence`, adapting the proofs about finite prefixes of texts.
+Hawkins; the definitions, statements and proof strategies for those parts are his. The port moves
+the development into the `Cslib.MachineLearning.InductiveInference` namespace and replaces Mathlib's
+`Stream'` by CSLib's `ωSequence`, adapting the proofs about finite prefixes of texts. The
+locking-sequence section (`IsLockingSequence`, `Identifies.exists_isLockingSequence`, and the
+resulting proof of `exists_isTelltale`) and `identifiable_setOf_finite` were added in this library.
 
 ## References
 
@@ -168,15 +171,20 @@ theorem content_append (σ : List (Option α)) (t : Text α) :
       exact ⟨k, by rw [ωSequence.get_append_left _ _ _ hk, hkx]⟩
     · exact ⟨σ.length + m, by rw [ωSequence.get_append_right, hm]⟩
 
-/-- Every language over a countable set of strings has a text. -/
-theorem exists_content_eq [Countable α] (L : Set α) : ∃ t : Text α, t.content = L := by
-  rcases L.eq_empty_or_nonempty with rfl | hL
+/-- Every countable language has a text. -/
+private theorem exists_content_eq_of_countable {L : Set α} (hL : L.Countable) :
+    ∃ t : Text α, t.content = L := by
+  rcases L.eq_empty_or_nonempty with rfl | hne
   · exact ⟨⟨fun _ ↦ none⟩, eq_empty_of_forall_notMem fun x ⟨n, hn⟩ ↦ by
       simp [ωSequence.get_fun] at hn⟩
-  · obtain ⟨g, rfl⟩ := L.to_countable.exists_eq_range hL
+  · obtain ⟨g, rfl⟩ := hL.exists_eq_range hne
     refine ⟨⟨fun n ↦ some (g n)⟩, Set.ext fun x ↦ ⟨fun ⟨n, hn⟩ ↦ ⟨n, ?_⟩, fun ⟨n, hn⟩ ↦ ⟨n, ?_⟩⟩⟩
     · simpa [ωSequence.get_fun] using hn
     · simp [ωSequence.get_fun, hn]
+
+/-- Every language over a countable set of strings has a text. -/
+theorem exists_content_eq [Countable α] (L : Set α) : ∃ t : Text α, t.content = L :=
+  exists_content_eq_of_countable L.to_countable
 
 /-- A prefix-increasing chain of finite sequences of unbounded length has a limit text. -/
 private theorem exists_take_eq (σ : ℕ → List (Option α)) (hpre : ∀ n, σ n <+: σ (n + 1))
@@ -256,18 +264,19 @@ theorem Identifiable.mono {𝓛 𝓜 : Set (Set α)} (h : 𝓛 ⊆ 𝓜) (hm : I
 @[expose] def IsLockingSequence (φ : Learner α) (L : Set α) (σ : List (Option α)) : Prop :=
   content σ ⊆ L ∧ ∀ τ, content τ ⊆ L → φ (σ ++ τ) = L
 
-/-- The **locking-sequence lemma** of Blum and Blum [BlumBlum1975] (locator not verified): a
-learner that identifies `L` from text has a locking sequence on `L`. Otherwise every finite
-sequence inside `L` extends inside `L` to one on which the learner leaves `L`, and some text for
-`L` does so infinitely often.
+/-- An ineffective text-learning locking-sequence step (not presented as a verified formalization
+of [BlumBlum1975]; primary source not checked, tracked in #8451): a learner that identifies a
+countable language `L` from text has a locking sequence on `L`, used to derive `exists_isTelltale`
+(after [BlumBlum1975]). Otherwise every finite sequence inside `L` extends inside `L` to one on
+which the learner leaves `L`, and some text for `L` does so infinitely often.
 
-Stated in this module's ineffective model: learners conjecture languages rather than names, texts
-may contain pauses, and strings form an arbitrary countable type. -/
-theorem Identifies.exists_isLockingSequence [Countable α] {φ : Learner α} {L : Set α}
-    (h : Identifies φ L) : ∃ σ, IsLockingSequence φ L σ := by
+Stated in this module's ineffective model for languages: learners conjecture languages rather than
+names, texts may contain pauses, and strings form an arbitrary type with `L` countable. -/
+theorem Identifies.exists_isLockingSequence {φ : Learner α} {L : Set α}
+    (h : Identifies φ L) (hL : L.Countable) : ∃ σ, IsLockingSequence φ L σ := by
   by_contra hno
   simp only [IsLockingSequence, not_exists, not_and, not_forall, exists_prop] at hno
-  obtain ⟨e, he⟩ := Text.exists_content_eq L
+  obtain ⟨e, he⟩ := Text.exists_content_eq_of_countable hL
   obtain ⟨t, ht, hfreq⟩ := Text.exists_frequently (P := fun σ ↦ φ σ ≠ L) he hno
   exact hfreq (h t ht |>.mono fun _ h hne ↦ hne h)
 
@@ -278,7 +287,7 @@ locking sequence, since a language of `𝓛` properly inside `L` containing it w
 which the learner stays locked on `L`. -/
 theorem exists_isTelltale [Countable α] {𝓛 : Set (Set α)} {φ : Learner α}
     (hφ : ∀ L ∈ 𝓛, Identifies φ L) {L : Set α} (hL : L ∈ 𝓛) : ∃ T, IsTelltale 𝓛 L T := by
-  obtain ⟨σ, hσL, hlock⟩ := (hφ L hL).exists_isLockingSequence
+  obtain ⟨σ, hσL, hlock⟩ := (hφ L hL).exists_isLockingSequence L.to_countable
   refine ⟨content σ, content_finite σ, hσL, fun L' hL' hσL' hss ↦ ?_⟩
   obtain ⟨t', ht'⟩ := Text.exists_content_eq L'
   have htext : Text.content (σ ++ω t') = L' := by

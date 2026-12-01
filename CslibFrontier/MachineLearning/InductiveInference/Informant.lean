@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Foundations.Data.OmegaSequence.Init
 public import Mathlib.Data.Set.Countable
 public import Mathlib.Order.Filter.AtTopBot.Basic
-import Mathlib.Order.Filter.Finite
+import CslibFrontier.MachineLearning.InductiveInference.Basic
 
 /-!
 # Identification in the limit from informant
@@ -48,6 +48,12 @@ As for texts, learners are arbitrary functions conjecturing languages (the ineff
 Gold's informants present the words over a finite alphabet with their bits [Gold1967, §2]; here
 the strings form an arbitrary type, and the result needs no countability of it (a type with an
 informant is countable anyway, since an informant enumerates it).
+
+`identifiableFromInformant_of_countable` is proved by viewing an informant for `L` as a pause-free
+text for the graph `{(x, b) | b = true ↔ x ∈ L}` over `α × Bool`. Distinct graphs are incomparable,
+so every graph has the empty telltale and
+`Cslib.MachineLearning.InductiveInference.identifiable_of_isTelltale` yields the
+identification-by-enumeration learner.
 
 ## References
 
@@ -97,32 +103,26 @@ Gold's arbitrary informant (§2, p. 450), which presents every string, with its 
 least once. -/
 theorem identifiableFromInformant_of_countable {𝓛 : Set (Set α)} (hc : 𝓛.Countable) :
     IdentifiableFromInformant 𝓛 := by
-  classical
-  rcases 𝓛.eq_empty_or_nonempty with rfl | hne
-  · exact ⟨fun _ ↦ ∅, by simp⟩
-  obtain ⟨A, rfl⟩ := hc.exists_eq_range hne
-  let C : ℕ → List (α × Bool) → Prop := fun j σ ↦ ∀ p ∈ σ, (p.snd = true ↔ p.fst ∈ A j)
-  refine ⟨fun σ ↦ if h : ∃ j, C j σ then A (Nat.find h) else ∅, ?_⟩
-  rintro L ⟨z', rfl⟩ i ⟨hall, hbit⟩
-  have hz : ∃ z, A z = A z' := ⟨z', rfl⟩
-  have hAz : A (Nat.find hz) = A z' := Nat.find_spec hz
-  have hC : ∀ n, C (Nat.find hz) (i.take n) := fun n p hp ↦ by
-    obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hp
-    rw [ωSequence.take_get, hAz]
-    exact hbit k
-  have h₂ : ∀ᶠ n in atTop, ∀ j ∈ Finset.range (Nat.find hz), ¬C j (i.take n) := by
-    refine (Finset.eventually_all _).mpr fun j hj ↦ ?_
-    have hne : A j ≠ A z' := Nat.find_min hz (Finset.mem_range.mp hj)
-    obtain ⟨x, hx⟩ : ∃ x, ¬(x ∈ A z' ↔ x ∈ A j) :=
-      not_forall.mp fun h ↦ hne (Set.ext fun x ↦ (h x).symm)
-    obtain ⟨k, hk⟩ := hall x
-    filter_upwards [eventually_gt_atTop k] with n hn hCj
-    have hmem : i k ∈ i.take n := List.mem_of_getElem? (ωSequence.getElem?_take hn)
-    exact hx (hk ▸ (hbit k).symm.trans (hCj _ hmem))
-  filter_upwards [h₂] with n hn
-  have hex : ∃ j, C j (i.take n) := ⟨_, hC n⟩
-  have hfind : Nat.find hex = Nat.find hz :=
-    (Nat.find_eq_iff hex).mpr ⟨hC n, fun j hj ↦ hn j (Finset.mem_range.mpr hj)⟩
-  simp only [hex, ↓reduceDIte, hfind, hAz]
+  let graph (L : Set α) : Set (α × Bool) := {p | p.snd = true ↔ p.fst ∈ L}
+  have hgraph_sub {L₁ L₂ : Set α} (h : graph L₁ ⊆ graph L₂) : L₁ = L₂ := Set.ext fun x ↦
+    ⟨fun hx ↦ (h (show (x, true) ∈ graph L₁ from iff_of_true rfl hx)).mp rfl,
+     fun hx ↦ by_contra fun hnx ↦
+       Bool.false_ne_true
+         ((h (show (x, false) ∈ graph L₁ from iff_of_false Bool.false_ne_true hnx)).mpr hx)⟩
+  obtain ⟨φ, hφ⟩ := identifiable_of_isTelltale (hc.image graph) (by
+    rintro _ ⟨L, _, rfl⟩
+    refine ⟨∅, finite_empty, empty_subset _, ?_⟩
+    rintro _ ⟨L', _, rfl⟩ _ hss
+    exact hss.ne (congrArg graph (hgraph_sub hss.subset)))
+  refine ⟨fun σ ↦ {x | (x, true) ∈ φ (σ.map some)}, fun L hL i ⟨hall, hbit⟩ ↦ ?_⟩
+  have ht : Text.content (i.map some) = graph L := Set.ext fun ⟨x, b⟩ ↦ by
+    simp only [Text.mem_content, ωSequence.get_map, Option.some.injEq, graph, mem_ofPred_eq]
+    refine ⟨fun ⟨n, hn⟩ ↦ by simpa [hn] using hbit n, fun hb ↦ ?_⟩
+    obtain ⟨n, hn⟩ := hall x
+    exact ⟨n, Prod.ext hn (Bool.eq_iff_iff.mpr ((hbit n).trans (hn ▸ hb.symm)))⟩
+  filter_upwards [hφ (graph L) ⟨L, hL, rfl⟩ (i.map some) ht] with n hn
+  rw [← ωSequence.map_take] at hn
+  ext x
+  simp [hn, graph]
 
 end Cslib.MachineLearning.InductiveInference
