@@ -640,6 +640,28 @@ cycle; unchanged archives, source invalidations and a cold cache can have very d
 Both remote publishers still consume the same staged files, so their upload improvements do not
 remove archive preparation cost.
 
+## Cache canary
+
+`.github/workflows/cache-canary.yml` runs once a day on `main`, on manual dispatch, and on pull
+requests that change it. It is not a required check and publishes nothing. One job for each
+origin (MIT, GCS), with no fallback to the other:
+
+1. restores `.lake/packages` and Mathlib, deletes any root build, and runs
+   `scripts/cache/get-missing.sh`, which then downloads a complete set of root outputs for the
+   nearest published ancestor (Lean CI only tops up a restored build);
+2. builds what the restore left, within 30 minutes;
+3. deletes the root build's `.ltar` archives and runs `publish.py stage` with an empty
+   `LAKE_CACHE_DIR`, so that staging packs every archive, as `main` would on each push without
+   the archives its `.lake` snapshot carries over.
+
+Each job's summary gives the outcome of the origin, the matched revision and module counts, the
+number of modules compiled, and the staging report; the step durations are the measurements.
+Every measured step is optional, so a failed origin shows in the summary, not in the job's
+result. Each run downloads about 775 MB from each origin (December 2026). The canary informs
+whether Lean CI can stop saving the root build to the Actions cache
+([#9913](https://github.com/cslib-community/cslib-frontier/issues/9913)); delete the workflow
+when that is decided.
+
 ## Maintainer runbook
 
 The cache runs in a dedicated Google Cloud project maintained by Samuel Schlesinger.
