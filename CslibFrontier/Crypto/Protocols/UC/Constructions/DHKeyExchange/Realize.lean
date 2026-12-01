@@ -852,7 +852,7 @@ theorem dhWitness_of_ddh (F : DecodablePrimeOrderGroupFamily) (descDecoder : Dec
     exact negligible_of_le ((hddh _ hD).add negligible_four_div_two_pow)
       (advantage_dh_sampled_le F gen A Z draw)
   · exact Computational.Close.of_eval_eq fun κ aux =>
-      eval_exec_dh_eq_of_nonempty F gen A (Finset.nonempty_iff_ne_empty.mpr hC) Z κ aux
+      eval_exec_dh_eq_of_nonempty F gen A (Finset.ne_empty_iff_nonempty.mp hC) Z κ aux
 
 /-- Named dummy-adversary computational UC witness pairing `dummyAdversary 2 DhRealQ (DhRealR F)`
 directly with `dhSim F` (without an outer forwarding wrapper) under DDH (#8377 / #5293). -/
