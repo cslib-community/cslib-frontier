@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Structured
-public import CslibFrontier.DataStructure.Rope.Balance
 public import CslibFrontier.DataStructure.Rope.WordRAM.Encoding
+import CslibFrontier.DataStructure.Rope.Balance
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
