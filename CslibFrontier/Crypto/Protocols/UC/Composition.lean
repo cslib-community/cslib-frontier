@@ -88,6 +88,9 @@ operation that replaces many sessions in one step.
   `Cslib.Crypto.Protocols.UC.routeCorrupt_comp_handle`,
   `Cslib.Crypto.Protocols.UC.corruptRouter_comp`: routing in front of a composition routes the outer
   machine.
+* `Cslib.Crypto.Protocols.UC.liftParty_pure`, `Cslib.Crypto.Protocols.UC.liftParty_bind`,
+  `Cslib.Crypto.Protocols.UC.liftParty_sample`, `Cslib.Crypto.Protocols.UC.liftParty_query`:
+  `liftParty` commutes with the constructors of a program.
 * `Cslib.Crypto.Protocols.UC.exec_compose_dummy`,
   `Cslib.Crypto.Protocols.UC.eval_exec_compose_hybridSim`,
   `Cslib.Crypto.Protocols.UC.advantage_compose`: absorbing the hybrid protocol into the environment.
@@ -382,6 +385,31 @@ theorem liftParty_map {β : Type} (f : α → β)
     (program : ProbOracleComp (partySpec n In Out) α) :
     liftParty (NetQ := NetQ) (NetR := NetR) (f <$> program) = f <$> liftParty program :=
   OracleComp.interpret_map _ _ _
+
+/-- A returned value passes through `liftParty` unchanged. -/
+theorem liftParty_pure (a : α) :
+    liftParty (n := n) (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) (pure a) = pure a :=
+  rfl
+
+/-- Sequencing a party-interface program commutes with `liftParty`. -/
+theorem liftParty_bind {β : Type} (program : ProbOracleComp (partySpec n In Out) α)
+    (next : α → ProbOracleComp (partySpec n In Out) β) :
+    liftParty (NetQ := NetQ) (NetR := NetR) (program >>= next) =
+      liftParty program >>= fun a => liftParty (next a) :=
+  OracleComp.interpret_bind _ _ _
+
+/-- A private sample passes through `liftParty` unchanged. -/
+theorem liftParty_sample (program : ProbComp α) :
+    liftParty (n := n) (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
+      (ProbOracleComp.sample program) = ProbOracleComp.sample program := by
+  rw [liftParty, ProbOracleComp.interpret_sample]
+  exact (OracleComp.substitute_eq_interpret _ _).symm
+
+/-- A call of party `i` on the party port becomes `queryParty i x`. -/
+theorem liftParty_query (i : Fin n) (x : In) :
+    liftParty (NetQ := NetQ) (NetR := NetR)
+      (ProbOracleComp.query (spec := partySpec n In Out) (i, x)) = queryParty i x :=
+  OracleComp.interpret_query _ _
 
 private theorem hybridWrap_handle_inl
     (M : Machine (partySpec n SubIn SubOut) (protocolSpec n In Out NetQ NetR)) (p : Fin n × In)

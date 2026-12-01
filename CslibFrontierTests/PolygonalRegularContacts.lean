@@ -174,6 +174,18 @@ example : ∃ A : PolygonalDrawing ⟨[0, 1, 2], [(2, 0), (1, 2)]⟩,
       exact fun c => he e b c h)
   exact ⟨A, hsimple, hreg, heven 0 1 (by decide) (.inr ⟨false, true, rfl, rfl⟩)⟩
 
+private abbrev diamond : Cslib.Complexity.Graph :=
+  ⟨[0, 1, 2, 3], [(0, 2), (2, 1), (0, 3), (3, 1), (0, 1)]⟩
+
+-- The edge into vertex 2 belongs to exactly one actual separator side.
+example :
+    ∃! C, (⟨0, by decide⟩ : Fin diamond.edges.length) ∈
+      diamond.separatorSideEdges 0 1 (diamond.separatorComponentVertices 0 1 C) := by
+  have hG : ∀ w ∈ diamond.incidenceVertices, w ∈ diamond.vertices := by decide
+  rcases separatorSideEdges_partition 0 1 hG ⟨0, by decide⟩ with h | h
+  · exact ((by decide : ¬(2 = 0 ∨ 2 = 1)) (h.1 true)).elim
+  · exact h
+
 private theorem star_two_opposite (w : ℕ) :
     Function.Injective fun d : {d : Dart (starGraph 2) // d.vertex = w} =>
       d.val.reverse.vertex := by

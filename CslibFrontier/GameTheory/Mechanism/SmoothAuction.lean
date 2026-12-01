@@ -11,6 +11,7 @@ public import CslibFrontier.GameTheory.Mechanism.FirstPrice
 public import CslibFrontier.GameTheory.Strategic.SmoothHierarchy
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import Mathlib.Algebra.BigOperators.Finsupp.Basic
+import Mathlib.Geometry.Convex.ConvexSpace.Barycenter
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.Exponential
@@ -517,45 +518,19 @@ theorem utility_eq_sub_of_highestOtherBid_lt (b : ι → ℝ) (i : ι) (v : ℝ)
   simp only [Mechanism.utility, FirstPrice.mechanism, update_self,
     Vickrey.allocation_eq_one_iff.2 (Vickrey.wins_update_of_lt hlt), mul_one]
 
-private theorem finsupp_sum_finset_nonneg {K : ℕ} (s : Finset (Fin K)) (f : Fin K → ℝ≥0)
-    (c : ℝ) (hc : 0 ≤ c) (z : ℝ≥0) :
-    0 ≤ (∑ k ∈ s, Finsupp.single (f k) c) z := by
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert k s hk ih =>
-    rw [Finset.sum_insert hk, Finsupp.add_apply, Finsupp.single_apply]
-    split_ifs <;> linarith
-
-private theorem finsupp_sum_finset_linear {K : ℕ} (s : Finset (Fin K)) (f : Fin K → ℝ≥0)
-    (c : ℝ) (g : ℝ≥0 → ℝ) :
-    (∑ k ∈ s, Finsupp.single (f k) c).sum (fun z w => w * g z) =
-      ∑ k ∈ s, c * g (f k) := by
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert k s hk ih =>
-    rw [Finset.sum_insert hk, Finset.sum_insert hk,
-      Finsupp.sum_add_index' (fun _ => zero_mul _) (fun _ _ _ => add_mul _ _ _),
-      Finsupp.sum_single_index (zero_mul _), ih]
-
-/-- Uniform finitely supported probability distribution over `K` points `f : Fin K → ℝ≥0`
-(`1 ≤ K`), handling repeated values cleanly by summing `Finsupp.single` masses. -/
+/-- Draw a uniform index from `Fin K` and return its image under `f`. Repeated images receive
+the sum of the masses of their indices. -/
 private noncomputable def uniformSimplex {K : ℕ} (hK : 1 ≤ K) (f : Fin K → ℝ≥0) :
-    Convexity.StdSimplex ℝ ℝ≥0 where
-  weights := ∑ k : Fin K, Finsupp.single (f k) (1 / (K : ℝ))
-  nonneg z := finsupp_sum_finset_nonneg univ f (1 / (K : ℝ)) (by positivity) z
-  total := by
-    have hK0 : (K : ℝ) ≠ 0 := by
-      have : 0 < K := by omega
-      positivity
-    have h := finsupp_sum_finset_linear univ f (1 / (K : ℝ)) (fun _ => 1)
-    simp only [mul_one, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at h
-    rw [h]
-    field_simp
+    Convexity.StdSimplex ℝ ℝ≥0 :=
+  letI : Nonempty (Fin K) := ⟨⟨0, hK⟩⟩
+  Convexity.StdSimplex.map f (Convexity.StdSimplex.barycenter (K := ℝ))
 
 private theorem uniformSimplex_sum {K : ℕ} (hK : 1 ≤ K) (f : Fin K → ℝ≥0) (g : ℝ≥0 → ℝ) :
     (uniformSimplex hK f).weights.sum (fun z w => w * g z) =
-      ∑ k : Fin K, 1 / (K : ℝ) * g (f k) :=
-  finsupp_sum_finset_linear univ f (1 / (K : ℝ)) g
+      ∑ k : Fin K, 1 / (K : ℝ) * g (f k) := by
+  have : Nonempty (Fin K) := ⟨⟨0, hK⟩⟩
+  simp [uniformSimplex, Finsupp.sum_mapDomain_index, add_mul, Finsupp.sum_fintype,
+    Convexity.StdSimplex.weights_barycenter_apply]
 
 omit [LinearOrder ι] in
 theorem singleItemFeasible_cases {x : ι → ℝ}

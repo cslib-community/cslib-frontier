@@ -88,22 +88,6 @@ private theorem fcomVal_runFrom_liftParty_query {κ : ℕ} {C : Finset (Fin 2)}
   · simp only [corruptRouter_handle_inl_of_mem _ _ hi, hi, ↓reduceIte]; rfl
   · simp only [corruptRouter_handle_inl_of_notMem _ _ hi, hi, ↓reduceIte]; rfl
 
-private theorem liftParty_bind {α β : Type}
-    (p : ProbOracleComp (partySpec 2 (ValComInput E) (ValComOutput E)) α)
-    (k : α → ProbOracleComp (partySpec 2 (ValComInput E) (ValComOutput E)) β) :
-    liftParty (NetQ := RoutedNetQ 2 (ValComInput E) CommitmentBackdoor)
-      (NetR := RoutedNetR (ValComOutput E) (Option (ValComOutput E))) (p >>= k) =
-      liftParty p >>= fun a => liftParty (k a) :=
-  OracleComp.interpret_bind _ _ _
-
-private theorem liftParty_sample {α : Type} (p : ProbComp α) :
-    liftParty (n := 2) (In := ValComInput E) (Out := ValComOutput E)
-      (NetQ := RoutedNetQ 2 (ValComInput E) CommitmentBackdoor)
-      (NetR := RoutedNetR (ValComOutput E) (Option (ValComOutput E)))
-      (ProbOracleComp.sample p) = ProbOracleComp.sample p := by
-  simp only [liftParty, ProbOracleComp.interpret_sample]
-  exact (OracleComp.substitute_eq_interpret _ _).symm
-
 private theorem closeEval_runFrom_ensureProverCommit {κ : ℕ} {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C) (p : ZKProverState W X T (cfg.proto κ).State Z) (fc : ValComState E) :
     Machine.closeEval ((corruptRouter C ((fcomVal 1 E).toProtocol κ C)).runFrom

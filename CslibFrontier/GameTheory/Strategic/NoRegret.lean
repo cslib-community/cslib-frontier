@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Strategic.Smooth
+import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Finsupp.Basic
 import Mathlib.Data.Finsupp.SMul
@@ -70,38 +71,21 @@ open Finset
 
 variable {X : Type*}
 
-private theorem sum_smul_sum_weights (c : ℝ) (σ : ℕ → Convexity.StdSimplex ℝ X) (T : ℕ)
-    (f : X → ℝ) :
-    (c • ∑ t ∈ range T, (σ t).weights).sum (fun x w => w * f x)
-      = c * ∑ t ∈ range T, (σ t).weights.sum (fun x w => w * f x) := by
-  rw [Finsupp.sum_smul_index' (fun _ => zero_mul _), ← Finsupp.sum_finsetSum_index
-    (fun _ => by rw [smul_zero, zero_mul]) (fun _ _ _ => by rw [smul_add, add_mul]), mul_sum]
-  refine sum_congr rfl fun t _ => ?_
-  rw [Finsupp.mul_sum]
-  exact Finsupp.sum_congr fun x _ => by rw [smul_eq_mul, mul_assoc]
-
 /-- The **time average** `(1/T) ∑ t < T, σ t` of the distributions `σ 0, …, σ (T - 1)`, for
 `0 < T` ([Roughgarden2013CS364A], Lecture 17, Proposition 3.1). -/
 noncomputable def timeAverage (σ : ℕ → Convexity.StdSimplex ℝ X) (T : ℕ) (hT : 0 < T) :
-    Convexity.StdSimplex ℝ X where
-  weights := (T : ℝ)⁻¹ • ∑ t ∈ range T, (σ t).weights
-  nonneg x := by
-    simp only [Finsupp.coe_zero, Pi.zero_apply, Finsupp.smul_apply, Finsupp.finsetSum_apply,
-      smul_eq_mul]
-    exact mul_nonneg (by positivity) (sum_nonneg fun t _ => (σ t).nonneg x)
-  total := by
-    have h := sum_smul_sum_weights (T : ℝ)⁻¹ σ T (fun _ => 1)
-    simp only [mul_one] at h
-    rw [h]
-    simp only [Convexity.StdSimplex.total, sum_const, card_range, nsmul_eq_mul, mul_one]
-    exact inv_mul_cancel₀ (by exact_mod_cast hT.ne')
+    Convexity.StdSimplex ℝ X :=
+  letI : Nonempty (Fin T) := ⟨⟨0, hT⟩⟩
+  (Convexity.StdSimplex.barycenter (K := ℝ)).iConvexComb (fun t : Fin T => σ t)
 
 /-- Expectations under the time average are the time averages of the expectations. -/
 theorem timeAverage_sum (σ : ℕ → Convexity.StdSimplex ℝ X) {T : ℕ} (hT : 0 < T) (f : X → ℝ) :
     (timeAverage σ T hT).weights.sum (fun x w => w * f x)
       = (∑ t ∈ range T, (σ t).weights.sum (fun x w => w * f x)) / T := by
-  rw [div_eq_inv_mul]
-  exact sum_smul_sum_weights _ σ T f
+  have : Nonempty (Fin T) := ⟨⟨0, hT⟩⟩
+  rw [div_eq_inv_mul, ← Fin.sum_univ_eq_sum_range (fun t => (σ t).weights.sum (fun x w => w * f x))]
+  simpa only [timeAverage, Fintype.card_fin] using
+    Convexity.StdSimplex.sum_barycenter_iConvexComb (fun t : Fin T => σ t) f
 
 namespace CostGame
 

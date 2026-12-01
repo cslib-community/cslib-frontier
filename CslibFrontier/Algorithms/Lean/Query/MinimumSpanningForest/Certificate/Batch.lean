@@ -449,9 +449,7 @@ private theorem selFacts_quotaSelect (hw : Function.Injective w) (ends : E → S
     exact ⟨(mem_sdiff.1 (mem_toList.1 hmem)).1, hadm⟩
   · rw [length_selected_quotaSelect _ hw hnd]
     exact min_le_left _ _
-  · obtain ⟨hm, ha, hle⟩ := hrep c hc
-    obtain ⟨hm', ha', hle'⟩ := hrep c' hc'
-    exact hw (le_antisymm (hle c' hm' ha' h.symm) (hle' c hm ha h))
+  · exact (hrep c hc).eq hw (hrep c' hc') h
 
 end Select
 
@@ -851,13 +849,7 @@ theorem exists_end_card_lt_of_mem_declared_batch (hw : Function.Injective w)
   have hrep : ∀ f ∈ T, ∃ y, IsGroupRepresentative (fun e => otherEnd v (st.ends e)) w adm xs y ∧
       otherEnd v (st.ends y) = otherEnd v (st.ends f) ∧ w y ≤ w f := by
     intro f hfT
-    obtain ⟨y, hy, hmin⟩ := (xs.toFinset.filter fun y =>
-      adm y ∧ otherEnd v (st.ends y) = otherEnd v (st.ends f)).exists_min_image w
-      ⟨f, mem_filter.2 ⟨List.mem_toFinset.2 (hxs f hfT), (hT f hfT).1, rfl⟩⟩
-    obtain ⟨hyxs, hyadm, hyg⟩ := mem_filter.1 hy
-    refine ⟨y, ⟨List.mem_toFinset.1 hyxs, hyadm, fun z hz hza hzg => hmin z ?_⟩, hyg,
-      hmin f (mem_filter.2 ⟨List.mem_toFinset.2 (hxs f hfT), (hT f hfT).1, rfl⟩)⟩
-    exact mem_filter.2 ⟨List.mem_toFinset.2 hz, hza, hzg.trans hyg⟩
+    exact exists_isGroupRepresentative (hxs f hfT) (hT f hfT).1
   choose! ρ hρ using hrep
   refine lt_of_le_of_lt (card_le_card_of_injOn ρ (fun f hfT => ?_) fun f hf' f' hf'' h => ?_)
     hcount

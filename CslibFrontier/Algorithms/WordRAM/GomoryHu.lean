@@ -185,8 +185,8 @@ private def ghMain (d : ℕ × ℕ) : Memory.Prog ℕ := do
   let r := d.2
   let _ ← Memory.alloc (ghScratch n)
   let m ← iterate maxStep 3 (n * n) (0, 0)
-  fillRange ((parBase n, r), n)
-  fillRange ((wtBase n, 0), n)
+  fillConstProg (parBase n) r n
+  fillConstProg (wtBase n) 0 n
   let _ ← iterate ghStep (n, r, m.2) n 0
   pure 0
 
@@ -281,7 +281,7 @@ private theorem ghMain_realizes :
         ∃ B, (∀ i < d.1 * d.1, s.mem (3 + i) ≤ B) ∧ Fits w (ekBound d.1 B))
       (fun _ _ => 0) := by
   unfold ghMain
-  realize [maxStep_realizes, fillRange_realizes, ghStep_realizes]
+  realize [maxStep_realizes, realizes_fillConstProg_of_fits, ghStep_realizes]
   all_goals
     obtain ⟨hfr, hw, B, hB, hwB⟩ := h
     dsimp -failIfUnchanged only [ghWorkspace, parBase, wtBase, scrBase, distBase, ghScratch,
@@ -825,13 +825,13 @@ private theorem validHistory_ghMain {w n r B : ℕ} {st : Memory.State}
   rw [clientState_maxScan]
   have hfr1 := hs1.2
   dsimp only [ghWorkspace] at hfr1
-  have hf1 := validHistory_fillRange (base := parBase n) (val := r) (len := n) hs1.1
+  have hf1 := validHistory_fillConstProg (base := parBase n) (val := r) (count := n) hs1.1
     (by dsimp only [parBase]; omega) hr
   refine validHistory_bind_step hf1 ?_
   have hs3 := MonotoneMemInv.pres hs1 hf1
   have hfr3 := hs3.2
   dsimp only [ghWorkspace] at hfr3
-  have hf2 := validHistory_fillRange (base := wtBase n) (val := 0) (len := n) hs3.1
+  have hf2 := validHistory_fillConstProg (base := wtBase n) (val := 0) (count := n) hs3.1
     (by dsimp only [wtBase]; omega)
     (fits_zero w)
   refine validHistory_bind_step hf2 ?_
@@ -912,8 +912,8 @@ private theorem memoryCost_ghMain_le (n r : ℕ) (s : Memory.State) :
   refine le_trans (memoryCost_bind_le (memoryCost_alloc _ _).le fun _ t => ?_) (ghCost_arith n)
   refine memoryCost_bind_le (memoryCost_iterate_le_of maxStep 1 3
     (fun _ _ => memoryCost_maxStep_le _ _) (n * n) (0, 0) t) fun m t => ?_
-  refine memoryCost_bind_le (memoryCost_fillRange_le (parBase n) r n t) fun _ t => ?_
-  refine memoryCost_bind_le (memoryCost_fillRange_le (wtBase n) 0 n t) fun _ t => ?_
+  refine memoryCost_bind_le (memoryCost_fillConstProg_le (parBase n) r n t) fun _ t => ?_
+  refine memoryCost_bind_le (memoryCost_fillConstProg_le (wtBase n) 0 n t) fun _ t => ?_
   exact memoryCost_bind_le (memoryCost_iterate_le_of ghStep (ekCost n + 3 * n + 9) _
     (fun k t => memoryCost_ghStep_le n r m.2 k t) n 0 t) fun _ t => by simp
 
@@ -962,12 +962,12 @@ private theorem gusfieldAt_ghProg {n : ℕ} {W : Fin n → Fin n → ℕ} (r : F
     have h := hMall _ hlt
     rwa [← Nat.add_assoc, hal _ (by omega), hW0 u v] at h
   rw [StateTransitionSpec.clientState_bind]
-  obtain ⟨hp1, hp1fr⟩ := fillRange_spec (parBase n) r.val n s_al
-  generalize (Memory.spec 0).clientState s_al (fillRange ((parBase n, r.val), n)) = s_p
+  obtain ⟨hp1, hp1fr⟩ := fillConstProg_state (parBase n) r.val n s_al
+  generalize (Memory.spec 0).clientState s_al (fillConstProg (parBase n) r.val n) = s_p
     at hp1 hp1fr ⊢
   rw [StateTransitionSpec.clientState_bind]
-  obtain ⟨hw1, hw1fr⟩ := fillRange_spec (wtBase n) 0 n s_p
-  generalize (Memory.spec 0).clientState s_p (fillRange ((wtBase n, 0), n)) = s_w at hw1 hw1fr ⊢
+  obtain ⟨hw1, hw1fr⟩ := fillConstProg_state (wtBase n) 0 n s_p
+  generalize (Memory.spec 0).clientState s_p (fillConstProg (wtBase n) 0 n) = s_w at hw1 hw1fr ⊢
   rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_pure]
   have hWw : MatrixLoaded W s_w := fun u v => by
     have hlt : u.val * n + v.val < n * n := by nlinarith [u.isLt, v.isLt]

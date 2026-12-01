@@ -203,10 +203,10 @@ private theorem scale_budget {α : Type} {encIn : α ↪ List Bool} {S : α → 
     (hp : ComputableInSpace p encIn encNat S) (hr : ComputableInSpace r encIn encNat S)
     (ht : ComputableInSpace t encIn encNat S) (hc : ComputableInSpace c encIn encNat S)
     (hb : ComputableInSpace bank encIn (encList encNat) S) :
-    ComputableInSpace (fun a => checkedScaleBank ((p a, r a, t a, c a), bank a))
+    ComputableInSpace (fun a => checkedScaleBank ⟨⟨p a, r a, t a, c a⟩, bank a⟩)
       encIn (encList encNat) S :=
   budget_comp_linear checkedScaleBank_inSpace
-    (budget_prod (budget_prod hp (budget_prod hr (budget_prod ht hc))) hb)
+    (encBankArgs_mk_budget (encBankParams_mk_budget hp hr ht hc) hb)
 
 private theorem add_budget {α : Type} {encIn : α ↪ List Bool} {S : α → ℕ}
     {p r t c : α → ℕ} {values bank : α → List ℕ}
@@ -214,10 +214,10 @@ private theorem add_budget {α : Type} {encIn : α ↪ List Bool} {S : α → �
     (ht : ComputableInSpace t encIn encNat S) (hc : ComputableInSpace c encIn encNat S)
     (hv : ComputableInSpace values encIn (encList encNat) S)
     (hb : ComputableInSpace bank encIn (encList encNat) S) :
-    ComputableInSpace (fun a => checkedAddBank ((p a, r a, t a, c a), values a, bank a))
+    ComputableInSpace (fun a => checkedAddBank ⟨⟨p a, r a, t a, c a⟩, values a, bank a⟩)
       encIn (encList encNat) S :=
   budget_comp_linear checkedAddBank_inSpace
-    (budget_prod (budget_prod hp (budget_prod hr (budget_prod ht hc))) (budget_prod hv hb))
+    (encVectorBankArgs_mk_budget (encBankParams_mk_budget hp hr ht hc) hv hb)
 
 private theorem sub_budget {α : Type} {encIn : α ↪ List Bool} {S : α → ℕ}
     {p r t c : α → ℕ} {values bank : α → List ℕ}
@@ -225,14 +225,14 @@ private theorem sub_budget {α : Type} {encIn : α ↪ List Bool} {S : α → �
     (ht : ComputableInSpace t encIn encNat S) (hc : ComputableInSpace c encIn encNat S)
     (hv : ComputableInSpace values encIn (encList encNat) S)
     (hb : ComputableInSpace bank encIn (encList encNat) S) :
-    ComputableInSpace (fun a => checkedSubBank ((p a, r a, t a, c a), values a, bank a))
+    ComputableInSpace (fun a => checkedSubBank ⟨⟨p a, r a, t a, c a⟩, values a, bank a⟩)
       encIn (encList encNat) S :=
   budget_comp_linear checkedSubBank_inSpace
-    (budget_prod (budget_prod hp (budget_prod hr (budget_prod ht hc))) (budget_prod hv hb))
+    (encVectorBankArgs_mk_budget (encBankParams_mk_budget hp hr ht hc) hv hb)
 
 private def checkedBeginRound (p d r round c t : ℕ) (bank : List ℕ)
     (stack : List Frame) : State :=
-  (checkedScaleBank ((p, r, reg d t 0, round + 1), bank),
+  (checkedScaleBank ⟨⟨p, r, reg d t 0, round + 1⟩, bank⟩,
     (round, 0, false, c, t) :: stack, some (1, reg d t 0))
 
 private theorem beginRound_budget {α : Type} {encIn : α ↪ List Bool} {S : α → ℕ}
@@ -253,7 +253,7 @@ private theorem beginRound_budget {α : Type} {encIn : α ↪ List Bool} {S : α
 
 private def checkedCall (p d r : ℕ) (reply : Reply) (bank : List ℕ) (stack : List Frame)
     (ct : ℕ × ℕ) : State :=
-  if reply.1 = 1 then (checkedAddBank ((p, r, ct.2, ct.1), reply.2, bank), stack, none)
+  if reply.1 = 1 then (checkedAddBank ⟨⟨p, r, ct.2, ct.1⟩, reply.2, bank⟩, stack, none)
   else if reply.1 = 2 then
     if p - 1 = 0 then (bank, stack, none) else checkedBeginRound p d r 0 ct.1 ct.2 bank stack
   else (bank, stack, none)
@@ -286,8 +286,8 @@ private theorem call_budget {α : Type} {encIn : α ↪ List Bool} {S : α → �
 private def checkedReturn (p d r : ℕ) (reply : Reply) (bank : List ℕ) (fr : Frame)
     (st : List Frame) : State :=
   if fr.2.2.1 then
-    let scaled := checkedScaleBank ((p, r, reg d fr.2.2.2.2 fr.2.1,
-      unitInv p fr.1), bank)
+    let scaled := checkedScaleBank ⟨⟨p, r, reg d fr.2.2.2.2 fr.2.1,
+      unitInv p fr.1⟩, bank⟩
     if fr.2.1 + 1 < d then
       (scaled, (fr.1, fr.2.1 + 1, true, fr.2.2.2.1, fr.2.2.2.2) :: st,
         some (p - 1, reg d fr.2.2.2.2 (fr.2.1 + 1)))
@@ -296,11 +296,11 @@ private def checkedReturn (p d r : ℕ) (reply : Reply) (bank : List ℕ) (fr : 
     else (scaled, st, none)
   else
     if fr.2.1 + 1 < d then
-      (checkedScaleBank ((p, r, reg d fr.2.2.2.2 (fr.2.1 + 1), fr.1 + 1), bank),
+      (checkedScaleBank ⟨⟨p, r, reg d fr.2.2.2.2 (fr.2.1 + 1), fr.1 + 1⟩, bank⟩,
         (fr.1, fr.2.1 + 1, false, fr.2.2.2.1, fr.2.2.2.2) :: st,
         some (1, reg d fr.2.2.2.2 (fr.2.1 + 1)))
     else
-      (checkedSubBank ((p, r, fr.2.2.2.2, fr.2.2.2.1), reply.2, bank),
+      (checkedSubBank ⟨⟨p, r, fr.2.2.2.2, fr.2.2.2.1⟩, reply.2, bank⟩,
         (fr.1, 0, true, fr.2.2.2.1, fr.2.2.2.2) :: st,
         some (p - 1, reg d fr.2.2.2.2 0))
 
