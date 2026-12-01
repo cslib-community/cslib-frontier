@@ -933,6 +933,31 @@ class RecordRefusalTests(unittest.TestCase):
             REAL_CHANGES_LIBRARY("o", "r", 12)
 
 
+    def test_the_proofs_answers_on_the_way_name_each_long_proof(self) -> None:
+        late = "2026-12-14T00:00:00Z"
+        whole = self.verdict(self.OLD, f"Scope: whole\n{self.ANSWERS}", posted=late)
+        delta = self.verdict(SHA, f"Scope: delta from {self.OLD}\nProofs: `Foo.b'` by induction")
+        problem, answers = queue_pr.read_record([whole, delta], SHA)
+        self.assertIsNone(problem)
+        rows = [{"name": name, "body_lines": 70} for name in ("x", "Foo.b'", "Foo.b", "Foo.x")]
+        with patch.object(queue_pr, "pr_long_proofs", return_value=rows):
+            refusal = queue_pr.unnamed_proofs_refusal("o", "r", 12, SHA, answers)
+        self.assertIn("does not name `Foo.b` (70 lines), `Foo.x` (70 lines); see", refusal)
+        early = self.verdict(self.OLD, f"Scope: whole\n{self.ANSWERS}")
+        self.assertEqual(queue_pr.read_record([early, delta], SHA), (None, None))
+        with patch.object(queue_pr, "fetch_pr", return_value=pr(check_run())), \
+             patch.object(queue_pr, "fetch_review_posts", return_value=[whole, delta]), \
+             patch.object(queue_pr, "check_queue_prefix", return_value=None), \
+             patch.object(queue_pr, "pr_long_proofs", return_value=rows), \
+             patch.object(queue_pr, "utc_now", return_value=datetime.datetime(
+                 2026, 12, 15, tzinfo=datetime.timezone.utc)), \
+             patch.object(queue_pr, "gh_graphql") as api, \
+             contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(queue_pr.main(["12", SHA]), 1)
+        api.assert_not_called()
+        self.assertIn("does not name `Foo.b`", out.getvalue())
+
+
 class FetchReviewPostsTests(unittest.TestCase):
     def test_comments_and_submitted_reviews_are_read_over_rest_oldest_first(self) -> None:
         comments = [{"id": 1, "html_url": "u1", "created_at": "2026-11-25T04:10:00Z",

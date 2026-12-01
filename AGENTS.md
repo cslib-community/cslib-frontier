@@ -381,8 +381,8 @@ re-derived inside a proof.
 
 When work exposes library friction, improve the API, lemma, proof strategy, documentation or
 automation in the original PR and carry it through to affected clients. Require a concrete
-benefit: checked usage or a focused comparison showing what becomes clearer or easier. Proof
-length alone is not a finding, and a personal preference does not justify a rewrite. Defer
+benefit: checked usage or a focused comparison showing what becomes clearer or easier. A shorter
+checked proof is a finding; a personal preference does not justify a rewrite. Defer
 cleanup only for a specific technical dependency or an independently substantial redesign,
 accepted by the reviewing coordinator and recorded in an issue naming the declarations, clients,
 approach and owner. A follow-up issue does not discharge cleanup that fits in the change.

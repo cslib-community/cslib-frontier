@@ -39,6 +39,16 @@ class ProofLengthsTests(unittest.TestCase):
             [("natCast_mul_ofNat_eq", 1, "Tactics")],
         )
 
+    def test_long_proofs_are_new_or_clearly_longer(self) -> None:
+        def proof(name: str, lines: int) -> str:
+            return f"theorem {name} : True := by\n" + f"  {name}_step\n" * lines + "\n"
+
+        old = {"A.lean": proof("grown", 61) + proof("touched", 61) + proof("moved", 80)}
+        new = {"A.lean": proof("grown", 72) + proof("touched", 71) + proof("short", 60),
+               "B.lean": proof("moved", 80) + proof("new", 61)
+               + proof("moved", 80).replace("theorem moved", "theorem renamed")}
+        self.assertEqual([row["name"] for row in pl.long_proofs(old, new)], ["grown", "new"])
+
     def test_meta_command_boundaries(self) -> None:
         cases = (
             "meta def f : Nat := 0\n  ",

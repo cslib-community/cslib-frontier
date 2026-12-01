@@ -46,8 +46,10 @@ When the PR changes modules under `CslibFrontier/`, it also refuses unless an `*
 head has a `Scope:` line that leads, through verdicts with `Scope: delta from SHA` or
 `Scope: restack of SHA` (an approved head), to one with `Scope: whole` and all `RECORD_LABELS` filled in
 (policy/review.md, "Review record"). Verdicts posted before `RECORD_REQUIRED_SINCE` are accepted
-without these lines. Free-text holds cannot be parsed: comments since the
-approval that say "hold" or "holding" outside a record are listed as an advisory.
+without these lines. The `Proofs:` answers along that way must also name every proof that
+`proof_lengths.long_proofs` lists for the PR (read over REST at its merge base and head), unless the
+verdict with `Scope: whole` was posted before `PROOFS_NAMED_SINCE`.
+Free-text holds cannot be parsed: comments since the approval that say "hold" or "holding" outside a record are listed as an advisory.
 
 It does not judge the approval itself or a free-text hold; the reviewer checks those before
 running it. The discussion read is not atomic with enqueue and does not inspect linked issues. Its
@@ -75,6 +77,7 @@ import subprocess
 import sys
 import time
 from typing import NamedTuple
+from urllib.parse import quote
 
 if __name__ == "__main__":
     sys.modules.setdefault("queue_pr", sys.modules[__name__])
@@ -711,6 +714,7 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
 # The review record (policy/review.md): labelled lines of a verdict on a library change.
 RECORD_LABELS = ("Callers", "Nearest results", "Strength", "Proofs", "Removals")
 RECORD_REQUIRED_SINCE = "2026-12-07T00:00:00Z"  # compares as a string with `ReviewPost.posted`
+PROOFS_NAMED_SINCE = "2026-12-14T00:00:00Z"
 RECORD_LABEL_LINE = re.compile(
     rf"\s*(?:[-*]\s+|\d+\.\s+)?(?:\*\*)?({'|'.join(RECORD_LABELS)}|Scope)"
     r"(?::\*\*|\*\*:|:)(.*)")
@@ -733,9 +737,18 @@ def _record_fields(body: str) -> dict[str, str]:
 
 def record_refusal(posts: list[ReviewPost], sha: str) -> str | None:
     """Why no approval of `sha` in `posts` leads to a whole verdict with a complete record."""
+    return read_record(posts, sha)[0]
+
+
+def read_record(posts: list[ReviewPost], sha: str) -> tuple[str | None, str | None]:
+    """The reason for a refusal (see `record_refusal`), or else the `Proofs:` answers in the verdicts
+    at the heads on the way to the whole verdict, when that verdict must name the long proofs."""
     verdicts = [(post, verdict) for post in posts if (verdict := _verdict(post)) is not None]
 
+    heads: frozenset[str] | None = None  # on the way to a verdict that must name the long proofs
+
     def follow(head: str, seen: frozenset[str], approval: bool) -> str | None:
+        nonlocal heads
         problem = f"no {'**APPROVE**' if approval else 'verdict'} at {head[:12]}"
         for post, verdict in reversed(verdicts):
             if not (head.startswith(verdict[1]) or verdict[1].startswith(head)):
@@ -752,6 +765,7 @@ def record_refusal(posts: list[ReviewPost], sha: str) -> str | None:
                 missing = [label for label in RECORD_LABELS
                            if not fields.get(label, "").strip(" .")]
                 if not missing:
+                    heads = seen if post.posted >= PROOFS_NAMED_SINCE else None
                     return None
                 problem = f"its whole verdict does not answer {', '.join(missing)} ({post.url})"
             elif any(scope[2].startswith(old) or old.startswith(scope[2]) for old in seen):
@@ -763,9 +777,60 @@ def record_refusal(posts: list[ReviewPost], sha: str) -> str | None:
         return problem
 
     problem = follow(sha, frozenset({sha}), True)
-    return None if problem is None else (
-        f"the approval of {sha[:12]} lacks a complete review record: {problem}; see "
-        "policy/review.md#review-record")
+    if problem is not None:
+        return (f"the approval of {sha[:12]} lacks a complete review record: {problem}; see "
+                "policy/review.md#review-record"), None
+    if heads is None:
+        return None, None
+    return None, "\n".join(
+        _record_fields(post.body).get("Proofs", "") for post, verdict in verdicts
+        if any(head.startswith(verdict[1]) or verdict[1].startswith(head) for head in heads))
+
+
+def unnamed_proofs_refusal(owner: str, name: str, number: int, sha: str, answers: str) -> str | None:
+    """Why `answers` do not name each long proof the PR adds or lengthens."""
+    rows = [row for row in pr_long_proofs(owner, name, number, sha)
+            if not re.search(rf"(?<![\w']){re.escape(row['name'])}(?![\w'])", answers)]
+    if not rows:
+        return None
+    listed = ", ".join(f"`{row['name']}` ({row['body_lines']} lines)" for row in rows[:10])
+    more = f" and {len(rows) - 10} more" if len(rows) > 10 else ""
+    return (f"the `Proofs:` answer does not name {listed}{more}; see "
+            "policy/review.md#review-record")
+
+
+def pr_long_proofs(owner: str, name: str, number: int, sha: str) -> list[dict]:
+    """The rows of `proof_lengths.long_proofs` for the PR's files at its merge base and `sha`."""
+    import proof_lengths
+
+    def gh(*args: str) -> str:
+        result = subprocess.run(["gh", "api", *args], capture_output=True, text=True)
+        if result.returncode != 0:
+            raise GhError(result.stderr.strip() or result.stdout.strip())
+        return result.stdout
+
+    def source(path: str, ref: str) -> str:
+        return gh("-H", "Accept: application/vnd.github.raw+json",
+                  f"repos/{owner}/{name}/contents/{quote(path)}?ref={ref}")
+
+    base, old, new = None, {}, {}
+    try:
+        for item in gh_rest_items(f"repos/{owner}/{name}/pulls/{number}/files?per_page=100"):
+            path, status = item["filename"], item["status"]
+            before = item.get("previous_filename") or path
+            if (status != "added" and item["changes"] and before.startswith("CslibFrontier/")
+                    and before.endswith(".lean")):
+                base = base or gh(f"repos/{owner}/{name}/compare/main...{sha}?per_page=1",
+                                  "--jq", ".merge_base_commit.sha").strip()
+                old[before] = source(before, base)
+            if (status != "removed" and item["additions"] > proof_lengths.LONG_GROWTH
+                    and path.startswith("CslibFrontier/") and path.endswith(".lean")):
+                new[path] = source(path, sha)
+        return proof_lengths.long_proofs(old, new)
+    except (KeyError, TypeError) as error:
+        raise GhError("GitHub returned a malformed file entry") from error
+    except ValueError as error:
+        raise GhError(f"cannot measure the proof lengths: {error}") from error
 
 
 def changes_library(owner: str, name: str, number: int) -> bool:
@@ -1182,8 +1247,12 @@ def main(argv: list[str] | None = None) -> int:
             posts, args.sha, now=now, reviewer=args.reviewer,
             since=pr["commits"]["nodes"][0]["commit"]["committedDate"])
         if now.strftime("%Y-%m-%dT%H:%M:%SZ") >= RECORD_REQUIRED_SINCE:
-            missing = record_refusal(posts, args.sha)
-            if missing is not None and changes_library(owner, name, args.pr):
+            missing, answers = read_record(posts, args.sha)
+            if answers is not None:
+                missing = unnamed_proofs_refusal(owner, name, args.pr, args.sha, answers)
+                if missing is not None:
+                    refusals.append(missing)
+            elif missing is not None and changes_library(owner, name, args.pr):
                 refusals.append(missing)
         if advisories:
             print(f"Advisory: comments since the approval of {args.sha[:12]} mention a hold "
