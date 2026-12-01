@@ -14,7 +14,8 @@ summary.
 With `--path`, the scan is restricted to the named file(s) or directory prefix(es) under
 `CslibFrontier/` (repeatable), skipping unrelated files for fast area triage. With `--file-totals`,
 it reports before/after proof-body line totals per changed file (including untracked files in the
-working tree) and the largest declaration-level deltas since the merge base of REF.
+working tree) and the largest declaration-level deltas since the merge base of REF. A comparison
+path must name a Lean file or directory on at least one side of the comparison.
 
 This is a source-layout metric, not proof-term size or elaboration cost. Blank
 lines, comments, statements, and the initial "by" are excluded. Term proofs are
@@ -395,30 +396,7 @@ def long_proofs(old: dict[str, str], new: dict[str, str]) -> list[dict]:
 
 
 def report_changes(ref: str, github: bool, head_ref: str | None = None) -> None:
-    def git(*args: str) -> str:
-        return subprocess.check_output(["git", *args], cwd=ROOT, text=True)
-
-    target = head_ref or "HEAD"
-    merge_base = subprocess.run(["git", "merge-base", ref, target], cwd=ROOT,
-                                capture_output=True, text=True).stdout.strip()
-    base = merge_base or git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}").strip()
-    diff_args = ["diff", "--no-ext-diff", "--no-renames", "--name-status", "-z", base]
-    if head_ref:
-        head_commit = git("rev-parse", "--verify", "--end-of-options",
-                          head_ref + "^{commit}").strip()
-        diff_args.append(head_commit)
-    else:
-        head_commit = None
-    diff_args += ["--", "CslibFrontier/"]
-    changed = git(*diff_args).split("\0")
-    files = [(status, path) for status, path in zip(changed[0::2], changed[1::2])
-             if path.endswith(".lean")]
-    old = {path: git("show", f"{base}:{path}") for status, path in files if status != "A"}
-    if head_commit:
-        new = {path: git("show", f"{head_commit}:{path}")
-               for status, path in files if status != "D"}
-    else:
-        new = {path: (ROOT / path).read_text() for status, path in files if status != "D"}
+    _, _, old, new = comparison_sources(ref, head_ref, [])
     rows = long_proofs(old, new)
     lines = [f"### Long-proof notice (advisory)\n\n{len(rows)} added or lengthened proofs over "
              f"{LONG_PROOF} lines. The review record's *Proofs* answer names each of them "
@@ -495,7 +473,22 @@ def file_totals(old: dict[str, str], new: dict[str, str]) -> tuple[list[dict], l
     return per_file, changed_decls
 
 
-def report_file_totals(base_ref: str, head_ref: str | None, top: int, filters: list[str]) -> None:
+def comparison_path_exists(path: str, base: str, head: str | None) -> bool:
+    """Accept existing directories and Lean files, including those added or removed."""
+    revisions = (base, head) if head is not None else (base,)
+    for revision in revisions:
+        kind = subprocess.run(["git", "cat-file", "-t", f"{revision}:{path}"], cwd=ROOT,
+                              capture_output=True, text=True).stdout.strip()
+        if kind == "tree" or (kind == "blob" and path.endswith(".lean")):
+            return True
+    local = ROOT / path
+    return head is None and (local.is_dir() or (local.is_file() and local.suffix == ".lean"))
+
+
+def comparison_sources(
+    base_ref: str, head_ref: str | None, filters: list[str], *, include_untracked: bool = False,
+) -> tuple[str, str | None, dict[str, str], dict[str, str]]:
+    """Return the comparison revisions and changed Lean sources on each side."""
     def git(*args: str) -> str:
         return subprocess.check_output(["git", *args], cwd=ROOT, text=True)
 
@@ -511,6 +504,9 @@ def report_file_totals(base_ref: str, head_ref: str | None, top: int, filters: l
         diff_args.append(head_commit)
     else:
         head_commit = None
+    for path in filters:
+        if not comparison_path_exists(path, base, head_commit):
+            raise ValueError(f"no Lean file or directory at comparison path: {path}")
     diff_args += ["--", "CslibFrontier/"]
     changed = git(*diff_args).split("\0")
     files = [(status, path) for status, path in zip(changed[0::2], changed[1::2])
@@ -519,15 +515,21 @@ def report_file_totals(base_ref: str, head_ref: str | None, top: int, filters: l
     if head_commit:
         new = {path: git("show", f"{head_commit}:{path}")
                for status, path in files if status != "D"}
-        source = f"commit {head_commit[:10]}"
     else:
         new = {path: (ROOT / path).read_text() for status, path in files if status != "D"}
+    if head_commit is None and include_untracked:
         untracked = git("ls-files", "--others", "--exclude-standard", "-z", "--",
                         "CslibFrontier/").split("\0")
         for path in untracked:
             if path.endswith(".lean") and matches_paths(path, filters) and path not in new:
                 new[path] = (ROOT / path).read_text()
-        source = "working tree"
+    return base, head_commit, old, new
+
+
+def report_file_totals(base_ref: str, head_ref: str | None, top: int, filters: list[str]) -> None:
+    base, head_commit, old, new = comparison_sources(
+        base_ref, head_ref, filters, include_untracked=True)
+    source = f"commit {head_commit[:10]}" if head_commit else "working tree"
     per_file, changed_decls = file_totals(old, new)
     print(f"Proof-body lines vs {base[:10]} ({source})")
     if not per_file:
@@ -687,7 +689,10 @@ def main() -> None:
         report_changes(args.base, args.github, args.ref)
         return
     if args.file_totals:
-        report_file_totals(args.file_totals, args.ref, args.top, filters)
+        try:
+            report_file_totals(args.file_totals, args.ref, args.top, filters)
+        except ValueError as error:
+            parser.error(str(error))
         return
     commit = subprocess.check_output(
         ["git", "rev-parse", "--verify", "--end-of-options", (args.ref or "HEAD") + "^{commit}"],

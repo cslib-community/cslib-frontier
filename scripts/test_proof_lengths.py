@@ -322,6 +322,25 @@ class ProofLengthsTests(unittest.TestCase):
                 out = buf_totals.getvalue()
                 self.assertIn("100 -> 40\t-60", out)
                 self.assertNotIn("added_long", out)
+
+                target.unlink()
+                added = repo / "CslibFrontier" / "New.lean"
+                added.write_text("theorem new_proof : True := by\n" + "  trivial\n" * 70,
+                                 encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "at comparison path: CslibFrontier/Typo"):
+                    pl.report_file_totals(c1, None, 20, ["CslibFrontier/Typo"])
+                with self.assertRaisesRegex(ValueError, "at comparison path: CslibFrontier/New"):
+                    pl.report_file_totals(c1, c2, 20, ["CslibFrontier/New.lean"])
+                buf_working = io.StringIO()
+                with contextlib.redirect_stdout(buf_working):
+                    pl.report_file_totals(c1, None, 20,
+                                          ["CslibFrontier/Sample.lean", "CslibFrontier/New.lean"])
+                self.assertIn("100 -> 0\t-100", buf_working.getvalue())
+                self.assertIn("0 -> 70\t+70", buf_working.getvalue())
+                buf_base_working = io.StringIO()
+                with contextlib.redirect_stdout(buf_base_working):
+                    pl.report_changes(c1, False)
+                self.assertNotIn("new_proof", buf_base_working.getvalue())
             finally:
                 pl.ROOT = old_root
 
