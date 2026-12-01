@@ -160,7 +160,8 @@ private theorem exists_topologicalOrder {V : Type*} [Fintype V] {G : Digraph V}
 
 /-- A single edge subdivision step: replace one edge `e = (u₀, v₀)` of `G` by a fresh
 vertex `w` and edges `(u₀, w), (w, v₀)`, embedding `V` into `V'` via `ι`. -/
-def IsSingleSubdivision {V V' : Type*} (G : Digraph V) (G' : Digraph V') (ι : V ↪ V') : Prop :=
+@[expose] def IsSingleSubdivision {V V' : Type*} (G : Digraph V) (G' : Digraph V')
+    (ι : V ↪ V') : Prop :=
   ∃ (u₀ v₀ : V) (w : V'),
     G.Adj u₀ v₀ ∧
     (∀ x : V, ι x ≠ w) ∧
@@ -198,20 +199,12 @@ theorem IsSubdivision.trans {A B C : Type u} {DA : Digraph A} {DB : Digraph B} {
     rw [← Function.Embedding.trans_assoc]
     exact IsSubdivision.iso (ih h₁) eq hadj
 
-private theorem transGen_map {A B : Type u} {GA : Digraph A} {GB : Digraph B}
-    (f : A → B) (hf : ∀ a b, GA.Adj a b → Relation.TransGen GB.Adj (f a) (f b))
-    {x y : A} (hp : Relation.TransGen GA.Adj x y) :
-    Relation.TransGen GB.Adj (f x) (f y) := by
-  induction hp with
-  | single h => exact hf _ _ h
-  | tail _ h ih => exact Relation.TransGen.trans ih (hf _ _ h)
-
 private theorem isSingleSubdivision_transGen_lift {V₁ V₂ : Type u}
     {G₁ : Digraph V₁} {G₂ : Digraph V₂} {ι : V₁ ↪ V₂}
     (h₂ : IsSingleSubdivision G₁ G₂ ι) {x y : V₁} (hp : Relation.TransGen G₁.Adj x y) :
     Relation.TransGen G₂.Adj (ι x) (ι y) := by
   obtain ⟨u₀, v₀, w, _, _, _, hadj⟩ := h₂
-  refine transGen_map ι (fun a b hab ↦ ?_) hp
+  refine Relation.TransGen.lift' ι (fun a b hab ↦ ?_) _ _ hp
   by_cases heq : a = u₀ ∧ b = v₀
   · rcases heq with ⟨rfl, rfl⟩
     exact Relation.TransGen.tail
@@ -232,7 +225,7 @@ theorem IsSubdivision.transGen_lift {V V' : Type u} {G : Digraph V} {G' : Digrap
     exact isSingleSubdivision_transGen_lift h₂ (ih huv)
   | iso _ e hadj ih =>
     intro u v huv
-    exact transGen_map e (fun a b h ↦ Relation.TransGen.single ((hadj a b).mp h)) (ih huv)
+    exact Relation.TransGen.lift e (fun a b h ↦ (hadj a b).mp h) _ _ (ih huv)
 
 /-- Helper: adding a single vertex `Option V` to subdivide edge `(u₀, v₀)` yields an
 `IsSingleSubdivision` step. -/
