@@ -58,6 +58,7 @@ public section
 namespace Cslib.DataStructure.Rope.WordRAM
 
 open Cslib.WordRAM
+open Cslib.WordRAM.WordStack (wordSpec)
 
 namespace ToListReg
 /-- The record being processed; the root on entry. -/
@@ -133,10 +134,6 @@ def toListCode : Code .standard 14 := ram[
   ⟪WordStack.push rStack rTop rCursor rOne rOne ![rVal]⟫;
   ⟪toListLoop⟫ ]
 
-/-- A stack entry: one address. -/
-private def wordSpec : RecordSpec ℕ 1 where
-  toWords a := ![a]
-
 private theorem push_spec {w S cap a : ℕ} {as : List ℕ} {x : Data 14} (hS : x.regs rStack = S)
     (htop : x.regs rTop = as.length) (hone : x.regs rOne = 1) (hv : x.regs rVal = a)
     (hs : WordStack.Holds wordSpec S as x.mem) (hcap : as.length < cap)
@@ -147,7 +144,7 @@ private theorem push_spec {w S cap a : ℕ} {as : List ℕ} {x : Data 14} (hS : 
       ∀ i, i ≠ rTop → i ≠ rCursor → y.regs i = x.regs i := by
   obtain ⟨y, hy, htop', hs', -, hmod, hregs⟩ := WordStack.push_exec wordSpec rStack rTop rCursor
     rOne rOne ![rVal] as a x (by decide) (by decide) (by decide) (by decide) hS htop hone hone
-    (by simpa [wordSpec] using hv) hs hcap (by simpa using hfit)
+    (by simpa using hv) hs hcap (by simpa using hfit)
   exact ⟨y, hy.within, htop', hs',
     fun b hb => hmod b (by simp only [Block.mem_footprint, Block.Owns]; omega),
     fun i h₁ h₂ => hregs i (by simp only [WordStack.PushLocal]; tauto)⟩
@@ -162,10 +159,8 @@ private theorem pop_spec {w S a : ℕ} {as : List ℕ} {x : Data 14} (hS : x.reg
     rOne rOne ![rCur] as a x (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide)
     (by intro i j _; fin_cases i; fin_cases j; rfl) hS htop hone hone hs (by simpa using hfit)
-  refine ⟨y, hy.within, htop', hs', by simpa [wordSpec] using hfv 0, hmem,
-    fun i h₁ h₂ h₃ => hregs i ?_⟩
-  simp only [WordStack.PopLocal, LoadRecordLocal, not_or, not_exists]
-  exact ⟨h₁, h₂, fun j => by fin_cases j; simpa using h₃⟩
+  refine ⟨y, hy.within, htop', hs', by simpa using hfv 0, hmem,
+    fun i h₁ h₂ h₃ => hregs i (WordStack.not_popLocal h₁ h₂ fun j => by fin_cases j; simpa)⟩
 
 private theorem copyLeaf_spec {w L a p : ℕ} {xs : List ℕ} {x : Data 14} (hL : Fits w L)
     (hp : L ≤ p) (hfit : Fits w (p + xs.length)) (he : Encodes L x.mem a (.leaf xs))

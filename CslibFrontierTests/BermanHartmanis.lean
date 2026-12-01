@@ -80,7 +80,7 @@ theorem evenWords_paddable : Paddable encBits EvenWords := by
     ComputableInPolyTime.undelimit, fun w y => by simp only [List.append_assoc,
       undelimit_delimit_append], fun w y => ?_⟩
   · have hy : ComputableInPolyTime (fun p : List Bool × List Bool => delimit p.2)
-        (encPair encBits encBits) encBits :=
+        (encProd encBits encBits) encBits :=
       ComputableInPolyTime.delimit.comp (ComputableInPolyTime.snd encBits encBits)
     exact ComputableInPolyTime.bitsAppend (ComputableInPolyTime.bitsAppend hy hy)
       (ComputableInPolyTime.fst encBits encBits)

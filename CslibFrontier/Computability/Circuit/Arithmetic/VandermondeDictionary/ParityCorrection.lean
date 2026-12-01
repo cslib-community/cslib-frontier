@@ -13,19 +13,21 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Placed
 public import Mathlib.Algebra.CharP.Two
 
 /-!
-# The parity correction
+# The parity correction in priced spaces
 
 The comparison of [Anonymous, Section 9][Anonymous2026MonotoneCNF] bounds the weighted price of a
 minor table `T_C` from below by the exterior value of `C` [OpenAI2026HamiltonianPermanent,
 Equation (8.1)]. The `d a` columns are the slots `(i, j)` of `d` sites, the slots of site `i`
 placed at a point `u i` within distance one of a point `o`, each column `l` with its own bias
-`θ l` on the letter `1`. Then (**Lemma 15**, [Anonymous, Lemma 15][Anonymous2026MonotoneCNF])
+`θ l` on the letter `1`. Lemma 15 of the manuscript [Anonymous, Lemma 15][Anonymous2026MonotoneCNF]
+states, for unit sites of a priced cone,
 
   `λ_ext(C; y, θ) ≤ price(T_C) + d log 2`,
 
-and `λ_ext(C; y, θ) ≤ price(T_C)` in characteristic two
-(`Cslib.Circuits.exteriorValue_le_weightedPrice_add`,
-`Cslib.Circuits.exteriorValue_le_weightedPrice_of_charTwo`).
+and `λ_ext(C; y, θ) ≤ price(T_C)` in characteristic two. This file proves both inequalities in
+every priced space (`Cslib.Circuits.exteriorValue_le_weightedPrice_add`,
+`Cslib.Circuits.exteriorValue_le_weightedPrice_of_charTwo`), the second for any placement of the
+columns.
 
 Each exterior sector `Ω_{h,p}(C)` is, site by site, a restriction of the product of the parity
 sign tensor `Σ` (one leg of the parity words at each site) and the sector `[T_C^{⊗h}]_w` with
@@ -34,14 +36,13 @@ multiply by the sign of the site's own word. This is the identity
 `Matrix.exteriorForm_eq_sites`. The tensor `Σ` costs at most `d h log 2`: it costs nothing with
 all legs at `o`, and moving each leg by at most one costs `log 2^h`.
 
-**What is proved.** The manuscript states Lemma 15 for unit sites of a priced cone and a matrix
-of full rank. Here the prices are those of any `Cslib.PartyTensor.PricedSpace`: spectral points on
-the placed tensors in which a wire costs at most its length, the property from which
-[OpenAI2026HamiltonianPermanent, Lemma 2.1] derives transport. The sites need only be within
-distance one of a common point, and the rank of `C` is not used, so the statement is Lemma 15 in
-this more general setting. That the priced cones of the manuscript are priced spaces in this sense
-is not formalized here; with the other steps of the proof in every characteristic, it remains
-open under #8623.
+**A step, not Lemma 15.** The prices are those of any `Cslib.PartyTensor.PricedSpace`: a spectral
+point and a scale for each finite placement, with prices invariant under grouping legs and adding
+one-dimensional slots, and wires costing at most their length. The spectral spaces of
+[OpenAI2026HamiltonianPermanent, Section 2.1] give priced spaces, but that construction, and in
+particular the priced cones of the manuscript as priced spaces, is not formalized; so these
+theorems are steps toward Lemma 15, which remains open under #8623. Within them, the sites need
+only be within distance one of a common point, and the rank of `C` is not used.
 
 ## Main definitions
 
@@ -52,8 +53,9 @@ open under #8623.
 
 ## Main results
 
-* `Cslib.Circuits.exteriorValue_le_weightedPrice_add`: Lemma 15.
-* `Cslib.Circuits.exteriorValue_le_weightedPrice_of_charTwo`: Lemma 15 in characteristic two.
+* `Cslib.Circuits.exteriorValue_le_weightedPrice_add`: the inequality of Lemma 15 in priced spaces.
+* `Cslib.Circuits.exteriorValue_le_weightedPrice_of_charTwo`: its characteristic-two form, for any
+  placement.
 
 ## References
 
@@ -227,9 +229,11 @@ private theorem price_exteriorSector_le (P : PricedSpace K X) (C : Matrix (Fin k
           Nat.cast_pow, Nat.cast_ofNat, Real.log_pow]
     _ = P.price u (push siteOf W) + d * (h * Real.log 2) := add_comm _ _
 
-/-- **Lemma 15** [Anonymous, Lemma 15][Anonymous2026MonotoneCNF]. With the slots of site `i`
-placed at `u i`, within distance one of `o`, and any biases `θ`, the exterior value is at most the
-weighted price of the minor table plus `d log 2`. -/
+/-- **A step toward Lemma 15** [Anonymous, Lemma 15][Anonymous2026MonotoneCNF], in priced spaces.
+This is not Lemma 15 itself, which is stated for unit sites of a priced cone: that priced cones are
+priced spaces is not formalized. With the slots of site `i` placed at `u i`, within distance one of
+`o`, and any biases `θ`, the exterior value is at most the weighted price of the minor table plus
+`d log 2`. -/
 theorem exteriorValue_le_weightedPrice_add (P : PricedSpace K X)
     (C : Matrix (Fin k) (Fin (d * a)) K) (u : Fin d → X) (o : X) (hu : ∀ i, dist (u i) o ≤ 1)
     [NeZero d] (θ : Fin (d * a) → ℝ) :
@@ -246,23 +250,25 @@ theorem exteriorValue_le_weightedPrice_add (P : PricedSpace K X)
   have hcomm : (d : ℝ) * Real.log 2 * h = d * (h * Real.log 2) := by ring
   linarith
 
-/-- **Lemma 15 in characteristic two.** All signs are `1`, so the exterior value is at most the
-weighted price of the minor table. -/
+/-- **A step toward Lemma 15 in characteristic two**
+[Anonymous, Lemma 15][Anonymous2026MonotoneCNF], in priced spaces: all signs are `1`, so for any
+placement `y` of the columns and any biases `θ` the exterior value is at most the weighted price of
+the minor table. Each exterior sector is the sector of the grouped power projected, leg by leg,
+onto the prescribed degrees. -/
 theorem exteriorValue_le_weightedPrice_of_charTwo [CharP K 2] (P : PricedSpace K X)
-    (C : Matrix (Fin k) (Fin (d * a)) K) (u : Fin d → X) [NeZero d] (θ : Fin (d * a) → ℝ) :
-    exteriorValue P C (u ∘ siteOf) θ ≤
-      P.weightedPrice (u ∘ siteOf) (minorTensor C) (binaryWeights θ) := by
+    (C : Matrix (Fin k) (Fin n) K) (y : Fin n → X) (θ : Fin n → ℝ) :
+    exteriorValue P C y θ ≤ P.weightedPrice y (minorTensor C) (binaryWeights θ) := by
   classical
   refine iSup_le fun h => iSup_le fun hh => iSup_le fun p => iSup_le fun ⟨x, hx⟩ => ?_
   set W := (minorTensor C).sector (binaryWeights θ) h fun l => θ l * p l
   -- The degree projection, leg by leg.
   have hle : exteriorSector C h p ≤ W := by
     refine le_of_map (fun l v => if (univ.filter fun e => v e).card = p l then (1 : K) else 0)
-      (fun _ v => v) fun y => ?_
-    obtain ⟨x, hx⟩ : ∃ x : Fin (d * a) → Fin h → Bool, ∀ l, y l = x l := ⟨_, fun _ => rfl⟩
-    change (exteriorSector C h p).entry (fun l => y l) =
-      (∏ l, if (univ.filter fun e => y l e).card = p l then (1 : K) else 0) *
-        W.entry (fun l => y l)
+      (fun _ v => v) fun z => ?_
+    obtain ⟨x, hx⟩ : ∃ x : Fin n → Fin h → Bool, ∀ l, z l = x l := ⟨_, fun _ => rfl⟩
+    change (exteriorSector C h p).entry (fun l => z l) =
+      (∏ l, if (univ.filter fun e => z l e).card = p l then (1 : K) else 0) *
+        W.entry (fun l => z l)
     simp only [hx, exteriorSector, W, sector, withEntry_entry, sum_binaryWeights]
     by_cases hD : ∀ l, (univ.filter fun e => x l e).card = p l
     · simp only [hD, implies_true, ↓reduceIte, Finset.prod_const_one, one_mul,
@@ -273,12 +279,9 @@ theorem exteriorValue_le_weightedPrice_of_charTwo [CharP K 2] (P : PricedSpace K
       rw [Finset.prod_eq_zero (f := fun l => if (univ.filter fun e => x l e).card = p l then
         (1 : K) else 0) (Finset.mem_univ l) (by simp [hl]), zero_mul]
   obtain ⟨x', hx'⟩ := exists_entry_ne_zero_of_le hle hx
-  have hΩ : (push siteOf (exteriorSector C h p)).entry (fun _ l => x l.val) ≠ 0 := hx
-  have hpush : P.price (u ∘ siteOf) (exteriorSector C h p) ≤ P.price (u ∘ siteOf) W := by
-    rw [← P.price_push, ← P.price_push]
-    exact P.price_le_of_le u (push_le_push siteOf hle) hΩ
-  refine le_trans ?_ (P.le_weightedPrice (u ∘ siteOf) (minorTensor C) (binaryWeights θ) hh _ hx')
+  refine le_trans ?_ (P.le_weightedPrice y (minorTensor C) (binaryWeights θ) hh _ hx')
   rw [EReal.coe_le_coe_iff]
   gcongr
+  exact P.price_le_of_le y hle hx
 
 end Cslib.Circuits

@@ -100,16 +100,16 @@ theorem run_halving (x : ℕ) :
   Scheme.run_eq_some (eval_halving x) (two_mul_nodes_le x)
 
 /-- **The polynomial-time components** of the halving scheme, in binary. -/
-theorem halving_polyTime : halving.PolyTime encNat (encPair encNat encNat) encNat where
+theorem halving_polyTime : halving.PolyTime encNat (encProd encNat encNat) encNat where
   isLeaf := ComputableInPolyTime.binary_lt' ComputableInPolyTime.id'
     (ComputableInPolyTime.const 2)
   start := ComputableInPolyTime.const (0, 0)
   next := by
     have hk : ComputableInPolyTime (fun p : ℕ × (ℕ × ℕ) => p.2.1)
-        (encPair encNat (encPair encNat encNat)) encNat :=
+        (encProd encNat (encProd encNat encNat)) encNat :=
       (ComputableInPolyTime.fst encNat encNat).comp (ComputableInPolyTime.snd _ _)
     have hhalf : ComputableInPolyTime (fun p : ℕ × (ℕ × ℕ) => p.1 / 2)
-        (encPair encNat (encPair encNat encNat)) encNat :=
+        (encProd encNat (encProd encNat encNat)) encNat :=
       (ComputableInPolyTime.binary_shiftRight' (ComputableInPolyTime.fst _ _)
         (ComputableInPolyTime.const 1)).of_enc_eq fun p => by
           rw [Nat.shiftRight_eq_div_pow, pow_one]
@@ -123,11 +123,11 @@ theorem halving_polyTime : halving.PolyTime encNat (encPair encNat encNat) encNa
       simp [halving, h, h']
   absorb := by
     have hk : ComputableInPolyTime (fun p : (ℕ × (ℕ × ℕ)) × ℕ => p.1.2.1)
-        (encPair (encPair encNat (encPair encNat encNat)) encNat) encNat :=
+        (encProd (encProd encNat (encProd encNat encNat)) encNat) encNat :=
       (ComputableInPolyTime.fst encNat encNat).comp
         ((ComputableInPolyTime.snd encNat _).comp (ComputableInPolyTime.fst _ _))
     have hs : ComputableInPolyTime (fun p : (ℕ × (ℕ × ℕ)) × ℕ => p.1.2.2)
-        (encPair (encPair encNat (encPair encNat encNat)) encNat) encNat :=
+        (encProd (encProd encNat (encProd encNat encNat)) encNat) encNat :=
       (ComputableInPolyTime.snd encNat encNat).comp
         ((ComputableInPolyTime.snd encNat _).comp (ComputableInPolyTime.fst _ _))
     exact (ComputableInPolyTime.binary_add.comp (hk.prod (ComputableInPolyTime.const 1))).prod
@@ -235,7 +235,7 @@ theorem halvingCertificate_le : ∃ K : ℕ, ∀ x : ℕ,
     have h1 := length_encNat_mono (show y ≤ x + 1 by omega)
     have h3 := length_encNat_mono (show a.2 ≤ x + 1 by omega)
     have h4 := (length_encNat_mono hk).trans h2
-    simp only [length_encPair]
+    simp only [length_encProd]
     omega
   · have := length_encNat_mono (show v ≤ x + 1 by simp only [bounded] at hv; omega)
     omega

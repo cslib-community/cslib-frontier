@@ -19,11 +19,11 @@ private def requireBit : PCPVerifier (Bool × ℕ) where
   queries := fun p => [p.1.2, p.1.2]
   verdict := fun p => p.1.1.1 && p.2.getD 0 false && p.2.getD 1 false
 
-private theorem requireBit_polyTime : requireBit.PolyTime (encPair encBool encNat) := by
+private theorem requireBit_polyTime : requireBit.PolyTime (encProd encBool encNat) := by
   constructor <;> unfold requireBit <;> fun_prop
 
 private theorem requireBit_coins (a : Bool × ℕ) :
-    requireBit.coins a ≤ 1 * (Nat.log 2 (encPair encBool encNat a).length + 1) := by
+    requireBit.coins a ≤ 1 * (Nat.log 2 (encProd encBool encNat a).length + 1) := by
   simp only [requireBit, one_mul]
   lia
 
@@ -53,13 +53,13 @@ example :
   decide
 
 example : ComputableInPolyTime requireBit.tableVerifier
-    (encPair (encPair encBool encNat) encBits) encBool :=
+    (encProd (encProd encBool encNat) encBits) encBool :=
   PCPVerifier.isPolyTime_tableVerifier requireBit_polyTime requireBit_coins
 
 example : ComputableInPolyTime (fun p : (Bool × ℕ) × List Bool =>
       let input := p.1
       requireBit.tableVerifier (input, p.2))
-    (encPair (encPair encBool encNat) encBits) encBool := by
+    (encProd (encProd encBool encNat) encBits) encBool := by
   have h := PCPVerifier.isPolyTime_tableVerifier requireBit_polyTime requireBit_coins
   polytime
 
@@ -68,7 +68,7 @@ example : ∃ proof, ∀ word, word.length = 1 → requireBit.accepts (true, 2 ^
   PCPVerifier.tableVerifier_sound (V := requireBit) _ [true] (by decide)
 
 private theorem requireBit_isPCPVerifier :
-    IsPCPVerifier (encPair encBool encNat) (fun n => Nat.log 2 n + 1) (fun _ => 2)
+    IsPCPVerifier (encProd encBool encNat) (fun n => Nat.log 2 n + 1) (fun _ => 2)
       requireBit {a | a.1 = true} where
   coins_le := by simpa only [one_mul] using requireBit_coins
   length_queries_le a word _ := by simp [requireBit]
@@ -85,7 +85,7 @@ private theorem requireBit_isPCPVerifier :
     decide
 
 -- Both accepted and rejected instances occur, so the verifier hypotheses are nonvacuous.
-example : {a : Bool × ℕ | a.1 = true} ∈ NP (encPair encBool encNat) := by
+example : {a : Bool × ℕ | a.1 = true} ∈ NP (encProd encBool encNat) := by
   apply PCP_log_subset_NP (fun _ => 1)
   refine ⟨requireBit, 1, 2, requireBit_polyTime, ?_⟩
   simpa only [one_mul, mul_one] using requireBit_isPCPVerifier
@@ -110,7 +110,7 @@ example : noQueries.queryTable () = [] := by decide
 example : noQueries.tableVerifier ((), []) = true := by decide
 
 example (enc : Unit ↪ List Bool) : ComputableInPolyTime noQueries.tableVerifier
-    (encPair enc encBits) encBool := by
+    (encProd enc encBits) encBool := by
   apply PCPVerifier.isPolyTime_tableVerifier (c := 0)
   · constructor <;> unfold noQueries <;> fun_prop
   · simp [noQueries]
@@ -143,7 +143,7 @@ example : True := by
 example {α : Type} (enc : α ↪ List Bool) (V : PCPVerifier α) (c : ℕ)
     (_hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) : True := by
   fail_if_success
-    have : ComputableInPolyTime V.tableVerifier (encPair enc encBits) encBool := by fun_prop
+    have : ComputableInPolyTime V.tableVerifier (encProd enc encBits) encBool := by fun_prop
   trivial
 
 end CslibFrontierTests.PCPNP

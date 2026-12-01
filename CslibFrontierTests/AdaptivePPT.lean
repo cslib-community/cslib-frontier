@@ -31,7 +31,7 @@ example : BitString.listRows 0 4 [true] = [] := by rfl
 -- Both dimensions are runtime values; short inputs are padded and all output cells are charged.
 example : ComputableInPolyTime
     (fun p : (ℕ × ℕ) × List Bool => BitString.listRows p.1.1 p.1.2 p.2)
-    (encPair (encPair encUnary encUnary) encBits) (encList encBits) := by fun_prop
+    (encProd (encProd encUnary encUnary) encBits) (encList encBits) := by fun_prop
 
 -- Two independent one-bit rows disagree in this specified order with probability `1 / 4`.
 example : ((BitString.uniformList 2).map (BitString.listRows 2 1))
@@ -112,7 +112,7 @@ example (step : ℕ → List Bool → ProbComp (List Bool))
 -- certifies both its machine time and that every possible output is reachable from its input.
 example (neighbor : List Bool → Bool → List Bool)
     (hefficient : ComputableInPolyTime (fun p : List Bool × Bool => neighbor p.1 p.2)
-      (encPair encBits encBool) encBits)
+      (encProd encBits encBool) encBits)
     (hsize : ∀ state bit, (neighbor state bit).length ≤ state.length) :
     let step (state : List Bool) : ProbComp (List Bool) := do
       let bit ← ProbComp.uniform Bool
@@ -149,11 +149,11 @@ private noncomputable def cappedStep (limit state : ℕ) : ProbComp ℕ := do
 example : ComputableInPolyTime
     (fun p : (ℕ × ℕ) × Bool =>
       if p.2 && decide (p.1.2 < p.1.1) then p.1.2 + 1 else p.1.2)
-    (encPair (encPair encUnary encUnary) encBool) encUnary := by fun_prop
+    (encProd (encProd encUnary encUnary) encBool) encUnary := by fun_prop
 
 example : ComputableInPolyTime
     (fun p : ℕ × ℕ => if p.1 ≤ p.2 ∧ p.2 < p.1 + 3 then p.1 + 1 else p.2)
-    (encPair encUnary encUnary) encUnary := by polytime
+    (encProd encUnary encUnary) encUnary := by polytime
 
 -- Captured input affects every transition, while the invariant bounds only the changing state.
 example : IsPPTOn encUnary encUnary
@@ -161,7 +161,7 @@ example : IsPPTOn encUnary encUnary
     ∀ limit final,
       final ∈ (ProbComp.eval (OracleComp.iterate (limit * limit) (cappedStep limit) 0)).support →
       final ≤ limit := by
-  have hstep : IsPPTOn (encPair encUnary encUnary) encUnary
+  have hstep : IsPPTOn (encProd encUnary encUnary) encUnary
       (fun p => cappedStep p.1 p.2) := by
     unfold cappedStep
     ppt
@@ -202,7 +202,7 @@ private noncomputable def sampledRows (p : List Bool × ℕ) : ProbComp (List (L
 -- Every sampled row copies the captured word. The invariant describes the rows; the bound
 -- charges each sampled bit, copied word, and list frame, including on low-probability paths.
 private theorem sampledRows_spec :
-    IsPPTOn (encPair encBits encUnary) (encList encBits) sampledRows ∧
+    IsPPTOn (encProd encBits encUnary) (encList encBits) sampledRows ∧
       ∀ p rows, rows ∈ (ProbComp.eval (sampledRows p)).support →
         rows.length = p.2 ∧ ∀ row ∈ rows, row.length = p.1.length + 1 := by
   unfold sampledRows
@@ -226,7 +226,7 @@ private theorem sampledRows_spec :
       _ ≤ _ := by simpa only [hrows.1] using Nat.mul_le_mul_right _ hi
 
 -- The certified loop composes with an ordinary functional scan of the accumulated rows.
-example : IsPPTOn (encPair encBits encUnary) encBool (fun p => do
+example : IsPPTOn (encProd encBits encUnary) encBool (fun p => do
     let rows ← sampledRows p
     return rows.any (fun row => row.all id)) := by
   have hrows := sampledRows_spec.1

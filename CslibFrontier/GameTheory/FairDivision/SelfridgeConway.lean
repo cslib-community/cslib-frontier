@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.FairDivision.Basic
+import CslibFrontier.Foundations.Data.Fin.Third
 import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -82,26 +83,14 @@ open Cslib (FreeM)
 
 /-! ### Finite `Fin 3` selection and permutation helpers -/
 
-/-- The unique element of `Fin 3` distinct from `a` and `b` when `a ≠ b`. -/
-private def thirdFin3 (a b : Fin 3) : Fin 3 :=
-  if a ≠ 0 ∧ b ≠ 0 then 0
-  else if a ≠ 1 ∧ b ≠ 1 then 1
-  else 2
-
-private theorem thirdFin3_ne_left {a b : Fin 3} (hab : a ≠ b) : thirdFin3 a b ≠ a := by
-  fin_cases a <;> fin_cases b <;> simp_all [thirdFin3]
-
-private theorem thirdFin3_ne_right {a b : Fin 3} (hab : a ≠ b) : thirdFin3 a b ≠ b := by
-  fin_cases a <;> fin_cases b <;> simp_all [thirdFin3]
-
 private theorem perm_three_of_ne {α : Type} {a b : Fin 3} (hab : a ≠ b) (f : Fin 3 → α) :
-    [f (thirdFin3 a b), f b, f a].Perm [f 0, f 1, f 2] := by
-  have hidx : [thirdFin3 a b, b, a].Perm [0, 1, 2] := by
+    [f (Fin.third a b), f b, f a].Perm [f 0, f 1, f 2] := by
+  have hidx : [Fin.third a b, b, a].Perm [0, 1, 2] := by
     fin_cases a <;> fin_cases b <;> first | exact absurd rfl hab | decide
   simpa only [List.map_cons, List.map_nil] using hidx.map f
 
 private theorem sum_three_of_ne {a b : Fin 3} (hab : a ≠ b) (g : Fin 3 → ℝ) :
-    g (thirdFin3 a b) + g b + g a = g 0 + g 1 + g 2 := by
+    g (Fin.third a b) + g b + g a = g 0 + g 1 + g 2 := by
   simpa only [List.sum_cons, List.sum_nil, add_zero, add_assoc] using
     (perm_three_of_ne hab g).sum_eq
 
@@ -208,7 +197,7 @@ private noncomputable def scBuildUntrimmed (c1 c2 : ℝ) (u1 u2 : Fin 3 → ℝ)
   let X := scInitialPieces c1 c2
   let q2 := topChoice u2
   let q1 := bestOther u1 q2
-  let q0 := thirdFin3 q2 q1
+  let q0 := Fin.third q2 q1
   { cuts := [c1, c2]
     pieces := fun
       | 0 => [X q0]
@@ -221,10 +210,10 @@ private noncomputable def scBuildTrimmed (c1 c2 : ℝ) (p0 p1 : Fin 3) (t : ℝ)
   let Y := scTrimmedPieces c1 c2 p0 t
   let T_sub := scTrimSubPieces t u_cut1 u_cut2 r
   let q1 : Fin 3 := if q2 = p0 then p1 else p0
-  let q0 := thirdFin3 q2 q1
+  let q0 := Fin.third q2 q1
   let s_pa := topChoice w_pa
   let s_0 := bestOther w_0 s_pa
-  let s_pd := thirdFin3 s_pa s_0
+  let s_pd := Fin.third s_pa s_0
   let s1 : Fin 3 := if q2 = p0 then s_pd else s_pa
   let s2 : Fin 3 := if q2 = p0 then s_pa else s_pd
   let cuts5 : List ℝ :=
@@ -387,11 +376,11 @@ private theorem isValidPartition_scBuildTrimmed {c1 c2 : ℝ}
   set T_sub := scTrimSubPieces t u_cut1 u_cut2 r
   set q1 : Fin 3 := if q2 = p0 then p1 else p0
   have hq21 : q2 ≠ q1 := by by_cases hq : q2 = p0 <;> simp [q1, hq, hp01]
-  set q0 := thirdFin3 q2 q1
+  set q0 := Fin.third q2 q1
   set s_pa := topChoice w_pa
   set s_0 := bestOther w_0 s_pa
   have hspa0 : s_pa ≠ s_0 := (bestOther_ne w_0 s_pa).symm
-  set s_pd := thirdFin3 s_pa s_0
+  set s_pd := Fin.third s_pa s_0
   set s1 : Fin 3 := if q2 = p0 then s_pd else s_pa
   set s2 : Fin 3 := if q2 = p0 then s_pa else s_pd
   have hT_perm : [T_sub s_0, T_sub s1, T_sub s2].Perm [T_sub 0, T_sub 1, T_sub 2] := by
@@ -491,7 +480,7 @@ theorem isEnvyFree_selfridgeConwayQ {v : Fin 3 → CakeValuation}
     set u2 := (evalThree 2 X).eval oracle
     set q2 := topChoice u2
     set q1 := bestOther u1 q2
-    set q0 := thirdFin3 q2 q1
+    set q0 := Fin.third q2 q1
     have hu1_tie_eq : u1 p0 = u1 p1 := le_antisymm htie hu1_p1_le_p0
     have hq1_val : u1 q1 = u1 p0 := by
       by_cases hq : σ1 0 ≠ q2 <;> simp [q1, bestOther, σ1, p0, p1, hq, hu1_tie_eq]
@@ -537,12 +526,12 @@ theorem isEnvyFree_selfridgeConwayQ {v : Fin 3 → CakeValuation}
     have hq21 : q2 ≠ q1 := by by_cases hq : q2 = p0 <;> simp [q1, hq, hp0_ne_p1]
     have hv1_Y_q1 : (v 1).pieceVal (Y q1) = u1 p1 := by
       by_cases hq : q2 = p0 <;> simp only [q1, hq, ↓reduceIte, hv1_Y_p1, hv1_Y_p0]
-    set q0 := thirdFin3 q2 q1
+    set q0 := Fin.third q2 q1
     -- Player 0 always receives an untrimmed piece Y q0 = X q0 of value 1 / 3.
     have hq0_ne_p0 : q0 ≠ p0 := by
       by_cases hq : q2 = p0
-      · exact hq ▸ thirdFin3_ne_left hq21
-      · exact (ite_eq_right hq : q1 = p0) ▸ thirdFin3_ne_right hq21
+      · exact hq ▸ Fin.third_ne_left hq21
+      · exact (ite_eq_right hq : q1 = p0) ▸ Fin.third_ne_right hq21
     have hv0_Y_q0 : (v 0).pieceVal (Y q0) = 1 / 3 := by
       simpa only [Y, scTrimmedPieces, hq0_ne_p0, ↓reduceIte] using hv0_X q0
     -- Phase 2: pd divides [t, r] into three equal pieces of value w_pd / 3.
@@ -568,12 +557,12 @@ theorem isEnvyFree_selfridgeConwayQ {v : Fin 3 → CakeValuation}
     set s_pa := topChoice w_pa
     set s_0 := bestOther w_0 s_pa
     have hspa0 : s_pa ≠ s_0 := (bestOther_ne w_0 s_pa).symm
-    set s_pd := thirdFin3 s_pa s_0
+    set s_pd := Fin.third s_pa s_0
     have hv_pa_T_le (m : Fin 3) : (v pa).pieceVal (T_sub m) ≤ (v pa).pieceVal (T_sub s_pa) := by
       simpa only [w_pa, s_pa, eval_evalThree ho pa T_sub] using le_topChoice w_pa m
     have hv0_T_pd_le_0 : (v 0).pieceVal (T_sub s_pd) ≤ (v 0).pieceVal (T_sub s_0) := by
       simpa only [w_0, eval_evalThree ho 0 T_sub, s_0, s_pd] using
-        le_bestOther_of_ne w_0 (thirdFin3_ne_left hspa0)
+        le_bestOther_of_ne w_0 (Fin.third_ne_left hspa0)
     -- Irrevocable advantage of Player 0 over pa: Y p0 and T_sub 0, 1, 2 partition X p0.
     have hv0_irrevocable :
         (v 0).pieceVal (Y p0) + (v 0).pieceVal (T_sub s_pa) ≤ 1 / 3 := by

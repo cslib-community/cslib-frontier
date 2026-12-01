@@ -28,15 +28,17 @@ are split by their sources (`Cslib.Circuits.PricedDictionarySources`):
 * **the upper price** in the priced space, by the weighted price rules (W2) and (W3) and the
   diagonal rate bound [OpenAI2026HamiltonianPermanent, Lemmas 2.2 and 11.1].
 
-The parity correction [Anonymous, Lemma 15][Anonymous2026MonotoneCNF] is no longer a hypothesis:
-it is `Cslib.Circuits.exteriorValue_le_weightedPrice_add`, and it turns the exterior value into
-the lower price at the cost `d log 2`
+The inequality of the parity correction [Anonymous, Lemma 15][Anonymous2026MonotoneCNF] is no
+longer a hypothesis: in a priced space it is `Cslib.Circuits.exteriorValue_le_weightedPrice_add`,
+and it turns the exterior value into the lower price at the cost `d log 2`
 (`Cslib.Circuits.PricedDictionarySources.toDictionarySources`). So the no-ports dictionary bound
 follows from these sources (`Cslib.Circuits.noPortsDictionaryBound_of_pricedDictionarySources`).
 
 The three sources remain hypotheses: they are steps of the manuscript's proof in every
-characteristic, and their proofs remain open under #8623. So this file proves a conditional step of
-Section 9, not the no-ports case of Theorem 1.
+characteristic, and their proofs remain open under #8623. They are stated in a priced space
+(`Cslib.PartyTensor.PricedSpace`); the manuscript states them for its priced cones, which are not
+yet shown to be priced spaces. So this file proves a conditional step of Section 9, not the
+no-ports case of Theorem 1.
 
 The weighted price is finite: it is above `⊥` at a Vandermonde minor table, which has a nonzero
 entry, and below a real number by the upper price at the displacement `0`.
@@ -139,8 +141,9 @@ private theorem exists_minorTable_ne_zero {K : Type} [Field K] {n : ℕ} (v : Fi
   · exact one_ne_zero
 
 /-- **The abstract sources.** The weighted price of the minor tables in the priced space prices
-every dictionary: the exterior near-star estimate and the parity correction (Lemma 15) give the
-lower price with the deficit constant `nearStar + log 2`. -/
+every dictionary: the exterior near-star estimate and the inequality of the parity correction
+(Lemma 15) in the priced space give the lower price with the deficit constant `nearStar + log 2`.
+-/
 noncomputable def PricedDictionarySources.toDictionarySources {K : Type} [Field K]
     (S : PricedDictionarySources K) : DictionarySources K where
   infinite := S.infinite

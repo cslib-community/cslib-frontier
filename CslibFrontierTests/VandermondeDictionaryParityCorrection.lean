@@ -13,14 +13,15 @@ namespace CslibFrontierTests.VandermondeDictionaryParityCorrection
 
 open Cslib Cslib.PartyTensor
 
-/-- The support point, where every nonzero tensor has price zero, is a priced space: its wires have
-exponent `0`. -/
+/-- The support point with scale `1` at every placement, where every nonzero tensor has price zero,
+is a priced space: grouping does not change whether a tensor is zero, and its wires have exponent
+`0`. -/
 noncomputable def supportPricedSpace (K : Type) [Field K] (X : Type) [PseudoMetricSpace X] :
     PricedSpace K X where
   point {I} _ _ _ := SpectralPoint.support K I
-  scale := 1
-  scale_pos := one_pos
-  point_push {I J} _ _ _ _ z π t := by
+  scale _ := 1
+  scale_pos _ := one_pos
+  price_push' {I J} _ _ _ _ z π t := by
     have : (∃ x, (push π t).entry x ≠ 0) ↔ ∃ y, t.entry y ≠ 0 :=
       ⟨fun ⟨x, hx⟩ => ⟨_, hx⟩, fun ⟨y, hy⟩ => ⟨fun _ j => y j.val, hy⟩⟩
     simp only [SpectralPoint.support_apply]

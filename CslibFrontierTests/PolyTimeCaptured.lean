@@ -94,8 +94,8 @@ example (f : α → List β) (d : α → β)
   fun_prop (config := { maxTransitionDepth := 0 })
 
 example (f : α → List (List Bool × ℕ)) (d : α → List Bool × ℕ)
-    (hf : ComputableInPolyTime f enc (encList (encPair encBits encNat)))
-    (hd : ComputableInPolyTime d enc (encPair encBits encNat)) :
+    (hf : ComputableInPolyTime f enc (encList (encProd encBits encNat)))
+    (hd : ComputableInPolyTime d enc (encProd encBits encNat)) :
     ComputableInPolyTime (fun a => ((f a).headD (d a)).1) enc encBits := by
   polytime
 
@@ -105,7 +105,7 @@ example (f : α → List (List Bool))
   polytime
 
 example (f : α → List (List Bool × ℕ))
-    (hf : ComputableInPolyTime f enc (encList (encPair encBits encNat))) :
+    (hf : ComputableInPolyTime f enc (encList (encProd encBits encNat))) :
     ComputableInPolyTime (fun a => (f a).head?.isSome) enc encBool := by
   fun_prop (config := { maxTransitionDepth := 0 })
 
@@ -134,7 +134,7 @@ example (f : α → List ℕ) (x : α → ℕ)
   polytime
 
 example (f : α → List (ℕ × List Bool))
-    (hf : ComputableInPolyTime f enc (encList (encPair encNat encBits))) :
+    (hf : ComputableInPolyTime f enc (encList (encProd encNat encBits))) :
     ComputableInPolyTime (fun a => (f a).count (0, [])) enc encUnary := by
   polytime
 

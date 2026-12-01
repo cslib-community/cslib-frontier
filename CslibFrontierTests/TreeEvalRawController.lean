@@ -47,17 +47,17 @@ example : need 5 1 1 ([0, 0], [], some (1, 0)) = none := rfl
 /-- `encBankParams`, `encBankArgs`, and `encVectorBankArgs` preserve the former tuple words. -/
 example (p r t c : ℕ) :
     encBankParams ⟨p, r, t, c⟩ =
-      encPair encNat (encPair encNat (encPair encNat encNat)) (p, r, t, c) := rfl
+      encProd encNat (encProd encNat (encProd encNat encNat)) (p, r, t, c) := rfl
 
 example (p r t a : ℕ) (b : List ℕ) :
     encBankArgs ⟨⟨p, r, t, a⟩, b⟩ =
-      encPair (encPair encNat (encPair encNat (encPair encNat encNat))) (encList encNat)
+      encProd (encProd encNat (encProd encNat (encProd encNat encNat))) (encList encNat)
         ((p, r, t, a), b) := rfl
 
 example (p r t c : ℕ) (vals b : List ℕ) :
     encVectorBankArgs ⟨⟨p, r, t, c⟩, vals, b⟩ =
-      encPair (encPair encNat (encPair encNat (encPair encNat encNat)))
-        (encPair (encList encNat) (encList encNat)) ((p, r, t, c), vals, b) := rfl
+      encProd (encProd encNat (encProd encNat (encProd encNat encNat)))
+        (encProd (encList encNat) (encList encNat)) ((p, r, t, c), vals, b) := rfl
 
 example : checkedScaleBank ⟨⟨5, 2, 1, 2⟩, bank⟩ = [5, 6, 9, 6, 9, 5, 6, 7] := rfl
 example : checkedScaleBank ⟨⟨5, 2, 0, 2⟩, [0, 0]⟩ = [0, 0] := rfl
@@ -71,7 +71,7 @@ def bitReader : QueryMachine (Bool × Bool) where
   halted := Prod.fst
   finish _ := [true, true]
 
-abbrev encReader : Bool × Bool ↪ List Bool := encPair encBool encBool
+abbrev encReader : Bool × Bool ↪ List Bool := encProd encBool encBool
 
 def start (_ : Query.RequestArgs Unit) : Bool × Bool := (false, false)
 def answer (q : Bool × Bool) : Reply := (1, [if q.2 then 1 else 0])
@@ -89,9 +89,9 @@ example : evaluator.runFrom [true] (.inl root) 5 =
 example : (Query.machine root bitReader start answer).output [true] 3 = [] := rfl
 
 example : ComputableInSpace evaluator.next
-    (encPair (Query.encMachineState encUnit encReader) (encOption encBool))
+    (encProd (Query.encMachineState encUnit encReader) (encOption encBool))
     (Query.encMachineState encUnit encReader)
-    (fun q => (encPair (Query.encMachineState encUnit encReader) (encOption encBool) q).length) :=
+    (fun q => (encProd (Query.encMachineState encUnit encReader) (encOption encBool) q).length) :=
   Query.machine_next_inSpace encUnit encReader template bitReader start answer
     (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
     (ComputableInSpace.budget_const _) (ComputableInSpace.of_finite _)

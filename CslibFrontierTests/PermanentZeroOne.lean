@@ -41,7 +41,7 @@ example (A : List (List ℕ)) :
 example : ComputableInPolyTime intTableToZeroOne encIntTable encBoolTable :=
   computableInPolyTime_intTableToZeroOne
 
-example : ComputableInPolyTime recoverPermanent (encPair encIntTable encNat) encIntBin :=
+example : ComputableInPolyTime recoverPermanent (encProd encIntTable encNat) encIntBin :=
   computableInPolyTime_recoverPermanent
 
 /-- Proposition 6.22 as a metric reduction, composed with a metric reduction into the integer

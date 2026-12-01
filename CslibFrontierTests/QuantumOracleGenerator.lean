@@ -308,7 +308,7 @@ private theorem enc_emptyDescription (input : OracleInputSize) :
   rcases input with ⟨n, ℓ⟩
   simp only [emptyDescription, encOracleCircuitDescription_apply,
     encOracleCircuitDescriptionFields, encOracleInputSize_apply, encOracleInputSizeFields,
-    encPair_apply, encUnary_apply, encList_nil, delimit_eq, flatMap_replicate_true,
+    encProd_apply, encUnary_apply, encList_nil, delimit_eq, flatMap_replicate_true,
     List.append_nil, List.length_append, List.length_replicate]
   simp only [List.length_singleton, Nat.mul_zero, List.replicate_zero, List.nil_append,
     List.append_assoc, List.reduceReplicate, List.singleton_append]
@@ -323,7 +323,7 @@ def emptyGeneratorCertificate : emptyFamily.GeneratorCertificate where
   computes input := by
     have hinput : 0 < (encOracleInputSize input).length := by
       rcases input with ⟨n, ℓ⟩
-      simp only [encOracleInputSize_apply, encOracleInputSizeFields, length_encPair,
+      simp only [encOracleInputSize_apply, encOracleInputSizeFields, length_encProd,
         encUnary_apply, List.length_replicate]
       omega
     rw [simulate_emptyGeneratorCode, runFrom_full _ hinput]
@@ -413,7 +413,7 @@ example :
 example : GeneratorResources.IsPolynomial
     (fun n => emptyGeneratorCertificate.resources ⟨n, n + 1⟩) := by
   apply emptyGeneratorCertificate.resources_isPolynomial
-  simp only [encOracleInputSize_apply, encOracleInputSizeFields, length_encPair,
+  simp only [encOracleInputSize_apply, encOracleInputSizeFields, length_encProd,
     encUnary_apply, List.length_replicate]
   fun_prop
 
@@ -422,7 +422,7 @@ example : PolynomiallyBounded
     (fun n => (emptyGeneratorCertificate.resources ⟨n, n + 1⟩).total) := by
   apply GeneratorResources.IsPolynomial.total
   apply emptyGeneratorCertificate.resources_isPolynomial
-  simp only [encOracleInputSize_apply, encOracleInputSizeFields, length_encPair,
+  simp only [encOracleInputSize_apply, encOracleInputSizeFields, length_encProd,
     encUnary_apply, List.length_replicate]
   fun_prop
 

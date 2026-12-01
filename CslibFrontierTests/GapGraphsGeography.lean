@@ -138,7 +138,7 @@ example :
 
 -- `encPrenexCNF` preserves the exact encoded words of the former pair encoding.
 example (ps : List (ℕ × ℕ)) (ψ : CNF ℕ) :
-    encPrenexCNF ⟨ps, ψ⟩ = encPair (encList (encPair encNat encNat)) encCNF (ps, ψ) :=
+    encPrenexCNF ⟨ps, ψ⟩ = encProd (encList (encProd encNat encNat)) encCNF (ps, ψ) :=
   rfl
 
 -- `encPrenexCNF` exposes scoped `fun_prop` rules for projections and constructor.
@@ -184,7 +184,7 @@ example : ComputableInPolyTime (fun x : GeneralizedGeographyInstance => x.start)
 
 example : ComputableInPolyTime
     (fun p : Graph × ℕ => (⟨p.1, p.2⟩ : GeneralizedGeographyInstance))
-    (encPair encGraph encNat) encGeneralizedGeography := by
+    (encProd encGraph encNat) encGeneralizedGeography := by
   fun_prop
 
 example : (default : GeneralizedGeographyInstance) = ⟨default, default⟩ := rfl

@@ -37,7 +37,7 @@ open Mathlib.Tactic.Matrix
 
 -- `encLinearInequality` preserves the exact encoded words of the former pair encoding.
 example (a : List ℤ) (t : ℤ) :
-    encLinearInequality ⟨a, t⟩ = encPair (encList encIntBin) encIntBin (a, t) :=
+    encLinearInequality ⟨a, t⟩ = encProd (encList encIntBin) encIntBin (a, t) :=
   rfl
 
 -- Generated `enc_structure` certificates compose across an ordinary `module` import.
@@ -53,7 +53,7 @@ private abbrev half : List LinearInequality := [⟨[2], 1⟩, ⟨[-2], -1⟩]
 
 -- `encSystem` on a concrete system produces the exact encoded word of the former list-of-pairs.
 example :
-    encSystem half = encList (encPair (encList encIntBin) encIntBin) [([2], 1), ([-2], -1)] :=
+    encSystem half = encList (encProd (encList encIntBin) encIntBin) [([2], 1), ([-2], -1)] :=
   rfl
 
 /-- The scaled witness `w / d = 1 / 2` is accepted. -/

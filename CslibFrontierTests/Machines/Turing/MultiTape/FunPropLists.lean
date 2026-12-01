@@ -29,13 +29,13 @@ example : ComputableInO (fun l : List ℕ => if l.isEmpty then [] else l.headD 0
     | nil => simp
     | cons a l =>
       simp only [encList_cons, List.length_append, length_delimit, List.isEmpty_cons,
-        List.headD_cons, List.tail_cons, Bool.false_eq_true, ↓reduceIte, length_encPair]
+        List.headD_cons, List.tail_cons, Bool.false_eq_true, ↓reduceIte, length_encProd]
       omega
 
 /-- Connectives and a test against a constant of a finite type, within the bounds of the pair. -/
 example : ComputableInO (fun p : Bool × Bool => !(p.1 && decide (p.2 = true)) || p.2)
-    (encPair encBool encBool) encBool (fun p => (encPair encBool encBool p).length)
-    fun p => (encPair encBool encBool p).length :=
+    (encProd encBool encBool) encBool (fun p => (encProd encBool encBool p).length)
+    fun p => (encProd encBool encBool p).length :=
   .mono (by fun_prop) 8 (fun _ => by omega) fun _ => by omega
 
 /-- `iteDecide` with `natIsZero'`: the test on `n = 0` costs no more than reading `n`. -/
@@ -53,12 +53,12 @@ example : ComputableInO (fun o : Option Bool => o.isNone || o.getD true)
 /-- `optionToList'` and `listAppend'` compose without `Inhabited` on the payload type and preserve
 the producer bounds up to a constant factor. -/
 example : ComputableInO (fun p : List Empty × Option Empty => p.1 ++ p.2.toList)
-    (encPair (encList ⟨Empty.elim, fun e => nomatch e⟩)
+    (encProd (encList ⟨Empty.elim, fun e => nomatch e⟩)
       (encOption ⟨Empty.elim, fun e => nomatch e⟩))
     (encList ⟨Empty.elim, fun e => nomatch e⟩)
-    (fun p => (encPair (encList ⟨Empty.elim, fun e => nomatch e⟩)
+    (fun p => (encProd (encList ⟨Empty.elim, fun e => nomatch e⟩)
       (encOption ⟨Empty.elim, fun e => nomatch e⟩) p).length)
-    fun p => (encPair (encList ⟨Empty.elim, fun e => nomatch e⟩)
+    fun p => (encProd (encList ⟨Empty.elim, fun e => nomatch e⟩)
       (encOption ⟨Empty.elim, fun e => nomatch e⟩) p).length :=
   .mono (by fun_prop) 2 (fun _ => by omega) fun _ => by omega
 
@@ -67,9 +67,9 @@ bit-string and unary-length pipelines within linear bounds. -/
 example : ComputableInO
     (fun p : List Bool × List Bool =>
       (delimit (undelimit p.1) ++ dropDelimited p.2, (undelimit p.1).length))
-    (encPair encBits encBits) (encPair encBits encUnary)
-    (fun p => (encPair encBits encBits p).length)
-    fun p => (encPair encBits encBits p).length :=
+    (encProd encBits encBits) (encProd encBits encUnary)
+    (fun p => (encProd encBits encBits p).length)
+    fun p => (encProd encBits encBits p).length :=
   .mono (by fun_prop) 3 (fun _ => by omega) fun _ => by omega
 
 /-- Boundary check: `bitsLengthUnary'` produces `encUnary`, not `encNat`, and `bitsAppend'`
@@ -80,9 +80,9 @@ example : True := by
       encBits encNat (fun w => w.length) fun w => w.length)
   fail_if_success
     exact (by fun_prop : ComputableInO (fun p : List Bool × List Bool => (p.1 ++ p.2).length)
-      (encPair encBits encBits) encNat
-      (fun p => (encPair encBits encBits p).length)
-      fun p => (encPair encBits encBits p).length)
+      (encProd encBits encBits) encNat
+      (fun p => (encProd encBits encBits p).length)
+      fun p => (encProd encBits encBits p).length)
   trivial
 
 end CslibFrontierTests.FunPropLists
