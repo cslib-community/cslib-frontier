@@ -24,13 +24,36 @@ import Mathlib.Tactic.Positivity
 /-!
 # Cauchy Remainder Theorem for Lagrange Interpolation
 
-This module proves the iterated Rolle theorem for `C^n` functions on `ℝ`, derives the classical
-Cauchy remainder formula for Lagrange polynomial interpolation at `d + 1` distinct real nodes, and
-deduces an explicit uniform approximation bound on `[0, 1]` for real-valued finite exponential sums.
+This module formalizes classical real-analysis results directly from Mathlib's Rolle's theorem
+(`exists_deriv_eq_zero`) and Lagrange interpolation (`Lagrange.interpolate`), together with a
+self-contained exponential-sum approximation corollary:
+
+1. **Iterated Rolle's theorem** (`Cslib.Analysis.exists_iteratedDeriv_eq_zero_of_zeros`): by
+   induction on the derivative order, if `g : ℝ → ℝ` is `C^(n + 1)` and vanishes at `n + 2`
+   strictly increasing points `t 0 < t 1 < ⋯ < t (Fin.last (n + 1))`, then
+   `iteratedDeriv (n + 1) g` vanishes at some strictly interior point
+   `ξ ∈ (t 0, t (Fin.last (n + 1)))`.
+2. **Cauchy remainder formula for Lagrange interpolation**
+   (`Cslib.Analysis.exists_sub_interpolate_eq_iteratedDeriv`): for `f : ℝ → ℝ` of class
+   `C^(d + 1)`, strictly increasing nodes `nodes : Fin (d + 1) → ℝ`, and any `x : ℝ`, applying
+   iterated Rolle's theorem to `t ↦ f t - p.eval t - c * w.eval t` (with Lagrange interpolant `p`,
+   monic nodal polynomial `w = Lagrange.nodal Finset.univ nodes`, and
+   `c = (f x - p.eval x) / w.eval x` when `x` is not a node) yields
+   `ξ ∈ [min x (nodes 0), max x (nodes (Fin.last d))]` such that
+   `f x - p.eval x = (iteratedDeriv (d + 1) f ξ / (d + 1)!) * ∏ i, (x - nodes i)`. Analytic
+   iterated derivatives of real polynomials are evaluated via a single bridge to
+   `Polynomial.derivative^[n]`, using Mathlib's `Polynomial.iterate_derivative_eq_zero` and
+   `Polynomial.coeff_iterate_derivative`.
+3. **Exponential-sum uniform interpolation bound on `[0, 1]`**
+   (`Cslib.Analysis.abs_sub_interpolate_expSum_le`): a direct self-contained corollary of the
+   Cauchy remainder formula for real-valued finite exponential sums
+   `f(θ) = (∑ r ∈ S, c r * Complex.exp (Complex.I * (ω r * θ))).re`, interpolating at `d` equally
+   spaced nodes `i / d ∈ [0, 1)` together with an anchor node `m ≥ 1` (for any `d : ℕ`).
 
 ## Main results
 
-* `Cslib.Analysis.exists_iteratedDeriv_eq_zero_of_zeros`: iterated Rolle theorem.
+* `Cslib.Analysis.exists_iteratedDeriv_eq_zero_of_zeros`: iterated Rolle's theorem with an
+  interior zero in `(t 0, t (Fin.last (n + 1)))`.
 * `Cslib.Analysis.exists_sub_interpolate_eq_iteratedDeriv`: Cauchy remainder formula for
   Lagrange interpolation.
 * `Cslib.Analysis.abs_sub_interpolate_expSum_le`: uniform approximation bound on `[0, 1]`
@@ -44,122 +67,66 @@ namespace Cslib.Analysis
 open Polynomial Finset
 open scoped Polynomial
 
-/-- **Iterated Rolle's theorem**: if `g : ℝ → ℝ` is `C^n` and vanishes at `n + 1` strictly
-increasing points `t 0 < t 1 < ... < t n`, then `iteratedDeriv n g` has a zero in
-`[t 0, t n]` (and in `(t 0, t n)` when `n ≥ 1`). -/
+/-- **Iterated Rolle's theorem**: if `g : ℝ → ℝ` is `C^(n + 1)` and vanishes at `n + 2` strictly
+increasing points `t 0 < t 1 < ⋯ < t (Fin.last (n + 1))`, then `iteratedDeriv (n + 1) g` has a
+zero in the open interval `(t 0, t (Fin.last (n + 1)))`. -/
 theorem exists_iteratedDeriv_eq_zero_of_zeros :
-    ∀ {n : ℕ} {g : ℝ → ℝ} {t : Fin (n + 1) → ℝ},
-      ContDiff ℝ n g →
+    ∀ {n : ℕ} {g : ℝ → ℝ} {t : Fin (n + 2) → ℝ},
+      ContDiff ℝ (n + 1) g →
       StrictMono t →
       (∀ i, g (t i) = 0) →
-      ∃ ξ ∈ Set.Icc (t 0) (t ⟨n, by omega⟩), iteratedDeriv n g ξ = 0
-  | 0, g, t, _, _, hz => ⟨t 0, ⟨le_rfl, le_rfl⟩, by simpa using hz 0⟩
+      ∃ ξ ∈ Set.Ioo (t 0) (t (Fin.last (n + 1))), iteratedDeriv (n + 1) g ξ = 0
+  | 0, g, t, hg, ht, hz => by
+      have hdiff : Differentiable ℝ g := hg.differentiable one_ne_zero
+      obtain ⟨ξ, hξ, hzero⟩ := exists_deriv_eq_zero
+        (ht (by decide : (0 : Fin 2) < Fin.last 1))
+        hdiff.continuous.continuousOn ((hz 0).trans (hz (Fin.last 1)).symm)
+      exact ⟨ξ, hξ, by simpa [iteratedDeriv_one] using hzero⟩
   | n + 1, g, t, hg, ht, hz => by
       have hdiff : Differentiable ℝ g := hg.differentiable (by norm_num)
-      have hstep : ∀ i : Fin (n + 1),
-          ∃ s ∈ Set.Ioo (t i.castSucc) (t i.succ), deriv g s = 0 := by
-        intro i
-        have hlt : t i.castSucc < t i.succ := ht Fin.castSucc_lt_succ
-        exact exists_deriv_eq_zero hlt hdiff.continuous.continuousOn
+      have hstep : ∀ i : Fin (n + 2),
+          ∃ s ∈ Set.Ioo (t i.castSucc) (t i.succ), deriv g s = 0 := fun i =>
+        exists_deriv_eq_zero (ht Fin.castSucc_lt_succ) hdiff.continuous.continuousOn
           ((hz i.castSucc).trans (hz i.succ).symm)
       choose s hs hds using hstep
-      have hs_mono : StrictMono s := by
-        intro i j hij
+      have hs_mono : StrictMono s := fun i j hij => by
         have h1 : s i < t i.succ := (hs i).2
         have h2 : t i.succ ≤ t j.castSucc :=
-          ht.monotone (by
-            change (i : ℕ) + 1 ≤ (j : ℕ)
-            exact hij)
+          ht.monotone (show (i : ℕ) + 1 ≤ (j : ℕ) from hij)
         have h3 : t j.castSucc < s j := (hs j).1
         linarith
-      have hdg : ContDiff ℝ n (deriv g) := (contDiff_succ_iff_deriv.mp hg).2.2
+      have hdg : ContDiff ℝ (n + 1) (deriv g) := (contDiff_succ_iff_deriv.mp hg).2.2
       obtain ⟨ξ, hξ, hzero⟩ := exists_iteratedDeriv_eq_zero_of_zeros hdg hs_mono hds
       refine ⟨ξ, ⟨?_, ?_⟩, ?_⟩
-      · exact le_trans (le_of_lt (hs 0).1) hξ.1
-      · exact le_trans hξ.2 (le_of_lt (hs ⟨n, by omega⟩).2)
+      · exact lt_trans (by simpa only [Fin.castSucc_zero] using (hs 0).1) hξ.1
+      · exact lt_trans hξ.2 (by simpa only [Fin.succ_last] using (hs (Fin.last (n + 1))).2)
       · rwa [iteratedDeriv_succ']
 
-/-- The `(n)`-th iterated derivative of any real polynomial of degree strictly less than `n`
-vanishes everywhere. -/
-private theorem iteratedDeriv_eval_eq_zero_of_natDegree_lt :
-    ∀ {n : ℕ} {p : ℝ[X]}, p.natDegree < n → ∀ x : ℝ, iteratedDeriv n (fun t => p.eval t) x = 0
-  | 0, _, h, _ => absurd h (Nat.not_lt_zero _)
-  | n + 1, p, h, x => by
-      rw [iteratedDeriv_succ']
-      have hderiv : deriv (fun t => p.eval t) = fun t => p.derivative.eval t := by
-        ext t
-        exact (Polynomial.hasDerivAt p t).deriv
-      rw [hderiv]
-      by_cases hp0 : p.natDegree = 0
-      · have hzero : p.derivative = 0 := by
-          rw [Polynomial.eq_C_of_natDegree_eq_zero hp0, Polynomial.derivative_C]
-        simp [hzero]
-      · refine iteratedDeriv_eval_eq_zero_of_natDegree_lt ?_ x
-        have hlt : p.derivative.natDegree < p.natDegree :=
-          natDegree_derivative_lt (by
-            intro h0
-            exact hp0 h0)
-        omega
+/-- Analytic `iteratedDeriv` of `p.eval` agrees with evaluation of the formal iterated polynomial
+derivative `Polynomial.derivative^[n] p`. -/
+private theorem iteratedDeriv_eval (n : ℕ) (p : ℝ[X]) (x : ℝ) :
+    iteratedDeriv n (fun t => p.eval t) x = (Polynomial.derivative^[n] p).eval x := by
+  induction n generalizing p with
+  | zero => simp
+  | succ n ih =>
+    rw [iteratedDeriv_succ', Function.iterate_succ_apply]
+    have hderiv : deriv (fun t => p.eval t) = fun t => p.derivative.eval t :=
+      funext fun t => p.deriv
+    rw [hderiv, ih]
 
 /-- Helper: every real polynomial is `C^n` as a function `ℝ → ℝ`. -/
 private theorem contDiff_eval_poly (p : ℝ[X]) (n : WithTop ℕ∞) :
     ContDiff ℝ n (fun t : ℝ => p.eval t) := by
   simpa [Polynomial.aeval_def] using Polynomial.contDiff_aeval (𝕜 := ℝ) p n
 
-/-- The `n`-th iterated derivative of a monic real polynomial of degree `n` is constantly `n!`. -/
-private theorem iteratedDeriv_eval_monic_eq_factorial :
-    ∀ {n : ℕ} {p : ℝ[X]}, p.Monic → p.natDegree = n →
-      ∀ x : ℝ, iteratedDeriv n (fun t => p.eval t) x = (n.factorial : ℝ)
-  | 0, p, hmon, hdeg, x => by
-      have hp : p = 1 := eq_one_of_monic_natDegree_zero hmon hdeg
-      simp [hp]
-  | n + 1, p, hmon, hdeg, x => by
-      rw [iteratedDeriv_succ']
-      have hderiv : deriv (fun t => p.eval t) = fun t => p.derivative.eval t := by
-        ext t
-        exact (Polynomial.hasDerivAt p t).deriv
-      rw [hderiv]
-      have hlead : p.coeff (n + 1) = 1 := by
-        rw [← hdeg]
-        exact hmon.leadingCoeff
-      have hpd_coeff : p.derivative.coeff n = ((n + 1 : ℕ) : ℝ) := by
-        rw [coeff_derivative, hlead]
-        push_cast
-        ring
-      have hne : ((n + 1 : ℕ) : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.succ_ne_zero n)
-      have hpd_deg : p.derivative.natDegree = n := by
-        apply le_antisymm
-        · have hle := natDegree_derivative_le p
-          omega
-        · exact le_natDegree_of_ne_zero (by rw [hpd_coeff]; exact hne)
-      have hsplit : ∃ q : ℝ[X], q.Monic ∧ q.natDegree = n ∧
-          p.derivative = C ((n + 1 : ℕ) : ℝ) * q := by
-        let q : ℝ[X] := C (((n + 1 : ℕ) : ℝ)⁻¹) * p.derivative
-        have hqdeg : q.natDegree = n := by
-          rw [natDegree_C_mul (inv_ne_zero hne), hpd_deg]
-        have hqmon : q.Monic := by
-          rw [Polynomial.Monic, Polynomial.leadingCoeff, hqdeg]
-          simp only [q, coeff_C_mul, hpd_coeff]
-          exact inv_mul_cancel₀ hne
-        refine ⟨q, hqmon, hqdeg, ?_⟩
-        simp only [q, ← mul_assoc, ← map_mul, mul_inv_cancel₀ hne, map_one, one_mul]
-      obtain ⟨q, hqmon, hqdeg, hpeq⟩ := hsplit
-      have hfun : (fun t => p.derivative.eval t) = fun t => ((n + 1 : ℕ) : ℝ) * q.eval t := by
-        ext t
-        simp [hpeq]
-      rw [hfun, iteratedDeriv_const_mul_field,
-        iteratedDeriv_eval_monic_eq_factorial hqmon hqdeg x, Nat.factorial_succ]
-      push_cast
-      ring
-
-/-- **Cauchy remainder theorem for Lagrange interpolation**: for `f : ℝ → ℝ` of class `C^{d+1}`,
+/-- **Cauchy remainder theorem for Lagrange interpolation**: for `f : ℝ → ℝ` of class `C^(d + 1)`,
 strictly increasing nodes `nodes : Fin (d + 1) → ℝ`, and any point `x : ℝ`, letting
 `p = Lagrange.interpolate Finset.univ nodes (fun i => f (nodes i))`, there exists
-`ξ ∈ [min x (nodes 0), max x (nodes d)]` such that
+`ξ ∈ [min x (nodes 0), max x (nodes (Fin.last d))]` such that
 `f x - p.eval x = (iteratedDeriv (d + 1) f ξ / (d + 1)!) * ∏ i, (x - nodes i)`. -/
 theorem exists_sub_interpolate_eq_iteratedDeriv {d : ℕ} {f : ℝ → ℝ}
     {nodes : Fin (d + 1) → ℝ} (hf : ContDiff ℝ (d + 1) f) (hnodes : StrictMono nodes) (x : ℝ) :
-    ∃ ξ ∈ Set.Icc (min x (nodes 0)) (max x (nodes ⟨d, by omega⟩)),
+    ∃ ξ ∈ Set.Icc (min x (nodes 0)) (max x (nodes (Fin.last d))),
       f x - (Lagrange.interpolate Finset.univ nodes (fun i => f (nodes i))).eval x =
         (iteratedDeriv (d + 1) f ξ / ((d + 1).factorial : ℝ)) *
           ∏ i : Fin (d + 1), (x - nodes i) := by
@@ -225,22 +192,29 @@ theorem exists_sub_interpolate_eq_iteratedDeriv {d : ℕ} {f : ℝ → ℝ}
       · simp [pts]
       · simp only [pts, Fin.snoc_castSucc]
         exact le_trans (min_le_right _ _) (hnodes.monotone (Fin.zero_le i))
-    have hmax_ge : t ⟨d + 1, by omega⟩ ≤ max x (nodes ⟨d, by omega⟩) := by
-      change pts (σ ⟨d + 1, by omega⟩) ≤ max x (nodes ⟨d, by omega⟩)
-      refine Fin.lastCases ?_ (fun i => ?_) (σ ⟨d + 1, by omega⟩)
+    have hmax_ge : t (Fin.last (d + 1)) ≤ max x (nodes (Fin.last d)) := by
+      change pts (σ (Fin.last (d + 1))) ≤ max x (nodes (Fin.last d))
+      refine Fin.lastCases ?_ (fun i => ?_) (σ (Fin.last (d + 1)))
       · simp [pts]
       · simp only [pts, Fin.snoc_castSucc]
         exact le_trans (hnodes.monotone (Fin.le_last i)) (le_max_right _ _)
-    have hp_deg : p.natDegree < d + 1 := by
-      have hdeg := Lagrange.degree_interpolate_lt (s := Finset.univ) fvals hnodes.injective.injOn
-      simp only [Finset.card_univ, Fintype.card_fin] at hdeg
-      by_cases hp0 : p = 0
-      · simp [hp0]
-      · rw [Polynomial.degree_eq_natDegree hp0] at hdeg
-        exact WithBot.coe_lt_coe.mp hdeg
+    have hp_deg : p.natDegree < d + 1 :=
+      Nat.lt_succ_of_le <| Polynomial.natDegree_le_of_degree_le <| by
+        simpa only [Finset.card_univ, Fintype.card_fin, add_tsub_cancel_right] using
+          Lagrange.degree_interpolate_le (s := Finset.univ) fvals hnodes.injective.injOn
+    have hp_deriv : iteratedDeriv (d + 1) (fun t => p.eval t) ξ = 0 := by
+      rw [iteratedDeriv_eval, Polynomial.iterate_derivative_eq_zero hp_deg, Polynomial.eval_zero]
     have hw_mon : w.Monic := Lagrange.nodal_monic
     have hw_deg : w.natDegree = d + 1 := by
       simp [w, Lagrange.natDegree_nodal]
+    have hw_deriv : iteratedDeriv (d + 1) (fun t => w.eval t) ξ = ((d + 1).factorial : ℝ) := by
+      rw [iteratedDeriv_eval]
+      have hdeg0 : (Polynomial.derivative^[d + 1] w).natDegree = 0 :=
+        Nat.eq_zero_of_le_zero <| (natDegree_iterate_derivative w (d + 1)).trans (by omega)
+      have hcoeff : w.coeff (d + 1) = 1 := hw_deg ▸ hw_mon.leadingCoeff
+      rw [Polynomial.eq_C_of_natDegree_eq_zero hdeg0, Polynomial.eval_C,
+        Polynomial.coeff_iterate_derivative, zero_add, Nat.descFactorial_self, hcoeff,
+        nsmul_eq_mul, mul_one]
     have hdg_eq : iteratedDeriv (d + 1) g ξ =
         iteratedDeriv (d + 1) f ξ - c * ((d + 1).factorial : ℝ) := by
       have h1 : iteratedDeriv (d + 1) g ξ =
@@ -251,23 +225,22 @@ theorem exists_sub_interpolate_eq_iteratedDeriv {d : ℕ} {f : ℝ → ℝ}
       have h2 : iteratedDeriv (d + 1) (fun t => f t - p.eval t) ξ =
           iteratedDeriv (d + 1) f ξ - iteratedDeriv (d + 1) (fun t => p.eval t) ξ :=
         iteratedDeriv_sub hf.contDiffAt hp_cd.contDiffAt
-      rw [h1, h2, iteratedDeriv_eval_eq_zero_of_natDegree_lt hp_deg ξ, sub_zero,
-        iteratedDeriv_const_mul_field, iteratedDeriv_eval_monic_eq_factorial hw_mon hw_deg ξ]
+      rw [h1, h2, hp_deriv, sub_zero, iteratedDeriv_const_mul_field, hw_deriv]
     rw [hdg_eq] at hzero
     have hfac_ne : ((d + 1).factorial : ℝ) ≠ 0 :=
       Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero _)
     have hc_eq : c = iteratedDeriv (d + 1) f ξ / ((d + 1).factorial : ℝ) := by
       rw [eq_div_iff hfac_ne]
       linarith
-    refine ⟨ξ, ⟨le_trans hmin_le hξ.1, le_trans hξ.2 hmax_ge⟩, ?_⟩
-    have : f x - p.eval x = c * w.eval x := by
+    refine ⟨ξ, ⟨le_trans hmin_le hξ.1.le, le_trans hξ.2.le hmax_ge⟩, ?_⟩
+    have hfx : f x - p.eval x = c * w.eval x := by
       simp only [c]
       exact (div_mul_cancel₀ _ hwx_ne).symm
-    rw [this, hc_eq, hw_eval]
+    rw [hfx, hc_eq, hw_eval]
 
 /-- The `k`-th iterated derivative of `t ↦ (c * exp (I * (ω * t))).re` is bounded in absolute
 value by `‖c‖ * |ω| ^ k`. -/
-theorem abs_iteratedDeriv_re_mul_exp_le (c : ℂ) (ω : ℝ) :
+private theorem abs_iteratedDeriv_re_mul_exp_le (c : ℂ) (ω : ℝ) :
     ∀ (k : ℕ) (t : ℝ),
       |iteratedDeriv k (fun s : ℝ => (c * Complex.exp (Complex.I * ((ω * s : ℝ) : ℂ))).re) t| ≤
         ‖c‖ * |ω| ^ k := by
@@ -326,11 +299,11 @@ theorem abs_iteratedDeriv_re_mul_exp_le (c : ℂ) (ω : ℝ) :
 
 /-- **Exponential-sum Lagrange interpolation bound on `[0, 1]`**:
 Given a real-valued finite exponential sum `f(θ) = Re (∑_{r ∈ S} c_r exp(i ω_r θ))`,
-degree `d ≥ 1`, and `m ≥ 1`, there exists a real polynomial `p` of degree at most `d` such that
+degree `d : ℕ`, and `m ≥ 1`, there exists a real polynomial `p` of degree at most `d` such that
 `p.eval m = f m` and for all `θ ∈ [0, 1]`,
 `|f θ - p.eval θ| ≤ (∑_{r ∈ S} ‖c_r‖ * |ω_r| ^ (d + 1)) * m / (d + 1)!`. -/
 theorem abs_sub_interpolate_expSum_le {ι : Type*} (S : Finset ι) (c : ι → ℂ) (ω : ι → ℝ)
-    {d : ℕ} (hd : 1 ≤ d) {m : ℝ} (hm : 1 ≤ m) :
+    (d : ℕ) {m : ℝ} (hm : 1 ≤ m) :
     ∃ p : ℝ[X], p.natDegree ≤ d ∧
       p.eval m = (∑ r ∈ S, c r * Complex.exp (Complex.I * ((ω r * m : ℝ) : ℂ))).re ∧
       ∀ θ ∈ Set.Icc (0 : ℝ) 1,
@@ -351,14 +324,15 @@ theorem abs_sub_interpolate_expSum_le {ι : Type*} (S : Finset ι) (c : ι → �
   -- Choose `d` equally spaced nodes in `[0, 1)` plus the anchor node `m ≥ 1`.
   let nodes : Fin (d + 1) → ℝ := fun i =>
     if (i : ℕ) < d then (i : ℝ) / (d : ℝ) else m
-  have hd_pos : (0 : ℝ) < (d : ℝ) := Nat.cast_pos.mpr (by omega)
   have hnodes_mono : StrictMono nodes := by
     intro i j hij
     by_cases hj : (j : ℕ) < d
     · have hi : (i : ℕ) < d := lt_trans hij hj
+      have hd_pos : (0 : ℝ) < (d : ℝ) := Nat.cast_pos.mpr (by omega)
       simp only [nodes, hi, hj, ↓reduceIte]
       exact div_lt_div_of_pos_right (Nat.cast_lt.mpr hij) hd_pos
     · have hi : (i : ℕ) < d := by omega
+      have hd_pos : (0 : ℝ) < (d : ℝ) := Nat.cast_pos.mpr (by omega)
       simp only [nodes, hi, hj, ↓reduceIte]
       have h1 : (i : ℝ) / (d : ℝ) < 1 := by
         rw [div_lt_one hd_pos]
@@ -366,18 +340,14 @@ theorem abs_sub_interpolate_expSum_le {ι : Type*} (S : Finset ι) (c : ι → �
       linarith
   let fvals : Fin (d + 1) → ℝ := fun i => f (nodes i)
   let p : ℝ[X] := Lagrange.interpolate Finset.univ nodes fvals
-  have hp_deg : p.natDegree ≤ d := by
-    by_cases hp0 : p = 0
-    · simp [hp0]
-    · have hlt := Lagrange.degree_interpolate_lt (s := Finset.univ) fvals
-        hnodes_mono.injective.injOn
-      simp only [Finset.card_univ, Fintype.card_fin] at hlt
-      rw [Polynomial.degree_eq_natDegree hp0] at hlt
-      exact Nat.lt_succ_iff.mp (WithBot.coe_lt_coe.mp hlt)
+  have hp_deg : p.natDegree ≤ d :=
+    Polynomial.natDegree_le_of_degree_le <| by
+      simpa only [Finset.card_univ, Fintype.card_fin, add_tsub_cancel_right] using
+        Lagrange.degree_interpolate_le (s := Finset.univ) fvals hnodes_mono.injective.injOn
   have hp_m : p.eval m = f m := by
-    have hlast : nodes ⟨d, by omega⟩ = m := by simp [nodes]
+    have hlast : nodes (Fin.last d) = m := by simp [nodes]
     have hval := Lagrange.eval_interpolate_at_node fvals hnodes_mono.injective.injOn
-      (Finset.mem_univ (⟨d, by omega⟩ : Fin (d + 1)))
+      (Finset.mem_univ (Fin.last d))
     simpa [p, fvals, hlast] using hval
   refine ⟨p, hp_deg, by rw [hp_m, hf_eq], fun θ hθ => ?_⟩
   rw [← hf_eq θ]
@@ -404,13 +374,9 @@ theorem abs_sub_interpolate_expSum_le {ι : Type*} (S : Finset ι) (c : ι → �
       rw [hnl, abs_of_nonpos (by linarith [hθ.2])]
       linarith [hθ.1]
     have hinit : ∏ i : Fin d, |θ - nodes i.castSucc| ≤ 1 := by
-      refine (Finset.prod_induction (f := fun i : Fin d => |θ - nodes i.castSucc|)
-        (p := fun x : ℝ => 0 ≤ x ∧ x ≤ 1)
-        (fun a b ha hb => ⟨mul_nonneg ha.1 hb.1,
-          (mul_le_mul_of_nonneg_left hb.2 ha.1).trans (by simpa using ha.2)⟩)
-        ⟨zero_le_one, le_rfl⟩ (fun i _ => ?_)).2
-      refine ⟨abs_nonneg _, ?_⟩
+      refine Finset.prod_le_one₀ (fun i _ => abs_nonneg _) fun i _ => ?_
       have hi : (i.castSucc : ℕ) < d := i.isLt
+      have hd_pos : (0 : ℝ) < (d : ℝ) := Nat.cast_pos.mpr (by omega)
       have hni0 : 0 ≤ nodes i.castSucc := by
         simp only [nodes, hi, ↓reduceIte]
         positivity
