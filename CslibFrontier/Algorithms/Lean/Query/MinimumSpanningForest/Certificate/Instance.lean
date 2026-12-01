@@ -43,11 +43,13 @@ if `π u = π v`, or if `F≤p(e)` joins `u` and `v`, where `p(e)` is the heavie
 is *project* (`Cslib.Query.Certificate.pref`). The first two cases are the edges that are not
 `Cslib.Query.Certificate.Projectable`. The algorithm only estimates preferences; its estimate is
 forced to *find* on edges that are not projectable (`Cslib.Query.Certificate.maskAction`), which
-is the one property the paper requires of the estimate (p. 13). Clients use the preference interface
-(`Cslib.Query.Certificate.prefersFind_iff`, `Cslib.Query.Certificate.Projectable.exists_spokes`,
+is the one property the paper requires of the estimate (p. 13). Clients use the preference and
+masking interface (`Cslib.Query.Certificate.projectable_iff`,
+`Cslib.Query.Certificate.Projectable.exists_spokes`, `Cslib.Query.Certificate.prefersFind_iff`,
 `Cslib.Query.Certificate.prefersFind_of_not_projectable`,
-`Cslib.Query.Certificate.not_prefersFind_of_not_joins`, `Cslib.Query.Certificate.pref_congr`)
-rather than unfolding the definitions.
+`Cslib.Query.Certificate.not_prefersFind_of_not_joins`, `Cslib.Query.Certificate.pref_congr`,
+`Cslib.Query.Certificate.maskAction_of_projectable`,
+`Cslib.Query.Certificate.maskAction_of_not_projectable`) rather than unfolding the definitions.
 
 **Parameters and bad rounds.** A call at level `d` has `t = γ d³` blocks of `t` rounds and
 `r = 8 t³` (p. 13, restated on p. 22): `Cslib.Query.Certificate.levelT`,
@@ -225,13 +227,13 @@ theorem Admissible.of_append {w : E → W} {rec rec' : List (Finset E)} {e : E}
 
 /-- Whether every edge of the list weighs at most `e`, one comparison per edge, stopping at the
 first heavier edge. -/
-@[expose] def allLe (e : E) : List E → FreeM (LEQuery E) Bool
+private def allLe (e : E) : List E → FreeM (LEQuery E) Bool
   | [] => pure true
   | s :: l => do if ← LEQuery.ask s e then allLe e l else pure false
 
 /-- **The scan of a projection record** (p. 13): the index of its first invalid entry, scanning
 from the root and stopping there. -/
-@[expose] noncomputable def findInvalid (e : E) : List (Finset E) → FreeM (LEQuery E) (Option ℕ)
+noncomputable def findInvalid (e : E) : List (Finset E) → FreeM (LEQuery E) (Option ℕ)
   | [] => pure none
   | P :: rec => do
     if ← allLe e P.toList then
@@ -240,19 +242,19 @@ from the root and stopping there. -/
     else pure (some 0)
 
 /-- **The admissibility test** (p. 13): whether the scan finds no invalid entry. -/
-@[expose] noncomputable def admissibilityTest (rec : List (Finset E)) (e : E) :
+noncomputable def admissibilityTest (rec : List (Finset E)) (e : E) :
     FreeM (LEQuery E) Bool := do
   let k ← findInvalid e rec
   pure k.isNone
 
-theorem eval_allLe (w : E → W) (e : E) (l : List E) :
+private theorem eval_allLe (w : E → W) (e : E) (l : List E) :
     (allLe e l).eval (LEQuery.keyOracle w) = decide (∀ s ∈ l, w s ≤ w e) := by
   induction l with
   | nil => simp [allLe]
   | cons s l ih =>
     by_cases h : w s ≤ w e <;> simp [allLe, h, ih]
 
-theorem countQueries_allLe_le (o : {ι : Type} → LEQuery E ι → ι) (e : E) (l : List E) :
+private theorem countQueries_allLe_le (o : {ι : Type} → LEQuery E ι → ι) (e : E) (l : List E) :
     (allLe e l).countQueries o ≤ l.length := by
   induction l with
   | nil => simp [allLe]
@@ -370,6 +372,12 @@ omit [DecidableEq E] in
 an edge that is not a self-loop. An edge that is not projectable prefers *find* (p. 13). -/
 def Projectable (st : State V E) (e : E) : Prop :=
   (∀ x ∈ st.ends e, (st.spoke x).isSome) ∧ ¬(Sym2.map st.proj (st.ends e)).IsDiag
+
+omit [DecidableEq E] in
+theorem projectable_iff {st : State V E} {e : E} :
+    Projectable st e ↔
+      (∀ x ∈ st.ends e, (st.spoke x).isSome) ∧ ¬(Sym2.map st.proj (st.ends e)).IsDiag :=
+  Iff.rfl
 
 omit [DecidableEq E] in
 theorem Projectable.isSome_spoke {st : State V E} {e : E} (h : Projectable st e) {x : V}
@@ -494,13 +502,25 @@ theorem pref_congr {w : E → W} {st st' : State V E} (he : st.ends = st'.ends)
   · rw [pref_eq_find_iff.2 h, pref_eq_find_iff.2 (hpf.1 h)]
   · rw [pref_eq_project_iff.2 h, pref_eq_project_iff.2 (mt hpf.2 h)]
 
-omit [LinearOrder W] in
+omit [LinearOrder W] [DecidableEq E] in
 open scoped Classical in
 /-- The action used by the algorithm: the estimate `a`, forced to *find* on edges that are not
 projectable (p. 13: "its estimate is always find when a spoke is missing or both spokes lead to
 the same portal"). -/
 noncomputable def maskAction (st : State V E) (a : E → Action) (e : E) : Action :=
   if Projectable st e then a e else .find
+
+omit [LinearOrder W] [DecidableEq E] in
+theorem maskAction_of_projectable {st : State V E} {a : E → Action} {e : E}
+    (h : Projectable st e) : maskAction st a e = a e := by
+  unfold maskAction
+  simp only [h, ↓reduceIte]
+
+omit [LinearOrder W] [DecidableEq E] in
+theorem maskAction_of_not_projectable {st : State V E} {a : E → Action} {e : E}
+    (h : ¬Projectable st e) : maskAction st a e = .find := by
+  unfold maskAction
+  simp only [h, ↓reduceIte]
 
 omit [LinearOrder W] [DecidableEq E] in
 theorem projectable_of_maskAction_eq_project {st : State V E} {a : E → Action} {e : E}

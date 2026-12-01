@@ -4,6 +4,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+
 import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Procedure
 
 /-!
@@ -28,6 +30,8 @@ Separate boundary witnesses below exercise:
   edge, a self-loop at a spoked vertex, a shared portal, and a missing spoke;
 * `BadRound` (Definition 3.4) on a `t = 2` sequence distinguishing good and bad rounds.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.MSFCertificateProcedure
 
@@ -81,8 +85,7 @@ theorem child_vertices_eq_empty (o : {ι : Type} → LEQuery (Fin 4) ι → ι) 
 example : (findInvalid (2 : Fin 4) [{0}, {1}]).eval (LEQuery.keyOracle w) = none ∧
     (admissibilityTest [{0}, {1}] (2 : Fin 4)).eval (LEQuery.keyOracle w) = true := by
   rw [eval_findInvalid, eval_admissibilityTest]
-  have hadm : Admissible w [{0}, {1}] 2 := by
-    intro P hP s hs
+  have hadm : Admissible w [{0}, {1}] 2 := admissible_iff.2 fun P hP s hs => by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hP
     rcases hP with rfl | rfl <;> simp [w] at hs ⊢ <;> omega
   exact ⟨firstInvalid_eq_none_iff.2 hadm, by simp [hadm]⟩
@@ -146,33 +149,35 @@ def spoke : Fin 5 → Option (Fin 7)
 def st : State (Fin 5) (Fin 7) := ⟨univ, ends, {2, 3}, spoke, ∅⟩
 
 theorem proj_zero : st.proj 0 = 2 := by
-  rw [State.proj_of_spoke_eq_some (s := 0) rfl]; rfl
+  rw [State.proj_of_spoke_eq_some (s := 0) rfl]
+  exact otherEnd_mk 0 2
 
 theorem proj_one : st.proj 1 = 3 := by
-  rw [State.proj_of_spoke_eq_some (s := 1) rfl]; rfl
+  rw [State.proj_of_spoke_eq_some (s := 1) rfl]
+  exact otherEnd_mk 1 3
 
 theorem proj_four : st.proj 4 = 2 := by
-  rw [State.proj_of_spoke_eq_some (s := 4) rfl]; rfl
+  rw [State.proj_of_spoke_eq_some (s := 4) rfl]
+  exact otherEnd_mk 4 2
 
 /-- Edge `2 = {0, 1}` is projectable (`π 0 = 2 ≠ 3 = π 1`), prefers *project* on the empty forest,
 is kept by `maskAction`, and projects to `{2, 3}` (not a self-loop). -/
 example : Projectable st 2 ∧ pref w st 2 = .project ∧
     maskAction st (fun _ => .project) 2 = .project ∧
     ((Instance.root univ ends univ).child st {2}).ends 2 = s(2, 3) := by
-  have hp : Projectable st 2 := by
-    refine ⟨fun x hx => ?_, ?_⟩
-    · simp only [st, ends, Sym2.mem_iff] at hx
-      rcases hx with rfl | rfl <;> rfl
-    · simp only [st, ends, Sym2.map_mk, Sym2.mk_isDiag_iff]
-      change st.proj 0 ≠ st.proj 1
-      rw [proj_zero, proj_one]
-      decide
+  have hp : Projectable st 2 := projectable_iff.2 ⟨fun x hx => by
+    simp only [st, ends, Sym2.mem_iff] at hx
+    rcases hx with rfl | rfl <;> rfl, by
+    simp only [st, ends, Sym2.map_mk, Sym2.mk_isDiag_iff]
+    change st.proj 0 ≠ st.proj 1
+    rw [proj_zero, proj_one]
+    decide⟩
   have hnp : ¬PrefersFind w st 2 := not_prefersFind_of_not_joins hp fun h => by
     have hj := h 0 1 rfl
     simp only [st, coe_empty] at hj
     cases hj with
     | tail _ hstep => exact absurd hstep (by simp)
-  refine ⟨hp, pref_eq_project_iff.2 hnp, by simp [maskAction, hp], ?_⟩
+  refine ⟨hp, pref_eq_project_iff.2 hnp, maskAction_of_projectable hp, ?_⟩
   simp only [Instance.child_ends, st, ends, Sym2.map_mk]
   change s(st.proj 0, st.proj 1) = s(2, 3)
   rw [proj_zero, proj_one]
@@ -182,18 +187,19 @@ example : Projectable st 2 ∧ pref w st 2 = .project ∧
 example : Projectable { st with forest := {2} } 2 ∧
     pref w { st with forest := {2} } 2 = .find := by
   have hproj0 : ({ st with forest := {2} } : State (Fin 5) (Fin 7)).proj 0 = 2 := by
-    rw [State.proj_of_spoke_eq_some (s := 0) rfl]; rfl
+    rw [State.proj_of_spoke_eq_some (s := 0) rfl]
+    exact otherEnd_mk 0 2
   have hproj1 : ({ st with forest := {2} } : State (Fin 5) (Fin 7)).proj 1 = 3 := by
-    rw [State.proj_of_spoke_eq_some (s := 1) rfl]; rfl
-  have hp : Projectable { st with forest := {2} } 2 := by
-    refine ⟨fun x hx => ?_, ?_⟩
-    · simp only [st, ends, Sym2.mem_iff] at hx
-      rcases hx with rfl | rfl <;> rfl
-    · simp only [st, ends, Sym2.map_mk, Sym2.mk_isDiag_iff]
-      change ({ st with forest := {2} } : State (Fin 5) (Fin 7)).proj 0 ≠
-        ({ st with forest := {2} } : State (Fin 5) (Fin 7)).proj 1
-      rw [hproj0, hproj1]
-      decide
+    rw [State.proj_of_spoke_eq_some (s := 1) rfl]
+    exact otherEnd_mk 1 3
+  have hp : Projectable { st with forest := {2} } 2 := projectable_iff.2 ⟨fun x hx => by
+    simp only [st, ends, Sym2.mem_iff] at hx
+    rcases hx with rfl | rfl <;> rfl, by
+    simp only [st, ends, Sym2.map_mk, Sym2.mk_isDiag_iff]
+    change ({ st with forest := {2} } : State (Fin 5) (Fin 7)).proj 0 ≠
+      ({ st with forest := {2} } : State (Fin 5) (Fin 7)).proj 1
+    rw [hproj0, hproj1]
+    decide⟩
   refine ⟨hp, pref_eq_find_iff.2 ?_⟩
   rw [prefersFind_iff (u := 0) (v := 1) (su := 0) (sv := 1) rfl rfl rfl]
   exact Or.inr (Relation.ReflTransGen.single ⟨2, ⟨by simp, by decide⟩, rfl⟩)
@@ -214,9 +220,12 @@ example :
   have h6 : ¬Projectable st 6 := fun h => by
     have := h.isSome_spoke (x := 3) (by simp [st, ends])
     simp [st, spoke] at this
-  refine ⟨⟨h3, pref_eq_find_iff.2 (prefersFind_of_not_projectable h3), by simp [maskAction, h3]⟩,
-    ⟨h5, pref_eq_find_iff.2 (prefersFind_of_not_projectable h5), by simp [maskAction, h5]⟩,
-    ⟨h6, pref_eq_find_iff.2 (prefersFind_of_not_projectable h6), by simp [maskAction, h6]⟩⟩
+  refine ⟨⟨h3, pref_eq_find_iff.2 (prefersFind_of_not_projectable h3),
+      maskAction_of_not_projectable h3⟩,
+    ⟨h5, pref_eq_find_iff.2 (prefersFind_of_not_projectable h5),
+      maskAction_of_not_projectable h5⟩,
+    ⟨h6, pref_eq_find_iff.2 (prefersFind_of_not_projectable h6),
+      maskAction_of_not_projectable h6⟩⟩
 
 end Spokes
 
