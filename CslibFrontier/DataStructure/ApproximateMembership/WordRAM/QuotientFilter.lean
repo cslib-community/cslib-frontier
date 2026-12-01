@@ -8,13 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.ApproximateMembership.QuotientFilter.Probability
-public import CslibFrontier.DataStructure.ApproximateMembership.WordRAM.QuotientFilter.Cluster
+public import CslibFrontier.DataStructure.ApproximateMembership.WordRAM.QuotientFilter.Code
 public import CslibFrontier.DataStructure.WordRAM.Randomized.ObliviousSequence
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.SuppCases
@@ -92,6 +93,9 @@ open Cslib.DataStructure.HashFamily.WordRAM
 open Cslib.DataStructure.Dictionary.WordRAM.LinearProbing
 open scoped ENNReal BigOperators Finset
 
+attribute [local wram_arith] ReducedKWise.seedWords ReducedKWise.tableWords
+  ReducedKWise.space ReducedKWise.tabBase ReducedKWise.coeffLimbAddr
+
 /-! ## Section 1: Derived word-width bounds and representation invariant `Rep` -/
 
 /-- Whenever `0 < w₀`, `2 * w₀ ≤ w`, and `Fits w (base + space w w₀ n k)`, the Four-Russians double
@@ -115,10 +119,8 @@ theorem tableRep_congr {base w w₀ b b' k : ℕ} {mem₁ mem₂ : ℕ → ℕ}
       ReducedKWise.TableRep base w w₀ b b' k mem₂ := by
   dsimp only [ReducedKWise.TableRep]
   refine and_congr (forall₂_congr fun wIdx hwIdx => ?_) (forall₂_congr fun idx hidx => ?_)
-  · rw [h _ (by dsimp only [ReducedKWise.tabBase, ReducedKWise.space]; omega)]
-  · have hwIdx : idx >>> reducedPackShift (reducedTrinomialStep w₀ b b') w <
-        ReducedKWise.tableWords w w₀ b b' := shiftRight_lt_reducedTableWords hidx
-    rw [h _ (by dsimp only [ReducedKWise.tabBase, ReducedKWise.space]; omega)]
+  · rw [h _ (by wram_omega)]
+  · rw [h _ (by wram_omega [shiftRight_lt_reducedTableWords (w := w) hidx])]
 
 /-- `ReducedKWise.SeedRep` depends only on memory below `base + ReducedKWise.space`. -/
 theorem seedRep_congr {base w w₀ b b' k : ℕ} (θ : ReducedPolySeed w₀ b b' k)
@@ -127,15 +129,13 @@ theorem seedRep_congr {base w w₀ b b' k : ℕ} (θ : ReducedPolySeed w₀ b b'
     ReducedKWise.SeedRep base w₀ b b' k θ mem₁ ↔
       ReducedKWise.SeedRep base w₀ b b' k θ mem₂ := by
   dsimp only [ReducedKWise.SeedRep]
-  refine and_congr
-    (by rw [h base (by dsimp only [ReducedKWise.space, ReducedKWise.seedWords]; omega)])
-    (forall₂_congr fun j m => ?_)
+  refine and_congr (by rw [h base (by wram_omega)]) (forall₂_congr fun j m => ?_)
   have hlt : m.val + reducedLimbCount (reducedTrinomialStep w₀ b b') * j.val <
       k * reducedLimbCount (reducedTrinomialStep w₀ b b') := by
     have := Nat.mul_le_mul_right (reducedLimbCount (reducedTrinomialStep w₀ b b')) j.isLt
     have := m.isLt
     linarith
-  rw [h _ (by dsimp only [ReducedKWise.space, ReducedKWise.seedWords]; omega)]
+  rw [h _ (by wram_omega [hlt])]
 
 /-- Seed-coupled Word-RAM representation invariant linking seed `p : FilterSeed w₀ n`, active key
 set `S : Finset (Fin U)`, and machine state `x : Data rQF`. -/
@@ -270,8 +270,7 @@ theorem allocSpan_execWithin {base w w₀ n k : ℕ}
       x₁.mem = x.mem ∧
       x₁.regs (qfReg 0) = base ∧
       x₁.regs (qfReg 240) = base + space w w₀ n k := by
-  unfold allocSpan
-  wram_exec [hfr]
+  wram_exec [allocSpan, hfr]
   exact ⟨rfl, by wram_simp, by wram_simp⟩
 
 /-- Initialize the Four-Russians carryless multiplication table, sample the two-stage quotient seed,
@@ -311,11 +310,9 @@ theorem extractSeed_remInitData (base w w₀ n : ℕ) (x : Data rQF) (γ : ℕ) 
   dsimp only [ReducedKWise.extractSeed]
   refine Prod.ext (by
     dsimp only [ReducedKWise.extractTop]
-    exact congrArg _ (hslice base (w₀ - 1) 1 (by
-      dsimp only [remSeedAddr, ReducedKWise.space, ReducedKWise.seedWords]; omega))) (by
+    exact congrArg _ (hslice base (w₀ - 1) 1 (by wram_omega))) (by
     dsimp only [ReducedKWise.extractBot]
-    exact congrArg _ (hslice (base + 1) _ _ (by
-      dsimp only [remSeedAddr, ReducedKWise.space, ReducedKWise.seedWords]; omega)))
+    exact congrArg _ (hslice (base + 1) _ _ (by wram_omega)))
 
 theorem map_extractFilterSeed_eval_sampleSeedsComp (base w w₀ n : ℕ) (x₂ : Data rQF) :
     ((sampleSeedsComp base w w₀ n x₂).eval).map
@@ -395,13 +392,8 @@ theorem initSetup_exec {U base w w₀ n k : ℕ}
         y.mem a = x₁.mem a := by
       have hne : a ≠ remSeedAddr base w w₀ n := by rcases ha with h | h <;> wram_omega [h]
       rw [show y.mem a = z1.1.mem a from Function.update_of_ne hne _ _]
-      have ha1 : a < base ∨ base + ReducedKWise.seedWords w₀ b b 5 ≤ a :=
-        ha.imp_right fun h => by
-          dsimp only [fullBase, remSeedAddr, ReducedKWise.space, b] at h ⊢; omega
-      have ha2 : a < ReducedKWise.tabBase base w₀ b b 5 ∨
-          base + ReducedKWise.space w w₀ b b 5 ≤ a :=
-        ha.imp (fun h => by dsimp only [ReducedKWise.tabBase]; omega) (fun h => by wram_omega [h])
-      exact (hframe1 a ha1).trans (hframe_tab a ha2)
+      exact (hframe1 a (ha.imp_right fun h => by wram_omega [h])).trans
+        (hframe_tab a (ha.imp (fun h => by wram_omega [h]) (fun h => by wram_omega [h])))
     have hmem_below : ∀ a < base + ReducedKWise.space w w₀ b b 5, y.mem a = z1.1.mem a :=
       fun a ha => Function.update_of_ne (by wram_omega [ha]) _ _
     have hy_0 : y.regs (qfReg 0) = base := by
@@ -535,8 +527,7 @@ theorem opCode_execWithin {U base w w₀ n k : ℕ}
       Rep U w base w₀ n k p (stepSet S o) y ∧
       decode o y.regs = some (simResult U w₀ n k p S o) ∧
       Modifies (Block.mk base (space w w₀ n k)).footprint x.mem y.mem := by
-    unfold opCode
-    wram_exec [h1]
+    wram_exec [opCode, h1]
     have hs1_bdd : (x.set (qfReg 246) u.val).Bounded w := by
       simpa [h1] using (Exec.copy (B := .exact) (w := w) (x := x)
         (d := qfReg 246) (s := qfReg 1)).within.bounded hx_bdd
@@ -703,15 +694,11 @@ theorem tsum_opStepBound_le {U w₀ n : ℕ} (hw₀_pos : 0 < w₀) (hU : U ≤ 
   let B : ℝ≥0∞ := (clusterFactor * 14 + 236909 : ℕ)
   have hop (ℓ : ℕ) : (opStepBound ℓ : ℝ≥0∞) = A * ℓ + B := by
     dsimp only [opStepBound, A, B]; push_cast; ring
-  calc (∑' p : FilterSeed w₀ n,
-        (filterSeedLaw w₀ n) p * (opStepBound (seedClusterBound U w₀ n S u p.1) : ℝ≥0∞))
-      = ∑' p, ((filterSeedLaw w₀ n) p * (A * (seedClusterBound U w₀ n S u p.1 : ℝ≥0∞)) +
-          (filterSeedLaw w₀ n) p * B) := tsum_congr fun p => by rw [hop, mul_add]
-    _ = A * (∑' p, (filterSeedLaw w₀ n) p * (seedClusterBound U w₀ n S u p.1 : ℝ≥0∞)) + B := by
-        rw [Summable.tsum_add CompleteLattice.summable CompleteLattice.summable,
-          ENNReal.tsum_mul_right, (filterSeedLaw w₀ n).tsum_coe, one_mul, ← ENNReal.tsum_mul_left]
-        exact congrArg (· + B) (tsum_congr fun p => by ring)
-    _ ≤ A * 290 + B := by have := tsum_seedClusterBound_le hw₀_pos hU hS u; gcongr
+  simp_rw [hop]
+  rw [Cslib.Probability.PMF.tsum_mul_affine]
+  calc _ ≤ A * 290 + B := by
+        have := tsum_seedClusterBound_le hw₀_pos hU hS u
+        gcongr
     _ = (charge : ℝ≥0∞) := (hop 290).symm
 
 private theorem steps_exec_aux {U base w w₀ n k : ℕ}

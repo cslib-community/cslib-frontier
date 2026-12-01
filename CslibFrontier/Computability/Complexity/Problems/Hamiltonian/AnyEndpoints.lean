@@ -264,12 +264,8 @@ private theorem exists_toAny_path_iff {x : PathInstance} {R R' : ℕ → ℕ →
       omega
     obtain ⟨q, rfl⟩ : ∃ q, m = q.map (· + 2) :=
       ⟨m.map (· - 2), by
-        rw [List.map_map]
-        conv_lhs => rw [← List.map_id m]
-        exact List.map_congr_left fun v hv => by
-          change v = v - 2 + 2
-          have := hm2 v hv
-          omega⟩
+        simpa [List.map_map, Function.comp_def] using
+          List.map_congr_left fun v hv => (Nat.sub_add_cancel (hm2 v hv)).symm⟩
     have hq : q ≠ [] := by
       rintro rfl
       simp only [List.map_nil, List.nil_append, List.isChain_cons_cons] at hch
@@ -315,14 +311,13 @@ private theorem exists_toAny_path_iff {x : PathInstance} {R R' : ℕ → ℕ →
       · rw [List.isChain_map]
         exact hch.imp fun u v h => (hR u v).2 h
       · intro u hu v hv
-        simp only [List.getLast?_singleton, Option.mem_def, Option.some.injEq] at hu
-        simp only [List.map_cons, List.head?_cons, Option.mem_def, Option.some.injEq] at hv
+        simp only [List.getLast?_singleton, List.map_cons, List.head?_cons, Option.mem_def,
+          Option.some.injEq] at hu hv
         rw [← hu, ← hv]
         exact (hs _).2 rfl
       · intro u hu v hv
-        simp only [List.head?_cons, Option.mem_def, Option.some.injEq] at hv
         rw [List.getLast?_append_of_ne_nil _ (by simp), List.getLast?_map, hq1] at hu
-        simp only [Option.map_some, Option.mem_def, Option.some.injEq] at hu
+        simp only [Option.map_some, List.head?_cons, Option.mem_def, Option.some.injEq] at hu hv
         rw [← hu, ← hv]
         exact (ht _).2 rfl
 

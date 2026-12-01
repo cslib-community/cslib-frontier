@@ -128,6 +128,42 @@ def imports_from_lean(root: Path, paths: list[str]) -> dict[str, list[str]]:
         raise FullCheck(f"invalid native header-parser response: {error}") from error
 
 
+SLICE_GLOB = re.compile(r"([A-Za-z_][A-Za-z_0-9]*(?:\.[A-Za-z_][A-Za-z_0-9]*)+)\.([+*])\Z")
+
+
+def _is_slice_library(root: Path, library: dict, name: str, aggregator: Path, directory: Path,
+                      explicit_defaults: set[str] | None, covered_roots: set[str]) -> bool:
+    """Whether `library` is a non-default sub-glob alias inside an earlier default library root.
+
+    Such a slice (`roots = []`, `globs = ["Root.Area.+", ...]`, with no `srcDir`, `leanOptions` or
+    `allowNonModules` overrides, placed after `Root`) introduces no new source files, changes no
+    module's compilation options or Lake ownership, and is excluded from `defaultTargets`.
+    """
+    if explicit_defaults is None or name in explicit_defaults:
+        return False
+    if set(library) != {"name", "roots", "globs"} or library.get("roots") != []:
+        return False
+    if aggregator.exists() or directory.exists():
+        return False
+    globs = library.get("globs")
+    if not isinstance(globs, list) or not globs or not all(isinstance(g, str) for g in globs):
+        return False
+    for glob in globs:
+        match = SLICE_GLOB.fullmatch(glob)
+        if match is None:
+            return False
+        stem, kind = match.groups()
+        if not any(stem.startswith(covered + ".") for covered in covered_roots):
+            return False
+        sub_path = root / Path(*stem.split("."))
+        if sub_path.is_symlink() or not sub_path.is_dir():
+            return False
+        umbrella = sub_path.with_suffix(".lean")
+        if kind == "*" and (umbrella.is_symlink() or not umbrella.is_file()):
+            return False
+    return True
+
+
 def source_modules(root: Path) -> tuple[dict[str, str], set[str], set[str]]:
     if (root / "lakefile.lean").exists():
         raise FullCheck("dynamic Lake configuration is outside quick-check scope")
@@ -137,6 +173,12 @@ def source_modules(root: Path) -> tuple[dict[str, str], set[str], set[str]]:
         raise FullCheck(f"cannot read Lake configuration: {error}") from error
     if config.get("srcDir", ".") != ".":
         raise FullCheck("package source directory is outside quick-check scope")
+    defaults_raw = config.get("defaultTargets")
+    if defaults_raw is not None and (
+            not isinstance(defaults_raw, list)
+            or any(not isinstance(item, str) for item in defaults_raw)):
+        raise FullCheck("invalid default targets")
+    explicit_defaults = set(defaults_raw) if defaults_raw is not None else None
     libraries = config.get("lean_lib", [])
     if not isinstance(libraries, list) or not libraries:
         raise FullCheck("no Lake libraries were discovered")
@@ -144,6 +186,7 @@ def source_modules(root: Path) -> tuple[dict[str, str], set[str], set[str]]:
     physical_sources: set[Path] = set()
     aggregates: set[str] = set()
     roots: set[str] = set()
+    default_plain_roots: set[str] = set()
     allowed = {"name", "srcDir", "leanOptions", "allowNonModules", "roots", "globs"}
     for library in libraries:
         if not isinstance(library, dict) or set(library) - allowed:
@@ -157,8 +200,11 @@ def source_modules(root: Path) -> tuple[dict[str, str], set[str], set[str]]:
         relative = Path(*name.split("."))
         aggregator = source / relative.with_suffix(".lean")
         directory = source / relative
-        # The one supported glob layout: no roots and exactly the library's own submodules
-        # (`roots = []`, `globs = ["Name.+"]`), which Lake builds without an aggregator file.
+        if _is_slice_library(root, library, name, aggregator, directory,
+                             explicit_defaults, default_plain_roots):
+            continue
+        # The one supported standalone glob layout: no roots and exactly the library's own
+        # submodules (`roots = []`, `globs = ["Name.+"]`), which Lake builds without an aggregator.
         globbed = "roots" in library or "globs" in library
         if globbed and (library.get("roots") != [] or library.get("globs") != [f"{name}.+"]):
             raise FullCheck("custom Lake library roots/globs need full checks")
@@ -173,6 +219,8 @@ def source_modules(root: Path) -> tuple[dict[str, str], set[str], set[str]]:
         roots.add(name)
         if not globbed:
             aggregates.add(name)
+            if set(library) == {"name"} and (explicit_defaults is None or name in explicit_defaults):
+                default_plain_roots.add(name)
         for path in [*([] if globbed else [aggregator]), *sorted(directory.rglob("*.lean"))]:
             if path.is_symlink() or not path.resolve().is_relative_to(source.resolve()):
                 raise FullCheck("symlinked source file is outside quick-check scope")
@@ -373,17 +421,6 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
     executables = executable_sources(root)
     imports = (parser or imports_from_lean)(
         root, list(dict.fromkeys([*by_path, *(exe.path for exe in executables)])))
-    executable_targets: set[str] = set()
-    if changed:
-        for exe in executables:
-            # A helper outside the library graph may import a changed module indirectly.
-            # Build its executable conservatively instead of silently omitting that client.
-            if by_path.get(exe.path) in changed or any(
-                    any(dependency == r or dependency.startswith(r + ".") for r in roots) or any(
-                        (directory / Path(*dependency.split(".")).with_suffix(".lean")).exists()
-                        for directory in (exe.source, root))
-                    for dependency in imports[exe.path]):
-                executable_targets.add(exe.target)
     reverse: dict[str, set[str]] = defaultdict(set)
     for path, dependencies in imports.items():
         if path not in by_path:
@@ -401,21 +438,47 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
             if consumer not in affected:
                 affected.add(consumer)
                 queue.append(consumer)
+    executable_targets: set[str] = set()
+    executable_local_imports: set[str] = set()
+    unindexed_executable_helper = False
+    for exe in executables:
+        exe_affected = by_path.get(exe.path) in affected
+        for dependency in imports[exe.path]:
+            if any(dependency == r or dependency.startswith(r + ".") for r in roots):
+                if dependency not in modules:
+                    raise FullCheck(f"missing local import {dependency} in {exe.path}")
+                executable_local_imports.add(dependency)
+                if dependency in affected:
+                    exe_affected = True
+            elif changed and any(
+                    (directory / Path(*dependency.split(".")).with_suffix(".lean")).exists()
+                    for directory in (exe.source, root)):
+                # A helper outside the library graph may import a changed module indirectly.
+                # Build its executable conservatively instead of silently omitting that client.
+                unindexed_executable_helper = True
+                exe_affected = True
+        if changed and exe_affected:
+            executable_targets.add(exe.target)
     # Only named whole-library tests with no importing client may be deferred. Keep directly
     # edited tests and every ordinary client, including clients that import the aggregate.
     deferred = set()
-    # Executable helpers can import further local modules outside this graph.
-    if focused and not executable_targets:
+    # Unindexed executable helpers can import further local modules outside this graph; indexed
+    # library imports of executables are checked explicitly via `executable_local_imports`.
+    if focused and not unindexed_executable_helper:
         global_tests = {"CslibFrontierTests.Axioms", "CslibFrontierTests.Smoke"}
-        deferred = {test for test in (affected & global_tests) - changed if not reverse[test]}
+        deferred = {test for test in (affected & global_tests) - changed - executable_local_imports
+                    if not reverse[test]}
         affected -= deferred
     # Traverse aggregates above: a real client importing one must never disappear from the plan.
     selected_executables = [exe for exe in executables if exe.target in executable_targets]
     # An aggregate may warn on an import even when its importing client elaborates silently.
     # Audit aggregates on built clients' import paths, not every root aggregate touched by the
-    # change. Executable helpers are outside this graph; include their built aggregates
+    # change. Unindexed executable helpers are outside this graph; include their built aggregates
     # conservatively.
-    needed = affected - aggregates
+    needed = (affected - aggregates) | {
+        dependency for exe in selected_executables
+        for dependency in imports[exe.path] if dependency in modules
+    }
     queue = deque(sorted(needed))
     while queue:
         for dependency in imports[modules[queue.popleft()]]:
@@ -423,7 +486,7 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
                 needed.add(dependency)
                 queue.append(dependency)
     aggregate_checks = affected & aggregates & needed
-    if selected_executables:
+    if unindexed_executable_helper:
         aggregate_checks |= affected & aggregates
     return Plan(base, sorted((affected - aggregates) | executable_targets), checks,
                 lint_scope(root, aggregates, affected, reverse),

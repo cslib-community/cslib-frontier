@@ -18,14 +18,15 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Languages.Probabilistic.Oracle.Lens
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
-import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
@@ -59,13 +60,13 @@ and Theorem 5.2, printed pp. 183–189) that witnesses joint non-vacuity of all 
    authenticating `M.msgLen n`-bit messages:
    * `keyGen n` samples independent keys `ke ← E.keyGen n` and `km ← M.keyGen n` and encodes the
      pair as `encPair encBits encBits (ke, km)`.
-   * `encrypt n k msg` encrypts `c ← E.encrypt n (unframe k) msg`, signs
-     `tag ← M.sign (dropFrame k) c`, and returns `encPair encBits encBits (c, tag)`.
+   * `encrypt n k msg` encrypts `c ← E.encrypt n (undelimit k) msg`, signs
+     `tag ← M.sign (dropDelimited k) c`, and returns `encPair encBits encBits (c, tag)`.
    * `decrypt n k ct` checks canonical pair framing
-     `encPair encBits encBits (unframe ct, dropFrame ct) == ct`, checks
-     `(unframe ct).length == M.msgLen n`, and verifies `M.verify (dropFrame k) (unframe ct)
-     (dropFrame ct)`; if all three hold, it returns `E.decrypt n (unframe k) (unframe ct)`, and
-     otherwise `none`.
+     `encPair encBits encBits (undelimit ct, dropDelimited ct) == ct`, checks
+     `(undelimit ct).length == M.msgLen n`, and verifies `M.verify (dropDelimited k) (undelimit ct)
+     (dropDelimited ct)`; if all three hold, it returns `E.decrypt n (undelimit k) (undelimit ct)`,
+     and otherwise `none`.
    Because `encPair encBits encBits` is injective, ciphertext freshness in `ciGame` (and
    `ciOneTimeGame`) coincides with message-tag pair freshness in `M.sufCmaGame` (and
    `M.sufOneTimeGame`), yielding exact per-parameter equalities for both multi-query and one-time
@@ -87,9 +88,10 @@ and Theorem 5.2, printed pp. 183–189) that witnesses joint non-vacuity of all 
    and Theorem 5.2, printed pp. 183–189): for any `PseudorandomFunction family`, `prfCipher`
    encrypts an `n`-bit message `msg` under an `n`-bit key `k` by sampling a random nonce
    `r ← BitString.sampleList n` and outputting the `2 * n`-bit ciphertext
-   `r ++ List.zipWith xor (family k r) msg`. Using `ProbOracleComp.identicalUntilBad_withBadFlag`
+   `r ++ List.zipWith xor (family k r) msg`. Using `StateLens.probIdenticalUntilBad_latch`
    between the lazy random-function game (Boneh–Shoup Game 2, "faithful gnome") and the fresh
-   one-time-pad game (Boneh–Shoup Game 3, "forgetful gnome"), we prove the quantitative CPA bound
+   one-time-pad game (Boneh–Shoup Game 3, "forgetful gnome") together with
+   `StateLens.toOuterMeasure_latch_le`, we prove the quantitative CPA bound
    of Theorem 5.2 and derive `PseudorandomFunction.indcpa_prfCipher`. Combining `prfCipher` with
    `(prfMAC family hprf.polyTime).reindex (fun n => 2 * n) _` produces `prfEncryptThenMAC`, which
    satisfies `AuthenticatedEncryption` and `INDCCA` assuming only `PseudorandomFunction family`.
@@ -197,13 +199,13 @@ keys at security parameter `n` have length `M.msgLen n`, and a message authentic
 `M : MACScheme` on `M.msgLen n`-bit messages:
 * `keyGen n` samples independent keys `ke ← E.keyGen n` and `km ← M.keyGen n` and returns
   `encPair encBits encBits (ke, km)`.
-* `encrypt n k msg` encrypts `c ← E.encrypt n (unframe k) msg`, computes a tag
-  `tag ← M.sign (dropFrame k) c`, and returns `encPair encBits encBits (c, tag)`.
+* `encrypt n k msg` encrypts `c ← E.encrypt n (undelimit k) msg`, computes a tag
+  `tag ← M.sign (dropDelimited k) c`, and returns `encPair encBits encBits (c, tag)`.
 * `decrypt n k ct` checks canonical pair framing
-  `encPair encBits encBits (unframe ct, dropFrame ct) == ct`, checks
-  `(unframe ct).length == M.msgLen n`, and verifies
-  `M.verify (dropFrame k) (unframe ct) (dropFrame ct)`; if all three hold, it returns
-  `E.decrypt n (unframe k) (unframe ct)`, and otherwise `none`.
+  `encPair encBits encBits (undelimit ct, dropDelimited ct) == ct`, checks
+  `(undelimit ct).length == M.msgLen n`, and verifies
+  `M.verify (dropDelimited k) (undelimit ct) (dropDelimited ct)`; if all three hold, it returns
+  `E.decrypt n (undelimit k) (undelimit ct)`, and otherwise `none`.
 * The ciphertext space `ctSpace n` is the canonically framed pairs `(c, tag)` with `c` an
   `M.msgLen n`-bit word of `E.ctSpace n` and `tag` any word: the source's `C × T`, where
   `MACScheme` declares no tag space.
@@ -219,19 +221,19 @@ noncomputable def encryptThenMAC (E : SymmetricCipher) (M : MACScheme)
     let km ← M.keyGen n
     return encPair encBits encBits (ke, km)
   encrypt n k msg := do
-    let c ← E.encrypt n (unframe k) msg
-    let tag ← M.sign (dropFrame k) c
+    let c ← E.encrypt n (undelimit k) msg
+    let tag ← M.sign (dropDelimited k) c
     return encPair encBits encBits (c, tag)
   decrypt n k ct :=
-    if (encPair encBits encBits (unframe ct, dropFrame ct) == ct) &&
-        ((unframe ct).length == M.msgLen n) &&
-        M.verify (dropFrame k) (unframe ct) (dropFrame ct) then
-      E.decrypt n (unframe k) (unframe ct)
+    if (encPair encBits encBits (undelimit ct, dropDelimited ct) == ct) &&
+        ((undelimit ct).length == M.msgLen n) &&
+        M.verify (dropDelimited k) (undelimit ct) (dropDelimited ct) then
+      E.decrypt n (undelimit k) (undelimit ct)
     else
       none
   ctSpace n ct :=
-    (encPair encBits encBits (unframe ct, dropFrame ct) == ct) &&
-      ((unframe ct).length == M.msgLen n) && E.ctSpace n (unframe ct)
+    (encPair encBits encBits (undelimit ct, dropDelimited ct) == ct) &&
+      ((undelimit ct).length == M.msgLen n) && E.ctSpace n (undelimit ct)
   decrypt_eq_none_of_ctSpace_eq_false n k ct h := by
     split_ifs with hcond
     · simp only [Bool.and_eq_true] at hcond
@@ -256,9 +258,9 @@ noncomputable def encryptThenMAC (E : SymmetricCipher) (M : MACScheme)
     have hrest := ComputableInPolyTime.snd encUnary (encPair encBits encBits)
     have hk := (ComputableInPolyTime.fst encBits encBits).comp hrest
     have hm := (ComputableInPolyTime.snd encBits encBits).comp hrest
-    have hrun := E.isPPTOn_encrypt_comp hn (ComputableInPolyTime.unframe.comp hk) hm
+    have hrun := E.isPPTOn_encrypt_comp hn (ComputableInPolyTime.undelimit.comp hk) hm
     have hsign := M.isPPTOn_sign_comp
-      (ComputableInPolyTime.dropFrame.comp (hk.comp (ComputableInPolyTime.fst I encBits)))
+      (ComputableInPolyTime.dropDelimited.comp (hk.comp (ComputableInPolyTime.fst I encBits)))
       (ComputableInPolyTime.snd I encBits)
     have hpost : ComputableInPolyTime
         (fun p : ((ℕ × List Bool × List Bool) × List Bool) × List Bool =>
@@ -275,10 +277,10 @@ noncomputable def encryptThenMAC (E : SymmetricCipher) (M : MACScheme)
     have hk := (ComputableInPolyTime.fst encBits encBits).comp hrest
     have hct := (ComputableInPolyTime.snd encBits encBits).comp hrest
     have hmsgLen := M.msgLen_polyTime.comp hn
-    have hmsg := ComputableInPolyTime.unframe.comp hct
-    have htag := ComputableInPolyTime.dropFrame.comp hct
+    have hmsg := ComputableInPolyTime.undelimit.comp hct
+    have htag := ComputableInPolyTime.dropDelimited.comp hct
     have hver := M.computableInPolyTime_verify_comp
-      (ComputableInPolyTime.dropFrame.comp hk) hmsg htag
+      (ComputableInPolyTime.dropDelimited.comp hk) hmsg htag
     have hroundTrip := ComputableInPolyTime.beq (encB := encBits)
       (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.frame.comp hmsg) htag) hct
     have hsize := ComputableInPolyTime.beq (encB := encUnary)
@@ -286,20 +288,20 @@ noncomputable def encryptThenMAC (E : SymmetricCipher) (M : MACScheme)
     have hcond := ComputableInPolyTime.bool_and.comp
       ((ComputableInPolyTime.bool_and.comp (hroundTrip.prod hsize)).prod hver)
     have hyes := E.decrypt_polyTime.comp
-      (hn.prod ((ComputableInPolyTime.unframe.comp hk).prod hmsg))
+      (hn.prod ((ComputableInPolyTime.undelimit.comp hk).prod hmsg))
     exact ComputableInPolyTime.ite hcond hyes (ComputableInPolyTime.const none)
   decrypt_encrypt := by
     intro n k hk msg hmsg ct hct
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
       PMF.mem_support_pure_iff] at hk hct
     obtain ⟨ke, hke, km, hkm, rfl⟩ := hk
-    rw [unframe_encPair_encBits, dropFrame_encPair_encBits] at hct
+    rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits] at hct
     obtain ⟨c, hc, tag, htag, rfl⟩ := hct
     have hcLen : c.length = M.msgLen n := hctLen n ke hke msg hmsg c hc
     have hver : M.verify km c tag = true := M.verify_sign n km hkm c hcLen tag htag
     have hdec : E.decrypt n ke c = some msg := E.decrypt_encrypt n ke hke msg hmsg c hc
-    rw [unframe_encPair_encBits, dropFrame_encPair_encBits, unframe_encPair_encBits,
-      dropFrame_encPair_encBits]
+    rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits, undelimit_encPair_encBits,
+      dropDelimited_encPair_encBits]
     simp [hcLen, hver, hdec]
 
 /-! #### Ciphertext-Integrity to SUF-CMA Reduction for Theorem 9.2 -/
@@ -323,17 +325,17 @@ noncomputable def etmToMACHandler (E : SymmetricCipher) (n tagBound : ℕ) (ke :
 /-- Ciphertext-integrity to SUF-CMA reduction `etmToMACForger` ([BonehShoup2023], Section 9.4.1,
 Theorem 9.2, Part 1, printed pp. 367–368): samples `ke ← E.keyGen n`, runs `adversary n []`
 against `etmToMACHandler E n (tagBound n) ke`, and when the candidate ciphertext `out.1` has
-canonical pair framing and `E.decrypt n ke (unframe out.1)` succeeds, outputs the candidate forgery
-pair `(unframe out.1, dropFrame out.1)`; otherwise outputs a dummy pair of first-component length
-`≠ M.msgLen n` that is rejected by `M.sufCmaGame`. -/
+canonical pair framing and `E.decrypt n ke (undelimit out.1)` succeeds, outputs the candidate
+forgery pair `(undelimit out.1, dropDelimited out.1)`; otherwise outputs a dummy pair of
+first-component length `≠ M.msgLen n` that is rejected by `M.sufCmaGame`. -/
 noncomputable def etmToMACForger (E : SymmetricCipher) (M : MACScheme) (tagBound : ℕ → ℕ)
     (adversary : CIAdversary) : Forger :=
   fun n _ => do
     let ke ← ProbOracleComp.sample (E.keyGen n)
     (fun out : List Bool × Unit =>
-      if (encPair encBits encBits (unframe out.1, dropFrame out.1) == out.1) &&
-          (E.decrypt n ke (unframe out.1)).isSome then
-        (unframe out.1, dropFrame out.1)
+      if (encPair encBits encBits (undelimit out.1, dropDelimited out.1) == out.1) &&
+          (E.decrypt n ke (undelimit out.1)).isSome then
+        (undelimit out.1, dropDelimited out.1)
       else
         (if M.msgLen n == 0 then [false] else [], [])) <$>
       (OracleComp.interpret
@@ -346,16 +348,16 @@ private theorem computableInPolyTime_etmMACPost {S : Type} (encS : S ↪ List Bo
     (E : SymmetricCipher) (M : MACScheme) :
     ComputableInPolyTime
       (fun p : ((ℕ × List Bool) × List Bool) × (List Bool × S) =>
-        if (encPair encBits encBits (unframe p.2.1, dropFrame p.2.1) == p.2.1) &&
-            (E.decrypt p.1.1.1 p.1.2 (unframe p.2.1)).isSome then
-          (unframe p.2.1, dropFrame p.2.1)
+        if (encPair encBits encBits (undelimit p.2.1, dropDelimited p.2.1) == p.2.1) &&
+            (E.decrypt p.1.1.1 p.1.2 (undelimit p.2.1)).isSome then
+          (undelimit p.2.1, dropDelimited p.2.1)
         else
           (if M.msgLen p.1.1.1 == 0 then [false] else [], []))
       (encPair (encPair (encPair encUnary encBits) encBits) (encPair encBits encS))
       (encPair encBits encBits) := by
   have henc : ComputableInPolyTime
       (fun p : ((ℕ × List Bool) × List Bool) × (List Bool × S) =>
-        encPair encBits encBits (unframe p.2.1, dropFrame p.2.1))
+        encPair encBits encBits (undelimit p.2.1, dropDelimited p.2.1))
       (encPair (encPair (encPair encUnary encBits) encBits) (encPair encBits encS)) encBits :=
     (by polytime : ComputableInPolyTime _ _ (encPair encBits encBits)).encoding_comp
   polytime
@@ -442,9 +444,9 @@ private theorem isOraclePPT_etmMACForgerOf {S : Type} (encS : S ↪ List Bool) (
     IsOraclePPT (encPair encBits encBits) (fun n _ => do
       let ke ← ProbOracleComp.sample (E.keyGen n)
       (fun out : List Bool × S =>
-        if (encPair encBits encBits (unframe out.1, dropFrame out.1) == out.1) &&
-            (E.decrypt n ke (unframe out.1)).isSome then
-          (unframe out.1, dropFrame out.1)
+        if (encPair encBits encBits (undelimit out.1, dropDelimited out.1) == out.1) &&
+            (E.decrypt n ke (undelimit out.1)).isSome then
+          (undelimit out.1, dropDelimited out.1)
         else
           (if M.msgLen n == 0 then [false] else [], [])) <$>
         (OracleComp.interpret
@@ -510,34 +512,34 @@ private theorem etm_sufCma_win_eq_ci_win (E : SymmetricCipher) (M : MACScheme)
     (hctLen : ∀ n, E.CiphertextLength n (M.msgLen n))
     (n : ℕ) (ke km out : List Bool) (queriedPairs : List (List Bool × List Bool)) :
     (let pair :=
-      if (encPair encBits encBits (unframe out, dropFrame out) == out) &&
-          (E.decrypt n ke (unframe out)).isSome then
-        (unframe out, dropFrame out)
+      if (encPair encBits encBits (undelimit out, dropDelimited out) == out) &&
+          (E.decrypt n ke (undelimit out)).isSome then
+        (undelimit out, dropDelimited out)
       else
         (if M.msgLen n == 0 then [false] else [], [])
      (pair.1.length == M.msgLen n) && !queriedPairs.contains pair && M.verify km pair.1 pair.2) =
       (!(queriedPairs.map (encPair encBits encBits)).contains out &&
         ((encryptThenMAC E M hctLen).decrypt n (encPair encBits encBits (ke, km)) out).isSome) := by
   dsimp only [encryptThenMAC]
-  rw [unframe_encPair_encBits, dropFrame_encPair_encBits]
-  by_cases hframe : (encPair encBits encBits (unframe out, dropFrame out) == out) = true
-  · by_cases hdec : (E.decrypt n ke (unframe out)).isSome = true
+  rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
+  by_cases hframe : (encPair encBits encBits (undelimit out, dropDelimited out) == out) = true
+  · by_cases hdec : (E.decrypt n ke (undelimit out)).isSome = true
     · simp only [hframe, hdec, Bool.true_and, ↓reduceIte]
-      have houtEq : encPair encBits encBits (unframe out, dropFrame out) = out :=
+      have houtEq : encPair encBits encBits (undelimit out, dropDelimited out) = out :=
         beq_iff_eq.mp hframe
-      rw [← list_contains_map_encPair queriedPairs (unframe out, dropFrame out), houtEq]
-      cases hlen : ((unframe out).length == M.msgLen n) <;>
+      rw [← list_contains_map_encPair queriedPairs (undelimit out, dropDelimited out), houtEq]
+      cases hlen : ((undelimit out).length == M.msgLen n) <;>
         cases hmem : (queriedPairs.map (encPair encBits encBits)).contains out <;>
-        cases hver : M.verify km (unframe out) (dropFrame out) <;>
+        cases hver : M.verify km (undelimit out) (dropDelimited out) <;>
         simp [hdec]
-    · have hdecF : (E.decrypt n ke (unframe out)).isSome = false := Bool.eq_false_iff.mpr hdec
+    · have hdecF : (E.decrypt n ke (undelimit out)).isSome = false := Bool.eq_false_iff.mpr hdec
       have hlenDummy :
           ((if M.msgLen n == 0 then [false] else []).length == M.msgLen n) = false := by
         cases M.msgLen n <;> rfl
       simp only [hframe, hdecF, Bool.true_and, Bool.false_eq_true, ↓reduceIte, hlenDummy,
         Bool.false_and]
       split_ifs <;> simp [hdecF]
-  · have hframeF : (encPair encBits encBits (unframe out, dropFrame out) == out) = false :=
+  · have hframeF : (encPair encBits encBits (undelimit out, dropDelimited out) == out) = false :=
       Bool.eq_false_iff.mpr hframe
     have hlenDummy : ((if M.msgLen n == 0 then [false] else []).length == M.msgLen n) = false := by
       cases M.msgLen n <;> rfl
@@ -583,18 +585,17 @@ theorem eval_sufCmaGame_etmToMACForger (E : SymmetricCipher) (M : MACScheme)
       intro ⟨⟨⟩, msg⟩ ⟨⟨⟩, queriedPairs⟩
       unfold etmToMACHandler SymmetricCipher.ciEncryptionOracle
       dsimp only [encryptThenMAC]
-      rw [unframe_encPair_encBits, dropFrame_encPair_encBits]
+      rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
       by_cases hlenEq : (msg.length == n) = true
       · simp only [hlenEq, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-          PMF.bind_map, Function.comp_def, PMF.map_bind, ProbComp.eval_bind,
-          ProbComp.eval_pure, PMF.bind_bind]
+          pmf_norm]
         apply PMF.bind_congr_on_support
         intro c hc
         have hcLen : c.length = M.msgLen n := hctLen n ke hke msg (beq_iff_eq.mp hlenEq) c hc
         simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
           MACScheme.signingPairOracle, MACScheme.signingPairOracleOn, hcLen, beq_self_eq_true,
           ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure]
-        simp only [PMF.map_bind, PMF.pure_map, PMF.pure_bind, Prod.map_apply, id_eq]
+        simp only [Prod.map_apply, id_eq, pmf_norm]
         apply PMF.bind_congr_on_support
         intro tag htag
         rw [List.take_of_length_le (htagBound km hkm c hcLen tag htag)]
@@ -689,16 +690,16 @@ noncomputable def etmToOneTimeMACHandler (E : SymmetricCipher) (n tagBound : ℕ
 /-- One-time ciphertext-integrity to `OneTimeSUFCMA` reduction `etmToOneTimeMACForger`
 ([BonehShoup2023], Section 9.4.1, Theorem 9.2, printed p. 367): samples `ke ← E.keyGen n`, runs
 `adversary n []` against `etmToOneTimeMACHandler E n (tagBound n) ke` starting from `false`, and
-extracts the candidate forgery pair `(unframe out.1, dropFrame out.1)` when `out.1` has canonical
-pair framing and `E.decrypt n ke (unframe out.1)` succeeds. -/
+extracts the candidate forgery pair `(undelimit out.1, dropDelimited out.1)` when `out.1` has
+canonical pair framing and `E.decrypt n ke (undelimit out.1)` succeeds. -/
 noncomputable def etmToOneTimeMACForger (E : SymmetricCipher) (M : MACScheme) (tagBound : ℕ → ℕ)
     (adversary : CIAdversary) : Forger :=
   fun n _ => do
     let ke ← ProbOracleComp.sample (E.keyGen n)
     (fun out : List Bool × Bool =>
-      if (encPair encBits encBits (unframe out.1, dropFrame out.1) == out.1) &&
-          (E.decrypt n ke (unframe out.1)).isSome then
-        (unframe out.1, dropFrame out.1)
+      if (encPair encBits encBits (undelimit out.1, dropDelimited out.1) == out.1) &&
+          (E.decrypt n ke (undelimit out.1)).isSome then
+        (undelimit out.1, dropDelimited out.1)
       else
         (if M.msgLen n == 0 then [false] else [], [])) <$>
       (OracleComp.interpret
@@ -768,10 +769,9 @@ theorem eval_sufOneTimeGame_etmToOneTimeMACForger (E : SymmetricCipher) (M : MAC
         let km ← M.keyGen n
         return encPair encBits encBits (ke, km)) := rfl
   simp only [MACScheme.sufOneTimeGame, SymmetricCipher.ciOneTimeGame, etmToOneTimeMACForger,
-    hkeyGen, ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.eval_run_interpret_eq_runWith,
-    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_map,
-    PMF.bind_bind, PMF.pure_bind, PMF.bind_map, Function.comp_def, Prod.map_fst, Prod.map_snd,
-    id_eq]
+    hkeyGen, ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_sample, ProbOracleComp.runWith_map, Prod.map_fst, Prod.map_snd, id_eq,
+    pmf_norm]
   rw [PMF.bind_comm]
   refine PMF.bind_congr_on_support _ _ _ fun ke hke => ?_
   refine PMF.bind_congr_on_support _ _ _ fun km hkm => ?_
@@ -790,14 +790,13 @@ theorem eval_sufOneTimeGame_etmToOneTimeMACForger (E : SymmetricCipher) (M : MAC
           Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map]
       by_cases hlen : (msg.length == n) = true
       · simp only [hlen, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-          Probability.PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def, PMF.map_bind]
+          pmf_norm]
         refine PMF.bind_congr_on_support _ _ _ fun c hc => ?_
         have hcLen : c.length = M.msgLen n := hctLen n ke hke msg (beq_iff_eq.mp hlen) c hc
         simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
           MACScheme.oneTimeSigningPairOracle, MACScheme.signingPairOracleOn, hcLen,
-          beq_self_eq_true, Bool.and_self, List.isEmpty_nil, ↓reduceIte, ProbComp.eval_bind,
-          ProbComp.eval_pure, Probability.PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map,
-          Prod.map_apply, id_eq]
+          beq_self_eq_true, Bool.and_self, List.isEmpty_nil, ↓reduceIte, Prod.map_apply, id_eq,
+          pmf_norm]
         refine PMF.bind_congr_on_support _ _ _ fun tag htag => ?_
         rw [List.take_of_length_le (htagBound km hkm c hcLen tag htag)]
         rfl
@@ -811,7 +810,7 @@ theorem eval_sufOneTimeGame_etmToOneTimeMACForger (E : SymmetricCipher) (M : MAC
     (fun ⟨⟨⟩, msg⟩ pairs => by
       unfold etmOneTimeMACIntermediateOracle SymmetricCipher.oneTimeCIEncryptionOracle
       dsimp only [encryptThenMAC]
-      rw [unframe_encPair_encBits, dropFrame_encPair_encBits, List.isEmpty_map]
+      rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits, List.isEmpty_map]
       by_cases hcond : (pairs.isEmpty && (msg.length == n)) = true <;>
         simp [hcond, ProbComp.eval_bind, ProbComp.eval_pure, Probability.PMF.monad_bind_eq_bind,
           Probability.PMF.monad_pure_eq_pure, ← PMF.bind_pure_comp, Function.comp_def])
@@ -848,8 +847,8 @@ noncomputable def etmToCPAHandler (M : MACScheme) (n : ℕ) (km : List Bool)
     (request : Unit × List Bool) :
     StateT Unit (WordOracleComp Unit) (List Bool) :=
   fun _ =>
-    let m0 := unframe request.2
-    let m1 := dropFrame request.2
+    let m0 := undelimit request.2
+    let m1 := dropDelimited request.2
     if (m0.length == n) && (m1.length == n) then do
       let c ← List.take (M.msgLen n) <$> ProbOracleComp.query ((), request.2)
       (fun tag => (encPair encBits encBits (c, tag), ())) <$>
@@ -969,11 +968,11 @@ theorem eval_cpaGame_etmToCPAAdversary (E : SymmetricCipher) (M : MACScheme)
   refine runWith_unit_map_fst_eq_evalWith _ _ (fun ⟨⟨⟩, payload⟩ => ?_) (adversary n [])
   unfold etmToCPAHandler symmetricCPAReplyOn
   dsimp only [encryptThenMAC, StateT.run]
-  rw [unframe_encPair_encBits, dropFrame_encPair_encBits]
-  by_cases hlenEq : ((unframe payload).length == n && (dropFrame payload).length == n) = true
+  rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
+  by_cases hlenEq : ((undelimit payload).length == n && (dropDelimited payload).length == n) = true
   · simp only [hlenEq, ↓reduceIte, runWith_norm, pmf_norm]
     simp only [Bool.and_eq_true, beq_iff_eq] at hlenEq
-    have hmbLen : (if bit then dropFrame payload else unframe payload).length = n := by
+    have hmbLen : (if bit then dropDelimited payload else undelimit payload).length = n := by
       cases bit <;> simp [hlenEq]
     refine PMF.bind_congr_on_support _ _ _ fun c hc => ?_
     rw [List.take_of_length_le (le_of_eq (hctLen n ke hke _ hmbLen c hc)), ← PMF.bind_pure_comp]
@@ -1032,8 +1031,8 @@ noncomputable def etmToOneTimeCPAHandler (M : MACScheme) (n : ℕ) (km : List Bo
     (request : Unit × List Bool) :
     StateT Bool (WordOracleComp Unit) (List Bool) :=
   fun alreadyQueried =>
-    let m0 := unframe request.2
-    let m1 := dropFrame request.2
+    let m0 := undelimit request.2
+    let m1 := dropDelimited request.2
     if !alreadyQueried && (m0.length == n) && (m1.length == n) then do
       let c ← List.take (M.msgLen n) <$> ProbOracleComp.query ((), request.2)
       (fun tag => (encPair encBits encBits (c, tag), true)) <$>
@@ -1087,9 +1086,8 @@ theorem eval_cpaOneTimeGame_etmToOneTimeCPAAdversary (E : SymmetricCipher) (M : 
         let km ← M.keyGen n
         return encPair encBits encBits (ke, km)) := rfl
   simp only [SymmetricCipher.cpaOneTimeGame, etmToOneTimeCPAAdversary, hkeyGen,
-    ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.eval_run_interpret_eq_runWith,
-    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_map,
-    PMF.bind_bind, PMF.pure_bind, PMF.bind_map, Function.comp_def]
+    ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_sample, ProbOracleComp.runWith_map, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun ke hke => ?_
   refine PMF.bind_congr_on_support _ _ _ fun km _ => ?_
   have hsim := ProbOracleComp.runWith_run_interpret_map
@@ -1104,16 +1102,15 @@ theorem eval_cpaOneTimeGame_etmToOneTimeCPAAdversary (E : SymmetricCipher) (M : 
     rfl
   · unfold etmToOneTimeCPAHandler SymmetricCipher.oneTimeCPAEncryptionOracle
     dsimp only [encryptThenMAC, StateT.run, id_eq]
-    rw [unframe_encPair_encBits, dropFrame_encPair_encBits]
+    rw [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
     by_cases hcond :
-        (!alreadyQueried && ((unframe payload).length == n) &&
-          ((dropFrame payload).length == n)) = true
+        (!alreadyQueried && ((undelimit payload).length == n) &&
+          ((dropDelimited payload).length == n)) = true
     · simp only [hcond, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-        ProbOracleComp.runWith_query, ProbOracleComp.runWith_sample, ProbComp.eval_bind,
-        ProbComp.eval_pure, PMF.map_comp, PMF.map_bind, Function.comp_def, PMF.pure_map,
-        PMF.pure_bind, PMF.bind_bind, Prod.map_apply, id_eq]
+        ProbOracleComp.runWith_query, ProbOracleComp.runWith_sample, Prod.map_apply, id_eq,
+        pmf_norm]
       simp only [Bool.and_eq_true, beq_iff_eq] at hcond
-      have hmbLen : (if bit then dropFrame payload else unframe payload).length = n := by
+      have hmbLen : (if bit then dropDelimited payload else undelimit payload).length = n := by
         cases bit <;> simp [hcond.1.2, hcond.2]
       refine PMF.bind_congr_on_support _ _ _ fun c hc => ?_
       rw [List.take_of_length_le (le_of_eq (hctLen n ke hke _ hmbLen c hc))]
@@ -1427,8 +1424,8 @@ pp. 185–186): on a pair of `n`-bit messages `(m0, m1)`, it samples a random no
 noncomputable def cpaToPrfHandler (n : ℕ) (bit : Bool) (request : Unit × List Bool) :
     StateT Unit (WordOracleComp Unit) (List Bool) :=
   fun _ =>
-    let m0 := unframe request.2
-    let m1 := dropFrame request.2
+    let m0 := undelimit request.2
+    let m1 := dropDelimited request.2
     if (m0.length == n) && (m1.length == n) then do
       let msg := if bit then m1 else m0
       let r ← ProbOracleComp.sample (BitString.sampleList n)
@@ -1500,7 +1497,7 @@ theorem eval_prfRealGame_cpaToPrfDistinguisher (family : List Bool → List Bool
   refine runWith_unit_map_fst_eq_evalWith _ _ (fun ⟨⟨⟩, payload⟩ => ?_) (adversary n [])
   unfold cpaToPrfHandler symmetricCPAReplyOn
   dsimp only [prfCipher, StateT.run]
-  by_cases hlenEq : ((unframe payload).length == n && (dropFrame payload).length == n) = true
+  by_cases hlenEq : ((undelimit payload).length == n && (dropDelimited payload).length == n) = true
   · simp only [hlenEq, ↓reduceIte, runWith_norm, pmf_norm, BitString.eval_sampleList]
     refine PMF.bind_congr_on_support _ _ _ fun r hr => ?_
     have hrLen : r.length = n := BitString.length_of_mem_support_uniformList hr
@@ -1509,45 +1506,70 @@ theorem eval_prfRealGame_cpaToPrfDistinguisher (family : List Bool → List Bool
     simp [prfOracle, hrLen, List.take_of_length_le hpadLen.le]
   · simp [hlenEq, runWith_norm, pmf_norm]
 
+/-- Named state record for the `prfCipher` CPA collision hop ([BonehShoup2023], Section 5.4.1,
+Theorem 5.2, Games 2 and 3), pairing the random-function `cache` with the sticky nonce-collision
+flag `bad`. -/
+private structure PRFCipherBadState where
+  cache : List (List Bool × List Bool)
+  bad : Bool
+
+private def PRFCipherBadState.cacheLens :
+    StateLens PRFCipherBadState (List (List Bool × List Bool)) where
+  get s := s.cache
+  set s c := { s with cache := c }
+  get_set _ _ := rfl
+  set_get _ := rfl
+  set_set _ _ _ := rfl
+
+private def PRFCipherBadState.badLens : StateLens PRFCipherBadState Bool where
+  get s := s.bad
+  set s b := { s with bad := b }
+  get_set _ _ := rfl
+  set_get _ := rfl
+  set_set _ _ _ := rfl
+
 /-- Per-step kernel for the faithful lazy random-function CPA game ([BonehShoup2023], Section
-5.4.1, Theorem 5.2, Game 2 "faithful gnome", printed p. 186), returning a per-call collision
-indicator `(cache.lookup r).isSome` lifted via `OracleComp.withBadFlag`. -/
+5.4.1, Theorem 5.2, Game 2 "faithful gnome", printed p. 186), zooming `memoize` onto
+`PRFCipherBadState.cache` via `cacheLens.zoom` and setting `bad := (st.cache.lookup r).isSome` for
+`badLens.latch`. -/
 private noncomputable def prfCipherFaithfulStep (n : ℕ) (bit : Bool)
-    (request : Unit × List Bool) (cache : List (List Bool × List Bool)) :
-    PMF (List Bool × (List (List Bool × List Bool) × Bool)) :=
-  let m0 := unframe request.2
-  let m1 := dropFrame request.2
+    (request : Unit × List Bool) (st : PRFCipherBadState) :
+    PMF (List Bool × PRFCipherBadState) :=
+  let m0 := undelimit request.2
+  let m1 := dropDelimited request.2
   if (m0.length == n) && (m1.length == n) then do
     let msg := if bit then m1 else m0
     let r ← BitString.uniformList n
-    (memoize (fun _ => BitString.uniformList n) r cache).map fun res =>
-      (r ++ List.zipWith xor (res.1.take n) msg, (res.2, (cache.lookup r).isSome))
+    (PRFCipherBadState.cacheLens.zoom (memoize (fun _ => BitString.uniformList n) r) st).map
+      fun res =>
+        (r ++ List.zipWith xor (res.1.take n) msg,
+          { res.2 with bad := (st.cache.lookup r).isSome })
   else
-    PMF.pure ([], (cache, false))
+    PMF.pure ([], { st with bad := false })
 
 /-- Per-step kernel for the forgetful CPA game ([BonehShoup2023], Section 5.4.1, Theorem 5.2,
-Game 3 "forgetful gnome", printed p. 187), sampling a fresh `pad` regardless of `cache` and
-returning `(cache.lookup r).isSome` as per-call collision indicator. -/
+Game 3 "forgetful gnome", printed p. 187), sampling a fresh `pad` regardless of `st.cache` and
+recording `(st.cache.lookup r).isSome` as the per-call collision indicator. -/
 private noncomputable def prfCipherForgetfulStep (n : ℕ) (bit : Bool)
-    (request : Unit × List Bool) (cache : List (List Bool × List Bool)) :
-    PMF (List Bool × (List (List Bool × List Bool) × Bool)) :=
-  let m0 := unframe request.2
-  let m1 := dropFrame request.2
+    (request : Unit × List Bool) (st : PRFCipherBadState) :
+    PMF (List Bool × PRFCipherBadState) :=
+  let m0 := undelimit request.2
+  let m1 := dropDelimited request.2
   if (m0.length == n) && (m1.length == n) then do
     let msg := if bit then m1 else m0
     let r ← BitString.uniformList n
     (BitString.uniformList n).map fun pad =>
-      (r ++ List.zipWith xor (pad.take n) msg, ((r, pad) :: cache, (cache.lookup r).isSome))
+      (r ++ List.zipWith xor (pad.take n) msg, ⟨(r, pad) :: st.cache, (st.cache.lookup r).isSome⟩)
   else
-    PMF.pure ([], (cache, false))
+    PMF.pure ([], ⟨st.cache, false⟩)
 
 /-- Bit-independent one-time-pad CPA oracle: on a valid pair of `n`-bit messages, samples
 independent uniform `n`-bit strings `r` and `pad` and returns `r ++ pad`. -/
 private noncomputable def prfCipherOTPOracle (n : ℕ) (request : Unit × List Bool) :
     StateT Unit PMF (List Bool) :=
   fun _ =>
-    let m0 := unframe request.2
-    let m1 := dropFrame request.2
+    let m0 := undelimit request.2
+    let m1 := dropDelimited request.2
     if (m0.length == n) && (m1.length == n) then do
       let r ← BitString.uniformList n
       (BitString.uniformList n).map fun pad => (r ++ pad, ())
@@ -1557,116 +1579,123 @@ private noncomputable def prfCipherOTPOracle (n : ℕ) (request : Unit × List B
 private theorem eval_prfIdealGame_cpaToPrfDistinguisher (adversary : OracleDistinguisher)
     (bit : Bool) (n : ℕ) :
     ProbComp.eval (prfIdealGame id id (cpaToPrfDistinguisher adversary bit) n) =
-      (ProbOracleComp.runWith (OracleComp.withBadFlag (prfCipherFaithfulStep n bit))
-        (adversary n []) ([], false)).map Prod.fst := by
+      (ProbOracleComp.runWith (PRFCipherBadState.badLens.latch (prfCipherFaithfulStep n bit))
+        (adversary n []) ⟨[], false⟩).map Prod.fst := by
   rw [prfIdealGame_eq_cached]
   simp only [cpaToPrfDistinguisher, ProbComp.eval_map, ProbOracleComp.eval_run_interpret_eq_runWith,
     ProbOracleComp.runWith_map, PMF.map_comp]
   have hsim := ProbOracleComp.runWith_run_interpret_map
     (cpaToPrfHandler n bit)
-    (fun req s => ProbComp.eval (cachedRandomFunctionOracle n n req.2 s))
-    (fun q cache => (prfCipherFaithfulStep n bit q cache).map (Prod.map id Prod.fst))
+    (fun req s => ProbComp.eval (cachedRandomFunctionOracle (·.length == n) n req.2 s))
+    (fun q cache =>
+      (prfCipherFaithfulStep n bit q ⟨cache, false⟩).map (Prod.map id PRFCipherBadState.cache))
     (fun _ => ()) id
     (fun ⟨⟨⟩, payload⟩ cache => by
       unfold cpaToPrfHandler prfCipherFaithfulStep
       dsimp only [StateT.run, id_eq]
-      by_cases hlenEq : ((unframe payload).length == n && (dropFrame payload).length == n) = true
+      by_cases hlenEq : ((undelimit payload).length == n && (dropDelimited payload).length == n) =
+        true
       · simp only [hlenEq, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
           ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, BitString.eval_sampleList,
-          Probability.PMF.monad_bind_eq_bind, PMF.map_bind, PMF.bind_map, PMF.map_comp,
-          Function.comp_def, Prod.map_apply, id_eq]
+          StateLens.zoom, PRFCipherBadState.cacheLens, Prod.map_apply, id_eq, pmf_norm]
         refine PMF.bind_congr_on_support _ _ _ fun r hr => ?_
         have hrLen : r.length = n := BitString.length_of_mem_support_uniformList hr
-        simp only [cachedRandomFunctionOracle, hrLen, ↓reduceIte, ProbComp.eval_memoize,
-          BitString.eval_sampleList]
+        simp only [cachedRandomFunctionOracle, cachedSamplerOracle, beq_iff_eq, hrLen, ↓reduceIte,
+          ProbComp.eval_memoize, BitString.eval_sampleList]
         rfl
       · simp [hlenEq, ProbOracleComp.runWith_pure])
     (adversary n []) []
-  have hdrop := ProbOracleComp.runWith_withBadFlag_map_fst (prfCipherFaithfulStep n bit)
-    (fun q cache => (prfCipherFaithfulStep n bit q cache).map (Prod.map id Prod.fst))
-    (fun _ _ => rfl) (adversary n []) [] false
+  have hdrop := PRFCipherBadState.badLens.runWith_latch_map (prfCipherFaithfulStep n bit)
+    (fun q cache =>
+      (prfCipherFaithfulStep n bit q ⟨cache, false⟩).map (Prod.map id PRFCipherBadState.cache))
+    PRFCipherBadState.cache (fun _ _ => rfl)
+    (fun _ ⟨_, b⟩ hb => by subst hb; rfl) (adversary n []) ⟨[], false⟩
   have h1 := congrArg (PMF.map (fun x => x.1.1)) hsim
   have h2 := congrArg (PMF.map Prod.fst) hdrop
   simp only [PMF.map_comp, Function.comp_def, id_eq] at h1 h2 ⊢
   exact h1.trans h2.symm
 
 private theorem run_prfCipherForgetfulStep_map_fst (adversary : OracleDistinguisher)
-    (bit : Bool) (n : ℕ) (cache : List (List Bool × List Bool)) (bad : Bool) :
-    (ProbOracleComp.runWith (OracleComp.withBadFlag (prfCipherForgetfulStep n bit))
-        (adversary n []) (cache, bad)).map Prod.fst =
+    (bit : Bool) (n : ℕ) (st : PRFCipherBadState) :
+    (ProbOracleComp.runWith (PRFCipherBadState.badLens.latch (prfCipherForgetfulStep n bit))
+        (adversary n []) st).map Prod.fst =
     (ProbOracleComp.runWith (prfCipherOTPOracle n) (adversary n []) ()).map Prod.fst := by
-  have hsim := ProbOracleComp.runWith_map_state
-    (oracle := OracleComp.withBadFlag (prfCipherForgetfulStep n bit))
-    (oracle' := prfCipherOTPOracle n)
-    (represent := fun _ : List (List Bool × List Bool) × Bool => ())
-    (step := by
-      intro ⟨⟨⟩, payload⟩ ⟨c, b⟩
-      unfold OracleComp.withBadFlag prfCipherForgetfulStep prfCipherOTPOracle
-      by_cases hlenEq : ((unframe payload).length == n && (dropFrame payload).length == n) = true
-      · simp only [hlenEq, ↓reduceIte, Probability.PMF.monad_bind_eq_bind, PMF.map_bind,
-          PMF.map_comp, Function.comp_def, Prod.map_fst, id_eq]
+  have hsim := PRFCipherBadState.badLens.runWith_latch_map (prfCipherForgetfulStep n bit)
+    (prfCipherOTPOracle n) (fun _ => ()) (fun _ _ => rfl)
+    (fun ⟨⟨⟩, payload⟩ s _ => by
+      unfold prfCipherForgetfulStep prfCipherOTPOracle
+      by_cases hlenEq : ((undelimit payload).length == n && (dropDelimited payload).length == n) =
+        true
+      · simp only [hlenEq, ↓reduceIte, Prod.map_apply, id_eq, pmf_norm]
         simp only [Bool.and_eq_true, beq_iff_eq] at hlenEq
-        have hmsgLen : (if bit then dropFrame payload else unframe payload).length = n := by
+        have hmsgLen : (if bit then dropDelimited payload else undelimit payload).length = n := by
           cases bit <;> simp [hlenEq]
         congr 1 with r : 1
         have hpad :
             (BitString.uniformList n).map
               (fun pad => (r ++ List.zipWith xor (pad.take n)
-                (if bit then dropFrame payload else unframe payload), ())) =
+                (if bit then dropDelimited payload else undelimit payload), ())) =
             ((BitString.uniformList n).map
               (fun pad => List.zipWith xor (pad.take n)
-                (if bit then dropFrame payload else unframe payload))).map
+                (if bit then dropDelimited payload else undelimit payload))).map
               (fun otp => (r ++ otp, ())) := by
           simp [PMF.map_comp, Function.comp_def]
         rw [hpad, BitString.uniformList_map_take_zipWith_xor hmsgLen]
       · simp [hlenEq])
-    (adversary n []) (cache, bad)
+    (adversary n []) st
   have h := congrArg (PMF.map Prod.fst) hsim
-  simp only [PMF.map_comp, Function.comp_def] at h
-  exact h
+  simpa only [PMF.map_comp, Function.comp_def, Prod.map_fst, id_eq] using h
 
 private theorem identicalUntilBad_prfCipherStep (n : ℕ) (bit : Bool) :
     ProbOracleComp.IdenticalUntilBad
-      (OracleComp.withBadFlag (prfCipherFaithfulStep n bit))
-      (OracleComp.withBadFlag (prfCipherForgetfulStep n bit))
-      OracleComp.FlagBad := by
-  refine ProbOracleComp.identicalUntilBad_withBadFlag _ _ fun request cache a cache' => ?_
+      (PRFCipherBadState.badLens.latch (prfCipherFaithfulStep n bit))
+      (PRFCipherBadState.badLens.latch (prfCipherForgetfulStep n bit))
+      PRFCipherBadState.badLens.Bad := by
+  refine PRFCipherBadState.badLens.probIdenticalUntilBad_latch _ _
+    fun request st _ _ st' hst' => ?_
   unfold prfCipherFaithfulStep prfCipherForgetfulStep
-  by_cases hlenEq : ((unframe request.2).length == n && (dropFrame request.2).length == n) = true
+  by_cases hlenEq : ((undelimit request.2).length == n && (dropDelimited request.2).length == n) =
+    true
   · simp only [hlenEq, ↓reduceIte, Probability.PMF.monad_bind_eq_bind, PMF.bind_apply]
     refine tsum_congr fun r => congrArg (_ * ·) ?_
-    cases hlookup : cache.lookup r with
+    cases hlookup : st.cache.lookup r with
     | some _ =>
       refine ((PMF.apply_eq_zero_iff _ _).mpr fun hx => ?_).trans
         ((PMF.apply_eq_zero_iff _ _).mpr fun hx => ?_).symm <;>
       · obtain ⟨_, -, hres⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
-        exact Bool.false_ne_true (congrArg (fun x => x.2.2) hres).symm
+        have hbad : st'.bad = true := by
+          have := congrArg (fun x => x.2.bad) hres
+          exact this.symm
+        exact Bool.false_ne_true (hst'.symm.trans hbad)
     | none =>
-      simp [memoize_of_none, hlookup, PMF.map, Function.comp_def,
-        Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure]
+      rw [PRFCipherBadState.cacheLens.zoom_memoize_of_none _ r st hlookup]
+      simp [PRFCipherBadState.cacheLens, PMF.monad_map_eq_map, PMF.map_comp,
+        Function.comp_def]
   · simp [hlenEq]
 
 private theorem step_bad_prfCipherForgetfulStep_le (n : ℕ) (bit : Bool)
-    (request : Unit × List Bool) (cache : List (List Bool × List Bool)) :
-    (prfCipherForgetfulStep n bit request cache).toOuterMeasure {x | OracleComp.FlagBad x.2} ≤
-      (cache.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) := by
+    (request : Unit × List Bool) (st : PRFCipherBadState) :
+    (prfCipherForgetfulStep n bit request st).toOuterMeasure
+        {x | PRFCipherBadState.badLens.Bad x.2} ≤
+      (st.cache.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ n) := by
   unfold prfCipherForgetfulStep
-  by_cases hlenEq : ((unframe request.2).length == n && (dropFrame request.2).length == n) = true
+  by_cases hlenEq : ((undelimit request.2).length == n && (dropDelimited request.2).length == n) =
+    true
   · simp only [hlenEq, ↓reduceIte, Probability.PMF.monad_bind_eq_bind]
     refine (Probability.PMF.toOuterMeasure_bind_failure_le
-      (BitString.uniformList n) _ {r : List Bool | (cache.lookup r).isSome = false}
-      {x : List Bool × (List (List Bool × List Bool) × Bool) | OracleComp.FlagBad x.2} 0
+      (BitString.uniformList n) _ {r : List Bool | (st.cache.lookup r).isSome = false}
+      {x : List Bool × PRFCipherBadState | PRFCipherBadState.badLens.Bad x.2} 0
       fun r _ hr => nonpos_iff_eq_zero.mpr <|
         (PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr <|
           Set.disjoint_left.mpr fun x hx hbad => by
             obtain ⟨_, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
             exact Bool.false_ne_true (hr.symm.trans hbad)).trans ?_
-    have hcompl : {r : List Bool | (cache.lookup r).isSome = false}ᶜ =
-        {r : List Bool | (cache.lookup r).isSome = true} := by
+    have hcompl : {r : List Bool | (st.cache.lookup r).isSome = false}ᶜ =
+        {r : List Bool | (st.cache.lookup r).isSome = true} := by
       ext r; simp
     rw [hcompl, add_zero]
-    exact BitString.toOuterMeasure_lookup_uniformList_le n cache
-  · simp [hlenEq, OracleComp.FlagBad]
+    exact BitString.toOuterMeasure_lookup_uniformList_le n st.cache
+  · simp [hlenEq, StateLens.Bad, PRFCipherBadState.badLens]
 
 private theorem advantage_prfIdealGame_prfCipherOTPOracle_le (adversary : OracleDistinguisher)
     (bit : Bool) (n Q : ℕ) (hq : (adversary n []).IsQueryBounded Q) :
@@ -1675,34 +1704,28 @@ private theorem advantage_prfIdealGame_prfCipherOTPOracle_le (adversary : Oracle
       ((ProbOracleComp.runWith (prfCipherOTPOracle n) (adversary n []) ()).map Prod.fst) : ℝ) ≤
       (Q : ℝ) ^ 2 / (2 : ℝ) ^ n := by
   rw [eval_prfIdealGame_cpaToPrfDistinguisher,
-    ← run_prfCipherForgetfulStep_map_fst adversary bit n [] false]
+    ← run_prfCipherForgetfulStep_map_fst adversary bit n ⟨[], false⟩]
   set δ : ℝ≥0∞ := (1 : ℝ≥0∞) / 2 ^ n
   have hiub := identicalUntilBad_prfCipherStep n bit
-  have hclose := (hiub.closeTo_run (adversary n []) ([], false)).map Prod.fst
+  have hclose := (hiub.closeTo_run (adversary n []) ⟨[], false⟩).map Prod.fst
   rw [hiub.bad_eq] at hclose
-  have hbad := ProbOracleComp.toOuterMeasure_bad_le
-    (handler := OracleComp.withBadFlag (prfCipherForgetfulStep n bit))
-    (bad := OracleComp.FlagBad) (fun _ => 1)
-    (fun st => (st.1.length : ℝ≥0∞) * δ) δ
-    (fun q ⟨c, b⟩ hb => by
-      have hb' : b = false := Bool.eq_false_iff.mpr hb
-      subst hb'
-      simpa only [OracleComp.withBadFlag_false, Nat.cast_one, one_mul] using
-        step_bad_prfCipherForgetfulStep_le n bit q c)
-    (fun q ⟨c, b⟩ _ x hx _ => by
-      unfold OracleComp.withBadFlag prfCipherForgetfulStep at hx
-      by_cases hlen : ((unframe q.2).length == n && (dropFrame q.2).length == n) = true
-      · simp only [hlen, ↓reduceIte, Probability.PMF.monad_bind_eq_bind, PMF.map_bind,
-          PMF.map_comp, Function.comp_def, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hx
+  have hbad := PRFCipherBadState.badLens.toOuterMeasure_latch_le
+    (step := prfCipherForgetfulStep n bit)
+    (fun _ => 1) (fun st => (st.cache.length : ℝ≥0∞) * δ) δ
+    (fun q st _ => by
+      simpa only [Nat.cast_one, one_mul] using step_bad_prfCipherForgetfulStep_le n bit q st)
+    (fun q st _ x hx _ => by
+      unfold prfCipherForgetfulStep at hx
+      by_cases hlen : ((undelimit q.2).length == n && (dropDelimited q.2).length == n) = true
+      · simp only [hlen, ↓reduceIte, Probability.PMF.monad_bind_eq_bind,
+          PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hx
         obtain ⟨r, -, pad, -, rfl⟩ := hx
-        simp only [Prod.map_snd, Prod.map_fst, id_eq, List.length_cons, Nat.cast_add, Nat.cast_one,
-          add_mul, one_mul]
+        simp only [List.length_cons, Nat.cast_add, Nat.cast_one, add_mul, one_mul]
         exact le_rfl
-      · simp only [hlen, Bool.false_eq_true, ↓reduceIte, PMF.pure_map,
-          PMF.mem_support_pure_iff] at hx
+      · simp only [hlen, Bool.false_eq_true, ↓reduceIte, PMF.mem_support_pure_iff] at hx
         subst hx
         exact le_add_of_nonneg_right zero_le)
-    hq hq (s := ([], false)) Bool.false_ne_true
+    hq hq (s := ⟨[], false⟩) rfl
   have hadv := Game.closeTo_iff_coe_advantage_le.mp (hclose.mono hbad)
   simp only [List.length_nil, Nat.cast_zero, zero_mul, zero_add, δ] at hadv
   ennreal_to_real at hadv

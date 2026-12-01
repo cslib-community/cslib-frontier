@@ -12,10 +12,12 @@ public import CslibFrontier.Languages.Probabilistic.RandomOracle
 public import CslibFrontier.Probability.KWiseIndependent.DoubleTabulation
 public import CslibFrontier.Probability.KWiseIndependent.Trinomial
 public import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Probability.KWiseIndependent.DoubleTabulation.Parameters
 import CslibFrontier.Probability.KWiseIndependent.Restriction
 import CslibFrontier.Probability.PMF.UniformBound
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Pagh–Rodler Cuckoo Graph Dichotomy and Walk Tail Bounds for Highly Independent Hash Pairs
@@ -218,8 +220,8 @@ private theorem equationChain_congr_of_eqOn {U m : ℕ} {f₁ f₂ : Fin U → F
 /-- Extending `y : T → Fin m` to `insert w T` by assigning `w` the value `y ⟨v, hv⟩`. -/
 private def extendRestrict {U m : ℕ} {T : Finset (Fin U)} (w : Fin U) {v : Fin U} (hv : v ∈ T)
     (y : T → Fin m) (x : ↥(insert w T)) : Fin m :=
-  if hxw : x.1 = w then y ⟨v, hv⟩
-  else y ⟨x.1, Finset.mem_of_mem_insert_of_ne x.2 hxw⟩
+  if hxw : x.val = w then y ⟨v, hv⟩
+  else y ⟨x.val, Finset.mem_of_mem_insert_of_ne x.property hxw⟩
 
 private theorem restrict_insert_eq_extendRestrict_iff {U m : ℕ} {T : Finset (Fin U)} {w v : Fin U}
     (hw : w ∉ T) (hv : v ∈ T) (f : Fin U → Fin m) (y : T → Fin m) :
@@ -1268,25 +1270,11 @@ private theorem not_goodForSet_imp_exists_walkBadAt {U m maxLoop : ℕ} {h₁ h�
       · exact Or.inr ⟨L, hL, p, s, j, y, hidx, hinj, hy0, fun i => hsub_erase _ (hymem i), heq⟩
     · exact ih hnodup.2 hsub_ks hrep
 
-/-- Elementary dyadic sum bound in `ℕ`: if `2 ^ (r + 1) * f r ≤ M` for all `r < K`, then
-`2 ^ K * (∑ r ∈ Finset.range K, f r) + M ≤ 2 ^ K * M`, and in particular
-`∑ r ∈ Finset.range K, f r ≤ M`. -/
-private theorem two_pow_mul_sum_range_add_le {f : ℕ → ℕ} {M : ℕ} :
-    ∀ (K : ℕ), (∀ r < K, 2 ^ (r + 1) * f r ≤ M) →
-      2 ^ K * (∑ r ∈ Finset.range K, f r) + M ≤ 2 ^ K * M
-  | 0, _ => by simp
-  | K + 1, hle => by
-    have ih := two_pow_mul_sum_range_add_le K fun r hr => hle r (by omega)
-    have hK := hle K (by omega)
-    rw [Finset.sum_range_succ]
-    rw [pow_succ'] at hK ⊢
-    linarith
-
 private theorem sum_range_le_of_two_pow_mul_le {f : ℕ → ℕ} {M K : ℕ}
     (hle : ∀ r < K, 2 ^ (r + 1) * f r ≤ M) :
-    ∑ r ∈ Finset.range K, f r ≤ M := by
-  have h1 := two_pow_mul_sum_range_add_le K hle
-  exact Nat.le_of_mul_le_mul_left (by omega) (Nat.two_pow_pos K)
+    ∑ r ∈ Finset.range K, f r ≤ M :=
+  (Nat.sum_range_le_of_pow_mul_le (by decide) hle).trans (by
+    simpa only [pow_one, Nat.reduceSub, Nat.div_one] using Nat.div_mul_le_self M 2)
 
 private theorem two_pow_le_thirty_two_pow {e ℓ : ℕ} (h : e ≤ 5 * ℓ) : 2 ^ e ≤ 32 ^ ℓ :=
   (Nat.pow_le_pow_right two_pos h).trans_eq (pow_mul 2 5 ℓ)
@@ -1621,17 +1609,6 @@ theorem isCuckooHashPair_uniform {U m : ℕ} [NeZero m] (n_max MaxLoop : ℕ)
   have hid := isKWiseIndependentHash_id (X := Fin U) (Y := Fin m) (2 * MaxLoop + 2)
   exact isCuckooHashPair_of_kWiseIndependent n_max MaxLoop hid hid hm hloop_ge hloop_le
 
-/-- Equivalence between a pair of hash functions `(Fin U → Fin m) × (Fin U → Fin m)` and a single
-table-indexed hash oracle `Bool × Fin U → Fin m`. -/
-private def hashPairEquiv (U m : ℕ) :
-    ((Fin U → Fin m) × (Fin U → Fin m)) ≃ (Bool × Fin U → Fin m) where
-  toFun p q := if q.1 then p.2 q.2 else p.1 q.2
-  invFun f := (fun x => f (false, x), fun x => f (true, x))
-  left_inv p := by ext <;> rfl
-  right_inv f := by
-    funext ⟨b, x⟩
-    cases b <;> rfl
-
 /-- **Lazy random-oracle equivalence for the uniform cuckoo hash pair**:
 Sampling `(h₁, h₂)` eagerly from `PMF.uniformOfFintype ((Fin U → Fin m) × (Fin U → Fin m))` and
 interpreting queries `(b, x) : Bool × Fin U` via `if b then h₂ x else h₁ x` has the exact same
@@ -1645,10 +1622,13 @@ theorem uniform_interpret_eq_lazy_hashPair {U m : ℕ} [NeZero m] {α : Type}
         program) =
       ((OracleComp.interpret (RandomOracle.answer (fun _ => PMF.uniformOfFintype (Fin m)))
         program).run (fun _ => none)).map Prod.fst := by
-  refine Eq.trans ?_ (RandomOracle.uniform_interpret_eq_lazy program)
-  rw [← PMF.uniformOfFintype_map_equiv (hashPairEquiv U m), PMF.monad_bind_eq_bind,
-    PMF.monad_bind_eq_bind, PMF.bind_map]
-  rfl
+  rw [← RandomOracle.uniform_interpret_eq_lazy program]
+  relabel_uniform (fun (p : (Fin U → Fin m) × (Fin U → Fin m)) (q : Bool × Fin U) =>
+    if q.1 then p.2 q.2 else p.1 q.2)
+  · rintro ⟨f₁, g₁⟩ ⟨f₂, g₂⟩ h
+    exact Prod.ext (funext fun x => congr_fun h (false, x))
+      (funext fun x => congr_fun h (true, x))
+  · simp [Fintype.card_prod, ← pow_add, two_mul]
 
 /-! ## Section 5: High-probability `k`-wise independence bridge and Double Tabulation -/
 
