@@ -50,6 +50,11 @@ provides. Its conclusion is the premise of strategy extraction,
 
 ## Main results
 
+* `Cslib.PCP.ParallelRepetition.aliceWeight`, `Cslib.PCP.ParallelRepetition.bobWeight`,
+  `Cslib.PCP.ParallelRepetition.sum_ite_reveal_mul_prod`,
+  `Cslib.PCP.ParallelRepetition.map_condLaw_with_tuples_apply`: shared free-coordinate
+  factorization weights and bit-sum reduction used here and in
+  `CslibFrontier/Computability/PCP/ParallelRepetition/Projection.lean`.
 * `Cslib.PCP.ParallelRepetition.exists_map_condLaw_apply_eq_mul`: the product form (5.5) of the
   conditioned law.
 * `Cslib.PCP.ParallelRepetition.isEmbeddable_map_condLaw_tuples`: the exact embedding of the second
@@ -83,25 +88,25 @@ open Classical in
 /-- Alice's factor at a free coordinate `i ≠ j` whose revealed half is `h`, as a function of her
 question there. If `h` is her question `x'`, her question must be `x'`; if `h` is Bob's question
 `y'`, the factor is the mass of the pair `(x, y')`. -/
-private noncomputable def aliceWeight : X ⊕ Y → X → ℝ≥0∞
+noncomputable def aliceWeight : X ⊕ Y → X → ℝ≥0∞
   | .inl x', x => if x = x' then 1 else 0
   | .inr y', x => G.questions (x, y')
 
 open Classical in
 /-- Bob's factor at a free coordinate `i ≠ j` whose revealed half is `h`, as a function of his
 question there. -/
-private noncomputable def bobWeight : X ⊕ Y → Y → ℝ≥0∞
+noncomputable def bobWeight : X ⊕ Y → Y → ℝ≥0∞
   | .inl x', y => G.questions (x', y)
   | .inr y', y => if y = y' then 1 else 0
 
-private theorem aliceWeight_ne_top (h : X ⊕ Y) (x : X) : aliceWeight G h x ≠ ∞ := by
+theorem aliceWeight_ne_top (h : X ⊕ Y) (x : X) : aliceWeight G h x ≠ ∞ := by
   cases h with
   | inl x' =>
     simp only [aliceWeight]
     split_ifs <;> simp
   | inr y' => exact PMF.apply_ne_top _ _
 
-private theorem bobWeight_ne_top (h : X ⊕ Y) (y : Y) : bobWeight G h y ≠ ∞ := by
+theorem bobWeight_ne_top (h : X ⊕ Y) (y : Y) : bobWeight G h y ≠ ∞ := by
   cases h with
   | inl x' => exact PMF.apply_ne_top _ _
   | inr y' =>
@@ -129,6 +134,51 @@ private theorem mul_sum_reveal (h : X ⊕ Y) (p : X × Y) :
     · subst hy
       simp
     · simp [hy, Ne.symm hy]
+
+/-- Summing a question-pair product over free-coordinate bits matching the revealed halves `sh`
+outside `C ∪ {j}` factors into the common factor on `C ∪ {j}` and the Alice and Bob weight
+products on the remaining free coordinates. -/
+theorem sum_ite_reveal_mul_prod {n : ℕ} {C : Finset (Fin n)}
+    (j : {i // i ∉ C}) (sh : {i : {i // i ∉ C} // i ≠ j} → X ⊕ Y) (q : Fin n → X × Y)
+    (norm : ℝ≥0∞) {p : ({i // i ∉ C} → Bool) → Prop} [DecidablePred p]
+    (hp : ∀ d, p d ↔ ∀ i, sh i = reveal (d i) (q i)) :
+    (∑ d : {i // i ∉ C} → Bool,
+      if p d then (2 ^ #Cᶜ)⁻¹ * (∏ i, G.questions (q i)) * norm else 0) =
+      2 * (2 ^ #Cᶜ)⁻¹ * norm * G.questions (q j) * (∏ i : C, G.questions (q i)) *
+        (∏ i, aliceWeight G (sh i) (q i).1) * (∏ i, bobWeight G (sh i) (q i).2) := by
+  classical
+  have hbits (φ : {i : {i // i ∉ C} // i ≠ j} → Bool → ℝ≥0∞) :
+      ∑ d : {i // i ∉ C} → Bool, ∏ i, φ i (d i) = 2 * ∏ i, ∑ b, φ i b := by
+    rw [Fintype.sum_equiv (Equiv.piSplitAt j fun _ => Bool) (fun d => ∏ i, φ i (d i))
+      (fun e => ∏ i, φ i (e.2 i)) fun _ => rfl, Fintype.sum_prod_type]
+    dsimp only
+    rw [Fintype.prod_sum, Finset.sum_const, Finset.card_univ, Fintype.card_bool, nsmul_eq_mul,
+      Nat.cast_ofNat]
+  have hsum (c : ℝ≥0∞) : ∑ d : {i // i ∉ C} → Bool, (if p d then c else 0) =
+      2 * (∏ i, ∑ b : Bool, if sh i = reveal b (q i) then 1 else 0) * c := by
+    have hcongr : ∑ d : {i // i ∉ C} → Bool, (if p d then c else 0) =
+        ∑ d : {i // i ∉ C} → Bool, (if ∀ i, sh i = reveal (d i) (q i) then c else 0) :=
+      Finset.sum_congr rfl fun d _ => by simp only [hp d]
+    rw [hcongr]
+    simp only [← boole_mul _ c, ← Finset.sum_mul, ← Fintype.prod_boole]
+    exact congrArg (· * c) (hbits fun i b => if sh i = reveal b (q i) then 1 else 0)
+  rw [hsum]
+  have hprod : (∏ i, G.questions (q i)) *
+      ∏ i : {i : {i // i ∉ C} // i ≠ j}, (∑ b : Bool, if sh i = reveal b (q i) then 1 else 0) =
+        (∏ i : C, G.questions (q i)) * G.questions (q j) *
+          ((∏ i, aliceWeight G (sh i) (q i).1) * ∏ i, bobWeight G (sh i) (q i).2) := by
+    rw [← Finset.prod_mul_prod_compl C, ← Finset.prod_coe_sort C,
+      Finset.prod_subtype Cᶜ (fun _ => Finset.mem_compl) fun i => G.questions (q i),
+      Fintype.prod_eq_mul_prod_subtype_ne (fun i : {i // i ∉ C} => G.questions (q i)) j,
+      ← Finset.prod_mul_distrib, mul_assoc, mul_assoc, ← Finset.prod_mul_distrib, mul_assoc]
+    simp only [mul_sum_reveal]
+  calc 2 * (∏ i : {i : {i // i ∉ C} // i ≠ j},
+          ∑ b : Bool, if sh i = reveal b (q i) then 1 else 0) *
+          ((2 ^ #Cᶜ)⁻¹ * (∏ i, G.questions (q i)) * norm)
+      = 2 * (2 ^ #Cᶜ)⁻¹ * norm * ((∏ i, G.questions (q i)) *
+          ∏ i : {i : {i // i ∉ C} // i ≠ j},
+            ∑ b : Bool, if sh i = reveal b (q i) then 1 else 0) := by ring
+    _ = _ := by rw [hprod]; ring
 
 end Weights
 
@@ -190,6 +240,34 @@ private noncomputable def pairFactor :
 
 variable {G ha hb}
 
+open Classical in
+/-- Pointwise mass of `condLaw` paired with the separated question tuples `(xs, ys)` and an
+arbitrary observable `f`: only the single pair tuple `q` with `(Prod.fst ∘ q, Prod.snd ∘ q) =
+(xs, ys)` contributes, leaving a sum over the free-coordinate bits `d`. -/
+theorem map_condLaw_with_tuples_apply {Z : Type*}
+    (hC : ∃ q ∈ G.winsOn ha hb C, q ∈ (G.pow n).questions.support)
+    (f : Sample X Y C → Z) (z : Z) (q : Fin n → X × Y) :
+    ((condLaw G C ha hb hC).map fun ω => (f ω, (Prod.fst ∘ ω.2, Prod.snd ∘ ω.2)))
+        (z, (Prod.fst ∘ q, Prod.snd ∘ q)) =
+      ∑ d : {i // i ∉ C} → Bool,
+        if z = f (d, q) then
+          (if q ∈ winsOnPairs G C ha hb then (2 ^ #Cᶜ)⁻¹ * ∏ i, G.questions (q i) else 0) *
+            (∑' ω, (winsOnSample G C ha hb).indicator (sampleLaw G C) ω)⁻¹
+        else 0 := by
+  classical
+  have hcond : ∀ d, condLaw G C ha hb hC (d, q) =
+      (if q ∈ winsOnPairs G C ha hb then (2 ^ #Cᶜ)⁻¹ * ∏ i, G.questions (q i) else 0) *
+        (∑' ω, (winsOnSample G C ha hb).indicator (sampleLaw G C) ω)⁻¹ := fun d => by
+    rw [condLaw, PMF.filter_apply, Set.indicator_apply, sampleLaw_apply]
+    rfl
+  rw [PMF.map_apply, tsum_fintype, Fintype.sum_prod_type, Finset.sum_comm]
+  simp only [Prod.mk.injEq]
+  refine (Finset.sum_eq_single_of_mem q (Finset.mem_univ _) fun q' _ hq' => ?_).trans ?_
+  · refine Finset.sum_eq_zero fun d _ => ite_eq_right ?_
+    rintro ⟨-, hxs, hys⟩
+    exact hq' (funext fun i => Prod.ext (congrFun hxs i).symm (congrFun hys i).symm)
+  simp only [hcond, and_true]
+
 /-- The masses of the conditioned law of `(((x_j, S), (y_j, S)), (x, y))`. -/
 private theorem map_condLaw_apply
     (hC : ∃ q ∈ G.winsOn ha hb C, q ∈ (G.pow n).questions.support) (x : X)
@@ -205,20 +283,8 @@ private theorem map_condLaw_apply
   obtain ⟨q, rfl, rfl⟩ : ∃ q : Fin n → X × Y, Prod.fst ∘ q = xs ∧ Prod.snd ∘ q = ys :=
     ⟨fun i => (xs i, ys i), rfl, rfl⟩
   obtain ⟨sq, sh, sa⟩ := s
-  -- A sample with the pairs `q` has a mass that does not depend on its bits.
-  have hcond : ∀ d, condLaw G C ha hb hC (d, q) =
-      (if q ∈ winsOnPairs G C ha hb then (2 ^ #Cᶜ)⁻¹ * ∏ i, G.questions (q i) else 0) *
-        (∑' ω, (winsOnSample G C ha hb).indicator (sampleLaw G C) ω)⁻¹ := fun d => by
-    rw [condLaw, PMF.filter_apply, Set.indicator_apply, sampleLaw_apply]
-    rfl
-  rw [PMF.map_apply, tsum_fintype, Fintype.sum_prod_type, Finset.sum_comm]
-  simp only [Prod.mk.injEq]
-  -- Only the pairs `q` contribute.
-  refine (Finset.sum_eq_single_of_mem q (Finset.mem_univ _) fun q' _ hq' => ?_).trans ?_
-  · refine Finset.sum_eq_zero fun d _ => ite_eq_right ?_
-    rintro ⟨-, hxs, hys⟩
-    exact hq' (funext fun i => Prod.ext (congrFun hxs i).symm (congrFun hys i).symm)
-  simp only [hcond, and_true, pairFactor, aliceFactor, bobFactor, Function.comp_apply]
+  rw [map_condLaw_with_tuples_apply hC]
+  simp only [Prod.mk.injEq, pairFactor, aliceFactor, bobFactor, Function.comp_apply]
   -- Unless Alice's, Bob's and the common conditions hold, both sides vanish.
   by_cases hA : (q j).1 = x ∧ ∀ i : C, (sq i).1 = (q i).1 ∧ (sa i).1 = ha (Prod.fst ∘ q) i
   swap
@@ -257,34 +323,7 @@ private theorem map_condLaw_apply
   swap
   · simp only [hacc, ↓reduceIte, zero_mul, ite_self, Finset.sum_const_zero]
   simp only [hacc, implies_true, ↓reduceIte, Prod.mk.eta]
-  -- The bits at the free coordinates other than `j` are determined by the halves of `S`.
-  have hbits (φ : {i : {i // i ∉ C} // i ≠ j} → Bool → ℝ≥0∞) :
-      ∑ d : {i // i ∉ C} → Bool, ∏ i, φ i (d i) = 2 * ∏ i, ∑ b, φ i b := by
-    rw [Fintype.sum_equiv (Equiv.piSplitAt j fun _ => Bool) (fun d => ∏ i, φ i (d i))
-      (fun e => ∏ i, φ i (e.2 i)) fun _ => rfl, Fintype.sum_prod_type]
-    dsimp only
-    rw [Fintype.prod_sum, Finset.sum_const, Finset.card_univ, Fintype.card_bool, nsmul_eq_mul,
-      Nat.cast_ofNat]
-  have hsum (c : ℝ≥0∞) : ∑ d : {i // i ∉ C} → Bool,
-      (if ∀ i, sh i = reveal (d i) (q i) then c else 0) =
-        2 * (∏ i, ∑ b : Bool, if sh i = reveal b (q i) then 1 else 0) * c := by
-    simp only [← boole_mul _ c, ← Finset.sum_mul, ← Fintype.prod_boole]
-    exact congrArg (· * c) (hbits fun i b => if sh i = reveal b (q i) then 1 else 0)
-  rw [hsum]
-  -- Each pair splits into Alice's and Bob's factors.
-  have hprod : (∏ i, G.questions (q i)) *
-      ∏ i : {i : {i // i ∉ C} // i ≠ j}, (∑ b : Bool, if sh i = reveal b (q i) then 1 else 0) =
-        (∏ i : C, G.questions (q i)) * G.questions (q j) *
-          ((∏ i, aliceWeight G (sh i) (q i).1) * ∏ i, bobWeight G (sh i) (q i).2) := by
-    rw [← Finset.prod_mul_prod_compl C, ← Finset.prod_coe_sort C,
-      Finset.prod_subtype Cᶜ (fun _ => Finset.mem_compl) fun i => G.questions (q i),
-      Fintype.prod_eq_mul_prod_subtype_ne (fun i : {i // i ∉ C} => G.questions (q i)) j,
-      ← Finset.prod_mul_distrib, mul_assoc, mul_assoc, ← Finset.prod_mul_distrib, mul_assoc]
-    simp only [mul_sum_reveal]
-  calc _ = 2 * (2 ^ #Cᶜ)⁻¹ * (∑' ω, (winsOnSample G C ha hb).indicator (sampleLaw G C) ω)⁻¹ *
-        ((∏ i, G.questions (q i)) * ∏ i : {i : {i // i ∉ C} // i ≠ j},
-          ∑ b : Bool, if sh i = reveal b (q i) then 1 else 0) := by ring
-    _ = _ := by rw [hprod]; ring
+  exact sum_ite_reveal_mul_prod G j sh q _ fun _ => Iff.rfl
 
 /-- **The product form (5.5) of the conditioned law** [Holenstein, proof of Lemma 6.4,
 (6.17)–(6.19), and (5.5)][Holenstein2009]. Under `W_C`, the mass of

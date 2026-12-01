@@ -6510,7 +6510,6 @@ public import CslibFrontier.Algorithms.WordRAM.Hungarian.Augment
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.WordCoordinateFingerprintLabels
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.SelectTapes
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Point
-public import CslibFrontier.Computability.PCP.ParallelRepetition.RobustEmbedding
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Loop
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.LabelingEstimate
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryProfilesCollar

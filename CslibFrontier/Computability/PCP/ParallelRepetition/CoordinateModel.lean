@@ -67,7 +67,8 @@ otherwise. This file builds that model on one finite sample space and identifies
 ## Main results
 
 * `Cslib.PCP.ParallelRepetition.bind_reveal_pair`: one coordinate, revealed half first.
-* `Cslib.PCP.ParallelRepetition.map_sampleLaw_revealed_pairs`,
+* `Cslib.PCP.ParallelRepetition.map_sampleLaw_coordReveal_pairs`,
+  `Cslib.PCP.ParallelRepetition.map_sampleLaw_revealed_pairs`,
   `Cslib.PCP.ParallelRepetition.map_sampleLaw_eq_sideJoint`: the model is an instance of
   Corollary 4.3.
 * `Cslib.PCP.ParallelRepetition.map_sampleLaw_questions`,
@@ -312,39 +313,47 @@ theorem map_sampleLaw_questions :
   simp only [PMF.map_comp, Function.comp_def, PMF.bind_const]
   rfl
 
-/-- **The revealed questions and the free question pairs** [Holenstein, proof of
-Lemma 6.4][Holenstein2009]. Given the variable `T`, the question pairs on the free coordinates are
-independent, and the pair at `i` is drawn given its revealed half. -/
-theorem map_sampleLaw_revealed_pairs :
-    (sampleLaw G C).map (fun ω => (revealed C ω, fun i : {i // i ∉ C} => ω.2 i)) =
-      ((sampleLaw G C).map (revealed C)).bind fun t =>
-        (pi fun i => pairGiven G (t.halves i)).map (t, ·) := by
+/-- Given any coordinatewise partial reveal `rev` with conditional pair kernel `kern` on free
+coordinates, under `sampleLaw` the free question pairs are conditionally independent given
+`mk (questions on C) (revealed free coordinates)` and drawn from `kern`. -/
+theorem map_sampleLaw_coordReveal_pairs {R T : Type*} [Finite R]
+    (rev : Bool → X × Y → R) (kern : R → PMF (X × Y))
+    (mk : (C → X × Y) → ({i // i ∉ C} → R) → T) (free : T → {i // i ∉ C} → R)
+    (hfree : ∀ a r, free (mk a r) = r)
+    (hrev : ((uniformOfFintype Bool).bind fun d => G.questions.map fun q => (rev d q, q)) =
+      ((uniformOfFintype Bool).bind fun d => G.questions.map (rev d)).bind fun r =>
+        (kern r).map (r, ·)) :
+    (sampleLaw G C).map (fun ω => (mk (fun i => ω.2 i) (fun i => rev (ω.1 i) (ω.2 i)),
+        fun i : {i // i ∉ C} => ω.2 i)) =
+      ((sampleLaw G C).map fun ω => mk (fun i => ω.2 i) (fun i => rev (ω.1 i) (ω.2 i))).bind
+        fun t => (pi fun i => kern (free t i)).map (t, ·) := by
   classical
-  -- For fixed questions `a` on `C`, the bits and the free pairs give the revealed halves and the
-  -- free pairs given them, coordinate by coordinate.
+  let revLaw : PMF R := (uniformOfFintype Bool).bind fun d => G.questions.map (rev d)
+  -- For fixed questions `a` on `C`, the bits and the free pairs give the revealed observables and
+  -- the free pairs given them, coordinate by coordinate.
   have hinner (a : C → X × Y) :
       ((uniformOfFintype ({i // i ∉ C} → Bool)).bind fun d =>
         (pi fun _ : {i // i ∉ C} => G.questions).map fun b =>
-          ((⟨a, fun i => reveal (d i) (b i)⟩ : Revealed X Y C), b)) =
-      (pi fun _ : {i // i ∉ C} => revealLaw G).bind fun r =>
-        (pi fun i => pairGiven G (r i)).map fun b => ((⟨a, r⟩ : Revealed X Y C), b) := by
+          (mk a (fun i => rev (d i) (b i)), b)) =
+      (pi fun _ : {i // i ∉ C} => revLaw).bind fun r =>
+        (pi fun i => kern (r i)).map fun b => (mk a r, b) := by
     have h1 := Cslib.Probability.PMF.pi_bind_pair (fun _ : {i // i ∉ C} => uniformOfFintype Bool)
       (fun _ _ => G.questions)
-    have h2 := Cslib.Probability.PMF.pi_bind_pair (fun _ : {i // i ∉ C} => revealLaw G)
-      (fun _ => pairGiven G)
+    have h2 := Cslib.Probability.PMF.pi_bind_pair (fun _ : {i // i ∉ C} => revLaw)
+      (fun _ => kern)
     have h3 := Cslib.Probability.PMF.pi_map
       (fun _ : {i // i ∉ C} => (uniformOfFintype Bool).bind fun c => G.questions.map (c, ·))
-      (fun _ cq => (reveal cq.1 cq.2, cq.2))
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, bind_reveal_pair] at h3
+      (fun _ cq => (rev cq.1 cq.2, cq.2))
+    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, hrev] at h3
     rw [← Cslib.Probability.PMF.pi_uniformOfFintype]
     calc _ = ((pi fun _ : {i // i ∉ C} => uniformOfFintype Bool).bind fun d =>
             (pi fun _ : {i // i ∉ C} => G.questions).map (d, ·)).map
-          fun (d, b) => ((⟨a, fun i => reveal (d i) (b i)⟩ : Revealed X Y C), b) := by
+          fun (d, b) => (mk a (fun i => rev (d i) (b i)), b) := by
           rw [PMF.map_bind]
           simp only [PMF.map_comp, Function.comp_def]
-      _ = ((pi fun _ : {i // i ∉ C} => revealLaw G).bind fun r =>
-            (pi fun i => pairGiven G (r i)).map (r, ·)).map
-          fun (r, b) => ((⟨a, r⟩ : Revealed X Y C), b) := by
+      _ = ((pi fun _ : {i // i ∉ C} => revLaw).bind fun r =>
+            (pi fun i => kern (r i)).map (r, ·)).map
+          fun (r, b) => (mk a r, b) := by
           rw [← h1, ← h2, h3, PMF.map_comp, PMF.map_comp, PMF.map_comp]
           rfl
       _ = _ := by
@@ -353,29 +362,41 @@ theorem map_sampleLaw_revealed_pairs :
   -- Split the question pairs into those on `C` and the free ones.
   have hsplit (d : {i // i ∉ C} → Bool) :
       (pi fun _ : Fin n => G.questions).map (fun q =>
-          (revealed C (d, q), fun i : {i // i ∉ C} => q i)) =
+          (mk (fun i => q i) (fun i => rev (d i) (q i)), fun i : {i // i ∉ C} => q i)) =
         (pi fun _ : C => G.questions).bind fun a =>
           (pi fun _ : {i // i ∉ C} => G.questions).map fun b =>
-            ((⟨a, fun i => reveal (d i) (b i)⟩ : Revealed X Y C), b) := by
-    have h := congrArg (PMF.map fun (a, b) =>
-        ((⟨a, fun i => reveal (d i) (b i)⟩ : Revealed X Y C), b))
+            (mk a (fun i => rev (d i) (b i)), b) := by
+    have h := congrArg (PMF.map fun (a, b) => (mk a (fun i => rev (d i) (b i)), b))
       (Cslib.Probability.PMF.pi_map_piEquivPiSubtypeProd (· ∈ C) fun _ : Fin n => G.questions)
     rw [PMF.map_comp, PMF.map_bind] at h
     simp only [PMF.map_comp, Function.comp_def] at h
     convert h using 3
     rfl
-  have hmain : (sampleLaw G C).map (fun ω => (revealed C ω, fun i : {i // i ∉ C} => ω.2 i)) =
+  have hmain :
+      (sampleLaw G C).map (fun ω => (mk (fun i => ω.2 i) (fun i => rev (ω.1 i) (ω.2 i)),
+          fun i : {i // i ∉ C} => ω.2 i)) =
       ((pi fun _ : C => G.questions).bind fun a =>
-          (pi fun _ : {i // i ∉ C} => revealLaw G).map fun r => (⟨a, r⟩ : Revealed X Y C)).bind
-        fun t => (pi fun i => pairGiven G (t.halves i)).map (t, ·) := by
+          (pi fun _ : {i // i ∉ C} => revLaw).map fun r => mk a r).bind
+        fun t => (pi fun i => kern (free t i)).map (t, ·) := by
     rw [sampleLaw, PMF.map_bind]
     simp only [PMF.map_comp, Function.comp_def, hsplit]
     rw [PMF.bind_comm]
-    simp only [hinner, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    simp only [hinner, PMF.bind_bind, PMF.bind_map, Function.comp_def, hfree]
   have hT := congrArg (PMF.map Prod.fst) hmain
   rw [PMF.map_comp, Cslib.Probability.PMF.map_fst_bind_pair] at hT
-  rw [show (sampleLaw G C).map (revealed C) = _ from hT]
+  rw [show ((sampleLaw G C).map fun ω => mk (fun i => ω.2 i) (fun i => rev (ω.1 i) (ω.2 i))) = _
+    from hT]
   exact hmain
+
+/-- **The revealed questions and the free question pairs** [Holenstein, proof of
+Lemma 6.4][Holenstein2009]. Given the variable `T`, the question pairs on the free coordinates are
+independent, and the pair at `i` is drawn given its revealed half. -/
+theorem map_sampleLaw_revealed_pairs :
+    (sampleLaw G C).map (fun ω => (revealed C ω, fun i : {i // i ∉ C} => ω.2 i)) =
+      ((sampleLaw G C).map (revealed C)).bind fun t =>
+        (pi fun i => pairGiven G (t.halves i)).map (t, ·) :=
+  map_sampleLaw_coordReveal_pairs G C reveal (pairGiven G) Revealed.mk Revealed.halves
+    (fun _ _ => rfl) (bind_reveal_pair G)
 
 variable (ha : (Fin n → X) → Fin n → A) (hb : (Fin n → Y) → Fin n → B)
 
