@@ -33,7 +33,9 @@ in its complement.
 This criterion also transports complement connections along a homotopy from
 the inclusion of the compact set to a homeomorphism onto its replacement.
 A fixed compact obstacle can be carried along in the homotopy. Taking a
-sphere as the obstacle preserves joins confined to its open ball.
+sphere as the obstacle preserves joins confined to its open ball. A compact
+obstacle can also be collapsed radially onto the sphere while preserving
+joins between points in a smaller concentric ball.
 -/
 
 public section
@@ -203,7 +205,7 @@ private theorem exists_log_ratio_at_one {X : Type*} [TopologicalSpace X]
 
 /-- A homotopy from a compact plane set into a second set pulls complement joins
 back to the first complement for points avoided throughout the homotopy. -/
-theorem joinedIn_compl_of_homotopy_into {A B : Set ℂ} (hA : IsCompact A)
+private theorem joinedIn_compl_of_homotopy_into {A B : Set ℂ} (hA : IsCompact A)
     (F : C(unitInterval × ↥A, ℂ)) (h0 : ∀ z : ↥A, F (0, z) = z)
     (h1 : ∀ z : ↥A, F (1, z) ∈ B)
     {a b : ℂ} (ha : ∀ p, F p ≠ a) (hb : ∀ p, F p ≠ b)
@@ -441,28 +443,20 @@ theorem joinedIn_ball_sdiff_union_iff_of_radial_collapse {P T : Set ℂ}
     rw [← hcover, continuousOn_union_iff_of_isClosed (hB.isClosed.preimage hz)
       (hT.isClosed.preimage hz)]
     refine ⟨hz.continuousOn.congr (fun p hp => hfix p hp), ?_⟩
-    have htime : Continuous fun p : X => (p.1 : ℝ) :=
-      continuous_subtypeVal.comp continuous_fst
+    have htime : ContinuousOn (fun p : X => (p.1 : ℝ)) V :=
+      (continuous_subtypeVal.comp continuous_fst).continuousOn
     have hrad : ContinuousOn (fun p : X => R / dist (z p) c) V :=
       continuous_const.continuousOn.div (hz.dist continuous_const).continuousOn
         (fun p hp => (hr.trans_le (hdist hp)).ne')
-    have hc : ContinuousOn (fun p : X => (1 - (p.1 : ℝ)) + (p.1 : ℝ) * (R / dist (z p) c)) V :=
-      ((continuous_const.sub htime).continuousOn).add (htime.continuousOn.mul hrad)
-    exact (continuous_const.continuousOn.add
-      (hc.smul (hz.sub continuous_const).continuousOn)).congr (fun p hp => hmove p hp)
+    exact (continuousOn_const.add (((continuousOn_const.sub htime).add (htime.mul hrad)).smul
+      (hz.sub continuous_const).continuousOn)).congr hmove
   have h0 (x : ↥A) : f (0, x) = x := by
-    rcases x.property with hx | ht
-    · exact hfix (0, x) hx
-    · rw [hmove (0, x) ht]
-      simp [radiate, z]
+    simp [f, radiate, z]
   have h1 (x : ↥A) : f (1, x) ∈ B := by
     rcases x.property with hx | ht
-    · rw [hfix (1, x) hx]
-      exact hx
-    · apply Or.inr
-      have he := hin (1, x) ht
-      change dist (f (1, x)) c = (1 - (1 : ℝ)) * dist (x : ℂ) c + 1 * R at he
-      simpa only [mem_sphere, sub_self, zero_mul, one_mul, zero_add] using he
+    · exact hfix (1, x) hx ▸ hx
+    · exact Or.inr (by simpa only [mem_sphere, Set.Icc.coe_one, sub_self, zero_mul,
+        one_mul, zero_add] using hin (1, x) ht)
   refine ⟨fun h => h.mono (fun _ hq => ⟨hq.1, fun hm => hq.2 (Or.inl hm)⟩), fun hj => ?_⟩
   have haR : a ∈ ball c R := ball_subset_ball hrR ha
   have hj' : JoinedIn Bᶜ a b := (joinedIn_ball_sdiff_iff_compl_union_sphere haR).mp hj
@@ -472,11 +466,8 @@ theorem joinedIn_ball_sdiff_union_iff_of_radial_collapse {P T : Set ℂ}
       exact fun he => hwB (he ▸ hp)
     · have hfar : r ≤ dist (f p) c := by
         rw [hin p hp]
-        calc
-          r = (1 - (p.1 : ℝ)) * r + (p.1 : ℝ) * r := by ring
-          _ ≤ _ := add_le_add
-            (mul_le_mul_of_nonneg_left (hdist hp) (sub_nonneg.mpr p.1.property.2))
-            (mul_le_mul_of_nonneg_left hrR p.1.property.1)
+        nlinarith [mul_nonneg p.1.property.1 (sub_nonneg.mpr hrR),
+          mul_nonneg (sub_nonneg.mpr p.1.property.2) (sub_nonneg.mpr (hdist hp))]
       exact fun he => (mem_ball.mp hwr).not_ge (he ▸ hfar)
   have hA := joinedIn_compl_of_homotopy_into (hB.union hT) ⟨f, hcont⟩ h0 h1
     (havoid ha hj'.source_mem) (havoid hb hj'.target_mem) hj'

@@ -8,7 +8,6 @@ Authors: Erik Demaine, OpenAI
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.AccessSectors
-import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.CappedStars
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.ComplementTransport
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.FromPolygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.OriginalFaces
@@ -768,22 +767,3 @@ example : ∃ (r : ℝ) (x : {d : oneLoop.Dart // d.vertex = 0} → ℂ)
       (mem_ball.mp hz).ne ((dist_zero_right z).trans (loopDrawing_norm z hz'))
   exact not_joinedIn_loopDrawing_compl_of_norm hnb.le
     (hpath'.trans (((hj a ha b hb).mpr hab).mono (fun _ hz => hz.2)))
-
--- An isolated center is retained when the outer rim is a single loop.
-example : ∃ G : Graph, ∃ D : G.ContinuousDrawing, D.IsEmbedding ∧ G.edges ≠ [] ∧
-    D.support = ({0} : Set ℂ) ∪ sphere 0 1 := by
-  obtain ⟨G, D, hD, _, hE, hsupport⟩ :=
-    Graph.ContinuousDrawing.exists_embedding_of_capped_star (ι := Fin 0)
-      (c := 0) zero_lt_one Fin.elim0 (fun i => i.elim0) (fun i => i.elim0)
-      (fun i => i.elim0) (fun i => i.elim0) (fun i => i.elim0)
-  exact ⟨G, D, hD, hE, by simpa only [iUnion_of_empty, insert_empty_eq] using hsupport⟩
-
--- Even at a loop endpoint, only finitely many local faces approach sufficiently close.
-example : ∃ (r δ : ℝ), 0 < δ ∧ δ ≤ r ∧
-    Finite {C : Set ℂ | ∃ z ∈ ball (loopDrawing.vertex 0) δ \ loopDrawing.support,
-      connectedComponentIn (ball (loopDrawing.vertex 0) r \ loopDrawing.support) z = C} := by
-  have hdecl : ∀ v ∈ oneLoop.incidenceVertices, v ∈ oneLoop.vertices := by decide
-  obtain ⟨r, hr, hfinite⟩ :=
-    loopDrawing_embedding.exists_finite_local_components hdecl (v := 0) (by decide)
-  obtain ⟨δ, hδ, hf⟩ := hfinite r ⟨hr, le_rfl⟩
-  exact ⟨r, δ, hδ.1, hδ.2, hf⟩

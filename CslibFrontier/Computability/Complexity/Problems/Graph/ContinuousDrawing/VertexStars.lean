@@ -355,24 +355,37 @@ theorem IsEmbedding.exists_stable_diskCuts_rotation (h : D.IsEmbedding)
     simpa only [DiskCuts.direction, hab, hbc] using horder
   exact heq.symm.trans (hPr a b c hab hbc hneab hnebc hneac)
 
+private theorem extend_mem_endArc_image {v : ℕ} {e : Fin G.edges.length} {t : ℝ}
+    (ht : t ∈ Icc 0 1) (side : Bool) (he : G.edgeEndpoint e side = v) (s : unitInterval)
+    (hnear : if side then endTime side s ≤ t else t ≤ endTime side s) :
+    (D.route e).extend t ∈ endArc (D := D) (⟨(e, side), he⟩ : {d : G.Dart // d.vertex = v}) ''
+      Iic s := by
+  cases side
+  · simp only [endTime, Bool.false_eq_true, ↓reduceIte] at hnear
+    let u : unitInterval := ⟨3 * t, by constructor <;> linarith [ht.1, s.property.2]⟩
+    refine ⟨u, show (u : ℝ) ≤ (s : ℝ) by dsimp [u]; linarith, ?_⟩
+    change (D.route e).extend (3 * t / 3) = _
+    congr 1
+    ring
+  · simp only [endTime, ↓reduceIte] at hnear
+    let u : unitInterval := ⟨3 * (1 - t), by constructor <;> linarith [ht.2, s.property.2]⟩
+    refine ⟨u, show (u : ℝ) ≤ (s : ℝ) by dsimp [u]; linarith, ?_⟩
+    change (D.route e).extend (1 - 3 * (1 - t) / 3) = _
+    congr 1
+    ring
+
 private theorem extend_mem_iUnion_endArc_ranges {v : ℕ} {e : Fin G.edges.length} {t : ℝ}
     (ht : t ∈ Icc 0 1)
     (hnear : (G.edgeEndpoint e false = v ∧ t ≤ 1 / 3) ∨
       (G.edgeEndpoint e true = v ∧ 2 / 3 ≤ t)) :
     (D.route e).extend t ∈ ⋃ d : {d : G.Dart // d.vertex = v}, range (endArc (D := D) d) := by
   rcases hnear with ⟨he, htime⟩ | ⟨he, htime⟩
-  · let d : {d : G.Dart // d.vertex = v} := ⟨(e, false), he⟩
-    let u : unitInterval := ⟨3 * t, by constructor <;> linarith [ht.1]⟩
-    refine mem_iUnion.mpr ⟨d, u, ?_⟩
-    change (D.route e).extend (3 * t / 3) = _
-    congr 1
-    ring
-  · let d : {d : G.Dart // d.vertex = v} := ⟨(e, true), he⟩
-    let u : unitInterval := ⟨3 * (1 - t), by constructor <;> linarith [ht.2]⟩
-    refine mem_iUnion.mpr ⟨d, u, ?_⟩
-    change (D.route e).extend (1 - 3 * (1 - t) / 3) = _
-    congr 1
-    ring
+  · exact mem_iUnion.mpr ⟨⟨(e, false), he⟩, image_subset_range _ _
+      (extend_mem_endArc_image ht false he 1 htime)⟩
+  · exact mem_iUnion.mpr ⟨⟨(e, true), he⟩, image_subset_range _ _
+      (extend_mem_endArc_image ht true he 1 (by
+        change 1 - 1 / 3 ≤ t
+        linarith))⟩
 
 private theorem IsEmbedding.isCompact_contractible_endArc_star (h : D.IsEmbedding)
     {v : ℕ} (hv : v ∈ G.vertices) :
@@ -595,24 +608,13 @@ private theorem IsEmbedding.exists_cropped_star_tails (h : D.IsEmbedding)
       P ∩ T ⊆ sphere (D.vertex v) r := by
   intro P
   let E := Fin G.edges.length
-  let a (e : E) :=
-    if he : G.edgeEndpoint e false = v then (τ ⟨(e, false), he⟩ : ℝ) / 3 else 0
-  let b (e : E) :=
-    if he : G.edgeEndpoint e true = v then 1 - (τ ⟨(e, true), he⟩ : ℝ) / 3 else 1
-  have ha (e : E) : a e ∈ Icc 0 (1 / 3) := by
-    dsimp only [a]
-    split
-    · rename_i he
-      have ht := (τ ⟨(e, false), he⟩).property
-      exact ⟨div_nonneg ht.1 (by norm_num), by linarith [ht.2]⟩
-    · norm_num
-  have hb (e : E) : b e ∈ Icc (2 / 3) 1 := by
-    dsimp only [b]
-    split
-    · rename_i he
-      have ht := (τ ⟨(e, true), he⟩).property
-      exact ⟨by linarith [ht.2], by linarith [ht.1]⟩
-    · norm_num
+  let cut (e : E) (side : Bool) : unitInterval :=
+    if he : G.edgeEndpoint e side = v then τ ⟨(e, side), he⟩ else 0
+  let a (e : E) := endTime false (cut e false)
+  let b (e : E) := endTime true (cut e true)
+  have hmiddle (e : E) : Icc (a e) (b e) ⊆ Icc 0 1 :=
+    Icc_subset_Icc (endTime_mem (cut e false).property false).1
+      (endTime_mem (cut e true).property true).2
   have hpos (d : {d : G.Dart // d.vertex = v}) : 0 < (τ d : ℝ) :=
     (τ d).property.1.lt_of_ne fun he => hτ d (Subtype.ext he.symm)
   let U := D.vertex '' {w | w ∈ G.vertices ∧ w ≠ v}
@@ -621,27 +623,26 @@ private theorem IsEmbedding.exists_cropped_star_tails (h : D.IsEmbedding)
     G.vertices.finite_toSet.subset (fun _ hw => hw.1)
   have hT : IsCompact T := (hW.image D.vertex).isCompact.union
       (isCompact_iUnion fun e => isCompact_Icc.image (D.route e).continuous_extend)
-  have hU : U ⊆ D.support := by
-    rintro _ ⟨w, hw, rfl⟩
-    exact Or.inl ⟨w, hw.1, rfl⟩
   have hcenter : D.vertex v ∉ T := by
     rintro (⟨w, ⟨hw, hne⟩, he⟩ | hm)
     · exact hne (h.vertices_injective hw hv he)
     · obtain ⟨e, t, ht, he⟩ := mem_iUnion.mp hm
-      have ht₀ := (ha e).1.trans ht.1
-      have ht₁ := ht.2.trans (hb e).2
+      have ⟨ht₀, ht₁⟩ := hmiddle e ht
       rcases ht₀.eq_or_lt with hzero | hzero
       · have he' : G.edgeEndpoint e false = v := h.vertices_injective
           (vertex_mem hG (e, false)) hv
           (by simpa only [Dart.vertex, ← hzero, Path.extend_zero] using he)
-        simp only [← hzero, a, dite_eq_left he'] at ht
-        exact ((div_pos (hpos ⟨(e, false), he'⟩) (by norm_num)).not_ge ht.1)
+        have hlo := ht.1
+        simp only [← hzero, a, cut, dite_eq_left he', endTime, Bool.false_eq_true,
+          ↓reduceIte] at hlo
+        linarith [hpos ⟨(e, false), he'⟩]
       rcases ht₁.eq_or_lt with hone | hone
       · have he' : G.edgeEndpoint e true = v := h.vertices_injective
           (vertex_mem hG (e, true)) hv
           (by simpa only [Dart.vertex, hone, Path.extend_one] using he)
-        simp only [hone, b, dite_eq_left he'] at ht
-        linarith [hpos ⟨(e, true), he'⟩, ht.2]
+        have hhi := ht.2
+        simp only [hone, b, cut, dite_eq_left he', endTime, ↓reduceIte] at hhi
+        linarith [hpos ⟨(e, true), he'⟩]
       exact h.vertex_contacts e t ⟨hzero, hone⟩ v hv he
   refine ⟨T, hT, ?_, hcenter, ?_⟩
   · apply subset_antisymm
@@ -654,41 +655,31 @@ private theorem IsEmbedding.exists_cropped_star_tails (h : D.IsEmbedding)
         by_cases hstart : t < a e
         · have he : G.edgeEndpoint e false = v := by
             by_contra hn
-            exact ht.1.not_gt (by simpa only [a, dite_eq_right hn] using hstart)
+            exact ht.1.not_gt (by simpa only [a, cut, dite_eq_right hn, endTime,
+              Bool.false_eq_true, ↓reduceIte, Set.Icc.coe_zero, zero_div] using hstart)
           let d : {d : G.Dart // d.vertex = v} := ⟨(e, false), he⟩
-          have hlt : t < (τ d : ℝ) / 3 := by simpa only [a, dite_eq_left he, d] using hstart
-          let u : unitInterval := ⟨3 * t, by constructor <;> linarith [ht.1, (τ d).property.2]⟩
-          refine Or.inl (mem_insert_of_mem _ (mem_iUnion.mpr ⟨d, u, ?_, ?_⟩))
-          · change (u : ℝ) ≤ (τ d : ℝ)
-            exact le_of_lt (by change 3 * t < (τ d : ℝ); linarith)
-          · change (D.route e).extend (3 * t / 3) = _
-            congr 1
-            ring
+          exact Or.inl (mem_insert_of_mem _ (mem_iUnion.mpr ⟨d,
+            extend_mem_endArc_image ht false he (τ d)
+              (by simpa only [a, cut, dite_eq_left he, d, Bool.false_eq_true, ↓reduceIte]
+                using hstart.le)⟩))
         by_cases hfinish : b e < t
         · have he : G.edgeEndpoint e true = v := by
             by_contra hn
-            exact ht.2.not_gt (by simpa only [b, dite_eq_right hn] using hfinish)
+            exact ht.2.not_gt (by simpa only [b, cut, dite_eq_right hn, endTime,
+              ↓reduceIte, Set.Icc.coe_zero, zero_div, sub_zero] using hfinish)
           let d : {d : G.Dart // d.vertex = v} := ⟨(e, true), he⟩
-          have hlt : 1 - (τ d : ℝ) / 3 < t := by simpa only [b, dite_eq_left he, d] using hfinish
-          let u : unitInterval :=
-            ⟨3 * (1 - t), by constructor <;> linarith [ht.2, (τ d).property.2]⟩
-          refine Or.inl (mem_insert_of_mem _ (mem_iUnion.mpr ⟨d, u, ?_, ?_⟩))
-          · change (u : ℝ) ≤ (τ d : ℝ)
-            exact le_of_lt (by change 3 * (1 - t) < (τ d : ℝ); linarith)
-          · change (D.route e).extend (1 - 3 * (1 - t) / 3) = _
-            congr 1
-            ring
+          exact Or.inl (mem_insert_of_mem _ (mem_iUnion.mpr ⟨d,
+            extend_mem_endArc_image ht true he (τ d)
+              (by simpa only [b, cut, dite_eq_left he, d, ↓reduceIte] using hfinish.le)⟩))
         exact Or.inr (Or.inr
           (mem_iUnion.mpr ⟨e, t, ⟨le_of_not_gt hstart, le_of_not_gt hfinish⟩, rfl⟩))
-    · rintro z (hp | ht)
-      · rcases hp with rfl | hp
-        · exact Or.inl ⟨v, hv, rfl⟩
-        · obtain ⟨d, u, _, rfl⟩ := mem_iUnion.mp hp
-          exact endArc_mem_support d u
-      · rcases ht with hz | hz
-        · exact hU hz
-        · obtain ⟨e, t, ht, rfl⟩ := mem_iUnion.mp hz
-          exact Or.inr (mem_iUnion.mpr ⟨e, t, ⟨(ha e).1.trans ht.1, ht.2.trans (hb e).2⟩, rfl⟩)
+    · rintro z ((rfl | hp) | ⟨w, hw, rfl⟩ | hm)
+      · exact Or.inl ⟨v, hv, rfl⟩
+      · obtain ⟨d, u, _, rfl⟩ := mem_iUnion.mp hp
+        exact endArc_mem_support d u
+      · exact Or.inl ⟨w, hw.1, rfl⟩
+      · obtain ⟨e, t, ht, rfl⟩ := mem_iUnion.mp hm
+        exact Or.inr (mem_iUnion.mpr ⟨e, t, hmiddle e ht, rfl⟩)
   · rintro z ⟨hp, ht⟩
     rcases hp with rfl | hp
     · exact (hcenter ht).elim
@@ -698,8 +689,7 @@ private theorem IsEmbedding.exists_cropped_star_tails (h : D.IsEmbedding)
     rcases ht with ⟨w, hw, he⟩ | ht
     · exact (h.vertex_contacts d.val.1 _ hs w hw.1 he.symm).elim
     obtain ⟨e, t, ht, he⟩ := mem_iUnion.mp ht
-    have ht₀ := (ha e).1.trans ht.1
-    have ht₁ := ht.2.trans (hb e).2
+    have ⟨ht₀, ht₁⟩ := hmiddle e ht
     rcases ht₀.eq_or_lt with hzero | hzero
     · rw [← hzero, Path.extend_zero] at he
       exact (h.vertex_contacts d.val.1 _ hs _ (vertex_mem hG (e, false)) he.symm).elim
@@ -713,22 +703,17 @@ private theorem IsEmbedding.exists_cropped_star_tails (h : D.IsEmbedding)
     have htime := h.simple d.val.1 ⟨hzero, hone⟩ hs he
     change t = endTime d.val.2 u at htime
     have hle : τ d ≤ u := by
-      change (τ d : ℝ) ≤ (u : ℝ)
-      cases hd : d.val.2
-      · have hdv : G.edgeEndpoint d.val.1 false = v :=
-          by simpa only [Dart.vertex, hd] using d.property
-        have he' : (⟨(d.val.1, false), hdv⟩ : {d : G.Dart // d.vertex = v}) = d :=
-          Subtype.ext (Prod.ext rfl hd.symm)
-        simp only [a, dite_eq_left hdv, he'] at ht
-        simp only [endTime, hd, Bool.false_eq_true, ↓reduceIte] at htime
-        linarith [ht.1]
-      · have hdv : G.edgeEndpoint d.val.1 true = v :=
-          by simpa only [Dart.vertex, hd] using d.property
-        have he' : (⟨(d.val.1, true), hdv⟩ : {d : G.Dart // d.vertex = v}) = d :=
-          Subtype.ext (Prod.ext rfl hd.symm)
-        simp only [b, dite_eq_left hdv, he'] at ht
-        simp only [endTime, hd, ↓reduceIte] at htime
-        linarith [ht.2]
+      rw [htime] at ht
+      obtain ⟨⟨e, side⟩, hd⟩ := d
+      change G.edgeEndpoint e side = v at hd
+      change (τ ⟨(e, side), hd⟩ : ℝ) ≤ (u : ℝ)
+      cases side
+      · have hl := ht.1
+        simp only [a, cut, endTime, dite_eq_left hd, Bool.false_eq_true, ↓reduceIte] at hl
+        linarith
+      · have hu := ht.2
+        simp only [b, cut, endTime, dite_eq_left hd, ↓reduceIte] at hu
+        linarith
     have hut : u = τ d := le_antisymm (show u ≤ τ d from hu) hle
     simpa only [hut] using hcircle d
 

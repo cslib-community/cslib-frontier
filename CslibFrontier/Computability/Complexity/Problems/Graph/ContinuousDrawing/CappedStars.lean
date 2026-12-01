@@ -22,6 +22,8 @@ import Mathlib.MeasureTheory.Integral.CircleIntegral
 
 A finite star of proper arms from a circle's center can be completed to an
 embedded graph by subdividing the circle at the arm endpoints.
+`IsEmbedding.exists_finite_local_components` uses this cap to bound the number
+of local complement components that meet a smaller concentric ball.
 -/
 
 public section
@@ -57,14 +59,9 @@ private theorem exists_numbered_embedding {V E : Type*} [Finite V] [Finite E]
   have hpoint (v : V) : vertex (ev v).val = x v := by
     simp [vertex, (ev v).isLt]
   have hdecl : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices := by
-    intro v hv
-    obtain ⟨xy, hxy, hv⟩ := List.mem_flatMap.mp hv
-    change xy ∈ List.ofFn _ at hxy
-    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hxy
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
-    rcases hv with rfl | rfl
-    · exact List.mem_range.mpr (ev (ends (ee.symm i) false)).isLt
-    · exact List.mem_range.mpr (ev (ends (ee.symm i) true)).isLt
+    simp only [Graph.incidenceVertices, G, List.mem_flatMap, List.mem_ofFn, List.mem_cons,
+      List.not_mem_nil, or_false, List.mem_range]
+    rintro _ ⟨_, ⟨i, rfl⟩, rfl | rfl⟩ <;> exact Fin.isLt _
   let D : ContinuousDrawing G := ⟨vertex, fun i =>
     (p (edge i)).cast (by rw [hends, hpoint]) (by rw [hends, hpoint])⟩
   have hpath (e : Fin G.edges.length) {t : ℝ} (ht : t ∈ Icc 0 1) :
@@ -91,22 +88,18 @@ private theorem exists_numbered_embedding {V E : Type*} [Finite V] [Finite E]
     have hne : edge e ≠ edge f := fun he => hef
       ((Fin.cast_injective hlen) (ee.symm.injective he))
     exact hedge (edge e) (edge f) hne _ _ ht hu heq
-  · ext z
-    constructor
-    · rintro (⟨v, hv, rfl⟩ | hz)
-      · have hv' : v < Fintype.card V := List.mem_range.mp hv
-        refine Or.inl ⟨ev.symm ⟨v, hv'⟩, ?_⟩
-        change x (ev.symm ⟨v, hv'⟩) = vertex v
-        simp [vertex, hv']
-      · obtain ⟨i, t, ht, rfl⟩ := mem_iUnion.mp hz
-        exact Or.inr (mem_iUnion.mpr ⟨edge i, ⟨t, ht⟩, (hpath i ht).symm⟩)
-    · rintro (⟨v, rfl⟩ | hz)
-      · exact Or.inl ⟨(ev v).val, List.mem_range.mpr (ev v).isLt, hpoint v⟩
-      · obtain ⟨e, t, rfl⟩ := mem_iUnion.mp hz
-        let i := Fin.cast hlen.symm (ee e)
-        have hi : edge i = e := by simp [edge, i]
-        exact Or.inr (mem_iUnion.mpr ⟨i, t, t.property, (hpath i t.property).trans
-          (by rw [hi])⟩)
+  · rw [D.support_eq_union_ranges]
+    congr 1
+    · ext z
+      constructor
+      · rintro ⟨v, hv, rfl⟩
+        exact ⟨ev.symm ⟨v, List.mem_range.mp hv⟩, by simp [D, vertex, List.mem_range.mp hv]⟩
+      · rintro ⟨v, rfl⟩
+        exact ⟨(ev v).val, List.mem_range.mpr (ev v).isLt, hpoint v⟩
+    · have hsurj : Function.Surjective edge :=
+        ee.symm.surjective.comp (Fin.castOrderIso hlen).surjective
+      have hroute (e : Fin G.edges.length) : range (D.route e) = range (p (edge e)) := rfl
+      exact (iUnion_congr hroute).trans (hsurj.iUnion_comp fun e => range (p e))
 
 private theorem exists_circle_breakpoints {ι : Type*} [Finite ι]
     {c : ℂ} {r : ℝ} (hr : 0 < r) (x : ι → ℂ) (hx : ∀ d, x d ∈ sphere c r) :
@@ -133,12 +126,14 @@ private theorem exists_circle_breakpoints {ι : Type*} [Finite ι]
     obtain ⟨d, _, rfl⟩ := Finset.mem_image.mp h
     exact ⟨(hα d).1.le, (hα d).2⟩
   have hrange : range θ = A := Finset.range_orderEmbOfFin A hn
-  obtain ⟨i, hi⟩ := show 0 ∈ range θ by rw [hrange]; exact ha₀
-  obtain ⟨j, hj⟩ := show 2 * Real.pi ∈ range θ by rw [hrange]; exact ha₁
-  have hθ₀ : θ 0 = 0 := le_antisymm
-    ((θ.monotone (Fin.zero_le i)).trans_eq hi) (hA (Finset.orderEmbOfFin_mem A hn 0)).1
-  have hθ₁ : θ (Fin.last n) = 2 * Real.pi := le_antisymm
-    (hA (Finset.orderEmbOfFin_mem A hn _)).2 (hj.symm.trans_le (θ.monotone (Fin.le_last j)))
+  have hθ₀ : θ 0 = 0 := by
+    change A.orderEmbOfFin hn ⟨0, n.succ_pos⟩ = 0
+    rw [Finset.orderEmbOfFin_zero hn n.succ_pos]
+    exact le_antisymm (Finset.min'_le _ _ ha₀) (hA (Finset.min'_mem _ _)).1
+  have hθ₁ : θ (Fin.last n) = 2 * Real.pi := by
+    change A.orderEmbOfFin hn ⟨n + 1 - 1, _⟩ = 2 * Real.pi
+    rw [Finset.orderEmbOfFin_last hn n.succ_pos]
+    exact le_antisymm (hA (Finset.max'_mem _ _)).2 (Finset.le_max' _ _ ha₁)
   have hn₀ : 0 < n := by
     by_contra! h
     have he : Fin.last n = 0 := Fin.ext (Nat.eq_zero_of_le_zero h)
@@ -176,20 +171,17 @@ private theorem mem_consecutive_interval {n : ℕ} (hn : 0 < n) {θ : Fin (n + 1
     · have hs : (⟨Nat.find ex, hk⟩ : Fin (n + 1)) = (⟨k, hkn⟩ : Fin n).succ := Fin.ext he
       exact hs ▸ hka
 
-/-- A star of finitely many proper, disjoint arms inside a disk and the boundary
-circle together form a finite embedded graph. Boundary vertices include every
-arm endpoint. This construction also works with no arms or with one arm. -/
-theorem exists_embedding_of_capped_star {ι : Type*} [Finite ι] {c : ℂ} {r : ℝ}
-    (hr : 0 < r) (x : ι → ℂ) (p : ∀ d, Path c (x d))
-    (hs : ∀ d, x d ∈ sphere c r) (hi : ∀ d, Function.Injective (p d))
-    (hinside : ∀ d (t : unitInterval), t ≠ 1 → p d t ∈ ball c r)
-    (hmeet : ∀ d e, d ≠ e → ∀ t u, p d t = p e u → p d t = c) :
-    ∃ G : Graph, ∃ D : ContinuousDrawing G, D.IsEmbedding ∧
-      (∀ v ∈ G.incidenceVertices, v ∈ G.vertices) ∧ G.edges ≠ [] ∧
-      D.support = insert c (⋃ d, range (p d)) ∪ sphere c r := by
+private theorem exists_circle_subdivision {ι : Type*} [Finite ι] {c : ℂ} {r : ℝ}
+    (hr : 0 < r) (x : ι → ℂ) (hs : ∀ d, x d ∈ sphere c r) :
+    ∃ (n : ℕ) (_ : 0 < n) (point : Fin n → ℂ) (next : Fin n → Fin n)
+      (rim : ∀ i, Path (point i) (point (next i))),
+      Function.Injective point ∧ (∀ d, ∃ i, point i = x d) ∧
+      (⋃ i, range (rim i)) = sphere c r ∧
+      (∀ i, InjOn (rim i) (Ioo 0 1)) ∧
+      (∀ i k t, t ∈ Ioo 0 1 → rim i t ≠ point k) ∧
+      (∀ i k, i ≠ k → ∀ t u, t ∈ Ioo 0 1 → u ∈ Ioo 0 1 → rim i t ≠ rim k u) := by
   classical
   obtain ⟨n, hn, θ, hθ, hθ₀, hθ₁, hx⟩ := exists_circle_breakpoints hr x hs
-  choose j hj using hx
   let point (i : Fin n) := circleMap c r (θ i.castSucc)
   let next (i : Fin n) := if h : i.val + 1 < n then (⟨i.val + 1, h⟩ : Fin n) else ⟨0, hn⟩
   have hθmem (i : Fin (n + 1)) : θ i ∈ Icc (0 : ℝ) (2 * Real.pi) :=
@@ -198,9 +190,6 @@ theorem exists_embedding_of_capped_star {ι : Type*} [Finite ι] {c : ℂ} {r : 
     ⟨(hθmem _).1, (hθ (show i.castSucc < Fin.last n from i.isLt)).trans_eq hθ₁⟩
   have hcirc : InjOn (circleMap c r) (Ico 0 (2 * Real.pi)) :=
     injOn_circleMap_of_abs_sub_le' hr.ne' (by rw [sub_zero])
-  have hcp (i : Fin n) : point i ∈ sphere c r := by
-    rw [← abs_of_pos hr, ← range_circleMap]
-    exact mem_range_self _
   have hnext (i : Fin n) : circleMap c r (θ i.succ) = point (next i) := by
     by_cases h : i.val + 1 < n
     · simp only [next, dite_eq_left h, point]
@@ -229,15 +218,10 @@ theorem exists_embedding_of_capped_star {ι : Type*} [Finite ι] {c : ℂ} {r : 
       fun_prop
     source' := by change circleMap c r (time i 0) = point i; rw [ht₀]
     target' := by change circleMap c r (time i 1) = point (next i); rw [ht₁, hnext] }
-  have hrim (i : Fin n) (t : unitInterval) : rim i t ∈ sphere c r := by
-    rw [← abs_of_pos hr, ← range_circleMap]
-    exact mem_range_self (time i t)
-  have hcball : c ∈ ball c r := mem_ball_self hr
-  have hseparate {a : ℂ} (h : a ∈ ball c r) (h' : a ∈ sphere c r) : False :=
-    (mem_ball.mp h).ne (mem_sphere.mp h')
   have hgap {i k : Fin n} (hle : i < k) : θ i.succ ≤ θ k.castSucc :=
     hθ.monotone (show i.succ ≤ k.castSucc from hle)
-  have hvertices (i k : Fin n) (h : point i = point k) : i = k := by
+  have hvertices : Function.Injective point := by
+    intro i k h
     have he := hθ.injective (hcirc (hpoint i) (hpoint k) h)
     exact Fin.castSucc_injective _ he
   have hnovertex (i k : Fin n) (t : unitInterval) (ht : t ∈ Ioo 0 1) :
@@ -248,6 +232,55 @@ theorem exists_embedding_of_capped_star {ι : Type*} [Finite ι] {c : ℂ} {r : 
     · exact ((htime_in i ht).2.trans_le (hgap hlt)).ne h
     · exact ((hθ.monotone (show k.castSucc ≤ i.castSucc from hle)).trans_lt
         (htime_in i ht).1).ne' h
+  have hrim_disj {i k : Fin n} (hik : i < k) {t u : unitInterval}
+      (ht : t ∈ Ioo 0 1) (hu : u ∈ Ioo 0 1) : rim i t ≠ rim k u := by
+    intro h
+    have he := hcirc (htime_half i ht) (htime_half k hu) h
+    exact ((htime_in i ht).2.trans_le (hgap hik) |>.trans (htime_in k hu).1).ne he
+  have hsimple (i : Fin n) : InjOn (rim i) (Ioo 0 1) := by
+    intro t ht u hu h
+    exact Subtype.ext ((htime i).injective (hcirc (htime_half i ht) (htime_half i hu) h))
+  refine ⟨n, hn, point, next, rim, hvertices, hx, ?_, hsimple, hnovertex, ?_⟩
+  · refine subset_antisymm ?_ ?_
+    · rintro z hz
+      obtain ⟨i, t, rfl⟩ := mem_iUnion.mp hz
+      exact circleMap_mem_sphere c hr.le (time i t)
+    · intro z hz
+      rw [← abs_of_pos hr, ← image_circleMap_Ioc] at hz
+      obtain ⟨a, ha, rfl⟩ := hz
+      have ha' : a ∈ Icc (θ 0) (θ (Fin.last n)) := by
+        rw [hθ₀, hθ₁]
+        exact Ioc_subset_Icc_self ha
+      obtain ⟨i, hi⟩ := mem_consecutive_interval hn hθ.monotone ha'
+      rw [← segment_eq_Icc (hstep i).le, segment_eq_image_lineMap] at hi
+      obtain ⟨t, ht, he⟩ := hi
+      exact mem_iUnion.mpr ⟨i, ⟨t, ht⟩, congrArg (circleMap c r) he⟩
+  · intro i k hne t u ht hu
+    rcases lt_or_gt_of_ne hne with hik | hki
+    · exact hrim_disj hik ht hu
+    · exact fun he => hrim_disj hki hu ht he.symm
+
+/-- A star of finitely many proper, disjoint arms inside a disk and the boundary
+circle together form a finite embedded graph. Boundary vertices include every
+arm endpoint. This construction also works with no arms or with one arm. -/
+private theorem exists_embedding_of_capped_star {ι : Type*} [Finite ι] {c : ℂ} {r : ℝ}
+    (hr : 0 < r) (x : ι → ℂ) (p : ∀ d, Path c (x d))
+    (hs : ∀ d, x d ∈ sphere c r) (hi : ∀ d, Function.Injective (p d))
+    (hinside : ∀ d (t : unitInterval), t ≠ 1 → p d t ∈ ball c r)
+    (hmeet : ∀ d e, d ≠ e → ∀ t u, p d t = p e u → p d t = c) :
+    ∃ G : Graph, ∃ D : ContinuousDrawing G, D.IsEmbedding ∧
+      (∀ v ∈ G.incidenceVertices, v ∈ G.vertices) ∧ G.edges ≠ [] ∧
+      D.support = insert c (⋃ d, range (p d)) ∪ sphere c r := by
+  classical
+  obtain ⟨n, hn, point, next, rim, hpoint, hx, hcover, hrim_simple, hnovertex, hrim_disj⟩ :=
+    exists_circle_subdivision hr x hs
+  choose j hj using hx
+  have hrim (i : Fin n) (t : unitInterval) : rim i t ∈ sphere c r := by
+    rw [← hcover]
+    exact mem_iUnion.mpr ⟨i, mem_range_self t⟩
+  have hcp (i : Fin n) : point i ∈ sphere c r := (rim i).source ▸ hrim i 0
+  have hseparate {a : ℂ} (ha : a ∈ ball c r) (hs : a ∈ sphere c r) : False :=
+    (mem_ball.mp ha).ne (mem_sphere.mp hs)
   let vertex : Unit ⊕ Fin n → ℂ := Sum.elim (fun _ => c) point
   let ends : ι ⊕ Fin n → Bool → Unit ⊕ Fin n :=
     Sum.elim (fun d b => if b then .inr (j d) else .inl ())
@@ -256,57 +289,28 @@ theorem exists_embedding_of_capped_star {ι : Type*} [Finite ι] {c : ℂ} {r : 
     match e with
     | .inl d => (p d).cast rfl (hj d)
     | .inr i => rim i
-  have hroute (d : ι) (t : unitInterval) : route (.inl d) t = p d t := rfl
-  have htne {t : unitInterval} (ht : t ∈ Ioo 0 1) : t ≠ 1 := ht.2.ne
-  have hvinj : Function.Injective vertex := by
-    intro a b he
-    cases a with
-    | inl u =>
-      cases b with
-      | inl v => rfl
-      | inr i =>
-        change c = point i at he
-        exact (hseparate hcball (he.symm ▸ hcp i)).elim
-    | inr i =>
-      cases b with
-      | inl u =>
-        change point i = c at he
-        exact (hseparate hcball (he ▸ hcp i)).elim
-      | inr j => exact congrArg Sum.inr (hvertices i j he)
+  have hvinj : Function.Injective vertex :=
+    Function.Injective.sumElim (fun _ _ _ => Subsingleton.elim _ _) hpoint
+      (fun _ i he => hseparate (mem_ball_self hr) (he.symm ▸ hcp i))
   have hsimple (e : ι ⊕ Fin n) : InjOn (route e) (Ioo 0 1) := by
     rcases e with d | i
     · exact (hi d).injOn
-    intro t ht u hu h
-    exact Subtype.ext ((htime i).injective (hcirc (htime_half i ht) (htime_half i hu) h))
+    · exact hrim_simple i
   have hvertex (e : ι ⊕ Fin n) (t : unitInterval) (ht : t ∈ Ioo 0 1) (v : Unit ⊕ Fin n) :
       route e t ≠ vertex v := by
     rcases e with d | i <;> rcases v with v | k
-    · intro h
-      exact ht.1.ne' (hi d (h.trans (p d).source.symm))
-    · intro h
-      exact hseparate (hinside d t (htne ht)) (h.symm ▸ hcp k)
-    · intro h
-      change rim i t = c at h
-      exact hseparate hcball (h ▸ hrim i t)
+    · exact fun h => ht.1.ne' (hi d (h.trans (p d).source.symm))
+    · exact fun h => hseparate (hinside d t ht.2.ne) (h.symm ▸ hcp k)
+    · exact fun (h : rim i t = c) => hseparate (mem_ball_self hr) (h ▸ hrim i t)
     · exact hnovertex i k t ht
-  have hrim_disj {i k : Fin n} (hik : i < k) {t u : unitInterval}
-      (ht : t ∈ Ioo 0 1) (hu : u ∈ Ioo 0 1) : rim i t ≠ rim k u := by
-    intro h
-    have he := hcirc (htime_half i ht) (htime_half k hu) h
-    exact ((htime_in i ht).2.trans_le (hgap hik) |>.trans (htime_in k hu).1).ne he
   have hedge (e f : ι ⊕ Fin n) (hef : e ≠ f) (t u : unitInterval)
       (ht : t ∈ Ioo 0 1) (hu : u ∈ Ioo 0 1) : route e t ≠ route f u := by
     rcases e with d | i <;> rcases f with e | k
-    · intro he
-      exact ht.1.ne' (hi d ((hmeet d e (fun h => hef (congrArg Sum.inl h)) t u he).trans
+    · exact fun he => ht.1.ne' (hi d ((hmeet d e (fun h => hef (congrArg Sum.inl h)) t u he).trans
         (p d).source.symm))
-    · intro he
-      exact hseparate (hinside d t (htne ht)) (he.symm ▸ hrim k u)
-    · intro he
-      exact hseparate (hinside e u (htne hu)) (he ▸ hrim i t)
-    · rcases lt_or_gt_of_ne (fun h => hef (congrArg Sum.inr h)) with hlt | hgt
-      · exact hrim_disj hlt ht hu
-      · exact fun he => hrim_disj hgt hu ht he.symm
+    · exact fun he => hseparate (hinside d t ht.2.ne) (he.symm ▸ hrim k u)
+    · exact fun he => hseparate (hinside e u hu.2.ne) (he ▸ hrim i t)
+    · exact hrim_disj i k (fun h => hef (congrArg Sum.inr h)) t u ht hu
   obtain ⟨G, D, hD, hdecl, hlen, hsupport⟩ :=
     exists_numbered_embedding vertex ends route hvinj hsimple hvertex hedge
   have hE : G.edges ≠ [] := by
@@ -314,35 +318,19 @@ theorem exists_embedding_of_capped_star {ι : Type*} [Finite ι] {c : ℂ} {r : 
     have : Nonempty (ι ⊕ Fin n) := ⟨.inr ⟨0, hn⟩⟩
     exact (Nat.card_pos (α := ι ⊕ Fin n)).ne' (hlen.symm.trans (congrArg List.length h))
   refine ⟨G, D, hD, hdecl, hE, hsupport.trans ?_⟩
-  ext z
-  constructor
-  · rintro (⟨v, rfl⟩ | hz)
-    · rcases v with v | j
-      · exact Or.inl (mem_insert _ _)
-      · exact Or.inr (hcp j)
-    · obtain ⟨e, t, rfl⟩ := mem_iUnion.mp hz
-      rcases e with d | i
-      · exact Or.inl (mem_insert_of_mem _ (mem_iUnion.mpr ⟨d, mem_range_self t⟩))
-      · exact Or.inr (hrim i t)
-  · rintro (hz | hz)
-    · rcases hz with rfl | hz
-      · exact Or.inl ⟨.inl (), rfl⟩
-      · obtain ⟨d, t, rfl⟩ := mem_iUnion.mp hz
-        exact Or.inr (mem_iUnion.mpr ⟨.inl d, t, hroute d t⟩)
-    · rw [← abs_of_pos hr, ← image_circleMap_Ioc] at hz
-      obtain ⟨a, ha, rfl⟩ := hz
-      have ha' : a ∈ Icc (θ 0) (θ (Fin.last n)) := by
-        rw [hθ₀, hθ₁]
-        exact Ioc_subset_Icc_self ha
-      obtain ⟨i, hi⟩ := mem_consecutive_interval hn hθ.monotone ha'
-      have hpos : 0 < θ i.succ - θ i.castSucc := sub_pos.mpr (hstep i)
-      let t : unitInterval := ⟨(a - θ i.castSucc) / (θ i.succ - θ i.castSucc),
-        div_nonneg (sub_nonneg.mpr hi.1) hpos.le,
-        (div_le_one hpos).mpr (sub_le_sub_right hi.2 _)⟩
-      have ht : time i t = a := by
-        simp only [time, AffineMap.lineMap_apply_ring', t, div_mul_cancel₀ _ hpos.ne',
-          sub_add_cancel]
-      exact Or.inr (mem_iUnion.mpr ⟨.inr i, t, congrArg (circleMap c r) ht⟩)
+  rw [iUnion_sum]
+  change range vertex ∪ ((⋃ d, range (p d)) ∪ ⋃ i, range (rim i)) = _
+  rw [hcover, ← union_assoc]
+  apply subset_antisymm
+  · rintro z ((⟨v | i, rfl⟩ | hz) | hz)
+    · exact Or.inl (mem_insert _ _)
+    · exact Or.inr (hcp i)
+    · exact Or.inl (mem_insert_of_mem _ hz)
+    · exact Or.inr hz
+  · rintro z ((rfl | hz) | hz)
+    · exact Or.inl (Or.inl ⟨.inl (), rfl⟩)
+    · exact Or.inl (Or.inr hz)
+    · exact Or.inr hz
 
 /-- In a sufficiently small ball about an embedded vertex, only finitely many
 components of the drawing complement meet a suitably smaller concentric ball.
