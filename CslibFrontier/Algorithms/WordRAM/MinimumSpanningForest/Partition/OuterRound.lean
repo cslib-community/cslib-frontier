@@ -223,13 +223,9 @@ theorem partRoundFinish_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.Sta
   let edgeState1 : ℕ → ℕ := fun i =>
     if ∃ hlt : i < L.es.length, (⟨i, hlt⟩ : Fin L.es.length) ∈ emittedIdx then 1 else edgeState0 i
   have hclaim1' : cRes.count + mcLen0 ≤
-      (Finset.univ.filter (fun i : Fin L.es.length => edgeState1 i.val ≠ 0)).card := by
-    have heq : Finset.univ.filter (fun i : Fin L.es.length => edgeState1 i.val ≠ 0) =
-        Finset.univ.filter
-          (fun i : Fin L.es.length => s₁.mem (L.bufBase + 14 * n + i.val) ≠ 0) := by
-      ext i; simp only [Finset.mem_filter, Finset.mem_univ, true_and, ne_eq]
-      rw [hest1 i.val i.isLt]
-    rw [heq]; exact hclaim1
+      (Finset.univ.filter (fun i : Fin L.es.length => edgeState1 i.val ≠ 0)).card :=
+    hclaim1.trans_eq (congrArg Finset.card (Finset.filter_congr fun i _ => by
+      rw [hest1 i.val i.isLt]))
   -- Stages 2–3: collect the newly corrupted edges `M_i` and emit them.
   have hcorr := partRoundFinish_corr_spec L ic0 nc0 mcLen0 cRes.count h₀ W.roots W.created
     edgeState1 s₁ hsh_s1 (hfr1.trans W.hfr) W.hib W.hnb W.hrt hin_s1 hest1
@@ -250,14 +246,8 @@ theorem partRoundFinish_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.Sta
     hcorr_es0, hcorr_uncorr⟩ := hcorr
   dsimp only [edgeState1] at hest3 hcorr_es0 hcorr_uncorr
   -- Each stage leaves the cells outside its writes unchanged.
-  have hs3_agree_1 : ∀ x, ¬((L.bufBase + 14 * n ≤ x ∧ x < L.bufBase + 14 * n + 2 * L.es.length) ∨
-      (L.bufBase + 14 * n + 6 * L.es.length + 4 * mcLen0 ≤ x ∧
-        x < L.bufBase + 14 * n + 6 * L.es.length + 4 * mRes.count)) →
-      s₃.mem x = s₁.mem x := fun x hx => by_contra fun hne => hx (hmod23 x hne)
-  have hs1_agree_0 : ∀ x, ¬((L.bufBase + 14 * n ≤ x ∧ x < L.bufBase + 14 * n + L.es.length) ∨
-      (L.bufBase + 14 * n + 2 * L.es.length + 4 * cEdgeLen0 ≤ x ∧
-        x < L.bufBase + 14 * n + 2 * L.es.length + 4 * cRes.count)) →
-      s₁.mem x = s.mem x := fun x hx => by_contra fun hne => hx (hmod1 x hne)
+  have hs3_agree_1 := fun x => not_ne_iff.mp ∘ mt (hmod23 x)
+  have hs1_agree_0 := fun x => not_ne_iff.mp ∘ mt (hmod1 x)
   have hagree_s3_buf4n : ∀ x < L.bufBase + 4 * n, s₃.mem x = s.mem x := fun x hx =>
     (hs3_agree_1 x (by omega)).trans (hs1_agree_0 x (by omega))
   -- Stage 4: `partMarkDeadLoop` records `lift_i` and marks `V_i` dead.
@@ -271,14 +261,7 @@ theorem partRoundFinish_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.Sta
   generalize h_s4 : (Memory.spec 0).clientState s₃
     (partMarkDeadLoop ⟨⟨L.bufBase, n⟩, size, cLiftLen0⟩) = s₄ at hmark
   obtain ⟨hsafe4, hvh4, hfr4, hwf4, hmod4, hl_eq, hcost4, hlifts, hdead4⟩ := hmark
-  have hverts_mem_iff : ∀ x : Fin n, (∃ k : Fin size, lift k = x) ↔ x ∈ V_i := fun x => by
-    constructor
-    · rintro ⟨k, rfl⟩; rw [← mem_djpVertsList_iff]
-      exact List.getElem_mem (by rw [djpVertsList_length, ← hsz_w]; exact k.isLt)
-    · intro hx; rw [← mem_djpVertsList_iff] at hx; obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hx
-      exact ⟨⟨k, by rw [hsz_w, ← djpVertsList_length]; exact hk⟩, rfl⟩
-  have hdead4' : ∀ x : Fin n, s₄.mem (L.bufBase + x.val) = if x ∈ V_i then 1 else dead0 x.val :=
-    fun x => by rw [hdead4 x]; simp only [hverts_mem_iff x]
+  rw [hl_eq] at hmod4
   have hce_le_m : cRes.count ≤ L.es.length := by
     have := (hclaim1.trans (Finset.card_filter_le _ _)).trans_eq (Finset.card_fin _); omega
   -- Stage 5: `partWriteRoundMeta` writes the round's metadata.
@@ -304,88 +287,27 @@ theorem partRoundFinish_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.Sta
       h₀.rankThreshold⟩ : SHHandle) =
       ⟨L.itemBase, L.nodeBase, 0, h₀.itemCount, h₀.nodeCount, partRankThreshold⟩ := by
     rw [W.hib, W.hnb, W.hrt]
-  obtain ⟨c, hrun, hc⟩ : ∃ c, FramedTriple w s (partRoundFinish d) c Set.univ
-      (fun r t => r = ⟨u.val + 1, numComps + 1, cRes.count, lRes.count, mRes.count, tLen',
-        ⟨L.itemBase, L.nodeBase, 0, h₀.itemCount, h₀.nodeCount, partRankThreshold⟩⟩ ∧ t = s₅) ∧
-      c ≤ 6 * size + 15 * (remDeg n L.offBase s.mem
-        (Finset.univ.filter (fun x : Fin n => dead0 x.val ≠ 0)) - remDeg n L.offBase s.mem
-          (Finset.univ.filter (fun x : Fin n => dead0 x.val ≠ 0) ∪ W.D.treeVerts W.D.numSteps)) +
-        20 * (h₀.itemCount - ic0) + 4 :=
-    ⟨_, by
-      rw [partRoundFinish_def]; dsimp only [d, PartLayout.toEnv]
-      exact FramedTriple.call_eq (FramedTriple.univ_of_realization hvh1 le_rfl h_cRes h_s1)
-        subset_rfl <| FramedTriple.call_eq
-        (FramedTriple.univ_of_realization hvh2 le_rfl h_numCorr h_s2) subset_rfl <|
-        FramedTriple.call_eq (FramedTriple.univ_of_realization hvh3 le_rfl h_mRes h_s3)
-        subset_rfl <| FramedTriple.call_eq
-        (FramedTriple.univ_of_realization hvh4 le_rfl h_lRes h_s4) subset_rfl <|
-        FramedTriple.call_eq (FramedTriple.univ_of_realization hvh5 le_rfl rfl h_s5)
-        subset_rfl <| FramedTriple.pure (c := 0) ⟨by rw [hnext_eq], rfl⟩,
-    by
-      have : (if hitPrev = 0 then size else size - 1) ≤ size := by split_ifs <;> omega
-      omega⟩
+  have hrun : FramedTriple w s (partRoundFinish d) _ Set.univ
+      fun r t => r = ⟨u.val + 1, numComps + 1, cRes.count, lRes.count, mRes.count, tLen',
+        ⟨L.itemBase, L.nodeBase, 0, h₀.itemCount, h₀.nodeCount, partRankThreshold⟩⟩ ∧ t = s₅ :=
+    (partRoundFinish_def d).symm ▸
+      FramedTriple.call_eq (FramedTriple.univ_of_realization hvh1 le_rfl h_cRes h_s1)
+      subset_rfl <| FramedTriple.call_eq
+      (FramedTriple.univ_of_realization hvh2 le_rfl h_numCorr h_s2) subset_rfl <|
+      FramedTriple.call_eq (FramedTriple.univ_of_realization hvh3 le_rfl h_mRes h_s3)
+      subset_rfl <| FramedTriple.call_eq
+      (FramedTriple.univ_of_realization hvh4 le_rfl h_lRes h_s4) subset_rfl <|
+      FramedTriple.call_eq (FramedTriple.univ_of_realization hvh5 le_rfl rfl h_s5)
+      subset_rfl <| FramedTriple.pure (c := 0) ⟨by rw [hnext_eq], rfl⟩
   obtain ⟨hvh, hcost, -, hres_eq, hst_eq⟩ := framedTriple_iff_realization.mp hrun
-  have hs5_agree_4 : ∀ x, ¬((L.bufBase + 6 * n + 3 * numComps ≤ x ∧
-      x < L.bufBase + 6 * n + 3 * (numComps + 1)) ∨ x = L.bufBase + 9 * n + numComps) →
-      s₅.mem x = s₄.mem x := fun x hx => by_contra fun hne => hx (hmod5 x hne)
-  have hs4_agree_3 : ∀ x, ¬((L.bufBase ≤ x ∧ x < L.bufBase + n) ∨
-      (L.bufBase + 4 * n + cLiftLen0 ≤ x ∧ x < L.bufBase + 4 * n + (cLiftLen0 + size))) →
-      s₄.mem x = s₃.mem x := fun x hx =>
-    by_contra fun hne => hx (by rcases hmod4 x hne with h | h; exacts [.inl h, .inr (by omega)])
-  have hagree_s5_s : ∀ x, L.bufBase ≤ x → x < L.bufBase + 14 * n →
-      ¬(L.bufBase ≤ x ∧ x < L.bufBase + n) →
-      ¬(L.bufBase + 4 * n + cLiftLen0 ≤ x ∧ x < L.bufBase + 4 * n + (cLiftLen0 + size)) →
-      ¬(L.bufBase + 6 * n + 3 * numComps ≤ x ∧ x < L.bufBase + 6 * n + 3 * (numComps + 1)) →
-      x ≠ L.bufBase + 9 * n + numComps → s₅.mem x = s.mem x := fun x hx1 hx2 h1 h2 h3 h4 =>
-    (hs5_agree_4 x fun h => h.elim h3 h4).trans ((hs4_agree_3 x fun h => h.elim h1 h2).trans
-      ((hs3_agree_1 x (by omega)).trans (hs1_agree_0 x (by omega))))
-  have hmod_all : ∀ x, s₅.mem x ≠ s₀.mem x →
-      InSHPool ic0 nc0 (2 * L.es.length) (4 * L.es.length)
-        ⟨L.itemBase, L.nodeBase, 0, ic0, nc0, partRankThreshold⟩ x ∨
-      (L.bufBase ≤ x ∧ x < L.bufBase + 4 * n) ∨
-      (L.bufBase + 4 * n + cLiftLen0 ≤ x ∧ x < L.bufBase + 4 * n + (cLiftLen0 + size)) ∨
-      (L.bufBase + 6 * n + 3 * numComps ≤ x ∧ x < L.bufBase + 6 * n + 3 * (numComps + 1)) ∨
-      x = L.bufBase + 9 * n + numComps ∨
-      (L.bufBase + 10 * n + 4 * tLen0 ≤ x ∧ x < L.bufBase + 10 * n + 4 * tLen') ∨
-      (L.bufBase + 14 * n ≤ x ∧ x < L.bufBase + 14 * n + 2 * L.es.length) ∨
-      (L.bufBase + 14 * n + 2 * L.es.length + 4 * cEdgeLen0 ≤ x ∧
-        x < L.bufBase + 14 * n + 2 * L.es.length + 4 * cRes.count) ∨
-      (L.bufBase + 14 * n + 6 * L.es.length + 4 * mcLen0 ≤ x ∧
-        x < L.bufBase + 14 * n + 6 * L.es.length + 4 * mRes.count) := fun x hx => by
-    by_contra hno
-    simp only [not_or] at hno
-    obtain ⟨hp, h1, h2, h3, h4, h5, h6, h7, h8⟩ := hno
-    exact hx <| (hs5_agree_4 x fun h => h.elim h3 h4).trans <|
-      (hs4_agree_3 x fun h => h.elim (fun h' => h1 ⟨h'.1, by omega⟩) h2).trans <|
-      (hs3_agree_1 x fun h => h.elim h6 h8).trans <|
-      (hs1_agree_0 x fun h => h.elim (fun h' => h6 ⟨h'.1, by omega⟩) h7).trans <|
-      W.agree_outside_mod hp (fun h => h1 ⟨by omega, h.2⟩) h5
+  have hs5_agree_4 := fun x => not_ne_iff.mp ∘ mt (hmod5 x)
+  have hs4_agree_3 := fun x => not_ne_iff.mp ∘ mt (hmod4 x)
   -- Edge states and claims after the corrupted-edge pass.
   have hdisj_ec : ∀ eIdx : Fin L.es.length, eIdx ∈ emittedIdx → eIdx ∉ corrEmitted :=
     fun eIdx he hc => by
       have h1 := hcorr_es0 eIdx hc
       rw [ite_eq_left ⟨eIdx.isLt, he⟩] at h1
       omega
-  have hest_fn : ∀ i < L.es.length, s₅.mem (L.bufBase + 14 * n + i) =
-      if ∃ hlt : i < L.es.length, (⟨i, hlt⟩ : Fin L.es.length) ∈ emittedIdx then 1
-      else if ∃ hlt : i < L.es.length, (⟨i, hlt⟩ : Fin L.es.length) ∈ corrEmitted then 2
-      else edgeState0 i := fun i hi => by
-    rw [hs5_agree_4 _ (by omega), hs4_agree_3 _ (by omega), hest3 i hi]
-    by_cases h2 : ∃ hlt : i < L.es.length, (⟨i, hlt⟩ : Fin L.es.length) ∈ corrEmitted
-    · have h1 : ¬∃ hlt : i < L.es.length, (⟨i, hlt⟩ : Fin L.es.length) ∈ emittedIdx :=
-        fun ⟨hlt, hm⟩ => hdisj_ec ⟨i, hlt⟩ hm h2.choose_spec
-      simp only [h2, h1, ↓reduceIte]
-    · simp only [h2, ↓reduceIte]
-  have hclaim_fn : cRes.count + mRes.count ≤ (Finset.univ.filter
-      (fun i : Fin L.es.length => s₅.mem (L.bufBase + 14 * n + i.val) ≠ 0)).card := by
-    have hfilt_eq :
-        Finset.univ.filter (fun i : Fin L.es.length => s₅.mem (L.bufBase + 14 * n + i.val) ≠ 0) =
-        Finset.univ.filter
-          (fun i : Fin L.es.length => s₃.mem (L.bufBase + 14 * n + i.val) ≠ 0) := by
-      ext i; simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-      rw [hest_fn i.val i.isLt, hest3 i.val i.isLt]
-      split_ifs <;> first | exact Iff.rfl | decide
-    rw [hfilt_eq]; exact hclaim3
   have hsh_next := shInv_next_round (partCongrSh_of_mod_ge L W.hib W.hnb hsh_s3 hwf5
     (hfr5.trans hfr4) fun x hx => by
       by_cases hx4 : s₅.mem x = s₄.mem x
@@ -396,13 +318,30 @@ theorem partRoundFinish_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.Sta
   dsimp only [d] at hsafe hvh hres_eq hst_eq hcost
   rw [hres_eq, hst_eq]
   refine ⟨hsafe, hvh, rfl, rfl, hce1, hl_eq, hmc_ge, rfl, rfl,
-    hfr5.trans (hfr4.trans (hfr3.trans hfr1)), hwf5, hmod_all, hsh_next.1, hsh_next.2,
-    hcost.trans hc, hmc_diff, fun x => by rw [hs5_agree_4 _ (by omega)]; exact hdead4' x,
+    hfr5.trans (hfr4.trans (hfr3.trans hfr1)), hwf5, fun x hx => by
+      by_contra hno
+      simp only [not_or] at hno
+      obtain ⟨hp, h1, h2, h3, h4, h5, h6, h7, h8⟩ := hno
+      exact hx <| (hs5_agree_4 x fun h => h.elim h3 h4).trans <|
+        (hs4_agree_3 x fun h => h.elim (fun h' => h1 ⟨h'.1, by omega⟩) h2).trans <|
+        (hs3_agree_1 x fun h => h.elim h6 h8).trans <|
+        (hs1_agree_0 x fun h => h.elim (fun h' => h6 ⟨h'.1, by omega⟩) h7).trans <|
+        W.agree_outside_mod hp (fun h => h1 ⟨by omega, h.2⟩) h5,
+    hsh_next.1, hsh_next.2, hcost.trans (by
+      dsimp only [PartLayout.toEnv]
+      have : (if hitPrev = 0 then size else size - 1) ≤ size := by split_ifs <;> omega
+      omega),
+    hmc_diff, fun x => by
+      rw [hs5_agree_4 _ (by omega), hdead4 x]
+      simp only [← mem_djpVertsList_iff, List.mem_iff_getElem]
+      exact if_congr ⟨fun ⟨k, hk⟩ => ⟨k, by rw [djpVertsList_length, ← hsz_w]; exact k.isLt, hk⟩,
+        fun ⟨i, h, hi⟩ => ⟨⟨i, by rw [hsz_w, ← djpVertsList_length]; exact h⟩, hi⟩⟩ rfl rfl,
     fun k => by rw [hs5_agree_4 _ (by omega)]; exact hlifts k, hm0, hm1, hm2, hm3,
     W.htree_mem.congr fun x hx1 hx2 => by
       rw [W.htree_len] at hx2
       have := W.htlen; have := W.htlen_le
-      exact hagree_s5_s x (by omega) (by omega) (by omega) (by omega) (by omega) (by omega),
+      exact (hs5_agree_4 x (by omega)).trans <| (hs4_agree_3 x (by omega)).trans <|
+        (hs3_agree_1 x (by omega)).trans (hs1_agree_0 x (by omega)),
     emittedIdx, corrEmitted, compLocal, hnd_emit, hnd_corr, hdisj_ec, hlen_comp, hlen_corr,
     hhold_comp.congr fun x _ hx2 => by
       rw [hlen_comp] at hx2
@@ -411,8 +350,17 @@ theorem partRoundFinish_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.Sta
     hhold_corr.congr fun x _ hx2 => by
       rw [List.length_map, hlen_corr] at hx2
       rw [hs5_agree_4 _ (by omega), hs4_agree_3 _ (by omega)],
-    hemit_iff, hest_fn, hclaim_fn,
-    fun x => hagree_s5_s _ (by omega) (by omega) (by omega) (by omega) (by omega) (by omega),
+    hemit_iff, fun i hi => by
+      rw [hs5_agree_4 _ (by omega), hs4_agree_3 _ (by omega), hest3 i hi]
+      by_cases h2 : ∃ hlt : i < L.es.length, (⟨i, hlt⟩ : Fin L.es.length) ∈ corrEmitted
+      · have h1 : ¬∃ hlt : i < L.es.length, (⟨i, hlt⟩ : Fin L.es.length) ∈ emittedIdx :=
+          fun ⟨hlt, hm⟩ => hdisj_ec ⟨i, hlt⟩ hm h2.choose_spec
+        simp only [h2, h1, ↓reduceIte]
+      · simp only [h2, ↓reduceIte],
+    hclaim3.trans_eq (congrArg Finset.card (Finset.filter_congr fun i _ => by
+      rw [hs5_agree_4 _ (by omega), hs4_agree_3 _ (by omega)])),
+    fun x => (hs5_agree_4 _ (by omega)).trans <| (hs4_agree_3 _ (by omega)).trans <|
+      (hs3_agree_1 _ (by omega)).trans (hs1_agree_0 _ (by omega)),
     fun hp hsz eIdx he0 => W.hempty_stop rfl hp hsz eIdx he0,
     fun eIdx hc => by have h1 := hcorr_es0 eIdx hc; split_ifs at h1; exact h1,
     fun eIdx he0 hne_em hne_corr s_step hcross => ?_⟩
