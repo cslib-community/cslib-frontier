@@ -139,20 +139,15 @@ theorem kthLargest_preimage {β : Type*} (e : β ↪ α) (hk : 0 < k) (s : Finse
   rcases lt_or_ge t 0 with ht | ht
   · exact ⟨fun _ => ht.trans_le kthLargest_nonneg, fun _ => ht.trans_le kthLargest_nonneg⟩
   · rw [lt_kthLargest_iff hk ht, lt_kthLargest_iff hk ht]
-    have heq : ((s.preimage e e.injective.injOn).filter fun a => t < f (e a)).map e =
-        s.filter fun x => t < f x := by
-      ext x
-      simp only [mem_map, mem_filter, mem_preimage]
-      constructor
-      · rintro ⟨a, ha, rfl⟩
-        exact ha
-      · intro hx
-        have hmem : x ∈ Set.range e :=
-          Classical.byContradiction fun hx' => hx.2.not_ge ((h x hx.1 hx').trans ht)
-        obtain ⟨a, rfl⟩ := hmem
-        exact ⟨a, hx, rfl⟩
-    rw [← heq, card_map]
-    rfl
+    have hpre : ((s.preimage e e.injective.injOn).filter fun a => t < (f ∘ e) a) =
+        (s.filter fun x => t < f x).preimage e e.injective.injOn := by
+      ext a
+      simp only [mem_preimage, mem_filter, Function.comp_apply]
+    rw [hpre, card_preimage, filter_true_of_mem]
+    intro x hx
+    by_contra hn
+    obtain ⟨hxs, hxt⟩ := mem_filter.mp hx
+    exact hxt.not_ge ((h x hxs hn).trans ht)
 
 /-- **Comparing ranks through a threshold.** If every value of `f` above `t ≥ 0` has the value of
 `g` above `t` too, a bound `t` on the `k`-th largest value of `g` bounds the `m`-th largest value

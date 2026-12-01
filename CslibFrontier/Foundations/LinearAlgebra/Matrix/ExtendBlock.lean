@@ -37,7 +37,7 @@ variable {ι κ κ' ν : Type*}
 
 /-- The square matrix that carries `R` on the rows `f` and the columns `g`, and vanishes
 elsewhere. -/
-@[expose] noncomputable def extendBlock {α : Type*} [Zero α] (f : κ → ι) (g : κ' → ι)
+noncomputable def extendBlock {α : Type*} [Zero α] (f : κ → ι) (g : κ' → ι)
     (R : Matrix κ κ' α) : Matrix ι ι α :=
   Matrix.of (Function.extend f (fun a => Function.extend g (R a) 0) 0)
 
