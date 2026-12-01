@@ -102,7 +102,7 @@ private theorem constraintWord_step (F : Cslib.Logic.PL.CSP Rel V) (i : Fin F.le
 
 /-- Fixing exactly the constraint-side words of the dense incidence graph is equivalent to
 preserving every original cyclic argument successor. No relation semantics is inspected. -/
-theorem realizes_ofCSP_iff {F : Cslib.Logic.PL.CSP Rel V}
+private theorem realizes_ofCSP_iff {F : Cslib.Logic.PL.CSP Rel V}
     (r : RotationSystem (CSP.incidenceGraph F)) :
     Realizes (ofCSP F) r ↔ CSP.RespectsArgumentOrder r := by
   constructor
