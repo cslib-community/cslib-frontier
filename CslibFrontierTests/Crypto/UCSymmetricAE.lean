@@ -69,7 +69,7 @@ private theorem stateT_map_apply {σ α β : Type} {m : Type → Type} [Monad m]
 
 local macro "run_fae" : tactic => `(tactic| (
   rw [exec_dummyAdversary]
-  simp only [Machine.run, Machine.link, corruptRouter, IdealFunctionality.toProtocol,
+  simp only [Machine.run, Machine.link, corruptRouter, routeNet, IdealFunctionality.toProtocol,
     faeFixedLen, faeWord, fae, AEState.input, AEState.backdoor, AEReady1.resolve,
     insertTableIfAbsent, Machine.closeProgram_bind, Machine.closeProgram_map,
     Machine.closeProgram_pure, Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
@@ -162,7 +162,7 @@ private def honestAESchedule :
 
 local macro "run_real_ae" : tactic => `(tactic| (
   rw [exec_dummyAdversary]
-  simp only [Machine.run, Machine.link, corruptRouter, aeProtocol, RealAEState.partyStep,
+  simp only [Machine.run, Machine.link, corruptRouter, routeNet, aeProtocol, RealAEState.partyStep,
     RealAEState.netStep, taggedCipher_keyGen, taggedCipher_encrypt, taggedCipher_decrypt,
     decryptChecked, Machine.closeProgram_bind, Machine.closeProgram_map, Machine.runFrom_bind,
     Machine.runFrom_query, StateT.run_map, map_pure, ProbOracleComp.sample_pure,

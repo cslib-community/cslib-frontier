@@ -109,10 +109,11 @@ private theorem closeEval_real_handle (E : SymmetricCipher) (C : Finset (Fin 2))
       simp only [corruptRouter, hiC, ↓reduceIte, aeProtocol, StateT.run] <;>
       erw [Machine.closeEval_pure]
   · by_cases hiC : i ∈ C <;>
-      simp only [corruptRouter, hiC, ↓reduceIte, aeProtocol, StateT.run, Functor.map, StateT.map]
+      simp only [corruptRouter, routeNet, hiC, ↓reduceIte, aeProtocol, StateT.run,
+        Functor.map, StateT.map]
     · erw [Machine.closeEval_bind, Machine.closeEval_pure, PMF.pure_bind, Machine.closeEval_pure]
     · erw [Machine.closeEval_pure]
-  · simp only [corruptRouter, aeProtocol, StateT.run, Functor.map, StateT.map]
+  · simp only [corruptRouter, routeNet, aeProtocol, StateT.run, Functor.map, StateT.map]
     erw [Machine.closeEval_bind, Machine.closeEval_sample]
     refine PMF.bind_congr_on_support _ _ _ fun _ _ => ?_
     erw [Machine.closeEval_pure]; rfl
@@ -139,12 +140,14 @@ private theorem closeEval_runFrom_ideal_query {α : Type} (C : Finset (Fin 2)) (
   erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind]
   rcases q with ⟨i, inp⟩ | bq
   · by_cases hiC : i ∈ C <;>
-      simp only [corruptRouter, hiC, ↓reduceIte, IdealFunctionality.toProtocol, faeFixedLen, fae,
+      simp only [corruptRouter, routeNet, hiC, ↓reduceIte, IdealFunctionality.toProtocol,
+        faeFixedLen, fae,
         StateT.run, Functor.map, StateT.map]
     · erw [Machine.closeEval_bind, Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_bind,
         Machine.closeEval_pure]
     · erw [Machine.closeEval_pure]
-  · simp only [corruptRouter, IdealFunctionality.toProtocol, faeFixedLen, fae, StateT.run,
+  · simp only [corruptRouter, routeNet, IdealFunctionality.toProtocol, faeFixedLen, fae,
+      StateT.run,
       Functor.map, StateT.map]
     erw [Machine.closeEval_bind, Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_bind,
       Machine.closeEval_pure]
