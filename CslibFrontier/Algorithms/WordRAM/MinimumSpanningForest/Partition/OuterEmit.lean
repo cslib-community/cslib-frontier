@@ -43,7 +43,7 @@ namespace Cslib.Algorithms.WordRAM.MinimumSpanningForest
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.Algorithms.Lean.Kruskal Cslib.Query.MinimumSpanningForest
 open Cslib.DataStructure.PriorityQueue.WordRAM.SoftHeap
-/-! ## Shared Framing, List, and Card Helpers -/
+/-! ## Shared Framing and List Helpers -/
 
 private theorem edge_lt_bufBase {w n : ℕ} (L : PartLayout w n) :
     L.edgeBase + 4 * L.es.length ≤ L.bufBase := by
