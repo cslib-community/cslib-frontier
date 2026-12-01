@@ -73,7 +73,8 @@ open scoped BigOperators Cslib.Probability.PMF ENNReal
 
 variable {α β ι : Type*}
 
-private lemma sqrt_mul_le_add_div_two {u v : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v) :
+/-- Two-term AM–GM inequality `√(u v) ≤ (u + v) / 2` for nonnegative reals. -/
+lemma sqrt_mul_le_add_div_two {u v : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v) :
     Real.sqrt (u * v) ≤ (u + v) / 2 := by
   rw [Real.sqrt_mul hu]
   nlinarith [sq_nonneg (Real.sqrt u - Real.sqrt v), Real.mul_self_sqrt hu, Real.mul_self_sqrt hv]
