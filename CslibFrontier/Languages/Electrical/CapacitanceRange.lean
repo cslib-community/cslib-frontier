@@ -70,7 +70,7 @@ residuals of each interval is checked on factorizations that the kernel computes
   `Cslib.Electrical.Netlist.IsTrajectoryOnWithCapacitance`: a real capacitance.
 * `Matrix.genLyapunovResidual`.
 * `Cslib.Electrical.CapacitanceRangeCert`, `CapacitanceRangeCert.check`,
-  `CapacitanceRangeCert.Guarantee`, `Cslib.Electrical.Text.checkTextRange`.
+  `CapacitanceRangeCert.Guarantee`.
 
 ## Main results
 
@@ -82,8 +82,6 @@ residuals of each interval is checked on factorizations that the kernel computes
   `[lo, hi]`, the circuit is exponentially stable at the rate `α`;
   `Cslib.Electrical.CapacitanceRangeCert.Guarantee.setCapacitance`: the same for the rebuilt
   netlists, for every rational capacitance.
-* `Cslib.Electrical.Text.exists_parse_of_checkTextRange`: the guarantee for the netlist read
-  from a text.
 -/
 
 public section
@@ -277,7 +275,7 @@ private theorem fEntry_setCapacitance (hb : b < c.branches.length)
     · simp [branch_setCapacitance hb, hr, he, Element.stamp]
     · simp [branch_setCapacitance hb, hr]
 
-theorem bList_setCapacitance (hb : b < c.branches.length)
+private theorem bList_setCapacitance (hb : b < c.branches.length)
     (h : c.capacitance? b = some C₀) : (c.setCapacitance b C).bList = c.bList := by
   have he := elem_of_capacitance? h
   simp only [bList, size_setCapacitance]
@@ -290,7 +288,7 @@ theorem bList_setCapacitance (hb : b < c.branches.length)
     · simp [branch_setCapacitance hb, hr, he, Element.stamp]
     · simp [branch_setCapacitance hb, hr]
 
-theorem length_capacitanceRows (hb : b < c.branches.length) :
+private theorem length_capacitanceRows (hb : b < c.branches.length) :
     (c.capacitanceRows b).length ≤ c.size := by
   simp [capacitanceRows, size]; omega
 
@@ -308,43 +306,15 @@ private theorem sparseGet_capacitanceRows (r j : ℕ) :
     rw [capacitanceRows, List.getD_eq_default _ _ (by simp; omega)]
     rfl
 
-/-- The sparse rows of `E` of `c.setCapacitance b C` read as those of `c` plus `C - C₀` times
-the stamp `capacitanceRows`. -/
-theorem ofSparse_eSparse_setCapacitance (hb : b < c.branches.length)
-    (h : c.capacitance? b = some C₀) :
-    ofSparse c.size c.size (c.setCapacitance b C).eSparse =
-      ofSparse c.size c.size c.eSparse +
-        (C - C₀) • ofSparse c.size c.size (c.capacitanceRows b) := by
-  ext i j
-  have hi : (i : ℕ) < (c.setCapacitance b C).size := by simp
-  simp only [Matrix.add_apply, Matrix.smul_apply, ofSparse_apply, smul_eq_mul,
-    sparseGet_eSparse hi, sparseGet_eSparse i.is_lt, sparseGet_capacitanceRows,
-    eEntry_setCapacitance hb h]
+private theorem mna_E_apply (c : Netlist) (r j : Fin c.size) :
+    c.mna.E r j = (c.eEntry r j : ℝ) := by
+  simp [mna, descriptorOfRows, realOfRows, eRows, rowsOf, ofLists_apply, ofList_apply,
+    List.getD_eq_getElem?_getD]
 
-/-- The sparse rows of `F` of `c.setCapacitance b C` read as those of `c`. -/
-theorem ofSparse_fSparse_setCapacitance (hb : b < c.branches.length)
-    (h : c.capacitance? b = some C₀) :
-    ofSparse c.size c.size (c.setCapacitance b C).fSparse = ofSparse c.size c.size c.fSparse := by
-  ext i j
-  have hi : (i : ℕ) < (c.setCapacitance b C).size := by simp
-  have hj : (j : ℕ) < (c.setCapacitance b C).size := by simp
-  simp only [ofSparse_apply, sparseGet_fSparse hi hj, sparseGet_fSparse i.is_lt j.is_lt,
-    fEntry_setCapacitance hb h]
-
-private theorem mna_E_setCapacitance (hb : b < c.branches.length) (h : c.capacitance? b = some C₀) :
-    (c.setCapacitance b C).mna.E =
-      realOfSparse (c.setCapacitance b C).size (c.setCapacitance b C).size c.eSparse +
-        ((C - C₀ : ℚ) : ℝ) •
-          realOfSparse (c.setCapacitance b C).size (c.setCapacitance b C).size
-            (c.capacitanceRows b) := by
-  rw [mna_E_eq, size_setCapacitance, realOfSparse, ofSparse_eSparse_setCapacitance hb h]
-  ext i j
-  simp
-
-private theorem mna_F_setCapacitance (hb : b < c.branches.length) (h : c.capacitance? b = some C₀) :
-    (c.setCapacitance b C).mna.F =
-      realOfSparse (c.setCapacitance b C).size (c.setCapacitance b C).size c.fSparse := by
-  rw [mna_F_eq, size_setCapacitance, realOfSparse, ofSparse_fSparse_setCapacitance hb h]
+private theorem mna_F_apply (c : Netlist) (r j : Fin c.size) :
+    c.mna.F r j = (c.fEntry r j : ℝ) := by
+  simp [mna, descriptorOfRows, realOfRows, fRows, rowsOf, ofLists_apply, ofList_apply,
+    List.getD_eq_getElem?_getD]
 
 private theorem gRows_setCapacitance (hb : b < c.branches.length)
     (h : c.capacitance? b = some C₀) : (c.setCapacitance b C).gRows = c.gRows := by
@@ -400,9 +370,6 @@ theorem mnaWithCapacitance_E {C : ℝ} (h : c.capacitance? b = some C₀) :
     ring
   · simp
 
-/-- `F` of `c.mnaWithCapacitance b C` is that of `c`. -/
-theorem mnaWithCapacitance_F {C : ℝ} : (c.mnaWithCapacitance b C).F = c.mna.F := rfl
-
 /-- Transport of solutions along `Fin.cast`, for two descriptor systems with the same entries. -/
 private theorem isSolutionOn_cast {m : Type*} [Fintype m] {N N' : ℕ} (h : N' = N)
     {S : DescriptorSystem (Fin N) m} {S' : DescriptorSystem (Fin N') m}
@@ -445,12 +412,16 @@ theorem isTrajectoryOn_setCapacitance_iff (hc : c.check = true) (hb : b < c.bran
   · exact iff_of_eq (congrArg (fun z => (c.setCapacitance b C).mna.IsSolutionOn u z s)
       (funext fun t => (append_cast _ hN (φ t) (i t)).symm))
   · intro r j
-    rw [mna_E_setCapacitance hb h, mnaWithCapacitance_E h]
-    simp only [Matrix.add_apply, Matrix.smul_apply, Matrix.map_apply, ofSparse_apply,
-      Fin.val_cast, Rat.cast_sub]
+    have hr : (r : ℕ) < c.size := hN ▸ r.is_lt
+    rw [mna_E_apply, eEntry_setCapacitance hb h, mnaWithCapacitance_E h]
+    simp only [Matrix.add_apply, Matrix.smul_apply, realOfSparse, Matrix.map_apply,
+      ofSparse_apply, Fin.val_cast, sparseGet_eSparse hr, sparseGet_capacitanceRows, smul_eq_mul]
+    push_cast
+    rfl
   · intro r j
-    rw [mna_F_setCapacitance hb h, mnaWithCapacitance_F, mna_F_eq]
-    simp only [Matrix.map_apply, ofSparse_apply, Fin.val_cast]
+    change _ = c.mna.F _ _
+    rw [mna_F_apply, mna_F_apply, fEntry_setCapacitance hb h]
+    rfl
   · intro r q
     have hG₁ : ∀ (r' : Fin c.size) (q' : Fin c.inputs),
         c.mna.G r' q' = (((c.gRows.getD r' []).getD q' 0 : ℚ) : ℝ) := by
@@ -513,7 +484,7 @@ theorem exists_mem_of_coversIcc :
   rowsMap₂ (fun x y => -(x + y)) n n X
     (rowsMap₂ (fun y z => y + 2 * α * z) n n (ListMatrix.transpose n X) Z)
 
-theorem ofLists_genLyapunovResidualRows (n : ℕ) (Â Q E : List (List ℚ)) (α : ℚ) :
+private theorem ofLists_genLyapunovResidualRows (n : ℕ) (Â Q E : List (List ℚ)) (α : ℚ) :
     ofLists n n (genLyapunovResidualRows n Â Q E α) =
       genLyapunovResidual (ofLists n n Â) (ofLists n n Q) (ofLists n n E) α := by
   ext i j
@@ -526,7 +497,7 @@ theorem ofLists_genLyapunovResidualRows (n : ℕ) (Â Q E : List (List ℚ)) (α
 @[expose] def linRows (n : ℕ) (E Δ : List (List ℚ)) (s : ℚ) : List (List ℚ) :=
   rowsMap₂ (fun x y => x + s * y) n n E Δ
 
-theorem ofLists_linRows (n : ℕ) (E Δ : List (List ℚ)) (s : ℚ) :
+private theorem ofLists_linRows (n : ℕ) (E Δ : List (List ℚ)) (s : ℚ) :
     ofLists n n (linRows n E Δ s) = ofLists n n E + s • ofLists n n Δ := by
   rw [linRows, ofLists_rowsMap₂]
   ext i j
@@ -576,8 +547,8 @@ variable (cert : CapacitanceRangeCert)
 capacitance `C₀`; the netlist is well formed, the decoupling and the operating point are
 accepted for it (`SparseDecouplingCert.check`, `isEquilibriumSparse`); the transforms map the
 stamp of the capacitance into the differential block, where it is `Δ₁₁`, and the differential
-block of `T E U` is `E₁₁`; `α > 0`, `lo > 0`; the intervals cover `[lo, hi]`; and every interval
-is accepted with `Â = E₁₁ A` for the reduced matrix `A` of the decoupling. -/
+block of `T E U` is `E₁₁`; `α > 0`, `0 < lo ≤ hi`; the intervals cover `[lo, hi]`; and every
+interval is accepted with `Â = E₁₁ A` for the reduced matrix `A` of the decoupling. -/
 @[expose] def check (c : Netlist) : Bool :=
   match c.capacitance? cert.branch with
   | none => false
@@ -591,13 +562,14 @@ is accepted with `Â = E₁₁ A` for the reduced matrix `A` of the decoupling. 
       eqSparse (sparseOfRows cert.E₁₁) (blk₁₁ cert.dec.k (cert.dec.bar c.eSparse)) &&
       eqSparse (sparseOfRows cert.Δ₁₁)
         (blk₁₁ cert.dec.k (cert.dec.bar (c.capacitanceRows cert.branch))) &&
-      decide (0 < cert.α) && decide (0 < cert.lo) && coversIcc cert.lo cert.hi cert.pieces &&
+      decide (0 < cert.α) && decide (0 < cert.lo) && decide (cert.lo ≤ cert.hi) &&
+      coversIcc cert.lo cert.hi cert.pieces &&
       cert.pieces.all fun p => p.check cert.dec.k
         (rowsMul cert.dec.k cert.dec.k cert.dec.k cert.E₁₁ cert.dec.A) cert.E₁₁ cert.Δ₁₁ C₀
         cert.α
 
 /-- **The guarantee of an accepted range certificate** for the netlist `c`: `c` is well formed,
-branch `cert.branch` is a capacitor, `0 < lo`, and for every **real** capacitance
+branch `cert.branch` is a capacitor, `0 < α`, `0 < lo ≤ hi`, and for every **real** capacitance
 `C ∈ [lo, hi]` of that capacitor, the circuit `c` with that capacitance
 (`Netlist.IsTrajectoryOnWithCapacitance`: the modified nodal equations of `c` with the
 capacitance replaced by `C` and nothing else changed) satisfies, with the operating point
@@ -615,7 +587,7 @@ For a rational `C` these are statements about the Kirchhoff trajectories of the 
 `Guarantee.setCapacitance`). -/
 @[expose] def Guarantee (c : Netlist) : Prop :=
   c.check = true ∧ cert.branch < c.branches.length ∧
-    (∃ C₀, c.capacitance? cert.branch = some C₀) ∧ 0 < cert.lo ∧
+    (∃ C₀, c.capacitance? cert.branch = some C₀) ∧ 0 < cert.α ∧ 0 < cert.lo ∧ cert.lo ≤ cert.hi ∧
     ∀ C : ℝ, (cert.lo : ℝ) ≤ C → C ≤ (cert.hi : ℝ) →
       c.IsTrajectoryOnWithCapacitance cert.branch C 0
         (fun _ j => realOfList c.size cert.z₀ (Fin.castAdd _ j))
@@ -661,9 +633,9 @@ theorem guarantee_of_check (h : cert.check c = true) : cert.Guarantee c := by
   · exact absurd h Bool.false_ne_true
   rename_i C₀ hcap
   simp only [Bool.and_eq_true, decide_eq_true_eq, Nat.blt_eq, List.all_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hc, hb⟩, hd⟩, hz⟩, h₁₂⟩, h₂₁⟩, h₂₂⟩, hE₁₁⟩, hΔ₁₁⟩, hα⟩, hlo⟩, hcov⟩,
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hc, hb⟩, hd⟩, hz⟩, h₁₂⟩, h₂₁⟩, h₂₂⟩, hE₁₁⟩, hΔ₁₁⟩, hα⟩, hlo⟩, hhi⟩, hcov⟩,
     hps⟩ := h
-  refine ⟨hc, hb, ⟨C₀, hcap⟩, hlo, fun C hCl hCh => ?_⟩
+  refine ⟨hc, hb, ⟨C₀, hcap⟩, hα, hlo, hhi, fun C hCl hCh => ?_⟩
   obtain ⟨p, hp, hpl, hph⟩ := exists_mem_of_coversIcc hcov hCl hCh
   have hpc := hps p hp
   simp only [CapacitanceInterval.check, Bool.and_eq_true] at hpc
@@ -759,7 +731,7 @@ theorem Guarantee.setCapacitance (hg : cert.Guarantee c) {C : ℚ} (hCl : cert.l
         M * Real.exp (-(cert.α * t)) *
           ‖WithLp.toLp 2 (Fin.append (φ 0) (i 0) -
             realOfList (c.setCapacitance cert.branch C).size cert.z₀)‖ := by
-  obtain ⟨hc, hb, ⟨C₀, hcap⟩, hlo, hg⟩ := hg
+  obtain ⟨hc, hb, ⟨C₀, hcap⟩, -, hlo, -, hg⟩ := hg
   have hC : 0 < C := hlo.trans_le hCl
   obtain ⟨h1, h2, M, hM⟩ := hg C (by exact_mod_cast hCl) (by exact_mod_cast hCh)
   have hN : (c.setCapacitance cert.branch C).size = c.size := Netlist.size_setCapacitance
@@ -784,30 +756,5 @@ theorem Guarantee.setCapacitance (hg : cert.Guarantee c) {C : ℚ} (hCl : cert.l
     exact (e t).trans_le (key.trans_eq (congrArg (fun x => _ * x) (e 0)).symm)
 
 end CapacitanceRangeCert
-
-namespace Text
-
-/-- **The end-to-end range checker**: whether the text `s` parses and `cert` is accepted for the
-circuit it describes. -/
-@[expose] def checkTextRange (s : String) (cert : CapacitanceRangeCert) : Bool :=
-  match parse s with
-  | .ok P => cert.check P.netlist
-  | .error _ => false
-
-/-- **Certified stability over a range of capacitances, from a netlist text.** If
-`checkTextRange s cert` holds, then `s` parses to a netlist `P`, and for every real capacitance
-`C ∈ [cert.lo, cert.hi]` of the capacitor on branch `cert.branch` the circuit `P.netlist` with
-that capacitance is exponentially stable at the rate `cert.α` (`CapacitanceRangeCert.Guarantee`;
-for a rational `C`, `CapacitanceRangeCert.Guarantee.setCapacitance` reads it for the rebuilt
-netlist `P.netlist.setCapacitance cert.branch C`). -/
-theorem exists_parse_of_checkTextRange {s : String} {cert : CapacitanceRangeCert}
-    (h : checkTextRange s cert = true) : ∃ P, parse s = .ok P ∧ cert.Guarantee P.netlist := by
-  unfold checkTextRange at h
-  split at h
-  · rename_i P hP
-    exact ⟨P, hP, CapacitanceRangeCert.guarantee_of_check h⟩
-  · exact absurd h Bool.false_ne_true
-
-end Text
 
 end Cslib.Electrical
