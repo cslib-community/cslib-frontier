@@ -751,6 +751,22 @@ private theorem idealRun_roParty {C : Finset (Fin 2)} {κ : ℕ} {α : Type} {i 
   erw [PMF.bind_map]
   rfl
 
+/-- A simulator activation that draws one sample and returns without asking the
+functionality: the sample is drawn, and the state of the functionality stays as it is. -/
+private theorem closeEval_ideal_sample_pure {σA α β : Type} {κ : ℕ} {C : Finset (Fin 2)}
+    (d : ProbComp β) (f : β → α × σA) (sF : CommitmentState) :
+    (Machine.closeEval ((corruptRouter C (fcom.toProtocol κ C)).runFrom
+      (Machine.liftRightProgram (partySpec 2 CommitmentInput CommitmentOutput)
+        (R := netSpec (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
+          (RoutedNetR CommitmentOutput (Option CommitmentOutput)))
+        (ProbOracleComp.sample d >>= fun v => pure (f v))) sF)).map
+      (Equiv.prodAssoc _ _ _) = d.eval.map fun v => ((f v).1, ((f v).2, sF)) := by
+  rw [Machine.liftRightProgram_bind, Machine.liftRightProgram_sample]
+  erw [Machine.runFrom_bind, Machine.runFrom_sample]
+  simp only [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_bind,
+    Machine.closeEval_map, Machine.closeEval_sample, Machine.closeEval_pure, PMF.map,
+    PMF.bind_bind, PMF.pure_bind, Function.comp_apply]; rfl
+
 /-- With an honest committer, the simulator answers the first `readCommit` after a commitment
 with a fresh uniform digest, whatever the committed bit and the phase. -/
 private theorem idealRun_readCommit_fresh {C : Finset (Fin 2)} {κ : ℕ} {α : Type}

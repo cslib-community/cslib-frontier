@@ -43,8 +43,7 @@ exact-equivalence proof for `C = {0, 1}` (`eval_exec_roCommit_corruptBoth`).
 * `Cslib.Crypto.Protocols.UC.closeEval_real_inl_pure`,
   `Cslib.Crypto.Protocols.UC.closeEval_real_inl_commit`,
   `Cslib.Crypto.Protocols.UC.closeEval_real_deliverOpen_query`,
-  `Cslib.Crypto.Protocols.UC.closeEval_ideal_inl`,
-  `Cslib.Crypto.Protocols.UC.closeEval_ideal_sample_pure`: single-step evaluation laws of the
+  `Cslib.Crypto.Protocols.UC.closeEval_ideal_inl`: single-step evaluation laws of the
   real and of the ideal execution, shared by the proofs for the corruption sets.
 * `Cslib.Crypto.Protocols.UC.roCommitProtocol_preserves_secParam`: every step of the real
   execution keeps the security parameter stored in the state of the random oracle.
@@ -809,22 +808,6 @@ theorem closeEval_ideal_roBackdoor (saltBits outBits : ℕ → ℕ) (κ : ℕ) (
   simp only [PMF.map_bind, PMF.bind_map, Function.comp_apply, PMF.pure_map]
   rfl
 
-/-- A simulator activation that draws one sample and returns without asking the
-functionality: the sample is drawn, and the state of the functionality stays as it is. -/
-theorem closeEval_ideal_sample_pure {σA α β : Type} {κ : ℕ} {C : Finset (Fin 2)}
-    (d : ProbComp β) (f : β → α × σA) (sF : CommitmentState) :
-    (Machine.closeEval ((corruptRouter C (fcom.toProtocol κ C)).runFrom
-      (Machine.liftRightProgram (partySpec 2 CommitmentInput CommitmentOutput)
-        (R := netSpec (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
-          (RoutedNetR CommitmentOutput (Option CommitmentOutput)))
-        (ProbOracleComp.sample d >>= fun v => pure (f v))) sF)).map
-      (Equiv.prodAssoc _ _ _) = d.eval.map fun v => ((f v).1, ((f v).2, sF)) := by
-  rw [Machine.liftRightProgram_bind, Machine.liftRightProgram_sample]
-  erw [Machine.runFrom_bind, Machine.runFrom_sample]
-  simp only [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_bind,
-    Machine.closeEval_map, Machine.closeEval_sample, Machine.closeEval_pure, PMF.map,
-    PMF.bind_bind, PMF.pure_bind, Function.comp_apply]; rfl
-
 /-- Evaluating an honest-party input on `roCommitProtocol` when `roCommitHybrid` returns a
 pure value leaves `F_ro` untouched. -/
 theorem closeEval_real_inl_pure (saltBits outBits : ℕ → ℕ) (κ : ℕ)
@@ -1025,6 +1008,21 @@ theorem eval_exec_roCommit_corruptBoth (saltBits outBits : ℕ → ℕ)
       (roCommitSim saltBits outBits) κ {0, 1}).handle q).run st))
     rep inv hpres hstep (Z κ z)
     ((.idle, .waiting), { secParam := κ, cache := [] }) ⟨rfl, rfl⟩
+
+/-- Convert a `CloseTo` bound of the form `m * (2 ^ k)⁻¹` in `ℝ≥0∞` to a `Game.advantage` bound
+`m / 2 ^ k` in `ℝ≥0`. -/
+theorem advantage_le_of_closeTo_div_two_pow {σ : Type} {μ ν : PMF (Bool × σ)}
+    {m k : ℕ} (h : CloseTo μ ν ((m : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ k)⁻¹)) :
+    Game.advantage (μ.map Prod.fst) (ν.map Prod.fst) ≤ (m : ℝ≥0) / (2 : ℝ≥0) ^ k := by
+  have h1 : (Game.advantage (μ.map Prod.fst) (ν.map Prod.fst) : ℝ≥0∞) ≤
+      (m : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ k)⁻¹ :=
+    Game.coe_advantage_map_le_of_closeTo h Prod.fst
+  have hpow : ((2 : ℝ≥0) ^ k : ℝ≥0) ≠ 0 := by positivity
+  have hcoe : (((m : ℝ≥0) / (2 : ℝ≥0) ^ k : ℝ≥0) : ℝ≥0∞) =
+      (m : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ k)⁻¹ := by
+    rw [div_eq_mul_inv, ENNReal.coe_mul, ENNReal.coe_inv hpow, ENNReal.coe_pow]
+    simp
+  exact ENNReal.coe_le_coe.mp (hcoe ▸ h1)
 
 end Cslib.Crypto.Protocols.UC
 

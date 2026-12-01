@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
-import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.CorruptCommitter
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestGames
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestIdealGame
 import CslibFrontier.Languages.Probabilistic.RandomOracle
@@ -335,7 +334,8 @@ theorem advantage_roCommit_honestCommitter (saltBits outBits : ℕ → ℕ)
       {x | badG x.2} ≤
       ((pZ.eval κ - 1 : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ := by
     rw [← hsim]
-    have hle := g2_badProb_le saltBits outBits κ C (probIsQueryBounded_of_isQueryBounded (hZ κ z))
+    have hle := g2_badProb_le saltBits outBits κ C
+      ((hZ κ z).of_le fun | .inl _ => Nat.zero_le 1 | .inr _ => le_rfl)
       {} g2Inv_init rfl
     have hpot0 : g2Pot {} (pZ.eval κ) = pZ.eval κ - 1 := by
       simp only [g2Pot, List.length_nil, Nat.zero_add]
