@@ -564,7 +564,7 @@ private theorem runFrom_cost_bounds {α : Type} (m : Machine I J) (iI : WordInte
         (ProbOracleComp.lowerWith iJ M (ProbOracleComp.query q >>= cont))
       simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
       exact OracleComp.mem_supportWith_bind_iff.mpr
-        ⟨y.1, supported_reply iJ q y.1 M (hq.trans hrep), hout⟩
+        ⟨y.1, WordInterface.mem_support_lowerWith_query iJ q y.1 M (hq.trans hrep), hout⟩
 
 /-- A strict polynomial-time certificate for a composite whose callee has no bound on its state.
 The callee `D`, with certificate `d`, answers a request with a reply that exceeds its encoded
