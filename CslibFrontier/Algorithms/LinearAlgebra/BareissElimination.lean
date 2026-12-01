@@ -584,7 +584,7 @@ private theorem span_row_rowScaled {m n : ℕ} {d : Fin m → ℚ} (hd : ∀ i, 
 private theorem rank_rowScaled {m n : ℕ} {d : Fin m → ℚ} (hd : ∀ i, d i ≠ 0)
     (A : Matrix (Fin m) (Fin n) ℚ) :
     (rowScaled d A).rank = A.rank := by
-  rw [rank_eq_finrank_span_row, rank_eq_finrank_span_row]
+  rw [← finrank_span_range_row, ← finrank_span_range_row]
   change Module.finrank ℚ (Submodule.span ℚ (Set.range (rowScaled d A))) =
     Module.finrank ℚ (Submodule.span ℚ (Set.range A))
   rw [span_row_rowScaled hd A]
@@ -824,25 +824,25 @@ theorem rationalElim_spec (M : RatTable) :
   let kerEquiv : Fin res.kernelBasis.length ≃ { j : Fin M.numCols // ∀ a, C a ≠ j } :=
     ((finCongr hker_len_np).trans (List.Nodup.getEquiv res.nonPivotCols
       (List.nodup_range.filter _))).trans
-      { toFun := fun c => ⟨⟨c.1, (mem_computeNonPivotCols.1 c.2).1⟩,
-          forall_finSel_ne_iff.2 (mem_computeNonPivotCols.1 c.2).2⟩
+      { toFun := fun c => ⟨⟨c.val, (mem_computeNonPivotCols.1 c.property).1⟩,
+          forall_finSel_ne_iff.2 (mem_computeNonPivotCols.1 c.property).2⟩
         invFun := fun j =>
-          ⟨j.1.val, mem_computeNonPivotCols.2 ⟨j.1.isLt, forall_finSel_ne_iff.1 j.2⟩⟩
+          ⟨j.val.val, mem_computeNonPivotCols.2 ⟨j.val.isLt, forall_finSel_ne_iff.1 j.property⟩⟩
         left_inv := fun _ => rfl
         right_inv := fun _ => rfl }
   have hker_vec : (fun idx : Fin res.kernelBasis.length =>
       (fun j : Fin M.numCols => res.kernelBasis[idx.val].getD j.val 0)) =
-      (fun j : { j : Fin M.numCols // ∀ a, C a ≠ j } => Matrix.kernelBasisVec M' S C j.1) ∘
+      (fun j : { j : Fin M.numCols // ∀ a, C a ≠ j } => Matrix.kernelBasisVec M' S C j.val) ∘
         kerEquiv := by
     ext idx c
     simp only [Function.comp_apply]
     have hidx : idx.val < res.nonPivotCols.length := hker_len_np ▸ idx.isLt
-    have hker_val : (kerEquiv idx).1.val = res.nonPivotCols[idx.val]'hidx := List.get_eq_getElem
+    have hker_val : (kerEquiv idx).val.val = res.nonPivotCols[idx.val]'hidx := List.get_eq_getElem
     rw [show res.kernelBasis[idx.val] = buildKernelVec st (res.nonPivotCols[idx.val]'hidx) from
       List.getElem_map _, buildKernelVec, List.getD_map_range _ 0 (hinv.dims.2.symm ▸ c.isLt),
       ← hker_val]
     simpa only [neg_one_mul] using
-      bareissInv_find?_pivot_eq hinv hΔ_eq hBM_eq (C' := C) (j := (kerEquiv idx).1) c (-1)
+      bareissInv_find?_pivot_eq hinv hΔ_eq hBM_eq (C' := C) (j := (kerEquiv idx).val) c (-1)
         (fun a ha => by
           subst ha
           simp only [Int.cast_neg, Int.cast_one, neg_one_mul]
@@ -989,8 +989,8 @@ theorem one_le_stageEntryBound (m n B : ℕ) : 1 ≤ stageEntryBound m n B :=
 
 theorem stageEntryBound_mono_left {m n₁ n₂ B : ℕ} (h : n₁ ≤ n₂) :
     stageEntryBound m n₁ B ≤ stageEntryBound m n₂ B := by
-  have hmin : min m n₁ + 1 ≤ min m n₂ + 1 := by omega
-  exact Nat.mul_le_mul (Nat.factorial_le hmin) (Nat.pow_le_pow_right B.succ_pos hmin)
+  unfold stageEntryBound
+  gcongr
 
 theorem size_stageEntryBound_le (m n B : ℕ) :
     (stageEntryBound m n B).size ≤
@@ -1021,17 +1021,15 @@ theorem bareissInv_entry_bound {T : IntTable} {c : ℕ} {st : BareissState}
   have hS_inj : Function.Injective (finSel st.pivotRows rfl hinv.row_lt) := fun _ _ ha =>
     List.nodup_iff_injective_getElem.mp hinv.row_nodup (congrArg Fin.val ha)
   have hmono : ((st.pivotRows.length + 1).factorial * (B + 1) ^ (st.pivotRows.length + 1) : ℕ) ≤
-      stageEntryBound T.numRows T.numCols B :=
-    Nat.mul_le_mul (Nat.factorial_le (Nat.add_le_add_right hk_le 1))
-      (Nat.pow_le_pow_right B.succ_pos (Nat.add_le_add_right hk_le 1))
+      stageEntryBound T.numRows T.numCols B := by
+    unfold stageEntryBound
+    gcongr
   refine ⟨fun i j => ?_, ?_⟩
   · rw [hinv.table_eq i j]
     exact (Matrix.abs_bareissMatrix_le T.toMatrix hB hS_inj _ i j).trans (Int.ofNat_le.mpr hmono)
   · rw [hinv.pivotDet_eq]
     refine (Matrix.abs_pivotDet_le T.toMatrix hB _ _).trans (Int.ofNat_le.mpr (le_trans ?_ hmono))
-    exact Nat.mul_le_mul (Nat.factorial_le (Nat.le_succ _))
-      ((Nat.pow_le_pow_left (Nat.le_succ B) _).trans
-        (Nat.pow_le_pow_right B.succ_pos (Nat.le_succ _)))
+    gcongr <;> omega
 
 private theorem divInt_bounds_of_le {a Δ : ℤ} {M : ℕ} (hΔ : Δ ≠ 0)
     (ha : |a| ≤ (M : ℤ)) (hΔle : |Δ| ≤ (M : ℤ)) :

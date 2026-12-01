@@ -7,7 +7,11 @@ Authors: Matthew Doty, Alexandre Rademaker
 module
 -- upstream: candidate
 
-public import CslibFrontier.MachineLearning.InductiveInference.Basic
+public import CslibFrontier.Init
+public import Cslib.Foundations.Data.OmegaSequence.Init
+public import Mathlib.Data.Set.Countable
+public import Mathlib.Order.Filter.AtTopBot.Basic
+import Mathlib.Order.Filter.Finite
 
 /-!
 # Identification in the limit from informant
@@ -24,10 +28,14 @@ the obstruction to learning from text is the lack of negative data, not the size
 
 ## Main definitions
 
-* `Cslib.MachineLearning.InductiveInference.Informant`, `Informant.IsFor`: an ω-sequence of
-  strings with bits, and the condition that it is a complete and correct presentation of `L`.
-* `Cslib.MachineLearning.InductiveInference.IdentifiableFromInformant`: identification in the
-  limit from informant.
+* `Cslib.MachineLearning.InductiveInference.Informant`,
+  `Cslib.MachineLearning.InductiveInference.Informant.IsFor`: an ω-sequence of strings with
+  membership bits, and the condition that it is a complete and correct presentation of `L`.
+* `Cslib.MachineLearning.InductiveInference.InformantLearner`: a map from finite sequences of
+  labelled strings to conjectured languages.
+* `Cslib.MachineLearning.InductiveInference.IdentifiesFromInformant`,
+  `Cslib.MachineLearning.InductiveInference.IdentifiableFromInformant`: identification in the
+  limit from informant, of one language and of a class.
 
 ## Main results
 
@@ -59,8 +67,8 @@ abbrev Informant (α : Type*) := ωSequence (α × Bool)
 
 /-- `i` is an informant **for** `L`: every string is presented, and each with its correct
 membership bit for `L`. -/
-def Informant.IsFor (i : Informant α) (L : Set α) : Prop :=
-  (∀ x, ∃ n, (i n).1 = x) ∧ ∀ n, ((i n).2 = true ↔ (i n).1 ∈ L)
+@[expose] def Informant.IsFor (i : Informant α) (L : Set α) : Prop :=
+  (∀ x, ∃ n, (i n).fst = x) ∧ ∀ n, ((i n).snd = true ↔ (i n).fst ∈ L)
 
 /-- A learner from informant conjectures a language from each finite sequence of labelled
 strings. -/
@@ -68,12 +76,12 @@ abbrev InformantLearner (α : Type*) := List (α × Bool) → Set α
 
 /-- `φ` **identifies** `L` **in the limit from informant** when on every informant for `L` its
 conjectures are eventually `L`. -/
-def IdentifiesFromInformant (φ : InformantLearner α) (L : Set α) : Prop :=
+@[expose] def IdentifiesFromInformant (φ : InformantLearner α) (L : Set α) : Prop :=
   ∀ i : Informant α, i.IsFor L → ∀ᶠ n in atTop, φ (i.take n) = L
 
 /-- A class of languages is **identifiable in the limit from informant** when one learner
 identifies each of its languages from informant. -/
-def IdentifiableFromInformant (𝓛 : Set (Set α)) : Prop :=
+@[expose] def IdentifiableFromInformant (𝓛 : Set (Set α)) : Prop :=
   ∃ φ : InformantLearner α, ∀ L ∈ 𝓛, IdentifiesFromInformant φ L
 
 /-- Every countable class of languages is identifiable in the limit from informant
@@ -93,7 +101,7 @@ theorem identifiableFromInformant_of_countable {𝓛 : Set (Set α)} (hc : 𝓛.
   rcases 𝓛.eq_empty_or_nonempty with rfl | hne
   · exact ⟨fun _ ↦ ∅, by simp⟩
   obtain ⟨A, rfl⟩ := hc.exists_eq_range hne
-  let C : ℕ → List (α × Bool) → Prop := fun j σ ↦ ∀ p ∈ σ, (p.2 = true ↔ p.1 ∈ A j)
+  let C : ℕ → List (α × Bool) → Prop := fun j σ ↦ ∀ p ∈ σ, (p.snd = true ↔ p.fst ∈ A j)
   refine ⟨fun σ ↦ if h : ∃ j, C j σ then A (Nat.find h) else ∅, ?_⟩
   rintro L ⟨z', rfl⟩ i ⟨hall, hbit⟩
   have hz : ∃ z, A z = A z' := ⟨z', rfl⟩
@@ -105,9 +113,8 @@ theorem identifiableFromInformant_of_countable {𝓛 : Set (Set α)} (hc : 𝓛.
   have h₂ : ∀ᶠ n in atTop, ∀ j ∈ Finset.range (Nat.find hz), ¬C j (i.take n) := by
     refine (Finset.eventually_all _).mpr fun j hj ↦ ?_
     have hne : A j ≠ A z' := Nat.find_min hz (Finset.mem_range.mp hj)
-    obtain ⟨x, hx⟩ : ∃ x, ¬(x ∈ A z' ↔ x ∈ A j) := by
-      by_contra hcon
-      exact hne (Set.ext fun x ↦ (not_not.mp (not_exists.mp hcon x)).symm)
+    obtain ⟨x, hx⟩ : ∃ x, ¬(x ∈ A z' ↔ x ∈ A j) :=
+      not_forall.mp fun h ↦ hne (Set.ext fun x ↦ (h x).symm)
     obtain ⟨k, hk⟩ := hall x
     filter_upwards [eventually_gt_atTop k] with n hn hCj
     have hmem : i k ∈ i.take n := List.mem_of_getElem? (ωSequence.getElem?_take hn)

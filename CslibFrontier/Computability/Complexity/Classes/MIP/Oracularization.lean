@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.QueryBounds
@@ -294,9 +295,7 @@ theorem tsum_logged_consistent_le (π : List Bool → Bool) (P : Prover Unit)
       if Consistent π s.history then ((Prover.ofProof π).run W ()).map Prod.fst true else 0 := by
   induction W using PFunctor.FreeM.induction generalizing s with
   | pure a =>
-    rw [Prover.run_pure, Prover.run_pure]
-    rw [tsum_eq_single (a, s) fun x hx => by simp [PMF.pure_apply, hx]]
-    simp only [PMF.pure_apply, ite_true, one_mul, PMF.pure_map]
+    simp only [Prover.run_pure, PMF.tsum_pure_mul, PMF.pure_map]
     split_ifs <;> simp_all
   | lift_bind q cont ih =>
     rw [show (PFunctor.FreeM.lift q).bind cont = OracleComp.query q >>= cont from rfl,
@@ -320,20 +319,13 @@ theorem tsum_logged_consistent_le (π : List Bool → Bool) (P : Prover Unit)
           PMF.pure ([π q.2], ()) := by
         exact Prover.run_query _ _ _
       rw [h1, h2, Probability.PMF.tsum_map_mul, PMF.pure_bind]
-      calc ∑' b, ((P.respond q).run s.prover) b *
-          (if Consistent π ((q.2, b.1.headD false) :: s.history)
-              then (PMF.map Prod.fst ((Prover.ofProof π).run (cont [b.1.headD false]) ())) true
-              else 0)
-          ≤ ∑' b, ((P.respond q).run s.prover) b * (if Consistent π s.history
-              then (PMF.map Prod.fst ((Prover.ofProof π).run (cont [π q.2]) ())) true else 0) :=
-            tsum_le_tsum fun (b : List Bool × P.State) => mul_le_mul' le_rfl (by
-              by_cases hb : Consistent π ((q.2, b.1.headD false) :: s.history)
-              · have h1 : b.1.headD false = π q.2 := hb _ (List.mem_cons_self ..)
-                have h2 : Consistent π s.history := fun e he => hb e (List.mem_cons_of_mem _ he)
-                rw [ite_eq_left hb, ite_eq_left h2, h1]
-              · rw [ite_eq_right hb]
-                exact zero_le)
-        _ = _ := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+      refine Probability.PMF.tsum_mul_le_of_forall_le ((P.respond q).run s.prover) fun b => ?_
+      by_cases hb : Consistent π ((q.2, b.1.headD false) :: s.history)
+      · have h1 : b.1.headD false = π q.2 := hb _ (List.mem_cons_self ..)
+        have h2 : Consistent π s.history := fun e he => hb e (List.mem_cons_of_mem _ he)
+        rw [ite_eq_left hb, ite_eq_left h2, h1]
+      · rw [ite_eq_right hb]
+        exact zero_le
 
 /-- **Logs only grow**: every final log of a run against the logged prover extends the initial
 log by the queries of the run. -/
@@ -481,12 +473,8 @@ theorem tsum_composite_before (j : ℕ) (P : Fin 2 → Prover Unit) (ps : (Prove
         ((if y.1 = true then 1 else 0) * weight (P 1) j y.2.history) := by
   induction W using PFunctor.FreeM.induction generalizing s ps with
   | pure a =>
-    rw [Prover.run_pure, Prover.run_pure,
-      tsum_eq_single (a, (CompositeState.mk ⟨s.history.length, false⟩
-        (Function.update ps 0 s.prover)))
-        fun x hx => by simp [PMF.pure_apply, hx],
-      tsum_eq_single (a, s) fun x hx => by simp [PMF.pure_apply, hx]]
-    simp [PMF.pure_apply, weight_of_length_le _ hs]
+    simp only [Prover.run_pure, PMF.tsum_pure_mul]
+    simp [weight_of_length_le _ hs]
   | lift_bind q cont ih =>
     rw [show (PFunctor.FreeM.lift q).bind cont = OracleComp.query q >>= cont from rfl,
       Prover.run_bind, Prover.run_bind, Probability.PMF.tsum_bind_mul,
@@ -787,7 +775,7 @@ private theorem pow_round_le (T : ℕ) :
         ≤ Real.exp (-(1 / (4 * ((T : ℝ) + 1)))) ^ (8 * (T + 1)) :=
           pow_le_pow_left₀ (by linarith) (Real.one_sub_le_exp_neg _) _
       _ = Real.exp (-2) := by
-          rw [← Real.exp_nat_mul]
+          rw [← Real.exp_natCast_mul]
           congr 1
           push_cast
           field_simp

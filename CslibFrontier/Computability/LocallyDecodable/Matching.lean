@@ -130,8 +130,9 @@ private theorem toReal_uniformOfFintype_eq_const [Fintype ι] [DecidableEq ι] (
     rw [hU, Probability.PMF.pi_map_eval]
   have hev : (PMF.uniformOfFintype (ι → Bool)).toOuterMeasure {x | b = x i} =
       ((PMF.uniformOfFintype (ι → Bool)).map fun x => x i) b := by
-    rw [PMF.toOuterMeasure_apply, PMF.map_apply]
-    exact tsum_congr fun x => by by_cases hx : b = x i <;> simp [hx]
+    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+    congr 1
+    exact Set.ext fun _ => eq_comm
   rw [hev, hmap, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
     ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_div]
 
@@ -218,7 +219,7 @@ theorem exists_decodingMatching_of_nonadaptivePlan [Fintype ι] [DecidableEq ι]
     if h : e ∈ H then
       let plan := (mem_image.mp h).choose
       let heq : plan.querySet = e := (mem_image.mp h).choose_spec.2
-      fun w => plan.restrictEval fun j => w ⟨j.1, heq ▸ j.2⟩
+      fun w => plan.restrictEval fun j => w ⟨j.val, heq ▸ j.property⟩
     else fun _ => false
   have hpredict_correct : ∀ e ∈ M,
       1 / 2 + η ≤ ((PMF.uniformOfFintype (ι → Bool)).toOuterMeasure

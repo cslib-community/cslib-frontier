@@ -36,7 +36,8 @@ the existing CSLib closures, with no set-builder restatement: `hP.inf hQ` proves
   `Cslib.Language.IsRegular.setOf_exists_getElem`: regularity of the positional languages.
 * `Cslib.Language.IsRegular.setOf_forall`: regularity of a finite conjunction of regular
   conditions.
-* `Cslib.Language.IsRegular.of_finite`: every finite language is regular.
+* `Cslib.Language.IsRegular.singleton`, `Cslib.Language.IsRegular.of_finite`: every singleton and
+  every finite language is regular.
 
 ## References
 

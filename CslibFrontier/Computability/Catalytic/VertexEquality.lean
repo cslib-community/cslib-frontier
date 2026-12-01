@@ -55,8 +55,8 @@ Across all `64` excursions the caller retains only the phase in `Fin 64` and one
 whenever `n ≤ C_N * B` (`card_vertexCatState`, `vertexCatBits_le`).
 
 Like `Catalytic.Comparison`, this module formalizes the stepwise single-endpoint excursion contract,
-nested-excursion restoration invariance, and exact state-cardinality bit budgets; it is not a native
-Turing-machine space certificate.
+nested-excursion restoration invariance, and exact state-cardinality bit budgets. A
+Turing-machine space bound for nested tests is `Cslib.Catalytic.nestedVertexEq_inSpace`.
 
 ## Main definitions
 
@@ -162,11 +162,8 @@ theorem runExcursions_eq_run {m : ℕ} {α Cat Loc : Type*} (P : ExcursionProc m
 private theorem foldl_mapState {m : ℕ} {S₁ S₂ : Type*} (e : S₁ ≃ S₂)
     (g : S₁ → Fin m → S₁) (s : S₁) :
     Fin.foldl m (fun acc p ↦ e (g (e.symm acc) p)) (e s) = e (Fin.foldl m g s) := by
-  induction m generalizing s with
-  | zero => rfl
-  | succ m ih =>
-    simp only [Fin.foldl_succ, Equiv.symm_apply_apply]
-    exact ih (fun acc p ↦ g acc p.succ) (g s 0)
+  simp only [Fin.foldl_eq_finRange_foldl]
+  exact List.foldl_hom e fun acc p => by rw [Equiv.symm_apply_apply]
 
 @[simp] theorem run_mapState {m : ℕ} {α S₁ S₂ : Type*} (e : S₁ ≃ S₂)
     (P : ExcursionProc m α S₁) (x y : α) (s : S₂) :
