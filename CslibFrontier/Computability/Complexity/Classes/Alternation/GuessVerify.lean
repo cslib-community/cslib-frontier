@@ -82,10 +82,10 @@ the configuration ending the guessing phase accepts within `n` moves. -/
 theorem acceptsWithin_lift_tag (r : ℕ) : ∀ (zd : List Bool) (u : Bool) (n : ℕ),
     (guessVerify B prep verify).AcceptsWithin (2 * r + 1 + n)
       (lift S₁ B verify (cfg (input := input) B (some (.tag u))
-        (frame (zd ++ List.replicate r true) ++ input) (2 * zd.length))) ↔
+        (delimit (zd ++ List.replicate r true) ++ input) (2 * zd.length))) ↔
     Cslib.Complexity.Alternation (!u) (List.replicate r 1) fun zr =>
       (guessVerify B prep verify).AcceptsWithin n
-        (lift S₁ B verify (cfg (input := input) B none (frame (zd ++ zr) ++ input)
+        (lift S₁ B verify (cfg (input := input) B none (delimit (zd ++ zr) ++ input)
           (2 * (zd.length + r)))) := by
   induction r with
   | zero =>
@@ -97,7 +97,7 @@ theorem acceptsWithin_lift_tag (r : ℕ) : ∀ (zd : List Bool) (u : Bool) (n : 
     intro zd u n
     simp only [List.replicate_succ]
     have hstate : (lift S₁ B verify (cfg (input := input) B (some (.move u))
-        (frame (zd ++ true :: List.replicate r true) ++ input)
+        (delimit (zd ++ true :: List.replicate r true) ++ input)
         (2 * zd.length + 1))).state = some (.inr (.inl (.move u))) := rfl
     have hgame (b : Bool) := ih (zd ++ [b]) (!u) n
     simp only [Bool.not_not, List.append_assoc, List.singleton_append, List.length_append,
@@ -131,12 +131,12 @@ machine accepts within `T` moves exactly when the existential player wins the ga
 alternate moves, the existential first, with winning condition `V`. -/
 theorem guessVerify_spec {L t₁ t₂ : ℕ} {V : List Bool → Bool}
     (hprep : prep.runFrom (Cfg.init prep.q₀ input) t₁ = wordsCfg input none
-      (Function.update (fun _ => []) B (frame (List.replicate L true) ++ input)) [])
+      (Function.update (fun _ => []) B (delimit (List.replicate L true) ++ input)) [])
     (hverify : ∀ z : List Bool, z.length = L →
       (verify.runFrom (wordsCfg input (some verify.q₀)
-        (Function.update (fun _ => []) B (frame z ++ input)) []) t₂).state = none ∧
+        (Function.update (fun _ => []) B (delimit z ++ input)) []) t₂).state = none ∧
       (verify.runFrom (wordsCfg input (some verify.q₀)
-        (Function.update (fun _ => []) B (frame z ++ input)) []) t₂).output = [V z]) :
+        (Function.update (fun _ => []) B (delimit z ++ input)) []) t₂).output = [V z]) :
     ∃ T ≤ t₁ + (4 * L + 3 + t₂),
       (guessVerify B prep verify).HaltsWithin T
         ((guessVerify B prep verify).toPTM.toNTM.initCfg input) ∧
@@ -152,7 +152,7 @@ theorem guessVerify_spec {L t₁ t₂ : ℕ} {V : List Bool → Bool}
     exact (GuessVerify.haltsWithin_lift_tag L [] false _).mpr fun z hz => by
       simpa only [List.nil_append, List.length_nil, zero_add, hz] using
         GuessVerify.haltsWithin_lift_none (S₁ := S₁) (prep := prep)
-          (two_mul_length_le_length_frame_append z input) (hverify z hz).1
+          (two_mul_length_le_length_delimit_append z input) (hverify z hz).1
   · rw [acceptsWithin_add_iff_of_next_eq hdet, hstart]
     refine (GuessVerify.acceptsWithin_lift_tag L [] false _).trans ?_
     rw [Bool.not_false]
@@ -160,7 +160,7 @@ theorem guessVerify_spec {L t₁ t₂ : ℕ} {V : List Bool → Bool}
     rw [Cslib.Complexity.sum_replicate_one] at hz
     simpa [List.nil_append, hz, (hverify z hz).2] using
       GuessVerify.acceptsWithin_lift_none (S₁ := S₁) (prep := prep)
-        (two_mul_length_le_length_frame_append z input) (hverify z hz).1
+        (two_mul_length_le_length_delimit_append z input) (hverify z hz).1
 
 end Spec
 
@@ -182,13 +182,13 @@ private theorem decidableInTime_guessVerify {L : α → ℕ} {W : List Bool × �
     {k₁ k₂ : ℕ} {S₁ S₂ : Type} [Finite S₁] [Finite S₂] {Tg : MultiTapeTM k₁ Bool S₁}
     {Tv : MultiTapeTM k₂ Bool S₂} {tg tv : α → ℕ}
     (hTg : ∀ a, ∃ s, Tg.ComputesTidilyInTimeAndSpace (enc a)
-      (encBits (frame (List.replicate (L a) true) ++ enc a)) (tg a) s)
+      (encBits (delimit (List.replicate (L a) true) ++ enc a)) (tg a) s)
     (hTv : ∀ a (z : List Bool), z.length = L a →
       ∃ s, Tv.ComputesTidilyInTimeAndSpace (encPair encBits enc (z, a)) (encBool (W (z, a)))
         (tv a) s)
     (hA : ∀ a, a ∈ A ↔ Alternation true (List.replicate (L a) 1) fun z => W (z, a) = true) :
     MultiTapeATM.DecidableInTime A enc fun a =>
-      tg a + (frame (List.replicate (L a) true) ++ enc a).length + 2 +
+      tg a + (delimit (List.replicate (L a) true) ++ enc a).length + 2 +
         (4 * L a + 3 + (tv a + 4)) := by
   have hk₁ : k₁ + 1 ≤ k₁ + 1 + (k₂ + 2) := by omega
   have hk₂ : k₂ + 2 ≤ k₁ + 1 + (k₂ + 2) := by omega
@@ -196,9 +196,9 @@ private theorem decidableInTime_guessVerify {L : α → ℕ} {W : List Bool × �
   let prep := Tg.outputToWord.extendTapes (Fin.embeddingAt hk₁ (Fin.last k₁) B)
   let verify := (Tv.inputFromWord true).extendTapes (Fin.embeddingAt hk₂ (Fin.natAdd k₂ 0) B)
   have hprep (a : α) : prep.runFrom (Cfg.init prep.q₀ (enc a))
-      (tg a + (frame (List.replicate (L a) true) ++ enc a).length + 2) =
+      (tg a + (delimit (List.replicate (L a) true) ++ enc a).length + 2) =
       wordsCfg (enc a) none (Function.update (fun _ => []) B
-        (frame (List.replicate (L a) true) ++ enc a)) [] := by
+        (delimit (List.replicate (L a) true) ++ enc a)) [] := by
     obtain ⟨_, hs⟩ := hTg a
     obtain ⟨_, _, hrun, ⟨rfl, rfl⟩, -⟩ := transformsTapes_iff_runFrom.mp
       (hs.outputToWord_onTape (Fin.embeddingAt_source hk₁ (Fin.last k₁) B))
@@ -206,9 +206,9 @@ private theorem decidableInTime_guessVerify {L : α → ℕ} {W : List Bool × �
     exact Cfg.init_eq_wordsCfg .. ▸ hrun
   have hverify (a : α) (z : List Bool) (hz : z.length = L a) :
       (verify.runFrom (wordsCfg (enc a) (some verify.q₀)
-        (Function.update (fun _ => []) B (frame z ++ enc a)) []) (tv a + 4)).state = none ∧
+        (Function.update (fun _ => []) B (delimit z ++ enc a)) []) (tv a + 4)).state = none ∧
       (verify.runFrom (wordsCfg (enc a) (some verify.q₀)
-        (Function.update (fun _ => []) B (frame z ++ enc a)) []) (tv a + 4)).output =
+        (Function.update (fun _ => []) B (delimit z ++ enc a)) []) (tv a + 4)).output =
         [W (z, a)] := by
     obtain ⟨_, hs⟩ := hTv a z hz
     obtain ⟨_, _, hrun, ⟨rfl, rfl⟩, -⟩ := transformsTapes_iff_runFrom.mp
@@ -233,7 +233,7 @@ theorem IsGameVerifier.mem_AP {p : Polynomial ℕ} {V : α × List Bool → Bool
   -- the number of moves, and the word prepared on tape `B`
   set L : α → ℕ := fun a => 2 * p.eval (enc a).length
   have hL : ComputableInPolyTime L enc encUnary := by fun_prop
-  set g : α → List Bool := fun a => frame (List.replicate (L a) true) ++ enc a with hg_def
+  set g : α → List Bool := fun a => delimit (List.replicate (L a) true) ++ enc a with hg_def
   have hg : ComputableInPolyTime g enc encBits :=
     (hL.prod ComputableInPolyTime.id').of_enc_eq fun _ => rfl
   have hLb : PolyBounded (fun a => (enc a).length) L := by growth_poly
@@ -305,7 +305,7 @@ theorem mem_ATIME_of_alternation {L : α → ℕ} {V : α × List Bool → Bool}
   have e₂ : cv * (2 * (2 * L a + 1 + (enc a).length) + (C * t (enc a).length + C) + 1) ≤
       cv * (5 * (C * t (enc a).length + C + 1)) :=
     Nat.mul_le_mul_left cv (by omega)
-  simp only [List.length_append, length_frame, List.length_replicate]
+  simp only [List.length_append, length_delimit, List.length_replicate]
   nlinarith [e₁, e₂, Nat.zero_le (C * t (enc a).length)]
 
 end Cslib.Complexity

@@ -72,6 +72,8 @@ STEPS = (
     Step("Projection chain ratchet (changed modules)",
          ('python3 -B scripts/check_projection_chains.py --base "$BASE"',)),
     Step("Documentation pins", ("python3 -B scripts/check_docs.py --config-only",)),
+    Step("Playground Lean declaration links",
+         ("python3 -B -m unittest discover -s tools/playground -p 'test_*.py'",)),
     Step("Test Lake build handoff reuse",
          ("python3 -B -m unittest test_cache_handoff.HandoffTests"
           ".test_real_lake_reuses_module_and_native_outputs_without_setup_inputs",),
@@ -142,6 +144,8 @@ CI_ONLY = {
     "Named assumptions report": "main pushes only; reports and always succeeds",
     "Repeated-proof-block notice (advisory)":
         "advisory; never fails the job. Run `scripts/proof_copies.py --base REF` to see it",
+    "Long-proof notice (advisory)":
+        "advisory; never fails the job. Run `scripts/proof_lengths.py --base REF` to see it",
     "High-fan-in module impact (advisory)":
         "advisory; never fails the job. Run `scripts/check_hub_impact.py --base REF` to see it",
     "lake lint (affected modules)":
@@ -152,6 +156,12 @@ CI_ONLY = {
     "Report runner disk use": "hosted-runner disk telemetry",
     "Reclaim unused hosted-runner SDK space": "hosted-runner disk cleanup",
     "Restore .lake from the Actions cache": "CI cache; check.sh runs scripts/cache/ensure.sh",
+    "Restore .lake/packages from the Actions cache":
+        "CI cache, SPLIT_LAKE_RESTORE experiment (#9913); check.sh runs scripts/cache/ensure.sh",
+    "Look up the .lake/packages entry": "main pushes only; CI cache",
+    "Restore .lake after a build handoff miss":
+        "CI cache, SPLIT_LAKE_RESTORE experiment (#9913); check.sh runs scripts/cache/ensure.sh",
+    "Save .lake/packages to the Actions cache": "main pushes only; CI cache",
     "Restore Mathlib cache with retries": "CI cache; check.sh runs scripts/cache/ensure.sh",
     "Restore nearest ancestor merge-group build outputs":
         "merge groups only; downloads an ancestor's merge-group artifact through the GitHub API",

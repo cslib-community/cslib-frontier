@@ -866,7 +866,7 @@ theorem length_textbookPublicKey_le {p q B : ℕ} (hp_pos : 0 < p) (hq_pos : 0 <
     Nat.size_eq_bits_len _ ▸ Nat.size_le.mpr hmul
   have hsizeZ : (crtCombine p q (z_p % p) z_q (BinaryGcd.modInv p q)).bits.length ≤ 2 * B :=
     Nat.size_eq_bits_len _ ▸ Nat.size_le.mpr (lt_trans hlt hmul)
-  simp only [textbookPublicKey, encPair_apply, List.length_append, length_frame, encNat_apply]
+  simp only [textbookPublicKey, encPair_apply, List.length_append, length_delimit, encNat_apply]
   omega
 
 /-- Quantitative multi-bit IND-CPA step for `(textbookKeyGen gen, encryptWord)` on bounded-length

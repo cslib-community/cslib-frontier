@@ -330,7 +330,7 @@ private theorem isPPTOn_run_signingPairOracleOn (M : MACScheme)
     have htagLen := hlen (caller.2, request.2) tag htag
     simp only [encBits_apply, length_encPair] at htagLen
     refine ⟨trivial, by lia, ?_⟩
-    simp only [encList_cons, List.length_append, length_frame, length_encPair, encBits_apply]
+    simp only [encList_cons, List.length_append, length_delimit, length_encPair, encBits_apply]
     lia
   · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
     subst result

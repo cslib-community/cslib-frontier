@@ -114,7 +114,7 @@ theorem compDeleteWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items :
       (compFeistelCoordsProg (mkCompParams U V w N, (u.val, h_q))) = ((b, q), m) :=
     clientResult_compFeistelCoordsProg U V w N u.val h_q st
   have hfix_prep_eq : (Memory.spec 0).clientResult s_fix
-      (deletePrepWithHashProg U V (ghostW w) N ((0, u.val), h_q)) =
+      (deletePrepWithHashProg U V (ghostW w) N ⟨0, u.val, h_q⟩) =
       (Memory.spec 0).clientResult s_fix
         (deletePrepProg U V (ghostW w) N (hashSpace U (ghostW w) N) (((0, b), q), m)) :=
     congrArg ((Memory.spec 0).clientResult s_fix ∘ deletePrepProg U V (ghostW w) N _)

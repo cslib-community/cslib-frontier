@@ -274,11 +274,7 @@ theorem exists_obj_sequentiallyConsistent_not_global :
     have hjT_lt := hj_ord true hjT0 hjT1 hopT0 hopT1
     have hval_at {j b idx} (hj : j < cs.length) (hop : opIdAt cs j hj = ⟨b, idx⟩) :
         (cs.filter fun c => decide (c.proc = b))[idx]? = some cs[j] := by
-      have hpb : cs[j].proc = b := congrArg OpId.proc hop
-      obtain rfl : ((cs.take j).filter fun c => decide (c.proc = b)).length = idx := by
-        simpa only [opIdAt, countProcCalls, hpb] using congrArg OpId.idx hop
-      exact List.getElem?_eq_some_iff.mpr
-        (List.filter_getElem_count_take _ cs j hj (decide_eq_true hpb))
+      simpa only [hop] using filter_proc_getElem?_opIdAt cs j hj
     have hgetF0 := Option.some.inj (hcs_F ▸ hval_at hjF0 hopF0).symm
     have hgetF1 := Option.some.inj (hcs_F ▸ hval_at hjF1 hopF1).symm
     have hgetT0 := Option.some.inj (hcs_T ▸ hval_at hjT0 hopT0).symm

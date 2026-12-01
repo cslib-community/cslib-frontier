@@ -909,7 +909,7 @@ private theorem computableInO_allMasks :
     | nil => simp
     | cons a t ih =>
       simp only [List.map_cons, encList_cons, List.length_append, List.length_cons,
-        List.length_nil, length_frame, encBits_apply] at ih ⊢
+        List.length_nil, length_delimit, encBits_apply] at ih ⊢
       have hl1 : (a ++ [b]).length = a.length + 1 := by simp
       omega
   obtain ⟨d, hsf⟩ := computableInO_streamFold (encA := encBits) (encS := encBool) (encB := encBits)
@@ -1286,7 +1286,7 @@ private theorem computableInO_streamMap {α β : Type} {encA : α ↪ List Bool}
           exact Nat.add_le_add_right (Nat.pow_le_pow_left (by omega) d_out) 1))
       have hpow1 : 1 ≤ (M + 1) ^ d_out := Nat.one_le_pow _ _ (Nat.succ_pos _)
       have helem : (encB (f a)).length ≤ 2 * c_out * (M + 1) ^ d_out := by nlinarith
-      rw [List.map_cons, encList_cons, List.length_append, List.length_cons, length_frame]
+      rw [List.map_cons, encList_cons, List.length_append, List.length_cons, length_delimit]
       nlinarith
   obtain ⟨d, hsf⟩ := computableInO_streamFold (encA := encA) (encS := encUnit) (encB := encB)
     Prod.fst Prod.snd (fun _ => rfl) hnext hemit
@@ -2448,7 +2448,7 @@ private theorem computableInO_yatesZeta :
     | h1 a => simp [passOddsAdd]
     | h2 a b rest ih =>
       have hab := hadd_len a b
-      simp only [passOddsAdd, encList_cons, List.length_append, length_frame, List.length_cons]
+      simp only [passOddsAdd, encList_cons, List.length_append, length_delimit, List.length_cons]
       omega
   obtain ⟨d_po, hpo_sf⟩ := computableInO_streamFold (encA := encNat)
     (encS := encPair encBool encNat) (encB := encNat) Prod.fst Prod.snd (fun _ => rfl)
@@ -2519,7 +2519,7 @@ private theorem computableInO_yatesZeta :
           have had := hadd_len prev y
           have hr := hlen_po rest
           dsimp only
-          simp only [↓reduceIte, encList_cons, List.length_append, length_frame, List.length_cons]
+          simp only [↓reduceIte, encList_cons, List.length_append, length_delimit, List.length_cons]
           omega⟩
   let D_po := max d_po 1
   have hpo : ComputableInO passOddsAdd (encList encNat) (encList encNat)
@@ -3243,7 +3243,7 @@ private theorem computableInO_tabulateOut {out : ℕ → Bool} {T S : ℕ → �
         have hej := length_encJoinItem_le (Nat.bits a) false 0 (out a)
         have h0 : (encNat 0).length = 0 := by simp [encNat_apply]
         have hba : (Nat.bits a).length = (encNat a).length := rfl
-        rw [List.map_cons, encList_cons, List.length_append, List.length_cons, length_frame]
+        rw [List.map_cons, encList_cons, List.length_append, List.length_cons, length_delimit]
         nlinarith
     have hacc := hacc_aux (List.range k).reverse (fun m hm => by
       rw [List.mem_reverse, List.mem_range] at hm; omega)
@@ -3651,7 +3651,7 @@ private theorem computableInO_extractMatched :
           · simp only [Bool.false_eq_true, ↓reduceIte, List.length_cons]
             exact (ht a.2.2.2).trans (Nat.mul_le_mul_right _ (Nat.le_succ _))
           · simp only [↓reduceIte, encList_cons, List.length_append, List.length_cons,
-              length_frame]
+              length_delimit]
             have hlen_p : (encPair encBits encBool (Nat.bits a.2.2.1, b)).length ≤
                 (encJoinItem a).length + 2 := by
               have hb1 := encBool_length_le_two b

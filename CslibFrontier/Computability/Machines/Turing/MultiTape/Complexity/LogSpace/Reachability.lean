@@ -163,7 +163,7 @@ theorem expand {succ : α → List α} (hsucc : ComputableInPolyTime succ enc (e
   · omega
   · have := SizedListEncoding.length_elem_le (encA := enc) (encL := encList enc) _ a ha
     simp only [encList_append, encList_cons, encList_nil, List.append_nil, List.length_append,
-      length_frame]
+      length_delimit]
     omega
 
 end Turing.MultiTapeTM.ComputableInPolyTime

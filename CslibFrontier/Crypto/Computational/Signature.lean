@@ -317,7 +317,7 @@ private theorem isPPTOn_run_guardedSigningOracle
     have hsigLen := hlen (caller.2.2, request.2) sig hsig
     simp only [encBits_apply, length_encPair] at hsigLen
     refine ⟨trivial, by lia, ?_⟩
-    simp only [encList_cons, List.length_append, length_frame, encBits_apply]
+    simp only [encList_cons, List.length_append, length_delimit, encBits_apply]
     lia
   · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
     subst result

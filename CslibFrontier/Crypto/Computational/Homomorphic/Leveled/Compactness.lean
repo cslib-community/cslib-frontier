@@ -114,7 +114,7 @@ theorem exists_decrypt_circuits :
   let K := fun n => 3 * secretWidth n + 1
   let C := fun n => ciphertextWidth n + 1
   let N := fun n => 2 * n + 1 + (2 * K n + 1 + C n)
-  let parameter := fun n => BitString.ofList (2 * n + 1) (frame (encUnary n))
+  let parameter := fun n => BitString.ofList (2 * n + 1) (delimit (encUnary n))
   let circuits := fun n =>
     ((c (N n)).comp (Boolean.substituteCircuit (Boolean.prependInputs (parameter n)))).comp
       (Boolean.substituteCircuit (Boolean.frameWiring (K n) (C n)))
@@ -133,7 +133,7 @@ theorem exists_decrypt_circuits :
     rw [BitString.ofList_append hsk hciphertext, Boolean.substitute_prependInputs,
       List.ofFn_fin_append, Boolean.ofFn_substitute_frameWiring,
       BitString.ofFn_ofList hsk, BitString.ofFn_ofList hciphertext]
-    have hparameter : List.ofFn (parameter n) = frame (encUnary n) :=
+    have hparameter : List.ofFn (parameter n) = delimit (encUnary n) :=
       BitString.ofFn_ofList (by simp)
     rw [hparameter]
     exact (hdecryptL (n, sk, ciphertext)).symm

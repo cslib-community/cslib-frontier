@@ -283,7 +283,7 @@ theorem doublingWordAdv_stages_and_not_isPPT :
         (ProbComp.eval (doublingWordAdv.query 0 [] [c])).support := by
       simp [doublingWordAdv]
     have hle := hmsg 0 [] [c] ((c ++ c, c ++ c), []) hmem
-    simp only [ChoiceOut.msgs, encPair_apply, encBits_apply, List.length_append, length_frame,
+    simp only [ChoiceOut.msgs, encPair_apply, encBits_apply, List.length_append, length_delimit,
       List.length_nil, List.length_replicate, zero_add, c] at hle
     omega
 

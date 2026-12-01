@@ -510,7 +510,7 @@ theorem RealIdealAE.ciphertextIntegrity {E : SymmetricCipher} (h : E.RealIdealAE
 /-- Stateful handler for `aeToCCAAdversary`. A decryption request `(true, ct)` is sent to the CCA
 decryption channel, with the reply truncated to `decBound n ct`. An encryption request
 `(false, msg)` is sent to the CCA encryption channel as the left-or-right request
-`frame msg ++ List.replicate n false`, whose left message is `msg` and whose right message is the
+`delimit msg ++ List.replicate n false`, whose left message is `msg` and whose right message is the
 all-zero message, with the reply truncated to `ctBound`. -/
 @[expose]
 noncomputable def aeToCCAHandler (n ctBound : ℕ) (decBound : ℕ → List Bool → ℕ)
@@ -522,7 +522,7 @@ noncomputable def aeToCCAHandler (n ctBound : ℕ) (decBound : ℕ → List Bool
     else
       (fun ct => (ct, ())) <$>
         (List.take ctBound <$>
-          ProbOracleComp.query (false, frame request.2 ++ List.replicate n false))
+          ProbOracleComp.query (false, delimit request.2 ++ List.replicate n false))
 
 /-- Reduction from the real/ideal experiment to `ccaGame`: run the real/ideal adversary against
 `aeToCCAHandler`, which turns each encryption request into a left-or-right request between the
@@ -562,12 +562,12 @@ private theorem isOraclePPTOn_aeToCCAHandler {ctBound : ℕ → ℕ} {decBound :
     ppt
   have hp := ComputableInPolyTime.id' (encIn := EIn)
   have hrequest := ComputableInPolyTime.bitsAppend
-    (ComputableInPolyTime.frame.comp hp.snd'.fst'.snd')
+    (ComputableInPolyTime.delimit.comp hp.snd'.fst'.snd')
     ((ComputableInPolyTime.bitsReplicate false).comp hp.fst'.fst')
   have hencQuery : IsOraclePPTOn EIn (encPair encBits (encFinEnum Unit))
       (fun p : (ℕ × List Bool) × ((Bool × List Bool) × Unit) =>
         (fun ct => (ct, ())) <$> (List.take (ctBound p.1.1) <$>
-          ProbOracleComp.query (false, frame p.2.1.2 ++ List.replicate p.1.1 false))) :=
+          ProbOracleComp.query (false, delimit p.2.1.2 ++ List.replicate p.1.1 false))) :=
     (IsOraclePPTOn.query_take false hrequest (hctBound.comp hp.fst'.fst')).map
       ((ComputableInPolyTime.id' (encIn := encBits)).prod (ComputableInPolyTime.const ()))
   unfold aeToCCAHandler
