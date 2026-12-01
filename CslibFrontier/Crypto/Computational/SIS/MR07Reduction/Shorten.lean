@@ -707,22 +707,23 @@ private theorem ratOrthoTargetIntTable_getD_eq {m : ℕ} (T : IntTable)
     simp only [Option.map_some, Option.getD_some]
     rw [hM, hsqS, sqNormRatList_eq_sqNormRat]
 
-/-- Geometric specification of `ratOrthoTargetIntTable`: orthogonality to all columns `j ≠ iStar`
-and norm window `(1 / 2) * ‖intCol TMat‖ < ‖tE‖ ≤ (9 / 16) * ‖intCol TMat‖`. -/
-theorem ratOrthoTargetIntTable_spec {m : ℕ} (T : IntTable)
-    (hr : T.numRows = m + 1) (hc : T.numCols = m + 1)
+/-- Geometric specification of `ratOrthoTargetIntTable` on an `n × n` table with `0 < n`: the
+executable index `intTableMaxSqNormIdx T` names a longest column `iStar`, and the target `tE` is
+orthogonal to all columns `j ≠ iStar` with norm window
+`(1 / 2) * ‖intCol TMat‖ < ‖tE‖ ≤ (9 / 16) * ‖intCol TMat‖`. -/
+theorem ratOrthoTargetIntTable_spec {n : ℕ} (T : IntTable)
+    (hr : T.numRows = n) (hc : T.numCols = n) (hn : 0 < n)
     (hli : LinearIndependent ℝ
-      (intCol (Matrix.of fun i j : Fin (m + 1) => T.entry i.val j.val))) :
-    let TMat : Matrix (Fin (m + 1)) (Fin (m + 1)) ℤ := Matrix.of fun i j => T.entry i.val j.val
-    let S : Fin (m + 1) → Fin (m + 1) → ℚ := fun j i => (T.entry i.val j.val : ℚ)
-    let iStar := MR07Shorten.maxSqNormIndex S
+      (intCol (Matrix.of fun i j : Fin n => T.entry i.val j.val))) :
+    let TMat : Matrix (Fin n) (Fin n) ℤ := Matrix.of fun i j => T.entry i.val j.val
     let tE := MR07Shorten.toEuclidean
-      (fun k : Fin (m + 1) => (ratOrthoTargetIntTable T).getD k.val 0)
-    intTableMaxSqNormIdx T = iStar.val ∧
+      (fun k : Fin n => (ratOrthoTargetIntTable T).getD k.val 0)
+    ∃ iStar : Fin n, intTableMaxSqNormIdx T = iStar.val ∧
     ‖intCol TMat iStar‖ = ‖intCol TMat‖ ∧
     (∀ j, j ≠ iStar → ⟪tE, intCol TMat j⟫ = 0) ∧
     (1 / 2 : ℝ) * ‖intCol TMat‖ < ‖tE‖ ∧
     ‖tE‖ ≤ (9 / 16 : ℝ) * ‖intCol TMat‖ := by
+  obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
   let TMat : Matrix (Fin (m + 1)) (Fin (m + 1)) ℤ := Matrix.of fun i j => T.entry i.val j.val
   let S : Fin (m + 1) → Fin (m + 1) → ℚ := fun j i => (T.entry i.val j.val : ℚ)
   have hcol_eq : (fun j => MR07Shorten.toEuclidean (S j)) = intCol TMat := by
@@ -737,7 +738,8 @@ theorem ratOrthoTargetIntTable_spec {m : ℕ} (T : IntTable)
     exact ratOrthoTargetIntTable_getD_eq T hr hc k
   have hspec := MR07Shorten.ratOrthoTarget_spec S (hcol_eq.symm ▸ hli)
   have hmax := MR07Shorten.norm_maxSqNormIndex_eq_pi_norm S
-  refine ⟨intTableMaxSqNormIdx_eq_maxSqNormIndex T hr hc, ?_, ?_, ?_, ?_⟩
+  refine ⟨MR07Shorten.maxSqNormIndex S, intTableMaxSqNormIdx_eq_maxSqNormIndex T hr hc,
+    ?_, ?_, ?_, ?_⟩
   · simpa only [hcol_eq, hcol_pt] using hmax
   · intro j hj
     rw [ht_eq]
