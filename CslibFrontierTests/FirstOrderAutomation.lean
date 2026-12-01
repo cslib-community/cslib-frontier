@@ -4,7 +4,6 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Tagged
 import CslibFrontier.Logics.FirstOrder.Problems.SizedGraph
 import CslibFrontier.Logics.FirstOrder.Projection.Graph
 import CslibFrontier.Logics.FirstOrder.Subformula
@@ -72,7 +71,7 @@ example : ¬ (∀' R.boundedFormula₂ &0 &0 : L.Sentence).IsQF := by
 
 end QF
 
-/-! ### Unfolding hints and projection-formula combinators -/
+/-! ### Unfolding hints -/
 
 private def namedGuard {L : Language} (R : L.Relations 2) : L.Formula (Fin 2) :=
   rel₂ R 0 1 ⊓ ∼(varEq 0 1)
@@ -93,10 +92,10 @@ private def quantifiedGuard {L : Language} (R : L.Relations 2) : L.Sentence :=
 example {L : Language} (R : L.Relations 2) : (namedGuard R).IsQF := by
   fo_qf [noSuchGuard]
 
-/-- error: Declaration 'Cslib.Logic.FO.ProjectionFormula.isQF_const' cannot be unfolded. -/
+/-- error: Declaration 'Cslib.Logic.FO.ProjectionFormula.isQF_leaf' cannot be unfolded. -/
 #guard_msgs in
 example {L : Language} (R : L.Relations 2) : (namedGuard R).IsQF := by
-  fo_qf [ProjectionFormula.isQF_const]
+  fo_qf [ProjectionFormula.isQF_leaf]
 
 -- A hint that occurs in no goal of the search is not reported.
 example {L : Language} (R : L.Relations 2) : (namedGuard R).IsQF := by
@@ -106,15 +105,6 @@ example {L : Language} (R : L.Relations 2) : (namedGuard R).IsQF := by
 #guard_msgs (whitespace := lax, substring := true) in
 example {L : Language} (R : L.Relations 2) : (quantifiedGuard R).IsQF := by
   fo_qf [quantifiedGuard]
-
--- A semantically harmless quantified guard is still excluded by the syntactic certificate.
-example {N L : Language} (R : N.Relations 2) :
-    ¬ (ProjectionFormula.guardAnd (∀' R.boundedFormula₂ &0 &0 : N.Sentence)
-      (.const false) : ProjectionFormula N L Empty).IsQF := by
-  fail_if_success
-    have : (ProjectionFormula.guardAnd (∀' R.boundedFormula₂ &0 &0 : N.Sentence)
-      (.const false) : ProjectionFormula N L Empty).IsQF := by fo_qf
-  exact fun h => BoundedFormula.not_all_isQF _ h.1
 
 /-- Concrete interpretations are split by relation symbol and unfolded, and closure under
 isomorphism is registered in the same rule set. -/
