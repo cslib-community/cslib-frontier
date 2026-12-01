@@ -45,6 +45,8 @@ These are the polynomials of Razborov's and Smolensky's approximation method
 
 ## Main results
 
+* `Cslib.BitString.span_monomial_mul_le`: the product of the spans of the monomials of two
+  families of sets lies in the span of the monomials of their unions.
 * `Cslib.BitString.mul_mem_lowDegree`: degrees add under multiplication.
 * `Cslib.BitString.lowDegree_eq_map_restrictTotalDegree`: the functions of degree at most `D` are
   the evaluations at bits of the polynomials of total degree at most `D`.
@@ -223,13 +225,6 @@ theorem lowDegree_eq_map_restrictTotalDegree (D : ℕ) :
     exact congrArg (p.coeff d * ·) (prod_congr rfl fun _ hi =>
       bitVal_pow _ (Finsupp.mem_support_iff.1 hi))
 
-/-- The span of the monomials of a finite family `𝒮` of sets has dimension at most `#𝒮`. -/
-theorem finrank_span_monomial_le [StrongRankCondition R] (𝒮 : Finset (Finset ι)) :
-    Module.finrank R (Submodule.span R (monomial R '' (𝒮 : Set (Finset ι)))) ≤ #𝒮 := by
-  classical
-  rw [← coe_image]
-  exact (finrank_span_finset_le_card _).trans card_image_le
-
 variable [Fintype ι]
 
 /-- **Every function on the cube has degree at most the number of coordinates**: it is the sum,
@@ -264,8 +259,8 @@ most `D` coordinates. -/
 theorem finrank_lowDegree_le [StrongRankCondition R] (D : ℕ) :
     Module.finrank R (lowDegree R ι D) ≤ #{S : Finset ι | #S ≤ D} := by
   classical
-  rw [lowDegree, ← coe_filter_univ]
-  exact finrank_span_monomial_le _
+  rw [lowDegree, ← coe_filter_univ, ← coe_image]
+  exact (finrank_span_finset_le_card _).trans card_image_le
 
 /-- There are at most `(n + 1) ^ D` sets of at most `D` of the `n` coordinates. -/
 theorem card_filter_card_le_le_pow (D : ℕ) :

@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
 public import CslibFrontier.Foundations.Data.BitString.Weight
+import CslibFrontier.Foundations.LinearAlgebra.Interpolation
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.Tactic.Ring
 
 /-!
@@ -22,14 +22,14 @@ field `F`: in characteristic `q`, a primitive `p`-th root of unity (`p ≠ q`) s
 `ω ≠ 0` and `ω ≠ 1`.
 
 On the cube, `ω ^ b.toNat = 1 + (ω - 1) · bitVal F b`, so `phaseChar ω S` is a combination of the
-monomials of subsets of `S` (`phaseChar_eq_sum_monomial`, `phaseChar_mem_lowDegree`), every
-monomial expands into `phaseChar` functions, and `phaseChar ω⁻¹ S` inverts `phaseChar ω S`
-(`phaseChar_mul_phaseChar_inv`). Hence it suffices that every character agrees on `G` with a member
-of a subspace `V` (`exists_agree_of_forall_phaseChar`), and then `#G ≤ finrank V`
-(`card_le_finrank_of_forall_exists_agree`). If a function `Q` of degree at most `D` agrees with
-`phaseChar ω univ` (`ω ^ weight x`) on `G`, every function on `G` agrees with one of degree at most
-`|ι| / 2 + D` (`exists_agree_of_phaseChar`), bounding `#G` by the dimension bound
-`card_le_of_forall_exists_agree` (`card_agree_phaseCharOn_univ_le`, `card_agree_phaseChar_le`).
+monomials of subsets of `S` (`phaseChar_eq_sum_monomial`, `phaseChar_mem_span_monomial`,
+`phaseChar_mem_lowDegree`), every monomial expands into `phaseChar` functions, and `phaseChar ω⁻¹ S`
+inverts `phaseChar ω S` (`phaseChar_mul_phaseChar_inv`). Hence it suffices that every character
+agrees on `G` with a member of a subspace `V` (`exists_agree_of_forall_phaseChar`). If a function
+`Q` of degree at most `D` agrees with `phaseChar ω univ` (`ω ^ weight x`) on `G`, every function on
+`G` agrees with one of degree at most `|ι| / 2 + D` (`exists_agree_of_phaseChar`), bounding `#G` by
+the dimension count `Cslib.LinearAlgebra.card_le_of_forall_exists_mem_span_eq`
+(`card_le_of_forall_exists_agree`, `card_agree_phaseCharOn_univ_le`, `card_agree_phaseChar_le`).
 
 ## Main definitions
 
@@ -37,8 +37,8 @@ of a subspace `V` (`exists_agree_of_forall_phaseChar`), and then `#G ≤ finrank
 
 ## Main results
 
-* `Cslib.BitString.card_le_finrank_of_forall_exists_agree`: a set on which every function agrees
-  with a member of `V` has size at most `finrank V`.
+* `Cslib.BitString.phaseChar_mem_span_monomial`: `phaseChar ω S` is a combination of the
+  monomials of the subsets of `S`.
 * `Cslib.BitString.card_le_of_forall_exists_agree`: a set on which every function agrees with a
   degree-`H` function has size at most the number of sets of at most `H` coordinates.
 * `Cslib.BitString.exists_agree_of_forall_phaseChar`: if every character agrees on `G` with a
@@ -150,22 +150,6 @@ section Finite
 
 variable [Finite ι]
 
-/-- If every function agrees on `G` with a member of a subspace `V`, then `G` has at most
-`finrank V` points: restricting `V` to `G` is onto. -/
-theorem card_le_finrank_of_forall_exists_agree (V : Submodule F ((ι → Bool) → F))
-    (G : Finset (ι → Bool)) (hG : ∀ f : (ι → Bool) → F, ∃ p ∈ V, ∀ x ∈ G, p x = f x) :
-    #G ≤ Module.finrank F V := by
-  classical
-  let restrict : V →ₗ[F] (G → F) :=
-    { toFun p x := p.val x.val, map_add' _ _ := rfl, map_smul' _ _ := rfl }
-  have hsurj : Function.Surjective restrict := fun g => by
-    obtain ⟨p, hp, hpx⟩ := hG fun x => if hx : x ∈ G then g ⟨x, hx⟩ else 0
-    exact ⟨⟨p, hp⟩, funext fun x => (hpx x.val x.property).trans (dite_eq_left x.property)⟩
-  have h := LinearMap.finrank_range_le restrict
-  rw [LinearMap.range_eq_top.2 hsurj, finrank_top, Module.finrank_fintype_fun_eq_card,
-    Fintype.card_coe] at h
-  exact h
-
 /-- If every multiplicative character `phaseChar ω S` (`ω ≠ 1`) agrees on `G` with a member of a
 subspace `V`, then so does every function: the characters span all functions. -/
 theorem exists_agree_of_forall_phaseChar {ω : F} (hω1 : ω ≠ 1)
@@ -199,7 +183,9 @@ many points as there are sets of at most `H` coordinates. -/
 theorem card_le_of_forall_exists_agree {H : ℕ} (G : Finset (ι → Bool))
     (hG : ∀ f : (ι → Bool) → F, ∃ p ∈ lowDegree F ι H, ∀ x ∈ G, p x = f x) :
     #G ≤ #{S : Finset ι | #S ≤ H} :=
-  (card_le_finrank_of_forall_exists_agree _ G hG).trans (finrank_lowDegree_le H)
+  Cslib.LinearAlgebra.card_le_of_forall_exists_mem_span_eq G _ (monomial F) <| by
+    rw [coe_filter_univ]
+    exact hG
 
 /-- If `Q` has degree at most `D` and agrees with `phaseChar ω univ` (`ω ≠ 0, 1`) on `G`, every
 function agrees on `G` with a function of degree at most `|ι| / 2 + D`. -/

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegreePhase
 public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
+import CslibFrontier.Foundations.LinearAlgebra.Interpolation
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
@@ -109,9 +110,8 @@ theorem card_agree_phaseChar_direct_product_le {F : Type*} [Field F] {t n D : �
   classical
   -- every function agrees on `G` with a combination of monomials of block excess at most `t * D`
   let goodSets : Finset (Finset (Fin t × Fin n)) := univ.filter fun U => blockExcess U ≤ t * D
-  let V := Submodule.span F (monomial F '' (goodSets : Set (Finset (Fin t × Fin n))))
-  refine (card_le_finrank_of_forall_exists_agree V G
-    (exists_agree_of_forall_phaseChar hω1 fun S => ?_)).trans (finrank_span_monomial_le goodSets)
+  refine Cslib.LinearAlgebra.card_le_of_forall_exists_mem_span_eq G goodSets (monomial F)
+    (exists_agree_of_forall_phaseChar hω1 fun S => ?_)
   -- `B`: the blocks in which `S` takes more than half of the coordinates; on `G` the product of the
   -- `P i` over these blocks is `phaseChar ω B`, and `phaseChar ω⁻¹ (B \ S)` divides out `B \ S`
   let big : Finset (Fin t) := univ.filter fun i => n / 2 < #{j | (i, j) ∈ S}
