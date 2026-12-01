@@ -116,4 +116,31 @@ example : (ff₁.parallel ff₂).A = [[-1, 0], [0, -2]] ∧ (ff₁.parallel ff�
     (ff₁.parallel ff₂).C = [[2, 7]] ∧ (ff₁.parallel ff₂).D = [[14]] := by
   decide +kernel
 
+/-! ### Order of composition, in the form of #9008
+
+The laws `LTISystem.series_assoc`, `LTISystem.parallel_assoc` and `LTISystem.parallel_comm` are
+equalities of realizations; equal transfer functions and response kernels follow in one rewrite,
+at every `s` and `t`. -/
+
+section Order
+
+variable {n₁ n₂ n₃ m p q r : Type*} [Fintype n₁] [DecidableEq n₁] [Fintype n₂] [DecidableEq n₂]
+  [Fintype n₃] [DecidableEq n₃] [Fintype p] [Fintype q]
+
+example (S₁ : LTISystem n₁ m p) (S₂ : LTISystem n₂ p q) (S₃ : LTISystem n₃ q r) (s : ℂ) :
+    ((S₁.series S₂).series S₃).transferFunction s =
+      (S₁.series (S₂.series S₃)).transferFunction s := by
+  rw [← LTISystem.series_assoc, LTISystem.transferFunction_reindexState]
+
+example (S₁ : LTISystem n₁ m p) (S₂ : LTISystem n₂ m p) (S₃ : LTISystem n₃ m p) (t : ℝ) :
+    ((S₁.parallel S₂).parallel S₃).responseKernel t =
+      (S₁.parallel (S₂.parallel S₃)).responseKernel t := by
+  rw [← LTISystem.parallel_assoc, LTISystem.responseKernel_reindexState]
+
+example (S₁ : LTISystem n₁ m p) (S₂ : LTISystem n₂ m p) (s : ℂ) :
+    (S₁.parallel S₂).transferFunction s = (S₂.parallel S₁).transferFunction s := by
+  rw [← LTISystem.parallel_comm, LTISystem.transferFunction_reindexState]
+
+end Order
+
 end CslibFrontierTests.LTIInterconnection
