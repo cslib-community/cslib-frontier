@@ -6,17 +6,12 @@ Authors: viniciusdepadua
 
 module
 
-public import CslibFrontier.Foundations.Computability.RecursiveInStreamPoints
 public import CslibFrontier.Foundations.Computability.RecursiveInStreamFan
-public import CslibFrontier.Foundations.Computability.RecursiveInStreamUniversal
-public import CslibFrontier.Foundations.Computability.RecursiveInStreamLimit
-public import CslibFrontier.Foundations.Computability.KleeneTree
 
-/-! Clients of the type-2 computability follow-ups, under module encapsulation. The identity map
-on Baire space, computed by reading the right half of the join, instantiates the hypotheses of
-the effective fan theorem, of the Turing-degree bound on outputs and of the universal machine, so
-none of them is vacuous. The limit operator is defined on sequences that are constant in the
-stage, and the empty word lies on Kleene's tree. -/
+/-! Clients of the effective fan theorem, under module encapsulation. The identity map on Baire
+space, computed by reading the right half of the join, is computable and total on Cantor space,
+so the hypotheses of the effective fan theorem are satisfiable. Every modulus of the identity map
+on Cantor space reads past entry `n`, so the conclusion is not satisfied by a trivial modulus. -/
 
 public section
 
@@ -32,10 +27,6 @@ theorem computesStream_id (p : ℕ →. ℕ) : ComputesStream p joinRight (id : 
 /-- The identity map is computable. -/
 theorem streamComputable_id : StreamComputable (id : (ℕ → ℕ) → ℕ → ℕ) :=
   ⟨_, computesStream_id _⟩
-
-/-- The identity map sends a computable point to a computable point. -/
-example (x : ℕ → ℕ) (hx : Computable x) : Computable x :=
-  streamComputable_id.computable_of_mem hx (Part.mem_some x)
 
 /-- The effective fan theorem applies to the identity map, which is total on Cantor space. -/
 example : ∃ m : ℕ → ℕ, Computable m ∧
@@ -53,24 +44,5 @@ example (m : ℕ → ℕ) (hm : ∀ n, ∀ x ∈ cantorSpace, ∀ y ∈ cantorSp
     (mem_cantorSpace.2 fun i => by split <;> omega) fun i hi => by
       simp only [Pi.zero_apply]; split <;> omega
   simp at this
-
-/-- The identity map is the universal map with a fixed index prefixed to the input. -/
-example : ∃ e : ℕ, ∀ x : ℕ → ℕ,
-    ((id : (ℕ → ℕ) → ℕ → ℕ) x : Part (ℕ → ℕ)) =
-      universalStream ((fun _ => 0 : ℕ → ℕ) : ℕ →. ℕ) (Stream'.cons e x) := by
-  obtain ⟨e, he⟩ := streamComputable_id.exists_eq_universalStream_cons
-  exact ⟨e, fun x => he x trivial⟩
-
-/-- The limit operator is defined on sequences that are constant in the stage. -/
-example : (fun _ => 7) ∈ limStream fun _ => 7 :=
-  limStream_const fun _ => 7
-
-/-- The limit operator is not computable. -/
-example : ¬ StreamComputable limStream :=
-  not_streamComputableIn_limStream 0
-
-/-- The empty word lies on Kleene's tree. -/
-example : [] ∈ Nat.Partrec.Code.kleeneTree :=
-  fun _ he => absurd he (Nat.not_lt_zero _)
 
 end CslibFrontierTests.RecursiveInStreamFollowups

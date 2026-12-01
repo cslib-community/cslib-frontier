@@ -23,8 +23,6 @@ characterizes the computable points and the constant maps.
 
 * `Nat.RecursiveIn.StreamComputableIn.turingReducible_of_mem`: if `F` is computable relative to
   `p` and `y ∈ F x`, then `y ≤ᵀ p ⊕ x`. No totality of the oracle is needed.
-* `Nat.RecursiveIn.StreamComputableIn.turingReducible_of_mem_of_le`: if moreover `x ≤ᵀ p`, then
-  `y ≤ᵀ p`.
 * `Nat.RecursiveIn.StreamComputable.computable_of_mem`: computable maps send computable points to
   computable points.
 * `Nat.RecursiveIn.streamComputableIn_const_iff`: the constant map with value `y` is computable
@@ -54,7 +52,7 @@ theorem StreamComputableIn.turingReducible_of_mem {p : ℕ →. ℕ} {F : (ℕ �
 
 /-- If `F` is computable relative to `p`, the input `x` is Turing reducible to `p` and
 `y ∈ F x`, then `y` is Turing reducible to `p`. -/
-theorem StreamComputableIn.turingReducible_of_mem_of_le {p : ℕ →. ℕ}
+private theorem StreamComputableIn.turingReducible_of_mem_of_le {p : ℕ →. ℕ}
     {F : (ℕ → ℕ) →. (ℕ → ℕ)} (hF : StreamComputableIn p F) {x y : ℕ → ℕ}
     (hx : (x : ℕ →. ℕ) ≤ᵀ p) (hy : y ∈ F x) : (y : ℕ →. ℕ) ≤ᵀ p :=
   (hF.turingReducible_of_mem hy).trans (join_le p x p .rfl hx)

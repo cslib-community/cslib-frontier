@@ -11,13 +11,13 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Computability.RecursiveInStream
 
 /-!
-# The limit operator on Baire space is not computable relative to any oracle
+# The limit operator on Baire space is not computable relative to any total oracle
 
 The limit operator `Nat.RecursiveIn.limStream` is the partial map on Baire space that reads an
 input `z : ℕ → ℕ` as a double sequence `s ↦ z (Nat.pair n s)` for each `n` and returns the
 sequence of eventual values. It is defined exactly when every row is eventually constant. It is
 the type-2 analogue of the jump: the limit of a sequence of approximations is not a continuous
-operation, and by the continuity theorem of `RecursiveInStream` no oracle computes it.
+operation, and by the continuity theorem of `RecursiveInStream` no total oracle computes it.
 
 *Source mapping.* The operator is the limit map of Baire space of [BrattkaGherardiPauly2018],
 Section 6 (p. 16), which reads its input as a tupled sequence of points of Baire space; here the
@@ -29,14 +29,11 @@ the continuity theorem.
 
 ## Main definitions
 
-* `Nat.RecursiveIn.limStream`: the limit operator, as a partial map on Baire space.
+* `Nat.RecursiveIn.limStream`: the limit operator, as a partial map on Baire space, with
+  interface lemma `Nat.RecursiveIn.mem_limStream`.
 
 ## Main results
 
-* `Nat.RecursiveIn.mem_limStream`: `y` is the limit of `z` when every row of `z` is eventually
-  `y n`.
-* `Nat.RecursiveIn.limStream_const`: the limit is defined on, and computes the expected value at,
-  the sequences that do not depend on the stage.
 * `Nat.RecursiveIn.not_continuous_get_limStream`: the limit operator is not continuous on its
   domain.
 * `Nat.RecursiveIn.not_streamComputableIn_limStream`: for no total oracle `p` is `limStream`
@@ -73,7 +70,7 @@ theorem mem_limStream {z y : ℕ → ℕ} :
 
 /-- The limit is defined on, and computes the expected value at, the sequences that do not depend
 on the stage: the limit of `fun m => y m.unpair.1` is `y`. -/
-theorem limStream_const (y : ℕ → ℕ) : y ∈ limStream fun m => y m.unpair.1 :=
+private theorem limStream_const (y : ℕ → ℕ) : y ∈ limStream fun m => y m.unpair.1 :=
   mem_limStream.2 fun n => Eventually.of_forall fun s => by simp only [Nat.unpair_pair]
 
 /-- The sequence whose row `0` is `0` before stage `k` and `1` from stage `k` on, and whose other
@@ -97,15 +94,14 @@ limits have entry `0` equal to `1`. -/
 theorem not_continuous_get_limStream :
     ¬ Continuous fun x : limStream.Dom => (limStream x).get x.property := by
   intro h
-  have h0 : (fun _ => 0 : ℕ → ℕ) ∈ limStream fun _ => 0 :=
-    mem_limStream.2 fun n => Eventually.of_forall fun s => rfl
+  have h0 : (fun _ => 0 : ℕ → ℕ) ∈ limStream fun _ => 0 := limStream_const fun _ => 0
   obtain ⟨k, hk⟩ := Code.continuous_get_iff_forall_exists_cylinder.1 h _ _ h0 0
   exact one_ne_zero (hk _ (stepSeq_mem_cylinder k) _ (stepSeq_mem_limStream k))
 
-/-- **The limit operator is not computable relative to any oracle.** For every total oracle `p`,
-the limit operator `limStream` is not computable relative to `p`: computable maps are continuous
-on their domain, and `limStream` is not. This is the type-2 analogue of the jump: the limit is
-not computable, however much oracle information is supplied. -/
+/-- **The limit operator is not computable relative to any total oracle.** For every total
+oracle `p`, the limit operator `limStream` is not computable relative to `p`: computable maps are
+continuous on their domain, and `limStream` is not. This is the type-2 analogue of the jump: the
+limit is not computable, however much total oracle information is supplied. -/
 theorem not_streamComputableIn_limStream (p : ℕ → ℕ) :
     ¬ StreamComputableIn (p : ℕ →. ℕ) limStream :=
   fun h => not_continuous_get_limStream h.continuous_get

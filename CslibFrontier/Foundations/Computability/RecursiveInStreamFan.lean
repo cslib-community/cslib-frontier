@@ -81,10 +81,10 @@ namespace Nat.RecursiveIn
 
 /-- The compact box `{x | ∀ n, x n ≤ b n}` in Baire space, the product of the finite intervals
 `[0, b n]`. -/
-@[expose] def box (b : ℕ → ℕ) : Set (ℕ → ℕ) := Set.pi Set.univ fun n => Set.Iic (b n)
+def box (b : ℕ → ℕ) : Set (ℕ → ℕ) := Set.pi Set.univ fun n => Set.Iic (b n)
 
 /-- Membership in a box is the entrywise bound. -/
-theorem mem_box {b x : ℕ → ℕ} : x ∈ box b ↔ ∀ n, x n ≤ b n := by
+@[simp] theorem mem_box {b x : ℕ → ℕ} : x ∈ box b ↔ ∀ n, x n ≤ b n := by
   simp [box, Pi.le_def]
 
 /-- A box is compact: it is a product of finite sets, by Tychonoff's theorem. -/
@@ -92,10 +92,10 @@ theorem isCompact_box (b : ℕ → ℕ) : IsCompact (box b) :=
   isCompact_univ_pi fun n => (Set.finite_Iic (b n)).isCompact
 
 /-- Cantor space `{x | ∀ n, x n ≤ 1}` of binary sequences, as a subset of Baire space. -/
-@[expose] def cantorSpace : Set (ℕ → ℕ) := box fun _ => 1
+def cantorSpace : Set (ℕ → ℕ) := box fun _ => 1
 
 /-- Membership in Cantor space says that every entry is `0` or `1`. -/
-theorem mem_cantorSpace {x : ℕ → ℕ} : x ∈ cantorSpace ↔ ∀ n, x n ≤ 1 :=
+@[simp] theorem mem_cantorSpace {x : ℕ → ℕ} : x ∈ cantorSpace ↔ ∀ n, x n ≤ 1 :=
   mem_box
 
 namespace Code
@@ -253,10 +253,7 @@ private theorem exists_test {p b : ℕ → ℕ} {c : Code} {F : (ℕ → ℕ) �
   rw [← prefixOf_eq_iff.2 (jn_mem_cylinder (p := p) hzx)] at h1
   obtain ⟨v, hv⟩ := Option.isSome_iff_exists.1 h1
   have e : jlist (prefixOf p (t.sup s)) σ (t.sup s) = prefixOf (jn p (ext σ)) (2 * t.sup s) := by
-    rw [← jlist_prefixOf]
-    have := prefixOf_ext σ
-    rw [hlen] at this
-    rw [this]
+    rw [← jlist_prefixOf, ← hlen, prefixOf_ext]
   rw [e]
   exact Option.isSome_of_mem (evaln_mono (prefixOf_prefix _ (by omega)) (by omega) hv)
 
