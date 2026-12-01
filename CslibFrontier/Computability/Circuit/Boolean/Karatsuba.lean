@@ -285,10 +285,18 @@ theorem gates_of_two_le {w : ℕ} (hw : 2 ≤ w) :
 -- form of `synthesis_available`, which never unfolds a word operation and never runs the general
 -- search, so a premise that leaves this shape fails at once instead of exhausting the heartbeat
 -- budget on this chain.
-local macro "karatsuba_step " b:ident " to " targets:term:max " using " rule:term : tactic =>
-  `(tactic| let $b := ($b).add (t := $targets) (by apply $rule <;> synthesis_available
-      [wordWires_subset_iff.mp, wordWires_setWidth_subset, wordWires_shiftLeft_subset,
-        wordWires_ofBool]))
+local syntax "karatsuba_step " ("[" term,* "] ")? ident " to " term:max " using " term : tactic
+local macro_rules
+  | `(tactic| karatsuba_step $[[$extra,*]]? $b:ident to $targets:term using $rule:term) =>
+    match extra with
+    | some extra =>
+      `(tactic| let $b := ($b).add (t := $targets) (by apply $rule <;> synthesis_available
+          [wordWires_subset_iff.mp, wordWires_setWidth_subset, wordWires_shiftLeft_subset,
+            wordWires_ofBool, $extra,*]))
+    | none =>
+      `(tactic| let $b := ($b).add (t := $targets) (by apply $rule <;> synthesis_available
+          [wordWires_subset_iff.mp, wordWires_setWidth_subset, wordWires_shiftLeft_subset,
+            wordWires_ofBool]))
 
 private theorem synthesis_wideMul {n : ℕ} (w : ℕ) : ∀ (s : Set (BooleanFunction n))
     (a b : BitString n → BitVec w), wordWires a ⊆ s → wordWires b ⊆ s →
@@ -352,11 +360,11 @@ private theorem synthesis_wideMul {n : ℕ} (w : ℕ) : ∀ (s : Set (BooleanFun
     karatsuba_step build to (wordWires fun x => midSum m (b x)) using
       Synthesis.word_add (fun x => (low m (b x)).setWidth (m + 1))
         (fun x => (high m (b x)).setWidth (m + 1))
-    karatsuba_step build to (wordWires fun x => z1 m (a x) (b x)) using
+    karatsuba_step [hra, hrb] build to (wordWires fun x => z1 m (a x) (b x)) using
       ih m hmw _ (fun x => midRem m (a x)) (fun x => midRem m (b x))
-    karatsuba_step build to (wordWires fun x => mask m (a x) (b x)) using
+    karatsuba_step [hrb] build to (wordWires fun x => mask m (a x) (b x)) using
       Synthesis.word_mask (f := fun x => midCarry m (a x)) (b := fun x => midRem m (b x))
-    karatsuba_step build to (wordWires fun x => mask m (b x) (a x)) using
+    karatsuba_step [hra] build to (wordWires fun x => mask m (b x) (a x)) using
       Synthesis.word_mask (f := fun x => midCarry m (b x)) (b := fun x => midRem m (a x))
     let build := build.add ((Synthesis.of_mem (I := interpretation)
       (f := fun x => midCarry m (a x)) (by synthesis_available [])).and

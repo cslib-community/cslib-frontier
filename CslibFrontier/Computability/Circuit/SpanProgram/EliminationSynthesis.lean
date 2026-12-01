@@ -183,10 +183,12 @@ theorem full_normalForm (tailDim : ℕ) (rowDim : Fin N → ℕ)
     · refine Set.mem_union_right _ ⟨⟨i, row⟩, funext fun x => ?_⟩
       exact (MonotoneSpanProgram.mulRight_shearMatrix_matrix_zero
         (MonotoneSpanProgram.mk tailDim rowDim fun i row c => M i row c x) _ i row).symm
-    · convert (show M i row c.succ ∈ build.wires by synthesis_available) using 1
-      funext x
-      exact MonotoneSpanProgram.normalForm_matrix_succ
-        (MonotoneSpanProgram.mk tailDim rowDim fun i row c => M i row c x) _ i row c
+    · dsimp only [Function.uncurry]
+      rw [show (fun x => ((MonotoneSpanProgram.mk tailDim rowDim fun i row c =>
+          M i row c x).normalForm (univ.filter fun i => χ i x ≠ 0)).matrix i row c.succ) =
+          M i row c.succ from funext fun x => MonotoneSpanProgram.normalForm_matrix_succ
+            (MonotoneSpanProgram.mk tailDim rowDim fun i row c => M i row c x) _ i row c]
+      synthesis_available
   · have hmul : (∑ i, rowDim i) * (3 * tailDim + 4) =
         (∑ i, rowDim i) * (tailDim + 1) + (∑ i, rowDim i) * (2 * (tailDim + 1) + 1) := by ring
     dsimp +zetaDelta [Builder.add, Builder.start]

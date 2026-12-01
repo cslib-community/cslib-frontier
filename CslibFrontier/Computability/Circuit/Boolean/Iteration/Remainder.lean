@@ -307,7 +307,6 @@ theorem synthesis_periodicTimeIndex (s : Set (BooleanFunction a)) (K : ℕ)
   synthesis_step b using synthesis_streamRemainder b.wires d bits
   synthesis_step b using synthesis_subMod b.wires rem bound d
   synthesis_step b using Synthesis.word_add bound diff
-  have hfalse := hc false
   synthesis_step [wordWires_subset_iff.mp, wordWires_setWidth_subset] b using
     Synthesis.word_mux (fun x => (tword x).setWidth w) (fun x => bound x + diff x) short
   exact b.finish (by synthesis_available)
