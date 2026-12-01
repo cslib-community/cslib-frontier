@@ -24,12 +24,14 @@ port voltage and the output the inward port current, so `⟪u, y⟫` is the powe
   whose output follows `K v` and drives a unit resistor back to the port: `v̇ₒ = 2 v - vₒ`,
   `i = v - vₒ`, so `Y(s) = (s - 1) / (s + 1)`, a negative conductance below `ω = 1`. The witness
   `ω = 0`, `v = 1` has `Re Y(0) = -1 < 0`, so no positive-real certificate is accepted, and the
-  constant input `u = 1` from rest makes `∫₀ᵀ u y < 0` for long `T`. A witness at `ω = 2`, where
-  `Re Y(2 i) = 3/5`, is rejected.
+  constant input `u = 1` from rest makes `∫₀ᵀ u y < 0` for long `T`. The witness `ω = 1/2`,
+  `Re Y(i / 2) = -3/5`, is accepted too, and its sinusoid `cos (t / 2)` from rest violates
+  passivity. A witness at `ω = 2`, where `Re Y(2 i) = 3/5`, is rejected.
 * **A two-port where only a combined excitation fails.** `Y(s) = (s + 1)⁻¹ [[1, 2], [2, 1]]`.
   Each port driven alone, with the other port shorted, is the one-port `1 / (s + 1)`, which is
   certified passive; the single-port witnesses at `ω = 0` are rejected. Driving both ports in
-  antiphase, `v = (1, -1)`, gives `Re (v* Y(0) v) = -2 < 0`, so the two-port is not passive.
+  antiphase, `v = (1, -1)`, gives `Re (v* Y(0) v) = -2 < 0`, so the two-port is not passive. So
+  does the purely imaginary phasor `v = i (1, -1)`, whose sinusoid `Re v` at `ω = 0` is zero.
 * **Feedback.** The negative-feedback loop of the first port of the two-port and the RLC
   one-port is passive.
 -/
@@ -56,7 +58,7 @@ def rlcCert : PositiveRealCert :=
 theorem rlc_check : rlcCert.check rlc = true := by decide +kernel
 
 /-- **The RLC one-port is passive**: `∫₀ᵀ ⟪u, y⟫ ≥ 0` from rest, for every continuous input. -/
-theorem rlc_isPassive : rlc.toSystem.IsPassive := PositiveRealCert.isPassive rlc_check
+example : rlc.toSystem.IsPassive := PositiveRealCert.isPassive rlc_check
 
 /-- A Lyapunov certificate for `A`: `P = [[6, 4], [4, 7]]` with `-(Aᵀ P + P A) = 8 I`. -/
 def rlcStable : LyapunovCert := ⟨⟨[[1], [2 / 3, 1]], [6, 13 / 3]⟩, ⟨[[1], [0, 1]], [8, 8]⟩⟩
@@ -81,10 +83,15 @@ theorem opamp_witness : opampWitness.checkPassivity opamp = true := by decide +k
 
 /-- No positive-real certificate is accepted for the op-amp model. -/
 example (c : PositiveRealCert) : c.check opamp = false :=
-  opampWitness.checkPassivity_eq_false opamp_witness c
+  c.check_eq_false_of_checkPassivity opamp_witness
 
 /-- Above `ω = 1` the model absorbs power: the witness at `ω = 2` is rejected. -/
 example : (⟨2, [1], []⟩ : GainWitness).checkPassivity opamp = false := by decide +kernel
+
+/-- Below `ω = 1` it delivers power: at `ω = 1/2`, `Re Y(i / 2) = -3/5 < 0`. -/
+def opampWitnessHalf : GainWitness := ⟨1 / 2, [1], []⟩
+
+theorem opamp_witness_half : opampWitnessHalf.checkPassivity opamp = true := by decide +kernel
 
 theorem opamp_stable : (⟨⟨[[1]], [1]⟩, ⟨[[1]], [2]⟩⟩ : LyapunovCert).check 1 opamp.A [[1]] = true :=
   by decide +kernel
@@ -94,7 +101,18 @@ theorem opamp_isHurwitz : opamp.toSystem.A.IsHurwitz :=
 
 /-- **The op-amp model is not passive.** -/
 example : ¬ opamp.toSystem.IsPassive :=
-  opampWitness.not_isPassive opamp_witness opamp_isHurwitz (Or.inr rfl)
+  opampWitness.not_isPassive opamp_witness opamp_isHurwitz
+
+/-- **A violating sinusoid.** From rest, `u(t) = cos (t / 2)` delivers net power over every long
+horizon. -/
+example {x : ℝ → Fin 1 → ℝ} (hx : opamp.toSystem.IsSolutionOn
+    (LTISystem.sinusoid (opampWitnessHalf.vec 1) (opampWitnessHalf.ω : ℝ)) x (Set.Ici 0))
+    (hx₀ : x 0 = 0) :
+    ∃ T₀, ∀ T ≥ T₀, ∫ t in 0..T, LTISystem.sinusoid (opampWitnessHalf.vec 1) (1 / 2) t ⬝ᵥ
+      (opamp.toSystem.C *ᵥ x t +
+        opamp.toSystem.D *ᵥ LTISystem.sinusoid (opampWitnessHalf.vec 1) (1 / 2) t) < 0 := by
+  simpa [opampWitnessHalf] using opampWitnessHalf.exists_integral_lt_zero opamp_witness_half
+    opamp_isHurwitz (Or.inl (by norm_num [opampWitnessHalf])) hx hx₀
 
 /-- **An explicit violating input.** The input of the witness is the constant `u = 1`, and from
 rest it delivers net power: `∫₀ᵀ u y < 0` for long `T`. -/
@@ -104,7 +122,7 @@ example {x : ℝ → Fin 1 → ℝ} (hx : opamp.toSystem.IsSolutionOn (fun _ => 
       (opamp.toSystem.C *ᵥ x t + opamp.toSystem.D *ᵥ fun _ => 1) < 0 := by
   have hu : LTISystem.sinusoid (opampWitness.vec 1) (opampWitness.ω : ℝ) = fun _ _ => 1 := by
     ext t j; simp [LTISystem.sinusoid, opampWitness, GainWitness.vec]
-  have := opampWitness.exists_integral_lt_zero opamp_witness opamp_isHurwitz (Or.inr rfl)
+  have := opampWitness.exists_integral_lt_zero opamp_witness opamp_isHurwitz (Or.inr fun _ => rfl)
     (x := x) (by rwa [hu]) hx₀
   simpa [hu] using this
 
@@ -150,16 +168,24 @@ theorem twoPort_stable :
       [[1, 0], [0, 1]] = true := by
   decide +kernel
 
+theorem twoPort_isHurwitz : twoPort.toSystem.A.IsHurwitz :=
+  isHurwitz_of_isExponentiallyStable (LyapunovCert.isExponentiallyStable_of_check twoPort_stable)
+
 /-- **The two-port is not passive**, although each of its ports is. -/
 example : ¬ twoPort.toSystem.IsPassive :=
-  twoPortWitness.not_isPassive twoPort_witness
-    (isHurwitz_of_isExponentiallyStable (LyapunovCert.isExponentiallyStable_of_check
-      twoPort_stable)) (Or.inr rfl)
+  twoPortWitness.not_isPassive twoPort_witness twoPort_isHurwitz
 
-/-- The combined phasor has negative power: `Re (v* Y(0) v) < 0` for `v = (1, -1)`. -/
-example : (star (twoPortWitness.vec 2) ⬝ᵥ (twoPort.toSystem.transferFunction
-    (((0 : ℚ) : ℝ) * I) *ᵥ twoPortWitness.vec 2)).re < 0 :=
-  (twoPortWitness.re_star_dotProduct_transferFunction_mulVec_lt_zero twoPort_witness).2
+/-- A purely imaginary phasor at `ω = 0`, `v = i (1, -1)`, also has negative power; its own
+sinusoid `Re v` is zero, and the refutation drives the ports with `Im v` instead. A phasor whose
+real part has positive power, `v = (1, 1) + i (1, -1)`, is rejected. -/
+def twoPortWitnessIm : GainWitness := ⟨0, [], [1, -1]⟩
+
+theorem twoPort_witness_im : twoPortWitnessIm.checkPassivity twoPort = true ∧
+    (⟨0, [1, 1], [1, -1]⟩ : GainWitness).checkPassivity twoPort = false := by
+  decide +kernel
+
+example : ¬ twoPort.toSystem.IsPassive :=
+  twoPortWitnessIm.not_isPassive twoPort_witness_im.1 twoPort_isHurwitz
 
 /-! ### Feedback -/
 

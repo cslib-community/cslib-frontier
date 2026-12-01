@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Analysis.ODE.Dissipation
 public import CslibFrontier.Foundations.Analysis.ODE.Feedback
-import CslibFrontier.Foundations.Analysis.ODE.ImpulseBounds
 import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv
 
@@ -24,7 +23,9 @@ horizon. For a real `n × n` matrix `P`, the **positive-real matrix**
 
   `M = [[Aᵀ P + P A, P B - Cᵀ], [Bᵀ P - C, -(D + Dᵀ)]]`
 
-indexed by `n ⊕ m`. Its quadratic form at `(x, u)` is `ẋᵀ P x + xᵀ P ẋ - 2 ⟪u, y⟫`
+indexed by `n ⊕ m`. It is symmetric when `P = Pᵀ`, as in the positive-real lemma; for a
+nonsymmetric `P` the off-diagonal blocks need not be transposes of each other, and the definition
+does not impose symmetry. Its quadratic form at `(x, u)` is `ẋᵀ P x + xᵀ P ẋ - 2 ⟪u, y⟫`
 (`LTISystem.dotProduct_positiveRealMatrix_mulVec`), so `M ⪯ 0` is the dissipation inequality
 `d/dt (xᵀ P x) ≤ 2 ⟪u, y⟫` (`LTISystem.storage_rate_le_of_positiveReal`).
 
@@ -46,20 +47,25 @@ holds at every real `ω` (`LTISystem.posSemidef_transferFunction_add_conjTranspo
 
 **Scope: the imaginary axis.** These statements are on the boundary `s = i ω`, `ω` real, of the
 right half-plane. [BoydElGhaouiFeronBalakrishnan1994], §2.7.2, p. 25, defines positive realness
-by `H(s) + H(s)* ≥ 0` for all `Re s > 0`. For a Hurwitz `A` the two agree (the real part of a
-function holomorphic and bounded on a neighbourhood of the closed half-plane attains its minimum
-on the boundary), but that step is not formalized; the open half-plane form is not proved.
+by `H(s) + H(s)* ≥ 0` for all `Re s > 0`. For a Hurwitz `A` the two agree: `H` is holomorphic and
+bounded on a neighbourhood of the closed half-plane `Re s ≥ 0`, so the infimum of
+`Re (v* H(s) v)` over `Re s ≥ 0` equals its infimum over the imaginary axis (for instance by
+Phragmén–Lindelöf applied to `exp (-v* H(s) v)`; the infimum need not be attained, as for
+`H(s) = 1 / (s + 1)`). That step is not formalized; the open half-plane form is not proved.
 
 ## Violation in the time domain
 
 Conversely, if `A` is Hurwitz and a port phasor has `Re (v* H(i ω) v) < 0` (with `ω ≠ 0` or `v`
 real), the sinusoid `u(t) = Re (v e^{i ω t})` (`LTISystem.sinusoid`) from rest has
 `∫₀ᵀ ⟪u, y⟫ < 0` for every long enough `T`
-(`LTISystem.exists_integral_lt_zero_of_re_lt_zero`), so the system is not passive
-(`LTISystem.not_isPassive_of_re_lt_zero`). The response splits into the steady state
-`Re (z e^{i ω t})`, `z = (i ω I - A)⁻¹ B v`, whose power averages to
-`Re (v* H(i ω) v) / 2 < 0`, and a transient `C e^{t A} (-Re z)` of finite energy; the cross term
-is bounded by `ε ‖u‖² / 2 + ‖C e^{t A} Re z‖² / (2 ε)`.
+(`LTISystem.exists_integral_lt_zero_of_re_lt_zero`). The response is the steady state
+`Re (z e^{i ω t})`, `z = (i ω I - A)⁻¹ B v`, plus the free response `e^{t A} (-Re z)`
+(`LTISystem.IsSolutionOn.eq_steady_add_exp_smul_mulVec`). The steady-state power averages to
+`Re (v* H(i ω) v) / 2 < 0` (to `Re (v* H(0) v)` for `ω = 0`), and the free response decays
+exponentially, so its cross power with the bounded input integrates to a bounded amount. Hence the
+system is not passive (`LTISystem.not_isPassive_of_re_lt_zero`). That needs no condition on `v`:
+at `ω = 0` the phasor power is the sum of the powers of the real phasors `Re v` and `Im v`, and
+one of them is negative.
 
 ## Interconnection
 
@@ -77,9 +83,11 @@ The positive-real lemma is an equivalence. In the form of [BoydElGhaouiFeronBala
 feasible iff the system is passive, iff `H` is positive-real (`H(s) + H(s)* ⪰ 0` for `Re s > 0`).
 Only the soundness direction is proved here, for the possibly singular `P ⪰ 0`, without
 minimality, and on the imaginary axis (see above), so a failed search for `P` refutes nothing; a
-refutation is a frequency and a phasor with `Re (v* H(i ω) v) < 0`. The converse (under
-positive realness, a real symmetric storage matrix `P` satisfying the LMI exists) is known but not
-formalized.
+refutation is a frequency and a phasor with `Re (v* H(i ω) v) < 0`. The converse (for `A`
+stable and `(A, B, C)` minimal, positive realness gives a real symmetric `P ≻ 0` satisfying the
+LMI) is known but not formalized. Without minimality it fails: `A = -1`, `B = 0`, `C = 1`, `D = 0`
+has `H ≡ 0`, which is positive real, yet `-M = [[2 P, 1], [1, 0]]` has determinant `-1` for every
+real `P`.
 
 ## References
 
@@ -101,6 +109,7 @@ formalized.
   `LTISystem.posSemidef_transferFunction_add_conjTranspose`: soundness, frequency domain, on
   the imaginary axis.
 * `Matrix.posSemidef_add_conjTranspose_iff`: `M + Mᴴ ⪰ 0` iff `Re (v* M v) ≥ 0` for all `v`.
+* `LTISystem.IsSolutionOn.eq_steady_add_exp_smul_mulVec`: the sinusoidal steady state.
 * `LTISystem.exists_integral_lt_zero_of_re_lt_zero`, `LTISystem.not_isPassive_of_re_lt_zero`
 * `LTISystem.IsPassive.blockDiag`, `LTISystem.IsPassive.closeLoop`,
   `LTISystem.IsPassive.feedback`
@@ -256,229 +265,233 @@ private theorem continuous_sinusoid (v : m → ℂ) (ω : ℝ) : Continuous (sin
   continuous_pi fun j => by unfold sinusoid; fun_prop
 
 omit [Fintype n] in
-/-- `‖c cos θ - d sin θ‖² ≤ ‖c‖² + ‖d‖²`. -/
-private theorem rotate_dotProduct_le (c d : m → ℝ) (θ : ℝ) :
-    (Real.cos θ • c - Real.sin θ • d) ⬝ᵥ (Real.cos θ • c - Real.sin θ • d) ≤ c ⬝ᵥ c + d ⬝ᵥ d := by
-  have hw := dotProduct_star_self_nonneg (Real.sin θ • c + Real.cos θ • d)
-  rw [star_trivial] at hw
-  simp only [dotProduct_add, add_dotProduct, dotProduct_sub, sub_dotProduct, smul_dotProduct,
-    dotProduct_smul, smul_eq_mul, dotProduct_comm d c] at hw ⊢
-  have h1 := Real.sin_sq_add_cos_sq θ
-  nlinarith [congrArg (· * (c ⬝ᵥ c)) h1, congrArg (· * (d ⬝ᵥ d)) h1]
+/-- `Re (v e^{i θ}) ⬝ Re (w e^{i θ}) = Re (v* w) / 2 + Re (vᵀ w e^{2 i θ}) / 2`, `θ = ω t`. -/
+private theorem sinusoid_dotProduct_sinusoid (v w : m → ℂ) (ω t : ℝ) :
+    sinusoid v ω t ⬝ᵥ sinusoid w ω t = (star v ⬝ᵥ w).re / 2 +
+      (v ⬝ᵥ w).re / 2 * Real.cos (2 * ω * t) - (v ⬝ᵥ w).im / 2 * Real.sin (2 * ω * t) := by
+  simp only [dotProduct, sinusoid, Complex.re_sum, Complex.im_sum, Finset.sum_div,
+    Finset.sum_mul, ← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  simp only [Pi.star_apply, star_def, mul_re, mul_im, conj_re, conj_im]
+  rw [mul_assoc, Real.cos_two_mul, Real.sin_two_mul]
+  linear_combination ((v j).im * (w j).im) * Real.sin_sq_add_cos_sq (ω * t)
 
-omit [Fintype n] in
-/-- `‖Re (v e^{i ω t})‖² ≤ ‖v‖²`. -/
-private theorem sinusoid_dotProduct_le (v : m → ℂ) (ω t : ℝ) :
-    sinusoid v ω t ⬝ᵥ sinusoid v ω t ≤
-      (fun j => (v j).re) ⬝ᵥ (fun j => (v j).re) + (fun j => (v j).im) ⬝ᵥ (fun j => (v j).im) := by
-  rw [sinusoid_eq]
-  exact rotate_dotProduct_le _ _ _
-
-/-- `2 ⟪u, w⟫ ≤ ε ‖u‖² + ‖w‖² / ε` for `ε > 0`. -/
-private theorem two_mul_dotProduct_le {k : Type*} [Fintype k] (u w : k → ℝ) {ε : ℝ}
-    (hε : 0 < ε) : u ⬝ᵥ w ≤ ε / 2 * (u ⬝ᵥ u) + (w ⬝ᵥ w) / (2 * ε) := by
-  have h : 0 ≤ (ε • u - w) ⬝ᵥ (ε • u - w) := by
-    simpa [star_trivial] using dotProduct_star_self_nonneg (ε • u - w)
-  simp only [dotProduct_sub, sub_dotProduct, smul_dotProduct, dotProduct_smul, smul_eq_mul,
-    dotProduct_comm w u] at h
-  rw [show ε / 2 * (u ⬝ᵥ u) + (w ⬝ᵥ w) / (2 * ε) = (ε ^ 2 * (u ⬝ᵥ u) + w ⬝ᵥ w) / (2 * ε) by
-    field_simp, le_div_iff₀ (by positivity)]
-  nlinarith
-
-/-- The integral of the steady-state power `ρ/2 + α cos (2 ω t) - β sin (2 ω t)` over `[0, T]` is
-at most `ρ T / 2` plus a constant, when `ω ≠ 0`. -/
-private theorem exists_integral_steady_le {ω : ℝ} (hω : ω ≠ 0) (ρ α β : ℝ) :
-    ∃ K, 0 ≤ K ∧ ∀ T, ∫ t in 0..T, (ρ / 2 + α * Real.cos (2 * ω * t) -
-      β * Real.sin (2 * ω * t)) ≤ ρ / 2 * T + K := by
-  set F : ℝ → ℝ := fun t => ρ / 2 * t + α * Real.sin (2 * ω * t) / (2 * ω) +
-    β * Real.cos (2 * ω * t) / (2 * ω)
-  have hF : ∀ t, HasDerivAt F (ρ / 2 + α * Real.cos (2 * ω * t) - β * Real.sin (2 * ω * t)) t := by
-    intro t
-    have h₁ := ((hasDerivAt_id t).const_mul (2 * ω)).sin.const_mul α
-    have h₂ := ((hasDerivAt_id t).const_mul (2 * ω)).cos.const_mul β
-    convert (((hasDerivAt_id t).const_mul (ρ / 2)).add (h₁.div_const (2 * ω))).add
-      (h₂.div_const (2 * ω)) using 1
-    · ext; simp [F]
-    · field_simp
-      simp only [id]
-      ring
-  refine ⟨(|α| + 2 * |β|) / (2 * |ω|), by positivity, fun T => ?_⟩
-  rw [intervalIntegral.integral_eq_sub_of_hasDerivAt (fun t _ => hF t)
-    (by apply Continuous.intervalIntegrable; fun_prop)]
-  have hs := abs_le.1 (Real.abs_sin_le_one (2 * ω * T))
-  have hc := abs_le.1 (Real.abs_cos_le_one (2 * ω * T))
-  simp only [F, mul_zero, Real.sin_zero, Real.cos_zero, zero_div, add_zero, mul_one]
-  have hnum : |α * Real.sin (2 * ω * T) + β * (Real.cos (2 * ω * T) - 1)| ≤ |α| + 2 * |β| := by
-    refine (abs_add_le _ _).trans ?_
+/-- The steady-state power `ρ / 2 + α cos (2 ω t) - β sin (2 ω t)`, `ω ≠ 0`, integrates over
+`[0, T]` to at most `ρ T / 2 + (|α| + 2 |β|) / |2 ω|`. -/
+private theorem integral_steady_le {ω : ℝ} (hω : ω ≠ 0) (ρ α β T : ℝ) :
+    ∫ t in 0..T, (ρ / 2 + α * Real.cos (2 * ω * t) - β * Real.sin (2 * ω * t)) ≤
+      ρ / 2 * T + (|α| + 2 * |β|) / |2 * ω| := by
+  have hk : 2 * ω ≠ 0 := mul_ne_zero two_ne_zero hω
+  rw [intervalIntegral.integral_sub (by apply Continuous.intervalIntegrable; fun_prop)
+      (by apply Continuous.intervalIntegrable; fun_prop),
+    intervalIntegral.integral_add intervalIntegrable_const
+      (by apply Continuous.intervalIntegrable; fun_prop),
+    intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul,
+    intervalIntegral.integral_comp_mul_left (fun t => Real.cos t) hk,
+    intervalIntegral.integral_comp_mul_left (fun t => Real.sin t) hk, integral_cos, integral_sin]
+  have hb : |α * Real.sin (2 * ω * T) - β * (1 - Real.cos (2 * ω * T))| ≤ |α| + 2 * |β| := by
+    refine (abs_sub _ _).trans ?_
     rw [abs_mul, abs_mul]
-    have h1 : |Real.sin (2 * ω * T)| ≤ 1 := Real.abs_sin_le_one _
-    have h2 : |Real.cos (2 * ω * T) - 1| ≤ 2 := abs_le.2 ⟨by linarith, by linarith⟩
+    have h1 := Real.abs_sin_le_one (2 * ω * T)
+    have h2 : |1 - Real.cos (2 * ω * T)| ≤ 2 := abs_le.2 ⟨by
+      linarith [Real.cos_le_one (2 * ω * T)], by linarith [Real.neg_one_le_cos (2 * ω * T)]⟩
     nlinarith [abs_nonneg α, abs_nonneg β]
-  have hb : α * Real.sin (2 * ω * T) / (2 * ω) + β * Real.cos (2 * ω * T) / (2 * ω) -
-      β / (2 * ω) ≤ (|α| + 2 * |β|) / (2 * |ω|) := by
-    rw [show α * Real.sin (2 * ω * T) / (2 * ω) + β * Real.cos (2 * ω * T) / (2 * ω) -
-      β / (2 * ω) = (α * Real.sin (2 * ω * T) + β * (Real.cos (2 * ω * T) - 1)) / (2 * ω) by
-        ring]
-    refine (le_abs_self _).trans ?_
-    rw [abs_div, abs_mul, abs_two]
-    exact div_le_div_of_nonneg_right hnum (by positivity)
+  have := (le_abs_self _).trans ((abs_div _ (2 * ω)).trans_le (div_le_div_of_nonneg_right hb
+    (abs_nonneg _)))
+  simp only [intervalIntegral.integral_const, sub_zero, smul_eq_mul, mul_zero, Real.sin_zero,
+    Real.cos_zero]
+  have e : α * ((2 * ω)⁻¹ * Real.sin (2 * ω * T)) - β * ((2 * ω)⁻¹ * (1 - Real.cos (2 * ω * T)))
+      = (α * Real.sin (2 * ω * T) - β * (1 - Real.cos (2 * ω * T))) / (2 * ω) := by ring
   linarith
+
+/-- `∫₀ᵀ e^{-α t} dt ≤ 1 / α` for `α > 0`. -/
+private theorem integral_exp_neg_mul_le {α : ℝ} (hα : 0 < α) (T : ℝ) :
+    ∫ t in 0..T, Real.exp (-(α * t)) ≤ 1 / α := by
+  simp_rw [← neg_mul]
+  rw [intervalIntegral.integral_comp_mul_left (fun t => Real.exp t) (neg_ne_zero.2 hα.ne'),
+    integral_exp, mul_zero, Real.exp_zero, smul_eq_mul, inv_neg, one_div]
+  nlinarith [mul_pos (inv_pos.2 hα) (Real.exp_pos (-α * T))]
+
+/-- **The transient decays exponentially.** If `A` is Hurwitz, the power exchanged between the
+sinusoid `Re (v e^{i ω t})` and the free output `C e^{t A} y` is at most `K e^{-α t}` for some
+`α > 0`. -/
+private theorem exists_sinusoid_dotProduct_exp_le (hA : S.A.IsHurwitz) (v : m → ℂ) (ω : ℝ)
+    (y : n → ℝ) : ∃ K α, 0 ≤ K ∧ 0 < α ∧ ∀ t, 0 ≤ t →
+      sinusoid v ω t ⬝ᵥ S.C *ᵥ (NormedSpace.exp (t • S.A) *ᵥ y) ≤ K * Real.exp (-(α * t)) := by
+  obtain ⟨M, α, hα, hM⟩ := hA.isExponentiallyStable
+  refine ⟨(‖WithLp.toLp 2 (S.Cᵀ *ᵥ fun j => (v j).re)‖ +
+    ‖WithLp.toLp 2 (S.Cᵀ *ᵥ fun j => (v j).im)‖) * (|M| * ‖WithLp.toLp 2 y‖), α, by positivity,
+    hα, fun t ht => ?_⟩
+  have hd : ‖WithLp.toLp 2 (NormedSpace.exp (t • S.A) *ᵥ y)‖ ≤
+      |M| * Real.exp (-(α * t)) * ‖WithLp.toLp 2 y‖ := by
+    refine le_trans ?_ (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
+      (le_abs_self M) (Real.exp_pos _).le) (norm_nonneg _))
+    simpa using hM _ (isTrajectoryOn_toEuclideanCLM_iff.2
+      (hasDerivWithinAt_exp_smul_mulVec S.A y)) t ht
+  have hu : ‖WithLp.toLp 2 (S.Cᵀ *ᵥ sinusoid v ω t)‖ ≤
+      ‖WithLp.toLp 2 (S.Cᵀ *ᵥ fun j => (v j).re)‖ +
+        ‖WithLp.toLp 2 (S.Cᵀ *ᵥ fun j => (v j).im)‖ := by
+    rw [sinusoid_eq, mulVec_sub, mulVec_smul, mulVec_smul, WithLp.toLp_sub, WithLp.toLp_smul,
+      WithLp.toLp_smul]
+    refine (norm_sub_le _ _).trans (add_le_add ?_ ?_) <;> rw [norm_smul, Real.norm_eq_abs] <;>
+      exact mul_le_of_le_one_left (norm_nonneg _) (by simp [Real.abs_cos_le_one,
+        Real.abs_sin_le_one])
+  rw [dotProduct_mulVec, ← mulVec_transpose]
+  have hi := real_inner_le_norm (WithLp.toLp 2 (NormedSpace.exp (t • S.A) *ᵥ y))
+    (WithLp.toLp 2 (S.Cᵀ *ᵥ sinusoid v ω t))
+  rw [EuclideanSpace.inner_toLp_toLp, star_trivial] at hi
+  refine hi.trans ((mul_le_mul hd hu (norm_nonneg _) ((norm_nonneg _).trans hd)).trans_eq ?_)
+  ring
+
+/-- **The sinusoidal steady state.** Let `a`, `b` satisfy `A a + B c = -ω b` and `A b + B d = ω a`,
+where `c`, `d` are the real and imaginary parts of a port phasor `v` (so `a + i b` is the phasor
+state `(i ω I - A)⁻¹ B v` when `i ω I - A` is invertible, `LTISystem.exists_re_im_of_isUnit`).
+Then every solution on `[0, ∞)` driven by `u(t) = Re (v e^{i ω t})` is the steady state
+`Re ((a + i b) e^{i ω t}) = cos (ω t) a - sin (ω t) b` plus the free response
+`e^{t A} (x(0) - a)`. -/
+theorem IsSolutionOn.eq_steady_add_exp_smul_mulVec {ω : ℝ} {v : m → ℂ} {a b : n → ℝ}
+    (h₁ : S.A *ᵥ a + S.B *ᵥ (fun j => (v j).re) = -ω • b)
+    (h₂ : S.A *ᵥ b + S.B *ᵥ (fun j => (v j).im) = ω • a) {x : ℝ → n → ℝ}
+    (hx : S.IsSolutionOn (sinusoid v ω) x (Ici 0)) {t : ℝ} (ht : 0 ≤ t) :
+    x t = Real.cos (ω * t) • a - Real.sin (ω * t) • b +
+      NormedSpace.exp (t • S.A) *ᵥ (x 0 - a) := by
+  set xs : ℝ → n → ℝ := fun t => Real.cos (ω * t) • a - Real.sin (ω * t) • b
+  have hxs : ∀ t, HasDerivAt xs (S.A *ᵥ xs t + S.B *ᵥ sinusoid v ω t) t := fun t => by
+    refine ((((hasDerivAt_id' t).const_mul ω).cos.smul_const a).sub
+      (((hasDerivAt_id' t).const_mul ω).sin.smul_const b)).congr_deriv ?_
+    ext i
+    have e₁ := congrFun h₁ i
+    have e₂ := congrFun h₂ i
+    simp only [xs, sinusoid_eq, mulVec_sub, mulVec_smul, Pi.add_apply, Pi.sub_apply,
+      Pi.smul_apply, smul_eq_mul, mul_one] at e₁ e₂ ⊢
+    linear_combination Real.sin (ω * t) * e₂ - Real.cos (ω * t) * e₁
+  have he : S.IsSolutionOn 0 (fun t => x t - xs t) (Ici 0) := fun t ht => by
+    convert (hx t ht).sub (hxs t).hasDerivWithinAt using 1
+    simp only [Pi.zero_apply, mulVec_zero, add_zero, mulVec_sub]
+    abel
+  have h := he.eq_Ici continuousOn_const ht
+  simp only [xs, Pi.zero_apply, mulVec_zero, intervalIntegral.integral_zero, add_zero, mul_zero,
+    Real.cos_zero, Real.sin_zero, one_smul, zero_smul, sub_zero] at h
+  rw [← h]
+  abel
+
+/-- The core of `LTISystem.exists_integral_lt_zero_of_re_lt_zero`, stated with the real
+steady-state data `a`, `b` of `LTISystem.IsSolutionOn.eq_steady_add_exp_smul_mulVec`: if the
+steady-state power `c ⬝ (C a + D c) + d ⬝ (C b + D d)` is negative, the energy is eventually
+negative. -/
+private theorem exists_integral_lt_zero_of_steady (hA : S.A.IsHurwitz) {ω : ℝ} {v : m → ℂ}
+    {a b : n → ℝ} (h₁ : S.A *ᵥ a + S.B *ᵥ (fun j => (v j).re) = -ω • b)
+    (h₂ : S.A *ᵥ b + S.B *ᵥ (fun j => (v j).im) = ω • a)
+    (hρ : (fun j => (v j).re) ⬝ᵥ (S.C *ᵥ a + S.D *ᵥ fun j => (v j).re) +
+      (fun j => (v j).im) ⬝ᵥ (S.C *ᵥ b + S.D *ᵥ fun j => (v j).im) < 0)
+    (hω : ω ≠ 0 ∨ ∀ j, (v j).im = 0) {x : ℝ → n → ℝ}
+    (hx : S.IsSolutionOn (sinusoid v ω) x (Ici 0)) (hx₀ : x 0 = 0) :
+    ∃ T₀, ∀ T ≥ T₀, ∫ t in 0..T, sinusoid v ω t ⬝ᵥ
+      (S.C *ᵥ x t + S.D *ᵥ sinusoid v ω t) < 0 := by
+  -- the steady-state output is `Re (w e^{i ω t})`; the transient is `C e(t)`
+  set w : m → ℂ := fun i => ⟨(S.C *ᵥ a + S.D *ᵥ fun j => (v j).re) i,
+    (S.C *ᵥ b + S.D *ᵥ fun j => (v j).im) i⟩
+  set e : ℝ → n → ℝ := fun t => NormedSpace.exp (t • S.A) *ᵥ (-a)
+  have hy : ∀ t, 0 ≤ t → S.C *ᵥ x t + S.D *ᵥ sinusoid v ω t = sinusoid w ω t + S.C *ᵥ e t :=
+    fun t ht => by
+      rw [hx.eq_steady_add_exp_smul_mulVec h₁ h₂ ht, hx₀, zero_sub, sinusoid_eq, sinusoid_eq]
+      simp only [w, e, mulVec_add, mulVec_sub, mulVec_smul, smul_add]
+      abel
+  have hρ' : (star v ⬝ᵥ w).re < 0 := by rwa [re_star_dotProduct]
+  set ρ := (star v ⬝ᵥ w).re
+  -- the steady-state energy is at most `r T + K₁` with `r < 0`
+  obtain ⟨r, K₁, hr, hg⟩ : ∃ r K₁, r < 0 ∧ ∀ T, ∫ t in 0..T, (ρ / 2 + (v ⬝ᵥ w).re / 2 *
+      Real.cos (2 * ω * t) - (v ⬝ᵥ w).im / 2 * Real.sin (2 * ω * t)) ≤ r * T + K₁ := by
+    rcases eq_or_ne ω 0 with h0 | h0
+    · have hsv : star v = v := funext fun j => Complex.ext rfl (by
+        simp [hω.resolve_left (not_not.2 h0) j])
+      exact ⟨ρ, 0, hρ', fun T => by simp [h0, hsv, ρ]; linarith⟩
+    · exact ⟨ρ / 2, _, by linarith, integral_steady_le h0 _ _ _⟩
+  -- the transient decays exponentially: `u ⬝ C e ≤ K e^{-α t}`
+  obtain ⟨K, α, hK, hα, htr⟩ := S.exists_sinusoid_dotProduct_exp_le hA v ω (-a)
+  refine ⟨(|K₁| + K / α + 1) / -r, fun T hT => ?_⟩
+  have hKα := div_nonneg hK hα.le
+  have hT0 : 0 ≤ T := le_trans (div_nonneg (by positivity) (by linarith)) hT
+  have hxc : ContinuousOn x (Icc 0 T) := fun t ht =>
+    (hx t ht.1).continuousWithinAt.mono Icc_subset_Ici_self
+  have hu := (continuous_sinusoid v ω).continuousOn (s := Icc 0 T)
+  calc ∫ t in 0..T, sinusoid v ω t ⬝ᵥ (S.C *ᵥ x t + S.D *ᵥ sinusoid v ω t)
+      ≤ ∫ t in 0..T, ((ρ / 2 + (v ⬝ᵥ w).re / 2 * Real.cos (2 * ω * t) -
+          (v ⬝ᵥ w).im / 2 * Real.sin (2 * ω * t)) + K * Real.exp (-(α * t))) := by
+        refine intervalIntegral.integral_mono_on hT0 ((hu.dotProduct
+          ((continuousOn_const.matrix_mulVec hxc).add (continuousOn_const.matrix_mulVec hu))
+          ).intervalIntegrable_of_Icc hT0) (by apply Continuous.intervalIntegrable; fun_prop)
+          fun t ht => ?_
+        rw [hy t ht.1, dotProduct_add, sinusoid_dotProduct_sinusoid]
+        exact add_le_add le_rfl (htr t ht.1)
+    _ = (∫ t in 0..T, (ρ / 2 + (v ⬝ᵥ w).re / 2 * Real.cos (2 * ω * t) -
+          (v ⬝ᵥ w).im / 2 * Real.sin (2 * ω * t))) + K * ∫ t in 0..T, Real.exp (-(α * t)) := by
+        rw [intervalIntegral.integral_add (by apply Continuous.intervalIntegrable; fun_prop)
+          (by apply Continuous.intervalIntegrable; fun_prop), intervalIntegral.integral_const_mul]
+    _ ≤ r * T + K₁ + K * (1 / α) :=
+        add_le_add (hg T) (mul_le_mul_of_nonneg_left (integral_exp_neg_mul_le hα T) hK)
+    _ < 0 := by
+        rw [ge_iff_le, div_le_iff₀ (by linarith)] at hT
+        rw [mul_one_div]
+        nlinarith [le_abs_self K₁]
 
 /-- **A negative phasor power gives a violating input (time domain).** Let `A` be Hurwitz and let
 `v` be a port phasor with `Re (v* H(i ω) v) < 0`, where `ω ≠ 0` or `v` is real. Then the solution
 from the zero initial state driven by the real sinusoid `u(t) = Re (v e^{i ω t})`
 (`LTISystem.sinusoid`) absorbs negative energy over every long horizon:
-`∫₀ᵀ ⟪u, y⟫ < 0` for all `T ≥ T₀`. -/
+`∫₀ᵀ ⟪u, y⟫ < 0` for all `T ≥ T₀`. (At `ω = 0` with `v` not real, the input `Re v` sees only
+part of the phasor power; `LTISystem.not_isPassive_of_re_lt_zero` needs no such condition.) -/
 theorem exists_integral_lt_zero_of_re_lt_zero (hA : S.A.IsHurwitz) {ω : ℝ} {v : m → ℂ}
     (hv : (star v ⬝ᵥ (S.transferFunction (ω * I) *ᵥ v)).re < 0)
     (hω : ω ≠ 0 ∨ ∀ j, (v j).im = 0) {x : ℝ → n → ℝ}
     (hx : S.IsSolutionOn (sinusoid v ω) x (Ici 0)) (hx₀ : x 0 = 0) :
     ∃ T₀, ∀ T ≥ T₀, ∫ t in 0..T, sinusoid v ω t ⬝ᵥ
       (S.C *ᵥ x t + S.D *ᵥ sinusoid v ω t) < 0 := by
-  set u := sinusoid v ω
-  set c : m → ℝ := fun j => (v j).re
-  set d : m → ℝ := fun j => (v j).im
   obtain ⟨a, b, h₁, h₂, hre, him⟩ :=
     S.exists_re_im_of_isUnit (isUnit_smul_one_sub_map_of_isHurwitz hA (by simp)) v
-  set yr := S.C *ᵥ a + S.D *ᵥ c
-  set yi := S.C *ᵥ b + S.D *ᵥ d
-  set ρ := c ⬝ᵥ yr + d ⬝ᵥ yi
-  have hρ : ρ < 0 := by rwa [re_star_dotProduct, hre, him] at hv
-  -- the steady state `Re (z e^{i ω t})` and the transient `x - xs`
-  set xs : ℝ → n → ℝ := fun t => Real.cos (ω * t) • a - Real.sin (ω * t) • b
-  have hxs : ∀ t, HasDerivAt xs (S.A *ᵥ xs t + S.B *ᵥ u t) t := by
-    intro t
-    have hc := ((hasDerivAt_id t).const_mul ω).cos.smul_const a
-    have hs := ((hasDerivAt_id t).const_mul ω).sin.smul_const b
-    convert hc.sub hs using 1
-    · funext y; simp [xs]
-    rw [show u t = Real.cos (ω * t) • c - Real.sin (ω * t) • d from sinusoid_eq v ω t]
-    simp only [xs, mulVec_sub, mulVec_smul, id, mul_one]
-    have e : S.A *ᵥ a + S.B *ᵥ c = -ω • b := h₁
-    have f : S.A *ᵥ b + S.B *ᵥ d = ω • a := h₂
-    calc Real.cos (ω * t) • S.A *ᵥ a - Real.sin (ω * t) • S.A *ᵥ b +
-          (Real.cos (ω * t) • S.B *ᵥ c - Real.sin (ω * t) • S.B *ᵥ d)
-        = Real.cos (ω * t) • (S.A *ᵥ a + S.B *ᵥ c) -
-            Real.sin (ω * t) • (S.A *ᵥ b + S.B *ᵥ d) := by
-          simp only [smul_add]; abel
-      _ = _ := by
-          rw [e, f]; ext i; simp only [Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-          ring
-  set e : ℝ → n → ℝ := fun t => x t - xs t
-  have he : S.IsSolutionOn 0 e (Ici 0) := fun t ht => by
-    have := (hx t ht).sub (hxs t).hasDerivWithinAt
-    convert this using 1
-    simp only [e, Pi.zero_apply, mulVec_zero, add_zero, mulVec_sub]
-    abel
-  have heq : ∀ t, 0 ≤ t → e t = NormedSpace.exp (t • S.A) *ᵥ (-a) := fun t ht => by
-    rw [he.eq_Ici continuousOn_const ht]
-    simp [e, xs, hx₀]
-  -- pointwise split of the power
-  have hsplit : ∀ t, u t ⬝ᵥ (S.C *ᵥ x t + S.D *ᵥ u t) =
-      (ρ / 2 + (c ⬝ᵥ yr - d ⬝ᵥ yi) / 2 * Real.cos (2 * ω * t) -
-        (c ⬝ᵥ yi + d ⬝ᵥ yr) / 2 * Real.sin (2 * ω * t)) + u t ⬝ᵥ (S.C *ᵥ e t) := by
-    intro t
-    have hxe : x t = xs t + e t := by simp [e]
-    rw [hxe, show u t = Real.cos (ω * t) • c - Real.sin (ω * t) • d from sinusoid_eq v ω t]
-    simp only [xs, yr, yi, ρ, mulVec_add, mulVec_sub, mulVec_smul, dotProduct_add,
-      dotProduct_sub, sub_dotProduct, smul_dotProduct, dotProduct_smul, smul_eq_mul]
-    rw [show 2 * ω * t = 2 * (ω * t) by ring, Real.sin_two_mul, Real.cos_two_mul,
-      dotProduct_comm d (S.C *ᵥ a), dotProduct_comm c (S.C *ᵥ b)]
-    linear_combination (d ⬝ᵥ (S.C *ᵥ b) + d ⬝ᵥ (S.D *ᵥ d)) * Real.sin_sq_add_cos_sq (ω * t)
-  -- the steady-state energy grows like `ρ T / 2`
-  set g : ℝ → ℝ := fun t => ρ / 2 + (c ⬝ᵥ yr - d ⬝ᵥ yi) / 2 * Real.cos (2 * ω * t) -
-    (c ⬝ᵥ yi + d ⬝ᵥ yr) / 2 * Real.sin (2 * ω * t)
-  obtain ⟨K₁, hK₁, hg⟩ : ∃ K, 0 ≤ K ∧ ∀ T, 0 ≤ T → ∫ t in 0..T, g t ≤ ρ / 2 * T + K := by
-    by_cases h0 : ω = 0
-    · have hd0 : d = 0 := funext (hω.resolve_left (not_not.2 h0))
-      refine ⟨0, le_rfl, fun T hT => ?_⟩
-      have hgc : ∀ t, g t = ρ := fun t => by simp [g, ρ, h0, hd0]
-      simp only [hgc, intervalIntegral.integral_const, sub_zero, smul_eq_mul, add_zero]
-      nlinarith
-    · obtain ⟨K, hK, h⟩ := exists_integral_steady_le h0 ρ ((c ⬝ᵥ yr - d ⬝ᵥ yi) / 2)
-        ((c ⬝ᵥ yi + d ⬝ᵥ yr) / 2)
-      exact ⟨K, hK, fun T _ => h T⟩
-  -- the transient has finite energy, so it adds at most `ε U T / 2 + E / (2 ε)`
-  set U := c ⬝ᵥ c + d ⬝ᵥ d
-  have hU : 0 ≤ U := by
-    have := sinusoid_dotProduct_le v ω 0
-    have h0 : 0 ≤ u 0 ⬝ᵥ u 0 := by simpa [star_trivial] using dotProduct_star_self_nonneg (u 0)
-    linarith
-  set ε := -ρ / (2 * (U + 1))
-  have hε : 0 < ε := div_pos (by linarith) (by linarith)
-  have hεU : ε / 2 * U ≤ -ρ / 4 := by
-    rw [div_mul_eq_mul_div, div_le_div_iff₀ two_pos four_pos, div_mul_eq_mul_div,
-      div_mul_eq_mul_div, div_le_iff₀ (by linarith)]
-    nlinarith
-  set E : ℝ → n → ℝ := fun t => NormedSpace.exp (t • S.A) *ᵥ (-a)
-  have hEi := integrableOn_Ioi_exp_smul_mulVec (C := S.C) hA.isExponentiallyStable (-a)
-  set Etot := ∫ t in Ioi 0, S.C *ᵥ E t ⬝ᵥ S.C *ᵥ E t
-  have hE0 : ∀ t, 0 ≤ S.C *ᵥ E t ⬝ᵥ S.C *ᵥ E t := fun t => by
-    simpa [star_trivial] using dotProduct_star_self_nonneg (S.C *ᵥ E t)
-  have hEtot : 0 ≤ Etot := setIntegral_nonneg measurableSet_Ioi fun t _ => hE0 t
-  have hxsc : Continuous xs := continuous_iff_continuousAt.2 fun t => (hxs t).continuousAt
-  have hxc : ContinuousOn x (Ici 0) := fun t ht => (hx t ht).continuousWithinAt
-  have huc : Continuous u := continuous_sinusoid v ω
-  refine ⟨4 * (K₁ + Etot / (2 * ε)) / (-ρ) + 1, fun T hT => ?_⟩
-  have hK : 0 ≤ 4 * (K₁ + Etot / (2 * ε)) / (-ρ) :=
-    div_nonneg (by have := div_nonneg hEtot (by linarith : (0:ℝ) ≤ 2 * ε); linarith)
-      (by linarith)
-  have hT0 : 0 ≤ T := by linarith
-  have hCe : ContinuousOn (fun t => S.C *ᵥ e t) (Icc 0 T) := continuousOn_const.matrix_mulVec
-    ((hxc.mono (Icc_subset_Ici_self : Icc (0 : ℝ) T ⊆ Ici 0)).sub hxsc.continuousOn)
-  have hec : ContinuousOn (fun t => u t ⬝ᵥ S.C *ᵥ e t) (Icc 0 T) :=
-    huc.continuousOn.dotProduct hCe
-  have hgc : Continuous g := by fun_prop
-  have hEc : ContinuousOn (fun t => S.C *ᵥ e t ⬝ᵥ S.C *ᵥ e t) (Icc 0 T) := hCe.dotProduct hCe
-  have htr : ∫ t in 0..T, u t ⬝ᵥ S.C *ᵥ e t ≤ ε / 2 * U * T + Etot / (2 * ε) := by
-    have hb : ∫ t in 0..T, u t ⬝ᵥ S.C *ᵥ e t ≤
-        ∫ t in 0..T, (ε / 2 * U + (S.C *ᵥ e t ⬝ᵥ S.C *ᵥ e t) / (2 * ε)) :=
-      intervalIntegral.integral_mono_on hT0 (hec.intervalIntegrable_of_Icc hT0)
-        ((continuousOn_const.add (hEc.div_const _)).intervalIntegrable_of_Icc hT0)
-        fun t _ => (two_mul_dotProduct_le _ _ hε).trans (by
-          gcongr; exact sinusoid_dotProduct_le v ω t)
-    have hee : ∫ t in 0..T, S.C *ᵥ e t ⬝ᵥ S.C *ᵥ e t ≤ Etot := by
-      rw [intervalIntegral.integral_of_le hT0]
-      calc ∫ t in Ioc 0 T, S.C *ᵥ e t ⬝ᵥ S.C *ᵥ e t
-          = ∫ t in Ioc 0 T, S.C *ᵥ E t ⬝ᵥ S.C *ᵥ E t :=
-            setIntegral_congr_fun measurableSet_Ioc fun t ht => by
-              simp only [heq t ht.1.le, E]
-        _ ≤ Etot := setIntegral_mono_set hEi (Filter.Eventually.of_forall hE0)
-            (Filter.Eventually.of_forall fun _ ht => Ioc_subset_Ioi_self ht)
-    rw [intervalIntegral.integral_add intervalIntegrable_const
-      ((hEc.div_const _).intervalIntegrable_of_Icc hT0), intervalIntegral.integral_const,
-      intervalIntegral.integral_div, smul_eq_mul, sub_zero] at hb
-    have : (∫ t in 0..T, S.C *ᵥ e t ⬝ᵥ S.C *ᵥ e t) / (2 * ε) ≤ Etot / (2 * ε) :=
-      div_le_div_of_nonneg_right hee (by linarith)
-    nlinarith
-  have hsum : ∫ t in 0..T, u t ⬝ᵥ (S.C *ᵥ x t + S.D *ᵥ u t) =
-      (∫ t in 0..T, g t) + ∫ t in 0..T, u t ⬝ᵥ S.C *ᵥ e t := by
-    simp_rw [hsplit]
-    exact intervalIntegral.integral_add (hgc.intervalIntegrable _ _)
-      (hec.intervalIntegrable_of_Icc hT0)
-  rw [hsum]
-  have hgT := hg T hT0
-  have hlt : ρ / 4 * T + (K₁ + Etot / (2 * ε)) < 0 := by
-    have h4 : 4 * (K₁ + Etot / (2 * ε)) / (-ρ) < T := by linarith
-    rw [div_lt_iff₀ (by linarith)] at h4
-    linarith
-  nlinarith
+  rw [re_star_dotProduct, hre, him] at hv
+  exact exists_integral_lt_zero_of_steady hA h₁ h₂ hv hω hx hx₀
 
-/-- **A negative phasor power refutes passivity.** If `A` is Hurwitz and some port phasor has
-`Re (v* H(i ω) v) < 0`, where `ω ≠ 0` or `v` is real, then the system is not passive: the
-sinusoid `Re (v e^{i ω t})` from the zero initial state violates `∫₀ᵀ ⟪u, y⟫ ≥ 0` for long `T`. -/
-theorem not_isPassive_of_re_lt_zero (hA : S.A.IsHurwitz) {ω : ℝ} {v : m → ℂ}
-    (hv : (star v ⬝ᵥ (S.transferFunction (ω * I) *ᵥ v)).re < 0)
-    (hω : ω ≠ 0 ∨ ∀ j, (v j).im = 0) : ¬ S.IsPassive := by
+omit [DecidableEq n] in
+/-- A sinusoid with eventually negative energy from rest refutes passivity. -/
+private theorem not_isPassive_of_forall {ω : ℝ} {v : m → ℂ}
+    (h : ∀ x : ℝ → n → ℝ, S.IsSolutionOn (sinusoid v ω) x (Ici 0) → x 0 = 0 →
+      ∃ T₀, ∀ T ≥ T₀, ∫ t in 0..T, sinusoid v ω t ⬝ᵥ (S.C *ᵥ x t + S.D *ᵥ sinusoid v ω t) < 0) :
+    ¬ S.IsPassive := by
+  classical
   intro hP
   have hu := (continuous_sinusoid v ω).continuousOn (s := Ici 0)
   have hx := S.isSolutionOn_Ici 0 hu
   have hx₀ : (fun t => NormedSpace.exp (t • S.A) *ᵥ (0 : n → ℝ) +
       ∫ s in 0..t, NormedSpace.exp ((t - s) • S.A) *ᵥ (S.B *ᵥ sinusoid v ω s)) 0 = 0 := by simp
-  obtain ⟨T₀, hT⟩ := exists_integral_lt_zero_of_re_lt_zero hA hv hω hx hx₀
+  obtain ⟨T₀, hT⟩ := h _ hx hx₀
   have h := hP (le_max_right T₀ 0) (hx.mono Icc_subset_Ici_self)
     (hu.mono Icc_subset_Ici_self) hx₀
   linarith [hT _ (le_max_left T₀ 0)]
+
+/-- **A negative phasor power refutes passivity.** If `A` is Hurwitz and some port phasor has
+`Re (v* H(i ω) v) < 0`, then the system is not passive: the sinusoid `Re (v e^{i ω t})` from the
+zero initial state, or at `ω = 0` the constant input `Re v` or `Im v`, violates `∫₀ᵀ ⟪u, y⟫ ≥ 0`
+for long `T`. -/
+theorem not_isPassive_of_re_lt_zero (hA : S.A.IsHurwitz) {ω : ℝ} {v : m → ℂ}
+    (hv : (star v ⬝ᵥ (S.transferFunction (ω * I) *ᵥ v)).re < 0) : ¬ S.IsPassive := by
+  obtain ⟨a, b, h₁, h₂, hre, him⟩ :=
+    S.exists_re_im_of_isUnit (isUnit_smul_one_sub_map_of_isHurwitz hA (by simp)) v
+  rw [re_star_dotProduct, hre, him] at hv
+  rcases eq_or_ne ω 0 with rfl | hω
+  · -- at `ω = 0` the phasor power splits between the real phasors `Re v` and `Im v`
+    have h0 : ∀ (c : m → ℝ) (a : n → ℝ), S.A *ᵥ a + S.B *ᵥ c = 0 →
+        c ⬝ᵥ (S.C *ᵥ a + S.D *ᵥ c) < 0 → ¬ S.IsPassive := fun c a h₁ hc =>
+      not_isPassive_of_forall (v := fun j => (c j : ℂ)) (ω := 0) fun x hx hx₀ =>
+        exists_integral_lt_zero_of_steady hA (b := 0) (by simpa using h₁)
+          (by ext; simp [mulVec, dotProduct])
+          (by simpa using hc) (Or.inr fun j => by simp) hx hx₀
+    simp only [neg_zero, zero_smul] at h₁ h₂
+    by_cases hc : (fun j => (v j).re) ⬝ᵥ (S.C *ᵥ a + S.D *ᵥ fun j => (v j).re) < 0
+    · exact h0 _ a h₁ hc
+    · exact h0 _ b h₂ (by linarith)
+  · exact not_isPassive_of_forall fun x hx hx₀ =>
+      exists_integral_lt_zero_of_steady hA h₁ h₂ hv (Or.inl hω) hx hx₀
 
 /-! ### Interconnection -/
 

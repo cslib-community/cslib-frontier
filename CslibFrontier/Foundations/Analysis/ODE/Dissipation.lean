@@ -37,23 +37,26 @@ they share.
 
 * `LTISystem.integral_nonneg_of_storage_rate_le`
 * `LTISystem.exists_re_im_of_isUnit`, `LTISystem.storage_rate_add_storage_rate`
-* `ContinuousOn.dotProduct`, `ContinuousOn.matrix_mulVec`
 -/
 
 public section
 
 open Set Matrix Complex MeasureTheory
 
-/-- The dot product of two curves continuous on `s` is continuous on `s`. -/
-protected theorem ContinuousOn.dotProduct {k : Type*} [Fintype k] {f g : ℝ → k → ℝ} {s : Set ℝ}
-    (hf : ContinuousOn f s) (hg : ContinuousOn g s) : ContinuousOn (fun t => f t ⬝ᵥ g t) s :=
+/-- The dot product of two vector-valued functions continuous on `s` is continuous on `s`
+(`Continuous.dotProduct` for `ContinuousOn`). -/
+protected theorem ContinuousOn.dotProduct {X R k : Type*} [TopologicalSpace X] [Fintype k]
+    [Mul R] [AddCommMonoid R] [TopologicalSpace R] [ContinuousAdd R] [ContinuousMul R]
+    {f g : X → k → R} {s : Set X} (hf : ContinuousOn f s) (hg : ContinuousOn g s) :
+    ContinuousOn (fun x => f x ⬝ᵥ g x) s :=
   (continuous_fst.dotProduct continuous_snd).comp_continuousOn (hf.prodMk hg)
 
-/-- The product of a matrix curve and a vector curve, both continuous on `s`, is continuous on
-`s`. -/
-theorem ContinuousOn.matrix_mulVec {k l : Type*} [Fintype l] {M : ℝ → Matrix k l ℝ}
-    {f : ℝ → l → ℝ} {s : Set ℝ} (hM : ContinuousOn M s) (hf : ContinuousOn f s) :
-    ContinuousOn (fun t => M t *ᵥ f t) s :=
+/-- The product of a matrix-valued and a vector-valued function, both continuous on `s`, is
+continuous on `s` (`Continuous.matrix_mulVec` for `ContinuousOn`). -/
+theorem ContinuousOn.matrix_mulVec {X R k l : Type*} [TopologicalSpace X] [Fintype l]
+    [NonUnitalNonAssocSemiring R] [TopologicalSpace R] [ContinuousAdd R] [ContinuousMul R]
+    {M : X → Matrix k l R} {f : X → l → R} {s : Set X} (hM : ContinuousOn M s)
+    (hf : ContinuousOn f s) : ContinuousOn (fun x => M x *ᵥ f x) s :=
   (continuous_fst.matrix_mulVec continuous_snd).comp_continuousOn (hM.prodMk hf)
 
 namespace LTISystem

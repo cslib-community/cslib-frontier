@@ -50,13 +50,13 @@ characteristic polynomial (`Cslib.LinearAlgebra.evalImag`). It accepts when
 (`GainWitness.re_star_dotProduct_transferFunction_mulVec_lt_zero`), the Hermitian part of
 `H(i ω)` is not positive semidefinite
 (`GainWitness.not_posSemidef_transferFunction_add_conjTranspose`) and no positive-real
-certificate is accepted (`GainWitness.checkPassivity_eq_false`). None of this needs a stability
-hypothesis. For an admittance model, with port voltages as inputs and inward port currents as
-outputs, the model then delivers net power to its environment when its ports are driven at `ω` by
-the phasor `v`. If moreover `A` is Hurwitz (and `ω ≠ 0` or `v` is real), the sinusoidal input
-`u(t) = Re (v e^{i ω t})` from rest has `∫₀ᵀ ⟪u, y⟫ < 0` for every long enough `T`
-(`GainWitness.exists_integral_lt_zero`), so the model is not passive
-(`GainWitness.not_isPassive`). Witnesses are supplied by an untrusted tool (for
+certificate is accepted (`PositiveRealCert.check_eq_false_of_checkPassivity`). None of this needs
+a stability hypothesis. For an admittance model, with port voltages as inputs and inward port
+currents as outputs, the model then delivers net power to its environment when its ports are
+driven at `ω` by the phasor `v`. If moreover `A` is Hurwitz, the model is not passive
+(`GainWitness.not_isPassive`); when `ω ≠ 0` or `v` is real, the sinusoidal input
+`u(t) = Re (v e^{i ω t})` from rest itself has `∫₀ᵀ ⟪u, y⟫ < 0` for every long enough `T`
+(`GainWitness.exists_integral_lt_zero`). Witnesses are supplied by an untrusted tool (for
 instance an eigenvector of the Hermitian part for its most negative eigenvalue); no search is
 done here.
 
@@ -85,7 +85,7 @@ systems is not treated.
   `PositiveRealCert.isPassive_feedback`
 * `GainWitness.re_star_dotProduct_transferFunction_mulVec_lt_zero`,
   `GainWitness.not_posSemidef_transferFunction_add_conjTranspose`,
-  `GainWitness.checkPassivity_eq_false`
+  `PositiveRealCert.check_eq_false_of_checkPassivity`
 * `GainWitness.exists_integral_lt_zero`, `GainWitness.not_isPassive`: the time-domain violation
   for a stable model.
 -/
@@ -254,27 +254,28 @@ theorem not_posSemidef_transferFunction_add_conjTranspose (h : w.checkPassivity 
   rw [Matrix.posSemidef_add_conjTranspose_iff, not_forall]
   exact ⟨w.vec m, not_le.2 (re_star_dotProduct_transferFunction_mulVec_lt_zero h).2⟩
 
-/-- **An accepted passivity witness rules out every positive-real certificate.** -/
-theorem checkPassivity_eq_false (h : w.checkPassivity G = true) (c : PositiveRealCert) :
-    c.check G = false := by
+/-- **An accepted passivity witness rules out every positive-real certificate**: if the kernel
+accepts `w` for `G`, it rejects every `c : PositiveRealCert`. -/
+theorem _root_.Cslib.LinearAlgebra.PositiveRealCert.check_eq_false_of_checkPassivity
+    (h : w.checkPassivity G = true) (c : PositiveRealCert) : c.check G = false := by
   by_contra hc
   rw [Bool.not_eq_false] at hc
   obtain ⟨hU, hlt⟩ := re_star_dotProduct_transferFunction_mulVec_lt_zero h
   exact (not_posSemidef_transferFunction_add_conjTranspose h)
     (c.posSemidef_transferFunction_add_conjTranspose_of_isUnit hc hU)
 
-private theorem real_or_ne_zero (hω : w.ω ≠ 0 ∨ w.im = []) :
+private theorem real_or_ne_zero (hω : w.ω ≠ 0 ∨ ∀ j : Fin m, w.im.getD j 0 = 0) :
     ((w.ω : ℝ) ≠ 0 ∨ ∀ j, (w.vec m j).im = 0) := by
   rcases hω with h | h
   · exact Or.inl (by exact_mod_cast h)
-  · exact Or.inr fun j => by simp [vec, h]
+  · exact Or.inr fun j => by simpa [vec] using h j
 
 /-- **An accepted passivity witness gives a violating input.** If the kernel accepts `w` for `G`,
-`A` is Hurwitz, and `ω ≠ 0` or the witness phasor `v` is real, then the solution from the zero
-initial state driven by `u(t) = Re (v e^{i ω t})` (`LTISystem.sinusoid`) has
-`∫₀ᵀ ⟪u, y⟫ < 0` for every long enough horizon `T`. -/
+`A` is Hurwitz, and `ω ≠ 0` or the witness phasor `v` is real (every `w.im.getD j 0` is `0`),
+then the solution from the zero initial state driven by `u(t) = Re (v e^{i ω t})`
+(`LTISystem.sinusoid`) has `∫₀ᵀ ⟪u, y⟫ < 0` for every long enough horizon `T`. -/
 theorem exists_integral_lt_zero (h : w.checkPassivity G = true) (hA : G.toSystem.A.IsHurwitz)
-    (hω : w.ω ≠ 0 ∨ w.im = []) {x : ℝ → Fin n → ℝ}
+    (hω : w.ω ≠ 0 ∨ ∀ j : Fin m, w.im.getD j 0 = 0) {x : ℝ → Fin n → ℝ}
     (hx : G.toSystem.IsSolutionOn (LTISystem.sinusoid (w.vec m) w.ω) x (Set.Ici 0))
     (hx₀ : x 0 = 0) :
     ∃ T₀, ∀ T ≥ T₀, ∫ t in 0..T, LTISystem.sinusoid (w.vec m) w.ω t ⬝ᵥ
@@ -282,12 +283,11 @@ theorem exists_integral_lt_zero (h : w.checkPassivity G = true) (hA : G.toSystem
   LTISystem.exists_integral_lt_zero_of_re_lt_zero hA
     (re_star_dotProduct_transferFunction_mulVec_lt_zero h).2 (real_or_ne_zero hω) hx hx₀
 
-/-- **An accepted passivity witness refutes passivity** of a model with Hurwitz `A`, when
-`ω ≠ 0` or the witness phasor is real. -/
-theorem not_isPassive (h : w.checkPassivity G = true) (hA : G.toSystem.A.IsHurwitz)
-    (hω : w.ω ≠ 0 ∨ w.im = []) : ¬ G.toSystem.IsPassive :=
+/-- **An accepted passivity witness refutes passivity** of a model with Hurwitz `A`. -/
+theorem not_isPassive (h : w.checkPassivity G = true) (hA : G.toSystem.A.IsHurwitz) :
+    ¬ G.toSystem.IsPassive :=
   LTISystem.not_isPassive_of_re_lt_zero hA
-    (re_star_dotProduct_transferFunction_mulVec_lt_zero h).2 (real_or_ne_zero hω)
+    (re_star_dotProduct_transferFunction_mulVec_lt_zero h).2
 
 end GainWitness
 
