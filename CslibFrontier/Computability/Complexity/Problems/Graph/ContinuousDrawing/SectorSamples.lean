@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.ProtectedMiddle
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexSectors
-public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.TopologicalSectors
+public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Germs
+public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.TopologicalSupport
+import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.TopologicalSectors
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.IntervalOrder
 import CslibFrontier.Foundations.Geometry.Polygonal.CircleGaps
 import CslibFrontier.Foundations.Geometry.Polygonal.Germs
@@ -220,12 +222,6 @@ theorem exists_near_protected_tail_inVertexSector (cuts : D.DiskCuts) (hD : D.Is
   have ha : a.vertex = d.vertex := by cases upper <;> simp [a, r.vertex_rotate]
   have hr := cuts.radius_pos _ (vertex_mem hG a)
   have hu : u ≠ 0 := sub_ne_zero.mpr (cuts.innerContact_ne_vertex a (vertex_mem hG a))
-  have hunorm : ‖u‖ = cuts.radius a.vertex / 4 := by
-    change ‖cuts.innerContact a - D.vertex a.vertex‖ = _
-    rw [cuts.innerContact_sub_vertex, norm_smul,
-      Real.norm_of_nonneg (by norm_num : 0 ≤ (1 / 4 : ℝ)),
-      ← dist_eq_norm, Metric.mem_sphere.mp (cuts.contact_mem_sphere a)]
-    ring
   let φ := if upper then β else α
   have huarg : (u.arg : Real.Angle) = φ := by
     change ((cuts.innerContact a - D.vertex a.vertex).arg : Real.Angle) = _
@@ -250,9 +246,9 @@ theorem exists_near_protected_tail_inVertexSector (cuts : D.DiskCuts) (hD : D.Is
     exact (Complex.continuousAt_arg hslit).comp hq.continuousAt
   obtain ⟨δ, hδ, harg⟩ := Metric.continuousAt_iff.mp hcont (β - α) (sub_pos.mpr hab)
   have hzdist : dist z v = t * (cuts.radius a.vertex / 4) := by
-    dsimp only [z]
-    rw [dist_lineMap_left, Real.norm_of_nonneg ht.1.le, dist_comm, dist_eq_norm]
-    exact congrArg (t * ·) hunorm
+    change dist (AffineMap.lineMap v (cuts.innerContact a) t) v = _
+    rw [dist_lineMap_left, Real.norm_of_nonneg ht.1.le, dist_comm v,
+      cuts.dist_innerContact_vertex]
   have hR : 0 < cuts.radius a.vertex / 4 := by positivity
   have hz : dist z v ∈ Ioo 0 (cuts.radius a.vertex / 4) :=
     hzdist.symm ▸ ⟨mul_pos ht.1 hR, mul_lt_of_lt_one_left hR ht.2⟩
