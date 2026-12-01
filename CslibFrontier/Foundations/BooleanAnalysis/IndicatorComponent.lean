@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
+import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 
 /-!
 # The component of an indicator polynomial at its number of ones
@@ -37,22 +38,6 @@ namespace Cslib.BitString
 
 open MvPolynomial Finset
 
-/-- The component of degree `d` of `p * q`, for `p` homogeneous of degree `d`, is `p` times the
-constant term of `q`. -/
-private theorem homogeneousComponent_mul_of_isHomogeneous {ι R : Type*} [CommRing R]
-    {p : MvPolynomial ι R} {d : ℕ} (hp : p.IsHomogeneous d) (q : MvPolynomial ι R) :
-    homogeneousComponent d (p * q) = p * C (constantCoeff q) := by
-  conv_lhs => rw [← sum_homogeneousComponent q, Finset.mul_sum, map_sum]
-  rw [Finset.sum_eq_single 0]
-  · rw [homogeneousComponent_of_mem (hp.mul (homogeneousComponent_isHomogeneous 0 q)),
-      homogeneousComponent_zero, constantCoeff_eq]
-    simp
-  · intro j _ hj
-    rw [homogeneousComponent_of_mem (hp.mul (homogeneousComponent_isHomogeneous j q))]
-    exact ite_eq_right_iff.2 fun h => absurd h (by omega)
-  · intro h
-    exact absurd (Finset.mem_range.2 (Nat.succ_pos _)) h
-
 /-- **The component of an indicator polynomial at its number of ones.** The component of degree
 `#{i | a i}` of the indicator polynomial of a point `a` of the cube is the product of the variables
 where `a` is one. -/
@@ -72,9 +57,11 @@ theorem homogeneousComponent_indicatorPoly {ι R : Type*} [Fintype ι] [CommRing
     cases a i
     · exact isHomogeneous_one ι R
     · exact isHomogeneous_X R i
-  rw [hsplit, homogeneousComponent_mul_of_isHomogeneous hp, map_prod]
+  rw [hsplit, mul_comm, homogeneousComponent_mul fun j hj => by
+      rw [homogeneousComponent_of_mem hp, ite_eq_right_iff]; exact fun _ => by omega,
+    homogeneousComponent_of_mem hp, ite_eq_left rfl, ← constantCoeff_eq, map_prod]
   have : ∏ i, constantCoeff (if a i then 1 else 1 - X i : MvPolynomial ι R) = 1 :=
     Finset.prod_eq_one fun i _ => by cases a i <;> simp
-  rw [this, C_1, mul_one]
+  rw [this, one_smul]
 
 end Cslib.BitString

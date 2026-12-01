@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycle
-public import Mathlib.Logic.Equiv.Option
+import CslibFrontier.Foundations.GroupTheory.Perm.InsertTwo
 
 /-!
 # Splitting a vertex keeps the Hamiltonian cycle sum
@@ -43,7 +43,7 @@ public section
 
 namespace Matrix
 
-open Equiv Finset
+open Equiv Equiv.Perm.Insertion Finset
 
 variable {α : Type*} [Fintype α] [DecidableEq α] {R : Type*} [CommSemiring R]
 
@@ -62,99 +62,24 @@ private theorem isCycleOn_univ_iff {β : Type*} (f : Perm β) :
   ⟨fun h x y => h.2 (Set.mem_univ x) (Set.mem_univ y),
     fun h => ⟨Set.bijOn_univ.2 f.bijective, fun x _ y _ => h x y⟩⟩
 
-/-- The cycle through the split graph: `σ` with the forced arc `a → none` inserted. -/
-private def lift (a : α) (σ : Perm α) : Perm (Option α) := σ.optionCongr * swap (some a) none
-
 omit [Fintype α] in
-private theorem lift_some_self (a : α) (σ : Perm α) : lift a σ (some a) = none := by
-  simp [lift]
-
-omit [Fintype α] in
-private theorem lift_none (a : α) (σ : Perm α) : lift a σ none = some (σ a) := by
-  simp [lift]
-
-omit [Fintype α] in
-private theorem lift_some_of_ne {a i : α} (σ : Perm α) (h : i ≠ a) :
-    lift a σ (some i) = some (σ i) := by
-  simp [lift, swap_apply_of_ne_of_ne (by simpa using h : some i ≠ some a) (Option.some_ne_none i)]
-
-omit [Fintype α] in
-/-- Every vertex is in the cycle of `lift a σ` through its image under `σ`. -/
-private theorem sameCycle_lift (a : α) (σ : Perm α) (x : α) :
-    (lift a σ).SameCycle (some x) (some (σ x)) := by
-  by_cases hx : x = a
-  · subst hx
-    have h : (lift x σ) (lift x σ (some x)) = some (σ x) := by
-      rw [lift_some_self, lift_none]
-    rw [← h, Perm.sameCycle_apply_right, Perm.sameCycle_apply_right]
-  · rw [← lift_some_of_ne σ hx, Perm.sameCycle_apply_right]
-
-omit [Fintype α] in
-private theorem isCycleOn_lift_iff [Finite α] (a : α) (σ : Perm α) :
-    (lift a σ).IsCycleOn Set.univ ↔ σ.IsCycleOn Set.univ := by
+/-- Inserting the new vertex after `a` keeps a permutation one cycle through all vertices. -/
+private theorem isCycleOn_insertAfter_iff [Finite α] (a : α) (σ : Perm α) :
+    (insertAfter σ a).IsCycleOn Set.univ ↔ σ.IsCycleOn Set.univ := by
   rw [isCycleOn_univ_iff, isCycleOn_univ_iff]
-  constructor
-  · intro h x y
-    obtain ⟨n, hn⟩ := (h (some x) (some y)).exists_nat_pow_eq
-    -- the invariant: the `n`-th successor of `some x` is in the `σ`-cycle of `x`, reading `none`
-    -- as `a`
-    have key : ∀ n : ℕ, σ.SameCycle x (((lift a σ ^ n) (some x)).getD a) := by
-      intro n
-      induction n with
-      | zero => exact Perm.SameCycle.refl σ x
-      | succ n ih =>
-        rw [pow_succ', Perm.mul_apply]
-        rcases hv : (lift a σ ^ n) (some x) with _ | z
-        · rw [hv] at ih
-          rw [lift_none]
-          exact Perm.sameCycle_apply_right.2 ih
-        · rw [hv] at ih
-          by_cases hz : z = a
-          · subst hz
-            rw [lift_some_self]
-            exact ih
-          · rw [lift_some_of_ne σ hz]
-            exact Perm.sameCycle_apply_right.2 ih
-    simpa [hn] using key n
-  · intro h
-    have hsome : ∀ x y, (lift a σ).SameCycle (some x) (some y) := by
-      intro x y
-      obtain ⟨n, rfl⟩ := (h x y).exists_nat_pow_eq
-      induction n with
-      | zero => exact Perm.SameCycle.refl _ _
-      | succ n ih =>
-        rw [pow_succ', Perm.mul_apply]
-        exact ih.trans (sameCycle_lift a σ _)
-    have hnone : (lift a σ).SameCycle none (some a) := by
-      rw [← lift_some_self a σ, Perm.sameCycle_apply_left]
-    intro u v
-    rcases u with _ | x <;> rcases v with _ | y
-    · exact Perm.SameCycle.refl _ _
-    · exact hnone.trans (hsome a y)
-    · exact (hsome x a).trans hnone.symm
-    · exact hsome x y
+  exact ⟨fun h x y => (sameCycle_iff σ a (some x) (some y)).1 (h _ _),
+    fun h u v => (sameCycle_iff σ a u v).2 (h _ _)⟩
 
-omit [Fintype α] in
-private theorem lift_injective (a : α) : Function.Injective (lift a) := by
-  intro σ τ h
-  refine Equiv.ext fun i => ?_
-  by_cases hi : i = a
-  · subst hi
-    have := congrArg (· none) h
-    simpa [lift_none] using this
-  · have := congrArg (· (some i)) h
-    simpa [lift_some_of_ne _ hi] using this
-
-/-- The weight of `lift a σ` in the split graph is the weight of `σ`. -/
-private theorem prod_splitVertex_lift (M : Matrix α α R) (a : α) (σ : Perm α) :
-    ∏ o, splitVertex M a o (lift a σ o) = ∏ i, M i (σ i) := by
-  rw [Fintype.prod_option, lift_none, Fintype.prod_eq_mul_prod_compl a,
-    Fintype.prod_eq_mul_prod_compl a, lift_some_self]
+/-- The weight of `insertAfter σ a` in the split graph is the weight of `σ`. -/
+private theorem prod_splitVertex_insertAfter (M : Matrix α α R) (a : α) (σ : Perm α) :
+    ∏ o, splitVertex M a o (insertAfter σ a o) = ∏ i, M i (σ i) := by
+  rw [Fintype.prod_option, insertAfter_none, Fintype.prod_eq_mul_prod_compl a,
+    Fintype.prod_eq_mul_prod_compl a, insertAfter_at]
   simp only [splitVertex, ite_true, one_mul]
   congr 1
   refine Finset.prod_congr rfl fun i hi => ?_
   have hi : i ≠ a := by simpa using hi
-  rw [lift_some_of_ne σ hi]
+  rw [insertAfter_other σ a i hi]
   simp [hi]
 
 /-- **Splitting a vertex keeps the Hamiltonian cycle sum.** -/
@@ -163,34 +88,21 @@ theorem hamiltonianCycleSum_splitVertex (M : Matrix α α R) (a : α) :
   classical
   unfold hamiltonianCycleSum
   symm
-  refine Finset.sum_bij_ne_zero (fun σ _ _ => lift a σ) (fun σ hσ _ => ?_)
-    (fun σ _ _ τ _ _ h => lift_injective a h) (fun τ hτ hne => ?_)
-    (fun σ _ _ => (prod_splitVertex_lift M a σ).symm)
-  · simpa [isCycleOn_lift_iff] using hσ
-  · -- a cycle of nonzero weight takes the forced arc out of `a`
+  refine Finset.sum_bij_ne_zero (fun σ _ _ => insertAfter σ a) (fun σ hσ _ => ?_)
+    (fun σ _ _ τ _ _ h => by simpa using congrArg removeNone h) (fun τ hτ hne => ?_)
+    (fun σ _ _ => (prod_splitVertex_insertAfter M a σ).symm)
+  · simpa [isCycleOn_insertAfter_iff] using hσ
+  · -- a cycle of nonzero weight takes the forced arc out of `a`, so it is an insertion
     have hfor : τ (some a) = none := by
       by_contra hne'
       obtain ⟨j, hj⟩ := Option.ne_none_iff_exists'.1 hne'
       exact hne (Finset.prod_eq_zero (Finset.mem_univ (some a)) (by simp [hj, splitVertex]))
-    set ρ := τ * swap (some a) none
-    have hρ : ∀ x, ∃ x', ρ (some x) = some x' := by
-      intro x
-      refine Option.ne_none_iff_exists'.1 fun h => ?_
-      have : ρ none = none := by simp [ρ, hfor]
-      exact Option.some_ne_none x (ρ.injective (h.trans this.symm))
-    let σ : Perm α := removeNone ρ
-    have hlift : lift a σ = τ := by
-      have hc : σ.optionCongr = ρ := by
-        refine Equiv.ext fun o => ?_
-        rcases o with _ | x
-        · simp [ρ, hfor]
-        · simpa [σ] using removeNone_some ρ (hρ x)
-      simp [lift, hc, ρ, mul_assoc]
-    refine ⟨σ, ?_, ?_, hlift⟩
+    have hins := insertAfter_removeNone τ a hfor
+    refine ⟨removeNone τ, ?_, ?_, hins⟩
     · have hτc : τ.IsCycleOn Set.univ := by simpa using hτ
-      rw [← hlift, isCycleOn_lift_iff] at hτc
+      rw [← hins, isCycleOn_insertAfter_iff] at hτc
       simpa using hτc
-    · rw [prod_splitVertex_lift M a σ |>.symm, hlift]
+    · rw [(prod_splitVertex_insertAfter M a _).symm, hins]
       exact hne
 
 end Matrix
