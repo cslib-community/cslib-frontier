@@ -65,6 +65,29 @@ theorem retainedMask_parent (t : Fin J) (k : ℕ) (st : List (ZMod P)) (σ : Env
   rw [CopyPadding.identifier_cons, parent_mul_add_symbol]
 
 open Classical in
+/-- The nonnegative sum on a fixed-symbol fibre is bounded by the sum on its parent mask. -/
+theorem sum_parent_le (i : Fin (HP.m + 1)) (t : Fin J) (k : ℕ) (st : List (ZMod P))
+    (σ : Environment P J) (f : ZMod P → ℝ) (hf : ∀ x, 0 ≤ f x) :
+    (∑ x ∈ {x | retainedMask t (side P k) ((HP.m + 1 : ℕ) : ZMod P) st σ x} with
+      symbol HP x = i, f (parent HP x)) ≤
+      ∑ y ∈ {y | retainedMask t (side P k) ((HP.m + 1 : ℕ) : ZMod P)
+        ((i.val : ZMod P) :: st) σ y}, f y := by
+  let S : Finset (ZMod P) := {x ∈ {x | retainedMask t (side P k) ((HP.m + 1 : ℕ) : ZMod P)
+      st σ x} | symbol HP x = i}
+  have hinj : Set.InjOn (parent HP) (S : Set (ZMod P)) := by
+    intro x hx y hy hxy
+    exact eq_of_parent_eq hxy ((mem_filter.mp (mem_coe.mp hx)).2.trans
+      (mem_filter.mp (mem_coe.mp hy)).2.symm)
+  rw [← sum_image (f := f) hinj]
+  refine sum_le_sum_of_subset_of_nonneg ?_ fun y _ _ => hf y
+  intro y hy
+  obtain ⟨x, hx, rfl⟩ := mem_image.mp hy
+  obtain ⟨hx, hsym⟩ := mem_filter.mp hx
+  have h := (retainedMask_parent (HP := HP) t k st σ x).mpr (mem_filter.mp hx).2
+  rw [hsym] at h
+  exact mem_filter.mpr ⟨mem_univ _, h⟩
+
+open Classical in
 variable (HP) in
 /-- The copy of the table `T` with the weight `w`, at the symbols `i` and `j`. -/
 @[expose] noncomputable def copyTable (i j : Fin (HP.m + 1)) (w : Environment P J → ZMod P → ℝ)
@@ -129,47 +152,25 @@ theorem rootDistPow_copyTable_le {i j : Fin (HP.m + 1)} {s t : Fin J} {ks kt K :
         |copyTable HP i j w T σ x y ^ (4⁻¹ : ℝ) - copyTable HP i j w' T' σ x y ^ (4⁻¹ : ℝ)| ^ 4 ≤
       ∑ x ∈ ({x | X' σ x} : Finset (ZMod P)), ∑ y ∈ ({y | Y' σ y} : Finset (ZMod P)),
         f σ x y := by
-    rw [← sum_product', ← sum_product']
-    have hstep : ∑ q ∈ ({x | X σ x} : Finset (ZMod P)) ×ˢ ({y | Y σ y} : Finset (ZMod P)),
-        |copyTable HP i j w T σ q.1 q.2 ^ (4⁻¹ : ℝ) -
-          copyTable HP i j w' T' σ q.1 q.2 ^ (4⁻¹ : ℝ)| ^ 4 =
-        ∑ q ∈ ({x | X σ x} : Finset (ZMod P)) ×ˢ ({y | Y σ y} : Finset (ZMod P)) with
-          symbol HP q.1 = i ∧ symbol HP q.2 = j, f σ (parent HP q.1) (parent HP q.2) := by
-      rw [sum_filter]
-      refine sum_congr rfl fun q _ => ?_
-      unfold copyTable
-      split_ifs with h
-      · rfl
-      · simp
+    have hstep : ∑ x ∈ ({x | X σ x} : Finset (ZMod P)),
+        ∑ y ∈ ({y | Y σ y} : Finset (ZMod P)),
+          |copyTable HP i j w T σ x y ^ (4⁻¹ : ℝ) -
+            copyTable HP i j w' T' σ x y ^ (4⁻¹ : ℝ)| ^ 4 =
+        ∑ x ∈ ({x | X σ x} : Finset (ZMod P)) with symbol HP x = i,
+          ∑ y ∈ ({y | Y σ y} : Finset (ZMod P)) with symbol HP y = j,
+            f σ (parent HP x) (parent HP y) := by
+      conv_rhs => rw [sum_filter]
+      refine sum_congr rfl fun x _ => ?_
+      by_cases hx : symbol HP x = i
+      · rw [ite_eq_left hx]
+        conv_rhs => rw [sum_filter]
+        refine sum_congr rfl fun y _ => ?_
+        by_cases hy : symbol HP y = j <;> simp [copyTable, f, hx, hy]
+      · rw [ite_eq_right hx]
+        exact sum_eq_zero fun y _ => by simp [copyTable, hx]
     rw [hstep]
-    let S : Finset (ZMod P × ZMod P) :=
-      {q ∈ ({x | X σ x} : Finset (ZMod P)) ×ˢ ({y | Y σ y} : Finset (ZMod P)) |
-        symbol HP q.1 = i ∧ symbol HP q.2 = j}
-    let e (q : ZMod P × ZMod P) : ZMod P × ZMod P := (parent HP q.1, parent HP q.2)
-    have hinj : Set.InjOn e S := by
-      intro q hq q' hq' h
-      have hq₂ := (mem_filter.1 (mem_coe.1 hq)).2
-      have hq₂' := (mem_filter.1 (mem_coe.1 hq')).2
-      have h₁ : parent HP q.1 = parent HP q'.1 := congrArg Prod.fst h
-      have h₂ : parent HP q.2 = parent HP q'.2 := congrArg Prod.snd h
-      exact Prod.ext (eq_of_parent_eq h₁ (hq₂.1.trans hq₂'.1.symm))
-        (eq_of_parent_eq h₂ (hq₂.2.trans hq₂'.2.symm))
-    have hsub : S.image e ⊆
-        ({x | X' σ x} : Finset (ZMod P)) ×ˢ ({y | Y' σ y} : Finset (ZMod P)) := by
-      intro q hq
-      obtain ⟨p, hp, rfl⟩ := mem_image.1 hq
-      obtain ⟨hp₁, hi, hj⟩ := mem_filter.1 hp
-      obtain ⟨hx, hy⟩ := mem_product.1 hp₁
-      refine mem_product.2 ⟨mem_filter.2 ⟨mem_univ _, ?_⟩, mem_filter.2 ⟨mem_univ _, ?_⟩⟩
-      · have := (retainedMask_parent (HP := HP) s ks ss σ p.1).2 (mem_filter.1 hx).2
-        rwa [hi] at this
-      · have := (retainedMask_parent (HP := HP) t kt st σ p.2).2 (mem_filter.1 hy).2
-        rwa [hj] at this
-    have himage : ∑ q ∈ S, f σ (e q).1 (e q).2 = ∑ q ∈ S.image e, f σ q.1 q.2 :=
-      (sum_image (f := fun q : ZMod P × ZMod P => f σ q.1 q.2) hinj).symm
-    calc _ = ∑ q ∈ S, f σ (e q).1 (e q).2 := rfl
-      _ = ∑ q ∈ S.image e, f σ q.1 q.2 := himage
-      _ ≤ _ := sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => hf0 _ _ _
+    refine (sum_le_sum fun x _ => sum_parent_le j t kt st σ _ (hf0 σ (parent HP x))).trans ?_
+    exact sum_parent_le i s ks ss σ _ fun x => sum_nonneg fun y _ => hf0 σ x y
   have hpoint (σ x y) : f σ x y ≤ 8 * (|T σ x y ^ (4⁻¹ : ℝ) - T' σ x y ^ (4⁻¹ : ℝ)| ^ 4 +
       if T' σ x y ≠ 0 then C * |w σ x ^ (4⁻¹ : ℝ) - w' σ x ^ (4⁻¹ : ℝ)| ^ 4 else 0) := by
     have hT0 := hT σ x y
