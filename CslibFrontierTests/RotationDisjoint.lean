@@ -7,6 +7,7 @@ Authors: OpenAI
 -- upstream: candidate
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.DisjointGenus
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeEndJoin
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexJoinGenus
 
 /-! Exact disjoint blocks include sparse names, loops, repeated declarations and empty blocks. -/
@@ -40,6 +41,22 @@ example : (r.disjointUnion r).NumericalGenusZero :=
 example : Graph.RotationCertificate.verifyGenusZero (G.disjointUnion G)
     ⟨[0, 1, 3, 2, 4, 5, 7, 6]⟩ = true := by decide
 
+-- The same loop end is carried to its own occurrence in each tagged copy.
+example :
+    (r.disjointUnion r).sourceTail (Graph.disjointDartEquiv G G (.inl (1, false))) =
+      [Graph.disjointDartEquiv G G (.inl (1, true))] ∧
+    (r.disjointUnion r).sourceTail (Graph.disjointDartEquiv G G (.inr (1, false))) =
+      [Graph.disjointDartEquiv G G (.inr (1, true))] := by
+  have indexInjective : Function.Injective (Graph.Dart.index (G := G)) :=
+    fun _ _ h => (Graph.Dart.indexEquiv G).injective (Fin.ext h)
+  have tail : r.sourceTail (1, false) = [(1, true)] := by
+    apply List.map_injective_iff.mpr indexInjective
+    rw [r.sourceTail_map_index (by decide), show Graph.RotationCertificate.ofRotation r = c by
+      decide +kernel]
+    decide
+  rw [r.sourceTail_disjointUnion_inl, r.sourceTail_disjointUnion_inr, tail]
+  exact ⟨rfl, rfl⟩
+
 private abbrev h : Graph.Dart (G.disjointUnion G) :=
   Graph.disjointDartEquiv G G (Sum.inl (0, false))
 private abbrev k : Graph.Dart (G.disjointUnion G) :=
@@ -63,6 +80,38 @@ example : Graph.RotationCertificate.ofRotation
 
 example : Graph.RotationCertificate.verifyGenusZero (mergeGraph h k)
     ⟨[4, 1, 3, 2, 0, 5, 7, 6]⟩ = true := by decide
+
+-- The two copies of the loop have the same old vertex label. Joining the bridge markers
+-- keeps those interior vertices distinct and preserves the successor on the right loop.
+example : ∃ (K : Graph) (t : Graph.RotationSystem K)
+    (lift : Graph.Dart K ↪ Σ _ : Bool, Graph.Dart G),
+    t.NumericalGenusZero ∧ (⟨true, (0, false)⟩ : Σ _ : Bool, Graph.Dart G) ∉ Set.range lift ∧
+      ∃ d e : Graph.Dart K, lift d = ⟨true, (1, false)⟩ ∧ lift e = ⟨false, (1, false)⟩ ∧
+        d.vertex ≠ e.vertex ∧ lift (t.rotate d) = ⟨true, (1, true)⟩ := by
+  let marker (_ : Bool) : Graph.Dart G := (0, false)
+  obtain ⟨glued⟩ := exists_numericalGenusZero_glueMarkerList (fun _ : Bool => G) (fun _ => r)
+    marker (fun _ => by decide) (fun _ => genus) (fun _ => by decide) false [true] (by decide)
+  obtain ⟨d, hd⟩ := (glued.mem_range_liftDart ⟨true, (1, false)⟩).mpr (by decide)
+  obtain ⟨e, he⟩ := (glued.mem_range_liftDart ⟨false, (1, false)⟩).mpr (by decide)
+  have hf : d.vertex ≠ glued.rootDart.vertex := fun h => by
+    have hsame := (glued.vertex_at_terminals d).1.mp h
+    rw [hd] at hsame
+    exact (by decide : (7 : ℕ) ≠ 1000) hsame
+  have hb : d.vertex ≠ glued.rootDart.reverse.vertex := fun h => by
+    have hsame := (glued.vertex_at_terminals d).2.mp h
+    rw [hd] at hsame
+    exact (by decide : (7 : ℕ) ≠ 100000) hsame
+  have hne : d.vertex ≠ e.vertex := fun h => by
+    have hsame := (glued.vertex_interior d e hf hb).mp h
+    rw [hd, he] at hsame
+    exact (by decide : true ≠ false) (congrArg Prod.fst hsame)
+  have hstep := glued.rotate_interior d hf hb
+  rw [hd] at hstep
+  have loop : r.rotate (1, false) = (1, true) := by decide +kernel
+  refine ⟨glued.graph, glued.rotation, glued.liftDart, glued.genusZero, ?_, d, e, hd, he, hne, ?_⟩
+  · intro hm
+    exact ((glued.mem_range_liftDart _).mp hm).2 (by decide) |>.1 rfl
+  · simpa only [loop] using hstep
 
 private def emptyRotation : Graph.RotationSystem (⟨[99, 99], []⟩ : Graph) where
   rotate := Equiv.refl _

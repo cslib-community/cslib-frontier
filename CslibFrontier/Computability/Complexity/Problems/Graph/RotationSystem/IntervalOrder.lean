@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.IntersectionParity
 import Mathlib.Data.Finset.Max
+import Mathlib.Data.List.FinRange
 import Mathlib.Dynamics.PeriodicPts.Lemmas
 import CslibFrontier.Tactic.LRATTauto
 
@@ -323,6 +324,59 @@ reusing contracted distances that have changed when the selected darts were remo
 theorem sourceTailEquiv_symm_val {G : Graph} (r : RotationSystem G) (o : Dart G)
     (i : Fin (Function.minimalPeriod r.rotate o - 1)) :
     ((r.sourceTailEquiv o).symm i).val = (r.rotate ^ (i.val + 1)) o := rfl
+
+/-- The clockwise dart list of the source cycle, starting just after the cut dart. -/
+@[expose] noncomputable def sourceTail {G : Graph} (r : RotationSystem G) (o : Dart G) :
+    List (Dart G) :=
+  List.ofFn fun i => ((r.sourceTailEquiv o).symm i).val
+
+/-- The source tail contains all other darts of the cut dart's vertex. -/
+theorem mem_sourceTail_iff {G : Graph} (r : RotationSystem G) (o d : Dart G) :
+    d ∈ r.sourceTail o ↔ d.vertex = o.vertex ∧ d ≠ o := by
+  let e := r.sourceTailEquiv o
+  rw [sourceTail, List.mem_ofFn]
+  constructor
+  · rintro ⟨i, rfl⟩
+    exact (e.symm i).property
+  · intro h
+    exact ⟨e ⟨d, h⟩, congrArg Subtype.val (e.symm_apply_apply _)⟩
+
+/-- Reading one rooted cycle by successor iteration gives the cut dart followed by the
+source tail. The readout can map into another graph's dart coordinates. -/
+theorem map_range_eq_cons_sourceTail {G : Graph} (r : RotationSystem G) (o : Dart G) {α : Type*}
+    (read : Dart G → α) :
+    ((List.range (Function.minimalPeriod r.rotate o)).map fun i => read (r.rotate^[i] o)) =
+      read o :: (r.sourceTail o).map read := by
+  let n := Function.minimalPeriod r.rotate o
+  have hpos : 0 < n := r.period_pos o
+  have hn : n = (n - 1).succ := by omega
+  calc
+    _ = (List.range (n - 1).succ).map (fun i => read (r.rotate^[i] o)) := by
+      exact congrArg (fun k => (List.range k).map fun i => read (r.rotate^[i] o)) hn
+    _ = _ := by
+      rw [List.range_succ_eq_map, List.map_cons, List.map_map]
+      simp only [Function.iterate_zero_apply, sourceTail, List.ofFn_eq_map, List.map_map,
+        sourceTailEquiv_symm_val, ← r.rotate.iterate_eq_pow]
+      rw [← List.map_coe_finRange_eq_range, List.map_map]
+      rfl
+
+/-- A dart embedding that commutes with the clockwise successors carries the full
+ordered tail of each source cycle. -/
+theorem sourceTail_eq_map_of_semiconj {H : Graph} (s : RotationSystem H)
+    (e : Dart G ↪ Dart H) (h : Function.Semiconj e r.rotate s.rotate) (o : Dart G) :
+    s.sourceTail (e o) = (r.sourceTail o).map e := by
+  have hperiod : Function.minimalPeriod s.rotate (e o) = Function.minimalPeriod r.rotate o :=
+    Function.minimalPeriod_eq_minimalPeriod_iff.mpr fun k => by
+      change s.rotate^[k] (e o) = e o ↔ r.rotate^[k] o = o
+      rw [← h.iterate_right k o, e.injective.eq_iff]
+  have hword : ((List.range (Function.minimalPeriod s.rotate (e o))).map
+      fun k => id (s.rotate^[k] (e o))) =
+      (List.range (Function.minimalPeriod r.rotate o)).map fun k => e (r.rotate^[k] o) := by
+    rw [hperiod]
+    exact List.map_congr_left fun k _ => (h.iterate_right k o).symm
+  rw [s.map_range_eq_cons_sourceTail (e o) id, r.map_range_eq_cons_sourceTail o e,
+    List.map_id] at hword
+  exact (List.cons.inj hword).2
 
 /-- A strict interval based at its rank origin compares the two terminal ranks. -/
 theorem mem_rotationInterval_iff_lt_distance (a b c : Dart G)
