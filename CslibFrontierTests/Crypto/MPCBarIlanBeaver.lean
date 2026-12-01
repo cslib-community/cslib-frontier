@@ -114,7 +114,7 @@ private def coalition7 : Finset (Fin 3) := {0, 1}
 
 example {res}
     (hres : res ∈ ((invProtocol (ZMod 7) 3).evalWith (invWorld (ZMod 7) 3) x7).support) :
-    (∑ i : Fin 3, res.2 i) = 3 := by
+    (∑ i : Fin 3, res.snd i) = 3 := by
   have hx5 : (∑ i : Fin 3, x7 i) = 5 := by
     simp only [x7, Fin.sum_univ_three]; decide
   have h := sum_output_invProtocol x7 (by rw [hx5]; decide) hres

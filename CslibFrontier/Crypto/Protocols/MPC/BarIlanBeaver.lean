@@ -512,7 +512,7 @@ theorem sum_output_invProtocol {F : Type} [Field F] [Fintype F] [DecidableEq F]
     {res : ((i : Fin m) → PartyView (fun _ => F) (fun _ => Unit) (invSchedule F m) i) ×
       ((i : Fin m) → F)}
     (hres : res ∈ ((invProtocol F m).evalWith (invWorld F m) x).support) :
-    (∑ i : Fin m, res.2 i) = (∑ i : Fin m, x i)⁻¹ := by
+    (∑ i : Fin m, res.snd i) = (∑ i : Fin m, x i)⁻¹ := by
   rw [evalWith_invProtocol, PMF.mem_support_bind_iff] at hres
   obtain ⟨rShares, hrShares, hres⟩ := hres
   rw [PMF.mem_support_map_iff] at hres
@@ -523,7 +523,7 @@ theorem sum_output_invProtocol {F : Type} [Field F] [Fintype F] [DecidableEq F]
     ProbComp.sum_sampleAdditiveShares (r : F) hrShares
   have hsumW : ∑ j : Fin m, wShares j = (∑ i : Fin m, x i) * (r : F) := by
     have hs := ProbComp.sum_sampleAdditiveShares
-      ((∑ i : Fin m, (x i, rShares i).1) * ∑ i : Fin m, (x i, rShares i).2) hwShares
+      ((∑ i : Fin m, (x i, rShares i).fst) * ∑ i : Fin m, (x i, rShares i).snd) hwShares
     simpa [hsumR] using hs
   change ∑ i : Fin m, invLocalShare (∑ j : Fin m, wShares j) (rShares i) = _
   rw [hsumW]
@@ -548,9 +548,9 @@ noncomputable def invSim (F : Type) [Field F] [Fintype F] [DecidableEq F] (m : �
       let j₀ : Fin m := hIc.choose
       let wE ← ProbComp.uniform ((k : (Finset.univ.erase j₀ : Finset (Fin m))) → F)
       let w : Fin m → F := ProbComp.completeSharesErase j₀ (u : F) wE
-      return fun i => invViewOf i.1 (xI i) ((u : F) * outI i) (w i.1) w
+      return fun i => invViewOf i.val (xI i) ((u : F) * outI i) (w i.val) w
     else
-      return fun i => invViewOf i.1 (xI i) ((u : F) * outI i) 0 (fun _ => 0)
+      return fun i => invViewOf i.val (xI i) ((u : F) * outI i) 0 (fun _ => 0)
 
 /-- **Perfect Semi-Honest Privacy for `invProtocol`:** for every proper coalition
 `I ≠ Finset.univ` and every nonzero-sum input tuple `x : Fin m → F` (`∑ i, x i ≠ 0`), the
@@ -602,7 +602,7 @@ theorem idealJoint_eq_realJoint_invProtocol {F : Type} [Field F] [Fintype F] [De
           let rShares := ProbComp.completeSharesErase jSim (r : F) rE
           let u : Fˣ := X * r
           let wShares := ProbComp.completeSharesErase jSim (u : F) wE
-          (fun i : I => invViewOf i.1 (x i.1) (rShares i.1) (wShares i.1) wShares,
+          (fun i : I => invViewOf i.val (x i.val) (rShares i.val) (wShares i.val) wShares,
            fun i : Fin m => invLocalShare (u : F) (rShares i)) := by
     simp only [Protocol.realJoint, evalWith_invProtocol, sampleUnitMask, sharedMulFunctionality,
       ProbComp.eval_uniform, pmf_norm]
@@ -612,15 +612,15 @@ theorem idealJoint_eq_realJoint_invProtocol {F : Type} [Field F] [Fintype F] [De
               ((∑ i : Fin m, x i) *
                 ∑ i : Fin m, ProbComp.completeSharesErase jSim (r : F) rE i))).map
             (fun wShares =>
-              (fun i : I => invViewOf i.1 (x i.1)
-                  (ProbComp.completeSharesErase jSim (r : F) rE i.1) (wShares i.1) wShares,
+              (fun i : I => invViewOf i.val (x i.val)
+                  (ProbComp.completeSharesErase jSim (r : F) rE i.val) (wShares i.val) wShares,
                fun i : Fin m => invLocalShare (∑ j : Fin m, wShares j)
                  (ProbComp.completeSharesErase jSim (r : F) rE i))) =
           (PMF.uniformOfFintype (E → F)).map fun wE =>
             let rShares := ProbComp.completeSharesErase jSim (r : F) rE
             let u : Fˣ := X * r
             let wShares := ProbComp.completeSharesErase jSim (u : F) wE
-            (fun i : I => invViewOf i.1 (x i.1) (rShares i.1) (wShares i.1) wShares,
+            (fun i : I => invViewOf i.val (x i.val) (rShares i.val) (wShares i.val) wShares,
              fun i : Fin m => invLocalShare (u : F) (rShares i)) := by
       intro r rE
       rw [ProbComp.sum_completeSharesErase,
@@ -638,7 +638,7 @@ theorem idealJoint_eq_realJoint_invProtocol {F : Type} [Field F] [Fintype F] [De
         ∀ r : Fˣ,
           (ProbComp.eval (ProbComp.sampleAdditiveShares m (r : F))).bind (fun rShares =>
             PMF.map (fun wShares =>
-                (fun i : I => invViewOf i.1 (x i.1) (rShares i.1) (wShares i.1) wShares,
+                (fun i : I => invViewOf i.val (x i.val) (rShares i.val) (wShares i.val) wShares,
                  fun i : Fin m => invLocalShare (∑ j : Fin m, wShares j) (rShares i)))
               (ProbComp.eval (ProbComp.sampleAdditiveShares m
                 ((∑ i : Fin m, x i) * ∑ i : Fin m, rShares i)))) =
@@ -647,7 +647,7 @@ theorem idealJoint_eq_realJoint_invProtocol {F : Type} [Field F] [Fintype F] [De
               let rShares := ProbComp.completeSharesErase jSim (r : F) rE
               let u : Fˣ := X * r
               let wShares := ProbComp.completeSharesErase jSim (u : F) wE
-              (fun i : I => invViewOf i.1 (x i.1) (rShares i.1) (wShares i.1) wShares,
+              (fun i : I => invViewOf i.val (x i.val) (rShares i.val) (wShares i.val) wShares,
                fun i : Fin m => invLocalShare (u : F) (rShares i)) := by
       intro r
       rw [ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase jSim (r : F), PMF.bind_map]
@@ -660,13 +660,13 @@ theorem idealJoint_eq_realJoint_invProtocol {F : Type} [Field F] [Fintype F] [De
             let rShares := ProbComp.completeSharesErase jSim (r : F) rE
             let u : Fˣ := X * r
             let wShares := ProbComp.completeSharesErase jSim (u : F) wE
-            (fun i : I => invViewOf i.1 (x i.1) (rShares i.1) (wShares i.1) wShares,
+            (fun i : I => invViewOf i.val (x i.val) (rShares i.val) (wShares i.val) wShares,
              fun i : Fin m => invLocalShare (u : F) (rShares i))) =
         (PMF.uniformOfFintype ((E → F) × (E → F))).map fun ⟨rE, wE⟩ =>
           let rShares := ProbComp.completeSharesErase jSim (r : F) rE
           let u : Fˣ := X * r
           let wShares := ProbComp.completeSharesErase jSim (u : F) wE
-          (fun i : I => invViewOf i.1 (x i.1) (rShares i.1) (wShares i.1) wShares,
+          (fun i : I => invViewOf i.val (x i.val) (rShares i.val) (wShares i.val) wShares,
            fun i : Fin m => invLocalShare (u : F) (rShares i)) := by
       intro r
       exact PMF.uniformOfFintype_bind_map _
@@ -676,7 +676,7 @@ theorem idealJoint_eq_realJoint_invProtocol {F : Type} [Field F] [Fintype F] [De
       let u ← ProbComp.uniform Fˣ
       let wE ← ProbComp.uniform ((k : E) → F)
       let w : Fin m → F := ProbComp.completeSharesErase jSim (u : F) wE
-      return fun i => invViewOf i.1 (xI i) ((u : F) * outI i) (w i.1) w := by
+      return fun i => invViewOf i.val (xI i) ((u : F) * outI i) (w i.val) w := by
     funext xI outI
     simp only [invSim]
     split_ifs
@@ -686,7 +686,7 @@ theorem idealJoint_eq_realJoint_invProtocol {F : Type} [Field F] [Fintype F] [De
         (PMF.uniformOfFintype ((E → F) × Fˣ × (E → F))).map fun ⟨zE, u, wE⟩ =>
           let z := ProbComp.completeSharesErase jSim (∑ i : Fin m, x i)⁻¹ zE
           let w := ProbComp.completeSharesErase jSim (u : F) wE
-          (fun i : I => invViewOf i.1 (x i.1) ((u : F) * z i.1) (w i.1) w, z) := by
+          (fun i : I => invViewOf i.val (x i.val) ((u : F) * z i.val) (w i.val) w, z) := by
     rw [idealJoint, invFunctionality, hsim]
     simp only [Finset.restrict, pmf_norm, ProbComp.eval_uniform,
       ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase jSim (∑ i : Fin m, x i)⁻¹]
@@ -695,19 +695,19 @@ theorem idealJoint_eq_realJoint_invProtocol {F : Type} [Field F] [Fintype F] [De
         (PMF.uniformOfFintype (E → F)).map fun wE =>
           let z := ProbComp.completeSharesErase jSim (∑ i : Fin m, x i)⁻¹ zE
           let w := ProbComp.completeSharesErase jSim (u : F) wE
-          (fun i : I => invViewOf i.1 (x i.1) ((u : F) * z i.1) (w i.1) w, z)) = _
+          (fun i : I => invViewOf i.val (x i.val) ((u : F) * z i.val) (w i.val) w, z)) = _
     have hinner : ∀ zE : E → F,
         ((PMF.uniformOfFintype Fˣ).bind fun u =>
           (PMF.uniformOfFintype (E → F)).map fun wE =>
             let z := ProbComp.completeSharesErase jSim (∑ i : Fin m, x i)⁻¹ zE
             let w := ProbComp.completeSharesErase jSim (u : F) wE
-            (fun i : I => invViewOf i.1 (x i.1) ((u : F) * z i.1) (w i.1) w, z)) =
+            (fun i : I => invViewOf i.val (x i.val) ((u : F) * z i.val) (w i.val) w, z)) =
           (PMF.uniformOfFintype (Fˣ × (E → F))).map fun uw =>
-            let u := uw.1
-            let wE := uw.2
+            let u := uw.fst
+            let wE := uw.snd
             let z := ProbComp.completeSharesErase jSim (∑ i : Fin m, x i)⁻¹ zE
             let w := ProbComp.completeSharesErase jSim (u : F) wE
-            (fun i : I => invViewOf i.1 (x i.1) ((u : F) * z i.1) (w i.1) w, z) := by
+            (fun i : I => invViewOf i.val (x i.val) ((u : F) * z i.val) (w i.val) w, z) := by
       intro zE
       exact PMF.uniformOfFintype_bind_map _
     simp_rw [hinner]
@@ -738,14 +738,14 @@ theorem idealJoint_eq_realJoint_invProtocol {F : Type} [Field F] [Fintype F] [De
   rw [hz]
   refine Prod.ext (funext fun i => ?_) rfl
   dsimp only
-  refine congrArg (fun a => invViewOf i.1 (x i.1) a _ _) ?_
+  refine congrArg (fun a => invViewOf i.val (x i.val) a _ _) ?_
   dsimp only [invLocalShare]
   have hu : ((X * r : Fˣ) : F) * ((X * r : Fˣ) : F)⁻¹ = 1 :=
     mul_inv_cancel₀ (X * r).ne_zero
   calc ((X * r : Fˣ) : F) * (((X * r : Fˣ) : F)⁻¹ *
-        ProbComp.completeSharesErase jSim (r : F) rE i.1)
+        ProbComp.completeSharesErase jSim (r : F) rE i.val)
       = (((X * r : Fˣ) : F) * ((X * r : Fˣ) : F)⁻¹) *
-          ProbComp.completeSharesErase jSim (r : F) rE i.1 := by ring
-    _ = ProbComp.completeSharesErase jSim (r : F) rE i.1 := by rw [hu, one_mul]
+          ProbComp.completeSharesErase jSim (r : F) rE i.val := by ring
+    _ = ProbComp.completeSharesErase jSim (r : F) rE i.val := by rw [hu, one_mul]
 
 end Cslib.Crypto.Protocols.MPC.BarIlanBeaver
