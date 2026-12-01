@@ -113,7 +113,10 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
       (((rt, (wpOffTrieChild0 cp, wpOffTrieChild1 cp)), zero_v), hlTcEntries rt)
     writeHealHdrsAndTrieMetaProg ((rt, (wpOffTrieMeta0 cp, wpOffTrieMeta1 cp)), freeTop)
 
-private theorem csrToFast_phases_A_to_E1 {c U V w n_max base : ℕ}
+/-- Phases A–E1 of `csrToFastGenProg`, i.e. `csrToFastPart1Prog` (backyard prefix sums, back
+pointers, the in-place permutation, pool owner and free stack, local-state bits, zeroed slices),
+stated against the fields of `fs = csrToFast c U n_max θ csr salts`. -/
+private theorem csrToFastPart1_spec {c U V w n_max base : ℕ}
     {θ : SeedWhp c U n_max} {csr : CsrState} {dict : Dictionary.State U} {salts : ℕ → ℕ}
     {s : Memory.State}
     (henv : WhpLargeEnv c U V w n_max w base)
@@ -125,286 +128,200 @@ private theorem csrToFast_phases_A_to_E1 {c U V w n_max base : ℕ}
     (hsalts_mem : ∀ b < numBucketsWhp n_max,
       readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w s.mem (16 * b + 1) =
         salts b) :
-    let cp := mkWhpCoreParams c U V w n_max
-    let rt := mkHealRt c U V w n_max base
-    let prt := mkPermRt c U V w n_max base
-    let M := numBucketsWhp n_max
-    let cf := capFrontWhp n_max
-    let cb := capBackWhp n_max
-    let gBits := globalPtrBits n_max
-    let bp := buildBackPrefix M cf csr.fbStart
-    let totalBack := bp M
-    let freeTop := poolSizeWhp n_max - totalBack
-    let bktCnt : ℕ → ℕ := fun b => if b < M then csr.fbStart (b + 1) - csr.fbStart b else 0
-    let backPtr : ℕ → ℕ → ℕ := fun b k =>
-      if b < M ∧ k < bktCnt b - cf then bp b + k else 0
-    let act₀ : ℕ → Bool := fun i => decide (i < csr.fbStart M)
-    let dest : ℕ → ℕ := fun i =>
-      let b := csrBucketOfIdx csr.fbStart i M
-      let loc := i - csr.fbStart b
-      if loc < cf then b * cf + loc else M * cf + backPtr b (loc - cf)
-    let pv := permuteByTarget n_max dest act₀ csr.qArr csr.vArr
-    let findOwner : ℕ → ℕ := fun poolIdx =>
-      let b := csrBucketOfIdx bp poolIdx M
-      let k := poolIdx - bp b
-      if poolIdx < totalBack then b * cb + k else 0
-    let s_w0 := (Memory.spec 0).clientState s
-      (writePackedGenProg ((((base, offBktMeta c U V w n_max), (gBits, w)), 0), 0))
-    let s_bp := (Memory.spec 0).clientState s_w0 (bpPrefixLoopProg ((rt, (0, 0)), M))
-    let s_fbp := (Memory.spec 0).clientState s_bp (fillBackPtrOuterLoopProg ((rt, 0), M))
-    let s_pt := (Memory.spec 0).clientState s_fbp (permuteByTargetProg (prt, 2))
-    let s_po := (Memory.spec 0).clientState s_pt
-      (fillPoolOwnerLoopProg (((rt, totalBack), 0), poolSizeWhp n_max))
-    let s_fs := (Memory.spec 0).clientState s_po
-      (fillFreeStackLoopProg (((rt, (totalBack, freeTop)), 0), poolSizeWhp n_max))
-    let s_ls := (Memory.spec 0).clientState s_fs (fillLocStateOuterLoopProg ((rt, 0), M))
-    let s_ras := (Memory.spec 0).clientState s_ls (resetAllSlicesLoopProg (((cp, base), 0), 3 * M))
-    totalBack ≤ poolSizeWhp n_max ∧
-    readPacked (base + offBktMeta c U V w n_max) gBits w s_bp.mem (2 * M) = totalBack ∧
-    s_ras.frontier = s.frontier ∧
-    SeedWhpMemRep base c U w n_max θ s_ras.mem ∧
-    (∀ x ≤ M, readPacked (base + offFbStart c U V w n_max) gBits w s_ras.mem x = csr.fbStart x) ∧
-    (∀ i < n_max,
-      readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w s_ras.mem i = pv.1 i ∧
-      readPacked (base + offValWhp c U w n_max) (valBits V) w s_ras.mem i = pv.2 i) ∧
-    (∀ b < M, ∀ loc < totalLocalCoordsWhp n_max,
-      readPacked (base + offLocState c U V w n_max) 2 w s_ras.mem
-        (b * totalLocalCoordsWhp n_max + loc) = if loc < bktCnt b then 1 else 0) ∧
-    (∀ b < M, ∀ k < cb,
-      readPacked (base + offBackPtr c U V w n_max) gBits w s_ras.mem (b * cb + k) = backPtr b k) ∧
-    (∀ j < poolSizeWhp n_max,
-      readPacked (base + offPoolFreeStack c U V w n_max) gBits w s_ras.mem j =
-        (if j < freeTop then totalBack + j else 0) ∧
-      readPacked (base + offPoolOwner c U V w n_max) gBits w s_ras.mem j = findOwner j) ∧
-    (∀ sIdx < 3 * M, BTreeSliceMemRep base c U V w n_max sIdx zeroBTreeSlice s_ras.mem) ∧
-    (∀ b < M,
-      readPacked (base + offBktMeta c U V w n_max) gBits w s_ras.mem (16 * b + 1) = salts b) ∧
-    (∀ a, (a < base + offQuotWhp c w n_max ∨ base + offBtMeta c U V w n_max ≤ a) →
-      s_ras.mem a = s.mem a) ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s
-      (writePackedGenProg ((((base, offBktMeta c U V w n_max), (gBits, w)), 0), 0)) ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s_w0
-      (bpPrefixLoopProg ((rt, (0, 0)), M)) ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s_bp
-      (fillBackPtrOuterLoopProg ((rt, 0), M)) ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s_fbp
-      (permuteByTargetProg (prt, 2)) ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s_pt
-      (fillPoolOwnerLoopProg (((rt, totalBack), 0), poolSizeWhp n_max)) ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s_po
-      (fillFreeStackLoopProg (((rt, (totalBack, freeTop)), 0), poolSizeWhp n_max)) ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s_fs
-      (fillLocStateOuterLoopProg ((rt, 0), M)) ∧
-    ValidProg w (base + largeSpaceWhp c U V w n_max) s_ls
-      (resetAllSlicesLoopProg (((cp, base), 0), 3 * M)) := by
-  intro cp rt prt M cf cb gBits bp totalBack freeTop bktCnt backPtr act₀ dest pv findOwner
-    s_w0 s_bp s_fbp s_pt s_po s_fs s_ls s_ras
+    let fs := csrToFast c U n_max θ csr salts
+    ∃ s₁ : Memory.State,
+      StepSpec w (base + largeSpaceWhp c U V w n_max) s
+        (csrToFastPart1Prog (mkWhpCoreParams c U V w n_max, base)) s₁ fs.poolFreeTop ∧
+      s₁.frontier = s.frontier ∧
+      SeedWhpMemRep base c U w n_max θ s₁.mem ∧
+      (∀ x ≤ numBucketsWhp n_max, readPacked (base + offFbStart c U V w n_max)
+        (globalPtrBits n_max) w s₁.mem x = csr.fbStart x) ∧
+      (∀ i < n_max,
+        readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w s₁.mem i = fs.quotArr i ∧
+        readPacked (base + offValWhp c U w n_max) (valBits V) w s₁.mem i = fs.valArr i) ∧
+      (∀ b < numBucketsWhp n_max, ∀ loc < totalLocalCoordsWhp n_max,
+        readPacked (base + offLocState c U V w n_max) 2 w s₁.mem
+          (b * totalLocalCoordsWhp n_max + loc) = fs.locState b loc) ∧
+      (∀ b < numBucketsWhp n_max, ∀ k < capBackWhp n_max,
+        readPacked (base + offBackPtr c U V w n_max) (globalPtrBits n_max) w s₁.mem
+          (b * capBackWhp n_max + k) = fs.backPtr b k) ∧
+      (∀ j < poolSizeWhp n_max,
+        readPacked (base + offPoolFreeStack c U V w n_max) (globalPtrBits n_max) w s₁.mem j =
+          fs.poolFreeStack j ∧
+        readPacked (base + offPoolOwner c U V w n_max) (globalPtrBits n_max) w s₁.mem j =
+          fs.poolOwner j) ∧
+      (∀ sIdx < 3 * numBucketsWhp n_max,
+        BTreeSliceMemRep base c U V w n_max sIdx zeroBTreeSlice s₁.mem) ∧
+      (∀ b < numBucketsWhp n_max, readPacked (base + offBktMeta c U V w n_max)
+        (globalPtrBits n_max) w s₁.mem (16 * b + 1) = salts b) ∧
+      (∀ a, (a < base + offQuotWhp c w n_max ∨ base + offBtMeta c U V w n_max ≤ a) →
+        s₁.mem a = s.mem a) := by
+  intro fs
   have hw := henv.2.1
   have hth := henv.2.2.2.1
+  -- the layout chain from `offQuotWhp` to `offBtMeta` for `omega`, and where `offFbStart` ends
+  obtain ⟨-, -, -, -, -, -, _, _, _, _, _, _, _, _, _, _, -, -, -, -, -, -, -, -, -⟩ :=
+    largeOffsetChain c U V w n_max
+  have := (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.1
   obtain ⟨_, h16M, _, hps_le, _, _, _, hgk⟩ := hl_bounds henv
   obtain ⟨hbnd_good, htb_le⟩ := csrToFast_bounds_of_good hth hcsr hgood
-  have hseg := WhpLargeEnv.seg_end_le c U V w n_max
-  have hbm_b : base + offBktMeta c U V w n_max + packedWords (16 * M) gBits w ≤
-      base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.1 _
-  have hl_v : offValWhp c U w n_max =
-      offQuotWhp c w n_max + packedWords n_max (quotBitsWhp U n_max) w := rfl
-  have hl_pa : offPermAct c U V w n_max = offValWhp c U w n_max + packedWords n_max (valBits V) w :=
-    rfl
-  have hl_ls : offLocState c U V w n_max =
-      offPermAct c U V w n_max + packedWords n_max (12 * logLogFactor n_max + 4) w := rfl
-  have hl_bm : offBktMeta c U V w n_max =
-      offLocState c U V w n_max + packedWords (M * totalLocalCoordsWhp n_max) 2 w := rfl
-  have hl_fb : offFbStart c U V w n_max =
-      offBktMeta c U V w n_max + packedWords (16 * M) gBits w := rfl
-  have hl_bp : offBackPtr c U V w n_max =
-      offFbStart c U V w n_max + packedWords (M + 1) gBits w := rfl
-  have hl_ba : offBackAux c U V w n_max =
-      offBackPtr c U V w n_max + packedWords (M * cb) gBits w := rfl
-  have hl_ps : offPoolFreeStack c U V w n_max =
-      offBackAux c U V w n_max + packedWords (M * cb) (12 * logLogFactor n_max + 4) w := rfl
-  have hl_po : offPoolOwner c U V w n_max =
-      offPoolFreeStack c U V w n_max + packedWords (poolSizeWhp n_max) gBits w := rfl
-  have hl_btm : offBtMeta c U V w n_max =
-      offPoolOwner c U V w n_max + packedWords (poolSizeWhp n_max) gBits w := rfl
-  have hM_pos : 0 < M := Nat.two_pow_pos _
-  have h0_bm : 0 < 16 * M := by omega
-  have hvp_w0 : ValidProg w (base + largeSpaceWhp c U V w n_max) s
-      (writePackedGenProg ((((base, offBktMeta c U V w n_max), (gBits, w)), 0), 0)) :=
-    validProg_writePacked hw hgk h0_bm hbm_b
+  have hM_pos : 0 < numBucketsWhp n_max := Nat.two_pow_pos _
+  set rt := mkHealRt c U V w n_max base
+  set bp := buildBackPrefix (numBucketsWhp n_max) (capFrontWhp n_max) csr.fbStart
+  set s_w0 := (Memory.spec 0).clientState s (writePackedGenProg
+    ((((base, offBktMeta c U V w n_max), (globalPtrBits n_max, w)), 0), 0))
+  have hvp_w0 : ValidProg w (base + largeSpaceWhp c U V w n_max) s (writePackedGenProg
+      ((((base, offBktMeta c U V w n_max), (globalPtrBits n_max, w)), 0), 0)) :=
+    validProg_writePacked hw hgk (show 0 < 16 * numBucketsWhp n_max by omega) (by omega)
   have hw0_out : ∀ a, (a < base + offBktMeta c U V w n_max ∨ base + offFbStart c U V w n_max ≤ a) →
       s_w0.mem a = s.mem a := fun a ha =>
-    writePacked_outside hw _ h0_bm _ (by dsimp only [M, gBits] at hl_fb ⊢; omega)
-  have hw0_odd : ∀ idx < 16 * M, idx % 2 = 1 →
-      readPacked (base + offBktMeta c U V w n_max) gBits w s_w0.mem idx =
-        readPacked (base + offBktMeta c U V w n_max) gBits w s.mem idx :=
-    fun idx _ hmod => readPacked_writePacked_of_ne hw _ (by omega) 0
-  have hw0_ev0 : ∀ x ≤ 0,
-      readPacked (base + offBktMeta c U V w n_max) gBits w s_w0.mem (2 * x) = bp x := by
-    intro x hx; have hx0 : x = 0 := by omega
-    subst hx0; exact readPacked_writePacked_self _ _ _ _ _ (Nat.two_pow_pos _)
-  -- Phase A
+    writePacked_outside hw _ (show 0 < 16 * numBucketsWhp n_max by omega) _ (by omega)
+  -- Phase A: `bp` into the even entries of `offBktMeta`
   obtain ⟨hfr_bp, hvp_bp, hbp_ev, hbp_odd, hout_bp⟩ :=
-    bpPrefixLoop_spec (s₀ := s) henv hcsr.2.1 (htb_le.trans hps_le) hrep.2.1 M 0 s_w0
-      (by omega) hw0_ev0 hw0_odd hw0_out
+    bpPrefixLoop_spec (s₀ := s) henv hcsr.2.1 (htb_le.trans hps_le) hrep.2.1 (numBucketsWhp n_max)
+      0 s_w0 (by omega)
+      (fun x hx => by
+        obtain rfl : x = 0 := by omega
+        exact readPacked_writePacked_self _ _ _ _ _ (Nat.two_pow_pos _))
+      (fun idx _ hmod => readPacked_writePacked_of_ne hw _ (by omega) 0) hw0_out
   rw [Nat.zero_add] at hbp_ev
-  have hfb_bp : ∀ x ≤ M, readPacked (base + offFbStart c U V w n_max) gBits w s_bp.mem x =
-      csr.fbStart x := fun x hx =>
-    (readPacked_congr hw (hidx := show x < M + 1 by omega)
-      (fun a ⟨ha1, _⟩ => hout_bp a (Or.inr ha1))).trans (hrep.2.1 x hx)
-  -- Phase B
+  set s_bp := (Memory.spec 0).clientState s_w0
+    (bpPrefixLoopProg ((rt, (0, 0)), numBucketsWhp n_max))
+  have hfb_bp : ∀ x ≤ numBucketsWhp n_max,
+      readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w s_bp.mem x =
+        csr.fbStart x := fun x hx =>
+    (readPacked_congr hw (hidx := show x < numBucketsWhp n_max + 1 by omega)
+      fun a ⟨ha1, _⟩ => hout_bp a (Or.inr ha1)).trans (hrep.2.1 x hx)
+  -- Phase B: back pointers
   obtain ⟨hfr_fbp, hvp_fbp, hfbp_k, hout_fbp⟩ :=
     fillBackPtrOuterLoop_spec (s₀ := s_bp) henv hcsr.2.1 (htb_le.trans hps_le) hfb_bp hbp_ev
-      M 0 s_bp (by omega) (fun _ h _ _ => absurd h (Nat.not_lt_zero _)) (fun _ _ => rfl)
+      (numBucketsWhp n_max) 0 s_bp (by omega) (fun _ h _ _ => absurd h (Nat.not_lt_zero _))
+      (fun _ _ => rfl)
   rw [Nat.zero_add] at hfbp_k
-  have hfb_fbp : ∀ x ≤ M, readPacked (base + offFbStart c U V w n_max) gBits w s_fbp.mem x =
-      csr.fbStart x := fun x hx =>
-    (readPacked_congr hw (hidx := show x < M + 1 by omega) (fun a ⟨_, ha2⟩ =>
-      hout_fbp a (Or.inl (by dsimp only [M, gBits] at hl_bp ha2; omega)))).trans (hfb_bp x hx)
-  -- Phase C
-  have hv_pow : ∀ p, csr.vArr p < 2 ^ valBits V := by
-    intro p
-    have hv_max := (hqv p).2
-    by_cases hV0 : V = 0
-    · subst hV0; simpa [valBits] using hv_max
-    · exact (lt_of_lt_of_le hv_max (max_le le_rfl (Nat.pos_of_ne_zero hV0))).trans_le
-        (Nat.le_pow_clog Nat.one_lt_two V)
-  have hq_fbp : ∀ i < n_max,
-      readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w s_fbp.mem i = csr.qArr i ∧
-      csr.qArr i < 2 ^ quotBitsWhp U n_max := fun i hi =>
-    ⟨(readPacked_congr hw (hidx := hi) (fun a ⟨_, ha2⟩ =>
-        (hout_fbp a (Or.inl (by omega))).trans (hout_bp a (Or.inl (by omega))))).trans
-      (hrep.2.2 i hi).1, (hqv i).1⟩
-  have hv_fbp : ∀ i < n_max,
-      readPacked (base + offValWhp c U w n_max) (valBits V) w s_fbp.mem i = csr.vArr i ∧
-      csr.vArr i < 2 ^ valBits V := fun i hi =>
-    ⟨(readPacked_congr hw (hidx := hi) (fun a ⟨_, ha2⟩ =>
-        (hout_fbp a (Or.inl (by omega))).trans (hout_bp a (Or.inl (by omega))))).trans
-      (hrep.2.2 i hi).2, hv_pow i⟩
-  have heval := csrPermute_eval_spec (s₀ := s_fbp) henv hcsr.1 hcsr.2.1
-    (fun b hb => (hbnd_good b hb).1) htb_le hfb_fbp hfbp_k
+  set s_fbp := (Memory.spec 0).clientState s_bp
+    (fillBackPtrOuterLoopProg ((rt, 0), numBucketsWhp n_max))
+  have hfb_fbp : ∀ x ≤ numBucketsWhp n_max,
+      readPacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w s_fbp.mem x =
+        csr.fbStart x := fun x hx =>
+    (readPacked_congr hw (hidx := show x < numBucketsWhp n_max + 1 by omega)
+      fun a ⟨_, ha2⟩ => hout_fbp a (by omega)).trans (hfb_bp x hx)
+  -- Phase C: in-place permutation of the quotient and value arrays
+  have hv_pow : ∀ p, csr.vArr p < 2 ^ valBits V := fun p =>
+    (hqv p).2.trans_le (max_le (Nat.le_pow_clog Nat.one_lt_two V) Nat.one_le_two_pow)
+  have hfbp_s : ∀ a, (a < base + offBktMeta c U V w n_max ∨ base + offBackAux c U V w n_max ≤ a) →
+      s_fbp.mem a = s.mem a := fun a ha =>
+    (hout_fbp a (by omega)).trans (hout_bp a (by omega))
   obtain ⟨hpt_qv, hout_pt, hfr_pt, hvp_pt⟩ :=
-    permuteByTargetProg_spec (mode := 2) henv hq_fbp hv_fbp heval
-  -- Phase D1
-  have hbp_ev_pt : ∀ x ≤ M,
-      readPacked (base + offBktMeta c U V w n_max) gBits w s_pt.mem (2 * x) = bp x := fun x hx =>
-    (readPacked_congr hw (hidx := show 2 * x < 16 * M by omega) (fun a ⟨ha1, ha2⟩ =>
-      (hout_pt a (Or.inr (by omega))).trans
-        (hout_fbp a (Or.inl (by dsimp only [M, gBits] at hl_fb ha2; omega))))).trans (hbp_ev x hx)
+    permuteByTargetProg_spec (mode := 2) (s := s_fbp) henv
+      (fun i hi => ⟨(readPacked_congr hw (hidx := hi) fun a ⟨_, ha2⟩ => hfbp_s a (by omega)).trans
+        (hrep.2.2 i hi).1, (hqv i).1⟩)
+      (fun i hi => ⟨(readPacked_congr hw (hidx := hi) fun a ⟨_, ha2⟩ => hfbp_s a (by omega)).trans
+        (hrep.2.2 i hi).2, hv_pow i⟩)
+      (csrPermute_eval_spec (s₀ := s_fbp) henv hcsr.1 hcsr.2.1 (fun b hb => (hbnd_good b hb).1)
+        htb_le hfb_fbp hfbp_k)
+  set s_pt := (Memory.spec 0).clientState s_fbp
+    (permuteByTargetProg (mkPermRt c U V w n_max base, 2))
+  -- Phase D1: pool owners
   obtain ⟨hfr_po, hvp_po, hpo_j, hout_po⟩ :=
-    fillPoolOwnerLoop_spec (s₀ := s_pt) henv (fun b hb => (hbnd_good b hb).1) hbp_ev_pt
+    fillPoolOwnerLoop_spec (s₀ := s_pt) henv (fun b hb => (hbnd_good b hb).1)
+      (fun x hx => (readPacked_congr hw (hidx := show 2 * x < 16 * numBucketsWhp n_max by omega)
+        fun a ⟨ha1, ha2⟩ => (hout_pt a (by omega)).trans (hout_fbp a (by omega))).trans
+          (hbp_ev x hx))
       (poolSizeWhp n_max) 0 s_pt (by omega) (fun _ h => absurd h (Nat.not_lt_zero _))
       (fun _ _ => rfl)
   rw [Nat.zero_add] at hpo_j
-  -- Phase D2
+  set s_po := (Memory.spec 0).clientState s_pt
+    (fillPoolOwnerLoopProg (((rt, bp (numBucketsWhp n_max)), 0), poolSizeWhp n_max))
+  -- Phase D2: free stack
   obtain ⟨hfr_fs, hvp_fs, hfs_j, hout_fs⟩ :=
-    fillFreeStackLoop_spec (totalBack := totalBack) henv htb_le (poolSizeWhp n_max) 0 s_po
-      (by omega) (fun _ h => absurd h (Nat.not_lt_zero _))
+    fillFreeStackLoop_spec (totalBack := bp (numBucketsWhp n_max)) henv htb_le (poolSizeWhp n_max)
+      0 s_po (by omega) (fun _ h => absurd h (Nat.not_lt_zero _))
   rw [Nat.zero_add] at hfs_j
-  -- Phase D3
-  have hfb_fs : ∀ x ≤ M,
-      readPacked (base + offFbStart c U V w n_max) gBits w s_fs.mem x = csr.fbStart x :=
-    fun x hx => (readPacked_congr hw (hidx := show x < M + 1 by omega) (fun a ⟨_, ha2⟩ =>
-      (hout_fs a (Or.inl (by dsimp only [M, cb, gBits] at hl_bp hl_ba hl_ps ha2; omega))).trans
-        ((hout_po a (Or.inl (by
-            dsimp only [M, cb, gBits] at hl_bp hl_ba hl_ps hl_po ha2; omega))).trans
-          (hout_pt a (Or.inr (by omega)))))).trans (hfb_fbp x hx)
+  set s_fs := (Memory.spec 0).clientState s_po (fillFreeStackLoopProg
+    (((rt, (bp (numBucketsWhp n_max), fs.poolFreeTop)), 0), poolSizeWhp n_max))
+  have hfs_pt : ∀ a, (a < base + offPoolFreeStack c U V w n_max ∨
+      base + offBtMeta c U V w n_max ≤ a) → s_fs.mem a = s_pt.mem a := fun a ha =>
+    (hout_fs a (by omega)).trans (hout_po a (by omega))
+  -- Phase D3: local-state bits
   obtain ⟨hfr_ls, hvp_ls, hls_loc, hout_ls⟩ :=
-    fillLocStateOuterLoop_spec (s₀ := s_fs) henv hcsr.2.1 hfb_fs M 0 s_fs (by omega)
-      (fun _ h _ _ => absurd h (Nat.not_lt_zero _)) (fun _ _ => rfl)
+    fillLocStateOuterLoop_spec (s₀ := s_fs) henv hcsr.2.1
+      (fun x hx => (readPacked_congr hw (hidx := show x < numBucketsWhp n_max + 1 by omega)
+        fun a ⟨ha1, ha2⟩ => (hfs_pt a (by omega)).trans (hout_pt a (by omega))).trans
+          (hfb_fbp x hx))
+      (numBucketsWhp n_max) 0 s_fs (by omega) (fun _ h _ _ => absurd h (Nat.not_lt_zero _))
+      (fun _ _ => rfl)
   rw [Nat.zero_add] at hls_loc
-  -- Phase E1
+  set s_ls := (Memory.spec 0).clientState s_fs
+    (fillLocStateOuterLoopProg ((rt, 0), numBucketsWhp n_max))
+  -- Phase E1: zero all slices
   obtain ⟨hfr_ras, hvp_ras, hras_sl, hras_salt, hout_ras⟩ :=
-    resetAllSlicesLoop_spec henv (3 * M) 0 s_ls (by omega) (fun _ h => absurd h (Nat.not_lt_zero _))
+    resetAllSlicesLoop_spec henv (3 * numBucketsWhp n_max) 0 s_ls (by omega)
+      (fun _ h => absurd h (Nat.not_lt_zero _))
   rw [Nat.zero_add] at hras_sl
-  have hras_to_pt : ∀ a,
-      (a < base + offLocState c U V w n_max ∨
-        (base + offFbStart c U V w n_max ≤ a ∧ a < base + offPoolFreeStack c U V w n_max) ∨
-        base + offBtMeta c U V w n_max ≤ a) →
-      s_ras.mem a = s_pt.mem a := by
-    intro a ha
-    rcases ha with ha1 | ⟨ha1, ha2⟩ | ha1
-    · exact (hout_ras a (Or.inl (by omega))).trans
-        ((hout_ls a (Or.inl ha1)).trans
-          ((hout_fs a (Or.inl (by omega))).trans (hout_po a (Or.inl (by omega)))))
-    · exact (hout_ras a (Or.inr ha1)).trans
-        ((hout_ls a (Or.inr (by omega))).trans
-          ((hout_fs a (Or.inl ha2)).trans (hout_po a (Or.inl (by omega)))))
-    · exact (hout_ras a (Or.inr (by omega))).trans
-        ((hout_ls a (Or.inr (by omega))).trans
-          ((hout_fs a (Or.inr (by omega))).trans (hout_po a (Or.inr ha1))))
-  have hras_outside : ∀ a, (a < base + offQuotWhp c w n_max ∨ base + offBtMeta c U V w n_max ≤ a) →
-      s_ras.mem a = s.mem a := by
-    intro a ha
-    rcases ha with ha_lo | ha_hi
-    · exact (hras_to_pt a (Or.inl (by omega))).trans
-        ((hout_pt a (Or.inl ha_lo)).trans
-          ((hout_fbp a (Or.inl (by omega))).trans (hout_bp a (Or.inl (by omega)))))
-    · exact (hras_to_pt a (Or.inr (Or.inr ha_hi))).trans
-        ((hout_pt a (Or.inr (by omega))).trans
-          ((hout_fbp a (Or.inr (by omega))).trans (hout_bp a (Or.inr (by omega)))))
-  refine ⟨htb_le, hbp_ev M le_rfl,
-    hfr_ras.trans (hfr_ls.trans
-      (hfr_fs.trans (hfr_po.trans (hfr_pt.trans (hfr_fbp.trans hfr_bp))))),
-    SeedWhpMemRep.congr_hash hw (fun a _ ha2 => (hras_outside a (Or.inl ha2)).symm) hseed,
-    ?_, ?_, ?_, ?_, ?_, hras_sl, ?_, hras_outside,
-    hvp_w0, hvp_bp, hvp_fbp, hvp_pt, hvp_po, hvp_fs, hvp_ls, hvp_ras⟩
-  · intro x hx
-    have hfb_eq : ∀ a, base + offFbStart c U V w n_max ≤ a ∧
-        a < base + offFbStart c U V w n_max + packedWords (M + 1) gBits w →
-        s_ras.mem a = s_fbp.mem a := by
-      intro a ⟨ha1, ha2⟩
-      have hras_pt : s_ras.mem a = s_pt.mem a := hras_to_pt a (Or.inr (Or.inl ⟨ha1, by
-        dsimp only [M, cb, gBits] at hl_bp hl_ba hl_ps ha2; omega⟩))
-      exact hras_pt.trans (hout_pt a (Or.inr (by omega)))
-    exact (readPacked_congr hw (hidx := show x < M + 1 by omega) hfb_eq).trans (hfb_fbp x hx)
-  · intro i hi
-    exact ⟨(readPacked_congr hw (hidx := hi)
-        (fun a ⟨_, ha2⟩ => hras_to_pt a (Or.inl (by omega)))).trans (hpt_qv i hi).1,
-      (readPacked_congr hw (hidx := hi)
-        (fun a ⟨_, ha2⟩ => hras_to_pt a (Or.inl (by omega)))).trans (hpt_qv i hi).2⟩
-  · intro b hb loc hloc
-    rw [readPacked_congr hw (hidx := mul_add_lt_mul_bound hb hloc)
-      (fun a ⟨_, ha2⟩ => hout_ras a (Or.inl (by dsimp only [M] at hl_bm ha2; omega))),
-      hls_loc b hb loc hloc]
-    dsimp only [bktCnt]; simp only [hb, ↓reduceIte]
-  · intro b hb k hk
-    have hbp_eq : ∀ a, base + offBackPtr c U V w n_max ≤ a ∧
-        a < base + offBackPtr c U V w n_max + packedWords (M * cb) gBits w →
-        s_ras.mem a = s_fbp.mem a := by
-      intro a ⟨ha1, ha2⟩
-      have hras_pt : s_ras.mem a = s_pt.mem a := hras_to_pt a (Or.inr (Or.inl ⟨by omega, by
-        dsimp only [M, cb, gBits] at hl_ba hl_ps ha2; omega⟩))
-      exact hras_pt.trans (hout_pt a (Or.inr (by omega)))
-    rw [readPacked_congr hw (hidx := mul_add_lt_mul_bound hb hk) hbp_eq, hfbp_k b hb k hk]
-    simp only [backPtr, bktCnt, hb, true_and, ↓reduceIte]; rfl
-  · intro j hj
-    exact ⟨(readPacked_congr hw (hidx := hj) (fun a ⟨ha1, _⟩ =>
-        (hout_ras a (Or.inr (by omega))).trans (hout_ls a (Or.inr (by omega))))).trans
-        (hfs_j j hj),
-      (readPacked_congr hw (hidx := hj) (fun a ⟨ha1, _⟩ =>
-        (hout_ras a (Or.inr (by omega))).trans
-          ((hout_ls a (Or.inr (by omega))).trans (hout_fs a (Or.inr ha1))))).trans
+  set s_ras := (Memory.spec 0).clientState s_ls (resetAllSlicesLoopProg
+    (((mkWhpCoreParams c U V w n_max, base), 0), 3 * numBucketsWhp n_max))
+  have hras_pt : ∀ a, (a < base + offLocState c U V w n_max ∨
+      (base + offFbStart c U V w n_max ≤ a ∧ a < base + offPoolFreeStack c U V w n_max) ∨
+      base + offBtMeta c U V w n_max ≤ a) → s_ras.mem a = s_pt.mem a := fun a ha =>
+    (hout_ras a (by omega)).trans ((hout_ls a (by omega)).trans (hfs_pt a (by omega)))
+  -- The program: `csrToFastPart1aProg` then `csrToFastPart1bProg`
+  have hstep : StepSpec w (base + largeSpaceWhp c U V w n_max) s
+      (csrToFastPart1Prog (mkWhpCoreParams c U V w n_max, base)) s_ras fs.poolFreeTop := by
+    obtain ⟨hmr_st, hmr_res, hmr_vp⟩ := mkHealRtGenProg_spec (c := c) (U := U) (V := V) (w := w)
+      (n_max := n_max) (base := base) hth s
+    obtain ⟨hmp_st, hmp_res, _, hmp_vp⟩ := mkPermRtGenProg_spec (c := c) (U := U) (V := V)
+      (w := w) (n_max := n_max) (base := base) hth s
+    obtain ⟨hmr_pt_st, hmr_pt_res, hmr_pt_vp⟩ := mkHealRtGenProg_spec (c := c) (U := U) (V := V)
+      (w := w) (n_max := n_max) (base := base) hth s_pt
+    have h1a : StepSpec w (base + largeSpaceWhp c U V w n_max) s
+        (csrToFastPart1aProg (mkWhpCoreParams c U V w n_max, base)) s_pt
+          (bp (numBucketsWhp n_max)) := by
+      unfold csrToFastPart1aProg
+      simp only [pure_bind]
+      refine StepSpec.bind ⟨hmr_st, hmr_res, hmr_vp⟩ (StepSpec.bind ⟨hmp_st, hmp_res, hmp_vp⟩ ?_)
+      simp only [hlBase_mk, hlW_mk, hlM_mk, hlGBits_mk, hlOffBm_mk]
+      exact StepSpec.bind ⟨rfl, rfl, hvp_w0⟩ <| StepSpec.bind ⟨rfl, rfl, hvp_bp⟩ <|
+        (StepSpec.readPackedGen_eq (N := 16 * numBucketsWhp n_max) hw (by omega) (by omega)
+          (hbp_ev _ le_rfl)).bind <|
+        StepSpec.bind ⟨rfl, rfl, hvp_fbp⟩ <| StepSpec.bind ⟨rfl, rfl, hvp_pt⟩ (StepSpec.pure _ _)
+    unfold csrToFastPart1Prog csrToFastPart1bProg
+    simp only [pure_bind]
+    refine h1a.bind (StepSpec.bind ⟨hmr_pt_st, hmr_pt_res, hmr_pt_vp⟩ ?_)
+    simp only [hlM_mk, hlPoolSize_mk]
+    exact StepSpec.bind (clampSubProg_spec htb_le s_pt) <| StepSpec.bind ⟨rfl, rfl, hvp_po⟩ <|
+      StepSpec.bind ⟨rfl, rfl, hvp_fs⟩ <| StepSpec.bind ⟨rfl, rfl, hvp_ls⟩ <|
+      StepSpec.bind ⟨rfl, rfl, hvp_ras⟩ (StepSpec.pure _ _)
+  refine ⟨s_ras, hstep,
+    hfr_ras.trans <| hfr_ls.trans <| hfr_fs.trans <| hfr_po.trans <| hfr_pt.trans <|
+      hfr_fbp.trans hfr_bp,
+    SeedWhpMemRep.congr_hash hw (fun a _ ha2 => ((hras_pt a (by omega)).trans
+      ((hout_pt a (by omega)).trans (hfbp_s a (by omega)))).symm) hseed,
+    fun x hx => ?_, fun i hi => ?_, fun b hb loc hloc => ?_, fun b hb k hk => ?_,
+    fun j hj => ?_, hras_sl, fun b hb => ?_, fun a ha => ?_⟩
+  · exact (readPacked_congr hw (hidx := show x < numBucketsWhp n_max + 1 by omega)
+      fun a ⟨ha1, ha2⟩ => (hras_pt a (by omega)).trans (hout_pt a (by omega))).trans (hfb_fbp x hx)
+  · exact ⟨(readPacked_congr hw (hidx := hi) fun a ⟨_, ha2⟩ => hras_pt a (by omega)).trans
+        (hpt_qv i hi).1,
+      (readPacked_congr hw (hidx := hi) fun a ⟨_, ha2⟩ => hras_pt a (by omega)).trans
+        (hpt_qv i hi).2⟩
+  · rw [readPacked_congr hw (hidx := mul_add_lt_mul_bound hb hloc)
+      fun a ⟨_, ha2⟩ => hout_ras a (by omega), hls_loc b hb loc hloc]
+    simp only [fs, csrToFast, hb, true_and, ↓reduceIte]
+  · rw [readPacked_congr hw (hidx := mul_add_lt_mul_bound hb hk)
+      fun a ⟨ha1, ha2⟩ => (hras_pt a (by omega)).trans (hout_pt a (by omega)), hfbp_k b hb k hk]
+    simp only [fs, csrToFast, hb, true_and, ↓reduceIte]
+  · dsimp only [fs, csrToFast]
+    exact ⟨(readPacked_congr hw (hidx := hj) fun a ⟨ha1, _⟩ =>
+        (hout_ras a (by omega)).trans (hout_ls a (by omega))).trans (hfs_j j hj),
+      (readPacked_congr hw (hidx := hj) fun a ⟨ha1, _⟩ =>
+        (hout_ras a (by omega)).trans ((hout_ls a (by omega)).trans (hout_fs a (by omega)))).trans
         (hpo_j j hj)⟩
-  · intro b hb
-    have hidx : 16 * b + 1 < 16 * M := by omega
-    have ha_ls_bp : ∀ a, base + offBktMeta c U V w n_max ≤ a →
-        a < base + offBktMeta c U V w n_max + packedWords (16 * M) gBits w →
-        s_ls.mem a = s_bp.mem a := by
-      intro a ha1 ha2
-      dsimp only [M, cb, gBits] at hl_fb hl_bp hl_ba hl_ps ha2
-      exact (hout_ls a (Or.inr ha1)).trans
-        ((hout_fs a (Or.inl (by omega))).trans
-          ((hout_po a (Or.inl (by omega))).trans
-            ((hout_pt a (Or.inr (by omega))).trans (hout_fbp a (Or.inl (by omega))))))
-    have hbp0 : buildBackPrefix (numBucketsWhp n_max) (capFrontWhp n_max) csr.fbStart 0 = 0 :=
-      (backPrefix_spec _ _ _).1
-    rw [hbp0] at hbp_odd
-    rw [hras_salt (16 * b + 1) hidx (by omega),
-      readPacked_congr hw (hidx := hidx) (fun a ⟨ha1, ha2⟩ => ha_ls_bp a ha1 ha2)]
-    dsimp only [s_bp, rt, gBits]
-    rw [hbp_odd (16 * b + 1) hidx (by omega)]
-    exact hsalts_mem b hb
+  · have hidx : 16 * b + 1 < 16 * numBucketsWhp n_max := by omega
+    rw [hras_salt _ hidx (by omega), readPacked_congr hw (hidx := hidx) fun a ⟨ha1, ha2⟩ =>
+      (hout_ls a (by omega)).trans ((hfs_pt a (by omega)).trans
+        ((hout_pt a (by omega)).trans (hout_fbp a (by omega))))]
+    exact (hbp_odd _ hidx (by omega)).trans (hsalts_mem b hb)
+  · exact (hras_pt a (by omega)).trans ((hout_pt a (by omega)).trans (hfbp_s a (by omega)))
 
 private def CsrToFastPart1Pre (w : ℕ) (d : WhpCoreParams × ℕ) (_s : Memory.State) : Prop :=
   WhpLargeEnvGen w d.1 d.2
@@ -487,81 +404,6 @@ private theorem realizes_csrToFastPart1 :
     rcases d with ⟨cp, base⟩
     exact h
 
-private theorem csrToFastPart1Prog_eq {c U V w n_max base : ℕ}
-    {θ : SeedWhp c U n_max} {csr : CsrState} {dict : Dictionary.State U} {salts : ℕ → ℕ}
-    {s : Memory.State}
-    (henv : WhpLargeEnv c U V w n_max w base)
-    (hseed : SeedWhpMemRep base c U w n_max θ s.mem)
-    (hrep : CsrMemRep base c U V w n_max csr s.mem)
-    (hcsr : ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict)
-    (hqv : ∀ p, csr.qArr p < 2 ^ quotBitsWhp U n_max ∧ csr.vArr p < max V 1)
-    (hgood : GoodSeedOnState c U n_max θ dict)
-    (hsalts_mem : ∀ b < numBucketsWhp n_max,
-      readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w s.mem (16 * b + 1) =
-        salts b) :
-    let cp := mkWhpCoreParams c U V w n_max
-    let rt := mkHealRt c U V w n_max base
-    let prt := mkPermRt c U V w n_max base
-    let M := numBucketsWhp n_max
-    let gBits := globalPtrBits n_max
-    let totalBack := buildBackPrefix M (capFrontWhp n_max) csr.fbStart M
-    let freeTop := poolSizeWhp n_max - totalBack
-    let s_w0 := (Memory.spec 0).clientState s
-      (writePackedGenProg ((((base, offBktMeta c U V w n_max), (gBits, w)), 0), 0))
-    let s_bp := (Memory.spec 0).clientState s_w0 (bpPrefixLoopProg ((rt, (0, 0)), M))
-    let s_fbp := (Memory.spec 0).clientState s_bp (fillBackPtrOuterLoopProg ((rt, 0), M))
-    let s_pt := (Memory.spec 0).clientState s_fbp (permuteByTargetProg (prt, 2))
-    let s_po := (Memory.spec 0).clientState s_pt
-      (fillPoolOwnerLoopProg (((rt, totalBack), 0), poolSizeWhp n_max))
-    let s_fs := (Memory.spec 0).clientState s_po
-      (fillFreeStackLoopProg (((rt, (totalBack, freeTop)), 0), poolSizeWhp n_max))
-    let s_ls := (Memory.spec 0).clientState s_fs (fillLocStateOuterLoopProg ((rt, 0), M))
-    let s_ras := (Memory.spec 0).clientState s_ls (resetAllSlicesLoopProg (((cp, base), 0), 3 * M))
-    StepSpec w (base + largeSpaceWhp c U V w n_max) s
-      (csrToFastPart1Prog (cp, base)) s_ras freeTop := by
-  intro cp rt prt M gBits totalBack freeTop s_w0 s_bp s_fbp s_pt s_po s_fs s_ls s_ras
-  have hw := henv.2.1
-  have hth := henv.2.2.2.1
-  obtain ⟨_, h16M, _, _, _, _, _, _⟩ := hl_bounds henv
-  have hseg := WhpLargeEnv.seg_end_le c U V w n_max
-  have hbm_b : base + offBktMeta c U V w n_max + packedWords (16 * M) gBits w ≤
-      base + largeSpaceWhp c U V w n_max := by
-    rw [Nat.add_assoc]; exact Nat.add_le_add_left hseg.2.2.2.2.1 _
-  obtain ⟨hmr_st, hmr_res, hmr_vp⟩ := mkHealRtGenProg_spec (c := c) (U := U) (V := V) (w := w)
-    (n_max := n_max) (base := base) hth s
-  obtain ⟨hmp_st, hmp_res, _, hmp_vp⟩ := mkPermRtGenProg_spec (c := c) (U := U) (V := V) (w := w)
-    (n_max := n_max) (base := base) hth s
-  obtain ⟨hmr_pt_st, hmr_pt_res, hmr_pt_vp⟩ := mkHealRtGenProg_spec (c := c) (U := U) (V := V)
-    (w := w) (n_max := n_max) (base := base) hth s_pt
-  obtain ⟨htb_le, htb_rd, _, _, _, _, _, _, _, _, _, _,
-    hvp_w0, hvp_bp, hvp_fbp, hvp_pt, hvp_po, hvp_fs, hvp_ls, hvp_ras⟩ :=
-    csrToFast_phases_A_to_E1 henv hseed hrep hcsr hqv hgood hsalts_mem
-  obtain ⟨hcl_st, hcl_res, hcl_vp⟩ :=
-    clampSubProg_spec (w := w) (F := base + largeSpaceWhp c U V w n_max) htb_le s_pt
-  have hM_pos : 0 < M := Nat.two_pow_pos _
-  dsimp only [cp] at hmr_st hmr_res hmr_vp hmp_st hmp_res hmp_vp hmr_pt_st hmr_pt_res hmr_pt_vp
-  have h1a : StepSpec w (base + largeSpaceWhp c U V w n_max) s
-      (csrToFastPart1aProg (cp, base)) s_pt totalBack := by
-    unfold csrToFastPart1aProg
-    simp only [pure_bind]
-    refine StepSpec.bind ⟨hmr_st, hmr_res, hmr_vp⟩ (StepSpec.bind ⟨hmp_st, hmp_res, hmp_vp⟩ ?_)
-    simp only [hlBase_mk, hlW_mk, hlM_mk, hlGBits_mk, hlOffBm_mk]
-    exact StepSpec.bind ⟨rfl, rfl, hvp_w0⟩ <| StepSpec.bind ⟨rfl, rfl, hvp_bp⟩ <|
-      (StepSpec.readPackedGen_eq hw (by omega) hbm_b htb_rd).bind <|
-      StepSpec.bind ⟨rfl, rfl, hvp_fbp⟩ <| StepSpec.bind ⟨rfl, rfl, hvp_pt⟩ (StepSpec.pure _ _)
-  have h1b : StepSpec w (base + largeSpaceWhp c U V w n_max) s_pt
-      (csrToFastPart1bProg ((cp, base), totalBack)) s_ras freeTop := by
-    unfold csrToFastPart1bProg
-    simp only [pure_bind]
-    refine StepSpec.bind ⟨hmr_pt_st, hmr_pt_res, hmr_pt_vp⟩ ?_
-    simp only [hlM_mk, hlPoolSize_mk]
-    exact StepSpec.bind ⟨hcl_st, hcl_res, hcl_vp⟩ <| StepSpec.bind ⟨rfl, rfl, hvp_po⟩ <|
-      StepSpec.bind ⟨rfl, rfl, hvp_fs⟩ <| StepSpec.bind ⟨rfl, rfl, hvp_ls⟩ <|
-      StepSpec.bind ⟨rfl, rfl, hvp_ras⟩ (StepSpec.pure _ _)
-  unfold csrToFastPart1Prog
-  simp only [pure_bind]
-  exact h1a.bind h1b
-
 /-- Precondition for `csrToFastGenProg` (`d = (wp, base)`). -/
 @[expose] def CsrToFastPre (w : ℕ) (d : WhpParams × ℕ) (s : Memory.State) : Prop :=
   ∃ (c U V w₀ n_max : ℕ) (θ : SeedWhp c U n_max) (csr : CsrState) (dict : Dictionary.State U)
@@ -597,23 +439,16 @@ theorem realizes_csrToFastGen :
     have hth := henv.2.2.2.1
     have hwp1 : (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max := by
       unfold mkWhpParams; rw [ite_eq_right (Nat.not_lt.mpr hth)]
-    obtain ⟨hp1_st, hp1_res, _⟩ := csrToFastPart1Prog_eq henv hseed hrep hcsr hqv hgood hsalts_mem
-    let s_ras := (Memory.spec 0).clientState s
-      (csrToFastPart1Prog (mkWhpCoreParams c U V w n_max, base))
+    obtain ⟨s_ras, ⟨hp1_st, hp1_res, -⟩, -, hseed_ras, -, -, -, -, -, hras_sl, -, -⟩ :=
+      csrToFastPart1_spec henv hseed hrep hcsr hqv hgood hsalts_mem
     obtain ⟨hmr_st, hmr_res, _⟩ := mkHealRtGenProg_spec (c := c) (U := U) (V := V) (w := w)
       (n_max := n_max) (base := base) hth s_ras
     obtain ⟨hmh_st, hmh_res, _, _⟩ := mkHashRtGenProg_spec (c := c) (U := U) (V := V) (w := w)
       (n_max := n_max) (base := base) hth s_ras
-    dsimp only [s_ras] at hmr_st hmr_res hmh_st hmh_res
-    obtain ⟨_, _, _, hseed_ras, _, _, _, _, _, hras_sl, _, _,
-      _, _, _, _, _, _, _, _⟩ :=
-      csrToFast_phases_A_to_E1 henv hseed hrep hcsr hqv hgood hsalts_mem
-    rw [← hp1_st] at hseed_ras hras_sl
     simp only [hwp1] at *
-    simp only [hp1_res, hmr_st, hmr_res, hmh_st, hmh_res, Prod.mk.eta,
+    simp only [hp1_st, hp1_res, hmr_st, hmr_res, hmh_st, hmh_res, Prod.mk.eta,
       wp_large_offTrieChild0 hth, wp_large_offTrieChild1 hth,
-      wp_large_offTrieMeta0 hth, wp_large_offTrieMeta1 hth] at *
-    dsimp only [mkHealRt, hlM, hlTcEntries] at *
+      wp_large_offTrieMeta0 hth, wp_large_offTrieMeta1 hth, mkHealRt, hlM, hlTcEntries] at *
     first
     | exact ⟨c, U, V, w, n_max, henv, rfl⟩
     | exact buildAllBucketsOuterLoop_safe henv (numBucketsWhp n_max) 0 _ (by omega) hseed_ras
@@ -647,259 +482,162 @@ theorem csrToFastGenProg_spec {c U V w n_max base : ℕ}
     (∀ a, (a < base ∨ base + largeSpaceWhp c U V w n_max ≤ a) → s'.mem a = s.mem a) := by
   have hw := henv.2.1
   have hth := henv.2.2.2.1
+  -- the layout chain for `omega`, minus the hash-table widths it never needs
+  obtain ⟨_, -, -, -, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ :=
+    largeOffsetChain c U V w n_max
   obtain ⟨_, h16M, _, hps_le, _, _, _, _⟩ := hl_bounds henv
   obtain ⟨hbnd_good, _⟩ := csrToFast_bounds_of_good hth hcsr hgood
   obtain ⟨_, hbp_adj, _, hbp_mono⟩ := backPrefix_spec (numBucketsWhp n_max) (capFrontWhp n_max)
     csr.fbStart
-  set cp := mkWhpCoreParams c U V w n_max
-  have hwp1 : (mkWhpParams c U V w n_max).1 = cp := by
-    unfold mkWhpParams
-    exact congrArg Prod.fst (ite_eq_right (Nat.not_lt.mpr hth))
+  set fs := csrToFast c U n_max θ csr salts with hfs
+  -- Phases A–E1: `csrToFastPart1Prog`
+  obtain ⟨s_ras, hp1_step, hfr_ras, hseed_ras, hfb_ras, hqv_ras, hls_ras, hbp_ras, hpool_ras,
+    hras_sl, hsalts_ras, hout_ras⟩ :=
+    csrToFastPart1_spec henv hseed hrep hcsr hqv hgood hsalts_mem
   set rt := mkHealRt c U V w n_max base
-  set prt := mkPermRt c U V w n_max base
   set hrt := mkHashRt c U w n_max base
-  set M := numBucketsWhp n_max
-  set cf := capFrontWhp n_max
-  set cb := capBackWhp n_max
-  set gBits := globalPtrBits n_max
-  set bp := buildBackPrefix M cf csr.fbStart
-  set totalBack := bp M
-  set freeTop := poolSizeWhp n_max - totalBack
-  have hp1_step := csrToFastPart1Prog_eq henv hseed hrep hcsr hqv hgood hsalts_mem
-  obtain ⟨htb_le, _, hfr_ras, hseed_ras, hfb_ras, hqv_ras, hls_ras, hbp_ras, hpool_ras,
-    hras_sl, hsalts_ras, hout_ras,
-    _, _, _, _, _, _, _, _⟩ :=
-    csrToFast_phases_A_to_E1 henv hseed hrep hcsr hqv hgood hsalts_mem
-  set s_w0 := (Memory.spec 0).clientState s
-    (writePackedGenProg ((((base, offBktMeta c U V w n_max), (gBits, w)), 0), 0))
-  set s_bp := (Memory.spec 0).clientState s_w0 (bpPrefixLoopProg ((rt, (0, 0)), M))
-  set s_fbp := (Memory.spec 0).clientState s_bp (fillBackPtrOuterLoopProg ((rt, 0), M))
-  set s_pt := (Memory.spec 0).clientState s_fbp (permuteByTargetProg (prt, 2))
-  set s_po := (Memory.spec 0).clientState s_pt
-    (fillPoolOwnerLoopProg (((rt, totalBack), 0), poolSizeWhp n_max))
-  set s_fs := (Memory.spec 0).clientState s_po
-    (fillFreeStackLoopProg (((rt, (totalBack, freeTop)), 0), poolSizeWhp n_max))
-  set s_ls := (Memory.spec 0).clientState s_fs (fillLocStateOuterLoopProg ((rt, 0), M))
-  set s_ras := (Memory.spec 0).clientState s_ls (resetAllSlicesLoopProg (((cp, base), 0), 3 * M))
-  obtain ⟨hmr_st, hmr_res, hmr_vp⟩ := mkHealRtGenProg_spec (c := c) (U := U) (V := V) (w := w)
-    (n_max := n_max) (base := base) hth s_ras
-  obtain ⟨hmh_st, hmh_res, _, hmh_vp⟩ := mkHashRtGenProg_spec (c := c) (U := U) (V := V) (w := w)
-    (n_max := n_max) (base := base) hth s_ras
   -- Phase E2: `buildAllBucketsOuterLoopProg`
-  let bktCnt : ℕ → ℕ := fun b => if b < M then csr.fbStart (b + 1) - csr.fbStart b else 0
-  let backPtr : ℕ → ℕ → ℕ := fun b k =>
-    if b < M ∧ k < bktCnt b - cf then bp b + k else 0
-  have hbp_ps : ∀ b < M, ∀ k < (csr.fbStart (b + 1) - csr.fbStart b) - cf,
-      backPtr b k < poolSizeWhp n_max := by
+  have hbp_ps : ∀ b < numBucketsWhp n_max,
+      ∀ k < (csr.fbStart (b + 1) - csr.fbStart b) - capFrontWhp n_max,
+        fs.backPtr b k < poolSizeWhp n_max := by
     intro b hb k hk
-    dsimp only [backPtr, bktCnt]
-    rw [ite_eq_left ⟨hb, by simp only [hb, ↓reduceIte]; exact hk⟩]
-    have h1 : bp (b + 1) = bp b + ((csr.fbStart (b + 1) - csr.fbStart b) - cf) := hbp_adj b hb
-    have h2 : bp (b + 1) ≤ totalBack := hbp_mono (b + 1) M hb le_rfl
+    have hcnt : fs.bktCount b = csr.fbStart (b + 1) - csr.fbStart b := ite_eq_left hb
+    rw [show fs.backPtr b k = _ from ite_eq_left (⟨hb, hcnt ▸ hk⟩ :
+      b < numBucketsWhp n_max ∧ k < fs.bktCount b - capFrontWhp n_max)]
+    have := hbp_mono (b + 1) (numBucketsWhp n_max) hb le_rfl
+    have := hbp_adj b hb
     omega
   obtain ⟨hfr_bab, hvp_bab, hbab_sl, hbab_salts, hout_bab⟩ :=
     buildAllBucketsOuterLoop_spec (salts := salts) (s₀ := s_ras)
       henv hcsr.2.1 hbnd_good hbp_ps hseed_ras hfb_ras (fun i hi => (hqv_ras i hi).1) hbp_ras
-      M 0 s_ras (by omega)
+      (numBucketsWhp n_max) 0 s_ras (by omega)
       (fun sIdx hsIdx => by simp only [Nat.not_lt_zero, ↓reduceIte]; exact hras_sl sIdx hsIdx)
       hsalts_ras (fun _ _ => rfl)
   rw [Nat.zero_add] at hbab_sl
-  set s_bab := (Memory.spec 0).clientState s_ras
-    (buildAllBucketsOuterLoopProg ((((cp, base), (rt, hrt)), 0), M))
+  set s_bab := (Memory.spec 0).clientState s_ras (buildAllBucketsOuterLoopProg
+    ((((mkWhpCoreParams c U V w n_max, base), (rt, hrt)), 0), numBucketsWhp n_max))
   -- Phase F: `fillFinalBktMetaLoopProg`
   have hfb_mono := fbStart_mono_of_adj hcsr.2.1
-  have hfb_bab : ∀ x ≤ M, readPacked (base + offFbStart c U V w n_max) gBits w s_bab.mem x =
-      csr.fbStart x := fun x hx =>
-    (readPacked_congr hw (hidx := show x < M + 1 by omega) (fun a ⟨ha1, ha2⟩ =>
-      hout_bab a (Or.inr (Or.inl ⟨ha1, by
-        have h6 : offBackPtr c U V w n_max =
-          offFbStart c U V w n_max + packedWords (M + 1) gBits w := rfl
-        dsimp only [M, gBits] at h6 ha2
-        unfold offBtMeta offPoolOwner offPoolFreeStack offBackAux; omega⟩)))).trans (hfb_ras x hx)
-  have hfb_adj_n : ∀ b < M, csr.fbStart b ≤ csr.fbStart (b + 1) ∧
-      csr.fbStart (b + 1) - csr.fbStart b ≤ n_max := fun b hb =>
-    ⟨hcsr.2.1 b hb,
-      Nat.sub_le_of_le_add ((hfb_mono (b + 1) M hb le_rfl).trans hcsr.2.2.1 |>.trans
-        (Nat.le_add_right _ _))⟩
   obtain ⟨hfr_ffm, hvp_ffm, hffm_bm, hffm_keep, hout_ffm⟩ :=
-    fillFinalBktMetaLoop_spec (s₀ := s_bab) henv hfb_adj_n hfb_bab M 0 s_bab (by omega)
-      (fun _ h => absurd h (Nat.not_lt_zero _)) (fun _ _ _ => rfl) (fun _ _ => rfl)
+    fillFinalBktMetaLoop_spec (s₀ := s_bab) henv
+      (fun b hb => ⟨hcsr.2.1 b hb, Nat.sub_le_of_le_add
+        ((hfb_mono (b + 1) _ hb le_rfl).trans hcsr.2.2.1 |>.trans (Nat.le_add_right _ _))⟩)
+      (fun x hx => (readPacked_congr hw (hidx := show x < numBucketsWhp n_max + 1 by omega)
+        fun a ⟨ha1, ha2⟩ => hout_bab a (by omega)).trans (hfb_ras x hx))
+      (numBucketsWhp n_max) 0 s_bab (by omega) (fun _ h => absurd h (Nat.not_lt_zero _))
+      (fun _ _ _ => rfl) (fun _ _ => rfl)
   rw [Nat.zero_add] at hffm_bm
-  set s_ffm := (Memory.spec 0).clientState s_bab (fillFinalBktMetaLoopProg ((rt, 0), M))
+  set s_ffm := (Memory.spec 0).clientState s_bab (fillFinalBktMetaLoopProg ((rt, 0),
+    numBucketsWhp n_max))
   -- Phase G1: `zeroTrieChildrenLoopProg`
   obtain ⟨hfr_ztc, hvp_ztc, hztc_ch, hout_ztc⟩ :=
     zeroTrieChildrenLoop_spec henv (trieChildEntriesWhp c n_max) 0 s_ffm (by omega)
       (fun _ h => absurd h (Nat.not_lt_zero _))
   rw [Nat.zero_add] at hztc_ch
-  set s_ztc := (Memory.spec 0).clientState s_ffm
-    (zeroTrieChildrenLoopProg
-      (((rt, (offTrieChild0 c U V w n_max, offTrieChild1 c U V w n_max)), 0),
-       trieChildEntriesWhp c n_max))
+  set s_ztc := (Memory.spec 0).clientState s_ffm (zeroTrieChildrenLoopProg
+    (((rt, (offTrieChild0 c U V w n_max, offTrieChild1 c U V w n_max)), 0),
+      trieChildEntriesWhp c n_max))
   -- Phase G2: `writeHealHdrsAndTrieMetaProg`
-  have hft_fit : Fits w freeTop := henv.fits_of_le_n_max ((Nat.sub_le _ _).trans hps_le)
   obtain ⟨hfr_whd, hvp_whd, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11,
     hm12, hm13, hm14, hm15, htm0_2, htm1_2, hout_whd⟩ :=
-    writeHealHdrsAndTrieMetaProg_spec henv hft_fit s_ztc
-  set s_fin := (Memory.spec 0).clientState s_ztc
-    (writeHealHdrsAndTrieMetaProg
-      ((rt, (offTrieMeta0 c U V w n_max, offTrieMeta1 c U V w n_max)), freeTop))
-  have ⟨h32_q, hq_bm⟩ : 32 ≤ offQuotWhp c w n_max ∧
-      (offQuotWhp c w n_max + packedWords n_max (quotBitsWhp U n_max) w ≤
-        offValWhp c U w n_max ∧
-      offValWhp c U w n_max + packedWords n_max (valBits V) w ≤ offLocState c U V w n_max ∧
-      offLocState c U V w n_max + packedWords (M * totalLocalCoordsWhp n_max) 2 w =
-        offBktMeta c U V w n_max ∧
-      offBktMeta c U V w n_max + packedWords (16 * M) gBits w = offFbStart c U V w n_max ∧
-      offFbStart c U V w n_max ≤ offBackPtr c U V w n_max ∧
-      offBackPtr c U V w n_max + packedWords (M * cb) gBits w ≤ offPoolFreeStack c U V w n_max ∧
-      offPoolFreeStack c U V w n_max + packedWords (poolSizeWhp n_max) gBits w =
-        offPoolOwner c U V w n_max ∧
-      offPoolOwner c U V w n_max + packedWords (poolSizeWhp n_max) gBits w =
-        offBtMeta c U V w n_max ∧
-      offBtMeta c U V w n_max ≤ offTrieChild0 c U V w n_max ∧
-      offTrieChild0 c U V w n_max ≤ offTrieMeta0 c U V w n_max ∧
-      offTrieMeta0 c U V w n_max ≤ offTrieItems0 c U V w n_max ∧
-      offTrieItems0 c U V w n_max ≤ largeSpaceWhp c U V w n_max) := by
-    have hch := largeOffsetChain c U V w n_max
-    dsimp only [M, gBits, cb]
-    exact ⟨by omega, le_rfl, by omega, rfl, rfl, by omega, by omega, rfl, rfl, by omega, by omega,
-      by omega, by omega⟩
-  have hfin_to_ffm : ∀ a, base + 16 ≤ a → a < base + offTrieChild0 c U V w n_max →
-      s_fin.mem a = s_ffm.mem a := fun a ha1 ha2 =>
-    (hout_whd a (Or.inr (Or.inl ⟨ha1, by omega⟩))).trans (hout_ztc a (Or.inl ha2))
-  have hfin_to_ras_nonBmBt : ∀ a, base + 16 ≤ a →
-      (a < base + offBktMeta c U V w n_max ∨
-        (base + offFbStart c U V w n_max ≤ a ∧ a < base + offBtMeta c U V w n_max)) →
-      s_fin.mem a = s_ras.mem a := by
-    intro a ha16 ha_mid
-    rcases ha_mid with ha_lo | ⟨ha_fb, ha_bt⟩
-    · exact (hfin_to_ffm a ha16 (by omega)).trans
-        ((hout_ffm a (Or.inl ha_lo)).trans (hout_bab a (Or.inl ha_lo)))
-    · exact (hfin_to_ffm a ha16 (by omega)).trans
-        ((hout_ffm a (Or.inr ha_fb)).trans (hout_bab a (Or.inr (Or.inl ⟨ha_fb, ha_bt⟩))))
+    writeHealHdrsAndTrieMetaProg_spec (freeTop := fs.poolFreeTop) henv
+      (henv.fits_of_le_n_max ((Nat.sub_le _ _).trans hps_le)) s_ztc
+  set s_fin := (Memory.spec 0).clientState s_ztc (writeHealHdrsAndTrieMetaProg
+    ((rt, (offTrieMeta0 c U V w n_max, offTrieMeta1 c U V w n_max)), fs.poolFreeTop))
   have htot_step : StepSpec w (base + largeSpaceWhp c U V w n_max) s
       (csrToFastGenProg (mkWhpParams c U V w n_max, base)) s_fin () := by
+    obtain ⟨hmr_st, hmr_res, hmr_vp⟩ := mkHealRtGenProg_spec (c := c) (U := U) (V := V)
+      (w := w) (n_max := n_max) (base := base) hth s_ras
+    obtain ⟨hmh_st, hmh_res, _, hmh_vp⟩ := mkHashRtGenProg_spec (c := c) (U := U) (V := V)
+      (w := w) (n_max := n_max) (base := base) hth s_ras
     unfold csrToFastGenProg
-    simp only [pure_bind, hwp1]
-    dsimp only [cp] at hmr_st hmr_res hmr_vp
+    simp only [pure_bind, show (mkWhpParams c U V w n_max).1 = mkWhpCoreParams c U V w n_max from
+      congrArg Prod.fst (ite_eq_right (Nat.not_lt.mpr hth))]
     refine hp1_step.bind <| StepSpec.bind ⟨hmr_st, hmr_res, hmr_vp⟩ <|
       StepSpec.bind ⟨hmh_st, hmh_res, hmh_vp⟩ ?_
-    dsimp only [mkHealRt, hlM, hlTcEntries, cp, rt, hrt, M]
-      at hvp_bab hvp_ffm hvp_ztc hvp_whd s_bab s_ffm s_ztc s_fin ⊢
+    dsimp only [mkHealRt, hlM, hlTcEntries, rt, hrt] at hvp_bab hvp_ffm hvp_ztc hvp_whd ⊢
     simp only [wp_large_offTrieChild0 hth, wp_large_offTrieChild1 hth,
       wp_large_offTrieMeta0 hth, wp_large_offTrieMeta1 hth]
     exact StepSpec.bind ⟨rfl, rfl, hvp_bab⟩ <| StepSpec.bind ⟨rfl, rfl, hvp_ffm⟩ <|
       StepSpec.bind ⟨rfl, rfl, hvp_ztc⟩ ⟨rfl, rfl, hvp_whd⟩
-  refine ⟨?_, ?_, ?_, htot_step.2.2, fun a ha => ?_⟩
-  · rw [htot_step.1]
-    refine SeedWhpMemRep.congr_hash hw (fun a ha1 ha2 => ?_) hseed_ras
-    dsimp only [offHashBkt] at ha1
-    exact (hfin_to_ras_nonBmBt a (by omega) (Or.inl (by omega))).symm
-  · rw [htot_step.1]
+  -- Frame facts from the final state back to the phase that last wrote each segment
+  have hfin_ffm : ∀ a, base + 16 ≤ a → a < base + offTrieChild0 c U V w n_max →
+      s_fin.mem a = s_ffm.mem a := fun a ha1 ha2 =>
+    (hout_whd a (by omega)).trans (hout_ztc a (by omega))
+  have hfin_ras : ∀ a, base + 16 ≤ a → (a < base + offBktMeta c U V w n_max ∨
+      (base + offFbStart c U V w n_max ≤ a ∧ a < base + offBtMeta c U V w n_max)) →
+      s_fin.mem a = s_ras.mem a := fun a ha1 ha2 =>
+    (hfin_ffm a ha1 (by omega)).trans ((hout_ffm a (by omega)).trans (hout_bab a (by omega)))
+  have htc : ∀ idx < trieChildEntriesWhp c n_max,
+      readPacked (base + offTrieChild0 c U V w n_max) (globalPtrBits n_max) w s_fin.mem idx = 0 ∧
+      readPacked (base + offTrieChild1 c U V w n_max) (globalPtrBits n_max) w s_fin.mem idx = 0 :=
+    fun idx hidx =>
+      ⟨(readPacked_congr hw (hidx := hidx) fun a ⟨_, ha2⟩ => hout_whd a (by omega)).trans
+        (hztc_ch idx hidx).1,
+      (readPacked_congr hw (hidx := hidx) fun a ⟨_, ha2⟩ => hout_whd a (by omega)).trans
+        (hztc_ch idx hidx).2⟩
+  dsimp only
+  rw [htot_step.1]
+  refine ⟨SeedWhpMemRep.congr_hash hw (fun a ha1 ha2 => (hfin_ras a (by omega) (by omega)).symm)
+    hseed_ras, ?_, hfr_whd.trans (hfr_ztc.trans (hfr_ffm.trans (hfr_bab.trans hfr_ras))),
+    htot_step.2.2, fun a ha => ?_⟩
+  · have rp : ∀ {off k N idx val}, idx < N → 16 ≤ off →
+        (off + packedWords N k w ≤ offBktMeta c U V w n_max ∨ (offFbStart c U V w n_max ≤ off ∧
+          off + packedWords N k w ≤ offBtMeta c U V w n_max)) →
+        readPacked (base + off) k w s_ras.mem idx = val →
+        readPacked (base + off) k w s_fin.mem idx = val := fun hidx h16 hreg h =>
+      (readPacked_congr hw (hidx := hidx) fun a ⟨ha1, ha2⟩ =>
+        hfin_ras a (by omega) (by omega)).trans h
     have hmt_pos : 1 ≤ maxTrieNodesWhp c n_max := by unfold maxTrieNodesWhp; omega
-    dsimp only [FastMemRep, csrToFast]
+    have htrie_idx : ∀ {u ch}, u < maxTrieNodesWhp c n_max → ch < 2 ^ bCharWhp n_max →
+        u * 2 ^ bCharWhp n_max + ch < trieChildEntriesWhp c n_max := fun hu hch => by
+      unfold trieChildEntriesWhp; exact mul_add_lt_mul_bound hu hch
+    dsimp only [FastMemRep, BufTrieMemRep, emptyBufTrie]
     refine ⟨Nat.zero_le _, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11,
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-    · intro i hi
-      exact ⟨(readPacked_congr hw (hidx := hi) (fun a ⟨ha1, ha2⟩ =>
-          hfin_to_ras_nonBmBt a (by omega) (Or.inl (by omega)))).trans (hqv_ras i hi).1,
-        (readPacked_congr hw (hidx := hi) (fun a ⟨ha1, ha2⟩ =>
-          hfin_to_ras_nonBmBt a (by omega) (Or.inl (by omega)))).trans (hqv_ras i hi).2⟩
-    · intro b hb loc hloc
-      rw [readPacked_congr hw (hidx := mul_add_lt_mul_bound hb hloc) (fun a ⟨ha1, ha2⟩ =>
-        hfin_to_ras_nonBmBt a (by omega) (Or.inl (by
-          dsimp only [M] at hq_bm ha2; omega))),
-        hls_ras b hb loc hloc]
-      simp -zeta only [hb, true_and, ↓reduceIte]
-    · intro b hb
-      have hbm_fin_eq : ∀ idx < 16 * M,
-          readPacked (base + offBktMeta c U V w n_max) gBits w s_fin.mem idx =
-            readPacked (base + offBktMeta c U V w n_max) gBits w s_ffm.mem idx :=
-        fun idx hidx => readPacked_congr hw (hidx := hidx)
-          (fun a ⟨ha1, ha2⟩ =>
-            hfin_to_ffm a (by omega) (by dsimp only [M, gBits] at hq_bm ha2; omega))
-      have hs_b : readPacked (base + offBktMeta c U V w n_max) gBits w s_ffm.mem (16 * b + 1) =
-          salts b :=
-        (hffm_keep (16 * b + 1) (by omega) (Or.inl (by omega))).trans (hbab_salts b hb)
+      fun i hi => ⟨rp hi (by omega) (by omega) (hqv_ras i hi).1,
+        rp hi (by omega) (by omega) (hqv_ras i hi).2⟩,
+      fun b hb loc hloc => rp (mul_add_lt_mul_bound hb hloc) (by omega) (by omega)
+        (hls_ras b hb loc hloc),
+      fun b hb => ?_,
+      fun b hb k hk => rp (mul_add_lt_mul_bound hb hk) (by omega) (by omega) (hbp_ras b hb k hk),
+      fun j hj => ⟨rp hj (by omega) (by omega) (hpool_ras j hj).1,
+        rp hj (by omega) (by omega) (hpool_ras j hj).2⟩,
+      fun sIdx hsIdx => ?_,
+      ⟨hmt_pos, Nat.zero_le _, hm12, hm13, fun u hu ch hch => (htc _ (htrie_idx hu hch)).1,
+        fun _ h1 h2 => absurd h1 (Nat.not_le.mpr h2),
+        fun u hu => by obtain rfl := Nat.lt_one_iff.mp hu; exact ⟨htm0_2, fun h => absurd rfl h⟩,
+        fun _ h => absurd h (Nat.not_lt_zero _)⟩,
+      ⟨hmt_pos, Nat.zero_le _, hm14, hm15, fun u hu ch hch => (htc _ (htrie_idx hu hch)).2,
+        fun _ h1 h2 => absurd h1 (Nat.not_le.mpr h2),
+        fun u hu => by obtain rfl := Nat.lt_one_iff.mp hu; exact ⟨htm1_2, fun h => absurd rfl h⟩,
+        fun _ h => absurd h (Nat.not_lt_zero _)⟩,
+      fun _ h => absurd h (Nat.not_lt_zero _)⟩
+    · have hbm : ∀ idx < 16 * numBucketsWhp n_max,
+          readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w s_fin.mem idx =
+            readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w s_ffm.mem idx :=
+        fun idx hidx => readPacked_congr hw (hidx := hidx) fun a ⟨ha1, ha2⟩ =>
+          hfin_ffm a (by omega) (by omega)
+      have hs_b := (hffm_keep (16 * b + 1) (by omega) (Or.inl (by omega))).trans
+        (hbab_salts b hb)
       obtain ⟨_, _, _, _, _, _, _, _, _⟩ := hffm_bm b hb
-      simp_rw [ite_eq_left hb]
+      rw [show fs.bktCount b = _ from ite_eq_left hb, show fs.liveInsCount b = _ from
+        ite_eq_left hb, show fs.bktSalt b = salts b from ite_eq_left hb]
       refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-        exact (hbm_fin_eq _ (by omega)).trans (by assumption)
-    · intro b hb k hk
-      exact (readPacked_congr hw (hidx := mul_add_lt_mul_bound hb hk) (fun a ⟨ha1, ha2⟩ =>
-        hfin_to_ras_nonBmBt a (by omega) (Or.inr ⟨by omega, by
-          dsimp only [M, cb, gBits] at hq_bm ha2; omega⟩))).trans (hbp_ras b hb k hk)
-    · intro j hj
-      exact ⟨(readPacked_congr hw (hidx := hj) (fun a ⟨ha1, ha2⟩ =>
-          hfin_to_ras_nonBmBt a (by omega) (Or.inr ⟨by omega, by
-            dsimp only [gBits] at hq_bm ha2; omega⟩))).trans (hpool_ras j hj).1,
-        (readPacked_congr hw (hidx := hj) (fun a ⟨ha1, ha2⟩ =>
-          hfin_to_ras_nonBmBt a (by omega) (Or.inr ⟨by omega, by
-            dsimp only [gBits] at hq_bm ha2; omega⟩))).trans (hpool_ras j hj).2⟩
-    · intro sIdx hsIdx
-      have hdiv_lt : sIdx / 3 < M := by omega
-      have hrole_lt : sIdx % 3 < 3 := Nat.mod_lt _ (by decide)
+        exact (hbm _ (by omega)).trans (by assumption)
+    · have hdiv_lt : sIdx / 3 < numBucketsWhp n_max := by omega
       have hsl_bab := hbab_sl sIdx hsIdx
       rw [ite_eq_left hdiv_lt] at hsl_bab
-      have hbm_eq_bab : ∀ idx < 16 * M, 10 ≤ idx % 16 →
-          readPacked (base + offBktMeta c U V w n_max) gBits w s_fin.mem idx =
-            readPacked (base + offBktMeta c U V w n_max) gBits w s_bab.mem idx :=
-        fun idx hidx h10 =>
-          (readPacked_congr hw (hidx := hidx)
-            (fun a ⟨ha1, ha2⟩ => hfin_to_ffm a (by omega)
-              (by dsimp only [M, gBits] at hq_bm ha2; omega))).trans
-            (hffm_keep idx hidx (Or.inr h10))
-      have hbt_eq_bab : ∀ a, base + offBtMeta c U V w n_max ≤ a →
-          a < base + offTrieChild0 c U V w n_max → s_fin.mem a = s_bab.mem a :=
-        fun a ha1 ha2 => (hfin_to_ffm a (by omega) ha2).trans (hout_ffm a (Or.inr (by omega)))
-      simpa only [backPtr, bktCnt, M, hdiv_lt, true_and, ↓reduceIte] using
+      have hbm_bab : ∀ idx < 16 * numBucketsWhp n_max, 10 ≤ idx % 16 →
+          readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w s_fin.mem idx =
+            readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w s_bab.mem idx :=
+        fun idx hidx h10 => (readPacked_congr hw (hidx := hidx) fun a ⟨ha1, ha2⟩ =>
+          hfin_ffm a (by omega) (by omega)).trans (hffm_keep idx hidx (Or.inr h10))
+      simpa only [hfs, csrToFast, hdiv_lt, true_and, ↓reduceIte] using
         bTreeSliceMemRep_congr hw hsIdx
-          ⟨hbm_eq_bab _ (by omega) (by omega), hbm_eq_bab _ (by omega) (by omega)⟩
-          hbt_eq_bab hsl_bab
-    · dsimp only [BufTrieMemRep, emptyBufTrie]
-      refine ⟨hmt_pos, Nat.zero_le _, hm12, hm13, fun u hu ch hch => ?_,
-        fun _ h1 h2 => absurd h1 (Nat.not_le.mpr h2), fun u hu => ?_,
-        fun _ h => absurd h (Nat.not_lt_zero _)⟩
-      · rw [ite_eq_left rfl]
-        have hidx : u * 2 ^ bCharWhp n_max + ch < trieChildEntriesWhp c n_max := by
-          unfold trieChildEntriesWhp; exact mul_add_lt_mul_bound hu hch
-        exact (readPacked_congr hw (hidx := hidx) (fun a ⟨ha1, ha2⟩ =>
-          hout_whd a (Or.inr (Or.inl ⟨by omega, by
-            have h14 : offTrieChild1 c U V w n_max =
-              offTrieChild0 c U V w n_max + packedWords (trieChildEntriesWhp c n_max) gBits w := rfl
-            dsimp only [gBits] at h14
-            unfold offTrieMeta0; omega⟩)))).trans (hztc_ch _ hidx).1
-      · obtain rfl := Nat.lt_one_iff.mp hu
-        exact ⟨htm0_2, fun h => absurd rfl h⟩
-    · dsimp only [BufTrieMemRep, emptyBufTrie]
-      simp_rw [ite_eq_right Nat.one_ne_zero]
-      refine ⟨hmt_pos, Nat.zero_le _, hm14, hm15, fun u hu ch hch => ?_,
-        fun _ h1 h2 => absurd h1 (Nat.not_le.mpr h2), fun u hu => ?_,
-        fun _ h => absurd h (Nat.not_lt_zero _)⟩
-      · have hidx : u * 2 ^ bCharWhp n_max + ch < trieChildEntriesWhp c n_max := by
-          unfold trieChildEntriesWhp; exact mul_add_lt_mul_bound hu hch
-        have h14 : offTrieChild1 c U V w n_max =
-          offTrieChild0 c U V w n_max + packedWords (trieChildEntriesWhp c n_max) gBits w := rfl
-        have h15 : offTrieMeta0 c U V w n_max =
-          offTrieChild1 c U V w n_max + packedWords (trieChildEntriesWhp c n_max) gBits w := rfl
-        dsimp only [gBits] at h14 h15
-        exact (readPacked_congr hw (hidx := hidx) (fun a ⟨ha1, ha2⟩ =>
-          hout_whd a (Or.inr (Or.inl ⟨by omega, by omega⟩)))).trans (hztc_ch _ hidx).2
-      · obtain rfl := Nat.lt_one_iff.mp hu
-        exact ⟨htm1_2, fun h => absurd rfl h⟩
-  · rw [htot_step.1]
-    exact hfr_whd.trans (hfr_ztc.trans (hfr_ffm.trans (hfr_bab.trans hfr_ras)))
-  · rw [htot_step.1]
-    rcases ha with ha_lo | ha_hi
-    · exact (hout_whd a (Or.inl ha_lo)).trans
-        ((hout_ztc a (Or.inl (by omega))).trans
-          ((hout_ffm a (Or.inl (by omega))).trans
-            ((hout_bab a (Or.inl (by omega))).trans (hout_ras a (Or.inl (by omega))))))
-    · exact (hout_whd a (Or.inr (Or.inr (by omega)))).trans
-        ((hout_ztc a (Or.inr (by omega))).trans
-          ((hout_ffm a (Or.inr (by omega))).trans
-            ((hout_bab a (Or.inr (Or.inr (by omega)))).trans
-              (hout_ras a (Or.inr (by omega))))))
+          ⟨hbm_bab _ (by omega) (by omega), hbm_bab _ (by omega) (by omega)⟩
+          (fun a ha1 ha2 => (hfin_ffm a (by omega) ha2).trans (hout_ffm a (by omega))) hsl_bab
+  · exact (hout_whd a (by omega)).trans <| (hout_ztc a (by omega)).trans <|
+      (hout_ffm a (by omega)).trans <| (hout_bab a (by omega)).trans (hout_ras a (by omega))
 
 /-! ## Section 2: `trySelfHealGenProg` (`CsrMemRep → WhpMemRep`) -/
 

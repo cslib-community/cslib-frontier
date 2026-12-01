@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded
 public import CslibFrontier.Foundations.Data.BitString.List.FinWord
 import Mathlib.Data.Nat.Size
+import CslibFrontier.Foundations.Data.Nat.Log
 
 /-!
 # Replaying a proof tree with a stack of gates
@@ -85,6 +86,103 @@ theorem replayVisit_eq_some_iff [DecidableRel C.orChild]
       · simp +contextual [replayVisit, replayGate, hkind, h, ExistsUnique,
           Option.forall, Option.exists]
 
+/-- The remaining visit bound sums the full binary unfolding bound of each pending gate. -/
+@[expose] def pendingVisitBound (C : LayeredSemiUnboundedCircuit G) (pending : List G) : ℕ :=
+  (pending.map fun g => 2 ^ (C.layer g + 1) - 1).sum
+
+/-- A pending gate contributes at least one remaining visit. -/
+theorem pendingVisitBound_pos_cons (C : LayeredSemiUnboundedCircuit G)
+    (g : G) (pending : List G) : 0 < C.pendingVisitBound (g :: pending) := by
+  simp only [pendingVisitBound, List.map_cons, List.sum_cons, pow_succ]
+  have := Nat.two_pow_pos (C.layer g)
+  omega
+
+/-- A successful visit strictly decreases the remaining visit bound, including when one gate
+is replaced by two children. -/
+theorem pendingVisitBound_lt_of_replayGate [DecidableRel C.orChild]
+    {g : G} {pending next : List G} {choice : Option G}
+    (h : replayGate (C.kind g) (fun c => decide (C.orChild g c)) choice pending = some next) :
+    C.pendingVisitBound next < C.pendingVisitBound (g :: pending) := by
+  have hpos (gate : G) : 0 < 2 ^ C.layer gate := Nat.two_pow_pos _
+  cases hk : C.kind g with
+  | leaf b =>
+    cases b <;> cases choice <;> simp only [replayGate, hk, reduceCtorEq, Option.some.injEq] at h
+    subst next
+    simp only [pendingVisitBound, List.map_cons, List.sum_cons, pow_succ]
+    have := hpos g
+    omega
+  | and children =>
+    cases children with
+    | unary child =>
+      cases choice <;> simp only [replayGate, hk, reduceCtorEq, Option.some.injEq] at h
+      subst next
+      simp only [pendingVisitBound, List.map_cons, List.sum_cons]
+      rw [C.layer_andUnary hk, pow_succ]
+      have := hpos g
+      omega
+    | binary left right =>
+      cases choice <;> simp only [replayGate, hk, reduceCtorEq, Option.some.injEq] at h
+      subst next
+      obtain ⟨hl, hr⟩ := C.layer_andBinary hk
+      simp only [pendingVisitBound, List.map_cons, List.sum_cons]
+      rw [hl, hr, pow_succ]
+      have := hpos g
+      omega
+  | or =>
+    cases choice with
+    | none => simp [replayGate, hk] at h
+    | some child =>
+      by_cases hc : C.orChild g child
+      · simp only [replayGate, hk, decide_eq_true hc, ite_true, Option.some.injEq] at h
+        subst next
+        simp only [pendingVisitBound, List.map_cons, List.sum_cons]
+        rw [C.layer_orChild hk hc, pow_succ]
+        have := hpos g
+        omega
+      · simp [replayGate, hk, hc] at h
+
+/-- A successful visit uses at least one unit of the remaining visit budget. If each visit
+costs at most `bound`, the running total plus the budget for pending gates cannot increase. -/
+theorem replayWeightPotential_le_of_replayGate [DecidableRel C.orChild]
+    {g : G} {pending next : List G} {choice : Option G}
+    (hvisit : replayGate (C.kind g) (fun c => decide (C.orChild g c)) choice pending = some next)
+    (total weight bound : ℕ) (hweight : weight ≤ bound) :
+    total + weight + C.pendingVisitBound next * bound ≤
+      total + C.pendingVisitBound (g :: pending) * bound := by
+  have hcost := Nat.mul_le_mul_right bound
+    (Nat.succ_le_of_lt (C.pendingVisitBound_lt_of_replayGate hvisit))
+  calc
+    total + weight + C.pendingVisitBound next * bound ≤
+        total + bound + C.pendingVisitBound next * bound :=
+      Nat.add_le_add_right (Nat.add_le_add_left hweight total) _
+    _ = total + (C.pendingVisitBound next + 1) * bound := by
+      rw [Nat.add_mul, Nat.one_mul]
+      omega
+    _ ≤ total + C.pendingVisitBound (g :: pending) * bound :=
+      Nat.add_le_add_left hcost total
+
+/-- Logarithmic AND-depth bounds a single root's visit budget by a polynomial
+in the size parameter. -/
+theorem pendingVisitBound_singleton_le_of_andLevel_le (C : LayeredSemiUnboundedCircuit G)
+    (g : G) (n depthFactor : ℕ) (h : C.andLevel g ≤ depthFactor * (Nat.log2 n + 1)) :
+    C.pendingVisitBound [g] ≤ (2 * (n + 1)) ^ (2 * depthFactor + 2) := by
+  let logSize := Nat.log2 n + 1
+  have hd : C.layer g + 1 ≤ 2 * (C.andLevel g + 1) := by
+    simp only [andLevel]
+    omega
+  have hb : 2 * (C.andLevel g + 1) ≤ (2 * depthFactor + 2) * logSize := by
+    change C.andLevel g ≤ depthFactor * logSize at h
+    have hp : 1 ≤ logSize := Nat.succ_le_succ (Nat.zero_le _)
+    rw [Nat.mul_add, Nat.add_mul, Nat.mul_assoc, Nat.mul_one]
+    exact Nat.add_le_add (Nat.mul_le_mul_left 2 h) (Nat.mul_le_mul_left 2 hp)
+  calc
+    C.pendingVisitBound [g] ≤ 2 ^ (C.layer g + 1) := by
+      simp [pendingVisitBound]
+    _ ≤ 2 ^ ((2 * depthFactor + 2) * logSize) := Nat.pow_le_pow_right (by decide) (hd.trans hb)
+    _ = (2 ^ logSize) ^ (2 * depthFactor + 2) := by rw [← pow_mul, Nat.mul_comm logSize]
+    _ ≤ (2 * (n + 1)) ^ (2 * depthFactor + 2) :=
+      Nat.pow_le_pow_left (Nat.two_pow_log2_succ_le n) _
+
 /-- Replay using one unit of fuel per visited gate and a running weight total.
 Success requires consuming all pending gates and OR choices. -/
 @[expose] def replayProofTreeFrom (C : LayeredSemiUnboundedCircuit G) [DecidableRel C.orChild]
@@ -117,7 +215,9 @@ private theorem replayVisit_of_replayGate [DecidableRel C.orChild]
   intro other ho
   cases choice <;> cases other <;> simp_all
 
-private theorem replayOnlineFrom_cons_some [DecidableRel C.orChild]
+/-- A successful online visit on a nonempty stack has one legal current choice, followed by
+successful replay from the updated stack and weight. -/
+theorem replayOnlineFrom_cons_some [DecidableRel C.orChild]
     (w : G → ℕ) {fuel : ℕ} {g : G} {pending : List G} {trace : List (Option G)}
     {start total : ℕ} (h : C.replayOnlineFrom w (fuel + 1) (g :: pending) trace start =
       some total) :
@@ -220,6 +320,39 @@ theorem length_pendingGateBits {N : ℕ} (stack : List (Fin N)) :
     rw [Cslib.BitString.length_finWord g,
       ← pendingGateBits, ih, Nat.succ_mul, Nat.add_comm]
 
+private theorem readPendingGateBits_cons {N : ℕ} (g : Fin N) (stack : List (Fin N)) :
+    Cslib.BitString.readFinWord (pendingGateBits (g :: stack)) =
+      some (g, pendingGateBits stack) :=
+  (Cslib.BitString.readFinWord_eq_some_iff _ _ _).mpr rfl
+
+/-- Exactly the empty pending stack has an empty frame encoding. -/
+@[simp] theorem pendingGateBits_eq_nil_iff {N : ℕ} (pending : List (Fin N)) :
+    pendingGateBits pending = [] ↔ pending = [] := by
+  cases pending with
+  | nil => simp [pendingGateBits]
+  | cons gate rest =>
+    refine ⟨fun h => ?_, fun h => by cases h⟩
+    have hlen := congrArg List.length h
+    rw [length_pendingGateBits, List.length_nil] at hlen
+    have hp : 0 < (gate :: rest).length * N.size :=
+      Nat.mul_pos (Nat.succ_pos _) (Nat.size_pos.mpr (Nat.zero_lt_of_lt gate.isLt))
+    omega
+
+/-- The fixed-width stack encoding determines the pending gate IDs. -/
+theorem pendingGateBits_injective {N : ℕ} :
+    Function.Injective (pendingGateBits (N := N)) := by
+  intro first second h
+  induction first generalizing second with
+  | nil => exact ((pendingGateBits_eq_nil_iff second).mp h.symm).symm
+  | cons gate pending ih =>
+    cases second with
+    | nil => exact (List.cons_ne_nil _ _ ((pendingGateBits_eq_nil_iff _).mp h)).elim
+    | cons next rest =>
+      have he := congrArg (Cslib.BitString.readFinWord (N := N)) h
+      rw [readPendingGateBits_cons, readPendingGateBits_cons, Option.some.injEq,
+        Prod.mk.injEq] at he
+      rw [he.1, ih he.2]
+
 /-- Read one gate frame, check its online choice, and push its children as Boolean frames.
 The already pending frames are untouched. -/
 @[expose] def replayStackVisit {N : ℕ} (C : LayeredSemiUnboundedCircuit (Fin N))
@@ -236,10 +369,7 @@ theorem replayStackVisit_pendingGateBits {N : ℕ} (C : LayeredSemiUnboundedCirc
       (replayGate (C.kind g) (fun c => decide (C.orChild g c)) choice stack).map
         pendingGateBits := by
   unfold replayStackVisit
-  have hpop : Cslib.BitString.readFinWord (pendingGateBits (g :: stack)) =
-      some (g, pendingGateBits stack) :=
-    (Cslib.BitString.readFinWord_eq_some_iff _ _ _).mpr rfl
-  rw [hpop]
+  rw [readPendingGateBits_cons]
   change (replayGate (C.kind g) (fun c => decide (C.orChild g c)) choice []).bind
     (fun pushed => some (pendingGateBits pushed ++ pendingGateBits stack)) = _
   cases hk : C.kind g with
@@ -504,6 +634,27 @@ theorem proofTree_of_replay [DecidableRel C.orChild] (w : G → ℕ)
           exact ⟨p, by simpa only [ProofForest.choices, List.append_nil] using hc,
             by simpa only [ProofForest.weight, Nat.add_zero] using hw⟩
 
+/-- Starting with one gate and zero weight, a complete online replay returns a total
+exactly when a proof tree at that gate has that weight. -/
+theorem exists_replayOnlineFrom_singleton_iff [DecidableRel C.orChild] (w : G → ℕ)
+    (g : G) (total : ℕ) :
+    (∃ visits, C.replayOnlineFrom w (C.pendingVisitBound [g]) [g] visits 0 = some total) ↔
+      ∃ p : ProofTree C g, p.weight w = total := by
+  let fuel := C.pendingVisitBound [g]
+  constructor
+  · rintro ⟨visits, hv⟩
+    obtain ⟨p, _, hp⟩ :=
+      proofTree_of_replay w (replayProofTreeFrom_eq_some_of_online w fuel [g] visits 0 _ hv)
+    exact ⟨p, hp⟩
+  · rintro ⟨p, rfl⟩
+    have hbound : fuel = 2 ^ (C.layer g + 1) - 1 := by simp [fuel, pendingVisitBound]
+    have hp := p.replay_choices_of_layer w
+    rw [← hbound] at hp
+    change C.replayProofTreeFrom w fuel [g] p.choices 0 = some (p.weight w) at hp
+    obtain ⟨visits, ⟨_, hv⟩, _⟩ :=
+      (C.replayProofTreeFrom_eq_some_iff_unique_online w fuel [g] p.choices 0 _).mp hp
+    exact ⟨visits, hv⟩
+
 /-- If the gate has a unique minimum proof tree, exactly one choice list replays to
 its weight with the root-layer fuel bound. -/
 theorem ProofTree.existsUnique_replay_min [DecidableRel C.orChild] (w : G → ℕ) {g : G}
@@ -515,5 +666,23 @@ theorem ProofTree.existsUnique_replay_min [DecidableRel C.orChild] (w : G → �
   have hq : IsMinOn (ProofTree.weight w) Set.univ q :=
     isMinOn_univ_iff.mpr fun r => hweight.symm ▸ isMinOn_univ_iff.mp hp r
   rw [← hchoices, huniq q hq]
+
+/-- A unique minimum proof tree has a unique online transcript, including the deterministic
+visits between its OR choices. -/
+theorem ProofTree.existsUnique_online_min [DecidableRel C.orChild] (w : G → ℕ) {g : G}
+    (p : ProofTree C g) (hp : IsMinOn (ProofTree.weight w) Set.univ p)
+    (huniq : ∀ q : ProofTree C g, IsMinOn (ProofTree.weight w) Set.univ q → q = p) :
+    ∃! visits, C.replayOnlineFrom w (C.pendingVisitBound [g]) [g] visits 0 = some (p.weight w) := by
+  let fuel := C.pendingVisitBound [g]
+  have hbound : fuel = 2 ^ (C.layer g + 1) - 1 := by simp [fuel, pendingVisitBound]
+  obtain ⟨choices, hc, hunique⟩ := p.existsUnique_replay_min w hp huniq
+  rw [← hbound] at hc hunique
+  change C.replayProofTreeFrom w fuel [g] choices 0 = some (p.weight w) at hc
+  obtain ⟨visits, ⟨_, hv⟩, hvisit⟩ :=
+    (C.replayProofTreeFrom_eq_some_iff_unique_online w fuel [g] choices 0 _).mp hc
+  refine ⟨visits, hv, ?_⟩
+  intro other ho
+  exact hvisit other ⟨hunique _ (replayProofTreeFrom_eq_some_of_online w fuel [g] other 0 _ ho),
+    ho⟩
 
 end Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit

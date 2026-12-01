@@ -621,7 +621,7 @@ theorem length_encList_greedyParityRowsAt (countSys : List (List Bool) → ℕ)
   | zero => simp only [greedyParityRowsAt_zero, Nat.zero_mul, Nat.add_zero]
   | succ i ih =>
     rw [greedyParityRowsAt_succ, encList_append, List.length_append, ih, encList_cons, encList_nil,
-      List.append_nil, length_frame, encBits_apply, length_selectBestTestRow]; ring
+      List.append_nil, length_delimit, encBits_apply, length_selectBestTestRow]; ring
 
 /-- **Exact bridge from `greedyParityRows` to `CNF.numPassing_greedy`**
 ([OpenAI2026ETH], Lemma 6.2).

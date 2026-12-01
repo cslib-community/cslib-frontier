@@ -542,7 +542,7 @@ theorem isPPTOn_runExtractedWord {Message : Type} {encM : Message ↪ List Bool}
       change (encPayloadLogOf encM (acc ++ [(payload, sig)])).length ≤
         (encPayloadLogOf encM acc).length + growth caller req.2
       simp only [encPayloadLogOf, encList_append, encList_cons, encList_nil, List.length_append,
-        List.length_nil, length_frame, encPayloadLogEntryOf, length_encPair, encBits_apply,
+        List.length_nil, length_delimit, encPayloadLogEntryOf, length_encPair, encBits_apply,
         growth, polyB, B] at hplen hslen ⊢
       omega)
   have hres' := ComputableInPolyTime.snd encExtractedCaller

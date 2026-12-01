@@ -79,17 +79,6 @@ namespace Cslib.Circuits.Boolean
 
 /-! ### Circuit reindexing along a gate bijection -/
 
-/-- Map the child gate references of an `AndInputs` along a function. -/
-def AndInputs.map {G G' : Type*} (f : G → G') : AndInputs G → AndInputs G'
-  | .unary c => .unary (f c)
-  | .binary l r => .binary (f l) (f r)
-
-/-- Map the child gate references of a `GateKind` along a function. -/
-def GateKind.map {G G' : Type*} (f : G → G') : GateKind G → GateKind G'
-  | .leaf b => .leaf b
-  | .and inp => .and (inp.map f)
-  | .or => .or
-
 namespace LayeredSemiUnboundedCircuit
 
 variable {G G' : Type*}

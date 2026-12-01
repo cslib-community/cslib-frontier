@@ -50,13 +50,13 @@ theorem retentionChannels_affineRetains {ident : V → ZMod P} (hident : Functio
       (fun s v => affineRetains P H ⌈P * a⌉₊ s (ident v)) (a ^ H)
       ((((⌈P * a⌉₊ : ℕ) : ℝ) / P) ^ H) 1 (2 ^ H) (2 ^ H) 4 := by
   obtain ⟨hL, hlow, hup, hpair, htail⟩ := affineRetains_rates (H := H) hPa ha
-  have hdens (v : V) : (dens {s | affineRetains P H ⌈P * a⌉₊ s (ident v)} : ℝ) =
+  have hdens (v : ZMod P) : (dens {s | affineRetains P H ⌈P * a⌉₊ s v} : ℝ) =
       (((⌈P * a⌉₊ : ℕ) : ℝ) / P) ^ H := by
     rw [dens_affineRetains hL]
     push_cast; rfl
-  refine ⟨hdens, hdens, (one_mul (a ^ H)).symm ▸ hlow, hup,
-    fun _ _ hwy => hpair _ _ (hident.ne hwy), fun A hA => ?_⟩
-  simpa only [filter_image, card_image_of_injective _ hident] using
-    htail (A.image ident) (hA.image ident)
+  have hc : RetentionChannels (affineRetains P H ⌈P * a⌉₊) (affineRetains P H ⌈P * a⌉₊)
+      (a ^ H) ((((⌈P * a⌉₊ : ℕ) : ℝ) / P) ^ H) 1 (2 ^ H) (2 ^ H) 4 :=
+    ⟨hdens, hdens, (one_mul (a ^ H)).symm ▸ hlow, hup, hpair, htail⟩
+  exact hc.comp ⟨ident, hident⟩
 
 end Cslib.Probability

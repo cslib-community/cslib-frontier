@@ -24,9 +24,9 @@ of the product of the signs `(-1) ^ f` at the corners (`NOF.cubeExpectation`). T
 says that with `k ≥ 1` players the discrepancy of `f` under the uniform distribution satisfies
 `disc(f) ^ (2 ^ k) ≤ E(f)` (`NOF.discrepancy_uniformOfFintype_pow_le`). This is the BNS–Chung
 criterion [BabaiNisanSzegedy1992][Chung1990], in the proof of Raz [Raz2000]; see also
-[Jukna, Section 5.6][Jukna2012]. So to bound the discrepancy, and
-with it the communication complexity of `f` (`NOF.PublicCoin.two_mul_le_two_pow_mul_discrepancy`),
-it suffices to compute the cube expectation.
+[Jukna, Section 5.6][Jukna2012]. So to bound the discrepancy, and with it the communication
+complexity of `f` (`ViewProtocol.PublicCoin.two_mul_le_two_pow_mul_discrepancy`), it suffices to
+compute the cube expectation.
 
 The proof is `k` applications of the Cauchy–Schwarz inequality, one per player
 (`NOF.pow_expect_mul_prod_le`). A cylinder intersection's indicator is the product over players `i`
@@ -194,8 +194,9 @@ theorem discrepancy_uniformOfFintype_pow_le [Nonempty ι] [∀ i, Nonempty (X i)
     (f : (∀ i, X i) → Bool) :
     discrepancy (PMF.uniformOfFintype (∀ i, X i)) f ^ (2 ^ Fintype.card ι) ≤
       cubeExpectation f := by
-  obtain ⟨φ, hφ⟩ := exists_abs_sum_eq_discrepancy (PMF.uniformOfFintype (∀ i, X i)) f
-  rw [← hφ, (Nat.even_pow' Fintype.card_ne_zero |>.mpr even_two).pow_abs]
+  obtain ⟨φ, hφ⟩ := ViewProtocol.exists_abs_sum_eq_discrepancy view
+    (PMF.uniformOfFintype (∀ i, X i)) f
+  rw [discrepancy, ← hφ, (Nat.even_pow' Fintype.card_ne_zero |>.mpr even_two).pow_abs]
   -- The signed sum over the cylinder intersection, as an average of `f`'s sign against the
   -- product of the players' indicators.
   have hsum : ∑ x with x ∈ cylinderIntersection φ,
@@ -205,10 +206,11 @@ theorem discrepancy_uniformOfFintype_pow_le [Nonempty ι] [∀ i, Nonempty (X i)
     refine sum_congr rfl fun x _ => ?_
     simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast]
     by_cases hx : x ∈ cylinderIntersection φ
-    · rw [ite_eq_left hx, prod_eq_one fun i _ => ite_eq_left (mem_cylinderIntersection.mp hx i)]
+    · rw [ite_eq_left hx,
+        prod_eq_one fun i _ => ite_eq_left (ViewProtocol.mem_viewCylinder.mp hx i)]
       ring
     · rw [ite_eq_right hx]
-      obtain ⟨i, hi⟩ := not_forall.mp (mem_cylinderIntersection.not.mp hx)
+      obtain ⟨i, hi⟩ := not_forall.mp (ViewProtocol.mem_viewCylinder.not.mp hx)
       rw [prod_eq_zero (mem_univ i) (ite_eq_right hi)]
       ring
   rw [hsum]

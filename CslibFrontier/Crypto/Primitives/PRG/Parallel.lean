@@ -14,21 +14,24 @@ import CslibFrontier.Crypto.Primitives.PRG.Game
 import CslibFrontier.Probability.Product.Resample
 
 /-!
-# Parallel composition of finite pseudorandom generators
+# Parallel composition of finite pseudorandom generators: concrete hybrid step
 
-Given a PRG `G : Generator Seed Output` and `n : ℕ`, the `n`-wise parallel composition
+Given a finite generator `G : Generator Seed Output` and `n : ℕ`, the `n`-wise parallel composition
 `G.parallel n` evaluates `G` independently on `n` seeds:
 `G'(s_1, ..., s_n) := (G(s_1), ..., G(s_n))` ([BonehShoup2023], §3.4.1).
 
-In the finite-type PRG game (`Attack Game 3.1`), adversaries are unrestricted `PMF` kernels, so
-no efficiency claim is made here. For every `[NeZero n]` and every adversary `A` attacking
-`G.parallel n`, `G.parallelReduction n A` samples a uniform hybrid index `ω : Fin n` and achieves
-the exact relation `PRGadv[A, G'] = n · PRGadv[B, G]` of [BonehShoup2023], Theorem 3.2 (p. 55):
-`(G.parallel n).advantage A = n * G.advantage (G.parallelReduction n A)`.
+This file proves the concrete finite-instance hybrid step toward [BonehShoup2023], Theorem 3.2
+(p. 55), not the asymptotic theorem. In the finite-type PRG game (`Attack Game 3.1`), adversaries
+are unrestricted `PMF` kernels, so no running-time certificate is proved here: for every
+`[NeZero n]` and every adversary `A` attacking `G.parallel n`, `G.parallelReduction n A` samples a
+uniform hybrid index `ω : Fin n` and achieves the finite-type identity
+`(G.parallel n).advantage A = n * G.advantage (G.parallelReduction n A)` (`advantage_parallel_eq`).
 
-For the uniform strict-PPT asymptotic statement on bit-list ensembles (which delegates to the
-library's certified `sequenceTest` reduction and incurs loss `dyadicSize (count n)`), see
-`CslibFrontier.Crypto.Computational.PseudorandomGenerator.Parallel`.
+For the certified uniform strict-PPT asymptotic theorem on bit-list ensembles, see
+`Cslib.Crypto.computationallyIndistinguishable_parallelGenerator` in
+`CslibFrontier/Crypto/Computational/PseudorandomGenerator/Parallel.lean` (registered
+`prg-parallel-composition`), which delegates to the certified `sequenceTest` reduction and incurs
+loss `dyadicSize (count n)`.
 
 ## Main definitions
 
@@ -36,12 +39,12 @@ library's certified `sequenceTest` reduction and incurs loss `dyadicSize (count 
 * `Cslib.Crypto.PRG.Generator.parallelReduction`: single-coordinate hybrid reduction adversary
   `B` against `G`.
 
-## Main results
+## Concrete finite steps toward Theorem 3.2
 
 * `Cslib.Crypto.PRG.Generator.outputDist_parallel`: the output law of `G.parallel n` is the
   `n`-fold independent product of `G.outputDist`.
-* `Cslib.Crypto.PRG.Generator.advantage_parallel_eq`: for `[NeZero n]`,
-  `(G.parallel n).advantage A = n * G.advantage (G.parallelReduction n A)`.
+* `Cslib.Crypto.PRG.Generator.advantage_parallel_eq`: concrete finite-instance hybrid identity
+  `(G.parallel n).advantage A = n * G.advantage (G.parallelReduction n A)` for `[NeZero n]`.
 
 ## References
 
@@ -100,7 +103,7 @@ private theorem parallelHybrid_self (G : Generator Seed Output) (n : ℕ) :
     simp [i.isLt]
   rw [parallelHybrid, h, PMF.pi_uniformOfFintype]
 
-/-- Hybrid reduction adversary `B` against `G` ([BonehShoup2023], Theorem 3.2, pp. 57–58):
+/-- Hybrid reduction adversary `B` against `G` (step of [BonehShoup2023], Theorem 3.2, pp. 57–58):
 samples `ω : Fin n` uniformly, fills coordinates `< ω` uniformly from `Output`, inserts its
 challenge `r` at coordinate `ω`, draws coordinates `> ω` from `G.outputDist`, and runs `A`. -/
 noncomputable def parallelReduction (G : Generator Seed Output) (n : ℕ) [NeZero n]
@@ -141,9 +144,12 @@ private theorem parallelHybrid_succ_bind (G : Generator Seed Output) (n : ℕ)
       omega
     simp [hi, hlt]
 
-/-- **Boneh–Shoup Theorem 3.2 (finite typed relation, p. 55):** For `[NeZero n]` and every
-unrestricted `PMF`-kernel adversary `A` against `G.parallel n`, `G.parallelReduction n A`
-satisfies `PRGadv[A, G'] = n · PRGadv[B, G]`. -/
+/-- Concrete finite-instance step (not the cited theorem [BonehShoup2023], Theorem 3.2, p. 55;
+see `CslibFrontier/Crypto/Computational/PseudorandomGenerator/Parallel.lean` and
+`Cslib.Crypto.computationallyIndistinguishable_parallelGenerator` for the certified uniform
+strict-PPT theorem). For `[NeZero n]` and every unrestricted `PMF`-kernel adversary `A` against
+`G.parallel n`, `G.parallelReduction n A` satisfies the finite-type hybrid identity
+`PRGadv[A, G'] = n · PRGadv[B, G]` without modeling adversary running time. -/
 theorem advantage_parallel_eq (G : Generator Seed Output) (n : ℕ) [NeZero n]
     (A : Adversary (Fin n → Output)) :
     (G.parallel n).advantage A = n * G.advantage (G.parallelReduction n A) := by

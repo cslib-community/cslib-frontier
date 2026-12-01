@@ -75,7 +75,7 @@ theorem time_takeBits_expanded (input : List Bool × ℕ) :
       124 * input.1.length + 21 * input.2 + 24 * (input.1.take input.2).length + 135 := by
   simp only [takeBits, takeBitsFramed, takeBitsInput, frameBits, encodeFrame, unframeBits,
     NativeCompiler.comp, NativeCompiler.pair, first, second,
-    ofTransducer, takeUnary, takeDropUnary, NativeCompiler.ofOutputEq, id_eq, length_frame,
+    ofTransducer, takeUnary, takeDropUnary, NativeCompiler.ofOutputEq, id_eq, length_delimit,
     length_encList_encBool,
     length_encPair, encBits_apply, encUnary_apply, List.length_replicate]
   omega
@@ -86,7 +86,7 @@ theorem workspace_takeBits_expanded (input : List Bool × ℕ) :
       60 * input.1.length + 13 * input.2 + 15 * (input.1.take input.2).length + 268 := by
   simp only [takeBits, takeBitsFramed, takeBitsInput, frameBits, encodeFrame, unframeBits,
     NativeCompiler.comp, NativeCompiler.pair, first, second,
-    ofTransducer, takeUnary, takeDropUnary, NativeCompiler.ofOutputEq, id_eq, length_frame,
+    ofTransducer, takeUnary, takeDropUnary, NativeCompiler.ofOutputEq, id_eq, length_delimit,
     length_encList_encBool,
     length_encPair, encBits_apply, encUnary_apply, List.length_replicate]
   omega

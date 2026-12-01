@@ -289,21 +289,21 @@ theorem setOf_timeDiagonal_notMem_DTIME_of_frequently_le {f J : ℕ → ℕ}
   have hbase : 2 * code.length + 1 ≤ n := (Nat.le_add_right _ _).trans hn
   have hcode : 2 ^ code.length ≤ n := (Nat.le_add_left _ _).trans hn
   let pad := List.replicate (n - (2 * code.length + 1)) false
-  have hlen : (frame code ++ pad).length = n := by
-    simp only [List.length_append, length_frame, pad, List.length_replicate]; omega
-  have hshort : Diagonal.shortDesc (frame (eDesc (desc eS eBit tm)) ++ pad) = true := by
+  have hlen : (delimit code ++ pad).length = n := by
+    simp only [List.length_append, length_delimit, pad, List.length_replicate]; omega
+  have hshort : Diagonal.shortDesc (delimit (eDesc (desc eS eBit tm)) ++ pad) = true := by
     grind [Diagonal.shortDesc, undelimit_delimit_append]
-  have htime : c₁ * f (frame (eDesc (desc eS eBit tm)) ++ pad).length + c₂ ≤
-      J (frame (eDesc (desc eS eBit tm)) ++ pad).length := by
+  have htime : c₁ * f (delimit (eDesc (desc eS eBit tm)) ++ pad).length + c₂ ≤
+      J (delimit (eDesc (desc eS eBit tm)) ++ pad).length := by
     rw [hlen]
     exact (Nat.add_le_add (Nat.mul_le_mul_right _ (le_max_left _ _))
       (le_max_right _ _)).trans htime
   obtain ⟨hhalt, hout⟩ := (htm _).runFrom_of_le htime
   have hd := clockedDiagonal_desc eS tm pad J hhalt hout
-  have hgx := hg (frame (eDesc (desc eS eBit tm)) ++ pad)
+  have hgx := hg (delimit (eDesc (desc eS eBit tm)) ++ pad)
   simp only [Set.mem_ofPred_eq, timeDiagonal, hshort, ↓reduceIte, hd] at hgx
   revert hgx
-  cases g (frame (eDesc (desc eS eBit tm)) ++ pad) <;> decide
+  cases g (delimit (eDesc (desc eS eBit tm)) ++ pad) <;> decide
 
 /-- **The diagonal argument for time.** Eventual domination of every linear time bound is a
 sufficient special case of diagonalization at arbitrarily large favorable lengths. -/

@@ -424,6 +424,31 @@ private theorem DiskCuts.toContinuousDrawing_extend {D : ContinuousDrawing G}
     (cuts.toContinuousDrawing.route e).extend t = cuts.radialExtend e t :=
   (cuts.routeWithRadialEnds e).extend_apply ⟨ht.1.le, ht.2.le⟩
 
+/-- The radial replacement agrees with the original edge at every retained time. -/
+theorem DiskCuts.toContinuousDrawing_extend_eq_of_mem_trimmed {D : ContinuousDrawing G}
+    (cuts : D.DiskCuts) (e : Fin G.edges.length) {t : ℝ}
+    (ht : t ∈ Icc (cuts.start e) (cuts.finish e)) :
+    (cuts.toContinuousDrawing.route e).extend t = (D.route e).extend t :=
+  ((cuts.routeWithRadialEnds e).extend_apply
+    ⟨(cuts.start_mem e).1.le.trans ht.1, ht.2.trans (cuts.finish_mem e).2.le⟩).trans
+    (cuts.radialExtend_of_mem_trimmedTimes e ht)
+
+/-- A time in a replaced end interval traverses the radial segment at that end. -/
+theorem DiskCuts.toContinuousDrawing_extend_mem_radialSegment {D : ContinuousDrawing G}
+    (cuts : D.DiskCuts) (d : G.Dart) {t : ℝ}
+    (ht : t ∈ if d.2 then Icc (cuts.finish d.1) 1 else Icc 0 (cuts.start d.1)) :
+    (cuts.toContinuousDrawing.route d.1).extend t ∈ cuts.radialSegment d := by
+  obtain ⟨e, b⟩ := d
+  cases b
+  · change t ∈ Icc 0 (cuts.start e) at ht
+    exact (cuts.routeWithRadialEnds e).extend_apply
+      ⟨ht.1, ht.2.trans ((cuts.start_mem e).2.le.trans (by norm_num))⟩ ▸
+        cuts.radialExtend_mem_startSegment e ht
+  · change t ∈ Icc (cuts.finish e) 1 at ht
+    exact (cuts.routeWithRadialEnds e).extend_apply
+      ⟨(by norm_num : (0 : ℝ) ≤ 2 / 3).trans ((cuts.finish_mem e).1.le.trans ht.1), ht.2⟩ ▸
+        cuts.radialExtend_mem_finishSegment e ht
+
 /-- Radial replacement preserves the embedding, including at loops and at
 vertices with several incident darts. -/
 theorem DiskCuts.toContinuousDrawing_isEmbedding {D : ContinuousDrawing G}
@@ -475,6 +500,11 @@ theorem DiskCuts.toContinuousDrawing_support {D : ContinuousDrawing G} (cuts : D
     cuts.toContinuousDrawing.support = cuts.support := by
   rw [support_eq_union_ranges, cuts.support_eq_union_routes]
   rfl
+
+/-- The support of the radially cut drawing is compact. -/
+theorem DiskCuts.isCompact_support {D : ContinuousDrawing G} (cuts : D.DiskCuts) :
+    IsCompact cuts.support :=
+  cuts.toContinuousDrawing_support ▸ cuts.toContinuousDrawing.isCompact_support
 
 open RotationSystem in
 /-- Replacing the ends of an edge by radial segments gives a path homotopy

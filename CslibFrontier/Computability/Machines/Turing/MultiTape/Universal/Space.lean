@@ -253,7 +253,7 @@ lemma length_encList_eq_sum {α : Type} [Inhabited α] (enc : α ↪ List Bool) 
   induction l with
   | nil => simp
   | cons a l ih =>
-    rw [encList_cons, List.length_append, length_frame, ih, List.length_cons,
+    rw [encList_cons, List.length_append, length_delimit, ih, List.length_cons,
       Finset.sum_range_succ']
     simp [add_comm]
 

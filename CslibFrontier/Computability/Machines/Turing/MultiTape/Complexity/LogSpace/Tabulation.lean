@@ -280,7 +280,7 @@ private theorem Reencoding.pair {α β : Type} {a a' : α ↪ List Bool} {b b' :
     (ra.compactAfter (.fst a b) (length_le_encPair_left a b))
     (rb.compactAfter (.snd a b) (length_le_encPair_right a b))
   expand := by
-    have hf : ComputableInLogSpace id a (encDelimited a) := .of_frame fun _ => rfl
+    have hf : ComputableInLogSpace id a (encDelimited a) := .of_delimit fun _ => rfl
     have hfr := after_expansion ra.expand ra.address hf
     obtain ⟨_, h₁⟩ := before_small hfr (fst a' b')
     obtain ⟨_, h₂⟩ := before_small rb.expand (snd a' b')
@@ -327,7 +327,7 @@ theorem ComputableInLogSpace.map_range {α β : Type} {e : α ↪ List Bool} {en
     ComputableInLogSpace (fun a => (List.range (r a)).map fun i => f (a, i)) e (encList enc) := by
   obtain ⟨compact, hbase⟩ := parameters.reencoding
   have hrow := hbase.pair unary_reencoding
-  have hf' := ComputableInLogSpace.frame.comp hf.encoding_comp
+  have hf' := ComputableInLogSpace.delimit.comp hf.encoding_comp
   obtain ⟨t, c, h⟩ := after_expansion hrow.expand hrow.address hf'
   have hraw := ComputableInLogSpace.flatMap_range hbase.compress hr h
   refine hraw.congr fun a => ?_

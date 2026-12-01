@@ -24,6 +24,8 @@ Concrete non-vacuous witnesses exercising:
      identity `E[v(ω)] = (1 / α) * (v ⬝ᵥ x*)`, plus convex-hull membership via
      `scaled_mem_convexHull_of_integralityGap`.
    * Non-vacuous instantiation of `exists_laviSwamyExPost_of_isCompact` on `P`.
+   * Negative boundary witnesses confirming `VerifiesIntegralityGap` rejects `α = 0`, `α = -1`,
+     and `α = 1 < 3/2`.
 2. **Archer–Tardos & related-machine scheduling** (`RelatedScheduling`):
    * Explicit threshold work rule `q(c) = if c ≤ 2 then 1 else 0` whose Archer–Tardos payment at
      `c = 1` equals the critical threshold `2`.
@@ -122,8 +124,8 @@ public theorem triangle_laviSwamy_nonvacuous :
         · subst hkj; simp only [hj, ↓reduceIte, triangleEmbed, Pi.zero_apply]
         · simp only [triangleEmbed, Pi.zero_apply, Pi.single_eq_of_ne hkj, ite_self]
   have hgap : VerifiesIntegralityGap trianglePolytope triangleEmbed (3 / 2) := by
-    intro w x hx
-    refine integralityGap_of_nonneg_approx (by norm_num) hx.1 hdown (fun u hu => ?_) w
+    refine integralityGap_of_nonneg_approx (by norm_num) (fun _ hx => hx.1) hdown
+      fun u hu x hx => ?_
     have hsum_le : x 0 + x 1 + x 2 ≤ 3 / 2 := by linarith [hx.2.1, hx.2.2.1, hx.2.2.2]
     obtain ⟨k0, -, hk0⟩ := Finset.exists_max_image (Finset.univ : Finset (Fin 3)) u
       Finset.univ_nonempty
@@ -171,7 +173,7 @@ public theorem triangle_laviSwamy_nonvacuous :
       all_goals try (rcases fin3_cases k with rfl | rfl | rfl <;> simp [triangleEmbed])
       all_goals simp [triangleEmbed]
   obtain ⟨M, hTIE, hIR, hNPT, -, hApprox⟩ :=
-    exists_laviSwamyExPost_of_isCompact (ι := Fin 3) (by norm_num) hP_compact
+    exists_laviSwamyExPost_of_isCompact (ι := Fin 3) hP_compact
       ⟨0, hembed none⟩ (fun x hx => hx.1) hembed hgap
   exact ⟨hgap, M, hTIE, hIR, hNPT, hApprox⟩
 
@@ -182,8 +184,55 @@ public theorem triangle_scaled_mem_convexHull :
       convexHull ℝ (Set.range triangleEmbed) := by
   have hx : (fun _ : Fin 3 => (1 / 2 : ℝ)) ∈ trianglePolytope := by
     refine ⟨fun _ => by norm_num, ?_, ?_, ?_⟩ <;> norm_num
-  exact scaled_mem_convexHull_of_integralityGap triangleEmbed
-    (fun w => triangle_laviSwamy_nonvacuous.1 w _ hx)
+  exact scaled_mem_convexHull_of_integralityGap triangleEmbed triangle_laviSwamy_nonvacuous.1.1
+    (fun w => triangle_laviSwamy_nonvacuous.1.2 w _ hx)
+
+/-- Negative boundary witness for `α = 0`: even on `P = Set.univ` with `0 ∈ Set.range triangleEmbed`
+(where the unguarded division inequality `(w ⬝ᵥ x) / 0 ≤ w ⬝ᵥ embed ω` holds vacuously for every
+`w` and `x`), `VerifiesIntegralityGap` rejects `α = 0`. -/
+public theorem not_verifiesIntegralityGap_zero :
+    (∀ (w x : Fin 3 → ℝ), x ∈ (Set.univ : Set (Fin 3 → ℝ)) →
+        ∃ ω : Option (Fin 3), (w ⬝ᵥ x) / (0 : ℝ) ≤ w ⬝ᵥ triangleEmbed ω) ∧
+      ¬ VerifiesIntegralityGap Set.univ triangleEmbed 0 :=
+  ⟨fun _ _ _ => ⟨none, by simp only [div_zero, triangleEmbed, dotProduct_zero, le_rfl]⟩,
+   fun h => lt_irrefl 0 h.1⟩
+
+/-- Negative boundary witness for `α = -1`: on `P = {-1}` with `embed : Bool → Unit → ℝ` mapping
+`false ↦ 0, true ↦ 1`, the unguarded inequality `w ⬝ᵥ x ≤ (-1) * (w ⬝ᵥ embed ω)` holds for all
+weights `w` by sign flip (even though `P` is disjoint from `convexHull ℝ (Set.range embed)`), yet
+`VerifiesIntegralityGap` rejects `α = -1`. -/
+public theorem not_verifiesIntegralityGap_neg :
+    let P : Set (Unit → ℝ) := {fun _ => (-1 : ℝ)}
+    let embed : Bool → Unit → ℝ := fun b _ => if b then 1 else 0
+    (∀ (w x : Unit → ℝ), x ∈ P → ∃ ω : Bool, w ⬝ᵥ x ≤ (-1 : ℝ) * (w ⬝ᵥ embed ω)) ∧
+      ¬ VerifiesIntegralityGap P embed (-1) := by
+  refine ⟨fun w x hx => ?_, fun h => by linarith [h.1]⟩
+  subst hx
+  by_cases hw : 0 ≤ w ()
+  · refine ⟨false, ?_⟩
+    simp only [dotProduct, Fintype.sum_unique, PUnit.default_eq_unit, Bool.false_eq_true,
+      ↓reduceIte]
+    linarith
+  · refine ⟨true, ?_⟩
+    simp only [dotProduct, Fintype.sum_unique, PUnit.default_eq_unit, ↓reduceIte]
+    linarith
+
+/-- Positive-side boundary witness: on `trianglePolytope`, `α = 1` (strictly below the exact
+integrality gap `3 / 2`) fails `VerifiesIntegralityGap`. -/
+public theorem triangle_not_verifiesIntegralityGap_one :
+    ¬ VerifiesIntegralityGap trianglePolytope triangleEmbed 1 := by
+  intro h
+  have hx : (fun _ : Fin 3 => (1 / 2 : ℝ)) ∈ trianglePolytope := by
+    refine ⟨fun _ => by norm_num, ?_, ?_, ?_⟩ <;> norm_num
+  obtain ⟨ω, hω⟩ := h.2 (fun _ => 1) _ hx
+  cases ω with
+  | none =>
+    simp only [dotProduct, Fin.sum_univ_three, triangleEmbed, Pi.zero_apply] at hω
+    norm_num at hω
+  | some k =>
+    rcases fin3_cases k with rfl | rfl | rfl <;>
+      · simp only [dotProduct, Fin.sum_univ_three, triangleEmbed, Pi.single_apply] at hω
+        norm_num at hω
 
 end LaviSwamyWitness
 

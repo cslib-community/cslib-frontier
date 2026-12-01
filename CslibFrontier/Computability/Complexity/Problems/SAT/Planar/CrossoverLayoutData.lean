@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CNF.Planar.CrossoverSplit
-public import CslibFrontier.Foundations.Geometry.Orthogonal
+public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.IncidenceRoute
 
 /-!
 # Explicit orthogonal crossover data
@@ -21,7 +21,6 @@ of `[0,240]²`, using the free third incidence direction at each terminal.
 
 ## Main definitions
 
-* `Cslib.Logic.PL.CNF.Crossover.IncidenceRoute`: a clause-to-variable incidence route record.
 * `Cslib.Logic.PL.CNF.Crossover.variablePosition`: the 53 distinct variable positions.
 * `Cslib.Logic.PL.CNF.Crossover.clausePositions`: the 74 clause positions.
 * `Cslib.Logic.PL.CNF.Crossover.incidenceRoutes`: the 154 clause-to-variable incidence routes.
@@ -43,7 +42,7 @@ The fixed orthogonal routes and local splitting are original modifications of th
 
 namespace Cslib.Logic.PL.CNF.Crossover
 
-open Orthogonal
+open Orthogonal Cslib.Complexity.SAT
 
 /-- Distinct positions for the five unsplit variables and the 48 local occurrence copies. -/
 def variablePosition : SplitVariable → Point
@@ -117,19 +116,8 @@ def clausePositions : List Point :=
     (184, 118), (184, 124), (178, 124), (176, 120)
   ]
 
-/-- A clause-to-variable incidence route of the split crossover gadget. -/
-@[ext]
-structure IncidenceRoute where
-  /-- Zero-based clause index in `splitFormula` and `clausePositions`. -/
-  clause : ℕ
-  /-- Incident variable of `splitFormula`. -/
-  var : SplitVariable
-  /-- Orthogonal polygonal route from the clause vertex to the variable vertex. -/
-  route : Route
-  deriving DecidableEq, Repr
-
 /-- All clause-to-variable incidence routes, in clause and literal order. -/
-def incidenceRoutes : List IncidenceRoute :=
+def incidenceRoutes : List (IncidenceRoute SplitVariable) :=
   [
     ⟨0, .aLeft, [(40, 120), (40, 119), (20, 119), (20, 120)]⟩,
     ⟨0, .copy .aInnerLeft 5, [(40, 120), (56, 120)]⟩,

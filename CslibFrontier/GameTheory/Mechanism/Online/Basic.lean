@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Basic.ENNReal.Real
+import CslibFrontier.GameTheory.Mechanism.CriticalValue
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 /-!
 # Online mechanism design: model, monotonicity, and critical values
@@ -241,6 +241,34 @@ section CriticalValue
 
 variable [DecidableEq ι]
 
+private abbrev Window (τ : Type*) [Preorder τ] :=
+  {p : τᵒᵈ × τ // OrderDual.ofDual p.1 ≤ p.2}
+
+private abbrev windowOf {τ : Type*} [Preorder τ] (θ : AgentType τ) : Window τ :=
+  ⟨(OrderDual.toDual θ.arrival, θ.departure), θ.arrival_le_departure⟩
+
+private abbrev mkAgent {τ : Type*} [Preorder τ] (q : Window τ) (v : ℝ) (hv : 0 ≤ v) :
+    AgentType τ :=
+  ⟨OrderDual.ofDual q.val.1, q.val.2, v, q.property, hv⟩
+
+private def servedAt (π : Policy ι τ) (θ : ι → AgentType τ) (i : ι) (q : Window τ) (v : ℝ) :
+    Prop :=
+  ∃ hv : 0 ≤ v, (π.alloc (Function.update θ i (mkAgent q v hv)) i).isSome
+
+private theorem criticalValue_eq_ecriticalVal (π : Policy ι τ) (θ : ι → AgentType τ) (i : ι)
+    (a d : τ) (had : a ≤ d) :
+    π.criticalValue θ i a d had =
+      CriticalValue.ecriticalVal (servedAt π θ i) ⟨(OrderDual.toDual a, d), had⟩ := by
+  unfold Policy.criticalValue CriticalValue.ecriticalVal servedAt
+  congr 1; ext v
+  exact ⟨fun ⟨r, hr, h1, h2⟩ => ⟨r, hr, h1, hr, h2⟩, fun ⟨r, _, h1, hr, h2⟩ => ⟨r, hr, h1, h2⟩⟩
+
+private theorem IsMonotone.cv {π : Policy ι τ} (hmono : π.IsMonotone)
+    (θ : ι → AgentType τ) (i : ι) : CriticalValue.IsMonotone (servedAt π θ i) := by
+  rintro q₁ q₂ v₁ v₂ hv₁ ⟨ha, hd⟩ hlt ⟨_, hwin⟩
+  exact ⟨hv₁.trans hlt.le,
+    hmono i θ (mkAgent q₁ v₁ hv₁) (mkAgent q₂ v₂ (hv₁.trans hlt.le)) ha hd hlt hwin⟩
+
 /-- The critical value of agent `i` on `[a, d]` is independent of agent `i`'s reported type
 ([Parkes2007], Lemma 16.12, part 1, locator not verified against primary PDF). -/
 theorem criticalValue_update (π : Policy ι τ) (θ : ι → AgentType τ) (i : ι)
@@ -268,10 +296,10 @@ theorem criticalValue_le_self {π : Policy ι τ} {θ : ι → AgentType τ} {i 
 theorem isSome_of_criticalValue_lt {π : Policy ι τ} (hmono : π.IsMonotone)
     {θ : ι → AgentType τ} {i : ι} {a d : τ} {had : a ≤ d} {r : ℝ} (hr : 0 ≤ r)
     (hlt : π.criticalValue θ i a d had < ENNReal.ofReal r) :
-    (π.alloc (Function.update θ i ⟨a, d, r, had, hr⟩) i).isSome := by
-  obtain ⟨w, ⟨z, hz, rfl, hwin⟩, hw⟩ := sInf_lt_iff.mp hlt
-  exact hmono i θ ⟨a, d, z, had, hz⟩ ⟨a, d, r, had, hr⟩ le_rfl le_rfl
-    ((ENNReal.ofReal_lt_ofReal_iff_of_nonneg hz).mp hw) hwin
+    (π.alloc (Function.update θ i ⟨a, d, r, had, hr⟩) i).isSome :=
+  (CriticalValue.served_of_ecriticalVal_lt (hmono.cv θ i)
+    (q := ⟨(OrderDual.toDual a, d), had⟩) (v := r)
+    (criticalValue_eq_ecriticalVal π θ i a d had ▸ hlt)).2
 
 /-- For a monotone policy, widening the reported window `[a₁, d₁] ⊆ [a₂, d₂]` cannot increase the
 critical value ([Parkes2007], Lemma 16.12, part 2, locator not verified against primary PDF). -/
@@ -279,12 +307,8 @@ theorem criticalValue_antitone {π : Policy ι τ} (hmono : π.IsMonotone)
     {θ : ι → AgentType τ} {i : ι} {a₁ d₁ a₂ d₂ : τ}
     (had₁ : a₁ ≤ d₁) (had₂ : a₂ ≤ d₂) (ha : a₂ ≤ a₁) (hd : d₁ ≤ d₂) :
     π.criticalValue θ i a₂ d₂ had₂ ≤ π.criticalValue θ i a₁ d₁ had₁ := by
-  refine le_sInf fun _ ⟨r, hr, heq, hwin⟩ => heq ▸
-    ENNReal.le_of_forall_pos_le_add fun ε hε _ => ?_
-  have hrε : 0 ≤ r + (ε : ℝ) := add_nonneg hr ε.coe_nonneg
-  simpa only [ENNReal.ofReal_add hr ε.coe_nonneg, ENNReal.ofReal_coe_nnreal] using
-    criticalValue_le_of_isSome hrε (hmono i θ ⟨a₁, d₁, r, had₁, hr⟩
-      ⟨a₂, d₂, r + (ε : ℝ), had₂, hrε⟩ ha hd (lt_add_of_pos_right r (NNReal.coe_pos.mpr hε)) hwin)
+  rw [criticalValue_eq_ecriticalVal, criticalValue_eq_ecriticalVal]
+  exact CriticalValue.ecriticalVal_antitone (hmono.cv θ i) ⟨ha, hd⟩
 
 /-- If `i` wins under `π` on `[a, d]` for every value strictly above `t ≥ 0` and only for values
 at least `t`, then `π.criticalValue θ i a d had = ENNReal.ofReal t`. -/
@@ -295,13 +319,9 @@ theorem criticalValue_eq_of_threshold {π : Policy ι τ} {θ : ι → AgentType
     (hlose : ∀ (r : ℝ) (hr : 0 ≤ r),
       (π.alloc (Function.update θ i ⟨a, d, r, had, hr⟩) i).isSome → t ≤ r) :
     π.criticalValue θ i a d had = ENNReal.ofReal t := by
-  apply le_antisymm
-  · refine ENNReal.le_of_forall_pos_le_add fun ε hε _ => ?_
-    have htε : 0 ≤ t + (ε : ℝ) := add_nonneg ht ε.coe_nonneg
-    simpa only [ENNReal.ofReal_add ht ε.coe_nonneg, ENNReal.ofReal_coe_nnreal] using
-      criticalValue_le_of_isSome htε
-        (hwin (t + ε) htε (lt_add_of_pos_right t (NNReal.coe_pos.mpr hε)))
-  · exact le_sInf fun _ ⟨r, hr, heq, h⟩ => heq ▸ ENNReal.ofReal_le_ofReal (hlose r hr h)
+  rw [criticalValue_eq_ecriticalVal]
+  exact CriticalValue.ecriticalVal_eq_of_threshold ht
+    (fun r hr htr => ⟨hr, hwin r hr htr⟩) (fun r hr ⟨_, h⟩ => hlose r hr h)
 
 end CriticalValue
 
@@ -366,6 +386,51 @@ theorem utility_of_alloc_none (M : Mechanism ι τ) {i : ι} {θ_true : AgentTyp
 
 end Mechanism
 
+section CriticalValueBridge
+
+variable {ι τ : Type*} [Preorder τ] [DecidableEq ι]
+
+private noncomputable def Mechanism.payAt (M : Mechanism ι τ)
+    (θ : ι → AgentType τ) (i : ι) (q : Policy.Window τ) (v : ℝ) : ℝ :=
+  if hv : 0 ≤ v then M.payment (Function.update θ i (Policy.mkAgent q v hv)) i else 0
+
+private theorem Mechanism.utility_eq_cv (M : Mechanism ι τ) (θ : ι → AgentType τ) (i : ι)
+    {q_true q_rep : Policy.Window τ} {v_true v_rep : ℝ}
+    (hvt : 0 ≤ v_true) (hvr : 0 ≤ v_rep) (hq : q_rep ≤ q_true) :
+    M.utility i (Policy.mkAgent q_true v_true hvt)
+        (Function.update θ i (Policy.mkAgent q_rep v_rep hvr)) =
+      CriticalValue.utility (Policy.servedAt M.policy θ i) (M.payAt θ i)
+        q_true v_true q_rep v_rep := by
+  simp only [Mechanism.utility, CriticalValue.utility, Mechanism.payAt, hvr, ↓reduceDIte,
+    Policy.servedAt, hq, and_true, exists_true_left]
+  cases h : M.policy.alloc (Function.update θ i (Policy.mkAgent q_rep v_rep hvr)) i with
+  | none => simp
+  | some t =>
+    have hmis : (Policy.mkAgent q_true v_true hvt).IsValidMisreport
+        (Policy.mkAgent q_rep v_rep hvr) := hq
+    have hin : (Policy.mkAgent q_true v_true hvt).InWindow t :=
+      AgentType.InWindow.of_isValidMisreport hmis <| by
+        simpa only [Function.update_self] using
+          M.policy.alloc_in_window (Function.update θ i (Policy.mkAgent q_rep v_rep hvr)) i t h
+    simp [AgentType.realizedValue_some_of_inWindow hin]
+
+private theorem Mechanism.IsLoserZero.cv {M : Mechanism ι τ} (hlz : M.IsLoserZero)
+    (θ : ι → AgentType τ) (i : ι) :
+    CriticalValue.IsLoserZero (Policy.servedAt M.policy θ i) (M.payAt θ i) := fun _ _ hv hlose => by
+  simp only [payAt, hv, ↓reduceDIte]
+  exact hlz i _ (Option.not_isSome_iff_eq_none.mp fun h => hlose ⟨hv, h⟩)
+
+private theorem Policy.criticalMechanism_hasCriticalPay (π : Policy ι τ)
+    (θ : ι → AgentType τ) (i : ι) :
+    CriticalValue.HasCriticalPay (Policy.servedAt π θ i) (π.criticalMechanism.payAt θ i) := by
+  rintro q v hv ⟨_, hwin⟩
+  simp only [Mechanism.payAt, hv, ↓reduceDIte, criticalMechanism, criticalPayment, hwin, ↓reduceIte,
+    Function.update_self]
+  rw [criticalValue_update, criticalValue_eq_ecriticalVal]
+  exact CriticalValue.ecriticalVal_toReal (Policy.servedAt π θ i) q
+
+end CriticalValueBridge
+
 namespace Policy
 
 variable {ι τ : Type*} [Preorder τ] [DecidableEq ι]
@@ -389,56 +454,27 @@ theorem criticalMechanism_isLoserZero (π : Policy ι τ) : π.criticalMechanism
 
 /-- The critical-value mechanism of any deterministic online policy is individually rational
 ([Parkes2007], Theorem 16.13, IR part, locator not verified against primary PDF). -/
-theorem criticalMechanism_isIR (π : Policy ι τ) : π.criticalMechanism.IsIR := by
-  intro i θ
-  cases h : π.alloc θ i with
-  | none => simp [Mechanism.utility, criticalMechanism, criticalPayment, h]
-  | some t =>
-    have hle := ENNReal.toReal_mono ENNReal.ofReal_ne_top
-      (criticalValue_le_self (h.symm ▸ Option.isSome_some))
-    simp only [Mechanism.utility, criticalMechanism, criticalPayment, h, Option.isSome_some,
-      ↓reduceIte, AgentType.realizedValue_some_of_inWindow (π.alloc_in_window θ i t h)]
-    linarith [ENNReal.toReal_ofReal (θ i).value_nonneg]
+theorem criticalMechanism_isIR (π : Policy ι τ) : π.criticalMechanism.IsIR := fun i θ => by
+  have hu : π.criticalMechanism.utility i (θ i) (Function.update θ i (θ i)) = _ :=
+    Mechanism.utility_eq_cv π.criticalMechanism θ i (q_true := windowOf (θ i))
+      (q_rep := windowOf (θ i)) (θ i).value_nonneg (θ i).value_nonneg le_rfl
+  rw [Function.update_eq_self] at hu
+  exact hu ▸ CriticalValue.isIR_of_hasCriticalPay (π.criticalMechanism_isLoserZero.cv θ i)
+    (π.criticalMechanism_hasCriticalPay θ i) (windowOf (θ i)) (θ i).value_nonneg
 
 /-- Any monotone deterministic online policy paired with critical-value payments is DSIC under
 no-early-arrival and no-late-departure misreports ([Parkes2007], Theorem 16.13, locator not
 verified against primary PDF). -/
 theorem criticalMechanism_isDSIC {π : Policy ι τ} (hmono : π.IsMonotone) :
-    π.criticalMechanism.IsDSIC := by
-  intro i θ θ_true hmis
-  set θ_t := Function.update θ i θ_true
-  cases hrep : π.alloc θ i with
-  | none =>
-    rw [Mechanism.utility_of_alloc_none _ hrep, π.criticalMechanism_isLoserZero i θ hrep,
-      neg_zero]
-    simpa only [θ_t, Function.update_self] using π.criticalMechanism_isIR i θ_t
-  | some t_rep =>
-    have hin_rep : θ_true.InWindow t_rep :=
-      .of_isValidMisreport hmis (π.alloc_in_window θ i t_rep hrep)
-    set cv_rep := π.criticalValue θ i (θ i).arrival (θ i).departure (θ i).arrival_le_departure
-    set cv_true := π.criticalValue θ i θ_true.arrival θ_true.departure θ_true.arrival_le_departure
-    have hcv_rep_ne_top : cv_rep ≠ ⊤ :=
-      ne_top_of_le_ne_top ENNReal.ofReal_ne_top (criticalValue_le_self (by simp [hrep]))
-    have hcv_anti : cv_true ≤ cv_rep :=
-      criticalValue_antitone hmono (θ i).arrival_le_departure θ_true.arrival_le_departure
-        hmis.1 hmis.2
-    conv_lhs => simp only [Mechanism.utility, criticalMechanism, criticalPayment, hrep,
-      AgentType.realizedValue_some_of_inWindow hin_rep, Option.isSome_some, ↓reduceIte]
-    cases ht : π.alloc θ_t i with
-    | some t_true =>
-      have hin_true : θ_true.InWindow t_true := by
-        simpa only [θ_t, Function.update_self] using π.alloc_in_window θ_t i t_true ht
-      simp only [Mechanism.utility, criticalMechanism, criticalPayment, ht,
-        AgentType.realizedValue_some_of_inWindow hin_true, Option.isSome_some, ↓reduceIte,
-        θ_t, Function.update_self, criticalValue_update]
-      linarith [ENNReal.toReal_mono hcv_rep_ne_top hcv_anti]
-    | none =>
-      rw [Mechanism.utility_of_alloc_none _ ht, π.criticalMechanism_isLoserZero i θ_t ht, neg_zero]
-      have hle_cv : ENNReal.ofReal θ_true.value ≤ cv_true := le_of_not_gt fun hlt =>
-        Option.isSome_iff_ne_none.mp
-          (isSome_of_criticalValue_lt hmono θ_true.value_nonneg hlt : (π.alloc θ_t i).isSome) ht
-      linarith [ENNReal.toReal_mono hcv_rep_ne_top (hle_cv.trans hcv_anti),
-        ENNReal.toReal_ofReal θ_true.value_nonneg]
+    π.criticalMechanism.IsDSIC := fun i θ θ_true hmis => by
+  conv_lhs => rw [← Function.update_eq_self i θ]
+  exact (Mechanism.utility_eq_cv π.criticalMechanism θ i (q_true := windowOf θ_true)
+    (q_rep := windowOf (θ i)) θ_true.value_nonneg (θ i).value_nonneg hmis).trans_le <|
+    (CriticalValue.isDSIC_of_isMonotone (hmono.cv θ i)
+      (π.criticalMechanism_isLoserZero.cv θ i) (π.criticalMechanism_hasCriticalPay θ i)
+      (windowOf θ_true) (windowOf (θ i)) θ_true.value_nonneg (θ i).value_nonneg hmis).trans_eq
+    (Mechanism.utility_eq_cv π.criticalMechanism θ i (q_true := windowOf θ_true)
+      (q_rep := windowOf θ_true) θ_true.value_nonneg θ_true.value_nonneg le_rfl).symm
 
 /-- A *monotonic-late* deterministic online policy (`IsMonotone` and `IsLateAllocating`,
 allocating winners at their reported departure) paired with critical-value payments is DSIC even
@@ -470,52 +506,31 @@ namespace Mechanism
 
 variable {ι τ : Type*} [Preorder τ] [DecidableEq ι]
 
+private theorem IsDSIC.cv {M : Mechanism ι τ} (hdsic : M.IsDSIC)
+    (θ : ι → AgentType τ) (i : ι) :
+    CriticalValue.IsDSIC (Policy.servedAt M.policy θ i) (M.payAt θ i) :=
+  fun q_true q_rep v_true v_rep hvt hvr hq => by
+    have hmis : (Policy.mkAgent q_true v_true hvt).IsValidMisreport
+        (Policy.mkAgent q_rep v_rep hvr) := hq
+    rw [← M.utility_eq_cv θ i hvt hvr hq, ← M.utility_eq_cv θ i hvt hvt le_rfl]
+    simpa only [Function.update_idem] using
+      hdsic i (Function.update θ i (Policy.mkAgent q_rep v_rep hvr))
+        (Policy.mkAgent q_true v_true hvt) (by simpa only [Function.update_self] using hmis)
+
+private theorem IsIR.cv {M : Mechanism ι τ} (hir : M.IsIR) (θ : ι → AgentType τ) (i : ι) :
+    CriticalValue.IsIR (Policy.servedAt M.policy θ i) (M.payAt θ i) := fun q v hv => by
+  rw [← M.utility_eq_cv θ i hv hv le_rfl]
+  simpa only [Function.update_self] using hir i (Function.update θ i (Policy.mkAgent q v hv))
+
 /-- Necessity of online monotonicity: any deterministic online mechanism that is DSIC (under
 no-early-arrival and no-late-departure misreports), individually rational, and charges unallocated
 agents `0` must have an online-monotone allocation policy
 ([Parkes2007], Theorem 16.15, locator not verified against primary PDF). -/
 theorem IsDSIC.isMonotone {M : Mechanism ι τ} (hdsic : M.IsDSIC) (hir : M.IsIR)
-    (hlz : M.IsLoserZero) : M.policy.IsMonotone := by
-  intro i θ θ₁ θ₂ ha hd hv hwin₁
-  obtain ⟨t₁, ht₁⟩ := Option.isSome_iff_exists.mp hwin₁
-  have hmis : θ₂.IsValidMisreport θ₁ := ⟨ha, hd⟩
-  have hir₁ := hir i (Function.update θ i θ₁)
-  rw [M.utility_of_alloc_some ht₁, Function.update_self] at hir₁
-  have hin₂ : θ₂.InWindow t₁ := .of_isValidMisreport hmis (by
-    simpa only [Function.update_self] using
-      M.policy.alloc_in_window (Function.update θ i θ₁) i t₁ ht₁)
-  have hdsic₂ :=
-    hdsic i (Function.update θ i θ₁) θ₂ (by simpa only [Function.update_self] using hmis)
-  rw [Function.update_idem] at hdsic₂
-  by_contra hnotwin₂
-  have hnone₂ := Option.not_isSome_iff_eq_none.mp hnotwin₂
-  rw [M.utility_of_alloc_none hnone₂, hlz i (Function.update θ i θ₂) hnone₂, neg_zero] at hdsic₂
-  simp only [utility, ht₁, AgentType.realizedValue_some_of_inWindow hin₂] at hdsic₂
-  linarith
-
-/-- On a fixed window `[a, d]`, a DSIC mechanism charges the same payment to all winning values. -/
-private theorem IsDSIC.payment_eq_of_same_window {M : Mechanism ι τ} (hdsic : M.IsDSIC)
-    {i : ι} {θ : ι → AgentType τ} {θ₁ θ₂ : AgentType τ}
-    (ha : θ₁.arrival = θ₂.arrival) (hd : θ₁.departure = θ₂.departure)
-    (hwin₁ : (M.policy.alloc (Function.update θ i θ₁) i).isSome)
-    (hwin₂ : (M.policy.alloc (Function.update θ i θ₂) i).isSome) :
-    M.payment (Function.update θ i θ₁) i = M.payment (Function.update θ i θ₂) i := by
-  obtain ⟨t₁, ht₁⟩ := Option.isSome_iff_exists.mp hwin₁
-  obtain ⟨t₂, ht₂⟩ := Option.isSome_iff_exists.mp hwin₂
-  have hmis₁₂ : θ₁.IsValidMisreport θ₂ := ⟨le_of_eq ha, le_of_eq hd.symm⟩
-  have hmis₂₁ : θ₂.IsValidMisreport θ₁ := ⟨le_of_eq ha.symm, le_of_eq hd⟩
-  have hin₁ : θ₁.InWindow t₁ := by
-    simpa only [Function.update_self] using M.policy.alloc_in_window _ i t₁ ht₁
-  have hin₂ : θ₂.InWindow t₂ := by
-    simpa only [Function.update_self] using M.policy.alloc_in_window _ i t₂ ht₂
-  have h1 := hdsic i (Function.update θ i θ₂) θ₁ (by simpa only [Function.update_self] using hmis₁₂)
-  have h2 := hdsic i (Function.update θ i θ₁) θ₂ (by simpa only [Function.update_self] using hmis₂₁)
-  rw [Function.update_idem] at h1 h2
-  simp only [utility, ht₁, ht₂, AgentType.realizedValue_some_of_inWindow hin₁,
-    AgentType.realizedValue_some_of_inWindow hin₂,
-    AgentType.realizedValue_some_of_inWindow (hin₂.of_isValidMisreport hmis₁₂),
-    AgentType.realizedValue_some_of_inWindow (hin₁.of_isValidMisreport hmis₂₁)] at h1 h2
-  linarith
+    (hlz : M.IsLoserZero) : M.policy.IsMonotone := fun i θ θ₁ θ₂ ha hd hv hwin₁ =>
+  (CriticalValue.isMonotone_of_isDSIC (hdsic.cv θ i) (hir.cv θ i) (hlz.cv θ i)
+    (q₁ := Policy.windowOf θ₁) (q₂ := Policy.windowOf θ₂)
+    θ₁.value_nonneg ⟨ha, hd⟩ hv ⟨θ₁.value_nonneg, hwin₁⟩).2
 
 /-- Uniqueness of critical-value payments: every DSIC, IR, NPT, loser-zero deterministic online
 mechanism must charge each agent `M.policy.criticalPayment`
@@ -526,40 +541,18 @@ theorem IsDSIC.payment_eq_criticalPayment {M : Mechanism ι τ} (hdsic : M.IsDSI
   cases h : M.policy.alloc θ i with
   | none => simp [hlz i θ h, Policy.criticalPayment, h]
   | some t =>
-    set a := (θ i).arrival
-    set d := (θ i).departure
-    set had := (θ i).arrival_le_departure
-    set cv := M.policy.criticalValue θ i a d had
-    have hcv_ne_top : cv ≠ ⊤ :=
-      ne_top_of_le_ne_top ENNReal.ofReal_ne_top (M.policy.criticalValue_le_self (by simp [h]))
-    simp only [Policy.criticalPayment, h, Option.isSome_some, ↓reduceIte]
-    apply le_antisymm
-    · have hp_le_cv : ENNReal.ofReal (M.payment θ i) ≤ cv := by
-        refine le_sInf fun w ⟨r, hr, hw, hwin_r⟩ => ?_
-        have hpeq := hdsic.payment_eq_of_same_window (θ := θ) (θ₁ := θ i)
-          (θ₂ := ⟨a, d, r, had, hr⟩) rfl rfl (by simp [Function.update_eq_self, h]) hwin_r
-        rw [Function.update_eq_self] at hpeq
-        obtain ⟨t_r, ht_r⟩ := Option.isSome_iff_exists.mp hwin_r
-        have hir_r := hir i (Function.update θ i ⟨a, d, r, had, hr⟩)
-        rw [M.utility_of_alloc_some ht_r, Function.update_self] at hir_r
-        exact hw ▸ ENNReal.ofReal_le_ofReal (by linarith)
-      exact ENNReal.toReal_ofReal (hnpt i θ) ▸ ENNReal.toReal_mono hcv_ne_top hp_le_cv
-    · refine le_of_not_gt fun hlt => ?_
-      set z : ℝ := (M.payment θ i + cv.toReal) / 2 with hz_def
-      have hz_nonneg : 0 ≤ z := by linarith [hnpt i θ]
-      have hz_lt_cv : ENNReal.ofReal z < cv :=
-        (ENNReal.ofReal_lt_iff_lt_toReal hz_nonneg hcv_ne_top).2 (by linarith)
-      set θ_z : AgentType τ := ⟨a, d, z, had, hz_nonneg⟩
-      have hlose_z : M.policy.alloc (Function.update θ i θ_z) i = none :=
-        Option.not_isSome_iff_eq_none.1 fun hsome =>
-          not_le_of_gt hz_lt_cv (M.policy.criticalValue_le_of_isSome hz_nonneg hsome)
-      have hdsic_z := hdsic i θ θ_z ⟨le_rfl, le_rfl⟩
-      rw [M.utility_of_alloc_none hlose_z, hlz i (Function.update θ i θ_z) hlose_z, neg_zero]
-        at hdsic_z
-      simp only [utility, h,
-        AgentType.realizedValue_some_of_inWindow (θ := θ_z) (M.policy.alloc_in_window θ i t h),
-        θ_z] at hdsic_z
-      linarith
+    have hwin : Policy.servedAt M.policy θ i (Policy.windowOf (θ i)) (θ i).value :=
+      ⟨(θ i).value_nonneg, by
+        change (M.policy.alloc (Function.update θ i (θ i)) i).isSome; simp [h]⟩
+    have hcp := CriticalValue.hasCriticalPay_of_isDSIC (hdsic.cv θ i) (hir.cv θ i)
+      (fun _ _ hv => by simp only [payAt, hv, ↓reduceDIte]; exact hnpt i _) (hlz.cv θ i)
+      (Policy.windowOf (θ i)) (θ i).value_nonneg hwin
+    simp only [payAt, (θ i).value_nonneg, ↓reduceDIte] at hcp
+    change M.payment (Function.update θ i (θ i)) i = _ at hcp
+    rw [Function.update_eq_self] at hcp
+    simp only [Policy.criticalPayment, h, Option.isSome_some, ↓reduceIte,
+      Policy.criticalValue_eq_ecriticalVal, CriticalValue.ecriticalVal_toReal]
+    exact hcp
 
 end Mechanism
 

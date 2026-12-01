@@ -19,7 +19,7 @@ Here the machines are the library's deterministic multi-tape machines over the b
 finitely many states. The description of `M` is the word `eDesc (desc eS eBit M)`, for a numbering
 `eS` of its states, and the pair `(⟨M⟩, x)` is the word `encPair encBits encBits (⟨M⟩, x)`: every
 bit `b` of `⟨M⟩` written as `1 b`, then `0`, then `x` (`Turing.MultiTapeTM.encPair`,
-`Turing.MultiTapeTM.frame`). Goldreich's proof of Theorem 1.10 asks for an adequate encoding of
+`Cslib.Encoding.delimit`). Goldreich's proof of Theorem 1.10 asks for an adequate encoding of
 pairs and gives as an example `σ₁σ₁ ⋯ σₖσₖ 01 τ₁ ⋯ τₗ`; the encoding used here is of the same kind,
 with the first component self-delimiting and the second written as is, and it costs `2 |⟨M⟩| + 1`
 bits beyond `|x|`.
