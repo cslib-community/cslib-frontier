@@ -87,7 +87,7 @@ theorem P4_rowPoly_0_eval_zero :
     P4'.rowPoly_eval_zero_eq_share params4]
   have hdeg : (Polynomial.tailPolynomial params4.threshold
       (fun j => P4'.coeff 0 j.succ)).degree ≤ 0 :=
-    Nat.WithBot.lt_one_iff_le_zero.1 (Polynomial.tailPolynomial_degree_lt 1 _)
+    Nat.WithBot.lt_one_iff_le_zero.mp (Polynomial.tailPolynomial_degree_lt 1 _)
   have hc : (Polynomial.tailPolynomial params4.threshold
       (fun j => P4'.coeff 0 j.succ)).coeff 0 = 2 :=
     Polynomial.tailPolynomial_coeff 1 (fun j => P4'.coeff 0 j.succ) 0
