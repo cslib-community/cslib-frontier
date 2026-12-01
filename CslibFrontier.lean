@@ -2712,6 +2712,7 @@ public import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.Conje
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Problem
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.MarkerParity
 public import CslibFrontier.Algorithms.Lean.HousingMarket.SequentialCycles
+public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.Exterior
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Compile
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.OccurrenceMaps
 public import CslibFrontier.Computability.Complexity.Problems.CSP.OneHot3.Compiler
@@ -2938,6 +2939,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Prepare
 public import CslibFrontier.Foundations.Geometry.Polygonal.Route
 public import CslibFrontier.Probability.KWiseIndependent.Concentration
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctParamSimps
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ColumnOrder
 public import CslibFrontier.Foundations.Data.List.OfFn
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.KernelProduct
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.SubmatrixRobust
