@@ -18,7 +18,6 @@ import CslibFrontier.Foundations.Data.ENat.IInf
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Probability.PMF.Event
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # View-indexed multiparty communication protocols
@@ -41,8 +40,8 @@ once, parameterized by an arbitrary observation map `view : ∀ i : ι, Ω → V
   `ViewProtocol.leafCount`, `ViewProtocol.leafCount_le_two_pow_depth`), leaf output labels
   (`ViewProtocol.leafOutput`), per-player consistent view sets (`ViewProtocol.leafSide`), the exact
   characterization `p.leaf view ω = ℓ ↔ ∀ i, view i ω ∈ p.leafSide ℓ i`
-  (`ViewProtocol.leaf_eq_iff`), leaf constancy (`ViewProtocol.run_eq_leafOutput`), and the general
-  star lemma (`ViewProtocol.leaf_eq_of_view_eq`).
+  (`ViewProtocol.leaf_eq_iff`), leaf output determination (`ViewProtocol.run_eq_leafOutput_leaf`,
+  `ViewProtocol.run_eq_of_leaf_eq`), and the general star lemma (`ViewProtocol.leaf_eq_of_view_eq`).
 * **Deterministic, distributional, and public-coin complexity:** solving relations and functions
   (`ViewProtocol.Solves`, `ViewProtocol.ecomplexity`, `ViewProtocol.ecomplexityFun`), the
   `Cslib.RandomizedCost` bridge (`ViewProtocol.randomizedCost`), public-coin protocols
@@ -318,12 +317,6 @@ theorem run_eq_leafOutput_leaf (view : ∀ i, Ω → V i) (p : ViewProtocol V Z)
   | output _ => rfl
   | speak i send p₀ p₁ ih₀ ih₁ =>
     cases h : send (view i ω) <;> simp [h, ih₀, ih₁]
-
-/-- Every leaf cylinder is monochromatic under `p.run view`. -/
-theorem run_eq_leafOutput [DecidableEq ι] {view : ∀ i, Ω → V i} {p : ViewProtocol V Z} {ω : Ω}
-    {ℓ : Fin p.leafCount} (hω : ∀ j, view j ω ∈ p.leafSide ℓ j) :
-    p.run view ω = p.leafOutput ℓ := by
-  rw [run_eq_leafOutput_leaf, leaf_eq_iff.mpr hω]
 
 /-- **The output is a function of the leaf.** -/
 theorem run_eq_of_leaf_eq {view : ∀ i, Ω → V i} (p : ViewProtocol V Z) {ω₁ ω₂ : Ω}
@@ -726,11 +719,8 @@ noncomputable def amplify (μ : PublicCoin V Bool) (r : ℕ) : PublicCoin V Bool
 
 theorem depth_amplify_le {μ : PublicCoin V Bool} {c : ℕ} (hμ : μ.depth ≤ c) (r : ℕ) :
     (μ.amplify r).depth ≤ 2 * r * c :=
-  PMF.maxCost_le_iff.mpr <| by
-    rw [amplify, PMF.support_map, Set.forall_mem_image]
-    intro ps hps
-    exact_mod_cast ViewProtocol.depth_runAll_le fun i => by
-      exact_mod_cast (PMF.le_maxCost ((PMF.mem_support_iid_iff _ _).mp hps i)).trans hμ
+  (randomizedCost (Ω := PEmpty.{1}) (fun _ => PEmpty.elim) Bool).maxCost_amplify_le
+    (runAll := @ViewProtocol.runAll ι V Bool Bool) ViewProtocol.depth_runAll_le hμ r
 
 theorem Solves.amplify {μ : PublicCoin V Bool} {f : Ω → Bool}
     (hμ : μ.Solves view ε (fun ω b => f ω = b) A) (hε : ε ≤ 1 / 2) (r : ℕ) :
@@ -773,81 +763,49 @@ advantage between `D₁` and `D₀`. -/
 theorem exists_det_protocol_adv_ge (view : ∀ i, Ω → V i) (D₁ D₀ : PMF Ω)
     (μ : PublicCoin V Bool) {c : ℕ} (hcost : μ.depth ≤ c) :
     ∃ p : ViewProtocol V Bool, p.depth ≤ c ∧ randAdv view D₁ D₀ μ ≤ detAdv view D₁ D₀ p := by
-  have hprob_eq (D : PMF Ω) :
-      ((μ.bind fun p => D.map (p.run view)).toOuterMeasure {true}).toReal =
-        ∑' p : ViewProtocol V Bool,
-          (μ p).toReal * (D.toOuterMeasure {ω | p.run view ω = true}).toReal := by
-    rw [PMF.toOuterMeasure_bind_apply]
-    have hfin (p : ViewProtocol V Bool) :
-        μ p * (D.map (p.run view)).toOuterMeasure {true} ≠ ⊤ :=
-      ENNReal.mul_ne_top (PMF.apply_ne_top μ p) (Probability.PMF.toOuterMeasure_ne_top _ _)
-    rw [ENNReal.tsum_toReal_eq hfin]
-    congr 1; funext p
-    rw [ENNReal.toReal_mul, PMF.toOuterMeasure_map_apply]
-    rfl
-  have hμ_sum : Summable (fun p : ViewProtocol V Bool => (μ p).toReal) :=
-    ENNReal.summable_toReal (by rw [μ.tsum_coe]; exact ENNReal.one_ne_top : (∑' p, μ p) ≠ ⊤)
-  have hμ_tsum : ∑' p : ViewProtocol V Bool, (μ p).toReal = 1 := by
-    rw [← ENNReal.tsum_toReal_eq (fun p => PMF.apply_ne_top μ p), μ.tsum_coe, ENNReal.toReal_one]
-  have hD_le1 (D : PMF Ω) (p : ViewProtocol V Bool) :
-      (D.toOuterMeasure {ω | p.run view ω = true}).toReal ≤ 1 := by
-    have h1 : D.toOuterMeasure {ω | p.run view ω = true} ≤ 1 :=
-      Probability.PMF.toOuterMeasure_le_one D _
-    exact ENNReal.toReal_le_of_le_ofReal zero_le_one (by simpa using h1)
-  have hsum (D : PMF Ω) : Summable fun p =>
-      (μ p).toReal * (D.toOuterMeasure {ω | p.run view ω = true}).toReal :=
-    Summable.of_nonneg_of_le (fun _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
-      (fun p => mul_le_of_le_one_right ENNReal.toReal_nonneg (hD_le1 D p)) hμ_sum
-  have hsum_adv : Summable fun p => (μ p).toReal * detAdv view D₁ D₀ p := by
-    refine Summable.of_nonneg_of_le
-      (fun p => mul_nonneg ENNReal.toReal_nonneg (by rw [detAdv]; exact abs_nonneg _))
-      (fun p => ?_) (hμ_sum.mul_left 2)
-    have hbd : detAdv view D₁ D₀ p ≤ 2 := by
-      rw [detAdv]
-      exact (abs_sub _ _).trans (by
-        rw [abs_of_nonneg ENNReal.toReal_nonneg, abs_of_nonneg ENNReal.toReal_nonneg]
-        linarith [hD_le1 D₁ p, hD_le1 D₀ p])
-    calc (μ p).toReal * detAdv view D₁ D₀ p ≤ (μ p).toReal * 2 :=
-          mul_le_mul_of_nonneg_left hbd ENNReal.toReal_nonneg
-      _ = 2 * (μ p).toReal := mul_comm _ _
-  have hrand_le_tsum : randAdv view D₁ D₀ μ ≤
-      ∑' p : ViewProtocol V Bool, (μ p).toReal * detAdv view D₁ D₀ p := by
-    rw [randAdv, hprob_eq D₁, hprob_eq D₀, ← (hsum D₁).tsum_sub (hsum D₀)]
-    have heq : (fun p =>
-          (μ p).toReal * (D₁.toOuterMeasure {ω | p.run view ω = true}).toReal -
-            (μ p).toReal * (D₀.toOuterMeasure {ω | p.run view ω = true}).toReal) =
-        fun p => (μ p).toReal *
-          ((D₁.toOuterMeasure {ω | p.run view ω = true}).toReal -
-            (D₀.toOuterMeasure {ω | p.run view ω = true}).toReal) := by
-      funext p; ring
-    rw [heq]
-    have habs_eq : (fun p => |(μ p).toReal *
-          ((D₁.toOuterMeasure {ω | p.run view ω = true}).toReal -
-            (D₀.toOuterMeasure {ω | p.run view ω = true}).toReal)|) =
-        fun p => (μ p).toReal * detAdv view D₁ D₀ p := by
-      funext p; rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg, detAdv]
-    have hle := norm_tsum_le_tsum_norm (f := fun p => (μ p).toReal *
-      ((D₁.toOuterMeasure {ω | p.run view ω = true}).toReal -
-        (D₀.toOuterMeasure {ω | p.run view ω = true}).toReal))
-      (by simpa only [Real.norm_eq_abs, habs_eq] using hsum_adv)
-    simpa only [Real.norm_eq_abs, habs_eq] using hle
-  by_contra hnone
-  push Not at hnone
-  have hlt_supp : ∀ p ∈ μ.support, detAdv view D₁ D₀ p < randAdv view D₁ D₀ μ := fun p hp =>
-    hnone p (by exact_mod_cast (PublicCoin.depth_le_depth hp).trans hcost)
-  obtain ⟨p₀, hp₀⟩ := μ.support_nonempty
-  have hμ₀_pos : 0 < (μ p₀).toReal :=
-    ENNReal.toReal_pos ((PMF.mem_support_iff μ p₀).mp hp₀) (PMF.apply_ne_top μ p₀)
-  have hstrict : (∑' p, (μ p).toReal * detAdv view D₁ D₀ p) <
-      ∑' p, (μ p).toReal * randAdv view D₁ D₀ μ := by
-    refine hsum_adv.tsum_lt_tsum (i := p₀) (fun p => ?_) ?_ (hμ_sum.mul_right _)
-    · by_cases hp : p ∈ μ.support
-      · exact mul_le_mul_of_nonneg_left (hlt_supp p hp).le ENNReal.toReal_nonneg
-      · have h0 : μ p = 0 := by simpa [PMF.mem_support_iff] using hp
-        simp [h0]
-    · exact mul_lt_mul_of_pos_left (hlt_supp p₀ hp₀) hμ₀_pos
-  rw [tsum_mul_right, hμ_tsum, one_mul] at hstrict
-  linarith
+  have hside (A B : PMF Ω) :
+      ∃ p ∈ μ.support,
+        ((μ.bind fun p => A.map (p.run view)).toOuterMeasure {true}).toReal -
+            ((μ.bind fun p => B.map (p.run view)).toOuterMeasure {true}).toReal ≤
+          detAdv view A B p := by
+    obtain ⟨p, hp, hle⟩ := Probability.PMF.exists_mem_support_le_tsum_mul μ fun p =>
+      (A.map (p.run view)).toOuterMeasure {true}ᶜ + (B.map (p.run view)).toOuterMeasure {true}
+    have htsum :
+        (∑' p, μ p * ((A.map (p.run view)).toOuterMeasure {true}ᶜ +
+            (B.map (p.run view)).toOuterMeasure {true})) =
+          (μ.bind fun p => A.map (p.run view)).toOuterMeasure {true}ᶜ +
+            (μ.bind fun p => B.map (p.run view)).toOuterMeasure {true} := by
+      simp_rw [mul_add]
+      rw [tsum_add, PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_bind_apply]
+    rw [htsum] at hle
+    have hreal := ENNReal.toReal_mono
+      (ENNReal.add_ne_top.mpr ⟨Probability.PMF.toOuterMeasure_ne_top _ _,
+        Probability.PMF.toOuterMeasure_ne_top _ _⟩) hle
+    rw [ENNReal.toReal_add (Probability.PMF.toOuterMeasure_ne_top _ _)
+          (Probability.PMF.toOuterMeasure_ne_top _ _),
+        ENNReal.toReal_add (Probability.PMF.toOuterMeasure_ne_top _ _)
+          (Probability.PMF.toOuterMeasure_ne_top _ _)] at hreal
+    have hA_p := Probability.PMF.toOuterMeasure_toReal_add_compl (A.map (p.run view)) {true}
+    have hA_μ := Probability.PMF.toOuterMeasure_toReal_add_compl
+      (μ.bind fun p => A.map (p.run view)) {true}
+    have hmap (D : PMF Ω) :
+        (D.map (p.run view)).toOuterMeasure {true} =
+          D.toOuterMeasure {ω | p.run view ω = true} := by
+      rw [PMF.toOuterMeasure_map_apply]
+      rfl
+    refine ⟨p, hp, ?_⟩
+    rw [detAdv_eq, ← hmap A, ← hmap B]
+    exact (by linarith : _ ≤ _).trans (le_abs_self _)
+  rcases le_total
+      ((μ.bind fun p => D₀.map (p.run view)).toOuterMeasure {true}).toReal
+      ((μ.bind fun p => D₁.map (p.run view)).toOuterMeasure {true}).toReal with h | h
+  · obtain ⟨p, hp, hadv⟩ := hside D₁ D₀
+    refine ⟨p, by exact_mod_cast (PublicCoin.depth_le_depth hp).trans hcost, ?_⟩
+    rwa [randAdv, abs_of_nonneg (sub_nonneg.mpr h)]
+  · obtain ⟨p, hp, hadv⟩ := hside D₀ D₁
+    refine ⟨p, by exact_mod_cast (PublicCoin.depth_le_depth hp).trans hcost, ?_⟩
+    rw [randAdv, abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr h)]
+    simpa only [detAdv_eq, abs_sub_comm] using hadv
 
 end Complexity
 

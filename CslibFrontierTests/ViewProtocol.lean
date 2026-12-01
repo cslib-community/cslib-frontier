@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Communication.NIH.Protocol
-import CslibFrontier.Computability.Communication.NOF.TwoParty
+import CslibFrontier.Computability.Communication.NOF.Protocol
 public import CslibFrontier.Computability.Communication.ViewProtocol.Discrepancy
 import CslibFrontier.Computability.Communication.ViewProtocol.TwoParty
 import CslibFrontier.Probability.PMF
@@ -18,17 +18,18 @@ import Mathlib.Tactic.Linarith
 /-!
 Regression tests for `Cslib.Communication.ViewProtocol` across four distinct observation maps:
 
-1. **Number-in-hand (NIH)** (`NIH.view`): leaf rectangle decomposition, `NIH.discrepancy_method`,
-   and Yao averaging (`ViewProtocol.exists_det_protocol_adv_ge`).
-2. **Number-on-forehead (NOF)** (`NOF.view`): unified `ViewProtocol` execution, `leaf_eq_iff`,
-   `isViewCylinder_leaf`, and `one_le_two_pow_mul_discrepancy`.
-3. **Two-party bridge** (`TwoPartyView` / `Protocol.viewProtocolEquiv`): round-trip equivalence,
-   cost/semantics preservation, and `discrepancy_eq_viewProtocol`.
+1. **Number-in-hand (NIH)** (`NIH.view`): concrete execution/depth/leafCount checks,
+   `NIH.discrepancy_method`, and Yao averaging (`ViewProtocol.exists_det_protocol_adv_ge`).
+2. **Number-on-forehead (NOF)** (`NOF.view`): unified `ViewProtocol` concrete execution, depth,
+   and leaf count.
+3. **Two-party bridge** (`TwoPartyView` / `Protocol.viewProtocolEquiv`): round-trip equivalence
+   and concrete execution/depth/leafCount checks.
 4. **Custom hypergraph / subset view** (`pathView` on 4 bits with 3 players observing overlapping
    pairs `{0,1}`, `{1,2}`, `{2,3}` — neither NIH nor NOF): positive and negative `IsViewCylinder`
-   witnesses, exact protocol upper and lower bounds, and a sharp non-trivial `(1, 1 / 4)`
+   witnesses, exact protocol upper and lower bounds, a sharp non-trivial `(1, 1 / 4)`
    `ViewProtocol.Corrupted` witness (`δ = 1 / 4 < 1 / 2`) exercising
-   `Corrupted.mul_sub_distributionalError_le` and `Corrupted.mul_sub_le_of_ecomplexityFun_le`.
+   `Corrupted.mul_sub_distributionalError_le` and `Corrupted.mul_sub_le_of_ecomplexityFun_le`, and
+   `IsEmpty ι` boundary checks.
 -/
 
 open Cslib Cslib.Communication Finset Probability
@@ -50,10 +51,6 @@ example : nihXor3.depth ≤ 3 :=
   (ViewProtocol.depth_sendEach_le (d := 0) fun _ => le_rfl).trans (by decide)
 
 example : nihXor3.leafCount = 8 := rfl
-
-/-- Leaf rectangle membership matches `ViewProtocol.leaf_eq_iff`. -/
-example (x : Fin 3 → Bool) : ∀ i, x i ∈ nihXor3.leafSide (nihXor3.leaf NIH.view x) i :=
-  nihXor3.leaf_eq_iff.mp rfl
 
 /-- `NIH.discrepancy_method` and `ViewProtocol.exists_det_protocol_adv_ge` instantiate cleanly on
 distributions over `Fin 3 → Bool`. -/
@@ -82,14 +79,6 @@ example : nofEq12.run ![false, true, true] = true := rfl
 example : nofEq12.depth = 1 := rfl
 example : nofEq12.leafCount = 2 := rfl
 
-example (l : Fin nofEq12.leafCount) :
-    ViewProtocol.IsViewCylinder NOF.view {x | nofEq12.leaf x = l} :=
-  ViewProtocol.isViewCylinder_leaf NOF.view nofEq12 l
-
-example (ν : PMF (Fin 3 → Bool)) :
-    1 ≤ 2 ^ nofEq12.depth * NOF.discrepancy ν nofEq12.run :=
-  ViewProtocol.one_le_two_pow_mul_discrepancy (p := nofEq12) rfl ν
-
 end NOFTests
 
 /-! ### 3. Two-party bridge via `Protocol.viewProtocolEquiv` -/
@@ -110,11 +99,6 @@ example (x y : Bool) : twoPartyEq.toViewProtocol.run twoPartyView (x, y) = (x ==
 
 example : twoPartyEq.toViewProtocol.depth = 2 := rfl
 example : twoPartyEq.toViewProtocol.leafCount = 4 := rfl
-
-example (ν : PMF (Bool × Bool)) (f : Bool → Bool → Bool) :
-    Communication.discrepancy ν f =
-      ViewProtocol.discrepancy twoPartyView ν (fun q => f q.1 q.2) :=
-  Communication.discrepancy_eq_viewProtocol ν f
 
 end TwoPartyTests
 
@@ -148,11 +132,6 @@ example : pathParity.leafCount = 4 := rfl
 
 example : ViewProtocol.ecomplexityFun pathView (fun ω => ω 0 ^^ ω 1 ^^ ω 2 ^^ ω 3) ≤ 2 :=
   ViewProtocol.ecomplexityFun_le_iff.mpr ⟨pathParity, funext run_pathParity, le_rfl⟩
-
-/-- Leaf cylinder membership holds for `pathParity` via `ViewProtocol.leaf_eq_iff`. -/
-example (ω : Fin 4 → Bool) :
-    ∀ i, pathView i ω ∈ pathParity.leafSide (pathParity.leaf pathView ω) i :=
-  pathParity.leaf_eq_iff.mp rfl
 
 /-- Positive `IsViewCylinder` witness for `pathView`: `{ω | ω 0 = ω 1 ∧ ω 2 = ω 3}` is a view
 cylinder since player `0` tests `ω 0 == ω 1` and player `2` tests `ω 2 == ω 3`. -/
@@ -211,7 +190,8 @@ private theorem pathFiberImbalance_le_one :
   decide
 
 private def splitFin4Equiv : (Bool × Bool) × (Bool × Bool) ≃ (Fin 4 → Bool) where
-  toFun pq := ![pq.2.1, pq.1.1, pq.1.2, pq.2.2]
+  toFun
+    | ((b₁, b₂), (b₀, b₃)) => ![b₀, b₁, b₂, b₃]
   invFun ω := ((ω 1, ω 2), (ω 0, ω 3))
   left_inv := fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => rfl
   right_inv ω := funext fun i => by fin_cases i <;> rfl

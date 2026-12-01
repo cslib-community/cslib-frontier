@@ -14,6 +14,7 @@ public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.StatisticalDistance.Event
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -37,9 +38,8 @@ This module proves the model-independent discrepancy and corruption lower-bound 
   `abs_sum_mul_signVal_le` (depth form `2 ^ depth`), `sum_mul_signVal_eq`,
   `two_mul_le_two_pow_mul_discrepancy`, `one_le_two_pow_mul_discrepancy`, and
   `PublicCoin.two_mul_le_two_pow_mul_discrepancy`.
-* **Partition distinguishing advantage:** `discrepancy_of_partition` and `discrepancy_method`,
-  bounding the distinguishing advantage between two input distributions by half the sum of leaf
-  imbalances.
+* **Partition distinguishing advantage:** `discrepancy_method`, bounding the distinguishing
+  advantage between two input distributions by half the sum of leaf imbalances.
 * **Unified corruption bound:** `Corrupted` for view cylinders, together with
   `Corrupted.mul_sub_distributionalError_le`,
   `Corrupted.mul_sub_le_of_distributionalComplexity_le`, and
@@ -64,8 +64,8 @@ This module proves the model-independent discrepancy and corruption lower-bound 
 * `Cslib.Communication.ViewProtocol.two_mul_le_two_pow_mul_discrepancy`,
   `Cslib.Communication.ViewProtocol.PublicCoin.two_mul_le_two_pow_mul_discrepancy`: unified
   discrepancy lower bound.
-* `Cslib.Communication.ViewProtocol.discrepancy_of_partition`,
-  `Cslib.Communication.ViewProtocol.discrepancy_method`: partition distinguishing-advantage bound.
+* `Cslib.Communication.ViewProtocol.discrepancy_method`: leaf partition distinguishing-advantage
+  bound.
 * `Cslib.Communication.ViewProtocol.Corrupted.mul_sub_distributionalError_le`,
   `Cslib.Communication.ViewProtocol.Corrupted.mul_sub_le_of_ecomplexityFun_le`: unified corruption
   lower bound.
@@ -385,49 +385,7 @@ end Discrepancy
 
 section PartitionDiscrepancy
 
-/-- **Discrepancy inequality on any finite partition** on which `f` is constant: the distinguishing
-advantage of `f` between `D₁` and `D₀` is at most half the total `L¹` discrepancy across partition
-cells. -/
-theorem discrepancy_of_partition {α κ : Type*} [Fintype κ]
-    (D₁ D₀ : PMF α) (part : α → κ) (label : κ → Bool) (f : α → Bool)
-    (hconst : ∀ x, f x = label (part x)) :
-    |(D₁.toOuterMeasure {x | f x = true}).toReal -
-      (D₀.toOuterMeasure {x | f x = true}).toReal| ≤
-      (1 / 2 : ℝ) * ∑ c : κ,
-        |(D₁.toOuterMeasure {x | part x = c}).toReal -
-          (D₀.toOuterMeasure {x | part x = c}).toReal| := by
-  classical
-  have hcell (D : PMF α) (c : κ) :
-      (D.toOuterMeasure {x | part x = c}).toReal = ((D.map part) c).toReal := by
-    rw [show {x | part x = c} = part ⁻¹' {c} from rfl, ← PMF.toOuterMeasure_map_apply,
-      PMF.toOuterMeasure_apply_singleton]
-  have htrue (D : PMF α) :
-      (D.toOuterMeasure {x | f x = true}).toReal =
-        ∑ c with label c = true, ((D.map part) c).toReal := by
-    have hpre : {x | f x = true} = part ⁻¹' {c | label c = true} := by
-      ext x; simp [hconst x]
-    rw [hpre, ← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_toReal, sum_filter]
-    refine sum_congr rfl fun c _ => ?_
-    by_cases hc : label c = true <;> simp [hc]
-  let Δ (c : κ) : ℝ := ((D₁.map part) c).toReal - ((D₀.map part) c).toReal
-  have hsum_all : ∑ c : κ, Δ c = 0 := by
-    simp only [Δ, sum_sub_distrib, PMF.sum_toReal, sub_self]
-  have hsplit : (∑ c with label c = true, Δ c) + (∑ c with ¬label c = true, Δ c) = 0 := by
-    rw [sum_filter_add_sum_filter_not, hsum_all]
-  have hneg : |∑ c with label c = true, Δ c| = |∑ c with ¬label c = true, Δ c| := by
-    rw [show (∑ c with label c = true, Δ c) = -(∑ c with ¬label c = true, Δ c) by linarith,
-      abs_neg]
-  have h1 : |∑ c with label c = true, Δ c| ≤ ∑ c with label c = true, |Δ c| :=
-    abs_sum_le_sum_abs _ _
-  have h2 : |∑ c with ¬label c = true, Δ c| ≤ ∑ c with ¬label c = true, |Δ c| :=
-    abs_sum_le_sum_abs _ _
-  have habs_split : (∑ c with label c = true, |Δ c|) + (∑ c with ¬label c = true, |Δ c|) =
-      ∑ c : κ, |Δ c| :=
-    sum_filter_add_sum_filter_not _ _ _
-  simp_rw [hcell, htrue, ← sum_sub_distrib]
-  change |∑ c with label c = true, Δ c| ≤ (1 / 2 : ℝ) * ∑ c : κ, |Δ c|
-  linarith
-
+open scoped Probability.PMF in
 /-- **Leaf discrepancy method** for any `ViewProtocol`: the distinguishing advantage of `p` between
 `D₁` and `D₀` is at most half the total `L¹` discrepancy across its leaf cylinders. -/
 theorem discrepancy_method {ι : Type u} {V : ι → Type v} {Ω : Type r}
@@ -436,35 +394,39 @@ theorem discrepancy_method {ι : Type u} {V : ι → Type v} {Ω : Type r}
       (1 / 2 : ℝ) * ∑ ℓ : Fin p.leafCount,
         |(D₁.toOuterMeasure {ω | p.leaf view ω = ℓ}).toReal -
           (D₀.toOuterMeasure {ω | p.leaf view ω = ℓ}).toReal| := by
-  rw [detAdv_eq]
-  exact discrepancy_of_partition D₁ D₀ (p.leaf view) p.leafOutput (p.run view)
-    (p.run_eq_leafOutput_leaf view)
+  have hpre : {ω | p.run view ω = true} = (p.leaf view) ⁻¹' {ℓ | p.leafOutput ℓ = true} := by
+    ext ω
+    simp [p.run_eq_leafOutput_leaf view]
+  have hcell (D : PMF Ω) (ℓ : Fin p.leafCount) :
+      (D.toOuterMeasure {ω | p.leaf view ω = ℓ}).toReal = ((D.map (p.leaf view)) ℓ).toReal := by
+    rw [show {ω | p.leaf view ω = ℓ} = (p.leaf view) ⁻¹' {ℓ} from rfl,
+      ← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_singleton]
+  rw [detAdv_eq, hpre, ← PMF.toOuterMeasure_map_apply, ← PMF.toOuterMeasure_map_apply]
+  refine (Probability.PMF.abs_toOuterMeasure_toReal_sub_le_dist
+    (D₁.map (p.leaf view)) (D₀.map (p.leaf view)) {ℓ | p.leafOutput ℓ = true}).trans_eq ?_
+  rw [Probability.PMF.dist_eq]
+  simp_rw [hcell]
+  ring
 
 end PartitionDiscrepancy
 
-/-! ### Sums over leaf cylinders and unified corruption bound -/
+/-! ### Unified corruption bound -/
 
 section Corruption
 
 variable {ι : Type u} {V : ι → Type v} {Z : Type w} {Ω : Type r}
 
-/-- A sum over all inputs splits into the sum over the leaf fibers of a protocol. -/
-theorem sum_eq_sum_leaves [Fintype Ω] {M : Type*} [AddCommMonoid M]
-    (view : ∀ i, Ω → V i) (p : ViewProtocol V Z) (g : Ω → M) :
-    ∑ ω : Ω, g ω = ∑ ℓ : Fin p.leafCount, ∑ ω with p.leaf view ω = ℓ, g ω := by
-  classical
-  exact (Finset.sum_fiberwise_of_maps_to (fun _ _ => mem_univ _) g).symm
-
 /-- If every leaf fiber labelled `z` has total weight at most `K`, the inputs on which the protocol
 outputs `z` have total weight at most `#{ℓ | p.leafOutput ℓ = z} * K`. -/
-theorem sum_filter_run_le_mul [Fintype Ω] [DecidableEq Z]
+private theorem sum_filter_run_le_mul [Fintype Ω] [DecidableEq Z]
     {M : Type*} [Semiring M] [PartialOrder M] [IsOrderedAddMonoid M]
     (view : ∀ i, Ω → V i) (p : ViewProtocol V Z) (z : Z) (w : Ω → M) {K : M}
     (hK : ∀ ℓ : Fin p.leafCount, p.leafOutput ℓ = z →
       ∑ ω with p.leaf view ω = ℓ, w ω ≤ K) :
     ∑ ω with p.run view ω = z, w ω ≤ #{ℓ | p.leafOutput ℓ = z} * K := by
   classical
-  rw [sum_filter, p.sum_eq_sum_leaves view, card_eq_sum_ones, Nat.cast_sum, sum_mul, sum_filter]
+  rw [sum_filter, ← Finset.sum_fiberwise_of_maps_to (t := univ) (g := p.leaf view)
+      (fun _ _ => mem_univ _), card_eq_sum_ones, Nat.cast_sum, sum_mul, sum_filter]
   refine sum_le_sum fun ℓ _ => ?_
   have hcongr : ∑ ω with p.leaf view ω = ℓ, (if p.run view ω = z then w ω else 0) =
       ∑ ω with p.leaf view ω = ℓ, (if p.leafOutput ℓ = z then w ω else 0) :=
