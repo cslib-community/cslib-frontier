@@ -8,9 +8,9 @@ module
 -- upstream: candidate (Mathlib, beside `CslibFrontier/Foundations/Analysis/ODE/StateSpace.lean`)
 
 public import CslibFrontier.Foundations.Analysis.ODE.ImpulseBounds
-public import Mathlib.Analysis.Matrix.Order
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Calculus.Deriv.Pow
+import Mathlib.Analysis.Matrix.Order
 
 /-!
 # Step responses and Taylor enclosures of the matrix exponential
@@ -54,12 +54,12 @@ namespace Matrix
 
 variable {n : Type*} [Fintype n]
 
-open scoped MatrixOrder in
 /-- **A square root of a positive semidefinite quadratic form.** For a real `P ⪰ 0` there is a
 matrix `F` with `wᵀ P w = ‖F w‖₂²` for every `w`, so `w ↦ √(wᵀ P w)` is a seminorm. -/
 theorem PosSemidef.exists_dotProduct_mulVec_eq_norm_sq {P : Matrix n n ℝ} (hP : P.PosSemidef) :
     ∃ F : Matrix n n ℝ, ∀ w, w ⬝ᵥ P *ᵥ w = ‖WithLp.toLp 2 (F *ᵥ w)‖ ^ 2 := by
   classical
+  open scoped MatrixOrder in
   obtain ⟨X, hX, -, rfl⟩ := CFC.exists_sqrt_of_isSelfAdjoint_of_quasispectrumRestricts
     hP.isHermitian (QuasispectrumRestricts.nnreal_of_nonneg hP.nonneg)
   have hXt : Xᵀ = X := by

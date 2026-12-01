@@ -18,11 +18,11 @@ import Mathlib.Analysis.Normed.Algebra.MatrixExponential
 A *band* (`Cslib.LinearAlgebra.StepBand`) is a list of rows `(tₖ, loₖ, hiₖ)` with rational
 entries and `t₀ = 0`. Row `k < N` claims `loₖ ≤ y t ≤ hiₖ` on `[tₖ, tₖ₊₁]`, and the last row
 claims it on `[t_N, ∞)` (`Cslib.LinearAlgebra.StepBand.Encloses`). Read as piecewise-constant
-functions (`StepBand.lo`, `StepBand.hi`: the bounds of the row in force, `StepBand.rowOf`), it
-encloses `y` on `[0, ∞)` (`StepBand.Encloses.lo_le_and_le_hi`). Claims an engineer reads from a
-step response are checked on the band alone: a bound on the response (`StepBand.maxLe`, for
-overshoot), settling within `ε` of a value from a stated time on (`StepBand.settles`), and the
-enclosure at each row's time (`StepBand.Encloses.mem_rows`, for a lower bound on the peak).
+functions (`StepBand.lo`, `StepBand.hi`: the bounds of the row in force), it encloses `y` on
+`[0, ∞)` (`StepBand.Encloses.lo_le_and_le_hi`). Claims an engineer reads from a step response are
+checked on the band alone: a bound on the response (`StepBand.maxLe`, for overshoot), settling
+within `ε` of a value from a stated time on (`StepBand.settles`), and the enclosure at each row's
+time (`StepBand.Encloses.mem_rows`, for a lower bound on the peak).
 
 `Cslib.LinearAlgebra.StepBandCert.check` checks a band for the step response
 `LTISystem.stepResponse` of a rational model `G` (`Cslib.LinearAlgebra.RatLTI`, no direct
@@ -56,9 +56,8 @@ response tends to the rational final value `C x∞`. A rejected certificate prov
 
 ## Main definitions
 
-* `Cslib.LinearAlgebra.BandRow`, `Cslib.LinearAlgebra.StepBand`, `StepBand.rowOf`,
-  `StepBand.spans`, `StepBand.lo`, `StepBand.hi`, `StepBand.Encloses`, `StepBand.maxLe`,
-  `StepBand.settles`.
+* `Cslib.LinearAlgebra.BandRow`, `Cslib.LinearAlgebra.StepBand`, `StepBand.spans`,
+  `StepBand.lo`, `StepBand.hi`, `StepBand.Encloses`, `StepBand.maxLe`, `StepBand.settles`.
 * `Cslib.LinearAlgebra.StepBandCert`, `Cslib.LinearAlgebra.StepBandCert.check`.
 
 ## Main results
@@ -68,7 +67,6 @@ response tends to the rational final value `C x∞`. A rejected certificate prov
   `Cslib.LinearAlgebra.StepBand.Encloses.abs_sub_le_of_settles`,
   `Cslib.LinearAlgebra.StepBand.Encloses.mem_rows`.
 * `Cslib.LinearAlgebra.StepBandCert.encloses`,
-  `Cslib.LinearAlgebra.StepBandCert.lo_le_and_le_hi`,
   `Cslib.LinearAlgebra.StepBandCert.tendsto_stepResponse`.
 -/
 
@@ -99,7 +97,7 @@ namespace StepBand
 
 /-- The row in force at time `t`: the first row whose interval ends at or after `t` (at the time
 shared by two rows, the earlier one), and the last row after the last row's time. -/
-noncomputable def rowOf : List BandRow → ℝ → BandRow
+private noncomputable def rowOf : List BandRow → ℝ → BandRow
   | [], _ => ⟨0, 0, 0⟩
   | [r], _ => r
   | r :: s :: rest, t => if t ≤ (s.t : ℝ) then r else rowOf (s :: rest) t
@@ -111,7 +109,8 @@ noncomputable def rowOf : List BandRow → ℝ → BandRow
   | r :: s :: rest => (r, some s.t) :: spans (s :: rest)
 
 /-- The lower envelope of a band, a piecewise-constant function with rational values: the lower
-bound of the row in force (`StepBand.rowOf`). -/
+bound of the row in force at `t`, the first row whose interval ends at or after `t` (at the time
+shared by two rows, the earlier one), and the last row after the last row's time. -/
 noncomputable def lo (b : StepBand) (t : ℝ) : ℝ := (rowOf b.rows t).lo
 
 /-- The upper envelope of a band, as `StepBand.lo`. -/
@@ -119,14 +118,15 @@ noncomputable def hi (b : StepBand) (t : ℝ) : ℝ := (rowOf b.rows t).hi
 
 /-- Rows enclose `y`: the times increase, every row but the last bounds `y` on `[tₖ, tₖ₊₁]`,
 and the last row bounds it on `[t_N, ∞)`. An empty list of rows encloses nothing. -/
-def EnclosesRows (y : ℝ → ℝ) : List BandRow → Prop
+private def EnclosesRows (y : ℝ → ℝ) : List BandRow → Prop
   | [] => False
   | [r] => ∀ t : ℝ, (r.t : ℝ) ≤ t → (r.lo : ℝ) ≤ y t ∧ y t ≤ r.hi
   | r :: s :: rest => (r.t : ℝ) ≤ s.t ∧
       (∀ t ∈ Icc (r.t : ℝ) s.t, (r.lo : ℝ) ≤ y t ∧ y t ≤ r.hi) ∧ EnclosesRows y (s :: rest)
 
-/-- The band `b` encloses `y`: its rows enclose `y` (`StepBand.EnclosesRows`), and the first row
-starts at time `0`. -/
+/-- The band `b` encloses `y`: the first row starts at time `0`, the row times increase, every
+row but the last bounds `y` on `[tₖ, tₖ₊₁]`, and the last row bounds it on `[t_N, ∞)`. A band
+without rows encloses nothing. -/
 def Encloses (b : StepBand) (y : ℝ → ℝ) : Prop :=
   (b.rows.head?.map BandRow.t = some 0) ∧ EnclosesRows y b.rows
 
@@ -268,7 +268,7 @@ theorem Encloses.abs_sub_le_of_settles {b : StepBand} (h : b.Encloses y) {yf ε 
   · exact abs_sub_le_of_row h1 h2 hy
 
 /-- Rows that enclose `y` enclose every `y'` that agrees with `y` from the first row's time on. -/
-theorem enclosesRows_congr {y' : ℝ → ℝ} {t₀ : ℝ} (hy : ∀ t, t₀ ≤ t → y t = y' t) :
+private theorem enclosesRows_congr {y' : ℝ → ℝ} {t₀ : ℝ} (hy : ∀ t, t₀ ≤ t → y t = y' t) :
     ∀ {rows : List BandRow} {r : BandRow}, rows.head? = some r → t₀ ≤ r.t →
       EnclosesRows y rows → EnclosesRows y' rows
   | [], _, _, _, h => h.elim
@@ -291,25 +291,18 @@ end StepBand
   List.ofFn fun i : Fin n => a * v.getD i 0 + b * w.getD i 0
 
 /-- `vecLin` computes `a • v + b • w` over `ℝ`. -/
-theorem realOfList_vecLin (n : ℕ) (a b : ℚ) (v w : List ℚ) :
+private theorem realOfList_vecLin (n : ℕ) (a b : ℚ) (v w : List ℚ) :
     realOfList n (vecLin n a b v w) = (a : ℝ) • realOfList n v + (b : ℝ) • realOfList n w := by
   funext i
   simp [realOfList, vecLin, ofList_apply, List.getD_eq_getElem?_getD]
 
 /-- The empty list reads as the zero vector. -/
-theorem realOfList_nil (n : ℕ) : realOfList n [] = 0 := by
+private theorem realOfList_nil (n : ℕ) : realOfList n [] = 0 := by
   funext i
   simp [realOfList, ofList_apply]
 
-/-- `rowsMulVec` computes the matrix-vector product over `ℝ`. -/
-theorem realOfList_rowsMulVec (m n : ℕ) (A : List (List ℚ)) (v : List ℚ) :
-    realOfList m (rowsMulVec m n A v) = realOfRows m n A *ᵥ realOfList n v := by
-  funext i
-  rw [realOfList, ofList_rowsMulVec]
-  exact (Rat.castHom ℝ).map_mulVec _ _ i
-
 /-- `quadForm` computes the real quadratic form `xᵀ P x`. -/
-theorem cast_quadForm (n : ℕ) (P : List (List ℚ)) (x : List ℚ) :
+private theorem cast_quadForm (n : ℕ) (P : List (List ℚ)) (x : List ℚ) :
     (quadForm n P x : ℝ) = realOfList n x ⬝ᵥ realOfRows n n P *ᵥ realOfList n x := by
   have h : (Rat.castHom ℝ) ∘ (ofLists n n P *ᵥ ofList n x) =
       realOfRows n n P *ᵥ realOfList n x :=
@@ -345,7 +338,7 @@ private theorem taylorAux_spec (n : ℕ) (A : List (List ℚ)) (h : ℚ) (c₀ :
   | K + 1, j, term, sum, ht, hs => by
     rw [taylorAux, show j + (K + 1) = j + 1 + K by omega]
     refine taylorAux_spec n A h c₀ K (j + 1) _ _ ?_ ?_
-    · rw [realOfList_vecLin, realOfList_nil, realOfList_rowsMulVec, ht, mulVec_smul,
+    · rw [realOfList_vecLin, realOfList_nil, ← realOfRows_mulVec, ht, mulVec_smul,
         mulVec_mulVec, ← pow_succ', smul_zero, add_zero, smul_smul, Nat.factorial_succ]
       congr 1
       push_cast
@@ -355,7 +348,7 @@ private theorem taylorAux_spec (n : ℕ) (A : List (List ℚ)) (h : ℚ) (c₀ :
       simp
 
 /-- **Soundness of the Taylor computation.** -/
-theorem realOfList_taylor (n : ℕ) (A : List (List ℚ)) (h : ℚ) (K : ℕ) (c : List ℚ) :
+private theorem realOfList_taylor (n : ℕ) (A : List (List ℚ)) (h : ℚ) (K : ℕ) (c : List ℚ) :
     realOfList n (taylor n A h K c).1 = ∑ j ∈ Finset.range K,
         ((h : ℝ) ^ j / j.factorial) • (realOfRows n n A ^ j *ᵥ realOfList n c) ∧
       realOfList n (taylor n A h K c).2 =
@@ -459,7 +452,7 @@ variable {c G v o}
 
 private theorem cast_getD_rowsMulVec (k : ℕ) (C : List (List ℚ)) (w : List ℚ) (i : Fin p) :
     ((rowsMulVec p k C w).getD i 0 : ℝ) = (realOfRows p k C *ᵥ realOfList k w) i := by
-  rw [← realOfList_rowsMulVec]
+  rw [realOfRows_mulVec]
   simp [realOfList, ofList_apply]
 
 /-- The deviation `x t - x∞ = exp (t A) (-x∞)` of the step response's state. -/
@@ -478,6 +471,11 @@ private theorem nrm_add_le (F : Matrix (Fin n) (Fin n) ℝ) (a b : Fin n → ℝ
     nrm F (a + b) ≤ nrm F a + nrm F b := by
   simp only [nrm, mulVec_add, WithLp.toLp_add]
   exact norm_add_le _ _
+
+private theorem sq_apply_le_dotProduct_self (x : Fin p → ℝ) (i : Fin p) : x i ^ 2 ≤ x ⬝ᵥ x := by
+  rw [dotProduct, sq]
+  exact Finset.single_le_sum (f := fun j => x j * x j) (fun j _ => mul_self_nonneg _)
+    (Finset.mem_univ i)
 
 section Sound
 
@@ -504,10 +502,7 @@ private theorem posSemidef_lyap :
 omit hF in
 private theorem out_sq_le (w : Fin n → ℝ) :
     (G.toSystem.C *ᵥ w) o ^ 2 ≤ c.decay.γ * (w ⬝ᵥ realOfRows n n c.decay.P *ᵥ w) := by
-  have h1 : (G.toSystem.C *ᵥ w) o ^ 2 ≤ G.toSystem.C *ᵥ w ⬝ᵥ G.toSystem.C *ᵥ w := by
-    rw [dotProduct, sq]
-    exact Finset.single_le_sum (f := fun i => (G.toSystem.C *ᵥ w) i * (G.toSystem.C *ᵥ w) i)
-      (fun i _ => mul_self_nonneg _) (Finset.mem_univ o)
+  have h1 := sq_apply_le_dotProduct_self (G.toSystem.C *ᵥ w) o
   have h2 := hI.output.dotProduct_mulVec_nonneg w
   rw [star_trivial, sub_mulVec, dotProduct_sub, smul_mulVec, dotProduct_smul, smul_eq_mul,
     ← mulVec_mulVec, dotProduct_mulVec w G.toSystem.Cᵀ, vecMul_transpose] at h2
@@ -532,14 +527,6 @@ end Sound
 private theorem zc_add (t h : ℝ) : zc c G (t + h) = exp (h • G.toSystem.A) *ᵥ zc c G t := by
   rw [zc, zc, mulVec_mulVec, add_smul, add_comm, Matrix.exp_add_of_commute _ _
     (((Commute.refl G.toSystem.A).smul_left h).smul_right t)]
-
-private theorem exp_neg_le_of_expLower {N : ℕ} {x : ℚ} (hx : 0 ≤ x) {a b : ℝ} (hb : 0 ≤ b)
-    (h : a ≤ b * expLower N x) : a * Real.exp (-x) ≤ b := by
-  have hle := mul_le_mul_of_nonneg_left (expLower_le_exp N hx) hb
-  have := Real.exp_pos (-(x : ℝ))
-  calc a * Real.exp (-x) ≤ b * Real.exp x * Real.exp (-x) :=
-        mul_le_mul_of_nonneg_right (h.trans hle) this.le
-    _ = b := by rw [mul_assoc, ← Real.exp_add, add_neg_cancel, Real.exp_zero, mul_one]
 
 section Sound2
 
@@ -628,37 +615,18 @@ private theorem abs_slope_le {t s : ℝ} {tq sq : ℚ} (htq : (tq : ℝ) = t) (h
     |(G.toSystem.C *ᵥ (exp (σ • G.toSystem.A) *ᵥ (G.toSystem.B *ᵥ realOfList m v))) o| ≤ s := by
   subst htq hst
   set w := G.toSystem.B *ᵥ realOfList m v
-  set W := w ⬝ᵥ realOfRows n n c.decay.P *ᵥ w
-  have hW : 0 ≤ W := by
-    simpa [W] using (posSemidef_P hI).dotProduct_mulVec_nonneg w
-  have hσ0 : 0 ≤ σ := ht.trans hσ
-  have hdec : exp (σ • G.toSystem.A) *ᵥ w ⬝ᵥ realOfRows n n c.decay.P *ᵥ
-      (exp (σ • G.toSystem.A) *ᵥ w) ≤ Real.exp (-(2 * c.decay.α) * σ) * W := by
-    simpa using dotProduct_mulVec_le_exp_neg_mul (hasDerivWithinAt_exp_smul_mulVec
-      G.toSystem.A w) hI.decay hσ0
-  have hE : (c.slopeEnergy G v : ℝ) = c.decay.γ * W := by
-    simp only [slopeEnergy, Rat.cast_mul, cast_quadForm, realOfList_rowsMulVec, W, w]
-    rfl
   have hγ0 : (0 : ℝ) ≤ c.decay.γ := by exact_mod_cast hI.γ_nonneg
-  have hα : (0 : ℝ) < c.decay.α := by exact_mod_cast hI.α_pos
-  have hx : (0 : ℚ) ≤ 2 * c.decay.α * tq := by
-    have : (0 : ℚ) ≤ tq := by exact_mod_cast ht
-    have := hI.α_pos
-    positivity
-  have key := exp_neg_le_of_expLower hx (b := (sq : ℝ) ^ 2) (by positivity)
-    (a := c.decay.γ * W) (by rw [← hE]; exact_mod_cast hchk)
-  have hmono : Real.exp (-(2 * c.decay.α) * σ) ≤ Real.exp (-((2 * c.decay.α * tq : ℚ) : ℝ)) := by
-    apply Real.exp_le_exp.2
-    push_cast
-    nlinarith
-  have hsq := (out_sq_le hI (o := o) (exp (σ • G.toSystem.A) *ᵥ w)).trans
-    ((mul_le_mul_of_nonneg_left hdec hγ0).trans (by
-      calc (c.decay.γ : ℝ) * (Real.exp (-(2 * c.decay.α) * σ) * W)
-          ≤ c.decay.γ * W * Real.exp (-((2 * c.decay.α * tq : ℚ) : ℝ)) := by
-            rw [mul_comm (Real.exp _) W, ← mul_assoc]
-            exact mul_le_mul_of_nonneg_left hmono (by positivity)
-        _ ≤ (sq : ℝ) ^ 2 := key))
-  rw [← sq_abs] at hsq
+  have hk := G.toSystem.responseKernel_mulVec_sq_le_energy hI.decay hI.output hγ0
+    (realOfList m v) (ht.trans hσ)
+  rw [LTISystem.responseKernel_eq, ← mulVec_mulVec, ← mulVec_mulVec] at hk
+  have hE : (c.slopeEnergy G v : ℝ) = c.decay.γ * (w ⬝ᵥ realOfRows n n c.decay.P *ᵥ w) := by
+    simp only [slopeEnergy, Rat.cast_mul, cast_quadForm, ← realOfRows_mulVec, w]
+    rfl
+  have hW : 0 ≤ c.decay.γ * (w ⬝ᵥ realOfRows n n c.decay.P *ᵥ w) :=
+    mul_nonneg hγ0 ((posSemidef_P hI).dotProduct_mulVec_nonneg w |>.trans_eq (by simp))
+  have hsq := ((sq_apply_le_dotProduct_self _ o).trans hk).trans (le_of_eq_of_le (by ring)
+    (mul_exp_le_of_settles hI.α_pos (by exact_mod_cast ht) (sq_nonneg sq) hchk hW hE.ge hσ))
+  rw [← sq_abs, Rat.cast_pow] at hsq
   exact (pow_le_pow_iff_left₀ (abs_nonneg _) (by exact_mod_cast hs) two_ne_zero).1 hsq
 
 include hγ hg in
@@ -809,7 +777,7 @@ private theorem equilibrium_of_sumIsZero
     (h : sumIsZero n (rowsMulVec n n G.A c.xinf) (rowsMulVec n m G.B v) = true) :
     G.toSystem.A *ᵥ realOfList n c.xinf + G.toSystem.B *ᵥ realOfList m v = 0 := by
   have := eq_neg_of_sumIsZero h
-  rw [realOfList_rowsMulVec, realOfList_rowsMulVec] at this
+  rw [← realOfRows_mulVec, ← realOfRows_mulVec] at this
   change realOfRows n n G.A *ᵥ _ + realOfRows n m G.B *ᵥ _ = 0
   rw [this, neg_add_cancel]
 
@@ -851,14 +819,6 @@ theorem encloses {band : StepBand} (h : c.check G v o band = true) :
       refine StepBand.enclosesRows_congr (t₀ := 0) (fun t ht => ?_) rfl (by simp [hb0])
         (rows_encl hF hI hX hγ hg rfl rfl hrows (by simp [hb0]) h0)
       exact (stepResponse_eq_Yc hG hX ht).symm
-
-/-- **The certified band as functions.** If the kernel accepts `c`, then
-`lo band t ≤ y t ≤ hi band t` for every `t ≥ 0`, where `y` is the step response of the real
-system of `G` to `v` at output `o`. -/
-theorem lo_le_and_le_hi {band : StepBand} (h : c.check G v o band = true) {t : ℝ} (ht : 0 ≤ t) :
-    band.lo t ≤ G.toSystem.stepResponse (realOfList m v) t o ∧
-      G.toSystem.stepResponse (realOfList m v) t o ≤ band.hi t :=
-  (encloses h).lo_le_and_le_hi ht
 
 /-- **The certified final value.** If the kernel accepts `c`, the step response at output `o`
 tends to the rational final value `c.yinf G o = (C x∞)_o`. -/
