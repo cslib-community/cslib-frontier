@@ -247,7 +247,6 @@ private theorem optionSome' {β : Type} {encB : β ↪ List Bool} {f : α → β
     ComputableInPolyTime (fun x => some (f x)) encIn (encOption encB) :=
   (optionSome encB).comp hf
 
-attribute [local fun_prop] length_list'
 
 /-- Enumerating the encoded tuples across the `{1, …, H}³` grid is polynomial-time. -/
 @[fun_prop]
@@ -276,7 +275,7 @@ theorem computableInPolyTime_outputWord {n N M Dg H : α → ℕ}
   have hwords := computableInPolyTime_gridPointWords hn hN hM hDg hH
   exact bitsAppend
     (bitsAppend (encodeNat_of_unary (unary_mul' hM hDg))
-      (encodeNat_of_unary ((length_list encBits).comp hwords)))
+      (encodeNat_of_unary hwords.length_list'))
     (bitsFlatten hwords)
 
 /-- Computing `hittingListWord` from unary `(n, s)` is polynomial-time. -/

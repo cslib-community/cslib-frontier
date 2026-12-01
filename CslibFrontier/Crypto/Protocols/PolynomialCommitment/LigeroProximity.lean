@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.PolynomialCommitment.Basic
 public import CslibFrontier.Foundations.Data.Code.Interleaved
 import CslibFrontier.Foundations.Data.Hamming
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.VecMul
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
@@ -103,6 +102,19 @@ zero-knowledge row masking, and BCS random-oracle compilation remain open under 
 -/
 
 public section
+
+namespace Matrix
+
+variable {m n α : Type*} [Fintype m] [NonUnitalNonAssocSemiring α]
+
+/-- Entry `j` of `v ᵥ* M` is the `v`-weighted sum of the entries of column `j`, read from the
+column-indexed word `Function.swap M`. -/
+theorem vecMul_eq_sum_smul_swap (v : m → α) (M : Matrix m n α) :
+    v ᵥ* M = fun j => ∑ i, v i • Function.swap M j i := by
+  funext j
+  simp only [vecMul, dotProduct, Function.swap, smul_eq_mul]
+
+end Matrix
 
 namespace Cslib.Crypto.Protocols
 

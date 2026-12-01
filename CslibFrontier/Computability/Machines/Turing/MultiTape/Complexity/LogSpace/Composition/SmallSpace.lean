@@ -21,7 +21,6 @@ import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 import CslibFrontier.Foundations.Data.List.Countdown
 import Mathlib.Basic.Countable.Defs
-import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring

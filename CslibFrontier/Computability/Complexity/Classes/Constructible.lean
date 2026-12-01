@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.S
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bound
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 
 /-!
@@ -60,7 +59,7 @@ length is supplied by the quantitative API (`Turing.MultiTapeTM.ComputableInO.le
 
 namespace Cslib.Complexity
 
-open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal
+open Turing Turing.MultiTapeTM
 
 /-- A bound `t` is time-constructible when some machine with a binary alphabet and finitely many
 states computes `t n` in binary from any word of length `n` within time `O(t n)`. Arora and Barak

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Complexity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
-import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 

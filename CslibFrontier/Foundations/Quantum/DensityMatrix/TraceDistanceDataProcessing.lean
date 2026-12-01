@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.FidelityTraceDistance
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
 public import CslibFrontier.Foundations.Quantum.POVM.Density
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import Mathlib.Analysis.Matrix.Spectrum
 
 /-!

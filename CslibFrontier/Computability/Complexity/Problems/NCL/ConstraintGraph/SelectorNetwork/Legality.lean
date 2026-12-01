@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork
+import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.SumIndicator
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Algebra.Order.Group.Nat
@@ -126,7 +127,7 @@ private theorem inflow_character (s : Edge C R → Bool) (c : C) :
       (N.incident c).countP (fun e => s (.inr e)) := by
     rw [List.sum_map_ite]
     simp only [List.map_const', List.sum_replicate, smul_eq_mul, Nat.mul_zero, add_zero]
-    exact (List.countP_eq_sum_map_ite (N.incident c) _).symm
+    exact by rw [List.countP_eq_length_filter, List.length_filter_eq_sum]
   rw [hsc, hbr]
 
 /-- Selecting a character forces every incident branch toward it. -/

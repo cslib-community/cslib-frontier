@@ -687,12 +687,19 @@ theorem peakLiveEntries_le [Semiring R] [DecidableEq V] {d : ℕ} (hd : 0 < d)
         rw [traceOrder] at hst
         rcases List.mem_cons.mp hst with rfl | hst
         · rw [stepStats_liveEntriesAfter]
-          exact (List.sum_map_le_length_mul hs').trans (Nat.mul_le_mul_right B hlen')
+          have hsum : ((elimVar d x s).live.map fun f => f.entries.size).sum ≤
+              (elimVar d x s).live.length * B := by
+            simpa only [List.length_map, Nat.nsmul_eq_mul] using
+              List.sum_le_length_nsmul ((elimVar d x s).live.map fun f => f.entries.size) B
+                (List.forall_mem_map.mpr hs')
+          exact hsum.trans (Nat.mul_le_mul_right B hlen')
         · exact ih (elimVar d x s) hlen' hs' (fun st hst => hW st (by simp [traceOrder, hst]))
             st hst
   have hinit : ∀ f ∈ init.live, f.entries.size ≤ B := fun f hf =>
     (each_mem_le_maxTableEntries f hf).trans (le_max_left E (d ^ W))
-  exact List.foldl_max_le (List.sum_map_le_length_mul hinit)
+  exact List.foldl_max_le (by simpa only [List.length_map, Nat.nsmul_eq_mul] using
+    List.sum_le_length_nsmul (init.live.map fun f => f.entries.size) B
+      (List.forall_mem_map.mpr hinit))
     (List.forall_mem_map.mpr (hgen order init le_rfl hinit
       (fun _ hst => mem_traceOrder_out_le d order init hst)))
 

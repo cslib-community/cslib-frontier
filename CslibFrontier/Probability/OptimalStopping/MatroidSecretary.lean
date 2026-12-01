@@ -13,6 +13,7 @@ public import CslibFrontier.Algorithms.Lean.Matroid.PSystem
 public import CslibFrontier.Probability.OptimalStopping.Secretary
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Combinatorics.Matroid.Rank.ENat
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
@@ -235,11 +236,8 @@ theorem card_filter_mem_sample_not_mem_sample {a b : α} (hab : a ≠ b) {s : �
     have hpqne : p ≠ q := by rintro rfl; omega
     exact card_filter_perm_eq_two (e.injective.ne hab) hpqne
   have hP : P.card = s := by rw [Fin.card_filter_val_lt, min_eq_right hs]
-  have hQ : P.card + Q.card = n := by
-    simpa [P, Q, not_lt] using Finset.card_filter_add_card_filter_not
-      (s := (Finset.univ : Finset (Fin n))) (p := fun q : Fin n => q.val < s)
   rw [Finset.sum_congr rfl hfib, Finset.sum_const, Finset.card_product, smul_eq_mul, hP,
-    show Q.card = n - s by omega]
+    show Q.card = n - s from Fin.card_filter_le_val s]
 
 /-- Under a uniformly random arrival order of `n ≥ 2` elements, observing `s = (n + 1) / 2`
 elements puts any chosen `a` in the sample and any distinct `b` after the sample with probability

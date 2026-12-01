@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ModeExpansion
 import CslibFrontier.Foundations.Data.Fintype.Sum
-import Mathlib.Data.Fintype.Sum
 
 /-!
 # Sizes of the child networks

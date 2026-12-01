@@ -4326,8 +4326,7 @@ theorem computableInO_truthTableList {out : ℕ → Bool}
   · set A := (encSymAndInstance x).length + 1
     set N := x.n + 1
     have hg := gates_length_le_encSymAndInstance x
-    have hlen : (encNat x.gates.length).length ≤ x.gates.length := by
-      rw [encNat_apply, Nat.size_eq_bits_len]; exact Nat.size_le_self _
+    have hlen := length_encNat_le_self x.gates.length
     have hB : B x.gates.length + 1 ≤ 2 * A ^ d := by
       have h1 : B x.gates.length ≤ A ^ d := by
         dsimp only [B]

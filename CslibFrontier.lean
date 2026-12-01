@@ -3864,7 +3864,6 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.RelatedNonce
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
 public import CslibFrontier.Languages.SQL.Truth
 public import CslibFrontier.MachineLearning.UniformLearning.NisanWigderson
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.VecMul
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseReplacementDesign
 public import CslibFrontier.Algorithms.Lean.Query.Sort.LEQuery.Fooling
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.Rectangle

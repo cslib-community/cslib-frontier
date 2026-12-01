@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.BCS.ROM
 public import CslibFrontier.Crypto.Protocols.PolynomialCommitment.LigeroProximity
 public import CslibFrontier.Foundations.Data.Code.InterleavedCurve
 import CslibFrontier.Foundations.Data.Hamming
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.VecMul
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event

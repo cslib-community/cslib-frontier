@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.FidelityTraceDistance
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 
 /-!
 # Mixed-state no-cloning under Kraus channels
