@@ -7,6 +7,9 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
+-- `AM62PxPDN` has no public section: this reads its private text, certificate and model
+-- (`pdnText`, `pdnParsed`, `pdnCert`, `pdnLTI`, `pdnGroups`, `pdn_realization`, `pdn_groupCheck`,
+-- `pdnLTI_isExponentiallyStable`, `impedance`, `band₁`–`band₃`, `mem_band₁`–`mem_band₃`).
 import all CslibFrontierTests.AM62PxPDN
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.IntervalSign
 
@@ -20,13 +23,13 @@ inductance at that maximum. Here it is certified for **every real loop inductanc
 `[0, 1.5 nH]`**, a fixed but unknown parameter of the board:
 
 * `loopImpedance_le`: one loop inductance `ℓ g` per group of parts of one value (the `0.1`, `1`,
-  `2.2` and `10 µF` parts), the four ranging independently over `[0, 1.5 nH]`;
-* `sharedLoopImpedance_le`: one loop inductance shared by all parts, the special case of equal
-  `ℓ g`.
+  `2.2` and `10 µF` parts), the four ranging independently over `[0, 1.5 nH]`.
 
 The other branch values are those of `CslibFrontierTests.AM62PxPDN` (assumptions stated there).
-Within a group all parts have the same loop inductance, so a part-by-part range (24 independent
-parameters) is not covered.
+Within a group all parts have the same loop inductance here. A part-by-part range (24 independent
+parameters) is not stated; the per-group certificate would give it, since a bound `h` on the
+projection of `m` equal parts at every `l ∈ [0, 1.5 nH]` is a bound `h / m` per part, but that
+extension is not formalized.
 
 ## The model
 
@@ -117,7 +120,7 @@ noncomputable def admittance (RV LV : ℚ) (gs : List LoopGroup) (ℓ : ℕ → 
 /-! ### Projections -/
 
 /-- The projection `c_r Re z + c_i Im z` of `z` on the direction `c = c_r + c_i i`. -/
-noncomputable def proj (cr ci : ℚ) (z : ℂ) : ℝ := cr * z.re + ci * z.im
+private noncomputable def proj (cr ci : ℚ) (z : ℂ) : ℝ := cr * z.re + ci * z.im
 
 private theorem proj_add (cr ci : ℚ) (z w : ℂ) :
     proj cr ci (z + w) = proj cr ci z + proj cr ci w := by
@@ -237,42 +240,20 @@ private theorem le_proj_grp {g : LoopGroup} {cr ci h lmax : ℚ} (hR : 0 < g.R) 
     rw [mul_pow, Complex.I_sq]
     push_cast
     ring, proj_div _ _ _ _ _ hn, le_div_iff₀ hn]
-  rw [grpPoly, aeval_list5] at h0 h2
-  rw [grpMid, aeval_list5] at h1
-  push_cast at h0 h1 h2
+  -- The Bernstein coefficients of the cleared branch inequality on `l ∈ [0, lmax]`.
+  set b0 : ℝ := aeval ω (ofCoeffList (grpPoly g cr ci h 0))
+  set b1 : ℝ := aeval ω (ofCoeffList (grpMid g cr ci h lmax))
+  set b2 : ℝ := aeval ω (ofCoeffList (grpPoly g cr ci h lmax))
   have hlm : (0 : ℝ) < lmax := by exact_mod_cast hl
   have key : (h * (a ^ 2 + b ^ 2) - (cr * (g.m * g.C * ω) * b + ci * (g.m * g.C * ω) * a)) *
-      lmax ^ 2 = -((lmax - l) ^ 2 * (-h + g.m * g.C * ci * ω +
-        (g.m * g.C * cr * (g.R * g.C) - h * (g.R * g.C * (g.R * g.C) - 2 * ((g.L + 0) * g.C))) *
-          ω ^ 2 + -(g.m * g.C * ci * ((g.L + 0) * g.C)) * ω ^ 3 +
-        -(h * ((g.L + 0) * g.C * ((g.L + 0) * g.C))) * ω ^ 4) +
-      2 * l * (lmax - l) * (-h + g.m * g.C * ci * ω + (g.m * g.C * cr * (g.R * g.C) -
-        h * (g.R * g.C * (g.R * g.C) - 2 * (g.L * g.C)) + lmax / 2 * (2 * h * g.C)) * ω ^ 2 +
-        (-(g.m * g.C * ci * (g.L * g.C)) - lmax / 2 * (g.m * g.C * ci * g.C)) * ω ^ 3 +
-        (-(h * (g.L * g.C * (g.L * g.C))) - lmax / 2 * (2 * h * (g.L * g.C) * g.C)) * ω ^ 4) +
-      l ^ 2 * (-h + g.m * g.C * ci * ω + (g.m * g.C * cr * (g.R * g.C) -
-        h * (g.R * g.C * (g.R * g.C) - 2 * ((g.L + lmax) * g.C))) * ω ^ 2 +
-        -(g.m * g.C * ci * ((g.L + lmax) * g.C)) * ω ^ 3 +
-        -(h * ((g.L + lmax) * g.C * ((g.L + lmax) * g.C))) * ω ^ 4)) := by
-    simp only [a, b]
+      lmax ^ 2 = -((lmax - l) ^ 2 * b0 + 2 * l * (lmax - l) * b1 + l ^ 2 * b2) := by
+    simp only [a, b, b0, b1, b2, grpPoly, grpMid, aeval_list5]
+    push_cast
     ring
-  have hB : 0 ≤ (lmax - l) ^ 2 * (-h + g.m * g.C * ci * ω +
-        (g.m * g.C * cr * (g.R * g.C) - h * (g.R * g.C * (g.R * g.C) - 2 * ((g.L + 0) * g.C))) *
-          ω ^ 2 + -(g.m * g.C * ci * ((g.L + 0) * g.C)) * ω ^ 3 +
-        -(h * ((g.L + 0) * g.C * ((g.L + 0) * g.C))) * ω ^ 4) +
-      2 * l * (lmax - l) * (-h + g.m * g.C * ci * ω + (g.m * g.C * cr * (g.R * g.C) -
-        h * (g.R * g.C * (g.R * g.C) - 2 * (g.L * g.C)) + lmax / 2 * (2 * h * g.C)) * ω ^ 2 +
-        (-(g.m * g.C * ci * (g.L * g.C)) - lmax / 2 * (g.m * g.C * ci * g.C)) * ω ^ 3 +
-        (-(h * (g.L * g.C * (g.L * g.C))) - lmax / 2 * (2 * h * (g.L * g.C) * g.C)) * ω ^ 4) +
-      l ^ 2 * (-h + g.m * g.C * ci * ω + (g.m * g.C * cr * (g.R * g.C) -
-        h * (g.R * g.C * (g.R * g.C) - 2 * ((g.L + lmax) * g.C))) * ω ^ 2 +
-        -(g.m * g.C * ci * ((g.L + lmax) * g.C)) * ω ^ 3 +
-        -(h * ((g.L + lmax) * g.C * ((g.L + lmax) * g.C))) * ω ^ 4) := by
-    have e1 : (0 : ℝ) ≤ (lmax - l) ^ 2 := sq_nonneg _
-    have e2 : (0 : ℝ) ≤ 2 * l * (lmax - l) := by nlinarith
-    have e3 : (0 : ℝ) ≤ l ^ 2 := sq_nonneg _
-    simp only [add_zero] at h0 ⊢
-    exact add_nonneg (add_nonneg (mul_nonneg e1 h0) (mul_nonneg e2 h1)) (mul_nonneg e3 h2)
+  have hB : 0 ≤ (lmax - l) ^ 2 * b0 + 2 * l * (lmax - l) * b1 + l ^ 2 * b2 := by
+    have e : (0 : ℝ) ≤ 2 * l * (lmax - l) := by nlinarith
+    exact add_nonneg (add_nonneg (mul_nonneg (sq_nonneg _) h0) (mul_nonneg e h1))
+      (mul_nonneg (sq_nonneg _) h2)
   nlinarith [sq_pos_of_pos hlm]
 
 /-! ### Pieces and the range check -/
@@ -542,14 +523,5 @@ theorem loopImpedance_le {ℓ : ℕ → ℝ} (hℓ : ∀ g < 4, 0 ≤ ℓ g ∧ 
   · have := norm_loopImpedance_le loop_band3 hℓ hf rfl (mem_band₃ h₁ h₂)
     push_cast at this
     exact this
-
-/-- **One loop inductance for all parts**: the special case of `loopImpedance_le` in which every
-capacitor has the same loop inductance `ℓ ∈ [0, 1.5 nH]`. -/
-theorem sharedLoopImpedance_le {ℓ : ℝ} (h₀ : 0 ≤ ℓ) (h₁ : ℓ ≤ 3 / 2000000000) {f : ℝ}
-    (hf : 0 ≤ f) :
-    (f ≤ 10 ^ 6 → ‖loopImpedance (fun _ => ℓ) f‖ ≤ 12 / 1000) ∧
-      (10 ^ 6 ≤ f → f ≤ 2 * 10 ^ 7 → ‖loopImpedance (fun _ => ℓ) f‖ ≤ 20 / 1000) ∧
-      (2 * 10 ^ 7 ≤ f → f ≤ 5 * 10 ^ 7 → ‖loopImpedance (fun _ => ℓ) f‖ ≤ 40 / 1000) :=
-  loopImpedance_le (fun _ _ => ⟨h₀, h₁⟩) hf
 
 end CslibFrontierTests.AM62PxPDNLoop
