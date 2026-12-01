@@ -247,7 +247,8 @@ rollup's verdict is `Scope: whole`, and its answers may link the records of the 
 names of the long proofs. For PRs that change library modules, `scripts/queue_pr.py` refuses a head
 whose approval does not lead back to a whole verdict with every answer, or whose *Proofs* answers on
 the way do not name every listed proof; verdicts posted before 2026-12-07, and for the names before
-2026-12-14, are exempt. The script reads labels and names, not the quality of the answers.
+2026-12-14, are exempt. The script reads labels and names, not the quality of the answers; a short name counts when it
+fits only one listed proof.
 
 **Do not ask for tests by default.** Tests that another rule requires, listed in
 [criterion 8](../CONTRIBUTING.md#library-quality-standard), stay required; the rest of this paragraph is

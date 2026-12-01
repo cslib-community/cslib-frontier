@@ -788,21 +788,32 @@ def read_record(posts: list[ReviewPost], sha: str) -> tuple[str | None, list[str
                   for chain in chains]
 
 
+def _named(full_names: set[str], text: str) -> set[str]:
+    """The `full_names` that a whole name in `text` denotes: in full, or by trailing components
+    that fit only one of them."""
+    named = set()
+    for token in re.findall(r"[\w'!?.«»]+", text):
+        token = token.strip(".").removeprefix("_root_.")
+        # The punctuation may be the sentence's, when no name is written with it.
+        for mention in (token, token.rstrip("!?."), token.strip("'"), token.removesuffix("'s")):
+            fits = ({mention} if mention in full_names else
+                    {name for name in full_names if name.endswith("." + mention)})
+            if fits:
+                named |= fits if len(fits) == 1 else set()
+                break
+    return named
+
+
 def unnamed_proofs_refusal(owner: str, name: str, number: int, sha: str,
                            answers: list[str]) -> str | None:
-    """Why no text in `answers` names each long proof the PR adds or lengthens. Proofs that share
-    their last name component must be named in full."""
+    """Why no text in `answers` names each long proof the PR adds or lengthens (see `_named`)."""
     proofs = pr_long_proofs(owner, name, number, sha)
-    short = [row["name"] for row in proofs]
-    labels = [(row["name"] if short.count(row["name"]) == 1 else row["full_name"], row)
-              for row in proofs]
-    unnamed = [[(label, row) for label, row in labels
-                if not re.search(rf"(?<![\w']){re.escape(label)}(?![\w'])", answer)]
-               for answer in answers]
+    full_names = {row["full_name"] for row in proofs}
+    unnamed = [full_names - _named(full_names, answer) for answer in answers]
     if not all(unnamed):
         return None
-    rows = unnamed[0]
-    listed = ", ".join(f"`{label}` ({row['body_lines']} lines)" for label, row in rows[:10])
+    rows = [row for row in proofs if row["full_name"] in unnamed[0]]
+    listed = ", ".join(f"`{row['full_name']}` ({row['body_lines']} lines)" for row in rows[:10])
     more = f" and {len(rows) - 10} more" if len(rows) > 10 else ""
     return (f"the `Proofs:` answer does not name {listed}{more}; see "
             "policy/review.md#review-record")
@@ -810,7 +821,13 @@ def unnamed_proofs_refusal(owner: str, name: str, number: int, sha: str,
 
 def pr_long_proofs(owner: str, name: str, number: int, sha: str) -> list[dict]:
     """The rows of `proof_lengths.long_proofs` for the PR's files at its merge base and `sha`."""
-    import proof_lengths
+    scripts_dir = str(Path(__file__).resolve().parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    try:
+        import proof_lengths
+    except ImportError as error:
+        raise GhError("cannot measure the proof lengths without `scripts/proof_lengths.py`") from error
 
     def gh(*args: str) -> str:
         result = subprocess.run(["gh", "api", *args], capture_output=True, text=True)
@@ -836,7 +853,7 @@ def pr_long_proofs(owner: str, name: str, number: int, sha: str) -> list[dict]:
                     and path.startswith("CslibFrontier/") and path.endswith(".lean")):
                 new[path] = source(path, sha)
         return proof_lengths.long_proofs(old, new)
-    except (KeyError, TypeError) as error:
+    except (AttributeError, KeyError, TypeError) as error:
         raise GhError("GitHub returned a malformed file entry") from error
     except ValueError as error:
         raise GhError(f"cannot measure the proof lengths: {error}") from error

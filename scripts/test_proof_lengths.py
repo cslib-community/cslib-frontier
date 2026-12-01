@@ -57,6 +57,11 @@ class ProofLengthsTests(unittest.TestCase):
         self.assertEqual([(row["full_name"], row["body_lines"]) for row in pl.long_proofs(old, new)],
                          [("B.C.shared", 70)])
 
+    def test_names_exclude_root_and_universe_parameters(self) -> None:
+        source = ("namespace N\ntheorem a.{u₁, u₂} (x : Nat) : x = x := rfl\n"
+                  "theorem _root_.M.b.{u} : True := trivial\n")
+        self.assertEqual([row["full_name"] for row in pl.scan(source, "A.lean")], ["N.a", "M.b"])
+
     def test_meta_command_boundaries(self) -> None:
         cases = (
             "meta def f : Nat := 0\n  ",
