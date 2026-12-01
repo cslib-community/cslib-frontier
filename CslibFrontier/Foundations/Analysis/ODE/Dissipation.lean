@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Analysis.ODE.TransferFunction
 public import CslibFrontier.Foundations.Analysis.ODE.StateSpace
-import Mathlib.Analysis.Calculus.Deriv.Prod
+import CslibFrontier.Foundations.Analysis.ODE.LinearLyapunov
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 
 /-!
@@ -81,15 +81,8 @@ theorem integral_nonneg_of_storage_rate_le (hP : P.PosSemidef) {u : ℝ → m �
     (hwc.dotProduct (continuousOn_const.matrix_mulVec hxc)).add
       (hxc.dotProduct (continuousOn_const.matrix_mulVec hwc))
   -- the storage `xᵀ P x` has derivative `V'`
-  have hV : ∀ t ∈ Icc 0 T, HasDerivWithinAt (fun τ => x τ ⬝ᵥ (P *ᵥ x τ)) (V' t) (Icc 0 T) t := by
-    intro t ht
-    have hxi : ∀ i, HasDerivWithinAt (fun τ => x τ i) (w t i) (Icc 0 T) t :=
-      hasDerivWithinAt_pi.1 (hx t ht)
-    have hyi : ∀ i, HasDerivWithinAt (fun τ => (P *ᵥ x τ) i) ((P *ᵥ w t) i) (Icc 0 T) t :=
-      fun i => HasDerivWithinAt.fun_sum fun j _ => (hxi j).const_mul (P i j)
-    have h := HasDerivWithinAt.fun_sum (u := Finset.univ) fun i _ => (hxi i).mul (hyi i)
-    refine h.congr_deriv ?_
-    simp only [V', dotProduct, ← Finset.sum_add_distrib]
+  have hV : ∀ t ∈ Icc 0 T, HasDerivWithinAt (fun τ => x τ ⬝ᵥ (P *ᵥ x τ)) (V' t) (Icc 0 T) t :=
+    fun t ht => hasDerivWithinAt_dotProduct_mulVec_of_hasDerivWithinAt (hx t ht)
   have hftc : ∫ t in 0..T, V' t = x T ⬝ᵥ (P *ᵥ x T) - x 0 ⬝ᵥ (P *ᵥ x 0) :=
     intervalIntegral.integral_eq_sub_of_hasDeriv_right_of_le hT
       (fun t ht => (hV t ht).continuousWithinAt)

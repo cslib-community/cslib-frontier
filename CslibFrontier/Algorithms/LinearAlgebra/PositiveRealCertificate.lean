@@ -23,10 +23,10 @@ lists
   `-[[Aᵀ P + P A, P B - Cᵀ], [Bᵀ P - C, -(D + Dᵀ)]] ⪰ 0`, of size `n + m`.
 
 The checker `PositiveRealCert.check` recomputes the four blocks of the negated matrix from `G` and
-`P` (`Cslib.LinearAlgebra.RatLTI.positiveRealRows`, laid out by `Cslib.LinearAlgebra.blockRows`)
-and runs the dense checkers of `CslibFrontier.Algorithms.LinearAlgebra.LDLCertificate` on them.
-Acceptance gives, through the positive-real lemma of
-`CslibFrontier.Foundations.Analysis.ODE.PositiveReal`:
+`P` (`Cslib.LinearAlgebra.RatLTI.positiveRealRows`, laid out with `Matrix.fromBlocks` as in
+`Cslib.LinearAlgebra.submatrix_ofLists_ofFn`) and runs the dense checkers of
+`CslibFrontier.Algorithms.LinearAlgebra.LDLCertificate` on them. Acceptance gives, through the
+positive-real lemma of `CslibFrontier.Foundations.Analysis.ODE.PositiveReal`:
 
 * **passivity**: `∫₀ᵀ ⟪u, y⟫ ≥ 0` for every solution from the zero initial state driven by a
   continuous input (`PositiveRealCert.isPassive`), with no stability hypothesis;
@@ -41,9 +41,10 @@ Acceptance gives, through the positive-real lemma of
 The positive-real lemma is only proved in the soundness direction, so a rejected certificate
 refutes nothing. A frequency `ω ∈ ℚ` and a port phasor `v ∈ ℚ(i)ᵐ`, given as a
 `Cslib.LinearAlgebra.GainWitness`, refute positive realness directly.
-`GainWitness.checkPassivity` evaluates `z = v* χ(i ω) H(i ω) v` exactly over `ℚ(i)` from the
-outputs `GainWitness.outRe` and `GainWitness.outIm` of the gain witness check, and the value
-`χ(i ω)` of the characteristic polynomial (`Cslib.LinearAlgebra.evalImag`). It accepts when
+`GainWitness.checkPassivity` evaluates `z = v* χ(i ω) H(i ω) v` exactly in
+`ℚ(i) = QuadraticAlgebra ℚ (-1) 0` (`GainWitness.portValue`, from the response
+`GainWitness.response` of the gain witness check), and the value `χ(i ω)` of the
+characteristic polynomial (`Cslib.LinearAlgebra.evalImag`). It accepts when
 `i ω I - A` is invertible (`RatLTI.pointOk`) and `Re (z conj χ(i ω)) < 0`. Since
 `Re (v* H(i ω) v) = Re (z conj χ(i ω)) / |χ(i ω)|²`, then `Re (v* H(i ω) v) < 0`
 (`GainWitness.re_star_dotProduct_transferFunction_mulVec_lt_zero`), the Hermitian part of
@@ -72,7 +73,7 @@ systems is not treated.
 
 * `Cslib.LinearAlgebra.RatLTI.positiveRealRows`
 * `Cslib.LinearAlgebra.PositiveRealCert`, `PositiveRealCert.check`
-* `Cslib.LinearAlgebra.GainWitness.checkPassivity`
+* `Cslib.LinearAlgebra.GainWitness.portValue`, `Cslib.LinearAlgebra.GainWitness.checkPassivity`
 
 ## Main results
 
@@ -106,10 +107,12 @@ variable {n m : ℕ} (G : RatLTI n m m)
 `-[[Aᵀ P + P A, P B - Cᵀ], [Bᵀ P - C, -(D + Dᵀ)]]` of a square model `G` for the storage matrix
 with rows `P`, recomputed blockwise. -/
 @[expose] def positiveRealRows (P : List (List ℚ)) : List (List ℚ) :=
-  blockRows n m (lyapunovResidual n G.A P)
-    (rowsMap₂ (· - ·) n m (ListMatrix.transpose n G.C) (rowsMul n n m P G.B))
-    (rowsMap₂ (· - ·) m n G.C (rowsMul m n n (ListMatrix.transpose m G.B) P))
-    (rowsMap₂ (· + ·) m m G.D (ListMatrix.transpose m G.D))
+  List.ofFn fun i : Fin (n + m) => List.ofFn fun j : Fin (n + m) =>
+    fromBlocks (ofLists n n (lyapunovResidual n G.A P))
+      (ofLists n m (rowsMap₂ (· - ·) n m (ListMatrix.transpose n G.C) (rowsMul n n m P G.B)))
+      (ofLists m n (rowsMap₂ (· - ·) m n G.C (rowsMul m n n (ListMatrix.transpose m G.B) P)))
+      (ofLists m m (rowsMap₂ (· + ·) m m G.D (ListMatrix.transpose m G.D)))
+      (finSumFinEquiv.symm i) (finSumFinEquiv.symm j)
 
 /-- **The recomputed rows are the negated positive-real matrix**, over `ℝ`, read through
 `finSumFinEquiv`. -/
@@ -117,7 +120,7 @@ theorem map_ofLists_positiveRealRows (P : List (List ℚ)) :
     ((ofLists (n + m) (n + m) (G.positiveRealRows P)).map ((↑) : ℚ → ℝ)).submatrix
         finSumFinEquiv finSumFinEquiv =
       -G.toSystem.positiveRealMatrix ((ofLists n n P).map (↑)) := by
-  rw [submatrix_map, positiveRealRows, submatrix_ofLists_blockRows, fromBlocks_map,
+  rw [submatrix_map, positiveRealRows, submatrix_ofLists_ofFn, fromBlocks_map,
     LTISystem.positiveRealMatrix, fromBlocks_neg]
   simp only [ofLists_rowsMap₂, ofLists_lyapunovResidual, ofLists_rowsMul, ofLists_transpose]
   congr 1 <;> ext i j <;> simp [toSystem, Matrix.mul_apply]
@@ -195,24 +198,25 @@ namespace GainWitness
 
 variable {n m : ℕ} (w : GainWitness) (G : RatLTI n m m)
 
-/-- The real part of `z = v* χ(i ω) H(i ω) v = Σᵢ conj vᵢ (outRe i + i outIm i)`. -/
-@[expose] def portRe : ℚ :=
+/-- `z = v* χ(i ω) H(i ω) v = Σᵢ conj vᵢ Σⱼ num_ij(i ω) vⱼ`, exactly in `ℚ(i)`. -/
+@[expose] def portValue : QuadraticAlgebra ℚ (-1) 0 :=
   ((List.finRange m).map fun i : Fin m =>
-    w.re.getD i 0 * w.outRe G i + w.im.getD i 0 * w.outIm G i).sum
-
-/-- The imaginary part of `z = v* χ(i ω) H(i ω) v`. -/
-@[expose] def portIm : ℚ :=
-  ((List.finRange m).map fun i : Fin m =>
-    w.re.getD i 0 * w.outIm G i - w.im.getD i 0 * w.outRe G i).sum
+    star (⟨w.re.getD i 0, w.im.getD i 0⟩ : QuadraticAlgebra ℚ (-1) 0) *
+      ((List.finRange m).map fun j : Fin m =>
+        evalImag (G.numCoeffs i j) w.ω * ⟨w.re.getD j 0, w.im.getD j 0⟩).sum).sum
 
 /-- **The passivity witness check**: `i ω I - A` is invertible (`RatLTI.pointOk` on the whole
 axis) and `Re (z conj χ(i ω)) < 0` for `z = v* χ(i ω) H(i ω) v`, i.e. `Re (v* H(i ω) v) < 0`. -/
 @[expose] def checkPassivity : Bool :=
   G.pointOk ⟨0, none⟩ w.ω &&
-    decide (w.portRe G * (evalImag G.charCoeffs w.ω).1 +
-      w.portIm G * (evalImag G.charCoeffs w.ω).2 < 0)
+    decide ((w.portValue G * star (evalImag G.charCoeffs w.ω)).re < 0)
 
 variable {w G}
+
+private theorem portValue_eq :
+    w.portValue G = ∑ i : Fin m, star (w.entry i) * w.response G i := by
+  simp only [response, Fin.sum_univ_def]
+  rfl
 
 /-- **An accepted passivity witness has negative power.** If the kernel accepts `w` for `G`, then
 `i ω I - A` is invertible and `Re (v* H(i ω) v) < 0` for the witness phasor `v`. -/
@@ -223,31 +227,28 @@ theorem re_star_dotProduct_transferFunction_mulVec_lt_zero (h : w.checkPassivity
         (G.toSystem.transferFunction (((w.ω : ℝ) : ℂ) * I) *ᵥ w.vec m)).re < 0 := by
   simp only [checkPassivity, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨-, -, hχ, -, hU⟩ := G.pointOk_sound h.1
-  have hW := transferFunction_mulVec_apply h.1
   refine ⟨hU, ?_⟩
   set χ := aeval (((w.ω : ℝ) : ℂ) * I) (ofCoeffList G.charCoeffs)
-  have hχe : χ = (((evalImag G.charCoeffs w.ω).1 : ℝ) : ℂ) +
-      (((evalImag G.charCoeffs w.ω).2 : ℝ) : ℂ) * I := aeval_evalImag _ _
   have hz : star (w.vec m) ⬝ᵥ (G.toSystem.transferFunction (((w.ω : ℝ) : ℂ) * I) *ᵥ w.vec m) =
-      (((w.portRe G : ℝ) : ℂ) + ((w.portIm G : ℝ) : ℂ) * I) / χ := by
-    simp only [dotProduct, hW, portRe, portIm, ← Fin.sum_univ_def, Pi.star_apply, vec]
-    push_cast
-    rw [eq_div_iff hχ, Finset.sum_mul, Finset.sum_mul, ← Finset.sum_add_distrib]
+      toComplex (w.portValue G) / χ := by
+    simp only [dotProduct, transferFunction_mulVec_apply h.1, Pi.star_apply, portValue_eq,
+      map_sum, map_mul, Finset.sum_div]
     refine Finset.sum_congr rfl fun i _ => ?_
-    rw [mul_assoc, div_mul_cancel₀ _ hχ]
-    simp only [star_add, star_mul', Complex.star_def, map_ratCast, conj_I]
-    linear_combination (-((w.im.getD i 0 : ℚ) : ℂ) * ((w.outIm G i : ℚ) : ℂ)) * I_sq
+    rw [vec_eq, toComplex_star]
+    ring
+  have hχe : χ = toComplex (evalImag G.charCoeffs w.ω) := aeval_evalImag _ _
   have hQ : (0 : ℝ) < normSq χ := normSq_pos.2 hχ
-  have hlt : ((w.portRe G * (evalImag G.charCoeffs w.ω).1 +
-      w.portIm G * (evalImag G.charCoeffs w.ω).2 : ℚ) : ℝ) < 0 := by exact_mod_cast h.2
-  rw [hz, div_re]
-  have hre : χ.re = (evalImag G.charCoeffs w.ω).1 := by rw [hχe]; simp
-  have him : χ.im = (evalImag G.charCoeffs w.ω).2 := by rw [hχe]; simp
+  have hlt : (((w.portValue G * star (evalImag G.charCoeffs w.ω)).re : ℚ) : ℝ) < 0 := by
+    exact_mod_cast h.2
+  rw [hz, div_re, ← add_div]
+  refine div_neg_of_neg_of_pos ?_ hQ
+  rw [hχe, toComplex_apply, toComplex_apply]
+  simp only [QuadraticAlgebra.re_mul, QuadraticAlgebra.re_star, QuadraticAlgebra.im_star]
+    at hlt
   simp only [add_re, add_im, ofReal_re, ofReal_im, mul_re, mul_im, I_re, I_im, mul_zero,
-    mul_one, sub_zero, zero_add, add_zero, hre, him]
+    mul_one, sub_zero, zero_add, add_zero]
   push_cast at hlt
-  rw [← add_div]
-  exact div_neg_of_neg_of_pos (by linarith) hQ
+  linarith
 
 /-- **An accepted passivity witness refutes positive realness**: at the witness frequency, where
 `i ω I - A` is invertible, the Hermitian part `H(i ω) + H(i ω)ᴴ` is not positive semidefinite. -/

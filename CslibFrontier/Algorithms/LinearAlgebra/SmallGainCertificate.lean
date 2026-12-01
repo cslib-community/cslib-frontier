@@ -146,6 +146,17 @@ accepted by `RatLTI.gainLe` and is below `1`. -/
     (coverBands GainBand.lo bands).all fun ⟨B, b⟩ =>
       G.gainLe 0 0 B b.gainSq && decide (b.gainSq < 1)
 
+/-- **Loop gain from squared gain bounds.** If `‖z₁‖² ≤ g₁` and `‖z₂‖² ≤ g₂`, then
+`‖σ z₂ z₁‖² ≤ σ² g₁ g₂`, with the bound computed in `ℚ`. Applied to `z₁ = H₁(i ω)` and
+`z₂ = H₂(i ω)`, it bounds the loop gain of `LTISystem.feedback_isHurwitz_of_norm_loop_le`. -/
+theorem sq_norm_ratCast_mul_mul_le {z₁ z₂ : ℂ} {σ g₁ g₂ : ℚ} (h₁ : ‖z₁‖ ^ 2 ≤ g₁)
+    (h₂ : ‖z₂‖ ^ 2 ≤ g₂) : ‖((σ : ℝ) : ℂ) * (z₂ * z₁)‖ ^ 2 ≤ ((σ * σ * (g₁ * g₂) : ℚ) : ℝ) := by
+  rw [norm_mul, norm_mul, mul_pow, mul_pow, Complex.norm_real, Real.norm_eq_abs, sq_abs]
+  calc (σ : ℝ) ^ 2 * (‖z₂‖ ^ 2 * ‖z₁‖ ^ 2) ≤ (σ : ℝ) ^ 2 * ((g₂ : ℝ) * g₁) := by
+        gcongr
+        exact (sq_nonneg _).trans h₂
+    _ = ((σ * σ * (g₁ * g₂) : ℚ) : ℝ) := by push_cast; ring
+
 namespace RatLTI
 
 variable {n n₁ n₂ : ℕ}
@@ -166,16 +177,8 @@ theorem norm_loop_le_of_loopGainCheck {G₁ : RatLTI n₁ 1 1} {G₂ : RatLTI n�
   refine ⟨Real.sqrt r, sqrt_lt_one hr, fun ω => Real.le_sqrt_of_sq_le ?_⟩
   obtain ⟨⟨B, b⟩, hx, hω⟩ := exists_mem_coverBands h0 ω
   obtain ⟨⟨h₁, h₂⟩, -⟩ := hb _ hx
-  have e₁ := G₁.sq_norm_le_of_gainLe h₁ hω
-  have e₂ := G₂.sq_norm_le_of_gainLe h₂ hω
-  refine le_trans ?_ (hle _ hx)
-  rw [norm_mul, norm_mul, mul_pow, mul_pow, Complex.norm_real, Real.norm_eq_abs, sq_abs]
-  calc (σ : ℝ) ^ 2 * (‖G₂.toSystem.transferFunction (ω * I) 0 0‖ ^ 2 *
-        ‖G₁.toSystem.transferFunction (ω * I) 0 0‖ ^ 2) ≤
-        (σ : ℝ) ^ 2 * ((b.gain₂Sq : ℝ) * b.gain₁Sq) := by
-        gcongr
-        exact (sq_nonneg _).trans e₂
-    _ = ((σ * σ * (b.gain₁Sq * b.gain₂Sq) : ℚ) : ℝ) := by push_cast; ring
+  exact (sq_norm_ratCast_mul_mul_le (G₁.sq_norm_le_of_gainLe h₁ hω)
+    (G₂.sq_norm_le_of_gainLe h₂ hω)).trans (hle _ hx)
 
 /-- **Soundness of the check `|H| < 1`**: there is `ρ < 1` with `|H(iω)| ≤ ρ` for every real
 `ω`. -/

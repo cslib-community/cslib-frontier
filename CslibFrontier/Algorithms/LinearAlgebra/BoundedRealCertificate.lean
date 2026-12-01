@@ -9,11 +9,16 @@ module
 
 public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate
+public import CslibFrontier.Algorithms.LinearAlgebra.SmallGainCertificate
 public import CslibFrontier.Foundations.Analysis.ODE.BoundedReal
+public import Mathlib.Algebra.QuadraticAlgebra.Basic
 import Mathlib.LinearAlgebra.Matrix.Integer
 
 /-!
-# Kernel-checked `H∞` bounds: bounded-real certificates and multichannel gain witnesses
+# Kernel-checked `H∞` bounds on the imaginary axis: bounded-real certificates and gain witnesses
+
+The certified bound is `∀ ω : ℝ, ‖H(i ω)‖ ≤ √γ²` on the imaginary axis; the supremum of `‖H(s)‖`
+over `Re s > 0` is not treated (see *Scope*).
 
 For a rational model `G : Cslib.LinearAlgebra.RatLTI n m p` and a rational `γ²`, a
 `Cslib.LinearAlgebra.BoundedRealCert` lists
@@ -24,8 +29,8 @@ For a rational model `G : Cslib.LinearAlgebra.RatLTI n m p` and a rational `γ²
   `-[[Aᵀ P + P A + Cᵀ C, P B + Cᵀ D], [Bᵀ P + Dᵀ C, Dᵀ D - γ² I]] ⪰ 0`, of size `n + m`.
 
 The checker `BoundedRealCert.check` recomputes the four blocks of the negated matrix from `G`,
-`P` and `γ²` (`Cslib.LinearAlgebra.RatLTI.boundedRealRows`, laid out by
-`Cslib.LinearAlgebra.blockRows`) and runs the dense checkers of
+`P` and `γ²` (`Cslib.LinearAlgebra.RatLTI.boundedRealRows`, laid out with `Matrix.fromBlocks`
+through `finSumFinEquiv`) and runs the dense checkers of
 `CslibFrontier.Algorithms.LinearAlgebra.LDLCertificate` on them. Acceptance gives, through the
 bounded-real lemma of `CslibFrontier.Foundations.Analysis.ODE.BoundedReal`:
 
@@ -36,7 +41,8 @@ bounded-real lemma of `CslibFrontier.Foundations.Analysis.ODE.BoundedReal`:
   (`BoundedRealCert.integrableOn_Ioi_and_integral_output_le`);
 * for two certified SISO systems with `σ² γ₁² γ₂² < 1`, internal stability of every well-posed
   feedback loop with sign or gain `σ` (`BoundedRealCert.feedback_isHurwitz`), by the small-gain
-  theorem `LTISystem.feedback_isHurwitz_of_norm_loop_le`.
+  theorem `LTISystem.feedback_isHurwitz_of_norm_loop_le` and the loop-gain step
+  `Cslib.LinearAlgebra.sq_norm_ratCast_mul_mul_le` of the banded small-gain checker.
 
 Unlike the per-entry checks of `CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate`,
 which bound each `|H i j|` on a band, the certificate bounds the operator norm of the whole matrix
@@ -49,9 +55,12 @@ certificate proves `‖H‖² ≤ 2`, attained.
 The bounded-real lemma is only proved in the soundness direction, so a rejected certificate
 refutes nothing. A `Cslib.LinearAlgebra.GainWitness` refutes a gain bound directly: a rational
 frequency `ω` and a phasor `v ∈ ℚ(i)ᵐ`, given by the rational real and imaginary parts of its
-entries. `GainWitness.check` evaluates `H(i ω) v` exactly over `ℚ(i)`: with the resolvent of
-`CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate`, `H(i ω) i j = num_ij(i ω) / χ(i ω)`,
-and `num_ij(i ω) = E(ω²) + i ω O(ω²)` from the even and odd parts of the numerator. It accepts
+entries. `GainWitness.check` evaluates `χ(i ω) H(i ω) v` exactly in Mathlib's quadratic algebra
+`QuadraticAlgebra ℚ (-1) 0 = ℚ(i)`, with its arithmetic and its norm `re² + im²`: with the
+resolvent of `CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate`,
+`H(i ω) i j = num_ij(i ω) / χ(i ω)`, and `num_ij(i ω) = E(ω²) + i ω O(ω²)`
+(`Cslib.LinearAlgebra.evalImag`) from the even and odd parts of the numerator. The proofs map
+`ℚ(i)` to `ℂ` by `QuadraticAlgebra.lift`, sending the generator to `I`. It accepts
 when `i ω I - A` is invertible (`RatLTI.pointOk`, the check of the SISO witnesses of
 `RatLTI.gainLeVerdict`) and `γ² ‖v‖² < ‖H(i ω) v‖²`. Then `γ² < ‖H(i ω)‖²`
 (`GainWitness.lt_sq_norm_transferFunction`) and no bounded-real certificate for `γ²` is accepted
@@ -68,16 +77,18 @@ Only the dense checker is used; the sparse `LDLᵀ` checkers would apply to the 
 rows. The frequency-domain conclusions are on the imaginary axis `s = i ω`, `ω` real (see
 `CslibFrontier.Foundations.Analysis.ODE.BoundedReal` for how this relates to the supremum over
 `Re s > 0`). The Kalman–Yakubovich–Popov converse, the existence of a real symmetric storage
-matrix `P` satisfying the LMI whenever `A` is Hurwitz and the gain bound holds, is not
-formalized. Completeness of this rational checker would also require the existence of accepted
-rational witness data (a rational `P`, its `LDLᵀ` witnesses and the Lyapunov certificate), which
-is not proved either.
+matrix `P` satisfying the LMI under the strict gain bound `‖H‖∞ < γ` (for a stable `A` with
+`(A, B)` controllable), is not formalized; the nonstrict bound alone does not suffice (see
+`CslibFrontier.Foundations.Analysis.ODE.BoundedReal`). Completeness of this rational checker
+would also require the existence of accepted rational witness data (a rational `P`, its `LDLᵀ`
+witnesses and the Lyapunov certificate), which is not proved either.
 
 ## Main definitions
 
-* `Cslib.LinearAlgebra.blockRows`, `Cslib.LinearAlgebra.RatLTI.boundedRealRows`
+* `Cslib.LinearAlgebra.RatLTI.boundedRealRows`
 * `Cslib.LinearAlgebra.BoundedRealCert`, `BoundedRealCert.check`
-* `Cslib.LinearAlgebra.GainWitness`, `GainWitness.check`, `GainWitness.single`
+* `Cslib.LinearAlgebra.evalImag`, `Cslib.LinearAlgebra.GainWitness`, `GainWitness.check`,
+  `GainWitness.single`
 
 ## Main results
 
@@ -96,38 +107,18 @@ open Matrix Mathlib.Tactic.Matrix Polynomial Complex Set MeasureTheory
 
 namespace Cslib.LinearAlgebra
 
-/-! ### Block rows -/
+/-! ### Block layout -/
 
-/-- The rows of the `(k + l) × (k + l)` block matrix `[[X, Y], [Z, W]]` for `X` read as `k × k`,
-`Y` as `k × l`, `Z` as `l × k` and `W` as `l × l`. -/
-@[expose] def blockRows (k l : ℕ) (X Y Z W : List (List ℚ)) : List (List ℚ) :=
-  (List.range (k + l)).map fun i => (List.range (k + l)).map fun j =>
-    if i < k then
-      if j < k then (X.getD i []).getD j 0 else (Y.getD i []).getD (j - k) 0
-    else
-      if j < k then (Z.getD (i - k) []).getD j 0 else (W.getD (i - k) []).getD (j - k) 0
-
-private theorem getD_blockRows {k l : ℕ} {X Y Z W : List (List ℚ)} {i j : ℕ} (hi : i < k + l)
-    (hj : j < k + l) :
-    ((blockRows k l X Y Z W).getD i []).getD j 0 =
-      if i < k then
-        if j < k then (X.getD i []).getD j 0 else (Y.getD i []).getD (j - k) 0
-      else
-        if j < k then (Z.getD (i - k) []).getD j 0 else (W.getD (i - k) []).getD (j - k) 0 := by
-  simp only [blockRows, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hi,
-    List.getElem?_range hj, Option.map_some, Option.getD_some]
-
-/-- `blockRows` lays out the four blocks, read through `finSumFinEquiv`. -/
-theorem submatrix_ofLists_blockRows (k l : ℕ) (X Y Z W : List (List ℚ)) :
-    (ofLists (k + l) (k + l) (blockRows k l X Y Z W)).submatrix finSumFinEquiv finSumFinEquiv =
-      fromBlocks (ofLists k k X) (ofLists k l Y) (ofLists l k Z) (ofLists l l W) := by
-  ext (i | i) (j | j) <;>
-    simp only [submatrix_apply, finSumFinEquiv_apply_left, finSumFinEquiv_apply_right,
-      fromBlocks_apply₁₁, fromBlocks_apply₁₂, fromBlocks_apply₂₁, fromBlocks_apply₂₂,
-      ofLists_apply, ofList_apply] <;>
-    rw [getD_blockRows (by first | (simp; done) | (simp; omega))
-      (by first | (simp; done) | (simp; omega))] <;>
-    simp
+/-- Laying out a matrix indexed by `Fin k ⊕ Fin l` as `k + l` rows through `finSumFinEquiv`, and
+reading them back with `ofLists`, gives the matrix. The bounded-real and positive-real rows
+(`RatLTI.boundedRealRows`, `RatLTI.positiveRealRows`) are laid out this way. -/
+theorem submatrix_ofLists_ofFn {α : Type*} [Zero α] {k l : ℕ}
+    (M : Matrix (Fin k ⊕ Fin l) (Fin k ⊕ Fin l) α) :
+    (ofLists (k + l) (k + l) (List.ofFn fun i => List.ofFn fun j =>
+        M (finSumFinEquiv.symm i) (finSumFinEquiv.symm j))).submatrix
+      finSumFinEquiv finSumFinEquiv = M := by
+  ext i j
+  simp [List.getD_eq_getElem?_getD]
 
 /-! ### The bounded-real rows -/
 
@@ -139,13 +130,16 @@ variable {n m p : ℕ} (G : RatLTI n m p)
 `-[[Aᵀ P + P A + Cᵀ C, P B + Cᵀ D], [Bᵀ P + Dᵀ C, Dᵀ D - γ² I]]` of `G` for the storage matrix
 with rows `P` and the squared gain `γsq`, recomputed blockwise. -/
 @[expose] def boundedRealRows (P : List (List ℚ)) (γsq : ℚ) : List (List ℚ) :=
-  blockRows n m
-    (rowsMap₂ (· - ·) n n (lyapunovResidual n G.A P) (rowsGram n p G.C))
-    (rowsMap₂ (fun x y => -(x + y)) n m (rowsMul n n m P G.B)
-      (rowsMul n p m (ListMatrix.transpose n G.C) G.D))
-    (rowsMap₂ (fun x y => -(x + y)) m n (rowsMul m n n (ListMatrix.transpose m G.B) P)
-      (rowsMul m p n (ListMatrix.transpose m G.D) G.C))
-    (rowsMap₂ (· - ·) m m (rowsScalar m γsq) (rowsGram m p G.D))
+  List.ofFn fun i : Fin (n + m) => List.ofFn fun j : Fin (n + m) =>
+    fromBlocks
+      (ofLists n n (rowsMap₂ (· - ·) n n (lyapunovResidual n G.A P) (rowsGram n p G.C)))
+      (ofLists n m (rowsMap₂ (fun x y => -(x + y)) n m (rowsMul n n m P G.B)
+        (rowsMul n p m (ListMatrix.transpose n G.C) G.D)))
+      (ofLists m n (rowsMap₂ (fun x y => -(x + y)) m n
+        (rowsMul m n n (ListMatrix.transpose m G.B) P)
+        (rowsMul m p n (ListMatrix.transpose m G.D) G.C)))
+      (ofLists m m (rowsMap₂ (· - ·) m m (rowsScalar m γsq) (rowsGram m p G.D)))
+      (finSumFinEquiv.symm i) (finSumFinEquiv.symm j)
 
 /-- **The recomputed rows are the negated bounded-real matrix**, over `ℝ`, read through
 `finSumFinEquiv`. -/
@@ -161,7 +155,7 @@ theorem map_ofLists_boundedRealRows (P : List (List ℚ)) (γsq : ℚ) :
     fun X Y => by rw [ofLists_rowsMap₂]; rfl
   have hγ : (γsq • (1 : Matrix (Fin m) (Fin m) ℚ)).map ((↑) : ℚ → ℝ) = (γsq : ℝ) • 1 := by
     ext i j; by_cases h : i = j <;> simp [h]
-  rw [submatrix_map, boundedRealRows, submatrix_ofLists_blockRows, fromBlocks_map,
+  rw [submatrix_map, boundedRealRows, submatrix_ofLists_ofFn, fromBlocks_map,
     LTISystem.boundedRealMatrix, fromBlocks_neg]
   simp only [hsub, hneg, ofLists_lyapunovResidual, ofLists_rowsGram, ofLists_rowsScalar,
     ofLists_rowsMul, ofLists_transpose, Matrix.map_sub _ Rat.cast_sub,
@@ -192,9 +186,9 @@ namespace BoundedRealCert
 
 variable {n m p : ℕ} (c : BoundedRealCert) (G : RatLTI n m p)
 
-/-- Whether `c` certifies `‖H‖∞ ≤ √γsq` for `G`: `0 ≤ γsq`, the Lyapunov certificate is
-accepted for `A`, `P ⪰ 0`, and the negated bounded-real matrix, recomputed from `G`, `P` and
-`γsq`, is positive semidefinite. -/
+/-- Whether `c` certifies the imaginary-axis bound `∀ ω : ℝ, ‖H(i ω)‖ ≤ √γsq` for `G`:
+`0 ≤ γsq`, the Lyapunov certificate is accepted for `A`, `P ⪰ 0`, and the negated bounded-real
+matrix, recomputed from `G`, `P` and `γsq`, is positive semidefinite. -/
 @[expose] def check (γsq : ℚ) : Bool :=
   decide (0 ≤ γsq) && c.stable.check n G.A c.stableP && c.storage.checkPosSemidef n c.P &&
     c.lmi.checkPosSemidef (n + m) (G.boundedRealRows c.P γsq)
@@ -224,8 +218,9 @@ theorem sq_norm_transferFunction_mulVec_le (h : c.check G γsq = true) (ω : ℝ
     (LTISystem.isUnit_smul_one_sub_map_of_isHurwitz hA (by simp)) v
 
 open scoped Matrix.Norms.L2Operator in
-/-- **`H∞` bound from an accepted certificate.** If the kernel accepts `c` for `G` and `γ²`, then
-`‖H(i ω)‖ ≤ √γ²` in the `ℓ²` operator norm for every real `ω`. -/
+/-- **Imaginary-axis `H∞` bound from an accepted certificate: `∀ ω : ℝ, ‖H(i ω)‖ ≤ √γ²`.** If
+the kernel accepts `c` for `G` and `γ²`, then `‖H(i ω)‖ ≤ √γ²` in the `ℓ²` operator norm for
+every real `ω`. -/
 theorem norm_transferFunction_le (h : c.check G γsq = true) (ω : ℝ) :
     ‖G.toSystem.transferFunction (ω * I)‖ ≤ Real.sqrt γsq := by
   obtain ⟨hγ, hA, _, hM⟩ := sound h
@@ -264,38 +259,54 @@ theorem feedback_isHurwitz {n₁ n₂ : ℕ} {G₁ : RatLTI n₁ 1 1} {G₂ : Ra
     (h₂ : c₂.check G₂ γ₂sq = true) (hσ : σ * σ * (γ₁sq * γ₂sq) < 1)
     (hw : G₁.toSystem.WellPosed G₂.toSystem σ) :
     (G₁.toSystem.feedback G₂.toSystem σ hw).A.IsHurwitz := by
-  obtain ⟨hγ₁, hA₁, -, -⟩ := sound h₁
-  obtain ⟨hγ₂, hA₂, -, -⟩ := sound h₂
+  obtain ⟨-, hA₁, -, -⟩ := sound h₁
+  obtain ⟨-, hA₂, -, -⟩ := sound h₂
   set ρ := Real.sqrt ((σ * σ * (γ₁sq * γ₂sq) : ℚ) : ℝ)
   have hρ : ρ < 1 := by
     rw [Real.sqrt_lt' one_pos, one_pow]
     exact_mod_cast hσ
-  refine LTISystem.feedback_isHurwitz_of_norm_loop_le hw hA₁ hA₂ hρ fun ω => ?_
-  refine Real.le_sqrt_of_sq_le ?_
-  have e₁ := sq_norm_apply_le h₁ ω
-  have e₂ := sq_norm_apply_le h₂ ω
-  rw [norm_mul, norm_mul, mul_pow, mul_pow, Complex.norm_real, Real.norm_eq_abs, sq_abs]
-  calc (σ : ℝ) ^ 2 * (‖G₂.toSystem.transferFunction (ω * I) default default‖ ^ 2 *
-        ‖G₁.toSystem.transferFunction (ω * I) default default‖ ^ 2) ≤
-        (σ : ℝ) ^ 2 * ((γ₂sq : ℝ) * γ₁sq) :=
-        mul_le_mul_of_nonneg_left (mul_le_mul e₂ e₁ (sq_nonneg _) (by exact_mod_cast hγ₂))
-          (sq_nonneg _)
-    _ = ((σ * σ * (γ₁sq * γ₂sq) : ℚ) : ℝ) := by push_cast; ring
+  exact LTISystem.feedback_isHurwitz_of_norm_loop_le hw hA₁ hA₂ hρ fun ω =>
+    Real.le_sqrt_of_sq_le (sq_norm_ratCast_mul_mul_le (sq_norm_apply_le h₁ ω)
+      (sq_norm_apply_le h₂ ω))
 
 end BoundedRealCert
 
 /-! ### Multichannel gain witnesses -/
 
-/-- The value `E(ω²) + i ω O(ω²)` at `i ω` of the real polynomial with coefficients `cs`, as its
-real and imaginary parts, computed over `ℚ` from the even and odd parts `evenOdd cs`. -/
-@[expose] def evalImag (cs : List ℚ) (ω : ℚ) : ℚ × ℚ :=
-  (Cslib.RealRoot.evalAt (evenOdd cs).1 (ω * ω), ω * Cslib.RealRoot.evalAt (evenOdd cs).2 (ω * ω))
+/-- The value `E(ω²) + i ω O(ω²)` at `i ω` of the real polynomial with coefficients `cs`, in
+`ℚ(i) = QuadraticAlgebra ℚ (-1) 0`, computed from the even and odd parts `evenOdd cs`. -/
+@[expose] def evalImag (cs : List ℚ) (ω : ℚ) : QuadraticAlgebra ℚ (-1) 0 :=
+  ⟨Cslib.RealRoot.evalAt (evenOdd cs).1 (ω * ω), ω * Cslib.RealRoot.evalAt (evenOdd cs).2 (ω * ω)⟩
 
-/-- `evalImag` is the value of the polynomial at `i ω`, over `ℚ(i)`. -/
+private theorem I_mul_I_eq : (I : ℂ) * I = (-1 : ℚ) • (1 : ℂ) + (0 : ℚ) • I := by simp
+
+/-- `ℚ(i) → ℂ`, sending the generator to `I`. -/
+noncomputable def toComplex : QuadraticAlgebra ℚ (-1) 0 →ₐ[ℚ] ℂ :=
+  QuadraticAlgebra.lift ⟨I, I_mul_I_eq⟩
+
+/-- `toComplex ⟨a, b⟩ = a + b I`. -/
+theorem toComplex_apply (z : QuadraticAlgebra ℚ (-1) 0) :
+    toComplex z = ((z.re : ℝ) : ℂ) + ((z.im : ℝ) : ℂ) * I := by
+  simp [toComplex, Rat.smul_def]
+
+/-- `toComplex` commutes with conjugation. -/
+theorem toComplex_star (z : QuadraticAlgebra ℚ (-1) 0) :
+    toComplex (star z) = star (toComplex z) := by
+  rw [toComplex_apply, toComplex_apply, QuadraticAlgebra.re_star, QuadraticAlgebra.im_star]
+  apply Complex.ext <;> simp
+
+/-- The norm of `ℚ(i)` is the squared modulus. -/
+private theorem normSq_toComplex (z : QuadraticAlgebra ℚ (-1) 0) :
+    normSq (toComplex z) = ((QuadraticAlgebra.norm z : ℚ) : ℝ) := by
+  rw [toComplex_apply, normSq_add_mul_I, QuadraticAlgebra.norm_def]
+  push_cast
+  ring
+
+/-- `evalImag` is the value of the polynomial at `i ω`. -/
 theorem aeval_evalImag (cs : List ℚ) (ω : ℚ) :
-    aeval (((ω : ℝ) : ℂ) * I) (ofCoeffList cs) =
-      (((evalImag cs ω).1 : ℝ) : ℂ) + (((evalImag cs ω).2 : ℝ) : ℂ) * I := by
-  rw [aeval_evenOdd, RatLTI.aeval_sq_ratCast, RatLTI.aeval_sq_ratCast, evalImag]
+    aeval (((ω : ℝ) : ℂ) * I) (ofCoeffList cs) = toComplex (evalImag cs ω) := by
+  rw [toComplex_apply, aeval_evenOdd, RatLTI.aeval_sq_ratCast, RatLTI.aeval_sq_ratCast]
+  simp only [evalImag]
   push_cast
   ring
 
@@ -317,63 +328,64 @@ variable {n m p : ℕ} (w : GainWitness) (G : RatLTI n m p)
 @[expose] noncomputable def vec (m : ℕ) : Fin m → ℂ :=
   fun j => ((w.re.getD j 0 : ℚ) : ℂ) + ((w.im.getD j 0 : ℚ) : ℂ) * I
 
-/-- The value `E(ω²) + i ω O(ω²)` of the numerator `num_ij` at `i ω`, as its real and imaginary
-parts. -/
-@[expose] def numAt (i j : ℕ) : ℚ × ℚ := evalImag (G.numCoeffs i j) w.ω
-
-/-- The real part of entry `i` of `χ(i ω) H(i ω) v = Σⱼ num_ij(i ω) vⱼ`. -/
-@[expose] def outRe (i : Fin p) : ℚ :=
-  ((List.finRange m).map fun j : Fin m =>
-    (w.numAt G i j).1 * w.re.getD j 0 - (w.numAt G i j).2 * w.im.getD j 0).sum
-
-/-- The imaginary part of entry `i` of `χ(i ω) H(i ω) v`. -/
-@[expose] def outIm (i : Fin p) : ℚ :=
-  ((List.finRange m).map fun j : Fin m =>
-    (w.numAt G i j).1 * w.im.getD j 0 + (w.numAt G i j).2 * w.re.getD j 0).sum
-
-/-- `‖χ(i ω) H(i ω) v‖²`, exactly. -/
+/-- `‖χ(i ω) H(i ω) v‖²`, exactly: the sum over the outputs `i` of the norm in `ℚ(i)` of
+`Σⱼ num_ij(i ω) vⱼ`. -/
 @[expose] def outNormSq : ℚ :=
-  ((List.finRange p).map fun i : Fin p => w.outRe G i * w.outRe G i + w.outIm G i * w.outIm G i).sum
-
-/-- `‖v‖²`, exactly. -/
-@[expose] def inNormSq (m : ℕ) : ℚ :=
-  ((List.finRange m).map fun j : Fin m =>
-    w.re.getD j 0 * w.re.getD j 0 + w.im.getD j 0 * w.im.getD j 0).sum
+  ((List.finRange p).map fun i : Fin p => QuadraticAlgebra.norm
+    ((List.finRange m).map fun j : Fin m =>
+      evalImag (G.numCoeffs i j) w.ω * ⟨w.re.getD j 0, w.im.getD j 0⟩).sum).sum
 
 /-- **The witness check**: `i ω I - A` is invertible (`RatLTI.pointOk` on the whole axis) and
-`γ² Q(ω²) ‖v‖² < ‖χ(i ω) H(i ω) v‖²`, i.e. `γ² ‖v‖² < ‖H(i ω) v‖²` since `Q(ω²) = |χ(i ω)|²`. -/
+`γ² Q(ω²) ‖v‖² < ‖χ(i ω) H(i ω) v‖²`, i.e. `γ² ‖v‖² < ‖H(i ω) v‖²` since `Q(ω²) = |χ(i ω)|²`.
+Here `‖v‖²` is the sum of the norms in `ℚ(i)` of the entries of `v`. -/
 @[expose] def check (γsq : ℚ) : Bool :=
   G.pointOk ⟨0, none⟩ w.ω &&
-    decide (γsq * (Cslib.RealRoot.evalAt G.gainDen (w.ω * w.ω) * w.inNormSq m) < w.outNormSq G)
+    decide (γsq * (Cslib.RealRoot.evalAt G.gainDen (w.ω * w.ω) *
+      ((List.finRange m).map fun j : Fin m =>
+        QuadraticAlgebra.norm (⟨w.re.getD j 0, w.im.getD j 0⟩ : QuadraticAlgebra ℚ (-1) 0)).sum) <
+      w.outNormSq G)
+
+/-- Entry `j` of the phasor, in `ℚ(i)`. -/
+@[expose] def entry (j : ℕ) : QuadraticAlgebra ℚ (-1) 0 := ⟨w.re.getD j 0, w.im.getD j 0⟩
+
+/-- Entry `i` of `χ(i ω) H(i ω) v = Σⱼ num_ij(i ω) vⱼ`, in `ℚ(i)`. -/
+@[expose] def response (i : Fin p) : QuadraticAlgebra ℚ (-1) 0 :=
+  ∑ j : Fin m, evalImag (G.numCoeffs i j) w.ω * w.entry j
+
+private theorem outNormSq_eq : w.outNormSq G = ∑ i, QuadraticAlgebra.norm (w.response G i) := by
+  simp only [response, Fin.sum_univ_def]
+  rfl
+
+private theorem check_eq (γsq : ℚ) :
+    w.check G γsq = (G.pointOk ⟨0, none⟩ w.ω && decide (γsq *
+      (Cslib.RealRoot.evalAt G.gainDen (w.ω * w.ω) *
+        ∑ j : Fin m, QuadraticAlgebra.norm (w.entry j)) < w.outNormSq G)) := by
+  rw [Fin.sum_univ_def]
+  rfl
 
 variable {w G}
 
-private theorem sq_norm_vec : ‖WithLp.toLp 2 (w.vec m)‖ ^ 2 = (w.inNormSq m : ℝ) := by
-  rw [EuclideanSpace.norm_sq_eq, inNormSq, ← Fin.sum_univ_def]
+/-- Entry `j` of the phasor `v` is the image of `entry j`. -/
+theorem vec_eq (j : Fin m) : w.vec m j = toComplex (w.entry j) := by
+  simp [vec, entry, toComplex_apply]
+
+private theorem sq_norm_vec :
+    ‖WithLp.toLp 2 (w.vec m)‖ ^ 2 = ((∑ j : Fin m, QuadraticAlgebra.norm (w.entry j) : ℚ) : ℝ) := by
+  rw [EuclideanSpace.norm_sq_eq]
   push_cast
   refine Finset.sum_congr rfl fun j _ => ?_
-  rw [Complex.sq_norm, normSq_apply]
-  simp [vec]
+  rw [Complex.sq_norm]
+  exact (congrArg normSq (vec_eq j)).trans (normSq_toComplex _)
 
-/-- **The response at a witness point, exactly over `ℚ(i)`.** If `i ω I - A` passes `pointOk`,
-then entry `i` of `H(i ω) v` is `(outRe i + i outIm i) / χ(i ω)`; `χ(i ω) ≠ 0` there
-(`RatLTI.pointOk_sound`). -/
+/-- The response at a witness point, exactly over `ℚ(i)`: entry `i` of `H(i ω) v` is the image in
+`ℂ` of `Σⱼ num_ij(i ω) vⱼ`, divided by `χ(i ω)`. -/
 theorem transferFunction_mulVec_apply (h : G.pointOk ⟨0, none⟩ w.ω = true) (i : Fin p) :
     (G.toSystem.transferFunction (((w.ω : ℝ) : ℂ) * I) *ᵥ w.vec m) i =
-      (((w.outRe G i : ℝ) : ℂ) + ((w.outIm G i : ℝ) : ℂ) * I) /
-        aeval (((w.ω : ℝ) : ℂ) * I) (ofCoeffList G.charCoeffs) := by
+      toComplex (w.response G i) / aeval (((w.ω : ℝ) : ℂ) * I) (ofCoeffList G.charCoeffs) := by
   obtain ⟨hc, -, hχ, -, -⟩ := G.pointOk_sound h
-  simp only [mulVec, dotProduct, G.transferFunction_apply_eq hc hχ]
-  have hsum : ∑ j : Fin m, ((((w.numAt G i j).1 : ℝ) : ℂ) + (((w.numAt G i j).2 : ℝ) : ℂ) * I) *
-      w.vec m j = ((w.outRe G i : ℝ) : ℂ) + ((w.outIm G i : ℝ) : ℂ) * I := by
-    simp only [outRe, outIm, ← Fin.sum_univ_def, vec]
-    push_cast
-    rw [Finset.sum_mul, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    linear_combination (((w.numAt G i j).2 : ℂ) * ((w.im.getD j 0 : ℚ) : ℂ)) * I_sq
-  rw [← hsum, Finset.sum_div]
+  simp only [mulVec, dotProduct, response, map_sum, Finset.sum_div]
   refine Finset.sum_congr rfl fun j _ => ?_
-  rw [numAt, ← aeval_evalImag]
+  rw [G.transferFunction_apply_eq hc hχ, map_mul, ← aeval_evalImag, vec_eq]
   ring
 
 /-- **Exact gain at a witness point.** If `i ω I - A` passes `pointOk`, then it is invertible and
@@ -383,17 +395,11 @@ theorem sq_norm_transferFunction_mulVec (h : G.pointOk ⟨0, none⟩ w.ω = true
         G.toSystem.A.map (algebraMap ℝ ℂ)) ∧
       ‖WithLp.toLp 2 (G.toSystem.transferFunction (((w.ω : ℝ) : ℂ) * I) *ᵥ w.vec m)‖ ^ 2 =
         (w.outNormSq G : ℝ) / (Cslib.RealRoot.evalAt G.gainDen (w.ω * w.ω) : ℝ) := by
-  obtain ⟨-, -, -, -, hU⟩ := G.pointOk_sound h
-  have hχQ := G.normSq_aeval_charCoeffs w.ω
-  have hW := transferFunction_mulVec_apply h
-  set ω' : ℝ := (w.ω : ℝ)
-  refine ⟨hU, ?_⟩
-  rw [EuclideanSpace.norm_sq_eq, outNormSq, ← Fin.sum_univ_def]
-  push_cast
-  rw [Finset.sum_div]
+  refine ⟨(G.pointOk_sound h).2.2.2.2, ?_⟩
+  rw [EuclideanSpace.norm_sq_eq, outNormSq_eq, Rat.cast_sum, Finset.sum_div]
   refine Finset.sum_congr rfl fun i _ => ?_
-  rw [hW, Complex.sq_norm, normSq_div, hχQ, normSq_add_mul_I]
-  ring
+  rw [WithLp.ofLp_toLp, transferFunction_mulVec_apply h, Complex.sq_norm, normSq_div,
+    normSq_toComplex, G.normSq_aeval_charCoeffs]
 
 /-- **An accepted witness violates the gain bound.** If the kernel accepts `w` for `G` and `γ²`,
 then `i ω I - A` is invertible and `γ² ‖v‖² < ‖H(i ω) v‖²` for the witness phasor `v`. -/
@@ -402,15 +408,16 @@ theorem lt_sq_norm_transferFunction_mulVec {γsq : ℚ} (h : w.check G γsq = tr
         G.toSystem.A.map (algebraMap ℝ ℂ)) ∧
       (γsq : ℝ) * ‖WithLp.toLp 2 (w.vec m)‖ ^ 2 <
         ‖WithLp.toLp 2 (G.toSystem.transferFunction (((w.ω : ℝ) : ℂ) * I) *ᵥ w.vec m)‖ ^ 2 := by
-  simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
+  simp only [check_eq, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨hU, he⟩ := sq_norm_transferFunction_mulVec h.1
   refine ⟨hU, ?_⟩
   have hQ : (0 : ℝ) < (Cslib.RealRoot.evalAt G.gainDen (w.ω * w.ω) : ℚ) := by
     exact_mod_cast (G.pointOk_sound h.1).2.2.2.1
-  have h2 : ((γsq * (Cslib.RealRoot.evalAt G.gainDen (w.ω * w.ω) * w.inNormSq m) : ℚ) : ℝ) <
-      (w.outNormSq G : ℝ) := by exact_mod_cast h.2
-  push_cast at h2
+  have h2 : ((γsq * (Cslib.RealRoot.evalAt G.gainDen (w.ω * w.ω) *
+      ∑ j : Fin m, QuadraticAlgebra.norm (w.entry j)) : ℚ) : ℝ) < (w.outNormSq G : ℝ) := by
+    exact_mod_cast h.2
   rw [he, sq_norm_vec, lt_div_iff₀ hQ]
+  push_cast at h2 ⊢
   linarith
 
 open scoped Matrix.Norms.L2Operator in
@@ -420,17 +427,9 @@ theorem lt_sq_norm_transferFunction {γsq : ℚ} (h : w.check G γsq = true) :
     (γsq : ℝ) < ‖G.toSystem.transferFunction (((w.ω : ℝ) : ℂ) * I)‖ ^ 2 := by
   obtain ⟨-, hlt⟩ := lt_sq_norm_transferFunction_mulVec h
   set H := G.toSystem.transferFunction (((w.ω : ℝ) : ℂ) * I)
-  have hle : ‖WithLp.toLp 2 (H *ᵥ w.vec m)‖ ≤ ‖H‖ * ‖WithLp.toLp 2 (w.vec m)‖ :=
-    H.l2_opNorm_mulVec (WithLp.toLp 2 (w.vec m))
-  have hv : 0 < ‖WithLp.toLp 2 (w.vec m)‖ := by
-    rcases (norm_nonneg (WithLp.toLp 2 (w.vec m))).lt_or_eq with h0 | h0
-    · exact h0
-    · have := (norm_nonneg (WithLp.toLp 2 (H *ᵥ w.vec m))).trans hle
-      rw [← h0] at hle hlt
-      nlinarith [norm_nonneg (WithLp.toLp 2 (H *ᵥ w.vec m))]
-  have h2 := pow_le_pow_left₀ (norm_nonneg _) hle 2
+  have h2 := pow_le_pow_left₀ (norm_nonneg _) (H.l2_opNorm_mulVec (WithLp.toLp 2 (w.vec m))) 2
   rw [mul_pow] at h2
-  exact lt_of_mul_lt_mul_right (hlt.trans_le h2) (by positivity)
+  exact lt_of_mul_lt_mul_right (hlt.trans_le h2) (sq_nonneg _)
 
 /-- **An accepted witness rules out every bounded-real certificate** for the same `γ²`. -/
 theorem check_eq_false {γsq : ℚ} (h : w.check G γsq = true) (c : BoundedRealCert) :
@@ -458,19 +457,19 @@ private theorem vec_single (ω : ℚ) (j : Fin m) : (single ω j).vec m = Pi.sin
 alone at `ω` is accepted for the same `γ²`: `‖H(i ω) eⱼ‖² ≥ |H i j (i ω)|² > γ²`. -/
 theorem check_single_of_gainLeVerdict {i : Fin p} {j : Fin m} {B : FreqBand} {γsq ω : ℚ}
     (h : G.gainLeVerdict i j B γsq = .violated ω) : (single ω j).check G γsq = true := by
-  obtain ⟨hp, hbad⟩ := G.pointOk_of_ofCheck h
+  obtain ⟨hp, hbad⟩ := G.gainLeVerdict_violated h
   have hp' : G.pointOk ⟨0, none⟩ ω = true := by
     simp only [RatLTI.pointOk, FreqBand.memRat, Bool.and_eq_true, decide_eq_true_eq,
       Option.all_none, abs_nonneg, and_true] at hp ⊢
     exact ⟨hp.1.1, hp.2⟩
   have hij := (G.sq_norm_eq_sqGainAt hp i j).2.2
-  have hbad' : (γsq : ℝ) < G.sqGainAt i j ω := by exact_mod_cast of_decide_eq_true hbad
+  have hbad' : (γsq : ℝ) < G.sqGainAt i j ω := by exact_mod_cast hbad
   have he : ‖WithLp.toLp 2 (G.toSystem.transferFunction (((ω : ℝ) : ℂ) * I) *ᵥ
       Pi.single j 1)‖ ^ 2 = ((single ω j).outNormSq G : ℝ) /
         (Cslib.RealRoot.evalAt G.gainDen (ω * ω) : ℝ) := by
     rw [← vec_single]
     exact (sq_norm_transferFunction_mulVec (w := single ω j) hp').2
-  have hv : ((single ω j).inNormSq m : ℝ) = 1 := by
+  have hv : ((∑ k : Fin m, QuadraticAlgebra.norm ((single ω j).entry k) : ℚ) : ℝ) = 1 := by
     rw [← sq_norm_vec, vec_single, EuclideanSpace.norm_sq_eq]
     simp [Pi.single_apply, apply_ite (fun z : ℂ => ‖z‖ ^ 2)]
   have hcol : ‖G.toSystem.transferFunction (((ω : ℝ) : ℂ) * I) i j‖ ^ 2 ≤
@@ -483,10 +482,9 @@ theorem check_single_of_gainLeVerdict {i : Fin p} {j : Fin m} {B : FreqBand} {γ
     exact_mod_cast (G.pointOk_sound hp').2.2.2.1
   have hlt := hbad'.trans_le (hij ▸ hcol)
   rw [he, lt_div_iff₀ hQ] at hlt
-  have hv' : (single ω j).inNormSq m = 1 := by exact_mod_cast hv
-  change (G.pointOk ⟨0, none⟩ ω && decide (γsq * (Cslib.RealRoot.evalAt G.gainDen (ω * ω) *
-    (single ω j).inNormSq m) < (single ω j).outNormSq G)) = true
-  rw [hp', Bool.true_and, decide_eq_true_eq, hv', mul_one]
+  have hv' : ∑ k : Fin m, QuadraticAlgebra.norm ((single ω j).entry k) = 1 := by exact_mod_cast hv
+  have hω : (single ω j).ω = ω := rfl
+  rw [check_eq, hω, hp', Bool.true_and, decide_eq_true_eq, hv', mul_one]
   exact_mod_cast hlt
 
 end GainWitness

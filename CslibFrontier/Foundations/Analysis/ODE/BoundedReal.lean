@@ -13,7 +13,10 @@ public import Mathlib.Analysis.CStarAlgebra.Matrix
 import Mathlib.MeasureTheory.Integral.IntegralEqImproper
 
 /-!
-# The bounded-real lemma (soundness)
+# The bounded-real lemma (soundness), on the imaginary axis
+
+The frequency-domain conclusion here is the bound `∀ ω : ℝ, ‖H(i ω)‖ ≤ γ` on the imaginary axis,
+not the supremum of `‖H(s)‖` over the open right half-plane (see *Scope* below).
 
 For an `LTISystem` `ẋ = A x + B u`, `y = C x + D u`, a real `n × n` matrix `P` and a real `γ²`,
 the **bounded-real matrix** (`LTISystem.boundedRealMatrix`) is the block matrix
@@ -60,23 +63,31 @@ truncated `L²` gain bound
 
 ## The converse (not formalized)
 
-The bounded-real lemma is an equivalence. In the form of
-[BoydElGhaouiFeronBalakrishnan1994], §2.7.3, LMI (2.39), pp. 26–27 (normalized to `γ = 1`, with
-`A` stable and `(A, B, C)` minimal, and the variable `P = Pᵀ`), `P > 0` with `M ≤ 0` is feasible
-iff the system is nonexpansive, `∫₀ᵀ ‖y‖² ≤ ∫₀ᵀ ‖u‖²` from `x(0) = 0`, iff
-`H(s)* H(s) ≤ I` for `Re s > 0`. Only the soundness direction is proved here, for the possibly
-singular `P ⪰ 0`, without minimality, and on the imaginary axis (see above), so a failed search
-for `P` refutes nothing; a refutation is a frequency and input phasor with `‖H(i ω) v‖ > γ ‖v‖`
+The bounded-real lemma is an equivalence under hypotheses that the soundness direction does not
+need. In the form of [BoydElGhaouiFeronBalakrishnan1994], §2.7.3, LMI (2.39), pp. 26–27
+(normalized to `γ = 1`, with `A` stable and `(A, B, C)` minimal, and the variable `P = Pᵀ`),
+`P > 0` with `M ≤ 0` is feasible iff the system is nonexpansive, `∫₀ᵀ ‖y‖² ≤ ∫₀ᵀ ‖u‖²` from
+`x(0) = 0`, iff `H(s)* H(s) ≤ I` for `Re s > 0`. In the strict form of §10.1.2, p. 142 (with
+`A` stable and `(A, B)` controllable, §10.1, p. 141), `‖H‖∞ < γ` iff some `P ⪰ 0` makes
+`M ⪯ 0`. The nonstrict gain bound alone is not enough: for `A = -1`, `B = 0`, `C = D = 1` the
+transfer function is identically `1`, but at `γ² = 1` the matrix `M` has off-diagonal entry `1`
+and lower-right entry `0`, so it is not negative semidefinite for any `P`.
+
+Only the soundness direction is proved here, for the possibly singular `P ⪰ 0`, without
+minimality, and on the imaginary axis (see above), so a failed search for `P` refutes nothing; a
+refutation is a frequency and input phasor with `‖H(i ω) v‖ > γ ‖v‖`
 (`Cslib.LinearAlgebra.GainWitness`). The converse (the Kalman–Yakubovich–Popov lemma: under the
-gain bound, a real symmetric storage matrix `P` satisfying the LMI exists) is known but not
-formalized.
+strict gain bound `‖H‖∞ < γ` for a stable, controllable `(A, B)`, or the nonstrict bound for a
+stable minimal realization, a real symmetric storage matrix `P` satisfying the LMI exists) is
+known but not formalized.
 
 ## References
 
 * [BoydElGhaouiFeronBalakrishnan1994], §2.7.3 "The bounded-real lemma", LMI (2.39),
-  pp. 26–27; §6.3.2 "L2 and RMS gains", (6.51) and (6.52), p. 91: integrating the dissipation
-  inequality `dV/dt + zᵀz - γ² wᵀw ≤ 0` from `x(0) = 0` and using `V(x(T)) ≥ 0` bounds the `L²`
-  gain by `γ`, which is `LTISystem.integral_output_le` (there with `D = 0` and `P ≻ 0`).
+  pp. 26–27; §10.1.2 "H∞ norm", p. 142: the strict form; §6.3.2 "L2 and RMS gains", (6.51)
+  and (6.52), p. 91: integrating the dissipation inequality `dV/dt + zᵀz - γ² wᵀw ≤ 0` from
+  `x(0) = 0` and using `V(x(T)) ≥ 0` bounds the `L²` gain by `γ`, which is
+  `LTISystem.integral_output_le` (there with `D = 0` and `P ≻ 0`).
 
 ## Main definitions
 
@@ -178,10 +189,11 @@ theorem norm_transferFunction_le_of_isUnit {γ : ℝ}
     (by simpa [toLpLin_apply] using h)
 
 open scoped Matrix.Norms.L2Operator in
-/-- **The bounded-real lemma, soundness direction, on the imaginary axis.** Let `A` be Hurwitz and
-let the bounded-real matrix `[[Aᵀ P + P A + Cᵀ C, P B + Cᵀ D], [Bᵀ P + Dᵀ C, Dᵀ D - γ² I]]` be
-negative semidefinite, with `0 ≤ γ`. Then `‖H(i ω)‖ ≤ γ` in the `ℓ²` operator norm for every real
-`ω`, i.e. `sup_ω ‖H(i ω)‖ ≤ γ`. The bound is stated on the boundary `s = i ω` only; the supremum
+/-- **The bounded-real lemma, soundness direction, on the imaginary axis:
+`∀ ω : ℝ, ‖H(i ω)‖ ≤ γ`.** Let `A` be Hurwitz and let the bounded-real matrix
+`[[Aᵀ P + P A + Cᵀ C, P B + Cᵀ D], [Bᵀ P + Dᵀ C, Dᵀ D - γ² I]]` be negative semidefinite,
+with `0 ≤ γ`. Then `‖H(i ω)‖ ≤ γ` in the `ℓ²` operator norm for every real `ω`, i.e.
+`sup_ω ‖H(i ω)‖ ≤ γ`. The bound is stated on the boundary `s = i ω` only; the supremum
 over `Re s > 0` used to define `‖H‖∞` in [BoydElGhaouiFeronBalakrishnan1994], §2.7.3, is not
 treated here. The usual hypothesis `P ⪰ 0` is not needed for this conclusion; it is needed for
 the time-domain form `LTISystem.integral_output_le`. -/
@@ -245,16 +257,8 @@ theorem integrableOn_Ioi_and_integral_output_le (hP : P.PosSemidef)
     rw [intervalIntegral.integral_of_le hT0]
     exact setIntegral_mono_set hu₂ (Eventually.of_forall hu0)
       (Eventually.of_forall fun _ ht => Ioc_subset_Ioi_self ht)
-  have hloc : ∀ T : ℝ, IntegrableOn f (Ioc 0 T) := fun T =>
-    ((hfc.mono Icc_subset_Ici_self).integrableOn_Icc).mono_set Ioc_subset_Icc_self
-  have hint : IntegrableOn f (Ioi 0) := by
-    refine integrableOn_Ioi_of_intervalIntegral_norm_bounded
-      (γsq * ∫ t in Ioi 0, u t ⬝ᵥ u t) 0 hloc tendsto_id ?_
-    filter_upwards [eventually_ge_atTop (0 : ℝ)] with T hT0
-    simp only [Real.norm_eq_abs, abs_of_nonneg (hf0 _)]
-    exact hT T hT0
-  refine ⟨hint, le_of_tendsto (intervalIntegral_tendsto_integral_Ioi 0 hint tendsto_id) ?_⟩
-  filter_upwards [eventually_ge_atTop (0 : ℝ)] with T hT0
-  exact hT T hT0
+  exact integrableOn_Ioi_and_integral_le_of_intervalIntegral_le hf0
+    (fun T => ((hfc.mono Icc_subset_Ici_self).integrableOn_Icc).mono_set Ioc_subset_Icc_self)
+    (Filter.eventually_atTop.2 ⟨0, hT⟩)
 
 end LTISystem
