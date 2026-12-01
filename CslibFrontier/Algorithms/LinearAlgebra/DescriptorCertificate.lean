@@ -165,7 +165,8 @@ theorem sumIsZero_iff :
 @[expose] def isEquilibriumRows (N : ℕ) (F : List (List ℚ)) (b z₀ : List ℚ) : Bool :=
   sumIsZero N (rowsMulVec N N F z₀) b
 
-private theorem realOfRows_mul (a b c : ℕ) (X Y : List (List ℚ)) :
+/-- `rowsMul` computes the product of the real matrices of its operands. -/
+theorem realOfRows_mul (a b c : ℕ) (X Y : List (List ℚ)) :
     realOfRows a b X * realOfRows b c Y = realOfRows a c (rowsMul a b c X Y) := by
   rw [realOfRows, realOfRows, realOfRows, ofLists_rowsMul, map_mul_ratCast]
 

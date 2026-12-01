@@ -218,10 +218,6 @@ end RatLTI
 
 /-! ### Residual matrices, recomputed from the model and the certificate -/
 
-/-- The rows of `a • M - b • N` for `M`, `N` read as `k × k`. -/
-@[expose] def rowsLin (k : ℕ) (a b : ℚ) (M N : List (List ℚ)) : List (List ℚ) :=
-  rowsMap₂ (fun x y => a * x - b * y) k k M N
-
 private theorem re_rowsLin (k : ℕ) (a b : ℚ) (M N : List (List ℚ)) :
     re (ofLists k k (rowsLin k a b M N)) =
       (a : ℝ) • re (ofLists k k M) - (b : ℝ) • re (ofLists k k N) := by

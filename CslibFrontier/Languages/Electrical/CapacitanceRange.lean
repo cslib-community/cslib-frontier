@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Electrical.NetlistCertificate
+import CslibFrontier.Foundations.Analysis.ODE.PolytopicLyapunov
 import Mathlib.Data.List.GetD
+import Mathlib.LinearAlgebra.Matrix.Nondegenerate
 
 /-!
 # Certified stability of a circuit for every capacitance in an interval
@@ -16,14 +18,19 @@ import Mathlib.Data.List.GetD
 The checker `Cslib.Electrical.Text.NetlistCert.check` certifies a circuit with fixed element
 values. This module certifies the circuits obtained from one netlist by giving one capacitor every
 real capacitance `C` in an interval `[lo, hi]`, with a decay rate `α` that does not depend on `C`.
+What is certified is **free-response stability of the full netlist**: with zero input, every
+trajectory converges to the operating point at the rate `α`, in all node potentials and branch
+currents. Nothing is said about the response to an input, such as the overshoot of a step or the
+damping of a resonance.
 
 Netlists store element values as rationals, so a real capacitance is not a netlist. The circuit
 with a real capacitance `C` on branch `b` is given by its modified nodal equations
 (`Cslib.Electrical.Netlist.mnaWithCapacitance`): those of the netlist, with the capacitor's
 stamp `eV = C` in row `nodes + b` of `E` and nothing else changed; its trajectories are
-`Cslib.Electrical.Netlist.IsTrajectoryOnWithCapacitance`. For a rational `C` they are exactly the
-Kirchhoff trajectories of the netlist rebuilt with that capacitance
-(`Cslib.Electrical.Netlist.setCapacitance`,
+`Cslib.Electrical.Netlist.IsTrajectoryOnWithCapacitance`. For a well-formed netlist
+(`Netlist.check`), a capacitor on branch `b`, a rational `C > 0` and a time set on which
+derivatives are unique (such as `[0, ∞)`), they are exactly the Kirchhoff trajectories of the
+netlist rebuilt with that capacitance (`Cslib.Electrical.Netlist.setCapacitance`,
 `Cslib.Electrical.Netlist.isTrajectoryOn_setCapacitance_iff`).
 
 ## The generalized Lyapunov inequality
@@ -65,7 +72,8 @@ residuals of each interval is checked on factorizations that the kernel computes
 
 ## Main definitions
 
-* `Cslib.Electrical.Netlist.setCapacitance`, `Cslib.Electrical.Netlist.capacitanceRows`.
+* `Cslib.Electrical.Netlist.setCapacitance`; `Cslib.Electrical.Netlist.capacitanceRows`, the
+  stamp of a capacitance, which the checker uses.
 * `Cslib.Electrical.Netlist.mnaWithCapacitance`,
   `Cslib.Electrical.Netlist.IsTrajectoryOnWithCapacitance`: a real capacitance.
 * `Matrix.genLyapunovResidual`.
@@ -76,10 +84,11 @@ residuals of each interval is checked on factorizations that the kernel computes
 
 * `Matrix.posDef_genLyapunovResidual_of_mem_Icc`,
   `Matrix.exists_norm_le_exp_of_genLyapunovResidual`.
-* `Cslib.Electrical.Netlist.isTrajectoryOn_setCapacitance_iff`: for a rational capacitance, the
-  trajectories with a real capacitance are those of the rebuilt netlist.
+* `Cslib.Electrical.Netlist.isTrajectoryOn_setCapacitance_iff`: for a well-formed netlist, a
+  capacitor, a rational capacitance `C > 0` and a time set with unique derivatives, the
+  trajectories with the real capacitance `C` are those of the rebuilt netlist.
 * `Cslib.Electrical.CapacitanceRangeCert.guarantee_of_check`: for every real capacitance in
-  `[lo, hi]`, the circuit is exponentially stable at the rate `α`;
+  `[lo, hi]`, the free response of the full netlist decays to the operating point at the rate `α`;
   `Cslib.Electrical.CapacitanceRangeCert.Guarantee.setCapacitance`: the same for the rebuilt
   netlists, for every rational capacitance.
 -/
@@ -98,7 +107,7 @@ def genLyapunovResidual {R : Type*} [CommRing R] (Â Q E : Matrix n n R) (α : R
     Matrix n n R :=
   -(Âᵀ * Q * E + (Âᵀ * Q * E)ᵀ + (2 * α) • (Eᵀ * Q * E))
 
-theorem genLyapunovResidual_map {R S : Type*} [CommRing R] [CommRing S] (f : R →+* S)
+private theorem genLyapunovResidual_map {R S : Type*} [CommRing R] [CommRing S] (f : R →+* S)
     (Â Q E : Matrix n n R) (α : R) :
     (genLyapunovResidual Â Q E α).map f =
       genLyapunovResidual (Â.map f) (Q.map f) (E.map f) (f α) := by
@@ -166,13 +175,10 @@ theorem exists_norm_le_exp_of_genLyapunovResidual {Â Q E : Matrix n n ℝ} {α 
     simp only [genLyapunovResidual, star_trivial, neg_mulVec, add_mulVec, smul_mulVec, h1, h3,
       dotProduct_neg, h2, zero_add, smul_zero, add_zero, neg_zero, lt_irrefl] at hpos
   refine ⟨hE, ?_⟩
-  have hinj : Function.Injective E.mulVec := by
-    intro v w hvw
-    have := congrArg (fun u => E⁻¹ *ᵥ u) hvw
-    simpa [mulVec_mulVec, nonsing_inv_mul _ hE] using this
   have hP : (Eᵀ * Q * E).PosDef := by
-    simpa [conjTranspose_eq_transpose_of_trivial] using hQ.conjTranspose_mul_mul_same hinj
-  refine exists_norm_le_exp_toEuclideanCLM_of_posDef hP (α := α) ?_
+    simpa [conjTranspose_eq_transpose_of_trivial] using
+      hQ.conjTranspose_mul_mul_same (mulVec_injective_of_det_ne_zero (isUnit_iff_ne_zero.1 hE))
+  refine exists_norm_le_exp_toEuclideanCLM_of_posSemidef_decay hP ?_
   have hEE : (E⁻¹)ᵀ * Eᵀ = 1 := by rw [← transpose_mul, mul_nonsing_inv _ hE, transpose_one]
   have hAP : (E⁻¹ * Â)ᵀ * (Eᵀ * Q * E) = Âᵀ * Q * E :=
     calc (E⁻¹ * Â)ᵀ * (Eᵀ * Q * E) = Âᵀ * ((E⁻¹)ᵀ * Eᵀ) * Q * E := by
@@ -233,7 +239,7 @@ private theorem elem_of_capacitance? (h : c.capacitance? b = some C₀) :
   unfold capacitance? at h
   split at h <;> simp_all
 
-theorem check_setCapacitance (hc : c.check = true) (hb : b < c.branches.length)
+private theorem check_setCapacitance (hc : c.check = true) (hb : b < c.branches.length)
     (hC : 0 < C) : (c.setCapacitance b C).check = true := by
   have hmem : c.branch b ∈ c.branches := by
     simp [branch, List.getD_eq_getElem?_getD, hb]
@@ -275,11 +281,9 @@ private theorem fEntry_setCapacitance (hb : b < c.branches.length)
     · simp [branch_setCapacitance hb, hr, he, Element.stamp]
     · simp [branch_setCapacitance hb, hr]
 
-private theorem bList_setCapacitance (hb : b < c.branches.length)
-    (h : c.capacitance? b = some C₀) : (c.setCapacitance b C).bList = c.bList := by
+private theorem bEntry_setCapacitance (hb : b < c.branches.length)
+    (h : c.capacitance? b = some C₀) (r : ℕ) : (c.setCapacitance b C).bEntry r = c.bEntry r := by
   have he := elem_of_capacitance? h
-  simp only [bList, size_setCapacitance]
-  refine List.map_congr_left fun r _ => ?_
   simp only [bEntry, nodes_setCapacitance]
   by_cases h₁ : r < c.nodes
   · simp only [h₁, ↓reduceIte]
@@ -306,21 +310,10 @@ private theorem sparseGet_capacitanceRows (r j : ℕ) :
     rw [capacitanceRows, List.getD_eq_default _ _ (by simp; omega)]
     rfl
 
-private theorem mna_E_apply (c : Netlist) (r j : Fin c.size) :
-    c.mna.E r j = (c.eEntry r j : ℝ) := by
-  simp [mna, descriptorOfRows, realOfRows, eRows, rowsOf, ofLists_apply, ofList_apply,
-    List.getD_eq_getElem?_getD]
-
-private theorem mna_F_apply (c : Netlist) (r j : Fin c.size) :
-    c.mna.F r j = (c.fEntry r j : ℝ) := by
-  simp [mna, descriptorOfRows, realOfRows, fRows, rowsOf, ofLists_apply, ofList_apply,
-    List.getD_eq_getElem?_getD]
-
-private theorem gRows_setCapacitance (hb : b < c.branches.length)
-    (h : c.capacitance? b = some C₀) : (c.setCapacitance b C).gRows = c.gRows := by
+private theorem gEntry_setCapacitance (hb : b < c.branches.length)
+    (h : c.capacitance? b = some C₀) (r q : ℕ) :
+    (c.setCapacitance b C).gEntry r q = c.gEntry r q := by
   have he := elem_of_capacitance? h
-  simp only [gRows, rowsOf, size_setCapacitance]
-  refine List.map_congr_left fun r _ => List.map_congr_left fun q _ => ?_
   simp only [gEntry, nodes_setCapacitance]
   by_cases h₁ : r < c.nodes
   · simp only [h₁, ↓reduceIte]
@@ -355,7 +348,7 @@ semantics `(c.setCapacitance b C).IsTrajectoryOn` of the rebuilt netlist
 
 /-- `E` of `c.mnaWithCapacitance b C` is that of `c` plus `C - C₀` times the stamp
 `capacitanceRows`, for a capacitor of capacitance `C₀` on branch `b`. -/
-theorem mnaWithCapacitance_E {C : ℝ} (h : c.capacitance? b = some C₀) :
+private theorem mnaWithCapacitance_E {C : ℝ} (h : c.capacitance? b = some C₀) :
     (c.mnaWithCapacitance b C).E = realOfSparse c.size c.size c.eSparse +
       (C - C₀) • realOfSparse c.size c.size (c.capacitanceRows b) := by
   have he := elem_of_capacitance? h
@@ -413,30 +406,23 @@ theorem isTrajectoryOn_setCapacitance_iff (hc : c.check = true) (hb : b < c.bran
       (funext fun t => (append_cast _ hN (φ t) (i t)).symm))
   · intro r j
     have hr : (r : ℕ) < c.size := hN ▸ r.is_lt
-    rw [mna_E_apply, eEntry_setCapacitance hb h, mnaWithCapacitance_E h]
+    rw [E_apply, eEntry_setCapacitance hb h, mnaWithCapacitance_E h]
     simp only [Matrix.add_apply, Matrix.smul_apply, realOfSparse, Matrix.map_apply,
       ofSparse_apply, Fin.val_cast, sparseGet_eSparse hr, sparseGet_capacitanceRows, smul_eq_mul]
     push_cast
     rfl
   · intro r j
     change _ = c.mna.F _ _
-    rw [mna_F_apply, mna_F_apply, fEntry_setCapacitance hb h]
+    rw [F_apply, F_apply, fEntry_setCapacitance hb h]
     rfl
   · intro r q
-    have hG₁ : ∀ (r' : Fin c.size) (q' : Fin c.inputs),
-        c.mna.G r' q' = (((c.gRows.getD r' []).getD q' 0 : ℚ) : ℝ) := by
-      intro r' q'
-      simp only [mna, descriptorOfRows, realOfRows, Matrix.map_apply, ofLists_apply, ofList_apply]
-    have hG₂ : ∀ (r' : Fin (c.setCapacitance b C).size)
-        (q' : Fin (c.setCapacitance b C).inputs),
-        (c.setCapacitance b C).mna.G r' q' = (((c.gRows.getD r' []).getD q' 0 : ℚ) : ℝ) := by
-      intro r' q'
-      simp only [mna, descriptorOfRows, gRows_setCapacitance hb h, realOfRows, Matrix.map_apply,
-        ofLists_apply, ofList_apply]
-    exact (hG₂ r q).trans (hG₁ (Fin.cast hN r) q).symm
+    change _ = c.mna.G _ _
+    rw [G_apply, gEntry_setCapacitance hb h]
+    exact (G_apply (Fin.cast hN r) q).symm
   · intro r
-    simp only [mnaWithCapacitance, mna, descriptorOfRows, bList_setCapacitance hb h, realOfList,
-      ofList_apply, Fin.val_cast]
+    change _ = c.mna.b _
+    rw [b_apply, b_apply, bEntry_setCapacitance hb h]
+    rfl
 
 end Netlist
 
@@ -460,7 +446,7 @@ the previous one ends, and the last ends at `b`. -/
     | [] => p.hi == b
     | _ :: _ => coversIcc p.hi b ps
 
-theorem exists_mem_of_coversIcc :
+private theorem exists_mem_of_coversIcc :
     ∀ {a b : ℚ} {ps : List CapacitanceInterval}, coversIcc a b ps = true → ∀ {C : ℝ},
       (a : ℝ) ≤ C → C ≤ b → ∃ p ∈ ps, (p.lo : ℝ) ≤ C ∧ C ≤ p.hi
   | _, _, [], h, _, _, _ => absurd h Bool.false_ne_true
@@ -493,16 +479,6 @@ private theorem ofLists_genLyapunovResidualRows (n : ℕ) (Â Q E : List (List �
     transpose_apply, smul_eq_mul, Matrix.mul_assoc]
   ring
 
-/-- The rows of `E + s Δ`. -/
-@[expose] def linRows (n : ℕ) (E Δ : List (List ℚ)) (s : ℚ) : List (List ℚ) :=
-  rowsMap₂ (fun x y => x + s * y) n n E Δ
-
-private theorem ofLists_linRows (n : ℕ) (E Δ : List (List ℚ)) (s : ℚ) :
-    ofLists n n (linRows n E Δ s) = ofLists n n E + s • ofLists n n Δ := by
-  rw [linRows, ofLists_rowsMap₂]
-  ext i j
-  simp
-
 /-- Whether the interval `p` is accepted for the reduced data `Â`, `E₁₁`, `Δ₁₁` (all `k × k`),
 the nominal capacitance `C₀` and the rate `α`: `Q ≻ 0` and both residuals
 `R (E₁₁ + (lo - C₀) Δ₁₁)`, `R (E₁₁ + (hi - C₀) Δ₁₁)` are positive definite. -/
@@ -510,9 +486,9 @@ the nominal capacitance `C₀` and the rate `α`: `Q ≻ 0` and both residuals
     (Â E₁₁ Δ₁₁ : List (List ℚ)) (C₀ α : ℚ) : Bool :=
   LDLCert.checkPosDefComputed k p.Q &&
     LDLCert.checkPosDefComputed k
-      (genLyapunovResidualRows k Â p.Q (linRows k E₁₁ Δ₁₁ (p.lo - C₀)) α) &&
+      (genLyapunovResidualRows k Â p.Q (rowsLin k 1 (C₀ - p.lo) E₁₁ Δ₁₁) α) &&
     LDLCert.checkPosDefComputed k
-      (genLyapunovResidualRows k Â p.Q (linRows k E₁₁ Δ₁₁ (p.hi - C₀)) α)
+      (genLyapunovResidualRows k Â p.Q (rowsLin k 1 (C₀ - p.hi) E₁₁ Δ₁₁) α)
 
 /-- An untrusted certificate of stability of a netlist for every capacitance of one capacitor in
 `[lo, hi]`, at the rate `α`: a structured decoupling and the operating point of the nominal
@@ -568,7 +544,8 @@ interval is accepted with `Â = E₁₁ A` for the reduced matrix `A` of the dec
         (rowsMul cert.dec.k cert.dec.k cert.dec.k cert.E₁₁ cert.dec.A) cert.E₁₁ cert.Δ₁₁ C₀
         cert.α
 
-/-- **The guarantee of an accepted range certificate** for the netlist `c`: `c` is well formed,
+/-- **The guarantee of an accepted range certificate** for the netlist `c`, free-response
+stability of the full netlist for every capacitance in the range: `c` is well formed,
 branch `cert.branch` is a capacitor, `0 < α`, `0 < lo ≤ hi`, and for every **real** capacitance
 `C ∈ [lo, hi]` of that capacitor, the circuit `c` with that capacitance
 (`Netlist.IsTrajectoryOnWithCapacitance`: the modified nodal equations of `c` with the
@@ -582,9 +559,9 @@ capacitance replaced by `C` and nothing else changed) satisfies, with the operat
    `‖z t - z₀‖ ≤ M exp (-α t) ‖z 0 - z₀‖` in the Euclidean norm of all node potentials and
    branch currents, for a constant `M` that may depend on `C` but not on the trajectory.
 
-For a rational `C` these are statements about the Kirchhoff trajectories of the rebuilt netlist
-`c.setCapacitance cert.branch C` (`Netlist.isTrajectoryOn_setCapacitance_iff`,
-`Guarantee.setCapacitance`). -/
+Nothing is stated about the response to a nonzero input. For a rational `C` these are statements
+about the Kirchhoff trajectories of the rebuilt netlist `c.setCapacitance cert.branch C`
+(`Netlist.isTrajectoryOn_setCapacitance_iff`, `Guarantee.setCapacitance`). -/
 @[expose] def Guarantee (c : Netlist) : Prop :=
   c.check = true ∧ cert.branch < c.branches.length ∧
     (∃ C₀, c.capacitance? cert.branch = some C₀) ∧ 0 < cert.α ∧ 0 < cert.lo ∧ cert.lo ≤ cert.hi ∧
@@ -606,26 +583,15 @@ private theorem realOfRows_genLyapunovResidualRows (n : ℕ) (Â Q E : List (Lis
   rw [realOfRows, ofLists_genLyapunovResidualRows]
   exact genLyapunovResidual_map (Rat.castHom ℝ) _ _ _ _
 
-private theorem realOfRows_linRows (n : ℕ) (E Δ : List (List ℚ)) (s : ℚ) :
-    realOfRows n n (linRows n E Δ s) = realOfRows n n E + (s : ℝ) • realOfRows n n Δ := by
-  rw [realOfRows, ofLists_linRows]
-  ext i j
-  simp
-
-private theorem realOfRows_rowsMul (n : ℕ) (X Y : List (List ℚ)) :
-    realOfRows n n (rowsMul n n n X Y) = realOfRows n n X * realOfRows n n Y := by
-  rw [realOfRows, ofLists_rowsMul]
-  exact Matrix.map_mul (f := Rat.castHom ℝ)
-
 variable {cert} {c : Netlist}
 
 /-- **Soundness of the range checker.** If `cert` is accepted for the netlist `c`, then for
 every real capacitance `C ∈ [cert.lo, cert.hi]` of the capacitor on branch `cert.branch`, the
-circuit `c` with that capacitance is exponentially stable at the rate `cert.α`
-(`CapacitanceRangeCert.Guarantee`). The proof decouples its modified nodal equations with the
-transforms of `cert.dec` (`SparseDecouplingCert.exists_decoupling_of_add`), finds an interval of
-the cover containing `C`, and applies the generalized Lyapunov inequality on that interval
-(`Matrix.posDef_genLyapunovResidual_of_mem_Icc`,
+free response of the full netlist `c` with that capacitance decays to the operating point at the
+rate `cert.α` (`CapacitanceRangeCert.Guarantee`). The proof decouples its modified nodal
+equations with the transforms of `cert.dec` (`SparseDecouplingCert.exists_decoupling_of_add`),
+finds an interval of the cover containing `C`, and applies the generalized Lyapunov inequality on
+that interval (`Matrix.posDef_genLyapunovResidual_of_mem_Icc`,
 `Matrix.exists_norm_le_exp_of_genLyapunovResidual`). -/
 theorem guarantee_of_check (h : cert.check c = true) : cert.Guarantee c := by
   unfold check at h
@@ -647,15 +613,19 @@ theorem guarantee_of_check (h : cert.check c = true) : cert.Guarantee c := by
   set S := c.mnaWithCapacitance cert.branch C
   have hQ' : (realOfRows k k p.Q).PosDef := LDLCert.posDef_of_checkPosDefComputed hQ
   have hres : ∀ s : ℚ, LDLCert.checkPosDefComputed k (genLyapunovResidualRows k
-      (rowsMul k k k cert.E₁₁ cert.dec.A) p.Q (linRows k cert.E₁₁ cert.Δ₁₁ s) cert.α) = true →
-      (genLyapunovResidual Â (realOfRows k k p.Q) (E₀ + (s : ℝ) • Δ) cert.α).PosDef := by
+      (rowsMul k k k cert.E₁₁ cert.dec.A) p.Q (rowsLin k 1 (-s) cert.E₁₁ cert.Δ₁₁) cert.α) =
+        true → (genLyapunovResidual Â (realOfRows k k p.Q) (E₀ + (s : ℝ) • Δ) cert.α).PosDef := by
     intro s hs
+    have hlin : realOfRows k k (rowsLin k 1 (-s) cert.E₁₁ cert.Δ₁₁) = E₀ + (s : ℝ) • Δ := by
+      rw [realOfRows, ofLists_rowsLin]
+      ext i j
+      simp [E₀, Δ]
     have := LDLCert.posDef_of_checkPosDefComputed hs
-    rwa [← realOfRows, realOfRows_genLyapunovResidualRows, realOfRows_rowsMul,
-      realOfRows_linRows] at this
+    rwa [← realOfRows, realOfRows_genLyapunovResidualRows, ← realOfRows_mul, hlin] at this
   have hRC : (genLyapunovResidual Â (realOfRows k k p.Q) (E₀ + (C - C₀) • Δ) cert.α).PosDef :=
     Matrix.posDef_genLyapunovResidual_of_mem_Icc hQ'.posSemidef (by exact_mod_cast hα.le)
-      ⟨by push_cast; linarith, by push_cast; linarith⟩ (hres _ hRl) (hres _ hRh)
+      ⟨by push_cast; linarith, by push_cast; linarith⟩ (hres (p.lo - C₀) (by rwa [neg_sub]))
+      (hres (p.hi - C₀) (by rwa [neg_sub]))
   obtain ⟨hunit, M, hM⟩ := Matrix.exists_norm_le_exp_of_genLyapunovResidual hQ' hRC
   have hF : S.F = realOfSparse c.size c.size c.fSparse := Netlist.mna_F_eq
   have hE₁₁' : realOfSparse k k (blk₁₁ k (cert.dec.bar c.eSparse)) = E₀ := by

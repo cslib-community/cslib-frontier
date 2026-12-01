@@ -222,9 +222,10 @@ theorem opa_transferFunction {s : ℂ} (h₁ : s + 500000000000 / 6291352081 ≠
 /-! ### TIPD118 with the macromodel -/
 
 /-- The TIPD118 netlist text (SLAU518, Figure A-1) with the OPA1611 macromodel, with the
-values of `C2` and `C9` given as netlist value text (for example `"1200p"`, `"68n"`); all other
+values of `C2` and `R4` given as netlist value text (for example `"1200p"`, `"8.2"`) and the
+card of `C9` given whole (`"C9 vout 0 68n\n"`, or `""` for the circuit without `C9`); all other
 components and the wiring are fixed. `V1` is the input port `VIN` and the probe is `VOUT`. -/
-def tipdTextWith (c2 c9 : String) : String := ".title TIPD118 with an OPA1611 macromodel
+def tipdTextCards (c2 r4 c9Card : String) : String := ".title TIPD118 with an OPA1611 macromodel
 V1 vin 0 dc 0 ac 1
 R3 vin 0 49.9
 C1 vin n1 1u
@@ -240,18 +241,22 @@ E1 u1e 0 u1p 0 1
 RO1 u1e u1z 0.722
 LO1 u1z opout 893n
 RL1 u1z opout 58.8
-R4 opout vout 8.2
-C9 vout 0 " ++ c9 ++ "
-.probe v vout
+R4 opout vout " ++ r4 ++ "
+" ++ c9Card ++ ".probe v vout
 .end
 "
+
+/-- The TIPD118 text with `R4 = 8.2 Ω` and the values of `C2` and `C9` given as netlist value
+text (for example `"1200p"`, `"68n"`). -/
+def tipdTextWith (c2 c9 : String) : String := tipdTextCards c2 "8.2" ("C9 vout 0 " ++ c9 ++ "\n")
 
 /-- TIPD118 (SLAU518, Figure A-1) with the OPA1611 macromodel at its schematic values
 `C2 = 1200 pF` and `C9 = 68 nF`. -/
 def tipdText : String := tipdTextWith "1200p" "68n"
 
-/-- The netlist that `tipdText` describes (nodes numbered in order of appearance). -/
-abbrev tipdParsed : ParsedNetlist where
+/-- The netlist that `tipdTextCards "1200p" r4 "C9 vout 0 68n\n"` describes, for the resistance
+`r4` that the text gives for `R4` (nodes numbered in order of appearance). -/
+abbrev tipdParsedWith (r4 : ℚ) : ParsedNetlist where
   netlist := { nodes := 9, inputs := 1
                branches := [
                  ⟨1, 0, .voltageSource 0 (some 0)⟩,
@@ -269,7 +274,7 @@ abbrev tipdParsed : ParsedNetlist where
                  ⟨8, 9, .resistor (361/500)⟩,
                  ⟨9, 5, .inductor (893/1000000000)⟩,
                  ⟨9, 5, .resistor (294/5)⟩,
-                 ⟨5, 4, .resistor (41/5)⟩,
+                 ⟨5, 4, .resistor r4⟩,
                  ⟨4, 0, .capacitor (17/250000000)⟩] }
   probes := [.voltage 4 0]
   nodeNames := ["vin".toList, "n1".toList, "inm".toList, "vout".toList, "opout".toList,
@@ -277,6 +282,9 @@ abbrev tipdParsed : ParsedNetlist where
   branchNames := ["V1".toList, "R3".toList, "C1".toList, "R1".toList, "R2".toList, "C2".toList,
     "R5".toList, "C10".toList, "G1".toList, "RP1".toList, "CP1".toList, "E1".toList, "RO1".toList,
     "LO1".toList, "RL1".toList, "R4".toList, "C9".toList]
+
+/-- The netlist that `tipdText` describes. -/
+abbrev tipdParsed : ParsedNetlist := tipdParsedWith (41/5)
 
 /-- **The reading of the TIPD118 text.** -/
 theorem tipdText_parse : parse tipdText = .ok tipdParsed :=
@@ -1200,18 +1208,27 @@ semidefinite-programming search; the kernel checks them. The result is for each 
 /-- `C9` is branch `16` of the TIPD118 text. -/
 example : tipdParsed.branchNames.getD 16 [] = "C9".toList := rfl
 
+/-- The differential block `E₁₁` of `T E U` for the transforms of `tipdCert.dec`, at
+`C9 = 68 nF`: the diagonal of the capacitance of `CP1`, the inductance of `LO1` and the
+capacitances of `C9`, `C2`, `C1` and `C10`. It does not depend on `R4`. -/
+def tipdE₁₁ : List (List ℚ) :=
+  [[(3979/1000000000000000 : ℚ), 0, 0, 0, 0, 0], [0, (893/1000000000 : ℚ), 0, 0, 0, 0], [0, 0,
+    (17/250000000 : ℚ), 0, 0, 0], [0, 0, 0, (3/2500000000 : ℚ), 0, 0], [0, 0, 0, 0,
+    (1/1000000 : ℚ), 0], [0, 0, 0, 0, 0, (1/10000000 : ℚ)]]
+
+/-- The differential block `Δ₁₁` of `T ΔE U` for the stamp `ΔE` of `C9`. -/
+def tipdΔ₁₁ : List (List ℚ) :=
+  [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0,
+    0, 0], [0, 0, 0, 0, 0, 0]]
+
 /-- The range certificate for `C9 ∈ [1 aF, 10 µF]` at the rate `α = 9 s⁻¹`, on the decoupling
 and the operating point of the nominal circuit. -/
 def tipdRangeCert : CapacitanceRangeCert where
   dec := tipdCert.dec
   z₀ := tipdCert.z₀
   branch := 16
-  E₁₁ :=
-    [[(3979/1000000000000000 : ℚ), 0, 0, 0, 0, 0], [0, (893/1000000000 : ℚ), 0, 0, 0, 0], [0, 0,
-      (17/250000000 : ℚ), 0, 0, 0], [0, 0, 0, (3/2500000000 : ℚ), 0, 0], [0, 0, 0, 0,
-      (1/1000000 : ℚ), 0], [0, 0, 0, 0, 0, (1/10000000 : ℚ)]]
-  Δ₁₁ := [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0,
-    0, 0, 0, 0], [0, 0, 0, 0, 0, 0]]
+  E₁₁ := tipdE₁₁
+  Δ₁₁ := tipdΔ₁₁
   pieces := [
     ⟨(1/1000000000000000000 : ℚ), (11/10000000000000000 : ℚ),
       [[(596594535631/137438953472 : ℚ), (705175950635/549755813888 : ℚ),
@@ -1517,26 +1534,7 @@ example := tipd_range.setCapacitance (C := 1 / 10 ^ 7)
 capacitor is certified separately. Nothing is proved about the limit `C9 → 0`. -/
 
 /-- TIPD118 without `C9`: `R4` drives `VOUT`, with no load capacitor. -/
-def tipdNoC9Text : String := ".title TIPD118 with an OPA1611 macromodel, without C9
-V1 vin 0 dc 0 ac 1
-R3 vin 0 49.9
-C1 vin n1 1u
-R1 n1 inm 100k
-R2 inm vout 1k
-C2 inm opout 1200p
-R5 vcm 0 1k
-C10 vcm 0 0.1u
-G1 0 u1p vcm inm 1m
-RP1 u1p 0 3.162278g
-CP1 u1p 0 3.979p
-E1 u1e 0 u1p 0 1
-RO1 u1e u1z 0.722
-LO1 u1z opout 893n
-RL1 u1z opout 58.8
-R4 opout vout 8.2
-.probe v vout
-.end
-"
+def tipdNoC9Text : String := tipdTextCards "1200p" "8.2" ""
 
 /-- The certificate of `tipdNoC9Text`. -/
 def tipdNoC9Cert : NetlistCert where
@@ -1671,83 +1669,20 @@ With `R4 = 4.7 Ω` the model is unstable for `C9` between about `0.78 nF` and `3
 10.8 MHz). Above that band it is certified: stable for every `C9 ∈ [4.7 nF, 100 nF]`. -/
 
 /-- TIPD118 with `R4 = 4.7 Ω`. -/
-def tipd47Text : String := ".title TIPD118 with an OPA1611 macromodel, R4 = 4.7 ohm
-V1 vin 0 dc 0 ac 1
-R3 vin 0 49.9
-C1 vin n1 1u
-R1 n1 inm 100k
-R2 inm vout 1k
-C2 inm opout 1200p
-R5 vcm 0 1k
-C10 vcm 0 0.1u
-G1 0 u1p vcm inm 1m
-RP1 u1p 0 3.162278g
-CP1 u1p 0 3.979p
-E1 u1e 0 u1p 0 1
-RO1 u1e u1z 0.722
-LO1 u1z opout 893n
-RL1 u1z opout 58.8
-R4 opout vout 4.7
-C9 vout 0 68n
-.probe v vout
-.end
-"
+def tipd47Text : String := tipdTextCards "1200p" "4.7" "C9 vout 0 68n\n"
 
 /-- The netlist that `tipd47Text` describes. -/
-abbrev tipd47Parsed : ParsedNetlist where
-  netlist := { nodes := 9, inputs := 1
-               branches := [
-                 ⟨1, 0, .voltageSource 0 (some 0)⟩,
-                 ⟨1, 0, .resistor (499/10)⟩,
-                 ⟨1, 2, .capacitor (1/1000000)⟩,
-                 ⟨2, 3, .resistor 100000⟩,
-                 ⟨3, 4, .resistor 1000⟩,
-                 ⟨3, 5, .capacitor (3/2500000000)⟩,
-                 ⟨6, 0, .resistor 1000⟩,
-                 ⟨6, 0, .capacitor (1/10000000)⟩,
-                 ⟨0, 7, .vccs (1/1000) 6 3⟩,
-                 ⟨7, 0, .resistor 3162278000⟩,
-                 ⟨7, 0, .capacitor (3979/1000000000000000)⟩,
-                 ⟨8, 0, .vcvs 1 7 0⟩,
-                 ⟨8, 9, .resistor (361/500)⟩,
-                 ⟨9, 5, .inductor (893/1000000000)⟩,
-                 ⟨9, 5, .resistor (294/5)⟩,
-                 ⟨5, 4, .resistor (47/10)⟩,
-                 ⟨4, 0, .capacitor (17/250000000)⟩] }
-  probes := [.voltage 4 0]
-  nodeNames := ["vin".toList, "n1".toList, "inm".toList, "vout".toList, "opout".toList,
-    "vcm".toList, "u1p".toList, "u1e".toList, "u1z".toList]
-  branchNames := ["V1".toList, "R3".toList, "C1".toList, "R1".toList, "R2".toList, "C2".toList,
-    "R5".toList, "C10".toList, "G1".toList, "RP1".toList, "CP1".toList, "E1".toList, "RO1".toList,
-    "LO1".toList, "RL1".toList, "R4".toList, "C9".toList]
+abbrev tipd47Parsed : ParsedNetlist := tipdParsedWith (47/10)
 
 /-- The reading of `tipd47Text`. -/
 theorem tipd47Text_parse : parse tipd47Text = .ok tipd47Parsed :=
   Except.toOption_eq_some_iff.mp (by decide +kernel)
 
-/-- The structured decoupling of `tipd47Text` (with `C9 = 68 nF`). -/
+/-- The structured decoupling of `tipd47Text` (with `C9 = 68 nF`). Changing `R4` changes only
+`F`, so the transforms `T`, `U` and the factors `LE`, `UE` of `E` are those of the nominal
+decoupling `tipdCert.dec`. -/
 def tipd47Dec : SparseDecouplingCert :=
-  {
-    k := 6
-    r := 20
-    T := [[(19, 1)], [(22, 1)], [(25, 1)], [(14, 1)], [(11, 1)], [(16, 1)], [(18, 1)], [(15, 1)],
-    [(0, 1)], [(10, 1)], [(1, 1)], [(3, 1)], [(5, 1)], [(6, 1)], [(7, 1)], [(9, 1)], [(17, 1)],
-    [(20, 1)], [(12, 1)], [(13, 1)], [(21, 1)], [(8, 1)], [(23, 1)], [(24, 1)], [(4, 1)], [(2, 1)]]
-    Tᵢ := [[(8, 1)], [(10, 1)], [(25, 1)], [(11, 1)], [(24, 1)], [(12, 1)], [(13, 1)], [(14, 1)],
-    [(21, 1)], [(15, 1)], [(9, 1)], [(4, 1)], [(18, 1)], [(19, 1)], [(3, 1)], [(7, 1)], [(5, 1)],
-    [(16, 1)], [(6, 1)], [(0, 1)], [(17, 1)], [(20, 1)], [(1, 1)], [(22, 1)], [(23, 1)], [(2, 1)]]
-    U := [[(4, 1), (15, 1)], [(15, 1)], [(3, 1), (24, 1)], [(2, 1)], [(24, 1)], [(5, 1)], [(0,
-    1)], [(17, 1)], [(21, 1)], [(8, 1)], [(9, 1)], [(10, 1)], [(18, 1)], [(19, 1)], [(25, 1)],
-    [(7, 1)], [(12, 1)], [(16, 1)], [(6, 1)], [(13, 1)], [(14, 1)], [(20, 1)], [(1, 1)], [(22,
-    1)], [(23, 1)], [(11, 1)]]
-    Uᵢ := [[(6, 1)], [(22, 1)], [(3, 1)], [(2, 1), (4, (-1))], [(0, 1), (1, (-1))], [(5, 1)],
-    [(18, 1)], [(15, 1)], [(9, 1)], [(10, 1)], [(11, 1)], [(25, 1)], [(16, 1)], [(19, 1)], [(20,
-    1)], [(1, 1)], [(17, 1)], [(7, 1)], [(12, 1)], [(13, 1)], [(21, 1)], [(8, 1)], [(23, 1)],
-    [(24, 1)], [(4, 1)], [(14, 1)]]
-    LE := [[(0, 1)], [(1, 1)], [(2, 1)], [(3, 1)], [(4, 1)], [(5, 1)]]
-    UE := [[(0, (3979/1000000000000000 : ℚ))], [(1, (893/1000000000 : ℚ))], [(2,
-    (17/250000000 : ℚ))], [(3, (3/2500000000 : ℚ))], [(4, (1/1000000 : ℚ))], [(5,
-    (1/10000000 : ℚ))]]
+  { tipdCert.dec with
     LF := [[(0, 1)], [(1, 1)], [(2, 1)], [(3, 1)], [(4, 1)], [(5, 1)], [(1, (1/1000 : ℚ)), (6,
     1)], [(0, (1/3162278000 : ℚ)), (7, 1)], [(8, 1)], [(9, 1)], [(10, 1)], [(11, 1)], [(9, (-1)),
     (12, 1)], [(13, 1)], [(11, (-1)), (14, 1)], [(14, (-500/361 : ℚ)), (15, 1)], [(15,
@@ -1814,14 +1749,10 @@ def tipd47Dec : SparseDecouplingCert :=
 `α = 9 s⁻¹`. -/
 def tipd47RangeCert : CapacitanceRangeCert where
   dec := tipd47Dec
-  z₀ := [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  z₀ := tipdCert.z₀
   branch := 16
-  E₁₁ :=
-    [[(3979/1000000000000000 : ℚ), 0, 0, 0, 0, 0], [0, (893/1000000000 : ℚ), 0, 0, 0, 0], [0, 0,
-      (17/250000000 : ℚ), 0, 0, 0], [0, 0, 0, (3/2500000000 : ℚ), 0, 0], [0, 0, 0, 0,
-      (1/1000000 : ℚ), 0], [0, 0, 0, 0, 0, (1/10000000 : ℚ)]]
-  Δ₁₁ := [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0,
-    0, 0, 0, 0], [0, 0, 0, 0, 0, 0]]
+  E₁₁ := tipdE₁₁
+  Δ₁₁ := tipdΔ₁₁
   pieces := [
     ⟨(47/10000000000 : ℚ), (57/10000000000 : ℚ),
       [[(1125939633/4 : ℚ), (-5045737429/131072 : ℚ), (3943927215/2048 : ℚ), (4875062979/512 : ℚ),
