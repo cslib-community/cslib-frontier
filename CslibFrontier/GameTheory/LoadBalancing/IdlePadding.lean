@@ -8,10 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.LoadBalancing.MixedNash
-public import Mathlib.Logic.Equiv.Fin.Basic
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Fintype.Sum
-import Mathlib.Tactic.Linarith
+import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Padding a load-balancing game with idle machines
@@ -25,8 +22,8 @@ transfer once.
 `eM : M₀ ⊕ P ≃ M`, giving the extra machines `P` speed `s`. Assignments and mixed profiles of
 `G₀` lift along the same equivalences (`padAssign`, `padProfile`); lifted loads and expected loads
 agree with those of `G₀` on old machines and vanish on idle ones. Equilibria lift whenever no job
-gains by moving to an empty idle machine; the optimal makespan does not increase; lifted
-assignments keep their makespan; and lifted profiles do not lose expected makespan.
+gains by moving to an empty idle machine; the optimal makespan does not increase; and lifted
+assignments and profiles keep their makespan and expected makespan.
 
 ## Main definitions
 
@@ -42,7 +39,7 @@ assignments keep their makespan; and lifted profiles do not lose expected makesp
   are unattractive.
 * `Cslib.GameTheory.LoadBalancingGame.makespan_padIdle`,
   `Cslib.GameTheory.LoadBalancingGame.optMakespan_padIdle_le`,
-  `Cslib.GameTheory.LoadBalancingGame.expectedMakespan_le_expectedMakespan_padIdle`.
+  `Cslib.GameTheory.LoadBalancingGame.expectedMakespan_padIdle`.
 -/
 
 public section
@@ -91,22 +88,14 @@ variable (G₀ : LoadBalancingGame ι₀ M₀) (eJ : ι ≃ ι₀) (eM : M₀ �
 
 variable [Fintype ι] [Fintype ι₀] [DecidableEq M₀] [DecidableEq M]
 
-/-- Lifted loads agree with `G₀` on old machines and vanish on idle machines. -/
-theorem load_padIdle (A₀ : ι₀ → M₀) (z : M₀ ⊕ P) :
-    (padIdle G₀ eJ eM s hs).load (padAssign eJ eM A₀) (eM z) = Sum.elim (G₀.load A₀) 0 z := by
-  rw [load_eq_sum_div, sum_filter]
-  rw [show (∑ i, if padAssign eJ eM A₀ i = eM z then (padIdle G₀ eJ eM s hs).weight i else 0) =
-      ∑ i₀, if eM (.inl (A₀ i₀)) = eM z then G₀.weight i₀ else 0 from
-    Fintype.sum_equiv eJ _ _ fun _ => rfl]
-  cases z with
-  | inl x => simp [load_eq_sum_div, sum_filter]
-  | inr y => simp
-
+/-- Lifted loads agree with `G₀` on old machines. -/
 @[simp] theorem load_padIdle_inl (A₀ : ι₀ → M₀) (x : M₀) :
-    (padIdle G₀ eJ eM s hs).load (padAssign eJ eM A₀) (eM (.inl x)) = G₀.load A₀ x :=
-  load_padIdle G₀ eJ eM hs A₀ (.inl x)
+    (padIdle G₀ eJ eM s hs).load (padAssign eJ eM A₀) (eM (.inl x)) = G₀.load A₀ x := by
+  rw [load_eq_sum_div, load_eq_sum_div, speed_padIdle_inl, sum_filter, sum_filter]
+  exact congrArg (· / _) (Fintype.sum_equiv eJ _ _ fun _ => by simp [padAssign])
 
 omit [Fintype ι₀] [DecidableEq M₀] in
+/-- Lifted loads vanish on idle machines. -/
 @[simp] theorem load_padIdle_inr (A₀ : ι₀ → M₀) (y : P) :
     (padIdle G₀ eJ eM s hs).load (padAssign eJ eM A₀) (eM (.inr y)) = 0 := by
   simp [load_eq_sum_div, padAssign]
@@ -173,26 +162,31 @@ theorem isMixedNash_padIdle [Fintype M₀] [Fintype M] [DecidableEq ι] [Decidab
     | inl x' => simpa using hp₀.2 (eJ i) x hpos x'
     | inr y => simpa using hidle (eJ i) x hpos
 
-/-- Padding does not decrease the expected makespan of a lifted profile of nonnegative weights. -/
-theorem expectedMakespan_le_expectedMakespan_padIdle [Fintype M₀] [Nonempty M₀] [Fintype M]
-    [Nonempty M] [DecidableEq ι] [DecidableEq ι₀] {p₀ : ι₀ → M₀ → ℝ} (hp₀ : ∀ i x, 0 ≤ p₀ i x) :
-    G₀.expectedMakespan p₀ ≤
-      (padIdle G₀ eJ eM s hs).expectedMakespan (padProfile eJ eM p₀) := by
-  have hp : ∀ i j, 0 ≤ padProfile eJ eM p₀ i j := fun i j => by
-    rcases h : eM.symm j <;> simp [padProfile, h, hp₀]
+/-- Lifting preserves the expected makespan: profiles that put a job on an idle machine have
+product weight `0`. -/
+theorem expectedMakespan_padIdle [Fintype M₀] [Nonempty M₀] [Fintype M] [Nonempty M]
+    [DecidableEq ι] [DecidableEq ι₀] (p₀ : ι₀ → M₀ → ℝ) :
+    (padIdle G₀ eJ eM s hs).expectedMakespan (padProfile eJ eM p₀) = G₀.expectedMakespan p₀ := by
   have hinj : Function.Injective (padAssign (ι := ι) eJ eM) := fun A₀ A₁ h => funext fun i₀ => by
     simpa [padAssign] using congrFun h (eJ.symm i₀)
   have hpw (A₀ : ι₀ → M₀) :
       productWeight (padProfile eJ eM p₀) (padAssign eJ eM A₀) = productWeight p₀ A₀ := by
     simp only [productWeight_def]
     exact Fintype.prod_equiv eJ _ _ fun _ => by simp [padProfile, padAssign]
-  rw [expectedMakespan, expectedMakespan]
-  calc ∑ A₀, productWeight p₀ A₀ * G₀.makespan A₀
-      = ∑ A ∈ univ.image (padAssign eJ eM),
-          productWeight (padProfile eJ eM p₀) A * (padIdle G₀ eJ eM s hs).makespan A := by
-        rw [sum_image fun _ _ _ _ h => hinj h]
-        simp only [hpw, makespan_padIdle]
-    _ ≤ _ := sum_le_univ_sum_of_nonneg fun A =>
-        mul_nonneg (productWeight_nonneg hp A) ((padIdle G₀ eJ eM s hs).makespan_nonneg A)
+  rw [expectedMakespan, expectedMakespan,
+    ← sum_subset (subset_univ (univ.image (padAssign eJ eM))) ?_, sum_image fun _ _ _ _ h => hinj h]
+  · simp only [hpw, makespan_padIdle]
+  -- An assignment outside the image puts some job `i` on an idle machine.
+  intro A _ hA
+  obtain ⟨i, hi⟩ : ∃ i, ∀ x, eM.symm (A i) ≠ .inl x := by
+    by_contra! h
+    choose f hf using h
+    refine hA (mem_image.2 ⟨fun i₀ => f (eJ.symm i₀), mem_univ _, funext fun i => ?_⟩)
+    simp only [padAssign, Equiv.symm_apply_apply]
+    rw [← hf i, Equiv.apply_symm_apply]
+  rw [productWeight_def, prod_eq_zero (mem_univ i), zero_mul]
+  rcases h : eM.symm (A i) with x | y
+  · exact absurd h (hi x)
+  · simp [padProfile, h]
 
 end Cslib.GameTheory.LoadBalancingGame

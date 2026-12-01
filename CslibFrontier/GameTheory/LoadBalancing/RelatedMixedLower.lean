@@ -813,7 +813,7 @@ theorem exists_relatedMixedNash_makespan_ge_log_div_log_log_log {m : ℕ} [NeZer
       mul_log_div_log_log_log_mul_le hk16 (relatedMixedRep_eq k)
         ((le_card_relatedMixedLowerMachine k B).trans hMk_le) hlogm_le (by norm_num) (by norm_num)
         ((optMakespan_padIdle_le ..).trans (optMakespan_relatedMixedLower_le_one k B))
-        (expectedMakespan_le_expectedMakespan_padIdle _ _ _ _ fun i j => (hbase.1 i).nonneg j)⟩
+        (expectedMakespan_padIdle ..).ge⟩
     -- On any active machine the equilibrium cost is at most `k`, while an idle machine of speed
     -- `1 / k` charges `weight * k ≥ k`.
     obtain ⟨hcost_le, hw_ge1⟩ := equilibrium_cost_relatedMixedLowerNE_le_k (by omega) hpos
