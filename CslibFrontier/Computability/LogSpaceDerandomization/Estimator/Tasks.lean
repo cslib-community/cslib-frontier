@@ -201,10 +201,6 @@ variable (B : HierarchyBase HP) (e₀ : ZMod P → ℝ)
   | .corr _ => some HP.k
   | _ => none
 
-variable (HP) in
-/-- The bound of the columns of a narrow table. -/
-@[expose] noncomputable def colCap : ℕ := ⌈4 * (1 + 32 * HP.R)⌉₊
-
 variable (HP P) in
 /-- The base of the copies. -/
 @[expose] def copyBase : ZMod P := ((HP.m + 1 : ℕ) : ZMod P)
@@ -220,9 +216,9 @@ open Classical in
     | .score _, _ => prepTruth τ.frame D HP.K HP.ϕ HP.ρ (τ.matrix B)
     | _, true => prepTruth τ.frame D HP.K (polynomialPrepCutoff4 HP.θ) HP.ρ (τ.matrix B)
     | _, false => mainTruth τ.frame D HP.K τ.entryFn (polynomialPrepCutoff4 HP.θ) HP.ρ (τ.matrix B)
-  | some _, true => narrowPrep τ.frame D HP.K (colCap HP) (polynomialAuxCutoff4 HP.θ)
+  | some _, true => narrowPrep τ.frame D HP.K HP.incomingCap (polynomialAuxCutoff4 HP.θ)
       HP.incomingCutoff (polynomialPrepCutoff4 HP.θ) HP.ρ (τ.matrix B)
-  | some n, false => narrowTruth τ.frame D HP.K (colCap HP) (polynomialAuxCutoff4 HP.θ)
+  | some n, false => narrowTruth τ.frame D HP.K HP.incomingCap (polynomialAuxCutoff4 HP.θ)
       HP.incomingCutoff τ.entryFn (polynomialPrepCutoff4 HP.θ) HP.ρ
       (fun y => HP.γ (B.detMax P τ.stage n y)) (τ.matrix B)
 

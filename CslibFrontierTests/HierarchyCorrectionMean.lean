@@ -90,7 +90,7 @@ theorem positive_actual_mean :
         (request HP 0).usage.retains (channels 1) σ (identifier ())} : ℝ)) *
       correctionRequest 1 identifier (request HP 0) (polynomialAuxCutoff4 HP.θ)
         HP.incomingCutoff HP.ρ HP.toHierarchyParams.atomCutoff HP.γ HP.K
-        ⌈4 * (1 + 32 * HP.R)⌉₊
+        HP.incomingCap
         (fun _ => genuineRaw HP 1 identifier (request HP 0) (admissible HP 0) (fun _ _ => 1) 0)
         (genuinePrep HP 1 identifier (request HP 0) (admissible HP 0) (fun _ _ => 1) 0)
         (fun _ => genuineMaximum HP 1 identifier (request HP 0) (admissible HP 0) (fun _ _ => 1))
@@ -133,7 +133,7 @@ theorem positive_nonconstant_actual_mean :
         (request HP 1).usage.retains (channels 1) σ (identifier ())} : ℝ)) *
       correctionRequest 1 identifier (request HP 1) (polynomialAuxCutoff4 HP.θ)
         HP.incomingCutoff HP.ρ HP.toHierarchyParams.atomCutoff HP.γ HP.K
-        ⌈4 * (1 + 32 * HP.R)⌉₊
+        HP.incomingCap
         (fun _ => genuineRaw HP 1 identifier (request HP 1) (admissible HP 1) (fun _ _ => rate 1) 0)
         (genuinePrep HP 1 identifier (request HP 1) (admissible HP 1) (fun _ _ => rate 1) 0)
         (fun _ => genuineMaximum HP 1 identifier (request HP 1) (admissible HP 1)
@@ -184,7 +184,7 @@ theorem positive_narrow_actual_mean :
         (narrowRequest HP).usage.retains (channels 1) σ (identifier ())} : ℝ)) *
       correctionRequest 1 identifier (narrowRequest HP) (polynomialAuxCutoff4 HP.θ)
         HP.incomingCutoff HP.ρ HP.toHierarchyParams.atomCutoff HP.γ HP.K
-        ⌈4 * (1 + 32 * HP.R)⌉₊
+        HP.incomingCap
         (fun _ => genuineRaw HP 1 identifier (narrowRequest HP) (narrow_admissible HP)
           (fun _ _ => rate 1) 0)
         (genuinePrep HP 1 identifier (narrowRequest HP) (narrow_admissible HP)

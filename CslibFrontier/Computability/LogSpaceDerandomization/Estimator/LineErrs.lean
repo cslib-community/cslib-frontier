@@ -94,7 +94,7 @@ private theorem linePaid_neg {j : Fin (HP.m + 1)} (hj : τ.kind = .copyBin j) :
 variable (HP) in
 omit hyp hready in
 /-- The constant of a product. -/
-private noncomputable def productConst : ℝ := 16384 * (tableCap HP * (HP.K + colCap HP)) + 1
+private noncomputable def productConst : ℝ := 16384 * (tableCap HP * (HP.K + HP.incomingCap)) + 1
 
 open Classical in
 /-- A product. -/
@@ -106,7 +106,7 @@ private theorem linePaid_product (hb : τ.kind ≠ .bin) {κ : RowKind (Fin (HP.
   have hP : (0 : ℝ) < P := by exact_mod_cast (Fact.out : P.Prime).pos
   have hcap := one_le_tableCap (HP := HP)
   have hK0 : (0 : ℝ) ≤ HP.K := Nat.cast_nonneg _
-  have hKc0 : (0 : ℝ) ≤ colCap HP := Nat.cast_nonneg _
+  have hKc0 : (0 : ℝ) ≤ HP.incomingCap := Nat.cast_nonneg _
   have hc1 : 1 ≤ productConst HP := by unfold productConst; nlinarith
   have hc4 : productConst HP ≤ productConst HP ^ 4 := le_self_pow₀ hc1 (by decide)
   have hprod : lineOf B p.roof E τ (.product k) = ⟨k, 1,
@@ -137,7 +137,7 @@ private theorem linePaid_product (hb : τ.kind ≠ .bin) {κ : RowKind (Fin (HP.
   have ht₂ := (hyp.trusted m (hm.lt hyp.pos)).row (τ.right k) (ready_right hready hk hm)
   obtain ⟨d, hd⟩ := left_detectors hκ
   have hset : (τ.left κ).detectors.isSome = true := by rw [hd]; rfl
-  refine rootDistPow_productTable_le_pow (K := HP.K) (Kc := colCap HP) (C := tableCap HP)
+  refine rootDistPow_productTable_le_pow (K := HP.K) (Kc := HP.incomingCap) (C := tableCap HP)
     (C' := tableCap HP) hP (by positivity) (by positivity) ?_ ?_
     (fun σ x z => (hT (τ.left κ)).mem σ x z)
     (fun σ x z => ((hyp.shaped m).row (τ.left κ)).mem σ x z)
@@ -375,7 +375,7 @@ theorem exists_linePaid (pad : ℕ) (hd : 2 * entryCap HP ≤ 16 ^ pad) : ∃ c 
   have hK0 : (0 : ℝ) ≤ HP.K := Nat.cast_nonneg _
   have hdom : (1 : ℝ) ≤ domConst HP := le_max_left _ _
   have hk0 : (0 : ℝ) ≤ HP.k := Nat.cast_nonneg _
-  have hKc0 : (0 : ℝ) ≤ colCap HP := Nat.cast_nonneg _
+  have hKc0 : (0 : ℝ) ≤ HP.incomingCap := Nat.cast_nonneg _
   have h1 : 0 ≤ productConst HP * (2 * 4 ^ pad) := by
     have : 0 ≤ productConst HP := by
       unfold productConst

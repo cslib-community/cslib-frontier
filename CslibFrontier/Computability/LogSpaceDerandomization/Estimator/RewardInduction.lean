@@ -208,7 +208,7 @@ private theorem vertexNormPow_tableVec_le {F : RowFrame P 3} {D : ZMod P} {l : �
       midScale P l * ∑ z ∈ ({z | F.Y D l σ z} : Finset (ZMod P)), T σ x z * W z -
         midScale P l * ∑ z ∈ ({z | F.Y D l σ z} : Finset (ZMod P)), T' σ x z * W' σ z) ≤
       (2 * HP.K * (subConst HP * e) +
-        tableCap HP * HP.K * colCap HP * ((2 : ℝ) ^ ((F.u : ℝ) - l) * e')) ^ 4 := by
+        tableCap HP * HP.K * HP.incomingCap * ((2 : ℝ) ^ ((F.u : ℝ) - l) * e')) ^ 4 := by
   subst hτ hD hl
   have hP : (0 : ℝ) < P := by exact_mod_cast (Fact.out : P.Prime).pos
   have hu := rate_pos τ.frame.u
@@ -217,7 +217,7 @@ private theorem vertexNormPow_tableVec_le {F : RowFrame P 3} {D : ZMod P} {l : �
   have hcap : (0 : ℝ) ≤ tableCap HP := zero_le_one.trans one_le_tableCap
   have hs0 := subConst_nonneg (HP := HP)
   have hK1 : (1 : ℝ) ≤ HP.K := by exact_mod_cast FourthRootHierarchyParams.NormalizedRow.rank_pos HP
-  have hKc1 : (1 : ℝ) ≤ colCap HP := by exact_mod_cast colCap_pos (HP := HP)
+  have hKc1 : (1 : ℝ) ≤ HP.incomingCap := by exact_mod_cast HP.incomingCap_pos
   obtain ⟨hmid0, hmid1⟩ := midScale_mem (P := P) τ.frame.a
   set X := τ.frame.X (copyBase P HP)
   set Y := τ.frame.Y (copyBase P HP) τ.frame.a
@@ -278,21 +278,22 @@ private theorem vertexNormPow_tableVec_le {F : RowFrame P 3} {D : ZMod P} {l : �
       _ = _ := by push_cast; ring
   -- the difference of the vectors
   have hg : vertexNormPow 4 P (rate τ.frame.u) X g ≤
-      (tableCap HP * HP.K * colCap HP * ((2 : ℝ) ^ ((τ.frame.u : ℝ) - τ.frame.a) * e')) ^ 4 := by
+      (tableCap HP * HP.K * HP.incomingCap *
+        ((2 : ℝ) ^ ((τ.frame.u : ℝ) - τ.frame.a) * e')) ^ 4 := by
     have hprod := rowNormPow_product_le (X := X) (Z := Y) (Y := fun _ y => y = (0 : ZMod P))
       (B := fun σ z _ => |W z - W' σ z|) hP hu hl0
       (fun σ x z => (abs_of_nonneg (hT'.mem σ x z).1).trans_le (hT'.mem σ x z).2)
       (fun σ x _ => hT'.row σ x) (fun σ z _ => hT'.col σ z hn)
     have hscale : vertexNormPow 4 P (rate τ.frame.u) X g ≤
-        (HP.K : ℝ) ^ 3 * tableCap HP ^ 4 * (colCap HP * (rate τ.frame.a / rate τ.frame.u *
+        (HP.K : ℝ) ^ 3 * tableCap HP ^ 4 * (HP.incomingCap * (rate τ.frame.a / rate τ.frame.u *
           vertexNormPow 4 P (rate τ.frame.a) Y fun σ z => W z - W' σ z)) := by
       simpa only [rowNormPow, vertexNormPow, g, filter_eq', mem_univ, ite_true, sum_singleton,
         abs_abs, mul_assoc] using hprod
     refine hscale.trans ?_
     rw [rate_div_eq_pow]
     have h3 : (HP.K : ℝ) ^ 3 ≤ (HP.K : ℝ) ^ 4 := pow_le_pow_right₀ hK1 (by norm_num)
-    have h4 : (colCap HP : ℝ) ≤ (colCap HP : ℝ) ^ 4 := le_self_pow₀ hKc1 (by decide)
-    calc _ ≤ (HP.K : ℝ) ^ 4 * tableCap HP ^ 4 * ((colCap HP : ℝ) ^ 4 *
+    have h4 : (HP.incomingCap : ℝ) ≤ (HP.incomingCap : ℝ) ^ 4 := le_self_pow₀ hKc1 (by decide)
+    calc _ ≤ (HP.K : ℝ) ^ 4 * tableCap HP ^ 4 * ((HP.incomingCap : ℝ) ^ 4 *
           (((2 : ℝ) ^ ((τ.frame.u : ℝ) - τ.frame.a)) ^ 4 * e' ^ 4)) := by
           have hv0 := vertexNormPow_nonneg (s := 4) (X := Y)
             (mul_nonneg hP.le hl0.le) (fun σ z => W z - W' σ z)
@@ -324,7 +325,7 @@ private noncomputable def rewardErr (Lκ : ℝ) (v : VecTask P) (q : Bool × Fin
   if q.1 then HP.K * tableCap HP * weightErr p Cb Lκ v q.2 m +
     (2 * HP.K * (subConst HP * (Cb * allowance p.A m (v.corr q.2 : RowTask P HP).rank
         (v.stage - 1) v.u)) +
-      tableCap HP * HP.K * colCap HP * ((2 : ℝ) ^ ((v.u : ℝ) - (v.stage - 1 : ℕ)) *
+      tableCap HP * HP.K * HP.incomingCap * ((2 : ℝ) ^ ((v.u : ℝ) - (v.stage - 1 : ℕ)) *
         (Cb * allowance p.A m (v.next.rank HP.k) (v.stage - 1) (v.stage - 1))))
   else weightErr p Cb Lκ v q.2 m +
     Cb * allowance p.A m ((v.same q.2).rank HP.k) (v.stage - 1) v.u
@@ -456,7 +457,7 @@ private theorem rewardLine_error {Lκ : NNReal}
     have he₁ : 0 ≤ e₁ := mul_nonneg hCb (hal _ _ _).le
     have he₂ : 0 ≤ e₂ := mul_nonneg hCb (hal _ _ _).le
     set eS := 2 * HP.K * (subConst HP * e₁) +
-      tableCap HP * HP.K * colCap HP * ((2 : ℝ) ^ ((v.u : ℝ) - (v.stage - 1 : ℕ)) * e₂)
+      tableCap HP * HP.K * HP.incomingCap * ((2 : ℝ) ^ ((v.u : ℝ) - (v.stage - 1 : ℕ)) * e₂)
     have heS : 0 ≤ eS := by positivity
     have herr : rewardErr p Cb Lκ v (true, i) m =
         HP.K * tableCap HP * weightErr p Cb Lκ v i m + eS := by
@@ -512,7 +513,7 @@ variable (HP) in
 /-- The constant of the errors of the lines of a reward. -/
 @[expose] noncomputable def rewardConst (Lκ : ℝ) : ℝ :=
   (HP.K * tableCap HP + 1) * (4 * (Lκ * HP.k)) + 2 * HP.K * subConst HP +
-    tableCap HP * HP.K * colCap HP + 1
+    tableCap HP * HP.K * HP.incomingCap + 1
 
 theorem rewardConst_nonneg {Lκ : ℝ} (hLκ : 0 ≤ Lκ) : 0 ≤ rewardConst HP Lκ := by
   have hcap : (0 : ℝ) ≤ tableCap HP := zero_le_one.trans one_le_tableCap
@@ -557,17 +558,17 @@ private theorem pays_rewardLine {Lκ : ℝ} (hLκ : 0 ≤ Lκ) (hCb : 0 ≤ Cb) 
       have h' := h m hm
       simpa only [rewardErr, Bool.false_eq_true, ↓reduceIte] using h'
     · have h₁ : 0 ≤ HP.K * tableCap HP * (4 * (Lκ * HP.k)) + 2 * HP.K * subConst HP +
-          tableCap HP * HP.K * colCap HP := by positivity
+          tableCap HP * HP.K * HP.incomingCap := by positivity
       unfold rewardConst
       nlinarith [mul_nonneg h₁ hunit]
   | true =>
     have hp₂ := pays_child_zero (A := p.A) (a := v.stage) (M := M) hCb hr₃ (hsub.trans hlu) hsub
     have h := (hpw.mul (mul_nonneg (Nat.cast_nonneg HP.K) hcap)).add
       ((((hone hr₁).mul hs0).mul (by positivity : (0 : ℝ) ≤ 2 * HP.K)).add
-        (hp₂.mul (by positivity : (0 : ℝ) ≤ tableCap HP * HP.K * colCap HP)))
+        (hp₂.mul (by positivity : (0 : ℝ) ≤ tableCap HP * HP.K * HP.incomingCap)))
     refine Pays.mono (E := rewardErr p Cb Lκ v (true, i)) (δ := HP.K * tableCap HP *
       (4 * (Lκ * (HP.k * unit))) + (2 * HP.K * (subConst HP *
-        unit) + tableCap HP * HP.K * colCap HP * unit)) ?_ ?_
+        unit) + tableCap HP * HP.K * HP.incomingCap * unit)) ?_ ?_
     · intro m hm
       have h' := h m hm
       simpa only [rewardErr, ↓reduceIte] using h'

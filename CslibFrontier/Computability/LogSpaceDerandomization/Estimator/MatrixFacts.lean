@@ -205,7 +205,7 @@ open Classical in
 /-- **The means of the narrow tasks.** -/
 theorem narrowLaw {τ : RowTask P HP} (h : B.Fits Hz τ.stage) (hv : τ.kind.Valid HP.k) {n : ℕ}
     (hn : τ.detectors = some n) (ha : τ.frame.a = τ.stage) :
-    NarrowLaw τ.frame HP.K (colCap HP) (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff
+    NarrowLaw τ.frame HP.K HP.incomingCap (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff
       HP.toHierarchyParams.atomCutoff (polynomialPrepCutoff4 HP.θ) HP.ρ
       (fun y => HP.γ (B.detMax P τ.stage n y)) (τ.matrix B) HP.k := by
   obtain ⟨h0, h1, h2⟩ := HierarchyBase.stage_bounds h.size_le

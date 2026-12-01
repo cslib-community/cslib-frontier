@@ -163,7 +163,7 @@ private theorem account_product {k : ℕ} (hk : k ≤ n) {κ : RowKind (Fin (HP.
   obtain ⟨m, hm⟩ := left_detectors hκ
   have hlaw := narrowLaw (τ := τ.left κ) (B := B) (Hz := Hz) hg.fits (left_valid hg hκ) hm rfl
   obtain ⟨h0, h1, h2⟩ := matrix_bounds (τ := τ.right k) hg.fits trivial
-  have htruth : (τ.left κ).truth B = narrowTruth τ.leftFrame (copyBase P HP) HP.K (colCap HP)
+  have htruth : (τ.left κ).truth B = narrowTruth τ.leftFrame (copyBase P HP) HP.K HP.incomingCap
       (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.toHierarchyParams.atomCutoff
       (polynomialPrepCutoff4 HP.θ) HP.ρ (fun y => HP.γ (B.detMax P τ.stage m y))
       ((τ.left κ).matrix B) := by
@@ -199,7 +199,8 @@ theorem account_neg (x y : ZMod P) :
   have hlaw := narrowLaw (τ := τ.negative) (B := B) (Hz := Hz) hg.fits k_sub_valid hm rfl
   have hmean := mean_narrowTruth τ.negative.frame hg.base_ne (Hz := Hz)
     (hg.stage_le.trans hg.roof_le) hg.stage_le_u hlaw x y
-  have htruth : τ.negative.truth B = narrowTruth τ.negative.frame (copyBase P HP) HP.K (colCap HP)
+  have htruth : τ.negative.truth B =
+      narrowTruth τ.negative.frame (copyBase P HP) HP.K HP.incomingCap
       (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.toHierarchyParams.atomCutoff
       (polynomialPrepCutoff4 HP.θ) HP.ρ (fun y => HP.γ (B.detMax P τ.stage HP.k y))
       (τ.negative.matrix B) := rfl

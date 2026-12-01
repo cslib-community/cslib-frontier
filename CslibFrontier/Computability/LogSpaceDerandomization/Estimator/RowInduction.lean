@@ -56,13 +56,13 @@ private theorem prepTrue_mem {P : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyP
         (HP.ρ_le_one _)⟩,
       fun h => ?_⟩
     rw [prepTruth, atomPrep, polynomialPrepCutoff4_eq_zero HP.θ_pos h, zero_mul]
-  have hnarrow : narrowPrep τ.frame (copyBase P HP) HP.K (colCap HP) (polynomialAuxCutoff4 HP.θ)
+  have hnarrow : narrowPrep τ.frame (copyBase P HP) HP.K HP.incomingCap (polynomialAuxCutoff4 HP.θ)
       HP.incomingCutoff (polynomialPrepCutoff4 HP.θ) HP.ρ (τ.matrix B) σ x y ∈ Set.Icc 0 1 ∧
       (τ.matrix B x y / rate τ.frame.a ≤ HP.θ / 2 → narrowPrep τ.frame (copyBase P HP) HP.K
-        (colCap HP) (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff (polynomialPrepCutoff4 HP.θ)
+        HP.incomingCap (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff (polynomialPrepCutoff4 HP.θ)
           HP.ρ (τ.matrix B) σ x y = 0) := by
     classical
-    let gate := columnGate (τ.frame.X (copyBase P HP)) HP.incomingCutoff (colCap HP)
+    let gate := columnGate (τ.frame.X (copyBase P HP)) HP.incomingCutoff HP.incomingCap
       (auxTruth τ.frame (copyBase P HP) HP.K (polynomialAuxCutoff4 HP.θ) (τ.matrix B)) σ y
     let prep := prepTruth τ.frame (copyBase P HP) HP.K (polynomialPrepCutoff4 HP.θ) HP.ρ
       (τ.matrix B) σ x y
@@ -415,11 +415,11 @@ theorem exists_row_step : ∃ (pad : ℕ) (ζ η C : ℝ), 0 < ζ ∧ 2 * entryC
   obtain ⟨⟨Lγ, hγ⟩, -⟩ := HP.cutoff_roots HP.γ (by simp)
   obtain ⟨Li, hi⟩ := HP.incomingCutoff_root
   have hcap : (0 : ℝ) ≤ tableCap HP := zero_le_one.trans one_le_tableCap
-  have hKc : (0 : ℝ) ≤ colCap HP := Nat.cast_nonneg _
-  set D : ℝ := 8 * (C + 16 * tableCap HP * colCap HP * (256 * Li ^ 4 * C +
+  have hKc : (0 : ℝ) ≤ HP.incomingCap := Nat.cast_nonneg _
+  set D : ℝ := 8 * (C + 16 * tableCap HP * HP.incomingCap * (256 * Li ^ 4 * C +
     (Lγ * (2 * HP.k)) ^ 4))
   have hD : C ≤ D := by
-    have : 0 ≤ 16 * tableCap HP * colCap HP * (256 * Li ^ 4 * C + (Lγ * (2 * HP.k)) ^ 4) := by
+    have : 0 ≤ 16 * tableCap HP * HP.incomingCap * (256 * Li ^ 4 * C + (Lγ * (2 * HP.k)) ^ 4) := by
       positivity
     dsimp only [D]
     linarith
@@ -460,7 +460,7 @@ theorem exists_row_step : ∃ (pad : ℕ) (ζ η C : ℝ), 0 < ζ ∧ 2 * entryC
     refine le_trans ?_ hpre
     refine (rowNormPow_le_mul (c := 1) hNu fun σ x y _ _ => ?_).trans_eq (one_mul _)
     rw [one_mul]
-    unfold preTruth preTable
+    rw [preTruth_eq, preTable_eq]
     split_ifs
     · rw [sub_self, abs_zero, zero_pow four_ne_zero]
       exact pow_nonneg (abs_nonneg _) 4
@@ -480,13 +480,12 @@ theorem exists_row_step : ∃ (pad : ℕ) (ζ η C : ℝ), 0 < ζ ∧ 2 * entryC
   -- a narrow task
   obtain ⟨e, T, R₀, L, hH, -⟩ := exists_taskFn_rowFunction p hpζ0 τ
   have hpre0 (σ x y) : 0 ≤ preTruth p B τ σ x y := by
-    unfold preTruth
+    rw [preTruth_eq]
     split_ifs
     · exact le_rfl
     · exact hH.nonneg _ _ _
   have hpre' (σ x y) : preTable p B E M τ σ x y ∈ Set.Icc 0 (tableCap HP) :=
-    maskedRow_mem p hpζ0 τ (rowState τ.frame (copyBase P HP) p.walk HP.K p.η p.ζ
-      (lineSet p.roof p.pad τ) (lineOf B p.roof E τ) (prepEst E τ) M σ x) σ y
+    preTable_mem p hpζ0 B E M τ σ x y
   have hauxmem (x q : ℝ) : polynomialAuxCutoff4 HP.θ x q ∈ Set.Icc 0 1 :=
     ⟨polynomialAuxCutoff4_nonneg _ _ _, polynomialAuxCutoff4_le_one _ _ _⟩
   have haux' : rootDistPow 4 P (rate τ.frame.u) (τ.frame.X (copyBase P HP))
@@ -504,7 +503,7 @@ theorem exists_row_step : ∃ (pad : ℕ) (ζ η C : ℝ), 0 < ζ ∧ 2 * entryC
   have hu := rate_pos τ.frame.u
   have hnar := rootDistPow_narrow_le (N := P) (u := rate τ.frame.u) (f := rate τ.frame.a)
     (X := τ.frame.X (copyBase P HP)) (Y := τ.frame.Y (copyBase P HP) τ.frame.a) hP hu hf
-    (k := colCap HP) colCap_pos Li.coe_nonneg (τ := HP.incomingCutoff) incoming_mem
+    (k := HP.incomingCap) HP.incomingCap_pos Li.coe_nonneg (τ := HP.incomingCutoff) incoming_mem
     (fun a b => by simpa only [Real.dist_eq] using hi.dist_le_mul a b)
     (A := preTruth p B τ) (A' := preTable p B E M τ) (C := tableCap HP)
     (I := auxTruth τ.frame (copyBase P HP) HP.K (polynomialAuxCutoff4 HP.θ) (τ.matrix B))
@@ -538,7 +537,7 @@ theorem exists_row_step : ∃ (pad : ℕ) (ζ η C : ℝ), 0 < ζ ∧ 2 * entryC
     have hpay0 : 0 ≤ payUnit p.A Cb M τ.rank τ.frame.a τ.frame.u := payUnit_nonneg hCb0
     rw [mul_pow] at hmult
     calc _ ≤ 8 * (C * payUnit p.A Cb M τ.rank τ.frame.a τ.frame.u ^ 4 +
-          16 * tableCap HP * colCap HP *
+          16 * tableCap HP * HP.incomingCap *
           (256 * Li ^ 4 * (C * payUnit p.A Cb M τ.rank τ.frame.a τ.frame.u ^ 4) +
             (Lγ * (2 * HP.k)) ^ 4 * payUnit p.A Cb M τ.rank τ.frame.a τ.frame.u ^ 4)) :=
           mul_le_mul_of_nonneg_left (add_le_add hmask (mul_le_mul_of_nonneg_left (add_le_add
