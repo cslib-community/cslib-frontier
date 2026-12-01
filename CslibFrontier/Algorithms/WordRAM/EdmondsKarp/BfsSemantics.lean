@@ -32,12 +32,6 @@ open StateTransitionSpec (clientResult_bind clientState_bind clientResult_pure c
 
 attribute [local client_simps] runClient_read runClient_write
 
-/-- `omega` after unfolding the layout abbreviations and reducing projections. -/
-local macro "ek_omega" : tactic => `(tactic| (
-  dsimp -failIfUnchanged only [CtxFits, ekScratch, ekBound, capAddr, flowAddr, distAddr,
-    predAddr] at *
-  omega))
-
 namespace Internal
 
 /-! ### Semantics: residual capacities and the breadth-first search -/

@@ -49,12 +49,6 @@ open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.Algorithms.WordRAM.EdmondsKarp.Internal
 open StateTransitionSpec (clientResult_bind clientState_bind clientResult_pure clientState_pure)
 
-/-- `omega` after unfolding the layout abbreviations and reducing projections. -/
-local macro "ek_omega" : tactic => `(tactic| (
-  dsimp -failIfUnchanged only [CtxFits, ekScratch, ekBound, capAddr, flowAddr, distAddr,
-    predAddr] at *
-  omega))
-
 /-! ### Semantics: the augmenting path, its bottleneck, and the augmentation -/
 
 private def buildPath {M : ℕ} (parOf : Fin M → Fin M) : ℕ → Fin M → List (Fin M)

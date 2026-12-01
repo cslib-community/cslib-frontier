@@ -34,23 +34,6 @@ open Cslib.WordRAM
 open Cslib.Algorithms.Lean.DFS
 open Reg
 
-local macro "reg_ne" : tactic =>
-  `(tactic| exact Fin.ne_of_val_ne (by
-    simp only [ne_eq, Fin.ext_iff, cZero, cOne, cThree, nVerts, offB, edgeB, visB, finB, stkB,
-      curB, revOffB, revEdgeB, ordB, compB, iReg, pReg, finCnt, compIdxReg, oldFinReg, uReg, vReg,
-      jReg, jEndReg, addr, outReg] at *
-    omega))
-
-local macro "regs_lt" : tactic =>
-  `(tactic| (
-    repeat (first
-      | rw [Data.write_regs_apply]
-      | rw [Data.set_regs_of_ne (by reg_ne)])
-    try rfl))
-
-local macro "mem_upd" : tactic =>
-  `(tactic| simp only [Data.set_mem, Data.set_mem_apply, Data.write_mem])
-
 /-! ### Pass 3: Kosaraju SCC peeling and component indexing (`O(N + M)`) -/
 
 /-- Write the current component index for one newly finished vertex. -/
