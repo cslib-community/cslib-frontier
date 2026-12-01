@@ -140,11 +140,11 @@ theorem isOraclePPT_xorHashWordMultiQueryReduction {ℓ blockWidth width Q : ℕ
     (hb : ComputableInPolyTime blockWidth encUnary encUnary)
     (hw : ComputableInPolyTime width encUnary encUnary)
     (hQ : ComputableInPolyTime Q encUnary encUnary)
-    (hA : IsPPTOn (encPair encUnary encUnary) (encList (encList encBits)) A) :
+    (hA : IsPPTOn (encProd encUnary encUnary) (encList (encList encBits)) A) :
     IsOraclePPT encBool (xorHashWordMultiQueryReduction ℓ blockWidth width Q A) := by
   let encM := encList encBits
-  let encInput := encPair encUnary encBits
-  let encStage := encPair encInput (encList encM)
+  let encInput := encProd encUnary encBits
+  let encStage := encProd encInput (encList encM)
   let encDigests := encList encBits
   have hn := ComputableInPolyTime.fst encUnary encBits
   have hrun := hA.preprocess (hn.prod hn)
@@ -189,11 +189,11 @@ theorem isOraclePPT_xorHashWordCollisionReduction {ℓ blockWidth width : ℕ �
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
     (hb : ComputableInPolyTime blockWidth encUnary encUnary)
     (hw : ComputableInPolyTime width encUnary encUnary)
-    (hA : IsPPTOn (encPair encUnary encUnary) (encCollisionGuess (encList encBits)) A) :
+    (hA : IsPPTOn (encProd encUnary encUnary) (encCollisionGuess (encList encBits)) A) :
     IsOraclePPT encBool (xorHashWordCollisionReduction ℓ blockWidth width A) := by
   let encGuess := encCollisionGuess (encList encBits)
-  let encInput := encPair encUnary encBits
-  let encStage := encPair encInput encGuess
+  let encInput := encProd encUnary encBits
+  let encStage := encProd encInput encGuess
   have hn := ComputableInPolyTime.fst encUnary encBits
   have hrun := hA.preprocess (hn.prod hn)
   have hn' := hn.comp (ComputableInPolyTime.fst encInput encGuess)
@@ -212,8 +212,8 @@ theorem isOraclePPT_xorHashWordCollisionReduction {ℓ blockWidth width : ℕ �
   have hcompare : ComputableInPolyTime
       (fun p : (((ℕ × List Bool) × CollisionGuess (List (List Bool))) × List Bool) × List Bool =>
         decide (p.1.1.2.first ≠ p.1.1.2.second ∧ p.1.2 = p.2))
-      (encPair (encPair encStage encBits) encBits) encBool := by
-    have hout := ComputableInPolyTime.fst (encPair encStage encBits) encBits
+      (encProd (encProd encStage encBits) encBits) encBool := by
+    have hout := ComputableInPolyTime.fst (encProd encStage encBits) encBits
     exact ComputableInPolyTime.decide_and
       ((ComputableInPolyTime.decide_ne hfirst hsecond).comp (hfst.comp hout))
       (ComputableInPolyTime.decide_eq' (hsnd.comp hout)

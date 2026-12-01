@@ -169,7 +169,7 @@ def sigBackREquiv :
 `pk` (framed), followed by the message `msg` (framed), followed by the signature `sig` (unframed
 tail). -/
 abbrev encSigVerifyTriple : (List Bool × List Bool × List Bool) ↪ List Bool :=
-  encPair encBits (encPair encBits encBits)
+  encProd encBits (encProd encBits encBits)
 
 /-- The word port of the party interface of `fsig` and `sigProtocol` for one party: inputs
 `SigInput` and outputs `SigOutput`, each encoded as its sum presentation. -/
@@ -236,7 +236,7 @@ enc_structure encSigSlots : SigSlots where
   keyGenPending : encBool,
   pendingSign : (encOption encBits),
   sigOut : (encOption encBits),
-  pendingVerify : (encOption (encPair encBits (encPair encBits encBits))),
+  pendingVerify : (encOption (encProd encBits (encProd encBits encBits))),
   verifyOut : (encOption encBool)
 
 /-- Total decoder for `encSigSlots`, decoding each framed slot component in declaration order. -/
@@ -334,16 +334,16 @@ private theorem computable_sigOutput_verified {α : Type} {encIn : α ↪ List B
 
 private theorem computable_sigInput_cases {α β : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
     (f : α → SigInput → β)
-    (h1 : ComputableInPolyTime (fun p : α × Unit => f p.1 .keyGen) (encPair ea encUnit) eb)
-    (h2 : ComputableInPolyTime (fun p : α × Unit => f p.1 .pollKey) (encPair ea encUnit) eb)
+    (h1 : ComputableInPolyTime (fun p : α × Unit => f p.1 .keyGen) (encProd ea encUnit) eb)
+    (h2 : ComputableInPolyTime (fun p : α × Unit => f p.1 .pollKey) (encProd ea encUnit) eb)
     (h3 : ComputableInPolyTime (fun p : α × List Bool => f p.1 (.sign p.2))
-      (encPair ea encBits) eb)
-    (h4 : ComputableInPolyTime (fun p : α × Unit => f p.1 .pollSign) (encPair ea encUnit) eb)
+      (encProd ea encBits) eb)
+    (h4 : ComputableInPolyTime (fun p : α × Unit => f p.1 .pollSign) (encProd ea encUnit) eb)
     (h5 : ComputableInPolyTime
       (fun p : α × (List Bool × List Bool × List Bool) => f p.1 (.verify p.2.1 p.2.2.1 p.2.2.2))
-      (encPair ea encSigVerifyTriple) eb)
-    (h6 : ComputableInPolyTime (fun p : α × Unit => f p.1 .pollVerify) (encPair ea encUnit) eb) :
-    ComputableInPolyTime (fun p : α × SigInput => f p.1 p.2) (encPair ea sigIOPort.query) eb := by
+      (encProd ea encSigVerifyTriple) eb)
+    (h6 : ComputableInPolyTime (fun p : α × Unit => f p.1 .pollVerify) (encProd ea encUnit) eb) :
+    ComputableInPolyTime (fun p : α × SigInput => f p.1 p.2) (encProd ea sigIOPort.query) eb := by
   have hsum := ComputableInPolyTime.sumElimSnd
     (left := fun (c : α) (_ : Unit) => f c .keyGen)
     (right := fun (c : α) => Sum.elim (fun _ => f c .pollKey)
@@ -378,8 +378,8 @@ private theorem computable_sigInput_cases {α β : Type} {ea : α ↪ List Bool}
             h5 h6))))
   exact (hsum.comp (ComputableInPolyTime.of_eq fun _ => rfl :
     ComputableInPolyTime (fun p : α × SigInput => (p.1, sigInputEquiv p.2))
-      (encPair ea sigIOPort.query)
-      (encPair ea (encSum encUnit (encSum encUnit (encSum encBits (encSum encUnit
+      (encProd ea sigIOPort.query)
+      (encProd ea (encSum encUnit (encSum encUnit (encSum encBits (encSum encUnit
         (encSum encSigVerifyTriple encUnit)))))))).of_enc_eq
     fun ⟨_, x⟩ => by cases x <;> rfl
 
@@ -387,8 +387,8 @@ private theorem computable_sigInput_cases {α β : Type} {ea : α ↪ List Bool}
 theorem computable_sigSlots_onSigner :
     ComputableInPolyTime
       (fun x : (SigSlots × Option (List Bool)) × SigInput => x.1.1.onSigner x.1.2 x.2)
-      (encPair (encPair encSigSlots (encOption encBits)) sigIOPort.query)
-      (encPair (encOption sigIOPort.reply) encSigSlots) :=
+      (encProd (encProd encSigSlots (encOption encBits)) sigIOPort.query)
+      (encProd (encOption sigIOPort.reply) encSigSlots) :=
   computable_sigInput_cases (fun (c : SigSlots × Option (List Bool)) x => c.1.onSigner c.2 x)
     (by simp only [SigSlots.onSigner, ← Option.not_isSome]; polytime)
     (by simp only [SigSlots.onSigner]; polytime)
@@ -400,7 +400,7 @@ theorem computable_sigSlots_onSigner :
 /-- The verifier's slot transition `SigSlots.onVerifier` is polynomial time on `encSigSlots`. -/
 theorem computable_sigSlots_onVerifier :
     ComputableInPolyTime (fun x : SigSlots × SigInput => x.1.onVerifier x.2)
-      (encPair encSigSlots sigIOPort.query) (encPair (encOption sigIOPort.reply) encSigSlots) :=
+      (encProd encSigSlots sigIOPort.query) (encProd (encOption sigIOPort.reply) encSigSlots) :=
   computable_sigInput_cases SigSlots.onVerifier
     (by simp only [SigSlots.onVerifier]; polytime)
     (by simp only [SigSlots.onVerifier]; polytime)
