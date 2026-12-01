@@ -16,8 +16,17 @@ import Mathlib.Computability.Primrec.List
 # Kleene's tree
 
 There is a computable infinite binary tree with no computable infinite path. Equivalently, there is
-a nonempty `Π⁰₁` class in Cantor space with no computable member. This is the classical Kleene
-tree; the source locator is not verified here.
+a nonempty `Π⁰₁` class in Cantor space with no computable member. This is the failure of the
+recursive version of König's lemma, [Odifreddi1989] Proposition V.5.25 (p. 506), which Odifreddi
+attributes to Kleene [Kleene1952]; `Π⁰₁` classes are defined there as the sets of infinite
+branches of infinite recursive binary trees (Definition V.5.24).
+
+*Source mapping.* Odifreddi builds, for disjoint r.e. sets `A` and `B`, the tree `T_{A,B}` of
+strings `x` that are correct up to stage `ln(x)`: for every `i` below the length, `i ∈ A_s` forces
+`(x)_i = 1` and `i ∈ B_s` forces `(x)_i = 0`. `Nat.Partrec.Code.kleeneTree` is `T_{A,B}` for
+`A = {e | φ_e(e) = 0}` and `B = {e | φ_e(e) = 1}`, with stage-`s` approximations given by
+convergence within `s` steps. Odifreddi concludes from the recursive inseparability of `A` and `B`;
+the proof here diagonalizes directly, which is the same argument unfolded.
 
 Write `φ_e` for the partial function computed by the code `Denumerable.ofNat Code e`. The tree
 `Nat.Partrec.Code.kleeneTree` consists of the finite Boolean strings `σ` that disagree, at every

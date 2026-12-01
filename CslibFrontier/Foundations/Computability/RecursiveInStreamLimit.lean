@@ -19,7 +19,13 @@ sequence of eventual values. It is defined exactly when every row is eventually 
 the type-2 analogue of the jump: the limit of a sequence of approximations is not a continuous
 operation, and by the continuity theorem of `RecursiveInStream` no oracle computes it.
 
-The argument is original, a direct use of the continuity theorem.
+*Source mapping.* The operator is the limit map of Baire space of [BrattkaGherardiPauly2018],
+Section 6 (p. 16), which reads its input as a tupled sequence of points of Baire space; here the
+point at stage `s` is `n ↦ z (Nat.pair n s)`, and the domain is restricted to sequences that are
+eventually constant in each coordinate, which is convergence in Baire space. Its Theorem 6.7
+(p. 18) shows that this map is strongly Weihrauch equivalent to the jump. The discontinuity of the
+limit map is standard; no locator is claimed for it, and the proof here is a direct application of
+the continuity theorem.
 
 ## Main definitions
 
