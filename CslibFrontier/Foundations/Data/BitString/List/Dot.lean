@@ -51,18 +51,11 @@ theorem listDot_nil_right (left : List Bool) : listDot left [] = false := by
 @[simp]
 theorem listDot_cons (a b : Bool) (left right : List Bool) :
     listDot (a :: left) (b :: right) = a * b + listDot left right := by
-  have hfold : ∀ (l : List Bool) (init : Bool),
-      l.foldl Bool.xor init = init + l.foldl Bool.xor false := by
-    intro l
-    induction l with
-    | nil => intro init; simp [Bool.zero_eq_false]
-    | cons z zs ih =>
-      intro init
-      simp only [List.foldl_cons, Bool.false_xor]
-      rw [ih, ih z, ← Bool.add_eq_xor, add_assoc]
-  simp only [listDot, List.zipWith_cons_cons, List.foldl_cons, Bool.false_xor]
-  rw [hfold]
-  rfl
+  let : Std.Associative Bool.xor := ⟨Bool.xor_assoc⟩
+  simpa only [listDot, List.zipWith_cons_cons, List.foldl_cons, Bool.false_xor, Bool.xor_false,
+    Bool.add_eq_xor, Bool.mul_eq_and] using
+    List.foldl_assoc (op := Bool.xor) (l := left.zipWith Bool.and right)
+      (a₁ := a && b) (a₂ := false)
 
 /-- The inner product of two lists mapped from the same source list is the Boolean-ring sum of
 pointwise products. -/

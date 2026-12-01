@@ -305,7 +305,7 @@ theorem dot_toZ4_eq_lin_quad (p x : List Bool) (hlen : p.length = x.length) :
         cases a <;> cases b <;> decide
       have hand : (b && (a && Cslib.BitString.listDot qs xs)) =
           ((a && b) && Cslib.BitString.listDot qs xs) := by
-        cases a <;> cases b <;> cases Cslib.BitString.listDot qs xs <;> decide
+        rw [Bool.and_left_comm, Bool.and_assoc]
       rw [hbit, hand]
       have hrearr : ∀ (u : Bool) (l : Bool × Bool) (q1 q2 : Bool),
           z4Add (z4Add (u, false) (z4Add l (false, q2))) (false, q1) =
@@ -373,10 +373,10 @@ theorem two_mul_dot_mul_dot (p q x : List Bool)
           cases a <;> cases b <;> cases c <;> decide
         have ha1 : (b && (a && Cslib.BitString.listDot qs xs)) =
             ((a && b) && Cslib.BitString.listDot qs xs) := by
-          cases a <;> cases b <;> cases Cslib.BitString.listDot qs xs <;> decide
+          rw [Bool.and_left_comm, Bool.and_assoc]
         have ha2 : (b && (c && Cslib.BitString.listDot ps xs)) =
             ((c && b) && Cslib.BitString.listDot ps xs) := by
-          cases c <;> cases b <;> cases Cslib.BitString.listDot ps xs <;> decide
+          rw [Bool.and_left_comm, Bool.and_assoc]
         rw [hdiag, ha1, ha2]
         have hrearr : ∀ (d : Bool) (l : Bool × Bool) (x1 x2 y1 y2 : Bool),
             z4Add (z4Add (false, d) (z4Add l (false, xor x2 y2))) (false, xor x1 y1) =
