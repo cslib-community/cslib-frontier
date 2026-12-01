@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Computability.PartrecCode
 public import Mathlib.Computability.RE
+import CslibFrontier.Foundations.Computability.ComputablePred
 import Mathlib.Computability.Primrec.List
 
 /-!
@@ -60,14 +61,14 @@ stage-bounded evaluator `evaln`, whose graph is primitive recursive
 (`Nat.Partrec.Code.primrec_evaln`), so that no oracle is needed to decide it.
 -/
 
-@[expose] public section
+public section
 
 namespace Nat.Partrec.Code
 
 /-- The Kleene tree: the finite Boolean strings `σ` such that, for every `e < |σ|` for which
 `φ_e(e)` converges within `|σ|` steps to the value `v`, the entry `σ[e]` disagrees with `v`; that
 is, `σ[e] = true` if `v = 0` and `σ[e] = false` if `v = 1`. Other values of `v` impose no
-condition. This is the classical Kleene tree, the source locator is not verified. -/
+condition. -/
 def kleeneTree : Set (List Bool) :=
   {σ | ∀ e < σ.length, ∀ v, evaln σ.length (Denumerable.ofNat Code e) e = some v →
     (v = 0 → σ[e]? = some true) ∧ (v = 1 → σ[e]? = some false)}
@@ -94,52 +95,26 @@ theorem exists_mem_kleeneTree_length_eq (k : ℕ) : ∃ σ ∈ kleeneTree, σ.le
   · simp
   · simp
 
+/-- Membership in the Kleene tree, with the value `v` of `φ_e(e)` substituted. -/
+private theorem mem_kleeneTree_iff {σ : List Bool} : σ ∈ kleeneTree ↔ ∀ e < σ.length,
+    (evaln σ.length (Denumerable.ofNat Code e) e = some 0 → σ[e]? = some true) ∧
+      (evaln σ.length (Denumerable.ofNat Code e) e = some 1 → σ[e]? = some false) := by
+  refine forall₂_congr fun e _ => ⟨fun h => ⟨fun h0 => (h 0 h0).1 rfl, fun h1 => (h 1 h1).2 rfl⟩,
+    fun h v hv => ⟨fun h0 => h.1 (h0 ▸ hv), fun h1 => h.2 (h1 ▸ hv)⟩⟩
+
 /-- Membership in the Kleene tree is computable. -/
 theorem computablePred_mem_kleeneTree : _root_.ComputablePred (· ∈ kleeneTree) := by
-  let chk : List Bool → ℕ → Bool := fun σ e =>
-    match evaln σ.length (Denumerable.ofNat Code e) e with
-    | .none => true
-    | .some v => (!(v == 0) || σ[e]? == some true) && (!(v == 1) || σ[e]? == some false)
-  have hchk : _root_.Primrec₂ chk := by
-    have hev : _root_.Primrec₂ fun (σ : List Bool) (e : ℕ) =>
-        evaln σ.length (Denumerable.ofNat Code e) e :=
-      primrec_evaln.comp <|
-        ((_root_.Primrec.list_length.comp _root_.Primrec.fst).pair
-          (_root_.Primrec.ofNat Code |>.comp _root_.Primrec.snd)).pair _root_.Primrec.snd
-    have hget : _root_.Primrec₂ fun (σ : List Bool) (e : ℕ) => σ[e]? :=
-      _root_.Primrec.list_getElem?
-    have hbody : _root_.Primrec₂ fun (p : List Bool × ℕ) (v : ℕ) =>
-        (!(v == 0) || p.1[p.2]? == some true) && (!(v == 1) || p.1[p.2]? == some false) := by
-      have hg : _root_.Primrec fun q : (List Bool × ℕ) × ℕ => q.1.1[q.1.2]? :=
-        hget.comp (_root_.Primrec.fst.comp _root_.Primrec.fst)
-          (_root_.Primrec.snd.comp _root_.Primrec.fst)
-      refine _root_.Primrec.and.comp ?_ ?_
-      · exact _root_.Primrec.or.comp
-          (_root_.Primrec.not.comp (_root_.Primrec.beq.comp _root_.Primrec.snd
-            (_root_.Primrec.const 0)))
-          ((_root_.Primrec.beq.comp hg (_root_.Primrec.const (some true))).of_eq
-            fun q => by rcases q.1.1[q.1.2]? with _ | _ | _ <;> rfl)
-      · exact _root_.Primrec.or.comp
-          (_root_.Primrec.not.comp (_root_.Primrec.beq.comp _root_.Primrec.snd
-            (_root_.Primrec.const 1)))
-          ((_root_.Primrec.beq.comp hg (_root_.Primrec.const (some false))).of_eq
-            fun q => by rcases q.1.1[q.1.2]? with _ | _ | _ <;> rfl)
-    refine (_root_.Primrec.option_casesOn hev (_root_.Primrec.const true) hbody).of_eq ?_
-    rintro ⟨σ, e⟩
-    simp only [chk]
-    cases evaln σ.length (Denumerable.ofNat Code e) e <;> rfl
-  have hall : _root_.Primrec fun σ : List Bool => (List.range σ.length).all (chk σ) :=
-    _root_.Primrec.list_all (_root_.Primrec.list_range.comp _root_.Primrec.list_length) hchk
-  refine _root_.ComputablePred.computable_iff.2 ⟨_, hall.to_comp, funext fun σ => propext ?_⟩
-  simp only [List.all_eq_true, List.mem_range, kleeneTree, Set.mem_ofPred_eq]
-  refine forall_congr' fun e => forall_congr' fun he => ?_
-  simp only [chk]
-  cases h : evaln σ.length (Denumerable.ofNat Code e) e with
-  | none => simp
-  | some v =>
-    simp only [Option.some.injEq, forall_eq']
-    simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', beq_eq_false_iff_ne, ne_eq,
-      beq_iff_eq, imp_iff_not_or]
+  have hev : _root_.Primrec fun x : List Bool × ℕ =>
+      evaln x.1.length (Denumerable.ofNat Code x.2) x.2 :=
+    primrec_evaln.comp <| ((_root_.Primrec.list_length.comp _root_.Primrec.fst).pair
+      (_root_.Primrec.ofNat Code |>.comp _root_.Primrec.snd)).pair _root_.Primrec.snd
+  have heq {β : Type} [Primcodable β] [DecidableEq β] {f : List Bool × ℕ → β}
+      (hf : _root_.Primrec f) (b : β) : _root_.ComputablePred fun x => f x = b :=
+    (_root_.Primrec.eq.comp hf (_root_.Primrec.const b)).computablePred
+  have hget := _root_.Primrec.list_getElem? (α := Bool)
+  refine (ComputablePred.forall_lt ?_ Computable.list_length).of_eq fun σ => mem_kleeneTree_iff.symm
+  exact ((heq hev (some 0)).imp (heq hget (some true))).and
+    ((heq hev (some 1)).imp (heq hget (some false)))
 
 /-- **No computable path stays in the Kleene tree.** Every computable `x : ℕ → Bool` has a prefix
 outside `kleeneTree`. If `x` is computable, then `x = φ_e` (as numbers) for some `e`, so `φ_e(e)`
@@ -167,8 +142,7 @@ theorem exists_ofFn_notMem_kleeneTree (x : ℕ → Bool) (hx : Computable x) :
 
 /-- **Kleene's tree.** There is a computable, prefix-closed, infinite binary tree `T` (it has a
 node of every length) with no computable infinite path: every computable `x : ℕ → Bool` has a
-prefix outside `T`. This is the classical Kleene tree, the source locator is not verified; the
-witness is `kleeneTree`. -/
+prefix outside `T`. This is [Odifreddi1989] Proposition V.5.25; the witness is `kleeneTree`. -/
 theorem exists_computable_tree_without_computable_path :
     ∃ T : Set (List Bool), _root_.ComputablePred (· ∈ T) ∧
       (∀ σ τ : List Bool, σ <+: τ → τ ∈ T → σ ∈ T) ∧ (∀ k, ∃ σ ∈ T, σ.length = k) ∧

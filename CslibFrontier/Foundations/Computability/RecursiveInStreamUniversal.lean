@@ -10,22 +10,21 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Stream.Defs
 public import CslibFrontier.Foundations.Computability.RecursiveInStream
-public import CslibFrontier.Foundations.Computability.RecursiveInUniversal
+import CslibFrontier.Foundations.Computability.RecursiveInUniversalPartial
 
 /-!
 # A universal type-2 machine on Baire space
 
 One oracle code `u` runs every oracle code on Baire space. The index of the code to run is the
 first entry of the input stream: the input `Stream'.cons e x` has entry `0` equal to the index `e`
-and entry `n + 1` equal to entry `n` of `x`. Relative to every total oracle `p`, the code `u` run
-on `Stream'.cons e x` computes what the code `ofNat Code e` computes relative to `p` on `x`
-(`Nat.RecursiveIn.Code.exists_universal_stream`).
+and entry `n + 1` equal to entry `n` of `x`. Relative to every oracle `p`, total or partial, the
+code `u` run on `Stream'.cons e x` computes what the code `ofNat Code e` computes relative to `p`
+on `x` (`Nat.RecursiveIn.Code.exists_universal_stream`).
 
 The code `u` reads the index `e` from entry `0` of the input through the right half of the join
 `p ⊕ z`. It builds the oracle `p ⊕ tail z` from `p ⊕ z` by substitution
-(`Nat.RecursiveIn.Code.eval_subst`) and runs the universal code for total oracles
-(`Nat.RecursiveIn.Code.exists_universal`) on `Nat.pair e n` relative to `p ⊕ tail z`. This needs
-the oracle `p ⊕ tail z` to be total, which is why `p` is total.
+(`Nat.RecursiveIn.Code.eval_subst`) and runs the universal code for partial oracles
+(`Nat.RecursiveIn.Code.exists_universal_partial`) on `Nat.pair e n` relative to `p ⊕ tail z`.
 
 ## Main definitions
 
@@ -36,22 +35,23 @@ the oracle `p ⊕ tail z` to be total, which is why `p` is total.
 
 * `Nat.RecursiveIn.Code.exists_universal_stream`: a universal code on Baire space.
 * `Nat.RecursiveIn.streamComputableIn_universalStream`: the universal map is computable relative
-  to every total oracle.
+  to every oracle.
 * `Nat.RecursiveIn.StreamComputableIn.exists_eq_universalStream_cons`: every map computable
   relative to `p` is the universal map with a fixed index prefixed to the input.
 
 ## Implementation notes
 
-Oracles are partial functions `ℕ →. ℕ`, as in `RecursiveInStream.lean`. The universal map is
-defined for every oracle, but the universal code computes it only for total oracles, since
-`Nat.RecursiveIn.Code.exists_universal` needs a total oracle.
+Oracles are partial functions `ℕ →. ℕ`, as in `RecursiveInStream.lean`, and every result here
+holds for every such oracle. The input stream `z` is total, so the oracle `p ⊕ tail z` handed to
+the universal code is partial exactly where `p` is.
 
 ## References
 
 * [V. Brattka, G. Gherardi and A. Pauly, *Weihrauch Complexity in Computable
-  Analysis*][BrattkaGherardiPauly2018], Section 2 (p. 5): the standard representation of the
-  continuous partial maps on Baire space satisfies natural versions of the utm- and smn-theorems,
-  with details deferred to [Weihrauch2000]. The theorem here is the utm-theorem in the setting of
+  Analysis*][BrattkaGherardiPauly2018], Section 2 (p. 5), as background only: the source notes
+  that the standard representation of the continuous partial maps on Baire space satisfies natural
+  versions of the utm- and smn-theorems and defers the details to [Weihrauch2000]. It states no
+  theorem that this file formalizes. The universal code here is an analogue of the utm-theorem for
   oracle codes, with the index carried by the first input entry instead of a tupled name.
 * [K. Weihrauch, *Computable Analysis: An Introduction*][Weihrauch2000]: background on type-2
   machines; no locator verified.
@@ -68,14 +68,15 @@ namespace Code
 
 /-- The *universal map* relative to the oracle `p`: it sends an input stream `z` to the output of
 the code with index `z 0`, run relative to `p` on the rest of the stream `fun n => z (n + 1)`. -/
-@[expose] def universalStream (p : ℕ →. ℕ) : (ℕ → ℕ) →. (ℕ → ℕ) := fun z =>
+def universalStream (p : ℕ →. ℕ) : (ℕ → ℕ) →. (ℕ → ℕ) := fun z =>
   evalStream p (ofNat Code (z 0)) fun n => z (n + 1)
 
 /-- The universal map on an input with the index `e` prefixed: the code `ofNat Code e` run on the
 rest. -/
 @[simp]
 theorem universalStream_cons (p : ℕ →. ℕ) (e : ℕ) (x : ℕ → ℕ) :
-    universalStream p (Stream'.cons e x) = evalStream p (ofNat Code e) x :=
+    universalStream p (Stream'.cons e x) = evalStream p (ofNat Code e) x := by
+  unfold universalStream
   rfl
 
 /-- The code that reads entry `n + 1` of the input at `n`: relative to `p ⊕ z` it computes the
@@ -97,25 +98,25 @@ private theorem eval_headCode (p : ℕ →. ℕ) (z : ℕ → ℕ) (n : ℕ) :
   simp only [headCode, eval, eval_joinRight, pure, PFun.pure]
   exact Part.bind_some _ _
 
-/-- **A universal code on Baire space.** One code `u` computes, relative to every total oracle `p`
-and on the input `Stream'.cons e x`, the map that the code `ofNat Code e` computes relative to `p`
-on `x`. -/
+/-- **A universal code on Baire space.** One code `u` computes, relative to every oracle `p` and
+on the input `Stream'.cons e x`, the map that the code `ofNat Code e` computes relative to `p` on
+`x`. -/
 theorem exists_universal_stream :
-    ∃ u : Code, ∀ (p : ℕ → ℕ) (e : ℕ) (x : ℕ → ℕ),
-      evalStream (p : ℕ →. ℕ) u (Stream'.cons e x) = evalStream (p : ℕ →. ℕ) (ofNat Code e) x := by
-  obtain ⟨u₀, hu₀⟩ := exists_universal
+    ∃ u : Code, ∀ (p : ℕ →. ℕ) (e : ℕ) (x : ℕ → ℕ),
+      evalStream p u (Stream'.cons e x) = evalStream p (ofNat Code e) x := by
+  obtain ⟨u₀, hu₀⟩ := exists_universal_partial
   refine ⟨comp (u₀.subst (join joinLeft tailCode)) (pair headCode (pair left right)),
     fun p e x => ?_⟩
-  have key (z : ℕ → ℕ) : eval ((p : ℕ →. ℕ) ⊕ (z : ℕ →. ℕ))
+  have key (z : ℕ → ℕ) : eval (p ⊕ (z : ℕ →. ℕ))
       (comp (u₀.subst (join joinLeft tailCode)) (pair headCode (pair left right))) =
-      eval ((p : ℕ →. ℕ) ⊕ ((fun n => z (n + 1) : ℕ → ℕ) : ℕ →. ℕ)) (ofNat Code (z 0)) := by
+      eval (p ⊕ ((fun n => z (n + 1) : ℕ → ℕ) : ℕ →. ℕ)) (ofNat Code (z 0)) := by
     funext n
     simp only [eval, eval_subst, eval_join, eval_joinLeft, eval_tailCode, eval_headCode]
     have h : (Nat.pair <$> Part.some (z 0) <*>
         (Nat.pair <$> ((fun n => (Nat.unpair n).1 : ℕ → ℕ) : ℕ →. ℕ) n <*>
           ((fun n => (Nat.unpair n).2 : ℕ → ℕ) : ℕ →. ℕ) n)) = Part.some (Nat.pair (z 0) n) := by
       simp [Seq.seq, Nat.pair_unpair]
-    rw [h, Partrec.join_coe]
+    rw [h]
     exact (Part.bind_some (Nat.pair (z 0) n) _).trans (hu₀ _ _ _)
   refine Part.ext fun y => ?_
   exact mem_evalStream.trans <|
@@ -123,11 +124,11 @@ theorem exists_universal_stream :
 
 end Code
 
-/-- **The universal map is computable.** Relative to every total oracle `p`, the map that runs the
-code indexed by the first entry of the input on the rest of the input is itself computable, by the
+/-- **The universal map is computable.** Relative to every oracle `p`, the map that runs the code
+indexed by the first entry of the input on the rest of the input is itself computable, by the
 universal code of `Nat.RecursiveIn.Code.exists_universal_stream`. -/
-theorem streamComputableIn_universalStream (p : ℕ → ℕ) :
-    StreamComputableIn (p : ℕ →. ℕ) (Code.universalStream p) := by
+theorem streamComputableIn_universalStream (p : ℕ →. ℕ) :
+    StreamComputableIn p (Code.universalStream p) := by
   obtain ⟨u, hu⟩ := Code.exists_universal_stream
   refine ⟨u, fun z y hy => Code.mem_evalStream.1 ?_⟩
   have hz : Stream'.cons (z 0) (fun n => z (n + 1)) = z := funext fun n => by cases n <;> rfl
