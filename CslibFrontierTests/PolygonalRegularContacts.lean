@@ -10,6 +10,7 @@ module
 import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.Polygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.CutVertex
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.PathMarker
+import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SeparatorSide
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Rotation
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Star
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Subdrawing
@@ -173,17 +174,19 @@ example : ∃ A : PolygonalDrawing ⟨[0, 1, 2], [(2, 0), (1, 2)]⟩,
       exact fun c => he e b c h)
   exact ⟨A, hsimple, hreg, heven 0 1 (by decide) (.inr ⟨false, true, rfl, rfl⟩)⟩
 
+private theorem star_two_opposite (w : ℕ) :
+    Function.Injective fun d : {d : Dart (starGraph 2) // d.vertex = w} =>
+      d.val.reverse.vertex := by
+  have h : ∀ d f : Dart (starGraph 2), d.vertex = f.vertex →
+      d.reverse.vertex = f.reverse.vertex → d = f := by decide
+  exact fun d f he => Subtype.ext (h d.val f.val (d.property.trans f.property.symm) he)
+
 -- Each side retains one edge for every marking of the center and leaves.
 example (marked : ℕ → Prop) : ∃ t : RotationSystem (starGraph 2), t.NumericalGenusZero ∧
     ∀ d, marked d.vertex → t.rotate d = (star_isEmbedding 2).rotation.rotate d := by
-  have hop (v : ℕ) : Function.Injective fun d : {d : Dart (starGraph 2) // d.vertex = v} =>
-      d.val.reverse.vertex := by
-    have h : ∀ d f : Dart (starGraph 2), d.vertex = f.vertex →
-        d.reverse.vertex = f.reverse.vertex → d = f := by decide
-    exact fun d f he => Subtype.ext (h d.val f.val (d.property.trans f.property.symm) he)
   refine (regular 2).exists_numericalGenusZero_of_cutVertex
     (star_isEmbedding 2).realizes_rotation (star_isEmbedding 2).simple
-    (star_isEmbedding 2).vertices_injective (starGraph_endpoints_declared 2) hop
+    (star_isEmbedding 2).vertices_injective (starGraph_endpoints_declared 2) star_two_opposite
     (star_even 2 marked) (v := 2) ?_ ?_
   · have reachable (u : Fin 2) : (starGraph 2).toSimpleGraph.Reachable 2 u.val := by
       apply SimpleGraph.Adj.reachable
@@ -206,6 +209,42 @@ example (marked : ℕ → Prop) : ∃ t : RotationSystem (starGraph 2), t.Numeri
     intro i j hne
     have hsize : H.edges.length < 2 := hlt
     exact (hne (Fin.ext (by omega))).elim
+
+-- Of two components and a direct terminal edge, only the selected component is retained.
+example :
+    let J : Cslib.Complexity.Graph := ⟨[0, 1, 2, 3], [(0, 2), (2, 1), (0, 3), (3, 1), (0, 1)]⟩
+    J.separatorSideEdges 0 1 {2} = {⟨0, by decide⟩, ⟨1, by decide⟩} := by decide
+
+-- The two spokes through the center supply one marker between the leaves.
+example :
+    let a := starDartEquiv 2 (0, false)
+    let b := starDartEquiv 2 (1, false)
+    let J := (starGraph 2).separatorSideWithMarker a.vertex b.vertex ∅
+    J.edges.length < (starGraph 2).edges.length ∧
+      ∃ (A : PolygonalDrawing J) (r : RotationSystem J),
+        A.HasRegularContacts ∧ A.EvenCrossings (fun v => v = 2) ∧ A.Realizes r ∧
+          A.direction (0, false) = (D 2).direction a ∧
+          A.direction (0, true) = (D 2).direction b := by
+  intro a b J
+  let T : Set ℕ := {2}
+  have ha : a.reverse.vertex ∈ T := by decide
+  have hb : b.reverse.vertex ∈ T := by decide
+  have hr : ((starGraph 2).toSimpleGraph.induce T).Reachable
+      ⟨a.reverse.vertex, ha⟩ ⟨b.reverse.vertex, hb⟩ := by
+    have he : (⟨a.reverse.vertex, ha⟩ : T) = ⟨b.reverse.vertex, hb⟩ :=
+      Subtype.ext rfl
+    rw [he]
+  obtain ⟨side⟩ :=
+    (regular 2).exists_smaller_separatorSide
+    (star_even 2 (fun v => v = 2)) (star_isEmbedding 2).simple
+    (star_isEmbedding 2).vertices_injective
+    (starGraph_endpoints_declared 2) star_two_opposite
+    a b (by decide) ∅ (by simp) (by decide) (by simp) ha hb hr
+  refine ⟨side.fewerEdges, side.drawing, side.rotation, side.regular, side.even,
+    side.realizes, ?_, ?_⟩
+  · simpa only [side.lift_marker false, Bool.false_eq_true, ↓reduceIte]
+      using (side.lift_vertex_direction (0, false)).2
+  · simpa only [side.lift_marker true, ↓reduceIte] using (side.lift_vertex_direction (0, true)).2
 
 private theorem split_center_pair (root : ℕ) (e f : Fin splitStar.edges.length)
     (hef : e ≠ f) (he : Dart.vertex (G := splitStar) (e, true) = root)
