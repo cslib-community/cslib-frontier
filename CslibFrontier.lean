@@ -6576,6 +6576,7 @@ public import CslibFrontier.Foundations.MeasureTheory.Group.QuotientDensity
 public import CslibFrontier.Crypto.Computational.Encryption.BlockModeWord
 public import CslibFrontier.GameTheory.Strategic.Basic
 public import CslibFrontier.Computability.Distributed.SharedMemory.Basic
+public import CslibFrontier.Foundations.Computability.LowBasis
 public import CslibFrontier.Computability.Circuit.CompositionDepth
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.SpaceDiagonalBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InductiveCounting
@@ -8309,6 +8310,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Probability.RankDecoder.Native
 public import CslibFrontier.Foundations.Data.Seq.Computation
 public import CslibFrontier.Computability.Circuit.Boolean.BinaryField
+public import CslibFrontier.Foundations.Computability.TuringJump
 public import CslibFrontier.Logics.RealArithmetic.FormulaEquation
 public import CslibFrontier.Logics.FirstOrder.Encoding.Layout
 public import CslibFrontier.DataStructure.CountMin.Probability
