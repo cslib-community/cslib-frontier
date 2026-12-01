@@ -138,9 +138,11 @@ private theorem testB_maxSqNormIdx_eq_one :
 
 private theorem testB_ratOrthoTarget_spec :
     let T := RowTable.ofMatrix testB
+    let S : Fin 2 → Fin 2 → ℚ := fun j i => (T.entry i.val j.val : ℚ)
+    let iStar := MR07Shorten.maxSqNormIndex S
     let tE := MR07Shorten.toEuclidean
       (fun k : Fin 2 => (ratOrthoTargetIntTable T).getD k.val 0)
-    ∃ iStar : Fin 2, intTableMaxSqNormIdx T = iStar.val ∧
+    intTableMaxSqNormIdx T = iStar.val ∧
     ‖intCol (Matrix.of fun i j : Fin 2 => T.entry i.val j.val) iStar‖ =
       ‖intCol (Matrix.of fun i j : Fin 2 => T.entry i.val j.val)‖ ∧
     (∀ j, j ≠ iStar → ⟪tE, intCol (Matrix.of fun i j : Fin 2 => T.entry i.val j.val) j⟫ = 0) ∧
@@ -153,7 +155,7 @@ private theorem testB_ratOrthoTarget_spec :
       (intCol (Matrix.of fun i j : Fin 2 => (RowTable.ofMatrix testB).entry i.val j.val)) := by
     rw [hmat, linearIndependent_intCol_iff_det_ne_zero]
     exact testB_det_ne_zero
-  exact ratOrthoTargetIntTable_spec (RowTable.ofMatrix testB) rfl rfl (by decide) hli
+  exact ratOrthoTargetIntTable_spec (RowTable.ofMatrix testB) rfl rfl hli
 
 /-! ### 3. Strict-PPT Certificates on a Concrete PPT SIS Solver -/
 

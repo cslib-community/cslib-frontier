@@ -694,6 +694,23 @@ private lemma ShortenGood.props {n : ℕ} {B : Matrix (Fin n) (Fin n) ℤ} {hB :
   rintro _ ⟨j, rfl⟩
   simpa [intColCast] using hmem (Fin.cast (finrank_intLattice hB).symm j)
 
+/-- `ratOrthoTargetIntTable_spec` for any positive dimension `n`, with the selected column
+`iStar` as a witness. -/
+private lemma ratOrthoTargetIntTable_spec_of_pos {n : ℕ} (T : IntTable)
+    (hr : T.numRows = n) (hc : T.numCols = n) (hn : 0 < n)
+    (hli : LinearIndependent ℝ
+      (intCol (Matrix.of fun i j : Fin n => T.entry i.val j.val))) :
+    let TMat : Matrix (Fin n) (Fin n) ℤ := Matrix.of fun i j => T.entry i.val j.val
+    let tE := MR07Shorten.toEuclidean
+      (fun k : Fin n => (ratOrthoTargetIntTable T).getD k.val 0)
+    ∃ iStar : Fin n, intTableMaxSqNormIdx T = iStar.val ∧
+    ‖intCol TMat iStar‖ = ‖intCol TMat‖ ∧
+    (∀ j, j ≠ iStar → ⟪tE, intCol TMat j⟫ = 0) ∧
+    (1 / 2 : ℝ) * ‖intCol TMat‖ < ‖tE‖ ∧
+    ‖tE‖ ≤ (9 / 16 : ℝ) * ‖intCol TMat‖ := by
+  obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+  exact ⟨_, ratOrthoTargetIntTable_spec T hr hc hli⟩
+
 private lemma mr07GIVPShortenStep_drop_failure_le
     (P : SISParams) (c : ℕ) (F : P.Solver) (κ : ℕ)
     (hn : 1 ≤ P.n κ) (hm : 1 ≤ P.m κ) (hβ : 1 ≤ P.β κ)
@@ -728,7 +745,8 @@ private lemma mr07GIVPShortenStep_drop_failure_le
   have hS_pos : 0 < ‖S‖ :=
     (norm_pos_iff.mpr (hli.ne_zero (Fin.cast (finrank_intLattice hB).symm ⟨0, hn⟩))).trans_le
       (norm_le_pi_norm _ _)
-  obtain ⟨iStar, hiStar, hmax, horth, hlo, hhi⟩ := ratOrthoTargetIntTable_spec T hr hc hn hliT
+  obtain ⟨iStar, hiStar, hmax, horth, hlo, hhi⟩ :=
+    ratOrthoTargetIntTable_spec_of_pos T hr hc hn hliT
   let iCast : Fin (Module.finrank ℤ (intLattice B)) := Fin.cast (finrank_intLattice hB).symm iStar
   let tE := ratListToEuclidean n (ratOrthoTargetIntTable T)
   have hnorm_iStar : ‖S iCast‖ = ‖S‖ := by rw [norm_intColCast]; exact hmax
