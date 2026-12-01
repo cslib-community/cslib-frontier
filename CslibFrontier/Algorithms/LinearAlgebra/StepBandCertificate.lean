@@ -451,7 +451,7 @@ accepted. -/
 private theorem eq_neg_of_sumIsZero {k : ℕ} {a b : List ℚ} (h : sumIsZero k a b = true) :
     realOfList k a = -realOfList k b := by
   funext i
-  have := eq_neg_of_add_eq_zero_left (getD_add_getD_eq_zero_of_sumIsZero h i i.is_lt)
+  have := eq_neg_of_add_eq_zero_left (sumIsZero_iff.1 h i i.is_lt)
   simp only [realOfList, ofList_apply, Pi.neg_apply]
   exact_mod_cast this
 
