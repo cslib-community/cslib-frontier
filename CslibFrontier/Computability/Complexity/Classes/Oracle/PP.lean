@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Complexity.Classes.ModP
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BinarySearch
 public import CslibFrontier.Computability.Complexity.Classes.PP
@@ -17,12 +18,14 @@ import CslibFrontier.Computability.Complexity.Classes.Inclusions
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.PP.Characterization
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Closure
+import CslibFrontier.Computability.Complexity.Classes.SharpP.MetricOracle
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
@@ -55,11 +58,14 @@ oracle substitution (`Cslib.Probability.IsOraclePPTOn.interpret_preprocess_open'
 the code of `b` and the position `i` from the request without decoding `b`, and runs for
 `r (n) + 1` rounds, for the length `n` of the request and `f b ≤ 2 ^ r (|b|)`.
 
-A problem in `⊕P` is decided by bit `0` of a function in `#P`, so `⊕P ⊆ P^PP`
-(`Cslib.Complexity.ParityP_subset_PWithPPOracle`). With Toda's theorem `PH ⊆ P^#P`
-(`Cslib.Complexity.PH_subset_PWithSharpPOracle`), `P^#P ⊆ P^PP` gives **Toda's theorem
-`PH ⊆ P^PP`** [Toda][Toda1991] (`Cslib.Complexity.PH_subset_PWithPPOracle`).
-The classes do not count queries.
+A problem in `ModP k` is decided by reading all bits of its `#P` count, as in a metric reduction
+(`Cslib.Complexity.MetricReducible.polyTimeOracleProgram`), and testing the residue modulo `k`.
+So `ModP k ⊆ P^#P ⊆ P^PP` for every modulus `k` (`Cslib.Complexity.ModP_subset_PWithSharpPOracle`,
+`Cslib.Complexity.ModP_subset_PWithPPOracle`), with `⊕P ⊆ P^PP`
+(`Cslib.Complexity.ParityP_subset_PWithPPOracle`) as the modulus-two case via `ModP_two`.
+With Toda's theorem `PH ⊆ P^#P` (`Cslib.Complexity.PH_subset_PWithSharpPOracle`), `P^#P ⊆ P^PP`
+gives **Toda's theorem `PH ⊆ P^PP`** [Toda][Toda1991]
+(`Cslib.Complexity.PH_subset_PWithPPOracle`). The classes do not count queries.
 
 ## Main definitions
 
@@ -80,9 +86,11 @@ The classes do not count queries.
 * `Cslib.Complexity.BinarySearch.interpret_id_search`,
   `Cslib.Complexity.BinarySearch.isOraclePPTOn_search`: binary search with an oracle is correct
   and strict oracle PPT.
-* `Cslib.Complexity.mem_PWithPPOracle_of_testBit`: one bit of a `#P` value is in `P^PP`.
-* `Cslib.Complexity.ParityP_subset_PWithPPOracle`: `⊕P ⊆ P^PP`, by the parity bit.
 * `Cslib.Complexity.PWithSharpPOracle_subset_PWithPPOracle`: `P^#P ⊆ P^PP`.
+* `Cslib.Complexity.ModP_subset_PWithSharpPOracle`, `Cslib.Complexity.ModP_subset_PWithPPOracle`:
+  `ModP k ⊆ P^#P` and `ModP k ⊆ P^PP` for every `k`.
+* `Cslib.Complexity.ParityP_subset_PWithPPOracle`: `⊕P ⊆ P^PP`, the modulus-two case.
+* `Cslib.Complexity.mem_PWithPPOracle_of_testBit`: one bit of a `#P` value is in `P^PP`.
 * `Cslib.Complexity.BPOp_ParityP_subset_PWithPPOracle`: `BP·⊕P ⊆ P^PP`.
 * `Cslib.Complexity.PH_subset_PWithPPOracle`: **Toda's theorem, `PH ⊆ P^PP`**.
 
@@ -165,8 +173,8 @@ namespace BinarySearch
 where `n` is the length of the request: the code of `b` is read from the request without decoding
 `b`, and the position is read in binary and capped at `N`. -/
 def bitQuery (r : Polynomial ℕ) (q : Unit × List Bool) : WordQueryComp Unit (List Bool) :=
-  (fun lo => [lo.testBit (min (ofBits (dropFrame q.2)) (r.eval q.2.length + 1))]) <$>
-    search (unframe q.2) (r.eval q.2.length + 1)
+  (fun lo => [lo.testBit (min (ofBits (dropDelimited q.2)) (r.eval q.2.length + 1))]) <$>
+    search (undelimit q.2) (r.eval q.2.length + 1)
 
 open Classical in
 /-- Against an oracle agreeing with `{(b, k) | k ≤ f b}` on codes, `bitQuery` answers bit `i`
@@ -183,9 +191,10 @@ private theorem interpret_id_bitQuery {β : Type} {encβ : β ↪ List Bool} {f 
   unfold bitQuery
   rw [OracleComp.interpret_map]
   change [(OracleComp.interpret (m := Id) (languageOracle A)
-    (search (unframe (encPair encβ encNat (b, i))) N)).testBit
-      (min (ofBits (dropFrame (encPair encβ encNat (b, i)))) N)] = _
-  rw [unframe_encPair, dropFrame_encPair, show ofBits (encNat i) = i from Decoder.nat.decode_enc i,
+    (search (undelimit (encPair encβ encNat (b, i))) N)).testBit
+      (min (ofBits (dropDelimited (encPair encβ encNat (b, i)))) N)] = _
+  rw [undelimit_encPair, dropDelimited_encPair,
+    show ofBits (encNat i) = i from Decoder.nat.decode_enc i,
     interpret_id_search (F := f b) (fun k => hA (b, k)) hfN]
   rcases le_total i N with hi | hi
   · rw [Nat.min_eq_left hi]
@@ -207,19 +216,19 @@ theorem PWithSharpPOracle_subset_PWithPPOracle : PWithSharpPOracle enc ⊆ PWith
     fun a => OracleComp.interpret (bitQuery r) (program a), ?_, fun A hA a => ?_⟩
   · -- substitute the binary search for every bit request
     have hindex : ComputableInPolyTime
-        (fun pair : List Bool × ℕ => min (ofBits (dropFrame pair.1)) (r.eval pair.1.length + 1))
+        (fun pair : List Bool × ℕ => min (ofBits (dropDelimited pair.1)) (r.eval pair.1.length + 1))
         (encPair encBits encNat) encUnary :=
       (ComputableInPolyTime.binary_min_unary' (by fun_prop) (by fun_prop)).of_enc_eq
         fun _ => congrArg encUnary (Nat.min_comm _ _)
     have hlast : ComputableInPolyTime (fun pair : List Bool × ℕ =>
-        [pair.2.testBit (min (ofBits (dropFrame pair.1)) (r.eval pair.1.length + 1))])
+        [pair.2.testBit (min (ofBits (dropDelimited pair.1)) (r.eval pair.1.length + 1))])
         (encPair encBits encNat) encBits :=
       (ComputableInPolyTime.binary_testBit (ComputableInPolyTime.snd encBits encNat)
         hindex).of_enc_eq fun _ => (encBool_apply _).symm
     have hG : IsOraclePPTOn encBits encBits (fun w : List Bool =>
         OracleComp.interpret ProbOracleComp.query (bitQuery r ((), w))) := by
       simp only [bitQuery, OracleComp.interpret_map]
-      exact (isOraclePPTOn_search (u := unframe) (N := fun w => r.eval w.length + 1)
+      exact (isOraclePPTOn_search (u := undelimit) (N := fun w => r.eval w.length + 1)
         (by fun_prop) (by fun_prop)).map_with hlast
     have h := hcert.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
       (handler := fun _ q => OracleComp.interpret ProbOracleComp.query (bitQuery r q))
@@ -252,6 +261,33 @@ theorem PWithSharpPOracle_subset_PWithPPOracle : PWithSharpPOracle enc ⊆ PWith
     dsimp only
     rw [hL A' hA' a, OracleComp.interpret_interpret, hhandler]
 
+/-! ### Modular counting -/
+
+/-- **`ModP k ⊆ P^#P`**, for every modulus `k`: the program reads the bits of the `#P` count
+`f a ≤ 2 ^ r (|enc a|)` and tests whether `f a` is nonzero modulo `k`. At `k = 0` this is
+`NP ⊆ P^#P` (`Cslib.Complexity.ModP_zero`). The argument is elementary. -/
+theorem ModP_subset_PWithSharpPOracle (k : ℕ) : ModP k enc ⊆ PWithSharpPOracle enc := by
+  rintro L ⟨f, hf, hL⟩
+  obtain ⟨r, hr⟩ := SharpP.exists_le_two_pow hf
+  have hred : MetricReducible enc enc encBool encNat (fun a => decide (0 < f a % k)) f :=
+    ⟨id, fun q => decide (0 < q.2 % k), .id',
+      .binary_lt' (.const 0) (.binary_mod' (.snd _ _) (.const k)), fun _ => rfl⟩
+  obtain ⟨program, hcert, hprogram⟩ := hred.polyTimeOracleProgram (p := r + 1) fun a =>
+    (hr a).trans_lt (Nat.pow_lt_pow_right (by norm_num) (by simp))
+  exact ⟨α, enc, f, hf, program, hcert, fun A hA a => by
+    rw [hprogram A hA, hL a, decide_eq_true_iff, Nat.pos_iff_ne_zero]⟩
+
+/-- **`ModP k ⊆ P^PP`**, for every modulus `k`: the count is read in `P^#P`, and
+`P^#P ⊆ P^PP`. -/
+theorem ModP_subset_PWithPPOracle (k : ℕ) : ModP k enc ⊆ PWithPPOracle enc :=
+  (ModP_subset_PWithSharpPOracle k).trans PWithSharpPOracle_subset_PWithPPOracle
+
+/-- **`⊕P ⊆ P^PP`**: the modulus-two case of `ModP_subset_PWithPPOracle`, via `ModP_two`. It sits
+in the setting of Toda's theorem [Toda][Toda1991], whose step `BP·⊕P ⊆ P^PP`
+(`BPOp_ParityP_subset_PWithPPOracle`) allows a bounded-error randomized reduction first. -/
+theorem ParityP_subset_PWithPPOracle : ParityP enc ⊆ PWithPPOracle enc :=
+  ModP_two (enc := enc) ▸ ModP_subset_PWithPPOracle 2
+
 /-! ### Toda's theorem -/
 
 /-- **One bit of a `#P` value is in `P^PP`**: a problem decided by the bit at a polynomial
@@ -261,15 +297,6 @@ theorem mem_PWithPPOracle_of_testBit {f : α → ℕ} (hf : f ∈ SharpP enc)
     {p : Polynomial ℕ} (h : ∀ a, a ∈ L ↔ (f a).testBit (p.eval (enc a).length)) :
     L ∈ PWithPPOracle enc :=
   PWithSharpPOracle_subset_PWithPPOracle (mem_PWithSharpPOracle_of_testBit hf h)
-
-/-- **`⊕P ⊆ P^PP`**: a problem in `⊕P` is decided by bit `0`, the parity, of a function in `#P`,
-found by binary search with a `PP` oracle. The inclusion is elementary. It sits in the setting of
-Toda's theorem [Toda][Toda1991], whose step `BP·⊕P ⊆ P^PP`
-(`BPOp_ParityP_subset_PWithPPOracle`) allows a bounded-error randomized reduction first. -/
-theorem ParityP_subset_PWithPPOracle : ParityP enc ⊆ PWithPPOracle enc := fun _ hL =>
-  let ⟨_, hf, h⟩ := mem_ParityP_iff_exists_SharpP.1 hL
-  mem_PWithPPOracle_of_testBit (p := 0) hf fun a => by
-    rw [h a, Polynomial.eval_zero, Nat.testBit_zero, Nat.odd_iff, decide_eq_true_iff]
 
 /-- **`BP·⊕P ⊆ P^PP`**: a problem decided with bounded error by a problem in `⊕P` about pairs of
 an instance and a random string is decided by one bit of a function in `#P`, found by binary

@@ -33,9 +33,13 @@ def pr(number: int, *, head: str | None = None, base: str = "main", draft: bool 
             "base": {"ref": base}}
 
 
-def comment(body: str, hours: float, login: str = "SamuelSchlesinger") -> dict:
-    return {"event": "commented", "created_at": stamp(hours), "body": body,
-            "user": {"login": login}, "html_url": f"https://x/c/{hours}"}
+def comment(body: str, hours: float, login: str = "SamuelSchlesinger",
+            author_association: str = "") -> dict:
+    event = {"event": "commented", "created_at": stamp(hours), "body": body,
+             "user": {"login": login}, "html_url": f"https://x/c/{hours}"}
+    if author_association:
+        event["author_association"] = author_association
+    return event
 
 
 def review(state: str, commit: str, hours: float, body: str = "") -> dict:
@@ -86,6 +90,7 @@ class TenderReportTests(unittest.TestCase):
             9: [comment("HOLD owner=x until=2026-11-20T13:00Z reason=old", 0),
                 comment(f"CLAIM review head={sha(9)} by=rev-9 until=2026-11-20T14:00Z", 1)],
             10: [approve(10), comment(f"**REQUEST_CHANGES** at {sha(10)} by `other`", 2)],
+            11: [],
             12: [comment(f"Agent review: APPROVED at exact head {sha(12)} (PR #12)", 1)],
             13: [approve(13)],
             14: [],
@@ -179,10 +184,10 @@ class TenderReportTests(unittest.TestCase):
                          [(9, "rev-9", "2026-11-20T13:45Z")])
 
     def test_queued_requested_changes_and_drafts_are_left_out(self):
-        listed = {e["number"] for key in ("ready", "needs_check", "blocked", "restack")
+        listed = {e["number"] for key in ("ready", "needs_check", "blocked", "restack", "released")
                   for e in self.report[key]}
         self.assertFalse(listed & {8, 10, 11, 14})
-        self.assertEqual((self.report["scanned"], self.report["drafts_skipped"]), (16, 1))
+        self.assertEqual((self.report["scanned"], self.report["drafts_scanned"]), (17, 1))
 
     def test_render_and_json_entry_point(self):
         text = tr.render(self.report)
@@ -202,6 +207,65 @@ class TenderReportTests(unittest.TestCase):
             tr.build_report(fake_github(self.run_routes), NOW, [1, 99])
 
 
+class ReleaseTests(unittest.TestCase):
+    def test_released_prs_require_owner_identity_include_drafts_and_check_takeover(self):
+        released = "RELEASED by=`agy-1` reason=session stopped"
+        pulls = [
+            pr(1),
+            pr(2),
+            pr(3),
+            pr(4),
+            pr(5),
+            pr(6),
+            pr(7),
+            pr(8, draft=True),
+            pr(9, draft=True),
+        ]
+        timelines = {
+            # Ready PR released by its author.
+            1: [comment(released, 1, login="author")],
+            # Ready PR released by its author, then taken over by a collaborator.
+            2: [comment(released, 1, login="author"),
+                comment("**TAKEOVER by=coord-2**", 2, login="coord",
+                        author_association="COLLABORATOR")],
+            # HOLD-RELEASED is not a PR release.
+            3: [comment("HOLD-RELEASED by=x reason=done", 1, login="author")],
+            # Fenced RELEASED is ignored.
+            4: [comment(f"```\n{released}\n```", 1, login="author")],
+            # Unrelated account posting RELEASED must be ignored.
+            5: [comment(released, 1, login="unrelated", author_association="COLLABORATOR")],
+            # Returning PR author TAKEOVER clears the release.
+            6: [comment(released, 1, login="author"),
+                comment("TAKEOVER by=author-2", 2, login="author")],
+            # Unverified account TAKEOVER does not clear the release and is reported.
+            7: [comment(released, 1, login="author"),
+                comment("TAKEOVER by=outsider-1", 2, login="outsider", author_association="NONE")],
+            # Draft PR validly released by its author appears in the default tender scan.
+            8: [comment(released, 1, login="author")],
+            # Draft PR with RELEASED from an unrelated account does not appear.
+            9: [comment(released, 1, login="unrelated")],
+        }
+        report = tr.build_report(fake_github(routes(pulls, timelines)), NOW, sleep=lambda s: None)
+        self.assertEqual(
+            [(e["number"], e["draft"], e["by"], e["reason"],
+              [(t["by"], t["author"]) for t in e["unverified_takeovers"]])
+             for e in report["released"]],
+            [
+                (1, False, "agy-1", "session stopped", []),
+                (7, False, "agy-1", "session stopped", [("outsider-1", "outsider")]),
+                (8, True, "agy-1", "session stopped", []),
+            ],
+        )
+        # Drafts remain excluded from queueing sections even when released.
+        for key in ("ready", "needs_check", "blocked", "restack"):
+            self.assertNotIn(8, [e["number"] for e in report[key]])
+        rendered = tr.render(report)
+        self.assertIn("## Released to coordinators (3)", rendered)
+        self.assertIn("(draft)", rendered)
+        self.assertIn("Unverified TAKEOVER", rendered)
+        self.assertIn("`outsider-1`", rendered)
+
+
 class CheckStateTests(unittest.TestCase):
     def test_latest_run_from_the_required_app_decides(self):
         run = runs()["check_runs"][0]
@@ -212,6 +276,36 @@ class CheckStateTests(unittest.TestCase):
         self.assertEqual(tr.ci_state([run, rerun]), ("pending", []))
         failed = {**run, "conclusion": "cancelled", "started_at": stamp(5)}
         self.assertEqual(tr.ci_state([run, failed]), ("failure", ["ci-checks"]))
+
+
+class ImprovementShareTests(unittest.TestCase):
+    def test_counts_improvement_titles_and_labels_advisory_proxy(self):
+        log = "\n".join(["A\tfeat(X): add a theorem (#1)"] * 8
+                        + ["A\trefactor(X)!: share a lemma (#2)", "A\tperf: faster (#3)",
+                           "B\tfeat: one (#4)", "B\tstyle(Y): rename (#5)",
+                           "C\tfeat(Z): add (#6)"] + ["C\tfeat(Z): more (#7)"] * 9
+                        + ["D\trefactoring is not a type (#8)", "malformed line"])
+        rows = {r["author"]: r for r in tr.improvement_share(log)}
+        self.assertEqual((rows["A"]["merged"], rows["A"]["improvements"], rows["A"]["below"]),
+                         (10, 2, False))
+        self.assertEqual((rows["B"]["improvements"], rows["B"]["below"]), (1, False))
+        self.assertEqual((rows["C"]["merged"], rows["C"]["below"]), (10, True))
+        self.assertEqual(rows["D"]["improvements"], 0)
+        self.assertNotIn("malformed line", rows)
+        rendered = tr.render_share(list(rows.values()), "main", 7)
+        self.assertIn("Advisory, title-based per-author proxy", rendered)
+        self.assertIn("proxy below one in five", rendered)
+
+        out = io.StringIO()
+        fake_proc = mock.Mock(stdout=log)
+        with mock.patch.object(tr.subprocess, "run", return_value=fake_proc), \
+                contextlib.redirect_stdout(out):
+            self.assertEqual(tr.main(["--share", "--json"]), 0)
+        payload = json.loads(out.getvalue())
+        self.assertTrue(payload["advisory"])
+        self.assertIn("title-based per-author proxy", payload["basis"])
+        self.assertEqual(payload["exempt_below"], tr.SHARE_EXEMPT_BELOW)
+        self.assertEqual(len(payload["authors"]), 4)
 
 
 if __name__ == "__main__":
