@@ -2577,6 +2577,7 @@ public import CslibFrontier.Computability.Complexity.Classes.SharpP.Relation
 public import CslibFrontier.Languages.Probabilistic.Plurality
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ReadInput
 public import CslibFrontier.Computability.Distributed.Byzantine.RecursiveOralMessages
+public import CslibFrontier.Computability.WordRAM.Randomized.Threshold
 public import CslibFrontier.Foundations.Algebra.Covering.Gauge
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
@@ -9534,6 +9535,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Bo
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.History
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Lookup
 public import CslibFrontier.Computability.LocallyDecodable.Basic
+public import CslibFrontier.Computability.Complexity.Problems.SharpNFA.Sampler
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BitListCodec
 public import CslibFrontier.Foundations.Computability.RecursiveInClocked
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Lowness
@@ -11227,6 +11229,7 @@ public import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Simul
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Decidable
 public import CslibFrontier.Languages.Probabilistic.Concentration
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.DelShrink
+public import CslibFrontier.Computability.Complexity.Problems.SharpNFA.Basic
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.MemLayout
 public import CslibFrontier.Foundations.Algebra.Group.ZPowCoprime
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.OddCycle
