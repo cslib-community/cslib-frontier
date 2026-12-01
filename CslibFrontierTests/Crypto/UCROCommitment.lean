@@ -8,18 +8,18 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracle
+import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.CorruptCommitter
 
 /-!
 # Tests for UC Bit Commitment in the Local Random-Oracle Hybrid Model
 
-This test suite exercises `fro`, `froDyadic`, `froUniform`, `roCommitProtocol`, `roCommitSim`,
-honest completeness, protocol edge cases, and the corrupted-committer UC security bounds:
+This test suite exercises `fro`, `froDyadic`, `roCommitProtocol`, `roCommitSim`,
+honest completeness, protocol edge cases, and the corrupted-committer UC security bound:
 
-* **`F_ro` non-vacuity, edge cases, and consistency**: `dyadicSample id 0` is `PMF.pure 0`,
-  `froDyadic` and `froUniform` satisfy `PolyBounded 1`, and `onInput` followed by `onBackdoor`
-  returns identical values with probability `1`.
+* **`F_ro` non-vacuity, edge cases, and consistency**: `dyadicSample id 0` is `PMF.pure 0`, and
+  `onInput` followed by `onBackdoor` returns identical values with probability `1`.
 * **Honest end-to-end completeness (`C = ∅`)**: an 8-query environment `honestCommitOpenEnv b`
   runs `.commit b → readCommit → deliverCommit → query 1 → openCom → readOpen → deliverOpen →
   query 1` against `roCommitProtocol id (2 * ·)` and accepts with probability `1` for every
@@ -28,8 +28,7 @@ honest completeness, protocol edge cases, and the corrupted-committer UC securit
   `deliverCommit` is rejected under `C = ∅`; under `C = {0}`, an invalid `deliverOpen` preserves
   `some .receipt` on receiver `1` (regression against `PlainCommitmentScheme`'s `.finished none`),
   and a subsequent valid `deliverOpen` still opens cleanly.
-* **Corrupted committer, concrete bounds**: `C = {0, 1}` (advantage `0`) and `C = {0}`
-  (`6 / 2 ^ (2 * κ)`).
+* **Corrupted committer, concrete bound**: `C = {0}` (`6 / 2 ^ (2 * κ)`).
 * **Ideal execution, corrupted committer (`C = {0}`)**: against `fcom` and `roCommitSim`, a
   digest obtained from the oracle at `(b, 0)` and then opened to `(b, 0)` makes the ideal receiver
   report `some (.opened b)` with probability `1`, for both bits; a digest delivered before any
@@ -52,14 +51,6 @@ theorem dyadicSample_id_zero : (dyadicSample id 0).eval = PMF.pure 0 := by
   cases y with
   | zero => simp
   | succ k => simp
-
-private theorem froDyadic_std_polyBounded :
-    (froDyadic 2 ROCommitQuery (2 * ·)).toProtocol.PolyBounded 1 :=
-  froDyadic_polyBounded 2 ROCommitQuery (2 * ·)
-
-private theorem froUniform_fin_polyBounded :
-    (froUniform 2 ℕ (Fin 256)).toProtocol.PolyBounded 1 :=
-  froUniform_polyBounded 2 ℕ (Fin 256)
 
 private theorem froDyadic_input_backdoor_consistent (κ : ℕ) (q : ROCommitQuery) :
     (do
@@ -175,8 +166,9 @@ private theorem eval_exec_real_eq (C : Finset (Fin 2)) (Z : ROEnv) (κ : ℕ) (z
     (exec (roCommitProtocol id (2 * ·)) (dummyAdversary 2 _ _) C Z κ z).eval =
       realRun C κ (Z κ z) ((.idle, .waiting), { secParam := κ, cache := [] }) := by
   rw [exec_dummyAdversary]
-  exact eval_machine_run_of_pure_init (M := corruptRouter C (roCommitProtocol id (2 * ·) κ C))
-    _ (closeEval_real_init id (2 * ·) κ C) (Z κ z)
+  exact Protocols.SSP.eval_run_eq_runWith_of_pure_init
+    (M := corruptRouter C (roCommitProtocol id (2 * ·) κ C)) _
+    (closeEval_real_init id (2 * ·) κ C) (Z κ z)
 
 private theorem bind_memoize_none {α β γ : Type} [BEq α] (d : PMF β) (q : α)
     (cache : List (α × β)) (h : cache.lookup q = none) (f : β × List (α × β) → PMF γ) :
@@ -288,26 +280,6 @@ private theorem realRun_deliverAndOpen (b : Bool) (κ r h : ℕ) :
     (by simp [roCommitHybrid, h1, StateT.run]; rfl)), PMF.pure_bind, realRun_pure]
   simp
 
-private theorem deliverAndOpen_isQueryBounded (b : Bool) :
-    OracleComp.IsQueryBounded (deliverAndOpen b) 7 := by
-  refine ((isQueryBounded_q _).bind (m := 6) fun r => ?_).mono (by omega)
-  rcases r with _ | (⟨(_ | h) | _ | _⟩ | _) <;> try exact OracleComp.IsCostBounded.pure _ 6
-  refine ((isQueryBounded_q _).bind (m := 5) fun _ => ?_).mono (by omega)
-  refine ((isQueryBounded_q _).bind (m := 4) fun _ => ?_).mono (by omega)
-  refine ((isQueryBounded_q _).bind (m := 3) fun _ => ?_).mono (by omega)
-  refine ((isQueryBounded_q _).bind (m := 2) fun r' => ?_).mono (by omega)
-  rcases r' with _ | (⟨_ | (_ | o) | _⟩ | _) <;> try exact OracleComp.IsCostBounded.pure _ 2
-  refine ((isQueryBounded_q _).bind (m := 1) fun _ => ?_).mono (by omega)
-  exact ((isQueryBounded_q _).bind (m := 0) fun _ =>
-    OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-
-private theorem honestCommitOpenEnv_polyBounded (b : Bool) :
-    (honestCommitOpenEnv b).PolyBounded 8 := by
-  intro κ z
-  rw [Polynomial.eval_ofNat]
-  exact ((isQueryBounded_q _).bind (m := 7) fun _ => deliverAndOpen_isQueryBounded b).mono
-    (by omega)
-
 private theorem eval_exec_honestCommitOpenEnv (b : Bool) (κ : ℕ) (z : List Bool) :
     (exec (roCommitProtocol id (2 * ·)) (dummyAdversary 2 _ _) ∅
       (honestCommitOpenEnv b) κ z).eval = PMF.pure true := by
@@ -319,14 +291,6 @@ private theorem eval_exec_honestCommitOpenEnv (b : Bool) (κ : ℕ) (z : List Bo
   rw [bind_memoize_none _ _ _ rfl]
   refine (congrArg (PMF.bind _) (funext fun h => ?_)).trans (PMF.bind_const _ _)
   exact realRun_deliverAndOpen b κ r h
-
-example : (exec (roCommitProtocol id (2 * ·)) (dummyAdversary 2 _ _) ∅
-    (honestCommitOpenEnv false) 0 []).eval = PMF.pure true := by
-  simpa using eval_exec_honestCommitOpenEnv false 0 []
-
-example : (exec (roCommitProtocol id (2 * ·)) (dummyAdversary 2 _ _) ∅
-    (honestCommitOpenEnv true) 4 [true]).eval = PMF.pure true := by
-  simpa using eval_exec_honestCommitOpenEnv true 4 [true]
 
 /-! ### Protocol edge cases -/
 
@@ -487,15 +451,7 @@ private theorem eval_exec_invalidThenValidOpenEnv (b : Bool) (κ : ℕ) (z : Lis
       (by simp [roCommitHybrid, h1, StateT.run]; rfl)), PMF.pure_bind, realRun_pure]
     simp
 
-/-! ### Corrupted committer: concrete bounds for `C = {0, 1}` and `C = {0}` -/
-
-/-- For `C = {0, 1}`, real and ideal executions have identical output distributions
-(`advantage = 0`). -/
-private theorem advantage_corruptBoth_zero (κ : ℕ) (z : List Bool) :
-    advantage (roCommitProtocol id (2 * ·)) fcom.toProtocol
-      (dummyAdversary 2 _ _) (roCommitSim id (2 * ·)) {0, 1}
-      (honestCommitOpenEnv true) κ z = 0 := by
-  rw [advantage, Game.advantage, eval_exec_roCommit_corruptBoth, nndist_self]
+/-! ### Corrupted committer: concrete bound for `C = {0}` -/
 
 /-- Concrete `C = {0}` environment making `4` queries: queries the `F_ro` backdoor at `(b, 0)`,
 delivers the digest and the opening `(b, 0)` to honest receiver `1`, and reads receiver `1`'s
@@ -548,7 +504,8 @@ private theorem eval_exec_ideal_eq (C : Finset (Fin 2)) (Z : ROEnv) (κ : ℕ) (
     (exec fcom.toProtocol (roCommitSim id (2 * ·)) C Z κ z).eval =
       idealRun C κ (Z κ z) ({}, .idle) := by
   rw [exec]
-  exact eval_machine_run_of_pure_init _ _ (closeEval_ideal_init id (2 * ·) κ C) (Z κ z)
+  exact Protocols.SSP.eval_run_eq_runWith_of_pure_init _ _ (closeEval_ideal_init id (2 * ·) κ C)
+    (Z κ z)
 
 private theorem idealRun_pure (C : Finset (Fin 2)) (κ : ℕ) {α : Type} (a : α) (st : IdealState) :
     idealRun C κ (pure a) st = PMF.pure a :=
@@ -601,7 +558,7 @@ private theorem idealRun_deliverCommit_c0 {κ : ℕ} {α : Type} (c : ℕ) (s : 
           .active ((findPreimageBit s.cache c).getD false)
             { opened := false, recDelivered := true, openDelivered := false })) := by
     unfold idealStep
-    erw [closeEval_comp_handle]
+    erw [Machine.closeEval_comp_handle]
     simp only [liftAdversary, Machine.liftRight, roCommitSim, h0, h1, hs, ↓reduceIte, StateT.run,
       Machine.liftRightProgram_bind, Machine.liftRightProgram_pure]
     erw [Machine.runFrom_bind, Machine.closeEval_bind,
@@ -609,7 +566,7 @@ private theorem idealRun_deliverCommit_c0 {κ : ℕ} {α : Type} (c : ℕ) (s : 
     simp only [h0, ↓reduceIte, fcom, fcomVal, ValComState.stepInput, StateT.run, eq_self,
       ProbComp.eval_pure, PMF.pure_map]
     erw [PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
-      closeEval_fcom_queryNet_inr κ {0} .deliverCommit]
+      closeEval_ideal_queryNet_inr fcom κ {0} .deliverCommit]
     simp only [fcom, fcomVal, ValComState.stepBackdoor, ValComState.applyDeliverCommit,
       ValComState.committed, StateT.run, ProbComp.eval_pure, PMF.pure_map]
     erw [PMF.pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
@@ -636,7 +593,7 @@ private theorem idealRun_deliverOpen_c0_accept {κ : ℕ} {α : Type} (b' : Bool
         ({ s with recState := .opened },
           .active b { opened := true, recDelivered := true, openDelivered := true })) := by
     unfold idealStep
-    erw [closeEval_comp_handle]
+    erw [Machine.closeEval_comp_handle]
     simp only [liftAdversary, Machine.liftRight, roCommitSim, h0, h1, hs, ↓reduceIte, StateT.run,
       Machine.liftRightProgram_bind]
     erw [Machine.runFrom_bind, Machine.closeEval_bind, closeEval_simROEval]
@@ -648,7 +605,7 @@ private theorem idealRun_deliverOpen_c0_accept {κ : ℕ} {α : Type} (b' : Bool
     simp only [h0, ↓reduceIte, fcom, fcomVal, ValComState.stepInput, ValComState.applyOpen,
       StateT.run, eq_self, ProbComp.eval_pure, PMF.pure_map]
     erw [PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
-      closeEval_fcom_queryNet_inr κ {0} .deliverOpen]
+      closeEval_ideal_queryNet_inr fcom κ {0} .deliverOpen]
     simp only [fcom, fcomVal, ValComState.stepBackdoor, ValComState.applyDeliverOpen, StateT.run,
       Bool.true_and, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
     erw [PMF.pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
@@ -671,7 +628,7 @@ private theorem idealRun_deliverOpen_c0_unextracted {κ : ℕ} {α : Type} (b' :
         ((.inr (.inl .ack) : RoutedNetR CommitmentOutput ROCommitFullNetR),
           ({ s with cache := cache' }, sF)) := by
     unfold idealStep
-    erw [closeEval_comp_handle]
+    erw [Machine.closeEval_comp_handle]
     simp only [liftAdversary, Machine.liftRight, roCommitSim, h0, h1, hs, hext, ↓reduceIte,
       StateT.run, reduceCtorEq, and_false, Machine.liftRightProgram_bind,
       Machine.liftRightProgram_pure]

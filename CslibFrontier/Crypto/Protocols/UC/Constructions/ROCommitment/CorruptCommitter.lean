@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
+import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Probability.PMF.Union
 
 /-!
@@ -31,26 +33,29 @@ namespace Cslib.Crypto.Protocols.UC
 open Polynomial Probability
 open scoped ENNReal NNReal
 
-/-! ### Private list and step-evaluation helpers -/
+/-! ### Private query-budget and advantage helpers -/
 
-private theorem eq_of_nodup_map_snd {α β : Type} {l : List (α × β)}
-    (hnd : (l.map Prod.snd).Nodup) {x y : α × β} (hx : x ∈ l) (hy : y ∈ l)
-    (h : x.2 = y.2) : x = y := by
-  induction l with
-  | nil => cases hx
-  | cons hd tl ih =>
-    rw [List.map_cons, List.nodup_cons] at hnd
-    rcases List.mem_cons.mp hx with rfl | hx_tl <;>
-      rcases List.mem_cons.mp hy with rfl | hy_tl
-    · rfl
-    · exact False.elim (hnd.1 (List.mem_map.mpr ⟨y, hy_tl, h.symm⟩))
-    · exact False.elim (hnd.1 (List.mem_map.mpr ⟨x, hx_tl, h⟩))
-    · exact ih hnd.2 hx_tl hy_tl
+/-- Forget the random-draw cost when converting `OracleComp.IsQueryBounded` to
+`ProbOracleComp.IsQueryBounded`. -/
+private theorem probIsQueryBounded_of_isQueryBounded {ι α : Type} {spec : ι → Type}
+    {prog : ProbOracleComp spec α} {n : ℕ} (h : OracleComp.IsQueryBounded prog n) :
+    ProbOracleComp.IsQueryBounded prog n :=
+  h.of_le fun | .inl _ => Nat.zero_le 1 | .inr _ => le_rfl
 
-private theorem mem_of_lookup_eq_some {α β : Type} [BEq α] [LawfulBEq α]
-    {l : List (α × β)} {k : α} {v : β} (h : l.lookup k = some v) : (k, v) ∈ l := by
-  obtain ⟨l₁, l₂, rfl, _⟩ := List.lookup_eq_some_iff.mp h
-  exact List.mem_append.mpr (Or.inr List.mem_cons_self)
+/-- Convert a `CloseTo` bound of the form `m * (2 ^ k)⁻¹` in `ℝ≥0∞` to a `Game.advantage` bound
+`m / 2 ^ k` in `ℝ≥0`. -/
+private theorem advantage_le_of_closeTo_div_two_pow {σ : Type} {μ ν : PMF (Bool × σ)}
+    {m k : ℕ} (h : CloseTo μ ν ((m : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ k)⁻¹)) :
+    Game.advantage (μ.map Prod.fst) (ν.map Prod.fst) ≤ (m : ℝ≥0) / (2 : ℝ≥0) ^ k := by
+  have h1 : (Game.advantage (μ.map Prod.fst) (ν.map Prod.fst) : ℝ≥0∞) ≤
+      (m : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ k)⁻¹ :=
+    Game.coe_advantage_map_le_of_closeTo h Prod.fst
+  have hpow : ((2 : ℝ≥0) ^ k : ℝ≥0) ≠ 0 := by positivity
+  have hcoe : (((m : ℝ≥0) / (2 : ℝ≥0) ^ k : ℝ≥0) : ℝ≥0∞) =
+      (m : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ k)⁻¹ := by
+    rw [div_eq_mul_inv, ENNReal.coe_mul, ENNReal.coe_inv hpow, ENNReal.coe_pow]
+    simp
+  exact ENNReal.coe_le_coe.mp (hcoe ▸ h1)
 
 /-! ### Case `C = {0}`: corrupted committer (straight-line extraction) -/
 
@@ -153,7 +158,7 @@ private theorem c0_real_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
       ({ cache := [], recState := .waiting, extracted := none }, false)).map Prod.fst =
       (exec (roCommitProtocol saltBits outBits) (dummyAdversary 2 _ _) {0} Z κ z).eval := by
   rw [exec_dummyAdversary,
-    eval_machine_run_of_pure_init _ _ (closeEval_real_init saltBits outBits κ {0})]
+    SSP.eval_run_eq_runWith_of_pure_init _ _ (closeEval_real_init saltBits outBits κ {0})]
   have h0 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by simp
   have h1 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by simp
   let rep : C0Base → (CommitterState ℕ ROCommitQuery × ROReceiverState) ×
@@ -170,7 +175,7 @@ private theorem c0_real_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
     rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
     · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
       · rw [corruptRouter_handle_inl_of_mem _ _ h0]
-        erw [closeEval_statePure]
+        erw [StateT.run_pure, Machine.closeEval_pure]
         simp only [c0Step, ↓reduceIte, PMF.pure_map]; rfl
       · have hhyb : ((roCommitHybrid saltBits κ {0}).handle (.inl (1, x))).run (.idle, s.recState) =
             pure (match x, s.recState with
@@ -243,7 +248,7 @@ private theorem c0_ideal_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
     (ProbOracleComp.runWith (OracleComp.withBadFlag (c0Step false outBits κ)) (Z κ z)
       ({ cache := [], recState := .waiting, extracted := none }, false)).map Prod.fst =
       (exec fcom.toProtocol (roCommitSim saltBits outBits) {0} Z κ z).eval := by
-  rw [exec, eval_machine_run_of_pure_init _ _ (closeEval_ideal_init saltBits outBits κ {0})]
+  rw [exec, SSP.eval_run_eq_runWith_of_pure_init _ _ (closeEval_ideal_init saltBits outBits κ {0})]
   have h0 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by simp
   have h1 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by simp
   let rep : C0Base → ROCommitSimState × CommitmentState := fun s =>
@@ -324,7 +329,7 @@ private theorem c0_ideal_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
     rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
     · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
       · erw [execMachine_handle_inl_of_mem _ _ _ _ h0]
-        erw [closeEval_statePure]
+        erw [StateT.run_pure, Machine.closeEval_pure]
         simp only [c0Step, ↓reduceIte, PMF.pure_map]; rfl
       · erw [closeEval_ideal_inl saltBits outBits κ {0} h1 x]
         cases hr : s.recState with
@@ -342,13 +347,13 @@ private theorem c0_ideal_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
       simp only [c0Step, PMF.pure_map]; rfl
     · cases q with
       | readCommit =>
-        erw [closeEval_comp_handle]
+        erw [Machine.closeEval_comp_handle]
         simp only [liftAdversary, Machine.liftRight, roCommitSim, h0, ↓reduceIte, StateT.run,
           Machine.liftRightProgram_pure, c0Step]
         erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map, PMF.pure_map,
           PMF.pure_map]; rfl
       | readOpen =>
-        erw [closeEval_comp_handle]
+        erw [Machine.closeEval_comp_handle]
         simp only [liftAdversary, Machine.liftRight, roCommitSim, h0, ↓reduceIte, StateT.run,
           Machine.liftRightProgram_pure, c0Step]
         erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map, PMF.pure_map,
@@ -356,7 +361,7 @@ private theorem c0_ideal_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
       | deliverCommit c =>
         cases hr : s.recState with
         | waiting =>
-          erw [closeEval_comp_handle]
+          erw [Machine.closeEval_comp_handle]
           simp only [liftAdversary, Machine.liftRight, roCommitSim, h0, h1, hr, ↓reduceIte,
             StateT.run, c0Step, Machine.liftRightProgram_bind, Machine.liftRightProgram_pure]
           erw [Machine.runFrom_bind, Machine.closeEval_bind,
@@ -364,24 +369,24 @@ private theorem c0_ideal_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
           simp only [h0, ↓reduceIte, fcom, fcomVal, ValComState.stepInput, StateT.run, eq_self,
             ProbComp.eval_pure, PMF.pure_map]
           erw [PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
-            closeEval_fcom_queryNet_inr κ {0} .deliverCommit]
+            closeEval_ideal_queryNet_inr fcom κ {0} .deliverCommit]
           simp only [fcom, fcomVal, ValComState.stepBackdoor, ValComState.applyDeliverCommit,
             ValComState.committed, StateT.run, ProbComp.eval_pure, PMF.pure_map]
           erw [PMF.pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
         | committed h | opened b =>
-          erw [closeEval_comp_handle]
+          erw [Machine.closeEval_comp_handle]
           simp only [liftAdversary, Machine.liftRight, roCommitSim, h1, hr, ↓reduceIte, StateT.run,
             Machine.liftRightProgram_pure, c0Step, PMF.pure_map, Prod.map]
           erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
       | deliverOpen o =>
         cases hr : s.recState with
         | waiting | opened b =>
-          erw [closeEval_comp_handle]
+          erw [Machine.closeEval_comp_handle]
           simp only [liftAdversary, Machine.liftRight, roCommitSim, h1, hr, ↓reduceIte, StateT.run,
             Machine.liftRightProgram_pure, c0Step, PMF.pure_map, Prod.map]
           erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
         | committed h =>
-          erw [closeEval_comp_handle]
+          erw [Machine.closeEval_comp_handle]
           simp only [liftAdversary, Machine.liftRight, roCommitSim, h0, h1, hr, ↓reduceIte,
             StateT.run, c0Step, Bool.false_eq_true, Machine.liftRightProgram_bind]
           erw [Machine.runFrom_bind, Machine.closeEval_bind, closeEval_simROEval]
@@ -397,7 +402,7 @@ private theorem c0_ideal_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
             simp only [h0, ↓reduceIte, fcom, fcomVal, ValComState.stepInput, ValComState.applyOpen,
               StateT.run, eq_self, ProbComp.eval_pure, PMF.pure_map]
             erw [PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
-              closeEval_fcom_queryNet_inr κ {0} .deliverOpen]
+              closeEval_ideal_queryNet_inr fcom κ {0} .deliverOpen]
             simp only [fcom, fcomVal, ValComState.stepBackdoor, ValComState.applyDeliverOpen,
               StateT.run, Bool.true_and, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
             erw [PMF.pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
@@ -549,29 +554,15 @@ theorem advantage_roCommit_corruptCommitter (saltBits outBits : ℕ → ℕ)
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj hs'
       exact hc0 hv
   have habsorb₁ : ∀ q st, OracleComp.FlagBad st → ∀ x ∈ (h₁ q st).support,
-      OracleComp.FlagBad x.2 := by
-    intro q ⟨s, flag⟩ hbad x hx
-    have hfl : flag = true := hbad
-    subst hfl
-    simp only [h₁, OracleComp.withBadFlag, PMF.mem_support_map_iff] at hx
-    obtain ⟨⟨_, _, _⟩, _, rfl⟩ := hx
-    simp [OracleComp.FlagBad]
+      OracleComp.FlagBad x.2 := (OracleComp.isFlagMonotone_withBadFlag _).absorb
   have hagree : ∀ q st, C0Inv st → ¬OracleComp.FlagBad st → ∀ a st',
       ¬OracleComp.FlagBad st' → h₁ q st (a, st') = h₂ q st (a, st') := by
     intro q ⟨s, flag⟩ hinv hnf a ⟨s', flag'⟩ hnf'
     have hfl : flag = false := Bool.eq_false_iff.mpr hnf
     have hfl' : flag' = false := Bool.eq_false_iff.mpr hnf'
     subst hfl; subst hfl'
-    have hrew : ∀ (b : Bool),
-        OracleComp.withBadFlag (c0Step b outBits κ) q (s, false) (a, (s', false)) =
-          c0Step b outBits κ q s (a, (s', false)) := fun b => by
-      simp only [OracleComp.withBadFlag, Bool.false_or]
-      have hid : (Prod.map id (Prod.map id (fun x : Bool => x)) :
-          ROExecSpec q × C0Base × Bool → ROExecSpec q × C0Base × Bool) = id := by
-        funext ⟨_, _, _⟩; rfl
-      rw [hid, PMF.map_id]
     dsimp only [h₁, h₂]
-    rw [hrew true, hrew false]
+    rw [OracleComp.withBadFlag_false, OracleComp.withBadFlag_false]
     rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
     · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;> rfl
     · rfl
@@ -591,14 +582,14 @@ theorem advantage_roCommit_corruptCommitter (saltBits outBits : ℕ → ℕ)
             simp only [PMF.pure_map]
             by_cases hvh : v = h
             · subst hvh
-              have hmem : (o, v) ∈ s.cache := mem_of_lookup_eq_some hlook
+              have hmem : (o, v) ∈ s.cache := List.mem_of_lookup_eq_some hlook
               have hvalmem : v ∈ s.cache.map Prod.snd := List.mem_map.mpr ⟨(o, v), hmem, rfl⟩
               have hext : s.extracted = some o.1 := by
                 cases he : s.extracted with
                 | none => exact False.elim (hnone v hr he hvalmem)
                 | some b₀ =>
                   obtain ⟨e, hemem, he2, he1⟩ := hsome v b₀ hr he
-                  have heq := eq_of_nodup_map_snd hnd hmem hemem he2.symm
+                  have heq := List.inj_on_of_nodup_map hnd hmem hemem he2.symm
                   rw [← he1, ← heq]
               simp [hext]
             · simp [hvh]
@@ -627,7 +618,7 @@ theorem advantage_roCommit_corruptCommitter (saltBits outBits : ℕ → ℕ)
     · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;> rfl
     · rfl
   have hinv0 : C0Inv s₀ := ⟨List.nodup_nil, (fun _ h => by cases h), (fun _ _ h => by cases h)⟩
-  have hclose := closeTo_runWith_of_untilBad_inv h₁ h₂ C0Inv OracleComp.FlagBad
+  have hclose := ProbOracleComp.closeTo_runWith_of_untilBad_inv h₁ h₂ C0Inv OracleComp.FlagBad
     hinv₁ habsorb₁ hagree (Z κ z) hinv0 (by simp [OracleComp.FlagBad, s₀])
   let size : C0Base × Bool → ℕ := fun st => (c0Forbidden st.1).length
   have hstep_bad : ∀ q st, ¬OracleComp.FlagBad st →
@@ -755,7 +746,7 @@ theorem advantage_roCommit_corruptCommitter (saltBits outBits : ℕ → ℕ)
       have hl := hlen_eval hv
       dsimp only [size, c0Forbidden]; simp; omega
   have hbad := ProbOracleComp.toOuterMeasure_bad_choose_two_le size (((2 : ℝ≥0∞) ^ outBits κ)⁻¹)
-    hstep_bad hgrow (probIsQueryBounded_of_polyBounded (hZ κ z)) (s := s₀)
+    hstep_bad hgrow (probIsQueryBounded_of_isQueryBounded (hZ κ z)) (s := s₀)
     (by simp [OracleComp.FlagBad, s₀])
   have hsz0 : size s₀ = 0 := rfl
   rw [hsz0, mul_zero, zero_add] at hbad

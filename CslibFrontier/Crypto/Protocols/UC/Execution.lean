@@ -86,6 +86,8 @@ evaluated at `κ` plus the adversary's budget.
   `liftNet (m >>= g)` against a protocol-interface machine.
 * `Cslib.Crypto.Protocols.UC.closeEval_ideal_queryNet_inl`: evaluating an adversary-routed party
   input against a corruption-routed ideal functionality.
+* `Cslib.Crypto.Protocols.UC.closeEval_ideal_queryNet_inr`: evaluating an adversary-routed
+  backdoor query against a corruption-routed ideal functionality.
 * `Cslib.Crypto.Protocols.UC.advantage_self`, `Cslib.Crypto.Protocols.UC.advantage_comm`,
   `Cslib.Crypto.Protocols.UC.advantage_triangle`: the advantage is a pseudometric on executions.
 * `Cslib.Crypto.Protocols.UC.SimPolyBound.refl`, `Cslib.Crypto.Protocols.UC.SimPolyBound.trans`:
@@ -417,6 +419,23 @@ theorem closeEval_ideal_queryNet_inl {BackQ BackR : Type}
   · simp only [hi, ↓reduceIte]
     rw [corruptRouter_handle_inr_inl_of_notMem _ _ hi]
     rfl
+
+/-- Library infrastructure (no cited result): evaluating an adversary-routed backdoor query
+`queryNet (.inr q)` against `corruptRouter C (F.toProtocol κ C)` runs `F.onBackdoor q` and wraps
+the reply in `.inr`. -/
+theorem closeEval_ideal_queryNet_inr {BackQ BackR : Type}
+    (F : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
+    (q : BackQ) (sF : F.State) :
+    Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom
+      (Machine.liftRightProgram (partySpec n In Out)
+        (queryNet (NetQ := RoutedNetQ n In BackQ) (NetR := RoutedNetR Out BackR)
+          (.inr q))) sF) =
+      (((F.onBackdoor q).run sF).eval).map fun (r, sF') => ((.inr r), sF') := by
+  change Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom
+    (ProbOracleComp.query (.inr (.inr q))) sF) = _
+  erw [Machine.runFrom_query, corruptRouter_handle_inr_inr]
+  erw [StateT.run_map, Machine.closeEval_map]
+  exact congrArg (PMF.map _) (Machine.closeEval_sample ((F.onBackdoor q).run sF))
 
 /-- The adversary in front of the network port: party queries pass through unchanged, and the
 adversary's activations call the network port. -/

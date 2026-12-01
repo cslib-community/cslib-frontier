@@ -31,8 +31,8 @@ state.
   the ideal-world simulator owns and may program the oracle cache internally. This is in
   contrast with setup that is global, which a simulator does not control; [CanettiDPW2007]
   studies that setting and is cited here only for the contrast.
-* The constructors `fro`, `froUniform` and `froDyadic` ask for lawful equality on `Query`, so
-  that a repeated query returns the cached answer (`evalRandomOracle_repeat`).
+* The constructors `fro` and `froDyadic` ask for lawful equality on `Query`, so that a repeated
+  query returns the cached answer (`evalRandomOracle_repeat`).
 * Callers needing session-tagged queries can instantiate the polymorphic `Query` parameter with a
   session-prefixed query type.
 * `Protocol.PolyBounded` counts oracle calls and private coin draws only; local computation is
@@ -42,7 +42,6 @@ state.
 
 * `Cslib.Crypto.Protocols.UC.RandomOracleState`, `Cslib.Crypto.Protocols.UC.evalRandomOracle`,
   `Cslib.Crypto.Protocols.UC.fro`: generic ideal local random oracle.
-* `Cslib.Crypto.Protocols.UC.froUniform`: fixed-range uniform random oracle over a finite `Value`.
 * `Cslib.Crypto.Protocols.UC.dyadicSample`, `Cslib.Crypto.Protocols.UC.froDyadic`: computable
   single-call uniform `bits κ`-bit sampler and local random oracle over `ℕ`.
 
@@ -51,8 +50,7 @@ state.
 * `Cslib.Crypto.Protocols.UC.eval_dyadicSample_apply`,
   `Cslib.Crypto.Protocols.UC.eval_dyadicSample_le`,
   `Cslib.Crypto.Protocols.UC.toOuterMeasure_dyadicSample_mem_list_le`.
-* `Cslib.Crypto.Protocols.UC.fro_polyBounded`, `Cslib.Crypto.Protocols.UC.froUniform_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.froDyadic_polyBounded`.
+* `Cslib.Crypto.Protocols.UC.fro_polyBounded`, `Cslib.Crypto.Protocols.UC.froDyadic_polyBounded`.
 * `Cslib.Crypto.Protocols.UC.evalRandomOracle_secParam_eq`,
   `Cslib.Crypto.Protocols.UC.evalRandomOracle_repeat`.
 
@@ -94,8 +92,8 @@ All party ports (`onInput i q`) and the backdoor (`onBackdoor q`) share one lazy
 party queries are not leaked to the adversary.
 
 The distribution of a fresh answer is supplied by the caller: `sample κ q` is drawn the first
-time that `q` is asked, and it need not be uniform. `froUniform` and `froDyadic` are the
-specialisations to uniform draws.
+time that `q` is asked, and it need not be uniform. `froDyadic` is the specialisation to uniform
+`bits κ`-bit draws.
 
 Equality on `Query` has to be lawful. Then a repeated query finds its own cache entry and gets
 the same answer at every port (`evalRandomOracle_repeat`); with an equality that does not
@@ -113,12 +111,6 @@ def fro (n : ℕ) {Query Value : Type} [BEq Query] [LawfulBEq Query]
     let v ← evalRandomOracle sample q
     return some v
   onBackdoor q := evalRandomOracle sample q
-
-/-- Fixed-range uniform random oracle over any nonempty finite `Value` (e.g. `BitVec ℓ`). -/
-noncomputable def froUniform (n : ℕ) (Query Value : Type) [BEq Query] [LawfulBEq Query]
-    [Fintype Value] [Nonempty Value] :
-    IdealFunctionality n Query Value Query Value :=
-  fro n fun _ _ => ProbComp.uniform Value
 
 /-- Computable single-call uniform sampler over `{0, ..., 2 ^ bits κ - 1} ⊆ ℕ`.
 Returns `0` with probability `1` when `bits κ = 0`. -/
@@ -226,23 +218,6 @@ theorem fro_polyBounded (n : ℕ) {Query Value : Type} [BEq Query] [LawfulBEq Qu
     (fro n sample).toProtocol.PolyBounded (Polynomial.C B) := fun κ C => by
   rw [Polynomial.eval_C]
   exact fro_isBounded n hB κ C
-
-/-- `froUniform` makes at most `1` call per activation. -/
-theorem froUniform_isBounded (n : ℕ) (Query Value : Type) [BEq Query] [LawfulBEq Query]
-    [Fintype Value] [Nonempty Value] (κ : ℕ) (C : Finset (Fin n)) :
-    ((froUniform n Query Value).toProtocol κ C).IsBounded 1 :=
-  fro_isBounded n (fun _ _ => by
-    rw [ProbComp.uniform, PFunctor.FreeM.map_eq_map]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (OracleComp.IsCostBounded.query (spec := unifSpec) (cost := fun _ => 1)
-        (Fintype.card Value - 1))) κ C
-
-/-- `froUniform` has polynomial call budget `1`. -/
-theorem froUniform_polyBounded (n : ℕ) (Query Value : Type) [BEq Query] [LawfulBEq Query]
-    [Fintype Value] [Nonempty Value] :
-    (froUniform n Query Value).toProtocol.PolyBounded 1 := fun κ C => by
-  rw [Polynomial.eval_one]
-  exact froUniform_isBounded n Query Value κ C
 
 /-- `froDyadic` makes at most `1` call per activation on every state. -/
 theorem froDyadic_isBounded (n : ℕ) (Query : Type) [BEq Query] [LawfulBEq Query]
