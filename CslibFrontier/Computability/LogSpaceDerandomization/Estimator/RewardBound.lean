@@ -60,12 +60,12 @@ variable {B P}
 
 /-- The corrections of a stage, by those on its vertices. -/
 private theorem corrE_eq_extend {l : ℕ} (h : B.size l ≤ P) :
-    B.corrE P l HP.k = extendZero (B.embed P l h) (exactCorr B P l) := by
+    B.corrE P l HP.k = extendBlock (B.embed P l h) (B.embed P l h) (exactCorr B P l) := by
   classical
   have hc : exactCorr B P l = HP.correction (vertexMask B P l) (vertexMask B P l)
       ((16 : ℝ)⁻¹ ^ l) (B.exact P l) := hierarchyCorrection_eq _ _ _ _ _ _
   rw [HierarchyBase.corrE, correctionIter_last, HierarchyBase.stage_eq h,
-    HP.correction_extendZero _ _ _ _ (FourthRootHierarchyParams.NormalizedRow.rank_pos HP),
+    HP.correction_extendBlock _ _ _ _ (FourthRootHierarchyParams.NormalizedRow.rank_pos HP),
     rate_eq_source_grid, hc]
   rfl
 
@@ -104,13 +104,15 @@ private theorem rewardVec_eq_extend (e : Fin (B.size 0) → ℝ) (h0 : B.size 0 
         HierarchyBase.parent_embed hl hl' a
       rw [(B.embed P (l + 1) hl).injective.extend_apply, hc, HierarchyBase.symbol_embed hl,
         (B.embed P l hl').injective.extend_apply, detectorWeight_embed]
-      have hsum : ∑ z, extendZero (B.embed P l hl') (exactCorr B P l) (B.embed P l hl' c) z *
+      have hsum : ∑ z, extendBlock (B.embed P l hl') (B.embed P l hl') (exactCorr B P l)
+          (B.embed P l hl' c) z *
             Function.extend (B.embed P l hl') (exactReward B P e l) 0 z =
           (exactCorr B P l *ᵥ exactReward B P e l) c := by
         refine (Fintype.sum_of_injective (B.embed P l hl') (B.embed P l hl').injective _ _
           (fun z hz => ?_) fun z => ?_).symm
         · rw [Function.extend_apply' _ _ _ hz, Pi.zero_apply, mul_zero]
-        · rw [extendZero_apply, (B.embed P l hl').injective.extend_apply]
+        · rw [extendBlock_apply_apply (B.embed P l hl').injective (B.embed P l hl').injective,
+            (B.embed P l hl').injective.extend_apply]
       rw [hsum]
       have hstep : exactReward B P e (l + 1) = exactProj B P l *ᵥ
           (exactReward B P e l + exactCorr B P l *ᵥ exactReward B P e l) :=
@@ -125,7 +127,7 @@ private theorem rewardVec_eq_extend (e : Fin (B.size 0) → ℝ) (h0 : B.size 0 
         rw [B.exists_embed_iff hl, not_lt] at hx
         exact size_le_parent hx
       rw [Function.extend_apply' _ _ _ hx, Function.extend_apply' _ _ _ hx',
-        sum_eq_zero fun z _ => by rw [extendZero_of_not_left _ _ hx', zero_mul]]
+        sum_eq_zero fun z _ => by rw [extendBlock_eq_zero _ (Or.inl hx'), zero_mul]]
       simp
 
 end Exact

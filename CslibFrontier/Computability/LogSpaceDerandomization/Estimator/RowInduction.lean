@@ -55,16 +55,22 @@ private theorem prepTrue_mem {P : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyP
       (mul_le_of_le_one_left (HP.ρ_nonneg _) (polynomialPrepCutoff4_le_one _ _)).trans
         (HP.ρ_le_one _)⟩,
       fun h => ?_⟩
-    rw [prepTruth, polynomialPrepCutoff4_eq_zero HP.θ_pos h, zero_mul]
+    rw [prepTruth, atomPrep, polynomialPrepCutoff4_eq_zero HP.θ_pos h, zero_mul]
   have hnarrow : narrowPrep τ.frame (copyBase P HP) HP.K (colCap HP) (polynomialAuxCutoff4 HP.θ)
       HP.incomingCutoff (polynomialPrepCutoff4 HP.θ) HP.ρ (τ.matrix B) σ x y ∈ Set.Icc 0 1 ∧
       (τ.matrix B x y / rate τ.frame.a ≤ HP.θ / 2 → narrowPrep τ.frame (copyBase P HP) HP.K
         (colCap HP) (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff (polynomialPrepCutoff4 HP.θ)
           HP.ρ (τ.matrix B) σ x y = 0) := by
-    unfold narrowPrep
+    classical
+    let gate := columnGate (τ.frame.X (copyBase P HP)) HP.incomingCutoff (colCap HP)
+      (auxTruth τ.frame (copyBase P HP) HP.K (polynomialAuxCutoff4 HP.θ) (τ.matrix B)) σ y
+    let prep := prepTruth τ.frame (copyBase P HP) HP.K (polynomialPrepCutoff4 HP.θ) HP.ρ
+      (τ.matrix B) σ x y
+    change prep * gate ∈ Set.Icc 0 1 ∧
+      (τ.matrix B x y / rate τ.frame.a ≤ HP.θ / 2 → prep * gate = 0)
     refine ⟨⟨mul_nonneg hprep.1.1 (incoming_mem _).1,
       (mul_le_of_le_one_left (incoming_mem _).1 hprep.1.2).trans (incoming_mem _).2⟩, fun h => ?_⟩
-    rw [hprep.2 h, zero_mul]
+    exact (congrArg (· * gate) (hprep.2 h)).trans (zero_mul gate)
   obtain ⟨F, l, κ, b⟩ := τ
   cases κ <;> cases b <;> first
     | exact hprep
@@ -499,7 +505,7 @@ theorem exists_row_step : ∃ (pad : ℕ) (ζ η C : ℝ), 0 < ζ ∧ 2 * entryC
     congr 1
     funext σ x y
     have hr := firstRank_target τ.frame (copyBase P HP) HP.K (τ.matrix B) (secondTrue B τ) p.ζ σ x
-    simp only [auxTruth, trueRowTable, hr]
+    simp only [auxTruth, auxScore, trueRowTable, hr, rankOf]
   have hf := rate_pos τ.frame.a
   have hu := rate_pos τ.frame.u
   have hnar := rootDistPow_narrow_le (N := P) (u := rate τ.frame.u) (f := rate τ.frame.a)

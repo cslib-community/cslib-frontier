@@ -239,9 +239,9 @@ theorem truth_eq (hζ : p.ζ ≠ 0) (σ : Environment P 3) (x y : ZMod P) : τ.t
     cases b with
     | true =>
       simp only [preTruth, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn, trueGate,
-        trueMult, narrowPrep, Bool.not_true, Bool.false_eq_true, false_and, ↓reduceIte,
+        trueMult, Bool.not_true, Bool.false_eq_true, false_and, ↓reduceIte,
         Option.isSome_some, mul_one]
-      rw [hprep]
+      exact congrArg (· * _) (hprep _ _ _).symm
     | false => simpa [preTruth, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn, prepTrue,
         RowTask.preparation, RowTask.matrix, RowTask.entryFn, trueGate, trueMult] using
         hnarrow _ _ _
@@ -249,9 +249,9 @@ theorem truth_eq (hζ : p.ζ ≠ 0) (σ : Environment P 3) (x y : ZMod P) : τ.t
     cases b with
     | true =>
       simp only [preTruth, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn, trueGate,
-        trueMult, narrowPrep, Bool.not_true, Bool.false_eq_true, false_and, ↓reduceIte,
+        trueMult, Bool.not_true, Bool.false_eq_true, false_and, ↓reduceIte,
         Option.isSome_some, mul_one]
-      rw [hprep]
+      exact congrArg (· * _) (hprep _ _ _).symm
     | false => simpa [preTruth, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn, prepTrue,
         RowTask.preparation, RowTask.matrix, RowTask.entryFn, trueGate, trueMult] using
         hnarrow _ _ _

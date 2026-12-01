@@ -274,12 +274,10 @@ omit hg in
 private theorem resid_zero {l : ℕ} (h : B.Fits Hz l) {x y : ZMod P}
     (hxy : B.size l ≤ x.val ∨ B.size l ≤ y.val) : B.resid P l x y = 0 := by
   rw [HierarchyBase.resid, HierarchyBase.stage_eq h.size_le,
-    HP.residual_extendZero _ _ _ _ (rank_pos HP)]
-  rcases hxy with hx | hy
-  · exact extendZero_of_not_left _ _ fun he =>
-      hx.not_gt ((B.exists_embed_iff h.size_le x).1 he)
-  · exact extendZero_of_not_right _ _ fun he =>
-      hy.not_gt ((B.exists_embed_iff h.size_le y).1 he)
+    HP.residual_extendBlock _ _ _ _ (rank_pos HP)]
+  refine extendBlock_eq_zero _ (hxy.imp ?_ ?_)
+  · exact fun hx he => hx.not_gt ((B.exists_embed_iff h.size_le x).1 he)
+  · exact fun hy he => hy.not_gt ((B.exists_embed_iff h.size_le y).1 he)
 
 /-- The bins and the tail of an entry of the stage. -/
 private theorem sum_stage (x y : ZMod P) : ∑ k ∈ range (n + 1),
