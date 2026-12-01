@@ -59,9 +59,10 @@ provides. Its conclusion is the premise of strategy extraction,
   conditioned law.
 * `Cslib.PCP.ParallelRepetition.isEmbeddable_map_condLaw_tuples`: the exact embedding of the second
   stage.
-* `Cslib.PCP.ParallelRepetition.isEmbeddable_filter_questions_of_shared`: an embedding of the first
+* `Cslib.PCP.ParallelRepetition.isEmbeddable_filter_questions_of_apply_eq_mul`,
+  `Cslib.PCP.ParallelRepetition.isEmbeddable_filter_questions_of_shared`: an embedding of the first
   stage gives an embedding of the questions of `G` in the conditioned repetition, with the same
-  error.
+  error, for an arbitrary factorizing shared observable and for `shared`.
 
 ## References
 
@@ -368,6 +369,41 @@ theorem isEmbeddable_map_condLaw_tuples [Fintype A] [Fintype B]
   rw [PMF.map_comp] at h
   exact h
 
+/-- **Second stage and composition for an arbitrary shared observable**
+[Holenstein, proof of Lemma 6.4, (6.17)–(6.19) and Lemma 5.4][Holenstein2009]:
+if under `W_C` the joint law of `(((x_j, S), (y_j, S)), (x, y))` factors in the product form (5.5),
+then any embedding of `P₀` in `((x_j, y_j), (S, S))` composes with Lemma 5.4 and forgetting `S` to
+yield an embedding of `P₀` in the conditioned repetition questions `((x_j, y_j), (x, y))` with the
+same error `ε`. -/
+theorem isEmbeddable_filter_questions_of_apply_eq_mul {σ : Type*} [Fintype σ]
+    (hC : ∃ q ∈ G.winsOn ha hb C, q ∈ (G.pow n).questions.support)
+    (S : Sample X Y C → σ) (c : X × σ → Y × σ → ℝ≥0∞)
+    (f : X × σ → (Fin n → X) → ℝ≥0∞) (g : Y × σ → (Fin n → Y) → ℝ≥0∞)
+    (hf : ∀ a x, f a x ≠ ∞) (hg : ∀ b y, g b y ≠ ∞)
+    (hJ : ∀ a b x y,
+      ((condLaw G C ha hb hC).map fun ω =>
+        ((((ω.2 j).1, S ω), ((ω.2 j).2, S ω)), (Prod.fst ∘ ω.2, Prod.snd ∘ ω.2)))
+        ((a, b), (x, y)) = c a b * f a x * g b y)
+    {P₀ : PMF (X × Y)} {ε : ℝ}
+    (h : IsEmbeddable P₀ ((condLaw G C ha hb hC).map fun ω => (ω.2 j, (S ω, S ω))) ε) :
+    IsEmbeddable P₀
+      (((G.pow n).questions.filter (G.winsOn ha hb C) hC).map fun (x, y) => ((x j, y j), (x, y)))
+      ε := by
+  have h₂ : IsEmbeddable (((condLaw G C ha hb hC).map fun ω =>
+      (ω.2 j, (S ω, S ω))).map fun ((x, y), (s, t)) => ((x, s), (y, t)))
+      ((condLaw G C ha hb hC).map fun ω =>
+        ((((ω.2 j).1, S ω), ((ω.2 j).2, S ω)), (Prod.fst ∘ ω.2, Prod.snd ∘ ω.2))) 0 := by
+    have hraw := isEmbeddable_map_fst_of_apply_eq_mul _ c f g hf hg hJ
+    rw [PMF.map_comp] at hraw ⊢
+    exact hraw
+  have h₃ := (h.trans h₂).map (fun (_ : X) (su : σ × (Fin n → X)) => su.2)
+    (fun (_ : Y) (tv : σ × (Fin n → Y)) => tv.2)
+  rw [add_zero] at h₃
+  convert h₃ using 2
+  rw [← map_condLaw_questions hC]
+  simp only [PMF.map_comp]
+  rfl
+
 /-- **The two stages of Holenstein's embedding, composed** [Holenstein, proof of
 Lemma 6.4][Holenstein2009]. Let `S = shared j`. If a law `P₀` embeds with error `ε` in the law of
 `((x_j, y_j), (S, S))` under `W_C`, as Corollary 5.3 (`isEmbeddable_diag_of_dist_le`) provides, then
@@ -381,22 +417,8 @@ theorem isEmbeddable_filter_questions_of_shared [Fintype A] [Fintype B]
     IsEmbeddable P₀
       (((G.pow n).questions.filter (G.winsOn ha hb C) hC).map fun (x, y) => ((x j, y j), (x, y)))
       ε := by
-  -- The second stage, from the regrouped output of the first.
-  have h₂ : IsEmbeddable (((condLaw G C ha hb hC).map fun ω =>
-      (ω.2 j, (shared ha hb j ω, shared ha hb j ω))).map fun ((x, y), (s, t)) => ((x, s), (y, t)))
-      ((condLaw G C ha hb hC).map fun ω =>
-        ((((ω.2 j).1, shared ha hb j ω), ((ω.2 j).2, shared ha hb j ω)),
-          (Prod.fst ∘ ω.2, Prod.snd ∘ ω.2))) 0 := by
-    rw [PMF.map_comp]
-    exact isEmbeddable_map_condLaw_tuples j hC
-  -- Compose, and forget `S`.
-  have h₃ := (h.trans h₂).map (fun (_ : X) (su : Shared X Y A B C j × (Fin n → X)) => su.2)
-    (fun (_ : Y) (tv : Shared X Y A B C j × (Fin n → Y)) => tv.2)
-  rw [add_zero] at h₃
-  convert h₃ using 2
-  rw [← map_condLaw_questions hC]
-  simp only [PMF.map_comp]
-  rfl
+  obtain ⟨c, f, g, hf, hg, hJ⟩ := exists_map_condLaw_apply_eq_mul j hC
+  exact isEmbeddable_filter_questions_of_apply_eq_mul j hC (shared ha hb j) c f g hf hg hJ h
 
 end Factors
 
