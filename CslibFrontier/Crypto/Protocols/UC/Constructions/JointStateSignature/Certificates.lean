@@ -63,9 +63,6 @@ variable {α : Type} {encIn : α ↪ List Bool}
 
 /-! ### Replies of the multi-session functionality -/
 
-private abbrev encTriple : (List Bool × List Bool × List Bool) ↪ List Bool :=
-  encPair encBits (encPair encBits encBits)
-
 /-- Whether a reply reports that key generation is requested. -/
 private def reportsKeyGen : RoutedNetR SigOutput SigBackR → Bool
   | .inr (.keyGenPending pending) => pending
@@ -110,7 +107,7 @@ private theorem computable_signRequest_comp {r : α → RoutedNetR SigOutput Sig
 @[local fun_prop]
 private theorem computable_verifyRequest_comp {r : α → RoutedNetR SigOutput SigBackR}
     (hr : ComputableInPolyTime r encIn sigIdealNetPort.reply) :
-    ComputableInPolyTime (fun a => verifyRequest (r a)) encIn (encOption encTriple) :=
+    ComputableInPolyTime (fun a => verifyRequest (r a)) encIn (encOption encSigVerifyTriple) :=
   computable_verifyRequest.comp hr
 
 /-! ### Inputs and queries as words -/

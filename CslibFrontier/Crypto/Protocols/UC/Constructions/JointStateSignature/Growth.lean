@@ -83,7 +83,7 @@ private theorem length_back_signPending (o : Option (List Bool)) :
 
 private theorem length_back_verifyPending (o : Option (List Bool × List Bool × List Bool)) :
     (sigBackPort.reply (SigBackR.verifyPending o)).length =
-      (encOption (encPair encBits (encPair encBits encBits)) o).length + 3 := rfl
+      (encOption encSigVerifyTriple o).length + 3 := rfl
 
 private theorem length_back_ack : (sigBackPort.reply SigBackR.ack).length = 3 := rfl
 
@@ -106,9 +106,9 @@ private theorem inSize_le (x : SigInput) : inSize x ≤ (sigIOPort.query x).leng
   · exact Nat.le_add_right _ 3
   · exact Nat.zero_le _
   · have h : (sigIOPort.query (SigInput.verify pk msg sig)).length =
-        (encPair encBits (encPair encBits encBits) (pk, msg, sig)).length + 5 := rfl
+        (encSigVerifyTriple (pk, msg, sig)).length + 5 := rfl
     have hbits : ∀ w : List Bool, encBits w = w := fun _ => rfl
-    rw [h, length_encPair, length_encPair]
+    rw [h, encSigVerifyTriple, length_encPair, length_encPair]
     simp only [inSize, hbits]
     omega
   · exact Nat.zero_le _
@@ -143,7 +143,7 @@ private theorem inSize_reported_le (r : RoutedNetR SigOutput SigBackR) (x : SigI
   · simp [jucReported] at hx
   · obtain rfl : SigInput.verify pk msg sig = x := by simpa [jucReported] using hx
     rw [length_idealReply_back, length_back_verifyPending, encOption_some, List.length_cons,
-      length_encPair, length_encPair]
+      encSigVerifyTriple, length_encPair, length_encPair]
     simp only [inSize, hbits]
     omega
   · simp [jucReported] at hx
@@ -166,8 +166,8 @@ private theorem length_enc_fsigOnInput_le (i : Fin 2) (x : SigInput) (e : SigSta
   · rcases x with _ | _ | msg | _ | ⟨pk, msg, sig⟩ | _ <;>
       simp only [fsigOnInput_one, SigSlots.onVerifier, inSize] <;>
       (try split_ifs) <;>
-      (try simp only [encOption_some, encOption_none, List.length_cons, List.length_nil,
-        length_encPair, hbits]) <;>
+      simp only [encOption_some, encOption_none, List.length_cons, List.length_nil,
+        encSigVerifyTriple, length_encPair, hbits] <;>
       omega
 
 /-- The reply to a party input is not longer than the state word. -/
@@ -201,15 +201,15 @@ private theorem length_enc_sigRoutedCall_le (C : Finset (Fin 2)) (i : Fin 2) (x 
   · exact length_enc_fsigOnInput_le i x e
 
 private theorem length_verdict_table_le (e : SigState) (pk msg sig : List Bool) (ok : Bool) :
-    (encList (encPair encBool (encPair encBits (encPair encBits encBits)))
-        (e.verdict pk msg sig ok).2).length ≤
-      (encList (encPair encBool (encPair encBits (encPair encBits encBits)))
-        e.verifyTable).length + 4 * pk.length + 4 * msg.length + 2 * sig.length + 11 := by
+    (encList (encPair encBool encSigVerifyTriple) (e.verdict pk msg sig ok).2).length ≤
+      (encList (encPair encBool encSigVerifyTriple) e.verifyTable).length +
+        4 * pk.length + 4 * msg.length + 2 * sig.length + 11 := by
   have hbits : ∀ w : List Bool, encBits w = w := fun _ => rfl
   have hb : ∀ b : Bool, (encBool b).length = 1 := fun b => by cases b <;> rfl
   cases hl : lookupVerify e.verifyTable pk msg sig <;>
     simp only [SigState.verdict, hl] <;> split_ifs <;>
-    simp only [encList_cons, List.length_append, length_frame, length_encPair, hbits, hb] <;>
+    simp only [encList_cons, List.length_append, length_frame, encSigVerifyTriple,
+      length_encPair, hbits, hb] <;>
     omega
 
 /-- A backdoor query lengthens the state word by at most twelve times its word. -/
