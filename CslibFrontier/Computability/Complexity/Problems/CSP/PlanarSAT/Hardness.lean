@@ -124,9 +124,10 @@ a constraint are allowed.
 `mem_iff_continuousScopeFaceDrawing` gives this interpretation using continuous
 complement components and marked boundary sides on the occurring variables.
 `CSP.admitsContinuousScopeFaceDrawing_iff_declared` allows unused declared variables.
-The drawing is connected whenever this declaration is nonempty. Boundary walks are read clockwise
-as in [DvorakKupec2015], p. 434, with the reversed order around the corresponding
-incidence star.
+The drawing is connected whenever this declaration is nonempty. The clockwise boundary
+convention of [DvorakKupec2015], p. 434 gives the reversed order around the incidence
+star. `CSP.admitsContinuousScopeFaceDrawing_iff_reverse_turns` reflects the drawing to
+use the counterclockwise face convention of Definition 12 with the same scope order.
 
 The native input is a framed list of constraint records with binary variable names.
 A scope retains each argument position, including repeated variables. Each list row
