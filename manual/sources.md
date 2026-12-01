@@ -4998,6 +4998,17 @@ The numerical prime-window corollary uses the existing elementary prime-count es
 `CountingHierarchy.ResidueSign` formalizes Proposition 2.6's computational sign conclusion for one uniform residue evaluator, binary magnitude/exclusion bounds and the disclosed strict oracle/majority-verifier levels.
 Its checked clients illustrate 8 → 13 → 21 arithmetic bookkeeping and the 21 → 24 → 25 → 26 sign/choice/language compatibility chain; characteristic coefficients, real geometry and the ETR theorem remain outside this development.
 
+<a id="openai-lamps26"></a>
+## openai-lamps26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, proof of Lemma 7.2 (barycentric separation).
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[BalancedHash.lean](../CslibFrontier/Probability/BalancedHash.lean) proves the existence of the hash maps between successive batches: a map whose fibers on every prescribed cell are within a factor `1 ± ε` of their means, by the multiplicative Chernoff bound and a union bound, as in the paper.
+The reports, the lamp graph of Lemma 7.2 and the rest of Theorem 7.1 are not formalized there.
+[Identifying a word from its reports](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L79-L140).
+
 <a id="openai-distinctness26"></a>
 ## openai-distinctness26
 

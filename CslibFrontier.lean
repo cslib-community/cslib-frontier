@@ -6885,6 +6885,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.EndpointInpu
 public import CslibFrontier.Foundations.Probability.Multilinear.Bonami
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SegmentArrangement
 public import CslibFrontier.Logics.Propositional.CSP
+public import CslibFrontier.Probability.BalancedHash
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Bundles
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Clocked
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHealProg
