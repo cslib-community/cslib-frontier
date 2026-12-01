@@ -12,9 +12,9 @@ public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSign
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Redundant
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Map
 
 /-!
 # Classical-ROM draft-issuer conservation via UOV hash-and-sign
@@ -367,19 +367,9 @@ private noncomputable def romDraftJointStep
     (romDraftBridgeHandler com scheme policy bound keys.1 q s.1) s.2).map
     fun ((a, b), c) => (a, b, c)
 
-private theorem romDraftJointStep_pure_inv
-    {PolicyState Nullifier Context Opening Commitment Sig Query Digest α : Type}
-    {a₀ : α} {ist₀ : IssuerState Nullifier Context Opening Commitment Sig PolicyState}
-    {cache₀ : List (Query × Digest)}
-    {acc₀ : List (Conservation.Request Nullifier Context Opening Commitment Sig)}
-    (hinv : ist₀.accepted = acc₀) :
-    ∀ a s', (a, s') ∈ (PMF.pure (a₀, (ist₀, (cache₀, acc₀)))).support → s'.1.accepted = s'.2.2 := by
-  intro a s' hsupp
-  rw [PMF.mem_support_pure_iff] at hsupp
-  rcases Prod.mk.inj hsupp with ⟨_, rfl⟩
-  exact hinv
-
-private theorem romDraftJointStep_invariant_and_proj
+/-- One joint step of the bridge and the UOV issuer tracks the extracted handler's state together
+with the UOV issuer's copy of the accepted requests. -/
+private theorem romDraftJointStep_map_state
     {PolicyState Nullifier Context Opening Commitment PK SK Sig Query Digest IssueHint : Type}
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
     [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
@@ -391,260 +381,55 @@ private theorem romDraftJointStep_invariant_and_proj
     (s : IssuerState Nullifier Context Opening Commitment Sig PolicyState ×
       (List (Query × Digest) ×
         List (Conservation.Request Nullifier Context Opening Commitment Sig)))
-    (hinv : s.1.accepted = s.2.2) :
-    (∀ a s', (a, s') ∈ (romDraftJointStep com scheme policy bound keys q s).support →
-      s'.1.accepted = s'.2.2) ∧
+    (hinv : s.2.2 = s.1.accepted) :
     (romDraftJointStep com scheme policy bound keys q s).map
-        (fun (a, s') => (a, (s'.2.1, s'.1))) =
-      romDraftExtractedHandler com scheme policy bound keys q (s.2.1, s.1) := by
+        (fun (a, s') => (a, (s'.2.1, s'.1), s'.2.2)) =
+      (romDraftExtractedHandler com scheme policy bound keys q (s.2.1, s.1)).map
+        (fun (a, t) => (a, t, t.2.accepted)) := by
   rcases s with ⟨ist, cache, accepted⟩
-  dsimp only at hinv
-  rcases q with (⟨ctx, hint⟩ | req | req) | x
-  · constructor
-    · intro a s' hsupp
-      simp only [romDraftJointStep, romDraftBridgeHandler, romDraftStep, agreeIssueTransition,
-        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.map_bind,
-        PMF.mem_support_map_iff, PMF.mem_support_bind_iff] at hsupp
-      obtain ⟨w, ⟨⟨amt?, pst'⟩, -, htail⟩, heq⟩ := hsupp
-      rw [← htail] at heq
-      obtain ⟨a₁, ha₁, hmatch⟩ := heq
-      cases amt? <;>
-        · erw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at ha₁
-          rw [ha₁] at hmatch
-          rcases Prod.mk.inj hmatch with ⟨-, rfl⟩
-          exact hinv
-    · simp only [romDraftJointStep, romDraftBridgeHandler, romDraftExtractedHandler,
-        romDraftStep, agreeIssueTransition, StateT.run_bind, StateT.run_lift,
-        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-        PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-        PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-      refine congrArg (PMF.bind _) (funext fun p : Option ℕ × PolicyState => ?_)
-      cases p.1 <;>
-        · erw [ProbOracleComp.runWith_pure, StateT.run_pure]
-          simp [PMF.monad_pure_eq_pure, PMF.pure_bind]
-  · cases hacc : acceptDraftIssue com bound req ist with
-    | none =>
-      constructor
-      · intro a s' hsupp
-        simp only [romDraftJointStep, romDraftBridgeHandler, romDraftStep, hacc,
-          ProbOracleComp.runWith_pure, PMF.map, PMF.pure_bind, Function.comp_def] at hsupp
-        exact romDraftJointStep_pure_inv hinv a s' hsupp
-      · simp [romDraftJointStep, romDraftBridgeHandler, romDraftExtractedHandler, romDraftStep,
-          StateT.run_pure, PMF.monad_pure_eq_pure, hacc, ProbOracleComp.runWith_pure, PMF.map]
-    | some creq =>
-      obtain ⟨ir, rfl, hir⟩ := acceptDraftIssue_valid com bound req ist hacc
-      have hsub :
-          (romDraftJointStep com scheme policy bound keys (.inl (.issue req))
-            (ist, cache, accepted)) =
-          ((scheme.signCoins keys.2 (ir.commitment, 0)).bind fun coins =>
-            ((OracleComp.interpret (ROMSignature.oracle Digest)
-              (scheme.sign keys.2 (ir.commitment, 0) coins)).run cache).map fun (sig, cache') =>
-                (some sig,
-                  ({ ist with
-                    consumed := req.ticket :: ist.consumed
-                    accepted := ist.accepted ++ [.issue ir] },
-                    (cache', accepted ++ [.issue ir])))) := by
-        simp only [romDraftJointStep, romDraftBridgeHandler, romDraftStep, commitDraftIssue, hacc,
-          ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-          UOV.HashAndSign.romExtractedIssuerHandler, decide_eq_true hir, ↓reduceIte,
-          PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, PMF.bind_bind,
-          PMF.pure_bind]
-        congr 1 with coins : 1
-        congr 1 with ⟨sig, cache'⟩ : 1
-        erw [ProbOracleComp.runWith_pure]
-        simp [PMF.map, PMF.pure_bind]
-      rw [hsub]
-      constructor
-      · intro a s' hsupp
-        simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hsupp
-        obtain ⟨coins, -, ⟨sig, cache'⟩, -, heq⟩ := hsupp
-        rcases Prod.mk.inj heq with ⟨-, rfl⟩
-        simp [hinv]
-      · simp only [romDraftExtractedHandler, romDraftStep, commitDraftIssue, StateT.run_bind,
-          StateT.run_pure, StateT.run_lift, hacc, Conservation.Request.signedMessage,
-          PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map, PMF.bind_bind, PMF.pure_bind,
-          Function.comp_def]
-        congr 1 with coins : 1
-        congr 1 with ⟨sig, cache'⟩ : 1
-        erw [StateT.run_pure]
-        simp [PMF.monad_pure_eq_pure, PMF.pure_bind]
-  · by_cases hpre : romDraftSpendPreCond com bound req ist.accepted = true
-    · have hpre_acc :
-          (decide (com req.newNullifier req.ctx req.newCredit req.newOpening =
-            req.changeCommitment) &&
-            decide (req.oldCredit + req.oldRefund = req.newCredit + req.debit) &&
-            !Conservation.hasSpentNullifier accepted req.ctx req.nullifier) = true := by
-        simp only [romDraftSpendPreCond, Bool.and_eq_true] at hpre ⊢
-        exact ⟨⟨hpre.1.1.2, hpre.1.2⟩, by rw [← hinv]; exact hpre.2⟩
-      let tgt := Credit.target com Prod.mk
-        ⟨req.nullifier, req.ctx, req.oldCredit, req.oldRefund⟩ req.oldOpening
-      let verifyPMF := (OracleComp.interpret (ROMSignature.oracle Digest)
-        (scheme.verify keys.1 tgt req.signature)).run cache
-      have hver_run :
-          ProbOracleComp.runWith (UOV.HashAndSign.romExtractedIssuerHandler com scheme keys)
-              (OracleComp.interpret (fun x => ProbOracleComp.query (.inr x))
-                (scheme.verify keys.1 tgt req.signature)) (cache, accepted) =
-            verifyPMF.map fun (ok, cache₁) => (ok, (cache₁, accepted)) :=
-        runWith_romExtracted_verify com scheme keys (scheme.verify keys.1 tgt req.signature) cache
-          accepted
-      have hstep :
-          romDraftJointStep com scheme policy bound keys (.inl (.spend req))
-              (ist, cache, accepted) =
-            verifyPMF.bind fun (ok, cache₁) =>
-              if ok then
-                (ProbComp.eval ((policy.chooseRefund req.ctx req.nullifier req.debit
-                    req.changeCommitment).run ist.policyState)).bind fun (refund?, pst') =>
-                  let ist₁ := { ist with policyState := pst' }
-                  match refund? with
-                  | none => PMF.pure (none, (ist₁, (cache₁, accepted)))
-                  | some refund =>
-                      if refund < bound then
-                        let creq : Conservation.Request Nullifier Context Opening Commitment Sig :=
-                          .spend (req.toSpendRequest refund)
-                        (scheme.signCoins keys.2 (creq.signedMessage Prod.mk)).bind fun coins =>
-                          ((OracleComp.interpret (ROMSignature.oracle Digest)
-                            (scheme.sign keys.2 (creq.signedMessage Prod.mk) coins)).run
-                              cache₁).map fun (sig, cache₂) =>
-                            (some ⟨refund, sig⟩,
-                              ({ ist₁ with accepted := ist₁.accepted ++ [creq] },
-                                (cache₂, accepted ++ [creq])))
-                      else
-                        PMF.pure (none, (ist₁, (cache₁, accepted)))
-              else
-                PMF.pure (none, (ist, (cache₁, accepted))) := by
-        simp only [romDraftJointStep, romDraftBridgeHandler, romDraftStep, acceptedSpendRefund,
-          commitDraftSpend, hpre, ↓reduceIte, ProbOracleComp.runWith_bind]
-        erw [hver_run]
-        simp only [PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind]
-        refine Probability.PMF.bind_congr_on_support verifyPMF _ _ fun ⟨ok, cache₁⟩ hok => ?_
-        cases ok with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte]
-          erw [ProbOracleComp.runWith_pure, PMF.pure_bind]
-          rfl
-        | true =>
-          simp only [↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-            PMF.bind_map, PMF.bind_bind, Function.comp_def]
-          congr 1 with ⟨refund?, pst'⟩ : 1
-          cases refund? with
-          | none =>
-            erw [ProbOracleComp.runWith_pure, PMF.pure_bind]
-            rfl
-          | some refund =>
-            by_cases href : refund < bound
-            · have hreplay :
-                  (OracleComp.interpret (ROMSignature.oracle Digest)
-                    (scheme.verify keys.1 tgt req.signature)).run cache₁ =
-                      PMF.pure (true, cache₁) :=
-                (ROMSignature.interpret_oracle_mono_and_replay _ hok).2 cache₁ fun _ _ h => h
-              dsimp only [tgt] at hreplay
-              simp only [href, ↓reduceIte, ProbOracleComp.runWith_bind,
-                ProbOracleComp.runWith_query, UOV.HashAndSign.romExtractedIssuerHandler,
-                DraftSpendRequest.toSpendRequest, Conservation.SpendRequest.inputNote, hpre_acc,
-                hreplay, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind,
-                PMF.bind_bind]
-              congr 1 with coins : 1
-              congr 1 with ⟨sig, cache₂⟩ : 1
-              erw [ProbOracleComp.runWith_pure, PMF.pure_bind]
-              rfl
-            · simp only [href, ↓reduceIte]
-              erw [ProbOracleComp.runWith_pure, PMF.pure_bind]
-              rfl
-      rw [hstep]
-      constructor
-      · intro a s' hsupp
-        erw [PMF.mem_support_bind_iff] at hsupp
-        obtain ⟨⟨ok, cache₁⟩, -, htail⟩ := hsupp
-        cases ok with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at htail
-          exact romDraftJointStep_pure_inv hinv a s' htail
-        | true =>
-          simp only [↓reduceIte] at htail
-          erw [PMF.mem_support_bind_iff] at htail
-          obtain ⟨⟨refund?, pst'⟩, -, htail2⟩ := htail
-          cases refund? with
-          | none =>
-            dsimp only at htail2
-            exact romDraftJointStep_pure_inv
-              (show ({ ist with policyState := pst' }).accepted = accepted from hinv) a s' htail2
-          | some refund =>
-            by_cases href : refund < bound
-            · simp only [href, ↓reduceIte] at htail2
-              erw [PMF.mem_support_bind_iff] at htail2
-              obtain ⟨coins, -, htail3⟩ := htail2
-              erw [PMF.mem_support_map_iff] at htail3
-              obtain ⟨⟨sig, cache₂⟩, -, heq⟩ := htail3
-              rcases Prod.mk.inj heq with ⟨-, rfl⟩
-              simp [hinv]
-            · simp only [href, ↓reduceIte] at htail2
-              exact romDraftJointStep_pure_inv
-                (show ({ ist with policyState := pst' }).accepted = accepted from hinv) a s' htail2
-      · erw [PMF.map_bind]
-        simp only [romDraftExtractedHandler, romDraftStep, acceptedSpendRefund, commitDraftSpend,
-          StateT.run_bind, hpre, ↓reduceIte, PMF.monad_bind_eq_bind]
-        erw [PMF.map_bind]
-        refine congrArg (PMF.bind verifyPMF) (funext fun p : Bool × List (Query × Digest) => ?_)
-        rcases p with ⟨ok, cache₁⟩
-        cases ok with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte, StateT.run_pure, PMF.monad_pure_eq_pure,
-            PMF.map, PMF.pure_bind]
-          erw [PMF.pure_bind]
-          rfl
-        | true =>
-          simp only [↓reduceIte, StateT.run_bind, StateT.run_lift, PMF.monad_bind_eq_bind,
-            PMF.monad_pure_eq_pure, PMF.map_bind, PMF.bind_bind, PMF.pure_bind]
-          erw [PMF.map_bind]
-          refine congrArg (PMF.bind _) (funext fun q' : Option ℕ × PolicyState => ?_)
-          rcases q' with ⟨refund?, pst'⟩
-          cases refund? with
-          | none =>
-            simp only [StateT.run_pure, PMF.monad_pure_eq_pure, PMF.map, PMF.pure_bind]
-            erw [PMF.pure_bind]
-            rfl
-          | some refund =>
-            by_cases href : refund < bound
-            · simp only [href, ↓reduceIte, StateT.run_bind, StateT.run_lift, StateT.run_pure,
-                PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map, PMF.bind_bind,
-                PMF.pure_bind, Function.comp_def]
-              erw [PMF.bind_bind]
-              congr 1 with coins : 1
-              erw [PMF.bind_bind]
-              congr 1 with x : 1
-              erw [StateT.run_pure]
-              simp only [PMF.monad_pure_eq_pure, PMF.pure_bind]
-              erw [PMF.pure_bind]
-            · simp only [href, ↓reduceIte, StateT.run_pure, PMF.monad_pure_eq_pure, PMF.map,
-                PMF.pure_bind]
-              erw [PMF.pure_bind]
-              rfl
-    · have hfalse : romDraftSpendPreCond com bound req ist.accepted = false :=
-        Bool.eq_false_iff.mpr hpre
-      constructor
-      · intro a s' hsupp
-        simp only [romDraftJointStep, romDraftBridgeHandler, romDraftStep, hfalse,
-          Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.map, PMF.pure_bind,
-          Function.comp_def] at hsupp
-        exact romDraftJointStep_pure_inv hinv a s' hsupp
-      · simp [romDraftJointStep, romDraftBridgeHandler, romDraftExtractedHandler, romDraftStep,
-          StateT.run_pure, PMF.monad_pure_eq_pure, hfalse, ProbOracleComp.runWith_pure,
-          PMF.map]
-  · constructor
-    · intro a s' hsupp
-      simp only [romDraftJointStep, romDraftBridgeHandler, romDraftStep,
-        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-        UOV.HashAndSign.romExtractedIssuerHandler, ProbOracleComp.runWith_pure,
-        PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map, PMF.bind_bind, PMF.pure_bind,
-        Function.comp_def, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsupp
-      obtain ⟨⟨d, cache'⟩, -, heq⟩ := hsupp
-      rcases Prod.mk.inj heq with ⟨-, rfl⟩
-      exact hinv
-    · simp only [romDraftJointStep, romDraftBridgeHandler, romDraftExtractedHandler, romDraftStep,
-        StateT.run_bind, StateT.run_pure, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_query, UOV.HashAndSign.romExtractedIssuerHandler,
-        ProbOracleComp.runWith_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map,
-        PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+  obtain rfl : accepted = ist.accepted := hinv
+  rcases q with (⟨ctx, hint⟩ | req | req) | x <;>
+    simp only [romDraftJointStep, romDraftBridgeHandler, romDraftExtractedHandler, romDraftStep] <;>
+    dsimp only [OracleSpec.sum, draftReply] <;>
+    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, StateT.run_bind,
+      StateT.run_lift, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map, PMF.bind_bind,
+      Function.comp_def, PMF.pure_bind]
+  · refine congrArg (PMF.bind _) (funext fun ⟨amt?, pst'⟩ => ?_)
+    cases amt? <;> simp [agreeIssueTransition, ProbOracleComp.runWith_pure, PMF.pure_bind]
+  · rcases hacc : acceptDraftIssue com bound req ist with _ | creq
+    · simp [ProbOracleComp.runWith_pure, PMF.pure_bind]
+    obtain ⟨ir, rfl, hir⟩ := acceptDraftIssue_valid com bound req ist hacc
+    simp [ProbOracleComp.runWith_query, UOV.HashAndSign.romExtractedIssuerHandler, hir,
+      commitDraftIssue, Conservation.Request.signedMessage, ProbOracleComp.runWith_pure,
+      PMF.pure_bind, Function.comp_def]
+  · split_ifs with hpre
+    swap
+    · simp [ProbOracleComp.runWith_pure, PMF.pure_bind]
+    simp only [ProbOracleComp.runWith_bind, StateT.run_bind, PMF.monad_bind_eq_bind,
+      PMF.bind_bind]
+    rw [runWith_romExtracted_verify]
+    simp only [PMF.map, PMF.bind_bind]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨ok, cache₁⟩ hok => ?_
+    cases ok
+    · simp [ProbOracleComp.runWith_pure, PMF.pure_bind]
+    simp only [↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+      StateT.run_bind, StateT.run_lift, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map,
+      PMF.bind_bind, Function.comp_def, PMF.pure_bind]
+    refine congrArg (PMF.bind _) (funext fun ⟨refund?, pst'⟩ => ?_)
+    rcases refund? with _ | refund
+    · simp [acceptedSpendRefund, ProbOracleComp.runWith_pure, PMF.pure_bind]
+    dsimp only [acceptedSpendRefund]
+    split_ifs with href
+    swap
+    · simp [ProbOracleComp.runWith_pure, PMF.pure_bind]
+    have hreplay := (ROMSignature.interpret_oracle_mono_and_replay _ hok).2 cache₁ fun _ _ h => h
+    simp only [romDraftSpendPreCond, Bool.and_eq_true] at hpre
+    simp [ProbOracleComp.runWith_query, UOV.HashAndSign.romExtractedIssuerHandler,
+      DraftSpendRequest.toSpendRequest, Conservation.SpendRequest.inputNote, hpre, hreplay,
+      Conservation.Request.signedMessage, commitDraftSpend, ProbOracleComp.runWith_pure,
+      PMF.pure_bind, Function.comp_def]
+  · simp [ProbOracleComp.runWith_query, UOV.HashAndSign.romExtractedIssuerHandler,
+      ProbOracleComp.runWith_pure, PMF.pure_bind]
 
 private def draftStepBridgeCost
     {Nullifier Context Opening Commitment Sig Query IssueHint : Type}
@@ -792,8 +577,8 @@ theorem romDraftBridgeAdversary_callBounded
 
 /-- Exact experiment equivalence between `romDraftExtractedConservationExperiment` and
 `UOV.HashAndSign.romExtractedConservationExperiment` applied to `romDraftBridgeAdversary`:
-relies on `ProbOracleComp.runWith_map_state_of_invariant` and `ROMSignature.oracle` verify-replay
-idempotence. -/
+relies on `ProbOracleComp.runWith_map_state_extra_of_redundant` and `ROMSignature.oracle`
+verify-replay idempotence. -/
 theorem eval_romDraftExtractedConservationExperiment_eq
     {PolicyState Nullifier Context Opening Commitment PK SK Sig Query Digest IssueHint : Type}
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
@@ -822,34 +607,19 @@ theorem eval_romDraftExtractedConservationExperiment_eq
       ⟨pst₀, [], [], []⟩
     let joint := ProbOracleComp.runWith
       (romDraftJointStep com scheme policy bound keys) (A keys.1) (ist₀, ([], []))
-    have hproj :
-        joint.map (fun (ctx, s') => (ctx, (s'.2.1, s'.1))) =
-          ProbOracleComp.runWith (romDraftExtractedHandler com scheme policy bound keys)
-            (A keys.1) ([], ist₀) :=
-      ProbOracleComp.runWith_map_state_of_invariant
-        (romDraftJointStep com scheme policy bound keys)
-        (romDraftExtractedHandler com scheme policy bound keys)
-        (fun s => (s.2.1, s.1))
-        (fun s => s.1.accepted = s.2.2)
-        (fun q s hs a s' hsupp => (romDraftJointStep_invariant_and_proj com scheme policy bound
-          keys q s hs).1 a s' hsupp)
-        (fun q s hs => (romDraftJointStep_invariant_and_proj com scheme policy bound keys q s
-          hs).2)
-        (A keys.1) (ist₀, ([], [])) rfl
-    have hinv_joint :
-        ∀ res ∈ joint.support, res.2.1.accepted = res.2.2.2 := fun ⟨ctx, s'⟩ hmem =>
-      ProbOracleComp.runWith_invariant
-        (romDraftJointStep com scheme policy bound keys)
-        (fun s => s.1.accepted = s.2.2)
-        (fun q s hs a s'' hsupp => (romDraftJointStep_invariant_and_proj com scheme policy bound
-          keys q s hs).1 a s'' hsupp)
-        (A keys.1) (ist₀, ([], [])) rfl ctx s' hmem
     have hlhs :
         (ProbOracleComp.runWith (romDraftExtractedHandler com scheme policy bound keys)
             (A keys.1) ([], ist₀)).map (fun (ctx, _, ist) => (ctx, ist.accepted)) =
-          joint.map fun (ctx, s') => (ctx, s'.1.accepted) := by
-      rw [← hproj, PMF.map_comp]
-      rfl
+          joint.map fun (ctx, s') => (ctx, s'.2.2) := by
+      have h := congrArg (PMF.map fun (ctx, _, accepted) => (ctx, accepted))
+        (ProbOracleComp.runWith_map_state_extra_of_redundant
+          (romDraftJointStep com scheme policy bound keys)
+          (romDraftExtractedHandler com scheme policy bound keys)
+          (fun s => (s.2.1, s.1)) (fun s => s.2.2) (fun t => t.2.accepted)
+          (romDraftJointStep_map_state com scheme policy bound keys) (A keys.1) (ist₀, ([], []))
+          rfl)
+      rw [PMF.map_comp, PMF.map_comp] at h
+      exact h.symm
     have hrhs :
         ((ProbOracleComp.runWith (UOV.HashAndSign.romExtractedIssuerHandler com scheme keys)
             (do
@@ -874,8 +644,6 @@ theorem eval_romDraftExtractedConservationExperiment_eq
       rfl
     dsimp only [Function.comp_def]
     rw [hlhs, hrhs]
-    exact Probability.PMF.map_congr_on_support _ _ _ fun res hres => by
-      simp [hinv_joint res hres]
   have h1 := congrArg (PMF.map fun (targetCtx, accepted) =>
     decide (Conservation.issuedAmount accepted targetCtx +
       Conservation.grantedRefund accepted targetCtx <

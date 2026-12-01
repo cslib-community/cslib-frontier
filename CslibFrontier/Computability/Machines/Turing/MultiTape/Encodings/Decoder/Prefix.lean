@@ -29,7 +29,7 @@ theorem frames_encList_append {α : Type*} (enc : α ↪ List Bool)
   induction values with
   | nil => simp only [encList_nil, List.nil_append, List.map_nil]
   | cons value values ih =>
-    rw [encList_cons, List.append_assoc, frames_frame_append, ih, List.map_cons,
+    rw [encList_cons, List.append_assoc, frames_delimit_append, ih, List.map_cons,
       List.cons_append]
 
 /-- If the copied bits contain the encodings of the first `count` elements, these elements

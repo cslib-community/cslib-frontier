@@ -170,7 +170,7 @@ theorem isOraclePPT_repeatToCPAAdversary {α : Type} {encOut : α ↪ List Bool}
       cases OracleComp.eq_of_mem_supportWith_pure hresult
       refine ⟨trivial, (List.length_take_le _ _).trans (by omega), ?_⟩
       have := List.length_take_le (ctBound caller.1) rawCt
-      simp only [EState, encList_cons, List.length_append, length_encPair, length_frame,
+      simp only [EState, encList_cons, List.length_append, length_encPair, length_delimit,
         encBits_apply, hrLen]
       omega
     · cases OracleComp.eq_of_mem_supportWith_pure hresult

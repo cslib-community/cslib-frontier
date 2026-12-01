@@ -55,7 +55,7 @@ checks two conditions on `(a, w)`:
 Intersecting the two `Π₂` conditions (`Cslib.Complexity.inter_mem_PiP`) and existentially
 quantifying `w` (`Cslib.Complexity.mem_SigmaP_of_exists`) places `A` in `Σ₃`. Any sound advice
 string accepted by the main check forces `(a, u₁ ++ u₂) ∉ E` for every `u₁`, while the true framed
-advice `frame (adv (M n))` is both sound and complete.
+advice `delimit (adv (M n))` is both sound and complete.
 
 Through `Cslib.Complexity.CookLevin.UNSAT_coNPComplete` and `Cslib.Complexity.cnfDecoder`, the
 hypotheses `UNSAT ∈ NPPoly encCNF`, `SAT ∈ coNPPoly encCNF`, `coNP encBits ⊆ NPPoly encBits`,
@@ -213,13 +213,13 @@ theorem PiP_three_subset_SigmaP_three_of_coNP_subset_NPPoly
   simp only [Set.mem_ofPred_eq, Set.mem_inter_iff]
   constructor
   · intro ha
-    have hframe_le : (frame (adv (M.eval (enc a).length))).length ≤ W.eval (enc a).length := by
+    have hframe_le : (delimit (adv (M.eval (enc a).length))).length ≤ W.eval (enc a).length := by
       have := hK (enc a).length
-      simp only [id_eq, length_frame, W, Polynomial.eval_add,
+      simp only [id_eq, length_delimit, W, Polynomial.eval_add,
         Polynomial.eval_mul, Polynomial.eval_ofNat, Polynomial.eval_one] at this ⊢
       omega
-    let w := frame (adv (M.eval (enc a).length)) ++
-      List.replicate (W.eval (enc a).length - (frame (adv (M.eval (enc a).length))).length) false
+    let w := delimit (adv (M.eval (enc a).length)) ++
+      List.replicate (W.eval (enc a).length - (delimit (adv (M.eval (enc a).length))).length) false
     have hw : w.length = W.eval (enc a).length := by
       simp only [w, List.length_append, List.length_replicate]; omega
     have hunf : undelimit w = adv (M.eval (enc a).length) := undelimit_delimit_append _ _

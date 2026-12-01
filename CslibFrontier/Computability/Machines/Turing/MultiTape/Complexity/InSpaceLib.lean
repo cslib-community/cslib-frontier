@@ -131,17 +131,17 @@ theorem snoc {ε : Type} (enc : ε ↪ List Bool) :
     ComputableInSpace (fun p : List ε × ε => p.1 ++ [p.2]) (encPair (encList enc) enc)
       (encList enc) fun p => (encPair (encList enc) enc p).length :=
   of_inO (((ComputableInO.fst (encList enc) enc).append
-    ((ComputableInO.of_linear (.of_frame fun _ => rfl)).comp_linear
+    ((ComputableInO.of_linear (.of_delimit fun _ => rfl)).comp_linear
       (ComputableInO.snd (encList enc) enc))
     (enc₂ := encDelimited enc) fun _ => by simp).mono
     (T' := fun p => (encPair (encList enc) enc p).length) 2
     (fun _ => by omega) (fun _ => by omega))
 
 /-- Framing an encoded value in linear space. -/
-theorem frame {ε : Type} (enc : ε ↪ List Bool) :
-    ComputableInSpace (fun a => Turing.MultiTapeTM.frame (enc a)) enc encBits
+theorem delimit {ε : Type} (enc : ε ↪ List Bool) :
+    ComputableInSpace (fun a => Cslib.Encoding.delimit (enc a)) enc encBits
       fun a => (enc a).length :=
-  of_inO (.of_linear (.of_frame fun _ => rfl))
+  of_inO (.of_linear (.of_delimit fun _ => rfl))
 
 /-! ### Arithmetic -/
 

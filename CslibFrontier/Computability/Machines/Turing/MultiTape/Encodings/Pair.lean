@@ -15,8 +15,12 @@ import Mathlib.Tactic.Linarith
 /-!
 # The framed encoding of pairs
 
-`encPair enc₁ enc₂` encodes a pair as its framed first component (`Turing.MultiTapeTM.frame`)
+`encPair enc₁ enc₂` encodes a pair as its framed first component (`Cslib.Encoding.delimit`)
 followed by its second component. It has the capabilities of `Turing.MultiTapeTM.PairEncoding`.
+
+Upstream's unfolding lemmas that `@[simps]` generates, such as `Cslib.Encoding.encProd_apply`, do
+not rewrite in types. They are restated here and in the modules of the other encodings by `rfl`,
+which does, and upstream's get low `simp` priority, so that the restatements apply first.
 
 ## Main definitions
 
@@ -40,12 +44,12 @@ public abbrev encPair (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) : 
 
 @[simp, nolint simpNF]
 public lemma encDelimited_apply (enc : α ↪ List Bool) (a : α) :
-    encDelimited enc a = frame (enc a) := rfl
+    encDelimited enc a = delimit (enc a) := rfl
 
 variable {enc₁ : α ↪ List Bool} {enc₂ : β ↪ List Bool}
 
 @[simp, nolint simpNF]
-public lemma encPair_apply (p : α × β) : encPair enc₁ enc₂ p = frame (enc₁ p.1) ++ enc₂ p.2 :=
+public lemma encPair_apply (p : α × β) : encPair enc₁ enc₂ p = delimit (enc₁ p.1) ++ enc₂ p.2 :=
   rfl
 
 public lemma length_encPair (p : α × β) :
@@ -71,7 +75,7 @@ public instance : PairEncoding enc₁ enc₂ (encPair enc₁ enc₂) where
       (show ComputableInBigO g encIn enc₂ t s from
         ⟨1, hg.mono (fun _ => by omega) (fun _ => by omega)⟩)
     obtain ⟨c₀, k₀, Q₀, _, tm₀, h₀⟩ := Internal.NormalForm.linear
-      (ComputableInDegree.of_frame (f := id)
+      (ComputableInDegree.of_delimit (f := id)
         (encIn := enc₁) (encMid := encDelimited enc₁) fun _ => rfl)
     let overhead := 6 * max k₁ k₀ + 20 + 2 * max (max k₁ k₀ + 2) k₂
     let ct := c₁ + c₂ + (c₀ + 4) * c₁ + c₀ + 9

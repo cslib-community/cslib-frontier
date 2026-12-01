@@ -51,7 +51,7 @@ namespace Cslib.Complexity.Diagonal
 open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal
 
 /-- Description, input and certificate encoding for lazy acceptance simulation.
-The word is `frame description ++ frame input ++ certificate`. -/
+The word is `delimit description ++ delimit input ++ certificate`. -/
 abbrev encLazyAcceptsInput : (List Bool × List Bool × List Bool) ↪ List Bool :=
   encPair encBits (encPair encBits encBits)
 
@@ -78,17 +78,17 @@ theorem exists_computableInO_lazyAccepts
   obtain ⟨dd, ed, hdec⟩ := exists_computableInDegree_decodeDesc
   set enc := encLazyAcceptsInput
   have hdesc := hdec.inO.comp (ComputableInO.fst encBits (encPair encBits encBits))
-  have hword : ComputableInO (fun q : List Bool × List Bool × List Bool => frame q.2.1 ++ q.2.2)
+  have hword : ComputableInO (fun q : List Bool × List Bool × List Bool => delimit q.2.1 ++ q.2.2)
       enc encBits (fun q => (enc q).length) (fun q => (enc q).length) :=
     (ComputableInO.snd encBits (encPair encBits encBits)).of_enc_eq fun _ => rfl
   have hsym := Universal.computableInO_map_eBit.comp hword
   have hpre : ComputableInO
       (fun q : List Bool × List Bool × List Bool =>
-        (decodeDesc q.1, (frame q.2.1 ++ q.2.2).map eBit, β q.2.1 q.2.2))
+        (decodeDesc q.1, (delimit q.2.1 ++ q.2.2).map eBit, β q.2.1 q.2.2))
       enc eIn _ _ := hdesc.prod (hsym.prod hclock)
   have hU := computableInO_universal_polynomialBound.comp (f := universal)
     (g := fun q : List Bool × List Bool × List Bool =>
-      (decodeDesc q.1, (frame q.2.1 ++ q.2.2).map eBit, β q.2.1 q.2.2)) hpre
+      (decodeDesc q.1, (delimit q.2.1 ++ q.2.2).map eBit, β q.2.1 q.2.2)) hpre
   have hv := Diagonal.computableInO_verdict.comp hU
   have hnot := (ComputableInDegree.of_finite (encIn := encBool) (encMid := encBool)
     (fun b : Bool => !b)).inO_one.comp hv
@@ -98,14 +98,14 @@ theorem exists_computableInO_lazyAccepts
   have hbounds (q : List Bool × List Bool × List Bool) := by
     have hD := hcD q
     have hE := hcO q
-    have hNl := length_encList_map_eBit_le (frame q.2.1 ++ q.2.2)
+    have hNl := length_encList_map_eBit_le (delimit q.2.1 ++ q.2.2)
     have hc : q.1.length + 1 ≤ (q.1.length + 1) ^ (dd + 1) :=
       Nat.le_self_pow (Nat.succ_ne_zero _) _
     have hA : (q.1.length + 1) ^ dd ≤ (q.1.length + 1) ^ (dd + 1) :=
       Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ _)
     simp only [Function.comp_apply, encBits_apply, enc, encLazyAcceptsInput, length_encPair,
       List.length_append,
-      length_frame] at hD hE hNl ⊢
+      length_delimit] at hD hE hNl ⊢
     exact hK (X := (q.1.length + 1) ^ (dd + 1) + q.2.1.length + q.2.2.length + 1)
       (by omega) (by omega) (by omega) hD hNl
       ((hlen q.2.1 q.2.2).trans (Nat.mul_le_mul_left (a + 4) (by omega)))
@@ -248,7 +248,7 @@ theorem exists_computableInO_lazyVerifier
         (C p + if Nat.size (p.1.length + 1) ≤ H (2 * (undelimit p.1).length + 1) then
           C p + B (undelimit (undelimit p.1), p.1 ++ [false], p.2)
         else (C p + if Nat.size p.1.length ≤ H (2 * (undelimit p.1).length + 1) then
-          C p + R (undelimit (undelimit p.1), frame (undelimit p.1))
+          C p + R (undelimit (undelimit p.1), delimit (undelimit p.1))
           else C p))
         else C p) S := by
   have hf₁ := ComputableInO.mono_time
@@ -261,9 +261,9 @@ theorem exists_computableInO_lazyVerifier
     have := hC p; omega
   have hf₂ := ComputableInO.mono_time (ComputableInO.not' (hbrute.comp
     (by fun_prop : ComputableInO
-      (fun p : List Bool × List Bool => (undelimit (undelimit p.1), frame (undelimit p.1)))
+      (fun p : List Bool × List Bool => (undelimit (undelimit p.1), delimit (undelimit p.1)))
       (encPair encBits encBits) (encPair encBits encBits) _ _)))
-      (T' := fun p => C p + R (undelimit (undelimit p.1), frame (undelimit p.1))) 7
+      (T' := fun p => C p + R (undelimit (undelimit p.1), delimit (undelimit p.1))) 7
       fun p => by
     have := hC p; omega
   have hfalse := ComputableInO.mono_time (ComputableInO.const (encIn := encPair encBits encBits)
@@ -273,7 +273,7 @@ theorem exists_computableInO_lazyVerifier
   refine ⟨_, (h.of_enc_eq fun p => ?_).mono_le (fun p => le_of_eq ?_) fun p => le_rfl⟩
   · congr 1
     simp only [Diagonal.lazyVerifier, Function.comp_apply, decide_eq_true_eq,
-      length_frame]
+      length_delimit]
   · simp only [decide_eq_true_eq]
 
 end Cslib.Complexity.Diagonal

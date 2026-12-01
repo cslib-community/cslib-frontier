@@ -18,12 +18,12 @@ public import Mathlib.Logic.Equiv.Nat
 Let `A` be a problem in `NP`, verified by `V` with certificates of length `p` of the instance
 length, where `V` is computed by the machine `tm` in time `c * (n + 1) ^ d`. The reduction maps
 an instance `a` to the tableau of `tm` on inputs
-`encPair enc encBits (a, w) = frame (enc a) ++ w`, for the unknown certificate `w` of length
+`encPair enc encBits (a, w) = delimit (enc a) ++ w`, for the unknown certificate `w` of length
 `p (enc a).length`, unrolled for exactly the number of steps `tm` is allowed on such inputs. Its
 variables are then renamed injectively to natural numbers.
 
 `reduce_mem_SAT_iff` says that the reduction is correct: `reduce tm p c d enc a` is satisfiable
-exactly when `a ∈ A`. It only uses that the run of `tm` on `frame (enc a) ++ w` has halted by the
+exactly when `a ∈ A`. It only uses that the run of `tm` on `delimit (enc a) ++ w` has halted by the
 allowed number of steps with output `[V (a, w)]`, so it applies to any machine computing `V` in
 that time, tidily (`reduce_mem_SAT_iff_of_computesTidily`) or not.
 
@@ -116,20 +116,20 @@ The tuple wrapper is reducible so projection clients can compute its components 
 @[reducible]
 def parameters (p : Polynomial ℕ) (c d : ℕ) (enc : α ↪ List Bool) (a : α) :
     List Bool × ℕ × ℕ :=
-  (frame (enc a), p.eval (enc a).length,
+  (delimit (enc a), p.eval (enc a).length,
     c * (2 * (enc a).length + 1 + p.eval (enc a).length + 1) ^ d)
 
 /-- The Cook–Levin reduction for the verifier computed by `tm` within `c * (n + 1) ^ d` steps on
 inputs of length `n`, with certificates of length `p` of the instance length: the tableau of `tm`
-on inputs `frame (enc a) ++ w`, unrolled for exactly the allowed number of steps. -/
+on inputs `delimit (enc a) ++ w`, unrolled for exactly the allowed number of steps. -/
 noncomputable def reduce (tm : MultiTapeTM k Bool State) (p : Polynomial ℕ) (c d : ℕ)
     (enc : α ↪ List Bool) (a : α) : CNF ℕ :=
   let q := parameters p c d enc a
   (tableau tm q.1 q.2.1 q.2.2).relabel Var.index
 
 /-- **Correctness of the Cook–Levin reduction.** If `V` verifies `A` with certificates of length
-`p`, and on every input `frame (enc a) ++ w` with `|w| = p (enc a).length` the machine `tm` has
-halted with output `[V (a, w)]` after `c * (|frame (enc a) ++ w| + 1) ^ d` steps, then
+`p`, and on every input `delimit (enc a) ++ w` with `|w| = p (enc a).length` the machine `tm` has
+halted with output `[V (a, w)]` after `c * (|delimit (enc a) ++ w| + 1) ^ d` steps, then
 `reduce tm p c d enc a` is satisfiable exactly when `a ∈ A`. -/
 theorem reduce_mem_SAT_iff {enc : α ↪ List Bool} {A : Set α} {p : Polynomial ℕ}
     {V : α × List Bool → Bool} (hV : IsVerifier enc p V A) {tm : MultiTapeTM k Bool State}

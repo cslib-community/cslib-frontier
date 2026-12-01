@@ -89,7 +89,7 @@ theorem memoize_call_size_le [LawfulBEq Key] (keyEncoding : Key ↪ List Bool)
     rw [hnext]
     refine ⟨hbound, ?_, ?_⟩
     · simpa using And.intro hbound hcache
-    · simp only [encList_cons, List.length_append, length_frame, length_encPair]
+    · simp only [encList_cons, List.length_append, length_delimit, length_encPair]
       lia
 
 end Cslib.ProbOracleComp

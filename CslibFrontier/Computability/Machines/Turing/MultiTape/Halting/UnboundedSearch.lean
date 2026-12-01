@@ -94,7 +94,7 @@ theorem exists_unboundedSearch {f : α → ℕ → Option β}
       (fun n hn => by
         rw [hstate n hn]
         simp only [encS, encOption_some, encPair_apply, encUnary_apply, List.length_cons,
-          List.length_append, length_frame, List.length_replicate]
+          List.length_append, length_delimit, List.length_replicate]
         omega)
       (fun n hn => by simp [hstate (n + 1) hn, encS])
       (by rw [Function.iterate_succ_apply', hstate t le_rfl]; simp [searchStep, hb, encS])

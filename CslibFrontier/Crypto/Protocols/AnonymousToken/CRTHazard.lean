@@ -249,7 +249,8 @@ def candidateLabel {IV : Type} {nMult lam nMask : ℕ}
     (e : Fin nMult) : Fin lam → ZMod 2 :=
   tbl.activeLabel e + tbl.dPrefix + wStar
 
-private theorem zmod2_vec_add_self {lam : ℕ} (x : Fin lam → ZMod 2) : x + x = 0 := by
+/-- Every vector over `ZMod 2` is its own additive inverse. -/
+theorem zmod2_vec_add_self {lam : ℕ} (x : Fin lam → ZMod 2) : x + x = 0 := by
   funext i
   exact CharTwo.add_self_eq_zero (x i)
 

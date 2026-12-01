@@ -34,10 +34,10 @@ example : decide (((undelimit ([] : List Bool)).length + 1) ^ 0 ≤ 0) = false �
     ¬ (1 ≤ (0 : ℕ)) := by decide
 
 private def cubePad (x : List Bool) : List Bool :=
-  frame x ++ List.replicate ((x.length + 1) ^ 3) true
+  delimit x ++ List.replicate ((x.length + 1) ^ 3) true
 
 private def roundedSquarePad (x : List Bool) : List Bool :=
-  frame x ++ List.replicate (2 ^ (2 * Nat.size (x.length + 1))) true
+  delimit x ++ List.replicate (2 ^ (2 * Nat.size (x.length + 1))) true
 
 /-- The certified cubic writer keeps its exact output length and decodes without reading padding. -/
 example :
@@ -52,8 +52,8 @@ has a delimiter and one padding bit. -/
 example :
     decide (((undelimit (cubePad [true, false])).length + 1) ^ 3 ≤
       (cubePad [true, false]).length) = true ∧
-    decide (((undelimit (frame [true, false])).length + 1) ^ 3 ≤
-      (frame [true, false]).length) = false ∧
+    decide (((undelimit (delimit [true, false])).length + 1) ^ 3 ≤
+      (delimit [true, false]).length) = false ∧
     cubePad [] = [false, true] := by decide
 
 /-- The rounded quadratic padding writer has a cubic runtime, and its concrete output still

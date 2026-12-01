@@ -254,7 +254,7 @@ private lemma length_encKilianResponse_le_sum {k : List Bool} {x : α} (ρs : Li
       have htail := ih resp' hlen fun ρ' a' hmem =>
         hrep ρ' a' (by simp [List.zip_cons_cons, hmem])
       dsimp only [encKilianResponse] at htail ⊢
-      simp only [encList_cons, List.length_append, length_frame, List.map_cons, List.sum_cons]
+      simp only [encList_cons, List.length_append, length_delimit, List.map_cons, List.sum_cons]
       omega
 
 /-- **Accepted transcripts fit under `kilianRawProverCap`**: any transcript accepted by

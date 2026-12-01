@@ -40,7 +40,7 @@ that some certificate `c : List Bool` of length `|c| ≤ T` makes the machine de
 * **Membership in `NE` and `NEXP`** (`Cslib.Complexity.NEXPBoundedAcceptance.mem_NE`,
   `Cslib.Complexity.NEXPBoundedAcceptance.mem_NEXP`): a certificate `c` with `|c| ≤ T` is carried
   inside a fixed-length framed word `w` of length `2 * T + 1` via `undelimit w = c` (padded with
-  trailing `false` bits after `frame c`), and the deterministic verifier simulates the machine for
+  trailing `false` bits after `delimit c`), and the deterministic verifier simulates the machine for
   `min |w| T` steps using `ComputableInPolyTime.binary_min_unary'`. Since `T < 2 ^ |enc a|`,
   `Cslib.Complexity.setOf_exists_mem_NTIME` places the language in `NE`, hence in `NEXP`.
 * **`NE`- and `NEXP`-completeness** (`Cslib.Complexity.NEXPBoundedAcceptance.polyTimeComplete_NE`,
@@ -129,7 +129,7 @@ def decoder : Decoder encNEXPBoundedAcceptanceInstance :=
     (fun ⟨m, x, s⟩ => ⟨m, x, s⟩) (fun a => (a.machine, a.input, a.steps))
     (fun _ => rfl) (fun _ => rfl)
 
-/-- The certificate `c` makes the machine of `a` accept `⟨a.input, c⟩ = frame a.input ++ c` within
+/-- The certificate `c` makes the machine of `a` accept `⟨a.input, c⟩ = delimit a.input ++ c` within
 `a.steps` steps: run by the universal interpreter for `a.steps` steps, it has halted with the
 output `[true]`. -/
 @[expose] def Accepts (a : NEXPBoundedAcceptanceInstance) (c : List Bool) : Prop :=
@@ -197,9 +197,9 @@ theorem mem_iff_exists_verifier (a : NEXPBoundedAcceptanceInstance) :
   rw [mem_iff]
   constructor
   · rintro ⟨c, hc, hacc⟩
-    refine ⟨frame c ++ List.replicate (2 * a.steps - 2 * c.length) false,
-      by simp only [List.length_append, length_frame, List.length_replicate]; omega, ?_⟩
-    simp only [verifier_eq_true_iff, undelimit_delimit_append, List.length_append, length_frame,
+    refine ⟨delimit c ++ List.replicate (2 * a.steps - 2 * c.length) false,
+      by simp only [List.length_append, length_delimit, List.length_replicate]; omega, ?_⟩
+    simp only [verifier_eq_true_iff, undelimit_delimit_append, List.length_append, length_delimit,
       List.length_replicate]
     rwa [Nat.min_eq_right (by omega)]
   · rintro ⟨w, hw, hV⟩

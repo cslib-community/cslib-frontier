@@ -27,9 +27,9 @@ This module formalizes the Consensus Estimation Profit Extraction (`CEPE`) frame
 * **Solution concepts (`Definitions 13.43–13.45`, pp. 349–350):** for mechanisms and functions
   randomized by a uniform draw `U ∈ [0, 1]` (modeled via Lebesgue outer measure `volume.real` and
   interval integrals `∫ u in (0 : ℝ)..1, …`), we define pointwise truthfulness with high probability
-  (`IsTruthfulWithHighProbAt`), `ρ`-consensus (`IsRhoConsensus`), and `β`-estimation
-  (`IsBetaEstimate`). Following Definition 13.43 verbatim, `IsTruthfulWithHighProbAt` and
-  `IsRhoConsensus` upper-bound the outer measure of the *failure* event by `ε` rather than
+  (`IsTruthfulWithHighProbAt`), `ρ`-consensus (`IsRhoConsensus`, requiring `1 ≤ ρ`), and
+  `β`-estimation (`IsBetaEstimate`). Following Definition 13.43 verbatim, `IsTruthfulWithHighProbAt`
+  and `IsRhoConsensus` upper-bound the outer measure of the *failure* event by `ε` rather than
   lower-bounding the outer measure of the good event, avoiding non-measurable outer-measure
   loopholes.
 * **Random geometric rounding `r_α` (`Definition 13.46`, `Lemmas 13.47–13.48`, p. 350):**
@@ -129,11 +129,11 @@ bidder `i` strictly benefits from bidding `bᵢ` is at most `ε`. -/
         (M u).utility i (v i) v < (M u).utility i (v i) (Function.update v i b_i)} ≤ ε
 
 /-- **Consensus function** ([HartlineKarlin2007], Definition 13.44, p. 349): a function `r`
-randomized over `U ~ Uniform[0, 1]` is a `ρ`-consensus with probability at least `1 - ε` if for
-every `V > 0`, the outer measure of draws `u ∈ [0, 1]` failing `∀ V' ∈ [V / ρ, V], r u V' = r u V`
-is at most `ε`. -/
+randomized over `U ~ Uniform[0, 1]` is a `ρ`-consensus with probability at least `1 - ε` if `1 ≤ ρ`
+and for every `V > 0`, the outer measure of draws `u ∈ [0, 1]` failing
+`∀ V' ∈ [V / ρ, V], r u V' = r u V` is at most `ε`. -/
 @[expose] def IsRhoConsensus (r : ℝ → ℝ → ℝ) (ρ ε : ℝ) : Prop :=
-  ∀ V : ℝ, 0 < V →
+  1 ≤ ρ ∧ ∀ V : ℝ, 0 < V →
     volume.real
       {u ∈ Set.Icc (0 : ℝ) 1 | ¬ ∀ V' ∈ Set.Icc (V / ρ) V, r u V' = r u V} ≤ ε
 
@@ -370,7 +370,7 @@ with failure probability `Real.logb α ρ` (consensus probability `1 - Real.logb
 `1 < α` and `1 ≤ ρ ≤ α`. -/
 theorem roundDown_isRhoConsensus {α ρ : ℝ} (hα : 1 < α) (hρ1 : 1 ≤ ρ) (hρα : ρ ≤ α) :
     IsRhoConsensus (roundDown α) ρ (Real.logb α ρ) :=
-  fun _ hV => (volume_real_roundDown_nonconsensus hα hρ1 hρα hV).le
+  ⟨hρ1, fun _ hV => (volume_real_roundDown_nonconsensus hα hρ1 hρα hV).le⟩
 
 /-- Explicit integral of `u ↦ α ^ (c + u)` on `[a, b]` for `1 < α`. -/
 private theorem integral_rpow_add {α : ℝ} (hα : 1 < α) (c a b : ℝ) :

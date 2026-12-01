@@ -124,14 +124,14 @@ empty frame `[false]`). -/
     | true, b => (some false, some b)
 
 -- upstream: candidate
-/-- `rawFrameReader` reads `frame w` from the start of `frame w ++ rest` in `(frame w).length`
+/-- `rawFrameReader` reads `delimit w` from the start of `delimit w ++ rest` in `(delimit w).length`
 steps, keeping the framing intact. -/
 public theorem read_rawFrameReader (w rest : List Bool) :
-    rawFrameReader.read false (frame w ++ rest) = (frame w, (frame w).length) := by
+    rawFrameReader.read false (delimit w ++ rest) = (delimit w, (delimit w).length) := by
   induction w with
   | nil => rfl
   | cons b w ih =>
-    rw [frame_cons, List.cons_append, List.cons_append,
+    rw [delimit_cons, List.cons_append, List.cons_append,
       rawFrameReader.read_cons_of_some (q' := true) _ rfl,
       rawFrameReader.read_cons_of_some (q' := false) _ rfl, ih]
     simp [rawFrameReader, Nat.add_assoc]
@@ -176,7 +176,7 @@ public theorem transformsTapesAt_streamLoop_encoded_after_of_round {α : Type u}
       (fun _ ws ws' em => ws' = ws ∧ em = emit p) (tE p) (sE p))
     (hN : ∀ p, TransformsTapes Nm
       (fun _ ws => ws = Function.update (fun _ => []) V (encPair encS encA p))
-      (fun _ ws ws' em => ws' = Function.update ws N (frame (encS (next p))) ∧ em = [])
+      (fun _ ws ws' em => ws' = Function.update ws N (delimit (encS (next p))) ∧ em = [])
       (tN p) (sN p))
     {roundCost : ℕ → ℕ} {sMax lMax : ℕ}
     (hcost : ∀ j (hj : j < l.length),
@@ -189,10 +189,10 @@ public theorem transformsTapesAt_streamLoop_encoded_after_of_round {α : Type u}
     (helem : ∀ j (hj : j < l.length), (encA l[j]).length ≤ lMax) :
     TransformsTapesAt (whileInput round)
       (fun input p ws => input = pre ++ l.flatMap tok ∧ p.val = 1 + pre.length ∧
-        ws = Function.update (fun _ => []) V (frame (encS s)))
+        ws = Function.update (fun _ => []) V (delimit (encS s)))
       (fun input _ _ p' ws' em => input = pre ++ l.flatMap tok ∧
         p'.val = 1 + (pre ++ l.flatMap tok).length ∧
-        ws' = Function.update (fun _ => []) V (frame (encS (streamState s next l l.length))) ∧
+        ws' = Function.update (fun _ => []) V (delimit (encS (streamState s next l l.length))) ∧
         em = streamEmit next emit s l)
       ((l.flatMap tok).length + (∑ j ∈ Finset.range l.length, roundCost j) + 1)
       (2 * K * (sMax + 16 * lMax + 4 * K + 26) + K) := by
@@ -217,14 +217,14 @@ public theorem transformsTapesAt_streamLoop_encoded_after_of_round {α : Type u}
     rw [List.drop_flatten_take toks hj]
     simp [toks, hcont j (by omega), hread]
   have hE' : ∀ j < toks.length, TransformsTapes E
-      (fun _ ws => ws = Function.update (fun _ => []) V (frame (encS (st j)) ++ cont j))
+      (fun _ ws => ws = Function.update (fun _ => []) V (delimit (encS (st j)) ++ cont j))
       (fun _ ws ws' em => ws' = ws ∧ em = es j) (lift tE j) (lift sE j) := by
     intro j hj
     have hj' : j < l.length := by omega
     simpa [encPair_apply, hcont j hj', es, List.getElem?_eq_getElem hj', lift] using hE (st j, l[j])
   have hN' : ∀ j < toks.length, TransformsTapes Nm
-      (fun _ ws => ws = Function.update (fun _ => []) V (frame (encS (st j)) ++ cont j))
-      (fun _ ws ws' em => ws' = Function.update ws N (frame (encS (st (j + 1)))) ∧ em = [])
+      (fun _ ws => ws = Function.update (fun _ => []) V (delimit (encS (st j)) ++ cont j))
+      (fun _ ws ws' em => ws' = Function.update ws N (delimit (encS (st (j + 1)))) ∧ em = [])
       (lift tN j) (lift sN j) := by
     intro j hj
     have hj' : j < l.length := by omega
@@ -232,7 +232,7 @@ public theorem transformsTapesAt_streamLoop_encoded_after_of_round {α : Type u}
       streamState_succ s next l hj'] using hN (st j, l[j])
   have h := transformsTapesAt_streamLoop_after_of_round (r := r)
     (round := round) (roundSpec := roundSpec) pre toks htoks cont
-    (fun j => frame (encS (st j))) es hread' hE' hN'
+    (fun j => delimit (encS (st j))) es hread' hE' hN'
     (sR := sMax + 16 * lMax + 4 * K + 26) ?_
   · refine h.imp
       (fun _ _ _ h => by simpa only [toks, st, streamState_zero, List.flatMap_def] using h)
@@ -241,14 +241,14 @@ public theorem transformsTapesAt_streamLoop_encoded_after_of_round {α : Type u}
       simpa only [hlen, toks, st, es, List.flatMap_def, streamEmit_eq] using hpost
     · have hs := Finset.sum_le_sum (s := Finset.range toks.length) fun j hj =>
         (show streamRoundTime toks cont
-          (fun j => frame (encS (st j))) (lift tE) (lift tN) j + 1 ≤
+          (fun j => delimit (encS (st j))) (lift tE) (lift tN) j + 1 ≤
           (toks[j]?.getD []).length + roundCost j from ?_)
       · simp only [Finset.sum_add_distrib] at hs ⊢
         rw [sum_length_getD] at hs
         simpa only [hlen, toks, ← List.flatMap_def] using Nat.add_le_add_right hs 1
       · have hj' : j < l.length := by simpa only [Finset.mem_range, hlen] using hj
         have hc := hcost j hj'
-        simp only [streamRoundTime, hlift _ j hj', hcont j hj', List.length_append, length_frame]
+        simp only [streamRoundTime, hlift _ j hj', hcont j hj', List.length_append, length_delimit]
         lia
   · intro j hj
     have hj' : j < l.length := by omega
@@ -256,7 +256,7 @@ public theorem transformsTapesAt_streamLoop_encoded_after_of_round {α : Type u}
     have h₀ := hstate j hj'.le
     have h₁ := hstate (j + 1) hj'
     have ha := helem j hj'
-    simp only [hlift _ j hj', hcont j hj', List.length_append, length_frame]
+    simp only [hlift _ j hj', hcont j hj', List.length_append, length_delimit]
     lia
 
 -- upstream: candidate
@@ -275,7 +275,7 @@ public theorem transformsTapesAt_streamLoop_encoded_after {α : Type u} {σ : Ty
       (fun _ ws ws' em => ws' = ws ∧ em = emit p) (tE p) (sE p))
     (hN : ∀ p, TransformsTapes Nm
       (fun _ ws => ws = Function.update (fun _ => []) V (encPair encS encA p))
-      (fun _ ws ws' em => ws' = Function.update ws N (frame (encS (next p))) ∧ em = [])
+      (fun _ ws ws' em => ws' = Function.update ws N (delimit (encS (next p))) ∧ em = [])
       (tN p) (sN p))
     {roundCost : ℕ → ℕ} {sMax lMax : ℕ}
     (hcost : ∀ j (hj : j < l.length),
@@ -288,10 +288,10 @@ public theorem transformsTapesAt_streamLoop_encoded_after {α : Type u} {σ : Ty
     (helem : ∀ j (hj : j < l.length), (encA l[j]).length ≤ lMax) :
     TransformsTapesAt (whileInput (streamRound r E Nm V N F hVN hVF hNF))
       (fun input p ws => input = pre ++ l.flatMap tok ∧ p.val = 1 + pre.length ∧
-        ws = Function.update (fun _ => []) V (frame (encS s)))
+        ws = Function.update (fun _ => []) V (delimit (encS s)))
       (fun input _ _ p' ws' em => input = pre ++ l.flatMap tok ∧
         p'.val = 1 + (pre ++ l.flatMap tok).length ∧
-        ws' = Function.update (fun _ => []) V (frame (encS (streamState s next l l.length))) ∧
+        ws' = Function.update (fun _ => []) V (delimit (encS (streamState s next l l.length))) ∧
         em = streamEmit next emit s l)
       ((l.flatMap tok).length + (∑ j ∈ Finset.range l.length, roundCost j) + 1)
       (2 * K * (sMax + 16 * lMax + 4 * K + 26) + K) :=
@@ -319,7 +319,7 @@ public theorem transformsTapesAt_streamLoop_encoded {α : Type u} {σ : Type v}
       (fun _ ws ws' em => ws' = ws ∧ em = emit p) (tE p) (sE p))
     (hN : ∀ p, TransformsTapes Nm
       (fun _ ws => ws = Function.update (fun _ => []) V (encPair encS encA p))
-      (fun _ ws ws' em => ws' = Function.update ws N (frame (encS (next p))) ∧ em = [])
+      (fun _ ws ws' em => ws' = Function.update ws N (delimit (encS (next p))) ∧ em = [])
       (tN p) (sN p))
     {roundCost : ℕ → ℕ} {sMax lMax : ℕ}
     (hcost : ∀ j (hj : j < l.length),
@@ -332,9 +332,9 @@ public theorem transformsTapesAt_streamLoop_encoded {α : Type u} {σ : Type v}
     (helem : ∀ j (hj : j < l.length), (encA l[j]).length ≤ lMax) :
     TransformsTapesAt (whileInput (streamRound r E Nm V N F hVN hVF hNF))
       (fun input p ws => input = l.flatMap tok ∧ p.val = 1 ∧
-        ws = Function.update (fun _ => []) V (frame (encS s)))
+        ws = Function.update (fun _ => []) V (delimit (encS s)))
       (fun input _ _ p' ws' em => input = l.flatMap tok ∧ p'.val = 1 + (l.flatMap tok).length ∧
-        ws' = Function.update (fun _ => []) V (frame (encS (streamState s next l l.length))) ∧
+        ws' = Function.update (fun _ => []) V (delimit (encS (streamState s next l l.length))) ∧
         em = streamEmit next emit s l)
       ((l.flatMap tok).length + (∑ j ∈ Finset.range l.length, roundCost j) + 1)
       (2 * K * (sMax + 16 * lMax + 4 * K + 26) + K) := by
@@ -346,7 +346,7 @@ public theorem transformsTapesAt_streamLoop_encoded {α : Type u} {σ : Type v}
 followed by the concatenated non-empty tokens `tok a` of the elements `elems x`, from each of which
 the finite-state reader `r` reads `encA a`. On any selection `e` of tapes, the initializer `I e`
 starts at the start of the input on blank tapes, writes the framed initial state
-`frame (encS (init x))` to the selected tape `e (Fin.last kI)`, emits nothing and moves the input
+`delimit (encS (init x))` to the selected tape `e (Fin.last kI)`, emits nothing and moves the input
 head just past `pre x`, in time `tI x` and space `sI x` plus one cell for each unselected tape. If
 `next`, `emit` and `finish` are tidily computable, and `g x` is encoded by the words emitted by the
 fold over `elems x` followed by `finish` of its final state, then `g` is tidily computable. The
@@ -370,7 +370,7 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum_after {α : Type u}
     (hinit : ∀ {K : ℕ} (e : Fin (kI + 1) ↪ Fin K) (x : γ), TransformsTapesAt (I e)
       (fun inp p ws => inp = encIn x ∧ p.val = 1 ∧ ws = fun _ => [])
       (fun _ _ _ p' ws' em => p'.val = 1 + (pre x).length ∧
-        ws' = Function.update (fun _ => []) (e (Fin.last kI)) (frame (encS (init x))) ∧ em = [])
+        ws' = Function.update (fun _ => []) (e (Fin.last kI)) (delimit (encS (init x))) ∧ em = [])
       (tI x) (sI x + (K - (kI + 1))))
     (hnext : ComputableTidilyInTimeAndSpace next (encPair encS encA) encS tN sN)
     (hemit : ComputableTidilyInTimeAndSpace emit (encPair encS encA) encE tE sE)
@@ -397,7 +397,7 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum_after {α : Type u}
         lMax x + 1)) := by
   -- the framed next state, and finalization from the framed final state
   obtain ⟨cfr, hfr⟩ := Internal.NormalForm.linear <|
-    ComputableInDegree.of_frame (f := id) (encIn := encS)
+    ComputableInDegree.of_delimit (f := id) (encIn := encS)
     (encMid := encDelimited encS) fun _ => rfl
   -- vendored: crei's `comp` is `comp_linear` here, as cslib #1111 restates `comp`
   obtain ⟨cN, hN'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hnext
@@ -439,14 +439,14 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum_after {α : Type u}
   · simp only [← Finset.mul_sum] at hloop
     rw [← hL x] at hloop
     have h := computesTidily_streamTM_after (r := r) hVN hVF hNF (encIn x) (pre x)
-      (frame (encS (init x))) (frame (encS (st n)))
+      (delimit (encS (init x))) (delimit (encS (st n)))
       (streamEmit next (fun p => encE (emit p)) (init x) l) (encF (finish (st n)))
       hI hloop (hF (st n))
     rw [hg x]
     have hSn : (encS (st n)).length ≤ L := hSj n le_rfl
     set D := cfr + cN + cuf + cF + M + 100 with hD
     refine h.mono ?_ ?_
-    · simp only [id_eq, encDelimited_apply, length_frame, st] at hSn ⊢
+    · simp only [id_eq, encDelimited_apply, length_delimit, st] at hSn ⊢
       rw [← hl, ← hn, ← hLdef]
       clear_value D L
       have hD1 : 1 ≤ D := by omega
@@ -468,7 +468,7 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum_after {α : Type u}
       have z₂ := Nat.zero_le (D * ∑ j ∈ Finset.range n, roundCost x j)
       ring_nf at f₂ f₃ f₄ f₅ f₆ f₇ f₈ f₉ f₁₀ z₁ ⊢
       linarith
-    · simp only [id_eq, encDelimited_apply, length_frame, st] at hSn ⊢
+    · simp only [id_eq, encDelimited_apply, length_delimit, st] at hSn ⊢
       rw [← hl, ← hn, ← hLdef]
       have hpeak : sMax x + (cfr + cN + 10 * M + 40) * (L + 1) + 16 * L + 4 * (M + 3) + 26 ≤
           sMax x + (cfr + cN + 20 * M + 100) * (L + 1) := by nlinarith
@@ -508,7 +508,7 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum_after {α : Type u}
     have hm₁ := Nat.mul_le_mul_left cfr hsize
     have hm₂ := Nat.mul_le_mul_left cN hsize
     dsimp only [st, l] at hnext hm₁ hm₂ ⊢
-    simp only [Function.comp_apply, id_eq, encDelimited_apply, hnext, length_frame]
+    simp only [Function.comp_apply, id_eq, encDelimited_apply, hnext, length_delimit]
     linarith only [ht, hm₁, hm₂]
   · intro j hj
     have h₀ := hSj j hj.le
@@ -520,7 +520,7 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum_after {α : Type u}
     have hm₂ := Nat.mul_le_mul_left cN (Nat.add_le_add_right h₁ 1)
     dsimp only [st, l] at hnext hm₁ hm₂ h₀ h₁ ⊢
     simp only [← hLdef] at ha
-    simp only [Function.comp_apply, id_eq, encDelimited_apply, hnext, length_frame,
+    simp only [Function.comp_apply, id_eq, encDelimited_apply, hnext, length_delimit,
       encPair_apply, List.length_append]
     have : kE ≤ M := by omega
     have : kN ≤ M := by omega
@@ -575,7 +575,7 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum {α : Type u} {σ :
         lMax x + 1)) := by
   -- the initial state is computed from the whole input and framed onto the selected tape
   obtain ⟨cfr, hfr⟩ := Internal.NormalForm.linear <|
-    ComputableInDegree.of_frame (f := id) (encIn := encS)
+    ComputableInDegree.of_delimit (f := id) (encIn := encS)
     (encMid := encDelimited encS) fun _ => rfl
   -- vendored: crei's `comp` is `comp_linear` here, as cslib #1111 restates `comp`
   obtain ⟨cI, hI'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hinit
@@ -602,7 +602,7 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_sum {α : Type u} {σ :
     have h₂ := Nat.mul_le_mul_left cI h₀
     refine ((htmI x).outputToWord_onTape rfl).transformsTapesAt_eq.imp (fun _ _ _ h => h)
       (fun _ _ _ _ _ _ _ ⟨_, hp, hws, he⟩ => ⟨hp, by simpa using hws, he⟩) ?_ ?_ <;>
-    · simp only [Function.comp_apply, id_eq, encDelimited_apply, length_frame, hC]
+    · simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit, hC]
       nlinarith
 
 -- upstream: vendored crei:crei/tidy-universal @7f7c0696 (unsubmitted)
@@ -663,7 +663,7 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold {α : Type u} {σ : Typ
 
 -- upstream: candidate
 /-- **Streaming folds from a framed initial state prefix.** When `encIn x` consists of the framed
-initial state `frame (encS (init x))` followed directly by the concatenated tokens of `elems x`
+initial state `delimit (encS (init x))` followed directly by the concatenated tokens of `elems x`
 (for example, on `encPair encS encBits` or `encPair encS encUnary`), `appendRead rawFrameReader V`
 copies the framed initial state onto tape `V` and leaves the input cursor at the start of the
 token stream, so the tokens are streamed directly from the input tape without copying the remainder
@@ -675,7 +675,7 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_pair_sum {α : Type u} 
     (r : InputReader Bool Q) (tok : α → List Bool) (htok : ∀ a, tok a ≠ [])
     (hread : ∀ a rest, r.read r.q₀ (tok a ++ rest) = (encA a, (tok a).length))
     (init : γ → σ) (elems : γ → List α)
-    (hL : ∀ x, encIn x = frame (encS (init x)) ++ (elems x).flatMap tok)
+    (hL : ∀ x, encIn x = delimit (encS (init x)) ++ (elems x).flatMap tok)
     {next : σ × α → σ} {emit : σ × α → ε} {finish : σ → φ} {g : γ → ω}
     {tN sN tE sE : σ × α → ℕ} {tF sF : σ → ℕ}
     (hnext : ComputableTidilyInTimeAndSpace next (encPair encS encA) encS tN sN)
@@ -702,24 +702,24 @@ public theorem ComputableTidilyInTimeAndSpace.streamFold_pair_sum {α : Type u} 
       (fun x => c * (sF (streamState (init x) next (elems x) (elems x).length) + sMax x +
         lMax x + 1)) := by
   -- the framed initial state is read from the input prefix, leaving the cursor on the tokens
-  have hsum := streamFold_sum_after r tok htok hread (fun x => frame (encS (init x))) elems
+  have hsum := streamFold_sum_after r tok htok hread (fun x => delimit (encS (init x))) elems
     hL (kI := 0) (fun e => appendRead rawFrameReader (e (Fin.last 0)))
-    (tI := fun x => 2 * (frame (encS (init x))).length + 4)
-    (sI := fun x => (frame (encS (init x))).length + 2) (fun e x => ?_)
+    (tI := fun x => 2 * (delimit (encS (init x))).length + 4)
+    (sI := fun x => (delimit (encS (init x))).length + 2) (fun e x => ?_)
     hnext hemit hfinish hg hcost hsMax hS hA
   · obtain ⟨c, h⟩ := hsum
     refine ⟨c * 5, h.mono (fun x => ?_) (fun x => ?_)⟩
-    · have hpre : (frame (encS (init x))).length ≤ (encIn x).length := by
+    · have hpre : (delimit (encS (init x))).length ≤ (encIn x).length := by
         rw [hL x, List.length_append]
         omega
       rw [Nat.mul_assoc]
       exact Nat.mul_le_mul_left c (by omega)
     · have h₀ : (encS (init x)).length ≤ lMax x := hS x 0 (Nat.zero_le _)
-      simp only [length_frame]
+      simp only [length_delimit]
       rw [Nat.mul_assoc]
       exact Nat.mul_le_mul_left c (by omega)
   · have hread_init : rawFrameReader.read rawFrameReader.q₀ ((encIn x).drop 0) =
-        (frame (encS (init x)), (frame (encS (init x))).length) := by
+        (delimit (encS (init x)), (delimit (encS (init x))).length) := by
       rw [List.drop_zero, hL x]
       exact read_rawFrameReader (encS (init x)) ((elems x).flatMap tok)
     have hraw := transformsTapesAt_appendRead rawFrameReader (e (Fin.last 0)) (encIn x) 1

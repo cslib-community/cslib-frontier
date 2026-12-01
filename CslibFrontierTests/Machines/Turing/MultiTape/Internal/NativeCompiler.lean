@@ -31,7 +31,7 @@ private def pipeline :
 
 /-- Decode the first frame using the total malformed-input convention, then frame that raw result.
 The composition therefore exercises an input outside the image of `encDelimited encBits`. -/
-private def malformedReframe : NativeCompiler (fun word => frame (undelimit word))
+private def malformedReframe : NativeCompiler (fun word => delimit (undelimit word))
     encBits encBits :=
   (NativeCompiler.encodeFrame encBits).comp NativeCompiler.undelimitDecoder
 
@@ -144,12 +144,12 @@ example : pipeline.table.toTM.ComputesTidilyInTimeAndSpace
     (pipeline.time true) (pipeline.workspace true) :=
   pipeline.computes true
 
-example : frame (undelimit [true]) = [false] := by
+example : delimit (undelimit [true]) = [false] := by
   decide
 
 example : malformedReframe.table.toTM.ComputesTidilyInTimeAndSpace [true] [false]
     (malformedReframe.time [true]) (malformedReframe.workspace [true]) := by
-  simpa [undelimit, frame] using malformedReframe.computes [true]
+  simpa [undelimit, delimit] using malformedReframe.computes [true]
 
 -- The forward comparison keeps the existing plain calculus as the public consumer interface.
 example : ComputableInTimeAndSpace (fun b : Bool => (b, true)) encBool

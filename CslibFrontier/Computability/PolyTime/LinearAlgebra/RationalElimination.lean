@@ -362,7 +362,7 @@ theorem rowDenomProd_computableInPolyTime :
     have hlen : (encList encRat (consumed ++ [value])).length =
         (encList encRat consumed).length + (2 * (encRat value).length + 1) := by
       rw [encList_append, List.length_append, encList_cons, encList_nil,
-        List.append_nil, length_frame]
+        List.append_nil, length_delimit]
     rw [hlen]
     have hpow : 2 ^ ((encList encRat consumed).length + (encRat value).length) ≤
         2 ^ ((encList encRat consumed).length + (2 * (encRat value).length + 1)) :=

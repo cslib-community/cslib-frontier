@@ -408,7 +408,7 @@ private theorem exists_computableInO_fineAccepts :
   refine ⟨db, ?_⟩
   set enc := Diagonal.encLazyAcceptsInput
   have hdesc := hdec.inO.comp (ComputableInO.fst encBits (encPair encBits encBits))
-  have hword : ComputableInO (fun q : List Bool × List Bool × List Bool => frame q.2.1 ++ q.2.2)
+  have hword : ComputableInO (fun q : List Bool × List Bool × List Bool => delimit q.2.1 ++ q.2.2)
       enc encBits (fun q => (enc q).length) (fun q => (enc q).length) :=
     (ComputableInO.snd encBits (encPair encBits encBits)).of_enc_eq fun _ => rfl
   have hsym := Universal.computableInO_map_eBit.comp hword
@@ -437,31 +437,31 @@ private theorem exists_computableInO_fineAccepts :
   all_goals
     have hDlen : descLen (decodeDesc q.1) ≤ ce * (q.1.length + 1) ^ ed := by
       simpa only [descLen, encBits_apply] using hce q.1
-    have hM : listMax id ((frame q.2.1 ++ q.2.2).map eBit) ≤ 1 := by
+    have hM : listMax id ((delimit q.2.1 ++ q.2.2).map eBit) ≤ 1 := by
       refine listMax_le fun a ha => ?_
       obtain ⟨b, -, rfl⟩ := List.mem_map.mp ha
       cases b <;> decide
-    have hWle : (frame q.2.1 ++ q.2.2).length ≤ (enc q).length := by
+    have hWle : (delimit q.2.1 ++ q.2.2).length ≤ (enc q).length := by
       simpa only [enc, Diagonal.encLazyAcceptsInput, encPair_apply, encBits_apply] using
         length_le_encPair_right encBits (encPair encBits encBits) q
-    have hNl : ((encList encUnary) ((frame q.2.1 ++ q.2.2).map eBit)).length ≤
+    have hNl : ((encList encUnary) ((delimit q.2.1 ++ q.2.2).map eBit)).length ≤
         3 * (enc q).length := by
-      have := length_encList_map_eBit_le (frame q.2.1 ++ q.2.2); omega
+      have := length_encList_map_eBit_le (delimit q.2.1 ++ q.2.2); omega
     have hBl : (encNat (budget e q.2.1 q.2.2)).length ≤
         (budget e q.2.1 q.2.2 + 1) * (Nat.log 2 (budget e q.2.1 q.2.2 + 1) + 1) :=
       (Universal.length_encNat_le _).trans
         ((Nat.le_succ _).trans (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)))
     have heIn_eq :
-        (eIn (decodeDesc q.1, (frame q.2.1 ++ q.2.2).map eBit, budget e q.2.1 q.2.2)).length =
+        (eIn (decodeDesc q.1, (delimit q.2.1 ++ q.2.2).map eBit, budget e q.2.1 q.2.2)).length =
         2 * descLen (decodeDesc q.1) + 1 +
-          (2 * ((encList encUnary) ((frame q.2.1 ++ q.2.2).map eBit)).length + 1 +
+          (2 * ((encList encUnary) ((delimit q.2.1 ++ q.2.2).map eBit)).length + 1 +
             (encNat (budget e q.2.1 q.2.2)).length) := by
       simp only [eIn, length_encPair, descLen]
     have hO := hcO q
     simp only [Function.comp_apply, encBits_apply, encBool_apply, List.length_singleton] at hO ⊢
     dsimp only [enc, Diagonal.encLazyAcceptsInput] at hO hWle hNl ⊢
     rw [heIn_eq] at hO ⊢
-    have hE : (eOut (universal (decodeDesc q.1, (frame q.2.1 ++ q.2.2).map eBit,
+    have hE : (eOut (universal (decodeDesc q.1, (delimit q.2.1 ++ q.2.2).map eBit,
         budget e q.2.1 q.2.2))).length ≤
         cO * ((encPair encBits (encPair encBits encBits) q).length + (q.1.length + 1) ^ dd +
           ((encPair encBits (encPair encBits encBits) q).length +
@@ -469,18 +469,18 @@ private theorem exists_computableInO_fineAccepts :
               (2 * (encPair encBits (encPair encBits encBits) q).length +
                 (q.2.1.length + 1) ^ db))) +
           ((2 * descLen (decodeDesc q.1) + 1 +
-              (2 * ((encList encUnary) ((frame q.2.1 ++ q.2.2).map eBit)).length + 1 +
+              (2 * ((encList encUnary) ((delimit q.2.1 ++ q.2.2).map eBit)).length + 1 +
                 (encNat (budget e q.2.1 q.2.2)).length)) +
-            (descLen (decodeDesc q.1) + listMax id ((frame q.2.1 ++ q.2.2).map eBit) + 2) ^ 6 *
+            (descLen (decodeDesc q.1) + listMax id ((delimit q.2.1 ++ q.2.2).map eBit) + 2) ^ 6 *
               ((budget e q.2.1 q.2.2 + 1) * (Nat.log 2 (budget e q.2.1 q.2.2 + 1) + 1))) + 1) :=
       hO.trans (Nat.mul_le_mul_left cO (by omega))
     have hArith := fineAccepts_arith ce cO (encPair encBits (encPair encBits encBits) q).length
       ((q.1.length + 1) ^ dd) ((q.2.1.length + 1) ^ db) ((q.1.length + 1) ^ ed)
-      (descLen (decodeDesc q.1)) (listMax id ((frame q.2.1 ++ q.2.2).map eBit))
-      ((encList encUnary) ((frame q.2.1 ++ q.2.2).map eBit)).length
+      (descLen (decodeDesc q.1)) (listMax id ((delimit q.2.1 ++ q.2.2).map eBit))
+      ((encList encUnary) ((delimit q.2.1 ++ q.2.2).map eBit)).length
       (encNat (budget e q.2.1 q.2.2)).length
       ((budget e q.2.1 q.2.2 + 1) * (Nat.log 2 (budget e q.2.1 q.2.2 + 1) + 1))
-      (eOut (universal (decodeDesc q.1, (frame q.2.1 ++ q.2.2).map eBit,
+      (eOut (universal (decodeDesc q.1, (delimit q.2.1 ++ q.2.2).map eBit,
         budget e q.2.1 q.2.2))).length
       hDlen hM hNl hBl (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)) hE
     omega
@@ -494,7 +494,7 @@ private def capBudget (e : ℕ) (p : ((List Bool × List Bool) × ℕ) × List B
 /-- Capped acceptance test for brute-force search at the end of an interval. -/
 private def capTest (e : ℕ) (p : ((List Bool × List Bool) × ℕ) × List Bool) : Bool :=
   !Diagonal.verdict
-    (universal (decodeDesc p.1.1.1, (frame p.1.1.2 ++ p.2).map eBit, capBudget e p))
+    (universal (decodeDesc p.1.1.1, (delimit p.1.1.2 ++ p.2).map eBit, capBudget e p))
 
 private theorem computableInPolyTime_capBudget (e : ℕ) :
     ComputableInPolyTime (capBudget e)
@@ -533,12 +533,12 @@ private theorem computableInPolyTime_capTest (e : ℕ) :
       decodeDesc p.1.1.1) (encPair encB encBits) eDesc :=
     hdec.computableInPolyTime.comp (by fun_prop)
   have hword : ComputableInPolyTime (fun p : ((List Bool × List Bool) × ℕ) × List Bool =>
-      frame p.1.1.2 ++ p.2) (encPair encB encBits) encBits := by
+      delimit p.1.1.2 ++ p.2) (encPair encB encBits) encBits := by
     have h1 : ComputableInPolyTime (fun p : ((List Bool × List Bool) × ℕ) × List Bool =>
         (p.1.1.2, p.2)) (encPair encB encBits) (encPair encBits encBits) := by fun_prop
     exact h1.of_enc_eq fun _ => rfl
   have hsym : ComputableInPolyTime (fun p : ((List Bool × List Bool) × ℕ) × List Bool =>
-      (frame p.1.1.2 ++ p.2).map eBit) (encPair encB encBits) (encList encUnary) :=
+      (delimit p.1.1.2 ++ p.2).map eBit) (encPair encB encBits) (encList encUnary) :=
     (Universal.computableInO_map_eBit.computableInPolyTime
       (PolyBounded.of_forall_le 1 1 fun _ => by simp)
       (PolyBounded.of_forall_le 1 1 fun _ => by simp)).comp hword
@@ -548,7 +548,7 @@ private theorem computableInPolyTime_capTest (e : ℕ) :
   obtain ⟨_, dI, hcI⟩ := hpre.exists_degree
   obtain ⟨cL, hlen⟩ := hcI.2
   have hIpoly : PolyBounded (fun p => (encPair encB encBits p).length)
-      (fun p => (eIn (decodeDesc p.1.1.1, (frame p.1.1.2 ++ p.2).map eBit,
+      (fun p => (eIn (decodeDesc p.1.1.1, (delimit p.1.1.2 ++ p.2).map eBit,
         capBudget e p)).length + 1) :=
     PolyBounded.of_forall_le (cL + 1) dI fun p => by
       have h := hlen p
@@ -574,7 +574,7 @@ private theorem computableInPolyTime_capTest (e : ℕ) :
       omega
   have hU_poly : ComputableInPolyTime
       (fun p : ((List Bool × List Bool) × ℕ) × List Bool =>
-        universal (decodeDesc p.1.1.1, (frame p.1.1.2 ++ p.2).map eBit, capBudget e p))
+        universal (decodeDesc p.1.1.1, (delimit p.1.1.2 ++ p.2).map eBit, capBudget e p))
       (encPair encB encBits) eOut :=
     hU.computableInPolyTime
       (hTp.add ((hIpoly.pow 4).mul (hBpoly.pow 2)))
@@ -837,7 +837,7 @@ theorem exists_fineExpLazyDiagonal_mem_NTIME :
     omega
   -- Brute-force branch bound (when `¬ Nat.size (n + 1) ≤ horizon c P`)
   have hbrute_bound (h1 : ¬Nat.size (n + 1) ≤ horizon c (2 * (undelimit x).length + 1)) :
-      2 ^ (K * ((encPair encBits encBits (undelimit (undelimit x), frame (undelimit x))).length +
+      2 ^ (K * ((encPair encBits encBits (undelimit (undelimit x), delimit (undelimit x))).length +
         certLen e (2 * (undelimit x).length + 1))) ≤ 2 ^ n := by
     set P := 2 * (undelimit x).length + 1 with hP
     have hE : 2 ^ horizon c P ≤ n + 1 := by
@@ -847,11 +847,11 @@ theorem exists_fineExpLazyDiagonal_mem_NTIME :
     have hP2 : P + 1 ≤ 2 ^ P := Nat.lt_two_pow_self
     have hcertP : certLen e P ≤ 2 ^ P :=
       Nat.pow_le_pow_right Nat.one_lt_two.le (Nat.sub_le _ _)
-    have hlen : (encPair encBits encBits (undelimit (undelimit x), frame (undelimit x))).length +
+    have hlen : (encPair encBits encBits (undelimit (undelimit x), delimit (undelimit x))).length +
         certLen e P ≤ 4 * 2 ^ P := by
-      have : (encPair encBits encBits (undelimit (undelimit x), frame (undelimit x))).length ≤
+      have : (encPair encBits encBits (undelimit (undelimit x), delimit (undelimit x))).length ≤
           3 * P + 1 := by
-        simp only [length_encPair, encBits_apply, length_frame]
+        simp only [length_encPair, encBits_apply, length_delimit]
         omega
       omega
     have hKpow : 4 * K ≤ 2 ^ c := by
@@ -859,9 +859,9 @@ theorem exists_fineExpLazyDiagonal_mem_NTIME :
       have hmono : 2 ^ Nat.size (12 * K) ≤ 2 ^ c := Nat.pow_le_pow_right Nat.one_lt_two.le hc
       omega
     have hexp : K * ((encPair encBits encBits (undelimit (undelimit x),
-      frame (undelimit x))).length +
+      delimit (undelimit x))).length +
         certLen e P) ≤ horizon c P := by
-      calc K * ((encPair encBits encBits (undelimit (undelimit x), frame (undelimit x))).length +
+      calc K * ((encPair encBits encBits (undelimit (undelimit x), delimit (undelimit x))).length +
             certLen e P)
           ≤ K * (4 * 2 ^ P) := Nat.mul_le_mul_left K hlen
         _ = (4 * K) * 2 ^ P := by ring
@@ -885,7 +885,7 @@ theorem exists_fineExpLazyDiagonal_mem_NTIME :
         5130 * 2 ^ n + Cdd * 2 ^ n + Cdb * 2 ^ n + 2560 * (Csim * 2 ^ n) := by ring
     omega
   · have hbr := hbrute_bound h1
-    rw [length_frame]
+    rw [length_delimit]
     omega
   · omega
   · omega

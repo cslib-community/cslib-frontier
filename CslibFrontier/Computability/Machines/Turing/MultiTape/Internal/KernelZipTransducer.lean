@@ -21,7 +21,7 @@ import Mathlib.Basic.Finite.Sum
 /-! # Zip transducers and their machine semantics
 
 A zip transducer reads two binary words in lockstep, least significant digit first, padding the
-shorter one with `none`. Its machine `ZipTransducer.toTM` reads `frame u ++ v` from the input
+shorter one with `none`. Its machine `ZipTransducer.toTM` reads `delimit u ++ v` from the input
 tape: it copies `u` to its single work tape, rewinds that tape and then reads `v` on the input
 tape and `u` on the work tape simultaneously. It runs in time linear in the input and uses
 `u.length + 2` work-tape cells.
@@ -36,8 +36,8 @@ tape and `u` on the work tape simultaneously. It runs in time linear in the inpu
 
 ## Main results
 
-* `Turing.MultiTapeTM.ZipTransducer.computesInTimeAndSpace_toTM`: on `frame u ++ v`, `τ.toTM`
-  emits `τ.run τ.q₀ u v` within `3 * (frame u ++ v).length + 1` steps and `u.length + 2` cells.
+* `Turing.MultiTapeTM.ZipTransducer.computesInTimeAndSpace_toTM`: on `delimit u ++ v`, `τ.toTM`
+  emits `τ.run τ.q₀ u v` within `3 * (delimit u ++ v).length + 1` steps and `u.length + 2` cells.
 -/
 
 namespace Turing.MultiTapeTM
@@ -133,7 +133,7 @@ public instance State.instFintype {Q : Type*} [Fintype Q] [DecidableEq Q] : Fint
       Finset.univ.image .flush,
     fun state => by cases state <;> simp⟩
 
-/-- `τ` as an explicit transition table with one work tape. On `frame u ++ v` it copies `u`
+/-- `τ` as an explicit transition table with one work tape. On `delimit u ++ v` it copies `u`
 to the work tape, rewinds the work tape, and then runs `τ` on `u` from the work tape and `v`
 from the input tape. -/
 @[expose] public def toMachine : MultiTapeMachine 1 Bool (State Q) Empty Id :=
@@ -198,11 +198,11 @@ private lemma tr_toTM (s : State Q) (x y : Option Bool) :
 /-- Copying the first word to the work tape, digit by digit. -/
 private lemma seg_copy {i : ℕ} (hi : i ≤ u.length) :
     Seg τ.toTM (cells u.length)
-      (cfgAt (frame u ++ v) (some .copy) (2 * i + 1) (tapeOfList (u.take i)) i [])
-      (cfgAt (frame u ++ v) (some .copy) (2 * u.length + 1) (tapeOfList u) u.length [])
+      (cfgAt (delimit u ++ v) (some .copy) (2 * i + 1) (tapeOfList (u.take i)) i [])
+      (cfgAt (delimit u ++ v) (some .copy) (2 * u.length + 1) (tapeOfList u) u.length [])
       (2 * (u.length - i)) := by
   obtain ⟨d, hd⟩ : ∃ d, u.length - i = d := ⟨_, rfl⟩
-  have hn := length_frame_append u v
+  have hn := length_delimit_append u v
   induction d generalizing i with
   | zero =>
     obtain rfl : i = u.length := by omega
@@ -210,31 +210,31 @@ private lemma seg_copy {i : ℕ} (hi : i ≤ u.length) :
     exact (Seg.refl (cfgAt_mem_cells (by omega) le_rfl)).mono (Nat.zero_le _)
   | succ d ih =>
     have hi' : i < u.length := by omega
-    obtain ⟨h₁, h₂⟩ := getElem?_frame_append u v hi'
+    obtain ⟨h₁, h₂⟩ := getElem?_delimit_append u v hi'
     have s₁ : τ.toTM.step
-        (cfgAt (frame u ++ v) (some .copy) (2 * i + 1) (tapeOfList (u.take i)) i []) =
-        cfgAt (frame u ++ v) (some .copyBit) (2 * i + 2) (tapeOfList (u.take i)) i [] := by
+        (cfgAt (delimit u ++ v) (some .copy) (2 * i + 1) (tapeOfList (u.take i)) i []) =
+        cfgAt (delimit u ++ v) (some .copyBit) (2 * i + 2) (tapeOfList (u.take i)) i [] := by
       rw [step_cfgAt tr_toTM]
-      have hp : min (2 * i + 1) ((frame u ++ v).length + 1) = 2 * i + 1 := by omega
-      have hx : inputAt (frame u ++ v) (2 * i + 1) = some true := by simpa [inputAt] using h₁
+      have hp : min (2 * i + 1) ((delimit u ++ v).length + 1) = 2 * i + 1 := by omega
+      have hx : inputAt (delimit u ++ v) (2 * i + 1) = some true := by simpa [inputAt] using h₁
       simp only [hp, hx, tr, toMachine, MultiTapeMachine.ofTr_tr,
         MultiTapeMachine.Action.emptyOracleEquiv_step,
-        moveInputPosNat_one (by omega : 2 * i + 1 ≤ (frame u ++ v).length),
+        moveInputPosNat_one (by omega : 2 * i + 1 ≤ (delimit u ++ v).length),
         SignType.coe_zero, add_zero, List.append_nil, Option.toList_none]
     have s₂ : τ.toTM.step
-        (cfgAt (frame u ++ v) (some .copyBit) (2 * i + 2) (tapeOfList (u.take i)) i []) =
-        cfgAt (frame u ++ v) (some .copy) (2 * (i + 1) + 1) (tapeOfList (u.take (i + 1)))
+        (cfgAt (delimit u ++ v) (some .copyBit) (2 * i + 2) (tapeOfList (u.take i)) i []) =
+        cfgAt (delimit u ++ v) (some .copy) (2 * (i + 1) + 1) (tapeOfList (u.take (i + 1)))
           ((i + 1 : ℕ) : ℤ) [] := by
       rw [step_cfgAt tr_toTM]
-      have hp : min (2 * i + 2) ((frame u ++ v).length + 1) = 2 * i + 2 := by omega
-      have hx : inputAt (frame u ++ v) (2 * i + 2) = some u[i] := by simpa [inputAt] using h₂
+      have hp : min (2 * i + 2) ((delimit u ++ v).length + 1) = 2 * i + 2 := by omega
+      have hx : inputAt (delimit u ++ v) (2 * i + 2) = some u[i] := by simpa [inputAt] using h₂
       have ht : Function.update (tapeOfList (u.take i)) (i : ℤ) (some u[i]) =
           tapeOfList (u.take (i + 1)) := by
         rw [List.take_add_one, List.getElem?_eq_getElem hi', Option.toList_some,
           tapeOfList_append_single, List.length_take, min_eq_left hi'.le]
       simp only [hp, hx, tr, toMachine, MultiTapeMachine.ofTr_tr,
         MultiTapeMachine.Action.emptyOracleEquiv_step,
-        moveInputPosNat_one (by omega : 2 * i + 2 ≤ (frame u ++ v).length),
+        moveInputPosNat_one (by omega : 2 * i + 2 ≤ (delimit u ++ v).length),
         SignType.coe_one, List.append_nil, Option.toList_none, ht]
       exact cfgAt_congr (by omega) (by push_cast; rfl)
     refine ((Seg.single (cfgAt_mem_cells (by omega) (by omega)) s₁
@@ -281,29 +281,29 @@ private lemma tr_flush (b : Bool) (x y : Option Bool) :
 /-- The end of the frame: the input head moves to the second word and the work head starts
 moving back. -/
 private lemma step_endFrame :
-    τ.toTM.step (cfgAt (frame u ++ v) (some .copy) (2 * u.length + 1) (tapeOfList u)
+    τ.toTM.step (cfgAt (delimit u ++ v) (some .copy) (2 * u.length + 1) (tapeOfList u)
       u.length []) =
-      cfgAt (frame u ++ v) (some .rewind) (2 * u.length + 2) (tapeOfList u)
+      cfgAt (delimit u ++ v) (some .rewind) (2 * u.length + 2) (tapeOfList u)
         ((u.length : ℤ) - 1) [] := by
-  have hn := length_frame_append u v
+  have hn := length_delimit_append u v
   rw [step_cfgAt tr_toTM]
-  have hp : min (2 * u.length + 1) ((frame u ++ v).length + 1) = 2 * u.length + 1 := by omega
-  have hx : inputAt (frame u ++ v) (2 * u.length + 1) = some false := by
-    simpa [inputAt] using getElem?_frame_append_length u v
+  have hp : min (2 * u.length + 1) ((delimit u ++ v).length + 1) = 2 * u.length + 1 := by omega
+  have hx : inputAt (delimit u ++ v) (2 * u.length + 1) = some false := by
+    simpa [inputAt] using getElem?_delimit_append_length u v
   simp only [hp, hx, tr, toMachine, MultiTapeMachine.ofTr_tr,
     MultiTapeMachine.Action.emptyOracleEquiv_step,
-    moveInputPosNat_one (by omega : 2 * u.length + 1 ≤ (frame u ++ v).length),
+    moveInputPosNat_one (by omega : 2 * u.length + 1 ≤ (delimit u ++ v).length),
     SignType.coe_neg_one, List.append_nil, Option.toList_none]
   exact cfgAt_congr (by omega) (by omega)
 
 /-- Rewinding the work tape. -/
 private lemma seg_rewind {i : ℕ} (hi : i ≤ u.length) :
     Seg τ.toTM (cells u.length)
-      (cfgAt (frame u ++ v) (some .rewind) (2 * u.length + 2) (tapeOfList u) ((i : ℤ) - 1) [])
-      (cfgAt (frame u ++ v) (some (.zip τ.q₀ none)) (2 * u.length + 2) (tapeOfList u) 0 [])
+      (cfgAt (delimit u ++ v) (some .rewind) (2 * u.length + 2) (tapeOfList u) ((i : ℤ) - 1) [])
+      (cfgAt (delimit u ++ v) (some (.zip τ.q₀ none)) (2 * u.length + 2) (tapeOfList u) 0 [])
       (i + 1) := by
-  have hn := length_frame_append u v
-  have hp : min (2 * u.length + 2) ((frame u ++ v).length + 1) = 2 * u.length + 2 := by omega
+  have hn := length_delimit_append u v
+  have hp : min (2 * u.length + 2) ((delimit u ++ v).length + 1) = 2 * u.length + 2 := by omega
   induction i with
   | zero =>
     refine Seg.single (cfgAt_mem_cells (by omega) (by omega)) ?_
@@ -314,9 +314,10 @@ private lemma seg_rewind {i : ℕ} (hi : i ≤ u.length) :
     exact cfgAt_congr rfl (by omega)
   | succ i ih =>
     have hi' : i < u.length := by omega
-    have hs : τ.toTM.step (cfgAt (frame u ++ v) (some .rewind) (2 * u.length + 2) (tapeOfList u)
+    have hs : τ.toTM.step (cfgAt (delimit u ++ v) (some .rewind) (2 * u.length + 2) (tapeOfList u)
         (((i + 1 : ℕ) : ℤ) - 1) []) =
-        cfgAt (frame u ++ v) (some .rewind) (2 * u.length + 2) (tapeOfList u) ((i : ℤ) - 1) [] := by
+        cfgAt (delimit u ++ v) (some .rewind) (2 * u.length + 2) (tapeOfList u)
+          ((i : ℤ) - 1) [] := by
       rw [step_cfgAt tr_toTM, hp, (by omega : ((i + 1 : ℕ) : ℤ) - 1 = ((i : ℕ) : ℤ)),
         tapeOfList_ofNat, List.getElem?_eq_getElem hi', tr_rewind_some,
         moveInputPosNat_zero (by omega)]
@@ -326,10 +327,10 @@ private lemma seg_rewind {i : ℕ} (hi : i ≤ u.length) :
       (cfgAt_mem_cells (by omega) (by omega))).trans (ih (by omega))).mono (by omega)
 
 /-- Emitting a pending output symbol. -/
-private lemma seg_flush {q : Q} (pend : Option Bool) {p : ℕ} (hp : p ≤ (frame u ++ v).length + 1)
+private lemma seg_flush {q : Q} (pend : Option Bool) {p : ℕ} (hp : p ≤ (delimit u ++ v).length + 1)
     {tape : ℤ → Option Bool} {h : ℤ} (h₀ : -1 ≤ h) (h₁ : h ≤ u.length) (o : List Bool) :
-    Seg τ.toTM (cells u.length) (cfgAt (frame u ++ v) (some (.zip q pend)) p tape h o)
-      (cfgAt (frame u ++ v) (some (.zip q none)) p tape h (o ++ pend.toList)) 1 := by
+    Seg τ.toTM (cells u.length) (cfgAt (delimit u ++ v) (some (.zip q pend)) p tape h o)
+      (cfgAt (delimit u ++ v) (some (.zip q none)) p tape h (o ++ pend.toList)) 1 := by
   rcases pend with _ | b
   · rw [Option.toList_none, List.append_nil]
     exact (Seg.refl (cfgAt_mem_cells h₀ h₁)).mono (Nat.zero_le _)
@@ -347,33 +348,33 @@ private lemma getElem?_min_length {α : Type*} (l : List α) (r : ℕ) :
 /-- Running `τ` on both words in lockstep, from round `r` on. -/
 private lemma seg_zip (q : Q) {r : ℕ} (hr : r ≤ max u.length v.length) (o : List Bool) :
     Seg τ.toTM (cells u.length)
-      (cfgAt (frame u ++ v) (some (.zip q none)) (2 * u.length + 2 + min r v.length)
+      (cfgAt (delimit u ++ v) (some (.zip q none)) (2 * u.length + 2 + min r v.length)
         (tapeOfList u) (min r u.length : ℕ) o)
-      (cfgAt (frame u ++ v) none (2 * u.length + 2 + v.length) (tapeOfList u) u.length
+      (cfgAt (delimit u ++ v) none (2 * u.length + 2 + v.length) (tapeOfList u) u.length
         (o ++ τ.run q (u.drop r) (v.drop r)))
       (2 * (max u.length v.length - r) + 2) := by
   obtain ⟨d, hd⟩ : ∃ d, max u.length v.length - r = d := ⟨_, rfl⟩
-  have hn := length_frame_append u v
+  have hn := length_delimit_append u v
   induction d generalizing r q o with
   | zero =>
     have hu : u.drop r = [] := List.drop_eq_nil_of_le (by omega)
     have hv : v.drop r = [] := List.drop_eq_nil_of_le (by omega)
-    have hp : min (2 * u.length + 2 + min r v.length) ((frame u ++ v).length + 1) =
+    have hp : min (2 * u.length + 2 + min r v.length) ((delimit u ++ v).length + 1) =
         2 * u.length + 2 + v.length := by omega
-    have hx : inputAt (frame u ++ v) (2 * u.length + 2 + v.length) = none := by
+    have hx : inputAt (delimit u ++ v) (2 * u.length + 2 + v.length) = none := by
       unfold inputAt
       split_ifs
       exacts [rfl, List.getElem?_eq_none (by omega)]
     have hy : tapeOfList u ((min r u.length : ℕ) : ℤ) = none := by
       rw [tapeOfList_ofNat, List.getElem?_eq_none (by omega)]
-    have s₁ : τ.toTM.step (cfgAt (frame u ++ v) (some (.zip q none))
+    have s₁ : τ.toTM.step (cfgAt (delimit u ++ v) (some (.zip q none))
         (2 * u.length + 2 + min r v.length) (tapeOfList u) (min r u.length : ℕ) o) =
-        cfgAt (frame u ++ v) ((τ.final q).tail.head?.map .flush) (2 * u.length + 2 + v.length)
+        cfgAt (delimit u ++ v) ((τ.final q).tail.head?.map .flush) (2 * u.length + 2 + v.length)
           (tapeOfList u) u.length (o ++ (τ.final q).head?.toList) := by
       rw [step_cfgAt tr_toTM, hp, hx, hy]
       simp only [tr, toMachine, MultiTapeMachine.ofTr_tr,
         MultiTapeMachine.Action.emptyOracleEquiv_step, SignType.coe_zero, add_zero,
-        moveInputPosNat_zero (by omega : 2 * u.length + 2 + v.length ≤ (frame u ++ v).length + 1)]
+        moveInputPosNat_zero (by omega : 2 * u.length + 2 + v.length ≤ (delimit u ++ v).length + 1)]
       exact cfgAt_congr rfl (by omega)
     rw [hu, hv, run_nil_nil]
     have hfin := (List.take_add_one (l := τ.final q) (i := 1)).symm
@@ -384,9 +385,9 @@ private lemma seg_zip (q : Q) {r : ℕ} (hr : r ≤ max u.length v.length) (o : 
       exact (Seg.single (cfgAt_mem_cells (by omega) (by omega)) s₁
         (cfgAt_mem_cells (by omega) (by omega))).mono (by omega)
     · rw [hb, Option.map_some] at s₁
-      have s₂ : τ.toTM.step (cfgAt (frame u ++ v) (some (.flush b)) (2 * u.length + 2 + v.length)
+      have s₂ : τ.toTM.step (cfgAt (delimit u ++ v) (some (.flush b)) (2 * u.length + 2 + v.length)
           (tapeOfList u) u.length (o ++ (τ.final q).head?.toList)) =
-          cfgAt (frame u ++ v) none (2 * u.length + 2 + v.length) (tapeOfList u) u.length
+          cfgAt (delimit u ++ v) none (2 * u.length + 2 + v.length) (tapeOfList u) u.length
             (o ++ τ.final q) := by
         rw [step_cfgAt tr_toTM, tr_flush, moveInputPosNat_zero (by omega)]
         rw [hb, Option.toList_some] at hfin
@@ -400,13 +401,13 @@ private lemma seg_zip (q : Q) {r : ℕ} (hr : r ≤ max u.length v.length) (o : 
     have hne : ¬((v.drop r).head? = none ∧ (u.drop r).head? = none) := by
       simp only [List.head?_eq_none_iff, List.drop_eq_nil_iff]
       omega
-    have hp : min (2 * u.length + 2 + min r v.length) ((frame u ++ v).length + 1) =
+    have hp : min (2 * u.length + 2 + min r v.length) ((delimit u ++ v).length + 1) =
         2 * u.length + 2 + min r v.length := by omega
-    have hx : inputAt (frame u ++ v) (2 * u.length + 2 + min r v.length) = (v.drop r).head? := by
+    have hx : inputAt (delimit u ++ v) (2 * u.length + 2 + min r v.length) = (v.drop r).head? := by
       rw [← getElem?_min_length]
       simpa [inputAt,
         (by omega : 2 * u.length + 2 + min r v.length - 1 = 2 * u.length + 1 + min r v.length)]
-        using getElem?_frame_append_boundary u v (min r v.length)
+        using getElem?_delimit_append_boundary u v (min r v.length)
     have hy : tapeOfList u ((min r u.length : ℕ) : ℤ) = (u.drop r).head? := by
       rw [tapeOfList_ofNat, getElem?_min_length]
     have hsome (l : List Bool) : (l.drop r).head?.isSome = decide (r < l.length) := by
@@ -416,7 +417,7 @@ private lemma seg_zip (q : Q) {r : ℕ} (hr : r ≤ max u.length v.length) (o : 
     set y := (u.drop r).head? with hydef
     have hxs : x.isSome = decide (r < v.length) := hsome v
     have hys : y.isSome = decide (r < u.length) := hsome u
-    have hmove : moveInputPosNat (frame u ++ v).length (2 * u.length + 2 + min r v.length)
+    have hmove : moveInputPosNat (delimit u ++ v).length (2 * u.length + 2 + min r v.length)
         (if x.isSome then 1 else 0) = 2 * u.length + 2 + min (r + 1) v.length := by
       rw [hxs]
       rcases Nat.lt_or_ge r v.length with h | h
@@ -430,9 +431,9 @@ private lemma seg_zip (q : Q) {r : ℕ} (hr : r ≤ max u.length v.length) (o : 
         ((min (r + 1) u.length : ℕ) : ℤ) := by
       rw [hys]
       by_cases h : r < u.length <;> simp [h] <;> omega
-    have s₁ : τ.toTM.step (cfgAt (frame u ++ v) (some (.zip q none))
+    have s₁ : τ.toTM.step (cfgAt (delimit u ++ v) (some (.zip q none))
         (2 * u.length + 2 + min r v.length) (tapeOfList u) (min r u.length : ℕ) o) =
-        cfgAt (frame u ++ v) (some (.zip (τ.step q (y, x)).1 (τ.step q (y, x)).2.tail.head?))
+        cfgAt (delimit u ++ v) (some (.zip (τ.step q (y, x)).1 (τ.step q (y, x)).2.tail.head?))
           (2 * u.length + 2 + min (r + 1) v.length) (tapeOfList u) (min (r + 1) u.length : ℕ)
           (o ++ (τ.step q (y, x)).2.head?.toList) := by
       rw [step_cfgAt tr_toTM, hp, hx, hy, tr_zip_step q hne]
@@ -451,15 +452,15 @@ private lemma seg_zip (q : Q) {r : ℕ} (hr : r ≤ max u.length v.length) (o : 
       ((seg_flush _ (by omega) (by omega) (by omega) _).trans
         (ih _ (by omega) _ (by omega)))).mono (by omega)
 
-/-- The complete run on `frame u ++ v`. -/
+/-- The complete run on `delimit u ++ v`. -/
 private lemma seg_run (u v : List Bool) :
-    Seg τ.toTM (cells u.length) (τ.toTM.initCfg (frame u ++ v))
-      (cfgAt (frame u ++ v) none (2 * u.length + 2 + v.length) (tapeOfList u) u.length
+    Seg τ.toTM (cells u.length) (τ.toTM.initCfg (delimit u ++ v))
+      (cfgAt (delimit u ++ v) none (2 * u.length + 2 + v.length) (tapeOfList u) u.length
         (τ.run τ.q₀ u v))
-      (3 * (frame u ++ v).length + 1) := by
-  have hn := length_frame_append u v
-  have hinit : τ.toTM.initCfg (frame u ++ v) =
-      cfgAt (frame u ++ v) (some .copy) (2 * 0 + 1) (tapeOfList (u.take 0)) ((0 : ℕ) : ℤ) [] := by
+      (3 * (delimit u ++ v).length + 1) := by
+  have hn := length_delimit_append u v
+  have hinit : τ.toTM.initCfg (delimit u ++ v) =
+      cfgAt (delimit u ++ v) (some .copy) (2 * 0 + 1) (tapeOfList (u.take 0)) ((0 : ℕ) : ℤ) [] := by
     tm_step [MultiTapeNTM.initCfg, Cfg.init, cfgAt]
   have hzip := seg_zip (τ := τ) (u := u) (v := v) τ.q₀ (r := 0) (Nat.zero_le _) []
   simp only [Nat.zero_min, Nat.add_zero, Nat.cast_zero, List.drop_zero, List.nil_append,
@@ -471,13 +472,13 @@ private lemma seg_run (u v : List Bool) :
   have := Nat.max_le.mpr ⟨(le_rfl : u.length ≤ u.length), le_rfl⟩
   omega
 
-/-- On `frame u ++ v`, `τ.toTM` emits `τ.run τ.q₀ u v` within `3 * (frame u ++ v).length + 1`
+/-- On `delimit u ++ v`, `τ.toTM` emits `τ.run τ.q₀ u v` within `3 * (delimit u ++ v).length + 1`
 steps, visiting the `u.length + 2` work-tape cells `-1, …, u.length`. -/
 public theorem computesInTimeAndSpace_toTM (u v : List Bool) :
-    τ.toTM.ComputesInTimeAndSpace (frame u ++ v) (τ.run τ.q₀ u v)
-      (3 * (frame u ++ v).length + 1) (u.length + 2) := by
+    τ.toTM.ComputesInTimeAndSpace (delimit u ++ v) (τ.run τ.q₀ u v)
+      (3 * (delimit u ++ v).length + 1) (u.length + 2) := by
   obtain ⟨n, hn, hrun, hcells⟩ := τ.seg_run u v
-  have hhalt : (τ.toTM.runFrom (τ.toTM.initCfg (frame u ++ v)) n).Halted := by
+  have hhalt : (τ.toTM.runFrom (τ.toTM.initCfg (delimit u ++ v)) n).Halted := by
     rw [hrun]
     rfl
   refine ⟨⟨n, hhalt, by rw [hrun]; rfl⟩, runsInTime_of_halted ?_, runsInSpace_of_halted hhalt ?_⟩

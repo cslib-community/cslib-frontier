@@ -23,7 +23,7 @@ task is to find, given `a`, some `w` with `R a w` [Papadimitriou, Section 10.3][
 [Arora and Barak, Section 2.5][AroraBarak09]. Solutions are bit strings, so the length of a
 solution is the length of its description, as in Megiddo and Papadimitriou
 [MegiddoPapadimitriou1991]. Instances are encoded by `enc : α ↪ List Bool`, and a verifier reads
-the pair `encPair enc encBits (a, w) = frame (enc a) ++ w`, as for `Cslib.Complexity.NP`.
+the pair `encPair enc encBits (a, w) = delimit (enc a) ++ w`, as for `Cslib.Complexity.NP`.
 
 * `Cslib.Complexity.FNP`: relations that are *polynomially balanced* (every solution of `a` has
   length at most `p (enc a).length` for a polynomial `p`) and *polynomial-time decidable*. These

@@ -19,7 +19,7 @@ ordinary compact box. The count is the existing base count on remainders exactly
 target quotient is one greater than the source quotient. Thus terminal rows are zero.
 
 `clockedCoinTableProgram` uses the same header, loops, original-input reader and emitter as
-the ordinary table. It starts from zero registers on `frame w`, queries using the base source,
+the ordinary table. It starts from zero registers on `delimit w`, queries using the base source,
 and emits the full table in native logarithmic space. Only the bound, query and value expressions
 differ. The exact semantic matrix interpretation is in `Randomized.ClockedTable`.
 
@@ -116,9 +116,9 @@ variable {S : ℕ}
 
 /-- Starting from the actual zeroed initializer on the original frame, the writer emits the
 whole clocked table and reaches label twenty-two with all registers within the common bound. -/
-theorem reachesOut_clockedCoinTableProgram (hinput : (frame w).length ≤ S)
+theorem reachesOut_clockedCoinTableProgram (hinput : (delimit w).length ≤ S)
     (hN : clockedVertexBound (k := k) D d w.length ≤ S) (h2 : 2 ≤ S) :
-    ∃ regs, (clockedCoinTableProgram machine D d).ReachesOut (frame w)
+    ∃ regs, (clockedCoinTableProgram machine D d).ReachesOut (delimit w)
       ((clockedCoinTableProgram machine D d).Active S) (clockedCoinTableProgram machine D d).init
       (22, regs) (clockedCoinTable machine D d w) ∧ ∀ r ∈ regs, r ≤ S := by
   refine reachesOut_inputCountTableProgram
@@ -140,16 +140,16 @@ theorem computableInLogSpace_clockedCoinTable :
   refine (clockedCoinTableProgram machine D d).computableInLogSpace_of_reachesOut
     (D * Fintype.card (Register k) + d + 2) fun w => ?_
   simp only [encDelimited_apply, encBits_apply]
-  have hframe : (frame w).length + 1 = 2 * (w.length + 1) := by rw [length_frame]; omega
+  have hframe : (delimit w).length + 1 = 2 * (w.length + 1) := by rw [length_delimit]; omega
   have hN : clockedVertexBound (k := k) D d w.length + 1 ≤
-      ((frame w).length + 1) ^ (D * Fintype.card (Register k) + d + 2) := by
+      ((delimit w).length + 1) ^ (D * Fintype.card (Register k) + d + 2) := by
     simpa only [clockedVertexBound, hframe] using
       clockedVertexBound_add_one_le_pow (k := k) D d w.length
-  have hF : (frame w).length + 1 ≤
-      ((frame w).length + 1) ^ (D * Fintype.card (Register k) + d + 2) :=
+  have hF : (delimit w).length + 1 ≤
+      ((delimit w).length + 1) ^ (D * Fintype.card (Register k) + d + 2) :=
     le_self_pow (by omega) (by omega)
-  have h2 : 2 ≤ ((frame w).length + 1) ^ (D * Fintype.card (Register k) + d + 2) :=
-    (show 2 ≤ (frame w).length + 1 by omega).trans hF
+  have h2 : 2 ≤ ((delimit w).length + 1) ^ (D * Fintype.card (Register k) + d + 2) :=
+    (show 2 ≤ (delimit w).length + 1 by omega).trans hF
   obtain ⟨regs, hr, hregs⟩ := reachesOut_clockedCoinTableProgram machine D d w
     ((Nat.le_succ _).trans hF) (by omega) h2
   exact ⟨(22, regs), _, [], hr, rfl, by simp, hregs⟩

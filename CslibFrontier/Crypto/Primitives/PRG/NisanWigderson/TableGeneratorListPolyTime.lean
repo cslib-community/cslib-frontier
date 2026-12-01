@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.TableGeneratorL
 import CslibFrontier.Computability.PolyTime.BinaryField
 import CslibFrontier.Computability.MCSP.NP
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -217,13 +218,13 @@ theorem computableInPolyTime_encodedProgramAt_table {α : Type} {input : α ↪ 
     exact mapWithInput (unary_range' hM) (bitsTakeWithInput
       (bitsDropWithInput hyP (unary_mul.comp ((snd _ _).prod h4bP))) h4bP)
   have helse : ComputableInPolyTime (fun x =>
-      traceBit (((y x).drop (M x * (4 * b x))).take (4 * b x))
+      BitString.listDot (((y x).drop (M x * (4 * b x))).take (4 * b x))
         (ldeVal (fieldTable (4 * b x)) (4 * b x) (b x) (M x) (BitString.enumList (b x))
           ((BitString.enumList (M x * b x)).filter fun z =>
             MCSP.tableValue (T x) ((z.take (M x * b x)).take (n x)))
           ((List.range (M x)).map fun i => ((y x).drop (i * (4 * b x))).take (4 * b x))))
       input encBool :=
-    computableInPolyTime_traceBit'
+    bitsListDot
       (bitsTakeWithInput (bitsDropWithInput hy (unary_mul' hM h4b)) h4b)
       (computableInPolyTime_ldeVal' htab h4b hb hM hE hpts hxs)
   unfold encodedProgramAt
