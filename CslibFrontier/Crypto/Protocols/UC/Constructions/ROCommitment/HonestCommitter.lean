@@ -11,10 +11,11 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.CorruptCommitter
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestGames
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestIdealGame
-import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.RandomOracle
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Honest-Committer Security of the Random-Oracle Commitment Protocol
@@ -24,19 +25,22 @@ that makes at most `q` queries distinguishes the real execution of `roCommitProt
 dummy adversary from the ideal execution of `fcom` with the simulator `roCommitSim` with
 advantage at most `(q - 1) / 2 ^ saltBits κ`. One proof covers both corruption sets.
 
-The proof is a chain of games:
+The proof is a chain of games. The games and the lemmas about them are in the namespace
+`Cslib.Crypto.Protocols.UC.ROCommitmentInternal`.
 
-1. The real execution has the output distribution of the game `G₀` (`real_to_g0`).
-2. The games `G₀` and `G₁` are identical until the bad event `badG`: the pair `(b, r)` of the
-   honest committer is in the oracle cache before the opening is revealed
-   (`g1_g0_identicalUntilBad`).
-3. The game `G₂` is the ideal execution (`g2_to_ideal`) and simulates `G₁` (`g2_simulates_g1`).
+1. The real execution has the output distribution of the game `G₀`
+   (`ROCommitmentInternal.real_to_g0`).
+2. The games `G₀` and `G₁` are identical until the bad event `ROCommitmentInternal.badG`: the
+   pair `(b, r)` of the honest committer is in the oracle cache before the opening is revealed
+   (`ROCommitmentInternal.g1_g0_identicalUntilBad`).
+3. The game `G₂` is the ideal execution (`ROCommitmentInternal.g2_to_ideal`) and simulates `G₁`
+   (`ROCommitmentInternal.g2_simulates_g1`).
 4. The bad event has probability at most `(q - 1) / 2 ^ saltBits κ`. This is proved in `G₂`,
-   where the salt `r` is sampled only when the simulator records the opening, or by `g2Relate`
-   at the end of the run: the pair `(b, r)` is then in the cache with probability at most the
-   number of cached queries over `2 ^ saltBits κ`. Along a run this number is at most a
-   potential, the cached queries plus the queries that the environment has left, and the
-   commitment itself takes one of the `q` queries.
+   where the salt `r` is sampled only when the simulator records the opening, or by
+   `ROCommitmentInternal.g2Relate` at the end of the run: the pair `(b, r)` is then in the cache
+   with probability at most the number of cached queries over `2 ^ saltBits κ`. Along a run this
+   number is at most a potential, the cached queries plus the queries that the environment has
+   left, and the commitment itself takes one of the `q` queries.
 
 Steps 1 and 2 are proved in `HonestGames.lean`, step 3 in `HonestIdealGame.lean`, step 4 and
 the conclusion here. The statement is about this library's call-bounded execution model; see
@@ -53,26 +57,22 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC
 
-open Polynomial Probability
+open Polynomial Probability ROCommitmentInternal
 open scoped ENNReal NNReal
 
 /-! ### Bad-event probability bound in `G₂` -/
 
-/-- A salt `r` whose query `(b, r)` has an entry in an oracle cache is among the cached salts. -/
-private theorem mem_salts_of_lookup_isSome {b : Bool} {r : ℕ} {cache : List (ROCommitQuery × ℕ)}
-    (h : (cache.lookup (b, r)).isSome = true) : r ∈ cache.map (fun ⟨⟨_, r'⟩, _⟩ => r') := by
-  obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp h
-  exact List.mem_map.mpr ⟨((b, r), v), List.mem_of_lookup_eq_some hv, rfl⟩
-
-/-- A single `memoize` query increases the random-oracle cache length by at most one. -/
-private theorem memoize_length_le {outBits : ℕ → ℕ} {κ : ℕ} {q : ROCommitQuery}
-    {cache : List (ROCommitQuery × ℕ)} {v : ℕ} {cache' : List (ROCommitQuery × ℕ)}
-    (hm : (v, cache') ∈ (memoize (fun _ => (dyadicSample outBits κ).eval) q cache).support) :
-    cache'.length ≤ cache.length + 1 := by
-  rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hm with ⟨_, rfl⟩ | ⟨_, _, h⟩
-  · simp
-  · obtain rfl : cache' = (q, v) :: cache := h
-    simp
+/-- The query `(b, r)` on a fresh salt `r` has an entry in an oracle cache with probability at
+most the length of the cache over `2 ^ saltBits κ`. -/
+private theorem toOuterMeasure_salt_lookup_isSome_le (saltBits : ℕ → ℕ) (κ : ℕ) (b : Bool)
+    (cache : List (ROCommitQuery × ℕ)) :
+    (dyadicSample saltBits κ).eval.toOuterMeasure {r | (cache.lookup (b, r)).isSome} ≤
+      cache.length * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ := by
+  refine PMF.toOuterMeasure_lookup_isSome_le _ (fun r => (b, r)) (fun k => ?_) cache
+  refine (MeasureTheory.measure_mono (t := {k.2}) fun r hr =>
+    Set.mem_singleton_iff.mpr (congrArg Prod.snd hr)).trans ?_
+  rw [PMF.toOuterMeasure_apply_singleton]
+  exact eval_dyadicSample_le saltBits κ k.2
 
 /-- Potential function bounding the bad-event probability of a `G₂` execution in which the
 simulator has not recorded an opening, with `n` remaining environment queries. -/
@@ -96,546 +96,216 @@ private theorem g2Pot_le_of_fcom_eq {s s' : G2State} {m : ℕ}
   cases h : s.fcomState <;> cases m <;>
     simp only [g2Pot, hf, h, Nat.add_one_ne_zero, ↓reduceIte] <;> omega
 
+/-- Without a recorded opening, `g2Relate` gives a bad state of `G₁` with probability at most the
+potential over `2 ^ saltBits κ`: the salt of the committer is sampled independently of the cache,
+and the digest does not matter for the bad event. -/
 private theorem g2Relate_badProb_le (saltBits outBits : ℕ → ℕ) (κ : ℕ) (s : G2State)
-    (hso : s.sim.simOpen = none) :
+    (hso : s.sim.simOpen = none) (n : ℕ) :
     (g2Relate saltBits outBits κ s).toOuterMeasure {t | badG t} ≤
-      (s.sim.cache.length : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ := by
+      (g2Pot s n : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ := by
   cases hf : s.fcomState with
-  | idle =>
-    simp [g2Relate, hf, badG, PMF.toOuterMeasure_pure_apply]
+  | idle => simp [g2Relate, hf, badG, PMF.toOuterMeasure_pure_apply]
   | active b ph =>
-    let salts : List ℕ := s.sim.cache.map (fun ⟨⟨_, r'⟩, _⟩ => r')
-    have hlookup : ∀ r, (s.sim.cache.lookup (b, r)).isSome = true → r ∈ salts :=
-      fun _ => mem_salts_of_lookup_isSome
+    have hpot : s.sim.cache.length ≤ g2Pot s n := by simp [g2Pot, hf]
+    have hsalt (h : ℕ) : ((dyadicSample saltBits κ).eval.map fun r =>
+        ({ cache := s.sim.cache, status := .pending b h r, opened := ph.opened,
+           recState := simRecToRO b s.sim.recState } : HonestState)).toOuterMeasure
+          {t | badG t} ≤ (g2Pot s n : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ := by
+      rw [PMF.toOuterMeasure_map_apply]
+      exact (toOuterMeasure_salt_lookup_isSome_le saltBits κ b s.sim.cache).trans (by gcongr)
     cases hsc : s.sim.simCommit with
+    | some h => simpa only [g2Relate, hf, hsc, hso] using hsalt h
     | none =>
-      simp only [g2Relate, hf, hsc, PMF.toOuterMeasure_bind_apply]
-      have hinner : ∀ r,
-          PMF.toOuterMeasure ((dyadicSample outBits κ).eval.map (fun h =>
-            ({ cache := s.sim.cache, status := .pending b h r,
-               opened := ph.opened, recState := .waiting } : HonestState)))
-            {t | badG t} ≤
-            Set.indicator {r | r ∈ salts} (fun _ => (1 : ℝ≥0∞)) r := by
-        intro r
-        by_cases hbad : (s.sim.cache.lookup (b, r)).isSome = true
-        · simp only [Set.indicator_of_mem (show r ∈ {r | r ∈ salts} from hlookup r hbad)]
-          exact PMF.toOuterMeasure_le_one _ _
-        · have hzero : PMF.toOuterMeasure ((dyadicSample outBits κ).eval.map (fun h =>
-              ({ cache := s.sim.cache, status := .pending b h r,
-                 opened := ph.opened, recState := .waiting } : HonestState)))
-              {t | badG t} = 0 := by
-            rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_eq_zero_iff,
-              Set.disjoint_left]
-            intro h _ hh
-            exact hbad hh
-          simp [hzero]
-      calc ∑' r, (dyadicSample saltBits κ).eval r *
-              PMF.toOuterMeasure ((dyadicSample outBits κ).eval.map (fun h =>
-                ({ cache := s.sim.cache, status := .pending b h r,
-                   opened := ph.opened, recState := .waiting } : HonestState)))
-                {t | badG t}
-          ≤ ∑' r, (dyadicSample saltBits κ).eval r *
-              Set.indicator {r | r ∈ salts} (fun _ => 1) r :=
-            tsum_le_tsum fun r => by gcongr; exact hinner r
-        _ = (dyadicSample saltBits κ).eval.toOuterMeasure {r | r ∈ salts} :=
-            (PMF.toOuterMeasure_eq_tsum_mul_indicator _ _).symm
-        _ ≤ (salts.length : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ :=
-            toOuterMeasure_dyadicSample_mem_list_le saltBits κ salts
-        _ = (s.sim.cache.length : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ := by simp [salts]
-    | some h =>
-      simp only [g2Relate, hf, hsc, hso, PMF.toOuterMeasure_map_apply]
-      let f : ℕ → HonestState := fun r =>
-        { cache := s.sim.cache, status := .pending b h r,
-          opened := ph.opened, recState := simRecToRO b s.sim.recState }
-      have hsub : f ⁻¹' {t | badG t} ⊆ {r | r ∈ salts} := fun r hr => hlookup r hr
-      calc (dyadicSample saltBits κ).eval.toOuterMeasure (f ⁻¹' {t | badG t})
-          ≤ (dyadicSample saltBits κ).eval.toOuterMeasure {r | r ∈ salts} :=
-            MeasureTheory.OuterMeasure.mono _ hsub
-        _ ≤ (salts.length : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ :=
-            toOuterMeasure_dyadicSample_mem_list_le saltBits κ salts
-        _ = (s.sim.cache.length : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ := by simp [salts]
+      simp only [g2Relate, hf, hsc, PMF.map]
+      rw [PMF.bind_comm]
+      exact PMF.toOuterMeasure_bind_le _ _ _ hsalt
 
-private theorem g2Relate_badProb_of_revealed (saltBits outBits : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
-    {s : G2State} (hinv : G2Inv C s) {o : ROCommitQuery} (hso : s.sim.simOpen = some o) :
+/-- Once the simulator has recorded an opening, `g2Relate` gives a bad state of `G₁` exactly when
+the ghost bit is set. -/
+private theorem g2Relate_badProb_of_revealed (saltBits outBits : ℕ → ℕ) (κ : ℕ) {s : G2State}
+    (hinv : G2Inv s) {o : ROCommitQuery} (hso : s.sim.simOpen = some o) :
     (g2Relate saltBits outBits κ s).toOuterMeasure {t | badG t} =
       if s.badAtReveal then 1 else 0 := by
-  rcases hinv with ⟨hidle, hact⟩
   cases hf : s.fcomState with
-  | idle => have := (hidle hf).2.1; simp [hso] at this
+  | idle => exact nomatch hso.symm.trans (hinv.idle hf).2.1
   | active b ph =>
-    have hsc_some := ((hact b ph hf).2.1 o hso).2
-    cases hsc : s.sim.simCommit with
-    | none => simp [hsc] at hsc_some
-    | some h =>
-      cases hbad : s.badAtReveal <;>
-        simp [g2Relate, hf, hsc, hso, hbad, badG, PMF.toOuterMeasure_pure_apply]
+    obtain ⟨-, h, hsc⟩ := hinv.simOpen_some hf hso
+    cases hbad : s.badAtReveal <;>
+      simp [g2Relate, hf, hsc, hso, hbad, badG, PMF.toOuterMeasure_pure_apply]
 
+/-- Every step of `G₂` is of one of two kinds. Either every outcome keeps the recorded opening
+and the ghost bit, and the potential does not grow. Or the state has no recorded opening, every
+outcome has one, and the step sets the ghost bit with probability at most the length of the cache
+over `2 ^ saltBits κ`: it has sampled the salt of the recorded opening. -/
+private theorem g2Step_frame_or_reveal (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (q : (Fin 2 × CommitmentInput) ⊕ RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
+    (s : G2State) (m : ℕ) :
+    (∀ x ∈ (g2Step saltBits outBits κ C q s).support, x.2.sim.simOpen = s.sim.simOpen ∧
+        x.2.badAtReveal = s.badAtReveal ∧ g2Pot x.2 m ≤ g2Pot s (m + 1)) ∨
+      (s.sim.simOpen = none ∧
+        (∀ x ∈ (g2Step saltBits outBits κ C q s).support, x.2.sim.simOpen.isSome) ∧
+        (g2Step saltBits outBits κ C q s).toOuterMeasure {x | x.2.badAtReveal = true} ≤
+          s.sim.cache.length * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹) := by
+  obtain ⟨⟨cache, sc, so, rs, ex⟩, fs, bad⟩ := s
+  have hsalt := fun b => toOuterMeasure_salt_lookup_isSome_le saltBits κ b cache
+  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
+  -- Split the state as far as the step reads it.
+  case' inl => cases x <;> cases fs
+  case' inr.inr.inl => cases q
+  case' readCommit => cases sc <;> cases fs
+  case' readOpen => cases so <;> rcases fs with _ | ⟨b, ⟨_ | _, rd, od⟩⟩
+  case' deliverCommit => cases rs <;> cases sc <;> cases fs
+  case' deliverOpen => cases rs <;> cases so <;> rcases fs with _ | ⟨b, ⟨_ | _, rd, od⟩⟩
+  -- `readOpen` records an opening once the committer has opened.
+  case readOpen.none.active.true =>
+    refine Or.inr ⟨rfl, fun y hm => ?_, ?_⟩
+    · cases sc <;> supp_cases hm [g2Step, ↓reduceIte] <;> rfl
+    · cases sc <;> simp only [g2Step, ↓reduceIte]
+      · exact PMF.toOuterMeasure_bind_le _ _ _ fun h =>
+          (PMF.toOuterMeasure_map_apply _ _ _).trans_le (hsalt b)
+      · exact (PMF.toOuterMeasure_map_apply _ _ _).trans_le (hsalt b)
+  -- So does `deliverOpen` to an honest receiver that holds a digest.
+  case deliverOpen.committed.none.active.true =>
+    by_cases h1c : (1 : Fin 2) ∈ C
+    · refine Or.inl fun y hm => ?_
+      supp_cases hm [g2Step, h1c]
+      exact ⟨rfl, rfl, g2Pot_le_of_cache_le le_rfl⟩
+    · refine Or.inr ⟨rfl, fun y hm => ?_, ?_⟩
+      · supp_cases hm [g2Step, h1c, ↓reduceIte]
+        split_ifs <;> rfl
+      · simp only [g2Step, h1c, ↓reduceIte, PMF.toOuterMeasure_map_apply, Set.preimage_ofPred_eq,
+          apply_ite Prod.snd, apply_ite G2State.badAtReveal, ite_self]
+        exact hsalt b
+  -- Every other step keeps the recorded opening and the ghost bit; only a random-oracle query
+  -- extends the cache, by at most one entry.
+  all_goals
+    refine Or.inl fun y hm => ?_
+    supp_cases hm [g2Step, Bool.false_eq_true]
+    all_goals first
+      | exact ⟨rfl, rfl, g2Pot_le_of_cache_le le_rfl⟩
+      | exact ⟨rfl, rfl, g2Pot_le_of_fcom_eq rfl
+          (RandomOracle.length_le_of_mem_support_memoize _ _ _ ‹_›)⟩
+      | (split_ifs <;> exact ⟨rfl, rfl, g2Pot_le_of_cache_le le_rfl⟩)
+
+/-- A step of `G₂` from a state with a recorded opening keeps the opening and the ghost bit. -/
 private theorem g2Step_preserves_revealed {saltBits outBits : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     (q : (Fin 2 × CommitmentInput) ⊕ RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
     {s : G2State} {o : ROCommitQuery} (hso : s.sim.simOpen = some o) :
     ∀ x ∈ (g2Step saltBits outBits κ C q s).support,
       x.2.sim.simOpen = some o ∧ x.2.badAtReveal = s.badAtReveal := by
-  intro ⟨a, s'⟩ hm
-  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
-  · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-    · cases x <;> cases hf : s.fcomState <;> (
-        simp only [g2Step, ↓reduceIte, hf, PMF.mem_support_pure_iff] at hm
-        obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact ⟨hso, rfl⟩)
-    · by_cases h1c : (1 : Fin 2) ∈ C
-      · simp only [g2Step, one_ne_zero, h1c, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-        exact ⟨(Prod.mk.inj hm).2 ▸ hso, congrArg G2State.badAtReveal (Prod.mk.inj hm).2⟩
-      · cases x <;> cases hf : s.fcomState <;> (
-          simp only [g2Step, one_ne_zero, h1c, hf, ↓reduceIte] at hm
-          (try split_ifs at hm) <;> (
-            rw [PMF.mem_support_pure_iff] at hm
-            obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact ⟨hso, rfl⟩))
-  · simp only [g2Step, PMF.mem_support_pure_iff] at hm
-    obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact ⟨hso, rfl⟩
-  · cases q with
-    | readCommit =>
-      cases hsc : s.sim.simCommit with
-      | some _ =>
-        simp only [g2Step, hsc, PMF.mem_support_pure_iff] at hm; cases hm; exact ⟨hso, rfl⟩
-      | none =>
-        cases hf : s.fcomState with
-        | idle =>
-          simp only [g2Step, hsc, hf, PMF.mem_support_pure_iff] at hm; cases hm; exact ⟨hso, rfl⟩
-        | active _ _ =>
-          simp only [g2Step, hsc, hf, PMF.mem_support_map_iff] at hm
-          obtain ⟨_, _, heq⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj heq; exact ⟨hso, rfl⟩
-    | readOpen =>
-      simp only [g2Step, hso, PMF.mem_support_pure_iff] at hm; cases hm; exact ⟨hso, rfl⟩
-    | deliverCommit c =>
-      by_cases h1c : (1 : Fin 2) ∈ C
-      · simp only [g2Step, h1c, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-        cases hm; exact ⟨hso, rfl⟩
-      · cases hrec : s.sim.recState with
-        | committed _ | opened =>
-          simp only [g2Step, h1c, hrec, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-          cases hm; exact ⟨hso, rfl⟩
-        | waiting =>
-          cases hsc : s.sim.simCommit with
-          | some h =>
-            by_cases hch : c = h <;> (
-              simp only [g2Step, h1c, hrec, hsc, hch, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-              obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact ⟨hso, rfl⟩)
-          | none =>
-            cases hf : s.fcomState with
-            | idle =>
-              simp only [g2Step, h1c, hrec, hsc, hf, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-              cases hm; exact ⟨hso, rfl⟩
-            | active _ _ =>
-              simp only [g2Step, h1c, hrec, hsc, hf, ↓reduceIte, PMF.mem_support_map_iff] at hm
-              obtain ⟨h, _, heq⟩ := hm
-              by_cases hch : c = h <;> (
-                simp only [hch, ↓reduceIte] at heq
-                obtain ⟨_, rfl⟩ := Prod.mk.inj heq; exact ⟨hso, rfl⟩)
-    | deliverOpen o' =>
-      by_cases h1c : (1 : Fin 2) ∈ C
-      · simp only [g2Step, h1c, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-        cases hm; exact ⟨hso, rfl⟩
-      · cases hrec : s.sim.recState with
-        | waiting | opened =>
-          simp only [g2Step, h1c, hrec, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-          cases hm; exact ⟨hso, rfl⟩
-        | committed _ =>
-          by_cases hoo : o' = o <;> (
-            simp only [g2Step, h1c, hrec, hso, hoo, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-            obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact ⟨by simp [hso], rfl⟩)
-  · by_cases hi : i ∈ C
-    · simp only [g2Step, hi, ↓reduceIte, PMF.mem_support_map_iff] at hm
-      obtain ⟨⟨_, _⟩, _, heq⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj heq; exact ⟨hso, rfl⟩
-    · simp only [g2Step, hi, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-      cases hm; exact ⟨hso, rfl⟩
-  · simp only [g2Step, PMF.mem_support_map_iff] at hm
-    obtain ⟨⟨_, _⟩, _, heq⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj heq; exact ⟨hso, rfl⟩
+  rcases g2Step_frame_or_reveal saltBits outBits κ C q s 0 with hframe | ⟨hnone, -⟩
+  · exact fun x hx => ⟨(hframe x hx).1.trans hso, (hframe x hx).2.1⟩
+  · exact nomatch hso.symm.trans hnone
 
-private theorem g2_badProb_of_revealed {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ)
+/-- A run of `prog` in `G₂` from the state `s`, followed by a state of `G₁` sampled with
+`g2Relate` from the final state. -/
+private noncomputable abbrev g2Run {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ)
+    (C : Finset (Fin 2)) (prog : ProbOracleComp ROExecSpec α) (s : G2State) :
+    PMF (α × HonestState) :=
+  (ProbOracleComp.runWith (g2Step saltBits outBits κ C) prog s).bind
+    fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·)
+
+/-- A finished run samples a state of `G₁` from its state. -/
+private theorem g2Run_pure {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (a : α) (s : G2State) :
+    g2Run saltBits outBits κ C (pure a) s = (g2Relate saltBits outBits κ s).map (a, ·) := by
+  simp only [g2Run, ProbOracleComp.runWith_pure, PMF.pure_bind]
+
+/-- A run that starts with a query takes a step of `G₂` and continues from its outcome. -/
+private theorem g2Run_query_bind {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2))
-    (prog : ProbOracleComp ROExecSpec α) {s : G2State} (hinv : G2Inv C s)
+    (q : (Fin 2 × CommitmentInput) ⊕ RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
+    (k : ROExecSpec q → ProbOracleComp ROExecSpec α) (s : G2State) :
+    g2Run saltBits outBits κ C (ProbOracleComp.query q >>= k) s =
+      (g2Step saltBits outBits κ C q s).bind fun x => g2Run saltBits outBits κ C (k x.1) x.2 := by
+  simp only [g2Run, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.bind_bind]
+
+/-- A run that starts with a private sample continues from the same state. -/
+private theorem g2Run_sample_bind {α β : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ)
+    (C : Finset (Fin 2)) (u : ProbComp β) (k : β → ProbOracleComp ROExecSpec α) (s : G2State) :
+    g2Run saltBits outBits κ C (ProbOracleComp.sample u >>= k) s =
+      u.eval.bind fun v => g2Run saltBits outBits κ C (k v) s := by
+  simp only [g2Run, ProbOracleComp.runWith_sample_bind, PMF.bind_bind]
+
+/-- Once the simulator has recorded an opening, a run of `G₂` ends in a bad state of `G₁`
+exactly when the ghost bit is set. -/
+private theorem g2_badProb_of_revealed {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ)
+    (C : Finset (Fin 2)) (prog : ProbOracleComp ROExecSpec α) {s : G2State} (hinv : G2Inv s)
     {o : ROCommitQuery} (hso : s.sim.simOpen = some o) :
-    ((ProbOracleComp.runWith (g2Step saltBits outBits κ C) prog s).bind
-        (fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·))).toOuterMeasure
-      {x | badG x.2} = if s.badAtReveal then 1 else 0 := by
+    (g2Run saltBits outBits κ C prog s).toOuterMeasure {x | badG x.2} =
+      if s.badAtReveal then 1 else 0 := by
   induction prog using ProbOracleComp.induction generalizing s with
   | pure a =>
-    simp only [ProbOracleComp.runWith_pure, PMF.pure_bind, PMF.toOuterMeasure_map_apply]
+    rw [g2Run_pure, PMF.toOuterMeasure_map_apply]
     exact g2Relate_badProb_of_revealed saltBits outBits κ hinv hso
   | query_bind q k ih =>
-    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.bind_bind,
-      PMF.toOuterMeasure_bind_apply]
-    have hconst : ∀ x ∈ (g2Step saltBits outBits κ C q s).support,
-        ((ProbOracleComp.runWith (g2Step saltBits outBits κ C) (k x.1) x.2).bind
-            (fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·))).toOuterMeasure
-          {y | badG y.2} = if s.badAtReveal then 1 else 0 := by
-      intro x hx
-      have hinv' := g2Step_preserves_inv saltBits outBits κ C q s hinv x hx
-      obtain ⟨hso', hbad'⟩ := g2Step_preserves_revealed q hso x hx
-      rw [ih x.1 hinv' hso', hbad']
-    rw [PMF.tsum_mul_congr_support _ hconst, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+    rw [g2Run_query_bind, PMF.toOuterMeasure_bind_apply]
+    refine PMF.tsum_mul_eq_const_of_support _ fun x hx => ?_
+    obtain ⟨hso', hbad'⟩ := g2Step_preserves_revealed q hso x hx
+    rw [← hbad']
+    exact ih x.1 (g2Step_preserves_inv saltBits outBits κ C q s hinv x hx) hso'
   | sample_bind u k ih =>
-    rw [ProbOracleComp.runWith_sample_bind, PMF.bind_bind, PMF.toOuterMeasure_bind_apply]
-    simp only [ih _ hinv hso, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+    rw [g2Run_sample_bind, PMF.toOuterMeasure_bind_apply]
+    exact PMF.tsum_mul_eq_const_of_support _ fun v _ => ih v hinv hso
 
-private theorem g2_step_unrev_bound {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ)
-    (C : Finset (Fin 2))
-    (q : (Fin 2 × CommitmentInput) ⊕ RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
-    (k : ROExecSpec q → ProbOracleComp ROExecSpec α) {s : G2State} {m : ℕ}
-    (hinv : G2Inv C s)
-    (ih : ∀ a s', G2Inv C s' → s'.sim.simOpen = none →
-      ((ProbOracleComp.runWith (g2Step saltBits outBits κ C) (k a) s').bind
-          (fun (a, s'') => (g2Relate saltBits outBits κ s'').map (a, ·))).toOuterMeasure
-        {x | badG x.2} ≤ (g2Pot s' m : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹)
-    (hdom : ∀ a s', (a, s') ∈ (g2Step saltBits outBits κ C q s).support →
-      s'.sim.simOpen = none ∧ g2Pot s' m ≤ g2Pot s (m + 1)) :
-    ∑' x, (g2Step saltBits outBits κ C q s) x *
-      ((ProbOracleComp.runWith (g2Step saltBits outBits κ C) (k x.1) x.2).bind
-          (fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·))).toOuterMeasure
-        {y | badG y.2} ≤
-    (g2Pot s (m + 1) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ := by
-  refine PMF.tsum_mul_le_of_support _ fun ⟨a, s'⟩ hx => ?_
-  have hinv' := g2Step_preserves_inv saltBits outBits κ C q s hinv (a, s') hx
-  obtain ⟨hso', hpot'⟩ := hdom a s' hx
-  exact (ih a s' hinv' hso').trans (by gcongr)
-
-private theorem g2_reveal_r_bound {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ)
-    (C : Finset (Fin 2))
-    (q : (Fin 2 × CommitmentInput) ⊕ RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
-    (k : ROExecSpec q → ProbOracleComp ROExecSpec α) {s : G2State} {m : ℕ}
-    (hinv : G2Inv C s) (b : Bool) (f : ℕ → ROExecSpec q × G2State)
-    (hmem_f : ∀ r, r ∈ (dyadicSample saltBits κ).eval.support →
-      f r ∈ (g2Step saltBits outBits κ C q s).support)
-    (hf : ∀ r, (f r).2.sim.simOpen = some (b, r) ∧
-      (f r).2.badAtReveal = (s.sim.cache.lookup (b, r)).isSome)
-    (hlen : s.sim.cache.length ≤ g2Pot s (m + 1)) :
-    ∑' r, (dyadicSample saltBits κ).eval r *
-      ((ProbOracleComp.runWith (g2Step saltBits outBits κ C) (k (f r).1) (f r).2).bind
-          (fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·))).toOuterMeasure
-        {y | badG y.2} ≤
-    (g2Pot s (m + 1) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ := by
-  let salts : List ℕ := s.sim.cache.map (fun ⟨⟨_, r'⟩, _⟩ => r')
-  calc ∑' r, (dyadicSample saltBits κ).eval r *
-          ((ProbOracleComp.runWith (g2Step saltBits outBits κ C) (k (f r).1) (f r).2).bind
-              (fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·))).toOuterMeasure
-            {y | badG y.2}
-      ≤ ∑' r, (dyadicSample saltBits κ).eval r *
-          Set.indicator {r | r ∈ salts} (fun _ => 1) r := by
-        refine PMF.tsum_mul_mono_support _ fun r hr => ?_
-        have hinv' := g2Step_preserves_inv saltBits outBits κ C q s hinv (f r) (hmem_f r hr)
-        obtain ⟨hso', hbad'⟩ := hf r
-        rw [g2_badProb_of_revealed saltBits outBits κ C (k (f r).1) hinv' hso', hbad']
-        by_cases hb : (s.sim.cache.lookup (b, r)).isSome = true
-        · have hm : r ∈ {r | r ∈ salts} := mem_salts_of_lookup_isSome hb
-          simp [hb, Set.indicator_of_mem hm]
-        · simp [hb]
-    _ = (dyadicSample saltBits κ).eval.toOuterMeasure {r | r ∈ salts} :=
-        (PMF.toOuterMeasure_eq_tsum_mul_indicator _ _).symm
-    _ ≤ (salts.length : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ :=
-        toOuterMeasure_dyadicSample_mem_list_le saltBits κ salts
-    _ ≤ (g2Pot s (m + 1) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ := by
-        simp only [salts, List.length_map]; gcongr
-
-private theorem g2_reveal_map_bound {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ)
-    (C : Finset (Fin 2))
-    (q : (Fin 2 × CommitmentInput) ⊕ RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
-    (k : ROExecSpec q → ProbOracleComp ROExecSpec α) {s : G2State} {m : ℕ}
-    (hinv : G2Inv C s) (b : Bool) (f : ℕ → ROExecSpec q × G2State)
-    (hmap : g2Step saltBits outBits κ C q s = (dyadicSample saltBits κ).eval.map f)
-    (hf : ∀ r, (f r).2.sim.simOpen = some (b, r) ∧
-      (f r).2.badAtReveal = (s.sim.cache.lookup (b, r)).isSome)
-    (hlen : s.sim.cache.length ≤ g2Pot s (m + 1)) :
-    ∑' x, (g2Step saltBits outBits κ C q s) x *
-      ((ProbOracleComp.runWith (g2Step saltBits outBits κ C) (k x.1) x.2).bind
-          (fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·))).toOuterMeasure
-        {y | badG y.2} ≤
-    (g2Pot s (m + 1) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ := by
-  have hrew : ∑' x, (g2Step saltBits outBits κ C q s) x *
-        ((ProbOracleComp.runWith (g2Step saltBits outBits κ C) (k x.1) x.2).bind
-            (fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·))).toOuterMeasure
-          {y | badG y.2} =
-      ∑' r, (dyadicSample saltBits κ).eval r *
-        ((ProbOracleComp.runWith (g2Step saltBits outBits κ C) (k (f r).1) (f r).2).bind
-            (fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·))).toOuterMeasure
-          {y | badG y.2} := by
-    have := PMF.toOuterMeasure_bind_apply (g2Step saltBits outBits κ C q s)
-      (fun x => (ProbOracleComp.runWith (g2Step saltBits outBits κ C) (k x.1) x.2).bind
-          (fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·))) {y | badG y.2}
-    rw [← this, hmap, PMF.bind_map, PMF.toOuterMeasure_bind_apply]; rfl
-  rw [hrew]
-  exact g2_reveal_r_bound saltBits outBits κ C q k hinv b f
-    (fun r hr => by rw [hmap, PMF.mem_support_map_iff]; exact ⟨r, hr, rfl⟩) hf hlen
-
-private theorem g2_step_pure_same {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ)
-    (C : Finset (Fin 2))
-    (q : (Fin 2 × CommitmentInput) ⊕ RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
-    (k : ROExecSpec q → ProbOracleComp ROExecSpec α) {s : G2State} {m : ℕ}
-    (hinv : G2Inv C s) (hso : s.sim.simOpen = none)
-    (ih : ∀ a s', G2Inv C s' → s'.sim.simOpen = none →
-      ((ProbOracleComp.runWith (g2Step saltBits outBits κ C) (k a) s').bind
-          (fun (a, s'') => (g2Relate saltBits outBits κ s'').map (a, ·))).toOuterMeasure
-        {x | badG x.2} ≤ (g2Pot s' m : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹)
-    (a₀ : ROExecSpec q) (hpure : g2Step saltBits outBits κ C q s = PMF.pure (a₀, s)) :
-    ∑' x, (g2Step saltBits outBits κ C q s) x *
-      ((ProbOracleComp.runWith (g2Step saltBits outBits κ C) (k x.1) x.2).bind
-          (fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·))).toOuterMeasure
-        {y | badG y.2} ≤ (g2Pot s (m + 1) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ :=
-  g2_step_unrev_bound saltBits outBits κ C q k hinv ih fun _ _ hm => by
-    rw [hpure, PMF.mem_support_pure_iff] at hm
-    obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact ⟨hso, g2Pot_le_of_cache_le le_rfl⟩
-
-private theorem g2_step_readOpen {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ)
-    (C : Finset (Fin 2))
-    (k : ROExecSpec (.inr (.inr (.inl .readOpen))) → ProbOracleComp ROExecSpec α)
-    {s : G2State} {m : ℕ} (hinv : G2Inv C s) (hso : s.sim.simOpen = none)
-    (ih : ∀ a s', G2Inv C s' → s'.sim.simOpen = none →
-      ((ProbOracleComp.runWith (g2Step saltBits outBits κ C) (k a) s').bind
-          (fun (a, s'') => (g2Relate saltBits outBits κ s'').map (a, ·))).toOuterMeasure
-        {x | badG x.2} ≤ (g2Pot s' m : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹) :
-    ∑' x, (g2Step saltBits outBits κ C (.inr (.inr (.inl .readOpen))) s) x *
-      ((ProbOracleComp.runWith (g2Step saltBits outBits κ C) (k x.1) x.2).bind
-          (fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·))).toOuterMeasure
-        {y | badG y.2} ≤ (g2Pot s (m + 1) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ := by
-  cases hf : s.fcomState with
-  | idle =>
-    exact g2_step_pure_same saltBits outBits κ C (.inr (.inr (.inl .readOpen))) k hinv hso ih
-      (.inr (.inl (.openMsg none))) (by simp [g2Step, hso, hf])
-  | active b ph =>
-    cases hop : ph.opened with
-    | false =>
-      exact g2_step_pure_same saltBits outBits κ C (.inr (.inr (.inl .readOpen))) k hinv hso ih
-        (.inr (.inl (.openMsg none))) (by simp [g2Step, hso, hf, hop])
-    | true =>
-      cases hsc : s.sim.simCommit with
-      | some h =>
-        refine g2_reveal_map_bound saltBits outBits κ C (.inr (.inr (.inl .readOpen))) k hinv b
-          (fun r => (.inr (.inl (.openMsg (some (b, r)))),
-            { s with
-              sim := { s.sim with
-                cache := ((b, r), h) :: s.sim.cache, simOpen := some (b, r) }
-              badAtReveal := (s.sim.cache.lookup (b, r)).isSome }))
-          (by simp [g2Step, hso, hf, hop, hsc]) (fun _ => ⟨rfl, rfl⟩) (by simp [g2Pot, hf])
-      | none =>
-        let stepF (h r : ℕ) : ROExecSpec (.inr (.inr (.inl .readOpen))) × G2State :=
-          (.inr (.inl (.openMsg (some (b, r)))),
-            { sim := { s.sim with
-                cache := ((b, r), h) :: s.sim.cache
-                simCommit := some h
-                simOpen := some (b, r) }
-              fcomState := .active b ph
-              badAtReveal := (s.sim.cache.lookup (b, r)).isSome })
-        have hrew : ∑' x,
-              (g2Step saltBits outBits κ C (.inr (.inr (.inl .readOpen))) s) x *
-              PMF.toOuterMeasure
-                (PMF.bind
-                  (ProbOracleComp.runWith (g2Step saltBits outBits κ C) (k x.1) x.2)
-                  (fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·)))
-                {y | badG y.2} =
-            ∑' h, (dyadicSample outBits κ).eval h *
-              ∑' r, (dyadicSample saltBits κ).eval r *
-                PMF.toOuterMeasure
-                  (PMF.bind
-                    (ProbOracleComp.runWith (g2Step saltBits outBits κ C)
-                      (k (stepF h r).1) (stepF h r).2)
-                    (fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·)))
-                  {y | badG y.2} := by
-          have h1 := PMF.toOuterMeasure_bind_apply
-            (g2Step saltBits outBits κ C (.inr (.inr (.inl .readOpen))) s)
-            (fun x => PMF.bind
-              (ProbOracleComp.runWith (g2Step saltBits outBits κ C) (k x.1) x.2)
-              (fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·)))
-            {y | badG y.2}
-          rw [← h1]
-          simp only [g2Step, hso, hf, hop, hsc, ↓reduceIte, PMF.bind_bind, PMF.bind_map,
-            PMF.toOuterMeasure_bind_apply, Function.comp_apply]; rfl
-        rw [hrew]
-        refine PMF.tsum_mul_le_of_support _ fun h hh => ?_
-        refine g2_reveal_r_bound saltBits outBits κ C
-          (.inr (.inr (.inl .readOpen))) k hinv b (stepF h)
-          (fun r hr => ?_) (fun _ => ⟨rfl, rfl⟩) (by simp [g2Pot, hf])
-        simp only [g2Step, hso, hf, hop, hsc, ↓reduceIte,
-          PMF.mem_support_bind_iff, PMF.mem_support_map_iff]
-        exact ⟨h, hh, r, hr, rfl⟩
-
-private theorem g2_step_deliverOpen {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ)
-    (C : Finset (Fin 2)) (o : ROCommitQuery)
-    (k : ROExecSpec (.inr (.inr (.inl (.deliverOpen o)))) → ProbOracleComp ROExecSpec α)
-    {s : G2State} {m : ℕ} (hinv : G2Inv C s) (hso : s.sim.simOpen = none)
-    (ih : ∀ a s', G2Inv C s' → s'.sim.simOpen = none →
-      ((ProbOracleComp.runWith (g2Step saltBits outBits κ C) (k a) s').bind
-          (fun (a, s'') => (g2Relate saltBits outBits κ s'').map (a, ·))).toOuterMeasure
-        {x | badG x.2} ≤ (g2Pot s' m : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹) :
-    ∑' x, (g2Step saltBits outBits κ C (.inr (.inr (.inl (.deliverOpen o)))) s) x *
-      ((ProbOracleComp.runWith (g2Step saltBits outBits κ C) (k x.1) x.2).bind
-          (fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·))).toOuterMeasure
-        {y | badG y.2} ≤ (g2Pot s (m + 1) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ := by
-  by_cases h1c : (1 : Fin 2) ∈ C
-  · exact g2_step_pure_same saltBits outBits κ C (.inr (.inr (.inl (.deliverOpen o)))) k hinv hso
-      ih (.inr (.inl .ack)) (by simp [g2Step, h1c])
-  · cases hrec : s.sim.recState with
-    | waiting | opened =>
-      exact g2_step_pure_same saltBits outBits κ C (.inr (.inr (.inl (.deliverOpen o)))) k hinv hso
-        ih (.inr (.inl .ack)) (by simp [g2Step, h1c, hrec])
-    | committed hRec =>
-      cases hf : s.fcomState with
-      | idle =>
-        exact g2_step_pure_same saltBits outBits κ C (.inr (.inr (.inl (.deliverOpen o)))) k hinv
-          hso ih (.inr (.inl .ack)) (by simp [g2Step, h1c, hrec, hso, hf])
-      | active b ph =>
-        cases hop : ph.opened with
-        | false =>
-          exact g2_step_pure_same saltBits outBits κ C (.inr (.inr (.inl (.deliverOpen o)))) k hinv
-            hso ih (.inr (.inl .ack)) (by simp [g2Step, h1c, hrec, hso, hf, hop])
-        | true =>
-          refine g2_reveal_map_bound saltBits outBits κ C
-            (.inr (.inr (.inl (.deliverOpen o)))) k hinv b
-            (fun r =>
-              let sim₁ : ROCommitSimState :=
-                { s.sim with
-                  cache := ((b, r), hRec) :: s.sim.cache
-                  simOpen := some (b, r) }
-              let badF := (s.sim.cache.lookup (b, r)).isSome
-              if o = (b, r) then
-                let sF' : CommitmentState :=
-                  if ph.opened && ph.recDelivered then
-                    .active b { ph with openDelivered := true }
-                  else .active b ph
-                (.inr (.inl .ack),
-                  { sim := { sim₁ with recState := .opened }
-                    fcomState := sF', badAtReveal := badF })
-              else (.inr (.inl .ack), { s with sim := sim₁, badAtReveal := badF }))
-            (by simp [g2Step, h1c, hrec, hso, hf, hop])
-            (fun r => by by_cases hoo : o = (b, r) <;> simp [hoo])
-            (by simp [g2Pot, hf])
-
+/-- One query of a run of `G₂` from a state without a recorded opening: if the potential bounds
+the bad-event probability of the rest of the run, it bounds that of the run. A step that records
+no opening does not increase the potential; a step that records one sets the ghost bit, which
+then decides the bad event, with probability at most the length of the cache over
+`2 ^ saltBits κ`. -/
 private theorem g2_step_nonReveal_bound {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2))
     (q : (Fin 2 × CommitmentInput) ⊕ RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
     (k : ROExecSpec q → ProbOracleComp ROExecSpec α)
-    {s : G2State} {m : ℕ} (hinv : G2Inv C s) (hso : s.sim.simOpen = none)
-    (ih : ∀ a s', G2Inv C s' → s'.sim.simOpen = none →
-      ((ProbOracleComp.runWith (g2Step saltBits outBits κ C) (k a) s').bind
-          (fun (a, s'') => (g2Relate saltBits outBits κ s'').map (a, ·))).toOuterMeasure
-        {x | badG x.2} ≤ (g2Pot s' m : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹) :
-    ∑' x, (g2Step saltBits outBits κ C q s) x *
-      ((ProbOracleComp.runWith (g2Step saltBits outBits κ C) (k x.1) x.2).bind
-          (fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·))).toOuterMeasure
-        {y | badG y.2} ≤ (g2Pot s (m + 1) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ := by
-  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
-  · refine g2_step_unrev_bound saltBits outBits κ C (.inl (i, x)) k hinv ih fun a s' hm => ?_
-    rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-    · cases x <;> cases hf : s.fcomState <;> (
-        simp only [g2Step, ↓reduceIte, hf, PMF.mem_support_pure_iff] at hm
-        obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact ⟨hso, g2Pot_le_of_cache_le le_rfl⟩)
-    · by_cases h1c : (1 : Fin 2) ∈ C
-      · simp only [g2Step, one_ne_zero, h1c, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-        obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact ⟨hso, g2Pot_le_of_cache_le le_rfl⟩
-      · cases x <;> cases hf : s.fcomState <;> (
-          simp only [g2Step, one_ne_zero, h1c, hf, ↓reduceIte] at hm
-          (try split_ifs at hm) <;> (
-            rw [PMF.mem_support_pure_iff] at hm
-            obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact ⟨hso, g2Pot_le_of_cache_le le_rfl⟩))
-  · exact g2_step_pure_same saltBits outBits κ C (.inr (.inl (i, x))) k hinv hso ih
-      (.inl none) (by simp [g2Step])
-  · cases q with
-    | readCommit =>
-      refine g2_step_unrev_bound saltBits outBits κ C (.inr (.inr (.inl .readCommit))) k hinv ih
-        fun a s' hm => ?_
-      cases hsc : s.sim.simCommit with
-      | some h =>
-        simp only [g2Step, hsc, PMF.mem_support_pure_iff] at hm
-        obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact ⟨hso, g2Pot_le_of_cache_le le_rfl⟩
-      | none =>
-        cases hf : s.fcomState with
-        | idle =>
-          simp only [g2Step, hsc, hf, PMF.mem_support_pure_iff] at hm
-          obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact ⟨hso, g2Pot_le_of_cache_le le_rfl⟩
-        | active _ _ =>
-          simp only [g2Step, hsc, hf, PMF.mem_support_map_iff] at hm
-          obtain ⟨_, _, heq⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
-          exact ⟨hso, g2Pot_le_of_cache_le le_rfl⟩
-    | readOpen => exact g2_step_readOpen saltBits outBits κ C k hinv hso ih
-    | deliverCommit c =>
-      refine g2_step_unrev_bound saltBits outBits κ C (.inr (.inr (.inl (.deliverCommit c)))) k
-        hinv ih fun a s' hm => ?_
-      by_cases h1c : (1 : Fin 2) ∈ C
-      · simp only [g2Step, h1c, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-        obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact ⟨hso, g2Pot_le_of_cache_le le_rfl⟩
-      · cases hrec : s.sim.recState with
-        | committed _ | opened =>
-          simp only [g2Step, h1c, ↓reduceIte, hrec, PMF.mem_support_pure_iff] at hm
-          obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact ⟨hso, g2Pot_le_of_cache_le le_rfl⟩
-        | waiting =>
-          cases hsc : s.sim.simCommit with
-          | some h =>
-            by_cases hch : c = h <;> cases hf : s.fcomState <;> (
-              simp only [g2Step, h1c, hrec, hsc, hch, hf, ↓reduceIte,
-                PMF.mem_support_pure_iff] at hm
-              obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact ⟨hso, g2Pot_le_of_cache_le le_rfl⟩)
-          | none =>
-            cases hf : s.fcomState with
-            | idle =>
-              simp only [g2Step, h1c, hrec, hsc, hf, ↓reduceIte,
-                PMF.mem_support_pure_iff] at hm
-              obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact ⟨hso, g2Pot_le_of_cache_le le_rfl⟩
-            | active _ _ =>
-              simp only [g2Step, h1c, hrec, hsc, hf, ↓reduceIte,
-                PMF.mem_support_map_iff] at hm
-              obtain ⟨h, _, heq⟩ := hm
-              by_cases hch : c = h <;> (
-                simp only [hch, ↓reduceIte] at heq
-                obtain ⟨_, rfl⟩ := Prod.mk.inj heq
-                exact ⟨hso, g2Pot_le_of_cache_le le_rfl⟩)
-    | deliverOpen o => exact g2_step_deliverOpen saltBits outBits κ C o k hinv hso ih
-  · refine g2_step_unrev_bound saltBits outBits κ C (.inr (.inr (.inr (.inl (i, q))))) k
-      hinv ih fun a s' hm => ?_
-    by_cases hi : i ∈ C
-    · simp only [g2Step, hi, ↓reduceIte, PMF.mem_support_map_iff] at hm
-      obtain ⟨⟨_, cache'⟩, hv, heq⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
-      exact ⟨hso, g2Pot_le_of_fcom_eq rfl (memoize_length_le hv)⟩
-    · simp only [g2Step, hi, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-      obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact ⟨hso, g2Pot_le_of_cache_le le_rfl⟩
-  · refine g2_step_unrev_bound saltBits outBits κ C (.inr (.inr (.inr (.inr q)))) k
-      hinv ih fun a s' hm => ?_
-    simp only [g2Step, PMF.mem_support_map_iff] at hm
-    obtain ⟨⟨_, cache'⟩, hv, heq⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
-    exact ⟨hso, g2Pot_le_of_fcom_eq rfl (memoize_length_le hv)⟩
+    {s : G2State} {m : ℕ} (hinv : G2Inv s) (hso : s.sim.simOpen = none)
+    (ih : ∀ a s', G2Inv s' → s'.sim.simOpen = none →
+      (g2Run saltBits outBits κ C (k a) s').toOuterMeasure {x | badG x.2} ≤
+        (g2Pot s' m : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹) :
+    (g2Run saltBits outBits κ C (ProbOracleComp.query q >>= k) s).toOuterMeasure
+        {x | badG x.2} ≤ (g2Pot s (m + 1) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ := by
+  have hstep := g2Step_preserves_inv saltBits outBits κ C q s hinv
+  rw [g2Run_query_bind]
+  rcases g2Step_frame_or_reveal saltBits outBits κ C q s m with hframe | ⟨-, hrev, hbad⟩
+  · -- No opening is recorded: the potential bounds the rest of the run from every outcome.
+    rw [PMF.toOuterMeasure_bind_apply]
+    refine PMF.tsum_mul_le_of_support _ fun x hx => ?_
+    obtain ⟨hso', -, hpot⟩ := hframe x hx
+    exact (ih x.1 x.2 (hstep x hx) (hso'.trans hso)).trans (by gcongr)
+  · -- An opening is recorded: the rest of the run is bad exactly when the ghost bit is set.
+    refine (PMF.toOuterMeasure_bind_failure_le _ _ {x | x.2.badAtReveal = true}ᶜ _ 0
+      fun x hx (hb : ¬x.2.badAtReveal = true) => ?_).trans ?_
+    · obtain ⟨o, ho⟩ := Option.isSome_iff_exists.mp (hrev x hx)
+      simp only [g2_badProb_of_revealed saltBits outBits κ C _ (hstep x hx) ho, hb,
+        Bool.false_eq_true, ↓reduceIte, le_refl]
+    · rw [compl_compl, add_zero]
+      refine hbad.trans ?_
+      gcongr
+      cases hf : s.fcomState <;> simp [g2Pot, hf]
 
+/-- A run of `G₂` with at most `n` queries from a state without a recorded opening ends in a bad
+state of `G₁` with probability at most the potential over `2 ^ saltBits κ`. -/
 private theorem g2_badProb_le {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     {prog : ProbOracleComp ROExecSpec α} {n : ℕ}
     (hbd : ProbOracleComp.IsQueryBounded prog n) :
-    ∀ (s : G2State), G2Inv C s → s.sim.simOpen = none →
-      ((ProbOracleComp.runWith (g2Step saltBits outBits κ C) prog s).bind
-          (fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·))).toOuterMeasure
-        {x | badG x.2} ≤ (g2Pot s n : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ := by
+    ∀ (s : G2State), G2Inv s → s.sim.simOpen = none →
+      (g2Run saltBits outBits κ C prog s).toOuterMeasure {x | badG x.2} ≤
+        (g2Pot s n : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ := by
   induction hbd with
   | pure a m =>
     intro s _ hso
-    simp only [ProbOracleComp.runWith_pure, PMF.pure_bind, PMF.toOuterMeasure_map_apply]
-    cases hf : s.fcomState with
-    | idle => simp [g2Relate, hf, badG, PMF.toOuterMeasure_pure_apply]
-    | active b ph =>
-      calc (g2Relate saltBits outBits κ s).toOuterMeasure {t | badG t}
-          ≤ (s.sim.cache.length : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ :=
-            g2Relate_badProb_le saltBits outBits κ s hso
-        _ ≤ (g2Pot s m : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ := by
-            gcongr; simp [g2Pot, hf]
+    rw [g2Run_pure, PMF.toOuterMeasure_map_apply]
+    exact g2Relate_badProb_le saltBits outBits κ s hso m
   | liftBind q k m _ ih =>
+    intro s hinv hso
     cases q with
     | inl u =>
-      intro s hinv hso
       have hfree : OracleComp.query (Sum.inl u) >>= k =
           ProbOracleComp.sample (ProbComp.unifFin u) >>= k := by
         rw [ProbOracleComp.sample_unifFin]
       simp only [Sum.elim_inl, Nat.add_zero]
-      rw [hfree, ProbOracleComp.runWith_sample_bind, PMF.bind_bind, PMF.toOuterMeasure_bind_apply]
-      exact PMF.tsum_mul_le_of_support _ fun v _ => ih v s hinv hso
-    | inr q =>
-      intro s hinv hso
-      have hfree : OracleComp.query (Sum.inr q) >>= k = ProbOracleComp.query q >>= k := rfl
-      simp only [Sum.elim_inr]
-      rw [hfree, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.bind_bind,
-        PMF.toOuterMeasure_bind_apply]
-      exact g2_step_nonReveal_bound saltBits outBits κ C q k hinv hso ih
+      rw [hfree, g2Run_sample_bind]
+      exact PMF.toOuterMeasure_bind_le _ _ _ fun v => ih v s hinv hso
+    | inr q => exact g2_step_nonReveal_bound saltBits outBits κ C q k hinv hso ih
 
 /-! ### Main theorem for honest committer (`0 ∉ C`) -/
 
@@ -666,7 +336,7 @@ theorem advantage_roCommit_honestCommitter (saltBits outBits : ℕ → ℕ)
       ((pZ.eval κ - 1 : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ := by
     rw [← hsim]
     have hle := g2_badProb_le saltBits outBits κ C (probIsQueryBounded_of_isQueryBounded (hZ κ z))
-      {} (g2Inv_init C) rfl
+      {} g2Inv_init rfl
     have hpot0 : g2Pot {} (pZ.eval κ) = pZ.eval κ - 1 := by
       simp only [g2Pot, List.length_nil, Nat.zero_add]
       split_ifs with hq <;> omega
@@ -680,18 +350,10 @@ theorem advantage_roCommit_honestCommitter (saltBits outBits : ℕ → ℕ)
   have hideal : PMF.map Prod.fst
       (ProbOracleComp.runWith (honestStep false saltBits outBits κ C) (Z κ z) {}) =
       (exec fcom.toProtocol (roCommitSim saltBits outBits) C Z κ z).eval := by
-    have hfst := congrArg (PMF.map Prod.fst) hsim
-    rw [← hfst, PMF.map_bind]
-    have hdrop : (fun (x : Bool × G2State) =>
-        ((g2Relate saltBits outBits κ x.2).map (x.1, ·)).map Prod.fst) =
-        fun x => PMF.pure x.1 := by
-      funext ⟨a, s'⟩
-      rw [PMF.map_comp]
-      have hconst : Prod.fst ∘ (fun y : HonestState => (a, y)) = Function.const _ a := rfl
-      rw [hconst, PMF.map_const]
-    rw [hdrop]
-    change PMF.map Prod.fst (ProbOracleComp.runWith (g2Step saltBits outBits κ C) (Z κ z) {}) = _
-    exact g2_to_ideal saltBits outBits h0 Z κ z
+    rw [← hsim, PMF.map_bind]
+    refine Eq.trans (congrArg (PMF.bind _) (funext fun ⟨a, s'⟩ => ?_))
+      (g2_to_ideal saltBits outBits h0 Z κ z)
+    exact (PMF.map_comp _ _ _).trans (PMF.map_const _ a)
   rw [hreal, hideal] at hadv
   exact hadv
 

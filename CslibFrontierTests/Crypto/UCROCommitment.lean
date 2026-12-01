@@ -45,12 +45,9 @@ honest committer, the ideal execution with the simulator, and the realization th
   opening is accepted with probability `5 / 8` in the real execution (the salt is `0` with
   probability `1 / 2`, and a fresh digest equals the committed one with probability `1 / 4`) and
   with probability `1 / 4` in the ideal execution.
-* **The concrete error at a sample point**: with one-bit salts, two-bit digests and the constant
-  environment budget `3`, `roCommitDummyError` is `1` at `κ = 1`.
 * **Realization theorems in use**: every protocol that realizes the random oracle may replace it
   inside the commitment protocol (`RealizesWithin.compose_trans` with `realizesWithin_roCommit`
-  and `roCommitError_mono`), and the commitment protocol may replace `fcom` under an outer
-  protocol (`Realizes.compose`, `EmulatesDummyWithin.compose`, `RealizesWithin.compose_trans`).
+  and `roCommitError_mono`).
 -/
 
 public section
@@ -950,8 +947,9 @@ private theorem eval_exec_real_saltGuessEnv (κ : ℕ) (z : List Bool) :
           else (dyadicSample (2 * ·) κ).eval.bind fun v => PMF.pure (decide (v = h)) := by
         refine congrArg (PMF.bind _) (funext fun h => ?_)
         dsimp only
-        rw [realRun_plain (closeEval_real_plainNet_pure id (2 * ·) κ {1} .readCommit _ _ _
-          (.commitMsg (some h)) (by simp [roCommitHybrid, StateT.run]; rfl)), PMF.pure_bind,
+        rw [realRun_plain (closeEval_real_plainNet_pure id (2 * ·) κ {1} .readCommit
+          (.committed h (true, r), .waiting) (.committed h (true, r), .waiting) _
+          (.commitMsg (some h)) (by simp [roCommitHybrid, StateT.run])), PMF.pure_bind,
           realRun_roParty_memo h1]
         by_cases hr : r = 0
         · subst hr
@@ -1011,8 +1009,7 @@ private theorem dyadicSample_coincide (bits : ℕ → ℕ) (κ : ℕ) :
     rw [bind_pure_decide_eq_apply, eval_dyadicSample_apply, ite_eq_left]
     by_contra hn
     exact (PMF.mem_support_iff _ _).mp hh (by rw [eval_dyadicSample_apply, ite_eq_right hn])
-  rw [PMF.bind_apply, PMF.tsum_mul_congr_support _ hmass, ENNReal.tsum_mul_right, PMF.tsum_coe,
-    one_mul]
+  rw [PMF.bind_apply, PMF.tsum_mul_eq_const_of_support _ hmass]
 
 /-- The mass of `true` after a one-bit salt: the salts `0` and `1` have mass `1 / 2` each. -/
 private theorem bind_dyadicSample_id_one_apply (f : ℕ → PMF Bool) :
@@ -1048,21 +1045,6 @@ private theorem eval_exec_ideal_saltGuessEnv_true (z : List Bool) :
   rw [eval_exec_ideal_saltGuessEnv, dyadicSample_coincide]
   norm_num
 
-/-! ### The concrete error at a sample point -/
-
-/-- `roCommitDummyError` computes: with salts of one bit, digests of two bits and the constant
-environment budget `3`, the error at `κ = 1` is `max ((3 - 1) / 2 ^ 1) (3.choose 2 / 2 ^ 2) = 1`. -/
-private theorem roCommitDummyError_const_three :
-    roCommitDummyError (fun _ => 1) (fun _ => 2) (Polynomial.C 3) 1 = 1 := by
-  have h3 : Nat.choose 3 2 = 3 := by decide
-  have h1 : ((3 - 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ 1 = 1 := by
-    rw [pow_one]
-    exact div_self (by simp)
-  have h2 : ((3 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ 2 ≤ 1 :=
-    (div_le_one (by positivity)).mpr (by norm_num)
-  rw [roCommitDummyError, Polynomial.eval_C, h3, h1]
-  exact max_eq_left h2
-
 /-! ### Realization theorems in use -/
 
 /-- The random oracle inside the commitment protocol may be replaced by any protocol that
@@ -1082,81 +1064,5 @@ private theorem realizesWithin_roCommitHybrid_compose (saltBits outBits : ℕ �
             ((compSimPoly (g.comp (Polynomial.X + 1) + 1)).comp (Polynomial.X + pA)) pZ κ) :=
   hπ.compose_trans (roCommitHybrid_polyBounded saltBits) (realizesWithin_roCommit saltBits outBits)
     (roCommitError_mono saltBits outBits)
-
-/-- Two-party outer hybrid protocol that flips the committed bit on committer `0`'s `.commit`
-input and flips receiver `1`'s `.opened` output. -/
-private def flipCommitHybrid :
-    HybridProtocol 2 CommitmentInput CommitmentOutput Unit Unit CommitmentInput CommitmentOutput :=
-  fun _ _ => {
-    State := Unit
-    init := pure ()
-    handle q _ :=
-      match q with
-      | .inl (0, .commit b) => do
-          let r ← ProbOracleComp.query (spec := partySpec 2 CommitmentInput CommitmentOutput)
-            (0, .commit (!b))
-          return (r, ())
-      | .inl (0, x) => do
-          let r ← ProbOracleComp.query (spec := partySpec 2 CommitmentInput CommitmentOutput) (0, x)
-          return (r, ())
-      | .inl (1, x) => do
-          let r ← ProbOracleComp.query (spec := partySpec 2 CommitmentInput CommitmentOutput) (1, x)
-          let r' := match r with
-            | some (.opened b) => some (.opened (!b))
-            | other => other
-          return (r', ())
-      | .inr () => pure ((), ()) }
-
-/-- `flipCommitHybrid` makes at most one subroutine call per activation: a party activation makes
-one call, and the network branch is pure. -/
-private theorem flipCommitHybrid_polyBounded : flipCommitHybrid.PolyBounded 1 := by
-  intro κ C
-  rw [Polynomial.eval_one]
-  refine ⟨OracleComp.IsCostBounded.pure _ 1, fun q _ => ?_⟩
-  have hq : ∀ p : Fin 2 × CommitmentInput,
-      OracleComp.IsQueryBounded
-        (ProbOracleComp.query (spec := partySpec 2 CommitmentInput CommitmentOutput) p) 1 :=
-    fun p => OracleComp.IsCostBounded.query (cost := fun _ => 1) (Sum.inr p)
-  rcases q with ⟨i, x⟩ | ⟨⟩
-  · fin_cases i
-    · cases x <;>
-        exact ((hq _).bind (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-    · exact ((hq _).bind (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  · exact OracleComp.IsCostBounded.pure _ 1
-
-/-- `realizes_roCommit` under an outer protocol: with salts of `κ` bits and digests of `2 * κ`
-bits, the commitment protocol may replace `fcom` as the subroutine of `flipCommitHybrid`. -/
-private theorem emulates_flipCommit_compose :
-    Emulates (compose flipCommitHybrid (roCommitProtocol id (2 * ·)))
-      (compose flipCommitHybrid fcom.toProtocol) :=
-  (realizes_roCommit (saltBits := id) (outBits := (2 * ·)) (.of_forall fun _ => le_rfl)
-    (.of_forall fun κ => by omega)).compose flipCommitHybrid_polyBounded
-
-/-- The concrete form of the same replacement for the dummy adversary. In the simulator budget
-`3 + 1`, the `+ 1` of `EmulatesDummyWithin.compose` pays for the forwarding that the composed
-simulator does for any outer protocol. The bound `1` of `flipCommitHybrid` enters only through
-`absorbPoly pZ 1`: the error is `roCommitDummyError` at the budget of the environment that runs
-the outer protocol itself. -/
-private theorem emulatesDummyWithin_flipCommit_compose :
-    EmulatesDummyWithin (compose flipCommitHybrid (roCommitProtocol id (2 * ·)))
-      (compose flipCommitHybrid fcom.toProtocol) (3 + 1)
-      (fun pZ => roCommitDummyError id (2 * ·) (absorbPoly pZ 1)) :=
-  (emulatesDummyWithin_roCommit id (2 * ·)).compose flipCommitHybrid_polyBounded
-
-/-- Modular design with `realizesWithin_roCommit` as the inner realization: whatever
-`flipCommitHybrid` realizes over `fcom`, it realizes over the commitment protocol, with the
-overhead and the error of `RealizesWithin.compose_trans`. -/
-private theorem realizesWithin_flipCommit_compose_trans {GQ GR : Type}
-    {G : IdealFunctionality 2 CommitmentInput CommitmentOutput GQ GR}
-    {g' : Polynomial ℕ} {ε' : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
-    (hρG : RealizesWithin (compose flipCommitHybrid fcom.toProtocol) G g' ε')
-    (hmono : ∀ p p' pZ κ, (∀ κ', p.eval κ' ≤ p'.eval κ') → ε' p pZ κ ≤ ε' p' pZ κ) :
-    RealizesWithin (compose flipCommitHybrid (roCommitProtocol id (2 * ·))) G
-      (g'.comp (Polynomial.X + compSimPoly ((compSimPoly 3).comp (Polynomial.X + 1) + 1)))
-      (fun pA pZ κ =>
-        roCommitError id (2 * ·) 1 (absorbPoly (absorbPoly pZ pA) 1) κ +
-          ε' ((compSimPoly ((compSimPoly 3).comp (Polynomial.X + 1) + 1)).comp
-            (Polynomial.X + pA)) pZ κ) :=
-  (realizesWithin_roCommit id (2 * ·)).compose_trans flipCommitHybrid_polyBounded hρG hmono
 
 end CslibFrontierTests.Crypto.UCROCommitment

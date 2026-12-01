@@ -62,8 +62,6 @@ proof in `HonestGames.lean` and `HonestIdealGame.lean`).
 
 * `Cslib.Crypto.Protocols.UC.emulatesDummyWithin_roCommit`: dummy-adversary UC emulation of `fcom`
   by `roCommitProtocol` with simulator budget `3` and concrete error `roCommitDummyError`.
-* `Cslib.Crypto.Protocols.UC.emulatesBlackBoxWithin_roCommit`: black-box UC emulation of `fcom`
-  with concrete error `roCommitError`.
 * `Cslib.Crypto.Protocols.UC.realizesWithin_roCommit`: concrete UC realization of `fcom` with
   simulator overhead `compSimPoly 3` and error `roCommitError`.
 * `Cslib.Crypto.Protocols.UC.realizes_roCommit`: asymptotic UC realization of `fcom` whenever
@@ -130,38 +128,22 @@ theorem emulatesDummyWithin_roCommit (saltBits outBits : ℕ → ℕ) :
       (roCommitDummyError saltBits outBits) := by
   refine ⟨roCommitSim saltBits outBits, roCommitSim_polyBounded saltBits outBits,
     fun C Z pZ hZ κ z => ?_⟩
-  by_cases h0 : (0 : Fin 2) ∈ C
-  · by_cases h1 : (1 : Fin 2) ∈ C
-    · have hC : C = {0, 1} := by
-        ext i
-        fin_cases i <;> simp [h0, h1]
-      subst hC
-      have heq := eval_exec_roCommit_corruptBoth saltBits outBits Z κ z
-      have hadv : advantage (roCommitProtocol saltBits outBits) fcom.toProtocol
-          (dummyAdversary 2 _ _) (roCommitSim saltBits outBits) {0, 1} Z κ z = 0 := by
-        rw [advantage, Game.advantage, heq, nndist_self]
-      rw [hadv]
-      exact zero_le
-    · have hC : C = {0} := by
-        ext i
-        fin_cases i <;> simp [h0, h1]
-      subst hC
-      exact (advantage_roCommit_corruptCommitter saltBits outBits hZ κ z).trans (le_max_right _ _)
-  · exact (advantage_roCommit_honestCommitter saltBits outBits h0 hZ κ z).trans (le_max_left _ _)
-
-/-- Concrete black-box UC emulation of `fcom` by `roCommitProtocol` with dummy simulator budget
-`3` and concrete error `roCommitError saltBits outBits`. -/
-theorem emulatesBlackBoxWithin_roCommit (saltBits outBits : ℕ → ℕ) :
-    EmulatesBlackBoxWithin (roCommitProtocol saltBits outBits) fcom.toProtocol 3
-      (roCommitError saltBits outBits) :=
-  (emulatesDummyWithin_roCommit saltBits outBits).emulatesBlackBoxWithin
+  rcases finset_fin2_cases C with rfl | rfl | rfl | rfl
+  · exact (advantage_roCommit_honestCommitter saltBits outBits (by decide) hZ κ z).trans
+      (le_max_left _ _)
+  · exact (advantage_roCommit_corruptCommitter saltBits outBits hZ κ z).trans (le_max_right _ _)
+  · exact (advantage_roCommit_honestCommitter saltBits outBits (by decide) hZ κ z).trans
+      (le_max_left _ _)
+  · rw [advantage, Game.advantage, eval_exec_roCommit_corruptBoth saltBits outBits Z κ z,
+      nndist_self]
+    exact zero_le
 
 /-- Concrete UC realization of `fcom` by `roCommitProtocol` with simulator overhead `compSimPoly 3`
 and concrete error `roCommitError saltBits outBits`. -/
 theorem realizesWithin_roCommit (saltBits outBits : ℕ → ℕ) :
     RealizesWithin (roCommitProtocol saltBits outBits) fcom
       (compSimPoly 3) (roCommitError saltBits outBits) :=
-  (emulatesBlackBoxWithin_roCommit saltBits outBits).emulatesWithin
+  (emulatesDummyWithin_roCommit saltBits outBits).emulatesWithin
 
 /-- Asymptotic UC realization of `fcom` by `roCommitProtocol` in the local random-oracle hybrid
 model whenever both the salt length `saltBits κ` and digest length `outBits κ` grow at least as

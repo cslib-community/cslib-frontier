@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestGames
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Honest-Committer Game `G₂` for the Random-Oracle Commitment
@@ -36,31 +38,35 @@ recorded it; no step reads it.
   the invariant (`g2Step_preserves_inv`).
 
 `HonestCommitter.lean` bounds the probability of the bad event of `G₁` through `g2Relate` and
-states the result. All statements here are about this library's call-bounded execution model;
-see the scope and model notes of `ROCommitment.lean`.
+states the result. The declarations of this module serve that proof only and are in the namespace
+`Cslib.Crypto.Protocols.UC.ROCommitmentInternal`. All statements here are about this library's
+call-bounded execution model; see the scope and model notes of `ROCommitment.lean`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.G2State`, `Cslib.Crypto.Protocols.UC.g2Step`: the state and the step
-  function of `G₂`.
-* `Cslib.Crypto.Protocols.UC.G2Inv`: the invariant relating the simulator state to the state of
-  the functionality.
-* `Cslib.Crypto.Protocols.UC.g2Relate`: the distribution on states of `G₁` given by a state of
-  `G₂`, with the translation `Cslib.Crypto.Protocols.UC.simRecToRO` of receiver states.
+* `Cslib.Crypto.Protocols.UC.ROCommitmentInternal.G2State`,
+  `Cslib.Crypto.Protocols.UC.ROCommitmentInternal.g2Step`: the state and the step function of
+  `G₂`.
+* `Cslib.Crypto.Protocols.UC.ROCommitmentInternal.G2Inv`: the invariant relating the simulator
+  state to the state of the functionality.
+* `Cslib.Crypto.Protocols.UC.ROCommitmentInternal.g2Relate`: the distribution on states of `G₁`
+  given by a state of `G₂`, with the translation
+  `Cslib.Crypto.Protocols.UC.ROCommitmentInternal.simRecToRO` of receiver states.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.g2Inv_init`, `Cslib.Crypto.Protocols.UC.g2Step_preserves_inv`: the
-  invariant holds in the initial state and is preserved by every step.
-* `Cslib.Crypto.Protocols.UC.g2_to_ideal`: `G₂` has the output distribution of the ideal
-  execution.
-* `Cslib.Crypto.Protocols.UC.g2_simulates_g1`: running a program against `G₂` and then sampling
-  a state of `G₁` with `g2Relate` is running the program against `G₁`.
+* `Cslib.Crypto.Protocols.UC.ROCommitmentInternal.g2Inv_init`,
+  `Cslib.Crypto.Protocols.UC.ROCommitmentInternal.g2Step_preserves_inv`: the invariant holds in
+  the initial state and is preserved by every step.
+* `Cslib.Crypto.Protocols.UC.ROCommitmentInternal.g2_to_ideal`: `G₂` has the output distribution
+  of the ideal execution.
+* `Cslib.Crypto.Protocols.UC.ROCommitmentInternal.g2_simulates_g1`: running a program against
+  `G₂` and then sampling a state of `G₁` with `g2Relate` is running the program against `G₁`.
 -/
 
 public section
 
-namespace Cslib.Crypto.Protocols.UC
+namespace Cslib.Crypto.Protocols.UC.ROCommitmentInternal
 
 open Polynomial Probability
 open scoped ENNReal NNReal
@@ -212,307 +218,257 @@ structure G2State : Type where
 
 /-! ### The invariant of `G₂` -/
 
-/-- Reachable state invariant of `G₂` relating simulator and ideal functionality states. -/
-@[expose] def G2Inv (C : Finset (Fin 2)) (s : G2State) : Prop :=
-  (s.fcomState = .idle →
-    s.sim.simCommit = none ∧ s.sim.simOpen = none ∧ s.sim.recState = .waiting) ∧
-  (∀ b ph, s.fcomState = .active b ph →
-    (ph.opened = false → s.sim.simOpen = none) ∧
-    (∀ o, s.sim.simOpen = some o → o.1 = b ∧ s.sim.simCommit.isSome = true) ∧
-    (s.sim.recState = .opened → s.sim.simOpen.isSome = true) ∧
-    ((1 : Fin 2) ∈ C →
-      s.sim.recState = .waiting ∧ ph.recDelivered = false ∧ ph.openDelivered = false) ∧
-    ((1 : Fin 2) ∉ C →
-      (s.sim.recState = .waiting ↔ ph.recDelivered = false ∧ ph.openDelivered = false) ∧
-      (∀ hRec, s.sim.recState = .committed hRec →
-        s.sim.simCommit = some hRec ∧ ph.recDelivered = true ∧ ph.openDelivered = false) ∧
-      (s.sim.recState = .opened →
-        ph.opened = true ∧ ph.recDelivered = true ∧ ph.openDelivered = true)))
+/-- Reachable state invariant of `G₂` relating the simulator state to the state of the ideal
+functionality. -/
+structure G2Inv (s : G2State) : Prop where
+  /-- Before the commitment the simulator has recorded nothing, and its receiver waits. -/
+  idle : s.fcomState = .idle →
+    s.sim.simCommit = none ∧ s.sim.simOpen = none ∧ s.sim.recState = .waiting
+  /-- No opening is recorded before the committer has opened. -/
+  simOpen_none : ∀ {b ph}, s.fcomState = .active b ph → ph.opened = false → s.sim.simOpen = none
+  /-- A recorded opening carries the committed bit, and a digest is recorded with it. -/
+  simOpen_some : ∀ {b ph o}, s.fcomState = .active b ph → s.sim.simOpen = some o →
+    o.1 = b ∧ ∃ h, s.sim.simCommit = some h
+  /-- While the simulated receiver waits, nothing has been delivered to the receiver. -/
+  waiting : ∀ {b ph}, s.fcomState = .active b ph → s.sim.recState = .waiting →
+    ph.recDelivered = false ∧ ph.openDelivered = false
+  /-- A digest that the simulated receiver has accepted is the recorded one; the receipt has
+  been delivered, and the opening has not. -/
+  committed : ∀ {b ph hRec}, s.fcomState = .active b ph → s.sim.recState = .committed hRec →
+    s.sim.simCommit = some hRec ∧ ph.recDelivered = true ∧ ph.openDelivered = false
+  /-- Once the simulated receiver has accepted the opening, the opening has been delivered. -/
+  opened : ∀ {b ph}, s.fcomState = .active b ph → s.sim.recState = .opened →
+    ph.openDelivered = true
 
 /-- The initial state of `G₂` satisfies the invariant. -/
-theorem g2Inv_init (C : Finset (Fin 2)) : G2Inv C {} :=
-  ⟨fun _ => ⟨rfl, rfl, rfl⟩, by simp⟩
+theorem g2Inv_init : G2Inv {} :=
+  ⟨fun _ => ⟨rfl, rfl, rfl⟩, nofun, nofun, nofun, nofun, nofun⟩
 
-/-- Under `G2Inv C`, an active state with `simCommit = none` has `simOpen = none` and
-`recState = .waiting`. -/
-private theorem g2Inv_none_aux {C : Finset (Fin 2)} {s : G2State} {b₀ : Bool}
-    {ph : CommitmentPhase} (hinv : G2Inv C s) (hf : s.fcomState = .active b₀ ph)
-    (hsc : s.sim.simCommit = none) : s.sim.simOpen = none ∧ s.sim.recState = .waiting := by
-  obtain ⟨_, h2, h3, h4, h5⟩ := hinv.2 b₀ ph hf
-  have hso : s.sim.simOpen = none := by
-    cases hso' : s.sim.simOpen with
-    | none => rfl
-    | some o => have := (h2 o hso').2; simp [hsc] at this
-  refine ⟨hso, ?_⟩
-  by_cases h1c : (1 : Fin 2) ∈ C
-  · exact (h4 h1c).1
-  · cases hr : s.sim.recState with
-    | waiting => rfl
-    | committed hRec => have := ((h5 h1c).2.1 hRec hr).1; simp [hsc] at this
-    | opened => have := h3 hr; simp [hso] at this
+/-- Under the invariant, an active state without a recorded digest has no recorded opening. -/
+private theorem G2Inv.simOpen_none_of_simCommit_none {s : G2State} {b : Bool}
+    {ph : CommitmentPhase} (hinv : G2Inv s) (hf : s.fcomState = .active b ph)
+    (hsc : s.sim.simCommit = none) : s.sim.simOpen = none := by
+  cases hso : s.sim.simOpen with
+  | none => rfl
+  | some o =>
+    obtain ⟨-, h, hh⟩ := hinv.simOpen_some hf hso
+    exact nomatch hsc.symm.trans hh
 
-/-- The invariant of `G₂` in a state in which the receiver has just accepted the digest `c`:
-the functionality is active with the receipt delivered and the opening not delivered, and the
-simulator has recorded the commitment `c` and the receiver status `.committed c`. -/
-private theorem g2Inv_of_accept {C : Finset (Fin 2)} (h1c : (1 : Fin 2) ∉ C) {s : G2State}
-    {b : Bool} {ph : CommitmentPhase} {c : ℕ} (hf : s.fcomState = .active b ph)
-    (hrec : s.sim.recState = .committed c) (hsc : s.sim.simCommit = some c)
-    (hdel : ph.recDelivered = true) (hopenD : ph.openDelivered = false)
-    (h1 : ph.opened = false → s.sim.simOpen = none)
-    (h2 : ∀ o, s.sim.simOpen = some o → o.1 = b) : G2Inv C s := by
-  refine ⟨fun h => by simp [hf] at h, fun b' ph' h' => ?_⟩
-  obtain ⟨rfl, rfl⟩ := ValComState.active.inj (hf.symm.trans h')
-  refine ⟨h1, fun o ho => ⟨h2 o ho, by simp [hsc]⟩, fun h => by simp [hrec] at h,
-    fun h => absurd h h1c, fun _ => ?_⟩
-  refine ⟨by simp [hrec, hdel], fun hRec hr => ?_, fun h => by simp [hrec] at h⟩
-  rw [hrec] at hr
-  obtain rfl := ROCommitSimRec.committed.inj hr
-  exact ⟨hsc, hdel, hopenD⟩
+section Transitions
 
-/-- The invariant of `G₂` after the simulator has recorded the opening of an opened commitment:
-the new state `t` differs from a state `s` that satisfies the invariant only in the simulator's
-oracle cache, in its recorded digest `h` (the one recorded in `s`, if there was one) and in its
-recorded opening `(b, r)`, which carries the committed bit. -/
-private theorem g2Inv_of_reveal {C : Finset (Fin 2)} {s t : G2State} {b : Bool}
-    {ph : CommitmentPhase} {h r : ℕ} (hinv : G2Inv C s) (hf : s.fcomState = .active b ph)
-    (hop : ph.opened = true) (htf : t.fcomState = .active b ph)
-    (hrec : t.sim.recState = s.sim.recState) (hsc : t.sim.simCommit = some h)
-    (hso : t.sim.simOpen = some (b, r)) (hh : ∀ h', s.sim.simCommit = some h' → h' = h) :
-    G2Inv C t := by
-  obtain ⟨_, _, _, h4, h5⟩ := hinv.2 b ph hf
-  refine ⟨fun hi => by simp [htf] at hi, fun b' ph' h' => ?_⟩
-  obtain ⟨rfl, rfl⟩ := ValComState.active.inj (htf.symm.trans h')
-  refine ⟨fun hfalse => by simp [hop] at hfalse, fun o ho => ?_, fun _ => by simp [hso],
-    fun h1c => by rw [hrec]; exact h4 h1c, fun h1c => ?_⟩
-  · obtain rfl := Option.some.inj (hso.symm.trans ho)
-    exact ⟨rfl, by simp [hsc]⟩
-  · obtain ⟨ha, hb, hc⟩ := h5 h1c
-    rw [hrec]
-    exact ⟨ha, fun hRec hr => ⟨by rw [hsc, hh hRec (hb hRec hr).1], (hb hRec hr).2⟩, hc⟩
+variable {sim : ROCommitSimState} {b : Bool} {ph : CommitmentPhase} {bad : Bool}
 
-/-- Every step of `G₂` preserves the invariant `G2Inv C`. -/
+/-- The invariant of `G₂` does not depend on the simulated oracle cache. -/
+private theorem G2Inv.cache {fs : CommitmentState} (hinv : G2Inv ⟨sim, fs, bad⟩)
+    (cache : List (ROCommitQuery × ℕ)) : G2Inv ⟨{ sim with cache := cache }, fs, bad⟩ :=
+  ⟨hinv.idle, hinv.simOpen_none, hinv.simOpen_some, hinv.waiting, hinv.committed, hinv.opened⟩
+
+/-- The invariant of `G₂` survives the recording of a digest in an active state that has
+none. -/
+private theorem G2Inv.record (hinv : G2Inv ⟨sim, .active b ph, bad⟩) (hsc : sim.simCommit = none)
+    (h : ℕ) : G2Inv ⟨{ sim with simCommit := some h }, .active b ph, bad⟩ where
+  idle := nofun
+  simOpen_none := hinv.simOpen_none
+  simOpen_some hf ho := ⟨(hinv.simOpen_some hf ho).1, _, rfl⟩
+  waiting := hinv.waiting
+  committed hf hr := nomatch hsc.symm.trans (hinv.committed hf hr).1
+  opened := hinv.opened
+
+/-- The invariant of `G₂` survives a delivery to the simulated receiver, which leaves the state
+`waiting` for `rs`, if the new delivery flags `rd` and `od` agree with `rs`. -/
+private theorem G2Inv.deliver {rs : ROCommitSimRec} {rd od : Bool}
+    (hinv : G2Inv ⟨sim, .active b ph, bad⟩) (hrs : rs ≠ .waiting)
+    (hcommitted : ∀ c, rs = .committed c → sim.simCommit = some c ∧ rd = true ∧ od = false)
+    (hopened : rs = .opened → od = true) :
+    G2Inv ⟨{ sim with recState := rs }, .active b ⟨ph.opened, rd, od⟩, bad⟩ where
+  idle := nofun
+  simOpen_none | rfl => hinv.simOpen_none (ph := ph) rfl
+  simOpen_some | rfl => hinv.simOpen_some rfl
+  waiting | rfl, hr => absurd hr hrs
+  committed | rfl, hr => hcommitted _ hr
+  opened | rfl, hr => hopened hr
+
+/-- The invariant of `G₂` survives the acceptance of the recorded digest `c` by a waiting
+receiver, which delivers the receipt. -/
+private theorem G2Inv.accept {c : ℕ} (hinv : G2Inv ⟨sim, .active b ph, bad⟩)
+    (hrec : sim.recState = .waiting) (hsc : sim.simCommit = some c) :
+    G2Inv ⟨{ sim with recState := .committed c }, .active b { ph with recDelivered := true },
+      bad⟩ :=
+  hinv.deliver nofun (fun | _, rfl => ⟨hsc, rfl, (hinv.waiting rfl hrec).2⟩) nofun
+
+/-- The invariant of `G₂` survives the recording of the opening `(b, r)` once the committer has
+opened, together with the digest `h`, which is the one recorded before if there was one
+(`hh`); the oracle cache and the ghost bit may change. -/
+private theorem G2Inv.reveal {h : ℕ} (hinv : G2Inv ⟨sim, .active b ph, bad⟩)
+    (hop : ph.opened = true) (hh : sim.simCommit.getD h = h) (r : ℕ)
+    (cache : List (ROCommitQuery × ℕ)) (bad' : Bool) :
+    G2Inv ⟨{ sim with cache := cache, simCommit := some h, simOpen := some (b, r) },
+      .active b ph, bad'⟩ where
+  idle := nofun
+  simOpen_none | rfl, hop' => nomatch hop.symm.trans hop'
+  simOpen_some | rfl, rfl => ⟨rfl, _, rfl⟩
+  waiting := hinv.waiting
+  committed hf hr := by
+    obtain ⟨hc, hd⟩ := hinv.committed hf hr
+    rw [hc] at hh
+    exact ⟨congrArg some hh.symm, hd⟩
+  opened := hinv.opened
+
+/-- The invariant of `G₂` survives the acceptance of the opening by the simulated receiver,
+which delivers the opening. -/
+private theorem G2Inv.acceptOpen (hinv : G2Inv ⟨sim, .active b ph, bad⟩) :
+    G2Inv ⟨{ sim with recState := .opened }, .active b { ph with openDelivered := true },
+      bad⟩ :=
+  hinv.deliver nofun nofun fun _ => rfl
+
+end Transitions
+
+/-- Every step of `G₂` preserves the invariant `G2Inv`. -/
 theorem g2Step_preserves_inv (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (q : (Fin 2 × CommitmentInput) ⊕ RoutedNetQ 2 CommitmentInput ROCommitFullNetQ)
-    (s : G2State) (hinv : G2Inv C s) :
-    ∀ x ∈ (g2Step saltBits outBits κ C q s).support, G2Inv C x.2 := by
-  rcases hinv with ⟨hidle, hact⟩
+    (s : G2State) (hinv : G2Inv s) :
+    ∀ x ∈ (g2Step saltBits outBits κ C q s).support, G2Inv x.2 := by
   intro ⟨a, s'⟩ hm
-  have hsame : s' = s → G2Inv C s' := fun h => h ▸ ⟨hidle, hact⟩
+  obtain ⟨⟨cache, sc, so, rs, ex⟩, fs, bad⟩ := s
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
   · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-    · cases x with
-      | commit b =>
-        cases hf : s.fcomState with
-        | idle =>
-          obtain ⟨hsc, hso, hrec⟩ := hidle hf
-          simp only [g2Step, ↓reduceIte, hf, PMF.mem_support_pure_iff] at hm
-          obtain ⟨_, rfl⟩ := Prod.mk.inj hm
-          refine ⟨by simp [ValComState.committed], fun b' ph h => ?_⟩
-          simp only [ValComState.committed, ValComState.active.injEq] at h
-          obtain ⟨rfl, rfl⟩ := h
-          refine ⟨fun _ => hso, fun o ho => by simp [hso] at ho,
-            fun ho => by simp [hrec] at ho, fun _ => ⟨hrec, rfl, rfl⟩, fun _ => ?_⟩
-          exact ⟨by simp [hrec], fun _ hr => by simp [hrec] at hr, fun hr => by simp [hrec] at hr⟩
-        | active b₀ ph =>
-          simp only [g2Step, ↓reduceIte, hf, PMF.mem_support_pure_iff] at hm
-          obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hsame rfl
-      | openCom =>
-        cases hf : s.fcomState with
-        | idle =>
-          simp only [g2Step, ↓reduceIte, hf, PMF.mem_support_pure_iff] at hm
-          obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hsame rfl
-        | active b₀ ph =>
-          obtain ⟨_, h2, h3, h4, h5⟩ := hact b₀ ph hf
-          simp only [g2Step, ↓reduceIte, hf, PMF.mem_support_pure_iff] at hm
-          obtain ⟨_, rfl⟩ := Prod.mk.inj hm
-          refine ⟨by simp, fun b' ph' h => ?_⟩
-          simp only [ValComState.active.injEq] at h
-          obtain ⟨rfl, rfl⟩ := h
-          refine ⟨by simp, h2, h3, fun h1c => h4 h1c, fun h1c => ?_⟩
-          obtain ⟨ha, hb, hc⟩ := h5 h1c
-          exact ⟨ha, hb, fun hr => ⟨rfl, (hc hr).2.1, (hc hr).2.2⟩⟩
-      | query =>
-        cases hf : s.fcomState <;> (
-          simp only [g2Step, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-          obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hsame rfl)
-    · by_cases h1c : (1 : Fin 2) ∈ C
-      · simp only [g2Step, one_ne_zero, h1c, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-        obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hsame rfl
-      · cases x <;> cases hf : s.fcomState <;> (
-          simp only [g2Step, one_ne_zero, h1c, hf, ↓reduceIte] at hm
-          (try split_ifs at hm) <;> (
-            rw [PMF.mem_support_pure_iff] at hm
-            obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hsame rfl))
-  · simp only [g2Step, PMF.mem_support_pure_iff] at hm
-    obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hsame rfl
-  · cases hf : s.fcomState with
-    | idle =>
-      -- With an idle functionality the simulator has recorded nothing, and no network query
+    · cases x <;> cases fs
+      case commit.idle b =>
+        obtain ⟨rfl, rfl, rfl⟩ := hinv.idle rfl
+        supp_cases hm [g2Step, ↓reduceIte]
+        exact ⟨nofun, fun _ _ => rfl, fun _ => nofun, fun | rfl, _ => ⟨rfl, rfl⟩,
+          fun _ => nofun, fun _ => nofun⟩
+      case openCom.active b ph =>
+        supp_cases hm [g2Step, ↓reduceIte]
+        exact ⟨nofun, fun | rfl => nofun, fun | rfl => hinv.simOpen_some rfl,
+          fun | rfl => hinv.waiting (ph := ph) rfl, fun | rfl => hinv.committed (ph := ph) rfl,
+          fun | rfl => hinv.opened (ph := ph) rfl⟩
+      all_goals
+        supp_cases hm [g2Step, ↓reduceIte]
+        exact hinv
+    · by_cases h1c : (1 : Fin 2) ∈ C <;> [skip; (cases x <;> cases fs)] <;>
+        supp_cases hm [g2Step, ↓reduceIte, one_ne_zero, h1c] <;>
+        exact hinv
+  · supp_cases hm [g2Step]
+    exact hinv
+  · rcases fs with _ | ⟨b, ⟨op, rd, od⟩⟩
+    · -- With an idle functionality the simulator has recorded nothing, and no network query
       -- changes the state.
-      obtain ⟨hsc, hso, hrec⟩ := hidle hf
-      cases q <;> (
-        simp only [g2Step, hsc, hso, hrec, hf, ite_self, PMF.mem_support_pure_iff] at hm
-        obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hsame rfl)
-    | active b₀ ph =>
-      obtain ⟨h1, h2, h3, h4, h5⟩ := hact b₀ ph hf
-      cases q with
-      | readCommit =>
-        cases hsc : s.sim.simCommit with
-        | some h =>
-          simp only [g2Step, hsc, PMF.mem_support_pure_iff] at hm
-          obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hsame rfl
-        | none =>
-          simp only [g2Step, hsc, hf, PMF.mem_support_map_iff] at hm
-          obtain ⟨h, _, heq⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
-          refine ⟨by simp, fun b' ph' h' => ?_⟩
-          obtain ⟨rfl, rfl⟩ := ValComState.active.inj h'
-          refine ⟨h1, fun o ho => ⟨(h2 o ho).1, by simp⟩, h3, h4, fun h1c => ?_⟩
-          obtain ⟨ha, hb, hc⟩ := h5 h1c
-          exact ⟨ha, fun hRec hr => by have := (hb hRec hr).1; simp [hsc] at this, hc⟩
-      | readOpen =>
-        cases hso : s.sim.simOpen with
-        | some o =>
-          simp only [g2Step, hso, PMF.mem_support_pure_iff] at hm
-          obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hsame rfl
-        | none =>
-          by_cases hop : ph.opened = true
-          · cases hsc : s.sim.simCommit with
-            | some h =>
-              simp only [g2Step, hso, hf, hop, hsc, ↓reduceIte, PMF.mem_support_map_iff] at hm
-              obtain ⟨r, _, heq⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
-              exact g2Inv_of_reveal ⟨hidle, hact⟩ hf hop rfl rfl rfl rfl
-                fun _ hh' => (Option.some.inj (hsc.symm.trans hh')).symm
-            | none =>
-              simp only [g2Step, hso, hf, hop, hsc, ↓reduceIte, PMF.mem_support_bind_iff] at hm
-              obtain ⟨h, _, hm⟩ := hm
-              simp only [PMF.mem_support_map_iff] at hm
-              obtain ⟨r, _, heq⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
-              exact g2Inv_of_reveal ⟨hidle, hact⟩ hf hop rfl rfl rfl rfl
-                fun _ hh' => nomatch hsc.symm.trans hh'
-          · simp only [g2Step, hso, hf, hop, Bool.false_eq_true, ↓reduceIte,
-              PMF.mem_support_pure_iff] at hm
-            obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hsame rfl
-      | deliverCommit c =>
-        by_cases h1c : (1 : Fin 2) ∈ C
-        · simp only [g2Step, h1c, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-          obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hsame rfl
-        · obtain ⟨ha, _, _⟩ := h5 h1c
-          cases hrec : s.sim.recState with
-          | committed _ | opened =>
-            simp only [g2Step, h1c, hrec, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-            obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hsame rfl
-          | waiting =>
-            obtain ⟨_, hopenD⟩ := ha.mp hrec
-            cases hsc : s.sim.simCommit with
-            | some h =>
-              by_cases hch : c = h
-              · simp only [g2Step, h1c, hrec, hsc, hch, hf, ↓reduceIte,
-                  PMF.mem_support_pure_iff] at hm
-                obtain ⟨_, rfl⟩ := Prod.mk.inj hm
-                exact g2Inv_of_accept h1c rfl rfl rfl rfl hopenD h1 fun o ho => (h2 o ho).1
-              · simp only [g2Step, h1c, hrec, hsc, hch, ↓reduceIte,
-                  PMF.mem_support_pure_iff] at hm
-                obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hsame rfl
-            | none =>
-              simp only [g2Step, h1c, hrec, hsc, hf, ↓reduceIte, PMF.mem_support_map_iff] at hm
-              obtain ⟨h, _, heq⟩ := hm
-              by_cases hch : c = h
-              · simp only [hch, ↓reduceIte] at heq; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
-                exact g2Inv_of_accept h1c rfl rfl rfl rfl hopenD h1 fun o ho => (h2 o ho).1
-              · simp only [hch, ↓reduceIte] at heq; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
-                refine ⟨by simp, fun b' ph' h' => ?_⟩
-                obtain ⟨rfl, rfl⟩ := ValComState.active.inj h'
-                refine ⟨h1, fun o ho => ⟨(h2 o ho).1, by simp⟩, by simp,
-                  fun hc' => absurd hc' h1c, fun _ => ?_⟩
-                exact ⟨by simpa [hrec] using ha, fun hRec hr => by simp at hr, by simp⟩
-      | deliverOpen o =>
-        by_cases h1c : (1 : Fin 2) ∈ C
-        · simp only [g2Step, h1c, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-          obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hsame rfl
-        · cases hrec : s.sim.recState with
-          | waiting | opened =>
-            simp only [g2Step, h1c, hrec, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-            obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hsame rfl
-          | committed hRec =>
-            obtain ⟨_, hb, _⟩ := h5 h1c
-            obtain ⟨hsc, hrecD, _⟩ := hb hRec hrec
-            cases hso : s.sim.simOpen with
-            | some o' =>
-              have hop : ph.opened = true := by
-                cases h : ph.opened with
-                | true => rfl
-                | false => have := h1 h; simp [hso] at this
-              by_cases hoo : o = o'
-              · simp only [g2Step, h1c, hrec, hso, hoo, hf, hop, hrecD, Bool.and_self,
-                  ↓reduceIte, PMF.mem_support_pure_iff] at hm
-                obtain ⟨_, rfl⟩ := Prod.mk.inj hm
-                refine ⟨by simp, fun b' ph' h' => ?_⟩
-                obtain ⟨rfl, rfl⟩ := ValComState.active.inj h'
-                refine ⟨by simp, fun o₁ ho₁ => h2 o₁ (hso.trans ho₁), fun _ => by simp,
-                  fun hc' => absurd hc' h1c, fun _ => ?_⟩
-                exact ⟨by simp, by simp, fun _ => ⟨rfl, rfl, rfl⟩⟩
-              · simp only [g2Step, h1c, hrec, hso, hoo, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-                obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hsame rfl
-            | none =>
-              by_cases hop : ph.opened = true
-              · simp only [g2Step, h1c, hrec, hso, hf, hop, hrecD, Bool.and_self, ↓reduceIte,
-                  PMF.mem_support_map_iff] at hm
-                obtain ⟨r, _, heq⟩ := hm
-                by_cases hoo : o = (b₀, r)
-                · simp only [hoo, ↓reduceIte] at heq; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
-                  refine ⟨by simp, fun b' ph' h' => ?_⟩
-                  obtain ⟨rfl, rfl⟩ := ValComState.active.inj h'
-                  refine ⟨by simp, fun o₁ ho₁ => ?_, fun _ => by simp,
-                    fun hc' => absurd hc' h1c, fun _ => ?_⟩
-                  · simp only [Option.some.injEq] at ho₁; subst ho₁; simp [hsc]
-                  · exact ⟨by simp, by simp, fun _ => ⟨rfl, rfl, rfl⟩⟩
-                · simp only [hoo, ↓reduceIte] at heq; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
-                  exact g2Inv_of_reveal ⟨hidle, hact⟩ hf hop rfl hrec.symm hsc rfl
-                    fun _ hh' => (Option.some.inj (hsc.symm.trans hh')).symm
-              · simp only [g2Step, h1c, hrec, hso, hf, hop, Bool.false_eq_true, ↓reduceIte,
-                  PMF.mem_support_pure_iff] at hm
-                obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hsame rfl
-  · by_cases hi : i ∈ C
-    · simp only [g2Step, hi, ↓reduceIte, PMF.mem_support_map_iff] at hm
-      obtain ⟨⟨v, cache'⟩, _, heq⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
-      exact ⟨hidle, hact⟩
-    · simp only [g2Step, hi, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-      obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hsame rfl
-  · simp only [g2Step, PMF.mem_support_map_iff] at hm
-    obtain ⟨⟨v, cache'⟩, _, heq⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
-    exact ⟨hidle, hact⟩
+      obtain ⟨rfl, rfl, rfl⟩ := hinv.idle rfl
+      cases q <;> supp_cases hm [g2Step] <;> exact hinv
+    cases q with
+    | readCommit =>
+      cases sc <;> supp_cases hm [g2Step]
+      exacts [hinv.record rfl _, hinv]
+    | readOpen =>
+      rcases so with _ | o' <;> [cases op; skip]
+      case none.true =>
+        cases sc <;> supp_cases hm [g2Step, ↓reduceIte] <;> exact hinv.reveal rfl rfl _ _ _
+      all_goals
+        supp_cases hm [g2Step, Bool.false_eq_true, ↓reduceIte]
+        exact hinv
+    | deliverCommit c =>
+      by_cases h1c : (1 : Fin 2) ∈ C <;> [skip; cases rs]
+      case neg.waiting =>
+        rcases sc with _ | h
+        · supp_cases hm [g2Step, h1c, ↓reduceIte] with ⟨h, -, hm⟩
+          by_cases hch : c = h <;> simp only [hch, ↓reduceIte, Prod.mk.injEq] at hm <;>
+            obtain ⟨-, rfl⟩ := hm
+          · exact (hinv.record rfl h).accept rfl rfl
+          · exact hinv.record rfl h
+        · supp_cases hm [g2Step, h1c, ↓reduceIte]
+          exacts [hinv.accept rfl rfl, hinv]
+      all_goals
+        supp_cases hm [g2Step, h1c, ↓reduceIte]
+        exact hinv
+    | deliverOpen o =>
+      by_cases h1c : (1 : Fin 2) ∈ C <;> [skip; cases rs]
+      case neg.committed hRec =>
+        obtain ⟨rfl, rfl, -⟩ := hinv.committed rfl rfl
+        rcases so with _ | o'
+        · cases op
+          · supp_cases hm [g2Step, h1c, Bool.false_eq_true, ↓reduceIte]
+            exact hinv
+          · supp_cases hm [g2Step, h1c, Bool.and_self, ↓reduceIte] with ⟨r, -, hm⟩
+            by_cases hoo : o = (b, r) <;> simp only [hoo, ↓reduceIte, Prod.mk.injEq] at hm <;>
+              obtain ⟨-, rfl⟩ := hm
+            · exact (hinv.reveal rfl rfl r _ _).acceptOpen
+            · exact hinv.reveal rfl rfl r _ _
+        · obtain rfl : op = true :=
+            (Bool.eq_false_or_eq_true _).resolve_right fun h => nomatch hinv.simOpen_none rfl h
+          supp_cases hm [g2Step, h1c, Bool.and_self, ↓reduceIte]
+          exacts [hinv.acceptOpen, hinv]
+      all_goals
+        supp_cases hm [g2Step, h1c, ↓reduceIte]
+        exact hinv
+  · by_cases hi : i ∈ C <;> supp_cases hm [g2Step, hi, ↓reduceIte]
+    exacts [hinv.cache _, hinv]
+  · supp_cases hm [g2Step]
+    exact hinv.cache _
 
 /-! ### `G₂` is the ideal execution -/
 
-/-- A simulator activation that returns without asking the functionality leaves the
-state of the functionality as it is. -/
-private theorem closeEval_lr_pure {σA α : Type} {κ : ℕ} {C : Finset (Fin 2)}
-    (a : α) (sA : σA) (sF : CommitmentState) :
-    (Machine.closeEval ((corruptRouter C (fcom.toProtocol κ C)).runFrom
-      (Machine.liftRightProgram (partySpec 2 CommitmentInput CommitmentOutput)
-        (R := netSpec (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
-          (RoutedNetR CommitmentOutput (Option CommitmentOutput))) (pure (a, sA))) sF)).map
-      (Equiv.prodAssoc _ _ _) = PMF.pure (a, (sA, sF)) := by
+/-- The run of a program of the simulator against the commitment functionality behind its
+routing, as an activation of the ideal execution returns it. -/
+private noncomputable abbrev idealRun {σA α : Type} (κ : ℕ) (C : Finset (Fin 2))
+    (prog : ProbOracleComp (netSpec (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
+      (RoutedNetR CommitmentOutput (Option CommitmentOutput))) (α × σA))
+    (sF : CommitmentState) : PMF (α × σA × CommitmentState) :=
+  (Machine.closeEval ((corruptRouter C (fcom.toProtocol κ C)).runFrom
+    (Machine.liftRightProgram (partySpec 2 CommitmentInput CommitmentOutput) prog) sF)).map
+    (Equiv.prodAssoc α σA CommitmentState)
+
+section IdealRun
+
+variable {σA α : Type} {κ : ℕ} {C : Finset (Fin 2)}
+
+/-- A simulator activation that returns without asking the functionality leaves the state of
+the functionality as it is. -/
+private theorem idealRun_pure (a : α) (sA : σA) (sF : CommitmentState) :
+    idealRun κ C (pure (a, sA)) sF = PMF.pure (a, (sA, sF)) := by
+  unfold idealRun
   simp only [Machine.liftRightProgram_pure]
-  erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
+  erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+  rfl
 
 /-- The simulator asks the functionality on its backdoor and goes on with the reply: the
 functionality takes the pure step `ValComState.stepBackdoor`. -/
-private theorem closeEval_lr_backdoor {β : Type} {κ : ℕ} {C : Finset (Fin 2)}
-    (q : CommitmentBackdoor)
+private theorem idealRun_backdoor (q : CommitmentBackdoor)
     (k : RoutedNetR CommitmentOutput (Option CommitmentOutput) →
       ProbOracleComp (netSpec (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
-        (RoutedNetR CommitmentOutput (Option CommitmentOutput))) β)
+        (RoutedNetR CommitmentOutput (Option CommitmentOutput))) (α × σA))
     (sF : CommitmentState) :
-    Machine.closeEval ((corruptRouter C (fcom.toProtocol κ C)).runFrom
-        (Machine.liftRightProgram (partySpec 2 CommitmentInput CommitmentOutput)
-          (queryNet (NetQ := RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
-            (NetR := RoutedNetR CommitmentOutput (Option CommitmentOutput)) (.inr q) >>= k)) sF) =
-      Machine.closeEval ((corruptRouter C (fcom.toProtocol κ C)).runFrom
-        (Machine.liftRightProgram (partySpec 2 CommitmentInput CommitmentOutput)
-          (k (.inr (sF.stepBackdoor q).1))) (sF.stepBackdoor q).2) := by
+    idealRun κ C (queryNet (.inr q) >>= k) sF =
+      idealRun κ C (k (.inr (sF.stepBackdoor q).1)) (sF.stepBackdoor q).2 := by
+  refine congrArg (PMF.map _) ?_
   rw [Machine.liftRightProgram_bind]
   erw [Machine.runFrom_bind, Machine.closeEval_bind, closeEval_ideal_queryNet_inr fcom κ C]
+
+/-- The simulator draws a private sample and goes on with it: the functionality is not asked. -/
+private theorem idealRun_sample {β : Type} (d : ProbComp β)
+    (k : β → ProbOracleComp (netSpec (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
+      (RoutedNetR CommitmentOutput (Option CommitmentOutput))) (α × σA))
+    (sF : CommitmentState) :
+    idealRun κ C (ProbOracleComp.sample d >>= k) sF =
+      d.eval.bind fun v => idealRun κ C (k v) sF := by
+  unfold idealRun
+  rw [Machine.liftRightProgram_bind, Machine.liftRightProgram_sample]
+  erw [Machine.runFrom_bind, Machine.runFrom_sample]
+  simp only [Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample, PMF.map,
+    PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
+  exact PMF.bind_bind _ _ _
+
+/-- The simulator asks the functionality on its backdoor only if `c` holds, and returns in
+either case. -/
+private theorem idealRun_ite_backdoor (c : Prop) [Decidable c] (q : CommitmentBackdoor)
+    (x y : α × σA) (sF : CommitmentState) :
+    idealRun κ C (if c then queryNet (.inr q) >>= fun _ => pure x else pure y) sF =
+      PMF.pure (if c then (x.1, x.2, (sF.stepBackdoor q).2) else (y.1, y.2, sF)) := by
+  split_ifs
+  · exact (idealRun_backdoor q _ sF).trans (idealRun_pure x.1 x.2 _)
+  · exact idealRun_pure y.1 y.2 sF
+
+end IdealRun
 
 /-- Without its final state, `G₂` is the ideal execution: when the committer is honest
 (`0 ∉ C`), a run of the environment against `g2Step` from the initial state has the output
@@ -526,182 +482,79 @@ theorem g2_to_ideal (saltBits outBits : ℕ → ℕ) {C : Finset (Fin 2)}
     (ProbOracleComp.runWith (g2Step saltBits outBits κ C) (Z κ z) {}).map Prod.fst =
       (exec fcom.toProtocol (roCommitSim saltBits outBits) C Z κ z).eval := by
   rw [exec, SSP.eval_run_eq_runWith_of_pure_init _ _ (closeEval_ideal_init saltBits outBits κ C)]
-  let rep : G2State → ROCommitSimState × CommitmentState := fun s => (s.sim, s.fcomState)
-  have hstep : ∀ q s,
-      (g2Step saltBits outBits κ C q s).map (fun (a, s') => (a, rep s')) =
-        Machine.closeEval (((execMachine fcom.toProtocol
-          (roCommitSim saltBits outBits) κ C).handle q).run (rep s)) := by
-    intro q s
-    rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
-    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-      · erw [closeEval_ideal_inl saltBits outBits κ C h0]
-        simp only [g2Step, ↓reduceIte, rep]
-        cases x <;> cases hf : s.fcomState <;>
-          (simp [hf, fcom, fcomVal, ValComState.stepInput, StateT.run, ProbComp.eval_pure,
-            PMF.pure_map]; rfl)
-      · by_cases h1c : (1 : Fin 2) ∈ C
-        · rw [execMachine_handle_inl_of_mem _ _ _ _ h1c]
-          erw [StateT.run_pure, Machine.closeEval_pure]
-          simp only [g2Step, one_ne_zero, h1c, ↓reduceIte, rep, PMF.pure_map]
-        · erw [closeEval_ideal_inl saltBits outBits κ C h1c]
-          simp only [g2Step, one_ne_zero, h1c, ↓reduceIte, rep]
-          cases x <;> cases hf : s.fcomState with
-          | idle =>
-            simp [hf, fcom, fcomVal, ValComState.stepInput, ValComState.receiverView, one_ne_zero,
-              StateT.run, ProbComp.eval_pure, PMF.pure_map]; rfl
-          | active b ph =>
-            simp only [fcom, fcomVal, ValComState.stepInput, ValComState.receiverView,
-              one_ne_zero, ↓reduceIte, StateT.run]
-            (try split_ifs) <;> (simp only [hf, ProbComp.eval_pure, PMF.pure_map]; rfl)
-    · erw [closeEval_ideal_inr_inl]; simp only [g2Step, rep, PMF.pure_map]; rfl
-    · erw [Machine.closeEval_comp_handle]
-      cases q
-      case deliverCommit c =>
-        simp only [liftAdversary, Machine.liftRight, roCommitSim, StateT.run, rep]
-        by_cases h1c : (1 : Fin 2) ∈ C
-        · simp only [g2Step, h1c, ↓reduceIte, PMF.pure_map]; exact (closeEval_lr_pure _ _ _).symm
-        · cases hrec : s.sim.recState with
-          | committed _ | opened =>
-            simp only [g2Step, h1c, hrec, ↓reduceIte, PMF.pure_map]
-            exact (closeEval_lr_pure _ _ _).symm
-          | waiting =>
-            simp only [g2Step, h1c, hrec, h0, ↓reduceIte]
-            cases hsc : s.sim.simCommit with
-            | some h =>
-              by_cases hch : c = h
-              · simp only [hch, ↓reduceIte]
-                erw [closeEval_lr_backdoor]
-                cases hf : s.fcomState <;> (
-                  simp only [ValComState.stepBackdoor, Machine.liftRightProgram_pure,
-                    PMF.pure_map]
-                  erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl)
-              · simp only [hch, ↓reduceIte, PMF.pure_map]; exact (closeEval_lr_pure _ _ _).symm
-            | none =>
-              erw [closeEval_lr_backdoor]
-              cases hf : s.fcomState with
-              | idle =>
-                simp only [hf, ValComState.stepBackdoor, ValComState.backdoorView, PMF.pure_map]
-                exact (closeEval_lr_pure _ _ _).symm
-              | active b ph =>
-                cases hop : ph.opened <;> (
-                  simp only [ValComState.stepBackdoor, ValComState.backdoorView, hop,
-                    Bool.false_eq_true, ↓reduceIte]
-                  rw [Machine.liftRightProgram_bind, Machine.liftRightProgram_sample]
-                  erw [Machine.runFrom_bind, Machine.runFrom_sample]
-                  simp only [Machine.closeEval_bind, Machine.closeEval_map,
-                    Machine.closeEval_sample, PMF.map, PMF.bind_bind, PMF.pure_bind,
-                    Function.comp_apply]
-                  refine congrArg (PMF.bind _) (funext fun h => ?_)
-                  by_cases hch : c = h
-                  · simp only [hch, ↓reduceIte]
-                    erw [closeEval_lr_backdoor]
-                    simp only [ValComState.stepBackdoor, ValComState.applyDeliverCommit, hop,
-                      Machine.liftRightProgram_pure]
-                    erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_bind]; rfl
-                  · simp only [hch, ↓reduceIte, Machine.liftRightProgram_pure]
-                    erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_bind]; rfl)
-      case deliverOpen o =>
-        simp only [liftAdversary, Machine.liftRight, roCommitSim, StateT.run, rep]
-        by_cases h1c : (1 : Fin 2) ∈ C
-        · simp only [g2Step, h1c, ↓reduceIte, PMF.pure_map]; exact (closeEval_lr_pure _ _ _).symm
-        · cases hrec : s.sim.recState with
-          | waiting | opened =>
-            simp only [g2Step, h1c, hrec, ↓reduceIte, PMF.pure_map]
-            exact (closeEval_lr_pure _ _ _).symm
-          | committed hRec =>
-            simp only [g2Step, h1c, hrec, h0, ↓reduceIte]
-            cases hso : s.sim.simOpen with
-            | some o' =>
-              by_cases hoo : o = o'
-              · simp only [hoo, ↓reduceIte]
-                erw [closeEval_lr_backdoor]
-                cases hf : s.fcomState with
-                | idle =>
-                  simp only [ValComState.stepBackdoor, ValComState.applyDeliverOpen,
-                    Machine.liftRightProgram_pure, PMF.pure_map]
-                  erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
-                | active b ph =>
-                  simp only [ValComState.stepBackdoor, ValComState.applyDeliverOpen,
-                    Machine.liftRightProgram_pure]
-                  split_ifs <;> (
-                    simp only [PMF.pure_map]
-                    erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl)
-              · simp only [hoo, ↓reduceIte, PMF.pure_map]; exact (closeEval_lr_pure _ _ _).symm
-            | none =>
-              erw [closeEval_lr_backdoor]
-              cases hf : s.fcomState with
-              | idle =>
-                simp only [hf, ValComState.stepBackdoor, ValComState.backdoorView, PMF.pure_map]
-                exact (closeEval_lr_pure _ _ _).symm
-              | active b ph =>
-                cases hop : ph.opened with
-                | false =>
-                  simp only [hf, ValComState.stepBackdoor, ValComState.backdoorView, hop,
-                    Bool.false_eq_true, ↓reduceIte, PMF.pure_map]
-                  exact (closeEval_lr_pure _ _ _).symm
-                | true =>
-                  simp only [ValComState.stepBackdoor, ValComState.backdoorView, hop, ↓reduceIte]
-                  rw [Machine.liftRightProgram_bind, Machine.liftRightProgram_sample]
-                  erw [Machine.runFrom_bind, Machine.runFrom_sample]
-                  simp only [Machine.closeEval_bind, Machine.closeEval_map,
-                    Machine.closeEval_sample, PMF.map, PMF.bind_bind, PMF.pure_bind,
-                    Function.comp_apply]
-                  refine congrArg (PMF.bind _) (funext fun r => ?_)
-                  by_cases hoo : o = (b, r)
-                  · simp only [hoo, ↓reduceIte]
-                    erw [closeEval_lr_backdoor]
-                    simp only [ValComState.stepBackdoor, ValComState.applyDeliverOpen, hop,
-                      Machine.liftRightProgram_pure]
-                    split_ifs <;> (
-                      erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_bind]; rfl)
-                  · simp only [hoo, ↓reduceIte, Machine.liftRightProgram_pure]
-                    erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_bind]; rfl
-      -- The two reads have the same shape: a recorded reply is repeated; otherwise the simulator
-      -- asks the functionality, and an idle one has nothing to report. This leaves an active
-      -- functionality, once for `readCommit` and once for `readOpen`.
-      all_goals
-        simp only [liftAdversary, Machine.liftRight, roCommitSim, g2Step, h0, ↓reduceIte,
-          StateT.run, rep]
-        split <;> rename_i hrec <;> simp only [hrec]
-        · simp only [PMF.pure_map]; exact (closeEval_lr_pure _ _ _).symm
-        erw [closeEval_lr_backdoor]
-        rcases hf : s.fcomState with _ | ⟨b, ph⟩
-        · simp only [hf, ValComState.stepBackdoor, ValComState.backdoorView, PMF.pure_map]
-          exact (closeEval_lr_pure _ _ _).symm
-      · -- `readCommit`: the simulator records and returns a fresh digest, whatever the phase.
-        cases hop : ph.opened <;> (
-          simp only [ValComState.stepBackdoor, ValComState.backdoorView, hop, Bool.false_eq_true,
-            ↓reduceIte]
-          erw [PMF.map_comp, closeEval_ideal_sample_pure]; rfl)
-      · -- `readOpen`: nothing to report before the committer has opened; afterwards a fresh
-        -- salt, and a fresh digest too if none has been recorded.
-        cases hop : ph.opened with
-        | false =>
-          simp only [hf, ValComState.stepBackdoor, ValComState.backdoorView, hop,
-            Bool.false_eq_true, ↓reduceIte, PMF.pure_map]
-          exact (closeEval_lr_pure _ _ _).symm
-        | true =>
-          simp only [ValComState.stepBackdoor, ValComState.backdoorView, hop, ↓reduceIte]
-          cases hsc : s.sim.simCommit with
-          | some h =>
-            simp only [pure_bind, PMF.map_comp]; erw [closeEval_ideal_sample_pure]; rfl
-          | none =>
-            rw [Machine.liftRightProgram_bind, Machine.liftRightProgram_sample]
-            erw [Machine.runFrom_bind, Machine.runFrom_sample]
-            simp only [Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample,
-              PMF.map_bind, PMF.bind_map, Function.comp_apply]
-            refine congrArg (PMF.bind _) (funext fun h => ?_)
-            erw [PMF.map_comp, closeEval_ideal_sample_pure]; rfl
-    · erw [closeEval_ideal_roParty]
-      by_cases hi : i ∈ C
-      · simp only [g2Step, hi, ↓reduceIte, rep, PMF.map_comp]; rfl
-      · simp only [g2Step, hi, ↓reduceIte, rep, PMF.pure_map]; rfl
-    · erw [closeEval_ideal_roBackdoor]
-      simp only [g2Step, rep, PMF.map_comp]; rfl
-  exact runWith_map_fst_of_invariant (g2Step saltBits outBits κ C)
+  refine ProbOracleComp.runWith_map_fst_of_invariant (g2Step saltBits outBits κ C)
     (fun q st => Machine.closeEval (((execMachine fcom.toProtocol
       (roCommitSim saltBits outBits) κ C).handle q).run st))
-    rep (fun _ => True) (fun _ _ _ _ _ _ => trivial) (fun q s _ => hstep q s) (Z κ z) {} trivial
+    (fun s : G2State => (s.sim, s.fcomState)) (fun _ => True) (fun _ _ _ _ _ _ => trivial)
+    (fun q s _ => ?_) (Z κ z) {} trivial
+  obtain ⟨⟨cache, sc, so, rs, ex⟩, fs, bad⟩ := s
+  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
+  · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
+    · erw [closeEval_ideal_inl saltBits outBits κ C h0]
+      cases x <;> cases fs <;>
+        simp only [g2Step, ↓reduceIte, fcom, fcomVal, StateT.run, ProbComp.eval_pure,
+          PMF.pure_map] <;>
+        rfl
+    · by_cases h1c : (1 : Fin 2) ∈ C
+      · rw [execMachine_handle_inl_of_mem _ _ _ _ h1c]
+        erw [StateT.run_pure, Machine.closeEval_pure]
+        simp only [g2Step, one_ne_zero, h1c, ↓reduceIte, PMF.pure_map]
+      · erw [closeEval_ideal_inl saltBits outBits κ C h1c]
+        rcases fs with _ | ⟨b, ⟨op, _ | _, _ | _⟩⟩ <;> cases x <;>
+          simp only [g2Step, one_ne_zero, h1c, ↓reduceIte, Bool.false_eq_true, fcom, fcomVal,
+            StateT.run, ProbComp.eval_pure, PMF.pure_map] <;>
+          rfl
+  · erw [closeEval_ideal_inr_inl]
+    simp only [g2Step, PMF.pure_map]
+    rfl
+  · erw [Machine.closeEval_comp_handle]
+    change _ = idealRun (σA := ROCommitSimState) κ C
+      ((roCommitSim saltBits outBits κ C).handle (.inr (.inl q)) ⟨cache, sc, so, rs, ex⟩) fs
+    cases q with
+    | readCommit =>
+      cases sc <;> rcases fs with _ | ⟨b, ⟨_ | _, rd, od⟩⟩ <;>
+        simp only [g2Step, roCommitSim, h0, ↓reduceIte, idealRun_backdoor, idealRun_sample,
+          idealRun_pure, ValComState.stepBackdoor, ValComState.backdoorView, Bool.false_eq_true,
+          PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply] <;>
+        rfl
+    | readOpen =>
+      cases so <;> cases sc <;> rcases fs with _ | ⟨b, ⟨_ | _, rd, od⟩⟩ <;>
+        simp only [g2Step, roCommitSim, h0, ↓reduceIte, idealRun_backdoor, idealRun_sample,
+          idealRun_pure, ValComState.stepBackdoor, ValComState.backdoorView, Bool.false_eq_true,
+          pure_bind, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply] <;>
+        rfl
+    | deliverCommit c =>
+      by_cases h1c : (1 : Fin 2) ∈ C <;>
+        [skip; (cases rs <;>
+          [(cases sc <;> rcases fs with _ | ⟨b, ⟨_ | _, rd, od⟩⟩); skip; skip])] <;>
+        simp only [g2Step, roCommitSim, h0, h1c, ↓reduceIte, idealRun_backdoor,
+          idealRun_ite_backdoor, idealRun_sample, idealRun_pure, ValComState.stepBackdoor,
+          ValComState.backdoorView, ValComState.applyDeliverCommit, Bool.false_eq_true,
+          PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply, ← apply_ite PMF.pure]
+      any_goals rfl
+      any_goals refine congrArg (PMF.bind _) (funext fun h => ?_)
+      all_goals split_ifs <;> rfl
+    | deliverOpen o =>
+      by_cases h1c : (1 : Fin 2) ∈ C <;>
+        [skip; (cases rs <;>
+          [skip; (cases so <;> rcases fs with _ | ⟨b, ⟨_ | _, _ | _, od⟩⟩); skip])] <;>
+        simp only [g2Step, roCommitSim, h0, h1c, ↓reduceIte, idealRun_backdoor,
+          idealRun_ite_backdoor, idealRun_sample, idealRun_pure, ValComState.stepBackdoor,
+          ValComState.backdoorView, ValComState.applyDeliverOpen, Bool.false_eq_true,
+          Bool.and_true, Bool.and_false, Bool.and_self, PMF.map, PMF.bind_bind, PMF.pure_bind,
+          Function.comp_apply, ← apply_ite PMF.pure]
+      any_goals rfl
+      any_goals refine congrArg (PMF.bind _) (funext fun r => ?_)
+      all_goals split_ifs <;> rfl
+  · erw [closeEval_ideal_roParty]
+    by_cases hi : i ∈ C
+    · simp only [g2Step, hi, ↓reduceIte, PMF.map_comp]
+      rfl
+    · simp only [g2Step, hi, ↓reduceIte, PMF.pure_map]
+      rfl
+  · erw [closeEval_ideal_roBackdoor]
+    simp only [g2Step, PMF.map_comp]
+    rfl
 
 /-! ### `G₂` simulates `G₁` -/
 
@@ -724,7 +577,7 @@ def simRecToRO (b : Bool) : ROCommitSimRec → ROReceiverState
       (dyadicSample saltBits κ).eval.bind fun r =>
         (dyadicSample outBits κ).eval.map fun h =>
           { cache := s.sim.cache, status := .pending b h r,
-            opened := phase.opened, recState := .waiting }
+            opened := phase.opened, recState := simRecToRO b s.sim.recState }
     | some h, none =>
       (dyadicSample saltBits κ).eval.map fun r =>
         { cache := s.sim.cache, status := .pending b h r,
@@ -734,14 +587,26 @@ def simRecToRO (b : Bool) : ROCommitSimRec → ROReceiverState
         { cache := s.sim.cache, status := .revealed b h o.2 s.badAtReveal,
           opened := phase.opened, recState := simRecToRO b s.sim.recState }
 
-/-- Lazy random-oracle memoization in `G₂` commutes with `g2Relate` into `G₁`'s `honestROEval`. -/
+/-- Every state of `G₁` that `g2Relate` gives for an active state of `G₂` has the oracle cache
+of the simulator, the `opened` flag of the functionality and the receiver state of the
+simulator; only its committer status is sampled. -/
+private theorem g2Relate_active {saltBits outBits : ℕ → ℕ} {κ : ℕ} {s : G2State} {b : Bool}
+    {ph : CommitmentPhase} (hf : s.fcomState = .active b ph) {hs : HonestState}
+    (hhs : hs ∈ (g2Relate saltBits outBits κ s).support) :
+    ∃ st, hs = ⟨s.sim.cache, st, ph.opened, simRecToRO b s.sim.recState⟩ := by
+  cases hsc : s.sim.simCommit <;> cases hso : s.sim.simOpen <;>
+    supp_cases hhs [g2Relate, hf, hsc, hso] <;> exact ⟨_, rfl⟩
+
+/-- Lazy random-oracle memoization in `G₂` commutes with `g2Relate` into a step `f` of `G₁` that
+answers by `honestROEval`. -/
 private theorem g2Relate_ro_comm {β : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ)
-    (wrap : ℕ → β) (q : ROCommitQuery) (s : G2State) :
+    (wrap : ℕ → β) (q : ROCommitQuery) (s : G2State) (f : HonestState → PMF (β × HonestState))
+    (hstep : ∀ hs, f hs = (honestROEval false outBits κ q hs).map fun (v, hs') => (wrap v, hs')) :
     ((memoize (fun _ => (dyadicSample outBits κ).eval) q s.sim.cache).map fun (v, cache') =>
         (wrap v, { s with sim := { s.sim with cache := cache' } })).bind
         (fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·)) =
-      (g2Relate saltBits outBits κ s).bind fun hs =>
-        (honestROEval false outBits κ q hs).map fun (v, hs') => (wrap v, hs') := by
+      (g2Relate saltBits outBits κ s).bind f := by
+  obtain rfl : f = _ := funext hstep
   cases hlook : s.sim.cache.lookup q with
   | some v =>
     simp only [memoize, hlook]
@@ -778,15 +643,16 @@ private theorem g2Relate_ro_comm {β : Type} (saltBits outBits : ℕ → ℕ) (�
           simp only [g2Relate, honestROEval, hf, hsc, hso, hlook, PMF.map, PMF.bind_bind,
             PMF.pure_bind, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, Function.comp_apply]
 
-/-- A pure no-op step on both sides trivially preserves `g2Relate`. -/
+/-- A step that changes nothing in `G₂` preserves `g2Relate` when `G₁` gives the same answer
+and changes nothing in every state that `g2Relate` can give. -/
 private theorem g2Relate_pure_noop {β : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ)
     (a : β) (s : G2State) (f : HonestState → PMF (β × HonestState))
-    (hf : ∀ hs, f hs = PMF.pure (a, hs)) :
+    (hf : ∀ hs ∈ (g2Relate saltBits outBits κ s).support, f hs = PMF.pure (a, hs)) :
     (PMF.pure (a, s)).bind
         (fun (a', s') => (g2Relate saltBits outBits κ s').map (a', ·)) =
       (g2Relate saltBits outBits κ s).bind f := by
   simp only [PMF.pure_bind, PMF.map]
-  exact congrArg (PMF.bind _) (funext fun hs => (hf hs).symm)
+  exact PMF.bind_congr_on_support _ _ _ fun hs hhs => (hf hs hhs).symm
 
 /-- `G₂` simulates `G₁`: running a program against `g2Step` from the initial state and then
 sampling a state of `G₁` from the final state with `g2Relate` has the distribution of running
@@ -796,237 +662,101 @@ theorem g2_simulates_g1 {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ) 
     (ProbOracleComp.runWith (g2Step saltBits outBits κ C) prog {}).bind
         (fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·)) =
       ProbOracleComp.runWith (honestStep false saltBits outBits κ C) prog {} := by
-  have hstep : ∀ q s, G2Inv C s →
-      (g2Step saltBits outBits κ C q s).bind
-          (fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·)) =
-        (g2Relate saltBits outBits κ s).bind (honestStep false saltBits outBits κ C q) := by
-    intro q s hinv
-    have ⟨hidle, hact⟩ := hinv
-    rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
-    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-      · cases x with
-        | commit b =>
-          cases hf : s.fcomState with
-          | idle =>
-            obtain ⟨hsc, hso, _⟩ := hidle hf
-            simp only [g2Step, g2Relate, honestStep, ↓reduceIte, Bool.false_eq_true, hf,
-              ValComState.committed, hsc, hso, PMF.pure_bind, PMF.map_bind, PMF.map_comp]
-            rfl
-          | active b₀ ph =>
-            cases hsc : s.sim.simCommit <;> cases hso : s.sim.simOpen <;>
-              simp only [g2Step, g2Relate, honestStep, ↓reduceIte, hf, hsc, hso,
-                PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
-        | openCom =>
-          cases hf : s.fcomState with
-          | idle =>
-            simp only [g2Step, g2Relate, honestStep, ↓reduceIte, hf, PMF.pure_bind, PMF.pure_map]
-          | active b₀ ph =>
-            cases hsc : s.sim.simCommit <;> cases hso : s.sim.simOpen <;>
-              simp only [g2Step, g2Relate, honestStep, ↓reduceIte, hf, hsc, hso,
-                PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
-        | query =>
-          simp only [g2Step, ↓reduceIte]
-          exact g2Relate_pure_noop _ _ _ _ _ _ fun hs => by simp only [honestStep, ↓reduceIte]
-      · by_cases h1c : (1 : Fin 2) ∈ C
-        · simp only [g2Step, one_ne_zero, h1c, ↓reduceIte]
-          exact g2Relate_pure_noop _ _ _ _ _ _ fun hs => by
-            simp only [honestStep, one_ne_zero, h1c, ↓reduceIte]
-        · cases hf : s.fcomState with
-          | idle => cases x <;> simp [g2Step, g2Relate, honestStep, h1c, hf]
-          | active b₀ ph =>
-            obtain ⟨_, _, _, _, h5⟩ := hact b₀ ph hf
-            obtain ⟨ha, hb, hc⟩ := h5 h1c
-            cases hsc : s.sim.simCommit with
-            | none =>
-              obtain ⟨_, hwait⟩ := g2Inv_none_aux hinv hf hsc
-              obtain ⟨hrecD, hopenD⟩ := ha.mp hwait
-              cases x <;> simp only [g2Step, g2Relate, honestStep, one_ne_zero, h1c, hf, hsc,
-                hrecD, hopenD, Bool.false_eq_true, ↓reduceIte,
-                PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
-            | some h =>
-              cases hrec : s.sim.recState with
-              | waiting =>
-                obtain ⟨hrecD, hopenD⟩ := ha.mp hrec
-                cases hso : s.sim.simOpen <;> cases x <;>
-                  simp only [g2Step, g2Relate, honestStep, one_ne_zero, h1c, hf, hsc, hso, hrec,
-                    simRecToRO, hrecD, hopenD, Bool.false_eq_true, ↓reduceIte,
-                    PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
-              | committed hRec =>
-                obtain ⟨_, hrecD, hopenD⟩ := hb hRec hrec
-                cases hso : s.sim.simOpen <;> cases x <;>
-                  simp only [g2Step, g2Relate, honestStep, one_ne_zero, h1c, hf, hsc, hso, hrec,
-                    simRecToRO, hrecD, hopenD, Bool.false_eq_true, ↓reduceIte,
-                    PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
-              | opened =>
-                obtain ⟨_, _, hopenD⟩ := hc hrec
-                cases hso : s.sim.simOpen <;> cases x <;>
-                  simp only [g2Step, g2Relate, honestStep, one_ne_zero, h1c, hf, hsc, hso, hrec,
-                    simRecToRO, hopenD, ↓reduceIte,
-                    PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
-    · simp only [g2Step]
-      exact g2Relate_pure_noop _ _ _ _ _ _ fun hs => by simp only [honestStep]
-    · cases hf : s.fcomState with
-      | idle =>
-        -- With an idle functionality both games answer every network query without changing
-        -- their state.
-        obtain ⟨hsc, hso, hrec⟩ := hidle hf
-        cases q <;> by_cases h1c : (1 : Fin 2) ∈ C <;>
-          simp only [g2Step, g2Relate, honestStep, h1c, hf, hsc, hso, hrec, Bool.false_eq_true,
-            ↓reduceIte, PMF.pure_bind, PMF.pure_map]
-      | active b₀ ph =>
-        obtain ⟨h1, h2, h3, _, h5⟩ := hact b₀ ph hf
-        cases q with
-        | readCommit =>
-          cases hsc : s.sim.simCommit with
-          | some h =>
-            cases hso : s.sim.simOpen <;>
-              simp only [g2Step, g2Relate, honestStep, hf, hsc, hso,
-                PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
-          | none =>
-            obtain ⟨hso, hrec⟩ := g2Inv_none_aux hinv hf hsc
-            simp only [g2Step, g2Relate, honestStep, hf, hsc, hso, hrec, simRecToRO,
-              PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
-            exact PMF.bind_comm _ _ _
-        | readOpen =>
-          cases hop : ph.opened with
-          | false =>
-            have hso : s.sim.simOpen = none := h1 hop
-            cases hsc : s.sim.simCommit <;>
-              simp only [g2Step, g2Relate, honestStep, hf, hop, hso, hsc, Bool.false_eq_true,
-                ↓reduceIte, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
-          | true =>
-            cases hso : s.sim.simOpen with
-            | some o =>
-              obtain ⟨hob, hsc_some⟩ := h2 o hso
-              cases hsc : s.sim.simCommit with
-              | none => simp [hsc] at hsc_some
-              | some h =>
-                have ho_eq : (b₀, o.2) = o := Prod.ext hob.symm rfl
-                simp only [g2Step, g2Relate, honestStep, hf, hop, hso, hsc, ho_eq, ↓reduceIte,
-                  PMF.pure_bind, PMF.pure_map]
-            | none =>
-              cases hsc : s.sim.simCommit with
-              | some h =>
-                simp only [g2Step, g2Relate, honestStep, hf, hop, hso, hsc, ↓reduceIte,
-                  PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
-              | none =>
-                obtain ⟨_, hrec⟩ := g2Inv_none_aux hinv hf hsc
-                simp only [g2Step, g2Relate, honestStep, hf, hop, hso, hsc, hrec, simRecToRO,
-                  ↓reduceIte, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
-                exact PMF.bind_comm _ _ _
-        | deliverCommit c =>
-          by_cases h1c : (1 : Fin 2) ∈ C
-          · simp only [g2Step, h1c, ↓reduceIte]
-            exact g2Relate_pure_noop _ _ _ _ _ _ fun hs => by
-              simp only [honestStep, h1c, ↓reduceIte]
-          · obtain ⟨_, hb, _⟩ := h5 h1c
-            cases hrec : s.sim.recState with
-            | committed hRec =>
-              cases hsc : s.sim.simCommit with
-              | none => have := (hb hRec hrec).1; simp [hsc] at this
-              | some h =>
-                cases hso : s.sim.simOpen <;>
-                  simp only [g2Step, g2Relate, honestStep, h1c, ↓reduceIte, hf, hrec, hsc, hso,
-                    simRecToRO, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
-            | opened =>
-              have hso_some := h3 hrec
-              cases hso : s.sim.simOpen with
-              | none => simp [hso] at hso_some
-              | some o =>
-                have hsc_some := (h2 o hso).2
-                cases hsc : s.sim.simCommit with
-                | none => simp [hsc] at hsc_some
-                | some h =>
-                  simp only [g2Step, g2Relate, honestStep, h1c, ↓reduceIte, hf, hrec, hsc, hso,
-                    simRecToRO, PMF.pure_bind, PMF.pure_map]
-            | waiting =>
-              cases hsc : s.sim.simCommit with
-              | some h =>
-                by_cases hch : c = h <;> cases hso : s.sim.simOpen <;>
-                  simp only [g2Step, g2Relate, honestStep, h1c, hrec, hsc, hso, hch, hf,
-                    simRecToRO, ↓reduceIte, PMF.map, PMF.bind_bind, PMF.pure_bind,
-                    Function.comp_apply]
-              | none =>
-                obtain ⟨hso, _⟩ := g2Inv_none_aux hinv hf hsc
-                have hlhs : (g2Step saltBits outBits κ C
-                      (.inr (.inr (.inl (.deliverCommit c)))) s).bind
-                    (fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·)) =
-                    (dyadicSample outBits κ).eval.bind fun h =>
-                      (dyadicSample saltBits κ).eval.bind fun r =>
-                        PMF.pure (.inr (.inl .ack),
-                          { cache := s.sim.cache, status := .pending b₀ h r,
-                            opened := ph.opened,
-                            recState := if c = h then .committed c else .waiting }) := by
-                  simp only [g2Step, h1c, hrec, hsc, hf, ↓reduceIte, PMF.bind_map]
-                  refine congrArg (PMF.bind _) (funext fun h => ?_)
-                  by_cases hch : c = h <;>
-                    simp [g2Relate, hch, hso, simRecToRO, PMF.map, PMF.bind_bind, PMF.pure_bind,
-                      Function.comp_apply]
-                rw [hlhs, PMF.bind_comm]
-                simp only [g2Relate, honestStep, h1c, hsc, hf, ↓reduceIte,
-                  PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
-        | deliverOpen o =>
-          by_cases h1c : (1 : Fin 2) ∈ C
-          · simp only [g2Step, h1c, ↓reduceIte]
-            exact g2Relate_pure_noop _ _ _ _ _ _ fun hs => by
-              simp only [honestStep, h1c, ↓reduceIte]
-          · obtain ⟨_, hb, _⟩ := h5 h1c
-            cases hrec : s.sim.recState with
-            | waiting =>
-              cases hsc : s.sim.simCommit <;> cases hso : s.sim.simOpen <;>
-                simp only [g2Step, g2Relate, honestStep, h1c, ↓reduceIte, hf, hrec, hsc, hso,
-                  simRecToRO, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
-            | opened =>
-              have hso_some := h3 hrec
-              cases hso : s.sim.simOpen with
-              | none => simp [hso] at hso_some
-              | some o' =>
-                have hsc_some := (h2 o' hso).2
-                cases hsc : s.sim.simCommit with
-                | none => simp [hsc] at hsc_some
-                | some h =>
-                  simp only [g2Step, g2Relate, honestStep, h1c, ↓reduceIte, hf, hrec, hsc, hso,
-                    simRecToRO, PMF.pure_bind, PMF.pure_map]
-            | committed hRec =>
-              obtain ⟨hsc, hrecD, _⟩ := hb hRec hrec
-              cases hop : ph.opened with
-              | false =>
-                have hso : s.sim.simOpen = none := h1 hop
-                simp only [g2Step, g2Relate, honestStep, h1c, ↓reduceIte, hf, hrec, hsc, hso, hop,
-                  simRecToRO, Bool.false_eq_true, PMF.map, PMF.bind_bind, PMF.pure_bind,
-                  Function.comp_apply]
-              | true =>
-                cases hso : s.sim.simOpen with
-                | some o' =>
-                  obtain ⟨hob, _⟩ := h2 o' hso
-                  have ho_eq : (b₀, o'.2) = o' := Prod.ext hob.symm rfl
-                  by_cases hoo : o = o' <;>
-                    simp [g2Step, g2Relate, honestStep, h1c, hf, hrec, hsc, hso, hop, hrecD,
-                      hoo, ho_eq, simRecToRO]
-                | none =>
-                  simp only [g2Step, g2Relate, honestStep, h1c, hf, hrec, hsc, hso, hop, hrecD,
-                    simRecToRO, Bool.and_self, ↓reduceIte, PMF.map, PMF.bind_bind, PMF.pure_bind,
-                    Function.comp_apply]
-                  refine congrArg (PMF.bind _) (funext fun r => ?_)
-                  by_cases hoo : o = (b₀, r) <;> simp [hoo, hop]
-    · by_cases hi : i ∈ C
-      · simp only [g2Step, hi, ↓reduceIte]
-        refine (g2Relate_ro_comm saltBits outBits κ
-          (fun v => (.inr (.inr (.inl (some v))) :
-            RoutedNetR CommitmentOutput ROCommitFullNetR)) q s).trans ?_
-        exact congrArg (PMF.bind _) (funext fun hs => by simp only [honestStep, hi, ↓reduceIte])
-      · simp only [g2Step, hi, ↓reduceIte]
-        exact g2Relate_pure_noop _ _ _ _ _ _ fun hs => by simp only [honestStep, hi, ↓reduceIte]
-    · simp only [g2Step]
-      exact g2Relate_ro_comm saltBits outBits κ
-        (fun v => (.inr (.inr (.inr v)) : RoutedNetR CommitmentOutput ROCommitFullNetR)) q s
-  have hinit : g2Relate saltBits outBits κ {} = PMF.pure {} := rfl
-  simpa only [hinit, PMF.pure_bind] using
-    ProbOracleComp.runWith_simulation_of_invariant (g2Step saltBits outBits κ C)
-      (honestStep false saltBits outBits κ C) (g2Relate saltBits outBits κ) (G2Inv C)
-      (fun q s hinv a s' hm => g2Step_preserves_inv saltBits outBits κ C q s hinv (a, s') hm)
-      hstep prog {} (g2Inv_init C)
+  refine (ProbOracleComp.runWith_simulation_of_invariant _ _ (g2Relate saltBits outBits κ) G2Inv
+    (fun q s hinv _ _ => g2Step_preserves_inv saltBits outBits κ C q s hinv _)
+    (fun q s hinv => ?_) prog {} g2Inv_init).trans (PMF.pure_bind _ _)
+  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
+  · cases hf : s.fcomState with
+    | idle =>
+      obtain ⟨hsc, hso, hrec⟩ := hinv.idle hf
+      rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;> cases x <;>
+        by_cases h1c : (1 : Fin 2) ∈ C <;>
+        simp only [g2Step, g2Relate, honestStep, one_ne_zero, h1c, ↓reduceIte,
+          Bool.false_eq_true, hf, hsc, hso, hrec, simRecToRO, ValComState.committed,
+          PMF.pure_bind, PMF.map_bind, PMF.map_comp, PMF.pure_map] <;>
+        rfl
+    | active b₀ ph =>
+      rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
+      · cases x <;> cases hsc : s.sim.simCommit <;> cases hso : s.sim.simOpen <;>
+          simp only [g2Step, g2Relate, honestStep, ↓reduceIte, hf, hsc, hso,
+            PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
+      · rcases hrec : s.sim.recState with _ | hRec | _ <;>
+          [have hfl := hinv.waiting hf hrec; have hfl := (hinv.committed hf hrec).2;
+            have hfl := hinv.opened hf hrec] <;>
+          cases x <;> by_cases h1c : (1 : Fin 2) ∈ C <;>
+          simp only [g2Step, one_ne_zero, h1c, hf, hfl, Bool.false_eq_true, ↓reduceIte] <;>
+          exact g2Relate_pure_noop _ _ _ _ _ _ fun hs hhs => by
+            obtain ⟨st, rfl⟩ := g2Relate_active hf hhs
+            simp only [honestStep, one_ne_zero, h1c, hrec, simRecToRO, ↓reduceIte]
+  · simp only [g2Step]
+    exact g2Relate_pure_noop _ _ _ _ _ _ fun hs _ => by simp only [honestStep]
+  · cases hf : s.fcomState with
+    | idle =>
+      obtain ⟨hsc, hso, hrec⟩ := hinv.idle hf
+      cases q <;> by_cases h1c : (1 : Fin 2) ∈ C <;>
+        simp only [g2Step, g2Relate, honestStep, h1c, hf, hsc, hso, hrec, Bool.false_eq_true,
+          ↓reduceIte, PMF.pure_bind, PMF.pure_map]
+    | active b₀ ph =>
+      cases q
+      case readCommit =>
+        cases hsc : s.sim.simCommit <;>
+          [have hso := hinv.simOpen_none_of_simCommit_none hf hsc; cases hso : s.sim.simOpen] <;>
+          simp only [g2Step, g2Relate, honestStep, hf, hsc, hso, PMF.map, PMF.bind_bind,
+            PMF.pure_bind, Function.comp_apply]
+        exact PMF.bind_comm _ _ _
+      case' readOpen => cases hop : ph.opened
+      case' deliverCommit c | deliverOpen o =>
+        cases hrec : s.sim.recState <;> rcases Decidable.em ((1 : Fin 2) ∈ C) with h1c | h1c
+      case' deliverOpen.committed.inr => cases hop : ph.opened
+      case readOpen.true =>
+        rcases hso : s.sim.simOpen with _ | ⟨b', r⟩
+        · cases hsc : s.sim.simCommit <;>
+            simp only [g2Step, g2Relate, honestStep, hf, hop, hso, hsc, ↓reduceIte, PMF.map,
+              PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
+          exact PMF.bind_comm _ _ _
+        · obtain ⟨rfl, h, hsc⟩ := hinv.simOpen_some hf hso
+          simp only [g2Step, g2Relate, honestStep, hf, hop, hso, hsc, ↓reduceIte,
+            PMF.pure_bind, PMF.pure_map]
+      case deliverCommit.waiting.inr =>
+        cases hsc : s.sim.simCommit with
+        | some h =>
+          by_cases hch : c = h <;> cases hso : s.sim.simOpen <;>
+            simp only [g2Step, g2Relate, honestStep, h1c, hrec, hsc, hso, hch, hf, simRecToRO,
+              ↓reduceIte, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
+        | none =>
+          simp only [g2Step, g2Relate, honestStep, h1c, hrec, hsc, hf, simRecToRO, ↓reduceIte,
+            PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
+          rw [PMF.bind_comm]
+          refine congrArg (PMF.bind _) (funext fun h => ?_)
+          by_cases hch : c = h <;>
+            simp only [hch, ↓reduceIte, hinv.simOpen_none_of_simCommit_none hf hsc, PMF.bind_bind,
+              PMF.pure_bind, Function.comp_apply]
+      case deliverOpen.committed.inr.true hRec =>
+        obtain ⟨hsc, hrd, -⟩ := hinv.committed hf hrec
+        rcases hso : s.sim.simOpen with _ | ⟨b', r'⟩
+        · simp only [g2Step, g2Relate, honestStep, h1c, hf, hrec, hsc, hso, hop, hrd,
+            simRecToRO, Bool.and_self, ↓reduceIte, PMF.map, PMF.bind_bind, PMF.pure_bind,
+            Function.comp_apply]
+          refine congrArg (PMF.bind _) (funext fun r => ?_)
+          by_cases hoo : o = (b₀, r) <;> simp [hoo, hop]
+        · obtain ⟨rfl, -⟩ := hinv.simOpen_some hf hso
+          by_cases hoo : o = (b', r') <;>
+            simp [g2Step, g2Relate, honestStep, h1c, hf, hrec, hsc, hso, hop, hrd, hoo,
+              simRecToRO]
+      -- In all other cases both games answer alike and change nothing.
+      all_goals
+        simp only [g2Step, *, hinv.simOpen_none hf, Bool.false_eq_true, ↓reduceIte]
+        exact g2Relate_pure_noop _ _ _ _ _ _ fun hs hhs => by
+          obtain ⟨st, rfl⟩ := g2Relate_active hf hhs
+          simp only [honestStep, *, simRecToRO, Bool.false_eq_true, ↓reduceIte]
+  · by_cases hi : i ∈ C <;> simp only [g2Step, hi, ↓reduceIte]
+    · exact g2Relate_ro_comm saltBits outBits κ (fun v => Sum.inr (Sum.inr (Sum.inl (some v)))) q s
+        _ fun hs => by simp only [honestStep, hi, ↓reduceIte]
+    · exact g2Relate_pure_noop _ _ _ _ _ _ fun hs _ => by simp only [honestStep, hi, ↓reduceIte]
+  · simp only [g2Step]
+    exact g2Relate_ro_comm saltBits outBits κ (fun v => Sum.inr (Sum.inr (Sum.inr v))) q s _
+      fun hs => by simp only [honestStep]
 
-end Cslib.Crypto.Protocols.UC
+end Cslib.Crypto.Protocols.UC.ROCommitmentInternal
 
 end

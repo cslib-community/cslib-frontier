@@ -12,6 +12,7 @@ public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.RandomOracle
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Honest-Committer Games `G₀` and `G₁` for the Random-Oracle Commitment
@@ -34,26 +35,30 @@ one step function `honestStep` with a Boolean parameter, and proves the first tw
    is revealed.
 
 `HonestIdealGame.lean` continues the chain with the game `G₂`; `HonestCommitter.lean` bounds the
-probability of `badG` and states the result. All statements here are about this library's
-call-bounded execution model; see the scope and model notes of `ROCommitment.lean`.
+probability of `badG` and states the result. The declarations of this module serve that proof
+only and are in the namespace `Cslib.Crypto.Protocols.UC.ROCommitmentInternal`. All statements
+here are about this library's call-bounded execution model; see the scope and model notes of
+`ROCommitment.lean`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.HonestStatus`, `Cslib.Crypto.Protocols.UC.HonestState`: the state of
-  `G₀` and `G₁`.
-* `Cslib.Crypto.Protocols.UC.honestStep`: the step function of both games, with its
-  random-oracle handler `Cslib.Crypto.Protocols.UC.honestROEval`.
-* `Cslib.Crypto.Protocols.UC.badG`: the bad event, a decidable predicate on states.
+* `Cslib.Crypto.Protocols.UC.ROCommitmentInternal.HonestStatus`,
+  `Cslib.Crypto.Protocols.UC.ROCommitmentInternal.HonestState`: the state of `G₀` and `G₁`.
+* `Cslib.Crypto.Protocols.UC.ROCommitmentInternal.honestStep`: the step function of both games,
+  with its random-oracle handler `Cslib.Crypto.Protocols.UC.ROCommitmentInternal.honestROEval`.
+* `Cslib.Crypto.Protocols.UC.ROCommitmentInternal.badG`: the bad event, a predicate on states.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.real_to_g0`: the real execution has the output distribution of `G₀`.
-* `Cslib.Crypto.Protocols.UC.g1_g0_identicalUntilBad`: `G₁` and `G₀` are identical until `badG`.
+* `Cslib.Crypto.Protocols.UC.ROCommitmentInternal.real_to_g0`: the real execution has the output
+  distribution of `G₀`.
+* `Cslib.Crypto.Protocols.UC.ROCommitmentInternal.g1_g0_identicalUntilBad`: `G₁` and `G₀` are
+  identical until `badG`.
 -/
 
 public section
 
-namespace Cslib.Crypto.Protocols.UC
+namespace Cslib.Crypto.Protocols.UC.ROCommitmentInternal
 
 open Polynomial Probability
 open scoped ENNReal NNReal
@@ -130,6 +135,19 @@ private noncomputable def realFnStep (saltBits outBits : ℕ → ℕ) (κ : ℕ)
     (RandomOracle.answer (fun _ => (dyadicSample outBits κ).eval) q roFn).map fun (v, roFn') =>
       (.inr (.inr (.inr v)), (party, roFn'))
 
+/-- A memoized oracle call whose list cache is read through `RandomOracle.ofList` is a call of
+`RandomOracle.answer` on the cache function, also under further maps of the outcome. -/
+private theorem memoize_map_map_ofList {α β : Type} (d : ROCommitQuery → PMF ℕ)
+    (o : ROCommitQuery) (cache : List (ROCommitQuery × ℕ))
+    (f : ℕ × List (ROCommitQuery × ℕ) → α) (g : α → β)
+    (k : ℕ × (ROCommitQuery → Option ℕ) → β)
+    (h : ∀ v c, g (f (v, c)) = k (v, RandomOracle.ofList c)) :
+    ((memoize d o cache).map f).map g =
+      (RandomOracle.answer d o (RandomOracle.ofList cache)).map k := by
+  rw [← RandomOracle.memoize_map_ofList]
+  erw [PMF.map_comp, PMF.map_comp]
+  exact congrArg (PMF.map · _) (funext fun ⟨v, c⟩ => h v c)
+
 /-- Replacing the random-oracle association list by its lookup function preserves the environment's
 output distribution in the real execution when the committer is honest (`0 ∉ C`). -/
 private theorem real_to_realFn (saltBits outBits : ℕ → ℕ) {C : Finset (Fin 2)}
@@ -143,211 +161,74 @@ private theorem real_to_realFn (saltBits outBits : ℕ → ℕ) {C : Finset (Fin
         ((.idle, .waiting), fun _ => none)).map Prod.fst := by
   rw [exec_dummyAdversary,
     SSP.eval_run_eq_runWith_of_pure_init _ _ (closeEval_real_init saltBits outBits κ C)]
-  let rep : ((CommitterState ℕ ROCommitQuery × ROReceiverState) ×
-      RandomOracleState ROCommitQuery ℕ) → RealFnState :=
-    fun st => (st.1, RandomOracle.ofList st.2.cache)
-  let inv : ((CommitterState ℕ ROCommitQuery × ROReceiverState) ×
-      RandomOracleState ROCommitQuery ℕ) → Prop :=
-    fun st => st.2.secParam = κ
-  have hpres : ∀ q st, inv st →
-      ∀ a st', (a, st') ∈ (Machine.closeEval (((corruptRouter C
-        (roCommitProtocol saltBits outBits κ C)).handle q).run st)).support → inv st' := by
-    intro q ⟨⟨sC, sR⟩, ro⟩ hsec a st' hm
-    exact (roCommitProtocol_preserves_secParam saltBits outBits κ C q sC sR ro a st' hm).trans hsec
-  have hstep : ∀ q st, inv st →
-      (Machine.closeEval (((corruptRouter C
-        (roCommitProtocol saltBits outBits κ C)).handle q).run st)).map
-          (fun (a, st') => (a, rep st')) =
-        realFnStep saltBits outBits κ C q (rep st) := by
-    intro q ⟨⟨sC, sR⟩, ⟨secP, cache⟩⟩ hsec
-    dsimp only [inv] at hsec
-    subst secP
-    rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
-    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-      · cases x with
-        | commit b =>
-          cases sC with
-          | idle =>
-            erw [closeEval_real_inl_commit saltBits outBits κ C h0 b sR
-              { secParam := κ, cache := cache } rfl]
-            simp only [realFnStep, rep, ↓reduceIte, PMF.map_bind]
-            congr 1; funext r
-            rw [← RandomOracle.memoize_map_ofList]; erw [PMF.map_comp, PMF.map_comp]; rfl
-          | committed h o =>
-            erw [closeEval_real_inl_pure saltBits outBits κ C h0 (.commit b)
-              (.committed h o, sR) (.committed h o, sR) _ none
-              (by simp [roCommitHybrid, h0, StateT.run])]
-            simp only [realFnStep, rep, ↓reduceIte]; exact PMF.pure_map _ _
-          | opened h o =>
-            erw [closeEval_real_inl_pure saltBits outBits κ C h0 (.commit b)
-              (.opened h o, sR) (.opened h o, sR) _ none
-              (by simp [roCommitHybrid, h0, StateT.run])]
-            simp only [realFnStep, rep, ↓reduceIte]; exact PMF.pure_map _ _
-        | openCom =>
-          cases sC with
-          | idle =>
-            erw [closeEval_real_inl_pure saltBits outBits κ C h0 .openCom
-              (.idle, sR) (.idle, sR) _ none (by simp [roCommitHybrid, h0, StateT.run])]
-            simp only [realFnStep, rep, ↓reduceIte]; exact PMF.pure_map _ _
-          | committed h o =>
-            erw [closeEval_real_inl_pure saltBits outBits κ C h0 .openCom
-              (.committed h o, sR) (.opened h o, sR) _ none
-              (by simp [roCommitHybrid, h0, StateT.run])]
-            simp only [realFnStep, rep, ↓reduceIte]; exact PMF.pure_map _ _
-          | opened h o =>
-            erw [closeEval_real_inl_pure saltBits outBits κ C h0 .openCom
-              (.opened h o, sR) (.opened h o, sR) _ none
-              (by simp [roCommitHybrid, h0, StateT.run])]
-            simp only [realFnStep, rep, ↓reduceIte]; exact PMF.pure_map _ _
-        | query =>
-          erw [closeEval_real_inl_pure saltBits outBits κ C h0 .query
-            (sC, sR) (sC, sR) _ none (by cases sC <;> simp [roCommitHybrid, h0, StateT.run])]
-          cases sC <;> (simp only [realFnStep, rep, ↓reduceIte]; exact PMF.pure_map _ _)
-      · by_cases h1c : (1 : Fin 2) ∈ C
-        · rw [corruptRouter_handle_inl_of_mem _ _ h1c]
-          erw [StateT.run_pure, Machine.closeEval_pure]
-          simp only [h1c, ↓reduceIte, realFnStep, rep, one_ne_zero]; exact PMF.pure_map _ _
-        · cases x with
-          | commit b =>
-            erw [closeEval_real_inl_pure saltBits outBits κ C h1c (.commit b) (sC, sR) (sC, sR) _
-              none (by cases sR <;> simp [roCommitHybrid, h1c, StateT.run])]
-            cases sR <;> (simp only [h1c, ↓reduceIte, realFnStep, rep, one_ne_zero]
-                          exact PMF.pure_map _ _)
-          | openCom =>
-            erw [closeEval_real_inl_pure saltBits outBits κ C h1c .openCom (sC, sR) (sC, sR) _
-              none (by cases sR <;> simp [roCommitHybrid, h1c, StateT.run])]
-            cases sR <;> (simp only [h1c, ↓reduceIte, realFnStep, rep, one_ne_zero]
-                          exact PMF.pure_map _ _)
-          | query =>
-            cases sR with
-            | waiting =>
-              erw [closeEval_real_inl_pure saltBits outBits κ C h1c .query (sC, .waiting)
-                (sC, .waiting) _ none (by simp [roCommitHybrid, h1c, StateT.run])]
-              simp only [h1c, ↓reduceIte, realFnStep, rep, one_ne_zero]; exact PMF.pure_map _ _
-            | committed h =>
-              erw [closeEval_real_inl_pure saltBits outBits κ C h1c .query (sC, .committed h)
-                (sC, .committed h) _ (some .receipt) (by simp [roCommitHybrid, h1c, StateT.run])]
-              simp only [h1c, ↓reduceIte, realFnStep, rep, one_ne_zero]; exact PMF.pure_map _ _
-            | opened b =>
-              erw [closeEval_real_inl_pure saltBits outBits κ C h1c .query (sC, .opened b)
-                (sC, .opened b) _ (some (.opened b)) (by simp [roCommitHybrid, h1c, StateT.run])]
-              simp only [h1c, ↓reduceIte, realFnStep, rep, one_ne_zero]; exact PMF.pure_map _ _
-    · erw [closeEval_real_inr_inl]
-      simp only [realFnStep, rep]; exact PMF.pure_map _ _
-    · cases q with
-      | readCommit =>
-        cases sC with
-        | idle =>
-          erw [closeEval_real_plainNet_pure saltBits outBits κ C .readCommit (.idle, sR)
-            (.idle, sR) _ (.commitMsg none) (by simp [roCommitHybrid, StateT.run])]
-          simp only [realFnStep, rep]; exact PMF.pure_map _ _
-        | committed h o =>
-          erw [closeEval_real_plainNet_pure saltBits outBits κ C .readCommit (.committed h o, sR)
-            (.committed h o, sR) _ (.commitMsg (some h)) (by simp [roCommitHybrid, StateT.run])]
-          simp only [realFnStep, rep]; exact PMF.pure_map _ _
-        | opened h o =>
-          erw [closeEval_real_plainNet_pure saltBits outBits κ C .readCommit (.opened h o, sR)
-            (.opened h o, sR) _ (.commitMsg (some h)) (by simp [roCommitHybrid, StateT.run])]
-          simp only [realFnStep, rep]; exact PMF.pure_map _ _
-      | readOpen =>
-        cases sC with
-        | idle =>
-          erw [closeEval_real_plainNet_pure saltBits outBits κ C .readOpen (.idle, sR)
-            (.idle, sR) _ (.openMsg none) (by simp [roCommitHybrid, StateT.run])]
-          simp only [realFnStep, rep]; exact PMF.pure_map _ _
-        | committed h o =>
-          erw [closeEval_real_plainNet_pure saltBits outBits κ C .readOpen (.committed h o, sR)
-            (.committed h o, sR) _ (.openMsg none) (by simp [roCommitHybrid, StateT.run])]
-          simp only [realFnStep, rep]; exact PMF.pure_map _ _
-        | opened h o =>
-          erw [closeEval_real_plainNet_pure saltBits outBits κ C .readOpen (.opened h o, sR)
-            (.opened h o, sR) _ (.openMsg (some o)) (by simp [roCommitHybrid, StateT.run])]
-          simp only [realFnStep, rep]; exact PMF.pure_map _ _
-      | deliverCommit c =>
-        by_cases h1c : (1 : Fin 2) ∈ C
-        · erw [closeEval_real_plainNet_pure saltBits outBits κ C (.deliverCommit c)
-            (sC, sR) (sC, sR) _ .ack (by simp [roCommitHybrid, h1c, StateT.run])]
-          simp only [h1c, ↓reduceIte, realFnStep, rep]; exact PMF.pure_map _ _
-        · cases sR with
-          | waiting =>
-            cases sC with
-            | idle =>
-              erw [closeEval_real_plainNet_pure saltBits outBits κ C (.deliverCommit c)
-                (.idle, .waiting) (.idle, .waiting) _ .ack
-                (by simp [roCommitHybrid, h1c, h0, StateT.run])]
-              simp only [h1c, ↓reduceIte, realFnStep, rep]; exact PMF.pure_map _ _
-            | committed h o =>
-              erw [closeEval_real_plainNet_pure saltBits outBits κ C (.deliverCommit c)
-                (.committed h o, .waiting)
-                (.committed h o, if c = h then .committed c else .waiting) _ .ack
-                (by simp [roCommitHybrid, h1c, h0, StateT.run])]
-              simp only [h1c, ↓reduceIte, realFnStep, rep]; exact PMF.pure_map _ _
-            | opened h o =>
-              erw [closeEval_real_plainNet_pure saltBits outBits κ C (.deliverCommit c)
-                (.opened h o, .waiting)
-                (.opened h o, if c = h then .committed c else .waiting) _ .ack
-                (by simp [roCommitHybrid, h1c, h0, StateT.run])]
-              simp only [h1c, ↓reduceIte, realFnStep, rep]; exact PMF.pure_map _ _
-          | committed h =>
-            erw [closeEval_real_plainNet_pure saltBits outBits κ C (.deliverCommit c)
-              (sC, .committed h) (sC, .committed h) _ .ack
-              (by simp [roCommitHybrid, h1c, StateT.run])]
-            simp only [h1c, ↓reduceIte, realFnStep, rep]; exact PMF.pure_map _ _
-          | opened b =>
-            erw [closeEval_real_plainNet_pure saltBits outBits κ C (.deliverCommit c)
-              (sC, .opened b) (sC, .opened b) _ .ack
-              (by simp [roCommitHybrid, h1c, StateT.run])]
-            simp only [h1c, ↓reduceIte, realFnStep, rep]; exact PMF.pure_map _ _
-      | deliverOpen o =>
-        by_cases h1c : (1 : Fin 2) ∈ C
-        · erw [closeEval_real_plainNet_pure saltBits outBits κ C (.deliverOpen o)
-            (sC, sR) (sC, sR) _ .ack (by simp [roCommitHybrid, h1c, StateT.run])]
-          simp only [h1c, ↓reduceIte, realFnStep, rep]; exact PMF.pure_map _ _
-        · cases sR with
-          | committed h =>
-            cases sC with
-            | opened h' o' =>
-              by_cases hoo : o = o'
-              · subst hoo
-                erw [closeEval_real_deliverOpen_query saltBits outBits κ C h1c (.opened h' o) h o
-                  { secParam := κ, cache := cache } rfl (Or.inr ⟨h', rfl⟩)]
-                simp only [h1c, ↓reduceIte, realFnStep, rep]
-                rw [← RandomOracle.memoize_map_ofList]; erw [PMF.map_comp, PMF.map_comp]; rfl
-              · erw [closeEval_real_plainNet_pure saltBits outBits κ C (.deliverOpen o)
-                  (.opened h' o', .committed h) (.opened h' o', .committed h) _ .ack
-                  (by simp [roCommitHybrid, h1c, h0, hoo, StateT.run])]
-                simp only [h1c, ↓reduceIte, hoo, realFnStep, rep]; exact PMF.pure_map _ _
-            | idle =>
-              erw [closeEval_real_plainNet_pure saltBits outBits κ C (.deliverOpen o)
-                (.idle, .committed h) (.idle, .committed h) _ .ack
-                (by simp [roCommitHybrid, h1c, h0, StateT.run])]
-              simp only [h1c, ↓reduceIte, realFnStep, rep]; exact PMF.pure_map _ _
-            | committed h' o' =>
-              erw [closeEval_real_plainNet_pure saltBits outBits κ C (.deliverOpen o)
-                (.committed h' o', .committed h) (.committed h' o', .committed h) _ .ack
-                (by simp [roCommitHybrid, h1c, h0, StateT.run])]
-              simp only [h1c, ↓reduceIte, realFnStep, rep]; exact PMF.pure_map _ _
-          | waiting =>
-            erw [closeEval_real_plainNet_pure saltBits outBits κ C (.deliverOpen o)
-              (sC, .waiting) (sC, .waiting) _ .ack (by simp [roCommitHybrid, h1c, StateT.run])]
-            simp only [h1c, ↓reduceIte, realFnStep, rep]; exact PMF.pure_map _ _
-          | opened b =>
-            erw [closeEval_real_plainNet_pure saltBits outBits κ C (.deliverOpen o)
-              (sC, .opened b) (sC, .opened b) _ .ack (by simp [roCommitHybrid, h1c, StateT.run])]
-            simp only [h1c, ↓reduceIte, realFnStep, rep]; exact PMF.pure_map _ _
-    · erw [closeEval_real_roParty]
-      by_cases hi : i ∈ C
-      · simp only [hi, ↓reduceIte, realFnStep, rep]
-        rw [← RandomOracle.memoize_map_ofList]; erw [PMF.map_comp, PMF.map_comp]; rfl
-      · simp only [hi, ↓reduceIte, realFnStep, rep]; exact PMF.pure_map _ _
-    · erw [closeEval_real_roBackdoor]
-      simp only [realFnStep, rep]
-      rw [← RandomOracle.memoize_map_ofList]; erw [PMF.map_comp, PMF.map_comp]; rfl
-  exact runWith_map_fst_of_invariant
-    (fun q st => Machine.closeEval (((corruptRouter C
-      (roCommitProtocol saltBits outBits κ C)).handle q).run st))
-    (realFnStep saltBits outBits κ C) rep inv hpres hstep (Z κ z)
+  refine ProbOracleComp.runWith_map_fst_of_invariant _ (realFnStep saltBits outBits κ C)
+    (fun st : (CommitterState ℕ ROCommitQuery × ROReceiverState) ×
+      RandomOracleState ROCommitQuery ℕ => (st.1, RandomOracle.ofList st.2.cache))
+    (fun st => st.2.secParam = κ) ?_ ?_ (Z κ z)
     ((.idle, .waiting), { secParam := κ, cache := [] }) rfl
+  · intro q ⟨⟨sC, sR⟩, ro⟩ hsec a st' hm
+    exact (roCommitProtocol_preserves_secParam saltBits outBits κ C q sC sR ro a st' hm).trans hsec
+  intro q ⟨⟨sC, sR⟩, ⟨secP, cache⟩⟩ hsec
+  obtain rfl : κ = secP := hsec.symm
+  have hpure : ∀ {q st st'} {a : ROExecSpec q} {ro : RandomOracleState ROCommitQuery ℕ},
+      Machine.closeEval (((corruptRouter C (roCommitProtocol saltBits outBits κ C)).handle
+        q).run (st, ro)) = PMF.pure (a, (st', ro)) →
+      (Machine.closeEval (((corruptRouter C (roCommitProtocol saltBits outBits κ C)).handle
+        q).run (st, ro))).map (fun (a, st') => (a, (st'.1, RandomOracle.ofList st'.2.cache))) =
+        PMF.pure (a, (st', RandomOracle.ofList ro.cache)) :=
+    fun h => (congrArg (PMF.map _) h).trans (PMF.pure_map _ _)
+  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
+  · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
+    · cases x <;> cases sC <;> simp only [realFnStep, ↓reduceIte]
+      · erw [closeEval_real_inl_commit saltBits outBits κ C h0 _ sR
+          { secParam := κ, cache := cache } rfl, PMF.map_bind]
+        exact congrArg (PMF.bind _)
+          (funext fun r => memoize_map_map_ofList _ _ _ _ _ _ fun _ _ => rfl)
+      all_goals exact hpure (closeEval_real_inl_pure saltBits outBits κ C h0 _ _ _ _ _
+        (by simp [roCommitHybrid, h0, StateT.run]))
+    · by_cases h1c : (1 : Fin 2) ∈ C
+      · rw [corruptRouter_handle_inl_of_mem _ _ h1c]
+        erw [StateT.run_pure, Machine.closeEval_pure]
+        simp only [h1c, ↓reduceIte, realFnStep, one_ne_zero]
+        exact PMF.pure_map _ _
+      · cases x <;> cases sR <;> simp only [h1c, ↓reduceIte, realFnStep, one_ne_zero] <;>
+          exact hpure (closeEval_real_inl_pure saltBits outBits κ C h1c _ _ _ _ _
+            (by simp [roCommitHybrid, h1c, StateT.run]))
+  · erw [closeEval_real_inr_inl]
+    simp only [realFnStep]
+    exact PMF.pure_map _ _
+  · cases q with
+    | readCommit | readOpen =>
+      cases sC <;> simp only [realFnStep] <;>
+        exact hpure (closeEval_real_plainNet_pure saltBits outBits κ C _ _ _ _ _
+          (by simp [roCommitHybrid, StateT.run]))
+    | deliverCommit c =>
+      by_cases h1c : (1 : Fin 2) ∈ C <;> [skip; (cases sR <;> [cases sC; skip; skip])] <;>
+        simp only [realFnStep, h1c, ↓reduceIte] <;>
+        exact hpure (closeEval_real_plainNet_pure saltBits outBits κ C _ _ _ _ _
+          (by simp [roCommitHybrid, h1c, h0, StateT.run]))
+    | deliverOpen o =>
+      by_cases h1c : (1 : Fin 2) ∈ C <;> [skip; (cases sR <;> [skip; cases sC; skip])] <;>
+        simp only [realFnStep, h1c, ↓reduceIte]
+      case neg.committed.opened h h' o' =>
+        by_cases hoo : o = o'
+        · subst hoo
+          erw [closeEval_real_deliverOpen_query saltBits outBits κ C h1c (.opened h' o) h o
+            { secParam := κ, cache := cache } rfl (Or.inr ⟨h', rfl⟩)]
+          simp only [↓reduceIte]
+          exact memoize_map_map_ofList _ _ _ _ _ _ fun _ _ => rfl
+        · simp only [hoo, ↓reduceIte]
+          exact hpure (closeEval_real_plainNet_pure saltBits outBits κ C _ _ _ _ _
+            (by simp [roCommitHybrid, h1c, h0, hoo, StateT.run]))
+      all_goals exact hpure (closeEval_real_plainNet_pure saltBits outBits κ C _ _ _ _ _
+        (by simp [roCommitHybrid, h1c, h0, StateT.run]))
+  · erw [closeEval_real_roParty]
+    by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte, realFnStep]
+    · exact memoize_map_map_ofList _ _ _ _ _ _ fun _ _ => rfl
+    · exact PMF.pure_map _ _
+  · erw [closeEval_real_roBackdoor]
+    simp only [realFnStep]
+    exact memoize_map_map_ofList _ _ _ _ _ _ fun _ _ => rfl
 
 /-! ### Hops 2 & 3: Parameterized games `G₀` (`useSecret = true`) and `G₁` (`useSecret = false`) -/
 
@@ -360,7 +241,6 @@ inductive HonestStatus : Type
   | idle
   | pending (b : Bool) (h : ℕ) (r : ℕ)
   | revealed (b : Bool) (h : ℕ) (r : ℕ) (badAtReveal : Bool)
-  deriving DecidableEq
 
 /-- State of the parameterized honest-committer games `G₀` (`useSecret = true`) and
 `G₁` (`useSecret = false`). -/
@@ -373,7 +253,6 @@ structure HonestState : Type where
   opened : Bool := false
   /-- Honest receiver's local state. -/
   recState : ROReceiverState := .waiting
-  deriving DecidableEq
 
 /-- Absorbing bad event separating `G₀` and `G₁`: the honest committer's pair `(b, r)` appeared in
 the random-oracle cache before reveal. -/
@@ -382,10 +261,6 @@ the random-oracle cache before reveal. -/
   | .idle => False
   | .pending b _ r => (s.cache.lookup (b, r)).isSome = true
   | .revealed _ _ _ badF => badF = true
-
-instance (s : HonestState) : Decidable (badG s) := by
-  unfold badG
-  cases s.status <;> infer_instance
 
 /-- Random-oracle query handler for `G₀` (`useSecret = true`) and `G₁` (`useSecret = false`). -/
 @[expose] noncomputable def honestROEval (useSecret : Bool) (outBits : ℕ → ℕ) (κ : ℕ)
@@ -511,119 +386,52 @@ private theorem honestStep_preserves {P : HonestState → Prop} (useSecret : Boo
     (s : HonestState) (hs : P s) :
     ∀ x ∈ (honestStep useSecret saltBits outBits κ C q s).support, P x.2 := by
   intro ⟨a, s'⟩ hm
-  have hsame : ∀ t : HonestState, t.cache = s.cache → t.status = s.status → P t :=
-    fun t => hcongr s t hs
-  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
+  obtain ⟨cache, status, opened, recState⟩ := s
+  have hsame : ∀ t : HonestState, t.cache = cache → t.status = status → P t :=
+    fun t => hcongr _ t hs
+  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨(_ | _ | c | o) | ⟨⟨i, q⟩ | q⟩⟩⟩
   · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-    · cases x with
-      | commit b =>
-        cases hst : s.status with
-        | idle =>
-          simp only [honestStep, ↓reduceIte, hst, PMF.mem_support_bind_iff] at hm
-          obtain ⟨r, _, hm⟩ := hm
-          obtain ⟨h, hh, rfl⟩ : ∃ h, (useSecret = true →
-              ∀ v, s.cache.lookup (b, r) = some v → v = h) ∧
-              s' = { s with status := .pending b h r, opened := false } := by
-            obtain rfl | rfl := Bool.eq_false_or_eq_true useSecret
-            · cases hlook : s.cache.lookup (b, r) with
-              | some h =>
-                simp only [↓reduceIte, hlook, PMF.mem_support_pure_iff] at hm
-                exact ⟨h, fun _ v hv => (Option.some.inj hv).symm, (Prod.mk.inj hm).2⟩
-              | none =>
-                simp only [↓reduceIte, hlook, PMF.mem_support_map_iff] at hm
-                obtain ⟨h, _, heq⟩ := hm
-                exact ⟨h, fun _ _ hv => (nomatch hv), (Prod.mk.inj heq).2.symm⟩
-            · simp only [Bool.false_eq_true, ↓reduceIte, PMF.mem_support_map_iff] at hm
-              obtain ⟨h, _, heq⟩ := hm
-              exact ⟨h, fun hu => (nomatch hu), (Prod.mk.inj heq).2.symm⟩
-          exact hcommit s b h r hst hs hh
-        | pending _ _ _ | revealed _ _ _ _ =>
-          simp only [honestStep, ↓reduceIte, hst, PMF.mem_support_pure_iff] at hm
-          obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hs
-      | openCom =>
-        cases hst : s.status <;> (
-          simp only [honestStep, ↓reduceIte, hst, PMF.mem_support_pure_iff] at hm
-          obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hsame _ rfl (by simp only [hst]))
-      | query =>
-        cases hst : s.status <;> (
-          simp only [honestStep, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-          obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hs)
-    · by_cases h1c : (1 : Fin 2) ∈ C
-      · simp only [honestStep, one_ne_zero, h1c, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-        obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hs
-      · cases x <;> cases hrec : s.recState <;> (
-          simp only [honestStep, one_ne_zero, h1c, ↓reduceIte, hrec,
-            PMF.mem_support_pure_iff] at hm
-          obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hs)
-  · simp only [honestStep, PMF.mem_support_pure_iff] at hm
-    obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hs
-  · cases q with
-    | readCommit =>
-      cases hst : s.status <;> (
-        simp only [honestStep, hst, PMF.mem_support_pure_iff] at hm
-        obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hs)
-    | readOpen =>
-      cases hop : s.opened with
-      | true =>
-        cases hst : s.status with
-        | pending b h r =>
-          simp only [honestStep, hop, hst, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-          obtain ⟨_, rfl⟩ := Prod.mk.inj hm
-          exact hcongr _ _ (hreveal s b h r hst hs) rfl rfl
-        | idle | revealed _ _ _ _ =>
-          simp only [honestStep, hop, hst, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-          obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hs
-      | false =>
-        simp only [honestStep, hop, Bool.false_eq_true, ↓reduceIte,
-          PMF.mem_support_pure_iff] at hm
-        obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hs
-    | deliverCommit c =>
-      by_cases h1c : (1 : Fin 2) ∈ C
-      · simp only [honestStep, h1c, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-        obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hs
-      · cases hrec : s.recState <;> cases hst : s.status <;> (
-          simp only [honestStep, h1c, ↓reduceIte, hrec, hst, PMF.mem_support_pure_iff] at hm
-          obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hsame _ rfl (by simp only [hst]))
-    | deliverOpen o =>
-      by_cases h1c : (1 : Fin 2) ∈ C
-      · simp only [honestStep, h1c, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-        obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hs
-      · cases hrec : s.recState with
-        | waiting | opened _ =>
-          simp only [honestStep, h1c, ↓reduceIte, hrec, PMF.mem_support_pure_iff] at hm
-          obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hs
-        | committed hRec =>
-          cases hop : s.opened with
-          | true =>
-            cases hst : s.status with
-            | pending b h r =>
-              by_cases hoo : o = (b, r) <;> (
-                simp only [honestStep, h1c, hrec, hop, hst, hoo, ↓reduceIte,
-                  PMF.mem_support_pure_iff] at hm
-                obtain ⟨_, rfl⟩ := Prod.mk.inj hm
-                exact hcongr _ _ (hreveal s b h r hst hs) rfl rfl)
-            | revealed b h r badF =>
-              by_cases hoo : o = (b, r) <;> (
-                simp only [honestStep, h1c, hrec, hop, hst, hoo, ↓reduceIte,
-                  PMF.mem_support_pure_iff] at hm
-                obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hsame _ rfl (by simp only [hst]))
-            | idle =>
-              simp only [honestStep, h1c, hrec, hop, hst, ↓reduceIte,
-                PMF.mem_support_pure_iff] at hm
-              obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hs
-          | false =>
-            simp only [honestStep, h1c, hrec, hop, Bool.false_eq_true, ↓reduceIte,
-              PMF.mem_support_pure_iff] at hm
-            obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hs
-  · by_cases hi : i ∈ C
-    · simp only [honestStep, hi, ↓reduceIte, PMF.mem_support_map_iff] at hm
-      obtain ⟨⟨v, s₁⟩, hm₁, heq⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
-      exact hro q s hs (v, s₁) hm₁
-    · simp only [honestStep, hi, ↓reduceIte, PMF.mem_support_pure_iff] at hm
-      obtain ⟨_, rfl⟩ := Prod.mk.inj hm; exact hs
-  · simp only [honestStep, PMF.mem_support_map_iff] at hm
-    obtain ⟨⟨v, s₁⟩, hm₁, heq⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
-    exact hro q s hs (v, s₁) hm₁
+    · rcases x with b | _ | _ <;> cases status
+      · supp_cases hm [honestStep, ↓reduceIte] with ⟨r, -, ⟨-, hm⟩ | ⟨hu, h, -, rfl, rfl⟩⟩
+        · cases hlook : cache.lookup (b, r) with
+          | some h =>
+            supp_cases hm [hlook]
+            exact hcommit _ b h r rfl hs fun _ v hv => Option.some.inj (hv.symm.trans hlook)
+          | none =>
+            supp_cases hm [hlook] with ⟨h, -, rfl, rfl⟩
+            exact hcommit _ b h r rfl hs fun _ v hv => nomatch hv.symm.trans hlook
+        · exact hcommit _ b h r rfl hs fun hu' => absurd hu' hu
+      all_goals
+        supp_cases hm [honestStep, ↓reduceIte]
+        exact hsame _ rfl rfl
+    · by_cases h1c : (1 : Fin 2) ∈ C <;> [skip; (cases x <;> cases recState)] <;>
+        supp_cases hm [honestStep, ↓reduceIte, one_ne_zero, h1c] <;>
+        exact hs
+  · supp_cases hm [honestStep]
+    exact hs
+  · cases status <;> supp_cases hm [honestStep] <;> exact hs
+  · cases opened <;> cases status
+    case true.pending b h r =>
+      supp_cases hm [honestStep, ↓reduceIte]
+      exact hcongr _ _ (hreveal _ b h r rfl hs) rfl rfl
+    all_goals
+      supp_cases hm [honestStep, ↓reduceIte, Bool.false_eq_true]
+      exact hs
+  · by_cases h1c : (1 : Fin 2) ∈ C <;> [skip; (cases recState <;> cases status)] <;>
+      supp_cases hm [honestStep, ↓reduceIte, h1c] <;>
+      exact hsame _ rfl rfl
+  · by_cases h1c : (1 : Fin 2) ∈ C <;>
+      [skip; (cases recState <;> cases opened <;> cases status)]
+    case neg.committed.true.pending b h r =>
+      supp_cases hm [honestStep, ↓reduceIte, h1c] <;>
+        exact hcongr _ _ (hreveal _ b h r rfl hs) rfl rfl
+    all_goals supp_cases hm [honestStep, ↓reduceIte, h1c, Bool.false_eq_true] <;>
+      exact hsame _ rfl rfl
+  · supp_cases hm [honestStep] with ⟨-, ⟨v, s₁⟩, hm₁, rfl, rfl⟩ | ⟨-, rfl, rfl⟩
+    · exact hro q _ hs (v, s₁) hm₁
+    · exact hs
+  · supp_cases hm [honestStep] with ⟨⟨v, s₁⟩, hm₁, rfl, rfl⟩
+    exact hro q _ hs (v, s₁) hm₁
 
 private def repG0 (s : HonestState) : RealFnState :=
   let sC : CommitterState ℕ ROCommitQuery :=
@@ -664,7 +472,9 @@ private theorem honestROEval_true_preserves {outBits : ℕ → ℕ} {κ : ℕ} {
         simp only [honestROEval, hlook, hst, Bool.true_and, beq_self_eq_true, ↓reduceIte,
           PMF.mem_support_pure_iff] at hm
         obtain ⟨_, rfl⟩ := Prod.mk.inj hm
-        intro w hw; simp [List.lookup] at hw; exact hw.symm
+        intro w hw
+        simp only [List.lookup, BEq.rfl, Option.some.injEq] at hw
+        exact hw.symm
       · simp only [honestROEval, hlook, hst, Bool.true_and, beq_iff_eq, hq, ↓reduceIte,
           PMF.mem_support_map_iff] at hm
         obtain ⟨v₀, _, heq⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
@@ -677,15 +487,21 @@ private theorem honestROEval_true_preserves {outBits : ℕ → ℕ} {κ : ℕ} {
       simp only [honestROEval, hlook, hst, PMF.mem_support_map_iff] at hm
       obtain ⟨v₀, _, heq⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj heq
       have hne : q ≠ (b, r) := by
-        intro heq; subst heq; simp [G0Inv, hst] at hinv; simp [hinv] at hlook
+        rintro rfl
+        simp only [G0Inv, hst] at hinv
+        exact Option.some_ne_none h (hinv.symm.trans hlook)
       have hne' : ((b, r) == q) = false := beq_false_of_ne (Ne.symm hne)
       simp only [G0Inv, List.lookup, hne']
       simpa [G0Inv, hst] using hinv
 
-private theorem honestROEval_true_map_repG0 (outBits : ℕ → ℕ) (κ : ℕ) (q : ROCommitQuery)
-    {s : HonestState} (hinv : G0Inv s) :
-    (honestROEval true outBits κ q s).map (fun (v, s') => (v, (repG0 s').2)) =
-      RandomOracle.answer (fun _ => (dyadicSample outBits κ).eval) q (repG0 s).2 := by
+/-- A random-oracle query of `G₀`, read through `repG0`, is the same query answered by
+`RandomOracle.answer` on the cache function of `repG0 s`: the states of the two parties stay as
+they are. The map `f` relabels the reply. -/
+private theorem honestROEval_true_map_repG0 {β : Type} (outBits : ℕ → ℕ) (κ : ℕ) (f : ℕ → β)
+    (q : ROCommitQuery) {s : HonestState} (hinv : G0Inv s) :
+    (honestROEval true outBits κ q s).map (fun (v, s') => (f v, repG0 s')) =
+      (RandomOracle.answer (fun _ => (dyadicSample outBits κ).eval) q (repG0 s).2).map
+        (fun (v, roFn') => (f v, ((repG0 s).1, roFn'))) := by
   cases hlook : s.cache.lookup q with
   | some v =>
     have hhit : RandomOracle.ofList s.cache q = some v := hlook
@@ -696,8 +512,7 @@ private theorem honestROEval_true_map_repG0 (outBits : ℕ → ℕ) (κ : ℕ) (
       by_cases hq : q = (b, r)
       · subst hq
         simp only [G0Inv, hst] at hinv
-        have hvh : v = h := hinv v hlook
-        subst hvh
+        obtain rfl : v = h := hinv v hlook
         simp only [honestROEval, hlook, repG0, hst, RandomOracle.answer, Function.update_self,
           PMF.pure_map]
       · simp only [honestROEval, hlook, repG0, hst, RandomOracle.answer,
@@ -706,8 +521,8 @@ private theorem honestROEval_true_map_repG0 (outBits : ℕ → ℕ) (κ : ℕ) (
     have hmiss : RandomOracle.ofList s.cache q = none := hlook
     cases hst : s.status with
     | idle | revealed _ _ _ _ =>
-      simp only [honestROEval, hlook, hst, repG0, RandomOracle.answer, hmiss, PMF.map_comp]
-      congr 1; funext v; exact Prod.ext rfl (RandomOracle.ofList_cons s.cache q v)
+      simp only [honestROEval, hlook, hst, repG0, RandomOracle.answer, hmiss, PMF.map_comp,
+        Function.comp_def, RandomOracle.ofList_cons]
     | pending b h r =>
       by_cases hq : q = (b, r)
       · subst hq
@@ -715,13 +530,8 @@ private theorem honestROEval_true_map_repG0 (outBits : ℕ → ℕ) (κ : ℕ) (
           repG0, RandomOracle.answer, Function.update_self, PMF.pure_map,
           RandomOracle.ofList_cons, Function.update_idem]
       · simp only [honestROEval, hlook, hst, Bool.true_and, beq_iff_eq, hq, ↓reduceIte,
-          repG0, RandomOracle.answer, Function.update_of_ne hq, hmiss, PMF.map_comp]
-        have hcache (v : ℕ) :
-            Function.update (RandomOracle.ofList ((q, v) :: s.cache)) (b, r) (some h) =
-              Function.update (Function.update (RandomOracle.ofList s.cache) (b, r) (some h)) q
-                (some v) := by
-          rw [RandomOracle.ofList_cons, Function.update_comm hq]
-        congr 1; funext v; exact Prod.ext rfl (hcache v)
+          repG0, RandomOracle.answer, Function.update_of_ne hq, hmiss, PMF.map_comp,
+          Function.comp_def, RandomOracle.ofList_cons, Function.update_comm hq]
 
 /-- Game `G₀` (`honestStep true`) produces the same output distribution as `RealFn` on every
 program. -/
@@ -730,176 +540,67 @@ private theorem g0_to_realFn {α : Type} (saltBits outBits : ℕ → ℕ) (κ : 
     (ProbOracleComp.runWith (honestStep true saltBits outBits κ C) prog {}).map Prod.fst =
       (ProbOracleComp.runWith (realFnStep saltBits outBits κ C) prog
         ((.idle, .waiting), fun _ => none)).map Prod.fst := by
-  have hpres : ∀ q s, G0Inv s →
-      ∀ a s', (a, s') ∈ (honestStep true saltBits outBits κ C q s).support → G0Inv s' :=
-    fun q s hinv a s' hm => honestStep_preserves true saltBits outBits κ C
+  refine ProbOracleComp.runWith_map_fst_of_invariant (honestStep true saltBits outBits κ C)
+    (realFnStep saltBits outBits κ C) repG0 G0Inv
+    (fun q s hinv a s' hm => honestStep_preserves true saltBits outBits κ C
       (fun s t h hc hst => by unfold G0Inv at h ⊢; rwa [hc, hst])
       (fun _ _ _ _ _ _ hh => hh rfl)
       (fun _ _ _ _ _ _ => by simp [G0Inv, List.lookup])
-      (fun _ _ hinv => honestROEval_true_preserves hinv) q s hinv (a, s') hm
-  have hro_lift : ∀ {β : Type} (f : ℕ → β) (q : ROCommitQuery) (s : HonestState), G0Inv s →
-      (honestROEval true outBits κ q s).map (fun (v, s') => (f v, repG0 s')) =
-        (RandomOracle.answer (fun _ => (dyadicSample outBits κ).eval) q (repG0 s).2).map
-          (fun (v, roFn') => (f v, ((repG0 s).1, roFn'))) := by
-    intro β f q s hinv
-    have hro := honestROEval_true_map_repG0 outBits κ q hinv
-    have hlift : (honestROEval true outBits κ q s).map (fun (v, s') => (f v, repG0 s')) =
-        ((honestROEval true outBits κ q s).map (fun (v, s') => (v, (repG0 s').2))).map
-          (fun (v, roFn') => (f v, ((repG0 s).1, roFn'))) := by
-      rw [PMF.map_comp]
-      ext y
-      simp only [PMF.map_apply]
-      refine tsum_congr fun ⟨v, s'⟩ => ?_
-      by_cases hm : (v, s') ∈ (honestROEval true outBits κ q s).support
-      · have heq : (repG0 s').1 = (repG0 s).1 := by
-          cases hlook : s.cache.lookup q with
-          | some v₀ =>
-            simp only [honestROEval, hlook, PMF.mem_support_pure_iff] at hm
-            obtain ⟨_, rfl⟩ := Prod.mk.inj hm; rfl
-          | none =>
-            cases hst : s.status with
-            | pending b h r =>
-              by_cases hq : q = (b, r)
-              · subst hq
-                simp only [honestROEval, hlook, hst, Bool.true_and, beq_self_eq_true,
-                  ↓reduceIte, PMF.mem_support_pure_iff] at hm
-                obtain ⟨_, rfl⟩ := Prod.mk.inj hm; simp only [repG0, hst]
-              · simp only [honestROEval, hlook, hst, Bool.true_and, beq_iff_eq, hq, ↓reduceIte,
-                  PMF.mem_support_map_iff] at hm
-                obtain ⟨_, _, hmk⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj hmk
-                simp only [repG0, hst]
-            | idle | revealed _ _ _ _ =>
-              simp only [honestROEval, hlook, hst, PMF.mem_support_map_iff] at hm
-              obtain ⟨_, _, hmk⟩ := hm; obtain ⟨_, rfl⟩ := Prod.mk.inj hmk
-              simp only [repG0, hst]
-        have hfn : (f v, repG0 s') = (f v, ((repG0 s).1, (repG0 s').2)) :=
-          Prod.ext rfl (Prod.ext heq rfl)
-        simp only [Function.comp_apply]
-        rw [hfn]
-      · have hz : honestROEval true outBits κ q s (v, s') = 0 :=
-          (PMF.apply_eq_zero_iff _ _).mpr hm
-        simp [hz]
-    rw [hlift, hro]
-  have hstep : ∀ q s, G0Inv s →
-      (honestStep true saltBits outBits κ C q s).map (fun (a, s') => (a, repG0 s')) =
-        realFnStep saltBits outBits κ C q (repG0 s) := by
-    intro q s hinv
-    rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
-    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-      · cases x with
-        | commit b =>
-          cases hst : s.status with
-          | idle =>
-            simp only [honestStep, realFnStep, repG0, ↓reduceIte, hst, PMF.map_bind]
-            congr 1; funext r
-            cases hlook : s.cache.lookup (b, r) with
-            | some h =>
-              have hhit : RandomOracle.ofList s.cache (b, r) = some h := hlook
-              simp only [RandomOracle.answer, hhit, Bool.false_eq_true, ↓reduceIte, PMF.pure_map]
-              congr 1; refine Prod.ext rfl ?_; refine Prod.ext rfl ?_
-              exact Function.update_eq_self_iff.mpr hlook.symm
-            | none =>
-              have hmiss : RandomOracle.ofList s.cache (b, r) = none := hlook
-              simp only [RandomOracle.answer, hmiss, PMF.map_comp]
-              rfl
-          | pending b' h r | revealed b' h r _ =>
-            cases hop : s.opened <;>
-              simp only [honestStep, realFnStep, repG0, ↓reduceIte, hst, hop,
-                Bool.false_eq_true, PMF.pure_map]
-        | openCom =>
-          cases hst : s.status <;> cases hop : s.opened <;>
-            simp only [honestStep, realFnStep, repG0, ↓reduceIte, hst, hop,
-              Bool.false_eq_true, PMF.pure_map]
-        | query =>
-          cases hst : s.status <;> cases hop : s.opened <;>
-            simp only [honestStep, realFnStep, repG0, ↓reduceIte, hst, hop,
-              Bool.false_eq_true, PMF.pure_map]
-      · by_cases h1c : (1 : Fin 2) ∈ C
-        · simp only [honestStep, realFnStep, one_ne_zero, h1c, ↓reduceIte, PMF.pure_map]
-        · cases x <;> cases hrec : s.recState <;>
-            simp only [honestStep, realFnStep, repG0, one_ne_zero, h1c, ↓reduceIte, hrec,
-              PMF.pure_map]
-    · simp only [honestStep, realFnStep, PMF.pure_map]
-    · cases q with
-      | readCommit =>
-        cases hst : s.status <;> cases hop : s.opened <;>
-          simp only [honestStep, realFnStep, repG0, hst, hop, Bool.false_eq_true, ↓reduceIte,
-            PMF.pure_map]
-      | readOpen =>
-        cases hop : s.opened with
-        | false =>
-          cases hst : s.status <;>
-            simp only [honestStep, realFnStep, repG0, hst, hop, Bool.false_eq_true, ↓reduceIte,
-              PMF.pure_map]
-        | true =>
-          cases hst : s.status with
-          | idle | revealed _ _ _ _ =>
-            simp only [honestStep, realFnStep, repG0, hst, hop, ↓reduceIte, PMF.pure_map]
-          | pending b h r =>
-            simp only [honestStep, realFnStep, repG0, hst, hop, ↓reduceIte, PMF.pure_map]
-            congr 1; refine Prod.ext rfl ?_; refine Prod.ext rfl ?_
-            exact RandomOracle.ofList_cons s.cache (b, r) h
-      | deliverCommit c =>
-        by_cases h1c : (1 : Fin 2) ∈ C
-        · simp only [honestStep, realFnStep, h1c, ↓reduceIte, PMF.pure_map]
-        · cases hrec : s.recState <;> cases hst : s.status <;> cases hop : s.opened <;>
-            simp only [honestStep, realFnStep, repG0, h1c, hrec, hst, hop, Bool.false_eq_true,
-              ↓reduceIte, PMF.pure_map]
-      | deliverOpen o =>
-        by_cases h1c : (1 : Fin 2) ∈ C
-        · simp only [honestStep, realFnStep, h1c, ↓reduceIte, PMF.pure_map]
-        · cases hrec : s.recState with
-          | waiting | opened _ =>
-            simp only [honestStep, realFnStep, repG0, h1c, hrec, ↓reduceIte, PMF.pure_map]
-          | committed hRec =>
-            cases hop : s.opened with
-            | false =>
-              cases hst : s.status <;>
-                simp only [honestStep, realFnStep, repG0, h1c, hrec, hop, hst, Bool.false_eq_true,
-                  ↓reduceIte, PMF.pure_map]
-            | true =>
-              cases hst : s.status with
-              | idle =>
-                simp only [honestStep, realFnStep, repG0, h1c, hrec, hop, hst, ↓reduceIte,
-                  PMF.pure_map]
-              | pending b h r =>
-                by_cases hoo : o = (b, r)
-                · subst hoo
-                  simp only [honestStep, realFnStep, repG0, h1c, hrec, hop, hst, ↓reduceIte,
-                    PMF.pure_map]
-                  simp only [RandomOracle.answer, Function.update_self, PMF.pure_map]
-                  congr 1; refine Prod.ext rfl ?_; refine Prod.ext rfl ?_
-                  exact RandomOracle.ofList_cons s.cache (b, r) h
-                · simp only [honestStep, realFnStep, repG0, h1c, hrec, hop, hst, hoo, ↓reduceIte,
-                    PMF.pure_map]
-                  congr 1; refine Prod.ext rfl ?_; refine Prod.ext rfl ?_
-                  exact RandomOracle.ofList_cons s.cache (b, r) h
-              | revealed b h r badF =>
-                by_cases hoo : o = (b, r)
-                · subst hoo
-                  have hlook : s.cache.lookup (b, r) = some h := by simpa [G0Inv, hst] using hinv
-                  simp only [honestStep, realFnStep, repG0, h1c, hrec, hop, hst, ↓reduceIte,
-                    PMF.pure_map]
-                  have hhit : RandomOracle.ofList s.cache (b, r) = some h := hlook
-                  simp only [RandomOracle.answer, hhit, PMF.pure_map]
-                · simp only [honestStep, realFnStep, repG0, h1c, hrec, hop, hst, hoo, ↓reduceIte,
-                    PMF.pure_map]
-    · by_cases hi : i ∈ C
-      · simp only [honestStep, realFnStep, hi, ↓reduceIte, PMF.map_comp]
-        exact hro_lift (fun v => (.inr (.inr (.inl (some v))) :
-          RoutedNetR CommitmentOutput ROCommitFullNetR)) q s hinv
-      · simp only [honestStep, realFnStep, hi, ↓reduceIte, PMF.pure_map]
-    · simp only [honestStep, realFnStep, PMF.map_comp]
-      exact hro_lift (fun v => (.inr (.inr (.inr v)) :
-        RoutedNetR CommitmentOutput ROCommitFullNetR)) q s hinv
-  have hmap := ProbOracleComp.runWith_map_state_of_invariant
-    (honestStep true saltBits outBits κ C) (realFnStep saltBits outBits κ C)
-    repG0 G0Inv hpres hstep prog {} trivial
-  have hfst := congrArg (PMF.map Prod.fst) hmap
-  have hcomp : Prod.fst ∘ (fun (x : α × HonestState) => match x with | (a, s') => (a, repG0 s')) =
-      Prod.fst := funext fun ⟨_, _⟩ => rfl
-  erw [PMF.map_comp, hcomp] at hfst
-  exact hfst
+      (fun _ _ hinv => honestROEval_true_preserves hinv) q s hinv (a, s') hm)
+    (fun q s hinv => ?_) prog {} trivial
+  obtain ⟨cache, status, opened, recState⟩ := s
+  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
+  · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
+    · rcases x with b | _ | _ <;> cases status
+      · simp only [honestStep, realFnStep, repG0, ↓reduceIte, PMF.map_bind]
+        refine congrArg (PMF.bind _) (funext fun r => ?_)
+        cases hlook : cache.lookup (b, r) with
+        | some h =>
+          have hhit : RandomOracle.ofList cache (b, r) = some h := hlook
+          simp only [RandomOracle.answer, hhit, Bool.false_eq_true, ↓reduceIte, PMF.pure_map]
+          rw [← hhit, Function.update_eq_self]
+        | none =>
+          have hmiss : RandomOracle.ofList cache (b, r) = none := hlook
+          simp only [RandomOracle.answer, hmiss, PMF.map_comp]
+          rfl
+      all_goals cases opened <;>
+        simp only [honestStep, realFnStep, repG0, ↓reduceIte, Bool.false_eq_true, PMF.pure_map]
+    · by_cases h1c : (1 : Fin 2) ∈ C <;> [skip; (cases x <;> cases recState)] <;>
+        simp only [honestStep, realFnStep, repG0, one_ne_zero, h1c, ↓reduceIte, PMF.pure_map]
+  · simp only [honestStep, realFnStep, PMF.pure_map]
+  · cases q with
+    | readCommit | readOpen =>
+      cases status <;> cases opened <;>
+        simp only [honestStep, realFnStep, repG0, Bool.false_eq_true, ↓reduceIte, PMF.pure_map,
+          RandomOracle.ofList_cons]
+    | deliverCommit c =>
+      by_cases h1c : (1 : Fin 2) ∈ C <;>
+        [skip; (cases recState <;> cases status <;> cases opened)] <;>
+        simp only [honestStep, realFnStep, repG0, h1c, Bool.false_eq_true, ↓reduceIte,
+          PMF.pure_map]
+    | deliverOpen o =>
+      by_cases h1c : (1 : Fin 2) ∈ C <;>
+        [skip; (cases recState <;> cases opened <;> cases status)]
+      case neg.committed.true.pending b h r =>
+        by_cases hoo : o = (b, r) <;>
+          simp only [honestStep, realFnStep, repG0, h1c, hoo, ↓reduceIte, PMF.pure_map,
+            RandomOracle.answer, Function.update_self, RandomOracle.ofList_cons]
+      case neg.committed.true.revealed b h r _ =>
+        have hhit : RandomOracle.ofList cache (b, r) = some h := hinv
+        by_cases hoo : o = (b, r) <;>
+          simp only [honestStep, realFnStep, repG0, h1c, hoo, ↓reduceIte, PMF.pure_map,
+            RandomOracle.answer, hhit]
+      all_goals
+        simp only [honestStep, realFnStep, repG0, h1c, Bool.false_eq_true, ↓reduceIte,
+          PMF.pure_map]
+  · by_cases hi : i ∈ C
+    · simp only [honestStep, realFnStep, hi, ↓reduceIte, PMF.map_comp]
+      exact honestROEval_true_map_repG0 outBits κ (fun v => (.inr (.inr (.inl (some v))) :
+        RoutedNetR CommitmentOutput ROCommitFullNetR)) q hinv
+    · simp only [honestStep, realFnStep, hi, ↓reduceIte, PMF.pure_map]
+  · simp only [honestStep, realFnStep, PMF.map_comp]
+    exact honestROEval_true_map_repG0 outBits κ (fun v => (.inr (.inr (.inr v)) :
+      RoutedNetR CommitmentOutput ROCommitFullNetR)) q hinv
 
 /-- **Bridge from the real execution to `G₀`.** When the committer is honest (`0 ∉ C`), the
 output of the environment in the real execution of `roCommitProtocol` with the dummy adversary
@@ -979,6 +680,19 @@ private theorem honestROEval_agree (outBits : ℕ → ℕ) (κ : ℕ) (q : ROCom
         rw [h0, h1]
       · simp [honestROEval, hlook, hst, beq_false_of_ne hq]
 
+/-- The oracle handlers of `G₁` and `G₀` give the same mass to every outcome whose state is not
+bad, also when the reply is relabeled by `f`. -/
+private theorem honestROEval_map_agree {β : Type} (outBits : ℕ → ℕ) (κ : ℕ) (f : ℕ → β)
+    (q : ROCommitQuery) (s : HonestState) (a : β) (s' : HonestState) (hs' : ¬badG s') :
+    ((honestROEval false outBits κ q s).map fun (v, s₁) => (f v, s₁)) (a, s') =
+      ((honestROEval true outBits κ q s).map fun (v, s₁) => (f v, s₁)) (a, s') := by
+  simp only [PMF.map_apply]
+  refine tsum_congr fun ⟨v, s₁⟩ => ?_
+  by_cases heq : (a, s') = (f v, s₁)
+  · obtain ⟨_, rfl⟩ := Prod.mk.inj heq
+    rw [honestROEval_agree outBits κ q s v s' hs']
+  · simp [heq]
+
 /-- Games `G₁` (`honestStep false`) and `G₀` (`honestStep true`) are identical until `badG`. -/
 theorem g1_g0_identicalUntilBad (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
     ProbOracleComp.IdenticalUntilBad
@@ -1017,22 +731,14 @@ theorem g1_g0_identicalUntilBad (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C :
   · simp [honestStep]
   · cases q <;> simp [honestStep]
   · by_cases hi : i ∈ C
-    · simp only [honestStep, hi, ↓reduceIte, PMF.map_apply]
-      refine tsum_congr fun p => ?_
-      rcases p with ⟨v, s₁⟩
-      by_cases heq : (a, s') = (.inr (.inr (.inl (some v))), s₁)
-      · obtain ⟨_, hss⟩ := Prod.mk.inj heq; subst hss
-        rw [honestROEval_agree outBits κ q s v s' hs']
-      · simp [heq]
+    · simp only [honestStep, hi, ↓reduceIte]
+      exact honestROEval_map_agree outBits κ (fun v => (.inr (.inr (.inl (some v))) :
+        RoutedNetR CommitmentOutput ROCommitFullNetR)) q s a s' hs'
     · simp [honestStep, hi]
-  · simp only [honestStep, PMF.map_apply]
-    refine tsum_congr fun p => ?_
-    rcases p with ⟨v, s₁⟩
-    by_cases heq : (a, s') = (.inr (.inr (.inr v)), s₁)
-    · obtain ⟨_, hss⟩ := Prod.mk.inj heq; subst hss
-      rw [honestROEval_agree outBits κ q s v s' hs']
-    · simp [heq]
+  · simp only [honestStep]
+    exact honestROEval_map_agree outBits κ (fun v => (.inr (.inr (.inr v)) :
+      RoutedNetR CommitmentOutput ROCommitFullNetR)) q s a s' hs'
 
-end Cslib.Crypto.Protocols.UC
+end Cslib.Crypto.Protocols.UC.ROCommitmentInternal
 
 end
