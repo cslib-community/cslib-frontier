@@ -46,6 +46,9 @@ manuscript are open, tracked by #8623.
 
 ## Main results
 
+* `Cslib.Placement.TangentCone.pairing_le_pairing_log`: the logarithm map does not decrease
+  pairings.
+* `Cslib.Placement.CoordinateExchange.sum_mul_le_sum_shift`: the coordinate exchange with shifts.
 * `Cslib.Placement.exists_commonSuppliers`.
 
 ## References
@@ -90,7 +93,32 @@ structure TangentCone (Y : Type) [MetricSpace Y] (o : Y) where
 
 attribute [instance] TangentCone.metric
 
-/-! ### Two inequalities -/
+/-- The logarithm map does not decrease pairings: `⟨x, y⟩_o ≤ ⟨log x, log y⟩`. -/
+theorem TangentCone.pairing_le_pairing_log {Y : Type} [MetricSpace Y] {o : Y} (T : TangentCone Y o)
+    (x y : Y) : pairing o x y ≤ pairing T.cone.tip (T.log x) (T.log y) := by
+  have h := pow_le_pow_left₀ dist_nonneg (T.dist_log_le x y) 2
+  rw [pairing, pairing, T.dist_tip_log, T.dist_tip_log]
+  linarith
+
+/-- The coordinate exchange with resampling written as shifts: resampling digit `r` of `g` is
+shifting it by a uniform site. -/
+theorem CoordinateExchange.sum_mul_le_sum_shift {X : Type} [MetricSpace X] {J d : ℕ} [NeZero d]
+    (hE : CoordinateExchange X J d) (w : (Fin J → Fin d) → X) :
+    (∑ g, ∑ g', dist (w g) (w g') ^ 2) * d ≤ (Fintype.card (Fin J → Fin d) : ℝ) *
+      ∑ r, ∑ i : Fin d, ∑ g, dist (w g) (w (g + Pi.single r i)) ^ 2 := by
+  refine (hE w).trans_eq (congrArg _ (Finset.sum_congr rfl fun r _ => ?_))
+  have hupd (g : Fin J → Fin d) (i : Fin d) :
+      Function.update g r (g r + i) = g + Pi.single r i := by
+    rw [Pi.update_eq_sub_add_single, Pi.single_add]; abel
+  calc ∑ g, ∑ a, dist (w g) (w (Function.update g r a)) ^ 2
+      = ∑ g, ∑ i : Fin d, dist (w g) (w (g + Pi.single r i)) ^ 2 :=
+        Finset.sum_congr rfl fun g _ => by
+          rw [← Equiv.sum_comp (Equiv.addLeft (g r)) fun a =>
+            dist (w g) (w (Function.update g r a)) ^ 2]
+          simp only [Equiv.coe_addLeft, hupd]
+    _ = _ := Finset.sum_comm
+
+/-! ### The spread in a power -/
 
 /-- Minkowski for three nonnegative terms: if `a ≤ b + c + e`, then `‖a‖₂ ≤ ‖b‖₂ + ‖c‖₂ + ‖e‖₂`. -/
 private theorem sqrt_sum_sq_le {ι : Type*} [Fintype ι] (a b c e : ι → ℝ) (ha : ∀ i, 0 ≤ a i)
@@ -110,6 +138,69 @@ private theorem sqrt_sum_sq_le {ι : Type*} [Fintype ι] (a b c e : ι → ℝ) 
           ‖(WithLp.toLp 2 e : EuclideanSpace ℝ ι)‖ :=
         (norm_add_le _ _).trans (by gcongr; exact norm_add_le _ _)
     _ = _ := by rw [hnorm, hnorm, hnorm]
+
+/-- Moving a point `u` of an `ℓ²` power to `w` changes the `ℓ²` norm of the distances between its
+coordinates by at most `2 √|ι| |uw|`. -/
+private theorem sqrt_sum_dist_sq_le {X ι : Type*} [MetricSpace X] [Fintype ι]
+    (u w : PiLp 2 fun _ : ι => X) :
+    √(∑ g, ∑ g', dist (u g) (u g') ^ 2) ≤
+      √(∑ g, ∑ g', dist (w g) (w g') ^ 2) + 2 * √(Fintype.card ι) * dist u w := by
+  have h := sqrt_sum_sq_le (ι := ι × ι) (fun q => dist (u q.1) (u q.2))
+    (fun q => dist (u q.1) (w q.1)) (fun q => dist (w q.1) (w q.2))
+    (fun q => dist (w q.2) (u q.2)) (fun _ => dist_nonneg) (fun q => dist_triangle4 _ _ _ _)
+  simp only [Fintype.sum_prod_type] at h
+  have h1 : ∑ g : ι, ∑ _g' : ι, dist (u g) (w g) ^ 2 = Fintype.card ι * dist u w ^ 2 := by
+    simp [PiLp.dist_sq_eq_sum, Finset.mul_sum]
+  have h2 : ∑ _g : ι, ∑ g' : ι, dist (w g') (u g') ^ 2 = Fintype.card ι * dist u w ^ 2 := by
+    rw [Finset.sum_comm]
+    simp [PiLp.dist_sq_eq_sum, Finset.mul_sum, dist_comm]
+  rw [h1, h2, Real.sqrt_mul (Nat.cast_nonneg _), Real.sqrt_sq dist_nonneg] at h
+  linarith
+
+/-- Translating the coordinates of an `ℓ²` power over a finite additive group is an isometry. -/
+private theorem isometry_translate {X G : Type*} [MetricSpace X] [Fintype G] [AddGroup G] (a : G) :
+    Isometry fun w : PiLp 2 (fun _ : G => X) =>
+      (WithLp.toLp 2 fun g => w (g + a) : PiLp 2 fun _ : G => X) :=
+  Isometry.of_dist_eq fun w w' => (pow_left_inj₀ dist_nonneg dist_nonneg two_ne_zero).1 (by
+    rw [PiLp.dist_sq_eq_sum, PiLp.dist_sq_eq_sum]
+    exact Equiv.sum_comp (Equiv.addRight a) fun g => dist (w g) (w' g) ^ 2)
+
+/-- Points of an `ℓ²` power whose coordinates are within `√c` are within `√(|G| c)`. -/
+private theorem dist_le_sqrt_card_mul {X G : Type*} [MetricSpace X] [Fintype G]
+    {u w : PiLp 2 fun _ : G => X} {c : ℝ} (h : ∀ g, dist (u g) (w g) ^ 2 ≤ c) :
+    dist u w ≤ √(Fintype.card G * c) := by
+  refine Real.le_sqrt_of_sq_le ?_
+  rw [PiLp.dist_sq_eq_sum]
+  simpa using Finset.sum_le_card_nsmul univ _ c fun g _ => h g
+
+/-- **The spread near a spread point.** If the coordinates of `u` have `ℓ²` spread at least
+`|G| (κ + 2 √c)` and `|wu| ≤ √(|G| c)`, the shifts of the digits by the sites move `w` by
+`∑_{r,i} |w T_{r,i}(w)|² ≥ κ² |G| d`, by the coordinate exchange. -/
+private theorem le_sum_dist_shift_sq {X : Type} [MetricSpace X] {J d : ℕ} [NeZero d]
+    (hE : CoordinateExchange X J d) {κ c : ℝ} (hκ : 0 ≤ κ)
+    {u w : PiLp 2 fun _ : Fin J → Fin d => X}
+    (hu : Fintype.card (Fin J → Fin d) * (κ + 2 * √c) ≤ √(∑ g, ∑ g', dist (u g) (u g') ^ 2))
+    (hw : dist w u ≤ √(Fintype.card (Fin J → Fin d) * c)) :
+    κ ^ 2 * Fintype.card (Fin J → Fin d) * d ≤
+      ∑ r, ∑ i : Fin d, dist w (WithLp.toLp 2 fun g => w (g + Pi.single r i)) ^ 2 := by
+  set nG : ℝ := (Fintype.card (Fin J → Fin d) : ℝ) with hnG
+  have hnG0 : 0 < nG := by rw [hnG]; exact_mod_cast Fintype.card_pos
+  have h1 := sqrt_sum_dist_sq_le u w
+  rw [← hnG, dist_comm] at h1
+  have hw' : √nG * dist w u ≤ nG * √c := by
+    rw [show nG * √c = √nG * √(nG * c) by
+      rw [Real.sqrt_mul hnG0.le, ← mul_assoc, Real.mul_self_sqrt hnG0.le]]
+    exact mul_le_mul_of_nonneg_left hw (Real.sqrt_nonneg nG)
+  have h2 : (nG * κ) ^ 2 ≤ ∑ g, ∑ g', dist (w g) (w g') ^ 2 :=
+    (Real.le_sqrt (mul_nonneg hnG0.le hκ)
+      (Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _)).1 (by linarith)
+  have h3 := hE.sum_mul_le_sum_shift fun g => w g
+  rw [← hnG] at h3
+  simp only [PiLp.dist_sq_eq_sum]
+  refine le_of_mul_le_mul_left ?_ hnG0
+  calc nG * (κ ^ 2 * nG * d) = (nG * κ) ^ 2 * d := by ring
+    _ ≤ (∑ g, ∑ g', dist (w g) (w g') ^ 2) * d := by gcongr
+    _ ≤ _ := h3
 
 /-! ### Common suppliers -/
 
@@ -154,119 +245,33 @@ theorem exists_commonSuppliers [NeZero d] [NeZero J] (S : D → Finset (Fin d))
   set shift : Fin J → Fin d → PiLp 2 (fun _ : (Fin J → Fin d) => X) →
       PiLp 2 (fun _ : (Fin J → Fin d) => X) :=
     fun r i w => WithLp.toLp 2 fun g => w (g + Pi.single r i)
-  have hshift_sq (r : Fin J) (i : Fin d) (w w' : PiLp 2 (fun _ : (Fin J → Fin d) => X)) :
-      dist (shift r i w) (shift r i w') ^ 2 = dist w w' ^ 2 := by
-    rw [PiLp.dist_sq_eq_sum, PiLp.dist_sq_eq_sum]
-    simp only [shift]
-    exact Equiv.sum_comp (Equiv.addRight (Pi.single r i : (Fin J → Fin d))) fun g =>
-        dist (w g) (w' g) ^ 2
-  have hT : ∀ r i, Isometry (shift r i) := fun r i => Isometry.of_dist_eq fun w w' =>
-    (pow_left_inj₀ dist_nonneg dist_nonneg two_ne_zero).1 (hshift_sq r i w w')
+  have hT : ∀ r i, Isometry (shift r i) := fun r i => isometry_translate _
   set ρ := √(nG * crep) with hρ
   set s := √(nG * cchp) with hs
-  -- Report moves put the report points in the ball.
-  have hrep (f : D) : dist (pt (some f)) (pt none) ≤ ρ := by
-    rw [hρ, ← Real.sqrt_sq dist_nonneg]
-    refine Real.sqrt_le_sqrt ?_
-    rw [PiLp.dist_sq_eq_sum]
-    simp only [pt]
-    calc ∑ g : (Fin J → Fin d), dist (z (g, some f)) (z (g, none)) ^ 2
-        ≤ ∑ _g : (Fin J → Fin d), crep := Finset.sum_le_sum fun g _ => hzrep g f
-      _ = nG * crep := by simp [hnG]
-  -- Cheap moves put the report points in the cheap sets of their sites.
+  -- Label changes put the report points in the ball, and digit moves in the cheap sets.
+  have hrep (f : D) : dist (pt (some f)) (pt none) ≤ ρ :=
+    dist_le_sqrt_card_mul fun g => hzrep g f
   have hcheap (f : D) (i : Fin d) (hi : i ∈ S f) (r : Fin J) :
-      dist (pt (some f)) (shift r i (pt (some f))) ≤ s := by
-    rw [hs, ← Real.sqrt_sq dist_nonneg]
-    refine Real.sqrt_le_sqrt ?_
-    rw [PiLp.dist_sq_eq_sum]
-    simp only [pt, shift]
-    calc ∑ g : (Fin J → Fin d), dist (z (g, some f)) (z (g + Pi.single r i, some f)) ^ 2
-        ≤ ∑ _g : (Fin J → Fin d), cchp := Finset.sum_le_sum fun g _ => hzchp f i hi g r
-      _ = nG * cchp := by simp [hnG]
+      dist (pt (some f)) (shift r i (pt (some f))) ≤ s :=
+    dist_le_sqrt_card_mul fun g => hzchp f i hi g r
   have hne (i : Fin d) : (cheapSet (pt none) ρ s shift i).Nonempty := by
     obtain ⟨f, hf⟩ := hcover i
     exact ⟨pt (some f), mem_cheapSet.2 ⟨hrep f, hcheap f i hf⟩⟩
   -- The spread of every point of the ball.
-  set A : PiLp 2 (fun _ : (Fin J → Fin d) => X) → ℝ := fun w => ∑ g, ∑ g',
-      dist (w g) (w g') ^ 2 with hA
-  have hAw (w : PiLp 2 (fun _ : (Fin J → Fin d) => X)) (hw : w ∈ closedBall (pt none) ρ) :
-      nG * κ ≤ √(A w) := by
-    have hmink := sqrt_sum_sq_le (ι := (Fin J → Fin d) × (Fin J → Fin d))
-      (fun q => dist (pt none q.1) (pt none q.2)) (fun q => dist (pt none q.1) (w q.1))
-      (fun q => dist (w q.1) (w q.2)) (fun q => dist (w q.2) (pt none q.2))
-      (fun _ => dist_nonneg) (fun q => dist_triangle4 _ _ _ _)
-    have hpair (F : (Fin J → Fin d) → ℝ) : √(∑ q : (Fin J → Fin d) × (Fin J → Fin d),
-        F q.1 ^ 2) = √nG * √(∑ g, F g ^ 2) := by
-      rw [Fintype.sum_prod_type, ← Real.sqrt_mul hnG0.le]
-      congr 1
-      simp [Finset.sum_const, hnG, Finset.mul_sum]
-    have hpair' (F : (Fin J → Fin d) → ℝ) : √(∑ q : (Fin J → Fin d) × (Fin J → Fin d),
-        F q.2 ^ 2) = √nG * √(∑ g, F g ^ 2) := by
-      rw [← hpair, Fintype.sum_prod_type, Fintype.sum_prod_type, Finset.sum_comm]
-    have hd1 : √(∑ g, dist (pt none g) (w g) ^ 2) ≤ ρ := by
-      rw [← PiLp.dist_sq_eq_sum, Real.sqrt_sq dist_nonneg, dist_comm]
-      exact hw
-    have hd2 : √(∑ g, dist (w g) (pt none g) ^ 2) ≤ ρ := by
-      rw [← PiLp.dist_sq_eq_sum, Real.sqrt_sq dist_nonneg]
-      exact hw
-    have hA' : √(∑ q : (Fin J → Fin d) × (Fin J → Fin d), dist (w q.1) (w q.2) ^ 2) = √(A w) := by
-      rw [hA, Fintype.sum_prod_type]
-    have hp : √(∑ q : (Fin J → Fin d) × (Fin J → Fin d), dist (pt none q.1) (pt none q.2) ^ 2) =
-        √(∑ g, ∑ g', dist (z (g, none)) (z (g', none)) ^ 2) := by
-      rw [Fintype.sum_prod_type]
-    rw [hpair (fun g => dist (pt none g) (w g)), hpair' (fun g => dist (w g) (pt none g)),
-      hA'] at hmink
-    have hρ' : √nG * ρ = nG * √crep := by
-      rw [hρ, Real.sqrt_mul hnG0.le, ← mul_assoc, Real.mul_self_sqrt hnG0.le]
-    rw [hp] at hmink
-    have h1 := mul_le_mul_of_nonneg_left hd1 (Real.sqrt_nonneg nG)
-    have h2 := mul_le_mul_of_nonneg_left hd2 (Real.sqrt_nonneg nG)
-    linarith
   have hspread' : ∀ w ∈ closedBall (pt none) ρ,
       (κ * √(nG / J)) ^ 2 * (Fintype.card (Fin J) * Fintype.card (Fin d)) ≤
         ∑ r, ∑ i, dist w (shift r i w) ^ 2 := by
     intro w hw
-    have hE := hE2 fun g => w g
-    -- Resampling digit `r` is shifting it by a uniform site.
-    have hupd (g : (Fin J → Fin d)) (r : Fin J) (i : Fin d) : Function.update g r (g r + i) =
-        g + Pi.single r i := by
-      rw [Pi.update_eq_sub_add_single, Pi.single_add]; abel
-    have hres (r : Fin J) (g : (Fin J → Fin d)) : ∑ a, dist (w g) (w (Function.update g r a)) ^ 2 =
-        ∑ i, dist (w g) (w (g + Pi.single r i)) ^ 2 := by
-      rw [← Equiv.sum_comp (Equiv.addLeft (g r)) fun a =>
-          dist (w g) (w (Function.update g r a)) ^ 2]
-      simp only [Equiv.coe_addLeft, hupd]
-    have hsum : ∑ r, ∑ i, dist w (shift r i w) ^ 2 =
-        ∑ r, ∑ g, ∑ a, dist (w g) (w (Function.update g r a)) ^ 2 := by
-      refine Finset.sum_congr rfl fun r _ => ?_
-      simp only [hres, PiLp.dist_sq_eq_sum, shift]
-      exact Finset.sum_comm
-    have hAk : (nG * κ) ^ 2 ≤ A w := by
-      have := hAw w hw
-      have h0 : 0 ≤ nG * κ := mul_nonneg hnG0.le hκ0
-      calc (nG * κ) ^ 2 ≤ √(A w) ^ 2 := pow_le_pow_left₀ h0 this 2
-        _ = A w := Real.sq_sqrt (Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ =>
-            sq_nonneg _)
-    rw [hsum]
-    simp only [Fintype.card_fin]
-    rw [mul_pow, Real.sq_sqrt (div_nonneg hnG0.le hJ0.le)]
-    have hE' : A w * d ≤ nG * ∑ r, ∑ g, ∑ a, dist (w g) (w (Function.update g r a)) ^ 2 := hE
-    have key : κ ^ 2 * nG * d ≤ ∑ r, ∑ g, ∑ a, dist (w g) (w (Function.update g r a)) ^ 2 := by
-      have : (nG * κ) ^ 2 * d ≤ nG * ∑ r, ∑ g, ∑ a, dist (w g) (w (Function.update g r a)) ^ 2 :=
-        (mul_le_mul_of_nonneg_right hAk hd0.le).trans hE'
-      have e : (nG * κ) ^ 2 * d = nG * (κ ^ 2 * nG * d) := by ring
-      rw [e] at this
-      exact le_of_mul_le_mul_left this hnG0
-    calc κ ^ 2 * (nG / J) * (J * d) = κ ^ 2 * nG * d := by field_simp
-      _ ≤ _ := key
+    calc _ = κ ^ 2 * nG * d := by
+          rw [mul_pow, Real.sq_sqrt (div_nonneg hnG0.le hJ0.le), Fintype.card_fin, Fintype.card_fin]
+          field_simp
+      _ ≤ _ := le_sum_dist_shift_sq (u := pt none) (w := w) hE2 hκ0 hspread
+          (mem_closedBall.1 hw)
   -- The center.
-  have : Nonempty (Fin J) := ⟨⟨0, Nat.pos_of_ne_zero (NeZero.ne J)⟩⟩
-  have : Nonempty (Fin d) := ⟨⟨0, Nat.pos_of_ne_zero (NeZero.ne d)⟩⟩
   obtain ⟨o, hoB, v, hvK, hbary, hproj, hσ⟩ := exists_cheapCenter (pt none) ρ s (κ * √(nG / J))
     shift hT hne hspread'
   simp only [Fintype.card_fin] at hσ
   set σ := √((∑ i, dist o (v i) ^ 2) / d) with hσdef
-  have hσ0 : 0 ≤ σ := Real.sqrt_nonneg _
   have hks : κ * √(nG / J) - s = √nG * (κ / √J - √cchp) := by
     rw [hs, Real.sqrt_mul hnG0.le, Real.sqrt_div hnG0.le]
     field_simp
@@ -274,67 +279,44 @@ theorem exists_commonSuppliers [NeZero d] [NeZero J] (S : D → Finset (Fin d))
     have : 0 < κ * √(nG / J) - s := by
       rw [hks]; exact mul_pos (Real.sqrt_pos.2 hnG0) (by linarith)
     linarith
-  have hσsq : σ ^ 2 = (∑ i, dist o (v i) ^ 2) / d :=
-    Real.sq_sqrt (div_nonneg (Finset.sum_nonneg fun _ _ => sq_nonneg _) hd0.le)
+  have hsumσ : ∑ i, dist o (v i) ^ 2 = d * σ ^ 2 := by
+    rw [hσdef, Real.sq_sqrt (div_nonneg (Finset.sum_nonneg fun _ _ => sq_nonneg _) hd0.le)]
+    field_simp
   -- The tangent cone at the center.
-  have hσinv : 0 ≤ σ⁻¹ := inv_nonneg.2 hσ0
+  have hσinv : 0 ≤ σ⁻¹ := inv_nonneg.2 hσpos.le
   have hGinv : 0 ≤ (√nG)⁻¹ := inv_nonneg.2 (Real.sqrt_nonneg _)
   refine ⟨o, fun i => (tc o).cone.dilate σ⁻¹ ((tc o).log (v i)),
       fun f => (tc o).cone.dilate (√nG)⁻¹ ((tc o).log (pt (some f))),
     fun i => dist o (v i) ^ 2 / (σ * √nG), ?_, ?_, ?_, ?_, ?_⟩
   · -- Centered.
     intro y
-    have hc := (tc o).centered v hbary y
     simp only [(tc o).cone.pairing_dilate_right hσinv, ← Finset.mul_sum]
-    exact mul_nonpos_of_nonneg_of_nonpos hσinv hc
+    exact mul_nonpos_of_nonneg_of_nonpos hσinv ((tc o).centered v hbary y)
   · -- Unit mean square.
-    have hsumpos : 0 < ∑ i, dist o (v i) ^ 2 := by
-      have : 0 < σ ^ 2 := by positivity
-      rw [hσsq] at this
-      exact (div_pos_iff_of_pos_right hd0).1 this
     simp only [(tc o).cone.dist_tip_dilate hσinv, mul_pow, (tc o).dist_tip_log, ← Finset.mul_sum,
-        inv_pow]
-    rw [hσsq]
+      inv_pow, hsumσ]
     field_simp
   · -- Bounded suppliers.
     intro f
     rw [(tc o).cone.dist_tip_dilate hGinv, (tc o).dist_tip_log, mul_pow, inv_pow,
-        Real.sq_sqrt hnG0.le]
-    have h1 : dist o (pt (some f)) ≤ 2 * ρ := by
-      have := dist_triangle o (pt none) (pt (some f))
-      rw [mem_closedBall] at hoB
-      linarith [hrep f, dist_comm (pt none) (pt (some f))]
-    have h2 : dist o (pt (some f)) ^ 2 ≤ (2 * ρ) ^ 2 := pow_le_pow_left₀ dist_nonneg h1 2
-    rw [mul_pow, hρ, Real.sq_sqrt (mul_nonneg hnG0.le hcrep)] at h2
-    rw [inv_mul_le_iff₀ hnG0]
-    linarith
+      Real.sq_sqrt hnG0.le, inv_mul_le_iff₀ hnG0]
+    calc dist o (pt (some f)) ^ 2 ≤ (2 * ρ) ^ 2 := by
+          gcongr
+          linarith [dist_triangle o (pt none) (pt (some f)), mem_closedBall.1 hoB, hrep f,
+            dist_comm (pt none) (pt (some f))]
+      _ = nG * (4 * crep) := by rw [mul_pow, hρ, Real.sq_sqrt (mul_nonneg hnG0.le hcrep)]; ring
   · -- Every incidence.
     intro f i hi
     rw [(tc o).cone.pairing_dilate_left hσinv, (tc o).cone.pairing_dilate_right hGinv]
-    have hpK : pt (some f) ∈ cheapSet (pt none) ρ s shift i :=
-      mem_cheapSet.2 ⟨hrep f, hcheap f i hi⟩
-    have hpr := hproj i _ hpK
+    have hpr := hproj i _ (mem_cheapSet.2 ⟨hrep f, hcheap f i hi⟩)
     have hpair : dist o (v i) ^ 2 ≤
-        pairing (tc o).cone.tip ((tc o).log (v i)) ((tc o).log (pt (some f))) := by
-      have hl := (tc o).dist_log_le (v i) (pt (some f))
-      have hl2 : dist ((tc o).log (v i)) ((tc o).log (pt (some f))) ^ 2 ≤
-          dist (v i) (pt (some f)) ^ 2 :=
-        pow_le_pow_left₀ dist_nonneg hl 2
-      rw [pairing, (tc o).dist_tip_log, (tc o).dist_tip_log]
-      linarith
-    calc dist o (v i) ^ 2 / (σ * √nG) = σ⁻¹ * ((√nG)⁻¹ * dist o (v i) ^ 2) := by
-          field_simp
-      _ ≤ σ⁻¹ * ((√nG)⁻¹ *
-          pairing (tc o).cone.tip ((tc o).log (v i)) ((tc o).log (pt (some f)))) := by
-          gcongr
+        pairing (tc o).cone.tip ((tc o).log (v i)) ((tc o).log (pt (some f))) :=
+      le_trans (by rw [pairing]; linarith) ((tc o).pairing_le_pairing_log _ _)
+    calc dist o (v i) ^ 2 / (σ * √nG) = σ⁻¹ * ((√nG)⁻¹ * dist o (v i) ^ 2) := by field_simp
+      _ ≤ _ := by gcongr
   · -- The sum of the `β_i`.
-    have hsum : ∑ i, dist o (v i) ^ 2 / (σ * √nG) = d * σ / √nG := by
-      rw [← Finset.sum_div, show ∑ i, dist o (v i) ^ 2 = d * σ ^ 2 by
-        rw [hσsq]; field_simp]
-      have : 0 < √nG := Real.sqrt_pos.2 hnG0
-      field_simp
-    rw [hsum, div_le_div_iff₀ (by norm_num) (Real.sqrt_pos.2 hnG0)]
+    rw [← Finset.sum_div, hsumσ, div_le_div_iff₀ (by norm_num) (by positivity)]
     have h2 : √nG * (κ / √J - √cchp) ≤ 2 * σ := by rw [← hks]; exact hσ
-    nlinarith
+    nlinarith [mul_le_mul_of_nonneg_left h2 (by positivity : (0 : ℝ) ≤ d * σ)]
 
 end Cslib.Placement

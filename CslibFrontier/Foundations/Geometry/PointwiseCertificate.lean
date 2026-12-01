@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Geometry.CommonSuppliers
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Geometry.LampGraph
+import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
 # The pointwise certificate from the lamp sources
@@ -30,13 +31,13 @@ The proof follows the manuscript. With `m = log₂ d`, `Q = log₂ (2 d² |D|)`,
 `S = r m`, the arrays have `J = B r` digits in `Fin d`, `B` lamps of `r` digits each, so each lamp
 takes `d ^ r = 2 ^ S` values. The labels are the translates `S_f + h` and a reference label
 (`Cslib.Placement.Lamp.Adj`); a label change costs `S` and a digit move
-`b = 3 + log₂ J + log₂ (2 t)`. The lamp placement lemma gives a placement with mean squared distance
-at least `c₀ B S` between independent uniform reference arrays; common suppliers
-(`Cslib.Placement.exists_commonSuppliers`) and symmetrization
-(`Cslib.CAT0.EuclideanCone.le_pairing_symmetrize`) give the certificate with pairing at least
-`√(c₀ m) / 8` and `|Z_f|² ≤ 4 S` once `B ≥ 16 / c₀` and `b ≤ c₀ m / 16`
+`b = 3 + log₂ J + log₂ (2 t)`, where `t` bounds the list sizes (`t = ⌊d ^ α⌋` for large `d`). The
+lamp placement lemma gives a placement with mean squared distance at least `c₀ B S` between
+independent uniform reference arrays; common suppliers (`Cslib.Placement.exists_commonSuppliers`)
+and symmetrization (`Cslib.CAT0.EuclideanCone.le_pairing_symmetrize`) give the certificate with
+pairing at least `√(c₀ m) / 8` and `|Z_f|² ≤ 4 S` once `B ≥ 16 / c₀` and `b ≤ c₀ m / 16`
 (`Cslib.Placement.exists_certificate_of_lampSources`). For large `d` this holds when
-`α + η < min(1, c₀) / 32`.
+`α + η < min(1, c₀) / 32`, since `3 log₂ d ≤ d ^ η` eventually.
 
 The budgets `Q` and `b` are real numbers here, where the manuscript rounds them up. Lemma 7.3 asks
 that the entropy rate of the padded walk be at most a constant times the mean budget; the manuscript
@@ -154,10 +155,7 @@ theorem exists_certificate_of_lampSources (M : LampSources) {d : ℕ} (hd : 2 �
     rw [hm, Real.le_logb_iff_rpow_le one_lt_two (by linarith)]; simpa using hdR
   have : NeZero d := ⟨by omega⟩
   have hS1 : 1 ≤ Sb := one_le_mul_of_one_le_of_one_le (by exact_mod_cast hr) hm1
-  have hB1 : 1 ≤ B := by
-    by_contra h
-    have : B = 0 := by omega
-    rw [this] at hBc; simp at hBc; linarith
+  have hB1 : 1 ≤ B := Nat.one_le_iff_ne_zero.2 (by rintro rfl; norm_num at hBc)
   have : NeZero (B * r) := ⟨Nat.mul_ne_zero (by omega) (by omega)⟩
   -- The translates as labels.
   set S' : D × Fin d → Finset (Fin d) := fun q => translate (S q.1) q.2 with hS'def
@@ -200,19 +198,15 @@ theorem exists_certificate_of_lampSources (M : LampSources) {d : ℕ} (hd : 2 �
           rw [Pi.update_eq_sub_add_single, Pi.single_add]; abel) rfl⟩).trans ?_
       simp [Lamp.budget]
   set κ := √(M.c₀ * B * Sb) - 2 * √Sb with hκ
-  have hBS : 4 * √Sb ≤ √(M.c₀ * B * Sb) := by
-    rw [show (4 : ℝ) * √Sb = √(16 * Sb) by
-      rw [Real.sqrt_mul (show (0 : ℝ) ≤ 16 by norm_num) Sb, show (16 : ℝ) = 4 ^ 2 by norm_num,
-        Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 4)]]
-    exact Real.sqrt_le_sqrt (by nlinarith)
+  have hBS : 4 * √Sb ≤ √(M.c₀ * B * Sb) :=
+    Real.le_sqrt_of_sq_le (by rw [mul_pow, Real.sq_sqrt (by linarith)]; nlinarith)
   have hspread' : nG * (κ + 2 * √Sb) ≤
       √(∑ g : (Fin (B * r) → Fin d), ∑ g' : (Fin (B * r) → Fin d),
         dist (z (g, none)) (z (g', none)) ^ 2) := by
     rw [hκ, sub_add_cancel]
-    calc nG * √(M.c₀ * B * Sb) = √(M.c₀ * B * Sb * nG ^ 2) := by
-          rw [Real.sqrt_mul (show 0 ≤ M.c₀ * B * Sb by positivity) (nG ^ 2),
-            Real.sqrt_sq hnG0.le, mul_comm]
-      _ ≤ _ := Real.sqrt_le_sqrt hspread
+    refine Real.le_sqrt_of_sq_le ?_
+    rw [mul_pow, Real.sq_sqrt (by positivity)]
+    linarith
   have hJ : ((B * r : ℕ) : ℝ) = B * r := by push_cast; ring
   have hsJ : 0 < √((B * r : ℕ) : ℝ) := Real.sqrt_pos.2 (by rw [hJ]; positivity)
   have hcm : 0 < √(M.c₀ * m) := Real.sqrt_pos.2 (by positivity)
@@ -222,11 +216,8 @@ theorem exists_certificate_of_lampSources (M : LampSources) {d : ℕ} (hd : 2 �
       rw [← Real.sqrt_mul (by positivity), hJ, hSb]; ring_nf
     rw [hκ]
     nlinarith
-  have hb4 : √b ≤ √(M.c₀ * m) / 4 := by
-    rw [show √(M.c₀ * m) / 4 = √(M.c₀ * m / 16) by
-      rw [Real.sqrt_div' _ (by norm_num), show (16 : ℝ) = 4 ^ 2 by norm_num,
-        Real.sqrt_sq (by norm_num)]]
-    exact Real.sqrt_le_sqrt hgap
+  have hb4 : √b ≤ √(M.c₀ * m) / 4 := Real.sqrt_le_iff.2
+    ⟨by positivity, by rw [div_pow, Real.sq_sqrt (by positivity)]; linarith⟩
   have hmemPow := M.pow Y (Fin (B * r) → Fin d) hY
   set tc : ∀ o : PiLp 2 (fun _ : (Fin (B * r) → Fin d) => Y), TangentCone _ o :=
     fun o => (M.tangent _ hmemPow o).choose with htc
@@ -247,91 +238,6 @@ theorem exists_certificate_of_lampSources (M : LampSources) {d : ℕ} (hd : 2 �
   linarith
 
 /-! ### The parameters for large `d` -/
-
-/-- `log₂ x ≤ 4 √x` for `x ≥ 1`. -/
-private theorem logb_le_four_sqrt {x : ℝ} (hx : 1 ≤ x) : logb 2 x ≤ 4 * √x := by
-  have h1 : log x ≤ x ^ (1 / 2 : ℝ) / (1 / 2) := log_le_rpow_div (by linarith) (by norm_num)
-  rw [← Real.sqrt_eq_rpow] at h1
-  have h2 : 1 / 2 ≤ log 2 := by
-    have := Real.one_sub_inv_le_log_of_pos (two_pos (α := ℝ)); norm_num at this; linarith
-  have h3 : 0 ≤ log x := log_nonneg hx
-  rw [logb, div_le_iff₀ (by linarith)]
-  nlinarith [Real.sqrt_nonneg x]
-
-/-- The Kraft weight of a budget `log₂ x + 3` is `1/8`. -/
-private theorem mul_two_rpow_neg {x : ℝ} (hx : 0 < x) :
-    x * (2 : ℝ) ^ (-(logb 2 x + 3)) = 1 / 8 := by
-  rw [Real.rpow_neg (by norm_num), Real.rpow_add two_pos, Real.rpow_logb two_pos (by norm_num) hx]
-  norm_num
-  field_simp
-
-/-- `log₂ Q ≤ 4 √(2 m + 1 + C) + η m` for `Q = log₂ (2 d² N)` when `log₂ N ≤ C d ^ η`. -/
-private theorem logb_Q_le {d N : ℕ} {η Cη Cη' : ℝ} (hdR : (2 : ℝ) ≤ d) (hN1 : (1 : ℝ) ≤ N)
-    (hη : 0 < η) (hCη' : Cη ≤ Cη') (hCη'1 : 1 ≤ Cη') (hD : logb 2 (N : ℝ) ≤ Cη * (d : ℝ) ^ η) :
-    logb 2 (logb 2 (2 * (d : ℝ) ^ 2 * N)) ≤
-      4 * √(2 * logb 2 (d : ℝ) + 1 + Cη') + η * logb 2 (d : ℝ) := by
-  set m := logb 2 (d : ℝ) with hm
-  have hm1 : 1 ≤ m := by
-    rw [hm, Real.le_logb_iff_rpow_le one_lt_two (by linarith)]; simpa using hdR
-  have hdη : (d : ℝ) ^ η = (2 : ℝ) ^ (η * m) := by
-    rw [mul_comm η m, Real.rpow_mul (by norm_num), hm,
-      Real.rpow_logb two_pos (by norm_num) (by linarith)]
-  have h2pow : (1 : ℝ) ≤ (2 : ℝ) ^ (η * m) := Real.one_le_rpow (by norm_num) (by positivity)
-  have hNle : logb 2 (N : ℝ) ≤ Cη' * (2 : ℝ) ^ (η * m) :=
-    hD.trans (by rw [hdη]; exact mul_le_mul_of_nonneg_right hCη' (by positivity))
-  have hQe : logb 2 (2 * (d : ℝ) ^ 2 * N) = 1 + 2 * m + logb 2 (N : ℝ) := by
-    rw [Real.logb_mul (by positivity) (by positivity), Real.logb_mul (by norm_num)
-      (by positivity), Real.logb_self_eq_one one_lt_two, Real.logb_pow, hm]
-    push_cast; ring
-  have hQle : logb 2 (2 * (d : ℝ) ^ 2 * N) ≤ (2 * m + 1 + Cη') * (2 : ℝ) ^ (η * m) := by
-    have h3 := mul_le_mul_of_nonneg_left h2pow (show (0 : ℝ) ≤ 2 * m + 1 by linarith)
-    have e : (2 * m + 1 + Cη') * (2 : ℝ) ^ (η * m) =
-        (2 * m + 1) * (2 : ℝ) ^ (η * m) + Cη' * (2 : ℝ) ^ (η * m) := by ring
-    rw [hQe, e]
-    linarith
-  have hQpos : 0 < logb 2 (2 * (d : ℝ) ^ 2 * N) := by
-    rw [hQe]; linarith [Real.logb_nonneg one_lt_two hN1]
-  have h1 := Real.logb_le_logb_of_le one_lt_two hQpos hQle
-  rw [Real.logb_mul (by linarith : (0 : ℝ) < 2 * m + 1 + Cη').ne' (by positivity),
-    Real.logb_rpow two_pos (by norm_num)] at h1
-  have h2 := logb_le_four_sqrt (show (1 : ℝ) ≤ 2 * m + 1 + Cη' by linarith)
-  linarith
-
-/-- **The digit budget is small**: `log₂ (2 J t) + 3 ≤ c' m` when `J ≤ 3 B Q`, `log₂ t ≤ α m`,
-`log₂ Q ≤ 4 √(2 m + 1 + C) + η m` and `m` is large compared to `δ = c' - (α + η) > 0`. -/
-private theorem digit_budget_le {α η c' Cη' m Q B t J : ℝ} (hm1 : 1 ≤ m) (hB1 : 1 ≤ B)
-    (hJ1 : 1 ≤ J) (ht1 : 1 ≤ t) (hQ1 : 1 ≤ Q) (hJQ : J ≤ 3 * B * Q) (hlogt : logb 2 t ≤ α * m)
-    (hlogQ : logb 2 Q ≤ 4 * √(2 * m + 1 + Cη') + η * m) (hδ : 0 < c' - (α + η))
-    (hM1 : 2 * (4 + logb 2 (3 * B)) / (c' - (α + η)) ≤ m) (hM2 : 1 + Cη' ≤ m)
-    (hM3 : 192 / (c' - (α + η)) ^ 2 ≤ m) :
-    logb 2 (2 * J * t) + 3 ≤ c' * m := by
-  set δ := c' - (α + η) with hδdef
-  set L := logb 2 (3 * B) with hL
-  have hlogJ : logb 2 J ≤ L + logb 2 Q := by
-    rw [hL, ← Real.logb_mul (by positivity) (by linarith)]
-    exact Real.logb_le_logb_of_le one_lt_two (by linarith) (by linarith)
-  have hb2 : logb 2 (2 * J * t) + 3 ≤ 4 + L + 4 * √(2 * m + 1 + Cη') + (α + η) * m := by
-    rw [Real.logb_mul (by positivity) (by linarith : (0 : ℝ) < t).ne',
-      Real.logb_mul (by norm_num) (by linarith : (0 : ℝ) < J).ne',
-      Real.logb_self_eq_one one_lt_two]
-    linarith
-  have hs1 : 4 * √(2 * m + 1 + Cη') ≤ δ * m / 2 := by
-    have hsq : √(2 * m + 1 + Cη') ≤ √(3 * m) := Real.sqrt_le_sqrt (by linarith)
-    have h2 : 4 * √(3 * m) ≤ δ * m / 2 := by
-      have hl : 0 ≤ 4 * √(3 * m) := by positivity
-      have hr' : 0 ≤ δ * m / 2 := div_nonneg (mul_nonneg hδ.le (by linarith)) (by norm_num)
-      refine (pow_le_pow_iff_left₀ hl hr' two_ne_zero).1 ?_
-      rw [mul_pow, Real.sq_sqrt (by linarith)]
-      have h192 : 192 ≤ m * δ ^ 2 := (div_le_iff₀ (pow_pos hδ 2)).1 hM3
-      have := mul_le_mul_of_nonneg_right h192 (show (0 : ℝ) ≤ m by linarith)
-      have e : (δ * m / 2) ^ 2 = m * δ ^ 2 * m / 4 := by ring
-      rw [e]
-      linarith
-    linarith
-  have hs2 : 4 + L ≤ δ * m / 2 := by
-    rw [div_le_iff₀ hδ] at hM1; linarith
-  have : (α + η) * m + δ * m = c' * m := by rw [hδdef]; ring
-  linarith
 
 /-- The Kraft weight of the label changes is at most `1/4` when `S ≥ 2 log₂ (2 d² N)`. -/
 private theorem kraft_labels {d N : ℕ} {S : ℝ} (hdR : (2 : ℝ) ≤ d) (hN1 : (1 : ℝ) ≤ N)
@@ -399,6 +305,27 @@ private theorem sqrt_log_le {d : ℝ} {c₀ : ℝ} (hc₀ : 0 < c₀) (hdR : 2 �
     _ ≤ √c₀ / 16 * (2 * √(logb 2 d)) := by gcongr
     _ = √(c₀ * logb 2 d) / 8 := by rw [Real.sqrt_mul hc₀.le]; ring
 
+/-- `3 log₂ x ≤ x ^ η` for every large `x`. -/
+private theorem eventually_three_mul_logb_le {η : ℝ} (hη : 0 < η) :
+    ∀ᶠ x : ℝ in Filter.atTop, 3 * logb 2 x ≤ x ^ η := by
+  filter_upwards [(isLittleO_log_rpow_atTop hη).bound (show 0 < log 2 / 3 by positivity),
+    Filter.eventually_ge_atTop 1] with x hx hx1
+  rw [Real.norm_of_nonneg (log_nonneg hx1), Real.norm_of_nonneg (by positivity)] at hx
+  rw [logb, ← mul_div_assoc, div_le_iff₀ (log_pos one_lt_two)]
+  linarith
+
+/-- The digits per lamp: for `0 < m ≤ Q`, some `r ≥ 1` has `2 Q ≤ r m ≤ 3 Q`. -/
+private theorem exists_digits {m Q : ℝ} (hm : 0 < m) (hQ : m ≤ Q) :
+    ∃ r : ℕ, 1 ≤ r ∧ 2 * Q ≤ r * m ∧ (r : ℝ) * m ≤ 3 * Q := by
+  set r := ⌈2 * Q / m⌉₊
+  have hlo : 2 * Q / m ≤ r := Nat.le_ceil _
+  have hhi : (r : ℝ) < 2 * Q / m + 1 := Nat.ceil_lt_add_one (div_nonneg (by linarith) hm.le)
+  rw [div_le_iff₀ hm] at hlo
+  have hhi' := mul_lt_mul_of_pos_right hhi hm
+  rw [add_mul, div_mul_cancel₀ _ hm.ne', one_mul] at hhi'
+  refine ⟨r, ?_, hlo, by linarith⟩
+  exact_mod_cast (show (1 : ℝ) ≤ r by nlinarith)
+
 /-- **The pointwise certificate from the lamp sources**, with natural logarithms. This is not
 [Anonymous, Theorem 17][Anonymous2026MonotoneCNF], which is stated for a characteristic without
 ports and uses the results of [OpenAI2026HamiltonianPermanent] themselves; their proofs are open
@@ -424,63 +351,42 @@ theorem exists_certificate_eventually_of_lampSources (M : LampSources) :
   have hc'1 : c' ≤ 1 / 16 := by rw [hc']; gcongr; exact min_le_left _ _
   refine ⟨c' / 2, by positivity, √M.c₀ / 16, by positivity, 48, by norm_num,
     fun α η Cη hα hη hαη => ?_⟩
-  -- The number of lamps and the threshold for `log₂ d`.
-  obtain ⟨B, hB₀, hB16, hB1⟩ : ∃ B : ℕ, M.B₀ ≤ B ∧ 16 ≤ M.c₀ * B ∧ (1 : ℝ) ≤ B := by
-    refine ⟨max (max M.B₀ ⌈16 / M.c₀⌉₊) 1, (le_max_left _ _).trans (le_max_left _ _), ?_,
-      by exact_mod_cast le_max_right _ _⟩
-    have : 16 / M.c₀ ≤ ((max (max M.B₀ ⌈16 / M.c₀⌉₊) 1 : ℕ) : ℝ) :=
-      (Nat.le_ceil _).trans (by exact_mod_cast (le_max_right _ _).trans (le_max_left _ _))
-    rwa [div_le_iff₀ hc₀, mul_comm] at this
+  -- The number of lamps.
+  obtain ⟨B, hB₀, hB16, hB1⟩ : ∃ B : ℕ, M.B₀ ≤ B ∧ 16 / M.c₀ ≤ B ∧ 1 ≤ B :=
+    ⟨max (max M.B₀ ⌈16 / M.c₀⌉₊) 1, by omega, (Nat.le_ceil _).trans (by exact_mod_cast by omega),
+      by omega⟩
+  rw [div_le_iff₀ hc₀, mul_comm] at hB16
+  replace hB1 : (1 : ℝ) ≤ B := by exact_mod_cast hB1
+  -- The thresholds for `d`: `3 log₂ d ≤ d ^ η` and `K ≤ (c' - (α + η)) log₂ d`.
   have hδ : 0 < c' - (α + η) := by linarith
-  obtain ⟨Mth, hMth1, hMth2, hMth3, hMth4⟩ : ∃ Mth : ℝ,
-      2 * (4 + logb 2 (3 * (B : ℝ))) / (c' - (α + η)) ≤ Mth ∧ 1 + max Cη 1 ≤ Mth ∧
-      192 / (c' - (α + η)) ^ 2 ≤ Mth ∧ 3 ≤ Mth :=
-    ⟨max (max (2 * (4 + logb 2 (3 * (B : ℝ))) / (c' - (α + η))) (1 + max Cη 1))
-      (max (192 / (c' - (α + η)) ^ 2) 3), (le_max_left _ _).trans (le_max_left _ _),
-      (le_max_right _ _).trans (le_max_left _ _), (le_max_left _ _).trans (le_max_right _ _),
-      (le_max_right _ _).trans (le_max_right _ _)⟩
-  filter_upwards [Filter.eventually_ge_atTop (max 2 ⌈(2 : ℝ) ^ Mth⌉₊)] with d hd D _ S hcover
-    hSα hD
-  have hd2 : 2 ≤ d := le_of_max_le_left hd
+  set K := 4 + logb 2 (3 * (B : ℝ)) + logb 2 (1 + max Cη 1) with hK
+  filter_upwards [tendsto_natCast_atTop_atTop.eventually (eventually_three_mul_logb_le hη),
+    tendsto_natCast_atTop_atTop.eventually
+      ((Real.tendsto_logb_atTop one_lt_two).eventually_ge_atTop (K / (c' - (α + η)))),
+    Filter.eventually_ge_atTop 2] with d hdη hdK hd2 D _ S hcover hSα hD
   have hdR : (2 : ℝ) ≤ d := by exact_mod_cast hd2
-  have : NeZero d := ⟨by omega⟩
   obtain ⟨m, hm⟩ : ∃ m, m = logb 2 (d : ℝ) := ⟨_, rfl⟩
-  have hmM : Mth ≤ m := by
-    have h1 : (2 : ℝ) ^ Mth ≤ d := (Nat.le_ceil _).trans (by exact_mod_cast le_of_max_le_right hd)
-    rw [hm, Real.le_logb_iff_rpow_le one_lt_two (by linarith)]
-    exact h1
-  have hm3 : 3 ≤ m := hMth4.trans hmM
+  rw [← hm] at hdη hdK
+  have hm1 : 1 ≤ m := by
+    rw [hm, Real.le_logb_iff_rpow_le one_lt_two (by linarith)]; simpa using hdR
   have hm0 : 0 < m := by linarith
   -- The sizes.
-  obtain ⟨f₀, hf₀⟩ := hcover ⟨0, by omega⟩
-  have : Nonempty D := ⟨f₀⟩
-  -- The largest list.
-  set t := univ.sup fun f => (S f).card with ht_def
-  have hS (f : D) : (S f).card ≤ t := le_sup (f := fun f => (S f).card) (mem_univ f)
-  have ht : (t : ℝ) ≤ (d : ℝ) ^ α := by
-    obtain ⟨f, -, hf⟩ := exists_mem_eq_sup univ univ_nonempty fun f => (S f).card
-    rw [ht_def, hf]; exact hSα f
+  have : Nonempty D := ⟨(hcover ⟨0, by omega⟩).choose⟩
   obtain ⟨N, hN⟩ : ∃ N, N = Fintype.card D := ⟨_, rfl⟩
   have hN1 : (1 : ℝ) ≤ N := by rw [hN]; exact_mod_cast Fintype.card_pos
+  -- The bound `t = ⌊d ^ α⌋` on the list sizes.
+  set t := ⌊(d : ℝ) ^ α⌋₊
+  have hS (f : D) : (S f).card ≤ t := Nat.le_floor (hSα f)
+  have ht : (t : ℝ) ≤ (d : ℝ) ^ α := Nat.floor_le (by positivity)
   have ht1 : (1 : ℝ) ≤ t := by
-    have := hS f₀
-    have : 1 ≤ (S f₀).card := Finset.card_pos.2 ⟨_, hf₀⟩
-    exact_mod_cast (show 1 ≤ t by omega)
+    exact_mod_cast Nat.one_le_floor_iff _ |>.2 (Real.one_le_rpow (by linarith) hα.le)
   -- The parameters.
   obtain ⟨Q, hQ⟩ : ∃ Q, Q = logb 2 (2 * (d : ℝ) ^ 2 * N) := ⟨_, rfl⟩
   have hQm : m ≤ Q := by
     rw [hm, hQ]
     exact Real.logb_le_logb_of_le one_lt_two (by linarith) (by nlinarith)
-  obtain ⟨r, hr⟩ : ∃ r : ℕ, r = ⌈2 * Q / m⌉₊ := ⟨_, rfl⟩
-  have hr_lo : 2 * Q / m ≤ r := hr ▸ Nat.le_ceil _
-  have hr_hi : (r : ℝ) < 2 * Q / m + 1 := hr ▸ Nat.ceil_lt_add_one (div_nonneg (by linarith) hm0.le)
-  have hr1' : (1 : ℝ) ≤ r := le_trans (by rw [le_div_iff₀ hm0]; linarith) hr_lo
-  have hr1 : 1 ≤ r := by exact_mod_cast hr1'
-  have hSlo : 2 * Q ≤ r * m := by rwa [div_le_iff₀ hm0] at hr_lo
-  have hShi : (r : ℝ) * m ≤ 3 * Q := by
-    have := mul_lt_mul_of_pos_right hr_hi hm0
-    rw [add_mul, div_mul_cancel₀ _ hm0.ne'] at this
-    linarith
+  obtain ⟨r, hr1, hSlo, hShi⟩ := exists_digits hm0 hQm
+  have hr1' : (1 : ℝ) ≤ r := by exact_mod_cast hr1
   have hJR : ((B * r : ℕ) : ℝ) = B * r := by push_cast; ring
   have hJ1 : (1 : ℝ) ≤ ((B * r : ℕ) : ℝ) := by rw [hJR]; nlinarith
   obtain ⟨b, hb⟩ : ∃ b, b = logb 2 (2 * ((B * r : ℕ) : ℝ) * t) + 3 := ⟨_, rfl⟩
@@ -491,31 +397,39 @@ theorem exists_certificate_eventually_of_lampSources (M : LampSources) :
     have hlogt : logb 2 (t : ℝ) ≤ α * m := by
       have := Real.logb_le_logb_of_le one_lt_two (by linarith) ht
       rwa [Real.logb_rpow_eq_mul_logb_of_pos (by linarith), ← hm] at this
-    have hlogQ := logb_Q_le (N := N) hdR hN1 hη (le_max_left Cη 1) (le_max_right Cη 1)
-      (by rw [hN]; exact hD)
-    rw [← hm, ← hQ] at hlogQ
-    have hJQ : ((B * r : ℕ) : ℝ) ≤ 3 * B * Q := by
+    have hlogQ : logb 2 Q ≤ logb 2 (1 + max Cη 1) + η * m := by
+      have hQle : Q ≤ (1 + max Cη 1) * (d : ℝ) ^ η := by
+        rw [hQ, Real.logb_mul (by positivity) (by positivity), Real.logb_mul (by norm_num)
+          (by positivity), Real.logb_self_eq_one one_lt_two, Real.logb_pow, ← hm]
+        push_cast
+        nlinarith [hN ▸ hD,
+          mul_le_mul_of_nonneg_right (le_max_left Cη 1) (by positivity : 0 ≤ (d : ℝ) ^ η)]
+      have := Real.logb_le_logb_of_le one_lt_two (by linarith) hQle
+      rwa [Real.logb_mul (by positivity) (by positivity),
+        Real.logb_rpow_eq_mul_logb_of_pos (by linarith), ← hm] at this
+    have hlogJ : logb 2 ((B * r : ℕ) : ℝ) ≤ logb 2 (3 * (B : ℝ)) + logb 2 Q := by
+      rw [← Real.logb_mul (by positivity) (by linarith)]
+      refine Real.logb_le_logb_of_le one_lt_two (by linarith) ?_
       rw [hJR]
-      have hr3 : (r : ℝ) ≤ 3 * Q := by
-        have : (r : ℝ) * 1 ≤ r * m := mul_le_mul_of_nonneg_left (by linarith) (Nat.cast_nonneg r)
-        linarith
-      have := mul_le_mul_of_nonneg_left hr3 (show (0 : ℝ) ≤ B by linarith)
-      linarith
-    rw [hb]
-    exact digit_budget_le (by linarith) hB1 hJ1 ht1 (by linarith) hJQ hlogt hlogQ hδ
-      (hMth1.trans hmM) (hMth2.trans hmM) (hMth3.trans hmM)
+      nlinarith [mul_le_mul_of_nonneg_left hShi (by linarith : (0 : ℝ) ≤ B),
+        mul_le_mul_of_nonneg_left hm1 (by positivity : (0 : ℝ) ≤ B * r)]
+    have hKm : K ≤ c' * m - α * m - η * m := by
+      have := (div_le_iff₀ hδ).1 hdK
+      linarith [show m * (c' - (α + η)) = c' * m - α * m - η * m by ring]
+    rw [hb, Real.logb_mul (by positivity) (by positivity), Real.logb_mul (by norm_num)
+      (by positivity), Real.logb_self_eq_one one_lt_two]
+    linarith
   -- The certificate.
-  have hmr : m ≤ (r : ℝ) * m := le_mul_of_one_le_left hm0.le hr1'
-  have hbS : b ≤ r * m := hbm.trans ((mul_le_of_le_one_left hm0.le (by linarith)).trans hmr)
-  have hgap : b ≤ M.c₀ * m / 16 :=
-    hbm.trans ((mul_le_mul_of_nonneg_right hc'c hm0.le).trans (le_of_eq (by ring)))
+  have hbS : b ≤ r * m := by nlinarith [mul_le_mul_of_nonneg_right hr1' hm0.le]
+  have hgap : b ≤ M.c₀ * m / 16 := by linarith [mul_le_mul_of_nonneg_right hc'c hm0.le]
   have hk1 : ((Fintype.card (D × Fin d) : ℝ) + 1) * (2 : ℝ) ^ (-((r : ℝ) * m)) ≤ 1 / 4 := by
-    have e : (Fintype.card (D × Fin d) : ℝ) = N * d := by
-      rw [Fintype.card_prod, Fintype.card_fin, hN]; push_cast; ring
-    rw [e]
+    rw [Fintype.card_prod, Fintype.card_fin, ← hN, Nat.cast_mul]
     exact kraft_labels hdR hN1 (by rw [← hQ]; exact hSlo)
   have hk2 : (2 * ((B * r : ℕ) : ℝ) * t) * (2 : ℝ) ^ (-b) ≤ 1 / 4 := by
-    rw [hb, mul_two_rpow_neg (by positivity)]
+    rw [hb, Real.rpow_neg (by norm_num), Real.rpow_add two_pos,
+      Real.rpow_logb two_pos (by norm_num) (by positivity)]
+    norm_num
+    field_simp
     norm_num
   rw [hm] at hbS hgap hk1
   obtain ⟨Cn, _, K, u, Z, hmem, hu, hcent, hZ, hpair⟩ := exists_certificate_of_lampSources M hd2 S
