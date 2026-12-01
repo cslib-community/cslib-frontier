@@ -36,7 +36,7 @@ example : ComputableInPolyTime (fun x : MaxTwoSATInstance => x.target)
     encMaxTwoSAT encNat := by fun_prop
 
 example : ComputableInPolyTime (fun x : CNF ℕ × ℕ => MaxTwoSATInstance.mk x.1 x.2)
-    (encPair encCNF encNat) encMaxTwoSAT := by fun_prop
+    (encProd encCNF encNat) encMaxTwoSAT := by fun_prop
 
 /-! ### The gadget table -/
 

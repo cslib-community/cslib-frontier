@@ -23,10 +23,10 @@ theorem satFormula_verified : ThreeSAT.verifier (satFormula, [true, false]) = tr
 /-! The record encodings keep the encoded words of the tuples they replaced. -/
 
 example (coins : GMW.ProverCoins) :
-    GMW.encProverCoins coins = encPair encBits (encList encBits) (coins.bits, coins.seeds) := rfl
+    GMW.encProverCoins coins = encProd encBits (encList encBits) (coins.bits, coins.seeds) := rfl
 
 example (state : GMW.TwoRoundState) :
-    GMW.encTwoRoundState state = encPair encUnary encBits (state.round, state.challenge) := rfl
+    GMW.encTwoRoundState state = encProd encUnary encBits (state.round, state.challenge) := rfl
 
 example : GMW.totalLen satFormula = 36 := by decide
 
@@ -41,19 +41,19 @@ noncomputable def adaptiveVerifier (_n : ℕ) (_φ : CNF ℕ) (z : List Bool) :
   return coins ++ first ++ ch ++ opened ++ z
 
 theorem adaptiveVerifier_isOraclePPTOn :
-    IsOraclePPTOn (encPair encUnary (encPair encCNF encBits)) encBits
+    IsOraclePPTOn (encProd encUnary (encProd encCNF encBits)) encBits
       (fun p => adaptiveVerifier p.1 p.2.1 p.2.2) := by
-  let input := encPair encUnary (encPair encCNF encBits)
-  have hp := ComputableInPolyTime.id' (encIn := encPair input encBits)
+  let input := encProd encUnary (encProd encCNF encBits)
+  have hp := ComputableInPolyTime.id' (encIn := encProd input encBits)
   have hfirst := IsOraclePPTOn.query_take () hp.fst'.snd'.snd'
     (ComputableInPolyTime.const 1)
-  have hq := ComputableInPolyTime.id' (encIn := encPair (encPair input encBits) encBits)
+  have hq := ComputableInPolyTime.id' (encIn := encProd (encProd input encBits) encBits)
   have hch := ((hq.snd'.bitsAppend hq.fst'.snd').bitsAppend
     (ComputableInPolyTime.const [false, false, false])).bitsTakeWithInput
       (ComputableInPolyTime.const 3)
   have hsecond := IsOraclePPTOn.query_take () hch (ComputableInPolyTime.const 2)
   have hr := ComputableInPolyTime.id'
-    (encIn := encPair (encPair (encPair input encBits) encBits) encBits)
+    (encIn := encProd (encProd (encProd input encBits) encBits) encBits)
   have hout := (((hr.fst'.fst'.snd'.bitsAppend hr.fst'.snd').bitsAppend
     (hch.comp hr.fst')).bitsAppend hr.snd').bitsAppend hr.fst'.fst'.fst'.snd'.snd'
   unfold adaptiveVerifier
@@ -115,14 +115,14 @@ def retainedTest (n : ℕ) (φ : CNF ℕ) (z view : List Bool) : ProbComp Bool :
   pure (view.length == φ.length + z.length + n)
 
 theorem retainedTest_isPPTOn :
-    IsPPTOn (encPair (encPair encUnary (encPair encCNF encBits)) encBits) encBool
+    IsPPTOn (encProd (encProd encUnary (encProd encCNF encBits)) encBits) encBool
       (fun p => retainedTest p.1.1 p.1.2.1 p.1.2.2 p.2) := by
   unfold retainedTest
   ppt
 
 theorem reduction_isPPTOn :
     IsPPTOn
-      (encPair (encPair encUnary (encPair encCNF (encPair encBits encBits))) encBits) encBool
+      (encProd (encProd encUnary (encProd encCNF (encProd encBits encBits))) encBits) encBool
       (fun p : (ℕ × (CNF ℕ × (List Bool × List Bool))) × List Bool =>
         GMW.gmwViewReduction tripleGen (fun k => 3 * k + 1) id adaptiveVerifier retainedTest
           p.1.1 p.1.2.1 p.1.2.2.1 p.1.2.2.2 p.2) :=

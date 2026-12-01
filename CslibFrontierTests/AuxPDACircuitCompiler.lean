@@ -338,7 +338,7 @@ private abbrev dyck1Out (w : List Bool) :=
 -- Read the two parameters of the Dyck compiler directly from its input.
 example : ComputableInSpace
     (fun w : List Bool => (compiledSurfaceCount 1 1 0 w.length 0, compiledRounds (w.length + 1)))
-    encBits (encPair encNat encNat) (fun w => Nat.log2 w.length + 1) := by
+    encBits (encProd encNat encNat) (fun w => Nat.log2 w.length + 1) := by
   simpa only [encBits_apply, Nat.zero_mul, pow_one, one_mul] using
     compiledDimensions_inSpace encBits 1 1 0 0 1 1
 
@@ -451,8 +451,8 @@ private abbrev testEdgeCircuit : LayeredSemiUnboundedCircuit TestGate :=
 open ComputableInSpace in
 example : ComputableInSpace
     (fun p : TestGate × TestGate => decide (testEdgeCircuit.orChild p.1 p.2))
-    (encPair encTestGate encTestGate) encBool
-    (fun p => (encPair encTestGate encTestGate p).length) := by
+    (encProd encTestGate encTestGate) encBool
+    (fun p => (encProd encTestGate encTestGate p).length) := by
   have hp := (fst encTestGate encTestGate).of_enc_eq
     (g := fun p : TestGate × TestGate => p.1.val) (encC := encNat) fun _ => rfl
   have hc := (snd encTestGate encTestGate).of_enc_eq
@@ -477,7 +477,7 @@ private abbrev encDyckEdgeGate : DyckEdgeGate ↪ List Bool := Fin.valEmbedding.
 private def encDyckEdgeInput : Unit ↪ List Bool :=
   ⟨fun _ => dyckEdgeWord, fun _ _ _ => Subsingleton.elim _ _⟩
 
-private abbrev encDyckEdgeRegisters := encPair encDyckEdgeGate encDyckEdgeGate
+private abbrev encDyckEdgeRegisters := encProd encDyckEdgeGate encDyckEdgeGate
 
 private abbrev DyckEdgeQuery := (DyckEdgeGate × DyckEdgeGate) × Unit
 
@@ -490,7 +490,7 @@ example : ComputableInSpace
     (fun p : DyckEdgeQuery =>
       @decide ((dyck1Circuit (encDyckEdgeInput p.2)).orChild p.1.1 p.1.2)
         (Classical.propDecidable _))
-    (encPair encDyckEdgeRegisters encDyckEdgeInput) encBool dyckEdgeBudget := by
+    (encProd encDyckEdgeRegisters encDyckEdgeInput) encBool dyckEdgeBudget := by
   have hcontext : CoversContext encDyckEdgeRegisters encDyckEdgeInput dyckEdgeBudget := .refl _
   have registers := budget_registers hcontext
   have hparent := (fst' registers).of_enc_eq

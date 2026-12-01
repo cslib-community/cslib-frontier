@@ -50,10 +50,10 @@ def desc15e9 : RSADesc :=
 def key15 : RSAHashKey := ⟨desc15.publicKey, 2⟩
 
 /-- The word of the pair `(1, 0)`. -/
-def word₁ : List Bool := encPair encNat encNat (1, 0)
+def word₁ : List Bool := encProd encNat encNat (1, 0)
 
 /-- The word of the pair `(2, 1)`. -/
-def word₂ : List Bool := encPair encNat encNat (2, 1)
+def word₂ : List Bool := encProd encNat encNat (2, 1)
 
 /-! ### A collision and its root -/
 
@@ -110,19 +110,19 @@ example : rsaEval 15 9 (rsaHashRoot 15 9 2 4 0 1 2) = 2 :=
 /-! ### Certificates -/
 
 example : ComputableInPolyTime (fun p : RSAHashKey × List Bool => rsaHash p.1 p.2)
-    (encPair encRSAHashKey encBits) encNat :=
+    (encProd encRSAHashKey encBits) encNat :=
   computableInPolyTime_rsaHash
 
 example : ComputableInPolyTime
     (fun p : (ℕ × RSAHashKey) × List Bool => validRSAHashInput p.1.1 p.1.2 p.2)
-    (encPair (encPair encUnary encRSAHashKey) encBits) encBool :=
+    (encProd (encProd encUnary encRSAHashKey) encBits) encBool :=
   computableInPolyTime_validRSAHashInput
 
 example : ComputableInPolyTime
     (fun a : ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ =>
       rsaHashRoot a.1 a.2.1 a.2.2.1 a.2.2.2.1 a.2.2.2.2.1 a.2.2.2.2.2.1 a.2.2.2.2.2.2)
-    (encPair encNat (encPair encNat (encPair encNat (encPair encNat (encPair encNat
-      (encPair encNat encNat)))))) encNat :=
+    (encProd encNat (encProd encNat (encProd encNat (encProd encNat (encProd encNat
+      (encProd encNat encNat)))))) encNat :=
   computableInPolyTime_rsaHashRoot (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
     (by fun_prop) (by fun_prop) (by fun_prop)
 
@@ -130,7 +130,7 @@ example : ComputableInPolyTime
 noncomputable def constFinder : CollisionFinderFor RSAHashKey := fun _ _ => pure (word₁, word₂)
 
 theorem isPPTOn_constFinder :
-    IsPPTOn (encPair encUnary encRSAHashKey) (encPair encBits encBits)
+    IsPPTOn (encProd encUnary encRSAHashKey) (encProd encBits encBits)
       (fun p => constFinder p.1 p.2) :=
   (ComputableInPolyTime.const (word₁, word₂)).isPPTOn
 

@@ -395,16 +395,21 @@ With Lemma 10 it gives, for a syntactically multilinear circuit with `s` gates (
 The proof stops the expansion of a large gate when the level `⌊|scope| / t⌋` drops, a gate-independent form of the manuscript's stopping rule, and counts terms by induction on the level instead of by charging.
 [LampGraph.lean](../CslibFrontier/Foundations/Geometry/LampGraph.lean) defines the graph of lists as lamp reports in the proof of Theorem 17 (arrays of digits and list labels, label changes and digit moves by an element of the current list) and proves that it is connected when the lists contain every increment, that every move changes the label or one digit, and that the budgets with a one-bit hold satisfy the Kraft inequality, the condition for the prefix code of the proof.
 [VandermondeDictionary.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeDictionary.lean) defines one dictionary writing every Vandermonde minor table as a sum of products of its factors (the decomposition of Section 7.1, with the label sets, their scopes and the products fixed before the parameters), and [IncidenceCNF/Vandermonde.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/Vandermonde.lean) derives it from Lemma 16 and Corollary 8 for a circuit with `s` gates and `N` inputs, with at most `(N + s)(s + 1) + d` labels and `(2 s + 2)^(2 ⌊d / t⌋)` products, which gives the counts of Section 7.1.
+[CAT0/CheapCenter.lean](../CslibFrontier/Foundations/Geometry/CAT0/CheapCenter.lean) proves the geometric core of the step from the placement to a supplier for each list in the proof of Theorem 17 in a complete CAT(0) space: a point of a ball that is the barycenter of its nearest points on the cheap sets of a family of isometries, with the projection inequality and the bound `κ₀ - s ≤ 2σ` from the spread; it uses the cheap sets of the isometries in place of the closed convex hulls of the report points.
 [VandermondeDictionary/NoPorts.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeDictionary/NoPorts.lean) proves the comparison of Section 9 before the choice of parameters, `c d a ≤ Q (d + (1 + d / a) log² (d a) + √m log (2 L))` for every dictionary with `D` labels and `L` products, where `m = log (2 d)` and `Q = log (2 d D)`.
 It takes as hypotheses the pointwise certificate (Theorem 17), the lower price from Theorem 14 and the parity correction (Lemma 15), and the weighted price rules for the upper price.
 Theorem 17 and Lemma 15 are results of the manuscript itself, and are hypotheses here too.
 It computes the saving of a product by the second-order expansion of the transport cost instead of Corollary 18.
+[IncidenceCNF/AllCharacteristics.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/AllCharacteristics.lean) derives the `2^{N^δ}` bound for syntactically multilinear circuits, in every characteristic, and the corresponding bound for d-Ds, from the bound of the ports case or the dictionary bound of the no-ports case over an infinite field; these case bounds are hypotheses, so this is a step of Theorem 1 and Corollary 2, not those results.
+It chooses `d ≈ √n / 4` sites instead of the manuscript's `d ≈ n / (2a)`, so its exponent is smaller than `α / (6 + 3α)`.
+[IncidenceCNF/OtherModels.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/OtherModels.lean) transfers that bound, from the same two case bounds as hypotheses, to read-once algebraic branching programs and decomposable probabilistic circuits through the simulations of Section 10; this is a step of Corollaries 4 and 5, not those results, and the probabilistic bound counts units where Corollary 5 counts edges.
 [BranchingProgram/Algebraic.lean](../CslibFrontier/Computability/BranchingProgram/Algebraic.lean) defines the syntactic read-once algebraic branching programs of Section 10.1, with edges labelled by constants or by univariate polynomials in one coordinate, and [BranchingProgram/AlgebraicArithmetic.lean](../CslibFrontier/Computability/BranchingProgram/AlgebraicArithmetic.lean) proves the simulation in the proof of Corollary 4: reducing every label modulo `z² - z` and computing, at each node, the sum over the paths from the node to the target, a read-once program over any commutative ring with `s` edges agreeing with a Boolean function on the cube gives a syntactically multilinear circuit with at most `2 + 6 s` gates computing its multilinear representative.
 [Matrix/HamiltonianCycleSplit.lean](../CslibFrontier/Foundations/Data/Matrix/HamiltonianCycleSplit.lean) proves the padding step of Section 11: splitting a vertex along a forced arc of weight one keeps the Hamiltonian cycle sum.
 [Arithmetic/Homogenization.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Homogenization.lean) proves that homogenization keeps a circuit syntactically multilinear, as Section 11 uses.
 [IncidenceCNF/SingleCycle.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/SingleCycle.lean) proves the Section 11 transfer to the single-cycle predicate `B_m` behind Corollary 6, conditional on the two hypotheses that supply its missing steps: the projection of `HC_m` with one variable per arc onto `P_n` that Section 11 obtains from a Boolean verifier and Lemma 3.4 of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent* (`VerifierProjection`), and the bound of Theorem 1 with some exponent `δ` (`SMLBound`).
 The component of degree `m` of `B_m`, the padding, the substitution and the count are proved, with sizes counted in gates where the manuscript counts wires.
 [BooleanAnalysis/IndicatorComponent.lean](../CslibFrontier/Foundations/BooleanAnalysis/IndicatorComponent.lean) proves that the homogeneous component of an indicator polynomial at its number of ones is the product of the variables where the point is one, which Section 11 uses to read `HC_m` off the multilinear representative of `B_m`.
+[IncidenceCNF/UpperBound.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/UpperBound.lean) proves the `2 ^ O(√N)` upper bound of Remark 20 (at most `2 ^ n (5 N + 3)` gates over every commutative ring) by a formula that adds up the `2 ^ n` terms of the value of `P` at every point, rather than through the remark's read-once branching programs and the prefix simulation of Section 10.1 (the branching programs and their bound are not formalized), and concludes, as an immediate consequence not stated in the manuscript, that a `2 ^ (N ^ δ)` lower bound for every large `n` has `δ ≤ 1 / 2`.
 [IncidenceCNF/Verifier.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/Verifier.lean) proves the verifier step of Section 11: weighted Boolean verifiers of fan-in two (the model of Section 3.3 of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*), and the manuscript's verifier for `P_n` over pairs of disjoint vertex sets, with value `P_n` over every commutative ring and length at most `15 N + 3`.
 With the Hamiltonian-cycle step toward that paper's Lemma 3.4 ([openai-metric-ports26](#openai-metric-ports26)), it proves `VerifierProjection` over every commutative ring, so the Section 11 transfer rests on `SMLBound` alone; Section 11 uses no other part of Lemma 3.4, and its degree bound, disjoint endpoints of the variable arcs, permanent part and polynomial-time construction are not proved here.
 This is the source tracked by #8623; its Theorem 1 and the remaining steps are not formalized here.
@@ -5107,6 +5112,20 @@ Every variable lies in a row there, where the paper first sets the other variabl
 The lemma's claim for degree-component border size (closures) is not formalized; it remains open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 [Balanced cuts](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/comparison.tex#L63-L98).
 
+<a id="openai-diagonal26"></a>
+## openai-diagonal26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Lemma 2.2 (diagonal price in a ball).
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`; the companion paper it cites for submodularity and the flat law has key `OpenAI2026EuclideanSpectrum`.
+[DiagonalRate.lean](../CslibFrontier/Foundations/Geometry/DiagonalRate.lean) proves a step of the lemma, conditional on three hypotheses (`DiagonalRate.Axioms.le_of_dist_le`).
+For any function `δ` on the finite sets of `Y × E` that is monotone, submodular on intersecting sets and equal to the Gaussian mean width on isometric copies of finite subsets of convex Euclidean sets (the paper's patch formula), `n ≥ 1` sites within distance `r` of a point of a geodesic space `Y`, placed at coordinate zero of a real normed space `E` that contains every `ℝ^k`, have `δ(A) ≤ r (2 √(π log n) + 1)`.
+This is the lemma's order bound `O(r √(log n))`, from the paper's choice `t = √(2 log n)`; its sharper bound `√(2π) r n φ(Φ⁻¹(1 - 1/n))` is not formalized.
+The proof is the second half of the paper's, with the vertices of a cube `{-c, c}^j` as the base set in place of a finite net of a ball, before letting `j → ∞`.
+The first half, which derives the patch formula from the flat law of *Euclidean Geometry in the Asymptotic Spectrum of Tensors*, the submodularity taken from that paper, and the connection between `δ` and spectral prices are not formalized; they remain open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[Diagonal price in a ball](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/prices.tex#L183-L267).
+
 <a id="openai-distinctness26"></a>
 ## openai-distinctness26
 
@@ -5189,6 +5208,19 @@ Bibliography key `OpenAI2026HamiltonianPermanent`.
 The interpolation is the low-degree extension of [LowDegreeExtension.lean](../CslibFrontier/Foundations/Data/Code/LowDegreeExtension.lean), which now also proves that a polynomial of degree at most `|H| - 1` in each variable is the low-degree extension of its values on the grid.
 The tensor itself, its binary encoding and the rest of Theorem 11.2 are not formalized there.
 [Packed binary witness](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/packing.tex#L100-L292).
+
+<a id="openai-parse26"></a>
+## openai-parse26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Lemma 16.1 (parse tables).
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[ParseTable.lean](../CslibFrontier/Computability/Circuit/Arithmetic/ParseTable.lean) builds the table of the lemma by the paper's recursion, with `s + 1` gate slots for a polynomial computed within `s` nodes (`ComputedWithin`), the last slot copying the output.
+It proves, over every commutative ring, that some specialization of the parameters gives the homogeneous component of degree `n`, that each coordinate has total degree at most `2n - 1` in the parameters, and that its coefficient `ℓ¹`-norm (`MvPolynomial.coeffNorm1`) is at most `B^{2n - 1}` for `B ≥ max(m, n (s + 1)²)`.
+The paper's lemma is over a field with `2n` variables, and its size counts binary addition, subtraction and multiplication gates with variables and scalars free ([circuit size](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/intro.tex#L42-L49)).
+`ComputedWithin` counts inputs and constants as nodes as well; a circuit of the paper's size `s` in `m` variables is computed within `m + 5s` nodes, so the parameter count `(s + 1) m + (s + 1)³ (n + 1)²` and the norm bound keep the paper's `(n + s)^{O(1)}` and `O(n log (n + s + 2))`.
+[Parse tables](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/parse.tex#L31-L67).
 
 <a id="openai-random-insertion26"></a>
 ## openai-random-insertion26

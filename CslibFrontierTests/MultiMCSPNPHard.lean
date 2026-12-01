@@ -30,7 +30,7 @@ open Turing.MultiTapeTM
 
 /-! ### The reduction from `GapSetCover 3` -/
 
-example : ComputableInPolyTime Reduction.reduce (encPair encSetCover encBits) encInstance :=
+example : ComputableInPolyTime Reduction.reduce (encProd encSetCover encBits) encInstance :=
   Reduction.computableInPolyTime_reduce
 
 example : RPReducible encSetCover encInstance (GapSetCover 3)

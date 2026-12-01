@@ -59,7 +59,7 @@ private theorem length_lt_primeFor {ℓ v : ℕ} (hv : v ≤ primeFor ℓ) : (en
 
 private theorem length_encFrame_le {fr : Frame} {P : ℕ} (h : (encNat fr.round).length ≤ P) :
     (encFrame fr).length ≤ 2 * P + 25 := by
-  rw [encFrame_apply, length_encPair, show (Frame.equiv fr).1 = fr.round from rfl]
+  rw [encFrame_apply, length_encProd, show (Frame.equiv fr).1 = fr.round from rfl]
   have := length_encFinEnum_lt (Frame.equiv fr).2
   simp only [Nat.card_eq_fintype_card, Fintype.card_prod, Fintype.card_fin, Fintype.card_bool]
     at this
@@ -187,7 +187,7 @@ theorem stateBudget_le {ℓ H : ℕ} {s : State} (hb : Bounds ℓ H s) :
       3 * L + 10 := by omega
   have hXY := Nat.mul_le_mul hX hY
   simp only [stateBudget, stepBudget, encStepInT, encTuple_apply, encTupleFields, Tuple.equiv,
-    Equiv.coe_fn_mk, encRegs, encCtlTuple_apply, encCtlTupleFields, length_encPair, State.toTuple,
+    Equiv.coe_fn_mk, encRegs, encCtlTuple_apply, encCtlTupleFields, length_encProd, State.toTuple,
     spaceBound, encBool_apply, List.length_singleton] at hXY ⊢
   nlinarith
 

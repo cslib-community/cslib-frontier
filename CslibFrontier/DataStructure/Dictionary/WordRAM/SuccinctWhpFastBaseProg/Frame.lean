@@ -20,10 +20,11 @@ This module defines the compositional transition invariant `FastStateStep` for f
 2. `FastStateStep` reflexivity/transitivity, `bTreeSliceMemRep_congr`, and `FastMemRep`
    slice/buffer projections (`FastMemRep.slice_rep`, `FastMemRep.buf_rep`).
 3. `CostBoundedStep`, the final state, result, cost bound and validity of one run of a
-   `Memory.Prog`, with its `pure`/`bind`/`if` composition rules, the single memory accesses as
-   steps (`CostBoundedStep.memRead`, `.memWrite`, `.readPackedGen`, `.writePackedGen`), and
-   `CostBoundedStep.runSpec`, which reads a spec's frontier, cost, validity and final-memory
-   conclusions off one step.
+   `Memory.Prog`, with its `pure`/`bind`/`if` composition rules, transport to a program that
+   runs like another one (`CostBoundedStep.of_run`), the single memory accesses as steps
+   (`CostBoundedStep.memRead`, `.memWrite`, `.readPackedGen`, `.writePackedGen`), and
+   `CostBoundedStep.runSpec` and `.toSpec`, which read a spec's conclusions (frontier or final
+   state, result, cost, validity, final memory) off one step.
 4. `readPacked_writePacked_update`: a packed read after a packed write, as `Function.update`.
 
 ## Main definitions
@@ -39,7 +40,7 @@ This module defines the compositional transition invariant `FastStateStep` for f
   `bTreeSliceMemRep_congr`, `bufTrie_caps_of_bounds`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.CostBoundedStep.memRead`,
   `CostBoundedStep.memWrite`, `CostBoundedStep.readPackedGen`, `CostBoundedStep.writePackedGen`,
-  `CostBoundedStep.runSpec`.
+  `CostBoundedStep.of_run`, `CostBoundedStep.runSpec`, `CostBoundedStep.toSpec`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.readPacked_writePacked_update`.
 -/
 
@@ -284,6 +285,16 @@ theorem writePackedGen {N base off k idx v : ℕ} (hw : 0 < w) (hk : k ≤ w) (h
   ⟨clientState_writePackedGen _ _ _ _ _ _ s, rfl, (memoryCost_writePackedGen _ s).le,
     validProg_writePacked hw hk hidx hbnd⟩
 
+/-- A program `p` that from `s` ends, answers and validates like `q`, at `D` more memory
+operations, inherits each cost-bounded step of `q`. -/
+theorem of_run {p q : Memory.Prog α} {r : α} {D : ℕ}
+    (hst : (Memory.spec 0).clientState s p = (Memory.spec 0).clientState s q)
+    (hres : (Memory.spec 0).clientResult s p = (Memory.spec 0).clientResult s q)
+    (hmc : memoryCost p s = D + memoryCost q s) (hvp : ValidProg w F s q → ValidProg w F s p)
+    (h : CostBoundedStep w F s q s' r C) : CostBoundedStep w F s p s' r (D + C) :=
+  ⟨hst.trans h.clientState_eq, hres.trans h.clientResult_eq,
+    hmc ▸ Nat.add_le_add_left h.memoryCost_le D, hvp h.validProg⟩
+
 /-- The frontier, cost, validity and final-memory conclusions of a program spec, read off a
 cost-bounded run that ends in memory `m` with the frontier unchanged. -/
 theorem runSpec {p : Memory.Prog α} {r : α} {m : ℕ → ℕ} {P Q : (ℕ → ℕ) → Prop}
@@ -294,6 +305,14 @@ theorem runSpec {p : Memory.Prog α} {r : α} {m : ℕ → ℕ} {P Q : (ℕ → 
       Q ((Memory.spec 0).clientState s p).mem := by
   rw [h.clientState_eq]
   exact ⟨rfl, h.memoryCost_le.trans hC, h.validProg, hP, hQ⟩
+
+/-- The final-state, result, cost and validity conclusions of a program spec, read off a
+cost-bounded step whose result is `r'` and whose cost bound is at most `C'`. -/
+theorem toSpec {p : Memory.Prog α} {r r' : α} (h : CostBoundedStep w F s p s' r C) (hr : r = r')
+    (hC : C ≤ C') :
+    (Memory.spec 0).clientState s p = s' ∧ (Memory.spec 0).clientResult s p = r' ∧
+      memoryCost p s ≤ C' ∧ ValidProg w F s p :=
+  ⟨h.clientState_eq, h.clientResult_eq.trans hr, h.memoryCost_le.trans hC, h.validProg⟩
 
 end CostBoundedStep
 

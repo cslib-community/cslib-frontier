@@ -322,7 +322,7 @@ Start with a logspace certificate for the callback; the client composes it with 
 /-- A supplied logspace certificate composes with the registered rules. -/
 example (f : List Bool → Bool) (hf : ComputableInLogSpace f encBits encBool) :
     ComputableInLogSpace (fun p : List Bool × List Bool => [f (p.1 ++ p.2), f p.2])
-      (encPair encBits encBits) (encList encBool) := by
+      (encProd encBits encBits) (encList encBool) := by
   fun_prop
 ```
 

@@ -122,7 +122,7 @@ theorem isOraclePPTOn_askWitness :
 
 theorem isOraclePPTWithAux_askWitness :
     IsOraclePPTWithAux encBits encBits (fun a z => askWitness a.length a z) := by
-  have h : IsOraclePPTOn (encPair encBits encBits) encBits
+  have h : IsOraclePPTOn (encProd encBits encBits) encBits
       (fun (p : List Bool × List Bool) => askWitness p.1.length p.1 p.2) :=
     IsOraclePPTOn.query_take () (ComputableInPolyTime.const []) (ComputableInPolyTime.const 1)
   simpa [askWitness] using
@@ -182,11 +182,11 @@ theorem not_instanceAuxiliaryInputZeroKnowledge_leakWitness :
   intro hzk
   obtain ⟨S, _, _, _, _, hS⟩ :=
     hzk (fun x z => askWitness x.length x z) isOraclePPTWithAux_askWitness
-  have hD_on : IsPPTOn (encPair (encPair encBits encBits) encBits) encBool
+  have hD_on : IsPPTOn (encProd (encProd encBits encBits) encBits) encBool
       (fun p : (List Bool × List Bool) × List Bool => isTrueView p.1.2) := by
     unfold isTrueView
     ppt
-  have hD : IsPPTWithAux (encPair encBits encBits) encBool
+  have hD : IsPPTWithAux (encProd encBits encBits) encBool
       (fun (p : List Bool × List Bool) _ => isTrueView p.2) := by
     simpa using hD_on.isPPTWithAux_take
       (program := fun (p : List Bool × List Bool) _ => isTrueView p.2) 0 0

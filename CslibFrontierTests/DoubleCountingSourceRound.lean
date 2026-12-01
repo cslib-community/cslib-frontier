@@ -59,7 +59,7 @@ example
     (hentry : ComputableInSpace (fun q : State => mixedStart q.context (request q)) encState
       (encSum (encOption encBool) encBool) fun q => (encState q).length) :
     let encCallback := encSum (encOption encBool) encBool
-    let encStep := encPair (encMachineState (Option Bool ⊕ Bool) encCallback) encReadChoice
+    let encStep := encProd (encMachineState (Option Bool ⊕ Bool) encCallback) encReadChoice
     ComputableInSpace tieRound.next encStep (encMachineState (Option Bool ⊕ Bool) encCallback)
       fun p => (encStep p).length := by
   have hfinish := sumElim (of_inO (ComputableInDegree.id' (enc := encOption encBool)).inO_one)

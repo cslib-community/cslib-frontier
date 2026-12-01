@@ -324,8 +324,8 @@ private theorem isMergedCert_mem_PPolyOn (hNP : NP encBits ⊆ PPolyOn encBits) 
     {q : MergeInput × List Bool |
       IsMergedCert q.1.header.arity q.1.header.size q.1.header.subcube
         (mergeCert₀ q.1) (mergeCert₁ q.1) q.2} ∈
-      PPolyOn (encPair encMerge encBits) := by
-  let encQ := encPair encMerge encBits
+      PPolyOn (encProd encMerge encBits) := by
+  let encQ := encProd encMerge encBits
   have hq1 : ComputableInPolyTime (fun q : MergeInput × List Bool => q.1) encQ encMerge :=
     fst encMerge encBits
   have hn : ComputableInPolyTime (fun q : MergeInput × List Bool => q.1.header.arity)
@@ -346,7 +346,7 @@ private theorem isMergedCert_mem_PPolyOn (hNP : NP encBits ⊆ PPolyOn encBits) 
   have hvalid : {q : MergeInput × List Bool |
       validCertificate q.1.header.arity q.1.header.size q.2 = true} ∈ PPolyOn encQ :=
     PPolyOn.of_computableInPolyTime (computableInPolyTime_validCertificate hn hs hw)
-  let encQX := encPair encQ encBits
+  let encQX := encProd encQ encBits
   have hqx1 : ComputableInPolyTime (fun r : (MergeInput × List Bool) × List Bool => r.1)
       encQX encQ := fst encQ encBits
   have hagrees_pt : {r : (MergeInput × List Bool) × List Bool |
@@ -367,9 +367,9 @@ private theorem isMinMergedCert_mem_PPolyOn (hNP : NP encBits ⊆ PPolyOn encBit
     {q : MergeInput × List Bool |
       IsMinMergedCert q.1.header.arity q.1.header.size q.1.header.subcube
         (mergeCert₀ q.1) (mergeCert₁ q.1) q.2} ∈
-      PPolyOn (encPair encMerge encBits) := by
-  let encQ := encPair encMerge encBits
-  let encQW := encPair encQ encBits
+      PPolyOn (encProd encMerge encBits) := by
+  let encQ := encProd encMerge encBits
+  let encQW := encProd encQ encBits
   have hmerged := isMergedCert_mem_PPolyOn hNP
   have hmerged' : {r : (MergeInput × List Bool) × List Bool |
       IsMergedCert r.1.1.header.arity r.1.1.header.size r.1.1.header.subcube
@@ -401,7 +401,7 @@ polynomial-time predicates, nonuniform quantifier elimination puts it in `PPolyO
 [McKayMurrayWilliams2019, Section 2.1 and Section 5 (proof of Theorem 1.4)]. -/
 theorem circuitMinMergeLanguage_mem_PPolyOn (hNP : NP encBits ⊆ PPolyOn encBits) :
     CircuitMinMergeLanguage ∈ PPolyOn encMerge := by
-  let encQ := encPair encMerge encBits
+  let encQ := encProd encMerge encBits
   have hok : {a : MergeInput | mergeOk₀ a = true ∧ mergeOk₁ a = true} ∈ PPolyOn encMerge := by
     have hcs : ComputableInPolyTime MergeInput.childStates encMerge encBits := by fun_prop
     simpa [Bool.and_eq_true, mergeOk₀, mergeOk₁] using PPolyOn.of_computableInPolyTime
@@ -758,7 +758,7 @@ private theorem length_delimit_encHeader_add_le {n s : ℕ} {p : List Bool} (hp 
   have hj : (j : ℕ) < stateWidth n s := j.isLt
   have hsw : stateWidth n s ≤ 3 * (n + s + 1) ^ 2 + 1 :=
     Nat.add_le_add_right (certLength_le_three_mul_sq n s) 1
-  simp only [encHeader_apply, encHeaderFields, length_delimit, length_encPair, encUnary_apply,
+  simp only [encHeader_apply, encHeaderFields, length_delimit, length_encProd, encUnary_apply,
     List.length_replicate, encBits_apply]
   nlinarith
 

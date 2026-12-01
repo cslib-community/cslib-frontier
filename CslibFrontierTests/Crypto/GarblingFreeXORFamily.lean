@@ -104,7 +104,7 @@ example (k : ℕ) (hk : 0 < k) (x₀ x₁ x₂ : Bool) (g : Scheme.Garbled)
 /-- The toy hash is computed in polynomial time. -/
 theorem toyHash_polyTime : Turing.MultiTapeTM.ComputableInPolyTime
     (fun p : List Bool × List Bool => toyHash p.1 p.2)
-    (Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
+    (Cslib.Encoding.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
     Turing.MultiTapeTM.encBits := by
   polytime [toyHash]
 
@@ -118,8 +118,8 @@ example {hash : List Bool → List Bool → List Bool} (h : CircularCorrelationR
   FreeXOR.scheme_isEfficient h.polyTime
 
 /-- The simulator with the toy hash is PPT. -/
-example : IsPPTOn (Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encUnary
-      (Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encBits FreeXOR.encXorTopology)) encPrvView
+example : IsPPTOn (Cslib.Encoding.encProd Turing.MultiTapeTM.encUnary
+      (Cslib.Encoding.encProd Turing.MultiTapeTM.encBits FreeXOR.encXorTopology)) encPrvView
     (fun (k, y, t) => FreeXOR.simWord toyHash k y t) :=
   FreeXOR.isPPTOn_simWord toyHash_polyTime
 
@@ -214,8 +214,8 @@ example : prvSimAdvantage (FreeXOR.scheme toyHash) FreeXOR.phiXor 5
 simulator for `adversary` with negligible `prv.sim` advantage over `phiXor`. -/
 example {hash : List Bool → List Bool → List Bool} (h : CircularCorrelationRobust hash) :
     ∃ S : ℕ → PrvSimulator FreeXOR.XorTopology,
-      IsPPTOn (Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encUnary
-        (Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encBits FreeXOR.encXorTopology))
+      IsPPTOn (Cslib.Encoding.encProd Turing.MultiTapeTM.encUnary
+        (Cslib.Encoding.encProd Turing.MultiTapeTM.encBits FreeXOR.encXorTopology))
         encPrvView (fun (k, y, φ) => S k y φ) ∧
       Negligible fun k => prvSimAdvantage (FreeXOR.scheme hash) FreeXOR.phiXor k (S k)
         (adversary k) :=

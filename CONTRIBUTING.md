@@ -200,7 +200,7 @@ declare field-tuple structure encodings with `enc_structure`, and keep unary ver
 representations and framing visible in the name or its docstring. For example, the query-machine
 certificates take
 `ComputableInSpace M.next (encStateRead encS) encS fun p => (encStateRead encS p).length`
-rather than restating `encPair encS (encOption encBool)` twice; `encStateRead` is documented as a
+rather than restating `encProd encS (encOption encBool)` twice; `encStateRead` is documented as a
 state paired with the bit read, with the state framed. Because the name is reducible, the
 statement is definitionally unchanged, and `enc_len`, `fun_prop` and the combinators' simp lemmas
 see through it; syntactic tools such as `omega` do not. New and changed statements follow the

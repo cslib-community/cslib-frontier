@@ -36,8 +36,8 @@ private noncomputable def falseHandlerCompiler :
       ({ reply := [false], state := !call.state } : HandlerResult Bool))
       (eHandlerCall 1 encBool) (eHandlerResult encBool) := by
   let tail : NativeCompiler (fun call : HandlerCall 1 Bool => (call.request, call.state))
-      (eHandlerCall 1 encBool) (encPair encBits encBool) :=
-    (NativeCompiler.second (eOperation 1) (encPair encBits encBool)).ofInputEq
+      (eHandlerCall 1 encBool) (encProd encBits encBool) :=
+    (NativeCompiler.second (eOperation 1) (encProd encBits encBool)).ofInputEq
       (fun call : HandlerCall 1 Bool => (call.operation, call.request, call.state)) fun _ => rfl
   let state := (NativeCompiler.second encBits encBool).comp tail
   let reply := NativeCompiler.const (eHandlerCall 1 encBool) encBits [false]
@@ -59,18 +59,18 @@ noncomputable example {α : Type} (enc : α ↪ List Bool) (r : ℕ) :
 
 /-- Public handler-run encodings retain their documented source/state and output/state layouts. -/
 example (input : HandlerRunInput Bool) (output : HandlerRunOutput Bool) :
-    eHandlerRunInput encBool input = encPair eRunInput encBool (input.source, input.handlerState) ∧
+    eHandlerRunInput encBool input = encProd eRunInput encBool (input.source, input.handlerState) ∧
       eHandlerRunOutput encBool output =
-        encPair (encList encUnary) encBool (output.output, output.handlerState) :=
+        encProd (encList encUnary) encBool (output.output, output.handlerState) :=
   ⟨rfl, rfl⟩
 
 /-- Handler request, result and in-loop state preserve the original right-nested tuple bytes. -/
 example (call : HandlerCall 1 Bool) (result : HandlerResult Bool) (state : RetainedState Bool) :
-    eHandlerCall 1 encBool call = encPair (eOperation 1) (encPair encBits encBool)
+    eHandlerCall 1 encBool call = encProd (eOperation 1) (encProd encBits encBool)
         (call.operation, call.request, call.state) ∧
-      eHandlerResult encBool result = encPair encBits encBool (result.reply, result.state) ∧
+      eHandlerResult encBool result = encProd encBits encBool (result.reply, result.state) ∧
       eRetainedState encBool state =
-        encPair eLoopState encBool (state.source, state.handlerState) :=
+        encProd eLoopState encBool (state.source, state.handlerState) :=
   ⟨rfl, rfl, rfl⟩
 
 /-- The shared retained-command query view exposes the exact selected fields, and its compiler
@@ -87,7 +87,7 @@ example (state : RetainedState Bool) (request : List ℕ) (next : ℕ) (pending 
 /-- Replacing the former tuple payload with named fields preserves every encoded word. -/
 example (payload : RetainedQueryPayload 1) :
     eRetainedQueryPayload 1 payload =
-      encPair (eOperation 1) (encPair (encList encUnary) (encPair encUnary eICfg))
+      encProd (eOperation 1) (encProd (encList encUnary) (encProd encUnary eICfg))
         (payload.operation, payload.request, payload.next, payload.pending) :=
   rfl
 

@@ -91,9 +91,9 @@ example : (([] : CNF ℕ), ([] : CNF ℕ)) ∉ SATUNSAT := by
   exact h ⟨fun _ => true, rfl⟩
 
 example :
-    PolyTimeReducible encCNF (encPair encCNF encCNF) (SAT ∩ UNSAT) SATUNSAT ∧
-    (SATUNSAT ∩ SATUNSAT) ∈ DP (encPair encCNF encCNF) ∧
-    SATUNSAT ∈ DP (encPair encCNF encCNF) :=
+    PolyTimeReducible encCNF (encProd encCNF encCNF) (SAT ∩ UNSAT) SATUNSAT ∧
+    (SATUNSAT ∩ SATUNSAT) ∈ DP (encProd encCNF encCNF) ∧
+    SATUNSAT ∈ DP (encProd encCNF encCNF) :=
   ⟨SATUNSAT_dpComplete.2 encCNF (SAT ∩ UNSAT) ⟨SAT, SAT.mem_NP, UNSAT, UNSAT_mem_coNP, rfl⟩,
    inter_mem_DP SATUNSAT_dpComplete.1 SATUNSAT_dpComplete.1,
    (PolyTimeReducible.refl _ _).mem_DP SATUNSAT_dpComplete.1⟩

@@ -15,10 +15,10 @@ open Turing.MultiTapeTM
 
 example {α β : Type} (ea : α ↪ List Bool) (eb : β ↪ List Bool)
     (xs : List α) (b : β) (a : α) (ha : a ∈ xs) :
-    (ea a).length ≤ (encPair (encList ea) eb (xs, b)).length := by
+    (ea a).length ≤ (encProd (encList ea) eb (xs, b)).length := by
   have he : (ea a).length ≤ (encList ea xs).length := by
     simp only [enc_component, ha]
-  exact he.trans (length_le_encPair_left (encList ea) eb (xs, b))
+  exact he.trans (length_le_encProd_left (encList ea) eb (xs, b))
 
 -- The element encoding is absent from the suffix goal: select it explicitly.
 example (xs : List Bool) (i : ℕ) :
