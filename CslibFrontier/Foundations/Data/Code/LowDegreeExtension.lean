@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Code.ReedMuller
 import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 import Mathlib.Algebra.MvPolynomial.Equiv
+import Mathlib.Combinatorics.Nullstellensatz
 public import Mathlib.LinearAlgebra.Lagrange
 
 /-!
@@ -26,8 +27,10 @@ polynomial of the node `h a` among the nodes `h H`
 `m * (|H| - 1)` (`Cslib.Code.lowDegreeExtension_mem_reedMuller`). It is also the evaluation of a
 polynomial of degree at most `|H| - 1` in each variable
 (`Cslib.Code.exists_degreeOf_le_eval_eq_lowDegreeExtension`), which is
-[Goldreich, Exercise 7.12][Goldreich2007DraftR4]. For `H = {0, 1}` it is the multilinear extension,
-which is not stated here.
+[Goldreich, Exercise 7.12][Goldreich2007DraftR4]. Conversely, for nonempty `H`, a polynomial of
+degree at most `|H| - 1` in each variable is the low-degree extension of its values on the grid
+(`Cslib.Code.eval_eq_lowDegreeExtension`): it is determined by them. For `H = {0, 1}` it is the
+multilinear extension, which is not stated here.
 
 Low-degree extensions encode truth tables into Reed–Muller codewords: the truth table of a
 function on `n = m * b` bits, read as a function on `(BitString b) ^ m`, extends to a polynomial
@@ -46,6 +49,8 @@ no running time is formalized in this module.
 * `Cslib.Code.lowDegreeExtension_mem_reedMuller`: it is a Reed–Muller codeword.
 * `Cslib.Code.exists_degreeOf_le_eval_eq_lowDegreeExtension`: it has individual degree at most
   `|H| - 1` (Goldreich, Exercise 7.12).
+* `Cslib.Code.eval_eq_lowDegreeExtension`: a polynomial of individual degree at most `|H| - 1` is
+  the low-degree extension of its values on the grid.
 
 ## References
 
@@ -122,6 +127,30 @@ theorem exists_degreeOf_le_eval_eq_lowDegreeExtension (h : H ↪ F) (f : (Fin m 
       ≤ ∑ i, if j = i then Fintype.card H - 1 else 0 :=
         sum_le_sum fun i _ => (degreeOf_toMvPolynomial_le _ i j).trans <| by rw [hL]
     _ = Fintype.card H - 1 := by simp
+
+/-- **Interpolation on the grid**: for nonempty `H`, a polynomial of degree at most `|H| - 1` in
+each variable is the low-degree extension of its values on the grid `H ^ m`,
+`P(x) = ∑ u, P(h ∘ u) * ∏ i, L (u i) (x i)`. Its difference with the polynomial of
+`exists_degreeOf_le_eval_eq_lowDegreeExtension` vanishes on the grid, so it is zero by the
+combinatorial Nullstellensatz (`MvPolynomial.eq_zero_of_eval_zero_at_prod_finset`). -/
+theorem eval_eq_lowDegreeExtension [Nonempty H] (h : H ↪ F) {P : MvPolynomial (Fin m) F}
+    (hP : ∀ i, P.degreeOf i ≤ Fintype.card H - 1) (x : Fin m → F) :
+    MvPolynomial.eval x P =
+      lowDegreeExtension h (fun u => MvPolynomial.eval (fun i => h (u i)) P) x := by
+  classical
+  obtain ⟨Q, hQ, hQx, hQu⟩ :=
+    exists_degreeOf_le_eval_eq_lowDegreeExtension h fun u => MvPolynomial.eval (fun i => h (u i)) P
+  have hPQ : P - Q = 0 := by
+    refine MvPolynomial.eq_zero_of_eval_zero_at_prod_finset _ (fun _ => univ.map h)
+      (fun i => ?_) fun y hy => ?_
+    · rw [card_map, card_univ]
+      have := Fintype.card_pos (α := H)
+      exact (MvPolynomial.degreeOf_sub_le i P Q).trans_lt (max_lt (by grind) (by grind))
+    · choose u hu using fun i => mem_map.1 (hy i)
+      obtain rfl : (fun i => h (u i)) = y := funext fun i => (hu i).2
+      rw [map_sub, hQu]
+      exact sub_self _
+  rw [← hQx, sub_eq_zero.1 hPQ]
 
 /-- **The low-degree extension is a Reed–Muller codeword** of degree `m * (|H| - 1)`: its
 polynomial has degree at most `|H| - 1` in each of the `m` variables. -/

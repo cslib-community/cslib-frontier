@@ -83,7 +83,7 @@ def sendEncoding (reveal : Bool) : (sendFamily reveal).Encoding where
   input := { Rep := fun _ => Bool, enc := fun _ => encBool, rep := fun _ _ _ => .refl Bool }
   output := { Rep := fun _ => Bool, enc := fun _ => encBool, rep := fun _ _ _ => .refl Bool }
   view :=
-    { Rep := fun _ => Bool × Bool, enc := fun _ => encPair encBool encBool
+    { Rep := fun _ => Bool × Bool, enc := fun _ => encProd encBool encBool
       rep := fun _ _ i => ⟨viewBits i, viewBits_injective i⟩ }
 
 /-- The trivial setup law. -/
@@ -133,7 +133,7 @@ theorem isPPT_compareEnvironment : compareEnvironment.IsPPT (sendEncoding false)
     have houtput : ComputableInPolyTime (fun y : GuessInput (sendFamily false) {1} => y.outputs 0)
         (encGuessInput (sendEncoding false)) encBool :=
       (ComputableInPolyTime.dpi_apply _ 0).comp houtputs
-    exact ((ComputableInPolyTime.of_finite (encIn := encPair encBool encBool)
+    exact ((ComputableInPolyTime.of_finite (encIn := encProd encBool encBool)
       (fun p : Bool × Bool => decide (p.1 = p.2))).comp (hreceived.prod houtput)).isPPTOn
 
 /-- Every real run of `compareEnvironment` accepts. -/
@@ -219,7 +219,7 @@ theorem isPPT_sendSimulator : sendSimulator.IsPPT (sendEncoding true) := by
     (ComputableInPolyTime.dpi_apply _ receiver).comp houtputs
   have hwords : ComputableInPolyTime (fun x : SimInput (sendFamily true) {1} =>
       encPi encBits fun _ : ({1} : Finset (Fin 2)) =>
-        encPair encBool encBool (x.inputs receiver, x.outputs receiver))
+        encProd encBool encBool (x.inputs receiver, x.outputs receiver))
       (encSimInput (sendEncoding true)) encBits :=
     (ComputableInPolyTime.pi fun _ =>
       ComputableInPolyTime.encoding_comp (ComputableInPolyTime.prod hin hout)).encoding_comp

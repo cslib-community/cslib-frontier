@@ -181,27 +181,27 @@ example : FixedKey.decrypt decryptionCircuits 0 [] [] = false := by decide +kern
 example : FixedKey.decrypt decryptionCircuits 0 [true] [] = true := by decide +kernel
 
 -- These are certificates for the actual Scheme fields, uniformly over complete encoded inputs.
-example : IsPPTOn encUnary (encPair encBits encBits) (FixedKey.scheme decryptionCircuits).keyGen :=
+example : IsPPTOn encUnary (encProd encBits encBits) (FixedKey.scheme decryptionCircuits).keyGen :=
   FixedKey.isPPTOn_scheme_keyGen keyGen_ppt encrypt_ppt decryptionCircuits
 
-example : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+example : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => (FixedKey.scheme decryptionCircuits).encrypt p.1 p.2.1 p.2.2) :=
   FixedKey.isPPTOn_scheme_encrypt encrypt_ppt decryptionCircuits
 
 example : ComputableInPolyTime
     (fun p : ℕ × List Bool × List Bool =>
       (FixedKey.scheme decryptionCircuits).decrypt p.1 p.2.1 p.2.2)
-    (encPair encUnary (encPair encBits encBits)) encBool :=
+    (encProd encUnary (encProd encBits encBits)) encBool :=
   FixedKey.computableInPolyTime_scheme_decrypt decryptionCircuits circuits_poly
 
 example : IsPPTOn
-    (encPair encUnary (encPair encBits (encPair (Boolean.encCircuit 1) (encList encBits)))) encBits
+    (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits)))) encBits
     (fun p => (FixedKey.scheme decryptionCircuits).evaluate p.1 p.2.1 p.2.2.1 p.2.2.2) :=
   FixedKey.isPPTOn_scheme_evaluate encrypt_ppt decryptionCircuits circuits_poly
     evaluate_ppt
 
 -- The same evaluator certificate also applies to an empty, malformed public artifact.
-example : IsPPTOn (encPair encUnary (encPair (Boolean.encCircuit 1) (encList encBits))) encBits
+example : IsPPTOn (encProd encUnary (encProd (Boolean.encCircuit 1) (encList encBits))) encBits
     (fun p => FixedKey.evaluate decryptionCircuits p.1 [] p.2.1 p.2.2) := by
   apply FixedKey.isPPTOn_evaluate encrypt_ppt decryptionCircuits circuits_poly
     evaluate_ppt
@@ -209,8 +209,8 @@ example : IsPPTOn (encPair encUnary (encPair (Boolean.encCircuit 1) (encList enc
 
 -- Raw evaluation charges arbitrary code and binary references, not just well-typed circuits.
 example : IsPPTOn
-    (encPair encUnary (encPair encBits (encPair (encList encBits)
-      (encPair (encList encBits) (encPair encUnary Boolean.encCode))))) (encList encBits)
+    (encProd encUnary (encProd encBits (encProd (encList encBits)
+      (encProd (encList encBits) (encProd encUnary Boolean.encCode))))) (encList encBits)
     (fun p => FixedKey.evaluateCircuit decryptionCircuits p.1 p.2.1 p.2.2.1
       p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2) := by
   apply FixedKey.isPPTOn_evaluateCircuit encrypt_ppt decryptionCircuits circuits_poly

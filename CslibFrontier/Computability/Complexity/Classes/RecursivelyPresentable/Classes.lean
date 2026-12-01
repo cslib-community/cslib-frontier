@@ -88,8 +88,6 @@ public section
 
 namespace Cslib.Complexity
 
-attribute [local irreducible] ComputableInPolyTime
-
 /-! ### Closure under finite variations -/
 
 /-- **Each level `Σₖᵖ` is closed under finite variations.** -/
@@ -180,7 +178,7 @@ private theorem mem_SigmaP_encBits_iff {k : ℕ} {A : Set (List Bool)} :
     A ∈ SigmaP k encBits ↔
       ∃ d i : ℕ, ∀ a : List Bool, a ∈ A ↔
         Alternation true (List.replicate k (Ladner.clock d a.length))
-          fun w => UniformDiagonalization.pIndexed (i, frame a ++ w) = true := by
+          fun w => UniformDiagonalization.pIndexed (i, delimit a ++ w) = true := by
   constructor
   · rintro ⟨ps, V, hk, hV, hA⟩
     obtain ⟨d, hd⟩ := exists_clock_ge ps
@@ -190,24 +188,25 @@ private theorem mem_SigmaP_encBits_iff {k : ℕ} {A : Set (List Bool)} :
       hV.comp ((ComputableInPolyTime.fst encBits encBits).prod
         (computableInPolyTime_trimUniformBlocks ps (by fun_prop)
           ((unary_pow d).comp (by fun_prop)) (.snd encBits encBits)))
-    have hW : {u : List Bool | V' (unframe u, dropFrame u) = true} ∈ P encBits := by
-      have hunpairBits : ComputableInPolyTime (fun u : List Bool => (unframe u, dropFrame u))
+    have hW : {u : List Bool | V' (undelimit u, dropDelimited u) = true} ∈ P encBits := by
+      have hunpairBits : ComputableInPolyTime (fun u : List Bool => (undelimit u, dropDelimited u))
           encBits (encPair encBits encBits) := by fun_prop
-      exact ⟨fun u => V' (unframe u, dropFrame u), hV'.comp hunpairBits, fun _ => Iff.rfl⟩
+      exact ⟨fun u => V' (undelimit u, dropDelimited u), hV'.comp hunpairBits, fun _ => Iff.rfl⟩
     obtain ⟨i, -, hi⟩ := UniformDiagonalization.exists_setOf_pIndexed_eq hW 0
     refine ⟨d, i, fun a => ?_⟩
     rw [hA a, encBits_apply, ← alternation_trimUniformBlocks (fun p hp => hd p hp a.length), hk]
     refine alternation_congr fun w => ?_
-    have hu := Set.ext_iff.mp hi (frame a ++ w)
-    simpa only [Set.mem_ofPred_eq, unframe_frame_append, dropFrame_frame_append] using hu.symm
+    have hu := Set.ext_iff.mp hi (delimit a ++ w)
+    simpa only [Set.mem_ofPred_eq, undelimit_delimit_append, dropDelimited_delimit_append] using
+      hu.symm
   · rintro ⟨d, i, h⟩
     obtain ⟨f, hf, hfi⟩ := UniformDiagonalization.setOf_pIndexed_mem_P i
     have hfeq : f = fun u => UniformDiagonalization.pIndexed (i, u) :=
       funext fun u => Bool.eq_iff_iff.mpr (hfi u).symm
-    have hpair : ComputableInPolyTime (fun x : List Bool × List Bool => frame x.1 ++ x.2)
+    have hpair : ComputableInPolyTime (fun x : List Bool × List Bool => delimit x.1 ++ x.2)
         (encPair encBits encBits) encBits := .of_eq fun _ => rfl
     refine ⟨List.replicate k (clockPoly d),
-      fun x => UniformDiagonalization.pIndexed (i, frame x.1 ++ x.2),
+      fun x => UniformDiagonalization.pIndexed (i, delimit x.1 ++ x.2),
       List.length_replicate, (hfeq ▸ hf).comp hpair, fun a => ?_⟩
     simpa only [List.map_replicate, eval_clockPoly, encBits_apply] using h a
 
@@ -251,11 +250,10 @@ private theorem iterate_foldPair_enumList_add (pol : Bool) (m : ℕ) :
     simp only [List.map_cons, List.map_nil]
     rw [foldPair_flatMap_pair, iterate_foldPair_enumList_add pol m n]
     refine List.map_congr_left fun u _ => ?_
-    cases pol
-    · simp only [Bool.false_eq_true, ↓reduceIte, Cslib.BitString.enumList_succ, List.all_flatMap,
-        List.all_cons, List.all_nil, Bool.and_true, List.cons_append]
-    · simp only [↓reduceIte, Cslib.BitString.enumList_succ, List.any_flatMap,
-        List.any_cons, List.any_nil, Bool.or_false, List.cons_append]
+    cases pol <;>
+      simp only [Bool.false_eq_true, ↓reduceIte, Cslib.BitString.enumList_succ, List.all_flatMap,
+        List.all_cons, List.all_nil, Bool.and_true, List.any_flatMap, List.any_cons, List.any_nil,
+        Bool.or_false, List.cons_append]
 
 private def initPol (q : Bool) (k : ℕ) : Bool := (!·)^[k + 1] q
 
@@ -339,18 +337,6 @@ private theorem foldl_stepPair (pol : Bool) :
 private theorem computableInPolyTime_foldPair :
     ComputableInPolyTime (fun p : Bool × List Bool => foldPair p.1 p.2)
       (encPair encBool encBits) encBits := by
-  have hcomb : ComputableInPolyTime
-      (fun q : (Bool × ((Bool × Bool) × List Bool)) × Bool =>
-        if q.1.1 then q.1.2.1.2 || q.2 else q.1.2.1.2 && q.2)
-      (encPair (encPair encBool (encPair (encPair encBool encBool) encBits)) encBool) encBool := by
-    have hfin := ComputableInPolyTime.of_finite
-      (encIn := encPair encBool (encPair encBool encBool)) (encOut := encBool)
-      fun t : Bool × Bool × Bool => if t.1 then t.2.1 || t.2.2 else t.2.1 && t.2.2
-    have harg : ComputableInPolyTime
-        (fun q : (Bool × ((Bool × Bool) × List Bool)) × Bool => (q.1.1, q.1.2.1.2, q.2))
-        (encPair (encPair encBool (encPair (encPair encBool encBool) encBits)) encBool)
-        (encPair encBool (encPair encBool encBool)) := by fun_prop
-    exact hfin.comp harg
   have hstep : ComputableInPolyTime
       (fun q : (Bool × ((Bool × Bool) × List Bool)) × Bool => stepPair q.1.1 q.1.2 q.2)
       (encPair (encPair encBool (encPair (encPair encBool encBool) encBits)) encBool)
@@ -363,12 +349,9 @@ private theorem computableInPolyTime_foldPair :
     (par := Prod.fst) (list := Prod.snd) (init := fun _ => ((false, false), []))
     (step := stepPair) (.fst encBool encBits) (.snd encBool encBits) (.const ((false, false), []))
     hstep (.const 1) fun _ state b _ => by
-      by_cases h : state.1.1
-      · simp only [stepPair, h, ↓reduceIte, length_encPair, encBool_apply, List.length_singleton,
-          encBits_apply, List.length_append]
-        omega
-      · simp only [stepPair, h, Bool.false_eq_true, ↓reduceIte, length_encPair, encBool_apply,
-          List.length_singleton, encBits_apply]
+      by_cases h : state.1.1 <;>
+        simp only [stepPair, h, Bool.false_eq_true, ↓reduceIte, length_encPair, encBool_apply,
+          List.length_singleton, encBits_apply, List.length_append] <;>
         omega
   have heq : (fun p : Bool × List Bool => foldPair p.1 p.2) =
       Prod.snd ∘ fun p : Bool × List Bool => p.2.foldl (stepPair p.1) ((false, false), []) := by
@@ -435,12 +418,8 @@ private theorem two_pow_capWidth_budget (s : CapInput) :
   have hN : s.2 ≤ (encCapInput s).length := by
     enc_len [encCapInput]
   rcases Nat.eq_zero_or_pos s.2 with hs | hs
-  · have hlog0 : Nat.log 2 s.2 = 0 := by rw [hs]; simp
-    have hcw : capWidth s = 0 := by
-      have := capWidth_le_log s
-      omega
-    rw [hcw]
-    simp only [Nat.pow_zero, Nat.mul_zero, Nat.zero_add, one_mul]
+  · simp only [capWidth, hs, Nat.log_zero_right, Nat.sub_zero, Nat.sub_self, Nat.pow_zero,
+      Nat.mul_zero, Nat.zero_add, one_mul]
     exact Nat.mul_pos (by omega) (by omega)
   · have hpow : 2 ^ capWidth s ≤ s.2 :=
       (Nat.pow_le_pow_right (by decide) hle).trans (Nat.pow_log_le_self 2 (by omega))
@@ -455,7 +434,7 @@ private def phEvalCap (s : CapInput) : Bool :=
   let M := s.1.2
   let P₂ := s.2
   let table := (Cslib.BitString.enumList (capWidth s)).map fun u =>
-    UniformDiagonalization.pIndexedCap ((i, frame a ++ u.reverse), P₂)
+    UniformDiagonalization.pIndexedCap ((i, delimit a ++ u.reverse), P₂)
   ((stepBlock M)^[k] (initPol true k, table)).2.headD false
 
 private theorem computableInPolyTime_phEvalCap :
@@ -495,27 +474,27 @@ private theorem computableInPolyTime_phEvalCap :
   have hcell : ComputableInPolyTime
       (fun q : CapInput × List Bool =>
         UniformDiagonalization.pIndexedCap
-          ((q.1.1.1.1.2.unpair.2, frame q.1.1.1.2 ++ q.2.reverse), q.1.2))
+          ((q.1.1.1.1.2.unpair.2, delimit q.1.1.1.2 ++ q.2.reverse), q.1.2))
       (encPair encCapInput encBits) encBool := by
     have hq1 : ComputableInPolyTime (fun q : CapInput × List Bool => q.1)
         (encPair encCapInput encBits) encCapInput := .fst encCapInput encBits
     have hq2 : ComputableInPolyTime (fun q : CapInput × List Bool => q.2)
         (encPair encCapInput encBits) encBits := .snd encCapInput encBits
     have hw : ComputableInPolyTime
-        (fun q : CapInput × List Bool => frame q.1.1.1.2 ++ q.2.reverse)
+        (fun q : CapInput × List Bool => delimit q.1.1.1.2 ++ q.2.reverse)
         (encPair encCapInput encBits) encBits :=
-      ComputableInPolyTime.bitsAppend (ComputableInPolyTime.frame.comp (ha.comp hq1))
+      ComputableInPolyTime.bitsAppend (ComputableInPolyTime.delimit.comp (ha.comp hq1))
         (ComputableInPolyTime.bitsReverse.comp hq2)
     have harg : ComputableInPolyTime
         (fun q : CapInput × List Bool =>
-          ((q.1.1.1.1.2.unpair.2, frame q.1.1.1.2 ++ q.2.reverse), q.1.2))
+          ((q.1.1.1.1.2.unpair.2, delimit q.1.1.1.2 ++ q.2.reverse), q.1.2))
         (encPair encCapInput encBits) (encPair (encPair encUnary encBits) encUnary) :=
       ((hi.comp hq1).prod hw).prod (hs2.comp hq1)
     exact UniformDiagonalization.computableInPolyTime_pIndexedCap.comp harg
   have htable : ComputableInPolyTime
       (fun s : CapInput => (Cslib.BitString.enumList (capWidth s)).map fun u =>
         UniformDiagonalization.pIndexedCap
-          ((s.1.1.1.2.unpair.2, frame s.1.1.2 ++ u.reverse), s.2))
+          ((s.1.1.1.2.unpair.2, delimit s.1.1.2 ++ u.reverse), s.2))
       encCapInput encBits :=
     ComputableInPolyTime.mapToBitsWithInput henum hcell
   have hpol : ComputableInPolyTime (fun s : CapInput => initPol true s.1.1.1.1)
@@ -532,7 +511,7 @@ private theorem computableInPolyTime_phEvalCap :
       (initPol true s.1.1.1.1,
         (Cslib.BitString.enumList (capWidth s)).map fun u =>
           UniformDiagonalization.pIndexedCap
-            ((s.1.1.1.2.unpair.2, frame s.1.1.2 ++ u.reverse), s.2)))
+            ((s.1.1.1.2.unpair.2, delimit s.1.1.2 ++ u.reverse), s.2)))
     (step := stepBlock)
     hM hk (hpol.prod htable) computableInPolyTime_stepBlock
     (bound := fun s => 3 + ((encCapInput s).length + 1) * (2 * (encCapInput s).length + 1))
@@ -542,7 +521,7 @@ private theorem computableInPolyTime_phEvalCap :
         (initPol true s.1.1.1.1,
           (Cslib.BitString.enumList (capWidth s)).map fun u =>
             UniformDiagonalization.pIndexedCap
-              ((s.1.1.1.2.unpair.2, frame s.1.1.2 ++ u.reverse), s.2))
+              ((s.1.1.1.2.unpair.2, delimit s.1.1.2 ++ u.reverse), s.2))
       simp only [List.length_map, Cslib.BitString.length_enumList] at hlen
       have hbud := two_pow_capWidth_budget s
       have hpow : 2 ^ capWidth s ≤
@@ -564,7 +543,7 @@ private noncomputable def phPresent (p : (ℕ × ℕ) × List Bool) : Bool :=
   let a := p.2
   let M := Ladner.clock d a.length
   decide (Alternation true (List.replicate k M)
-    fun w => UniformDiagonalization.pIndexed (i, frame a ++ w) = true)
+    fun w => UniformDiagonalization.pIndexed (i, delimit a ++ w) = true)
 
 private theorem isComputable_phPresent :
     IsComputable phPresent (encPair (encPair encUnary encUnary) encBits) encBool := by
@@ -595,21 +574,19 @@ private theorem isComputable_phPresent :
     simp only [capWidth, s, hlog, E, exp₂]
     omega
   have htable : ((Cslib.BitString.enumList (capWidth s)).map fun u =>
-      UniformDiagonalization.pIndexedCap ((p.1.2.unpair.2, frame p.2 ++ u.reverse), 2 ^ E)) =
+      UniformDiagonalization.pIndexedCap ((p.1.2.unpair.2, delimit p.2 ++ u.reverse), 2 ^ E)) =
       (Cslib.BitString.enumList (p.1.1 * M)).map fun u =>
-        UniformDiagonalization.pIndexed (p.1.2.unpair.2, frame p.2 ++ u.reverse) := by
+        UniformDiagonalization.pIndexed (p.1.2.unpair.2, delimit p.2 ++ u.reverse) := by
     rw [hcw]
     refine List.map_congr_left fun u hu => ?_
     have hulen : u.length = p.1.1 * M := Cslib.BitString.mem_enumList.mp hu
-    have hflen : (frame p.2 ++ u.reverse).length = 2 * p.2.length + 1 + p.1.1 * M := by
-      rw [List.length_append, length_frame, List.length_reverse, hulen]
-    have hclk : Ladner.clock p.1.2.unpair.2 (frame p.2 ++ u.reverse).length ≤ 2 ^ E := by
-      have hexp_le : ((frame p.2 ++ u.reverse).length + 1) * p.1.2.unpair.2 ≤ E := by
-        rw [hflen]
-        have heq : 2 * p.2.length + 1 + p.1.1 * M + 1 = 2 * p.2.length + 2 + p.1.1 * M := by omega
-        rw [heq]
-        simp only [E, exp₂]
-        omega
+    have hflen : (delimit p.2 ++ u.reverse).length = 2 * p.2.length + 1 + p.1.1 * M := by
+      rw [List.length_append, length_delimit, List.length_reverse, hulen]
+    have hclk : Ladner.clock p.1.2.unpair.2 (delimit p.2 ++ u.reverse).length ≤ 2 ^ E := by
+      have hexp_le : ((delimit p.2 ++ u.reverse).length + 1) * p.1.2.unpair.2 ≤ E :=
+        (Nat.mul_le_mul_right _
+          (show _ ≤ 2 * p.2.length + 2 + p.1.1 * M by rw [hflen]; omega)).trans
+          (by simp only [E, exp₂]; omega)
       exact (Ladner.clock_le_two_pow _ _).trans
         (Nat.pow_le_pow_right (by decide) hexp_le)
     exact UniformDiagonalization.pIndexedCap_eq_pIndexed_of_le hclk
@@ -617,7 +594,7 @@ private theorem isComputable_phPresent :
   classical
   exact Bool.eq_iff_iff.mpr
     (decide_eq_true_iff.trans (eval_alternation_eq_true_iff true p.1.1 M
-      (fun w => UniformDiagonalization.pIndexed (p.1.2.unpair.2, frame p.2 ++ w))).symm)
+      (fun w => UniformDiagonalization.pIndexed (p.1.2.unpair.2, delimit p.2 ++ w))).symm)
 
 private theorem sigmaP_eq_range_phPresent (k : ℕ) :
     SigmaP k encBits = Set.range fun m => {a | phPresent ((k, m), a) = true} := by

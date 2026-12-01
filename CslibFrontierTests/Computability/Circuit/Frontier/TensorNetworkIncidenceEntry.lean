@@ -116,7 +116,7 @@ example : rowEntry row [false, true] = [0, 0] := by decide
 
 -- The certificate bound is not vacuous: its constant exists.
 example : ∃ c : ℕ, ∀ q : Desc × List Bool,
-    incCertificate.time q ≤ c * ((Turing.MultiTapeTM.encPair encDesc
+    incCertificate.time q ≤ c * ((Cslib.Encoding.encProd encDesc
       Turing.MultiTapeTM.encBits q).length + 1) ^ c * 2 ^ descInc q.1 :=
   let ⟨c, h⟩ := exists_incCertificate_le
   ⟨c, fun q => (h q).1⟩

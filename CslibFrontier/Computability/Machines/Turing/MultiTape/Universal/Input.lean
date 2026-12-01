@@ -47,11 +47,11 @@ private def symbolReader : InputReader Bool Bool where
     | true, b => (some false, some b)
 
 private theorem read_symbolReader (w rest : List Bool) :
-    symbolReader.read false (frame w ++ rest) = (w, (frame w).length) := by
+    symbolReader.read false (delimit w ++ rest) = (w, (delimit w).length) := by
   induction w with
   | nil => rfl
   | cons b w ih =>
-    rw [frame_cons, List.cons_append, List.cons_append,
+    rw [delimit_cons, List.cons_append, List.cons_append,
       symbolReader.read_cons_of_some (q' := true) _ rfl,
       symbolReader.read_cons_of_some (q' := false) _ rfl, ih]
     simp [symbolReader, Nat.add_assoc]
@@ -132,21 +132,22 @@ private theorem inputSymbol_pair_inO :
   let N (q : ℕ × List ℕ) := (encList encUnary q.2).length
   let K := 3 * cN + 3 * cE + 3
   let W (x : List ℕ) (j : ℕ) :=
-    ((x.map fun a => frame (encUnary a))[j]?.getD []).length
+    ((x.map fun a => delimit (encUnary a))[j]?.getD []).length
   have hW (x : List ℕ) (j : ℕ) (hj : j < x.length) : W x j = 2 * x[j] + 1 := by
     simp [W, hj, encUnary_apply]
   have hsum (x : List ℕ) : ∑ j ∈ Finset.range x.length, W x j = (encList encUnary x).length := by
     simpa [W, List.flatMap_def, encList, Function.comp_def] using
-      sum_length_getD (x.map fun a => frame (encUnary a))
+      sum_length_getD (x.map fun a => delimit (encUnary a))
   have hstate (q : ℕ × List ℕ) (j : ℕ) :
       (encNat (streamState q.1 inputNext q.2 j)).length ≤ B q := by
     rw [input_state]
     exact length_encNat_mono (Nat.sub_le _ _)
   have helem (q : ℕ × List ℕ) (j : ℕ) (hj : j < q.2.length) : q.2[j] ≤ N q := by
-    simpa [encUnary_apply] using length_le_encList_of_mem encUnary (List.getElem_mem hj)
+    simpa only [encUnary_apply, List.length_replicate] using length_le_encList_of_mem encUnary
+      (List.getElem_mem hj)
   have hstream := ComputableTidilyInTimeAndSpace.streamFold_pair_sum
     (encIn := encPair encNat (encList encUnary)) (encOut := encOption encUnary)
-    symbolReader (fun a => frame (encUnary a)) (fun a => frame_ne_nil _)
+    symbolReader (fun a => delimit (encUnary a)) (fun a => delimit_ne_nil _)
     (fun a rest => read_symbolReader _ _) Prod.fst Prod.snd (fun _ => rfl)
     hN hE hF
     (fun q => by simpa using (input_emission q.1 q.2).symm)
@@ -224,10 +225,8 @@ private theorem inputSymbol_pair_inO :
     let V := (B q + 1) ^ 2 * (2 * q.2[j] + 1)
     have hv : (B q + 1) ^ 2 ≤ V := Nat.le_mul_of_pos_right _ (by omega)
     have ha : q.2[j] + 1 ≤ V := by
-      have hp : 1 ≤ (B q + 1) ^ 2 := by nlinarith
-      have := Nat.mul_le_mul_right (2 * q.2[j] + 1) hp
       dsimp only [V]
-      nlinarith
+      nlinarith [Nat.pow_pos (a := B q + 1) (n := 2) (by omega)]
     have hp := (Nat.pow_le_pow_left (Nat.add_le_add_right hb 1) 2).trans hv
     have hl : B q + 1 ≤ V := (Nat.le_self_pow two_ne_zero _).trans hv
     have hn := Nat.mul_le_mul_left cN (show
@@ -249,8 +248,7 @@ private theorem inputSymbol_pair_inO :
       (encPair encNat encUnary (streamState q.1 inputNext q.2 j, q.2[j])).length + 1 ≤
         2 * B q + N q + 2 by enc_len)
     dsimp only
-    rw [Nat.add_mul]
-    omega
+    rw [Nat.add_mul]; omega
   · intro q j _
     exact (hstate q j).trans (Nat.le_add_right _ _)
   · intro q j hj
@@ -272,10 +270,8 @@ public theorem inputSymbol_stream_inO :
   refine ((inputSymbol_pair_inO.comp hswap).mono 8 (fun q => ?_) (fun q => ?_)).of_enc_eq
     (fun _ => rfl)
   · simp only [length_encPair]
-    have hb : (encNat q.2).length + 1 ≤ ((encNat q.2).length + 1) ^ 2 :=
-      Nat.le_self_pow two_ne_zero _
-    have hn := Nat.mul_le_mul_left ((encList encUnary q.1).length + 1) hb
-    nlinarith
+    nlinarith [Nat.mul_le_mul_left ((encList encUnary q.1).length + 1)
+      (Nat.le_self_pow two_ne_zero ((encNat q.2).length + 1))]
   · enc_len
 
 end Turing.MultiTapeTM.Universal

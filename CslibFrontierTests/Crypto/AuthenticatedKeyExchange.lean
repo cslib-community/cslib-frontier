@@ -122,10 +122,10 @@ private theorem eval_ofStep_threeStep (kl : ℕ → ℕ)
       let _ ← List.take 0 <$> ProbOracleComp.query (.registerHonest, [])
       let _ ← List.take 0 <$> ProbOracleComp.query (.init .left, [])
       let reply ← List.take (m i) <$>
-        ProbOracleComp.query (.deliver, encPair encBits encBits ([], msg))
+        ProbOracleComp.query (.deliver, encProd encBits encBits ([], msg))
       pure (k i reply)) n) =
       (ProbComp.eval (challenger (Protocol.ofStep kl step hkl hstep_ppt hlen hstate) n ideal
-        (.deliver, encPair encBits encBits ([], msg))
+        (.deliver, encProd encBits encBits ([], msg))
         ⟨[], [⟨[], []⟩], [], [⟨[], [], .left, [], .running, [], [], none, none⟩],
           [LogEntry.init 0 .left]⟩)).map (fun res => k n (res.1.take (m n))) := by
   simp only [Protocol.run, Protocol.ofStep, interp_norm, ProbComp.eval_bind, ProbComp.eval_map,
@@ -169,12 +169,12 @@ theorem challenger_abortProtocol (n : ℕ) (idl : Idealization) :
   | init role => simp only [challenger_init]
   | deliverTTP => simp only [challenger_deliverTTP]
   | deliver =>
-    cases hget : s.instances[(unframe req).length]? with
+    cases hget : s.instances[(undelimit req).length]? with
     | none =>
       rw [challenger_deliver_of_getElem?_eq_none _ _ _ _ _ hget,
         challenger_deliver_of_getElem?_eq_none _ _ _ _ _ hget]
     | some inst =>
-      by_cases hlong : abortProtocol.TooLong n (dropFrame req)
+      by_cases hlong : abortProtocol.TooLong n (dropDelimited req)
       · rw [challenger_deliver_of_tooLong _ _ _ _ _ hlong,
           challenger_deliver_of_tooLong _ _ _ _ _ hlong]
       by_cases hrun : inst.phase = .running
@@ -229,7 +229,7 @@ def echoAttack : Adversary := fun _ _ => do
   let _ ← List.take 0 <$> ProbOracleComp.query (.registerHonest, [])
   let _ ← List.take 0 <$> ProbOracleComp.query (.init .left, [])
   let reply ← List.take (echoErrorReply.length + 1) <$>
-    ProbOracleComp.query (.deliver, encPair encBits encBits ([], [true]))
+    ProbOracleComp.query (.deliver, encProd encBits encBits ([], [true]))
   pure (reply != echoErrorReply)
 
 /-- `echoAttack` is uniformly strict oracle-PPT. -/
@@ -243,10 +243,10 @@ theorem eval_run_none_echoAttack (n : ℕ) :
   rw [eval_ofStep_threeStep]
   rw [challenger_deliver_of_running _ _ _ _ _
     ⟨[], [], .left, [], .running, [], [], none, none⟩
-    (by rw [unframe_encPair_encBits]; rfl) rfl
-    (by rw [dropFrame_encPair_encBits]; simp [Protocol.TooLong, Protocol.ofStep])]
+    (by rw [undelimit_encProd_encBits]; rfl) rfl
+    (by rw [dropDelimited_encProd_encBits]; simp [Protocol.TooLong, Protocol.ofStep])]
   dsimp only [Protocol.ofStep]
-  simp only [unframe_encPair_encBits, dropFrame_encPair_encBits, List.length_nil,
+  simp only [undelimit_encProd_encBits, dropDelimited_encProd_encBits, List.length_nil,
     ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList, PMF.bind_bind,
     PMF.pure_bind, ↓reduceIte, PMF.map_bind, PMF.pure_map]
   trans (BitString.uniformList n).bind (fun _ => PMF.pure true)
@@ -262,10 +262,10 @@ theorem eval_run_some_echoAttack (pf : PartnerFunction) (n : ℕ) :
   rw [eval_ofStep_threeStep]
   rw [challenger_deliver_of_running _ _ _ _ _
     ⟨[], [], .left, [], .running, [], [], none, none⟩
-    (by rw [unframe_encPair_encBits]; rfl) rfl
-    (by rw [dropFrame_encPair_encBits]; simp [Protocol.TooLong, Protocol.ofStep])]
+    (by rw [undelimit_encProd_encBits]; rfl) rfl
+    (by rw [dropDelimited_encProd_encBits]; simp [Protocol.TooLong, Protocol.ofStep])]
   dsimp only [Protocol.ofStep]
-  simp only [unframe_encPair_encBits, dropFrame_encPair_encBits, List.length_nil,
+  simp only [undelimit_encProd_encBits, dropDelimited_encProd_encBits, List.length_nil,
     ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList, PMF.bind_bind,
     PMF.pure_bind, ↓reduceIte, PMF.map_bind, PMF.pure_map]
   trans (BitString.uniformList n).bind (fun _ => PMF.pure false)
@@ -329,7 +329,7 @@ def constKeyAttack : Adversary := fun n _ => do
   let _ ← List.take 0 <$> ProbOracleComp.query (.registerHonest, [])
   let _ ← List.take 0 <$> ProbOracleComp.query (.init .left, [])
   let reply ← List.take (zeroReplyPrefix.length + n + 1) <$>
-    ProbOracleComp.query (.deliver, encPair encBits encBits ([], []))
+    ProbOracleComp.query (.deliver, encProd encBits encBits ([], []))
   pure (reply == zeroReplyExpected n)
 
 /-- `constKeyAttack` is uniformly strict oracle-PPT. -/
@@ -353,10 +353,10 @@ theorem eval_run_none_constKeyAttack (n : ℕ) :
   rw [eval_ofStep_threeStep]
   rw [challenger_deliver_of_running _ _ _ _ _
     ⟨[], [], .left, [], .running, [], [], none, none⟩
-    (by rw [unframe_encPair_encBits]; rfl) rfl
-    (by rw [dropFrame_encPair_encBits]; simp [Protocol.TooLong, Protocol.ofStep])]
+    (by rw [undelimit_encProd_encBits]; rfl) rfl
+    (by rw [dropDelimited_encProd_encBits]; simp [Protocol.TooLong, Protocol.ofStep])]
   dsimp only [Protocol.ofStep]
-  simp only [unframe_encPair_encBits, dropFrame_encPair_encBits, List.length_nil,
+  simp only [undelimit_encProd_encBits, dropDelimited_encProd_encBits, List.length_nil,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map, ↓reduceIte,
     zeroReplyExpected, zeroReplyPrefix_append_eq, zeroReplyPrefix_length_add]
   simp [List.take_of_length_le]
@@ -370,10 +370,10 @@ theorem eval_run_some_constKeyAttack_le (pf : PartnerFunction) (n : ℕ) :
   rw [eval_ofStep_threeStep]
   rw [challenger_deliver_of_running _ _ _ _ _
     ⟨[], [], .left, [], .running, [], [], none, none⟩
-    (by rw [unframe_encPair_encBits]; rfl) rfl
-    (by rw [dropFrame_encPair_encBits]; simp [Protocol.TooLong, Protocol.ofStep])]
+    (by rw [undelimit_encProd_encBits]; rfl) rfl
+    (by rw [dropDelimited_encProd_encBits]; simp [Protocol.TooLong, Protocol.ofStep])]
   dsimp only [Protocol.ofStep]
-  simp only [unframe_encPair_encBits, dropFrame_encPair_encBits, List.length_nil,
+  simp only [undelimit_encProd_encBits, dropDelimited_encProd_encBits, List.length_nil,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.map_bind, PMF.pure_map,
     ↓reduceIte, List.singleton_append, zeroReplyExpected, zeroReplyPrefix_append_eq,
     zeroReplyPrefix_length_add]
@@ -495,10 +495,10 @@ theorem staticAdvantage_constKeyAttack_zero :
   rw [eval_ofStep_threeStep]
   rw [challenger_deliver_of_running _ _ _ _ _
     ⟨[], [], .left, [], .running, [], [], none, none⟩
-    (by rw [unframe_encPair_encBits]; rfl) rfl
-    (by rw [dropFrame_encPair_encBits]; simp [Protocol.TooLong, Protocol.ofStep])]
+    (by rw [undelimit_encProd_encBits]; rfl) rfl
+    (by rw [dropDelimited_encProd_encBits]; simp [Protocol.TooLong, Protocol.ofStep])]
   dsimp only [Protocol.ofStep]
-  simp only [unframe_encPair_encBits, dropFrame_encPair_encBits, List.length_nil,
+  simp only [undelimit_encProd_encBits, dropDelimited_encProd_encBits, List.length_nil,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map,
     ↓reduceIte, effectiveKey, id, Challenger.isRegistered, Challenger.isHonest,
     Challenger.findHonest, List.find?_cons_of_pos, beq_self_eq_true, Option.isSome_some,
@@ -517,8 +517,8 @@ and Experiment 1 with classification `fresh`. -/
 theorem eval_challenger_deliver_fresh_reply (P : Protocol) (n : ℕ) (req : List Bool)
     (s : Challenger) (inst : Instance)
     (stateOut msgOut : StepInput → List Bool)
-    (hinst : s.instances[(unframe req).length]? = some inst)
-    (hphase : inst.phase = .running) (hlen : ¬ P.TooLong n (dropFrame req))
+    (hinst : s.instances[(undelimit req).length]? = some inst)
+    (hphase : inst.phase = .running) (hlen : ¬ P.TooLong n (dropDelimited req))
     (hreg : s.isRegistered inst.user = true)
     (hstep : ∀ input, ProbComp.eval (P.step input) =
       (BitString.uniformList (P.keyLength input.parameter)).map
@@ -533,15 +533,15 @@ theorem eval_challenger_deliver_fresh_reply (P : Protocol) (n : ℕ) (req : List
   trans (BitString.uniformList (P.keyLength n)).bind (fun _ =>
       (BitString.uniformList (P.keyLength n)).bind (fun k =>
         PMF.pure (encDeliverReply ⟨msgOut ⟨n, inst.user, inst.longTermKey, inst.role,
-          inst.state, dropFrame req⟩, .finished, inst.user, some k⟩)))
+          inst.state, dropDelimited req⟩, .finished, inst.user, some k⟩)))
   · refine congrArg (PMF.bind _) (funext fun k => ?_)
     simp only [effectiveKey]
-    have hreg' : (⟨s.ttp, s.honest, s.corrupt, s.instances.set (unframe req).length
+    have hreg' : (⟨s.ttp, s.honest, s.corrupt, s.instances.set (undelimit req).length
           ⟨inst.user, inst.longTermKey, inst.role,
-            stateOut ⟨n, inst.user, inst.longTermKey, inst.role, inst.state, dropFrame req⟩,
+            stateOut ⟨n, inst.user, inst.longTermKey, inst.role, inst.state, dropDelimited req⟩,
             .finished, inst.user, k, inst.classification, inst.effectiveKey⟩,
-          s.log ++ [.deliver (unframe req).length (dropFrame req)
-            (msgOut ⟨n, inst.user, inst.longTermKey, inst.role, inst.state, dropFrame req⟩)
+          s.log ++ [.deliver (undelimit req).length (dropDelimited req)
+            (msgOut ⟨n, inst.user, inst.longTermKey, inst.role, inst.state, dropDelimited req⟩)
             .finished]⟩ : Challenger).isRegistered inst.user = true := hreg
     simp only [hreg', ↓reduceIte, ProbComp.eval_map, BitString.eval_sampleList, PMF.bind_map,
       Function.comp_def]

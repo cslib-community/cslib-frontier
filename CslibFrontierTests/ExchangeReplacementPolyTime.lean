@@ -88,18 +88,18 @@ example :
 /-! ### Compositional `fun_prop` synthesis for plain `ComputableInPolyTime` -/
 example : ComputableInPolyTime (fun p : ℕ × (ℕ × ℕ) =>
     encodeAuxDigits (p.2.1 + 2) (decodeAuxDigits (p.1 + 1) (p.2.1 + 2) p.2.2) +
-      commonDenom (p.1 + 1) (p.1 + 2)) (encPair encUnary (encPair encNat encNat)) encNat := by
+      commonDenom (p.1 + 1) (p.1 + 2)) (encProd encUnary (encProd encNat encNat)) encNat := by
   fun_prop
 example : ComputableInPolyTime (fun p : (ℕ × ℕ) × (ℕ × (ℕ × ℕ)) =>
     (auxMeasurementRowsBounded (p.1.1 + 1) p.1.2 (p.2.1 + 2) p.2.2.1 (p.2.2.2 + 1),
      auxReplacementTableBounded (p.1.1 + 1) p.1.2 (p.2.1 + 2) p.2.2.1 (p.2.2.2 + 1)))
-    (encPair (encPair encUnary encUnary) (encPair encUnary (encPair encUnary encUnary)))
-    (encPair (encList (encList encIntBin)) (encList (encList (encList encIntBin)))) := by
+    (encProd (encProd encUnary encUnary) (encProd encUnary (encProd encUnary encUnary)))
+    (encProd (encList (encList encIntBin)) (encList (encList (encList encIntBin)))) := by
   fun_prop
 example : ComputableInPolyTime (fun p : (ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ) =>
     auxReplacementRowCoeffsIdx p.1.1 p.2.1 p.1.2.1 p.1.2.2 p.2.2.1 p.2.2.2)
-    (encPair (encPair encUnary (encPair encUnary encUnary))
-      (encPair encNat (encPair encNat encNat))) (encList encIntBin) := by
+    (encProd (encProd encUnary (encProd encUnary encUnary))
+      (encProd encNat (encProd encNat encNat))) (encList encIntBin) := by
   fun_prop
 example : True := by
   fail_if_success
