@@ -173,17 +173,6 @@ theorem simCommitPair_eq_dualModeCommit_false (F : PrimeOrderGroupFamily) (desc 
   simp only [simCommitPair, Bool.false_eq_true, ↓reduceIte, F.smul_encode, ZMod.natCast_mod,
     Nat.cast_mul, ZMod.natCast_zmod_val]
 
-private theorem smul_nat_eq_val (F : PrimeOrderGroupFamily) (desc : F.Desc) (k : ℕ) :
-    F.smul (desc, k, F.encode desc (F.generator desc)) =
-      F.smul (desc, (k : ZMod (F.order desc)).val, F.encode desc (F.generator desc)) := by
-  simp only [F.smul_encode, ZMod.natCast_zmod_val]
-
-private theorem smul_mul_mod_eq_val (F : PrimeOrderGroupFamily) (desc : F.Desc) (k m : ℕ) :
-    F.smul (desc, (k * m) % F.order desc, F.encode desc (F.generator desc)) =
-      F.smul (desc, ((k : ZMod (F.order desc)).val * m) % F.order desc,
-        F.encode desc (F.generator desc)) := by
-  simp only [F.smul_encode, ZMod.natCast_mod, Nat.cast_mul, ZMod.natCast_zmod_val]
-
 /-! ### Parameterized fixed-CRS handler and pre-sampling (Hop 3) -/
 
 /-- Closed single-step PMF transition kernel of `fixedCRSMachine` parameterized by the
@@ -226,26 +215,27 @@ honest committer's exponent distribution `dR`. -/
         | _ => none
       PMF.pure (.inr (.inl (.openMsg resp)), st)
     | .deliverCommit c =>
-      if (1 : Fin 2) ∈ C then PMF.pure (.inr (.inl .ack), st)
-      else match st.2 with
-        | .waiting =>
-          let allow := if (0 : Fin 2) ∈ C then true else match st.1 with
-            | .committed c₀ _ | .opened c₀ _ => decide (c = c₀)
-            | .idle => false
-          if allow then PMF.pure (.inr (.inl .ack), (st.1, .committed c))
-          else PMF.pure (.inr (.inl .ack), st)
-        | _ => PMF.pure (.inr (.inl .ack), st)
+      let nextR :=
+        if (1 : Fin 2) ∈ C then st.2
+        else match st.2 with
+          | .waiting =>
+            let allow := if (0 : Fin 2) ∈ C then true else match st.1 with
+              | .committed c₀ _ | .opened c₀ _ => decide (c = c₀)
+              | .idle => false
+            if allow then .committed c else st.2
+          | _ => st.2
+      PMF.pure (.inr (.inl .ack), (st.1, nextR))
     | .deliverOpen o =>
-      if (1 : Fin 2) ∈ C then PMF.pure (.inr (.inl .ack), st)
-      else match st.2 with
-        | .committed c =>
-          let allow := if (0 : Fin 2) ∈ C then true else match st.1 with
-            | .opened _ o₀ => decide (o = o₀)
-            | _ => false
-          if allow && dualModeVerify F desc cCRS c o then
-            PMF.pure (.inr (.inl .ack), (st.1, .opened o.bit))
-          else PMF.pure (.inr (.inl .ack), st)
-        | _ => PMF.pure (.inr (.inl .ack), st)
+      let nextR :=
+        if (1 : Fin 2) ∈ C then st.2
+        else match st.2 with
+          | .committed c =>
+            let allow := if (0 : Fin 2) ∈ C then true else match st.1 with
+              | .opened _ o₀ => decide (o = o₀)
+              | _ => false
+            if allow && dualModeVerify F desc cCRS c o then .opened o.bit else st.2
+          | _ => st.2
+      PMF.pure (.inr (.inl .ack), (st.1, nextR))
   | .inr (.inr (.inr (.inl (i, ())))) => fun st =>
     if i ∈ C then PMF.pure (.inr (.inr (.inl (some (clampCRS (elemLenBound F desc) crs)))), st)
     else PMF.pure (.inr (.inr (.inl none)), st)
@@ -329,78 +319,20 @@ theorem runWith_fixedCRSStepWithPMF_eq_bind (F : PrimeOrderGroupFamily) (desc : 
     · simp only [hi, ↓reduceIte]; exact hP rfl fun _ => by simp only [PMF.pure_map]
     · by_cases h0 : i = 0
       · subst h0
-        cases x with
-        | commit b =>
-          cases stC with
-          | idle =>
-            simp only [hi, ↓reduceIte]
-            refine presample_draw_step (read := read) (s := (.idle, stR)) rfl ?_ ?_
-            · intro r; simp only [read, ZMod.natCast_zmod_val]
-            · intro _; simp only [PMF.pure_map]
-          | committed _ _ | opened _ _ =>
-            simp only [hi, ↓reduceIte]; exact hP rfl fun _ => by simp only [PMF.pure_map]
-        | openCom =>
-          cases stC <;> (
-            simp only [hi, ↓reduceIte]; exact hP rfl fun _ => by simp only [PMF.pure_map])
-        | query => simp only [hi, ↓reduceIte]; exact hP rfl fun _ => by simp only [PMF.pure_map]
-      · cases x <;> cases stR <;> (
-          simp only [hi, h0, ↓reduceIte]; exact hP rfl fun _ => by simp only [PMF.pure_map])
+        cases x <;> cases stC
+        · simp only [hi, ↓reduceIte]
+          exact presample_draw_step (read := read) (s := (.idle, stR)) rfl
+            (fun r => by simp only [read, ZMod.natCast_zmod_val])
+            (fun _ => by simp only [PMF.pure_map])
+        all_goals (simp only [hi, ↓reduceIte]; exact hP rfl fun _ => by simp only [PMF.pure_map])
+      · cases x <;> cases stR <;>
+          (simp only [hi, h0, ↓reduceIte]; exact hP rfl fun _ => by simp only [PMF.pure_map])
   · exact hP rfl fun _ => by simp only [fixedCRSStepWithPMF, PMF.pure_map]
   · dsimp only [fixedCRSStepWithPMF]
-    cases nq with
-    | readCommit | readOpen => exact hP rfl fun _ => by simp only [PMF.pure_map]
-    | deliverCommit c =>
-      by_cases h1 : (1 : Fin 2) ∈ C
-      · simp only [h1, ↓reduceIte]; exact hP rfl fun _ => by simp only [PMF.pure_map]
-      · cases stR with
-        | committed _ | opened _ =>
-          simp only [h1, ↓reduceIte]; exact hP rfl fun _ => by simp only [PMF.pure_map]
-        | waiting =>
-          simp only [h1, ↓reduceIte]
-          by_cases h0 : (0 : Fin 2) ∈ C
-          · simp only [h0, ↓reduceIte]; exact hP rfl fun _ => by simp only [PMF.pure_map]
-          · cases stC with
-            | idle =>
-              simp only [h0, Bool.false_eq_true, ↓reduceIte]
-              exact hP rfl fun _ => by simp only [Bool.false_eq_true, ↓reduceIte, PMF.pure_map]
-            | committed c₀ _ | opened c₀ _ =>
-              by_cases hcc : c = c₀ <;> (
-                simp only [h0, hcc, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte]
-                exact hP rfl fun _ => by
-                  simp only [hcc, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte,
-                    PMF.pure_map])
-    | deliverOpen o =>
-      by_cases h1 : (1 : Fin 2) ∈ C
-      · simp only [h1, ↓reduceIte]; exact hP rfl fun _ => by simp only [PMF.pure_map]
-      · cases stR with
-        | waiting | opened _ =>
-          simp only [h1, ↓reduceIte]; exact hP rfl fun _ => by simp only [PMF.pure_map]
-        | committed c =>
-          simp only [h1, ↓reduceIte]
-          cases hv : dualModeVerify F desc (clampCRS (elemLenBound F desc) crs) c o
-          · simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-            exact hP rfl fun _ => by
-              simp only [hv, Bool.and_false, Bool.false_eq_true, ↓reduceIte, PMF.pure_map]
-          · by_cases h0 : (0 : Fin 2) ∈ C
-            · simp only [h0, Bool.true_and, ↓reduceIte]
-              exact hP rfl fun _ => by simp only [hv, ↓reduceIte, PMF.pure_map]
-            · cases stC with
-              | idle | committed _ _ =>
-                simp only [h0, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-                exact hP rfl fun _ => by
-                  simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, PMF.pure_map]
-              | opened _ o₀ =>
-                by_cases hoo : o = o₀
-                · subst hoo; simp only [h0, decide_true, Bool.true_and, ↓reduceIte]
-                  exact hP rfl fun _ => by
-                    simp only [hv, decide_true, Bool.true_and, ↓reduceIte, PMF.pure_map]
-                · simp only [h0, hoo, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-                  exact hP rfl fun _ => by
-                    simp only [hoo, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-                      PMF.pure_map]
+    cases nq <;> exact hP rfl fun _ => by simp only [PMF.pure_map]
   · dsimp only [fixedCRSStepWithPMF]
-    by_cases hi : i ∈ C <;> (
-      simp only [hi, ↓reduceIte]; exact hP rfl fun _ => by simp only [PMF.pure_map])
+    by_cases hi : i ∈ C <;>
+      (simp only [hi, ↓reduceIte]; exact hP rfl fun _ => by simp only [PMF.pure_map])
   · exact hP rfl fun _ => by simp only [fixedCRSStepWithPMF, PMF.pure_map]
 
 /-! ### Parameterized honest-committer ideal handler and pre-sampling (Hop 5) -/
@@ -511,25 +443,20 @@ the simulator's commitment randomness distribution `dR`. -/
             | .idle => PMF.pure (.inr (.inl .ack), (sanitizeSimState B qOrd st, fSt))
         | _ => PMF.pure (.inr (.inl .ack), (sanitizeSimState B qOrd st, fSt))
     | .deliverOpen o =>
-      if (1 : Fin 2) ∈ C then PMF.pure (.inr (.inl .ack), (sanitizeSimState B qOrd st, fSt))
-      else match st.recState with
-        | .committed _ =>
-          match st.simCommit with
-          | some sc =>
-            match fSt with
-            | .active b' ph =>
-              if ph.opened then
-                let rOpen := if b' then (sc.rand + qOrd - st.s) % qOrd else sc.rand
-                if o = { bit := b', rand := rOpen } then
-                  let fSt' := if ph.recDelivered then .active b' { ph with openDelivered := true }
-                    else .active b' ph
-                  PMF.pure (.inr (.inl .ack),
-                    (sanitizeSimState B qOrd { st with recState := .opened }, fSt'))
-                else PMF.pure (.inr (.inl .ack), (sanitizeSimState B qOrd st, fSt))
-              else PMF.pure (.inr (.inl .ack), (sanitizeSimState B qOrd st, fSt))
-            | .idle => PMF.pure (.inr (.inl .ack), (sanitizeSimState B qOrd st, fSt))
-          | none => PMF.pure (.inr (.inl .ack), (sanitizeSimState B qOrd st, fSt))
-        | _ => PMF.pure (.inr (.inl .ack), (sanitizeSimState B qOrd st, fSt))
+      let next : CRSSimRec × CommitmentState :=
+        if (1 : Fin 2) ∈ C then (st.recState, fSt)
+        else match st.recState, st.simCommit, fSt with
+          | .committed _, some sc, .active b' ph =>
+            if ph.opened then
+              let rOpen := if b' then (sc.rand + qOrd - st.s) % qOrd else sc.rand
+              if o = { bit := b', rand := rOpen } then
+                let fSt' := if ph.recDelivered then .active b' { ph with openDelivered := true }
+                  else .active b' ph
+                (.opened, fSt')
+              else (st.recState, fSt)
+            else (st.recState, fSt)
+          | _, _, _ => (st.recState, fSt)
+      PMF.pure (.inr (.inl .ack), (sanitizeSimState B qOrd { st with recState := next.1 }, next.2))
 
 private theorem evalFcomSimProg_sample {α : Type} (C : Finset (Fin 2)) (sp : ProbComp α)
     (fSt : CommitmentState) :
@@ -539,78 +466,27 @@ private theorem evalFcomSimProg_sample {α : Type} (C : Finset (Fin 2)) (sp : Pr
     Machine.closeEval_sample]
   rfl
 
-private theorem closeEval_execIdeal_deliverCommit (F : PrimeOrderGroupFamily)
-    (d : ℕ → F.Desc) (κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∉ C)
-    (c : CRSCommitMsg) (stRaw : CRSSimState) (fSt : CommitmentState) :
-    (evalFcomSimProg C
-        (((crsCommitSim F d κ C).handle (.inr (.inl (.deliverCommit c)))).run stRaw) fSt).map
-        (fun ((reply, simState), idealState) => (reply, (simState, idealState))) =
-      idealSimStepWithPMF F (d κ) C
-        ((F.sampleExp κ (d κ)).eval.map (Nat.cast : ℕ → ZMod (F.order (d κ))))
-        (.inr (.inr (.inl (.deliverCommit c)))) (stRaw, fSt) := by
-  let st := sanitizeSimState (elemLenBound F (d κ)) (F.order (d κ)) stRaw
-  dsimp only [crsCommitSim, crsCommitSimWith, StateT.run, idealSimStepWithPMF]
-  simp only [h1, h0, ↓reduceIte]
-  cases st.recState with
-  | committed _ | opened => simp only [evalFcomSimProg_pure, PMF.pure_map]
-  | waiting =>
-    cases st.simCommit with
-    | some sc =>
-      by_cases hcc : c = sc.msg <;> simp only [hcc, ↓reduceIte, evalFcomSimProg_bind,
-        evalFcomSimProg_query_inr, ValComState.stepBackdoor, PMF.pure_bind,
-        evalFcomSimProg_pure, PMF.pure_map]
-    | none =>
-      rw [evalFcomSimProg_bind, evalFcomSimProg_query_inr]
-      cases fSt with
-      | idle => simp only [ValComState.stepBackdoor, ValComState.backdoorView, PMF.pure_bind,
-          evalFcomSimProg_pure, PMF.pure_map]
-      | active _ ph =>
-        cases hop : ph.opened <;> (
-          simp only [ValComState.stepBackdoor, ValComState.backdoorView, hop, Bool.false_eq_true,
-            ↓reduceIte, PMF.pure_bind, evalFcomSimProg_bind, evalFcomSimProg_sample,
-            Function.comp_def, ← PMF.bind_pure_comp, PMF.bind_bind]
-          refine congrArg _ (funext fun r₀ => ?_)
-          simp only [simCommitPair, ZMod.val_natCast]
-          split_ifs
-          · simp only [evalFcomSimProg_bind, evalFcomSimProg_query_inr, ValComState.stepBackdoor,
-              ValComState.applyDeliverCommit, PMF.pure_bind, evalFcomSimProg_pure, hop]
-          · simp only [evalFcomSimProg_pure, PMF.pure_bind])
+private theorem evalFcomSimProg_bind_backdoor {α : Type} (C : Finset (Fin 2))
+    (bd : CommitmentBackdoor) (fSt : CommitmentState)
+    (k : RoutedNetR CommitmentOutput (Option CommitmentOutput) →
+      ProbOracleComp (netSpec (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
+        (RoutedNetR CommitmentOutput (Option CommitmentOutput))) α) :
+    evalFcomSimProg C (queryNet (.inr bd) >>= k) fSt =
+      evalFcomSimProg C (k (.inr (fSt.stepBackdoor bd).1)) (fSt.stepBackdoor bd).2 := by
+  rw [evalFcomSimProg_bind, evalFcomSimProg_query_inr, PMF.pure_bind]
 
-private theorem closeEval_execIdeal_deliverOpen (F : PrimeOrderGroupFamily)
-    (d : ℕ → F.Desc) (κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∉ C)
-    (o : CRSOpenMsg) (stRaw : CRSSimState) (fSt : CommitmentState) :
-    (evalFcomSimProg C
-        (((crsCommitSim F d κ C).handle (.inr (.inl (.deliverOpen o)))).run stRaw) fSt).map
-        (fun ((reply, simState), idealState) => (reply, (simState, idealState))) =
-      idealSimStepWithPMF F (d κ) C
-        ((F.sampleExp κ (d κ)).eval.map (Nat.cast : ℕ → ZMod (F.order (d κ))))
-        (.inr (.inr (.inl (.deliverOpen o)))) (stRaw, fSt) := by
-  let st := sanitizeSimState (elemLenBound F (d κ)) (F.order (d κ)) stRaw
-  dsimp only [crsCommitSim, crsCommitSimWith, StateT.run, idealSimStepWithPMF]
-  simp only [h1, h0, ↓reduceIte]
-  cases st.recState with
-  | waiting | opened => simp only [evalFcomSimProg_pure, PMF.pure_map]
-  | committed _ =>
-    cases st.simCommit with
-    | none => simp only [evalFcomSimProg_pure, PMF.pure_map]
-    | some sc =>
-      rw [evalFcomSimProg_bind, evalFcomSimProg_query_inr]
-      cases fSt with
-      | idle => simp only [ValComState.stepBackdoor, ValComState.backdoorView, PMF.pure_bind,
-          evalFcomSimProg_pure, PMF.pure_map]
-      | active b' ph =>
-        cases hop : ph.opened <;>
-          simp only [ValComState.stepBackdoor, ValComState.backdoorView, hop, Bool.false_eq_true,
-            ↓reduceIte, PMF.pure_bind, evalFcomSimProg_pure, PMF.pure_map]
-        by_cases hoo : o = ⟨b',
-            if b' then (sc.rand + F.order (d κ) -
-              (sanitizeSimState (elemLenBound F (d κ)) (F.order (d κ)) stRaw).s) % F.order (d κ)
-            else sc.rand⟩
-        · simp only [hoo, ↓reduceIte, evalFcomSimProg_bind, evalFcomSimProg_query_inr,
-            ValComState.stepBackdoor, ValComState.applyDeliverOpen, hop, Bool.true_and]
-          cases ph.recDelivered <;> simp only [Bool.false_eq_true, ↓reduceIte,
-            PMF.pure_bind, evalFcomSimProg_pure, PMF.pure_map]
-        · simp only [hoo, ↓reduceIte, evalFcomSimProg_pure, PMF.pure_map]
+private theorem evalFcomSimProg_bind_sample {α β : Type} (C : Finset (Fin 2)) (sp : ProbComp α)
+    (fSt : CommitmentState)
+    (k : α → ProbOracleComp (netSpec (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
+      (RoutedNetR CommitmentOutput (Option CommitmentOutput))) β) :
+    evalFcomSimProg C (ProbOracleComp.sample sp >>= k) fSt =
+      sp.eval.bind fun a => evalFcomSimProg C (k a) fSt := by
+  rw [evalFcomSimProg_bind, evalFcomSimProg_sample, PMF.bind_map]; rfl
+
+private theorem backdoorView_active (b : Bool) (ph : CommitmentPhase) :
+    (ValComState.active b ph).backdoorView = some (if ph.opened then .opened b else .receipt) := by
+  dsimp only [ValComState.backdoorView]
+  split_ifs <;> rfl
 
 /-- Closing the ideal execution handler when `0 ∉ C` equals `idealSimStepWithPMF` driven by
 `F.sampleExp`. -/
@@ -624,71 +500,76 @@ theorem closeEval_execIdeal_eq_idealSimStepWithPMF (F : PrimeOrderGroupFamily)
   rcases stPair with ⟨stRaw, fSt⟩
   let st := sanitizeSimState (elemLenBound F (d κ)) (F.order (d κ)) stRaw
   rcases q with ⟨i, x⟩ | qAdv
-  · by_cases hi : i ∈ C
-    · rw [execMachine_handle_inl_of_mem fcom.toProtocol (crsCommitSim F d) κ C hi x]
-      simp only [idealSimStepWithPMF, hi, ↓reduceIte]; exact Machine.closeEval_pure _
-    · erw [execMachine_handle_inl_of_notMem fcom.toProtocol (crsCommitSim F d) κ C hi x
-        (stRaw, fSt), Machine.closeEval_map]
-      simp only [idealSimStepWithPMF, hi, ↓reduceIte]
-      exact congrArg (PMF.map _) (Machine.closeEval_sample ((fcom.onInput i x).run fSt))
-  · erw [Machine.closeEval_comp_handle (liftAdversary (crsCommitSim F d κ C))
-      (corruptRouter C (fcom.toProtocol κ C)) (.inr qAdv) stRaw fSt]
+  · by_cases hi : i ∈ C <;> simp only [idealSimStepWithPMF, hi, ↓reduceIte]
+    · exact closeEval_execIdeal_inl_of_mem (crsCommitSim F d) κ hi x stRaw fSt
+    · exact closeEval_execIdeal_inl_of_notMem (crsCommitSim F d) κ hi x stRaw fSt
+  · erw [closeEval_execIdeal_inr]
     change (evalFcomSimProg C (((crsCommitSim F d κ C).handle qAdv).run stRaw) fSt).map
       (fun ((reply, simState), idealState) => (reply, (simState, idealState))) = _
-    rcases qAdv with _ | ⟨nq | ⟨⟨i, ⟨⟩⟩ | ⟨⟩⟩⟩
-    · simp only [crsCommitSim, crsCommitSimWith, StateT.run, idealSimStepWithPMF,
+    rcases qAdv with _ | ⟨nq | ⟨⟨i, ⟨⟩⟩ | ⟨⟩⟩⟩ <;>
+      simp only [crsCommitSim, crsCommitSimWith, StateT.run, idealSimStepWithPMF,
         evalFcomSimProg_pure, PMF.pure_map]
     · cases nq with
       | readCommit =>
-        dsimp only [crsCommitSim, crsCommitSimWith, StateT.run, idealSimStepWithPMF]
         simp only [h0, ↓reduceIte]
-        cases st.simCommit with
-        | some _ => simp only [evalFcomSimProg_pure, PMF.pure_map]
-        | none =>
-          rw [evalFcomSimProg_bind, evalFcomSimProg_query_inr]
-          cases fSt with
-          | idle => simp only [ValComState.stepBackdoor, ValComState.backdoorView, PMF.pure_bind,
-              evalFcomSimProg_pure, PMF.pure_map]
-          | active _ ph =>
-            cases hop : ph.opened <;> (
-              simp only [ValComState.stepBackdoor, ValComState.backdoorView, hop,
-                Bool.false_eq_true, ↓reduceIte, PMF.pure_bind, evalFcomSimProg_bind,
-                evalFcomSimProg_sample, evalFcomSimProg_pure, Function.comp_def,
-                ← PMF.bind_pure_comp, PMF.bind_bind]
-              refine congrArg _ (funext fun r₀ => ?_)
-              dsimp only [simCommitPair, st]
-              rw [smul_nat_eq_val F (d κ) r₀, smul_mul_mod_eq_val F (d κ) r₀]
-              simp only [ZMod.val_natCast])
+        cases st.simCommit <;> simp only [evalFcomSimProg_pure, PMF.pure_map]
+        cases fSt
+        · simp only [evalFcomSimProg_bind_backdoor, ValComState.stepBackdoor,
+            ValComState.backdoorView, evalFcomSimProg_pure, PMF.pure_map]
+        · simp only [evalFcomSimProg_bind_backdoor, ValComState.stepBackdoor, backdoorView_active,
+            evalFcomSimProg_bind_sample, evalFcomSimProg_pure, Function.comp_def,
+            ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind, simCommitPair, ZMod.val_natCast,
+            F.smul_encode, ZMod.natCast_mod, Nat.cast_mul]
       | readOpen =>
-        dsimp only [crsCommitSim, crsCommitSimWith, StateT.run, idealSimStepWithPMF]
-        simp only [h0, ↓reduceIte, evalFcomSimProg_bind, evalFcomSimProg_query_inr]
-        cases fSt with
-        | idle => simp only [ValComState.stepBackdoor, ValComState.backdoorView, PMF.pure_bind,
-            evalFcomSimProg_pure, PMF.pure_map]
-        | active _ ph =>
-          cases hop : ph.opened <;>
-            simp only [ValComState.stepBackdoor, ValComState.backdoorView, hop, Bool.false_eq_true,
-              ↓reduceIte, PMF.pure_bind, evalFcomSimProg_pure, PMF.pure_map]
-          cases st.simCommit with
-          | some _ => simp only [evalFcomSimProg_pure, PMF.pure_map]
-          | none =>
-            simp only [evalFcomSimProg_bind, evalFcomSimProg_sample, evalFcomSimProg_pure,
-              Function.comp_def, ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind]
-            exact congrArg _ (funext fun _ => by simp only [simCommitPair, ZMod.val_natCast])
+        simp only [h0, ↓reduceIte, evalFcomSimProg_bind_backdoor]
+        cases fSt <;> simp only [ValComState.stepBackdoor, ValComState.backdoorView,
+          evalFcomSimProg_pure, PMF.pure_map]
+        rename_i _ ph
+        cases ph.opened <;> simp only [Bool.false_eq_true, ↓reduceIte,
+          evalFcomSimProg_pure, PMF.pure_map]
+        cases st.simCommit <;> simp only [evalFcomSimProg_pure, PMF.pure_map]
+        simp only [evalFcomSimProg_bind_sample, evalFcomSimProg_pure, Function.comp_def,
+          ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind, simCommitPair, ZMod.val_natCast]
       | deliverCommit c =>
-        by_cases h1 : (1 : Fin 2) ∈ C
-        · simp only [crsCommitSim, crsCommitSimWith, StateT.run, idealSimStepWithPMF, h1,
-            ↓reduceIte, evalFcomSimProg_pure, PMF.pure_map]
-        · exact closeEval_execIdeal_deliverCommit F d κ h0 h1 c stRaw fSt
+        by_cases h1 : (1 : Fin 2) ∈ C <;>
+          simp only [h1, h0, ↓reduceIte, evalFcomSimProg_pure, PMF.pure_map]
+        cases st.recState <;> simp only [evalFcomSimProg_pure, PMF.pure_map]
+        cases st.simCommit with
+        | some sc =>
+          by_cases hcc : c = sc.msg <;> simp only [hcc, ↓reduceIte, evalFcomSimProg_bind_backdoor,
+            ValComState.stepBackdoor, evalFcomSimProg_pure, PMF.pure_map]
+        | none =>
+          cases fSt
+          · simp only [evalFcomSimProg_bind_backdoor, ValComState.stepBackdoor,
+              ValComState.backdoorView, evalFcomSimProg_pure, PMF.pure_map]
+          · simp only [evalFcomSimProg_bind_backdoor, ValComState.stepBackdoor,
+              backdoorView_active, evalFcomSimProg_bind_sample, Function.comp_def,
+              ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind]
+            refine congrArg _ (funext fun r₀ => ?_)
+            simp only [simCommitPair, ZMod.val_natCast]
+            split_ifs <;> simp only [evalFcomSimProg_bind_backdoor, ValComState.stepBackdoor,
+              ValComState.applyDeliverCommit, evalFcomSimProg_pure, PMF.pure_bind]
       | deliverOpen o =>
-        by_cases h1 : (1 : Fin 2) ∈ C
-        · simp only [crsCommitSim, crsCommitSimWith, StateT.run, idealSimStepWithPMF, h1,
-            ↓reduceIte, evalFcomSimProg_pure, PMF.pure_map]
-        · exact closeEval_execIdeal_deliverOpen F d κ h0 h1 o stRaw fSt
-    · dsimp only [crsCommitSim, crsCommitSimWith, StateT.run, idealSimStepWithPMF]
-      by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte, evalFcomSimProg_pure, PMF.pure_map]
-    · simp only [crsCommitSim, crsCommitSimWith, StateT.run, idealSimStepWithPMF,
-        evalFcomSimProg_pure, PMF.pure_map]
+        by_cases h1 : (1 : Fin 2) ∈ C <;>
+          simp only [h1, h0, ↓reduceIte, evalFcomSimProg_pure, PMF.pure_map]
+        cases hrec : st.recState <;>
+          try (simp only [evalFcomSimProg_pure, PMF.pure_map, ← hrec]; rfl)
+        cases hsc : st.simCommit <;>
+          try (simp only [evalFcomSimProg_pure, PMF.pure_map, ← hrec, ← hsc]; rfl)
+        cases fSt <;> simp only [evalFcomSimProg_bind_backdoor, ValComState.stepBackdoor,
+          ValComState.backdoorView, evalFcomSimProg_pure, PMF.pure_map, ← hrec, ← hsc]
+        · rfl
+        · rename_i _ ph
+          cases hop : ph.opened <;> simp only [Bool.false_eq_true, ↓reduceIte,
+            evalFcomSimProg_pure, PMF.pure_map]
+          · rfl
+          · cases hrd : ph.recDelivered <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
+              split_ifs <;> first
+              | (simp only [evalFcomSimProg_pure, PMF.pure_map]; rfl)
+              | simp only [evalFcomSimProg_bind_backdoor, ValComState.stepBackdoor,
+                  ValComState.applyDeliverOpen, hop, hrd, Bool.true_and, Bool.false_eq_true,
+                  ↓reduceIte, evalFcomSimProg_pure, PMF.pure_map]
+    · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte, evalFcomSimProg_pure, PMF.pure_map]
 
 private noncomputable def idealSimRead (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (p : CRSSimState × CommitmentState) : Option (ZMod (F.order desc)) :=
@@ -712,44 +593,6 @@ private theorem idealSimRead_draw (F : PrimeOrderGroupFamily) (desc : F.Desc)
   simp only [idealSimRead, sanitizeSimState, Option.map_some, Nat.mod_eq_of_lt r₀.val_lt,
     ZMod.natCast_zmod_val]
 
-private theorem presample_idealSim_deliverOpen (F : PrimeOrderGroupFamily) (desc : F.Desc)
-    {C : Finset (Fin 2)} (h1 : (1 : Fin 2) ∉ C) (dR : PMF (ZMod (F.order desc)))
-    (o : CRSOpenMsg) (stRaw : CRSSimState) (fSt : CommitmentState) :
-    (idealSimStepWithPMF F desc C dR (.inr (.inr (.inl (.deliverOpen o)))) (stRaw, fSt)).bind
-      (fun p => (presampleRelate dR (idealSimRead F desc) p.2).map (p.1, ·)) =
-    (presampleRelate dR (idealSimRead F desc) (stRaw, fSt)).bind fun p =>
-      (idealSimStepWithPMF F desc C (PMF.pure p.2) (.inr (.inr (.inl (.deliverOpen o)))) p.1).map
-        fun (x : CRSExecSpec (.inr (.inr (.inl (.deliverOpen o)))) ×
-          (CRSSimState × CommitmentState)) => (x.1, (x.2, p.2)) := by
-  have hSelf := fun {f' : CommitmentState} =>
-    idealSimRead_sanitize_of_eq (F := F) (desc := desc) (stRaw := stRaw) (fSt := fSt) (f' := f') rfl
-  dsimp only [idealSimStepWithPMF]; simp only [h1, ↓reduceIte]
-  cases hrec : (sanitizeSimState (elemLenBound F desc) (F.order desc) stRaw).recState with
-  | waiting | opened =>
-    exact presample_pure_step hSelf fun _ => by simp only [hrec, PMF.pure_map]
-  | committed _ =>
-    cases hsc : (sanitizeSimState (elemLenBound F desc) (F.order desc) stRaw).simCommit with
-    | none => exact presample_pure_step hSelf fun _ => by simp only [hrec, hsc, PMF.pure_map]
-    | some sc =>
-      cases fSt with
-      | idle => exact presample_pure_step hSelf fun _ => by simp only [hrec, hsc, PMF.pure_map]
-      | active b' ph =>
-        cases hop : ph.opened with
-        | false =>
-          simp only [hop, Bool.false_eq_true, ↓reduceIte]
-          exact presample_pure_step hSelf fun _ => by
-            simp only [hrec, hsc, hop, Bool.false_eq_true, ↓reduceIte, PMF.pure_map]
-        | true =>
-          simp only [hop, ↓reduceIte]
-          by_cases hoo : o = ⟨b',
-              if b' then (sc.rand + F.order desc -
-                (sanitizeSimState (elemLenBound F desc) (F.order desc) stRaw).s) % F.order desc
-              else sc.rand⟩ <;> (
-            simp only [hoo, ↓reduceIte]
-            exact presample_pure_step (read := idealSimRead F desc)
-              (idealSimRead_sanitize_of_eq (by first | rfl | exact hsc.symm))
-              fun _ => by simp only [hrec, hsc, hop, hoo, ↓reduceIte, PMF.pure_map])
-
 /-- Pre-sampling lemma for Hop 5: running `idealSimStepWithPMF` with randomness distribution `dR`
 equals drawing `r₀ ~ dR` upfront and running with `PMF.pure r₀`. -/
 theorem runWith_idealSimStepWithPMF_eq_bind (F : PrimeOrderGroupFamily) (desc : F.Desc)
@@ -761,94 +604,64 @@ theorem runWith_idealSimStepWithPMF_eq_bind (F : PrimeOrderGroupFamily) (desc : 
       dR.bind fun r₀ =>
         (ProbOracleComp.runWith (idealSimStepWithPMF F desc C (PMF.pure r₀)) prog
           (st₀, fSt₀)).map Prod.fst := by
-  have hread0 : idealSimRead F desc (st₀, fSt₀) = none := by
-    simp only [idealSimRead, h₀, Option.map_none]
   refine runWith_presample (idealSimStepWithPMF F desc C) dR (idealSimRead F desc)
-    (st₀, fSt₀) hread0 ?_ prog
+    (st₀, fSt₀) (by simp only [idealSimRead, h₀, Option.map_none]) ?_ prog
   intro q ⟨stRaw, fSt⟩
-  have hSelf := fun {f' : CommitmentState} =>
-    idealSimRead_sanitize_of_eq (F := F) (desc := desc) (stRaw := stRaw) (fSt := fSt) (f' := f') rfl
+  have hSelf := fun {s : CRSSimState} {f' : CommitmentState} (hs) =>
+    idealSimRead_sanitize_of_eq (F := F) (desc := desc) (s := s) (stRaw := stRaw)
+      (fSt := fSt) (f' := f') hs
   rcases q with ⟨i, x⟩ | ⟨_ | ⟨nq | ⟨⟨i, ⟨⟩⟩ | ⟨⟩⟩⟩⟩
   · dsimp only [idealSimStepWithPMF]
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte]
-      exact presample_pure_step (read := idealSimRead F desc) rfl fun _ => by
+    by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
+    · exact presample_pure_step (read := idealSimRead F desc) rfl fun _ => by
         simp only [PMF.pure_map]
-    · simp only [hi, ↓reduceIte]
-      cases hsc : (sanitizeSimState (elemLenBound F desc) (F.order desc) stRaw).simCommit with
-      | none =>
-        simp only [presampleRelate, idealSimRead, hsc, Option.map_none, Function.comp_def,
-          ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind]; exact PMF.bind_comm _ _ _
-      | some _ =>
-        simp only [presampleRelate, idealSimRead, hsc, Option.map_some, PMF.pure_bind,
-          Function.comp_def, ← PMF.bind_pure_comp, PMF.bind_bind]
-  · exact presample_pure_step hSelf fun _ => by simp only [idealSimStepWithPMF, PMF.pure_map]
-  · cases nq with
+    · cases hsc : (sanitizeSimState (elemLenBound F desc) (F.order desc) stRaw).simCommit <;>
+        simp only [presampleRelate, idealSimRead, hsc, Option.map_none, Option.map_some,
+          Function.comp_def, ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind]
+      exact PMF.bind_comm _ _ _
+  · exact presample_pure_step (hSelf rfl) fun _ => by simp only [idealSimStepWithPMF, PMF.pure_map]
+  · dsimp only [idealSimStepWithPMF]
+    cases nq with
     | readCommit =>
-      dsimp only [idealSimStepWithPMF]
-      cases hsc : (sanitizeSimState (elemLenBound F desc) (F.order desc) stRaw).simCommit with
-      | some _ => exact presample_pure_step hSelf fun _ => by simp only [hsc, PMF.pure_map]
-      | none =>
-        cases fSt with
-        | idle => exact presample_pure_step hSelf fun _ => by simp only [hsc, PMF.pure_map]
-        | active _ _ =>
-          exact presample_draw_step (by simp only [idealSimRead, hsc, Option.map_none])
+      cases hsc : (sanitizeSimState (elemLenBound F desc) (F.order desc) stRaw).simCommit
+      · cases fSt
+        · exact presample_pure_step (hSelf rfl) fun _ => by simp only [hsc, PMF.pure_map]
+        · exact presample_draw_step (by simp only [idealSimRead, hsc, Option.map_none])
             (fun r₀ => idealSimRead_draw F desc stRaw r₀ _ _ _)
             fun _ => by simp only [hsc, PMF.pure_map]
+      · exact presample_pure_step (hSelf rfl) fun _ => by simp only [hsc, PMF.pure_map]
     | readOpen =>
-      dsimp only [idealSimStepWithPMF]
       cases fSt with
-      | idle => exact presample_pure_step hSelf fun _ => by simp only [PMF.pure_map]
+      | idle => exact presample_pure_step (hSelf rfl) fun _ => by simp only [PMF.pure_map]
       | active _ ph =>
-        cases hop : ph.opened with
-        | false =>
-          simp only [hop, Bool.false_eq_true, ↓reduceIte]
-          exact presample_pure_step hSelf fun _ => by
+        cases hop : ph.opened <;> simp only [hop, Bool.false_eq_true, ↓reduceIte]
+        · exact presample_pure_step (hSelf rfl) fun _ => by
             simp only [hop, Bool.false_eq_true, ↓reduceIte, PMF.pure_map]
-        | true =>
-          simp only [hop, ↓reduceIte]
-          cases hsc : (sanitizeSimState (elemLenBound F desc) (F.order desc) stRaw).simCommit with
-          | some _ =>
-            exact presample_pure_step hSelf fun _ => by
-              simp only [hop, hsc, ↓reduceIte, PMF.pure_map]
-          | none =>
-            exact presample_draw_step (by simp only [idealSimRead, hsc, Option.map_none])
+        · cases hsc : (sanitizeSimState (elemLenBound F desc) (F.order desc) stRaw).simCommit
+          · exact presample_draw_step (by simp only [idealSimRead, hsc, Option.map_none])
               (fun r₀ => idealSimRead_draw F desc stRaw r₀ _ _ _)
               fun _ => by simp only [hop, hsc, ↓reduceIte, PMF.pure_map]
+          · exact presample_pure_step (hSelf rfl) fun _ => by
+              simp only [hop, hsc, ↓reduceIte, PMF.pure_map]
     | deliverCommit c =>
-      dsimp only [idealSimStepWithPMF]
-      by_cases h1 : (1 : Fin 2) ∈ C
-      · simp only [h1, ↓reduceIte]
-        exact presample_pure_step hSelf fun _ => by simp only [PMF.pure_map]
-      · simp only [h1, ↓reduceIte]
-        cases hrec : (sanitizeSimState (elemLenBound F desc) (F.order desc) stRaw).recState with
-        | committed _ | opened =>
-          exact presample_pure_step hSelf fun _ => by simp only [hrec, PMF.pure_map]
-        | waiting =>
-          cases hsc : (sanitizeSimState (elemLenBound F desc) (F.order desc) stRaw).simCommit with
-          | some sc =>
-            by_cases hcc : c = sc.msg <;> (
-              simp only [hcc, ↓reduceIte]
-              exact presample_pure_step (read := idealSimRead F desc)
-                (idealSimRead_sanitize_of_eq (by first | rfl | exact hsc.symm))
-                fun _ => by simp only [hrec, hsc, hcc, ↓reduceIte, PMF.pure_map])
-          | none =>
-            cases fSt with
-            | idle =>
-              exact presample_pure_step hSelf fun _ => by simp only [hrec, hsc, PMF.pure_map]
-            | active _ _ =>
-              refine presample_draw_step (by simp only [idealSimRead, hsc, Option.map_none])
-                (fun r₀ => by split_ifs <;> exact idealSimRead_draw F desc stRaw r₀ _ _ _)
-                fun _ => by simp only [hrec, hsc, PMF.pure_map]
-    | deliverOpen o =>
-      by_cases h1 : (1 : Fin 2) ∈ C
-      · dsimp only [idealSimStepWithPMF]; simp only [h1, ↓reduceIte]
-        exact presample_pure_step hSelf fun _ => by simp only [PMF.pure_map]
-      · exact presample_idealSim_deliverOpen F desc h1 dR o stRaw fSt
+      by_cases h1 : (1 : Fin 2) ∈ C <;> simp only [h1, ↓reduceIte]
+      · exact presample_pure_step (hSelf rfl) fun _ => by simp only [PMF.pure_map]
+      · cases hrec : (sanitizeSimState (elemLenBound F desc) (F.order desc) stRaw).recState <;>
+          try exact presample_pure_step (hSelf rfl) fun _ => by simp only [hrec, PMF.pure_map]
+        cases hsc : (sanitizeSimState (elemLenBound F desc) (F.order desc) stRaw).simCommit
+        · cases fSt
+          · exact presample_pure_step (hSelf rfl) fun _ => by simp only [hrec, hsc, PMF.pure_map]
+          · exact presample_draw_step (by simp only [idealSimRead, hsc, Option.map_none])
+              (fun r₀ => by split_ifs <;> exact idealSimRead_draw F desc stRaw r₀ _ _ _)
+              fun _ => by simp only [hrec, hsc, PMF.pure_map]
+        · rename_i sc
+          by_cases hcc : c = sc.msg <;> simp only [hcc, ↓reduceIte] <;>
+            exact presample_pure_step (hSelf (by first | rfl | exact hsc.symm)) fun _ => by
+              simp only [hrec, hsc, hcc, ↓reduceIte, PMF.pure_map]
+    | deliverOpen _ => exact presample_pure_step (hSelf rfl) fun _ => by simp only [PMF.pure_map]
   · dsimp only [idealSimStepWithPMF]
-    by_cases hi : i ∈ C <;> (
-      simp only [hi, ↓reduceIte]
-      exact presample_pure_step hSelf fun _ => by simp only [PMF.pure_map])
-  · exact presample_pure_step hSelf fun _ => by simp only [idealSimStepWithPMF, PMF.pure_map]
+    by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte] <;>
+      exact presample_pure_step (hSelf rfl) fun _ => by simp only [PMF.pure_map]
+  · exact presample_pure_step (hSelf rfl) fun _ => by simp only [idealSimStepWithPMF, PMF.pure_map]
 
 end Cslib.Crypto.Protocols.UC.CRSCommitmentInternal

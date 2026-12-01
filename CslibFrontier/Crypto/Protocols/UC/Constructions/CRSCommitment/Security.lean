@@ -60,8 +60,6 @@ remain tracked in follow-up work (#5293, #8377).
 
 * `Cslib.Crypto.Protocols.UC.advantage_crsCommit_honestCommitter_le`: concrete `DDHAdv + 7 / 2 ^ κ`
   advantage reduction for `0 ∉ C` (`C = ∅` and `C = {1}`) under any auxiliary-input sampler `draw`.
-* `Cslib.Crypto.Protocols.UC.advantage_crsCommit_honestCommitter_pointwise_le`: pointwise
-  specialization of `advantage_crsCommit_honestCommitter_le` to a fixed auxiliary input `z`.
 * `Cslib.Crypto.Protocols.UC.advantage_crsCommit_dummy_le`: unified concrete advantage bound across
   all four static corruption sets `C ⊆ Fin 2`.
 
@@ -164,10 +162,11 @@ private theorem HonestInv.withSimCommit {F : PrimeOrderGroupFamily} {desc : F.De
     HonestInv F desc x s C
       { stS with simCommit := some { msg := simCommitPair F desc stS.x r₀, rand := r₀.val } }
       (.active b ph) :=
-  ⟨hp.hx, hp.hs, hp.hwh, hp.hwu, hp.hwv, hp.hwDelta, hp.hextracted,
-    ⟨r₀.val_lt, by rw [hp.hx]; exact simCommitPair_eq_dualModeCommit_false F desc x s r₀,
-      fun hc => by cases hc⟩,
-    ⟨hp.hrec.1, fun h => ⟨rfl, (hp.hrec.2.1 h).2⟩, hp.hrec.2.2⟩⟩
+  { hp with
+    hsimCommit := ⟨r₀.val_lt,
+      by rw [hp.hx]; exact simCommitPair_eq_dualModeCommit_false F desc x s r₀,
+      fun hc => by cases hc⟩
+    hrec := ⟨hp.hrec.1, fun h => ⟨rfl, (hp.hrec.2.1 h).2⟩, hp.hrec.2.2⟩ }
 
 private theorem HonestInv.phase_of_recState {F : PrimeOrderGroupFamily} {desc : F.Desc}
     {x s : ZMod (F.order desc)} {C : Finset (Fin 2)} {stS : CRSSimState} {b : Bool}
@@ -178,6 +177,20 @@ private theorem HonestInv.phase_of_recState {F : PrimeOrderGroupFamily} {desc : 
     | .opened => ph.openDelivered = true := by
   rw [hp.hrec.2.2]
   cases ph.openDelivered <;> cases ph.recDelivered <;> simp
+
+private theorem HonestInv.withRecDelivered {F : PrimeOrderGroupFamily} {desc : F.Desc}
+    {x s : ZMod (F.order desc)} {C : Finset (Fin 2)} {stS : CRSSimState} {b : Bool}
+    {ph : CommitmentPhase} (hp : HonestInv F desc x s C stS (.active b ph))
+    (h1 : (1 : Fin 2) ∉ C) (hrec : stS.recState = .waiting) {sc : CRSSimCommit}
+    (hsc : stS.simCommit = some sc) :
+    HonestInv F desc x s C { stS with recState := .committed none }
+      (.active b { ph with recDelivered := true }) := by
+  have hph := hp.phase_of_recState; rw [hrec] at hph
+  have hscInfo := hp.hsimCommit; rw [hsc] at hscInfo
+  exact { hp with
+    hsimCommit := by rw [hsc]; exact ⟨hscInfo.1, hscInfo.2.1, fun hc => by cases hc⟩
+    hrec := ⟨fun h => by rw [hph.1] at h; exact Bool.noConfusion h,
+      fun _ => ⟨by rw [hsc]; rfl, h1⟩, by simp only [hph.1, Bool.false_eq_true, ↓reduceIte]⟩ }
 
 private def realStateOf (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (x s : ZMod (F.order desc)) (b : Bool) (ph : CommitmentPhase) (r₀ : ZMod (F.order desc)) :
@@ -301,6 +314,26 @@ private theorem rOpen_mod_eq {qOrd r₀ sVal : ℕ} (hr₀ : r₀ < qOrd) (b : B
       if b then (r₀ + qOrd - sVal) % qOrd else r₀ := by
   cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, Nat.mod_mod, Nat.mod_eq_of_lt hr₀]
 
+private theorem dualModeVerify_equivocate (F : PrimeOrderGroupFamily) (desc : F.Desc)
+    (x s : ZMod (F.order desc)) (b : Bool) {r₀ : ℕ} (hr₀ : r₀ < F.order desc) :
+    let qOrd := F.order desc
+    let rOpen := if b then (r₀ + qOrd - s.val) % qOrd else r₀
+    dualModeVerify F desc (crsOfExponents F desc x s (x * s))
+      (dualModeCommit F desc (crsOfExponents F desc x s (x * s)) false r₀)
+      { bit := b, rand := rOpen } = true := by
+  have heq := dualModeCommit_equivocate F desc x s (r₀ : ZMod (F.order desc)) b
+  have hrOpenLt :
+      (if b then (r₀ + F.order desc - s.val) % F.order desc else r₀) < F.order desc := by
+    cases b <;> simp only [Bool.false_eq_true, ↓reduceIte]
+    · exact hr₀
+    · exact Nat.mod_lt _ (NeZero.pos (F.order desc))
+  have hcEq : dualModeCommit F desc (crsOfExponents F desc x s (x * s)) false r₀ =
+      dualModeCommit F desc (crsOfExponents F desc x s (x * s)) b
+        (if b then (r₀ + F.order desc - s.val) % F.order desc else r₀) := by
+    have h1' := heq.1; rw [heq.2, ZMod.val_natCast_of_lt hr₀] at h1'; exact h1'.symm
+  rw [hcEq]
+  exact dualModeVerify_dualModeCommit F desc _ b hrOpenLt
+
 private theorem eval_H4_step_party (F : PrimeOrderGroupFamily) (desc : F.Desc)
     {C : Finset (Fin 2)} (x s : ZMod (F.order desc)) (i : Fin 2) (inp : CommitmentInput)
     (stS : CRSSimState) (fSt : CommitmentState) (hp : HonestInv F desc x s C stS fSt) :
@@ -319,17 +352,17 @@ private theorem eval_H4_step_party (F : PrimeOrderGroupFamily) (desc : F.Desc)
     · subst hi0
       cases inp with
       | commit b =>
+        simp only [ValComState.stepInput, ↓reduceIte]
         cases fSt with
         | idle =>
           have hscNone : stS.simCommit = none := by
-            cases h : stS.simCommit with
-            | none => rfl
-            | some _ => have := hp.hsimCommit; rw [h] at this; exact absurd rfl this.2.2
+            cases h : stS.simCommit
+            · rfl
+            · exact absurd rfl (h ▸ hp.hsimCommit).2.2
           have hinv' : HonestInv F desc x s C stS (.committed b false) :=
-            ⟨hp.hx, hp.hs, hp.hwh, hp.hwu, hp.hwv, hp.hwDelta, hp.hextracted,
-              by rw [hscNone]; trivial,
-              ⟨fun h => Bool.noConfusion h, fun h => Bool.noConfusion h, hp.hrec⟩⟩
-          simp only [ValComState.stepInput, ↓reduceIte]
+            { hp with
+              hsimCommit := by rw [hscNone]; trivial
+              hrec := ⟨fun h => Bool.noConfusion h, fun h => Bool.noConfusion h, hp.hrec⟩ }
           refine honestStep_pure hinv' ?_
           simp only [honestRelate, ValComState.committed, hscNone, fixedCRSStepWithPMF, hi,
             ↓reduceIte, PMF.pure_bind, clampCRS_crsOfExponents, PMF.map_comp, Function.comp_def]
@@ -339,37 +372,27 @@ private theorem eval_H4_step_party (F : PrimeOrderGroupFamily) (desc : F.Desc)
           conv_rhs => rw [← PMF.uniformOfFintype_bind_equiv e]
           refine congrArg _ (funext fun r₀ => ?_)
           have heq := dualModeCommit_equivocate F desc x s r₀ b
-          have heval : (e r₀).val =
-              if b then (r₀.val + F.order desc - s.val) % F.order desc else r₀.val := by
-            cases b <;> simp only [e, Equiv.subRight_apply, Equiv.refl_apply,
-              Bool.false_eq_true, ↓reduceIte]; exact heq.2
-          have hcm : dualModeCommit F desc (crsOfExponents F desc x s (x * s)) b (e r₀).val =
-              dualModeCommit F desc (crsOfExponents F desc x s (x * s)) false r₀.val := by
-            cases b
-            · simp only [e, Equiv.refl_apply, Bool.false_eq_true, ↓reduceIte]
-            · simpa only [e, Equiv.subRight_apply, ↓reduceIte] using heq.1
-          simp only [Function.comp_def, realStateOf, Bool.false_eq_true, ↓reduceIte]
-          rw [hcm, heval]
+          cases b <;> simp only [e, Equiv.subRight_apply, Equiv.refl_apply, Function.comp_def,
+            realStateOf, Bool.false_eq_true, ↓reduceIte] at heq ⊢
+          rw [heq.1, heq.2]
         | active _ ph =>
-          simp only [ValComState.stepInput, ↓reduceIte]
           exact honestStep_noop_active hp fun _ => by
             cases hop : ph.opened <;>
               simp only [realStateOf, hop, fixedCRSStepWithPMF, hi, Bool.false_eq_true, ↓reduceIte]
       | openCom =>
+        simp only [ValComState.stepInput, ValComState.applyOpen, ↓reduceIte]
         cases fSt with
         | idle =>
-          simp only [ValComState.stepInput, ValComState.applyOpen, ↓reduceIte]
           exact honestStep_noop_idle hp (by simp only [fixedCRSStepWithPMF, hi, ↓reduceIte])
         | active b ph =>
           have hinv' : HonestInv F desc x s C stS (.active b { ph with opened := true }) :=
-            ⟨hp.hx, hp.hs, hp.hwh, hp.hwu, hp.hwv, hp.hwDelta, hp.hextracted,
-              by cases h : stS.simCommit with
+            { hp with
+              hsimCommit := by
+                cases h : stS.simCommit with
                 | none => trivial
                 | some _ =>
-                  have hs₀ := hp.hsimCommit; rw [h] at hs₀
-                  exact ⟨hs₀.1, hs₀.2.1, fun hc => by cases hc⟩,
-              ⟨fun h => ⟨rfl, (hp.hrec.1 h).2⟩, hp.hrec.2.1, hp.hrec.2.2⟩⟩
-          simp only [ValComState.stepInput, ValComState.applyOpen, ↓reduceIte]
+                  have hs₀ := h ▸ hp.hsimCommit; exact ⟨hs₀.1, hs₀.2.1, fun hc => by cases hc⟩
+              hrec := ⟨fun h => ⟨rfl, (hp.hrec.1 h).2⟩, hp.hrec.2.1, hp.hrec.2.2⟩ }
           refine honestStep_pure hinv' ?_
           cases hsc : stS.simCommit <;> cases hop : ph.opened <;>
             simp only [honestRelate, hsc, realStateOf, fixedCRSStepWithPMF, hi, hop,
@@ -470,6 +493,22 @@ private theorem eval_H4_step_readOpen (F : PrimeOrderGroupFamily) (desc : F.Desc
             simp only [realStateOf, fixedCRSStepWithPMF, hop, ↓reduceIte, hp.hs,
               rOpen_mod_eq r₀.val_lt b]
 
+private theorem fixedCRSStep_deliverCommit_realState (F : PrimeOrderGroupFamily) (desc : F.Desc)
+    {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∉ C)
+    (x s r₀ : ZMod (F.order desc)) (b : Bool) (ph : CommitmentPhase)
+    (hOD : ph.openDelivered = false) (hRD : ph.recDelivered = false) (c : CRSCommitMsg) :
+    fixedCRSStepWithPMF F desc (crsOfExponents F desc x s (x * s)) C
+        (PMF.uniformOfFintype (ZMod (F.order desc)))
+        (.inr (.inr (.inl (.deliverCommit c)))) (realStateOf F desc x s b ph r₀) =
+      PMF.pure (.inr (.inl .ack),
+        realStateOf F desc x s b
+          (if c = dualModeCommit F desc (crsOfExponents F desc x s (x * s)) false r₀.val
+           then { ph with recDelivered := true } else ph) r₀) := by
+  by_cases hcc : c = dualModeCommit F desc (crsOfExponents F desc x s (x * s)) false r₀.val <;>
+    cases hop : ph.opened <;>
+    simp only [realStateOf, fixedCRSStepWithPMF, h1, h0, hOD, hRD, hop, hcc,
+      decide_true, decide_false, Bool.false_eq_true, ↓reduceIte]
+
 private theorem eval_H4_step_deliverCommit (F : PrimeOrderGroupFamily) (desc : F.Desc)
     {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∉ C)
     (x s : ZMod (F.order desc)) (c : CRSCommitMsg)
@@ -483,84 +522,61 @@ private theorem eval_H4_step_deliverCommit (F : PrimeOrderGroupFamily) (desc : F
         (honestRelate F desc x s (stS, fSt)).bind f₂ := by
   dsimp only [idealSimStepWithPMF]; rw [hp.sanitize_eq]; simp only [h1, ↓reduceIte]
   cases hrec : stS.recState with
-    | committed _ | opened =>
-      rw [hp.sanitize_eq]
+  | committed _ | opened =>
+    rw [hp.sanitize_eq]
+    cases fSt with
+    | idle => exact CRSSimRec.noConfusion (hrec ▸ hp.hrec)
+    | active _ _ =>
+      have hph := hp.phase_of_recState; rw [hrec] at hph
+      exact honestStep_noop_active hp fun _ => by
+        simp only [realStateOf, fixedCRSStepWithPMF, h1, hph, Bool.false_eq_true, ↓reduceIte]
+  | waiting =>
+    cases hsc : stS.simCommit with
+    | some sc =>
+      have hscInfo := hp.hsimCommit; rw [hsc] at hscInfo
+      obtain ⟨hr₀, hwc, hneIdle⟩ := hscInfo
       cases fSt with
-      | idle => have := hp.hrec; rw [hrec] at this; exact CRSSimRec.noConfusion this
-      | active _ ph =>
+      | idle => exact absurd rfl hneIdle
+      | active b ph =>
         have hph := hp.phase_of_recState; rw [hrec] at hph
-        exact honestStep_noop_active hp fun _ => by
-          simp only [realStateOf, fixedCRSStepWithPMF, h1, hph, Bool.false_eq_true, ↓reduceIte]
-    | waiting =>
-      cases hsc : stS.simCommit with
-      | some sc =>
-        have hscInfo := hp.hsimCommit; rw [hsc] at hscInfo
-        obtain ⟨hr₀, hwc, hneIdle⟩ := hscInfo
-        cases fSt with
-        | idle => exact absurd rfl hneIdle
-        | active b ph =>
-          have hph := hp.phase_of_recState; rw [hrec] at hph
-          by_cases hcc : c = sc.msg
-          · have hinv' : HonestInv F desc x s C { stS with recState := .committed none }
-                (.active b { ph with recDelivered := true }) :=
-              ⟨hp.hx, hp.hs, hp.hwh, hp.hwu, hp.hwv, hp.hwDelta, hp.hextracted,
-                by rw [hsc]; exact ⟨hr₀, hwc, fun hc => by cases hc⟩,
-                ⟨fun h => by rw [hph.1] at h; exact Bool.noConfusion h,
-                  fun _ => ⟨by rw [hsc]; rfl, h1⟩,
-                  by simp only [hph.1, Bool.false_eq_true, ↓reduceIte]⟩⟩
-            have hsan' := hinv'.sanitize_eq; rw [hsc] at hsan'
-            simp only [hcc, ↓reduceIte, ValComState.applyDeliverCommit]
-            rw [hsan']; refine honestStep_pure (by simpa only [hsc] using hinv') ?_
-            cases hop : ph.opened <;> simp only [honestRelate, hsc, realStateOf,
-              fixedCRSStepWithPMF, h1, h0, hph.1, hph.2, hop, Bool.false_eq_true, ↓reduceIte,
-              PMF.pure_bind, PMF.pure_map, ZMod.val_natCast_of_lt hr₀, ← hwc, hcc, decide_true]
-          · simp only [hcc, ↓reduceIte]; rw [hp.sanitize_eq]; refine honestStep_pure hp ?_
-            cases hop : ph.opened <;> simp only [honestRelate, hsc, realStateOf,
-              fixedCRSStepWithPMF, h1, h0, hph.1, hph.2, hop, Bool.false_eq_true, ↓reduceIte,
-              PMF.pure_bind, PMF.pure_map, ZMod.val_natCast_of_lt hr₀, ← hwc, hcc, decide_false]
-      | none =>
-        cases fSt with
-        | idle =>
-          rw [hp.sanitize_eq]
-          exact honestStep_noop_idle hp (by
-            simp only [fixedCRSStepWithPMF, h1, h0, Bool.false_eq_true, ↓reduceIte])
-        | active b ph =>
-          have hph := hp.phase_of_recState; rw [hrec] at hph
-          let mkSt₁ : ZMod (F.order desc) → CRSSimState := fun r₀ =>
-            { stS with simCommit := some { msg := simCommitPair F desc stS.x r₀, rand := r₀.val } }
-          have hinvYes : ∀ r₀ : ZMod (F.order desc),
-              HonestInv F desc x s C { mkSt₁ r₀ with recState := .committed none }
-                (.active b { ph with recDelivered := true }) := fun r₀ =>
-            ⟨hp.hx, hp.hs, hp.hwh, hp.hwu, hp.hwv, hp.hwDelta, hp.hextracted,
-              ⟨r₀.val_lt, by rw [hp.hx]; exact simCommitPair_eq_dualModeCommit_false F desc x s r₀,
-                fun hc => by cases hc⟩,
-              ⟨fun h => by rw [hph.1] at h; exact Bool.noConfusion h,
-                fun _ => ⟨rfl, h1⟩, by simp only [hph.1, Bool.false_eq_true, ↓reduceIte]⟩⟩
-          refine ⟨fun _ _ hm => ?_, ?_⟩
-          · rw [PMF.mem_support_map_iff] at hm; obtain ⟨r₀, _, heq⟩ := hm
-            by_cases hcc : c = simCommitPair F desc stS.x r₀ <;>
-              (simp only [hcc, ↓reduceIte] at heq; cases heq; dsimp only)
-            · rw [(hinvYes r₀).sanitize_eq]; exact hinvYes r₀
-            · have hsanNo := (hp.withSimCommit r₀).sanitize_eq; rw [hrec] at hsanNo
-              rw [hsanNo]; simpa only [hrec] using hp.withSimCommit r₀
-          · simp only [honestRelate, hsc, PMF.bind_map, Function.comp_def]
-            refine congrArg _ (funext fun r₀ => ?_)
-            have hpair : simCommitPair F desc stS.x r₀ =
-                dualModeCommit F desc (crsOfExponents F desc x s (x * s)) false r₀.val := by
-              rw [hp.hx]; exact simCommitPair_eq_dualModeCommit_false F desc x s r₀
-            by_cases hcc :
-                c = dualModeCommit F desc (crsOfExponents F desc x s (x * s)) false r₀.val <;>
-              simp only [hpair, hcc, ↓reduceIte]
-            · have hsanYes := (hinvYes r₀).sanitize_eq; simp only [mkSt₁, hpair] at hsanYes
-              rw [hsanYes]
-              cases hop : ph.opened <;> simp only [realStateOf, fixedCRSStepWithPMF, h1, h0, hph.1,
-                hph.2, hop, hcc, decide_true, Bool.false_eq_true, ↓reduceIte, PMF.pure_map,
-                ZMod.natCast_zmod_val]
-            · have hsanNo := (hp.withSimCommit r₀).sanitize_eq; simp only [hpair, hrec] at hsanNo
-              rw [hsanNo]
-              cases hop : ph.opened <;> simp only [realStateOf, fixedCRSStepWithPMF, h1, h0, hph.1,
-                hph.2, hop, hcc, decide_false, Bool.false_eq_true, ↓reduceIte, PMF.pure_map,
-                ZMod.natCast_zmod_val]
+        have hstep := fixedCRSStep_deliverCommit_realState F desc h0 h1 x s
+          (sc.rand : ZMod (F.order desc)) b ph hph.1 hph.2 c
+        rw [ZMod.val_natCast_of_lt hr₀, ← hwc] at hstep
+        by_cases hcc : c = sc.msg
+        · have hinv' := hp.withRecDelivered h1 hrec hsc
+          have hsan' := hinv'.sanitize_eq; rw [hsc] at hsan'
+          simp only [hcc, ↓reduceIte, ValComState.applyDeliverCommit]; rw [hsan']
+          refine honestStep_pure (by simpa only [hsc] using hinv') ?_
+          simp only [honestRelate, hsc, PMF.pure_bind, hstep, hcc, ↓reduceIte, PMF.pure_map]
+        · simp only [hcc, ↓reduceIte]; rw [hp.sanitize_eq]; refine honestStep_pure hp ?_
+          simp only [honestRelate, hsc, PMF.pure_bind, hstep, hcc, ↓reduceIte, PMF.pure_map]
+    | none =>
+      cases fSt with
+      | idle =>
+        rw [hp.sanitize_eq]
+        exact honestStep_noop_idle hp (by
+          simp only [fixedCRSStepWithPMF, h1, h0, Bool.false_eq_true, ↓reduceIte])
+      | active b ph =>
+        have hph := hp.phase_of_recState; rw [hrec] at hph
+        have hinvYes := fun r₀ => (hp.withSimCommit r₀).withRecDelivered h1 hrec rfl
+        refine ⟨fun _ _ hm => ?_, ?_⟩
+        · rw [PMF.mem_support_map_iff] at hm; obtain ⟨r₀, _, heq⟩ := hm
+          by_cases hcc : c = simCommitPair F desc stS.x r₀ <;>
+            (simp only [hcc, ↓reduceIte] at heq; cases heq; dsimp only)
+          · rw [(hinvYes r₀).sanitize_eq]; exact hinvYes r₀
+          · have hsanNo := (hp.withSimCommit r₀).sanitize_eq; rw [hrec] at hsanNo
+            rw [hsanNo]; simpa only [hrec] using hp.withSimCommit r₀
+        · simp only [honestRelate, hsc, PMF.bind_map, Function.comp_def]
+          refine congrArg _ (funext fun r₀ => ?_)
+          have hpair : simCommitPair F desc stS.x r₀ =
+              dualModeCommit F desc (crsOfExponents F desc x s (x * s)) false r₀.val := by
+            rw [hp.hx]; exact simCommitPair_eq_dualModeCommit_false F desc x s r₀
+          rw [fixedCRSStep_deliverCommit_realState F desc h0 h1 x s r₀ b ph hph.1 hph.2 c, ← hpair]
+          by_cases hcc : c = simCommitPair F desc stS.x r₀ <;> simp only [hcc, ↓reduceIte]
+          · rw [(hinvYes r₀).sanitize_eq]
+            simp only [PMF.pure_map, ZMod.natCast_zmod_val]
+          · have hsanNo := (hp.withSimCommit r₀).sanitize_eq; rw [hrec] at hsanNo
+            rw [hsanNo]; simp only [PMF.pure_map, ZMod.natCast_zmod_val]
 
 private theorem eval_H4_step_deliverOpen (F : PrimeOrderGroupFamily) (desc : F.Desc)
     {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∉ C)
@@ -575,81 +591,57 @@ private theorem eval_H4_step_deliverOpen (F : PrimeOrderGroupFamily) (desc : F.D
         (honestRelate F desc x s (stS, fSt)).bind f₂ := by
   dsimp only [idealSimStepWithPMF]; rw [hp.sanitize_eq]; simp only [h1, ↓reduceIte]
   cases hrec : stS.recState with
-    | waiting =>
-      rw [hp.sanitize_eq]
-      cases fSt with
-      | idle => exact honestStep_noop_idle hp (by simp only [fixedCRSStepWithPMF, h1, ↓reduceIte])
-      | active _ _ =>
-        have hph := hp.phase_of_recState; rw [hrec] at hph
-        exact honestStep_noop_active hp fun _ => by
-          simp only [realStateOf, fixedCRSStepWithPMF, h1, hph.1, hph.2,
-            Bool.false_eq_true, ↓reduceIte]
-    | opened =>
-      rw [hp.sanitize_eq]
-      cases fSt with
-      | idle => exact CRSSimRec.noConfusion (hrec ▸ hp.hrec)
-      | active _ _ =>
-        have hOD := hp.phase_of_recState; rw [hrec] at hOD
-        exact honestStep_noop_active hp fun _ => by
-          simp only [realStateOf, fixedCRSStepWithPMF, h1, hOD, ↓reduceIte]
-    | committed _ =>
-      cases fSt with
-      | idle => exact CRSSimRec.noConfusion (hrec ▸ hp.hrec)
-      | active b ph =>
-        have hph := hp.phase_of_recState; rw [hrec] at hph
-        have hscSome : stS.simCommit.isSome := (hp.hrec.2.1 hph.2).1
-        cases hsc : stS.simCommit with
-        | none => rw [hsc] at hscSome; exact absurd hscSome (by decide)
-        | some sc =>
-          have hscInfo := hp.hsimCommit; rw [hsc] at hscInfo
-          obtain ⟨hr₀, hwc, _⟩ := hscInfo
-          cases hop : ph.opened with
-          | false =>
-            simp only [hop, Bool.false_eq_true, ↓reduceIte]; rw [hp.sanitize_eq]
+  | waiting | opened =>
+    dsimp only; rw [← hrec, hp.sanitize_eq]
+    cases fSt with
+    | idle =>
+      first
+      | exact CRSSimRec.noConfusion (hrec ▸ hp.hrec)
+      | exact honestStep_noop_idle hp (by simp only [fixedCRSStepWithPMF, h1, ↓reduceIte])
+    | active _ _ =>
+      have hph := hp.phase_of_recState; rw [hrec] at hph
+      exact honestStep_noop_active hp fun _ => by
+        simp only [realStateOf, fixedCRSStepWithPMF, h1, hph, Bool.false_eq_true, ↓reduceIte]
+  | committed _ =>
+    cases fSt with
+    | idle => exact CRSSimRec.noConfusion (hrec ▸ hp.hrec)
+    | active b ph =>
+      have hph := hp.phase_of_recState; rw [hrec] at hph
+      have hscSome : stS.simCommit.isSome := (hp.hrec.2.1 hph.2).1
+      cases hsc : stS.simCommit with
+      | none => rw [hsc] at hscSome; exact absurd hscSome (by decide)
+      | some sc =>
+        have hscInfo := hp.hsimCommit; rw [hsc] at hscInfo
+        obtain ⟨hr₀, hwc, _⟩ := hscInfo
+        cases hop : ph.opened with
+        | false =>
+          simp only [hop, Bool.false_eq_true, ↓reduceIte]; rw [← hrec, ← hsc, hp.sanitize_eq]
+          refine honestStep_pure hp ?_
+          simp only [honestRelate, hsc, realStateOf, fixedCRSStepWithPMF, h1, h0, hph.1, hph.2,
+            hop, Bool.false_eq_true, ↓reduceIte, Bool.false_and, PMF.pure_bind, PMF.pure_map]
+        | true =>
+          simp only [hop, hp.hs, ↓reduceIte]
+          let rOpen := if b then (sc.rand + F.order desc - s.val) % F.order desc else sc.rand
+          by_cases hoo : o = { bit := b, rand := rOpen }
+          · have hinv' : HonestInv F desc x s C { stS with recState := .opened }
+                (.active b { ph with openDelivered := true }) :=
+              { hp with
+                hsimCommit := by rw [hsc]; exact ⟨hr₀, hwc, fun hc => by cases hc⟩
+                hrec := ⟨fun _ => ⟨hop, hph.2⟩, fun _ => ⟨by rw [hsc]; rfl, h1⟩,
+                  by simp only [↓reduceIte]⟩ }
+            have hsan' := hinv'.sanitize_eq; rw [hsc] at hsan'
+            simp only [hoo, rOpen, hph.2, ↓reduceIte]; rw [← hp.hs, hsan']
+            refine honestStep_pure (by simpa only [hsc, hop, hph.2] using hinv') ?_
+            have hver := dualModeVerify_equivocate F desc x s b hr₀
+            simp only [honestRelate, hsc, realStateOf, fixedCRSStepWithPMF, h1, h0, hph.1, hph.2,
+              hop, hoo, rOpen, clampCRS_crsOfExponents, ZMod.val_natCast_of_lt hr₀,
+              Bool.false_eq_true, decide_true, Bool.true_and, hver, ↓reduceIte,
+              PMF.pure_bind, PMF.pure_map]
+          · simp only [hoo, rOpen, ↓reduceIte]; rw [← hrec, ← hsc, ← hp.hs, hp.sanitize_eq]
             refine honestStep_pure hp ?_
             simp only [honestRelate, hsc, realStateOf, fixedCRSStepWithPMF, h1, h0, hph.1, hph.2,
-              hop, Bool.false_eq_true, ↓reduceIte, Bool.false_and, PMF.pure_bind, PMF.pure_map]
-          | true =>
-            simp only [hop, ↓reduceIte]
-            let rOpen := if b then (sc.rand + F.order desc - s.val) % F.order desc else sc.rand
-            let rOpenS := if b then (sc.rand + F.order desc - stS.s) % F.order desc else sc.rand
-            by_cases hoo : o = { bit := b, rand := rOpenS }
-            · have hoo' : o = { bit := b, rand := rOpen } := by
-                simpa only [rOpen, rOpenS, hp.hs] using hoo
-              have hinv' : HonestInv F desc x s C { stS with recState := .opened }
-                  (.active b { ph with openDelivered := true }) :=
-                ⟨hp.hx, hp.hs, hp.hwh, hp.hwu, hp.hwv, hp.hwDelta, hp.hextracted,
-                  by rw [hsc]; exact ⟨hr₀, hwc, fun hc => by cases hc⟩,
-                  ⟨fun _ => ⟨hop, hph.2⟩, fun _ => ⟨by rw [hsc]; rfl, h1⟩,
-                    by simp only [↓reduceIte]⟩⟩
-              have hsan' := hinv'.sanitize_eq; rw [hsc] at hsan'
-              simp only [hoo, rOpenS, hph.2, ↓reduceIte]; rw [hsan']
-              refine honestStep_pure (by simpa only [hsc, hop, hph.2] using hinv') ?_
-              have hrOpenLt : rOpen < F.order desc := by
-                cases b <;> simp only [rOpen, Bool.false_eq_true, ↓reduceIte]
-                · exact hr₀
-                · exact Nat.mod_lt _ (NeZero.pos (F.order desc))
-              have heq := dualModeCommit_equivocate F desc x s (sc.rand : ZMod (F.order desc)) b
-              have hcEq : dualModeCommit F desc (crsOfExponents F desc x s (x * s)) false sc.rand =
-                  dualModeCommit F desc (crsOfExponents F desc x s (x * s)) b rOpen := by
-                have h1' := heq.1; rw [heq.2, ZMod.val_natCast_of_lt hr₀] at h1'; exact h1'.symm
-              have hver : dualModeVerify F desc (crsOfExponents F desc x s (x * s))
-                  (dualModeCommit F desc (crsOfExponents F desc x s (x * s)) false sc.rand)
-                  { bit := b, rand := rOpen } = true := by
-                rw [hcEq]; exact dualModeVerify_dualModeCommit F desc _ b hrOpenLt
-              simp only [honestRelate, hsc, realStateOf, fixedCRSStepWithPMF, h1, h0, hph.1, hph.2,
-                hop, hoo', clampCRS_crsOfExponents, ZMod.val_natCast_of_lt hr₀, ↓reduceIte,
-                PMF.pure_bind, PMF.pure_map]
-              have hrEq : (if b = true then (sc.rand + F.order desc - s.val) % F.order desc
-                  else sc.rand) = rOpen := rfl
-              simp only [hrEq, Bool.false_eq_true, decide_true, Bool.true_and, hver, ↓reduceIte]
-            · have hoo' : o ≠ { bit := b, rand := rOpen } := by
-                simpa only [rOpen, rOpenS, hp.hs] using hoo
-              dsimp only [rOpenS] at hoo
-              simp only [hoo, ↓reduceIte]; rw [hp.sanitize_eq]; refine honestStep_pure hp ?_
-              simp only [honestRelate, hsc, realStateOf, fixedCRSStepWithPMF, h1, h0, hph.1, hph.2,
-                hop, ZMod.val_natCast_of_lt hr₀, rOpen, hoo', decide_false, Bool.false_and,
-                Bool.false_eq_true, ↓reduceIte, PMF.pure_bind, PMF.pure_map]
+              hop, ZMod.val_natCast_of_lt hr₀, rOpen, hoo, decide_false, Bool.false_and,
+              Bool.false_eq_true, ↓reduceIte, PMF.pure_bind, PMF.pure_map]
 
 private theorem eval_H4_eq_H3 (F : PrimeOrderGroupFamily) (desc : F.Desc)
     {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C) (x s : ZMod (F.order desc))
@@ -927,27 +919,6 @@ theorem advantage_crsCommit_honestCommitter_le (F : PrimeOrderGroupFamily) (d : 
         rw [Game.advantage_comm gH1 gH2]
         exact add_le_add hop1 (add_le_add le_rfl (add_le_add hop3 (add_le_add hop5 hop6)))
     _ = Game.advantage gH2 gH1 + 7 / (2 : ℝ≥0) ^ κ := by ring
-
-/-- Pointwise specialization of the concrete DDH advantage reduction
-`advantage_crsCommit_honestCommitter_le` to a fixed auxiliary input `z : List Bool`, in the
-single-session local $\mathcal{F}_{\mathrm{crs}}$-hybrid port model (#8377) with approximate
-exponent sampling (`PrimeOrderGroupFamily.sampleExp`). Both `Z` and `fixedCRSRun` are uncertified
-here; strict-PPT witnesses and asymptotic `UC.Computational.EmulatesOn` composition remain tracked
-in #5293 and #8377. -/
-theorem advantage_crsCommit_honestCommitter_pointwise_le (F : PrimeOrderGroupFamily)
-    (d : ℕ → F.Desc) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C)
-    (Z : Environment 2 CommitmentInput CommitmentOutput
-      (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
-      (RoutedNetR CommitmentOutput CRSCommitFullNetR))
-    (κ : ℕ) (z : List Bool) :
-    advantage (crsCommitProtocol F d) fcom.toProtocol (dummyAdversary 2 _ _)
-      (crsCommitSim F d) C Z κ z ≤
-      Game.advantage
-        (F.ddhRealGame (fun n => PMF.pure (d n)) (fixedCRSRun F C Z (fun _ => pure z)) κ)
-        (F.ddhRandomGame (fun n => PMF.pure (d n)) (fixedCRSRun F C Z (fun _ => pure z)) κ) +
-      7 / (2 : ℝ≥0) ^ κ := by
-  have h := advantage_crsCommit_honestCommitter_le F d h0 Z (fun _ => pure z) κ
-  simpa only [advantage, ProbComp.eval_pure, PMF.pure_bind] using h
 
 /-- Unified concrete static-corruption distinguishing advantage reduction across all four
 corruption sets `C ⊆ Fin 2` (`∅`, `{0}`, `{1}`, `{0, 1}`) under any auxiliary-input sampler `draw`,

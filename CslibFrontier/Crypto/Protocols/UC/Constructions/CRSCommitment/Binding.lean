@@ -129,6 +129,41 @@ theorem evalFcomSimProg_query_inr (C : Finset (Fin 2)) (bd : CommitmentBackdoor)
   simp only [fcom, fcomVal, StateT.run, ProbComp.eval_pure, PMF.pure_map] at h
   exact h
 
+/-- Closed PMF step of an ideal `fcom` execution on an adversary query. -/
+theorem closeEval_execIdeal_inr (S : FcomAdversary
+    (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
+    (RoutedNetR CommitmentOutput CRSCommitFullNetR))
+    (κ : ℕ) (C : Finset (Fin 2)) (q : RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
+    (stS : (S κ C).State) (fSt : CommitmentState) :
+    Machine.closeEval (((execMachine fcom.toProtocol S κ C).handle (.inr q)).run (stS, fSt)) =
+      (evalFcomSimProg C (((S κ C).handle q).run stS) fSt).map
+        fun ((reply, simState), idealState) => (reply, (simState, idealState)) :=
+  Machine.closeEval_comp_handle (liftAdversary (S κ C))
+    (corruptRouter C (fcom.toProtocol κ C)) (.inr q) stS fSt
+
+/-- Closed PMF step of an ideal `fcom` execution on a corrupted party's input. -/
+theorem closeEval_execIdeal_inl_of_mem (S : FcomAdversary
+    (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
+    (RoutedNetR CommitmentOutput CRSCommitFullNetR))
+    (κ : ℕ) {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∈ C) (x : CommitmentInput)
+    (stS : (S κ C).State) (fSt : CommitmentState) :
+    Machine.closeEval (((execMachine fcom.toProtocol S κ C).handle (.inl (i, x))).run (stS, fSt)) =
+      PMF.pure (none, (stS, fSt)) := by
+  rw [execMachine_handle_inl_of_mem fcom.toProtocol S κ C hi x]
+  exact Machine.closeEval_pure (none, (stS, fSt))
+
+/-- Closed PMF step of an ideal `fcom` execution on an honest party's input. -/
+theorem closeEval_execIdeal_inl_of_notMem (S : FcomAdversary
+    (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
+    (RoutedNetR CommitmentOutput CRSCommitFullNetR))
+    (κ : ℕ) {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∉ C) (x : CommitmentInput)
+    (stS : (S κ C).State) (fSt : CommitmentState) :
+    Machine.closeEval (((execMachine fcom.toProtocol S κ C).handle (.inl (i, x))).run (stS, fSt)) =
+      ((fcom.onInput i x fSt).eval).map fun p => (p.1, (stS, p.2)) := by
+  rw [execMachine_handle_inl_of_notMem fcom.toProtocol S κ C hi x (stS, fSt),
+    Machine.closeEval_map]
+  exact congrArg (PMF.map _) (Machine.closeEval_sample ((fcom.onInput i x).run fSt))
+
 end CRSCommitmentInternal
 
 open CRSCommitmentInternal
@@ -166,38 +201,6 @@ private theorem evalFcomSimProg_query_inl_of_mem {C : Finset (Fin 2)} {i : Fin 2
   have h := closeEval_ideal_queryNet_inl fcom 0 C i inp fSt
   simp only [hi, ↓reduceIte, fcom, fcomVal, StateT.run, ProbComp.eval_pure, PMF.pure_map] at h
   exact h
-
-private theorem closeEval_execIdeal_inr (S : FcomAdversary
-    (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
-    (RoutedNetR CommitmentOutput CRSCommitFullNetR))
-    (κ : ℕ) (C : Finset (Fin 2)) (q : RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
-    (stS : (S κ C).State) (fSt : CommitmentState) :
-    Machine.closeEval (((execMachine fcom.toProtocol S κ C).handle (.inr q)).run (stS, fSt)) =
-      (evalFcomSimProg C (((S κ C).handle q).run stS) fSt).map
-        fun ((reply, simState), idealState) => (reply, (simState, idealState)) :=
-  Machine.closeEval_comp_handle (liftAdversary (S κ C))
-    (corruptRouter C (fcom.toProtocol κ C)) (.inr q) stS fSt
-
-private theorem closeEval_execIdeal_inl_of_mem (S : FcomAdversary
-    (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
-    (RoutedNetR CommitmentOutput CRSCommitFullNetR))
-    (κ : ℕ) {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∈ C) (x : CommitmentInput)
-    (stS : (S κ C).State) (fSt : CommitmentState) :
-    Machine.closeEval (((execMachine fcom.toProtocol S κ C).handle (.inl (i, x))).run (stS, fSt)) =
-      PMF.pure (none, (stS, fSt)) := by
-  rw [execMachine_handle_inl_of_mem fcom.toProtocol S κ C hi x]
-  exact Machine.closeEval_pure (none, (stS, fSt))
-
-private theorem closeEval_execIdeal_inl_of_notMem (S : FcomAdversary
-    (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
-    (RoutedNetR CommitmentOutput CRSCommitFullNetR))
-    (κ : ℕ) {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∉ C) (x : CommitmentInput)
-    (stS : (S κ C).State) (fSt : CommitmentState) :
-    Machine.closeEval (((execMachine fcom.toProtocol S κ C).handle (.inl (i, x))).run (stS, fSt)) =
-      ((fcom.onInput i x fSt).eval).map fun p => (p.1, (stS, p.2)) := by
-  rw [execMachine_handle_inl_of_notMem fcom.toProtocol S κ C hi x (stS, fSt),
-    Machine.closeEval_map]
-  exact congrArg (PMF.map _) (Machine.closeEval_sample ((fcom.onInput i x).run fSt))
 
 private theorem crsSample_eval_eq (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ) :
     (crsSample F d κ).eval =
