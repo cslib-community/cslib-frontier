@@ -24,15 +24,15 @@ open Cslib Cslib.Code.JustesenFamily Cslib.Reachability.Hoza Turing.MultiTapeTM
 example :
     ComputableInSpace
       (fun p : ℕ × ℕ => (fieldDegree p.1 p.2, codeLength p.1 p.2))
-      (encPair encNat encNat) (encPair encNat encNat)
-      (fun p => (encPair encNat encNat p).length) :=
+      (encProd encNat encNat) (encProd encNat encNat)
+      (fun p => (encProd encNat encNat p).length) :=
   ComputableInSpace.budget_prod fieldDegree_inSpace codeLength_inSpace
 
 /-- The certified length is the seed index bound in the graph-wide isolation theorem. -/
 example {w n : ℕ} (G : LayeredDigraph (Fin (n + 1) × Fin w))
     (hlayer : ∀ v, G.layer v = v.1.val) :
-    ComputableInSpace (fun p : ℕ × ℕ => codeLength p.1 p.2) (encPair encNat encNat) encNat
-      (fun p => (encPair encNat encNat p).length) ∧
+    ComputableInSpace (fun p : ℕ × ℕ => codeLength p.1 p.2) (encProd encNat encNat) encNat
+      (fun p => (encProd encNat encNat p).length) ∧
     ∃ seed : Fin (codeLength w n) → Bool, G.IsMinIsolating (generatedWeight seed) :=
   ⟨codeLength_inSpace, exists_generatedWeight_isMinIsolating G hlayer⟩
 
@@ -40,8 +40,8 @@ example {w n : ℕ} (G : LayeredDigraph (Fin (n + 1) × Fin w))
 example :
     ComputableInSpace
       (fun p : ℕ × ℕ => ((fieldContext p.1 p.2).modulus, (fieldContext p.1 p.2).count))
-      (encPair encNat encNat) (encPair encBits encNat)
-      (fun p => (encPair encNat encNat p).length) :=
+      (encProd encNat encNat) (encProd encBits encNat)
+      (fun p => (encProd encNat encNat p).length) :=
   let hctx := fieldContext_inSpace
   ComputableInSpace.budget_prod (encFieldContext_modulus_budget hctx)
     (encFieldContext_count_budget hctx)
@@ -88,7 +88,7 @@ example :
         (tm : MultiTapeTM k Bool State),
       ∀ seed : Fin (codeLength 1 1) → Bool,
         let x := canonicalInput seed (1, 0)
-        let budget := C * ((encPair encNat encNat (1, 1)).length + 1)
+        let budget := C * ((encProd encNat encNat (1, 1)).length + 1)
         tm.ComputesInTimeAndSpace (encInput x) (encNat (generatedWeight seed (1, 0)))
           (time x) budget ∧
           (encNat (generatedWeight seed (1, 0))).length ≤ budget := by

@@ -28,11 +28,11 @@ private def fits (p : ℕ × ℕ) : Bool := decide ((p.1 + 1) ^ 2 ≤ p.2)
 
 example : fits (3, 15) = false ∧ fits (3, 16) = true ∧ fits (0, 0) = false := by decide
 
-example : ComputableInO fits (encPair encNat encNat) encBool (fun p => p.1 + p.2)
+example : ComputableInO fits (encProd encNat encNat) encBool (fun p => p.1 + p.2)
     fun p => p.1 + p.2 := by
   apply ComputableInPolyTime.natPair_inO
   change ComputableInPolyTime (fun p : ℕ × ℕ => decide ((p.1 + 1) ^ 2 ≤ p.2))
-    (encPair encNat encNat) encBool
+    (encProd encNat encNat) encBool
   exact ComputableInPolyTime.binary_le'
     (ComputableInPolyTime.binary_pow' (by fun_prop) (.const 2)) (.snd encNat encNat)
 

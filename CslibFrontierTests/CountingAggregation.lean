@@ -26,7 +26,7 @@ example : (fun _ : List Bool => (0 : ℤ) ^ (0 : ℕ)) ∈ GapP encBits :=
 
 /-- Summing negative weights over an input-dependent Boolean cube. -/
 example : (fun w : List Bool => -(2 : ℤ) ^ w.length) ∈ GapP encBits := by
-  have hneg : (fun _ : List Bool × List Bool => (-1 : ℤ)) ∈ GapP (encPair encBits encBits) :=
+  have hneg : (fun _ : List Bool × List Bool => (-1 : ℤ)) ∈ GapP (encProd encBits encBits) :=
     GapP.neg_mem GapP.one_mem
   convert GapP.sum_bits_mem hneg (ComputableInPolyTime.encoding_length encBits)
     using 1

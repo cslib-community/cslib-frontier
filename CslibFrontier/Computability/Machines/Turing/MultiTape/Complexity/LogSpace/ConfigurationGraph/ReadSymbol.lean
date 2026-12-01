@@ -30,7 +30,7 @@ word symbol, not the symbol after that boundary correction.
 ## Main results
 
 * `Turing.MultiTapeNTM.ConfigurationGraph.reachesOut_readSymbolCode`: the actual block reads
-  `w[query]?` from `frame w`, preserving the bound on every pre-exit register state.
+  `w[query]?` from `delimit w`, preserving the bound on every pre-exit register state.
 -/
 
 public section
@@ -60,7 +60,7 @@ theorem reachesOut_readSymbolCode {P : CounterProgram} {b dst exit S : ℕ}
     {len query : Expr} {regs : List ℕ} {w : List Bool}
     (hcode : P.CodeAt b (readSymbolCode b dst exit len query))
     (hlen : len.eval regs = w.length) (hS : ∀ r ∈ regs, r ≤ S) :
-    P.ReachesOut (frame w) (P.Active S) (b, regs)
+    P.ReachesOut (delimit w) (P.Active S) (b, regs)
       (exit, regs.set dst (symbolCode w[query.eval regs]?)) [] := by
   simp only [readSymbolCode, codeAt_cons] at hcode
   obtain ⟨h₀, h₁, h₂, h₃, h₄, -⟩ := hcode
@@ -68,18 +68,14 @@ theorem reachesOut_readSymbolCode {P : CounterProgram} {b dst exit S : ℕ}
   refine ReachesOut.lt h₀ hS ?_
   rw [hlen]
   by_cases hq : query.eval regs < w.length
-  · obtain ⟨bit, hb⟩ : ∃ bit, w[query.eval regs]? = some bit :=
-      ⟨w[query.eval regs], List.getElem?_eq_getElem hq⟩
+  · have hb := List.getElem?_eq_getElem (l := w) hq
     rw [ite_eq_left hq, hb]
     refine ReachesOut.read h₁ hS ?_
-    simp only [eval_add, eval_mul, eval_const, getElem?_frame_two_mul_add_one hq, hb]
-    cases bit
-    · refine ReachesOut.assign h₃ hS ?_
-      simpa only [eval_const, symbolCode] using ReachesOut.refl _
-    · refine ReachesOut.assign h₂ hS ?_
-      simpa only [eval_const, symbolCode] using ReachesOut.refl _
+    simp only [eval_add, eval_mul, eval_const, getElem?_delimit_two_mul_add_one hq, hb]
+    cases w[query.eval regs]
+    · exact ReachesOut.assign h₃ hS (ReachesOut.refl _)
+    · exact ReachesOut.assign h₂ hS (ReachesOut.refl _)
   · rw [ite_eq_right hq, List.getElem?_eq_none (by omega)]
-    refine ReachesOut.assign h₄ hS ?_
-    simpa only [eval_const, symbolCode] using ReachesOut.refl _
+    exact ReachesOut.assign h₄ hS (ReachesOut.refl _)
 
 end Turing.MultiTapeNTM.ConfigurationGraph

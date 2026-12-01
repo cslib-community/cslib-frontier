@@ -19,7 +19,7 @@ open Cslib.Complexity Turing.MultiTapeTM CslibFrontierTests.PromiseProbabilistic
 
 /-- The fixture's computed fallback can be expressed through an emptiness test and fixed heads. -/
 theorem partialVerifier_polyTime :
-    ComputableInPolyTime partialVerifier (encPair encBits encBits) encBool := by
+    ComputableInPolyTime partialVerifier (encProd encBits encBits) encBool := by
   have heq : partialVerifier = fun p : List Bool × List Bool =>
       if p.1.isEmpty then p.2.headD false else p.1.headD false := by
     funext ⟨x, r⟩

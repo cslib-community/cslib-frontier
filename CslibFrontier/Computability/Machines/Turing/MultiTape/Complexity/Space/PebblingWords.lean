@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Pebbling.Descending
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
@@ -28,8 +29,8 @@ certificates it is given for the child map and the pebble bound, which may depen
 
 Each operation comes in two forms. A `budget_` form computes the operation on arguments computed
 within a common budget, and stays within it; these compose. An `_inSpace` form states the space on
-the encoded arguments. Through `ComputableInSpace.exists_inO`, `wordStep_inSpace` gives an edge
-test for Savitch's algorithm, `Cslib.Reachability.computableInO_savitch`.
+the encoded arguments. Composed with the endpoints of a frame, `wordStep_inSpace` is an edge test
+for Savitch's midpoint recursion, `Turing.MultiTapeTM.ComputableInSpace.reach`.
 
 Inserting an entry into a table and comparing its length with a bound are compositions of
 existing certificates: `budget_cons (budget_prod hi hx) ht` and
@@ -161,8 +162,8 @@ theorem diffIndex_inSpace :
       (encPair encS encBool) encS fun q => (encPair encS encBool q).length :=
     (budget_ite hdone hs (budget_ite hbeq
       (budget_prod (budget_comp_linear htail hw)
-        (budget_prod (budget_natSucc hk) (budget_const false (.refl _))))
-      (budget_prod hw (budget_prod hk (budget_const true (.refl _)))))).of_enc_eq fun _ => rfl
+        (budget_prod (budget_natSucc hk) (budget_const false)))
+      (budget_prod hw (budget_prod hk (budget_const true))))).of_enc_eq fun _ => rfl
   have hstate (p : List Bool × List Bool) (i : ℕ) :
       (encS ((p.1.take i).foldl diffStep (p.2, 0, false))).length ≤
         4 * (p.1.length + p.2.length) + 8 := by
@@ -174,7 +175,7 @@ theorem diffIndex_inSpace :
       cases ((p.1.take i).foldl diffStep (p.2, 0, false)).2.2 <;> decide
     omega
   have hfold := foldl (encA := encBool) (encL := encBits) (encB := encS) (fst encBits encBits)
-    (budget_prod (snd encBits encBits) (budget_const (0, false) (.refl _))) hstep
+    (budget_prod (snd encBits encBits) (budget_const (0, false))) hstep
     (Q := fun p => 8 * (p.1.length + p.2.length) + 20)
     (B := fun p => 4 * (p.1.length + p.2.length) + 8)
     (fun p i hi => by
@@ -421,15 +422,8 @@ abbrev encTable : List (ℕ × List Bool) ↪ List Bool := encList (encPair encN
 
 private theorem lookup_eq_find? (t : List (ℕ × List Bool)) (i : ℕ) :
     (t.lookup i).getD [] = ((t.find? fun q => decide (i = q.1)).getD (0, [])).2 := by
-  induction t with
-  | nil => rfl
-  | cons q t ih =>
-    obtain ⟨j, x⟩ := q
-    by_cases h : i = j
-    · subst h
-      simp [List.lookup]
-    · have hb : (i == j) = false := by simpa using h
-      simp [List.lookup, hb, h, ih]
+  simpa only [List.lookup_eq_map_find?, Bool.beq_eq_decide_eq] using
+    Option.getD_map Prod.snd (0, []) (t.find? fun q => decide (i = q.1))
 
 /-- A scan of a table with a test on its entries and an index takes space linear in both. -/
 private theorem scan_le (q : List (ℕ × List Bool) × ℕ) :

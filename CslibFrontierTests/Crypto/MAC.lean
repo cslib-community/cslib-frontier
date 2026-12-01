@@ -92,14 +92,14 @@ theorem not_oneTimeEUFCMA_trivialMACScheme :
   intro hsec
   let forger : Forger := fun n _ =>
     ProbOracleComp.sample (pure (List.replicate n false, []))
-  have hforgerBody : IsPPTOn (encPair encUnary encBits) (encPair encBits encBits)
+  have hforgerBody : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun p : ℕ × List Bool => (pure (List.replicate p.1 false, []) :
         ProbComp (List Bool × List Bool))) := by
     have hpair : ComputableInPolyTime
         (fun p : ℕ × List Bool => (List.replicate p.1 false, ([] : List Bool)))
-        (encPair encUnary encBits) (encPair encBits encBits) := by polytime
+        (encProd encUnary encBits) (encProd encBits encBits) := by polytime
     exact hpair.isPPTOn
-  have hforger : IsOraclePPT (encPair encBits encBits) forger :=
+  have hforger : IsOraclePPT (encProd encBits encBits) forger :=
     hforgerBody.isOraclePPTOn.isOraclePPT
   have hneg := hsec.negligible forger hforger
   have heval (n : ℕ) :
@@ -146,8 +146,8 @@ def sameMessageNewTagForger : Forger :=
 
 /-- `sameMessageNewTagForger` is uniformly strict oracle-PPT. -/
 theorem isOraclePPT_sameMessageNewTagForger :
-    IsOraclePPT (encPair encBits encBits) sameMessageNewTagForger := by
-  have hq : IsOraclePPTOn (encPair encUnary encBits) encBits
+    IsOraclePPT (encProd encBits encBits) sameMessageNewTagForger := by
+  have hq : IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun p : ℕ × List Bool =>
         List.take 1 <$> ProbOracleComp.query ((), List.replicate p.1 false)) :=
     IsOraclePPTOn.query_take () (by polytime) (by polytime)

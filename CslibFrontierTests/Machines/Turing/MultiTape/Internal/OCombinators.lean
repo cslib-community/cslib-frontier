@@ -37,7 +37,7 @@ example {α β γ : Type*} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     (hg : ComputableInO g encA encB T S)
     {α₁ : Type 1} {β₁ γ₁ : Type} {encA₁ : α₁ ↪ List Bool}
     {encB₁ : β₁ ↪ List Bool} {encC₁ : γ₁ ↪ List Bool} {f₁ : α₁ → β₁ × γ₁} {T₁ S₁ : α₁ → ℕ}
-    (hf₁ : ComputableInO f₁ encA₁ (encPair encB₁ encC₁) T₁ S₁)
+    (hf₁ : ComputableInO f₁ encA₁ (encProd encB₁ encC₁) T₁ S₁)
     {α₀ β₀ : Type} {encA₀ : α₀ ↪ List Bool} {encB₀ : β₀ ↪ List Bool}
     {f₀ : α₀ → β₀} {t s T₀ S₀ : α₀ → ℕ}
     (h : ComputableInTimeAndSpace f₀ encA₀ encB₀ t s)
@@ -45,15 +45,15 @@ example {α β γ : Type*} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     (hl : ∀ a, (encB₀ (f₀ a)).length ≤ S₀ a + 1) :
     ComputableInO (fun _ : List Bool => List.replicate 20 true) word word
       List.length (fun _ => 0) ∧
-    ComputableInO (fun w : List Bool => frame w) word word List.length List.length ∧
+    ComputableInO (fun w : List Bool => delimit w) word word List.length List.length ∧
     ComputableInO (fun w : List Bool => w ++ w) word word
       (fun w => w.length + w.length) (fun w => w.length + w.length) ∧
-    ComputableInO (fun w : List Bool => (w, false)) word (encPair word encBool)
+    ComputableInO (fun w : List Bool => (w, false)) word (encProd word encBool)
       (fun w => w.length + w.length) (fun w => w.length + 0) ∧
     ComputableInO (f ∘ g) encA encC T S ∧
     ComputableInO (fun a => (f₁ a).1) encA₁ encB₁ T₁ S₁ ∧
     ComputableInO f₀ encA₀ encB₀ T₀ S₀ := by
-  have hframe : ComputableInDegree frame word word 1 1 := .of_frame fun _ => rfl
+  have hframe : ComputableInDegree delimit word word 1 1 := .of_delimit fun _ => rfl
   refine ⟨.constZero _, (ComputableInO.of_linear hframe).comp_linear copy,
     copy.append copy fun _ => rfl, copy.prod (ComputableInO.constZero false),
     hf.comp_linear hg, hf₁.fst', ?_⟩

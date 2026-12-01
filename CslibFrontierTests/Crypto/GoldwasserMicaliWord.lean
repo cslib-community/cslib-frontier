@@ -69,7 +69,7 @@ private theorem isBlum_constBlumGen (n : ℕ) :
 
 /-- Concrete word decryption of a framed 3-bit Goldwasser–Micali ciphertext under `sk = ⟨3, 7⟩`. -/
 theorem decryptWord_concrete_21 :
-    decryptWord (encPair encNat encNat (3, 7))
+    decryptWord (encProd encNat encNat (3, 7))
       (encList encBits
         [encNat (ciphertext 21 20 true 5),
          encNat (ciphertext 21 20 false 5),
@@ -88,7 +88,7 @@ theorem roundTrip_blumKeyGen_encryptWord (n : ℕ) (bits : List Bool)
     (hkeys : keys ∈ (ProbComp.eval (blumKeyGen constBlumGen n)).support)
     {ct : List Bool} (hct : ct ∈ (ProbComp.eval (encryptWord n keys.1 bits)).support) :
     decryptWord keys.2 ct = bits ∧
-      ComputableInPolyTime (fun ⟨sk, c⟩ => decryptWord sk c) (encPair encBits encBits) encBits :=
+      ComputableInPolyTime (fun ⟨sk, c⟩ => decryptWord sk c) (encProd encBits encBits) encBits :=
   ⟨decryptWord_encryptWord_blumKeyGen (isBlum_constBlumGen n) hkeys bits hct,
    computableInPolyTime_decryptWord⟩
 
@@ -191,7 +191,7 @@ over-length challenge rejection (`2 > maxLen = 1`), and an admissible 1-bit chal
 `maxLen = 2` where `split = 1 < maxLen` falls past `m₀.length` (`bitwiseToSingle` still achieves
 exact advantage `1 / 4`). -/
 theorem bitwise_boundary_witnesses (n : ℕ) :
-    decryptWord (encPair encNat encNat (3, 7)) (encList encBits []) = [] ∧
+    decryptWord (encProd encNat encNat (3, 7)) (encList encBits []) = [] ∧
     Encryption.advantage
       (gameOn (validBoundedWords fun _ => 2) emptyKeyGen (bitwiseEncrypt leakBitEncrypt)
         mismatchLenAdv) n = 0 ∧
@@ -234,17 +234,17 @@ private theorem isPPTOn_expLeakEncrypt :
   have hn : ComputableInPolyTime (fun x : ℕ × List Bool × Bool => x.1) E encUnary := by
     dsimp only [E, encKeyedInput]; fun_prop
   have hb : ComputableInPolyTime
-      (fun p : (ℕ × List Bool × Bool) × List Bool => p.1.2.2) (encPair E encBits) encBool := by
+      (fun p : (ℕ × List Bool × Bool) × List Bool => p.1.2.2) (encProd E encBits) encBool := by
     dsimp only [E, encKeyedInput]; fun_prop
   have hcoins : ComputableInPolyTime
-      (fun p : (ℕ × List Bool × Bool) × List Bool => p.2) (encPair E encBits) encBits :=
+      (fun p : (ℕ × List Bool × Bool) × List Bool => p.2) (encProd E encBits) encBits :=
     ComputableInPolyTime.snd E encBits
   have htarget : ComputableInPolyTime
-      (fun p : (ℕ × List Bool × Bool) × List Bool => encUnary p.1.1) (encPair E encBits) encBits :=
+      (fun p : (ℕ × List Bool × Bool) × List Bool => encUnary p.1.1) (encProd E encBits) encBits :=
     (hn.comp (ComputableInPolyTime.fst E encBits)).encoding_comp
   have hbody : ComputableInPolyTime
       (fun p : (ℕ × List Bool × Bool) × List Bool => [p.1.2.2 && (p.2 == encUnary p.1.1)])
-      (encPair E encBits) encBits :=
+      (encProd E encBits) encBits :=
     (ComputableInPolyTime.bool_and.comp (hb.prod (hcoins.beq htarget))).encoding_comp
   exact (IsPPTOn.of_seeded hn hbody).congr fun ⟨_, _, _⟩ => rfl
 
@@ -314,12 +314,12 @@ private theorem isPPT_expWordAdv : expWordAdv.IsPPT where
   choose := by
     have hpk := ComputableInPolyTime.snd encUnary encBits
     have hones : ComputableInPolyTime (fun p : ℕ × List Bool => encUnary p.2.length)
-        (encPair encUnary encBits) encBits :=
+        (encProd encUnary encBits) encBits :=
       ((ComputableInPolyTime.encoding_length encBits).comp hpk).encoding_comp
     exact ((hpk.prod hones).prod hpk).isPPTOn
   guess := by
     have hbit : ComputableInPolyTime (fun q : List Bool × List Bool => q.2 == [true])
-        (encPair encBits encBits) encBool :=
+        (encProd encBits encBits) encBool :=
       (ComputableInPolyTime.snd encBits encBits).beq (ComputableInPolyTime.const [true])
     have hct : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => x.2.2)
         encGuessInput encBits := by dsimp only [encGuessInput]; fun_prop

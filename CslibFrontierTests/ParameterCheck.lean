@@ -193,27 +193,27 @@ directly by `fun_prop`. -/
 example : ComputableInPolyTime (fun x : (ℕ × ℕ) × ℕ =>
       ReplacementParams.rowBound x.2 x.1.1 + ReplacementParams.intervalStart x.2 x.1.1 +
         ReplacementParams.auxDim x.1.1)
-    (encPair (encPair encNat encNat) encNat) encNat := by fun_prop
+    (encProd (encProd encNat encNat) encNat) encNat := by fun_prop
 
 /-- Composing `heavyIncidenceCutoff`, `ReplacementParams.numNodes`, and
 `ReplacementParams.numGroups` from binary inputs is certified directly by `fun_prop`. -/
 example : ComputableInPolyTime (fun x : (ℕ × ℕ) × ℕ =>
       heavyIncidenceCutoff x.1.2 x.1.1 + ReplacementParams.numNodes x.1.1 +
         ReplacementParams.numGroups x.1.1)
-    (encPair (encPair encNat encNat) encNat) encNat := by fun_prop
+    (encProd (encProd encNat encNat) encNat) encNat := by fun_prop
 
 /-- Composing `ReplacementParams.numGroups`, `heavyDegreeCutoff`, `chooseBeta`, and `Nat.clog 2`
 from binary inputs is certified directly by `fun_prop`. -/
 example : ComputableInPolyTime (fun x : (ℕ × ℕ) × ℕ =>
       ReplacementParams.numGroups x.1.1 + heavyDegreeCutoff x.1.2 +
         chooseBeta (Nat.clog 2 x.1.1) x.1.2 x.2)
-    (encPair (encPair encNat encNat) encNat) encNat := by fun_prop
+    (encProd (encProd encNat encNat) encNat) encNat := by fun_prop
 
 /-- Capping a binary `Q` by a unary bound `Q_cap` via `min` and computing `binomTailNumerator`,
 `Nat.choose`, `Nat.sqrt`, and `Nat.clog 2` composes cleanly via `fun_prop`. -/
 example : ComputableInPolyTime (fun x : (ℕ × ℕ) × (ℕ × ℕ) =>
       let Q := min x.1.1 x.1.2
       binomTailNumerator Q x.2.1.sqrt 1 (x.2.1.sqrt + 1) + Q.choose x.1.1 + Nat.clog 2 x.2.2)
-    (encPair (encPair encUnary encNat) (encPair encNat encNat)) encNat := by fun_prop
+    (encProd (encProd encUnary encNat) (encProd encNat encNat)) encNat := by fun_prop
 
 end CslibFrontierTests.ParameterCheck

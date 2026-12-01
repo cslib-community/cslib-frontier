@@ -41,16 +41,16 @@ example :
       encList encIntBin (lyubashevskyExtractList
         ⟨⟨1, 1⟩, ⟨[true], some [-2]⟩, ⟨[false], some [3]⟩⟩) ∧
     ComputableInPolyTime (lyubashevskyExtractWord ∘ fun p : List Bool × List Bool => p.1)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
   ⟨lyubashevskyExtractWord_enc ⟨⟨1, 1⟩, ⟨[true], some [-2]⟩, ⟨[false], some [3]⟩⟩,
    computableInPolyTime_lyubashevskyExtractWord.comp (by polytime)⟩
 
 -- The record encoding keeps the words of the former tuple encoding.
 example (input : LyubashevskyExtractInput) :
     encLyubashevskyExtractInput input =
-      encPair (encPair encUnary encUnary)
-        (encPair (encPair encBits (encOption (encList encIntBin)))
-          (encPair encBits (encOption (encList encIntBin))))
+      encProd (encProd encUnary encUnary)
+        (encProd (encProd encBits (encOption (encList encIntBin)))
+          (encProd encBits (encOption (encList encIntBin))))
         ((input.dims.m, input.dims.k), ((input.first.challenge, input.first.response),
           (input.second.challenge, input.second.response))) := rfl
 

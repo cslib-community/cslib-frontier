@@ -78,7 +78,7 @@ example : ComputableInSpace (fun n : ℕ => (· + 1)^[n] 0) encNat encNat
   have hid : ComputableInSpace (id : ℕ → ℕ) encNat encNat
       (fun n => (encNat n).length) := of_inO (.of_eq fun _ => rfl)
   have hstep := natSucc.weaken linear_succ
-  apply budget_iterate hid (budget_const 0 (.refl _)) hstep
+  apply budget_iterate hid (budget_const 0) hstep
     (B := fun n => (encNat n).length) _ (.refl _)
   intro n k hk
   simpa only [id, ComputableInO.iterate_succ_eq, zero_add, length_encNat_eq_size] using
@@ -101,7 +101,7 @@ arbitrary second function. -/
 example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f g : α → ℕ}
     (hf : ComputableInSpace f enc encNat S) (hg : ComputableInSpace g enc encNat S) :
     ComputableInSpace (fun a => (f a / g a, f a % g a, f a * g a)) enc
-      (encPair encNat (encPair encNat encNat)) S := by
+      (encProd encNat (encProd encNat encNat)) S := by
   fail_if_success
     have : ComputableInSpace (fun a => f a / g a) enc encNat S := budget_natDiv hf hf
   exact budget_prod (budget_natDiv hf hg)
