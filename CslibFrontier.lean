@@ -5169,6 +5169,7 @@ public import CslibFrontier.Crypto.Computational.SchnorrSignature
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Inst
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Start
 public import CslibFrontier.Computability.Circuit.Arithmetic.TwoCutCoherence.Basic
+public import CslibFrontier.Foundations.Geometry.CAT0.BarycenterCoupling
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.ThreeSAT.Construction
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.PolyTime
 public import CslibFrontier.Probability.LocalitySensitiveHash.SimHash
@@ -11786,6 +11787,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Sort.Run
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Space
 public import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeContractionGenus
+public import CslibFrontier.Foundations.Geometry.CAT0.NestedBarycenter
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.Partrec
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Contraction.Robust
 public import CslibFrontier.Foundations.Combinatorics.Multidigraph.Arborescence
