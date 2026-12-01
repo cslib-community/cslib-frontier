@@ -4691,7 +4691,6 @@ public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Mi
 public import CslibFrontier.Foundations.Analysis.Lattice.Covolume
 public import CslibFrontier.GameTheory.Strategic.Universality.Realize
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Restriction
-public import CslibFrontier.Foundations.Data.Code.ListDecoding.ReedMuller
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Slow
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.TraceSteps
 public import CslibFrontier.Computability.Communication.TopDown.Adversary
