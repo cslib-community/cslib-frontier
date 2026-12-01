@@ -161,8 +161,8 @@ jobs:
         run: python3 -B -m unittest discover -s tools/playground -p 'test_*.py'
 
   # Holds pull-request and merge-group builds on a standard runner, which is not billed, until
-  # `main` has saved the `.lake/packages` entry for the current pins, which it does after its
-  # first successful build on them (scripts/ci/cold_cache_gate.py).
+  # `main` has saved the `.lake/packages` entry for the current pins
+  # (scripts/ci/cold_cache_gate.py).
   # `lean-checks` starts whatever this job's result. A pull request waits up to 300 minutes. A merge
   # group waits as long as the merge queue's check timeout allows, counted from the creation of
   # this run; the script reads the timeout from the rules of `main`. Set DISABLE_COLD_CACHE_GATE to
@@ -186,8 +186,7 @@ jobs:
         with:
           fetch-depth: 2
           sparse-checkout: scripts/ci
-      # The key of the `.lake/packages` entry in `lean-checks`. The build snapshot would not do:
-      # each push to `main` deletes it shortly before saving its successor.
+      # The key of the `.lake/packages` entry; each push deletes the build snapshot.
       - name: Wait while main builds the first snapshot for these pins
         env:
           GH_TOKEN: ${{ github.token }}
@@ -206,9 +205,8 @@ jobs:
       publication: ${{ steps.upload-publication.outputs.artifact-id }}
     permissions:
       contents: read
-      # Handoff consumers read successful main merge-group build artifacts. Write access is for
-      # one step: a push to `main` deletes the superseded build snapshots from the Actions cache.
-      # Pull requests from forks get a read-only token whatever is declared here.
+      # Each consumer reads only successful main merge-group build artifacts. Write access is for
+      # one step: a push to `main` deletes superseded `.lake` entries from the Actions cache.
       actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -223,11 +221,8 @@ jobs:
         run: python3 -B scripts/ci/runner_disk.py start
       # The steps below do what lean-action did, with bounded cache retries: install the toolchain,
       # restore and save `.lake` in the Actions cache, then build, test and lint. `.lake` is two
-      # entries (scripts/cache/README.md). `.lake/packages`, the dependencies and their build
-      # outputs, changes only with the toolchain or the manifest: its key has no commit and `main`
-      # saves it once per pins. `.lake/build`, the root build, is saved by every push to `main`.
-      # Every step here is optional: after a miss the Mathlib cache, the remote cache and the
-      # build provide what is missing.
+      # entries (scripts/cache/README.md): `.lake/packages`, saved once per toolchain and manifest,
+      # and `.lake/build`, saved by every push to `main`.
       - name: Restore .lake/packages from the Actions cache
         id: packages-cache
         if: vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
@@ -236,13 +231,10 @@ jobs:
         with:
           path: ./.lake/packages
           key: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
-      # A build handoff replaces `.lake/build` as a unit, so a job whose handoff restores has
-      # downloaded the build snapshot for nothing. When the repository variable
-      # SPLIT_LAKE_RESTORE is `pr` (pull requests) or `all` (pull requests and merge groups), such
-      # a job tries its handoff first and restores the snapshot only after a miss (#9913). The
-      # condition is that of the handoff steps: a pull request that does not target `main`, or a
-      # job with handoffs disabled, has no handoff to wait for. Pushes to `main` and manual runs
-      # always restore the snapshot first; a push needs its `.ltar` archives for staging.
+      # A build handoff replaces `.lake/build`, so with the repository variable SPLIT_LAKE_RESTORE
+      # set to `pr` (pull requests) or `all` (pull requests and merge groups), a job that has a
+      # handoff tries it first and restores the build snapshot only after a miss (#9913). Pushes
+      # to `main` always restore the snapshot first: staging needs its `.ltar` archives.
       - name: Choose the restore order
         id: restore-order
         if: >-
@@ -263,9 +255,7 @@ jobs:
           path: ./.lake/build
           key: lake-build-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}-${{ github.sha }}
           restore-keys: lake-build-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
-      # Transition: until the first push to `main` after this layout landed has saved a build
-      # snapshot, the newest entry is one of the earlier whole-`.lake` snapshots. That push deletes
-      # them, after which this step always misses; remove it then.
+      # Transition: remove this step once a push to `main` has deleted the whole-`.lake` snapshots.
       - name: Restore the earlier whole .lake snapshot
         id: legacy-lake-cache
         if: >-
@@ -656,11 +646,8 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (vars.LAKE_CACHE_BUCKET != '' || vars.CACHE_SERVER_PUBLISH_ENABLED == 'true')
         run: python3 scripts/cache/publish.py stage "$RUNNER_TEMP/lake-publication"
       # The packages entry is saved once per toolchain and manifest, when its restore above found
-      # none. It is `.lake/packages` as this job leaves it: the dependencies' sources and the
-      # module outputs that the build targets import (Mathlib's from its own cache). A push to
-      # `main` does not run `lake lint`, so the step below first links Batteries' `runLinter`, the
-      # lint driver that pull requests and the daily lint run; without it every reader of the
-      # entry would link it again. All three steps are optional.
+      # none. A push to `main` does not run `lake lint`, so it first links Batteries' `runLinter`,
+      # which every reader of the entry would otherwise link again. Both steps are optional.
       - name: Build the lint driver for the packages entry
         id: lint-driver
         if: >-
@@ -683,13 +670,9 @@ jobs:
         with:
           path: ./.lake/packages
           key: ${{ steps.packages-cache.outputs.cache-primary-key }}
-      # The repository's Actions cache holds 10 GB, and GitHub evicts entries, including ones in
-      # use, once a save takes it past that. Two build snapshots, the packages and the toolchain
-      # exceed it, so the superseded snapshots are deleted before the new one is saved, along
-      # with packages entries for other pins and the earlier whole-`.lake` snapshots
-      # (scripts/ci/prune_lake_caches.py). Until the save below completes, a job that needs the
-      # snapshot finds none and uses its handoff or the remote cache. If the deletion fails, the
-      # save still runs and eviction is as it was.
+      # Two build snapshots do not fit in the 10 GB Actions cache, and GitHub would evict entries
+      # that jobs are reading, so the other `lake-` entries of `main` are deleted before the new
+      # snapshot is saved (scripts/cache/README.md). Optional: the save runs either way.
       - name: Delete superseded .lake entries from the Actions cache
         if: >-
           ${{ !cancelled() &&
@@ -701,8 +684,8 @@ jobs:
         timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
-          KEEP_KEY: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
-        run: python3 -B scripts/ci/prune_lake_caches.py --apply
+          KEEP_KEY: ${{ steps.packages-cache.outputs.cache-primary-key }}
+        run: python3 -B scripts/ci/prune_lake_caches.py
       # Retain archives produced by staging alongside the validated build outputs. A later
       # check or staging failure still leaves reusable outputs, but never authorizes publication.
       # Cancellation before this point forfeits the snapshot; ordinary cache-save failures warn.

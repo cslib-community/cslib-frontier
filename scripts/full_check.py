@@ -164,7 +164,7 @@ CI_ONLY = {
     "Restore .lake/packages from the Actions cache":
         "CI cache; check.sh runs scripts/cache/ensure.sh",
     "Restore .lake/build after a build handoff miss":
-        "CI cache, SPLIT_LAKE_RESTORE experiment (#9913); check.sh runs scripts/cache/ensure.sh",
+        "CI cache, SPLIT_LAKE_RESTORE (#9913); check.sh runs scripts/cache/ensure.sh",
     "Save .lake/packages to the Actions cache": "main pushes only; CI cache",
     "Restore Mathlib cache with retries": "CI cache; check.sh runs scripts/cache/ensure.sh",
     "Restore nearest ancestor merge-group build outputs":

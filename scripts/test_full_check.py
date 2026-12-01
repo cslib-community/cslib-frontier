@@ -534,15 +534,18 @@ class SplitLakeRestoreTests(unittest.TestCase):
         self.steps = job_steps(self.text, "lean-checks")
         self.names = [step.get("name") for step in self.steps]
 
+    def at(self, name):
+        return self.names.index(name)
+
     def step(self, name):
-        return self.steps[self.names.index(name)]
+        return self.steps[self.at(name)]
 
     def test_every_job_restores_the_packages_entry_as_an_optional_step(self):
         step = self.step("Restore .lake/packages from the Actions cache")
         self.assertEqual(step.get("id"), "packages-cache")
         self.assertEqual(step["continue-on-error"], "true")
         self.assertEqual(step["if"], self.ENABLED)
-        self.assertEqual(step["with"], "\n".join(["path: ./.lake/packages", f"key: {self.PACKAGES_KEY}"]))
+        self.assertEqual(step["with"], f"path: ./.lake/packages\nkey: {self.PACKAGES_KEY}")
 
     def test_handoff_first_order_needs_the_variable_and_a_usable_handoff(self):
         step = self.step("Choose the restore order")
@@ -570,11 +573,11 @@ class SplitLakeRestoreTests(unittest.TestCase):
             self.assertIn(guard, pull_request)
 
     def test_build_snapshot_is_restored_first_unless_the_handoff_goes_first(self):
-        snapshot = self.step("Restore .lake/build from the Actions cache")
+        name = "Restore .lake/build from the Actions cache"
+        snapshot = self.step(name)
         self.assertEqual(snapshot.get("id"), "lake-cache")
         for earlier in ("Restore .lake/packages from the Actions cache", "Choose the restore order"):
-            self.assertLess(self.names.index(earlier),
-                            self.names.index("Restore .lake/build from the Actions cache"))
+            self.assertLess(self.at(earlier), self.at(name))
         self.assertEqual(
             snapshot["if"], self.ENABLED + " && steps.restore-order.outputs.handoff-first != 'true'")
         self.assertEqual(snapshot["with"], "\n".join([
@@ -582,27 +585,15 @@ class SplitLakeRestoreTests(unittest.TestCase):
             f"key: lake-build-{self.PREFIX}-${{{{ github.sha }}}}",
             f"restore-keys: lake-build-{self.PREFIX}"]))
 
-    def test_earlier_whole_snapshot_is_read_only_after_a_build_snapshot_miss(self):
-        legacy = self.step("Restore the earlier whole .lake snapshot")
-        self.assertEqual(legacy["continue-on-error"], "true")
-        self.assertEqual(self.names.index("Restore the earlier whole .lake snapshot"),
-                         self.names.index("Restore .lake/build from the Actions cache") + 1)
-        self.assertEqual(
-            legacy["if"], self.ENABLED + " && steps.restore-order.outputs.handoff-first != 'true' && "
-            "steps.lake-cache.outputs.cache-matched-key == ''")
-        self.assertEqual(legacy["with"], "\n".join([
-            "path: ./.lake", f"key: lake-{self.PREFIX}-${{{{ github.sha }}}}",
-            f"restore-keys: lake-{self.PREFIX}"]))
-
     def test_snapshot_fallback_follows_the_handoffs_and_never_replaces_an_installed_build(self):
         snapshot = self.step("Restore .lake/build from the Actions cache")
         fallback = self.step("Restore .lake/build after a build handoff miss")
-        index = self.names.index("Restore .lake/build after a build handoff miss")
+        index = self.at("Restore .lake/build after a build handoff miss")
         for handoff in ("Restore nearest ancestor merge-group build outputs",
                         "Stop after an unconfirmed ancestor-handoff shutdown",
                         "Restore PR base merge-group build outputs"):
-            self.assertLess(self.names.index(handoff), index)
-        self.assertLess(index, self.names.index("Restore build outputs from the remote cache"))
+            self.assertLess(self.at(handoff), index)
+        self.assertLess(index, self.at("Restore build outputs from the remote cache"))
         self.assertEqual(
             fallback["if"],
             "steps.restore-order.outputs.handoff-first == 'true' && "
@@ -629,23 +620,23 @@ class SplitLakeRestoreTests(unittest.TestCase):
             self.assertEqual(step["continue-on-error"], "true")
         self.assertEqual(save["with"], "\n".join([
             "path: ./.lake/packages", "key: ${{ steps.packages-cache.outputs.cache-primary-key }}"]))
-        self.assertEqual(self.names.index("Save .lake/packages to the Actions cache"),
-                         self.names.index("Build the lint driver for the packages entry") + 1)
-        self.assertLess(self.names.index("lake build"),
-                        self.names.index("Build the lint driver for the packages entry"))
+        index = self.at("Build the lint driver for the packages entry")
+        self.assertEqual(self.at("Save .lake/packages to the Actions cache"), index + 1)
+        self.assertLess(self.at("lake build"), index)
 
     def test_superseded_entries_are_deleted_just_before_the_snapshot_save(self):
         prune = self.step("Delete superseded .lake entries from the Actions cache")
         save = self.step("Save .lake/build to the Actions cache")
-        self.assertEqual(self.names.index("Save .lake/build to the Actions cache"),
-                         self.names.index("Delete superseded .lake entries from the Actions cache") + 1)
+        self.assertEqual(self.at("Save .lake/build to the Actions cache"),
+                         self.at("Delete superseded .lake entries from the Actions cache") + 1)
         self.assertEqual(prune["if"], save["if"])
         self.assertEqual(prune["continue-on-error"], "true")
-        self.assertEqual(prune["run"], "python3 -B scripts/ci/prune_lake_caches.py --apply")
-        self.assertIn(f"KEEP_KEY: {self.PACKAGES_KEY}", prune["env"])
+        self.assertEqual(prune["run"], "python3 -B scripts/ci/prune_lake_caches.py")
+        self.assertIn("KEEP_KEY: ${{ steps.packages-cache.outputs.cache-primary-key }}",
+                      prune["env"])
         self.assertIn("GH_TOKEN: ${{ github.token }}", prune["env"])
-        lean = self.text.split("  lean-checks:\n", 1)[1].split("\n    steps:\n", 1)[0]
-        self.assertTrue(lean.endswith("      actions: write"), lean[-200:])
+        lines = job_lines(self.text, "lean-checks")
+        self.assertIn("      actions: write", lines[:lines.index("    steps:")])
 
     def test_cold_cache_gate_waits_for_the_packages_entry(self):
         gate = job_steps(self.text, "cold-cache-gate")

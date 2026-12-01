@@ -237,47 +237,30 @@ from scratch. The limits and release conditions are in
 Lean CI keeps `.lake` in the Actions cache as two entries, both written only by pushes to `main`
 ([#9913](https://github.com/cslib-community/cslib-frontier/issues/9913)):
 
-- **Packages**, `.lake/packages`: the dependencies and their build outputs, about 2.3 GB.
-  The key, `lake-packages-<generation>-<os>-<arch>-<toolchain>-<manifest>`, has no commit, and
-  the entry is saved once for each toolchain and manifest, when its restore found none. Before
-  saving it the job links Batteries' `runLinter`, the lint driver, which a push does not
-  otherwise build and which pull requests and the daily lint run.
-- **Build snapshot**, `.lake/build`: the root build with its `.ltar` publication archives, an
-  estimated 4.4 GB (the single entry was 6.7 GB). The key is `lake-build-<generation>-<os>-<arch>-<toolchain>-<manifest>-<commit>`, and
-  every push saves one.
+- **Packages**, `.lake/packages` (about 2.3 GB), under
+  `lake-packages-<generation>-<os>-<arch>-<toolchain>-<manifest>`: saved once for each toolchain
+  and manifest, with Batteries' `runLinter` linked.
+- **Build snapshot**, `.lake/build` (an estimated 4.4 GB), under
+  `lake-build-<generation>-<os>-<arch>-<toolchain>-<manifest>-<commit>`: saved by every push.
 
-The repository's Actions cache holds 10 GB. Once a save takes it past that, GitHub evicts entries
-until it fits, including entries that jobs are reading: on December 1, 2026, when `.lake` was one
-6.7 GB entry saved by every push, the packages entry was evicted about two hours after it was
-first saved, while pull requests were restoring it, and the documentation database and the
-toolchain entry were evicted regularly. A push therefore deletes the superseded entries just
-before it saves its snapshot (`scripts/ci/prune_lake_caches.py`): every `lake-…` entry of `main`
-except the packages entry for the current pins. That leaves an estimated 7.5 GB with the toolchain. In
-the minute or two until the save completes there is no build snapshot; a job that needs one then
-uses its build handoff or the remote cache. If the save fails, the next push to `main` has no
-archives to carry over and its staging packs all of them, which the cache canary measured at 27
-minutes on a standard runner. The deletion needs `actions: write` on the `lean-checks` job; it
-is optional, and after a failed deletion the save still runs.
+The repository's Actions cache holds 10 GB, and once a save takes it past that, GitHub evicts
+entries, including ones that jobs are reading. A push therefore deletes every other `lake-…`
+entry of `main` just before it saves its snapshot (`scripts/ci/prune_lake_caches.py`, which needs
+`actions: write`). Until the save completes, a job that needs the snapshot uses its build handoff
+or the remote cache.
 
-Every job restores the packages entry first. By default it then restores the build snapshot,
-and its handoff, where it has one, replaces that build. The repository variable
-`SPLIT_LAKE_RESTORE` reverses the order for the jobs it names: `pr` for pull requests, `all` for
-pull requests and merge groups (`gh variable set SPLIT_LAKE_RESTORE --body pr`). Such a job
-tries its handoff first and restores the build snapshot only when the handoff did not install a
-build, which saves downloading and unpacking a snapshot that the handoff would replace. Delete
-the variable to return to the default order without a commit. Jobs whose handoff step cannot run
-keep the default order: pull requests that do not target `main`, every job while
-`DISABLE_BUILD_HANDOFF` is set, and pull requests while `DISABLE_PR_BUILD_HANDOFF` is set. So do
-pushes to `main`, which need the snapshot's archives, and manual runs. GitHub does not pass
-repository variables to pull requests from forks, so those keep the default order too.
+Every job restores the packages, then the build snapshot, then its handoff, which replaces that
+build. The repository variable `SPLIT_LAKE_RESTORE` (`pr` for pull requests, `all` for pull
+requests and merge groups) makes those jobs try the handoff first and restore the snapshot only
+when the handoff installed no build. Jobs without a usable handoff, pushes to `main`, manual runs
+and pull requests from forks keep the default order.
 
 The Guide and daily-lint workflows restore both entries and save neither. The cold-cache gate
-waits for the packages entry, which is never deleted between pushes. `DISABLE_CACHE_RESTORE`
-disables all of these steps, and `CACHE_RECOVERY_GENERATION` is part of both keys.
+waits for the packages entry. `DISABLE_CACHE_RESTORE` disables all of these steps, and
+`CACHE_RECOVERY_GENERATION` is part of both keys.
 
-During the transition from the single entry, a job that finds no build snapshot restores the
-newest whole-`.lake` snapshot (step *Restore the earlier whole .lake snapshot*). The first push
-after the change deletes those snapshots, and the step can then be removed.
+During the transition, a job that finds no build snapshot restores the newest whole-`.lake`
+snapshot. The first push to `main` deletes those, and that step can then be removed.
 
 ## Merge-queue handoff
 
