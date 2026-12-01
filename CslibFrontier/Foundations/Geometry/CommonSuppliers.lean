@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Geometry.CAT0.Basic
 public import CslibFrontier.Foundations.Geometry.CAT0.Cone
 import CslibFrontier.Foundations.Geometry.CAT0.CheapCenter
+import CslibFrontier.Foundations.Geometry.CAT0.Exchange
 import Mathlib.Analysis.InnerProductSpace.PiL2
 
 /-!
@@ -23,11 +24,11 @@ Work in the `ℓ²` power `Y = X^G` over the arrays `G = (Fin d)^J`. Each list l
 point `p_f = (z(g, f))_g`; label changes put them in the ball about the reference point `p_*` of
 radius `ρ = √(|G| c_rep)`. Shifting digit `r` by the site `i` is an isometry `T_{r,i}` of `Y`, and
 digit moves put `p_f` in the cheap set of `i` (displacement at most `√(|G| c_chp)`) whenever
-`i ∈ S_f`. The *coordinate exchange* inequality [OpenAI2026HamiltonianPermanent, Equation (7.1)],
-a hypothesis here (`Cslib.Placement.CoordinateExchange`), turns the spread of the placement into
-the spread of every point of the ball under the `T_{r,i}`. The center `o` of the cheap sets
+`i ∈ S_f`. The *coordinate exchange* inequality [OpenAI2026HamiltonianPermanent, Equation (7.1)]
+(`Cslib.CAT0.expect_dist_sq_le_sum_expect_update`) turns the spread of the placement into the
+spread of every point of the ball under the `T_{r,i}`. The center `o` of the cheap sets
 (`Cslib.CAT0.exists_cheapCenter`) and the tangent cone at `o`
-[OpenAI2026HamiltonianPermanent, Section 7.4], also a hypothesis (`Cslib.Placement.TangentCone`),
+[OpenAI2026HamiltonianPermanent, Section 7.4], a hypothesis here (`Cslib.Placement.TangentCone`),
 give centered points `U_i` with `∑ |U_i|² = d` and suppliers `Z_f` with `|Z_f|² ≤ 4 c_rep` and
 `⟨U_i, Z_f⟩ ≥ β_i` whenever `i ∈ S_f`, where `∑ β_i ≥ d (κ / √J - √c_chp) / 2` if the spread of
 the placement exceeds `|G| (κ + 2 √c_rep)` in `ℓ²` norm. The manuscript takes for the convex set
@@ -36,19 +37,17 @@ of `i` the closed convex hull of the `p_f` with `i ∈ S_f`; the cheap set conta
 Distances in `Y` are not averaged over `G`, unlike the manuscript; the suppliers are dilated by
 `|G|^{-1/2}` at the end.
 
-The coordinate exchange and the tangent cones are hypotheses: their proofs for the spaces of the
-manuscript are open, tracked by #8623.
+The tangent cones are a hypothesis: their existence in the spaces of the manuscript is open, tracked
+by #8623.
 
 ## Main definitions
 
-* `Cslib.Placement.CoordinateExchange`: the coordinate exchange inequality for digit arrays.
 * `Cslib.Placement.TangentCone`: a tangent cone at a point, with its logarithm map.
 
 ## Main results
 
 * `Cslib.Placement.TangentCone.pairing_le_pairing_log`: the logarithm map does not decrease
   pairings.
-* `Cslib.Placement.CoordinateExchange.sum_mul_le_sum_shift`: the coordinate exchange with shifts.
 * `Cslib.Placement.exists_commonSuppliers`.
 
 ## References
@@ -64,16 +63,6 @@ public section
 open Finset Metric Cslib.CAT0
 
 namespace Cslib.Placement
-
-/-- **Coordinate exchange** [OpenAI2026HamiltonianPermanent, Equation (7.1)] for maps from the
-arrays `(Fin d)^J` of `J` digits into `X`: for independent uniform arrays `g, g'`, the mean of
-`|T(g) T(g')|²` is at most the sum over digits `r` of the mean of `|T(g) T(g^{(r)})|²`, where
-`g^{(r)}` is `g` with digit `r` resampled. Taken as a hypothesis; its proof is open (#8623). -/
-@[expose] def CoordinateExchange (X : Type) [MetricSpace X] (J d : ℕ) : Prop :=
-  ∀ T : (Fin J → Fin d) → X,
-    (∑ g, ∑ g', dist (T g) (T g') ^ 2) * d ≤
-      (Fintype.card (Fin J → Fin d) : ℝ) *
-        ∑ r, ∑ g, ∑ a, dist (T g) (T (Function.update g r a)) ^ 2
 
 /-- A *tangent cone* at a point `o` [OpenAI2026HamiltonianPermanent, Section 7.4]: a Euclidean cone
 and a logarithm map that sends distances to `o` to norms, does not increase distances, and sends
@@ -99,24 +88,6 @@ theorem TangentCone.pairing_le_pairing_log {Y : Type} [MetricSpace Y] {o : Y} (T
   have h := pow_le_pow_left₀ dist_nonneg (T.dist_log_le x y) 2
   rw [pairing, pairing, T.dist_tip_log, T.dist_tip_log]
   linarith
-
-/-- The coordinate exchange with resampling written as shifts: resampling digit `r` of `g` is
-shifting it by a uniform site. -/
-theorem CoordinateExchange.sum_mul_le_sum_shift {X : Type} [MetricSpace X] {J d : ℕ} [NeZero d]
-    (hE : CoordinateExchange X J d) (w : (Fin J → Fin d) → X) :
-    (∑ g, ∑ g', dist (w g) (w g') ^ 2) * d ≤ (Fintype.card (Fin J → Fin d) : ℝ) *
-      ∑ r, ∑ i : Fin d, ∑ g, dist (w g) (w (g + Pi.single r i)) ^ 2 := by
-  refine (hE w).trans_eq (congrArg _ (Finset.sum_congr rfl fun r _ => ?_))
-  have hupd (g : Fin J → Fin d) (i : Fin d) :
-      Function.update g r (g r + i) = g + Pi.single r i := by
-    rw [Pi.update_eq_sub_add_single, Pi.single_add]; abel
-  calc ∑ g, ∑ a, dist (w g) (w (Function.update g r a)) ^ 2
-      = ∑ g, ∑ i : Fin d, dist (w g) (w (g + Pi.single r i)) ^ 2 :=
-        Finset.sum_congr rfl fun g _ => by
-          rw [← Equiv.sum_comp (Equiv.addLeft (g r)) fun a =>
-            dist (w g) (w (Function.update g r a)) ^ 2]
-          simp only [Equiv.coe_addLeft, hupd]
-    _ = _ := Finset.sum_comm
 
 /-! ### The spread in a power -/
 
@@ -173,11 +144,38 @@ private theorem dist_le_sqrt_card_mul {X G : Type*} [MetricSpace X] [Fintype G]
   rw [PiLp.dist_sq_eq_sum]
   simpa using Finset.sum_le_card_nsmul univ _ c fun g _ => h g
 
+/-- The coordinate exchange (`Cslib.CAT0.expect_dist_sq_le_sum_expect_update`) for the arrays of
+`J` digits, with resampling written as shifts: resampling digit `r` of `g` is shifting it by a
+uniform site. -/
+private theorem sum_mul_le_sum_shift {X : Type} [MetricSpace X] [CompleteCAT0Space X] {J d : ℕ}
+    [NeZero d] (w : (Fin J → Fin d) → X) :
+    (∑ g, ∑ g', dist (w g) (w g') ^ 2) * d ≤ (Fintype.card (Fin J → Fin d) : ℝ) *
+      ∑ r, ∑ i : Fin d, ∑ g, dist (w g) (w (g + Pi.single r i)) ^ 2 := by
+  have hd0 : (0 : ℝ) < d := Nat.cast_pos.2 (Nat.pos_of_ne_zero (NeZero.ne d))
+  have hupd (g : Fin J → Fin d) (r : Fin J) (i : Fin d) :
+      Function.update g r (g r + i) = g + Pi.single r i := by
+    rw [Pi.update_eq_sub_add_single, Pi.single_add]; abel
+  have hres (r : Fin J) : ∑ g, ∑ a, dist (w g) (w (Function.update g r a)) ^ 2 =
+      ∑ i : Fin d, ∑ g, dist (w g) (w (g + Pi.single r i)) ^ 2 :=
+    (Finset.sum_congr rfl fun g _ => by
+      rw [← Equiv.sum_comp (Equiv.addLeft (g r)) fun a =>
+        dist (w g) (w (Function.update g r a)) ^ 2]
+      simp only [Equiv.coe_addLeft, hupd]).trans Finset.sum_comm
+  have h := expect_dist_sq_le_sum_expect_update w
+  simp only [Fintype.expect_eq_sum_div_card, ← Finset.sum_div, Fintype.card_pi,
+    Finset.prod_const, Finset.card_univ, Fintype.card_fin, hres] at h
+  simp only [Fintype.card_fun, Fintype.card_fin]
+  push_cast at h ⊢
+  have hpos : ∀ k : ℕ, (0 : ℝ) < (d : ℝ) ^ k := fun k => pow_pos hd0 k
+  rw [div_div, div_div, div_le_div_iff₀ (mul_pos (hpos J) (hpos J)) (mul_pos hd0 (hpos J))] at h
+  refine le_of_mul_le_mul_left (a := (d : ℝ) ^ J) ?_ (by positivity)
+  linarith
+
 /-- **The spread near a spread point.** If the coordinates of `u` have `ℓ²` spread at least
 `|G| (κ + 2 √c)` and `|wu| ≤ √(|G| c)`, the shifts of the digits by the sites move `w` by
 `∑_{r,i} |w T_{r,i}(w)|² ≥ κ² |G| d`, by the coordinate exchange. -/
-private theorem le_sum_dist_shift_sq {X : Type} [MetricSpace X] {J d : ℕ} [NeZero d]
-    (hE : CoordinateExchange X J d) {κ c : ℝ} (hκ : 0 ≤ κ)
+private theorem le_sum_dist_shift_sq {X : Type} [MetricSpace X] [CompleteCAT0Space X] {J d : ℕ}
+    [NeZero d] {κ c : ℝ} (hκ : 0 ≤ κ)
     {u w : PiLp 2 fun _ : Fin J → Fin d => X}
     (hu : Fintype.card (Fin J → Fin d) * (κ + 2 * √c) ≤ √(∑ g, ∑ g', dist (u g) (u g') ^ 2))
     (hw : dist w u ≤ √(Fintype.card (Fin J → Fin d) * c)) :
@@ -194,7 +192,7 @@ private theorem le_sum_dist_shift_sq {X : Type} [MetricSpace X] {J d : ℕ} [NeZ
   have h2 : (nG * κ) ^ 2 ≤ ∑ g, ∑ g', dist (w g) (w g') ^ 2 :=
     (Real.le_sqrt (mul_nonneg hnG0.le hκ)
       (Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _)).1 (by linarith)
-  have h3 := hE.sum_mul_le_sum_shift fun g => w g
+  have h3 := sum_mul_le_sum_shift fun g => w g
   rw [← hnG] at h3
   simp only [PiLp.dist_sq_eq_sum]
   refine le_of_mul_le_mul_left ?_ hnG0
@@ -209,8 +207,8 @@ variable {X : Type} [MetricSpace X] [CompleteCAT0Space X] {J d : ℕ} {D : Type}
 /-- **Common suppliers.** From a placement `z` of the arrays with the labels `D` and the reference
 label `none`, in which changing the label moves a point by at most `√c_rep` and shifting a digit by
 an element of the list of the label moves it by at most `√c_chp`, with spread
-`√(∑_{g,g'} |z(g, none) z(g', none)|²) ≥ |G| (κ + 2 √c_rep)` and `√c_chp < κ / √J`, the coordinate
-exchange in `X` and tangent cones of `X^G`: some cone has centered points `U_i` with
+`√(∑_{g,g'} |z(g, none) z(g', none)|²) ≥ |G| (κ + 2 √c_rep)` and `√c_chp < κ / √J`, and tangent
+cones of `X^G`: some cone has centered points `U_i` with
 `∑ |U_i|² = d`, and suppliers `Z_f` with `|Z_f|² ≤ 4 c_rep` and `⟨U_i, Z_f⟩ ≥ β_i` whenever
 `i ∈ S_f`, where `∑ β_i ≥ d (κ / √J - √c_chp) / 2`. -/
 theorem exists_commonSuppliers [NeZero d] [NeZero J] (S : D → Finset (Fin d))
@@ -218,7 +216,6 @@ theorem exists_commonSuppliers [NeZero d] [NeZero J] (S : D → Finset (Fin d))
     (hzrep : ∀ g f, dist (z (g, some f)) (z (g, none)) ^ 2 ≤ crep)
     (hzchp : ∀ f, ∀ i ∈ S f, ∀ (g : Fin J → Fin d) (r : Fin J),
       dist (z (g, some f)) (z (g + Pi.single r i, some f)) ^ 2 ≤ cchp)
-    (hE2 : CoordinateExchange X J d)
     (tc : ∀ o : PiLp 2 (fun _ : Fin J → Fin d => X), TangentCone _ o)
     (hspread : (Fintype.card (Fin J → Fin d) : ℝ) * (κ + 2 * √crep) ≤
       √(∑ g, ∑ g', dist (z (g, none)) (z (g', none)) ^ 2))
@@ -265,7 +262,7 @@ theorem exists_commonSuppliers [NeZero d] [NeZero J] (S : D → Finset (Fin d))
     calc _ = κ ^ 2 * nG * d := by
           rw [mul_pow, Real.sq_sqrt (div_nonneg hnG0.le hJ0.le), Fintype.card_fin, Fintype.card_fin]
           field_simp
-      _ ≤ _ := le_sum_dist_shift_sq (u := pt none) (w := w) hE2 hκ0 hspread
+      _ ≤ _ := le_sum_dist_shift_sq (u := pt none) (w := w) hκ0 hspread
           (mem_closedBall.1 hw)
   -- The center.
   obtain ⟨o, hoB, v, hvK, hbary, hproj, hσ⟩ := exists_cheapCenter (pt none) ρ s (κ * √(nG / J))

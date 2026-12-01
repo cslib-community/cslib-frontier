@@ -20,10 +20,11 @@ A conditional step towards the pointwise sparse-support certificate
 stated for a characteristic without ports. Here the spaces of that characteristic are replaced by a
 class of spaces bundled with the results of [OpenAI2026HamiltonianPermanent] that the proof uses
 (`Cslib.Placement.LampSources`): a class of complete CAT(0) spaces, closed under finite `ℓ²`
-powers, with the lamp placement lemma (Lemma 7.3, `Cslib.Placement.LampPlacement`), the coordinate
-exchange (Equation (7.1)) and tangent cones in the class (Section 7.4) as hypotheses. From these the
-file proves the certificate (`Cslib.Placement.exists_certificate_eventually_of_lampSources`), with
-constants depending on the lamp placement constant `c₀` of the class. Proving the three results for
+powers, with the lamp placement lemma (Lemma 7.3, `Cslib.Placement.LampPlacement`) and tangent
+cones in the class (Section 7.4) as hypotheses. The coordinate exchange (Equation (7.1)) holds in
+every complete CAT(0) space (`Cslib.CAT0.expect_dist_sq_le_sum_expect_update`). From these the file
+proves the certificate (`Cslib.Placement.exists_certificate_eventually_of_lampSources`), with
+constants depending on the lamp placement constant `c₀` of the class. Proving the two hypotheses for
 the spaces of a characteristic without ports, which connects the class to the ports predicates, is
 open and tracked by #8623.
 
@@ -100,9 +101,8 @@ reference label. Taken as a hypothesis; its proof for the spaces of the manuscri
 /-- **The lamp sources**: a class of spaces with the properties and the results of
 [OpenAI2026HamiltonianPermanent] that the pointwise certificate uses: its members are complete
 CAT(0) spaces, it is closed under finite `ℓ²` powers, it has the lamp placement lemma with constants
-`c₀ > 0` and `B₀`, the coordinate exchange holds in its members, and its members have tangent cones
-in the class. The manuscript uses these results for the spaces of a characteristic without ports;
-their proofs there are open (#8623). -/
+`c₀ > 0` and `B₀`, and its members have tangent cones in the class. The manuscript uses these
+results for the spaces of a characteristic without ports; their proofs there are open (#8623). -/
 structure LampSources where
   /-- Membership in the class. -/
   Mem : (Y : Type) → [MetricSpace Y] → Prop
@@ -115,7 +115,6 @@ structure LampSources where
   /-- The number of lamps from which the lamp placement lemma holds. -/
   B₀ : ℕ
   lampPlacement : LampPlacement Mem c₀ B₀
-  exchange : ∀ (Y : Type) [MetricSpace Y], Mem Y → ∀ J d, CoordinateExchange Y J d
   tangent : ∀ (Y : Type) [MetricSpace Y], Mem Y → ∀ o : Y, ∃ T : TangentCone Y o, Mem T.C
 
 /-- The translate `S + h` of a set of sites. -/
@@ -136,7 +135,7 @@ lamps, `16 ≤ c₀ B`, `r ≥ 1` digits per lamp, `S = r log₂ d`, a digit bud
 `b ≤ c₀ log₂ d / 16`, and the Kraft conditions, some cone in the class has unit centered sites `u_i`
 and suppliers `Z_f` with `|Z_f|² ≤ 4 S` and `⟨u_i, Z_f⟩ ≥ √(c₀ log₂ d) / 8` for every `i ∈ S_f`. -/
 theorem exists_certificate_of_lampSources (M : LampSources) {d : ℕ} (hd : 2 ≤ d) {D : Type}
-    [Fintype D] (S : D → Finset (Fin d)) (hcover : ∀ i, ∃ f, i ∈ S f) {t : ℕ}
+    [Fintype D] (S : D → Finset (Fin d)) (hS0 : ∃ f, (S f).Nonempty) {t : ℕ}
     (hS : ∀ f, (S f).card ≤ t) {B r : ℕ} (hB₀ : M.B₀ ≤ B) (hBc : 16 ≤ M.c₀ * B) (hr : 1 ≤ r)
     {b : ℝ} (hb1 : 1 ≤ b) (hbS : b ≤ r * logb 2 d)
     (hk1 : ((Fintype.card (D × Fin d) : ℝ) + 1) * (2 : ℝ) ^ (-(r * logb 2 d)) ≤ 1 / 4)
@@ -160,9 +159,7 @@ theorem exists_certificate_of_lampSources (M : LampSources) {d : ℕ} (hd : 2 �
   -- The translates as labels.
   set S' : D × Fin d → Finset (Fin d) := fun q => translate (S q.1) q.2 with hS'def
   have hS't : ∀ q, (S' q).card ≤ t := fun q => (Finset.card_image_le).trans (hS q.1)
-  obtain ⟨f₀, a₀, ha₀⟩ : ∃ f, ∃ a, a ∈ S f := by
-    obtain ⟨f, hf⟩ := hcover ⟨0, Nat.pos_of_ne_zero (NeZero.ne d)⟩
-    exact ⟨f, _, hf⟩
+  obtain ⟨f₀, a₀, ha₀⟩ := hS0
   have hall : ∀ δ : Fin d, ∃ q, δ ∈ S' q := fun δ =>
     ⟨(f₀, δ - a₀), by simpa [hS'def, mem_translate] using ha₀⟩
   -- The lamp placement.
@@ -222,7 +219,7 @@ theorem exists_certificate_of_lampSources (M : LampSources) {d : ℕ} (hd : 2 �
   set tc : ∀ o : PiLp 2 (fun _ : (Fin (B * r) → Fin d) => Y), TangentCone _ o :=
     fun o => (M.tangent _ hmemPow o).choose with htc
   obtain ⟨o, U, Z', β, hU, hUn, hZ', hβ, hβsum⟩ := exists_commonSuppliers S' (fun i => hall i)
-    z hzrep hzchp (M.exchange Y hY (B * r) d) tc hspread' (by linarith)
+    z hzrep hzchp tc hspread' (by linarith)
   -- Symmetrization.
   set K := (tc o).cone with hK
   have hCmem : M.Mem (tc o).C := (M.tangent _ hmemPow o).choose_spec
@@ -328,17 +325,18 @@ private theorem exists_digits {m Q : ℝ} (hm : 0 < m) (hQ : m ≤ Q) :
 
 /-- **The pointwise certificate from the lamp sources**, with natural logarithms. This is not
 [Anonymous, Theorem 17][Anonymous2026MonotoneCNF], which is stated for a characteristic without
-ports and uses the results of [OpenAI2026HamiltonianPermanent] themselves; their proofs are open
-(#8623). For a class with the lamp sources there are constants `c_* , c, C > 0` such that for all
-`α, η > 0` with `α + η < c_*` and every `C_η`, for every large `d`, every family of sets `S_f` of at
-most `d ^ α` sites covering `Fin d`, with `log₂ |D| ≤ C_η d ^ η`, has a cone in the class with unit
-centered sites `u_i` and suppliers `Z_f` with `⟨u_i, Z_f⟩ ≥ c √(log (2 d))` for every `i ∈ S_f` and
+ports and uses the results of [OpenAI2026HamiltonianPermanent] themselves; the lamp placement lemma
+and the tangent cones are hypotheses here, and their proofs are open (#8623). For a class with the
+lamp sources there are constants `c_* , c, C > 0` such that for all `α, η > 0` with `α + η < c_*`
+and every `C_η`, for every large `d`, every family of sets `S_f` of at most `d ^ α` sites, not all
+empty, with `log₂ |D| ≤ C_η d ^ η`, has a cone in the class with unit centered sites `u_i` and
+suppliers `Z_f` with `⟨u_i, Z_f⟩ ≥ c √(log (2 d))` for every `i ∈ S_f` and
 `|Z_f|² ≤ C log (2 d |D|)`. Here `c_* = min(1, c₀) / 32` and `c` depend on the constant `c₀` of the
 lamp placement lemma of the class. -/
 theorem exists_certificate_eventually_of_lampSources (M : LampSources) :
     ∃ cstar > 0, ∃ c > 0, ∃ C > 0, ∀ α η Cη : ℝ, 0 < α → 0 < η → α + η < cstar →
       ∀ᶠ d : ℕ in Filter.atTop, ∀ (D : Type) [Fintype D] (S : D → Finset (Fin d)),
-        (∀ i, ∃ f, i ∈ S f) → (∀ f, ((S f).card : ℝ) ≤ (d : ℝ) ^ α) →
+        (∃ f, (S f).Nonempty) → (∀ f, ((S f).card : ℝ) ≤ (d : ℝ) ^ α) →
         logb 2 (Fintype.card D) ≤ Cη * (d : ℝ) ^ η →
         ∃ (Cn : Type) (_ : MetricSpace Cn) (K : EuclideanCone Cn) (u : Fin d → Cn) (Z : D → Cn),
           M.Mem Cn ∧ (∀ i, dist K.tip (u i) = 1) ∧ K.Centered u ∧
@@ -363,7 +361,7 @@ theorem exists_certificate_eventually_of_lampSources (M : LampSources) :
   filter_upwards [tendsto_natCast_atTop_atTop.eventually (eventually_three_mul_logb_le hη),
     tendsto_natCast_atTop_atTop.eventually
       ((Real.tendsto_logb_atTop one_lt_two).eventually_ge_atTop (K / (c' - (α + η)))),
-    Filter.eventually_ge_atTop 2] with d hdη hdK hd2 D _ S hcover hSα hD
+    Filter.eventually_ge_atTop 2] with d hdη hdK hd2 D _ S hS0 hSα hD
   have hdR : (2 : ℝ) ≤ d := by exact_mod_cast hd2
   obtain ⟨m, hm⟩ : ∃ m, m = logb 2 (d : ℝ) := ⟨_, rfl⟩
   rw [← hm] at hdη hdK
@@ -371,7 +369,7 @@ theorem exists_certificate_eventually_of_lampSources (M : LampSources) :
     rw [hm, Real.le_logb_iff_rpow_le one_lt_two (by linarith)]; simpa using hdR
   have hm0 : 0 < m := by linarith
   -- The sizes.
-  have : Nonempty D := ⟨(hcover ⟨0, by omega⟩).choose⟩
+  have : Nonempty D := ⟨hS0.choose⟩
   obtain ⟨N, hN⟩ : ∃ N, N = Fintype.card D := ⟨_, rfl⟩
   have hN1 : (1 : ℝ) ≤ N := by rw [hN]; exact_mod_cast Fintype.card_pos
   -- The bound `t = ⌊d ^ α⌋` on the list sizes.
@@ -433,7 +431,7 @@ theorem exists_certificate_eventually_of_lampSources (M : LampSources) :
     norm_num
   rw [hm] at hbS hgap hk1
   obtain ⟨Cn, _, K, u, Z, hmem, hu, hcent, hZ, hpair⟩ := exists_certificate_of_lampSources M hd2 S
-    hcover hS (B := B) (r := r) (b := b) hB₀ hB16 hr1 hb1 hbS hk1 hk2 hgap
+    hS0 hS (B := B) (r := r) (b := b) hB₀ hB16 hr1 hb1 hbS hk1 hk2 hgap
   refine ⟨Cn, inferInstance, K, u, Z, hmem, hu, hcent, fun f => ?_, fun f i hi => ?_⟩
   · refine (hZ f).trans ?_
     rw [← hN, ← hm]
