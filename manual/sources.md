@@ -3600,6 +3600,18 @@ David Kempe, Jon Kleinberg and Éva Tardos.
 *Automata, Languages and Programming (ICALP 2005)*, 1127–1138, 2005. https://doi.org/10.1007/11523468_91 . Bibliographic metadata taken from [kleinberg07](#kleinberg07) (Bibliography, p. 632) and the DOI record; the conference text was not inspected firsthand, so internal theorem and page locators are left unverified.
 Cited through [kleinberg07](#kleinberg07), Sections 24.3–24.4, for the equivalence of the General Threshold Model and the order-independent Cascade Model over final active-set distributions (pp. 620–621) and submodularity of influence for diminishing-returns cascade models (Theorem 24.4, pp. 624, 626).
 
+<a id="khinchin1948"></a>
+## khinchin1948
+
+A. Ya.
+Khinchin.
+"A quantitative formulation of the approximation theory of Kronecker" (in Russian).
+*Izvestiya Akademii Nauk SSSR.
+Seriya Matematicheskaya* 12(2), 113–122, 1948 (bibliography key `Khinchin1948`).
+Math-Net.Ru bibliographic record checked on 2026-12-01: https://www.mathnet.ru/eng/im3022 (MR24925, Zbl 0030.02002).
+The Russian full text was not inspected locally, so no internal theorem or section locator in the 1948 paper is asserted here.
+Cited in [Flatness.lean](../CslibFrontier/Foundations/Geometry/Flatness.lean) as the origin of Khinchin's flatness theorem; that module proves an elementary explicit dimension-only bound (`2 * n^2 * (n + 1) * 2^(n - 1) * (n - 1)!`) for all compact convex sets `K ⊆ ℝⁿ` disjoint from `ℤⁿ` (`n ≥ 1`), compared against [reisrothvoss2023](#reisrothvoss2023).
+
 <a id="khot10"></a>
 ## khot10
 
@@ -5319,6 +5331,15 @@ Nick Reingold, Jeffery Westbrook and Daniel D. Sleator.
 *Algorithmica* 11(1), 15–32, 1994. https://doi.org/10.1007/BF01294261 (bibliography key `ReingoldWestbrookSleator1994`).
 Bibliographic metadata checked on 2026-11-29; the paywalled journal PDF was not inspected firsthand, so no internal theorem or section locators are asserted.
 Cited by [ListUpdate/Bit.lean](../CslibFrontier/DataStructure/ListUpdate/Bit.lean) for the `BIT` algorithm and its `7/4`-competitiveness against oblivious adversaries.
+
+<a id="reisrothvoss2023"></a>
+## reisrothvoss2023
+
+Victor Reis and Thomas Rothvoss.
+*The Subspace Flatness Conjecture and Faster Integer Programming*.
+Preprint arXiv:2303.14605 (bibliography key `ReisRothvoss2023`), https://arxiv.org/abs/2303.14605.
+HTML version of arXiv:2303.14605v5 (2026-03-27) checked on 2026-12-01 at https://arxiv.org/html/2303.14605 : Section 1.1 (Corollary 9) and Section 7 state that every convex body `K ⊆ ℝⁿ` with `K ∩ ℤⁿ = ∅` admits `c ∈ ℤⁿ \ {0}` such that at most `O(n log² (2n))` integer hyperplanes `⟨c, x⟩ = δ` (`δ ∈ ℤ`) intersect `K`.
+Cited in [Flatness.lean](../CslibFrontier/Foundations/Geometry/Flatness.lean) for the lattice-free convex-body formulation and asymptotic scale comparison with the module's elementary bound `flatnessConst n`.
 
 <a id="renyi61"></a>
 ## renyi61
