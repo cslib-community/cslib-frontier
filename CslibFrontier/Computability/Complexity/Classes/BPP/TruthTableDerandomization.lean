@@ -31,10 +31,10 @@ import Mathlib.Tactic.Ring
 /-!
 # Truth-Table Derandomization of `BPP` from Exponential Circuit Lower Bounds
 
-Establishes a polynomial-time truth-table adaptation of Impagliazzo–Wigderson derandomization
-([ImpagliazzoWigderson1997], §2.2, Theorem 2) for arbitrary languages: if a binary language
-`B : Language Bool` requires De Morgan circuits of size `2 ^ (γ * n)` for all sufficiently large
-slice lengths `n` (for some `γ > 0`), then every language in `BPP enc` is polynomial-time
+Establishes an **original** polynomial-time truth-table variant inspired by Impagliazzo–Wigderson
+derandomization ([ImpagliazzoWigderson1997], §2.2, Theorem 2) for arbitrary languages: if a binary
+language `B : Language Bool` requires De Morgan circuits of size `2 ^ (γ * n)` for all sufficiently
+large slice lengths `n` (for some `γ > 0`), then every language in `BPP enc` is polynomial-time
 truth-table reducible to `B`.
 
 Whereas [ImpagliazzoWigderson1997] (Theorem 2) assumes a worst-case hard language in `E` and

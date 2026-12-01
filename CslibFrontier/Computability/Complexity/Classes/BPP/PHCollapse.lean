@@ -23,9 +23,14 @@ import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 # Collapse of the Polynomial Hierarchy into `BPP`
 
 If `NP` on raw bitstrings is contained in `BPP`, then every level `Σ_k^P` of the polynomial
-hierarchy—and hence all of `PH`—equals `BPP` for every instance encoding `enc` (Zachos 1988),
-strengthening the Karp–Lipton-style collapse `PH_eq_SigmaP_two_of_NP_subset_BPP` in
-`BPP.KarpLipton`.
+hierarchy—and hence all of `PH`—equals `BPP` for every instance encoding `enc` ([Zachos1988],
+JCSS 36(3), pp. 433–451), strengthening the Karp–Lipton-style collapse
+`PH_eq_SigmaP_two_of_NP_subset_BPP` in `BPP.KarpLipton`.
+
+In Lean, `NP encBits ⊆ BPP encBits` (equivalent via `NP_encBits_subset_BPP_iff` to
+`NP enc ⊆ BPP enc` for all encodings) implies `PH enc = BPP enc`
+(`PH_eq_BPP_of_NP_encBits_subset_BPP`) for the seeded-verifier `BPP` and bounded-quantifier `PH`
+classes.
 
 The proof proceeds by induction on the hierarchy level `k`. At level `k + 1`, a language `A` in
 `Σ_{k+1}^P` is the existential projection of a language `B` in `Π_k^P`. By the induction
@@ -42,6 +47,10 @@ algorithm for `A` with error strictly below `1 / 3`.
   and `NP enc ⊆ BPP enc` for all encodings.
 * `Cslib.Complexity.PH_eq_BPP_of_NP_encBits_subset_BPP`: `NP encBits ⊆ BPP encBits` implies
   `PH enc = BPP enc` for every encoding `enc` (via `BPP_subset_PH`).
+
+## References
+
+* [S. Zachos, *Probabilistic Quantifiers and Games*, JCSS 36(3), 433–451][Zachos1988]
 -/
 
 public section
