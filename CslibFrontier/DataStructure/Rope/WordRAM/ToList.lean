@@ -142,12 +142,9 @@ private theorem push_spec {w S cap a : ℕ} {as : List ℕ} {x : Data 14} (hS : 
       y.regs rTop = as.length + 1 ∧ WordStack.Holds wordSpec S (a :: as) y.mem ∧
       (∀ b, b < S ∨ S + cap ≤ b → y.mem b = x.mem b) ∧
       ∀ i, i ≠ rTop → i ≠ rCursor → y.regs i = x.regs i := by
-  obtain ⟨y, hy, htop', hs', -, hmod, hregs⟩ := WordStack.push_exec wordSpec rStack rTop rCursor
-    rOne rOne ![rVal] as a x (by decide) (by decide) (by decide) (by decide) hS htop hone hone
-    (by simpa using hv) hs hcap (by simpa using hfit)
-  exact ⟨y, hy.within, htop', hs',
-    fun b hb => hmod b (by simp only [Block.mem_footprint, Block.Owns]; omega),
-    fun i h₁ h₂ => hregs i (by simp only [WordStack.PushLocal]; tauto)⟩
+  simpa using WordStack.push_within wordSpec rStack rTop rCursor rOne rOne ![rVal] as a x
+    (by decide) (by decide) (by decide) (by decide) hS htop hone hone (by simpa using hv) hs hcap
+    (by simpa using hfit)
 
 private theorem pop_spec {w S a : ℕ} {as : List ℕ} {x : Data 14} (hS : x.regs rStack = S)
     (htop : x.regs rTop = as.length + 1) (hone : x.regs rOne = 1)

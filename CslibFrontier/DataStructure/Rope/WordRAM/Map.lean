@@ -155,12 +155,9 @@ private theorem taskPush_spec {w T cap : ℕ} {ts : List (CopyTask)} {v : CopyTa
     ∃ y, ExecWithin w (WordStack.push rStack rTop rCursor rTwo rOne fields) x y 6 ∧
       y.regs rTop = ts.length + 1 ∧ WordStack.Holds taskSpec T (v :: ts) y.mem ∧
       (∀ b, b < T ∨ T + cap * 2 ≤ b → y.mem b = x.mem b) ∧
-      ∀ i, i ≠ rTop → i ≠ rCursor → y.regs i = x.regs i := by
-  obtain ⟨y, hy, htop', hs', -, hmod, hregs⟩ := WordStack.push_exec taskSpec rStack rTop rCursor
-    rTwo rOne fields ts v x (by decide) (by decide) (by decide) hcur hT htop htwo hone hfields hs
-    hcap hfit
-  exact ⟨y, hy.within, htop', hs', Modifies.block_iff.mp hmod,
-    fun i h₁ h₂ => hregs i (by simp only [WordStack.PushLocal]; tauto)⟩
+      ∀ i, i ≠ rTop → i ≠ rCursor → y.regs i = x.regs i :=
+  WordStack.push_within taskSpec rStack rTop rCursor rTwo rOne fields ts v x (by decide)
+    (by decide) (by decide) hcur hT htop htwo hone hfields hs hcap hfit
 
 private theorem fetch_spec {w T cap a p F : ℕ} {rest : List (CopyTask)} {x : Data 16}
     (hfit : Fits w (T + cap * 2)) (hcap : rest.length < cap)

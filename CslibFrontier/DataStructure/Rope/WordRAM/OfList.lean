@@ -343,12 +343,9 @@ private theorem taskPush_spec {w T cap : ℕ} {ts : List Task} {v : Task} {x : D
     ∃ y, ExecWithin w (WordStack.push rTasks rTTop rCursor rTwo rOne fields) x y 6 ∧
       y.regs rTTop = ts.length + 1 ∧ WordStack.Holds taskSpec T (v :: ts) y.mem ∧
       (∀ b, b < T ∨ T + cap * 2 ≤ b → y.mem b = x.mem b) ∧
-      ∀ i, i ≠ rTTop → i ≠ rCursor → y.regs i = x.regs i := by
-  obtain ⟨y, hy, htop', hs', -, hmod, hregs⟩ := WordStack.push_exec taskSpec rTasks rTTop rCursor
-    rTwo rOne fields ts v x (by decide) (by decide) (by decide) hcur hT htop htwo hone hfields hs
-    hcap hfit
-  exact ⟨y, hy.within, htop', hs', Modifies.block_iff.mp hmod,
-    fun i h₁ h₂ => hregs i (by simp only [WordStack.PushLocal]; tauto)⟩
+      ∀ i, i ≠ rTTop → i ≠ rCursor → y.regs i = x.regs i :=
+  WordStack.push_within taskSpec rTasks rTTop rCursor rTwo rOne fields ts v x (by decide)
+    (by decide) (by decide) hcur hT htop htwo hone hfields hs hcap hfit
 
 private theorem valPush_spec {w V cap a : ℕ} {vs : List ℕ} {x : Data 29}
     (f : Fin 29) (hcur : f ≠ rCursor) (hf : x.regs f = a) (hV : x.regs rVals = V)
@@ -358,12 +355,10 @@ private theorem valPush_spec {w V cap a : ℕ} {vs : List ℕ} {x : Data 29}
     ∃ y, ExecWithin w (WordStack.push rVals rVTop rCursor rOne rOne ![f]) x y 4 ∧
       y.regs rVTop = vs.length + 1 ∧ WordStack.Holds wordSpec V (a :: vs) y.mem ∧
       (∀ b, b < V ∨ V + cap * 1 ≤ b → y.mem b = x.mem b) ∧
-      ∀ i, i ≠ rVTop → i ≠ rCursor → y.regs i = x.regs i := by
-  obtain ⟨y, hy, htop', hs', -, hmod, hregs⟩ := WordStack.push_exec wordSpec rVals rVTop rCursor
-    rOne rOne ![f] vs a x (by decide) (by decide) (by decide) (by simpa using hcur) hV htop
-    hone hone (by simpa using hf) hs hcap hfit
-  exact ⟨y, hy.within, htop', hs', Modifies.block_iff.mp hmod,
-    fun i h₁ h₂ => hregs i (by simp only [WordStack.PushLocal]; tauto)⟩
+      ∀ i, i ≠ rVTop → i ≠ rCursor → y.regs i = x.regs i :=
+  WordStack.push_within wordSpec rVals rVTop rCursor rOne rOne ![f] vs a x (by decide)
+    (by decide) (by decide) (by simpa using hcur) hV htop hone hone (by simpa using hf) hs hcap
+    hfit
 
 private theorem taskPop_spec {w T : ℕ} {ts : List Task} {v : Task} {x : Data 29}
     (hT : x.regs rTasks = T) (htop : x.regs rTTop = ts.length + 1) (htwo : x.regs rTwo = 2)
