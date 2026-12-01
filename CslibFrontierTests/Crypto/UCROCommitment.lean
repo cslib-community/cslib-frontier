@@ -407,7 +407,7 @@ private theorem eval_exec_invalidOpenPreservesReceiptEnv (κ : ℕ) (z : List Bo
   have hcongr : (dyadicSample (2 * ·) κ).eval.bind (fun v =>
       realRun {0} κ (do
         let r₂ ← qParty 1 .query
-        return decide (some CommitmentOutput.receipt = some .receipt ∧ r₂ = some .receipt))
+        return decide (some (.receipt : CommitmentOutput) = some .receipt ∧ r₂ = some .receipt))
         ((CommitterState.idle, if v = 2 ^ (2 * κ) then ROReceiverState.opened true
             else ROReceiverState.committed (2 ^ (2 * κ))),
           { secParam := κ, cache := [((true, 0), v)] })) =
@@ -606,10 +606,12 @@ private theorem idealRun_deliverCommit_c0 {κ : ℕ} {α : Type} (c : ℕ) (s : 
       Machine.liftRightProgram_bind, Machine.liftRightProgram_pure]
     erw [Machine.runFrom_bind, Machine.closeEval_bind,
       closeEval_ideal_queryNet_inl fcom κ {0} 0 _ .idle]
-    simp only [h0, ↓reduceIte, fcom, StateT.run, eq_self, ProbComp.eval_pure, PMF.pure_map]
+    simp only [h0, ↓reduceIte, fcom, fcomVal, ValComState.stepInput, StateT.run, eq_self,
+      ProbComp.eval_pure, PMF.pure_map]
     erw [PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
       closeEval_fcom_queryNet_inr κ {0} .deliverCommit]
-    simp only [fcom, CommitmentState.committed, StateT.run, ProbComp.eval_pure, PMF.pure_map]
+    simp only [fcom, fcomVal, ValComState.stepBackdoor, ValComState.applyDeliverCommit,
+      ValComState.committed, StateT.run, ProbComp.eval_pure, PMF.pure_map]
     erw [PMF.pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
   refine (runOut_query (step := idealStep {0} κ) hstep).trans ?_
   rw [PMF.pure_bind]
@@ -643,11 +645,12 @@ private theorem idealRun_deliverOpen_c0_accept {κ : ℕ} {α : Type} (b' : Bool
       Machine.liftRightProgram_bind, Machine.liftRightProgram_pure]
     erw [Machine.runFrom_bind, Machine.closeEval_bind,
       closeEval_ideal_queryNet_inl fcom κ {0} 0 .openCom]
-    simp only [h0, ↓reduceIte, fcom, StateT.run, eq_self, ProbComp.eval_pure, PMF.pure_map]
+    simp only [h0, ↓reduceIte, fcom, fcomVal, ValComState.stepInput, ValComState.applyOpen,
+      StateT.run, eq_self, ProbComp.eval_pure, PMF.pure_map]
     erw [PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
       closeEval_fcom_queryNet_inr κ {0} .deliverOpen]
-    simp only [fcom, CommitmentState.applyDeliverOpen, StateT.run, Bool.true_and, ↓reduceIte,
-      ProbComp.eval_pure, PMF.pure_map]
+    simp only [fcom, fcomVal, ValComState.stepBackdoor, ValComState.applyDeliverOpen, StateT.run,
+      Bool.true_and, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
     erw [PMF.pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
   refine (runOut_query (step := idealStep {0} κ) hstep).trans ?_
   rw [PMF.pure_bind]

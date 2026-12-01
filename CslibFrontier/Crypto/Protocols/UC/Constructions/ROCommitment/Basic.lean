@@ -295,7 +295,7 @@ def roCommitSim (saltBits outBits : ℕ → ℕ) : ROCommitSim :=
             | .waiting =>
                 if (0 : Fin 2) ∈ C then do
                   let ext := findPreimageBit s.cache c
-                  let _ ← queryNet (.inl ((0 : Fin 2), CommitmentInput.commit (ext.getD false)))
+                  let _ ← queryNet (.inl ((0 : Fin 2), ValComInput.commit (ext.getD false)))
                   let _ ← queryNet (.inr CommitmentBackdoor.deliverCommit)
                   return (.inr (.inl .ack), { s with recState := .committed c, extracted := ext })
                 else match s.simCommit with
@@ -324,7 +324,7 @@ def roCommitSim (saltBits outBits : ℕ → ℕ) : ROCommitSim :=
                   let (v, s₁) ← (simROEval outBits κ o).run s
                   let (b, _) := o
                   if v = hRec ∧ s.extracted = some b then do
-                    let _ ← queryNet (.inl ((0 : Fin 2), CommitmentInput.openCom))
+                    let _ ← queryNet (.inl ((0 : Fin 2), ValComInput.openCom))
                     let _ ← queryNet (.inr CommitmentBackdoor.deliverOpen)
                     return (.inr (.inl .ack), { s₁ with recState := .opened })
                   else return (.inr (.inl .ack), s₁)
@@ -715,8 +715,8 @@ theorem closeEval_ideal_init (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : Fi
     (execMachine fcom.toProtocol (roCommitSim saltBits outBits) κ C).init.eval =
       PMF.pure ({}, .idle) := by
   simp only [execMachine, liftAdversary, Machine.liftRight, Machine.comp, corruptRouter,
-    IdealFunctionality.toProtocol, fcom, roCommitSim, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.pure_bind]
+    IdealFunctionality.toProtocol, fcom, fcomVal, roCommitSim, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.pure_bind]
 
 /-- Evaluating `simROEval` inside `execMachine fcom.toProtocol` reduces to `memoize`. -/
 theorem closeEval_simROEval (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))

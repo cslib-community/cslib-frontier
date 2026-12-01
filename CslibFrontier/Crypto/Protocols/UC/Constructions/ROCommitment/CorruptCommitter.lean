@@ -329,15 +329,15 @@ private theorem c0_ideal_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
       · erw [closeEval_ideal_inl saltBits outBits κ {0} h1 x]
         cases hr : s.recState with
         | waiting =>
-          cases x <;> (simp [c0Step, hr, one_ne_zero, fcom, StateT.run, ProbComp.eval_pure,
-            PMF.pure_map, Prod.map]; rfl)
+          cases x <;> (simp [c0Step, hr, one_ne_zero, fcom, fcomVal, ValComState.stepInput,
+            ValComState.receiverView, StateT.run, ProbComp.eval_pure, PMF.pure_map, Prod.map]; rfl)
         | committed h =>
-          cases x <;> (simp [c0Step, hr, one_ne_zero, fcom, StateT.run, ProbComp.eval_pure,
-            PMF.pure_map, Prod.map]; rfl)
+          cases x <;> (simp [c0Step, hr, one_ne_zero, fcom, fcomVal, ValComState.stepInput,
+            ValComState.receiverView, StateT.run, ProbComp.eval_pure, PMF.pure_map, Prod.map]; rfl)
         | opened b =>
           have hext : s.extracted = some b := hs b hr
-          cases x <;> (simp [c0Step, hr, hext, one_ne_zero, fcom, StateT.run,
-            ProbComp.eval_pure, PMF.pure_map, Prod.map]; rfl)
+          cases x <;> (simp [c0Step, hr, hext, one_ne_zero, fcom, fcomVal, ValComState.stepInput,
+            ValComState.receiverView, StateT.run, ProbComp.eval_pure, PMF.pure_map, Prod.map]; rfl)
     · erw [closeEval_ideal_inr_inl]
       simp only [c0Step, PMF.pure_map]; rfl
     · cases q with
@@ -361,10 +361,12 @@ private theorem c0_ideal_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
             StateT.run, c0Step, Machine.liftRightProgram_bind, Machine.liftRightProgram_pure]
           erw [Machine.runFrom_bind, Machine.closeEval_bind,
             closeEval_ideal_queryNet_inl fcom κ {0} 0 _ .idle]
-          simp only [h0, ↓reduceIte, fcom, StateT.run, eq_self, ProbComp.eval_pure, PMF.pure_map]
+          simp only [h0, ↓reduceIte, fcom, fcomVal, ValComState.stepInput, StateT.run, eq_self,
+            ProbComp.eval_pure, PMF.pure_map]
           erw [PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
             closeEval_fcom_queryNet_inr κ {0} .deliverCommit]
-          simp only [fcom, CommitmentState.committed, StateT.run, ProbComp.eval_pure, PMF.pure_map]
+          simp only [fcom, fcomVal, ValComState.stepBackdoor, ValComState.applyDeliverCommit,
+            ValComState.committed, StateT.run, ProbComp.eval_pure, PMF.pure_map]
           erw [PMF.pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
         | committed h | opened b =>
           erw [closeEval_comp_handle]
@@ -392,11 +394,12 @@ private theorem c0_ideal_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
               Machine.liftRightProgram_bind, Machine.liftRightProgram_pure]
             erw [Machine.runFrom_bind, Machine.closeEval_bind,
               closeEval_ideal_queryNet_inl fcom κ {0} 0 .openCom]
-            simp only [h0, ↓reduceIte, fcom, StateT.run, eq_self, ProbComp.eval_pure, PMF.pure_map]
+            simp only [h0, ↓reduceIte, fcom, fcomVal, ValComState.stepInput, ValComState.applyOpen,
+              StateT.run, eq_self, ProbComp.eval_pure, PMF.pure_map]
             erw [PMF.pure_bind, Machine.runFrom_bind, Machine.closeEval_bind,
               closeEval_fcom_queryNet_inr κ {0} .deliverOpen]
-            simp only [fcom, CommitmentState.applyDeliverOpen, StateT.run, Bool.true_and,
-              ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
+            simp only [fcom, fcomVal, ValComState.stepBackdoor, ValComState.applyDeliverOpen,
+              StateT.run, Bool.true_and, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map]
             erw [PMF.pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]; rfl
           · simp only [hcond, decide_false, Bool.false_eq_true, ↓reduceIte,
               Machine.liftRightProgram_pure]
