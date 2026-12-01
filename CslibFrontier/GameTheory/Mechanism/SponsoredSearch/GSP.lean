@@ -12,7 +12,6 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Finset.Max
 import Mathlib.Logic.Embedding.Set
 import Mathlib.Logic.Equiv.Fin.Basic
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -245,7 +244,6 @@ section Characterization
 
 variable [Fintype ι] [DecidableEq ι]
 
-
 /-- The outcome listing bidder `x` in slot `r` and the bidders of `τ` in order in the other slots:
 slot `r.succAbove p` holds `τ p`. Every deviation outcome in `isGSPEquilibrium_iff` has this
 shape: `τ` is `σ` with one slot removed (`Fin.succAboveEmb`) or with the last slot cut off
@@ -267,9 +265,6 @@ variable {n : ℕ} {r : Fin (n + 1)} {x : ι} {τ : Fin n ↪ ι} {hx : x ∉ Se
     insertEmb r x τ hx (r.succAbove p) = τ p := by
   simp [insertEmb, finSuccEquiv'_succAbove]
 
-private theorem eq_or_exists_succAbove_eq (s : Fin (n + 1)) : r = s ∨ ∃ p, r.succAbove p = s :=
-  (eq_or_ne r s).imp_right fun h => Fin.exists_succAbove_eq h.symm
-
 private theorem castSucc_le_succAbove (i : Fin (n + 1)) (p : Fin n) :
     p.castSucc ≤ i.succAbove p ∧ i.succAbove p ≤ p.succ := by
   rcases lt_or_ge p.castSucc i with h | h
@@ -281,7 +276,7 @@ private theorem notMem_range_insertEmb {y : ι} :
   refine ⟨fun hy => ⟨fun h => hy ⟨r, by simp [h]⟩, fun ⟨p, hp⟩ => hy ⟨r.succAbove p, by simp [hp]⟩⟩,
     ?_⟩
   rintro ⟨hyx, hyτ⟩ ⟨s, rfl⟩
-  rcases eq_or_exists_succAbove_eq (r := r) s with rfl | ⟨p, rfl⟩
+  rcases Fin.eq_self_or_eq_succAbove r s with h | ⟨p, h⟩ <;> subst s
   exacts [hyx (by simp), hyτ ⟨p, by simp⟩]
 
 /-- Inserting `x` into slot `r` gives an assortative outcome for `b` as soon as bids along `τ`
@@ -293,8 +288,8 @@ private theorem isAssortative_insertEmb {b : ι → ℝ} (hτ : Antitone (b ∘ 
     (hun : ∀ y, y ≠ x → y ∉ Set.range τ → b y ≤ b x ∧ ∀ p, b y ≤ b (τ p)) :
     IsAssortative b (insertEmb r x τ hx) := by
   refine ⟨fun a c hac => ?_, fun s y hy => ?_⟩
-  · rcases eq_or_exists_succAbove_eq (r := r) a with rfl | ⟨p, rfl⟩ <;>
-      rcases eq_or_exists_succAbove_eq (r := r) c with rfl | ⟨q, rfl⟩ <;>
+  · rcases Fin.eq_self_or_eq_succAbove r a with ha | ⟨p, ha⟩ <;>
+      rcases Fin.eq_self_or_eq_succAbove r c with hc | ⟨q, hc⟩ <;> subst a c <;>
       simp only [Function.comp_apply, insertEmb_self, insertEmb_succAbove]
     · exact le_rfl
     · exact hgt q ((Fin.lt_succAbove_iff_le_castSucc _ _).mp
@@ -303,7 +298,7 @@ private theorem isAssortative_insertEmb {b : ι → ℝ} (hτ : Antitone (b ∘ 
         (lt_of_le_of_ne hac (Fin.succAbove_ne _ _)))
     · exact hτ (Fin.succAbove_le_succAbove_iff.mp hac)
   · obtain ⟨hyx, hyτ⟩ := notMem_range_insertEmb.mp hy
-    rcases eq_or_exists_succAbove_eq (r := r) s with rfl | ⟨p, rfl⟩ <;>
+    rcases Fin.eq_self_or_eq_succAbove r s with h | ⟨p, h⟩ <;> subst s <;>
       simp only [insertEmb_self, insertEmb_succAbove]
     exacts [(hun y hyx hyτ).1, (hun y hyx hyτ).2 p]
 
