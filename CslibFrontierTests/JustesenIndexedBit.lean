@@ -32,11 +32,11 @@ example {w n : ℕ} (rank : Fin (2 ^ codeLength w n)) (vertex : Fin (n + 1) × F
 
 /-- The native retained-rank weight evaluator accepts the indexed bit at its existing encoding. -/
 example :
-    let encContext := encPair encFieldContext encNat
+    let encContext := encProd encFieldContext encNat
     ComputableInSpace (weightRank codeBit) (encWeightRequest encContext) encNat
       (fun q => (encWeightRequest encContext q).length + q.seed.width) := by
   let : Inhabited FieldContext := ⟨⟨0, 0, []⟩⟩
-  exact weightRank_inSpace (encPair encFieldContext encNat) codeBit
+  exact weightRank_inSpace (encProd encFieldContext encNat) codeBit
     fieldContext_indexedBit_inSpace
 
 end CslibFrontierTests.JustesenIndexedBit

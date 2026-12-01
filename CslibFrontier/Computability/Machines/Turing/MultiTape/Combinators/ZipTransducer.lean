@@ -20,7 +20,7 @@ significant digit first, padding the shorter word with `none`. In state `q`, on 
 of next digits, it moves to state `(τ.step q (x, y)).1` and emits `(τ.step q (x, y)).2`; when both
 words are exhausted it emits `τ.final q`. Every emitted word has length at most two.
 
-On a pair `(a, b)` encoded as `frame (enc₁ a) ++ enc₂ b`, the machine `τ.toTM` copies `enc₁ a` to
+On a pair `(a, b)` encoded as `delimit (enc₁ a) ++ enc₂ b`, the machine `τ.toTM` copies `enc₁ a` to
 its work tape and then reads both words simultaneously. Every two-operand function whose encoded
 value is the output of a zip transducer on the encoded operands is therefore computable in time
 linear in the encoded pair and in work space linear in the first operand.
@@ -54,8 +54,8 @@ public theorem computableInTimeAndSpace
     rw [hf p, encPair_apply]
     exact τ.computesInTimeAndSpace_toTM (enc₁ p.1) (enc₂ p.2)⟩
 
-/-- `τ` on raw words: on `frame u ++ v` it emits `τ.run τ.q₀ u v` within
-`3 * (frame u ++ v).length + 1` steps and `u.length + 2` work-tape cells. -/
+/-- `τ` on raw words: on `delimit u ++ v` it emits `τ.run τ.q₀ u v` within
+`3 * (delimit u ++ v).length + 1` steps and `u.length + 2` work-tape cells. -/
 public theorem computableInTimeAndSpace_run :
     ComputableInTimeAndSpace (fun p : List Bool × List Bool => τ.run τ.q₀ p.1 p.2)
       (encPair encBits encBits) encBits

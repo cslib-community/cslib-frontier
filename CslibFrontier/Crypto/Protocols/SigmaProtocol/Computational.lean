@@ -206,7 +206,7 @@ including the saved state. -/
 structure CHVZKAdversary.IsPPT (enc : Encoding I Y T C Z) (encW : ∀ i, X i ↪ List Bool)
     (encσ : σ ↪ List Bool) (A : CHVZKAdversary I X Y T C Z σ) : Prop where
   /-- The choice stage is uniform strict PPT on the security parameter and the index. -/
-  choose : IsPPTOn (encPair encUnary enc.index) (encPair (encPair encBits encBits) encσ)
+  choose : IsPPTOn (encProd encUnary enc.index) (encProd (encProd encBits encBits) encσ)
     fun (⟨n, i⟩ : ℕ × I) =>
       (fun out => ((encW i out.1.1, enc.statement i out.1.2), out.2)) <$> (A n i).choose ()
   /-- The guessing stage is uniform strict PPT on the encoded guessing-stage input. -/
@@ -520,8 +520,9 @@ negligible geometric sequence. -/
 theorem exists_negligible_inv_two_pow_map {D : Type} (setup : ℕ → PMF D) :
     ∃ ε : ℕ → ℝ≥0, Negligible ε ∧
       ∀ n, ∀ i ∈ ((setup n).map (n, ·)).support, (1 / 2 ^ i.1 : ℝ≥0∞) ≤ ε n := by
-  refine ⟨fun n => (1 / 2 : ℝ≥0) ^ n, negligible_geometric (by norm_num), fun n i hi => ?_⟩
-  obtain ⟨d, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hi
+  refine ⟨fun n => (1 / 2 : ℝ≥0) ^ n, negligible_geometric (by norm_num), fun n => ?_⟩
+  rw [PMF.support_map, Set.forall_mem_image]
+  intro _ _
   dsimp only
   rw [one_div_pow, ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_one, ENNReal.coe_pow,
     ENNReal.coe_ofNat]

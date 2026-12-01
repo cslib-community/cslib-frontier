@@ -19,13 +19,13 @@ namespace CslibFrontierTests.CNFGreedyParityContext
 -- The first context component chooses a unit clause or a tautology; the remaining bits are
 -- retained runtime data. The same native counter handles both choices and all payload lengths.
 private abbrev Context := Bool × List Bool
-private def encContext : Context ↪ List Bool := encPair encBool encBits
+private def encContext : Context ↪ List Bool := encProd encBool encBits
 
 private def count (p : Context × List (List Bool)) : ℕ :=
   if p.1.1 then 2 else if p.2.flatten.count true = 0 then 2 else 1
 
 private theorem count_polyTime :
-    ComputableInPolyTime count (encPair encContext (encList encBits)) encNat := by
+    ComputableInPolyTime count (encProd encContext (encList encBits)) encNat := by
   unfold count encContext
   fun_prop
 
@@ -49,11 +49,11 @@ example :
 
 -- The joint runtime encoding charges every captured payload bit even with no outer rounds.
 theorem context_encoding_charges_payload (payload : List Bool) :
-    (GreedyContext.encGreedyInput (encPair encBool encBits)
+    (GreedyContext.encGreedyInput (encProd encBool encBits)
       ((false, payload), 0, 1, 1, [])).length =
-    (GreedyContext.encGreedyInput (encPair encBool encBits)
+    (GreedyContext.encGreedyInput (encProd encBool encBits)
       ((false, []), 0, 1, 1, [])).length + 2 * payload.length := by
-  simp only [GreedyContext.encGreedyInput, length_encPair, encBits_apply, List.length_nil]
+  simp only [GreedyContext.encGreedyInput, length_encProd, encBits_apply, List.length_nil]
   omega
 
 -- Arbitrarily long captured payloads remain in the encoded joint input even at zero rounds, and

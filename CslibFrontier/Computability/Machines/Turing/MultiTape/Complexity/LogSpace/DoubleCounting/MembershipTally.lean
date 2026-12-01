@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan.BoundedW
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Routines
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.CallReplay
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
@@ -46,7 +47,7 @@ public section
 namespace Turing.DoubleCounting.MembershipTally
 
 open Cslib.DoubleCounting MultiTapeTM ComputableInSpace
-open NondeterministicQueryMachine (encReadChoice)
+open NondeterministicQueryMachine (encReadChoice HaltsFrom.mono haltsFrom_call)
 
 /-- Runtime parameters for a membership query. -/
 structure Context where
@@ -112,16 +113,14 @@ private theorem initial_bounded (ctx : Context) :
   simp [Registers.Bounded, Scan.Result.zero]
 
 private theorem Registers.Bounded.skip {r : Registers} (h : r.Bounded)
-    (hlive : r.cursor < r.context.size) : r.skip.Bounded := by
-  rcases h with ⟨_, hc, hs⟩
-  refine ⟨Nat.succ_le_of_lt hlive, hc.trans (Nat.le_succ _), ?_⟩
-  exact hs.trans (Nat.mul_le_mul_right _ (Nat.le_succ _))
+    (hlive : r.cursor < r.context.size) : r.skip.Bounded :=
+  ⟨Nat.succ_le_of_lt hlive, h.2.1.trans (Nat.le_succ _),
+    h.2.2.trans (Nat.mul_le_mul_right _ (Nat.le_succ _))⟩
 
 private theorem Registers.Bounded.record {r : Registers} (h : r.Bounded)
-    (hlive : r.cursor < r.context.size) (remaining : ℕ) : (r.record remaining).Bounded := by
-  rcases h with ⟨_, hc, hs⟩
-  refine ⟨Nat.succ_le_of_lt hlive, Nat.succ_le_succ hc, ?_⟩
-  exact (Nat.add_le_add hs (Nat.sub_le _ _)).trans_eq (Nat.succ_mul _ _).symm
+    (hlive : r.cursor < r.context.size) (remaining : ℕ) : (r.record remaining).Bounded :=
+  ⟨Nat.succ_le_of_lt hlive, Nat.succ_le_succ h.2.1,
+    (Nat.add_le_add h.2.2 (Nat.sub_le _ _)).trans_eq (Nat.succ_mul _ _).symm⟩
 
 private theorem skip_inSpace :
     ComputableInSpace Registers.skip encRegisters encRegisters (fun r => (encRegisters r).length) :=
@@ -194,9 +193,9 @@ theorem initial_inSpace {τ : Type} (encT : τ ↪ List Bool) :
     (encSum (encPair encRegisters encT) (encOption encBool)))
   (budget_comp_linear htag
     (encRegisters_mk_budget (budget_id (enc := encContext) (.refl _))
-      (budget_const (encIn := encContext) (encB := encNat) 0 (.refl _))
-      (budget_const (encIn := encContext) (encB := encResult) Scan.Result.zero
-        (.refl _)))).of_enc_eq fun _ => rfl
+      (budget_const (encIn := encContext) (encB := encNat) 0)
+      (budget_const (encIn := encContext) (encB := encResult) Scan.Result.zero))).of_enc_eq
+        fun _ => rfl
 
 /-- The query is the active walk's read position, or zero between calls. -/
 theorem query_inSpace {τ : Type} (encT : τ ↪ List Bool) (ctx : Context)
@@ -204,9 +203,9 @@ theorem query_inSpace {τ : Type} (encT : τ ↪ List Bool) (ctx : Context)
     (hq : ComputableInSpace walk.query encT encNat (fun t => (encT t).length)) :
     ComputableInSpace (machine ctx walk enter result).query (encState encT) encNat
       (fun s => (encState encT s).length) :=
-  (sumElim (budget_const (encIn := encRegisters) (encB := encNat) 0 (.refl _))
+  (sumElim (budget_const (encIn := encRegisters) (encB := encNat) 0)
     (sumElim (budget_comp_linear hq (snd encRegisters encT))
-      (budget_const (encIn := encOption encBool) (encB := encNat) 0 (.refl _)))).of_enc_eq
+      (budget_const (encIn := encOption encBool) (encB := encNat) 0))).of_enc_eq
     fun | .inl _ | .inr (.inl _) | .inr (.inr _) => rfl
 
 /-- The halt test reads only the phase tag. -/
@@ -214,18 +213,18 @@ theorem halted_inSpace {τ : Type} (encT : τ ↪ List Bool) (ctx : Context)
     (walk : NondeterministicQueryMachine τ) (enter : Registers → τ) (result : τ → Option ℕ) :
     ComputableInSpace (machine ctx walk enter result).halted (encState encT) encBool
       (fun s => (encState encT s).length) :=
-  (sumElim (budget_const (encIn := encRegisters) (encB := encBool) false (.refl _))
-    (sumElim (budget_const (encIn := encPair encRegisters encT) (encB := encBool) false (.refl _))
-      (budget_const (encIn := encOption encBool) (encB := encBool) true (.refl _)))).of_enc_eq
+  (sumElim (budget_const (encIn := encRegisters) (encB := encBool) false)
+    (sumElim (budget_const (encIn := encPair encRegisters encT) (encB := encBool) false)
+      (budget_const (encIn := encOption encBool) (encB := encBool) true))).of_enc_eq
     fun | .inl _ | .inr (.inl _) | .inr (.inr _) => rfl
 
 /-- Decode the optional terminal membership bit in linear workspace. -/
 theorem reply_inSpace {τ : Type} (encT : τ ↪ List Bool) :
     ComputableInSpace reply (encState encT) (encOption encBool)
       (fun s => (encState encT s).length) :=
-  (sumElim (budget_const (encIn := encRegisters) (encB := encOption encBool) none (.refl _))
+  (sumElim (budget_const (encIn := encRegisters) (encB := encOption encBool) none)
     (sumElim
-      (budget_const (encIn := encPair encRegisters encT) (encB := encOption encBool) none (.refl _))
+      (budget_const (encIn := encPair encRegisters encT) (encB := encOption encBool) none)
       (budget_id (enc := encOption encBool) (.refl _)))).of_enc_eq
     fun | .inl _ | .inr (.inl _) | .inr (.inr _) => rfl
 
@@ -265,7 +264,9 @@ theorem next_withParameter_inSpace {π τ : Type} (encParam : π ↪ List Bool)
   let hb₀ := snd' (snd' htail)
   let hctx := encRegisters_context_budget hr₀
   let hobs := encRegisters_observed_budget hr₀
-  let hno₀ := budget_const (encIn := encPair encRegisters encTail) (encB := encDone) none (.refl _)
+  let hno₀ :=
+    budget_const (Bs := fun a => (encPair encRegisters encTail a).length)
+      (encIn := encPair encRegisters encTail) (encB := encDone) none
   let hstop := budget_comp_linear finished (budget_ite hb₀ hno₀
     (budget_ite (budget_comp_linear matches_inSpace
       (budget_prod (encResult_tally_budget hobs) (encContext_expected_budget hctx)))
@@ -281,10 +282,10 @@ theorem next_withParameter_inSpace {π τ : Type} (encParam : π ↪ List Bool)
   let hread := snd' (snd encWalk encTail)
   let reject : State τ := .inr (.inr none)
   let hpending := budget_ite (budget_comp_linear hh ht)
-    (budget_ite (snd' hread) (budget_const reject (.refl _))
+    (budget_ite (snd' hread) (budget_const reject)
       (budget_comp_linear
-        (optionElimSnd (budget_const (encIn := encRegisters) (encB := encState encT) reject
-          (.refl _)) (budget_comp_linear select record_inSpace))
+        (optionElimSnd (budget_const (encIn := encRegisters) (encB := encState encT) reject)
+          (budget_comp_linear select record_inSpace))
         (budget_prod hr₁ (budget_comp_linear hr ht))))
     (budget_comp_linear running (budget_prod hr₁ (budget_comp_linear hn (budget_prod ht hread))))
   refine (sumElimFst hboundary
@@ -310,7 +311,9 @@ theorem next_inSpace {τ : Type} (encT : τ ↪ List Bool) (ctx : Context)
   let E := encState encT
   let hnext := next_withParameter_inSpace encUnit encT ctx walk (fun _ => enter) result
     (budget_comp_linear he (snd encUnit encRegisters)) hn hh hr
-  let hparam := budget_const (encIn := encPair E encReadChoice) (encB := encUnit) () (.refl _)
+  let hparam :=
+    budget_const (Bs := fun a => (encPair E encReadChoice a).length)
+      (encIn := encPair E encReadChoice) (encB := encUnit) ()
   (budget_comp_linear hnext
     (budget_prod (fst E encReadChoice) (budget_prod hparam (snd E encReadChoice)))).of_enc_eq
     fun _ => rfl
@@ -605,11 +608,10 @@ theorem exists_scan_of_firstHalting {τ : Type} {N : ℕ}
             rw [Scan.tallyPrefix_succ edge source target radius _ hlive,
               (Scan.tallyPrefix_congr edge source target radius hlive.le (b := branch)
                 fun u hu => Function.update_of_ne (Fin.ne_of_lt (a := u) (b := v) hu)
-                  selection branch).trans htally]
-            rw [Option.bind_some]
+                  selection branch).trans htally,
+              Option.bind_some]
             dsimp only
-            rw [Function.update_self]
-            exact hselection
+            rwa [Function.update_self]
           have keep (selection : Option (List (Fin N))) (branch' : Scan.Branch N)
               (h : ∀ u : Fin N, u.val < n + 1 →
                 branch' u = Function.update branch v selection u) :
@@ -775,65 +777,15 @@ theorem length_replay_le {τ : Type} (encT : τ ↪ List Bool) (ctx : Context)
   generalize (machine ctx walk enter result).run input choices = s at hb ⊢
   rcases s with r | (⟨r, t⟩ | b)
   · obtain ⟨hr, h⟩ := hb
-    have hreg := length_registers_le r h
-    rw [hr] at hreg
+    have hreg := hr ▸ length_registers_le r h
     simp only [encState, encSum_inl, List.length_cons]
     omega
   · obtain ⟨hr, h, hlive, bits, rfl⟩ := hb
-    have hreg := length_registers_le r h
-    rw [hr] at hreg
+    have hreg := hr ▸ length_registers_le r h
     have ht := hwalk r hr h hlive bits
     simp only [encState, encSum_inr, encSum_inl, List.length_cons, length_encPair]
     omega
   · cases b <;> simp [encState, encSum_inr, encOption, encBool_apply]
-
-private def ClockBound {τ : Type} (walk : NondeterministicQueryMachine τ)
-    (enter : Registers → τ) (input : List Bool) (walkClock elapsed : ℕ) : State τ → Prop
-  | .inl r => elapsed ≤ r.cursor * (walkClock + 2)
-  | .inr (.inl (r, s)) => ∃ bits, walk.replay input bits (enter r) = s ∧
-      bits.length ≤ walkClock ∧ elapsed ≤ r.cursor * (walkClock + 2) + 1 + bits.length
-  | .inr (.inr _) => True
-
-private theorem clock_step {τ : Type} (ctx : Context)
-    (walk : NondeterministicQueryMachine τ) (enter : Registers → τ) (result : τ → Option ℕ)
-    (input : List Bool) (walkClock elapsed : ℕ)
-    (hwalk : ∀ r : Registers, r.context = ctx → r.Bounded → r.cursor < ctx.size →
-      (walk.withInit (enter r)).HaltsWithin input walkClock)
-    {s : State τ} (hs : Invariant ctx walk enter input s)
-    (hb : ClockBound walk enter input walkClock elapsed s) (choice : Bool) :
-    ClockBound walk enter input walkClock (elapsed + 1)
-      ((machine ctx walk enter result).step input s choice) := by
-  rcases s with r | (⟨r, t⟩ | hit)
-  · change elapsed ≤ r.cursor * (walkClock + 2) at hb
-    by_cases hlive : r.cursor < r.context.size
-    · cases choice
-      · simp only [NondeterministicQueryMachine.step, machine, Bool.false_eq_true, ite_false,
-          hlive, ite_true, ClockBound, Registers.skip, Nat.add_mul, Nat.one_mul]
-        omega
-      · simp only [NondeterministicQueryMachine.step, machine, Bool.false_eq_true, ite_false,
-          hlive, ite_true, ClockBound]
-        exact ⟨[], rfl, Nat.zero_le _, by simpa using Nat.succ_le_succ hb⟩
-    · simp [NondeterministicQueryMachine.step, machine, hlive, ClockBound]
-  · obtain ⟨hr, hbounded, hlive, _⟩ := hs
-    obtain ⟨bits, heq, hle, htotal⟩ := hb
-    by_cases hhalt : walk.halted t = true
-    · cases choice
-      · cases hresult : result t with
-        | none => simp [NondeterministicQueryMachine.step, machine, hhalt, hresult, ClockBound]
-        | some remaining =>
-          simp only [NondeterministicQueryMachine.step, machine, Bool.false_eq_true, ite_false,
-            hhalt, ite_true, hresult, ClockBound, Registers.record, Registers.skip, Nat.add_mul,
-            Nat.one_mul]
-          omega
-      · simp [NondeterministicQueryMachine.step, machine, hhalt, ClockBound]
-    · have hlt : bits.length < walkClock := lt_of_le_of_ne hle fun he => hhalt <| by
-        have hh := hwalk r hr hbounded hlive bits he
-        rwa [NondeterministicQueryMachine.run_withInit, heq] at hh
-      rw [step_pending_live _ _ _ _ _ _ _ _ (Bool.eq_false_iff.mpr hhalt)]
-      exact ⟨bits ++ [choice],
-        by rw [walk.replay_append, heq, walk.replay_cons, walk.replay_nil],
-        by simp; omega, by simp; omega⟩
-  · exact True.intro
 
 /-- A common walk clock gives a stopping clock for every branch of the tally, including
 branches with rejected walks and incorrect final tallies. -/
@@ -843,30 +795,40 @@ theorem haltsWithin {τ : Type} (ctx : Context) (walk : NondeterministicQueryMac
       (walk.withInit (enter r)).HaltsWithin input walkClock) :
     (machine ctx walk enter result).HaltsWithin input (ctx.size * (walkClock + 2) + 1) := by
   let M := machine ctx walk enter result
-  have hr (bits : List Bool) : ClockBound walk enter input walkClock bits.length
-      (M.run input bits) := by
-    induction bits using List.reverseRecOn with
-    | nil => simp [M, machine, initial, ClockBound]
-    | append_singleton bits choice ih =>
-      rw [M.run_append, M.replay_cons, M.replay_nil, List.length_append, List.length_singleton]
-      exact clock_step ctx walk enter result input walkClock bits.length hwalk
-        (invariant_run ctx walk enter result input bits) ih choice
-  intro bits hlen
-  have hs := invariant_run ctx walk enter result input bits
-  have hb := hr bits
-  change M.halted (M.run input bits) = true
-  generalize M.run input bits = s at hs hb ⊢
-  rcases s with r | (⟨r, t⟩ | hit)
-  · obtain ⟨hr, hcursor, _⟩ := hs
-    change bits.length ≤ r.cursor * (walkClock + 2) at hb
-    have hle := Nat.mul_le_mul_right (walkClock + 2) (hr ▸ hcursor)
-    omega
-  · obtain ⟨_, _, hcursor, _⟩ := hs
-    obtain ⟨ws, _, hws, hclock⟩ := hb
-    have hle := Nat.mul_le_mul_right (walkClock + 2) (Nat.succ_le_of_lt hcursor)
-    rw [Nat.succ_mul] at hle
-    omega
-  · rfl
+  have terminal (v : Option Bool) (t : ℕ) : M.HaltsFrom input (.inr (.inr v)) t :=
+    M.haltsFrom_of_halted input rfl t
+  have fromRegisters (n : ℕ) (r : Registers) (hr : r.context = ctx) (hb : r.Bounded)
+      (hn : ctx.size - r.cursor = n) : M.HaltsFrom input (.inl r) (n * (walkClock + 2) + 1) := by
+    induction n generalizing r with
+    | zero =>
+      refine M.haltsFrom_succ input fun choice => ?_
+      have hdone : ¬ r.cursor < r.context.size := by rw [hr]; omega
+      simpa [M, NondeterministicQueryMachine.step, machine, hdone] using terminal _ _
+    | succ n ih =>
+      have hlive : r.cursor < r.context.size := by rw [hr]; omega
+      refine HaltsFrom.mono (M.haltsFrom_succ input
+        (t := walkClock + 1 + (n * (walkClock + 2) + 1)) ?_) (by rw [Nat.succ_mul]; omega)
+      rintro (_ | _)
+      · simpa [M, NondeterministicQueryMachine.step, machine, hlive] using
+          (ih r.skip hr (hb.skip hlive) (by simp only [Registers.skip]; omega)).mono
+            (by omega : _ ≤ walkClock + 1 + (n * (walkClock + 2) + 1))
+      · have hstep : M.step input (.inl r) true = .inr (.inl (r, enter r)) := by
+          simp [M, NondeterministicQueryMachine.step, machine, hlive]
+        rw [hstep]
+        refine haltsFrom_call M walk input (fun s => .inr (.inl (r, s)))
+          (step_pending_live ctx walk enter result input r) _ (hwalk r hr hb (hr ▸ hlive))
+          fun bits bit hfirst => ?_
+        cases bit
+        · cases hresult : result (walk.replay input bits (enter r)) with
+          | none =>
+            simpa [M, NondeterministicQueryMachine.step, machine, hfirst.1, hresult] using
+              terminal _ _
+          | some remaining =>
+            simpa [M, NondeterministicQueryMachine.step, machine, hfirst.1, hresult] using
+              ih (r.record remaining) hr (hb.record hlive remaining)
+                (by simp only [Registers.record, Registers.skip]; omega)
+        · simpa [M, NondeterministicQueryMachine.step, machine, hfirst.1] using terminal _ _
+  exact fromRegisters _ _ rfl (initial_bounded ctx) rfl
 
 open NondeterministicQueryMachine in
 /-- Transfer a tally's first-halting reply correspondence to the compiler's native
@@ -951,16 +913,15 @@ private theorem boundedWalk_replay (input : List Bool)
       ∃ tail, bits = BoundedWalk.selectors clock tail ∧
         (Scan.walkM Scan.readNext (fun u v => pure (adjacent u v)) v radius source tail).1 =
           some left := by
-  let regs : BoundedWalk.Registers N := ⟨source, v, radius⟩
   dsimp only [enterBoundedWalk]
   rw [walkRegisters_mk]
   have hreentry := BoundedWalk.machine_withInit edge start verdict clock
-    ⟨fallback, fallback, 0⟩ regs
-  have h := BoundedWalk.firstHalting_remainingFuel_iff edge start verdict clock regs
+    ⟨fallback, fallback, 0⟩ ⟨source, v, radius⟩
+  have h := BoundedWalk.firstHalting_remainingFuel_iff edge start verdict clock ⟨source, v, radius⟩
     input adjacent hclock hedge bits left
   rw [← hreentry, NondeterministicQueryMachine.run_withInit] at h
   simpa only [fixedWalk, NondeterministicQueryMachine.firstHalting_withInit,
-    NondeterministicQueryMachine.init_withInit, regs] using h
+    NondeterministicQueryMachine.init_withInit] using h
 
 /-- A successful first-halting tally uses exactly the selectors of a successful typed scan.
 The returned membership bit distinguishes successful negative replies from rejected traces. -/
@@ -1018,8 +979,8 @@ private theorem rankOr_budget {α : Type} {enc : α ↪ List Bool} {budget : α 
     (fallback : Fin N) {rank : α → ℕ} (hr : ComputableInSpace rank enc encNat budget) :
     ComputableInSpace (fun a => rankOr fallback (rank a)) enc
       (Fin.valEmbedding.trans encNat) budget := by
-  refine (budget_ite (budget_natLt hr ((constZero N).mono_le fun _ => Nat.zero_le _)) hr
-    ((constZero fallback.val).mono_le fun _ => Nat.zero_le _)).of_enc_eq fun a => ?_
+  refine (budget_ite (budget_natLt hr (budget_const N)) hr
+    (budget_const fallback.val)).of_enc_eq fun a => ?_
   by_cases h : rank a < N <;> simp [rankOr, h]
 
 private theorem enterWalk_inSpace (encCallee : τ ↪ List Bool) :

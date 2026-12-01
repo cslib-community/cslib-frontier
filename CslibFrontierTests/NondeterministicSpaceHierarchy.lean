@@ -39,19 +39,19 @@ example (input : List Bool) {b : ℕ}
 /-- The diagonal within space `(n + 1) ^ 2` rejects the padded description of `coin`, which accepts
 every input. -/
 example (pad : List Bool) (hpad : 2 ^ 2 ^ (eDesc (descN eUnit eBit coin)).length ≤ pad.length) :
-    frame (eDesc (descN eUnit eBit coin)) ++ pad ∉ nspaceDiagonal fun n => (n + 1) ^ 2 := by
+    delimit (eDesc (descN eUnit eBit coin)) ++ pad ∉ nspaceDiagonal fun n => (n + 1) ^ 2 := by
   have hpow := Nat.one_le_two_pow (n := 2 ^ (eDesc (descN eUnit eBit coin)).length)
   have hD : 2 ≤ (eDesc (descN eUnit eBit coin)).length := by
-    simp only [eDesc_apply, length_encPair]
+    simp only [eDesc_apply, length_encProd]
     omega
-  have hdec : decodeDesc (Diagonal.tinyCut (frame (eDesc (descN eUnit eBit coin)) ++ pad)) =
+  have hdec : decodeDesc (Diagonal.tinyCut (delimit (eDesc (descN eUnit eBit coin)) ++ pad)) =
       descN eUnit eBit coin := by
-    rw [Diagonal.tinyCut_of_tinyDesc (Diagonal.tinyDesc_frame_append hpad),
-      decodeDesc_unframe_frame_append]
-  have hlen : (frame (eDesc (descN eUnit eBit coin)) ++ pad).length =
+    rw [Diagonal.tinyCut_of_tinyDesc (Diagonal.tinyDesc_delimit_append hpad),
+      decodeDesc_undelimit_delimit_append]
+  have hlen : (delimit (eDesc (descN eUnit eBit coin)) ++ pad).length =
       2 * (eDesc (descN eUnit eBit coin)).length + 1 + pad.length := by
-    rw [List.length_append, length_frame]
-  generalize frame (eDesc (descN eUnit eBit coin)) ++ pad = x at hdec hlen
+    rw [List.length_append, length_delimit]
+  generalize delimit (eDesc (descN eUnit eBit coin)) ++ pad = x at hdec hlen
   have hn : (encNat (x.length + 1)).length ≤ Nat.log2 x.length + 2 :=
     length_encNat_le_log2_add_two le_rfl
   have hl := Nat.log2_le_self x.length

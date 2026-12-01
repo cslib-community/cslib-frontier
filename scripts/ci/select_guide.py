@@ -53,6 +53,7 @@ SAFE_NON_LIBRARY_PATHS = frozenset({
 })
 SAFE_NON_LIBRARY_DIRS = (
     "CslibFrontierTests/",
+    "CslibFrontierKiCadTests/",
     "CslibFrontierResults/",
     "policy/",
     "results/",

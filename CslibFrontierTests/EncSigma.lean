@@ -25,7 +25,7 @@ abbrev encFinPair : (Σ n, Fin (n + 1)) ↪ List Bool :=
   encSigma encUnary fun n => encFinEnum (Fin (n + 1))
 
 -- The index is framed; the second component is encoded under the family the index selects.
-example : encFinPair ⟨1, 1⟩ = frame (encUnary 1) ++ encFinEnum (Fin 2) 1 := rfl
+example : encFinPair ⟨1, 1⟩ = delimit (encUnary 1) ++ encFinEnum (Fin 2) 1 := rfl
 example (x : Σ n, Fin (n + 1)) :
     (encFinPair x).length = 2 * x.1 + 1 + (encFinEnum (Fin (x.1 + 1)) x.2).length := by
   simp

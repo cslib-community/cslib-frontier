@@ -124,8 +124,8 @@ example : (encNat (2 * 2 ^ 250)).length = (encNat (2 ^ 250)).length + 1 :=
 
 example (I : State (Fin 4)) :
     encState (encFinEnum (Fin 4)) I =
-      encPair (encCSP (encFinEnum (Fin 4)) encNat)
-        (encPair (encList encNat) Graph.encRotationCertificate) (I.body, I.ports, I.rotation) := rfl
+      encProd (encCSP (encFinEnum (Fin 4)) encNat)
+        (encProd (encList encNat) Graph.encRotationCertificate) (I.body, I.ports, I.rotation) := rfl
 
 example : ComputableInPolyTime (insert template templateWitness)
     (encState (encFinEnum (Fin 4))) (encState (encFinEnum (Fin 4))) :=
