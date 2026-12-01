@@ -111,7 +111,7 @@ handling that lean-action had: unset `MATHLIB_CACHE_GET_URL` selects
 `https://cache.mathlib.org/mathlib4`, an empty value selects the Mathlib client's default, and an
 explicit URL is retained. Local `get.sh` and the Guide workflow use the same retries while retaining
 their existing client-default/environment behavior. API docs also use the existing missing-only
-cslib-frontier restore before generation. The Guide workflow restores Lean CI's `.lake` entry from
+cslib-frontier restore before generation. The Guide workflow restores Lean CI's `.lake` entries from
 the Actions cache and then uses the same missing-only restore. Cache failures remain optional;
 installation and validation failures remain strict.
 
@@ -155,6 +155,32 @@ producer run ID and attempt, so a successful rerun whose optional backup failed 
 an earlier attempt's artifact. The runner reports that identity. Set `DISABLE_GUIDE_ARTIFACT=1`
 to turn off this backup independently.
 
+## Documentation database cache
+
+Nightly API documentation runs (`.github/workflows/docs.yml`) cache `docbuild/.lake/build/api-docs.db`
+and `docbuild/.lake/build/doc-data` across runs so `doc-gen4` skips unchanged `docInfo` passes.
+Generated HTML under `docbuild/.lake/build/doc` is not cached and is rebuilt on every run. Only
+`main` writes to the Actions cache, and only when the restore was not already an exact key hit;
+non-`main` `workflow_dispatch` runs read without creating branch-scoped entries that would consume
+the 10 GB repository Actions cache limit.
+
+The cache key includes `CACHE_RECOVERY_GENERATION`, `lean-toolchain`, `lakefile.toml`,
+`lake-manifest.json`, `docbuild/lakefile.toml`, and `docbuild/lake-manifest.json`, plus the commit
+and run ID for exact hits. Increment `CACHE_RECOVERY_GENERATION` to invalidate cached entries without
+a commit, or set `DISABLE_CACHE_RESTORE=true` (or `1`) to bypass both restore and save. Failed or
+missed restores discard any partial `api-docs.db*` and `doc-data` outputs before generation.
+
+Before running `lake -d docbuild build CslibFrontier:docs`, `scripts/check_docs.py --prepare-cache --discard-corrupt`
+removes non-marker files from `doc-data` (bibliography outputs, `.docs_built`, per-module search
+JSON), deletes obsolete local `CslibFrontier*` markers, cascades deleted/renamed `CslibFrontier*`
+module rows out of `api-docs.db` with `PRAGMA foreign_keys = ON` (so stale `tactics` and
+`name_info` rows cannot leak into HTML or trigger `check_docs.py`'s obsolete-module check), and
+runs `PRAGMA wal_checkpoint(TRUNCATE)`. After generation, `scripts/check_docs.py --checkpoint-cache`
+checkpoints WAL before `actions/cache/save` archives `api-docs.db` without sidecars. Monitor
+compressed cache usage on `main`: if retaining multiple nightly generations threatens `.lake`/`elan`
+eviction within the 10 GB repository budget, move persistence to an `actions/upload-artifact` backup
+following the Guide dependency pattern above.
+
 ## Hosted-runner disk space
 
 Before restoring `.lake`, Lean CI runs `scripts/ci/prepare-runner.sh` to report available disk
@@ -196,6 +222,48 @@ MAIN_BUILD_RUNNER`, `MERGE_GROUP_RUNNER` or `DOCS_BUILD_RUNNER`) to return that 
 standard runner without a commit. A pull request from a branch of this repository runs its own copy
 of the workflow, so these expressions do not stop a branch from naming a billed runner; restrict
 the runner group in the organization's settings for that.
+
+## Cold-cache gate
+
+After a change of `lean-toolchain` or `lake-manifest.json`, the `cold-cache-gate` job holds
+pull-request and merge-group Lean builds until `main` has saved the `.lake/packages` entry for
+the new pins, which it does after its first successful build on them, so that they do not compile
+from scratch. The limits and release conditions are in
+`scripts/ci/cold_cache_gate.py`. Set the repository variable `DISABLE_COLD_CACHE_GATE` to `1` or
+`true` (`gh variable set DISABLE_COLD_CACHE_GATE --body 1`) to skip the job without a commit.
+
+## The two `.lake` entries in the Actions cache
+
+Lean CI keeps `.lake` in the Actions cache as two entries, both written only by pushes to `main`
+([#9913](https://github.com/cslib-community/cslib-frontier/issues/9913)):
+
+- **Packages**, `.lake/packages` (about 2.3 GB), under
+  `lake-packages-<generation>-<os>-<arch>-<toolchain>-<manifest>`: saved once for each toolchain
+  and manifest.
+- **Build snapshot**, `.lake/build` (an estimated 4.4 GB), under
+  `lake-build-<generation>-<os>-<arch>-<toolchain>-<manifest>-<commit>`: saved by every push.
+
+The repository's Actions cache holds 10 GB, and once a save takes it past that, GitHub evicts
+entries, including ones that jobs are reading. A push therefore deletes every other `lake-…`
+entry of `main` once it has saved its snapshot (`scripts/ci/prune_lake_caches.py`). The deletion
+needs `actions: write`, so it runs in its own job, `prune-lake-caches`, which only a push to
+`main` starts; the job that builds pull requests and merge groups keeps `actions: read`. Between
+the save and the deletion the cache holds two snapshots, and GitHub may evict an entry in that
+time: a job that then misses the snapshot uses its build handoff or the remote cache, and the
+next push to `main` saves a missing packages entry again.
+
+Every job restores the packages, then the build snapshot, then its handoff, which replaces that
+build. The repository variable `SPLIT_LAKE_RESTORE` (`pr` for pull requests, `all` for pull
+requests and merge groups) makes those jobs try the handoff first and restore the snapshot only
+when the handoff installed no build. Jobs without a usable handoff, pushes to `main`, manual runs
+and pull requests from forks keep the default order.
+
+The Guide and daily-lint workflows restore both entries and save neither. The cold-cache gate
+waits for the packages entry. `DISABLE_CACHE_RESTORE` disables all of these steps, and
+`CACHE_RECOVERY_GENERATION` is part of both keys.
+
+During the transition, a job that finds no build snapshot restores the newest whole-`.lake`
+snapshot. The first push to `main` deletes those, and that step can then be removed.
 
 ## Merge-queue handoff
 
@@ -605,6 +673,33 @@ platform/configuration miss. A shorter `main` stage alone does not establish a f
 cycle; unchanged archives, source invalidations and a cold cache can have very different costs.
 Both remote publishers still consume the same staged files, so their upload improvements do not
 remove archive preparation cost.
+
+## Cache canary
+
+`.github/workflows/cache-canary.yml` runs once a day on `main`, on manual dispatch, and on pull
+requests that change it. It is not a required check and publishes nothing. One job for each
+origin (MIT, GCS), with no fallback to the other:
+
+1. restores `.lake/packages` and Mathlib, deletes any root build, and runs
+   `scripts/cache/get-missing.sh`, which then downloads a complete set of root outputs for the
+   nearest published ancestor (Lean CI only tops up a restored build);
+2. checks out the restored revision and builds what the restore left with the targets of Lean
+   CI's `lake build` step, within 30 minutes (both skipped unless the origin completed the
+   restore);
+3. deletes the root build's `.ltar` archives and runs `publish.py stage` with an empty
+   `LAKE_CACHE_DIR`, so that staging packs every archive, as `main` would on each push without
+   the archives its `.lake` snapshot carries over.
+
+The build and staging times are those at the restored revision. They exclude the cost of the
+changes since that revision, which a push to `main` restoring from the remote cache would also
+pay: in the first run, five commits behind, that was more than 1,340 modules. Each job's summary
+gives the outcome of the origin, the matched revision and module counts, the
+number of modules compiled, and the staging report; the step durations are the measurements.
+Every measured step is optional, so a failed origin shows in the summary, not in the job's
+result. Each run downloads about 775 MB from each origin (December 2026). The canary informs
+whether Lean CI can stop saving the root build to the Actions cache
+([#9913](https://github.com/cslib-community/cslib-frontier/issues/9913)); delete the workflow
+when that is decided.
 
 ## Maintainer runbook
 

@@ -87,14 +87,14 @@ example : balD ⟨48, by decide⟩ 0 = 0 ∧ balD ⟨49, by decide⟩ 0 = 0 ∧
   exact ⟨h48, h49, fun u => by have := hinc u; dsimp only [balA, balD]; omega,
     fun g => by have := hgrp 0 g; dsimp only [balA]; omega⟩
 -- All-prefix outer state bit-length bound, fun_prop, and concrete certificate bounds at testParams.
-example : ∀ s ≤ 2 + 4, (encPair encNat encOuterAcc
+example : ∀ s ≤ 2 + 4, (encProd encNat encOuterAcc
       (IndexFold.run greedySlotStepBody s
         (((2, 4, 2), (2, 4), testEdges), (List.replicate 2 none, List.replicate 4 none)))).length ≤
       2100 :=
   fun _ hs => (length_encOuterState_run_valid_le (n := 2) (m := 4) (Q := 2) (r := 2) (C := 4)
     (edges := testEdges) hs (by decide +kernel)).trans (by decide +kernel)
 example : ComputableInPolyTime (fun ((n, m), s) => (slotOfIndex n m s).isSome)
-    (encPair (encPair encUnary encUnary) encNat) encBool := by fun_prop
+    (encProd (encProd encUnary encUnary) encNat) encBool := by fun_prop
 private def testParams : ScheduleParams := ((2, 4, 2), (2, 4), testEdges)
 /-- info: constructBalancedSchedulesCertificate.time testParams : ℕ -/
 #guard_msgs in

@@ -78,11 +78,11 @@ theorem computableInO_decide_runClosedCoins (machine : MultiTapePTM k Bool State
     have hc := hcr p
     simp only [Function.comp_apply, encBits_apply] at hc
     have hle : (enc p.1).length ≤ (encPair enc encBits p).length := by
-      simp only [encPair_apply, List.length_append, length_frame, encBits_apply]
+      simp only [encPair_apply, List.length_append, length_delimit, encBits_apply]
       omega
     have hsw : (encPair encBits encBits (p.2, enc p.1)).length ≤
         2 * (encPair enc encBits p).length := by
-      simp only [encPair_apply, List.length_append, length_frame, encBits_apply]
+      simp only [encPair_apply, List.length_append, length_delimit, encBits_apply]
       omega
     generalize (encPair enc encBits p).length = N at *
     generalize (machine.runClosedCoins p.2 (enc p.1)).length = R at *

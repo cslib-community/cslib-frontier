@@ -26,9 +26,9 @@ open Turing Turing.MultiTapeTM VirtualWord.Runtime
 -- Structure encodings reproduce the exact former tuple encodings (`rfl`), including left-grouped
 -- `Runtime.State`.
 example (d : VirtualWord.Data) (x h : List Bool) (c : ℕ) (pl r : Bool) (b : Option Bool) :
-    encInput ⟨d, x⟩ = encPair VirtualWord.encData encBits (d, x) ∧
+    encInput ⟨d, x⟩ = encProd VirtualWord.encData encBits (d, x) ∧
     encState { header := h, cursor := c, payload := pl, ready := r, bit := b } =
-      encPair (encPair encBits encNat) (encPair encBool (encPair encBool (encOption encBool)))
+      encProd (encProd encBits encNat) (encProd encBool (encProd encBool (encOption encBool)))
         ((h, c), pl, r, b) :=
   ⟨rfl, rfl⟩
 
@@ -99,7 +99,7 @@ example : Admissible ⟨localQueryAccessData 3 [false, true] 3, [false, true, fa
     |>.runtime_admissible (by decide)
 
 -- Encoding preserves the entire original tail exactly.
-example (n : ℕ) : dropFrame (encInput (family n).val) = List.replicate n true := by
-  exact dropFrame_frame_append _ _
+example (n : ℕ) : dropDelimited (encInput (family n).val) = List.replicate n true := by
+  exact dropDelimited_delimit_append _ _
 
 end Cslib.Complexity.VirtualWordRuntimeTest

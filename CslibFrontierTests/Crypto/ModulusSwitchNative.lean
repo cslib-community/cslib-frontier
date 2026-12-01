@@ -54,7 +54,7 @@ example : ComputableInPolyTime
   have hinput (q p : ℕ) : ComputableInPolyTime
       (fun rows : List (List ℕ) => ((q, p), rows))
       (encList (encList encNat))
-      (encPair (encPair encNat encNat) (encList (encList encNat))) := by fun_prop
+      (encProd (encProd encNat encNat) (encList (encList encNat))) := by fun_prop
   have hfirst := computableInPolyTime_modulusSwitchRows.comp (hinput 10 6)
   have hsecond := computableInPolyTime_modulusSwitchRows.comp (hinput 6 3)
   have h := hsecond.comp hfirst
