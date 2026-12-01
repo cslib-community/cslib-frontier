@@ -44,8 +44,8 @@ open Polynomial MvPolynomial
 local predicate is the vertex's color, followed by its zero and one successors. The
 polynomial uses the eighteen queried values and the address. Its last-variable degree
 is at most the size of the evaluation subspace minus one. Its query degrees depend
-only on the alphabet size. This step supplies the polynomial and its affine query
-maps. An encoded construction and a proximity bound remain part of #8457. -/
+only on the alphabet size. The affine query maps have nonzero slopes, so each is
+a permutation of the field. An encoded construction and a proximity bound remain part of #8457. -/
 theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
     [Fact (Irreducible p)] [Fact (Irreducible q)] {A : Type*} [Fintype A]
     (alphabet : A ↪ AdjoinRoot q) (g : (AdjoinRoot p)ˣ)
@@ -58,6 +58,7 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
     let H : Set (AdjoinRoot q) :=
       ↑((degreeLT (ZMod 2) (p.natDegree + k + 2)).map (AdjoinRoot.mkₐ q).toLinearMap)
     ∃ scale offset : Fin 18 → AdjoinRoot q, ∃ constraint : MvPolynomial (Fin 19) (AdjoinRoot q),
+      (∀ i, scale i ≠ 0) ∧
       constraint.degreeOf (Fin.last 18) ≤ Fintype.card (V ⊕ V) - 1 ∧
       (∀ i : Fin 18, constraint.degreeOf i.castSucc ≤ max (3 * (Fintype.card A - 1))
         (Fintype.card A)) ∧
@@ -83,6 +84,18 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
     norm_num [Q, Fintype.card_sum, Fintype.card_pi_const, ZMod.card])
   let scale : Fin 18 → AdjoinRoot q := fun i =>
     Sum.elim (fun _ => 1) (Sum.elim (fun _ => 1) (fun _ => AdjoinRoot.root q)) (index.symm i)
+  have hroot : AdjoinRoot.root q ≠ 0 := by
+    intro h
+    rw [← AdjoinRoot.mk_X, AdjoinRoot.mk_eq_zero] at h
+    have hle := natDegree_le_of_dvd h X_ne_zero
+    rw [natDegree_X] at hle
+    omega
+  have hscale (i : Fin 18) : scale i ≠ 0 := by
+    dsimp only [scale]
+    rcases index.symm i with _ | (_ | _)
+    · exact one_ne_zero
+    · exact one_ne_zero
+    · exact hroot
   let offset : Fin 18 → AdjoinRoot q := fun i =>
     Sum.elim (fun _ => 0) (Sum.elim (fun _ => -shift) (wrappedDeBruijnShift p q k)) (index.symm i)
   let successor (v : V) (b : ZMod 2) : V := (wrappedDeBruijnWordStep b v.1, v.2 + 1)
@@ -111,7 +124,7 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
       ↑((degreeLT (ZMod 2) (p.natDegree + k + 2)).map (AdjoinRoot.mkₐ q).toLinearMap) := by
     change Set.range (Function.Embedding.sumSet hdisjoint ∘ copies) = _
     rw [EquivLike.range_comp, Function.Embedding.sumSet_range, hdomain]
-  refine ⟨scale, offset, constraint, hlast, hquery, fun f => ?_⟩
+  refine ⟨scale, offset, constraint, hscale, hlast, hquery, fun f => ?_⟩
   rw [← hrange, Set.forall_mem_range]
   have htuple (color : V → A) (v : V) :
       color ∘ neighbor v = ![color v, color (successor v 0), color (successor v 1)] := by
