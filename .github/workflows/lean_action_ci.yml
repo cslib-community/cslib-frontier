@@ -644,9 +644,11 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (vars.LAKE_CACHE_BUCKET != '' || vars.CACHE_SERVER_PUBLISH_ENABLED == 'true')
         run: python3 scripts/cache/publish.py stage "$RUNNER_TEMP/lake-publication"
       # Saved once per toolchain and manifest: the lookup above found no entry for these pins. The
-      # library build completes the dependencies' modules, and `lake lint`, which runs before this
-      # step, links Batteries' `runLinter`, the lint driver; an entry saved after a lint that failed
-      # earlier lacks it, and its readers link it again. Optional, like the lookup.
+      # entry is `.lake/packages` as the library build leaves it: the dependencies' sources and
+      # the module outputs that the build targets import (Mathlib's from its own cache). A push to
+      # `main` does not run `lake lint`, so nothing here links Batteries' `runLinter`, the lint
+      # driver: the entry has it only when the restored snapshot did, and a pull request that reads
+      # an entry without it links it before linting. Optional, like the lookup.
       - name: Save .lake/packages to the Actions cache
         if: >-
           ${{ !cancelled() &&
