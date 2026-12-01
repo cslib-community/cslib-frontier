@@ -45,9 +45,6 @@ theorem radix_pos (D n : ℕ) : 0 < radix D n := pow_pos (by omega) _
 theorem pos_of_fits {r : Register k → ℕ} (hf : Fits B r) : 0 < B :=
   (Nat.zero_le _).trans_lt (hf .inputPos)
 
-theorem stateCode_injective : Function.Injective (stateCode (State := State)) :=
-  fun _ _ h => (Fintype.equivFin (Option State)).injective (Fin.ext h)
-
 theorem outputCode_lt (w : List Bool) : outputCode w < 3 := by
   unfold outputCode
   split_ifs <;> decide
@@ -67,20 +64,12 @@ theorem outputCode_eq_one_iff {w : List Bool} : outputCode w = 1 ↔ w = [true] 
   unfold outputCode
   split_ifs <;> simp_all
 
-omit [Fintype State] in
-/-- The arithmetic input move agrees with native clamping. -/
-theorem inputMove_eq (v : FiniteCfg k Bool State) (d : SignType) :
-    inputMove v.input.length v.inputPos.val d = (moveInputPos v.inputPos d).val := by
-  have h := val_moveInputPos_eq v.inputPos d
-  have hb := v.inputPos.isLt
-  cases d <;> simp only [inputMove, SignType.cast] at * <;> omega
-
 /-- The arithmetic tuple update agrees with the summarized finite view step. -/
 theorem registers_step (v : FiniteCfg k Bool State) (a : Action k Bool State) :
     registers (v.step a).summarizeOutput = nextRegisters v.input.length (registers v) a := by
   funext i
   cases i with
-  | inputPos => exact (inputMove_eq v a.inputTape).symm
+  | inputPos => exact (inputMove_eq v.inputPos a.inputTape).symm
   | control => rfl
   | output => exact outputCode_append v.output a.output
   | head i => exact congrArg Prod.fst (tapeCode_step (v.workTapes i) (a.workTapes i))
