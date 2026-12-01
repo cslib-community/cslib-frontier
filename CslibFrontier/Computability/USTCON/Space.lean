@@ -82,7 +82,7 @@ theorem computableInBigO_decide : ∃ t, ComputableInBigO
       have := Nat.lt_log2_self (n := (encUSTCON I).length)
       exact Nat.size_le.2 (hpos.trans_lt (by rw [pow_succ]; omega))
     rw [ReadMachine.stateS, stateBudget, stepBudget, length_encProd,
-      length_encProd ((machine.run (encUSTCON I) j).state, _)]
+      length_encProd _ _ ((machine.run (encUSTCON I) j).state, _)]
     simp only [← encState_apply, encBool_apply, List.length_singleton]
     nlinarith only [hs, hp]
 
