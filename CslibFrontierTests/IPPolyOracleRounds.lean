@@ -15,7 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 # Dynamic-round AM/IP and oracle-PPT IP clients
 
 Non-vacuous clients exercising:
-* `AMGame.mergeMerlin` and `AMGame.value_append_arthur_zero` on explicit game shapes,
+* `GameShape.mergeProver` and `GameShape.evalRat_insert_zero` on explicit game shapes,
 * `IPPolyRounds_subset_AMPolyRounds` for constant even, constant odd, and parity-varying
   `k(n) = n` round counts,
 * `IPQueryBounded_eq_IPk`, `IPQueryBounded_eq_IPk_odd`, `IPQueryBounded_zero`, and
@@ -49,15 +49,15 @@ theorem singleQueryProgram_isQueryBounded :
     fun _ => .pure _ 0).mono (le_of_eq (Nat.add_zero 1))
 
 private theorem value_matchBit_eq_one :
-    AMGame.value true [(.arthur, 1), (.merlin, 1)]
+    GameShape.evalRat true [(.verifier, 1), (.prover, 1)]
       (fun t => if t.getD 0 false = t.getD 1 false then 1 else 0) = 1 := by
-  rw [AMGame.value_arthur]
-  have hterm : ∀ r : Fin 1 → Bool, AMGame.value true [(.merlin, 1)]
+  rw [GameShape.evalRat_verifier]
+  have hterm : ∀ r : Fin 1 → Bool, GameShape.evalRat true [(.prover, 1)]
       (fun t => if (List.ofFn r ++ t).getD 0 false = (List.ofFn r ++ t).getD 1 false
         then (1 : ℚ) else 0) = 1 := fun r => by
-    rw [AMGame.value_merlin_true]
+    rw [GameShape.evalRat_prover_true]
     refine le_antisymm (Finset.sup'_le _ _ fun y _ => ?_) ?_
-    · simp only [AMGame.value_nil, List.append_nil]
+    · simp only [GameShape.evalRat_nil, List.append_nil]
       split_ifs <;> norm_num
     · have hr : (List.ofFn r ++ List.ofFn r).getD 0 false =
           (List.ofFn r ++ List.ofFn r).getD 1 false := by
@@ -65,33 +65,29 @@ private theorem value_matchBit_eq_one :
           List.getD_eq_getElem?_getD, List.getElem?_cons_zero, List.getElem?_cons_succ,
           Option.getD_some]
       refine le_trans ?_ (Finset.le_sup' (f := fun y : Fin 1 → Bool =>
-          AMGame.value true [] fun t => if (List.ofFn r ++ (List.ofFn y ++ t)).getD 0 false =
+          GameShape.evalRat true [] fun t => if (List.ofFn r ++ (List.ofFn y ++ t)).getD 0 false =
             (List.ofFn r ++ (List.ofFn y ++ t)).getD 1 false then (1 : ℚ) else 0)
         (Finset.mem_univ r))
-      simp only [AMGame.value_nil, List.append_nil, hr, reduceIte, le_refl]
+      simp only [GameShape.evalRat_nil, List.append_nil, hr, reduceIte, le_refl]
   simp only [hterm, Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin,
     Fintype.card_bool, pow_one, nsmul_eq_mul, mul_one]
   norm_num
 
-/-- Merging adjacent Merlin moves collapses `[A 1, M 2, M 3, A 1]` to `[A 1, M 5, A 1]`. -/
+/-- Merging adjacent prover moves collapses `[V 1, P 2, P 3, V 1]` to `[V 1, P 5, V 1]`. -/
 example :
-    AMGame.mergeMerlin [(.arthur, 1), (.merlin, 2), (.merlin, 3), (.arthur, 1)] =
-      [(.arthur, 1), (.merlin, 5), (.arthur, 1)] := rfl
+    GameShape.mergeProver [(.verifier, 1), (.prover, 2), (.prover, 3), (.verifier, 1)] =
+      [(.verifier, 1), (.prover, 5), (.verifier, 1)] := rfl
 
-/-- Merging adjacent Merlin moves preserves the Arthur coin count and game value. -/
+/-- Appending a zero-bit verifier move preserves `verifierBits` and `GameShape.evalRat true`. -/
 example :
-    AMGame.arthurBits
-        (AMGame.mergeMerlin [(.arthur, 1), (.merlin, 1), (.merlin, 1)]) = 1 ∧
-      AMGame.value true (AMGame.mergeMerlin [(.arthur, 1), (.merlin, 1), (.merlin, 1)])
+    GameShape.verifierBits ([(.verifier, 1), (.prover, 1)] ++ [(.verifier, 0)]) = 1 ∧
+      GameShape.evalRat true ([(.verifier, 1), (.prover, 1)] ++ [(.verifier, 0)])
           (fun t => if t.getD 0 false = t.getD 1 false then 1 else 0) = 1 :=
-  ⟨rfl, by rw [AMGame.value_mergeMerlin]; exact value_matchBit_eq_one⟩
-
-/-- Appending a zero-bit Arthur move preserves `arthurBits` and `AMGame.value true`. -/
-example :
-    AMGame.arthurBits ([(.arthur, 1), (.merlin, 1)] ++ [(.arthur, 0)]) = 1 ∧
-      AMGame.value true ([(.arthur, 1), (.merlin, 1)] ++ [(.arthur, 0)])
-          (fun t => if t.getD 0 false = t.getD 1 false then 1 else 0) = 1 :=
-  ⟨rfl, by rw [AMGame.value_append_arthur_zero]; exact value_matchBit_eq_one⟩
+  ⟨rfl, by
+    rw [show ([(.verifier, 1), (.prover, 1)] : GameShape) ++ [(.verifier, 0)] =
+        [(.verifier, 1), (.prover, 1)] ++ (.verifier, 0) :: [] from rfl,
+      GameShape.evalRat_insert_zero, List.append_nil]
+    exact value_matchBit_eq_one⟩
 
 /-- Dynamic Goldwasser–Sipser instantiated at constant even, constant odd, and `fun n => n`. -/
 theorem dynamic_goldwasser_sipser_instantiations {α : Type} (enc : α ↪ List Bool) :

@@ -92,7 +92,7 @@ example : constantProver.IsPPT encBits where
 
 -- Encoded words unchanged: a commitment keeps the former `((x, root), state)` layout.
 example {α : Type} (enc : α ↪ List Bool) (c : KilianCommitment α) :
-    encKilianCommitment enc c = encPair (encPair enc encBits) encBits ((c.stmt, c.root), c.state) :=
+    encKilianCommitment enc c = encProd (encProd enc encBits) encBits ((c.stmt, c.root), c.state) :=
   rfl
 
 end CslibFrontierTests.Crypto.KilianSoundness

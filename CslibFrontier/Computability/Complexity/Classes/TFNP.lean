@@ -23,7 +23,7 @@ task is to find, given `a`, some `w` with `R a w` [Papadimitriou, Section 10.3][
 [Arora and Barak, Section 2.5][AroraBarak09]. Solutions are bit strings, so the length of a
 solution is the length of its description, as in Megiddo and Papadimitriou
 [MegiddoPapadimitriou1991]. Instances are encoded by `enc : α ↪ List Bool`, and a verifier reads
-the pair `encPair enc encBits (a, w) = frame (enc a) ++ w`, as for `Cslib.Complexity.NP`.
+the pair `encPair enc encBits (a, w) = delimit (enc a) ++ w`, as for `Cslib.Complexity.NP`.
 
 * `Cslib.Complexity.FNP`: relations that are *polynomially balanced* (every solution of `a` has
   length at most `p (enc a).length` for a polynomial `p`) and *polynomial-time decidable*. These
@@ -314,12 +314,10 @@ theorem searchSum_mem_FNP (hR : R ∈ FNP enc) (hS : S ∈ FNP enc) : searchSum 
     match w, h with
     | true :: u, h =>
       have := hp a u h
-      simp only [List.length_cons]
-      omega
+      simp only [List.length_cons]; omega
     | false :: u, h =>
       have := hq a u h
-      simp only [List.length_cons]
-      omega
+      simp only [List.length_cons]; omega
   · fun_prop
   · match w with
     | [] => simp
@@ -474,15 +472,13 @@ theorem SearchReducible.mem_FPSearch (h : SearchReducible encA encB R T) (hR : R
   obtain ⟨f, g, hf, hg, hdom, hsol⟩ := h
   obtain ⟨-, s, hs, hsolve⟩ := Complexity.mem_FPSearch.mp hT
   refine Complexity.mem_FPSearch.mpr ⟨hR, fun a => (s (f a)).elim none fun w => some (g (a, w)),
-    by fun_prop, fun a => ⟨fun w ha => ?_, fun ha hR => ?_⟩⟩
-  · cases hsa : s (f a) with
-    | none => simp [hsa] at ha
-    | some v =>
-      simp only [hsa, Option.elim_some, Option.some.injEq] at ha
-      exact ha ▸ hsol a v (hsolve.rel hsa)
-  · cases hsa : s (f a) with
-    | none => exact hsolve.notMem hsa (hdom a hR)
-    | some v => simp [hsa] at ha
+    by fun_prop, fun a => ?_⟩
+  cases hsa : s (f a) with
+  | none => exact ⟨fun _ ha => by simp [hsa] at ha, fun _ hR => hsolve.notMem hsa (hdom a hR)⟩
+  | some v =>
+    refine ⟨fun w ha => ?_, fun ha => by simp [hsa] at ha⟩
+    simp only [hsa, Option.elim_some, Option.some.injEq] at ha
+    exact ha ▸ hsol a v (hsolve.rel hsa)
 
 section Hardness
 

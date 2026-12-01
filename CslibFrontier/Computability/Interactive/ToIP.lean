@@ -798,8 +798,8 @@ def RoundEncodings : Spec → Type
 @[reducible, expose]
 def RoundEncodings.transcript : {s : Spec} → RoundEncodings s → Transcript s ↪ List Bool
   | [], () => encUnit
-  | .prover _ _ :: _, (encM, encs) => encPair encM encs.transcript
-  | .verifier _ :: _, (encC, encs) => encPair encC encs.transcript
+  | .prover _ _ :: _, (encM, encs) => encProd encM encs.transcript
+  | .verifier _ :: _, (encC, encs) => encProd encC encs.transcript
 
 /-- A `ProverCodec M` is polynomial-time with respect to `encM : M ↪ List Bool` when both its
 validity test `(decode ·).isSome` and its total fallback decoder `decodeOrDefault` are
@@ -853,10 +853,10 @@ theorem isOraclePPTOn_runWordRounds {α : Type} (encIn : α ↪ List Bool) :
     ∀ (s : Spec) (encs : RoundEncodings s) (codecs : RoundCodecs s)
       (smp : PerChallenge ProbComp s),
       codecs.IsPolyTime encs smp →
-      IsOraclePPTOn encIn (encPair encBool encs.transcript)
+      IsOraclePPTOn encIn (encProd encBool encs.transcript)
         (fun _ : α => runWordRounds s codecs smp)
   | [], (), (), (), _ => by
-      change IsOraclePPTOn encIn (encPair encBool encUnit) (fun _ : α => pure (true, ()))
+      change IsOraclePPTOn encIn (encProd encBool encUnit) (fun _ : α => pure (true, ()))
       exact (ComputableInPolyTime.const (true, ())).isOraclePPTOn
   | .prover M _ :: s, (encM, encs), (c, cs), smp, ⟨⟨hValid, hDec⟩, hcs⟩ => by
       simp only [runWordRounds, RoundEncodings.transcript]
@@ -864,49 +864,35 @@ theorem isOraclePPTOn_runWordRounds {α : Type} (encIn : α ↪ List Bool) :
           (fun _ : α => List.take c.limit <$> ProbOracleComp.query ((), [])) :=
         IsOraclePPTOn.query_take () (ComputableInPolyTime.const [])
           (ComputableInPolyTime.const c.limit)
-      have hrest := isOraclePPTOn_runWordRounds (encPair encIn encBits) s encs cs smp hcs
+      have hrest := isOraclePPTOn_runWordRounds (encProd encIn encBits) s encs cs smp hcs
       have hpost : ComputableInPolyTime
           (fun p : (α × List Bool) × (Bool × Transcript s) =>
             ((c.decode p.1.2).isSome && p.2.1, (c.decodeOrDefault p.1.2, p.2.2)))
-          (encPair (encPair encIn encBits) (encPair encBool encs.transcript))
-          (encPair encBool (encPair encM encs.transcript)) := by
-        let encAll := encPair (encPair encIn encBits) (encPair encBool encs.transcript)
+          (encProd (encProd encIn encBits) (encProd encBool encs.transcript))
+          (encProd encBool (encProd encM encs.transcript)) := by
         have hp12 : ComputableInPolyTime
             (fun p : (α × List Bool) × (Bool × Transcript s) => p.1.2)
-            encAll encBits := by fun_prop
-        have hp21 : ComputableInPolyTime
-            (fun p : (α × List Bool) × (Bool × Transcript s) => p.2.1)
-            encAll encBool := by fun_prop
-        have hp22 : ComputableInPolyTime
-            (fun p : (α × List Bool) × (Bool × Transcript s) => p.2.2)
-            encAll encs.transcript := by fun_prop
-        exact ((hValid.comp hp12).bool_and' hp21).prod ((hDec.comp hp12).prod hp22)
+            (encProd (encProd encIn encBits) (encProd encBool encs.transcript)) encBits := by
+          fun_prop
+        exact ((hValid.comp hp12).bool_and' (by fun_prop)).prod
+          ((hDec.comp hp12).prod (by fun_prop))
       exact hq.bind_with (hrest.map_with hpost)
   | .verifier C :: s, (encC, encs), (c, cs), (smp, smps), ⟨⟨hsmp, hEnc⟩, hcs⟩ => by
       simp only [runWordRounds, RoundEncodings.transcript]
       have hsample : IsOraclePPTOn encIn encC (fun _ : α => ProbOracleComp.sample smp) :=
         (hsmp.isOraclePPTOn (Operation := Unit)).preprocess (ComputableInPolyTime.const ())
-      have hsend : IsOraclePPTOn (encPair encIn encC) encBits
-          (fun p : α × C => List.take 0 <$> ProbOracleComp.query ((), c.encode p.2)) := by
-        have hpayload : ComputableInPolyTime (fun p : α × C => c.encode p.2)
-            (encPair encIn encC) encBits := by
-          have hp2 : ComputableInPolyTime (fun p : α × C => p.2)
-              (encPair encIn encC) encC := by fun_prop
-          exact hEnc.comp hp2
-        exact IsOraclePPTOn.query_take ()
-          hpayload
-          (.const 0)
+      have hsend : IsOraclePPTOn (encProd encIn encC) encBits
+          (fun p : α × C => List.take 0 <$> ProbOracleComp.query ((), c.encode p.2)) :=
+        IsOraclePPTOn.query_take () (hEnc.comp (by fun_prop)) (.const 0)
       have hrest := isOraclePPTOn_runWordRounds
-        (encPair (encPair encIn encC) encBits) s encs cs smps hcs
+        (encProd (encProd encIn encC) encBits) s encs cs smps hcs
       have hpost : ComputableInPolyTime
           (fun p : ((α × C) × List Bool) × (Bool × Transcript s) =>
             (p.2.1, (p.1.1.2, p.2.2)))
-          (encPair (encPair (encPair encIn encC) encBits) (encPair encBool encs.transcript))
-          (encPair encBool (encPair encC encs.transcript)) :=
+          (encProd (encProd (encProd encIn encC) encBits) (encProd encBool encs.transcript))
+          (encProd encBool (encProd encC encs.transcript)) :=
         by fun_prop
-      refine IsOraclePPTOn.bind_with hsample ?_
-      refine IsOraclePPTOn.bind_with hsend ?_
-      exact hrest.map_with hpost
+      exact hsample.bind_with (hsend.bind_with (hrest.map_with hpost))
 
 /-- If the round codecs and challenge samplers of `s` are polynomial-time and the verifier's
 acceptance predicate `(V.outputOn x τ).isSome` is polynomial-time in `(x, τ)`, then the compiled
@@ -917,22 +903,14 @@ theorem Verifier.isOraclePPTOn_wordVerifierWith
     (hRounds : codecs.IsPolyTime encs smp)
     (hDecide : ComputableInPolyTime
       (fun p : Statement × Transcript s => (V.outputOn p.1 p.2).isSome)
-      (encPair encStmt encs.transcript) encBool) :
+      (encProd encStmt encs.transcript) encBool) :
     IsOraclePPTOn encStmt encBool (V.wordVerifierWith codecs smp) := by
-  have hrun := isOraclePPTOn_runWordRounds encStmt s encs codecs smp hRounds
-  have hpost : ComputableInPolyTime
-      (fun p : Statement × (Bool × Transcript s) =>
-        p.2.1 && (V.outputOn p.1 p.2.2).isSome)
-      (encPair encStmt (encPair encBool encs.transcript)) encBool := by
-    let encAll := encPair encStmt (encPair encBool encs.transcript)
-    have hp21 : ComputableInPolyTime
-        (fun p : Statement × (Bool × Transcript s) => p.2.1)
-        encAll encBool := by fun_prop
-    have hp122 : ComputableInPolyTime
-        (fun p : Statement × (Bool × Transcript s) => (p.1, p.2.2))
-        encAll (encPair encStmt encs.transcript) := by fun_prop
-    exact hp21.bool_and' (hDecide.comp hp122)
-  exact hrun.map_with hpost
+  have hp122 : ComputableInPolyTime
+      (fun p : Statement × (Bool × Transcript s) => (p.1, p.2.2))
+      (encProd encStmt (encProd encBool encs.transcript))
+      (encProd encStmt encs.transcript) := by fun_prop
+  exact (isOraclePPTOn_runWordRounds encStmt s encs codecs smp hRounds).map_with <|
+    ComputableInPolyTime.bool_and' (by fun_prop) (hDecide.comp hp122)
 
 /-- Special case of `Verifier.isOraclePPTOn_wordVerifierWith` when `smp = V.samplers`. -/
 theorem Verifier.isOraclePPTOn_wordVerifier
@@ -941,7 +919,7 @@ theorem Verifier.isOraclePPTOn_wordVerifier
     (hRounds : codecs.IsPolyTime encs V.samplers)
     (hDecide : ComputableInPolyTime
       (fun p : Statement × Transcript s => (V.outputOn p.1 p.2).isSome)
-      (encPair encStmt encs.transcript) encBool) :
+      (encProd encStmt encs.transcript) encBool) :
     IsOraclePPTOn encStmt encBool (V.wordVerifier codecs) :=
   V.isOraclePPTOn_wordVerifierWith encStmt encs codecs V.samplers hRounds hDecide
 
@@ -961,7 +939,7 @@ theorem mem_IP_of_reduction_closeTo
     (hRounds : codecs.IsPolyTime encs smp)
     (hDecide : ComputableInPolyTime
       (fun p : Statement × Transcript s => (R.verifier.outputOn p.1 p.2).isSome)
-      (encPair encStmt encs.transcript) encBool)
+      (encProd encStmt encs.transcript) encBool)
     (hClose : PerChallenge.CloseTo s R.verifier.samplers smp δ)
     (hComp : R.Complete World.plain relIn relOut ε_c)
     (hSound : R.verifier.Sound (oP := OracleSpec.empty) World.plain (language relIn) Set.univ ε_s)
@@ -1007,7 +985,7 @@ theorem Reduction.mem_IP
     (hRounds : codecs.IsPolyTime encs R.verifier.samplers)
     (hDecide : ComputableInPolyTime
       (fun p : Statement × Transcript s => (R.verifier.outputOn p.1 p.2).isSome)
-      (encPair encStmt encs.transcript) encBool)
+      (encProd encStmt encs.transcript) encBool)
     (hComp : R.Complete World.plain relIn relOut ε_c)
     (hSound : R.verifier.Sound (oP := OracleSpec.empty) World.plain (language relIn) Set.univ ε_s)
     (hεc : ε_c ≤ 1 / 3) (hεs : ε_s ≤ 1 / 3) :

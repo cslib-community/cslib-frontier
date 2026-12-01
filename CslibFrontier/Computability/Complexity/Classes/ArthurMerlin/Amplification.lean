@@ -91,10 +91,6 @@ namespace Cslib.Complexity
 
 open Finset Turing.MultiTapeTM
 
--- `fun_prop` tries lemmas whose encodings do not match the goal; keep each failed attempt from
--- unfolding `ComputableInPolyTime` down to the machine semantics.
-attribute [local irreducible] ComputableInPolyTime
-
 variable {α : Type} {enc : α ↪ List Bool} {A : Set α}
 
 /-! ### Error reduction for `MA` -/
@@ -312,7 +308,7 @@ theorem mem_AM_iff_forall_errorExponent :
 of the round collapse (`Cslib.Complexity.AMGameClass_merlin_arthur`,
 `Cslib.Complexity.AMGameClass_subset_AM`). -/
 theorem MA_subset_AM : MA enc ⊆ AM enc :=
-  AMGameClass_merlin_arthur ▸ AMGameClass_subset_AM [.merlin, .arthur]
+  AMGameClass_merlin_arthur ▸ AMGameClass_subset_AM [.prover, .verifier]
 
 /-- **`NP ⊆ AM`**. -/
 theorem NP_subset_AM : NP enc ⊆ AM enc := NP_subset_MA.trans MA_subset_AM

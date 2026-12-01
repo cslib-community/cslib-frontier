@@ -46,7 +46,7 @@ example : [false, true] ∉ (ProbComp.eval (program [true])).support := by
 -- common envelope preserves the exact original distribution without consuming all the padding.
 example : ∃ (c d : ℕ) (evaluate : List Bool → List Bool → List Bool),
     ComputableInPolyTime (fun (word, tape) => evaluate word tape)
-      (encPair encBits encBits) encBits ∧
+      (encProd encBits encBits) encBits ∧
     (∀ word tape, (evaluate word tape).length = word.length) ∧
     (∀ tape, evaluate [] tape = []) ∧
     (∀ word, BitString.uniformList word.length =

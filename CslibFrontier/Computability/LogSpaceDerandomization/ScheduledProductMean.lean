@@ -98,30 +98,23 @@ theorem special_correction_available {A a f u : ℝ} (M c i L : ℕ) (h : ℤ)
   rcases le_or_gt 0 h with hh | hh
   · exact coarse_scale_available M c i h hc hA1 hi hh ha ha1 hf hf1 hu hu1 hscale hactive
   have hlog := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) ha haf
-  rw [Real.logb_mul (by positivity : (2 : ℝ) ^ L ≠ 0) hf.ne', Real.logb_pow] at hlog
-  have hlow : -(L : ℝ) ≤ h := by
-    rw [Real.logb_div hf.ne' ha.ne'] at hscale
-    norm_num at hlog
-    linarith
+  rw [Real.logb_mul (by positivity : (2 : ℝ) ^ L ≠ 0) hf.ne', Real.logb_pow,
+    Real.logb_self_eq_one one_lt_two] at hlog
+  rw [Real.logb_div hf.ne' ha.ne'] at hscale
   have habs : (h.natAbs : ℝ) ≤ L := by
-    have heq : |(h : ℝ)| = (h.natAbs : ℝ) := by simp
-    rw [abs_of_neg (show (h : ℝ) < 0 by exact_mod_cast hh)] at heq
+    rw [Nat.cast_natAbs, Int.cast_abs, abs_of_neg (by exact_mod_cast hh)]
     linarith
   have hla := Real.logb_nonpos (by norm_num : (1 : ℝ) < 2) ha.le ha1
   have hlu := Real.logb_nonpos (by norm_num : (1 : ℝ) < 2) hu.le hu1
   have hiR : (1 : ℝ) ≤ i := by exact_mod_cast hi
   have hAi : 1 + (L : ℝ) ≤ A * i := hA.trans (le_mul_of_one_le_right (zero_le_one.trans hA1) hiR)
   have hM : (16 * c : ℝ) * (1 + (L : ℝ)) < M := by
-    have hdiv : 1 + (L : ℝ) < (M : ℝ) / (16 * c) := by grind [precision]
-    have hcR : (0 : ℝ) < c := by exact_mod_cast hc
-    simpa only [mul_comm] using
-      (lt_div_iff₀ (show (0 : ℝ) < 16 * c by positivity)).mp hdiv
-  have hcut : ((scaleCutoff c h : ℕ) : ℝ) < M := by
+    simpa only [mul_comm] using (lt_div_iff₀ (show (0 : ℝ) < 16 * c by positivity)).mp
+      (show 1 + (L : ℝ) < (M : ℝ) / (16 * c) by grind [precision])
+  exact_mod_cast (show ((scaleCutoff c h : ℕ) : ℝ) < M by
     simp only [scaleCutoff, Nat.cast_mul, Nat.cast_add, Nat.cast_one]
     have : (c : ℝ) * (1 + (h.natAbs : ℝ)) ≤ c * (1 + (L : ℝ)) := by gcongr
-    have hcR : (0 : ℝ) ≤ c := Nat.cast_nonneg c
-    nlinarith
-  exact_mod_cast hcut
+    nlinarith [Nat.cast_nonneg (α := ℝ) c])
 
 end Cslib.LogSpaceEstimation
 
@@ -155,7 +148,7 @@ theorem scheduled_correctionAtom_denseAtom_mean_le
     (hKc : 0 < Kc) (hIQ : ∀ v r, Q v ≠ 0 → ρF r ≠ 0 → I v r = 1)
     {gF : ℝ} (hgF : gF ≤ 1) (hτclose : ∀ r, gF ≤ r → τ r = 0)
     (hYt : ∀ t y, Yt t y → Y t y) (hKB : 0 < KB)
-    {eB gB : ℝ} (heB : 0 ≤ eB) (hkzero : ∀ v, v ≤ eB → k v = 0)
+    {eB gB : ℝ} (hkzero : ∀ v, v ≤ eB → k v = 0)
     (hgB : gB ≤ eB) (hρBclose : ∀ r, gB ≤ r → ρB r = 0)
     {A a c₁ C πf : ℝ} (hA : 0 ≤ A) (hC : 0 ≤ C) (ha : 0 < a) (hab : a ≤ b)
     (hc₁ : 0 < c₁) (hbf : c₁ * b ≤ f) (huf : u ≤ f) (hπf : 0 < πf)
@@ -198,7 +191,7 @@ theorem scheduled_correctionAtom_denseAtom_mean_le
     (KF := KF) (I := I) (τ := τ) (Q := Q) (hF := hF) (ρF := ρF)
     (k := k) (hB := hB) (ρB := ρB) (b := b) drawF drawB G G' H H' g g'
     (by decide : 4 ≠ 0) hN hu hf hQ0 hk0 hρF0 hρF1 hτ0 hτ1 hρB0 hρB1
-    hg0 hg'0 hg'1 hAF hAB hQbound hkbound hKc hIQ hgF hτclose hYt hKB heB hkzero hgB hρBclose
+    hg0 hg'0 hg'1 hAF hAB hQbound hkbound hKc hIQ hgF hτclose hYt hKB hkzero hgB hρBclose
   have hmean := Cslib.rootDistPow_conditionalTableMean_mul_le (by decide : 4 ≠ 0) hN hu
     (X := fun σ x => X (drawF σ).1 x) (Y := fun σ y => Yt (drawB σ) y)
     (H := fun σ x y => ∑ z ∈ ({z | Zt (drawF σ).2 z} : Finset V),

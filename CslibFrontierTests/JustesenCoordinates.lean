@@ -36,10 +36,10 @@ example :
         let degree := fieldDegree p.1.1 p.1.2
         let coord := decodeIndex degree p.2
         (Cslib.BitString.lowBits degree coord.point, coord))
-      (encPair (encPair encNat encNat) encNat) (encPair (encList encBool) encCoordinateNumbers)
-      (fun p => (encPair (encPair encNat encNat) encNat p).length) := by
-  have hdegree := budget_comp_linear fieldDegree_inSpace (fst (encPair encNat encNat) encNat)
-  have hindex := snd (encPair encNat encNat) encNat
+      (encProd (encProd encNat encNat) encNat) (encProd (encList encBool) encCoordinateNumbers)
+      (fun p => (encProd (encProd encNat encNat) encNat p).length) := by
+  have hdegree := budget_comp_linear fieldDegree_inSpace (fst (encProd encNat encNat) encNat)
+  have hindex := snd (encProd encNat encNat) encNat
   have hcoord := budget_comp_linear decodeIndex_inSpace (budget_prod hdegree hindex)
   exact budget_prod decodePointWord_inSpace hcoord
 
@@ -59,8 +59,8 @@ example {w n : ℕ} (j : Fin (codeLength w n)) :
 /-- A native caller can retain the field context with the prepared coordinate. -/
 example :
     ComputableInSpace (fun p : FieldContext × ℕ => (p.1, p.1.decodeWord p.2))
-      (encPair encFieldContext encNat) (encPair encFieldContext encCoordinateWord)
-      (fun p => (encPair encFieldContext encNat p).length) :=
+      (encProd encFieldContext encNat) (encProd encFieldContext encCoordinateWord)
+      (fun p => (encProd encFieldContext encNat p).length) :=
   budget_prod (fst encFieldContext encNat) fieldContext_decodeWord_inSpace
 
 end CslibFrontierTests.JustesenCoordinates

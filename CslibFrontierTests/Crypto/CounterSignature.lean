@@ -29,20 +29,20 @@ open Cslib Cslib.Crypto Cslib.Crypto.MerkleSignature Cslib.Crypto.IndexedSignatu
 
 /-- The counter signature word of leaf `u` with the secret words `sk`. -/
 def counterSigAt (u : ℕ) (sk : List (List Bool)) : List Bool :=
-  encPair encUnary encBits (u, sigAt u sk)
+  encProd encUnary encBits (u, sigAt u sk)
 
 /-! ### The counter signing oracle -/
 
 -- The first request is signed at leaf `0`, and the counter advances.
 example : twoLeaves.counterSigningOracle 4 (secretKey key keys) ((), msg) (0, []) =
-    (fun sig => (encPair encUnary encBits (0, sig), (1, [msg]))) <$>
+    (fun sig => (encProd encUnary encBits (0, sig), (1, [msg]))) <$>
       sign lamportId truncHash (secretKey key keys) 0 msg := by
   simp only [counterSigningOracle]
   simp [scheme]
 
 -- The second request is signed at leaf `1`, whatever its message.
 example : twoLeaves.counterSigningOracle 4 (secretKey key keys) ((), [false]) (1, [msg]) =
-    (fun sig => (encPair encUnary encBits (1, sig), (2, [[false], msg]))) <$>
+    (fun sig => (encProd encUnary encBits (1, sig), (2, [[false], msg]))) <$>
       sign lamportId truncHash (secretKey key keys) 1 [false] := by
   simp only [counterSigningOracle]
   simp [scheme]
@@ -71,7 +71,7 @@ example : twoLeaves.counterVerify (publicKey truncHash key keys) [false, false, 
 
 -- The signature of leaf `0` re-indexed to leaf `1` is rejected.
 example : twoLeaves.counterVerify (publicKey truncHash key keys) msg
-    (encPair encUnary encBits (1, sigAt 0 sk₀)) = false := by
+    (encProd encUnary encBits (1, sigAt 0 sk₀)) = false := by
   decide +kernel
 
 -- Completeness, as a theorem instance: the counter word of any supported signature at a leaf below
@@ -79,16 +79,16 @@ example : twoLeaves.counterVerify (publicKey truncHash key keys) msg
 example (keys' : List Bool × List Bool)
     (hkeys : keys' ∈ (ProbComp.eval (twoLeaves.keyGen 4)).support) (sig : List Bool)
     (hsig : sig ∈ (ProbComp.eval (twoLeaves.sign keys'.2 1 msg)).support) :
-    twoLeaves.counterVerify keys'.1 msg (encPair encUnary encBits (1, sig)) = true :=
+    twoLeaves.counterVerify keys'.1 msg (encProd encUnary encBits (1, sig)) = true :=
   counterVerify_sign 4 keys' hkeys (by decide) msg sig hsig
 
 /-! ### The counter forger's handler -/
 
 -- Below the capacity, the handler asks the indexed oracle to sign at the counter and advances.
 example : twoLeaves.counterHandler 4 (fun _ L => L + 100) ((), msg) 1 =
-    (fun sig => (encPair encUnary encBits (1, sig), 2)) <$>
+    (fun sig => (encProd encUnary encBits (1, sig), 2)) <$>
       (List.take (msg.length + 100) <$>
-        ProbOracleComp.query ((), encPair encUnary encBits (1, msg))) := by
+        ProbOracleComp.query ((), encProd encUnary encBits (1, msg))) := by
   simp only [counterHandler]
   simp [scheme]
 
