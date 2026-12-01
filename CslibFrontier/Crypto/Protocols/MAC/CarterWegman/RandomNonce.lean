@@ -917,13 +917,13 @@ private theorem eval_randomNonceSimulateForger_eq_typed (msgLen : ℕ → ℕ)
     rcases (PMF.mem_support_map_iff _ _ _).mp hres with ⟨⟨out, tr⟩, _, rfl⟩
     rfl
 
+private def unpackRandomNonceTag (entry : List Bool × List Bool) :
+    (List Bool × List Bool) × List Bool :=
+  ((entry.1, undelimit entry.2), dropDelimited entry.2)
+
 private def randomNoncePredictWord (width n : ℕ) (out : List Bool × List Bool)
     (log : List (List Bool × List Bool)) : UHF.DifferenceGuess (List Bool) (List Bool) :=
-  let nonce := BitString.listRow n 0 (undelimit out.2)
-  let msg := BitString.listRow width 0 out.1
-  (log.reverse.find? (fun entry => undelimit entry.2 == nonce)).elim
-    ⟨⟨msg, msg⟩, []⟩ fun entry =>
-      ⟨⟨entry.1, msg⟩, BitString.listXor n [dropDelimited out.2, dropDelimited entry.2]⟩
+  noncePredictWord width n (unpackRandomNonceTag out) (log.map unpackRandomNonceTag)
 
 private theorem polyTime_randomNoncePredictWord {msgLen : ℕ → ℕ}
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary) :
@@ -932,12 +932,10 @@ private theorem polyTime_randomNoncePredictWord {msgLen : ℕ → ℕ}
       (encPair encUnary (encPair (encPair encBits encBits) (encList (encPair encBits encBits))))
       (UHF.encDifferenceGuess encBits encBits) := by
   unfold randomNoncePredictWord
-  refine ComputableInPolyTime.optionElimWithInput
-    (ComputableInPolyTime.findWithInput (by fun_prop) (by fun_prop)) ?_ ?_
-  · exact UHF.encDifferenceGuess_mk_polyTime encBits encBits
-      (UHF.encCollisionGuess_mk_polyTime encBits (by fun_prop) (by fun_prop)) (by fun_prop)
-  · exact UHF.encDifferenceGuess_mk_polyTime encBits encBits
-      (UHF.encCollisionGuess_mk_polyTime encBits (by fun_prop) (by fun_prop)) (by fun_prop)
+  exact (polyTime_noncePredictWord hmsgLen).comp
+    (g := fun (p : ℕ × (List Bool × List Bool) × List (List Bool × List Bool)) =>
+      (p.1, unpackRandomNonceTag p.2.1, p.2.2.map unpackRandomNonceTag))
+    (by unfold unpackRandomNonceTag; fun_prop)
 
 private theorem randomNoncePredictWord_eq_typed (msgLen : ℕ → ℕ) (n : ℕ)
     (out : List Bool × List Bool)
@@ -948,21 +946,19 @@ private theorem randomNoncePredictWord_eq_typed (msgLen : ℕ → ℕ) (n : ℕ)
         let msg := List.ofFn (BitString.ofList (msgLen n) out.1)
         ⟨⟨msg, msg⟩, []⟩
       | some g => ⟨⟨List.ofFn g.first, List.ofFn g.second⟩, List.ofFn g.difference⟩ := by
-  let nonce := BitString.ofList n (undelimit out.2)
-  have hp : (fun (entry : List Bool × List Bool) => undelimit entry.2 == List.ofFn nonce) ∘
-      ofRandomBitTriple = fun (entry : (BitString (msgLen n) × BitString n) × BitString n) =>
-        entry.1.2 == nonce := by
-    funext entry
-    simp only [Function.comp_def, ofRandomBitTriple, undelimit_encPair_encBits,
-      Bool.beq_eq_decide_eq, List.ofFn_inj]
-  simp only [randomNoncePredictWord, BitString.listRow_zero, List.reverse_reverse, List.find?_map]
-  rw [hp]
-  simp only [toRandomBitTriple, nonceDifferenceGuess]
-  cases tr.find? (fun entry => entry.1.2 == nonce) with
-  | none => rfl
-  | some entry =>
-    simp only [Option.map_some, Option.elim_some, ofRandomBitTriple, dropDelimited_encPair_encBits,
-      BitString.listXor_pair, BitString.ofList_ofFn, BitString.sub_eq_add]
+  have hrepr : unpackRandomNonceTag ∘ ofRandomBitTriple =
+      Prod.map (Prod.map (@List.ofFn _ (msgLen n)) (@List.ofFn _ n)) (@List.ofFn _ n) := by
+    funext e
+    simp only [Function.comp_def, Prod.map, unpackRandomNonceTag, ofRandomBitTriple,
+      undelimit_encPair_encBits, dropDelimited_encPair_encBits]
+  obtain ⟨msg, fullTag⟩ := out
+  have h := noncePredictWord_eq_typed (msgLen n) n
+    ((msg, undelimit fullTag), dropDelimited fullTag) tr
+  cases hguess : nonceDifferenceGuess tr
+      ((BitString.ofList (msgLen n) msg, BitString.ofList n (undelimit fullTag)),
+        BitString.ofList n (dropDelimited fullTag)) <;>
+    simpa only [randomNoncePredictWord, List.map_reverse, List.map_map, hrepr,
+      unpackRandomNonceTag, toRandomBitTriple, hguess] using h
 
 /-- Run the forger against uniform simulated tags, then predict a hash difference from the
 earliest reply at the forgery's nonce. With no matching nonce, submit equal messages. -/

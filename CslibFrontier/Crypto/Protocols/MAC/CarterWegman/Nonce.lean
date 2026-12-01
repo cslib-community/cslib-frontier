@@ -7,9 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
 public import CslibFrontier.Crypto.Computational.MAC
 public import CslibFrontier.Crypto.Computational.MAC.Counter
-public import CslibFrontier.Crypto.Primitives.UHF.Finite
+public import CslibFrontier.Crypto.Primitives.UHF.Difference
 public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
@@ -19,16 +20,19 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Foundations.Data.BitString.Neg
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Probability.HashFamily.UniformOffset
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.EncLen
@@ -39,19 +43,15 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Stateful nonce-based Carter–Wegman message authentication codes
 
-This module formalizes Boneh–Shoup Attack Game 7.4 ([BonehShoup2023], Section 7.5.1, p. 274) and
-the information-theoretic and statistical-DUF computational steps toward Theorem 7.10 (p. 274).
+This module formalizes Boneh–Shoup Attack Game 7.4 and Theorem 7.10 ([BonehShoup2023], v0.6,
+Section 7.5.1, p. 274) for fixed-width words and XOR tags. The PRF reduction replaces the pad
+function with a uniform random function. At a reused forgery nonce, the DUF reduction predicts
+a digest difference using a key-independent signing transcript. At an unused nonce the forger
+must guess a uniform pad. The game rejects transcripts with repeated signing nonces.
 
-Under a truly random pad function `rf ← PMF.uniformOfFintype (N → Y)`, an adaptive `NonceForger`
-querying distinct signing nonces achieves SUF-CMA / EUF-CMA forgery probability at most
-`max ε (1 / |Y|) ≤ ε + 1 / |Y|`. Replacing `rf` with a uniform `PseudorandomFunction` via
-`prfNonceToPrfDistinguisher` yields the quantitative bound `ε.toReal + (2 ^ n)⁻¹ + prfAdvantage`
-on `carterWegmanNonceMAC` and asymptotic `SUFCMA`, `EUFCMA`, and stateful counter-nonce
-`CounterSUFCMA` steps under a statistical DUF (`Negligible ε`, [BonehShoup2023], Definition 7.5,
-p. 269). Theorem 7.10 assumes only a computational DUF (Attack Game 7.3, p. 268); that step is open
-(#5293). Concrete hash instantiations (including `linearHashNonceMAC`, realizing Theorem 7.10 for
-Boolean-matrix linear hashing) live in
-`CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Instantiations`.
+The statistical-DUF bounds also give finite-type SUF-CMA and EUF-CMA estimates and the
+counter-nonce specialization. Concrete hash instantiations, including Boolean-matrix hashing,
+are in `CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Instantiations`.
 
 ## Main definitions
 
@@ -75,6 +75,9 @@ Boolean-matrix linear hashing) live in
 
 ## Main results
 
+* `Cslib.Crypto.PseudorandomFunction.sufCma_carterWegmanNonceMAC_of_computationalDUF`,
+  `Cslib.Crypto.Protocols.CarterWegman.sufCmaGame_carterWegmanNonceMAC_toReal_le_computationalDUF`:
+  asymptotic security and the quantitative bound of Theorem 7.10 in the word model.
 * `Cslib.Crypto.Protocols.CarterWegman.seed_uniform_probOracleComp_checkNonceSUF_le_add_prediction`:
   the ideal-game bound in terms of the transcript's prediction against an independent key.
 * `Cslib.Crypto.Protocols.CarterWegman.probOracleComp_uniform_bind_run_interpret_nonceFnHandler`,
@@ -94,7 +97,7 @@ Boolean-matrix linear hashing) live in
   `Cslib.Crypto.PseudorandomFunction.eufCma_carterWegmanNonceMAC_of_statisticalDUF`,
   `Cslib.Crypto.PseudorandomFunction.counterSufCma_carterWegmanNonceMAC_of_statisticalDUF`:
   statistical-DUF steps toward Boneh–Shoup Theorem 7.10 (p. 274) and its counter-nonce stateful
-  use; the computational-DUF theorem is open (#5293).
+  use.
 
 ## References
 
@@ -877,6 +880,66 @@ private def adaptNonceStep (msgLen : ℕ → ℕ) (n : ℕ) (request : Unit × L
     else
       pure ([], queriedTriples)
 
+/-- Predict a digest difference from a nonce-tagged word transcript stored most recent first.
+The first signing response at the candidate nonce determines the XOR difference. If the nonce
+does not appear, submit the normalized candidate message twice. -/
+@[expose]
+def noncePredictWord (width n : ℕ) (out : (List Bool × List Bool) × List Bool)
+    (log : List ((List Bool × List Bool) × List Bool)) :
+    UHF.DifferenceGuess (List Bool) (List Bool) :=
+  let ((message, candidateNonce), tag) := out
+  let x := BitString.listRow n 0 candidateNonce
+  let msg := BitString.listRow width 0 message
+  (log.reverse.find? (fun ((_, nonce), _) => nonce == x)).elim
+    ⟨⟨msg, msg⟩, []⟩ fun ((priorMsg, _), priorTag) =>
+      ⟨⟨priorMsg, msg⟩, BitString.listXor n [tag, priorTag]⟩
+
+/-- The transcript lookup and XOR prediction take polynomial time in the parameter and the
+encoded candidate and transcript. -/
+theorem polyTime_noncePredictWord {msgLen : ℕ → ℕ}
+    (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary) :
+    ComputableInPolyTime
+      (fun (n, out, log) => noncePredictWord (msgLen n) n out log)
+      (encPair encUnary (encPair encNonceTaggedMessage (encList encNonceTaggedMessage)))
+      (UHF.encDifferenceGuess encBits encBits) := by
+  unfold noncePredictWord
+  refine ComputableInPolyTime.optionElimWithInput
+    (ComputableInPolyTime.findWithInput (by fun_prop) (by fun_prop)) ?_ ?_
+  · exact UHF.encDifferenceGuess_mk_polyTime encBits encBits
+      (UHF.encCollisionGuess_mk_polyTime encBits (by fun_prop) (by fun_prop)) (by fun_prop)
+  · exact UHF.encDifferenceGuess_mk_polyTime encBits encBits
+      (UHF.encCollisionGuess_mk_polyTime encBits (by fun_prop) (by fun_prop)) (by fun_prop)
+
+/-- The word predictor agrees with the typed transcript prediction after converting messages,
+nonces and tags to their fixed widths. Equal messages represent the absence of a prediction. -/
+theorem noncePredictWord_eq_typed (width n : ℕ) (out : (List Bool × List Bool) × List Bool)
+    (tr : List ((BitString width × BitString n) × BitString n)) :
+    let ((msg, nonce), tag) := out
+    let wordLog := (tr.map (Prod.map (Prod.map List.ofFn List.ofFn) List.ofFn)).reverse
+    noncePredictWord width n out wordLog =
+      match nonceDifferenceGuess tr
+          ((BitString.ofList width msg, BitString.ofList n nonce), BitString.ofList n tag) with
+      | none =>
+        let m := List.ofFn (BitString.ofList width msg)
+        ⟨⟨m, m⟩, []⟩
+      | some g => ⟨⟨List.ofFn g.first, List.ofFn g.second⟩, List.ofFn g.difference⟩ := by
+  obtain ⟨⟨msg, nonce⟩, tag⟩ := out
+  let x := BitString.ofList n nonce
+  have hp : (fun ((_, priorNonce), _) => priorNonce == List.ofFn x) ∘ ofBitTriple =
+      fun (entry : (BitString width × BitString n) × BitString n) => entry.1.2 == x := by
+    funext entry
+    obtain ⟨⟨m, x'⟩, t⟩ := entry
+    simp only [Function.comp_def, ofBitTriple, Bool.beq_eq_decide_eq, List.ofFn_inj]
+  change noncePredictWord width n ((msg, nonce), tag) (tr.map ofBitTriple).reverse = _
+  simp only [noncePredictWord, BitString.listRow_zero, List.reverse_reverse, List.find?_map]
+  rw [hp]
+  simp only [nonceDifferenceGuess]
+  cases tr.find? (fun entry => entry.1.2 == x) with
+  | none => rfl
+  | some entry =>
+    simp only [Option.map_some, Option.elim_some, ofBitTriple, BitString.listXor_pair,
+      BitString.ofList_ofFn, BitString.sub_eq_add]
+
 private noncomputable def cwNonceSimWordStep (msgLen : ℕ → ℕ) (n : ℕ)
     (request : Unit × List Bool) (log : List ((List Bool × List Bool) × List Bool)) :
     ProbComp (List Bool × List ((List Bool × List Bool) × List Bool)) :=
@@ -982,6 +1045,66 @@ private theorem eval_nonceSimulateForger_eq_typed (msgLen : ℕ → ℕ)
     rcases (PMF.mem_support_map_iff _ _ _).mp hres with ⟨⟨out, tr⟩, _, rfl⟩
     rfl
 
+/-- Simulate chosen-nonce signing with independent uniform tags, then predict the digest
+difference at the candidate nonce from the first signing response there. -/
+noncomputable def nonceToDUF (msgLen : ℕ → ℕ) (adversary : NonceMACForger) (n : ℕ) :
+    ProbComp (UHF.DifferenceGuess (List Bool) (List Bool)) :=
+  (fun (out, log) => noncePredictWord (msgLen n) n out log) <$>
+    nonceSimulateForger msgLen adversary n
+
+/-- The nonce-based Carter–Wegman difference predictor runs in uniform strict PPT. -/
+theorem isPPTOn_nonceToDUF {msgLen : ℕ → ℕ} {adversary : NonceMACForger}
+    (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
+    (hadversary : IsOraclePPT encNonceTaggedMessage adversary) :
+    IsPPTOn encUnary (UHF.encDifferenceGuess encBits encBits) (nonceToDUF msgLen adversary) :=
+  (isPPTOn_nonceSimulateForger hmsgLen hadversary).map_with (polyTime_noncePredictWord hmsgLen)
+
+private theorem eval_nonceToDUF_eq_typed (msgLen : ℕ → ℕ) (adversary : NonceMACForger)
+    (n : ℕ) :
+    let run := ProbOracleComp.runWith nonceSimHandler (adaptNonceForger msgLen adversary n) []
+    ProbComp.eval (nonceToDUF msgLen adversary n) = run.map fun ((out, _), tr) =>
+      match nonceDifferenceGuess tr (toBitTriple (msgLen n) n out) with
+      | none =>
+        let msg := List.ofFn (BitString.ofList (msgLen n) out.1.1)
+        ⟨⟨msg, msg⟩, []⟩
+      | some g => ⟨⟨List.ofFn g.first, List.ofFn g.second⟩, List.ofFn g.difference⟩ := by
+  obtain ⟨hrun, hrepr⟩ := eval_nonceSimulateForger_eq_typed msgLen adversary n
+  dsimp only
+  rw [nonceToDUF, ProbComp.eval_map, ← hrun, PMF.map_comp]
+  apply map_congr_on_support
+  rintro ⟨⟨⟨⟨msg, nonce⟩, tag⟩, log⟩, tr⟩ hmem
+  have hlog : log = (tr.map ofBitTriple).reverse := hrepr _ hmem
+  change noncePredictWord (msgLen n) n ((msg, nonce), tag) log = _
+  have hconvert : @ofBitTriple (msgLen n) n =
+      Prod.map (Prod.map List.ofFn List.ofFn) List.ofFn := rfl
+  rw [hlog, hconvert]
+  have h := noncePredictWord_eq_typed (msgLen n) n ((msg, nonce), tag) tr
+  cases hguess : nonceDifferenceGuess tr
+      ((BitString.ofList (msgLen n) msg, BitString.ofList n nonce), BitString.ofList n tag) <;>
+    simpa only [toBitTriple, hguess] using h
+
+private theorem differenceGame_nonceToDUF_eq {K : ℕ → Type} [∀ n, Fintype (K n)]
+    [∀ n, Nonempty (K n)] (msgLen : ℕ → ℕ) (keyCode : ∀ n, K n ↪ List Bool)
+    (hash : ℕ → List Bool → List Bool → List Bool) (adversary : NonceMACForger) (n : ℕ) :
+    let run := ProbOracleComp.runWith nonceSimHandler (adaptNonceForger msgLen adversary n) []
+    UHF.differenceGame (fun d => pure d) (fun sec _ msg => msg.length == msgLen sec)
+      (fun sec d (k : K d) msg => BitString.ofList d (hash sec (keyCode d k) msg))
+      encBitString (fun p => nonceToDUF msgLen adversary p.1) n =
+      run.bind fun ((out, _), tr) =>
+        ((PMF.uniformOfFintype (K n)).map (keyCode n)).bind fun k =>
+          PMF.pure (checkNonceDifference
+            (fun k msg => BitString.ofList n (hash n k (List.ofFn msg)))
+            k tr (toBitTriple (msgLen n) n out)) := by
+  simp only [UHF.differenceGame, ProbComp.eval_pure, Game.withSetup_pure,
+    ProbComp.eval_bind, ProbComp.eval_uniform, eval_nonceToDUF_eq_typed,
+    PMF.bind_map, Function.comp_def, encBitString_apply]
+  apply congrArg (PMF.bind _)
+  funext res
+  obtain ⟨⟨out, log⟩, tr⟩ := res
+  cases hguess : nonceDifferenceGuess tr (toBitTriple (msgLen n) n out) with
+  | none => simp [checkNonceDifference, hguess]
+  | some guess => simp [checkNonceDifference, hguess, List.ofFn_inj]
+
 private theorem cwNonceAccept_imp_checkNonceSUF (msgLen : ℕ → ℕ)
     (hash : ℕ → List Bool → List Bool → List Bool)
     (n : ℕ) (k : List Bool) (table : BitString n → BitString n)
@@ -1058,6 +1181,30 @@ private theorem step_cwNonceLogHandler_randomFunctionOracle
     rintro _ _ _ ⟨⟩
     exact hsub
 
+private theorem eval_prfIdealGame_prfNonceToPrfDistinguisher_le_typed
+    (msgLen : ℕ → ℕ) (seed : ℕ → ProbComp (List Bool))
+    (hash : ℕ → List Bool → List Bool → List Bool) (adversary : NonceMACForger) (n : ℕ) :
+    let hashBit := fun k (msg : BitString (msgLen n)) =>
+      BitString.ofList n (hash n k (List.ofFn msg))
+    ProbComp.eval
+      (prfIdealGame id id (prfNonceToPrfDistinguisher msgLen seed hash adversary) n) true ≤
+      ((ProbComp.eval (seed n)).bind fun k =>
+        (PMF.uniformOfFintype (BitString n → BitString n)).bind fun table =>
+          (ProbOracleComp.runWith (nonceFnHandler hashBit k table)
+            (adaptNonceForger msgLen adversary n) []).bind fun ((out, _), tr) =>
+              PMF.pure (checkNonceSUF hashBit k table tr (toBitTriple (msgLen n) n out))) true := by
+  dsimp only
+  let hashBit : List Bool → BitString (msgLen n) → BitString n :=
+    fun k m => BitString.ofList n (hash n k (List.ofFn m))
+  unfold prfNonceToPrfDistinguisher
+  exact eval_prfIdealGame_prfLogDistinguisher_le seed (cwNonceLogHandler msgLen hash)
+    adversary _ _ n (nonceFnHandler hashBit) (adaptNonceStep msgLen n) []
+    (fun tr init => tr.map ofBitTriple <+ init.reverse)
+    (fun k table res => checkNonceSUF hashBit k table res.2 (toBitTriple (msgLen n) n res.1.1))
+    (List.Sublist.refl [])
+    (step_cwNonceLogHandler_randomFunctionOracle msgLen hash n)
+    (cwNonceAccept_imp_checkNonceSUF msgLen hash n)
+
 /-- **Ideal-game bound for `prfNonceToPrfDistinguisher`**, a step of the proof of
 [BonehShoup2023], Theorem 7.10 (Section 7.5.1, p. 274): under
 `IsDeltaUniversalHash (ProbComp.eval (seed n)) ... ε`, the ideal-game acceptance probability of
@@ -1074,25 +1221,43 @@ theorem eval_prfIdealGame_prfNonceToPrfDistinguisher_le
       max ε ((2 : ℝ≥0∞) ^ n)⁻¹ := by
   let hashBit : List Bool → BitString (msgLen n) → BitString n :=
     fun k m => BitString.ofList n (hash n k (List.ofFn m))
-  unfold prfNonceToPrfDistinguisher
-  refine (eval_prfIdealGame_prfLogDistinguisher_le seed (cwNonceLogHandler msgLen hash)
-    adversary _ _ n (nonceFnHandler hashBit) (adaptNonceStep msgLen n) []
-    (fun tr init => tr.map ofBitTriple <+ init.reverse)
-    (fun k table res => checkNonceSUF hashBit k table res.2 (toBitTriple (msgLen n) n res.1.1))
-    (List.Sublist.refl [])
-    (step_cwNonceLogHandler_randomFunctionOracle msgLen hash n)
-    (cwNonceAccept_imp_checkNonceSUF msgLen hash n)).trans ?_
-  change ((ProbComp.eval (seed n)).bind fun k =>
-      (PMF.uniformOfFintype (BitString n → BitString n)).bind fun table =>
-        (ProbOracleComp.runWith (nonceFnHandler hashBit k table)
-          (adaptNonceForger msgLen adversary n) []).bind fun res =>
-            PMF.pure (checkNonceSUF hashBit k table res.2 (toBitTriple (msgLen n) n res.1.1)))
-      true ≤ _
+  refine (eval_prfIdealGame_prfNonceToPrfDistinguisher_le_typed
+    msgLen seed hash adversary n).trans ?_
   rw [seed_uniform_probOracleComp_checkNonceSUF_eq_simulated (ProbComp.eval (seed n)) hashBit
     (adaptNonceForger msgLen adversary n) (fun out => toBitTriple (msgLen n) n out.1)]
   refine bind_apply_le_on_support _ fun ⟨out, tr⟩ _ => ?_
   simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
     seed_uniform_checkNonceSUF_le hh tr (toBitTriple (msgLen n) n out.1)
+
+private theorem eval_prfIdealGame_prfNonceToPrfDistinguisher_le_duf
+    {K : ℕ → Type} [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)]
+    (keyCode : ∀ n, K n ↪ List Bool) {msgLen : ℕ → ℕ} {seed : ℕ → ProbComp (List Bool)}
+    {hash : ℕ → List Bool → List Bool → List Bool} {n : ℕ} (adversary : NonceMACForger)
+    (hseed : ProbComp.eval (seed n) = (PMF.uniformOfFintype (K n)).map (keyCode n)) :
+    let duf := UHF.differenceGame (fun d => pure d) (fun sec _ msg => msg.length == msgLen sec)
+      (fun sec d (k : K d) msg => BitString.ofList d (hash sec (keyCode d k) msg))
+      encBitString (fun p => nonceToDUF msgLen adversary p.1) n
+    ProbComp.eval
+      (prfIdealGame id id (prfNonceToPrfDistinguisher msgLen seed hash adversary) n) true ≤
+      duf true + ((2 : ℝ≥0∞) ^ n)⁻¹ := by
+  dsimp only
+  refine (eval_prfIdealGame_prfNonceToPrfDistinguisher_le_typed
+    msgLen seed hash adversary n).trans ?_
+  have h := seed_uniform_probOracleComp_checkNonceSUF_le_add_prediction (ProbComp.eval (seed n))
+    (fun k (msg : BitString (msgLen n)) => BitString.ofList n (hash n k (List.ofFn msg)))
+    (adaptNonceForger msgLen adversary n) (fun (out, _) => toBitTriple (msgLen n) n out)
+  rw [hseed] at h ⊢
+  rw [differenceGame_nonceToDUF_eq]
+  simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using h
+
+private theorem real_acceptance_le_of_ideal_le {real ideal : Game} {n : ℕ} {ε : ℝ≥0∞}
+    (hε : ε ≠ ⊤) (hideal : ideal true ≤ ε + ((2 : ℝ≥0∞) ^ n)⁻¹) :
+    (real true).toReal ≤ ε.toReal + ((2 : ℝ) ^ n)⁻¹ + Game.advantage real ideal := by
+  rw [← Game.coe_succProbability]
+  refine (Game.coe_succProbability_le_add_of_advantage_le le_rfl).trans (add_le_add ?_ le_rfl)
+  rw [Game.coe_succProbability]
+  simpa only [ENNReal.toReal_inv, ENNReal.toReal_pow, ENNReal.toReal_ofNat] using
+    ENNReal.toReal_le_add hideal hε (by simp)
 
 /-- **Quantitative SUF-CMA bound for `carterWegmanNonceMAC`** (after [BonehShoup2023],
 Theorem 7.10, Section 7.5.1, p. 274, for a hash that is an `ε`-DUF at parameter `n`, with `ε` in
@@ -1124,14 +1289,74 @@ theorem sufCmaGame_carterWegmanNonceMAC_toReal_le
             (prfRealGame id family (prfNonceToPrfDistinguisher msgLen seed hash adversary) n))
           (ProbComp.eval (prfIdealGame id id
             (prfNonceToPrfDistinguisher msgLen seed hash adversary) n)) : ℝ) := by
-  rw [← eval_prfRealGame_prfNonceToPrfDistinguisher hmsgLen hseed hhash hfamily adversary n,
-    ← Game.coe_succProbability]
-  refine (Game.coe_succProbability_le_add_of_advantage_le le_rfl).trans (add_le_add ?_ le_rfl)
-  rw [Game.coe_succProbability]
-  have hle := (eval_prfIdealGame_prfNonceToPrfDistinguisher_le hh adversary).trans
-    (max_le_add_of_nonneg zero_le zero_le)
-  simpa only [ENNReal.toReal_inv, ENNReal.toReal_pow, ENNReal.toReal_ofNat] using
-    ENNReal.toReal_le_add hle hε (by simp)
+  rw [← eval_prfRealGame_prfNonceToPrfDistinguisher hmsgLen hseed hhash hfamily adversary n]
+  exact real_acceptance_le_of_ideal_le hε
+    ((eval_prfIdealGame_prfNonceToPrfDistinguisher_le hh adversary).trans
+      (max_le_add_of_nonneg zero_le zero_le))
+
+/-- The quantitative nonce-based Carter–Wegman bound of [BonehShoup2023], v0.6, §7.5.1,
+Theorem 7.10, for fixed-width message words and XOR tags. The DUF term is the success probability
+of the explicit predictor `nonceToDUF` in Attack Game 7.3. -/
+theorem sufCmaGame_carterWegmanNonceMAC_toReal_le_computationalDUF
+    {K : ℕ → Type} [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)]
+    (keyCode : ∀ n, K n ↪ List Bool) {msgLen : ℕ → ℕ} {seed : ℕ → ProbComp (List Bool)}
+    {hash : ℕ → List Bool → List Bool → List Bool} {family : List Bool → List Bool → List Bool}
+    (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
+    (hseed : IsPPTOn encUnary encBits seed)
+    (hhash : ComputableInPolyTime
+      (fun ((n, k, m) : ℕ × List Bool × List Bool) => hash n k m)
+      (encKeyedInput encBits) encBits)
+    (hfamily : ComputableInPolyTime
+      (fun p : List Bool × List Bool => family p.1 p.2)
+      (encPair encBits encBits) encBits)
+    {n : ℕ} (adversary : NonceMACForger)
+    (hseedLaw : ProbComp.eval (seed n) = (PMF.uniformOfFintype (K n)).map (keyCode n)) :
+    let duf := UHF.differenceGame (fun d => pure d) (fun sec _ msg => msg.length == msgLen sec)
+      (fun sec d (k : K d) msg => BitString.ofList d (hash sec (keyCode d k) msg))
+      encBitString (fun p => nonceToDUF msgLen adversary p.1) n
+    (ProbComp.eval
+      ((carterWegmanNonceMAC msgLen seed hash family hmsgLen hseed hhash hfamily).sufCmaGame
+        adversary n) true).toReal ≤
+      Game.succProbability duf + ((2 : ℝ) ^ n)⁻¹ +
+        (Game.advantage
+          (ProbComp.eval
+            (prfRealGame id family (prfNonceToPrfDistinguisher msgLen seed hash adversary) n))
+          (ProbComp.eval (prfIdealGame id id
+            (prfNonceToPrfDistinguisher msgLen seed hash adversary) n)) : ℝ) := by
+  dsimp only
+  rw [← eval_prfRealGame_prfNonceToPrfDistinguisher hmsgLen hseed hhash hfamily adversary n]
+  exact real_acceptance_le_of_ideal_le (PMF.apply_ne_top _ _)
+    (eval_prfIdealGame_prfNonceToPrfDistinguisher_le_duf keyCode adversary hseedLaw)
+
+/-- Nonce-based Carter–Wegman SUF-CMA security ([BonehShoup2023], v0.6, §7.5.1, Theorem 7.10)
+against uniform strict oracle-PPT forgers in the fixed-width word model with XOR differences.
+The model rejects if the signing transcript repeats a nonce. The hash keys are uniform and the
+DUF reduction receives the security parameter as public setup. -/
+theorem _root_.Cslib.Crypto.PseudorandomFunction.sufCma_carterWegmanNonceMAC_of_computationalDUF
+    {K : ℕ → Type} [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)]
+    (keyCode : ∀ n, K n ↪ List Bool) {msgLen : ℕ → ℕ} {seed : ℕ → ProbComp (List Bool)}
+    {hash : ℕ → List Bool → List Bool → List Bool} {family : List Bool → List Bool → List Bool}
+    (hprf : PseudorandomFunction family)
+    (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
+    (hseed : IsPPTOn encUnary encBits seed)
+    (hhash : ComputableInPolyTime
+      (fun ((n, k, m) : ℕ × List Bool × List Bool) => hash n k m)
+      (encKeyedInput encBits) encBits)
+    (hseedLaw : ∀ n, ProbComp.eval (seed n) = (PMF.uniformOfFintype (K n)).map (keyCode n))
+    (hduf : UHF.IsComputationalDUF encUnary encBits (fun d => pure d)
+      (fun sec _ msg => msg.length == msgLen sec)
+      (fun sec d (k : K d) msg => BitString.ofList d (hash sec (keyCode d k) msg))
+      encBitString) :
+    (carterWegmanNonceMAC msgLen seed hash family hmsgLen hseed hhash hprf.polyTime).SUFCMA := by
+  refine NonceMACScheme.SUFCMA.of_negligible fun adversary hadversary => ?_
+  have hdist := hprf.secure (prfNonceToPrfDistinguisher msgLen seed hash adversary)
+    (isOraclePPT_prfNonceToPrfDistinguisher hmsgLen hseed hhash hadversary)
+  have hpredict := hduf.negligible_succProbability (fun p => nonceToDUF msgLen adversary p.1)
+    ((isPPTOn_nonceToDUF hmsgLen hadversary).preprocess
+      (ComputableInPolyTime.fst encUnary encUnary))
+  negligible using fun n =>
+    sufCmaGame_carterWegmanNonceMAC_toReal_le_computationalDUF keyCode hmsgLen hseed hhash
+      hprf.polyTime adversary (hseedLaw n)
 
 /-- Statistical-DUF step toward [BonehShoup2023], Theorem 7.10 (Section 7.5.1, p. 274), not the
 cited result: if `family` is a `PseudorandomFunction` and `(seed n, hash n)` is an
@@ -1142,8 +1367,8 @@ The hash is assumed to be an `ε n`-DUF with negligible `ε`, that is, a statist
 ([BonehShoup2023], Definition 7.5, p. 269), whose bound holds against every adversary, efficient or
 not. Theorem 7.10 is stated with the notation of Theorem 7.9 (p. 270) and assumes only a
 computational DUF: negligible advantage in Attack Game 7.3 (p. 268) for every efficient adversary.
-Every statistical DUF is a computational DUF, so this premise is the stronger one and the theorem
-does not follow from this step. The computational-DUF theorem is open (#5293). -/
+The theorem for a computational DUF in the fixed-width word model is
+`PseudorandomFunction.sufCma_carterWegmanNonceMAC_of_computationalDUF`. -/
 theorem _root_.Cslib.Crypto.PseudorandomFunction.sufCma_carterWegmanNonceMAC_of_statisticalDUF
     {msgLen : ℕ → ℕ} {seed : ℕ → ProbComp (List Bool)}
     {hash : ℕ → List Bool → List Bool → List Bool}
@@ -1170,8 +1395,7 @@ theorem _root_.Cslib.Crypto.PseudorandomFunction.sufCma_carterWegmanNonceMAC_of_
 cited result: `NonceMACScheme.EUFCMA` security of `carterWegmanNonceMAC` under the premises of
 `PseudorandomFunction.sufCma_carterWegmanNonceMAC_of_statisticalDUF`. The hash is assumed to be an
 `ε n`-DUF with negligible `ε`, a statistical DUF ([BonehShoup2023], Definition 7.5, p. 269), where
-the theorem assumes only a computational DUF (Attack Game 7.3, p. 268). The computational-DUF
-theorem is open (#5293). -/
+the theorem assumes only a computational DUF (Attack Game 7.3, p. 268). -/
 theorem _root_.Cslib.Crypto.PseudorandomFunction.eufCma_carterWegmanNonceMAC_of_statisticalDUF
     {msgLen : ℕ → ℕ} {seed : ℕ → ProbComp (List Bool)}
     {hash : ℕ → List Bool → List Bool → List Bool}
@@ -1200,7 +1424,7 @@ certified by `NonceMACScheme.isOraclePPT_counterForger`. The first counter nonce
 nonce of `prfOneTimeGame`, so a forgery against that one-time MAC is a counter forgery after one
 signing query. The hash is assumed to be an `ε n`-DUF with negligible `ε`, a statistical DUF
 ([BonehShoup2023], Definition 7.5, p. 269), where the theorem assumes only a computational DUF
-(Attack Game 7.3, p. 268). The computational-DUF theorem is open (#5293). -/
+(Attack Game 7.3, p. 268). -/
 theorem
     _root_.Cslib.Crypto.PseudorandomFunction.counterSufCma_carterWegmanNonceMAC_of_statisticalDUF
     {msgLen : ℕ → ℕ} {seed : ℕ → ProbComp (List Bool)}
