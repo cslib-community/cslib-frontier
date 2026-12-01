@@ -15,10 +15,9 @@ import CslibFrontier.Probability.PMF.EventBind
 /-!
 # Unambiguous interactive reductions and sequential composition
 
-Original formalization on top of `Cslib.Interactive` of first-deviation unambiguity for
-plain-model public-coin interactive reductions and interactive proofs, inspired by the
-unambiguous interactive proofs of Reingold, Rothblum and Rothblum
-[ReingoldRothblumRothblum2021].
+First-deviation unambiguity for plain-model public-coin interactive reductions and interactive
+proofs, stated on top of `Cslib.Interactive` and inspired by the unambiguous interactive proofs
+of Reingold, Rothblum and Rothblum [ReingoldRothblumRothblum2021].
 
 A prescribed deterministic prover is a strategy `P : ProverStrategy Id s Unit` in the
 `Cslib.Interactive.Spec` framework. Relative to a plain-model verifier `V`, a prescribed prover
@@ -34,15 +33,15 @@ Interactive proofs are the special case with `StmtOut = Unit` and `langOut = Set
 
 ## Model scope and relation to the literature
 
-This module is an original information-theoretic formalization rather than a claim of a numbered
-theorem from [ReingoldRothblumRothblum2021]:
-* Unlike definitions that require unambiguity only on `x ∈ langIn` together with a separate
-  soundness axiom on `x ∉ langIn`, `Verifier.Unambiguous` uses the stronger *all-input*
-  prescribed-completeness equivalence (`↔ x ∈ langIn`) and *all-input* first-deviation
-  unambiguity. Under this convention, exact `ε`-soundness against all adaptive randomized
-  provers follows directly with no round-count overhead (`Verifier.Unambiguous.sound`).
-* Unambiguity is quantified over all adaptive randomized `ProverStrategy` continuations in the
-  plain model (`World.plain`), matching `Verifier.Sound` and `Verifier.RbrSound`.
+No declaration of this module is presented as a numbered definition or theorem of
+[ReingoldRothblumRothblum2021]. The definitions and theorems are stated for the
+`Cslib.Interactive` framework, with these conventions:
+* `Verifier.Unambiguous` requires the prescribed-completeness equivalence (`↔ x ∈ langIn`) and
+  first-deviation unambiguity on every input `x`, not only on members of `langIn`. With this
+  convention, exact `ε`-soundness against all adaptive randomized provers follows directly, with
+  no round-count overhead (`Verifier.Unambiguous.sound`).
+* The deviating prover is an arbitrary adaptive randomized `ProverStrategy` continuation in the
+  plain model (`World.plain`), as in `Verifier.Sound` and `Verifier.RbrSound`.
 * Prover and verifier running times are not addressed.
 
 ## Main definitions

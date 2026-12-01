@@ -19,10 +19,11 @@ import Mathlib.Data.Fintype.Pi
 /-!
 # Uniform-degree game arithmetization and interactive proof protocol
 
-Original formalization of a degree-resetting arithmetization for two-player bounded-horizon
-Boolean games over a finite field `F` and its public-coin interactive proof protocol in
-`Cslib.Interactive`, inspired by interactive-proof arithmetization and sum-check
-[LundFortnowKarloffNisan1992; Shamir1992; Shen1992].
+A degree-resetting arithmetization for two-player bounded-horizon Boolean games over a finite
+field `F`, and its public-coin interactive proof protocol in `Cslib.Interactive`. No declaration
+of this module is presented as a numbered result of a cited source. The protocol uses the
+sum-check technique of [LundFortnowKarloffNisan1992], as do the interactive proofs for `PSPACE`
+[Shamir1992; Shen1992].
 
 Given a deterministic transition rule `nextCfg : Bool → (Fin s → Bool) → (Fin s → Bool)` on
 `s`-bit configurations (`0 < s`) and a quadratic (`deg ≤ 2` in each individual variable)
