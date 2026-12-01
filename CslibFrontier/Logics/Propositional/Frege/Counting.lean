@@ -7,7 +7,9 @@ Authors: Josh Liebow-Feeser
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.BitString.Counter
 public import CslibFrontier.Logics.Propositional.Frege.Completeness
+import CslibFrontier.Computability.Circuit.Boolean.CarrySave
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -22,13 +24,14 @@ with explicit line-count and formula-width budgets, following [Buss][Buss1987].
    bit vectors where the `k`-th bit has size at most `B * 2 ^ k` produces a vector where the `k`-th
    bit has size at most `45 * B * 2 ^ k` independently of the bit width, because the full-adder
    carry `maj x y c = (x ∧ y) ∨ ((x ∨ y) ∧ c)` mentions the carry-in `c` only once. A balanced
-   adder tree of height `H` over leaves of size at most `s` therefore evaluates to the number of
-   true leaves in `[off, off + 2 ^ H)` under any valuation
-   (`Cslib.Logic.PL.Frege.bval_map_countBits`) while producing `H + 1` count bits each of size at
-   most `2 * 90 ^ H * s` (`Cslib.Logic.PL.Frege.countBits_size_le`), which is polynomial in
-   `2 ^ H`.
+   adder tree of height `H` over leaves of size at most `s` therefore evaluates (under
+   `Cslib.BitString.lsbValue`) to the number of true leaves in `[off, off + 2 ^ H)` under any
+   valuation (`Cslib.Logic.PL.Frege.lsbValue_map_countBits`) while producing `H + 1` count bits
+   each of size at most `2 * 90 ^ H * s` (`Cslib.Logic.PL.Frege.countBits_size_le`), which is
+   polynomial in `2 ^ H`.
 2. **Decision-tree arithmetic predicates** (`Cslib.Logic.PL.Frege.Formula.eqNat`,
-   `Cslib.Logic.PL.Frege.Formula.relNat`, `Cslib.Logic.PL.Frege.Formula.leAddNat`). Any Boolean
+   `Cslib.Logic.PL.Frege.Formula.relNat`, `Cslib.Logic.PL.Frege.Formula.leAddNat`, with evaluation
+   laws `Formula.eval_eqNat`, `Formula.eval_relNat`, `Formula.eval_leAddNat`). Any Boolean
    predicate on `O(H)` count bits is expressed as a binary decision tree of size `2 ^ O(H) * E`,
    still polynomial in `2 ^ H`.
 3. **Quantitative Frege counting lemmas**. Applying `derivableInSizeAndWidth_of_valid` to template
@@ -45,7 +48,6 @@ with explicit line-count and formula-width budgets, following [Buss][Buss1987].
 
 ## Main definitions
 
-* `Cslib.Logic.PL.Frege.bval`: value of a little-endian list of Booleans.
 * `Cslib.Logic.PL.Frege.addBits`, `Cslib.Logic.PL.Frege.countBits`: ripple-carry addition and
   balanced binary counting tree on `Cslib.Logic.PL.Frege.Formula`.
 * `Cslib.Logic.PL.Frege.Formula.eqNat`, `Cslib.Logic.PL.Frege.Formula.relNat`,
@@ -57,9 +59,11 @@ with explicit line-count and formula-width budgets, following [Buss][Buss1987].
 
 ## Main results
 
-* `Cslib.Logic.PL.Frege.bval_map_countBits`, `Cslib.Logic.PL.Frege.bval_map_addBits`,
+* `Cslib.Logic.PL.Frege.lsbValue_map_countBits`, `Cslib.Logic.PL.Frege.lsbValue_map_addBits`,
   `Cslib.Logic.PL.Frege.countBits_size_le`: semantic evaluation law and polynomial formula-size
   bound for the counting tree and its ripple-carry adder.
+* `Cslib.Logic.PL.Frege.Formula.eval_eqNat`, `Cslib.Logic.PL.Frege.Formula.eval_relNat`,
+  `Cslib.Logic.PL.Frege.Formula.eval_leAddNat`: evaluation laws for the decision-tree predicates.
 * `Cslib.Logic.PL.Frege.derivableInSizeAndWidth_count_inc_single_bit`: single-bit increment lemma.
 * `Cslib.Logic.PL.Frege.derivableInSizeAndWidth_count_const`: exact count evaluation on decided
   leaves.
@@ -79,6 +83,7 @@ public section
 namespace Cslib.Logic.PL.Frege
 
 open Formula
+open Cslib.BitString (lsbValue)
 
 variable {V : Type*}
 
@@ -136,15 +141,13 @@ private theorem atoms_maj_lt {m : ℕ} {x y c : Formula ℕ}
   rcases ha with (ha | ha) | ((ha | ha) | ha)
   all_goals first | exact hx a ha | exact hy a ha | exact hc a ha
 
-/-- Value of a little-endian list of Booleans. -/
-@[expose] def bval : List Bool → ℕ
-  | [] => 0
-  | b :: bs => b.toNat + 2 * bval bs
-
 private theorem full_adder_identity (x y c : Bool) :
     (xor (xor x y) c).toNat + 2 * ((x && y) || ((x || y) && c)).toNat =
       x.toNat + y.toNat + c.toNat := by
-  cases x <;> cases y <;> cases c <;> rfl
+  have hmaj : ((x && y) || ((x || y) && c)) = Cslib.Circuits.Boolean.maj3 x y c := by
+    rw [Cslib.Circuits.Boolean.maj3, Bool.and_or_distrib_right]
+  rw [hmaj]
+  exact Cslib.Circuits.Boolean.toNat_xor_add_two_mul_toNat_maj3 x y c
 
 private def addAux : Formula V → List (Formula V) → List (Formula V) → List (Formula V)
   | c, x :: xs, y :: ys => xor3 x y c :: addAux (maj x y c) xs ys
@@ -168,24 +171,25 @@ theorem addBits_length (X Y : List (Formula V)) (h : X.length = Y.length) :
     (addBits X Y).length = X.length + 1 :=
   addAux_length X Y ⊥ h
 
-private theorem bval_map_addAux (v : V → Bool) :
+private theorem lsbValue_map_addAux (v : V → Bool) :
     ∀ (X Y : List (Formula V)) (c : Formula V), X.length = Y.length →
-      bval ((addAux c X Y).map (Proposition.eval v)) =
-        bval (X.map (Proposition.eval v)) + bval (Y.map (Proposition.eval v)) + (c.eval v).toNat
-  | [], [], c, _ => by simp only [addAux, List.map_cons, List.map_nil, bval]; omega
+      lsbValue ((addAux c X Y).map (Proposition.eval v)) =
+        lsbValue (X.map (Proposition.eval v)) + lsbValue (Y.map (Proposition.eval v)) +
+          (c.eval v).toNat
+  | [], [], c, _ => by simp only [addAux, List.map_cons, List.map_nil, lsbValue]; omega
   | [], _ :: _, _, h => absurd h.symm (Nat.succ_ne_zero _)
   | _ :: _, [], _, h => absurd h (Nat.succ_ne_zero _)
   | x :: xs, y :: ys, c, h => by
-    have ih := bval_map_addAux v xs ys (maj x y c) (Nat.succ.inj h)
+    have ih := lsbValue_map_addAux v xs ys (maj x y c) (Nat.succ.inj h)
     have hfa := full_adder_identity (x.eval v) (y.eval v) (c.eval v)
-    simp only [addAux, List.map_cons, bval, ih, eval_xor3, eval_maj]
+    simp only [addAux, List.map_cons, lsbValue, ih, eval_xor3, eval_maj]
     omega
 
 /-- Semantic correctness of ripple-carry addition: exact sum with no overflow. -/
-theorem bval_map_addBits (v : V → Bool) (X Y : List (Formula V)) (h : X.length = Y.length) :
-    bval ((addBits X Y).map (Proposition.eval v)) =
-      bval (X.map (Proposition.eval v)) + bval (Y.map (Proposition.eval v)) := by
-  rw [addBits, bval_map_addAux v X Y ⊥ h]
+theorem lsbValue_map_addBits (v : V → Bool) (X Y : List (Formula V)) (h : X.length = Y.length) :
+    lsbValue ((addBits X Y).map (Proposition.eval v)) =
+      lsbValue (X.map (Proposition.eval v)) + lsbValue (Y.map (Proposition.eval v)) := by
+  rw [addBits, lsbValue_map_addAux v X Y ⊥ h]
   rfl
 
 private theorem map_subst_addAux {α : Type*} (σ : α → Formula V) :
@@ -346,16 +350,17 @@ private theorem size_tt_le {s K : ℕ} (X : List (Formula V)) (P : List Bool →
     Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by decide) hK)
   omega
 
-/-- Decision-tree formula asserting `bval X = u`. -/
+/-- Decision-tree formula asserting `lsbValue X = u`. -/
 def Formula.eqNat (X : List (Formula V)) (u : ℕ) : Formula V :=
-  tt X fun bs => decide (bval bs = u)
+  tt X fun bs => decide (lsbValue bs = u)
 
 private theorem atoms_eqNat_lt {m : ℕ} {X : List (Formula ℕ)} {u : ℕ}
     (hX : ∀ x ∈ X, ∀ a ∈ x.atoms, a < m) : ∀ a ∈ (Formula.eqNat X u).atoms, a < m :=
   atoms_tt_lt X _ hX
 
-private theorem eval_eqNat (v : V → Bool) (X : List (Formula V)) (u : ℕ) :
-    (Formula.eqNat X u).eval v = decide (bval (X.map (Proposition.eval v)) = u) :=
+/-- Evaluation law for `Formula.eqNat`: true under `v` iff the evaluated bits represent `u`. -/
+theorem Formula.eval_eqNat (v : V → Bool) (X : List (Formula V)) (u : ℕ) :
+    (Formula.eqNat X u).eval v = decide (lsbValue (X.map (Proposition.eval v)) = u) :=
   eval_tt v X _
 
 private theorem subst_eqNat {α : Type*} (σ : α → Formula V) (X : List (Formula α)) (u : ℕ) :
@@ -369,10 +374,11 @@ private theorem size_eqNat_le {s K : ℕ} (X : List (Formula V)) (u : ℕ)
   size_tt_le X _ hX hK
 
 private def relP (v : ℕ) : List Bool → Bool
-  | b :: b' :: rest => decide (bval (rest.drop v) + b.toNat = bval (rest.take v) + b'.toNat)
+  | b :: b' :: rest =>
+    decide (lsbValue (rest.drop v) + b.toNat = lsbValue (rest.take v) + b'.toNat)
   | _ => false
 
-/-- Decision-tree formula asserting `bval X' + [y] = bval X + [y']`. -/
+/-- Decision-tree formula asserting `lsbValue X' + [y] = lsbValue X + [y']`. -/
 def Formula.relNat (y y' : Formula V) (X X' : List (Formula V)) : Formula V :=
   tt (y :: y' :: (X ++ X')) (relP X.length)
 
@@ -388,10 +394,12 @@ private theorem atoms_relNat_lt {m : ℕ} {y y' : Formula ℕ} {X X' : List (For
     · exact hX x hx
     · exact hX' x hx
 
-private theorem eval_relNat (v : V → Bool) (y y' : Formula V) (X X' : List (Formula V)) :
+/-- Evaluation law for `Formula.relNat`: true under `v` iff
+`lsbValue X' + (y.eval v).toNat = lsbValue X + (y'.eval v).toNat`. -/
+theorem Formula.eval_relNat (v : V → Bool) (y y' : Formula V) (X X' : List (Formula V)) :
     (Formula.relNat y y' X X').eval v =
-      decide (bval (X'.map (Proposition.eval v)) + (y.eval v).toNat =
-        bval (X.map (Proposition.eval v)) + (y'.eval v).toNat) := by
+      decide (lsbValue (X'.map (Proposition.eval v)) + (y.eval v).toNat =
+        lsbValue (X.map (Proposition.eval v)) + (y'.eval v).toNat) := by
   rw [Formula.relNat, eval_tt]
   simp only [List.map_cons, List.map_append, relP]
   rw [List.take_left' (List.length_map _), List.drop_left' (List.length_map _)]
@@ -419,10 +427,10 @@ private theorem size_relNat_le {s K : ℕ} (y y' : Formula V) (X X' : List (Form
       · exact hX' x h
 
 private def leP (ℓ : ℕ) : List Bool → Bool
-  | p :: rest => decide (bval rest ≤ ℓ + p.toNat)
+  | p :: rest => decide (lsbValue rest ≤ ℓ + p.toNat)
   | [] => false
 
-/-- Decision-tree formula asserting `bval C ≤ ℓ + [P]`. -/
+/-- Decision-tree formula asserting `lsbValue C ≤ ℓ + [P]`. -/
 def Formula.leAddNat (ℓ : ℕ) (P : Formula V) (C : List (Formula V)) : Formula V :=
   tt (P :: C) (leP ℓ)
 
@@ -431,9 +439,11 @@ private theorem atoms_leAddNat_lt {m ℓ : ℕ} {P : Formula ℕ} {C : List (For
     ∀ a ∈ (Formula.leAddNat ℓ P C).atoms, a < m :=
   atoms_tt_lt _ _ fun x hx => (List.mem_cons.mp hx).elim (· ▸ hP) (hC x)
 
-private theorem eval_leAddNat (v : V → Bool) (ℓ : ℕ) (P : Formula V) (C : List (Formula V)) :
+/-- Evaluation law for `Formula.leAddNat`: true under `v` iff
+`lsbValue C ≤ ℓ + (P.eval v).toNat`. -/
+theorem Formula.eval_leAddNat (v : V → Bool) (ℓ : ℕ) (P : Formula V) (C : List (Formula V)) :
     (Formula.leAddNat ℓ P C).eval v =
-      decide (bval (C.map (Proposition.eval v)) ≤ ℓ + (P.eval v).toNat) := by
+      decide (lsbValue (C.map (Proposition.eval v)) ≤ ℓ + (P.eval v).toNat) := by
   rw [Formula.leAddNat, eval_tt]
   rfl
 
@@ -552,18 +562,19 @@ private theorem cntRange_add (g : ℕ → Bool) (off a : ℕ) :
 /-- **Evaluation law for the counting tree**: under any valuation `v`, the little-endian bit
 vector `countBits leaf h off` evaluates to the number of indices in `[off, off + 2 ^ h)` whose
 leaf evaluates to `true`. -/
-theorem bval_map_countBits (v : V → Bool) (leaf : ℕ → Formula V) :
+theorem lsbValue_map_countBits (v : V → Bool) (leaf : ℕ → Formula V) :
     ∀ h off : ℕ,
-      bval ((countBits leaf h off).map (Proposition.eval v)) =
+      lsbValue ((countBits leaf h off).map (Proposition.eval v)) =
         cntRange (fun i => (leaf i).eval v) off (2 ^ h)
   | 0, off => by
-    simp only [countBits, List.map_cons, List.map_nil, bval, pow_zero, cntRange, Nat.add_zero,
+    simp only [countBits, List.map_cons, List.map_nil, lsbValue, pow_zero, cntRange, Nat.add_zero,
       Nat.zero_add]
     omega
   | h + 1, off => by
     have hp : 2 ^ (h + 1) = 2 ^ h + 2 ^ h := by rw [pow_succ]; omega
-    rw [countBits, bval_map_addBits v _ _ (by rw [countBits_length, countBits_length]),
-      bval_map_countBits v leaf h off, bval_map_countBits v leaf h (off + 2 ^ h), hp, cntRange_add]
+    rw [countBits, lsbValue_map_addBits v _ _ (by rw [countBits_length, countBits_length]),
+      lsbValue_map_countBits v leaf h off, lsbValue_map_countBits v leaf h (off + 2 ^ h), hp,
+      cntRange_add]
 
 /-- Line budget of bottom-up constant evaluation over a tree of height `h` with per-node cost
 `c`. -/
@@ -598,78 +609,45 @@ private theorem le_tmplSize (H : ℕ) : 188 ≤ tmplSize H := by
   unfold tmplSize
   omega
 
-private def varsFrom : ℕ → ℕ → List (Formula ℕ)
-  | _, 0 => []
-  | off, v + 1 => var off :: varsFrom (off + 1) v
+private def varsFrom (off v : ℕ) : List (Formula ℕ) :=
+  (List.range' off v).map var
 
-private theorem varsFrom_length : ∀ off v : ℕ, (varsFrom off v).length = v
-  | _, 0 => rfl
-  | off, v + 1 => by simp only [varsFrom, List.length_cons, varsFrom_length (off + 1) v]
+private theorem varsFrom_length (off v : ℕ) : (varsFrom off v).length = v := by
+  simp [varsFrom, List.length_range']
 
-private theorem varsFrom_size : ∀ (off v : ℕ), ∀ x ∈ varsFrom off v, x.size ≤ 1
-  | _, 0, _, hx => nomatch hx
-  | off, v + 1, x, hx => by
-    rcases List.mem_cons.mp hx with rfl | hx'
-    · exact Nat.le_refl 1
-    · exact varsFrom_size (off + 1) v x hx'
-
-private theorem atoms_varsFrom_lt :
-    ∀ (off v : ℕ), ∀ x ∈ varsFrom off v, ∀ a ∈ x.atoms, a < off + v
-  | _, 0, _, hx, _, _ => nomatch hx
-  | off, v + 1, x, hx, a, ha => by
-    rcases List.mem_cons.mp hx with rfl | hx'
-    · simp only [Proposition.atoms, List.mem_singleton] at ha; omega
-    · have := atoms_varsFrom_lt (off + 1) v x hx' a ha; omega
+private theorem varsFrom_size (off v : ℕ) : ∀ x ∈ varsFrom off v, x.size ≤ 1 := fun x hx => by
+  obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx
+  exact le_rfl
 
 private theorem atoms_var_lt {k m : ℕ} (h : k < m) : ∀ b ∈ (var k).atoms, b < m := fun _ hb => by
   simp only [Proposition.atoms, List.mem_singleton] at hb; omega
 
 private theorem atoms_varsFrom_le_lt {o v m : ℕ} (h : o + v ≤ m) :
-    ∀ x ∈ varsFrom o v, ∀ b ∈ x.atoms, b < m := fun x hx b hb =>
-  lt_of_lt_of_le (atoms_varsFrom_lt o v x hx b hb) h
+    ∀ x ∈ varsFrom o v, ∀ b ∈ x.atoms, b < m := by
+  intro x hx b hb
+  obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hx
+  rw [List.mem_range'_1] at hi
+  simp only [Proposition.atoms, List.mem_singleton] at hb
+  omega
 
 private def atomσ (atoms : List (Formula V)) (i : ℕ) : Formula V :=
   atoms.getD i ⊥
 
-private theorem map_atomσ_range :
-    ∀ atoms : List (Formula V), (List.range atoms.length).map (atomσ atoms) = atoms
-  | [] => rfl
-  | x :: xs => by
-    rw [List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map]
-    have h0 : atomσ (x :: xs) 0 = x := rfl
-    have htl : (List.range xs.length).map (atomσ (x :: xs) ∘ Nat.succ) = xs := by
-      have heq : (atomσ (x :: xs) ∘ Nat.succ) = atomσ xs := by
-        funext i; rfl
-      rw [heq]
-      exact map_atomσ_range xs
-    rw [h0, htl]
-
-private theorem getD_append_cons {α : Type*} (d x : α) (rest : List α) :
-    ∀ pre : List α, (pre ++ x :: rest).getD pre.length d = x
-  | [] => rfl
-  | _ :: pre => by
-    rw [List.cons_append, List.length_cons, List.getD_cons_succ]
-    exact getD_append_cons d x rest pre
-
-private theorem varsFrom_subst :
-    ∀ (X pre post : List (Formula V)),
-      (varsFrom pre.length X.length).map (Proposition.subst (atomσ (pre ++ X ++ post))) = X
-  | [], _, _ => rfl
-  | x :: xs, pre, post => by
-    have ih := varsFrom_subst xs (pre ++ [x]) post
-    have e : pre ++ [x] ++ xs ++ post = pre ++ (x :: xs) ++ post := by
-      simp only [List.append_assoc, List.singleton_append]
-    rw [List.length_append, List.length_singleton, e] at ih
-    have h0 : atomσ (pre ++ (x :: xs) ++ post) pre.length = x := by
-      rw [List.append_assoc, List.cons_append]
-      exact getD_append_cons _ x (xs ++ post) pre
-    simp only [List.length_cons, varsFrom, List.map_cons, var, Proposition.subst, h0, ih]
+private theorem map_atomσ_range (atoms : List (Formula V)) :
+    (List.range atoms.length).map (atomσ atoms) = atoms := by
+  refine List.ext_getElem (by simp) fun i hi _ => ?_
+  have hi' : i < atoms.length := by simpa using hi
+  simp [atomσ, List.getD_eq_getElem?_getD, hi']
 
 private theorem varsFrom_subst_eq {atoms pre X post : List (Formula V)} {off v : ℕ}
     (h : atoms = pre ++ X ++ post) (hoff : off = pre.length) (hv : v = X.length) :
     (varsFrom off v).map (Proposition.subst (atomσ atoms)) = X := by
   subst h hoff hv
-  exact varsFrom_subst X pre post
+  refine List.ext_getElem (by simp [varsFrom, List.length_range']) fun i hi _ => ?_
+  have hi' : i < X.length := by simpa [varsFrom] using hi
+  simp [varsFrom, atomσ, Proposition.subst, List.getD_eq_getElem?_getD,
+    List.getElem?_append_right (Nat.le_add_right pre.length i),
+    List.getElem?_append_left hi', hi', one_mul]
 
 private theorem tmpl_vars_size (H off v : ℕ) : ∀ x ∈ varsFrom off v, x.size ≤ 90 * 2 ^ H := by
   intro x hx
@@ -739,8 +717,8 @@ private theorem frege_rel_leaf {H E : ℕ} (y y' : Formula V) (hy : y.size ≤ E
     (atoms_relNat_lt hv0 hv1 (fun x hx => by rw [List.mem_singleton.mp hx]; exact hv0)
       (fun x hx => by rw [List.mem_singleton.mp hx]; exact hv1))
     (fun v => by
-      rw [eval_relNat, decide_eq_true_eq]
-      simp only [List.map_cons, List.map_nil, bval]
+      rw [Formula.eval_relNat, decide_eq_true_eq]
+      simp only [List.map_cons, List.map_nil, lsbValue]
       omega)
     (by simp) (by simp [hy, hy']) ?_ ?_
   · have h := size_relNat_le (s := 90 * 2 ^ H) (K := 2 * H + 4) (var 0) (var 1) [var 0] [var 1]
@@ -820,16 +798,16 @@ private theorem frege_rel_add {H E v : ℕ} (right : Bool) (y y' : Formula V)
         (hside 2 (2 + 2 * v) (by omega) (by omega)) a ha
   · intro val
     have hbv (o o' : ℕ) :
-        bval ((addSide right (varsFrom o v) (varsFrom o' v)).map (Proposition.eval val)) =
-          bval ((varsFrom o v).map (Proposition.eval val)) +
-            bval ((varsFrom o' v).map (Proposition.eval val)) := by
+        lsbValue ((addSide right (varsFrom o v) (varsFrom o' v)).map (Proposition.eval val)) =
+          lsbValue ((varsFrom o v).map (Proposition.eval val)) +
+            lsbValue ((varsFrom o' v).map (Proposition.eval val)) := by
       cases right <;> simp only [addSide, ↓reduceIte, Bool.false_eq_true,
-        bval_map_addBits _ _ _ (hvv _ _)]
+        lsbValue_map_addBits _ _ _ (hvv _ _)]
       omega
-    simp only [Proposition.eval_imp_bool, eval_relNat, hbv]
-    cases h : decide (bval ((varsFrom (2 + 2 * v) v).map (Proposition.eval val)) +
+    simp only [Proposition.eval_imp_bool, Formula.eval_relNat, hbv]
+    cases h : decide (lsbValue ((varsFrom (2 + 2 * v) v).map (Proposition.eval val)) +
         ((var 0).eval val).toNat =
-        bval ((varsFrom (2 + v) v).map (Proposition.eval val)) + ((var 1).eval val).toNat)
+        lsbValue ((varsFrom (2 + v) v).map (Proposition.eval val)) + ((var 1).eval val).toNat)
     · simp
     · simp only [Bool.not_true, Bool.false_or, decide_eq_true_eq] at h ⊢
       omega
@@ -888,19 +866,18 @@ private theorem frege_eq_add {H E v : ℕ} (L R : List (Formula V)) (u u' : ℕ)
     ?_ ?_ (by omega) ?_ ?_ ?_
   · rw [hatoms_len]
     intro a ha
-    have hvlt (o : ℕ) (ho : o + v ≤ 2 * v) :
-        ∀ x ∈ varsFrom o v, ∀ b ∈ x.atoms, b < 2 * v := fun x hx b hb =>
-      lt_of_lt_of_le (atoms_varsFrom_lt o v x hx b hb) ho
     simp only [Proposition.atoms, List.mem_append] at ha
     rcases ha with ha | ha | ha
-    · exact atoms_eqNat_lt (hvlt 0 (by omega)) a ha
-    · exact atoms_eqNat_lt (hvlt v (by omega)) a ha
-    · exact atoms_eqNat_lt (atoms_addBits_lt (hvlt 0 (by omega)) (hvlt v (by omega))) a ha
+    · exact atoms_eqNat_lt (atoms_varsFrom_le_lt (by omega)) a ha
+    · exact atoms_eqNat_lt (atoms_varsFrom_le_lt (by omega)) a ha
+    · exact atoms_eqNat_lt
+        (atoms_addBits_lt (atoms_varsFrom_le_lt (by omega)) (atoms_varsFrom_le_lt (by omega)))
+        a ha
   · intro val
-    simp only [Proposition.eval_imp_bool, eval_eqNat, bval_map_addBits _ _ _ hvv]
-    cases h₁ : decide (bval ((varsFrom 0 v).map (Proposition.eval val)) = u)
+    simp only [Proposition.eval_imp_bool, Formula.eval_eqNat, lsbValue_map_addBits _ _ _ hvv]
+    cases h₁ : decide (lsbValue ((varsFrom 0 v).map (Proposition.eval val)) = u)
     · simp
-    · cases h₂ : decide (bval ((varsFrom v v).map (Proposition.eval val)) = u')
+    · cases h₂ : decide (lsbValue ((varsFrom v v).map (Proposition.eval val)) = u')
       · simp
       · simp only [Bool.not_true, Bool.false_or, decide_eq_true_eq] at h₁ h₂ ⊢
         omega
@@ -949,7 +926,8 @@ private theorem frege_eq_leaf {H E : ℕ} (y : Formula V) (hy : y.size ≤ E) :
         · exact hv0 a ha
         · exact atoms_eqNat_lt (fun x hx => by rw [List.mem_singleton.mp hx]; exact hv0) a ha)
       (fun val => by
-        simp only [Proposition.eval_imp_bool, eval_eqNat, List.map_cons, List.map_nil, bval]
+        simp only [Proposition.eval_imp_bool, Formula.eval_eqNat, List.map_cons, List.map_nil,
+          lsbValue]
         cases (var 0).eval val <;> rfl)
       (by simp) (by simp [hy])
       (by have := hsT 1; simp only [Proposition.size]; omega)
@@ -962,8 +940,8 @@ private theorem frege_eq_leaf {H E : ℕ} (y : Formula V) (hy : y.size ≤ E) :
         · exact hv0 a ha
         · exact atoms_eqNat_lt (fun x hx => by rw [List.mem_singleton.mp hx]; exact hv0) a ha)
       (fun val => by
-        simp only [Proposition.eval_imp_bool, Proposition.neg, eval_eqNat, List.map_cons,
-          List.map_nil, bval]
+        simp only [Proposition.eval_imp_bool, Proposition.neg, Formula.eval_eqNat, List.map_cons,
+          List.map_nil, lsbValue]
         cases (var 0).eval val <;> rfl)
       (by simp) (by simp [hy])
       (by have := hsT 0; simp only [Proposition.size]; omega)
@@ -1006,7 +984,7 @@ private theorem count_inc_step {H E : ℕ} {leaf leaf' : ℕ → Formula V} {t h
 
 /-- **Single-bit increment lemma (Buss 1987)**: if two leaf vectors agree everywhere in
 `[off, off + 2 ^ h)` except at position `t`, then Frege derives
-`bval (countBits leaf' h off) + [leaf t] = bval (countBits leaf h off) + [leaf' t]` in
+`lsbValue (countBits leaf' h off) + [leaf t] = lsbValue (countBits leaf h off) + [leaf' t]` in
 `(h + 1) * (bacLines H + 1)` lines of width `countWidth H E`. -/
 theorem derivableInSizeAndWidth_count_inc_single_bit {H E : ℕ} (leaf leaf' : ℕ → Formula V)
     (t : ℕ) (hS : CountSizeOK leaf H E) (hS' : CountSizeOK leaf' H E) :
@@ -1072,8 +1050,8 @@ theorem derivableInSizeAndWidth_count_const {H E nL : ℕ} (leaf : ℕ → Formu
     exact ((hnode.mp ihL).mp ihR).mono (by simp only [cstLines]; omega)
       (max_le (max_le le_rfl le_rfl) le_rfl)
 
-/-- **Invariant step**: if `¬(p ∧ P)`, `bval C' + [y] = bval C + [y ∨ p]`, and `bval C ≤ ℓ + [P]`,
-then `bval C' ≤ ℓ + [P ∨ p]`. -/
+/-- **Invariant step**: if `¬(p ∧ P)`, `lsbValue C' + [y] = lsbValue C + [y ∨ p]`, and
+`lsbValue C ≤ ℓ + [P]`, then `lsbValue C' ≤ ℓ + [P ∨ p]`. -/
 theorem derivableInSizeAndWidth_le_step {H E v ℓ : ℕ} (P p y : Formula V)
     (C C' : List (Formula V)) (hC : C.length = v) (hC' : C'.length = v) (hv : v ≤ H + 1)
     (hP : P.size ≤ E) (hy : y.size ≤ E)
@@ -1127,14 +1105,14 @@ theorem derivableInSizeAndWidth_le_step {H E v ℓ : ℕ} (P p y : Formula V)
   · intro val
     simp only [Proposition.eval_imp_bool, Proposition.neg, Proposition.eval_and_bool,
       Proposition.eval_or_bool, Proposition.eval_bot_bool, Bool.or_false,
-      eval_relNat, eval_leAddNat, var, Proposition.eval_atom_bool]
+      Formula.eval_relNat, Formula.eval_leAddNat, var, Proposition.eval_atom_bool]
     by_cases h₁ : (!(val 1 && val 0)) = true
-    · by_cases h₂ : bval ((varsFrom (3 + v) v).map (Proposition.eval val)) + (val 2).toNat =
-          bval ((varsFrom 3 v).map (Proposition.eval val)) + (val 2 || val 1).toNat
-      · by_cases h₃ : bval ((varsFrom 3 v).map (Proposition.eval val)) ≤ ℓ + (val 0).toNat
+    · by_cases h₂ : lsbValue ((varsFrom (3 + v) v).map (Proposition.eval val)) + (val 2).toNat =
+          lsbValue ((varsFrom 3 v).map (Proposition.eval val)) + (val 2 || val 1).toNat
+      · by_cases h₃ : lsbValue ((varsFrom 3 v).map (Proposition.eval val)) ≤ ℓ + (val 0).toNat
         · have h₄ := le_step_arith (val 0) (val 1) (val 2)
-            (bval ((varsFrom 3 v).map (Proposition.eval val)))
-            (bval ((varsFrom (3 + v) v).map (Proposition.eval val))) ℓ h₁ h₂ h₃
+            (lsbValue ((varsFrom 3 v).map (Proposition.eval val)))
+            (lsbValue ((varsFrom (3 + v) v).map (Proposition.eval val))) ℓ h₁ h₂ h₃
           simp [h₁, h₂, h₃, h₄]
         · simp [h₁, h₂, h₃]
       · simp [h₁, h₂]
@@ -1169,7 +1147,7 @@ theorem derivableInSizeAndWidth_le_step {H E v ℓ : ℕ} (P p y : Formula V)
     simp only [Proposition.size]
     omega
 
-/-- **Invariant initialization**: `bval C = 0 → bval C ≤ 0 + [⊥]`. -/
+/-- **Invariant initialization**: `lsbValue C = 0 → lsbValue C ≤ 0 + [⊥]`. -/
 theorem derivableInSizeAndWidth_le_init {H E v : ℕ} (C : List (Formula V)) (hC : C.length = v)
     (hv : v ≤ H + 1) (hE1 : 1 ≤ E) (hEC : ∀ x ∈ C, x.size ≤ E) :
     DerivableInSizeAndWidth Γ (imp (Formula.eqNat C 0) (Formula.leAddNat 0 ⊥ C))
@@ -1184,13 +1162,12 @@ theorem derivableInSizeAndWidth_le_init {H E v : ℕ} (C : List (Formula V)) (hC
       rw [hC]
       simp only [Proposition.atoms, List.mem_append] at ha
       rcases ha with ha | ha
-      · exact atoms_eqNat_lt (fun x hx b hb => by
-          have := atoms_varsFrom_lt 0 v x hx b hb; omega) a ha
+      · exact atoms_eqNat_lt (atoms_varsFrom_le_lt (by omega)) a ha
       · exact atoms_leAddNat_lt (fun _ h => by simp [Proposition.atoms] at h)
-          (fun x hx b hb => by have := atoms_varsFrom_lt 0 v x hx b hb; omega) a ha)
+          (atoms_varsFrom_le_lt (by omega)) a ha)
     (fun val => by
-      simp only [Proposition.eval_imp_bool, eval_eqNat, eval_leAddNat]
-      cases h₁ : decide (bval ((varsFrom 0 v).map (Proposition.eval val)) = 0)
+      simp only [Proposition.eval_imp_bool, Formula.eval_eqNat, Formula.eval_leAddNat]
+      cases h₁ : decide (lsbValue ((varsFrom 0 v).map (Proposition.eval val)) = 0)
       · simp
       · simp only [Bool.not_true, Bool.false_or, decide_eq_true_eq] at h₁ ⊢
         omega)
@@ -1210,7 +1187,7 @@ theorem derivableInSizeAndWidth_le_init {H E v : ℕ} (C : List (Formula V)) (hC
     simp only [Proposition.size]
     omega
 
-/-- **Invariant weakening between phases**: `bval C ≤ ℓ + [P] → bval C ≤ (ℓ + 1) + [⊥]`. -/
+/-- **Invariant weakening between phases**: `lsbValue C ≤ ℓ + [P] → lsbValue C ≤ (ℓ + 1) + [⊥]`. -/
 theorem derivableInSizeAndWidth_le_weaken {H E v ℓ : ℕ} (P : Formula V) (C : List (Formula V))
     (hC : C.length = v) (hv : v ≤ H + 1) (hE1 : 1 ≤ E) (hP : P.size ≤ E)
     (hEC : ∀ x ∈ C, x.size ≤ E) :
@@ -1225,14 +1202,12 @@ theorem derivableInSizeAndWidth_le_weaken {H E v ℓ : ℕ} (P : Formula V) (C :
     (fun a ha => by
       simp only [List.length_cons, hC, Proposition.atoms, List.mem_append] at ha ⊢
       rcases ha with ha | ha
-      · exact atoms_leAddNat_lt
-          (fun b hb => by simp only [Proposition.atoms, List.mem_singleton] at hb; omega)
-          (fun x hx b hb => by have := atoms_varsFrom_lt 1 v x hx b hb; omega) a ha
+      · exact atoms_leAddNat_lt (atoms_var_lt (by omega)) (atoms_varsFrom_le_lt (by omega)) a ha
       · exact atoms_leAddNat_lt (fun _ h => by simp [Proposition.atoms] at h)
-          (fun x hx b hb => by have := atoms_varsFrom_lt 1 v x hx b hb; omega) a ha)
+          (atoms_varsFrom_le_lt (by omega)) a ha)
     (fun val => by
-      simp only [Proposition.eval_imp_bool, eval_leAddNat]
-      cases h₁ : decide (bval ((varsFrom 1 v).map (Proposition.eval val)) ≤
+      simp only [Proposition.eval_imp_bool, Formula.eval_leAddNat]
+      cases h₁ : decide (lsbValue ((varsFrom 1 v).map (Proposition.eval val)) ≤
           ℓ + ((var 0).eval val).toNat)
       · simp
       · simp only [Bool.not_true, Bool.false_or, decide_eq_true_eq] at h₁ ⊢
@@ -1256,7 +1231,7 @@ theorem derivableInSizeAndWidth_le_weaken {H E v ℓ : ℕ} (P : Formula V) (C :
     simp only [Proposition.size]
     omega
 
-/-- **Final counting contradiction**: `bval C ≤ ℓ + [⊥]` and `bval C = ℓ + 1` imply `⊥`. -/
+/-- **Final counting contradiction**: `lsbValue C ≤ ℓ + [⊥]` and `lsbValue C = ℓ + 1` imply `⊥`. -/
 theorem derivableInSizeAndWidth_le_contra {H E v ℓ : ℕ} (C : List (Formula V))
     (hC : C.length = v) (hv : v ≤ H + 1) (hE1 : 1 ≤ E) (hEC : ∀ x ∈ C, x.size ≤ E) :
     DerivableInSizeAndWidth Γ (imp (Formula.leAddNat ℓ ⊥ C) (imp (Formula.eqNat C (ℓ + 1)) ⊥))
@@ -1272,13 +1247,12 @@ theorem derivableInSizeAndWidth_le_contra {H E v ℓ : ℕ} (C : List (Formula V
       simp only [Proposition.atoms, List.mem_append, List.not_mem_nil, or_false] at ha
       rcases ha with ha | ha
       · exact atoms_leAddNat_lt (fun _ h => by simp [Proposition.atoms] at h)
-          (fun x hx b hb => by have := atoms_varsFrom_lt 0 v x hx b hb; omega) a ha
-      · exact atoms_eqNat_lt (fun x hx b hb => by
-          have := atoms_varsFrom_lt 0 v x hx b hb; omega) a ha)
+          (atoms_varsFrom_le_lt (by omega)) a ha
+      · exact atoms_eqNat_lt (atoms_varsFrom_le_lt (by omega)) a ha)
     (fun val => by
-      simp only [Proposition.eval_imp_bool, eval_leAddNat, eval_eqNat]
-      by_cases h₁ : bval ((varsFrom 0 v).map (Proposition.eval val)) ≤ ℓ
-      · by_cases h₂ : bval ((varsFrom 0 v).map (Proposition.eval val)) = ℓ + 1
+      simp only [Proposition.eval_imp_bool, Formula.eval_leAddNat, Formula.eval_eqNat]
+      by_cases h₁ : lsbValue ((varsFrom 0 v).map (Proposition.eval val)) ≤ ℓ
+      · by_cases h₂ : lsbValue ((varsFrom 0 v).map (Proposition.eval val)) = ℓ + 1
         · omega
         · simp [h₁, h₂]
       · simp [h₁])
