@@ -41,7 +41,7 @@ randomness `r : Fin t → F`:
      hyperplanes intersect at the unique point `blakleyMkPoint s r` (`blakleyPoint_unique`,
      `blakleyReconstructOn_share_eq`, `blakleyReconstruct_share_eq`).
   2. **Secrecy / target avoidance (`tail_linearIndependent`):** for any `T` with `T.card ≤ t`, the
-     truncated tail normals `fun i : T => Fin.tail (normal i.1)` are linearly independent in
+     truncated tail normals `fun i : T => Fin.tail (normal i.val)` are linearly independent in
      `Fin t → F` — equivalently (`linearIndependent_tail_iff_cons_e0`), the unit secret vector
      `e₀ = Pi.single 0 1` together with `{normal i : i ∈ T}` is linearly independent.
 
@@ -100,13 +100,13 @@ variable {F : Type*} [Field F] {t n : ℕ}
 coalition `S`. -/
 @[expose] def blakleySubmatrix (normal : Fin n → Fin (t + 1) → F)
     (S : Finset (Fin n)) (hS : S.card = t + 1) : Matrix (Fin (t + 1)) (Fin (t + 1)) F :=
-  fun j => normal (S.orderIsoOfFin hS j).1
+  fun j => normal (S.orderIsoOfFin hS j).val
 
 /-- Square `t × t` matrix formed by the `Fin.tail` normal vectors of an ordered `t`-party
 coalition `T`. -/
 @[expose] def blakleyTailSubmatrix (normal : Fin n → Fin (t + 1) → F)
     (T : Finset (Fin n)) (hT : T.card = t) : Matrix (Fin t) (Fin t) F :=
-  fun j => Fin.tail (normal (T.orderIsoOfFin hT j).1)
+  fun j => Fin.tail (normal (T.orderIsoOfFin hT j).val)
 
 /-- Parameters for a `(t + 1, n)` Blakley geometric hyperplane secret-sharing scheme over field
 `F`. Every `(t + 1)`-subset of normals defines an invertible `(t + 1) × (t + 1)` intersection
@@ -120,7 +120,7 @@ structure BlakleyParams (F : Type*) [Field F] (t n : ℕ) where
     IsUnit (blakleySubmatrix normal S hS).det
   /-- Every `≤ t`-coalition has linearly independent `Fin.tail` normal vectors. -/
   tail_linearIndependent : ∀ T : Finset (Fin n), T.card ≤ t →
-    LinearIndependent F (fun i : ↥T => Fin.tail (normal i.1))
+    LinearIndependent F (fun i : ↥T => Fin.tail (normal i.val))
 
 private theorem linearIndependent_row_of_det_isUnit {m : ℕ} (M : Matrix (Fin m) (Fin m) F)
     (hdet : IsUnit M.det) : LinearIndependent F M.row := by
@@ -143,32 +143,33 @@ theorem blakleyTailLinearIndependent_of_card_eq {normal : Fin n → Fin (t + 1) 
     (hdet : ∀ T : Finset (Fin n), ∀ hT : T.card = t,
       IsUnit (blakleyTailSubmatrix normal T hT).det)
     (T : Finset (Fin n)) (hle : T.card ≤ t) :
-    LinearIndependent F (fun i : ↥T => Fin.tail (normal i.1)) := by
+    LinearIndependent F (fun i : ↥T => Fin.tail (normal i.val)) := by
   have ht_univ : t ≤ (Finset.univ : Finset (Fin n)).card := by simpa using ht
   obtain ⟨T', hsub, -, hT'⟩ :=
     Finset.exists_subsuperset_card_eq (Finset.subset_univ T) hle ht_univ
   have hrow : LinearIndependent F (blakleyTailSubmatrix normal T' hT').row :=
     linearIndependent_row_of_det_isUnit _ (hdet T' hT')
   let e : ↥T' ≃ Fin t := (T'.orderIsoOfFin hT').symm.toEquiv
-  have hT'lin : LinearIndependent F (fun i : ↥T' => Fin.tail (normal i.1)) := by
+  have hT'lin : LinearIndependent F (fun i : ↥T' => Fin.tail (normal i.val)) := by
     convert hrow.comp e e.injective with i
-    exact congrArg (fun x => Fin.tail (normal x.1)) ((T'.orderIsoOfFin hT').apply_symm_apply i).symm
-  exact hT'lin.comp (fun i : ↥T => (⟨i.1, hsub i.2⟩ : ↥T'))
+    exact congrArg (fun x => Fin.tail (normal x.val))
+      ((T'.orderIsoOfFin hT').apply_symm_apply i).symm
+  exact hT'lin.comp (fun i : ↥T => (⟨i.val, hsub i.property⟩ : ↥T'))
     fun a b hab => Subtype.ext (congrArg (Subtype.val : ↥T' → Fin n) hab)
 
 /-- Tail linear independence of `{normal i : i ∈ T}` is equivalent to linear independence of the
 extended family `{e₀} ∪ {normal i : i ∈ T}` in `Fin (t + 1) → F`. -/
 theorem linearIndependent_tail_iff_cons_e0 (normal : Fin n → Fin (t + 1) → F)
     (T : Finset (Fin n)) :
-    LinearIndependent F (fun i : ↥T => Fin.tail (normal i.1)) ↔
+    LinearIndependent F (fun i : ↥T => Fin.tail (normal i.val)) ↔
       LinearIndependent F
-        (Option.elim · (Pi.single (0 : Fin (t + 1)) (1 : F)) (fun i : ↥T => normal i.1)) := by
+        (Option.elim · (Pi.single (0 : Fin (t + 1)) (1 : F)) (fun i : ↥T => normal i.val)) := by
   rw [Fintype.linearIndependent_iff, Fintype.linearIndependent_iff]
   constructor
   · intro htail c hc x
     rw [Fintype.sum_option] at hc
     have htail_sum :
-        ∑ i : ↥T, c (some i) • Fin.tail (normal i.1) = 0 := by
+        ∑ i : ↥T, c (some i) • Fin.tail (normal i.val) = 0 := by
       ext j
       have hj := congrFun hc j.succ
       simp only [Finset.sum_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul, Pi.zero_apply,
@@ -186,10 +187,10 @@ theorem linearIndependent_tail_iff_cons_e0 (normal : Fin n → Fin (t + 1) → F
     | none => exact hzero
     | some i => exact hsome i
   · intro hext c hc i
-    let d : Option ↥T → F := fun x => Option.elim x (-∑ j : ↥T, c j * normal j.1 0) c
+    let d : Option ↥T → F := fun x => Option.elim x (-∑ j : ↥T, c j * normal j.val 0) c
     have hd :
         ∑ x : Option ↥T, d x •
-            Option.elim x (Pi.single (0 : Fin (t + 1)) (1 : F)) (fun j : ↥T => normal j.1) =
+            Option.elim x (Pi.single (0 : Fin (t + 1)) (1 : F)) (fun j : ↥T => normal j.val) =
           0 := by
       rw [Fintype.sum_option]
       ext k
@@ -281,7 +282,7 @@ theorem blakleyPoint_unique (params : BlakleyParams F t n) {S : Finset (Fin n)}
   let M := blakleySubmatrix params.normal S hS
   have hmul : M *ᵥ p = M *ᵥ blakleyMkPoint s r := by
     ext j
-    exact hp (S.orderIsoOfFin hS j).1 (S.orderIsoOfFin hS j).2
+    exact hp (S.orderIsoOfFin hS j).val (S.orderIsoOfFin hS j).property
   calc p = 1 *ᵥ p := by simp
     _ = (M⁻¹ * M) *ᵥ p := by rw [Matrix.nonsing_inv_mul M (params.det_isUnit S hS)]
     _ = M⁻¹ *ᵥ (M *ᵥ p) := by rw [Matrix.mulVec_mulVec]
@@ -293,20 +294,20 @@ theorem blakleyPoint_unique (params : BlakleyParams F t n) {S : Finset (Fin n)}
 /-- Exact point recovery on any `(t + 1)`-party coalition. -/
 theorem blakleyReconstructPointOn_share_eq (params : BlakleyParams F t n)
     (S : Finset (Fin n)) (hS : S.card = t + 1) (r : Fin t → F) (s : F) :
-    blakleyReconstructPointOn params S hS (fun i => blakleyShare params r s i.1) =
+    blakleyReconstructPointOn params S hS (fun i => blakleyShare params r s i.val) =
       blakleyMkPoint s r := by
   let M := blakleySubmatrix params.normal S hS
-  have hvec : (fun j => blakleyShare params r s (S.orderIsoOfFin hS j).1) =
+  have hvec : (fun j => blakleyShare params r s (S.orderIsoOfFin hS j).val) =
       M *ᵥ blakleyMkPoint s r :=
     rfl
-  change M⁻¹ *ᵥ (fun j => blakleyShare params r s (S.orderIsoOfFin hS j).1) = blakleyMkPoint s r
+  change M⁻¹ *ᵥ (fun j => blakleyShare params r s (S.orderIsoOfFin hS j).val) = blakleyMkPoint s r
   rw [hvec, Matrix.mulVec_mulVec, Matrix.nonsing_inv_mul M (params.det_isUnit S hS),
     Matrix.one_mulVec]
 
 /-- Exact secret reconstruction on any `(t + 1)`-party coalition `S`. -/
 theorem blakleyReconstructOn_share_eq (params : BlakleyParams F t n)
     (S : Finset (Fin n)) (hS : S.card = t + 1) (r : Fin t → F) (s : F) :
-    blakleyReconstructOn params S hS (fun i => blakleyShare params r s i.1) = s := by
+    blakleyReconstructOn params S hS (fun i => blakleyShare params r s i.val) = s := by
   simp only [blakleyReconstructOn, blakleyReconstructPointOn_share_eq, blakleyMkPoint_zero]
 
 /-- Secret reconstruction from any coalition `S` with `t + 1 ≤ S.card`, restricting to a chosen
@@ -317,15 +318,15 @@ theorem blakleyReconstructOn_share_eq (params : BlakleyParams F t n)
   if h : t + 1 ≤ S.card then
     let ex := Finset.exists_subset_card_eq h
     let S₀ := ex.choose
-    blakleyReconstructOn params S₀ ex.choose_spec.2
-      fun i => shares ⟨i.1, ex.choose_spec.1 i.2⟩
+    blakleyReconstructOn params S₀ ex.choose_spec.right
+      fun i => shares ⟨i.val, ex.choose_spec.left i.property⟩
   else
     0
 
 /-- Any coalition of size at least `t + 1` reconstructs the exact secret. -/
 theorem blakleyReconstruct_share_eq (params : BlakleyParams F t n)
     {S : Finset (Fin n)} (hS : t + 1 ≤ S.card) (r : Fin t → F) (s : F) :
-    blakleyReconstruct params S (fun i => blakleyShare params r s i.1) = s := by
+    blakleyReconstruct params S (fun i => blakleyShare params r s i.val) = s := by
   classical
   simp only [blakleyReconstruct, hS, ↓reduceDIte]
   exact blakleyReconstructOn_share_eq params _ _ r s
@@ -341,15 +342,15 @@ theorem blakleyAccessStructure_authorized_iff (t n : ℕ) (S : Finset (Fin n)) :
 
 private def blakleyShareZeroRestrictHom (params : BlakleyParams F t n) (T : Finset (Fin n)) :
     (Fin t → F) →+ (↥T → F) where
-  toFun r i := blakleyShare params r 0 i.1
-  map_zero' := by ext i; exact blakleyShare_zero params i.1
+  toFun r i := blakleyShare params r 0 i.val
+  map_zero' := by ext i; exact blakleyShare_zero params i.val
   map_add' r₁ r₂ := by
     ext i
-    simpa using blakleyShare_add params r₁ r₂ 0 0 i.1
+    simpa using blakleyShare_add params r₁ r₂ 0 0 i.val
 
 private theorem blakleyShareZeroRestrictHom_apply (params : BlakleyParams F t n)
     (T : Finset (Fin n)) (r : Fin t → F) (i : ↥T) :
-    blakleyShareZeroRestrictHom params T r i = dotProduct (Fin.tail (params.normal i.1)) r := by
+    blakleyShareZeroRestrictHom params T r i = dotProduct (Fin.tail (params.normal i.val)) r := by
   simp only [blakleyShareZeroRestrictHom, AddMonoidHom.coe_mk, ZeroHom.coe_mk, blakleyShare,
     dotProduct, Fin.sum_univ_succ, blakleyMkPoint_zero, mul_zero, zero_add]
   rfl
@@ -357,7 +358,7 @@ private theorem blakleyShareZeroRestrictHom_apply (params : BlakleyParams F t n)
 private theorem blakleyShareZeroRestrictHom_surjective (params : BlakleyParams F t n)
     (T : Finset (Fin n)) (hT : T.card ≤ t) :
     Function.Surjective (blakleyShareZeroRestrictHom params T) := by
-  let A : Matrix ↥T (Fin t) F := fun i => Fin.tail (params.normal i.1)
+  let A : Matrix ↥T (Fin t) F := fun i => Fin.tail (params.normal i.val)
   have hrow : LinearIndependent F A.row := params.tail_linearIndependent T hT
   intro σ
   obtain ⟨r, hr⟩ := hrow.mulVec_surjective σ
@@ -381,13 +382,13 @@ theorem blakley_viewDist_eq_uniform [Fintype F] (params : BlakleyParams F t n)
         (blakleyShare params) T s =
       PMF.uniformOfFintype (↥T → F) := by
   have hshift :
-      (fun r : Fin t → F => fun i : ↥T => blakleyShare params r s i.1) =
-        (Equiv.addLeft (fun i : ↥T => blakleyShare params 0 s i.1)) ∘
+      (fun r : Fin t → F => fun i : ↥T => blakleyShare params r s i.val) =
+        (Equiv.addLeft (fun i : ↥T => blakleyShare params 0 s i.val)) ∘
           blakleyShareZeroRestrictHom params T := by
     ext r i
-    exact blakleyShare_decompose params r s i.1
+    exact blakleyShare_decompose params r s i.val
   change (PMF.uniformOfFintype (Fin t → F)).map
-      (fun r : Fin t → F => fun i : ↥T => blakleyShare params r s i.1) = _
+      (fun r : Fin t → F => fun i : ↥T => blakleyShare params r s i.val) = _
   rw [hshift, ← PMF.map_comp,
     Cslib.Probability.PMF.uniformOfFintype_map_addHom (blakleyShareZeroRestrictHom params T)
       (blakleyShareZeroRestrictHom_surjective params T hT),
@@ -402,19 +403,19 @@ theorem blakley_viewDist_eq (params : BlakleyParams F t n)
     AccessStructure.viewDistOf Q (blakleyShare params) T s₀ =
       AccessStructure.viewDistOf Q (blakleyShare params) T s₁ := by
   have hle : T.card ≤ t := Nat.lt_succ_iff.mp (not_le.mp hT)
-  let diff : ↥T → F := fun i => blakleyShare params 0 (s₀ - s₁) i.1
+  let diff : ↥T → F := fun i => blakleyShare params 0 (s₀ - s₁) i.val
   obtain ⟨δ, hδ⟩ := blakleyShareZeroRestrictHom_surjective params T hle diff
   refine AccessStructure.viewDistOf_eq_of_map_add_eq (hQ δ) fun r => ?_
   ext i
-  have h1 := blakleyShare_decompose params r s₀ i.1
-  have h2 := blakleyShare_decompose params (r + δ) s₁ i.1
-  have hδi : blakleyShare params δ 0 i.1 = blakleyShare params 0 (s₀ - s₁) i.1 := congrFun hδ i
-  have hrδ : blakleyShare params (r + δ) 0 i.1 =
-      blakleyShare params r 0 i.1 + blakleyShare params δ 0 i.1 := by
-    simpa using blakleyShare_add params r δ 0 0 i.1
-  have hs0 : blakleyShare params 0 s₀ i.1 =
-      blakleyShare params 0 s₁ i.1 + blakleyShare params 0 (s₀ - s₁) i.1 := by
-    have ha := blakleyShare_add params 0 0 s₁ (s₀ - s₁) i.1
+  have h1 := blakleyShare_decompose params r s₀ i.val
+  have h2 := blakleyShare_decompose params (r + δ) s₁ i.val
+  have hδi : blakleyShare params δ 0 i.val = blakleyShare params 0 (s₀ - s₁) i.val := congrFun hδ i
+  have hrδ : blakleyShare params (r + δ) 0 i.val =
+      blakleyShare params r 0 i.val + blakleyShare params δ 0 i.val := by
+    simpa using blakleyShare_add params r δ 0 0 i.val
+  have hs0 : blakleyShare params 0 s₀ i.val =
+      blakleyShare params 0 s₁ i.val + blakleyShare params 0 (s₀ - s₁) i.val := by
+    have ha := blakleyShare_add params 0 0 s₁ (s₀ - s₁) i.val
     rw [add_zero, add_sub_cancel] at ha
     exact ha
   rw [h1, h2, hrδ, hδi, hs0]
@@ -489,7 +490,7 @@ private theorem blakley_sum_univ_one {M : Type*} [AddCommMonoid M]
     ∑ x, f x = f ⟨0, Nat.zero_lt_one⟩ := by
   refine Finset.sum_eq_single (Fin.mk 0 Nat.zero_lt_one) (fun x _ hx => ?_) (fun hnot => ?_)
   · exact absurd (Fin.ext (by
-      have hlt : x.1 < 1 := x.isLt
+      have hlt : x.val < 1 := x.isLt
       omega)) hx
   · exact absurd (Finset.mem_univ _) hnot
 
@@ -508,12 +509,12 @@ theorem blakleyMSP_accepts_iff (params : BlakleyParams F t n) (S : Finset (Fin n
   · rintro ⟨w, hw⟩
     by_contra hlt
     have hle : S.card ≤ t := Nat.lt_succ_iff.mp (not_le.mp hlt)
-    have hw' : (∑ i : ↥S, w i ⟨0, Nat.zero_lt_one⟩ • params.normal i.1) =
+    have hw' : (∑ i : ↥S, w i ⟨0, Nat.zero_lt_one⟩ • params.normal i.val) =
         Pi.single (M := fun _ => F) (0 : Fin (t + 1)) (1 : F) := by
       have hw0 := hw
       simp only [blakleyMSP_vecMul, MonotoneSpanProgram.target] at hw0
       exact hw0
-    have htail_sum : ∑ i : ↥S, w i ⟨0, Nat.zero_lt_one⟩ • Fin.tail (params.normal i.1) = 0 := by
+    have htail_sum : ∑ i : ↥S, w i ⟨0, Nat.zero_lt_one⟩ • Fin.tail (params.normal i.val) = 0 := by
       ext j
       have hj := congrFun hw' j.succ
       simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul,
@@ -538,13 +539,13 @@ theorem blakleyMSP_accepts_iff (params : BlakleyParams F t n) (S : Finset (Fin n
         Matrix.one_mulVec]
     let g : Fin n → Fin (t + 1) → F := fun i =>
       if hi : i ∈ S₀ then v ((S₀.orderIsoOfFin hS₀).symm ⟨i, hi⟩) • params.normal i else 0
-    let w : (i : ↥S) → Fin ((blakleyMSP params).rowDim i.1) → F := fun i _ =>
-      if hi : i.1 ∈ S₀ then v ((S₀.orderIsoOfFin hS₀).symm ⟨i.1, hi⟩) else 0
+    let w : (i : ↥S) → Fin ((blakleyMSP params).rowDim i.val) → F := fun i _ =>
+      if hi : i.val ∈ S₀ then v ((S₀.orderIsoOfFin hS₀).symm ⟨i.val, hi⟩) else 0
     refine ⟨w, ?_⟩
-    have hcoe : (∑ i : ↥S, w i ᵥ* (blakleyMSP params).matrix i.1) = ∑ i : ↥S, g i.1 := by
+    have hcoe : (∑ i : ↥S, w i ᵥ* (blakleyMSP params).matrix i.val) = ∑ i : ↥S, g i.val := by
       refine Finset.sum_congr rfl fun i _ => ?_
       rw [blakleyMSP_vecMul]
-      change (w i ⟨0, Nat.zero_lt_one⟩) • params.normal i.1 = g i.1
+      change (w i ⟨0, Nat.zero_lt_one⟩) • params.normal i.val = g i.val
       dsimp only [w, g]
       split_ifs
       · rfl
@@ -552,16 +553,16 @@ theorem blakleyMSP_accepts_iff (params : BlakleyParams F t n) (S : Finset (Fin n
     rw [hcoe, Finset.sum_coe_sort S g, ← Finset.sum_subset hsub (fun i _ hni => by simp [g, hni]),
       ← Finset.sum_coe_sort S₀ g]
     have hg₀ :
-        (∑ i : ↥S₀, g i.1) =
-          ∑ i : ↥S₀, v ((S₀.orderIsoOfFin hS₀).symm i) • params.normal i.1 := by
+        (∑ i : ↥S₀, g i.val) =
+          ∑ i : ↥S₀, v ((S₀.orderIsoOfFin hS₀).symm i) • params.normal i.val := by
       refine Finset.sum_congr rfl fun i _ => ?_
-      simp [g, i.2]
+      simp [g, i.property]
     rw [hg₀, ← (S₀.orderIsoOfFin hS₀).toEquiv.sum_comp]
     have hsimp :
         (∑ i : Fin (t + 1),
             v ((S₀.orderIsoOfFin hS₀).symm ((S₀.orderIsoOfFin hS₀).toEquiv i)) •
-              params.normal ((S₀.orderIsoOfFin hS₀).toEquiv i).1) =
-          ∑ j : Fin (t + 1), v j • params.normal (S₀.orderIsoOfFin hS₀ j).1 := by
+              params.normal ((S₀.orderIsoOfFin hS₀).toEquiv i).val) =
+          ∑ j : Fin (t + 1), v j • params.normal (S₀.orderIsoOfFin hS₀ j).val := by
       refine Finset.sum_congr rfl fun j _ => ?_
       dsimp only [OrderIso.coe_toEquiv]
       rw [OrderIso.symm_apply_apply]

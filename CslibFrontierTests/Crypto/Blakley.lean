@@ -62,8 +62,8 @@ local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
       decide
     have hmat :
         blakleySubmatrix normal23 S hS =
-          Matrix.of ![normal23 (S.orderIsoOfFin hS 0).1,
-            normal23 (S.orderIsoOfFin hS 1).1] := by
+          Matrix.of ![normal23 (S.orderIsoOfFin hS 0).val,
+            normal23 (S.orderIsoOfFin hS 1).val] := by
       ext i j
       fin_cases i <;> rfl
     rw [hmat]
@@ -74,7 +74,7 @@ local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
       have hsingle : ∀ a : Fin 3, (Matrix.of ![Fin.tail (normal23 a)]).det ≠ 0 := by decide
       have hmat :
           blakleyTailSubmatrix normal23 T hT =
-            Matrix.of ![Fin.tail (normal23 (T.orderIsoOfFin hT 0).1)] := by
+            Matrix.of ![Fin.tail (normal23 (T.orderIsoOfFin hT 0).val)] := by
         ext i j
         fin_cases i
         rfl
@@ -83,12 +83,12 @@ local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
 
 theorem blakley23_reconstruct_02 (r : Fin 1 → ZMod 7) (s : ZMod 7) :
     blakleyReconstruct params23 {0, 2}
-        (fun i => blakleyShare params23 r s i.1) = s :=
+        (fun i => blakleyShare params23 r s i.val) = s :=
   blakleyReconstruct_share_eq params23 (by decide) r s
 
 theorem blakley23_reconstruct_all (r : Fin 1 → ZMod 7) (s : ZMod 7) :
     blakleyReconstruct params23 {0, 1, 2}
-        (fun i => blakleyShare params23 r s i.1) = s :=
+        (fun i => blakleyShare params23 r s i.val) = s :=
   blakleyReconstruct_share_eq params23 (by decide) r s
 
 theorem blakley23_add (r₁ r₂ : Fin 1 → ZMod 7) (s₁ s₂ : ZMod 7) (i : Fin 3) :
@@ -132,9 +132,9 @@ theorem blakley23_msp_accessStructure :
       decide
     have hmat :
         blakleySubmatrix normal34 S hS =
-          Matrix.of ![normal34 (S.orderIsoOfFin hS 0).1,
-            normal34 (S.orderIsoOfFin hS 1).1,
-            normal34 (S.orderIsoOfFin hS 2).1] := by
+          Matrix.of ![normal34 (S.orderIsoOfFin hS 0).val,
+            normal34 (S.orderIsoOfFin hS 1).val,
+            normal34 (S.orderIsoOfFin hS 2).val] := by
       ext i j
       fin_cases i <;> rfl
     rw [hmat]
@@ -149,8 +149,8 @@ theorem blakley23_msp_accessStructure :
         decide
       have hmat :
           blakleyTailSubmatrix normal34 T hT =
-            Matrix.of ![Fin.tail (normal34 (T.orderIsoOfFin hT 0).1),
-              Fin.tail (normal34 (T.orderIsoOfFin hT 1).1)] := by
+            Matrix.of ![Fin.tail (normal34 (T.orderIsoOfFin hT 0).val),
+              Fin.tail (normal34 (T.orderIsoOfFin hT 1).val)] := by
         ext i j
         fin_cases i <;> rfl
       rw [hmat]
@@ -158,7 +158,7 @@ theorem blakley23_msp_accessStructure :
 
 theorem blakley34_reconstruct_023 (r : Fin 2 → ZMod 11) (s : ZMod 11) :
     blakleyReconstruct params34 {0, 2, 3}
-        (fun i => blakleyShare params34 r s i.1) = s :=
+        (fun i => blakleyShare params34 r s i.val) = s :=
   blakleyReconstruct_share_eq params34 (by decide) r s
 
 theorem blakley34_point_unique (r : Fin 2 → ZMod 11) (s : ZMod 11) {p : Fin 3 → ZMod 11}
@@ -200,12 +200,12 @@ theorem e0_normal_leaks_secret :
       (AccessStructure.viewDistOf (PMF.uniformOfFintype (Fin 1 → ZMod 7)) badShare {0} 0)
           (fun _ => 0) = 1 := by
     have hconst : (fun r : Fin 1 → ZMod 7 => fun i : ↥({0} : Finset (Fin 1)) =>
-        badShare r 0 i.1) =
+        badShare r 0 i.val) =
         Function.const (Fin 1 → ZMod 7) (fun _ : ↥({0} : Finset (Fin 1)) => (0 : ZMod 7)) := by
       ext r i
       simp [badShare, blakleyMkPoint, dotProduct, Fin.sum_univ_two]
     change ((PMF.uniformOfFintype (Fin 1 → ZMod 7)).map
-        (fun r : Fin 1 → ZMod 7 => fun i : ↥({0} : Finset (Fin 1)) => badShare r 0 i.1))
+        (fun r : Fin 1 → ZMod 7 => fun i : ↥({0} : Finset (Fin 1)) => badShare r 0 i.val))
         (fun _ => 0) = 1
     rw [hconst, PMF.map_const, PMF.pure_apply]
     split_ifs with heq
@@ -215,12 +215,12 @@ theorem e0_normal_leaks_secret :
       (AccessStructure.viewDistOf (PMF.uniformOfFintype (Fin 1 → ZMod 7)) badShare {0} 1)
           (fun _ => 0) = 0 := by
     have hconst : (fun r : Fin 1 → ZMod 7 => fun i : ↥({0} : Finset (Fin 1)) =>
-        badShare r 1 i.1) =
+        badShare r 1 i.val) =
         Function.const (Fin 1 → ZMod 7) (fun _ : ↥({0} : Finset (Fin 1)) => (1 : ZMod 7)) := by
       ext r i
       simp [badShare, blakleyMkPoint, dotProduct, Fin.sum_univ_two]
     change ((PMF.uniformOfFintype (Fin 1 → ZMod 7)).map
-        (fun r : Fin 1 → ZMod 7 => fun i : ↥({0} : Finset (Fin 1)) => badShare r 1 i.1))
+        (fun r : Fin 1 → ZMod 7 => fun i : ↥({0} : Finset (Fin 1)) => badShare r 1 i.val))
         (fun _ => 0) = 0
     rw [hconst, PMF.map_const, PMF.pure_apply]
     have hne : (fun _ : ↥({0} : Finset (Fin 1)) => (0 : ZMod 7)) ≠ fun _ => 1 := by
