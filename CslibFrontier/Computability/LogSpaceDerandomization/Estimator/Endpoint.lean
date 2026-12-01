@@ -15,9 +15,11 @@ import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Conditioni
 /-!
 # The estimate of the reward at one vertex
 
-At a budget and a field that are exponential in the logarithm of the number of vertices only, the
-estimate of the reward of a late stage, at the primary copy of a vertex, is close to the solution of
-`(1 - S) p = e` for most environments that retain this copy.
+For a base matrix with at most `2 ^ L` vertices, the estimator budget is linear in `L` and the
+field size is exponential in `L`. At the primary copy of a vertex in the final stage, the reward
+estimate is within `1 / 4` of the solution of `(1 - S) q = e` in at least three quarters of the
+environments that retain this copy. The conditioning argument uses the fourth-moment bound of
+this estimator with fixed tolerances.
 
 ## Main results
 
@@ -26,7 +28,8 @@ estimate of the reward of a late stage, at the primary copy of a vertex, is clos
 ## References
 
 * [OpenAI, *Exact Derandomization of Logarithmic Space: L = RL = BPL*][OpenAI2026LogSpace],
-  Sections 7–8 (preprint, not peer reviewed).
+  Sections 7–8 for the estimator and Section 12.2, Lemma 12.2, for conditioning at one vertex
+  (preprint, not peer reviewed).
 -/
 
 public section
