@@ -139,8 +139,8 @@ private theorem block_edgeCut_sdiff (hM_ne : D.M.Nonempty) (B : D.Q.blocks) (f :
     rw [← hpre, ← Multigraph.edgeCut_singleton _ D.Q.quotient_loopless]
     ext g
     simp only [Multigraph.mem_edgeCut, mem_preimage, mem_singleton_iff, mem_image,
-      Subtype.exists, exists_and_right, exists_eq_right, Multigraph.Compression.quotient_src,
-      Multigraph.Compression.quotient_tgt]
+      Subtype.exists, exists_and_right, exists_eq_right, Multigraph.CompressionBlocks.quotient_src,
+      Multigraph.CompressionBlocks.quotient_tgt]
     exact ⟨fun h => ⟨fun heq => h (by rw [heq]), h⟩, fun ⟨_, h⟩ => h⟩
   rw [hcut]
   ext g
@@ -177,8 +177,8 @@ private theorem edgeCut_src_inter_tgt (e : D.eqPairs) :
     let gx : D.Q.external := ⟨g, hext⟩
     suffices gx = e.val from congrArg Subtype.val this
     apply hinj
-    simp only [Multigraph.ends, Multigraph.Compression.quotient_src,
-      Multigraph.Compression.quotient_tgt, Sym2.eq_iff]
+    simp only [Multigraph.ends, Multigraph.CompressionBlocks.quotient_src,
+      Multigraph.CompressionBlocks.quotient_tgt, Sym2.eq_iff]
     change (D.Q.blockOf (src g) = B₁ ∧ D.Q.blockOf (tgt g) = B₂) ∨
       (D.Q.blockOf (src g) = B₂ ∧ D.Q.blockOf (tgt g) = B₁)
     by_cases hs₁ : D.Q.blockOf (src g) = B₁

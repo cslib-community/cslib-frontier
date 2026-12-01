@@ -44,6 +44,8 @@ public section
 
 namespace Cslib.Circuits.Frontier.Multigraph.Compression
 
+open CompressionBlocks
+
 open Set
 
 variable {V E : Type*} {G : Multigraph V E} {d : ℕ} {c : Compression G d}

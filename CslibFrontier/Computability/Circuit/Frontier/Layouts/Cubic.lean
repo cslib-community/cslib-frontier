@@ -68,6 +68,8 @@ def CubicLayoutBound (c : ℝ) : Prop :=
 
 namespace Multigraph.Compression
 
+open CompressionBlocks
+
 variable {V E : Type*} {G : Multigraph V E} {c : Compression G 3}
 
 /-- In a saturated compression with budget three, two distinct blocks are joined by at most one

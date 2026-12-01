@@ -31,7 +31,7 @@ import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 For a circuit computing `x ↦ M x` for a totally regular `N × N` matrix `M`, the entering directed
 edge cut `inCut` of *any* vertex set `P` satisfies `|inCut P| ≥ min (N - |X(P)|) |Y(P)|`
 (`Compiler.min_le_ncard_inCut`). Unlike layout width, this one-way bound needs only a *single*
-oriented cut, and it survives arbitrary multigraph compressions (`Compression.quotient`) even when
+oriented cut and survives multigraph compression (`CompressionBlocks.quotient`) even when
 contracting blocks introduces **directed cycles** in the quotient `Q`: topological wire induction
 runs on the uncompressed acyclic circuit graph `Compiler.graph c`, while external entering edges
 biject onto `Q.inCut` (`Compression.ncard_inCut_preimage`, `Compiler.min_le_ncard_inCut_quotient`).
