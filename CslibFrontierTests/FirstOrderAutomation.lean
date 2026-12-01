@@ -256,6 +256,22 @@ example (x : Fin 2 → M) :
   fail_if_success fo_simp
   exact realize_rel₂ x _ 0 1
 
+/-- `reduceFunVecCons` expands `Fin 1`, `Fin 2` and `Fin 3` lambdas over `Matrix.vecCons` into
+explicit tuple literals, while leaving lambdas without `Matrix.vecCons` untouched. -/
+example (u v : Fin 3 → M) :
+    (fun i : Fin 1 => (![u] (![((0 : Fin 1), (2 : Fin 3))] i).1)
+        (![((0 : Fin 1), (2 : Fin 3))] i).2) = ![u 2] ∧
+    (fun i : Fin 2 => (![u, v] (![((0 : Fin 2), (0 : Fin 3)), (1, 2)] i).1)
+        (![((0 : Fin 2), (0 : Fin 3)), (1, 2)] i).2) = ![u 0, v 2] ∧
+    (fun i : Fin 3 => (![u, v] (![((0 : Fin 2), (0 : Fin 3)), (1, 1), (0, 2)] i).1)
+        (![((0 : Fin 2), (0 : Fin 3)), (1, 1), (0, 2)] i).2) = ![u 0, v 1, u 2] := by
+  fo_simp
+
+example (f : Fin 2 → M) (h : (fun i : Fin 2 => f i) = ![f 0, f 1]) :
+    (fun i : Fin 2 => f i) = ![f 0, f 1] := by
+  fail_if_success fo_simp
+  exact h
+
 end Simp
 
 /-! ### `fo_reduction` -/

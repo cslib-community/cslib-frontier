@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Reduction
 public import CslibFrontier.Logics.FirstOrder.Problems.SizedGraph
 import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Tagged
+import CslibFrontier.Tactic.FirstOrder
 
 /-!
 # Canonical ordered independent set, clique, and vertex cover
@@ -150,50 +151,27 @@ noncomputable def complementEdgesInterpretation :
   FullTupleInterpretation.ofQFProjection complementEdgesFormula
 
 theorem isQFProjection_complementEdgesInterpretation :
-    complementEdgesInterpretation.IsQFProjection :=
-  FullTupleInterpretation.isQFProjection_ofQFProjection complementEdgesFormula fun R => by
-    cases R
-    · exact ⟨QFNumeric.isQF_varEq _ _, ProjectionFormula.isQF_const false,
-        ProjectionFormula.isQF_negLit _ _⟩
-    · exact ProjectionFormula.isQF_posLit _ _
+    complementEdgesInterpretation.IsQFProjection := by
+  fo_qf [complementEdgesInterpretation, complementEdgesFormula]
 
 section ComplementProofs
 
 private def singletonTupleEquiv (n : ℕ) : Fin n ≃ (Fin 1 → Fin n) :=
   (Equiv.funUnique (Fin 1) (Fin n)).symm
 
-private theorem pair_args_eq {α : Type*} (u v : Fin 1 → α) :
-    (fun i : Fin 2 =>
-      (![u, v] (![((0 : Fin 2), (0 : Fin 1)), (1, 0)] i).1)
-        (![((0 : Fin 2), (0 : Fin 1)), (1, 0)] i).2) = ![u 0, v 0] :=
-  funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)
-
-private theorem single_args_eq {α : Type*} (u : Fin 1 → α) :
-    (fun i : Fin 1 =>
-      (![u] (![((0 : Fin 1), (0 : Fin 1))] i).1)
-        (![((0 : Fin 1), (0 : Fin 1))] i).2) = ![u 0] :=
-  funext (Fin.forall_fin_one.2 rfl)
-
 private theorem relMap_complementEdges_adj (M : Structure FO.sizedGraph) {x y : M}
     (hxy : x ≠ y) :
     (complementEdgesInterpretation.tupleStructure M).RelMap FO.sizedGraph.adj
         ![singletonTupleEquiv M.size x, singletonTupleEquiv M.size y] ↔
       ¬ RelMap (M := M) FO.sizedGraph.adj ![x, y] := by
-  rw [complementEdgesInterpretation,
-    FullTupleInterpretation.relMap_tupleStructure_ofQFProjection,
-    complementEdgesFormula, ProjectionFormula.realize_toFormula_branch]
-  simp only [QFNumeric.realize_varEq, Matrix.cons_val_zero, Matrix.cons_val_one,
-    Matrix.cons_val_fin_one, ProjectionFormula.realize_const_false, and_false, false_or,
-    ProjectionFormula.realize_negLit, pair_args_eq]
-  exact and_iff_right hxy
+  fo_simp [complementEdgesInterpretation, complementEdgesFormula, singletonTupleEquiv,
+    Equiv.funUnique_symm_apply, uniqueElim_const, hxy]
 
 private theorem relMap_complementEdges_size (M : Structure FO.sizedGraph)
     (u : Fin 1 → Fin M.size) :
     (complementEdgesInterpretation.tupleStructure M).RelMap FO.sizedGraph.size ![u] ↔
       RelMap (M := M) FO.sizedGraph.size ![u 0] := by
-  rw [complementEdgesInterpretation,
-    FullTupleInterpretation.relMap_tupleStructure_ofQFProjection,
-    complementEdgesFormula, ProjectionFormula.realize_posLit, single_args_eq]
+  fo_simp [complementEdgesInterpretation, complementEdgesFormula]
 
 private theorem ncard_size_eq_of_iff (M : Structure FO.sizedGraph)
     (S : FO.sizedGraph.Structure (Fin 1 → Fin M.size))
@@ -275,11 +253,8 @@ noncomputable def complementSizeInterpretation :
   FullTupleInterpretation.ofQFProjection complementSizeFormula
 
 theorem isQFProjection_complementSizeInterpretation :
-    complementSizeInterpretation.IsQFProjection :=
-  FullTupleInterpretation.isQFProjection_ofQFProjection complementSizeFormula fun R => by
-    cases R
-    · exact ProjectionFormula.isQF_posLit _ _
-    · exact ProjectionFormula.isQF_negLit _ _
+    complementSizeInterpretation.IsQFProjection := by
+  fo_qf [complementSizeInterpretation, complementSizeFormula]
 
 section ComplementSizeProofs
 
@@ -287,18 +262,14 @@ private theorem relMap_complementSize_adj (M : Structure FO.sizedGraph) (x y : M
     (complementSizeInterpretation.tupleStructure M).RelMap FO.sizedGraph.adj
         ![singletonTupleEquiv M.size x, singletonTupleEquiv M.size y] ↔
       RelMap (M := M) FO.sizedGraph.adj ![x, y] := by
-  rw [complementSizeInterpretation,
-    FullTupleInterpretation.relMap_tupleStructure_ofQFProjection,
-    complementSizeFormula, ProjectionFormula.realize_posLit, pair_args_eq]
-  rfl
+  fo_simp [complementSizeInterpretation, complementSizeFormula, singletonTupleEquiv,
+    Equiv.funUnique_symm_apply, uniqueElim_const]
 
 private theorem relMap_complementSize_size (M : Structure FO.sizedGraph)
     (u : Fin 1 → Fin M.size) :
     (complementSizeInterpretation.tupleStructure M).RelMap FO.sizedGraph.size ![u] ↔
       ¬ RelMap (M := M) FO.sizedGraph.size ![u 0] := by
-  rw [complementSizeInterpretation,
-    FullTupleInterpretation.relMap_tupleStructure_ofQFProjection,
-    complementSizeFormula, ProjectionFormula.realize_negLit, single_args_eq]
+  fo_simp [complementSizeInterpretation, complementSizeFormula]
 
 private theorem ncard_size_complementSize (M : Structure FO.sizedGraph) :
     {u : Fin 1 → Fin M.size |
