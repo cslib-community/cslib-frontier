@@ -447,15 +447,11 @@ private theorem HasRegularContacts.exists_separatorComponent_payload {G : Graph}
     cases tag
     · exact ha
     · exact hb
-  have marker_ne (tag : Bool) : (Dart.vertex (G := J) (0, tag)) ≠
-      (Dart.reverse (G := J) (0, tag)).vertex := by
-    exact fun h => side.regular.reverse_vertex_ne (0, tag) h.symm
   have marker_free (d : Dart J) (tag : Bool) (hm : d.vertex = Dart.vertex (G := J) (0, tag))
-      (hd : d ≠ (0, tag)) : d.1 ≠ 0 := by
-    intro h
-    rcases Dart.eq_or_eq_reverse_of_edge_eq (e := ((0, tag) : Dart J)) h with h | h
-    · exact hd h
-    · exact marker_ne tag (hm.symm.trans (congrArg Dart.vertex h))
+      (hd : d ≠ (0, tag)) : d.1 ≠ 0 := fun h =>
+    (Dart.eq_or_eq_reverse_of_edge_eq (d := d) (e := ((0, tag) : Dart J)) h).elim hd
+      (fun he => side.regular.reverse_vertex_ne (0, tag)
+        ((congrArg Dart.vertex he).symm.trans hm))
   refine ⟨payload, fun d => (hlift d.val).1, ?_, ?_, ?_⟩
   · rintro ⟨⟨i, b⟩, hi⟩
     rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨e, rfl⟩
@@ -504,11 +500,9 @@ private theorem HasRegularContacts.exists_separatorComponent_payload {G : Graph}
       have he : t.rotate d.val = (0, (t.rotate d.val).2) := Prod.ext h rfl
       have hv' := (congrArg Dart.vertex he).symm.trans (t.vertex_rotate d.val)
       rw [marker_vertex] at hv'
-      by_cases htag : (t.rotate d.val).2 = true
-      · rw [ite_eq_left htag] at hv'
-        exact hdv hv'.symm
-      · rw [ite_eq_right htag] at hv'
-        exact hdu hv'.symm
+      split at hv'
+      · exact hdv hv'.symm
+      · exact hdu hv'.symm
     refine ⟨ha, ?_⟩
     change lift (t.rotate d.val) = r.rotate (lift d.val)
     rw [hrot d.val hm]
@@ -551,6 +545,22 @@ private theorem separatorBigon_declared (u v : ℕ) :
   simp only [List.mem_cons, List.not_mem_nil, or_false] at h ⊢
   tauto
 
+/-- A single nonloop occurrence contributes just its outgoing dart to a terminal tail. -/
+private theorem sourceTail_filter_singleEdge {G : Graph} (r : RotationSystem G) (o d : Dart G)
+    (hd : d.vertex = o.vertex) (hnonloop : d.reverse.vertex ≠ d.vertex) (hne : d.1 ≠ o.1) :
+    ((r.sourceTail o).filter fun x => decide (x.1 ∈ ({d.1} : Finset _))) = [d] := by
+  apply List.perm_singleton.mp
+  apply (List.perm_ext_iff_of_nodup ((r.nodup_sourceTail o).filter _) (List.nodup_singleton _)).mpr
+  intro x
+  rw [List.mem_filter, r.mem_sourceTail_iff, decide_eq_true_eq, Finset.mem_singleton,
+    List.mem_singleton]
+  constructor
+  · rintro ⟨⟨hv, _⟩, he⟩
+    exact (Dart.eq_or_eq_reverse_of_edge_eq (d := x) (e := d) he).elim id
+      (fun h => (hnonloop ((congrArg Dart.vertex h).symm.trans (hv.trans hd.symm))).elim)
+  · rintro rfl
+    exact ⟨⟨hd, fun he => hne (congrArg Prod.fst he)⟩, rfl⟩
+
 private theorem exists_direct_separatorPiece {G : Graph} (r : RotationSystem G)
     (marked : ℕ → Prop) {u : ℕ} (v : {w : ℕ // w ≠ u}) (a : Dart G)
     (ha : a.vertex = u) (hb : a.reverse.vertex = v.val) :
@@ -574,14 +584,9 @@ private theorem exists_direct_separatorPiece {G : Graph} (r : RotationSystem G)
   let m : Dart H := (0, false)
   let readPayload (d : {d : Dart H // d.1 ≠ m.1}) : {d : Dart G // d.1 ∈ ({a.1} : Finset _)} :=
     ⟨if d.val.2 then a.reverse else a, by split <;> exact Finset.mem_singleton_self _⟩
-  have kept (d : {d : Dart H // d.1 ≠ m.1}) : d.val.1 = 1 := by
-    apply Fin.ext
-    have hlt : d.val.1.val < 2 := d.val.1.isLt
-    have hn : d.val.1.val ≠ 0 := fun h => d.property (Fin.ext h)
-    change d.val.1.val = 1
-    omega
-  have ane : a ≠ a.reverse := fun h => v.property (hb.symm.trans
-    ((congrArg Dart.vertex h).symm.trans ha))
+  have kept (d : {d : Dart H // d.1 ≠ m.1}) : d.val.1 = 1 :=
+    Fin.eq_one_of_ne_zero d.val.1 d.property
+  have ane : a ≠ a.reverse := a.reverse_ne.symm
   have tinj : Function.Injective readPayload := by
     intro d f he
     apply Subtype.ext
@@ -615,54 +620,30 @@ private theorem exists_direct_separatorPiece {G : Graph} (r : RotationSystem G)
     let d : Dart H := (1, tag)
     have hr : root = (0, tag) := by cases tag <;> rfl
     have htail : t.sourceTail root = [d] := by
-      have hmem (x : Dart H) : x ∈ t.sourceTail root ↔ x = d := by
-        rw [t.mem_sourceTail_iff, hr, separatorBigon_vertex, separatorBigon_vertex]
-        constructor
-        · rintro ⟨hv, hn⟩
-          have htag : x.2 = tag := by
-            cases hx : x.2 <;> cases tag <;> simp [hx, v.property, v.property.symm] at hv ⊢
-          have hi : x.1 ≠ 0 := fun h => hn (Prod.ext h htag)
-          exact Prod.ext (kept ⟨x, hi⟩) htag
-        · rintro rfl
-          exact ⟨rfl, fun h => (by decide : (1 : Fin 2) ≠ 0) (congrArg Prod.fst h)⟩
-      have hn := (t.formPerm_map_sourceTail
-        root id (by intro _ _ _ _ h; exact h)).1
-      rw [List.map_id, List.nodup_cons] at hn
       apply List.perm_singleton.mp
-      exact (List.perm_ext_iff_of_nodup hn.2 (by simp)).mpr
-        (fun x => (hmem x).trans List.mem_singleton.symm)
+      apply (List.perm_ext_iff_of_nodup (t.nodup_sourceTail root) (List.nodup_singleton _)).mpr
+      intro x
+      rw [t.mem_sourceTail_iff, List.mem_singleton, hr, separatorBigon_vertex,
+        separatorBigon_vertex]
+      rcases x with ⟨i, b⟩
+      change Fin 2 at i
+      fin_cases i <;> cases b <;> cases tag <;>
+        simp [d, v.property, v.property.symm]
     let old : Dart G := if tag then a.reverse else a
-    have old_edge : old.1 ∈ ({a.1} : Finset (Fin G.edges.length)) := by
-      cases tag
-      · exact Finset.mem_singleton_self _
-      · exact Finset.mem_singleton_self _
+    have old_edge : old.1 = a.1 := by cases tag <;> rfl
     have old_vertex : old.vertex = o.vertex := by
       cases tag
       · exact ha.trans ho.symm
       · exact hb.trans ho.symm
-    have hfilter (x : Dart G) :
-        x ∈ (r.sourceTail o).filter (fun d => decide (d.1 ∈ ({a.1} : Finset _))) ↔ x = old := by
-      rw [List.mem_filter, r.mem_sourceTail_iff, decide_eq_true_eq]
-      constructor
-      · rintro ⟨⟨hv, _⟩, he⟩
-        rcases Dart.eq_or_eq_reverse_of_edge_eq (Finset.mem_singleton.mp he) with h | h
-        · cases tag
-          · exact h
-          · exact (v.property (ho.symm.trans (hv.symm.trans
-              ((congrArg Dart.vertex h).trans ha)))).elim
-        · cases tag
-          · exact (v.property ((hb.symm.trans (congrArg Dart.vertex h).symm).trans
-              (hv.trans ho))).elim
-          · exact h
-      · rintro rfl
-        exact ⟨⟨old_vertex, fun h => hout (h ▸ old_edge)⟩, old_edge⟩
-    have hn := (r.sourceTailEquiv o).symm.injective
-    have nodup : (r.sourceTail o).Nodup := by
-      apply List.nodup_ofFn.mpr
-      exact fun _ _ h => hn (Subtype.ext h)
-    have hs : (r.sourceTail o).filter (fun d => decide (d.1 ∈ ({a.1} : Finset _))) = [old] :=
-      List.perm_singleton.mp ((List.perm_ext_iff_of_nodup (nodup.filter _) (by simp)).mpr
-        (fun x => (hfilter x).trans List.mem_singleton.symm))
+    have old_nonloop : old.reverse.vertex ≠ old.vertex := by
+      have hn : a.reverse.vertex ≠ a.vertex := by rw [hb, ha]; exact v.property
+      cases tag
+      · exact hn
+      · change a.reverse.reverse.vertex ≠ a.reverse.vertex
+        simpa only [Dart.reverse_reverse] using hn.symm
+    have hs := sourceTail_filter_singleEdge r o old old_vertex old_nonloop
+      (fun h => hout (Finset.mem_singleton.mpr (h.symm.trans old_edge)))
+    rw [old_edge] at hs
     change (t.sourceTail root).filterMap _ = _
     rw [htail, hs]
     have hd : d.1 ≠ m.1 := by change (1 : Fin 2) ≠ 0; decide

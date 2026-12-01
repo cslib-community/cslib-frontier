@@ -388,6 +388,11 @@ theorem sourceTailEquiv_symm_val {G : Graph} (r : RotationSystem G) (o : Dart G)
     List (Dart G) :=
   List.ofFn fun i => ((r.sourceTailEquiv o).symm i).val
 
+/-- The source tail lists each remaining dart once. -/
+theorem nodup_sourceTail {G : Graph} (r : RotationSystem G) (o : Dart G) :
+    (r.sourceTail o).Nodup :=
+  List.nodup_ofFn.mpr (fun _ _ h => (r.sourceTailEquiv o).symm.injective (Subtype.ext h))
+
 /-- The source tail contains all other darts of the cut dart's vertex. -/
 theorem mem_sourceTail_iff {G : Graph} (r : RotationSystem G) (o d : Dart G) :
     d ∈ r.sourceTail o ↔ d.vertex = o.vertex ∧ d ≠ o := by
@@ -465,11 +470,11 @@ theorem formPerm_map_sourceTail {G : Graph} (r : RotationSystem G) (o : Dart G)
   let word := (List.range period).map readAt
   have hword : word = read o :: (r.sourceTail o).map read := by
     exact r.map_range_eq_cons_sourceTail o read
-  have hn : word.Nodup := List.nodup_range.map_on fun i hi j hj he => by
-    have vertex (k : ℕ) (hk : k ∈ List.range period) : (r.rotate^[k] o).vertex = o.vertex :=
-      (hmem _).mp (List.mem_map.mpr ⟨k, hk, rfl⟩)
-    exact (Function.iterate_eq_iterate_iff_of_lt_minimalPeriod
-      (List.mem_range.mp hi) (List.mem_range.mp hj)).mp (hinj (vertex i hi) (vertex j hj) he)
+  have hn : word.Nodup := by
+    have hrooted : (o :: r.sourceTail o).Nodup := List.nodup_cons.mpr
+      ⟨fun h => ((r.mem_sourceTail_iff o o).mp h).2 rfl, r.nodup_sourceTail o⟩
+    rw [hword, ← List.map_cons, ← horbit]
+    exact (horbit.symm ▸ hrooted).map_on fun d hd e he => hinj ((hmem d).mp hd) ((hmem e).mp he)
   rw [← hword]
   refine ⟨hn, fun d hd => ?_⟩
   obtain ⟨i, hi, rfl⟩ := List.mem_map.mp ((hmem d).mpr hd)
