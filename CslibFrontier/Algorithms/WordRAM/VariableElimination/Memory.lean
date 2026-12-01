@@ -54,6 +54,16 @@ theorem preservesBelow_of_modifies {F : ℕ} {s s₁ t : Memory.State}
   ⟨h₁.1, h₁.2.1.trans h.1, fun a ha =>
     (h.2 a (by have := h₁.1; have := h₁.2.1; omega) (by simpa using ha)).trans (h₁.2.2 a ha)⟩
 
+/-- A run that keeps every cell below `F` meets a framed triple that changes only cells at or above
+`F`, so that `FramedTriple.seq` can call a sub-program specified in the realization form. -/
+theorem framedTriple_of_preservesBelow {α : Type} {w c F : ℕ} {s : Memory.State}
+    {p : Memory.Prog α}
+    (hv : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s p))
+    (hp : PreservesBelow F s ((Memory.spec 0).clientState s p)) (hc : memoryCost p s ≤ c) :
+    Memory.FramedTriple w s p c (Set.Ici F) fun _ _ => True :=
+  framedTriple_iff_realization.mpr
+    ⟨hv, hc, ⟨hp.2.1, fun a _ ha => hp.2.2 a (by simpa using ha)⟩, trivial⟩
+
 /-! ### Factor descriptors -/
 
 /-- A 4-word factor descriptor at `descAddr` points to `f`'s scope and entries. -/
@@ -392,11 +402,14 @@ theorem writeDesc_framed {w : ℕ} (args : WriteDescArgs) {F : ℕ} {s : Memory.
     ha ((writeDesc_frame args s).2 a (Or.inl (by simp at h; omega)))).mono
     (writeDesc_cost args s).le fun _ _ => id
 
+/-- Writing the descriptor of a factor `f` whose scope and entries lie clear of the four
+descriptor cells: the run is admissible, keeps every cell outside those four (in particular every
+cell below any `F ≤ args.dst`), and leaves a descriptor holding `f`. -/
 theorem writeDesc_spec {w : ℕ} (args : WriteDescArgs) {f : FactorTable ℕ ℕ} {F : ℕ}
     {s : Memory.State} (hwf : Memory.WellFormed w s)
     (hFdst : F ≤ args.dst) (hdst : args.dst + 4 ≤ s.frontier)
-    (hscF : args.scPtr + f.scope.length ≤ F)
-    (henF : args.enPtr + f.entries.size ≤ F)
+    (hscD : args.scPtr + f.scope.length ≤ args.dst ∨ args.dst + 4 ≤ args.scPtr)
+    (henD : args.enPtr + f.entries.size ≤ args.dst ∨ args.dst + 4 ≤ args.enPtr)
     (hsc_len : args.scLen = f.scope.length) (hen_len : args.enLen = f.entries.size)
     (hsc : HoldsIn args.scPtr f.scope s) (hen : HoldsIn args.enPtr f.entries.toList s) :
     let s' := (Memory.spec 0).clientState s (writeDesc args)
@@ -409,6 +422,9 @@ theorem writeDesc_spec {w : ℕ} (args : WriteDescArgs) {f : FactorTable ℕ ℕ
       s'.mem args.dst = args.scPtr ∧
       s'.mem (args.dst + 2) = args.enPtr := by
   intro s'
+  have hscB := hsc.1
+  have henB := hen.1
+  rw [Array.length_toList] at henB
   have hv := writeDesc_valid args hdst (hwf.frontier_fits.of_le (by omega))
     (hwf.frontier_fits.of_le (by omega)) (hwf.frontier_fits.of_le (by omega))
     (hwf.frontier_fits.of_le (by omega))
@@ -425,8 +441,8 @@ theorem writeDesc_spec {w : ℕ} (args : WriteDescArgs) {f : FactorTable ℕ ℕ
   refine ⟨hv, hfr, wellFormed_clientState hwf hv, hpres, hout, ?_, hm0, hm2⟩
   unfold HoldsFactor
   rw [hm0, hm1, hm2, hm3]
-  exact ⟨hfr ▸ hdst, hsc_len, hen_len, hsc.mono hscF hpres,
-    hen.mono (by simpa [Array.length_toList] using henF) hpres⟩
+  exact ⟨hfr ▸ hdst, hsc_len, hen_len, ⟨hfr ▸ hscB, hsc.2.frame fun a _ _ => hout a (by omega)⟩,
+    ⟨hfr ▸ hen.1, hen.2.frame fun a _ ha => hout a (by rw [Array.length_toList] at ha; omega)⟩⟩
 
 theorem writeDesc_realizes :
     Realizes .exact writeDesc WordEncoding.encode WordEncoding.encode

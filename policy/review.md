@@ -15,7 +15,14 @@ an approval count.
 Read the actual definitions, statements and proof arguments, and inspect representative clients.
 For substantive mathematics, explain briefly what is proved, its limiting hypotheses/model/resource
 conventions, and a checked instance or edge case.
-For a refactor, check declaration preservation, imports and a client using the intended API.
+For a refactor, check declaration preservation (inspecting public signatures in the diff and
+building affected clients), imports and a client using the intended API; for a long-proof refactor
+([Targeting long proofs](workflow.md#targeting-long-proofs)), also run
+`python3 -B scripts/proof_lengths.py --file-totals REF` (with `--ref REV` if checking from another
+checkout) to verify that total proof-body lines across touched and added files actually shrink
+rather than moving into single-use helpers, inspect the diff to confirm proof blocks were not
+shifted into `def` or `instance` bodies (which `proof_lengths.py` does not count), and verify that
+unused helpers and imports are removed and elaboration cost does not regress.
 For changed APIs and reuse refactors, follow [Check the API through its callers](workflow.md#check-the-api-through-its-callers):
 inspect the actual caller and relevant sibling implementation, including generated certificates
 and any representation bridge. Compilation alone does not check placement or duplicated behavior.
@@ -208,8 +215,11 @@ for the whole PR and in a few lines each, with declaration names:
    each hypothesis is used. Disclosing a gap does not close it.
 4. **Proofs.** Name each proof over 60 lines that the PR adds or lengthens, as the **Long-proof**
    notice in CI or `python3 -B scripts/proof_lengths.py --base REF` lists them, and the longest new
-   proof if there is none. Give its idea in one sentence and what you looked for to shorten it:
-   - *Route:* another argument, invariant or statement; parallel cases merged; a higher layer.
+   proof if there is none (or, for a refactor with none listed, the longest rewritten proof). Give
+   its idea in one sentence and what you looked for to shorten it:
+   - *Route:* another argument, representation, coordinate system, invariant or statement;
+     parallel cases merged; a higher layer (see the causes in
+     [Targeting long proofs](workflow.md#targeting-long-proofs)).
    - *Facts:* steps that the library, CSLib, Mathlib or another proof already has. Name the searches.
    - *Tactics:* the same route and the same steps in fewer lines. Try one `simp`, `grind`, `omega`,
      `fun_prop` or similar call for a run of `have`, `rw`, `exact` and `simp only` steps; the library's
@@ -221,7 +231,10 @@ for the whole PR and in a few lines each, with declaration names:
    Elaborate what you request where that is cheap. A shorter proof is a finding when it elaborates,
    keeps the main steps visible and is no slower or more brittle; joining lines with `;` does not
    make a proof shorter. Over 100 lines, request changes unless the answer says, for each of the
-   three, why it does not help, and why no step is a lemma worth stating. Cutting a proof into
+   three, why it does not help, and why no step is a lemma worth stating—or, for a shrinking
+   refactor whose rewritten proof remains over 100 lines, confirms that the PR resolved its
+   diagnosed cause and names the distinct remaining cause or out-of-scope API gap left for later.
+   Cutting a proof into
    helpers that only it uses, with no meaning of their own, is no answer: count them as one proof.
 5. **Removals.** What should not exist: the declarations, files and tests asked to be deleted, merged
    or made private, or that none were found. Ask to delete a test that no rule requires and that

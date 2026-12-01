@@ -33,7 +33,7 @@ budgets (`Cslib.Circuits.Monotone.lt_size_of_computes_bipartitePerfectMatching`)
 The argument reads the circuit only on the perfect matchings of permutations and on the graphs of
 colourings, so it applies to every monotone circuit accepting the former and rejecting the latter
 when they have no perfect matching
-(`Cslib.Circuits.Monotone.lt_size_of_separates_ofPerm_ofColoring`).
+(`Cslib.Circuits.Monotone.lt_size_of_separates_matrixBits_ofColoring`).
 
 ## Main definitions
 
@@ -46,7 +46,7 @@ when they have no perfect matching
   `Cslib.Circuits.BipartiteMatching.Razborov.card_filter_accepts_le`: the output approximator of a
   small circuit is nonempty, and accepts few graphs of colourings without a perfect matching.
 * `Cslib.Circuits.BipartiteMatching.Razborov.factorial_le_or_four_pow_le_mul_size`: the dichotomy.
-* `Cslib.Circuits.Monotone.lt_size_of_separates_ofPerm_ofColoring`,
+* `Cslib.Circuits.Monotone.lt_size_of_separates_matrixBits_ofColoring`,
   `Cslib.Circuits.Monotone.lt_size_of_computes_bipartitePerfectMatching`: the lower bound with
   explicit budgets, for separating circuits and for circuits computing perfect matching.
 
@@ -96,7 +96,7 @@ noncomputable def outputApproximator (C : Circuit signature (n * n) 1) : Approxi
 /-- If the circuit is small and accepts the perfect matching of every permutation, the approximator
 of its output is right on one of them, and so is nonempty. -/
 theorem nonempty_outputApproximator (hs : 1 ≤ s) {C : Circuit signature (n * n) 1}
-    (hC : ∀ σ : Equiv.Perm (Fin n), C.eval Monotone.interpretation (ofPerm σ) 0 = true)
+    (hC : ∀ σ : Equiv.Perm (Fin n), C.eval Monotone.interpretation σ.matrixBits 0 = true)
     (hC' : Positive.errorCap n r s * C.size < n !) :
     (outputApproximator C : Approximator n r s).terms.Nonempty := by
   classical
@@ -141,7 +141,7 @@ rejecting the graphs of colourings without a perfect matching, such as one compu
 matching, exhausts the positive or the negative error budget of the matching approximators. -/
 theorem factorial_le_or_four_pow_le_mul_size (hs : 1 ≤ s) (hq : (q * s) ^ 2 < r)
     (hn : 4 ^ (s + 1) ≤ 2 * n + 1) {C : Circuit signature (n * n) 1}
-    (hpos : ∀ σ : Equiv.Perm (Fin n), C.eval Monotone.interpretation (ofPerm σ) 0 = true)
+    (hpos : ∀ σ : Equiv.Perm (Fin n), C.eval Monotone.interpretation σ.matrixBits 0 = true)
     (hneg : ∀ c : Coloring n, bipartitePerfectMatching n (ofColoring c) = false →
       C.eval Monotone.interpretation (ofColoring c) 0 = false) :
     n ! ≤ Positive.errorCap n r s * C.size ∨
@@ -185,10 +185,10 @@ open BipartiteMatching.Razborov
 `1 ≤ s`, `(q s) ^ 2 < r` and `4 ^ (s + 1) ≤ 2n + 1`. Every monotone circuit accepting the perfect
 matchings of permutations and rejecting the graphs of two-colourings without a perfect matching has
 more than `t` gates, for every `t` below both error budgets of the matching approximators. -/
-theorem lt_size_of_separates_ofPerm_ofColoring (hr : 2 ≤ r) (hs : 1 ≤ s) (hq : (q * s) ^ 2 < r)
+theorem lt_size_of_separates_matrixBits_ofColoring (hr : 2 ≤ r) (hs : 1 ≤ s) (hq : (q * s) ^ 2 < r)
     (hn : 4 ^ (s + 1) ≤ 2 * n + 1) {t : ℕ} (hpos : Positive.errorCap n r s * t < n !)
     (hneg : 2 ^ (s + 1) * Negative.errorCap n s q * t < 4 ^ n) {C : Circuit signature (n * n) 1}
-    (hC₁ : ∀ σ : Equiv.Perm (Fin n), C.eval Monotone.interpretation (ofPerm σ) 0 = true)
+    (hC₁ : ∀ σ : Equiv.Perm (Fin n), C.eval Monotone.interpretation σ.matrixBits 0 = true)
     (hC₂ : ∀ c : Coloring n, bipartitePerfectMatching n (ofColoring c) = false →
       C.eval Monotone.interpretation (ofColoring c) 0 = false) :
     t < C.size := by
@@ -209,8 +209,8 @@ theorem lt_size_of_computes_bipartitePerfectMatching (hr : 2 ≤ r) (hs : 1 ≤ 
     (hneg : 2 ^ (s + 1) * Negative.errorCap n s q * t < 4 ^ n) {C : Circuit signature (n * n) 1}
     (hC : C.Computes Monotone.interpretation (single (bipartitePerfectMatching n))) :
     t < C.size :=
-  lt_size_of_separates_ofPerm_ofColoring hr hs hq hn hpos hneg
-    (fun σ => by rw [hC, single_apply, bipartitePerfectMatching_ofPerm])
+  lt_size_of_separates_matrixBits_ofColoring hr hs hq hn hpos hneg
+    (fun σ => by rw [hC, single_apply, bipartitePerfectMatching_matrixBits])
     fun c hc => by rw [hC, single_apply, hc]
 
 end Monotone

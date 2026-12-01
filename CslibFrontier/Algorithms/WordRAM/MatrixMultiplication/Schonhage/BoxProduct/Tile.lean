@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Arguments
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Charges
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Magnitude
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # One actual routed tile against shared box geometry
@@ -72,60 +73,31 @@ theorem exec_tileStep {w L m t N A j : ℕ} (hw : 0 < w) (hm : m ≤ L) (ht : t 
   let pb := BandPreparation.catalogueBase L m N + (B + γ) * 10 ^ L
   let encA := encodingL (bandArrayL (MaskTable.layout hm) X β)
   let encB := encodingR (bandArrayR (MaskTable.layout hm) Y γ)
+  let G := QueriedProduct.groupedBase L m N qs.length
   let D0 := directoryBase L m N qs.length
-  let R0 := recordBase L m t N qs.length
   let V := valueBase L m t N qs.length
   let K := (boxes L m t).card
   let O := resultBase L m t N qs.length
-  obtain ⟨hT, hnum, habQ, queries, hinput, hset⟩ := hg.decode_span hm qs hvalues hoffsets hj
-  change β * numBands L m N + γ = j at hnum
+  obtain ⟨hT, -, habQ, queries, hinput, hset, hmember⟩ := hg.decode_span hm qs hvalues hoffsets hj
   change (Fin (b - a) → OutStr L) at queries
-  change (∀ i, x.mem (QueriedProduct.codeBase L m N qs.length + (a + i.val)) =
-    (PrunedQuery.queryIndex (queries i)).val) at hinput
-  change Finset.univ.image queries = wantedStrings (MaskTable.layout hm) qs.toFinset β γ at hset
   have ⟨hβ, hγ⟩ : β < B ∧ γ < B := by
     simpa only [tiles, Finset.mem_product, Finset.mem_range] using hT
   let wanted := List.ofFn queries
+  have hlen : wanted.length = b - a := List.length_ofFn
   have hinner : ∀ η ∈ wanted, (innerSetO η).card = m := by
     intro η hη
     obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hη
     apply card_innerSetO_of_mem_wantedStrings (MaskTable.layout hm) qs.toFinset β γ
     rw [← hset]
     exact Finset.mem_image.mpr ⟨i, Finset.mem_univ _, rfl⟩
-  obtain ⟨arg, har, arp, arb, arm, ari, arc, arinner, arth, arV, arK,
-      arA, arB, arq, ars, aro, ard, arlen⟩ :=
-    exec_tileArguments x hp hb hx hj rfl rfl habQ.1 habQ.2 hfit
-  change (arg.comap boxBank).regs BoxTable.Reg.arrayA = pa at arA
-  change (arg.comap boxBank).regs BoxTable.Reg.arrayB = pb at arB
-  change (arg.comap boxBank).regs BoxTable.Reg.values = V at arV
-  change (arg.comap boxBank).regs BoxTable.Reg.count = K at arK
-  have hpab : pa + 10 ^ L ≤ BandPreparation.memoryEnd L m N ∧
-      pb + 10 ^ L ≤ BandPreparation.memoryEnd L m N := by
-    have hl := BandPreparation.catalogue_block_le false hβ
-    have hr := BandPreparation.catalogue_block_le true hγ
-    simpa only [BandPreparation.catalogueAddress, Bool.false_eq_true, ↓reduceIte,
-      Nat.zero_add, Nat.add_zero, pa, pb, B] using And.intro hl hr
-  have horder := allocation_order L m t N qs.length
-  have hbefore : BandPreparation.memoryEnd L m N ≤ D0 := horder.1
-  have hgroup : QueriedProduct.groupedBase L m N qs.length + qs.length ≤ D0 := horder.2.1
-  have hqueries : QueriedProduct.codeBase L m N qs.length + qs.length ≤ D0 := horder.2.2.1
-  have hVorder : D0 ≤ R0 ∧ R0 ≤ V ∧ V + K ≤ O := horder.2.2.2
-  have hpaD : pa ≤ D0 := (Nat.le_add_right pa (10 ^ L)).trans (hpab.1.trans hbefore)
-  have hpbD : pb ≤ D0 := (Nat.le_add_right pb (10 ^ L)).trans (hpab.2.trans hbefore)
-  have hpaV : pa + 10 ^ L ≤ V := by omega
-  have hpbV : pb + 10 ^ L ≤ V := by omega
+  obtain ⟨hpa, hpb⟩ : pa + 10 ^ L ≤ BandPreparation.memoryEnd L m N ∧
+      pb + 10 ^ L ≤ BandPreparation.memoryEnd L m N := BandPreparation.tile_blocks_le hβ hγ
+  obtain ⟨hbefore, hgroup, hqueries, hDR, hRV, hVO⟩ := allocation_order L m t N qs.length
+  have hpaD : pa ≤ D0 := (Nat.le_add_right pa _).trans (hpa.trans hbefore)
+  have hpbD : pb ≤ D0 := (Nat.le_add_right pb _).trans (hpb.trans hbefore)
   have hqD : QueriedProduct.codeBase L m N qs.length + a ≤ D0 := by omega
-  have hleft (c : Fin (10 ^ L)) :
-      arg.mem (pa + c.val) = Signed.encode (encA (BoxTable.leafAt c)) := by
-    rw [arm]
-    simpa only [pa, encA, BandPreparation.catalogueAddress, Bool.false_eq_true, ↓reduceIte,
-      Nat.zero_add, Nat.add_assoc, BoxTable.leafIndex_leafAt] using
-        he.left β hβ (BoxTable.leafAt c)
-  have hright (c : Fin (10 ^ L)) :
-      arg.mem (pb + c.val) = Signed.encode (encB (BoxTable.leafAt c)) := by
-    rw [arm]
-    simpa only [pb, encB, B, BandPreparation.catalogueAddress, ↓reduceIte,
-      Nat.add_assoc, BoxTable.leafIndex_leafAt] using he.right γ hγ (BoxTable.leafAt c)
+  have hDV : D0 + (m - t + 1) * 10 ^ L ≤ V := by
+    dsimp only [D0, V]; unfold valueBase recordBase; omega
   have haB (τ : Leaf L) : (encA τ).natAbs ≤ encodedBound L A := by
     exact_mod_cast (Int.natCast_natAbs _).trans_le
       (abs_encodingL_le (abs_bandArrayL_le (MaskTable.layout hm) (by positivity) hX β) τ)
@@ -137,148 +109,74 @@ theorem exec_tileStep {w L m t N A j : ℕ} (hw : 0 < w) (hm : m ≤ L) (ht : t 
     (box_magnitude hw hmag).of_natAbs_le (by
       simpa only [Int.natAbs_natCast] using BoxQuery.table_magnitudeBound_le L
         (encodedBound L A) (encodedBound L A))
-  obtain ⟨z, hz, zv, zf, zregs⟩ := BoxTable.exec_tile (arg.comap boxBank) encA encB haB hbB arc
-    arV arA arB (by rw [arK, BoxTable.count_eligible_eq_card_boxes])
-    (by simpa only [Data.comap_mem, arm] using hgeom.catalogue)
-    (by rfl) (by rw [BoxTable.count_eligible_eq_card_boxes]; rfl)
-    hpaV hpbV hleft hright (tile_fits hfit hpaD hpbD) htablemag
-  rw [BoxTable.count_eligible_eq_card_boxes] at hz zf
-  let u := z.extend boxBank arg
-  have hu := hz.rename boxBank_injective
-  have ur (i : Fin 160) (hi : 64 ≤ i.val) : u.regs i = arg.regs i := boxBank_extend_high z arg i hi
-  have up : QueriedProduct.Parameters L m N qs.length u := by regs_frame
-  have ub : Parameters L m t N qs.length u := by regs_frame
-  have uread : BoxQuery.Readback m t D0 V pa pb encA encB u.mem := by
-    change BoxQuery.Readback m t D0 V pa pb encA encB z.mem
-    refine ⟨fun c => (zf _ (by have := c.isLt; omega)).trans (hleft c),
-      fun c => (zf _ (by have := c.isLt; omega)).trans (hright c), fun s hs => ?_, zv⟩
-    rw [zf _ (by dsimp only [D0, V]; unfold valueBase recordBase; omega), Data.comap_mem, arm]
-    exact hgeom.directory s hs
-  have ux : BoxBatch.Arguments L t pa pb D0 V K (u.comap boxBank) := by regs_frame
-  have uwanted (i : Fin wanted.length) : u.mem
-      (QueriedProduct.codeBase L m N qs.length + a + i.val) =
-        (PrunedQuery.queryIndex (wanted.get i)).val := by
-    change z.mem _ = _
-    rw [zf _ (by have := i.isLt; simp only [wanted, List.length_ofFn] at this; omega),
-      Data.comap_mem, arm]
-    simpa only [wanted, List.get_eq_getElem, List.getElem_ofFn, Nat.add_assoc] using
-      hinput ⟨i.val, by simpa only [wanted, List.length_ofFn] using i.isLt⟩
-  obtain ⟨q, hq, _, _, _, _, qv, _, qf⟩ := BoxBatch.exec_queryProgram wanted (u.comap boxBank)
-    ux (by regs_frame)
-    (by
-      calc
-        (u.comap boxBank).regs BoxBatch.Reg.stop = QueriedProduct.codeBase L m N qs.length + b := by
-          regs_frame
-        _ = (QueriedProduct.codeBase L m N qs.length + a) + wanted.length := by
-          simp only [wanted, List.length_ofFn]
-          omega) (by regs_frame)
-    encA encB haB hbB hinner uwanted rfl (by omega) (by omega)
-    (by dsimp only [D0, V]; unfold valueBase recordBase; omega)
-    (by simp only [wanted, List.length_ofFn]; omega) (by rfl) uread
-    (batch_fits hfit hpaD hpbD hqD (by
-      simp only [wanted, List.length_ofFn]; omega)) (box_magnitude hw hmag)
   have hqtime : BoxBatch.queryTime m t wanted = (b - a) * batchUnit L m t + 2 := by
-    simpa only [wanted, List.length_ofFn, batchUnit] using
-      BoxBatch.queryTime_eq_alpha wanted hinner
-  rw [hqtime] at hq
-  let v := q.extend boxBank u
-  have hv := hq.rename boxBank_injective
-  have vr (i : Fin 160) (hi : 64 ≤ i.val) : v.regs i = u.regs i := boxBank_extend_high q u i hi
-  have vp : QueriedProduct.Parameters L m N qs.length v := by regs_frame
-  have vb : Parameters L m t N qs.length v := by regs_frame
-  have vd : v.regs QueriedProduct.Reg.destination =
-      QueriedProduct.groupedBase L m N qs.length + a := by regs_frame
-  have vl : v.regs QueriedProduct.Reg.length = b - a := by regs_frame
-  let c := v.set QueriedProduct.Reg.source O
-  have hc : ExecWithin (B := .standard) (w + 2)
-      (ram[QueriedProduct.Reg.source ← Reg.results]) v c 1 :=
-    WP.execWithin (by wram_exec [vb.results]; rfl)
-  have cp : QueriedProduct.Parameters L m N qs.length c := by regs_frame
-  have cs : c.regs QueriedProduct.Reg.source = O := by simp [c]
-  have cd : c.regs QueriedProduct.Reg.destination =
-      QueriedProduct.groupedBase L m N qs.length + a := by regs_frame
-  have cl : c.regs QueriedProduct.Reg.length = b - a := by regs_frame
-  obtain ⟨d, hd, dm, dr⟩ := QueriedProduct.exec_copyCall c
-    (hfit.of_le (by unfold wordBudget; omega))
-    (by rw [cs, cl]; apply allocated_fits hfit; dsimp only [O]; unfold memoryEnd; omega)
-    (by rw [cd, cl]; apply allocated_fits hfit; unfold memoryEnd; dsimp only [O] at *; omega)
-    (by rw [cs, cd, cl]; exact Or.inr (Or.inl (by omega)))
-  have dp : QueriedProduct.Parameters L m N qs.length d := by regs_frame
-  have di : d.regs QueriedProduct.Reg.index = j := by regs_frame
+    simpa only [hlen, batchUnit] using BoxBatch.queryTime_eq_alpha wanted hinner
+  refine WP.exists_execWithin ?_
+  unfold tileStep copyResults
+  wram_call (exec_tileArguments x hp hb hx hj rfl rfl habQ.1 habQ.2 hfit)
+    with arg ⟨arp, arb, arm, ari, arc, arinner, arth, arV, arK, arA, arB, arq, ars, aro, ard, arlen⟩
+  have hleft (c : Fin (10 ^ L)) :
+      arg.mem (pa + c.val) = Signed.encode (encA (BoxTable.leafAt c)) := by
+    simpa only [arm, BoxTable.leafIndex_leafAt] using he.read_left hβ (BoxTable.leafAt c)
+  have hright (c : Fin (10 ^ L)) :
+      arg.mem (pb + c.val) = Signed.encode (encB (BoxTable.leafAt c)) := by
+    simpa only [arm, BoxTable.leafIndex_leafAt] using he.read_right hγ (BoxTable.leafAt c)
+  wram_call (BoxTable.exec_tile (μ := x.mem) (arg.comap boxBank) encA encB haB hbB arc arV arA arB
+    (arK.trans (BoxTable.count_eligible_eq_card_boxes ..).symm)
+    (arm ▸ hgeom.catalogue) le_rfl (BoxTable.count_eligible_eq_card_boxes .. ▸ le_rfl)
+    _ _ hleft hright (tile_fits hfit hpaD hpbD) htablemag)
+    canonical with z ⟨zv, zf, -⟩
+  rw [BoxTable.count_eligible_eq_card_boxes] at zf
+  have zread : BoxQuery.Readback m t D0 V pa pb encA encB z.mem :=
+    ⟨fun c => (zf _ (by have := c.isLt; omega)).trans (hleft c),
+      fun c => (zf _ (by have := c.isLt; omega)).trans (hright c),
+      fun s hs => (zf _ (by omega)).trans (by rw [arm]; exact hgeom.directory s hs),
+      zv⟩
+  have zwanted (i : Fin wanted.length) :
+      z.mem (QueriedProduct.codeBase L m N qs.length + a + i.val) =
+        (PrunedQuery.queryIndex (wanted.get i)).val := by
+    rw [zf _ (by have := i.isLt; omega), arm]
+    simpa only [wanted, List.get_eq_getElem, List.getElem_ofFn, Nat.add_assoc] using
+      hinput ⟨i, hlen ▸ i.isLt⟩
+  have ustop : ((z.extend boxBank arg).comap boxBank).regs BoxBatch.Reg.stop =
+      QueriedProduct.codeBase L m N qs.length + a + wanted.length := by
+    rw [hlen, Nat.add_assoc, Nat.add_sub_cancel' habQ.1]; regs_frame
+  wram_call (BoxBatch.exec_queryProgram (O := O) wanted _ _ _ ustop _ encA encB haB hbB hinner
+    zwanted rfl _ _ _ _ le_rfl zread
+    (batch_fits hfit hpaD hpbD hqD _) (box_magnitude hw hmag))
+    canonical with q ⟨-, -, -, -, qv, -, qf⟩
+  rw [hqtime]
+  wram_exec [arb.results]
+  have f1 : Fits (w + 2) 1 := hfit.of_le (by unfold wordBudget; omega)
+  have fO : Fits (w + 2) (O + (b - a)) := allocated_fits hfit (by unfold memoryEnd; omega)
+  have fG : Fits (w + 2) (G + a + (b - a)) := allocated_fits hfit (by unfold memoryEnd; omega)
+  wram_call (QueriedProduct.exec_copyCall _ ..) framed [ard, arlen] with v μ ⟨dm, -⟩
   have fnext : Fits (w + 2) (j + 1) := index_fits hfit hj
-  let y := d.set QueriedProduct.Reg.index (j + 1)
-  have hy : ExecWithin (B := .standard) (w + 2)
-      (ram[QueriedProduct.Reg.index ← QueriedProduct.Reg.index + QueriedProduct.Reg.one])
-      d y 1 :=
-    WP.execWithin (by wram_exec [di, dp.one, fnext]; rfl)
-  have yp : QueriedProduct.Parameters L m N qs.length y := by regs_frame
-  have native : ExecWithin (w + 2) tileStep x y
-      (328 * K + (b - a) * (batchUnit L m t + 7) + 63) := by
-    apply (har.seq (hu.seq (hv.seq ((hc.seq hd).seq hy)))).mono
-    rw [cl]
+  wram_exec [ari, arp.one, fnext]
+  have hO : V + K + 5 * BoxQuery.stackCapacity L = O := rfl
+  have frame (p : ℕ) (ho : ¬(G + a ≤ p ∧ p < G + b))
+      (hf : ¬(V ≤ p ∧ p < memoryEnd L m t N qs.length)) : μ p = x.mem p := by
+    unfold memoryEnd at hf
+    rw [dm, ArrayCopy.copyPrefix_outside (by omega), qf p (by omega), Data.extend_mem,
+      zf p (by omega), arm]
+  simp only [Data.set_mem, Data.havoc_mem]
+  refine ⟨?_, by regs_frame, by regs_frame, by wram_simp, ?_, ?_, ?_, ?_,
+    fun p ho hf => frame p ho (by omega)⟩
+  · rw [BoxTable.count_eligible_eq_card_boxes]
+    dsimp only [a, b]
     simp only [Nat.mul_add]
     omega
-  have vframe (p : ℕ) (hf : ¬(V ≤ p ∧ p < memoryEnd L m t N qs.length)) :
-      v.mem p = x.mem p := by
-    have hO : V + K + 5 * BoxQuery.stackCapacity L = O := rfl
-    change ¬(V ≤ p ∧ p < O + qs.length) at hf
-    change q.mem p = x.mem p
-    rw [qf p (by
-      simp only [wanted, List.length_ofFn]
-      change ¬((V + K ≤ p ∧ p < V + K + 5 * BoxQuery.stackCapacity L) ∨
-        (O ≤ p ∧ p < O + (b - a)))
-      omega)]
-    change z.mem p = x.mem p
-    rw [zf p (by omega), Data.comap_mem, arm]
-  have ym : y.mem = ArrayCopy.copyPrefix v.mem O
-      (QueriedProduct.groupedBase L m N qs.length + a) (b - a) := by
-    simpa only [y, Data.set_mem, cs, cd, cl, c] using dm
-  have strongframe (p : ℕ)
-      (ho : ¬(QueriedProduct.groupedBase L m N qs.length + a ≤ p ∧
-        p < QueriedProduct.groupedBase L m N qs.length + b))
-      (hf : ¬(V ≤ p ∧ p < memoryEnd L m t N qs.length)) : y.mem p = x.mem p := by
-    rw [ym, ArrayCopy.copyPrefix_outside (by omega), vframe p hf]
-  refine ⟨y, native, yp, ?_, by simp [y], ?_, ?_, ?_, ?_,
-    fun p ho hf => strongframe p ho (by omega)⟩
-  · regs_frame
-  · exact hg.reframe (fun p hp hbefore => strongframe p (by omega) (by omega))
-  · exact he.reframe (fun p hp => strongframe p
+  · exact hg.reframe (fun p hp hbefore => frame p (by omega) (by omega))
+  · exact he.reframe (fun p hp => frame p
       (by have h := band_before_grouped L m N qs.length; omega) (by omega))
-  · exact hgeom.reframe (fun p hD hV => strongframe p (by omega) (by omega))
+  · exact hgeom.reframe (fun p hD hV => frame p (by omega) (by omega))
   · intro i hkey
-    let p := CountingSort.position (Wanted.tileKey L m N ∘ Wanted.inputPairs qs) qs.length i
-    have hp : p < qs.length := CountingSort.position_lt _ i.isLt
-    have hspan : a ≤ p ∧ p < b := by
-      have hs := (CountingSort.position_mem_iff
-        (Wanted.tileKey L m N ∘ Wanted.inputPairs qs) i.isLt j).mpr hkey
-      have ha := (hg.offsets j hj.le).trans (hoffsets j hj.le)
-      have hb := (hg.offsets (j + 1) (by omega)).trans (hoffsets (j + 1) (by omega))
-      change a = _ at ha
-      change b = _ at hb
-      simpa only [← ha, ← hb] using hs
-    let k : Fin (b - a) := ⟨p - a, by omega⟩
-    have hak : a + k.val = p := by dsimp only [k]; omega
-    have hquery : queries k = outStrOfPos (MaskTable.layout hm) (qs.get i).1 (qs.get i).2 := by
-      have hr := hinput k
-      rw [hak, hg.codes p hp, hvalues i] at hr
-      simpa only [PrunedQuery.queryAt_queryIndex] using
-        congrArg PrunedQuery.queryAt (Fin.ext hr.symm)
-    have htile : Wanted.tileKey L m N ((qs.get i).1.val, (qs.get i).2.val) =
-        β * numBands L m N + γ := by
-      simpa only [Function.comp_apply, Wanted.inputPairs_get, hnum] using hkey
-    have hbands := (Wanted.tileKey_eq_iff hm (qs.get i).1 (qs.get i).2 (β, γ) hT).mp htile
-    change bandOf L m (qs.get i).1.val = β ∧ bandOf L m (qs.get i).2.val = γ at hbands
-    have hr := qv ⟨k.val, by simp only [wanted, List.length_ofFn]; exact k.isLt⟩
-    simp only [wanted, List.get_eq_getElem, List.getElem_ofFn] at hr
-    rw [hquery, BoxQuery.queryValue_encoding ht _
-      (card_innerSetO_of_mem_wantedStrings (MaskTable.layout hm) qs.toFinset β γ _ (by
-        rw [← hset]; exact Finset.mem_image.mpr ⟨k, Finset.mem_univ _, hquery⟩))] at hr
-    have haddr : QueriedProduct.groupedBase L m N qs.length + p =
-        QueriedProduct.groupedBase L m N qs.length + a + k.val := by omega
-    change v.mem (O + k.val) = _ at hr
-    rw [ym, haddr, ArrayCopy.copyPrefix_read k.isLt, hr]
-    congr 1
-    rw [← hbands.1, ← hbands.2]
-    exact bilinearProduct_bandArray_eq_mul (MaskTable.layout hm) X Y _ _
+    obtain ⟨k, hak, hquery, hrow, hcol⟩ := hmember i hkey
+    have hr := qv (k.cast hlen.symm)
+    simp only [wanted, List.get_eq_getElem, List.getElem_ofFn, Fin.val_cast, Fin.eta] at hr
+    rw [dm, ← hak, ← Nat.add_assoc, ArrayCopy.copyPrefix_read k.isLt, hr, hquery,
+      BoxQuery.queryValue_encoding ht _ (hinner _ (List.mem_ofFn.mpr ⟨k, hquery⟩)),
+      show β = _ from hrow.symm, show γ = _ from hcol.symm,
+      bilinearProduct_bandArray_eq_mul]
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct
