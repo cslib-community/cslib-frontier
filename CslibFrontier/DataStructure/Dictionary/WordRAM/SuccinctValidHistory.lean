@@ -90,6 +90,23 @@ theorem validProg_bind {α β : Type} {w F : ℕ} {s : Memory.State}
     ValidProg w F s (p >>= q) :=
   fun hm => (validHistory_bind' w p q s).mpr ⟨hp hm, hq (validMem_clientState hm hp)⟩
 
+/-- For a valid prefix that leaves the state unchanged and returns `r`, the continuation at `r`
+determines the final state, result and validity. The bind cost adds the prefix cost. -/
+theorem bind_of_readOnly {α : Type} {w F : ℕ} {s : Memory.State} {p : Memory.Prog α}
+    {r : α} (hst : (Memory.spec 0).clientState s p = s)
+    (hres : (Memory.spec 0).clientResult s p = r) (hvp : ValidProg w F s p) :
+    ∀ (β : Type) (k : α → Memory.Prog β),
+      (Memory.spec 0).clientState s (p >>= k) = (Memory.spec 0).clientState s (k r) ∧
+      (Memory.spec 0).clientResult s (p >>= k) = (Memory.spec 0).clientResult s (k r) ∧
+      memoryCost (p >>= k) s = memoryCost p s + memoryCost (k r) s ∧
+      (ValidProg w F s (p >>= k) ↔ ValidProg w F s (k r)) := fun _ k => by
+  refine ⟨by rw [StateTransitionSpec.clientState_bind, hst, hres],
+    by rw [StateTransitionSpec.clientResult_bind, hst, hres],
+    by rw [memoryCost_bind', hst, hres], fun h hm => ?_, fun h => validProg_bind hvp ?_⟩
+  · have htail := ((validHistory_bind' w p k s).mp (h hm)).2
+    rwa [hst, hres] at htail
+  · rwa [hst, hres]
+
 theorem validProg_seq {α β : Type} {w F : ℕ} {s : Memory.State}
     {p : Memory.Prog α} {r : Memory.Prog β}
     (hp : ValidProg w F s p)
@@ -225,7 +242,8 @@ theorem validProg_readBucketCount {U V w n_max h_space : ℕ} {d : ℕ × ℕ} {
     (hw : 0 < w) (hb : d.2 < numBuckets n_max) :
     ValidProg w (dictFrontier U V w n_max h_space d.1) s
       (readBucketCountProg U V w n_max h_space d) := by
-  unfold readBucketCountProg
+  dsimp +instances only [readBucketCountProg, readBucketCountGenProg, succinct_param_simps,
+    readGMGenProg_mk]
   split_ifs with hb0
   · exact validProg_readGM hw (by wram_omega)
   · have hb_pos : 0 < bucketBits n_max := Nat.pos_of_ne_zero hb0
@@ -233,15 +251,29 @@ theorem validProg_readBucketCount {U V w n_max h_space : ℕ} {d : ℕ × ℕ} {
     have hr_lt : 4 + 3 * d.2 + 1 < globalMetaLen n_max := gmRIdx_lt hb_pos hb
     valid_prog
 
+/-- Base address `d.1.1` of a left-nested dictionary input `((base, idx), extra)`. -/
+abbrev dictArgBase {α β : Type} (d : (ℕ × α) × β) : ℕ := d.1.1
+
+/-- Primary index `d.1.2` (bucket or slab index) of a left-nested dictionary input
+`((base, idx), extra)`. -/
+abbrev dictArgIdx {β : Type} (d : (ℕ × ℕ) × β) : ℕ := d.1.2
+
+/-- Loop-invariant environment `d.1.1` of an `iterate` input `((env, init), steps)`. -/
+abbrev loopEnv {α β : Type} (d : (α × β) × ℕ) : α := d.1.1
+
+/-- Initial accumulator `d.1.2` of an `iterate` input `((env, init), steps)`. -/
+abbrev loopInit {α β : Type} (d : (α × β) × ℕ) : β := d.1.2
+
 theorem validProg_resolveIndexedSlot {U V w n_max h_space : ℕ} {d : (ℕ × ℕ) × ℕ} {s : Memory.State}
     (hw : 0 < w)
-    (hinv : SlotStoreInv n_max (gmAt d.1.1 U V w n_max h_space s.mem))
-    (hb : d.1.2 < numBuckets n_max)
-    (hj_bc : d.2 < bCount n_max (gmAt d.1.1 U V w n_max h_space s.mem) d.1.2)
+    (hinv : SlotStoreInv n_max (gmAt (dictArgBase d) U V w n_max h_space s.mem))
+    (hb : dictArgIdx d < numBuckets n_max)
+    (hj_bc : d.2 < bCount n_max (gmAt (dictArgBase d) U V w n_max h_space s.mem) (dictArgIdx d))
     (hj_cap : d.2 < effBucketCap n_max) :
-    ValidProg w (dictFrontier U V w n_max h_space d.1.1) s
+    ValidProg w (dictFrontier U V w n_max h_space (dictArgBase d)) s
       (resolveIndexedSlotProg U V w n_max h_space d) := by
-  unfold resolveIndexedSlotProg
+  dsimp +instances only [resolveIndexedSlotProg, resolveIndexedSlotGenProg, succinct_param_simps,
+    readGMGenProg_mk]
   split_ifs with hb0
   · exact validProg_pure _
   · have hb_pos : 0 < bucketBits n_max := Nat.pos_of_ne_zero hb0
@@ -264,7 +296,7 @@ theorem validProg_appendTailItem {U V w n_max h_space : ℕ} {d : ℕ × ℕ} {s
   obtain ⟨hr_idx, h1_idx, hptr_lt, hown_lt, -, -⟩ :=
     appendTailItem_bounds (V := V) (h_space := h_space) ⟨htail, hb, hr_lt, hb_pos⟩
   simp only [appendTailItemProg, appendTailItemGenProg, readGMGenProg_mk, writeGMGenProg_mk,
-    p_tailCap_mk, p_gmTailPtrBase_mk, p_gmTailOwnerBase_mk]
+    succinct_param_simps]
   valid_prog
 
 theorem validProg_removeLastTailItem {U V w n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
@@ -282,7 +314,7 @@ theorem validProg_removeLastTailItem {U V w n_max h_space : ℕ} {d : ℕ × ℕ
     removeLastTailItem_bounds (V := V) (h_space := h_space) ⟨htail, hb, hr_pos, hb_pos⟩
   simp only [removeLastTailItemProg, removeLastTailItemGenProg, readGMGenProg_mk,
     readQuotGenProg_mk, writeQuotGenProg_mk, readValGenProg_mk, writeValGenProg_mk,
-    writeGMGenProg_mk, p_gmTailPtrBase_mk, p_tailCap_mk, p_gmTailOwnerBase_mk, p_nMaxSubOne_mk]
+    writeGMGenProg_mk, succinct_param_simps]
   valid_prog
 
 theorem validProg_gmPushSlab {U V w n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
@@ -297,7 +329,7 @@ theorem validProg_gmPushSlab {U V w n_max h_space : ℕ} {d : ℕ × ℕ} {s : M
   obtain ⟨hq_idx_lt, h0_lt, htop_idx_lt, hownB_lt, hownS_lt, hbel_lt, habv_lt, hdir_lt, -, -⟩ :=
     gmPushSlab_bounds (V := V) (h_space := h_space) ⟨hslab, hb, hp_lt, hb_pos⟩
   simp only [gmPushSlabProg, gmPushSlabGenProg, readGMGenProg_mk, writeGMGenProg_mk,
-    p_gmSlabMetaBase_mk, p_dirSlabs_mk, p_gmSlabDirBase_mk]
+    succinct_param_simps]
   valid_prog
 
 theorem validProg_gmUnlinkTopSlab {U V w n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
@@ -317,20 +349,20 @@ theorem validProg_gmUnlinkTopSlab {U V w n_max h_space : ℕ} {d : ℕ × ℕ} {
 
 theorem validProg_gmRelinkMovedSlab {U V w n_max h_space : ℕ} {d : (ℕ × ℕ) × ℕ} {s : Memory.State}
     (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w) (hb_pos : 0 < bucketBits n_max)
-    (hpre : GmMovedSlabInv U V w n_max h_space d.1.1 d.1.2 d.2 s) :
-    ValidProg w (dictFrontier U V w n_max h_space d.1.1) s
+    (hpre : GmMovedSlabInv U V w n_max h_space (dictArgBase d) (dictArgIdx d) d.2 s) :
+    ValidProg w (dictFrontier U V w n_max h_space (dictArgBase d)) s
       (gmRelinkMovedSlabProg U V w n_max h_space d) := by
   obtain ⟨hownB_last_lt, hownS_last_lt, hq_last_lt, hdir_lt, -, htop_lt⟩ :=
     gmRelinkMovedSlab_bounds hb_pos hpre
-  simp only [gmRelinkMovedSlabProg, gmRelinkMovedSlabGenProg, readGMGenProg_mk,
-    writeGMGenProg_mk, p_gmSlabMetaBase_mk, p_dirSlabs_mk, p_gmSlabDirBase_mk]
+  simp only [gmRelinkMovedSlabProg, gmRelinkMovedSlabGenProg, readGMGenProg_mk, writeGMGenProg_mk,
+    succinct_param_simps]
   valid_prog
 
 theorem validProg_gmLinkMovedNeighbors {U V w n_max h_space : ℕ} {d : (ℕ × ℕ) × ℕ}
     {s : Memory.State}
     (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w) (hb_pos : 0 < bucketBits n_max)
-    (hpre : GmMovedSlabInv U V w n_max h_space d.1.1 d.1.2 d.2 s) :
-    ValidProg w (dictFrontier U V w n_max h_space d.1.1) s
+    (hpre : GmMovedSlabInv U V w n_max h_space (dictArgBase d) (dictArgIdx d) d.2 s) :
+    ValidProg w (dictFrontier U V w n_max h_space (dictArgBase d)) s
       (gmLinkMovedNeighborsProg U V w n_max h_space d) := by
   obtain ⟨hownB_last_lt, hownS_last_lt, hbel_last_lt, habv_last_lt, hq_last_lt, habv_bel_lt, -,
       hbel_abv_lt, hownB_del_lt, hownS_del_lt, hbel_del_lt, habv_del_lt⟩ :=
@@ -373,15 +405,15 @@ theorem validProg_gmPopSlab {U V w n_max h_space : ℕ} {d : ℕ × ℕ} {s : Me
 theorem validProg_promoteStep {U V w n_max h_space : ℕ} {x : (ℕ × ℕ) × ℕ} {s : Memory.State}
     (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
     (hb_pos : 0 < bucketBits n_max)
-    (hpre : PromoteStepInv U V w n_max h_space x.1.1 x.1.2 x.2 s) :
-    ValidProg w (dictFrontier U V w n_max h_space x.1.1) s
+    (hpre : PromoteStepInv U V w n_max h_space (dictArgBase x) (dictArgIdx x) x.2 s) :
+    ValidProg w (dictFrontier U V w n_max h_space (dictArgBase x)) s
       (promoteStepProg U V w n_max h_space x) := by
   obtain ⟨-, -, hptr_u_lt, hptr_top_lt, h0_lt, -, -, hgu_lt, hgtop_lt, hgslab_lt, htail2,
       hr2_pos, -⟩ := promoteStep_bounds hw ⟨hpre, hb_pos⟩
   have hhb := hpre.1
-  simp only [promoteStepProg, promoteStepGenProg, p_slabSizeSubOne_mk, p_slabSize_mk,
-    p_gmTailPtrBase_mk, p_tailCap_mk, p_nMaxSubOne_mk, readGMGenProg_mk, readQuotGenProg_mk,
-    readValGenProg_mk, writeQuotGenProg_mk, writeValGenProg_mk, removeLastTailItemGenProg_mk]
+  simp only [promoteStepProg, promoteStepGenProg, succinct_param_simps, readGMGenProg_mk,
+    readQuotGenProg_mk, readValGenProg_mk, writeQuotGenProg_mk, writeValGenProg_mk,
+    removeLastTailItemGenProg_mk]
   valid_prog [validProg_removeLastTailItem]
   · exact htail2
   · exact hr2_pos
@@ -390,9 +422,10 @@ theorem validProg_promoteLoop {U V w n_max h_space : ℕ} {d : ((ℕ × ℕ) × 
     (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
     (hb_pos : 0 < bucketBits n_max)
     (hsafe : iterationSafe (promoteStepProg U V w n_max h_space)
-      (fun w' x s' => PromoteStepPre U V w n_max h_space w' x.1.1 x.1.2 x.2 s')
-      w d.1.1 d.2 d.1.2 s) :
-    ValidProg w (dictFrontier U V w n_max h_space d.1.1.1) s
+      (fun w' x s' =>
+        PromoteStepPre U V w n_max h_space w' (dictArgBase x) (dictArgIdx x) x.2 s')
+      w (loopEnv d) d.2 (loopInit d) s) :
+    ValidProg w (dictFrontier U V w n_max h_space (bucketCallBase d)) s
       (promoteLoopProg U V w n_max h_space d) := by
   unfold promoteLoopProg
   exact validProg_iterate d.2 d.1.2 s
@@ -437,23 +470,24 @@ theorem validProg_promoteSlab {U V w n_max h_space : ℕ} {d : ℕ × ℕ} {s : 
 theorem validProg_demoteStep {U V w n_max h_space : ℕ} {x : (ℕ × ℕ) × ℕ} {s : Memory.State}
     (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
     (hb_pos : 0 < bucketBits n_max)
-    (hpre : DemoteStepInv U V w n_max h_space x.1.1 x.1.2 x.2 s) :
-    ValidProg w (dictFrontier U V w n_max h_space x.1.1) s
+    (hpre : DemoteStepInv U V w n_max h_space (dictArgBase x) (dictArgIdx x) x.2 s) :
+    ValidProg w (dictFrontier U V w n_max h_space (dictArgBase x)) s
       (demoteStepProg U V w n_max h_space x) := by
   obtain ⟨-, htop_idx_lt, h0_idx_lt, -, hg_del_lt, hg_last_lt, ⟨htail, hb, hr_cap, -⟩, -,
       hg_tail_lt, -⟩ := demoteStep_bounds hw ⟨hpre, hb_pos⟩
-  simp only [demoteStepProg, demoteStepGenProg, p_slabSizeSubOne_mk, p_slabSize_mk,
-    p_nMaxSubOne_mk, readGMGenProg_mk, readQuotGenProg_mk, readValGenProg_mk,
-    writeQuotGenProg_mk, writeValGenProg_mk, appendTailItemGenProg_mk]
+  simp only [demoteStepProg, demoteStepGenProg, succinct_param_simps, readGMGenProg_mk,
+    readQuotGenProg_mk, readValGenProg_mk, writeQuotGenProg_mk, writeValGenProg_mk,
+    appendTailItemGenProg_mk]
   valid_prog [validProg_appendTailItem]
 
 theorem validProg_demoteLoop {U V w n_max h_space : ℕ} {d : ((ℕ × ℕ) × ℕ) × ℕ} {s : Memory.State}
     (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
     (hb_pos : 0 < bucketBits n_max)
     (hsafe : iterationSafe (demoteStepProg U V w n_max h_space)
-      (fun w' x s' => DemoteStepPre U V w n_max h_space w' x.1.1 x.1.2 x.2 s')
-      w d.1.1 d.2 d.1.2 s) :
-    ValidProg w (dictFrontier U V w n_max h_space d.1.1.1) s
+      (fun w' x s' =>
+        DemoteStepPre U V w n_max h_space w' (dictArgBase x) (dictArgIdx x) x.2 s')
+      w (loopEnv d) d.2 (loopInit d) s) :
+    ValidProg w (dictFrontier U V w n_max h_space (bucketCallBase d)) s
       (demoteLoopProg U V w n_max h_space d) := by
   unfold demoteLoopProg
   exact validProg_iterate d.2 d.1.2 s
@@ -498,10 +532,10 @@ theorem validProg_pushBackTailWrite {U V w n_max h_space : ℕ}
     {d : ((ℕ × ℕ) × ℕ) × ℕ} {s : Memory.State}
     (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
     (hb_pos : 0 < bucketBits n_max)
-    (hinv : SlotStoreInv n_max (gmAt d.1.1.1 U V w n_max h_space s.mem))
-    (hb : d.1.1.2 < numBuckets n_max)
-    (htot : totalSlots n_max (gmAt d.1.1.1 U V w n_max h_space s.mem) < n_max) :
-    ValidProg w (dictFrontier U V w n_max h_space d.1.1.1) s
+    (hinv : SlotStoreInv n_max (gmAt (bucketCallBase d) U V w n_max h_space s.mem))
+    (hb : bucketCallBucket d < numBuckets n_max)
+    (htot : totalSlots n_max (gmAt (bucketCallBase d) U V w n_max h_space s.mem) < n_max) :
+    ValidProg w (dictFrontier U V w n_max h_space (bucketCallBase d)) s
       (pushBackTailWriteProg U V w n_max h_space d) := by
   have htail₀ := hinv.multi_tail hb_pos
   have hr_lt := (hinv.multi_r_bounds hb_pos d.1.1.2 hb).1
@@ -517,7 +551,7 @@ theorem validProg_pushBackSlot {U V w n_max h_space : ℕ}
     {d : ((ℕ × ℕ) × ℕ) × ℕ} {s : Memory.State}
     (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
     (hpre : PushBackSlotPre U V w n_max h_space w d s) :
-    ValidProg w (dictFrontier U V w n_max h_space d.1.1.1) s
+    ValidProg w (dictFrontier U V w n_max h_space (bucketCallBase d)) s
       (pushBackSlotProg U V w n_max h_space d) := by
   rcases d with ⟨⟨⟨base', b'⟩, q_val⟩, v_val⟩
   rcases hpre with ⟨hdenv, hinv, hb, htot, hq_lt, hv_lt⟩
@@ -659,13 +693,14 @@ theorem validProg_lmPrepend {U V w n_max h_space : ℕ}
     (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w)
     {d : ((ℕ × ℕ) × ℕ) × ℕ} {s : Memory.State}
     (hpre : LMPrependPre U V w n_max h_space w d s) :
-    ValidProg w (dictFrontier U V w n_max h_space d.1.1.1) s
+    ValidProg w (dictFrontier U V w n_max h_space (bucketCallBase d)) s
       (lmPrependProg U V w n_max h_space d) := by
   rcases d with ⟨⟨⟨base, b⟩, m⟩, j⟩
   rcases hpre with ⟨_, hb, hm, hj, _, hold⟩
-  dsimp only at hb hm hj hold
-  simp only [lmPrependProg, lmPrependGenProg, readLMHeadGenProg_mk, writeLMPrevGenProg_mk,
-    writeLMNextGenProg_mk, writeLMHeadGenProg_mk, pure_bind]
+  dsimp only [lmEntryBase, lmEntryBucket, lmEntryIdx] at hb hm hj hold
+  simp only [lmPrependProg, lmPrependGenProg, lmWriteLoc, lmWriteVal, lmWriteHeadArg,
+    readLMHeadGenProg_mk, writeLMPrevGenProg_mk, writeLMNextGenProg_mk, writeLMHeadGenProg_mk,
+    pure_bind]
   valid_prog [validProg_readLMHead, validProg_writeLMPrev, validProg_writeLMNext,
     validProg_writeLMHead] with [clientState_readLMHeadProg, clientResult_readLMHeadProg]
   omega
@@ -674,13 +709,14 @@ theorem validProg_lmUnlink {U V w n_max h_space : ℕ}
     (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w)
     {d : ((ℕ × ℕ) × ℕ) × ℕ} {s : Memory.State}
     (hpre : LMUnlinkPre U V w n_max h_space w d s) :
-    ValidProg w (dictFrontier U V w n_max h_space d.1.1.1) s
+    ValidProg w (dictFrontier U V w n_max h_space (bucketCallBase d)) s
       (lmUnlinkProg U V w n_max h_space d) := by
   rcases d with ⟨⟨⟨base, b⟩, m⟩, j⟩
   rcases hpre with ⟨_, hb, hm, hj, hp, hn⟩
-  dsimp only at hb hm hj hp hn
-  simp only [lmUnlinkProg, lmUnlinkGenProg, readLMPrevGenProg_mk, readLMNextGenProg_mk,
-    writeLMNextGenProg_mk, writeLMHeadGenProg_mk, writeLMPrevGenProg_mk, pure_bind]
+  dsimp only [lmEntryBase, lmEntryBucket, lmEntryIdx] at hb hm hj hp hn
+  simp only [lmUnlinkProg, lmUnlinkGenProg, lmWriteLoc, lmWriteVal, lmWriteHeadArg,
+    readLMPrevGenProg_mk, readLMNextGenProg_mk, writeLMNextGenProg_mk, writeLMHeadGenProg_mk,
+    writeLMPrevGenProg_mk, pure_bind]
   valid_prog [validProg_readLMPrev, validProg_readLMNext, validProg_writeLMNext,
     validProg_writeLMHead, validProg_writeLMPrev]
     with [clientState_readLMPrevProg, clientResult_readLMPrevProg,
@@ -690,12 +726,15 @@ theorem validProg_lmUnlink {U V w n_max h_space : ℕ}
 theorem validProg_microStep {U V w n_max h_space : ℕ}
     (hw : 0 < w) {x : (((ℕ × ℕ) × ℕ) × ℕ) × (((ℕ × ℕ) × ℕ) × ℕ)} {s : Memory.State}
     (hpre : MicroStepPre U V w n_max h_space w x s) :
-    ValidProg w (dictFrontier U V w n_max h_space x.1.1.1.1) s
+    ValidProg w (dictFrontier U V w n_max h_space (nestedCallBase x)) s
       (microStepProg U V w n_max h_space x) := by
   rcases hpre with ⟨_, hb, _, hj_cap, hj_bc, hinv⟩
+  dsimp only [microStepBase, microStepBucket, microStepPtr] at hb hj_cap hj_bc hinv
   have hphys_lt := (slotOf_lt_and_injective hinv).1 x.1.1.1.2 hb (x.2.1.1.1 - 1) hj_bc
-  simp only [microStepProg, microStepGenProg, readLMNextGenProg_mk, resolveIndexedSlotGenProg_mk,
-    readQuotGenProg_mk, pure_bind]
+  simp only [microStepProg, microStepGenProg, microLoopCtxParams, microStepGenLoc,
+    microStepGenBase, microStepGenQuot, microStepQuery, microStepPtr, microStepMatchIdx,
+    microStepPhys, readLMNextGenProg_mk, resolveIndexedSlotGenProg_mk, readQuotGenProg_mk,
+    pure_bind]
   valid_prog [validProg_readLMNext]
     with [clientState_readLMNextProg, clientState_resolveIndexedSlotProg,
       clientResult_resolveIndexedSlotProg]
@@ -705,20 +744,21 @@ theorem validProg_microLoop {U V w n_max h_space : ℕ}
     (hw : 0 < w) {x : (((ℕ × ℕ) × ℕ) × ℕ) × (((ℕ × ℕ) × ℕ) × ℕ)} {s : Memory.State}
     (hsafe : whileSafe microLoopGuard (microStepProg U V w n_max h_space)
       (MicroStepPre U V w n_max h_space) w x.1 (effBucketCap n_max) x.2 s) :
-    ValidProg w (dictFrontier U V w n_max h_space x.1.1.1.1) s
+    ValidProg w (dictFrontier U V w n_max h_space (nestedCallBase x)) s
       (microLoopProg U V w n_max h_space x) := by
-  simp only [microLoopProg, microLoopGenProg, p_nMax_mk, boundedWhile_microStepGenProg_mk]
+  simp only [microLoopProg, microLoopGenProg, microLoopCtxParams, microStepQuery, microStepTag,
+    p_nMax_mk, boundedWhile_microStepGenProg_mk]
   exact validProg_boundedWhile (effBucketCap n_max) x.2 s
     (fun a' s' h => validProg_microStep (x := (x.1, a')) hw h) hsafe
 
 theorem validProg_searchMicroChain {U V w n_max h_space : ℕ}
     (hw : 0 < w) {d : ((ℕ × ℕ) × ℕ) × ℕ} {s : Memory.State}
     (hpre : SearchMicroChainPre U V w n_max h_space w d s) :
-    ValidProg w (dictFrontier U V w n_max h_space d.1.1.1) s
+    ValidProg w (dictFrontier U V w n_max h_space (bucketCallBase d)) s
       (searchMicroChainProg U V w n_max h_space d) := by
   rcases hpre with ⟨henv, hb, hm, hinv, L, hchain, hc_lt⟩
-  simp only [searchMicroChainProg, searchMicroChainGenProg, readLMHeadGenProg_mk,
-    microLoopGenProg_mk, pure_bind]
+  simp only [searchMicroChainProg, searchMicroChainGenProg, lmWriteLoc, lmWriteVal,
+    lmWriteHeadArg, readLMHeadGenProg_mk, microLoopGenProg_mk, pure_bind]
   refine validProg_bind (validProg_readLMHead hw hb hm) ?_
   rw [clientState_readLMHeadProg, clientResult_readLMHeadProg s hb hm]
   exact validProg_microLoop
@@ -729,30 +769,31 @@ theorem validProg_searchMicroChain {U V w n_max h_space : ℕ}
 theorem validProg_resolveOvfStep {U V w n_max h_space : ℕ}
     {d : (ℕ × ℕ) × (ℕ × ℕ)} {s : Memory.State}
     (hpre : ResolveOvfStepPre U V w n_max h_space w d s) :
-    ValidProg w (dictFrontier U V w n_max h_space d.1.1) s
+    ValidProg w (dictFrontier U V w n_max h_space (dictArgBase d)) s
       (resolveOvfStepProg U V w n_max h_space d) := by
   rcases hpre with ⟨henv, hb, hj_bc, hinv, hp, hb_pos⟩
   have hw := (dictEnvGen_mk_bounds henv).1
   have hq_lt : 4 + 3 * d.1.2 < globalMetaLen n_max := gmQIdx_lt hb_pos hb
-  unfold resolveOvfStepProg
-  simp only [pure_bind]
+  simp only [resolveOvfStepProg, resolveOvfStepGenProg, ovfGenParams, ovfGenBase, ovfGenBucket,
+    ovfResolveIdx, ovfResolveSlabPtr, succinct_param_simps, readGMGenProg_mk, pure_bind]
   valid_prog with [clientState_readGMProg, clientResult_readGMProg]
   · have hs_lt : d.2.1 / slabSize n_max <
         gmAt d.1.1 U V w n_max h_space s.mem (gmQIdx d.1.2) :=
       (Nat.div_lt_iff_lt_mul (slabSize_pos n_max)).2 ‹_›
-    exact gmSlabAboveIdx_lt hb_pos
-      ((hp ‹_›) ▸ (hinv.multi_slab hb_pos).ptr_lt_maxFullSlabs hb hs_lt)
+    apply gmSlabAboveIdx_lt hb_pos
+    rw [show d.2.2 = _ from hp ‹_›]
+    exact (hinv.multi_slab hb_pos).ptr_lt_maxFullSlabs hb hs_lt
   · exact gmTailPtrIdx_lt hb_pos hb (hinv.tailOffset_lt hb_pos hb hj_bc ‹_›).2
 
 theorem validProg_ovfStep {U V w n_max h_space : ℕ}
     (hw : 0 < w) (_hb_pos : 0 < bucketBits n_max)
     {x : ((ℕ × ℕ) × ℕ) × ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ)} {s : Memory.State}
     (hpre : OvfStepPre U V w n_max h_space w x s) :
-    ValidProg w (dictFrontier U V w n_max h_space x.1.1.1) s
+    ValidProg w (dictFrontier U V w n_max h_space (bucketCallBase x)) s
       (ovfStepProg U V w n_max h_space x) := by
   rcases hpre with ⟨henv, hb, hj_bc, hinv, hp, hb_pos⟩
-  unfold ovfStepProg
-  simp only [pure_bind]
+  simp only [ovfStepProg, ovfStepGenProg, ovfGenParams, ovfStepGenLoc, ovfStepGenBase,
+    ovfStepGenQuot, resolveOvfStepGenProg_mk, readQuotGenProg_mk, pure_bind]
   refine validProg_bind
     (validProg_resolveOvfStep (d := (x.1.1, x.2.1.1.1)) ⟨henv, hb, hj_bc, hinv, hp, hb_pos⟩) ?_
   rw [clientState_resolveOvfStepProg,
@@ -764,8 +805,8 @@ theorem validProg_ovfLoop {U V w n_max h_space : ℕ}
     (hw : 0 < w) (hb_pos : 0 < bucketBits n_max)
     {d : (((ℕ × ℕ) × ℕ) × ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ)) × ℕ} {s : Memory.State}
     (hsafe : iterationSafe (ovfStepProg U V w n_max h_space)
-      (OvfStepPre U V w n_max h_space) w d.1.1 d.2 d.1.2 s) :
-    ValidProg w (dictFrontier U V w n_max h_space d.1.1.1.1) s
+      (OvfStepPre U V w n_max h_space) w (loopEnv d) d.2 (loopInit d) s) :
+    ValidProg w (dictFrontier U V w n_max h_space (nestedCallBase d)) s
       (ovfLoopProg U V w n_max h_space d) := by
   unfold ovfLoopProg
   exact validProg_iterate d.2 d.1.2 s
@@ -785,8 +826,8 @@ theorem validProg_initOvfSearch {U V w n_max h_space : ℕ}
       bCount n_max (gmAt d.1 U V w n_max h_space s.mem) d.2 := by
     unfold bCount gmQIdx gmRIdx; simp [Nat.ne_of_gt hb_pos, hb]
   have hbc_le := bCount_le_n_max hinv d.2
-  unfold initOvfSearchProg
-  simp only [pure_bind]
+  simp only [initOvfSearchProg, initOvfSearchGenProg, ovfInitBase, ovfInitBucket,
+    succinct_param_simps, readGMGenProg_mk, pure_bind]
   valid_prog with [clientState_readGMProg, clientResult_readGMProg, hbc_eq]
   · have : min n_max (effBucketCap n_max) = effBucketCap n_max := by omega
     exact (hinv.lastDirSlab_ptr hb_pos hb (by unfold gmQIdx; omega)).1
@@ -799,11 +840,12 @@ theorem validProg_initOvfSearch {U V w n_max h_space : ℕ}
 theorem validProg_searchOverflow {U V w n_max h_space : ℕ}
     (hw : 0 < w) {d : (ℕ × ℕ) × ℕ} {s : Memory.State}
     (hpre : SearchOverflowPre U V w n_max h_space w d s) :
-    ValidProg w (dictFrontier U V w n_max h_space d.1.1) s
+    ValidProg w (dictFrontier U V w n_max h_space (dictArgBase d)) s
       (searchOverflowProg U V w n_max h_space d) := by
   rcases hpre with ⟨henv, hb, hinv⟩
-  unfold searchOverflowProg
-  by_cases hb0 : bucketBits n_max = 0 <;> simp only [hb0, ↓reduceIte, pure_bind]
+  by_cases hb0 : bucketBits n_max = 0 <;>
+    simp only [searchOverflowProg, searchOverflowGenProg, succinct_param_simps, hb0, ↓reduceIte,
+      ovfSearchBucketLoc, initOvfSearchGenProg_mk, ovfLoopGenProg_mk, pure_bind]
   · exact validProg_pure _
   · have hb_pos : 0 < bucketBits n_max := Nat.pos_of_ne_zero hb0
     refine validProg_bind (validProg_initOvfSearch (d := d.1) hw hb_pos hb hinv) ?_
@@ -819,12 +861,12 @@ theorem validProg_searchOverflow {U V w n_max h_space : ℕ}
 theorem validProg_searchBucket {U V w n_max h_space : ℕ}
     {d : ((ℕ × ℕ) × ℕ) × ℕ} {s : Memory.State}
     (hpre : SearchMicroChainPre U V w n_max h_space w d s) :
-    ValidProg w (dictFrontier U V w n_max h_space d.1.1.1) s
+    ValidProg w (dictFrontier U V w n_max h_space (bucketCallBase d)) s
       (searchBucketProg U V w n_max h_space d) := by
   have hw := (dictEnvGen_mk_bounds hpre.1).1
   obtain ⟨L, hchain, hc_lt⟩ := hpre.2.2.2.2
-  unfold searchBucketProg
-  simp only [pure_bind]
+  simp only [searchBucketProg, searchBucketGenProg, searchBucketGenQuery,
+    searchMicroChainGenProg_mk, searchOverflowGenProg_mk, pure_bind]
   refine validProg_bind (validProg_searchMicroChain hw hpre) ?_
   rw [(searchMicroChainProg_spec hpre.1 hpre.2.1 hpre.2.2.1 hpre.2.2.2.1 hchain hc_lt).1]
   exact validProg_ite (fun _ => validProg_pure _)
@@ -837,7 +879,8 @@ private theorem searchBucket_found_slot_lt {U V w n_max h_space : ℕ}
     ((Memory.spec 0).clientResult s (searchBucketProg U V w n_max h_space d)).2 < n_max := by
   obtain ⟨L, hchain, hc_lt⟩ := hpre.2.2.2.2
   have hspec := (searchBucketProg_spec hpre.1 hpre.2.1 hpre.2.2.1 hpre.2.2.2.1 hchain hc_lt).2.2
-  dsimp only at hspec
+  dsimp only [ovfQueryBase, ovfQueryBucket, ovfQueryQuot, ovfSearchFound,
+    ovfSearchIdx] at hspec
   split_ifs at hspec with hex
   · rw [hspec.2.2.2.2]
     exact (slotOf_lt_and_injective hpre.2.2.2.1).1 d.1.1.2 hpre.2.1 _ hspec.2.1
@@ -846,11 +889,10 @@ private theorem searchBucket_found_slot_lt {U V w n_max h_space : ℕ}
 theorem validProg_queryBody {U V w n_max h_space : ℕ}
     (hw : 0 < w) {d : ((ℕ × ℕ) × ℕ) × ℕ} {s : Memory.State}
     (hpre : SearchMicroChainPre U V w n_max h_space w d s) :
-    ValidProg w (dictFrontier U V w n_max h_space d.1.1.1) s
+    ValidProg w (dictFrontier U V w n_max h_space (bucketCallBase d)) s
       (queryBodyProg U V w n_max h_space d) := by
   obtain ⟨L, hchain, hc_lt⟩ := hpre.2.2.2.2
-  unfold queryBodyProg
-  simp only [pure_bind]
+  simp only [queryBodyProg, queryBodyGenProg, searchBucketGenProg_mk, readValGenProg_mk, pure_bind]
   refine validProg_bind (validProg_searchBucket hpre) ?_
   rw [(searchBucketProg_spec hpre.1 hpre.2.1 hpre.2.2.1 hpre.2.2.2.1 hchain hc_lt).1]
   exact validProg_ite
@@ -864,7 +906,7 @@ theorem validProg_prependIfIndexed {U V w n_max h_space : ℕ}
     (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w)
     {d : ((ℕ × ℕ) × ℕ) × ℕ} {s : Memory.State}
     (hpre : PrependIfIndexedPre U V w n_max h_space w d s) :
-    ValidProg w (dictFrontier U V w n_max h_space d.1.1.1) s
+    ValidProg w (dictFrontier U V w n_max h_space (bucketCallBase d)) s
       (prependIfIndexedProg U V w n_max h_space d) := by
   rcases hpre with ⟨hdenv, hb, hm, hold⟩
   simp only [prependIfIndexedProg, prependIfIndexedGenProg, p_minCap_mk, lmPrependGenProg_mk,
@@ -877,7 +919,7 @@ theorem validProg_unlinkIfIndexed {U V w n_max h_space : ℕ}
     (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w)
     {d : ((ℕ × ℕ) × ℕ) × ℕ} {s : Memory.State}
     (hpre : UnlinkIfIndexedPre U V w n_max h_space w d s) :
-    ValidProg w (dictFrontier U V w n_max h_space d.1.1.1) s
+    ValidProg w (dictFrontier U V w n_max h_space (bucketCallBase d)) s
       (unlinkIfIndexedProg U V w n_max h_space d) := by
   rcases hpre with ⟨hdenv, hb, hm, hbound⟩
   simp only [unlinkIfIndexedProg, unlinkIfIndexedGenProg, p_minCap_mk, lmUnlinkGenProg_mk,
@@ -901,7 +943,7 @@ theorem validProg_copyLastPayload {U V w n_max h_space : ℕ}
     (hw : 0 < w) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
     {d : (ℕ × ℕ) × ℕ} {s : Memory.State}
     (hpre : CopyLastPayloadPre U V w n_max h_space w d s) :
-    ValidProg w (dictFrontier U V w n_max h_space d.1.1) s
+    ValidProg w (dictFrontier U V w n_max h_space (dictArgBase d)) s
       (copyLastPayloadProg U V w n_max h_space d) := by
   rcases hpre with ⟨_, hinv, hb, hbc, hdst⟩
   have hsrc : slotOf n_max (gmAt d.1.1 U V w n_max h_space s.mem) d.1.2
@@ -917,7 +959,7 @@ theorem validProg_insertNew {U V w n_max h_space : ℕ}
     (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
     {d : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ} {s : Memory.State}
     (hpre : InsertNewPre U V w n_max h_space w d s) :
-    ValidProg w (dictFrontier U V w n_max h_space d.1.1.1.1) s
+    ValidProg w (dictFrontier U V w n_max h_space (nestedCallBase d)) s
       (insertNewProg U V w n_max h_space d) := by
   rcases hpre with ⟨hdenv, hb, hm, hq_lt, hv_lt, hinv, hold⟩
   simp only [insertNewProg, insertNewGenProg, readTotalSlotsGenProg_mk, p_nMax_mk,
@@ -941,7 +983,7 @@ theorem validProg_insertBody {U V w n_max h_space : ℕ}
     (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
     {d : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ} {s : Memory.State}
     (hpre : InsertBodyPre U V w n_max h_space w d s) :
-    ValidProg w (dictFrontier U V w n_max h_space d.1.1.1.1) s
+    ValidProg w (dictFrontier U V w n_max h_space (nestedCallBase d)) s
       (insertBodyProg U V w n_max h_space d) := by
   rcases hpre with ⟨hsb_pre, hq_lt, hv_lt⟩
   obtain ⟨L, hchain, hc_lt⟩ := hsb_pre.2.2.2.2
@@ -957,7 +999,7 @@ theorem validProg_insertBody {U V w n_max h_space : ℕ}
 theorem validProg_deletePrep {U V w n_max h_space : ℕ}
     (hw : 0 < w) {d : ((ℕ × ℕ) × ℕ) × ℕ} {s : Memory.State}
     (hpre : SearchMicroChainPre U V w n_max h_space w d s) :
-    ValidProg w (dictFrontier U V w n_max h_space d.1.1.1) s
+    ValidProg w (dictFrontier U V w n_max h_space (bucketCallBase d)) s
       (deletePrepProg U V w n_max h_space d) := by
   obtain ⟨L, hchain, hc_lt⟩ := hpre.2.2.2.2
   simp only [deletePrepProg, deletePrepGenProg, searchBucketGenProg_mk, lastSlotOfGenProg_mk,
@@ -970,14 +1012,15 @@ theorem validProg_deletePrep {U V w n_max h_space : ℕ}
   rw [clientState_lastSlotOfProg, clientResult_lastSlotOfProg d.1.1 s hpre.2.2.2.1 hpre.2.1 hbc]
   have hlast_lt : slotOf n_max (gmAt d.1.1.1 U V w n_max h_space s.mem) d.1.1.2
       (bCount n_max (gmAt d.1.1.1 U V w n_max h_space s.mem) d.1.1.2 - 1) < n_max :=
-    (slotOf_lt_and_injective hpre.2.2.2.1).1 d.1.1.2 hpre.2.1 _ (by omega)
+    (slotOf_lt_and_injective hpre.2.2.2.1).1 d.1.1.2 hpre.2.1 _
+      (by dsimp only [lmEntryBase, lmEntryBucket]; omega)
   exact validProg_bind (validProg_readQuot hw hlast_lt) (validProg_pure _)
 
 theorem validProg_deleteSwap {U V w n_max h_space : ℕ}
     (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
     {d : (((ℕ × ℕ) × ℕ) × ℕ) × (ℕ × ℕ)} {s : Memory.State}
     (hpre : DeleteSwapPre U V w n_max h_space w d s) :
-    ValidProg w (dictFrontier U V w n_max h_space d.1.1.1.1) s
+    ValidProg w (dictFrontier U V w n_max h_space (nestedCallBase d)) s
       (deleteSwapProg U V w n_max h_space d) := by
   obtain ⟨L, hval, hmem_if⟩ := hpre.2.2.2.2.2.2.2
   have eff_u := unlinkIfIndexedProg_allChainsValid (U := U) (V := V) (w := w) (n_max := n_max)
@@ -1007,8 +1050,10 @@ theorem validProg_deleteFound {U V w n_max h_space : ℕ}
     (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
     {d : (((ℕ × ℕ) × ℕ) × ℕ) × (ℕ × ℕ)} {s : Memory.State}
     (hpre : DeleteFoundPre U V w n_max h_space w d s) :
-    ValidProg w (dictFrontier U V w n_max h_space d.1.1.1.1) s
+    ValidProg w (dictFrontier U V w n_max h_space (nestedCallBase d)) s
       (deleteFoundProg U V w n_max h_space d) := by
+  dsimp only [DeleteFoundPre, nestedCallBase, nestedCallBucket, deleteSlotIdx,
+    deleteSlotPhys, deleteFoundMicro, deleteFoundLastMicro] at hpre
   obtain ⟨L, hval, hmem_del, hmem_last⟩ := hpre.2.2.2.2.2.2.2
   have hj_n : d.1.1.2 < n_max :=
     lt_of_lt_of_le hpre.2.2.2.2.2.1 (bCount_le_n_max hpre.2.1 d.1.1.1.2)
@@ -1020,7 +1065,9 @@ theorem validProg_deleteFound {U V w n_max h_space : ℕ}
   have hbc_pos : 1 ≤ bCount n_max (gmAt d.1.1.1.1 U V w n_max h_space s.mem) d.1.1.1.2 := by
     have := hpre.2.2.2.2.2.1; omega
   simp only [deleteFoundProg, deleteFoundGenProg, unlinkIfIndexedGenProg_mk,
-    readBucketCountGenProg_mk, deleteSwapGenProg_mk, popBackSlotGenProg_mk, pure_bind]
+    readBucketCountGenProg_mk, deleteSwapGenProg_mk, popBackSlotGenProg_mk,
+    nestedCallPair, deleteFoundMicro, deleteSlotIdx, deleteSlotTarget, deleteFoundLastMicro,
+    pure_bind]
   refine validProg_bind (validProg_unlinkIfIndexed (d := ((d.1.1.1, d.2.1), d.1.1.2)) hw hnU hU
     (unlinkIfIndexedPre_of_allChainsValid hpre.1 hpre.2.2.1 hpre.2.2.2.1 hval hmem_del)) ?_
   refine validProg_bind (validProg_readBucketCount (d := d.1.1.1) hw hpre.2.2.1) ?_
@@ -1055,7 +1102,7 @@ theorem validProg_deleteFinish {U V w n_max h_space : ℕ}
     (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
     {d : ((((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ) × ℕ} {s : Memory.State}
     (hpre : DeleteFinishPre U V w n_max h_space w d s) :
-    ValidProg w (dictFrontier U V w n_max h_space d.1.1.1.1.1) s
+    ValidProg w (dictFrontier U V w n_max h_space (deleteFinishBase d)) s
       (deleteFinishProg U V w n_max h_space d) := by
   simp only [deleteFinishProg, deleteFinishGenProg, deleteFoundGenProg_mk, pure_bind]
   exact validProg_ite

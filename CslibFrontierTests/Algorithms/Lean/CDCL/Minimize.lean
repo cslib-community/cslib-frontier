@@ -29,6 +29,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Algorithms.Lean.CDCL.Minimize
 
 open Cslib.Logic.PL Cslib.Logic.PL.CNF Cslib.Algorithms.Lean.CDCL
+open Cslib.Algorithms.WordRAM.ClauseCode
 
 /-- The five clauses of the formula, and the learned clause as the sixth. -/
 private abbrev fx : CNF ℕ :=
@@ -38,9 +39,9 @@ private abbrev fx : CNF ℕ :=
 /-- The array trail, oldest first (`0`, `1` at the root; decision `2`, implied `3`, `4`, `5`;
 newest decision `6` at position `6`), with variable positions `vpos`. -/
 private def tr : ATrail :=
-  (((((((ATrail.empty.push (litKey (0, true)) 2).push (litKey (1, true)) 3).push
-    (litKey (2, true)) 0).push (litKey (3, true)) 4).push (litKey (4, true)) 5).push
-    (litKey (5, true)) 6).push (litKey (6, true)) 0)
+  (((((((ATrail.empty.push (litCode (0, true)) 2).push (litCode (1, true)) 3).push
+    (litCode (2, true)) 0).push (litCode (3, true)) 4).push (litCode (4, true)) 5).push
+    (litCode (5, true)) 6).push (litCode (6, true)) 0)
 
 private def vpos : Array ℕ := #[0, 1, 2, 3, 4, 5, 6]
 
@@ -59,7 +60,7 @@ private def minimized (recursive : Bool) : Clause ℕ × List ℕ :=
       i < r0 && tr.lits.getD i 0 / 2 == v
   let r := redundant (LRATLog.init fx) (tr.reasonAt vpos 6) inCArr.assigned deep (tr.size + 1)
     (6, false) C ⟨Array.replicate 7 0⟩
-  ((6, false) :: C.filter fun y => !Assign.litEq y (6, false) && !r.memo.holds (y.1, true),
+  ((6, false) :: C.filter fun y => !(y == (6, false)) && !r.memo.holds (y.1, true),
     tr.derivedHintsBelow 6 r.memo ++ [6])
 
 /-- Basic minimization removes `¬e` and keeps `¬c`; the hints replay the root chain and `e`. -/

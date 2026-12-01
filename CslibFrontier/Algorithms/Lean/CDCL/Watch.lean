@@ -13,16 +13,16 @@ public import CslibFrontier.Algorithms.Lean.CDCL.Assign
 
 The watch store of the CDCL solver: an array of numbered clauses without repetitions, each of at
 least two literals, whose first two literals are its watches, and an array of watch lists indexed
-by literal (`litKey`). A watch list holds *watchers* (`Watcher`): the position of a clause and a
-*blocker*, a literal of the clause. As in MiniSat, a watcher whose blocker is true is skipped
-without reading its clause.
+by literal (its key `litCode`). A watch list holds *watchers* (`Watcher`): the position of a
+clause and a *blocker*, a literal of the clause. As in MiniSat, a watcher whose blocker is true is
+skipped without reading its clause.
 
 The store holds numbers only, so that the solver follows no pointer to read a literal, and moving a
 watch or keeping a watcher makes no object for the watcher or the literal. This holds for numbers
 in the scalar range of Lean's runtime: a larger number is boxed. The arrays are written in place
 when they are not shared and have room; otherwise `Array.push` grows or copies them, and adding a
 watch may also grow the array of watch lists (`addWatch`). A literal is its key `2 * v + b`
-(`litKey`, the word code `Cslib.Algorithms.WordRAM.ClauseCode.litCode`), decoded by `litOfKey`, a
+(the word code `Cslib.Algorithms.WordRAM.ClauseCode.litCode`), decoded by `litOfKey`, a
 bijection between literals and numbers. A clause is an array of numbers: the keys of its literals,
 then its number (`WatchStore.codes`). A watch list is an array of numbers, two per watcher: the
 position of the clause and the key of the blocker.
@@ -63,6 +63,7 @@ public section
 namespace Cslib.Algorithms.Lean.CDCL
 
 open Cslib.Logic.PL
+open Cslib.Algorithms.WordRAM.ClauseCode (litCode litCode_injective)
 
 /-- **A watcher**: a clause of the store, by position, and its *blocker*, a literal of the clause.
 When the blocker is true, the clause is satisfied and is skipped without being read. The store
@@ -77,8 +78,8 @@ structure Watcher where
 /-- The positions of the clauses of a list of watchers. -/
 abbrev clauseIds (L : List Watcher) : List ℕ := L.map Watcher.clause
 
-/-- **The watch lists**: for each index (`litKey`), an array of numbers, two for each watcher: the
-position of its clause, then the key of its blocker (`litKey`). Numbers in the scalar range are
+/-- **The watch lists**: for each index (`litCode`), an array of numbers, two for each watcher: the
+position of its clause, then the key of its blocker (`litCode`). Numbers in the scalar range are
 unboxed at run time, so a watch list of them holds no pointers, and keeping or adding a watcher
 makes no object of its own. Pushing writes in place only when the array is not shared and has
 room, and otherwise grows or copies it. -/
@@ -179,33 +180,31 @@ theorem size_modifyWatch (W : Watches) (i : ℕ) (f : Array ℕ → Array ℕ) :
 
 /-- Two arrays of watch lists of the same size with the same lists are equal. -/
 theorem watches_ext {W W' : Watches} (hs : W.size = W'.size)
-    (h : ∀ j, W.getD j #[] = W'.getD j #[]) : W = W' := by
-  apply Array.ext hs
-  intro j h₁ h₂
-  have := h j
-  simp only [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem h₁,
-    Array.getElem?_eq_getElem h₂, Option.getD_some] at this
-  exact this
+    (h : ∀ j, W.getD j #[] = W'.getD j #[]) : W = W' :=
+  Array.ext hs fun j h₁ h₂ => by
+    simpa only [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem h₁,
+      Array.getElem?_eq_getElem h₂, Option.getD_some] using h j
 
 /-- Modifying the same watch list twice is modifying it once. -/
 theorem modifyWatch_modifyWatch (W : Watches) (i : ℕ) (f g : Array ℕ → Array ℕ) :
     modifyWatch (modifyWatch W i f) i g = modifyWatch W i (g ∘ f) := by
-  apply watches_ext
-  · simp only [size_modifyWatch]; omega
-  · intro j
-    simp only [getD_modifyWatch]
+  refine watches_ext ?_ fun j => ?_
+  · simp only [size_modifyWatch]
+    omega
+  · simp only [getD_modifyWatch]
     split <;> rfl
 
 /-- Modifying two different watch lists, in either order. -/
 theorem modifyWatch_comm (W : Watches) {i j : ℕ} (hij : i ≠ j)
     (f g : Array ℕ → Array ℕ) :
     modifyWatch (modifyWatch W i f) j g = modifyWatch (modifyWatch W j g) i f := by
-  apply watches_ext
-  · simp only [size_modifyWatch]; omega
-  · intro k
-    simp only [getD_modifyWatch]
+  refine watches_ext ?_ fun k => ?_
+  · simp only [size_modifyWatch]
+    omega
+  · simp only [getD_modifyWatch]
     by_cases hk : k = j
-    · subst hk; simp [Ne.symm hij]
+    · subst hk
+      simp [Ne.symm hij]
     · simp [hk, hij]
 
 /-- Adding a watcher to a list just replaced is replacing it with the longer array. -/
@@ -262,12 +261,16 @@ theorem mem_clauseIds_addWatch_self (W : Watches) (i k b : ℕ) :
 /-- **The watch store**: the clauses with at least two literals, each with its watched literals
 first, and the watch lists, giving for each literal the clauses that may watch it. -/
 structure WatchStore where
-  /-- The numbered clauses, each an array of numbers: the keys of its literals (`litKey`), watched
+  /-- The numbered clauses, each an array of numbers: the keys of its literals (`litCode`), watched
   literals first, then its number. Moving a watch updates the array in place, and reading a literal
   follows no pointer. -/
   codes : Array (Array ℕ)
-  /-- The watch lists, by `litKey`. -/
+  /-- The watch lists, by `litCode`. -/
   watches : Watches
+
+/-- The empty watch store, which the solver's state holds while its store is taken out of it. A
+constant, so that taking the store out allocates nothing. -/
+@[expose] def WatchStore.empty : WatchStore := ⟨#[], #[]⟩
 
 /-- The number of a clause of the store: the last number of its array. -/
 @[expose] def clauseId (a : Array ℕ) : ℕ := a.getD (a.size - 1) 0
@@ -290,7 +293,7 @@ theorem WatchStore.getElem_clauses (S : WatchStore) {k : ℕ} (hk : k < S.codes.
 
 /-- Encoding the literals of a clause, then its number, and decoding them gives them back. -/
 theorem decodeClause_encode (id : ℕ) (c : Clause ℕ) :
-    decodeClause ((c.map litKey).toArray.push id) = (id, c.toArray) := by
+    decodeClause ((c.map litCode).toArray.push id) = (id, c.toArray) := by
   simp [decodeClause, clauseId, Function.comp_def]
 
 /-- Writing into an array and dropping its last element, in either order. -/
@@ -365,7 +368,7 @@ structure WatchStore.Inv (F : List (ℕ × Clause ℕ)) (M : Trail) (Q : List (L
   covers : ∀ e ∈ F, 2 ≤ e.2.dedup.length →
     ∃ e' ∈ S.clauses, e'.1 = e.1 ∧ ∀ l, l ∈ e'.2.toList ↔ l ∈ e.2
   listed : ∀ (k : ℕ) (hk : k < S.clauses.size), ∀ w ∈ S.clauses[k].2.toList.take 2,
-    k ∈ clauseIds (watchList S.watches (litKey w))
+    k ∈ clauseIds (watchList S.watches (litCode w))
   blocker_mem : ∀ i, ∀ x ∈ watchList S.watches i, ∃ (hk : x.clause < S.clauses.size),
     x.blocker ∈ S.clauses[x.clause].2.toList
   covered : ∀ e ∈ S.clauses, ∀ w₁ w₂ rest, e.2.toList = w₁ :: w₂ :: rest →
@@ -408,7 +411,7 @@ inductive Visit
   /-- The clause no longer watches `u`. -/
   | drop
 
-/-- **What a visit finds, on the keys**: `Visit` with the literals as their keys (`litKey`), so
+/-- **What a visit finds, on the keys**: `Visit` with the literals as their keys (`litCode`), so
 that the solver decodes none of them but the one it propagates. -/
 inductive KeyVisit
   /-- The blocker is true. -/
@@ -605,17 +608,17 @@ theorem toList_eq_cons_cons {α : Type} {c : Array α} (h : 2 ≤ c.size) :
   | a :: b :: rest, _ => rfl
 
 /-- Comparing a key with the key of a literal is comparing the literals. -/
-theorem beq_litKey (n : ℕ) (u : Literal ℕ) : (n == litKey u) = decide (litOfKey n = u) := by
+theorem beq_litCode (n : ℕ) (u : Literal ℕ) : (n == litCode u) = decide (litOfKey n = u) := by
   by_cases h : litOfKey n = u
   · subst h; simp
-  · have : n ≠ litKey u := fun h' => h (by rw [h', litOfKey_litKey])
+  · have : n ≠ litCode u := fun h' => h (by rw [h', litOfKey_litCode])
     simp [h, this]
 
 /-- **The visit meets its specification**, under an assignment agreeing with the trail, for the
 watcher read back from the two numbers and the outcome read back from the keys. -/
 theorem WatchStore.visit_spec (S : WatchStore) {A : Assign} {M : Trail} (hA : A.Agrees M)
     (u : Literal ℕ) (k b : ℕ) :
-    VisitSpec S M u ⟨k, litOfKey b⟩ (S.visit A (litKey u) k b).lits := by
+    VisitSpec S M u ⟨k, litOfKey b⟩ (S.visit A (litCode u) k b).lits := by
   unfold visit visitCodes
   rw [Assign.holdsKey_eq]
   by_cases hb : A.holds (litOfKey b) = true
@@ -644,7 +647,7 @@ theorem WatchStore.visit_spec (S : WatchStore) {A : Assign} {M : Trail} (hA : A.
   have hlist : S.clauses[k].2.toList = litOfKey S.codes[k][0] :: litOfKey S.codes[k][1] ::
       (S.codes[k].pop.toList.drop 2).map litOfKey := by
     rw [hcl, toList_eq_cons_cons h2']; simp
-  simp only [beq_litKey, Bool.or_eq_true, decide_eq_true_eq]
+  simp only [beq_litCode, Bool.or_eq_true, decide_eq_true_eq]
   generalize hw₁ : litOfKey S.codes[k][0] = w₁ at hlist ⊢
   generalize hw₂ : litOfKey S.codes[k][1] = w₂ at hlist ⊢
   by_cases hu : w₁ = u ∨ w₂ = u
@@ -736,8 +739,8 @@ the other as blocker. -/
     let codes := S.codes
     let watches := S.watches
     -- `List.map`, not `Array.map`, so that the kernel and `decide` evaluate it
-    ⟨codes.push ((c.map litKey).toArray.push id),
-      addWatch (addWatch watches (litKey w₁) k (litKey w₂)) (litKey w₂) k (litKey w₁)⟩
+    ⟨codes.push ((c.map litCode).toArray.push id),
+      addWatch (addWatch watches (litCode w₁) k (litCode w₂)) (litCode w₂) k (litCode w₁)⟩
   | _ => S
 
 /-- **The clauses after adding one**, read back: the clause added, with its literals. -/
@@ -758,8 +761,8 @@ theorem WatchStore.Inv.addClause {F : List (ℕ × Clause ℕ)} {M : Trail} {Q :
     (hmem : ∀ l, l ∈ w₁ :: w₂ :: rest ↔ l ∈ C) (hw₁ : ¬ Processed M Q w₁.negate) :
     (S.addClause id (w₁ :: w₂ :: rest)).Inv ((id, C) :: F) M Q := by
   suffices H : ∀ T : WatchStore, T.clauses = S.clauses.push (id, (w₁ :: w₂ :: rest).toArray) →
-      T.watches = addWatch (addWatch S.watches (litKey w₁) S.clauses.size (litKey w₂)) (litKey w₂)
-        S.clauses.size (litKey w₁) → T.Inv ((id, C) :: F) M Q from
+      T.watches = addWatch (addWatch S.watches (litCode w₁) S.clauses.size (litCode w₂))
+        (litCode w₂) S.clauses.size (litCode w₁) → T.Inv ((id, C) :: F) M Q from
     H _ (S.clauses_addClause id _) (by simp [WatchStore.addClause, WatchStore.size_clauses])
   intro T hcl hW
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rw [hcl] <;> (try rw [hW])
@@ -783,37 +786,25 @@ theorem WatchStore.Inv.addClause {F : List (ℕ × Clause ℕ)} {M : Trail} {Q :
       exact ⟨e'', Array.mem_push_of_mem _ he'', h1, h2⟩
   · intro k hk w hw
     simp only [Array.size_push] at hk
-    simp only [watchList_addWatch]
     by_cases hks : k = S.clauses.size
     · subst hks
       simp only [Array.getElem_push_eq, List.toList_toArray,
         List.take_succ_cons, List.take_zero, List.mem_cons, List.not_mem_nil, or_false] at hw
-      clear hcl hW
-      rcases hw with rfl | rfl <;> split_ifs <;> simp_all
+      rcases hw with rfl | rfl
+      · by_cases heq : litCode w = litCode w₂
+        · rw [heq]
+          exact mem_clauseIds_addWatch_self ..
+        · exact mem_clauseIds_addWatch (mem_clauseIds_addWatch_self ..)
+      · exact mem_clauseIds_addWatch_self ..
     · have hk' : k < S.clauses.size := by omega
       rw [Array.getElem_push_lt hk'] at hw
-      have := h.listed k hk' w hw
-      split
-      · exact List.mem_cons_of_mem _ (by split <;> simp_all)
-      · split
-        · exact List.mem_cons_of_mem _ (by simp_all)
-        · exact this
+      exact mem_clauseIds_addWatch (mem_clauseIds_addWatch (h.listed k hk' w hw))
   · intro i x hx
-    have hold : ∀ x ∈ watchList S.watches i,
-        ∃ (hk : x.clause < (S.clauses.push (id, (w₁ :: w₂ :: rest).toArray)).size),
-          x.blocker ∈ (S.clauses.push (id, (w₁ :: w₂ :: rest).toArray))[x.clause].2.toList :=
-      fun x hx => by
-        obtain ⟨hk, hb⟩ := h.blocker_mem i x hx
-        exact ⟨by simp; omega, by rw [Array.getElem_push_lt hk]; exact hb⟩
-    have hnew : ∀ b ∈ w₁ :: w₂ :: rest, ∃ (hk : S.clauses.size < (S.clauses.push
-        (id, (w₁ :: w₂ :: rest).toArray)).size),
-        b ∈ (S.clauses.push (id, (w₁ :: w₂ :: rest).toArray))[S.clauses.size].2.toList :=
-      fun b hb => ⟨by simp, by simpa using hb⟩
-    rcases mem_watchList_addWatch hx with rfl | hx
-    · exact hnew _ (by simp)
-    rcases mem_watchList_addWatch hx with rfl | hx
-    · exact hnew _ (by simp)
-    exact hold x hx
+    rcases (mem_watchList_addWatch hx).imp_right mem_watchList_addWatch with rfl | rfl | hx
+    · exact ⟨by simp, by simp⟩
+    · exact ⟨by simp, by simp⟩
+    · obtain ⟨hk, hb⟩ := h.blocker_mem i x hx
+      exact ⟨by simp; omega, by rw [Array.getElem_push_lt hk]; exact hb⟩
   · intro e' he' v₁ v₂ rest' hc' h₁ h₂
     rcases Array.mem_push.1 he' with he' | rfl
     · obtain ⟨b, hb, hs⟩ := h.covered e' he' v₁ v₂ rest' hc' h₁ h₂
@@ -857,91 +848,128 @@ theorem falsifies_of_watchOrder {A : Assign} {M : Trail} (hA : A.Agrees M) {c re
   rw [Bool.not_eq_true', ← Bool.not_eq_true, hA.isFalse_iff] at this
   exact this hw
 
-/-- **The false literal assigned last, first**: if the first literal of `c` is false, the false
-literal of `c` with the greatest position `P` of its variable (the first among ties) is moved to
-the front. -/
-@[expose] def latestFirst (P : Array ℕ) (A : Assign) : Clause ℕ → Clause ℕ
+/-- **The literal assigned last, first**: the literal of `c` with the greatest position `P` of its
+variable (the first among ties) is moved to the front. -/
+@[expose] def latestFirst (P : Array ℕ) : Clause ℕ → Clause ℕ
   | [] => []
   | y :: ys =>
-    if A.isFalse y then
+    let best := ys.foldl (fun b z => if P.getD b.1 0 < P.getD z.1 0 then z else b) y
+    best :: (y :: ys).erase best
+
+/-- The literal chosen by the fold of `latestFirst` is the first element or one of the others, and
+its position is the greatest. -/
+private theorem foldl_latest {P : Array ℕ} :
+    ∀ (ys : List (Literal ℕ)) (y : Literal ℕ),
       let best := ys.foldl (fun b z => if P.getD b.1 0 < P.getD z.1 0 then z else b) y
-      best :: (y :: ys).erase best
-    else y :: ys
-
-/-- The literal chosen by a fold that keeps either its accumulator or the next element is the
-first element or one of the others. -/
-private theorem foldl_choose_mem {α : Type} (f : α → α → α) (hf : ∀ b z, f b z = b ∨ f b z = z) :
-    ∀ (ys : List α) (y : α), ys.foldl f y ∈ y :: ys
-  | [], y => List.mem_cons_self
+      best ∈ y :: ys ∧ ∀ z ∈ y :: ys, P.getD z.1 0 ≤ P.getD best.1 0
+  | [], y => ⟨List.mem_cons_self, fun z hz => by simp_all⟩
   | z :: ys, y => by
+    dsimp only
     rw [List.foldl_cons]
-    have hm := foldl_choose_mem f hf ys (f y z)
-    rcases List.mem_cons.1 hm with h' | h'
-    · rw [h']
-      rcases hf y z with h | h <;> rw [h]
-      · exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ List.mem_cons_self
-    · exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ h')
+    obtain ⟨hm, hmax⟩ := foldl_latest (P := P) ys
+      (if P.getD y.1 0 < P.getD z.1 0 then z else y)
+    refine ⟨?_, fun x hx => ?_⟩
+    · rcases List.mem_cons.1 hm with h' | h'
+      · rw [h']
+        split
+        · exact List.mem_cons_of_mem _ List.mem_cons_self
+        · exact List.mem_cons_self
+      · exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ h')
+    · have hc := hmax _ List.mem_cons_self
+      have hy : P.getD y.1 0 ≤ P.getD (if P.getD y.1 0 < P.getD z.1 0 then z else y).1 0 := by
+        split <;> omega
+      have hz : P.getD z.1 0 ≤ P.getD (if P.getD y.1 0 < P.getD z.1 0 then z else y).1 0 := by
+        split <;> omega
+      rcases List.mem_cons.1 hx with h | hx
+      · rw [h]; exact le_trans hy hc
+      rcases List.mem_cons.1 hx with h | hx
+      · rw [h]; exact le_trans hz hc
+      · exact hmax x (List.mem_cons_of_mem _ hx)
 
-theorem latestFirst_perm (P : Array ℕ) (A : Assign) : ∀ c : Clause ℕ, (latestFirst P A c).Perm c
+theorem latestFirst_perm (P : Array ℕ) : ∀ c : Clause ℕ, (latestFirst P c).Perm c
   | [] => List.Perm.refl _
-  | y :: ys => by
-    rw [latestFirst]
-    split
-    · exact (List.perm_cons_erase (foldl_choose_mem _ (fun b z => by split <;> simp) ys y)).symm
-    · exact List.Perm.refl _
+  | y :: ys => (List.perm_cons_erase (foldl_latest ys y).1).symm
+
+/-- **The first literal of `latestFirst` has the greatest position** among the literals of `c`. -/
+theorem latestFirst_max {P : Array ℕ} {c rest : Clause ℕ} {x : Literal ℕ}
+    (h : latestFirst P c = x :: rest) : ∀ z ∈ c, P.getD z.1 0 ≤ P.getD x.1 0 := by
+  cases c with
+  | nil => simp [latestFirst] at h
+  | cons y ys =>
+    obtain ⟨rfl, -⟩ := List.cons.inj h
+    exact (foldl_latest ys y).2
 
 /-- **The order of the watches at a rebuild**: `watchOrder`, the literals that are not false first,
-then, after the first, the false literal assigned last, as MiniSat's watches would be after the
-propagations, so that a clause with a single literal that is not false watches the literal false
-at the highest level. The positions `P` of the variables on the trail affect only the order. -/
+then, if the second literal is false, the false literal assigned last second (`latestFirst`), as
+MiniSat's watches would be after the propagations, so that a clause with a single literal that is
+not false watches the literal false at the highest level. The positions `P` of the variables on the
+trail affect only the order. -/
 @[expose] def watchOrderAt (P : Array ℕ) (A : Assign) (c : Clause ℕ) : Clause ℕ :=
   match watchOrder A c with
-  | w :: rest => w :: latestFirst P A rest
-  | [] => []
+  | w :: y :: ys => if A.isFalse y then w :: latestFirst P (y :: ys) else w :: y :: ys
+  | c' => c'
 
 theorem watchOrderAt_perm (P : Array ℕ) (A : Assign) (c : Clause ℕ) :
     (watchOrderAt P A c).Perm c := by
   unfold watchOrderAt
   split
-  · rename_i w rest h
-    exact ((latestFirst_perm P A rest).cons w).trans (h ▸ watchOrder_perm A c)
-  · rename_i h
-    exact h ▸ watchOrder_perm A c
+  · rename_i w y ys h
+    split
+    · exact ((latestFirst_perm P _).cons w).trans (h ▸ watchOrder_perm A c)
+    · exact h ▸ watchOrder_perm A c
+  · exact watchOrder_perm A c
 
 theorem watchOrderAt_head {P : Array ℕ} {A : Assign} {c rest : Clause ℕ} {w : Literal ℕ}
     (h : watchOrderAt P A c = w :: rest) : ∃ rest', watchOrder A c = w :: rest' := by
   unfold watchOrderAt at h
   split at h
-  · rename_i w' rest' h'
-    obtain ⟨rfl, -⟩ := List.cons.inj h
-    exact ⟨rest', h'⟩
-  · simp at h
+  · rename_i w' y ys h'
+    split at h <;> obtain ⟨rfl, -⟩ := List.cons.inj h <;> exact ⟨_, h'⟩
+  · exact ⟨rest, h⟩
+
+/-- **A false second watch is the one assigned last**: if the second literal of `watchOrderAt` is
+false, its variable has the greatest position among the literals after the first. -/
+theorem watchOrderAt_second {P : Array ℕ} {A : Assign} {c rest : Clause ℕ} {w x : Literal ℕ}
+    (h : watchOrderAt P A c = w :: x :: rest) (hx : A.isFalse x = true) :
+    ∀ z ∈ x :: rest, P.getD z.1 0 ≤ P.getD x.1 0 := by
+  unfold watchOrderAt at h
+  split at h
+  · rename_i w' y ys h'
+    split at h
+    · obtain ⟨-, h⟩ := List.cons.inj h
+      exact fun z hz => latestFirst_max h z
+        ((latestFirst_perm P _).mem_iff.1 (by rw [h]; exact hz))
+    · rename_i hy
+      simp only [List.cons.injEq] at h
+      obtain ⟨-, rfl, -⟩ := h
+      exact absurd hx hy
+  · rename_i hne
+    exact absurd h (hne w x rest)
 
 /-- The literals of a clause without repetitions, removed in linear time (`dedupLits`), are those
 of `List.dedup`, up to order. -/
 theorem dedupLits_perm (c : Clause ℕ) : (dedupLits c).Perm c.dedup :=
-  (List.perm_ext_iff_of_nodup (nodup_dedupKey litKey_injective c) (List.nodup_dedup c)).2
-    fun l => by rw [mem_dedupKey litKey_injective, List.mem_dedup]
+  (List.perm_ext_iff_of_nodup (nodup_dedupKey litCode_injective c) (List.nodup_dedup c)).2
+    fun l => by rw [mem_dedupKey litCode_injective, List.mem_dedup]
 
 /-! #### Removing repetitions with a shared array -/
 
 /-- Clearing the marks of the literals `L`. -/
 @[expose] def clearKeys (L : Clause ℕ) (m : Array Bool) : Array Bool :=
-  L.foldl (fun m x => m.setIfInBounds (litKey x) false) m
+  L.foldl (fun m x => m.setIfInBounds (litCode x) false) m
 
 /-- Clearing the marks of `L`, which include every literal marked, leaves no mark. -/
 theorem clearKeys_clean : ∀ (L : Clause ℕ) (m : Array Bool),
-    (∀ y, m.getD (litKey y) false = true → y ∈ L) →
-    ∀ y, (clearKeys L m).getD (litKey y) false = false
+    (∀ y, m.getD (litCode y) false = true → y ∈ L) →
+    ∀ y, (clearKeys L m).getD (litCode y) false = false
   | [], m, hm => fun y => by
-    cases h : m.getD (litKey y) false
+    cases h : m.getD (litCode y) false
     · exact h
     · exact absurd (hm y h) List.not_mem_nil
   | x :: L, m, hm => by
     refine clearKeys_clean L _ fun y hy => ?_
     simp only [Array.getD_eq_getD_getElem?, Array.getElem?_setIfInBounds] at hy
-    by_cases hyx : litKey x = litKey y
+    by_cases hyx : litCode x = litCode y
     · rw [ite_eq_left hyx] at hy
       split at hy <;> simp at hy
     · rw [ite_eq_right hyx] at hy
@@ -952,21 +980,26 @@ theorem clearKeys_clean : ∀ (L : Clause ℕ) (m : Array Bool),
 again: the array is not allocated per clause, as `dedupLits` allocates it. If a literal of `c`
 lies beyond the array, `dedupLits` is used instead. -/
 @[expose] def dedupWith (m : Array Bool) (c : Clause ℕ) : Clause ℕ × Array Bool :=
-  if c.all fun l => decide (litKey l < m.size) then
-    let r := dedupKeyGo litKey c m []
+  if c.all fun l => decide (litCode l < m.size) then
+    let r := dedupKeyGo litCode c m []
     (r.1, clearKeys r.1 r.2)
   else (dedupLits c, m)
 
-theorem dedupWith_spec (m : Array Bool) (c : Clause ℕ) (hm : ∀ y, m.getD (litKey y) false = false) :
-    (dedupWith m c).1.Perm c.dedup ∧ ∀ y, (dedupWith m c).2.getD (litKey y) false = false := by
+theorem dedupWith_spec (m : Array Bool) (c : Clause ℕ)
+    (hm : ∀ y, m.getD (litCode y) false = false) :
+    (dedupWith m c).1.Perm c.dedup ∧ ∀ y, (dedupWith m c).2.getD (litCode y) false = false := by
   unfold dedupWith
   split
   · rename_i hall
-    have hsize : ∀ x ∈ c, litKey x < m.size := by simpa using hall
-    have hm0 : ∀ y, m.getD (litKey y) false = true ↔ y ∈ ([] : Clause ℕ) := by simp [hm]
-    obtain ⟨h₁, h₂, h₃⟩ := dedupKeyGo_spec litKey_injective c m [] hsize hm0 List.nodup_nil
+    have hsize : ∀ x ∈ c, litCode x < m.size := by simpa using hall
+    have hm0 : ∀ y, m.getD (litCode y) false = true ↔
+        ∃ z ∈ ([] : Clause ℕ), litCode z = litCode y := by simp [hm]
+    obtain ⟨h₁, h₂, h₃⟩ := dedupKeyGo_spec c m [] (fun _ _ _ _ h => litCode_injective h) hsize hm0
+      List.nodup_nil
     exact ⟨(List.perm_ext_iff_of_nodup h₂ (List.nodup_dedup c)).2 fun l => by
-      rw [h₁, List.mem_dedup]; simp, clearKeys_clean _ _ fun y hy => (h₃ y).1 hy⟩
+      rw [h₁, List.mem_dedup]; simp, clearKeys_clean _ _ fun y hy => by
+        obtain ⟨z, hz, hzy⟩ := (h₃ y).1 hy
+        exact litCode_injective hzy ▸ hz⟩
   · exact ⟨dedupLits_perm c, hm⟩
 
 /-- Tail-recursively adding the reversed clause list `G` onto the watch store `S`, removing
@@ -981,13 +1014,15 @@ repetitions with the reusable marks `m`. -/
 /-- One past the greatest literal code of `F`: the size of the marks for its repetitions and initial
 watch-list table. -/
 @[expose] def keyBound (F : List (ℕ × Clause ℕ)) : ℕ :=
-  F.foldl (fun n e => e.2.foldl (fun n l => max n (litKey l + 1)) n) 0
+  F.foldl (fun n e => e.2.foldl (fun n l => max n (litCode l + 1)) n) 0
 
 /-- **The watch store** of the numbered clauses `F` under the assignment `A`: every clause with at
-least two different literals, without repetitions, watching its first two literals once those that
-are not false under `A` are put first. It adds `F.reverse` tail-recursively with
-`Cslib.Algorithms.Lean.CDCL.WatchStore.addClause` onto pre-allocated `codes` and `watches`, removing
-repetitions with one array of marks for all the clauses (`Cslib.Algorithms.Lean.CDCL.dedupWith`). -/
+least two different literals, without repetitions, watching its first two literals once ordered by
+`watchOrderAt P A`: those that are not false under `A` first, then, if the second is false, the
+false literal whose variable has the greatest position `P` on the trail. It adds `F.reverse`
+tail-recursively with `Cslib.Algorithms.Lean.CDCL.WatchStore.addClause` onto pre-allocated `codes`
+and `watches`, removing repetitions with one array of marks for all the clauses
+(`Cslib.Algorithms.Lean.CDCL.dedupWith`). -/
 @[expose] def WatchStore.build (P : Array ℕ) (A : Assign) (F : List (ℕ × Clause ℕ)) : WatchStore :=
   let kb := keyBound F
   WatchStore.buildWith P A F.reverse
@@ -995,7 +1030,7 @@ repetitions with one array of marks for all the clauses (`Cslib.Algorithms.Lean.
 
 theorem WatchStore.buildWith_inv (P : Array ℕ) {A : Assign} {M : Trail} (hA : A.Agrees M) :
     ∀ (G H : List (ℕ × Clause ℕ)) (S : WatchStore) (m : Array Bool),
-    S.Inv H M [] → (∀ y, m.getD (litKey y) false = false) →
+    S.Inv H M [] → (∀ y, m.getD (litCode y) false = false) →
     (∀ e ∈ G, 2 ≤ e.2.dedup.length → ¬ Trail.Falsifies M e.2) →
     (WatchStore.buildWith P A G S m).Inv (G.reverse ++ H) M []
   | [], _, S, _, hS, _, _ => by simpa [buildWith] using hS
@@ -1012,10 +1047,7 @@ theorem WatchStore.buildWith_inv (P : Array ℕ) {A : Assign} {M : Trail} (hA : 
         obtain ⟨rest', hc'⟩ := watchOrderAt_head hc
         exact hG e List.mem_cons_self hlen fun l hl =>
           falsifies_of_watchOrder hA hc' hp.1 l (hd.1.mem_iff.2 (List.mem_dedup.2 hl))
-      | [] =>
-        rw [hc] at hperm
-        exact hS.consShort e (by simp [← hperm.length_eq])
-      | [_] =>
+      | [] | [_] =>
         rw [hc] at hperm
         exact hS.consShort e (by simp [← hperm.length_eq])
     have ih := buildWith_inv P hA G (e :: H) _ (dedupWith m e.2).2 hS' hd.2 fun e' he' =>

@@ -154,6 +154,10 @@ class RuleTests(unittest.TestCase):
                    + theorem("e", prefix="@[simp] public "))
         self.assertEqual(violations(theorem("a") + theorem("b") + outside),
                          {TERM: ["a", "b", "d", "e"]})
+        # `public meta section` enters a public scope via `proof_lengths.command_starts`.
+        meta_sec = ("module\n-- upstream: candidate\n\npublic meta section\n\n"
+                    + theorem("a") + theorem("b") + theorem("c") + "end\n")
+        self.assertEqual([d.name for d in c.public_declarations(meta_sec)], ["a", "b", "c"])
 
     def test_internal_namespaces_do_not_count(self) -> None:
         internal = "namespace Foo.Internal\n\n" + theorem("c") + "end Foo.Internal\n\n"
@@ -204,9 +208,13 @@ class RuleTests(unittest.TestCase):
     def test_combinators_are_defined(self) -> None:
         root = pathlib.Path(c.ROOT, "CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings")
         source = "\n".join(p.read_text() for p in root.rglob("*.lean"))
+        exported = set(" ".join(re.findall(r"^export Cslib\.Encoding \(([^)]*)\)", source,
+                                           re.M)).split())
         for name, arity in c.COMBINATORS.items():
             with self.subTest(name=name):
-                definition = re.search(rf"\bdef {name}\b((?:\s*(?:\{{[^}}]*\}}|\([^)]*\)))*)",
+                if name in exported:  # defined in cslib, where Lean checks that it exists
+                    continue
+                definition = re.search(rf"\b(?:def|abbrev) {name}\b((?:\s*(?:\{{[^}}]*\}}|\([^)]*\)))*)",
                                        source)
                 self.assertIsNotNone(definition)
                 self.assertEqual(definition[1].count("("), arity)

@@ -107,7 +107,7 @@ the memoized search and the list of variables written in `memo`. -/
 def redundant (log : LRATLog φ) (reasonCode : ℕ → ℕ) (inC : ℕ → Bool) (deep : ℕ → Bool)
     (fuel : ℕ) (lit : Literal ℕ) (C : Clause ℕ) (memo : Assign) : MinStep :=
   C.foldl (fun (acc : MinStep) y =>
-    if Assign.litEq y lit then acc
+    if y == lit then acc
     else
       let r := derived log reasonCode inC deep fuel acc.memo acc.visited y.1
       ⟨acc.ok || r.ok, r.memo, r.visited⟩) ⟨false, memo, []⟩
@@ -122,7 +122,6 @@ def derivedHints (T : XTrail) (memo : Assign) : List ℕ :=
 private theorem holds_true_eq_beq (memo : Assign) (v : ℕ) :
     memo.holds (v, true) = (memo.value v == some true) :=
   Bool.eq_iff_iff.2 (by rw [Assign.holds_eq_true, beq_iff_eq])
-
 private theorem foldl_derivedHints (memo : Assign) : ∀ (T : XTrail) (acc : List ℕ),
     T.foldl (fun acc x => match x with
       | .implied l r => if memo.holds (l.1, true) then r :: acc else acc
@@ -325,7 +324,7 @@ private theorem redundant_spec {log : LRATLog φ} {reasonCode : ℕ → ℕ} {in
   suffices ∀ (Cs : Clause ℕ) (acc : MinStep),
       MemoSound log reasonCode inC acc.memo → VisitedCovers acc.memo acc.visited →
       let res := Cs.foldl (fun (acc : MinStep) y =>
-        if Assign.litEq y lit then acc
+        if y == lit then acc
         else
           let r := derived log reasonCode inC deep fuel acc.memo acc.visited y.1
           ⟨acc.ok || r.ok, r.memo, r.visited⟩) acc
@@ -457,11 +456,11 @@ theorem Learned.propagateHints_redundant {T : XTrail} (L : Learned log₀ A (XTr
     let C := L.clause
     let r := redundant log₀ reasonCode inC deep fuel L.lit C memo₀
     propagateHints log₀.db
-      ((L.lit :: C.filter fun y => !Assign.litEq y L.lit && !r.memo.holds (y.1, true)).map
+      ((L.lit :: C.filter fun y => !(y == L.lit) && !r.memo.holds (y.1, true)).map
         Std.Sat.Literal.negate)
       (derivedHints T r.memo ++ L.hints) = true := by
   intro C r
-  let D := L.lit :: C.filter fun y => !Assign.litEq y L.lit && !r.memo.holds (y.1, true)
+  let D := L.lit :: C.filter fun y => !(y == L.lit) && !r.memo.holds (y.1, true)
   change propagateHints log₀.db (D.map Std.Sat.Literal.negate) _ = true
   have hspec := (redundant_spec (log := log₀) (reasonCode := reasonCode) (inC := inC)
     (deep := deep) (fuel := fuel) (lit := L.lit) (C := C)
@@ -472,8 +471,8 @@ theorem Learned.propagateHints_redundant {T : XTrail} (L : Learned log₀ A (XTr
     · by_cases hyr : r.memo.value y.1 = some true
       · exact .inr hyr
       · refine .inl (List.mem_cons_of_mem _ (List.mem_filter.2 ⟨hy, ?_⟩))
-        rw [Assign.litEq_eq_decide, Bool.and_eq_true, Bool.not_eq_true', Bool.not_eq_true']
-        refine ⟨decide_eq_false hyl, Bool.eq_false_iff.2 fun hh => hyr ?_⟩
+        rw [Bool.and_eq_true, Bool.not_eq_true', Bool.not_eq_true']
+        refine ⟨beq_false_of_ne hyl, Bool.eq_false_iff.2 fun hh => hyr ?_⟩
         exact (Assign.holds_eq_true r.memo (y.1, true)).1 hh
   have hderiv : ∀ w, r.memo.value w = some true → ∃ b r', XEntry.implied (w, b) r' ∈ T := by
     intro w hw
@@ -536,16 +535,10 @@ def ATrail.derivedHintsBelow (T : ATrail) (p : ℕ) (memo : Assign) : List ℕ :
 
 private theorem ATrail.derivedHintsBelow_eq (T : ATrail) (p : ℕ) (memo : Assign) :
     T.derivedHintsBelow p memo = derivedHints (T.seg 0 p) memo := by
-  rw [derivedHintsBelow, foldDown_eq]
-  have hfn : (fun (acc : List ℕ) (x : XEntry) => match x.rsnCode with
-      | 0 => acc
-      | r + 1 => if memo.holds (litKey x.lit / 2, true) then r :: acc else acc) =
-    (fun acc x => match x with
-      | .implied l r => if memo.holds (l.1, true) then r :: acc else acc
-      | .decision _ => acc) := by
-    funext a x
-    cases x <;> simp only [XEntry.rsnCode, XEntry.lit, litKey_div_two]
-  rw [hfn, foldl_derivedHints, List.append_nil]
+  rw [derivedHintsBelow, foldDown_eq, ← List.append_nil (derivedHints _ _), ← foldl_derivedHints]
+  congr 1
+  funext a x
+  cases x <;> simp only [XEntry.rsnCode, XEntry.lit, litCode_div_two]
 
 /-- **Minimizing a learned clause**, whose false literals are on the entries of the trail `T` below
 position `p`, recursively if `recursive` (MiniSat's `ccmin_mode = 2`) and otherwise in the basic
@@ -563,13 +556,13 @@ def Learned.minimize (T : ATrail) (vpos : Array ℕ) (p : ℕ)
   let seen₀ := L.seenMarks
   let L₀ : Learned log₀ A (XTrail.trail (T.seg 0 p)) :=
     { L with seenMarks := ⟨⟨#[]⟩, fun v => by simp [Assign.value]⟩ }
-  let inCArr := seen₀.1.markLits C
+  let inCArr := seen₀.val.markLits C
   have hinC : ∀ w, inCArr.assigned w = true → ∃ y ∈ C, y.1 = w := fun w hw => by
-    have hw' : w ∈ C.map Prod.fst ∨ seen₀.1.assigned w = true := by
+    have hw' : w ∈ C.map Prod.fst ∨ seen₀.val.assigned w = true := by
       simpa only [inCArr, Assign.markLits_eq, Assign.assigned_mark] using hw
     rcases hw' with hw' | hw'
     · exact List.mem_map.1 hw'
-    · rw [Assign.assigned_eq_isSome, seen₀.2 w] at hw'
+    · rw [Assign.assigned_eq_isSome, seen₀.property w] at hw'
       exact absurd hw' (by decide)
   let deep : ℕ → Bool :=
     if recursive then fun _ => true
@@ -579,22 +572,22 @@ def Learned.minimize (T : ATrail) (vpos : Array ℕ) (p : ℕ)
         let i := vpos.getD v 0
         i < r0 && T.lits.getD i 0 / 2 == v
   let res := redundant log₀ (T.reasonAt vpos p) inCArr.assigned deep (T.size + 1) L₀.lit C
-    memoClean.1
+    memoClean.val
   have hmemo' : ∀ v, (res.memo.unassign res.visited).value v = none := by
     have hres := redundant_spec (log := log₀) (reasonCode := T.reasonAt vpos p)
       (inC := inCArr.assigned) (deep := deep) (fuel := T.size + 1) (lit := L₀.lit) (C := C)
-      (fun w hw => absurd hw (by simp [memoClean.2 w])) memoClean.2
+      (fun w hw => absurd hw (by simp [memoClean.property w])) memoClean.property
     exact Assign.value_unassign_eq_none hres.2
   let seen' : {A : Assign // ∀ v, A.value v = none} :=
     ⟨inCArr.unassignLits C, Assign.unassignLits_eq inCArr C ▸
       Assign.value_unassign_eq_none fun v hv => by
-        rw [show inCArr = seen₀.1.mark (C.map Prod.fst) from Assign.markLits_eq _ _,
+        rw [show inCArr = seen₀.val.mark (C.map Prod.fst) from Assign.markLits_eq _ _,
           Assign.value_mark, ite_eq_right_iff.2 fun h => absurd h hv]
-        exact seen₀.2 v⟩
+        exact seen₀.property v⟩
   if !res.ok then
     ({ L₀ with seenMarks := seen' }, ⟨res.memo.unassign res.visited, hmemo'⟩)
   else
-    let D := L₀.lit :: C.filter fun y => !Assign.litEq y L₀.lit && !res.memo.holds (y.1, true)
+    let D := L₀.lit :: C.filter fun y => !(y == L₀.lit) && !res.memo.holds (y.1, true)
     let hints := T.derivedHintsBelow p res.memo ++ L₀.hints
     let memo' : {A : Assign // ∀ v, A.value v = none} :=
       ⟨res.memo.unassign res.visited, hmemo'⟩
@@ -607,7 +600,7 @@ def Learned.minimize (T : ATrail) (vpos : Array ℕ) (p : ℕ)
       hints := hints
       rup := by
         have h := L₀.propagateHints_redundant hreasons hnd
-          (fun _ _ => T.mem_seg_of_reasonAt vpos) hinC deep (T.size + 1) memoClean.2
+          (fun _ _ => T.mem_seg_of_reasonAt vpos) hinC deep (T.size + 1) memoClean.property
         dsimp only [D, hints, res, C]
         rw [ATrail.derivedHintsBelow_eq]
         exact h
@@ -617,7 +610,7 @@ def Learned.minimize (T : ATrail) (vpos : Array ℕ) (p : ℕ)
       seenMarks := seen'
       nodup := List.nodup_cons.2 ⟨fun h => by
         have := (List.mem_filter.1 h).2
-        simp [Assign.litEq_eq_decide] at this, L₀.nodup.filter _⟩
+        simp at this, L₀.nodup.filter _⟩
       head := rfl }, memo')
 
 end Cslib.Algorithms.Lean.CDCL

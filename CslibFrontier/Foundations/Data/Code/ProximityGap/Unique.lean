@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
 import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap
 import CslibFrontier.Foundations.Data.Code.BerlekampWelch
 import CslibFrontier.Foundations.Data.Hamming
@@ -150,18 +151,6 @@ private lemma natDegree_curveCoordPoly_le [DecidableEq F] {d : ℕ} (u : Fin (d 
 private lemma coeff_curveCoordPoly [DecidableEq F] {d : ℕ} (u : Fin (d + 1) → (ι → F)) (i : ι)
     (j : Fin (d + 1)) : (curveCoordPoly u i).coeff (j : ℕ) = u j i :=
   ofFn_coeff_eq_val_of_lt _ j.isLt
-
-private lemma natDegree_coeff_le_natDegree_swap (p : F[X][Y]) (t : ℕ) :
-    (p.coeff t).natDegree ≤ (Bivariate.swap p).natDegree :=
-  natDegree_le_iff_coeff_eq_zero.2 fun d hd => by
-    rw [← Bivariate.coeff_coeff_swap, coeff_eq_zero_of_natDegree_lt hd, coeff_zero]
-
-private lemma natDegree_swap_le_iff (p : F[X][Y]) (m : ℕ) :
-    (Bivariate.swap p).natDegree ≤ m ↔ ∀ t, (p.coeff t).natDegree ≤ m :=
-  ⟨fun h t => (natDegree_coeff_le_natDegree_swap p t).trans h, fun h =>
-    natDegree_le_iff_coeff_eq_zero.2 fun d hd => by
-      ext t; rw [Bivariate.coeff_coeff_swap, coeff_zero]
-      exact coeff_eq_zero_of_natDegree_lt ((h t).trans_lt hd)⟩
 
 private lemma natDegree_swap_mul {p q : F[X][Y]} (hp : p ≠ 0) (hq : q ≠ 0) :
     (Bivariate.swap (p * q)).natDegree =
@@ -329,7 +318,7 @@ private lemma exists_det_ne_zero_submatrix_of_linearIndependent_cols {κ ι' : T
     Module.Basis.mk hs_li (by rw [Subtype.range_coe_subtype]; exact le_of_eq hs_span.symm)
   let e : κ ≃ s := Fintype.equivOfCardEq <| by
     simpa [Module.finrank_pi] using (Module.finrank_eq_card_basis b)
-  choose ρ hρ using fun j : κ => hs_sub (e j).2
+  choose ρ hρ using fun j : κ => hs_sub (e j).property
   have hrows : LinearIndependent K (A.submatrix ρ id).row := by
     convert hs_li.comp e e.injective using 1; ext j c; exact congrFun (hρ j) c
   exact ⟨ρ, isUnit_iff_ne_zero.1 ((Matrix.isUnit_iff_isUnit_det _).1
@@ -337,11 +326,11 @@ private lemma exists_det_ne_zero_submatrix_of_linearIndependent_cols {κ ι' : T
 
 private lemma natDegree_cramer_le {κ : Type*} [Fintype κ] [DecidableEq κ]
     {C : Finset κ} {j₀ : κ} (hj₀ : j₀ ∉ C) (N : Matrix C C F[X]) (v : C → F[X])
-    (colDeg : κ → ℕ) (hN : ∀ a b : C, (N a b).natDegree ≤ colDeg b.1)
+    (colDeg : κ → ℕ) (hN : ∀ a b : C, (N a b).natDegree ≤ colDeg b.val)
     (hv : ∀ a : C, (v a).natDegree ≤ colDeg j₀) (c : C) :
-    (N.cramer v c).natDegree ≤ ∑ t ∈ Finset.univ.erase c.1, colDeg t := by
+    (N.cramer v c).natDegree ≤ ∑ t ∈ Finset.univ.erase c.val, colDeg t := by
   rw [Matrix.cramer_apply]
-  let d' : C → ℕ := fun b => if b = c then colDeg j₀ else colDeg b.1
+  let d' : C → ℕ := fun b => if b = c then colDeg j₀ else colDeg b.val
   have hM' : ∀ a b : C, ((N.updateCol c v) a b).natDegree ≤ d' b := fun a b => by
     by_cases hbc : b = c
     · simp only [d', hbc, ↓reduceIte, Matrix.updateCol_self]; exact hv a
@@ -349,13 +338,13 @@ private lemma natDegree_cramer_le {κ : Type*} [Fintype κ] [DecidableEq κ]
   refine (natDegree_det_le_sum (N.updateCol c v) d' hM').trans ?_
   rw [← Finset.add_sum_erase _ _ (mem_univ c)]
   have h1 : d' c = colDeg j₀ := by simp only [d', ↓reduceIte]
-  have hrest : ∑ b ∈ Finset.univ.erase c, d' b = ∑ t ∈ C.erase c.1, colDeg t := by
+  have hrest : ∑ b ∈ Finset.univ.erase c, d' b = ∑ t ∈ C.erase c.val, colDeg t := by
     calc ∑ b ∈ Finset.univ.erase c, d' b
-        = ∑ b ∈ Finset.univ.erase c, colDeg b.1 :=
+        = ∑ b ∈ Finset.univ.erase c, colDeg b.val :=
           Finset.sum_congr rfl fun b hb => by simp only [d', (mem_erase.1 hb).1, ↓reduceIte]
-      _ = ∑ t ∈ C.erase c.1, colDeg t :=
-          Finset.sum_bij (fun b _ => b.1)
-            (fun b hb => mem_erase.2 ⟨fun h => (mem_erase.1 hb).1 (Subtype.ext h), b.2⟩)
+      _ = ∑ t ∈ C.erase c.val, colDeg t :=
+          Finset.sum_bij (fun b _ => b.val)
+            (fun b hb => mem_erase.2 ⟨fun h => (mem_erase.1 hb).1 (Subtype.ext h), b.property⟩)
             (fun _ _ _ _ h => Subtype.ext h)
             (fun t ht => ⟨⟨t, (mem_erase.1 ht).2⟩, mem_erase.2
               ⟨fun h => (mem_erase.1 ht).1 (congrArg Subtype.val h), mem_univ _⟩, rfl⟩)
@@ -363,34 +352,35 @@ private lemma natDegree_cramer_le {κ : Type*} [Fintype κ] [DecidableEq κ]
   rw [h1, hrest, ← Finset.sum_insert (fun h => hj₀ (mem_erase.1 h).2)]
   exact Finset.sum_le_sum_of_subset fun t ht => by
     rcases mem_insert.1 ht with rfl | ht'
-    · exact mem_erase.2 ⟨fun h => hj₀ (h ▸ c.2), mem_univ _⟩
+    · exact mem_erase.2 ⟨fun h => hj₀ (h ▸ c.property), mem_univ _⟩
     · exact mem_erase.2 ⟨(mem_erase.1 ht').1, mem_univ _⟩
 
 private lemma exists_max_indep_cols {κ ι' : Type*} [Finite κ]
     {K : Type*} [Field K]
     (MK : Matrix ι' κ K) (hdep : ¬ LinearIndependent K fun j : κ => fun r : ι' => MK r j) :
     ∃ (C : Finset κ) (j₀ : κ) (w : C → K),
-      LinearIndependent K (fun c : C => fun r : ι' => MK r c.1) ∧
-      j₀ ∉ C ∧ ∑ c : C, w c • (fun r : ι' => MK r c.1) = fun r : ι' => MK r j₀ := by
+      LinearIndependent K (fun c : C => fun r : ι' => MK r c.val) ∧
+      j₀ ∉ C ∧ ∑ c : C, w c • (fun r : ι' => MK r c.val) = fun r : ι' => MK r j₀ := by
   classical
   let _ : Fintype κ := Fintype.ofFinite κ
   let indepSets : Finset (Finset κ) :=
-    Finset.univ.filter fun C => LinearIndependent K fun c : C => fun r : ι' => MK r c.1
+    Finset.univ.filter fun C => LinearIndependent K fun c : C => fun r : ι' => MK r c.val
   obtain ⟨C, hC_mem, hC_max⟩ := Finset.exists_max_image indepSets Finset.card
     ⟨∅, mem_filter.2 ⟨mem_univ _, linearIndependent_empty_type⟩⟩
-  have hC_li : LinearIndependent K fun c : C => fun r : ι' => MK r c.1 := (mem_filter.1 hC_mem).2
+  have hC_li : LinearIndependent K fun c : C => fun r : ι' => MK r c.val := (mem_filter.1 hC_mem).2
   have ⟨j₀, hj₀⟩ : ∃ j₀ : κ, j₀ ∉ C := by
     by_contra hall; push Not at hall
     have huniv : C = Finset.univ := Finset.eq_univ_iff_forall.2 hall
     exact hdep (hC_li.comp (fun j : κ => (⟨j, huniv.symm ▸ mem_univ j⟩ : C))
       fun _ _ h => congrArg Subtype.val h)
   have hspan : (fun r : ι' => MK r j₀) ∈
-      Submodule.span K (Set.range fun c : C => fun r : ι' => MK r c.1) := by
+      Submodule.span K (Set.range fun c : C => fun r : ι' => MK r c.val) := by
     by_contra hnot
     have hnot' : (fun r => MK r j₀) ∉ Submodule.span K ((fun j r => MK r j) '' (C : Set κ)) := by
       rwa [Set.image_eq_range]
     have hC_on : LinearIndepOn K (fun j r => MK r j) (C : Set κ) := hC_li
-    have hli' : LinearIndependent K fun c : (insert j₀ C : Finset κ) => fun r : ι' => MK r c.1 := by
+    have hli' :
+        LinearIndependent K fun c : (insert j₀ C : Finset κ) => fun r : ι' => MK r c.val := by
       have h := hC_on.insert hnot'
       rwa [← Finset.coe_insert] at h
     have hle := hC_max (insert j₀ C) (mem_filter.2 ⟨mem_univ _, hli'⟩)
@@ -398,29 +388,6 @@ private lemma exists_max_indep_cols {κ ι' : Type*} [Finite κ]
   rw [Submodule.mem_span_range_iff_exists_fun] at hspan
   obtain ⟨w, hw⟩ := hspan
   exact ⟨C, j₀, w, hC_li, hj₀, hw⟩
-
-private lemma map_cramer_eq_det_mul {C : Type*} [Fintype C] [DecidableEq C]
-    {K : Type*} [Field K] (iK : F[X] →+* K) (N : Matrix C C F[X]) (v : C → F[X])
-    (w : C → K) (hdet : (N.map iK).det ≠ 0) (hw : (N.map iK).mulVec w = fun c => iK (v c))
-    (c : C) : iK (N.cramer v c) = iK N.det * w c := by
-  let NK := N.map iK
-  obtain ⟨U, hU⟩ := (Matrix.isUnit_iff_isUnit_det NK).2 (isUnit_iff_ne_zero.2 hdet)
-  have hmul : NK.mulVec (NK.cramer (fun c => iK (v c))) = NK.mulVec (NK.det • w) := by
-    rw [Matrix.mulVec_cramer, Matrix.mulVec_smul, hw]
-  have hvec : NK.cramer (fun c => iK (v c)) = NK.det • w := by
-    have h1 := congrArg (↑U⁻¹ : Matrix C C K).mulVec hmul
-    rwa [Matrix.mulVec_mulVec, Matrix.mulVec_mulVec, ← hU, Units.inv_mul,
-      Matrix.one_mulVec, Matrix.one_mulVec, hU] at h1
-  have hupd : (N.updateCol c v).map iK = NK.updateCol c (fun c' => iK (v c')) := by
-    ext a b
-    by_cases hbc : b = c
-    · simp only [hbc, Matrix.map_apply, Matrix.updateCol_self]
-    · simp only [Matrix.map_apply, Matrix.updateCol_ne hbc, NK]
-  have h1 : iK (N.cramer v c) = NK.cramer (fun c' => iK (v c')) c := by
-    rw [Matrix.cramer_apply, Matrix.cramer_apply]
-    exact (RingHom.map_det iK (N.updateCol c v)).trans (congrArg Matrix.det hupd)
-  rw [h1, hvec, Pi.smul_apply, smul_eq_mul,
-    show NK.det = iK N.det from (RingHom.map_det iK N).symm]
 
 /-- Extract a nonzero vector in the kernel of a matrix over `F[X]` with linearly dependent columns
 over `FractionRing F[X]`, bounding each entry's degree by the sum of all *other* column degrees. -/
@@ -436,21 +403,22 @@ private lemma exists_cramer_kernel_vec {κ ι' : Type*} [Fintype κ] [DecidableE
   let MK : Matrix ι' κ K := M.map iK
   obtain ⟨C, j₀, w, hC_li, hj₀, hw⟩ := exists_max_indep_cols MK (fun h => hdep h)
   obtain ⟨ρ, hρ_det⟩ := exists_det_ne_zero_submatrix_of_linearIndependent_cols
-    (MK.submatrix id (fun c : C => c.1)) hC_li
-  let N : Matrix C C F[X] := M.submatrix ρ (·.1)
-  have hNK_eq : N.map iK = (MK.submatrix id (fun c : C => c.1)).submatrix ρ id := by ext a b; rfl
+    (MK.submatrix id (fun c : C => c.val)) hC_li
+  let N : Matrix C C F[X] := M.submatrix ρ (·.val)
+  have hNK_eq : N.map iK = (MK.submatrix id (fun c : C => c.val)).submatrix ρ id := by ext a b; rfl
   have hNK_det : (N.map iK).det ≠ 0 := by rw [hNK_eq]; exact hρ_det
   have hN_det : N.det ≠ 0 := fun h0 => hNK_det <| by
     rw [show (N.map iK).det = iK N.det from (RingHom.map_det iK N).symm, h0, map_zero]
   let v : C → F[X] := fun c => M (ρ c) j₀
   let x : κ → F[X] := fun j =>
     if j = j₀ then N.det else if hj : j ∈ C then -(N.cramer v ⟨j, hj⟩) else 0
-  have hcramer_eq : ∀ c : C, iK (N.cramer v c) = iK N.det * w c :=
-    map_cramer_eq_det_mul iK N v w hNK_det <| funext fun c => by
-      have hrc := congrFun hw (ρ c)
-      simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul] at hrc
-      simp only [Matrix.mulVec, dotProduct, Matrix.map_apply, N, Matrix.submatrix_apply, v]
-      exact (Finset.sum_congr rfl fun b _ => mul_comm _ _).trans hrc
+  have hNw : (N.map iK).mulVec w = fun c => iK (v c) := funext fun c => by
+    have hrc := congrFun hw (ρ c)
+    simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul] at hrc
+    simp only [Matrix.mulVec, dotProduct, Matrix.map_apply, N, Matrix.submatrix_apply, v]
+    exact (Finset.sum_congr rfl fun b _ => mul_comm _ _).trans hrc
+  have hcramer_eq (c : C) : iK (N.cramer v c) = iK N.det * w c :=
+    congrFun (Matrix.map_cramer_eq_det_smul iK hNw) c
   have hMx : M.mulVec x = 0 := funext fun r => IsFractionRing.injective F[X] K <| by
     rw [Pi.zero_apply, map_zero]
     simp only [Matrix.mulVec, dotProduct, map_sum, map_mul]
@@ -461,16 +429,17 @@ private lemma exists_cramer_kernel_vec {κ ι' : Type*} [Fintype κ] [DecidableE
     rw [← Finset.sum_subset hsub fun j hj hjC => by
       simp only [x, (mem_erase.1 hj).1, ↓reduceIte, hjC, ↓reduceDIte, map_zero, mul_zero],
       ← Finset.sum_attach C]
-    have hsum : ∑ c ∈ C.attach, iK (M r c.1) * iK (x c.1) =
-        -(iK N.det * ∑ c : C, w c * MK r c.1) := by
+    have hsum : ∑ c ∈ C.attach, iK (M r c.val) * iK (x c.val) =
+        -(iK N.det * ∑ c : C, w c * MK r c.val) := by
       rw [Finset.mul_sum, ← Finset.sum_neg_distrib]
       refine Finset.sum_congr rfl fun c _ => ?_
-      have hne : c.1 ≠ j₀ := fun h => hj₀ (h ▸ c.2)
-      simp only [x, hne, ↓reduceIte, c.2, ↓reduceDIte, map_neg, hcramer_eq c, MK, Matrix.map_apply]
-      rw [mul_neg, neg_inj, mul_comm (iK (M r c.1)), mul_assoc, mul_comm (w c)]
+      have hne : c.val ≠ j₀ := fun h => hj₀ (h ▸ c.property)
+      simp only [x, hne, ↓reduceIte, c.property, ↓reduceDIte, map_neg, hcramer_eq c, MK,
+        Matrix.map_apply]
+      rw [mul_neg, neg_inj, mul_comm (iK (M r c.val)), mul_assoc, mul_comm (w c)]
     have hrw := congrFun hw r
     simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul] at hrw
-    change iK (M r j₀) * iK N.det + ∑ c ∈ C.attach, iK (M r c.1) * iK (x c.1) = 0
+    change iK (M r j₀) * iK N.det + ∑ c ∈ C.attach, iK (M r c.val) * iK (x c.val) = 0
     rw [hsum, hrw]
     change iK (M r j₀) * iK N.det + -(iK N.det * iK (M r j₀)) = 0
     rw [mul_comm (iK (M r j₀)), add_neg_cancel]
@@ -478,12 +447,12 @@ private lemma exists_cramer_kernel_vec {κ ι' : Type*} [Fintype κ] [DecidableE
     hMx, fun j => ?_⟩
   by_cases hj : j = j₀
   · subst hj; simp only [x, ↓reduceIte]
-    exact ((natDegree_det_le_sum N (fun c => colDeg c.1) fun a b => hM (ρ a) b.1).trans_eq
+    exact ((natDegree_det_le_sum N (fun c => colDeg c.val) fun a b => hM (ρ a) b.val).trans_eq
       (Finset.sum_attach C colDeg)).trans (Finset.sum_le_sum_of_subset
         fun c hc => mem_erase.2 ⟨fun h => hj₀ (h ▸ hc), mem_univ c⟩)
   · by_cases hm : j ∈ C
     · simp only [x, hj, ↓reduceIte, hm, ↓reduceDIte, natDegree_neg]
-      exact natDegree_cramer_le hj₀ N v colDeg (fun a b => hM (ρ a) b.1) (fun a => hM (ρ a) j₀)
+      exact natDegree_cramer_le hj₀ N v colDeg (fun a b => hM (ρ a) b.val) (fun a => hM (ρ a) j₀)
         ⟨j, hm⟩
     · simp only [x, hj, ↓reduceIte, hm, ↓reduceDIte, natDegree_zero, Nat.zero_le]
 
@@ -528,7 +497,7 @@ private lemma berlekampWelch_cols_not_linearIndependent [Fintype ι] [DecidableE
     rw [hammingDist_comm] at hdist
     obtain ⟨E, Q, hsol⟩ := BerlekampWelch.exists_isSolution (α := α)
       (w := ∑ j : Fin (d + 1), z ^ (j : ℕ) • u j) hp_deg hdist
-    let y : Col → F := Sum.elim (fun t => Q.coeff t.1) (fun t => E.coeff t.1)
+    let y : Col → F := Sum.elim (fun t => Q.coeff t.val) (fun t => E.coeff t.val)
     have hy_ne : y ≠ 0 := fun hy0 => by
       have h1 := congrFun hy0 (Sum.inr ⟨e, Nat.lt_succ_self e⟩)
       simp only [y, Sum.elim_inr, Pi.zero_apply] at h1
@@ -651,7 +620,7 @@ private lemma exists_primitive_bivariate_solution [Fintype ι] [DecidableEq F]
   have hdegZ_ofFn : ∀ {m : ℕ} (f : Fin m → F[X]) {bd : ℕ},
       (∀ t, (f t).natDegree ≤ bd) → (Bivariate.swap (ofFn m f)).natDegree ≤ bd := by
     intro m f bd hf
-    refine (natDegree_swap_le_iff _ _).2 fun t => ?_
+    refine (Bivariate.natDegree_swap_le_iff _ _).2 fun t => ?_
     by_cases ht : t < m
     · rw [ofFn_coeff_eq_val_of_lt _ ht]; exact hf ⟨t, ht⟩
     · rw [ofFn_coeff_eq_zero_of_ge _ (not_lt.1 ht), natDegree_zero]; exact Nat.zero_le _
@@ -748,7 +717,7 @@ private lemma natDegree_le_of_map_eval_eq_mul {f g : F[X][Y]} {m : ℕ} {W : Fin
       by_cases h0 : f.coeff t = 0
       · rw [h0, degree_zero]; exact WithBot.bot_lt_coe _
       · rw [degree_eq_natDegree h0, Nat.cast_lt]
-        exact (natDegree_coeff_le_natDegree_swap f t).trans_lt hW_deg) fun w hw => by
+        exact (Bivariate.natDegree_coeff_le_natDegree_swap f t).trans_lt hW_deg) fun w hw => by
       obtain ⟨p, hp, hfw⟩ := hmap w hw
       have hc : (f.coeff t).eval w = (g.map (evalRingHom w) * p).coeff t := by
         simpa only [coeff_map, coe_evalRingHom] using congrArg (fun q : F[X] => q.coeff t) hfw
@@ -823,19 +792,21 @@ private lemma exists_quotient_of_bivariate_solution [Fintype ι]
     natDegree_le_of_map_eval_eq_mul (by
       rw [Bivariate.swap_swap_apply, card_image_of_injective _ hα]; omega) hI_map
   have hres_X := card_mul_natDegree_le_of_isRelPrime_resultant hrel hB₀_ne haX_le
-    (natDegree_coeff_le_natDegree_swap A₀) (natDegree_coeff_le_natDegree_swap B₀)
+    (Bivariate.natDegree_coeff_le_natDegree_swap A₀)
+    (Bivariate.natDegree_coeff_le_natDegree_swap B₀)
     fun z hz => let ⟨Pz, hP, hm⟩ := hslice₀ z hz; ⟨Pz, Nat.add_le_add_right hP _, hm⟩
   have hres_Z := card_mul_natDegree_le_of_isRelPrime_resultant (W := I.image α)
     (isRelPrime_swap hrel) ((map_ne_zero_iff Bivariate.swap Bivariate.swap.injective).2 hB₀_ne)
-    haZ_le (fun t => Bivariate.swap_swap_apply A₀ ▸ natDegree_coeff_le_natDegree_swap _ t)
-    (fun t => Bivariate.swap_swap_apply B₀ ▸ natDegree_coeff_le_natDegree_swap _ t)
+    haZ_le (fun t => Bivariate.swap_swap_apply A₀ ▸ Bivariate.natDegree_coeff_le_natDegree_swap _ t)
+    (fun t => Bivariate.swap_swap_apply B₀ ▸ Bivariate.natDegree_coeff_le_natDegree_swap _ t)
     fun x hx => let ⟨p, hp, hm⟩ := hI_map x hx; ⟨p, Nat.add_le_add_right hp _, hm⟩
   rw [card_image_of_injective _ hα] at hres_Z
   obtain ⟨hbX_zero, hbZ_zero⟩ :=
     resultant_degree_collapse he he1 hk1 hS hbcX hI_card haX_le haZ_le hres_X hres_Z
   have hB₀_eq_CC : B₀ = C (C ((B₀.coeff 0).coeff 0)) := by
     have h2 : (B₀.coeff 0).natDegree = 0 :=
-      Nat.eq_zero_of_le_zero ((natDegree_coeff_le_natDegree_swap B₀ 0).trans_eq hbZ_zero)
+      Nat.eq_zero_of_le_zero
+        ((Bivariate.natDegree_coeff_le_natDegree_swap B₀ 0).trans_eq hbZ_zero)
     conv_lhs => rw [eq_C_of_natDegree_eq_zero hbX_zero, eq_C_of_natDegree_eq_zero h2]
   set c₀ : F := (B₀.coeff 0).coeff 0
   have hc₀_ne : c₀ ≠ 0 := fun h0 => hB₀_ne (by rw [hB₀_eq_CC, h0, C_0, C_0])
@@ -878,30 +849,11 @@ private lemma exists_correlatedAgreement_curve_unique_pos [Fintype ι] [Decidabl
       A.map (evalRingHom z) = Pz * B.map (evalRingHom z) := fun z hz => by
     obtain ⟨c, hcRS, hdist⟩ := hclose z hz
     obtain ⟨Pz, hPz_deg, rfl⟩ := mem_reedSolomon.1 hcRS
-    let good : Finset ι := Finset.univ.filter fun i =>
-      (∑ j : Fin (d + 1), z ^ (j : ℕ) • u j) i = Pz.eval (α i)
-    have hgood := card_filter_eq_add_hammingDist (∑ j : Fin (d + 1), z ^ (j : ℕ) • u j)
-      (fun i => Pz.eval (α i))
-    refine ⟨Pz, hPz_deg, sub_eq_zero.1 (eq_zero_of_degree_lt_of_eval_finset_eq_zero
-      (good.image α) ?_ fun x hx => ?_)⟩
-    · rw [card_image_of_injective _ hα]
-      have hmul_deg : (Pz * B.map (evalRingHom z)).degree < (k + e : ℕ) := by
-        by_cases hPz0 : Pz = 0
-        · rw [hPz0, zero_mul, degree_zero]; exact WithBot.bot_lt_coe _
-        · by_cases hBz0 : B.map (evalRingHom z) = 0
-          · rw [hBz0, mul_zero, degree_zero]; exact WithBot.bot_lt_coe _
-          · have h1 := (natDegree_lt_iff_degree_lt hPz0).2 hPz_deg
-            have h2 : (B.map (evalRingHom z)).natDegree ≤ e := natDegree_map_le.trans hB_deg
-            refine (degree_mul_le _ _).trans_lt ?_
-            rw [degree_eq_natDegree hPz0, degree_eq_natDegree hBz0, ← Nat.cast_add, Nat.cast_lt]
-            omega
-      change good.card + hammingDist _ _ = Fintype.card ι at hgood
-      exact (degree_sub_le _ _).trans_lt ((max_lt (degree_map_le.trans_lt hA_deg)
-        hmul_deg).trans_le (Nat.cast_le.2 (by omega)))
-    · obtain ⟨i, hi, rfl⟩ := mem_image.1 hx
-      rw [eval_sub, eval_mul, Polynomial.map_evalRingHom_eval, Polynomial.evalEval,
-        Polynomial.map_evalRingHom_eval, Polynomial.evalEval, hAB_eval i, eval_mul,
-        eval_curveCoordPoly, (mem_filter.1 hi).2, sub_self]
+    refine ⟨Pz, hPz_deg, BerlekampWelch.eq_mul_of_eval_eq hα he hPz_deg
+      ((hammingDist_comm _ _).trans_le hdist) (natDegree_map_le.trans hB_deg)
+      (degree_map_le.trans_lt (by rw [Nat.add_comm]; exact hA_deg)) fun i => ?_⟩
+    rw [Polynomial.map_evalRingHom_eval, Polynomial.evalEval, Polynomial.map_evalRingHom_eval,
+      Polynomial.evalEval, hAB_eval i, eval_mul, eval_curveCoordPoly]
   obtain ⟨P, hP_deg, hA_eq_PB⟩ := exists_quotient_of_bivariate_solution hα he hd he1 hk1
     (curveCoordPoly u) (natDegree_curveCoordPoly_le u) S hS hA0 hB_prim hB_deg hA_degZ
     hAB_eval hslice
@@ -1005,11 +957,9 @@ theorem exists_correlatedAgreement_curve_unique {α : ι → F} {e k d : ℕ}
     have hcard_le : S.card ≤ d * Fintype.card ι := calc
       S.card ≤ (bad.biUnion fun i => (curveCoordPoly u i).roots.toFinset).card :=
         card_le_card hS_sub
-      _ ≤ ∑ i ∈ bad, (curveCoordPoly u i).roots.toFinset.card := card_biUnion_le
-      _ ≤ ∑ _i ∈ bad, d := Finset.sum_le_sum fun i _ =>
+      _ ≤ bad.card * d := card_biUnion_le_card_mul _ _ _ fun i _ =>
           (Multiset.toFinset_card_le _).trans
             ((card_roots' _).trans (natDegree_curveCoordPoly_le u i))
-      _ = bad.card * d := by simp only [Finset.sum_const, smul_eq_mul]
       _ ≤ Fintype.card ι * d := Nat.mul_le_mul_right d (Finset.card_le_univ bad)
       _ = d * Fintype.card ι := mul_comm _ _
     omega

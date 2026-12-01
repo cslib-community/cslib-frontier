@@ -59,10 +59,10 @@ greatest activity among the unassigned variables (`VarOrder.pop_spec`), and amon
 variable.
 
 The choice of variable does not affect correctness: the solver only needs an unassigned variable
-of the database, or the fact that there is none. With `H.heap.size < fuel`, `VarOrder.pop` returns
-`none` only when every admitted variable is assigned (`VarOrder.pop_none`); `Activity.pick` scans
-directly when VSIDS is turned off (`Activity.pick_some`, `Activity.pick_none`,
-`Activity.pick_max`).
+of the database, or the fact that there is none. `Activity.pick` scans for one of greatest
+activity (`Activity.pick_some`, `Activity.pick_none`, `Activity.pick_max`); the solver uses it,
+with every activity `0`, when VSIDS is off. With VSIDS, the order runs out only when every
+admitted variable is assigned (`VarOrder.pop_none`).
 
 ## Main definitions
 
@@ -89,9 +89,10 @@ directly when VSIDS is turned off (`Activity.pick_some`, `Activity.pick_none`,
 * `Cslib.Algorithms.Lean.CDCL.VarOrder.bump_spec`,
   `Cslib.Algorithms.Lean.CDCL.VarOrder.addAll_spec`: bumping and inserting keep the heap well formed
   and the positions consistent.
-* `Cslib.Algorithms.Lean.CDCL.VarOrder.pop_spec`, `Cslib.Algorithms.Lean.CDCL.VarOrder.pop_none`:
-  the variable popped has the greatest activity among the unassigned variables, the order keeps its
-  invariant, and `none` means every admitted variable is assigned.
+* `Cslib.Algorithms.Lean.CDCL.VarOrder.pop_spec`: the variable popped has the greatest activity
+  among the unassigned variables, and the order keeps its invariant.
+* `Cslib.Algorithms.Lean.CDCL.VarOrder.pop_none`: with enough fuel, popping finds no variable
+  only by emptying the heap.
 -/
 
 @[expose] public section
@@ -287,26 +288,16 @@ theorem Activity.isGE_compare_iff (A : Activity) (a b : ℕ) :
   rw [this, Activity.isLT_compare, Bool.not_eq_true', ← Bool.not_eq_true, Activity.below_iff]
   omega
 
-/-- Comparisons read the activities of the two variables only. -/
-theorem Activity.compare_congr {A A' : Activity} {a b : ℕ} (ha : A'.get a = A.get a)
-    (hb : A'.get b = A.get b) : @compare ℕ A'.keyOrd a b = @compare ℕ A.keyOrd a b := by
-  change compare (OrderKey.mk (A'.get a) a) _ = compare (OrderKey.mk (A.get a) a) _
-  rw [ha, hb]
-
 /-! #### Positions -/
 
 /-- The value at `v` after setting `x` to `b`: `b` if `x = v` within the array. -/
-theorem VarOrder.getD_setIfInBounds (p : Array ℕ) (x b v : ℕ) :
+private theorem VarOrder.getD_setIfInBounds (p : Array ℕ) (x b v : ℕ) :
     (p.setIfInBounds x b).getD v 0 = if x = v ∧ v < p.size then b else p.getD v 0 := by
   simp only [Array.getD_eq_getD_getElem?, Array.getElem?_setIfInBounds]
-  by_cases h : x = v
-  · subst h
-    by_cases hx : x < p.size
-    · simp [hx]
-    · simp [hx]
-  · simp [h]
+  by_cases h : x = v <;> by_cases hv : v < p.size <;> simp [h, hv]
 
-theorem VarOrder.lt_size_of_getD_ne {p : Array ℕ} {v : ℕ} (h : p.getD v 0 ≠ 0) : v < p.size := by
+private theorem VarOrder.lt_size_of_getD_ne {p : Array ℕ} {v : ℕ} (h : p.getD v 0 ≠ 0) :
+    v < p.size := by
   by_contra hv
   simp [Array.getD_eq_getD_getElem?, Array.getElem?_eq_none (Nat.le_of_not_lt hv)] at h
 
@@ -379,28 +370,23 @@ theorem VarOrder.PosOK.swap {a p : Array ℕ} (h : PosOK a p) {i j : ℕ} (hi : 
       exact h.pos k hk
   · intro v k hv
     simp only [swapPos, getD_setIfInBounds, Array.size_setIfInBounds] at hv
-    by_cases hvy : a[j] = v ∧ v < p.size
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true hvy)] at hv
-      have hk : k = i := by omega
+    split_ifs at hv with hvy hvx
+    · obtain rfl : k = i := by omega
       refine ⟨by simp only [Array.size_swap]; omega, ?_⟩
       rw [Array.getElem_swap]
-      simp [hk, hvy.1]
-    rw [ite_eq_right_of_eq_false _ _ (eq_false hvy)] at hv
-    by_cases hvx : a[i] = v ∧ v < p.size
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true hvx)] at hv
-      have hk : k = j := by omega
-      have hji : ¬ j = i := fun e => hvy ⟨by subst e; exact hvx.1, hvx.2⟩
+      simp [hvy.1]
+    · obtain rfl : k = j := by omega
+      have hji : ¬ k = i := fun e => hvy ⟨e ▸ hvx.1, hvx.2⟩
       refine ⟨by simp only [Array.size_swap]; omega, ?_⟩
       rw [Array.getElem_swap]
-      simp [hk, hji, hvx.1]
-    rw [ite_eq_right_of_eq_false _ _ (eq_false hvx)] at hv
-    obtain ⟨hk, hget⟩ := h.get v k hv
-    have hvp : v < p.size := lt_size_of_getD_ne (by rw [hv]; omega)
-    have hki : ¬ k = i := fun e => hvx ⟨by subst e; exact hget, hvp⟩
-    have hkj : ¬ k = j := fun e => hvy ⟨by subst e; exact hget, hvp⟩
-    refine ⟨by simp only [Array.size_swap]; omega, ?_⟩
-    rw [Array.getElem_swap]
-    simp [hki, hkj, hget]
+      simp [hji, hvx.1]
+    · obtain ⟨hk, hget⟩ := h.get v k hv
+      have hvp : v < p.size := lt_size_of_getD_ne (by rw [hv]; omega)
+      have hki : ¬ k = i := fun e => hvx ⟨e ▸ hget, hvp⟩
+      have hkj : ¬ k = j := fun e => hvy ⟨e ▸ hget, hvp⟩
+      refine ⟨by simp only [Array.size_swap]; omega, ?_⟩
+      rw [Array.getElem_swap]
+      simp [hki, hkj, hget]
 
 theorem VarOrder.PosOK.push {a p : Array ℕ} (h : PosOK a p) {v : ℕ} (hv : v < p.size)
     (h0 : p.getD v 0 = 0) : PosOK (a.push v) (p.setIfInBounds v (a.size + 1)) := by
@@ -501,7 +487,7 @@ theorem VarOrder.siftUp_pos (A : Activity) : ∀ (fuel : ℕ) {n : ℕ} (a : Vec
 /-- The larger child, `maxChildF` in the order of the activities `A`. -/
 @[inline] def VarOrder.maxChild (A : @& Activity) {n : ℕ} (a : @& Vector ℕ n) (i : Fin n) :
     Option (Fin n) :=
-  let left := 2 * i.1 + 1
+  let left := 2 * i.val + 1
   let right := left + 1
   if hleft : left < n then
     if hright : right < n then
@@ -541,10 +527,9 @@ theorem VarOrder.siftDown_fst (A : Activity) : ∀ (fuel : ℕ) {n : ℕ} (a : V
     | none => rfl
     | some j =>
       simp only [Activity.isLT_compare]
-      by_cases hc : A.below a[i] a[j] = true
-      · simp only [hc, ↓reduceIte]
-        exact VarOrder.siftDown_fst A fuel _ _ _
-      · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+      split
+      · exact VarOrder.siftDown_fst A fuel _ _ _
+      · rfl
 
 theorem VarOrder.siftDown_size (A : Activity) : ∀ (fuel : ℕ) {n : ℕ} (a : Vector ℕ n)
     (p : Array ℕ) (i : Fin n), (VarOrder.siftDown A fuel (a, p) i).2.size = p.size
@@ -554,10 +539,10 @@ theorem VarOrder.siftDown_size (A : Activity) : ∀ (fuel : ℕ) {n : ℕ} (a : 
     cases VarOrder.maxChild A a i with
     | none => rfl
     | some j =>
-      by_cases hc : A.below a[i] a[j] = true
-      · simp only [hc, ↓reduceIte]
-        exact (VarOrder.siftDown_size A fuel _ _ _).trans (size_swapPos ..)
-      · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+      dsimp only
+      split
+      · exact (VarOrder.siftDown_size A fuel _ _ _).trans (size_swapPos ..)
+      · rfl
 
 theorem VarOrder.siftDown_pos (A : Activity) : ∀ (fuel : ℕ) {n : ℕ} (a : Vector ℕ n)
     (p : Array ℕ) (i : Fin n), VarOrder.PosOK a.toArray p →
@@ -569,12 +554,11 @@ theorem VarOrder.siftDown_pos (A : Activity) : ∀ (fuel : ℕ) {n : ℕ} (a : V
     cases VarOrder.maxChild A a i with
     | none => exact h
     | some j =>
-      by_cases hc : A.below a[i] a[j] = true
-      · simp only [hc, ↓reduceIte]
-        have h' := h.swap (i := i) (j := j) (by simp) (by simp)
+      dsimp only
+      split
+      · have h' := h.swap (i := i) (j := j) (by simp) (by simp)
         exact VarOrder.siftDown_pos A fuel _ _ _ (by rw [Vector.toArray_swap]; exact h')
-      · simp only [hc, Bool.false_eq_true, ↓reduceIte]
-        exact h
+      · exact h
 
 /-! #### The heap -/
 
@@ -658,7 +642,8 @@ theorem Activity.isGE_raise {A A' : Activity} {x y : ℕ} (hx : A.get x ≤ A'.g
 theorem VarOrder.WF.congr {A A' : Activity} {H : VarOrder} (hwf : H.WF A)
     (h : ∀ w ∈ H.heap, A'.get w = A.get w) : H.WF A' :=
   Batteries.BinaryHeap.topDown_of_isGE (fun k j hkj =>
-    Activity.isGE_raise (h _ (Array.getElem_mem k.2)).ge (h _ (Array.getElem_mem j.2)) hkj) hwf
+    Activity.isGE_raise (h _ (Array.getElem_mem k.isLt)).ge (h _ (Array.getElem_mem j.isLt))
+      hkj) hwf
 
 theorem VarOrder.PosOK.nodup {a p : Array ℕ} (h : VarOrder.PosOK a p) : a.toList.Nodup := by
   rw [List.nodup_iff_injective_getElem]
@@ -727,7 +712,7 @@ theorem VarOrder.increase_spec {A A' : Activity} {H : VarOrder} {v : ℕ}
       refine @Batteries.BinaryHeap.topDown_heapifyUp_of_isGE ℕ A.keyOrd A'.keyOrd A.transOrd
         A'.transOrd _ _ _ (fun k j hj hkj => ?_) hwf
       refine Activity.isGE_raise (hle _) (heq _ fun e => hj (Fin.ext ?_)) hkj
-      exact hp.inj j.2 hk (e.trans hget.symm)
+      exact hp.inj j.isLt hk (e.trans hget.symm)
     · rw [hfst₀, Vector.mem_toArray_iff,
         (@Batteries.BinaryHeap.heapifyUpF_perm ℕ A'.keyOrd _ _ _ _).mem_iff]
       simp
@@ -768,9 +753,7 @@ theorem VarOrder.removeTop_spec (A : Activity) (H : VarOrder) (h : 0 < H.heap.si
     have : (H.heap.swap 0 (H.heap.size - 1) h hn)[(H.heap.swap 0 (H.heap.size - 1) h hn).size - 1]'
         (by simp; omega) = H.heap[0] := by
       rw [Array.getElem_swap]
-      by_cases h0 : H.heap.size - 1 = 0
-      · simp [h0]
-      · simp [h0]
+      by_cases h0 : H.heap.size - 1 = 0 <;> simp [h0]
     rw [this] at h₂
     exact h₂
   refine ⟨fun hwf => ?_, ?_, ?_, fun w => ?_⟩
@@ -817,17 +800,8 @@ theorem VarOrder.addAll_spec (A : Activity) : ∀ (H : VarOrder) (vs : List ℕ)
     obtain ⟨hwf₂, hp₂, hs₂, hm₂⟩ := VarOrder.addAll_spec A (H.insert A v) vs hp₁
     refine ⟨fun h => hwf₂ (hwf₁ h), hp₂, hs₂.trans hs₁, fun w => ?_⟩
     change w ∈ ((H.insert A v).addAll A vs).heap ↔ _
-    rw [hm₂, hm₁, hs₁]
-    constructor
-    · rintro ((h | ⟨rfl, h⟩) | ⟨h, h'⟩)
-      · exact .inl h
-      · exact .inr ⟨List.mem_cons_self, h⟩
-      · exact .inr ⟨List.mem_cons_of_mem _ h, h'⟩
-    · rintro (h | ⟨h, h'⟩)
-      · exact .inl (.inl h)
-      · rcases List.mem_cons.1 h with rfl | h
-        · exact .inl (.inr ⟨rfl, h'⟩)
-        · exact .inr ⟨h, h'⟩
+    rw [hm₂, hm₁, hs₁, List.mem_cons]
+    grind
 
 /-- **What rebuilding keeps**: the heap is well formed in the order of the new activities, the
 positions consistent, the room and the variables the same. -/
@@ -847,12 +821,12 @@ theorem VarOrder.rebuild_spec (A : Activity) (H : VarOrder) (hp : VarOrder.PosOK
 
 /-! #### Bumping -/
 
-theorem Activity.get_modify_ne (A : Activity) {u v : ℕ} (f : ℕ → ℕ) (i : ℕ) (huv : u ≠ v) :
-    (⟨A.score.modify v f, i⟩ : Activity).get u = A.get u := by
+private theorem Activity.get_modify_ne (A : Activity) {u v : ℕ} (f : ℕ → ℕ) (i : ℕ)
+    (huv : u ≠ v) : (⟨A.score.modify v f, i⟩ : Activity).get u = A.get u := by
   simp only [Activity.get, Array.getD_eq_getD_getElem?, Array.getElem?_modify, Ne.symm huv,
     ↓reduceIte]
 
-theorem Activity.le_get_modify (A : Activity) (u v c i : ℕ) :
+private theorem Activity.le_get_modify (A : Activity) (u v c i : ℕ) :
     A.get u ≤ (⟨A.score.modify v (· + c), i⟩ : Activity).get u := by
   simp only [Activity.get, Array.getD_eq_getD_getElem?, Array.getElem?_modify]
   split
@@ -985,7 +959,7 @@ structure VarOrder.Popped where
 
 /-- **Popping the decision variable**, as MiniSat's `pickBranchLit`: the top of the heap is
 removed until it is an unassigned variable admitted by `occ`. `none` if the heap runs out, or the
-fuel does. -/
+fuel does; with more fuel than variables in the heap, the heap runs out (`VarOrder.pop_none`). -/
 def VarOrder.pop (A : Activity) (asg : Assign) (occ : ℕ → Bool) :
     (fuel : ℕ) → VarOrder → VarOrder.Popped
   | 0, H => ⟨none, H⟩
@@ -1058,42 +1032,31 @@ theorem VarOrder.pop_spec {A : Activity} {asg : Assign} {M : Trail} {V : List �
         · exact (hm' v).2 ⟨hcov v hv hvM hvo, fun e => hne (by rw [e])⟩
     · exact ⟨hwf, hp, rfl, fun _ h => absurd h (by simp), fun v hv hvM hvo _ => hcov v hv hvM hvo⟩
 
-/-- With more fuel than entries in the heap, `pop` returns `none` only when every admitted variable
-of `V` is assigned on `M`. -/
-theorem VarOrder.pop_none {A : Activity} {asg : Assign} {M : Trail} {V : List ℕ}
-    {occ : ℕ → Bool} (hasg : asg.Agrees M) :
-    ∀ {fuel : ℕ} {H : VarOrder}, H.heap.size < fuel → H.WF A → VarOrder.PosOK H.heap H.pos →
-    (∀ v ∈ V, v ∉ Trail.vars M → occ v = true → v ∈ H.heap) →
-    (VarOrder.pop A asg occ fuel H).var = none →
-    ∀ v ∈ V, occ v = true → v ∈ Trail.vars M
-  | 0, _, hlt, _, _, _, _ => absurd hlt (Nat.not_lt_zero _)
-  | fuel + 1, H, hlt, hwf, hp, hcov, hnone => by
-    unfold VarOrder.pop at hnone
-    split at hnone
-    · rename_i h
-      obtain ⟨hwf', hp', -, hm'⟩ := VarOrder.removeTop_spec A H h hp
-      dsimp only at hnone
-      split at hnone
-      · rename_i hskip
-        have hsize : (H.removeTop A h).heap.size < fuel := by
-          unfold VarOrder.removeTop
-          dsimp only
-          split <;> simp <;> omega
-        have hcov' : ∀ v ∈ V, v ∉ Trail.vars M → occ v = true → v ∈ (H.removeTop A h).heap := by
-          intro v hv hvM hvo
-          refine (hm' v).2 ⟨hcov v hv hvM hvo, fun e => ?_⟩
-          subst e
-          rcases Bool.or_eq_true_iff.1 hskip with h' | h'
-          · exact hvM ((hasg.assigned_iff _).1 h')
-          · simp [hvo] at h'
-        exact VarOrder.pop_none hasg hsize (hwf' hwf) hp' hcov' hnone
-      · simp at hnone
-    · rename_i h
-      intro v hv hvo
-      by_contra hvM
-      have hmem := hcov v hv hvM hvo
-      have : H.heap.size = 0 := by omega
-      obtain ⟨i, hi, -⟩ := Array.mem_iff_getElem.1 hmem
-      omega
+private theorem VarOrder.size_removeTop (A : Activity) (H : VarOrder) (h : 0 < H.heap.size) :
+    (H.removeTop A h).heap.size = H.heap.size - 1 := by
+  unfold VarOrder.removeTop
+  dsimp only
+  split <;> simp
 
+/-- **Popping with more fuel than variables** finds none only by emptying the heap. -/
+theorem VarOrder.pop_none (A : Activity) (asg : Assign) (occ : ℕ → Bool) :
+    ∀ (fuel : ℕ) (H : VarOrder), H.heap.size < fuel →
+    (VarOrder.pop A asg occ fuel H).var = none → (VarOrder.pop A asg occ fuel H).order.heap.size = 0
+  | 0, _, hf, _ => absurd hf (Nat.not_lt_zero _)
+  | fuel + 1, H, hf, hn => by
+    unfold VarOrder.pop at hn ⊢
+    split
+    · rename_i h
+      simp only [h, ↓reduceDIte] at hn
+      dsimp only at hn ⊢
+      split
+      · rename_i hskip
+        simp only [hskip, ↓reduceIte] at hn
+        exact VarOrder.pop_none A asg occ fuel _ (by rw [VarOrder.size_removeTop]; omega) hn
+      · rename_i hskip
+        simp only [hskip, Bool.false_eq_true, ↓reduceIte] at hn
+        exact absurd hn (by simp)
+    · rename_i h
+      change H.heap.size = 0
+      omega
 end Cslib.Algorithms.Lean.CDCL
