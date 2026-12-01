@@ -941,6 +941,28 @@ private theorem gate_of_needCorner_ne {p : Program signature n g} {root : Wire n
   | input i =>
     have he := needCorner_input_eq hRoot h
     cases b <;> cases he
+private theorem two_le_card_reqCorner_of_forall_mem {p : Program signature n g} {root : Wire n g}
+    {b v : Bool} {k : Fin g} (hk : k ∉ badGates p root)
+    (hOp : (p.lines k).op = .and ∨ (p.lines k).op = .or)
+    (hMem : ∀ a : Fin (signature.Arity (p.lines k).op),
+      ((p.lines k).wires a, v) ∈ reqCorner p root b k) :
+    2 ≤ (reqCorner p root b k).card := by
+  classical
+  have hInj : Function.Injective (fun a => ((p.lines k).wires a, v)) := by
+    intro a0 a1 he
+    by_contra hne
+    exact (not_bad_structure p root hk).2.2.2 a0 a1 hne (congrArg Prod.fst he)
+  have hSub : Finset.univ.image (fun a => ((p.lines k).wires a, v)) ⊆ reqCorner p root b k := by
+    intro key hKey
+    obtain ⟨a, _, rfl⟩ := Finset.mem_image.mp hKey
+    exact hMem a
+  have hCard :
+      Finset.card (Finset.univ.image fun a => ((p.lines k).wires a, v)) ≤
+        (reqCorner p root b k).card :=
+    Finset.card_le_card hSub
+  rw [Finset.card_image_of_injective _ hInj, Finset.card_univ, Fintype.card_fin,
+    op_arity_two hOp] at hCard
+  exact hCard
 private theorem and_true_req_both {p : Program signature n g} {root : Wire n g} {b : Bool}
     (hRoot : cornerValue p b root = true) {k : Fin g} (hk : k ∉ badGates p root)
     (hOp : (p.lines k).op = .and) (hNeed : NeedCorner p root b (.gate k, true)) :
@@ -957,22 +979,7 @@ private theorem and_true_req_both {p : Program signature n g} {root : Wire n g} 
     intro a
     simp only [reqCorner, hg, ite_true, cornerArguments]
     exact hArg a
-  refine ⟨hMem, ?_⟩
-  have hInj : Function.Injective (fun a => ((p.lines k).wires a, true)) := by
-    intro a0 a1 he
-    by_contra hne
-    exact (not_bad_structure p root hk).2.2.2 a0 a1 hne (congrArg Prod.fst he)
-  have hSub : Finset.univ.image (fun a => ((p.lines k).wires a, true)) ⊆ reqCorner p root b k := by
-    intro key hKey
-    obtain ⟨a, _, rfl⟩ := Finset.mem_image.mp hKey
-    exact hMem a
-  have hCard :
-      Finset.card (Finset.univ.image fun a => ((p.lines k).wires a, true)) ≤
-        (reqCorner p root b k).card :=
-    Finset.card_le_card hSub
-  rw [Finset.card_image_of_injective _ hInj, Finset.card_univ, Fintype.card_fin,
-    op_arity_two (Or.inl hOp)] at hCard
-  exact hCard
+  exact ⟨hMem, two_le_card_reqCorner_of_forall_mem hk (Or.inl hOp) hMem⟩
 private theorem or_false_req_both {p : Program signature n g} {root : Wire n g} {b : Bool}
     (hRoot : cornerValue p b root = true) {k : Fin g} (hk : k ∉ badGates p root)
     (hOp : (p.lines k).op = .or) (hNeed : NeedCorner p root b (.gate k, false)) :
@@ -989,22 +996,7 @@ private theorem or_false_req_both {p : Program signature n g} {root : Wire n g} 
     intro a
     simp only [reqCorner, hg, ite_true, cornerArguments]
     exact hArg a
-  refine ⟨hMem, ?_⟩
-  have hInj : Function.Injective (fun a => ((p.lines k).wires a, false)) := by
-    intro a0 a1 he
-    by_contra hne
-    exact (not_bad_structure p root hk).2.2.2 a0 a1 hne (congrArg Prod.fst he)
-  have hSub : Finset.univ.image (fun a => ((p.lines k).wires a, false)) ⊆ reqCorner p root b k := by
-    intro key hKey
-    obtain ⟨a, _, rfl⟩ := Finset.mem_image.mp hKey
-    exact hMem a
-  have hCard :
-      Finset.card (Finset.univ.image fun a => ((p.lines k).wires a, false)) ≤
-        (reqCorner p root b k).card :=
-    Finset.card_le_card hSub
-  rw [Finset.card_image_of_injective _ hInj, Finset.card_univ, Fintype.card_fin,
-    op_arity_two (Or.inr hOp)] at hCard
-  exact hCard
+  exact ⟨hMem, two_le_card_reqCorner_of_forall_mem hk (Or.inr hOp) hMem⟩
 private theorem or_true_req_one {p : Program signature n g} {root : Wire n g} {b : Bool}
     (hRoot : cornerValue p b root = true) {k : Fin g}
     (hOp : (p.lines k).op = .or) (hNeed : NeedCorner p root b (.gate k, true)) :
@@ -2014,45 +2006,33 @@ theorem card_otherBad_le_slack (p : Program signature n g) (root : Wire n g)
     Finset (Fin g) :=
   open scoped Classical in (otherBad p root).filter fun j =>
     cornerValue p false (.gate j) = false ∧ cornerValue p true (.gate j) = true
-private theorem twoCorner_tight_bundle (p : Program signature n g) (root : Wire n g)
+private noncomputable def badDual (p : Program signature n g) (root : Wire n g) :
+    Finset (Fin g) :=
+  open scoped Classical in (badGates p root).filter fun j =>
+    cornerValue p false (.gate j) = false ∧ cornerValue p true (.gate j) = true
+
+private theorem card_flipA0_and_flipT0_tight (p : Program signature n g) (root : Wire n g)
     (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
-    (badFlip p root).card ≤ 7 * (badGates p root).card + 3 * shared p root ∧
-      (badSideOR p root).card + (badSideAND p root).card ≤
-        2 * (badGates p root).card + 2 * shared p root ∧
-      (otherBad p root).card ≤ 9 * (badGates p root).card + 5 * shared p root ∧
-      (otherBad p root \ S0 p root).card + (otherBad p root \ S1 p root).card ≤
-        10 * (badGates p root).card + 7 * shared p root ∧
-      (dualOtherBad p root).card ≤ 2 * (badGates p root).card + 2 * shared p root := by
+    (flipA0 p root).card ≤ (S0 p root ∩ badGates p root).card + sharedBool p root true ∧
+      (flipA0 p root).card + (flipT0 p root).card ≤
+        (S0 p root ∩ badGates p root).card + sharedBool p root true +
+          2 * (flipA0 p root ∩ Z0 p root).card := by
   classical
   let Bad := badGates p root
   let s0 := S0 p root
-  let s1 := S1 p root
   let A0 := flipA0 p root
   let B0 := flipB0 p root
-  let A1 := flipA1 p root
-  let B1 := flipB1 p root
   let T0 := flipT0 p root
-  let T1 := flipT1 p root
   let S0T := s0.image fun j : Fin g => ((.gate j : Wire n g), true)
-  let S1F := s1.image fun j : Fin g => ((.gate j : Wire n g), false)
   have hS0T : S0T.card = s0.card := Finset.card_image_of_injective _ (fun _ _ h => by cases h; rfl)
-  have hS1F : S1F.card = s1.card := Finset.card_image_of_injective _ (fun _ _ h => by cases h; rfl)
   have hS0T_bool : ∀ s ∈ S0T, s.2 = true := fun s hs => by
     obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hs; rfl
-  have hS1F_bool : ∀ s ∈ S1F, s.2 = false := fun s hs => by
-    obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hs; rfl
   have hS0Part := flip_s0_part p root
-  have hS1Part := flip_s1_part p root
   have hDisj0 := flip_disj0 p root
-  have hDisj1 := flip_disj1 p root
   have hS0SplitEq : (s0 ∩ Bad).card + (s0 \ Bad).card = s0.card :=
     Finset.card_inter_add_card_sdiff s0 Bad
-  have hS1SplitEq : (s1 ∩ Bad).card + (s1 \ Bad).card = s1.card :=
-    Finset.card_inter_add_card_sdiff s1 Bad
   have hS0Diff : (s0 \ Bad).card = A0.card + B0.card := by
     rw [hS0Part, Finset.card_union_of_disjoint hDisj0]
-  have hS1Diff : (s1 \ Bad).card = A1.card + B1.card := by
-    rw [hS1Part, Finset.card_union_of_disjoint hDisj1]
   -- Step A: joint bound on `A0` and `T0` using `sharedBool true`
   let T0_root := T0.filter fun j : Fin g => (.gate j : Wire n g) = root
   let T0_A0 :=
@@ -2263,6 +2243,40 @@ private theorem twoCorner_tight_bundle (p : Program signature n g) (root : Wire 
     have h2' := (Finset.card_le_card h1').trans (Finset.card_union_le ..)
     have h3' := Finset.card_union_le T0_extra T0_root
     omega
+  dsimp only [A0, T0, s0, Bad] at hA0_T0_extra hT0_A0_le hT0_decomp ⊢
+  exact ⟨by omega, by omega⟩
+
+private theorem card_flipA0_add_flipT0_le (p : Program signature n g) (root : Wire n g)
+    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
+    (flipA0 p root).card + (flipT0 p root).card ≤
+      3 * (S0 p root ∩ badGates p root).card + 3 * sharedBool p root true := by
+  obtain ⟨hA0, hAT0⟩ := card_flipA0_and_flipT0_tight p root h0 h1
+  have hA0Z0_leA0 : (flipA0 p root ∩ Z0 p root).card ≤ (flipA0 p root).card :=
+    Finset.card_le_card Finset.inter_subset_left
+  omega
+
+private theorem card_flipB1_and_flipT1_tight (p : Program signature n g) (root : Wire n g)
+    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
+    (flipB1 p root).card ≤ (S1 p root ∩ badGates p root).card + sharedBool p root false ∧
+      (flipB1 p root).card + (flipT1 p root).card ≤
+        (S1 p root ∩ badGates p root).card + sharedBool p root false +
+          2 * (flipB1 p root ∩ Z1 p root).card := by
+  classical
+  let Bad := badGates p root
+  let s1 := S1 p root
+  let A1 := flipA1 p root
+  let B1 := flipB1 p root
+  let T1 := flipT1 p root
+  let S1F := s1.image fun j : Fin g => ((.gate j : Wire n g), false)
+  have hS1F : S1F.card = s1.card := Finset.card_image_of_injective _ (fun _ _ h => by cases h; rfl)
+  have hS1F_bool : ∀ s ∈ S1F, s.2 = false := fun s hs => by
+    obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hs; rfl
+  have hS1Part := flip_s1_part p root
+  have hDisj1 := flip_disj1 p root
+  have hS1SplitEq : (s1 ∩ Bad).card + (s1 \ Bad).card = s1.card :=
+    Finset.card_inter_add_card_sdiff s1 Bad
+  have hS1Diff : (s1 \ Bad).card = A1.card + B1.card := by
+    rw [hS1Part, Finset.card_union_of_disjoint hDisj1]
   -- Step B: joint bound on `B1` and `T1` using `sharedBool false`
   let T1_B1 :=
     T1.filter fun j : Fin g => ∃ p' ∈ B1, ((.gate j : Wire n g), false) ∈ reqCorner p root false p'
@@ -2444,6 +2458,30 @@ private theorem twoCorner_tight_bundle (p : Program signature n g) (root : Wire 
       · exact Finset.mem_union_right _ hB
       · exact Finset.mem_union_left _ (Finset.mem_sdiff.mpr ⟨hj, hB⟩)
     exact (Finset.card_le_card h1').trans (Finset.card_union_le ..)
+  dsimp only [B1, T1, s1, Bad] at hB1_T1_extra hT1_B1_le hT1_decomp ⊢
+  exact ⟨by omega, by omega⟩
+
+private theorem card_flipB1_add_flipT1_le (p : Program signature n g) (root : Wire n g)
+    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
+    (flipB1 p root).card + (flipT1 p root).card ≤
+      3 * (S1 p root ∩ badGates p root).card + 3 * sharedBool p root false := by
+  obtain ⟨hB1, hBT1⟩ := card_flipB1_and_flipT1_tight p root h0 h1
+  have hB1Z1_leB1 : (flipB1 p root ∩ Z1 p root).card ≤ (flipB1 p root).card :=
+    Finset.card_le_card Finset.inter_subset_left
+  omega
+
+private theorem card_badSideAND_le_tight (p : Program signature n g) (root : Wire n g)
+    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
+    (badSideAND p root).card ≤
+      (Z0 p root ∩ badGates p root).card + (S0 p root ∩ badGates p root).card +
+        2 * sharedBool p root true := by
+  classical
+  let Bad := badGates p root
+  let s0 := S0 p root
+  let A0 := flipA0 p root
+  let B0 := flipB0 p root
+  let T0 := flipT0 p root
+  have hAT0 := (card_flipA0_and_flipT0_tight p root h0 h1).2
   -- Step C: joint `badSideAND` / `badSideOR` bounds
   let z0 := Z0 p root
   let z0Diff := z0 \ (Bad ∪ T0)
@@ -2572,10 +2610,21 @@ private theorem twoCorner_tight_bundle (p : Program signature n g) (root : Wire 
       rw [hAnd] at hOr; cases hOr
   have hA0Z0_card : (A0 ∩ z0).card ≤ z0Diff.card := Finset.card_le_card hA0Z0_sub
   have hA0Z0_leA0 : (A0 ∩ z0).card ≤ A0.card := Finset.card_le_card Finset.inter_subset_left
-  have hBadSideAND_le : (badSideAND p root).card ≤
-      (z0 ∩ Bad).card + (s0 ∩ Bad).card + 2 * sharedBool p root true := by
-    dsimp only [z0] at hSumZ0 hSumZ0_ge hz0T hZ0_cover hA0Z0_card hA0Z0_leA0 hT0_A0_le ⊢
-    omega
+  dsimp only [z0, s0, A0, T0, Bad] at hSumZ0 hSumZ0_ge hz0T hZ0_cover hA0Z0_card hA0Z0_leA0 hAT0 ⊢
+  omega
+
+private theorem card_badSideOR_le_tight (p : Program signature n g) (root : Wire n g)
+    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
+    (badSideOR p root).card ≤
+      (Z1 p root ∩ badGates p root).card + (S1 p root ∩ badGates p root).card +
+        2 * sharedBool p root false := by
+  classical
+  let Bad := badGates p root
+  let s1 := S1 p root
+  let A1 := flipA1 p root
+  let B1 := flipB1 p root
+  let T1 := flipT1 p root
+  have hBT1 := (card_flipB1_and_flipT1_tight p root h0 h1).2
   -- Symmetric bound for `badSideOR`
   let z1 := Z1 p root
   let z1Diff := z1 \ (Bad ∪ T1)
@@ -2705,26 +2754,23 @@ private theorem twoCorner_tight_bundle (p : Program signature n g) (root : Wire 
       rw [hOr] at hAnd; cases hAnd
   have hB1Z1_card : (B1 ∩ z1).card ≤ z1Diff.card := Finset.card_le_card hB1Z1_sub
   have hB1Z1_leB1 : (B1 ∩ z1).card ≤ B1.card := Finset.card_le_card Finset.inter_subset_left
-  have hBadSideOR_le : (badSideOR p root).card ≤
-      (z1 ∩ Bad).card + (s1 ∩ Bad).card + 2 * sharedBool p root false := by
-    dsimp only [z1] at hSumZ1 hSumZ1_ge hz1F hZ1_cover hB1Z1_card hB1Z1_leB1 hT1_B1_le ⊢
-    omega
-  -- Step D: Disjoint packings inside `Bad` and final assembly
-  let Bad_dual := Bad.filter fun j =>
-    cornerValue p false (.gate j) = false ∧ cornerValue p true (.gate j) = true
-  have hBadSplit0 : (Bad \ s0).card + (s0 ∩ Bad).card = Bad.card := by
-    rw [Finset.inter_comm]
-    exact Finset.card_sdiff_add_card_inter Bad s0
-  have hBadSplit1 : (Bad \ s1).card + (s1 ∩ Bad).card = Bad.card := by
-    rw [Finset.inter_comm]
-    exact Finset.card_sdiff_add_card_inter Bad s1
-  have hDisjBad0 : Disjoint Bad_dual (z1 ∩ Bad) := by
+  dsimp only [z1, s1, B1, T1, Bad] at hSumZ1 hSumZ1_ge hz1F hZ1_cover hB1Z1_card hB1Z1_leB1 hBT1 ⊢
+  omega
+
+private theorem card_badDual_add_Z1_add_S0_le (p : Program signature n g) (root : Wire n g)
+    (h0 : cornerValue p false root = true) :
+    (badDual p root).card + (Z1 p root ∩ badGates p root).card +
+        (S0 p root ∩ badGates p root).card ≤ (badGates p root).card := by
+  classical
+  have hDisjBad0 : Disjoint (badDual p root) (Z1 p root ∩ badGates p root) := by
     rw [Finset.disjoint_left]
     intro j hj1 hj2
     have hT := (Finset.mem_filter.mp hj1).2.2
     have hF := (Finset.mem_filter.mp (Finset.mem_inter.mp hj2).1).2.2
     rw [hT] at hF; cases hF
-  have hDisjBad1 : Disjoint (Bad_dual ∪ (z1 ∩ Bad)) (s0 ∩ Bad) := by
+  have hDisjBad1 :
+      Disjoint (badDual p root ∪ (Z1 p root ∩ badGates p root))
+        (S0 p root ∩ badGates p root) := by
     rw [Finset.disjoint_left]
     intro j hj1 hj2
     have hS0 : cornerValue p false (.gate j) = true :=
@@ -2735,56 +2781,54 @@ private theorem twoCorner_tight_bundle (p : Program signature n g) (root : Wire 
       · exact
           (needCorner_eq_cornerValue h0 (Finset.mem_filter.mp (Finset.mem_inter.mp hz).1).2.1).symm
     rw [hS0] at hF; cases hF
-  have hPackBad0 : Bad_dual.card + (z1 ∩ Bad).card + (s0 ∩ Bad).card ≤ Bad.card := by
-    have hSub : Bad_dual ∪ (z1 ∩ Bad) ∪ (s0 ∩ Bad) ⊆ Bad := by
-      refine Finset.union_subset (Finset.union_subset ?_ Finset.inter_subset_right)
-        Finset.inter_subset_right
-      exact Finset.filter_subset _ _
-    have hCard := Finset.card_le_card hSub
-    rw [Finset.card_union_of_disjoint hDisjBad1, Finset.card_union_of_disjoint hDisjBad0] at hCard
-    exact hCard
-  have hPackBad1 : (z0 ∩ Bad).card + (s1 ∩ Bad).card ≤ Bad.card := by
-    have hDisj : Disjoint (z0 ∩ Bad) (s1 ∩ Bad) := by
-      rw [Finset.disjoint_left]
-      intro j hj1 hj2
-      have hT :=
-        (needCorner_eq_cornerValue h1
-          (Finset.mem_filter.mp (Finset.mem_inter.mp hj1).1).2.1).symm
-      have hF :=
-        (needCorner_eq_cornerValue h1
-          (Finset.mem_filter.mp (Finset.mem_inter.mp hj2).1).2).symm
-      rw [hT] at hF; cases hF
-    have hSub : (z0 ∩ Bad) ∪ (s1 ∩ Bad) ⊆ Bad :=
-      Finset.union_subset Finset.inter_subset_right Finset.inter_subset_right
-    have hCard := Finset.card_le_card hSub
-    rw [Finset.card_union_of_disjoint hDisj] at hCard
-    exact hCard
-  have hShAdd := sharedBool_add p root
-  have hs0Bad : (S0 p root ∩ badGates p root).card ≤ (badGates p root).card :=
-    Finset.card_le_card Finset.inter_subset_right
-  have hs1Bad : (S1 p root ∩ badGates p root).card ≤ (badGates p root).card :=
-    Finset.card_le_card Finset.inter_subset_right
-  have hA0T0_le : A0.card + T0.card ≤ 3 * (s0 ∩ Bad).card + 3 * sharedBool p root true := by
-    dsimp only [z0, Bad, s0] at hA0_T0_extra hT0_A0_le hA0Z0_leA0 hT0_decomp ⊢
-    omega
-  have hB1T1_le : B1.card + T1.card ≤ 3 * (s1 ∩ Bad).card + 3 * sharedBool p root false := by
-    dsimp only [z1, Bad, s1] at hB1_T1_extra hT1_B1_le hB1Z1_leB1 hT1_decomp ⊢
-    omega
-  have hFlipCard : (flipGates p root).card ≤ A0.card + B1.card + T0.card + T1.card := by
-    have h1' := Finset.card_le_card (flip_gates_sub p root h0 h1)
-    have h2' := Finset.card_union_le (A0 ∪ B1 ∪ T0) T1
-    have h3' := Finset.card_union_le (A0 ∪ B1) T0
-    have h4' := Finset.card_union_le A0 B1
-    dsimp only [A0, B1, T0, T1] at h1' h2' h3' h4' ⊢
-    omega
-  have hBF : (badFlip p root).card ≤ Bad.card + (flipGates p root).card := Finset.card_union_le ..
-  have hOB_U1 :
-      (otherBad p root).card ≤
-        (badFlip p root ∪ badSideOR p root).card + (badSideAND p root).card :=
-    Finset.card_union_le ..
-  have hOB_U2 :
-      (badFlip p root ∪ badSideOR p root).card ≤ (badFlip p root).card + (badSideOR p root).card :=
-    Finset.card_union_le ..
+  have hSub : badDual p root ∪ (Z1 p root ∩ badGates p root) ∪ (S0 p root ∩ badGates p root) ⊆
+      badGates p root := by
+    refine Finset.union_subset (Finset.union_subset ?_ Finset.inter_subset_right)
+      Finset.inter_subset_right
+    exact Finset.filter_subset _ _
+  have hCard := Finset.card_le_card hSub
+  rw [Finset.card_union_of_disjoint hDisjBad1, Finset.card_union_of_disjoint hDisjBad0] at hCard
+  exact hCard
+
+private theorem card_Z0_add_S1_le (p : Program signature n g) (root : Wire n g)
+    (h1 : cornerValue p true root = true) :
+    (Z0 p root ∩ badGates p root).card + (S1 p root ∩ badGates p root).card ≤
+      (badGates p root).card := by
+  classical
+  have hDisj : Disjoint (Z0 p root ∩ badGates p root) (S1 p root ∩ badGates p root) := by
+    rw [Finset.disjoint_left]
+    intro j hj1 hj2
+    have hT :=
+      (needCorner_eq_cornerValue h1 (Finset.mem_filter.mp (Finset.mem_inter.mp hj1).1).2.1).symm
+    have hF :=
+      (needCorner_eq_cornerValue h1 (Finset.mem_filter.mp (Finset.mem_inter.mp hj2).1).2).symm
+    rw [hT] at hF; cases hF
+  have hSub : (Z0 p root ∩ badGates p root) ∪ (S1 p root ∩ badGates p root) ⊆ badGates p root :=
+    Finset.union_subset Finset.inter_subset_right Finset.inter_subset_right
+  have hCard := Finset.card_le_card hSub
+  rw [Finset.card_union_of_disjoint hDisj] at hCard
+  exact hCard
+
+private theorem card_flipGates_le_sum (p : Program signature n g) (root : Wire n g)
+    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
+    (flipGates p root).card ≤
+      (flipA0 p root).card + (flipB1 p root).card + (flipT0 p root).card +
+        (flipT1 p root).card := by
+  have h1' := Finset.card_le_card (flip_gates_sub p root h0 h1)
+  have h2' := Finset.card_union_le (flipA0 p root ∪ flipB1 p root ∪ flipT0 p root) (flipT1 p root)
+  have h3' := Finset.card_union_le (flipA0 p root ∪ flipB1 p root) (flipT0 p root)
+  have h4' := Finset.card_union_le (flipA0 p root) (flipB1 p root)
+  omega
+
+private theorem card_otherBad_sdiff_S0_le (p : Program signature n g) (root : Wire n g)
+    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
+    (otherBad p root \ S0 p root).card ≤
+      (badGates p root \ S0 p root).card + (flipB1 p root).card + (flipT1 p root).card +
+        (badSideOR p root).card + (badSideAND p root).card := by
+  let Bad := badGates p root
+  let s0 := S0 p root
+  let B1 := flipB1 p root
+  let T1 := flipT1 p root
   have hOB_sdiff_s0 : (otherBad p root \ s0).card ≤
       (Bad \ s0).card + B1.card + T1.card + (badSideOR p root).card + (badSideAND p root).card := by
     have hSub :
@@ -2816,6 +2860,18 @@ private theorem twoCorner_tight_bundle (p : Program signature n g) (root : Wire 
     have h3' := Finset.card_union_le ((Bad \ s0) ∪ B1) T1
     have h4' := Finset.card_union_le (Bad \ s0) B1
     omega
+  dsimp only [Bad, s0, B1, T1] at hOB_sdiff_s0
+  exact hOB_sdiff_s0
+
+private theorem card_otherBad_sdiff_S1_le (p : Program signature n g) (root : Wire n g)
+    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
+    (otherBad p root \ S1 p root).card ≤
+      (badGates p root \ S1 p root).card + (flipA0 p root).card + (flipT0 p root).card +
+        (badSideOR p root).card + (badSideAND p root).card := by
+  let Bad := badGates p root
+  let s1 := S1 p root
+  let A0 := flipA0 p root
+  let T0 := flipT0 p root
   have hOB_sdiff_s1 : (otherBad p root \ s1).card ≤
       (Bad \ s1).card + A0.card + T0.card + (badSideOR p root).card + (badSideAND p root).card := by
     have hSub :
@@ -2848,6 +2904,90 @@ private theorem twoCorner_tight_bundle (p : Program signature n g) (root : Wire 
     have h3' := Finset.card_union_le ((Bad \ s1) ∪ A0) T0
     have h4' := Finset.card_union_le (Bad \ s1) A0
     omega
+  dsimp only [Bad, s1, A0, T0] at hOB_sdiff_s1
+  exact hOB_sdiff_s1
+
+/-- Tight bound `(badFlip p root).card ≤ 7 * (badGates p root).card + 3 * shared p root`. -/
+theorem card_badFlip_le_tight (p : Program signature n g) (root : Wire n g)
+    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
+    (badFlip p root).card ≤ 7 * (badGates p root).card + 3 * shared p root := by
+  have hAT0 := card_flipA0_add_flipT0_le p root h0 h1
+  have hBT1 := card_flipB1_add_flipT1_le p root h0 h1
+  have hFlip := card_flipGates_le_sum p root h0 h1
+  have hBF : (badFlip p root).card ≤ (badGates p root).card + (flipGates p root).card :=
+    Finset.card_union_le ..
+  have hs0Bad : (S0 p root ∩ badGates p root).card ≤ (badGates p root).card :=
+    Finset.card_le_card Finset.inter_subset_right
+  have hs1Bad : (S1 p root ∩ badGates p root).card ≤ (badGates p root).card :=
+    Finset.card_le_card Finset.inter_subset_right
+  have hShAdd := sharedBool_add p root
+  omega
+
+/-- Tight bound on `badSideOR.card + badSideAND.card`. -/
+theorem card_badSideOR_add_badSideAND_le_tight (p : Program signature n g) (root : Wire n g)
+    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
+    (badSideOR p root).card + (badSideAND p root).card ≤
+      2 * (badGates p root).card + 2 * shared p root := by
+  have hAND := card_badSideAND_le_tight p root h0 h1
+  have hOR := card_badSideOR_le_tight p root h0 h1
+  have hPack0 := card_badDual_add_Z1_add_S0_le p root h0
+  have hPack1 := card_Z0_add_S1_le p root h1
+  have hShAdd := sharedBool_add p root
+  omega
+
+/-- Tight bound `(otherBad p root).card ≤ 9 * badGates.card + 5 * shared`. -/
+theorem card_otherBad_le_tight (p : Program signature n g) (root : Wire n g)
+    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
+    (otherBad p root).card ≤ 9 * (badGates p root).card + 5 * shared p root := by
+  have hBF := card_badFlip_le_tight p root h0 h1
+  have hSide := card_badSideOR_add_badSideAND_le_tight p root h0 h1
+  have hOB_U1 :
+      (otherBad p root).card ≤
+        (badFlip p root ∪ badSideOR p root).card + (badSideAND p root).card :=
+    Finset.card_union_le ..
+  have hOB_U2 :
+      (badFlip p root ∪ badSideOR p root).card ≤ (badFlip p root).card + (badSideOR p root).card :=
+    Finset.card_union_le ..
+  omega
+
+/-- Tight bound on `(otherBad p root \ S0 p root).card + (otherBad p root \ S1 p root).card`. -/
+theorem card_otherBad_sdiff_S0_add_S1_le_tight (p : Program signature n g) (root : Wire n g)
+    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
+    (otherBad p root \ S0 p root).card + (otherBad p root \ S1 p root).card ≤
+      10 * (badGates p root).card + 7 * shared p root := by
+  classical
+  have hS0 := card_otherBad_sdiff_S0_le p root h0 h1
+  have hS1 := card_otherBad_sdiff_S1_le p root h0 h1
+  have hAT0 := card_flipA0_add_flipT0_le p root h0 h1
+  have hBT1 := card_flipB1_add_flipT1_le p root h0 h1
+  have hAND := card_badSideAND_le_tight p root h0 h1
+  have hOR := card_badSideOR_le_tight p root h0 h1
+  have hPack0 := card_badDual_add_Z1_add_S0_le p root h0
+  have hPack1 := card_Z0_add_S1_le p root h1
+  have hBadSplit0 :
+      (badGates p root \ S0 p root).card + (S0 p root ∩ badGates p root).card =
+        (badGates p root).card := by
+    rw [Finset.inter_comm]
+    exact Finset.card_sdiff_add_card_inter (badGates p root) (S0 p root)
+  have hBadSplit1 :
+      (badGates p root \ S1 p root).card + (S1 p root ∩ badGates p root).card =
+        (badGates p root).card := by
+    rw [Finset.inter_comm]
+    exact Finset.card_sdiff_add_card_inter (badGates p root) (S1 p root)
+  have hShAdd := sharedBool_add p root
+  omega
+
+/-- Tight bound `(dualOtherBad p root).card ≤ 2 * badGates.card + 2 * shared`. -/
+theorem card_dualOtherBad_le_tight (p : Program signature n g) (root : Wire n g)
+    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
+    (dualOtherBad p root).card ≤ 2 * (badGates p root).card + 2 * shared p root := by
+  classical
+  let Bad_dual := badDual p root
+  have hAND := card_badSideAND_le_tight p root h0 h1
+  have hOR := card_badSideOR_le_tight p root h0 h1
+  have hPack0 := card_badDual_add_Z1_add_S0_le p root h0
+  have hPack1 := card_Z0_add_S1_le p root h1
+  have hShAdd := sharedBool_add p root
   have hDualOB_card : (dualOtherBad p root).card ≤
       Bad_dual.card + (badSideOR p root).card + (badSideAND p root).card := by
     have hSub : dualOtherBad p root ⊆ Bad_dual ∪ badSideOR p root ∪ badSideAND p root := by
@@ -2870,38 +3010,8 @@ private theorem twoCorner_tight_bundle (p : Program signature n g) (root : Wire 
     have h1' := (Finset.card_le_card hSub).trans (Finset.card_union_le ..)
     have h2' := Finset.card_union_le Bad_dual (badSideOR p root)
     omega
-  dsimp only [Bad, s0, s1, z0, z1, A0, B1, T0, T1] at hBadSplit0 hBadSplit1 hPackBad0 hPackBad1
-  dsimp only [Bad, s0, s1, z0, z1, A0, B1, T0, T1] at hA0T0_le hB1T1_le hBadSideAND_le
-  dsimp only [Bad, s0, s1, z0, z1, A0, B1, T0, T1] at hBadSideOR_le hFlipCard hBF hOB_U1 hOB_U2
-  dsimp only [Bad, s0, s1, z0, z1, A0, B1, T0, T1] at hOB_sdiff_s0 hOB_sdiff_s1 hDualOB_card
-  exact ⟨by omega, by omega, by omega, by omega, by omega⟩
-/-- Tight bound `(badFlip p root).card ≤ 7 * (badGates p root).card + 3 * shared p root`. -/
-theorem card_badFlip_le_tight (p : Program signature n g) (root : Wire n g)
-    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
-    (badFlip p root).card ≤ 7 * (badGates p root).card + 3 * shared p root :=
-  (twoCorner_tight_bundle p root h0 h1).1
-/-- Tight bound on `badSideOR.card + badSideAND.card`. -/
-theorem card_badSideOR_add_badSideAND_le_tight (p : Program signature n g) (root : Wire n g)
-    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
-    (badSideOR p root).card + (badSideAND p root).card ≤
-      2 * (badGates p root).card + 2 * shared p root :=
-  (twoCorner_tight_bundle p root h0 h1).2.1
-/-- Tight bound `(otherBad p root).card ≤ 9 * badGates.card + 5 * shared`. -/
-theorem card_otherBad_le_tight (p : Program signature n g) (root : Wire n g)
-    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
-    (otherBad p root).card ≤ 9 * (badGates p root).card + 5 * shared p root :=
-  (twoCorner_tight_bundle p root h0 h1).2.2.1
-/-- Tight bound on `(otherBad \ (S0 ∪ S1)).card`. -/
-theorem card_otherBad_sdiff_S0_add_S1_le_tight (p : Program signature n g) (root : Wire n g)
-    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
-    (otherBad p root \ S0 p root).card + (otherBad p root \ S1 p root).card ≤
-      10 * (badGates p root).card + 7 * shared p root :=
-  (twoCorner_tight_bundle p root h0 h1).2.2.2.1
-/-- Tight bound `(dualOtherBad p root).card ≤ 2 * badGates.card + 2 * shared`. -/
-theorem card_dualOtherBad_le_tight (p : Program signature n g) (root : Wire n g)
-    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true) :
-    (dualOtherBad p root).card ≤ 2 * (badGates p root).card + 2 * shared p root :=
-  (twoCorner_tight_bundle p root h0 h1).2.2.2.2
+  dsimp only [Bad_dual] at hDualOB_card
+  omega
 /-- Any gate outside `otherBad` is also outside `badFlip`. -/
 theorem not_badFlip_of_not_otherBad {p : Program signature n g} {root : Wire n g} {k : Fin g}
     (hk : k ∉ otherBad p root) : k ∉ badFlip p root :=
