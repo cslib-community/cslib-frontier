@@ -58,38 +58,39 @@ namespace Turing.CounterProgram.Words
 
 open Instr Expr MultiTapeTM
 
-/-! ### The input `frame w ++ replicate k true` -/
+/-! ### The input `delimit w ++ replicate k true` -/
 
 section Input
 
 variable (w : List Bool) (k : ℕ)
 
 private theorem encPair_bits_unary :
-    encPair encBits encUnary (w, k) = frame w ++ List.replicate k true :=
+    encPair encBits encUnary (w, k) = delimit w ++ List.replicate k true :=
   rfl
 
 private theorem length_input :
-    (frame w ++ List.replicate k true).length = 2 * w.length + 1 + k := by
-  simp [length_frame]
+    (delimit w ++ List.replicate k true).length = 2 * w.length + 1 + k := by
+  simp [length_delimit]
 
 private theorem input_marker {i : ℕ} (hi : i < w.length) :
-    (frame w ++ List.replicate k true)[2 * i]? = some true := by
-  rw [List.getElem?_append_left (by rw [length_frame]; omega), getElem?_frame_two_mul hi]
+    (delimit w ++ List.replicate k true)[2 * i]? = some true := by
+  rw [List.getElem?_append_left (by rw [length_delimit]; omega), getElem?_delimit_two_mul hi]
 
-private theorem input_end : (frame w ++ List.replicate k true)[2 * w.length]? = some false := by
-  rw [List.getElem?_append_left (by rw [length_frame]; omega), getElem?_frame_two_mul_length]
+private theorem input_end : (delimit w ++ List.replicate k true)[2 * w.length]? = some false := by
+  rw [List.getElem?_append_left (by rw [length_delimit]; omega), getElem?_delimit_two_mul_length]
 
 private theorem input_bit {i : ℕ} (hi : i < w.length) :
-    (frame w ++ List.replicate k true)[2 * i + 1]? = w[i]? := by
-  rw [List.getElem?_append_left (by rw [length_frame]; omega), getElem?_frame_two_mul_add_one hi]
+    (delimit w ++ List.replicate k true)[2 * i + 1]? = w[i]? := by
+  rw [List.getElem?_append_left (by rw [length_delimit]; omega),
+    getElem?_delimit_two_mul_add_one hi]
 
 private theorem input_unary {j : ℕ} (hj : j < k) :
-    (frame w ++ List.replicate k true)[2 * w.length + 1 + j]? = some true := by
-  rw [List.getElem?_append_right (by rw [length_frame]; omega)]
-  simp [length_frame, hj]
+    (delimit w ++ List.replicate k true)[2 * w.length + 1 + j]? = some true := by
+  rw [List.getElem?_append_right (by rw [length_delimit]; omega)]
+  simp [length_delimit, hj]
 
 private theorem input_after :
-    (frame w ++ List.replicate k true)[2 * w.length + 1 + k]? = none := by
+    (delimit w ++ List.replicate k true)[2 * w.length + 1 + k]? = none := by
   rw [List.getElem?_eq_none]
   rw [length_input]
 
@@ -124,7 +125,7 @@ word in register `0` and the unary count in register `1`, and exits at label `4`
 emitting. -/
 theorem reachesOut_header (hP : P.CodeAt 0 headerCode)
     (hB : 2 * w.length + 1 + k ≤ B) :
-    P.ReachesOut (frame w ++ List.replicate k true) (P.Active B) (0, [0, 0, 0, 0])
+    P.ReachesOut (delimit w ++ List.replicate k true) (P.Active B) (0, [0, 0, 0, 0])
       (4, [w.length, k, 0, 0]) [] := by
   simp only [headerCode, codeAt_cons] at hP
   obtain ⟨h₀, h₁, h₂, h₃, -⟩ := hP
@@ -156,7 +157,7 @@ def shiftProgram (o : ℕ) (bound : Expr) : CounterProgram where
 
 private theorem reachesOut_emit {o : ℕ} {bound : Expr} {i : ℕ} (hB : 2 * w.length + 1 + k ≤ B)
     (hi : i ≤ B) (ho : o ≤ 1) :
-    (shiftProgram o bound).ReachesOut (frame w ++ List.replicate k true)
+    (shiftProgram o bound).ReachesOut (delimit w ++ List.replicate k true)
       ((shiftProgram o bound).Active B) (8, [w.length, k, i, o]) (7, [w.length, k, i, o])
       w[i + o * k]?.toList := by
   have hb : ∀ r ∈ [w.length, k, i, o], r ≤ B := bounded4 (by omega) (by omega) hi (by omega)
@@ -181,17 +182,17 @@ bound, and halts. -/
 private theorem reachesOut_shiftProgram {o N : ℕ} {bound : Expr} (ho : o ≤ 1)
     (hbound : ∀ i, bound.eval [w.length, k, i, o] = N) (hN : N ≤ 2 * w.length + 1 + k)
     (hB : 2 * w.length + 1 + k ≤ B) :
-    ∃ regs, (shiftProgram o bound).ReachesOut (frame w ++ List.replicate k true)
+    ∃ regs, (shiftProgram o bound).ReachesOut (delimit w ++ List.replicate k true)
       ((shiftProgram o bound).Active B) (shiftProgram o bound).init (12, regs)
       ((List.range N).flatMap fun i => w[i + o * k]?.toList) ∧ ∀ r ∈ regs, r ≤ B := by
   have hfor : (shiftProgram o bound).CodeAt 5 (forCode 5 2 bound 8 12) :=
     codeAt_of_prefix ⟨_, rfl⟩
   have hhead := reachesOut_header (P := shiftProgram o bound) (codeAt_of_prefix ⟨_, rfl⟩) hB
-  have hset : (shiftProgram o bound).ReachesOut (frame w ++ List.replicate k true)
+  have hset : (shiftProgram o bound).ReachesOut (delimit w ++ List.replicate k true)
       ((shiftProgram o bound).Active B) (4, [w.length, k, 0, 0]) (5, [w.length, k, 0, o]) [] :=
     ReachesOut.assign (show (shiftProgram o bound).instr 4 = _ from rfl)
       (bounded4 (by omega) (by omega) (by omega) (by omega)) (by simpa using ReachesOut.refl _)
-  obtain ⟨regs, hloop, hinv⟩ := reachesOut_forCode (w := frame w ++ List.replicate k true)
+  obtain ⟨regs, hloop, hinv⟩ := reachesOut_forCode (w := delimit w ++ List.replicate k true)
     hfor (fun i regs => regs = [w.length, k, i, o] ∧ i ≤ N) (fun i => w[i + o * k]?.toList)
     (show N ≤ B by omega)
     (fun i regs h => by
@@ -239,9 +240,10 @@ def rangeProgram : CounterProgram where
   registers := 4
 
 /-- The bits written for the element `i`: its unary digits, framed. -/
-private theorem frame_replicate (i : ℕ) :
-    frame (List.replicate i true) = (List.range i).flatMap (fun _ => [true, true]) ++ [false] := by
-  simp only [frame_eq, List.flatMap_replicate]
+private theorem delimit_replicate (i : ℕ) :
+    delimit (List.replicate i true) = (List.range i).flatMap (fun _ => [true, true]) ++
+      [false] := by
+  simp only [delimit_eq, List.flatMap_replicate]
   congr 1
   induction i with
   | zero => rfl
@@ -307,14 +309,14 @@ section Offsets
 
 variable {α : Type} (enc : α ↪ List Bool)
 
-private theorem encList_eq (l : List α) : encList enc l = l.flatMap (frame ∘ enc) := rfl
+private theorem encList_eq (l : List α) : encList enc l = l.flatMap (delimit ∘ enc) := rfl
 
 /-- The offset of the `t`-th element in a list encoding. -/
 private def off (l : List α) (t : ℕ) : ℕ := (encList enc (l.take t)).length
 
 private theorem encList_split (l : List α) {t : ℕ} (ht : t < l.length) :
     encList enc l =
-      encList enc (l.take t) ++ (frame (enc l[t]) ++ encList enc (l.drop (t + 1))) := by
+      encList enc (l.take t) ++ (delimit (enc l[t]) ++ encList enc (l.drop (t + 1))) := by
   simp only [encList_eq]
   conv_lhs => rw [← List.take_append_drop t l, List.drop_eq_getElem_cons ht]
   rw [List.flatMap_append, List.flatMap_cons]
@@ -324,7 +326,7 @@ private theorem off_succ (l : List α) {t : ℕ} (ht : t < l.length) :
     off enc l (t + 1) = off enc l t + (2 * (enc l[t]).length + 1) := by
   simp only [off, encList_eq, List.take_add_one, List.getElem?_eq_getElem ht, Option.toList_some,
     List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil, List.length_append,
-    Function.comp_apply, length_frame]
+    Function.comp_apply, length_delimit]
 
 private theorem off_of_le (l : List α) {t : ℕ} (ht : l.length ≤ t) :
     off enc l t = (encList enc l).length := by
@@ -340,21 +342,21 @@ private theorem getElem?_marker (l : List α) {t j : ℕ} (ht : t < l.length)
     (hj : j < (enc l[t]).length) :
     (encList enc l)[off enc l t + 2 * j]? = some true := by
   rw [encList_split enc l ht, List.getElem?_append_right (by simp [off]),
-    List.getElem?_append_left (by simp [off, length_frame]; omega)]
-  simpa [off] using getElem?_frame_two_mul hj
+    List.getElem?_append_left (by simp [off, length_delimit]; omega)]
+  simpa [off] using getElem?_delimit_two_mul hj
 
 private theorem getElem?_end (l : List α) {t : ℕ} (ht : t < l.length) :
     (encList enc l)[off enc l t + 2 * (enc l[t]).length]? = some false := by
   rw [encList_split enc l ht, List.getElem?_append_right (by simp [off]),
-    List.getElem?_append_left (by simp [off, length_frame])]
-  simpa [off] using getElem?_frame_two_mul_length (enc l[t])
+    List.getElem?_append_left (by simp [off, length_delimit])]
+  simpa [off] using getElem?_delimit_two_mul_length (enc l[t])
 
 private theorem getElem?_bit (l : List α) {t j : ℕ} (ht : t < l.length)
     (hj : j < (enc l[t]).length) :
     (encList enc l)[off enc l t + 2 * j + 1]? = (enc l[t])[j]? := by
   rw [encList_split enc l ht, List.getElem?_append_right (by simp [off]; omega),
-    List.getElem?_append_left (by simp [off, length_frame]; omega)]
-  have := getElem?_frame_two_mul_add_one hj
+    List.getElem?_append_left (by simp [off, length_delimit]; omega)]
+  have := getElem?_delimit_two_mul_add_one hj
   simpa [off, Nat.add_assoc, -Cslib.Encoding.length_encList] using this
 
 end Offsets
@@ -386,7 +388,7 @@ section Lookup
 variable {α : Type} {enc : α ↪ List Bool} (l : List α) (k : ℕ)
 
 local notation "W" => encList enc l
-local notation "X" => frame (encList enc l) ++ List.replicate k true
+local notation "X" => delimit (encList enc l) ++ List.replicate k true
 
 private theorem read_W {p : ℕ} (hp : p < (encList enc l).length) :
     X[2 * p + 1]? = (encList enc l)[p]? := input_bit _ k hp
@@ -495,14 +497,14 @@ private theorem reachesOut_copy (hB : 2 * (encList enc l).length + 1 + k ≤ B) 
 
 private theorem reachesOut_lookupProgram :
     ∃ s fin, lookupProgram.ReachesOut X
-      (lookupProgram.Active (((frame (encList enc l) ++ List.replicate k true).length + 1) ^ 1))
+      (lookupProgram.Active (((delimit (encList enc l) ++ List.replicate k true).length + 1) ^ 1))
       lookupProgram.init s
       ((l[k]?).elim [] fun a => true :: enc a) ∧ lookupProgram.instr s.1 = .halt fin ∧ fin = [] ∧
-      ∀ r ∈ s.2, r ≤ ((frame (encList enc l) ++ List.replicate k true).length + 1) ^ 1 := by
+      ∀ r ∈ s.2, r ≤ ((delimit (encList enc l) ++ List.replicate k true).length + 1) ^ 1 := by
   set n := (encList enc l).length
-  have hlen : (frame (encList enc l) ++ List.replicate k true).length = 2 * n + 1 + k :=
+  have hlen : (delimit (encList enc l) ++ List.replicate k true).length = 2 * n + 1 + k :=
     length_input _ k
-  set B := ((frame (encList enc l) ++ List.replicate k true).length + 1) ^ 1
+  set B := ((delimit (encList enc l) ++ List.replicate k true).length + 1) ^ 1
   have hB : 2 * n + 1 + k ≤ B := by simp only [B, pow_one]; omega
   have hhead := reachesOut_header (P := lookupProgram) (w := encList enc l) (k := k)
     (codeAt_of_prefix ⟨_, rfl⟩) hB
@@ -578,7 +580,7 @@ theorem range : ComputableInLogSpace List.range encUnary (encList encUnary) := b
   simp only [encUnary_apply, List.length_replicate, pow_one]
   obtain ⟨regs, h, hregs⟩ := reachesOut_rangeProgram n
   refine ⟨(11, regs), _, [], h, rfl, ?_, hregs⟩
-  simp [encList, Function.comp_def, frame_replicate]
+  simp [encList, Function.comp_def, delimit_replicate]
 
 /-- **Looking up the element at a unary index** in a list, in logarithmic space. -/
 theorem getElem? {α : Type} (enc : α ↪ List Bool) :

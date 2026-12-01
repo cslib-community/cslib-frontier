@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBase
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.SliceBuf
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.HeaderBkt
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.SlotArrays
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.LocPoolArrays
 import CslibFrontier.Tactic.Realize
@@ -62,39 +63,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 attribute [local simp] clientResult_pure_whp clientState_pure_whp
 
 /-! ### Bundled read-only and fast-step specifications -/
-
-/-- From `s`, `p` leaves the state unchanged, returns `r`, issues exactly `C` memory operations,
-and is valid below frontier `F`. -/
-private structure ReadSpec {α : Type} (w F : ℕ) (s : Memory.State) (p : Memory.Prog α) (r : α)
-    (C : ℕ) : Prop where
-  state : (Memory.spec 0).clientState s p = s
-  result : (Memory.spec 0).clientResult s p = r
-  cost : memoryCost p s = C
-  valid : ValidProg w F s p
-
-private theorem ReadSpec.of {α : Type} {w F C : ℕ} {s : Memory.State} {p : Memory.Prog α}
-    {r : α} (h : (Memory.spec 0).clientState s p = s ∧ (Memory.spec 0).clientResult s p = r ∧
-      memoryCost p s = C ∧ ValidProg w F s p) : ReadSpec w F s p r C :=
-  ⟨h.1, h.2.1, h.2.2.1, h.2.2.2⟩
-
-private theorem ReadSpec.toAnd {α : Type} {w F C C' : ℕ} {s : Memory.State}
-    {p : Memory.Prog α} {r r' : α} (h : ReadSpec w F s p r C) (hr : r = r') (hC : C = C') :
-    (Memory.spec 0).clientState s p = s ∧ (Memory.spec 0).clientResult s p = r' ∧
-      memoryCost p s = C' ∧ ValidProg w F s p :=
-  ⟨h.state, hr ▸ h.result, hC ▸ h.cost, h.valid⟩
-
-private theorem ReadSpec.pure {α : Type} {w F : ℕ} {s : Memory.State} (a : α) :
-    ReadSpec w F s (pure a) a 0 :=
-  ⟨rfl, rfl, rfl, validProg_pure a⟩
-
-private theorem ReadSpec.bind {α β : Type} {w F C₁ C₂ : ℕ} {s : Memory.State}
-    {m : Memory.Prog α} {k : α → Memory.Prog β} {a : α} {b : β}
-    (hm : ReadSpec w F s m a C₁) (hk : ReadSpec w F s (k a) b C₂) :
-    ReadSpec w F s (m >>= k) b (C₁ + C₂) where
-  state := by rw [clientState_bind, hm.state, hm.result, hk.state]
-  result := by rw [clientResult_bind, hm.state, hm.result, hk.result]
-  cost := by rw [memoryCost_bind', hm.state, hm.result, hm.cost, hk.cost]
-  valid := validProg_bind hm.valid (by rw [hm.state, hm.result]; exact hk.valid)
 
 /-- From `s`, `p` issues exactly `C` memory operations, is valid below the large-mode frontier,
 and is a `FastStateStep` to `fs'`. -/
@@ -157,15 +125,15 @@ private theorem StepSpec.bind {α β : Type} {base c U V w n_max C₁ C₂ : ℕ
   valid := validProg_bind hm.valid hk.valid
   step := by rw [clientState_bind]; exact hm.step.trans hk.step
 
-private theorem ReadSpec.thenStep {α β : Type} {base c U V w n_max C₁ C₂ : ℕ}
+private theorem ExactReadSpec.thenStep {α β : Type} {base c U V w n_max C₁ C₂ : ℕ}
     {θ : SeedWhp c U n_max} {fs' : FastState} {s : Memory.State}
     {m : Memory.Prog α} {k : α → Memory.Prog β} {a : α}
-    (hm : ReadSpec w (base + largeSpaceWhp c U V w n_max) s m a C₁)
+    (hm : ExactReadSpec w (base + largeSpaceWhp c U V w n_max) s m a C₁)
     (hk : StepSpec base c U V w n_max θ fs' s (k a) C₂) :
     StepSpec base c U V w n_max θ fs' s (m >>= k) (C₁ + C₂) where
-  cost := by rw [memoryCost_bind', hm.state, hm.result, hk.cost, hm.cost]
-  valid := validProg_bind hm.valid (by rw [hm.state, hm.result]; exact hk.valid)
-  step := by rw [clientState_bind, hm.state, hm.result]; exact hk.step
+  cost := (hm.bind_eq k).2.2.1.trans (congrArg _ hk.cost)
+  valid := (hm.bind_eq k).2.2.2 hk.valid
+  step := (hm.bind_eq k).1.symm ▸ hk.step
 
 private theorem StepSpec.if_pos {α : Type} {base c U V w n_max C : ℕ} {θ : SeedWhp c U n_max}
     {fs' : FastState} {s : Memory.State} {q : Prop} [Decidable q] {p₁ p₂ : Memory.Prog α}
@@ -264,8 +232,8 @@ private theorem readTwoBktFields_if_fastStep {c U V w n_max base b f1 f2 C : ℕ
     memoryCost prog s ≤ C + 4 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
     FastStateStep base c U V w n_max θ fs' s s' := by
-  have h1 := ReadSpec.of (readBktFieldGenProg_spec henv hb hf1 hrep (s := s))
-  have h2 := ReadSpec.of (readBktFieldGenProg_spec henv hb hf2 hrep (s := s))
+  have h1 := ExactReadSpec.of (readBktFieldGenProg_spec henv hb hf1 hrep (s := s))
+  have h2 := ExactReadSpec.of (readBktFieldGenProg_spec henv hb hf2 hrep (s := s))
   dsimp only
   by_cases hcond : P (getBktField fs b f1) (getBktField fs b f2)
   · have hbd := hbody hcond
@@ -395,9 +363,9 @@ private theorem overmarsSwapRolesRtProg_fastStep {c U V w n_max base b : ℕ}
   simp only [pure_bind, readPacked_mkBktMetaRt_eq henv.2.2.2.1,
     writePacked_mkBktMetaRt_eq henv.2.2.2.1]
   exact StepSpec.toAnd
-    (ReadSpec.thenStep (.of (readBktFieldGenProg_spec henv hb (by decide : 2 < 10) hrep)) <|
-      ReadSpec.thenStep (.of (readBktFieldGenProg_spec henv hb (by decide : 4 < 10) hrep)) <|
-      ReadSpec.thenStep (.of (readBktFieldGenProg_spec henv hb (by decide : 7 < 10) hrep)) <|
+    (ExactReadSpec.thenStep (.of (readBktFieldGenProg_spec henv hb (by decide : 2 < 10) hrep)) <|
+      ExactReadSpec.thenStep (.of (readBktFieldGenProg_spec henv hb (by decide : 4 < 10) hrep)) <|
+      ExactReadSpec.thenStep (.of (readBktFieldGenProg_spec henv hb (by decide : 7 < 10) hrep)) <|
       hw1.bind (hw2.bind hw3)) rfl
 
 /-- Inner activation action of `overmarsStep` (`d = ((cp, base), b)`). -/
@@ -529,8 +497,8 @@ private theorem overmarsActivateGenProg_fastStep {c U V w n_max base b : ℕ}
   unfold overmarsDoActivateGenProg
   simp only [pure_bind]
   exact StepSpec.toAnd_le
-    (ReadSpec.thenStep (.of (readBktFieldGenProg_spec henv hb (by decide : 4 < 10) hrep)) <|
-      ReadSpec.thenStep
+    (ExactReadSpec.thenStep (.of (readBktFieldGenProg_spec henv hb (by decide : 4 < 10) hrep)) <|
+      ExactReadSpec.thenStep
         (.of (mkBktMetaRtProg_spec (U := U) (V := V) (w := w) (base := base) hth s)) <|
       hsa.bind hrs) (by omega)
 
@@ -611,7 +579,7 @@ private theorem checkCoordInLiveGenProg_spec {c U V w n_max base b loc : ℕ}
   rw [hrep.2.2.2.2.2.1] at hst
   dsimp only
   unfold checkCoordInLiveGenProg
-  exact ReadSpec.toAnd ((ReadSpec.of hst).bind <|
+  exact ExactReadSpec.toAnd ((ExactReadSpec.of hst).bind <|
     .bind (.of (readOldEpProg_spec (Nat.add_lt_add_left
       ((by decide : hdrCurEp < 32).trans_le (headerWords_le_largeSpaceWhp c U V w n_max)) base)
       hce_or hrep.2.2.2.1)) <|
@@ -680,8 +648,8 @@ private theorem overmarsReadScanInfoGenProg_spec {c U V w n_max base b : ℕ}
   dsimp only
   unfold overmarsReadScanInfoGenProg
   simp only [pure_bind]
-  exact ReadSpec.toAnd
-    (ReadSpec.bind (.of (readBktFieldGenProg_spec henv hb (by decide : 1 < 10) hrep)) <|
+  exact ExactReadSpec.toAnd
+    (ExactReadSpec.bind (.of (readBktFieldGenProg_spec henv hb (by decide : 1 < 10) hrep)) <|
       .bind (.of (readBktFieldGenProg_spec henv hb (by decide : 4 < 10) hrep)) <|
       .bind (.of (readBktFieldGenProg_spec henv hb (by decide : 7 < 10) hrep)) <| .pure _) rfl rfl
 
@@ -916,8 +884,8 @@ private theorem overmarsReadCurCntGenProg_spec {c U V w n_max base b : ℕ}
   dsimp only
   unfold overmarsReadCurCntGenProg
   simp only [pure_bind]
-  exact ReadSpec.toAnd
-    (ReadSpec.bind (.of (readBktFieldGenProg_spec henv hb (by decide : 6 < 10) hrep)) <|
+  exact ExactReadSpec.toAnd
+    (ExactReadSpec.bind (.of (readBktFieldGenProg_spec henv hb (by decide : 6 < 10) hrep)) <|
       .bind (.of (readBktFieldGenProg_spec henv hb (by decide : 0 < 10) hrep)) <| .pure _) rfl rfl
 
 /-- In-bounds coordinate helper for `overmarsScanOneProg` (`d = (((wp, base), b), cur)`). -/
@@ -1062,7 +1030,7 @@ private theorem overmarsScanOneProg_fastStep {c U V w n_max base b : ℕ}
   have h8L12_n : 8 * (slabScale n_max) ^ 12 ≤ n_max :=
     (Nat.mul_le_mul_right _ (by linarith [(large_bounds_lt_n_max hth).1])).trans
       (numBucketsWhp_mul_scale_pow12_le hth)
-  have hcc := ReadSpec.of (overmarsReadCurCntGenProg_spec henv hb hrep (s := s))
+  have hcc := ExactReadSpec.of (overmarsReadCurCntGenProg_spec henv hb hrep (s := s))
   set cur := fs.overmarsCursor b
   have hw6 := StepSpec.of (writeBktFieldGenProg_fastStep henv hb (by decide : 6 < 10)
     (by omega : cur + 1 ≤ n_max) hseed hrep (s := s))
@@ -1073,7 +1041,8 @@ private theorem overmarsScanOneProg_fastStep {c U V w n_max base b : ℕ}
   dsimp only [overmarsScanSteps]
   by_cases hcur_lt : cur < fs.bktCount b
   · have hcur_tot : cur < totalLocalCoordsWhp n_max := hcur_lt.trans_le hcnt_le
-    have hcl := ReadSpec.of (checkCoordInLiveGenProg_spec henv hrep hce_or hb hcur_tot (s := s))
+    have hcl := ExactReadSpec.of
+      (checkCoordInLiveGenProg_spec henv hrep hce_or hb hcur_tot (s := s))
     by_cases hinL : inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) (fs.locState b cur) = true
     · rw [ite_eq_left (⟨hcur_lt, hinL⟩ : _ ∧ _)]
       have hcur_val : cur < 2 ^ valLaneBitsWhp n_max := by
@@ -1093,9 +1062,9 @@ private theorem overmarsScanOneProg_fastStep {c U V w n_max base b : ℕ}
         (fpAt_lt θ fs (fs.bktSalt b) b cur) hcur_val).2
       exact StepSpec.toAnd_le_and (hcc.thenStep <| .if_pos hcur_lt <| hcl.thenStep <|
         .if_pos (ite_eq_left hinL) <|
-        ReadSpec.thenStep (.of (overmarsReadScanInfoGenProg_spec henv hb hrep)) <|
-        ReadSpec.thenStep ⟨hfp.1, hfp.2.1, rfl, hfp.2.2.2⟩ <| hbi'.bind <|
-        ReadSpec.thenStep
+        ExactReadSpec.thenStep (.of (overmarsReadScanInfoGenProg_spec henv hb hrep)) <|
+        ExactReadSpec.thenStep ⟨hfp.1, hfp.2.1, rfl, hfp.2.2.2⟩ <| hbi'.bind <|
+        ExactReadSpec.thenStep
           (.of (mkBktMetaRtProg_spec (U := U) (V := V) (w := w) (base := base) hth _)) hwc)
         (by dsimp only; have := hfp.2.2.1; have := hbi.1; omega)
         ⟨rfl, rfl, rfl, rfl, rfl, Function.update_self _ _ _, (Function.update_self _ _ _).le,
@@ -1297,7 +1266,7 @@ private theorem overmarsFinishSwapGenProg_fastStep {c U V w n_max base b : ℕ}
     hsr.step.2.1 hsr.step.2.2.1)
   unfold overmarsDoSwapGenProg
   simp only [pure_bind]
-  exact StepSpec.toAnd_le (ReadSpec.thenStep
+  exact StepSpec.toAnd_le (ExactReadSpec.thenStep
     (.of (mkBktMetaRtProg_spec (U := U) (V := V) (w := w) (base := base) henv.2.2.2.1 s)) <|
     hsr.bind hsa) (by omega)
 
@@ -1478,7 +1447,7 @@ theorem overmarsStepGenProg_fastStep {c U V w n_max base b : ℕ}
     overmarsActivateGenProg_fastStep henv hb hor hseed hrep (s := s)
   have hoa := StepSpec.of_le ⟨hoa_mc, hoa_vp, hoa_step⟩
   have hrep0 := hoa.step.2.2.1
-  have h5 := ReadSpec.of (readBktFieldGenProg_spec henv hb (by decide : 5 < 10) hrep0)
+  have h5 := ExactReadSpec.of (readBktFieldGenProg_spec henv hb (by decide : 5 < 10) hrep0)
   unfold overmarsStepGenProg
   rw [overmarsStep_eq]
   generalize hk16_eq : (16 : ℕ) = k16

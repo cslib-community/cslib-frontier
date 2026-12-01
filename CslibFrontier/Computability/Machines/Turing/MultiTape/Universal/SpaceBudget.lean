@@ -67,8 +67,8 @@ The fold reuses the parts of the in-place fold (`Turing.MultiTapeTM.Universal.fo
 `Turing.MultiTapeTM.Universal.stepAt`, `Turing.MultiTapeTM.Universal.foldEnd`) on the state of the
 in-place fold, and its proof of computability adapts that of
 `Turing.MultiTapeTM.Universal.computableInTimeAndSpace_universal_inPlace`, by Christian
-Reitwiessner. The events of the input (`Turing.MultiTapeTM.Universal.inTr_events_frame`) and the
-parts the initial state reads (`Turing.MultiTapeTM.Universal.extractT_run_frame`) are those of the
+Reitwiessner. The events of the input (`Turing.MultiTapeTM.Universal.inTr_events_delimit`) and the
+parts the initial state reads (`Turing.MultiTapeTM.Universal.extractT_run_delimit`) are those of the
 in-place fold, since the encoding `Turing.MultiTapeTM.Universal.eInS` only appends a budget to the
 number of steps.
 
@@ -248,7 +248,7 @@ private theorem passState_foldS (t i : ℕ) :
 
 /-- The events of the encoded input of `budgetedUniversal` are the events of the symbols of `x`. -/
 private theorem events_eInS (t : ℕ) : inTr.events (eInS (d, x, t, b)) = events x :=
-  inTr_events_frame _ _ _
+  inTr_events_delimit _ _ _
 
 /-! ### The size of the states -/
 
@@ -318,7 +318,7 @@ private lemma foldInitS_inO : ComputableInO foldInitS eInS eSSt
     fun i => (encPair eDesc (encPair encNat encUnary) (i.1, i.2.2)).length + 1 := by
   have hext := ComputableInO.of_transducer extractT (f := fun i : Desc × List ℕ × ℕ × ℕ =>
     (i.1, i.2.2)) (encIn := eInS) (encOut := encPair eDesc (encPair encNat encUnary)) fun i =>
-    (extractT_run_frame (eDesc i.1) (encList encUnary i.2.1) (encPair encNat encUnary i.2.2)).symm
+    (extractT_run_delimit (eDesc i.1) (encList encUnary i.2.1) (encPair encNat encUnary i.2.2)).symm
   have hd := fst eDesc (encPair encNat encUnary)
   have hr := snd eDesc (encPair encNat encUnary)
   have hg := ((hd.prod (init_inO.comp hd)).prod

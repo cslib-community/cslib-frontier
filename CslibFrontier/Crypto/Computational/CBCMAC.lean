@@ -832,7 +832,7 @@ private theorem isOraclePPTOn_cbcMacQueries :
       obtain ⟨tag, htag, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
       obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp htag
       have htailLen : (encList encBits blocks.tail).length ≤ (encList encBits blocks).length :=
-        ((List.tail_sublist blocks).flatMap (frame ∘ encBits)).length_le
+        ((List.tail_sublist blocks).flatMap (delimit ∘ encBits)).length_le
       have htake := List.length_take_le a.1 raw
       simp only [EState, length_encPair, encBits_apply]
       omega)

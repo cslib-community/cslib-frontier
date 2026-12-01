@@ -28,7 +28,7 @@ private def symbolProgram : CounterProgram where
   registers := 3
 
 -- The first original true bit is read from its data cell, not from a frame marker.
-example : symbolProgram.ReachesOut (frame [true, false]) (symbolProgram.Active 2)
+example : symbolProgram.ReachesOut (delimit [true, false]) (symbolProgram.Active 2)
     (0, [2, 0, 0]) (5, [2, 0, 2]) [] := by
   have hcode : symbolProgram.CodeAt 0 (readSymbolCode 0 2 5 (reg 0) (reg 1)) :=
     codeAt_of_code_eq (pre := []) (post := [halt []]) rfl
@@ -36,7 +36,7 @@ example : symbolProgram.ReachesOut (frame [true, false]) (symbolProgram.Active 2
     (regs := [2, 0, 0]) hcode rfl (by simp)
 
 -- The second data cell is false, whose ternary code is one.
-example : symbolProgram.ReachesOut (frame [true, false]) (symbolProgram.Active 2)
+example : symbolProgram.ReachesOut (delimit [true, false]) (symbolProgram.Active 2)
     (0, [2, 1, 0]) (5, [2, 1, 1]) [] := by
   have hcode : symbolProgram.CodeAt 0 (readSymbolCode 0 2 5 (reg 0) (reg 1)) :=
     codeAt_of_code_eq (pre := []) (post := [halt []]) rfl
@@ -44,7 +44,7 @@ example : symbolProgram.ReachesOut (frame [true, false]) (symbolProgram.Active 2
     (regs := [2, 1, 0]) hcode rfl (by simp)
 
 -- An index at the original length returns no symbol, despite the trailing frame marker.
-example : symbolProgram.ReachesOut (frame [true, false]) (symbolProgram.Active 2)
+example : symbolProgram.ReachesOut (delimit [true, false]) (symbolProgram.Active 2)
     (0, [2, 2, 1]) (5, [2, 2, 0]) [] := by
   have hcode : symbolProgram.CodeAt 0 (readSymbolCode 0 2 5 (reg 0) (reg 1)) :=
     codeAt_of_code_eq (pre := []) (post := [halt []]) rfl
@@ -52,7 +52,7 @@ example : symbolProgram.ReachesOut (frame [true, false]) (symbolProgram.Active 2
     (regs := [2, 2, 1]) hcode rfl (by simp)
 
 -- Empty original input also returns no symbol and overwrites stale scratch data.
-example : symbolProgram.ReachesOut (frame []) (symbolProgram.Active 2)
+example : symbolProgram.ReachesOut (delimit []) (symbolProgram.Active 2)
     (0, [0, 0, 2]) (5, [0, 0, 0]) [] := by
   have hcode : symbolProgram.CodeAt 0 (readSymbolCode 0 2 5 (reg 0) (reg 1)) :=
     codeAt_of_code_eq (pre := []) (post := [halt []]) rfl
@@ -140,7 +140,7 @@ example (input : Bool) : vertexID 3 (running input) = source ∧
     vertexID 3 (stopped input true) = target := ⟨rfl, rfl⟩
 
 private theorem count_program (different input : Bool) :
-    (coinCountProgram (machine different) 1).ReachesOut (frame [input])
+    (coinCountProgram (machine different) 1).ReachesOut (delimit [input])
       ((coinCountProgram (machine different) 1).Active 27)
       (0, [1, source, target, 0])
       (6, [1, source, target, if input then (if different then 1 else 2) else 0]) [] := by
@@ -161,17 +161,17 @@ private theorem count_program (different input : Bool) :
   simpa only [List.length_singleton] using hr
 
 -- One accepting coin on the true input: the actual framed input reaches a count of one.
-example : (coinCountProgram (machine true) 1).ReachesOut (frame [true])
+example : (coinCountProgram (machine true) 1).ReachesOut (delimit [true])
     ((coinCountProgram (machine true) 1).Active 27)
     (0, [1, source, target, 0]) (6, [1, source, target, 1]) [] := count_program true true
 
 -- Changing only that input bit to false changes the count to zero.
-example : (coinCountProgram (machine true) 1).ReachesOut (frame [false])
+example : (coinCountProgram (machine true) 1).ReachesOut (delimit [false])
     ((coinCountProgram (machine true) 1).Active 27)
     (0, [1, source, target, 0]) (6, [1, source, target, 0]) [] := count_program true false
 
 -- Coincident accepting successors retain multiplicity two in the register result.
-example : (coinCountProgram (machine false) 1).ReachesOut (frame [true])
+example : (coinCountProgram (machine false) 1).ReachesOut (delimit [true])
     ((coinCountProgram (machine false) 1).Active 27)
     (0, [1, source, target, 0]) (6, [1, source, target, 2]) [] := count_program false true
 

@@ -136,7 +136,7 @@ theorem PSel_subset_PPolyOn {α : Type} {enc : α ↪ List Bool} : PSel enc ⊆ 
   intro A hA
   obtain ⟨D, hD, adv, hadv, hA⟩ := exists_advice_polyTime_of_mem_PSel hA
   obtain ⟨M, hM, hDM⟩ := PPoly.exists_of_polyTime hD
-  refine ⟨{x | frame (encList enc (adv x.length)) ++ x ∈ M}, PPoly.of_advice hM _
+  refine ⟨{x | delimit (encList enc (adv x.length)) ++ x ∈ M}, PPoly.of_advice hM _
     ((show PolynomiallyBounded fun n => (n + 1) * (2 * n + 1) by fun_prop).mono_of_le hadv)
     (fun _ => Iff.rfl), fun a => ?_⟩
   exact (hA a).trans ((hDM (adv (enc a).length, a)).trans (by rw [encPair_apply]; rfl))

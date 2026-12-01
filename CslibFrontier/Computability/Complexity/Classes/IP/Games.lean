@@ -11,7 +11,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Games
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.BitString.WordCount
 
 /-!
@@ -19,10 +24,12 @@ import CslibFrontier.Foundations.Data.BitString.WordCount
 
 The interactive proofs with a constant number of rounds of
 [Goldwasser and Sipser][GoldwasserSipser1986], in the form of `IP[k]` in
-[Arora and Barak, Definition 8.6][AroraBarak09]. A move is `IPMove.verifier` (the verifier sends a
-message computed from its private coins) or `IPMove.prover` (the prover sends a message). A shape
-`List (IPMove × ℕ)` lists the moves with their lengths, and a polynomial shape evaluates to a
-shape at the length `n` of the encoded instance (`Cslib.Complexity.IPGame.evalShape`).
+[Arora and Barak, Definition 8.6][AroraBarak09], built on the unified extensive-form bit-block
+game model in `CslibFrontier.Computability.Complexity.Classes.GameShape`. A move is
+`GamePlayer.verifier` (the verifier sends a message computed from its private coins) or
+`GamePlayer.prover` (the prover sends a message). A polynomial shape
+`List (GamePlayer × Polynomial ℕ)` evaluates to a `GameShape` at the length `n` of the encoded
+instance (`Cslib.Complexity.GameShape.evalShape`).
 
 The verifier is deterministic given its coins: a pair of polynomial-time functions, the message
 `msg (a, c, j, p)` at its move number `j` after the transcript `p` with coins `c`, and the
@@ -30,38 +37,26 @@ decision `dec (a, c, t)` on the whole transcript `t`. The coins are `ρ(n)` bits
 never sees them. A message is read as a string of the length of its move
 (`Cslib.BitString.ofList`), so every verifier respects the shape.
 
-The value of a game is counted exactly, as for public-coin games
-(`Cslib.Complexity.AMGame.count`). `Cslib.Complexity.IPGame.count` sums over the verifier's
-messages and takes the maximum over the prover's messages. At a complete transcript the payoff
-`Cslib.Complexity.IPGame.acceptedCoins` counts the coins that agree with every verifier message of
-the transcript (`Cslib.Complexity.IPGame.agrees`) and accept it. The resulting
-`Cslib.Complexity.IPGame.bestCount` is the number of coins accepted against an optimal prover:
-every deterministic prover `P`, which sees the move number and the transcript so far, is accepted
-on at most `bestCount` coin strings (`Cslib.Complexity.IPGame.card_filter_run_le_bestCount`), and
-some prover attains it (`Cslib.Complexity.IPGame.exists_card_filter_run_eq_bestCount`). So the
-count agrees with the definition of `IP[k]` by acceptance probabilities against all provers
-(`Cslib.Complexity.isIPGameVerifier_iff_provers`). Randomized provers do no better than the best
-deterministic one, so they are not modelled.
+The value of a game is counted via `Cslib.Complexity.GameShape.evalNat`: at a complete transcript
+the payoff `Cslib.Complexity.IPGame.acceptedCoins` counts the coins that agree with every verifier
+message of the transcript (`Cslib.Complexity.IPGame.agrees`) and accept it. For any deterministic
+prover `P`, the number of accepted coins equals `Cslib.Complexity.GameShape.evalNatWithProver` on
+`acceptedCoins` (`Cslib.Complexity.IPGame.card_filter_run_eq_evalNatWithProver`), so the generic
+strategy-attainment theorems of `GameShape` yield `card_filter_run_le_bestCount`,
+`exists_card_filter_run_eq_bestCount`, and `isIPGameVerifier_iff_provers` immediately.
 
 A problem `A` is in `IPGameClass enc π` when some polynomial shape with move pattern `π`, some
 polynomial `ρ` and some polynomial-time verifier accept at least two thirds of the coin strings on
 members against an optimal prover, and at most one third on non-members. `IPk enc k` is the
 alternating pattern of `k` moves, the verifier first. A public-coin verifier is a private-coin
-verifier that sends its coins as its messages, so `AMGameClass π ⊆ IPGameClass π` and
+verifier that sends its coins as its messages, so `AMGameClass enc π ⊆ IPGameClass enc π` and
 `AM[k] ⊆ IP[k]`.
-
-The bookkeeping of shapes shared by the later constructions is here too: how
-`Cslib.Complexity.IPGame.evalShape`, `Cslib.Complexity.IPGame.verifierBits`,
-`Cslib.Complexity.IPGame.verifierMoves` and `Cslib.Complexity.IPGame.count` behave on
-concatenations, and the bound `Cslib.Complexity.IPGame.count_le_two_pow` of a count of a
-`0`/`1`-valued payoff.
 
 ## Main definitions
 
-* `Cslib.Complexity.IPMove`, `Cslib.Complexity.IPGame.count`, `Cslib.Complexity.IPGame.agrees`,
-  `Cslib.Complexity.IPGame.run`, `Cslib.Complexity.IPGame.acceptedCoins`,
-  `Cslib.Complexity.IPGame.bestCount`, `Cslib.Complexity.IPGame.countAt`,
-  `Cslib.Complexity.IPGame.verifierMoves`.
+* `Cslib.Complexity.IPGame.agrees`, `Cslib.Complexity.IPGame.run`,
+  `Cslib.Complexity.IPGame.acceptedCoins`, `Cslib.Complexity.IPGame.bestCount`,
+  `Cslib.Complexity.IPGame.countAt`.
 * `Cslib.Complexity.IsIPGameVerifier`, `Cslib.Complexity.IPGameClass`, `Cslib.Complexity.IPk`:
   `IP[k]`.
 
@@ -70,6 +65,10 @@ concatenations, and the bound `Cslib.Complexity.IPGame.count_le_two_pow` of a co
 * `Cslib.Complexity.IPGame.card_filter_run_le_bestCount`,
   `Cslib.Complexity.IPGame.exists_card_filter_run_eq_bestCount`: the count is the maximum over
   deterministic provers.
+* `Cslib.Complexity.IPGame.bestCount_append_verifier`: folding a trailing verifier move into the
+  decision preserves `bestCount`.
+* `Cslib.Complexity.IPGame.computableInPolyTime_agrees`: `agrees` on dynamic polynomial-time shapes
+  is polynomial-time.
 * `Cslib.Complexity.isIPGameVerifier_iff_provers`: the class in terms of provers.
 * `Cslib.Complexity.AMGameClass_subset_IPGameClass`, `Cslib.Complexity.AMk_subset_IPk`: public
   coins are private coins.
@@ -87,152 +86,11 @@ Parallel repetition is in `CslibFrontier.Computability.Complexity.Classes.IP.Gam
 
 namespace Cslib.Complexity
 
-open Finset Turing.MultiTapeTM
+open Finset Turing.MultiTapeTM GameShape
 
 variable {α : Type}
 
-/-- A move of a private-coin interactive game. -/
-inductive IPMove where
-  /-- The verifier sends a message computed from its private coins. -/
-  | verifier
-  /-- The prover sends a message. -/
-  | prover
-  deriving DecidableEq, Repr
-
-/-- The public-coin move with the same speaker: the verifier is Arthur, the prover is Merlin. -/
-def IPMove.toAM : IPMove → AMMove
-  | .verifier => .arthur
-  | .prover => .merlin
-
-/-- The public-coin move pattern with the same speakers. -/
-def AMMove.toIP : AMMove → IPMove
-  | .arthur => .verifier
-  | .merlin => .prover
-
-@[simp] theorem IPMove.toAM_toIP (x : AMMove) : (x.toIP).toAM = x := by cases x <;> rfl
-
-@[simp] theorem AMMove.toIP_toAM (x : IPMove) : (x.toAM).toIP = x := by cases x <;> rfl
-
 namespace IPGame
-
-/-- The count of a private-coin game shape `g` on a payoff `f`: a sum over the verifier's messages
-and a maximum over the prover's messages, with `f` evaluated on the complete transcript. -/
-def count : List (IPMove × ℕ) → (List Bool → ℕ) → ℕ
-  | [], f => f []
-  | (.verifier, n) :: g, f => ∑ m : Fin n → Bool, count g fun t => f (List.ofFn m ++ t)
-  | (.prover, n) :: g, f => univ.sup fun y : Fin n → Bool => count g fun t => f (List.ofFn y ++ t)
-
-theorem count_nil (f : List Bool → ℕ) : count [] f = f [] := rfl
-
-theorem count_verifier (n : ℕ) (g : List (IPMove × ℕ)) (f : List Bool → ℕ) :
-    count ((.verifier, n) :: g) f = ∑ m : Fin n → Bool, count g fun t => f (List.ofFn m ++ t) :=
-  rfl
-
-theorem count_prover (n : ℕ) (g : List (IPMove × ℕ)) (f : List Bool → ℕ) :
-    count ((.prover, n) :: g) f =
-      univ.sup fun y : Fin n → Bool => count g fun t => f (List.ofFn y ++ t) :=
-  rfl
-
-/-- Total length of a transcript of a game. -/
-def transcriptLength (g : List (IPMove × ℕ)) : ℕ := (g.map Prod.snd).sum
-
-theorem count_mono_of_length (g : List (IPMove × ℕ)) {f f' : List Bool → ℕ}
-    (h : ∀ t : List Bool, t.length = transcriptLength g → f t ≤ f' t) : count g f ≤ count g f' := by
-  induction g generalizing f f' with
-  | nil => exact h [] rfl
-  | cons x g ih =>
-    have hlen (m : Fin x.2 → Bool) (t : List Bool) (ht : t.length = transcriptLength g) :
-        (List.ofFn m ++ t).length = transcriptLength (x :: g) := by
-      simp only [transcriptLength, List.map_cons, List.sum_cons, List.length_append,
-        List.length_ofFn, ht]
-    obtain ⟨_ | _, n⟩ := x
-    · exact sum_le_sum fun m _ => ih fun t ht => h _ (hlen m t ht)
-    · exact Finset.sup_mono_fun fun y _ => ih fun t ht => h _ (hlen y t ht)
-
-theorem count_congr_of_length (g : List (IPMove × ℕ)) {f f' : List Bool → ℕ}
-    (h : ∀ t : List Bool, t.length = transcriptLength g → f t = f' t) : count g f = count g f' :=
-  le_antisymm (count_mono_of_length g fun t ht => (h t ht).le)
-    (count_mono_of_length g fun t ht => (h t ht).ge)
-
-/-- The public-coin shape with the same moves. -/
-def toAM (g : List (IPMove × ℕ)) : List (AMMove × ℕ) := g.map fun x => (x.1.toAM, x.2)
-
-/-- The number of bits the verifier sends in a game shape. -/
-def verifierBits (g : List (IPMove × ℕ)) : ℕ := AMGame.arthurBits (toAM g)
-
-@[simp] theorem toAM_nil : toAM [] = [] := rfl
-
-@[simp] theorem toAM_cons (x : IPMove × ℕ) (g : List (IPMove × ℕ)) :
-    toAM (x :: g) = (x.1.toAM, x.2) :: toAM g := rfl
-
-theorem toAM_append (g h : List (IPMove × ℕ)) : toAM (g ++ h) = toAM g ++ toAM h := by
-  simp [toAM]
-
-theorem verifierBits_verifier (n : ℕ) (g : List (IPMove × ℕ)) :
-    verifierBits ((.verifier, n) :: g) = n + verifierBits g := rfl
-
-theorem verifierBits_prover (n : ℕ) (g : List (IPMove × ℕ)) :
-    verifierBits ((.prover, n) :: g) = verifierBits g := rfl
-
-theorem verifierBits_append (g h : List (IPMove × ℕ)) :
-    verifierBits (g ++ h) = verifierBits g + verifierBits h := by
-  induction g with
-  | nil => simp [verifierBits, AMGame.arthurBits]
-  | cons x g ih =>
-    obtain ⟨_ | _, n⟩ := x <;>
-      simp only [List.cons_append, verifierBits_verifier, verifierBits_prover, ih, Nat.add_assoc]
-
-/-- The number of verifier moves of a private-coin game shape. -/
-def verifierMoves (g : List (IPMove × ℕ)) : ℕ := (g.map Prod.fst).count .verifier
-
-@[simp] theorem verifierMoves_nil : verifierMoves [] = 0 := rfl
-
-@[simp] theorem verifierMoves_verifier (n : ℕ) (g : List (IPMove × ℕ)) :
-    verifierMoves ((.verifier, n) :: g) = verifierMoves g + 1 := by
-  simp [verifierMoves]
-
-@[simp] theorem verifierMoves_prover (n : ℕ) (g : List (IPMove × ℕ)) :
-    verifierMoves ((.prover, n) :: g) = verifierMoves g := by
-  simp [verifierMoves]
-
-/-- The count of a private-coin game is `2 ^ B` times the value of the public-coin game with the
-same moves, where `B` is the number of bits the verifier sends. -/
-theorem count_eq_value (g : List (IPMove × ℕ)) (f : List Bool → ℕ) :
-    (count g f : ℚ) = 2 ^ verifierBits g * AMGame.value true (toAM g) fun t => (f t : ℚ) := by
-  induction g generalizing f with
-  | nil => simp [count, verifierBits, AMGame.arthurBits, AMGame.value_nil]
-  | cons x g ih =>
-    obtain ⟨_ | _, n⟩ := x
-    · rw [count, verifierBits_verifier, toAM_cons]
-      change _ = _ * AMGame.value true ((.arthur, n) :: toAM g) _
-      rw [AMGame.value_arthur, Nat.cast_sum]
-      simp only [ih]
-      rw [← mul_sum, pow_add]
-      field_simp
-    · rw [count, verifierBits_prover, toAM_cons]
-      change _ = _ * AMGame.value true ((.merlin, n) :: toAM g) _
-      rw [AMGame.value_merlin_true, ← sup'_eq_sup univ_nonempty,
-        Finset.apply_sup'_eq_sup'_comp univ_nonempty (Nat.cast : ℕ → ℚ) Nat.cast_max,
-        Finset.apply_sup'_eq_sup'_comp univ_nonempty (2 ^ verifierBits g * ·)
-          fun x y => mul_max_of_nonneg x y (by positivity)]
-      exact sup'_congr univ_nonempty rfl fun y _ => ih _
-
-/-- A count of a `0`/`1`-bounded payoff is at most `2 ^ verifierBits g`. -/
-theorem count_le_two_pow (g : List (IPMove × ℕ)) (f : List Bool → ℕ) (hf : ∀ t, f t ≤ 1) :
-    count g f ≤ 2 ^ verifierBits g := by
-  have hv : AMGame.value true (toAM g) (fun t => (f t : ℚ)) ≤ 1 :=
-    AMGame.value_le_one _ _ fun t => by exact_mod_cast hf t
-  exact_mod_cast (count_eq_value g f).trans_le (mul_le_of_le_one_right (by positivity) hv)
-
-/-- The count of a concatenation of shapes: the count of the first shape, whose payoff is the count
-of the second. -/
-theorem count_append (g h : List (IPMove × ℕ)) (f : List Bool → ℕ) :
-    count (g ++ h) f = count g fun t => count h fun u => f (t ++ u) := by
-  induction g generalizing f with
-  | nil => rfl
-  | cons x g ih =>
-    obtain ⟨_ | _, n⟩ := x <;>
-      simp only [List.cons_append, count_verifier, count_prover, ih, List.append_assoc]
 
 /-! ### Verifiers with private coins -/
 
@@ -241,7 +99,7 @@ variable {C : Type}
 /-- Whether the transcript `t` of the moves `g` agrees with the messages of the verifier `msg`,
 where `j` moves with transcript `p` came before. Before the verifier's move number `j` it sends
 `msg j p`, read as a string of the length of the move. -/
-def agrees (msg : ℕ → List Bool → List Bool) : List (IPMove × ℕ) → ℕ → List Bool → List Bool → Bool
+def agrees (msg : ℕ → List Bool → List Bool) : GameShape → ℕ → List Bool → List Bool → Bool
   | [], _, _, _ => true
   | (.verifier, n) :: g, j, p, t =>
     decide (t.take n = List.ofFn (BitString.ofList n (msg j p))) &&
@@ -251,7 +109,7 @@ def agrees (msg : ℕ → List Bool → List Bool) : List (IPMove × ℕ) → �
 /-- The run of a deterministic prover `P` against the verifier `msg`, from move `j` after the
 transcript `p`. The prover sees the move number and the transcript so far. -/
 def run (msg : ℕ → List Bool → List Bool) (P : ℕ → List Bool → List Bool) :
-    List (IPMove × ℕ) → ℕ → List Bool → List Bool
+    GameShape → ℕ → List Bool → List Bool
   | [], _, _ => []
   | (.verifier, n) :: g, j, p =>
     List.ofFn (BitString.ofList n (msg j p)) ++
@@ -262,7 +120,7 @@ def run (msg : ℕ → List Bool → List Bool) (P : ℕ → List Bool → List 
 
 /-- `agrees` on a transcript that starts with the message of a verifier move. -/
 theorem agrees_verifier_ofFn (msg : ℕ → List Bool → List Bool) (n : ℕ)
-    (g : List (IPMove × ℕ)) (j : ℕ) (p : List Bool) (m : Fin n → Bool) (t : List Bool) :
+    (g : GameShape) (j : ℕ) (p : List Bool) (m : Fin n → Bool) (t : List Bool) :
     agrees msg ((.verifier, n) :: g) j p (List.ofFn m ++ t) =
       (decide (m = BitString.ofList n (msg j p)) &&
         agrees msg g (j + 1) (p ++ List.ofFn m) t) := by
@@ -271,22 +129,34 @@ theorem agrees_verifier_ofFn (msg : ℕ → List Bool → List Bool) (n : ℕ)
 
 /-- `agrees` on a transcript that starts with the message of a prover move. -/
 theorem agrees_prover_ofFn (msg : ℕ → List Bool → List Bool) (n : ℕ)
-    (g : List (IPMove × ℕ)) (j : ℕ) (p : List Bool) (y : Fin n → Bool) (t : List Bool) :
+    (g : GameShape) (j : ℕ) (p : List Bool) (y : Fin n → Bool) (t : List Bool) :
     agrees msg ((.prover, n) :: g) j p (List.ofFn y ++ t) =
       agrees msg g (j + 1) (p ++ List.ofFn y) t := by
   simp only [agrees, List.take_left' List.length_ofFn, List.drop_left' List.length_ofFn]
 
-/-- The run depends only on the prover's answers from move `j` on, after extensions of `p`. -/
-theorem run_congr (msg : ℕ → List Bool → List Bool) {P P' : ℕ → List Bool → List Bool}
-    (g : List (IPMove × ℕ)) (j : ℕ) (p : List Bool)
-    (h : ∀ i q, j ≤ i → p.IsPrefix q → P i q = P' i q) :
-    run msg P g j p = run msg P' g j p := by
-  induction g generalizing j p with
-  | nil => rfl
+/-- `agrees` splits cleanly across concatenated shapes when the prefix transcript matches the
+prefix shape length. -/
+theorem agrees_append (msg : ℕ → List Bool → List Bool) (g h : GameShape)
+    (j : ℕ) (p t u : List Bool) (ht : t.length = transcriptLength g) :
+    agrees msg (g ++ h) j p (t ++ u) =
+      (agrees msg g j p t && agrees msg h (j + g.length) (p ++ t) u) := by
+  induction g generalizing j p t with
+  | nil =>
+    obtain rfl : t = [] := List.eq_nil_of_length_eq_zero (by simpa [transcriptLength] using ht)
+    simp [agrees]
   | cons x g ih =>
-    have ih' (u : List Bool) :=
-      ih (j + 1) (p ++ u) fun i q _ hq => h i q (by omega) ((List.prefix_append _ _).trans hq)
-    obtain ⟨_ | _, n⟩ := x <;> simp only [run, ih', h j p le_rfl List.prefix_rfl]
+    obtain ⟨v, n⟩ := x
+    simp only [transcriptLength, List.map_cons, List.sum_cons] at ht
+    have htake : (t ++ u).take n = t.take n := List.take_append_of_le_length (by omega)
+    have hdrop : (t ++ u).drop n = t.drop n ++ u := List.drop_append_of_le_length (by omega)
+    have hsub : (t.drop n).length = transcriptLength g := by
+      simp [List.length_drop, transcriptLength, ht]
+    have htd : t.take n ++ t.drop n = t := List.take_append_drop n t
+    have ih' := ih (j + 1) (p ++ t.take n) (t.drop n) hsub
+    rw [show j + 1 + g.length = j + (g.length + 1) by omega,
+      List.append_assoc, htd] at ih'
+    cases v <;> simp only [List.cons_append, agrees, htake, hdrop, ih', List.length_cons,
+      Bool.and_assoc]
 
 /-- Splitting a count of coins by the first message of the verifier. -/
 private theorem card_filter_verifier (msg : C → ℕ → List Bool → List Bool) (n : ℕ) (j : ℕ)
@@ -302,7 +172,7 @@ private theorem card_filter_verifier (msg : C → ℕ → List Bool → List Boo
 
 /-- The count of the coins agreeing with a transcript that starts with a verifier message `m`. -/
 private theorem card_filter_agrees_verifier (msg : C → ℕ → List Bool → List Bool) (n : ℕ)
-    (g : List (IPMove × ℕ)) (j : ℕ) (p : List Bool) (S : Finset C) (D : C → List Bool → Bool)
+    (g : GameShape) (j : ℕ) (p : List Bool) (S : Finset C) (D : C → List Bool → Bool)
     (m : Fin n → Bool) (t : List Bool) :
     #(S.filter fun c => (agrees (msg c) ((.verifier, n) :: g) j p (List.ofFn m ++ t) &&
         D c (List.ofFn m ++ t)) = true) =
@@ -314,7 +184,7 @@ private theorem card_filter_agrees_verifier (msg : C → ℕ → List Bool → L
 
 /-- The count of the coins agreeing with a transcript that starts with a prover message `y`. -/
 private theorem card_filter_agrees_prover (msg : C → ℕ → List Bool → List Bool) (n : ℕ)
-    (g : List (IPMove × ℕ)) (j : ℕ) (p : List Bool) (S : Finset C) (D : C → List Bool → Bool)
+    (g : GameShape) (j : ℕ) (p : List Bool) (S : Finset C) (D : C → List Bool → Bool)
     (y : Fin n → Bool) (t : List Bool) :
     #(S.filter fun c => (agrees (msg c) ((.prover, n) :: g) j p (List.ofFn y ++ t) &&
         D c (List.ofFn y ++ t)) = true) =
@@ -323,91 +193,71 @@ private theorem card_filter_agrees_prover (msg : C → ℕ → List Bool → Lis
   congr 1
   exact filter_congr fun c _ => by rw [agrees_prover_ofFn]
 
-/-- **The count bounds every prover**, from move `j` after the transcript `p`, for the coins in
-`S`. The coins in `S` are those consistent with `p`, and `D c t` is the decision on the rest `t`
-of the transcript. -/
-theorem card_filter_run_le (msg : C → ℕ → List Bool → List Bool) (P : ℕ → List Bool → List Bool)
-    (g : List (IPMove × ℕ)) (j : ℕ) (p : List Bool) (S : Finset C) (D : C → List Bool → Bool) :
-    #(S.filter fun c => D c (run (msg c) P g j p) = true) ≤
-      count g fun t => #(S.filter fun c => (agrees (msg c) g j p t && D c t) = true) := by
+/-- Running a deterministic prover `P` on private-coin verifier `msg` accepts exactly
+`GameShape.evalNatWithProver P` on the agreeing-coin count payoff. -/
+theorem card_filter_run_eq_evalNatWithProver (msg : C → ℕ → List Bool → List Bool)
+    (P : ℕ → List Bool → List Bool) (g : GameShape) (j : ℕ) (p : List Bool) (S : Finset C)
+    (D : C → List Bool → Bool) :
+    #(S.filter fun c => D c (run (msg c) P g j p) = true) =
+      evalNatWithProver P g j p fun t =>
+        #(S.filter fun c => (agrees (msg c) g j p t && D c t) = true) := by
   induction g generalizing j p S D with
-  | nil => exact le_rfl
+  | nil => rfl
   | cons x g ih =>
     obtain ⟨_ | _, n⟩ := x
     · refine (card_filter_verifier msg n j p S
-        (fun c u => D c (u ++ run (msg c) P g (j + 1) (p ++ u)))).trans_le ?_
-      rw [count_verifier]
-      exact sum_le_sum fun m _ =>
-        (ih (j + 1) (p ++ List.ofFn m) _ (fun c t => D c (List.ofFn m ++ t))).trans_eq
-          (count_congr_of_length g fun t _ =>
-            (card_filter_agrees_verifier msg n g j p S D m t).symm)
+        (fun c u => D c (u ++ run (msg c) P g (j + 1) (p ++ u)))).trans ?_
+      simp only [evalNatWithProver, evalWithProver]
+      refine sum_congr rfl fun m _ => ?_
+      rw [ih (j + 1) (p ++ List.ofFn m) _ (fun c t => D c (List.ofFn m ++ t))]
+      exact congrArg (evalNatWithProver P g (j + 1) (p ++ List.ofFn m))
+        (funext fun t => (card_filter_agrees_verifier msg n g j p S D m t).symm)
     · set y := BitString.ofList n (P j p)
-      rw [count_prover]
-      exact ((ih (j + 1) (p ++ List.ofFn y) S (fun c t => D c (List.ofFn y ++ t))).trans_eq
-        (count_congr_of_length g fun t _ =>
-          (card_filter_agrees_prover msg n g j p S D y t).symm)).trans
-        (le_sup (f := fun y : Fin n → Bool => count g fun t =>
-          #(S.filter fun c => (agrees (msg c) ((.prover, n) :: g) j p (List.ofFn y ++ t) &&
-            D c (List.ofFn y ++ t)) = true)) (mem_univ y))
+      change #(S.filter fun c =>
+          D c (List.ofFn y ++ run (msg c) P g (j + 1) (p ++ List.ofFn y)) = true) =
+        evalNatWithProver P g (j + 1) (p ++ List.ofFn y) fun t =>
+          #(S.filter fun c =>
+            (agrees (msg c) ((.prover, n) :: g) j p (List.ofFn y ++ t) &&
+              D c (List.ofFn y ++ t)) = true)
+      rw [ih (j + 1) (p ++ List.ofFn y) S (fun c t => D c (List.ofFn y ++ t))]
+      exact congrArg (evalNatWithProver P g (j + 1) (p ++ List.ofFn y))
+        (funext fun t => (card_filter_agrees_prover msg n g j p S D y t).symm)
+
+/-- **The count bounds every prover**, from move `j` after the transcript `p`, for the coins in
+`S`. -/
+theorem card_filter_run_le (msg : C → ℕ → List Bool → List Bool) (P : ℕ → List Bool → List Bool)
+    (g : GameShape) (j : ℕ) (p : List Bool) (S : Finset C) (D : C → List Bool → Bool) :
+    #(S.filter fun c => D c (run (msg c) P g j p) = true) ≤
+      evalNat g fun t => #(S.filter fun c => (agrees (msg c) g j p t && D c t) = true) := by
+  rw [card_filter_run_eq_evalNatWithProver]
+  exact evalNatWithProver_le P g j p _
 
 /-- **Some prover attains the count**, from move `j` after the transcript `p`, for the coins in
 `S`. -/
 theorem exists_card_filter_run_eq (msg : C → ℕ → List Bool → List Bool)
-    (g : List (IPMove × ℕ)) (j : ℕ) (p : List Bool) (S : Finset C) (D : C → List Bool → Bool) :
+    (g : GameShape) (j : ℕ) (p : List Bool) (S : Finset C) (D : C → List Bool → Bool) :
     ∃ P : ℕ → List Bool → List Bool, #(S.filter fun c => D c (run (msg c) P g j p) = true) =
-      count g fun t => #(S.filter fun c => (agrees (msg c) g j p t && D c t) = true) := by
-  induction g generalizing j p S D with
-  | nil => exact ⟨fun _ _ => [], rfl⟩
-  | cons x g ih =>
-    obtain ⟨_ | _, n⟩ := x
-    · choose P hP using fun m : Fin n → Bool =>
-        ih (j + 1) (p ++ List.ofFn m) (S.filter fun c => BitString.ofList n (msg c j p) = m)
-          (fun c t => D c (List.ofFn m ++ t))
-      set Q : ℕ → List Bool → List Bool := fun i q => P (BitString.ofList n (q.drop p.length)) i q
-      refine ⟨Q, (card_filter_verifier msg n j p S
-        (fun c u => D c (u ++ run (msg c) Q g (j + 1) (p ++ u)))).trans ?_⟩
-      rw [count_verifier]
-      refine sum_congr rfl fun m _ => ?_
-      have hrun (c : C) : run (msg c) Q g (j + 1) (p ++ List.ofFn m) =
-          run (msg c) (P m) g (j + 1) (p ++ List.ofFn m) :=
-        run_congr _ g (j + 1) _ fun i q _ ⟨s, hq⟩ => by
-          simp only [← hq, Q, List.append_assoc, List.drop_left, BitString.ofList_ofFn_append]
-      simp only [hrun, hP m]
-      exact count_congr_of_length g fun t _ =>
-        (card_filter_agrees_verifier msg n g j p S D m t).symm
-    · set φ : (Fin n → Bool) → ℕ := fun y => count g fun t =>
-        #(S.filter fun c => (agrees (msg c) g (j + 1) (p ++ List.ofFn y) t &&
-          D c (List.ofFn y ++ t)) = true)
-      obtain ⟨y, -, hy⟩ := exists_mem_eq_sup univ univ_nonempty φ
-      obtain ⟨P, hP⟩ := ih (j + 1) (p ++ List.ofFn y) S (fun c t => D c (List.ofFn y ++ t))
-      set Q : ℕ → List Bool → List Bool := fun i q => if i = j then List.ofFn y else P i q
-      refine ⟨Q, ?_⟩
-      have hrun (c : C) : run (msg c) Q g (j + 1) (p ++ List.ofFn y) =
-          run (msg c) P g (j + 1) (p ++ List.ofFn y) :=
-        run_congr _ g (j + 1) _ fun i q hi _ => ite_eq_right (by omega)
-      simp only [run, Q, ↓reduceIte, BitString.ofList_ofFn, hrun]
-      refine hP.trans (hy.symm.trans ?_)
-      rw [count_prover]
-      exact Finset.sup_congr rfl fun y' _ => count_congr_of_length g fun t _ =>
-        (card_filter_agrees_prover msg n g j p S D y' t).symm
-
+      evalNat g fun t => #(S.filter fun c => (agrees (msg c) g j p t && D c t) = true) := by
+  obtain ⟨P, hP⟩ := exists_evalNatWithProver_eq g j p fun t =>
+    #(S.filter fun c => (agrees (msg c) g j p t && D c t) = true)
+  exact ⟨P, (card_filter_run_eq_evalNatWithProver msg P g j p S D).trans hP⟩
 
 /-! ### Accepted coins -/
 
 /-- The coins that agree with the transcript `t` of the moves `g` and accept it. -/
 def acceptedCoins {ρ : ℕ} (msg : BitString ρ → ℕ → List Bool → List Bool)
-    (dec : BitString ρ → List Bool → Bool) (g : List (IPMove × ℕ)) (t : List Bool) : ℕ :=
+    (dec : BitString ρ → List Bool → Bool) (g : GameShape) (t : List Bool) : ℕ :=
   #(univ.filter fun c => (agrees (msg c) g 0 [] t && dec c t) = true)
 
 /-- The number of coins accepted against an optimal prover. -/
 def bestCount {ρ : ℕ} (msg : BitString ρ → ℕ → List Bool → List Bool)
-    (dec : BitString ρ → List Bool → Bool) (g : List (IPMove × ℕ)) : ℕ :=
-  count g (acceptedCoins msg dec g)
+    (dec : BitString ρ → List Bool → Bool) (g : GameShape) : ℕ :=
+  evalNat g (acceptedCoins msg dec g)
 
 /-- **The count bounds every prover**: against every deterministic prover `P`, at most
 `bestCount msg dec g` coins accept. -/
 theorem card_filter_run_le_bestCount {ρ : ℕ} (msg : BitString ρ → ℕ → List Bool → List Bool)
-    (dec : BitString ρ → List Bool → Bool) (g : List (IPMove × ℕ))
+    (dec : BitString ρ → List Bool → Bool) (g : GameShape)
     (P : ℕ → List Bool → List Bool) :
     #(univ.filter fun c => dec c (run (msg c) P g 0 []) = true) ≤ bestCount msg dec g :=
   card_filter_run_le msg P g 0 [] univ dec
@@ -416,27 +266,37 @@ theorem card_filter_run_le_bestCount {ρ : ℕ} (msg : BitString ρ → ℕ → 
 `bestCount msg dec g` coins accept. -/
 theorem exists_card_filter_run_eq_bestCount {ρ : ℕ}
     (msg : BitString ρ → ℕ → List Bool → List Bool) (dec : BitString ρ → List Bool → Bool)
-    (g : List (IPMove × ℕ)) :
+    (g : GameShape) :
     ∃ P : ℕ → List Bool → List Bool,
       #(univ.filter fun c => dec c (run (msg c) P g 0 []) = true) = bestCount msg dec g :=
   exists_card_filter_run_eq msg g 0 [] univ dec
 
-/-- Evaluate the move lengths of a polynomial game shape at `n`. -/
-def evalShape (G : List (IPMove × Polynomial ℕ)) (n : ℕ) : List (IPMove × ℕ) :=
-  G.map fun x => (x.1, x.2.eval n)
-
-@[simp] theorem evalShape_nil (n : ℕ) : evalShape [] n = [] := rfl
-
-theorem evalShape_cons (v : IPMove) (p : Polynomial ℕ) (G : List (IPMove × Polynomial ℕ)) (n : ℕ) :
-    evalShape ((v, p) :: G) n = (v, p.eval n) :: evalShape G n := rfl
-
-theorem evalShape_append (G H : List (IPMove × Polynomial ℕ)) (n : ℕ) :
-    evalShape (G ++ H) n = evalShape G n ++ evalShape H n := by
-  simp [evalShape]
-
-theorem verifierMoves_evalShape (G : List (IPMove × Polynomial ℕ)) (n : ℕ) :
-    verifierMoves (evalShape G n) = (G.map Prod.fst).count .verifier := by
-  simp [verifierMoves, evalShape, Function.comp_def]
+/-- Dropping a trailing verifier move by folding its message directly into the verifier's final
+decision preserves `bestCount`. -/
+theorem bestCount_append_verifier {ρ : ℕ} (msg : BitString ρ → ℕ → List Bool → List Bool)
+    (dec : BitString ρ → List Bool → Bool) (g : GameShape) (L : ℕ) :
+    bestCount msg dec (g ++ [(.verifier, L)]) =
+      bestCount msg
+        (fun c t => dec c (t ++ List.ofFn (BitString.ofList L (msg c g.length t)))) g := by
+  unfold bestCount
+  rw [evalNat_append]
+  refine evalNat_congr_of_length g fun t ht => ?_
+  rw [evalNat_verifier]
+  simp only [evalNat_nil, acceptedCoins]
+  rw [Finset.card_eq_sum_card_fiberwise (f := fun c : BitString ρ =>
+      BitString.ofList L (msg c g.length t)) (t := univ) fun _ _ => mem_univ _]
+  refine sum_congr rfl fun m _ => ?_
+  rw [Finset.filter_filter]
+  congr 1
+  ext c
+  have hag := agrees_append (msg c) g [(.verifier, L)] 0 [] t (List.ofFn m) ht
+  have hm_len : (List.ofFn m).length ≤ L := by simp
+  simp only [List.nil_append, zero_add, agrees, List.take_of_length_le hm_len,
+    Bool.and_true, List.ofFn_inj, eq_comm (a := m)] at hag
+  simp only [List.append_nil, mem_filter, mem_univ, true_and, Bool.and_eq_true,
+    decide_eq_true_eq, hag]
+  exact ⟨fun ⟨⟨hg, hm⟩, hd⟩ => ⟨⟨hg, hm ▸ hd⟩, hm⟩,
+    fun ⟨⟨hg, hd⟩, hm⟩ => ⟨⟨hg, hm⟩, hm.symm ▸ hd⟩⟩
 
 end IPGame
 
@@ -446,7 +306,7 @@ open IPGame
 `ρ(n)` bits that an optimal prover makes accept, where `n` is the length of the encoded instance.
 The verifier sends `msg (a, c, j, p)` at its move `j` after the transcript `p`, with coins `c`,
 and finally accepts the transcript `t` when `dec (a, c, t)`. -/
-def IPGame.countAt (enc : α ↪ List Bool) (G : List (IPMove × Polynomial ℕ)) (ρ : Polynomial ℕ)
+def IPGame.countAt (enc : α ↪ List Bool) (G : List (GamePlayer × Polynomial ℕ)) (ρ : Polynomial ℕ)
     (msg : α × List Bool × ℕ × List Bool → List Bool) (dec : α × List Bool × List Bool → Bool)
     (a : α) : ℕ :=
   bestCount (fun c j p => msg (a, List.ofFn c, j, p)) (fun c t => dec (a, List.ofFn c, t))
@@ -455,9 +315,9 @@ def IPGame.countAt (enc : α ↪ List Bool) (G : List (IPMove × Polynomial ℕ)
 /-- `(msg, dec)` is a private-coin game verifier for `A` with the polynomial shape `G` and
 `ρ(n)` coins: on a member an optimal prover is accepted on at least two thirds of the coin
 strings, and on a non-member on at most one third of them, whatever the prover does. -/
-def IsIPGameVerifier (enc : α ↪ List Bool) (G : List (IPMove × Polynomial ℕ)) (ρ : Polynomial ℕ)
-    (msg : α × List Bool × ℕ × List Bool → List Bool) (dec : α × List Bool × List Bool → Bool)
-    (A : Set α) : Prop :=
+def IsIPGameVerifier (enc : α ↪ List Bool) (G : List (GamePlayer × Polynomial ℕ))
+    (ρ : Polynomial ℕ) (msg : α × List Bool × ℕ × List Bool → List Bool)
+    (dec : α × List Bool × List Bool → Bool) (A : Set α) : Prop :=
   ∀ a, (a ∈ A → 2 * 2 ^ ρ.eval (enc a).length ≤ 3 * IPGame.countAt enc G ρ msg dec a) ∧
     (a ∉ A → 3 * IPGame.countAt enc G ρ msg dec a ≤ 2 ^ ρ.eval (enc a).length)
 
@@ -475,8 +335,8 @@ abbrev IPGame.encDecInput (enc : α ↪ List Bool) : α × List Bool × List Boo
 /-- The problems with polynomial-time private-coin game verifiers whose moves follow the pattern
 `π`, with polynomially many coins and polynomially long messages, with respect to the encoding
 `enc` of instances [Goldwasser and Sipser][GoldwasserSipser1986]. -/
-def IPGameClass (enc : α ↪ List Bool) (π : List IPMove) : Set (Set α) :=
-  {A | ∃ (G : List (IPMove × Polynomial ℕ)) (ρ : Polynomial ℕ)
+def IPGameClass (enc : α ↪ List Bool) (π : List GamePlayer) : Set (Set α) :=
+  {A | ∃ (G : List (GamePlayer × Polynomial ℕ)) (ρ : Polynomial ℕ)
     (msg : α × List Bool × ℕ × List Bool → List Bool) (dec : α × List Bool × List Bool → Bool),
     G.map Prod.fst = π ∧
       ComputableInPolyTime msg (IPGame.encMsgInput enc) encBits ∧
@@ -485,13 +345,14 @@ def IPGameClass (enc : α ↪ List Bool) (π : List IPMove) : Set (Set α) :=
 
 /-- `IP[k]`: `k` alternating moves, the verifier first. -/
 def IPk (enc : α ↪ List Bool) (k : ℕ) : Set (Set α) :=
-  IPGameClass enc ((alternatingMoves .arthur k).map AMMove.toIP)
+  IPGameClass enc (GamePlayer.alternating .verifier k)
 
 /-- **Private-coin game verifiers in terms of provers**: on a member some deterministic prover is
 accepted on at least two thirds of the coin strings, and on a non-member every deterministic
 prover is accepted on at most one third of them. -/
-theorem isIPGameVerifier_iff_provers {enc : α ↪ List Bool} {G : List (IPMove × Polynomial ℕ)}
-    {ρ : Polynomial ℕ} {msg : α × List Bool × ℕ × List Bool → List Bool}
+theorem isIPGameVerifier_iff_provers {enc : α ↪ List Bool}
+    {G : List (GamePlayer × Polynomial ℕ)} {ρ : Polynomial ℕ}
+    {msg : α × List Bool × ℕ × List Bool → List Bool}
     {dec : α × List Bool × List Bool → Bool} {A : Set α} :
     IsIPGameVerifier enc G ρ msg dec A ↔ ∀ a,
       (a ∈ A → ∃ P : ℕ → List Bool → List Bool, 2 * 2 ^ ρ.eval (enc a).length ≤
@@ -515,92 +376,145 @@ theorem isIPGameVerifier_iff_provers {enc : α ↪ List Bool} {G : List (IPMove 
   · exact ⟨fun h => ⟨P₀, hP₀ ▸ h⟩, fun ⟨P, hP⟩ => hP.trans (Nat.mul_le_mul_left 3 (hle P))⟩
   · exact ⟨fun h P => (Nat.mul_le_mul_left 3 (hle P)).trans h, fun h => hP₀ ▸ h P₀⟩
 
-/-! ### Public coins are private coins -/
+/-! ### Dynamic polynomial-time `agrees` -/
 
 namespace IPGame
 
-/-- The number of bits Merlin sends in a public-coin game shape. -/
-def merlinBits : List (AMMove × ℕ) → ℕ
-  | [] => 0
-  | (.arthur, _) :: g => merlinBits g
-  | (.merlin, n) :: g => n + merlinBits g
+private structure AgreesState where
+  j : ℕ
+  p : List Bool
+  t : List Bool
+  ok : Bool
+  deriving Repr, DecidableEq
 
-theorem transcriptLength_eq_arthurBits_add_merlinBits (g : List (AMMove × ℕ)) :
-    AMGame.transcriptLength g = AMGame.arthurBits g + merlinBits g := by
-  fun_induction merlinBits g <;>
-    simp only [AMGame.transcriptLength, List.map_nil, List.map_cons, List.sum_nil, List.sum_cons,
-      AMGame.arthurBits] at * <;>
-    omega
+private enc_structure encAgreesState : AgreesState where
+  j : encUnary, p : encBits, t : encBits, ok : encBool
 
-theorem transcriptLength_toAM (g : List (IPMove × ℕ)) :
-    AMGame.transcriptLength (toAM g) = transcriptLength g := by
-  simp [AMGame.transcriptLength, transcriptLength, toAM, Function.comp_def]
+private def agreesStep (msg : α × List Bool × ℕ × List Bool → List Bool)
+    (par : α × List Bool) (st : AgreesState) (x : GamePlayer × ℕ) : AgreesState :=
+  let {j, p, t, ok} := st
+  let ok' := ok && match x.1 with
+    | .verifier => decide (t.take x.2 = BitString.listRow x.2 0 (msg (par.1, par.2, j, p)))
+    | .prover => true
+  { j := j + 1, p := p ++ t.take x.2, t := t.drop x.2, ok := ok' }
 
-theorem verifierBits_le_transcriptLength (g : List (IPMove × ℕ)) :
-    verifierBits g ≤ transcriptLength g := by
-  rw [← transcriptLength_toAM, transcriptLength_eq_arthurBits_add_merlinBits]
-  exact Nat.le_add_right _ _
+private theorem foldl_agreesStep (msg : α × List Bool × ℕ × List Bool → List Bool)
+    (a : α) (c : List Bool) (g : GameShape) (j : ℕ) (p t : List Bool) (ok : Bool) :
+    (g.foldl (agreesStep msg (a, c)) { j := j, p := p, t := t, ok := ok }).ok =
+      (ok && agrees (fun j' p' => msg (a, c, j', p')) g j p t) := by
+  fun_induction agrees (fun j' p' => msg (a, c, j', p')) g j p t generalizing ok <;>
+    simp only [List.foldl_nil, List.foldl_cons, agreesStep, BitString.listRow_zero, Bool.and_assoc,
+      Bool.and_true, *]
 
-/-- The private-coin shape with the same moves as a public-coin shape. -/
-def ofAM (g : List (AMMove × ℕ)) : List (IPMove × ℕ) := g.map fun x => (x.1.toIP, x.2)
+/-- `agrees` on a dynamic polynomial-time shape `g` is polynomial-time. -/
+theorem computableInPolyTime_agrees {γ : Type} {enc : α ↪ List Bool} {encIn : γ ↪ List Bool}
+    {a : γ → α} {c : γ → List Bool} {g : γ → GameShape} {j₀ : γ → ℕ}
+    {p₀ t₀ : γ → List Bool}
+    {msg : α × List Bool × ℕ × List Bool → List Bool}
+    (ha : ComputableInPolyTime a encIn enc)
+    (hc : ComputableInPolyTime c encIn encBits)
+    (hg : ComputableInPolyTime g encIn encGameShape)
+    (hj₀ : ComputableInPolyTime j₀ encIn encUnary)
+    (hp₀ : ComputableInPolyTime p₀ encIn encBits)
+    (ht₀ : ComputableInPolyTime t₀ encIn encBits)
+    (hmsg : ComputableInPolyTime msg (encMsgInput enc) encBits) :
+    ComputableInPolyTime
+      (fun x => agrees (fun j p => msg (a x, c x, j, p)) (g x) (j₀ x) (p₀ x) (t₀ x))
+      encIn encBool := by
+  let encAg : (((α × List Bool) × AgreesState) × (GamePlayer × ℕ)) ↪ List Bool :=
+    encPair (encPair (encPair enc encBits) encAgreesState) (encPair encGamePlayer encUnary)
+  have hstep : ComputableInPolyTime
+      (fun q : ((α × List Bool) × AgreesState) × (GamePlayer × ℕ) => agreesStep msg q.1.1 q.1.2 q.2)
+      encAg encAgreesState := by
+    refine (GamePlayer.computableInPolyTime_cases (encOut := encAgreesState)
+      (m := fun q : ((α × List Bool) × AgreesState) × (GamePlayer × ℕ) => q.2.1)
+      (f := fun q m => agreesStep msg q.1.1 q.1.2 (m, q.2.2))
+      (by fun_prop) ?_ (by dsimp only [agreesStep]; fun_prop)).of_enc_eq fun _ => rfl
+    dsimp only [agreesStep]
+    have hmsg' : ComputableInPolyTime
+        (fun q : ((α × List Bool) × AgreesState) × (GamePlayer × ℕ) =>
+          msg (q.1.1.1, q.1.1.2, q.1.2.j, q.1.2.p)) encAg encBits :=
+      hmsg.comp (by fun_prop)
+    fun_prop
+  have hbound : PolyBounded (fun x => (encIn x).length)
+      (fun x => 2 * ((encUnary (j₀ x)).length + (encGameShape (g x)).length) +
+        4 * ((encBits (p₀ x)).length + (encBits (t₀ x)).length) + 6) :=
+    (((PolyBounded.const 2).mul (hj₀.polyBounded_length.add hg.polyBounded_length)).add
+      ((PolyBounded.const 4).mul (hp₀.polyBounded_length.add ht₀.polyBounded_length))).add
+        (.const 6)
+  have hspec := ComputableInPolyTime.foldlWith_spec
+    (encP := encPair enc encBits) (encB := encAgreesState)
+    (encA := encPair encGamePlayer encUnary) (encL := encGameShape)
+    (par := fun x => (a x, c x)) (list := g)
+    (init := fun x => { j := j₀ x, p := p₀ x, t := t₀ x, ok := true }) (step := agreesStep msg)
+    (ha.prod hc) hg (by fun_prop) hstep
+    (fun x pre st => st.j = j₀ x + pre.length ∧
+      st.p.length + st.t.length ≤ (p₀ x).length + (t₀ x).length)
+    (fun _ => ⟨rfl, le_rfl⟩)
+    (fun _ _ ⟨j, p, t, ok⟩ _ _ ⟨hj', hlen'⟩ => by
+      simp only [agreesStep, List.length_append, List.length_singleton, List.length_take,
+        List.length_drop] at hj' hlen' ⊢
+      exact ⟨by omega, by omega⟩)
+    hbound
+    (fun x pre st hpre ⟨hj', hlen'⟩ => by
+      have hpfx : pre.length ≤ (encGameShape (g x)).length :=
+        hpre.length_le.trans
+          (SizedListEncoding.length_le (encA := encPair encGamePlayer encUnary)
+            (encL := encGameShape) _)
+      simp only [encAgreesState_apply, length_encPair, encUnary_apply,
+        List.length_replicate, encBits_apply, encBool_apply, List.length_singleton]
+      omega)
+  exact (encAgreesState_ok_polyTime hspec.1).of_enc_eq fun x => by
+    simp only [foldl_agreesStep, Bool.true_and]
 
-@[simp] theorem ofAM_nil : ofAM [] = [] := rfl
+/-! ### Public coins are private coins -/
 
-@[simp] theorem ofAM_cons (x : AMMove × ℕ) (g : List (AMMove × ℕ)) :
-    ofAM (x :: g) = (x.1.toIP, x.2) :: ofAM g := rfl
-
-theorem transcriptLength_ofAM (g : List (AMMove × ℕ)) :
-    transcriptLength (ofAM g) = AMGame.transcriptLength g := by
-  simp [transcriptLength, AMGame.transcriptLength, ofAM, Function.comp_def]
-
-/-- Whether the coins `w` agree with Arthur's messages in the transcript `t` of `g`: at each of
-Arthur's moves the next bits of `w` are Arthur's message, and at each of Merlin's moves the next
+/-- Whether the coins `w` agree with the verifier's messages in the transcript `t` of `g`: at each
+verifier move the next bits of `w` are the verifier's message, and at each prover move the next
 bits of `w` are skipped. -/
-def matchArthur : List (AMMove × ℕ) → List Bool → List Bool → Bool
+private def matchVerifier : GameShape → List Bool → List Bool → Bool
   | [], _, _ => true
-  | (.arthur, n) :: g, w, t =>
-    decide (t.take n = List.ofFn (BitString.ofList n w)) && matchArthur g (w.drop n) (t.drop n)
-  | (.merlin, n) :: g, w, t => matchArthur g (w.drop n) (t.drop n)
+  | (.verifier, n) :: g, w, t =>
+    decide (t.take n = List.ofFn (BitString.ofList n w)) && matchVerifier g (w.drop n) (t.drop n)
+  | (.prover, n) :: g, w, t => matchVerifier g (w.drop n) (t.drop n)
 
-/-- The verifier that sends its coins as Arthur's messages agrees with a transcript exactly when
-its coins agree with Arthur's messages. The coins used so far are as many as the bits of the
-transcript so far. -/
-theorem agrees_reveal (g : List (AMMove × ℕ)) (j : ℕ) (p w t : List Bool)
-    (ht : t.length = AMGame.transcriptLength g) :
-    agrees (fun _ q => w.drop q.length) (ofAM g) j p t = matchArthur g (w.drop p.length) t := by
+/-- The verifier that sends its coins as its messages agrees with a transcript exactly when its
+coins agree with the verifier messages. -/
+private theorem agrees_reveal (g : GameShape) (j : ℕ) (p w t : List Bool)
+    (ht : t.length = transcriptLength g) :
+    agrees (fun _ q => w.drop q.length) g j p t = matchVerifier g (w.drop p.length) t := by
   induction g generalizing j p t with
   | nil => rfl
   | cons x g ih =>
-    simp only [AMGame.transcriptLength, List.map_cons, List.sum_cons] at ht
+    simp only [transcriptLength, List.map_cons, List.sum_cons] at ht
     have hlen : (t.take x.2).length = x.2 := List.length_take_of_le (by omega)
     obtain ⟨_ | _, n⟩ := x <;>
-      simp only [ofAM_cons, AMMove.toIP, agrees, matchArthur, List.length_append, hlen,
-        List.drop_drop,
-        ih (j + 1) (p ++ t.take n) (t.drop n) (by simp [AMGame.transcriptLength]; omega)]
+      simp only [agrees, matchVerifier, List.length_append, hlen, List.drop_drop,
+        ih (j + 1) (p ++ t.take n) (t.drop n) (by simp [transcriptLength]; omega)]
 
-/-- Exactly `2 ^ merlinBits g` coin strings agree with Arthur's messages in a transcript: Arthur's
-bits are determined, Merlin's are free. -/
-theorem card_filter_matchArthur (g : List (AMMove × ℕ)) (t : List Bool)
-    (ht : t.length = AMGame.transcriptLength g) :
-    #(univ.filter fun w : BitString (AMGame.transcriptLength g) =>
-      matchArthur g (List.ofFn w) t = true) = 2 ^ merlinBits g := by
+/-- Exactly `2 ^ proverBits g` coin strings agree with the verifier's messages in a transcript:
+verifier bits are determined, prover bits are free. -/
+private theorem card_filter_matchVerifier (g : GameShape) (t : List Bool)
+    (ht : t.length = transcriptLength g) :
+    #(univ.filter fun w : BitString (transcriptLength g) =>
+      matchVerifier g (List.ofFn w) t = true) = 2 ^ proverBits g := by
   induction g generalizing t with
   | nil => rfl
   | cons x g ih =>
-    change t.length = x.2 + AMGame.transcriptLength g at ht
+    change t.length = x.2 + transcriptLength g at ht
     obtain ⟨_ | _, n⟩ := x
     · have hlen : (t.take n).length = n := List.length_take_of_le (by omega)
-      change #(univ.filter fun w : Fin (n + AMGame.transcriptLength g) → Bool =>
-        matchArthur ((.arthur, n) :: g) (List.ofFn w) t = true) = 2 ^ merlinBits g
-      have hw (w : Fin (n + AMGame.transcriptLength g) → Bool) :
-          matchArthur ((.arthur, n) :: g) (List.ofFn w) t =
+      change #(univ.filter fun w : Fin (n + transcriptLength g) → Bool =>
+        matchVerifier ((.verifier, n) :: g) (List.ofFn w) t = true) = 2 ^ proverBits g
+      have hw (w : Fin (n + transcriptLength g) → Bool) :
+          matchVerifier ((.verifier, n) :: g) (List.ofFn w) t =
             (decide (t.take n = List.ofFn (BitString.ofList n ((List.ofFn w).take n))) &&
-              matchArthur g ((List.ofFn w).drop n) (t.drop n)) := by
-        simp only [matchArthur, BitString.ofList_take]
+              matchVerifier g ((List.ofFn w).drop n) (t.drop n)) := by
+        simp only [matchVerifier, BitString.ofList_take]
       simp only [hw]
-      rw [BitString.card_filter_ofFn_add n (AMGame.transcriptLength g) fun u v =>
+      rw [BitString.card_filter_ofFn_add n (transcriptLength g) fun u v =>
         (decide (t.take n = List.ofFn (BitString.ofList n u)) &&
-          matchArthur g v (t.drop n)) = true]
+          matchVerifier g v (t.drop n)) = true]
       simp only [BitString.ofList_ofFn]
       rw [Finset.sum_eq_single (BitString.ofList n (t.take n))]
       · simp only [BitString.ofFn_ofList hlen, decide_true, Bool.true_and]
@@ -610,68 +524,50 @@ theorem card_filter_matchArthur (g : List (AMMove × ℕ)) (t : List Bool)
         simp only [Bool.and_eq_true, decide_eq_true_eq, not_and]
         exact fun _ _ h => absurd (by rw [h, BitString.ofList_ofFn]) hu
       · exact fun h => absurd (mem_univ _) h
-    · change #(univ.filter fun w : Fin (n + AMGame.transcriptLength g) → Bool =>
-        matchArthur g ((List.ofFn w).drop n) (t.drop n) = true) = 2 ^ (n + merlinBits g)
-      rw [BitString.card_filter_ofFn_add n (AMGame.transcriptLength g) fun _ v =>
-        matchArthur g v (t.drop n) = true]
+    · change #(univ.filter fun w : Fin (n + transcriptLength g) → Bool =>
+        matchVerifier g ((List.ofFn w).drop n) (t.drop n) = true) = 2 ^ (n + proverBits g)
+      rw [BitString.card_filter_ofFn_add n (transcriptLength g) fun _ v =>
+        matchVerifier g v (t.drop n) = true]
       simp only [ih (t.drop n) (by rw [List.length_drop]; omega), sum_const, card_univ,
         Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, smul_eq_mul, pow_add]
 
-/-- The coins accepting a transcript of the verifier that sends its coins as Arthur's messages
+/-- The coins accepting a transcript of the verifier that sends its coins as verifier messages
 and then runs the public-coin verifier `V`. -/
-theorem acceptedCoins_reveal (g : List (AMMove × ℕ)) (V : List Bool → Bool) {K : ℕ}
-    (hK : K = AMGame.transcriptLength g) (t : List Bool)
-    (ht : t.length = AMGame.transcriptLength g) :
-    acceptedCoins (ρ := K) (fun c _ q => (List.ofFn c).drop q.length) (fun _ t => V t) (ofAM g)
-      t = 2 ^ merlinBits g * (V t).toNat := by
+private theorem acceptedCoins_reveal (g : GameShape) (V : List Bool → Bool) {K : ℕ}
+    (hK : K = transcriptLength g) (t : List Bool) (ht : t.length = transcriptLength g) :
+    acceptedCoins (ρ := K) (fun c _ q => (List.ofFn c).drop q.length) (fun _ t => V t) g t =
+      2 ^ proverBits g * (V t).toNat := by
   subst hK
   simp only [acceptedCoins, agrees_reveal g 0 [] _ t ht, List.length_nil, List.drop_zero]
-  cases V t <;> simp [card_filter_matchArthur g t ht]
+  cases V t <;> simp [card_filter_matchVerifier g t ht]
 
-private theorem count_ofAM_mul (g : List (AMMove × ℕ)) (k : ℕ) (V : List Bool → Bool) :
-    count (ofAM g) (fun t => k * (V t).toNat) = k * AMGame.count g V := by
-  induction g generalizing V with
-  | nil => rfl
-  | cons x g ih =>
-    obtain ⟨_ | _, n⟩ := x
-    · simp only [ofAM_cons, AMMove.toIP, count_verifier, AMGame.count_arthur, ih, mul_sum]
-    · simp only [ofAM_cons, AMMove.toIP, count_prover, AMGame.count_merlin, ih]
-      exact (Finset.apply_sup_eq_sup_comp (k * ·)
-        (fun x y => (Nat.mul_max_mul_left k x y).symm) (by simp)).symm
-
-/-- The count of the verifier that sends its coins as Arthur's messages is `2 ^ merlinBits g`
-times the count of the public-coin game. -/
-theorem bestCount_reveal (g : List (AMMove × ℕ)) (V : List Bool → Bool) {K : ℕ}
-    (hK : K = AMGame.transcriptLength g) :
-    bestCount (ρ := K) (fun c _ q => (List.ofFn c).drop q.length) (fun _ t => V t) (ofAM g) =
-      2 ^ merlinBits g * AMGame.count g V := by
+/-- The count of the verifier that sends its coins as verifier messages is `2 ^ proverBits g`
+times the public-coin count. -/
+theorem bestCount_reveal (g : GameShape) (V : List Bool → Bool) {K : ℕ}
+    (hK : K = transcriptLength g) :
+    bestCount (ρ := K) (fun c _ q => (List.ofFn c).drop q.length) (fun _ t => V t) g =
+      2 ^ proverBits g * evalNat g fun t => (V t).toNat := by
   unfold bestCount
-  rw [count_congr_of_length (ofAM g) fun t ht => acceptedCoins_reveal g V hK t
-    (by rw [ht, transcriptLength_ofAM])]
-  exact count_ofAM_mul g _ V
-
-theorem evalShape_map_toIP (G : List (AMMove × Polynomial ℕ)) (n : ℕ) :
-    evalShape (G.map fun x => (x.1.toIP, x.2)) n = ofAM (AMGame.evalShape G n) := by
-  simp [evalShape, AMGame.evalShape, ofAM]
+  rw [evalNat_congr_of_length g fun t ht => acceptedCoins_reveal g V hK t ht]
+  exact evalNat_mul g _ _
 
 end IPGame
 
 /-- **Public coins are private coins**: a public-coin game verifier gives a private-coin game
-verifier with the same pattern of moves, which sends its coins as Arthur's messages. -/
-theorem AMGameClass_subset_IPGameClass {enc : α ↪ List Bool} (π : List AMMove) :
-    AMGameClass enc π ⊆ IPGameClass enc (π.map AMMove.toIP) := by
+verifier with the same pattern of moves, which sends its coins as verifier messages. -/
+theorem AMGameClass_subset_IPGameClass {enc : α ↪ List Bool} (π : List GamePlayer) :
+    AMGameClass enc π ⊆ IPGameClass enc π := by
   rintro A ⟨G, V, hG, hV, hA⟩
-  refine ⟨G.map fun x => (x.1.toIP, x.2), AMGame.transcriptLengthPoly G,
-    fun x => x.2.1.drop x.2.2.2.length, fun x => V (x.1, x.2.2), by simp [← hG], ?_, ?_,
-    fun a => ?_⟩
+  refine ⟨G, transcriptLengthPoly G,
+    fun x => x.2.1.drop x.2.2.2.length, fun x => V (x.1, x.2.2), hG, ?_, ?_, fun a => ?_⟩
   · fun_prop
   · fun_prop
   · set n := (enc a).length
-    have hK := (AMGame.transcriptLength_evalShape G n).symm
-    rw [IPGame.countAt, evalShape_map_toIP, bestCount_reveal _ (fun t => V (a, t)) hK, hK,
-      transcriptLength_eq_arthurBits_add_merlinBits, pow_add]
+    have hK := (transcriptLength_evalShape G n).symm
+    rw [IPGame.countAt, bestCount_reveal _ (fun t => V (a, t)) hK, hK,
+      transcriptLength_eq_verifierBits_add_proverBits, pow_add]
     obtain ⟨h1, h2⟩ := hA a
-    set M := 2 ^ merlinBits (AMGame.evalShape G n)
+    set M := 2 ^ proverBits (evalShape G n)
     exact ⟨fun ha => by linarith [Nat.mul_le_mul_right M (h1 ha)],
       fun ha => by linarith [Nat.mul_le_mul_right M (h2 ha)]⟩
 

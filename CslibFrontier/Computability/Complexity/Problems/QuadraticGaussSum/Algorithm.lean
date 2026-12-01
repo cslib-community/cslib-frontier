@@ -144,7 +144,7 @@ private theorem z4ToNat_injective : Function.Injective z4ToNat := by
 /-- Parity of the strictly upper-triangular quadratic form `∑_{i < j} Q[i][j] * x[i] * x[j]`. -/
 @[expose] def evalQuadBit : List (List Bool) → List Bool → Bool
   | row :: qrest, b :: xrest =>
-    xor (b && XORSAT.Dense.dot row.tail xrest) (evalQuadBit (qrest.map List.tail) xrest)
+    xor (b && Cslib.BitString.listDot row.tail xrest) (evalQuadBit (qrest.map List.tail) xrest)
   | _, _ => false
 
 /-- Total phase modulo `4` of `(qmat, lin, phase)` at assignment `x : List Bool`:
@@ -200,20 +200,16 @@ theorem evalLinZ4_map_mul (c : Bool × Bool) (lin : List (Bool × Bool)) (x : Li
       rw [List.map_cons, evalLinZ4_cons, evalLinZ4_cons, ih ls, z4Mul_add_right]
       cases b <;> simp [z4Mul]
 
-private theorem dot_bool_cons (a b : Bool) (p x : List Bool) :
-    XORSAT.Dense.dot (a :: p) (b :: x) = xor (a && b) (XORSAT.Dense.dot p x) := by
-  simp [XORSAT.Dense.dot, Bool.add_eq_xor, Bool.mul_eq_and]
-
 private theorem dot_and_const (a : Bool) (p x : List Bool) :
-    XORSAT.Dense.dot (p.map fun b ↦ a && b) x = (a && XORSAT.Dense.dot p x) := by
+    Cslib.BitString.listDot (p.map fun b ↦ a && b) x = (a && Cslib.BitString.listDot p x) := by
   induction p generalizing x with
-  | nil => simp [XORSAT.Dense.dot]
+  | nil => simp [Cslib.BitString.listDot_nil_left]
   | cons u ps ih =>
     cases x with
-    | nil => simp [XORSAT.Dense.dot]
+    | nil => simp [Cslib.BitString.listDot_nil_right]
     | cons v xs =>
-      rw [List.map_cons, dot_bool_cons, dot_bool_cons, ih xs]
-      cases a <;> cases u <;> cases v <;> cases XORSAT.Dense.dot ps xs <;> decide
+      rw [List.map_cons, Cslib.BitString.listDot_cons, Cslib.BitString.listDot_cons, ih xs]
+      cases a <;> cases u <;> cases v <;> cases Cslib.BitString.listDot ps xs <;> decide
 
 theorem evalQuadBit_zipWith_xor (q1 q2 : List (List Bool)) (x : List Bool)
     (h1 : q1.length = x.length ∧ ∀ r ∈ q1, r.length = x.length)
@@ -265,8 +261,9 @@ theorem evalQuadBit_zipWith_xor (q1 q2 : List (List Bool)) (x : List Bool)
           ⟨by simpa using h2.1, fun r hr ↦ h2.2 r (List.mem_cons_of_mem _ hr)⟩
         rw [List.zipWith_cons_cons, evalQuadBit, evalQuadBit, evalQuadBit, htail_zip, hmap_zip,
           ih _ _ h1' h2', show (xor : Bool → Bool → Bool) = Bool.xor from rfl,
-          XORSAT.Dense.dot_xor (by simp [hr1, hr2]), Bool.add_eq_xor]
-        cases b <;> cases XORSAT.Dense.dot r1.tail xs <;> cases XORSAT.Dense.dot r2.tail xs <;>
+          Cslib.BitString.listDot_zipWith_xor (by simp [hr1, hr2]), Bool.add_eq_xor]
+        cases b <;> cases Cslib.BitString.listDot r1.tail xs <;>
+          cases Cslib.BitString.listDot r2.tail xs <;>
           cases evalQuadBit (t1.map List.tail) xs <;>
           cases evalQuadBit (t2.map List.tail) xs <;> decide
 
@@ -274,7 +271,7 @@ theorem evalQuadBit_zipWith_xor (q1 q2 : List (List Bool)) (x : List Bool)
 for any Boolean vector `p` and assignment `x` of the same length,
 `(dot p x : ℤ/4ℤ) = ∑_i p[i] * x[i] + 2 * ∑_{i < j} (p[i] ∧ p[j]) * x[i] * x[j]`. -/
 theorem dot_toZ4_eq_lin_quad (p x : List Bool) (hlen : p.length = x.length) :
-    (XORSAT.Dense.dot p x, false) =
+    (Cslib.BitString.listDot p x, false) =
       z4Add
         (evalLinZ4 (p.map fun b ↦ if b then (true, false) else (false, false)) x)
         (false, evalQuadBit (p.map fun a ↦ p.map fun b ↦ a && b) x) := by
@@ -288,7 +285,8 @@ theorem dot_toZ4_eq_lin_quad (p x : List Bool) (hlen : p.length = x.length) :
     | nil => simp at hlen
     | cons a qs =>
       simp only [List.length_cons, Nat.add_right_cancel_iff] at hlen
-      rw [dot_bool_cons, List.map_cons, evalLinZ4_cons]
+      rw [Cslib.BitString.listDot_cons, Bool.add_eq_xor,
+        Bool.mul_eq_and, List.map_cons, evalLinZ4_cons]
       have hqmat : ((a :: qs).map fun u ↦ (a :: qs).map fun v ↦ u && v) =
           ((a && a) :: qs.map fun v ↦ a && v) ::
             qs.map fun u ↦ (u && a) :: qs.map fun v ↦ u && v := by
@@ -301,12 +299,13 @@ theorem dot_toZ4_eq_lin_quad (p x : List Bool) (hlen : p.length = x.length) :
       have hstep : ∀ (u v : Bool),
           (xor u v, false) = z4Add (z4Add (u, false) (v, false)) (false, u && v) := by
         intro u v; cases u <;> cases v <;> decide
-      rw [hstep (a && b) (XORSAT.Dense.dot qs xs), hih]
+      rw [hstep (a && b) (Cslib.BitString.listDot qs xs), hih]
       have hbit : (if b then (if a then (true, false) else (false, false)) else (false, false)) =
           (a && b, false) := by
         cases a <;> cases b <;> decide
-      have hand : (b && (a && XORSAT.Dense.dot qs xs)) = ((a && b) && XORSAT.Dense.dot qs xs) := by
-        cases a <;> cases b <;> cases XORSAT.Dense.dot qs xs <;> decide
+      have hand : (b && (a && Cslib.BitString.listDot qs xs)) =
+          ((a && b) && Cslib.BitString.listDot qs xs) := by
+        rw [Bool.and_left_comm, Bool.and_assoc]
       rw [hbit, hand]
       have hrearr : ∀ (u : Bool) (l : Bool × Bool) (q1 q2 : Bool),
           z4Add (z4Add (u, false) (z4Add l (false, q2))) (false, q1) =
@@ -320,7 +319,7 @@ theorem dot_toZ4_eq_lin_quad (p x : List Bool) (hlen : p.length = x.length) :
   q[i]) x[i] + 2 * ∑_{i < j} (p[i] q[j] ⊕ p[j] q[i]) x[i] x[j]`. -/
 theorem two_mul_dot_mul_dot (p q x : List Bool)
     (hp : p.length = x.length) (hq : q.length = x.length) :
-    (false, XORSAT.Dense.dot p x && XORSAT.Dense.dot q x) =
+    (false, Cslib.BitString.listDot p x && Cslib.BitString.listDot q x) =
       z4Add
         (evalLinZ4 (List.zipWith (fun a b ↦ (false, a && b)) p q) x)
         (false, evalQuadBit (List.zipWith (List.zipWith xor)
@@ -335,7 +334,7 @@ theorem two_mul_dot_mul_dot (p q x : List Bool)
   rw [evalQuadBit_zipWith_xor _ _ _ (houter_dim p q hp hq) (houter_dim q p hq hp)]
   clear houter_dim
   induction x generalizing p q with
-  | nil => cases p <;> cases q <;> simp_all [XORSAT.Dense.dot, evalLinZ4, evalQuadBit, z4Add]
+  | nil => cases p <;> cases q <;> simp_all [evalLinZ4, evalQuadBit, z4Add]
   | cons b xs ih =>
     cases p with
     | nil => simp at hp
@@ -344,7 +343,9 @@ theorem two_mul_dot_mul_dot (p q x : List Bool)
       | nil => simp at hq
       | cons c qs =>
         simp only [List.length_cons, Nat.add_right_cancel_iff] at hp hq
-        rw [dot_bool_cons, dot_bool_cons, List.zipWith_cons_cons, evalLinZ4_cons]
+        rw [Cslib.BitString.listDot_cons, Cslib.BitString.listDot_cons,
+          Bool.add_eq_xor, Bool.add_eq_xor, Bool.mul_eq_and, Bool.mul_eq_and,
+          List.zipWith_cons_cons, evalLinZ4_cons]
         have hm1 : ((a :: ps).map fun u ↦ (c :: qs).map fun v ↦ u && v) =
             ((a && c) :: qs.map fun v ↦ a && v) ::
               ps.map fun u ↦ (u && c) :: qs.map fun v ↦ u && v := by simp
@@ -365,14 +366,17 @@ theorem two_mul_dot_mul_dot (p q x : List Bool)
               z4Add (z4Add (false, u1 && u2) (false, s1 && s2))
                 (false, xor (u1 && s2) (u2 && s1)) := by
           intro u1 u2 s1 s2; cases u1 <;> cases u2 <;> cases s1 <;> cases s2 <;> decide
-        rw [hmul_b (a && b) (c && b) (XORSAT.Dense.dot ps xs) (XORSAT.Dense.dot qs xs), hih]
+        rw [hmul_b (a && b) (c && b) (Cslib.BitString.listDot ps xs)
+          (Cslib.BitString.listDot qs xs), hih]
         have hdiag : (if b then (false, a && c) else (false, false)) =
             (false, (a && b) && (c && b)) := by
           cases a <;> cases b <;> cases c <;> decide
-        have ha1 : (b && (a && XORSAT.Dense.dot qs xs)) = ((a && b) && XORSAT.Dense.dot qs xs) := by
-          cases a <;> cases b <;> cases XORSAT.Dense.dot qs xs <;> decide
-        have ha2 : (b && (c && XORSAT.Dense.dot ps xs)) = ((c && b) && XORSAT.Dense.dot ps xs) := by
-          cases c <;> cases b <;> cases XORSAT.Dense.dot ps xs <;> decide
+        have ha1 : (b && (a && Cslib.BitString.listDot qs xs)) =
+            ((a && b) && Cslib.BitString.listDot qs xs) := by
+          rw [Bool.and_left_comm, Bool.and_assoc]
+        have ha2 : (b && (c && Cslib.BitString.listDot ps xs)) =
+            ((c && b) && Cslib.BitString.listDot ps xs) := by
+          rw [Bool.and_left_comm, Bool.and_assoc]
         rw [hdiag, ha1, ha2]
         have hrearr : ∀ (d : Bool) (l : Bool × Bool) (x1 x2 y1 y2 : Bool),
             z4Add (z4Add (false, d) (z4Add l (false, xor x2 y2))) (false, xor x1 y1) =
@@ -577,7 +581,7 @@ private theorem evalPhaseZ4_free_odd {k : ℕ} (b2 : Bool)
       (List.zipWith z4Add linRest (q0.map fun b ↦ if b then (true, !b2) else (false, false)))
       phase yl =
     z4Add (evalPhaseZ4 qTail linRest phase yl)
-      (z4Mul (true, !b2) (XORSAT.Dense.dot q0 yl, false)) := by
+      (z4Mul (true, !b2) (Cslib.BitString.listDot q0 yl, false)) := by
   rw [dot_toZ4_eq_lin_quad q0 yl (hq0_len.trans hyl_len.symm),
     z4Mul_add_right, ← evalLinZ4_map_mul, List.map_map]
   have hq_odd : ∀ q : Bool, z4Mul (true, !b2) (false, q) = (false, q) := by
@@ -644,7 +648,7 @@ theorem gaussStep_eval {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
           evalPhaseZ4 (qHead :: qTail) (c0 :: linRest) st.phase (b :: yl) =
             z4Add (evalPhaseZ4 (qTail.map List.tail) linRest st.phase yl)
               (z4Add (if b then c0 else (false, false))
-                (false, b && XORSAT.Dense.dot qHead.tail yl)) := by
+                (false, b && Cslib.BitString.listDot qHead.tail yl)) := by
         intro b yl
         simp only [evalPhaseZ4, evalLinZ4_cons, evalQuadBit]
         have halg : ∀ (ph a l : Bool × Bool) (q1 q2 : Bool),
@@ -669,17 +673,18 @@ theorem gaussStep_eval {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
         refine Finset.sum_congr rfl fun y _ ↦ ?_
         set yl := List.ofFn y
         have hyl_len : yl.length = k := List.length_ofFn
-        let b0 : Bool := xor p.rhs (XORSAT.Dense.dot p.coeffs.tail yl)
+        let b0 : Bool := xor p.rhs (Cslib.BitString.listDot p.coeffs.tail yl)
         have hp_holds_iff : ∀ b : Bool,
-            XORSAT.Dense.dot p.coeffs (b :: yl) = p.rhs ↔ b = b0 := by
+            Cslib.BitString.listDot p.coeffs (b :: yl) = p.rhs ↔ b = b0 := by
           intro b
           cases hpc : p.coeffs with
           | nil => rw [hpc] at hp_head; simp at hp_head
           | cons pc0 pt =>
             rw [hpc] at hp_head; simp only [List.headD_cons] at hp_head
             subst hp_head
-            simp only [b0, hpc, List.tail_cons, dot_bool_cons, Bool.true_and]
-            cases b <;> cases p.rhs <;> cases XORSAT.Dense.dot pt yl <;> decide
+            simp only [b0, hpc, List.tail_cons, Cslib.BitString.listDot_cons,
+              Bool.mul_eq_and, Bool.true_and]
+            cases b <;> cases p.rhs <;> cases Cslib.BitString.listDot pt yl <;> decide
         have hholds_iff : ∀ b : Bool,
             XORSAT.Dense.Holds st.rows (b :: yl) ↔
               b = b0 ∧ XORSAT.Dense.Holds (st.rows.map (XORSAT.Dense.clear p)) yl := by
@@ -727,7 +732,7 @@ theorem gaussStep_eval {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
                   z4Add (r, false) (z4Mul (if r then (true, true) else (true, false)) (d,
                     false)) := by
               intro r d; cases r <;> cases d <;> decide
-            rw [hite_mul, show b0 = xor p.rhs (XORSAT.Dense.dot p.coeffs.tail yl) from rfl,
+            rw [hite_mul, show b0 = xor p.rhs (Cslib.BitString.listDot p.coeffs.tail yl) from rfl,
               hxor_z4, z4Mul_add_right, ← hite_mul]
             congr 1
             have hmul_assoc : ∀ (x y z : Bool × Bool),
@@ -765,16 +770,17 @@ theorem gaussStep_eval {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
                       | nil => rfl
                       | cons r ms =>
                         have hr0 : ∀ x ∈ r, x = false := hm r (List.mem_cons_self ..)
-                        have hdot0 : XORSAT.Dense.dot r.tail ys = false := by
+                        have hdot0 : Cslib.BitString.listDot r.tail ys = false := by
                           have hd : ∀ (u v : List Bool), (∀ x ∈ u, x = false) →
-                              XORSAT.Dense.dot u v = false := by
+                              Cslib.BitString.listDot u v = false := by
                             intro u; induction u with
                             | nil => intro _ _; rfl
                             | cons a u ihu =>
                               intro v hu; cases v with
                               | nil => rfl
                               | cons b v =>
-                                rw [dot_bool_cons, hu a (List.mem_cons_self ..),
+                                rw [Cslib.BitString.listDot_cons,
+                                  hu a (List.mem_cons_self ..),
                                   ihu v (fun x hx ↦ hu x (List.mem_cons_of_mem _ hx))]
                                 rfl
                           exact hd r.tail ys fun x hx ↦ hr0 x (List.mem_of_mem_tail hx)
@@ -788,7 +794,7 @@ theorem gaussStep_eval {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
                     rcases List.mem_map.mp hx with ⟨_, _, rfl⟩; rfl).symm
                 · simp
               exact hq_scale p.rhs p.coeffs.tail yl
-          have h2 : (false, b0 && XORSAT.Dense.dot qHead.tail yl) =
+          have h2 : (false, b0 && Cslib.BitString.listDot qHead.tail yl) =
               z4Add
                 (z4Add
                   (evalLinZ4 (qHead.tail.map fun b ↦ (false, p.rhs && b)) yl)
@@ -797,29 +803,31 @@ theorem gaussStep_eval {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
                 (false, evalQuadBit (List.zipWith (List.zipWith xor)
                   (p.coeffs.tail.map fun a ↦ qHead.tail.map fun b ↦ a && b)
                   (qHead.tail.map fun a ↦ p.coeffs.tail.map fun b ↦ a && b)) yl) := by
-            have hsplit_b0 : (false, b0 && XORSAT.Dense.dot qHead.tail yl) =
-                z4Add (false, p.rhs && XORSAT.Dense.dot qHead.tail yl)
-                  (false, XORSAT.Dense.dot p.coeffs.tail yl && XORSAT.Dense.dot qHead.tail yl) := by
+            have hsplit_b0 : (false, b0 && Cslib.BitString.listDot qHead.tail yl) =
+                z4Add (false, p.rhs && Cslib.BitString.listDot qHead.tail yl)
+                  (false, Cslib.BitString.listDot p.coeffs.tail yl &&
+                    Cslib.BitString.listDot qHead.tail yl) := by
               dsimp only [b0]
-              cases p.rhs <;> cases XORSAT.Dense.dot p.coeffs.tail yl <;>
-                cases XORSAT.Dense.dot qHead.tail yl <;> decide
-            have hlin_r0 : (false, p.rhs && XORSAT.Dense.dot qHead.tail yl) =
+              cases p.rhs <;> cases Cslib.BitString.listDot p.coeffs.tail yl <;>
+                cases Cslib.BitString.listDot qHead.tail yl <;> decide
+            have hlin_r0 : (false, p.rhs && Cslib.BitString.listDot qHead.tail yl) =
                 evalLinZ4 (qHead.tail.map fun b ↦ (false, p.rhs && b)) yl := by
               have hgen : ∀ (qs ys : List Bool), qs.length = ys.length →
-                  (false, p.rhs && XORSAT.Dense.dot qs ys) =
+                  (false, p.rhs && Cslib.BitString.listDot qs ys) =
                     evalLinZ4 (qs.map fun b ↦ (false, p.rhs && b)) ys := by
                 intro qs
                 induction qs with
-                | nil => intro ys hys; cases ys <;> simp_all [XORSAT.Dense.dot, evalLinZ4]
+                | nil => intro ys hys; cases ys <;> simp_all [evalLinZ4]
                 | cons u qs ihq =>
                   intro ys hys
                   cases ys with
                   | nil => simp at hys
                   | cons v ys =>
                     simp only [List.length_cons, Nat.add_right_cancel_iff] at hys
-                    rw [dot_bool_cons, List.map_cons, evalLinZ4_cons, ← ihq ys hys]
+                    rw [Cslib.BitString.listDot_cons,
+                      List.map_cons, evalLinZ4_cons, ← ihq ys hys]
                     cases p.rhs <;> cases u <;> cases v <;>
-                      cases XORSAT.Dense.dot qs ys <;> decide
+                      cases Cslib.BitString.listDot qs ys <;> decide
               exact hgen qHead.tail yl (hq0_len.trans hyl_len.symm)
             rw [hsplit_b0, hlin_r0,
               two_mul_dot_mul_dot p.coeffs.tail qHead.tail yl
@@ -904,14 +912,16 @@ theorem gaussStep_eval {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
         have hzero_head : ∀ r ∈ st.rows, r.coeffs.headD false = false := fun r hr ↦
           Bool.eq_false_of_not_eq_true (List.find?_eq_none.mp hfind r hr)
         have hdot_free : ∀ (r : XORSAT.Dense.Row) (_ : r ∈ st.rows) (b : Bool) (yl : List Bool),
-            XORSAT.Dense.dot r.coeffs (b :: yl) = XORSAT.Dense.dot r.coeffs.tail yl := by
+            Cslib.BitString.listDot r.coeffs (b :: yl) =
+              Cslib.BitString.listDot r.coeffs.tail yl := by
           intro r hr b yl
           cases hrc : r.coeffs with
           | nil => rfl
           | cons a rs =>
             have ha := hzero_head r hr
             rw [hrc] at ha; simp only [List.headD_cons] at ha
-            rw [ha, dot_bool_cons]; simp
+            rw [ha, Cslib.BitString.listDot_cons]
+            simp [Bool.mul_eq_and, Bool.zero_eq_false]
         have hholds_free : ∀ (b : Bool) (yl : List Bool),
             XORSAT.Dense.Holds st.rows (b :: yl) ↔
               XORSAT.Dense.Holds (st.rows.map fun r ↦ ⟨r.coeffs.tail, r.rhs⟩) yl := by
@@ -927,7 +937,7 @@ theorem gaussStep_eval {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
               else 0) =
             if XORSAT.Dense.Holds (st.rows.map fun r ↦ ⟨r.coeffs.tail, r.rhs⟩) (List.ofFn y) then
               iPowZ4 (evalPhaseZ4 (qTail.map List.tail) linRest st.phase (List.ofFn y)) *
-                (1 + iPowZ4 (z4Add c0 (false, XORSAT.Dense.dot qHead.tail (List.ofFn y))))
+                (1 + iPowZ4 (z4Add c0 (false, Cslib.BitString.listDot qHead.tail (List.ofFn y))))
             else 0 := by
           intro y
           rw [Fintype.sum_bool]
@@ -951,18 +961,19 @@ theorem gaussStep_eval {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
           refine Finset.sum_congr rfl fun y _ ↦ ?_
           have hholds_cons : XORSAT.Dense.Holds
               (⟨qHead.tail, c0.2⟩ :: st.rows.map fun r ↦ ⟨r.coeffs.tail, r.rhs⟩) (List.ofFn y) ↔
-              XORSAT.Dense.dot qHead.tail (List.ofFn y) = c0.2 ∧
+              Cslib.BitString.listDot qHead.tail (List.ofFn y) = c0.2 ∧
               XORSAT.Dense.Holds (st.rows.map fun r ↦ ⟨r.coeffs.tail, r.rhs⟩) (List.ofFn y) := by
             simp [XORSAT.Dense.Holds]
           rw [hholds_cons]
-          have hfac : (1 + iPowZ4 (z4Add c0 (false, XORSAT.Dense.dot qHead.tail (List.ofFn y)))) =
-              if XORSAT.Dense.dot qHead.tail (List.ofFn y) = c0.2 then 2 else 0 := by
+          have hfac :
+              (1 + iPowZ4 (z4Add c0 (false, Cslib.BitString.listDot qHead.tail (List.ofFn y)))) =
+              if Cslib.BitString.listDot qHead.tail (List.ofFn y) = c0.2 then 2 else 0 := by
             rcases c0 with ⟨c1, c2⟩
             simp only at hc01; subst hc01
-            cases c2 <;> cases XORSAT.Dense.dot qHead.tail (List.ofFn y) <;>
+            cases c2 <;> cases Cslib.BitString.listDot qHead.tail (List.ofFn y) <;>
               simp [z4Add, iPowZ4, z4ToNat, Complex.I_sq] <;> ring
           rw [hfac]
-          by_cases h1 : XORSAT.Dense.dot qHead.tail (List.ofFn y) = c0.2 <;>
+          by_cases h1 : Cslib.BitString.listDot qHead.tail (List.ofFn y) = c0.2 <;>
             by_cases h2 : XORSAT.Dense.Holds (st.rows.map fun r ↦ ⟨r.coeffs.tail, r.rhs⟩)
               (List.ofFn y) <;> simp [h1, h2]; ring
         · -- `c0.1 = true`: odd free variable, factor `1 ± i` and update phase.
@@ -983,7 +994,8 @@ theorem gaussStep_eval {k : ℕ} {st : GaussState} (hw : st.Width (k + 1)) :
                 if XORSAT.Dense.Holds (st.rows.map fun r ↦ ⟨r.coeffs.tail, r.rhs⟩) (List.ofFn y)
                 then
                   iPowZ4 (evalPhaseZ4 (qTail.map List.tail) linRest st.phase (List.ofFn y)) *
-                    (1 + iPowZ4 (z4Add c0 (false, XORSAT.Dense.dot qHead.tail (List.ofFn y))))
+                    (1 + iPowZ4 (z4Add c0
+                      (false, Cslib.BitString.listDot qHead.tail (List.ofFn y))))
                 else 0 := by
             intro b2 hc0_eq
             rw [Finset.mul_sum]

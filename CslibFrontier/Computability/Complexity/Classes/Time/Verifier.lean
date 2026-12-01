@@ -29,7 +29,7 @@ two directions here keep it.
   length. The certificate length may depend on the instance, not only on its encoded length.
   The machine is the nondeterministic reading of the sample-and-verify machine
   (`Cslib.Complexity.exists_machine_sampleVerify`), a closed fair-coin composition that writes
-  `frame (enc a)` followed by `ℓ` ones, replaces the ones by fair coins with the fixed sampler
+  `delimit (enc a)` followed by `ℓ` ones, replaces the ones by fair coins with the fixed sampler
   `Turing.MultiTapePTM.pairSampler`, and runs the verifier. Its computation paths are exactly the
   coin replays, so it accepts exactly when some certificate is accepted, and every branch halts
   within the clock.
