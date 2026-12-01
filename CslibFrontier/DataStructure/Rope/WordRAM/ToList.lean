@@ -203,39 +203,39 @@ private theorem copyLeaf_spec {w L a p : ℕ} {xs : List ℕ} {x : Data 14} (hL 
   | .node _ _ l r => records l + records r + 1
 
 /-- Every pending subtree, with the subtrees below it on the stack, fits in `H + 1` words. -/
-private def Deep (H : ℕ) : List (ℕ × Rope ℕ) → Prop
+private def Deep (H : ℕ) : List (Stored) → Prop
   | [] => True
-  | p :: st => p.2.structuralHeight + st.length ≤ H ∧ Deep H st
+  | p :: st => p.rope.structuralHeight + st.length ≤ H ∧ Deep H st
 
 /-- The elements still to be written for the pending subtrees `st`, top first. -/
-private def pending (st : List (ℕ × Rope ℕ)) : List ℕ := (st.map fun p => p.2.toList).flatten
+private def pending (st : List (Stored)) : List ℕ := (st.map fun p => p.rope.toList).flatten
 
 /-- The number of records of the pending subtrees. -/
-private def pendingRecords (st : List (ℕ × Rope ℕ)) : ℕ := (st.map fun p => records p.2).sum
+private def pendingRecords (st : List (Stored)) : ℕ := (st.map fun p => records p.rope).sum
 
 /-- The state of the traversal: `st` are the pending subtrees, top first, with their addresses,
 and `done` has been written to the output. -/
-private structure Inv (L S O H n : ℕ) (x₀ x : Data 14) (st : List (ℕ × Rope ℕ))
+private structure Inv (L S O H n : ℕ) (x₀ x : Data 14) (st : List (Stored))
     (done : List ℕ) : Prop where
   one : x.regs rOne = 1
   zero : x.regs rZero = 0
   stack : x.regs rStack = S
   out : x.regs rOut = O + done.length
-  enc : ∀ p ∈ st, Encodes L x₀.mem p.1 p.2
+  enc : ∀ p ∈ st, Encodes L x₀.mem p.addr p.rope
   written : ∀ q (h : q < done.length), x.mem (O + q) = done[q]
   depth : Deep H st
   frame : ∀ b, b < S ∨ S + H + 1 ≤ b ∧ b < O ∨ O + n ≤ b → x.mem b = x₀.mem b
-  total : done.length + (st.map fun p => p.2.toList.length).sum = n
+  total : done.length + (st.map fun p => p.rope.toList.length).sum = n
 
 private theorem pushChildren_spec {w L S O H n a m h₀ : ℕ} {l r : Rope ℕ} {x₀ x : Data 14}
-    {st : List (ℕ × Rope ℕ)} {done : List ℕ} (hLS : L ≤ S) (hSO : S + H + 1 ≤ O)
-    (hfit : Fits w (O + n)) (hI : Inv L S O H n x₀ x ((a, .node m h₀ l r) :: st) done)
-    (htop : x.regs rTop = st.length) (hs : WordStack.Holds wordSpec S (st.map Prod.fst) x.mem)
+    {st : List (Stored)} {done : List ℕ} (hLS : L ≤ S) (hSO : S + H + 1 ≤ O)
+    (hfit : Fits w (O + n)) (hI : Inv L S O H n x₀ x (⟨a, .node m h₀ l r⟩ :: st) done)
+    (htop : x.regs rTop = st.length) (hs : WordStack.Holds wordSpec S (st.map Stored.addr) x.mem)
     (hcur : x.regs rCur = a) :
     ∃ y, ExecWithin w pushChildren x y 13 ∧ y.regs rTop = st.length + 2 ∧
-      WordStack.Holds wordSpec S (x₀.mem (a + 3) :: x₀.mem (a + 4) :: st.map Prod.fst) y.mem ∧
-      Inv L S O H n x₀ y ((x₀.mem (a + 3), l) :: (x₀.mem (a + 4), r) :: st) done := by
-  obtain ⟨hle, -, -, -, hl, hr⟩ := hI.enc _ (.head _)
+      WordStack.Holds wordSpec S (x₀.mem (a + 3) :: x₀.mem (a + 4) :: st.map Stored.addr) y.mem ∧
+      Inv L S O H n x₀ y (⟨x₀.mem (a + 3), l⟩ :: ⟨x₀.mem (a + 4), r⟩ :: st) done := by
+  obtain ⟨hle, -, -, -, hl, hr⟩ : Encodes L x₀.mem a (.node m h₀ l r) := hI.enc _ (.head _)
   obtain ⟨hdep, hdeep⟩ := hI.depth
   simp only [structuralHeight] at hdep
   have m3 : x.mem (a + 3) = x₀.mem (a + 3) := hI.frame _ (.inl (by omega))
@@ -245,7 +245,7 @@ private theorem pushChildren_spec {w L S O H n a m h₀ : ℕ} {l r : Rope ℕ} 
   have f4 : Fits w 4 := hfit.of_le (by omega)
   have fa4 : Fits w (a + 4) := hfit.of_le (by omega)
   wram_exec [pushChildren, hcur, hone, m4]
-  wram_call (push_spec (w := w) (cap := H + 1) (a := x₀.mem (a + 4)) (as := st.map Prod.fst)
+  wram_call (push_spec (w := w) (cap := H + 1) (a := x₀.mem (a + 4)) (as := st.map Stored.addr)
     (x := _) (by wram_simp [hstk]) (by wram_simp [htop, List.length_map]) (by wram_simp [hone])
     (by wram_simp) hs
     (by simp; omega) (hfit.of_le (by omega))) with y₁ ⟨htop₁, hs₁, hm₁, hr₁⟩
@@ -254,7 +254,7 @@ private theorem pushChildren_spec {w L S O H n a m h₀ : ℕ} {l r : Rope ℕ} 
   have o₁ : y₁.regs rOne = 1 := by regs_frame
   wram_exec [t₁, o₁, show a + 4 - 1 = a + 3 by omega, m₁]
   wram_call (push_spec (w := w) (cap := H + 1) (a := x₀.mem (a + 3))
-    (as := x₀.mem (a + 4) :: st.map Prod.fst) (x := _) (by wram_simp *)
+    (as := x₀.mem (a + 4) :: st.map Stored.addr) (x := _) (by wram_simp *)
     (by wram_simp [htop₁, List.length_cons])
     (by wram_simp [o₁]) (by wram_simp) hs₁ (by simp; omega) (hfit.of_le (by omega)))
     with y₂ ⟨htop₂, hs₂, hm₂, hr₂⟩
@@ -271,7 +271,7 @@ private theorem pushChildren_spec {w L S O H n a m h₀ : ℕ} {l r : Rope ℕ} 
     simp only [List.map_cons, List.sum_cons, toList_node, List.length_append] at this ⊢
     omega
 
-private theorem Inv.congr {L S O H n : ℕ} {x₀ x y : Data 14} {st : List (ℕ × Rope ℕ)}
+private theorem Inv.congr {L S O H n : ℕ} {x₀ x y : Data 14} {st : List (Stored)}
     {done : List ℕ} (hI : Inv L S O H n x₀ x st done) (hm : y.mem = x.mem)
     (hr : ∀ i, i ≠ rTop → i ≠ rCursor → i ≠ rCur → i ≠ rTag → i ≠ rTmp → y.regs i = x.regs i) :
     Inv L S O H n x₀ y st done :=
@@ -279,14 +279,15 @@ private theorem Inv.congr {L S O H n : ℕ} {x₀ x y : Data 14} {st : List (ℕ
     by rw [hm]; exact hI.written, hI.depth, by rw [hm]; exact hI.frame, hI.total⟩
 
 private theorem dispatch_node {w L S O H n a m h₀ : ℕ} {l r : Rope ℕ} {x₀ x : Data 14}
-    {st : List (ℕ × Rope ℕ)} {done : List ℕ} (hLS : L ≤ S) (hSO : S + H + 1 ≤ O)
-    (hfit : Fits w (O + n)) (hI : Inv L S O H n x₀ x ((a, .node m h₀ l r) :: st) done)
-    (htop : x.regs rTop = st.length) (hs : WordStack.Holds wordSpec S (st.map Prod.fst) x.mem)
+    {st : List (Stored)} {done : List ℕ} (hLS : L ≤ S) (hSO : S + H + 1 ≤ O)
+    (hfit : Fits w (O + n)) (hI : Inv L S O H n x₀ x (⟨a, .node m h₀ l r⟩ :: st) done)
+    (htop : x.regs rTop = st.length) (hs : WordStack.Holds wordSpec S (st.map Stored.addr) x.mem)
     (hcur : x.regs rCur = a) :
     ∃ y, ExecWithin w dispatch x y 15 ∧ y.regs rTop = st.length + 2 ∧
-      WordStack.Holds wordSpec S (x₀.mem (a + 3) :: x₀.mem (a + 4) :: st.map Prod.fst) y.mem ∧
-      Inv L S O H n x₀ y ((x₀.mem (a + 3), l) :: (x₀.mem (a + 4), r) :: st) done := by
+      WordStack.Holds wordSpec S (x₀.mem (a + 3) :: x₀.mem (a + 4) :: st.map Stored.addr) y.mem ∧
+      Inv L S O H n x₀ y (⟨x₀.mem (a + 3), l⟩ :: ⟨x₀.mem (a + 4), r⟩ :: st) done := by
   have he := hI.enc _ (.head _)
+  dsimp only at he
   have h0 : x.mem a = 2 := (hI.frame a (.inl (by have := he.le; omega))).trans he.2.1
   have hone := hI.one
   wram_exec [dispatch, hcur, hone, h0]
@@ -296,13 +297,15 @@ private theorem dispatch_node {w L S O H n a m h₀ : ℕ} {l r : Rope ℕ} {x�
   exact ⟨by omega, htop', hs', hI'⟩
 
 private theorem dispatch_leaf {w L S O H n a : ℕ} {xs : List ℕ} {x₀ x : Data 14}
-    {st : List (ℕ × Rope ℕ)} {done : List ℕ} (hLS : L ≤ S) (hSO : S + H + 1 ≤ O)
-    (hfit : Fits w (O + n)) (hI : Inv L S O H n x₀ x ((a, .leaf xs) :: st) done)
-    (htop : x.regs rTop = st.length) (hs : WordStack.Holds wordSpec S (st.map Prod.fst) x.mem)
+    {st : List (Stored)} {done : List ℕ} (hLS : L ≤ S) (hSO : S + H + 1 ≤ O)
+    (hfit : Fits w (O + n)) (hI : Inv L S O H n x₀ x (⟨a, .leaf xs⟩ :: st) done)
+    (htop : x.regs rTop = st.length) (hs : WordStack.Holds wordSpec S (st.map Stored.addr) x.mem)
     (hcur : x.regs rCur = a) :
     ∃ y, ExecWithin w dispatch x y (7 * xs.length + 12) ∧ y.regs rTop = st.length ∧
-      WordStack.Holds wordSpec S (st.map Prod.fst) y.mem ∧ Inv L S O H n x₀ y st (done ++ xs) := by
+      WordStack.Holds wordSpec S (st.map Stored.addr) y.mem ∧
+      Inv L S O H n x₀ y st (done ++ xs) := by
   have he := hI.enc _ (.head _)
+  dsimp only at he
   have htot := hI.total
   simp only [List.map_cons, List.sum_cons, toList_leaf] at htot
   have he' : Encodes L x.mem a (.leaf xs) :=
@@ -316,7 +319,7 @@ private theorem dispatch_leaf {w L S O H n a : ℕ} {xs : List ℕ} {x₀ x : Da
   have hm : ∀ b, b < O + done.length ∨ O + done.length + xs.length ≤ b → y.mem b = x.mem b :=
     hcf
   refine ⟨by omega, by regs_frame,
-    hs.keep (reads := Set.Ico S (S + (st.map Prod.fst).length * 1))
+    hs.keep (reads := Set.Ico S (S + (st.map Stored.addr).length * 1))
       (fun b hb => hm b (.inl (by simp at hb; have := hI.depth.1; omega))) subset_rfl,
     by regs_frame, by regs_frame, by regs_frame, by simp [hout']; omega,
     fun p hp => hI.enc p (.tail _ hp), fun q hq => ?_, hI.depth.2,
@@ -328,13 +331,14 @@ private theorem dispatch_leaf {w L S O H n a : ℕ} {xs : List ℕ} {x₀ x : Da
     rw [this, List.getElem_append_right (by omega)]
 
 private theorem dispatch_empty {w L S O H n a : ℕ} {x₀ x : Data 14}
-    {st : List (ℕ × Rope ℕ)} {done : List ℕ} (hLS : L ≤ S)
-    (hI : Inv L S O H n x₀ x ((a, .empty) :: st) done)
+    {st : List (Stored)} {done : List ℕ} (hLS : L ≤ S)
+    (hI : Inv L S O H n x₀ x (⟨a, .empty⟩ :: st) done)
     (hfit : Fits w (O + n)) (hcur : x.regs rCur = a) :
     ∃ y, ExecWithin w dispatch x y 6 ∧ y.mem = x.mem ∧
       (∀ i, i ≠ rTag → i ≠ rTmp → y.regs i = x.regs i) ∧
       Inv L S O H n x₀ y st done := by
   have he := hI.enc _ (.head _)
+  dsimp only at he
   have h0 : x.mem a = 0 := (hI.frame a (.inl (by have := he.le; omega))).trans he.2.1
   have hone := hI.one
   have f0 : Fits w 0 := hfit.of_le (by omega)
@@ -345,15 +349,15 @@ private theorem dispatch_empty {w L S O H n a : ℕ} {x₀ x : Data 14}
   simpa using this
 
 private theorem toListStep_spec {w L S O H n a : ℕ} {t : Rope ℕ} {x₀ x : Data 14}
-    {st : List (ℕ × Rope ℕ)} {done : List ℕ} (hLS : L ≤ S) (hSO : S + H + 1 ≤ O)
-    (hfit : Fits w (O + n)) (hI : Inv L S O H n x₀ x ((a, t) :: st) done)
+    {st : List (Stored)} {done : List ℕ} (hLS : L ≤ S) (hSO : S + H + 1 ≤ O)
+    (hfit : Fits w (O + n)) (hI : Inv L S O H n x₀ x (⟨a, t⟩ :: st) done)
     (htop : x.regs rTop = st.length + 1)
-    (hs : WordStack.Holds wordSpec S (a :: st.map Prod.fst) x.mem) :
+    (hs : WordStack.Holds wordSpec S (a :: st.map Stored.addr) x.mem) :
     ∃ y st' done', ExecWithin w toListStep x y (19 + 7 * (done'.length - done.length)) ∧
-      y.regs rTop = st'.length ∧ WordStack.Holds wordSpec S (st'.map Prod.fst) y.mem ∧
+      y.regs rTop = st'.length ∧ WordStack.Holds wordSpec S (st'.map Stored.addr) y.mem ∧
       Inv L S O H n x₀ y st' done' ∧
-      pendingRecords st' + 1 = pendingRecords ((a, t) :: st) ∧
-      done' ++ pending st' = done ++ pending ((a, t) :: st) ∧ done.length ≤ done'.length := by
+      pendingRecords st' + 1 = pendingRecords (⟨a, t⟩ :: st) ∧
+      done' ++ pending st' = done ++ pending (⟨a, t⟩ :: st) ∧ done.length ≤ done'.length := by
   have hlen : st.length ≤ H := by have := hI.depth.1; omega
   obtain ⟨x₁, hpop, htop₁, hs₁, hcur₁, hm₁, hr₁⟩ := pop_spec (w := w) hI.stack (by simpa using htop)
     hI.one hs (hfit.of_le (by simp; omega))
@@ -374,9 +378,9 @@ private theorem toListStep_spec {w L S O H n a : ℕ} {t : Rope ℕ} {x₀ x : D
       by simp [pendingRecords, records, Nat.add_comm], by simp [pending], le_rfl⟩
 
 private theorem toListLoop_spec {w L S O H n : ℕ} {x₀ : Data 14} (hLS : L ≤ S)
-    (hSO : S + H + 1 ≤ O) (hfit : Fits w (O + n)) (st : List (ℕ × Rope ℕ)) (done : List ℕ)
+    (hSO : S + H + 1 ≤ O) (hfit : Fits w (O + n)) (st : List (Stored)) (done : List ℕ)
     (x : Data 14) (hI : Inv L S O H n x₀ x st done) (htop : x.regs rTop = st.length)
-    (hs : WordStack.Holds wordSpec S (st.map Prod.fst) x.mem) :
+    (hs : WordStack.Holds wordSpec S (st.map Stored.addr) x.mem) :
     ∃ y, ExecWithin w toListLoop x y (21 * pendingRecords st + 7 * (n - done.length) + 2) ∧
       Inv L S O H n x₀ y [] (done ++ pending st) := by
   induction h : pendingRecords st using Nat.strong_induction_on generalizing st done x with
@@ -386,7 +390,7 @@ private theorem toListLoop_spec {w L S O H n : ℕ} {x₀ : Data 14} (hLS : L �
     match st with
     | [] => exact ⟨x, (ExecWithin.loop_exit (by simpa using hcond)).mono (by omega),
         by simpa [pending] using hI⟩
-    | (a, t) :: st =>
+    | ⟨a, t⟩ :: st =>
       obtain ⟨y, st', done', hy, htop', hs', hI', hrec, hpend, hle⟩ :=
         toListStep_spec hLS hSO hfit hI (by simpa using htop) (by simpa using hs)
       obtain ⟨z, hz, hIz⟩ := ih _ (by omega) st' done' y hI' htop' hs' rfl
@@ -413,11 +417,11 @@ theorem toListCode_spec {w L S O a : ℕ} {t : Rope ℕ} {x : Data 14} (hLS : L 
   wram_call (push_spec (w := w) (cap := t.structuralHeight + 1) (as := []) (x := _)
     hstack rfl rfl rfl trivial (Nat.zero_lt_succ _) (hfit.of_le (by omega)))
     with y₁ ⟨htop₁, hs₁, hm₁, hr₁⟩
-  have hI : Inv L S O t.structuralHeight t.toList.length x y₁ [(a, t)] [] :=
+  have hI : Inv L S O t.structuralHeight t.toList.length x y₁ [⟨a, t⟩] [] :=
     ⟨by regs_frame, by regs_frame, by regs_frame, by simpa using (by regs_frame :
       y₁.regs rOut = O), by simpa using he, by simp, by simp [Deep],
       fun b hb => hm₁ b (by omega), by simp⟩
-  wram_call (toListLoop_spec hLS hSO hfit [(a, t)] [] y₁ hI (by simpa using htop₁)
+  wram_call (toListLoop_spec hLS hSO hfit [⟨a, t⟩] [] y₁ hI (by simpa using htop₁)
     (by simpa using hs₁)) with y hIy
   simp only [List.nil_append, pending, List.map_cons, List.map_nil, List.flatten_cons,
     List.flatten_nil, List.append_nil] at hIy

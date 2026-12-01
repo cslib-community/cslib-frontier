@@ -28,6 +28,7 @@ as they are between versions of a persistent rope.
 ## Main definitions
 
 * `Rope.WordRAM.Encodes`: the records of a rope start at a given address and lie below a bound.
+* `Rope.WordRAM.Stored`: a rope together with the address of its top record.
 -/
 
 public section
@@ -62,5 +63,12 @@ theorem Encodes.congr {L : ℕ} {mem mem' : ℕ → ℕ} (hm : ∀ b < L, mem b 
       by rw [← hm _ (by omega), h1], by rw [← hm _ (by omega), h2],
       by rw [← hm _ (by omega)]; exact Encodes.congr hm hl,
       by rw [← hm _ (by omega)]; exact Encodes.congr hm hr⟩
+
+/-- A rope together with the address of its top record, as programs keep it on a stack. -/
+structure Stored where
+  /-- The address of the rope's top record. -/
+  addr : ℕ
+  /-- The rope. -/
+  rope : Rope ℕ
 
 end Cslib.DataStructure.Rope.WordRAM
