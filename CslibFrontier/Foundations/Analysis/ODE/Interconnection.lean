@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Analysis.ODE.TransferFunction
 public import Mathlib.Data.Matrix.ColumnRowPartitioned
 import Mathlib.Analysis.Calculus.Deriv.Prod
-import Mathlib.LinearAlgebra.Matrix.SchurComplement
 import Mathlib.Topology.Instances.Matrix
 
 /-!
@@ -44,8 +43,8 @@ solutions of the two parts driven by the same input, and its output is the sum o
 ## Transfer functions
 
 Off the spectra of `A₁` and `A₂`, `H_series = H₂ H₁` (`LTISystem.transferFunction_series`) and
-`H_parallel = H₁ + H₂` (`LTISystem.transferFunction_parallel`), by the inverse of a block
-triangular matrix.
+`H_parallel = H₁ + H₂` (`LTISystem.transferFunction_parallel`), by the resolvent of a block
+lower-triangular matrix (`Matrix.inv_smul_one_sub_map_fromBlocks_zero₁₂`).
 
 ## Order of composition
 
@@ -136,12 +135,6 @@ private theorem hasDerivWithinAt_sumElim_iff {x₁ : ℝ → n₁ → ℝ} {x₂
     Sum.forall]
   rfl
 
-/-- `∀ t ∈ s, P t ∧ Q t` splits into two statements. -/
-private theorem forall_mem_and {s : Set ℝ} {P Q : ℝ → Prop} :
-    (∀ t ∈ s, P t ∧ Q t) ↔ (∀ t ∈ s, P t) ∧ ∀ t ∈ s, Q t :=
-  ⟨fun h => ⟨fun t ht => (h t ht).1, fun t ht => (h t ht).2⟩,
-    fun h t ht => ⟨h.1 t ht, h.2 t ht⟩⟩
-
 variable (S₁ : LTISystem n₁ m p)
 
 /-- **The series realization is the cascade.** A state curve `(x₁, x₂)` solves the series
@@ -160,7 +153,7 @@ theorem isSolutionOn_series_iff [Fintype p] (S₂ : LTISystem n₂ p q) {u : ℝ
     simp only [zero_mulVec, add_zero]
     congr 1
     abel
-  simp only [IsSolutionOn, e, hasDerivWithinAt_sumElim_iff, forall_mem_and]
+  simp only [IsSolutionOn, e, hasDerivWithinAt_sumElim_iff, imp_and, forall_and]
 
 /-- **The output of the series realization** is the output of `S₂` driven by the output of
 `S₁`. -/
@@ -183,7 +176,7 @@ theorem isSolutionOn_parallel_iff (S₂ : LTISystem n₂ m p) {u : ℝ → m →
     rw [parallel_A, parallel_B, fromBlocks_mulVec, fromRows_mulVec, Sum.elim_comp_inl,
       Sum.elim_comp_inr, ← Sum.elim_add_add]
     simp only [zero_mulVec, add_zero, zero_add]
-  simp only [IsSolutionOn, e, hasDerivWithinAt_sumElim_iff, forall_mem_and]
+  simp only [IsSolutionOn, e, hasDerivWithinAt_sumElim_iff, imp_and, forall_and]
 
 /-- **The output of the parallel realization** is the sum of the outputs of `S₁` and `S₂`. -/
 theorem parallel_output (S₂ : LTISystem n₂ m p) (x₁ : n₁ → ℝ) (x₂ : n₂ → ℝ) (v : m → ℝ) :
@@ -198,19 +191,7 @@ end Realization
 
 section TransferFunction
 
-variable {n₁ n₂ m p q : Type*} [DecidableEq n₁] [DecidableEq n₂]
-
-/-- `s I - [[A₁, 0], [C, A₂]]` over `ℂ`, as a block matrix. -/
-private theorem smul_one_sub_map_fromBlocks (A₁ : Matrix n₁ n₁ ℝ) (C : Matrix n₂ n₁ ℝ)
-    (A₂ : Matrix n₂ n₂ ℝ) (s : ℂ) :
-    s • (1 : Matrix (n₁ ⊕ n₂) (n₁ ⊕ n₂) ℂ) - (fromBlocks A₁ 0 C A₂).map (algebraMap ℝ ℂ) =
-      fromBlocks (s • 1 - A₁.map (algebraMap ℝ ℂ)) 0 (-C.map (algebraMap ℝ ℂ))
-        (s • 1 - A₂.map (algebraMap ℝ ℂ)) := by
-  rw [fromBlocks_map, ← fromBlocks_one, fromBlocks_smul, sub_eq_add_neg, fromBlocks_neg,
-    fromBlocks_add]
-  simp [sub_eq_add_neg]
-
-variable [Fintype n₁] [Fintype n₂]
+variable {n₁ n₂ m p q : Type*} [DecidableEq n₁] [DecidableEq n₂] [Fintype n₁] [Fintype n₂]
 
 /-- **The transfer function of a cascade is the product.** Off the spectra of `A₁` and `A₂`,
 `H_series s = H₂ s * H₁ s`. -/
@@ -218,11 +199,10 @@ theorem transferFunction_series [Fintype p] (S₁ : LTISystem n₁ m p) (S₂ : 
     {s : ℂ} (h₁ : IsUnit (s • (1 : Matrix n₁ n₁ ℂ) - S₁.A.map (algebraMap ℝ ℂ)))
     (h₂ : IsUnit (s • (1 : Matrix n₂ n₂ ℂ) - S₂.A.map (algebraMap ℝ ℂ))) :
     (S₁.series S₂).transferFunction s = S₂.transferFunction s * S₁.transferFunction s := by
-  rw [transferFunction, series_A, smul_one_sub_map_fromBlocks,
-    inv_fromBlocks_zero₁₂_of_isUnit_iff _ _ _ (iff_of_true h₁ h₂), series_B, series_C, series_D,
-    fromRows_map, fromCols_map, fromCols_mul_fromBlocks, fromCols_mul_fromRows]
-  simp only [transferFunction, Matrix.map_mul, Matrix.mul_zero, zero_add,
-    Matrix.mul_neg, Matrix.neg_mul, neg_neg, Matrix.mul_add, Matrix.add_mul, Matrix.mul_assoc]
+  rw [transferFunction, series_A, inv_smul_one_sub_map_fromBlocks_zero₁₂ _ _ _ _ h₁ h₂, series_B,
+    series_C, series_D, fromRows_map, fromCols_map, fromCols_mul_fromBlocks, fromCols_mul_fromRows]
+  simp only [transferFunction, Matrix.map_mul, Matrix.mul_zero, zero_add, Matrix.mul_add,
+    Matrix.add_mul, Matrix.mul_assoc]
   abel
 
 /-- **The transfer function of a parallel connection is the sum.** Off the spectra of `A₁` and
@@ -231,12 +211,10 @@ theorem transferFunction_parallel (S₁ : LTISystem n₁ m p) (S₂ : LTISystem 
     (h₁ : IsUnit (s • (1 : Matrix n₁ n₁ ℂ) - S₁.A.map (algebraMap ℝ ℂ)))
     (h₂ : IsUnit (s • (1 : Matrix n₂ n₂ ℂ) - S₂.A.map (algebraMap ℝ ℂ))) :
     (S₁.parallel S₂).transferFunction s = S₁.transferFunction s + S₂.transferFunction s := by
-  rw [transferFunction, parallel_A, smul_one_sub_map_fromBlocks, Matrix.map_zero _ (map_zero _),
-    neg_zero, inv_fromBlocks_zero₁₂_of_isUnit_iff _ _ _ (iff_of_true h₁ h₂), parallel_B,
-    parallel_C, parallel_D, fromRows_map, fromCols_map, fromCols_mul_fromBlocks,
-    fromCols_mul_fromRows]
-  simp only [transferFunction, Matrix.map_add _ (map_add _), Matrix.mul_zero, Matrix.zero_mul,
-    add_zero, neg_zero]
+  rw [transferFunction, parallel_A, inv_smul_one_sub_map_fromBlocks_zero₁₂ _ _ _ _ h₁ h₂,
+    Matrix.map_zero _ (map_zero _), Matrix.mul_zero, Matrix.zero_mul, parallel_B, parallel_C,
+    parallel_D, fromRows_map, fromCols_map, fromCols_mul_fromBlocks, fromCols_mul_fromRows]
+  simp only [transferFunction, Matrix.map_add _ (map_add _), Matrix.mul_zero, add_zero]
   abel_nf
 
 end TransferFunction

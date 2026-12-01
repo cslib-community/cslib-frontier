@@ -20,10 +20,11 @@ through a buffer, so neither loads the other and the cascade is the series conne
   `h t = 2 (exp (-t) - exp (-2 t))`, with energy `∫₀^∞ h² = 1/3`, certified by the existing exact
   energy checker `EnergyCert` on the composite model, with Gramian `[[1/3, 1/6], [1/6, 1/4]]` and
   the Lyapunov matrix `[[5/6, 1/6], [1/6, 1/4]]` (`-(Aᵀ P + P A) = 1`). Through
-  `RatLTI.toSystem_series` the energy is that of the real cascade of the real sections. The claims
+  `RatLTI.toSystem_series` the energy is that of the real cascade of the real sections. The claim
   `1/4` is rejected, and so is the same certificate for the cascade in the other order.
 * The parallel connection `rc₁ ∥ rc₂` has impulse response `exp (-t) + 2 exp (-2 t)` and energy
-  `17/6`, certified with the diagonal Gramian-type witness.
+  `17/6`, certified with the diagonal Lyapunov matrix `P = diag (1/2, 1/4)` (`-(Aᵀ P + P A) = 1`)
+  and the Gramian `W = [[1/2, 1/3], [1/3, 1/4]]`, which is not diagonal.
 -/
 
 set_option linter.privateModule false
@@ -102,7 +103,10 @@ example : both.A = [[-1, 0], [0, -2]] ∧ both.B = [[1], [2]] ∧ both.C = [[1, 
     both.D = [[0]] := by
   decide +kernel
 
-/-- The energy `∫₀^∞ (exp (-t) + 2 exp (-2 t))² dt = 17/6`. -/
+/-- The energy `∫₀^∞ (exp (-t) + 2 exp (-2 t))² dt = 17/6`. The witness is the diagonal Lyapunov
+matrix `P = diag (1/2, 1/4)` with `-(Aᵀ P + P A) = 1` (with `LDLᵀ` witnesses for `P ≻ 0` and
+`-(Aᵀ P + P A) ≻ 0`), the Gramian `W = [[1/2, 1/3], [1/3, 1/4]]` with `Aᵀ W + W A + Cᵀ C = 0`, and
+`tr (Bᵀ W B) = 17/6`. -/
 theorem bothEnergy_ok : (⟨[[1/2, 0], [0, 1/4]], ⟨⟨[[1], [0, 1]], [1/2, 1/4]⟩,
     ⟨[[1], [0, 1]], [1, 1]⟩⟩, [[1/2, 1/3], [1/3, 1/4]], 17/6⟩ : EnergyCert).check both = true := by
   decide +kernel
