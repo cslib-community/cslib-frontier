@@ -6404,6 +6404,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Priva
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Recognition
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Shamir
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Sources
+public import CslibFrontier.Crypto.Protocols.SecretSharing.BenalohLeichter
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Interpolation
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Product
