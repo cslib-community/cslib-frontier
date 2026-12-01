@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -55,11 +55,9 @@ the second level of the polynomial hierarchy in
 
 ## Main definitions
 
-* `Cslib.Complexity.coAM` is the class of languages whose complements belong to AM.
-
-* `Cslib.Complexity.IsMerlinArthurVerifier`, `Cslib.Complexity.MA`.
+* `Cslib.Complexity.IsMerlinArthurVerifier`, `Cslib.Complexity.MA`, `Cslib.Complexity.coMA`.
 * `Cslib.Complexity.arthurMerlinSlice`: reply-existence counting slice of an Arthur–Merlin verifier.
-* `Cslib.Complexity.IsArthurMerlinVerifier`, `Cslib.Complexity.AM`.
+* `Cslib.Complexity.IsArthurMerlinVerifier`, `Cslib.Complexity.AM`, `Cslib.Complexity.coAM`.
 
 ## Main results
 
@@ -108,6 +106,9 @@ theorem mem_MA : A ∈ MA enc ↔ ∃ (q p : Polynomial ℕ) (V : α × List Boo
     ComputableInPolyTime V (encPair enc encBits) encBool ∧
       IsMerlinArthurVerifier enc q p V A :=
   Iff.rfl
+
+/-- The complements of languages in `MA`, with respect to the same instance encoding. -/
+def coMA (enc : α ↪ List Bool) : Set (Set α) := {A | Aᶜ ∈ MA enc}
 
 /-! ### Arthur–Merlin -/
 

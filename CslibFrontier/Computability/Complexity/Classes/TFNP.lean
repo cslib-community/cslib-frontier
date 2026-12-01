@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -73,6 +73,12 @@ many-one reduction between the domains (`Cslib.Complexity.SearchReducible.polyTi
 * `Cslib.Complexity.searchDomain`, `Cslib.Complexity.IsTotalSearch`,
   `Cslib.Complexity.SolvesSearch`.
 * `Cslib.Complexity.FNP`, `Cslib.Complexity.FPSearch`, `Cslib.Complexity.TFNP`.
+* `Cslib.Complexity.NPMV`, `Cslib.Complexity.NPMVt`, `Cslib.Complexity.NPSV`,
+  `Cslib.Complexity.NPSVt`: nondeterministic polynomial-time multivalued and single-valued
+  function classes [Glaßer, Reitwießner and Selivanov, Definition
+  2.6][GlasserReitwiessnerSelivanov2008] (`NPMVt`, `NPSV`, and `NPSVt` are definitions only here;
+  the machine characterization of `NPMV` is in
+  `CslibFrontier.Computability.Complexity.Classes.NPMV.Machine`).
 * `Cslib.Complexity.verifierSearch`: the search problem of a verifier.
 * `Cslib.Complexity.searchSum`: the disjoint sum of two search problems.
 * `Cslib.Complexity.SearchReducible`, `Cslib.Complexity.SearchHard`,
@@ -102,6 +108,8 @@ many-one reduction between the domains (`Cslib.Complexity.SearchReducible.polyTi
   search?*][JohnsonPapadimitriouYannakakis1988]
 * [C. H. Papadimitriou, *Computational Complexity*][Papadimitriou94]
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
+* [C. Glaßer, C. Reitwießner, V. Selivanov, *The Shrinking Property for NP and
+  coNP*][GlasserReitwiessnerSelivanov2008]
 -/
 
 @[expose] public section
@@ -185,6 +193,30 @@ def FPSearch (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
 /-- The total search problems in `FNP` [Megiddo and Papadimitriou][MegiddoPapadimitriou1991]. -/
 def TFNP (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
   {R | R ∈ FNP enc ∧ IsTotalSearch R}
+
+/-- The partial multivalued functions computable in nondeterministic polynomial time
+[Glaßer, Reitwießner and Selivanov, Definition 2.6][GlasserReitwiessnerSelivanov2008].
+The output relation is polynomially balanced, and certification of an output may itself
+use a nondeterministic polynomial-time computation. The equivalence with the tagged-output
+machine formulation is proved in `CslibFrontier.Computability.Complexity.Classes.NPMV.Machine`. -/
+def NPMV (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
+  {R | (∃ p : Polynomial ℕ, ∀ a w, R a w → w.length ≤ p.eval (enc a).length) ∧
+    {aw | R aw.1 aw.2} ∈ NP (encPair enc encBits)}
+
+/-- The total functions in `NPMV`
+[Glaßer, Reitwießner and Selivanov, Definition 2.6][GlasserReitwiessnerSelivanov2008]. -/
+def NPMVt (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
+  {R ∈ NPMV enc | IsTotalSearch R}
+
+/-- The partial single-valued functions in `NPMV`
+[Glaßer, Reitwießner and Selivanov, Definition 2.6][GlasserReitwiessnerSelivanov2008]. -/
+def NPSV (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
+  {R ∈ NPMV enc | ∀ a w v, R a w → R a v → w = v}
+
+/-- The total functions in `NPSV`
+[Glaßer, Reitwießner and Selivanov, Definition 2.6][GlasserReitwiessnerSelivanov2008]. -/
+def NPSVt (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
+  {R ∈ NPSV enc | IsTotalSearch R}
 
 variable {enc : α ↪ List Bool} {R S : α → List Bool → Prop}
 

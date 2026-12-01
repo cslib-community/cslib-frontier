@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -18,6 +18,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Complexity.Reduction.OneOne
 public import CslibFrontier.Computability.Complexity.Reduction.TruthTableVariants
+import CslibFrontier.Computability.Complexity.Classes.NP.Image
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -95,6 +96,10 @@ oracle for `B` within polynomial time [Ladner, Lynch and Selman][LadnerLynchSelm
     to a problem in `P`, then `P = PP`.
   * `Cslib.Complexity.PSPACEHard.P_eq_PSPACE_of_turing_mem_P`: if a PSPACE-hard problem
     Turing-reduces to a problem in `P`, then `P = PSPACE`.
+* `Cslib.Complexity.PolyTimeTuringReducible.mem_NP_inter_coNP`: `PolyTimeTuringReducible`
+  repackaging of `Cslib.Complexity.PWithOracle_subset_NP_inter_coNP` for bit-language targets.
+* `Cslib.Complexity.PolyTimeTuringReducible.mem_NP_inter_coNP_of_decoder`: closure of `NP ∩ coNP`
+  under Turing reductions to a target whose encoding admits a polynomial-time decoder.
 * `Cslib.Complexity.NPHard.NP_eq_coNP_of_turing_mem_NP_inter_coNP`: if an NP-hard problem
   Turing-reduces to a problem in `NP ∩ coNP`, then `NP = coNP`.
 
@@ -495,15 +500,30 @@ theorem PSPACETuringHard.P_eq_PSPACE_of_mem_P {B : Set (List Bool)}
     (hB_hard : PSPACETuringHard encBits B) (hB : B ∈ P encBits) : P encBits = PSPACE encBits :=
   Set.Subset.antisymm P_subset_PSPACE (hB_hard.subset_P_of_mem_P hB encBits)
 
+/-- Repackages `PWithOracle_subset_NP_inter_coNP` in terms of `PolyTimeTuringReducible`:
+a language Turing-reducible to a bit language in `NP ∩ coNP` belongs to `NP ∩ coNP`. -/
+theorem PolyTimeTuringReducible.mem_NP_inter_coNP {B : Set (List Bool)}
+    (hAB : PolyTimeTuringReducible encA encBits A B) (hB : B ∈ NP encBits ∩ coNP encBits) :
+    A ∈ NP encA ∩ coNP encA :=
+  PWithOracle_subset_NP_inter_coNP hB.1 hB.2
+    (polyTimeTuringReducible_bits_iff_mem_PWithOracle.mp hAB)
+
+/-- Closure of `NP ∩ coNP` under polynomial-time Turing reductions to a target with a
+polynomial-time decoder, via `mem_NP_inter_coNP_image` and `PWithOracle_subset_NP_inter_coNP`. -/
+theorem PolyTimeTuringReducible.mem_NP_inter_coNP_of_decoder (D : Decoder encB)
+    (hAB : PolyTimeTuringReducible encA encB A B) (hB : B ∈ NP encB ∩ coNP encB) :
+    A ∈ NP encA ∩ coNP encA := by
+  have hImage := mem_NP_inter_coNP_image D hB
+  exact PWithOracle_subset_NP_inter_coNP hImage.1 hImage.2
+    (polyTimeTuringReducible_iff_mem_PWithOracle.mp hAB)
+
 /-- If an NP-hard problem Turing-reduces to a problem in `NP ∩ coNP`, then `NP = coNP`. -/
 theorem NPHard.NP_eq_coNP_of_turing_mem_NP_inter_coNP {B : Set (List Bool)}
     (hL : NPHard encL L) (hLB : PolyTimeTuringReducible encL encBits L B)
     (hB_np : B ∈ NP encBits) (hB_conp : B ∈ coNP encBits) :
     NP encBits = coNP encBits := by
   have hsub : NP encBits ⊆ coNP encBits := fun A hA =>
-    (PWithOracle_subset_NP_inter_coNP hB_np hB_conp
-      (polyTimeTuringReducible_bits_iff_mem_PWithOracle.mp
-        (hL.polyTimeTuringHard_of_turing hLB encBits A hA))).2
+    ((hL.polyTimeTuringHard_of_turing hLB encBits A hA).mem_NP_inter_coNP ⟨hB_np, hB_conp⟩).2
   ext A
   exact ⟨fun hA => hsub hA, fun hA => by
     simpa only [mem_coNP, compl_compl] using hsub (mem_coNP.mp hA)⟩

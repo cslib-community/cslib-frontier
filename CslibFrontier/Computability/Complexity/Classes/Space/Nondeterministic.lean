@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Erik Demaine, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Erik Demaine, Samuel Schlesinger
+Authors: Erik Demaine, Samuel Schlesinger, Christian Reitwiessner
 -/
 
 module
@@ -19,7 +19,9 @@ nondeterministic multi-tape machine decides within space `c₁ * s n + c₂`, fo
 space bound holds along every computation prefix, including rejecting branches; every branch
 halts, and on each input some finite time bounds all computation paths; the input tape is
 read-only and the output tape write-only. `Cslib.Complexity.coNSPACE enc s` consists of the
-complements of the problems in `NSPACE enc s`, under the same encoding.
+complements of the problems in `NSPACE enc s`, under the same encoding, and
+`Cslib.Complexity.CSL enc` defines context-sensitive languages by linear nondeterministic space
+`NSPACE enc id` (definition only; no grammar equivalence is proved here).
 
 The Immerman–Szelepcsényi theorem says that `NSPACE(s) = coNSPACE(s)` whenever
 `log₂ n ≤ s n` [Immerman1988] [Szelepcsenyi1987]
@@ -32,6 +34,8 @@ inductive-counting construction for logarithmic space.
 ## Main definitions
 
 * `Cslib.Complexity.NSPACE`: nondeterministic space classes.
+* `Cslib.Complexity.CSL`: context-sensitive languages via linear nondeterministic space
+  (definition only).
 * `Cslib.Complexity.coNSPACE`: their complements.
 
 ## Main results
@@ -65,6 +69,10 @@ on instances whose encoding under `enc` has length `n`. -/
 def NSPACE (enc : α ↪ List Bool) (s : ℕ → ℕ) : Set (Set α) :=
   {A | ∃ (k : ℕ) (State : Type) (_ : Finite State) (ntm : MultiTapeNTM k Bool State)
     (c₁ c₂ : ℕ), ntm.DecidesInSpace enc A fun a => c₁ * s (enc a).length + c₂}
+
+/-- Context-sensitive languages, presented by their linear nondeterministic space
+characterization. -/
+def CSL (enc : α ↪ List Bool) : Set (Set α) := NSPACE enc id
 
 /-- The complements of the problems in `NSPACE enc s`, with the same encoding. -/
 def coNSPACE (enc : α ↪ List Bool) (s : ℕ → ℕ) : Set (Set α) := {A | Aᶜ ∈ NSPACE enc s}
