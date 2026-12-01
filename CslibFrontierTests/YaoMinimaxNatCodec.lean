@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Communication.NOF.Randomized
+public import CslibFrontier.Computability.Communication.NOF.Protocol
 import CslibFrontier.Computability.CellProbe.Randomized
 import CslibFrontier.Computability.Complexity.NatCodec
 import CslibFrontier.Computability.Complexity.Problems.DominatingSet
@@ -74,21 +74,21 @@ private theorem depth_pos_of_distributionalError_le
   have hd0 : p.depth = 0 := by
     revert hlt
     cases p.depth <;> simp
-  have hconst : ∃ z₀, ∀ x, p.run x = z₀ := by
-    cases p with
-    | output z₀ => exact ⟨z₀, fun _ => rfl⟩
-    | speak i f p₀ p₁ => simp [NOF.Protocol.depth] at hd0
-  obtain ⟨z₀, hz₀⟩ := hconst
-  have herr : p.distributionalError
-      ((PMF.uniformOfFintype Bool).map fun b : Bool => fun _ : Fin 3 => b)
-      commonBitRel = 1 / 2 := by
-    rw [NOF.Protocol.distributionalError, Probability.PMF.errorProb, PMF.toOuterMeasure_map_apply,
-      Probability.PMF.toOuterMeasure_apply_toReal]
-    simp only [Fintype.sum_bool, Set.preimage_ofPred_eq, commonBitRel, hz₀, Set.mem_ofPred_eq,
-      PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, ENNReal.toReal_inv,
-      ENNReal.toReal_ofNat]
-    cases z₀ <;> norm_num
-  linarith
+  cases p with
+  | speak _ _ _ _ => simp at hd0
+  | output z₀ =>
+    have herr :
+        NOF.Protocol.distributionalError (.output z₀ : NOF.Protocol (fun _ : Fin 3 => Bool) Bool)
+          ((PMF.uniformOfFintype Bool).map fun b : Bool => fun _ : Fin 3 => b)
+          commonBitRel = 1 / 2 := by
+      rw [NOF.Protocol.distributionalError, ViewProtocol.distributionalError_eq,
+        Probability.PMF.errorProb, PMF.toOuterMeasure_map_apply,
+        Probability.PMF.toOuterMeasure_apply_toReal]
+      simp only [Fintype.sum_bool, Set.preimage_ofPred_eq, commonBitRel, ViewProtocol.run_output,
+        Set.mem_ofPred_eq, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
+        ENNReal.toReal_inv, ENNReal.toReal_ofNat]
+      cases z₀ <;> norm_num
+    linarith
 
 /-- Hard Yao on the finite 3-player promise set `constPromise`: proving distributional complexity
 `≤ 1` against every promise distribution yields `ecomplexity ≤ 1`, and matching the uniform
@@ -98,13 +98,15 @@ theorem nof_constPromise_yao :
       (⨆ (ν : PMF (Fin 3 → Bool)) (_ : ∀ x ∈ ν.support, x ∈ constPromise),
         NOF.Protocol.distributionalComplexity (1 / 4) commonBitRel ν) = 1 := by
   have hle : NOF.PublicCoin.ecomplexity (1 / 4) commonBitRel constPromise ≤ (1 : ℕ) := by
-    refine NOF.PublicCoin.ecomplexity_le_of_forall_distributionalComplexity_le fun ν hν => ?_
+    refine ViewProtocol.PublicCoin.ecomplexity_le_of_forall_distributionalComplexity_le
+      fun ν hν => ?_
     have herr : announceZero.distributionalError ν commonBitRel ≤ 1 / 4 := by
-      have hpure := NOF.PublicCoin.solves_pure announceZero_solves (by norm_num : (0 : ℝ) ≤ 1 / 4)
+      have hpure :=
+        ViewProtocol.PublicCoin.solves_pure announceZero_solves (by norm_num : (0 : ℝ) ≤ 1 / 4)
       obtain ⟨q, hq, hqerr⟩ := hpure.exists_distributionalError_le ν hν
       obtain rfl := (PMF.mem_support_pure_iff announceZero q).mp hq
       exact hqerr
-    exact (NOF.Protocol.distributionalComplexity_le_depth herr).trans
+    exact (ViewProtocol.distributionalComplexity_le_depth herr).trans
       (by simp [announceZero_depth])
   let ν₀ : PMF (Fin 3 → Bool) := (PMF.uniformOfFintype Bool).map fun b : Bool => fun _ : Fin 3 => b
   have hν₀ : ∀ x ∈ ν₀.support, x ∈ constPromise := by
@@ -112,25 +114,25 @@ theorem nof_constPromise_yao :
     rcases (PMF.mem_support_map_iff _ _ _).mp hx with ⟨b, -, rfl⟩
     exact ⟨b, rfl⟩
   have hge : (1 : ℕ∞) ≤ NOF.PublicCoin.ecomplexity (1 / 4) commonBitRel constPromise := by
-    refine le_trans ?_ (NOF.PublicCoin.distributionalComplexity_le_ecomplexity hν₀)
-    exact NOF.Protocol.le_distributionalComplexity_iff.mpr fun _ hp =>
+    refine le_trans ?_ (ViewProtocol.PublicCoin.distributionalComplexity_le_ecomplexity hν₀)
+    exact ViewProtocol.le_distributionalComplexity_iff.mpr fun _ hp =>
       depth_pos_of_distributionalError_le hp
   have heq : NOF.PublicCoin.ecomplexity (1 / 4) commonBitRel constPromise = 1 :=
     le_antisymm hle hge
-  exact ⟨heq, (NOF.PublicCoin.ecomplexity_eq_iSup_distributionalComplexity).symm.trans heq⟩
+  exact ⟨heq, (ViewProtocol.PublicCoin.ecomplexity_eq_iSup_distributionalComplexity).symm.trans heq⟩
 
 -- Concrete NOF majority amplification: 4 (= 2 * 2) independent runs of a 1-bit protocol solving
 -- with error `1 / 3` amplify error down to `(4 * (1 / 3) * (1 - 1 / 3)) ^ 2 = 64 / 81` at depth
 -- at most `4`.
 example (μ : NOF.PublicCoin (fun _ : Fin 3 => Bool) Bool)
     (hμ : μ.Solves (1 / 3) (fun x b => x 0 = b) constPromise) (hd : μ.depth ≤ (1 : ℕ)) :
-    (μ.amplify 2).Solves (64 / 81) (fun x b => x 0 = b) constPromise ∧
+    (μ.amplify 2).Solves NOF.view (64 / 81) (fun x b => x 0 = b) constPromise ∧
       (μ.amplify 2).depth ≤ (4 : ℕ) := by
   have hsol := hμ.amplify (by norm_num : (1 / 3 : ℝ) ≤ 1 / 2) 2
   have hnum : ((4 * (1 / 3 : ℝ) * (1 - 1 / 3)) ^ 2 : ℝ) = 64 / 81 := by norm_num
   rw [hnum] at hsol
   refine ⟨hsol, ?_⟩
-  exact (NOF.PublicCoin.depth_amplify_le hd 2).trans (by decide)
+  exact (ViewProtocol.PublicCoin.depth_amplify_le hd 2).trans (by decide)
 
 /-! ### Model-generic `RandomizedCost`: `StdSimplex` Yao minimax and coin fixing -/
 

@@ -91,7 +91,7 @@ example : encFormula 0 .false = [true, false, false] := by
 example (α : Type) (encoding : α ↪ List Bool) (left middle right : Tree α)
     (flag : Bool) (label : α) :
     encTree α encoding (.fork left flag middle label right) =
-      frame (true :: true :: encPair encBool encoding (flag, label)) ++
+      delimit (true :: true :: encPair encBool encoding (flag, label)) ++
         encTree α encoding left ++ encTree α encoding middle ++ encTree α encoding right := by
   simp [encTreeTokenEncoding, List.append_assoc]
 
@@ -184,10 +184,10 @@ set_option linter.hashCommand false in
 
 -- A complete leaf frame with an overlong Boolean scalar is still malformed.
 set_option linter.hashCommand false in
-#guard (treeCodec.decode (frame [true, false, true, true])).isNone
+#guard (treeCodec.decode (delimit [true, false, true, true])).isNone
 
 set_option linter.hashCommand false in
-#guard (treeCodec.decode (frame [])).isNone
+#guard (treeCodec.decode (delimit [])).isNone
 
 -- Removing the final complete child frame leaves a well-framed but incomplete tree.
 set_option linter.hashCommand false in

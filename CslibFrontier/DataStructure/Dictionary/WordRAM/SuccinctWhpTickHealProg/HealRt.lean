@@ -16,9 +16,8 @@ import CslibFrontier.Tactic.Realize
 # Runtime Bundle, Capacity Bounds, and Monadic Step Combinators for `SuccinctWhp` Self-Healing
 
 This internal support module provides the 16-word `HealRt` runtime parameter bundle, bucket/pool
-conservation bounds under `GoodSeedOnState`, `clampSubProg`, stateless loop-safety induction
-`iterationSafe_of_stateless_step`, and bundled `StepSpec` monadic bind/read/write combinators shared
-across the parallel `csrToFastGenProg` phase modules.
+conservation bounds under `GoodSeedOnState`, `clampSubProg`, and bundled `StepSpec` monadic
+bind/read/write combinators shared across the parallel `csrToFastGenProg` phase modules.
 
 ## Main definitions
 
@@ -31,21 +30,17 @@ across the parallel `csrToFastGenProg` phase modules.
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.csrToFast_bounds_of_good`, `hl_bounds`:
-  backyard overflow and segment index bounds under `GoodSeedOnState` and `WhpLargeEnv`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.hl_bounds`: segment index bounds under
+  `WhpLargeEnv`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_mkHealRtGen`,
   `mkHealRtGenProg_spec`, `realizes_clampSub`, `clampSubProg_spec`: realization and exactness
   specifications for `mkHealRtGenProg` and `clampSubProg`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.iterationSafe_of_stateless_step`: generic
-  `iterationSafe` induction for counter-incrementing loops with state-independent preconditions.
 -/
 
 public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
-open Finset
-open scoped BigOperators
 open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.StateTransitionSpec (clientState_bind clientResult_bind)
@@ -57,93 +52,6 @@ open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.Dynamic (logLogFactor one_le_logLogFactor)
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
-
-/-! ## Pure Capacity Bounds -/
-
-/-- Recurrence, summation, and monotonicity properties of `buildBackPrefix`. -/
-theorem backPrefix_spec (M cf : ℕ) (fbStart : ℕ → ℕ) :
-    let bp := buildBackPrefix M cf fbStart
-    bp 0 = 0 ∧
-    (∀ b < M, bp (b + 1) = bp b + ((fbStart (b + 1) - fbStart b) - cf)) ∧
-    (∀ k ≤ M, bp k = ∑ b ∈ range k, ((fbStart (b + 1) - fbStart b) - cf)) ∧
-    (∀ x y, x ≤ y → y ≤ M → bp x ≤ bp y) := by
-  have hadj : ∀ b < M,
-      buildBackPrefix M cf fbStart (b + 1) =
-        buildBackPrefix M cf fbStart b + ((fbStart (b + 1) - fbStart b) - cf) := fun b hb => by
-    dsimp only [buildBackPrefix]; simp only [hb, ↓reduceIte]
-  refine ⟨rfl, hadj, fun k hk => ?_, fbStart_mono_of_adj fun b hb => by
-    rw [hadj b hb]; exact Nat.le_add_right _ _⟩
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    have hk_lt : k < M := Nat.lt_of_succ_le hk
-    rw [Finset.sum_range_succ, ← ih hk_lt.le, hadj k hk_lt]
-
-/-- Under `GoodSeedOnState`, every bucket's backyard overflow fits within `capBackWhp n_max`, total
-bucket load fits within `totalLocalCoordsWhp n_max`, and total backyard occupancy fits within
-`poolSizeWhp n_max`. -/
-theorem csrToFast_bounds_of_good {c U V n_max : ℕ}
-    (hth : whpThreshold c ≤ n_max)
-    {θ : SeedWhp c U n_max} {csr : CsrState} {dict : Dictionary.State U}
-    (hcsr : ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict)
-    (hgood : GoodSeedOnState c U n_max θ dict) :
-    let M := numBucketsWhp n_max
-    let cf := capFrontWhp n_max
-    let cb := capBackWhp n_max
-    let bp := buildBackPrefix M cf csr.fbStart
-    (∀ b < M,
-      (csr.fbStart (b + 1) - csr.fbStart b) - cf < cb ∧
-      csr.fbStart (b + 1) - csr.fbStart b ≤ totalLocalCoordsWhp n_max) ∧
-    bp M ≤ poolSizeWhp n_max := by
-  obtain ⟨hcard_b, hcard_dom⟩ := hcsr.bucket_and_dom_card
-  obtain ⟨_, _, hfbM_le, _, _, _⟩ := hcsr
-  obtain ⟨_, _, hbp_sum, _⟩ := backPrefix_spec (numBucketsWhp n_max) (capFrontWhp n_max)
-    csr.fbStart
-  let X_fin : Fin (numBucketsWhp n_max) → ℕ :=
-    fun b => csr.fbStart (b.val + 1) - csr.fbStart b.val
-  have hsum_X : ∑ b : Fin (numBucketsWhp n_max), X_fin b = csr.fbStart (numBucketsWhp n_max) := by
-    have hdom_sum : #(Dictionary.dom dict) = ∑ b : Fin (numBucketsWhp n_max), X_fin b := by
-      rw [Finset.card_eq_sum_ones]
-      have h1_sum : ∀ u ∈ Dictionary.dom dict,
-          (1 : ℕ) = ∑ b : Fin (numBucketsWhp n_max),
-            if feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b.val then 1
-            else 0 := by
-        intro u _
-        let b₀ : Fin (numBucketsWhp n_max) :=
-          ⟨feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val,
-            feistelBucket_lt (bWhp n_max) (bktHash c U n_max θ.1) u.val⟩
-        rw [Fintype.sum_eq_single b₀]
-        · simp [b₀]
-        · intro b' hb'
-          have hne : feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val ≠ b'.val :=
-            fun h => hb' (Fin.ext h.symm)
-          simp only [hne, ↓reduceIte]
-      calc ∑ u ∈ Dictionary.dom dict, 1
-          = ∑ u ∈ Dictionary.dom dict, ∑ b : Fin (numBucketsWhp n_max),
-              if feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b.val then 1
-              else 0 := Finset.sum_congr rfl h1_sum
-        _ = ∑ b : Fin (numBucketsWhp n_max), ∑ u ∈ Dictionary.dom dict,
-              if feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b.val then 1
-              else 0 := Finset.sum_comm
-        _ = ∑ b : Fin (numBucketsWhp n_max), X_fin b := by
-            refine Fintype.sum_congr _ _ fun b => ?_
-            rw [← Finset.card_filter, hcard_b b]
-    exact hdom_sum.symm.trans hcard_dom
-  obtain ⟨hback_lt_cb, _, hpool_le⟩ := sum_sub_capFront_le_poolSize hth X_fin
-    (hsum_X.trans_le hfbM_le)
-    (fun b => by
-      have hb := (hgood.2.1 b).1
-      rwa [hcard_b b, hcard_dom, ← hsum_X] at hb)
-    (fun b => by
-      have hb := (hgood.2.1 b).2
-      rwa [hcard_b b, hcard_dom, ← hsum_X] at hb)
-  have hbpM_eq : buildBackPrefix (numBucketsWhp n_max) (capFrontWhp n_max) csr.fbStart
-      (numBucketsWhp n_max) = ∑ b : Fin (numBucketsWhp n_max), (X_fin b - capFrontWhp n_max) := by
-    rw [hbp_sum (numBucketsWhp n_max) le_rfl, ← Fin.sum_univ_eq_sum_range]
-  refine ⟨fun b hb => ?_, hbpM_eq ▸ hpool_le⟩
-  have hcb := hback_lt_cb ⟨b, hb⟩
-  dsimp only [X_fin] at hcb
-  exact ⟨hcb, by unfold totalLocalCoordsWhp; omega⟩
 
 /-! ## `HealRt` 16-Word Runtime Bundle -/
 
@@ -275,20 +183,14 @@ theorem hl_bounds {c U V w n_max base : ℕ}
   have hM_ge := (large_bounds_lt_n_max hth).1
   have h16M := sixteen_mul_numBuckets_le_n_max hth
   have hcb_le : capBackWhp n_max ≤ (slabScale n_max) ^ 12 := by
-    unfold capBackWhp
-    calc 2 * (slabScale n_max) ^ 11 ≤ slabScale n_max * (slabScale n_max) ^ 11 :=
-          Nat.mul_le_mul_right _ hL2
-      _ = (slabScale n_max) ^ 12 := by ring
+    unfold capBackWhp; rw [pow_succ' _ 11]; exact Nat.mul_le_mul_right _ hL2
   have hMcb : numBucketsWhp n_max * capBackWhp n_max ≤ n_max :=
     (Nat.mul_le_mul_left _ hcb_le).trans hML12
   have htot3 := @totalLocalCoordsWhp_le_three_mul n_max
   have hL_pos : 1 ≤ (slabScale n_max) ^ 12 := Nat.one_le_pow 12 _ (slabScale_pos n_max)
   have h1024 : 1024 * (slabScale n_max) ^ 12 ≤ n_max :=
     (Nat.mul_le_mul_right _ hM_ge).trans hML12
-  have h2tot : 2 * totalLocalCoordsWhp n_max < n_max := by
-    calc 2 * totalLocalCoordsWhp n_max ≤ 6 * (slabScale n_max) ^ 12 := by omega
-      _ < 1024 * (slabScale n_max) ^ 12 := by omega
-      _ ≤ n_max := h1024
+  have h2tot : 2 * totalLocalCoordsWhp n_max < n_max := by omega
   have htc_le : trieChildEntriesWhp c n_max ≤ n_max := by
     have hsub := (sublinear_table_bits_le hth).2.2.2.1
     exact (Nat.le_mul_of_pos_right _ (globalPtrBits_pos_of_large hth)).trans hsub
@@ -328,25 +230,7 @@ theorem clampSubProg_spec {ps tb w F : ℕ} (hle : tb ≤ ps) (s : Memory.State)
   rw [ite_eq_left hle]
   exact ⟨rfl, rfl, validProg_pure _⟩
 
-/-! ## Shared Loop-Safety & Monadic `StepSpec` Combinators -/
-
-/-- Generic `iterationSafe` induction for counter-incrementing loops `Cfg × ℕ → Memory.Prog ℕ`
-whose step precondition holds for every `i < N` independently of memory state. -/
-theorem iterationSafe_of_stateless_step {Cfg : Type} (step : Cfg × ℕ → Memory.Prog ℕ)
-    (Pre : ℕ → Cfg × ℕ → Memory.State → Prop) {w N : ℕ} {cfg : Cfg}
-    (hpre : ∀ i < N, ∀ s, Pre w (cfg, i) s)
-    (hres : ∀ i < N, ∀ s, (Memory.spec 0).clientResult s (step (cfg, i)) = i + 1) :
-    ∀ rem i₀ (s : Memory.State), i₀ + rem ≤ N →
-      iterationSafe step Pre w cfg rem i₀ s := by
-  intro rem
-  induction rem with
-  | zero => intro _ _ _; exact trivial
-  | succ rem ih =>
-    intro i₀ s hle
-    have hi : i₀ < N := by omega
-    refine ⟨hpre i₀ hi s, ?_⟩
-    rw [clientState_width, clientResult_width, hres i₀ hi s]
-    exact ih (i₀ + 1) _ (by omega)
+/-! ## Shared Monadic `StepSpec` Combinators -/
 
 /-- Bundled `clientState`, `clientResult`, and `ValidProg` specification for `Memory.spec 0`,
 allowing monadic `do`-blocks to be discharged in a single pass instead of three separate passes. -/

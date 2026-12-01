@@ -36,15 +36,16 @@ the checks and how to record a concise before/after example without a separate a
 
 ## Validate the client, then the change
 
-Begin with diagnostics for the changed file and a representative downstream client. To establish
-public API usability, use a `module` client with ordinary imports of the API, exercising intended
-operations through exposed bodies or public equations.
-[QuantumOracleModule.lean](../../CslibFrontierTests/QuantumOracleModule.lean) is a complete example.
-A test without `module`, or using `import all` for that API, has broader access and cannot
+Begin with diagnostics for the changed file and a representative downstream client. The evidence
+that a public API is usable is a `module` client with ordinary imports of it, preferably a library
+module; then no test client is needed. A test client such as
+[QuantumOracleModule.lean](../../CslibFrontierTests/QuantumOracleModule.lean) is for an API that no
+library module uses yet and whose access is in doubt.
+A client without `module`, or using `import all` for that API, has broader access and cannot
 establish usability for ordinary clients. Intentional internal, metaprogramming and axiom tests
-keep their documented access and supplement this evidence.
+keep their documented access.
 
-For new bundled hypotheses, provide a satisfying instance; use a negative case when it exposes vacuity or a model boundary. Tests should exercise behavior or the interface rather than restate a theorem by name.
+For new bundled hypotheses, provide a satisfying instance; use a negative case when it exposes vacuity or a model boundary. An instance in the library suffices. Add other tests only for a specific risk that neither the proof nor a library caller covers, or where another rule requires one.
 
 After adding a library file, run `lake exe mk_all` to regenerate the aggregate. New tests belong in `CslibFrontierTests/` and are included by a Lake glob. At a local validation checkpoint:
 
@@ -68,7 +69,7 @@ lake exe lint-style
 lake exe checkInitImports
 ```
 
-`scripts/check.sh` restores available caches and runs every locally reproducible step from CI's parallel `source-checks` and `lean-checks` jobs, whose results feed the required `ci-checks` aggregator, with CI's commands: these gates (`lean-checks` and `full_check.py` build `CslibFrontierTests` inside the `lake build --wfail --iofail` step so test compilation overlaps with long-pole library modules; pull requests scope `lake lint` to affected library modules via `quick_check.py --lint-only` when within thresholds, while merge groups keep whole-library `lake lint`, and pull requests and merge groups skip Lean-fixture Python tooling unit tests on non-tooling diffs), the Python tooling tests, source hygiene, the encoding readability and projection chain ratchets, documentation pins, and the tidy statement ratchet, result registry and changed-file lints that read the build outputs. [`scripts/full_check.py`](../../scripts/full_check.py) lists the steps and why the rest stay CI-only. After the Lean gates, it also re-elaborates built root-package sources whose outputs Lake restored from the shared local artifact cache without their warnings, including unchanged clients ([diagnosis](troubleshooting.md#diagnose-warnings-that-only-ci-reports)). A successful hosted run covering the final revision supplies this evidence without a duplicate local run. Required CI and merge-group checks still apply. Documentation-only changes need consistency, link and introduced Lean-example checks rather than a whole-library rebuild. Validation-tool changes also need direct checks of their changed behavior. [Validation policy](../../AGENTS.md#validation-sequence)
+`scripts/check.sh` restores available caches and runs every locally reproducible step from CI's parallel `source-checks` and `lean-checks` jobs, whose results feed the required `ci-checks` aggregator, with CI's commands: these gates (`lean-checks` and `full_check.py` build `CslibFrontierTests` inside the `lake build --wfail --iofail` step so test compilation overlaps with long-pole library modules; pull requests scope `lake lint` to affected library modules via `quick_check.py --lint-only` when within thresholds, merge groups and `main` pushes skip it, a daily workflow runs whole-library `lake lint` on `main`, and pull requests and merge groups skip Lean-fixture Python tooling unit tests on non-tooling diffs), the Python tooling tests, source hygiene, the encoding readability and projection chain ratchets, documentation pins, and the tidy statement ratchet, result registry and changed-file lints that read the build outputs. [`scripts/full_check.py`](../../scripts/full_check.py) lists the steps and why the rest stay CI-only. After the Lean gates, it also re-elaborates built root-package sources whose outputs Lake restored from the shared local artifact cache without their warnings, including unchanged clients ([diagnosis](troubleshooting.md#diagnose-warnings-that-only-ci-reports)). A successful hosted run covering the final revision supplies this evidence without a duplicate local run. Required CI and merge-group checks still apply. Documentation-only changes need consistency, link and introduced Lean-example checks rather than a whole-library rebuild. Validation-tool changes also need direct checks of their changed behavior. [Validation policy](../../AGENTS.md#validation-sequence)
 
 This split overlaps work rather than removing it. It adds another checkout and runner plus the aggregator's scheduling time, and saves only source-check time that would otherwise extend the slower Lean path. Treat measured wall-time improvements as run-specific rather than a fixed reduction.
 
@@ -103,7 +104,7 @@ The axiom audit checks allowed dependencies of declarations stored in imported C
 ## Make the handoff reviewable
 
 Before approval, inspect the CI **Parallel-definition**, **Duplicate-statement**,
-**Repeated-proof-block** and **High-fan-in module impact** notices for the reviewed revision.
+**Repeated-proof-block**, **Long-proof** and **High-fan-in module impact** notices for the reviewed revision.
 Follow the source links, compare both declarations or proof
 blocks, and record reuse, generalization or the concrete reason to retain both. Link existing
 resolutions instead of repeating them. Skipped or incomplete scans need an explicit coverage
@@ -128,7 +129,7 @@ limitations and put validation after the explanation, linking detailed evidence.
 
 Link its task issue and source references, preserve contributor credit, and disclose AI tools and their role under the applicable policy. Obtain independent correctness/API review of the current revision. Reviewers read new and changed proofs against the rest of the file and nearby modules, because a diff does not show the existing proof that a new block repeats; a new copy of an argument the library already makes is a [review finding](../../AGENTS.md#review-cycle) when a shared lemma would pay under the [library quality standard](../../CONTRIBUTING.md#library-quality-standard). A reviewer who helped design or implement the change cannot supply that independence; agent review is not human approval.
 
-After fixes, request review of the affected delta. Changed reasoning, statement semantics and uncertain conflict resolutions require fresh review; a clean rebase may sometimes preserve existing approval. Integration requires maintainer authority as well as validation and review. State what is complete and what remains. When only a milestone is delivered, keep the broader objective visible and open or explicitly disposed of.
+After fixes, request review of the affected delta. Changed reasoning, statement semantics and uncertain conflict resolutions require fresh review; a clean rebase may sometimes preserve existing approval. Integration requires validation and independent review of the final revision, not human review; someone with write access other than the author queues it. State what is complete and what remains. When only a milestone is delivered, keep the broader objective visible and open or explicitly disposed of.
 
 Keep a source approval conditional while notices or other source questions still
 need review. When releasing that hold, link the earlier proof/API/caller assessment and record

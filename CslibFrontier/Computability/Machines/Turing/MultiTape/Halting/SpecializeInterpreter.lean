@@ -128,7 +128,7 @@ theorem universal_encodedUniversalInterpreter_specialize (controller program : D
         (eIn (specializeInterpreterRequest controller program x t)).map eBit,
         (specializeInterpreterResources controller program x t).onlineSteps) =
       ((eOut (universal
-        (controller, (frame (eDesc program) ++ x).map eBit, t))).map eBit, true) := by
+        (controller, (delimit (eDesc program) ++ x).map eBit, t))).map eBit, true) := by
   have hresources := specializeInterpreterResources_certifies controller program x t
   calc
     _ = ((eOut (universal (specializeInterpreterRequest controller program x t))).map eBit,

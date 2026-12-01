@@ -95,14 +95,14 @@ def symbol (s : State) (b : Option Bool) : Option Bool :=
 
 /-- The virtual input of the body: the framed registers followed by the input. On encoded
 registers and an encoded input it is the encoded pair. -/
-abbrev vinput (reg w : List Bool) : List Bool := frame reg ++ w
+abbrev vinput (reg w : List Bool) : List Bool := delimit reg ++ w
 
 /-- A round: a step of the simulated body, collecting its output; once the body has halted, stop
 if its output is empty, and otherwise start the body again on the registers it returned. -/
 def next (d : Desc) (p : State × Option Bool) : State :=
   if p.1.cfg.state.isNone then
     if p.1.acc.isEmpty then ⟨p.1.reg, p.1.pre, p.1.acc, p.1.cfg, true⟩
-    else ⟨p.1.acc.tail, frame p.1.acc.tail, [], init d, false⟩
+    else ⟨p.1.acc.tail, delimit p.1.acc.tail, [], init d, false⟩
   else ⟨p.1.reg, p.1.pre,
     p.1.acc ++ (VirtualWord.Native.machine d).emit (p.1.cfg, symbol p.1 p.2),
     (VirtualWord.Native.machine d).next (p.1.cfg, symbol p.1 p.2), false⟩
@@ -158,7 +158,7 @@ theorem next_inSpace (d : Desc) :
     (of_inO (.of_linear (ListEncoding.tail encBool)) :
       ComputableInSpace List.tail encBits encBits fun w => (encBits w).length) hacc
   have hrestart := encState_mk_budget htail
-    (budget_comp_linear (ComputableInSpace.frame encBits) htail) (budget_const [])
+    (budget_comp_linear (ComputableInSpace.delimit encBits) htail) (budget_const [])
     (budget_const (init d)) (budget_const false)
   have hempty := budget_comp_linear
     (of_inO (ComputableInDegree.isEmpty (enc₁ := encBool) (enc := encBits)).inO_one) hacc
@@ -218,7 +218,7 @@ theorem round_run (reg pre : List Bool) (t : ℕ)
 starts the body on the registers it returned. -/
 theorem round_halted (s : State) (h : s.cfg.state.isNone = true) (b : Option Bool) :
     next d (s, b) = if s.acc.isEmpty then ⟨s.reg, s.pre, s.acc, s.cfg, true⟩
-      else ⟨s.acc.tail, frame s.acc.tail, [], init d, false⟩ := by
+      else ⟨s.acc.tail, delimit s.acc.tail, [], init d, false⟩ := by
   simp only [next, h, ↓reduceIte]
 
 /-! ### The invariant -/
@@ -227,12 +227,12 @@ variable (N : ℕ) (regs : ℕ → List Bool) (T : ℕ → ℕ)
 
 /-- The state of the loop in round `j`, after `t` steps of the body on the registers `regs j`. -/
 def running (j t : ℕ) : State :=
-  ⟨regs j, frame (regs j), (VirtualWord.Native.machine d).output (vinput (regs j) w) t,
+  ⟨regs j, delimit (regs j), (VirtualWord.Native.machine d).output (vinput (regs j) w) t,
     (VirtualWord.Native.machine d).run (vinput (regs j) w) t, false⟩
 
 /-- The state in which the loop stops, after round `N`. -/
 def stopped : State :=
-  ⟨regs N, frame (regs N), [],
+  ⟨regs N, delimit (regs N), [],
     (VirtualWord.Native.machine d).run (vinput (regs N) w) (T N), true⟩
 
 /-- The invariant of the loop whose body halts after `T j` steps in round `j` and which stops
@@ -245,7 +245,7 @@ def Inv (m : ℕ) (s : State) : Prop :=
 
 /-- The invariant holds at the start of the first round. -/
 theorem inv_start :
-    ∃ m, Inv d w N regs T m ⟨regs 0, frame (regs 0), [], init d, false⟩ :=
+    ∃ m, Inv d w N regs T m ⟨regs 0, delimit (regs 0), [], init d, false⟩ :=
   ⟨_, .inl ⟨0, Nat.zero_le _, 0, Nat.zero_le _, rfl, rfl⟩⟩
 
 variable {d w N regs T}
@@ -295,7 +295,7 @@ theorem eq_stopped_of_inv {m : ℕ} {s : State} (h : Inv d w N regs T m s)
 /-- Under the invariant, the state holds the registers of a round `j ≤ N`, their frame, a prefix
 of the output of the body, and a configuration of the body on the virtual input. -/
 theorem exists_of_inv {m : ℕ} {s : State} (h : Inv d w N regs T m s) :
-    ∃ j ≤ N, ∃ t, s.reg = regs j ∧ s.pre = frame (regs j) ∧
+    ∃ j ≤ N, ∃ t, s.reg = regs j ∧ s.pre = delimit (regs j) ∧
       s.acc.length ≤ ((VirtualWord.Native.machine d).output (vinput (regs j) w) (T j)).length ∧
       s.cfg = (VirtualWord.Native.machine d).run (vinput (regs j) w) t := by
   rcases h with ⟨j, hj, t, ht, rfl, -⟩ | ⟨rfl, -⟩
@@ -408,10 +408,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith {α ρ : Type} {enc
         Nat.mul_le_mul_left c (Nat.succ_le_succ (hT a j (by omega)))
       omega
   -- the first halt of the body in each round, on its virtual input
-  have hτ : ∀ a j, ∃ τ, tm.HaltsAt (tm.initCfg (vinput (encR (r a j)) (encA a))) τ := fun a j =>
-    let ⟨τ, _, h⟩ := exists_haltsAt_of_runsInTime (htm (r a j, a)).2.1
-    ⟨τ, h⟩
-  choose τ hτ using hτ
+  choose τ _ hτ using fun a j => exists_haltsAt_of_runsInTime (htm (r a j, a)).2.1
   have hrun (a : α) (j t : ℕ) (ht : t < τ a j) :
       ((VirtualWord.Native.machine (desc eS eBit tm)).run (vinput (encR (r a j)) (encA a))
         t).state.isNone = false :=
@@ -435,7 +432,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith {α ρ : Type} {enc
       ComputableInSpace (fun _ : α => b) encA encB fun a => S a + B a :=
     ComputableInSpace.budget_const b
   have hstart := encState_mk_budget hreg
-    (ComputableInSpace.budget_comp_linear (ComputableInSpace.frame encBits) hreg)
+    (ComputableInSpace.budget_comp_linear (ComputableInSpace.delimit encBits) hreg)
     (hconst encBits [])
     (hconst eCfg (Universal.init (desc eS eBit tm))) (hconst encBool false)
   have hloop := ComputableInSpace.queryLoop_of_invariant
@@ -456,14 +453,14 @@ theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith {α ρ : Type} {enc
     have hTj : c * (T (r a j, a) + 1) ≤ c * (B a + 1) :=
       Nat.mul_le_mul_left c (Nat.succ_le_succ (hT a j hj))
     have hlenR : s.reg.length = (encR (r a j)).length := by rw [hsreg]
-    have hlenP : s.pre.length = 2 * (encR (r a j)).length + 1 := by rw [hspre, length_frame]
+    have hlenP : s.pre.length = 2 * (encR (r a j)).length + 1 := by rw [hspre, length_delimit]
     have hlenA : s.acc.length ≤ c * (T (r a j, a) + 1) :=
       hsacc.trans ((congrArg List.length (hfinal a j)).le.trans (hout (r a j, a)))
     have hcfg := VirtualWord.Native.length_native_run_le_of_space eS tm
       (vinput (encR (r a j)) (encA a)) t (c * (T (r a j, a) + 1)) (htm (r a j, a)).2.2
     have hbud := hC (vinput (encR (r a j)) (encA a)).length (c * (T (r a j, a) + 1))
     have hlog := log2_add_le (2 * (encR (r a j)).length + 1) (encA a).length
-    rw [List.length_append, length_frame] at hbud hcfg
+    rw [List.length_append, length_delimit] at hbud hcfg
     rw [← hscfg] at hcfg
     change (encState s).length ≤ (7 + 6 * (c₀ + c) + 2 * c + 2 * (C * (c + 2 * (c₀ + c) + 3))) *
       (S a + B a + Nat.log2 (encA a).length + 1)
@@ -514,19 +511,18 @@ theorem _root_.Turing.MultiTapeTM.ComputableInSpace.loopWith_of_invariant {α ρ
       intro r hr
       cases hs : step (r, a) with
       | none =>
-        exact ⟨0, hs, fun j hj => absurd hj (Nat.not_lt_zero _), fun j hj => by
-          obtain rfl : j = 0 := Nat.le_zero.mp hj
-          exact ⟨m, hr⟩⟩
+        exact ⟨0, hs, fun j hj => absurd hj (Nat.not_lt_zero _),
+          fun j hj => ⟨m, (Nat.le_zero.mp hj).symm ▸ hr⟩⟩
       | some r' =>
         obtain ⟨m', hm', hr'⟩ := hround a m r r' hr hs
         obtain ⟨N, hN, hlt, hinv⟩ := ih m' hm' r' hr'
         have hG : G a r = r' := by simp only [G, hs, Option.getD_some]
-        refine ⟨N + 1, by rwa [Function.iterate_succ_apply, hG], fun j hj => ?_, fun j hj => ?_⟩
-        · rcases j with _ | j
+        refine ⟨N + 1, by rwa [Function.iterate_succ_apply, hG], ?_, ?_⟩
+        · rintro (_ | j) hj
           · simp only [Function.iterate_zero, id_eq, hs, Option.isSome_some]
           · rw [Function.iterate_succ_apply, hG]
             exact hlt j (by omega)
-        · rcases j with _ | j
+        · rintro (_ | j) hj
           · exact ⟨m, hr⟩
           · rw [Function.iterate_succ_apply, hG]
             exact hinv j (by omega)

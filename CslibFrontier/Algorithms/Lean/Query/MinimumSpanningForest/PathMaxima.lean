@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.PathMaxima.Boruvka
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.PathMaxima.ChainMaxima
+import CslibFrontier.Foundations.Data.Nat.Div
+import CslibFrontier.Foundations.Data.Nat.HalvingRecurrence
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.BigOperators.Ring.Finset
 
@@ -92,14 +94,6 @@ section King
 
 variable {ends F} {W : Type} [LinearOrder W] {w : E → W}
 
-omit [DecidableEq V] [DecidableEq E] in
-/-- Distinct vertices joined by a set of edges are joined only if the set is nonempty. -/
-private theorem nonempty_of_joins {T : Finset E} {u v : V} (huv : u ≠ v)
-    (h : Joins ends (T : Set E) u v) : T.Nonempty := by
-  rcases Relation.ReflTransGen.cases_tail h with rfl | ⟨b, -, e, he, -⟩
-  · exact absurd rfl huv
-  · exact ⟨e, he⟩
-
 variable {oracle : {ι : Type} → LEQuery E ι → ι}
 
 /-- **King's reduction** (after [King1997]). Let `j` be the first Borůvka level at which `u`
@@ -177,10 +171,10 @@ private theorem king (hw : Function.Injective w)
     simp at this
   set i := Nat.find hex - 1
   have hgi : g ∉ levelSet ends F oracle i := Nat.find_min hex (by omega)
-  have hgi' : g ∈ step ends F oracle (levelSet ends F oracle i) := by
-    rw [← levelSet_succ, show i + 1 = Nat.find hex by omega]
+  have hgi' : g ∈ levelSet ends F oracle (i + 1) := by
+    rw [show i + 1 = Nat.find hex by omega]
     exact Nat.find_spec hex
-  obtain ⟨c, hc, hcg⟩ := (mem_step.1 hgi').resolve_left hgi
+  obtain ⟨c, hc, hcg⟩ := (mem_levelSet_succ.1 hgi').resolve_left hgi
   obtain ⟨-, hgc, hcmin⟩ := phase_eval_eq_some horacle hcg
   obtain ⟨-, x₀, hx₀, y₀, hy₀, hxy₀⟩ := mem_leaving.1 hgc
   -- no edge lighter than `g` leaves the block `c`
@@ -337,15 +331,9 @@ private theorem mem_active_of_lt_mergeLevel
       active ends F (levelSet ends F oracle l) := by
   have hS := levelSet_subset (ends := ends) (F := F) horacle l
   have hn := (mergeLevel_spec horacle huv h).2.2.2 l hl
-  obtain ⟨y, hxy, hJ, hn'⟩ : ∃ y, x ≠ y ∧ Joins ends (F : Set E) x y ∧
-      ¬Joins ends (levelSet ends F oracle l : Set E) x y := by
-    rcases hx with rfl | rfl
-    · exact ⟨v, huv, h, hn⟩
-    · exact ⟨u, huv.symm, h.symm, fun h' => hn h'.symm⟩
-  obtain ⟨e, -, he⟩ := exists_mem_leaving subset_rfl hJ (mem_block_self _ x)
-    (fun hy => hn' ((mem_block hS).1 hy))
-  exact mem_active.2 ⟨block_mem_blocks
-    (mem_verts_of_joins subset_rfl hJ.symm hxy.symm), e, he⟩
+  rcases hx with rfl | rfl
+  · exact block_mem_active_of_not_joins hS h hn
+  · exact block_mem_active_of_not_joins hS h.symm fun h' => hn h'.symm
 
 omit [DecidableEq E] in
 private theorem mem_chainQueries {H : List (Finset E × (Finset V → Option E))}
@@ -496,20 +484,6 @@ theorem pathMaxima_eq_none_iff (hw : Function.Injective w)
     · exact hlt (Joins.refl _)
     · exact h (hle.mono (show {g | g ∈ F ∧ w g ≤ w f} ⊆ (F : Set E) from fun g hg => hg.1))
 
-/-- Counts that at least halve from each level to the next add up to at most twice the first. -/
-private theorem sum_le_two_mul_of_halving {N : ℕ → ℕ} (hhalf : ∀ l, 2 * N (l + 1) ≤ N l) :
-    ∀ d i, ∑ l ∈ range d, N (i + l) ≤ 2 * N i
-  | 0, i => by simp
-  | d + 1, i => by
-    rw [sum_range_succ']
-    have hs : ∀ l ∈ range d, N (i + (l + 1)) = N (i + 1 + l) := fun l _ => by
-      rw [show i + (l + 1) = i + 1 + l by omega]
-    rw [sum_congr rfl hs]
-    have := sum_le_two_mul_of_halving hhalf d (i + 1)
-    have := hhalf i
-    simp only [add_zero]
-    omega
-
 /-- **Comparison count of path maxima**, a step in the proof of Theorem 4.1 of
 [KhannaPuttermanSong2026] (the paper's Lemma 2.9, §2, p. 12), along King's route (after [King1997]
 and [Komlos1985]). Against an oracle comparing weights, `pathMaxima` on a forest `F` with `q`
@@ -528,12 +502,16 @@ theorem countQueries_pathMaxima_le
   -- the Borůvka phases
   have h₁ : (levels ends F (#F + 1) ∅).countQueries oracle ≤ 4 * N 0 := by
     rw [countQueries_levels_empty]
+    have hsum : ∑ l ∈ range (#F + 1), N l ≤ 2 * N 0 := by
+      have h := Nat.sum_range_le_of_pow_mul_le (b := 2) (d := 0) (c := N 0) (n := #F + 1) (f := N)
+        (by decide) fun l _ => by simpa using Nat.pow_mul_le_of_step hhalf l
+      simpa [mul_comm] using h
     calc ∑ l ∈ range (#F + 1),
           (phase ends F (levelSet ends F oracle l)).countQueries oracle
-        ≤ ∑ l ∈ range (#F + 1), 2 * N (0 + l) := sum_le_sum fun l _ => by
-          simpa using countQueries_phase_le hF (levelSet_subset horacle l)
-      _ = 2 * ∑ l ∈ range (#F + 1), N (0 + l) := (mul_sum _ _ _).symm
-      _ ≤ 4 * N 0 := by have := sum_le_two_mul_of_halving hhalf (#F + 1) 0; omega
+        ≤ ∑ l ∈ range (#F + 1), 2 * N l := sum_le_sum fun l _ =>
+          countQueries_phase_le hF (levelSet_subset horacle l)
+      _ = 2 * ∑ l ∈ range (#F + 1), N l := (mul_sum _ _ _).symm
+      _ ≤ 4 * N 0 := by omega
   -- Komlós's procedure
   set cq := chainQueries ends F (levelsOf ends F oracle) qs with hcq_def
   have hcq : cq.length ≤ 2 * qs.length := by

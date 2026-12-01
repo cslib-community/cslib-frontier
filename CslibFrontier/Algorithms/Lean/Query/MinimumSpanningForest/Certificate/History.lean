@@ -8,11 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Correctness
-public import CslibFrontier.Foundations.Combinatorics.MaximaVectors
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.PathMaxima
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.Foundations.Combinatorics.MaximaVectors
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Nat.Choose.Vandermonde
@@ -33,43 +32,36 @@ combinatorial data of the instance: `log |𝓗| ≤ 7 t² √(m n)`
 (`Cslib.Query.Certificate.log_card_histories_le`). The actual history under the comparison oracle
 of any injective weights lies in it (`Cslib.Query.Certificate.history_mem_histories`).
 
-The family is the product over the rounds of the following choices, as in the paper:
+The family is the product over the rounds of three choices, as in the paper:
 
-* the spokes, `∏ (deg v + 1)` choices (`Cslib.Query.Certificate.spokeChoices`);
-* the forest, a set of at most `n - 1` edges, `C(m + n - 1, n - 1)` choices
-  (`Cslib.Query.Certificate.forestChoices`);
+* the spokes, `∏ (deg v + 1)` choices;
+* the forest, a set of at most `n - 1` edges, `C(m + n - 1, n - 1)` choices;
 * given the spokes and the forest, the preference vector, from the family
   `Cslib.Query.Certificate.prefFamily` of at most `C(m + 2n, 2n)` vectors.
 
 **Preference vectors** (p. 20). Given the spokes and the forest, the preference of an edge `e` with
 ends `u, v` is forced to *find* when it is not projectable, and to *project* when it is
-projectable but `F` does not join `u` and `v`. For the remaining, *contested* edges
-(`Cslib.Query.Certificate.Contested`), the preference is *find* exactly when the maximum of the set
-`S_e` (`Cslib.Query.Certificate.candidates`) is a spoke, where `S_e` consists of the spokes `σ(u)`,
-`σ(v)` and the forest edges of the path from `u` to `v`, for the order of the weights in which
-spokes win ties (`Cslib.Query.Certificate.fst_eq_true_iff_prefersFind`). Lemma 3.9 then bounds the
-number of such vectors (`Cslib.exists_maxima_vectors_card_le_choose`).
+projectable but `F` does not join `u` and `v`. For the remaining, contested edges, the preference
+is *find* exactly when the maximum of its candidate set `S_e` (the spokes `σ(u)`, `σ(v)` and the
+forest edges of the path from `u` to `v`) is a spoke, for the order of the weights in which spokes
+win ties. Lemma 3.9 then bounds the number of such vectors
+(`Cslib.exists_maxima_vectors_card_le_choose`).
 
-Two choices make this precise.
+Two internal choices make this precise:
 
-* **A tagged ground set.** A spoke can also be a forest edge, so the ground set is
-  `Bool × E`, spokes tagged `true` and forest edges `false`, ordered by
-  `Cslib.Query.Certificate.tagKey`: weight first, then tag. Spokes then win ties in a genuine
-  linear order.
+* **A tagged ground set.** A spoke can also be a forest edge, so the ground set is `Bool × E`,
+  spokes tagged `true` and forest edges `false`, ordered by weight first and then tag. Spokes then
+  win ties in a genuine linear order.
 * **Path edges without paths.** The forest edges of the path between the ends of `e` are the forest
-  edges whose removal separates them (`Cslib.Query.Certificate.pathEdges`), a definition that does
-  not depend on the weights. For an acyclic forest joining the ends, the forest edges no heavier
-  than `k` join the ends exactly when every path edge is no heavier than `k`
-  (`Cslib.Query.Certificate.joins_le_iff_forall_mem_pathEdges`); the bottleneck edge of M2 is a
-  path edge.
+  edges whose removal separates them, a weight-independent definition. For an acyclic forest
+  joining the ends, the forest edges no heavier than `k` join the ends exactly when every path edge
+  is no heavier than `k`, via `Cslib.Multigraph.exists_bottleneck`.
 
 The family `prefFamily st I` is defined for any set `I` of edges, so that the estimator of §3.5
 (`Cslib.Query.Certificate.estimator`) uses it on the edges acting in a round.
 
 ## Main definitions
 
-* `Cslib.Query.Certificate.pathEdges`, `Cslib.Query.Certificate.Contested`,
-  `Cslib.Query.Certificate.candidates`, `Cslib.Query.Certificate.tagKey`.
 * `Cslib.Query.Certificate.prefVector`: the true preferences on a set of edges, *find* elsewhere.
 * `Cslib.Query.Certificate.prefFamily`: the preference vectors that the spokes and the forest
   allow.
@@ -78,8 +70,6 @@ The family `prefFamily st I` is defined for any set `I` of edges, so that the es
 
 ## Main results
 
-* `Cslib.Query.Certificate.fst_eq_true_iff_prefersFind`: a contested edge prefers *find* exactly
-  when the maximum of its candidate set is a spoke (p. 20).
 * `Cslib.Query.Certificate.prefVector_mem_prefFamily`,
   `Cslib.Query.Certificate.card_prefFamily_le_choose`: the true preferences are in the family, of
   at most `C(|I| + 2n, 2n)` vectors (p. 20, via Lemma 3.9).
@@ -107,18 +97,18 @@ section Path
 open scoped Classical in
 /-- The **path edges** of `e`: the forest edges whose removal separates the ends of `e`. When the
 forest is acyclic and joins the ends, these are the edges of the path between them. -/
-noncomputable def pathEdges (st : State V E) (e : E) : Finset E :=
+private noncomputable def pathEdges (st : State V E) (e : E) : Finset E :=
   {f ∈ st.forest | ∀ a b, st.ends e = s(a, b) → ¬Joins st.ends ((st.forest : Set E) \ {f}) a b}
 
 omit [DecidableEq V] [DecidableEq E] in
-theorem mem_pathEdges {st : State V E} {e f : E} :
+private theorem mem_pathEdges {st : State V E} {e f : E} :
     f ∈ pathEdges st e ↔ f ∈ st.forest ∧
       ∀ a b, st.ends e = s(a, b) → ¬Joins st.ends ((st.forest : Set E) \ {f}) a b := by
   classical
   simp [pathEdges]
 
 omit [DecidableEq V] [DecidableEq E] in
-theorem pathEdges_subset (st : State V E) (e : E) : pathEdges st e ⊆ st.forest :=
+private theorem pathEdges_subset (st : State V E) (e : E) : pathEdges st e ⊆ st.forest :=
   fun _ hf => (mem_pathEdges.1 hf).1
 
 variable [LinearOrder W] {w : E → W}
@@ -150,7 +140,7 @@ omit [DecidableEq V] [DecidableEq E] in
 /-- **Threshold connectivity through the path edges.** For an acyclic forest joining the ends
 `u, v` of `e`, the forest edges no heavier than `k` join `u` and `v` exactly when every path edge
 of `e` is no heavier than `k`. -/
-theorem joins_le_iff_forall_mem_pathEdges (hw : Function.Injective w) {st : State V E}
+private theorem joins_le_iff_forall_mem_pathEdges (hw : Function.Injective w) {st : State V E}
     (hF : IsAcyclic st.ends (st.forest : Set E)) {e : E} {u v : V} (huv : st.ends e = s(u, v))
     (hj : Joins st.ends (st.forest : Set E) u v) (k : W) :
     Joins st.ends {f | f ∈ st.forest ∧ w f ≤ k} u v ↔ ∀ f ∈ pathEdges st e, w f ≤ k := by
@@ -183,16 +173,16 @@ end Path
 /-- The edge `e` is **contested** (p. 20, case (3)): it is projectable, and the forest joins its
 ends. The preference of an edge that is not contested is determined by the spokes and the forest
 alone. -/
-def Contested (st : State V E) (e : E) : Prop :=
+private def Contested (st : State V E) (e : E) : Prop :=
   Projectable st e ∧ ∀ a b, st.ends e = s(a, b) → Joins st.ends (st.forest : Set E) a b
 
 open scoped Classical in
 /-- The contested edges of `I`. -/
-noncomputable def contested (st : State V E) (I : Finset E) : Finset E :=
+private noncomputable def contested (st : State V E) (I : Finset E) : Finset E :=
   {e ∈ I | Contested st e}
 
 omit [DecidableEq E] in
-theorem mem_contested {st : State V E} {I : Finset E} {e : E} :
+private theorem mem_contested {st : State V E} {I : Finset E} {e : E} :
     e ∈ contested st I ↔ e ∈ I ∧ Contested st e := by
   classical
   simp [contested]
@@ -201,7 +191,7 @@ theorem mem_contested {st : State V E} {I : Finset E} {e : E} :
 
 /-- The **candidate maxima** `S_e` of `e` (p. 20): its spokes, tagged `true`, and its path edges,
 tagged `false`. -/
-noncomputable def candidates (st : State V E) (e : E) : Finset (Bool × E) :=
+private noncomputable def candidates (st : State V E) (e : E) : Finset (Bool × E) :=
   (spokes st e).image (Prod.mk true) ∪ (pathEdges st e).image (Prod.mk false)
 
 /-- The **ground set** of the edges `I` (p. 20): their spokes, tagged `true`, and the forest edges,
@@ -222,11 +212,11 @@ omit [DecidableEq E] in
 /-- **The tagged order** on `Bool × E` (p. 20): by weight, then by tag, so that a spoke (tagged
 `true`) beats a forest edge (tagged `false`) of the same weight, which is the same edge when the
 weights are injective. -/
-def tagKey (w : E → W) (p : Bool × E) : W ×ₗ Bool :=
+private def tagKey (w : E → W) (p : Bool × E) : W ×ₗ Bool :=
   toLex (w p.2, p.1)
 
 omit [DecidableEq E] [LinearOrder W] in
-theorem tagKey_injective {w : E → W} (hw : Function.Injective w) :
+private theorem tagKey_injective {w : E → W} (hw : Function.Injective w) :
     Function.Injective (tagKey w) := by
   rintro ⟨b, e⟩ ⟨b', e'⟩ h
   simp only [tagKey, toLex_inj, Prod.mk.injEq] at h
@@ -251,7 +241,7 @@ section Pref
 
 variable [LinearOrder W] {w : E → W}
 
-theorem candidates_nonempty {st : State V E} {e : E} (he : Contested st e) :
+private theorem candidates_nonempty {st : State V E} {e : E} (he : Contested st e) :
     (candidates st e).Nonempty := by
   obtain ⟨⟨u, v⟩, huv⟩ := Quot.exists_rep (st.ends e)
   obtain ⟨su, sv, hsu, -, -⟩ := he.1.exists_spokes huv.symm
@@ -262,7 +252,7 @@ theorem candidates_nonempty {st : State V E} {e : E} (he : Contested st e) :
 /-- **Preferences as maxima** (Lemma 3.10, p. 20). For an acyclic forest and injective weights, a
 contested edge `e` prefers *find* exactly when the maximum `y` of its candidate set `S_e`, for the
 tagged order, is a spoke. -/
-theorem fst_eq_true_iff_prefersFind (hw : Function.Injective w) {st : State V E}
+private theorem fst_eq_true_iff_prefersFind (hw : Function.Injective w) {st : State V E}
     (hF : IsAcyclic st.ends (st.forest : Set E)) {e : E} (he : Contested st e)
     {y : Bool × E} (hy : y ∈ candidates st e)
     (hmax : ∀ z ∈ candidates st e, tagKey w z ≤ tagKey w y) :
@@ -317,14 +307,14 @@ private noncomputable def maximaVectors (st : State V E) (I : Finset E) :
     Finset (contested st I → Bool × E) :=
   (exists_maxima_vectors_card_le_choose.{0} (groundSet st I)
     (fun e : contested st I => candidates st e)
-    (fun e => candidates_subset_groundSet (mem_contested.1 e.2).1) le_rfl).choose
+    (fun e => candidates_subset_groundSet (mem_contested.1 e.property).1) le_rfl).choose
 
 private theorem card_maximaVectors_le (st : State V E) (I : Finset E) :
     #(maximaVectors st I) ≤
       (#(groundSet st I) + #(contested st I) - 1).choose #(contested st I) := by
   have := (exists_maxima_vectors_card_le_choose.{0} (groundSet st I)
     (fun e : contested st I => candidates st e)
-    (fun e => candidates_subset_groundSet (mem_contested.1 e.2).1) le_rfl).choose_spec.1
+    (fun e => candidates_subset_groundSet (mem_contested.1 e.property).1) le_rfl).choose_spec.1
   exact this.trans_eq (by rw [Fintype.card_coe])
 
 private theorem mem_maximaVectors {st : State V E} {I : Finset E} {w : E → W}
@@ -334,7 +324,7 @@ private theorem mem_maximaVectors {st : State V E} {I : Finset E} {w : E → W}
     x ∈ maximaVectors st I :=
   (exists_maxima_vectors_card_le_choose.{0} (groundSet st I)
     (fun e : contested st I => candidates st e)
-    (fun e => candidates_subset_groundSet (mem_contested.1 e.2).1) le_rfl).choose_spec.2
+    (fun e => candidates_subset_groundSet (mem_contested.1 e.property).1) le_rfl).choose_spec.2
     (tagKey w) (tagKey_injective hw).injOn x hx
 
 open scoped Classical in
@@ -361,15 +351,15 @@ theorem prefVector_of_mem {w : E → W} {st : State V E} {I : Finset E} {e : E} 
     prefVector w st I e = pref w st e := by
   simp [prefVector, he]
 
-/-- **The true preferences are in the family** (p. 20): for injective weights and an acyclic
-forest. -/
+/-- Helper for Lemma 3.10 and §3.5 of [KhannaPuttermanSong2026] (#8325, p. 20): for injective
+weights and an acyclic forest, the true preference vector on `I` belongs to `prefFamily st I`. -/
 theorem prefVector_mem_prefFamily {w : E → W} (hw : Function.Injective w) {st : State V E}
     (hF : IsAcyclic st.ends (st.forest : Set E)) (I : Finset E) :
     prefVector w st I ∈ prefFamily st I := by
   classical
   have hex := fun e : contested st I =>
     (candidates st e).exists_max_image (tagKey w)
-      (candidates_nonempty (mem_contested.1 e.2).2)
+      (candidates_nonempty (mem_contested.1 e.property).2)
   let x : contested st I → Bool × E := fun e => (hex e).choose
   have hx : ∀ e : contested st I,
       x e ∈ candidates st e ∧ ∀ y ∈ candidates st e, tagKey w y ≤ tagKey w (x e) :=
@@ -414,9 +404,9 @@ private theorem card_biUnion_spokes_le {st : State V E} {X : Finset V}
         sum_le_sum fun v _ => by cases st.spoke v <;> simp
     _ = #X := by simp
 
-/-- **The size of the family** (p. 20, via Lemma 3.9): when only vertices of `X` have spokes and the
-forest has at most `|X|` edges, the ground set has at most `2 |X|` elements, so there are at most
-`C(|I| + 2|X|, 2|X|)` preference vectors. -/
+/-- Helper for Lemma 3.10 and §3.5 of [KhannaPuttermanSong2026] (#8325, p. 20, via Lemma 3.9):
+when only vertices of `X` have spokes and the forest has at most `|X|` edges, the ground set has at
+most `2 |X|` elements, so there are at most `C(|I| + 2|X|, 2|X|)` preference vectors. -/
 theorem card_prefFamily_le_choose {st : State V E} {X : Finset V}
     (hσ : ∀ v s, st.spoke v = some s → v ∈ X) (hF : #st.forest ≤ #X) (I : Finset E) :
     #(prefFamily st I) ≤ (#I + 2 * #X).choose (2 * #X) := by
@@ -473,43 +463,41 @@ theorem pref_history_of_mem {inst : Instance V E} (i : Fin (levelT cfg.γ inst.l
 
 /-- The state on the vertices and ends of `inst` with the spokes `σ` and the forest `F`, and no
 portals: the preferences depend on nothing else. -/
-@[expose] def Instance.stateOf (inst : Instance V E) (σ : V → Option E) (F : Finset E) :
+private def Instance.stateOf (inst : Instance V E) (σ : V → Option E) (F : Finset E) :
     State V E :=
   ⟨inst.vertices, inst.ends, ∅, σ, F⟩
 
 open scoped Classical in
 /-- The spoke choices (p. 19): every vertex has no spoke or an incident edge of the instance. -/
-noncomputable def spokeChoices (inst : Instance V E) : Finset (V → Option E) :=
+private noncomputable def spokeChoices (inst : Instance V E) : Finset (V → Option E) :=
   (inst.vertices.pi fun v => insertNone {e ∈ inst.edges | v ∈ inst.ends e}).image
     fun f v => if h : v ∈ inst.vertices then f v h else none
 
 /-- The forest choices (p. 20): sets of at most `n - 1` edges of the instance. -/
-noncomputable def forestChoices (inst : Instance V E) : Finset (Finset E) :=
+private noncomputable def forestChoices (inst : Instance V E) : Finset (Finset E) :=
   {F ∈ inst.edges.powerset | #F ≤ #inst.vertices - 1}
 
 open scoped Classical in
 /-- The choices of one round of a history: spokes, a forest, and a preference vector that they
 allow. -/
-noncomputable def roundChoices (inst : Instance V E) : Finset (HistoryRound V E) :=
+private noncomputable def roundChoices (inst : Instance V E) : Finset (HistoryRound V E) :=
   (spokeChoices inst ×ˢ forestChoices inst).biUnion fun p =>
     (prefFamily (inst.stateOf p.1 p.2) inst.edges).image fun a => ⟨p.1, p.2, a⟩
 
-/-- **The family of histories** of a call on `inst` (Lemma 3.10, p. 19): every round is one of the
-`Cslib.Query.Certificate.roundChoices`. It depends only on `γ` and the combinatorial data of the
-instance, not on the weights. It is irreducible, so that elaborating a membership in it on a
-concrete instance does not unfold the finset; use `Cslib.Query.Certificate.mem_histories` and
-`Cslib.Query.Certificate.card_histories`. -/
+/-- **The family of histories** of a call on `inst` (Lemma 3.10, p. 19): it depends only on `γ`
+and the combinatorial data of the instance, not on the weights. Marked irreducible so that
+elaborating a membership in it on a concrete instance does not unfold the finset. -/
 @[irreducible] noncomputable def histories (γ : ℕ) (inst : Instance V E) :
     Finset (Fin (levelT γ inst.level ^ 2) → HistoryRound V E) :=
   Fintype.piFinset fun _ => roundChoices inst
 
-theorem mem_histories {γ : ℕ} {inst : Instance V E}
+private theorem mem_histories {γ : ℕ} {inst : Instance V E}
     {h : Fin (levelT γ inst.level ^ 2) → HistoryRound V E} :
     h ∈ histories γ inst ↔ ∀ i, h i ∈ roundChoices inst := by
   unfold histories
   exact Fintype.mem_piFinset
 
-theorem card_histories (γ : ℕ) (inst : Instance V E) :
+private theorem card_histories (γ : ℕ) (inst : Instance V E) :
     #(histories γ inst) = #(roundChoices inst) ^ (levelT γ inst.level ^ 2) := by
   unfold histories
   rw [Fintype.card_piFinset, prod_const, card_univ, Fintype.card_fin]
@@ -538,9 +526,10 @@ private theorem spoke_mem_of_mem_spokeChoices {inst : Instance V E} {σ : V → 
   by_contra hv
   simp [hv] at hs
 
-/-- **The actual history is a candidate** (Lemma 3.10, p. 19): for injective weights, a correct
-exact minimum spanning forest subroutine and a well-formed instance, the history of the call
-under the comparison oracle of the weights is in `histories cfg.γ inst`. -/
+/-- A step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026] (#8325): the actual history
+belongs to the candidate family of Lemma 3.10 (§3.4, p. 19). For injective weights, a correct exact
+minimum spanning forest subroutine and a well-formed instance, the history of the call under the
+comparison oracle of the weights is in `histories cfg.γ inst`. -/
 theorem history_mem_histories (hw : Function.Injective w) (hmsf : cfg.ExactMsf w)
     {inst : Instance V E} (hwf : inst.WellFormed) :
     history cfg w inst ∈ histories cfg.γ inst := by
