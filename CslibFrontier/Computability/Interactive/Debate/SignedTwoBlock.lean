@@ -843,31 +843,18 @@ private theorem exists_proposer_two_fifths_lt_signed (K : ℝ≥0) (d : ℕ)
     nlinarith
   have hinv' : 1 / (P.grid : ℝ) ≤ 1 / 10000 :=
     one_div_le_one_div_of_le (by norm_num) (by linarith)
-  have hhalf : 1 / (8 * (d : ℝ)) + 1 / (8 * d) = 1 / (4 * d) := by
-    field_simp
-    norm_num
   have h2N : 2 / (P.grid : ℝ) = 2 * (1 / P.grid) := by ring
   have hclose (y p : ℝ) (h1 : -(2 / (P.grid : ℝ)) ≤ y - p) (h2 : y - p ≤ 2 / (P.grid : ℝ)) :
-      |y - p| + 1 / (8 * (d : ℝ)) ≤ 1 / (4 * (d : ℝ)) := by
+      |y - p| ≤ 1 / (8 * (d : ℝ)) := by
     have := abs_le.2 ⟨h1, h2⟩
     linarith
-  -- After an abort at the first or the last query the verifier rejects with probability at
-  -- most `1 / 200`.
-  have hrej : 2 * Real.exp (-2 * (P.verifierSamples : ℝ) * (1 / (8 * d)) ^ 2) ≤ 1 / 200 := by
-    have hexp : Real.exp (-2 * (P.verifierSamples : ℝ) * (1 / (8 * d)) ^ 2) ≤ Real.exp (-6) := by
-      refine Real.exp_le_exp.2 ?_
-      have : (6 : ℝ) ≤ 2 * (P.verifierSamples : ℝ) * (1 / (8 * d)) ^ 2 := by
-        rw [one_div, inv_pow, ← div_eq_mul_inv, le_div_iff₀ (by positivity)]
-        nlinarith
-      linarith
-    linarith [exp_neg_six_le]
+  -- After an abort at the first or the last query the verifier accepts with probability at
+  -- least `1 - 1 / 200`.
   have hver0 : 1 - ENNReal.ofReal (1 / 200) ≤ OracleComp.evalWith
       (sumHandler ProbComp.unifOracle ((signedMachine m).stepLaw signedOracle))
       (verdict P [] ⟨P.grid / 2, by omega⟩) true := by
-    refine Probability.PMF.one_sub_le_apply_true
-      (le_trans (evalWith_verdict_false_le _ P hsamples [] _
-        (e := 1 / (8 * d)) (by positivity) ?_) (ENNReal.ofReal_le_ofReal hrej))
-    rw [stepLaw_signedMachine_zero _ rfl, htol]
+    refine one_sub_le_evalWith_verdict_true _ P hd0 hr htol [] _ ?_
+    rw [stepLaw_signedMachine_zero _ rfl]
     simp only [signedOracle, Probability.PMF.coin_apply_toReal, ↓reduceIte]
     exact hclose _ _ (by linarith) (by linarith)
   have hverF : ∀ bits : List Bool, bits.length = 2 * m + 3 →
@@ -879,10 +866,8 @@ private theorem exists_proposer_two_fifths_lt_signed (K : ℝ≥0) (d : ℕ)
     have h0N : (0 : ℝ) / P.grid = 0 := zero_div _
     have h2q : 2 * ((P.grid / 4 : ℕ) : ℝ) / P.grid = 2 * (((P.grid / 4 : ℕ) : ℝ) / P.grid) :=
       mul_div_assoc _ _ _
-    refine Probability.PMF.one_sub_le_apply_true
-      (le_trans (evalWith_verdict_false_le _ P hsamples bits _
-        (e := 1 / (8 * d)) (by positivity) ?_) (ENNReal.ofReal_le_ofReal hrej))
-    rw [signedClaim_final hlen, stepLaw_signedMachine_final _ hlen, htol]
+    refine one_sub_le_evalWith_verdict_true _ P hd0 hr htol bits _ ?_
+    rw [signedClaim_final hlen, stepLaw_signedMachine_final _ hlen]
     simp only [signedOracle, Probability.PMF.coin_apply_toReal, signedAnswer]
     cases bits.getD (2 * m + 2) false <;> cases bits.getD (m + 1) false <;>
       cases bits.headD false <;>
