@@ -35,6 +35,40 @@ namespace Cslib.Complexity.Graph.RotationSystem
 
 variable {G : Graph} (r : RotationSystem G)
 
+private theorem pow_apply_eq_of_semiconj {H : Graph} (s : RotationSystem H)
+    (e : Dart G ↪ Dart H) (h : Function.Semiconj e r.rotate s.rotate) (a : Dart G) (n : ℕ) :
+    (s.rotate ^ n) (e a) = e ((r.rotate ^ n) a) := by
+  simpa only [Equiv.Perm.iterate_eq_pow] using (h.iterate_right n a).symm
+
+/-- An injective map that commutes with the successors preserves first-hit distance. -/
+private theorem rotationDistance_eq_of_semiconj {H : Graph} (s : RotationSystem H)
+    (e : Dart G ↪ Dart H) (h : Function.Semiconj e r.rotate s.rotate) (a b : Dart G) :
+    s.rotationDistance (e a) (e b) = r.rotationDistance a b := by
+  classical
+  have hpow := r.pow_apply_eq_of_semiconj s e h a
+  have hcycle : s.rotate.SameCycle (e a) (e b) ↔ r.rotate.SameCycle a b := by
+    refine ⟨fun hs => ?_, fun hr => hr.map_of_semiconj h⟩
+    obtain ⟨n, hn⟩ := hs.exists_nat_pow_eq
+    rw [hpow] at hn
+    exact ⟨(n : ℤ), by rw [zpow_natCast]; exact e.injective hn⟩
+  by_cases hab : r.rotate.SameCycle a b
+  · have hv := (r.sameCycle_iff a b).mp hab
+    apply s.rotationDistance_eq _ _ ((s.sameCycle_iff _ _).mp (hcycle.mpr hab))
+    · rw [hpow, r.pow_rotationDistance a b hv]
+    · intro n hn heq
+      rw [hpow] at heq
+      exact r.pow_ne_of_lt_rotationDistance a b hv hn (e.injective heq)
+  · simp only [rotationDistance, hab, hcycle, ↓reduceDIte]
+
+/-- An injective map that commutes with the successors preserves membership in each
+literal directed rotation interval. -/
+theorem mem_rotationInterval_iff_of_semiconj {H : Graph} (s : RotationSystem H)
+    (e : Dart G ↪ Dart H) (h : Function.Semiconj e r.rotate s.rotate) (a b c : Dart G) :
+    e b ∈ s.rotationInterval (e a) (e c) ↔ b ∈ r.rotationInterval a c := by
+  classical
+  simp only [rotationInterval, r.rotationDistance_eq_of_semiconj s e h, Finset.mem_image,
+    r.pow_apply_eq_of_semiconj s e h, e.injective.eq_iff]
+
 /-- First-hit distance is bounded by any successful forward iterate. -/
 theorem rotationDistance_le {a b : Dart G} (hab : a.vertex = b.vertex) {n : ℕ}
     (hn : (r.rotate ^ n) a = b) : r.rotationDistance a b ≤ n := by
@@ -97,6 +131,20 @@ private theorem add_mod_eq_iff {a b c n : ℕ} (ha : a < n) (hb : b < n) (hc : c
   by_cases h : a + b < n
   · rw [Nat.mod_eq_of_lt h]; omega
   · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]; omega
+
+/-- If two darts occur in order from a common origin, the distance between
+them is the difference of their first-hit ranks. -/
+theorem rotationDistance_eq_sub_of_le {o a b : Dart G}
+    (hoa : o.vertex = a.vertex) (hob : o.vertex = b.vertex)
+    (hle : r.rotationDistance o a ≤ r.rotationDistance o b) :
+    r.rotationDistance a b = r.rotationDistance o b - r.rotationDistance o a := by
+  have hab := hoa.symm.trans hob
+  have hp := r.rotationDistance_lt_period hab
+  rw [r.period_eq o a hoa] at hp
+  have h := r.rotationDistance_pow_from o a hoa (r.rotationDistance a b)
+  rw [r.pow_rotationDistance a b hab] at h
+  rcases (add_mod_eq_iff (r.rotationDistance_lt_period hoa) hp
+    (r.rotationDistance_lt_period hob)).mp h.symm with h | h <;> omega
 
 /-- The actual directed rotation interval is the cyclic order of first-hit ranks at
 any chosen cut. All three darts must be distinct and belong to that vertex cycle. -/
@@ -451,26 +499,32 @@ theorem rotate_eq_iff_no_intermediate (a c : Dart G) (hac : a.vertex = c.vertex)
       hac hmove.symm hnc hne).mpr
     simpa only [hone] using hlt
 
-/-- The clockwise betweenness of distinct triples starting at a dart fixes its successor.
-This also covers endpoint fibers with fewer than three darts. -/
-theorem rotate_eq_of_same_incident_intervals (s : RotationSystem G) (a : Dart G)
+/-- A dart equivalence that matches one vertex fiber and its directed intervals carries
+the successor there. The correspondence of vertex labels is only needed at that fiber. -/
+theorem rotate_eq_of_equiv_incident_intervals {H : Graph} (s : RotationSystem H)
+    (e : Dart G ≃ Dart H) (a : Dart G)
+    (hfiber : ∀ d, d.vertex = a.vertex ↔ (e d).vertex = (e a).vertex)
     (horder : ∀ b c : Dart G, a.vertex = b.vertex → b.vertex = c.vertex →
-      a ≠ b → b ≠ c → a ≠ c → (b ∈ r.rotationInterval a c ↔ b ∈ s.rotationInterval a c)) :
-    r.rotate a = s.rotate a := by
-  classical
-  have fixed (t u : RotationSystem G) (ht : t.rotate a = a) : u.rotate a = a := by
-    obtain ⟨n, hn⟩ :=
-      ((t.sameCycle_iff a (u.rotate a)).mpr (u.vertex_rotate a).symm).exists_nat_pow_eq
-    exact hn.symm.trans ((t.rotate.iterate_eq_pow n).symm ▸ Function.IsFixedPt.iterate ht n)
+      a ≠ b → b ≠ c → a ≠ c →
+      (b ∈ r.rotationInterval a c ↔ e b ∈ s.rotationInterval (e a) (e c))) :
+    e (r.rotate a) = s.rotate (e a) := by
+  let b := e.symm (s.rotate (e a))
+  have hb : e b = s.rotate (e a) := e.apply_symm_apply _
+  have hab : a.vertex = b.vertex :=
+    ((hfiber b).mpr ((congrArg Dart.vertex hb).trans (s.vertex_rotate (e a)))).symm
   by_cases hr : r.rotate a = a
-  · exact hr.trans (fixed r s hr).symm
-  by_cases hs : s.rotate a = a
-  · exact (fixed s r hs).trans hs.symm
-  have hv := (s.vertex_rotate a).symm
-  have hne : a ≠ s.rotate a := Ne.symm hs
-  apply (r.rotate_eq_iff_no_intermediate a (s.rotate a) hv hne).mpr
-  intro b hb hba hbs hm
-  exact (s.rotate_eq_iff_no_intermediate a (s.rotate a) hv hne).mp rfl b hb hba hbs
-    ((horder b _ hb.symm (hb.trans hv) hba.symm hbs hne).mp hm)
+  · rw [hr, ← hb, ((r.sameCycle_iff a b).mpr hab).eq_of_left hr]
+  by_cases hs : s.rotate (e a) = e a
+  · have hf := (hfiber (r.rotate a)).mp (r.vertex_rotate a)
+    exact (((s.sameCycle_iff _ _).mpr hf.symm).eq_of_left hs).symm.trans hs.symm
+  have hab' : a ≠ b := fun h => hs (hb.symm.trans (congrArg e h.symm))
+  have hforward : r.rotate a = b := by
+    apply (r.rotate_eq_iff_no_intermediate a b hab hab').mpr
+    intro d hd hda hdb hdab
+    have hbetween := (horder d b hd.symm (hd.trans hab) hda.symm hdb hab').mp hdab
+    exact (s.rotate_eq_iff_no_intermediate (e a) (e b)
+      ((hfiber b).mp hab.symm).symm (e.injective.ne hab')).mp hb.symm
+      (e d) ((hfiber d).mp hd) (e.injective.ne hda) (e.injective.ne hdb) hbetween
+  exact (congrArg e hforward).trans hb
 
 end Cslib.Complexity.Graph.RotationSystem

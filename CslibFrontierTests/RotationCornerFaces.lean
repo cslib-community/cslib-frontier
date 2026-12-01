@@ -7,6 +7,7 @@ Authors: OpenAI
 -- upstream: candidate
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CornerGenus
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.ParallelFace
 
 /-! Directed face surgery includes fixed points and joins distinct edge components. -/
 
@@ -54,5 +55,44 @@ example : (mixedRotation.insertEdge (0, false) (0, false)).NumericalGenusZero :=
 
 example : (mixedRotation.insertEdge (0, false) (0, true)).NumericalGenusZero :=
   numericalGenusZero_insertEdge _ (by decide) mixedGenus _ _ (by decide +kernel)
+
+-- Both directions of a bridge share the same face. Only the selected one moves.
+example :
+    let d : Graph.Dart twoEdges := (0, false)
+    let k := twoEdgeRotation.faceNext d
+    ∃ (lift : Graph.Dart twoEdges ↪ Graph.Dart (cornerGraph d k)) (tag : Bool),
+      lift d = newCornerDart d k tag ∧ lift d.reverse = oldCornerDart d k d.reverse ∧
+      (twoEdgeRotation.insertEdge d k).faceNext (lift d) = lift d.reverse ∧
+      (twoEdgeRotation.insertEdge d k).faceNext (lift d.reverse) = lift d := by
+  dsimp only
+  obtain ⟨lift, ⟨tag, htag⟩, hold, _, hface⟩ :=
+    twoEdgeRotation.exists_faceDartEmbedding_insertParallel (0, false)
+  exact ⟨lift, tag, htag, hold _ (by decide), hface _, hface _⟩
+
+-- A singleton face of a loop remains a singleton on its corresponding copy.
+example :
+    let d : Graph.Dart mixed := (2, false)
+    let k := mixedRotation.faceNext d
+    ∃ (lift : Graph.Dart mixed ↪ Graph.Dart (cornerGraph d k)) (tag : Bool),
+      lift d = newCornerDart d k tag ∧
+      (mixedRotation.insertEdge d k).faceNext (lift d) = lift d := by
+  dsimp only
+  obtain ⟨lift, ⟨tag, htag⟩, _, _, hface⟩ :=
+    mixedRotation.exists_faceDartEmbedding_insertParallel (2, false)
+  refine ⟨lift, tag, htag, (hface _).trans ?_⟩
+  exact congrArg lift (by decide +kernel : mixedRotation.faceNext (2, false) = (2, false))
+
+private def bridgeDirections : Fin 2 ↪ Graph.Dart mixed where
+  toFun i := (0, decide (i = 1))
+  inj' := by decide +kernel
+
+-- The two selected directions on a single bridge acquire separate edge positions.
+example : ∃ (H : Graph) (s : Graph.RotationSystem H) (lift : Graph.Dart mixed ↪ Graph.Dart H),
+    s.NumericalGenusZero ∧ (lift (0, false)).1.val = 3 ∧ (lift (0, true)).1.val = 4 ∧
+      s.faceNext (lift (0, false)) = lift (0, true) ∧
+      s.faceNext (lift (0, true)) = lift (0, false) := by
+  obtain ⟨H, s, lift, _, _, _, hz, _, hface, hindex⟩ :=
+    mixedRotation.exists_copy_faceDarts (by decide) mixedGenus bridgeDirections
+  exact ⟨H, s, lift, hz, hindex 0, hindex 1, hface (0, false), hface (0, true)⟩
 
 end CslibFrontierTests.RotationCornerFaces

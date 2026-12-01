@@ -301,12 +301,12 @@ example :
 -- A repeated nonce selects the first reply and subtracts its tag from the candidate tag.
 example :
     let tr : List ((Bool × Bool) × ZMod 7) := [((false, false), 1), ((true, false), 2)]
-    randomNonceDifferenceGuess tr ((true, false), 4) = some ⟨⟨false, true⟩, 3⟩ ∧
-      randomNonceDifferenceGuess tr ((true, true), 4) = none := by
+    nonceDifferenceGuess tr ((true, false), 4) = some ⟨⟨false, true⟩, 3⟩ ∧
+      nonceDifferenceGuess tr ((true, true), 4) = none := by
   dsimp only
   constructor
-  · simp [randomNonceDifferenceGuess, show (4 : ZMod 7) - 1 = 3 by decide]
-  · simp [randomNonceDifferenceGuess]
+  · simp [nonceDifferenceGuess, show (4 : ZMod 7) - 1 = 3 by decide]
+  · simp [nonceDifferenceGuess]
 
 /-! ### Computational `NonceMACScheme` and `MACScheme` Carter–Wegman tests -/
 

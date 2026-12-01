@@ -122,11 +122,27 @@ The nonzero and distinct-ray conditions follow from full route simplicity and co
 theorem IsEmbedding.realizes_rotation (hD : D.IsEmbedding) : D.Realizes hD.rotation :=
   D.realizes_rotationOfDirections hD.germ_ne_zero hD.directions_injective
 
+/-- An equivalence retaining all outgoing directions at one vertex carries its literal
+clockwise successor, even if the drawings have different endpoint fibers elsewhere. -/
+theorem Realizes.rotate_eq_of_equiv {H : Graph} {A : PolygonalDrawing H}
+    {r : RotationSystem G} {s : RotationSystem H} (hr : D.Realizes r) (hs : A.Realizes s)
+    (e : Dart G ≃ Dart H) (a : Dart G)
+    (hfiber : ∀ d, d.vertex = a.vertex ↔ (e d).vertex = (e a).vertex)
+    (hdir : ∀ d, d.vertex = a.vertex → A.direction (e d) = D.direction d) :
+    e (r.rotate a) = s.rotate (e a) := by
+  apply r.rotate_eq_of_equiv_incident_intervals s e a hfiber
+  intro b c hab hbc hneab hnebc hneac
+  have hca := (hab.trans hbc).symm
+  have hb := (hfiber b).mp hab.symm
+  have hc := (hfiber c).mp hca
+  have h := hs.clockwise (e a) (e b) (e c) hb.symm (hb.trans hc.symm)
+    (e.injective.ne hneab) (e.injective.ne hnebc) (e.injective.ne hneac)
+  rw [hdir a rfl, hdir b hab.symm, hdir c hca] at h
+  exact (hr.clockwise a b c hab hbc hneab hnebc hneac).symm.trans h
+
 /-- A drawing realizes at most one literal clockwise successor at each dart. -/
 theorem Realizes.rotate_eq {r s : RotationSystem G} (hr : D.Realizes r) (hs : D.Realizes s)
     (d : Dart G) : r.rotate d = s.rotate d :=
-  r.rotate_eq_of_same_incident_intervals s d fun e f hde hef hnde hnef hndf =>
-    (hr.clockwise d e f hde hef hnde hnef hndf).symm.trans
-      (hs.clockwise d e f hde hef hnde hnef hndf)
+  hr.rotate_eq_of_equiv hs (Equiv.refl _) d (fun _ => Iff.rfl) (fun _ _ => rfl)
 
 end Cslib.Complexity.Graph.PolygonalDrawing
