@@ -69,7 +69,8 @@ vacuous.
 
 * [L. Hella, *Logical hierarchies in PTIME*][Hella1996] (unverified locator).
 * [L. Libkin, *Elements of Finite Model Theory*][Libkin2004], Section 11.2.
-* [N. Immerman, *Descriptive Complexity*][Immerman1999], Section 6.1 and Section 12.4.
+* [N. Immerman, *Descriptive Complexity*][Immerman1999], Section 6.1 and Section 12.4
+  (unverified locator).
 -/
 
 public section
@@ -466,31 +467,22 @@ theorem _root_.FirstOrder.Language.Equiv.genPebbleWins (Q : Type)
 
 /-! ### Soundness for `GenFormula` -/
 
-/-- Generic quantifier-rank induction for preserving `GenFormula` truth across a family of
-`n`-round game positions `R n S a b`. Base positions must form partial isomorphisms on `S`, and
-stepping from `n + 1` to `n` at `i` must preserve each quantifier `q : Q`. -/
-theorem FiniteVariable.GenFormula.realize_iff_of_step {Q : Type}
-    [FiniteVariable.Quantifier Q M] [FiniteVariable.Quantifier Q N]
-    (R : ℕ → Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop)
-    (h0 : ∀ {n S a b}, R n S a b → PartialIsoOn L S a b)
-    (hquant : ∀ {n S a b} (q : Q) (i : Fin k) (pM : M → Prop) (pN : N → Prop),
-      R (n + 1) S a b →
-      (∀ {c d}, R n (insert i S) (Function.update a i c) (Function.update b i d) →
-        (pM c ↔ pN d)) →
-      (FiniteVariable.Quantifier.eval q pM ↔ FiniteVariable.Quantifier.eval q pN))
-    {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} (h : R n S a b)
-    {φ : FiniteVariable.GenFormula Q L k} (hr : φ.quantifierRank ≤ n) (hS : ↑φ.freeVars ⊆ S) :
-    φ.Realize a ↔ φ.Realize b := by
+/-- **Generalized pebble games, easy direction.** A winning position of the `n`-round `Q`-pebble
+game preserves every `GenFormula Q L k` of quantifier rank at most `n` whose free variables are
+placed pebbles. -/
+theorem GenPebbleWins.realize_iff {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
+    (h : GenPebbleWins Q L n S a b) {φ : FiniteVariable.GenFormula Q L k}
+    (hr : φ.quantifierRank ≤ n) (hS : ↑φ.freeVars ⊆ S) : φ.Realize a ↔ φ.Realize b := by
   induction φ generalizing n S a b with
   | falsum => simp only [FiniteVariable.GenFormula.realize_falsum]
   | equal i j =>
     simp only [FiniteVariable.GenFormula.freeVars_equal, Finset.coe_insert, Finset.coe_singleton,
       Set.insert_subset_iff, Set.singleton_subset_iff] at hS
     simp only [FiniteVariable.GenFormula.realize_equal]
-    exact (h0 h).eq_iff i hS.1 j hS.2
+    exact h.partialIsoOn.eq_iff i hS.1 j hS.2
   | rel R' f =>
     simp only [FiniteVariable.GenFormula.realize_rel]
-    exact (h0 h).relMap_iff R' f fun t => hS (by simp)
+    exact h.partialIsoOn.relMap_iff R' f fun t => hS (by simp)
   | imp φ ψ ihφ ihψ =>
     simp only [FiniteVariable.GenFormula.quantifierRank_imp, max_le_iff] at hr
     simp only [FiniteVariable.GenFormula.freeVars_imp, Finset.coe_union, Set.union_subset_iff] at hS
@@ -502,16 +494,7 @@ theorem FiniteVariable.GenFormula.realize_iff_of_step {Q : Type}
     rw [FiniteVariable.GenFormula.freeVars_quant, Finset.coe_erase, Set.sdiff_subset_iff,
       ← Set.insert_eq] at hS
     rw [FiniteVariable.GenFormula.realize_quant, FiniteVariable.GenFormula.realize_quant]
-    exact hquant q i _ _ h fun hc => ih hc (by omega) hS
-
-/-- **Generalized pebble games, easy direction.** A winning position of the `n`-round `Q`-pebble
-game preserves every `GenFormula Q L k` of quantifier rank at most `n` whose free variables are
-placed pebbles. -/
-theorem GenPebbleWins.realize_iff {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
-    (h : GenPebbleWins Q L n S a b) {φ : FiniteVariable.GenFormula Q L k}
-    (hr : φ.quantifierRank ≤ n) (hS : ↑φ.freeVars ⊆ S) : φ.Realize a ↔ φ.Realize b :=
-  FiniteVariable.GenFormula.realize_iff_of_step (GenPebbleWins Q L) GenPebbleWins.partialIsoOn
-    (fun q i _ _ hstep ih => QuantGameStep.eval_iff_of_step q (hstep.step i) ih) h hr hS
+    exact QuantGameStep.eval_iff_of_step q (h.step i) fun hc => ih hc (by omega) hS
 
 /-- **Infinite generalized pebble games, easy direction.** A winning position of the infinite
 `Q`-pebble game preserves every `GenFormula Q L k` whose free variables are placed pebbles. -/

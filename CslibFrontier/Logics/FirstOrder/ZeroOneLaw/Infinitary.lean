@@ -144,7 +144,7 @@ theorem realizeInfinitary_iff_of_isPebbleBackAndForth {M N : Type*} [L.Structure
     {φ : FiniteVariable.InfinitaryFormula.{w, u, v} L k} (hφ : φ.freeVars = ∅) :
     RealizeInfinitary (M := M) φ ↔ RealizeInfinitary (M := N) φ := by
   rw [realizeInfinitary_iff_realize hφ a, realizeInfinitary_iff_realize hφ b]
-  exact hInv.realize_infinitaryFormula_iff hab (by rw [hφ])
+  exact hInv.realize_infinitaryGenFormula_iff hab (by rw [hφ])
 
 /-- **Measure-independent infinitary transfer (probability `1`).** If a finite set `T₀` of
 first-order sentences holds with probability tending to `1` under `μ n`, and every nonempty finite

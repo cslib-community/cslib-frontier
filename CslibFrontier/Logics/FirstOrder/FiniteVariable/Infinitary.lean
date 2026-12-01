@@ -13,6 +13,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 public import Mathlib.Logic.Small.Basic
 import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.CountingHintikka
+import Mathlib.Basic.Countable.Small
 import Mathlib.SetTheory.Cardinal.NatCard
 import Mathlib.Tactic.FinCases
 
@@ -62,24 +63,16 @@ their derived connectives, semantics, free variables, congruence, finite quantif
   `Cslib.Logic.FO.IsGenPebbleBackAndForth.realize_infinitaryGenFormula_iff`,
   `Cslib.Logic.FO.GenPebbleWinsForever.realize_infinitaryGenFormula_iff`,
   `Cslib.Logic.FO.genPebbleWins_iff_forall_infinitaryGenFormula_rankLE`,
-  `Cslib.Logic.FO.exists_isGenPebbleBackAndForth_iff_forall_infinitaryGenFormula`,
   `Cslib.Logic.FO.genPebbleWinsForever_iff_forall_infinitaryGenFormula`: unified bounded-rank and
   infinite pebble-game characterizations of `InfinitaryGenFormula Q L k`.
-* `Cslib.Logic.FO.PebbleWins.realize_infinitaryFormula_iff`,
-  `Cslib.Logic.FO.IsPebbleBackAndForth.realize_infinitaryFormula_iff`,
-  `Cslib.Logic.FO.PebbleWinsForever.realize_infinitaryFormula_iff`,
-  `Cslib.Logic.FO.pebbleWins_iff_forall_infinitaryFormula_rankLE`,
+* `Cslib.Logic.FO.pebbleWins_iff_forall_infinitaryFormula_rankLE`,
   `Cslib.Logic.FO.exists_isPebbleBackAndForth_iff_forall_infinitaryFormula`,
   `Cslib.Logic.FO.pebbleWinsForever_iff_forall_infinitaryFormula`: pebble-game characterizations of
   `L^k_{∞ω}` over arbitrary languages and structures.
-* `Cslib.Logic.FO.BijPebbleWins.realize_infinitaryCountingFormula_iff`,
-  `Cslib.Logic.FO.IsBijPebbleBackAndForth.realize_infinitaryCountingFormula_iff`,
-  `Cslib.Logic.FO.BijPebbleWinsForever.realize_infinitaryCountingFormula_iff`,
-  `Cslib.Logic.FO.bijPebbleWins_iff_forall_infinitaryCountingFormula_rankLE`,
+* `Cslib.Logic.FO.bijPebbleWins_iff_forall_infinitaryCountingFormula_rankLE`,
   `Cslib.Logic.FO.bijPebbleWinsForever_iff_forall_infinitaryCountingFormula`: bijective pebble-game
   characterizations of `C^k_{∞ω}`.
-* `Cslib.Logic.FO.forall_realize_infinitaryGenFormula_iff_forall_realize`,
-  `Cslib.Logic.FO.forall_realize_infinitaryFormula_iff_forall_realize`,
+* `Cslib.Logic.FO.forall_realize_infinitaryFormula_iff_forall_realize`,
   `Cslib.Logic.FO.forall_realize_infinitaryCountingFormula_iff_forall_realize`: finite-model
   collapse of `L^k_{∞ω}` equivalence to `FO^k` equivalence and `C^k_{∞ω}` equivalence to `C^k`
   equivalence over finite relational vocabularies.
@@ -914,7 +907,7 @@ theorem genPebbleWins_iff_forall_infinitaryGenFormula_rankLE {Q : Type}
         (fun _ _ hP => hP) i h
 
 /-- **Back-and-forth characterization of `InfinitaryGenFormula Q L k`.** -/
-theorem exists_isGenPebbleBackAndForth_iff_forall_infinitaryGenFormula {Q : Type}
+private theorem exists_isGenPebbleBackAndForth_iff_forall_infinitaryGenFormula {Q : Type}
     [Quantifier Q M] [Quantifier Q N] [QuantGameStep Q M N] [QuantGameComplete Q M N]
     [Small.{w} M] [Small.{w} N] {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} :
     (∃ I, IsGenPebbleBackAndForth Q L I ∧ I S a b) ↔
@@ -939,39 +932,7 @@ theorem genPebbleWinsForever_iff_forall_infinitaryGenFormula {Q : Type}
   genPebbleWinsForever_iff_exists_isGenPebbleBackAndForth.trans
     exists_isGenPebbleBackAndForth_iff_forall_infinitaryGenFormula
 
-private theorem small_of_finite (α : Type*) [Finite α] : Small.{w} α :=
-  let ⟨_, ⟨e⟩⟩ := Finite.exists_equiv_fin α
-  small_map e
-
 /-! #### Specializations to `L^k_{∞ω}` (`PebbleWins`) -/
-
-/-- **Pebble games and `L^k_{∞ω}`, easy direction (finite rounds).** A winning position of the
-`n`-round `k`-pebble game preserves every `L^k_{∞ω}` formula of quantifier rank at most `n` whose
-free variables lie in `S`, regardless of vocabulary size, structure cardinality, or disjunction
-universe `w`. -/
-theorem PebbleWins.realize_infinitaryFormula_iff {n : ℕ} {S : Set (Fin k)} {a : Fin k → M}
-    {b : Fin k → N} (h : PebbleWins L n S a b) {φ : InfinitaryFormula.{w, u, v} L k}
-    (hr : φ.QuantifierRankLE n) (hS : φ.freeVars ⊆ S) : φ.Realize a ↔ φ.Realize b :=
-  GenPebbleWins.realize_infinitaryGenFormula_iff h hr hS
-
-/-- **Back-and-forth invariants and `L^k_{∞ω}`.** Any position in a `k`-pebble back-and-forth
-invariant preserves every `L^k_{∞ω}` formula whose free variables lie in `S`, regardless of
-structure cardinality or unbounded quantifier depth across infinite disjunctions. -/
-theorem IsPebbleBackAndForth.realize_infinitaryFormula_iff
-    {I : Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop} (hI : IsPebbleBackAndForth L I)
-    {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} (hSab : I S a b)
-    {φ : InfinitaryFormula.{w, u, v} L k} (hS : φ.freeVars ⊆ S) :
-    φ.Realize a ↔ φ.Realize b :=
-  IsGenPebbleBackAndForth.realize_infinitaryGenFormula_iff hI hSab hS
-
-/-- **Infinite pebble games and `L^k_{∞ω}`, easy direction.** On arbitrary structures, a winning
-position of the infinite `k`-pebble game preserves every `L^k_{∞ω}` formula whose free variables
-lie in `S`, including formulas of unbounded quantifier depth. -/
-theorem PebbleWinsForever.realize_infinitaryFormula_iff {S : Set (Fin k)}
-    {a : Fin k → M} {b : Fin k → N} (h : PebbleWinsForever L S a b)
-    {φ : InfinitaryFormula.{w, u, v} L k} (hS : φ.freeVars ⊆ S) :
-    φ.Realize a ↔ φ.Realize b :=
-  GenPebbleWinsForever.realize_infinitaryGenFormula_iff h hS
 
 /-- **Pebble-game characterization of bounded-rank `L^k_{∞ω}`** ([Libkin2004], Theorem 11.5(a)).
 Over any language and arbitrary structures, Duplicator wins the `n`-round `k`-pebble game from
@@ -985,16 +946,6 @@ theorem pebbleWins_iff_forall_infinitaryFormula_rankLE {n : ℕ} {S : Set (Fin k
   have := small_max.{w₂} M
   have := small_max.{w₁} N
   genPebbleWins_iff_forall_infinitaryGenFormula_rankLE
-
-/-- **Pebble games and `L^k_{∞ω}`, hard direction (finite rounds, arbitrary structures).** Over
-any language `L` and arbitrary structures `M : Type w₁` and `N : Type w₂`, agreement on all
-`L^k_{∞ω}` formulas at index universe `max w₁ w₂` of quantifier rank at most `n` with free
-variables in `S` implies that Duplicator wins the `n`-round `k`-pebble game from `(S, a, b)`. -/
-theorem pebbleWins_of_forall_infinitaryFormula_rankLE {n : ℕ} {S : Set (Fin k)} {a : Fin k → M}
-    {b : Fin k → N}
-    (h : ∀ φ : InfinitaryFormula.{max w₁ w₂, u, v} L k, φ.QuantifierRankLE n → φ.freeVars ⊆ S →
-      (φ.Realize a ↔ φ.Realize b)) : PebbleWins L n S a b :=
-  pebbleWins_iff_forall_infinitaryFormula_rankLE.2 h
 
 /-- **Back-and-forth characterization of `L^k_{∞ω}` on arbitrary structures** ([Libkin2004],
 Theorem 11.5(b)). Over any language and arbitrary (possibly infinite) structures `M : Type w₁` and
@@ -1010,15 +961,6 @@ theorem exists_isPebbleBackAndForth_iff_forall_infinitaryFormula {S : Set (Fin k
   have := small_max.{w₁} N
   exists_isGenPebbleBackAndForth_iff_forall_infinitaryGenFormula
 
-/-- Agreement on all `L^k_{∞ω}` formulas at index universe `max w₁ w₂` forms a `k`-pebble
-back-and-forth invariant on arbitrary structures. -/
-theorem exists_isPebbleBackAndForth_of_forall_infinitaryFormula {S : Set (Fin k)} {a : Fin k → M}
-    {b : Fin k → N}
-    (h : ∀ φ : InfinitaryFormula.{max w₁ w₂, u, v} L k, φ.freeVars ⊆ S →
-      (φ.Realize a ↔ φ.Realize b)) :
-    ∃ I, IsPebbleBackAndForth L I ∧ I S a b :=
-  exists_isPebbleBackAndForth_iff_forall_infinitaryFormula.2 h
-
 /-- **Pebble-game characterization of `L^k_{∞ω}` on arbitrary structures** ([Libkin2004],
 Theorem 11.5(b)). Over any vocabulary `L` (even infinite) and arbitrary (possibly infinite)
 structures `M : Type w₁` and `N : Type w₂`, Duplicator wins the infinite `k`-pebble game from
@@ -1033,56 +975,7 @@ theorem pebbleWinsForever_iff_forall_infinitaryFormula {S : Set (Fin k)}
   have := small_max.{w₁} N
   genPebbleWinsForever_iff_forall_infinitaryGenFormula
 
-/-- **Infinite pebble games and `L^k_{∞ω}`, hard direction (arbitrary structures).** Agreement on
-all `L^k_{∞ω}` formulas at index universe `max w₁ w₂` implies that Duplicator wins the infinite
-`k`-pebble game. -/
-theorem pebbleWinsForever_of_forall_infinitaryFormula {S : Set (Fin k)} {a : Fin k → M}
-    {b : Fin k → N}
-    (h : ∀ φ : InfinitaryFormula.{max w₁ w₂, u, v} L k, φ.freeVars ⊆ S →
-      (φ.Realize a ↔ φ.Realize b)) : PebbleWinsForever L S a b :=
-  pebbleWinsForever_iff_forall_infinitaryFormula.2 h
-
 /-! #### Specializations to `C^k_{∞ω}` (`BijPebbleWins`) -/
-
-/-- **Bijective pebble games and `C^k_{∞ω}`, easy direction (finite rounds).** A winning position
-of the `n`-round bijective `k`-pebble game preserves every `C^k_{∞ω}` formula of quantifier rank at
-most `n` whose free variables lie in `S`, with no finiteness assumptions. -/
-theorem BijPebbleWins.realize_infinitaryCountingFormula_iff {n : ℕ} {S : Set (Fin k)}
-    {a : Fin k → M} {b : Fin k → N} (h : BijPebbleWins L n S a b)
-    {φ : InfinitaryCountingFormula.{w, u, v} L k} (hr : φ.QuantifierRankLE n)
-    (hS : φ.freeVars ⊆ S) : φ.Realize a ↔ φ.Realize b :=
-  GenPebbleWins.realize_infinitaryGenFormula_iff h hr hS
-
-/-- **Bijective back-and-forth invariants and `C^k_{∞ω}`.** Any position in a bijective
-`k`-pebble back-and-forth invariant preserves every `C^k_{∞ω}` formula whose free variables lie in
-`S`, even of unbounded quantifier depth and with no finiteness assumptions. -/
-theorem IsBijPebbleBackAndForth.realize_infinitaryCountingFormula_iff
-    {I : Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop} (hI : IsBijPebbleBackAndForth L I)
-    {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} (hSab : I S a b)
-    {φ : InfinitaryCountingFormula.{w, u, v} L k} (hS : φ.freeVars ⊆ S) :
-    φ.Realize a ↔ φ.Realize b :=
-  IsGenPebbleBackAndForth.realize_infinitaryGenFormula_iff hI hSab hS
-
-/-- **Infinite bijective pebble games and `C^k_{∞ω}`, easy direction.** On arbitrary structures, a
-winning position of the infinite bijective `k`-pebble game preserves every `C^k_{∞ω}` formula whose
-free variables lie in `S`, even of unbounded quantifier depth. -/
-theorem BijPebbleWinsForever.realize_infinitaryCountingFormula_iff {S : Set (Fin k)}
-    {a : Fin k → M} {b : Fin k → N} (h : BijPebbleWinsForever L S a b)
-    {φ : InfinitaryCountingFormula.{w, u, v} L k} (hS : φ.freeVars ⊆ S) :
-    φ.Realize a ↔ φ.Realize b :=
-  GenPebbleWinsForever.realize_infinitaryGenFormula_iff h hS
-
-/-- **Bijective pebble games and `C^k_{∞ω}`, hard direction on finite structures.** Over any
-language `L` (even with infinitely many relation symbols) and finite structures `M` and `N`,
-agreement on `C^k_{∞ω}` formulas of quantifier rank at most `n` with free variables in `S` implies
-that Duplicator wins the `n`-round bijective `k`-pebble game from `(S, a, b)`. -/
-theorem bijPebbleWins_of_forall_infinitaryCountingFormula_rankLE [Finite M] [Finite N] {n : ℕ}
-    {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
-    (h : ∀ φ : InfinitaryCountingFormula.{w, u, v} L k, φ.QuantifierRankLE n → φ.freeVars ⊆ S →
-      (φ.Realize a ↔ φ.Realize b)) : BijPebbleWins L n S a b :=
-  have := small_of_finite.{w} M
-  have := small_of_finite.{w} N
-  genPebbleWins_iff_forall_infinitaryGenFormula_rankLE.2 h
 
 /-- **Bijective pebble-game characterization of bounded-rank `C^k_{∞ω}`** on finite structures,
 for any vocabulary `L` and any index universe `w`. -/
@@ -1091,8 +984,6 @@ theorem bijPebbleWins_iff_forall_infinitaryCountingFormula_rankLE [Finite M] [Fi
     BijPebbleWins L n S a b ↔
       ∀ φ : InfinitaryCountingFormula.{w, u, v} L k, φ.QuantifierRankLE n → φ.freeVars ⊆ S →
         (φ.Realize a ↔ φ.Realize b) :=
-  have := small_of_finite.{w} M
-  have := small_of_finite.{w} N
   genPebbleWins_iff_forall_infinitaryGenFormula_rankLE
 
 /-- **Bijective pebble-game characterization of `C^k_{∞ω}`** on finite structures, for any
@@ -1102,8 +993,6 @@ theorem bijPebbleWinsForever_iff_forall_infinitaryCountingFormula [Finite M] [Fi
     BijPebbleWinsForever L S a b ↔
       ∀ φ : InfinitaryCountingFormula.{w, u, v} L k, φ.freeVars ⊆ S →
         (φ.Realize a ↔ φ.Realize b) :=
-  have := small_of_finite.{w} M
-  have := small_of_finite.{w} N
   genPebbleWinsForever_iff_forall_infinitaryGenFormula
 
 /-! ### Finite-model collapse (`L^k_{∞ω} ≡ FO^k` and `C^k_{∞ω} ≡ C^k`) -/
@@ -1111,7 +1000,7 @@ theorem bijPebbleWinsForever_iff_forall_infinitaryCountingFormula [Finite M] [Fi
 /-- Whenever equivalence in finitary `GenFormula Q L k` already implies winning the infinite
 `Q`-pebble game, infinitary `InfinitaryGenFormula Q L k` equivalence (at any index universe `w`)
 collapses to finitary `GenFormula Q L k` equivalence. -/
-theorem forall_realize_infinitaryGenFormula_iff_forall_realize {Q : Type}
+private theorem forall_realize_infinitaryGenFormula_iff_forall_realize {Q : Type}
     [Quantifier Q M] [Quantifier Q N] [QuantGameStep Q M N]
     {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
     (hfin : GenPebbleWinsForever Q L S a b ↔
@@ -1383,7 +1272,8 @@ theorem pebbleWinsForever_fin_succ (k : ℕ) (a : Fin k → Fin (k + 1)) (b : Fi
   have h2 : (k : ℕ∞) ≤ (Set.univ : Set (Fin (k + 2))).encard := by
     rw [Set.encard_univ, ENat.card_eq_coe_natCard, Nat.card_fin, Nat.cast_le]
     omega
-  exact (isPebbleBackAndForth_of_isEmpty_relations h1 h2).pebbleWinsForever (partialIsoOn_empty a b)
+  exact (isPebbleBackAndForth_of_isEmpty_relations h1 h2).genPebbleWinsForever
+    (partialIsoOn_empty a b)
 
 /-- **`EVEN` is not definable in `L^k_{∞ω}` for any `k : ℕ`.** Unlike `C^1_{∞ω}`
 (`realize_evenCardInfinitary`), no closed `L^k_{∞ω}` formula over the empty language separates
@@ -1403,7 +1293,7 @@ theorem not_exists_infinitaryFormula_even_card (k : ℕ) :
       (letI : Language.empty.Structure (Fin (k + 2)) := Language.emptyStructure; φ.Realize b) := by
     let := (Language.emptyStructure : Language.empty.Structure (Fin (k + 1)))
     let := (Language.emptyStructure : Language.empty.Structure (Fin (k + 2)))
-    exact hwin.realize_infinitaryFormula_iff (by rw [hfree])
+    exact hwin.realize_infinitaryGenFormula_iff (by rw [hfree])
   rw [hφ k a, hφ (k + 1) b] at heq
   rw [Nat.even_add_one (n := k + 1)] at heq
   exact iff_not_self heq

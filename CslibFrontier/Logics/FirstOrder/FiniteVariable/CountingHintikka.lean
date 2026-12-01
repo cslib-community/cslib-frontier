@@ -24,7 +24,7 @@ Two positions have the same counting type exactly when Duplicator wins the `n`-r
 `k`-pebble game between them (`countingType_eq_iff`, via `genPebbleType_eq_iff` and
 `Equiv.exists_apply_eq_iff_map_univ_eq`). Every counting type is defined by a counting Hintikka
 formula (`countingHintikka`, instantiating `GenHintikkaStep`), which says how many moves of each
-pebble reach each type. Together with `BijPebbleWins.realize_iff`, this gives the **game
+pebble reach each type. Together with `GenPebbleWins.realize_iff`, this gives the **game
 characterization of `C^k`** on finite structures (`bijPebbleWins_iff_forall_realize_iff`,
 `bijPebbleWinsForever_iff_forall_realize_iff`).
 
@@ -104,11 +104,6 @@ theorem countingType_succ [Fintype M] {n : ℕ} (S : Set (Fin k)) (a : Fin k →
       fun j => Finset.univ.val.map fun c : M =>
         countingType n (insert j S) (Function.update a j c)) :=
   genPebbleType_succ mapUnivProfile S a
-
-/-- Equality of rank-`(n + 1)` counting types is componentwise. -/
-theorem CountingType.succ_ext_iff {n : ℕ} {T T' : CountingType L k (n + 1)} :
-    T = T' ↔ T.1 = T'.1 ∧ ∀ j, T.2 j = T'.2 j :=
-  GenPebbleType.succ_ext_iff
 
 private theorem mapUnivProfile_eq_iff_countingStep [Fintype M] [Fintype N] {α : Type v}
     (f : M → α) (g : N → α) :

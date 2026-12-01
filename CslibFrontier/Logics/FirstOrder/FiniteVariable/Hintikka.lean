@@ -44,9 +44,7 @@ the pebble game, is a direct game argument and holds in every language.
 
 * `Cslib.Logic.FO.AtomicIndex.toGenFormula`, `Cslib.Logic.FO.AtomicIndex.toFiniteVariable`: an
   atomic index as a `k`-variable formula.
-* `Cslib.Logic.FO.pebbleAtoms`, `Cslib.Logic.FO.genAtomicDiagram`,
-  `Cslib.Logic.FO.pebbleAtomicDiagram`: atomic facts about placed pebbles and their defining
-  diagrams.
+* `Cslib.Logic.FO.pebbleAtoms`: atomic facts about placed pebbles.
 * `Cslib.Logic.FO.GenPebbleType`, `Cslib.Logic.FO.genPebbleType`,
   `Cslib.Logic.FO.GenHintikkaStep`: profile-parameterized rank-`n` types and Hintikka recursion.
 * `Cslib.Logic.FO.PebbleType`, `Cslib.Logic.FO.pebbleType`, `Cslib.Logic.FO.pebbleHintikka`:
@@ -120,14 +118,6 @@ theorem AtomicIndex.freeVars_toGenFormula (Q : Type) (i : AtomicIndex L k) :
     simp only [toFiniteVariable, toGenFormula, FiniteVariable.GenFormula.freeVars_equal,
       FiniteVariable.GenFormula.freeVars_rel]
 
-theorem AtomicIndex.realize_toFiniteVariable (i : AtomicIndex L k) (a : Fin k → M) :
-    i.toFiniteVariable.Realize a ↔ i.Holds a :=
-  i.realize_toGenFormula a
-
-theorem AtomicIndex.quantifierRank_toFiniteVariable (i : AtomicIndex L k) :
-    i.toFiniteVariable.quantifierRank = 0 :=
-  i.quantifierRank_toGenFormula FiniteVariable.ExistentialQuant
-
 /-- The pebbles in `S` define a partial isomorphism exactly when both assignments satisfy the
 same atomic formulas whose variables lie in `S`. -/
 theorem partialIsoOn_iff_holds {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} :
@@ -181,14 +171,14 @@ open scoped Classical in
 /-- The conjunction in `GenFormula Q L k` of the atomic facts in `T` about the pebbles in `S` and
 the negations of those not in `T`. Atomic facts in `T` mentioning unplaced pebbles make the formula
 false. -/
-noncomputable def genAtomicDiagram (Q : Type) [Finite (Σ l, L.Relations l)] (S : Set (Fin k))
-    (T : Set (AtomicIndex L k)) : FiniteVariable.GenFormula Q L k :=
+private noncomputable def genAtomicDiagram (Q : Type) [Finite (Σ l, L.Relations l)]
+    (S : Set (Fin k)) (T : Set (AtomicIndex L k)) : FiniteVariable.GenFormula Q L k :=
   FiniteVariable.GenFormula.iInf fun i : AtomicIndex L k =>
     if ↑(i.toGenFormula Q).freeVars ⊆ S then
       (if i ∈ T then i.toGenFormula Q else (i.toGenFormula Q).not)
     else (if i ∈ T then ⊥ else ⊤)
 
-theorem realize_genAtomicDiagram (Q : Type) [Finite (Σ l, L.Relations l)]
+private theorem realize_genAtomicDiagram (Q : Type) [Finite (Σ l, L.Relations l)]
     [FiniteVariable.Quantifier Q M] (S : Set (Fin k)) (T : Set (AtomicIndex L k)) (a : Fin k → M) :
     (genAtomicDiagram Q S T).Realize a ↔ pebbleAtoms S a = T := by
   classical
@@ -197,36 +187,18 @@ theorem realize_genAtomicDiagram (Q : Type) [Finite (Σ l, L.Relations l)]
   refine forall_congr' fun i => ?_
   by_cases hS : ↑i.toFiniteVariable.freeVars ⊆ S <;> by_cases hT : i ∈ T <;> simp [hS, hT]
 
-theorem quantifierRank_genAtomicDiagram (Q : Type) [Finite (Σ l, L.Relations l)] (S : Set (Fin k))
-    (T : Set (AtomicIndex L k)) : (genAtomicDiagram Q S T).quantifierRank = 0 := by
+private theorem quantifierRank_genAtomicDiagram (Q : Type) [Finite (Σ l, L.Relations l)]
+    (S : Set (Fin k)) (T : Set (AtomicIndex L k)) :
+    (genAtomicDiagram Q S T).quantifierRank = 0 := by
   classical
   refine Nat.le_zero.1 (FiniteVariable.GenFormula.quantifierRank_iInf_le fun i => ?_)
   by_cases hS : ↑(i.toGenFormula Q).freeVars ⊆ S <;> by_cases hT : i ∈ T <;> simp [hS, hT]
 
-theorem freeVars_genAtomicDiagram_subset (Q : Type) [Finite (Σ l, L.Relations l)] (S : Set (Fin k))
-    (T : Set (AtomicIndex L k)) : ↑(genAtomicDiagram Q S T).freeVars ⊆ S := by
+private theorem freeVars_genAtomicDiagram_subset (Q : Type) [Finite (Σ l, L.Relations l)]
+    (S : Set (Fin k)) (T : Set (AtomicIndex L k)) : ↑(genAtomicDiagram Q S T).freeVars ⊆ S := by
   classical
   refine FiniteVariable.GenFormula.freeVars_iInf_subset fun i => ?_
   by_cases hS : ↑(i.toGenFormula Q).freeVars ⊆ S <;> by_cases hT : i ∈ T <;> simp [hS, hT]
-
-/-- The conjunction in `FO^k` of the atomic facts in `T` about the pebbles in `S` and the negations
-of those not in `T`. -/
-noncomputable abbrev pebbleAtomicDiagram [Finite (Σ l, L.Relations l)] (S : Set (Fin k))
-    (T : Set (AtomicIndex L k)) : FiniteVariable.Formula L k :=
-  genAtomicDiagram FiniteVariable.ExistentialQuant S T
-
-theorem realize_pebbleAtomicDiagram [Finite (Σ l, L.Relations l)] (S : Set (Fin k))
-    (T : Set (AtomicIndex L k)) (a : Fin k → M) :
-    (pebbleAtomicDiagram S T).Realize a ↔ pebbleAtoms S a = T :=
-  realize_genAtomicDiagram FiniteVariable.ExistentialQuant S T a
-
-theorem quantifierRank_pebbleAtomicDiagram [Finite (Σ l, L.Relations l)] (S : Set (Fin k))
-    (T : Set (AtomicIndex L k)) : (pebbleAtomicDiagram S T).quantifierRank = 0 :=
-  quantifierRank_genAtomicDiagram FiniteVariable.ExistentialQuant S T
-
-theorem freeVars_pebbleAtomicDiagram_subset [Finite (Σ l, L.Relations l)] (S : Set (Fin k))
-    (T : Set (AtomicIndex L k)) : ↑(pebbleAtomicDiagram S T).freeVars ⊆ S :=
-  freeVars_genAtomicDiagram_subset FiniteVariable.ExistentialQuant S T
 
 /-! ### Generalized rank-`n` types and Hintikka formulas -/
 
@@ -237,17 +209,6 @@ pebble `j`. The body is exposed: statements about types use its shape. -/
 @[expose] def GenPebbleType (F : Type v → Type v) (L : Language.{u, v}) (k : ℕ) : ℕ → Type v
   | 0 => Set (AtomicIndex L k)
   | n + 1 => Set (AtomicIndex L k) × (Fin k → F (GenPebbleType F L k n))
-
-/-- When `L` has finitely many relation symbols and `F` preserves finiteness, there are finitely
-many `k`-variable rank-`n` `F`-types. -/
-theorem GenPebbleType.finite {F : Type v → Type v} [Finite (Σ l, L.Relations l)]
-    (hF : ∀ {α : Type v}, Finite α → Finite (F α)) (k : ℕ) :
-    ∀ n, Finite (GenPebbleType F L k n)
-  | 0 => inferInstanceAs (Finite (Set _))
-  | n + 1 =>
-    have := GenPebbleType.finite hF k n
-    have := hF (α := GenPebbleType F L k n) ‹_›
-    inferInstanceAs (Finite (Set _ × (Fin k → F _)))
 
 /-- Equality of rank-`(n + 1)` generalized types is componentwise. -/
 theorem GenPebbleType.succ_ext_iff {F : Type v → Type v} {n : ℕ}
@@ -427,9 +388,11 @@ abbrev PebbleType (L : Language.{u, v}) (k : ℕ) : ℕ → Type v :=
   GenPebbleType Set L k
 
 /-- For finitely many relation symbols, there are finitely many `k`-variable rank-`n` types. -/
-instance PebbleType.finite [Finite (Σ l, L.Relations l)] (k : ℕ) (n : ℕ) :
-    Finite (PebbleType L k n) :=
-  GenPebbleType.finite (fun _ => inferInstanceAs (Finite (Set _))) k n
+instance PebbleType.finite [Finite (Σ l, L.Relations l)] (k : ℕ) : ∀ n, Finite (PebbleType L k n)
+  | 0 => inferInstanceAs (Finite (Set _))
+  | n + 1 =>
+    have := PebbleType.finite k n
+    inferInstanceAs (Finite (Set _ × (Fin k → Set _)))
 
 /-- The `k`-variable rank-`n` type of the position `(S, a)`: the atomic facts about the placed
 pebbles and, for `n + 1`, the types reached by moving each pebble. -/
@@ -444,11 +407,6 @@ theorem pebbleType_succ {n : ℕ} (S : Set (Fin k)) (a : Fin k → M) :
     pebbleType (L := L) (n + 1) S a = (pebbleAtoms S a,
       fun j => Set.range fun c : M => pebbleType n (insert j S) (Function.update a j c)) :=
   genPebbleType_succ Set.range S a
-
-/-- Equality of rank-`(n + 1)` types is componentwise. -/
-theorem PebbleType.succ_ext_iff {n : ℕ} {T T' : PebbleType L k (n + 1)} :
-    T = T' ↔ T.1 = T'.1 ∧ ∀ j, T.2 j = T'.2 j :=
-  GenPebbleType.succ_ext_iff
 
 private theorem range_eq_iff_existentialStep {α : Type v} (f : M → α) (g : N → α) :
     Set.range f = Set.range g ↔
@@ -577,7 +535,7 @@ game. -/
 theorem DuplicatorWins.pebbleWins_comp :
     ∀ {n m : ℕ} {a : Fin m → M} {b : Fin m → N}, DuplicatorWins L n a b →
       ∀ (σ : Fin k → Fin m) (S : Set (Fin k)), PebbleWins L n S (a ∘ σ) (b ∘ σ)
-  | 0, _, _, _, h, σ, S => pebbleWins_zero.2 (h.partialIso.partialIsoOn_comp σ S)
+  | 0, _, _, _, h, σ, S => genPebbleWins_zero.2 (h.partialIso.partialIsoOn_comp σ S)
   | _ + 1, m, _, _, h, σ, S => by
     refine pebbleWins_succ.2 ⟨h.partialIso.partialIsoOn_comp σ S, fun i c => ?_, fun i d => ?_⟩
     · obtain ⟨d, hd⟩ := h.forth c

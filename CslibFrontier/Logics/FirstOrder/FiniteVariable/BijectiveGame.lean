@@ -44,17 +44,20 @@ The converse, for finite structures, is in
 
 ## Main results
 
-* `Cslib.Logic.FO.BijPebbleWins.mono`, `Cslib.Logic.FO.BijPebbleWins.of_subset`,
-  `Cslib.Logic.FO.bijPebbleWins_congr`, `Cslib.Logic.FO.bijPebbleWins_comp_equiv_iff`: monotonicity,
-  independence of unplaced pebbles, and pebble reindexing.
-* `Cslib.Logic.FO.BijPebbleWins.refl`, `Cslib.Logic.FO.BijPebbleWins.symm`,
-  `Cslib.Logic.FO.BijPebbleWins.trans`, `FirstOrder.Language.Equiv.bijPebbleWins`: the
-  equivalence-relation laws and invariance under isomorphism.
-* `Cslib.Logic.FO.BijPebbleWins.pebbleWins`: the bijective game is harder for Duplicator.
-* `Cslib.Logic.FO.bijPebbleWinsForever_iff_forall_bijPebbleWins`: when `M` is finite, the
-  infinite game is won exactly when every finite game is.
-* `Cslib.Logic.FO.BijPebbleWins.realize_iff`, `Cslib.Logic.FO.BijPebbleWinsForever.realize_iff`:
-  the easy direction of the game characterization of `C^k`.
+* `Cslib.Logic.FO.bijPebbleWins_succ`, `Cslib.Logic.FO.BijPebbleWins.move`,
+  `Cslib.Logic.FO.BijPebbleWins.nonempty_equiv`, `Cslib.Logic.FO.IsBijPebbleBackAndForth.move`:
+  bijection-step characterization, accessors, and equal-cardinality consequence.
+* `Cslib.Logic.FO.BijPebbleWins.pebbleWins`,
+  `Cslib.Logic.FO.BijPebbleWinsForever.pebbleWinsForever`:
+  the bijective game is harder for Duplicator than the ordinary pebble game.
+
+All general structural laws (`GenPebbleWins.{mono, of_subset, refl, symm, trans, realize_iff}`,
+`genPebbleWins_zero`, `genPebbleWins_congr`, `genPebbleWins_comp_equiv_iff`,
+`IsGenPebbleBackAndForth.{genPebbleWins, genPebbleWinsForever}`,
+`GenPebbleWinsForever.{genPebbleWins, realize_iff}`,
+`genPebbleWinsForever_iff_forall_genPebbleWins`, and `Equiv.{genPebbleWins, genPebbleWinsForever}`)
+apply directly through the `abbrev`s from
+`CslibFrontier.Logics.FirstOrder.FiniteVariable.GenPebbleGame`.
 
 ## References
 
@@ -123,19 +126,11 @@ abbrev BijPebbleWins (L : Language.{u, v}) {M : Type w} {N : Type w'}
     (n : ℕ) (S : Set (Fin k)) (a : Fin k → M) (b : Fin k → N) : Prop :=
   GenPebbleWins FiniteVariable.CountingQuant L n S a b
 
-theorem bijPebbleWins_zero {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} :
-    BijPebbleWins L 0 S a b ↔ PartialIsoOn L S a b :=
-  genPebbleWins_zero
-
 theorem bijPebbleWins_succ {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} :
     BijPebbleWins L (n + 1) S a b ↔ PartialIsoOn L S a b ∧
       ∀ i, ∃ f : M ≃ N, ∀ c,
         BijPebbleWins L n (insert i S) (Function.update a i c) (Function.update b i (f c)) :=
   genPebbleWins_succ
-
-theorem BijPebbleWins.partialIsoOn {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
-    (h : BijPebbleWins L n S a b) : PartialIsoOn L S a b :=
-  GenPebbleWins.partialIsoOn h
 
 /-- Duplicator's answer to Spoiler's choice of the pebble index `i`. -/
 theorem BijPebbleWins.move {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
@@ -150,42 +145,6 @@ theorem BijPebbleWins.nonempty_equiv {n : ℕ} {S : Set (Fin k)} {a : Fin k → 
     (h : BijPebbleWins L (n + 1) S a b) (i : Fin k) : Nonempty (M ≃ N) :=
   let ⟨f, _⟩ := h.move i
   ⟨f⟩
-
-/-! ### Basic properties of the game -/
-
-/-- Winning a game implies winning every shorter game. -/
-theorem BijPebbleWins.mono {m n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
-    (hmn : m ≤ n) (h : BijPebbleWins L n S a b) : BijPebbleWins L m S a b :=
-  GenPebbleWins.mono hmn h
-
-/-- Lifting placed pebbles keeps the position winning. -/
-theorem BijPebbleWins.of_subset {n : ℕ} {S T : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
-    (hST : S ⊆ T) (h : BijPebbleWins L n T a b) : BijPebbleWins L n S a b :=
-  GenPebbleWins.of_subset hST h
-
-/-- Winning depends only on the positions of the placed pebbles. -/
-theorem bijPebbleWins_congr {n : ℕ} {S : Set (Fin k)} {a a' : Fin k → M} {b b' : Fin k → N}
-    (ha : Set.EqOn a a' S) (hb : Set.EqOn b b' S) (h : BijPebbleWins L n S a b) :
-    BijPebbleWins L n S a' b' :=
-  genPebbleWins_congr ha hb h
-
-/-- Reindexing pebble names along a bijection preserves winning positions of the bijective game. -/
-theorem bijPebbleWins_comp_equiv_iff {k' : ℕ} (σ : Fin k' ≃ Fin k)
-    {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} :
-    BijPebbleWins L n (σ ⁻¹' S) (a ∘ σ) (b ∘ σ) ↔ BijPebbleWins L n S a b :=
-  genPebbleWins_comp_equiv_iff σ
-
-theorem BijPebbleWins.refl (n : ℕ) (S : Set (Fin k)) (a : Fin k → M) : BijPebbleWins L n S a a :=
-  GenPebbleWins.refl n S a
-
-theorem BijPebbleWins.symm {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
-    (h : BijPebbleWins L n S a b) : BijPebbleWins L n S b a :=
-  GenPebbleWins.symm h
-
-theorem BijPebbleWins.trans {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
-    {c : Fin k → P} (h₁ : BijPebbleWins L n S a b) (h₂ : BijPebbleWins L n S b c) :
-    BijPebbleWins L n S a c :=
-  GenPebbleWins.trans h₁ h₂
 
 /-- **The bijective game is harder for Duplicator.** A winning position of the bijective game
 wins the ordinary pebble game with the same number of rounds: Duplicator answers a move `c` in `M`
@@ -211,13 +170,6 @@ theorem IsBijPebbleBackAndForth.move {I : Set (Fin k) → (Fin k → M) → (Fin
     ∃ f : M ≃ N, ∀ c, I (insert i S) (Function.update a i c) (Function.update b i (f c)) :=
   hI.step h i
 
-/-- Every position of a back-and-forth invariant is won by Duplicator in every finite game. -/
-theorem IsBijPebbleBackAndForth.bijPebbleWins
-    {I : Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop} (hI : IsBijPebbleBackAndForth L I)
-    {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} (h : I S a b) :
-    BijPebbleWins L n S a b :=
-  IsGenPebbleBackAndForth.genPebbleWins hI h
-
 /-- Duplicator wins the bijective `k`-pebble game that continues forever from `(S, a, b)`: the
 position belongs to a back-and-forth invariant. As for `BijPebbleWins`, the statement is vacuous
 for `k > 0` when `M` or `N` is empty. -/
@@ -226,70 +178,9 @@ abbrev BijPebbleWinsForever (L : Language.{u, v}) {M : Type w} {N : Type w'}
     (S : Set (Fin k)) (a : Fin k → M) (b : Fin k → N) : Prop :=
   GenPebbleWinsForever FiniteVariable.CountingQuant L S a b
 
-/-- Unfolds `BijPebbleWinsForever` into existence of a bijective `k`-pebble back-and-forth
-invariant. -/
-theorem bijPebbleWinsForever_iff_exists_isBijPebbleBackAndForth {S : Set (Fin k)} {a : Fin k → M}
-    {b : Fin k → N} :
-    BijPebbleWinsForever L S a b ↔
-      ∃ I : Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop,
-        IsBijPebbleBackAndForth L I ∧ I S a b :=
-  genPebbleWinsForever_iff_exists_isGenPebbleBackAndForth
-
-/-- Every position of a back-and-forth invariant is won by Duplicator in the infinite game. -/
-theorem IsBijPebbleBackAndForth.bijPebbleWinsForever
-    {I : Set (Fin k) → (Fin k → M) → (Fin k → N) → Prop} (hI : IsBijPebbleBackAndForth L I)
-    {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N} (h : I S a b) :
-    BijPebbleWinsForever L S a b :=
-  IsGenPebbleBackAndForth.genPebbleWinsForever hI h
-
-/-- Winning the infinite game implies winning every finite game. -/
-theorem BijPebbleWinsForever.bijPebbleWins {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
-    (h : BijPebbleWinsForever L S a b) (n : ℕ) : BijPebbleWins L n S a b :=
-  GenPebbleWinsForever.genPebbleWins h n
-
 /-- Winning the infinite bijective game implies winning the infinite pebble game. -/
 theorem BijPebbleWinsForever.pebbleWinsForever {S : Set (Fin k)} {a : Fin k → M}
     {b : Fin k → N} (h : BijPebbleWinsForever L S a b) : PebbleWinsForever L S a b :=
   GenPebbleWinsForever.of_step_imp h step_existential_of_counting
-
-/-- **The infinite bijective game on finite structures.** When `M` is finite, Duplicator wins the
-bijective `k`-pebble game that continues forever exactly when she wins the `n`-round game for every
-`n`. Finiteness of `N` is not needed: there are only finitely many bijections `M ≃ N` either way. -/
-theorem bijPebbleWinsForever_iff_forall_bijPebbleWins [Finite M] {S : Set (Fin k)}
-    {a : Fin k → M} {b : Fin k → N} :
-    BijPebbleWinsForever L S a b ↔ ∀ n, BijPebbleWins L n S a b :=
-  genPebbleWinsForever_iff_forall_genPebbleWins
-
-/-- Duplicator wins the infinite bijective game between a structure and an isomorphic copy, from a
-position and its image. -/
-theorem _root_.FirstOrder.Language.Equiv.bijPebbleWinsForever (e : M ≃[L] N) (S : Set (Fin k))
-    (a : Fin k → M) : BijPebbleWinsForever L S a (e ∘ a) :=
-  e.genPebbleWinsForever FiniteVariable.CountingQuant S a
-
-/-- Duplicator wins every finite bijective game between a structure and an isomorphic copy, from a
-position and its image. -/
-theorem _root_.FirstOrder.Language.Equiv.bijPebbleWins (e : M ≃[L] N) (n : ℕ) (S : Set (Fin k))
-    (a : Fin k → M) : BijPebbleWins L n S a (e ∘ a) :=
-  e.genPebbleWins FiniteVariable.CountingQuant n S a
-
-/-! ### The easy direction of the game characterization of `C^k` -/
-
-/-- **Bijective pebble games, easy direction.** If Duplicator wins the `n`-round bijective
-`k`-pebble game from `(S, a, b)`, then `a` and `b` satisfy the same `k`-variable counting formulas
-of quantifier rank at most `n` whose free variables are placed pebbles. No finiteness assumption
-is needed: the bijection of each round carries the witnesses of a counting quantifier in `M` onto
-those in `N`. -/
-theorem BijPebbleWins.realize_iff {n : ℕ} {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
-    (h : BijPebbleWins L n S a b) {φ : FiniteVariable.CountingFormula L k}
-    (hr : φ.quantifierRank ≤ n) (hS : ↑φ.freeVars ⊆ S) : φ.Realize a ↔ φ.Realize b :=
-  GenPebbleWins.realize_iff h hr hS
-
-/-- **Infinite bijective pebble games, easy direction.** If Duplicator wins the infinite bijective
-`k`-pebble game from `(S, a, b)`, then `a` and `b` satisfy the same `k`-variable counting formulas
-whose free variables are placed pebbles. -/
-theorem BijPebbleWinsForever.realize_iff {S : Set (Fin k)} {a : Fin k → M} {b : Fin k → N}
-    (h : BijPebbleWinsForever L S a b) {φ : FiniteVariable.CountingFormula L k}
-    (hS : ↑φ.freeVars ⊆ S) : φ.Realize a ↔ φ.Realize b :=
-  GenPebbleWinsForever.realize_iff h hS
 
 end Cslib.Logic.FO
