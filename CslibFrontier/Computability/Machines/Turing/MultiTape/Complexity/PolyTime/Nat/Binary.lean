@@ -21,6 +21,7 @@ public import CslibFrontier.Foundations.Data.Nat.Bits
 public import CslibFrontier.Foundations.Data.Nat.BinarySize
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Subtraction
 import CslibFrontier.Foundations.Data.BitString.List.Binary
+import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.PolyTime.Init
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryAddition
 import Mathlib.Data.List.GetD
@@ -101,17 +102,12 @@ theorem size_sum_le {l : List ℕ} {b : ℕ} (h : ∀ n ∈ l, n.size ≤ b) :
 end Nat
 
 namespace Turing.MultiTapeTM.BinarySub
-private lemma foldl_append_singleton {α β : Type} (f : α → β) (l : List α) (out : List β) :
-    l.foldl (fun acc a => acc ++ [f a]) out = out ++ l.map f := by
-  induction l generalizing out with
-  | nil => simp
-  | cons a l ih => simp [ih]
 
 /-- Any zero-preserving bitwise operation on `ℕ` is read off by folding `op` over `digitPairs`. -/
 private lemma bitwise_eq (op : Bool → Bool → Bool) (h0 : op false false = false) (p : ℕ × ℕ) :
     Nat.bitwise op p.1 p.2 =
       ofBits ((digitPairs p).foldl (fun acc d => acc ++ [op d.1 d.2]) []) := by
-  rw [foldl_append_singleton, List.nil_append, ofBits]
+  rw [List.foldl_append_singleton_eq_append_map, List.nil_append, ofBits]
   have hmap : (digitPairs p).map (fun d => op d.1 d.2) =
       (List.range (p.1.bits.length + p.2.bits.length)).map
         (Nat.bitwise op p.1 p.2).testBit := by
@@ -121,28 +117,6 @@ private lemma bitwise_eq (op : Bool → Bool → Bool) (h0 : op false false = fa
   refine Nat.size_le.2 (Nat.bitwise_lt_two_pow ?_ ?_)
   · exact (Nat.lt_size_self p.1).trans_le (Nat.pow_le_pow_right (by lia) (by lia))
   · exact (Nat.lt_size_self p.2).trans_le (Nat.pow_le_pow_right (by lia) (by lia))
-
-private lemma ofBits_tail (w : List Bool) : ofBits w.tail = ofBits w / 2 := by
-  cases w with
-  | nil => simp [ofBits]
-  | cons b w =>
-    simp only [List.tail_cons, ofBits, List.foldr_cons, Nat.bit_val]
-    cases b <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> lia
-
-private lemma ofBits_drop (w : List Bool) (k : ℕ) : ofBits (w.drop k) = ofBits w / 2 ^ k := by
-  induction k generalizing w with
-  | zero => simp
-  | succ k ih =>
-    rw [← List.drop_tail, ih, ofBits_tail, Nat.div_div_eq_div_mul, Nat.pow_succ']
-
-/-- Right shift drops at most the dividend's bit length of least-significant digits. -/
-private lemma shiftRight_eq_ofBits_drop (p : ℕ × ℕ) :
-    p.1 >>> p.2 = ofBits (p.1.bits.drop (min p.1.bits.length p.2)) := by
-  have hdrop : p.1.bits.drop (min p.1.bits.length p.2) = p.1.bits.drop p.2 := by
-    rcases le_total p.1.bits.length p.2 with h | h
-    · rw [Nat.min_eq_left h, List.drop_eq_nil_of_le le_rfl, List.drop_eq_nil_of_le h]
-    · rw [Nat.min_eq_right h]
-  rw [hdrop, ofBits_drop, ofBits, Nat.foldr_bit_bits, Nat.shiftRight_eq_div_pow]
 
 end Turing.MultiTapeTM.BinarySub
 
@@ -212,6 +186,12 @@ theorem binary_two_pow : ComputableInPolyTime (fun k : ℕ => 2 ^ k) encUnary en
       rw [Nat.pow_succ]
       lia)
   simpa only [hfold] using h
+
+/-- Testing a binary number for positivity is polynomial-time. -/
+theorem binary_pos :
+    ComputableInPolyTime (fun n : ℕ => decide (0 < n)) encNat encBool :=
+  ComputableInPolyTime.binary_lt.comp
+    ((ComputableInPolyTime.const 0).prod ComputableInPolyTime.id')
 
 /-- Strictly compare computed binary values, fixing their intermediate encodings. -/
 @[fun_prop]
@@ -297,9 +277,10 @@ theorem binary_shiftRight : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 >>> 
   have hlen : ComputableInPolyTime (fun p : ℕ × ℕ => p.1.bits.length)
       (encPair encNat encNat) encUnary := (length encBool).comp hbits
   have hdrop := bitsDropWithInput hbits (binary_min_unary' hlen (snd encNat encNat))
-  convert bitsToNat.comp hdrop using 1
-  funext p
-  exact BinarySub.shiftRight_eq_ofBits_drop p
+  refine hdrop.of_enc_eq fun p => ?_
+  change (p.1 >>> p.2).bits = p.1.bits.drop (min p.1.bits.length p.2)
+  rw [Nat.bits_shiftRight, Nat.min_comm]
+  exact List.drop_eq_drop_min
 
 end Turing.MultiTapeTM.ComputableInPolyTime
 
