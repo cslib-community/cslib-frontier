@@ -399,9 +399,7 @@ theorem IsEisenbergGaleKKT.expenditure_supply_eq_totalBudget {M : LinearFisherMa
       = ∑ g : G, p g * ∑ i : I, x i g :=
           (expenditure_eq_sum p M.supply).trans
             (Finset.sum_congr rfl fun g _ => by linarith [hkkt.dual_slackness g])
-    _ = ∑ i : I, expenditure p (x i) := by
-          simp only [expenditure_eq_sum, Finset.mul_sum]
-          exact Finset.sum_comm
+    _ = ∑ i : I, expenditure p (x i) := by rw [← expenditure_eq_sum, expenditure_sum]
     _ = M.toFisherMarket.totalBudget :=
           (Finset.sum_congr rfl fun i _ => hkkt.expenditure_eq_budget i).trans
             (FisherMarket.totalBudget_eq_sum M.toFisherMarket).symm
@@ -511,14 +509,10 @@ private theorem IsEisenbergGaleKKT.sum_budget_mul_div_sub_one_le_zero
     _ ≤ (∑ i : I, ∑ g : G, p g * y i g) - M.toFisherMarket.totalBudget :=
           sub_le_sub_right (Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun g _ =>
             mul_le_mul_of_nonneg_right (hkkt.stationarity i g) (hy.1 i g)) _
-    _ = (∑ g : G, p g * ∑ i : I, y i g) - M.toFisherMarket.totalBudget := by
-          congr 1
-          simp only [Finset.mul_sum]
-          exact Finset.sum_comm
+    _ = (∑ i : I, expenditure p (y i)) - M.toFisherMarket.totalBudget := by
+          simp only [expenditure_eq_sum]
     _ ≤ expenditure p M.supply - M.toFisherMarket.totalBudget :=
-          sub_le_sub_right ((expenditure_eq_sum p M.supply).symm ▸
-            Finset.sum_le_sum fun g _ =>
-              mul_le_mul_of_nonneg_left (hy.2 g) (hkkt.price_nonneg g)) _
+          sub_le_sub_right (sum_expenditure_le hkkt.price_nonneg hy.2) _
     _ = 0 := by rw [hkkt.expenditure_supply_eq_totalBudget, sub_self]
 
 private theorem IsEisenbergGaleKKT.budget_mul_log_sub_le

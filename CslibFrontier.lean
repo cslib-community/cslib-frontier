@@ -8688,6 +8688,7 @@ public import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.Cl
 public import CslibFrontier.Computability.QueryComplexity.Threshold
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Registers
 public import CslibFrontier.Algorithms.IntegerVector.Normalize
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.WeightedGeomMean
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.OpenState
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Sharp

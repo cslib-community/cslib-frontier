@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Analysis.Berge
 import CslibFrontier.Foundations.Analysis.Kakutani
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.WeightedGeomMean
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -732,32 +733,6 @@ section EisenbergAggregation
 
 variable {I G : Type*} [Fintype I] (M : FisherMarket I G)
 
-/-- The cost of the aggregate bundle `∑ i, x i` is the total cost of the individual bundles. -/
-private theorem expenditure_sum_apply [Fintype G] (p : G → ℝ) (x : I → G → ℝ) :
-    expenditure p (fun g => ∑ i : I, x i g) = ∑ i : I, expenditure p (x i) := by
-  simp only [expenditure_eq_sum, mul_sum]
-  exact sum_comm
-
-/-- At nonnegative prices, bundles whose aggregate is at most `s` cost at most `s` in total. -/
-private theorem sum_expenditure_le [Fintype G] {p s : G → ℝ} {x : I → G → ℝ}
-    (hp : ∀ g, 0 ≤ p g) (hx : ∀ g, ∑ i : I, x i g ≤ s g) :
-    ∑ i : I, expenditure p (x i) ≤ expenditure p s := by
-  rw [← expenditure_sum_apply, expenditure_eq_sum, expenditure_eq_sum]
-  exact sum_le_sum fun g _ => mul_le_mul_of_nonneg_left (hx g) (hp g)
-
-/-- With exponents summing to `1`, the weighted geometric mean `∏ i, t i ^ w i` is homogeneous of
-degree `1` in `t ≥ 0`. -/
-private theorem prod_mul_rpow_of_sum_eq_one {w t : I → ℝ} (hw : ∀ i, 0 ≤ w i)
-    (hsum : ∑ i : I, w i = 1) {k : ℝ} (hk : 0 ≤ k) (ht : ∀ i, 0 ≤ t i) :
-    ∏ i : I, (k * t i) ^ w i = k * ∏ i : I, t i ^ w i := by
-  simp_rw [fun i => Real.mul_rpow hk (ht i), prod_mul_distrib,
-    ← Real.rpow_sum_of_nonneg hk fun i _ => hw i, hsum, Real.rpow_one]
-
-/-- A weighted geometric mean of quotients is the quotient of the weighted geometric means. -/
-private theorem prod_div_rpow {w a c : I → ℝ} (ha : ∀ i, 0 ≤ a i) (hc : ∀ i, 0 ≤ c i) :
-    ∏ i : I, (a i / c i) ^ w i = (∏ i : I, a i ^ w i) / ∏ i : I, c i ^ w i := by
-  rw [← prod_div_distrib]
-  exact prod_congr rfl fun i _ => Real.div_rpow (ha i) (hc i) _
 /-- **Eisenberg's social utility function** (Eisenberg 1961; [CodenottiVaradarajan2007],
 Section 6.7, p. 155): for a Fisher market with normalized budgets `∑ i, M.budget i = 1`,
 `M.socialUtility s = max {∏ i, (M.utility i (x i)) ^ (M.budget i) | x ≥ 0, ∑ i, x i ≤ s}`. -/
@@ -778,13 +753,10 @@ theorem exists_socialUtility_eq [Finite G] {M : FisherMarket I G}
   have : Fintype G := Fintype.ofFinite G
   let S : Set (I → G → ℝ) := {x | (∀ i g, 0 ≤ x i g) ∧ ∀ g, ∑ i : I, x i g ≤ s g}
   have hS_ne : S.Nonempty := ⟨0, fun _ _ => le_rfl, fun g => by simp [hs g]⟩
-  have hcoord : ∀ i g, Continuous fun x : I → G → ℝ => x i g := fun i g =>
-    (continuous_apply g).comp (continuous_apply i)
-  have hS_closed : IsClosed S := by
-    simp only [S, ofPred_and, ofPred_forall]
-    exact (isClosed_iInter fun i => isClosed_iInter fun g =>
-      isClosed_le continuous_const (hcoord i g)).inter (isClosed_iInter fun g =>
-        isClosed_le (continuous_finsetSum univ fun i _ => hcoord i g) continuous_const)
+  have hS_closed : IsClosed S :=
+    (isClosed_Ici (a := (0 : I → G → ℝ))).inter <| isClosed_le (g := fun _ => s)
+      (continuous_pi fun g => continuous_finsetSum univ fun i _ =>
+        (continuous_apply g).comp (continuous_apply i)) continuous_const
   have hS_comp : IsCompact S :=
     (isCompact_univ_pi fun _ => isCompact_univ_pi fun _ => isCompact_Icc).of_isClosed_subset
       hS_closed fun x hx i _ g _ =>
@@ -828,8 +800,8 @@ theorem isHomogeneousDegOne_socialUtility [Finite G] {M : FisherMarket I G}
         simp only [Pi.smul_apply, smul_eq_mul, ← mul_sum]
         exact mul_le_mul_of_nonneg_left (hx2 g) hk.le
     simp_rw [fun i => hhom i (hx1 i) hk] at h
-    rwa [prod_mul_rpow_of_sum_eq_one (fun i => (hbudget i).le) hsum_e hk.le fun i =>
-      hu_nn i (x i) (hx1 i), ← hxEq] at h
+    rwa [Real.prod_mul_rpow_of_sum_eq_one_of_pos hsum_e hk fun i _ => hu_nn i (x i) (hx1 i),
+      ← hxEq] at h
   intro s hs c hc
   refine le_antisymm ?_ (key s hs c hc)
   have h := key (c • s) (fun g => mul_nonneg hc.le (hs g)) c⁻¹ (inv_pos.2 hc)
@@ -864,11 +836,11 @@ theorem concaveOn_socialUtility [Finite G] {M : FisherMarket I G}
   have hB_nn : ∀ i, 0 ≤ B i := fun i => mul_nonneg hb (hu_nn i (x₂ i) (hx₂1 i))
   have hA_prod : a * ∏ i : I, (M.utility i (x₁ i)) ^ (M.budget i) =
       ∏ i : I, (A i) ^ (M.budget i) :=
-    (prod_mul_rpow_of_sum_eq_one (fun i => (hbudget i).le) hsum_e ha fun i =>
+    (Real.prod_mul_rpow_of_sum_eq_one (fun i _ => (hbudget i).le) hsum_e ha fun i _ =>
       hu_nn i (x₁ i) (hx₁1 i)).symm
   have hB_prod : b * ∏ i : I, (M.utility i (x₂ i)) ^ (M.budget i) =
       ∏ i : I, (B i) ^ (M.budget i) :=
-    (prod_mul_rpow_of_sum_eq_one (fun i => (hbudget i).le) hsum_e hb fun i =>
+    (Real.prod_mul_rpow_of_sum_eq_one (fun i _ => (hbudget i).le) hsum_e hb fun i _ =>
       hu_nn i (x₂ i) (hx₂1 i)).symm
   have hAB_le : (∏ i : I, (A i) ^ (M.budget i)) + (∏ i : I, (B i) ^ (M.budget i)) ≤
       ∏ i : I, (A i + B i) ^ (M.budget i) := by
@@ -895,8 +867,8 @@ theorem concaveOn_socialUtility [Finite G] {M : FisherMarket I G}
         rw [← sum_add_distrib, ← hsum_e]
         exact sum_congr rfl fun i _ => by
           rw [← mul_add, ← add_div, div_self (hC_pos i).ne', mul_one]
-      rw [prod_div_rpow hA_nn fun i => (hC_pos i).le] at hgmA
-      rw [prod_div_rpow hB_nn fun i => (hC_pos i).le] at hgmB
+      rw [Real.prod_div_rpow (fun i _ => hA_nn i) fun i _ => (hC_pos i).le] at hgmA
+      rw [Real.prod_div_rpow (fun i _ => hB_nn i) fun i _ => (hC_pos i).le] at hgmB
       rw [← div_le_one hC_prod_pos, add_div]
       linarith
   have hconc_prod : ∏ i : I, (A i + B i) ^ (M.budget i) ≤
@@ -948,7 +920,7 @@ theorem mem_demandSet_socialUtility_iff [Fintype G] {M : FisherMarket I G}
         ∏ i : I, (M.utility i (y i)) ^ (M.budget i) ≤
           ∏ i : I, (M.utility i (x i)) ^ (M.budget i) := fun y hy hy1 => by
       have hfeas : IsBudgetFeasible p 1 fun g => ∑ i : I, y i g :=
-        ⟨fun g => sum_nonneg fun i _ => hy i g, (expenditure_sum_apply p y).trans_le hy1⟩
+        ⟨fun g => sum_nonneg fun i _ => hy i g, (expenditure_sum p univ y).trans_le hy1⟩
       exact hx_eq ▸ (prod_rpow_le_socialUtility hbudget hcont hfeas.1 hy fun _ => le_rfl).trans
         (hs.2 _ hfeas)
     have hV_pos : 0 < ∏ i : I, (M.utility i (x i)) ^ (M.budget i) := by
@@ -989,7 +961,7 @@ theorem mem_demandSet_socialUtility_iff [Fintype G] {M : FisherMarket I G}
     -- total spending exhausts the budget `1 ≥ p · s` at positive prices, so `∑ i, x i = s`
     have hsum_x_eq_s : ∀ g : G, ∑ i : I, x i g = s g := by
       have heq : ∑ g : G, p g * ∑ i : I, x i g = ∑ g : G, p g * s g := by
-        rw [← expenditure_eq_sum, ← expenditure_eq_sum, expenditure_sum_apply]
+        rw [← expenditure_eq_sum, ← expenditure_eq_sum, expenditure_sum]
         linarith [hs.1.2]
       exact fun g => mul_left_cancel₀ (hp g).ne' ((sum_eq_sum_iff_of_le fun g _ =>
         mul_le_mul_of_nonneg_left (hx_sum g) (hp g).le).1 heq g (mem_univ g))
@@ -1015,7 +987,7 @@ theorem mem_demandSet_socialUtility_iff [Fintype G] {M : FisherMarket I G}
       exact hub.trans_le ((hdem i).2 b hb_feas)
     rw [Market.mem_demandSet]
     refine ⟨⟨fun g => hsum_x g ▸ sum_nonneg fun i _ => hx_nn i g, ?_⟩, fun s' hs' => ?_⟩
-    · rw [← funext hsum_x, expenditure_sum_apply]
+    · rw [← funext hsum_x, expenditure_sum]
       exact (sum_le_sum fun i _ => (hdem i).1.2).trans hsum_e.le
     obtain ⟨y, hy_nn, hy_sum, hy_eq, _⟩ := exists_socialUtility_eq hbudget hcont hs'.1
     -- buyer `i` could afford `y i` rescaled to its budget, so `u_i(y i) / u_i(x i) ≤ p · y i / e_i`
@@ -1041,7 +1013,7 @@ theorem mem_demandSet_socialUtility_iff [Fintype G] {M : FisherMarket I G}
         _ = ∑ i : I, expenditure p (y i) :=
             sum_congr rfl fun i _ => mul_div_cancel₀ _ (hbudget i).ne'
         _ ≤ 1 := (sum_expenditure_le (fun g => (hp g).le) hy_sum).trans hs'.2
-    rw [prod_div_rpow (fun i => hu_nn i (y i) (hy_nn i)) fun i => (hux_pos i).le] at hgm
+    rw [Real.prod_div_rpow (fun i _ => hu_nn i (y i) (hy_nn i)) fun i _ => (hux_pos i).le] at hgm
     rw [hy_eq]
     exact ((div_le_one (prod_pos fun i _ => Real.rpow_pos_of_pos (hux_pos i) _)).1
       (hgm.trans ham_le1)).trans
