@@ -23,13 +23,24 @@ namespace CslibFrontierTests.TreeEvalRawOutput
 
 open Turing MultiTapeTM Cslib.TreeEval.Ary.Packed.RawController.Output
 
-example : decode ((3, 2, 5, 2, 0), [8, 6]) = [true, true, true] := by decide
-example : decode ((3, 2, 5, 2, 1), [5, 5, 8, 6]) = [true, true, true] := by decide
-example : decode ((3, 2, 5, 2, 0), [5, 5]) = [false, false, false] := by decide
-example : decode ((0, 1000000000, 5, 0, 0), []) = [] := by decide
-example : decode ((3, 2, 5, 1, 0), [8]) = [] := by decide
-example : decode ((3, 2, 5, 2, 0), [0, 0]) = [] := by decide
-example : decode ((3, 0, 5, 2, 0), [8, 6]) = [] := by decide
+/-- `encParams` and `encArgs` preserve the former tuple encoded words. -/
+example (b m p r t : ℕ) :
+    encParams ⟨b, m, p, r, t⟩ =
+      encProd encNat (encProd encNat (encProd encNat (encProd encNat encNat)))
+        (b, m, p, r, t) := rfl
+
+example (b m p r t : ℕ) (bank : List ℕ) :
+    encArgs ⟨⟨b, m, p, r, t⟩, bank⟩ =
+      encProd (encProd encNat (encProd encNat (encProd encNat (encProd encNat encNat))))
+        (encList encNat) ((b, m, p, r, t), bank) := rfl
+
+example : decode ⟨⟨3, 2, 5, 2, 0⟩, [8, 6]⟩ = [true, true, true] := by decide
+example : decode ⟨⟨3, 2, 5, 2, 1⟩, [5, 5, 8, 6]⟩ = [true, true, true] := by decide
+example : decode ⟨⟨3, 2, 5, 2, 0⟩, [5, 5]⟩ = [false, false, false] := by decide
+example : decode ⟨⟨0, 1000000000, 5, 0, 0⟩, []⟩ = [] := by decide
+example : decode ⟨⟨3, 2, 5, 1, 0⟩, [8]⟩ = [] := by decide
+example : decode ⟨⟨3, 2, 5, 2, 0⟩, [0, 0]⟩ = [] := by decide
+example : decode ⟨⟨3, 0, 5, 2, 0⟩, [8, 6]⟩ = [] := by decide
 
 /-- The tested decoder is realized with its actual framed output representation. -/
 example : ComputableInSpace decode encArgs (encList encBool)

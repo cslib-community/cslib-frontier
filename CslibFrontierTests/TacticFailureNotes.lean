@@ -69,20 +69,21 @@ example : (fun w : List Bool => w.length) = fun w => w.length := by
 
 /--
 Note: logspace composes `@[fun_prop]` rules and named `program_certificate`s for
-  `ComputableInLogSpace`. Supply a certificate for each local routine, with the goal's encodings. An
-  answer vector `(List.range (r a)).map (f a)` also needs a hypothesis `∀ a, r a ≤ k`.
+  `ComputableInLogSpace`. Supply a certificate for each local routine, with the goal's encodings, or
+  unfold a definition with `logspace [f]`. An answer vector `(List.range (r a)).map (f a)` also
+  needs a hypothesis `∀ a, r a ≤ k`.
 -/
 #guard_msgs (whitespace := lax, substring := true) in
 example (r : List Bool → ℕ) (g : List Bool → ℕ → Bool)
     (hr : ComputableInLogSpace r encBits encUnary)
-    (hg : ComputableInLogSpace (fun p : List Bool × ℕ => g p.1 p.2) (encPair encBits encUnary)
+    (hg : ComputableInLogSpace (fun p : List Bool × ℕ => g p.1 p.2) (encProd encBits encUnary)
       encBool) :
     ComputableInLogSpace (fun w => (List.range (r w)).map (g w)) encBits encBits := by
   logspace
 
 example (r : List Bool → ℕ) (g : List Bool → ℕ → Bool)
     (hr : ComputableInLogSpace r encBits encUnary) (hrk : ∀ w, r w ≤ 8)
-    (hg : ComputableInLogSpace (fun p : List Bool × ℕ => g p.1 p.2) (encPair encBits encUnary)
+    (hg : ComputableInLogSpace (fun p : List Bool × ℕ => g p.1 p.2) (encProd encBits encUnary)
       encBool) :
     ComputableInLogSpace (fun w => (List.range (r w)).map (g w)) encBits encBits := by
   logspace
@@ -118,8 +119,8 @@ variable {L : Language}
 
 /--
 Note: fo_qf proves quantifier-freeness from the rules of the Aesop rule set `FirstOrder` and
-  hypotheses. Unfold a local definition first, assume `IsQF` for an abstract formula or
-  interpretation, or register a lemma for a new combinator with `@[aesop safe apply (rule_sets :=
+  hypotheses. Use `fo_qf [defs]` to unfold a local definition, assume `IsQF` for an abstract formula
+  or interpretation, or register a lemma for a new combinator with `@[aesop safe apply (rule_sets :=
   [FirstOrder])]`.
 -/
 #guard_msgs (whitespace := lax, substring := true) in

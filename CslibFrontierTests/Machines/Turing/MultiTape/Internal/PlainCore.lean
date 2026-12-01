@@ -33,8 +33,8 @@ example :
     ComputableInPolyTime (fun p : α × β => p.1) enc encA ∧
     ComputableInPolyTime (fun p : α × β => p.2) enc encB ∧
     ComputableInPolyTime (fun p : α × β => p.1) enc encA ∧
-    ComputableInPolyTime (fun p : α × β => p.1) (encPair encA encB) encA ∧
-    ComputableInPolyTime (fun p : α × β => p.2) (encPair encA encB) encB := by
+    ComputableInPolyTime (fun p : α × β => p.1) (encProd encA encB) encA ∧
+    ComputableInPolyTime (fun p : α × β => p.2) (encProd encA encB) encB := by
   have hf : ComputableInPolyTime (fun p : α × β => p.1) enc encA :=
     PairEncoding.computableInPolyTime_fst (enc₂ := encB)
   exact ⟨PairEncoding.computableInPolyTime_fst (enc₂ := encB),
@@ -44,7 +44,7 @@ end Projections
 
 -- The constructor and projections compose on an actual finite encoding, without a raw bridge.
 example :
-    ComputableInPolyTime (fun b : Bool => (b, !b)) encBool (encPair encBool encBool) ∧
+    ComputableInPolyTime (fun b : Bool => (b, !b)) encBool (encProd encBool encBool) ∧
     ComputableInPolyTime (fun b : Bool => if b then !b else b) encBool encBool :=
   ⟨by fun_prop, by fun_prop⟩
 
@@ -83,17 +83,17 @@ example {α β : Type} {input : α ↪ List Bool} {word _unknown : α → List B
     {yes no : α → β}
     (hc : ComputableInPolyTime (fun a => decide (condition a)) encA encBool)
     (hy : ComputableInPolyTime yes encA encB) (hn : ComputableInPolyTime no encA encB) :
-    unframe ([] : List Bool) = [] ∧
-    unframe [true] = [] ∧
-    dropFrame [true] = [] ∧
-    dropFrame [false, true] = [true] ∧
-    ComputableInPolyTime (fun a => (frame (word a), unframe (word a), dropFrame (word a)))
-      input (encPair encBits (encPair encBits encBits)) ∧
+    undelimit ([] : List Bool) = [] ∧
+    undelimit [true] = [] ∧
+    dropDelimited [true] = [] ∧
+    dropDelimited [false, true] = [true] ∧
+    ComputableInPolyTime (fun a => (delimit (word a), undelimit (word a), dropDelimited (word a)))
+      input (encProd encBits (encProd encBits encBits)) ∧
     ComputableInPolyTime (fun a => left a ^^ right a) encA encBool ∧
     ComputableInPolyTime (fun a => decide (pLeft a ∧ pRight a)) encA encBool ∧
     ComputableInPolyTime (fun a => if condition a then yes a else no a) encA encB := by
   fail_if_success
-    have : ComputableInPolyTime (fun a => unframe (_unknown a)) input encBits := by fun_prop
+    have : ComputableInPolyTime (fun a => undelimit (_unknown a)) input encBits := by fun_prop
   fail_if_success
     have : ComputableInPolyTime (fun a => left a ^^ _right a) encA encBool := by fun_prop
   fail_if_success
