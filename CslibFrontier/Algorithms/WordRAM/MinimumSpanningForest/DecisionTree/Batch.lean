@@ -599,27 +599,6 @@ private theorem list_map_take_sum_add {α : Type*} (l : List α) (f : α → ℕ
         List.sum_singleton],
    ((List.take_sublist (k + 1) l).map f).sum_le_sum fun _ _ => Nat.zero_le _⟩
 
-/-- Name the result and final state of a program from its framed triple. The triple then fixes
-them, as `FramedTriple.call_eq` and `framed_walk` use, and they carry its frame and
-postcondition. -/
-private theorem framedTriple_exists_eq {α : Type} {w c : ℕ} {s : Memory.State}
-    {p : Memory.Prog α} {S : Set ℕ} {Q : α → Memory.State → Prop}
-    (h : Memory.FramedTriple w s p c S Q) :
-    ∃ r t, (Memory.spec 0).clientResult s p = r ∧ (Memory.spec 0).clientState s p = t ∧
-      Memory.FramedTriple w s p c S (fun r' t' => r' = r ∧ t' = t) ∧
-      Memory.Modifies S s t ∧ Q r t := by
-  obtain ⟨-, -, hm, hq⟩ := framedTriple_iff_realization.mp h
-  exact ⟨_, _, rfl, rfl, (framedTriple_with_realization h).mono le_rfl fun _ _ h => ⟨h.1, h.2.1⟩,
-    hm, hq⟩
-
-/-- A framed triple meets any safety predicate that its admissible history implies. -/
-private theorem safe_and_framedTriple {α : Type} {w c : ℕ} {s : Memory.State}
-    {p : Memory.Prog α} {S : Set ℕ} {Q : α → Memory.State → Prop} {P : Prop}
-    (h : Memory.FramedTriple w s p c S Q)
-    (hP : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s p) → P) :
-    P ∧ Memory.FramedTriple w s p c S Q :=
-  ⟨hP h.validHistory, h⟩
-
 private theorem iterate_dtBatchSumStep_spec {w compMetaBase n : ℕ}
     {Cs : List (List (IndexedEdge n))} {edgeBases : List ℕ} {s : Memory.State}
     (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
@@ -640,7 +619,7 @@ private theorem iterate_dtBatchSumStep_spec {w compMetaBase n : ℕ}
   subst hst ht
   obtain ⟨hsum_k1, hsum_le⟩ := list_map_take_sum_add Cs List.length hk
   have hm_val := (hmeta k hk).2
-  refine safe_and_framedTriple ?_ fun hv =>
+  refine Memory.FramedTriple.safe_and ?_ fun hv =>
     ⟨h16, by region_omega, by dsimp only; rw [hm_val]; fits, hv⟩
   dsimp only [dtBatchSumStep]
   framed_walk
@@ -696,7 +675,7 @@ private theorem dtMapVertex_spec {w vertMap activeVerts n r0 u vc : ℕ}
   subst hvc
   have hlen_le_r0 := (length_le_card_of_mem hinv.1 hactive_V).trans hV_card
   have hlen_le_n : active.length ≤ n := hinv.length_le
-  refine safe_and_framedTriple ?_ fun hv => ⟨h16, by region_omega, hv⟩
+  refine Memory.FramedTriple.safe_and ?_ fun hv => ⟨h16, by region_omega, hv⟩
   dsimp only [dtMapVertex, args]
   refine .read_bind (by region_omega) ?_
   by_cases hu_mem : u ∈ active
@@ -751,7 +730,7 @@ private theorem dtWriteCompEdge_spec {w n : ℕ} {edgeBase compEdges idx mu mv :
       s'.mem (compEdges + 4 * idx + 3) = C[idx].id := by
   intro args S
   obtain ⟨_, _, hw, hid'⟩ := hin idx hidx
-  refine safe_and_framedTriple ?_ fun hv => ⟨h16, hv⟩
+  refine Memory.FramedTriple.safe_and ?_ fun hv => ⟨h16, hv⟩
   dsimp only [dtWriteCompEdge, args]
   framed_walk
   exact ⟨rfl, by update_simp, by update_simp, by update_simp; exact hw, by update_simp; exact hid'⟩
@@ -826,13 +805,13 @@ private theorem iterate_dtCompactEdgeStep_spec
         (hu ▸ C[st.1].u.isLt) (by simpa [hu] using huV) hV_card hactV hvm_t hact_len
         (by region_omega) (by region_omega) hdisj_va
       obtain ⟨ru, s1, hru_def, hs1_def, h1, hmod1, hs1_fr, hub1, act1, hpre1, hact1_len, hact1_r0,
-        hlt1, heq1, hvm1, hact1V⟩ := framedTriple_exists_eq hft_1
+        hlt1, heq1, hvm1, hact1V⟩ := hft_1.exists_eq
       obtain ⟨hsafe_2, hft_2⟩ := @dtMapVertex_spec w vertMap activeVerts n r0
         (t.mem (edgeBase + 4 * st.1 + 1)) ru.2 act1 V s1 h16 (by rwa [hs1_fr, htfr])
         (hv ▸ C[st.1].v.isLt) (by simpa [hv] using hvV) hV_card hact1V hvm1 hact1_len
         (by region_omega) (by region_omega) hdisj_va
       obtain ⟨rv, s2, hrv_def, hs2_def, h2, hmod2, hs2_fr, hub2, act2, hpre2, hact2_len, hact2_r0,
-        hlt2, heq2, hvm2, hact2V⟩ := framedTriple_exists_eq hft_2
+        hlt2, heq2, hvm2, hact2V⟩ := hft_2.exists_eq
       have hmod12 := hmod1.union hmod2
       have hlt12 : ru.1 < act2.length := hlt1.trans_le hpre2.length_le
       obtain ⟨hsafe_w, hft_w⟩ := @dtWriteCompEdge_spec w n edgeBase compEdges st.1 ru.1 rv.1 C s2
@@ -840,7 +819,7 @@ private theorem iterate_dtCompactEdgeStep_spec
         (hid_s ▸ hwf.mem_fits _)
         (hin_t.congr fun a _ _ => hmod12.2 a (by region_omega) (by region_omega))
         (by region_omega) (by region_omega)
-      obtain ⟨_, s3, -, -, h3, hmod3, hs3_fr, hw0, hw1, hw2, hw3⟩ := framedTriple_exists_eq hft_w
+      obtain ⟨_, s3, -, -, h3, hmod3, hs3_fr, hw0, hw1, hw2, hw3⟩ := hft_w.exists_eq
       have hvm3 : VertMapInv vertMap activeVerts n act2 s3.mem :=
         ⟨hvm2.1, hvm2.2.1,
           fun q hq => (hmod3.2 _ (by region_omega) (by region_omega)).trans (hvm2.2.2.1 q hq),
@@ -939,7 +918,7 @@ private theorem iterate_dtResetVertMapStep_spec {w activeVerts vertMap n : ℕ}
       (hmod.2 _ (by region_omega) (by region_omega)).trans (hinv.2.2.1 a hk)
     have hu_lt : active[a]'hk < n := hinv.2.1 _ (List.getElem_mem hk)
     have hfit_fr := hwf.frontier_fits
-    refine safe_and_framedTriple (.wellFormed hwt ?_) fun hv =>
+    refine Memory.FramedTriple.safe_and (.wellFormed hwt ?_) fun hv =>
       ⟨h16, hwf.frontier_fits.of_le (by have := hinv.length_le; omega), hv⟩
     dsimp only [dtResetVertMapStep, env]
     framed_walk
@@ -993,7 +972,7 @@ private theorem iterate_dtLiftOutStep_spec {w n v activeVerts outBase : ℕ}
     (hmod.2 _ (by region_omega) (by region_omega)).trans (hlift z hz)
   replace hmu := (hrest _ (by omega)).trans hmu; replace hmv := (hrest _ (by omega)).trans hmv
   replace hw := (hrest _ (by omega)).trans hw; replace hid := (hrest _ (by omega)).trans hid
-  refine safe_and_framedTriple (.wellFormed hwt ?_) fun hv =>
+  refine Memory.FramedTriple.safe_and (.wellFormed hwt ?_) fun hv =>
     ⟨h16, hwf.frontier_fits.of_le (by omega), hv⟩
   dsimp only [dtLiftOutStep, env]
   framed_walk
@@ -1077,11 +1056,11 @@ private theorem dtBatchCompStep_spec {w tableFrontier : ℕ}
     (by region_omega) (by region_omega) (by region_omega) hvm_t
   obtain ⟨cr, t2, hcr_def, ht2_def, hc, hmod_c, hfr_c, hwf_t2, -, hcr_r0, hcr_2m, active, lift, C',
     hact_len, hlift_inj, hlift_val, hvm_t2, hC'_len, hC'_holds, hC'_map⟩ :=
-    framedTriple_exists_eq hft_c
+    hft_c.exists_eq
   obtain ⟨hsafe_r, hft_r⟩ := @iterate_dtResetVertMapStep_spec w (vertMap + d.numVerts) vertMap
     d.numVerts active t2 h16 hwf_t2 hvm_t2 (by region_omega) (by region_omega) (by region_omega)
   rw [hact_len] at hsafe_r hft_r
-  obtain ⟨_, t3, -, ht3_def, hr, hmod_r, hfr_r, hwf_t3, hvm_t3⟩ := framedTriple_exists_eq hft_r
+  obtain ⟨_, t3, -, ht3_def, hr, hmod_r, hfr_r, hwf_t3, hvm_t3⟩ := hft_r.exists_eq
   have hpres_t3 : ∀ a < s0.frontier, t3.mem a = s0.mem a := fun a ha =>
     ((hmod_c.union hmod_r).2 a (by region_omega) (by region_omega)).trans (hlt_s a ha)
   -- Evaluate the decision tree on the compacted component, writing its MSF to the output.
@@ -1100,7 +1079,7 @@ private theorem dtBatchCompStep_spec {w tableFrontier : ℕ}
     (by region_omega) (by region_omega) (by region_omega) (by region_omega) hfit_mul
     (by region_omega)
   obtain ⟨_, t4, hdelta_def, ht4_def, hdt, hmod_dt, hsafe_dt, hwf_t4, ht4_fr_le, -, F', rfl,
-    hF'_sub, hF'_holds, hF'_msf⟩ := framedTriple_exists_eq hev
+    hF'_sub, hF'_holds, hF'_msf⟩ := hev.exists_eq
   have h34 := hmod_dt.1
   have hfl_le : F'.length ≤ C'.length := hF'_sub.length_le
   obtain ⟨hsafe_l, hft_l⟩ := @iterate_dtLiftOutStep_spec w d.numVerts cr.2 (vertMap + d.numVerts)
@@ -1109,7 +1088,7 @@ private theorem dtBatchCompStep_spec {w tableFrontier : ℕ}
         ((hvm_t2.2.2.1 j (hact_len ▸ hj)).trans (hlift_val j hj).symm))
     (by region_omega) (by region_omega) (by region_omega) hF'_holds
   obtain ⟨_, t5, -, ht5_def, hl, hmod_l, hfr_l, hwf_t5, hF_lifted_holds⟩ :=
-    framedTriple_exists_eq hft_l
+    hft_l.exists_eq
   have hsafe_step : dtBatchCompStepSafe w (batchEnv, st) t := by
     dsimp only [dtBatchCompStepSafe, dtBatchEvalAndLiftSafe, batchEnv]
     rw [heb_val, hm_val, hcr_def, ht2_def, ht3_def, hdelta_def, ht4_def]
@@ -1231,9 +1210,9 @@ theorem evalDecisionTreeBatchProg_spec {w tableFrontier : ℕ} {d : DTBatchArgs}
   -- Allocate the output and `vertMap`, fill `vertMap` with `n`, allocate the two scratch buffers.
   let vertMap := s.frontier + 4 * totalM
   let s2 : Memory.State := ⟨s.mem, vertMap + d.numVerts⟩
-  obtain ⟨_, s3, -, hs3_def, hfill, hmod_fill, hfr_fill, hwf3, hvm_vals⟩ := framedTriple_exists_eq
+  obtain ⟨_, s3, -, hs3_def, hfill, hmod_fill, hfr_fill, hwf3, hvm_vals⟩ :=
     (@fillConstProg_spec w vertMap d.numVerts d.numVerts s2 ⟨by region_omega, hwf.mem_fits⟩
-      (by fits) (by fits) (by region_omega))
+      (by fits) (by fits) (by region_omega)).exists_eq
   change (Memory.spec 0).clientState s2 (dtFillConst (vertMap, d.numVerts)) = s3 at hs3_def
   let slotMap := s3.frontier + d.r0
   let maxE := if d.r0 = 0 then 0 else d.r0 * (d.r0 - 1) / 2
@@ -1268,8 +1247,9 @@ theorem evalDecisionTreeBatchProg_spec {w tableFrontier : ℕ} {d : DTBatchArgs}
       exact ⟨hsafe_c, _, by dsimp only [Φ]; omega, hft_c⟩)
     fun _ _ h _ => h
   obtain ⟨res, s6, -, -, hloop, -, -, hfr_end_le, hfr_end_ge, hwf_end, -, -, Fs, hFs_len,
-      hflat_len, hacc_le_end, hflat_holds, hFs_msf⟩ := framedTriple_exists_eq
-    (hft_loop.mono (c' := 45 * totalM + 15 * sumOptD + 18 * Cs.length) (by simp [Φ]) fun _ _ => id)
+      hflat_len, hacc_le_end, hflat_holds, hFs_msf⟩ :=
+    (hft_loop.mono (c' := 45 * totalM + 15 * sumOptD + 18 * Cs.length) (by simp [Φ])
+      fun _ _ => id).exists_eq
   rw [List.take_of_length_le le_rfl] at hfr_end_le hacc_le_end
   have hsafe_fin : evalDecisionTreeBatchProgSafe w d s := by
     dsimp only [evalDecisionTreeBatchProgSafe]; rw [hk_eq, hsum_run.1, hsum_run.2, hs3_def]
