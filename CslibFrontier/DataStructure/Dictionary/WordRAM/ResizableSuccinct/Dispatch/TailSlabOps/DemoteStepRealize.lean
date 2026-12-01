@@ -16,6 +16,7 @@ import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctTailOps
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabDemote
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
+import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
 # `RealizesBounded` and `ValidProg` Certificates for `compDemoteStepGenProg`
@@ -41,8 +42,9 @@ open Cslib.DataStructure.HashFamily.WordRAM
 
 attribute [local simp] Realization.memoryCost_bind'
 attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure prog_clientResult_map prog_runClient_state_map
-attribute [local simp] prog_memoryCost_map prog_clientResult_read prog_runClient_state_read
+attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResult_map
+  StateTransitionSpec.fst_snd_runClient_map
+attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
 attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
 attribute [local simp] prog_memoryCost_write
 
@@ -76,9 +78,9 @@ private theorem realizesBounded_compDemoteReadGM :
     have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
     have h1_lt : 1 < globalMetaLen N := by unfold globalMetaLen; omega
     have hfit_meta : Fits w (metaBase + offCompItems U w N) :=
-      lt_of_le_of_lt henv.meta_le_frontier hmem.1
-    simp only [cpSlabSizeSubOne_mk, cpSlabSize_mk, htop_eq,
-      StateTransitionSpec.clientState, runClient_state_readCompGMGenProg] at *
+      lt_of_le_of_lt henv.meta_le_frontier hmem.frontier_fits
+    simp only [succinct_param_simps, htop_eq, StateTransitionSpec.clientState,
+      runClient_state_readCompGMGenProg] at *
     try rw [clientResult_readCompGMGenProg htop_lt] at *
     try rw [clientResult_readCompGMGenProg h0_lt] at *)
   all_goals try exact ⟨henv.compMetaEnv, by simp only [cpN_mk]; omega⟩
