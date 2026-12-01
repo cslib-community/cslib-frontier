@@ -81,7 +81,7 @@ of a variable its occurrences, in some order. -/
   item x t := Φ.kindOf ((Fintype.equivFin (Φ.Fibre x)).symm t).val
 
 /-- The numbering of the variables. -/
-noncomputable abbrev vnum : V ≃ Fin Φ.toSpec.n := Fintype.equivFin V
+private noncomputable abbrev vnum : V ≃ Fin Φ.toSpec.n := Fintype.equivFin V
 
 /-- The numbering of the clauses. -/
 private noncomputable abbrev cnum : K ≃ Fin Φ.toSpec.k := Fintype.equivFin K
@@ -139,15 +139,13 @@ private theorem card_trueIn (z : Fin Φ.toSpec.n → Bool) (c : K) :
 
 /-- **The spec is satisfied exactly by the satisfying assignments of the formula.** -/
 theorem toSpec_sat_iff (z : Fin Φ.toSpec.n → Bool) :
-    Φ.toSpec.Sat z ↔ Φ.Sat fun v => z (Φ.vnum v) := by
+    Φ.toSpec.Sat z ↔ Φ.Sat fun v => z (Fintype.equivFin V v) := by
   constructor
   · intro h c
-    rw [← card_trueIn]
-    exact h _
+    exact (card_trueIn Φ z c).symm.trans (h _)
   · intro h c'
     obtain ⟨c, rfl⟩ := Φ.cnum.surjective c'
-    rw [card_trueIn]
-    exact h c
+    exact (card_trueIn Φ z c).trans (h c)
 
 /-- The weights of an assignment, collected over the occurrences. -/
 private theorem prod_factor {R : Type*} [CommSemiring R] (w : Fin Φ.L → R)
@@ -180,16 +178,16 @@ theorem value_toSpec {R : Type*} [CommSemiring R] (w : Fin Φ.L → R) :
   refine Finset.sum_bij' (fun z _ => e z) (fun z _ => e.symm z) ?_ ?_ ?_ ?_ ?_
   · intro z hz
     simp only [mem_filter, mem_univ, true_and] at hz ⊢
-    rw [toSpec_sat_iff] at hz
+    replace hz := (toSpec_sat_iff Φ z).1 hz
     convert hz using 1
     funext v
     exact he z v
   · intro z hz
     simp only [mem_filter, mem_univ, true_and] at hz ⊢
-    rw [toSpec_sat_iff]
+    refine (toSpec_sat_iff Φ _).2 ?_
     convert hz using 1
     funext v
-    simp [e]
+    exact (he (e.symm z) v).symm.trans (congrFun (e.apply_symm_apply z) v)
   · intro z _; exact e.symm_apply_apply z
   · intro z _; exact e.apply_symm_apply z
   · intro z _

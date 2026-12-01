@@ -24,7 +24,8 @@ symbolic, in any commutative semiring, and each labels exactly one arc.
 
 The following parts of the lemma are not proved here: the bound of three on the in- and
 out-degrees, the disjointness of the endpoints of the weighted arcs, the projection of the
-permanent outside characteristic two, and the polynomial-time construction.
+permanent outside characteristic two, and the polynomial-time construction. They remain open
+under #8623.
 
 ## Main results
 
@@ -52,7 +53,8 @@ are arc labels of order at most `148 (s + G + L + 1)`: each weight `j` labels ex
 every other arc carries the constant `1` or `0`. For every choice of the weights in every
 commutative semiring, their Hamiltonian cycle sum is the sum over the accepted guesses of the
 product of the weights of the true outputs. The lemma's degree bound, disjoint endpoints of the
-weighted arcs, permanent part and polynomial-time construction are not stated. -/
+weighted arcs, permanent part and polynomial-time construction are not stated; they remain open
+under #8623. -/
 theorem Circuit.exists_hamiltonianCycleSum_labels {G L : ℕ}
     (C : Circuit (fullSignature 2 Bool) G (L + 1)) :
     ∃ m ≤ 148 * (C.size + G + L + 1), ∃ lab : Fin m → Fin m → Fin L ⊕ Bool,

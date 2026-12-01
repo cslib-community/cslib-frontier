@@ -15,7 +15,7 @@ public section
 
 namespace CslibFrontierTests.SparseCompleteness
 
-open Cslib Cslib.Circuits SparseCompleteness
+open Cslib Cslib.Circuits
 
 /-- The AND of two guesses, as its acceptance bit and as its one weighted output. -/
 @[expose] def andCircuit : Circuit (fullSignature 2 Bool) 2 2 :=
