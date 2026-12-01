@@ -412,12 +412,11 @@ private theorem levelCost_le (i : ℕ) :
           ((liveLabels lab qs i).map fun c => (liveIn lab qs i c).length / 2 ^ i).sum := by
         rw [List.sum_map_add, List.map_const', List.sum_replicate, smul_eq_mul, mul_comm]
     _ ≤ (i + 1) * (liveLabels lab qs i).length + qs.length / 2 ^ i := by
-        have hnodup : (liveLabels lab qs i).Nodup := List.nodup_dedup _
-        have hdiv : ((liveLabels lab qs i).map fun c => (liveIn lab qs i c).length / 2 ^ i).sum ≤
-            ((liveLabels lab qs i).map fun c => (liveIn lab qs i c).length).sum / 2 ^ i := by
-          rw [← List.sum_toFinset _ hnodup, ← List.sum_toFinset _ hnodup]
-          exact Nat.sum_div_le_sum_div _ _ _
-        refine Nat.add_le_add_left (hdiv.trans (Nat.div_le_div_right ?_)) _
+        have hnd : (liveLabels lab qs i).Nodup := List.nodup_dedup _
+        rw [← List.sum_toFinset _ hnd]
+        refine Nat.add_le_add_left
+          ((Nat.sum_div_le_sum_div _ _ _).trans (Nat.div_le_div_right ?_)) _
+        rw [List.sum_toFinset _ hnd]
         have := sum_length_filter_dedup (fun h => lab i h.point) (live qs i)
         simp only [liveIn, List.length_mergeSort] at this ⊢
         rw [liveLabels, this]
