@@ -41,12 +41,12 @@ example :
   constructor
   · calc
       _ = universal (readFirstProgramBit,
-          (frame (eDesc zeroTapeProgram) ++ []).map eBit, 2) := by
+          (delimit (eDesc zeroTapeProgram) ++ []).map eBit, 2) := by
         simpa using universal_specialize readFirstProgramBit zeroTapeProgram ([] : List Bool) 2
       _ = ([0], true) := by decide
   · calc
       _ = universal (readFirstProgramBit,
-          (frame (eDesc oneTapeProgram) ++ []).map eBit, 2) := by
+          (delimit (eDesc oneTapeProgram) ++ []).map eBit, 2) := by
         simpa using universal_specialize readFirstProgramBit oneTapeProgram ([] : List Bool) 2
       _ = ([1], true) := by decide
 

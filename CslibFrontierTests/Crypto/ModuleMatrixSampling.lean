@@ -23,7 +23,7 @@ private def rectangular : Matrix (Fin 2) (Fin 1) (Fin 2 → ZMod 6) :=
 /-- A single implementation handles rectangular blocks, empty dimensions and binary moduli. -/
 example : ∃ expand : ((((ℕ × ℕ) × ℕ) × ℕ) × List (List (List ℕ))) → List Bool,
     ComputableInPolyTime expand
-      (encPair (encPair (encPair (encPair encUnary encUnary) encUnary) encNat)
+      (encProd (encProd (encProd (encProd encUnary encUnary) encUnary) encNat)
         (encList (encList (encList encNat)))) encBits ∧
     expand ((((2, 1), 2), 6), [[[1, 2]], [[3, 4]]]) =
       encList (encList encNat) [[1, 4], [2, 1], [3, 2], [4, 3]] ∧
@@ -66,7 +66,7 @@ private theorem nonrotation_not_encoded
 
 /-- The actual sampler has signed rotation blocks and excludes a positive scalar-uniform event. -/
 example : ∃ sample : (((ℕ × ℕ) × ℕ) × ℕ) → ProbComp (List Bool),
-    IsPPTOn (encPair (encPair (encPair encUnary encUnary) encUnary) encUnary) encBits sample ∧
+    IsPPTOn (encProd (encProd (encProd encUnary encUnary) encUnary) encUnary) encBits sample ∧
     SIS.encodeMatrix (!![1, 3; 1, 1] : Matrix (Fin 2) (Fin 2) (ZMod 4)) ∈
       (ProbComp.eval (sample (((1, 1), 2), 2))).support ∧
     (ProbComp.eval (sample (((1, 1), 2), 2))) (SIS.encodeMatrix nonrotation) = 0 ∧
@@ -86,7 +86,7 @@ example : ∃ sample : (((ℕ × ℕ) × ℕ) × ℕ) → ProbComp (List Bool),
 
 /-- The same sampler law covers width zero and zero polynomial degree. -/
 example : ∃ sample : (((ℕ × ℕ) × ℕ) × ℕ) → ProbComp (List Bool),
-    IsPPTOn (encPair (encPair (encPair encUnary encUnary) encUnary) encUnary) encBits sample ∧
+    IsPPTOn (encProd (encProd (encProd encUnary encUnary) encUnary) encUnary) encBits sample ∧
     ProbComp.eval (sample (((1, 2), 1), 0)) =
       PMF.pure (encList (encList encNat) [[0, 0]]) ∧
     ProbComp.eval (sample (((2, 3), 0), 5)) = PMF.pure [] := by
@@ -112,12 +112,12 @@ example : ∃ sample : (((ℕ × ℕ) × ℕ) × ℕ) → ProbComp (List Bool),
 /-- The sampled encoded matrix feeds the same obtained native key generator, with actual
 nonzero signed secret and error inputs. This is a conditional law, not full random key sampling. -/
 example : ∃ sample run,
-    IsPPTOn (encPair (encPair (encPair encUnary encUnary) encUnary) encUnary) encBits sample ∧
+    IsPPTOn (encProd (encProd (encProd encUnary encUnary) encUnary) encUnary) encBits sample ∧
     ComputableInPolyTime run
-      (encPair (encPair (encPair encUnary encUnary) encNat)
-        (encPair encBits (encPair encBits encBits))) encBits ∧
+      (encProd (encProd (encProd encUnary encUnary) encNat)
+        (encProd encBits (encProd encBits encBits))) encBits ∧
     IsPPTOn
-      (encPair (encPair (encPair encUnary encUnary) encUnary) (encPair encBits encBits)) encBits
+      (encProd (encProd (encProd encUnary encUnary) encUnary) (encProd encBits encBits)) encBits
       (fun p : ((ℕ × ℕ) × ℕ) × List Bool × List Bool => do
         let word ← sample (((p.1.1.1, p.1.1.1), p.1.1.2), p.1.2)
         return run ((p.1.1, 2 ^ p.1.2), (word, p.2.1, p.2.2))) ∧
@@ -134,15 +134,15 @@ example : ∃ sample run,
   have hprepare : ComputableInPolyTime
       (fun p : ((ℕ × ℕ) × ℕ) × List Bool × List Bool =>
         (((p.1.1.1, p.1.1.1), p.1.1.2), p.1.2))
-      (encPair (encPair (encPair encUnary encUnary) encUnary) (encPair encBits encBits))
-      (encPair (encPair (encPair encUnary encUnary) encUnary) encUnary) := by fun_prop
+      (encProd (encProd (encProd encUnary encUnary) encUnary) (encProd encBits encBits))
+      (encProd (encProd (encProd encUnary encUnary) encUnary) encUnary) := by fun_prop
   have hcallback : ComputableInPolyTime
       (fun p : (((ℕ × ℕ) × ℕ) × List Bool × List Bool) × List Bool =>
         ((p.1.1.1, 2 ^ p.1.1.2), (p.2, p.1.2.1, p.1.2.2)))
-      (encPair
-        (encPair (encPair (encPair encUnary encUnary) encUnary) (encPair encBits encBits)) encBits)
-      (encPair (encPair (encPair encUnary encUnary) encNat)
-        (encPair encBits (encPair encBits encBits))) := by fun_prop
+      (encProd
+        (encProd (encProd (encProd encUnary encUnary) encUnary) (encProd encBits encBits)) encBits)
+      (encProd (encProd (encProd encUnary encUnary) encNat)
+        (encProd encBits (encProd encBits encBits))) := by fun_prop
   refine ⟨sample, run, hppt, hnative, ?_, ?_⟩
   · simpa only [bind_pure_comp] using
       (hppt.preprocess hprepare).map_with (hnative.comp hcallback)

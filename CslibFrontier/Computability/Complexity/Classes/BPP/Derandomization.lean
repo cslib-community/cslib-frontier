@@ -20,6 +20,7 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Derandomizing BPP from average-case hardness
@@ -107,13 +108,6 @@ private theorem computableInPolyTime_seedDecider_nwGen {α : Type} (enc : α ↪
       (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.encoding_length enc))
   have hlog : ComputableInPolyTime (fun x => t (enc x).length) enc encUnary := by
     dsimp only [t]; fun_prop
-  have hbudget (d : ℕ) : PolyBounded (fun x => (enc x).length) fun x =>
-      2 ^ (d * t (enc x).length) := by
-    refine PolyBounded.of_polynomiallyBounded (fun x => (enc x).length)
-      (bound := fun N => 2 ^ (d * (n₀ + 3)) * 2 ^ (d * e * (Nat.log 2 N + 1)))
-      ((PolynomiallyBounded.const _).mul (polynomiallyBounded_two_pow_mul_log _)) |>.mono
-      fun x => le_of_eq ?_
-    rw [← pow_add]; dsimp [t]; ring_nf
   have hseedO : ComputableInPolyTime (fun x => (b + 1) * t (enc x).length) enc encUnary := by
     fun_prop
   have hblockO : ComputableInPolyTime (fun x => c * (4 * t (enc x).length)) enc encUnary := by
@@ -122,47 +116,9 @@ private theorem computableInPolyTime_seedDecider_nwGen {α : Type} (enc : α ↪
     fun_prop
   have houtO : ComputableInPolyTime (fun x => p.eval (enc x).length) enc encUnary := by
     fun_prop
-  refine computableInPolyTime_seedDecider hV (computableInPolyTime_listGenerator_greedyMasks
+  exact computableInPolyTime_seedDecider hV (computableInPolyTime_listGenerator_greedyMasks
     (fun _ _ h => Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left k h)) hg hseedO
-    hblockO hoverlapO houtO
-    (hbudget (b + 1)) ((hbudget (k * (c * 4))).mono fun x => le_of_eq ?_)) hseedO (hbudget (b + 1))
-  ring_nf
-
-private theorem nw_design_and_size_bounds {c m Tc τ : ℕ} (hc : 0 < c) (hτ3 : 3 ≤ τ)
-    (hBτ : 8 * (m + Tc + 5) ≤ 2 ^ τ) :
-    m ≤ (greedyMasks ((2 ^ (8 * c + 1) + 1) * τ) (c * (4 * τ)) (τ - 1)).length ∧
-    Tc + 2 + 1 + m * (2 ^ (τ - 1) * (2 * (τ - 1) + 3) + 1) + 1 ≤ 2 ^ (4 * τ) ∧
-    (m : ℝ) < 1 / 6 * ((2 ^ (4 * τ) : ℕ) : ℝ) := by
-  set b := 2 ^ (8 * c + 1) with hb
-  set P := 2 ^ τ with hP
-  have hP8 : 8 ≤ P := (Nat.pow_le_pow_right two_pos hτ3).trans_eq' rfl
-  have hc4 : c * 4 ≤ b + 1 := by
-    have h₁ : c < 2 ^ c := Nat.lt_two_pow_self
-    have h₂ : 2 ^ c * 4 ≤ b := by
-      rw [hb, show 2 ^ c * 4 = 2 ^ (c + 2) by rw [pow_add]; rfl]
-      exact Nat.pow_le_pow_right two_pos (by omega)
-    omega
-  have hlen : m ≤ (greedyMasks ((b + 1) * τ) (c * (4 * τ)) (τ - 1)).length := by
-    refine le_length_greedyMasks (by omega) (by nlinarith) (by nlinarith) ?_
-    calc 4 ^ (c * (4 * τ)) * m ≤ 4 ^ (c * (4 * τ)) * P := Nat.mul_le_mul_left _ (by omega)
-      _ = b ^ τ := by
-        rw [hb, hP, ← pow_mul, show (4 : ℕ) = 2 ^ 2 by rfl, ← pow_mul, ← pow_add]; ring_nf
-  have hY : 2 ^ (τ - 1) * (2 * (τ - 1) + 3) + 1 ≤ P ^ 2 := by
-    have hQ : 2 ^ (τ - 1) * 2 = P := by rw [hP, ← pow_succ, Nat.sub_add_cancel (by omega)]
-    have := Nat.lt_two_pow_self (n := τ - 1); have := @Nat.one_le_two_pow (τ - 1)
-    rw [← hQ]; nlinarith
-  have h₂ : 8 * (m * P ^ 2) ≤ P ^ 3 :=
-    calc 8 * (m * P ^ 2) = 8 * m * P ^ 2 := by ring
-      _ ≤ P * P ^ 2 := Nat.mul_le_mul_right _ (by omega)
-      _ = P ^ 3 := by ring
-  have h₃ : 8 * P ^ 3 ≤ P ^ 4 := by
-    rw [pow_succ P 3, mul_comm (P ^ 3)]; exact Nat.mul_le_mul_right _ hP8
-  have h₄ : P ≤ P ^ 4 := Nat.le_self_pow (by norm_num) P
-  have h₁ := Nat.mul_le_mul_left m hY
-  have h6m : 6 * m < 2 ^ (4 * τ) := by rw [mul_comm 4 τ, pow_mul, ← hP]; omega
-  refine ⟨hlen, by rw [mul_comm 4 τ, pow_mul, ← hP]; omega, ?_⟩
-  have h6m' : (6 * m : ℝ) < ((2 ^ (4 * τ) : ℕ) : ℝ) := by exact_mod_cast h6m
-  linarith
+    hblockO hoverlapO houtO (by growth_poly) (by growth_poly)) hseedO (by growth_poly)
 
 /-- **Hardness versus randomness for promise problems: average-case hardness in `E` derandomizes
 `PromiseBPP`** [NisanWigderson1994], [Arora and Barak, Chapter 20][AroraBarak09]. Let `L` be a
@@ -218,9 +174,9 @@ theorem PromiseBPP_subset_PromiseP_of_isAverageCaseHard {L : Language Bool} {c :
     rwa [Nat.mul_div_cancel_left _ hc] at h
   set test : BooleanFunction m := fun r => V (x, List.ofFn r) with htest_def
   have htest : complexity interpretation (single test) ≤ Tc N + 2 := by
-    have h := complexity_le_of_append_take L' (frame (enc x)) le_rfl (f := test) fun r => by
+    have h := complexity_le_of_append_take L' (delimit (enc x)) le_rfl (f := test) fun r => by
       rw [htest_def, List.take_of_length_le (by simp), hVL', encPair_apply, encBits_apply]
-    rwa [length_frame] at h
+    rwa [length_delimit] at h
   have hgap := abs_card_div_sub_card_div_lt (Design.greedy _ _ _ _ hlen) hhard hs hεs test htest
   refine seedDecider_eq_of_boundedError (fun h => boundedErrorAt_true_iff.1 (h ▸ hans))
     (fun h => boundedErrorAt_false_iff.1 (h ▸ hans)) _ _ ?_

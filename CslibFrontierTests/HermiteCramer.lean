@@ -185,14 +185,14 @@ example {row₁ row₂ : List ℤ} (hrow₁ : row₁ ∈ hermiteRows [-1, 2] 3) 
     intBits z₂ ≤ 18 + 1 ∧
     ComputableInPolyTime
       (fun p : (ℤ × ℤ) × ℕ => ((p.1.1.ediv p.1.2) + (p.1.1.tdiv p.1.2)).modPowTwo p.2)
-      (encPair (encPair encIntBin encIntBin) encUnary) encIntBin ∧
+      (encProd (encProd encIntBin encIntBin) encUnary) encIntBin ∧
     ComputableInPolyTime
       (fun p : ℤ × ℤ => (p.1 / p.2) * (p.1 % p.2) + p.1.tmod p.2)
-      (encPair encIntBin encIntBin) encIntBin ∧
+      (encProd encIntBin encIntBin) encIntBin ∧
     ComputableInPolyTime
       (fun q : (((List ℤ × ℕ) × ℕ) × ℤ) × List (List (List ℤ)) =>
         ((q.2.map (hermiteRecoverZero q.1.1.1.1 q.1.1.1.2 q.1.2)).sum).modPowTwo q.1.1.2)
-      (encPair (encPair (encPair (encPair (encList encIntBin) encUnary) encUnary) encIntBin)
+      (encProd (encProd (encProd (encProd (encList encIntBin) encUnary) encUnary) encIntBin)
         (encList (encList (encList encIntBin))))
       encIntBin :=
   ⟨intBits_le_of_mem_hermiteRows (b := 2) (by decide +kernel) hrow₁ hz₁,

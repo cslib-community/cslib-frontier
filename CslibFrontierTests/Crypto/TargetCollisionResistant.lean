@@ -34,9 +34,9 @@ theorem length_xorKeyedEval (n : ℕ) (k x : List Bool) :
 
 theorem computableInPolyTime_xorKeyedEval :
     ComputableInPolyTime (fun ⟨n, k, x⟩ => xorKeyedEval n k x)
-      (encPair encUnary (encPair encBits encBits)) encBits := by
+      (encProd encUnary (encProd encBits encBits)) encBits := by
   have hp := ComputableInPolyTime.id'
-    (encIn := encPair encUnary (encPair encBits encBits))
+    (encIn := encProd encUnary (encProd encBits encBits))
   have hM := hp.fst'.unary_add' (ComputableInPolyTime.const 1)
   have hleft := computableInPolyTime_padOrTake.comp
     (hM.prod (hp.snd'.snd'.bitsTakeWithInput hM))

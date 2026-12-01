@@ -18,9 +18,9 @@ open OffsetReader
 
 -- Offset registers use binary encNat; the canonical ID word remains external and unchanged.
 example (r : Request) : encRequest r =
-    frame (encNat r.offset) ++ VertexParameters.encParameters r.parameters := rfl
+    delimit (encNat r.offset) ++ VertexParameters.encParameters r.parameters := rfl
 example (s : Context) : encContext s =
-    frame (encNat s.offset) ++ VertexReader.encState s.inner := rfl
+    delimit (encNat s.offset) ++ VertexReader.encState s.inner := rfl
 
 -- Runtime preparation validates width and does not copy the supplied word.
 example : load ⟨3, ⟨3, 2⟩⟩ = some ⟨3, ⟨3, 2, 0, 0, false⟩⟩ := rfl
@@ -57,7 +57,7 @@ example : VertexReader.result
 example (r : Request) (s : Context) (h : load r = some s) (w : List Bool) :
     (VertexReader.result (callee.runFrom w s r.parameters.dimension.size).inner).map
       (fun n => (n, w.drop (r.offset + r.parameters.dimension.size))) =
-    (Cslib.DoubleCounting.Scan.Binary.readVertex (N := r.parameters.dimension)
+    (Cslib.BitString.readFinWord (N := r.parameters.dimension)
       (w.drop r.offset)).map (fun p => (p.1.val, p.2)) := suffix_loaded r s h w
 
 -- The bridge rejects missing bits and out-of-range values for arbitrary runtime inputs.
@@ -69,24 +69,24 @@ example (r : Request) (s : Context) (h : load r = some s) (w : List Bool)
       r.parameters.dimension.size := by
     rw [List.length_take]
     omega
-  simp only [Cslib.DoubleCounting.Scan.Binary.decodeVertex, hlen, ite_false, Option.map_none]
+  simp only [Cslib.BitString.decodeFinWord, hlen, ite_false, Option.map_none]
 
 example (r : Request) (s : Context) (h : load r = some s) (w : List Bool)
     (hrange : r.parameters.dimension ≤ Cslib.BitString.binaryValue
       ((w.drop r.offset).take r.parameters.dimension.size)) :
     VertexReader.result (callee.runFrom w s r.parameters.dimension.size).inner = none := by
   rw [result_loaded r s h,
-    Cslib.DoubleCounting.Scan.Binary.decodeVertex_out_of_range _ hrange]
+    Cslib.BitString.decodeFinWord_out_of_range _ hrange]
   rfl
 
 -- Canonical ID plus an arbitrary suffix is recovered without re-proving the codec.
 example (r : Request) (s : Context) (h : load r = some s) (w rest : List Bool)
     (v : Fin r.parameters.dimension)
-    (hw : w.drop r.offset = Cslib.DoubleCounting.Scan.Binary.vertex v ++ rest) :
+    (hw : w.drop r.offset = Cslib.BitString.finWord v ++ rest) :
     (VertexReader.result (callee.runFrom w s r.parameters.dimension.size).inner).map
       (fun n => (n, w.drop (r.offset + r.parameters.dimension.size))) = some (v.val, rest) := by
   rw [suffix_loaded r s h,
-    (Cslib.DoubleCounting.Scan.Binary.readVertex_eq_some_iff _ rest v).mpr hw]
+    (Cslib.BitString.readFinWord_eq_some_iff _ rest v).mpr hw]
   rfl
 
 private def caller : QueryMachine Bool where
@@ -112,9 +112,9 @@ example : ComputableInSpace (caller.withCalls callee ask resume).query
     (QueryMachine.encWithCalls encBool encContext) encNat
     (fun s => (QueryMachine.encWithCalls encBool encContext s).length) := by
   exact QueryMachine.withCalls_query_inSpace caller callee ask resume encBool encContext
-    (budget_const 0 (.refl _))
+    (budget_const 0)
     (QueryMachine.withOffset_query_inSpace (VertexReader.machine 0) VertexReader.encState
-      (VertexReader.query_inSpace 0)) (budget_const (some initial) (.refl _))
+      (VertexReader.query_inSpace 0)) (budget_const (some initial))
 
 example : ComputableInSpace (caller.withCalls callee ask resume).next
     (QueryMachine.encStateRead (QueryMachine.encWithCalls encBool encContext))
@@ -127,7 +127,7 @@ example : ComputableInSpace (caller.withCalls callee ask resume).next
       (VertexReader.next_inSpace 0))
     (QueryMachine.withOffset_halted_inSpace (VertexReader.machine 0) VertexReader.encState
       (VertexReader.halted_inSpace 0))
-    (budget_const (some initial) (.refl _)) (budget_const true (.refl _))
+    (budget_const (some initial)) (budget_const true)
 
 -- Query-machine call steps retain the suspended caller as well as the binary offset/ID state.
 example (w : List Bool) (t : ℕ) (ht : t ≤ (3 : ℕ).size + 2) :

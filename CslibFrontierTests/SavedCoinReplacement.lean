@@ -59,7 +59,7 @@ private noncomputable def gen (n : ℕ) : ProbComp (List Bool × List Bool) :=
   (fun bit => (List.replicate n true ++ if bit then [false] else [], [])) <$>
     ProbComp.uniform Bool
 
-private theorem gen_ppt : IsPPTOn encUnary (encPair encBits encBits) gen := by
+private theorem gen_ppt : IsPPTOn encUnary (encProd encBits encBits) gen := by
   apply (isPPTOn_uniform_bool encUnary).map_with
   fun_prop
 
@@ -94,8 +94,8 @@ example : ∃ (budget : ℕ → ℕ)
     hsource.exists_savedCoins_of_keyGen gen_ppt
   refine ⟨savedCoinBudget c d keyC keyD,
     fun n pk coins => native.runCoins (fun op word => ProbOracleComp.query (op, word))
-      (coins.take (c * ((encPair encUnary encBits (n, pk)).length + 1) ^ d))
-      (encPair encUnary encBits (n, pk)), polynomiallyBounded_savedCoinBudget c d keyC keyD, ?_⟩
+      (coins.take (c * ((encProd encUnary encBits (n, pk)).length + 1) ^ d))
+      (encProd encUnary encBits (n, pk)), polynomiallyBounded_savedCoinBudget c d keyC keyD, ?_⟩
   intro n keys hmem s
   simpa only [encBits, Function.Embedding.coe_refl, id_map, observe] using
     heq n keys.1 (hkeys n keys hmem) ℕ handler s

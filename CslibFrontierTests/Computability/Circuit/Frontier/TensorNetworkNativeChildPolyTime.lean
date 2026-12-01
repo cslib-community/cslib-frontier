@@ -62,9 +62,9 @@ abbrev Input : Type :=
 
 /-- The encoding of `Input`, with the number of packets in unary. -/
 abbrev encInput : Input ↪ List Bool :=
-  encPair (DescribedNetwork.encDescribed (VertexDesc.enc (encList encNat)))
-    (encPair (encPair (encList (encList encNat)) (encList (encList encNat)))
-      (encPair encUnary (encList (encPair encNat encNat))))
+  encProd (DescribedNetwork.encDescribed (VertexDesc.enc (encList encNat)))
+    (encProd (encProd (encList (encList encNat)) (encList (encList encNat)))
+      (encProd encUnary (encList (encProd encNat encNat))))
 
 example : ComputableInPolyTime (fun x : Input =>
     nativeChild [1] 1 0 3 (-1) [0] 1 x.1 x.2 [] 0) encInput

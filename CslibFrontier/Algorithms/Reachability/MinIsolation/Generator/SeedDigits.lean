@@ -96,7 +96,7 @@ private theorem length_prefix_state (encContext : κ ↪ List Bool) (code : κ �
       2 * (encContext context).length + 8 * seed.length + 4 := by
   have hcur : (encNat t).length ≤ t := length_encNat_eq_size t ▸ Nat.size_le_self t
   have hacc := length_maskedPrefix_le (code context) seed t
-  simp only [encState_apply, encStateFields, length_encPair, encBool_apply, List.length_singleton]
+  simp only [encState_apply, encStateFields, length_encProd, encBool_apply, List.length_singleton]
   omega
 
 /-- The retained code context and both numeric registers fit the stated bound at every clock. -/
@@ -117,8 +117,8 @@ theorem length_run_le (encContext : κ ↪ List Bool) (code : κ → ℕ → Boo
 /-- The five scan components have native linear-space certificates given a binary-indexed
 code-bit certificate on the retained context. -/
 theorem parts_inSpace (encContext : κ ↪ List Bool) (code : κ → ℕ → Bool) (context : κ)
-    (hc : ComputableInSpace (fun p : κ × ℕ => code p.1 p.2) (encPair encContext encNat)
-      encBool (fun p => (encPair encContext encNat p).length)) :
+    (hc : ComputableInSpace (fun p : κ × ℕ => code p.1 p.2) (encProd encContext encNat)
+      encBool (fun p => (encProd encContext encNat p).length)) :
     let M := machine code context
     let e := encState κ encContext
     let eR := QueryMachine.encStateRead e
@@ -131,24 +131,22 @@ theorem parts_inSpace (encContext : κ ↪ List Bool) (code : κ → ℕ → Boo
   have hid := budget_id (BigOLe.refl fun s => (e s).length)
   have hstate := fst e (encOption encBool)
   have hread := snd e (encOption encBool)
-  have hin := BigOLe.refl fun p => (QueryMachine.encStateRead e p).length
   have hcontext := encState_context_budget κ encContext hstate
   have hcursor := encState_cursor_budget κ encContext hstate
   have hacc := encState_accumulator_budget κ encContext hstate
   have hcode := budget_comp_linear hc (budget_prod hcontext hcursor)
   have hmasked := budget_boolAnd hcode (budget_optionGetD false hread)
   have hdigit := budget_finite (encC := encNat) Bool.toNat hmasked
-  have hnew := budget_natAdd (budget_natMul (budget_const 6 hin) hacc) hdigit
+  have hnew := budget_natAdd (budget_natMul (budget_const 6) hacc) hdigit
   have hsome := budget_finite (encC := encBool) Option.isSome hread
   have hnext := budget_ite hsome
     (encState_mk_budget κ encContext hcontext (budget_natSucc hcursor) hnew
-      (budget_const false hin))
-    (encState_mk_budget κ encContext hcontext hcursor hacc (budget_const true hin))
-  refine ⟨encState_cursor_budget κ encContext hid, hnext.of_enc_eq ?_, budget_const [] hin,
+      (budget_const false))
+    (encState_mk_budget κ encContext hcontext hcursor hacc (budget_const true))
+  refine ⟨encState_cursor_budget κ encContext hid, hnext.of_enc_eq ?_, budget_const [],
     encState_done_budget κ encContext hid,
-    (encState_accumulator_budget κ encContext hid).of_enc_eq (fun _ => rfl)⟩
-  rintro ⟨s, b⟩
-  cases b <;> rfl
+    (encState_accumulator_budget κ encContext hid).of_enc_eq fun _ => rfl⟩
+  rintro ⟨s, _ | _⟩ <;> rfl
 
 /-- Replacing the finish handler preserves first halt at the first absent bit.
 The emitted word is the new handler applied to the final registers. -/
@@ -168,18 +166,16 @@ theorem run_withFinish (code : κ → ℕ → Bool) (context : κ) (seed : List 
   have hend : M.run seed (seed.length + 1) =
       ⟨context, seed.length, maskedPrefix (code context) seed seed.length, true⟩ :=
     run_at_end code context seed
-  refine ⟨hlive, ?_, ?_⟩
-  · rw [hend]
-    rfl
-  · rw [M.output_eq_of_not_halted seed hlive, hend]
-    simp [M, machine]
+  refine ⟨hlive, hend ▸ rfl, ?_⟩
+  rw [M.output_eq_of_not_halted seed hlive, hend]
+  simp [M, machine]
 
 /-- For a fixed initial context, the native raw seed scan can return any certified binary
 function of the final registers. The output length is charged to the workspace bound. -/
 theorem scanWithFinish_inSpace (encContext : κ ↪ List Bool) (code : κ → ℕ → Bool)
     (context : κ) (finish : State κ → ℕ)
-    (hc : ComputableInSpace (fun p : κ × ℕ => code p.1 p.2) (encPair encContext encNat)
-      encBool (fun p => (encPair encContext encNat p).length))
+    (hc : ComputableInSpace (fun p : κ × ℕ => code p.1 p.2) (encProd encContext encNat)
+      encBool (fun p => (encProd encContext encNat p).length))
     (hf : ComputableInSpace finish (encState κ encContext) encNat
       (fun s => (encState κ encContext s).length)) :
     ComputableInSpace (fun seed =>
@@ -197,22 +193,20 @@ theorem scanWithFinish_inSpace (encContext : κ ↪ List Bool) (code : κ → �
   let K := 2 * (encContext context).length + 8
   have hbudget (seed : List Bool) :
       2 * (encContext context).length + 8 * seed.length + 4 ≤ K * (seed.length + 1) := by
-    have hseed := Nat.mul_le_mul_right seed.length (show 8 ≤ K from Nat.le_add_left _ _)
-    have hctx : 2 * (encContext context).length + 4 ≤ K := by dsimp only [K]; omega
-    rw [Nat.mul_add, Nat.mul_one]
-    omega
+    dsimp only [K]
+    nlinarith
   have hsize (seed : List Bool) (t : ℕ) :
       (encState κ encContext (M.run (encBits seed) t)).length ≤ K * (seed.length + 1) := by
     rw [encBits_apply]
     exact (length_run_le encContext code context seed t).trans (hbudget seed)
+  have hrun := fun seed => run_withFinish code context seed finish
   obtain ⟨time, c, hnativ⟩ := QueryMachine.computableInSpace
     (enc := encBits) (encOut := encNat)
     (f := fun seed => finish ⟨context, seed.length, maskedPrefix (code context) seed seed.length,
       true⟩)
     M hq hn he hh hfinish (fun seed => seed.length + 1)
-    (fun seed => (run_withFinish code context seed finish).2.1)
-    (fun seed => (run_withFinish code context seed finish).1)
-    (fun seed => (run_withFinish code context seed finish).2.2.symm)
+    (fun seed => (hrun seed).2.1) (fun seed => (hrun seed).1)
+    (fun seed => (hrun seed).2.2.symm)
     (fun seed => seed.length + 1) hlog ⟨K, fun seed t _ => hsize seed t⟩
   obtain ⟨D, hD⟩ := hf.length_le
   refine ⟨time, max c (D * (K + 1)), hnativ.mono (fun _ => le_rfl) ?_, fun seed => ?_⟩
@@ -235,8 +229,8 @@ theorem scanWithFinish_inSpace (encContext : κ ↪ List Bool) (code : κ → �
 /-- For a fixed initial code context, accumulate a raw seed word in native linear space.
 The uniform code-bit certificate is used at every read. -/
 theorem maskedSeed_inSpace (encContext : κ ↪ List Bool) (code : κ → ℕ → Bool) (context : κ)
-    (hc : ComputableInSpace (fun p : κ × ℕ => code p.1 p.2) (encPair encContext encNat)
-      encBool (fun p => (encPair encContext encNat p).length)) :
+    (hc : ComputableInSpace (fun p : κ × ℕ => code p.1 p.2) (encProd encContext encNat)
+      encBool (fun p => (encProd encContext encNat p).length)) :
     ComputableInSpace (fun seed => maskedPrefix (code context) seed seed.length)
       encBits encNat List.length :=
   scanWithFinish_inSpace encContext code context State.accumulator hc

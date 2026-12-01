@@ -86,13 +86,13 @@ enc_structure encLyubashevskyExtractInput : LyubashevskyExtractInput where
 /-- Parse every input word with the existing framing conventions; malformed fields have total
 zero/default interpretations. -/
 def decodeLyubashevskyExtractInput (word : List Bool) : LyubashevskyExtractInput :=
-  let dimensions := unframe word
-  let rows := dropFrame word
+  let dimensions := undelimit word
+  let rows := dropDelimited word
   let response (w : List Bool) : Option (List ℤ) :=
     if w.isEmpty then none else some ((frames w.tail).map decodeIntBin)
-  let row (w : List Bool) : LyubashevskyExtractRow := ⟨unframe w, response (dropFrame w)⟩
-  ⟨⟨(unframe dimensions).length, (dropFrame dimensions).length⟩,
-    row (unframe rows), row (dropFrame rows)⟩
+  let row (w : List Bool) : LyubashevskyExtractRow := ⟨undelimit w, response (dropDelimited w)⟩
+  ⟨⟨(undelimit dimensions).length, (dropDelimited dimensions).length⟩,
+    row (undelimit rows), row (dropDelimited rows)⟩
 
 private theorem extractInput_decoder :
     ∃ D : Decoder encLyubashevskyExtractInput, D.decode = decodeLyubashevskyExtractInput := by
@@ -140,9 +140,9 @@ theorem computableInPolyTime_lyubashevskyExtractList :
   have htuple : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × ((List Bool × Option (List ℤ)) × (List Bool × Option (List ℤ))) =>
         lyubashevskyExtractList ⟨⟨p.1.1, p.1.2⟩, ⟨p.2.1.1, p.2.1.2⟩, ⟨p.2.2.1, p.2.2.2⟩⟩)
-      (encPair (encPair encUnary encUnary)
-        (encPair (encPair encBits (encOption (encList encIntBin)))
-          (encPair encBits (encOption (encList encIntBin)))))
+      (encProd (encProd encUnary encUnary)
+        (encProd (encProd encBits (encOption (encList encIntBin)))
+          (encProd encBits (encOption (encList encIntBin)))))
       (encList encIntBin) := by
     unfold lyubashevskyExtractList
     dsimp only
@@ -151,9 +151,9 @@ theorem computableInPolyTime_lyubashevskyExtractList :
       (fun r : LyubashevskyExtractInput => ((r.dims.m, r.dims.k),
         ((r.first.challenge, r.first.response), (r.second.challenge, r.second.response))))
       encLyubashevskyExtractInput
-      (encPair (encPair encUnary encUnary)
-        (encPair (encPair encBits (encOption (encList encIntBin)))
-          (encPair encBits (encOption (encList encIntBin))))) :=
+      (encProd (encProd encUnary encUnary)
+        (encProd (encProd encBits (encOption (encList encIntBin)))
+          (encProd encBits (encOption (encList encIntBin))))) :=
     (.of_eq fun _ => rfl)
   -- Elaborating the composite first avoids a costly higher-order unification with the goal.
   exact (htuple.comp hfields :)

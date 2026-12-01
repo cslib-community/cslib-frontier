@@ -6,7 +6,7 @@ puts the algorithm's own source in the trusted base. All frontier bounds have mo
 machine models, and frontier `TimeM` support has been removed. This check unconditionally rejects
 any occurrence in masked Lean syntax (outside comments and string, raw-string and character
 literals) under the maintained Lean source trees (`CslibFrontier`, `CslibFrontierTests`,
-`CslibFrontierResults`, `scripts`, `guide`, `tools`, excluding `.lake/` directories) of:
+`CslibFrontierKiCadTests`, `CslibFrontierResults`, `scripts`, `guide`, `tools`, excluding `.lake/` directories) of:
 
 * `TimeM` (including `Cslib.Algorithms.Lean.TimeM` and `CslibFrontier.Algorithms.Lean.TimeM.*`),
 * `✓` (tick notation),
@@ -34,6 +34,7 @@ from proof_lengths import masks  # noqa: E402
 SOURCE_ROOTS = (
     "CslibFrontier",
     "CslibFrontierTests",
+    "CslibFrontierKiCadTests",
     "CslibFrontierResults",
     "scripts",
     "guide",

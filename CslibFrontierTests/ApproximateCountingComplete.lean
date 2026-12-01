@@ -25,7 +25,7 @@ open Finset Cslib Cslib.Complexity Cslib.Logic.PL Turing.MultiTapeTM
 oracle for the encoded satisfiable formulas. -/
 example : ∃ (ℓ : Polynomial ℕ) (E : CNF ℕ × List Bool → ℕ),
     ComputableInPolyTimeWithOracle (encCNF '' searchDomain SAT.paddedRelation.IsWitness) E
-      (encPair encCNF encBits) encNat ∧
+      (encProd encCNF encBits) encNat ∧
     ∀ φ, dens {r : BitString (ℓ.eval (encCNF φ).length) |
       (searchCount SAT.paddedRelation.IsWitness φ : ℚ) /
           (Polynomial.X + 1 : Polynomial ℕ).eval (encCNF φ).length <

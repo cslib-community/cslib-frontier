@@ -88,9 +88,9 @@ def echo : QueryMachine Bool where
 example : (echo.withCalls reader (fun _ => none) (fun s _ => s)).output [true] 3 =
     [true, false] := by decide
 
-noncomputable def encCaller := encPair (encFinite (Fin 3)) encBool
-noncomputable def encCallee := encPair encBool (encPair encBool encBool)
-noncomputable def encState := encSum encCaller (encPair encCaller encCallee)
+noncomputable def encCaller := encProd (encFinite (Fin 3)) encBool
+noncomputable def encCallee := encProd encBool (encProd encBool encBool)
+noncomputable def encState := encSum encCaller (encProd encCaller encCallee)
 
 example : ComputableInSpace machine.query encState encNat
     (fun s => (encState s).length) :=
@@ -121,15 +121,15 @@ example (s : Caller ⊕ (Caller × Callee)) (b : Bool) :
     (QueryMachine.encStateRead encState (s, some b)).length = 2 * (encState s).length + 3 := by
   enc_len
 
-example : ComputableInSpace machine.next (encPair encState (encOption encBool)) encState
-    (fun p => (encPair encState (encOption encBool) p).length) :=
+example : ComputableInSpace machine.next (encProd encState (encOption encBool)) encState
+    (fun p => (encProd encState (encOption encBool) p).length) :=
   QueryMachine.withCalls_next_inSpace caller reader request resume encCaller encCallee
     (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
     (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
     (ComputableInSpace.of_finite _)
 
-example : ComputableInSpace machine.emit (encPair encState (encOption encBool)) encBits
-    (fun p => (encPair encState (encOption encBool) p).length) :=
+example : ComputableInSpace machine.emit (encProd encState (encOption encBool)) encBits
+    (fun p => (encProd encState (encOption encBool) p).length) :=
   QueryMachine.withCalls_emit_inSpace caller reader request resume encCaller encCallee
     (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
 

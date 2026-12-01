@@ -86,9 +86,9 @@ example : ∃ c d : ℕ, 6148 ≤ c ∧ ∀ n : ℕ,
 example : ∃ c d : ℕ,
     (∀ x : Bool × ℕ × CNF ℕ,
       countingDepthCoeff 3 (countingThresholdBase 3 (max 1 (numGroups x.2.1))) ≤
-        c * ((encPair encBool (encPair encUnary encCNF) x).length + 1) ^ d) ∧
-    (encPair encBool (encPair encUnary encCNF) (true, 0, [])).length = 4 ∧
-    (encPair encBool (encPair encUnary encCNF) (false, 3, [])).length = 10 := by
+        c * ((encProd encBool (encProd encUnary encCNF) x).length + 1) ^ d) ∧
+    (encProd encBool (encProd encUnary encCNF) (true, 0, [])).length = 4 ∧
+    (encProd encBool (encProd encUnary encCNF) (false, 3, [])).length = 10 := by
   obtain ⟨c, d, h⟩ :=
     (polyBounded_countingDepthCoeff_numGroups_encPair encBool encCNF (k := 3) (by decide)).exists_le
   exact ⟨c, d, h, by decide, by decide⟩

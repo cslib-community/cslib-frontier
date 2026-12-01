@@ -75,18 +75,18 @@ example : (schnorrGroups.schnorrWordROMScheme d23 (m := 0) (by decide)).Correct 
   schnorrGroups.schnorrWordROMScheme_correct d23 (by decide)
 
 -- These two raw words are both outside the hash-point encoding image.
-example (msg t : List Bool) : encPair encBits encBits (msg, t) ≠ [] := by
-  have h := length_encPair (enc₁ := encBits) (enc₂ := encBits) (msg, t)
+example (msg t : List Bool) : encProd encBits encBits (msg, t) ≠ [] := by
+  have h := length_encProd (enc₁ := encBits) (enc₂ := encBits) (msg, t)
   intro he
   rw [he] at h
   simp only [List.length_nil] at h
   omega
 
-example (msg t : List Bool) : encPair encBits encBits (msg, t) ≠ [true] := by
+example (msg t : List Bool) : encProd encBits encBits (msg, t) ≠ [true] := by
   cases msg with
-  | nil => simp [encPair_apply, encBits, frame]
+  | nil => simp [encProd_apply, encBits, delimit]
   | cons b msg =>
-    have h := length_encPair (enc₁ := encBits) (enc₂ := encBits) (b :: msg, t)
+    have h := length_encProd (enc₁ := encBits) (enc₂ := encBits) (b :: msg, t)
     intro he
     rw [he] at h
     simp only [encBits_apply, List.length_cons, List.length_nil] at h
@@ -96,7 +96,7 @@ private def queries :
     OracleComp (ForgerSpec (List Bool) (List Bool) (List Bool × List Bool) (BitString 3))
       (BitString 3 × BitString 3 × BitString 3 × BitString 3) := do
   let first ← OracleComp.query (.inr [])
-  let canonical ← OracleComp.query (.inr (encPair encBits encBits ([], Nat.bits 9)))
+  let canonical ← OracleComp.query (.inr (encProd encBits encBits ([], Nat.bits 9)))
   let other ← OracleComp.query (.inr [true])
   let repeated ← OracleComp.query (.inr [])
   return (first, canonical, other, repeated)
@@ -105,12 +105,12 @@ private def queries :
 example :
     OracleComp.runWithAnswers c5
       ((OracleComp.interpret
-        (ForkingReduction.handler (FiatShamir.signer (encPair encBits encBits)))
+        (ForkingReduction.handler (FiatShamir.signer (encProd encBits encBits)))
         queries).run ⟨[], [], 0, []⟩) [c5, c6, c6] =
       (((c5, c6, c6, c5),
-        ⟨[([true], c6, some 2), (encPair encBits encBits ([], Nat.bits 9), c6, some 1),
+        ⟨[([true], c6, some 2), (encProd encBits encBits ([], Nat.bits 9), c6, some 1),
           ([], c5, some 0)], [], 3, []⟩),
-        [[], encPair encBits encBits ([], Nat.bits 9), [true]]) := by rfl
+        [[], encProd encBits encBits ([], Nat.bits 9), [true]]) := by rfl
 
 private noncomputable def forger :
     Forger (schnorrGroups.Carrier d23) (List Bool) (List Bool × List Bool)
