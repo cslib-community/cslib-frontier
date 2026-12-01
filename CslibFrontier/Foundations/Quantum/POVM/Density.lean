@@ -23,8 +23,10 @@ For the existing POVM `M` and density matrix `ρ`, outcome `a` has probability
 `Re (Tr (M.effect a * ρ))`, the mixed-state POVM rule of [de Wolf][deWolf2019], §15.1, p. 128.
 The trace pairing is real and nonnegative for positive matrices; trace one makes the probabilities
 a PMF. The construction uses the existing state and measurement types and agrees with
-`POVM.measure` on pure states. It describes the classical outcome distribution, without specifying
-a post-measurement state or an instrument.
+`POVM.measure` on pure states. `measureDensity` describes the single-measurement classical
+outcome distribution without specifying a post-measurement state or an instrument; for projective
+measurements whose first replacement commutes with `ρ`, `sum_abs_trace_sequential_sub_product_le`
+also bounds the `ℓ₁` error of replacing sequential trace weights by product weights.
 
 ## Main definitions
 
@@ -41,6 +43,9 @@ a post-measurement state or an instrument.
   agreement with the existing pure-state readout.
 * `Cslib.Quantum.POVM.densityProb_basis`: basis measurement reads the diagonal of the density
   matrix.
+* `Cslib.Quantum.POVM.sum_abs_trace_sequential_sub_product_le`: dimension- and
+  outcome-count-independent `ℓ₁` bound replacing sequential projective trace weights by product
+  weights when the first replacement commutes with the density matrix.
 
 ## References
 

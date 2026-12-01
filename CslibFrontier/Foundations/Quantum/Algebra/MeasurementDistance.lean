@@ -43,7 +43,7 @@ private theorem sum_abs_re_apply_star_mul_le {γ : Type*} [Fintype γ] (φ : Alg
     |>.trans (Real.sum_mul_le_sqrt_mul_sqrt _ _ _)
 
 /-- Cauchy–Schwarz for a sum of coefficients weighted by the effects of a measurement. -/
-theorem sum_abs_re_apply_star_mul_effect_mul_le (φ : AlgState A) (M : Measurement β A)
+private theorem sum_abs_re_apply_star_mul_effect_mul_le (φ : AlgState A) (M : Measurement β A)
     (u v : α → A) :
     (∑ a, ∑ b, |(φ (star (u a) * M.effect b * v a)).re|) ≤
       √(∑ a, φ.norm (u a) ^ 2) * √(∑ a, φ.norm (v a) ^ 2) := by
@@ -70,7 +70,7 @@ theorem sum_abs_re_apply_star_mul_effect_mul_le (φ : AlgState A) (M : Measureme
 
 /-- Replacing the operators on both sides of a measurement changes the resulting weights
 by at most the state-norm distance of the replacement times the sum of the two norms. -/
-theorem sum_abs_re_apply_conjugation_sub_le (φ : AlgState A) (M : Measurement β A)
+private theorem sum_abs_re_apply_conjugation_sub_le (φ : AlgState A) (M : Measurement β A)
     (u v : α → A) :
     (∑ a, ∑ b, |(φ (star (u a) * M.effect b * u a)).re -
         (φ (star (v a) * M.effect b * v a)).re|) ≤
@@ -101,16 +101,12 @@ theorem sum_abs_re_apply_conjugation_sub_le (φ : AlgState A) (M : Measurement �
 omit [T2Space A] [IsSemitopologicalRing A] in
 private theorem sum_effect_norm_sq_le_one (φ : AlgState A) (P : Measurement α A) :
     (∑ a, φ.norm (P.effect a) ^ 2) ≤ 1 := by
-  calc
-    _ ≤ ∑ a, (φ (P.effect a)).re := by
-      refine sum_le_sum fun a _ => φ.norm_sq_le_of_star_mul_le ?_
-      rw [(P.nonneg a).isSelfAdjoint.star_eq]
-      exact P.effect_mul_self_le a
-    _ = 1 := by rw [← Complex.re_sum, ← map_sum, P.sum_effect, φ.map_one, Complex.one_re]
+  have h (a : α) := (P.nonneg a).isSelfAdjoint.star_eq
+  simpa only [AlgState.norm_sq, h] using sum_re_effect_sq_le_one φ P
 
 /-- Replacing one measurement inside a quadratic expression changes its weights by at
 most twice the state-dependent distance between the two families of effects. -/
-theorem sum_abs_re_apply_effect_conjugation_sub_le (φ : AlgState A) (M : Measurement β A)
+private theorem sum_abs_re_apply_effect_conjugation_sub_le (φ : AlgState A) (M : Measurement β A)
     (P Q : Measurement α A) :
     (∑ a, ∑ b, |(φ (P.effect a * M.effect b * P.effect a)).re -
         (φ (Q.effect a * M.effect b * Q.effect a)).re|) ≤
@@ -143,7 +139,7 @@ omit [T2Space A] [IsSemitopologicalRing A] in
 /-- If the projectors of `M` commute with the state in the trace pairing, changing a
 projective second measurement changes the joint weights by at most twice its
 state-dependent distance. The other two measurements may act on the same algebra as `M`. -/
-theorem sum_abs_re_apply_mul_sub_mul_le_of_central (φ : AlgState A)
+private theorem sum_abs_re_apply_mul_sub_mul_le_of_central (φ : AlgState A)
     (M : Measurement β A) (P Q : Measurement α A)
     (hM : M.IsProjective) (hP : P.IsProjective) (hQ : Q.IsProjective)
     (hcentral : ∀ b z, φ (M.effect b * z) = φ (z * M.effect b)) :

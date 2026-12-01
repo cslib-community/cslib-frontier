@@ -66,7 +66,7 @@ private theorem schmidtAgreement_support (M : Measurement A (Matrix ι ι ℂ)) 
 
 /-- Agreement for a paired Schmidt vector is at most the square root of the agreement
 of Alice's measurement with its transpose on the canonical purification. -/
-theorem sum_prob_same_le_sqrt_schmidtAgreement (S : QuantumStrategy X X A A ι κ)
+private theorem sum_prob_same_le_sqrt_schmidtAgreement (S : QuantumStrategy X X A A ι κ)
     (d : ι → ℝ) (e : {i : ι // d i ≠ 0} ↪ κ) (hd : ∀ i, 0 ≤ d i)
     (htrace : ∑ i, d i = 1)
     (hψ : ∀ i k, S.state.ofLp (i, k) =
@@ -122,7 +122,7 @@ variable [Fintype X]
 
 /-- The defect of Alice's canonical purification is at most twice the original defect,
 averaged over a finite question distribution. -/
-theorem schmidtAgreement_defect_le_two_mul (S : QuantumStrategy X X A A ι κ)
+private theorem schmidtAgreement_defect_le_two_mul (S : QuantumStrategy X X A A ι κ)
     (ν : PMF X) (d : ι → ℝ) (e : {i : ι // d i ≠ 0} ↪ κ) (hd : ∀ i, 0 ≤ d i)
     (htrace : ∑ i, d i = 1)
     (hψ : ∀ i k, S.state.ofLp (i, k) =
@@ -211,44 +211,36 @@ theorem exists_alice_projective_spectral_mixture (S : QuantumStrategy X X A A ι
     simpa only [Q, prob_changeBasis] using h
   obtain ⟨T, hTa, hTb, hsync, hprob, hcut, hw, hsum, hρ, herr⟩ :=
     exists_projective_spectral_mixture d hd htrace Q.alice ν
-  have hUU : U * Uᴴ = 1 := by
-    rw [← star_eq_conjTranspose]
-    exact mem_unitaryGroup_iff.mp hU
-  have hU'U : Uᴴ * U = 1 := by
-    rw [← star_eq_conjTranspose]
-    exact mem_unitaryGroup_iff'.mp hU
-  have hrestore (P : Matrix ι ι ℂ) : U * (Uᴴ * P * U) * Uᴴ = P := by
-    calc
-      _ = (U * Uᴴ) * P * (U * Uᴴ) := by simp only [Matrix.mul_assoc]
-      _ = _ := by rw [hUU, Matrix.one_mul, Matrix.mul_one]
+  let π := Unitary.conjStarAlgAut ℝ (Matrix ι ι ℂ) ⟨U, hU⟩
+  have hπ (P : Matrix ι ι ℂ) : π P = U * P * Uᴴ := by
+    rw [Unitary.conjStarAlgAut_apply, star_eq_conjTranspose]
+  have hπ_symm (P : Matrix ι ι ℂ) : π.symm P = Uᴴ * P * U := by
+    rw [Unitary.conjStarAlgAut_symm_apply, star_eq_conjTranspose]
+  have ht (P : Matrix ι ι ℂ) : (π P).trace = P.trace := by
+    rw [Unitary.conjStarAlgAut_apply, trace_mul_cycle, Unitary.coe_star_mul_self, Matrix.one_mul]
   refine ⟨T, hTa, hTb, hsync, hprob, hcut, hw, hsum, ?_, ?_⟩
   · have hρ' : partialTraceRight (pureState C.state) =
-        Uᴴ * partialTraceRight (pureState S.state) * U := by
-      rw [← partialTraceRight_pureState_changeBasis S U V hU hV]
+        π.symm (partialTraceRight (pureState S.state)) := by
+      rw [hπ_symm, ← partialTraceRight_pureState_changeBasis S U V hU hV]
       change partialTraceRight (pureState C.state) = partialTraceRight (pureState Q.state)
       rw [partialTraceRight_pureState_of_paired_schmidt Q.state d e hd hψ]
       simp only [C, ofSchmidt_state, partialTraceRight_pureState_schmidtVector d hd]
     change partialTraceRight (pureState C.state) = _ at hρ
     rw [hρ'] at hρ
-    have h := congrArg (fun Z : Matrix ι ι ℂ => U * Z * Uᴴ) hρ
-    rw [hrestore] at h
-    simpa only [Matrix.mul_sum, Matrix.sum_mul, Matrix.smul_mul, Matrix.mul_smul] using h
-  · have hmul (P Q : Matrix ι ι ℂ) :
-        (U * P * Uᴴ) * (U * Q * Uᴴ) = U * (P * Q) * Uᴴ := by
-      simp only [Matrix.mul_assoc]
-      rw [← Matrix.mul_assoc Uᴴ U, hU'U, Matrix.one_mul]
-    have herror (x : X) (s : Cuts) (a : A) :
+    have h := congrArg π hρ
+    simp only [π.apply_symm_apply, map_sum, map_smul] at h
+    simpa only [hπ] using h
+  · have herror (x : X) (s : Cuts) (a : A) :
         let B := extendCutMatrix s.val (((T s).alice x).effect a)
         let E := (S.alice x).effect a - U * B * Uᴴ
         let F := (Q.alice x).effect a - B
         (Matrix.trace (E * E * (U * spectralCutDensity s * Uᴴ))).re =
           (Matrix.trace (F * F * spectralCutDensity s)).re := by
       intro B E F
-      have hE : E = U * F * Uᴴ := by
+      have hE : E = π F := by
         dsimp only [E, F, Q]
-        rw [changeBasis_alice_effect, Matrix.mul_sub, Matrix.sub_mul]
-        rw [hrestore]
-      rw [hE, hmul, hmul, Matrix.trace_mul_comm (U * _), ← Matrix.mul_assoc, hU'U, Matrix.one_mul]
+        rw [changeBasis_alice_effect, ← hπ_symm, map_sub, π.apply_symm_apply, hπ]
+      rw [hE, ← hπ, ← map_mul, ← map_mul, ht]
     simp_rw [herror]
     refine herr.trans ?_
     have hb : Real.sqrt (2 * C.synchronyDefect ν) ≤

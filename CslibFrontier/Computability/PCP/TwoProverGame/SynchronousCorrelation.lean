@@ -7,12 +7,12 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PCP.TwoProverGame.Commuting
 public import CslibFrontier.Computability.PCP.TwoProverGame.AlmostSynchronousReduction
+import CslibFrontier.Computability.PCP.TwoProverGame.Commuting
 import CslibFrontier.Computability.PCP.TwoProverGame.Naimark
 import CslibFrontier.Foundations.Quantum.Algebra.Consistency
 import CslibFrontier.Foundations.Quantum.Algebra.DensityState
-import CslibFrontier.Foundations.Quantum.DensityMatrix.Linear
+import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Foundations.Quantum.POVM.Density
 import CslibFrontier.Foundations.Quantum.POVM.DirectSum
@@ -48,7 +48,7 @@ variable {ι κ X Y A B : Type*} [Fintype ι] [Fintype κ] [DecidableEq ι] [Dec
 
 /-- Replacing Alice's projective measurement by operators on Bob's space changes the joint
 weights by at most twice the state-dependent distance between the two families. -/
-theorem sum_abs_prob_sub_re_apply_conjugation_le (S : QuantumStrategy X Y A B ι κ)
+private theorem sum_abs_prob_sub_re_apply_conjugation_le (S : QuantumStrategy X Y A B ι κ)
     (x : X) (y : Y) (N : POVM A κ)
     (hP : ∀ a, (S.alice x).effect a * (S.alice x).effect a = (S.alice x).effect a) :
     (∑ a, ∑ b, |S.prob x y a b -
@@ -68,7 +68,7 @@ theorem sum_abs_prob_sub_re_apply_conjugation_le (S : QuantumStrategy X Y A B ι
 
 /-- The averaged switching error depends on the first marginal of the joint question law.
 The replacement may be a POVM on a space of different dimension from Alice's. -/
-theorem sum_abs_prob_sub_re_apply_conjugation_le_of_questions [Fintype X] [Fintype Y]
+private theorem sum_abs_prob_sub_re_apply_conjugation_le_of_questions [Fintype X] [Fintype Y]
     (S : QuantumStrategy X Y A B ι κ) (N : X → POVM A κ) (μ : PMF (X × Y))
     (hP : ∀ x a, (S.alice x).effect a * (S.alice x).effect a = (S.alice x).effect a) :
     (∑ q, (μ q).toReal * ∑ a, ∑ b, |S.prob q.1 q.2 a b -
@@ -96,7 +96,7 @@ theorem sum_abs_prob_sub_re_apply_conjugation_le_of_questions [Fintype X] [Finty
         (fun _ _ => sum_nonneg fun _ _ => sq_nonneg _)
 
 /-- A sequential weight on Bob's system depends only on his reduced density matrix. -/
-theorem bob_conjugation_eq_trace (S : QuantumStrategy X Y A B ι κ)
+private theorem bob_conjugation_eq_trace (S : QuantumStrategy X Y A B ι κ)
     (N : POVM A κ) (y : Y) (a : A) (b : B) :
     S.toCommuting.state ((1 ⊗ₖ N.effect a) * (S.toCommuting.bob y).effect b *
       (1 ⊗ₖ N.effect a)) =
@@ -105,12 +105,12 @@ theorem bob_conjugation_eq_trace (S : QuantumStrategy X Y A B ι κ)
   change AlgState.vector S.state S.norm_state ((1 ⊗ₖ N.effect a) *
     (1 ⊗ₖ (S.bob y).effect b) * (1 ⊗ₖ N.effect a)) = _
   rw [← Matrix.mul_kronecker_mul, ← Matrix.mul_kronecker_mul, Matrix.one_mul, Matrix.one_mul,
-    AlgState.vector_apply, ← trace_mul_pureState, trace_mul_partialTraceLeft]
+    AlgState.vector_apply, ← trace_mul_pureState, trace_one_kronecker_mul]
 
 /-- A nearly synchronous strategy with projective Alice measurements is close to the
 sequential experiment that applies Bob's measurements for the two questions on his system.
 The loss depends only on the synchrony defect under Alice's marginal. -/
-theorem sum_abs_prob_sub_bob_sequential_le [Fintype X] (S : QuantumStrategy X X A A ι κ)
+private theorem sum_abs_prob_sub_bob_sequential_le [Fintype X] (S : QuantumStrategy X X A A ι κ)
     (μ : PMF (X × X))
     (hP : ∀ x a, (S.alice x).effect a * (S.alice x).effect a = (S.alice x).effect a) :
     (∑ q, (μ q).toReal * ∑ a, ∑ b, |S.prob q.1 q.2 a b -
@@ -136,7 +136,7 @@ theorem sum_abs_prob_sub_bob_sequential_le [Fintype X] (S : QuantumStrategy X X 
 open scoped ComplexOrder in
 /-- Bound the error of replacing sequential weights by a mixture of product weights
 on invariant density components. The two question coordinates have the same marginal. -/
-theorem sum_abs_sequential_sub_mixture_le {σ : Type*} [Fintype σ] [Fintype X]
+private theorem sum_abs_sequential_sub_mixture_le {σ : Type*} [Fintype σ] [Fintype X]
     (P : X → POVM A κ) (Q : σ → X → POVM A κ)
     (ρ : σ → Matrix κ κ ℂ) (hρ : ∀ s, IsDensityMatrix (ρ s))
     (p : PMF σ) (μ : PMF (X × X)) (hμ : μ.map Prod.snd = μ.map Prod.fst)
@@ -417,7 +417,7 @@ private theorem nonempty_answers_of_marginal (S : QuantumStrategy X X A A ι κ)
 synchronous projective strategies on spectral cuts of the second system. The common question
 marginal determines the synchrony defect, and the bound is independent of the dimensions and
 answer count. -/
-theorem exists_synchronous_cut_correlation_mixture [Fintype X]
+private theorem exists_synchronous_cut_correlation_mixture [Fintype X]
     (S : QuantumStrategy X X A A ι κ) (ν : PMF X)
     (hP : ∀ x, (S.alice x).toMeasurement.IsProjective)
     (hR : ∀ x, (S.bob x).toMeasurement.IsProjective) :
