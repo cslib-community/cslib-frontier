@@ -154,15 +154,15 @@ supported output tuple reconstructs `6 * 7 = 2 : ZMod 8` and matches each party'
 example :
     ∃ res ∈ ((rss3MulProtocol (ZMod 8)).evalWith noOracleWorld
         (fun i => ⟨partyHold shareA8 i, partyHold shareC8 i, zero8 i⟩)).support,
-      res.2 = (fun i => partyHold (rss3MulLocal shareA8 shareC8 zero8) i) ∧
+      res.snd = (fun i => partyHold (rss3MulLocal shareA8 shareC8 zero8) i) ∧
         reconstruct (rss3MulLocal shareA8 shareC8 zero8) = (2 : ZMod 8) := by
   obtain ⟨res, hres⟩ :=
     PMF.support_nonempty ((rss3MulProtocol (ZMod 8)).evalWith noOracleWorld
       (fun i => ⟨partyHold shareA8 i, partyHold shareC8 i, zero8 i⟩))
   refine ⟨res, hres, ?_⟩
   have hout := output_rss3MulProtocol (by decide) hres
-  refine ⟨hout.1, ?_⟩
-  rw [hout.2]
+  refine ⟨hout.left, ?_⟩
+  rw [hout.right]
   decide
 
 /-- Conditional incoming-message uniformity and simulation for party `1` over `ZMod 8`. -/

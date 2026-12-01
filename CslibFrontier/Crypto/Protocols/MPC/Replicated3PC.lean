@@ -189,7 +189,7 @@ parties `0` and `2`). -/
 `hj = partyHold x j` of any two distinct parties `i ≠ j`. -/
 @[expose] def reconstructTwo {R : Type*} [AddCommMonoid R]
     (i j : Fin 3) (hi hj : R × R) : R :=
-  if j = i + 1 then hi.1 + hj.1 + hj.2 else hj.1 + hi.1 + hi.2
+  if j = i + 1 then hi.fst + hj.fst + hj.snd else hj.fst + hi.fst + hi.snd
 
 /-- Any two distinct parties `i ≠ j` reconstruct `reconstruct x` via `reconstructTwo`. -/
 theorem reconstructTwo_partyHold {R : Type*} [AddCommMonoid R] (x : RSS3Share R)
@@ -233,7 +233,7 @@ and sets `x₂ = s - x₀ - x₁`. -/
 
 private theorem eval_rss3ShareDist_eq_map {R : Type} [CommRing R] [Fintype R] (s : R) :
     ProbComp.eval (rss3ShareDist s) =
-      (PMF.uniformOfFintype (R × R)).map (fun p => mkRSS3Share s p.1 p.2) := by
+      (PMF.uniformOfFintype (R × R)).map (fun p => mkRSS3Share s p.fst p.snd) := by
   simp only [rss3ShareDist, bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map,
     ProbComp.eval_uniform, PMF.uniformOfFintype_bind_map]
 
@@ -243,17 +243,17 @@ theorem reconstruct_rss3ShareDist {R : Type} [CommRing R] [Fintype R] (s : R)
     reconstruct x = s := by
   rw [eval_rss3ShareDist_eq_map, PMF.mem_support_map_iff] at hx
   obtain ⟨p, _, rfl⟩ := hx
-  exact reconstruct_mkRSS3Share s p.1 p.2
+  exact reconstruct_mkRSS3Share s p.fst p.snd
 
 private def rss3Equiv1 {R : Type*} [CommRing R] (s : R) : (R × R) ≃ (R × R) where
-  toFun p := (p.2, s - p.1 - p.2)
-  invFun q := (s - q.1 - q.2, q.1)
+  toFun p := (p.snd, s - p.fst - p.snd)
+  invFun q := (s - q.fst - q.snd, q.fst)
   left_inv p := by ext <;> ring
   right_inv q := by ext <;> ring
 
 private def rss3Equiv2 {R : Type*} [CommRing R] (s : R) : (R × R) ≃ (R × R) where
-  toFun p := (s - p.1 - p.2, p.1)
-  invFun q := (q.2, s - q.1 - q.2)
+  toFun p := (s - p.fst - p.snd, p.fst)
+  invFun q := (q.snd, s - q.fst - q.snd)
   left_inv p := by ext <;> ring
   right_inv q := by ext <;> ring
 
@@ -376,9 +376,9 @@ theorem eval_zeroShare3Dist_eq_bind_fromTwo {R : Type} [CommRing R] [Fintype R] 
 /-! ### 3. 1-round 3PC Replicated Multiplication (`rss3MulLocal`, `rss3MulProtocol`) -/
 
 /-- Local cross-product computation for party `i` from its held input pairs `(xi, yi)` and its
-zero-share `αi`: `xi.1 * yi.1 + xi.1 * yi.2 + xi.2 * yi.1 + αi`. -/
+zero-share `αi`: `xi.fst * yi.fst + xi.fst * yi.snd + xi.snd * yi.fst + αi`. -/
 @[expose] def rss3MulLocalOfHold {R : Type*} [Ring R] (xi yi : R × R) (αi : R) : R :=
-  xi.1 * yi.1 + xi.1 * yi.2 + xi.2 * yi.1 + αi
+  xi.fst * yi.fst + xi.fst * yi.snd + xi.snd * yi.fst + αi
 
 /-- Local cross-product share `x i * y i + x i * y (i + 1) + x (i + 1) * y i + α i` computed
 by party `i : Fin 3`. -/
@@ -498,7 +498,7 @@ theorem output_rss3MulProtocol {R : Type} [CommRing R] {x y α : Fin 3 → R}
       (rss3MulSchedule R) i) × (Fin 3 → R × R)}
     (hres : res ∈ ((rss3MulProtocol R).evalWith noOracleWorld
       (fun i => ⟨partyHold x i, partyHold y i, α i⟩)).support) :
-    res.2 = (fun i => partyHold (rss3MulLocal x y α) i) ∧
+    res.snd = (fun i => partyHold (rss3MulLocal x y α) i) ∧
       reconstruct (rss3MulLocal x y α) = reconstruct x * reconstruct y := by
   rw [evalWith_rss3MulProtocol, PMF.mem_support_pure_iff] at hres
   subst hres
@@ -578,7 +578,7 @@ theorem eval_rss3MulCondView_eq_sim {R : Type} [CommRing R] [Fintype R]
 @[expose] noncomputable def rss3ZeroSetup (R : Type) [CommRing R] [Fintype R]
     (xy : RSS3Share R × RSS3Share R) : ProbComp (Fin 3 → RSS3MulPartyInput R) := do
   let α ← zeroShare3Dist R
-  return fun i => ⟨partyHold xy.1 i, partyHold xy.2 i, α i⟩
+  return fun i => ⟨partyHold xy.fst i, partyHold xy.snd i, α i⟩
 
 /-- A single party's functionality input for 3-party replicated multiplication: strictly that
 party's own held share pairs `(x i, x (i + 1))` and `(y i, y (i + 1))`, excluding the third
@@ -590,14 +590,14 @@ structure RSS3MulHold (R : Type) where
   yHold : R × R
 
 /-- Ideal 3-party replicated multiplication functionality: each party `i` submits only its own held
-pairs `xy i : RSS3MulHold R`, the functionality reconstructs `xVal = ∑ i, (xy i).xHold.1` and
-`yVal = ∑ i, (xy i).yHold.1`, samples a fresh uniform replicated sharing
+pairs `xy i : RSS3MulHold R`, the functionality reconstructs `xVal = ∑ i, (xy i).xHold.fst` and
+`yVal = ∑ i, (xy i).yHold.fst`, samples a fresh uniform replicated sharing
 `z ← rss3ShareDist (xVal * yVal)`, and outputs `partyHold z i` to each party `i`. -/
 @[expose] noncomputable def rss3MulFunctionality (R : Type) [CommRing R] [Fintype R] :
     Functionality 3 (fun _ => RSS3MulHold R) (fun _ => R × R) :=
   fun xy => do
-    let xVal := reconstruct (fun i => (xy i).xHold.1)
-    let yVal := reconstruct (fun i => (xy i).yHold.1)
+    let xVal := reconstruct (fun i => (xy i).xHold.fst)
+    let yVal := reconstruct (fun i => (xy i).yHold.fst)
     let z ← rss3ShareDist (xVal * yVal)
     return fun i => partyHold z i
 
@@ -615,14 +615,14 @@ deterministically recovers party `i`'s simulated zero-share
   fun xyI outI =>
     pure fun i =>
       let h := xyI i
-      let αSim := (outI i).1 - rss3MulLocalOfHold h.xHold h.yHold 0
-      rss3MulViewOf i.1 ⟨h.xHold, h.yHold, αSim⟩ (outI i).2
+      let αSim := (outI i).fst - rss3MulLocalOfHold h.xHold h.yHold 0
+      rss3MulViewOf i.val ⟨h.xHold, h.yHold, αSim⟩ (outI i).snd
 
 private theorem eval_rss3ShareDist_eq_bind_fromTwo {R : Type} [CommRing R] [Fintype R]
     (target : R) (i : Fin 3) :
     ProbComp.eval (rss3ShareDist target) =
       (PMF.uniformOfFintype (R × R)).map fun p =>
-        mkRSS3ShareFromTwo i target p.1 p.2 := by
+        mkRSS3ShareFromTwo i target p.fst p.snd := by
   rw [eval_rss3ShareDist_eq_map]
   let e : (R × R) ≃ (R × R) := match i with
     | 0 => Equiv.refl (R × R)
@@ -654,7 +654,9 @@ theorem perfectSemiHonestPrivateLeWithSetup_rss3Mul (R : Type) [CommRing R] [Fin
           ((rss3MulProtocol R).realJoint noOracleWorld I) =
         (ProbComp.eval (zeroShare3Dist R)).map fun α =>
           let z := rss3MulLocal x y α
-          (fun i : I => rss3MulViewOf i.1 ⟨partyHold x i.1, partyHold y i.1, α i.1⟩ (z (i.1 + 1)),
+          (fun i : I =>
+            rss3MulViewOf i.val ⟨partyHold x i.val, partyHold y i.val, α i.val⟩
+              (z (i.val + 1)),
            fun j : Fin 3 => partyHold z j) := by
     have hsub :
         ∀ α : Fin 3 → R,
@@ -662,8 +664,8 @@ theorem perfectSemiHonestPrivateLeWithSetup_rss3Mul (R : Type) [CommRing R] [Fin
               (fun i => ⟨partyHold x i, partyHold y i, α i⟩) =
             PMF.pure
               (fun i : I =>
-                rss3MulViewOf i.1 ⟨partyHold x i.1, partyHold y i.1, α i.1⟩
-                  (rss3MulLocal x y α (i.1 + 1)),
+                rss3MulViewOf i.val ⟨partyHold x i.val, partyHold y i.val, α i.val⟩
+                  (rss3MulLocal x y α (i.val + 1)),
                fun j : Fin 3 => partyHold (rss3MulLocal x y α) j) := by
       intro α
       simp only [Protocol.realJoint, evalWith_rss3MulProtocol, PMF.pure_map]
@@ -684,14 +686,14 @@ theorem perfectSemiHonestPrivateLeWithSetup_rss3Mul (R : Type) [CommRing R] [Fin
                 RSS3MulHold.mk (partyHold x i) (partyHold y i))
               ((∅ : Finset (Fin 3)).restrict out))).map (·, out)) =
           (PMF.uniformOfFintype (R × R)).map fun p =>
-            (fun i : (∅ : Finset (Fin 3)) => (Finset.notMem_empty i.1 i.2).elim,
+            (fun i : (∅ : Finset (Fin 3)) => (Finset.notMem_empty i.val i.property).elim,
              fun j : Fin 3 =>
-               partyHold (mkRSS3Share (reconstruct x * reconstruct y) p.1 p.2) j) := by
+               partyHold (mkRSS3Share (reconstruct x * reconstruct y) p.fst p.snd) j) := by
       simp only [rss3MulFunctionality, rss3MulSetupSim, eval_rss3ShareDist_eq_map,
         bind_pure_comp, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map, PMF.bind_map,
         PMF.map_comp, partyHold]
       refine congrArg (PMF.map · _) (funext fun p => ?_)
-      exact Prod.ext (funext fun i => (Finset.notMem_empty i.1 i.2).elim) rfl
+      exact Prod.ext (funext fun i => (Finset.notMem_empty i.val i.property).elim) rfl
     rw [hlhs, eval_zeroShare3Dist_eq_bind_fromTwo 0, PMF.uniformOfFintype_bind_map, PMF.map_comp]
     let c₀ := rss3MulLocalOfHold (partyHold x 0) (partyHold y 0) 0
     let c₁ := rss3MulLocalOfHold (partyHold x 1) (partyHold y 1) 0
@@ -701,12 +703,14 @@ theorem perfectSemiHonestPrivateLeWithSetup_rss3Mul (R : Type) [CommRing R] [Fin
     refine congrArg (PMF.map · _) (funext fun p => ?_)
     simp only [Function.comp_def, shift, Equiv.prodCongr_apply, Prod.map_fst, Prod.map_snd,
       Equiv.coe_addLeft]
-    refine Prod.ext (funext fun i => (Finset.notMem_empty i.1 i.2).elim) (funext fun j => ?_)
-    have hz := rss3MulLocal_eq_mkRSS3ShareFromTwo x y 0 p.1 p.2
-    have hc₀ : rss3MulLocalOfHold (partyHold x 0) (partyHold y 0) p.1 = c₀ + p.1 := by
+    refine Prod.ext (funext fun i => (Finset.notMem_empty i.val i.property).elim)
+      (funext fun j => ?_)
+    have hz := rss3MulLocal_eq_mkRSS3ShareFromTwo x y 0 p.fst p.snd
+    have hc₀ : rss3MulLocalOfHold (partyHold x 0) (partyHold y 0) p.fst = c₀ + p.fst := by
       simp only [c₀, rss3MulLocalOfHold]; ring
-    have hc₁ : rss3MulLocalOfHold (partyHold x (0 + 1)) (partyHold y (0 + 1)) p.2 = c₁ + p.2 := by
-      change rss3MulLocalOfHold (partyHold x 1) (partyHold y 1) p.2 = c₁ + p.2
+    have hc₁ :
+        rss3MulLocalOfHold (partyHold x (0 + 1)) (partyHold y (0 + 1)) p.snd = c₁ + p.snd := by
+      change rss3MulLocalOfHold (partyHold x 1) (partyHold y 1) p.snd = c₁ + p.snd
       simp only [c₁, rss3MulLocalOfHold]; ring
     rw [hz, hc₀, hc₁]
     fin_cases j <;> simp [partyHold, mkRSS3ShareFromTwo, mkRSS3Share]
@@ -720,12 +724,12 @@ theorem perfectSemiHonestPrivateLeWithSetup_rss3Mul (R : Type) [CommRing R] [Fin
                 RSS3MulHold.mk (partyHold x i) (partyHold y i))
               (({i₀} : Finset (Fin 3)).restrict out))).map (·, out)) =
           (PMF.uniformOfFintype (R × R)).map fun p =>
-            let z := mkRSS3ShareFromTwo i₀ (reconstruct x * reconstruct y) p.1 p.2
+            let z := mkRSS3ShareFromTwo i₀ (reconstruct x * reconstruct y) p.fst p.snd
             (fun i : ({i₀} : Finset (Fin 3)) =>
-              let xHold := partyHold x i.1
-              let yHold := partyHold y i.1
-              let αSim := z i.1 - rss3MulLocalOfHold xHold yHold 0
-              rss3MulViewOf i.1 ⟨xHold, yHold, αSim⟩ (z (i.1 + 1)),
+              let xHold := partyHold x i.val
+              let yHold := partyHold y i.val
+              let αSim := z i.val - rss3MulLocalOfHold xHold yHold 0
+              rss3MulViewOf i.val ⟨xHold, yHold, αSim⟩ (z (i.val + 1)),
              fun j : Fin 3 => partyHold z j) := by
       simp only [rss3MulFunctionality, rss3MulSetupSim, eval_rss3ShareDist_eq_bind_fromTwo _ i₀,
         bind_pure_comp, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map, PMF.bind_map,
@@ -740,16 +744,17 @@ theorem perfectSemiHonestPrivateLeWithSetup_rss3Mul (R : Type) [CommRing R] [Fin
     refine congrArg (PMF.map · _) (funext fun p => ?_)
     simp only [Function.comp_def, shift, Equiv.prodCongr_apply, Prod.map_fst, Prod.map_snd,
       Equiv.coe_addLeft]
-    have hz := rss3MulLocal_eq_mkRSS3ShareFromTwo x y i₀ p.1 p.2
-    have hc₀ : rss3MulLocalOfHold (partyHold x i₀) (partyHold y i₀) p.1 = c₀ + p.1 := by
+    have hz := rss3MulLocal_eq_mkRSS3ShareFromTwo x y i₀ p.fst p.snd
+    have hc₀ : rss3MulLocalOfHold (partyHold x i₀) (partyHold y i₀) p.fst = c₀ + p.fst := by
       simp only [c₀, rss3MulLocalOfHold]; ring
-    have hc₁ : rss3MulLocalOfHold (partyHold x (i₀ + 1)) (partyHold y (i₀ + 1)) p.2 = c₁ + p.2 := by
+    have hc₁ :
+        rss3MulLocalOfHold (partyHold x (i₀ + 1)) (partyHold y (i₀ + 1)) p.snd = c₁ + p.snd := by
       simp only [c₁, rss3MulLocalOfHold]; ring
     rw [hz, hc₀, hc₁]
     refine Prod.ext (funext fun ⟨k, hk⟩ => ?_) (funext fun j => ?_)
     · rw [Finset.mem_singleton] at hk
       subst hk
-      have hα : (c₀ + p.1) - c₀ = p.1 := add_sub_cancel_left c₀ p.1
+      have hα : (c₀ + p.fst) - c₀ = p.fst := add_sub_cancel_left c₀ p.fst
       simp only [mkRSS3ShareFromTwo_apply_self, mkRSS3ShareFromTwo_apply_succ,
         zeroShareFromTwo_apply_self, c₀, hα]
     · rfl
