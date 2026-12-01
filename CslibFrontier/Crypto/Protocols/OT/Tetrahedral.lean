@@ -28,7 +28,8 @@ The public message is deterministic. The views record every local input, message
 output. Probability is count divided by 24. These counts establish the finite
 correctness and privacy identities for a single forward table experiment.
 The typed protocol realization of Theorem 4.1 is tracked in
-[#2529](https://github.com/cslib-community/cslib-frontier/issues/2529).
+the submission 1234 row in [#2527](https://github.com/cslib-community/cslib-frontier/issues/2527)
+([extraction record #2529](https://github.com/cslib-community/cslib-frontier/pull/2529)).
 
 ## Main definitions
 

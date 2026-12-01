@@ -25,7 +25,8 @@ receiver choice; `chosen_bob_privacy` gives identical view laws for any sender
 input pairs agreeing at the selected position. These exact counting identities
 establish perfect passive privacy of this isolated protocol. The typed protocol
 composition and MPC corollary are tracked in
-[#2529](https://github.com/cslib-community/cslib-frontier/issues/2529).
+the submission 1234 row in [#2527](https://github.com/cslib-community/cslib-frontier/issues/2527)
+([extraction record #2529](https://github.com/cslib-community/cslib-frontier/pull/2529)).
 
 ## Main definitions
 
