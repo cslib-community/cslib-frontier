@@ -13,6 +13,7 @@ public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 public import Mathlib.Order.Filter.AtTopBot.Defs
 public import Mathlib.Topology.Defs.Filter
+import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Analysis.Convex.PolyhedralKKT
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -2020,7 +2021,7 @@ theorem IsWirelessOptimum.exists_isWirelessKKT [Fintype R] [Fintype L] [Fintype 
   have hν : 0 ≤ ∑ s, μ (.inr (.inr (.inr s))) * f' s :=
     Finset.sum_nonneg fun s _ => mul_nonneg (hμ0 _) (hf'.1 s)
   rw [hsched f', hsched f, Finset.sum_eq_zero fun s _ => hcs_s s, hlam]
-  nlinarith [mul_le_mul_of_nonneg_left hf'.2 (hμ0 (.inr (.inl ())))]
+  linarith [mul_le_mul_of_nonneg_left hf'.2 (hμ0 (.inr (.inl ())))]
 
 /-- Existence of a wireless KKT primal-dual optimal triple `(x, f, p)` when every route is
 nonempty, capacities are nonnegative, and utilities are differentiable on `[0, ∞)`
