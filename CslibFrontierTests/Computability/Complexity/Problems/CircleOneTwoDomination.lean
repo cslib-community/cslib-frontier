@@ -101,8 +101,8 @@ example : IsCircleChordGraph (reductionGraph sampleFormula).induced :=
 example : ∃ D : Finset ℕ, IsOneTwoDominatingSet (reductionGraph sampleFormula) D ∧ D.card = 16 :=
   sat_imp_dom sampleFormula_exact sampleFormula_sat
 
-example : ∀ D : Finset ℕ, IsOneTwoDominatingSet (reductionGraph sampleFormula) D →
-    D.card ≤ 16 → sampleFormula.Satisfiable :=
-  fun _ hD hcard ↦ dom_imp_sat sampleFormula_exact hD hcard
+example : sampleFormula.Satisfiable :=
+  let ⟨_, hD, hcard⟩ := sat_imp_dom sampleFormula_exact sampleFormula_sat
+  dom_imp_sat sampleFormula_exact hD hcard.le
 
 end Cslib.Complexity.CircleOneTwoDominationTests

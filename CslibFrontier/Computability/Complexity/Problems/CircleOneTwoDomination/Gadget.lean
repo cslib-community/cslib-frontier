@@ -7,8 +7,8 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Problems.EUThreeSAT
 public import CslibFrontier.Computability.Complexity.Problems.Graph
+public import CslibFrontier.Logics.Propositional.CNF.ExactThree
 public import Mathlib.Combinatorics.SimpleGraph.Finite
 public import Mathlib.Data.Finset.Card
 
@@ -19,17 +19,21 @@ import Mathlib.Tactic.Push
 /-!
 # Circle-Graph `[1, 2]`-Domination Gadget Construction
 
-Discrete circle-chord graph representations, `[1, 2]`-dominating sets, canonical `[0, 2|V|)`
-endpoint compression, and the circle-graph gadget construction of
-[Alambardar Meybodi and Poureidi][AlambardarMeybodiPoureidi2024] (§3, Theorem 2, pp. 18–21,
-Figs. 10–13) mapping an `IsExactThreeDistinct` formula `φ` (`m = φ.length` clauses,
-`t = repetitionCount φ` variable repetitions) to a circle graph `reductionGraph φ` and target size
+Intermediate step toward Theorem 2 (`NP`-completeness of `[1, 2]`-domination on circle graphs) of
+[Alambardar Meybodi and Poureidi][AlambardarMeybodiPoureidi2024] (§3, pp. 18–22, Figs. 10–13),
+not Theorem 2 itself. This module defines discrete circle-chord graphs, `[1, 2]`-dominating sets,
+canonical `[0, 2|V|)` endpoint compression, and the circle-graph gadget construction mapping an
+`IsExactThreeDistinct` formula `φ` (`m = φ.length` clauses, `t = repetitionCount φ` variable
+repetitions) to a circle graph `reductionGraph φ` and target size
 `reductionBound φ = 7 * m + 2 * t`.
+Its companion `CslibFrontier.Computability.Complexity.Problems.CircleOneTwoDomination.Proofs`
+proves the two combinatorial correctness directions (after §3, Lemmas 12–13).
 
-This module and `CslibFrontier.Computability.Complexity.Problems.CircleOneTwoDomination.Proofs`
-formalize the **gadget construction and reduction correctness step** (Lemmas 12–13 of §3 on
-`CNF.IsExactThreeDistinct`). Polynomial-time computability of the encoded reduction map and `NP`
-membership for Theorem 2 are outside these modules.
+**Remaining gap (`roadmap/complexity.md`).** Completing Theorem 2 requires defining the encoded
+circle-graph `[1, 2]`-domination decision problem, certifying `ComputableInPolyTime` for the
+encoded reduction from `EUThreeSAT`, and proving `NP` membership and `NP`-completeness; this
+remaining work is tracked in `roadmap/complexity.md` under *Circle-graph `[1, 2]`-domination
+NP-completeness*.
 
 ## Source mapping (§3, pp. 18–21)
 
@@ -70,8 +74,9 @@ membership for Theorem 2 are outside these modules.
   compression of any finite circle-chord placement into `[0, 2|V|)`.
 * `Cslib.Complexity.CircleOneTwoDomination.isOneTwoDominatingSet_iff_toSimpleGraph`:
   characterization of `IsOneTwoDominatingSet` in terms of `Graph.toSimpleGraph.Adj`.
-* `Cslib.Complexity.CircleOneTwoDomination.reductionGraph_isCircleChordGraph`: every
-  `IsExactThreeDistinct` formula maps to a circle graph.
+* `Cslib.Complexity.CircleOneTwoDomination.reductionGraph_isCircleChordGraph`: circle-graph
+  realization step toward Theorem 2 (§3, pp. 18–21): every `IsExactThreeDistinct` formula maps to a
+  circle graph.
 
 ## References
 
@@ -94,12 +99,11 @@ def ChordsAlternate (a b c d : ℕ) : Prop :=
   (a < c ∧ c < b ∧ b < d) ∨ (c < a ∧ a < d ∧ d < b)
 
 /-- Executable Boolean test for `ChordsAlternate`. -/
-@[expose]
-def chordsAlternateBool (a b c d : ℕ) : Bool :=
+private def chordsAlternateBool (a b c d : ℕ) : Bool :=
   (decide (a < c) && decide (c < b) && decide (b < d)) ||
   (decide (c < a) && decide (a < d) && decide (d < b))
 
-theorem chordsAlternateBool_eq_true_iff (a b c d : ℕ) :
+private theorem chordsAlternateBool_eq_true_iff (a b c d : ℕ) :
     chordsAlternateBool a b c d = true ↔ ChordsAlternate a b c d := by
   simp [chordsAlternateBool, ChordsAlternate, and_assoc]
 
@@ -206,8 +210,7 @@ theorem isOneTwoDominatingSet_iff_toSimpleGraph (G : Graph) (D : Finset ℕ) :
 /-! ### 2. The 34-Vertex Clause Gadget (128-Slot Block) -/
 
 /-- Left endpoints of the 34 vertices of a clause gadget inside `[0, 128)`. -/
-@[expose]
-def baseL (g : Fin 34) : ℕ :=
+private def baseL (g : Fin 34) : ℕ :=
   match g.val with
   | 0 => 0   | 1 => 11  | 2 => 12  | 3 => 13  | 4 => 14  | 5 => 15
   | 6 => 30  | 7 => 41  | 8 => 42  | 9 => 43  | 10 => 44 | 11 => 45
@@ -217,8 +220,7 @@ def baseL (g : Fin 34) : ℕ :=
   | 29 => 113 | 30 => 119 | 31 => 121 | 32 => 122 | _ => 123
 
 /-- Right endpoints of the 34 vertices of a clause gadget inside `[0, 128)`. -/
-@[expose]
-def baseR (g : Fin 34) : ℕ :=
+private def baseR (g : Fin 34) : ℕ :=
   match g.val with
   | 0 => 16  | 1 => 102 | 2 => 101 | 3 => 18  | 4 => 17  | 5 => 29
   | 6 => 46  | 7 => 109 | 8 => 108 | 9 => 48  | 10 => 47 | 11 => 59
@@ -228,17 +230,14 @@ def baseR (g : Fin 34) : ℕ :=
   | 29 => 120 | 30 => 124 | 31 => 127 | 32 => 126 | _ => 125
 
 /-- Adjacency inside the 34-vertex clause gadget. -/
-@[expose]
 def clauseAdj (g h : Fin 34) : Bool :=
   chordsAlternateBool (baseL g) (baseR g) (baseL h) (baseR h)
 
 /-- Start offset of the 10-point truth or false interval for literal `r ∈ {0, 1, 2}`. -/
-@[expose]
-def slotBase (r : ℕ) (isTrue : Bool) : ℕ :=
+private def slotBase (r : ℕ) (isTrue : Bool) : ℕ :=
   30 * r + (if isTrue then 1 else 19)
 
 /-- Canonical size-7 `[1, 2]`-dominating set of a clause gadget for `(b0, b1, b2) ≠ (0, 0, 0)`. -/
-@[expose]
 def clauseDomList (b0 b1 b2 : Bool) : List (Fin 34) :=
   let lit0 : Fin 34 := if b0 then 0 else 5
   let lit1 : Fin 34 := if b1 then 6 else 11
@@ -248,6 +247,9 @@ def clauseDomList (b0 b1 b2 : Bool) : List (Fin 34) :=
     else if b0 then [25, 26]
     else [24, 27]
   [lit0, lit1, lit2, 21, 30] ++ uw
+
+theorem clauseAdj_irrefl (g : Fin 34) : clauseAdj g g = false := by
+  revert g; decide
 
 private theorem baseL_lt_baseR (g : Fin 34) : baseL g < baseR g ∧ baseR g < 128 := by
   revert g; decide
@@ -271,6 +273,14 @@ theorem clauseDomList_valid (b0 b1 b2 : Bool) (hsat : b0 = true ∨ b1 = true �
 theorem clauseDomList_no_a (b0 b1 b2 : Bool) (s : Fin 3) (q : Fin 2) :
     (⟨6 * s.val + 1 + q.val, by omega⟩ : Fin 34) ∉ clauseDomList b0 b1 b2 := by
   revert b0 b1 b2 s q; decide
+
+theorem clauseDomList_tf_mem (b0 b1 b2 : Bool) (r : Fin 3) (fl' : Bool) :
+    (⟨6 * r.val + (if fl' then 0 else 5), by
+      have := r.isLt
+      cases fl' <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega⟩ : Fin 34) ∈
+      clauseDomList b0 b1 b2 ↔
+      (match r.val with | 0 => b0 | 1 => b1 | _ => b2) = fl' := by
+  revert b0 b1 b2 r fl'; decide
 
 theorem clause_no_single_dom_uw :
     ∀ g : Fin 34,
@@ -320,6 +330,11 @@ private theorem slotBase_disjoint (r1 r2 : Fin 3) (b1 b2 : Bool) (o1 o2 : Fin 10
     r1 = r2 ∧ b1 = b2 ∧ o1 = o2 := by
   revert r1 r2 b1 b2 o1 o2 h; decide
 
+private theorem slotBase_sep (r1 r2 : Fin 3) (b1 b2 : Bool) (h : r1 ≠ r2 ∨ b1 ≠ b2) :
+    slotBase r1.val b1 + 9 < slotBase r2.val b2 ∨
+      slotBase r2.val b2 + 9 < slotBase r1.val b1 := by
+  revert r1 r2 b1 b2 h; decide
+
 private theorem slotBase_lt_128 (r : Fin 3) (b : Bool) (o : Fin 10) :
     slotBase r.val b + o.val < 128 := by
   revert r b o; decide
@@ -358,8 +373,7 @@ def redVertices (φ : CNF ℕ) : List ℕ :=
         (List.range 5).map fun q ↦ 34 * m + 5 * s + q
 
 /-- Left endpoint of vertex `v` in `G(φ)` (within `[0, 128 * m)`). -/
-@[expose]
-def chordL (φ : CNF ℕ) (v : ℕ) : ℕ :=
+private def chordL (φ : CNF ℕ) (v : ℕ) : ℕ :=
   let m := φ.length
   if v < 34 * m then
     128 * (v / 34) + baseL ⟨v % 34, Nat.mod_lt _ (by decide)⟩
@@ -378,8 +392,7 @@ def chordL (φ : CNF ℕ) (v : ℕ) : ℕ :=
     | _ => sb + 3
 
 /-- Right endpoint of vertex `v` in `G(φ)` (within `[0, 128 * m)`). -/
-@[expose]
-def chordR (φ : CNF ℕ) (v : ℕ) : ℕ :=
+private def chordR (φ : CNF ℕ) (v : ℕ) : ℕ :=
   let m := φ.length
   if v < 34 * m then
     128 * (v / 34) + baseR ⟨v % 34, Nat.mod_lt _ (by decide)⟩
@@ -405,7 +418,6 @@ def chordR (φ : CNF ℕ) (v : ℕ) : ℕ :=
 
 /-- Edges of `G(φ)`: all pairs `(u, v)` with `u, v ∈ redVertices φ`, `u < v`, and alternating
 chords. -/
-@[expose]
 def redEdges (φ : CNF ℕ) : List (ℕ × ℕ) :=
   let V := redVertices φ
   V.flatMap fun u ↦
@@ -435,26 +447,7 @@ theorem mem_redVertices_iff {φ : CNF ℕ} {v : ℕ} :
     · exact Or.inl h
     · exact Or.inr ⟨idx, ⟨hidx, hnext⟩, b, by omega, q, hq, rfl⟩
 
-theorem nodup_redVertices (φ : CNF ℕ) : (redVertices φ).Nodup := by
-  unfold redVertices
-  refine List.nodup_append.mpr ⟨List.nodup_range, ?_, ?_⟩
-  · refine List.nodup_flatMap.mpr ⟨fun idx _ ↦ ?_, (List.nodup_range.filter _).imp_of_mem ?_⟩
-    · refine List.nodup_flatMap.mpr ⟨fun b _ ↦ List.nodup_range.map fun q1 q2 h ↦ by omega,
-        (by decide : ([0, 1] : List ℕ).Nodup).imp ?_⟩
-      intro b1 b2 hne a ha1 ha2
-      simp only [List.mem_map, List.mem_range] at ha1 ha2
-      obtain ⟨q1, hq1, rfl⟩ := ha1; obtain ⟨q2, hq2, h⟩ := ha2; omega
-    · intro idx1 idx2 _ _ hne a ha1 ha2
-      simp only [List.mem_flatMap, List.mem_map, List.mem_range, List.mem_cons, List.not_mem_nil,
-        or_false] at ha1 ha2
-      obtain ⟨b1, hb1, q1, hq1, rfl⟩ := ha1; obtain ⟨b2, hb2, q2, hq2, h⟩ := ha2
-      rcases hb1 with rfl | rfl <;> rcases hb2 with rfl | rfl <;> omega
-  · intro u hu v hv heq; subst heq
-    simp only [List.mem_range, List.mem_flatMap, List.mem_filter, List.mem_map, List.mem_cons,
-      List.not_mem_nil, or_false] at hu hv
-    obtain ⟨_, _, _, _, _, _, rfl⟩ := hv; omega
-
-theorem reductionGraph_adj_iff {φ : CNF ℕ} {u v : ℕ}
+private theorem reductionGraph_adj_iff {φ : CNF ℕ} {u v : ℕ}
     (hu : u ∈ redVertices φ) (hv : v ∈ redVertices φ) (hne : u ≠ v) :
     (reductionGraph φ).toSimpleGraph.Adj u v ↔
       ChordsAlternate (chordL φ u) (chordR φ u) (chordL φ v) (chordR φ v) := by
@@ -555,6 +548,10 @@ private lemma connOff_injective {s1 s2 : Bool} {q1 q2 : ℕ}
       rfl | rfl | rfl | rfl | rfl <;>
     simp_all [connOff]
 
+private lemma connOff_claw_bounds {q : ℕ} (hq1 : 1 ≤ q) (hq5 : q < 5) :
+    1 ≤ connOff true q ∧ connOff true q < connOff false q ∧ connOff false q ≤ 9 := by
+  rcases (show q = 1 ∨ q = 2 ∨ q = 3 ∨ q = 4 by omega) with rfl | rfl | rfl | rfl <;> decide
+
 private lemma chordL_clause (φ : CNF ℕ) {j : ℕ} (hj : j < φ.length) (g : Fin 34) :
     chordL φ (34 * j + g.val) = 128 * j + baseL g := by
   simp [chordL, show 34 * j + g.val < 34 * φ.length by omega,
@@ -598,7 +595,7 @@ private lemma chordR_conn_zero {φ : CNF ℕ} {idx idx' b : ℕ} (hb : b < 2)
   simp only [chordR, hge, ↓reduceIte, hoff, hmod5, hdiv2, hmod2, hnext]
 
 /-- Exact chord endpoint bounds and pairwise disjointness for `reductionGraph φ`. -/
-theorem reductionGraph_isCircleChordPlacement {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct) :
+private theorem reductionGraph_isCircleChordPlacement {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct) :
     IsCircleChordPlacement (reductionGraph φ).induced
       (fun v ↦ chordL φ v.val) (fun v ↦ chordR φ v.val) (128 * φ.length) := by
   have hbounds : ∀ v ∈ redVertices φ, chordL φ v < chordR φ v ∧ chordR φ v < 128 * φ.length := by
@@ -807,7 +804,11 @@ theorem reductionGraph_isCircleChordPlacement {φ : CNF ℕ} (hφ : φ.IsExactTh
     fun u v huv ↦ ?_⟩
   rw [Graph.induced_adj, reductionGraph_adj_iff u.property v.property (Subtype.coe_ne_coe.mpr huv)]
 
-/-- The reduction graph `G(φ)` is a circle graph. -/
+/-- Intermediate step toward Theorem 2 of
+[Alambardar Meybodi and Poureidi][AlambardarMeybodiPoureidi2024] (§3, pp. 18–21), not Theorem 2
+(`NP`-completeness) itself: for every `IsExactThreeDistinct` formula `φ`, the reduction graph
+`reductionGraph φ` is a circle graph. Remaining work for Theorem 2 is tracked in
+`roadmap/complexity.md`. -/
 theorem reductionGraph_isCircleChordGraph {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct) :
     IsCircleChordGraph (reductionGraph φ).induced :=
   ⟨128 * φ.length, fun v ↦ chordL φ v.val, fun v ↦ chordR φ v.val,
@@ -870,11 +871,8 @@ lemma claw_adj_iff {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct)
       have hnot := base_not_in_claw ⟨u % 34, Nat.mod_lt _ (by decide)⟩
         ⟨idx % 3, Nat.mod_lt _ (by decide)⟩ (decide (b = 0))
       have hb_lt := baseL_lt_baseR ⟨u % 34, Nat.mod_lt _ (by decide)⟩
+      have hcb := connOff_claw_bounds hq1 hq5
       dsimp at hnot hb_lt
-      have hLge : 1 ≤ connOff true q := by
-        rcases (show q = 1 ∨ q = 2 ∨ q = 3 ∨ q = 4 by omega) with rfl | rfl | rfl | rfl <;> decide
-      have hRle : connOff false q ≤ 9 := by
-        rcases (show q = 1 ∨ q = 2 ∨ q = 3 ∨ q = 4 by omega) with rfl | rfl | rfl | rfl <;> decide
       rcases halt with ⟨_, _, _⟩ | ⟨_, _, _⟩ <;> omega
     · rw [chordL_conn φ hbu hqu] at halt
       by_cases hsame : iu = idx ∧ bu = b
@@ -895,29 +893,21 @@ lemma claw_adj_iff {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct)
       · exfalso
         let sbu := 128 * (iu / 3) + slotBase (iu % 3) (decide (bu = 0))
         have hsbu_lt := slotBase_lt_128 ⟨iu % 3, Nat.mod_lt _ (by decide)⟩ (decide (bu = 0)) 9
+        have hcb := connOff_claw_bounds hq1 hq5
         dsimp at hsbu_lt
         have hdisj_slot : sbu + 9 < sb ∨ sb + 9 < sbu := by
           by_cases hcl_eq : iu / 3 = idx / 3
-          · have hnot_both : ¬ (iu % 3 = idx % 3 ∧ decide (bu = 0) = decide (b = 0)) := by
-              rintro ⟨hm, hbd⟩
-              have hi_eq : iu = idx := by omega
-              have hb_eq : bu = b := by
+          · have hne1 : (⟨iu % 3, Nat.mod_lt _ (by decide)⟩ : Fin 3) ≠
+                ⟨idx % 3, Nat.mod_lt _ (by decide)⟩ ∨ decide (bu = 0) ≠ decide (b = 0) := by
+              by_contra hc; push Not at hc
+              have hm := congrArg Fin.val hc.1; dsimp at hm
+              have hbd := hc.2
+              have hbeq : bu = b := by
                 by_cases hbu0 : bu = 0 <;> by_cases hb0 : b = 0 <;>
                   simp [hbu0, hb0] at hbd <;> omega
-              exact hsame ⟨hi_eq, hb_eq⟩
-            have h1 : slotBase (iu % 3) (decide (bu = 0)) + 9 <
-                slotBase (idx % 3) (decide (b = 0)) ∨
-                slotBase (idx % 3) (decide (b = 0)) + 9 <
-                slotBase (iu % 3) (decide (bu = 0)) := by
-              have hne1 : (⟨iu % 3, Nat.mod_lt _ (by decide)⟩ : Fin 3) ≠
-                  ⟨idx % 3, Nat.mod_lt _ (by decide)⟩ ∨
-                  decide (bu = 0) ≠ decide (b = 0) := by
-                by_contra hc; push Not at hc; exact hnot_both ⟨congrArg Fin.val hc.1, hc.2⟩
-              have : ∀ r1 r2 : Fin 3, ∀ b1 b2 : Bool, (r1 ≠ r2 ∨ b1 ≠ b2) →
-                  slotBase r1.val b1 + 9 < slotBase r2.val b2 ∨
-                    slotBase r2.val b2 + 9 < slotBase r1.val b1 := by decide
-              exact this _ _ _ _ hne1
-            dsimp [sbu, sb]; omega
+              exact hsame ⟨by omega, hbeq⟩
+            have h1 := slotBase_sep _ _ _ _ hne1
+            dsimp [sbu, sb, Fin.val] at h1 ⊢; omega
           · dsimp [sbu, sb]; omega
         rcases (show qu = 0 ∨ 1 ≤ qu by omega) with rfl | hqu1
         · obtain ⟨idx', hnext_eq⟩ := Option.isSome_iff_exists.mp hnu
@@ -932,27 +922,20 @@ lemma claw_adj_iff {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct)
             by_cases hcl' : idx' / 3 = idx / 3
             · by_cases hsame' : idx' % 3 = idx % 3 ∧ isTrue' = decide (b = 0)
               · left; dsimp [sb]; rw [hcl', hsame'.1, hsame'.2]
-              · have : ∀ r1 r2 : Fin 3, ∀ b1 b2 : Bool, (r1 ≠ r2 ∨ b1 ≠ b2) →
-                    slotBase r1.val b1 ≤ slotBase r2.val b2 ∨
-                      slotBase r2.val b2 + 9 < slotBase r1.val b1 := by decide
-                have hne' : (⟨idx' % 3, Nat.mod_lt _ (by decide)⟩ : Fin 3) ≠
+              · have hne' : (⟨idx' % 3, Nat.mod_lt _ (by decide)⟩ : Fin 3) ≠
                     ⟨idx % 3, Nat.mod_lt _ (by decide)⟩ ∨ isTrue' ≠ decide (b = 0) := by
                   by_contra hc; push Not at hc; exact hsame' ⟨congrArg Fin.val hc.1, hc.2⟩
-                rcases this _ _ _ _ hne' with h1 | h2
-                · left; dsimp [sb, Fin.val] at h1 ⊢; omega
-                · right; dsimp [sb, Fin.val] at h2 ⊢; omega
+                have h1 := slotBase_sep _ _ _ _ hne'
+                dsimp [sb, Fin.val] at h1 ⊢; omega
             · dsimp [sb]; omega
-          rcases (show q = 1 ∨ q = 2 ∨ q = 3 ∨ q = 4 by omega) with rfl | rfl | rfl | rfl <;>
-            (simp only [connOff, Bool.false_eq_true, ↓reduceIte] at halt;
-              change ChordsAlternate (sbu + 8) _ _ _ at halt;
-              dsimp only [isTrue'] at hRu_out;
-              rcases halt with ⟨_, _, _⟩ | ⟨_, _, _⟩ <;> omega)
+          rw [show connOff true 0 = 8 from rfl] at halt
+          change ChordsAlternate (sbu + 8) _ _ _ at halt
+          dsimp only [isTrue'] at hRu_out
+          rcases halt with ⟨_, _, _⟩ | ⟨_, _, _⟩ <;> omega
         · rw [chordR_conn_claw φ hbu hqu1 hqu] at halt
+          have hcbu := connOff_claw_bounds hqu1 hqu
           change ChordsAlternate (sbu + connOff true qu) (sbu + connOff false qu) _ _ at halt
-          rcases (show q = 1 ∨ q = 2 ∨ q = 3 ∨ q = 4 by omega) with rfl | rfl | rfl | rfl <;>
-          rcases (show qu = 1 ∨ qu = 2 ∨ qu = 3 ∨ qu = 4 by omega) with rfl | rfl | rfl | rfl <;>
-            (simp only [connOff, Bool.false_eq_true, ↓reduceIte] at halt;
-              rcases halt with ⟨_, _, _⟩ | ⟨_, _, _⟩ <;> omega)
+          rcases halt with ⟨_, _, _⟩ | ⟨_, _, _⟩ <;> omega
   · intro hu_eq
     have hne : u ≠ v := by split_ifs at hu_eq <;> rcases hu_eq with rfl | rfl | rfl | rfl <;> omega
     rw [reductionGraph_adj_iff hu hv hne, hLv, hRv]
