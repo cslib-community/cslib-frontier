@@ -37,7 +37,7 @@ public section
 namespace Cslib.Quantum
 
 open Matrix Finset
-open Cslib.Probability.PMF (map_equiv_apply map_fst_map_prodMk map_apply_of_injective)
+open Cslib.Probability.PMF (map_equiv_apply map_fst_map_prodMk)
 
 variable {ι κ X Y Z : Type*}
 variable [Fintype X] [DecidableEq Y]
@@ -61,16 +61,8 @@ theorem smul_quantumMarginalGivenMap [DecidableEq X] (p : PMF X) (ρ : X → Mat
   let q := p.map fun x => (f x, x)
   have hmap : q.map Prod.fst = p.map f := map_fst_map_prodMk p f
   have happly (x : X) : q (y, x) = if f x = y then p x else 0 := by
-    by_cases h : f x = y
-    · subst y
-      rw [ite_eq_left rfl]
-      exact map_apply_of_injective p (fun _ _ he => congrArg Prod.snd he) x
-    · rw [ite_eq_right h]
-      apply (PMF.apply_eq_zero_iff q (y, x)).2
-      intro hx
-      obtain ⟨z, _, hz⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
-      have hz' : z = x := congrArg Prod.snd hz
-      exact h (hz' ▸ congrArg Prod.fst hz)
+    rw [PMF.map_apply, tsum_eq_single x fun x' hx' => by simp [Ne.symm hx']]
+    simp only [Prod.mk.injEq, eq_self, and_true, eq_comm (a := y) (b := f x)]
   change ((p.map f) y).toReal • quantumMarginalGiven q (fun z => ρ z.2) y = _
   rw [← hmap, smul_quantumMarginalGiven, sum_filter]
   refine sum_congr rfl fun x _ => ?_

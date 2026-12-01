@@ -310,12 +310,13 @@ theorem sum_weighted_relativeEntropy_eq_mutualInformation_add (p : PMF X)
 /-- Relative entropy to a product reference bounds the mutual information plus
 the divergence of the quantum marginal from the common quantum reference. -/
 theorem mutualInformation_add_relativeEntropy_le_relativeEntropy_classicalQuantumState_const
-    [MeasurableSpace X] [MeasurableSingletonClass X] (p q : PMF X)
-    {ρ : X → Matrix ι ι ℂ} (hρ : ∀ x, IsDensityMatrix (ρ x))
+    (p q : PMF X) {ρ : X → Matrix ι ι ℂ} (hρ : ∀ x, IsDensityMatrix (ρ x))
     {σ : Matrix ι ι ℂ} (hσ : IsDensityMatrix σ) :
     mutualInformation (classicalQuantumState p ρ) +
       relativeEntropy (partialTraceRight (classicalQuantumState p ρ)) σ ≤
       relativeEntropy (classicalQuantumState p ρ) (classicalQuantumState q (fun _ => σ)) := by
+  let : MeasurableSpace X := ⊤
+  let : MeasurableSingletonClass X := ⟨fun _ => trivial⟩
   rw [relativeEntropy_classicalQuantumState p q hρ (fun _ => hσ),
     sum_weighted_relativeEntropy_eq_mutualInformation_add p hρ]
   apply le_add_of_nonneg_left
@@ -327,8 +328,7 @@ theorem mutualInformation_add_relativeEntropy_le_relativeEntropy_classicalQuantu
 product-reference bound of BVY Proposition 5.9 holds. The same quantum reference
 block is used for every classical label. -/
 theorem mutualInformation_le_relativeEntropy_classicalQuantumState_const
-    [MeasurableSpace X] [MeasurableSingletonClass X] (p q : PMF X)
-    {ρ : X → Matrix ι ι ℂ} (hρ : ∀ x, IsDensityMatrix (ρ x))
+    (p q : PMF X) {ρ : X → Matrix ι ι ℂ} (hρ : ∀ x, IsDensityMatrix (ρ x))
     {σ : Matrix ι ι ℂ} (hσ : IsDensityMatrix σ) :
     mutualInformation (classicalQuantumState p ρ) ≤
       relativeEntropy (classicalQuantumState p ρ) (classicalQuantumState q (fun _ => σ)) :=

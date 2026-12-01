@@ -116,8 +116,6 @@ private theorem head_information_add_tail_divergence_le
     exact mutualInformation_classicalQuantumState_partialTraceRight_le μ hA
   have htail : partialTraceRight (classicalQuantumState μ A) =
       classicalQuantumMarginal p ρ Prod.snd := trace_conditional_tail p ρ
-  let : MeasurableSpace X := ⊤
-  let : MeasurableSingletonClass X := ⟨fun _ => trivial⟩
   let qprod := q.bind fun x => r.map (x, ·)
   rw [← relativeEntropy_reindex (groupFirstLabel (ι := ι) (X := X) (Y := Y))
     (isDensityMatrix_classicalQuantumState p hρ).posSemidef.isHermitian
