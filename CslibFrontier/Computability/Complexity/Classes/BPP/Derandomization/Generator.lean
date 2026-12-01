@@ -21,6 +21,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Ring
 
 /-!
 # Computing the Nisan–Wigderson generator
@@ -255,5 +258,44 @@ theorem computableInPolyTime_listGenerator_greedyMasks {g : List Bool → Bool}
     fun_prop
   exact computableInPolyTime_listGenerator hT hg (hblock.comp (.fst enc encBits))
     hmasks (.snd enc encBits) (hfst hblockBudget)
+
+/-- Shared Nisan–Wigderson parameter estimate: under `hc : 0 < c`, `hτ3 : 3 ≤ τ`, and
+`8 * (m + Tc + 5) ≤ 2 ^ τ`, the greedy design has at least `m` masks, the hybrid-circuit verifier
+size fits below `2 ^ (4 * τ)`, and the distinguishing error `m / 2 ^ (4 * τ)` is below `1 / 6`. -/
+theorem nw_design_and_size_bounds {c m Tc τ : ℕ} (hc : 0 < c) (hτ3 : 3 ≤ τ)
+    (hBτ : 8 * (m + Tc + 5) ≤ 2 ^ τ) :
+    m ≤ (greedyMasks ((2 ^ (8 * c + 1) + 1) * τ) (c * (4 * τ)) (τ - 1)).length ∧
+    Tc + 2 + 1 + m * (2 ^ (τ - 1) * (2 * (τ - 1) + 3) + 1) + 1 ≤ 2 ^ (4 * τ) ∧
+    (m : ℝ) < 1 / 6 * ((2 ^ (4 * τ) : ℕ) : ℝ) := by
+  set b := 2 ^ (8 * c + 1) with hb
+  set P := 2 ^ τ with hP
+  have hP8 : 8 ≤ P := (Nat.pow_le_pow_right two_pos hτ3).trans_eq' rfl
+  have hc4 : c * 4 ≤ b + 1 := by
+    have h₁ : c < 2 ^ c := Nat.lt_two_pow_self
+    have h₂ : 2 ^ c * 4 ≤ b := by
+      rw [hb, show 2 ^ c * 4 = 2 ^ (c + 2) by rw [pow_add]; rfl]
+      exact Nat.pow_le_pow_right two_pos (by omega)
+    omega
+  have hlen : m ≤ (greedyMasks ((b + 1) * τ) (c * (4 * τ)) (τ - 1)).length := by
+    refine le_length_greedyMasks (by omega) (by nlinarith) (by nlinarith) ?_
+    calc 4 ^ (c * (4 * τ)) * m ≤ 4 ^ (c * (4 * τ)) * P := Nat.mul_le_mul_left _ (by omega)
+      _ = b ^ τ := by
+        rw [hb, hP, ← pow_mul, show (4 : ℕ) = 2 ^ 2 by rfl, ← pow_mul, ← pow_add]; ring_nf
+  have hY : 2 ^ (τ - 1) * (2 * (τ - 1) + 3) + 1 ≤ P ^ 2 := by
+    have hQ : 2 ^ (τ - 1) * 2 = P := by rw [hP, ← pow_succ, Nat.sub_add_cancel (by omega)]
+    have := Nat.lt_two_pow_self (n := τ - 1); have := @Nat.one_le_two_pow (τ - 1)
+    rw [← hQ]; nlinarith
+  have h₂ : 8 * (m * P ^ 2) ≤ P ^ 3 :=
+    calc 8 * (m * P ^ 2) = 8 * m * P ^ 2 := by ring
+      _ ≤ P * P ^ 2 := Nat.mul_le_mul_right _ (by omega)
+      _ = P ^ 3 := by ring
+  have h₃ : 8 * P ^ 3 ≤ P ^ 4 := by
+    rw [pow_succ P 3, mul_comm (P ^ 3)]; exact Nat.mul_le_mul_right _ hP8
+  have h₄ : P ≤ P ^ 4 := Nat.le_self_pow (by norm_num) P
+  have h₁ := Nat.mul_le_mul_left m hY
+  have h6m : 6 * m < 2 ^ (4 * τ) := by rw [mul_comm 4 τ, pow_mul, ← hP]; omega
+  refine ⟨hlen, by rw [mul_comm 4 τ, pow_mul, ← hP]; omega, ?_⟩
+  have h6m' : (6 * m : ℝ) < ((2 ^ (4 * τ) : ℕ) : ℝ) := by exact_mod_cast h6m
+  linarith
 
 end Cslib.Complexity

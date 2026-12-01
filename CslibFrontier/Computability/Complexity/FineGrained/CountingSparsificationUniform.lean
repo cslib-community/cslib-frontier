@@ -95,7 +95,7 @@ private theorem computableInPolyTime_init_uniform (k : ℕ) :
       (encPair encP encCNF) (encPair encP encState) := by
   have hinit : ComputableInPolyTime (init k) encCNF encState := by
     have hnorm := computableInPolyTime_countingNormalize encNat
-    unfold init root encState encCNF
+    unfold init root encCNF
     fun_prop
   exact (ComputableInPolyTime.fst encP encCNF).prod
     (hinit.comp (ComputableInPolyTime.snd encP encCNF))
@@ -149,13 +149,12 @@ private theorem polyTime_inO {α β : Type} {encA : α ↪ List Bool} {encB : β
 
 private theorem computableInPolyTime_finish {NOf : P → ℕ}
     (hN : ComputableInPolyTime NOf encP encUnary) :
-    ComputableInPolyTime (fun x : P × State => x.2.2.2 <<< (NOf x.1 - x.2.1))
+    ComputableInPolyTime (fun x : P × State => x.2.acc <<< (NOf x.1 - x.2.numVars))
       (encPair encP encState) encNat := by
   have hNu := hN.comp (ComputableInPolyTime.fst encP encState)
   have hmul : ComputableInPolyTime
-      (fun x : P × State => x.2.2.2 * 2 ^ (NOf x.1 - x.2.1))
+      (fun x : P × State => x.2.acc * 2 ^ (NOf x.1 - x.2.numVars))
       (encPair encP encState) encNat := by
-    unfold encState
     fun_prop
   simpa only [Nat.shiftLeft_eq] using hmul
 
@@ -206,10 +205,11 @@ theorem exists_computableInO_normalizeDeclaredLeaf {NOf : P → ℕ}
 private def stepCost (encP : P ↪ List Bool) (MOf : P → ℕ) (K d : ℕ)
     (g v : P × CNF ℕ → ℕ) (x : P × State) : ℕ :=
   ((encPair encP encState x).length + 1) ^ d +
-    if x.2.2.1.isEmpty = false ∧
-        isSparse (countingThreshold (MOf x.1)) K (x.2.2.1.headD []) = true then
-      v (x.1, x.2.2.1.headD []) +
-        ((encPair encP encState x).length + (encNat (g (x.1, x.2.2.1.headD []))).length + 1) ^ d
+    if x.2.stack.isEmpty = false ∧
+        isSparse (countingThreshold (MOf x.1)) K (x.2.stack.headD []) = true then
+      v (x.1, x.2.stack.headD []) +
+        ((encPair encP encState x).length +
+          (encNat (g (x.1, x.2.stack.headD []))).length + 1) ^ d
     else 0
 
 private theorem prefix_stepCost_le {MOf : P → ℕ} {K k B D : ℕ} {p : P}
@@ -217,11 +217,11 @@ private theorem prefix_stepCost_le {MOf : P → ℕ} {K k B D : ℕ} {p : P}
     (hTB : CountingTreeBound (MOf p) K B D hM hK) (g v : P × CNF ℕ → ℕ)
     (φ : CNF ℕ) (i d V : ℕ)
     (hg : let st := (step (MOf p) K (fun ψ => g (p, ψ)))^[i] (init k φ)
-      st.2.1.isEmpty = false ∧ isSparse (countingThreshold (MOf p)) K (st.2.1.headD []) = true →
-      g (p, st.2.1.headD []) ≤ 2 ^ (st.2.1.headD []).numVars)
+      st.stack.isEmpty = false ∧ isSparse (countingThreshold (MOf p)) K (st.stack.headD []) = true →
+      g (p, st.stack.headD []) ≤ 2 ^ (st.stack.headD []).numVars)
     (hv : let st := (step (MOf p) K (fun ψ => g (p, ψ)))^[i] (init k φ)
-      st.2.1.isEmpty = false ∧ isSparse (countingThreshold (MOf p)) K (st.2.1.headD []) = true →
-      v (p, st.2.1.headD []) ≤ V) :
+      st.stack.isEmpty = false ∧ isSparse (countingThreshold (MOf p)) K (st.stack.headD []) = true →
+      v (p, st.stack.headD []) ≤ V) :
     stepCost encP MOf K d g v
       ((stepWith (fun q => countingThreshold (MOf q)) K g)^[i] (p, init k φ)) ≤
       2 * (2 * (2 * (encP p).length + 1 + stateBound K D φ) + 1) ^ d + V := by
@@ -235,20 +235,22 @@ private theorem prefix_stepCost_le {MOf : P → ℕ} {K k B D : ℕ} {p : P}
   have hp₁ : ((encPair encP encState (p, st)).length + 1) ^ d ≤ (2 * L + 1) ^ d :=
     Nat.pow_le_pow_left (by omega) d
   change ((encPair encP encState (p, st)).length + 1) ^ d +
-    (if st.2.1.isEmpty = false ∧ isSparse (countingThreshold (MOf p)) K (st.2.1.headD []) = true
-      then v (p, st.2.1.headD []) +
-        ((encPair encP encState (p, st)).length + (encNat (g (p, st.2.1.headD []))).length + 1) ^ d
+    (if st.stack.isEmpty = false ∧
+        isSparse (countingThreshold (MOf p)) K (st.stack.headD []) = true
+      then v (p, st.stack.headD []) +
+        ((encPair encP encState (p, st)).length +
+          (encNat (g (p, st.stack.headD []))).length + 1) ^ d
       else 0) ≤ 2 * (2 * L + 1) ^ d + V
   split_ifs with hc
   · have hvars := (hprefix.2.2.2 hc).2.2.1
-    have hglen : (encNat (g (p, st.2.1.headD []))).length ≤ φ.numVars + 1 :=
+    have hglen : (encNat (g (p, st.stack.headD []))).length ≤ φ.numVars + 1 :=
       length_encNat_le_of_le_two_pow ((hg hc).trans
         (Nat.pow_le_pow_right (by decide) hvars))
     have hnum : φ.numVars + 1 ≤ L := hprefix.2.2.1.trans (by dsimp [L]; omega)
     have hp₂ : ((encPair encP encState (p, st)).length +
-        (encNat (g (p, st.2.1.headD []))).length + 1) ^ d ≤ (2 * L + 1) ^ d :=
+        (encNat (g (p, st.stack.headD []))).length + 1) ^ d ≤ (2 * L + 1) ^ d :=
       Nat.pow_le_pow_left (by omega) d
-    have hv' : v (p, st.2.1.headD []) ≤ V := hv hc
+    have hv' : v (p, st.stack.headD []) ≤ V := hv hc
     omega
   · omega
 
@@ -266,18 +268,21 @@ private theorem declared_resources_of_step
     (hg : ∀ x : P × CNF ℕ, validDeclaredInput k (NOf x.1) x.2 = true →
       ∀ i ≤ rounds (BOf x.1) x.2,
       let st := (step (MOf x.1) K (fun ψ => g (x.1, ψ)))^[i] (init k x.2)
-      st.2.1.isEmpty = false ∧ isSparse (countingThreshold (MOf x.1)) K (st.2.1.headD []) = true →
-      g (x.1, st.2.1.headD []) ≤ 2 ^ (st.2.1.headD []).numVars)
+      st.stack.isEmpty = false ∧
+        isSparse (countingThreshold (MOf x.1)) K (st.stack.headD []) = true →
+      g (x.1, st.stack.headD []) ≤ 2 ^ (st.stack.headD []).numVars)
     (ht : ∀ x : P × CNF ℕ, validDeclaredInput k (NOf x.1) x.2 = true →
       ∀ i ≤ rounds (BOf x.1) x.2,
       let st := (step (MOf x.1) K (fun ψ => g (x.1, ψ)))^[i] (init k x.2)
-      st.2.1.isEmpty = false ∧ isSparse (countingThreshold (MOf x.1)) K (st.2.1.headD []) = true →
-      t (x.1, st.2.1.headD []) ≤ R x)
+      st.stack.isEmpty = false ∧
+        isSparse (countingThreshold (MOf x.1)) K (st.stack.headD []) = true →
+      t (x.1, st.stack.headD []) ≤ R x)
     (hs : ∀ x : P × CNF ℕ, validDeclaredInput k (NOf x.1) x.2 = true →
       ∀ i ≤ rounds (BOf x.1) x.2,
       let st := (step (MOf x.1) K (fun ψ => g (x.1, ψ)))^[i] (init k x.2)
-      st.2.1.isEmpty = false ∧ isSparse (countingThreshold (MOf x.1)) K (st.2.1.headD []) = true →
-      s (x.1, st.2.1.headD []) ≤ Q x) :
+      st.stack.isEmpty = false ∧
+        isSparse (countingThreshold (MOf x.1)) K (st.stack.headD []) = true →
+      s (x.1, st.stack.headD []) ≤ Q x) :
     ∃ c e, ComputableInO
       (fun x : P × CNF ℕ => searchDeclaredWith NOf MOf BOf K k g x.1 x.2)
       (encPair encP encCNF) encNat
@@ -312,9 +317,9 @@ private theorem declared_resources_of_step
       (hv : ∀ x : P × CNF ℕ, validDeclaredInput k (NOf x.1) x.2 = true →
         ∀ i ≤ q x,
         let st := (step (MOf x.1) K (fun ψ => g (x.1, ψ)))^[i] (init k x.2)
-        st.2.1.isEmpty = false ∧
-          isSparse (countingThreshold (MOf x.1)) K (st.2.1.headD []) = true →
-        v (x.1, st.2.1.headD []) ≤ V x)
+        st.stack.isEmpty = false ∧
+          isSparse (countingThreshold (MOf x.1)) K (st.stack.headD []) = true →
+        v (x.1, st.stack.headD []) ≤ V x)
       (x : P × CNF ℕ) (hx : validDeclaredInput k (NOf x.1) x.2 = true) :
       maxCost v x ≤ A x + V x :=
     Finset.sup_le fun i hi => prefix_stepCost_le (hM x.1) hK (hM2 x.1) hkK (hTB x.1) g v x.2 i d
@@ -391,7 +396,7 @@ private theorem declared_resources_of_step
       · exact le_rfl)))
     (fun x => (hspace x).trans (Nat.add_le_add_right (hce x) (Q x)))
   refine hcert.of_enc_eq fun x => ?_
-  have hret : (run x (q x)).2.1 = x.2.distinctVars.length := by
+  have hret : (run x (q x)).2.numVars = x.2.distinctVars.length := by
     dsimp only [run]
     rw [iterate_stepWith_countingThreshold]
     exact (iterate_step_prefix_bounds (hM x.1) hK (hM2 x.1) hkK (hTB x.1)
@@ -399,7 +404,7 @@ private theorem declared_resources_of_step
   simp only [searchDeclaredWith, Function.comp_apply]
   split_ifs
   · change encNat (searchWith MOf BOf K k g x.1 x.2 <<< (NOf x.1 - x.2.distinctVars.length)) =
-      encNat ((run x (q x)).2.2.2 <<< (NOf (run x (q x)).1 - (run x (q x)).2.1))
+      encNat ((run x (q x)).2.acc <<< (NOf (run x (q x)).1 - (run x (q x)).2.numVars))
     rw [hret, iterate_stepWith_fst]
     rfl
   · rfl
@@ -511,36 +516,45 @@ theorem exists_computableInO_searchDeclaredWith {C : Type} {encC : C ↪ List Bo
     {MOf BOf D : C × ℕ → ℕ} {K k : ℕ}
     (hB : ComputableInPolyTime BOf (encPair encC encUnary) encNat)
     (hθ : ComputableInPolyTime
-      (fun x : (C × ℕ) × ℕ × ℕ => decide (countingThreshold (MOf x.1) x.2.1 ≤ x.2.2))
+      (fun (p, j, count) => decide (countingThreshold (MOf p) j ≤ count))
       (encPair (encPair encC encUnary) (encPair encUnary encUnary)) encBool)
     (hM : ∀ p, 1 ≤ MOf p) (hK : 1 ≤ K) (hM2 : ∀ p, 2 ≤ MOf p) (hkK : k ≤ K)
     (hTB : ∀ p, CountingTreeBound (MOf p) K (BOf p) (D p) (hM p) hK)
     (hD : PolyBounded
       (fun x : C × ℕ × CNF ℕ => (encPair encC (encPair encUnary encCNF) x).length)
-      (fun x => D (x.1, x.2.1)))
+      (fun (context, declared, _) => D (context, declared)))
     {g t s : (C × ℕ) × CNF ℕ → ℕ} {R Q : C × ℕ × CNF ℕ → ℕ}
     (hcounter : ComputableInO g (encPair (encPair encC encUnary) encCNF) encNat t s)
-    (hg : ∀ x : C × ℕ × CNF ℕ, validDeclaredInput k x.2.1 x.2.2 = true →
-      ∀ i ≤ rounds (BOf (x.1, x.2.1)) x.2.2,
-      let p := (x.1, x.2.1)
-      let st := (step (MOf p) K (fun ψ => g (p, ψ)))^[i] (init k x.2.2)
-      st.2.1.isEmpty = false ∧ isSparse (countingThreshold (MOf p)) K (st.2.1.headD []) = true →
-      g (p, st.2.1.headD []) ≤ 2 ^ (st.2.1.headD []).numVars)
-    (ht : ∀ x : C × ℕ × CNF ℕ, validDeclaredInput k x.2.1 x.2.2 = true →
-      ∀ i ≤ rounds (BOf (x.1, x.2.1)) x.2.2,
-      let p := (x.1, x.2.1)
-      let st := (step (MOf p) K (fun ψ => g (p, ψ)))^[i] (init k x.2.2)
-      st.2.1.isEmpty = false ∧ isSparse (countingThreshold (MOf p)) K (st.2.1.headD []) = true →
-      t (p, st.2.1.headD []) ≤ R x)
-    (hs : ∀ x : C × ℕ × CNF ℕ, validDeclaredInput k x.2.1 x.2.2 = true →
-      ∀ i ≤ rounds (BOf (x.1, x.2.1)) x.2.2,
-      let p := (x.1, x.2.1)
-      let st := (step (MOf p) K (fun ψ => g (p, ψ)))^[i] (init k x.2.2)
-      st.2.1.isEmpty = false ∧ isSparse (countingThreshold (MOf p)) K (st.2.1.headD []) = true →
-      s (p, st.2.1.headD []) ≤ Q x) :
+    (hg : ∀ x : C × ℕ × CNF ℕ,
+      let (context, declared, formula) := x
+      validDeclaredInput k declared formula = true →
+      ∀ i ≤ rounds (BOf (context, declared)) formula,
+      let p := (context, declared)
+      let st := (step (MOf p) K (fun ψ => g (p, ψ)))^[i] (init k formula)
+      st.stack.isEmpty = false ∧
+        isSparse (countingThreshold (MOf p)) K (st.stack.headD []) = true →
+      g (p, st.stack.headD []) ≤ 2 ^ (st.stack.headD []).numVars)
+    (ht : ∀ x : C × ℕ × CNF ℕ,
+      let (context, declared, formula) := x
+      validDeclaredInput k declared formula = true →
+      ∀ i ≤ rounds (BOf (context, declared)) formula,
+      let p := (context, declared)
+      let st := (step (MOf p) K (fun ψ => g (p, ψ)))^[i] (init k formula)
+      st.stack.isEmpty = false ∧
+        isSparse (countingThreshold (MOf p)) K (st.stack.headD []) = true →
+      t (p, st.stack.headD []) ≤ R x)
+    (hs : ∀ x : C × ℕ × CNF ℕ,
+      let (context, declared, formula) := x
+      validDeclaredInput k declared formula = true →
+      ∀ i ≤ rounds (BOf (context, declared)) formula,
+      let p := (context, declared)
+      let st := (step (MOf p) K (fun ψ => g (p, ψ)))^[i] (init k formula)
+      st.stack.isEmpty = false ∧
+        isSparse (countingThreshold (MOf p)) K (st.stack.headD []) = true →
+      s (p, st.stack.headD []) ≤ Q x) :
     ∃ c e, ComputableInO
-      (fun x : C × ℕ × CNF ℕ =>
-        searchDeclaredWith Prod.snd MOf BOf K k g (x.1, x.2.1) x.2.2)
+      (fun (context, declared, formula) =>
+        searchDeclaredWith Prod.snd MOf BOf K k g (context, declared) formula)
       (encPair encC (encPair encUnary encCNF)) encNat
       (fun x =>
         let (context, declared, formula) := x

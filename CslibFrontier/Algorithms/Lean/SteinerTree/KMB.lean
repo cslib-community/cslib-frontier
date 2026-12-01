@@ -198,41 +198,54 @@ private theorem exists_leaf_blocks (P : α → Bool) :
       exact ⟨a, rest, rfl, ha, hrest⟩⟩
 termination_by u => u.length
 
-/-- Head of the first nonempty block in a list of blocks, defaulting to `d`. -/
-private def nextHead (d : α) : List (List α) → α
-  | [] => d
-  | [] :: _ => d
-  | (b :: _) :: _ => b
+/-- Splitting a walk `s ++ c ++ [t]` at the head of `c ++ [t]` splits its edges. -/
+private theorem consecutivePairs_append_headD (s c : List α) (t : α) :
+    (s ++ (c ++ [t])).consecutivePairs =
+      (s ++ [c.headD t]).consecutivePairs ++ (c ++ [t]).consecutivePairs := by
+  cases c with
+  | nil => simp
+  | cons x c => simpa using consecutivePairs_append_cons s x (c ++ [t])
 
-/-- Decompose `pathCost δ (segs.flatten ++ [target])` as the list of `pathCost`s of each block
-extended by the head of the next block (wrapping to `target` at the end). -/
+/-- Deleting the block `l :: Y` from the closed walk `X ++ l :: Y ++ Z` (back to its head
+`X.headD l`) leaves the open walk `Z ++ X ++ [l]`: the edges split into those of the open walk
+and those of the block extended to the next vertex. -/
+private theorem consecutivePairs_perm_deleteBlock (X Y Z : List α) (l : α) :
+    (X ++ l :: Y ++ Z ++ [X.headD l]).consecutivePairs.Perm
+      ((Z ++ X ++ [l]).consecutivePairs ++
+        (l :: Y ++ [Z.headD (X.headD l)]).consecutivePairs) := by
+  have h1 := consecutivePairs_append_headD X (l :: Y ++ Z) (X.headD l)
+  have h2 := consecutivePairs_append_headD (l :: Y) Z (X.headD l)
+  have h3 := consecutivePairs_append_headD Z X l
+  simp only [List.append_assoc, List.cons_append, List.headD_cons] at h1 h2 h3 ⊢
+  rw [h1, h2, h3, ← List.append_assoc]
+  exact List.perm_append_comm.trans (.of_eq (List.append_assoc _ _ _).symm)
+
+/-- The costs of the blocks of a closed walk `segs.flatten ++ [target]`: each block extended to
+the head of the following blocks (or to `target` after the last one). -/
 private def segCosts (δ : α → α → ℕ) (target : α) : List (List α) → List ℕ
   | [] => []
-  | [s] => [pathCost δ (s ++ [target])]
-  | s :: t :: rest =>
-    match t with
-    | [] => pathCost δ (s ++ [target]) :: segCosts δ target (t :: rest)
-    | b :: _ => pathCost δ (s ++ [b]) :: segCosts δ target (t :: rest)
+  | s :: rest => pathCost δ (s ++ [rest.flatten.headD target]) :: segCosts δ target rest
 
 private theorem length_segCosts (δ : α → α → ℕ) (target : α) (segs : List (List α)) :
     (segCosts δ target segs).length = segs.length := by
-  fun_induction segCosts δ target segs <;> simp [*]
+  induction segs <;> simp [segCosts, *]
 
-private theorem sum_segCosts (δ : α → α → ℕ) (target : α) :
-    ∀ (segs : List (List α)), (∀ s ∈ segs, s ≠ []) →
-      (segCosts δ target segs).sum = pathCost δ (segs.flatten ++ [target])
-  | [], _ => rfl
-  | [s], _ => by simp [segCosts]
-  | s :: t :: rest, hne => by
-    rcases t with _ | ⟨b, bs⟩
-    · exact absurd rfl (hne [] (by simp))
-    · have ih := sum_segCosts δ target ((b :: bs) :: rest)
-        (fun x hx => hne x (List.mem_cons_of_mem _ hx))
-      simp only [segCosts, List.sum_cons, List.flatten_cons, List.append_assoc, List.cons_append]
-        at ih ⊢
-      rw [ih, pathCost, pathCost, pathCost,
-        consecutivePairs_append_cons s b (bs ++ (rest.flatten ++ [target])),
-        List.map_append, List.sum_append]
+private theorem sum_segCosts (δ : α → α → ℕ) (target : α) (segs : List (List α)) :
+    (segCosts δ target segs).sum = pathCost δ (segs.flatten ++ [target]) := by
+  induction segs with
+  | nil => rfl
+  | cons s rest ih =>
+    rw [segCosts, List.sum_cons, ih, List.flatten_cons, List.append_assoc, pathCost, pathCost,
+      pathCost, consecutivePairs_append_headD, List.map_append, List.sum_append]
+
+private theorem exists_split_of_mem_segCosts {δ : α → α → ℕ} {target : α} {m : ℕ} :
+    ∀ {segs : List (List α)}, m ∈ segCosts δ target segs →
+      ∃ A s B, segs = A ++ s :: B ∧ m = pathCost δ (s ++ [B.flatten.headD target])
+  | s :: rest, hm => by
+    rcases List.mem_cons.mp hm with rfl | hm
+    · exact ⟨[], s, rest, rfl, rfl⟩
+    · obtain ⟨A, s', B, rfl, rfl⟩ := exists_split_of_mem_segCosts hm
+      exact ⟨s :: A, s', B, rfl, rfl⟩
 
 end Helpers
 
@@ -868,33 +881,25 @@ private theorem mem_walk_of_forall_leaves_mem {T : List (α × α)} (hT : IsTree
       have hto_head : ∀ x : Fin (vertices T).length, (vertices T)[x] ∈ c :: cs →
           ∃ q : G.Walk ic x, iz ∉ q.support := by
         intro x hx
-        cases cs with
-        | nil =>
-          have hxc : (vertices T)[x] = c := List.mem_singleton.mp hx
-          have hxeq : ic = x :=
+        rcases List.mem_cons.mp hx with hxc | hx'
+        · obtain rfl : ic = x :=
             Fin.ext ((nodup_vertices T).getElem_inj_iff.mp (hVc.trans hxc.symm))
-          subst hxeq
           exact ⟨Walk.nil, by simp [hic_ne.symm]⟩
-        | cons d ds =>
-          rcases List.mem_cons.mp hx with hxc | hx'
-          · have hxeq : ic = x :=
-              Fin.ext ((nodup_vertices T).getElem_inj_iff.mp (hVc.trans hxc.symm))
-            subst hxeq
-            exact ⟨Walk.nil, by simp [hic_ne.symm]⟩
-          · have hdV : d ∈ vertices T := hu_V d (List.mem_cons_of_mem _ List.mem_cons_self)
-            let id_ : Fin (vertices T).length :=
-              ⟨(vertices T).idxOf d, List.idxOf_lt_length_iff.mpr hdV⟩
-            have hVd : (vertices T)[id_] = d := List.getElem_idxOf _
-            have hcd_adj : G.Adj ic id_ :=
-              (hadj ic id_).mpr (by
-                rw [hVc, hVd]
-                exact hu_edges (c, d) (by simp))
-            obtain ⟨q', hq'⟩ := ih
-              (fun e he => hu_edges e (by simp [List.consecutivePairs_cons_cons, he]))
-              (fun y hy => hu_V y (List.mem_cons_of_mem _ hy))
-              (fun hz' => huz (List.mem_cons_of_mem _ hz'))
-              id_ x (hVd.symm ▸ List.mem_cons_self) hx'
-            exact ⟨Walk.cons hcd_adj q', by simp [hic_ne.symm, hq']⟩
+        · obtain ⟨d, ds, rfl⟩ := List.exists_cons_of_ne_nil (List.ne_nil_of_mem hx')
+          have hdV : d ∈ vertices T := hu_V d (List.mem_cons_of_mem _ List.mem_cons_self)
+          let id_ : Fin (vertices T).length :=
+            ⟨(vertices T).idxOf d, List.idxOf_lt_length_iff.mpr hdV⟩
+          have hVd : (vertices T)[id_] = d := List.getElem_idxOf _
+          have hcd_adj : G.Adj ic id_ :=
+            (hadj ic id_).mpr (by
+              rw [hVc, hVd]
+              exact hu_edges (c, d) (by simp))
+          obtain ⟨q', hq'⟩ := ih
+            (fun e he => hu_edges e (by simp [List.consecutivePairs_cons_cons, he]))
+            (fun y hy => hu_V y (List.mem_cons_of_mem _ hy))
+            (fun hz' => huz (List.mem_cons_of_mem _ hz'))
+            id_ x (hVd.symm ▸ List.mem_cons_self) hx'
+          exact ⟨Walk.cons hcd_adj q', by simp [hic_ne.symm, hq']⟩
       obtain ⟨qa, hqa⟩ := hto_head a ha
       obtain ⟨qb, hqb⟩ := hto_head b hb
       exact ⟨qa.reverse.append qb, fun h => by
@@ -904,26 +909,12 @@ private theorem mem_walk_of_forall_leaves_mem {T : List (α × α)} (hT : IsTree
         · exact hqb (List.mem_of_mem_tail h)⟩
   have hw_V : ∀ y ∈ w, y ∈ vertices T := by
     intro y hy
-    rcases w with _ | ⟨a, _ | ⟨b, ws⟩⟩
-    · cases hy
-    · have hl0 := hl₁_w
-      rw [List.mem_singleton.mp hy, ← List.mem_singleton.mp hl0]
-      exact List.getElem_mem _
-    · have hmem_pair : ∃ e ∈ (a :: b :: ws).consecutivePairs, y = e.1 ∨ y = e.2 := by
-        clear hw_edges hw_leaves hl₁_w hl₂_w hzw
-        induction ws generalizing a b with
-        | nil =>
-          simp only [List.mem_cons, List.not_mem_nil, or_false] at hy
-          exact ⟨(a, b), by simp, hy⟩
-        | cons c ws ih =>
-          rcases List.mem_cons.mp hy with rfl | hy'
-          · exact ⟨(y, b), by simp, Or.inl rfl⟩
-          · obtain ⟨e, he, hye⟩ := ih b c hy'
-            exact ⟨e, by rw [List.consecutivePairs_cons_cons]; exact List.mem_cons_of_mem _ he, hye⟩
-      obtain ⟨e, he, hye⟩ := hmem_pair
-      rcases hw_edges e he with h | h
-      · exact mem_vertices.mpr ⟨e, h, hye⟩
-      · exact mem_vertices.mpr ⟨(e.2, e.1), h, hye.symm⟩
+    obtain ⟨a, u, rfl⟩ := List.exists_cons_of_ne_nil (List.ne_nil_of_mem hy)
+    have hstep : ∀ e ∈ (a :: u).consecutivePairs,
+        Relation.EqvGen (fun x y => (x, y) ∈ T) e.1 e.2 := fun e he =>
+      (hw_edges e he).elim (fun h => .rel _ _ h) fun h => .symm _ _ (.rel _ _ h)
+    exact (eqvGen_mem_vertices_iff (.trans _ _ _ (.symm _ _ (eqvGen_of_mem_cons hstep _ hl₁_w))
+      (eqvGen_of_mem_cons hstep _ hy))).mp (List.getElem_mem _)
   obtain ⟨q₁₂, hq₁₂⟩ := hwalk_w hw_edges hw_V hzw l₁ l₂ hl₁_w hl₂_w
   let q_avoid : G.Walk x₁ x₂ := (p₁.append q₁₂).append p₂.reverse
   have hq_avoid : iz ∉ q_avoid.support := by
@@ -961,30 +952,14 @@ private theorem exists_openWalk_of_isTreeEdges {δ : α → α → ℕ} (hsymm :
     (List.ne_nil_of_length_pos (by unfold leafCount at hℓ2; omega))
   have hl₀_V : l₀ ∈ vertices T := (List.mem_filter.mp hl₀_mem).1
   obtain ⟨hconn, _⟩ := hT.resolve_left hne
+  -- Double `T` and take an Euler circuit `W = l₀ :: U ++ [l₀]` of cost `2 · cost(T)`.
   set H := T ++ T.map Prod.swap with hH
-  have hswap : ((T.map Prod.swap).map undirected).Perm (T.map undirected) := by
-    rw [List.map_map]
-    exact List.Perm.of_eq (List.map_congr_left fun ⟨_, _⟩ _ => Sym2.eq_swap)
-  have heven : ∀ x, Even (Euler.degree H x) := fun x => by
-    rw [hH, degree_append, degree_eq_of_perm hswap x]; exact ⟨_, rfl⟩
-  have hmono : ∀ a b, Relation.EqvGen (fun x y => (x, y) ∈ T) a b →
-      Relation.EqvGen (fun x y => (x, y) ∈ H) a b :=
-    fun a b h => h.mono fun _ _ hxy => List.mem_append_left _ hxy
-  have hHconn : ∀ e ∈ H, Relation.EqvGen (fun x y => (x, y) ∈ H) e.1 l₀ := by
-    intro e he
-    rcases List.mem_append.mp he with he | he
-    · exact hmono _ _ (hconn e.1 (mem_vertices.mpr ⟨e, he, Or.inl rfl⟩) l₀ hl₀_V)
-    · obtain ⟨f, hf, rfl⟩ := List.mem_map.mp he
-      exact .trans _ _ _ (.symm _ _ (.rel _ _ (List.mem_append_left _ hf)))
-        (hmono _ _ (hconn f.1 (mem_vertices.mpr ⟨f, hf, Or.inl rfl⟩) l₀ hl₀_V))
-  have hwE : IsEulerCircuit H l₀ (eulerCircuit H l₀) := isEulerCircuit_eulerCircuit heven hHconn
+  have hwE : IsEulerCircuit H l₀ (eulerCircuit H l₀) := isEulerCircuit_double fun e he =>
+    hconn e.1 (mem_vertices.mpr ⟨e, he, Or.inl rfl⟩) l₀ hl₀_V
   have hHne : H ≠ [] := fun h0 => hne (List.append_eq_nil_iff.mp h0).1
-  have hHcost : (H.map fun e => δ e.1 e.2).sum = 2 * edgeCost δ T := by
-    simp only [hH, edgeCost, List.map_append, List.sum_append, List.map_map, Function.comp_def,
-      Prod.fst_swap, Prod.snd_swap]
-    rw [List.map_congr_left (f := fun e : α × α => δ e.2 e.1) fun e _ => hsymm e.2 e.1, ← two_mul]
   have hwCost : pathCost δ (eulerCircuit H l₀) = 2 * edgeCost δ T := by
-    rw [pathCost, sum_map_consecutivePairs_eq hsymm hwE, hHcost]
+    rw [pathCost, sum_map_consecutivePairs_eq hsymm hwE, sum_map_double hsymm, smul_eq_mul]
+    rfl
   obtain ⟨w', hw'⟩ := List.head?_eq_some_iff.mp hwE.head
   obtain ⟨U, hU⟩ : ∃ U, w' = U ++ [l₀] := by
     cases w' with
@@ -997,23 +972,22 @@ private theorem exists_openWalk_of_isTreeEdges {δ : α → α → ℕ} (hsymm :
       exact List.getLast?_eq_some_iff.mp
         (by rw [hw'] at hwE; exact List.getLast?_cons_cons ▸ hwE.getLast)
   have hW_eq : eulerCircuit H l₀ = (l₀ :: U) ++ [l₀] := by simp [hw', hU]
+  -- Each leaf has degree `2` in `H`, so it occurs once in `l₀ :: U`.
   have hcount_leaf : ∀ l ∈ leaves T, (l₀ :: U).count l = 1 := by
     intro l hl
-    have hdeg_l : Euler.degree T l = 1 := mem_leaves.mp hl
-    have hdegH_l : Euler.degree H l = 2 := by
-      rw [hH, degree_append, degree_eq_of_perm hswap l]; omega
     have hdegW := degree_consecutivePairs_cons l₀ (U ++ [l₀]) l
     have hlast : (l₀ :: (U ++ [l₀])).getLast (List.cons_ne_nil _ _) = l₀ := by simp
     have hpermW : Euler.degree (l₀ :: (U ++ [l₀])).consecutivePairs l = Euler.degree H l := by
       rw [← List.cons_append, ← hW_eq]
       exact degree_eq_of_perm hwE.perm l
-    rw [hpermW, hdegH_l, hlast, ← List.cons_append, List.count_append, List.count_singleton]
-      at hdegW
+    rw [hpermW, hH, degree_double, mem_leaves.mp hl, hlast, ← List.cons_append, List.count_append,
+      List.count_singleton] at hdegW
     rcases eq_or_ne l l₀ with rfl | hll
     · simp only [↓reduceIte, beq_self_eq_true] at hdegW; omega
     · simp only [ite_eq_right hll, beq_false_of_ne hll.symm, Bool.false_eq_true, ↓reduceIte]
         at hdegW
       omega
+  -- Split `l₀ :: U` into `ℓ` leaf-to-leaf blocks and pick the most expensive one.
   let P : α → Bool := fun x => decide (x ∈ leaves T)
   obtain ⟨segs, hsegs_len, hsegs_flat, hsegs_spec⟩ :=
     exists_leaf_blocks P (l₀ :: U) ⟨l₀, U, rfl, decide_eq_true hl₀_mem⟩
@@ -1024,216 +998,54 @@ private theorem exists_openWalk_of_isTreeEdges {δ : α → α → ℕ} (hsymm :
       · rw [hcount_leaf x hx, List.count_eq_one_of_mem (nodup_leaves T) hx]
       · exact decide_eq_true hx
     · rw [List.count_eq_zero.mpr (by simp [P, hx]), List.count_eq_zero.mpr hx]
-  have hℓ_eq : segs.length = leafCount T := hsegs_len.trans hfilt_perm.length_eq
-  have hsegs_ne : ∀ s ∈ segs, s ≠ [] := fun s hs => by
-    obtain ⟨l, body, rfl, _, _⟩ := hsegs_spec s hs
-    exact List.cons_ne_nil _ _
-  have hsegs_head : ∃ b₀ segs', segs = (l₀ :: b₀) :: segs' := by
-    cases segs with
-    | nil => simp at hℓ_eq; omega
-    | cons s segs' =>
-      obtain ⟨l, body, rfl, _, _⟩ := hsegs_spec s List.mem_cons_self
-      have hflat := hsegs_flat
-      simp only [List.flatten_cons, List.cons_append, List.cons.injEq] at hflat
-      exact ⟨body, segs', by rw [hflat.1]⟩
   set costs := segCosts δ l₀ segs with hcosts
-  have hcosts_len : costs.length = leafCount T := (length_segCosts δ l₀ segs).trans hℓ_eq
+  have hcosts_len : costs.length = leafCount T :=
+    (length_segCosts δ l₀ segs).trans (hsegs_len.trans hfilt_perm.length_eq)
   have hcosts_sum : costs.sum = 2 * edgeCost δ T := by
-    rw [hcosts, sum_segCosts δ l₀ segs hsegs_ne, hsegs_flat, ← hW_eq, hwCost]
+    rw [hcosts, sum_segCosts, hsegs_flat, ← hW_eq, hwCost]
   obtain ⟨m, hm_opt⟩ := Option.isSome_iff_exists.mp
     (List.isSome_max?_of_ne_nil (l := costs) (List.ne_nil_of_length_pos (by omega)))
   obtain ⟨hm_mem, hm_max⟩ := List.max?_eq_some_iff.mp hm_opt
   have hCm : 2 * edgeCost δ T ≤ leafCount T * m := by
     simpa [hcosts_sum, hcosts_len, smul_eq_mul] using List.sum_le_length_nsmul costs m hm_max
-  obtain ⟨i, hi_lt, hi_eq⟩ := List.getElem_of_mem hm_mem
-  have hi_segs : i < segs.length := by omega
-  let A := segs.take i
-  let s_i := segs[i]'hi_segs
-  let B := segs.drop (i + 1)
-  have hsegs_split : segs = A ++ s_i :: B := by
-    have h1 := (List.take_append_drop i segs).symm
-    have h2 : segs.drop i = s_i :: B := List.drop_eq_getElem_cons hi_segs
-    rw [h2] at h1
-    exact h1
-  have hsi_cons : ∃ l_i body_i, s_i = l_i :: body_i ∧ l_i ∈ leaves T := by
-    obtain ⟨l_i, body_i, heq, hPl, _⟩ := hsegs_spec s_i (List.getElem_mem hi_segs)
-    exact ⟨l_i, body_i, heq, of_decide_eq_true hPl⟩
-  obtain ⟨l_i, body_i, hsi_eq, hli_leaf⟩ := hsi_cons
-  let nxt : α := nextHead l₀ B
+  obtain ⟨A, s, B, hsplit, rfl⟩ := exists_split_of_mem_segCosts hm_mem
+  obtain ⟨l_i, body, rfl, -, hbody⟩ := hsegs_spec s (by simp [hsplit])
+  -- Deleting that block from the circuit leaves the open walk `w`.
+  have hx₀ : A.flatten.headD l_i = l₀ := by
+    have h := congrArg List.head? hsegs_flat
+    rw [hsplit, List.flatten_append, List.flatten_cons] at h
+    generalize A.flatten = X at h ⊢
+    cases X <;> simp_all
   let w : List α := B.flatten ++ A.flatten ++ [l_i]
-  have hcost_w : pathCost δ w + m = 2 * edgeCost δ T := by
-    have hm_seg : m = pathCost δ (s_i ++ [nxt]) := by
-      have hget : ∀ (L : List (List α)) (s : List α) (R : List (List α)),
-          (segCosts δ l₀ (L ++ s :: R))[L.length]'(by rw [length_segCosts]; simp) =
-            pathCost δ (s ++ [nextHead l₀ R]) := by
-        intro L s R
-        induction L with
-        | nil =>
-          cases R with
-          | nil => rfl
-          | cons t R' => cases t <;> rfl
-        | cons x xs ihL =>
-          cases xs with
-          | nil => cases s <;> simpa [segCosts] using ihL
-          | cons y ys => cases y <;> simpa [segCosts] using ihL
-      have hAlen : A.length = i := List.length_take_of_le (Nat.le_of_lt hi_segs)
-      rw [← hi_eq]
-      simp only [hcosts]
-      have h1 := hget A s_i B
-      have h2 : (segCosts δ l₀ segs)[i]'(by rw [length_segCosts]; exact hi_segs) =
-          (segCosts δ l₀ (A ++ s_i :: B))[A.length]'(by rw [length_segCosts]; simp) := by
-        simp only [hAlen, ← hsegs_split]
-      exact h2.trans h1
-    have hsplit_W :
-        pathCost δ (segs.flatten ++ [l₀]) = pathCost δ w + pathCost δ (s_i ++ [nxt]) := by
-      rw [hsegs_split, List.flatten_append, List.flatten_cons, hsi_eq]
-      cases hB : B with
-      | nil =>
-        simp only [w, nxt, hB, nextHead, List.flatten_nil, List.nil_append, List.append_nil,
-          List.append_assoc, List.cons_append]
-        rw [pathCost, consecutivePairs_append_cons A.flatten l_i (body_i ++ [l₀]),
-          List.map_append, List.sum_append]
-        rfl
-      | cons t B' =>
-        have htne : t ≠ [] := hsegs_ne t (hsegs_split ▸ by simp [hB])
-        rcases t with _ | ⟨b, bs⟩
-        · exact absurd rfl htne
-        · obtain ⟨b₀, segs', hsegs_h⟩ := hsegs_head
-          cases hA : A with
-          | nil =>
-            have hli_eq : l_i = l₀ := by
-              rw [hsegs_split, hA, List.nil_append, hsi_eq] at hsegs_h
-              exact (List.cons.inj (List.cons.inj hsegs_h).1).1
-            simp only [w, nxt, hA, hB, nextHead, List.flatten_nil, List.nil_append,
-              List.flatten_cons, List.cons_append, List.append_assoc, hli_eq]
-            have hre : l₀ :: (body_i ++ b :: (bs ++ (B'.flatten ++ [l₀]))) =
-                (l₀ :: body_i) ++ b :: (bs ++ (B'.flatten ++ [l₀])) := rfl
-            rw [hre, pathCost,
-              consecutivePairs_append_cons (l₀ :: body_i) b (bs ++ (B'.flatten ++ [l₀])),
-              List.map_append, List.sum_append, Nat.add_comm]
-            rfl
-          | cons sA A' =>
-            have hAflat_head : ∃ Arest, A.flatten = l₀ :: Arest := by
-              rw [hsegs_split, hA, List.cons_append] at hsegs_h
-              have hsA : sA = l₀ :: b₀ := (List.cons.inj hsegs_h).1
-              exact ⟨b₀ ++ A'.flatten, by simp [hA, hsA]⟩
-            obtain ⟨Arest, hArest⟩ := hAflat_head
-            have hc1 := consecutivePairs_append_cons A.flatten l_i
-              (body_i ++ b :: (bs ++ (B'.flatten ++ [l₀])))
-            have hc2 := consecutivePairs_append_cons (l_i :: body_i) b
-              (bs ++ (B'.flatten ++ [l₀]))
-            have hc3 := consecutivePairs_append_cons (b :: (bs ++ B'.flatten)) l₀
-              (Arest ++ [l_i])
-            have h1 :
-                pathCost δ (A.flatten ++ l_i :: (body_i ++ b :: (bs ++ (B'.flatten ++ [l₀])))) =
-                pathCost δ (A.flatten ++ [l_i]) +
-                pathCost δ (l_i :: body_i ++ [b]) +
-                pathCost δ (b :: (bs ++ (B'.flatten ++ [l₀]))) := by
-              simp only [pathCost, hc1, List.map_append, List.sum_append]
-              have hre : l_i :: (body_i ++ b :: (bs ++ (B'.flatten ++ [l₀]))) =
-                  (l_i :: body_i) ++ b :: (bs ++ (B'.flatten ++ [l₀])) := rfl
-              rw [hre, hc2, List.map_append, List.sum_append, Nat.add_assoc]
-            have h2 : pathCost δ ((b :: (bs ++ B'.flatten)) ++ A.flatten ++ [l_i]) =
-                pathCost δ (b :: (bs ++ (B'.flatten ++ [l₀]))) +
-                pathCost δ (A.flatten ++ [l_i]) := by
-              have hl : (b :: (bs ++ B'.flatten)) ++ A.flatten ++ [l_i] =
-                  (b :: (bs ++ B'.flatten)) ++ l₀ :: (Arest ++ [l_i]) := by
-                simp [hArest, List.append_assoc]
-              have hr1 : b :: (bs ++ B'.flatten) ++ [l₀] = b :: (bs ++ (B'.flatten ++ [l₀])) := by
-                simp [List.append_assoc]
-              have hr2 : l₀ :: (Arest ++ [l_i]) = A.flatten ++ [l_i] := by
-                rw [hArest, List.cons_append]
-              rw [hl, pathCost, hc3, List.map_append, List.sum_append, hr1, hr2]
-              rfl
-            have hlhs : (A.flatten ++ (l_i :: body_i ++ ((b :: bs) :: B').flatten)) ++ [l₀] =
-                A.flatten ++ l_i :: (body_i ++ b :: (bs ++ (B'.flatten ++ [l₀]))) := by
-              simp [List.append_assoc]
-            have hrhs1 : w = (b :: (bs ++ B'.flatten)) ++ A.flatten ++ [l_i] := by
-              simp [w, hB]
-            have hrhs2 : l_i :: body_i ++ [nxt] = l_i :: body_i ++ [b] := by
-              simp [nxt, hB, nextHead]
-            rw [← hA, hlhs, hrhs1, hrhs2, h1, h2]
-            omega
-    rw [← hwCost, hW_eq, ← hsegs_flat, hsplit_W, hm_seg]
+  have hperm : (eulerCircuit H l₀).consecutivePairs.Perm
+      (w.consecutivePairs ++ (l_i :: body ++ [B.flatten.headD l₀]).consecutivePairs) := by
+    have h := consecutivePairs_perm_deleteBlock A.flatten body B.flatten l_i
+    rw [hx₀] at h
+    rw [hW_eq, ← hsegs_flat, hsplit]
+    simpa only [w, List.flatten_append, List.flatten_cons, List.append_assoc, List.cons_append]
+      using h
+  have hcost_w : pathCost δ w + pathCost δ (l_i :: body ++ [B.flatten.headD l₀]) =
+      2 * edgeCost δ T := by
+    rw [← hwCost, pathCost, pathCost, pathCost, ← List.sum_append, ← List.map_append]
+    exact (hperm.map _).sum_eq.symm
   have hw_edges : ∀ e ∈ w.consecutivePairs, e ∈ T ∨ (e.2, e.1) ∈ T := by
-    have hW_edges : ∀ e ∈ (eulerCircuit H l₀).consecutivePairs, e ∈ T ∨ (e.2, e.1) ∈ T := by
-      intro ⟨e1, e2⟩ he
-      have hmem : undirected (e1, e2) ∈ H.map undirected :=
-        hwE.perm.subset (List.mem_map_of_mem he)
-      obtain ⟨⟨f1, f2⟩, hf, hfe⟩ := List.mem_map.mp hmem
-      simp only [undirected_mk, Sym2.eq_iff] at hfe
-      rcases List.mem_append.mp hf with hfT | hfS
-      · rcases hfe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-        · exact Or.inl hfT
-        · exact Or.inr hfT
-      · obtain ⟨⟨g1, g2⟩, hgT, hgf⟩ := List.mem_map.mp hfS
-        simp only [Prod.swap_prod_mk, Prod.mk.injEq] at hgf
-        rcases hgf with ⟨rfl, rfl⟩
-        rcases hfe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-        · exact Or.inr hgT
-        · exact Or.inl hgT
-    have hsub_pairs : ∀ e ∈ w.consecutivePairs, e ∈ (eulerCircuit H l₀).consecutivePairs := by
-      intro e he
-      rw [hW_eq, ← hsegs_flat, hsegs_split, List.flatten_append, List.flatten_cons, hsi_eq]
-      cases hB : B with
-      | nil =>
-        simp only [w, hB, List.flatten_nil, List.nil_append, List.append_nil, List.append_assoc,
-          List.cons_append] at he ⊢
-        rw [consecutivePairs_append_cons A.flatten l_i (body_i ++ [l₀])]
-        exact List.mem_append_left _ he
-      | cons t B' =>
-        have htne : t ≠ [] := hsegs_ne t (hsegs_split ▸ by simp [hB])
-        rcases t with _ | ⟨b, bs⟩
-        · exact absurd rfl htne
-        · obtain ⟨b₀, segs', hsegs_h⟩ := hsegs_head
-          cases hA : A with
-          | nil =>
-            have hli_eq : l_i = l₀ := by
-              rw [hsegs_split, hA, List.nil_append, hsi_eq] at hsegs_h
-              exact (List.cons.inj (List.cons.inj hsegs_h).1).1
-            simp only [w, hA, hB, List.flatten_nil, List.nil_append,
-              List.flatten_cons, List.cons_append, List.append_assoc, hli_eq] at he ⊢
-            have hre : l₀ :: (body_i ++ b :: (bs ++ (B'.flatten ++ [l₀]))) =
-                (l₀ :: body_i) ++ b :: (bs ++ (B'.flatten ++ [l₀])) := rfl
-            rw [hre, consecutivePairs_append_cons (l₀ :: body_i) b (bs ++ (B'.flatten ++ [l₀]))]
-            exact List.mem_append_right _ he
-          | cons sA A' =>
-            have hAflat_head : ∃ Arest, A.flatten = l₀ :: Arest := by
-              rw [hsegs_split, hA, List.cons_append] at hsegs_h
-              exact ⟨b₀ ++ A'.flatten, by simp [hA, (List.cons.inj hsegs_h).1]⟩
-            obtain ⟨Arest, hArest⟩ := hAflat_head
-            have he' :
-                e ∈ ((b :: (bs ++ B'.flatten)) ++ l₀ :: (Arest ++ [l_i])).consecutivePairs := by
-              simpa [w, hB, hArest, List.append_assoc] using he
-            rw [consecutivePairs_append_cons (b :: (bs ++ B'.flatten)) l₀ (Arest ++ [l_i])] at he'
-            have hgoal : (A.flatten ++ (l_i :: body_i ++ ((b :: bs) :: B').flatten)) ++ [l₀] =
-                A.flatten ++ l_i :: (body_i ++ b :: (bs ++ (B'.flatten ++ [l₀]))) := by
-              simp [List.append_assoc]
-            rw [← hA, hgoal, consecutivePairs_append_cons A.flatten l_i
-              (body_i ++ b :: (bs ++ (B'.flatten ++ [l₀])))]
-            rcases List.mem_append.mp he' with hleft | hright
-            · apply List.mem_append_right
-              have hre : l_i :: (body_i ++ b :: (bs ++ (B'.flatten ++ [l₀]))) =
-                  (l_i :: body_i) ++ b :: (bs ++ (B'.flatten ++ [l₀])) := rfl
-              rw [hre, consecutivePairs_append_cons (l_i :: body_i) b (bs ++ (B'.flatten ++ [l₀]))]
-              exact List.mem_append_right _
-                (by simpa [List.append_assoc] using hleft)
-            · apply List.mem_append_left
-              simpa [hArest] using hright
-    exact fun e he => hW_edges e (hsub_pairs e he)
+    intro ⟨e1, e2⟩ he
+    have hmem := hwE.perm.subset
+      (List.mem_map_of_mem (hperm.symm.subset (List.mem_append_left _ he)))
+    rw [List.map_append, map_undirected_map_swap, List.mem_append, or_self] at hmem
+    obtain ⟨⟨f1, f2⟩, hf, hfe⟩ := List.mem_map.mp hmem
+    simp only [undirected_mk, Sym2.eq_iff] at hfe
+    rcases hfe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp [hf]
   have hw_leaves : ∀ l ∈ leaves T, l ∈ w := by
     intro l hl
     have hl_U : l ∈ l₀ :: U := List.count_pos_iff.mp (by rw [hcount_leaf l hl]; omega)
-    rw [← hsegs_flat, hsegs_split, List.flatten_append, List.flatten_cons, hsi_eq,
-      List.mem_append, List.mem_append, List.mem_cons] at hl_U
-    rcases hl_U with hA | (rfl | hbody) | hB
-    · simp [w, hA]
+    rw [← hsegs_flat, hsplit, List.flatten_append, List.flatten_cons, List.mem_append,
+      List.mem_append, List.mem_cons] at hl_U
+    rcases hl_U with h | (rfl | h) | h
+    · simp [w, h]
     · simp [w]
-    · obtain ⟨l', body', heq', _, hbody_no⟩ := hsegs_spec s_i (List.getElem_mem hi_segs)
-      rw [hsi_eq, List.cons.injEq] at heq'
-      have hfalse := hbody_no l (heq'.2 ▸ hbody)
-      simp [P, hl] at hfalse
-    · simp [w, hB]
+    · simpa [P, hl] using hbody l h
+    · simp [w, h]
   refine ⟨w, fun v hv => mem_walk_of_forall_leaves_mem hT hne hw_edges hw_leaves hv, ?_⟩
   obtain ⟨ℓ', hℓ'⟩ : ∃ ℓ', leafCount T = ℓ' + 1 := ⟨leafCount T - 1, by omega⟩
   rw [hℓ'] at hCm ⊢
@@ -1265,14 +1077,8 @@ theorem leafCount_mul_edgeCost_steinerMST_le {δ : α → α → ℕ} (hsymm : �
     rintro rfl
     have hne : R[0] ≠ R[1] := fun h => nomatch hR.getElem_inj_iff.mp h
     have h01 := hT_conn R[0] (List.getElem_mem (by omega)) R[1] (List.getElem_mem hk)
-    have heq : ∀ a b, Relation.EqvGen (fun x y => (x, y) ∈ ([] : List (α × α))) a b → a = b := by
-      intro a b h
-      induction h with
-      | rel _ _ h => cases h
-      | refl => rfl
-      | symm _ _ _ ih => exact ih.symm
-      | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
-    exact hne (heq _ _ h01)
+    exact hne ((Equivalence.eqvGen_iff eq_equivalence).mp
+      (h01.mono fun _ _ h => absurd h List.not_mem_nil))
   obtain ⟨w, hw_V, hw_cost⟩ := exists_openWalk_of_isTreeEdges hsymm hT_tree hTne
   have hR_V : ∀ r ∈ R, r ∈ vertices T := by
     intro r hr
@@ -1454,15 +1260,8 @@ theorem exists_pruned_tree_of_connects {δ : α → α → ℕ} {R : List α} {T
         intro h0
         have h := hT₀_conn r₁ hr₁ r₀ List.mem_cons_self
         rw [h0] at h
-        have heq : ∀ a b, Relation.EqvGen (fun x y => (x, y) ∈ ([] : List (α × α))) a b →
-            a = b := by
-          intro a b h'
-          induction h' with
-          | rel _ _ hm => cases hm
-          | refl => rfl
-          | symm _ _ _ ih => exact ih.symm
-          | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
-        exact hrne (heq r₁ r₀ h)
+        exact hrne ((Equivalence.eqvGen_iff eq_equivalence).mp
+          (h.mono fun _ _ h => absurd h List.not_mem_nil))
       have hVpos : 0 < V.length := by
         obtain ⟨e, he⟩ := List.exists_mem_of_ne_nil T₀ hT₀_ne
         exact List.length_pos_of_mem (mem_vertices.mpr ⟨e, he, Or.inl rfl⟩)

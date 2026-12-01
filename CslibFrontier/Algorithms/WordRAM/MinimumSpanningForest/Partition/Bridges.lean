@@ -30,6 +30,8 @@ round witnesses (`PartitionRoundWitness`), connecting `PartitionRoundWitness` li
   `Cslib.Algorithms.WordRAM.MinimumSpanningForest.PartitionRoundWitness.compGlobal`,
   `Cslib.Algorithms.WordRAM.MinimumSpanningForest.PartitionRoundWitness.verts`: mathematical
   witness for one dynamic-DJP partition round, its lifted global edge list, and its vertex set.
+* `Cslib.Algorithms.WordRAM.MinimumSpanningForest.PartitionRoundWitness.prevVerts`: vertices of
+  the rounds before a given index.
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.PartitionRoundMeta`: shared per-round metadata
   and structural invariants for partition rounds stored in memory.
 
@@ -81,6 +83,20 @@ structure PartitionRoundWitness (n : ℕ) where
 @[expose] def PartitionRoundWitness.verts {n : ℕ} (r : PartitionRoundWitness n) :
     Finset (Fin n) :=
   r.tree.treeVerts r.tree.numSteps
+
+/-- Vertices `⋃_{j < i} V_j` of the rounds before index `i`. -/
+@[expose] def PartitionRoundWitness.prevVerts {n : ℕ} (rounds : List (PartitionRoundWitness n))
+    (i : ℕ) : Finset (Fin n) :=
+  (Finset.univ.filter fun j : Fin rounds.length => j.val < i).biUnion
+    fun j => (rounds[j.val]'j.isLt).verts
+
+theorem PartitionRoundWitness.mem_prevVerts {n : ℕ} {rounds : List (PartitionRoundWitness n)}
+    {i : ℕ} {x : Fin n} :
+    x ∈ prevVerts rounds i ↔
+      ∃ j : Fin rounds.length, j.val < i ∧ x ∈ (rounds[j.val]'j.isLt).verts := by
+  simp only [prevVerts, Finset.mem_biUnion, Finset.mem_filter, Finset.mem_univ, true_and]
+
+open PartitionRoundWitness (prevVerts mem_prevVerts)
 
 /-- Shared per-round metadata and structural invariants for `rounds` stored at `compMetaBase` and
 `liftMetaBase` in memory `mem`. -/
@@ -661,11 +677,6 @@ private def truncateDJP {n : ℕ} (D : DynamicDJPTree n) (k : ℕ) (hk : k ≤ D
     exact D.djp_future ⟨s.val, Nat.lt_of_lt_of_le s.isLt hk⟩
       ⟨s'.val, Nat.lt_of_lt_of_le s'.isLt hk⟩ hlt hcross
 
-private def partPrevSet {n : ℕ} (rounds : List (PartitionRoundWitness n))
-    (k : Fin rounds.length) : Finset (Fin n) :=
-  (Finset.univ.filter fun j : Fin rounds.length => j.val < k.val).biUnion
-    (fun j => (rounds[j.val]'j.isLt).verts)
-
 private theorem exists_round_of_mem {n : ℕ} (rounds : List (PartitionRoundWitness n))
     (hcov : ∀ x : Fin n, ∃ r ∈ rounds, x ∈ r.verts) (z : Fin n) :
     ∃ i : ℕ, ∃ hi : i < rounds.length, z ∈ (rounds[i]'hi).verts := by
@@ -692,24 +703,21 @@ private theorem partRoundOf_min {n : ℕ} (rounds : List (PartitionRoundWitness 
 private noncomputable def partRootOf {n : ℕ} (rounds : List (PartitionRoundWitness n))
     (hcov : ∀ x : Fin n, ∃ r ∈ rounds, x ∈ r.verts)
     (k : Fin rounds.length) : Fin rounds.length :=
-  if h : (partPrevSet rounds k ∩ (rounds[k.val]'k.isLt).verts).Nonempty then
+  if h : (prevVerts rounds k.val ∩ (rounds[k.val]'k.isLt).verts).Nonempty then
     partRootOf rounds hcov (partRoundOf rounds hcov h.choose)
   else k
 termination_by k.val
 decreasing_by
-  have hmem : h.choose ∈ partPrevSet rounds k := (Finset.mem_inter.mp h.choose_spec).1
-  dsimp only [partPrevSet] at hmem
-  rw [Finset.mem_biUnion] at hmem
-  obtain ⟨j, hj, hxj⟩ := hmem
-  rw [Finset.mem_filter] at hj
+  have hmem : h.choose ∈ prevVerts rounds k.val := (Finset.mem_inter.mp h.choose_spec).1
+  obtain ⟨j, hj, hxj⟩ := mem_prevVerts.mp hmem
   by_contra hge
-  have hlt : j.val < (partRoundOf rounds hcov h.choose).val := lt_of_lt_of_le hj.2 (not_lt.mp hge)
+  have hlt : j.val < (partRoundOf rounds hcov h.choose).val := lt_of_lt_of_le hj (not_lt.mp hge)
   exact partRoundOf_min rounds hcov h.choose j hlt hxj
 
 private theorem partRootOf_eq_of_inter {n : ℕ} (rounds : List (PartitionRoundWitness n))
     (hcov : ∀ x : Fin n, ∃ r ∈ rounds, x ∈ r.verts)
     (hstop_prev : ∀ i : Fin rounds.length, ∀ x ∈ (rounds[i.val]'i.isLt).verts,
-      x ∈ partPrevSet rounds i → ∃ hpos : 0 < (rounds[i.val]'i.isLt).tree.numSteps,
+      x ∈ prevVerts rounds i.val → ∃ hpos : 0 < (rounds[i.val]'i.isLt).tree.numSteps,
         x = (rounds[i.val]'i.isLt).tree.vOut
           ⟨(rounds[i.val]'i.isLt).tree.numSteps - 1, Nat.sub_lt hpos Nat.one_pos⟩) :
     ∀ s : ℕ, ∀ j₁ j₂ : Fin rounds.length, j₁.val + j₂.val ≤ s →
@@ -728,9 +736,9 @@ private theorem partRootOf_eq_of_inter {n : ℕ} (rounds : List (PartitionRoundW
         z ∈ (rounds[a.val]'a.isLt).verts → z ∈ (rounds[b.val]'b.isLt).verts →
         partRootOf rounds hcov a = partRootOf rounds hcov b := by
       intro a b z hlt hs hza hzb
-      have hz_prev : z ∈ partPrevSet rounds b := Finset.mem_biUnion.mpr
-        ⟨a, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hlt⟩, hza⟩
-      have hne : (partPrevSet rounds b ∩ (rounds[b.val]'b.isLt).verts).Nonempty :=
+      have hz_prev : z ∈ prevVerts rounds b.val :=
+        mem_prevVerts.mpr ⟨a, hlt, hza⟩
+      have hne : (prevVerts rounds b.val ∩ (rounds[b.val]'b.isLt).verts).Nonempty :=
         ⟨z, Finset.mem_inter.mpr ⟨hz_prev, hzb⟩⟩
       have hchoose_eq : hne.choose = z := by
         have hc := Finset.mem_inter.mp hne.choose_spec
@@ -956,12 +964,9 @@ theorem partition_isMinSpanningForest {n nConglom : ℕ}
         | zero =>
           intro k hk z ez hz _ hw hcut hun
           have hk0 : k.val = 0 := by omega
-          have hno : ¬(partPrevSet rounds k ∩ (rounds[k.val]'k.isLt).verts).Nonempty := by
+          have hno : ¬(prevVerts rounds k.val ∩ (rounds[k.val]'k.isLt).verts).Nonempty := by
             rintro ⟨y, hy⟩
-            dsimp only [partPrevSet] at hy
-            rw [Finset.mem_inter, Finset.mem_biUnion] at hy
-            obtain ⟨j, hj, _⟩ := hy.1
-            rw [Finset.mem_filter] at hj
+            obtain ⟨j, hj, _⟩ := mem_prevVerts.mp (Finset.mem_inter.mp hy).1
             omega
           have hrt : partRootOf rounds hcov k = k := by
             rw [partRootOf]; simp only [hno, ↓reduceDIte]
@@ -969,7 +974,7 @@ theorem partition_isMinSpanningForest {n nConglom : ℕ}
           exact ⟨z, ez, (edgePartition U).refl z, hz, hw, hcut, hun⟩
         | succ m ih =>
           intro k hk z ez hz hmin hw hcut hun
-          by_cases hne : (partPrevSet rounds k ∩ (rounds[k.val]'k.isLt).verts).Nonempty
+          by_cases hne : (prevVerts rounds k.val ∩ (rounds[k.val]'k.isLt).verts).Nonempty
           · have hch := Finset.mem_inter.mp hne.choose_spec
             let v_stop := hne.choose
             obtain ⟨hpos, hv_eq⟩ := (hrounds k).2 v_stop hch.2 hch.1
@@ -978,12 +983,8 @@ theorem partition_isMinSpanningForest {n nConglom : ℕ}
             have hv_stop_eq : v_stop = (rounds[k.val]'k.isLt).tree.vOut s_last := hv_eq
             have hz_ne_v : z ≠ v_stop := fun h => by
               rw [h] at hmin
-              have hch1 := hch.1
-              dsimp only [partPrevSet] at hch1
-              rw [Finset.mem_biUnion] at hch1
-              obtain ⟨j, hj, hxj⟩ := hch1
-              rw [Finset.mem_filter] at hj
-              exact hmin j hj.2 hxj
+              obtain ⟨j, hj, hxj⟩ := mem_prevVerts.mp hch.1
+              exact hmin j hj hxj
             have hz_pre : z ∈ (rounds[k.val]'k.isLt).tree.treeVerts s_last.val :=
               mem_djpVerts_last _ hpos hz (fun h => hz_ne_v (h.trans hv_stop_eq.symm))
             have hcross_last : ez.u ∈ (rounds[k.val]'k.isLt).tree.treeVerts s_last.val ↔
@@ -1066,21 +1067,16 @@ theorem partition_isMinSpanningForest {n nConglom : ℕ}
               (edgePartition U).trans hrel_z_vin hrel_vin_vstop
             let k' := partRoundOf rounds hcov v_stop
             have hk'_lt : k'.val < k.val := by
-              have hch1 := hch.1
-              dsimp only [partPrevSet] at hch1
-              rw [Finset.mem_biUnion] at hch1
-              obtain ⟨j, hj, hxj⟩ := hch1
-              rw [Finset.mem_filter] at hj
+              obtain ⟨j, hj, hxj⟩ := mem_prevVerts.mp hch.1
               by_contra hge
-              exact partRoundOf_min rounds hcov v_stop j
-                (lt_of_lt_of_le hj.2 (not_lt.mp hge)) hxj
+              exact partRoundOf_min rounds hcov v_stop j (lt_of_lt_of_le hj (not_lt.mp hge)) hxj
             have hvIn_not_k' : vIn_last ∉ (rounds[k'.val]'k'.isLt).verts := by
               intro hmem
               have h1 := (rounds[k.val]'k.isLt).tree.vIn_mem s_last
               have hvin_vk : vIn_last ∈ (rounds[k.val]'k.isLt).verts :=
                 mem_djpVerts_mono _ _ s_last.isLt.le h1
-              have hvin_prev : vIn_last ∈ partPrevSet rounds k := Finset.mem_biUnion.mpr
-                ⟨k', Finset.mem_filter.mpr ⟨Finset.mem_univ _, hk'_lt⟩, hmem⟩
+              have hvin_prev : vIn_last ∈ prevVerts rounds k.val :=
+                mem_prevVerts.mpr ⟨k', hk'_lt, hmem⟩
               obtain ⟨_, hvin_eq⟩ := (hrounds k).2 vIn_last hvin_vk hvin_prev
               exact (rounds[k.val]'k.isLt).tree.vOut_not_mem s_last (hvin_eq ▸ h1)
             have hcut_k' : (e_stop.u = v_stop ∧ e_stop.v ∉ (rounds[k'.val]'k'.isLt).verts) ∨

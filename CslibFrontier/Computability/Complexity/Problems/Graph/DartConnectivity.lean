@@ -181,4 +181,18 @@ theorem exists_of_reachable_away {G : Graph} {v x : ℕ} (hx : x ≠ v)
 
 end Dart
 
+/-- A map that separates distinct face orbits within every component is injective
+when all declared vertices are connected. -/
+theorem RotationSystem.injective_faceMap_of_preconnected {G : Graph} {r : RotationSystem G}
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) (hconn : G.induced.Preconnected)
+    {α : Type*} {f : r.Face → α}
+    (hsep : ∀ d e, RotationCertificate.SameComponent G d.vertex e.vertex →
+      f (Quotient.mk _ d) = f (Quotient.mk _ e) → r.faceNext.SameCycle d e) :
+    Function.Injective f := by
+  intro A B
+  refine Quotient.inductionOn₂ A B fun d e hab => ?_
+  have hd := RotationSystem.vertex_mem hG d
+  have he := RotationSystem.vertex_mem hG e
+  exact Quotient.sound (hsep d e ⟨hd, he, hconn ⟨_, hd⟩ ⟨_, he⟩⟩ hab)
+
 end Cslib.Complexity.Graph

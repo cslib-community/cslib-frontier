@@ -2,6 +2,13 @@
 """Count handwritten theorem/lemma body lines in the library's Lean sources.
 
 Usage: python3 scripts/proof_lengths.py [--ref REV] [--json OUTPUT] [--top N]
+       python3 scripts/proof_lengths.py --base REF [--github]
+
+With `--base`, it lists only the proofs with more than `LONG_PROOF` lines that the change since
+the merge base of REF adds, or lengthens by more than `LONG_GROWTH` lines; a proof moved or renamed
+with the same body is not listed. Reviewers name these in the review record (policy/review.md,
+"Review record"). The list is advisory: it always exits 0. With `--github` it also writes the job
+summary.
 
 This is a source-layout metric, not proof-term size or elaboration cost. Blank
 lines, comments, statements, and the initial "by" are excluded. Term proofs are
@@ -20,6 +27,7 @@ import bisect
 import io
 import json
 import math
+import os
 import re
 import statistics
 import subprocess
@@ -29,12 +37,14 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+LONG_PROOF = 60  # policy/review.md, "Review record", item 4
+LONG_GROWTH = 10
 # Lean.Parser.charLitFnAux/quotedCharCoreFn: one character, or a supported escape.
 # Apostrophes inside identifiers are primes, not the start of character literals.
 CHAR_LITERAL = re.compile(r"(?<![\w'!?])'(?:\\(?:[\\\"'rnt]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})|[^\\'])'")
 MODIFIERS = r"(?:(?:public|private|protected|noncomputable|unsafe|partial|nonrec|scoped|local|meta)\s+)*"
 DECL = re.compile(
-    r"^(?:@\[[^\]\n]*\]\s*)*" + MODIFIERS + r"(theorem|lemma)\s+(\S+)", re.M
+    r"^(?:@\[[^\]\n]*\]\s*)*" + MODIFIERS + r"(theorem|lemma)\s+((?:(?!\.\{)\S)+)", re.M  # without `.{u}`
 )
 COMMAND = re.compile(
     r"^(?:@\[|#|" + MODIFIERS
@@ -53,6 +63,9 @@ STATEMENT_TOKEN = re.compile(
     r"|(?<![\w'.!?])(?:(?P<binder>let|letI|have|haveI)|(?P<alternatives>match|fun(?=\s*\|))"
     r"|(?P<where>where)|(?P<with>with))(?![\w'!?])"
 )
+# The commands that open or close a scope, with the scope's name.
+SCOPE = re.compile(r"^(?:@\[[^\]\n]*\]\s*)*" + MODIFIERS
+                   + r"(namespace|section|mutual|end)\b(?:[ \t]+([^\s«]+))?", re.M)
 # `let x ← e` in `do` notation binds without a `:=` of its own.
 DO_BIND = re.compile(r"[^=←\n]*←")
 # The last character of a complete term, after which a line starting with `|` may begin
@@ -289,13 +302,35 @@ def signature_end(statement: str) -> tuple[int, int]:
     raise ValueError("Theorem has neither a top-level := body nor equation clauses")
 
 
+def scope_prefixes(syntax: str) -> list[tuple[int, str]]:
+    """The namespace prefix (`A.B.` or empty) in force after each offset where it may change."""
+    prefixes: list[tuple[int, str]] = [(0, "")]
+    scopes: list[str] = []  # one entry per open scope: a namespace component, or "" for a section
+    for match in SCOPE.finditer(syntax):
+        components = match[2].split(".") if match[2] else [""]
+        if match[1] == "end":
+            del scopes[max(0, len(scopes) - len(components)):]
+        elif match[1] == "namespace":
+            scopes += components
+        else:
+            scopes += [""] * len(components)
+        prefixes.append((match.start(), "".join(scope + "." for scope in scopes if scope)))
+    return prefixes
+
+
 def scan(text: str, path: str) -> list[dict]:
+    return [row for row, _ in scan_bodies(text, path)]
+
+
+def scan_bodies(text: str, path: str) -> list[tuple[dict, str]]:
+    """Each proof's row and its body without comments, blank lines and indentation."""
     code, syntax = masks(text)
     boundaries = command_starts(syntax) + [len(syntax)]
     upstream = re.search(r"^-- upstream: (\S+)", text, re.M)
     status = upstream[1] if upstream else "unmarked"
     relative = path.removeprefix("CslibFrontier/")
     group = next((name for name, prefix in GROUPS if relative.startswith(prefix)), "Other library modules")
+    prefixes = scope_prefixes(syntax)
     rows = []
     for match in DECL.finditer(syntax):
         start = match.start()
@@ -305,14 +340,77 @@ def scan(text: str, path: str) -> list[dict]:
         except ValueError as error:
             raise ValueError(f"{match[2]}: {error}") from error
         body = re.sub(r"^\s*by\b", "", code[offset:end], count=1)
-        lines = sum(bool(line.strip()) for line in body.splitlines())
-        rows.append({
+        body_lines = [line.strip() for line in body.splitlines() if line.strip()]
+        prefix = prefixes[bisect.bisect_right(prefixes, start, key=lambda item: item[0]) - 1][1]
+        name = match[2]
+        rows.append(({
+            "full_name": name.removeprefix("_root_.") if name.startswith("_root_.") else prefix + name,
             "file": path, "line": text.count("\n", 0, start) + 1,
-            "name": match[2], "kind": match[1], "status": status, "group": group,
-            "body_lines": lines,
+            "name": name, "kind": match[1], "status": status, "group": group,
+            "body_lines": len(body_lines),
             "statement_lines": text.count("\n", start, offset) + 1,
-        })
+        }, "\n".join(body_lines)))
     return rows
+
+
+def long_proofs(old: dict[str, str], new: dict[str, str]) -> list[dict]:
+    """The long proofs that a change of these sources (text by path) adds or lengthens.
+
+    A proof's old length is that of the declaration with the same path and full name, or, when there
+    is none, of the only declaration with that full name that the change takes from another path."""
+    def declarations(sources: dict[str, str]) -> dict[tuple[str, str], tuple[dict, str]]:
+        return {(path, row["full_name"]): (row, body) for path, text in sources.items()
+                for row, body in scan_bodies(text, path)}
+
+    before, after = declarations(old), declarations(new)
+    bodies = {body for _, body in before.values()}
+    removed, added = defaultdict(list), defaultdict(list)
+    for key, entry in before.items():
+        if key not in after:
+            removed[key[1]].append(entry)
+    for key, entry in after.items():
+        if key not in before:
+            added[key[1]].append(entry)
+
+    def old_length(key: tuple[str, str]) -> int | None:
+        if key in before:
+            return before[key][0]["body_lines"]
+        moved = removed[key[1]]
+        return moved[0][0]["body_lines"] if len(moved) == len(added[key[1]]) == 1 else None
+
+    found = []
+    for key, (row, body) in after.items():
+        if row["body_lines"] <= LONG_PROOF or body in bodies:
+            continue
+        length = old_length(key)
+        if length is None or row["body_lines"] > length + LONG_GROWTH:
+            found.append(row)
+    return sorted(found, key=lambda row: (-row["body_lines"], row["file"], row["line"]))
+
+
+def report_changes(ref: str, github: bool) -> None:
+    def git(*args: str) -> str:
+        return subprocess.check_output(["git", *args], cwd=ROOT, text=True)
+
+    merge_base = subprocess.run(["git", "merge-base", ref, "HEAD"], cwd=ROOT,
+                                capture_output=True, text=True).stdout.strip()
+    base = merge_base or git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}").strip()
+    changed = git("diff", "--no-ext-diff", "--no-renames", "--name-status", "-z", base, "--",
+                  "CslibFrontier/").split("\0")
+    files = [(status, path) for status, path in zip(changed[0::2], changed[1::2])
+             if path.endswith(".lean")]
+    rows = long_proofs({path: git("show", f"{base}:{path}") for status, path in files if status != "A"},
+                       {path: (ROOT / path).read_text() for status, path in files if status != "D"})
+    lines = [f"### Long-proof notice (advisory)\n\n{len(rows)} added or lengthened proofs over "
+             f"{LONG_PROOF} lines. The review record's *Proofs* answer names each of them "
+             "(policy/review.md, \"Review record\").\n"]
+    lines += [f'- {row["body_lines"]} lines: `{row["full_name"]}` ({row["file"]}:{row["line"]})'
+              for row in rows]
+    report = "\n".join(lines) + "\n"
+    print(report, end="")
+    if github and os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+            summary.write(report)
 
 
 def summarize(rows: list[dict]) -> dict:
@@ -432,8 +530,13 @@ def main() -> None:
     parser.add_argument("--ref", help="measure a committed revision instead of the working tree")
     parser.add_argument("--json", type=Path, help="write full per-declaration data")
     parser.add_argument("--top", type=int, default=20)
+    parser.add_argument("--base", help="list only long proofs added or lengthened since this revision")
+    parser.add_argument("--github", action="store_true", help="with --base, write the job summary")
     args = parser.parse_args()
     self_check()
+    if args.base:
+        report_changes(args.base, args.github)
+        return
     commit = subprocess.check_output(
         ["git", "rev-parse", "--verify", "--end-of-options", (args.ref or "HEAD") + "^{commit}"],
         cwd=ROOT, text=True,

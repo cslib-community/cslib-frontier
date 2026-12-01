@@ -57,7 +57,8 @@ Sections 3–5][BenderFarachColtonKuszmaulKuszmaul2024]).
   `overmarsStep`, `epochTick`, `fastStepPure`: fast-branch operations and background deamortization
   ticks.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.fastToCsr`, `csrToFast`, `trySelfHeal`: in-place
-  mode transitions via `permuteByTarget`.
+  mode transitions via `permuteByTarget`; `fastToCsrAct` and `fastToCsrDest` are the active-slot
+  test and target index of `fastToCsr`'s permutation.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.whpInitPure`, `whpStepPure`, `whpRunPure`,
   `OvermarsBucketInv`, `ValidFastState`, `ValidWhpState`: top-level pure transitions and
   representation invariants.
@@ -67,6 +68,9 @@ Sections 3–5][BenderFarachColtonKuszmaulKuszmaul2024]).
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.whpInitPure_spec`: initial state validity.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.ValidFastState.fastFindLoc_spec`,
   `ValidFastState.fastQuery_spec`: exact fast-mode coordinate and value lookup for all seeds.
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.buildFbStart_spec`, `backPrefix_spec`,
+  `csrToFast_bounds_of_good`: prefix-sum layouts of `fastToCsr` / `csrToFast` and the capacity
+  bounds that `GoodSeedOnState` guarantees for `csrToFast`.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.ValidFastState.fastToCsr_spec`,
   `trySelfHeal_spec`, `csrStepOp_spec`: exact mode-conversion, self-healing, and fallback step
   specifications (full step and window theorems are proved in `SuccinctWhpModelStep` and
@@ -859,46 +863,40 @@ fallback guard fires. -/
   | 0 => 0
   | k + 1 => buildFbStart M bktCount k + (if k < M then bktCount k else 0)
 
-/-- Convert `FastState` in place via `permuteByTarget` into an equivalent `CsrState`. -/
-@[expose] def fastToCsr (n_max : ℕ) (fs : FastState) : CsrState :=
+/-- Whether physical slot `p` of `fs` holds a live item: a front slot `b * cf + loc` with
+`loc < bktCount b`, or a pool slot whose owner `(b, k)` points back to it. -/
+@[expose] def fastToCsrAct (n_max : ℕ) (fs : FastState) (p : ℕ) : Bool :=
   let M := numBucketsWhp n_max
   let cf := capFrontWhp n_max
   let cb := capBackWhp n_max
-  let frontTotal := M * cf
+  if p < M * cf then
+    if 0 < cf then decide (p / cf < M ∧ p % cf < fs.bktCount (p / cf)) else false
+  else
+    let poolIdx := p - M * cf
+    if poolIdx < poolSizeWhp n_max ∧ 0 < cb then
+      let enc := fs.poolOwner poolIdx
+      decide (enc / cb < M ∧ cf + enc % cb < fs.bktCount (enc / cb) ∧
+        fs.backPtr (enc / cb) (enc % cb) = poolIdx)
+    else false
+
+/-- CSR index `fbStart b + loc` that `fastToCsr` assigns to the item at physical slot `p` of
+coordinate `(b, loc)`. -/
+@[expose] def fastToCsrDest (n_max : ℕ) (fs : FastState) (p : ℕ) : ℕ :=
+  let M := numBucketsWhp n_max
+  let cf := capFrontWhp n_max
+  let cb := capBackWhp n_max
   let fb := buildFbStart M fs.bktCount
-  let act₀ : ℕ → Bool := fun p =>
-    if p < frontTotal then
-      if 0 < cf then
-        let b := p / cf
-        let loc := p % cf
-        decide (b < M ∧ loc < fs.bktCount b)
-      else false
-    else
-      let poolIdx := p - frontTotal
-      if poolIdx < poolSizeWhp n_max ∧ 0 < cb then
-        let enc := fs.poolOwner poolIdx
-        let b := enc / cb
-        let k := enc % cb
-        let loc := cf + k
-        decide (b < M ∧ loc < fs.bktCount b ∧ fs.backPtr b k = poolIdx)
-      else false
-  let dest : ℕ → ℕ := fun p =>
-    if p < frontTotal then
-      if 0 < cf then
-        let b := p / cf
-        let loc := p % cf
-        fb b + loc
-      else 0
-    else
-      let poolIdx := p - frontTotal
-      if 0 < cb then
-        let enc := fs.poolOwner poolIdx
-        let b := enc / cb
-        let k := enc % cb
-        fb b + cf + k
-      else 0
-  let pv := permuteByTarget n_max dest act₀ fs.quotArr fs.valArr
-  ⟨fb, pv.1, pv.2⟩
+  if p < M * cf then
+    if 0 < cf then fb (p / cf) + p % cf else 0
+  else
+    let enc := fs.poolOwner (p - M * cf)
+    if 0 < cb then fb (enc / cb) + cf + enc % cb else 0
+
+/-- Convert `FastState` in place via `permuteByTarget` into an equivalent `CsrState`. -/
+@[expose] def fastToCsr (n_max : ℕ) (fs : FastState) : CsrState :=
+  let pv := permuteByTarget n_max (fastToCsrDest n_max fs) (fastToCsrAct n_max fs)
+    fs.quotArr fs.valArr
+  ⟨buildFbStart (numBucketsWhp n_max) fs.bktCount, pv.1, pv.2⟩
 
 /-- Prefix sums of backyard excesses `∑_{b' < k} ((fbStart (b' + 1) - fbStart b') - capFront)`. -/
 @[expose] def buildBackPrefix (M cf : ℕ) (fbStart : ℕ → ℕ) : ℕ → ℕ
@@ -1456,41 +1454,50 @@ theorem ValidFastState.fastQuery_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_ma
 
 /-! ## Section 5: Mode transitions (`fastToCsr_spec`, `csrToFast_spec`, `trySelfHeal_spec`) -/
 
-private theorem buildFbStart_props (M : ℕ) (cnt : ℕ → ℕ) :
-    buildFbStart M cnt 0 = 0 ∧
-    (∀ b < M, buildFbStart M cnt (b + 1) = buildFbStart M cnt b + cnt b) ∧
-    (∀ k ≤ M, buildFbStart M cnt k = ∑ b ∈ range k, cnt b) := by
-  refine ⟨rfl, fun b hb => by simp [buildFbStart, hb], fun k hk => ?_⟩
+/-- Recurrence, summation, and monotonicity properties of the bucket-start prefix sums
+`buildFbStart`. -/
+theorem buildFbStart_spec (M : ℕ) (cnt : ℕ → ℕ) :
+    let fb := buildFbStart M cnt
+    fb 0 = 0 ∧ (∀ b < M, fb (b + 1) = fb b + cnt b) ∧ (∀ k ≤ M, fb k = ∑ b ∈ range k, cnt b) ∧
+    (∀ x y, x ≤ y → y ≤ M → fb x ≤ fb y) := by
+  have hadj : ∀ b < M, buildFbStart M cnt (b + 1) = buildFbStart M cnt b + cnt b :=
+    fun b hb => by simp [buildFbStart, hb]
+  refine ⟨rfl, hadj, fun k hk => ?_, fbStart_mono_of_adj fun b hb => by
+    rw [hadj b hb]; exact Nat.le_add_right _ _⟩
   induction k with
-  | zero => simp [buildFbStart]
-  | succ k ih =>
-    rw [Finset.sum_range_succ, ← ih (Nat.le_of_succ_le hk)]
-    simp [buildFbStart, Nat.lt_of_succ_le hk]
+  | zero => rfl
+  | succ k ih => rw [Finset.sum_range_succ, ← ih (Nat.le_of_succ_le hk), hadj k hk]
 
-private theorem buildBackPrefix_props (M cf : ℕ) (fb : ℕ → ℕ) :
-    buildBackPrefix M cf fb 0 = 0 ∧
-    (∀ b < M, buildBackPrefix M cf fb (b + 1) =
-      buildBackPrefix M cf fb b + ((fb (b + 1) - fb b) - cf)) ∧
-    (∀ k ≤ M, buildBackPrefix M cf fb k =
-      ∑ b ∈ range k, ((fb (b + 1) - fb b) - cf)) := by
-  refine ⟨rfl, fun b hb => by simp [buildBackPrefix, hb], fun k hk => ?_⟩
-  induction k with
-  | zero => simp [buildBackPrefix]
-  | succ k ih =>
-    rw [Finset.sum_range_succ, ← ih (Nat.le_of_succ_le hk)]
-    simp [buildBackPrefix, Nat.lt_of_succ_le hk]
+/-- Recurrence, summation, and monotonicity properties of `buildBackPrefix`: it is `buildFbStart`
+of the per-bucket backyard excesses. -/
+theorem backPrefix_spec (M cf : ℕ) (fbStart : ℕ → ℕ) :
+    let bp := buildBackPrefix M cf fbStart
+    bp 0 = 0 ∧
+    (∀ b < M, bp (b + 1) = bp b + ((fbStart (b + 1) - fbStart b) - cf)) ∧
+    (∀ k ≤ M, bp k = ∑ b ∈ range k, ((fbStart (b + 1) - fbStart b) - cf)) ∧
+    (∀ x y, x ≤ y → y ≤ M → bp x ≤ bp y) := by
+  have heq : ∀ k, buildBackPrefix M cf fbStart k =
+      buildFbStart M (fun b => (fbStart (b + 1) - fbStart b) - cf) k := fun k => by
+    induction k with
+    | zero => rfl
+    | succ k ih => simp only [buildBackPrefix, buildFbStart, ih]
+  simp only [heq]
+  exact buildFbStart_spec M _
 
 /-- Mixed-radix bound: a digit `l < c` after `b < M` full blocks stays below `M * c`. -/
 private theorem mul_add_lt_mul_of_lt {b l c M : ℕ} (hb : b < M) (hl : l < c) :
     b * c + l < M * c :=
   mul_comm c b ▸ Nat.mul_add_lt_mul_of_lt_of_lt hb hl
 
+/-- Mixed-radix decoding: `(b * c + l) / c = b` and `(b * c + l) % c = l` for a digit `l < c`. -/
+private theorem mul_add_divmod {b l c : ℕ} (hl : l < c) :
+    (b * c + l) / c = b ∧ (b * c + l) % c = l :=
+  (Nat.div_mod_unique (by omega)).mpr ⟨by ring, hl⟩
+
 /-- Mixed-radix injectivity: `b * c + l` with `l < c` determines `b` and `l`. -/
 private theorem eq_of_mul_add_eq {b₁ b₂ l₁ l₂ c : ℕ} (h₁ : l₁ < c) (h₂ : l₂ < c)
     (h : b₁ * c + l₁ = b₂ * c + l₂) : b₁ = b₂ ∧ l₁ = l₂ := by
-  have hd : ∀ b l, l < c → (b * c + l) / c = b := fun b l hl => by
-    rw [mul_comm, Nat.mul_add_div (by omega), Nat.div_eq_of_lt hl, Nat.add_zero]
-  obtain rfl : b₁ = b₂ := by rw [← hd b₁ l₁ h₁, h, hd b₂ l₂ h₂]
+  obtain rfl : b₁ = b₂ := by rw [← (mul_add_divmod (b := b₁) h₁).1, h, (mul_add_divmod h₂).1]
   exact ⟨rfl, by omega⟩
 
 private theorem fb_offset_inj {M : ℕ} {fb cnt : ℕ → ℕ}
@@ -1510,6 +1517,28 @@ private theorem fb_offset_inj {M : ℕ} {fb cnt : ℕ → ℕ}
     rw [hadj b₂ hb₂] at h1
     omega
 
+/-- `physSlot` is injective on live coordinates as soon as `backPtr` is injective on live
+backyard coordinates: front slots `b * cf + loc` are mixed-radix digits below `M * cf`, and
+backyard slots sit above them. -/
+private theorem FastState.physSlot_inj {n_max : ℕ} {fs : FastState}
+    (hbp : ∀ b₁ < numBucketsWhp n_max, ∀ k₁ < fs.bktCount b₁ - capFrontWhp n_max,
+      ∀ b₂ < numBucketsWhp n_max, ∀ k₂ < fs.bktCount b₂ - capFrontWhp n_max,
+        fs.backPtr b₁ k₁ = fs.backPtr b₂ k₂ → b₁ = b₂ ∧ k₁ = k₂)
+    {b₁ l₁ b₂ l₂ : ℕ} (hb₁ : b₁ < numBucketsWhp n_max) (hl₁ : l₁ < fs.bktCount b₁)
+    (hb₂ : b₂ < numBucketsWhp n_max) (hl₂ : l₂ < fs.bktCount b₂)
+    (heq : fs.physSlot n_max b₁ l₁ = fs.physSlot n_max b₂ l₂) : b₁ = b₂ ∧ l₁ = l₂ := by
+  dsimp only [FastState.physSlot] at heq
+  by_cases h1 : l₁ < capFrontWhp n_max <;> by_cases h2 : l₂ < capFrontWhp n_max <;>
+    simp only [h1, h2, ↓reduceIte] at heq
+  · exact eq_of_mul_add_eq h1 h2 heq
+  · have hlt := mul_add_lt_mul_of_lt hb₁ h1
+    omega
+  · have hlt := mul_add_lt_mul_of_lt hb₂ h2
+    omega
+  · obtain ⟨rfl, _⟩ := hbp b₁ hb₁ (l₁ - capFrontWhp n_max) (by omega) b₂ hb₂
+      (l₂ - capFrontWhp n_max) (by omega) (by omega)
+    exact ⟨rfl, by omega⟩
+
 /-- Physical slot `< n_max` and injectivity for any `ValidFastState`. -/
 theorem ValidFastState.physSlot_lt_and_inj {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     {fs : FastState} {dict : State U} (hv : ValidFastState c U V n_max θ fs dict) :
@@ -1522,28 +1551,17 @@ theorem ValidFastState.physSlot_lt_and_inj {c U V n_max : ℕ} {θ : SeedWhp c U
   let cf := capFrontWhp n_max
   have hM_cf : M * cf ≤ n_max :=
     (Nat.mul_le_mul_left M (Nat.sub_le _ _)).trans (Nat.mul_div_le n_max M)
-  refine ⟨fun b hb loc hloc => ?_, fun b₁ hb₁ l₁ hl₁ b₂ hb₂ l₂ hl₂ heq => ?_⟩
-  · change (if loc < cf then b * cf + loc else M * cf + fs.backPtr b (loc - cf)) < n_max
-    by_cases hlt : loc < cf
-    · rw [ite_eq_left hlt]
-      exact (mul_add_lt_mul_of_lt hb hlt).trans_le hM_cf
-    · rw [ite_eq_right hlt]
-      have hbp := (hv.backPtr_valid b hb (loc - cf) (by omega)).1
-      unfold poolSizeWhp at hbp
-      dsimp only [M, cf] at hM_cf hbp ⊢
-      omega
-  · change (if l₁ < cf then b₁ * cf + l₁ else M * cf + fs.backPtr b₁ (l₁ - cf)) =
-        (if l₂ < cf then b₂ * cf + l₂ else M * cf + fs.backPtr b₂ (l₂ - cf)) at heq
-    by_cases h1 : l₁ < cf <;> by_cases h2 : l₂ < cf <;>
-      simp only [h1, h2, ↓reduceIte] at heq
-    · exact eq_of_mul_add_eq h1 h2 heq
-    · have hlt : b₁ * cf + l₁ < M * cf := mul_add_lt_mul_of_lt hb₁ h1
-      omega
-    · have hlt : b₂ * cf + l₂ < M * cf := mul_add_lt_mul_of_lt hb₂ h2
-      omega
-    · obtain ⟨rfl, _⟩ := hv.backPtr_inj b₁ hb₁ (l₁ - cf) (by omega) b₂ hb₂ (l₂ - cf)
-        (by omega) (by omega)
-      exact ⟨rfl, by omega⟩
+  refine ⟨fun b hb loc hloc => ?_, fun b₁ hb₁ l₁ hl₁ b₂ hb₂ l₂ hl₂ =>
+    FastState.physSlot_inj hv.backPtr_inj hb₁ hl₁ hb₂ hl₂⟩
+  change (if loc < cf then b * cf + loc else M * cf + fs.backPtr b (loc - cf)) < n_max
+  by_cases hlt : loc < cf
+  · rw [ite_eq_left hlt]
+    exact (mul_add_lt_mul_of_lt hb hlt).trans_le hM_cf
+  · rw [ite_eq_right hlt]
+    have hbp := (hv.backPtr_valid b hb (loc - cf) (by omega)).1
+    unfold poolSizeWhp at hbp
+    dsimp only [M, cf] at hM_cf hbp ⊢
+    omega
 
 /-- `fastToCsr` converts any `ValidFastState` into a `ValidCsrState` preserving global `(q, v)`
 bounds. -/
@@ -1552,17 +1570,13 @@ theorem ValidFastState.fastToCsr_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_ma
     let csr := fastToCsr n_max fs
     ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict ∧
     (∀ p, csr.qArr p < 2 ^ quotBitsWhp U n_max ∧ csr.vArr p < max V 1) := by
-  let M := numBucketsWhp n_max
-  let cf := capFrontWhp n_max
-  let cb := capBackWhp n_max
-  let frontTotal := M * cf
-  obtain ⟨hfb0, hfb_adj, hfb_sum⟩ := buildFbStart_props M fs.bktCount
-  set fb := buildFbStart M fs.bktCount
+  obtain ⟨hfb0, hfb_adj, hfb_sum, -⟩ := buildFbStart_spec (numBucketsWhp n_max) fs.bktCount
+  set fb := buildFbStart (numBucketsWhp n_max) fs.bktCount with hfb_def
   obtain ⟨hp_lt, hp_inj⟩ := hv.physSlot_lt_and_inj
-  have hsum_le : fb M ≤ n_max := by
-    rw [hfb_sum M le_rfl]
-    let S := (range M).sigma fun b => range (fs.bktCount b)
-    have hcard_S : #S = ∑ b ∈ range M, fs.bktCount b := by
+  have hsum_le : fb (numBucketsWhp n_max) ≤ n_max := by
+    rw [hfb_sum _ le_rfl]
+    let S := (range (numBucketsWhp n_max)).sigma fun b => range (fs.bktCount b)
+    have hcard_S : #S = ∑ b ∈ range (numBucketsWhp n_max), fs.bktCount b := by
       simp [S, Finset.card_sigma]
     let fSlot : (b : ℕ) × ℕ → ℕ := fun x => fs.physSlot n_max x.1 x.2
     have hinj_S : Set.InjOn fSlot S := by
@@ -1574,121 +1588,63 @@ theorem ValidFastState.fastToCsr_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_ma
       image_subset_iff.mpr fun x hx =>
         let ⟨hb, hl⟩ := mem_sigma.mp hx
         mem_range.mpr (hp_lt x.1 (mem_range.mp hb) x.2 (mem_range.mp hl))
-    calc ∑ b ∈ range M, fs.bktCount b = #S := hcard_S.symm
+    calc ∑ b ∈ range (numBucketsWhp n_max), fs.bktCount b = #S := hcard_S.symm
       _ = #(S.image fSlot) := (card_image_of_injOn hinj_S).symm
       _ ≤ #(range n_max) := card_le_card hsub
       _ = n_max := card_range n_max
-  let act₀ : ℕ → Bool := fun p =>
-    if p < frontTotal then
-      if 0 < cf then
-        decide (p / cf < M ∧ p % cf < fs.bktCount (p / cf))
-      else false
-    else
-      let poolIdx := p - frontTotal
-      if poolIdx < poolSizeWhp n_max ∧ 0 < cb then
-        let enc := fs.poolOwner poolIdx
-        let b := enc / cb
-        let k := enc % cb
-        decide (b < M ∧ cf + k < fs.bktCount b ∧ fs.backPtr b k = poolIdx)
-      else false
-  let dest : ℕ → ℕ := fun p =>
-    if p < frontTotal then
-      if 0 < cf then fb (p / cf) + p % cf else 0
-    else
-      let poolIdx := p - frontTotal
-      if 0 < cb then
-        let enc := fs.poolOwner poolIdx
-        fb (enc / cb) + cf + enc % cb
-      else 0
-  have hact_fwd : ∀ b < M, ∀ loc < fs.bktCount b,
-      let p := fs.physSlot n_max b loc
-      act₀ p = true ∧ dest p = fb b + loc := by
+  -- The physical slot of a live coordinate `(b, loc)` is active and targets `fb b + loc`.
+  have hact_fwd : ∀ b < numBucketsWhp n_max, ∀ loc < fs.bktCount b,
+      fastToCsrAct n_max fs (fs.physSlot n_max b loc) = true ∧
+      fastToCsrDest n_max fs (fs.physSlot n_max b loc) = fb b + loc := by
     intro b hb loc hloc
-    change act₀ (if loc < cf then b * cf + loc else frontTotal + fs.backPtr b (loc - cf)) = true ∧
-      dest (if loc < cf then b * cf + loc else frontTotal + fs.backPtr b (loc - cf)) = fb b + loc
-    by_cases hlt : loc < cf
-    · simp only [hlt, ↓reduceIte]
-      have hcf_pos : 0 < cf := by omega
-      have hp_ft : b * cf + loc < frontTotal := mul_add_lt_mul_of_lt hb hlt
-      have hdiv : (b * cf + loc) / cf = b := by
-        rw [mul_comm, Nat.mul_add_div hcf_pos, Nat.div_eq_of_lt hlt, Nat.add_zero]
-      have hmod : (b * cf + loc) % cf = loc := by
-        rw [mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hlt]
-      dsimp only [act₀, dest]
-      simp [hp_ft, hcf_pos, hdiv, hmod, hb, hloc]
-    · simp only [hlt, ↓reduceIte]
-      set k := loc - cf
-      have hk_lt : k < fs.bktCount b - cf := by omega
-      have hcnt_le := hv.bktCount_le b hb
-      have hk_cb : k < cb := by
-        unfold totalLocalCoordsWhp at hcnt_le
-        dsimp only [cf, cb] at hcnt_le hk_lt ⊢
+    dsimp only [FastState.physSlot, fastToCsrAct, fastToCsrDest]
+    rw [← hfb_def]
+    by_cases hlt : loc < capFrontWhp n_max
+    · have hcf_pos : 0 < capFrontWhp n_max := by omega
+      obtain ⟨hdiv, hmod⟩ := mul_add_divmod (b := b) hlt
+      simp [hlt, mul_add_lt_mul_of_lt hb hlt, hcf_pos, hdiv, hmod, hb, hloc]
+    · have hk : loc - capFrontWhp n_max < fs.bktCount b - capFrontWhp n_max := by omega
+      obtain ⟨hbp_lt, hown⟩ := hv.backPtr_valid b hb _ hk
+      have hk_cb : loc - capFrontWhp n_max < capBackWhp n_max := by
+        have := hv.bktCount_le b hb
+        unfold totalLocalCoordsWhp at this
         omega
-      have hcb_pos : 0 < cb := by omega
-      obtain ⟨hbp_lt, hown⟩ := hv.backPtr_valid b hb k hk_lt
-      set poolIdx := fs.backPtr b k
-      have hn_ft : ¬(frontTotal + poolIdx < frontTotal) := by omega
-      have hsub_ft : frontTotal + poolIdx - frontTotal = poolIdx := by omega
-      have hdiv : (b * cb + k) / cb = b := by
-        rw [mul_comm, Nat.mul_add_div hcb_pos, Nat.div_eq_of_lt hk_cb, Nat.add_zero]
-      have hmod : (b * cb + k) % cb = k := by
-        rw [mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hk_cb]
-      have hcf_k : cf + k = loc := by omega
-      dsimp only [act₀, dest]
-      dsimp only [cb] at hdiv hmod hown hcb_pos ⊢
-      simp only [hn_ft, ↓reduceIte, hsub_ft, hbp_lt, hcb_pos, and_self, hown, hdiv, hmod,
-        hcf_k, hb, hloc]
-      exact ⟨decide_eq_true ⟨trivial, trivial, rfl⟩, by dsimp only [cf] at hcf_k ⊢; omega⟩
-  have hact_bwd : ∀ p < n_max, act₀ p = true →
-      ∃ b < M, ∃ loc < fs.bktCount b, p = fs.physSlot n_max b loc ∧ dest p = fb b + loc := by
-    intro p _ hact
-    dsimp only [act₀] at hact
-    by_cases hp_ft : p < frontTotal
-    · simp only [hp_ft, ↓reduceIte] at hact
-      by_cases hcf_pos : 0 < cf
-      · simp only [hcf_pos, ↓reduceIte, decide_eq_true_eq] at hact
-        set b := p / cf
-        set loc := p % cf
-        have hloc_cf : loc < cf := Nat.mod_lt p hcf_pos
-        have hp_eq : fs.physSlot n_max b loc = p := by
-          change (if loc < cf then b * cf + loc else frontTotal + fs.backPtr b (loc - cf)) = p
-          rw [ite_eq_left hloc_cf, mul_comm]
-          exact Nat.div_add_mod p cf
-        exact ⟨b, hact.1, loc, hact.2, hp_eq.symm, by simp [dest, hp_ft, hcf_pos, b, loc]⟩
-      · simp [hcf_pos] at hact
-    · simp only [hp_ft, ↓reduceIte] at hact
-      set poolIdx := p - frontTotal
-      by_cases hcond : poolIdx < poolSizeWhp n_max ∧ 0 < cb
-      · rw [ite_eq_left hcond] at hact
-        simp only [decide_eq_true_eq] at hact
-        set enc := fs.poolOwner poolIdx
-        set b := enc / cb
-        set k := enc % cb
-        set loc := cf + k
-        have hn_lt : ¬(loc < cf) := by omega
-        have hp_eq : fs.physSlot n_max b loc = p := by
-          change (if loc < cf then b * cf + loc else frontTotal + fs.backPtr b (loc - cf)) = p
-          simp only [hn_lt, ↓reduceIte, loc, Nat.add_sub_cancel_left, hact.2.2]
-          dsimp only [poolIdx]; omega
-        refine ⟨b, hact.1, loc, hact.2.1, hp_eq.symm, ?_⟩
-        simp only [dest, hp_ft, hcond.2, ↓reduceIte]
-        dsimp only [poolIdx, enc, b, k, loc]; omega
-      · simp [hcond] at hact
-  have hdest_inj : ∀ s₁ < n_max, ∀ s₂ < n_max, act₀ s₁ = true → act₀ s₂ = true →
-      dest s₁ = dest s₂ → s₁ = s₂ := by
-    intro s₁ hs₁ s₂ hs₂ ha₁ ha₂ hd_eq
-    obtain ⟨b₁, hb₁, l₁, hl₁, rfl, hd₁⟩ := hact_bwd s₁ hs₁ ha₁
-    obtain ⟨b₂, hb₂, l₂, hl₂, rfl, hd₂⟩ := hact_bwd s₂ hs₂ ha₂
-    obtain ⟨rfl, rfl⟩ := fb_offset_inj hfb_adj hb₁ hl₁ hb₂ hl₂ (hd₁.symm.trans (hd_eq.trans hd₂))
+      obtain ⟨hdiv, hmod⟩ := mul_add_divmod (b := b) hk_cb
+      simp only [hlt, ↓reduceIte, Nat.add_sub_cancel_left, hbp_lt, hown, hdiv, hmod, hb, true_and,
+        and_true, Nat.not_lt.mpr (Nat.le_add_right _ _), show 0 < capBackWhp n_max by omega,
+        decide_eq_true_eq]
+      omega
+  -- Conversely, every active slot is the physical slot of a live coordinate.
+  have hact_bwd : ∀ p, fastToCsrAct n_max fs p = true →
+      ∃ b < numBucketsWhp n_max, ∃ loc < fs.bktCount b, p = fs.physSlot n_max b loc := by
+    intro p hact
+    dsimp only [fastToCsrAct] at hact
+    split_ifs at hact with hp_ft hcf_pos hcond
+    · rw [decide_eq_true_eq] at hact
+      refine ⟨_, hact.1, _, hact.2, ?_⟩
+      rw [FastState.physSlot, ite_eq_left (Nat.mod_lt p hcf_pos), mul_comm]
+      exact (Nat.div_add_mod p _).symm
+    · rw [decide_eq_true_eq] at hact
+      refine ⟨_, hact.1, _, hact.2.1, ?_⟩
+      rw [FastState.physSlot, ite_eq_right (by omega), Nat.add_sub_cancel_left, hact.2.2]
+      omega
+  have hdest_inj : ∀ s₁ < n_max, ∀ s₂ < n_max, fastToCsrAct n_max fs s₁ = true →
+      fastToCsrAct n_max fs s₂ = true →
+      fastToCsrDest n_max fs s₁ = fastToCsrDest n_max fs s₂ → s₁ = s₂ := by
+    intro s₁ _ s₂ _ ha₁ ha₂ hd_eq
+    obtain ⟨b₁, hb₁, l₁, hl₁, rfl⟩ := hact_bwd s₁ ha₁
+    obtain ⟨b₂, hb₂, l₂, hl₂, rfl⟩ := hact_bwd s₂ ha₂
+    rw [(hact_fwd b₁ hb₁ l₁ hl₁).2, (hact_fwd b₂ hb₂ l₂ hl₂).2] at hd_eq
+    obtain ⟨rfl, rfl⟩ := fb_offset_inj hfb_adj hb₁ hl₁ hb₂ hl₂ hd_eq
     rfl
   obtain ⟨hplaced, hqv'⟩ := permuteByTarget_spec hdest_inj hv.qv_global
   dsimp only [fastToCsr]
-  change ValidCsrState U V n_max (bktHash c U n_max θ.1)
-      ⟨fb, (permuteByTarget n_max dest act₀ fs.quotArr fs.valArr).1,
-        (permuteByTarget n_max dest act₀ fs.quotArr fs.valArr).2⟩ dict ∧ _
-  set q' := (permuteByTarget n_max dest act₀ fs.quotArr fs.valArr).1
-  set v' := (permuteByTarget n_max dest act₀ fs.quotArr fs.valArr).2
-  have hqv_eq : ∀ b < M, ∀ loc < fs.bktCount b,
+  rw [← hfb_def]
+  set q' := (permuteByTarget n_max (fastToCsrDest n_max fs) (fastToCsrAct n_max fs) fs.quotArr
+    fs.valArr).1
+  set v' := (permuteByTarget n_max (fastToCsrDest n_max fs) (fastToCsrAct n_max fs) fs.quotArr
+    fs.valArr).2
+  have hqv_eq : ∀ b < numBucketsWhp n_max, ∀ loc < fs.bktCount b,
       q' (fb b + loc) = fs.quotArr (fs.physSlot n_max b loc) ∧
       v' (fb b + loc) = fs.valArr (fs.physSlot n_max b loc) := fun b hb loc hloc => by
     obtain ⟨ha, hd⟩ := hact_fwd b hb loc hloc
@@ -1713,7 +1669,7 @@ theorem ValidFastState.fastToCsr_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_ma
     have hdm := hv.dict_map u
     dsimp only at hdm
     set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
-    have hb_lt : b < M := feistelBucket_lt (bWhp n_max) _ u.val
+    have hb_lt : b < numBucketsWhp n_max := feistelBucket_lt (bWhp n_max) _ u.val
     refine ⟨hdm.1.trans ⟨fun hall i hlo hhi => ?_, fun hall loc hloc => ?_⟩,
       fun v => (hdm.2 v).trans ⟨?_, ?_⟩⟩
     · rw [hfb_adj b hb_lt] at hhi
@@ -1796,6 +1752,80 @@ private theorem buildBucketSlice_spec {c U n_max : ℕ} (hth : whpThreshold c �
           fun ⟨hlt, _, heq⟩ => ⟨(Nat.lt_succ_iff_lt_or_eq.mp hlt).resolve_right
             fun e => hfp (heq.symm.trans (congrArg fpFn e)), trivial, heq⟩⟩
 
+/-- Under `GoodSeedOnState`, every bucket's backyard overflow fits within `capBackWhp n_max`, total
+bucket load fits within `totalLocalCoordsWhp n_max`, and total backyard occupancy fits within
+`poolSizeWhp n_max`. -/
+theorem csrToFast_bounds_of_good {c U V n_max : ℕ}
+    (hth : whpThreshold c ≤ n_max)
+    {θ : SeedWhp c U n_max} {csr : CsrState} {dict : Dictionary.State U}
+    (hcsr : ValidCsrState U V n_max (bktHash c U n_max θ.1) csr dict)
+    (hgood : GoodSeedOnState c U n_max θ dict) :
+    let M := numBucketsWhp n_max
+    let cf := capFrontWhp n_max
+    let cb := capBackWhp n_max
+    let bp := buildBackPrefix M cf csr.fbStart
+    (∀ b < M,
+      (csr.fbStart (b + 1) - csr.fbStart b) - cf < cb ∧
+      csr.fbStart (b + 1) - csr.fbStart b ≤ totalLocalCoordsWhp n_max) ∧
+    bp M ≤ poolSizeWhp n_max := by
+  obtain ⟨hcard_b, hcard_dom⟩ := hcsr.bucket_and_dom_card
+  obtain ⟨_, _, hfbM_le, _, _, _⟩ := hcsr
+  obtain ⟨_, _, hbp_sum, _⟩ := backPrefix_spec (numBucketsWhp n_max) (capFrontWhp n_max)
+    csr.fbStart
+  let X_fin : Fin (numBucketsWhp n_max) → ℕ :=
+    fun b => csr.fbStart (b.val + 1) - csr.fbStart b.val
+  have hsum_X : ∑ b : Fin (numBucketsWhp n_max), X_fin b = csr.fbStart (numBucketsWhp n_max) := by
+    rw [← hcard_dom, card_eq_sum_card_fiberwise (t := univ)
+      (f := fun u => (⟨_, feistelBucket_lt (bWhp n_max) (bktHash c U n_max θ.1) u.val⟩ :
+        Fin (numBucketsWhp n_max))) fun _ _ => mem_univ _]
+    exact Fintype.sum_congr _ _ fun b => by simp [X_fin, ← hcard_b b, Fin.ext_iff]
+  obtain ⟨hback_lt_cb, _, hpool_le⟩ := sum_sub_capFront_le_poolSize hth X_fin
+    (hsum_X.trans_le hfbM_le)
+    (fun b => by simpa only [hcard_b b, hcard_dom, ← hsum_X] using (hgood.2.1 b).1)
+    (fun b => by simpa only [hcard_b b, hcard_dom, ← hsum_X] using (hgood.2.1 b).2)
+  refine ⟨fun b hb => ?_, ?_⟩
+  · have hcb := hback_lt_cb ⟨b, hb⟩
+    dsimp only [X_fin] at hcb
+    exact ⟨hcb, by unfold totalLocalCoordsWhp; omega⟩
+  · rwa [hbp_sum _ le_rfl, ← Fin.sum_univ_eq_sum_range (fun b => (csr.fbStart (b + 1) -
+      csr.fbStart b) - capFrontWhp n_max)]
+
+/-! ### Field equations of `csrToFast` -/
+
+section CsrToFastFields
+
+variable {c U n_max : ℕ} {θ : SeedWhp c U n_max} {csr : CsrState} {salts : ℕ → ℕ} {b : ℕ}
+
+private theorem csrToFast_locState {loc : ℕ} (hb : b < numBucketsWhp n_max)
+    (hloc : loc < (csrToFast c U n_max θ csr salts).bktCount b) :
+    (csrToFast c U n_max θ csr salts).locState b loc = 1 :=
+  ite_eq_left ⟨hb, hloc⟩
+
+private theorem csrToFast_bktSalt (hb : b < numBucketsWhp n_max) :
+    (csrToFast c U n_max θ csr salts).bktSalt b = salts b :=
+  ite_eq_left hb
+
+private theorem csrToFast_backPtr {k : ℕ} (hb : b < numBucketsWhp n_max)
+    (hk : k < (csrToFast c U n_max θ csr salts).bktCount b - capFrontWhp n_max) :
+    (csrToFast c U n_max θ csr salts).backPtr b k =
+      buildBackPrefix (numBucketsWhp n_max) (capFrontWhp n_max) csr.fbStart b + k :=
+  ite_eq_left ⟨hb, hk⟩
+
+private theorem csrToFast_poolFreeStack {j : ℕ}
+    (hj : j < (csrToFast c U n_max θ csr salts).poolFreeTop) :
+    (csrToFast c U n_max θ csr salts).poolFreeStack j =
+      buildBackPrefix (numBucketsWhp n_max) (capFrontWhp n_max) csr.fbStart
+        (numBucketsWhp n_max) + j :=
+  ite_eq_left hj
+
+private theorem csrToFast_liveSlice (hb : b < numBucketsWhp n_max) :
+    let fs := csrToFast c U n_max θ csr salts
+    fs.slices (fs.liveSliceIdx b) =
+      buildBucketSlice c U n_max θ fs.quotArr fs.backPtr b (salts b) (fs.bktCount b) := by
+  simp [csrToFast, FastState.liveSliceIdx, hb]
+
+end CsrToFastFields
+
 /-- `trySelfHeal` preserves `ValidWhpState` and, whenever `GoodSeedOnState c U n_max θ dict` holds,
 produces a clean `.fast` state (`Buf[0] = emptyBufTrie`, `Buf[1] = emptyBufTrie`, `epochClock = 0`,
 `rebStage = 5`). -/
@@ -1820,322 +1850,199 @@ theorem trySelfHeal_spec {c U V n_max : ℕ} (hth : whpThreshold c ≤ n_max)
   cases hok : ok
   · simp only [Bool.false_eq_true, ↓reduceIte]
     exact ⟨⟨hth, hcsr, hqv⟩, fun hgood => absurd (hchk.1.mpr hgood) (by simp [hok])⟩
-  · simp only [↓reduceIte]
-    have hgood : GoodSeedOnState c U n_max θ dict := hchk.1.mp hok
-    have hsalts := hchk.2 hok
-    obtain ⟨hcard_b, hcard_dom⟩ := hcsr.bucket_and_dom_card
-    obtain ⟨hfb0, hadj, hfbM_le, hvalid_i, hinj_q, hmap⟩ := hcsr
-    obtain ⟨hbp0, hbp_adj, hbp_sum⟩ :=
-      buildBackPrefix_props (numBucketsWhp n_max) (capFrontWhp n_max) csr.fbStart
-    set bp := buildBackPrefix (numBucketsWhp n_max) (capFrontWhp n_max) csr.fbStart
-    -- Apply `sum_sub_capFront_le_poolSize` via `GoodSeedOnState`'s `BalancedBuckets`!
-    let X_fin : Fin (numBucketsWhp n_max) → ℕ :=
-      fun b => csr.fbStart (b.val + 1) - csr.fbStart b.val
-    have hsum_X : ∑ b : Fin (numBucketsWhp n_max), X_fin b = csr.fbStart (numBucketsWhp n_max) := by
-      rw [← hcard_dom, Finset.card_eq_sum_card_fiberwise (t := univ) fun u _ => Finset.mem_univ
-        (⟨_, feistelBucket_lt (bWhp n_max) (bktHash c U n_max θ.1) u.val⟩ :
-          Fin (numBucketsWhp n_max))]
-      exact Fintype.sum_congr _ _ fun b => by simp only [Fin.ext_iff, hcard_b, X_fin]
-    obtain ⟨hback_lt_cb, _, hpool_le⟩ := sum_sub_capFront_le_poolSize hth X_fin
-      (hsum_X.trans_le hfbM_le)
-      (fun b => by simpa only [hcard_b b, hcard_dom, ← hsum_X] using (hgood.2.1 b).1)
-      (fun b => by simpa only [hcard_b b, hcard_dom, ← hsum_X] using (hgood.2.1 b).2)
-    let bktCnt : ℕ → ℕ := fun b =>
-      if b < numBucketsWhp n_max then csr.fbStart (b + 1) - csr.fbStart b else 0
-    have hbktCnt_le : ∀ b < numBucketsWhp n_max, bktCnt b ≤ totalLocalCoordsWhp n_max := by
-      intro b hb
-      have hcb := hback_lt_cb ⟨b, hb⟩
-      simp only [bktCnt, hb, ↓reduceIte, totalLocalCoordsWhp]
-      dsimp only [X_fin] at hcb; omega
-    have hbpM_eq : bp (numBucketsWhp n_max) =
-        ∑ b : Fin (numBucketsWhp n_max), (X_fin b - capFrontWhp n_max) := by
-      rw [hbp_sum (numBucketsWhp n_max) le_rfl, ← Fin.sum_univ_eq_sum_range]
-    have htotalBack_le : bp (numBucketsWhp n_max) ≤ poolSizeWhp n_max := hbpM_eq ▸ hpool_le
-    -- Set up `permuteByTarget` for `csrToFast`
-    let backPtr : ℕ → ℕ → ℕ := fun b k =>
-      if b < numBucketsWhp n_max ∧ k < bktCnt b - capFrontWhp n_max then bp b + k else 0
-    let act₀ : ℕ → Bool := fun i => decide (i < csr.fbStart (numBucketsWhp n_max))
-    let dest : ℕ → ℕ := fun i =>
-      let b := csrBucketOfIdx csr.fbStart i (numBucketsWhp n_max)
-      let loc := i - csr.fbStart b
-      if loc < capFrontWhp n_max then b * capFrontWhp n_max + loc
-      else numBucketsWhp n_max * capFrontWhp n_max + backPtr b (loc - capFrontWhp n_max)
-    have hbp_adj' : ∀ b < numBucketsWhp n_max,
-        bp (b + 1) = bp b + (bktCnt b - capFrontWhp n_max) := fun b hb => by
-      rw [hbp_adj b hb]; dsimp only [bktCnt]; simp only [hb, ↓reduceIte]
-    have hdest_inj : ∀ i₁ < n_max, ∀ i₂ < n_max, act₀ i₁ = true → act₀ i₂ = true →
-        dest i₁ = dest i₂ → i₁ = i₂ := by
-      intro i₁ _ i₂ _ ha₁ ha₂ hd_eq
-      simp only [act₀, decide_eq_true_eq] at ha₁ ha₂
-      obtain ⟨hb₁, hlo₁, hhi₁⟩ := csrBucketOfIdx_spec hfb0 hadj (numBucketsWhp n_max) le_rfl i₁ ha₁
-      obtain ⟨hb₂, hlo₂, hhi₂⟩ := csrBucketOfIdx_spec hfb0 hadj (numBucketsWhp n_max) le_rfl i₂ ha₂
-      set b₁ := csrBucketOfIdx csr.fbStart i₁ (numBucketsWhp n_max)
-      set b₂ := csrBucketOfIdx csr.fbStart i₂ (numBucketsWhp n_max)
-      set l₁ := i₁ - csr.fbStart b₁
-      set l₂ := i₂ - csr.fbStart b₂
-      have hl₁ : l₁ < bktCnt b₁ := by dsimp only [bktCnt]; simp only [hb₁, ↓reduceIte]; omega
-      have hl₂ : l₂ < bktCnt b₂ := by dsimp only [bktCnt]; simp only [hb₂, ↓reduceIte]; omega
-      dsimp only [dest] at hd_eq
-      change (if l₁ < capFrontWhp n_max then b₁ * capFrontWhp n_max + l₁
-          else numBucketsWhp n_max * capFrontWhp n_max + backPtr b₁ (l₁ - capFrontWhp n_max)) =
-        (if l₂ < capFrontWhp n_max then b₂ * capFrontWhp n_max + l₂
-          else numBucketsWhp n_max * capFrontWhp n_max + backPtr b₂ (l₂ - capFrontWhp n_max))
-        at hd_eq
-      by_cases h1 : l₁ < capFrontWhp n_max <;> by_cases h2 : l₂ < capFrontWhp n_max <;>
-        simp only [h1, h2, ↓reduceIte] at hd_eq
-      · obtain ⟨hb_eq, hl_eq⟩ := eq_of_mul_add_eq h1 h2 hd_eq
-        dsimp only [l₁, l₂] at hl_eq
-        rw [hb_eq] at hlo₁ hl_eq
+  simp only [↓reduceIte]
+  refine ⟨?_, fun _ => ⟨_, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+  have hsalts := hchk.2 hok
+  obtain ⟨hbnd, htotalBack_le⟩ := csrToFast_bounds_of_good hth hcsr (hchk.1.mp hok)
+  obtain ⟨hfb0, hadj, hfbM_le, hvalid_i, hinj_q, hmap⟩ := hcsr
+  obtain ⟨hbp0, hbp_adj, hbp_sum, hbp_mono⟩ :=
+    backPrefix_spec (numBucketsWhp n_max) (capFrontWhp n_max) csr.fbStart
+  set bp := buildBackPrefix (numBucketsWhp n_max) (capFrontWhp n_max) csr.fbStart with hbp_def
+  set fs := csrToFast c U n_max θ csr salts
+  change ValidFastState c U V n_max θ fs dict
+  have hcnt : ∀ b < numBucketsWhp n_max, fs.bktCount b = csr.fbStart (b + 1) - csr.fbStart b :=
+    fun _ hb => ite_eq_left hb
+  -- Backyard coordinate `k` of bucket `b` is pool index `bp b + k`, inside `bp`'s `b`-th block.
+  have hbp_lt : ∀ b < numBucketsWhp n_max, ∀ k < fs.bktCount b - capFrontWhp n_max,
+      bp b + k < bp (b + 1) ∧ bp (b + 1) ≤ bp (numBucketsWhp n_max) :=
+    fun b hb k hk => ⟨by rw [hbp_adj b hb, ← hcnt b hb]; omega, hbp_mono _ _ hb le_rfl⟩
+  have hbp_inj : ∀ b₁ < numBucketsWhp n_max, ∀ k₁ < fs.bktCount b₁ - capFrontWhp n_max,
+      ∀ b₂ < numBucketsWhp n_max, ∀ k₂ < fs.bktCount b₂ - capFrontWhp n_max,
+      fs.backPtr b₁ k₁ = fs.backPtr b₂ k₂ → b₁ = b₂ ∧ k₁ = k₂ := by
+    intro b₁ hb₁ k₁ hk₁ b₂ hb₂ k₂ hk₂ heq
+    rw [csrToFast_backPtr hb₁ hk₁, csrToFast_backPtr hb₂ hk₂] at heq
+    rw [hcnt _ hb₁] at hk₁; rw [hcnt _ hb₂] at hk₂
+    exact fb_offset_inj hbp_adj hb₁ hk₁ hb₂ hk₂ heq
+  -- `csrToFast` moves CSR index `i` of bucket `B i` to the physical slot of `(B i, i - fb (B i))`.
+  let B : ℕ → ℕ := fun i => csrBucketOfIdx csr.fbStart i (numBucketsWhp n_max)
+  let act₀ : ℕ → Bool := fun i => decide (i < csr.fbStart (numBucketsWhp n_max))
+  let dest : ℕ → ℕ := fun i => fs.physSlot n_max (B i) (i - csr.fbStart (B i))
+  have hdest_inj : ∀ i₁ < n_max, ∀ i₂ < n_max, act₀ i₁ = true → act₀ i₂ = true →
+      dest i₁ = dest i₂ → i₁ = i₂ := by
+    intro i₁ _ i₂ _ ha₁ ha₂ hd_eq
+    simp only [act₀, decide_eq_true_eq] at ha₁ ha₂
+    have hB_spec : ∀ i < csr.fbStart (numBucketsWhp n_max),
+        B i < numBucketsWhp n_max ∧ csr.fbStart (B i) ≤ i ∧ i < csr.fbStart (B i + 1) :=
+      csrBucketOfIdx_spec hfb0 hadj _ le_rfl
+    obtain ⟨hb₁, hlo₁, hhi₁⟩ := hB_spec i₁ ha₁
+    obtain ⟨hb₂, hlo₂, hhi₂⟩ := hB_spec i₂ ha₂
+    obtain ⟨hB, hl⟩ := FastState.physSlot_inj hbp_inj hb₁ (by rw [hcnt _ hb₁]; omega) hb₂
+      (by rw [hcnt _ hb₂]; omega) hd_eq
+    rw [hB] at hl hlo₁
+    omega
+  obtain ⟨hplaced, hqv'⟩ := permuteByTarget_spec hdest_inj hqv
+  have hqv_at : ∀ b < numBucketsWhp n_max, ∀ loc < fs.bktCount b,
+      fs.quotArr (fs.physSlot n_max b loc) = csr.qArr (csr.fbStart b + loc) ∧
+      fs.valArr (fs.physSlot n_max b loc) = csr.vArr (csr.fbStart b + loc) := by
+    intro b hb loc hloc
+    rw [hcnt b hb] at hloc
+    have hi_hi : csr.fbStart b + loc < csr.fbStart (b + 1) := by omega
+    have hi_N := hi_hi.trans_le (fbStart_mono_of_adj hadj _ (numBucketsWhp n_max) hb le_rfl)
+    have hp := hplaced _ (hi_N.trans_le hfbM_le) (decide_eq_true hi_N)
+    have hd : dest (csr.fbStart b + loc) = fs.physSlot n_max b loc := by
+      simp only [dest, B, csrBucketOfIdx_eq_of_in_range hfb0 hadj hb (by omega) hi_hi,
+        Nat.add_sub_cancel_left]
+    rw [hd] at hp
+    exact hp
+  have hX3 : ∀ b < numBucketsWhp n_max, fs.bktCount b ≤ 3 * (slabScale n_max) ^ 12 := fun b hb =>
+    (hcnt b hb ▸ (hbnd b hb).2).trans totalLocalCoordsWhp_le_three_mul
+  -- Fingerprints of a live bucket under its discovered salt are injective on local coordinates.
+  have hfp_inj : ∀ b < numBucketsWhp n_max, ∀ l₁ < fs.bktCount b, ∀ l₂ < fs.bktCount b,
+      fs.fpAt c U n_max θ (salts b) b l₁ = fs.fpAt c U n_max θ (salts b) b l₂ → l₁ = l₂ := by
+    intro b hb
+    obtain ⟨hs_b, hinj_b⟩ := hsalts ⟨b, hb⟩
+    -- Each live coordinate `l` holds a key of bucket `b` whose fingerprint is `fpAt … l`.
+    have hkey : ∀ l < fs.bktCount b, ∃ u ∈ (Dictionary.dom dict).filter
+        (fun u => feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b),
+        fs.fpAt c U n_max θ (salts b) b l = fpHash c U n_max θ.2 ⟨salts b, hs_b⟩ u ∧
+        keyQuotient (bWhp n_max) u.val = csr.qArr (csr.fbStart b + l) := by
+      intro l hl
+      have hkv : fs.keyValAt c U n_max θ.1 b l =
+          feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1) b
+            (csr.qArr (csr.fbStart b + l)) := by
+        rw [FastState.keyValAt, (hqv_at b hb l hl).1]
+      rw [hcnt b hb] at hl
+      have hp := hvalid_i b hb (csr.fbStart b + l) (by omega) (by omega)
+      have hU : fs.keyValAt c U n_max θ.1 b l < U := hkv ▸ hp.1
+      refine ⟨⟨_, hU⟩, ?_, by simp [FastState.fpAt, hs_b, hU], by
+        dsimp only; rw [hkv]; exact hp.2.2.1⟩
+      rw [mem_filter, Dictionary.mem_dom_iff]
+      refine ⟨⟨csr.vArr (csr.fbStart b + l), ((hmap _).2 _).mpr ?_⟩, by
+        dsimp only; rw [hkv]; exact hp.2.1⟩
+      dsimp only
+      rw [hkv, hp.2.1, hp.2.2.1]
+      exact ⟨csr.fbStart b + l, by omega, by omega, rfl, rfl⟩
+    intro l₁ hl₁ l₂ hl₂ hfp_eq
+    obtain ⟨u₁, hm₁, hf₁, hq₁⟩ := hkey l₁ hl₁
+    obtain ⟨u₂, hm₂, hf₂, hq₂⟩ := hkey l₂ hl₂
+    have hu := hinj_b hm₁ hm₂ (hf₁.symm.trans (hfp_eq.trans hf₂))
+    subst hu
+    rw [hcnt b hb] at hl₁ hl₂
+    have := hinj_q b hb _ _ (by omega) (by omega) (by omega) (by omega) (hq₁.symm.trans hq₂)
+    omega
+  have hq_pos : 0 < qEpochWhp n_max := by
+    unfold qEpochWhp; have := slabScale_pos n_max; positivity
+  have hinL : ∀ b < numBucketsWhp n_max, ∀ loc < fs.bktCount b,
+      inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) (fs.locState b loc) = true :=
+    fun b hb loc hloc => by rw [csrToFast_locState hb hloc]; rfl
+  refine
+    { hth := hth
+      curEp_or := Or.inl rfl
+      epochClock_lt := hq_pos
+      rebStage_le := le_rfl
+      rebCollision_zero := rfl
+      qv_global := hqv'
+      bktCount_le := fun b hb => hcnt b hb ▸ (hbnd b hb).2
+      bktCount_ge_zero := fun b hb => ite_eq_right (Nat.not_lt.mpr hb)
+      locState_active := fun b hb loc hloc => by rw [csrToFast_locState hb hloc]; omega
+      locState_inactive := fun b loc hnot => ite_eq_right hnot
+      active_item := fun b hb loc hloc => by
+        obtain ⟨hq_e, hv_e⟩ := hqv_at b hb loc hloc
+        rw [hcnt b hb] at hloc
+        have hp := hvalid_i b hb (csr.fbStart b + loc) (by omega) (by omega)
+        dsimp only [FastState.keyValAt]
+        rw [hq_e, hv_e]
+        exact ⟨hp.1, hp.2.1, hp.2.2.1, hp.2.2.2.2⟩
+      quot_inj := fun b hb l₁ hl₁ l₂ hl₂ hqe => by
+        rw [(hqv_at b hb l₁ hl₁).1, (hqv_at b hb l₂ hl₂).1] at hqe
+        rw [hcnt b hb] at hl₁ hl₂
+        have := hinj_q b hb _ _ (by omega) (by omega) (by omega) (by omega) hqe
         omega
-      · have hlt := mul_add_lt_mul_of_lt hb₁ h1
+      dict_map := fun u => by
+        have hm_u := hmap u
+        dsimp only at hm_u ⊢
+        set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+        have hb : b < numBucketsWhp n_max := feistelBucket_lt (bWhp n_max) _ u.val
+        have hb_cnt := hcnt b hb
+        refine ⟨hm_u.1.trans ⟨fun hall loc hloc => ?_, fun hall i hlo hhi => ?_⟩,
+          fun v => (hm_u.2 v).trans ⟨?_, ?_⟩⟩
+        · rw [(hqv_at b hb loc hloc).1]
+          exact hall (csr.fbStart b + loc) (by omega) (by omega)
+        · rw [← Nat.add_sub_of_le hlo, ← (hqv_at b hb (i - csr.fbStart b) (by omega)).1]
+          exact hall _ (by omega)
+        · rintro ⟨i, hlo, hhi, hqe, hve⟩
+          rw [← Nat.add_sub_of_le hlo] at hqe hve
+          exact ⟨i - csr.fbStart b, by omega,
+            (hqv_at b hb _ (by omega)).1.trans hqe, (hqv_at b hb _ (by omega)).2.trans hve⟩
+        · rintro ⟨loc, hloc_f, hqe, hve⟩
+          exact ⟨csr.fbStart b + loc, by omega, by omega,
+            (hqv_at b hb loc hloc_f).1.symm.trans hqe, (hqv_at b hb loc hloc_f).2.symm.trans hve⟩
+      poolFreeTop_le := Nat.sub_le _ _
+      backPtr_valid := fun b hb k hk => by
+        obtain ⟨hhi, hle⟩ := hbp_lt b hb k hk
+        have hb_idx := csrBucketOfIdx_eq_of_in_range hbp0
+          (fun x hx => hbp_mono _ _ (Nat.le_succ x) hx) hb (Nat.le_add_right _ _) hhi
+        rw [csrToFast_backPtr hb hk, ← hbp_def]
+        change bp b + k < _ ∧ (if bp b + k < bp (numBucketsWhp n_max) then
+          csrBucketOfIdx bp (bp b + k) (numBucketsWhp n_max) * capBackWhp n_max +
+            (bp b + k - bp _) else 0) = _
+        rw [ite_eq_left (by omega), hb_idx]
+        exact ⟨by omega, by omega⟩
+      freeStack_lt := fun j hj => by
+        rw [csrToFast_poolFreeStack hj, ← hbp_def]
+        change j < poolSizeWhp n_max - bp (numBucketsWhp n_max) at hj
         omega
-      · have hlt := mul_add_lt_mul_of_lt hb₂ h2
+      backPtr_inj := hbp_inj
+      freeStack_inj := fun j₁ hj₁ j₂ hj₂ heq => by
+        rw [csrToFast_poolFreeStack hj₁, csrToFast_poolFreeStack hj₂] at heq
         omega
-      · have hk₁ : l₁ - capFrontWhp n_max < bktCnt b₁ - capFrontWhp n_max := by omega
-        have hk₂ : l₂ - capFrontWhp n_max < bktCnt b₂ - capFrontWhp n_max := by omega
-        have hbp_eq : bp b₁ + (l₁ - capFrontWhp n_max) = bp b₂ + (l₂ - capFrontWhp n_max) := by
-          dsimp only [backPtr] at hd_eq
-          simp only [hb₁, hk₁, hb₂, hk₂, and_self, ↓reduceIte] at hd_eq
-          omega
-        obtain ⟨hb_eq, hk_eq⟩ := fb_offset_inj hbp_adj' hb₁ hk₁ hb₂ hk₂ hbp_eq
-        have hl_eq : l₁ = l₂ := by omega
-        dsimp only [l₁, l₂] at hl_eq
-        rw [hb_eq] at hlo₁ hl_eq
+      back_free_disj := fun b hb k hk j hj => by
+        rw [csrToFast_backPtr hb hk, csrToFast_poolFreeStack hj, ← hbp_def]
+        change j < poolSizeWhp n_max - bp (numBucketsWhp n_max) at hj
+        have := hbp_lt b hb k hk
         omega
-    obtain ⟨hplaced, hqv'⟩ := permuteByTarget_spec hdest_inj hqv
-    refine ⟨?_, fun _ => ⟨csrToFast c U n_max θ csr salts, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
-    change ValidFastState c U V n_max θ (csrToFast c U n_max θ csr salts) dict
-    dsimp only [csrToFast]
-    -- Fold `permuteByTarget` and `buildBackPrefix` into opaque `set`-bindings so structure
-    -- projections reduce in O(1) without ever unfolding `permuteOuterLoop`!
-    set pv := permuteByTarget n_max dest act₀ csr.qArr csr.vArr
-    let q' := pv.1
-    let v' := pv.2
-    let findOwner : ℕ → ℕ := fun poolIdx =>
-      let b := csrBucketOfIdx bp poolIdx (numBucketsWhp n_max)
-      let k := poolIdx - bp b
-      if poolIdx < bp (numBucketsWhp n_max) then b * capBackWhp n_max + k else 0
-    let freeTop := poolSizeWhp n_max - bp (numBucketsWhp n_max)
-    let fs' : FastState :=
-      { quotArr := q'
-        valArr := v'
-        locState := fun b loc => if b < numBucketsWhp n_max ∧ loc < bktCnt b then 1 else 0
-        bktCount := bktCnt
-        bktSalt := fun b => if b < numBucketsWhp n_max then salts b else 0
-        liveRole := fun _ => 0
-        liveInsCount := bktCnt
-        overmarsRole := fun _ => 1
-        overmarsActive := fun _ => 0
-        overmarsCursor := fun _ => 0
-        overmarsInsCount := fun _ => 0
-        rebDoneFlag := fun _ => 0
-        rebQueued := fun _ => 0
-        backPtr := backPtr
-        poolFreeTop := freeTop
-        poolFreeStack := fun j => if j < freeTop then bp (numBucketsWhp n_max) + j else 0
-        poolOwner := findOwner
-        slices := fun sIdx =>
-          let b := sIdx / 3
-          let role := sIdx % 3
-          if b < numBucketsWhp n_max ∧ role = 0 then
-            buildBucketSlice c U n_max θ q' backPtr b (salts b) (bktCnt b)
-          else zeroBTreeSlice
-        buf := fun _ => emptyBufTrie
-        curEp := 0
-        epochClock := 0
-        rebStage := 5
-        stageCursor := 0
-        dirtyCount := 0
-        dirtyBuckets := fun _ => 0
-        dirtyIdx := 0
-        rebCandSalt := 0
-        rebScanCursor := 0
-        rebInsCount := 0
-        rebCollision := 0 }
-    change ValidFastState c U V n_max θ fs' dict
-    let M := numBucketsWhp n_max
-    let cf := capFrontWhp n_max
-    let cb := capBackWhp n_max
-    let N := csr.fbStart M
-    have hqv_at : ∀ b < M, ∀ loc < bktCnt b,
-        let i := csr.fbStart b + loc
-        q' (fs'.physSlot n_max b loc) = csr.qArr i ∧
-        v' (fs'.physSlot n_max b loc) = csr.vArr i := by
-      intro b hb loc hloc
-      have hbc : bktCnt b = csr.fbStart (b + 1) - csr.fbStart b := ite_eq_left hb
-      have hloc_csr : loc < csr.fbStart (b + 1) - csr.fbStart b := by omega
-      set i := csr.fbStart b + loc
-      have hi_hi : i < csr.fbStart (b + 1) := by omega
-      have hmono := fbStart_mono_of_adj hadj
-      have hi_N : i < csr.fbStart (numBucketsWhp n_max) :=
-        hi_hi.trans_le (hmono (b + 1) (numBucketsWhp n_max) (by omega) le_rfl)
-      have hb_eq := csrBucketOfIdx_eq_of_in_range hfb0 hadj hb (by omega) hi_hi
-      have hd_eq : dest i = fs'.physSlot n_max b loc := by
-        dsimp only [dest, FastState.physSlot, fs', i]
-        rw [hb_eq, Nat.add_sub_cancel_left]
-      have hp := hplaced i (hi_N.trans_le hfbM_le) (by simp [act₀, hi_N])
-      change q' (dest i) = csr.qArr i ∧ v' (dest i) = csr.vArr i at hp
-      rwa [hd_eq] at hp
-    -- Fingerprints of a live bucket under its discovered salt are injective on local coordinates.
-    have hfp_inj : ∀ b < M, ∀ l₁ < bktCnt b, ∀ l₂ < bktCnt b,
-        fs'.fpAt c U n_max θ (salts b) b l₁ = fs'.fpAt c U n_max θ (salts b) b l₂ → l₁ = l₂ := by
-      intro b hb
-      obtain ⟨hs_b, hinj_b⟩ := hsalts ⟨b, hb⟩
-      have hbc : bktCnt b = csr.fbStart (b + 1) - csr.fbStart b := ite_eq_left hb
-      -- Each live coordinate `l` holds a key of bucket `b` whose fingerprint is `fpAt … l`.
-      have hkey : ∀ l < bktCnt b, ∃ u ∈ (Dictionary.dom dict).filter
-          (fun u => feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val = b),
-          fs'.fpAt c U n_max θ (salts b) b l = fpHash c U n_max θ.2 ⟨salts b, hs_b⟩ u ∧
-          keyQuotient (bWhp n_max) u.val = csr.qArr (csr.fbStart b + l) := by
-        intro l hl
-        have hp := hvalid_i b hb (csr.fbStart b + l) (by omega) (by omega)
-        have hkv : fs'.keyValAt c U n_max θ.1 b l =
-            feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1) b
-              (csr.qArr (csr.fbStart b + l)) := by
-          dsimp only [FastState.keyValAt]
-          change feistelReconstruct _ _ b (q' (fs'.physSlot n_max b l)) = _
-          rw [(hqv_at b hb l hl).1]
-        have hU : fs'.keyValAt c U n_max θ.1 b l < U := hkv ▸ hp.1
-        refine ⟨⟨_, hU⟩, ?_, by simp [FastState.fpAt, hs_b, hU], by
-          dsimp only; rw [hkv]; exact hp.2.2.1⟩
-        rw [mem_filter, Dictionary.mem_dom_iff]
-        refine ⟨⟨csr.vArr (csr.fbStart b + l), ((hmap _).2 _).mpr ?_⟩, by
-          dsimp only; rw [hkv]; exact hp.2.1⟩
-        dsimp only
-        rw [hkv, hp.2.1, hp.2.2.1]
-        exact ⟨csr.fbStart b + l, by omega, by omega, rfl, rfl⟩
-      intro l₁ hl₁ l₂ hl₂ hfp_eq
-      obtain ⟨u₁, hm₁, hf₁, hq₁⟩ := hkey l₁ hl₁
-      obtain ⟨u₂, hm₂, hf₂, hq₂⟩ := hkey l₂ hl₂
-      have hu := hinj_b hm₁ hm₂ (hf₁.symm.trans (hfp_eq.trans hf₂))
-      subst hu
-      have := hinj_q b hb _ _ (by omega) (by omega) (by omega) (by omega) (hq₁.symm.trans hq₂)
-      omega
-    have hbp_mono := fbStart_mono_of_adj (f := bp) fun b hb => by
-      rw [hbp_adj' b hb]; exact Nat.le_add_right _ _
-    have hq_pos : 0 < qEpochWhp n_max := by
-      unfold qEpochWhp; have := slabScale_pos n_max; positivity
-    refine
-      { hth := hth
-        curEp_or := Or.inl rfl
-        epochClock_lt := hq_pos
-        rebStage_le := le_rfl
-        rebCollision_zero := rfl
-        qv_global := hqv'
-        bktCount_le := fun b hb => hbktCnt_le b hb
-        bktCount_ge_zero := fun b hb => ite_eq_right (Nat.not_lt.mpr hb)
-        locState_active := fun b hb loc hloc => by simp [fs', hb, hloc]
-        locState_inactive := fun b loc hnot => ite_eq_right hnot
-        active_item := fun b hb loc hloc => by
-          obtain ⟨hq_e, hv_e⟩ : fs'.quotArr (fs'.physSlot n_max b loc) = _ ∧
-              fs'.valArr (fs'.physSlot n_max b loc) = _ := hqv_at b hb loc hloc
-          have hbc : fs'.bktCount b = csr.fbStart (b + 1) - csr.fbStart b := ite_eq_left hb
-          have hp := hvalid_i b hb (csr.fbStart b + loc) (by omega) (by omega)
-          dsimp only [FastState.keyValAt]
-          rw [hq_e, hv_e]
-          exact ⟨hp.1, hp.2.1, hp.2.2.1, hp.2.2.2.2⟩
-        quot_inj := fun b hb l₁ hl₁ l₂ hl₂ hqe => by
-          change q' (fs'.physSlot n_max b l₁) = q' (fs'.physSlot n_max b l₂) at hqe
-          rw [(hqv_at b hb l₁ hl₁).1, (hqv_at b hb l₂ hl₂).1] at hqe
-          have hbc : fs'.bktCount b = csr.fbStart (b + 1) - csr.fbStart b := ite_eq_left hb
-          have := hinj_q b hb (csr.fbStart b + l₁) (csr.fbStart b + l₂)
-            (by omega) (by omega) (by omega) (by omega) hqe
-          omega
-        dict_map := fun u => by
-          have hm_u := hmap u
-          dsimp only at hm_u
-          set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
-          have hb : b < M := feistelBucket_lt (bWhp n_max) _ u.val
-          have hb_cnt : fs'.bktCount b = csr.fbStart (b + 1) - csr.fbStart b := ite_eq_left hb
-          have hbc_eq : bktCnt b = csr.fbStart (b + 1) - csr.fbStart b := ite_eq_left hb
-          refine ⟨hm_u.1.trans ⟨fun hall loc hloc => ?_, fun hall i hlo hhi => ?_⟩,
-            fun v => (hm_u.2 v).trans ⟨?_, ?_⟩⟩
-          · change q' (fs'.physSlot n_max b loc) ≠ _
-            rw [(hqv_at b hb loc hloc).1]
-            exact hall (csr.fbStart b + loc) (by omega) (by omega)
-          · rw [← Nat.add_sub_of_le hlo, ← (hqv_at b hb (i - csr.fbStart b) (by omega)).1]
-            exact hall _ (by omega)
-          · rintro ⟨i, hlo, hhi, hqe, hve⟩
-            rw [← Nat.add_sub_of_le hlo] at hqe hve
-            exact ⟨i - csr.fbStart b, by omega,
-              (hqv_at b hb _ (by omega)).1.trans hqe, (hqv_at b hb _ (by omega)).2.trans hve⟩
-          · rintro ⟨loc, hloc_f, hqe, hve⟩
-            exact ⟨csr.fbStart b + loc, by omega, by omega,
-              (hqv_at b hb loc hloc_f).1.symm.trans hqe, (hqv_at b hb loc hloc_f).2.symm.trans hve⟩
-        poolFreeTop_le := Nat.sub_le _ _
-        backPtr_valid := fun b hb k hk => by
-          have hk' : k < bktCnt b - capFrontWhp n_max := hk
-          have hhi : bp b + k < bp (b + 1) := by rw [hbp_adj' b hb]; omega
-          have hlt_M : bp b + k < bp (numBucketsWhp n_max) :=
-            hhi.trans_le (hbp_mono (b + 1) (numBucketsWhp n_max) (by omega) le_rfl)
-          have hb_idx := csrBucketOfIdx_eq_of_in_range hbp0
-            (fun x hx => by rw [hbp_adj' x hx]; exact Nat.le_add_right _ _) hb (by omega) hhi
-          dsimp only [fs', findOwner]
-          have hbk : backPtr b k = bp b + k := ite_eq_left ⟨hb, hk'⟩
-          rw [hbk, ite_eq_left hlt_M, hb_idx]
-          exact ⟨hlt_M.trans_le htotalBack_le, by omega⟩
-        freeStack_lt := fun j hj => by
-          dsimp only [fs', freeTop] at hj ⊢
-          rw [ite_eq_left hj]; omega
-        backPtr_inj := fun b₁ hb₁ k₁ hk₁ b₂ hb₂ k₂ hk₂ heq => by
-          dsimp only [fs', backPtr] at hk₁ hk₂ heq
-          rw [ite_eq_left ⟨hb₁, hk₁⟩, ite_eq_left ⟨hb₂, hk₂⟩] at heq
-          exact fb_offset_inj hbp_adj' hb₁ hk₁ hb₂ hk₂ heq
-        freeStack_inj := fun j₁ hj₁ j₂ hj₂ heq => by
-          simp only [fs', freeTop, hj₁, hj₂, ↓reduceIte] at heq; omega
-        back_free_disj := fun b hb k hk j hj => by
-          dsimp only [fs', freeTop, backPtr] at hk hj ⊢
-          rw [ite_eq_left ⟨hb, hk⟩, ite_eq_left hj]
-          have hhi : bp b + k < bp (b + 1) := by rw [hbp_adj' b hb]; omega
-          have hlt_M : bp b + k < bp (numBucketsWhp n_max) :=
-            hhi.trans_le (hbp_mono (b + 1) (numBucketsWhp n_max) (by omega) le_rfl)
-          omega
-        pool_conservation := by
-          dsimp only [fs', freeTop]
-          have hsum_eq : ∑ b ∈ range (numBucketsWhp n_max), (bktCnt b - capFrontWhp n_max) =
-              bp (numBucketsWhp n_max) := by
-            rw [hbp_sum (numBucketsWhp n_max) le_rfl]
-            exact Finset.sum_congr rfl fun b hb => by
-              dsimp only [bktCnt]
-              rw [ite_eq_left (mem_range.mp hb)]
-          omega
-        roles_valid := fun _ _ => ⟨Nat.zero_lt_succ 2, Nat.one_lt_succ_succ 1, Nat.zero_ne_one⟩
-        bktSalt_lt := fun b hb => by simpa [fs', hb] using (hsalts ⟨b, hb⟩).1
-        live_fp_inj := fun b hb l₁ hl₁ l₂ hl₂ _ _ hfp_eq => hfp_inj b hb l₁ hl₁ l₂ hl₂
-          (by simpa only [fs', hb, ↓reduceIte] using hfp_eq)
-        live_valid := fun b hb => by
-          have hX3 : bktCnt b ≤ 3 * (slabScale n_max) ^ 12 :=
-            (hbktCnt_le b hb).trans totalLocalCoordsWhp_le_three_mul
-          have hsl_eq : fs'.slices (fs'.liveSliceIdx b) =
-              buildBucketSlice c U n_max θ q' backPtr b (salts b) (bktCnt b) := by
-            simp [fs', FastState.liveSliceIdx, hb]
-          have hs_eq : fs'.bktSalt b = salts b := ite_eq_left hb
-          obtain ⟨m, hvm, hrel⟩ := buildBucketSlice_spec hth θ q' backPtr b (salts b) (bktCnt b)
-            hX3 (hfp_inj b hb) (bktCnt b) le_rfl
-          have hinL : ∀ loc < bktCnt b,
-              inLiveTree fs'.rebStage fs'.oldEp (fs'.rebDoneFlag b) (fs'.locState b loc) = true :=
-            fun loc hloc => by simp [fs', inLiveTree, hb, hloc]
-          rw [hsl_eq, hs_eq]
-          exact ⟨m, hvm, ⟨fun fp => (hrel.1 fp).trans ⟨fun hall loc hloc _ =>
-              hall loc hloc trivial, fun hall loc hloc _ => hall loc hloc (hinL loc hloc)⟩,
-            fun fp loc => (hrel.2 fp loc).trans ⟨fun ⟨hloc, _, heq⟩ =>
-              ⟨hloc, hinL loc hloc, heq⟩, fun ⟨hloc, _, heq⟩ => ⟨hloc, trivial, heq⟩⟩⟩⟩
-        overmars_valid := fun b hb => Or.inl ⟨rfl, by
-          have hX3 : fs'.liveInsCount b ≤ 3 * (slabScale n_max) ^ 12 :=
-            (hbktCnt_le b hb).trans totalLocalCoordsWhp_le_three_mul
-          have hpos : 0 < (slabScale n_max) ^ 12 := Nat.pow_pos (slabScale_pos n_max)
-          omega⟩
-        rKey_buf_inj := fun b₁ hb₁ l₁ hl₁ _ _ _ _ h2 _ => by
-          have hls : fs'.locState b₁ l₁ = 1 := ite_eq_left ⟨hb₁, hl₁⟩
-          omega
-        bufCur_valid := ⟨Nat.zero_le _, by simp [fs', emptyBufTrie],
-          fun _ => none, validBufTrie_empty _ _,
-          BufMapRel.empty_of_not _ _ _ _ _ fun b hb loc hloc => by
-            simp [fs', hb, hloc]⟩
-        bufOld_valid := by
-          simp +decide only [fs', FastState.oldEp, and_true]
-          exact ⟨fun b hb loc hloc => by simp [hb, hloc], validBufTrie_empty _ _⟩
-        stage_valid := by simp [ValidEpochStage, fs'] }
+      pool_conservation := by
+        change poolSizeWhp n_max - bp (numBucketsWhp n_max) + _ = _
+        rw [Finset.sum_congr rfl fun b hb => by rw [hcnt b (mem_range.mp hb)],
+          ← hbp_sum (numBucketsWhp n_max) le_rfl]
+        omega
+      roles_valid := fun _ _ => ⟨Nat.zero_lt_succ 2, Nat.one_lt_succ_succ 1, Nat.zero_ne_one⟩
+      bktSalt_lt := fun b hb => csrToFast_bktSalt hb ▸ (hsalts ⟨b, hb⟩).1
+      live_fp_inj := fun b hb l₁ hl₁ l₂ hl₂ _ _ hfp_eq => hfp_inj b hb l₁ hl₁ l₂ hl₂
+        (by rwa [csrToFast_bktSalt hb] at hfp_eq)
+      live_valid := fun b hb => by
+        obtain ⟨m, hvm, hrel⟩ := buildBucketSlice_spec hth θ fs.quotArr fs.backPtr b (salts b)
+          (fs.bktCount b) (hX3 b hb) (hfp_inj b hb) (fs.bktCount b) le_rfl
+        rw [csrToFast_liveSlice hb, csrToFast_bktSalt hb]
+        exact ⟨m, hvm, ⟨fun fp => (hrel.1 fp).trans ⟨fun hall loc hloc _ =>
+            hall loc hloc trivial, fun hall loc hloc _ => hall loc hloc (hinL b hb loc hloc)⟩,
+          fun fp loc => (hrel.2 fp loc).trans ⟨fun ⟨hloc, _, heq⟩ =>
+            ⟨hloc, hinL b hb loc hloc, heq⟩, fun ⟨hloc, _, heq⟩ => ⟨hloc, trivial, heq⟩⟩⟩⟩
+      overmars_valid := fun b hb => Or.inl ⟨rfl, by
+        have hX3 : fs.liveInsCount b ≤ 3 * (slabScale n_max) ^ 12 := hX3 b hb
+        have hpos : 0 < (slabScale n_max) ^ 12 := Nat.pow_pos (slabScale_pos n_max)
+        omega⟩
+      rKey_buf_inj := fun b₁ hb₁ l₁ hl₁ _ _ _ _ h2 _ => by
+        rw [csrToFast_locState hb₁ hl₁] at h2
+        omega
+      bufCur_valid := ⟨Nat.zero_le _, by simp [fs, csrToFast, emptyBufTrie],
+        fun _ => none, validBufTrie_empty _ _,
+        BufMapRel.empty_of_not _ _ _ _ _ fun b hb loc hloc => by
+          rw [csrToFast_locState hb hloc]; omega⟩
+      bufOld_valid := by
+        refine ⟨fun b hb loc hloc => ?_, validBufTrie_empty _ _, rfl, rfl⟩
+        rw [csrToFast_locState hb hloc]; omega
+      stage_valid := by simp [ValidEpochStage, fs, csrToFast] }
 
 /-- Convert dependent `op.Result` into homogeneous `Option ℕ` (`some`/`none` for `.query`, `none`
 for updates). -/
