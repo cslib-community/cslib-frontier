@@ -204,13 +204,6 @@ theorem sourceTail_map_index {G : Graph} (r : RotationSystem G)
   rw [cycleWord_eq_map_range (verifyRotation_ofRotation r hG), decode_ofRotation r hG,
     r.map_range_eq_cons_sourceTail d Dart.index, List.tail_cons]
 
-private theorem lift_reverse_of_index_and_tag {G H : Graph} (lift : Dart H → Dart G)
-    (index : ℕ → ℕ) (hi : ∀ d, (lift d).1.val = index d.1.val)
-    (ht : ∀ d, (lift d).2 = d.2) (d : Dart H) :
-    lift d.reverse = (lift d).reverse :=
-  Prod.ext (Fin.ext ((hi d.reverse).trans (hi d).symm))
-    ((ht d.reverse).trans (congrArg Bool.not (ht d).symm))
-
 open Classical in
 /-- Glue two nonloop marker edges from different components, retaining `a` and deleting `b`.
 The graph identifies the two pairs of endpoint names and keeps the original edge list with
@@ -470,12 +463,9 @@ private theorem exists_numericalGenusZero_glueDisjointMarkerEdges {G H : Graph}
     rw [hV]
     change (G.vertices.map (2 * ·) ++ H.vertices.map (fun v => 2 * v + 1)).map names = _
     simp only [List.map_append, List.map_map, Function.comp_def, leftName, rightName_eq]
-  have hK : ∀ v ∈ K.incidenceVertices, v ∈ K.vertices := by
-    intro v hv
-    obtain ⟨edge, he, hm⟩ := List.mem_flatMap.mp hv
-    rw [hV]
-    exact (G.disjointUnion H).endpoints_declared_relabel names hEnd v
-      (List.mem_flatMap.mpr ⟨edge, List.mem_of_mem_eraseIdx (hE ▸ he), hm⟩)
+  have hK : ∀ v ∈ K.incidenceVertices, v ∈ K.vertices :=
+    endpoints_declared_of_edge_sublist ((G.disjointUnion H).endpoints_declared_relabel names hEnd)
+      hV (hE.symm ▸ List.eraseIdx_sublist _ _)
   have vertex (d : Dart K) :
       d.vertex = Sum.elim (fun x => 2 * x.vertex) (fun x => rightName x.vertex) (lift d) := by
     rw [(coords d).1, ← hEmb d]

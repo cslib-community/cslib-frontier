@@ -8,12 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.IntervalOrder
-public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Transport
 public import CslibFrontier.Computability.Complexity.Problems.Graph.SeparatorSide
 public import Mathlib.GroupTheory.Perm.List
 import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletionTransport
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeEndJoin
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Transport
 import CslibFrontier.Foundations.GroupTheory.Perm.ListSplice
 
 /-!
@@ -27,6 +27,19 @@ read each surviving dart as its original indexed edge end.
 public section
 
 namespace Cslib.Complexity.Graph.RotationSystem
+
+/-- Cutting out the rooted dart keeps the other source darts in the same cyclic order. -/
+private theorem sourceTail_formPerm_skip {G : Graph} (r : RotationSystem G) (o : Dart G) :
+    (r.sourceTail o).Nodup ∧
+      ∀ {a b : Dart G}, a.vertex = o.vertex → a ≠ o → b ≠ o →
+        ((r.sourceTail o).formPerm a = b ↔
+          r.rotate a = b ∨ r.rotate a = o ∧ r.rotate o = b) := by
+  have cycle : (o :: r.sourceTail o).Nodup ∧ ∀ a : Dart G, a.vertex = o.vertex →
+      (o :: r.sourceTail o).formPerm a = r.rotate a := by
+    simpa only [id_eq, List.map_id] using r.formPerm_map_sourceTail o id (Set.injOn_id _)
+  refine ⟨(List.nodup_cons.mp cycle.1).2, fun {a b} ha hao hbo => ?_⟩
+  simpa only [List.nil_append, cycle.2 a ha, cycle.2 o rfl] using
+    List.formPerm_skip_letter [] (r.sourceTail o) o a b cycle.1 hao hbo
 
 /-- Glue genus-zero rotations of the enumerated pieces, each with an auxiliary edge
 between the terminals. The nonmarker darts of each piece correspond exactly to its
@@ -84,15 +97,10 @@ theorem exists_numericalGenusZero_glueSeparatorPieces {G : Graph} {u : ℕ}
     exacts [he, he.symm]
   obtain ⟨L, q, trim, hV, hE, hq, coords, trimRange, step⟩ :=
     t.exists_numericalGenusZero_deleteNonloopEdge glued.endpointsDeclared glued.genusZero m.1 hne
-  have hL : ∀ w ∈ L.incidenceVertices, w ∈ L.vertices := by
-    intro w hw
-    obtain ⟨ed, hed, hw⟩ := List.mem_flatMap.mp hw
-    rw [hV]
-    apply glued.endpointsDeclared w
-    exact List.mem_flatMap.mpr ⟨ed, List.mem_of_mem_eraseIdx (hE ▸ hed), hw⟩
-  have trimRev (a : Dart L) : trim a.reverse = (trim a).reverse :=
-    Prod.ext (Fin.ext ((coords a.reverse).2.2.trans (coords a).2.2.symm))
-      ((coords a.reverse).2.1.trans (congrArg Bool.not (coords a).2.1.symm))
+  have hL := endpoints_declared_of_edge_sublist glued.endpointsDeclared hV
+    (hE.symm ▸ List.eraseIdx_sublist _ _)
+  have trimRev := lift_reverse_of_index_and_tag trim (fun i => if i < m.1.val then i else i + 1)
+    (fun d => (coords d).2.2) (fun d => (coords d).2.1)
   let lift := trim.trans join
   have avoids {H : Graph} (a b : Dart H) : a.1 ≠ b.1 ↔ a ≠ b ∧ a ≠ b.reverse := by
     constructor
@@ -112,24 +120,10 @@ theorem exists_numericalGenusZero_glueSeparatorPieces {G : Graph} {u : ℕ}
         exact ⟨a, congrArg join ha⟩
     rw [hx, glued.mem_range_liftDart, glued.lift_root, hmRev]
     rcases x with ⟨i, a⟩
-    change (i ∈ root :: order ∧ (i ≠ root → a ≠ marker i ∧ a ≠ (marker i).reverse)) ∧
-      (⟨i, a⟩ : Σ i, Dart (Q i)) ≠ ⟨root, marker root⟩ ∧
-      (⟨i, a⟩ : Σ i, Dart (Q i)) ≠ ⟨root, (marker root).reverse⟩ ↔ a.1 ≠ (marker i).1
     by_cases hi : i = root
     · subst i
-      constructor
-      · rintro ⟨_, hf, hb⟩
-        exact (avoids a (marker root)).mpr ⟨fun h => hf (by cases h; rfl),
-          fun h => hb (by cases h; rfl)⟩
-      · intro ha
-        have hs := (avoids a (marker root)).mp ha
-        exact ⟨⟨hmem root, fun h => (h rfl).elim⟩,
-          fun h => hs.1 (eq_of_heq (Sigma.mk.inj h).2),
-          fun h => hs.2 (eq_of_heq (Sigma.mk.inj h).2)⟩
-    · have different (b : Dart (Q root)) : (⟨i, a⟩ : Σ i, Dart (Q i)) ≠ ⟨root, b⟩ :=
-        fun h => hi (congrArg Sigma.fst h)
-      exact ⟨fun h => (avoids a (marker i)).mpr (h.1.2 hi), fun h =>
-        ⟨⟨hmem i, fun _ => (avoids a (marker i)).mp h⟩, different _, different _⟩⟩
+      simp [hmem root, avoids]
+    · simp [hmem i, hi, avoids]
   have keep (a : Dart L) : (lift a).2.1 ≠ (marker (lift a).1).1 :=
     (range (lift a)).mp ⟨a, rfl⟩
   let pack (a : Dart L) : Σ i, {d : Dart (Q i) // d.1 ≠ (marker i).1} :=
@@ -148,23 +142,17 @@ theorem exists_numericalGenusZero_glueSeparatorPieces {G : Graph} {u : ℕ}
       (a.vertex = m.vertex ↔ (e a).vertex = u) ∧
         (a.vertex = m.reverse.vertex ↔ (e a).vertex = v.val) := by
     rw [← (coords a).1, readVertex]
-    change ((trim a).vertex = m.vertex ↔ (join (trim a)).2.vertex = u) ∧
-      ((trim a).vertex = m.reverse.vertex ↔ (join (trim a)).2.vertex = v.val)
     have ht := glued.vertex_at_terminals (trim a)
-    change ((trim a).vertex = m.vertex ↔ (join (trim a)).2.vertex =
-      (marker (join (trim a)).1).vertex) ∧
-      ((trim a).vertex = m.reverse.vertex ↔ (join (trim a)).2.vertex =
-        (marker (join (trim a)).1).reverse.vertex) at ht
-    rwa [(hends (join (trim a)).1).1, (hends (join (trim a)).1).2] at ht
+    have he := hends (glued.liftDart (trim a)).1
+    rw [he.1, he.2] at ht
+    exact ht
   have labels (a b : Dart L) : (e a).vertex = (e b).vertex ↔ a.vertex = b.vertex := by
     by_cases hf : a.vertex = m.vertex
     · rw [hf, (joinedEnds a).1.mp hf]
-      exact ⟨fun h => ((joinedEnds b).1.mpr h.symm).symm,
-        fun h => ((joinedEnds b).1.mp h.symm).symm⟩
+      exact eq_comm.trans ((joinedEnds b).1.symm.trans eq_comm)
     by_cases hb : a.vertex = m.reverse.vertex
     · rw [hb, (joinedEnds a).2.mp hb]
-      exact ⟨fun h => ((joinedEnds b).2.mpr h.symm).symm,
-        fun h => ((joinedEnds b).2.mp h.symm).symm⟩
+      exact eq_comm.trans ((joinedEnds b).2.symm.trans eq_comm)
     · have hf' := fun h => hf ((joinedEnds a).1.mpr h)
       have hb' := fun h => hb ((joinedEnds a).2.mpr h)
       have h := glued.vertex_interior (trim a) (trim b)
@@ -194,21 +182,7 @@ theorem exists_numericalGenusZero_glueSeparatorPieces {G : Graph} {u : ℕ}
   have read_trim (a : Dart L) : reader (trim a) = some (e a) := by
     change readDart (lift a).1 (lift a).2 = _
     exact dite_eq_left (keep a)
-  have read_removed (d : Dart K) (hd : d.1 = m.1) : reader d = none := by
-    rcases Dart.eq_or_eq_reverse_of_edge_eq hd with h | h
-    · subst d
-      change readDart (join m).1 (join m).2 = none
-      rw [glued.lift_root]
-      exact dite_eq_right (fun h => h rfl)
-    · subst d
-      change readDart (join m.reverse).1 (join m.reverse).2 = none
-      rw [hmRev]
-      exact dite_eq_right (fun h => h rfl)
-  have read_none (d : Dart K) : reader d = none ↔ d.1 = m.1 := by
-    refine ⟨fun hd => by_contra fun hn => ?_, read_removed d⟩
-    obtain ⟨a, rfl⟩ := (trimRange d).mpr hn
-    rw [read_trim] at hd
-    contradiction
+  have s_rotate (a : Dart L) : s.rotate (e a) = e (q.rotate a) := by simp [s, transport]
   have terminal (o : Dart K) (ho : o.1 = m.1) (hon : o.vertex ≠ o.reverse.vertex)
       (word : List (Dart G)) (hw : (t.sourceTail o).filterMap reader = word)
       (a : Dart L) (ha : (trim a).vertex = o.vertex) : word.formPerm (e a) = e (q.rotate a) := by
@@ -216,53 +190,37 @@ theorem exists_numericalGenusZero_glueSeparatorPieces {G : Graph} {u : ℕ}
       rcases Dart.eq_or_eq_reverse_of_edge_eq (h.trans ho.symm) with h | h
       · exact h
       · exact (hon (hx.symm.trans (congrArg Dart.vertex h))).elim
-    have injective : Set.InjOn reader {x | x.vertex = o.vertex} := by
-      intro x hx y hy h
-      by_cases hxm : x.1 = m.1
-      · exact (removed hx hxm).trans (removed hy ((read_none y).mp
-          (h.symm.trans (read_removed x hxm)))).symm
-      · have hym : y.1 ≠ m.1 := fun hm' => hxm ((read_none x).mp
-          (h.trans (read_removed y hm')))
-        obtain ⟨d, rfl⟩ := (trimRange x).mpr hxm
-        obtain ⟨f, rfl⟩ := (trimRange y).mpr hym
-        rw [read_trim, read_trim] at h
-        exact congrArg trim (e.injective (Option.some.inj h))
-    have readTail : (t.sourceTail o).map reader = word.map some := by
-      rw [← hw, List.map_filterMap]
-      symm
-      rw [List.filterMap_eq_map_iff_forall_eq_some]
-      intro d hd
-      have hm' := (t.mem_sourceTail_iff o d).mp hd
-      obtain ⟨b, rfl⟩ := (trimRange d).mpr (fun h => hm'.2 (removed hm'.1 h))
-      simp only [read_trim, Option.map_some]
-    have wordSpec := t.formPerm_map_sourceTail o reader injective
-    rw [read_removed o ho, readTail] at wordSpec
-    have cycleA := wordSpec.2 (trim a) ha
-    rw [read_trim] at cycleA
-    have cycleO := wordSpec.2 o rfl
-    rw [read_removed o ho] at cycleO
-    have result : (word.map some).formPerm (some (e a)) = some (e (q.rotate a)) := by
-      apply (List.formPerm_skip_letter [] (word.map some) none _ _ wordSpec.1
-        (by simp) (by simp)).mpr
+    have survives (x) (hx : x ∈ t.sourceTail o) : x ∈ Set.range trim := by
+      obtain ⟨hv, hne⟩ := (t.mem_sourceTail_iff o x).mp hx
+      exact (trimRange x).mpr (fun h => hne (removed hv h))
+    let readOr (d : Dart K) := (reader d).getD (e a)
+    have hread (b : Dart L) : readOr (trim b) = e b := by simp [readOr, read_trim]
+    have hmap : word = (t.sourceTail o).map readOr := by
+      rw [← hw, List.filterMap_eq_map_iff_forall_eq_some]
+      intro x hx
+      obtain ⟨b, rfl⟩ := survives x hx
+      rw [read_trim, hread]
+    have hinj : Set.InjOn readOr {x | x ∈ t.sourceTail o} := by
+      intro x hx y hy he
+      obtain ⟨b, rfl⟩ := survives x hx
+      obtain ⟨c, rfl⟩ := survives y hy
+      exact congrArg trim (e.injective ((hread b).symm.trans (he.trans (hread c))))
+    have hne (b : Dart L) : trim b ≠ o := fun he =>
+      ((trimRange (trim b)).mp ⟨b, rfl⟩) ((congrArg Prod.fst he).trans ho)
+    obtain ⟨hn, hskip⟩ := sourceTail_formPerm_skip t o
+    have hcycle : (t.sourceTail o).formPerm (trim a) = trim (q.rotate a) := by
+      apply (hskip ha (hne a) (hne (q.rotate a))).mpr
       rcases (step a (q.rotate a)).mp rfl with h | ⟨tag, h, h'⟩
-      · exact Or.inl (cycleA.trans (h ▸ read_trim (q.rotate a)))
+      · exact Or.inl h
       · have hz : (m.1, tag) = o := removed
           ((congrArg Dart.vertex h).symm.trans ((t.vertex_rotate (trim a)).trans ha)) rfl
-        rw [hz] at h h'
-        exact Or.inr ⟨cycleA.trans (h ▸ read_removed o ho),
-          cycleO.trans (h' ▸ read_trim (q.rotate a))⟩
-    have hne : (trim a).1 ≠ m.1 := (trimRange (trim a)).mp ⟨a, rfl⟩
-    have hm' : trim a ∈ t.sourceTail o := (t.mem_sourceTail_iff _ _).mpr
-      ⟨ha, fun h => hne ((congrArg Prod.fst h).trans ho)⟩
-    have hmem' : e a ∈ word := by
-      rw [← hw, List.mem_filterMap]
-      exact ⟨trim a, hm', read_trim a⟩
-    have hn : word.Nodup := List.Nodup.of_map some (List.nodup_cons.mp wordSpec.1).2
-    have some_inj : Set.InjOn some {d | d ∈ word} := by
-      intro _ _ _ _ h
-      exact Option.some.inj h
-    rw [List.formPerm_map_apply_of_injOn word hn some some_inj hmem'] at result
-    exact Option.some.inj result
+        exact Or.inr ⟨h.trans hz, hz ▸ h'⟩
+    calc
+      word.formPerm (e a) = ((t.sourceTail o).map readOr).formPerm (readOr (trim a)) := by
+        rw [hmap, hread]
+      _ = readOr ((t.sourceTail o).formPerm (trim a)) :=
+        List.formPerm_map_apply_of_injOn _ hn _ hinj ((t.mem_sourceTail_iff _ _).mpr ⟨ha, hne a⟩)
+      _ = e (q.rotate a) := hcycle ▸ hread (q.rotate a)
   have frontWord : (t.sourceTail m).filterMap reader = front := by
     have h := congrArg (List.filterMap (fun x : Σ i, Dart (Q i) => readDart x.1 x.2))
       glued.tail_forward
@@ -275,14 +233,12 @@ theorem exists_numericalGenusZero_glueSeparatorPieces {G : Graph} {u : ℕ}
   · intro d hd
     obtain ⟨a, rfl⟩ := e.surjective d
     have ha : (trim a).vertex = m.vertex := (coords a).1.trans ((joinedEnds a).1.mpr hd)
-    change front.formPerm (e a) = e (q.rotate (e.symm (e a)))
-    rw [e.symm_apply_apply]
+    rw [s_rotate]
     exact terminal m rfl glued.terminals_ne front frontWord a ha
   · intro d hd
     obtain ⟨a, rfl⟩ := e.surjective d
     have ha : (trim a).vertex = m.reverse.vertex := (coords a).1.trans ((joinedEnds a).2.mpr hd)
-    change back.formPerm (e a) = e (q.rotate (e.symm (e a)))
-    rw [e.symm_apply_apply]
+    rw [s_rotate]
     have hne : m.reverse.vertex ≠ m.reverse.reverse.vertex := by
       simpa only [Dart.reverse_reverse] using glued.terminals_ne.symm
     exact terminal m.reverse rfl hne back backWord a ha
@@ -290,16 +246,10 @@ theorem exists_numericalGenusZero_glueSeparatorPieces {G : Graph} {u : ℕ}
   obtain ⟨a, ha⟩ := pack_surj ⟨i, d⟩
   have hread : e a = (payload i d).val := congrArg read ha
   have htag : lift a = ⟨i, d.val⟩ := congrArg forget ha
-  have hn₁ : a.vertex ≠ m.vertex := by
-    intro h
-    have hv := (joinedEnds a).1.mp h
-    rw [hread, hvertex] at hv
-    exact hf hv
-  have hn₂ : a.vertex ≠ m.reverse.vertex := by
-    intro h
-    have hv := (joinedEnds a).2.mp h
-    rw [hread, hvertex] at hv
-    exact hb hv
+  have hn₁ : a.vertex ≠ m.vertex := fun h =>
+    hf (by simpa only [hread, hvertex] using (joinedEnds a).1.mp h)
+  have hn₂ : a.vertex ≠ m.reverse.vertex := fun h =>
+    hb (by simpa only [hread, hvertex] using (joinedEnds a).2.mp h)
   have direct : t.rotate (trim a) = trim (q.rotate a) := by
     rcases (step a (q.rotate a)).mp rfl with h | ⟨tag, h, _⟩
     · exact h
@@ -316,9 +266,7 @@ theorem exists_numericalGenusZero_glueSeparatorPieces {G : Graph} {u : ℕ}
   have hp : ((r i).rotate d.val).1 ≠ (marker i).1 :=
     (range ⟨i, (r i).rotate d.val⟩).mp ⟨q.rotate a, he⟩
   refine ⟨hp, ?_⟩
-  rw [← hread]
-  change e (q.rotate (e.symm (e a))) = _
-  rw [e.symm_apply_apply]
+  rw [← hread, s_rotate]
   have hp' : pack (q.rotate a) = ⟨i, ⟨(r i).rotate d.val, hp⟩⟩ := forget.injective he
   exact congrArg read hp'
 

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Equality
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletion
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletionGenus
+import Mathlib.Data.List.Flatten
 import Mathlib.Data.List.GetD
 
 /-!
@@ -108,6 +109,23 @@ theorem numericalGenusZero_deleteLastEdge_transport {S G T : Graph} {u v : ℕ}
   exact r.deleteLastEdge.numericalGenusZero_transport (H := T) e hv he
     (endpoints_declared_deleteLastEdge hS) hT (r.numericalGenusZero_deleteLastEdge hS hr)
 
+/-- A dart map commutes with reversal when its edge index depends only on the
+original edge index and it preserves end tags. -/
+theorem lift_reverse_of_index_and_tag {G H : Graph} (lift : Dart H → Dart G)
+    (index : ℕ → ℕ) (hi : ∀ d, (lift d).1.val = index d.1.val)
+    (ht : ∀ d, (lift d).2 = d.2) (d : Dart H) :
+    lift d.reverse = (lift d).reverse :=
+  Prod.ext (Fin.ext ((hi d.reverse).trans (hi d).symm))
+    ((ht d.reverse).trans (congrArg Bool.not (ht d).symm))
+
+/-- Deleting edges preserves endpoint declaration on the same vertex list. -/
+theorem endpoints_declared_of_edge_sublist {G H : Graph}
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
+    (hv : H.vertices = G.vertices) (he : H.edges.Sublist G.edges) :
+    ∀ v ∈ H.incidenceVertices, v ∈ H.vertices := by
+  rw [hv]
+  exact fun v hv => hG v ((he.flatMap _).subset hv)
+
 /-- Delete one nonloop occurrence in a genus-zero rotation. The surviving darts lift to
 their original endpoint names and end tags, and the lift covers exactly the unselected
 edge occurrences. Their clockwise successor is
@@ -164,19 +182,13 @@ theorem exists_numericalGenusZero_deleteNonloopEdge {G : Graph} (r : RotationSys
     · rintro ⟨x, rfl⟩
       exact avoids x
     · intro hd
-      obtain ⟨code, hc⟩ := (lastEdgeDartEquiv H u v).symm.surjective (E d)
-      have he : E.symm ((lastEdgeDartEquiv H u v).symm code) = d :=
-        E.symm_apply_eq.mpr hc
-      cases code with
-      | none =>
-        have eq : (i, true) = d := (drop' true).symm.trans he
-        exact (hd (congrArg Prod.fst eq.symm)).elim
-      | some code =>
-        cases code with
-        | none =>
-          have eq : (i, false) = d := (drop' false).symm.trans he
-          exact (hd (congrArg Prod.fst eq.symm)).elim
-        | some x => exact ⟨x, he⟩
+      have he : E.symm ((lastEdgeDartEquiv H u v).symm
+          (lastEdgeDartEquiv H u v (E d))) = d := by simp
+      generalize lastEdgeDartEquiv H u v (E d) = code at he
+      rcases code with _ | _ | x
+      · exact (hd (congrArg Prod.fst ((drop' true).symm.trans he).symm)).elim
+      · exact (hd (congrArg Prod.fst ((drop' false).symm.trans he).symm)).elim
+      · exact ⟨x, he⟩
   · intro a b
     have skip (x y : Dart (lastEdgeGraph H u v)) :
         t.rotate x = y ↔ r.rotate (E.symm x) = E.symm y := by
