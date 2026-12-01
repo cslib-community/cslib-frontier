@@ -8,6 +8,7 @@ module
 -- upstream: local-only (indexed path color regression)
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.ConnectedPaths
+import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.CrossingParityColors
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SeparatingPairOrder
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FaceDartColors
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Forward
@@ -111,6 +112,14 @@ private theorem crossingParity_of_embedding {K : Graph} {D : PolygonalDrawing K}
     (fun he => hne (congrArg Sigma.fst he).symm) w hw
     (openSegment_subset_segment ℝ _ _ hzt)
 
+private theorem rotation_genus_zero : rotation.NumericalGenusZero := by
+  have hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices := by decide
+  have check := RotationCertificate.verifyRotation_ofRotation rotation hG
+  have he : RotationCertificate.verifyEuler G (RotationCertificate.ofRotation rotation) =
+      true := by decide +kernel
+  rw [← RotationCertificate.decode_ofRotation rotation hG]
+  exact (RotationCertificate.verifyEuler_eq_true_iff check).mp he
+
 -- In an actual regular embedding, the subdivided arm has its own rank interval when
 -- the rotation is cut at the first direct edge.
 example : ∃ D : PolygonalDrawing G, D.HasRegularContacts ∧ D.Realizes rotation ∧
@@ -121,13 +130,8 @@ example : ∃ D : PolygonalDrawing G, D.HasRegularContacts ∧ D.Realizes rotati
           rotation.rotationDistance b₀ d ≤ rotation.rotationDistance b₀ b) := by
   classical
   have hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices := by decide
-  have genus : rotation.NumericalGenusZero := by
-    have check := RotationCertificate.verifyRotation_ofRotation rotation hG
-    have he : RotationCertificate.verifyEuler G (RotationCertificate.ofRotation rotation) =
-        true := by decide +kernel
-    rw [← RotationCertificate.decode_ofRotation rotation hG]
-    exact (RotationCertificate.verifyEuler_eq_true_iff check).mp he
-  obtain ⟨D, hD, hR⟩ := rotation.exists_polygonalDrawing hG genus
+  obtain ⟨D, hD, hR⟩ :=
+    rotation.exists_polygonalDrawing hG rotation_genus_zero
   have hreg := hD.hasRegularContacts (fun d => RotationSystem.vertex_mem hG d) (by decide)
   refine ⟨D, hreg, hR, ?_, ?_⟩
   · apply hreg.inverse_rotate_iff_not_inverse_rotate_of_three_paths hD.simple hR hG arms
@@ -179,10 +183,56 @@ private def spurRotation : RotationSystem withSpurs where
 private def spurArms (k : Fin 3) (i : Fin (armLength k + 1)) : Dart withSpurs :=
   ⟨Fin.castLE (by decide) (arms k i).1, (arms k i).2⟩
 
-private abbrev one : {w : ℕ // w ≠ 0} := ⟨1, by decide⟩
-private abbrev awayPair := (withSpurs.toSimpleGraph.induce {w | w ≠ 0}).induce {w | w ≠ one}
-private abbrev two : {w : {x : ℕ // x ≠ 0} // w ≠ one} := ⟨⟨2, by decide⟩, by decide⟩
+private abbrev awayPair := withSpurs.toSimpleGraph.induce {w | w ≠ 0 ∧ w ≠ 1}
+private abbrev two : {w : ℕ // w ≠ 0 ∧ w ≠ 1} := ⟨2, by decide⟩
 private abbrev armComponent := awayPair.connectedComponentMk two
+
+private theorem two_connected : G.induced.IsVertexConnected 2 := by
+  have hadj : ∀ u v : {w // w ∈ G.vertices}, u ≠ v → G.induced.Adj u v := by
+    decide +kernel
+  have complete : G.induced = SimpleGraph.completeGraph {w // w ∈ G.vertices} := by
+    ext u v
+    exact ⟨fun h => h.ne, hadj u v⟩
+  rw [complete]
+  have hn : (2 : ℕ∞) < ENat.card {w // w ∈ G.vertices} := by
+    rw [ENat.card_eq_coe_fintype_card, Graph.card_vertexSubtype,
+      show G.vertices.toFinset.card = 3 by decide]
+    decide
+  refine ⟨hn, fun X hX => ?_⟩
+  have : Nonempty ↥(Xᶜ) :=
+    (Set.ne_empty_iff_nonempty.mp fun h =>
+      lt_irrefl _ ((Set.encard_univ _ ▸ Set.compl_empty_iff.mp h ▸ hX).trans hn)).to_subtype
+  rw [SimpleGraph.induce_top]
+  exact ⟨SimpleGraph.preconnected_top⟩
+
+-- The subdivided arm also forms an interval at terminal 1, cut at a direct edge.
+example :
+    let K := G.toSimpleGraph.induce {w | w ≠ 0 ∧ w ≠ 1}
+    let C := K.connectedComponentMk two
+    let edges := G.separatorSideEdges 0 1 (G.separatorComponentVertices 0 1 C)
+    ∃ a b : Dart G, a.vertex = 1 ∧ b.vertex = 1 ∧ a.1 ∈ edges ∧ b.1 ∈ edges ∧
+      ∀ d : Dart G, d.vertex = 1 → (d.1 ∈ edges ↔
+        rotation.rotationDistance b₁ a ≤ rotation.rotationDistance b₁ d ∧
+          rotation.rotationDistance b₁ d ≤ rotation.rotationDistance b₁ b) := by
+  intro K C edges
+  have hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices := by decide
+  obtain ⟨D, hD, hR⟩ := rotation.exists_polygonalDrawing hG rotation_genus_zero
+  have hreg := hD.hasRegularContacts (RotationSystem.vertex_mem hG) (by decide)
+  have heven : D.EvenCrossings (· = 1) := fun _ _ hne _ => crossingParity_of_embedding hD hne
+  have houtside : b₁.1 ∉ edges := by
+    intro he
+    rcases (mem_separatorSideEdges_component C hG b₁.1).mp he with h | h
+    · obtain ⟨x, _, hx⟩ := ((mem_separatorComponentVertices C _).mp h).2
+      exact x.property.1 hx
+    · obtain ⟨x, _, hx⟩ := ((mem_separatorComponentVertices C _).mp h).2
+      exact x.property.2 hx
+  have hinside : a₁.1 ∈ edges := by
+    apply (mem_separatorSideEdges_component C hG a₁.1).mpr
+    left
+    exact (mem_separatorComponentVertices C _).mpr ⟨by decide, ⟨two, rfl, rfl⟩⟩
+  exact hreg.exists_separatorSide_rank_interval hD.simple hR hD.vertices_injective hG heven
+    two_connected (by decide) (by decide) (by decide) (Or.inr rfl) rfl C b₁ a₁ rfl rfl
+    houtside hinside
 
 private def spurComponents (k : Fin 3) : Option awayPair.ConnectedComponent :=
   if k = 0 then some armComponent else none
@@ -216,15 +266,14 @@ example :
   have heven : D.EvenCrossings (fun w => w = 0 ∨ w = 1) :=
     fun _ _ hne _ => crossingParity_of_embedding hD hne
   apply hreg.mergeSort_eq_reverse_of_separating_components hD.simple hR hG heven
-    one (Or.inl rfl) (Or.inr rfl) first last (by decide) (by decide) (by decide)
+    (by decide) (Or.inl rfl) (Or.inr rfl) first last (by decide) (by decide) (by decide)
     spurComponents _ _ 0 [1, 2] (by decide)
   · intro i j C hi hj
     have eqZero {k : Fin 3} (h : spurComponents k = some C) : k = 0 := by
       by_contra hne
       simp [spurComponents, hne] at h
     exact (eqZero hi).trans (eqZero hj).symm
-  · have hin : (2 : ℕ) ∈ Subtype.val '' (Subtype.val '' armComponent.supp) :=
-      ⟨two.val, ⟨two, rfl, rfl⟩, rfl⟩
+  · have hin : (2 : ℕ) ∈ Subtype.val '' armComponent.supp := ⟨two, rfl, rfl⟩
     intro k
     fin_cases k
     · exact ⟨hin, hin⟩
@@ -280,29 +329,36 @@ private theorem wheel_connected : wheel.induced.IsVertexConnected 3 := by
     · exact (step hu hw huw).trans (step hw hv hwv)
 
 -- With no crossings, the corrected order at the degree-four hub agrees with the original order.
+-- Marking every vertex also preserves every successor in the genus-zero rotation.
 example :
     let Hub := {d : Dart wheel // d.vertex = 0}
     let anchor : Hub := ⟨(0, false), rfl⟩
     Fintype.card Hub = 4 ∧
-      ∃ rank : Hub ≃ Fin (Fintype.card Hub), ∀ a b, rank a < rank b ↔
+      (∃ rank : Hub ≃ Fin (Fintype.card Hub), ∀ a b, rank a < rank b ↔
         wheelRotation.rotationDistance anchor.val a.val <
-          wheelRotation.rotationDistance anchor.val b.val := by
+          wheelRotation.rotationDistance anchor.val b.val) ∧
+      ∃ r : RotationSystem wheel, r.NumericalGenusZero ∧
+        ∀ d : Dart wheel, r.rotate d = wheelRotation.rotate d := by
   classical
   let anchor : {d : Dart wheel // d.vertex = 0} := ⟨(0, false), rfl⟩
-  refine ⟨by decide, ?_⟩
   have hG : ∀ v ∈ wheel.incidenceVertices, v ∈ wheel.vertices := by decide
   have hplanar : wheelRotation.NumericalGenusZero :=
     (RotationCertificate.verifyEuler_eq_true_iff wheel_rotation_check).mp (by decide)
   obtain ⟨D, hD, hR⟩ := wheelRotation.exists_polygonalDrawing hG hplanar
   have hreg := hD.hasRegularContacts (RotationSystem.vertex_mem hG) (by decide)
-  have heven : D.EvenCrossings (fun _ => False) :=
+  have heven (marked : ℕ → Prop) : D.EvenCrossings marked :=
     fun _ _ hne _ => crossingParity_of_embedding hD hne
   have neighbors : ∀ a b : Dart wheel,
       a.vertex = b.vertex → a.reverse.vertex = b.reverse.vertex → a = b := by decide
+  have hopposite (v : ℕ) : Function.Injective fun d : {d : Dart wheel // d.vertex = v} =>
+      d.val.reverse.vertex := fun a b h =>
+    Subtype.ext (neighbors a.val b.val (a.property.trans b.property.symm) h)
+  obtain ⟨r, hr, hrotate⟩ := hreg.exists_numericalGenusZero_of_isVertexConnected hR hD.simple
+    hD.vertices_injective hG (heven fun _ => True) wheel_connected hopposite
+  refine ⟨by decide, ?_, r, hr, fun d => hrotate d trivial⟩
   obtain ⟨rank, hrank⟩ := D.exists_crossingParity_rank_of_isVertexConnected hR hreg hD.simple
-    hD.vertices_injective (RotationSystem.vertex_mem hG) heven wheel_connected
-    (fun a b h => Subtype.ext (neighbors a.val b.val (a.property.trans b.property.symm) h))
-    anchor
+    hD.vertices_injective (RotationSystem.vertex_mem hG) (heven fun _ => False) wheel_connected
+    (hopposite 0) anchor
   have hindex := Dart.edge_injective_on_vertex (G := wheel) (v := 0) fun d _ =>
     hreg.reverse_vertex_ne d
   refine ⟨rank, fun a b => ?_⟩

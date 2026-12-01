@@ -147,13 +147,6 @@ private theorem computable_replySum :
       (ComputableInPolyTime.id'.prod
         (ComputableInPolyTime.const (SigOutput.verified false)))).of_enc_eq fun _ => rfl)
 
-private theorem computable_sigInputEquiv_symm :
-    ComputableInPolyTime (sigInputEquiv.symm : _ → SigInput)
-      (encSum encUnit (encSum encUnit (encSum encBits (encSum encUnit
-        (encSum (encPair encBits (encPair encBits encBits)) encUnit)))))
-      sigIOPort.query :=
-  ComputableInPolyTime.of_eq fun a => by simp [sigIOPort]
-
 private theorem computable_replyHasKey :
     ComputableInPolyTime replyHasKey sigPartyPort.reply encBool :=
   ((ComputableInPolyTime.sumElim (ComputableInPolyTime.const true)
