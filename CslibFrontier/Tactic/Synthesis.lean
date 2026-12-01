@@ -29,6 +29,10 @@ and local-hypothesis search (including quantified membership hypotheses about a 
 a missing wire is reported at once. `synthesis_available []` runs that syntactic union search with
 no extra rewiring lemmas.
 
+Comparing union members or local subset and membership hypotheses assigns no metavariable of the
+goal. The plain form leaves an obligation with an unassigned metavariable to the general search;
+the rule-list form reports it as missing unless the listed lemmas determine its premises.
+
 ## Main definitions
 
 * `synthesis_available`: close an available-wire obligation by structural proof search.
@@ -116,8 +120,11 @@ private meta def collectLocalWireHyps : MetaM LocalWireHyps := do
           hyps := { hyps with forallMems := hyps.forallMems.push (d.toExpr, rhs) }
   return hyps
 
+/-- Compare `a` and `b` without assigning anything. The comparison runs at a new metavariable
+depth, so metavariables of the goal are rigid: a proof built from a successful comparison is well
+typed as it stands, with no assignment that the caller would have to keep. -/
 private meta def isDefEqMode (reducible : Bool) (a b : Expr) : MetaM Bool :=
-  withoutModifyingState <|
+  withNewMCtxDepth <|
     withTransparency (if reducible then .reducible else .default) <| isDefEq a b
 
 private meta partial def proveSubsetGo (u : Level) (α X S : Expr)
@@ -127,8 +134,6 @@ private meta partial def proveSubsetGo (u : Level) (α X S : Expr)
   for (h, rhs) in matching do
     if ← isDefEqMode reducible rhs S then return some h
   if let some (A, B) := matchSetUnion? S then
-    if ← isDefEqMode reducible X B then
-      return some (mkApp3 (mkConst ``Set.subset_union_right [u]) α A B)
     if let some pf ← proveSubsetGo u α X B matching reducible then
       return some (mkApp5 (mkConst ``Set.subset_union_of_subset_right [u]) α X B pf A)
     if let some pf ← proveSubsetGo u α X A matching reducible then
@@ -264,6 +269,7 @@ private meta partial def solveRewire (rules : Array AbstractMVarsResult)
       if let some subgoals := subgoals? then
         let mut allOk := true
         for sg in subgoals do
+          if ← sg.isAssigned then continue
           unless ← solveRewire rules hyps sg (depth - 1) do
             allOk := false; break
         if allOk && (← mvars.allM fun m => m.mvarId!.isAssigned) then return true
@@ -297,7 +303,8 @@ macro_rules | `(tactic| synthesis_available_search) => `(tactic|
 transparency, and in the plain form also follows indexed families (`Set.range`, `Set.iUnion`) and
 falls back to default-transparency search. `synthesis_available [rules]` composes only the listed
 availability lemmas at reducible transparency up to depth 16 and never runs the general search,
-failing at once when a wire is missing. -/
+failing at once when a wire is missing. Comparing union members or local subset and membership
+hypotheses assigns no metavariable of the goal. -/
 syntax (name := synthesisAvailable) "synthesis_available" (" [" term,* "]")? : tactic
 elab_rules : tactic
   | `(tactic| synthesis_available $[[$rules,*]]?) => withMainContext do

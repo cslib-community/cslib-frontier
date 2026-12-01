@@ -94,6 +94,16 @@ example {n : ℕ} (s X : Set (BooleanFunction n)) :
     X ⊆ b.wires → X ⊆ (b.add (Synthesis.const true)).wires := by
   intro b h; synthesis_available []
 
+-- Matching a union member or a hypothesis assigns no metavariable of the goal. The plain form
+-- leaves `?X ⊆ s ∪ t` to the general search, which closes it by reflexivity. The rule-list form
+-- reports the open `x` of `rule` instead of accepting `ha` and `hb` for two different values.
+example {α : Type} (s t : Set α) : ∃ X, X ⊆ s ∪ t := ⟨_, by synthesis_available⟩
+
+/-- error: synthesis_available could not find these wires among the available ones. -/
+#guard_msgs (substring := true) in
+example {α : Type} (P : Prop) (a b : α) (s t : Set α) (rule : ∀ {x}, x ∈ s → x ∈ t → P)
+    (ha : a ∈ s) (hb : b ∈ t) : P := by synthesis_available [rule]
+
 -- The general search also finds a member of a pair-indexed family.
 example {α β γ : Type} (f : α → β → γ) (a : α) (b : β) (s : Set γ) :
     f a b ∈ s ∪ Set.range (fun p : α × β => f p.1 p.2) := by synthesis_available
