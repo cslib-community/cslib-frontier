@@ -10,6 +10,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.AccessSectors
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.ComplementTransport
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.FromPolygonal
+import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.OriginalFaces
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Polygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.RadialHomotopy
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorTransport
@@ -645,3 +646,49 @@ example : ∃ (cuts : loopDrawing.DiskCuts) (sample : oneLoop.Dart → ℂ),
   obtain ⟨sample, _, _, _, hcover⟩ :=
     cuts.exists_complement_samples_same_face_iff loopDrawing_embedding hdecl hclock
   exact ⟨cuts, sample, hcover (by decide)⟩
+
+-- Access from the loop vertex to opposite sides gives distinct face orbits.
+example : ∃ (r : oneLoop.RotationSystem) (d e : oneLoop.Dart), ¬ r.faceNext.SameCycle d e := by
+  let a (_ : Bool) : oneLoop.Dart := (⟨0, by decide⟩, false)
+  let x (side : Bool) : ℂ := if side then 2 else 0
+  let p (side : Bool) : Path (loopDrawing.vertex (a side).vertex) (x side) := Path.segment _ _
+  have hp (side : Bool) (t : unitInterval) (ht : t ≠ 0) : p side t ∉ loopDrawing.support := by
+    have ht₀ : 0 < (t : ℝ) := t.property.1.lt_of_ne (fun h => ht (Subtype.ext h.symm))
+    have ht₁ : (t : ℝ) ≤ 1 := t.property.2
+    rw [loopDrawing_support, mem_sphere_zero_iff_norm]
+    change ‖AffineMap.lineMap (1 : ℂ) (x side) (t : ℝ)‖ ≠ 1
+    cases side
+    · have he : AffineMap.lineMap (1 : ℂ) (x false) (t : ℝ) = ((1 - (t : ℝ) : ℝ) : ℂ) := by
+        simp [x, AffineMap.lineMap_apply_module, Complex.ofReal_sub, Complex.real_smul]
+      rw [he, Complex.norm_real, Real.norm_of_nonneg (sub_nonneg.mpr ht₁)]
+      linarith
+    · have he : AffineMap.lineMap (1 : ℂ) (x true) (t : ℝ) = ((1 + (t : ℝ) : ℝ) : ℂ) := by
+        simp only [x, ↓reduceIte, AffineMap.lineMap_apply_module, Complex.real_smul,
+          Complex.ofReal_add, Complex.ofReal_sub, Complex.ofReal_one]
+        ring
+      rw [he, Complex.norm_real, Real.norm_of_nonneg (by linarith)]
+      linarith
+  have hdecl : ∀ v ∈ oneLoop.incidenceVertices, v ∈ oneLoop.vertices := by decide
+  obtain ⟨_, r, f, label, _, _, _, _, _, _, _, _, _, hface⟩ :=
+    loopDrawing_embedding.exists_face_map_complement hdecl (by decide) zero_lt_one a x p hp
+  refine ⟨r, label false, label true, fun h => not_joinedIn_loopDrawing_compl ?_⟩
+  have heq := congrArg (fun F => (f F).val) (Quotient.sound h)
+  rw [hface false, hface true] at heq
+  have hx (side : Bool) : x side ∉ loopDrawing.support := by
+    simpa only [Path.target] using hp side 1 one_ne_zero
+  exact (loopDrawing.isCompact_support.isClosed.isOpen_compl.joinedIn_iff_connectedComponentIn_eq
+    (hx false) (hx true)).mpr heq
+
+-- The continuous loop has exactly two complementary components.
+example : Nat.card {C : Set ℂ | ∃ z ∉ loopDrawing.support,
+    connectedComponentIn loopDrawing.supportᶜ z = C} = 2 := by
+  have hconn : oneLoop.induced.Preconnected := by
+    intro a b
+    have ha : a.val = 0 := by simpa using a.property
+    have hb : b.val = 0 := by simpa using b.property
+    have he : a = b := Subtype.ext (ha.trans hb.symm)
+    subst b
+    exact .refl a
+  have heuler := loopDrawing_embedding.compl_components_euler (by decide) hconn (by decide)
+  change 1 + _ = 1 + 2 at heuler
+  omega
