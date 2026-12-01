@@ -24,6 +24,10 @@ the simulator and the single-step evaluation laws of the two executions are in
 
 * `Cslib.Crypto.Protocols.UC.advantage_roCommit_corruptCommitter`: concrete straight-line
   extraction bound `(pZ.eval κ).choose 2 / 2 ^ outBits κ` for `C = {0}`.
+* `Cslib.Crypto.Protocols.UC.probIsQueryBounded_of_isQueryBounded`,
+  `Cslib.Crypto.Protocols.UC.advantage_le_of_closeTo_div_two_pow`: the conversion of a query
+  budget and the conversion of a `CloseTo` bound into an advantage bound, which the
+  honest-committer proof uses as well.
 -/
 
 public section
@@ -33,18 +37,18 @@ namespace Cslib.Crypto.Protocols.UC
 open Polynomial Probability
 open scoped ENNReal NNReal
 
-/-! ### Private query-budget and advantage helpers -/
+/-! ### Query-budget and advantage helpers -/
 
 /-- Forget the random-draw cost when converting `OracleComp.IsQueryBounded` to
 `ProbOracleComp.IsQueryBounded`. -/
-private theorem probIsQueryBounded_of_isQueryBounded {ι α : Type} {spec : ι → Type}
+theorem probIsQueryBounded_of_isQueryBounded {ι α : Type} {spec : ι → Type}
     {prog : ProbOracleComp spec α} {n : ℕ} (h : OracleComp.IsQueryBounded prog n) :
     ProbOracleComp.IsQueryBounded prog n :=
   h.of_le fun | .inl _ => Nat.zero_le 1 | .inr _ => le_rfl
 
 /-- Convert a `CloseTo` bound of the form `m * (2 ^ k)⁻¹` in `ℝ≥0∞` to a `Game.advantage` bound
 `m / 2 ^ k` in `ℝ≥0`. -/
-private theorem advantage_le_of_closeTo_div_two_pow {σ : Type} {μ ν : PMF (Bool × σ)}
+theorem advantage_le_of_closeTo_div_two_pow {σ : Type} {μ ν : PMF (Bool × σ)}
     {m k : ℕ} (h : CloseTo μ ν ((m : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ k)⁻¹)) :
     Game.advantage (μ.map Prod.fst) (ν.map Prod.fst) ≤ (m : ℝ≥0) / (2 : ℝ≥0) ^ k := by
   have h1 : (Game.advantage (μ.map Prod.fst) (ν.map Prod.fst) : ℝ≥0∞) ≤

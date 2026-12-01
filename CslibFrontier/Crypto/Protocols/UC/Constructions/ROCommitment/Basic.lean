@@ -43,8 +43,11 @@ exact-equivalence proof for `C = {0, 1}` (`eval_exec_roCommit_corruptBoth`).
 * `Cslib.Crypto.Protocols.UC.closeEval_real_inl_pure`,
   `Cslib.Crypto.Protocols.UC.closeEval_real_inl_commit`,
   `Cslib.Crypto.Protocols.UC.closeEval_real_deliverOpen_query`,
-  `Cslib.Crypto.Protocols.UC.closeEval_ideal_inl`: single-step evaluation laws of the real and of
-  the ideal execution, shared by the proofs for the corruption sets.
+  `Cslib.Crypto.Protocols.UC.closeEval_ideal_inl`,
+  `Cslib.Crypto.Protocols.UC.closeEval_ideal_sample_pure`: single-step evaluation laws of the
+  real and of the ideal execution, shared by the proofs for the corruption sets.
+* `Cslib.Crypto.Protocols.UC.roCommitProtocol_preserves_secParam`: every step of the real
+  execution keeps the security parameter stored in the state of the random oracle.
 * `Cslib.Crypto.Protocols.UC.eval_exec_roCommit_corruptBoth`: exact equivalence for `C = {0, 1}`.
 -/
 
@@ -607,7 +610,7 @@ private theorem froDyadic_corruptRouter_preserves_secParam (outBits : ℕ → �
     cases heq; rfl
 
 /-- Every step of `corruptRouter C (roCommitProtocol ...)` preserves `secParam`. -/
-private theorem roCommitProtocol_preserves_secParam (saltBits outBits : ℕ → ℕ) (κ : ℕ)
+theorem roCommitProtocol_preserves_secParam (saltBits outBits : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2)) (q) (comm : CommitterState ℕ ROCommitQuery)
     (rState : ROReceiverState) (ro : RandomOracleState ROCommitQuery ℕ)
     (a) (s' : (CommitterState ℕ ROCommitQuery × ROReceiverState) ×
@@ -823,6 +826,22 @@ theorem closeEval_ideal_roBackdoor (saltBits outBits : ℕ → ℕ) (κ : ℕ) (
   erw [closeEval_simROEval]
   simp only [PMF.map_bind, PMF.bind_map, Function.comp_apply, PMF.pure_map]
   rfl
+
+/-- A simulator activation that draws one sample and returns without asking the
+functionality: the sample is drawn, and the state of the functionality stays as it is. -/
+theorem closeEval_ideal_sample_pure {σA α β : Type} {κ : ℕ} {C : Finset (Fin 2)}
+    (d : ProbComp β) (f : β → α × σA) (sF : CommitmentState) :
+    (Machine.closeEval ((corruptRouter C (fcom.toProtocol κ C)).runFrom
+      (Machine.liftRightProgram (partySpec 2 CommitmentInput CommitmentOutput)
+        (R := netSpec (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
+          (RoutedNetR CommitmentOutput (Option CommitmentOutput)))
+        (ProbOracleComp.sample d >>= fun v => pure (f v))) sF)).map
+      (Equiv.prodAssoc _ _ _) = d.eval.map fun v => ((f v).1, ((f v).2, sF)) := by
+  rw [Machine.liftRightProgram_bind, Machine.liftRightProgram_sample]
+  erw [Machine.runFrom_bind, Machine.runFrom_sample]
+  simp only [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_bind,
+    Machine.closeEval_map, Machine.closeEval_sample, Machine.closeEval_pure, PMF.map,
+    PMF.bind_bind, PMF.pure_bind, Function.comp_apply]; rfl
 
 /-- Evaluating an honest-party input on `roCommitProtocol` when `roCommitHybrid` returns a
 pure value leaves `F_ro` untouched. -/

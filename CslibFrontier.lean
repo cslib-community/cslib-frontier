@@ -583,6 +583,7 @@ public import CslibFrontier.DataStructure.BPlusTree.Lookup
 public import CslibFrontier.MachineLearning.PACLearning.Compression.Basic
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.WordDecoder
 public import CslibFrontier.Crypto.Protocols.PIR.Symmetric.Toy
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment
 public import CslibFrontier.Computability.PCP.Amplification.Arithmetic
 public import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Decode
 public import CslibFrontier.Foundations.Probability.Gaussian.MomentsDiscrete
@@ -3366,6 +3367,7 @@ public import CslibFrontier.Crypto.Computational.TrapdoorFunction.RSA
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.LabelingEvents
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.RotBase
 public import CslibFrontier.Computability.Circuit.Arithmetic.Border
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestIdealGame
 public import CslibFrontier.Algorithms.Lean.Query.SumQuery
 public import CslibFrontier.Computability.Complexity.Problems.TMSAT
 public import CslibFrontier.Crypto.Computational.Pairing.BLS
@@ -5849,6 +5851,7 @@ public import CslibFrontier.Algorithms.LinearAlgebra.ImpulseCertificate
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Games
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable
 public import CslibFrontier.Computability.Complexity.Classes.ValiantVazirani.Collapse
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestGames
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid.CompositionCCA
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Selection
 public import CslibFrontier.Computability.Circuit.Inputization
@@ -6798,6 +6801,7 @@ public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncide
 public import CslibFrontier.Computability.Circuit.Boolean.DeterministicDecomposableArithmetic
 public import CslibFrontier.Foundations.Data.MvPolynomial.LowDegreeRoot
 public import CslibFrontier.Foundations.Geometry.LampGraph
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestCommitter
 public import CslibFrontier.Algorithms.PlantedClique.RandomGraph
 public import CslibFrontier.Foundations.Analysis.Lattice.Periodization
 public import CslibFrontier.DataStructure.Online.Behavioral
