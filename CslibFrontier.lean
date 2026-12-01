@@ -428,6 +428,7 @@ public import CslibFrontier.Computability.WordRAM.Randomized.Defs
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.EverPresent
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.RatPoly
 public import CslibFrontier.Crypto.Computational.IndexedSignature.Counter
+public import CslibFrontier.Algorithms.LinearAlgebra.DecayCascade
 public import CslibFrontier.Foundations.Control.Monad.IsMonadHom.StateT
 public import CslibFrontier.Foundations.Data.Finset.LowestMax
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partialize
@@ -6587,6 +6588,7 @@ public import CslibFrontier.GameTheory.P2P.Generosity
 public import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.ExtensionAxiom
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Space
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.Roles
+public import CslibFrontier.Foundations.Analysis.ODE.AcyclicStabilityStages
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.ReserveOutput
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.CrossoverOriginal
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.PRFExpansion
