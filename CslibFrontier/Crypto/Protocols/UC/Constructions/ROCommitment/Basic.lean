@@ -455,25 +455,7 @@ theorem roCommitSim_polyBounded (saltBits outBits : ℕ → ℕ) :
     exact ((simROEval_isQueryBounded outBits κ q s).bind fun _ =>
       OracleComp.IsCostBounded.pure _ 0).mono (by omega)
 
-/-! ### Shared state-map and step-evaluation lemmas -/
-
-/-- Output marginal of `ProbOracleComp.runWith_map_state_of_invariant`: if a state map `rep`
-carries every step of `h₁` from a state that satisfies the invariant to the step of `h₂` from
-the image state, then the two runs have the same output distribution. -/
-theorem runWith_map_fst_of_invariant {ι σ τ α : Type} {spec : ι → Type}
-    (h₁ : (q : ι) → StateT σ PMF (spec q)) (h₂ : (q : ι) → StateT τ PMF (spec q))
-    (rep : σ → τ) (inv : σ → Prop)
-    (hpres : ∀ q s, inv s → ∀ a s', (a, s') ∈ (h₁ q s).support → inv s')
-    (hstep : ∀ q s, inv s → (h₁ q s).map (fun (a, s') => (a, rep s')) = h₂ q (rep s))
-    (prog : ProbOracleComp spec α) (s : σ) (hs : inv s) :
-    (ProbOracleComp.runWith h₁ prog s).map Prod.fst =
-      (ProbOracleComp.runWith h₂ prog (rep s)).map Prod.fst := by
-  have hfst := congrArg (PMF.map Prod.fst)
-    (ProbOracleComp.runWith_map_state_of_invariant h₁ h₂ rep inv hpres hstep prog s hs)
-  have hcomp : Prod.fst ∘ (fun (x : α × σ) => match x with | (a, s') => (a, rep s')) =
-      Prod.fst := funext fun ⟨_, _⟩ => rfl
-  erw [PMF.map_comp, hcomp] at hfst
-  exact hfst
+/-! ### Shared step-evaluation lemmas -/
 
 /-- `Machine.closeEval` of a `StateT` `Functor.map` maps the `PMF`. -/
 private theorem closeEval_stateMap {σ α β : Type} (f : α → β)
@@ -1017,7 +999,7 @@ theorem eval_exec_roCommit_corruptBoth (saltBits outBits : ℕ → ℕ)
     · have hmem' := (closeEval_real_subNet saltBits outBits κ {0, 1} q (.idle, .waiting) ro) ▸ hmem
       obtain ⟨⟨_, _⟩, _, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem'
       cases heq; rfl
-  exact runWith_map_fst_of_invariant
+  exact ProbOracleComp.runWith_map_fst_of_invariant
     (fun q st => Machine.closeEval (((corruptRouter {0, 1}
       (roCommitProtocol saltBits outBits κ {0, 1})).handle q).run st))
     (fun q st => Machine.closeEval (((execMachine fcom.toProtocol

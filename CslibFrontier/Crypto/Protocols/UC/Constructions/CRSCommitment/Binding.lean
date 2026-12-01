@@ -85,21 +85,6 @@ private abbrev CRSExecSpec :=
     (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
     (RoutedNetR CommitmentOutput CRSCommitFullNetR)
 
-private theorem map_fst_runWith_map_state_of_invariant {ι α State State' : Type} {spec : ι → Type}
-    (f₁ : (q : ι) → StateT State PMF (spec q))
-    (f₂ : (q : ι) → StateT State' PMF (spec q))
-    (represent : State → State') (inv : State → Prop) (s₁ : State) (hinv₀ : inv s₁)
-    (hstep : ∀ q s, inv s →
-      (∀ a s', (a, s') ∈ (f₁ q s).support → inv s') ∧
-      (f₁ q s).map (fun (a, s') => (a, represent s')) = f₂ q (represent s))
-    (prog : ProbOracleComp spec α) :
-    (ProbOracleComp.runWith f₁ prog s₁).map Prod.fst =
-      (ProbOracleComp.runWith f₂ prog (represent s₁)).map Prod.fst := by
-  rw [← ProbOracleComp.runWith_map_state_of_invariant f₁ f₂ represent inv
-    (fun q s hs => (hstep q s hs).1) (fun q s hs => (hstep q s hs).2) prog s₁ hinv₀,
-    PMF.map_comp]
-  rfl
-
 private theorem mem_support_pure_snd {α State : Type} {inv : State → Prop} {a : α} {s' : State}
     (hinv : inv s') : ∀ x s, (x, s) ∈ (PMF.pure (a, s')).support → inv s :=
   fun _ _ hp => by rw [PMF.mem_support_pure_iff] at hp; cases hp; exact hinv
@@ -452,12 +437,16 @@ theorem eval_exec_crsCommitProtocol_eq_fixedCRS {α : Type} (F : PrimeOrderGroup
   rw [SSP.eval_run_eq_runWith_of_pure_init (fixedCRSMachine F (d κ) crs₀ κ C)
     (.idle, .waiting) (ProbComp.eval_pure _)]
   have hclamp : clampCRS (elemLenBound F (d κ)) crs₀ = crs₀ := clampCRS_crsOfExponents _ _ x s t
-  refine map_fst_runWith_map_state_of_invariant
-    (f₁ := fun q st => Machine.closeEval ((MReal.handle q).run st))
-    (f₂ := fun q st => Machine.closeEval (((fixedCRSMachine F (d κ) crs₀ κ C).handle q).run st))
-    Prod.fst (fixedCRSInv F (d κ) crs₀) ((.idle, .waiting), crs₀) ⟨rfl, trivial⟩ ?_ prog
+  let f₁ := fun q st => Machine.closeEval ((MReal.handle q).run st)
+  let f₂ := fun q st => Machine.closeEval (((fixedCRSMachine F (d κ) crs₀ κ C).handle q).run st)
+  suffices hstep : ∀ q st, fixedCRSInv F (d κ) crs₀ st →
+      (∀ a st', (a, st') ∈ (f₁ q st).support → fixedCRSInv F (d κ) crs₀ st') ∧
+      (f₁ q st).map (fun (a, st') => (a, st'.1)) = f₂ q st.1 from
+    ProbOracleComp.runWith_map_fst_of_invariant f₁ f₂ Prod.fst (fixedCRSInv F (d κ) crs₀)
+      (fun q st hs => (hstep q st hs).1) (fun q st hs => (hstep q st hs).2)
+      prog ((.idle, .waiting), crs₀) ⟨rfl, trivial⟩
   intro q ⟨⟨stC, stR⟩, crs'⟩ ⟨hcrs', hstC⟩
-  subst hcrs'; dsimp only [MReal]
+  subst hcrs'; dsimp only [f₁, f₂, MReal]
   let wrap : CRSCommitNetR → RoutedNetR CommitmentOutput CRSCommitFullNetR := fun r => .inr (.inl r)
   have hNet := fun {r st'} (h : fixedCRSInv F (d κ) crs₀ (st', crs₀)) =>
     evalFcrsProg_pure_step (F := F) (d := d) (κ := κ) (C := C) (r := r) wrap h
@@ -701,13 +690,18 @@ theorem eval_exec_crsCommit_corruptBoth (F : PrimeOrderGroupFamily) (d : ℕ →
     sanitizeSimState_simInitCorrupt F (d κ) x s t .waiting none (fun _ h => by cases h)
   have hcrs_stS0 : ({ h := stS0.wh, u := stS0.wu, v := stS0.wv } : CRSTriple) = crs := rfl
   rw [SSP.eval_run_eq_runWith_of_pure_init _ (.idle, .waiting) (ProbComp.eval_pure _)]
-  refine map_fst_runWith_map_state_of_invariant
-    (f₁ := fun q st => Machine.closeEval (((fixedCRSMachine F desc crs κ C).handle q).run st))
-    (f₂ := fun q st => Machine.closeEval
-      (((execMachine fcom.toProtocol (crsCommitSim F d) κ C).handle q).run st))
-    (fun _ => (stS0, .idle)) (fun st => st = (.idle, .waiting))
-    (.idle, .waiting) rfl ?_ (Z κ z)
-  intro q st hst; subst hst
+  let f₁ := fun q st => Machine.closeEval (((fixedCRSMachine F desc crs κ C).handle q).run st)
+  let f₂ := fun q st => Machine.closeEval
+    (((execMachine fcom.toProtocol (crsCommitSim F d) κ C).handle q).run st)
+  suffices hstep : ∀ q st, st = (.idle, .waiting) →
+      (∀ a st', (a, st') ∈ (f₁ q st).support → st' = (.idle, .waiting)) ∧
+      (f₁ q st).map (fun (a, _) => (a, (stS0, (ValComState.idle : CommitmentState)))) =
+        f₂ q (stS0, .idle) from
+    ProbOracleComp.runWith_map_fst_of_invariant f₁ f₂
+      (fun _ => (stS0, (ValComState.idle : CommitmentState)))
+      (fun st => st = (.idle, .waiting)) (fun q st hs => (hstep q st hs).1)
+      (fun q st hs => (hstep q st hs).2) (Z κ z) (.idle, .waiting) rfl
+  intro q st hst; subst hst; dsimp only [f₁, f₂]
   have hRet := fun {r} => evalFcomSimProg_ret_step (C := C)
     (represent := fun (_ : CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState) =>
       (stS0, .idle))
@@ -784,17 +778,22 @@ private theorem eval_fixedCRS_eq_ideal_corruptCommitter_of_ne (F : PrimeOrderGro
         prog (simInitCorrupt F (d κ) x s t, .idle)).map Prod.fst := by
   have hclamp := clampCRS_crsOfExponents F (d κ) x s t
   rw [SSP.eval_run_eq_runWith_of_pure_init _ (.idle, .waiting) (ProbComp.eval_pure _)]
-  refine map_fst_runWith_map_state_of_invariant
-    (State := CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState)
-    (State' := CRSSimState × CommitmentState)
-    (f₁ := fun q st => Machine.closeEval
-      (((fixedCRSMachine F (d κ) (crsOfExponents F (d κ) x s t) κ C).handle q).run st))
-    (f₂ := fun q st => Machine.closeEval
-      (((execMachine fcom.toProtocol (crsCommitSim F d) κ C).handle q).run st))
-    (fun st => ((corruptCommitterIdeal F (d κ) x s t st.2).1,
-      (corruptCommitterIdeal F (d κ) x s t st.2).2))
-    (fun st => st.1 = .idle) (.idle, .waiting) rfl ?_ prog
-  intro q ⟨stC, stR⟩ hstC; dsimp only at hstC; subst hstC
+  let f₁ := fun q (st : CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState) =>
+    Machine.closeEval
+      (((fixedCRSMachine F (d κ) (crsOfExponents F (d κ) x s t) κ C).handle q).run st)
+  let f₂ := fun q (st : CRSSimState × CommitmentState) =>
+    Machine.closeEval
+      (((execMachine fcom.toProtocol (crsCommitSim F d) κ C).handle q).run st)
+  let rep : CommitterState CRSCommitMsg CRSOpenMsg × CRSReceiverState →
+      CRSSimState × CommitmentState := fun st =>
+    ((corruptCommitterIdeal F (d κ) x s t st.2).1, (corruptCommitterIdeal F (d κ) x s t st.2).2)
+  suffices hstep : ∀ q st, st.1 = .idle →
+      (∀ a st', (a, st') ∈ (f₁ q st).support → st'.1 = .idle) ∧
+      (f₁ q st).map (fun (a, st') => (a, rep st')) = f₂ q (rep st) from
+    ProbOracleComp.runWith_map_fst_of_invariant f₁ f₂ rep (fun st => st.1 = .idle)
+      (fun q st hs => (hstep q st hs).1) (fun q st hs => (hstep q st hs).2)
+      prog (.idle, .waiting) rfl
+  intro q ⟨stC, stR⟩ hstC; dsimp only [f₁, f₂, rep] at hstC ⊢; subst hstC
   have hsan_st := sanitizeSimState_corruptCommitterIdeal F (d κ) x s t stR
   have hcrs_st := corruptCommitterIdeal_crs F (d κ) x s t stR
   have hrec_st := corruptCommitterIdeal_recState F (d κ) x s t stR
