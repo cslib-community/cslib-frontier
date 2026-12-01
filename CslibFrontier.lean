@@ -1024,6 +1024,7 @@ public import CslibFrontier.Computability.Distributed.Paxos.Basic
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Bounds
 public import CslibFrontier.Computability.Communication.Lifting.Partition
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ShiftedCriticalObjectiveEvaluation
+public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Correctness
 public import CslibFrontier.Probability.StatisticalDistance.OptimalCoupling
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Modulus
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt

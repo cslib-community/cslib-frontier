@@ -4,17 +4,19 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+
 import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Correctness
-import CslibFrontierTests.MSFCertificateProcedure
 
 /-!
 # Tests for the correctness of the certificate procedure
 
-On the triangle with a self-loop of `CslibFrontierTests.MSFCertificateProcedure`, with the trivial
-schedule and estimator and an exact minimum spanning forest call, every hypothesis of Claim 3.5
-and Lemma 3.7 holds (`hw`, `hmsf`, the ends of the edges among the vertices). The consequences
-checked: the returned forest is an acyclic set of at most `n - 1 = 2` root edges (Claim 3.5), the
-root rejects nothing, and the counting consequence of Lemma 3.7 bounds the unsupported edges.
+On a triangle on vertices `0, 1, 2` with a self-loop `3` at `2`, weighted by index, with the
+trivial schedule and estimator and an exact minimum spanning forest call, every hypothesis of
+Claim 3.5 and Lemma 3.7 holds (`hw`, `hmsf`, the ends of the edges among the vertices). The
+consequences checked: the returned forest is an acyclic set of at most `n - 1 = 2` root edges
+(Claim 3.5), the root rejects nothing, and the counting consequence of Lemma 3.7 bounds the
+unsupported edges.
 
 With `γ = 1` the root has `t = 1`, and its single round is bad for every edge, so Lemma 3.7's
 no-error hypothesis fails there. The second configuration `cfg2` witnesses it: `γ = 2`, so the root
@@ -25,10 +27,40 @@ preference: it is good. So no edge has an error in any call, and Lemma 3.7 makes
 supported by the returned forest.
 -/
 
+set_option linter.privateModule false
+
 namespace CslibFrontierTests.MSFCertificateCorrectness
 
 open Cslib Cslib.Query Cslib.Query.Certificate Cslib.Multigraph Finset
-open CslibFrontierTests.MSFCertificateProcedure
+
+/-- The ends of the four edges: triangle `0, 1, 2` and self-loop `3` at `2`. -/
+def ends : Fin 4 → Sym2 (Fin 3)
+  | 0 => s(0, 1)
+  | 1 => s(1, 2)
+  | 2 => s(0, 2)
+  | 3 => s(2, 2)
+
+/-- Weights: the index of the edge. -/
+def w : Fin 4 → ℕ := Fin.val
+
+theorem levelT_sq_pos {γ : ℕ} (hγ : 0 < γ) (d : ℕ+) : 0 < levelT γ d ^ 2 := by
+  have := d.pos
+  simp only [levelT]
+  positivity
+
+/-- The trivial generic parts: `γ = 1`, every edge in round `0`, every estimate *find*, and `msf`
+as the exact call. -/
+noncomputable def cfg : Config (Fin 3) (Fin 4) where
+  γ := 1
+  sched inst _ := ⟨0, levelT_sq_pos Nat.zero_lt_one inst.level⟩
+  est _ _ _ := pure fun _ => .find
+  msfSub ends S := pure (msf ends w S)
+
+/-- The root instance: all four edges on the three vertices. -/
+abbrev root : Instance (Fin 3) (Fin 4) := Instance.root univ ends univ
+
+theorem root_wellFormed : root.WellFormed :=
+  Instance.wellFormed_root fun _ _ _ _ => mem_univ _
 
 theorem hw : Function.Injective w := Fin.val_injective
 
@@ -61,15 +93,10 @@ example : #(unsupported ends w ↑res.forest univ) +
 
 /-! ### A witness of Lemma 3.7's hypothesis -/
 
-theorem levelT_two_pos (d : ℕ+) : 0 < levelT 2 d ^ 2 := by
-  have := d.pos
-  simp only [levelT]
-  positivity
-
 /-- `γ = 2`, every edge in round `0`, every estimate *find*, and `msf` as the exact call. -/
 noncomputable def cfg2 : Config (Fin 3) (Fin 4) where
   γ := 2
-  sched inst _ := ⟨0, levelT_two_pos inst.level⟩
+  sched inst _ := ⟨0, levelT_sq_pos Nat.zero_lt_two inst.level⟩
   est _ _ _ := pure fun _ => .find
   msfSub ends S := pure (msf ends w S)
 
@@ -116,7 +143,8 @@ theorem not_hasError_root (e : Fin 4) : ¬HasError cfg2 w root e := by
     · have := h 2 (by norm_num) (by norm_num)
       rw [prefSeq_eq_find (by omega)] at this
       cases this
-  · refine ne_of_maskAction_ne hest ?_
+  · rw [prefSeq_eq] at hest
+    refine ne_of_maskAction_ne hest ?_
     rw [← prefSeq_eq, prefSeq_eq_find (by omega)]
     rfl
 

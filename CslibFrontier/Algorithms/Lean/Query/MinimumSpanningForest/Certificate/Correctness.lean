@@ -38,7 +38,7 @@ itself.
 
 * `Cslib.Query.Certificate.sound_certificate`: **Claim 3.5** (p. 17), with the invariant of the
   state: every edge of the returned forest is admissible, and the forest is an acyclic set of
-  edges of the call. Along the way `Cslib.Query.Certificate.invariant_snapshot` maintains M6's
+  edges of the call. Along the way `Cslib.Query.Certificate.invariant_snapshot` maintains
   `Cslib.Query.Certificate.State.Invariant` at every round: the forest update of line 19 by
   `Cslib.Query.Certificate.invariant_afterRound`, and the end of a block by
   `Cslib.Query.Certificate.invariant_blockEnd`.
@@ -62,12 +62,12 @@ itself.
 
 * **Spokes are supported.** Claim 3.6 uses that every spoke is joined to its portal through the
   forest by edges no heavier than it (p. 17: "spokes can only arise from declared edges"). This is
-  a field of M6's `Cslib.Query.Certificate.State.Invariant`, preserved by every forest update.
+  a field of `Cslib.Query.Certificate.State.Invariant`, preserved by every forest update.
 * **Rejected edges enter `F` at their first invalid level.** An edge of R″ has an extended
   record whose first invalid entry is the new one, so it is admissible for the call
   (`Cslib.Query.Certificate.admissible_of_append_eq_some`), as Claim 3.5 needs.
 * **Monotonicity.** Threshold connectivity of the forest only grows (Fact 2.5), and spokes are
-  never removed and only get lighter (M6's `Cslib.Query.Certificate.spoke_batch_le`). The proof of
+  never removed and only get lighter (`Cslib.Query.Certificate.spoke_batch_le`). The proof of
   Lemma 3.7 uses only these; the shape `P…PF…F` of the preferences within a block (p. 17) is not
   needed. In the *project* case the proof uses "some later round of the block prefers project",
   which is what a good last-but-not-last *project* round gives; in the *find* case it uses "some
@@ -94,7 +94,7 @@ variable {V E W : Type} [DecidableEq V] [DecidableEq E] [LinearOrder W]
 variable (cfg : Config V E) (w : E → W)
 
 /-- The exact minimum spanning forest subroutine of `cfg` is correct for the weights `w`. -/
-def Config.ExactMsf : Prop :=
+@[expose] def Config.ExactMsf : Prop :=
   ∀ (ends : E → Sym2 V) (S : Finset E),
     (cfg.msfSub ends S).eval (LEQuery.keyOracle w) = msf ends w S
 
@@ -116,7 +116,7 @@ structure Result.Sound (inst : Instance V E) (res : Result E) : Prop where
 
 /-- The invariant of the snapshots of a call on `inst`. -/
 structure Snapshot.Invariant (inst : Instance V E) (s : Snapshot V E) : Prop where
-  /-- M6's invariant of the state, for the admissibility of the call. -/
+  /-- The invariant of the state, for the admissibility of the call. -/
   state : s.state.Invariant w fun e => Admissible w (inst.record e) e
   /-- The forest consists of edges of the call. -/
   forest_subset : s.state.forest ⊆ inst.edges
@@ -183,7 +183,7 @@ variable {cfg w}
 sound child result: `F ← msf (F ∪ F' ∪ R'')` is an acyclic set of edges of the call, admissible
 because child-admissible edges are admissible here and the edges of R″ are admissible up to
 their invalid projection made here; every spoke stays supported (Fact 2.5); and the rejected
-edges propagated up keep their first invalid index. It mirrors M6's
+edges propagated up keep their first invalid index. It mirrors
 `Cslib.Query.Certificate.State.Invariant.batch` for line 21. -/
 theorem invariant_afterRound (hw : Function.Injective w) (hmsf : cfg.ExactMsf w)
     {inst : Instance V E} (hwf : inst.WellFormed) {i : ℕ}
@@ -260,7 +260,7 @@ theorem invariant_afterRound (hw : Function.Injective w) (hmsf : cfg.ExactMsf w)
         refine firstInvalid_of_append_eq_some h1 fun heq => hna ?_
         exact mem_filter.2 ⟨hr, heq⟩
 
-/-- The end of a block preserves the invariant (lines 20–21, by M6's
+/-- The end of a block preserves the invariant (lines 20–21, by
 `Cslib.Query.Certificate.State.Invariant.batch`), and the recomputed first invalid indices of the
 newly rejected edges are correct. -/
 theorem invariant_blockEnd (hw : Function.Injective w) (hmsf : cfg.ExactMsf w)
@@ -288,7 +288,7 @@ theorem invariant_blockEnd (hw : Function.Injective w) (hmsf : cfg.ExactMsf w)
     rw [forest_batch, hmsf']
     exact (msf_subset w).trans (union_subset hs.forest_subset (hD.trans hs.batch_subset))
   · intro v x hx
-    rcases spoke_batch_eq_or_mem_declared hw htest hx with h | h
+    rcases spoke_batch_eq_or_mem_declared hx with h | h
     · exact hs.spoke_mem v x h
     · exact hs.batch_subset (hD h)
   · exact union_subset hs.rejected_subset (hR.trans hs.batch_subset)
@@ -299,7 +299,7 @@ theorem invariant_blockEnd (hw : Function.Injective w) (hmsf : cfg.ExactMsf w)
       exact hs.firstInvalid_rejected e h
     · simp only [h, ↓reduceIte]
       have hr : e ∈ br.rejected := (mem_union.1 he).resolve_left h
-      rw [eval_invalidIndices _ _ (mem_toList.2 hr), eval_findInvalid]
+      simp only [← hbr, hr, ↓reduceIte, eval_findInvalid]
       have hna := not_adm_of_mem_rejected_batch hw htest hr
       rcases hk : firstInvalid w (inst.record e) e with _ | k
       · exact absurd (firstInvalid_eq_none_iff.1 hk) hna
@@ -358,8 +358,8 @@ theorem sound_certificate (hw : Function.Injective w) (hmsf : cfg.ExactMsf w)
       rwa [ends_snapshot] at this
 
 /-- **The invariant holds at the start of every round** of a call on a well-formed instance:
-M6's invariant of the state, for the admissibility of the call, and the edges it holds are edges
-of the call. -/
+`Cslib.Query.Certificate.State.Invariant`, for the admissibility of the call, and the edges it holds
+are edges of the call. -/
 theorem invariant_snapshot (hw : Function.Injective w) (hmsf : cfg.ExactMsf w)
     {inst : Instance V E} (hwf : inst.WellFormed) (i : ℕ) :
     (snapshot cfg (LEQuery.keyOracle w) inst i).Invariant w inst :=
@@ -421,10 +421,7 @@ private theorem joins_snapshot_succ (hmsf : cfg.ExactMsf w) {inst : Instance V E
   rw [snapshot_succ]
   split
   · simp only [eval_blockEnd]
-    rw [forest_batch]
-    have he : (afterRound cfg (LEQuery.keyOracle w) inst i).state.ends = inst.ends := by
-      simp [afterRound]
-    rw [hmsf]
+    rw [forest_batch, hmsf]
     exact joins_msf_of_joins w (X := ↑(afterRound cfg (LEQuery.keyOracle w) inst i).state.forest)
       (by simp) h
   · exact h
@@ -519,11 +516,6 @@ private theorem joins_le_mono {ends : E → Sym2 V} {F : Set E} {k k' : W} (hk :
     (h : Joins ends {f | f ∈ F ∧ w f ≤ k} a b) : Joins ends {f | f ∈ F ∧ w f ≤ k'} a b :=
   h.mono (by rintro f ⟨hf, hfw⟩; exact ⟨hf, hfw.trans hk⟩)
 
-omit [DecidableEq V] [DecidableEq E] [LinearOrder W] in
-private theorem joins_of_ends_eq {ends : E → Sym2 V} {S : Set E} {f : E} (hf : f ∈ S) {a b : V}
-    (h : ends f = s(a, b)) : Joins ends S a b :=
-  Joins.of_mem hf h
-
 omit [DecidableEq E] in
 /-- A vertex is joined to its portal by forest edges no heavier than its spoke. -/
 private theorem joins_proj {st : State V E} {adm : E → Prop} (hst : st.Invariant w adm) {x : V}
@@ -587,7 +579,7 @@ theorem joins_afterRound_of_supported_child (hw : Function.Injective w) (hmsf : 
     obtain ⟨sx, hsx, hsxK⟩ := hspk x (by rw [hxy']; exact Sym2.mem_mk_left x y)
     obtain ⟨sy, hsy, hsyK⟩ := hspk y (by rw [hxy']; exact Sym2.mem_mk_right x y)
     have hxyT : Joins inst.ends T (st.proj x) (st.proj y) :=
-      ((hport x sx hsx hsxK).symm.trans (joins_of_ends_eq hfT hxy')).trans (hport y sy hsy hsyK)
+      ((hport x sx hsx hsxK).symm.trans (Joins.of_mem hfT hxy')).trans (hport y sy hsy hsyK)
     rw [hcf] at hab
     rcases Sym2.eq_iff.1 hab.symm with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
     · exact hxyT
@@ -714,7 +706,7 @@ private theorem joins_final_of_find (hw : Function.Injective w) (hmsf : cfg.Exac
       (levelT cfg.γ inst.level ^ 2)).state.forest ∧ w f ≤ w e} u v := by
   set t := levelT cfg.γ inst.level with ht_def
   set i : ℕ := (cfg.sched inst e : ℕ) with hi_def
-  have hiT : i < t ^ 2 := (cfg.sched inst e).2
+  have hiT : i < t ^ 2 := (cfg.sched inst e).isLt
   have ht0 : 0 < t := by
     rcases Nat.eq_zero_or_pos t with h | h
     · rw [h] at hiT; simp at hiT
@@ -855,7 +847,7 @@ private theorem joins_final_of_project (hw : Function.Injective w) (hmsf : cfg.E
     {u v : V} (huv : inst.ends e = s(u, v)) :
     Joins inst.ends {f | f ∈ (snapshot cfg (LEQuery.keyOracle w) inst
       (levelT cfg.γ inst.level ^ 2)).state.forest ∧ w f ≤ w e} u v := by
-  have hiT : (cfg.sched inst e : ℕ) < levelT cfg.γ inst.level ^ 2 := (cfg.sched inst e).2
+  have hiT : (cfg.sched inst e : ℕ) < levelT cfg.γ inst.level ^ 2 := (cfg.sched inst e).isLt
   rcases hchild with hr | hsup
   · by_cases habs : e ∈ absorbed cfg (LEQuery.keyOracle w) inst (cfg.sched inst e)
     · exact joins_snapshot_of_afterRound hmsf hiT
@@ -913,7 +905,7 @@ theorem supported_or_rejected_of_forall_not_hasError (hw : Function.Injective w)
     rcases hact : estimate cfg (LEQuery.keyOracle w) inst (cfg.sched inst e) e
     · exact joins_final_of_find hw hmsf hwf he hne0 hrej hact huv'
     · refine joins_final_of_project hw hmsf hwf he hne0 hrej hact ?_ huv'
-      have hiT : (cfg.sched inst e : ℕ) < levelT cfg.γ inst.level ^ 2 := (cfg.sched inst e).2
+      have hiT : (cfg.sched inst e : ℕ) < levelT cfg.γ inst.level ^ 2 := (cfg.sched inst e).isLt
       have hlt := card_child_vertices_lt cfg (LEQuery.keyOracle w) inst hX hiT
       have hec : e ∈ (child cfg (LEQuery.keyOracle w) inst (cfg.sched inst e)).edges :=
         mem_filter.2 ⟨mem_acting_sched he, hact⟩
@@ -1054,7 +1046,7 @@ private theorem card_unsupported_add_sum_absorbed_le_step (hw : Function.Injecti
       have huv' : inst.ends e = s(u, v) := huv.symm
       rw [hres] at hnr hns
       rw [supported_iff w huv'] at hns
-      have hiT : (cfg.sched inst e : ℕ) < T := (cfg.sched inst e).2
+      have hiT : (cfg.sched inst e : ℕ) < T := (cfg.sched inst e).isLt
       rcases hact : estimate cfg (LEQuery.keyOracle w) inst (cfg.sched inst e) e
       · exact absurd (joins_final_of_find hw hmsf hwf heS herr hnr hact huv') hns
       · refine mem_biUnion.2 ⟨cfg.sched inst e, mem_range.2 hiT, ?_⟩
@@ -1099,7 +1091,7 @@ theorem card_unsupported_add_sum_absorbed_le_of_wellFormed (hw : Function.Inject
           rw [hS] at this; simp at this
       rw [h1]
       simp [h2]
-    · obtain ⟨e, he⟩ := nonempty_iff_ne_empty.2 hS
+    · obtain ⟨e, he⟩ := ne_empty_iff_nonempty.1 hS
       have hX := vertices_nonempty hwf he
       rw [sum_map_calls cfg _ _ inst hX hS, sum_map_calls cfg _ _ inst hX hS]
       have hstep := card_unsupported_add_sum_absorbed_le_step hw hmsf hwf hS
