@@ -67,8 +67,7 @@ otherwise. This file builds that model on one finite sample space and identifies
 ## Main results
 
 * `Cslib.PCP.ParallelRepetition.bind_reveal_pair`: one coordinate, revealed half first.
-* `Cslib.PCP.ParallelRepetition.map_sampleLaw_coordReveal_pairs`,
-  `Cslib.PCP.ParallelRepetition.map_sampleLaw_revealed_pairs`,
+* `Cslib.PCP.ParallelRepetition.map_sampleLaw_revealed_pairs`,
   `Cslib.PCP.ParallelRepetition.map_sampleLaw_eq_sideJoint`: the model is an instance of
   Corollary 4.3.
 * `Cslib.PCP.ParallelRepetition.map_sampleLaw_questions`,
@@ -318,7 +317,7 @@ theorem map_sampleLaw_questions :
 /-- Given any coordinatewise partial reveal `rev` with conditional pair kernel `kern` on free
 coordinates, under `sampleLaw` the free question pairs are conditionally independent given
 `mk (questions on C) (revealed free coordinates)` and drawn from `kern`. -/
-theorem map_sampleLaw_coordReveal_pairs {R T : Type*} [Finite R]
+private theorem map_sampleLaw_coordReveal_pairs {R T : Type*} [Finite R]
     (rev : Bool → X × Y → R) (kern : R → PMF (X × Y))
     (mk : (C → X × Y) → ({i // i ∉ C} → R) → T) (free : T → {i // i ∉ C} → R)
     (hfree : ∀ a r, free (mk a r) = r)
