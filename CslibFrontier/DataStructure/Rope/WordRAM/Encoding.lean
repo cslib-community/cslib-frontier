@@ -52,4 +52,15 @@ theorem Encodes.le {L : ℕ} {mem : ℕ → ℕ} {a : ℕ} {t : Rope ℕ} (h : E
     a + 2 ≤ L := by
   cases t <;> simp only [Encodes] at h <;> omega
 
+/-- The encoding depends only on memory below the bound. -/
+theorem Encodes.congr {L : ℕ} {mem mem' : ℕ → ℕ} (hm : ∀ b < L, mem b = mem' b) :
+    ∀ {a : ℕ} {t : Rope ℕ}, Encodes L mem a t → Encodes L mem' a t
+  | a, .empty, ⟨h, h0, h1⟩ => ⟨h, by rw [← hm a (by omega), h0], by rw [← hm _ (by omega), h1]⟩
+  | a, .leaf xs, ⟨h, h0, h1, hx⟩ => ⟨h, by rw [← hm a (by omega), h0],
+      by rw [← hm _ (by omega), h1], fun k hk => by rw [← hm _ (by omega), hx k hk]⟩
+  | a, .node n ht l r, ⟨h, h0, h1, h2, hl, hr⟩ => ⟨h, by rw [← hm a (by omega), h0],
+      by rw [← hm _ (by omega), h1], by rw [← hm _ (by omega), h2],
+      by rw [← hm _ (by omega)]; exact Encodes.congr hm hl,
+      by rw [← hm _ (by omega)]; exact Encodes.congr hm hr⟩
+
 end Cslib.DataStructure.Rope.WordRAM
