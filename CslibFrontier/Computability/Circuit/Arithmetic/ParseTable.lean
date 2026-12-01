@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 public import Mathlib.Algebra.BigOperators.NatAntidiagonal
+public import CslibFrontier.Foundations.Data.MvPolynomial.HomogeneousComponent
 
 /-!
 # Parse tables
@@ -32,8 +33,13 @@ The proof is the paper's. The degree-`d` component of a gate, `d ≥ 2`, is a li
 products of components of degrees `e` and `d - e`, `1 ≤ e < d`
 (`Cslib.Circuits.Arithmetic.ParseTable.exists_comb`): for a product the components of degree
 `0` are constants, and the dependencies on earlier degree-`d` components are expanded in
-topological order. The last slot copies the output gate. The bound on the `ℓ¹`-norms of the
-coefficients in the paper is not formalized here.
+topological order. The last slot copies the output gate.
+
+All coefficients of the table are nonnegative integers, so the `ℓ¹`-norm of the coefficients of
+a coordinate (`Cslib.Circuits.Arithmetic.ParseTable.l1`) is at most the value of the table at all
+ones, which the recursion bounds by `B^{2n - 1}` for `B ≥ max(m, n (s + 1)²)`
+(`Cslib.Circuits.Arithmetic.ParseTable.l1_coord_le`); with `m = 2n` variables its logarithm is
+`O(n log (n + s + 2))`, as in the paper.
 
 ## References
 
@@ -168,23 +174,6 @@ theorem map_table_add_two (x : Param m s n → K) (d : ℕ) (g : Fin (s + 1)) :
 
 /-! ### Linear combinations of products of components -/
 
-/-- The component of degree `e` of a product is the sum of the products of the components of
-degrees adding up to `e`. -/
-theorem homogeneousComponent_mul {σ : Type} (P Q : MvPolynomial σ K) (e : ℕ) :
-    homogeneousComponent e (P * Q) =
-      ∑ ab ∈ antidiagonal e, homogeneousComponent ab.1 P * homogeneousComponent ab.2 Q := by
-  classical
-  let _ := MvPolynomial.gradedAlgebra (σ := σ) (R := K)
-  have key (φ : MvPolynomial σ K) (i : ℕ) :
-      ((DirectSum.decompose (homogeneousSubmodule σ K) φ i : MvPolynomial σ K)) =
-        homogeneousComponent i φ :=
-    decomposition.decompose'_apply φ i
-  have h := DirectSum.coe_mul_apply_eq_sum_antidiagonal (homogeneousSubmodule σ K)
-    (DirectSum.decompose (homogeneousSubmodule σ K) P)
-    (DirectSum.decompose (homogeneousSubmodule σ K) Q) e
-  rw [← DirectSum.decompose_mul] at h
-  simpa only [key] using h
-
 variable (hc : ℕ → ℕ → MvPolynomial (Fin m) K)
 
 /-- `Q` is a linear combination of the products `hc a (e + 1) * hc b (d - (e + 1))`,
@@ -272,7 +261,7 @@ theorem exists_comb (l : ℕ → MvPolynomial (Fin m) K)
       exact Comb.zero d
     · rw [hij, map_add]
       exact (ih i hi (by omega)).add (ih j hj (by omega))
-    · rw [hij, homogeneousComponent_mul]
+    · rw [hij, homogeneousComponent_mul_eq_sum]
       refine Comb.sum _ fun ef hef => ?_
       have hsum := mem_antidiagonal.1 hef
       rcases Nat.eq_zero_or_pos ef.1 with h0 | h0
@@ -421,5 +410,160 @@ theorem exists_coeff_eq_spec_coord {P : MvPolynomial (Fin m) K} (hP : ComputedWi
 theorem totalDegree_coord_le (hn : 1 ≤ n) (μ : Fin m →₀ ℕ) :
     (coord m s n μ).totalDegree ≤ 2 * n - 1 :=
   totalDegree_coeff_table_le n hn _ μ
+
+/-! ### The coefficients of the parse table -/
+
+/-- The `ℓ¹`-norm of the coefficients of a polynomial with integer coefficients. -/
+@[expose] def l1 {τ : Type} (q : MvPolynomial τ ℤ) : ℤ := ∑ ν ∈ q.support, |q.coeff ν|
+
+/-- All coefficients of all coefficients are nonnegative. -/
+def Nonneg {σ τ : Type} (p : MvPolynomial σ (MvPolynomial τ ℤ)) : Prop :=
+  ∀ μ ν, 0 ≤ (p.coeff μ).coeff ν
+
+theorem Nonneg.add {σ τ : Type} {p q : MvPolynomial σ (MvPolynomial τ ℤ)} (hp : Nonneg p)
+    (hq : Nonneg q) : Nonneg (p + q) := fun μ ν => by
+  have : ((p + q).coeff μ).coeff ν = (p.coeff μ).coeff ν + (q.coeff μ).coeff ν := by simp
+  rw [this]
+  exact add_nonneg (hp μ ν) (hq μ ν)
+
+theorem Nonneg.sum {σ τ ι : Type} (S : Finset ι) {p : ι → MvPolynomial σ (MvPolynomial τ ℤ)}
+    (hp : ∀ i ∈ S, Nonneg (p i)) : Nonneg (∑ i ∈ S, p i) := by
+  classical
+  induction S using Finset.induction_on with
+  | empty => exact fun μ ν => by simp
+  | insert i S hi ih =>
+    rw [sum_insert hi]
+    exact (hp i (mem_insert_self _ _)).add (ih fun j hj => hp j (mem_insert_of_mem hj))
+
+theorem Nonneg.mul {σ τ : Type} {p q : MvPolynomial σ (MvPolynomial τ ℤ)} (hp : Nonneg p)
+    (hq : Nonneg q) : Nonneg (p * q) := fun μ ν => by
+  classical
+  rw [coeff_mul, coeff_sum]
+  refine sum_nonneg fun ab _ => ?_
+  rw [coeff_mul]
+  exact sum_nonneg fun cd _ => mul_nonneg (hp _ _) (hq _ _)
+
+theorem Nonneg.C_X {σ τ : Type} (t : τ) : Nonneg (C (X t) : MvPolynomial σ (MvPolynomial τ ℤ)) :=
+  fun μ ν => by
+    classical
+    rw [coeff_C]
+    split_ifs
+    · rw [coeff_X]
+      split_ifs <;> norm_num
+    · simp
+
+theorem Nonneg.X {σ τ : Type} (i : σ) : Nonneg (X i : MvPolynomial σ (MvPolynomial τ ℤ)) :=
+  fun μ ν => by
+    classical
+    rw [coeff_X]
+    split_ifs
+    · rw [coeff_one]
+      split_ifs <;> norm_num
+    · simp
+
+theorem nonneg_table (d : ℕ) (g : Fin (s + 1)) : Nonneg (table m s n d g) := by
+  induction d using Nat.strong_induction_on generalizing g with
+  | _ d ih =>
+    match d with
+    | 0 => rw [table]; exact fun μ ν => by simp
+    | 1 =>
+      rw [table_one]
+      exact Nonneg.sum _ fun i _ => (Nonneg.C_X _).mul (Nonneg.X i)
+    | d + 2 =>
+      rw [table_add_two]
+      refine Nonneg.sum _ fun e _ => Nonneg.sum _ fun a _ => Nonneg.sum _ fun b _ => ?_
+      have he := e.isLt
+      exact ((Nonneg.C_X _).mul (ih _ (by omega) a)).mul (ih _ (by omega) b)
+
+/-- The value at all ones, in both sets of variables. -/
+@[expose] noncomputable def ones {σ τ : Type} : MvPolynomial σ (MvPolynomial τ ℤ) →+* ℤ :=
+  (eval fun _ => (1 : ℤ)).comp (map (eval fun _ => (1 : ℤ)))
+
+theorem eval_one_eq_sum {τ : Type} (q : MvPolynomial τ ℤ) :
+    eval (fun _ => (1 : ℤ)) q = ∑ ν ∈ q.support, q.coeff ν := by
+  rw [eval_eq]
+  simp
+
+/-- With nonnegative coefficients, the `ℓ¹`-norm of each coefficient is at most the value at all
+ones. -/
+theorem l1_coeff_le_ones {σ τ : Type} {p : MvPolynomial σ (MvPolynomial τ ℤ)} (hp : Nonneg p)
+    (μ : σ →₀ ℕ) : l1 (p.coeff μ) ≤ ones p := by
+  classical
+  have hl1 : l1 (p.coeff μ) = eval (fun _ => (1 : ℤ)) (p.coeff μ) := by
+    rw [l1, eval_one_eq_sum]
+    exact sum_congr rfl fun ν _ => abs_of_nonneg (hp μ ν)
+  have hev (μ' : σ →₀ ℕ) : 0 ≤ eval (fun _ => (1 : ℤ)) (p.coeff μ') := by
+    rw [eval_one_eq_sum]
+    exact sum_nonneg fun ν _ => hp μ' ν
+  have hones : ones p = ∑ μ' ∈ (map (eval fun _ => (1 : ℤ)) p).support,
+      eval (fun _ => (1 : ℤ)) (p.coeff μ') := by
+    rw [ones, RingHom.comp_apply, eval_one_eq_sum]
+    exact sum_congr rfl fun μ' _ => coeff_map _ _ _
+  rw [hl1, hones]
+  by_cases hμ : μ ∈ (map (eval fun _ => (1 : ℤ)) p).support
+  · exact single_le_sum (fun μ' _ => hev μ') hμ
+  · rw [mem_support_iff, coeff_map, not_not] at hμ
+    rw [hμ]
+    exact sum_nonneg fun μ' _ => hev μ'
+
+theorem ones_C_X {σ τ : Type} (t : τ) : ones (C (X t) : MvPolynomial σ (MvPolynomial τ ℤ)) = 1 := by
+  simp [ones]
+
+theorem ones_X {σ τ : Type} (i : σ) : ones (X i : MvPolynomial σ (MvPolynomial τ ℤ)) = 1 := by
+  simp [ones]
+
+/-- **The size of the parse table:** its value at all ones is at most `B^{2d - 1}` for
+`B ≥ max(m, n (s + 1)²)`, `1 ≤ d ≤ n`. -/
+theorem ones_table_le {B : ℤ} (hBm : (m : ℤ) ≤ B) (hBn : (n : ℤ) * (s + 1) ^ 2 ≤ B)
+    (hB1 : 1 ≤ B) (d : ℕ) (hd : 1 ≤ d) (hdn : d ≤ n) (g : Fin (s + 1)) :
+    ones (table m s n d g) ≤ B ^ (2 * d - 1) := by
+  induction d using Nat.strong_induction_on generalizing g with
+  | _ d ih =>
+    match d, hd with
+    | 1, _ =>
+      rw [table_one, map_sum]
+      simp only [map_mul, ones_C_X, ones_X, mul_one, sum_const, card_univ, Fintype.card_fin,
+        nsmul_eq_mul]
+      simpa using hBm
+    | d + 2, _ =>
+      rw [table_add_two]
+      simp only [map_sum, map_mul, ones_C_X, one_mul]
+      have hterm (e : Fin (d + 1)) (a b : Fin (s + 1)) :
+          ones (table m s n (e + 1) a) * ones (table m s n (d + 1 - e) b) ≤ B ^ (2 * d + 2) := by
+        have he := e.isLt
+        have h1 := ih (e + 1) (by omega) (by omega) (by omega) a
+        have h2 := ih (d + 1 - e) (by omega) (by omega) (by omega) b
+        have h1' : 0 ≤ ones (table m s n (e + 1) a) := by
+          have := l1_coeff_le_ones (nonneg_table (m := m) (s := s) (n := n) (e + 1) a) 0
+          exact (sum_nonneg fun _ _ => abs_nonneg _).trans this
+        calc ones (table m s n (e + 1) a) * ones (table m s n (d + 1 - e) b)
+            ≤ B ^ (2 * ((e : ℕ) + 1) - 1) * B ^ (2 * (d + 1 - (e : ℕ)) - 1) :=
+              mul_le_mul h1 h2 (by
+                have := l1_coeff_le_ones (nonneg_table (m := m) (s := s) (n := n) (d + 1 - e) b) 0
+                exact (sum_nonneg fun _ _ => abs_nonneg _).trans this) (by positivity)
+          _ = B ^ (2 * d + 2) := by rw [← pow_add]; congr 1; omega
+      calc ∑ e : Fin (d + 1), ∑ a, ∑ b,
+            ones (table m s n (e + 1) a) * ones (table m s n (d + 1 - e) b)
+          ≤ ∑ _e : Fin (d + 1), ∑ _a : Fin (s + 1), ∑ _b : Fin (s + 1), B ^ (2 * d + 2) :=
+            sum_le_sum fun e _ => sum_le_sum fun a _ => sum_le_sum fun b _ => hterm e a b
+        _ = ((d + 1) * (s + 1) ^ 2 : ℕ) * B ^ (2 * d + 2) := by
+            simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+            push_cast
+            ring
+        _ ≤ B * B ^ (2 * d + 2) := by
+            refine mul_le_mul_of_nonneg_right ?_ (by positivity)
+            refine le_trans ?_ hBn
+            push_cast
+            exact mul_le_mul_of_nonneg_right (by exact_mod_cast (show d + 1 ≤ n by omega))
+              (by positivity)
+        _ = B ^ (2 * (d + 2) - 1) := by
+            rw [← pow_succ']
+            congr 1
+
+/-- **The coefficients of the coordinates** [OpenAI2026HamiltonianPermanent, Lemma 16.1]: each
+coordinate has coefficient `ℓ¹`-norm at most `B^{2n - 1}` for `B ≥ max(m, n (s + 1)²)`. -/
+theorem l1_coord_le {B : ℤ} (hBm : (m : ℤ) ≤ B) (hBn : (n : ℤ) * (s + 1) ^ 2 ≤ B) (hB1 : 1 ≤ B)
+    (hn : 1 ≤ n) (μ : Fin m →₀ ℕ) : l1 (coord m s n μ) ≤ B ^ (2 * n - 1) :=
+  (l1_coeff_le_ones (nonneg_table n _) μ).trans (ones_table_le hBm hBn hB1 n hn le_rfl _)
 
 end Cslib.Circuits.Arithmetic.ParseTable
