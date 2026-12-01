@@ -274,8 +274,10 @@ def frontEndError (pbp : String) : Option String :=
     some s!"line 8: the operation `{o}` of `pol` is not in version 2.0"
 #guard ["p 1 2c", "p 1 2m", "p 1 2n", "p 1 2-", "p 1 2 c+", "p 1 2 -+"].all fun l =>
   checkAugmented php32 (php32Log.replace "p 1 10 +" l) == none
--- A relative reference `-1` and a name with `-` in it are not the operation `-`.
+-- A relative reference `-1` and a name with `-` in it are not the operation `-`, and a variable
+-- `c` that does not follow a number is not the operation `c`.
 #guard (toVersion3 (php32Log.replace "p 1 10 +" "p 1 -1 + x-1 +")).toOption.isSome
+#guard (toVersion3 (php32Log.replace "p 1 10 +" "p 1 10 + c + m + n +")).toOption.isSome
 
 /-! A proof goal is a line of its own, `proofgoal g`; the rule that proves it is on the next
 lines, as in VeriPB's parser of version 2.0, which reads one rule per line. A `;` that would end
@@ -290,6 +292,10 @@ open at a `conclusion` or at the end of the text. -/
   some "line 6: expected a goal and the end of the line after `proofgoal`"
 #guard checkAugmented tiny
   (coreLog.replace "proofgoal #1\npol -1 1 +\n" "proofgoal #1 pol -1 1 +;\n") == none
+-- The goal is one token as the reader of version 3.0 splits them: `#1extra` is `#1` and `extra`.
+#guard frontEndError (coreLog.replace "proofgoal #1\n" "proofgoal #1extra\n") ==
+  some "line 6: expected a goal and the end of the line after `proofgoal`"
+#guard checkAugmented tiny (coreLog.replace "proofgoal #1\n" "proofgoal #1extra\n") == none
 #guard frontEndError (coreLog.replace "end -1\nend\np 4 9" "end -1;load_order\nend\np 4 9") ==
   some "line 8: unexpected `;` after `end`"
 #guard frontEndError (coreLog.replace "end -1\nend\np 4 9" "end -1;qed\np 4 9") ==

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Syntax
 
 /-!
 # Version 2.0 of the VeriPB proof format: a front end
@@ -37,9 +38,11 @@ legacy_v2`), each rewritten to the rule of version 3.0 on the right:
 * a blank line or a comment, a line starting with `*`, to a blank line;
 * `f N` to `f N;`;
 * `p ops` and `pol ops` to `pol ops;`, the operations being those of version 2.0: constraint
-  references, literals, `+`, `k *`, `k d`, `s` and `x w`. The operations `c`, `m`, `n` and `-` of
-  version 3.0 are rejected wherever the reader of version 3.0 would read them as tokens, so also in
-  `2c` or `c+`, and with them a variable named `c`, `m` or `n`;
+  references, literals, `+`, `k *`, `k d`, `s` and `x w`. The operations `k c`, `k m`, `k n` and
+  `k -` of version 3.0 are rejected wherever the reader of version 3.0 reads them
+  (`Cslib.Logic.PL.VeriPB.Elab.Parse.polOpsOf`), so also in `2c` or `2 c+`; a variable named `c`,
+  `m` or `n` elsewhere, a relative reference `-1` and a name such as `x-1` are read as in
+  version 2.0;
 * `rup C; [hints]` to `rup C [: hints];`, where `C;` is a constraint with the `;` that ends it in
   version 2.0, and without hints the rule searches for them;
 * `ia C; [id]` to `ia C [: id];`, and `e C; [id]` to `e C [: id];`;
@@ -92,36 +95,14 @@ private def splitSemi (s : String) : String × Option String :=
   | p :: ps@(_ :: _) => (p, some (";".intercalate ps))
   | _ => (s, none)
 
-/-- Whether `c` starts an identifier for the lexer of version 3.0 (`Lexer.isIdStart`). -/
-private def idStart (c : Char) : Bool := c.isAlpha || c == '_' || c == '@' || c == '$'
-
-/-- Whether `c` continues an identifier for the lexer of version 3.0 (`Lexer.isIdChar`). -/
-private def idChar (c : Char) : Bool :=
-  c.isAlphanum || c == '_' || c == '[' || c == ']' || c == '{' || c == '}' || c == '^' || c == '-'
-
-/-- The tokens of `s`, split where the lexer of version 3.0 splits them (`Lexer.scan`, and
-`Parse.polFast`, which splits at the same places): an identifier, a number with its sign, `->`,
-`#` with its digits, a run of `<`, `=` and `>`, or any other character on its own. So `2c` is the
-two tokens `2` and `c`, and `c+` the two tokens `c` and `+`. -/
-private def tokens (s : String) : List String :=
-  go (s.length + 1) s.toList []
-where
-  /-- The tokens of `cs`, after the tokens `acc` in reverse order, with fuel above the length. -/
-  go : ℕ → List Char → List String → List String
-  | 0, _, acc | _, [], acc => acc.reverse
-  | fuel + 1, c :: cs, acc =>
-    let tok (t r : List Char) := go fuel r (String.ofList t :: acc)
-    if c == ' ' || c == '\t' || c == '\r' || c == '\n' then go fuel cs acc
-    else if idStart c then tok (c :: cs.takeWhile idChar) (cs.dropWhile idChar)
-    else if c.isDigit || ((c == '+' || c == '-') && (cs.head?.any Char.isDigit)) then
-      let num (d : Char) := d.isDigit || d == '.'
-      tok (c :: cs.takeWhile num) (cs.dropWhile num)
-    else if c == '-' && cs.head? == some '>' then tok ['-', '>'] cs.tail
-    else if c == '#' then tok (c :: cs.takeWhile Char.isDigit) (cs.dropWhile Char.isDigit)
-    else if c == '<' || c == '=' || c == '>' then
-      let cmp (d : Char) := d == '<' || d == '=' || d == '>'
-      tok (c :: cs.takeWhile cmp) (cs.dropWhile cmp)
-    else tok [c] cs
+/-- The spelling of an operation of `pol` that version 3.0 has and version 2.0 does not: `k c`,
+`k n`, `k m` and `k -`. -/
+private def notInVersion2 : AOp → Option String
+  | .vdiv _ => some "c"
+  | .nmir _ => some "n"
+  | .vmir _ => some "m"
+  | .minus _ => some "-"
+  | _ => none
 
 /-- Whether `s` is only whitespace. -/
 private def blank (s : String) : Bool := s.all Char.isWhitespace
@@ -161,10 +142,13 @@ private def rule (n : ℕ) (blocks : List Block) (l : String) :
   | "f" => noSemi; return (s!"f{rest};", blocks, false)
   | "p" | "pol" =>
     noSemi
-    -- `c`, `m`, `n` and `-` are read as tokens of their own, as the reader of version 3.0 reads
-    -- them, so that `2c` and `c+` are rejected too.
-    if let some o := (tokens rest).find? (["c", "m", "n", "-"].contains ·) then
-      fail n s!"the operation `{o}` of `pol` is not in version 2.0"
+    -- The operations as the reader of version 3.0 reads them, which tells the operation `c`
+    -- after a number from a variable `c`, and the operation `-` from a reference `-1` or a name
+    -- `x-1`; so `2c` and `2 c+` are the operation `2 c`. A text the reader rejects is copied,
+    -- and the reader rejects it at its line.
+    if let .ok ops := Parse.polOpsOf rest then
+      if let some o := ops.findSome? notInVersion2 then
+        fail n s!"the operation `{o}` of `pol` is not in version 2.0"
     return (s!"pol{rest};", blocks, false)
   | "rup" | "ia" | "e" =>
     let (c, h) := splitSemi rest
@@ -202,8 +186,10 @@ private def rule (n : ℕ) (blocks : List Block) (l : String) :
   | "proofgoal" =>
     noSemi
     -- A proof goal of version 2.0 is the goal on a line of its own, the rule that proves it on
-    -- the next lines.
-    let [_, g] := ws | fail n "expected a goal and the end of the line after `proofgoal`"
+    -- the next lines: one token, as the reader of version 3.0 splits them, so `#1extra`, the
+    -- two tokens `#1` and `extra`, is rejected.
+    let [g] := Parse.tokens rest |
+      fail n "expected a goal and the end of the line after `proofgoal`"
     match blocks with
     | .red :: _ => return (s!"proofgoal {g}", .goal :: blocks, false)
     | .pbc :: _ =>
