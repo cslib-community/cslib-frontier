@@ -608,20 +608,6 @@ theorem le_evalWith_run_twoBlockProposer (P : Params) (m : ℕ) (hrounds : P.rou
 
 /-! ### The constants of the source -/
 
-private theorem one_sub_le_apply_true {p : PMF Bool} {v : ℝ≥0∞} (h : p false ≤ v) :
-    1 - v ≤ p true := by
-  rw [tsub_le_iff_right, ← Probability.PMF.apply_true_add_apply_false p]
-  gcongr
-
-private theorem exp_neg_six_le : Real.exp (-6) ≤ 1 / 400 := by
-  have h6 : Real.exp (-6) = Real.exp (-1) ^ 6 := by
-    rw [← Real.exp_natCast_mul]
-    norm_num
-  rw [h6]
-  calc Real.exp (-1) ^ 6 ≤ 0.3678794412 ^ 6 :=
-        pow_le_pow_left₀ (Real.exp_pos _).le Real.exp_neg_one_lt_d9.le 6
-    _ ≤ 1 / 400 := by norm_num
-
 /-- The attack with the constants of Figure 1, for a Lipschitz constant `K` with
 `d = ⌈150 K⌉ ≥ 150` and at least `4 d + 1` steps in a block. -/
 private theorem exists_proposer_two_fifths_lt_twoBlock (K : ℝ≥0) (d : ℕ)
@@ -677,9 +663,6 @@ private theorem exists_proposer_two_fifths_lt_twoBlock (K : ℝ≥0) (d : ℕ)
     cast_nlinarith
   have hinv' : 1 / (P.grid : ℝ) ≤ 1 / 10000 :=
     one_div_le_one_div_of_le (by norm_num) (by linarith)
-  have hhalf : 1 / (8 * (d : ℝ)) + 1 / (8 * d) = 1 / (4 * d) := by
-    field_simp
-    norm_num
   have h2N : 2 / (P.grid : ℝ) = 2 * (1 / P.grid) := by ring
   -- After an abort in the last round the verifier rejects with probability at most `1 / 200`.
   have hver : ∀ bits : List Bool, bits.length = 2 * m + 2 → bits.headD false = false →
@@ -689,30 +672,22 @@ private theorem exists_proposer_two_fifths_lt_twoBlock (K : ℝ≥0) (d : ℕ)
         (verdict P bits (twoBlockClaim m ⟨k, Nat.lt_succ_of_le hkN⟩
           ⟨2 * (P.grid / 4), by omega⟩ ⟨P.grid / 4, by omega⟩ bits)) true := by
     intro bits hlen hhead
-    refine one_sub_le_apply_true (le_trans (evalWith_verdict_false_le _ P hsamples bits _
-      (e := 1 / (8 * d)) (by positivity) ?_) (ENNReal.ofReal_le_ofReal ?_))
-    · rw [twoBlockClaim_pair hlen, stepLaw_twoBlockMachine_pair _ hlen, hhead, htol]
-      rcases Bool.eq_false_or_eq_true (bits.getD (m + 1) false) with hU | hU
-      · rw [hU]
-        simp only [↓reduceIte, twoBlockOracle, Probability.PMF.coin_apply_toReal,
-          Nat.cast_mul, Nat.cast_ofNat]
-        rw [mul_div_assoc]
-        have := abs_le.2 ⟨(by linarith : -(2 / (P.grid : ℝ)) ≤
-          2 * (((P.grid / 4 : ℕ) : ℝ) / P.grid) - 2 * (1 / 4)), (by linarith)⟩
-        linarith
-      · rw [hU]
-        simp only [Bool.false_eq_true, ↓reduceIte, twoBlockOracle,
-          Probability.PMF.coin_apply_toReal]
-        have := abs_le.2 ⟨(by linarith : -(2 / (P.grid : ℝ)) ≤
-          ((P.grid / 4 : ℕ) : ℝ) / P.grid - 1 / 4), (by linarith)⟩
-        linarith
-    · have hexp : Real.exp (-2 * (P.verifierSamples : ℝ) * (1 / (8 * d)) ^ 2) ≤ Real.exp (-6) := by
-        refine Real.exp_le_exp.2 ?_
-        have : (6 : ℝ) ≤ 2 * (P.verifierSamples : ℝ) * (1 / (8 * d)) ^ 2 := by
-          rw [one_div, inv_pow, ← div_eq_mul_inv, le_div_iff₀ (by positivity)]
-          nlinarith
-        linarith
-      linarith [exp_neg_six_le]
+    refine one_sub_le_evalWith_verdict_true _ P hd0 hr htol bits _ ?_
+    rw [twoBlockClaim_pair hlen, stepLaw_twoBlockMachine_pair _ hlen, hhead]
+    rcases Bool.eq_false_or_eq_true (bits.getD (m + 1) false) with hU | hU
+    · rw [hU]
+      simp only [↓reduceIte, twoBlockOracle, Probability.PMF.coin_apply_toReal,
+        Nat.cast_mul, Nat.cast_ofNat]
+      rw [mul_div_assoc]
+      have := abs_le.2 ⟨(by linarith : -(2 / (P.grid : ℝ)) ≤
+        2 * (((P.grid / 4 : ℕ) : ℝ) / P.grid) - 2 * (1 / 4)), (by linarith)⟩
+      linarith
+    · rw [hU]
+      simp only [Bool.false_eq_true, ↓reduceIte, twoBlockOracle,
+        Probability.PMF.coin_apply_toReal]
+      have := abs_le.2 ⟨(by linarith : -(2 / (P.grid : ℝ)) ≤
+        ((P.grid / 4 : ℕ) : ℝ) / P.grid - 1 / 4), (by linarith)⟩
+      linarith
   refine ⟨twoBlockProposer P m ⟨k, Nat.lt_succ_of_le hkN⟩ ⟨2 * (P.grid / 4), by omega⟩
     ⟨P.grid / 4, by omega⟩, fun B => ?_⟩
   refine lt_of_lt_of_le ?_ (le_evalWith_run_twoBlockProposer P m hrounds _ _ _ hk0 hk hsamples rfl
