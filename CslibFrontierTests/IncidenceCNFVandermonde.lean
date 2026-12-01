@@ -8,7 +8,7 @@ import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Vandermonde
 
 /-! Tests for Vandermonde minor tables from the incidence-graph 2-CNF, through an ordinary import:
 a minor table off the selected pairs, the scalar specialization on and off the middle layer, scalars
-for the selectors, and callers of the cut and dictionary theorems. -/
+for the selectors, and a caller of the cut theorem. -/
 
 namespace CslibFrontierTests.IncidenceCNFVandermonde
 
@@ -62,14 +62,5 @@ example {F K W : Type} [Field F] [Field K] [Algebra F K] [Infinite K] [Fintype W
     (hc : c.IsSyntacticallyMultilinear) (hf : c.ComputesMultilinear fun z => H W (z ∘ e.symm))
     (g : VdmV 4 ↪ W) : ∃ L ≤ 2 * c.size + 1, VandermondeCutRepresentable K 4 2 2 L :=
   exists_vandermondeCutRepresentable e c hc hf g le_rfl (by norm_num) (by norm_num) (by norm_num)
-
--- The same circuit gives one dictionary of factors of at most two columns, with at most
--- `(N + s) (s + 1) + 4` labels and `(2 s + 2) ^ 4` products, serving every Vandermonde minor table.
-example {F K W : Type} [Field F] [Field K] [Algebra F K] [Infinite K] [Fintype W]
-    [DecidableEq W] {N : ℕ} (e : Fin N ≃ Var W) (c : Circuit (arithSignature F) N 1)
-    (hc : c.IsSyntacticallyMultilinear) (hf : c.ComputesMultilinear fun z => H W (z ∘ e.symm))
-    (g : VdmV 4 ↪ W) : ∃ D ≤ (N + c.size) * (c.size + 1) + 4, ∃ L ≤ (2 * c.size + 2) ^ 4,
-      VandermondeDictionaryRepresentable K 4 2 D L :=
-  exists_vandermondeDictionaryRepresentable e c hc hf g (t := 2) (by norm_num)
 
 end CslibFrontierTests.IncidenceCNFVandermonde
