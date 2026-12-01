@@ -65,16 +65,26 @@ structure StartParams where
   roof := (1 + c.budget) * L
   pad := c.pad
 
+/-- The right hand side is at most one if the solution is in the unit interval. -/
+private theorem le_one_of_sub_mulVec_eq {V : Type*} [Fintype V] [DecidableEq V]
+    {S : Matrix V V ℝ} (hS : ∀ x y, 0 ≤ S x y) {q e : V → ℝ} (hq : (1 - S) *ᵥ q = e) (hq0 : 0 ≤ q)
+    (hq1 : q ≤ 1) : e ≤ 1 := by
+  rw [← hq, sub_mulVec, one_mulVec]
+  exact (sub_le_self _ fun a => sum_nonneg fun b _ => mul_nonneg (hS a b) (hq0 b)).trans hq1
+
 open Classical in
 /-- **The estimate at one vertex.** For constants `c` that depend on the hierarchy parameters only:
-if a matrix has at most `2 ^ L` vertices and `P` is a prime between `2 ^ (c.field * L)` and twice
-this number, then at most a quarter of the environments that retain the primary copy of a vertex
-have an estimate that differs from the solution by more than `1 / 4`. -/
+let `3 ≤ L`, let `S` be a strictly upper triangular, nonnegative, substochastic matrix with at most
+`2 ^ L` vertices, let `P` be a prime with `2 ^ (c.field * L) < P ≤ 2 ^ (c.field * L + 1)`, and let
+`(1 - S) q = e` with `0 ≤ q ≤ 1` and `0 ≤ e`. Then the vertices of the stages `0` and `L` fit into
+the field, and for every vertex `x` some environment retains its primary copy at stage `L`, and at
+most a quarter of the environments that retain it have an estimate, at the budget
+`8 * c.budget * L`, that differs from `q x` by more than `1 / 4`. -/
 theorem exists_start_estimate (HP : FourthRootHierarchyParams 16 1 16 32 8) : ∃ c : StartParams,
     ∀ (L P : ℕ) [Fact P.Prime] (B : HierarchyBase HP), 3 ≤ L → B.n ≤ 2 ^ L →
       2 ^ (c.field * L) < P → P ≤ 2 ^ (c.field * L + 1) →
       ∃ (h0 : B.size 0 ≤ P) (hL : B.size L ≤ P), ∀ (q e : Fin (B.size 0) → ℝ),
-        (1 - B.matrix) *ᵥ q = e → 0 ≤ q → q ≤ 1 → 0 ≤ e → e ≤ 1 → ∀ x : Fin (B.size 0),
+        (1 - B.matrix) *ᵥ q = e → 0 ≤ q → q ≤ 1 → 0 ≤ e → ∀ x : Fin (B.size 0),
         let z := B.embed P L hL (primary B x L)
         let R : Finset (Environment P 3) := {σ | (startTask P L).frame.X (copyBase P HP) σ z}
         R.Nonempty ∧ (#{σ ∈ R | 1 / 4 < |q x - (estimates (c.toParams L) B
@@ -100,7 +110,8 @@ theorem exists_start_estimate (HP : FourthRootHierarchyParams 16 1 16 32 8) : �
           nlinarith [Nat.mul_le_mul_left r hl]
       _ ≤ P := hP.le
   refine ⟨hsize 0 (Nat.zero_le _), hsize L le_rfl, ?_⟩
-  intro q e hq hq0 hq1 he0 he1 x z R
+  intro q e hq hq0 hq1 he0 x z R
+  have he1 := le_one_of_sub_mulVec_eq B.nonneg hq hq0 hq1
   have hroof : 2 ^ ((1 + D) * L) ≤ P :=
     (Nat.pow_le_pow_right (by norm_num) (Nat.mul_le_mul_right L (by omega))).trans hP.le
   let Hz : Horizon P := ⟨(1 + D) * L, 0, hroof, (Fact.out : P.Prime).pos⟩

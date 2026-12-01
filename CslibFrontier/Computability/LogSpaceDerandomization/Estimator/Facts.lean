@@ -40,7 +40,7 @@ variable {P : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyParams 16 1 16 32 8}
 /-! ### General rows -/
 
 /-- A row function has few nonzero values in a row. -/
-theorem card_rowFunction_lt {ι : Type*} {H : ℝ → ℝ → ℝ → ℝ} {e g η₀ T R₀ L : ℝ}
+private theorem card_rowFunction_lt {ι : Type*} {H : ℝ → ℝ → ℝ → ℝ} {e g η₀ T R₀ L : ℝ}
     (h : RowFunction H e g η₀ T R₀ L) (S : Finset ι) {K : ℕ} (hK : 0 < K) (a : State ι) :
     #{y ∈ S | H (a.row y 0) (a.row y 1) (firstRank S K a.defaultValue a.row) ≠ 0} < K := by
   by_contra hcon
@@ -66,7 +66,7 @@ theorem rowFunction_mem {H : ℝ → ℝ → ℝ → ℝ} {e g η₀ T R₀ L : 
 
 open Classical in
 /-- A column with an open gate has few nonzero entries, if these have full scores. -/
-theorem card_columnGate_lt {Ω V : Type*} [Fintype V] {X : Ω → V → Prop} {τ : ℝ → ℝ}
+private theorem card_columnGate_lt {Ω V : Type*} [Fintype V] {X : Ω → V → Prop} {τ : ℝ → ℝ}
     {k : ℕ} (hk : 0 < k) {g : ℝ} (hg : g ≤ 1) (hτ : ∀ r, g ≤ r → τ r = 0) {I A : Ω → V → V → ℝ}
     (w : Ω → V → ℝ) (σ : Ω) (y : V) (hI : ∀ x, A σ x y ≠ 0 → 1 ≤ I σ x y) :
     #{x ∈ ({x | X σ x} : Finset V) | A σ x y * (columnGate X τ k I σ y * w σ y) ≠ 0} < k := by
@@ -126,7 +126,7 @@ theorem exists_taskFn_rowFunction (p : EstimatorParams) (hζ : 0 < p.ζ) (τ : R
 
 omit [Fact P.Prime] in
 /-- A nonzero value of a narrow task has a full auxiliary score. -/
-theorem aux_of_taskFn_ne_zero (p : EstimatorParams) {τ : RowTask P HP}
+private theorem aux_of_taskFn_ne_zero (p : EstimatorParams) {τ : RowTask P HP}
     (hτ : τ.detectors.isSome = true) {x v q : ℝ} (h : taskFn p τ x v q ≠ 0) :
     polynomialAuxCutoff4 HP.θ x q = 1 := by
   obtain ⟨F, l, κ, b⟩ := τ
@@ -285,13 +285,9 @@ theorem colCap_pos : 0 < colCap HP := HP.incomingCap_pos
 theorem incoming_mem (r : ℝ) : HP.incomingCutoff r ∈ Set.Icc 0 1 :=
   ⟨HP.incomingCutoff_nonneg r, HP.incomingCutoff_le_one r⟩
 
-theorem τ₁_le_one : HP.τ₁ ≤ 1 := by
-  rw [HP.τ₁_eq]
-  norm_num
-
 open Classical in
 /-- A table that is computed from any rows has the shape. -/
-theorem shape_of_state (p : EstimatorParams) (hζ : 0 < p.ζ) (τ : RowTask P HP)
+private theorem shape_of_state (p : EstimatorParams) (hζ : 0 < p.ζ) (τ : RowTask P HP)
     (st : Environment P 3 → ZMod P → State (ZMod P)) {w : Environment P 3 → ZMod P → ℝ}
     (hw : ∀ σ y, w σ y ∈ Set.Icc 0 1) : Shape τ fun σ x y =>
       (if τ.masked = true ∧ ¬τ.frame.Y (copyBase P HP) τ.frame.t σ y then 0
@@ -341,7 +337,7 @@ theorem shape_of_state (p : EstimatorParams) (hζ : 0 < p.ζ) (τ : RowTask P HP
     exact mem_filter.2 ⟨hy₁, hne σ x y (left_ne_zero_of_mul hy₂)⟩
   · simp only [hτ, ↓reduceIte]
     have hcard := card_columnGate_lt (X := τ.frame.X (copyBase P HP)) (τ := HP.incomingCutoff)
-      (k := colCap HP) colCap_pos τ₁_le_one (fun r hr => HP.incomingCutoff_zero hr)
+      (k := colCap HP) colCap_pos HP.τ₁_le_one (fun r hr => HP.incomingCutoff_zero hr)
       (I := fun σ x y => polynomialAuxCutoff4 HP.θ ((st σ x).row y 0) (rk σ x))
       (A := fun σ x y => if τ.masked = true ∧ ¬τ.frame.Y (copyBase P HP) τ.frame.t σ y then 0
         else H ((st σ x).row y 0) ((st σ x).row y 1) (rk σ x)) w σ y
@@ -349,7 +345,7 @@ theorem shape_of_state (p : EstimatorParams) (hζ : 0 < p.ζ) (τ : RowTask P HP
     exact hcard.le
   · simp only [hm, hy, not_false_eq_true, and_self, ↓reduceIte, zero_mul]
 
-theorem gamma_mem (U : ℝ) : HP.γ U ∈ Set.Icc 0 1 := ⟨HP.γ_nonneg U, HP.γ_le_one U⟩
+private theorem gamma_mem (U : ℝ) : HP.γ U ∈ Set.Icc 0 1 := ⟨HP.γ_nonneg U, HP.γ_le_one U⟩
 
 omit [Fact P.Prime] in
 theorem taskMult_mem (E : ℕ → Estimates P HP) (M : ℕ) (τ : RowTask P HP) (σ : Environment P 3)
@@ -382,9 +378,11 @@ theorem shape_rowEst (p : EstimatorParams) (hζ : 0 < p.ζ) (B : HierarchyBase H
     rfl
 
 /-- **The true tables have the shape.** -/
-theorem shape_truth (p : EstimatorParams) (hζ : 0 < p.ζ) (B : HierarchyBase HP)
-    (τ : RowTask P HP) : Shape τ (τ.truth B) := by
+theorem shape_truth (B : HierarchyBase HP) (τ : RowTask P HP) : Shape τ (τ.truth B) := by
   classical
+  -- the second signal does not matter, and so any scale of it will do
+  let p : EstimatorParams := ⟨0, 0, 0, 1, 0, 0⟩
+  have hζ : 0 < p.ζ := one_pos
   have h := shape_of_state p hζ τ (fun σ x => ⟨0, twoSignalTarget τ.frame.terminal
     (side P τ.frame.t) (copyBase P HP) τ.frame.st τ.frame.a (τ.matrix B)
     (conditionalTableMean (τ.frame.X (copyBase P HP)) (τ.frame.Y (copyBase P HP) τ.frame.t)

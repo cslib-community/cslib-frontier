@@ -8,11 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Lines
-import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # The invariant of the estimates
@@ -25,10 +22,11 @@ least one.
 
 * `RowTask.Ready`, `VecTask.Ready`: the tasks of the invariant at a budget.
 * `Trusted`: the invariant at a budget.
+* `StepHyp`: the hypotheses of the induction step.
 
 ## Main results
 
-* `rootDistPow_zero_le`, `vertexNormPow_unit_le`: the errors of zero tables and vectors.
+* `row_closed_le`, `vec_closed_le`: the errors of closed tasks.
 * `ready_direct`, `ready_left`, `ready_right`, `ready_copy`, `ready_negative`: the children are
   ready.
 -/
@@ -86,12 +84,33 @@ structure Trusted (p : EstimatorParams) (B : HierarchyBase HP) (e₀ : ZMod P �
     (v.frame.X (copyBase P HP)) (fun σ x => v.truth B e₀ x - E.vec v σ x) ≤
       (Cb * allowance p.A M (v.rank HP.k) v.stage v.u) ^ 4
 
+/-- **The hypotheses of the induction step** at the budget `M`: the constants `pad`, `ζ`, `η` and
+the length of the walks of the estimator are fixed, and the estimates at the smaller budgets satisfy
+the invariant, have the shape and vanish at budget zero. -/
+structure StepHyp (pad : ℕ) (ζ η : ℝ) (p : EstimatorParams) (B : HierarchyBase HP)
+    (e₀ : ZMod P → ℝ) (Hz : Horizon P) (Cb : ℝ) (M : ℕ) (E : ℕ → Estimates P HP) : Prop where
+  pad_eq : p.pad = pad
+  ζ_eq : p.ζ = ζ
+  η_eq : p.η = η
+  walk : walkContraction 3 ^ (2 * p.walk) ≤ ((2 * 256 : ℝ)⁻¹) ^ 4
+  one_le : 1 ≤ Cb
+  pos : 0 < M
+  trusted : ∀ m < M, Trusted p B e₀ Hz Cb m (E m)
+  shaped (m : ℕ) : (E m).Shaped
+  row_zero : (E 0).row = 0
+  vec_zero : (E 0).vec = 0
+
+theorem StepHyp.nonneg {pad : ℕ} {ζ η : ℝ} {e₀ : ZMod P → ℝ} {Cb : ℝ} {M : ℕ}
+    {E : ℕ → Estimates P HP} (h : StepHyp pad ζ η p B e₀ Hz Cb M E) : 0 ≤ Cb :=
+  zero_le_one.trans h.one_le
+
 section Children
 
 variable {τ : RowTask P HP} {M : ℕ} (h : τ.Ready p B Hz M)
 include h
 
-theorem admits_add_le {k m : ℕ} (hk : k ≤ p.roof) (hm : Admits M (lineOffset τ.frame.a k) m) :
+private theorem admits_add_le {k m : ℕ} (hk : k ≤ p.roof)
+    (hm : Admits M (lineOffset τ.frame.a k) m) :
     8 * max τ.frame.a k + m ≤ 8 * p.roof := by
   have ht := h.t_le
   have hat := τ.frame.usage_le
@@ -191,7 +210,7 @@ theorem ready_detector {l u M m : ℕ} {role : Fin 3} {ss : List (ZMod P)}
 /-! ### Trivial errors -/
 
 open Classical in
-theorem vertexNormPow_one_le (F : RowFrame P 3) (D : ZMod P) (hu : F.u ≤ Hz.maxExponent) :
+private theorem vertexNormPow_one_le (F : RowFrame P 3) (D : ZMod P) (hu : F.u ≤ Hz.maxExponent) :
     vertexNormPow 4 P (rate F.u) (F.X D) (fun _ _ => 1) ≤ 16 := by
   have hP : (0 : ℝ) < P := by exact_mod_cast (Fact.out : P.Prime).pos
   have hu0 := rate_pos F.u
@@ -214,7 +233,7 @@ theorem vertexNormPow_one_le (F : RowFrame P 3) (D : ZMod P) (hu : F.u ≤ Hz.ma
 
 open Classical in
 /-- The error of a zero table. -/
-theorem rootDistPow_zero_le {τ : RowTask P HP} (hu : τ.frame.u ≤ Hz.maxExponent)
+private theorem rootDistPow_zero_le {τ : RowTask P HP} (hu : τ.frame.u ≤ Hz.maxExponent)
     {T : Environment P 3 → ZMod P → ZMod P → ℝ} (hT : Shape τ T) :
     rootDistPow 4 P (rate τ.frame.u) (τ.frame.X (copyBase P HP))
       (τ.frame.Y (copyBase P HP) τ.frame.a) T 0 ≤ HP.K * tableCap HP * 16 := by
@@ -244,7 +263,7 @@ theorem rootDistPow_zero_le {τ : RowTask P HP} (hu : τ.frame.u ≤ Hz.maxExpon
 
 open Classical in
 /-- The error of a vector in the unit interval. -/
-theorem vertexNormPow_unit_le (F : RowFrame P 3) (D : ZMod P) (hu : F.u ≤ Hz.maxExponent)
+private theorem vertexNormPow_unit_le (F : RowFrame P 3) (D : ZMod P) (hu : F.u ≤ Hz.maxExponent)
     {v : Environment P 3 → ZMod P → ℝ} (hv : ∀ σ x, |v σ x| ≤ 1) :
     vertexNormPow 4 P (rate F.u) (F.X D) v ≤ 16 := by
   classical
@@ -255,6 +274,31 @@ theorem vertexNormPow_unit_le (F : RowFrame P 3) (D : ZMod P) (hu : F.u ≤ Hz.m
   refine mul_le_mul_of_nonneg_left (expect_le_expect fun σ _ => sum_le_sum fun x _ => ?_)
     (inv_nonneg.2 hNu)
   exact pow_le_pow_left₀ (abs_nonneg _) ((hv σ x).trans (by simp)) 4
+
+open Classical in
+/-- The error of a table of a closed task. -/
+theorem row_closed_le {Cb : ℝ} (hCb : 0 ≤ Cb) (hCb4 : HP.K * tableCap HP * 16 ≤ Cb ^ 4)
+    {τ : RowTask P HP} {M : ℕ} (h : τ.Ready p B Hz M)
+    (hclosed : ¬Open p.A M τ.rank τ.frame.a τ.frame.u) :
+    rootDistPow 4 P (rate τ.frame.u) (τ.frame.X (copyBase P HP))
+      (τ.frame.Y (copyBase P HP) τ.frame.a) (τ.truth B) 0 ≤
+        (Cb * allowance p.A M τ.rank τ.frame.a τ.frame.u) ^ 4 :=
+  (rootDistPow_zero_le (Hz := Hz) (h.geo.u_le.trans h.geo.roof_le) (shape_truth B τ)).trans
+    (hCb4.trans (pow_le_pow_left₀ hCb (le_mul_of_one_le_right hCb (one_le_allowance hclosed)) 4))
+
+open Classical in
+/-- The error of a vector of a closed task. -/
+theorem vec_closed_le {Cb : ℝ} (hCb : 0 ≤ Cb) (hCb4 : 16 ≤ Cb ^ 4) {v : VecTask P} {M : ℕ}
+    (h : v.Ready p B Hz M) (hclosed : ¬Open p.A M (v.rank HP.k) v.stage v.u) {w : ZMod P → ℝ}
+    (hw : ∀ x, w x ∈ Set.Icc 0 1) :
+    vertexNormPow 4 P (rate v.u) (v.frame.X (copyBase P HP)) (fun _ x => w x) ≤
+      (Cb * allowance p.A M (v.rank HP.k) v.stage v.u) ^ 4 := by
+  refine (vertexNormPow_unit_le (Hz := Hz) v.frame (copyBase P HP) ?_ fun σ x => ?_).trans
+    (hCb4.trans (pow_le_pow_left₀ hCb (le_mul_of_one_le_right hCb (one_le_allowance hclosed)) 4))
+  · have := h.u_le
+    exact le_trans (by change v.u ≤ _; omega) h.roof_le
+  · rw [abs_of_nonneg (hw x).1]
+    exact (hw x).2
 
 /-! ### Ranks -/
 
@@ -344,42 +388,30 @@ end Ranks
 
 /-! ### Errors of vectors of maxima -/
 
-/-- The difference of two maxima is at most the sum of the differences. -/
-theorem abs_maxVec_sub_le (f g : ℕ → ℝ) : ∀ n : ℕ,
-    |Nat.rec (motive := fun _ => ℝ) 0 (fun i r => max r (f i)) n -
-      Nat.rec (motive := fun _ => ℝ) 0 (fun i r => max r (g i)) n| ≤
-      ∑ i ∈ range n, |f i - g i|
-  | 0 => by simp
-  | n + 1 => by
-    rw [sum_range_succ]
+/-- The difference of the maxima of the true and the estimated detectors is at most the sum of the
+differences. -/
+private theorem abs_detMax_sub_maxVec_le (v : ℕ → Environment P 3 → ZMod P → ℝ) (l : ℕ)
+    (σ : Environment P 3) (x : ZMod P) (n : ℕ) : |B.detMax P l n x - maxVec v n σ x| ≤
+      ∑ i ∈ range n, |B.detVec P l i x - v i σ x| := by
+  induction n with
+  | zero => simp [detMax_zero, maxVec]
+  | succ n ih =>
+    have hmax : maxVec v (n + 1) σ x = max (maxVec v n σ x) (v n σ x) := by
+      rw [maxVec, range_add_one, fold_insert notMem_range_self, max_comm]
+      rfl
+    rw [sum_range_succ, detMax_succ, hmax]
     refine (abs_max_sub_max_le_max _ _ _ _).trans (max_le ?_ ?_)
-    · exact (abs_maxVec_sub_le f g n).trans (le_add_of_nonneg_right (abs_nonneg _))
+    · exact ih.trans (le_add_of_nonneg_right (abs_nonneg _))
     · exact le_add_of_nonneg_left (sum_nonneg fun _ _ => abs_nonneg _)
 
-omit [Fact P.Prime] in
-theorem maxVec_eq_rec (v : ℕ → Environment P 3 → ZMod P → ℝ) (n : ℕ) (σ : Environment P 3)
-    (x : ZMod P) : maxVec v n σ x =
-      Nat.rec (motive := fun _ => ℝ) 0 (fun i r => max r (v i σ x)) n := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [maxVec, ih]
-
-theorem detMax_eq_rec (l n : ℕ) (x : ZMod P) : B.detMax P l n x =
-    Nat.rec (motive := fun _ => ℝ) 0 (fun i r => max r (B.detVec P l i x)) n := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [HierarchyBase.detMax, ih]
-
 open Classical in
-/-- The error of a function of the maximum of vectors, if its fourth root is Lipschitz. -/
+/-- The error of a vector that is Lipschitz in the maximum of the detectors. -/
 theorem vertexNormPow_max_le {N u : ℝ} (hNu : 0 ≤ N * u) {X : Environment P 3 → ZMod P → Prop}
-    {f : ℝ → ℝ} {Lf : ℝ} (hLf : 0 ≤ Lf)
-    (hf : ∀ a b, |f a ^ (4⁻¹ : ℝ) - f b ^ (4⁻¹ : ℝ)| ≤ Lf * |a - b|) {l n : ℕ}
-    {v : ℕ → Environment P 3 → ZMod P → ℝ} {e : ℕ → ℝ} (he : ∀ i < n, 0 ≤ e i)
+    {l n : ℕ} {v : ℕ → Environment P 3 → ZMod P → ℝ} {w : Environment P 3 → ZMod P → ℝ} {Lf : ℝ}
+    (hLf : 0 ≤ Lf) (hw : ∀ σ x, |w σ x| ≤ Lf * |B.detMax P l n x - maxVec v n σ x|) {e : ℕ → ℝ}
+    (he : ∀ i < n, 0 ≤ e i)
     (hv : ∀ i < n, vertexNormPow 4 N u X (fun σ x => B.detVec P l i x - v i σ x) ≤ e i ^ 4) :
-    vertexNormPow 4 N u X (fun σ x =>
-      f (B.detMax P l n x) ^ (4⁻¹ : ℝ) - f (maxVec v n σ x) ^ (4⁻¹ : ℝ)) ≤
-      (Lf * ∑ i ∈ range n, e i) ^ 4 := by
+    vertexNormPow 4 N u X w ≤ (Lf * ∑ i ∈ range n, e i) ^ 4 := by
   have hsum := vertexNormPow_sum_le_pow_sum (p := 4) (X := X) (by decide) hNu (range n)
     (fun i σ x => |B.detVec P l i x - v i σ x|) (fun _ => Lf) e (fun _ _ => hLf)
     (fun i hi => he i (mem_range.1 hi)) (fun i hi => by
@@ -389,24 +421,21 @@ theorem vertexNormPow_max_le {N u : ℝ} (hNu : 0 ≤ N * u) {X : Environment P 
   unfold vertexNormPow
   refine mul_le_mul_of_nonneg_left (expect_le_expect fun σ _ => sum_le_sum fun x _ => ?_)
     (inv_nonneg.2 hNu)
-  refine pow_le_pow_left₀ (abs_nonneg _) ((hf _ _).trans ?_) 4
+  refine pow_le_pow_left₀ (abs_nonneg _) ((hw σ x).trans ?_) 4
   dsimp only
-  rw [← mul_sum, abs_of_nonneg (mul_nonneg hLf (sum_nonneg fun _ _ => abs_nonneg _)),
-    detMax_eq_rec, maxVec_eq_rec]
-  exact mul_le_mul_of_nonneg_left (abs_maxVec_sub_le _ _ n) hLf
+  rw [← mul_sum, abs_of_nonneg (mul_nonneg hLf (sum_nonneg fun _ _ => abs_nonneg _))]
+  exact mul_le_mul_of_nonneg_left (abs_detMax_sub_maxVec_le _ _ _ _ n) hLf
 
 open Classical in
 /-- A narrower mask of the same vertices, at another rate. -/
-theorem vertexNormPow_change {N : ℝ} (hN : 0 < N) {u l : ℕ} {X X' : Environment P 3 → ZMod P → Prop}
+private theorem vertexNormPow_change {N : ℝ} (hN : 0 < N) {u l : ℕ}
+    {X X' : Environment P 3 → ZMod P → Prop}
     (hX : ∀ σ x, X σ x → X' σ x) (v : Environment P 3 → ZMod P → ℝ) {e : ℝ}
     (he : vertexNormPow 4 N (rate l) X' v ≤ e ^ 4) :
     vertexNormPow 4 N (rate u) X v ≤ ((2 : ℝ) ^ ((u : ℝ) - l) * e) ^ 4 := by
   have hu := rate_pos u
   have hl := rate_pos l
-  have hrate : rate l / rate u = ((2 : ℝ) ^ ((u : ℝ) - l)) ^ 4 := by
-    rw [← rate_div_rpow, ← Real.rpow_natCast, ← Real.rpow_mul (div_nonneg hl.le hu.le)]
-    norm_num
-  rw [mul_pow, ← hrate]
+  rw [mul_pow, ← rate_div_eq_pow]
   refine le_trans ?_ (mul_le_mul_of_nonneg_left he (by positivity))
   unfold vertexNormPow
   rw [← mul_assoc]
@@ -415,5 +444,20 @@ theorem vertexNormPow_change {N : ℝ} (hN : 0 < N) {u l : ℕ} {X X' : Environm
   refine mul_le_mul_of_nonneg_left (expect_le_expect fun σ _ => ?_) (by positivity)
   exact sum_le_sum_of_subset_of_nonneg (fun x hx => mem_filter.2 ⟨mem_univ _,
     hX σ x (mem_filter.1 hx).2⟩) fun _ _ _ => by positivity
+
+open Classical in
+/-- The error of a detector of the stage `l`, on the mask of exponent `u`. -/
+theorem detector_error {Cb : ℝ} {e₀ : ZMod P → ℝ} {E : Estimates P HP} {l u M m : ℕ}
+    (hb : copyBase P HP ≠ 0) (hr : p.roof ≤ Hz.maxExponent) (hf : B.Fits Hz l) (hl : l ≤ u)
+    (hu : 8 * u + M ≤ 8 * p.roof) (hm : m ≤ M) (hE : Trusted p B e₀ Hz Cb m E) (role : Fin 3)
+    (ss : List (ZMod P)) {i : ℕ} (hi : i < HP.k) :
+    vertexNormPow 4 P (rate u) (retainedMask role (side P u) (copyBase P HP) ss)
+      (fun σ x => B.detVec P l i x - E.vec ⟨role, l, ss, l, .detector i⟩ σ x) ≤
+      ((2 : ℝ) ^ ((u : ℝ) - l) * (Cb * allowance p.A m
+        ((⟨role, l, ss, l, .detector i⟩ : VecTask P).rank HP.k) l l)) ^ 4 :=
+  vertexNormPow_change (by exact_mod_cast (Fact.out : P.Prime).pos)
+    (X' := retainedMask role (side P l) (copyBase P HP) ss)
+    (fun _ _ hx => retainedMask_mono hl hx) _
+    (hE.vec ⟨role, l, ss, l, .detector i⟩ (ready_detector hb hr hf hl hu hm hi))
 
 end Matrix.HierarchyParams.H4RankEnvironment

@@ -20,13 +20,15 @@ fixed before the matrix, the field and the budget.
 
 ## Main results
 
+* `shaped_estimates`: the estimates are bounded and sparse at every budget.
 * `exists_trusted`: the invariant holds at every budget.
 
 ## References
 
 * [OpenAI, *Exact Derandomization of Logarithmic Space: L = RL = BPL*][OpenAI2026LogSpace],
   Sections 7–8 (preprint, not peer reviewed). The ranks and the treatment of closed tasks follow the
-  formalization that accompanies the preprint; the tables, the induction and the proofs do not.
+  formalization that accompanies the preprint (`openai/math`, revision `3344da59`); the tables, the
+  induction and the proofs do not.
 -/
 
 public section
@@ -38,12 +40,12 @@ open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation
 variable {P : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyParams 16 1 16 32 8}
   {B : HierarchyBase HP} {e₀ : ZMod P → ℝ} {Hz : Horizon P} {p : EstimatorParams} {Cb : ℝ}
 
-theorem not_open_zero (A r a u : ℕ) : ¬Open A 0 r a u := by
+private theorem not_open_zero (A r a u : ℕ) : ¬Open A 0 r a u := by
   unfold Open
   omega
 
 /-- The vectors are in the unit interval. -/
-theorem vecEst_mem (he : ∀ x, e₀ x ∈ Set.Icc 0 1) (E : ℕ → Estimates P HP) (M : ℕ)
+private theorem vecEst_mem (he : ∀ x, e₀ x ∈ Set.Icc 0 1) (E : ℕ → Estimates P HP) (M : ℕ)
     (v : VecTask P) (σ : Environment P 3) (x : ZMod P) : vecEst p e₀ E M v σ x ∈ Set.Icc 0 1 := by
   have h0 : (0 : ℝ) ∈ Set.Icc 0 1 := ⟨le_rfl, zero_le_one⟩
   unfold vecEst
@@ -61,11 +63,11 @@ theorem shaped_estimates (hζ : 0 < p.ζ) (he : ∀ x, e₀ x ∈ Set.Icc 0 1) (
   rw [estimates_eq]
   exact ⟨fun τ => shape_rowEst p hζ B _ M τ, fun v σ x => vecEst_mem he _ M v σ x⟩
 
-theorem shaped_zero : (⟨0, 0⟩ : Estimates P HP).Shaped :=
+private theorem shaped_zero : (⟨0, 0⟩ : Estimates P HP).Shaped :=
   ⟨fun τ => shape_zero τ, fun _ _ _ => ⟨le_rfl, zero_le_one⟩⟩
 
 /-- The estimates at budget zero are zero. -/
-theorem estimates_zero : (estimates p B e₀ 0).row = 0 ∧ (estimates p B e₀ 0).vec = 0 := by
+private theorem estimates_zero : (estimates p B e₀ 0).row = 0 ∧ (estimates p B e₀ 0).vec = 0 := by
   rw [estimates_eq]
   refine ⟨?_, ?_⟩
   · funext τ σ x y
@@ -86,7 +88,7 @@ theorem exists_trusted : ∃ (pad : ℕ) (ζ η Cb : ℝ) (A₀ : ℕ), 0 < ζ �
       (∀ l, B.Fits Hz l → ∀ z, rewardVec B e₀ l z ∈ Set.Icc 0 1) →
       ∀ M, Trusted p B e₀ Hz Cb M (estimates p B e₀ M) := by
   obtain ⟨pad, ζ, η, C, hζ, hd, hC, hrow⟩ := exists_row_step HP
-  obtain ⟨Lκ, hLκ, hκ⟩ := exists_kappa_root HP
+  obtain ⟨⟨Lκ, hκ⟩, -⟩ := HP.cutoff_roots HP.κ (by simp)
   have hcap := one_le_tableCap (HP := HP)
   have hK1 : (1 : ℝ) ≤ HP.K := by exact_mod_cast HierarchyBase.K_pos (HP := HP)
   set Cb : ℝ := HP.K * tableCap HP * 16
@@ -96,7 +98,7 @@ theorem exists_trusted : ∃ (pad : ℕ) (ζ η Cb : ℝ) (A₀ : ℕ), 0 < ζ �
   have hCb4 : Cb ≤ Cb ^ 4 := le_self_pow₀ hCb (by decide)
   set D : ℝ := C + 30 * subConst HP + 30 * (2 * (HP.m + 1) * rewardConst HP Lκ) + 1
   have hs0 := subConst_nonneg (HP := HP)
-  have hrc := rewardConst_nonneg (HP := HP) hLκ
+  have hrc := rewardConst_nonneg (HP := HP) Lκ.coe_nonneg
   have hR : 0 ≤ 30 * (2 * ((HP.m : ℝ) + 1) * rewardConst HP Lκ) := by positivity
   obtain ⟨A₀, hA₀⟩ := pow_unbounded_of_one_lt D (by norm_num : (1 : ℝ) < 2)
   refine ⟨pad, ζ, η, Cb, A₀, hζ, hCb, hd, ?_⟩
@@ -124,30 +126,24 @@ theorem exists_trusted : ∃ (pad : ℕ) (ζ η Cb : ℝ) (A₀ : ℕ), 0 < ζ �
     · obtain ⟨h0, h0'⟩ := estimates_zero (p := p) (B := B) (e₀ := e₀)
       refine ⟨fun τ hτ => ?_, fun v hv => ?_⟩
       · rw [h0]
-        refine (rootDistPow_zero_le (Hz := Hz) (hτ.geo.u_le.trans hτ.geo.roof_le)
-          (shape_truth p (hpζ ▸ hζ) B τ)).trans (hCb4.trans (pow_le_pow_left₀ hCb0 ?_ 4))
-        exact le_mul_of_one_le_right hCb0 (one_le_allowance (not_open_zero _ _ _ _))
+        exact row_closed_le hCb0 hCb4 hτ (not_open_zero _ _ _ _)
       · rw [h0']
-        refine (vertexNormPow_unit_le (Hz := Hz) v.frame (copyBase P HP) ?_ fun σ x => ?_).trans
-          ((hCb16.trans hCb4).trans (pow_le_pow_left₀ hCb0 (le_mul_of_one_le_right hCb0
-            (one_le_allowance (not_open_zero _ _ _ _))) 4))
-        · have := hv.u_le
-          exact le_trans (by change v.u ≤ _; omega) hv.roof_le
-        · have hmem : v.truth B e₀ x ∈ Set.Icc 0 1 := by
-            rcases hk : v.kind with i | _
-            · rw [VecTask.truth, hk]
-              exact detVec_mem v.stage i x
-            · rw [VecTask.truth, hk]
-              exact hrew v.stage hv.fits x
-          simp only [Pi.zero_apply, sub_zero]
-          rw [abs_of_nonneg hmem.1]
-          exact hmem.2
+        simp only [Pi.zero_apply, sub_zero]
+        refine vec_closed_le hCb0 (hCb16.trans hCb4) hv (not_open_zero _ _ _ _) fun x => ?_
+        rcases hk : v.kind with i | _
+        · rw [VecTask.truth, hk]
+          exact detVec_mem v.stage i x
+        · rw [VecTask.truth, hk]
+          exact hrew v.stage hv.fits x
     · set E : ℕ → Estimates P HP := fun m => if m < M then estimates p B e₀ m else ⟨0, 0⟩
-      have hE (m : ℕ) (hm : m < M) : Trusted p B e₀ Hz Cb m (E m) := by
-        have : E m = estimates p B e₀ m := ite_eq_left hm
-        rw [this]
-        exact ih m hm
-      have hshape (m : ℕ) : (E m).Shaped := by
+      have hE0 : E 0 = estimates p B e₀ 0 := ite_eq_left hM
+      obtain ⟨h0, h0'⟩ := estimates_zero (p := p) (B := B) (e₀ := e₀)
+      have hyp : StepHyp pad ζ η p B e₀ Hz Cb M E := by
+        refine ⟨hpad, hpζ, hpη, hwalk, hCb, hM, fun m hm => ?_, fun m => ?_, by rw [hE0, h0],
+          by rw [hE0, h0']⟩
+        · have : E m = estimates p B e₀ m := ite_eq_left hm
+          rw [this]
+          exact ih m hm
         by_cases hm : m < M
         · have : E m = estimates p B e₀ m := ite_eq_left hm
           rw [this]
@@ -155,16 +151,12 @@ theorem exists_trusted : ∃ (pad : ℕ) (ζ η Cb : ℝ) (A₀ : ℕ), 0 < ζ �
         · have : E m = ⟨0, 0⟩ := ite_eq_right hm
           rw [this]
           exact shaped_zero
-      have hE0 : E 0 = estimates p B e₀ 0 := ite_eq_left hM
-      obtain ⟨h0, h0'⟩ := estimates_zero (p := p) (B := B) (e₀ := e₀)
-      have hr0 : (E 0).row = 0 := by rw [hE0, h0]
-      have hv0 : (E 0).vec = 0 := by rw [hE0, h0']
       rw [estimates_eq]
       refine ⟨fun τ hτ => ?_, fun v hv => ?_⟩
-      · exact hrow P B e₀ Hz p Cb M E τ hpad hpζ hpη hwalk hCb hCb4 hA₁ hM hτ hE hshape hr0
+      · exact hrow hyp hCb4 hA₁ hτ
       · rcases hk : v.kind with i | _
-        · exact detector_step hwalk hCb (hCb16.trans hCb4) hA₂ hM hv hk hE hshape hr0
-        · exact reward_step hLκ hκ hwalk hCb (hCb16.trans hCb4) hA₃ hM hv hk
-            (fun l hl z => hrew l (hv.fits.mono hl) z) hE hshape hv0
+        · exact detector_step hyp (hCb16.trans hCb4) hA₂ hv hk
+        · exact reward_step hyp hκ (hCb16.trans hCb4) hA₃ hv hk
+            fun l hl z => hrew l (hv.fits.mono hl) z
 
 end Matrix.HierarchyParams.H4RankEnvironment

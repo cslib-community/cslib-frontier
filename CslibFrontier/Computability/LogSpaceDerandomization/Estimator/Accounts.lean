@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.MatrixFacts
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -22,7 +21,7 @@ The true contributions of the lines of a raw row add up to the matrix of the tas
 ## Main results
 
 * `mean_mask_change`: conditional means over a wider terminal mask.
-* `account_direct`, `account_product`, `account_copy`, `account_neg`, `account_exact`: the accounts.
+* `account_neg`, `account_tail`: the accounts of the negative term and of the tail.
 * `sum_account`: the lines of a task add up.
 -/
 
@@ -37,43 +36,19 @@ open scoped BigOperators
 variable {P : ℕ} [Fact P.Prime]
 
 open Classical in
-theorem dens_pair {J : ℕ} (F : RowFrame P J) (D : ZMod P) (k : ℕ) (x y : ZMod P) :
-    (dens ({σ | F.X D σ x ∧ F.Y D k σ y} : Finset (Environment P J)) : ℝ) =
-      gridMass P F.u * gridMass P k := by
-  have h := independent (P := P) F.source F.terminal F.ne.symm (side P F.u) (side P k)
-    (CopyPadding.identifier D F.ss x) (CopyPadding.identifier D F.st y)
-  have h₁ := dens_frame (side_le P F.u) (CopyPadding.identifier D F.ss x)
-  have h₂ := dens_frame (side_le P k) (CopyPadding.identifier D F.st y)
-  have h' := congrArg (NNRat.cast : ℚ≥0 → ℝ) h
-  rw [NNRat.cast_mul] at h'
-  unfold gridMass
-  rw [← h₁, ← h₂]
-  convert h' using 2
-  congr 1
-  ext A
-  simp only [mem_filter, mem_univ, true_and]
-  exact Iff.rfl
-
-open Classical in
 /-- **A wider terminal mask.** A table that vanishes off the mask of exponent `t`, read in a row of
 exponent `a`, at a scale `k` with `t = max a k`. -/
 theorem mean_mask_change {J : ℕ} (F : RowFrame P J) (D : ZMod P) {a k t : ℕ} (hat : t = max a k)
     (T : Environment P J → ZMod P → ZMod P → ℝ) (hT : ∀ σ x y, ¬F.Y D t σ y → T σ x y = 0)
     (x y : ZMod P) : lineScale P a k * conditionalTableMean (F.X D) (F.Y D a) T x y =
       rate k / rate a * conditionalTableMean (F.X D) (F.Y D t) T x y := by
-  have hne : ({σ | F.X D σ x ∧ F.Y D t σ y} : Finset (Environment P J)).Nonempty := by
-    rw [← dens_pos]
-    have : (0 : ℝ) < dens ({σ | F.X D σ x ∧ F.Y D t σ y} : Finset (Environment P J)) := by
-      rw [dens_pair]
-      exact mul_pos (gridMass_pos _) (gridMass_pos _)
-    exact_mod_cast this
   have hsub : ({σ | F.X D σ x ∧ F.Y D t σ y} : Finset (Environment P J)) ⊆
       ({σ | F.X D σ x ∧ F.Y D a σ y} : Finset (Environment P J)) := fun σ hσ => by
     obtain ⟨-, hx, hy⟩ := mem_filter.1 hσ
     exact mem_filter.2 ⟨mem_univ _, hx,
       NormalizedMoments.retainedMask_mono (hat ▸ le_max_left _ _) hy⟩
-  have h := expect_mul_dens_div_of_subset hsub hne (fun σ => T σ x y) fun σ hσ hσ' =>
-    hT σ x y fun hy => hσ' (mem_filter.2 ⟨mem_univ _, (mem_filter.1 hσ).2.1, hy⟩)
+  have h := expect_mul_dens_div_of_subset hsub (pair_nonempty F D t x y) (fun σ => T σ x y)
+    fun σ hσ hσ' => hT σ x y fun hy => hσ' (mem_filter.2 ⟨mem_univ _, (mem_filter.1 hσ).2.1, hy⟩)
   rw [dens_pair, dens_pair, ← mul_expect] at h
   have hu := (gridMass_pos (P := P) F.u).ne'
   have ht := (gridMass_pos (P := P) t).ne'
@@ -100,7 +75,7 @@ structure RowTask.Geo (B : HierarchyBase HP) (Hz : Horizon P) (n : ℕ) (τ : Ro
 
 theorem k_sub_valid : HP.k - 1 < HP.k := Nat.sub_lt HP.k_pos one_pos
 
-theorem stage_le_rate {l : ℕ} (h : B.Fits Hz l) (x y : ZMod P) :
+private theorem stage_le_rate {l : ℕ} (h : B.Fits Hz l) (x y : ZMod P) :
     B.stage P l x y ≤ entryCap HP * rate l :=
   ((HierarchyBase.stage_bounds h).2.2 x y).trans
     (le_mul_of_one_le_left (rate_pos l).le (one_le_entryCap HP))
@@ -116,7 +91,7 @@ theorem stage_le_cap {l : ℕ} (h : B.Fits Hz l) (x y : ZMod P) :
 @[expose] noncomputable def binPart (k : ℕ) (route : ℝ → ℝ) (w : ℝ) : ℝ :=
   rate k * binFn HP k route (w / rate k)
 
-theorem binPart_nonneg (k : ℕ) {route : ℝ → ℝ} (hr : ∀ w, route w ∈ Set.Icc 0 1) (w : ℝ) :
+private theorem binPart_nonneg (k : ℕ) {route : ℝ → ℝ} (hr : ∀ w, route w ∈ Set.Icc 0 1) (w : ℝ) :
     0 ≤ binPart (HP := HP) k route w :=
   mul_nonneg (rate_pos k).le (binFn_mem HP k hr _).1
 
@@ -144,7 +119,7 @@ theorem left_detectors {τ : RowTask P HP} {κ : RowKind (Fin (HP.m + 1))}
     exact ⟨_, rfl⟩
 
 /-- The preparations are full where a bin is not zero. -/
-theorem prep_of_bin {k : ℕ} {route : ℝ → ℝ} {d : ℝ} (hd : binFn HP k route d ≠ 0) :
+private theorem prep_of_bin {k : ℕ} {route : ℝ → ℝ} {d : ℝ} (hd : binFn HP k route d ≠ 0) :
     polynomialPrepCutoff4 HP.θ d = 1 := by
   refine polynomialPrepCutoff4_eq_one HP.θ_pos ?_
   have hd' : 1 / 2 < d := not_le.1 fun hle => hd (binFn_zero HP k _ hle)
@@ -160,24 +135,19 @@ include hg
 
 open Classical in
 /-- The account of a bin. -/
-theorem account_direct {k : ℕ} (hk : k ≤ n) (x y : ZMod P) :
+private theorem account_direct {k : ℕ} (hk : k ≤ n) (x y : ZMod P) :
     (lineOf B n E τ (.direct k)).account τ.frame (copyBase P HP) x y =
       binPart (HP := HP) k (fun _ => 1) (B.stage P τ.stage x y) / rate τ.frame.a := by
   obtain ⟨h0, h1, h2⟩ := matrix_bounds (τ := τ.direct k) hg.fits trivial
   have h := lineScale_mul_mean_mainTruth (τ.childFrame k) hg.base_ne Hz (hk.trans hg.roof_le)
     (a := τ.frame.a) (K := HP.K) rfl (φ := binFn HP k fun _ => 1) (h := polynomialPrepCutoff4 HP.θ)
-    (ρ := HP.ρ) (fun d hd => polynomialPrepCutoff4_eq_one HP.θ_pos ?_) HP.ρ_nonneg HP.ρ_le_one
-    HP.η_pos HP.ρ_one h0 h1 dense_gate x y
-  · rw [RowLine.account]
-    simp only [lineOf, one_mul]
-    refine Eq.trans h ?_
-    rw [binPart, div_mul_eq_mul_div]
-    rfl
-  · have hd' : 1 / 2 < d := not_le.1 fun hle => hd (binFn_zero HP k _ hle)
-    have := HP.θ_lt_θ₂
-    have := HP.θ₂_lt
-    norm_num at this
-    linarith
+    (ρ := HP.ρ) (fun d hd => prep_of_bin hd) HP.ρ_nonneg HP.ρ_le_one HP.η_pos HP.ρ_one h0 h1
+    dense_gate x y
+  rw [RowLine.account]
+  simp only [lineOf, one_mul]
+  refine Eq.trans h ?_
+  rw [binPart, div_mul_eq_mul_div]
+  rfl
 
 theorem left_valid {κ : RowKind (Fin (HP.m + 1))} (hκ : τ.leftKind = some κ) :
     κ.Valid HP.k := by
@@ -203,33 +173,9 @@ theorem left_valid {κ : RowKind (Fin (HP.m + 1))} (hκ : τ.leftKind = some κ)
     | succ i => obtain rfl : RowKind.pilotCorr i = κ := by simpa [RowTask.leftKind] using hκ
                 exact Nat.lt_of_succ_lt hv
 
-/-- The exact value of a left factor. -/
-theorem left_value {κ : RowKind (Fin (HP.m + 1))} (hκ : τ.leftKind = some κ) {m : ℕ}
-    (hm : (τ.left κ).detectors = some m) (x z : ZMod P) :
-    rate τ.stage * HP.toHierarchyParams.atomCutoff ((τ.left κ).matrix B x z / rate τ.stage) *
-      HP.γ (B.detMax P τ.stage m z) = κ.leftMatrix B τ.stage x z := by
-  have hf := rate_pos τ.stage
-  have hval := left_valid hg hκ
-  obtain ⟨h0, h1, h2⟩ := matrix_bounds (τ := τ.left κ) (B := B) hg.fits hval
-  have hcut : HP.toHierarchyParams.atomCutoff ((τ.left κ).matrix B x z / rate τ.stage) =
-      HP.Q ((τ.left κ).matrix B x z / rate τ.stage) :=
-    HP.toHierarchyParams.atomCutoff_eq (div_nonneg (h0 x z) hf.le)
-      ((div_le_iff₀ hf).2 (h2 x z))
-  rw [hcut]
-  cases κ with
-  | pilotCorr i =>
-    obtain rfl : i + 1 = m := by simpa [RowTask.detectors, RowTask.left] using hm
-    exact (pilotE_succ i x z).symm
-  | corr i =>
-    obtain rfl : HP.k = m := by simpa [RowTask.detectors, RowTask.left] using hm
-    exact (corrE_succ i x z).symm
-  | bin => simp [RowTask.detectors, RowTask.left] at hm
-  | copyBin j => simp [RowTask.detectors, RowTask.left] at hm
-  | score i => simp [RowTask.detectors, RowTask.left] at hm
-
 open Classical in
 /-- The account of a product. -/
-theorem account_product {k : ℕ} (hk : k ≤ n) {κ : RowKind (Fin (HP.m + 1))}
+private theorem account_product {k : ℕ} (hk : k ≤ n) {κ : RowKind (Fin (HP.m + 1))}
     (hκ : τ.leftKind = some κ) (x y : ZMod P) :
     (lineOf B n E τ (.product k)).account τ.frame (copyBase P HP) x y =
       (∑ z, κ.leftMatrix B τ.stage x z *
@@ -255,7 +201,10 @@ theorem account_product {k : ℕ} (hk : k ≤ n) {κ : RowKind (Fin (HP.m + 1))}
   refine Eq.trans h ?_
   rw [sum_div]
   refine sum_congr rfl fun z _ => ?_
-  have hv := left_value hg hκ hm x z
+  have hv : rate τ.stage *
+      HP.toHierarchyParams.atomCutoff ((τ.left κ).matrix B x z / rate τ.stage) *
+      HP.γ (B.detMax P τ.stage m z) = κ.leftMatrix B τ.stage x z :=
+    narrow_value (τ := τ.left κ) (Hz := Hz) hg.fits (left_valid hg hκ) hm x z
   refine (congrArg (· * (rate k / rate τ.frame.a *
     binFn HP k (fun _ => 1) (B.stage P τ.stage z y / rate k))) hv).trans ?_
   rw [binPart]
@@ -263,7 +212,7 @@ theorem account_product {k : ℕ} (hk : k ≤ n) {κ : RowKind (Fin (HP.m + 1))}
 
 open Classical in
 /-- The account of the negative term. -/
-theorem account_neg {j : Fin (HP.m + 1)} (hτ : τ.kind = .copyBin j) (x y : ZMod P) :
+theorem account_neg (x y : ZMod P) :
     (lineOf B n E τ .neg).account τ.frame (copyBase P HP) x y =
       -(B.corrE P τ.stage HP.k x y / rate τ.frame.a) := by
   have hf := rate_pos τ.stage
@@ -280,10 +229,9 @@ theorem account_neg {j : Fin (HP.m + 1)} (hτ : τ.kind = .copyBin j) (x y : ZMo
       rw [htruth, narrowTruth, ite_eq_right hy]) x y
   have hval : rate τ.stage * HP.toHierarchyParams.atomCutoff (τ.negative.matrix B x y /
       rate τ.stage) * HP.γ (B.detMax P τ.stage HP.k y) = B.corrE P τ.stage HP.k x y := by
-    have hκ' : τ.leftKind = some (.corr (HP.k - 1)) := by rw [RowTask.leftKind, hτ]
-    have h := left_value hg hκ' (m := HP.k) rfl x y
-    refine Eq.trans h ?_
-    rw [RowKind.leftMatrix, Nat.sub_add_cancel HP.k_pos]
+    refine (narrow_value (τ := τ.negative) (B := B) (Hz := Hz) hg.fits k_sub_valid hm x y).trans ?_
+    change B.corrE P τ.stage (HP.k - 1 + 1) x y = _
+    rw [Nat.sub_add_cancel HP.k_pos]
   rw [RowLine.account]
   simp only [lineOf, neg_mul, one_mul, neg_inj]
   refine Eq.trans hchange ?_
@@ -295,28 +243,19 @@ theorem account_neg {j : Fin (HP.m + 1)} (hτ : τ.kind = .copyBin j) (x y : ZMo
 omit hg in
 open Classical in
 /-- The account of an exact line. -/
-theorem account_exact (k : ℕ) (x y : ZMod P) :
+private theorem account_exact (k : ℕ) (x y : ZMod P) :
     (lineOf B n E τ (.exact k)).account τ.frame (copyBase P HP) x y =
       binPart (HP := HP) k (fun _ => 1) (B.stage P τ.stage x y) / rate τ.frame.a := by
   have hchange := mean_mask_change τ.frame (copyBase P HP) (a := τ.frame.a) (k := k)
     (t := max τ.frame.a k) rfl (exactTable B τ k) (fun σ x y hy => by
       rw [exactTable, ite_eq_right hy]) x y
-  have hne : ({σ | τ.frame.X (copyBase P HP) σ x ∧
-      τ.frame.Y (copyBase P HP) (max τ.frame.a k) σ y} :
-      Finset (Environment P 3)).Nonempty := by
-    rw [← dens_pos]
-    have : (0 : ℝ) < dens ({σ | τ.frame.X (copyBase P HP) σ x ∧
-        τ.frame.Y (copyBase P HP) (max τ.frame.a k) σ y} : Finset (Environment P 3)) := by
-      rw [dens_pair]
-      exact mul_pos (gridMass_pos _) (gridMass_pos _)
-    exact_mod_cast this
   have hmean : conditionalTableMean (τ.frame.X (copyBase P HP))
       (τ.frame.Y (copyBase P HP) (max τ.frame.a k)) (exactTable B τ k) x y =
       binFn HP k (fun _ => 1) (B.stage P τ.stage x y / rate k) := by
     unfold conditionalTableMean
     rw [expect_congr rfl fun σ hσ => by
       rw [exactTable, ite_eq_left (mem_filter.1 hσ).2.2]]
-    exact expect_const (M := ℝ) hne _
+    exact expect_const (M := ℝ) (pair_nonempty τ.frame (copyBase P HP) _ x y) _
   rw [RowLine.account]
   simp only [lineOf, one_mul]
   refine Eq.trans hchange ?_
@@ -324,10 +263,11 @@ theorem account_exact (k : ℕ) (x y : ZMod P) :
 
 open Classical in
 /-- The account of a copy. -/
-theorem account_copy {k : ℕ} (hk : k ≤ n) {l : ℕ} (hl : τ.stage = l + 1) (i j : Fin (HP.m + 1))
-    (x y : ZMod P) : (lineOf B n E τ (.copy k i j)).account τ.frame (copyBase P HP) x y =
+private theorem account_copy {k : ℕ} (hk : k ≤ n) {l : ℕ} (hl : τ.stage = l + 1)
+    (i j : Fin (HP.m + 1)) (x y : ZMod P) :
+    (lineOf B n E τ (.copy k i j)).account τ.frame (copyBase P HP) x y =
       (if HierarchyBase.symbol HP x = i ∧ HierarchyBase.symbol HP y = j then
-        copyWeightFn i (B.detMax P l HP.k (HierarchyBase.parent HP x)) *
+        detectorWeight HP.κ (B.detMax P l HP.k) i (HierarchyBase.parent HP x) *
           binPart (HP := HP) k (copyRoute HP l j)
             (B.resid P l (HierarchyBase.parent HP x) (HierarchyBase.parent HP y)) else 0) /
         rate τ.frame.a := by
@@ -342,7 +282,7 @@ theorem account_copy {k : ℕ} (hk : k ≤ n) {l : ℕ} (hl : τ.stage = l + 1) 
     (HierarchyBase.parent HP y)
   have hcopy := conditionalTableMean_copyTable (HP := HP) (i := i) (j := j)
     (s := τ.frame.source) (t := τ.frame.terminal) (ks := τ.frame.u) (kt := τ.frame.a) τ.frame.ss
-    τ.frame.st (fun x => copyWeightFn i (B.detMax P l HP.k x)) ((τ.copy k i j).truth B) x y
+    τ.frame.st (detectorWeight HP.κ (B.detMax P l HP.k) i) ((τ.copy k i j).truth B) x y
   rw [RowLine.account]
   simp only [lineOf, one_mul, hl']
   refine (congrArg (lineScale P τ.frame.a k * ·) hcopy).trans ?_
@@ -363,7 +303,7 @@ theorem account_copy {k : ℕ} (hk : k ≤ n) {l : ℕ} (hl : τ.stage = l + 1) 
 
 open Classical in
 omit hg in
-theorem resid_zero {l : ℕ} (h : B.Fits Hz l) {x y : ZMod P}
+private theorem resid_zero {l : ℕ} (h : B.Fits Hz l) {x y : ZMod P}
     (hxy : B.size l ≤ x.val ∨ B.size l ≤ y.val) : B.resid P l x y = 0 := by
   rw [HierarchyBase.resid, HierarchyBase.stage_eq h.size_le,
     HP.residual_extendZero _ _ _ _ HierarchyBase.K_pos]
@@ -373,22 +313,8 @@ theorem resid_zero {l : ℕ} (h : B.Fits Hz l) {x y : ZMod P}
   · exact extendZero_of_not_right _ _ fun he =>
       hy.not_gt ((B.exists_embed_iff h.size_le y).1 he)
 
-omit hg in
-theorem parent_val (x : ZMod P) :
-    (HierarchyBase.parent HP x).val = x.val / (HP.m + 1) := by
-  unfold HierarchyBase.parent
-  exact ZMod.val_natCast_of_lt ((Nat.div_le_self _ _).trans_lt (ZMod.val_lt x))
-
-omit hg in
-theorem size_le_parent {l : ℕ} {x : ZMod P} (hx : B.size (l + 1) ≤ x.val) :
-    B.size l ≤ (HierarchyBase.parent HP x).val := by
-  rw [parent_val, Nat.le_div_iff_mul_le (Nat.succ_pos _)]
-  refine le_trans (le_of_eq ?_) hx
-  simp only [HierarchyBase.size, pow_succ, Nat.succ_eq_add_one]
-  ring
-
 /-- The bins and the tail of an entry of the stage. -/
-theorem sum_stage (x y : ZMod P) : ∑ k ∈ range (n + 1),
+private theorem sum_stage (x y : ZMod P) : ∑ k ∈ range (n + 1),
     binPart (HP := HP) k (fun _ => 1) (B.stage P τ.stage x y) +
       binTail n (fun _ => 1) (B.stage P τ.stage x y) = B.stage P τ.stage x y := by
   have h := sum_binFn HP ((HierarchyBase.stage_bounds hg.fits).1 x y)
@@ -398,7 +324,8 @@ theorem sum_stage (x y : ZMod P) : ∑ k ∈ range (n + 1),
 
 omit hg in
 /-- The matrix of a task by its left factor. -/
-theorem matrix_eq (hb : τ.kind ≠ .bin) (x y : ZMod P) : τ.matrix B x y = B.stage P τ.stage x y +
+private theorem matrix_eq (hb : τ.kind ≠ .bin) (x y : ZMod P) :
+    τ.matrix B x y = B.stage P τ.stage x y +
     (match τ.leftKind with
       | some κ => ∑ z, κ.leftMatrix B τ.stage x z * B.stage P τ.stage z y
       | none => 0) -
@@ -427,7 +354,7 @@ theorem matrix_eq (hb : τ.kind ≠ .bin) (x y : ZMod P) : τ.matrix B x y = B.s
 
 omit hg in
 /-- The bins of an entry below the range of its stage are empty. -/
-theorem binPart_eq_zero (hd : 2 * entryCap HP ≤ 16 ^ d) {l k : ℕ} (hk : k + d ≤ l)
+private theorem binPart_eq_zero (hd : 2 * entryCap HP ≤ 16 ^ d) {l k : ℕ} (hk : k + d ≤ l)
     {route : ℝ → ℝ} {w : ℝ} (hw : w ≤ entryCap HP * rate l) :
     binPart (HP := HP) k route w = 0 := by
   rw [binPart, binFn_zero HP k route ?_, mul_zero]
@@ -447,8 +374,8 @@ theorem binPart_eq_zero (hd : 2 * entryCap HP ≤ 16 ^ d) {l k : ℕ} (hk : k + 
 
 omit hg in
 /-- The bins in the range of a stage are all bins of an entry of the stage. -/
-theorem sum_binRange (hd : 2 * entryCap HP ≤ 16 ^ d) {l l' : ℕ} (hl : l ≤ l') (hl' : l' ≤ l + 1)
-    (route : ℝ → ℝ) {w : ℝ} (hw : w ≤ entryCap HP * rate l) :
+private theorem sum_binRange (hd : 2 * entryCap HP ≤ 16 ^ d) {l l' : ℕ} (hl : l ≤ l')
+    (hl' : l' ≤ l + 1) (route : ℝ → ℝ) {w : ℝ} (hw : w ≤ entryCap HP * rate l) :
     ∑ k ∈ binRange n d l', binPart (HP := HP) k route w =
       ∑ k ∈ range (n + 1), binPart (HP := HP) k route w := by
   refine sum_subset (filter_subset _ _) fun k hk hk' => ?_
@@ -460,7 +387,7 @@ theorem mem_binRange {l k : ℕ} (h : k ∈ binRange n d l) : k ≤ n ∧ l ≤ 
   ⟨Nat.lt_succ_iff.1 (mem_range.1 (mem_filter.1 h).1), (mem_filter.1 h).2⟩
 
 /-- The sum of the accounts of the bins of the stage. -/
-theorem sum_direct (hd : 2 * entryCap HP ≤ 16 ^ d) (x y : ZMod P) :
+private theorem sum_direct (hd : 2 * entryCap HP ≤ 16 ^ d) (x y : ZMod P) :
     ∑ ix ∈ (binRange n d τ.stage).image
     (LineIx.direct : ℕ → LineIx (Fin (HP.m + 1))),
       (lineOf B n E τ ix).account τ.frame (copyBase P HP) x y =
@@ -471,7 +398,7 @@ theorem sum_direct (hd : 2 * entryCap HP ≤ 16 ^ d) (x y : ZMod P) :
   exact sum_congr rfl fun k hk => account_direct hg E (mem_binRange hk).1 x y
 
 /-- The sum of the accounts of the products. -/
-theorem sum_product' (hd : 2 * entryCap HP ≤ 16 ^ d) {κ : RowKind (Fin (HP.m + 1))}
+private theorem sum_products (hd : 2 * entryCap HP ≤ 16 ^ d) {κ : RowKind (Fin (HP.m + 1))}
     (hκ : τ.leftKind = some κ) (x y : ZMod P) :
     ∑ ix ∈ (binRange n d τ.stage).image (LineIx.product : ℕ → LineIx (Fin (HP.m + 1))),
       (lineOf B n E τ ix).account τ.frame (copyBase P HP) x y =
@@ -484,10 +411,105 @@ theorem sum_product' (hd : 2 * entryCap HP ≤ 16 ^ d) {κ : RowKind (Fin (HP.m 
   refine sum_congr rfl fun z _ => ?_
   rw [← sum_binRange hd le_rfl (Nat.le_succ _) _ (stage_le_rate hg.fits z y), mul_sum]
 
+omit hg in
+/-- The tail of a task with bins of its own stage. -/
+theorem tailMatrix_of_ne_bin (hb : τ.kind ≠ .bin) (x y : ZMod P) : tailMatrix B n τ x y =
+    binTail n (fun _ => 1) (B.stage P τ.stage x y) + (match τ.leftKind with
+      | some κ => ∑ z, κ.leftMatrix B τ.stage x z *
+          binTail n (fun _ => 1) (B.stage P τ.stage z y)
+      | none => 0) := by
+  rcases hk : τ.kind with _ | j | i | i | i
+  · exact (hb hk).elim
+  all_goals
+    simp only [tailMatrix, hk]
+    rfl
+
+omit hg in
+/-- The tail of the bins of the first stage. -/
+theorem tailMatrix_bin_zero (hk : τ.kind = .bin) (hs : τ.stage = 0) (x y : ZMod P) :
+    tailMatrix B n τ x y = binTail n (fun _ => 1) (B.stage P τ.stage x y) := by
+  simp only [tailMatrix, hk, hs]
+  rfl
+
+omit hg in
+/-- The tail of the bins of a later stage. -/
+theorem tailMatrix_bin_succ {l : ℕ} (hk : τ.kind = .bin) (hs : τ.stage = l + 1) (x y : ZMod P) :
+    tailMatrix B n τ x y = if x.val < B.size (l + 1) ∧ y.val < B.size (l + 1) then
+      detectorWeight HP.κ (B.detMax P l HP.k) (HierarchyBase.symbol HP x)
+        (HierarchyBase.parent HP x) * binTail n (copyRoute HP l (HierarchyBase.symbol HP y))
+          (B.resid P l (HierarchyBase.parent HP x) (HierarchyBase.parent HP y)) else 0 := by
+  simp only [tailMatrix, hk, hs]
+  rfl
+
 theorem account_tail (x y : ZMod P) :
     (lineOf B n E τ .tail).account τ.frame (copyBase P HP) x y =
       tailMatrix B n τ x y / rate τ.frame.a :=
   account_tailLine τ.frame (copyBase P HP) hg.a_le (tailMatrix B n τ) x y
+
+/-- The lines of the bins of a later stage add up to the stage. -/
+private theorem sum_account_bin_succ (hd : 2 * entryCap HP ≤ 16 ^ d) {l : ℕ} (hk : τ.kind = .bin)
+    (hs : τ.stage = l + 1) (x y : ZMod P) :
+    ∑ ix ∈ lineSet n d τ, (lineOf B n E τ ix).account τ.frame (copyBase P HP) x y =
+      τ.matrix B x y / rate τ.frame.a := by
+  have hfits : B.Fits Hz (l + 1) := hs ▸ hg.fits
+  have hfits' : B.Fits Hz l := hfits.mono (Nat.le_succ l)
+  set w := detectorWeight HP.κ (B.detMax P l HP.k) (HierarchyBase.symbol HP x)
+    (HierarchyBase.parent HP x)
+  set w₀ := B.resid P l (HierarchyBase.parent HP x) (HierarchyBase.parent HP y)
+  set j := HierarchyBase.symbol HP y
+  have hd0 : 0 ≤ w₀ := (resid_bounds hfits').1 _ _
+  have hdcap : w₀ ≤ entryCap HP := ((resid_bounds hfits').2.2 _ _).trans (by
+    have h1 : rate l ≤ 1 := (rate_antitone (Nat.zero_le l)).trans_eq (by simp [rate])
+    unfold entryCap
+    exact mul_le_of_le_one_right (by positivity) h1)
+  have hset : lineSet n d τ = insert .tail
+      ((binRange n d τ.stage ×ˢ (univ : Finset (Fin (HP.m + 1) × Fin (HP.m + 1)))).image
+        fun q => .copy q.1 q.2.1 q.2.2) := by
+    simp only [lineSet, hk, hs]
+  have hcopies : ∑ ix ∈ (binRange n d τ.stage ×ˢ
+      (univ : Finset (Fin (HP.m + 1) × Fin (HP.m + 1)))).image
+        (fun q => LineIx.copy q.1 q.2.1 q.2.2),
+      (lineOf B n E τ ix).account τ.frame (copyBase P HP) x y =
+      (w * ∑ k ∈ range (n + 1), binPart (HP := HP) k (copyRoute HP l j) w₀) /
+        rate τ.frame.a := by
+    rw [sum_image (by rintro ⟨a, b, c⟩ _ ⟨a', b', c'⟩ _ h; simpa using h), sum_product,
+      ← sum_binRange hd (l' := τ.stage) (by omega) (by omega) _
+        ((resid_bounds hfits').2.2 _ _), mul_sum, sum_div]
+    refine sum_congr rfl fun k hkn => ?_
+    rw [sum_congr rfl fun q _ => account_copy hg E (mem_binRange hkn).1 hs
+      q.1 q.2 x y, ← sum_div]
+    congr 1
+    rw [sum_eq_single (HierarchyBase.symbol HP x, HierarchyBase.symbol HP y)]
+    · rw [ite_eq_left ⟨rfl, rfl⟩]
+    · intro q _ hq
+      rw [ite_eq_right fun h => hq (Prod.ext h.1.symm h.2.symm)]
+    · exact fun h => (h (mem_univ _)).elim
+  have hsumd := sum_binFn HP hd0 hdcap n (copyRoute HP l j)
+  have hmat : τ.matrix B x y = B.stage P (l + 1) x y := by
+    simp only [RowTask.matrix, hk, hs]
+  have htail : tailMatrix B n τ x y = if x.val < B.size (l + 1) ∧ y.val < B.size (l + 1) then
+      w * binTail n (copyRoute HP l j) w₀ else 0 := tailMatrix_bin_succ hk hs x y
+  rw [hset, sum_insert (by simp), account_tail hg, htail, hcopies, hmat, ← add_div]
+  congr 1
+  by_cases hxy : x.val < B.size (l + 1) ∧ y.val < B.size (l + 1)
+  · rw [ite_eq_left hxy, HierarchyBase.stage_succ hfits hxy.1 hxy.2, ← copyRoute_eq,
+      ← mul_add]
+    rw [← detMax_last, mul_assoc]
+    congr 1
+    rw [add_comm]
+    exact hsumd
+  · rw [ite_eq_right hxy, zero_add]
+    have hd : w₀ = 0 := by
+      refine resid_zero hfits' ?_
+      rcases not_and_or.1 hxy with h | h
+      · exact .inl (size_le_parent (not_lt.1 h))
+      · exact .inr (size_le_parent (not_lt.1 h))
+    have hstage : B.stage P (l + 1) x y = 0 := by
+      rcases not_and_or.1 hxy with h | h
+      · exact HierarchyBase.stage_zero_left y (not_lt.1 h)
+      · exact HierarchyBase.stage_zero_right x (not_lt.1 h)
+    rw [hstage, hd, sum_eq_zero fun k _ => ?_, mul_zero]
+    rw [binPart, zero_div, binFn_zero HP k _ (by norm_num), mul_zero]
 
 /-- **The lines of a task add up to its matrix.** -/
 theorem sum_account (hd : 2 * entryCap HP ≤ 16 ^ d) (x y : ZMod P) :
@@ -506,17 +528,7 @@ theorem sum_account (hd : 2 * entryCap HP ≤ 16 ^ d) (x y : ZMod P) :
       (B.stage P τ.stage x y + (match τ.leftKind with
         | some κ => ∑ z, κ.leftMatrix B τ.stage x z * B.stage P τ.stage z y
         | none => 0)) / rate τ.frame.a := by
-    have htail : tailMatrix B n τ x y = binTail n (fun _ => 1) (B.stage P τ.stage x y) +
-        (match τ.leftKind with
-          | some κ => ∑ z, κ.leftMatrix B τ.stage x z *
-              binTail n (fun _ => 1) (B.stage P τ.stage z y)
-          | none => 0) := by
-      rcases hk : τ.kind with _ | j | i | i | i
-      · exact (hb hk).elim
-      all_goals
-        simp only [tailMatrix, hk]
-        rfl
-    rw [sum_insert (by split_ifs <;> simp), account_tail hg, htail]
+    rw [sum_insert (by split_ifs <;> simp), account_tail hg, tailMatrix_of_ne_bin hb]
     rcases hκ : τ.leftKind with _ | κ
     · simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, union_empty, add_zero]
       rw [sum_direct hg E hd, ← add_div, hsmall, sub_add_cancel]
@@ -526,7 +538,7 @@ theorem sum_account (hd : 2 * entryCap HP ≤ 16 ^ d) (x y : ZMod P) :
         intro ix h₁ h₂
         obtain ⟨k, -, rfl⟩ := mem_image.1 h₁
         obtain ⟨k', -, h⟩ := mem_image.1 h₂
-        simp at h), sum_direct hg E hd, sum_product' hg E hd hκ, ← add_div, ← add_div]
+        simp at h), sum_direct hg E hd, sum_products hg E hd hκ, ← add_div, ← add_div]
       congr 1
       have hz : ∑ z, κ.leftMatrix B τ.stage x z * binTail n (fun _ => 1) (B.stage P τ.stage z y) =
           ∑ z, κ.leftMatrix B τ.stage x z * B.stage P τ.stage z y -
@@ -541,87 +553,19 @@ theorem sum_account (hd : 2 * entryCap HP ≤ 16 ^ d) (x y : ZMod P) :
     · -- the first stage
       have hset : lineSet n d τ = insert .tail ((binRange n d τ.stage).image .exact) := by
         simp only [lineSet, hk, hs]
-      have htail : tailMatrix B n τ x y = binTail n (fun _ => 1) (B.stage P τ.stage x y) := by
-        unfold tailMatrix
-        simp only [hk, hs]
-        rfl
       have hmat : τ.matrix B x y = B.stage P τ.stage x y := by simp only [RowTask.matrix, hk]
-      rw [hset, sum_insert (by simp), account_tail hg, htail, hmat,
+      rw [hset, sum_insert (by simp), account_tail hg, tailMatrix_bin_zero hk hs, hmat,
         sum_image (by intro a _ b _ h; simpa using h),
         sum_congr rfl fun k _ => account_exact (n := n) E k x y, ← sum_div, ← add_div, hsmall,
         sum_binRange hd le_rfl (Nat.le_succ _) _ (stage_le_rate hg.fits x y), sub_add_cancel]
-    · -- the next stages
-      have hfits : B.Fits Hz (l + 1) := hs ▸ hg.fits
-      have hfits' : B.Fits Hz l := hfits.mono (Nat.le_succ l)
-      set w := copyWeightFn (HierarchyBase.symbol HP x)
-        (B.detMax P l HP.k (HierarchyBase.parent HP x))
-      set w₀ := B.resid P l (HierarchyBase.parent HP x) (HierarchyBase.parent HP y)
-      set j := HierarchyBase.symbol HP y
-      have hd0 : 0 ≤ w₀ := (resid_bounds hfits').1 _ _
-      have hdcap : w₀ ≤ entryCap HP := ((resid_bounds hfits').2.2 _ _).trans (by
-        have h1 : rate l ≤ 1 := (rate_antitone (Nat.zero_le l)).trans_eq (by simp [rate])
-        unfold entryCap
-        exact mul_le_of_le_one_right (by positivity) h1)
-      have hset : lineSet n d τ = insert .tail
-          ((binRange n d τ.stage ×ˢ (univ : Finset (Fin (HP.m + 1) × Fin (HP.m + 1)))).image
-            fun q => .copy q.1 q.2.1 q.2.2) := by
-        simp only [lineSet, hk, hs]
-      have hcopies : ∑ ix ∈ (binRange n d τ.stage ×ˢ
-          (univ : Finset (Fin (HP.m + 1) × Fin (HP.m + 1)))).image
-            (fun q => LineIx.copy q.1 q.2.1 q.2.2),
-          (lineOf B n E τ ix).account τ.frame (copyBase P HP) x y =
-          (w * ∑ k ∈ range (n + 1), binPart (HP := HP) k (copyRoute HP l j) w₀) /
-            rate τ.frame.a := by
-        rw [sum_image (by rintro ⟨a, b, c⟩ _ ⟨a', b', c'⟩ _ h; simpa using h), sum_product,
-          ← sum_binRange hd (l' := τ.stage) (by omega) (by omega) _
-            ((resid_bounds hfits').2.2 _ _), mul_sum, sum_div]
-        refine sum_congr rfl fun k hkn => ?_
-        rw [sum_congr rfl fun q _ => account_copy hg E (mem_binRange hkn).1 hs
-          q.1 q.2 x y, ← sum_div]
-        congr 1
-        rw [sum_eq_single (HierarchyBase.symbol HP x, HierarchyBase.symbol HP y)]
-        · rw [ite_eq_left ⟨rfl, rfl⟩]
-        · intro q _ hq
-          rw [ite_eq_right fun h => hq (Prod.ext h.1.symm h.2.symm)]
-        · exact fun h => (h (mem_univ _)).elim
-      have hsumd := sum_binFn HP hd0 hdcap n (copyRoute HP l j)
-      have hmat : τ.matrix B x y = B.stage P (l + 1) x y := by
-        simp only [RowTask.matrix, hk, hs]
-      have htail : tailMatrix B n τ x y = if x.val < B.size (l + 1) ∧ y.val < B.size (l + 1) then
-          w * binTail n (copyRoute HP l j) w₀ else 0 := by
-        simp only [tailMatrix, hk, hs]
-        rfl
-      rw [hset, sum_insert (by simp), account_tail hg, htail, hcopies, hmat, ← add_div]
-      congr 1
-      by_cases hxy : x.val < B.size (l + 1) ∧ y.val < B.size (l + 1)
-      · rw [ite_eq_left hxy, HierarchyBase.stage_succ hfits hxy.1 hxy.2, ← copyRoute_eq,
-          ← mul_add]
-        have hw : detectorWeight HP.κ (B.pilotVec P l) (HierarchyBase.symbol HP x)
-            (HierarchyBase.parent HP x) = w := by
-          simp only [detectorWeight, w, copyWeightFn, detMax_last]
-        rw [hw, mul_assoc]
-        congr 1
-        rw [add_comm]
-        exact hsumd
-      · rw [ite_eq_right hxy, zero_add]
-        have hd : w₀ = 0 := by
-          refine resid_zero hfits' ?_
-          rcases not_and_or.1 hxy with h | h
-          · exact .inl (size_le_parent (not_lt.1 h))
-          · exact .inr (size_le_parent (not_lt.1 h))
-        have hstage : B.stage P (l + 1) x y = 0 := by
-          rcases not_and_or.1 hxy with h | h
-          · exact HierarchyBase.stage_zero_left y (not_lt.1 h)
-          · exact HierarchyBase.stage_zero_right x (not_lt.1 h)
-        rw [hstage, hd, sum_eq_zero fun k _ => ?_, mul_zero]
-        rw [binPart, zero_div, binFn_zero HP k _ (by norm_num), mul_zero]
+    · exact sum_account_bin_succ hg E hd hk hs x y
   · -- the residual
     have hb : τ.kind ≠ .bin := by rw [hk]; simp
     have hκ : τ.leftKind = some (.corr (HP.k - 1)) := by rw [RowTask.leftKind, hk]
     have hset : lineSet n d τ = insert .neg (insert .tail ((binRange n d τ.stage).image .direct ∪
         if τ.leftKind.isSome then (binRange n d τ.stage).image .product else ∅)) := by
       simp only [lineSet, hk, hκ, Option.isSome_some, ↓reduceIte]
-    rw [hset, sum_insert (by simp [hκ]), hown hb, matrix_eq hb, account_neg hg E hk]
+    rw [hset, sum_insert (by simp [hκ]), hown hb, matrix_eq hb, account_neg hg E]
     simp only [hk]
     ring
   all_goals

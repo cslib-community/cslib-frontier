@@ -136,10 +136,7 @@ private theorem rootDistPow_productTable_le {l u K Kc : ℕ} {X Z Y : Environmen
     exact pow_le_one₀ (Real.rpow_nonneg h0 _) (Real.rpow_le_one h0 h1 (by positivity))
   rw [one_mul] at hscale
   refine hscale.trans (hprod.trans ?_)
-  have hrate : rate l / rate u = ((2 : ℝ) ^ ((u : ℝ) - l)) ^ 4 := by
-    rw [← rate_div_rpow, ← Real.rpow_natCast, ← Real.rpow_mul (div_nonneg hl.le hu.le)]
-    norm_num
-  rw [hrate]
+  rw [rate_div_eq_pow]
   norm_num only [Nat.reduceSub, Nat.reduceMul, Nat.reducePow, Nat.cast_ofNat]
   refine mul_le_mul_of_nonneg_left (add_le_add ?_ ?_) (by norm_num)
   · exact mul_le_mul_of_nonneg_left hdF (by positivity)

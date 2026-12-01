@@ -26,6 +26,7 @@ use one frame of the environment, without roles or suffixes.
 
 ## Main results
 
+* `HierarchyBase.exact_channels`: the channels of a stage.
 * `HierarchyBase.stage_bounds`: the entries and the rows of a stage.
 * `HierarchyBase.stage_succ`: the next stage, by the last digits of the vertices.
 -/
@@ -146,6 +147,18 @@ theorem frameChannels {Hz : Horizon P} {l : ℕ} (hl : l ≤ Hz.maxExponent) :
   convert hr <;> exact Iff.rfl
 
 open Classical in
+/-- The channels of a stage, on its vertices. -/
+theorem exact_channels {Hz : Horizon P} {l : ℕ} (h : B.Fits Hz l) :
+    RetentionChannels
+      (fun (A : FrameChannel P 4 1) (v : Fin (B.size l)) => frameMask P l A ((v.val : ℕ) : ZMod P))
+      (fun (A : FrameChannel P 4 1) (v : Fin (B.size l)) => frameMask P l A ((v.val : ℕ) : ZMod P))
+      ((16 : ℝ)⁻¹ ^ l) (((side P l : ℕ) / P : ℝ) ^ 4) 1 16 32 8 := by
+  have hc := retentionChannels_comp (frameChannels (P := P) (Hz := Hz) h.le_exponent)
+    (B.embed P l h.size_le)
+  rw [rate_eq_source_grid] at hc
+  exact hc
+
+open Classical in
 /-- The rows and the entries of the hierarchy. -/
 theorem exact_bounds {Hz : Horizon P} {l : ℕ} (h : B.Fits Hz l) :
     (∀ x y, 0 ≤ B.exact P l x y) ∧ B.exact P l *ᵥ 1 ≤ 1 ∧ ∀ x y, B.exact P l x y ≤ rate l := by
@@ -155,12 +168,8 @@ theorem exact_bounds {Hz : Horizon P} {l : ℕ} (h : B.Fits Hz l) :
     (Y := fun l (A : FrameChannel P 4 1) (v : Fin (B.n * (HP.m + 1) ^ l)) =>
       frameMask P l A ((v.val : ℕ) : ZMod P)) (S := B.matrix)
     (fun l a b => radixCopyEquiv_lt B.n HP.m l) (π := fun l => ((side P l : ℕ) / P : ℝ) ^ 4)
-    (by norm_num) (by norm_num) B.upper B.nonneg B.row l fun l' hl' => by
-      have h' := h.mono hl'.le
-      have hc := retentionChannels_comp (frameChannels (P := P) (Hz := Hz) h'.le_exponent)
-        (B.embed P l' h'.size_le)
-      rw [rate_eq_source_grid] at hc
-      exact hc
+    (by norm_num) (by norm_num) B.upper B.nonneg B.row l fun l' hl' =>
+      exact_channels (h.mono hl'.le)
   refine ⟨hinv.2.1, hinv.2.2.1, fun x y => ?_⟩
   rw [rate_eq_source_grid]
   exact hinv.2.2.2 x y
@@ -230,6 +239,37 @@ variable (HP) in
 @[expose] def symbol (x : ZMod P) : Fin (HP.m + 1) :=
   ⟨x.val % (HP.m + 1), Nat.mod_lt _ (Nat.succ_pos _)⟩
 
+/-- The parent of a vertex of the next stage, in the field. -/
+theorem parent_embed {l : ℕ} (h : B.size (l + 1) ≤ P) (h' : B.size l ≤ P)
+    (c : Fin (B.size (l + 1))) : parent HP (B.embed P (l + 1) h c) =
+      B.embed P l h' (ofLex (radixCopyEquiv B.n HP.m l c)).1 := by
+  have hv := radixCopyEquiv_val B.n HP.m l c
+  have hd := (ofLex (radixCopyEquiv B.n HP.m l c)).2.isLt
+  unfold parent
+  rw [embed_val]
+  change _ = (((ofLex (radixCopyEquiv B.n HP.m l c)).1.val : ℕ) : ZMod P)
+  congr 1
+  rw [hv, Nat.add_mul_div_left _ _ (Nat.succ_pos _), Nat.div_eq_of_lt hd, zero_add]
+
+/-- The symbol of a vertex of the next stage, in the field. -/
+theorem symbol_embed {l : ℕ} (h : B.size (l + 1) ≤ P) (c : Fin (B.size (l + 1))) :
+    symbol HP (B.embed P (l + 1) h c) = (ofLex (radixCopyEquiv B.n HP.m l c)).2 := by
+  have hv := radixCopyEquiv_val B.n HP.m l c
+  have hd := (ofLex (radixCopyEquiv B.n HP.m l c)).2.isLt
+  refine Fin.ext ?_
+  simp only [symbol]
+  rw [embed_val, hv, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hd]
+
+open Classical in
+/-- The maxima of the detectors at the vertices of a stage. -/
+theorem pilotVec_embed {l : ℕ} (h : B.size l ≤ P) (c : Fin (B.size l)) :
+    B.pilotVec P l (B.embed P l h c) = HP.pilot
+      (fun (A : FrameChannel P 4 1) (v : Fin (B.size l)) => frameMask P l A (v.val : ZMod P))
+      (fun (A : FrameChannel P 4 1) (v : Fin (B.size l)) => frameMask P l A (v.val : ZMod P))
+      (rate l) (B.exact P l) c := by
+  rw [pilotVec, stage_eq h, HP.pilot_extendZero _ _ _ _ K_pos]
+  rfl
+
 open Classical in
 /-- **The next stage**, by the symbols of its vertices. -/
 theorem stage_succ {Hz : Horizon P} {l : ℕ} (h : B.Fits Hz (l + 1)) {x y : ZMod P}
@@ -242,23 +282,8 @@ theorem stage_succ {Hz : Horizon P} {l : ℕ} (h : B.Fits Hz (l + 1)) {x y : ZMo
   have h' := h.mono (Nat.le_succ l)
   obtain ⟨a, rfl⟩ := (B.exists_embed_iff h.size_le x).2 hx
   obtain ⟨b, rfl⟩ := (B.exists_embed_iff h.size_le y).2 hy
-  have hpar (c : Fin (B.size (l + 1))) : parent HP (B.embed P (l + 1) h.size_le c) =
-      B.embed P l h'.size_le (ofLex (radixCopyEquiv B.n HP.m l c)).1 := by
-    have hv := radixCopyEquiv_val B.n HP.m l c
-    have hd := (ofLex (radixCopyEquiv B.n HP.m l c)).2.isLt
-    unfold parent
-    rw [embed_val]
-    change _ = (((ofLex (radixCopyEquiv B.n HP.m l c)).1.val : ℕ) : ZMod P)
-    congr 1
-    rw [hv, Nat.add_mul_div_left _ _ (Nat.succ_pos _), Nat.div_eq_of_lt hd, zero_add]
-  have hsym (c : Fin (B.size (l + 1))) : symbol HP (B.embed P (l + 1) h.size_le c) =
-      (ofLex (radixCopyEquiv B.n HP.m l c)).2 := by
-    have hv := radixCopyEquiv_val B.n HP.m l c
-    have hd := (ofLex (radixCopyEquiv B.n HP.m l c)).2.isLt
-    refine Fin.ext ?_
-    simp only [symbol]
-    rw [embed_val, hv, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hd]
-  rw [stage_eq h.size_le, extendZero_apply, hpar, hpar, hsym, hsym]
+  rw [stage_eq h.size_le, extendZero_apply, parent_embed h.size_le h'.size_le,
+    parent_embed h.size_le h'.size_le, symbol_embed, symbol_embed]
   have hres (c d : Fin (B.size l)) : B.resid P l (B.embed P l h'.size_le c)
       (B.embed P l h'.size_le d) = HP.residual
         (fun (A : FrameChannel P 4 1) (v : Fin (B.size l)) => frameMask P l A (v.val : ZMod P))
@@ -266,14 +291,9 @@ theorem stage_succ {Hz : Horizon P} {l : ℕ} (h : B.Fits Hz (l + 1)) {x y : ZMo
         (rate l) (B.exact P l) c d := by
     rw [resid, stage_eq h'.size_le, HP.residual_extendZero _ _ _ _ K_pos, extendZero_apply]
     rfl
-  have hpil (c : Fin (B.size l)) : B.pilotVec P l (B.embed P l h'.size_le c) = HP.pilot
-        (fun (A : FrameChannel P 4 1) (v : Fin (B.size l)) => frameMask P l A (v.val : ZMod P))
-        (fun (A : FrameChannel P 4 1) (v : Fin (B.size l)) => frameMask P l A (v.val : ZMod P))
-        (rate l) (B.exact P l) c := by
-    rw [pilotVec, stage_eq h'.size_le, HP.pilot_extendZero _ _ _ _ K_pos]
-    rfl
   rw [hres (ofLex (radixCopyEquiv B.n HP.m l a)).1 (ofLex (radixCopyEquiv B.n HP.m l b)).1,
-    detectorWeight, hpil (ofLex (radixCopyEquiv B.n HP.m l a)).1, exact, hierarchy_succ]
+    detectorWeight,
+    pilotVec_embed h'.size_le (ofLex (radixCopyEquiv B.n HP.m l a)).1, exact, hierarchy_succ]
   change HP.next _ _ _ _ (radixCopyEquiv B.n HP.m l a) (radixCopyEquiv B.n HP.m l b) = _
   rw [next_eq]
   change HP.weight _ _ _ _ _ _ * HP.residual _ _ _ _ _ _ * copyFraction _ _ _ _ = _

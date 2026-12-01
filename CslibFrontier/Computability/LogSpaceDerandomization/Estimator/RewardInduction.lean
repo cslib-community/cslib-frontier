@@ -23,7 +23,6 @@ the midpoints, with the weight of the copy.
 
 ## Main results
 
-* `rewardVec_eq_sum`: the reward as a sum of means.
 * `reward_step`: the induction step.
 -/
 
@@ -38,24 +37,14 @@ variable {P : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyParams 16 1 16 32 8}
   {B : HierarchyBase HP} {e₀ : ZMod P → ℝ} {Hz : Horizon P} {p : EstimatorParams} {Cb : ℝ} {M : ℕ}
   {E : ℕ → Estimates P HP}
 
-variable (B e₀) in
-/-- The true vectors. -/
-@[expose] noncomputable def trueVec (v : VecTask P) (_ : Environment P 3) (x : ZMod P) : ℝ :=
-  v.truth B e₀ x
-
-variable (B) in
-/-- The true maxima of the detectors of the weights of a reward. -/
-@[expose] noncomputable def trueWeights (v : VecTask P) (_ : Fin (HP.m + 1))
-    (_ : Environment P 3) (x : ZMod P) : ℝ :=
-  B.detMax P (v.stage - 1) HP.k x
-
 /-- The true line of a reward. -/
-@[expose] noncomputable def rewardLine (B : HierarchyBase HP) (e₀ : ZMod P → ℝ) (v : VecTask P)
+private noncomputable def rewardLine (B : HierarchyBase HP) (e₀ : ZMod P → ℝ) (v : VecTask P)
     (q : Bool × Fin (HP.m + 1)) : Environment P 3 → ZMod P → ℝ :=
-  v.line (fun τ => τ.truth B) (trueVec B e₀) (trueWeights B v) q
+  v.line (fun τ => τ.truth B) (fun v _ => v.truth B e₀)
+    (fun _ _ => B.detMax P (v.stage - 1) HP.k) q
 
 open Classical in
-theorem vecMean_const (F : RowFrame P 3) (D : ZMod P) (c : ℝ) (x : ZMod P) :
+private theorem vecMean_const (F : RowFrame P 3) (D : ZMod P) (c : ℝ) (x : ZMod P) :
     vecMean F D (fun _ _ => c) x = c := by
   unfold vecMean
   refine expect_const (M := ℝ) ?_ c
@@ -64,7 +53,7 @@ theorem vecMean_const (F : RowFrame P 3) (D : ZMod P) (c : ℝ) (x : ZMod P) :
 
 open Classical in
 /-- The mean of a narrow table over the environments that retain the source only. -/
-theorem midScale_mul_mean (F : RowFrame P 3) (D : ZMod P)
+private theorem midScale_mul_mean (F : RowFrame P 3) (D : ZMod P)
     (T : Environment P 3 → ZMod P → ZMod P → ℝ) (hT : ∀ σ x z, ¬F.Y D F.a σ z → T σ x z = 0)
     (x z : ZMod P) : midScale P F.a * 𝔼 σ ∈ ({σ | F.X D σ x} : Finset (Environment P 3)), T σ x z =
       rate F.a * conditionalTableMean (F.X D) (F.Y D F.a) T x z := by
@@ -84,8 +73,9 @@ theorem midScale_mul_mean (F : RowFrame P 3) (D : ZMod P)
   exact h
 
 /-- **The reward as a sum of means.** -/
-theorem rewardVec_eq_sum {v : VecTask P} (hk : v.kind = .reward) {l : ℕ} (hl : v.stage = l + 1)
-    (hb : copyBase P HP ≠ 0) (hf : B.Fits Hz (l + 1)) (hu : l + 1 ≤ v.u) (x : ZMod P) :
+private theorem rewardVec_eq_sum {v : VecTask P} (hk : v.kind = .reward) {l : ℕ}
+    (hl : v.stage = l + 1) (hb : copyBase P HP ≠ 0) (hf : B.Fits Hz (l + 1)) (hu : l + 1 ≤ v.u)
+    (x : ZMod P) :
     rewardVec B e₀ (l + 1) x = ∑ q : Bool × Fin (HP.m + 1),
       vecMean v.frame (copyBase P HP) (rewardLine B e₀ v q) x := by
   classical
@@ -93,7 +83,7 @@ theorem rewardVec_eq_sum {v : VecTask P} (hk : v.kind = .reward) {l : ℕ} (hl :
   have hf' : B.Fits Hz l := hf.mono (Nat.le_succ l)
   set i := HierarchyBase.symbol HP x
   set x' := HierarchyBase.parent HP x
-  set w := copyWeightFn i (B.detMax P l HP.k x')
+  set w := detectorWeight HP.κ (B.detMax P l HP.k) i x'
   have hother (q : Bool × Fin (HP.m + 1)) (hq : i ≠ q.2) :
       vecMean v.frame (copyBase P HP) (rewardLine B e₀ v q) x = 0 := by
     have h : ∀ σ, rewardLine B e₀ v q σ x = 0 := fun σ => by
@@ -104,8 +94,7 @@ theorem rewardVec_eq_sum {v : VecTask P} (hk : v.kind = .reward) {l : ℕ} (hl :
   have hsame : vecMean v.frame (copyBase P HP) (rewardLine B e₀ v (false, i)) x =
       w * rewardVec B e₀ l x' := by
     have h : ∀ σ, rewardLine B e₀ v (false, i) σ x = w * rewardVec B e₀ l x' := fun σ => by
-      simp only [rewardLine, VecTask.line, hk, trueWeights, trueVec, VecTask.same, VecTask.truth,
-        hl']
+      simp only [rewardLine, VecTask.line, hk, VecTask.same, VecTask.truth, hl']
       exact ite_eq_left rfl
     have hv := vecMean_const v.frame (copyBase P HP) (w * rewardVec B e₀ l x') x
     unfold vecMean at hv ⊢
@@ -120,23 +109,15 @@ theorem rewardVec_eq_sum {v : VecTask P} (hk : v.kind = .reward) {l : ℕ} (hl :
   have hlaw := narrowLaw (τ := τ) (B := B) (Hz := Hz) hfits k_sub_valid hm (by rw [hτa, hτs])
   have hval (z : ZMod P) : rate l * HP.toHierarchyParams.atomCutoff (τ.matrix B x' z / rate l) *
       HP.γ (B.detMax P l HP.k z) = B.corrE P l HP.k x' z := by
-    obtain ⟨h0, h1, h2⟩ := matrix_bounds (τ := τ) (B := B) hfits k_sub_valid
-    have hr := rate_pos l
-    rw [hτs] at h2
-    have hcut : HP.toHierarchyParams.atomCutoff (τ.matrix B x' z / rate l) =
-        HP.Q (τ.matrix B x' z / rate l) :=
-      HP.toHierarchyParams.atomCutoff_eq (div_nonneg (h0 x' z) hr.le)
-        ((div_le_iff₀ hr).2 (h2 x' z))
-    have hmat : τ.matrix B = B.corrIn P l (HP.k - 1) := by
-      simp only [RowTask.matrix, τ, VecTask.corr, hl']
-    have hs := corrE_succ (B := B) (P := P) (l := l) (HP.k - 1) x' z
-    rw [Nat.sub_add_cancel HP.k_pos] at hs
-    rw [hcut, hmat, hs]
+    have h := narrow_value (τ := τ) (B := B) (Hz := Hz) hfits k_sub_valid hm x' z
+    rw [hτs] at h
+    refine h.trans ?_
+    change B.corrE P l (HP.k - 1 + 1) x' z = _
+    rw [Nat.sub_add_cancel HP.k_pos]
   have hmean (z : ZMod P) : midScale P l *
       𝔼 σ ∈ ({σ | τ.frame.X (copyBase P HP) σ x'} : Finset (Environment P 3)), τ.truth B σ x' z =
         B.corrE P l HP.k x' z := by
-    let q : EstimatorParams := ⟨0, 0, 0, 1, 0, 0⟩
-    have hshape : Shape τ (τ.truth B) := shape_truth q one_pos B τ
+    have hshape : Shape τ (τ.truth B) := shape_truth B τ
     have h := midScale_mul_mean τ.frame (copyBase P HP) (τ.truth B)
       (fun σ x z hz => hshape.off σ x z rfl hz) x' z
     have hn := mean_narrowTruth τ.frame hb (Hz := Hz) (by rw [hτa]; exact hf'.le_exponent)
@@ -156,15 +137,14 @@ theorem rewardVec_eq_sum {v : VecTask P} (hk : v.kind = .reward) {l : ℕ} (hl :
       w * ∑ z, B.corrE P l HP.k x' z * rewardVec B e₀ l z := by
     have hline : ∀ σ, rewardLine B e₀ v (true, i) σ x =
         w * (midScale P l * ∑ z, τ.truth B σ x' z * rewardVec B e₀ l z) := fun σ => by
-      let q : EstimatorParams := ⟨0, 0, 0, 1, 0, 0⟩
-      have hshape : Shape τ (τ.truth B) := shape_truth q one_pos B τ
+      have hshape : Shape τ (τ.truth B) := shape_truth B τ
       have hsub : ∑ z ∈ ({z | (v.corrFrame i).Y (copyBase P HP) (v.stage - 1) σ z} :
           Finset (ZMod P)), τ.truth B σ x' z * rewardVec B e₀ l z =
           ∑ z, τ.truth B σ x' z * rewardVec B e₀ l z := by
         refine sum_subset (subset_univ _) fun z _ hz => ?_
         rw [hshape.off σ x' z rfl fun h => hz (mem_filter.2 ⟨mem_univ _, h⟩), zero_mul]
       rw [← hsub]
-      simp only [rewardLine, VecTask.line, hk, trueWeights, trueVec, VecTask.next, VecTask.truth]
+      simp only [rewardLine, VecTask.line, hk, VecTask.next, VecTask.truth]
       rw [ite_eq_left rfl, hl']
       rfl
     unfold vecMean
@@ -177,15 +157,15 @@ theorem rewardVec_eq_sum {v : VecTask P} (hk : v.kind = .reward) {l : ℕ} (hl :
   rw [Fintype.sum_prod_type, Fintype.sum_bool]
   rw [sum_eq_single_of_mem i (mem_univ _) fun j _ hj => hother (true, j) (Ne.symm hj),
     sum_eq_single_of_mem i (mem_univ _) fun j _ hj => hother (false, j) (Ne.symm hj), hsame, hcorr]
-  have hw : detectorWeight HP.κ (B.detMax P l HP.k) i x' = w := rfl
-  rw [rewardVec, hw]
+  rw [rewardVec]
   ring
 
 /-! ### Errors -/
 
 /-- The fourth power of a sparse sum. -/
-theorem sparse_sum_pow_le {ι : Type*} (S : Finset ι) {f : ι → ℝ} (hf : ∀ z ∈ S, 0 ≤ f z) {k : ℕ}
-    (hk : #{z ∈ S | f z ≠ 0} ≤ k) : (∑ z ∈ S, f z) ^ 4 ≤ (k : ℝ) ^ 3 * ∑ z ∈ S, f z ^ 4 := by
+private theorem sparse_sum_pow_le {ι : Type*} (S : Finset ι) {f : ι → ℝ} (hf : ∀ z ∈ S, 0 ≤ f z)
+    {k : ℕ} (hk : #{z ∈ S | f z ≠ 0} ≤ k) :
+    (∑ z ∈ S, f z) ^ 4 ≤ (k : ℝ) ^ 3 * ∑ z ∈ S, f z ^ 4 := by
   classical
   have hsub : ∑ z ∈ S, f z = ∑ z ∈ S with f z ≠ 0, f z := (sum_filter_ne_zero S).symm
   have hsub' : ∑ z ∈ S with f z ≠ 0, f z ^ 4 ≤ ∑ z ∈ S, f z ^ 4 :=
@@ -210,8 +190,9 @@ theorem sparse_sum_pow_le {ι : Type*} (S : Finset ι) {f : ι → ℝ} (hf : �
 
 open Classical in
 /-- The vertices with a symbol, by their parents. -/
-theorem vertexNormPow_symbol_le {u : ℝ} (hu : 0 ≤ u) (i : Fin (HP.m + 1)) (t : Fin 3) (k : ℕ)
-    (ss : List (ZMod P)) (f : Environment P 3 → ZMod P → ℝ) {g : Environment P 3 → ZMod P → ℝ}
+private theorem vertexNormPow_symbol_le {u : ℝ} (hu : 0 ≤ u) (i : Fin (HP.m + 1)) (t : Fin 3)
+    (k : ℕ) (ss : List (ZMod P)) (f : Environment P 3 → ZMod P → ℝ)
+    {g : Environment P 3 → ZMod P → ℝ}
     (hg : ∀ σ x, |g σ x| ≤ if HierarchyBase.symbol HP x = i then
       |f σ (HierarchyBase.parent HP x)| else 0) :
     vertexNormPow 4 P u (retainedMask t (side P k) (copyBase P HP) ss) g ≤
@@ -247,36 +228,21 @@ theorem vertexNormPow_symbol_le {u : ℝ} (hu : 0 ≤ u) (i : Fin (HP.m + 1)) (t
     _ ≤ ∑ y ∈ S', |f σ y| ^ 4 :=
         sum_le_sum_of_subset_of_nonneg himg fun _ _ _ => by positivity
 
-/-- The difference of two weights, from their fourth roots. -/
-theorem abs_weight_sub_le (i : Fin (HP.m + 1)) (a b : ℝ) :
-    |copyWeightFn i a - copyWeightFn i b| ≤
-      4 * |copyWeightFn i a ^ (4⁻¹ : ℝ) - copyWeightFn i b ^ (4⁻¹ : ℝ)| := by
-  obtain ⟨ha0, ha1⟩ := copyWeightFn_mem i a
-  obtain ⟨hb0, hb1⟩ := copyWeightFn_mem i b
-  have hpow {x : ℝ} (hx : 0 ≤ x) : (x ^ (4⁻¹ : ℝ)) ^ 4 = x := by
-    have := Real.rpow_inv_natCast_pow hx (n := 4) (by decide)
-    simpa using this
-  have h1 : ∀ {t : ℝ}, 0 ≤ t → t ≤ 1 → 0 ≤ t ^ (4⁻¹ : ℝ) ∧ t ^ (4⁻¹ : ℝ) ≤ 1 :=
-    fun h0 h1 => ⟨Real.rpow_nonneg h0 _, Real.rpow_le_one h0 h1 (by norm_num)⟩
-  obtain ⟨hp0, hp1⟩ := h1 ha0 ha1
-  obtain ⟨hq0, hq1⟩ := h1 hb0 hb1
-  have ea := hpow ha0
-  have eb := hpow hb0
-  generalize copyWeightFn i a ^ (4⁻¹ : ℝ) = r at *
-  generalize copyWeightFn i b ^ (4⁻¹ : ℝ) = q at *
-  rw [← ea, ← eb, show r ^ 4 - q ^ 4 = (r - q) * (r ^ 3 + r ^ 2 * q + r * q ^ 2 + q ^ 3) by ring,
-    abs_mul, mul_comm]
-  refine mul_le_mul_of_nonneg_right ?_ (abs_nonneg _)
-  rw [abs_of_nonneg (by positivity)]
-  have hr2 := pow_le_one₀ hp0 hp1 (n := 2)
-  have hr3 := pow_le_one₀ hp0 hp1 (n := 3)
-  have hq2 := pow_le_one₀ hq0 hq1 (n := 2)
-  have hq3 := pow_le_one₀ hq0 hq1 (n := 3)
-  nlinarith [mul_le_mul hr2 hq1 hq0 zero_le_one, mul_le_mul hp1 hq2 (by positivity) zero_le_one]
+omit [Fact P.Prime] in
+/-- The weight of a copy is Lipschitz in the maximum of the detectors. -/
+private theorem abs_detectorWeight_sub_le {Lκ : NNReal}
+    (hκ : LipschitzWith Lκ fun t => HP.κ t ^ (4⁻¹ : ℝ)) (U U' : ZMod P → ℝ) (i : Fin (HP.m + 1))
+    (x : ZMod P) : |detectorWeight HP.κ U i x - detectorWeight HP.κ U' i x| ≤
+      4 * Lκ * |U x - U' x| := by
+  unfold detectorWeight
+  split_ifs
+  · rw [sub_self, abs_zero]
+    positivity
+  · exact abs_sub_le_four_mul_root_lipschitz (fun t => ⟨HP.κ_nonneg t, HP.κ_le_one t⟩) hκ _ _
 
 open Classical in
 /-- The error of a product of a narrow table and a vector. -/
-theorem vertexNormPow_tableVec_le {F : RowFrame P 3} {D : ZMod P} {l : ℕ}
+private theorem vertexNormPow_tableVec_le {F : RowFrame P 3} {D : ZMod P} {l : ℕ}
     {T T' : Environment P 3 → ZMod P → ZMod P → ℝ} {τ : RowTask P HP} (hτ : τ.frame = F)
     (hD : D = copyBase P HP) (hl : F.a = l) (hn : τ.detectors.isSome = true)
     (hT : Shape τ T) (hT' : Shape τ T') {W : ZMod P → ℝ} {W' : Environment P 3 → ZMod P → ℝ}
@@ -350,11 +316,6 @@ theorem vertexNormPow_tableVec_le {F : RowFrame P 3} {D : ZMod P} {l : ℕ}
           mul_le_mul h3 hrow (rowNormPow_nonneg hNu _) (by positivity)
       _ = _ := by push_cast; ring
   -- the difference of the vectors
-  have hrate : rate τ.frame.a / rate τ.frame.u =
-      ((2 : ℝ) ^ ((τ.frame.u : ℝ) - τ.frame.a)) ^ 4 := by
-    rw [← rate_div_rpow, ← Real.rpow_natCast,
-      ← Real.rpow_mul (div_nonneg hl0.le hu.le)]
-    norm_num
   have hg : vertexNormPow 4 P (rate τ.frame.u) X g ≤
       (tableCap HP * HP.K * colCap HP * ((2 : ℝ) ^ ((τ.frame.u : ℝ) - τ.frame.a) * e')) ^ 4 := by
     have hpt (σ : Environment P 3) : ∑ x ∈ ({x | X σ x} : Finset (ZMod P)), |g σ x| ^ 4 ≤
@@ -398,7 +359,7 @@ theorem vertexNormPow_tableVec_le {F : RowFrame P 3} {D : ZMod P} {l : ℕ}
       rw [mul_expect, mul_expect]
       exact expect_le_expect fun σ _ => hpt σ
     refine hscale.trans ?_
-    rw [hrate]
+    rw [rate_div_eq_pow]
     have h3 : (HP.K : ℝ) ^ 3 ≤ (HP.K : ℝ) ^ 4 := pow_le_pow_right₀ hK1 (by norm_num)
     have h4 : (colCap HP : ℝ) ≤ (colCap HP : ℝ) ^ 4 := le_self_pow₀ hKc1 (by decide)
     calc _ ≤ (HP.K : ℝ) ^ 4 * tableCap HP ^ 4 * ((colCap HP : ℝ) ^ 4 *
@@ -421,14 +382,14 @@ section Step
 
 variable (p Cb) in
 /-- The error of the weights of a reward. -/
-@[expose] noncomputable def weightErr (Lκ : ℝ) (v : VecTask P) (i : Fin (HP.m + 1)) (m : ℕ) : ℝ :=
-  4 * (Lκ * ∑ i' ∈ range HP.k, (2 : ℝ) ^ ((v.u : ℝ) - (v.stage - 1 : ℕ)) *
+private noncomputable def weightErr (Lκ : ℝ) (v : VecTask P) (i : Fin (HP.m + 1)) (m : ℕ) : ℝ :=
+  4 * Lκ * ∑ i' ∈ range HP.k, (2 : ℝ) ^ ((v.u : ℝ) - (v.stage - 1 : ℕ)) *
     (Cb * allowance p.A m ((sourceDetector (v.corrFrame i) (v.stage - 1) i').rank HP.k)
-      (v.stage - 1) (v.stage - 1)))
+      (v.stage - 1) (v.stage - 1))
 
 variable (p Cb) in
 /-- The error of a line of a reward. -/
-@[expose] noncomputable def rewardErr (Lκ : ℝ) (v : VecTask P) (q : Bool × Fin (HP.m + 1))
+private noncomputable def rewardErr (Lκ : ℝ) (v : VecTask P) (q : Bool × Fin (HP.m + 1))
     (m : ℕ) : ℝ :=
   if q.1 then HP.K * tableCap HP * weightErr p Cb Lκ v q.2 m +
     (2 * HP.K * (subConst HP * (Cb * allowance p.A m (v.corr q.2 : RowTask P HP).rank
@@ -441,7 +402,7 @@ variable (p Cb) in
 variable {v : VecTask P} {l : ℕ}
 
 /-- The children of a reward are ready. -/
-theorem ready_reward (h : v.Ready p B Hz M) (hl : v.stage = l + 1) {m : ℕ} (hm : m ≤ M)
+private theorem ready_reward (h : v.Ready p B Hz M) (hl : v.stage = l + 1) {m : ℕ} (hm : m ≤ M)
     (i : Fin (HP.m + 1)) : (v.corr i : RowTask P HP).Ready p B Hz m ∧
       (v.same i).Ready p B Hz m ∧ v.next.Ready p B Hz m := by
   have hu := h.u_le
@@ -462,7 +423,7 @@ theorem ready_reward (h : v.Ready p B Hz M) (hl : v.stage = l + 1) {m : ℕ} (hm
   · change 8 * (v.stage - 1) + m ≤ _; omega
 
 /-- The ranks of the children of a reward. -/
-theorem rank_reward (hk : v.kind = .reward) (hl : v.stage = l + 1) (i : Fin (HP.m + 1)) :
+private theorem rank_reward (hk : v.kind = .reward) (hl : v.stage = l + 1) (i : Fin (HP.m + 1)) :
     (v.corr i : RowTask P HP).rank + 1 ≤ v.rank HP.k ∧ (v.same i).rank HP.k + 1 ≤ v.rank HP.k ∧
       v.next.rank HP.k + 1 ≤ v.rank HP.k ∧ ∀ i' < HP.k,
         (sourceDetector (v.corrFrame i) (v.stage - 1) i').rank HP.k + 1 ≤ v.rank HP.k := by
@@ -476,8 +437,8 @@ theorem rank_reward (hk : v.kind = .reward) (hl : v.stage = l + 1) (i : Fin (HP.
 
 open Classical in
 /-- **The error of a line of a reward.** -/
-theorem rewardLine_error {Lκ : ℝ} (hLκ : 0 ≤ Lκ) (hκ : ∀ (i : Fin (HP.m + 1)) (a b : ℝ),
-      |copyWeightFn i a ^ (4⁻¹ : ℝ) - copyWeightFn i b ^ (4⁻¹ : ℝ)| ≤ Lκ * |a - b|)
+private theorem rewardLine_error {Lκ : NNReal}
+    (hκ : LipschitzWith Lκ fun t => HP.κ t ^ (4⁻¹ : ℝ))
     (hCb : 0 ≤ Cb) (hready : v.Ready p B Hz M) (hk : v.kind = .reward) (hl : v.stage = l + 1)
     (hW : ∀ z, rewardVec B e₀ l z ∈ Set.Icc 0 1) {m : ℕ} (hm : m ≤ M)
     (hE : Trusted p B e₀ Hz Cb m (E m)) (hshape : (E m).Shaped) (q : Bool × Fin (HP.m + 1)) :
@@ -499,27 +460,6 @@ theorem rewardLine_error {Lκ : ℝ} (hLκ : 0 ≤ Lκ) (hκ : ∀ (i : Fin (HP.
     retainedMask v.role (side P v.u) (copyBase P HP) ((i.val : ZMod P) :: v.ss)
   let Û := v.weights (HP := HP) (E m).vec i
   -- the weights
-  have hdet (i' : ℕ) (hi' : i' < HP.k) : vertexNormPow 4 P (rate v.u) X'
-      (fun σ x => B.detVec P (v.stage - 1) i' x -
-        (E m).vec (sourceDetector (v.corrFrame i) (v.stage - 1) i') σ x) ≤
-      ((2 : ℝ) ^ ((v.u : ℝ) - (v.stage - 1 : ℕ)) * (Cb * allowance p.A m
-        ((sourceDetector (v.corrFrame i) (v.stage - 1) i').rank HP.k)
-          (v.stage - 1) (v.stage - 1))) ^ 4 := by
-    have hrd := ready_detector (p := p) (B := B) (Hz := Hz) (l := v.stage - 1) (u := v.u) (M := M)
-      (m := m) (role := v.role) (ss := (i.val : ZMod P) :: v.ss) hready.base_ne hready.roof_le
-      (hready.fits.mono (Nat.sub_le _ _)) hlu hready.u_le hm hi'
-    have htv : vertexNormPow 4 P (rate (v.stage - 1))
-        (retainedMask v.role (side P (v.stage - 1)) (copyBase P HP) ((i.val : ZMod P) :: v.ss))
-        (fun σ x => B.detVec P (v.stage - 1) i' x -
-          (E m).vec (sourceDetector (v.corrFrame i) (v.stage - 1) i') σ x) ≤
-        (Cb * allowance p.A m ((sourceDetector (v.corrFrame i) (v.stage - 1) i').rank HP.k)
-          (v.stage - 1) (v.stage - 1)) ^ 4 :=
-      hE.vec (sourceDetector (v.corrFrame i) (v.stage - 1) i') hrd
-    exact vertexNormPow_change hP (X := X') (X' := retainedMask v.role (side P (v.stage - 1))
-      (copyBase P HP) ((i.val : ZMod P) :: v.ss)) (fun σ x hx => retainedMask_mono hlu hx) _ htv
-  have hmax := vertexNormPow_max_le (B := B) (P := P) (X := X') hNu hLκ (hκ i) (l := v.stage - 1)
-    (n := HP.k) (v := fun i' => (E m).vec (sourceDetector (v.corrFrame i) (v.stage - 1) i'))
-    (fun i' _ => mul_nonneg (by positivity) (mul_nonneg hCb (hal _ _ _).le)) hdet
   have hwe0 : 0 ≤ weightErr p Cb Lκ v i m := by
     unfold weightErr
     have : 0 ≤ ∑ i' ∈ range HP.k, (2 : ℝ) ^ ((v.u : ℝ) - (v.stage - 1 : ℕ)) *
@@ -528,23 +468,14 @@ theorem rewardLine_error {Lκ : ℝ} (hLκ : 0 ≤ Lκ) (hκ : ∀ (i : Fin (HP.
       sum_nonneg fun i' _ => mul_nonneg (by positivity) (mul_nonneg hCb (hal _ _ _).le)
     positivity
   let dw (σ : Environment P 3) (x : ZMod P) : ℝ :=
-    copyWeightFn i (B.detMax P (v.stage - 1) HP.k x) - copyWeightFn i (Û σ x)
-  have hdw : vertexNormPow 4 P (rate v.u) X' dw ≤ weightErr p Cb Lκ v i m ^ 4 := by
-    have h4 : vertexNormPow 4 P (rate v.u) X' dw ≤ (4 : ℝ) ^ 4 * vertexNormPow 4 P (rate v.u) X'
-        (fun σ x => copyWeightFn i (B.detMax P (v.stage - 1) HP.k x) ^ (4⁻¹ : ℝ) -
-          copyWeightFn i (Û σ x) ^ (4⁻¹ : ℝ)) := by
-      unfold vertexNormPow
-      rw [mul_left_comm]
-      refine mul_le_mul_of_nonneg_left ?_ (inv_nonneg.2 hNu)
-      rw [mul_expect]
-      refine expect_le_expect fun σ _ => ?_
-      rw [mul_sum]
-      refine sum_le_sum fun x _ => ?_
-      rw [← mul_pow]
-      exact pow_le_pow_left₀ (abs_nonneg _) (abs_weight_sub_le i _ _) 4
-    refine h4.trans ((mul_le_mul_of_nonneg_left hmax (by norm_num)).trans_eq ?_)
-    unfold weightErr
-    rw [← mul_pow]
+    detectorWeight HP.κ (B.detMax P (v.stage - 1) HP.k) i x - detectorWeight HP.κ (Û σ) i x
+  have hdw : vertexNormPow 4 P (rate v.u) X' dw ≤ weightErr p Cb Lκ v i m ^ 4 :=
+    vertexNormPow_max_le (B := B) (P := P) (X := X') hNu (by positivity) (l := v.stage - 1)
+      (n := HP.k) (v := fun i' => (E m).vec (sourceDetector (v.corrFrame i) (v.stage - 1) i'))
+      (fun σ x => abs_detectorWeight_sub_le hκ (B.detMax P (v.stage - 1) HP.k) (Û σ) i x)
+      (fun i' _ => mul_nonneg (by positivity) (mul_nonneg hCb (hal _ _ _).le)) fun i' hi' =>
+        detector_error (Hz := Hz) hready.base_ne hready.roof_le (hready.fits.mono (Nat.sub_le _ _))
+          hlu hready.u_le hm hE v.role _ hi'
   have hsumBool {f g : Environment P 3 → ZMod P → ℝ} {ef eg : ℝ} (hef : 0 ≤ ef) (heg : 0 ≤ eg)
       (hf : vertexNormPow 4 P (rate v.u) X' f ≤ ef ^ 4)
       (hg : vertexNormPow 4 P (rate v.u) X' g ≤ eg ^ 4) :
@@ -569,16 +500,16 @@ theorem rewardLine_error {Lκ : ℝ} (hLκ : 0 ≤ Lκ) (hκ : ∀ (i : Fin (HP.
     refine le_trans (vertexNormPow_symbol_le (HP := HP) hu.le i v.role v.u v.ss
       (fun σ x => |dw σ x| + |rewardVec B e₀ l x - (E m).vec (v.same i) σ x|)
       fun σ x => ?_) hsum
-    simp only [rewardLine, VecTask.line, hk, trueWeights, trueVec, htr, Bool.false_eq_true,
+    simp only [rewardLine, VecTask.line, hk, htr, Bool.false_eq_true,
       ↓reduceIte]
     split_ifs with hsym
     · set x' := HierarchyBase.parent HP x
-      obtain ⟨hw0, hw1⟩ := copyWeightFn_mem i (Û σ x')
+      obtain ⟨hw0, hw1⟩ := detectorWeight_mem (Û σ) i x'
       obtain ⟨hW0, hW1⟩ := hW x'
       rw [abs_of_nonneg (add_nonneg (abs_nonneg (dw σ x')) (abs_nonneg _))]
-      rw [show copyWeightFn i (B.detMax P (v.stage - 1) HP.k x') * rewardVec B e₀ l x' -
-        copyWeightFn i (Û σ x') * (E m).vec (v.same i) σ x' = dw σ x' * rewardVec B e₀ l x' +
-          copyWeightFn i (Û σ x') * (rewardVec B e₀ l x' - (E m).vec (v.same i) σ x') by
+      rw [show detectorWeight HP.κ (B.detMax P (v.stage - 1) HP.k) i x' * rewardVec B e₀ l x' -
+        detectorWeight HP.κ (Û σ) i x' * (E m).vec (v.same i) σ x' = dw σ x' * rewardVec B e₀ l x' +
+          detectorWeight HP.κ (Û σ) i x' * (rewardVec B e₀ l x' - (E m).vec (v.same i) σ x') by
         dsimp only [dw]; ring]
       refine (abs_add_le _ _).trans (add_le_add ?_ ?_)
       · rw [abs_mul, abs_of_nonneg hW0]
@@ -602,8 +533,7 @@ theorem rewardLine_error {Lκ : ℝ} (hLκ : 0 ≤ Lκ) (hκ : ∀ (i : Fin (HP.
     rw [herr]
     refine ⟨add_nonneg (mul_nonneg hK0 hwe0) heS, ?_⟩
     let τ : RowTask P HP := v.corr i
-    let par : EstimatorParams := ⟨0, 0, 0, 1, 0, 0⟩
-    have hT : Shape τ (τ.truth B) := shape_truth par one_pos B τ
+    have hT : Shape τ (τ.truth B) := shape_truth B τ
     have hT' := hshape.row τ
     have htr : v.next.truth B e₀ = rewardVec B e₀ l := by
       simp only [VecTask.truth, VecTask.next, hl']
@@ -627,31 +557,23 @@ theorem rewardLine_error {Lκ : ℝ} (hLκ : 0 ≤ Lκ) (hκ : ∀ (i : Fin (HP.
           exact h)
     have hdw' : vertexNormPow 4 P (rate v.u) X' (fun σ x => HP.K * tableCap HP * dw σ x) ≤
         (HP.K * tableCap HP * weightErr p Cb Lκ v i m) ^ 4 := by
-      rw [mul_pow]
-      refine le_trans ?_ (mul_le_mul_of_nonneg_left hdw (pow_nonneg hK0 4))
-      unfold vertexNormPow
-      rw [mul_left_comm]
-      refine mul_le_mul_of_nonneg_left ?_ (inv_nonneg.2 hNu)
-      rw [mul_expect]
-      refine expect_le_expect fun σ _ => ?_
-      rw [mul_sum]
-      refine sum_le_sum fun x _ => le_of_eq ?_
-      rw [abs_mul, mul_pow, abs_of_nonneg hK0]
+      rw [vertexNormPow_const_mul, abs_of_nonneg hK0, mul_pow _ (weightErr _ _ _ _ _ _)]
+      exact mul_le_mul_of_nonneg_left hdw (pow_nonneg hK0 4)
     have hsum := hsumBool (mul_nonneg hK0 hwe0) heS hdw' hSerr
     refine le_trans (vertexNormPow_symbol_le (HP := HP) hu.le i v.role v.u v.ss
       (fun σ x => |HP.K * tableCap HP * dw σ x| + |S σ x - S' σ x|) fun σ x => ?_) hsum
-    simp only [rewardLine, VecTask.line, hk, trueWeights, trueVec, htr, ↓reduceIte]
+    simp only [rewardLine, VecTask.line, hk, htr, ↓reduceIte]
     split_ifs with hsym
     · set x' := HierarchyBase.parent HP x
-      obtain ⟨hw0, hw1⟩ := copyWeightFn_mem i (Û σ x')
+      obtain ⟨hw0, hw1⟩ := detectorWeight_mem (Û σ) i x'
       obtain ⟨hS0, hS1⟩ := hSmem σ x'
       rw [abs_of_nonneg (add_nonneg (abs_nonneg (HP.K * tableCap HP * dw σ x'))
         (abs_nonneg (S σ x' - S' σ x')))]
-      change |copyWeightFn i (B.detMax P (v.stage - 1) HP.k x') * S σ x' -
-        copyWeightFn i (Û σ x') * S' σ x'| ≤ _
-      rw [show copyWeightFn i (B.detMax P (v.stage - 1) HP.k x') * S σ x' -
-        copyWeightFn i (Û σ x') * S' σ x' = dw σ x' * S σ x' +
-          copyWeightFn i (Û σ x') * (S σ x' - S' σ x') by dsimp only [dw]; ring]
+      change |detectorWeight HP.κ (B.detMax P (v.stage - 1) HP.k) i x' * S σ x' -
+        detectorWeight HP.κ (Û σ) i x' * S' σ x'| ≤ _
+      rw [show detectorWeight HP.κ (B.detMax P (v.stage - 1) HP.k) i x' * S σ x' -
+        detectorWeight HP.κ (Û σ) i x' * S' σ x' = dw σ x' * S σ x' +
+          detectorWeight HP.κ (Û σ) i x' * (S σ x' - S' σ x') by dsimp only [dw]; ring]
       refine (abs_add_le _ _).trans (add_le_add ?_ ?_)
       · rw [abs_mul (dw σ x') (S σ x'), abs_of_nonneg hS0, abs_mul _ (dw σ x'),
           abs_of_nonneg hK0, mul_comm]
@@ -673,7 +595,7 @@ theorem rewardConst_nonneg {Lκ : ℝ} (hLκ : 0 ≤ Lκ) : 0 ≤ rewardConst HP
   positivity
 
 /-- The payment of the lines of a reward. -/
-theorem pays_rewardLine {Lκ : ℝ} (hLκ : 0 ≤ Lκ) (hCb : 0 ≤ Cb) (hk : v.kind = .reward)
+private theorem pays_rewardLine {Lκ : ℝ} (hLκ : 0 ≤ Lκ) (hCb : 0 ≤ Cb) (hk : v.kind = .reward)
     (hl : v.stage = l + 1) (hlu : v.stage ≤ v.u) (q : Bool × Fin (HP.m + 1)) :
     Pays M 0 (rewardConst HP Lκ * vecUnit p Cb M HP.k v) (rewardErr p Cb Lκ v q) := by
   have hcap : (0 : ℝ) ≤ tableCap HP := zero_le_one.trans one_le_tableCap
@@ -696,7 +618,8 @@ theorem pays_rewardLine {Lκ : ℝ} (hLκ : 0 ≤ Lκ) (hCb : 0 ≤ Cb) (hk : v.
             sum_le_sum fun i' hi' => pays_vecChild hCb (hr₄ i' (mem_range.1 hi'))
               (hsub.trans hlu) hsub m hm
         _ = _ := by rw [sum_const, card_range, nsmul_eq_mul]; ring
-    exact (hsum.mul hLκ).mul (by norm_num)
+    have h := hsum.mul (by positivity : (0 : ℝ) ≤ 4 * Lκ)
+    rwa [mul_assoc 4 Lκ] at h
   have hone {r : ℕ} (hr : r + 1 ≤ v.rank HP.k) : Pays M 0 (vecUnit p Cb M HP.k v) fun m =>
       Cb * allowance p.A m r (v.stage - 1) v.u := by
     have h := pays_vecChild (p := p) (M := M) hCb hr (le_refl v.u) hsub
@@ -729,7 +652,7 @@ theorem pays_rewardLine {Lκ : ℝ} (hLκ : 0 ≤ Lκ) (hCb : 0 ≤ Cb) (hk : v.
       nlinarith [mul_nonneg h₁ hunit]
 
 /-- The estimate of a reward of a later stage. -/
-theorem vecEst_reward (hk : v.kind = .reward) (hl : v.stage = l + 1) :
+private theorem vecEst_reward (hk : v.kind = .reward) (hl : v.stage = l + 1) :
     vecEst p e₀ E M v = fun σ x => if Open p.A M (v.rank HP.k) v.stage v.u then
       vecEstimate v.frame (copyBase P HP) p.walk M (v.lineCount (HP := HP))
         (fun q m => v.line (E m).row (E m).vec (v.weights (E m).vec) q) σ x else 0 := by
@@ -740,19 +663,17 @@ theorem vecEst_reward (hk : v.kind = .reward) (hl : v.stage = l + 1) :
 
 open Classical in
 /-- **The induction step for rewards.** -/
-theorem reward_step {Lκ : ℝ} (hLκ : 0 ≤ Lκ) (hκ : ∀ (i : Fin (HP.m + 1)) (a b : ℝ),
-      |copyWeightFn i a ^ (4⁻¹ : ℝ) - copyWeightFn i b ^ (4⁻¹ : ℝ)| ≤ Lκ * |a - b|)
-    (hwalk : walkContraction 3 ^ (2 * p.walk) ≤ ((2 * 256 : ℝ)⁻¹) ^ 4) (hCb : 1 ≤ Cb)
+theorem reward_step {pad : ℕ} {ζ η : ℝ} (hyp : StepHyp pad ζ η p B e₀ Hz Cb M E) {Lκ : NNReal}
+    (hκ : LipschitzWith Lκ fun t => HP.κ t ^ (4⁻¹ : ℝ))
     (hCb4 : (16 : ℝ) ≤ Cb ^ 4)
-    (hA : 30 * (2 * (HP.m + 1) * rewardConst HP Lκ) ≤ (2 : ℝ) ^ p.A) (hM : 0 < M)
+    (hA : 30 * (2 * (HP.m + 1) * rewardConst HP Lκ) ≤ (2 : ℝ) ^ p.A)
     (hready : v.Ready p B Hz M) (hk : v.kind = .reward)
-    (hW : ∀ l ≤ v.stage, ∀ z, rewardVec B e₀ l z ∈ Set.Icc 0 1)
-    (hE : ∀ m < M, Trusted p B e₀ Hz Cb m (E m)) (hshape : ∀ m, (E m).Shaped)
-    (hV0 : (E 0).vec = 0) :
+    (hW : ∀ l ≤ v.stage, ∀ z, rewardVec B e₀ l z ∈ Set.Icc 0 1) :
     vertexNormPow 4 P (rate v.u) (v.frame.X (copyBase P HP))
       (fun σ x => v.truth B e₀ x - vecEst p e₀ E M v σ x) ≤
         (Cb * allowance p.A M (v.rank HP.k) v.stage v.u) ^ 4 := by
-  have hCb0 : 0 ≤ Cb := by linarith
+  have hCb0 := hyp.nonneg
+  have hLκ : (0 : ℝ) ≤ Lκ := Lκ.coe_nonneg
   have hP : (0 : ℝ) < P := by exact_mod_cast (Fact.out : P.Prime).pos
   have hal := allowance_pos p.A M (v.rank HP.k) v.stage v.u
   have htruth : v.truth B e₀ = rewardVec B e₀ v.stage := by rw [VecTask.truth, hk]
@@ -760,7 +681,7 @@ theorem reward_step {Lκ : ℝ} (hLκ : 0 ≤ Lκ) (hκ : ∀ (i : Fin (HP.m + 1
   rcases hs : v.stage with _ | l
   · have hest : vecEst p e₀ E M v = fun _ x => e₀ x := by
       funext σ x
-      simp only [vecEst, hk, hs, hM.ne', ↓reduceIte]
+      simp only [vecEst, hk, hs, hyp.pos.ne', ↓reduceIte]
     rw [hest]
     simp only [rewardVec, sub_self, vertexNormPow, abs_zero, ne_eq, OfNat.ofNat_ne_zero,
       not_false_eq_true, zero_pow, sum_const_zero, expect_const_zero, mul_zero]
@@ -772,29 +693,23 @@ theorem reward_step {Lκ : ℝ} (hLκ : 0 ≤ Lκ) (hκ : ∀ (i : Fin (HP.m + 1
     by_cases hopen : Open p.A M (v.rank HP.k) v.stage v.u
     swap
     · simp only [hopen, ↓reduceIte, sub_zero]
-      refine (vertexNormPow_unit_le (Hz := Hz) v.frame (copyBase P HP) ?_ fun σ x => ?_).trans
-        (hCb4.trans (pow_le_pow_left₀ hCb0 (le_mul_of_one_le_right hCb0
-          (one_le_allowance hopen)) 4))
-      · have := hready.u_le
-        exact le_trans (by change v.u ≤ _; omega) hready.roof_le
-      · rw [abs_of_nonneg (hW1 x).1]
-        exact (hW1 x).2
+      exact vec_closed_le hCb0 hCb4 hready hopen hW1
     simp only [hopen, ↓reduceIte]
     have hfits : B.Fits Hz (l + 1) := hs ▸ hready.fits
     have hrc := rewardConst_nonneg (HP := HP) hLκ
     have h := vecEstimate_vertexNormPow_le (I := Bool × Fin (HP.m + 1)) v.frame (copyBase P HP)
-      (M := M) hwalk (N := P) (δ := rewardConst HP Lκ * vecUnit p Cb M HP.k v) hP
+      (M := M) hyp.walk (N := P) (δ := rewardConst HP Lκ * vecUnit p Cb M HP.k v) hP
       (mul_nonneg hrc (vecUnit_nonneg hCb0 _ _)) univ (rewardLine B e₀ v)
       (fun q m => v.line (E m).row (E m).vec (v.weights (E m).vec) q) (rewardErr p Cb Lκ v)
       (rewardVec B e₀ v.stage) hW1 (fun q _ σ x => by
-        simp only [VecTask.line, hk, hV0, Pi.zero_apply]
+        simp only [VecTask.line, hk, hyp.vec_zero, Pi.zero_apply]
         split_ifs <;> simp)
       (fun x => by
         rw [hs]
         exact rewardVec_eq_sum (Hz := Hz) hk hs hready.base_ne hfits
           (by have := hready.stage_le_u; omega) x)
-      (fun q _ m hm => rewardLine_error hLκ hκ hCb0 hready hk hs (hW l (by omega)) hm.le
-        (hE m (hm.lt hM)) (hshape m) q)
+      (fun q _ m hm => rewardLine_error hκ hCb0 hready hk hs (hW l (by omega)) hm.le
+        (hyp.trusted m (hm.lt hyp.pos)) (hyp.shaped m) q)
       (fun q _ => pays_rewardLine hLκ hCb0 hk hs hready.stage_le_u q)
     have hcount : v.lineCount (HP := HP) = univ := by rw [VecTask.lineCount, hk]
     rw [hcount]
@@ -802,16 +717,8 @@ theorem reward_step {Lκ : ℝ} (hLκ : 0 ≤ Lκ) (hκ : ∀ (i : Fin (HP.m + 1
       (mul_nonneg hrc (vecUnit_nonneg hCb0 _ _)))) ?_ 4)
     have hcard : (#(univ : Finset (Bool × Fin (HP.m + 1))) : ℝ) = 2 * (HP.m + 1) := by
       simp
-    have h2 : (0 : ℝ) < (2 : ℝ) ^ p.A := by positivity
-    rw [hcard]
-    calc 30 * (2 * (HP.m + 1) * (rewardConst HP Lκ * vecUnit p Cb M HP.k v)) =
-          30 * (2 * (HP.m + 1) * rewardConst HP Lκ) / (2 : ℝ) ^ p.A *
-            (Cb * allowance p.A M (v.rank HP.k) v.stage v.u) := by
-          unfold vecUnit
-          field_simp
-      _ ≤ 1 * (Cb * allowance p.A M (v.rank HP.k) v.stage v.u) :=
-          mul_le_mul_of_nonneg_right (div_le_one_of_le₀ hA h2.le) (by positivity)
-      _ = _ := one_mul _
+    rw [hcard, ← mul_assoc, ← mul_assoc, mul_assoc 30]
+    exact mul_vecUnit_le hCb0 v hA
 
 end Step
 

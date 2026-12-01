@@ -135,15 +135,10 @@ end RowTask
 @[expose] def terminalDetector (F : RowFrame P 3) (l i : ℕ) : VecTask P :=
   ⟨F.terminal, l, F.st, l, .detector i⟩
 
-/-- The maximum of the first vectors of a family. -/
-@[expose] noncomputable def maxVec (v : ℕ → Environment P 3 → ZMod P → ℝ) :
-    ℕ → Environment P 3 → ZMod P → ℝ
-  | 0, _, _ => 0
-  | n + 1, σ, x => max (maxVec v n σ x) (v n σ x)
-
-/-- The weight of a copy, from the maximum of the detectors. -/
-@[expose] noncomputable def copyWeightFn (i : Fin (HP.m + 1)) (U : ℝ) : ℝ :=
-  if i = 0 then 1 else HP.κ U
+/-- The maximum of zero and the first `n` vectors of a family. -/
+@[expose] noncomputable def maxVec (v : ℕ → Environment P 3 → ZMod P → ℝ) (n : ℕ)
+    (σ : Environment P 3) (x : ZMod P) : ℝ :=
+  (range n).fold max 0 fun i => v i σ x
 
 /-! ### Lines -/
 
@@ -222,11 +217,11 @@ open Classical in
           ((E m).row (τ.left κ)) ((E m).row (τ.right k))⟩
     | none => ⟨k, 1, fun _ _ _ => 0, fun _ _ _ _ => 0⟩
   | .copy k i j => ⟨k, 1,
-      copyTable HP i j (fun _ x => copyWeightFn i (B.detMax P (τ.stage - 1) HP.k x))
+      copyTable HP i j (fun _ => detectorWeight HP.κ (B.detMax P (τ.stage - 1) HP.k) i)
         ((τ.copy k i j).truth B),
       fun m => copyTable HP i j
-        (fun σ x => copyWeightFn i (maxVec (fun i' => (E m).vec (sourceDetector
-          (τ.copyFrame k i j) (τ.stage - 1) i')) HP.k σ x)) ((E m).row (τ.copy k i j))⟩
+        (fun σ => detectorWeight HP.κ (maxVec (fun i' => (E m).vec (sourceDetector
+          (τ.copyFrame k i j) (τ.stage - 1) i')) HP.k σ) i) ((E m).row (τ.copy k i j))⟩
   | .neg => ⟨τ.stage, -1, τ.negative.truth B, fun m => (E m).row τ.negative⟩
   | .exact k => ⟨k, 1, exactTable B τ k, fun m => if m = 0 then 0 else exactTable B τ k⟩
   | .tail => tailLine τ.frame (copyBase P HP) n (tailMatrix B n τ)
@@ -349,7 +344,7 @@ open Classical in
   | .detector i => kthLargest HP.J {z | v.scoreFrame.X (copyBase P HP) σ z}
       fun z => R (v.score i) σ z x
   | .reward => if HierarchyBase.symbol HP x = q.2 then
-      copyWeightFn q.2 (U q.2 σ (HierarchyBase.parent HP x)) *
+      detectorWeight HP.κ (U q.2 σ) q.2 (HierarchyBase.parent HP x) *
         if q.1 then midScale P (v.stage - 1) *
           ∑ z ∈ ({z | (v.corrFrame q.2).Y (copyBase P HP) (v.stage - 1) σ z} : Finset (ZMod P)),
             R (v.corr q.2) σ (HierarchyBase.parent HP x) z * W v.next σ z

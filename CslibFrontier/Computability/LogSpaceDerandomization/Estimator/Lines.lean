@@ -59,19 +59,20 @@ theorem tableCap_le_lineCap : tableCap HP ≤ lineCap HP := by
 theorem lineCap_nonneg : 0 ≤ lineCap HP :=
   (zero_le_one.trans one_le_tableCap).trans tableCap_le_lineCap
 
-theorem max_le_tableCap : max (entryCap HP) 16 ≤ tableCap HP := by
+private theorem max_le_tableCap : max (entryCap HP) 16 ≤ tableCap HP := by
   refine le_trans ?_ (le_max_left _ _)
   have h : (16 : ℝ) ≤ max (entryCap HP) 16 := le_max_right _ _
   nlinarith [sq_nonneg (2 * (1 + max (entryCap HP) 16)), sq_nonneg (max (entryCap HP) 16)]
 
-theorem copyWeightFn_mem (i : Fin (HP.m + 1)) (U : ℝ) : copyWeightFn i U ∈ Set.Icc 0 1 := by
-  unfold copyWeightFn
+theorem detectorWeight_mem {V : Type*} (M : V → ℝ) (i : Fin (HP.m + 1)) (x : V) :
+    detectorWeight HP.κ M i x ∈ Set.Icc 0 1 := by
+  unfold detectorWeight
   split_ifs
   · exact ⟨zero_le_one, le_rfl⟩
-  · exact ⟨HP.κ_nonneg U, HP.κ_le_one U⟩
+  · exact ⟨HP.κ_nonneg _, HP.κ_le_one _⟩
 
 /-- The left factors are nonnegative with bounded rows. -/
-theorem leftMatrix_bounds {l : ℕ} (h : B.Fits Hz l) {κ : RowKind (Fin (HP.m + 1))}
+private theorem leftMatrix_bounds {l : ℕ} (h : B.Fits Hz l) {κ : RowKind (Fin (HP.m + 1))}
     (hv : κ.Valid HP.k) : (∀ x z, 0 ≤ κ.leftMatrix (P := P) B l x z) ∧
       ∀ x, ∑ z, κ.leftMatrix (P := P) B l x z ≤ HP.k := by
   obtain ⟨h0, h1, h2⟩ := HierarchyBase.stage_bounds h
@@ -99,17 +100,7 @@ theorem tailMatrix_mem (x y : ZMod P) :
   have hsmall (x y : ZMod P) := (binTail_mem (h0 x y) n one_mem).1
   have hrate : rate n ≤ entryCap HP * rate n := le_mul_of_one_le_left hn hcap
   have hown (hb : τ.kind ≠ .bin) : tailMatrix B n τ x y ∈ Set.Icc 0 (entryCap HP * rate n) := by
-    have htail : tailMatrix B n τ x y = binTail n (fun _ => 1) (B.stage P τ.stage x y) +
-        (match τ.leftKind with
-          | some κ => ∑ z, κ.leftMatrix B τ.stage x z *
-              binTail n (fun _ => 1) (B.stage P τ.stage z y)
-          | none => 0) := by
-      rcases hk : τ.kind with _ | j | i | i | i
-      · exact (hb hk).elim
-      all_goals
-        simp only [tailMatrix, hk]
-        rfl
-    rw [htail]
+    rw [tailMatrix_of_ne_bin hb]
     rcases hκ : τ.leftKind with _ | κ
     · simp only [add_zero]
       exact ⟨(hsmall x y).1, (hsmall x y).2.trans hrate⟩
@@ -129,24 +120,15 @@ theorem tailMatrix_mem (x y : ZMod P) :
       linarith
   rcases hk : τ.kind with _ | j | i | i | i
   · rcases hs : τ.stage with _ | l
-    · have htail : tailMatrix B n τ x y = binTail n (fun _ => 1) (B.stage P τ.stage x y) := by
-        simp only [tailMatrix, hk, hs]
-        rfl
-      rw [htail]
+    · rw [tailMatrix_bin_zero hk hs]
       exact ⟨(hsmall x y).1, (hsmall x y).2.trans hrate⟩
-    · have htail : tailMatrix B n τ x y = if x.val < B.size (l + 1) ∧ y.val < B.size (l + 1) then
-          detectorWeight HP.κ (B.detMax P l HP.k) (HierarchyBase.symbol HP x)
-            (HierarchyBase.parent HP x) * binTail n (copyRoute HP l (HierarchyBase.symbol HP y))
-              (B.resid P l (HierarchyBase.parent HP x) (HierarchyBase.parent HP y)) else 0 := by
-        simp only [tailMatrix, hk, hs]
-        rfl
-      rw [htail]
+    · rw [tailMatrix_bin_succ hk hs]
       split_ifs
       · have hf : B.Fits Hz l := hg.fits.mono (by omega)
         have ht := (binTail_mem ((resid_bounds hf).1 (HierarchyBase.parent HP x)
           (HierarchyBase.parent HP y)) n (copyRoute_mem HP l (HierarchyBase.symbol HP y))).1
-        have hw : detectorWeight HP.κ (B.detMax P l HP.k) (HierarchyBase.symbol HP x)
-            (HierarchyBase.parent HP x) ∈ Set.Icc 0 1 := copyWeightFn_mem _ _
+        have hw := detectorWeight_mem (B.detMax P l HP.k) (HierarchyBase.symbol HP x)
+          (HierarchyBase.parent HP x)
         exact ⟨mul_nonneg hw.1 ht.1, (mul_le_of_le_one_left ht.1 hw.2).trans (ht.2.trans hrate)⟩
       · exact ⟨le_rfl, hn.trans hrate⟩
   all_goals exact hown (by rw [hk]; simp)
@@ -158,9 +140,7 @@ theorem line_truth_mem (E : ℕ → Estimates P HP) (ix : LineIx (Fin (HP.m + 1)
     (lineOf B n E τ ix).truth σ x y ∈ Set.Icc 0 (lineCap HP) ∧
       (¬τ.frame.Y (copyBase P HP) (max τ.frame.a (lineOf B n E τ ix).k) σ y →
         (lineOf B n E τ ix).truth σ x y = 0) := by
-  have hp : 0 < (1 : ℝ) := one_pos
-  let p : EstimatorParams := ⟨0, 0, 0, 1, 0, 0⟩
-  have hshape (τ : RowTask P HP) : Shape τ (τ.truth B) := shape_truth p one_pos B τ
+  have hshape (τ : RowTask P HP) : Shape τ (τ.truth B) := shape_truth B τ
   have hmem (τ : RowTask P HP) (σ x y) : τ.truth B σ x y ∈ Set.Icc 0 (lineCap HP) :=
     ⟨((hshape τ).mem σ x y).1, ((hshape τ).mem σ x y).2.trans tableCap_le_lineCap⟩
   cases ix with
@@ -175,12 +155,12 @@ theorem line_truth_mem (E : ℕ → Estimates P HP) (ix : LineIx (Fin (HP.m + 1)
       exact productTable_zero_off (fun σ z y hy => (hshape (τ.right k)).off σ z y rfl hy) σ x y hy
   | copy k i j =>
     refine ⟨?_, fun hy => copyTable_zero_off (i := i) (j := j)
-      (w := fun _ x => copyWeightFn i (B.detMax P (τ.stage - 1) HP.k x))
+      (w := fun _ => detectorWeight HP.κ (B.detMax P (τ.stage - 1) HP.k) i)
       (T := (τ.copy k i j).truth B) (fun σ x y hy =>
         (hshape (τ.copy k i j)).off σ x y rfl hy) σ x y hy⟩
     have h := copyTable_mem (HP := HP) (i := i) (j := j)
-      (w := fun _ x => copyWeightFn i (B.detMax P (τ.stage - 1) HP.k x))
-      (fun σ x => copyWeightFn_mem i _) (hmem (τ.copy k i j)) σ x y
+      (w := fun _ => detectorWeight HP.κ (B.detMax P (τ.stage - 1) HP.k) i)
+      (fun σ x => detectorWeight_mem _ i x) (hmem (τ.copy k i j)) σ x y
     exact h
   | neg => exact ⟨hmem τ.negative σ x y, fun hy => (hshape τ.negative).off σ x y rfl hy⟩
   | exact k =>
@@ -225,13 +205,13 @@ theorem line_est_mem {E : ℕ → Estimates P HP} {m : ℕ} (hE : (E m).Shaped)
         (fun σ x => (hshape (τ.left κ)).row σ x) σ x y, fun hy => ?_⟩
       exact productTable_zero_off (fun σ z y hy => (hshape (τ.right k)).off σ z y rfl hy) σ x y hy
   | copy k i j =>
-    let w (σ : Environment P 3) (x : ZMod P) : ℝ := copyWeightFn i (maxVec (fun i' =>
-      (E m).vec (sourceDetector (τ.copyFrame k i j) (τ.stage - 1) i')) HP.k σ x)
+    let w (σ : Environment P 3) : ZMod P → ℝ := detectorWeight HP.κ (maxVec (fun i' =>
+      (E m).vec (sourceDetector (τ.copyFrame k i j) (τ.stage - 1) i')) HP.k σ) i
     refine ⟨?_, fun hy => copyTable_zero_off (i := i) (j := j) (w := w)
       (T := (E m).row (τ.copy k i j)) (fun σ x y hy =>
         (hshape (τ.copy k i j)).off σ x y rfl hy) σ x y hy⟩
     have h := copyTable_mem (HP := HP) (i := i) (j := j) (w := w)
-      (fun σ x => copyWeightFn_mem i _) (hmem (τ.copy k i j)) σ x y
+      (fun σ x => detectorWeight_mem _ i x) (hmem (τ.copy k i j)) σ x y
     exact h
   | neg => exact ⟨hmem τ.negative σ x y, fun hy => (hshape τ.negative).off σ x y rfl hy⟩
   | exact k =>
@@ -275,8 +255,9 @@ theorem line_sign (E : ℕ → Estimates P HP) (ix : LineIx (Fin (HP.m + 1))) :
   | _ => simp [lineOf, tailLine]
 
 /-- The lines other than the negative term have nonnegative accounts. -/
-theorem account_nonneg (E : ℕ → Estimates P HP) {ix : LineIx (Fin (HP.m + 1))} (hix : ix ≠ .neg)
-    (x y : ZMod P) : 0 ≤ (lineOf B n E τ ix).account τ.frame (copyBase P HP) x y := by
+private theorem account_nonneg (E : ℕ → Estimates P HP) {ix : LineIx (Fin (HP.m + 1))}
+    (hix : ix ≠ .neg) (x y : ZMod P) :
+    0 ≤ (lineOf B n E τ ix).account τ.frame (copyBase P HP) x y := by
   have hsign : (lineOf B n E τ ix).sign = 1 := by
     cases ix with
     | product k =>
@@ -336,7 +317,7 @@ theorem abs_account_le (hd : 2 * entryCap HP ≤ 16 ^ d) (E : ℕ → Estimates 
     rw [← mul_div_assoc]
     by_cases hix' : ix = .neg
     · subst hix'
-      rw [account_neg hg E hj, abs_neg, abs_of_nonneg (div_nonneg (hE0 x y) ha.le)]
+      rw [account_neg hg E, abs_neg, abs_of_nonneg (div_nonneg (hE0 x y) ha.le)]
       refine div_le_div_of_nonneg_right (hbound ?_) ha.le
       linarith [h0 x y]
     · rw [abs_of_nonneg (account_nonneg hg E hix' x y)]
@@ -345,7 +326,7 @@ theorem abs_account_le (hd : 2 * entryCap HP ≤ 16 ^ d) (E : ℕ → Estimates 
             (lineOf B n E τ ix).account τ.frame (copyBase P HP) x y :=
         single_le_sum (f := fun ix => (lineOf B n E τ ix).account τ.frame (copyBase P HP) x y)
           (fun i hi => account_nonneg hg E (mem_erase.1 hi).1 x y) (mem_erase.2 ⟨hix', hix⟩)
-      rw [← add_sum_erase _ _ hneg, account_neg hg E hj] at hsum
+      rw [← add_sum_erase _ _ hneg, account_neg hg E] at hsum
       have heq : ∑ ix ∈ (lineSet n d τ).erase .neg,
           (lineOf B n E τ ix).account τ.frame (copyBase P HP) x y =
           (τ.matrix B x y + B.corrE P τ.stage HP.k x y) / rate τ.frame.a := by

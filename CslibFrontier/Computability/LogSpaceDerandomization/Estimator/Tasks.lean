@@ -25,6 +25,13 @@ smaller budgets. No task asks for a matrix of the hierarchy itself.
 * `RowTask`, `VecTask`: the tasks.
 * `RowTask.rank`, `VecTask.rank`: their ranks, which decrease along every line.
 * `RowTask.truth`, `VecTask.truth`: the true tables and vectors.
+
+## References
+
+* [OpenAI, *Exact Derandomization of Logarithmic Space: L = RL = BPL*][OpenAI2026LogSpace],
+  Sections 7–8 (preprint, not peer reviewed). The ranks follow the formalization that accompanies
+  the preprint (`openai/math`, revision `3344da59`); the tables do not, and no code is taken from
+  it.
 -/
 
 public section
@@ -59,10 +66,9 @@ open Classical in
 /-- The detectors of a stage. -/
 @[expose] noncomputable def detVec : ZMod P → ℝ := detect (HP := HP) P l (B.pilotIn P l i)
 
-/-- The maximum of the first detectors of a stage. -/
-@[expose] noncomputable def detMax : ℕ → ZMod P → ℝ
-  | 0, _ => 0
-  | i + 1, y => max (detMax i y) (B.detVec P l i y)
+/-- The maximum of the first `i` detectors of a stage. -/
+@[expose] noncomputable def detMax : ZMod P → ℝ :=
+  pilotMax (HP.cutoff (rate l)) HP.γ (detect (HP := HP) P l) (B.stage P l) i
 
 open Classical in
 /-- The corrections of a stage. -/

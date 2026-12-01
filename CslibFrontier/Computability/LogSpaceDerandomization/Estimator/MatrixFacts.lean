@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Fact
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchySampling
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
 
 /-!
 # The matrices of the tasks
@@ -20,10 +21,10 @@ narrow tasks have few large entries where the multiplier is not zero.
 
 ## Main results
 
-* `detMax_eq`: the maxima of the detectors are those of the pilot.
+* `detMax_succ`, `detMax_last`: the maxima of the detectors.
 * `matrix_bounds`: the rows and the entries of the matrices.
 * `resid_dominates`: the unsigned terms of a residual are dominated by it.
-* `narrowLaw`: the means of the narrow tasks.
+* `narrowLaw`, `narrow_value`: the means of the narrow tasks and their values.
 -/
 
 public section
@@ -36,24 +37,36 @@ open scoped BigOperators
 variable {P : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyParams 16 1 16 32 8}
   {B : HierarchyBase HP} {Hz : Horizon P} {l : ℕ}
 
-theorem detMax_eq (i : ℕ) (y : ZMod P) : B.detMax P l i y =
-    pilotMax (HP.cutoff (rate l)) HP.γ (HierarchyBase.detect (HP := HP) P l) (B.stage P l) i y := by
-  induction i with
-  | zero => simp [HierarchyBase.detMax]
-  | succ i ih =>
-    rw [pilotMax_succ, Pi.sup_apply, HierarchyBase.detMax, ih]
-    rfl
+theorem detMax_zero : B.detMax P l 0 = 0 := pilotMax_zero
+
+theorem detMax_succ (i : ℕ) (y : ZMod P) :
+    B.detMax P l (i + 1) y = max (B.detMax P l i y) (B.detVec P l i y) := by
+  rw [HierarchyBase.detMax, pilotMax_succ]
+  rfl
 
 open Classical in
-theorem detMax_last (y : ZMod P) : B.detMax P l HP.k y = B.pilotVec P l y := by
-  rw [detMax_eq, HierarchyBase.pilotVec, pilot_eq]
+theorem detMax_last : B.detMax P l HP.k = B.pilotVec P l := by
+  rw [HierarchyBase.pilotVec, pilot_eq]
   rfl
+
+/-- The parent of a vertex, as a number. -/
+theorem parent_val (x : ZMod P) : (HierarchyBase.parent HP x).val = x.val / (HP.m + 1) := by
+  unfold HierarchyBase.parent
+  exact ZMod.val_natCast_of_lt ((Nat.div_le_self _ _).trans_lt (ZMod.val_lt x))
+
+/-- The parent of a vertex that is not in the next stage is not in the stage. -/
+theorem size_le_parent {x : ZMod P} (hx : B.size (l + 1) ≤ x.val) :
+    B.size l ≤ (HierarchyBase.parent HP x).val := by
+  rw [parent_val, Nat.le_div_iff_mul_le (Nat.succ_pos _)]
+  refine le_trans (le_of_eq ?_) hx
+  simp only [HierarchyBase.size, pow_succ, Nat.succ_eq_add_one]
+  ring
 
 theorem pilotE_zero : B.pilotE P l 0 = 0 := pilotCorrection_zero
 
 theorem pilotE_succ (i : ℕ) (x y : ZMod P) : B.pilotE P l (i + 1) x y =
     rate l * HP.Q (B.pilotIn P l i x y / rate l) * HP.γ (B.detMax P l (i + 1) y) := by
-  rw [detMax_eq, HierarchyBase.pilotE, pilotCorrection_succ_apply, cutoff_apply]
+  rw [HierarchyBase.pilotE, pilotCorrection_succ_apply, cutoff_apply]
   rfl
 
 theorem corrE_zero : B.corrE P l 0 = 0 := rfl
@@ -86,8 +99,9 @@ theorem isCorrectionSeq_corrE : IsCorrectionSeq (B.stage P l) (B.corrE P l) :=
   HP.isCorrectionSeq_correctionIter (rate_pos l) (HierarchyBase.stage_bounds h).1
 
 /-- The rows and the entries of the inputs of a correction sequence. -/
-theorem input_bounds {F : ℕ → Matrix (ZMod P) (ZMod P) ℝ} (hF : IsCorrectionSeq (B.stage P l) F)
-    (i : ℕ) : (∀ x y, 0 ≤ (B.stage P l + F i * B.stage P l) x y) ∧
+private theorem input_bounds {F : ℕ → Matrix (ZMod P) (ZMod P) ℝ}
+    (hF : IsCorrectionSeq (B.stage P l) F) (i : ℕ) :
+    (∀ x y, 0 ≤ (B.stage P l + F i * B.stage P l) x y) ∧
       (∀ x, ∑ y, (B.stage P l + F i * B.stage P l) x y ≤ i + 1) ∧
       ∀ x y, (B.stage P l + F i * B.stage P l) x y ≤ (i + 1) * rate l := by
   obtain ⟨h0, h1, h2⟩ := HierarchyBase.stage_bounds h
@@ -189,7 +203,6 @@ theorem narrowLaw {τ : RowTask P HP} (h : B.Fits Hz τ.stage) (hv : τ.kind.Val
     cases κ with
     | pilotCorr i =>
       obtain rfl : i + 1 = n := by simpa [RowTask.detectors] using hn
-      rw [detMax_eq] at hy
       exact HP.pilotInput_count_le _ _ hch hf (by norm_num) (by norm_num) h0 h1 hv hy
     | corr i =>
       obtain rfl : HP.k = n := by simpa [RowTask.detectors] using hn
@@ -221,6 +234,27 @@ theorem narrowLaw {τ : RowTask P HP} (h : B.Fits Hz τ.stage) (hv : τ.kind.Val
     calc _ ≤ 32 * rate τ.stage * (HP.R / rate τ.stage) :=
           mul_le_mul_of_nonneg_left hsub' (by positivity)
       _ = 32 * HP.R := by field_simp
+
+/-- **The value of a narrow task**: it is the next correction. -/
+theorem narrow_value {τ : RowTask P HP} (h : B.Fits Hz τ.stage) (hv : τ.kind.Valid HP.k) {n : ℕ}
+    (hn : τ.detectors = some n) (x z : ZMod P) :
+    rate τ.stage * HP.toHierarchyParams.atomCutoff (τ.matrix B x z / rate τ.stage) *
+      HP.γ (B.detMax P τ.stage n z) = τ.kind.leftMatrix B τ.stage x z := by
+  have hf := rate_pos τ.stage
+  obtain ⟨h0, -, h2⟩ := matrix_bounds (B := B) h hv
+  rw [HP.toHierarchyParams.atomCutoff_eq (div_nonneg (h0 x z) hf.le)
+    ((div_le_iff₀ hf).2 (h2 x z))]
+  obtain ⟨F, l, κ, b⟩ := τ
+  cases κ with
+  | pilotCorr i =>
+    obtain rfl : i + 1 = n := by simpa [RowTask.detectors] using hn
+    exact (pilotE_succ i x z).symm
+  | corr i =>
+    obtain rfl : HP.k = n := by simpa [RowTask.detectors] using hn
+    exact (corrE_succ i x z).symm
+  | bin => simp [RowTask.detectors] at hn
+  | copyBin j => simp [RowTask.detectors] at hn
+  | score i => simp [RowTask.detectors] at hn
 
 /-- The bounds of the dense tables: the gate is full for the rows of any matrix of a task. -/
 theorem dense_gate : 2 * (1 + 32 * (HP.k : ℝ) / HP.η) ≤ HP.K := by
