@@ -219,15 +219,15 @@ theorem abs_correctionAtom_le (hρ0 : ∀ r, 0 ≤ ρ r) (hρ1 : ∀ r, ρ r ≤
       (mul_le_one_of_gate (hρ1 _) (hτ0 _) (hτ1 _)) _) (abs_nonneg _)
   · rw [abs_zero]; positivity
 
-/-- **Row support** [OpenAI2026LogSpace, Lemma 5.6]: if `Q` vanishes through `e ≥ 0` and `ρ`
+/-- **Row support** [OpenAI2026LogSpace, Lemma 5.6]: if `Q` vanishes through `e` and `ρ`
 vanishes from `g ≤ e` on, then on every draw fewer than `K > 0` correction atoms of a row are
 nonzero among the vertices the rank channel retains. -/
-theorem card_filter_correctionAtom_row_ne_zero_lt (hK : 0 < K) {e g : ℝ} (he : 0 ≤ e)
+theorem card_filter_correctionAtom_row_ne_zero_lt (hK : 0 < K) {e g : ℝ}
     (hQ : ∀ v, v ≤ e → Q v = 0) (hg : g ≤ e) (hρ : ∀ r, g ≤ r → ρ r = 0) (d : ι × κ) (x : V) :
     #{y ∈ ({w | Y d.2 w} : Finset V) | correctionAtom I τ K Kc f G X Y Yt Q h ρ g₀ d x y ≠ 0} <
       K := by
   refine lt_of_le_of_lt (card_le_card fun y hy => ?_)
-    (card_filter_mul_rowGate_ne_zero_lt (a := f) (G := G) {w | Y d.2 w} x hK he hQ hg hρ)
+    (card_filter_mul_rowGate_ne_zero_lt (a := f) (G := G) {w | Y d.2 w} x hK hQ hg hρ)
   rw [mem_filter] at hy ⊢
   refine ⟨hy.1, fun h0 => hy.2 ?_⟩
   rw [correctionAtom]

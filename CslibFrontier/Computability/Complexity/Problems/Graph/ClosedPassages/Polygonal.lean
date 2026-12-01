@@ -66,7 +66,7 @@ private noncomputable def passageRoute (D : PolygonalDrawing G) (ρ : ℝ) :
     Route.line (D.cutPort ρ (P.dart i false)) (D.cutPort ρ (P.dart i true)))
 
 private def passageWeight : Fin G.edges.length ⊕ Fin P.count → Bool :=
-  Sum.elim x (fun _ => true)
+  Sum.elim x 1
 
 open Classical in
 private theorem sum_passageRoute_endpoints_eq_false (D : PolygonalDrawing G) (ρ : ℝ) (z : ℂ) :
@@ -98,6 +98,20 @@ private theorem sum_passageRoute_endpoints_eq_false (D : PolygonalDrawing G) (ρ
   exact BooleanRing.add_self _
 
 end
+
+/-- Two Boolean-weighted sums agree when their terms agree at every selected index. -/
+private theorem sum_bool_mul_congr {ι : Type*} [Fintype ι] {w g h : ι → Bool}
+    (hgh : ∀ i, w i = true → g i = h i) : ∑ i, w i * g i = ∑ i, w i * h i :=
+  Finset.sum_congr rfl fun i _ => by cases hw : w i; exacts [rfl, hgh i hw]
+
+/-- A Boolean-weighted term vanishes when its term vanishes at a selected weight. -/
+private theorem bool_mul_eq_zero {w g : Bool} (h : w = true → g = false) : w * g = 0 :=
+  Bool.and_eq_false_imp.mpr h
+
+/-- A Boolean-weighted sum vanishes when every selected term vanishes. -/
+private theorem sum_bool_mul_eq_zero {ι : Type*} [Fintype ι] {w g : ι → Bool}
+    (h : ∀ i, w i = true → g i = false) : ∑ i, w i * g i = 0 :=
+  Finset.sum_eq_zero fun i _ => bool_mul_eq_zero (h i)
 
 private theorem chord_inter_iff_alternates {G : Graph} {x y : Fin G.edges.length → Bool}
     (P : ClosedPassages G x) (Q : ClosedPassages G y)
@@ -159,6 +173,8 @@ theorem intersectionParity_eq_sum_route_intersectionParity {G : Graph}
   let chord (a b : Dart G) := Route.line (D.cutPort ρ a) (D.cutPort ρ b)
   have hsum (e : E) : t (e, false) + t (e, true) < 1 := by
     linarith [(htime (e, false)).2, (htime (e, true)).2]
+  have trimSub (e : E) : (M e).support ⊆ (D.route e).support :=
+    (D.route e).support_cutEnds_subset (htime (e, false)).1.le (htime (e, true)).1.le (hsum e)
   have hcut' (e : E) (v : ℕ) (hv : v ∈ G.vertices) {z : ℂ}
       (hz : z ∈ (M e).support) (hball : z ∈ Metric.closedBall (D.vertex v) ρ) :
       ∃ b, Dart.vertex (e, b) = v ∧ z = D.cutPort ρ (e, b) := by
@@ -171,67 +187,40 @@ theorem intersectionParity_eq_sum_route_intersectionParity {G : Graph}
     rw [Metric.mem_closedBall, D.dist_cutPort hρ.1.le d (hR.nonzero d)]
   have portSphere (d : Dart G) : D.cutPort ρ d ∈ Metric.sphere (D.vertex d.vertex) ρ := by
     rw [Metric.mem_sphere, D.dist_cutPort hρ.1.le d (hR.nonzero d)]
-  have portAvoid (d : Dart G) (e : E) (hne : d.1 ≠ e) :
-      D.cutPort ρ d ∉ (M e).support := by
+  have endAvoid (e f : E) (hne : e ≠ f) (b : Bool) : (M e).endpoint b ∉ (M f).support := by
+    rw [trimmedRoute_endpoint]
     intro hz
-    obtain ⟨b, _, h⟩ := hcut' e d.vertex (hdeclared d) hz (portBall d)
+    obtain ⟨c, _, h⟩ := hcut' f _ (hdeclared (e, b)) hz (portBall (e, b))
     exact hne (congrArg Prod.fst (hinj h))
   have middleAvoid (e f : E) (hne : e ≠ f) (k : Fin ((M e).segments + 1)) :
       (M e).point k ∉ (M f).support := by
     by_cases hlo : k.val = 0
     · obtain rfl : k = 0 := Fin.ext hlo
-      change (M e).endpoint false ∉ (M f).support
-      rw [trimmedRoute_endpoint]
-      exact portAvoid (e, false) f hne
+      exact endAvoid e f hne false
     by_cases hhi : k.val = (D.route e).segments
     · obtain rfl : k = Fin.last (D.route e).segments := Fin.ext hhi
-      change (M e).endpoint true ∉ (M f).support
-      rw [trimmedRoute_endpoint]
-      exact portAvoid (e, true) f hne
+      exact endAvoid e f hne true
     intro hz
-    have hkbound : k.val < (D.route e).segments + 1 := k.isLt
-    have hj : k.val < (D.route e).segments := by omega
-    let i : Fin (D.route e).segments := ⟨k.val, hj⟩
-    have hk : i.castSucc = k := Fin.ext rfl
-    have he : (D.route e).eval i 0 = (M e).point k := by
-      simp only [Route.eval, AffineMap.lineMap_apply_zero, hk]
-      exact (show (M e).point k = (D.route e).point k by
-        simp only [M, trimmedRoute, Route.cutEnds, ite_eq_right hlo, ite_eq_right hhi]).symm
-    have hzOld : (M e).point k ∈ (D.route f).support :=
-      (D.route f).support_cutEnds_subset (htime (f, false)).1.le (htime (f, true)).1.le
-        (hsum f) hz
-    obtain ⟨j, u, hu, hu_eq⟩ := ((D.route f).mem_support_iff _).mp hzOld
-    rcases hreg.edge_contact_cases ⟨e, i⟩ ⟨f, j⟩ hne
-        (show (0 : ℝ) ∈ Set.Icc 0 1 by simp) hu (he.trans hu_eq.symm) with
-      ⟨hopen, _⟩ | ⟨b, _, hb, _, _⟩
-    · exact (lt_irrefl _ hopen.1).elim
-    have hcast : (k.val : ℝ) < (D.route e).segments := by exact_mod_cast hj
-    have hnz : (k.val : ℝ) ≠ 0 := by exact_mod_cast hlo
+    have hpt : (M e).point k = (D.route e).point k := by
+      simp only [M, trimmedRoute, Route.cutEnds, hlo, hhi, ↓reduceIte]
+    obtain ⟨b, -, hb, -⟩ := hreg.point_eq_common_vertex_of_mem_support e f hne k
+      (hpt ▸ trimSub f hz)
     cases b
-    · change (k.val : ℝ) + 0 = 0 at hb
-      exact hnz (by simpa only [add_zero] using hb)
-    · change (k.val : ℝ) + 0 = (D.route e).segments at hb
-      exact (ne_of_lt hcast) (by simpa only [add_zero] using hb)
+    · exact hlo <| congrArg Fin.val <|
+        hreg.points_injective e (hb.trans (D.endpoint_eq e false).symm)
+    · exact hhi <| congrArg Fin.val <|
+        hreg.points_injective e (hb.trans (D.endpoint_eq e true).symm)
   have chordBall (a b : Dart G) (hv : a.vertex = b.vertex) :
       (chord a b).support ⊆ Metric.closedBall (D.vertex a.vertex) ρ := by
     rw [Route.support_line]
     exact (convex_closedBall _ _).segment_subset (portBall a) (hv.symm ▸ portBall b)
-  have chordOpen (a b : Dart G) (hv : a.vertex = b.vertex) (hne : a ≠ b) :
-      openSegment ℝ (D.cutPort ρ a) (D.cutPort ρ b) ⊆ Metric.ball (D.vertex a.vertex) ρ :=
-    openSegment_subset_ball_of_ne (portBall a) (hv.symm ▸ portBall b) (hinj.ne hne)
   have chordEnd (a b : Dart G) (hv : a.vertex = b.vertex) (hne : a ≠ b) {z : ℂ}
       (hz : z ∈ (chord a b).support) (hs : z ∈ Metric.sphere (D.vertex a.vertex) ρ) :
       z = D.cutPort ρ a ∨ z = D.cutPort ρ b := by
-    rw [Route.support_line, segment_eq_image_lineMap] at hz
-    obtain ⟨u, hu, rfl⟩ := hz
-    rcases eq_or_lt_of_le hu.1 with hu0 | hu0
-    · left
-      rw [← hu0, AffineMap.lineMap_apply_zero]
-    rcases eq_or_lt_of_le hu.2 with hu1 | hu1
-    · right
-      rw [hu1, AffineMap.lineMap_apply_one]
-    exact (Set.disjoint_left.mp Metric.sphere_disjoint_ball hs
-      (chordOpen a b hv hne (lineMap_mem_openSegment ℝ _ _ ⟨hu0, hu1⟩))).elim
+    rw [Route.support_line, ← insert_endpoints_openSegment] at hz
+    refine hz.imp_right (Or.resolve_right · fun ho => ?_)
+    exact Set.disjoint_left.mp Metric.sphere_disjoint_ball hs
+      (openSegment_subset_ball_of_ne (portBall a) (hv.symm ▸ portBall b) (hinj.ne hne) ho)
   have mixedDisjoint (e : E) (a b : Dart G) (hv : a.vertex = b.vertex) (hne : a ≠ b)
       (ha : a.1 ≠ e) (hb : b.1 ≠ e) : Disjoint (M e).support (chord a b).support := by
     rw [Set.disjoint_left]
@@ -281,108 +270,51 @@ theorem intersectionParity_eq_sum_route_intersectionParity {G : Graph}
           (S.vertex_eq j) (S.dart_ne j)
           (fun h => hsep _ _ (R.supported i b) (S.supported j false) (congrArg Prod.fst h))
           (fun h => hsep _ _ (R.supported i b) (S.supported j true) (congrArg Prod.fst h))
-      refine Fin.lastCases (hport true) (fun l => ?_) k
-      have hl : l = 0 := Subsingleton.elim (α := Fin 1) _ _
-      subst l
-      exact hport false
+      exact Fin.lastCases (hport true)
+        (fun l => Subsingleton.elim (α := Fin 1) 0 l ▸ hport false) k
   have outsideParity (e f : E) (hne : e ≠ f) :
       (M e).intersectionParity (M f) = (D.route e).intersectionParity (D.route f) := by
-    have outer (e f : E) (hne : e ≠ f) (b : Bool) {z : ℂ}
-        (hz : z ∈ segment ℝ ((D.route e).endpoint b) ((M e).endpoint b))
-        (hw : z ∈ (D.route f).support) : z = (D.route e).endpoint b := by
-      rw [D.endpoint_eq, trimmedRoute_endpoint] at hz
-      rw [D.endpoint_eq]
-      obtain ⟨_, _, he⟩ := D.eq_vertex_of_mem_cutPort_segment_and_route hρ.1 (e, b)
-        (hR.nonzero (e, b)) hR.directions_injective f hne (hlocal _ (hdeclared (e, b)) f) hz hw
-      exact he
     have cut (e f : E) (hne : e ≠ f) {q : Route} (hq : q.support ⊆ (D.route f).support) :
         (M e).intersectionParity q = (D.route e).intersectionParity q := by
-      apply Route.intersectionParity_cutEnds_left (htime (e, false)).1.le
-        (htime (e, true)).1.le (hsum e)
-      · exact fun z hz hqz => outer e f hne false hz (hq hqz)
-      · intro z hz hqz
-        change z ∈ segment ℝ (M e).finish (D.route e).finish at hz
-        rw [segment_symm ℝ (M e).finish (D.route e).finish] at hz
-        exact outer e f hne true hz (hq hqz)
+      have outer (b : Bool) (z : ℂ)
+          (hz : z ∈ segment ℝ ((D.route e).endpoint b) ((M e).endpoint b))
+          (hw : z ∈ q.support) : z = (D.route e).endpoint b := by
+        rw [D.endpoint_eq, trimmedRoute_endpoint] at hz
+        rw [D.endpoint_eq]
+        obtain ⟨_, _, he⟩ := D.eq_vertex_of_mem_cutPort_segment_and_route hρ.1 (e, b)
+          (hR.nonzero (e, b)) hR.directions_injective f hne (hlocal _ (hdeclared (e, b)) f) hz
+          (hq hw)
+        exact he
+      refine Route.intersectionParity_cutEnds_left (htime (e, false)).1.le
+        (htime (e, true)).1.le (hsum e) (outer false) fun z hz => outer true z ?_
+      exact segment_symm ℝ (M e).finish (D.route e).finish ▸ hz
     calc
-      _ = (D.route e).intersectionParity (M f) :=
-        cut e f hne (q := M f) ((D.route f).support_cutEnds_subset (htime (f, false)).1.le
-          (htime (f, true)).1.le (hsum f))
+      _ = (D.route e).intersectionParity (M f) := cut e f hne (trimSub f)
       _ = (M f).intersectionParity (D.route e) := Route.intersectionParity_symm _ _
       _ = (D.route f).intersectionParity (D.route e) := cut f e hne.symm (fun _ hz => hz)
       _ = _ := Route.intersectionParity_symm _ _
-  have zeroParity {p q : Route} (h : Disjoint p.support q.support) :
-      p.intersectionParity q = false := by
-    refine Finset.sum_eq_zero fun i _ => Finset.sum_eq_zero fun j _ => decide_eq_false ?_
-    rintro ⟨z, hp, hq⟩
-    exact Set.disjoint_left.mp h (Set.mem_iUnion.mpr ⟨i, openSegment_subset_segment ℝ _ _ hp⟩)
-      (Set.mem_iUnion.mpr ⟨j, openSegment_subset_segment ℝ _ _ hq⟩)
   have cancel := Route.sum_intersectionParity_eq_false_of_even
     (P.passageRoute D ρ) (Q.passageRoute D ρ) P.passageWeight Q.passageWeight
     (piecesNe P) (piecesNe Q) (avoid P Q ne) (fun i j hi hj => avoid Q P
       (fun f e hf he => (ne e f he hf).symm) j i hj hi)
     (P.sum_passageRoute_endpoints_eq_false D ρ) (Q.sum_passageRoute_endpoints_eq_false D ρ)
-  let edgeParity := ∑ f, y f * ∑ e, x e * (D.route e).intersectionParity (D.route f)
-  have hsumParity : (∑ j, Q.passageWeight j * ∑ i, P.passageWeight i *
-      (P.passageRoute D ρ i).intersectionParity (Q.passageRoute D ρ j)) =
-      edgeParity + r.intersectionParity P Q := by
-    rw [Fintype.sum_sum_type]
-    congr 1
-    · apply Finset.sum_congr rfl
-      intro f _
-      change y f * (∑ i, P.passageWeight i *
-        (P.passageRoute D ρ i).intersectionParity (M f)) = _
-      cases hf : y f
-      · simp [← Bool.zero_eq_false]
-      rw [Fintype.sum_sum_type]
-      have hz : (∑ i : Fin P.count, (chord (P.dart i false) (P.dart i true)).intersectionParity
-          (M f)) = 0 := by
-        apply Finset.sum_eq_zero
-        intro i _
-        exact zeroParity (mixedDisjoint f _ _ (P.vertex_eq i) (P.dart_ne i)
-          (ne _ _ (P.supported i false) hf) (ne _ _ (P.supported i true) hf)).symm
-      simp only [passageWeight, passageRoute, Sum.elim_inl, Sum.elim_inr,
-        ← Bool.one_eq_true, one_mul]
-      change (∑ e, x e * (M e).intersectionParity (M f)) +
-        (∑ i : Fin P.count, (chord (P.dart i false) (P.dart i true)).intersectionParity
-          (M f)) = _
-      rw [hz, add_zero]
-      apply Finset.sum_congr rfl
-      intro e _
-      cases he : x e
-      · simp [← Bool.zero_eq_false]
-      · rw [outsideParity e f (ne e f he hf)]
-    · apply Finset.sum_congr rfl
-      intro j _
-      let q := chord (Q.dart j false) (Q.dart j true)
-      change (1 : Bool) * (∑ i, P.passageWeight i *
-        (P.passageRoute D ρ i).intersectionParity q) = _
-      rw [one_mul, Fintype.sum_sum_type]
-      have hz : (∑ e, x e * (M e).intersectionParity q) = 0 := by
-        apply Finset.sum_eq_zero
-        intro e _
-        cases he : x e
-        · simp [← Bool.zero_eq_false]
-        change (1 : Bool) * (M e).intersectionParity q = 0
-        rw [one_mul]
-        exact zeroParity (mixedDisjoint e _ _ (Q.vertex_eq j) (Q.dart_ne j)
-          (ne _ _ he (Q.supported j false)).symm (ne _ _ he (Q.supported j true)).symm)
-      simp only [passageWeight, passageRoute, Sum.elim_inl, Sum.elim_inr,
-        ← Bool.one_eq_true, one_mul]
-      change (∑ e, x e * (M e).intersectionParity q) +
-        (∑ i : Fin P.count, (chord (P.dart i false) (P.dart i true)).intersectionParity q) = _
-      rw [hz, zero_add]
-      apply Finset.sum_congr rfl
-      intro i _
-      change Route.intersectionParity
-        (Route.line (D.cutPort ρ (P.dart i false)) (D.cutPort ρ (P.dart i true)))
-        (Route.line (D.cutPort ρ (Q.dart j false)) (D.cutPort ρ (Q.dart j true))) = _
-      rw [Route.intersectionParity_line_line]
+  refine ((BooleanRing.add_eq_zero' _ _).mp (Eq.trans ?_ cancel)).symm
+  simp only [Fintype.sum_sum_type, passageWeight, passageRoute, Sum.elim_inl, Sum.elim_inr,
+    Pi.one_apply, one_mul]
+  congr 1
+  · refine (sum_bool_mul_congr fun f hf => ?_).symm
+    refine (congrArg₂ (· + ·) (sum_bool_mul_congr fun e he => outsideParity e f (ne e f he hf))
+      (Finset.sum_eq_zero fun i _ => ?_)).trans (add_zero _)
+    exact Route.intersectionParity_eq_false_of_disjoint (mixedDisjoint f _ _ (P.vertex_eq i)
+      (P.dart_ne i) (ne _ _ (P.supported i false) hf) (ne _ _ (P.supported i true) hf)).symm
+  · refine Finset.sum_congr rfl fun j _ => Eq.symm ?_
+    refine (congrArg₂ (· + ·) (sum_bool_mul_eq_zero fun e he => ?_)
+      (Finset.sum_congr rfl fun i _ => ?_)).trans (zero_add _)
+    · exact Route.intersectionParity_eq_false_of_disjoint (mixedDisjoint e _ _ (Q.vertex_eq j)
+        (Q.dart_ne j) (ne _ _ he (Q.supported j false)).symm (ne _ _ he (Q.supported j true)).symm)
+    · rw [Route.intersectionParity_line_line]
       exact decide_eq_decide.mpr
         (chord_inter_iff_alternates P Q hR hρ.1 hdeclared hdisks hedges i j)
-  rw [hsumParity] at cancel
-  simpa only [← Bool.zero_eq_false, ← add_assoc, BooleanRing.add_self, zero_add, add_zero] using
-    congrArg (edgeParity + ·) cancel
 
 open Classical in
 /-- In an independently even drawing, if only one pair of passages can share a vertex,
@@ -442,10 +374,8 @@ theorem decide_alternates_eq_sum_crossings_of_unique_shared_passages {G : Graph}
         ∑ e ∈ leftEdges, (D.route e).intersectionParity (D.route f) := by
     calc
       _ = ∑ e ∈ leftEdges, x e * (D.route e).intersectionParity (D.route f) :=
-        (Finset.sum_subset (Finset.subset_univ leftEdges) fun e _ he => by
-          cases h : x e
-          · simp only [← Bool.zero_eq_false, zero_mul]
-          · simp only [noCrossing h hf (.inl he), ← Bool.zero_eq_false, mul_zero]).symm
+        .symm <| Finset.sum_subset (Finset.subset_univ leftEdges) fun e _ he =>
+          bool_mul_eq_zero fun h => noCrossing h hf (.inl he)
       _ = _ := Finset.sum_congr rfl fun e he => by
         rw [show x e = (1 : Bool) from supported P i₀ he, one_mul]
   rw [← r.intersectionParity_eq_decide_alternates_of_unique_shared_passages P Q i₀ j₀ hunique,
@@ -453,15 +383,8 @@ theorem decide_alternates_eq_sum_crossings_of_unique_shared_passages {G : Graph}
       hvertices hdeclared hedges]
   calc
     _ = ∑ f ∈ rightEdges, y f * ∑ e, x e * (D.route e).intersectionParity (D.route f) :=
-      (Finset.sum_subset (Finset.subset_univ rightEdges) fun f _ hf => by
-        cases h : y f
-        · simp only [← Bool.zero_eq_false, zero_mul]
-        · apply mul_eq_zero_of_right
-          apply Finset.sum_eq_zero
-          intro e _
-          cases hx : x e
-          · simp only [← Bool.zero_eq_false, zero_mul]
-          · simp only [noCrossing hx h (.inr hf), ← Bool.zero_eq_false, mul_zero]).symm
+      .symm <| Finset.sum_subset (Finset.subset_univ rightEdges) fun f _ hf =>
+        bool_mul_eq_zero fun h => sum_bool_mul_eq_zero fun e hx => noCrossing hx h (.inr hf)
     _ = _ := Finset.sum_congr rfl fun f hf => by
       have hy := supported Q j₀ hf
       rw [inner f hy, show y f = (1 : Bool) from hy, one_mul]
@@ -484,17 +407,8 @@ theorem not_alternates_of_unique_shared_passages {G : Graph}
   classical
   have hzero : r.intersectionParity P Q = false := by
     rw [P.intersectionParity_eq_sum_route_intersectionParity Q hR hreg hsimple
-      hvertices hdeclared hedges, ← Bool.zero_eq_false]
-    apply Finset.sum_eq_zero
-    intro f _
-    cases hf : y f
-    · rw [← Bool.zero_eq_false, zero_mul]
-    · apply mul_eq_zero_of_right
-      apply Finset.sum_eq_zero
-      intro e _
-      cases he : x e
-      · rw [← Bool.zero_eq_false, zero_mul]
-      · rw [heven e f he hf, ← Bool.zero_eq_false, mul_zero]
+      hvertices hdeclared hedges]
+    exact sum_bool_mul_eq_zero fun f hf => sum_bool_mul_eq_zero fun e he => heven e f he hf
   intro halt
   rw [r.intersectionParity_eq_decide_alternates_of_unique_shared_passages P Q i₀ j₀ hunique,
     decide_eq_true halt] at hzero

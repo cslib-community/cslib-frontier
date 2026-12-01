@@ -76,7 +76,7 @@ theorem lengths_pkeSeeds (seed : List (Fin 256)) :
 /-- The input to `pkeSeedPrefixes`: seed bytes, then unary decryption- and encryption-seed prefix
 lengths, in that order. -/
 abbrev encPkeSeedPrefixInput : (List (Fin 256) × (ℕ × ℕ)) ↪ List Bool :=
-  encPair encByteStringLE (encPair encUnary encUnary)
+  encProd encByteStringLE (encProd encUnary encUnary)
 
 /-- Requested one-shot prefixes of the SHAKE256 streams initialized from HQC-PKE's two seeds.
 
@@ -109,15 +109,15 @@ theorem computableInPolyTime_pkeSeedDigest :
 /-- HQC's domain-separated SHA3-512 seed split is uniformly polynomial-time. -/
 theorem computableInPolyTime_pkeSeeds :
     ComputableInPolyTime pkeSeeds encByteStringLE
-      (encPair encByteStringLE encByteStringLE) := by
+      (encProd encByteStringLE encByteStringLE) := by
   change ComputableInPolyTime
     (fun seed => ((pkeSeedDigest seed).take 32,
       (pkeSeedDigest seed).drop 32)) encByteStringLE
-      (encPair encByteStringLE encByteStringLE)
+      (encProd encByteStringLE encByteStringLE)
   have hdigest := id' (encIn := encByteStringLE)
   have hsplit : ComputableInPolyTime
       (fun digest : List (Fin 256) => (digest.take 32, digest.drop 32))
-      encByteStringLE (encPair encByteStringLE encByteStringLE) :=
+      encByteStringLE (encProd encByteStringLE encByteStringLE) :=
     (listTakeWithInput hdigest (const 32)).prod
       (listDropWithInput hdigest (const 32))
   exact hsplit.comp computableInPolyTime_pkeSeedDigest
@@ -126,7 +126,7 @@ private theorem computableInPolyTime_pkeSeedPrefixInputs :
     ComputableInPolyTime
       (fun input : List (Fin 256) × (ℕ × ℕ) =>
         (((pkeSeeds input.1).1, input.2.1), ((pkeSeeds input.1).2, input.2.2)))
-      encPkeSeedPrefixInput (encPair encByteXofInput encByteXofInput) := by
+      encPkeSeedPrefixInput (encProd encByteXofInput encByteXofInput) := by
   have := computableInPolyTime_pkeSeeds
   fun_prop
 
@@ -134,7 +134,7 @@ private theorem computableInPolyTime_pkeSeedPrefixInputs :
 framed seed and the two unary output lengths. -/
 theorem computableInPolyTime_pkeSeedPrefixes :
     ComputableInPolyTime pkeSeedPrefixes encPkeSeedPrefixInput
-      (encPair encByteStringLE encByteStringLE) := by
+      (encProd encByteStringLE encByteStringLE) := by
   have hdk := computableInPolyTime_shake256.comp
     (fst encByteXofInput encByteXofInput)
   have hek := computableInPolyTime_shake256.comp
