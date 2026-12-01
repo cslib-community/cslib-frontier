@@ -10,18 +10,17 @@ module
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.State
 public import CslibFrontier.Algorithms.Lean.Query.Sort.LEQuery.KeyOracle
 public import Mathlib.Data.PNat.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Ring
 
 /-!
 # Instances, projection records and preferences of the certificate procedure
 
 This file sets up the vocabulary of Algorithm 1 of
 [Khanna, Putterman and Song][KhannaPuttermanSong2026] (§3.1, pp. 12–14) and of its analysis
-(§3.3, pp. 16–18). The program itself is `Cslib.Query.Certificate.certificate`.
+(§3.3, pp. 16–18), as a step toward Theorem 4.1 (§4, p. 25), tracked in #8325. The program itself
+is `Cslib.Query.Certificate.certificate`.
 
-**Instances.** Following the program's shared design, every instance of the recursion has the
-root's edge type `E` and vertex type `V`. A call receives an `Instance`: its recursion level
+**Instances.** Every instance of the recursion shares the root's edge type `E` and vertex type `V`.
+A call receives an `Instance`: its recursion level
 `d : ℕ+` (the root has level `1`, so that `t = γ d³ ≥ 1` once `γ ≥ 1`), its vertex set, its
 ends map, its edges, and the *projection record* of each edge. The child built in a round from
 the state `st` of its parent and the projected edges `S` (`Cslib.Query.Certificate.Instance.child`)
@@ -44,7 +43,11 @@ if `π u = π v`, or if `F≤p(e)` joins `u` and `v`, where `p(e)` is the heavie
 is *project* (`Cslib.Query.Certificate.pref`). The first two cases are the edges that are not
 `Cslib.Query.Certificate.Projectable`. The algorithm only estimates preferences; its estimate is
 forced to *find* on edges that are not projectable (`Cslib.Query.Certificate.maskAction`), which
-is the one property the paper requires of the estimate (p. 13).
+is the one property the paper requires of the estimate (p. 13). Clients use the preference interface
+(`Cslib.Query.Certificate.prefersFind_iff`, `Cslib.Query.Certificate.Projectable.exists_spokes`,
+`Cslib.Query.Certificate.prefersFind_of_not_projectable`,
+`Cslib.Query.Certificate.not_prefersFind_of_not_joins`, `Cslib.Query.Certificate.pref_congr`)
+rather than unfolding the definitions.
 
 **Parameters and bad rounds.** A call at level `d` has `t = γ d³` blocks of `t` rounds and
 `r = 8 t³` (p. 13, restated on p. 22): `Cslib.Query.Certificate.levelT`,
@@ -74,10 +77,6 @@ on its sequence of preferences: `Cslib.Query.Certificate.BadRound`, with at most
   `Cslib.Query.Certificate.countQueries_findInvalid_le_of_eq_some`: `O(d)` comparisons, and
   `2 (k + 1)` when the first invalid entry has index `k` (p. 24).
 * `Cslib.Query.Certificate.card_badRound_le`: at most `2t` bad rounds (p. 17).
-* `Cslib.Query.Certificate.prefersFind_iff`, `Cslib.Query.Certificate.Projectable.exists_spokes`,
-  `Cslib.Query.Certificate.prefersFind_of_not_projectable`,
-  `Cslib.Query.Certificate.not_prefersFind_of_not_joins`, `Cslib.Query.Certificate.pref_congr`: the
-  interface of the preference rule (p. 13), so that clients need not unfold it.
 
 ## References
 
@@ -608,7 +607,6 @@ theorem card_badRound_le (t : ℕ) (a : ℕ → Action) :
     · simp [h]
     · have hblock : Bf ⊆ Ico (i₀ / t * t) (i₀ / t * t + t) := by
         intro i hi
-        have hi' := hi
         simp only [mem_filter, Bf] at hi hi₀
         have heq : i / t = i₀ / t := by
           by_contra hne
@@ -621,7 +619,6 @@ theorem card_badRound_le (t : ℕ) (a : ℕ → Action) :
             cases this
         rw [mem_Ico, ← heq]
         exact ⟨Nat.div_mul_le_self i t, by
-          have := Nat.lt_div_mul_add (a := i) (b := t)
           rcases Nat.eq_zero_or_pos t with ht | ht
           · subst ht
             simp at hi

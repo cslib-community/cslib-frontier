@@ -17,10 +17,11 @@ Algorithm 1 of [Khanna, Putterman and Song][KhannaPuttermanSong2026] (§3.1, p. 
 `Cslib.Query.Certificate.certificate cfg inst` in `FreeM (LEQuery E)`, generic over the schedule,
 the preference estimator and the exact minimum spanning forest subroutine bundled in
 `cfg : Cslib.Query.Certificate.Config V E`, and over the constant `γ` of the parameters
-`t = γ d³`, `r = 8 t³` (p. 13).
+`t = γ d³`, `r = 8 t³` (p. 13). This module provides only the program and its structural facts, as
+a step toward Theorem 4.1 (§4, p. 25); correctness and query-cost analysis are tracked in #8325.
 
 A call on an instance with edges runs `t²` rounds (`Cslib.Query.Certificate.runRounds`), threading
-a `Cslib.Query.Certificate.Snapshot`: the state of M6 (`Cslib.Query.Certificate.State`: portals,
+a `Cslib.Query.Certificate.Snapshot`: the state (`Cslib.Query.Certificate.State`: portals,
 spokes and forest), the batch `B` of the current block, the rejected edges `R` and, for each of
 them, the index of its first invalid projection. Round `i` (`Cslib.Query.Certificate.roundStep`,
 lines 9–19):
@@ -34,8 +35,9 @@ lines 9–19):
    that is, whose first invalid index equals the length of their record here;
 5. `F ← msfSub (F ∪ F' ∪ R'')`, and `R ← R ∪ (R' \ R'')`.
 
-The last round of a block (`(i + 1) % t = 0`) ends with the batch processing of M6
-(`Cslib.Query.Certificate.blockEnd`, lines 20–21), whose admissibility test is
+The last round of a block (`(i + 1) % t = 0`) ends with batch processing
+(`Cslib.Query.Certificate.blockEnd`, calling `Cslib.Query.Certificate.batch`, §3.2; lines 20–21),
+whose admissibility test is
 `Cslib.Query.Certificate.admissibilityTest` on the records of the instance. The batch reports the
 rejected edges without their first invalid level; the block end recomputes it for each rejected
 edge by scanning its record once more (`Cslib.Query.Certificate.invalidIndices`, at most
@@ -53,7 +55,8 @@ with an edge: the portals number at most `n / (4t²)`
 The run of a call is exposed through the evaluation of the program's own prefixes, rather than a
 separate pure reimplementation: `Cslib.Query.Certificate.snapshot o cfg inst i` is the snapshot at
 the start of round `i` under the oracle `o`, the value of the first `i` rounds. A pure reference
-semantics would have to reimplement the batch procedure, which M6 provides only as a program, and
+semantics would have to reimplement the batch procedure, which `Cslib.Query.Certificate.batch`
+provides only as a program, and
 would duplicate every step of Algorithm 1; with this choice there is nothing to keep in agreement,
 `Cslib.Query.Certificate.snapshot_succ` is the one-round equation, and
 `Cslib.Query.Certificate.eval_certificate` reads the result off the last snapshot. From the
@@ -500,7 +503,7 @@ omit [DecidableEq V] [DecidableEq E] in
 theorem sum_card_acting (inst : Instance V E) :
     ∑ i ∈ range (levelT cfg.γ inst.level ^ 2), #(acting cfg inst i) = #inst.edges := by
   rw [card_eq_sum_card_fiberwise (f := fun e => (cfg.sched inst e : ℕ))
-    (t := range (levelT cfg.γ inst.level ^ 2)) (fun e _ => mem_range.2 (cfg.sched inst e).2)]
+    (t := range (levelT cfg.γ inst.level ^ 2)) (fun e _ => mem_range.2 (cfg.sched inst e).isLt)]
   rfl
 
 /-- **Each edge enters at most one batch and at most one child** (§3.6, pp. 22–23): the edges sent
