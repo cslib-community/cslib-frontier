@@ -116,10 +116,10 @@ structure MaliciousProver (I : Type) where
 by `encI`. -/
 structure MaliciousProver.IsPPT (encI : I ↪ List Bool) (A : MaliciousProver I) : Prop where
   /-- The first stage is uniform strict PPT. -/
-  commit : IsPPTOn (encPair encI encBits) (encPair encBits encBits)
+  commit : IsPPTOn (encProd encI encBits) (encProd encBits encBits)
     fun (i, y) => A.commit i y
   /-- The second stage is uniform strict PPT. -/
-  respond : IsPPTOn (encPair encI (encPair encBits encBits)) encBits
+  respond : IsPPTOn (encProd encI (encProd encBits encBits)) encBits
     fun (i, s, c) => A.respond i s c
 
 /-- The verifier of `P i` on words: the commitment word `t` and the response word `z` encode a
@@ -182,9 +182,9 @@ theorem isPPTOn_knowledgeExtractor {enc : Encoding I Y T C Z}
     (hchallenge : IsPPTOn enc.index encBits fun i => enc.challenge i <$> sampleChallenge i)
     (hextract : ComputableInPolyTime extractWord (encExtractorWordInput enc.index) encBits)
     {A : MaliciousProver I} (hA : A.IsPPT enc.index) :
-    IsPPTOn (encPair enc.index encBits) encBits (knowledgeExtractor enc sampleChallenge
+    IsPPTOn (encProd enc.index encBits) encBits (knowledgeExtractor enc sampleChallenge
       extractWord A) := by
-  change IsPPTOn (encPair enc.index encBits) encBits fun p : I × List Bool => do
+  change IsPPTOn (encProd enc.index encBits) encBits fun p : I × List Bool => do
     let ts ← A.commit p.1 p.2
     let c ← enc.challenge p.1 <$> sampleChallenge p.1
     let c' ← enc.challenge p.1 <$> sampleChallenge p.1

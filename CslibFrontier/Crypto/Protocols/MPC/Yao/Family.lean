@@ -804,10 +804,10 @@ theorem evaluatorViewWords_injective (c : Params G) :
 /-- The encoding of the public parameters: the function description by `encFn`, framed, then the
 garbler's input length in unary. -/
 @[expose] def encParams (encFn : Fn ↪ List Bool) : Params G ↪ List Bool where
-  toFun c := encPair encFn encUnary (c.fn, c.garblerLen)
+  toFun c := encProd encFn encUnary (c.fn, c.garblerLen)
   inj' := by
     rintro ⟨f, g, _⟩ ⟨f', g', _⟩ h
-    obtain ⟨rfl, rfl⟩ := Prod.ext_iff.mp ((encPair encFn encUnary).injective h)
+    obtain ⟨rfl, rfl⟩ := Prod.ext_iff.mp ((encProd encFn encUnary).injective h)
     rfl
 
 /-- The function description of computed public parameters is computed in polynomial time. -/
@@ -815,7 +815,7 @@ theorem encParams_fn_polyTime {encFn : Fn ↪ List Bool} {γ : Type} {enc : γ �
     {c : γ → Params G} (h : ComputableInPolyTime c enc (encParams encFn)) :
     ComputableInPolyTime (fun a => (c a).fn) enc encFn :=
   (ComputableInPolyTime.fst' (ComputableInPolyTime.of_eq (encIn := encParams encFn)
-    (encOut := encPair encFn encUnary) (f := fun c : Params G => (c.fn, c.garblerLen))
+    (encOut := encProd encFn encUnary) (f := fun c : Params G => (c.fn, c.garblerLen))
     fun _ => rfl)).comp h
 
 /-- The garbler's input length of computed public parameters is computed in polynomial time. -/
@@ -823,7 +823,7 @@ theorem encParams_garblerLen_polyTime {encFn : Fn ↪ List Bool} {γ : Type} {en
     {c : γ → Params G} (h : ComputableInPolyTime c enc (encParams encFn)) :
     ComputableInPolyTime (fun a => (c a).garblerLen) enc encUnary :=
   (ComputableInPolyTime.snd' (ComputableInPolyTime.of_eq (encIn := encParams encFn)
-    (encOut := encPair encFn encUnary) (f := fun c : Params G => (c.fn, c.garblerLen))
+    (encOut := encProd encFn encUnary) (f := fun c : Params G => (c.fn, c.garblerLen))
     fun _ => rfl)).comp h
 
 /-- **The number of transfers of computed public parameters is computed in polynomial time**, in
@@ -950,10 +950,10 @@ fair coins and computes the coalition's view representations in polynomial time.
 private theorem isPPT_sim_of_coins {P : ProtocolFamily 2} {I : Finset (Fin 2)}
     {encFn : Fn ↪ List Bool} (E : P.Encoding) {fnOf : P.Desc → Fn}
     (hfn : ComputableInPolyTime fnOf E.desc encFn)
-    (hcoins : ComputableInPolyTime (fun (k, f) => G.coins k f) (encPair encUnary encFn) encUnary)
+    (hcoins : ComputableInPolyTime (fun (k, f) => G.coins k f) (encProd encUnary encFn) encUnary)
     {S : SimulatorFamily P I} {reps : SimInput P I × List Bool → ∀ i : I, E.view.Rep i}
     (hreps : ∀ i : I, ComputableInPolyTime (fun p => reps p i)
-      (encPair (encSimInput E) encBits) (E.view.enc i))
+      (encProd (encSimInput E) encBits) (E.view.enc i))
     (heq : ∀ x : SimInput P I,
       ProbComp.eval ((fun v (i : I) => E.view.rep x.secParam x.desc i (v i)) <$>
           S x.secParam x.desc x.inputs x.outputs) =
@@ -969,7 +969,7 @@ private theorem isPPT_sim_of_coins {P : ProtocolFamily 2} {I : Finset (Fin 2)}
 /-- The simulator family `oneSidedGarblerSim` for a corrupted garbler is PPT for
 `oneSidedEncoding G encFn` when `G` computes its coin count in polynomial time. -/
 theorem isPPT_oneSidedGarblerSim {encFn : Fn ↪ List Bool}
-    (hcoins : ComputableInPolyTime (fun (k, f) => G.coins k f) (encPair encUnary encFn) encUnary) :
+    (hcoins : ComputableInPolyTime (fun (k, f) => G.coins k f) (encProd encUnary encFn) encUnary) :
     (oneSidedGarblerSim G).IsPPT (oneSidedEncoding G encFn) := by
   let E := oneSidedEncoding G encFn
   have hx₀ := E.input.encCoalition_apply_polyTime (encSimInput_inputs_polyTime E .id')
@@ -991,7 +991,7 @@ theorem isPPT_oneSidedGarblerSim {encFn : Fn ↪ List Bool}
 /-- The simulator family `garblerSim` for a corrupted garbler is PPT for `encoding G encFn` when
 `G` computes its coin count in polynomial time: it draws `G.coins n c.fn` fair coins. -/
 theorem isPPT_garblerSim {encFn : Fn ↪ List Bool}
-    (hcoins : ComputableInPolyTime (fun (k, f) => G.coins k f) (encPair encUnary encFn) encUnary) :
+    (hcoins : ComputableInPolyTime (fun (k, f) => G.coins k f) (encProd encUnary encFn) encUnary) :
     (garblerSim G).IsPPT (encoding G encFn) := by
   let E := encoding G encFn
   have hx₀ := E.input.encCoalition_apply_polyTime (encSimInput_inputs_polyTime E .id')
@@ -1036,7 +1036,7 @@ oblivious-transfer protocol. For every setup law of the public parameters, when 
 encoding is `projectiveEncode` and its coin count is computed in polynomial time, the PPT simulator
 family `oneSidedGarblerSim` makes the real and ideal games equal at every parameter `n ≥ 1`. -/
 theorem hybridSemiHonestSecure_oneSided_garbler {encFn : Fn ↪ List Bool}
-    (hcoins : ComputableInPolyTime (fun (k, f) => G.coins k f) (encPair encUnary encFn) encUnary)
+    (hcoins : ComputableInPolyTime (fun (k, f) => G.coins k f) (encProd encUnary encFn) encUnary)
     (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct) (setup : ℕ → PMF (Params G)) :
     (oneSidedFamily G).SemiHonestSecure setup {0} (oneSidedEncoding G encFn) :=
   semiHonestSecure_of_pos_perfect (isPPT_oneSidedGarblerSim hcoins)
@@ -1054,7 +1054,7 @@ the garbler's view of the transfer is empty, so only the correctness step remain
 deviations are those of the module documentation: uniform environments that choose the inputs, a
 setup law, and the garbling scheme as a parameter, correct from `n = 1` on. -/
 theorem hybridSemiHonestSecure_garbler {encFn : Fn ↪ List Bool}
-    (hcoins : ComputableInPolyTime (fun (k, f) => G.coins k f) (encPair encUnary encFn) encUnary)
+    (hcoins : ComputableInPolyTime (fun (k, f) => G.coins k f) (encProd encUnary encFn) encUnary)
     (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct) (setup : ℕ → PMF (Params G)) :
     (family G).SemiHonestSecure setup {0} (encoding G encFn) :=
   semiHonestSecure_of_pos_perfect (isPPT_garblerSim hcoins)

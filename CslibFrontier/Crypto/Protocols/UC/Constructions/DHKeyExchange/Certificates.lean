@@ -166,9 +166,9 @@ private theorem computable_dhSimDuplexOut (F : DecodablePrimeOrderGroupFamily)
       (fun p : DhExps × RoutedNetR (List Bool) (Option (List Bool)) × DuplexState =>
         ((dhRealNetPort F descDecoder).reply (.inr (.inr p.2.1)),
           encDhSimState { exps := some p.1, auth := p.2.2 }))
-      (encPair encDhExps (encPair duplexNetPort.reply encDuplexState))
-      (encPair encBits encBits) := by
-  let enc := encPair encDhExps (encPair duplexNetPort.reply encDuplexState)
+      (encProd encDhExps (encProd duplexNetPort.reply encDuplexState))
+      (encProd encBits encBits) := by
+  let enc := encProd encDhExps (encProd duplexNetPort.reply encDuplexState)
   let P := DhExps × RoutedNetR (List Bool) (Option (List Bool)) × DuplexState
   have he : ComputableInPolyTime (fun p : P => p.1) enc encDhExps := by unfold enc P; fun_prop
   have hr : ComputableInPolyTime (fun p : P => p.2.1) enc duplexNetPort.reply := by
@@ -191,7 +191,7 @@ private theorem dhSim_handle_isOraclePPTOn (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) :
     IsOraclePPTOn
       (encHandlerCall (encPPTParam 2) (encFinite Unit) encBits)
-      (encPair encBits encBits)
+      (encProd encBits encBits)
       (fun x => wordHandle (dhSim F)
         (WordInterface.net (dhIdealNetPort F descDecoder))
         (WordInterface.net (dhRealNetPort F descDecoder))
@@ -223,7 +223,7 @@ private theorem dhSim_handle_isOraclePPTOn (F : DecodablePrimeOrderGroupFamily)
   let defaultSt : KeGroupStatus F := { desc := descDecoder.decode [], req0 := false, req1 := false }
   let branch0 : X → WordOracleComp Unit (List Bool × List Bool) := fun x =>
     pure (realP.reply (.inl none), encDhSimState (dhSimStateDecoder.decode x.2.2))
-  have hb0 : IsOraclePPTOn eX (encPair encBits encBits) branch0 :=
+  have hb0 : IsOraclePPTOn eX (encProd encBits encBits) branch0 :=
     ((ComputableInPolyTime.const (realP.reply (.inl none))).prod hs.encoding_comp)
       |>.isPPTOn.isOraclePPTOn
   let branch1 : X → WordOracleComp Unit (List Bool × List Bool) := fun x => do
@@ -232,7 +232,7 @@ private theorem dhSim_handle_isOraclePPTOn (F : DecodablePrimeOrderGroupFamily)
         | .inl _ => .inr (.inl none)
         | .inr st => .inr (.inl (some st.desc))),
       encDhSimState (dhSimStateDecoder.decode x.2.2))
-  have hb1 : IsOraclePPTOn eX (encPair encBits encBits) branch1 :=
+  have hb1 : IsOraclePPTOn eX (encProd encBits encBits) branch1 :=
     (hgetStatus.map_with
       (f := fun (x : X) (raw : KeGroupNetR F) =>
         (realP.reply (match raw with
@@ -260,8 +260,8 @@ private theorem dhSim_handle_isOraclePPTOn (F : DecodablePrimeOrderGroupFamily)
         pure (realP.reply (.inr (.inr step.1)), encDhSimState { exps := some e, auth := step.2 })
     else
       pure (realP.reply (.inr (.inr (.inl none))), encDhSimState s)
-  have honStatus : IsOraclePPTOn (encPair eX idealP.reply) (encPair encBits encBits) onStatus := by
-    let eXR := encPair eX idealP.reply
+  have honStatus : IsOraclePPTOn (encProd eX idealP.reply) (encProd encBits encBits) onStatus := by
+    let eXR := encProd eX idealP.reply
     have hx := ComputableInPolyTime.fst eX idealP.reply
     have hr := ComputableInPolyTime.snd eX idealP.reply
     have hgetR := ComputableInPolyTime.sumGetRight? hr
@@ -283,7 +283,7 @@ private theorem dhSim_handle_isOraclePPTOn (F : DecodablePrimeOrderGroupFamily)
           (p.2.getRight?.getD defaultSt).desc (dhSimStateDecoder.decode p.1.2.2).exps)) :=
       ((isPPTOn_dhResolveExps F).preprocess
         (((hκ.comp hx).prod hstDesc).prod (encDhSimState_exps_polyTime hsx))).isOraclePPTOn
-    let eXRE := encPair eXR encDhExps
+    let eXRE := encProd eXR encDhExps
     let Q := (X × KeGroupNetR F) × DhExps
     have hxr := ComputableInPolyTime.fst eXR encDhExps
     have he := ComputableInPolyTime.snd eXR encDhExps
@@ -316,7 +316,7 @@ private theorem dhSim_handle_isOraclePPTOn (F : DecodablePrimeOrderGroupFamily)
           (dhFlushSlots F q.1.1.1.corrupted (q.1.2.getRight?.getD defaultSt).desc q.2
             (stepOf q).2).2)
       (hq1.preprocess (ComputableInPolyTime.fst eXRE encUnit))
-    have hafter : IsOraclePPTOn eXRE (encPair encBits encBits) (fun q =>
+    have hafter : IsOraclePPTOn eXRE (encProd encBits encBits) (fun q =>
         let slots := dhFlushSlots F q.1.1.1.corrupted (q.1.2.getRight?.getD defaultSt).desc q.2
           (stepOf q).2
         do
@@ -332,7 +332,7 @@ private theorem dhSim_handle_isOraclePPTOn (F : DecodablePrimeOrderGroupFamily)
           (ComputableInPolyTime.fst eXRE encUnit))).congr fun _ _ o t =>
         congrArg (fun prog => ProbOracleComp.runWith o prog t) (by
           simp only [map_eq_bind_pure_comp, bind_assoc]; rfl)
-    have hno : IsOraclePPTOn (Operation := Unit) eXR (encPair encBits encBits) (fun p =>
+    have hno : IsOraclePPTOn (Operation := Unit) eXR (encProd encBits encBits) (fun p =>
         pure (realP.reply (.inr (.inr (.inl none))),
           encDhSimState (dhSimStateDecoder.decode p.1.2.2))) :=
       ((ComputableInPolyTime.const (realP.reply (.inr (.inr (.inl none))))).prod
@@ -424,11 +424,11 @@ private noncomputable def dhSimGrowth {F : DecodablePrimeOrderGroupFamily}
 private theorem polyBounded_dhSimGrowth {F : DecodablePrimeOrderGroupFamily}
     {descDecoder : Decoder F.encDesc} (B : DhSimBounds F descDecoder) (mw : ℕ → List Bool → ℕ)
     (hmw : ComputableInPolyTime (fun x : ℕ × List Bool => mw x.1 x.2)
-      (encPair encUnary encBits) encUnary) :
+      (encProd encUnary encBits) encUnary) :
     PolyBounded
-      (fun pair : PPTParam 2 × List Bool => (encPair (encPPTParam 2) encBits pair).length)
+      (fun pair : PPTParam 2 × List Bool => (encProd (encPPTParam 2) encBits pair).length)
       (fun pair => dhSimGrowth B mw pair.1 pair.2) := by
-  let enc := encPair (encPPTParam 2) encBits
+  let enc := encProd (encPPTParam 2) encBits
   have hκ : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => x.1.secParam) enc
       encUnary := by unfold enc; fun_prop
   have hrb : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => x.1.replyBound) enc
@@ -544,7 +544,7 @@ structure DhAdversaryAdmissible (F : DecodablePrimeOrderGroupFamily)
   most `sendCap κ req` for a uniform polynomial-time computable `sendCap : ℕ → List Bool → ℕ`. -/
   sends : ∃ sendCap : ℕ → List Bool → ℕ,
     ComputableInPolyTime (fun x : ℕ × List Bool => sendCap x.1 x.2)
-      (encPair encUnary encBits) encUnary ∧
+      (encProd encUnary encBits) encUnary ∧
     ∀ κ C (req : List Bool) (s : (A κ C).State),
       (((A κ C).handle (control.queryDecoder.decode req)).run s).QueriesSatisfy fun nq =>
         match nq with
@@ -712,9 +712,9 @@ theorem isPPT_compSim_dhSim (F : DecodablePrimeOrderGroupFamily) (descDecoder : 
   let growth (p : PPTParam 2) (req : List Bool) : ℕ :=
     2 * a.growth (base p) req + dhSimGrowth B sendCap p req
   have hgrowth : PolyBounded
-      (fun pair : PPTParam 2 × List Bool => (encPair (encPPTParam 2) encBits pair).length)
+      (fun pair : PPTParam 2 × List Bool => (encProd (encPPTParam 2) encBits pair).length)
       (fun pair => growth pair.1 pair.2) := by
-    let enc := encPair (encPPTParam 2) encBits
+    let enc := encProd (encPPTParam 2) encBits
     have hbase : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => (base x.1, x.2)) enc enc :=
       by unfold base enc; fun_prop
     have haG : PolyBounded (fun x => (enc x).length) (fun x => 2 * a.growth (base x.1) x.2) :=
@@ -751,7 +751,7 @@ theorem isPPT_compSim_dhSim (F : DecodablePrimeOrderGroupFamily) (descDecoder : 
     have henc' (t1 : (A p.secParam p.corrupted).State) (t2 : DhSimState) :
         ((a.codec.comp d.codec p.secParam p.corrupted).enc (t1, t2)).length =
           2 * ((a.codec p.secParam p.corrupted).enc t1).length + 1 + (encDhSimState t2).length := by
-      have hlp := @length_encPair _ _ (a.codec p.secParam p.corrupted).enc
+      have hlp := @length_encProd _ _ (a.codec p.secParam p.corrupted).enc
         (d.codec p.secParam p.corrupted).enc (t1, t2)
       have h2 : (d.codec p.secParam p.corrupted).enc t2 = encDhSimState t2 :=
         DFunLike.congr_fun dhSimWordCodec_enc t2

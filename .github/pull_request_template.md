@@ -10,6 +10,9 @@ For mathematical changes, state the claim and important assumptions. Where relev
 the source-to-Lean mapping or why existing definitions could not be reused.
 For API/reuse refactors, identify a representative caller and what it no longer repeats;
 follow AGENTS.md#check-the-api-through-its-callers.
+For long-proof refactors, state why the proof was long, before/after proof-body lines for both the
+target and every touched or added file (`python3 scripts/proof_lengths.py --file-totals origin/main`),
+elaboration cost and what remains long (policy/workflow.md#targeting-long-proofs).
 New or changed statements follow AGENTS.md#encodings-in-statements; explain any exception.
 Running-time claims are Word-RAM or Turing-machine theorems, never `TimeM`
 (policy/statements.md#running-time-claims, #7636).
