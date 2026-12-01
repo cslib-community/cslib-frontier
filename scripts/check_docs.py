@@ -515,6 +515,12 @@ def load_external_targets(docs):
 
 
 def rewrite_external_dependency_links(docs, index, external_pages):
+    """Point links to dependency pages at the published Mathlib documentation.
+
+    The published site follows Mathlib `master`, so it can lack a page of the pinned Mathlib
+    (#9847). Such a page is kept when something links to it, with its own links rewritten in
+    turn. Returns the kept pages.
+    """
     manifest_path = docs.parent / EXTERNAL_TARGETS_FILE
     has_published_manifest = False
     legacy_local_pages = set()
@@ -592,19 +598,27 @@ def rewrite_external_dependency_links(docs, index, external_pages):
             )
         )
 
-    for page in sorted(docs.rglob("*.html")):
-        if not page.is_file():
-            continue
+    kept_pages = set()
+    pending_kept_pages = []
+
+    def rewrite_page(page):
         rel_page = page.relative_to(docs).as_posix()
-        if (
-            rel_page in ("navbar.html", "404.html")
-            or rel_page in external_pages
-            or is_subsite_relpath(rel_page)
-        ):
-            continue
         text = page.read_text()
         if 'data-site-shell="home"' in text:
-            continue
+            return
+
+        def keep_local_target(norm, query, fragment):
+            """Link to our own copy of a dependency page that the published site lacks."""
+            if norm not in kept_pages:
+                if norm not in external_pages or not (docs / norm).is_file():
+                    return None
+                kept_pages.add(norm)
+                pending_kept_pages.append(norm)
+            relative = posixpath.relpath(norm, posixpath.dirname(rel_page) or ".")
+            query_suffix = f"?{query}" if query is not None else ""
+            frag_suffix = f"#{fragment}" if fragment else ""
+            local = f"{quote(relative)}{query_suffix}{frag_suffix}"
+            return f'href="{html.escape(local, quote=True)}"'
 
         def resolve_published_target(norm, query, fragment, display_path):
             anchor = unquote(fragment) if fragment else None
@@ -623,11 +637,17 @@ def rewrite_external_dependency_links(docs, index, external_pages):
                 elif norm in published_targets["pages"]:
                     target_norm, target_fragment = norm, None
                 else:
-                    raise ValueError(f"Broken dependency link in {rel_page}: {display_path}")
-            else:
-                require(norm in published_targets["pages"],
-                        f"Broken dependency link in {rel_page}: {display_path}")
+                    kept = keep_local_target(norm, query, fragment)
+                    require(kept is not None,
+                            f"Broken dependency link in {rel_page}: {display_path}")
+                    return kept
+            elif norm in published_targets["pages"]:
                 target_norm, target_fragment = norm, None
+            else:
+                kept = keep_local_target(norm, query, None)
+                require(kept is not None,
+                        f"Broken dependency link in {rel_page}: {display_path}")
+                return kept
             query_suffix = f"?{query}" if query is not None else ""
             frag_suffix = f"#{target_fragment}" if target_fragment else ""
             rewritten = f"{MATHLIB_DOCS_URL}{target_norm}{query_suffix}{frag_suffix}"
@@ -692,6 +712,22 @@ def rewrite_external_dependency_links(docs, index, external_pages):
         if updated != text:
             page.write_text(updated)
 
+    for page in sorted(docs.rglob("*.html")):
+        if not page.is_file():
+            continue
+        rel_page = page.relative_to(docs).as_posix()
+        if (
+            rel_page in ("navbar.html", "404.html")
+            or rel_page in external_pages
+            or is_subsite_relpath(rel_page)
+        ):
+            continue
+        rewrite_page(page)
+    while pending_kept_pages:
+        page = docs / pending_kept_pages.pop()
+        sanitize_dependency_code_links(docs, index.get("modules", ()), pages=(page,))
+        rewrite_page(page)
+
     if not has_published_manifest:
         manifest_path.write_text(json.dumps({
             "source": "published",
@@ -706,6 +742,7 @@ def rewrite_external_dependency_links(docs, index, external_pages):
                 for name, target in sorted(published_targets["declarations"].items())
             },
         }, ensure_ascii=False, separators=(",", ":")))
+    return kept_pages
 
 
 def remove_empty_parents(path, stop):
@@ -731,11 +768,11 @@ def trim_navbar(navbar_path, pruned_pages):
     navbar_path.write_text(text)
 
 
-def sanitize_dependency_code_links(docs, modules=(), pruned_pages=()):
+def sanitize_dependency_code_links(docs, modules=(), pruned_pages=(), pages=None):
     if not docs.is_dir():
         return
     page_to_module = {module.replace(".", "/") + ".html": module for module in modules}
-    for page in sorted(docs.rglob("*.html")):
+    for page in (sorted(docs.rglob("*.html")) if pages is None else pages):
         if not page.is_file():
             continue
         rel_page = page.relative_to(docs).as_posix()
@@ -980,9 +1017,12 @@ def trim_output():
     pruned_pages = {module.replace(".", "/") + ".html" for module in pruned_modules}
 
     sanitize_dependency_code_links(docs, modules, pruned_pages)
-    rewrite_external_dependency_links(docs, index, pruned_pages)
+    kept_pages = rewrite_external_dependency_links(docs, index, pruned_pages)
+    if kept_pages:
+        print(f"Kept {len(kept_pages)} dependency pages that the published Mathlib "
+              f"documentation lacks: {', '.join(sorted(kept_pages))}")
 
-    for rel_page in sorted(pruned_pages):
+    for rel_page in sorted(pruned_pages - kept_pages):
         page = docs / rel_page
         if page.is_file():
             page.unlink()
