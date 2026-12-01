@@ -158,6 +158,15 @@ Saeed Alaei.
 *SIAM Journal on Computing* 43(2), 930–972, 2014 (bibliography key `Alaei2014`). https://doi.org/10.1137/120878422 . Bibliographic metadata was checked via secondary search records on 2026-11-29 UTC; the full journal text was not inspected locally, so no internal theorem, lemma, or section locators are attributed here.
 Cited in [MultiProphet.lean](../CslibFrontier/Probability/OptimalStopping/MultiProphet.lean) for the `γ`-conservative magician and the `1 - 1 / √(k + 3)` multiple-choice `k`-prophet inequality.
 
+<a id="alambardarmeybodipoureidi2024"></a>
+## alambardarmeybodipoureidi2024
+
+Mohsen Alambardar Meybodi and Abolfazl Poureidi.
+"On `[1, 2]`-Domination in Interval and Circle Graphs."
+*Discrete Mathematics & Theoretical Computer Science* 26:3 #6, 1–24, 2024 (bibliography key `AlambardarMeybodiPoureidi2024`). https://doi.org/10.46298/dmtcs.13194 ; published PDF https://dmtcs.episciences.org/articles/14343/download ; preprint arXiv:2403.04694v4.
+Checked firsthand on 2026-12-01 UTC against the published DMTCS PDF (24 pages, SHA-256 `b6ed78eda37533a7026e3c1d18af5e5edbee0bcebd13ed7f4e42caa2e604ca33`): §1.1 (pp. 2–3: `[1, j]`-dominating set and circle-graph definitions), §3 (pp. 18–22: Theorem 2 on p. 18, the 34-vertex clause gadget with literal chords `t_j^l`, `f_j^l`, pairs `a_j^l`, `p_j^l`, selection chords `(u_{12}, w_{12})`, `(u_{13}, w_{13})`, `(u_{23}, w_{23})`, guards `g_1`, `g_2`, and claws `c_1`, `c_2` on pp. 18–20 and Figs. 10–12, the claw-anchored consistency chords `tf`, `ft`, `tt`, `ff` on pp. 20–21 and Fig. 13, Lemma 12 on pp. 21–22, and Lemma 13 on p. 22).
+Cited by [Gadget.lean](../CslibFrontier/Computability/Complexity/Problems/CircleOneTwoDomination/Gadget.lean) and [Proofs.lean](../CslibFrontier/Computability/Complexity/Problems/CircleOneTwoDomination/Proofs.lean) for the circle-graph gadget construction and the two reduction correctness directions on `CNF.IsExactThreeDistinct` (with exact bound `7m + 2t` forward and `≤ 7m + 2t` reverse; polynomial-time computability of the encoded map and `NP` membership for Theorem 2 are outside those modules).
+
 <a id="akerlof70"></a>
 ## akerlof70
 
