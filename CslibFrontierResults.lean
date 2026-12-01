@@ -90,6 +90,7 @@ import CslibFrontierResults.Entries.CaiParityCorrelation
 import CslibFrontierResults.Entries.SergeevMonotoneShift
 import CslibFrontierResults.Entries.ODonnellStabilityDerivative
 import CslibFrontierResults.Entries.CombinatorialAuctionQueryComm
+import CslibFrontierResults.Entries.FregePigeonhole
 import CslibFrontierResults.Entries.TwoSATWordRAM
 import CslibFrontierResults.Entries.MultiStructuralGames
 import CslibFrontierResults.Entries.SergeevBkSequence

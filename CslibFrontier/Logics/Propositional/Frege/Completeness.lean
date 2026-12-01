@@ -467,7 +467,7 @@ open DerivableInSizeAndWidth
 variable {Γ : List (Formula V)}
 
 /-- Ex falso quodlibet: `⊥ → φ`. -/
-private theorem DerivableInSizeAndWidth.exFalso (φ : Formula V) :
+theorem DerivableInSizeAndWidth.exFalso (φ : Formula V) :
     DerivableInSizeAndWidth Γ (imp ⊥ φ) 8 (5 * φ.size + 18) := by
   have hk : DerivableInSizeAndWidth Γ (imp ⊥ (Proposition.neg (Proposition.neg φ))) 1
       (Proposition.size (imp ⊥ (Proposition.neg (Proposition.neg φ)))) :=

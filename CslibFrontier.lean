@@ -11442,6 +11442,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.General
 public import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryDivision
 public import CslibFrontier.Languages.SQL.QueryLaws
+public import CslibFrontier.Logics.Propositional.Frege.Pigeonhole
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevTwoBlocks
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerScan
 public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Plinko
