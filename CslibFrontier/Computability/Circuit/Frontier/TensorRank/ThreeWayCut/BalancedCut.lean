@@ -381,13 +381,10 @@ theorem exists_balanced_threeWayCut {ξ : ℝ} (hξ : 0 < ξ) :
         not_le.mp (by simpa only [devCut, weightedDeviation, mem_ofPred_eq] using hgoodC c)
       set Sc : Set cmp.blocks := {B | blockColor Q q R ω B = c}
       set Sc1 : Set cmp.blocks := {B | blockColor Q q R ω B = c + 1}
-      have hdisj_c : Disjoint Sc Sc1 :=
-        disjoint_left.mpr fun B h1 h2 => by
-          rw [mem_ofPred_eq] at h1 h2; rw [h1] at h2; fin_cases c <;> revert h2 <;> decide
       have hpre_eq : (G.edgeCut {v | blockColor Q q R ω (cmp.blockOf v) = c} ∩
           G.edgeCut {v | blockColor Q q R ω (cmp.blockOf v) = c + 1}).ncard =
           (Q.edgeCut Sc ∩ Q.edgeCut Sc1).ncard :=
-        cmp.ncard_crossEdges_preimage hdisj_c
+        cmp.ncard_crossEdges_preimage Sc Sc1
       have hQ_cut_sum : ((Q.edgeCut Sc ∩ Q.edgeCut Sc1).ncard : ℝ) =
           ∑ e : cmp.external, (1 : ℝ) * (cutPairEvent Q q R c e).indicator 1 ω := by
         have hset_eq : Q.edgeCut Sc ∩ Q.edgeCut Sc1 =

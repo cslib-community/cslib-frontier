@@ -157,7 +157,7 @@ theorem clientResult_unpackStep (d : ℕ × ℕ) (s : Memory.State) :
 @[expose] def unpackGuessProg (d : ℕ × ℕ) : Memory.Prog Unit := do
   let n := d.1
   let L := d.2
-  fillRange ((guessBase n, 0), n)
+  fillConstProg (guessBase n) 0 n
   let _ ← iterate unpackStep n L 0
   pure ()
 
@@ -166,7 +166,7 @@ private theorem unpackGuessProg_realizes :
       (WordEncoding.encode (α := Unit))
       (fun w d _ => Fits w (octWorkspace d.1) ∧ d.2 ≤ d.1) (fun _ _ => 0) := by
   unfold unpackGuessProg
-  realize [fillRange_realizes, unpackStep_realizes]
+  realize [realizes_fillConstProg_of_fits, unpackStep_realizes]
   all_goals
     obtain ⟨hw, hL⟩ := h
     dsimp -failIfUnchanged only [octWorkspace, guessBase] at *
@@ -177,7 +177,7 @@ private theorem unpackGuessProg_realizes :
 
 theorem preservesAt_unpackGuessProg {a : ℕ} {d : ℕ × ℕ} (ha : a < guessBase d.1) :
     PreservesAt a (unpackGuessProg d) := by
-  refine preservesAt_bind (preservesAt_fillRange (Or.inl ha)) fun _ =>
+  refine preservesAt_bind (preservesAt_fillConstProg (Or.inl ha)) fun _ =>
     preservesAt_bind (preservesAt_iterate (fun _ => ?_) _ _) fun _ => preservesAt_pure _ _
   exact preservesAt_bind (preservesAt_read _ _) fun _ =>
     preservesAt_bind (preservesAt_read _ _) fun _ =>
@@ -435,8 +435,8 @@ theorem clientResult_termOuterStep (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memor
 /-- Mark keep and flip terminals outside `W`. -/
 @[expose] def buildTerminalsProg (d : (ℕ × ℕ) × ℕ) : Memory.Prog Unit := do
   let n := GraphStepArgs.n d
-  fillRange ((keepBase n, 0), n)
-  fillRange ((flipBase n, 0), n)
+  fillConstProg (keepBase n) 0 n
+  fillConstProg (flipBase n) 0 n
   let _ ← iterate termOuterStep d n 0
   pure ()
 
@@ -445,7 +445,7 @@ private theorem buildTerminalsProg_realizes :
       (WordEncoding.encode (α := Unit))
       (fun w d _ => Fits w (octWorkspace d.1.1) ∧ d.2 ≤ d.1.1) (fun _ _ => 0) := by
   unfold buildTerminalsProg
-  realize [fillRange_realizes, termOuterStep_realizes]
+  realize [realizes_fillConstProg_of_fits, termOuterStep_realizes]
   all_goals
     obtain ⟨hw, hL⟩ := h
     dsimp -failIfUnchanged only [octWorkspace, keepBase, flipBase, GraphStepArgs.n] at *
@@ -459,8 +459,8 @@ theorem preservesAt_buildTerminalsProg {a : ℕ} {d : (ℕ × ℕ) × ℕ}
     PreservesAt a (buildTerminalsProg d) := by
   have ha_flip : a < flipBase (GraphStepArgs.n d) := by
     dsimp only [keepBase, flipBase, GraphStepArgs.n] at ha ⊢; omega
-  refine preservesAt_bind (preservesAt_fillRange (Or.inl ha)) fun _ =>
-    preservesAt_bind (preservesAt_fillRange (Or.inl ha_flip)) fun _ =>
+  refine preservesAt_bind (preservesAt_fillConstProg (Or.inl ha)) fun _ =>
+    preservesAt_bind (preservesAt_fillConstProg (Or.inl ha_flip)) fun _ =>
     preservesAt_bind (preservesAt_iterate (fun _ => ?_) _ _) fun _ => preservesAt_pure _ _
   refine preservesAt_bind (preservesAt_read _ _) fun _ =>
     preservesAt_bind (preservesAt_read _ _) fun _ =>
@@ -822,7 +822,7 @@ theorem incOdomProg_base3At (n L : ℕ) (s : Memory.State) :
 @[expose] def compressProg (d : ((ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ := do
   let n := CompressCfg.n d
   let L := d.2
-  fillRange ((digitBase n, 0), L)
+  fillConstProg (digitBase n) 0 L
   let res ← boundedWhile (fun _ (st : ℕ × ℕ) => st.1 = 0) guessStep d (3 ^ L) (0, 0)
   pure res.2
 
@@ -832,7 +832,7 @@ private theorem compressProg_realizes :
       (fun w d _ => Fits w (octWorkspace d.1.1.1) ∧ d.2 ≤ d.1.1.1)
       (fun _ _ => 0) := by
   unfold compressProg
-  realize [fillRange_realizes, guessStep_realizes]
+  realize [realizes_fillConstProg_of_fits, guessStep_realizes]
   all_goals
     obtain ⟨hw, hL⟩ := h
     dsimp -failIfUnchanged only [octWorkspace, digitBase, CompressCfg.n] at *
@@ -932,8 +932,8 @@ theorem clientResult_octStep_fst (d : (ℕ × ℕ) × (ℕ × ℕ)) (s : Memory.
   let n ← Memory.read 1
   let k ← Memory.read 2
   let _ ← Memory.alloc (octScratch n)
-  fillRange ((sepBase n, 0), n)
-  fillRange ((colBase n, 0), n)
+  fillConstProg (sepBase n) 0 n
+  fillConstProg (colBase n) 0 n
   let res ← iterate octStep (n, k) n (0, 1)
   pure res.2
 
@@ -944,7 +944,7 @@ theorem octProg_realizes :
       (fun w _ s => s.frontier = 3 + s.mem 1 * s.mem 1 ∧ Fits w (octWorkspace (s.mem 1)))
       (fun _ _ => 0) := by
   unfold octProg
-  realize [fillRange_realizes, octStep_realizes]
+  realize [realizes_fillConstProg_of_fits, octStep_realizes]
   all_goals
     obtain ⟨hfr, hw⟩ := h
     dsimp -failIfUnchanged only [octWorkspace, octScratch, sepBase, colBase, splitCount] at *

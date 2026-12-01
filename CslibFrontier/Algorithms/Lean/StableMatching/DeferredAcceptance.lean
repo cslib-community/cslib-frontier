@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.StableMatching.Basic
+public import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.DeferredAcceptance
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.Group.Action.Defs
@@ -28,9 +29,10 @@ records, for each proposer `p`, how many receivers have turned `p`
 down; `p` currently proposes to its next choice. While some receiver receives proposals from two
 proposers, it turns down the one it likes less, which moves on to its next choice. The step
 function always turns down the first outranked proposer in index order, so `deferredAcceptance`
-is a definite function that `decide` evaluates on concrete instances. The proofs use only
-`step_cases` and the invariant `Inv`, so they adapt to any rejection order; order independence is
-not stated as a theorem here.
+is a definite function that `decide` evaluates on concrete instances. The proposal bound follows
+from `step_cases` and the invariant `Inv`. Viewing a complete market as one with incomplete lists
+preserves each round of the run, so the stability and proposer-optimality proofs transfer from
+the incomplete-list algorithm.
 
 ## Main definitions
 
@@ -38,9 +40,11 @@ not stated as a theorem here.
 * `Instance.finalState`: the state after `(n - 1)^2` steps, which is fixed.
 * `Instance.deferredAcceptance`: the proposer-proposing deferred-acceptance matching.
 * `Instance.proposals`: the number of proposals made, `∑ p, (finalState p + 1)`.
+* `Instance.toIncompleteInstance`: view a complete-list market as an incomplete-list market.
 
 ## Main results
 
+* `Instance.deferredAcceptance_toIncompleteInstance`: both algorithms compute the same matching.
 * `Instance.step_run_fixed`, `Instance.run_eq_finalState`: the run stops after at most
   `(n - 1)^2` rejections.
 * `Instance.proposals_le`: at most `n^2 - n + 1` proposals are made (see [GusfieldIrving1989]);
@@ -74,6 +78,56 @@ namespace Cslib.Algorithms.Lean.StableMatching
 namespace Instance
 
 variable {n : ℕ} (I : Instance n)
+
+/-- A complete-list market as a market with incomplete lists: every agent lists every agent of
+the other side, from most to least preferred. -/
+@[expose] def toIncompleteInstance : IncompleteInstance n n where
+  propPref p := List.ofFn (I.propPref p)
+  recvPref r := List.ofFn (I.recvPref r)
+
+theorem mem_toIncompleteInstance_propPref (p r : Fin n) :
+    r ∈ I.toIncompleteInstance.propPref p :=
+  List.mem_ofFn.2 ⟨_, (I.propPref p).apply_symm_apply r⟩
+
+theorem mem_toIncompleteInstance_recvPref (r p : Fin n) :
+    p ∈ I.toIncompleteInstance.recvPref r :=
+  List.mem_ofFn.2 ⟨_, (I.recvPref r).apply_symm_apply p⟩
+
+/-- In the list of a permutation, an agent's position is its rank. -/
+private theorem idxOf_ofFn_perm (σ : Equiv.Perm (Fin n)) (a : Fin n) :
+    (List.ofFn σ).idxOf a = (σ.symm a).val := by
+  simpa [σ.apply_symm_apply a] using
+    (List.nodup_ofFn.2 σ.injective).idxOf_getElem (σ.symm a).val (by simp)
+
+theorem toIncompleteInstance_propRank_some (p r : Fin n) :
+    I.toIncompleteInstance.propRank p (some r) = (I.propRank p r).val :=
+  idxOf_ofFn_perm _ r
+
+theorem toIncompleteInstance_recvRank_some (r p : Fin n) :
+    I.toIncompleteInstance.recvRank r (some p) = (I.recvRank r p).val :=
+  idxOf_ofFn_perm _ p
+
+theorem toIncompleteInstance_propRank_none (p : Fin n) :
+    I.toIncompleteInstance.propRank p none = n :=
+  List.length_ofFn
+
+theorem toIncompleteInstance_recvRank_none (r : Fin n) :
+    I.toIncompleteInstance.recvRank r none = n :=
+  List.length_ofFn
+
+/-- Exchanging the sides commutes with forgetting completeness. -/
+theorem toIncompleteInstance_swap : I.swap.toIncompleteInstance = I.toIncompleteInstance.swap :=
+  rfl
+
+/-- A perfect matching is stable for the complete-list market exactly when it is stable as a
+partial matching for the same market viewed with incomplete lists. -/
+theorem isStable_toIncompleteInstance_iff (μ : Matching n) :
+    I.toIncompleteInstance.IsStable μ.toPEquiv ↔ I.IsStable μ := by
+  have hIR : I.toIncompleteInstance.IsIndividuallyRational μ.toPEquiv := fun p r _ =>
+    ⟨I.mem_toIncompleteInstance_propPref p r, I.mem_toIncompleteInstance_recvPref r p⟩
+  simp only [IncompleteInstance.IsStable, hIR, true_and, IncompleteInstance.IsBlockingPair,
+    Equiv.toPEquiv_apply, ← Equiv.toPEquiv_symm, toIncompleteInstance_propRank_some,
+    toIncompleteInstance_recvRank_some, IsStable, isBlockingPair_iff, Fin.lt_def]
 
 /-- A deferred-acceptance state: `s p` is the number of receivers that have turned proposer `p`
 down so far. Proposer `p` currently proposes to its choice of rank `s p`. -/
@@ -342,67 +396,61 @@ theorem propRank_deferredAcceptance (p : Fin n) :
     (I.propRank p (I.deferredAcceptance p)).val = I.finalState p := by
   rw [deferredAcceptance_apply, I.target_of_lt (I.inv_finalState.lt p), propRank_propPref]
 
-/-- Deferred acceptance outputs a stable matching ([GaleShapley1962], Theorem 1). -/
-theorem isStable_deferredAcceptance : I.IsStable I.deferredAcceptance := by
-  rintro p r ⟨hp, hr⟩
-  obtain ⟨q, hq, hqp⟩ := I.inv_finalState.rejected p (I.propRank p r)
-    (by rwa [← propRank_deferredAcceptance])
-  rw [propPref_propRank] at hq hqp
-  have hsymm : I.deferredAcceptance.symm r = q :=
-    I.deferredAcceptance.injective (by simp [deferredAcceptance_apply, hq])
-  exact lt_asymm (hsymm ▸ hr) hqp
+private theorem target_toIncompleteInstance {s : State n} (hs : ∀ p, s p < n) (p : Fin n) :
+    I.toIncompleteInstance.target s p = some (I.target s p) := by
+  rw [IncompleteInstance.target, toIncompleteInstance, List.getElem?_ofFn, dite_eq_left (hs p),
+    I.target_of_lt (hs p)]
 
+private theorem rejected_toIncompleteInstance_iff {s : State n} (hs : ∀ p, s p < n)
+    (p : Fin n) : I.toIncompleteInstance.Rejected s p ↔ I.Outranked s p := by
+  simp only [IncompleteInstance.Rejected, IncompleteInstance.TurnsDown,
+    I.target_toIncompleteInstance hs, Option.some.injEq, mem_toIncompleteInstance_recvPref,
+    not_true_eq_false, false_or, toIncompleteInstance_recvRank_some, ← Fin.lt_def]
+  constructor
+  · rintro ⟨_, rfl, q, hq, hpq⟩
+    exact ⟨q, hq, hpq⟩
+  · rintro ⟨q, hq, hpq⟩
+    exact ⟨_, rfl, q, hq, hpq⟩
 
-/-- No proposer has been turned down by a receiver it is matched to in the stable matching `ν`. -/
-private def NoStableRejected (ν : Matching n) (s : State n) : Prop :=
-  ∀ p (k : Fin n), k.val < s p → ν p ≠ I.propPref p k
-
-private theorem noStableRejected_init (ν : Matching n) : I.NoStableRejected ν (fun _ => 0) :=
-  fun _ _ hk => absurd hk (Nat.not_lt_zero _)
-
-private theorem noStableRejected_update {ν : Matching n} (hν : I.IsStable ν) {s : State n}
-    (hs : I.Inv s) (hN : I.NoStableRejected ν s) {p : Fin n} (hp : I.Outranked s p) :
-    I.NoStableRejected ν (Function.update s p (s p + 1)) := by
-  intro x k hk
-  rcases eq_or_ne x p with rfl | hxp
-  · rw [Function.update_self] at hk
-    rcases Nat.lt_or_ge k.val (s x) with h | h
-    · exact hN x k h
-    · obtain rfl : k = ⟨s x, hs.lt x⟩ := Fin.ext (Nat.le_antisymm (Nat.le_of_lt_succ hk) h)
-      rw [← I.target_of_lt (hs.lt x)]
-      intro hνx
-      obtain ⟨y, hy, hyx⟩ := hp
-      have hνy : ν y ≠ I.target s x := fun h =>
-        I.ne_of_outranks hyx (ν.injective (h.trans hνx.symm))
-      have hrank : I.propRank y (I.target s y) < I.propRank y (ν y) := by
-        have hge : ¬ (I.propRank y (ν y)).val < s y := fun hlt =>
-          hN y _ hlt (propPref_propRank I y (ν y)).symm
-        rw [I.target_of_lt (hs.lt y), propRank_propPref]
-        refine lt_of_le_of_ne (by simp only [Fin.le_def]; omega) fun h => hνy ?_
-        rw [← hy, I.target_of_lt (hs.lt y), h, propPref_propRank]
-      exact hν y (I.target s x) ⟨hy ▸ hrank,
-        ((congrArg ν.symm hνx).symm.trans (Equiv.symm_apply_apply ν x)).symm ▸ hyx⟩
-  · exact hN x k (Function.update_of_ne hxp (s p + 1) s ▸ hk)
-
-private theorem noStableRejected_run {ν : Matching n} (hν : I.IsStable ν) (k : ℕ) :
-    I.NoStableRejected ν (I.run k) := by
+private theorem run_toIncompleteInstance (k : ℕ) : I.toIncompleteInstance.run k = I.run k := by
   induction k with
-  | zero => exact I.noStableRejected_init ν
+  | zero => rfl
   | succ k ih =>
-    rw [run, Function.iterate_succ_apply', ← run]
-    rcases I.step_cases (I.run k) with ⟨h, -⟩ | ⟨p, hp, h⟩
-    · rw [h]; exact ih
-    · rw [h]; exact I.noStableRejected_update hν (I.inv_run k) ih hp
+    rw [IncompleteInstance.run_succ, I.run_succ, ih, IncompleteInstance.step, step]
+    simp only [I.rejected_toIncompleteInstance_iff (I.inv_run k).lt]
+    cases (List.finRange n).find? (fun p => decide (I.Outranked (I.run k) p)) <;> rfl
+
+private theorem finalState_toIncompleteInstance :
+    I.toIncompleteInstance.finalState = I.finalState := by
+  rw [IncompleteInstance.finalState, run_toIncompleteInstance]
+  apply I.run_eq_finalState
+  change (n - 1) ^ 2 ≤ ∑ p, (List.ofFn (I.propPref p)).length
+  simpa [Finset.sum_const, pow_two] using
+    Nat.mul_le_mul (Nat.sub_le n 1) (Nat.sub_le n 1)
+
+/-- Deferred acceptance for incomplete lists, run on a complete-list market, computes the same
+matching as deferred acceptance for complete lists. -/
+theorem deferredAcceptance_toIncompleteInstance :
+    I.toIncompleteInstance.deferredAcceptance = I.deferredAcceptance.toPEquiv := by
+  apply PEquiv.ext
+  intro p
+  change I.toIncompleteInstance.target I.toIncompleteInstance.finalState p =
+    some (I.target I.finalState p)
+  rw [finalState_toIncompleteInstance, I.target_toIncompleteInstance I.inv_finalState.lt]
+
+/-- Deferred acceptance outputs a stable matching ([GaleShapley1962], Theorem 1). -/
+theorem isStable_deferredAcceptance : I.IsStable I.deferredAcceptance :=
+  (I.isStable_toIncompleteInstance_iff _).1
+    (I.deferredAcceptance_toIncompleteInstance ▸ I.toIncompleteInstance.isStable_deferredAcceptance)
 
 /-- Proposer-optimality ([GaleShapley1962], Theorem 2): every proposer weakly prefers its
 deferred-acceptance partner to its partner in any stable matching. -/
 theorem propRank_deferredAcceptance_le {ν : Matching n} (hν : I.IsStable ν) (p : Fin n) :
     I.propRank p (I.deferredAcceptance p) ≤ I.propRank p (ν p) := by
-  rw [Fin.le_def, propRank_deferredAcceptance]
-  by_contra h
-  exact I.noStableRejected_run hν ((n - 1) ^ 2) p _ (by rw [← finalState]; omega)
-    (propPref_propRank I p (ν p)).symm
-
+  have h := I.toIncompleteInstance.propRank_deferredAcceptance_le_of_isStable
+    ((I.isStable_toIncompleteInstance_iff ν).2 hν) p
+  simpa only [deferredAcceptance_toIncompleteInstance, Equiv.toPEquiv_apply,
+    toIncompleteInstance_propRank_some, Fin.le_def] using h
 
 /-- The number of proposals made by deferred acceptance: proposer `p` proposed to its first
 `finalState p + 1` choices. -/

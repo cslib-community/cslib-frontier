@@ -42,6 +42,9 @@ the full soft-heap invariant `SHInv`, pool initialization/allocation specificati
   exact rational potential function over the root list parameterized by rank threshold `rt`.
 * `Cslib.DataStructure.PriorityQueue.WordRAM.SoftHeap.SHInv`: full pool, structural, and
   amortized rank-birth invariant.
+* `Cslib.DataStructure.PriorityQueue.WordRAM.SoftHeap.forestEntries`, `forestItems`,
+  `forestNodeIds`, `forestItemIds`: the entries, items and pool ids of a root list, with `@[simp]`
+  equations for `[]`, `::` and `++`.
 
 ## Main results
 
@@ -430,6 +433,52 @@ theorem totalPhi_nonneg (rt : ℕ) (roots : List SHTree) : 0 ≤ totalPhi rt roo
 /-- All 1-based item pool indices across all roots in `roots`. -/
 @[expose] def forestItemIds (roots : List SHTree) : List ℕ :=
   roots.flatMap SHTree.itemIds
+
+/-- `forestEntries` of the empty forest is empty. -/
+@[simp] theorem forestEntries_nil : forestEntries [] = [] := rfl
+
+/-- `forestEntries` of `t :: ts` splits into `t` and `ts`. -/
+@[simp] theorem forestEntries_cons (t : SHTree) (ts : List SHTree) :
+    forestEntries (t :: ts) = t.allEntries ++ forestEntries ts := List.flatMap_cons ..
+
+/-- `forestEntries` distributes over list append. -/
+@[simp] theorem forestEntries_append (xs ys : List SHTree) :
+    forestEntries (xs ++ ys) = forestEntries xs ++ forestEntries ys := List.flatMap_append ..
+
+/-- `forestItems` of the empty forest is empty. -/
+@[simp] theorem forestItems_nil : forestItems [] = [] := rfl
+
+/-- `forestItems` of `t :: ts` splits into `t` and `ts`. -/
+@[simp] theorem forestItems_cons (t : SHTree) (ts : List SHTree) :
+    forestItems (t :: ts) = t.allItems ++ forestItems ts := by
+  simp [forestItems, SHTree.allItems]
+
+/-- `forestItems` distributes over list append. -/
+@[simp] theorem forestItems_append (xs ys : List SHTree) :
+    forestItems (xs ++ ys) = forestItems xs ++ forestItems ys := by
+  simp [forestItems]
+
+/-- `forestNodeIds` of the empty forest is empty. -/
+@[simp] theorem forestNodeIds_nil : forestNodeIds [] = [] := rfl
+
+/-- `forestNodeIds` of `t :: ts` splits into `t` and `ts`. -/
+@[simp] theorem forestNodeIds_cons (t : SHTree) (ts : List SHTree) :
+    forestNodeIds (t :: ts) = t.nodeIds ++ forestNodeIds ts := List.flatMap_cons ..
+
+/-- `forestNodeIds` distributes over list append. -/
+@[simp] theorem forestNodeIds_append (xs ys : List SHTree) :
+    forestNodeIds (xs ++ ys) = forestNodeIds xs ++ forestNodeIds ys := List.flatMap_append ..
+
+/-- `forestItemIds` of the empty forest is empty. -/
+@[simp] theorem forestItemIds_nil : forestItemIds [] = [] := rfl
+
+/-- `forestItemIds` of `t :: ts` splits into `t` and `ts`. -/
+@[simp] theorem forestItemIds_cons (t : SHTree) (ts : List SHTree) :
+    forestItemIds (t :: ts) = t.itemIds ++ forestItemIds ts := List.flatMap_cons ..
+
+/-- `forestItemIds` distributes over list append. -/
+@[simp] theorem forestItemIds_append (xs ys : List SHTree) :
+    forestItemIds (xs ++ ys) = forestItemIds xs ++ forestItemIds ys := List.flatMap_append ..
 
 /-- Cells belonging to the soft-heap pool slice anchored at `(ic₀, nc₀)` with capacities
 `(maxItems, maxNodes)`. -/
@@ -921,38 +970,25 @@ private theorem SHInv.pools_disj_node_item {w ic₀ nc₀ maxItems maxNodes : �
     h.nodeBase + 12 * nid + j ≠ h.itemBase + 3 * iid + k := by
   rcases hinv.pools_disj with hd | hd <;> omega
 
+/-- A duplicate-free list of naturals in `(a, b]` has length at most `b - a`. -/
+private theorem length_le_of_nodup_Ioc {a b : ℕ} {S : List ℕ} (hS : S.Nodup)
+    (hSn : ∀ s ∈ S, a < s ∧ s ≤ b) : S.length ≤ b - a :=
+  (List.toFinset_card_of_nodup hS).symm.trans_le <|
+    (Finset.card_le_card fun s hs => Finset.mem_Ioc.mpr (hSn s (List.mem_toFinset.mp hs))).trans_eq
+      (Nat.card_Ioc a b)
+
 private theorem tree_phi_le_fuel {rt ic₀ nc₀ maxItems : ℕ} {t : SHTree}
     (hid_nd : t.itemIds.Nodup)
     (hid_rng : ∀ id ∈ t.itemIds, ic₀ < id ∧ id ≤ maxItems)
     (hnd : t.nodeIds.Nodup)
     (hnd_rng : ∀ id ∈ t.nodeIds, nc₀ < id ∧ id ≤ nc₀ + 2 * (maxItems - ic₀)) :
     t.phi rt + 5 ≤ 5 * ((shFuelBound rt maxItems : ℕ) : ℚ) := by
-  have hit_nd : (t.itemIds.map (fun id => id - (ic₀ + 1))).Nodup := by
-    refine List.Nodup.map_on ?_ hid_nd
-    intro a ha b hb hab
-    have := (hid_rng a ha).1
-    have := (hid_rng b hb).1
-    omega
   have hall_len : t.allItems.length ≤ maxItems := by
-    rw [← List.length_map (f := SHItem.id), ← List.length_map (f := fun id => id - (ic₀ + 1))]
-    refine List.length_le_of_nodup_lt hit_nd ?_
-    intro y hy
-    rcases List.mem_map.mp hy with ⟨id, hid, rfl⟩
-    have := hid_rng id hid
-    omega
-  have hnc_nd : (t.nodeIds.map (fun id => id - (nc₀ + 1))).Nodup := by
-    refine List.Nodup.map_on ?_ hnd
-    intro a ha b hb hab
-    have := (hnd_rng a ha).1
-    have := (hnd_rng b hb).1
-    omega
+    have := length_le_of_nodup_Ioc hid_nd hid_rng
+    rw [SHTree.itemIds, List.length_map] at this; omega
   have hnc_len : t.nodeCount ≤ 2 * maxItems := by
-    rw [← t.nodeIds_length, ← List.length_map (fun id => id - (nc₀ + 1))]
-    refine List.length_le_of_nodup_lt hnc_nd ?_
-    intro y hy
-    rcases List.mem_map.mp hy with ⟨id, hid, rfl⟩
-    have := hnd_rng id hid
-    omega
+    have := length_le_of_nodup_Ioc hnd hnd_rng
+    rw [t.nodeIds_length] at this; omega
   have hphi_it : t.itemPhiSum rt ≤ (2 * (rt : ℚ) + 3) * (t.allItems.length : ℚ) := by
     simpa [SHTree.allItems] using t.itemPhiSum_le rt
   have hall_q : (t.allItems.length : ℚ) ≤ (maxItems : ℚ) := by exact_mod_cast hall_len
@@ -1392,6 +1428,88 @@ private theorem mem_forestItemIds {t : SHTree} {roots : List SHTree} (ht : t ∈
     {it : SHItem} (hit : it ∈ t.allItems) : it.id ∈ forestItemIds roots :=
   List.mem_flatMap.mpr ⟨t, ht, List.mem_map_of_mem hit⟩
 
+private theorem nodeIds_sub_mid (pre : List SHTree) (t : SHTree) (suf : List SHTree) :
+    t.nodeIds.Sublist (forestNodeIds (pre ++ [t] ++ suf)) := by
+  simp only [forestNodeIds_append, forestNodeIds_cons, forestNodeIds_nil, List.append_nil]
+  exact (List.sublist_append_right _ _).trans (List.sublist_append_left _ _)
+
+private theorem itemIds_sub_mid (pre : List SHTree) (t : SHTree) (suf : List SHTree) :
+    t.itemIds.Sublist (forestItemIds (pre ++ [t] ++ suf)) := by
+  simp only [forestItemIds_append, forestItemIds_cons, forestItemIds_nil, List.append_nil]
+  exact (List.sublist_append_right _ _).trans (List.sublist_append_left _ _)
+
+/-- Replacing the middle tree `x` of a forest by a tree `x'` whose ids are distinct and among
+those of `x` keeps the forest's ids distinct. -/
+private theorem flatMap_replace_mid_nodup {β : Type} {f : SHTree → List β}
+    {pre suf : List SHTree} {x x' : SHTree} (h : ((pre ++ [x] ++ suf).flatMap f).Nodup)
+    (hnd : (f x').Nodup) (hsub : ∀ a ∈ f x', a ∈ f x) :
+    ((pre ++ [x'] ++ suf).flatMap f).Nodup := by
+  simp only [List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil] at h ⊢
+  rw [List.nodup_append, List.nodup_append] at h ⊢
+  obtain ⟨⟨hA, -, hAX⟩, hB, hAXB⟩ := h
+  refine ⟨⟨hA, hnd, fun a ha b hb => hAX a ha b (hsub b hb)⟩, hB, fun a ha b hb => ?_⟩
+  rcases List.mem_append.mp ha with ha | ha
+  exacts [hAXB a (List.mem_append_left _ ha) b hb,
+    hAXB a (List.mem_append_right _ (hsub a ha)) b hb]
+
+/-- Replacing the middle tree `x` of a forest by a tree `x'` whose ids are among those of `x`
+only removes ids. -/
+private theorem flatMap_replace_mid_mem {β : Type} {f : SHTree → List β}
+    {pre suf : List SHTree} {x x' : SHTree} (hsub : ∀ a ∈ f x', a ∈ f x) {a : β}
+    (ha : a ∈ (pre ++ [x'] ++ suf).flatMap f) : a ∈ (pre ++ [x] ++ suf).flatMap f := by
+  simp only [List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil,
+    List.mem_append] at ha ⊢
+  rcases ha with (h | h) | h
+  exacts [Or.inl (Or.inl h), Or.inl (Or.inr (hsub a h)), Or.inr h]
+
+/-- The root ids of a forest occur, in order, among its node ids. -/
+private theorem map_rootId_sublist_forestNodeIds (roots : List SHTree) :
+    (roots.map SHTree.rootId).Sublist (forestNodeIds roots) := by
+  induction roots with
+  | nil => simp
+  | cons t ts ih =>
+    cases t with
+    | node id _ _ _ l r =>
+      simp only [List.map_cons, forestNodeIds_cons, SHTree.nodeIds_node, SHTree.rootId,
+        List.cons_append]
+      exact (ih.trans (List.sublist_append_right _ _)).cons_cons id
+
+private theorem mem_append_mid_of_mem {α : Type} {pre suf : List α} {x t : α}
+    (ht : t ∈ pre ++ suf) : t ∈ pre ++ [x] ++ suf :=
+  List.mem_append.mpr ((List.mem_append.mp ht).imp (List.mem_append_left _) id)
+
+/-- In a forest with distinct ids, the ids of a tree beside the middle tree `x` are not ids
+of `x`. -/
+private theorem flatMap_mid_disjoint {β : Type} {f : SHTree → List β} {pre suf : List SHTree}
+    {x t : SHTree} (h : ((pre ++ [x] ++ suf).flatMap f).Nodup) (ht : t ∈ pre ++ suf) {a : β}
+    (ha : a ∈ f t) : a ∉ f x := by
+  simp only [List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil,
+    List.nodup_append, List.mem_append] at h
+  intro hx
+  rcases List.mem_append.mp ht with ht | ht
+  · exact h.1.2.2 a (List.mem_flatMap.mpr ⟨t, ht, ha⟩) a hx rfl
+  · exact h.2.2 a (Or.inr hx) a (List.mem_flatMap.mpr ⟨t, ht, ha⟩) rfl
+
+/-- The node and item ids of `roots` are distinct and lie in the pool slices `(nc₀, B]` and
+`(ic₀, I]`, and every other node of `(nc₀, B]` has an empty item list in `mem`. -/
+private structure ForestPoolIds (nc₀ B ic₀ I nodeBase : ℕ) (roots : List SHTree)
+    (mem : ℕ → ℕ) : Prop where
+  nodeIds_nodup : (forestNodeIds roots).Nodup
+  nodeIds_range : ∀ id ∈ forestNodeIds roots, nc₀ < id ∧ id ≤ B
+  itemIds_nodup : (forestItemIds roots).Nodup
+  itemIds_range : ∀ id ∈ forestItemIds roots, ic₀ < id ∧ id ≤ I
+  dead_nodes_empty : ∀ idx, nc₀ < idx → idx ≤ B → idx ∉ forestNodeIds roots →
+    mem (nodeBase + 12 * idx + 4) = 0
+
+/-- `ForestPoolIds` depends on memory only through the item-list heads of the pool nodes. -/
+private theorem ForestPoolIds.congr {nc₀ B ic₀ I nodeBase : ℕ} {roots : List SHTree}
+    {mem mem' : ℕ → ℕ} (h : ForestPoolIds nc₀ B ic₀ I nodeBase roots mem)
+    (hagree : ∀ idx, nc₀ < idx → idx ≤ B →
+      mem' (nodeBase + 12 * idx + 4) = mem (nodeBase + 12 * idx + 4)) :
+    ForestPoolIds nc₀ B ic₀ I nodeBase roots mem' :=
+  ⟨h.nodeIds_nodup, h.nodeIds_range, h.itemIds_nodup, h.itemIds_range,
+    fun idx h1 h2 hnot => (hagree idx h1 h2).trans (h.dead_nodes_empty idx h1 h2 hnot)⟩
+
 
 private theorem SHTree.Valid.rank_le_of_countRank_pos {rt lb r : ℕ} {t : SHTree}
     (ht : t.Valid rt lb) (hpos : 0 < t.countRank r) : r ≤ t.rank := by
@@ -1512,19 +1630,6 @@ private theorem SHInv.forestEntries_length_le {w ic₀ nc₀ maxItems maxNodes :
     (forestEntries roots).length ≤ h.itemCount - ic₀ := by
   have hlen : (forestItemIds roots).length = (forestEntries roots).length := by
     simp [forestItemIds, forestEntries, SHTree.itemIds, SHTree.allItems]
-  have hnd : ((forestItemIds roots).map (fun id => id - (ic₀ + 1))).Nodup := by
-    refine List.Nodup.map_on ?_ hinv.itemIds_nodup
-    intro a ha b hb _
-    have ha' := (hinv.itemIds_range a ha).1
-    have hb' := (hinv.itemIds_range b hb).1
-    omega
-  have hle : (forestItemIds roots).length ≤ h.itemCount - ic₀ := by
-    rw [← List.length_map (f := fun id => id - (ic₀ + 1))]
-    refine List.length_le_of_nodup_lt hnd ?_
-    intro y hy
-    rcases List.mem_map.mp hy with ⟨id, hid, rfl⟩
-    have hid' := hinv.itemIds_range id hid
-    omega
-  omega
+  exact hlen ▸ length_le_of_nodup_Ioc hinv.itemIds_nodup hinv.itemIds_range
 
 end Cslib.DataStructure.PriorityQueue.WordRAM.SoftHeap

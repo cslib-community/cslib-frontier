@@ -133,7 +133,7 @@ omit [Finite Q] in
 @[expose] def outcome (e : Q ≃ Fin s) : ScheduleSearch.Args × State k Q → Option Bool
   | ((_, b, _), .inr (.inl ((_, _, _, _, m, _, _), (p, _, r), bank, _, _))) =>
     RootDecision.classify k e (b, Cslib.TreeEval.Ary.Packed.RawController.Output.decode
-      ((Encoding.width k s b, m, p, r, 0), bank))
+      ⟨⟨Encoding.width k s b, m, p, r, 0⟩, bank⟩)
   | _ => none
 
 open Cslib.TreeEval.Ary.Packed in
@@ -154,8 +154,9 @@ theorem outcome_inSpace (e : Q ≃ Fin s) : ComputableInSpace (outcome (k := k) 
   have hr := hpar.snd'.snd'
   have hbank := hraw.fst'
   have hwidth := budget_comp_linear (Encoding.width_inSpace k s) hb
-  have hdecodeArgs := budget_prod (budget_prod hwidth (budget_prod hm (budget_prod hp
-    (budget_prod hr (budget_const (encB := encNat) 0))))) hbank
+  have hdecodeArgs := RawController.Output.encArgs_mk_budget
+    (RawController.Output.encParams_mk_budget hwidth hm hp hr
+      (budget_const (encB := encNat) 0)) hbank
   have hword := budget_comp_linear listToBits
     (budget_comp_linear RawController.Output.decode_inSpace hdecodeArgs)
   have hroot := budget_comp_linear (RootDecision.classify_inSpace (k := k) e)

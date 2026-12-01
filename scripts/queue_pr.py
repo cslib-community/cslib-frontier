@@ -6,9 +6,11 @@ Usage: python3 scripts/queue_pr.py PR SHA [--wait MINUTES] [--hold-hubs | --allo
 
 This is the queueing half of approve-and-queue (AGENTS.md, "Approve and queue"). It refuses
 unless the pull request is open, not a draft, based on `main`, has head SHA, and merges cleanly
-into its base, and the required check (`REQUIRED_CHECKS`) has succeeded at SHA. All pages of check
-contexts are read from the same commit before selecting each required check's latest attempt.
-While that check is still running it waits up to `--wait` minutes (default 0: report and stop);
+into its base, the required check (`REQUIRED_CHECKS`) has succeeded at SHA, and no other check
+run's latest completed attempt has failed (`FAILED_CONCLUSIONS`). All pages of check contexts are
+read from the same commit before selecting each `(name, app)` pair's latest attempt.
+While that required check is still running it waits up to `--wait` minutes (default 0: report and
+stop) without waiting on running non-required checks;
 it always waits briefly for GitHub to compute mergeability. Just before enqueueing, if other pull
 requests are already ahead in the merge queue, it replays that queue prefix in a full local Git
 repository (supporting `GIT_DIR`, including bare repositories) and refuses on a textual conflict or
@@ -35,7 +37,10 @@ records, each a whole line outside fenced code blocks:
 - verdicts: posts whose first non-empty line begins `**APPROVE** at SHA` or
   `**REQUEST_CHANGES** at SHA`, naming the reviewer as ` by ID`.
 It refuses while a hold is in force, while another reviewer's claim on the head is unexpired, or
-when a `**REQUEST_CHANGES**` at the head is not followed by a later `**APPROVE**` there.
+when a `**REQUEST_CHANGES**` at the head is not cleared by a later `**APPROVE**` there from the
+same reviewer or containing an unfenced `Supersedes: <reviewer-id> — <reason>` line (`-` and `:`
+separators also accepted, or `Supersedes: <reason>` when the `**REQUEST_CHANGES**` has no
+` by <id>`).
 `--reviewer ID` exempts your own claim.
 When the PR changes modules under `CslibFrontier/`, it also refuses unless an `**APPROVE**` at the
 head has a `Scope:` line that leads, through verdicts with `Scope: delta from SHA` or
@@ -79,6 +84,9 @@ REPO = "cslib-community/cslib-frontier"
 # The checks the `main` ruleset requires (Settings → Rules → main), each with the GitHub App that
 # must report it (15368 is GitHub Actions), as the ruleset pins them; keep in sync with it.
 REQUIRED_CHECKS = {"ci-checks": 15368}
+# Completed conclusions that block enqueueing on any non-required check's latest attempt.
+# `SKIPPED`, `NEUTRAL`, `CANCELLED` and `STALE` are ignored; running non-required checks are not waited on.
+FAILED_CONCLUSIONS = frozenset({"FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"})
 POLL_SECONDS = 30
 # GitHub computes mergeability lazily, so the first query can return UNKNOWN; re-ask this often.
 MERGEABLE_RETRIES, MERGEABLE_SECONDS = 10, 3
@@ -346,6 +354,37 @@ def fetch_discussion(pr_id: str) -> tuple:
     return pr["body"], tuple(sorted(comments)), tuple(sorted(reviews)), tuple(sorted(threads))
 
 
+def _latest_check_runs(pr: dict, *, completed_only: bool = False) -> dict[tuple[str, int | None], dict]:
+    """Latest `CheckRun` per `(name, app_id)` on the PR's latest commit.
+
+    With `completed_only=False`, missing `startedAt` sorts newest via `"~"` so an unstarted rerun
+    marks a required check pending. With `completed_only=True`, in-flight runs are ignored so they
+    cannot mask an older completed failure, and missing `startedAt` sorts before real timestamps
+    via `""` (breaking ties by list index).
+    """
+    commits = pr["commits"]["nodes"]
+    rollup = commits[0]["commit"].get("statusCheckRollup") if commits else None
+    contexts = rollup["contexts"]["nodes"] if rollup else []
+    grouped: dict[tuple[str, int | None], list[tuple[int, dict]]] = {}
+    for index, context in enumerate(contexts):
+        name = context.get("name")
+        if not isinstance(name, str) or not name:
+            continue
+        if completed_only and context.get("status") != "COMPLETED":
+            continue
+        app = ((context.get("checkSuite") or {}).get("app") or {}).get("databaseId")
+        grouped.setdefault((name, app), []).append((index, context))
+    if completed_only:
+        return {
+            key: max(runs, key=lambda item: (item[1].get("startedAt") or "", item[0]))[1]
+            for key, runs in grouped.items()
+        }
+    return {
+        key: max(runs, key=lambda item: item[1].get("startedAt") or "~")[1]
+        for key, runs in grouped.items()
+    }
+
+
 def check_state(pr: dict) -> tuple[str, list[str]]:
     """Combined state of the required checks on the PR's latest commit, with failing names.
 
@@ -354,24 +393,29 @@ def check_state(pr: dict) -> tuple[str, list[str]]:
     failed). `success` when every required check's latest run succeeded, `pending` while one is
     missing or running, `failure` otherwise.
     """
-    commits = pr["commits"]["nodes"]
-    rollup = commits[0]["commit"].get("statusCheckRollup") if commits else None
-    contexts = rollup["contexts"]["nodes"] if rollup else []
+    latest_runs = _latest_check_runs(pr)
     pending, failed = False, []
-    for name, app in REQUIRED_CHECKS.items():
-        runs = [c for c in contexts if c.get("name") == name
-                and ((c.get("checkSuite") or {}).get("app") or {}).get("databaseId") == app]
-        if not runs:
+    for key in REQUIRED_CHECKS.items():
+        latest = latest_runs.get(key)
+        if latest is None:
             pending = True
             continue
-        latest = max(runs, key=lambda c: c.get("startedAt") or "~")
         if latest.get("status") != "COMPLETED":
             pending = True
         elif latest.get("conclusion") != "SUCCESS":
-            failed.append(name)
+            failed.append(key[0])
     if failed:
         return "failure", failed
     return ("pending" if pending else "success"), []
+
+
+def failed_other_checks(pr: dict) -> list[str]:
+    """Sorted names of non-required check runs whose latest completed attempt failed."""
+    required = set(REQUIRED_CHECKS.items())
+    return sorted({
+        name for (name, app), latest in _latest_check_runs(pr, completed_only=True).items()
+        if (name, app) not in required and latest.get("conclusion") in FAILED_CONCLUSIONS
+    })
 
 
 def assess(pr: dict, sha: str) -> tuple[str, list[str]]:
@@ -403,6 +447,8 @@ def assess(pr: dict, sha: str) -> tuple[str, list[str]]:
     state, failed = check_state(pr)
     if state == "failure":
         reasons.append(f"required checks failed at the approved head: {', '.join(failed)}")
+    if other_failed := failed_other_checks(pr):
+        reasons.append(f"other checks failed at the approved head: {', '.join(other_failed)}")
     if reasons:
         return "refused", reasons
     waiting = []
@@ -443,6 +489,9 @@ CLAIM_LEASE = datetime.timedelta(minutes=45)  # the longest lease a claim line c
 # `owner=maintainer` names Samuel, whose GitHub login may release it as well; so may `maintainer`.
 MAINTAINER_IDS = frozenset({"maintainer", "SamuelSchlesinger"})
 LEGACY_HOLD = re.compile(r"\bhold(?:ing)?\b", re.IGNORECASE)
+SUPERSEDES_LINE = re.compile(
+    r"\s*(?:[-*]\s+|\d+\.\s+)?(?:\*\*)?Supersedes(?::\*\*|\*\*:|:)(.*)")
+SUPERSEDES_SEP = re.compile(r"\s*[—–]\s*|\s*:(?=\s|$)\s*|\s+--?(?=\s|$)\s*")
 
 
 class ReviewPost(NamedTuple):
@@ -546,6 +595,29 @@ def _verdict(post: ReviewPost) -> tuple[str, str, str | None] | None:
     return match[1], match[2], match[3].rstrip(".,;:)") if match[3] else None
 
 
+def _has_reason(text: str) -> bool:
+    return any(ch.isalnum() for ch in text)
+
+
+def _supersedes(body: str, req_by: str | None) -> bool:
+    """Whether an unfenced `Supersedes:` line in `body` clears `req_by` with a non-empty reason."""
+    token = (re.compile(rf"(?<![\w.-]){re.escape(req_by)}(?![\w-]|\.\w)")
+             if req_by is not None else None)
+    for line in _unfenced_lines(body):
+        match = SUPERSEDES_LINE.match(line)
+        if not match:
+            continue
+        value = match[1].strip()
+        if token is None:
+            if _has_reason(value):
+                return True
+            continue
+        parts = SUPERSEDES_SEP.split(value, maxsplit=1)
+        if len(parts) == 2 and token.search(parts[0]) and _has_reason(parts[1]):
+            return True
+    return False
+
+
 def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.datetime,
                         since: str, reviewer: str | None = None) -> tuple[list[str], list[str]]:
     """`(refusals, advisories)` from the review records in `posts`, for queueing head `sha`.
@@ -553,24 +625,42 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
     Refuses while a hold is in force (no later `HOLD-RELEASED` by its owner, `until` not passed);
     while another reviewer's claim on `sha` is unexpired (at most `CLAIM_LEASE` after it was
     posted) and that reviewer has posted no verdict at `sha` since; and when a `**REQUEST_CHANGES**`
-    at `sha` is no older than the newest `**APPROVE**` at `sha`. A verdict names its reviewer by
-    ` by <id>` on its line or, failing that, anywhere in its post. Free-text holds cannot be parsed:
-    posts since the newest approval at `sha` (else since `since`) whose other lines mention a hold
-    are listed as advisories.
+    at `sha` is not cleared by a strictly later `**APPROVE**` at `sha` from the same labelled
+    reviewer or containing an unfenced `Supersedes:` line naming that reviewer with a non-empty
+    reason (or any non-empty `Supersedes: <reason>` when unlabelled). A verdict names its reviewer
+    by ` by <id>` on its line or, for ending a claim, anywhere in its post. Free-text holds cannot
+    be parsed: posts since the newest approval at `sha` (else since `since`) whose other lines
+    mention a hold are listed as advisories.
     """
     def at_head(prefix: str) -> bool:
         return sha.startswith(prefix)
 
     verdicts = [(index, post, verdict) for index, post in enumerate(posts)
                 if (verdict := _verdict(post)) is not None and at_head(verdict[1])]
-    approvals = [index for index, _, verdict in verdicts if verdict[0] == "APPROVE"]
-    newest_approval = approvals[-1] if approvals else None
+    approvals = [(index, post, verdict[2]) for index, post, verdict in verdicts
+                 if verdict[0] == "APPROVE"]
+    newest_approval = approvals[-1][0] if approvals else None
     refusals: list[str] = []
-    for index, post, verdict in verdicts:
-        if verdict[0] == "REQUEST_CHANGES" and (
-                newest_approval is None or post.posted >= posts[newest_approval].posted):
+    for _, post, (kind, _, req_by) in verdicts:
+        if kind != "REQUEST_CHANGES":
+            continue
+        later = [(app_post, app_by) for _, app_post, app_by in approvals
+                 if app_post.posted > post.posted]
+        if not later:
             refusals.append(f"a **REQUEST_CHANGES** at {sha[:12]} ({post.url}) is not followed by "
                             "a later **APPROVE** at that head")
+        elif not any((req_by is not None and app_by == req_by)
+                     or _supersedes(app_post.body, req_by)
+                     for app_post, app_by in later):
+            if req_by is not None:
+                refusals.append(
+                    f"a **REQUEST_CHANGES** at {sha[:12]} by `{req_by}` ({post.url}) is not "
+                    f"cleared by a later **APPROVE** from `{req_by}` or with "
+                    f"`Supersedes: {req_by} — <reason>`")
+            else:
+                refusals.append(
+                    f"an unlabelled **REQUEST_CHANGES** at {sha[:12]} ({post.url}) is not cleared "
+                    "by a later **APPROVE** with `Supersedes: <reason>`")
 
     holds: list[tuple[tuple[int, int], str, str, str, ReviewPost]] = []
     releases: list[tuple[tuple[int, int], str]] = []

@@ -119,7 +119,7 @@ theorem test_pyd_welfare_optimality_witnesses :
       (1 / 4) < PureAnonymousNewcomerNorm.pyd.toNorm.socialWelfare (1 / 4) := by
   intro r hr₀ hr₁
   have hpart := AnonymousNewcomerNorm.partialPYD_attains_welfare_bound (q := 1 / 4) (δ := 4 / 5)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) (by norm_num)
   have hpydIC : PureAnonymousNewcomerNorm.pyd.toNorm.IsWhitewashIC (1 / 4) (4 / 5) := by
     simp only [AnonymousNewcomerNorm.IsWhitewashIC, PureAnonymousNewcomerNorm.toNorm,
       PureAnonymousNewcomerNorm.pyd, AnonymousNewcomerNorm.vetStagePayoff,
@@ -138,7 +138,7 @@ theorem test_pyd_welfare_optimality_witnesses :
     norm_num
   have halt_bound :=
     altNorm.socialWelfare_le_pyd_and_eq_iff (q := 1 / 4) (δ := 4 / 5)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num) haltIC
+      (by norm_num) (by norm_num) (by norm_num) haltIC
   refine ⟨hpart.1, ?_, hpydIC, hpydW, ?_⟩
   · linarith [hpart.2]
   · have hpyd_eq : PureAnonymousNewcomerNorm.pyd.toNorm.socialWelfare (1 / 4) =
@@ -168,10 +168,39 @@ theorem test_stationaryNewcomerShare_and_mdp_bridge :
   have hbridge := isOptimalPolicy_pydDynamic_zero_iff_isWhitewashIC (δ := 4 / 5) (q := 1 / 4)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num)
   have hic : AnonymousNewcomerNorm.purePYD.IsWhitewashIC (1 / 4) (4 / 5) :=
-    (AnonymousNewcomerNorm.purePYD_isWhitewashIC_iff (by norm_num)).2 (by norm_num)
+    AnonymousNewcomerNorm.purePYD_isWhitewashIC_iff.2 ⟨by norm_num, by norm_num⟩
   have hgap : (1 - (4 / 5 : ℝ)) / (4 / 5) ≤
       pydVetValue (4 / 5) (1 / 4) 0 - pydNewValue (4 / 5) (1 / 4) 0 := by
     rw [pydVetValue_sub_pydNewValue]; norm_num
   exact ⟨hq, hbridge.2 ⟨hgap, hic⟩, hgap⟩
+
+/-- Discount-factor boundary witnesses for `AnonymousNewcomerNorm.IsWhitewashIC`:
+* myopic (`δ = 0`) and negative (`δ = -1`) discount factors fail `IsWhitewashIC` for `purePYD` at
+  every `q`, and `δ = -1` also fails for a norm with `u_vet < u_new` where
+  `1 ≤ δ * (u_vet - u_new)` holds (`(-1) * (u_vet - u_new) = 5 / 4`);
+* at `q = 1 / 4`, `purePYD` satisfies `IsWhitewashIC` at the tight threshold `δ = 4 / 7` and fails
+  strictly below it at `δ = 1 / 2`. -/
+theorem test_isWhitewashIC_discount_boundaries :
+    let revNorm : PureAnonymousNewcomerNorm := ⟨.cooperate, .cooperate, .defect, .cooperate⟩
+    (∀ q : ℝ, ¬ AnonymousNewcomerNorm.purePYD.IsWhitewashIC q 0) ∧
+    (∀ q : ℝ, ¬ AnonymousNewcomerNorm.purePYD.IsWhitewashIC q (-1)) ∧
+    1 ≤ (-1 : ℝ) * (revNorm.toNorm.vetStagePayoff (1 / 4) -
+      revNorm.toNorm.newStagePayoff (1 / 4)) ∧
+    ¬ revNorm.toNorm.IsWhitewashIC (1 / 4) (-1) ∧
+    AnonymousNewcomerNorm.purePYD.IsWhitewashIC (1 / 4) (4 / 7) ∧
+    ¬ AnonymousNewcomerNorm.purePYD.IsWhitewashIC (1 / 4) (1 / 2) := by
+  intro revNorm
+  refine ⟨fun q h => by norm_num [AnonymousNewcomerNorm.IsWhitewashIC] at h,
+    fun q h => by norm_num [AnonymousNewcomerNorm.IsWhitewashIC] at h,
+    by
+      simp only [revNorm, PureAnonymousNewcomerNorm.toNorm,
+        AnonymousNewcomerNorm.vetStagePayoff, AnonymousNewcomerNorm.newStagePayoff,
+        AnonymousNewcomerNorm.vetPayoffNV, AnonymousNewcomerNorm.newPayoffNV,
+        pdWelfare, pdPayoff]
+      norm_num,
+    fun h => by norm_num [AnonymousNewcomerNorm.IsWhitewashIC] at h,
+    AnonymousNewcomerNorm.purePYD_isWhitewashIC_iff.2 ⟨by norm_num, by norm_num⟩, ?_⟩
+  rw [AnonymousNewcomerNorm.purePYD_isWhitewashIC_iff]
+  norm_num
 
 end CslibFrontierTests.GameTheory.WhitewashingWelfare
