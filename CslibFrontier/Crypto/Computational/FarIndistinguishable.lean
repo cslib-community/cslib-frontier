@@ -229,7 +229,7 @@ theorem OneWay.exists_far_indistinguishable_of_injective {f : List Bool → List
         hardCoreIdeal (GoldreichLevin.paddedFunction f) n := by
     simp [hardCoreIdeal_eq_bind, PMF.map, Function.comp_def]
   have hsample := (ComputableInPolyTime.id' (encIn := encUnary)).sampleList
-  have hp := ComputableInPolyTime.id' (encIn := encPair encBits encBool)
+  have hp := ComputableInPolyTime.id' (encIn := encProd encBits encBool)
   refine ⟨fun n => (fun seed => GoldreichLevin.paddedFunction f seed ++
       [GoldreichLevin.paddedPredicate seed]) <$> BitString.sampleList n,
     fun n => do

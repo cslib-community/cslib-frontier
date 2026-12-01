@@ -707,7 +707,7 @@ theorem eval_macCheckSoundnessAdv_circuit_le {q m inCount outCount : ℕ}
 
 /-- Sample a fresh uniform authenticated Beaver triple `(⟨a⟩, ⟨b⟩, ⟨c⟩)` with `δ = 0` under
 global MAC key `alpha : ZMod q`, using uniform additive value and MAC shares. -/
-noncomputable def sampleAuthTriple (q m : ℕ) [NeZero q] [NeZero m] (alpha : ZMod q) :
+noncomputable def sampleAuthTriple (q m : ℕ) [NeZero q] (alpha : ZMod q) :
     ProbComp (AuthTriple q m) := do
   let aVal ← ProbComp.uniform (Fin m → ZMod q)
   let bVal ← ProbComp.uniform (Fin m → ZMod q)
@@ -731,7 +731,7 @@ theorem mem_support_sampleAuthTriple_valid {q m : ℕ} [NeZero q] [NeZero m] (al
 
 /-- Pushing `AuthTriple.toTripleShares` through `sampleAuthTriple q m alpha` yields the exact
 distribution of `Beaver.beaverTripleFunctionality q m`. -/
-theorem map_toTripleShares_sampleAuthTriple (q m : ℕ) [NeZero q] [NeZero m] (alpha : ZMod q) :
+theorem map_toTripleShares_sampleAuthTriple (q m : ℕ) [NeZero q] (alpha : ZMod q) :
     (ProbComp.eval (sampleAuthTriple q m alpha)).map AuthTriple.toTripleShares =
       ProbComp.eval (Beaver.beaverTripleFunctionality q m (fun _ => ())) := by
   have hbp {α β : Type} (p : PMF α) (f : α → β) :
@@ -759,13 +759,13 @@ theorem map_toTripleShares_sampleAuthTriple (q m : ℕ) [NeZero q] [NeZero m] (a
   simp_rw [htr, PMF.bind_const]
 
 /-- Sample independent fresh uniform valid Beaver triples for every multiplication gate in `p`. -/
-noncomputable def sampleProgramTriples (q m : ℕ) [NeZero q] [NeZero m]
+noncomputable def sampleProgramTriples (q m : ℕ) [NeZero q]
     {inCount size : ℕ} (p : Program (arithSignature (ZMod q)) inCount size) (alpha : ZMod q) :
     ProbComp (ProgramMulGate p → AuthTriple q m) :=
   ProbComp.sampleEach (fun (_ : ProgramMulGate p) => sampleAuthTriple q m alpha)
 
 /-- Sample independent fresh uniform valid Beaver triples for every multiplication gate in `C`. -/
-noncomputable def sampleCircuitTriples (q m : ℕ) [NeZero q] [NeZero m]
+noncomputable def sampleCircuitTriples (q m : ℕ) [NeZero q]
     {inCount outCount : ℕ} (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (alpha : ZMod q) :
     ProbComp (ProgramMulGate C.program → AuthTriple q m) :=
@@ -918,7 +918,7 @@ end CorruptAuthTriple
 
 /-- Real SPDZ online transcript distribution for circuit `C`, proper coalition `I`, global MAC
 key `alpha`, and input shares `inputs`. -/
-noncomputable def spdzOnlineReal {q m inCount outCount : ℕ} [NeZero q] [NeZero m]
+noncomputable def spdzOnlineReal {q m inCount outCount : ℕ} [NeZero q]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
     (I : Finset (Fin m)) (alpha : ZMod q)
     (inputs : Fin inCount → AuthShare q m) :
@@ -1292,13 +1292,13 @@ private def progMulGateMulEquiv {q inCount size : ℕ}
         ext; simp only [Fin.val_last]; omega
       simp [hlt, hlast]
 
-private theorem eval_sampleProgramTriples {q m inCount size : ℕ} [NeZero q] [NeZero m]
+private theorem eval_sampleProgramTriples {q m inCount size : ℕ} [NeZero q]
     (p : Program (arithSignature (ZMod q)) inCount size) (alpha : ZMod q) :
     ProbComp.eval (sampleProgramTriples q m p alpha) =
       PMF.pi fun _ : ProgramMulGate p => ProbComp.eval (sampleAuthTriple q m alpha) :=
   ProbComp.eval_sampleEach _
 
-private theorem delta_eq_zero_of_mem_support_sampleAuthTriple {q m : ℕ} [NeZero q] [NeZero m]
+private theorem delta_eq_zero_of_mem_support_sampleAuthTriple {q m : ℕ} [NeZero q]
     (alpha : ZMod q) {tr : AuthTriple q m}
     (htr : tr ∈ (ProbComp.eval (sampleAuthTriple q m alpha)).support) :
     tr.a.delta = 0 ∧ tr.b.delta = 0 ∧ tr.c.delta = 0 := by

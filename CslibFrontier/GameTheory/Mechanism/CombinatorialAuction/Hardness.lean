@@ -399,7 +399,7 @@ theorem isVerifier :
 @[fun_prop]
 theorem computableInPolyTime_bidsDisjointBool :
     ComputableInPolyTime (fun p : Bid × Bid => bidsDisjointBool p.1 p.2)
-      (encPair encBid encBid) encBool := by
+      (encProd encBid encBid) encBool := by
   unfold bidsDisjointBool
   fun_prop
 
@@ -411,7 +411,7 @@ theorem computableInPolyTime_allCompatibleBool :
   have hcomp : ComputableInPolyTime
       (fun p : (Bid × ℕ) × (Bid × ℕ) =>
         match p with | ((b₁, i), (b₂, j)) => decide (i = j) || bidsDisjointBool b₁ b₂)
-      (encPair (encPair encBid encUnary) (encPair encBid encUnary)) encBool := by
+      (encProd (encProd encBid encUnary) (encProd encBid encUnary)) encBool := by
     have heq := unary_beq (snd encBid encUnary |>.comp (fst _ _))
       (snd encBid encUnary |>.comp (snd _ _))
     have hdisj := computableInPolyTime_bidsDisjointBool.comp
@@ -420,19 +420,19 @@ theorem computableInPolyTime_allCompatibleBool :
   have hinner : ComputableInPolyTime
       (fun x : List (Bid × ℕ) × (Bid × ℕ) =>
         match x with | (l, (b₁, i)) => l.all fun q => decide (i = q.2) || bidsDisjointBool b₁ q.1)
-      (encPair (encList (encPair encBid encUnary)) (encPair encBid encUnary)) encBool :=
+      (encProd (encList (encProd encBid encUnary)) (encProd encBid encUnary)) encBool :=
     allWith hcomp (snd _ _) (fst _ _)
   have houter : ComputableInPolyTime
       (fun z : List (Bid × ℕ) =>
         z.all fun p => z.all fun q => decide (p.2 = q.2) || bidsDisjointBool p.1 q.1)
-      (encList (encPair encBid encUnary)) encBool :=
+      (encList (encProd encBid encUnary)) encBool :=
     allWith hinner id' id'
   exact houter.comp (zipIdx encBid)
 
 /-- `SingleMindedWDP.verifier` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encSingleMindedWDP encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encSingleMindedWDP encBits) encBool := by
   have hsum : ComputableInPolyTime (fun l : List Bid => (l.map Bid.value).sum)
       (encList encBid) encNat :=
     binary_sum.comp (map (encBid_value_polyTime id'))
@@ -702,21 +702,21 @@ theorem card_items_toSingleMindedWDP_le_sq (x : IndependentSetInstance) :
 theorem computableInPolyTime_toSingleMindedWDP :
     ComputableInPolyTime toSingleMindedWDP encIndependentSetInstance encSingleMindedWDP := by
   have hedgeItem : ComputableInPolyTime (fun p : ℕ × ℕ => edgeItem p.1 p.2)
-      (encPair encUnary encUnary) encNat := by
+      (encProd encUnary encUnary) encNat := by
     unfold edgeItem
     exact unary_to_binary.comp (unary_pair.comp (unary_min.prod unary_max))
   have hidx : ComputableInPolyTime
       (fun x : IndependentSetInstance => x.graph.distinctVertices.zipIdx)
-      encIndependentSetInstance (encList (encPair encNat encUnary)) :=
+      encIndependentSetInstance (encList (encProd encNat encUnary)) :=
     (zipIdx encNat).comp (Graph.computableInPolyTime_distinctVertices.comp
       (encIndependentSetInstance_graph_polyTime id'))
-  let encEntry : ℕ × ℕ ↪ List Bool := encPair encNat encUnary
-  let encPar : Graph × List (ℕ × ℕ) ↪ List Bool := encPair encGraph (encList encEntry)
-  let encOuter : (Graph × List (ℕ × ℕ)) × (ℕ × ℕ) ↪ List Bool := encPair encPar encEntry
+  let encEntry : ℕ × ℕ ↪ List Bool := encProd encNat encUnary
+  let encPar : Graph × List (ℕ × ℕ) ↪ List Bool := encProd encGraph (encList encEntry)
+  let encOuter : (Graph × List (ℕ × ℕ)) × (ℕ × ℕ) ↪ List Bool := encProd encPar encEntry
   have hadj : ComputableInPolyTime
       (fun y : ((Graph × List (ℕ × ℕ)) × (ℕ × ℕ)) × (ℕ × ℕ) =>
         match y with | (((G, _), (v, _)), (w, _)) => G.adjBool v w)
-      (encPair encOuter encEntry) encBool := by
+      (encProd encOuter encEntry) encBool := by
     exact Graph.computableInPolyTime_adjBool_comp
       (fst encGraph (encList encEntry) |>.comp (fst encPar encEntry |>.comp (fst _ _)))
       (fst encNat encUnary |>.comp (snd encPar encEntry |>.comp (fst _ _)))
@@ -729,7 +729,7 @@ theorem computableInPolyTime_toSingleMindedWDP :
   have hmapItem : ComputableInPolyTime
       (fun y : ((Graph × List (ℕ × ℕ)) × (ℕ × ℕ)) × (ℕ × ℕ) =>
         match y with | (((_, _), (_, i)), (_, j)) => edgeItem i j)
-      (encPair encOuter encEntry) encNat :=
+      (encProd encOuter encEntry) encNat :=
     hedgeItem.comp
       ((snd encNat encUnary |>.comp (snd encPar encEntry |>.comp (fst _ _))).prod
         (snd encNat encUnary |>.comp (snd _ _)))

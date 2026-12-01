@@ -103,7 +103,7 @@ function's value there, as the source's challenger sends both. -/
 structure WeakPseudorandomFunction (family : List Bool → List Bool → List Bool) : Prop where
   /-- One deterministic machine evaluates the family from the encoded key and query. -/
   polyTime : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-    (encPair encBits encBits) encBits
+    (encProd encBits encBits) encBits
   /-- Valid queries receive answers of the declared width. -/
   length_eq : ∀ key query, query.length = key.length → (family key query).length = key.length
   /-- The real and ideal weak experiments use the common game-security calculus. -/
@@ -129,17 +129,17 @@ noncomputable def weakToPrfDistinguisher (adversary : OracleDistinguisher) :
       (fun _ : Unit × List Bool => weakSampleQuery n)) (adversary n [])
 
 private theorem isOraclePPTOn_weakSampleQuery :
-    IsOraclePPTOn (encPair (encPair encUnary encBits) (encPair (encFinEnum Unit) encBits)) encBits
+    IsOraclePPTOn (encProd (encProd encUnary encBits) (encProd (encFinEnum Unit) encBits)) encBits
       (fun pair : (ℕ × List Bool) × (Unit × List Bool) => weakSampleQuery pair.1.1) := by
-  let input := encPair (encPair encUnary encBits) (encPair (encFinEnum Unit) encBits)
-  have hn := (ComputableInPolyTime.fst (encPair encUnary encBits)
-    (encPair (encFinEnum Unit) encBits)).fst'
+  let input := encProd (encProd encUnary encBits) (encProd (encFinEnum Unit) encBits)
+  have hn := (ComputableInPolyTime.fst (encProd encUnary encBits)
+    (encProd (encFinEnum Unit) encBits)).fst'
   have hsample := (ComputableInPolyTime.sampleList hn).isOraclePPTOn (Operation := Unit)
   have hquery := IsOraclePPTOn.query_take ()
     (ComputableInPolyTime.snd input encBits)
     (hn.comp (ComputableInPolyTime.fst input encBits))
   have hp := ComputableInPolyTime.id'
-    (encIn := encPair (encPair input encBits) encBits)
+    (encIn := encProd (encProd input encBits) encBits)
   simpa only [weakSampleQuery, bind_pure_comp] using
     hsample.bind_with (hquery.map_with
       (ComputableInPolyTime.bitsAppend hp.fst'.snd' hp.snd'))
@@ -162,7 +162,7 @@ private theorem length_le_of_mem_support_weakSampleQuery {n : ℕ} {reply : List
 theorem isOraclePPT_weakToPrfDistinguisher {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (weakToPrfDistinguisher adversary) :=
-  (IsOraclePPTOn.interpret_preprocess_open' (input := encPair encUnary encBits)
+  (IsOraclePPTOn.interpret_preprocess_open' (input := encProd encUnary encBits)
     (handler := fun caller _ => weakSampleQuery caller.1)
     (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
     (resources := fun caller _ => 2 * caller.1 + 2)
@@ -236,9 +236,9 @@ def zeroPatch (family : List Bool → List Bool → List Bool) (key query : List
 /-- Zero patching preserves plain polynomial-time evaluation. -/
 theorem computableInPolyTime_zeroPatch {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
-      (encPair encBits encBits) encBits) :
+      (encProd encBits encBits) encBits) :
     ComputableInPolyTime (fun pair : List Bool × List Bool => zeroPatch family pair.1 pair.2)
-      (encPair encBits encBits) encBits := by
+      (encProd encBits encBits) encBits := by
   unfold zeroPatch
   fun_prop
 
@@ -265,7 +265,7 @@ noncomputable def zeroForger : Forger :=
   fun n _ => pure (List.replicate n false, List.replicate n false)
 
 /-- `zeroForger` is uniformly strict oracle-PPT. -/
-theorem isOraclePPT_zeroForger : IsOraclePPT (encPair encBits encBits) zeroForger := by
+theorem isOraclePPT_zeroForger : IsOraclePPT (encProd encBits encBits) zeroForger := by
   ppt [zeroForger]
 
 /-- `zeroForger` always wins against the MAC built from a zero-patched family. -/
@@ -273,7 +273,7 @@ theorem eval_eufCmaGame_prfMAC_zeroPatch_zeroForger
     {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime
       (fun pair : List Bool × List Bool => zeroPatch family pair.1 pair.2)
-      (encPair encBits encBits) encBits) (n : ℕ) :
+      (encProd encBits encBits) encBits) (n : ℕ) :
     ProbComp.eval ((prfMAC (zeroPatch family) hpoly).eufCmaGame zeroForger n) = PMF.pure true := by
   simp only [MACScheme.eufCmaGame, zeroForger, interp_norm, pmf_norm]
   refine (PMF.bind_congr_on_support _ _ _ fun key hkey => ?_).trans (PMF.bind_const _ _)
@@ -286,7 +286,7 @@ MAC built from a zero-patched family is never `EUFCMA`. -/
 theorem not_eufCma_prfMAC_zeroPatch {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime
       (fun pair : List Bool × List Bool => zeroPatch family pair.1 pair.2)
-      (encPair encBits encBits) encBits) :
+      (encProd encBits encBits) encBits) :
     ¬ (prfMAC (zeroPatch family) hpoly).EUFCMA := fun heuf =>
   not_negligible_const one_ne_zero <|
     (heuf.negligible zeroForger isOraclePPT_zeroForger).congr fun n => by

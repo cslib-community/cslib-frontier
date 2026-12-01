@@ -174,9 +174,9 @@ including arbitrary malformed words. The small allocated seed law separately req
     (hchoose : ComputableInPolyTime (fun (input, tape) => evaluateChoose input tape)
       encChooseCoinsInput (Encryption.encChoiceOut encBool))
     (hencrypt : ComputableInPolyTime (fun (input, tape) => evaluateEncrypt input tape)
-      (encPair (encKeyedInput encBool) encBits) encBits)
+      (encProd (encKeyedInput encBool) encBits) encBits)
     (hguess : ComputableInPolyTime (fun (input, tape) => evaluateGuess input tape)
-      (encPair Encryption.encGuessInput encBits) encBool)
+      (encProd Encryption.encGuessInput encBits) encBool)
     {chooseCoins encCoins guessCoins capacity : ℕ → ℕ}
     (hchooseCoins : ComputableInPolyTime chooseCoins encUnary encUnary)
     (hencCoins : ComputableInPolyTime encCoins encUnary encUnary)
@@ -206,7 +206,7 @@ including arbitrary malformed words. The small allocated seed law separately req
   · refine .ite_decide (by simpa [Function.comp_def] using hsecond) (.const _)
       (hguess.comp (show ComputableInPolyTime (fun a =>
         ((n a, (state a).tail.tail, false :: challenge a), (tape a).take (guessCoins (n a))))
-        input (encPair Encryption.encGuessInput encBits) by fun_prop))
+        input (encProd Encryption.encGuessInput encBits) by fun_prop))
   · exact .ite_decide (by simpa [Function.comp_def] using hsecond) (hlink true) (hlink false)
 
 /-- Replay the actual modular selector and the selected branch. Link branches use a prefix
@@ -300,7 +300,7 @@ unary caps. The zero-link callback supplies its own already-certified actual rep
     {evaluateKey : ℕ → List Bool → List Bool × List Bool}
     {evaluateZero : (ℕ × List Bool) → List Bool → (Bool × Bool) × List Bool}
     (hkey : ComputableInPolyTime (fun (n, tape) => evaluateKey n tape)
-      (encPair encUnary encBits) (encPair encBits encBits))
+      (encProd encUnary encBits) (encProd encBits encBits))
     (hzero : ComputableInPolyTime (fun (input, tape) => evaluateZero input tape)
       encChooseCoinsInput (Encryption.encChoiceOut encBool))
     {α : Type} {input : α ↪ List Bool} {n indexCoins depth capacity keyCoins : α → ℕ}

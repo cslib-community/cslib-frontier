@@ -12,6 +12,8 @@ public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Data.Fin.Tuple.Basic
+public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
@@ -29,11 +31,14 @@ individual query degrees is multiplied by the labeling degree.
 
 * `Cslib.PCP.exists_affineConstraintComposition`: the composition agrees pointwise
   with the affine query check and has the stated degree bound.
+* `Cslib.PCP.card_agree_affineConstraint_le_of_eval_ne_zero`: a consistency check
+  that fails on the constraint domain has bounded agreement with an oracle close to
+  a polynomial vanishing on that domain.
 
 ## References
 
 * [E. Ben-Sasson and M. Sudan, *Short PCPs with Polylog Query Complexity*][BenSassonSudan2008],
-  §3.3, equation (3.2) and its degree bound.
+  §3.3, equation (3.2) and the ensuing soundness argument.
 -/
 
 public section
@@ -41,6 +46,7 @@ public section
 namespace Cslib.PCP
 
 open Polynomial MvPolynomial
+open Finset
 open scoped BigOperators
 
 /-- The univariate polynomial of [BenSassonSudan2008], §3.3, equation (3.2), with
@@ -73,5 +79,77 @@ theorem exists_affineConstraintComposition {F : Type*} [Field F] {k : ℕ}
     refine Fin.lastCases ?_ (fun j => ?_) i
     · simp [argument]
     · simp [argument, query, Polynomial.eval_comp]
+
+private theorem hammingDist_affineConstraint_le {F : Type*} [Field F] [Fintype F]
+    [DecidableEq F] {k : ℕ} (constraint : MvPolynomial (Fin (k + 1)) F)
+    (scale offset : Fin k → F) (hscale : ∀ i, scale i ≠ 0) (f g : F → F) :
+    let check (oracle : F → F) (x : F) :=
+      MvPolynomial.eval (Fin.snoc (fun i => oracle (scale i * x + offset i)) x) constraint
+    hammingDist (check f) (check g) ≤ k * hammingDist f g := by
+  intro check
+  classical
+  let bad (i : Fin k) : Finset F := {x | f (scale i * x + offset i) ≠ g (scale i * x + offset i)}
+  have hbad (i : Fin k) : (bad i).card ≤ hammingDist f g := by
+    apply card_le_card_of_injOn (fun x => scale i * x + offset i)
+    · intro x hx
+      exact mem_filter.2 ⟨mem_univ _, (mem_filter.1 hx).2⟩
+    · intro x _ y _ hxy
+      exact mul_left_cancel₀ (hscale i) (add_right_cancel hxy)
+  calc
+    hammingDist (check f) (check g) ≤ (univ.biUnion bad).card := by
+      apply card_mono
+      intro x hx
+      by_contra h
+      apply (mem_filter.1 hx).2
+      apply congrArg (fun y : Fin (k + 1) → F => MvPolynomial.eval y constraint)
+      funext i
+      have hi (j : Fin k) : f (scale j * x + offset j) = g (scale j * x + offset j) := by
+        by_contra hj
+        exact h (mem_biUnion.2 ⟨j, mem_univ _, mem_filter.2 ⟨mem_univ _, hj⟩⟩)
+      exact Fin.lastCases (by simp) (fun j => by simpa only [Fin.snoc_castSucc] using hi j) i
+    _ ≤ ∑ i, (bad i).card := card_biUnion_le
+    _ ≤ ∑ _i : Fin k, hammingDist f g := sum_le_sum fun i _ => hbad i
+    _ = k * hammingDist f g := by simp
+
+/-- The agreement estimate in the soundness proof of [BenSassonSudan2008], §3.3.
+If the labeling polynomial fails a constraint on `H` and the comparison polynomial
+vanishes on `H`, agreement of the two oracle answers is bounded by the two Hamming
+errors and the maximum degree of the two univariate checks. Every nonzero slope
+allows charging the labeling error once per query. -/
+theorem card_agree_affineConstraint_le_of_eval_ne_zero {F : Type*} [Field F] [Fintype F]
+    [DecidableEq F] {k : ℕ} (constraint : MvPolynomial (Fin (k + 1)) F)
+    (scale offset : Fin k → F) (hscale : ∀ i, scale i ≠ 0)
+    (H : Set F) (labeling comparison : Polynomial F) (p₀ p₁ : F → F)
+    (hvanish : ∀ x ∈ H, comparison.eval x = 0) :
+    let check (oracle : F → F) (x : F) :=
+      MvPolynomial.eval (Fin.snoc (fun i => oracle (scale i * x + offset i)) x) constraint
+    (∃ x ∈ H, check labeling.eval x ≠ 0) →
+    #{x | p₁ x = check p₀ x} ≤
+      k * hammingDist p₀ labeling.eval + hammingDist p₁ comparison.eval +
+        max ((∑ i : Fin k, constraint.degreeOf i.castSucc) * labeling.natDegree +
+          constraint.degreeOf (Fin.last k)) comparison.natDegree := by
+  intro check hfail
+  obtain ⟨composed, hdegree, heval⟩ := exists_affineConstraintComposition constraint labeling
+    scale offset
+  have hcomposed : composed.eval = check labeling.eval := funext heval
+  have hne : comparison ≠ composed := by
+    obtain ⟨x, hx, hbad⟩ := hfail
+    intro h
+    exact hbad ((heval x).symm.trans (h ▸ hvanish x hx))
+  have hroot := Code.card_filter_eval_eq_eval_le (α := id) Function.injective_id
+    (le_max_right _ _) (hdegree.trans (le_max_left _ _)) hne
+  have hdist : hammingDist (check p₀) composed.eval ≤ k * hammingDist p₀ labeling.eval := by
+    rw [hcomposed]
+    exact hammingDist_affineConstraint_le constraint scale offset hscale p₀ labeling.eval
+  have hsplit (f g : F → F) : #{x | f x = g x} + hammingDist f g = Fintype.card F := by
+    simpa only [hammingDist, card_univ] using
+      (card_filter_add_card_filter_not (s := (univ : Finset F)) (p := fun x => f x = g x))
+  have htri := hammingDist_triangle comparison.eval p₁ composed.eval
+  have htri' := hammingDist_triangle p₁ (check p₀) composed.eval
+  rw [hammingDist_comm comparison.eval p₁] at htri
+  simp only [id_eq] at hroot
+  have := hsplit p₁ (check p₀)
+  have := hsplit comparison.eval composed.eval
+  omega
 
 end Cslib.PCP

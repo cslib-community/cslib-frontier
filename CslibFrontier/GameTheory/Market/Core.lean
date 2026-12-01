@@ -144,15 +144,8 @@ theorem IsCompetitiveEquilibrium.isInCore {E : ExchangeMarket I G} {x : I → G 
   refine ⟨heq.isFeasibleAllocation, fun S z hblock => ?_⟩
   obtain ⟨_, hz_nn, hz_endow, hz_le, ⟨i₀, hi₀S, hi₀_lt⟩⟩ := hblock
   have hsum_le : ∑ i ∈ S, expenditure p (z i) ≤ ∑ i ∈ S, E.income p i := by
-    calc
-      ∑ i ∈ S, expenditure p (z i) = ∑ g : G, p g * ∑ i ∈ S, z i g := by
-        simp only [expenditure_eq_sum, mul_sum]
-        exact sum_comm
-      _ ≤ ∑ g : G, p g * ∑ i ∈ S, E.endowment i g :=
-        sum_le_sum fun g _ => mul_le_mul_of_nonneg_left (hz_endow g) (heq.1 g)
-      _ = ∑ i ∈ S, E.income p i := by
-        simp only [income_eq, expenditure_eq_sum, mul_sum]
-        exact sum_comm
+    simp only [income_eq, ← expenditure_sum]
+    exact expenditure_mono heq.1 hz_endow
   exact not_exists_paretoImprovementOn (X := fun _ => {b | ∀ g, 0 ≤ b g})
     (fun i _ => mem_demandSetOn.2 <| by
       obtain ⟨hx, hmax⟩ := Market.mem_demandSet.1 ((E.mem_demandSet).1 (heq.2.1 i))
