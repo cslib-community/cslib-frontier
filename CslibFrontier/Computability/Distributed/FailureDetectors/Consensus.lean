@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Distributed.FailureDetectors.Reduction
 public import CslibFrontier.Computability.Distributed.RoundRobin
 import Mathlib.Order.WellFounded
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Asynchronous-Round `◇S` Consensus and `|P| ≤ 2t` Resilience Lower Bound
@@ -195,8 +196,7 @@ theorem exists_admissibleFDNetwork_of_strongCompleteness {P : Type*} [Fintype P]
     · exact Or.inl ⟨hqk, rfl⟩
   · have heq : (Finset.univ.filter fun q => decide (q ∉ F (T_sc + k) ∧ true = true)) =
         (F (T_sc + k))ᶜ := Finset.ext fun _ => by simp
-    rw [heq, card_compl]
-    exact Nat.sub_le_sub_left (hF (T_sc + k)) _
+    have := hF (T_sc + k); finset_card
 
 /-- Asynchronous-round step for #7503: if any process crashes in `F` while `F.Correct.Nonempty`,
 the blind detector `fun _ _ => ∅` admits no `AdmissibleFDNetwork` (every correct process eventually
@@ -704,10 +704,7 @@ theorem ctRoundProtocol_lock_preservation {r : ℕ} {v : V}
     obtain ⟨Q_est, ts_max, j₀, hQ_est_card, hj₀_mem, hj₀_est, hj₀_ts, hQ_est_max⟩ :=
       ctSt_roundProposal_quorum F H tick deliver x hprop_r'
     -- Strict-majority quorum intersection: `|Q_ack| ≥ |P|/2 + 1` and `|Q_est| ≥ |P|/2 + 1`.
-    obtain ⟨jStar, hjStar⟩ : (Q_ack ∩ Q_est).Nonempty := by
-      have hunion := card_union_add_card_inter Q_ack Q_est
-      have hle_univ : (Q_ack ∪ Q_est).card ≤ Fintype.card P := card_le_univ _
-      exact card_pos.mp (by omega)
+    obtain ⟨jStar, hjStar⟩ : (Q_ack ∩ Q_est).Nonempty := by finset_card
     obtain ⟨hj_ack, hj_est⟩ := mem_inter.mp hjStar
     obtain ⟨_, hts_jStar⟩ := ctSt_reply_origin F H tick deliver x (4 * r + 2) jStar r
       (hQ_ack jStar hj_ack)
@@ -1060,38 +1057,26 @@ theorem not_solvesFDAsyncRoundConsensus_eventuallyPerfect {P V S M : Type*}
     ¬ π.SolvesFDAsyncRoundConsensus t IsEventuallyPerfect := by
   intro hsol
   obtain ⟨v₀, v₁, hne⟩ := exists_pair_ne V
-  let n := Fintype.card P
-  let half := n / 2
-  let e := Fintype.equivFin P
-  let A₀ : Finset P := Finset.univ.filter fun p => (e p : ℕ) < half
+  obtain ⟨A₀, -, hA₀_card⟩ := Finset.exists_subset_card_eq
+    (s := (Finset.univ : Finset P)) (n := Fintype.card P / 2) (by finset_card)
   let A₁ : Finset P := Finset.univ \ A₀
-  have hA₀_card : A₀.card = half := by
-    rw [← card_map (e.toEmbedding.trans Fin.valEmbedding), ← card_range half]
-    congr 1; ext m
-    simp only [A₀, mem_map, mem_filter, mem_univ, true_and, mem_range,
-      Function.Embedding.trans_apply, Equiv.coe_toEmbedding, Fin.valEmbedding_apply]
-    exact ⟨fun ⟨p, hp, hpm⟩ => hpm ▸ hp, fun hm => ⟨e.symm ⟨m, by omega⟩, by simpa using hm,
-      by simp⟩⟩
-  have hA₁_card : A₁.card = n - half := by
-    simp only [A₁, n, ← compl_eq_univ_sdiff, card_compl, hA₀_card]
-  have hA₀_quorum : n - t ≤ A₀.card := by omega
-  have hA₁_quorum : n - t ≤ A₁.card := by omega
-  let a₀ : P := e.symm ⟨0, by omega⟩
-  let a₁ : P := e.symm ⟨n - 1, by omega⟩
-  have ha₀ : a₀ ∈ A₀ := by simp [a₀, A₀]; omega
-  have ha₁_not_A₀ : a₁ ∉ A₀ := by simp [a₁, A₀]; omega
+  have hA₀_quorum : Fintype.card P - t ≤ A₀.card := by finset_card
+  have hA₁_quorum : Fintype.card P - t ≤ A₁.card := by finset_card
+  obtain ⟨a₀, ha₀⟩ : A₀.Nonempty := by finset_card
+  obtain ⟨a₁, ha₁⟩ : A₁.Nonempty := by finset_card
+  have ha₁_not_A₀ : a₁ ∉ A₀ := (mem_sdiff.mp ha₁).2
   let partDeliver : ℕ → P → P → Bool := fun _ q p => decide (q ∈ A₀ ↔ p ∈ A₀)
   -- Scenario 0 (`A₁` crashes at `t = 0`, inputs `v₀`) and Scenario 1 (`A₀` crashes, inputs `v₁`):
   let F₀ : FailurePattern P := FailurePattern.const A₁
   let H₀ : DetectorHistory P := fun _ _ => A₁
   obtain ⟨K₀, hw₀⟩ := isolated_half_decides hsol
     (fun p => by simp only [A₁, mem_sdiff, mem_univ, true_and])
-    (by omega : A₁.card ≤ t) hA₀_quorum ha₀ partDeliver (fun _ _ _ => decide_eq_true_iff) v₀
+    (by finset_card : A₁.card ≤ t) hA₀_quorum ha₀ partDeliver (fun _ _ _ => decide_eq_true_iff) v₀
   let F₁ : FailurePattern P := FailurePattern.const A₀
   let H₁ : DetectorHistory P := fun _ _ => A₀
   obtain ⟨K₁, hw₁⟩ := isolated_half_decides hsol
     (fun p => by simp only [A₁, mem_sdiff, mem_univ, true_and, Classical.not_not])
-    (by omega : A₀.card ≤ t) hA₁_quorum (mem_sdiff.mpr ⟨mem_univ a₁, ha₁_not_A₀⟩) partDeliver
+    (by omega : A₀.card ≤ t) hA₁_quorum ha₁ partDeliver
     (fun _ q p => by simp [partDeliver, A₁, not_iff_not]) v₁
   -- Scenario A: zero crashes (`F_A = const ∅`), partition heals at `G = max K₀ K₁` while `H_A`
   -- suspects the opposite half before `G` and `∅` from `G` onward (`IsEventuallyPerfect F_A H_A`).
@@ -1116,7 +1101,7 @@ theorem not_solvesFDAsyncRoundConsensus_eventuallyPerfect {P V S M : Type*}
           simp [F_A, deliver_A, partDeliver, A₁, hk, hp, hq]
       rw [heq]
       split_ifs
-      exacts [hA₀_quorum, hA₁_quorum, by rw [card_univ]; omega]
+      exacts [hA₀_quorum, hA₁_quorum, by finset_card]
   -- Indistinguishability on `A₀` up to `K₀ ≤ G` and on `A₁` up to `K₁ ≤ G`:
   have hdec_a₀ : π.decision F_A H_A id deliver_A x_A K₀ a₀ = some v₀ := by
     change π.output a₀ (π.state F_A H_A id deliver_A x_A K₀ a₀) = some v₀
