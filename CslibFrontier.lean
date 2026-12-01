@@ -317,7 +317,6 @@ public import CslibFrontier.Algorithms.Lean.LubyMIS
 public import CslibFrontier.Foundations.Computability.KleenePostJump
 public import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 public import CslibFrontier.Probability.IID.FirstAccepted
-public import CslibFrontier.Foundations.Algebra.MvPolynomial.GridInterpolation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
 public import CslibFrontier.Crypto.Computational.DiffieHellman.BlindedFamily
 public import CslibFrontier.Algorithms.Lean.Scheduling.IdenticalMachines
@@ -2468,6 +2467,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.Asymptotic
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordReduction
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Network
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.MinCutBetween
+public import CslibFrontier.Foundations.Data.Code.LowDegreeExtension.PowerNodes
 public import CslibFrontier.Computability.WordRAM.Glue
 public import CslibFrontier.Foundations.Data.Finsupp.Interval
 public import CslibFrontier.Logics.Propositional.Resolution.SpaceWidth
