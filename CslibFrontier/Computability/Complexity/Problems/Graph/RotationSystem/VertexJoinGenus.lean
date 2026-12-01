@@ -210,17 +210,4 @@ theorem exists_numericalGenusZero_agreeing_on_of_join_swap {G H : Graph} (r t : 
       rw [← hjoin]
       simp only [Perm.mul_apply, hagree _ hm]
 
-/-- Joining corners in different components preserves numerical genus zero in any
-reversal-preserving dart coordinates. -/
-theorem numericalGenusZero_of_join_swap {G H : Graph} (r : RotationSystem G)
-    (s : RotationSystem H) (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
-    (hH : ∀ v ∈ H.incidenceVertices, v ∈ H.vertices) (hr : r.NumericalGenusZero)
-    (a b : Dart G) (hsep : ¬SameComponent G a.vertex b.vertex) (e : Dart G ≃ Dart H)
-    (hrev : ∀ d, e d.reverse = (e d).reverse)
-    (hjoin : ∀ d, e ((r.rotate * swap a b) d) = s.rotate (e d)) :
-    s.NumericalGenusZero := by
-  obtain ⟨u, hu, heq⟩ := r.exists_numericalGenusZero_agreeing_on_of_join_swap r s hG hH hr
-    a b hsep e hrev hjoin (fun _ => True) (fun _ _ => rfl)
-  exact (ext_rotate (Equiv.ext fun d => heq d trivial) : u = s) ▸ hu
-
 end Cslib.Complexity.Graph.RotationSystem

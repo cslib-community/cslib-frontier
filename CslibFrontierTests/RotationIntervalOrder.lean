@@ -64,18 +64,6 @@ example : r.rotationDistance a a = 0 := r.rotationDistance_self a
 example : r.portRank a ≠ r.portRank b :=
   fun h => (by decide : a ≠ b) (r.portRank_injective a b rfl h)
 
-private abbrev splitGraph : Graph := ⟨[10, 9], [(10, 10), (9, 9)]⟩
-
-private def splitRotation : RotationSystem splitGraph where
-  rotate := Equiv.swap (0, false) (0, true) * Equiv.swap (1, false) (1, true)
-  sameCycle_iff := by decide
-
--- Both ends of the transferred loop retain their rank across the split.
-example : splitRotation.rotationDistance (0, false) (0, true) = 1 := by
-  let e : Dart G ↪ Dart splitGraph := Function.Embedding.refl _
-  exact (r.rotationDistance_eq_of_cutInterval splitRotation e a b b rfl rfl rfl le_rfl
-    (by unfold Function.Semiconj; decide)).trans ab_rank
-
 private abbrev wide : Graph := ⟨[9], [(9, 9), (9, 9), (9, 9)]⟩
 private abbrev wideSplit : Graph := ⟨[10, 9], [(10, 10), (10, 9), (9, 9)]⟩
 

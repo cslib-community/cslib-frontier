@@ -20,8 +20,6 @@ the original vertex and which side of the interval each dart lies on.
 ## Main results
 
 * `Cslib.Complexity.Graph.RotationSystem.sameCycle_swap_cutInterval_iff` identifies those orbits.
-* `Cslib.Complexity.Graph.RotationSystem.rotationDistance_eq_of_cutInterval` preserves the
-  first-hit ranks measured from the start of the transferred interval.
 * `Cslib.Complexity.Graph.RotationSystem.mem_rotationInterval_iff_of_cutInterval` preserves
   clockwise betweenness within either resulting vertex cycle.
 * `Cslib.Complexity.Graph.RotationSystem.exists_split_cutInterval` realizes the swap as a rotation
@@ -95,7 +93,7 @@ private theorem pow_swap_cutInterval (a b : Dart G) (hab : a.vertex = b.vertex)
 
 /-- The cut preserves first-hit ranks from the first dart through the last dart
 of the transferred interval, even when the target reindexes the darts. -/
-theorem rotationDistance_eq_of_cutInterval {H : Graph} (s : RotationSystem H)
+private theorem rotationDistance_eq_of_cutInterval {H : Graph} (s : RotationSystem H)
     (e : Dart G ↪ Dart H) (a b d : Dart G) (hab : a.vertex = b.vertex)
     (had : a.vertex = d.vertex) (hend : (e a).vertex = (e d).vertex)
     (hcut : r.rotationDistance a d ≤ r.rotationDistance a b)

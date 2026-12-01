@@ -40,7 +40,7 @@ private theorem pow_apply_eq_of_semiconj {H : Graph} (s : RotationSystem H)
   simpa only [Equiv.Perm.iterate_eq_pow] using (h.iterate_right n a).symm
 
 /-- An injective map that commutes with the successors preserves first-hit distance. -/
-theorem rotationDistance_eq_of_semiconj {H : Graph} (s : RotationSystem H)
+private theorem rotationDistance_eq_of_semiconj {H : Graph} (s : RotationSystem H)
     (e : Dart G ↪ Dart H) (h : Function.Semiconj e r.rotate s.rotate) (a b : Dart G) :
     s.rotationDistance (e a) (e b) = r.rotationDistance a b := by
   classical
@@ -472,13 +472,5 @@ theorem rotate_eq_of_equiv_incident_intervals {H : Graph} (s : RotationSystem H)
       ((hfiber b).mp hab.symm).symm (e.injective.ne hab')).mp hb.symm
       (e d) ((hfiber d).mp hd) (e.injective.ne hda) (e.injective.ne hdb) hbetween
   exact (congrArg e hforward).trans hb
-
-/-- The clockwise betweenness of distinct triples starting at a dart fixes its successor.
-This also covers endpoint fibers with fewer than three darts. -/
-theorem rotate_eq_of_same_incident_intervals (s : RotationSystem G) (a : Dart G)
-    (horder : ∀ b c : Dart G, a.vertex = b.vertex → b.vertex = c.vertex →
-      a ≠ b → b ≠ c → a ≠ c → (b ∈ r.rotationInterval a c ↔ b ∈ s.rotationInterval a c)) :
-    r.rotate a = s.rotate a :=
-  r.rotate_eq_of_equiv_incident_intervals s (Equiv.refl _) a (fun _ => Iff.rfl) horder
 
 end Cslib.Complexity.Graph.RotationSystem
