@@ -5605,7 +5605,6 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.Isolation
 public import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.PSPACE
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleSearchCorrect
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Spin
-public import CslibFrontier.Foundations.Probability.Gaussian.PosPartTail
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumInformationChain
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.ConfigurationMatrix
 public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Piano
@@ -11452,7 +11451,6 @@ public import CslibFrontier.Foundations.MeasureTheory.Integral.ConvolutionWindow
 public import CslibFrontier.Computability.Communication.Lifting.ExponentParameters
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Horn
 public import CslibFrontier.Algorithms.Lean.Karger.MinCutCount
-public import CslibFrontier.Foundations.Probability.Gaussian.AbsSum
 public import CslibFrontier.Probability.PMF.UniformSubset
 public import CslibFrontier.Algorithms.Lean.AhoCorasick.KMP
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Handlers

@@ -7,53 +7,55 @@ Authors: Vincent Liew
 module
 
 public import CslibFrontier.Foundations.Geometry.DiagonalRate
+import CslibFrontier.Foundations.Probability.Gaussian.Moments
+import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 
-/-! Tests for the diagonal rate of points in a ball: the cube maximum in the plane, the width of a
-degenerate base patch, the mean absolute deviation of `∑ |g_i|`, and the ball bound for one site
-and for eight sites. -/
+/-! # The diagonal rate of points in a ball
+
+The normalization of the mean width: a unit segment, in any dimension, has mean width `1`, so the
+patch formula gives a two-point set the length of the segment between its points. The
+hypotheses `Cslib.DiagonalRate.Axioms` hold together: the zero function on the finite sets of a
+one-point space satisfies them, since an isometric copy of a convex set in a point is a point,
+whose mean width is `0`.
+-/
 
 public section
 
 namespace CslibFrontierTests.DiagonalRate
 
 open Cslib.DiagonalRate ProbabilityTheory MeasureTheory Real Finset
+open scoped RealInnerProductSpace
 
--- In the plane, the largest inner product with the square `{-1, 1}²` and the origin is
--- `|g₀| + |g₁|`.
-example (g : Fin 2 → ℝ) :
-    (cube 2 1).sup' (cube_nonempty 2 1) (fun v => ∑ i, g i * v i) = |g 0| + |g 1| := by
-  rw [sup'_cube zero_le_one, one_mul, Fin.sum_univ_two]
+-- A unit segment has mean width `1`: `√(2π) 𝔼 max(0, ⟨u, G⟩) = √(2π) φ(0) = 1`.
+example {k : ℕ} (u : EuclideanSpace ℝ (Fin k)) (hu : ‖u‖ = 1) : meanWidth {0, u} = 1 := by
+  have hlaw : (stdGaussian (EuclideanSpace ℝ (Fin k))).map (fun x => ⟪u, x⟫) =
+      gaussianReal 0 1 := by
+    rw [stdGaussian_map_inner]
+    congr
+    ext
+    simp [hu]
+  rw [meanWidth, dite_eq_left (insert_nonempty _ _)]
+  simp only [sup'_insert (H := singleton_nonempty u), sup'_singleton, inner_zero_left]
+  rw [← integral_map (f := fun y => max 0 y) (by fun_prop) (by fun_prop), hlaw]
+  have h := integral_max_sub_gaussianReal 0
+  simp only [sub_zero, zero_mul, gaussianPDFReal_def] at h
+  simp only [max_comm (0 : ℝ), h, NNReal.coe_one, mul_one, ne_eq, OfNat.ofNat_ne_zero,
+    not_false_eq_true, zero_pow, neg_zero, zero_div, exp_zero]
+  exact mul_inv_cancel₀ (sqrt_pos.2 (by positivity)).ne'
 
--- The cube of side `0` is the origin, of mean width `0`.
-example (j : ℕ) : meanWidth ((cube j 0).image lift) = 0 := by
-  rw [meanWidth_image_lift_cube le_rfl, zero_mul, mul_zero]
-
--- `∑_{i < 4} |g_i|` deviates from its mean `4 𝔼|G|` by at most `2` on average.
-example : ∫ g, |∑ i, |g i| - 4 * ∫ x, |x| ∂gaussianReal 0 1| ∂gaussianPi 4 ≤ 2 := by
-  have h := integral_abs_sum_abs_sub_le 4
-  rw [show √((4 : ℕ) : ℝ) = 2 by
-    rw [show ((4 : ℕ) : ℝ) = 2 ^ 2 by norm_num, sqrt_sq (by norm_num)]] at h
-  exact_mod_cast h
-
-variable {Y E : Type*} [MetricSpace Y] [NormedAddCommGroup E] [NormedSpace ℝ E]
-  [DecidableEq (WithLp 2 (Y × E))] {δ : Finset (WithLp 2 (Y × E)) → ℝ}
-
--- One site at distance at most `r` from the centre has diagonal rate at most `r`.
-example (hδ : Axioms δ) (hE : ∀ k, Nonempty (EuclideanSpace ℝ (Fin k) →ₗᵢ[ℝ] E))
-    (hY : ∀ a b : Y, ∃ γ : ℝ → Y, γ 0 = a ∧ γ (dist a b) = b ∧
-      ∀ s ∈ Set.Icc 0 (dist a b), ∀ s' ∈ Set.Icc 0 (dist a b), dist (γ s) (γ s') = |s - s'|)
-    {o a : Y} {r : ℝ} (ha : dist o a ≤ r) :
-    δ {WithLp.toLp 2 (a, (0 : E))} ≤ r := by
-  have h := hδ.le_of_dist_le hE hY (A := {a}) (by simpa using ha) (by simp)
-  simpa using h
-
--- Eight sites in a ball of radius `r`: the bound `r (2 √(π log 8) + 1)`.
-example (hδ : Axioms δ) (hE : ∀ k, Nonempty (EuclideanSpace ℝ (Fin k) →ₗᵢ[ℝ] E))
-    (hY : ∀ a b : Y, ∃ γ : ℝ → Y, γ 0 = a ∧ γ (dist a b) = b ∧
-      ∀ s ∈ Set.Icc 0 (dist a b), ∀ s' ∈ Set.Icc 0 (dist a b), dist (γ s) (γ s') = |s - s'|)
-    {o : Y} {r : ℝ} {A : Finset Y} (hA : ∀ a ∈ A, dist o a ≤ r) (h8 : #A = 8) :
-    δ (A.image fun a => WithLp.toLp 2 (a, (0 : E))) ≤ r * (2 * √(π * log 8) + 1) := by
-  have h := hδ.le_of_dist_le hE hY hA (by omega)
-  rwa [h8, Nat.cast_ofNat] at h
+-- The hypotheses hold together: the zero function on a one-point space.
+example : Axioms (X := Unit) fun _ => 0 where
+  mono _ _ _ _ := le_rfl
+  submod _ _ _ := by simp
+  patch k C _ e he V hV hVC := by
+    obtain ⟨v, hv⟩ := hV
+    have hV1 : V = {v} := eq_singleton_iff_unique_mem.2 ⟨hv, fun w hw => dist_eq_zero.1 <| by
+      rw [← he w (hVC hw) v (hVC hv), Subsingleton.elim (e w) (e v), dist_self]⟩
+    subst hV1
+    rw [meanWidth, dite_eq_left (singleton_nonempty v)]
+    simp only [sup'_singleton]
+    have h0 : ∫ x, ⟪v, x⟫ ∂stdGaussian _ = 0 := by
+      simpa using integral_strongDual_stdGaussian (innerSL ℝ v)
+    rw [h0, mul_zero]
 
 end CslibFrontierTests.DiagonalRate
