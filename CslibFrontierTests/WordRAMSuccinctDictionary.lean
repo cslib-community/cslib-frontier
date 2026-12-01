@@ -366,7 +366,7 @@ theorem nonvacuous_seq_expected_amortized_multi :
   rcases hmain with ⟨ν₀, ν_final, T_ops, hinit, hsteps, _, hrep, hamort⟩
   exact ⟨ν₀, ν_final, T_ops, hinit, hsteps, hrep, hamort⟩
 
-/-! ## 5. Encoding-preservation witnesses for Feistel-dispatched argument records -/
+/-! ## 6. Encoding-preservation witnesses for Feistel-dispatched argument records -/
 
 theorem hashKeyArgsWords_eq_tuple (base key hashVal : ℕ) :
     hashKeyArgsWords ⟨base, key, hashVal⟩ =

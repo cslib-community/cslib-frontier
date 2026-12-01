@@ -507,7 +507,8 @@ theorem append_paramReg_ne_frontier {k : ℕ} (srcD : Fin k → Fin rSuccinct)
     (fun i₀ => by fin_index [val_paramReg, frontierReg, val_sReg])
     (fun i₁ => by have := hf i₁; fin_index [frontierReg, val_sReg])
 
-/-- Composing `x.regs` with `Fin.append paramReg srcD` yields `WordEncoding.encode (dp, d)`. -/
+/-- Composing `x.regs` with `Fin.append paramReg srcD` yields
+`appendWords (WordEncoding.encode (α := DictParams)) encD (dp, d)`. -/
 theorem regs_comp_append_paramReg {D : Type} {k : ℕ}
     (encD : D ↪ (Fin k → ℕ))
     {x : Data rSuccinct} {dp : DictParams} (d : D)

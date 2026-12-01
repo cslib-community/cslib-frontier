@@ -312,14 +312,14 @@ abbrev dictWriteIdx (d : DictParams × ((ℕ × ℕ) × ℕ)) : ℕ := d.2.1.2
 @[succinct_param_simps]
 abbrev dictWriteVal (d : DictParams × ((ℕ × ℕ) × ℕ)) : ℕ := d.2.2
 
-/-- Base address `d.1.1` in a specialized dictionary write/slot input `((base, idx), val)`. -/
+/-- Base address `d.1.1` of a left-nested dictionary input `((base, idx), extra)`. -/
 @[succinct_param_simps]
-abbrev dictSlotBase (d : (ℕ × ℕ) × ℕ) : ℕ := d.1.1
+abbrev dictArgBase {α β : Type} (d : (ℕ × α) × β) : ℕ := d.1.1
 
-/-- Primary slot or bucket index `d.1.2` in a specialized dictionary write/slot input
-`((base, idx), val)`. -/
+/-- Primary index `d.1.2` (bucket or slab index) of a left-nested dictionary input
+`((base, idx), extra)`. -/
 @[succinct_param_simps]
-abbrev dictSlotIdx (d : (ℕ × ℕ) × ℕ) : ℕ := d.1.2
+abbrev dictArgIdx {β : Type} (d : (ℕ × ℕ) × β) : ℕ := d.1.2
 
 /-- Parameter-free `Memory.Prog` operation reading `Quotients[dictReadIdx d]` at
 `base = dictReadBase d`. -/
@@ -490,7 +490,7 @@ bucket `b = dictWriteIdx d` at `base = dictWriteBase d`. -/
       pure (dpNMaxSubOne d.1 - t)
 
 /-- `Memory.Prog` operation resolving indexed local slot `j = d.2 < effBucketCap n_max` of bucket
-`b = dictSlotIdx d` at `base = dictSlotBase d` to physical slot `slotOf n_max gm b j < n_max`. -/
+`b = dictArgIdx d` at `base = dictArgBase d` to physical slot `slotOf n_max gm b j < n_max`. -/
 @[expose] def resolveIndexedSlotProg (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ) : Memory.Prog ℕ :=
   resolveIndexedSlotGenProg (mkDictParams U V w n_max h_space, d)
 
@@ -817,12 +817,12 @@ private theorem resolveIndexedSlot_dir_lt {n_max b j : ℕ}
 
 theorem clientResult_resolveIndexedSlotProg {U V w n_max h_space : ℕ}
     (d : (ℕ × ℕ) × ℕ) (s : Memory.State)
-    (hinv : SlotStoreInv n_max (gmAt (dictSlotBase d) U V w n_max h_space s.mem))
-    (hb : dictSlotIdx d < numBuckets n_max)
-    (hj_bc : d.2 < bCount n_max (gmAt (dictSlotBase d) U V w n_max h_space s.mem) (dictSlotIdx d))
+    (hinv : SlotStoreInv n_max (gmAt (dictArgBase d) U V w n_max h_space s.mem))
+    (hb : dictArgIdx d < numBuckets n_max)
+    (hj_bc : d.2 < bCount n_max (gmAt (dictArgBase d) U V w n_max h_space s.mem) (dictArgIdx d))
     (hj_cap : d.2 < effBucketCap n_max) :
     (Memory.spec 0).clientResult s (resolveIndexedSlotProg U V w n_max h_space d) =
-      slotOf n_max (gmAt (dictSlotBase d) U V w n_max h_space s.mem) (dictSlotIdx d) d.2 := by
+      slotOf n_max (gmAt (dictArgBase d) U V w n_max h_space s.mem) (dictArgIdx d) d.2 := by
   dsimp +instances only [resolveIndexedSlotProg, resolveIndexedSlotGenProg, succinct_param_simps,
     readGMGenProg_mk, slotOf]
   by_cases hb0 : bucketBits n_max = 0

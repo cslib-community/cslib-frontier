@@ -553,7 +553,7 @@ def copyLastPayloadGenProg (d : DictParams × ((ℕ × ℕ) × ℕ)) : Memory.Pr
   writeValGenProg (d.1, ((base, phys_del), v_last))
 
 /-- `Memory.Prog` helper copying `(quotAt, valAt)` from the last logical slot
-`lastSlotOfProg (base, b)` of bucket `b = dictSlotIdx d` (`base = dictSlotBase d`) into
+`lastSlotOfProg (base, b)` of bucket `b = dictArgIdx d` (`base = dictArgBase d`) into
 `phys_del = d.2`. -/
 @[expose]
 def copyLastPayloadProg (U V w n_max h_space : ℕ) (d : (ℕ × ℕ) × ℕ) : Memory.Prog Unit :=
@@ -578,10 +578,10 @@ theorem memoryCost_copyLastPayloadProg_le (U V w n_max h_space : ℕ)
 @[expose]
 def CopyLastPayloadPre (U V w₀ n_max h_space w : ℕ)
     (d : (ℕ × ℕ) × ℕ) (s : Memory.State) : Prop :=
-  DictEnvGen w (mkDictParams U V w₀ n_max h_space) (dictSlotBase d) ∧
-  SlotStoreInv n_max (gmAt (dictSlotBase d) U V w₀ n_max h_space s.mem) ∧
-  dictSlotIdx d < numBuckets n_max ∧
-  1 ≤ bCount n_max (gmAt (dictSlotBase d) U V w₀ n_max h_space s.mem) (dictSlotIdx d) ∧
+  DictEnvGen w (mkDictParams U V w₀ n_max h_space) (dictArgBase d) ∧
+  SlotStoreInv n_max (gmAt (dictArgBase d) U V w₀ n_max h_space s.mem) ∧
+  dictArgIdx d < numBuckets n_max ∧
+  1 ≤ bCount n_max (gmAt (dictArgBase d) U V w₀ n_max h_space s.mem) (dictArgIdx d) ∧
   d.2 < n_max
 
 /-- Parameter-free precondition for `copyLastPayloadGenProg`. -/
