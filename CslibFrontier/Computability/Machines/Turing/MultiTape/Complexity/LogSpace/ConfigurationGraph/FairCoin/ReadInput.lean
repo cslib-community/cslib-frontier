@@ -70,7 +70,7 @@ theorem eval_coinCountExpr (machine : MultiTapePTM k Bool State)
         symbol := by
   rw [coinCountExpr, eval_add, eval_edgeExpr _ hs, eval_edgeExpr _ hs]; rfl
 
-/-- Read from `frame w` and store the coin count in register three, then continue at `exit`.
+/-- Read from `delimit w` and store the coin count in register three, then continue at `exit`.
 Registers zero through two hold `w.length`, the source ID, and the target ID. The radix is
 `(w.length + 2) ^ D`; the six instructions start at `b`. -/
 @[expose] noncomputable def coinCountCode (machine : MultiTapePTM k Bool State)
@@ -90,13 +90,13 @@ theorem reachesOut_coinCountCode (machine : MultiTapePTM k Bool State)
     {P : CounterProgram} {D b exit S u v y : ℕ} {w : List Bool}
     (hcode : P.CodeAt b (coinCountCode machine D b exit))
     (hS : ∀ r ∈ [w.length, u, v, y], r ≤ S) (h2 : 2 ≤ S) :
-    P.ReachesOut (frame w) (P.Active S) (b, [w.length, u, v, y])
+    P.ReachesOut (delimit w) (P.Active S) (b, [w.length, u, v, y])
       (exit, [w.length, u, v, coinCountWithSymbol machine (radix D w.length) w.length u v
         w[queryIndex (k := k) (radix D w.length) u]?]) [] := by
   simp only [coinCountCode, codeAt_append, length_readSymbolCode, codeAt_cons] at hcode
   obtain ⟨hread, hassign, -⟩ := hcode
   let symbol := w[queryIndex (k := k) (radix D w.length) u]?
-  have hr : P.ReachesOut (frame w) (P.Active S) (b, [w.length, u, v, y])
+  have hr : P.ReachesOut (delimit w) (P.Active S) (b, [w.length, u, v, y])
       (b + 5, [w.length, u, v, symbolCode symbol]) [] := by
     simpa [symbol] using reachesOut_readSymbolCode (w := w) hread (by simp) hS
   have hbound : ∀ r ∈ [w.length, u, v, symbolCode symbol], r ≤ S :=
@@ -124,7 +124,7 @@ initializer. -/
 theorem reachesOut_coinCountProgram (machine : MultiTapePTM k Bool State)
     {D S u v y : ℕ} {w : List Bool}
     (hS : ∀ r ∈ [w.length, u, v, y], r ≤ S) (h2 : 2 ≤ S) :
-    (coinCountProgram machine D).ReachesOut (frame w) ((coinCountProgram machine D).Active S)
+    (coinCountProgram machine D).ReachesOut (delimit w) ((coinCountProgram machine D).Active S)
       (0, [w.length, u, v, y])
       (6, [w.length, u, v, coinCountWithSymbol machine (radix D w.length) w.length u v
         w[queryIndex (k := k) (radix D w.length) u]?]) [] :=

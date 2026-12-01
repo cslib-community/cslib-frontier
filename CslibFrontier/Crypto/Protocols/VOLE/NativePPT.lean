@@ -75,7 +75,7 @@ attribute [fun_prop] encShare_key_polyTime encShare_tags_polyTime encShare_mk_po
 /-- The complete receiver output, including every correction and transmitted weight. -/
 enc_structure encView (eF : F ↪ List Bool) (eResult : Result ↪ List Bool) : View F Result where
   share : (encShare eF), corrections : (encList eF), weights : (encList eF),
-  reply : (encPair eF eF), result : eResult
+  reply : (encProd eF eF), result : eResult
 
 attribute [fun_prop] encView_share_polyTime encView_corrections_polyTime
   encView_weights_polyTime encView_reply_polyTime encView_result_polyTime encView_mk_polyTime
@@ -95,7 +95,7 @@ theorem computableInPolyTime_weights {count : α → ℕ} {r : α → List F}
 
 /-- List summation has fixed-size scalar accumulators. -/
 private theorem polyTime_sum
-    (hadd : ComputableInPolyTime (fun p : F × F => p.1 + p.2) (encPair eF eF) eF) :
+    (hadd : ComputableInPolyTime (fun p : F × F => p.1 + p.2) (encProd eF eF) eF) :
     ComputableInPolyTime (List.sum : List F → F) (encList eF) eF := by
   let _ := Fintype.ofFinite F
   have h := ComputableInPolyTime.foldl' (encA := eF) (encL := encList eF)
@@ -108,13 +108,13 @@ private theorem polyTime_sum
 /-- All lookups are polynomial in their binary index's encoded length, including indices beyond
 the actual lists. Only the semantic bridge imposes valid gate indices. -/
 theorem computableInPolyTime_checkValue
-    (hadd : ComputableInPolyTime (fun p : F × F => p.1 + p.2) (encPair eF eF) eF)
-    (hsub : ComputableInPolyTime (fun p : F × F => p.1 - p.2) (encPair eF eF) eF)
-    (hmul : ComputableInPolyTime (fun p : F × F => p.1 * p.2) (encPair eF eF) eF) :
+    (hadd : ComputableInPolyTime (fun p : F × F => p.1 + p.2) (encProd eF eF) eF)
+    (hsub : ComputableInPolyTime (fun p : F × F => p.1 - p.2) (encProd eF eF) eF)
+    (hmul : ComputableInPolyTime (fun p : F × F => p.1 * p.2) (encProd eF eF) eF) :
     ComputableInPolyTime (fun p : Input × Share F × List F × List F =>
       checkValue p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encPair encInput (encPair (encShare eF) (encPair (encList eF) (encList eF)))) eF := by
-  let e := encPair encInput (encPair (encShare eF) (encPair (encList eF) (encList eF)))
+      (encProd encInput (encProd (encShare eF) (encProd (encList eF) (encList eF)))) eF := by
+  let e := encProd encInput (encProd (encShare eF) (encProd (encList eF) (encList eF)))
   have hg : ComputableInPolyTime (fun p : Input × Share F × List F × List F => p.1.gates)
       e (encList encGate) := by unfold e; fun_prop
   have hr := computableInPolyTime_weights (eF := eF) (r := fun p => p.2.2.2)
@@ -124,17 +124,17 @@ theorem computableInPolyTime_checkValue
     let adjusted := fun i => p.2.1.tags.getD i 0 + p.2.2.1.getD i 0 * p.2.1.key
     g.2 * (adjusted g.1.left * adjusted g.1.right - adjusted g.1.output * p.2.1.key)
   have hterm : ComputableInPolyTime (fun p => termFn p.1 p.2)
-      (encPair e (encPair encGate eF)) eF := by
+      (encProd e (encProd encGate eF)) eF := by
     have hlookup (index : ((Input × Share F × List F × List F) × (Gate × F)) → ℕ)
-        (hi : ComputableInPolyTime index (encPair e (encPair encGate eF)) encNat) :
+        (hi : ComputableInPolyTime index (encProd e (encProd encGate eF)) encNat) :
         ComputableInPolyTime (fun p => p.1.2.1.tags.getD (index p) 0 +
           p.1.2.2.1.getD (index p) 0 * p.1.2.1.key)
-          (encPair e (encPair encGate eF)) eF := by
+          (encProd e (encProd encGate eF)) eF := by
       have hq : ComputableInPolyTime (fun p => p.1.2.1.tags.getD (index p) 0)
-          (encPair e (encPair encGate eF)) eF :=
+          (encProd e (encProd encGate eF)) eF :=
         ComputableInPolyTime.listGetD_binary (encA := eF) 0 (by unfold e; fun_prop) hi
       have hd : ComputableInPolyTime (fun p => p.1.2.2.1.getD (index p) 0)
-          (encPair e (encPair encGate eF)) eF :=
+          (encProd e (encProd encGate eF)) eF :=
         ComputableInPolyTime.listGetD_binary (encA := eF) 0 (by unfold e; fun_prop) hi
       exact hadd.comp (hq.prod (hmul.comp (hd.prod (by unfold e; fun_prop))))
     have hl := hlookup (fun p => p.2.1.left) (by fun_prop)
@@ -160,24 +160,24 @@ theorem isPPTOn_simulate (sample : ProbComp F) (receiver : Receiver F I First St
     (eInput : I ↪ List Bool) (eFirst : First ↪ List Bool)
     (eState : State ↪ List Bool) (eResult : Result ↪ List Bool)
     (hsample : IsPPTOn encUnit eF (fun _ : Unit => sample))
-    (hadd : ComputableInPolyTime (fun p : F × F => p.1 + p.2) (encPair eF eF) eF)
-    (hsub : ComputableInPolyTime (fun p : F × F => p.1 - p.2) (encPair eF eF) eF)
-    (hmul : ComputableInPolyTime (fun p : F × F => p.1 * p.2) (encPair eF eF) eF)
+    (hadd : ComputableInPolyTime (fun p : F × F => p.1 + p.2) (encProd eF eF) eF)
+    (hsub : ComputableInPolyTime (fun p : F × F => p.1 - p.2) (encProd eF eF) eF)
+    (hmul : ComputableInPolyTime (fun p : F × F => p.1 * p.2) (encProd eF eF) eF)
     (hlayout : ComputableInPolyTime layout eInput encInput)
     (hfirst : ComputableInPolyTime (fun p : I × Share F × List F => first p.1 p.2.1 p.2.2)
-      (encPair eInput (encPair (encShare eF) (encList eF))) eFirst)
-    (hinit : IsPPTOn (encPair eInput (encShare eF)) eState
+      (encProd eInput (encProd (encShare eF) (encList eF))) eFirst)
+    (hinit : IsPPTOn (encProd eInput (encShare eF)) eState
       (fun p : I × Share F => receiver.init p.1 p.2))
     (hchallenge : IsPPTOn
-      (encPair eInput (encPair (encShare eF) (encPair eState eFirst)))
-      (encPair (encList eF) eState)
+      (encProd eInput (encProd (encShare eF) (encProd eState eFirst)))
+      (encProd (encList eF) eState)
       (fun p : I × Share F × State × First =>
         receiver.challenge p.1 p.2.1 p.2.2.1 p.2.2.2))
     (hreceive : IsPPTOn
-      (encPair eInput (encPair (encShare eF) (encPair eState (encPair eF eF)))) eState
+      (encProd eInput (encProd (encShare eF) (encProd eState (encProd eF eF)))) eState
       (fun p : I × Share F × State × (F × F) =>
         receiver.receive p.1 p.2.1 p.2.2.1 p.2.2.2))
-    (hterminal : IsPPTOn (encPair eInput (encPair (encShare eF) eState)) eResult
+    (hterminal : IsPPTOn (encProd eInput (encProd (encShare eF) eState)) eResult
       (fun p : I × Share F × State => receiver.terminal p.1 p.2.1 p.2.2)) :
     IsPPTOn eInput (encView eF eResult) (simulate sample receiver layout first) := by
   have hsamples : IsPPTOn encUnary (encList eF)
@@ -185,8 +185,8 @@ theorem isPPTOn_simulate (sample : ProbComp F) (receiver : Receiver F I First St
     (hsample.preprocess (ComputableInPolyTime.const ())).replicate .id'
   have hc := computableInPolyTime_checkValue hadd hsub hmul
   have hfinish : IsPPTOn
-      (encPair eInput (encPair (encShare eF) (encPair (encList eF)
-        (encPair (encList eF) (encPair eState (encPair eF eF))))))
+      (encProd eInput (encProd (encShare eF) (encProd (encList eF)
+        (encProd (encList eF) (encProd eState (encProd eF eF))))))
       (encView eF eResult)
       (fun p : I × Share F × List F × List F × State × (F × F) => do
         let state ← receiver.receive p.1 p.2.1 p.2.2.2.2.1 p.2.2.2.2.2
@@ -202,7 +202,7 @@ theorem isPPTOn_simulate (sample : ProbComp F) (receiver : Receiver F I First St
         (prepare := fun p : (I × Share F × List F × List F × State × (F × F)) × State =>
           (p.1.1, p.1.2.1, p.2)) (by fun_prop))
       (by fun_prop)
-  have hphase2 : IsPPTOn (encPair eInput (encShare eF)) (encView eF eResult)
+  have hphase2 : IsPPTOn (encProd eInput (encShare eF)) (encView eF eResult)
       (fun p : I × Share F => do
         let shape := layout p.1
         let s ← receiver.init p.1 p.2
@@ -217,7 +217,7 @@ theorem isPPTOn_simulate (sample : ProbComp F) (receiver : Receiver F I First St
     apply IsPPTOn.bind_with (left := eState) hinit
     apply IsPPTOn.bind_with (left := encList eF)
       (hsamples.preprocess (encInput_wires_polyTime (hlayout.comp (by fun_prop))))
-    apply IsPPTOn.bind_with (left := encPair (encList eF) eState)
+    apply IsPPTOn.bind_with (left := encProd (encList eF) eState)
     · apply hchallenge.preprocess
         (prepare := fun p : ((I × Share F) × State) × List F =>
           (p.1.1.1, p.1.1.2, p.1.2, first p.1.1.1 p.1.1.2 p.2))
@@ -231,8 +231,8 @@ theorem isPPTOn_simulate (sample : ProbComp F) (receiver : Receiver F I First St
         weights (layout p.1.1.1.1.1).gates.length p.1.2.1, p.1.2.2,
         (p.2, checkValue (layout p.1.1.1.1.1) p.1.1.1.1.2 p.1.1.2
           (weights (layout p.1.1.1.1.1).gates.length p.1.2.1) - p.2 * p.1.1.1.1.2.key)))
-    let e4 := encPair (encPair (encPair (encPair eInput (encShare eF)) eState) (encList eF))
-      (encPair (encList eF) eState)
+    let e4 := encProd (encProd (encProd (encProd eInput (encShare eF)) eState) (encList eF))
+      (encProd (encList eF) eState)
     have hp := ComputableInPolyTime.fst e4 eF
     have ha := ComputableInPolyTime.snd e4 eF
     have hinput := hp.fst'.fst'.fst'.fst'

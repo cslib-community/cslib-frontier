@@ -120,9 +120,9 @@ variable (machine D w)
 /-- The actual zero-initialized program counts the input length, enumerates every compact pair,
 emits the whole table, and reaches its halt with all final registers within the common bound. -/
 theorem reachesOut_coinTableProgram
-    (hinput : (frame w).length ≤ S)
+    (hinput : (delimit w).length ≤ S)
     (hN : vertexBound (k := k) (radix D w.length) ≤ S) (h2 : 2 ≤ S) :
-    ∃ regs, (coinTableProgram machine D).ReachesOut (frame w)
+    ∃ regs, (coinTableProgram machine D).ReachesOut (delimit w)
       ((coinTableProgram machine D).Active S) (coinTableProgram machine D).init
       (22, regs) (coinTable machine D w) ∧ ∀ r ∈ regs, r ≤ S := by
   apply reachesOut_inputCountTableProgram

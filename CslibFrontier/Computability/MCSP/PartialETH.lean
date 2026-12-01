@@ -1508,7 +1508,7 @@ open ComputableInPolyTime in
 open ComputableInPolyTime in
 @[local fun_prop] private theorem computableInPolyTime_ilangoEntry :
     ComputableInPolyTime (fun p : BipartitePermutationGraph × ℕ => ilangoEntry p.1 p.2)
-      (encPair encBipartitePermutationGraph encUnary) (encOption encBool) := by
+      (encProd encBipartitePermutationGraph encUnary) (encOption encBool) := by
   unfold ilangoEntry BipartitePermutationGraph encBipartitePermutationGraph
   simp only [List.all_eq_not_any_not]
   repeat' refine ite' (encC := encBool) (by fun_prop) (by fun_prop) ?_
@@ -1517,8 +1517,8 @@ open ComputableInPolyTime in
 open ComputableInPolyTime in
 private theorem computableInPolyTime_ilangoRawFromFuel :
     ComputableInPolyTime ilangoRawFromFuel
-      (encPair encBipartitePermutationGraph encUnary)
-      (encPair (encList (encOption encBool)) encUnary) := by
+      (encProd encBipartitePermutationGraph encUnary)
+      (encProd (encList (encOption encBool)) encUnary) := by
   have h1 := computableInPolyTime_decideSmallBPIS
   have h2 := computableInPolyTime_ilangoEntry
   unfold ilangoRawFromFuel BipartitePermutationGraph encBipartitePermutationGraph at *
@@ -1544,7 +1544,7 @@ private theorem computableInPolyTime_sixMulFst :
 private theorem ilangoReduction_time_bound (d₁ d₂ : ℕ) (G : BipartitePermutationGraph) :
     (encBipartitePermutationGraph G).length +
       (((encBipartitePermutationGraph G).length + 1) ^ d₁ + 2 ^ (2 * (6 * G.1))) +
-      ((encPair encBipartitePermutationGraph encUnary (G, 2 ^ (6 * G.1))).length + 1) ^ d₂ ≤
+      ((encProd encBipartitePermutationGraph encUnary (G, 2 ^ (6 * G.1))).length + 1) ^ d₂ ≤
       (3 ^ d₂ + 3) *
         (2 ^ ((12 + 6 * d₂) * G.1) *
           ((encBipartitePermutationGraph G).length + 1) ^ (d₁ + d₂ + 1) + 1) := by
@@ -1555,14 +1555,14 @@ private theorem ilangoReduction_time_bound (d₁ d₂ : ℕ) (G : BipartitePermu
   have hM1 : 1 ≤ M := Nat.one_le_two_pow
   have hL1 : 1 ≤ L + 1 := Nat.succ_pos L
   have hX1 : 1 ≤ 2 ^ (C * G.1) := Nat.one_le_two_pow
-  have hpair : (encPair encBipartitePermutationGraph encUnary (G, M)).length + 1 ≤
+  have hpair : (encProd encBipartitePermutationGraph encUnary (G, M)).length + 1 ≤
       3 * M * (L + 1) := by
-    simp only [length_encPair, encUnary_apply, List.length_replicate, L]; nlinarith
-  have hpow_pair : ((encPair encBipartitePermutationGraph encUnary (G, M)).length + 1) ^ d₂ ≤
+    simp only [length_encProd, encUnary_apply, List.length_replicate, L]; nlinarith
+  have hpow_pair : ((encProd encBipartitePermutationGraph encUnary (G, M)).length + 1) ^ d₂ ≤
       3 ^ d₂ * (2 ^ (C * G.1) * (L + 1) ^ D) := by
     have hMd₂ : M ^ d₂ ≤ 2 ^ (C * G.1) := by
       simpa only [M, ← pow_mul] using Nat.pow_le_pow_right two_pos (by simp only [C]; nlinarith)
-    calc ((encPair encBipartitePermutationGraph encUnary (G, M)).length + 1) ^ d₂
+    calc ((encProd encBipartitePermutationGraph encUnary (G, M)).length + 1) ^ d₂
         ≤ (3 * M * (L + 1)) ^ d₂ := Nat.pow_le_pow_left hpair d₂
       _ = 3 ^ d₂ * (M ^ d₂ * (L + 1) ^ d₂) := by simp only [mul_pow, mul_assoc]
       _ ≤ 3 ^ d₂ * (2 ^ (C * G.1) * (L + 1) ^ D) :=

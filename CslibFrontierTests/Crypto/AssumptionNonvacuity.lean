@@ -389,19 +389,19 @@ theorem multiDDHAllZeroTest_isPPT : (multiDDHAllZeroTest F).IsPPT := by
   have hz : ComputableInPolyTime (fun x : F.MultiDDHInput => F.encode x.groupParameters 0)
       F.encMultiDDHInput encBits := by
     fun_prop
-  have hjoin : ComputableInPolyTime (fun p : List Bool × List Bool => frame p.1 ++ p.2)
+  have hjoin : ComputableInPolyTime (fun p : List Bool × List Bool => delimit p.1 ++ p.2)
       (encPair encBits encBits) encBits :=
     ComputableInPolyTime.of_eq fun _ => rfl
   have hfmt : ComputableInPolyTime
-      (fun z : List Bool => frame (frame z ++ frame (frame z ++ z))) encBits encBits :=
-    ComputableInPolyTime.frame.comp
+      (fun z : List Bool => delimit (delimit z ++ delimit (delimit z ++ z))) encBits encBits :=
+    ComputableInPolyTime.delimit.comp
       (hjoin.comp (ComputableInPolyTime.id'.prod
-        (ComputableInPolyTime.frame.comp
+        (ComputableInPolyTime.delimit.comp
           (hjoin.comp (ComputableInPolyTime.id'.prod ComputableInPolyTime.id')))))
   have hzeroEnc : ComputableInPolyTime
       (fun x : F.MultiDDHInput =>
         let z := F.encode x.groupParameters 0
-        frame (frame z ++ frame (frame z ++ z)))
+        delimit (delimit z ++ delimit (delimit z ++ z)))
       F.encMultiDDHInput encBits :=
     hfmt.comp hz
   have hblocks : ComputableInPolyTime
@@ -415,13 +415,13 @@ theorem multiDDHAllZeroTest_isPPT : (multiDDHAllZeroTest F).IsPPT := by
       (fun x : F.MultiDDHInput =>
         let z := F.encode x.groupParameters 0
         decide (encList (F.encMultiDDHBlock x.groupParameters) x.blocks =
-          frame (frame z ++ frame (frame z ++ z))))
+          delimit (delimit z ++ delimit (delimit z ++ z))))
       F.encMultiDDHInput encBool :=
     heq.comp (hblocks.prod hzeroEnc)
   refine henc.isPPTOn.congr fun x => ?_
   have hzero :
       let z := F.encode x.groupParameters 0
-      frame (frame z ++ frame (frame z ++ z)) =
+      delimit (delimit z ++ delimit (delimit z ++ z)) =
         encList (F.encMultiDDHBlock x.groupParameters) [(0, [(0, 0)])] := by
     rw [F.encList_encMultiDDHBlock]
     simp

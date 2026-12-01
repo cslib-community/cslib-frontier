@@ -153,7 +153,7 @@ theorem computableInPolyTimeWithOracle_repeatAny {α : Type} {enc : α ↪ List 
     hsize_poly
     (fun x i s hi hs => by
       simp only [encS, encPair_apply, encUnary_apply, encBool_apply, List.length_append,
-        length_frame, List.length_replicate, List.length_cons, List.length_nil]
+        length_delimit, List.length_replicate, List.length_cons, List.length_nil]
       omega)).1
   refine ⟨fun x => Prod.snd <$> OracleComp.iterate (count x) (step x) (0, false),
     ?_, fun x => ?_⟩

@@ -576,7 +576,7 @@ theorem computableInPolyTime_merklePath
     have hlevel := length_encList_level_le (fun y hy => (hinv.1.1 y hy).le) hinv.1.2
     have hpath := length_encList_level_le hinv.2.2.1
       (hinv.2.2.2.trans (hj.trans (Nat.lt_pow_self (by norm_num)).le))
-    simp only [encPair_apply, encUnary_apply, List.length_append, length_frame,
+    simp only [encPair_apply, encUnary_apply, List.length_append, length_delimit,
       List.length_replicate]
     have := hinv.2.1
     omega
@@ -613,7 +613,7 @@ theorem computableInPolyTime_merkleInputs
       unfold merkleInputsStep
       split_ifs <;>
       · simp only [encPair_apply, encBits_apply, encUnary_apply, encList_cons, List.length_append,
-          length_frame, List.length_replicate, hnode]
+          length_delimit, List.length_replicate, hnode]
         have := Nat.div_le_self state.2 2
         omega)
   exact (ComputableInPolyTime.fst _ _).comp hfold

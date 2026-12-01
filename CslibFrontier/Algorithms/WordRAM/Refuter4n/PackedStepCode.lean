@@ -73,7 +73,8 @@ of `Layout`.
 Supporting lemmas, not results:
 `CodeOK.rowLt_getD`, `rowLit_lt`, `swapWord_lt`, `pApplyStep_deleteConstantGate`,
 `pApplyStep_deleteShortEqn` (the two steps are `pDeleteConstraint` of the child codes `J` and
-`N + e`), `exec_keepCode`, `exec_swapWordCode` and `deleteConstraintCode_frame` (the frame of
+`N + e`), `Stored.of_eq_below_of_codeOK` (`Stored.of_eq_below` with the table lengths from
+`CodeOK`), `exec_keepCode`, `exec_swapWordCode` and `deleteConstraintCode_frame` (the frame of
 `exec_deleteConstraintCode` against a list of changed registers that contains the ones the
 program changes).
 
@@ -225,6 +226,12 @@ theorem pDeleteConstraint (h : CodeOK N E n P) {c : ℕ ⊕ ℕ}
   | inr e => exact h.pDeleteEqn e
 
 end CodeOK
+
+/-- `Stored.of_eq_below` with the table lengths from `CodeOK L.N L.E L.n P`. -/
+theorem Stored.of_eq_below_of_codeOK {L : Layout} {P : PackedState} {mem mem' : ℕ → ℕ}
+    (h : Stored L P mem) (hP : CodeOK L.N L.E L.n P) (hk : P.pairs.length ≤ L.N)
+    (hm : ∀ c < L.top, mem' c = mem c) : Stored L P mem' :=
+  h.of_eq_below hP.gateRows_length.le hP.eqnRows_length.le hP.phiRows_length.le hk hm
 
 /-! ### Deleting an equation -/
 
@@ -490,11 +497,7 @@ theorem exec_deleteConstraintCode {w K : ℕ} {L : Layout} {P : PackedState} (x 
   by_cases hKN : K < N
   · -- a gate
     have hc : (Cond.lt Reg.tmp₁ Reg.argN).Holds x := by rw [Cond.holds_lt, hK, hN]; exact hKN
-    obtain ⟨x₁, e₁, m₁, v₁, r₁⟩ : ∃ y, ExecWithin w (ram[ Reg.passVar ← Reg.tmp₁ ] :
-        Code .standard 32) x y 1 ∧ y.mem = x.mem ∧ y.regs Reg.passVar = K ∧
-        ∀ i : Fin 32, i ≠ Reg.passVar → y.regs i = x.regs i :=
-      ⟨_, ExecWithin.copy, Data.set_mem .., by simp [hK],
-        fun i h₁ => by rw [Data.set_regs, Function.update_of_ne h₁]⟩
+    obtain ⟨x₁, e₁, m₁, v₁, r₁⟩ := exec_copyReg (w := w) Reg.passVar Reg.tmp₁ x hK
     have hI₁ : Stored ⟨b, N, E, n⟩ P x₁.mem := by rw [m₁]; exact hI
     have hrow := hP.rowLt_getD K
     obtain ⟨x₂, e₂, m₂, b₂, c₂, r₂⟩ := exec_rowLitCode x₁ ((r₁ _ (by decide)).trans hb) v₁ hKN h4
@@ -502,13 +505,12 @@ theorem exec_deleteConstraintCode {w K : ℕ} {L : Layout} {P : PackedState} (x 
     obtain ⟨hl₁, hl₂⟩ := rowLit_lt hrow
     have k₂ : ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.passVar → i ≠ Reg.argB → i ≠ Reg.argC →
         x₂.regs i = x.regs i := fun i hi h₁ h₂ h₃ => (r₂ i hi h₂ h₃).trans (r₁ i h₁)
-    obtain ⟨y, ey, Iy, ry, my⟩ := exec_deleteGateCode (L := ⟨b, N, E, n⟩) x₂
+    obtain ⟨y, ey, Iy, ry, my⟩ := exec_deleteGateCode_of_codeOK (L := ⟨b, N, E, n⟩) x₂
       ((k₂ _ (by decide) (by decide) (by decide) (by decide)).trans hb)
       ((k₂ _ (by decide) (by decide) (by decide) (by decide)).trans hN)
       ((k₂ _ (by decide) (by decide) (by decide) (by decide)).trans hE)
       ((r₂ _ (by decide) (by decide) (by decide)).trans v₁) b₂ c₂ hKN hl₁ hl₂ h4 hw haddr
-      (by rw [m₂]; exact hI₁) hP.gateRows_length hP.eqnRows_length (hP.fits_tt h4)
-      hP.eqnRow_lt (hP.fits_out hw) (Fits.mono hP.gates_lt (by omega))
+      (by rw [m₂]; exact hI₁) hP
     dsimp only [Layout.phiAddr, Nat.add_zero] at ey Iy my
     have hpd : pDeleteConstraint N P (childOfCode N K) = P.deleteGate N K
         (rowLit (P.gateRows.getD K ⟨0, 0, 0⟩)).1 (rowLit (P.gateRows.getD K ⟨0, 0, 0⟩)).2 := by
@@ -602,11 +604,11 @@ theorem exec_deleteDeadGateCode {w J : ℕ} {L : Layout} {P : PackedState} (x : 
     exact ⟨rfl, by wram_simp, by wram_simp, fun i h₁ h₂ => by
       fin_cases i <;> first | exact absurd rfl h₁ | exact absurd rfl h₂ | wram_simp⟩
   obtain ⟨y, ey, Iy, ry, my⟩ :=
-    exec_deleteGateCode (L := ⟨b, N, E, n⟩) x₁ ((r₁ _ (by decide) (by decide)).trans hb)
+    exec_deleteGateCode_of_codeOK (L := ⟨b, N, E, n⟩) x₁
+      ((r₁ _ (by decide) (by decide)).trans hb)
       ((r₁ _ (by decide) (by decide)).trans hN) ((r₁ _ (by decide) (by decide)).trans hE)
       ((r₁ _ (by decide) (by decide)).trans hv) b₁ c₁ hJN (by omega) (by omega) h4 hw haddr
-      (by rw [m₁]; exact hI) hP.gateRows_length hP.eqnRows_length (hP.fits_tt h4) hP.eqnRow_lt
-      (hP.fits_out hw) (Fits.mono hP.gates_lt (by omega))
+      (by rw [m₁]; exact hI) hP
   dsimp only [Layout.phiAddr, Nat.add_zero] at ey Iy my
   refine ⟨y, (e₁.seq ey).mono (by omega), Iy, fun i hi h₁ h₂ h₃ h₄ h₅ h₆ h₇ => ?_,
     fun c hc => ?_⟩
@@ -867,8 +869,8 @@ theorem exec_pUnitDeleteCode {w x e : ℕ} {L : Layout} {P : PackedState} (y₀ 
   have hIfr (z : Data 32) (hz : ∀ c, (c < b + 5 + 3 * N + E + n + 2 * N ∨
       b + 5 + 3 * N + E + n + 2 * N + E + N + 1 ≤ c) → z.mem c = y₀.mem c) :
       Stored ⟨b, N, E, n⟩ P z.mem :=
-    hI.of_eq_below hP.gateRows_length.le hP.eqnRows_length.le hP.phiRows_length.le hk
-      fun c hc => hz c (.inl (by dsimp only [Layout.top] at hc; omega))
+    hI.of_eq_below_of_codeOK hP hk fun c hc =>
+      hz c (.inl (by dsimp only [Layout.top] at hc; omega))
   -- the search
   let Inv (j : ℕ) (z : Data 32) : Prop :=
     z.regs Reg.argD = ((List.range j).find? p).getD N ∧
@@ -923,11 +925,7 @@ theorem exec_pUnitDeleteCode {w x e : ℕ} {L : Layout} {P : PackedState} (y₀ 
           by_cases hb' : (pFindAffineRep N E j P).2.testBit x = true
           · have hc₄ : (Cond.eq dA dB).Holds z₄ := by
               rw [Cond.holds_eq, a₄, b₄, hb', Bool.toNat_true]
-            obtain ⟨z₅, f₅, m₅, d₅, r₅⟩ : ∃ y, ExecWithin w (ram[ Reg.argD ← Reg.argQ ] :
-                Code .standard 32) z₄ y 1 ∧ y.mem = z₄.mem ∧ y.regs Reg.argD = z₄.regs Reg.argQ ∧
-                ∀ i : Fin 32, i ≠ Reg.argD → y.regs i = z₄.regs i :=
-              ⟨_, ExecWithin.copy, Data.set_mem .., by simp,
-                fun i h₁ => by rw [Data.set_regs, Function.update_of_ne h₁]⟩
+            obtain ⟨z₅, f₅, m₅, d₅, r₅⟩ := exec_copyReg (w := w) Reg.argD Reg.argQ z₄ rfl
             refine ⟨z₅, (ExecWithin.branch_pos hc (f₂.seq (ExecWithin.branch_pos hc₂
               (f₃.seq (f₄.seq (ExecWithin.branch_pos hc₄ f₅)))))).mono (by omega),
               fun c hc' => ?_, ?_, fun i hi h₁ h₂ h₃ h₄ => ?_⟩
@@ -1014,11 +1012,7 @@ theorem exec_pUnitDeleteCode {w x e : ℕ} {L : Layout} {P : PackedState} (y₀ 
     have hc : ¬ (Cond.eq Reg.argD Reg.argN).Holds x₂ := by
       rw [Cond.holds_eq, hD, kN₂]
       omega
-    obtain ⟨x₃, e₃, m₃, q₃, r₃⟩ : ∃ y, ExecWithin w (ram[ Reg.argQ ← Reg.argD ] :
-        Code .standard 32) x₂ y 1 ∧ y.mem = x₂.mem ∧ y.regs Reg.argQ = Q ∧
-        ∀ i : Fin 32, i ≠ Reg.argQ → y.regs i = x₂.regs i :=
-      ⟨_, ExecWithin.copy, Data.set_mem .., by simp [hD],
-        fun i h₁ => by rw [Data.set_regs, Function.update_of_ne h₁]⟩
+    obtain ⟨x₃, e₃, m₃, q₃, r₃⟩ := exec_copyReg (w := w) Reg.argQ Reg.argD x₂ hD
     have k₃ : ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argQ → i ≠ Reg.argD → i ≠ Reg.argC →
         i ≠ Reg.tmp₁ → i ≠ Reg.tmp₂ → x₃.regs i = y₀.regs i := fun i hi h₁ h₂ h₃ h₄ h₅ =>
       (r₃ i h₁).trans (k₂ i hi h₁ h₂ h₃ h₄ h₅)
@@ -1060,15 +1054,11 @@ theorem exec_pUnitDeleteCode {w x e : ℕ} {L : Layout} {P : PackedState} (y₀ 
       hP.phiRows_length hpar hfaux hP.phiRow_lt
     dsimp only [Layout.phiAddr, Nat.add_zero] at e₆ m₆
     have hPs := hP.swap hxN hQN hu
-    obtain ⟨x₇, e₇, m₇, b₇, r₇⟩ : ∃ y, ExecWithin w (ram[ Reg.argB ← Reg.passVar ] :
-        Code .standard 32) x₆ y 1 ∧ y.mem = x₆.mem ∧ y.regs Reg.argB = x ∧
-        ∀ i : Fin 32, i ≠ Reg.argB → y.regs i = x₆.regs i := by
-      have hx₆ : x₆.regs Reg.passVar = x :=
-        (r₆ _ (by decide) (by decide) (by decide) (by decide) (by decide)).trans
-          ((k₅ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-            (by decide)).trans hx)
-      exact ⟨_, ExecWithin.copy, Data.set_mem .., by simp [hx₆],
-        fun i h₁ => by rw [Data.set_regs, Function.update_of_ne h₁]⟩
+    have hx₆ : x₆.regs Reg.passVar = x :=
+      (r₆ _ (by decide) (by decide) (by decide) (by decide) (by decide)).trans
+        ((k₅ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+          (by decide)).trans hx)
+    obtain ⟨x₇, e₇, m₇, b₇, r₇⟩ := exec_copyReg (w := w) Reg.argB Reg.passVar x₆ hx₆
     have k₇ : ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.passBase → i ≠ Reg.passLen →
         i ≠ Reg.passWord → i ≠ Reg.argQ → i ≠ Reg.argA → i ≠ Reg.argB → i ≠ Reg.argC →
         i ≠ Reg.argD → i ≠ Reg.tmp₁ → i ≠ Reg.tmp₂ → x₇.regs i = y₀.regs i :=

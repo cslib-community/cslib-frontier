@@ -51,7 +51,7 @@ namespace Cslib.Logic.PL.CNF.Crossover
 open Orthogonal Cslib.Complexity.SAT
 
 /-- Every real point of the core drawing is strictly inside the outer 240-by-240 box. -/
-theorem core_support_interior {e : IncidenceRoute} (he : e ∈ incidenceRoutes)
+theorem core_support_interior {e : IncidenceRoute SplitVariable} (he : e ∈ incidenceRoutes)
     {p : ℝ × ℝ} (hp : p ∈ support e.route) :
     0 < p.1 ∧ p.1 < 240 ∧ 0 < p.2 ∧ p.2 < 240 := by
   have h := support_bounds_of_points (x₀ := 20) (x₁ := 220) (y₀ := 20) (y₁ := 220)
@@ -60,7 +60,7 @@ theorem core_support_interior {e : IncidenceRoute} (he : e ∈ incidenceRoutes)
   exact ⟨by linarith [h.1], by linarith [h.2.1], by linarith [h.2.2.1], by linarith [h.2.2.2]⟩
 
 /-- Distinct segments of a route intersect only at their consecutive shared bend. -/
-theorem incidence_simple {e : IncidenceRoute} (he : e ∈ incidenceRoutes)
+theorem incidence_simple {e : IncidenceRoute SplitVariable} (he : e ∈ incidenceRoutes)
     {a b : Point × Point} (ha : a ∈ e.route.consecutivePairs)
     (hb : b ∈ e.route.consecutivePairs) (hne : a ≠ b)
     {p : ℝ × ℝ} (hp : p ∈ segment a.1 a.2) (hq : p ∈ segment b.1 b.2) :
@@ -68,26 +68,26 @@ theorem incidence_simple {e : IncidenceRoute} (he : e ∈ incidenceRoutes)
   segmentContactCheck_sound (incidence_simple_check e he a ha b hb hne) hp hq
 
 /-- Every incidence route is simple in the shared continuous polygonal-route semantics. -/
-theorem incidence_isSimple {e : IncidenceRoute} (he : e ∈ incidenceRoutes) :
+theorem incidence_isSimple {e : IncidenceRoute SplitVariable} (he : e ∈ incidenceRoutes) :
     IsSimple e.route :=
   LocalGeometry.incidence_isSimple geometry_check
     (List.mem_map_of_mem (f := fun e => (e.clause, splitVariables.idxOf e.var, e.route)) he)
 
 /-- Every continuous intersection of distinct incidence routes is a shared graph endpoint. -/
-theorem routes_contact {e f : IncidenceRoute}
+theorem routes_contact {e f : IncidenceRoute SplitVariable}
     (he : e ∈ incidenceRoutes) (hf : f ∈ incidenceRoutes) (hne : e ≠ f)
     {p : ℝ × ℝ} (hp : p ∈ support e.route) (hq : p ∈ support f.route) :
-    ∃ q ∈ commonEndpoints e f, p = realPoint q :=
+    ∃ q ∈ e.commonEndpoints clausePosition variablePosition f, p = realPoint q :=
   routeContactCheck_sound (routes_contact_check e he f hf hne) hp hq
 
 /-- Continuous incidence routes avoid every nonincident variable vertex. -/
-theorem variable_not_mem_support {e : IncidenceRoute}
+theorem variable_not_mem_support {e : IncidenceRoute SplitVariable}
     (he : e ∈ incidenceRoutes) {v : SplitVariable} (hv : v ≠ e.var) :
     realPoint (variablePosition v) ∉ support e.route :=
   not_mem_support_of_routeContactCheck (variable_avoidance_check e he v hv)
 
 /-- Continuous incidence routes avoid every nonincident clause vertex. -/
-theorem clause_not_mem_support {e : IncidenceRoute}
+theorem clause_not_mem_support {e : IncidenceRoute SplitVariable}
     (he : e ∈ incidenceRoutes) {i : Fin 74} (hi : i.val ≠ e.clause) :
     realPoint (clausePosition i) ∉ support e.route :=
   not_mem_support_of_routeContactCheck (clause_avoidance_check e he i hi)
@@ -150,7 +150,7 @@ theorem access_disjoint {i j : Fin 4} (h : i ≠ j) :
   disjoint_support_of_routeContactCheck (access_disjoint_check i j h)
 
 /-- Every continuous contact between an access route and the core is its corresponding terminal. -/
-theorem access_contact {i : Fin 4} {e : IncidenceRoute}
+theorem access_contact {i : Fin 4} {e : IncidenceRoute SplitVariable}
     (he : e ∈ incidenceRoutes) {p : ℝ × ℝ}
     (hp : p ∈ support (accessRoute i)) (hq : p ∈ support e.route) :
     e.var = splitTerminal i ∧ p = realPoint (variablePosition (splitTerminal i)) :=

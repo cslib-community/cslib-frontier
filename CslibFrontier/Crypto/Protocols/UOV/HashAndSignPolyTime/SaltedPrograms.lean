@@ -71,7 +71,7 @@ private noncomputable def saltedBadHandler (sys : WordTrapdoorPreimageSystem)
         (spec := ROMSignature.ForgerSpec (List Bool) (List Bool × BitString (saltLen n))
           (BitString (saltLen n) × Option (BoundedWord bound))
           (BitString (sys.targetLen n))) (Sum.inl m)
-      pure (encPair encBits (encOption encBits)
+      pure (encProd encBits (encOption encBits)
         (encBitString (saltLen n) rx.1, rx.2.map Subtype.val), badCache)
     | Sum.inr w =>
       match parseSaltedQuery? (saltLen n) w with
@@ -218,8 +218,8 @@ abbrev SaltedPSReplayOut.signed (r : SaltedPSReplayOut) : List (List Bool) := r.
     let rBits ← ProbOracleComp.sample (BitString.sampleList (saltLen caller.1))
     let yxWord ← List.take (psBound caller.1) <$> ProbOracleComp.query ((), [])
     let yx := decodeWordPSReplyList (targetLen caller.1) yxWord
-    return (encPair encBits (encOption encBits) (rBits, yx.2),
-      ((encPair encBits encBits (req.2, rBits), yx.1) :: st.1, req.2 :: st.2))
+    return (encProd encBits (encOption encBits) (rBits, yx.2),
+      ((encProd encBits encBits (req.2, rBits), yx.1) :: st.1, req.2 :: st.2))
 
 /-- Word-level salted `PS` distinguisher corresponding to `UOV.HashAndSign.saltedPSDistinguisher`
 for a saved-coin word forger `machine`. -/
@@ -238,7 +238,7 @@ for a saved-coin word forger `machine`. -/
     let parsed := parseSaltedSigWord (saltLen n) (SaltedPSReplayOut.sig res)
     let yOpt :=
       (SaltedPSReplayOut.cache res).lookup
-        (encPair encBits encBits (SaltedPSReplayOut.msg res, parsed.1))
+        (encProd encBits encBits (SaltedPSReplayOut.msg res, parsed.1))
     let yStarBits ←
       if yOpt.isSome then pure (yOpt.getD [])
       else ProbOracleComp.sample (BitString.sampleList (sys.targetLen n))
@@ -268,8 +268,8 @@ for a saved-coin word forger `machine`. -/
     else do
       let rBits ← BitString.sampleList (saltLen n)
       let yx ← sys.wordSampleSimPair n pk
-      return (encPair encBits (encOption encBits) (rBits, yx.2),
-        ((encPair encBits encBits (req.2, rBits), yx.1) :: st.1, st.2))
+      return (encProd encBits (encOption encBits) (rBits, yx.2),
+        ((encProd encBits encBits (req.2, rBits), yx.1) :: st.1, st.2))
 
 /-- Word-level salted `INV` reduction corresponding to `UOV.HashAndSign.saltedInverter` for a
 saved-coin word forger `machine` using exact dyadic target-query guessing (`sampleDyadicIndex`). -/
@@ -289,10 +289,10 @@ saved-coin word forger `machine` using exact dyadic target-query guessing (`samp
 
 
 private abbrev saltedPSStateEnc : List (List Bool × List Bool) × List (List Bool) ↪ List Bool :=
-  encPair (encList (encPair encBits encBits)) (encList encBits)
+  encProd (encList (encProd encBits encBits)) (encList encBits)
 
 private abbrev saltedPSCallerEnc : (ℕ × List Bool) × List Bool ↪ List Bool :=
-  encPair (encPair encUnary encBits) encBits
+  encProd (encProd encUnary encBits) encBits
 
 private theorem isOraclePPTOn_wordSaltedPSHandler (targetLen saltLen psBound : ℕ → ℕ)
     (htLen : ComputableInPolyTime targetLen encUnary encUnary)
@@ -300,7 +300,7 @@ private theorem isOraclePPTOn_wordSaltedPSHandler (targetLen saltLen psBound : �
     (hpsBound : ComputableInPolyTime psBound encUnary encUnary) :
     IsOraclePPTOn
       (encHandlerCall saltedPSCallerEnc encBool saltedPSStateEnc)
-      (encPair encBits saltedPSStateEnc)
+      (encProd encBits saltedPSStateEnc)
       (fun x => wordSaltedPSHandler targetLen saltLen psBound x.1.1 x.2.1 x.2.2) := by
   let stateEnc := saltedPSStateEnc
   let callerEnc := saltedPSCallerEnc
@@ -315,19 +315,19 @@ private theorem isOraclePPTOn_wordSaltedPSHandler (targetLen saltLen psBound : �
           (List (List Bool × List Bool) × List (List Bool)) => x.2.2.1.lookup x.2.1.2)
       handlerEnc (encOption encBits) :=
     computableInPolyTime_listLookup_with encBits encBits (by fun_prop) (by fun_prop)
-  have htrueYes : IsOraclePPTOn (Operation := Unit) handlerEnc (encPair encBits stateEnc)
+  have htrueYes : IsOraclePPTOn (Operation := Unit) handlerEnc (encProd encBits stateEnc)
       (fun x => pure ((x.2.2.1.lookup x.2.1.2).getD [], x.2.2)) :=
     ComputableInPolyTime.isOraclePPTOn
       (((ComputableInPolyTime.optionGetD encBits).comp
         (hstLookup.prod (ComputableInPolyTime.const []))).prod (by fun_prop))
-  have htrueNo : IsOraclePPTOn (Operation := Unit) handlerEnc (encPair encBits stateEnc)
+  have htrueNo : IsOraclePPTOn (Operation := Unit) handlerEnc (encProd encBits stateEnc)
       (fun x => do
         let yBits ← ProbOracleComp.sample (BitString.sampleList (targetLen x.1.1.1))
         return (yBits, ((x.2.1.2, yBits) :: x.2.2.1, x.2.2.2))) :=
     IsOraclePPTOn.bind_with
       (IsPPTOn.isOraclePPTOn (isPPTOn_sampleList.preprocess (htLen.comp hn)))
       (ComputableInPolyTime.isOraclePPTOn (by fun_prop))
-  have htrue : IsOraclePPTOn (Operation := Unit) handlerEnc (encPair encBits stateEnc)
+  have htrue : IsOraclePPTOn (Operation := Unit) handlerEnc (encProd encBits stateEnc)
       (fun x =>
         let yOpt := x.2.2.1.lookup x.2.1.2
         if yOpt.isSome then return (yOpt.getD [], x.2.2)
@@ -345,7 +345,7 @@ private theorem isOraclePPTOn_wordSaltedPSHandler (targetLen saltLen psBound : �
         rw [hEq]
         exact (ComputableInDegree.isSome encBits).computableInPolyTime.comp hstLookup)
       htrueYes htrueNo
-  have hq : IsOraclePPTOn (Operation := Unit) (encPair handlerEnc encBits) encBits
+  have hq : IsOraclePPTOn (Operation := Unit) (encProd handlerEnc encBits) encBits
       (fun p => List.take (psBound p.1.1.1.1) <$>
         ProbOracleComp.query (Query := Unit × List Bool) ((), [])) :=
     IsOraclePPTOn.query_take () (ComputableInPolyTime.const [])
@@ -356,36 +356,36 @@ private theorem isOraclePPTOn_wordSaltedPSHandler (targetLen saltLen psBound : �
         let x := p.1.1
         let rBits := p.1.2
         let yx := decodeWordPSReplyList (targetLen x.1.1.1) p.2
-        (encPair encBits (encOption encBits) (rBits, yx.2),
-          ((encPair encBits encBits (x.2.1.2, rBits), yx.1) :: x.2.2.1, x.2.1.2 :: x.2.2.2)))
-      (encPair (encPair handlerEnc encBits) encBits) (encPair encBits stateEnc) := by
+        (encProd encBits (encOption encBits) (rBits, yx.2),
+          ((encProd encBits encBits (x.2.1.2, rBits), yx.1) :: x.2.2.1, x.2.1.2 :: x.2.2.2)))
+      (encProd (encProd handlerEnc encBits) encBits) (encProd encBits stateEnc) := by
     have hyx : ComputableInPolyTime
         (fun p : ((((ℕ × List Bool) × List Bool) × (Bool × List Bool) ×
             (List (List Bool × List Bool) × List (List Bool))) × List Bool) × List Bool =>
           decodeWordPSReplyList (targetLen p.1.1.1.1.1) p.2)
-        (encPair (encPair handlerEnc encBits) encBits) (encPair encBits (encOption encBits)) := by
+        (encProd (encProd handlerEnc encBits) encBits) (encProd encBits (encOption encBits)) := by
       fun_prop
     have hencOut : ComputableInPolyTime
         (fun p : ((((ℕ × List Bool) × List Bool) × (Bool × List Bool) ×
             (List (List Bool × List Bool) × List (List Bool))) × List Bool) × List Bool =>
-          encPair encBits (encOption encBits)
+          encProd encBits (encOption encBits)
             (p.1.2, (decodeWordPSReplyList (targetLen p.1.1.1.1.1) p.2).2))
-        (encPair (encPair handlerEnc encBits) encBits) encBits :=
+        (encProd (encProd handlerEnc encBits) encBits) encBits :=
       ComputableInPolyTime.encoding_comp (by fun_prop)
     have hencKey : ComputableInPolyTime
         (fun p : ((((ℕ × List Bool) × List Bool) × (Bool × List Bool) ×
             (List (List Bool × List Bool) × List (List Bool))) × List Bool) × List Bool =>
-          encPair encBits encBits (p.1.1.2.1.2, p.1.2))
-        (encPair (encPair handlerEnc encBits) encBits) encBits :=
+          encProd encBits encBits (p.1.1.2.1.2, p.1.2))
+        (encProd (encProd handlerEnc encBits) encBits) encBits :=
       ComputableInPolyTime.encoding_comp (by fun_prop)
     fun_prop
-  have hfalse : IsOraclePPTOn handlerEnc (encPair encBits stateEnc)
+  have hfalse : IsOraclePPTOn handlerEnc (encProd encBits stateEnc)
       (fun x => do
         let rBits ← ProbOracleComp.sample (BitString.sampleList (saltLen x.1.1.1))
         let yxWord ← List.take (psBound x.1.1.1) <$> ProbOracleComp.query ((), [])
         let yx := decodeWordPSReplyList (targetLen x.1.1.1) yxWord
-        return (encPair encBits (encOption encBits) (rBits, yx.2),
-          ((encPair encBits encBits (x.2.1.2, rBits), yx.1) :: x.2.2.1, x.2.1.2 :: x.2.2.2))) :=
+        return (encProd encBits (encOption encBits) (rBits, yx.2),
+          ((encProd encBits encBits (x.2.1.2, rBits), yx.1) :: x.2.2.1, x.2.1.2 :: x.2.2.2))) :=
     IsOraclePPTOn.bind_with
       (IsPPTOn.isOraclePPTOn (isPPTOn_sampleList.preprocess (hsaltLen.comp hn)))
       (IsOraclePPTOn.bind_with hq (ComputableInPolyTime.isOraclePPTOn hfalseRet))
@@ -410,7 +410,7 @@ theorem isOraclePPT_saltedPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
   let stateEnc := saltedPSStateEnc
   let callerEnc := saltedPSCallerEnc
   have hHandler : IsOraclePPTOn (encHandlerCall callerEnc encBool stateEnc)
-      (encPair encBits stateEnc) fun x =>
+      (encProd encBits stateEnc) fun x =>
       match x with
       | (((n, pk), _), req, st) =>
         wordSaltedPSHandler sys.targetLen saltLen psBound (n, pk) req st :=
@@ -418,7 +418,7 @@ theorem isOraclePPT_saltedPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
       sys.targetLen_poly hsaltLen hpsBound
   have hgrowth :
       PolyBounded (fun pair : ((ℕ × List Bool) × List Bool) × List Bool =>
-        (encPair callerEnc encBits pair).length)
+        (encProd callerEnc encBits pair).length)
         fun x => match x with
           | (((n, _), _), w) => 20 * w.length + 12 * sys.targetLen n + 8 * saltLen n + 32 := by
     simpa only using polyBounded_two_unary_bits
@@ -428,7 +428,7 @@ theorem isOraclePPT_saltedPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
       sys.targetLen_poly.polynomiallyBounded hsaltLen.polynomiallyBounded
   have hRun := IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth
     (source := ROMSignature.encReplayInput) (input := callerEnc)
-    (output := encPair encBits encBits) (operationEncoding := encBool)
+    (output := encProd encBits encBits) (operationEncoding := encBool)
     (stateEncoding := stateEnc)
     (program := ROMSignature.savedWordReplay machine (fun op w => ProbOracleComp.query (op, w))
       c d keyC keyD)
@@ -457,7 +457,7 @@ theorem isOraclePPT_saltedPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
             ((decodeWordPSReplyList (sys.targetLen n) (List.take (psBound n) yxWord)).1).length ≤
               sys.targetLen n := by
           simp [decodeWordPSReplyList, List.length_take]
-        simp only [stateEnc, length_encPair, encList_cons, List.length_append, length_frame,
+        simp only [stateEnc, length_encProd, encList_cons, List.length_append, length_delimit,
           encBits_apply]
         omega
       | true =>
@@ -476,30 +476,30 @@ theorem isOraclePPT_saltedPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
             Set.mem_singleton_iff] at hres
           obtain ⟨yBits, hy, rfl⟩ := hres
           have hylen : yBits.length = sys.targetLen n := support_sampleList_length hy
-          simp only [stateEnc, length_encPair, encList_cons, List.length_append, length_frame,
+          simp only [stateEnc, length_encProd, encList_cons, List.length_append, length_delimit,
             encBits_apply]
           omega)
   have hbudget : ComputableInPolyTime (savedCoinBudget c d keyC keyD) encUnary encUnary := by
     unfold savedCoinBudget
     fun_prop
-  have hCoins : IsOraclePPTOn (Operation := Unit) (encPair encUnary encBits) encBits
+  have hCoins : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBits
       (fun p => ProbOracleComp.sample (BitString.sampleList (savedCoinBudget c d keyC keyD p.1))) :=
     IsPPTOn.isOraclePPTOn
       (isPPTOn_sampleList.preprocess (hbudget.comp (ComputableInPolyTime.fst encUnary encBits)))
   let outEnc : SaltedPSReplayOut ↪ List Bool :=
-    encPair (encPair encBits encBits) stateEnc
+    encProd (encProd encBits encBits) stateEnc
   let resEnc : ((ℕ × List Bool) × List Bool) × SaltedPSReplayOut ↪ List Bool :=
-    encPair callerEnc outEnc
+    encProd callerEnc outEnc
   obtain ⟨hN, hPK0, hMsg, hSig, hCache, hSigned⟩ :=
     computableInPolyTime_wordPSReplayProjs encBits
   have hParsed : ComputableInPolyTime
       (fun q : ((ℕ × List Bool) × List Bool) × SaltedPSReplayOut =>
         parseSaltedSigWord (saltLen q.1.1.1) (SaltedPSReplayOut.sig q.2))
-      resEnc (encPair encBits (encOption encBits)) :=
+      resEnc (encProd encBits (encOption encBits)) :=
     computableInPolyTime_parseSaltedSigWord.comp ((hsaltLen.comp hN).prod hSig)
   have hKey : ComputableInPolyTime
       (fun q : ((ℕ × List Bool) × List Bool) × SaltedPSReplayOut =>
-        encPair encBits encBits
+        encProd encBits encBits
           (SaltedPSReplayOut.msg q.2,
             (parseSaltedSigWord (saltLen q.1.1.1) (SaltedPSReplayOut.sig q.2)).1))
       resEnc encBits :=
@@ -508,7 +508,7 @@ theorem isOraclePPT_saltedPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
   have hYOpt : ComputableInPolyTime
       (fun q : ((ℕ × List Bool) × List Bool) × SaltedPSReplayOut =>
         (SaltedPSReplayOut.cache q.2).lookup
-          (encPair encBits encBits
+          (encProd encBits encBits
             (SaltedPSReplayOut.msg q.2,
               (parseSaltedSigWord (saltLen q.1.1.1) (SaltedPSReplayOut.sig q.2)).1)))
       resEnc (encOption encBits) :=
@@ -516,26 +516,26 @@ theorem isOraclePPT_saltedPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
   have hYStarCond : ComputableInPolyTime
       (fun q : ((ℕ × List Bool) × List Bool) × SaltedPSReplayOut =>
         decide (((SaltedPSReplayOut.cache q.2).lookup
-          (encPair encBits encBits
+          (encProd encBits encBits
             (SaltedPSReplayOut.msg q.2,
               (parseSaltedSigWord (saltLen q.1.1.1)
                 (SaltedPSReplayOut.sig q.2)).1))).isSome = true))
       resEnc encBool := by
     have hEq : (fun q : ((ℕ × List Bool) × List Bool) × SaltedPSReplayOut =>
         decide (((SaltedPSReplayOut.cache q.2).lookup
-          (encPair encBits encBits
+          (encProd encBits encBits
             (SaltedPSReplayOut.msg q.2,
               (parseSaltedSigWord (saltLen q.1.1.1)
                 (SaltedPSReplayOut.sig q.2)).1))).isSome = true)) =
         (fun o : Option (List Bool) => o.isSome) ∘ (fun q =>
           (SaltedPSReplayOut.cache q.2).lookup
-            (encPair encBits encBits
+            (encProd encBits encBits
               (SaltedPSReplayOut.msg q.2,
                 (parseSaltedSigWord (saltLen q.1.1.1)
                   (SaltedPSReplayOut.sig q.2)).1))) := by
       funext q
       cases h : (SaltedPSReplayOut.cache q.2).lookup
-        (encPair encBits encBits
+        (encProd encBits encBits
           (SaltedPSReplayOut.msg q.2,
             (parseSaltedSigWord (saltLen q.1.1.1) (SaltedPSReplayOut.sig q.2)).1)) <;>
         simp only [h, Option.isSome_none, Option.isSome_some, Function.comp_def] <;> decide
@@ -543,7 +543,7 @@ theorem isOraclePPT_saltedPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
     exact (ComputableInDegree.isSome encBits).computableInPolyTime.comp hYOpt
   have hYStarYes : IsOraclePPTOn (Operation := Unit) resEnc encBits
       (fun q => pure (((SaltedPSReplayOut.cache q.2).lookup
-        (encPair encBits encBits
+        (encProd encBits encBits
           (SaltedPSReplayOut.msg q.2,
             (parseSaltedSigWord (saltLen q.1.1.1) (SaltedPSReplayOut.sig q.2)).1))).getD [])) :=
     ComputableInPolyTime.isOraclePPTOn
@@ -554,34 +554,34 @@ theorem isOraclePPT_saltedPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
   have hYStar := IsOraclePPTOn.ite
     (condition := fun q : ((ℕ × List Bool) × List Bool) × SaltedPSReplayOut =>
       ((SaltedPSReplayOut.cache q.2).lookup
-        (encPair encBits encBits
+        (encProd encBits encBits
           (SaltedPSReplayOut.msg q.2,
             (parseSaltedSigWord (saltLen q.1.1.1) (SaltedPSReplayOut.sig q.2)).1))).isSome =
         true)
     hYStarCond hYStarYes hYStarNo
   have hQ : ComputableInPolyTime
       (fun r : (((ℕ × List Bool) × List Bool) × SaltedPSReplayOut) × List Bool => r.1)
-      (encPair resEnc encBits) resEnc :=
+      (encProd resEnc encBits) resEnc :=
     ComputableInPolyTime.fst resEnc encBits
   have hYStarBit : ComputableInPolyTime
       (fun r : (((ℕ × List Bool) × List Bool) × SaltedPSReplayOut) × List Bool => r.2)
-      (encPair resEnc encBits) encBits :=
+      (encProd resEnc encBits) encBits :=
     ComputableInPolyTime.snd resEnc encBits
   have hContains : ComputableInPolyTime
       (fun r : (((ℕ × List Bool) × List Bool) × SaltedPSReplayOut) × List Bool =>
         (SaltedPSReplayOut.signed r.1.2).contains (SaltedPSReplayOut.msg r.1.2))
-      (encPair resEnc encBits) encBool :=
+      (encProd resEnc encBits) encBool :=
     ComputableInPolyTime.contains (hSigned.comp hQ) (hMsg.comp hQ)
   have hSigOpt : ComputableInPolyTime
       (fun r : (((ℕ × List Bool) × List Bool) × SaltedPSReplayOut) × List Bool =>
         (parseSaltedSigWord (saltLen r.1.1.1.1) (SaltedPSReplayOut.sig r.1.2)).2)
-      (encPair resEnc encBits) (encOption encBits) :=
+      (encProd resEnc encBits) (encOption encBits) :=
     (ComputableInPolyTime.snd encBits (encOption encBits)).comp (hParsed.comp hQ)
   have hCheck : ComputableInPolyTime
       (fun r : (((ℕ × List Bool) × List Bool) × SaltedPSReplayOut) × List Bool =>
         sys.wordCheck r.1.1.1.1 r.1.1.1.2 r.2
           (parseSaltedSigWord (saltLen r.1.1.1.1) (SaltedPSReplayOut.sig r.1.2)).2)
-      (encPair resEnc encBits) encBool :=
+      (encProd resEnc encBits) encBool :=
     sys.computableInPolyTime_wordCheck.comp
       (((hN.comp hQ).prod ((hPK0.comp hQ).prod hYStarBit)).prod hSigOpt)
   have hFinal : ComputableInPolyTime
@@ -589,20 +589,20 @@ theorem isOraclePPT_saltedPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
         sys.wordCheck r.1.1.1.1 r.1.1.1.2 r.2
           (parseSaltedSigWord (saltLen r.1.1.1.1) (SaltedPSReplayOut.sig r.1.2)).2 &&
           !(SaltedPSReplayOut.signed r.1.2).contains (SaltedPSReplayOut.msg r.1.2))
-      (encPair resEnc encBits) encBool :=
+      (encProd resEnc encBits) encBool :=
     (ComputableInPolyTime.of_finite (fun b : Bool × Bool => b.1 && !b.2)).comp
       (hCheck.prod hContains)
   have hFinal' := ComputableInPolyTime.isOraclePPTOn (Operation := Unit) hFinal
   have hPost : IsOraclePPTOn (Operation := Unit) resEnc encBool
       (fun pair =>
         if ((SaltedPSReplayOut.cache pair.2).lookup
-            (encPair encBits encBits
+            (encProd encBits encBits
               (SaltedPSReplayOut.msg pair.2,
                 (parseSaltedSigWord (saltLen pair.1.1.1)
                   (SaltedPSReplayOut.sig pair.2)).1))).isSome = true then do
           let yStarBits ←
             pure (((SaltedPSReplayOut.cache pair.2).lookup
-              (encPair encBits encBits
+              (encProd encBits encBits
                 (SaltedPSReplayOut.msg pair.2,
                   (parseSaltedSigWord (saltLen pair.1.1.1)
                     (SaltedPSReplayOut.sig pair.2)).1))).getD [])
@@ -631,11 +631,11 @@ theorem isPPT_saltedInverterWord (sys : WordTrapdoorPreimageSystem)
       (fun p => saltedInverterWord sys saltLen keyC keyD c d k Control machine p.1 p.2) := by
   have hreplay := ROMSignature.isOraclePPTOn_savedWordReplay machine c d keyC keyD
   let stateEnc : List (List Bool × List Bool) × ℕ ↪ List Bool :=
-    encPair (encList (encPair encBits encBits)) encUnary
+    encProd (encList (encProd encBits encBits)) encUnary
   let callerEnc : ((ℕ × List Bool) × List Bool × ℕ) × List Bool ↪ List Bool :=
-    encPair (encPair (encPair encUnary encBits) (encPair encBits encUnary)) encBits
+    encProd (encProd (encProd encUnary encBits) (encProd encBits encUnary)) encBits
   have hHandler : IsPPTOn (encHandlerCall callerEnc encBool stateEnc)
-      (encPair encBits stateEnc) fun x =>
+      (encProd encBits stateEnc) fun x =>
       match x with
       | ((((n, pk), yStarWord, jVal), _), req, st) =>
         wordSaltedInvHandler sys saltLen ((n, pk), yStarWord, jVal) req st := by
@@ -652,7 +652,7 @@ theorem isPPT_saltedInverterWord (sys : WordTrapdoorPreimageSystem)
     ppt
   have hgrowth :
       PolyBounded (fun pair : (((ℕ × List Bool) × List Bool × ℕ) × List Bool) × List Bool =>
-        (encPair callerEnc encBits pair).length)
+        (encProd callerEnc encBits pair).length)
         fun x => match x with
           | ((((n, _), yStarWord, _), _), w) =>
             16 * w.length + 12 * sys.targetLen n + 8 * saltLen n +
@@ -663,7 +663,7 @@ theorem isPPT_saltedInverterWord (sys : WordTrapdoorPreimageSystem)
       (fun ⟨⟨⟨n, _⟩, _, _⟩, _⟩ => by simp [callerEnc, encUnary_apply]; omega)
       sys.targetLen_poly.polynomiallyBounded
       (fun ⟨⟨⟨_, _⟩, yStarWord, _⟩, _⟩ => by
-        simp only [callerEnc, length_encPair, encBits_apply]
+        simp only [callerEnc, length_encProd, encBits_apply]
         omega)
     have hs := polyBounded_unary_and_bits
       (input := callerEnc) (param := fun a => a.1.1.1) (f := saltLen)
@@ -680,7 +680,7 @@ theorem isPPT_saltedInverterWord (sys : WordTrapdoorPreimageSystem)
     omega
   have hRun := IsOraclePPTOn.run_interpret_preprocess_of_bounded_growth
     (source := ROMSignature.encReplayInput) (input := callerEnc)
-    (output := encPair encBits encBits) (operationEncoding := encBool)
+    (output := encProd encBits encBits) (operationEncoding := encBool)
     (stateEncoding := stateEnc)
     (program := ROMSignature.savedWordReplay machine (fun op w => ProbOracleComp.query (op, w))
       c d keyC keyD)
@@ -712,7 +712,7 @@ theorem isPPT_saltedInverterWord (sys : WordTrapdoorPreimageSystem)
           obtain ⟨s, _, heq⟩ := hyx
           rw [heq]
           exact sys.eval_length n pk s
-        simp only [stateEnc, length_encPair, encList_cons, List.length_append, length_frame,
+        simp only [stateEnc, length_encProd, encList_cons, List.length_append, length_delimit,
           encBits_apply]
         omega
       | true =>
@@ -731,21 +731,21 @@ theorem isPPT_saltedInverterWord (sys : WordTrapdoorPreimageSystem)
             by_cases hj : hCount = jVal
             · simp only [hj, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
               subst hres
-              simp only [stateEnc, length_encPair, encList_cons, List.length_append, length_frame,
+              simp only [stateEnc, length_encProd, encList_cons, List.length_append, length_delimit,
                 encBits_apply, encUnary_apply, List.length_replicate]
               omega
             · simp only [hj, ↓reduceIte, ProbComp.eval_bind, PMF.mem_support_bind_iff,
                 ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
               obtain ⟨yBits, hy, rfl⟩ := hres
               have hylen : yBits.length = sys.targetLen n := support_sampleList_length hy
-              simp only [stateEnc, length_encPair, encList_cons, List.length_append, length_frame,
+              simp only [stateEnc, length_encProd, encList_cons, List.length_append, length_delimit,
                 encBits_apply, encUnary_apply, List.length_replicate]
               omega
           · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
               PMF.mem_support_bind_iff, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
             obtain ⟨yBits, hy, rfl⟩ := hres
             have hylen : yBits.length = sys.targetLen n := support_sampleList_length hy
-            simp only [stateEnc, length_encPair, encList_cons, List.length_append, length_frame,
+            simp only [stateEnc, length_encProd, encList_cons, List.length_append, length_delimit,
               encBits_apply]
             omega)
   have hbudget : ComputableInPolyTime (savedCoinBudget c d keyC keyD) encUnary encUnary := by

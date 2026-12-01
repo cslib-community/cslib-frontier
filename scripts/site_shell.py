@@ -1433,12 +1433,16 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
   // ---- Lazy Cmd/Ctrl-K unified search palette -------------------------------------------
   let indexPromise = null;
   let indexState = "idle";
+  let textbooksPromise = null;
+  let textbooksState = "idle";
   let backdrop = null;
   let inputEl = null;
   let listEl = null;
   let filtersEl = null;
   let handoffEl = null;
   let lastFocused = null;
+  let coreItems = [];
+  let textbookItems = [];
   let allItems = [];
   let shownItems = [];
   let activeIdx = 0;
@@ -1455,6 +1459,22 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
     ));
   }
 
+  function normalizeItem(it) {
+    return {
+      title: String(it.title || ""),
+      kind: String(it.kind || "Page"),
+      subtitle: String(it.subtitle || ""),
+      url: String(it.url || ""),
+      hay: (
+        String(it.title || "") + " " +
+        String(it.subtitle || "") + " " +
+        String(it.keywords || "") + " " +
+        String(it.kind || "")
+      ).toLowerCase(),
+      titleLow: String(it.title || "").toLowerCase(),
+    };
+  }
+
   function loadIndex() {
     if (!indexPromise) {
       indexState = "loading";
@@ -1466,31 +1486,50 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
         })
         .then((items) => {
           if (!Array.isArray(items)) throw new Error("Invalid search index");
-          allItems = items.map((it) => ({
-            title: String(it.title || ""),
-            kind: String(it.kind || "Page"),
-            subtitle: String(it.subtitle || ""),
-            url: String(it.url || ""),
-            hay: (
-              String(it.title || "") + " " +
-              String(it.subtitle || "") + " " +
-              String(it.keywords || "") + " " +
-              String(it.kind || "")
-            ).toLowerCase(),
-            titleLow: String(it.title || "").toLowerCase(),
-          }));
+          coreItems = items.map(normalizeItem);
+          allItems = textbookItems.length ? coreItems.concat(textbookItems) : coreItems;
           indexState = "ready";
           renderFilters();
           return allItems;
         })
         .catch(() => {
-          allItems = [];
+          coreItems = [];
+          allItems = textbookItems.slice();
           indexState = "error";
           indexPromise = null;
           return allItems;
         });
     }
     return indexPromise;
+  }
+
+  function loadTextbooks() {
+    if (!textbooksPromise) {
+      textbooksState = "loading";
+      const url = new URL(resolveUrl("site-search-textbooks.json"), document.baseURI);
+      textbooksPromise = fetch(url.toString())
+        .then((r) => (r.ok ? r.json() : []))
+        .then((items) => {
+          if (Array.isArray(items) && items.length) {
+            textbookItems = items.map(normalizeItem);
+            allItems = coreItems.concat(textbookItems);
+          }
+          textbooksState = "done";
+          if (textbookItems.length) renderFilters();
+          if (backdrop && !backdrop.hidden) {
+            renderHits(activeIdx > 0 ? shownItems[activeIdx] : null);
+          }
+          return textbookItems;
+        })
+        .catch(() => {
+          textbooksState = "done";
+          if (backdrop && !backdrop.hidden) {
+            renderHits(activeIdx > 0 ? shownItems[activeIdx] : null);
+          }
+          return textbookItems;
+        });
+    }
+    return textbooksPromise;
   }
 
   function scoreItem(it, tokens, full) {
@@ -1534,7 +1573,11 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
     handoffEl = backdrop.querySelector(".csf-api-handoff");
     backdrop.querySelector(".csf-modal-close").addEventListener("click", closePalette);
     backdrop.addEventListener("click", (ev) => { if (ev.target === backdrop) closePalette(); });
-    inputEl.addEventListener("input", () => { activeIdx = 0; renderHits(); });
+    inputEl.addEventListener("input", () => {
+      activeIdx = 0;
+      if (inputEl.value.trim()) loadTextbooks();
+      renderHits();
+    });
     inputEl.addEventListener("keydown", (ev) => {
       if (ev.key === "ArrowDown") {
         ev.preventDefault();
@@ -1545,7 +1588,10 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
       } else if (ev.key === "Enter") {
         ev.preventDefault();
         const q = inputEl.value.trim();
-        if (ev.shiftKey || ((indexState === "ready" || indexState === "error") && !shownItems.length && q)) {
+        if (
+          ev.shiftKey ||
+          ((indexState === "error" || (indexState === "ready" && textbooksState !== "loading")) && !shownItems.length && q)
+        ) {
           window.location.href = handoffEl.href;
         } else if (shownItems[activeIdx]) {
           window.location.href = new URL(resolveUrl(shownItems[activeIdx].url), document.baseURI).href;
@@ -1588,7 +1634,7 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
     }
   }
 
-  function renderHits() {
+  function renderHits(preserveItem) {
     const raw = (inputEl ? inputEl.value : "").trim();
     const full = raw.toLowerCase();
     const tokens = full ? full.split(/\\s+/).filter(Boolean) : [];
@@ -1608,6 +1654,10 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
       scored.sort((a, b) => b[0] - a[0] || a[1] - b[1]);
       shownItems = scored.slice(0, 40).map((pair) => pool[pair[1]]);
     }
+    if (preserveItem) {
+      const kept = shownItems.indexOf(preserveItem);
+      activeIdx = kept >= 0 ? kept : 0;
+    }
     if (activeIdx >= shownItems.length) activeIdx = 0;
     if (!shownItems.length) {
       const fallbackHref = esc(handoffEl ? handoffEl.href : resolveUrl("search.html"));
@@ -1615,9 +1665,11 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
         ? 'Search index unavailable — open <a class="csf-api-handoff" href="' + fallbackHref + '">API declaration search →</a>'
         : indexState !== "ready"
           ? "Loading search index…"
-          : raw
-            ? "No curated match — press Enter to search the full API declaration index."
-            : 'No entries in this view — open <a class="csf-api-handoff" href="' + fallbackHref + '">API declaration search →</a>';
+          : raw && textbooksState === "loading"
+            ? "Searching textbook audit…"
+            : raw
+              ? "No curated match — press Enter to search the full API declaration index."
+              : 'No entries in this view — open <a class="csf-api-handoff" href="' + fallbackHref + '">API declaration search →</a>';
       listEl.innerHTML = '<div class="csf-modal-empty">' + msg + "</div>";
       return;
     }
@@ -1658,8 +1710,11 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
     backdrop.hidden = false;
     inputEl.focus();
     inputEl.select();
+    if (inputEl.value.trim()) loadTextbooks();
     renderHits();
-    loadIndex().then(renderHits);
+    loadIndex().then(() => {
+      if (backdrop && !backdrop.hidden) renderHits(activeIdx > 0 ? shownItems[activeIdx] : null);
+    });
   }
 
   function closePalette() {
@@ -3857,10 +3912,20 @@ def build_site_shell(
         decl_links=decl_links,
         anchor_cache=anchor_cache,
     )
+    core_search_items = [row for row in search_items if row.get("kind") != "Textbook"]
+    textbook_search_items = [row for row in search_items if row.get("kind") == "Textbook"]
     (docs / "site-search.json").write_text(
-        json.dumps(search_items, ensure_ascii=False, separators=(",", ":")),
+        json.dumps(core_search_items, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
+    textbooks_index_path = docs / "site-search-textbooks.json"
+    if textbook_search_items:
+        textbooks_index_path.write_text(
+            json.dumps(textbook_search_items, ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8",
+        )
+    elif textbooks_index_path.is_file() or textbooks_index_path.is_symlink():
+        textbooks_index_path.unlink()
 
     targets = collect_shell_target_pages(docs)
     injected = sum(1 for page in targets if inject_shell_into_page(page, docs, nav_items))
@@ -3868,7 +3933,8 @@ def build_site_shell(
         "pages_with_shell": len(targets),
         "pages_updated": injected,
         "workflow_pages": len(list((docs / "workflows").glob("*.html"))) if (docs / "workflows").is_dir() else 0,
-        "search_entries": len(search_items),
+        "search_entries": len(core_search_items),
+        "textbook_search_entries": len(textbook_search_items),
         "flagship_cards": len(flagships),
     }
 

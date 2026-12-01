@@ -51,7 +51,7 @@ variable {encI : ι ↪ List Bool} {enc : ∀ i, β i ↪ List Bool}
 
 @[simp, nolint simpNF]
 public lemma encSigma_apply (x : Σ i, β i) :
-    encSigma encI enc x = frame (encI x.1) ++ enc x.1 x.2 :=
+    encSigma encI enc x = delimit (encI x.1) ++ enc x.1 x.2 :=
   rfl
 
 public lemma length_le_encSigma_fst (encI : ι ↪ List Bool) (enc : ∀ i, β i ↪ List Bool)

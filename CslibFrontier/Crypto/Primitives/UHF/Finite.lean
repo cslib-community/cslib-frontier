@@ -230,12 +230,12 @@ theorem isPPTOn_collisionPairReduction {I : Type} {encI : I ↪ List Bool}
     (hA : IsPPTOn encI (encList encM) A) (fallback : M) :
     IsPPTOn encI (encCollisionGuess encM) (fun x => collisionPairReduction fallback (A x)) := by
   let encL := encList encM
-  let encO := encPair encL (encOption encUnary)
+  let encO := encProd encL (encOption encUnary)
   have hlen := length_list encM
   have hbound := hlen.unary_mul' (hlen.unary_sub' (.const 1))
   have hdecode : ComputableInPolyTime (fun p : List M × ℕ => decodeCollisionPair fallback p.1 p.2)
-      (encPair encL encUnary) (encCollisionGuess encM) := by
-    let encQR := encPair encUnary encUnary
+      (encProd encL encUnary) (encCollisionGuess encM) := by
+    let encQR := encProd encUnary encUnary
     have hqr := snd encL encQR
     have hi := (fst encUnary encUnary).comp hqr
     have hj := (snd encUnary encUnary).comp hqr

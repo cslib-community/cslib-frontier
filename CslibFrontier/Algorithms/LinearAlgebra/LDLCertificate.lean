@@ -238,6 +238,7 @@ theorem ofLists_rowsMap₂ [Zero α] [Zero β] [Zero γ] (f : α → β → γ) 
 @[expose] def rowsLin (k : ℕ) (a b : ℚ) (M N : List (List ℚ)) : List (List ℚ) :=
   rowsMap₂ (fun x y => a * x - b * y) k k M N
 
+/-- `rowsLin` computes `a • M - b • N`. -/
 theorem ofLists_rowsLin (k : ℕ) (a b : ℚ) (M N : List (List ℚ)) :
     ofLists k k (rowsLin k a b M N) = a • ofLists k k M - b • ofLists k k N := by
   rw [rowsLin, ofLists_rowsMap₂]

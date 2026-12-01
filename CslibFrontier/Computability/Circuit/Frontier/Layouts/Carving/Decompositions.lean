@@ -366,13 +366,6 @@ private def nodeRoot : (s : BinTree α) → s.Node
 @[simp] private theorem nodeDepth_nodeRoot (s : BinTree α) : s.nodeDepth s.nodeRoot = 0 := by
   cases s <;> rfl
 
-private theorem nodeDepth_eq_zero_iff (s : BinTree α) (x : s.Node) :
-    s.nodeDepth x = 0 ↔ x = s.nodeRoot := by
-  cases s with
-  | leaf _ => rcases x with ⟨⟩; simp [nodeRoot]
-  | node l r =>
-    rcases x with ⟨⟩ | x | y <;> simp [nodeRoot]
-
 @[simp] private noncomputable def nodeParent : (s : BinTree α) → s.Node → s.Node
   | .leaf _, () => ()
   | .node _ _, Sum.inl () => Sum.inl ()
@@ -383,8 +376,12 @@ private theorem nodeDepth_eq_zero_iff (s : BinTree α) (x : s.Node) :
     open Classical in
     if y = r.nodeRoot then Sum.inl () else Sum.inr (Sum.inr (r.nodeParent y))
 
-private theorem nodeDepth_nodeParent_add_one (s : BinTree α) {x : s.Node} (hx : x ≠ s.nodeRoot) :
-    s.nodeDepth (s.nodeParent x) + 1 = s.nodeDepth x := by
+@[simp] private theorem nodeParent_nodeRoot (s : BinTree α) :
+    s.nodeParent s.nodeRoot = s.nodeRoot := by
+  cases s <;> rfl
+
+private theorem nodeDepth_nodeParent_lt (s : BinTree α) {x : s.Node} (hx : x ≠ s.nodeRoot) :
+    s.nodeDepth (s.nodeParent x) < s.nodeDepth x := by
   fun_induction s.nodeParent x with
   | case1 | case2 => exact absurd rfl hx -- the root
   | case3 | case5 => simp -- child is the root of its subtree
@@ -497,6 +494,13 @@ private theorem mem_nodeChildren_iff (s : BinTree α) {x c : s.Node} :
         Function.Embedding.coeFn_mk, Function.comp_apply, ne_eq, hr, nodeParent, ihl, ihr] <;>
       (try split_ifs) <;> simp_all
 
+private theorem nodeParent_notMem_nodeChildren (s : BinTree α) (x : s.Node) :
+    s.nodeParent x ∉ s.nodeChildren x := fun h => by
+  obtain ⟨hpr, hpp⟩ := s.mem_nodeChildren_iff.1 h
+  have h1 := s.nodeDepth_nodeParent_lt hpr
+  rw [hpp] at h1
+  exact (s.nodeDepth_nodeParent_lt fun hx => hpr (by rw [hx, nodeParent_nodeRoot])).asymm h1
+
 private theorem card_nodeChildren (s : BinTree α) (x : s.Node) :
     (s.nodeChildren x).card = if s.isLeafNode x then 0 else 2 := by
   classical
@@ -528,304 +532,81 @@ private theorem subtreeLeafSet_eq_children (s : BinTree α) (x : s.Node) :
     · ext b; simp [ihl x, Sum.exists]
     · ext b; simp [ihr y, Sum.exists]
 
-private abbrev TopNode (l r : BinTree α) : Type := l.Node ⊕ r.Node
-
 /-- **Every `BinTree α` partitioning `Set.univ` realizes an unrooted `SubcubicLeafTree α`.** -/
 theorem exists_subcubicLeafTree_of_binTree (t : BinTree α) (hp : t.IsPartition Set.univ) :
     ∃ (ι : Type) (_ : Fintype ι) (D : SubcubicLeafTree α ι),
       ∀ u v, D.tree.Adj u v →
         t.IsSubtreeSet (D.cutSet u v) ∨ t.IsSubtreeSet (D.cutSet u v)ᶜ := by
   classical
-  cases t with
-  | leaf a₀ =>
-    have huniv : ({a₀} : Set α) = Set.univ := by simpa using hp.2
-    let D : SubcubicLeafTree α Unit :=
-      { tree := ⊥
-        isTree := SimpleGraph.IsTree.of_subsingleton
-        degree_le_three := fun _ => by simp
-        leaf :=
-          { toFun := fun _ => ⟨(), by simp⟩
-            invFun := fun _ => a₀
-            left_inv := fun a => by
-              have : a ∈ ({a₀} : Set α) := by rw [huniv]; trivial
-              exact (mem_singleton_iff.mp this).symm
-            right_inv := fun ⟨(), _⟩ => rfl } }
-    exact ⟨Unit, inferInstance, D, fun _ _ h => False.elim h⟩
-  | node l r =>
-    let root : TopNode l r := Sum.inl l.nodeRoot
-    let depth : TopNode l r → ℕ
-      | Sum.inl x => l.nodeDepth x
-      | Sum.inr y => r.nodeDepth y + 1
-    let par : TopNode l r → TopNode l r
-      | Sum.inl x => if x = l.nodeRoot then root else Sum.inl (l.nodeParent x)
-      | Sum.inr y => if y = r.nodeRoot then root else Sum.inr (r.nodeParent y)
-    have hpar_root : par root = root := by simp [par, root]
-    have hdepth_zero (z : TopNode l r) : depth z = 0 ↔ z = root := by
-      rcases z with x | y
-      · simp only [depth, root, l.nodeDepth_eq_zero_iff]
-        exact ⟨congrArg Sum.inl, Sum.inl.inj⟩
-      · simp [depth, root]
-    have hdepth_step {z : TopNode l r} (hz : z ≠ root) : depth (par z) + 1 = depth z := by
-      rcases z with x | y
-      · have hxr : x ≠ l.nodeRoot := fun h => hz (congrArg Sum.inl h)
-        simp only [par, hxr, ↓reduceIte, depth]
-        exact l.nodeDepth_nodeParent_add_one hxr
-      · simp only [par, depth]
-        split_ifs with hyr
-        · subst hyr; simp [root]
-        · rw [← r.nodeDepth_nodeParent_add_one hyr]
-    have hdepth_lt {z : TopNode l r} (hz : z ≠ root) : depth (par z) < depth z := by
-      have := hdepth_step hz; omega
-    let T := SimpleGraph.parentGraph par
-    have hadj {x y : TopNode l r} :
-        T.Adj x y ↔ (x ≠ root ∧ par x = y) ∨ (y ≠ root ∧ par y = x) := by
-      rw [SimpleGraph.parentGraph_adj]
-      constructor
-      · rintro ⟨hxy, h | h⟩
-        · refine Or.inl ⟨fun hxr => hxy ?_, h⟩
-          rw [← h, hxr, hpar_root]
-        · refine Or.inr ⟨fun hyr => hxy ?_, h⟩
-          rw [← h, hyr, hpar_root]
-      · rintro (⟨hx, rfl⟩ | ⟨hy, rfl⟩)
-        · exact ⟨fun h => (hdepth_lt hx).ne' (congrArg depth h), Or.inl rfl⟩
-        · exact ⟨fun h => (hdepth_lt hy).ne (congrArg depth h), Or.inr rfl⟩
-    have hT : T.IsTree := by
-      have hreach (z : TopNode l r) : T.Reachable z root := by
-        induction z using (measure depth).wf.induction with | h z ih =>
-          by_cases hzr : z = root
-          · rw [hzr]
-          · exact (hadj.mpr (Or.inl ⟨hzr, rfl⟩)).reachable.trans (ih _ (hdepth_lt hzr))
-      rw [SimpleGraph.isTree_iff_connected_and_card]
-      refine ⟨{ preconnected := fun x y => (hreach x).trans (hreach y).symm
-                nonempty := ⟨root⟩ }, ?_⟩
-      let f : {z : TopNode l r // z ≠ root} → T.edgeSet :=
-        fun z => ⟨s(z.val, par z.val), hadj.mpr (Or.inl ⟨z.property, rfl⟩)⟩
-      have hf : Function.Bijective f := by
-        refine ⟨?_, ?_⟩
-        · rintro ⟨z₁, hz₁⟩ ⟨z₂, hz₂⟩ heq
-          rcases Sym2.eq_iff.mp (congrArg Subtype.val heq) with ⟨h, -⟩ | ⟨h1, h2⟩
-          · exact Subtype.ext h
-          · exfalso
-            have h3 := hdepth_lt hz₁
-            have h4 := hdepth_lt hz₂
-            rw [h2] at h3
-            rw [← h1] at h4
-            exact lt_asymm h3 h4
-        · rintro ⟨e, he⟩
-          induction e using Sym2.ind with
-          | h x y =>
-            rcases hadj.mp ((SimpleGraph.mem_edgeSet _).mp he) with ⟨hx, rfl⟩ | ⟨hy, rfl⟩
-            · exact ⟨⟨x, hx⟩, rfl⟩
-            · exact ⟨⟨y, hy⟩, Subtype.ext Sym2.eq_swap⟩
-      rw [← Nat.card_eq_of_bijective f hf, Nat.card_eq_fintype_card, Fintype.card_subtype_compl,
-        Fintype.card_subtype_eq, Nat.card_eq_fintype_card]
-      have hpos : 0 < Fintype.card (TopNode l r) := Fintype.card_pos_iff.mpr ⟨root⟩
-      omega
-    -- Degree characterization: leaves have degree 1, internal nodes have degree 3.
-    have hch_inl {x : l.Node} (hxr : x ≠ l.nodeRoot) (w : TopNode l r) :
-        (w ≠ root ∧ par w = Sum.inl x) ↔
-          w ∈ (l.nodeChildren x).map ⟨Sum.inl, Sum.inl_injective⟩ := by
-      rcases w with wx | wy
-      · simp only [root, par, ne_eq, Sum.inl.injEq, Finset.mem_map, Function.Embedding.coeFn_mk,
-          exists_eq_right, l.mem_nodeChildren_iff]
-        split_ifs with hwx <;> simp [hwx]
-      · simp only [root, par, ne_eq, reduceCtorEq, not_false_eq_true, true_and, Finset.mem_map,
-          Function.Embedding.coeFn_mk]
-        split_ifs <;> simp [hxr.symm]
-    have hch_inr (y : r.Node) (w : TopNode l r) :
-        (w ≠ root ∧ par w = Sum.inr y) ↔
-          w ∈ (r.nodeChildren y).map ⟨Sum.inr, Sum.inr_injective⟩ := by
-      rcases w with wx | wy
-      · simp only [root, par, ne_eq, Sum.inl.injEq, Finset.mem_map, Function.Embedding.coeFn_mk,
-          reduceCtorEq]
-        split_ifs <;> simp
-      · simp only [root, par, ne_eq, reduceCtorEq, not_false_eq_true, true_and, Finset.mem_map,
-          Function.Embedding.coeFn_mk, Sum.inr.injEq, exists_eq_right, r.mem_nodeChildren_iff]
-        split_ifs with hwy <;> simp [hwy]
-    let isLeaf : TopNode l r → Bool := Sum.elim l.isLeafNode r.isLeafNode
-    have hdeg_nonroot {s : BinTree α} (emb : s.Node ↪ TopNode l r) {u : s.Node}
-        (hu : emb u ≠ root)
-        (hch : ∀ w, (w ≠ root ∧ par w = emb u) ↔ w ∈ (s.nodeChildren u).map emb) :
-        (T.neighborFinset (emb u)).card = if s.isLeafNode u then 1 else 3 := by
-      have hfin : T.neighborFinset (emb u) =
-          insert (par (emb u)) ((s.nodeChildren u).map emb) := by
-        ext w
-        simp only [SimpleGraph.mem_neighborFinset, hadj, hch, Finset.mem_insert]
-        exact ⟨by rintro (⟨-, rfl⟩ | hw); exacts [Or.inl rfl, Or.inr hw],
-          by rintro (rfl | hw); exacts [Or.inl ⟨hu, rfl⟩, Or.inr hw]⟩
-      have hnotmem : par (emb u) ∉ (s.nodeChildren u).map emb := fun hmem => by
-        obtain ⟨hpr, hpp⟩ := (hch _).mpr hmem
-        have h1 := hdepth_lt hu
-        have h2 := hdepth_lt hpr
-        rw [hpp] at h2
-        exact lt_asymm h1 h2
-      rw [hfin, Finset.card_insert_of_notMem hnotmem, Finset.card_map, s.card_nodeChildren]
-      split_ifs <;> rfl
-    have hdeg (z : TopNode l r) : (T.neighborSet z).ncard = if isLeaf z then 1 else 3 := by
-      rw [← SimpleGraph.coe_neighborFinset, ncard_coe_finset]
-      rcases z with x | y
-      · by_cases hxr : x = l.nodeRoot
-        · subst hxr
-          have hfin : T.neighborFinset root =
-              insert (Sum.inr r.nodeRoot)
-                ((l.nodeChildren l.nodeRoot).map ⟨Sum.inl, Sum.inl_injective⟩) := by
-            ext w
-            simp only [SimpleGraph.mem_neighborFinset, hadj, ne_eq, not_true_eq_false, false_and,
-              false_or, Finset.mem_insert, Finset.mem_map, Function.Embedding.coeFn_mk]
-            rcases w with wx | wy <;>
-              simp only [par, root, Sum.inl.injEq, reduceCtorEq, exists_eq_right,
-                false_or, not_false_eq_true, true_and, l.mem_nodeChildren_iff] <;>
-              split_ifs with hw <;> simp [hw]
-          rw [hfin, Finset.card_insert_of_notMem (by simp), Finset.card_map, l.card_nodeChildren]
-          dsimp only [isLeaf, root, Sum.elim_inl]
-          split_ifs with h <;> simp [h]
-        · exact hdeg_nonroot ⟨Sum.inl, Sum.inl_injective⟩
-            (fun h => hxr (Sum.inl.inj h)) (hch_inl hxr)
-      · exact hdeg_nonroot ⟨Sum.inr, Sum.inr_injective⟩ (by simp [root]) (hch_inr y)
-    have hdeg_le_one_iff (z : TopNode l r) : (T.neighborSet z).ncard ≤ 1 ↔ isLeaf z = true := by
-      rw [hdeg z]
-      split_ifs with h <;> simp [h]
-    -- Bijection between `α` and `{z : TopNode l r // deg ≤ 1}` via `(BinTree.node l r).LeafIdx`.
-    let idxToNode : (BinTree.node l r).LeafIdx → {z : TopNode l r // (T.neighborSet z).ncard ≤ 1}
-      | Sum.inl i => ⟨Sum.inl (l.leafToNode i),
-          (hdeg_le_one_iff _).mpr ((l.isLeafNode_iff_mem_range _).mpr ⟨i, rfl⟩)⟩
-      | Sum.inr j => ⟨Sum.inr (r.leafToNode j),
-          (hdeg_le_one_iff _).mpr ((r.isLeafNode_iff_mem_range _).mpr ⟨j, rfl⟩)⟩
-    have hidx_bij : Function.Bijective idxToNode := by
-      refine ⟨?_, ?_⟩
-      · rintro (i₁ | j₁) (i₂ | j₂) h
-        · exact congrArg Sum.inl (l.leafToNode_injective (Sum.inl.inj (Subtype.ext_iff.mp h)))
-        · exact nomatch Subtype.ext_iff.mp h
-        · exact nomatch Subtype.ext_iff.mp h
-        · exact congrArg Sum.inr (r.leafToNode_injective (Sum.inr.inj (Subtype.ext_iff.mp h)))
-      · rintro ⟨x | y, hz⟩
-        · obtain ⟨i, rfl⟩ := (l.isLeafNode_iff_mem_range x).mp ((hdeg_le_one_iff _).mp hz)
-          exact ⟨Sum.inl i, rfl⟩
-        · obtain ⟨j, rfl⟩ := (r.isLeafNode_iff_mem_range y).mp ((hdeg_le_one_iff _).mp hz)
-          exact ⟨Sum.inr j, rfl⟩
-    have hlbl_bij : Function.Bijective (BinTree.node l r).leafLabel :=
-      ⟨(BinTree.node l r).leafLabel_injective hp.1,
-        range_eq_univ.mp ((BinTree.node l r).range_leafLabel.trans hp.2)⟩
-    let leafEquiv : α ≃ {z : TopNode l r // (T.neighborSet z).ncard ≤ 1} :=
-      (Equiv.ofBijective _ hlbl_bij).symm.trans (Equiv.ofBijective _ hidx_bij)
-    let D : SubcubicLeafTree α (TopNode l r) :=
-      { tree := T
-        isTree := hT
-        degree_le_three := fun z => by rw [hdeg z]; split_ifs <;> omega
-        leaf := leafEquiv }
-    -- Relate `hT.parent root z` to `par z` by induction on `depth z` using `adj_iff_parent`.
-    have hparent_eq : ∀ {z : TopNode l r}, z ≠ root → hT.parent root z = par z := by
-      intro z hne
-      induction z using (measure depth).wf.induction with | h z ih =>
-        rcases (hT.adj_iff_parent root).mp (hadj.mpr (Or.inl ⟨hne, rfl⟩)) with ⟨-, hpz⟩ | ⟨hpr, hpp⟩
-        · exact hpz
-        · have hlt := hdepth_lt hne
-          rw [ih _ hlt hpr] at hpp
-          have hlt2 := hdepth_lt hpr
-          rw [hpp] at hlt2
-          exact absurd hlt (lt_asymm hlt2)
-    have hdepth_eq_len (w : TopNode l r) : depth w = (hT.pathTo root w).length := by
-      induction w using (measure depth).wf.induction with | h w ih =>
-        by_cases hwr : w = root
-        · rw [hwr, (hdepth_zero root).mpr rfl, SimpleGraph.IsTree.pathTo_self]; rfl
-        · have hlen_p := hT.length_pathTo_parent root hwr
-          rw [hparent_eq hwr] at hlen_p
-          have hp := ih _ (hdepth_lt hwr)
-          have hst := hdepth_step hwr
-          omega
-    have hdepth_lt_card (w : TopNode l r) : depth w < Fintype.card (TopNode l r) := by
-      rw [hdepth_eq_len w]
-      have hle := (hT.isPath_pathTo root w).support_nodup.length_le_card
-      rw [SimpleGraph.Walk.length_support] at hle
-      omega
-    let subSet : TopNode l r → Set α := Sum.elim l.subtreeLeafSet r.subtreeLeafSet
-    have hcut_eq : ∀ z : TopNode l r, z ≠ root → D.cutSet z (par z) = subSet z := by
-      suffices ∀ k (z : TopNode l r), Fintype.card (TopNode l r) - depth z ≤ k → z ≠ root →
-          D.cutSet z (par z) = subSet z from fun z hz => this _ z le_rfl hz
-      intro k
-      induction k with
-      | zero =>
-        intro z hk _
-        have := hdepth_lt_card z
-        omega
-      | succ k ih =>
-        intro z hk hz
-        have hleaf_apply (j : (BinTree.node l r).LeafIdx) :
-            (D.leaf ((BinTree.node l r).leafLabel j)).val = (idxToNode j).val := by
-          change (leafEquiv ((Equiv.ofBijective _ hlbl_bij) j)).val = _
-          simp [leafEquiv]
-        have hset_eq (S : Set (TopNode l r)) : {a : α | (D.leaf a).val ∈ S} =
-            (BinTree.node l r).leafLabel '' {j | (idxToNode j).val ∈ S} := by
-          ext a
-          constructor
-          · intro ha
-            obtain ⟨j, rfl⟩ := hlbl_bij.2 a
-            exact ⟨j, by simpa [hleaf_apply] using ha, rfl⟩
-          · rintro ⟨j, hj, rfl⟩
-            simpa [hleaf_apply] using hj
-        have hcut_step {s : BinTree α} (emb : s.Node ↪ TopNode l r) {u : s.Node}
-            (hu : emb u ≠ root) (hk_u : Fintype.card (TopNode l r) - depth (emb u) ≤ k + 1)
-            (hch : ∀ w, (w ≠ root ∧ par w = emb u) ↔ w ∈ (s.nodeChildren u).map emb)
-            (hidx : (BinTree.node l r).leafLabel '' {j | (idxToNode j).val = emb u} =
-              s.leafLabel '' {i : s.LeafIdx | s.leafToNode i = u})
-            (hsub_emb : ∀ c, subSet (emb c) = s.subtreeLeafSet c) :
-            D.cutSet (emb u) (par (emb u)) = s.subtreeLeafSet u := by
-          have hadju : T.Adj (emb u) (par (emb u)) := hadj.mpr (Or.inl ⟨hu, rfl⟩)
-          have hch_set : {c : TopNode l r | T.Adj (emb u) c ∧ c ≠ par (emb u)} =
-              emb '' (s.nodeChildren u : Set s.Node) := by
-            ext w
-            simp only [mem_ofPred_eq, hadj, hch, Finset.mem_map, mem_image, Finset.mem_coe]
-            refine ⟨?_, ?_⟩
-            · rintro ⟨⟨-, rfl⟩ | hw, hne⟩
-              · exact absurd rfl hne
-              · exact hw
-            · rintro ⟨c, hc, rfl⟩
-              obtain ⟨hcr, hcp⟩ := (hch _).mpr (Finset.mem_map.mpr ⟨c, hc, rfl⟩)
-              refine ⟨Or.inr ⟨c, hc, rfl⟩, fun heq => ?_⟩
-              have h1 := hdepth_lt hu
-              have h2 := hdepth_lt hcr
-              rw [hcp, heq] at h2
-              exact lt_asymm h1 h2
-          have hself : {a : α | (D.leaf a).val = emb u} =
-              s.leafLabel '' {i : s.LeafIdx | s.leafToNode i = u} := by
-            rw [show {a : α | (D.leaf a).val = emb u} =
-                {a : α | (D.leaf a).val ∈ ({emb u} : Set (TopNode l r))} from rfl, hset_eq]
-            exact hidx
-          change {a : α | (D.leaf a).val ∈ hT.treeSide (emb u) (par (emb u))} = s.subtreeLeafSet u
-          rw [hT.treeSide_eq_insert_biUnion hadju, hch_set]
-          calc {a : α | (D.leaf a).val ∈ insert (emb u)
-                  (⋃ c ∈ emb '' (s.nodeChildren u : Set s.Node), hT.treeSide c (emb u))}
-              = {a : α | (D.leaf a).val = emb u} ∪
-                  ⋃ c ∈ s.nodeChildren u, D.cutSet (emb c) (emb u) := by
-                ext a; simp [SubcubicLeafTree.cutSet]
-            _ = (s.leafLabel '' {i : s.LeafIdx | s.leafToNode i = u}) ∪
-                  ⋃ c ∈ s.nodeChildren u, s.subtreeLeafSet c := by
-                rw [hself]
-                congr 1
-                refine iUnion₂_congr fun c hc => ?_
-                obtain ⟨hcr, hcp⟩ := (hch (emb c)).mpr (Finset.mem_map.mpr ⟨c, hc, rfl⟩)
-                have hlt : depth (emb u) < depth (emb c) := hcp ▸ hdepth_lt hcr
-                have hd_bound := hdepth_lt_card (emb c)
-                rw [← hcp, ih (emb c) (by omega) hcr, hsub_emb]
-            _ = s.subtreeLeafSet u := (s.subtreeLeafSet_eq_children u).symm
-        rcases z with x | y
-        · have hxr : x ≠ l.nodeRoot := fun h => hz (congrArg Sum.inl h)
-          exact hcut_step ⟨Sum.inl, Sum.inl_injective⟩ hz hk (hch_inl hxr)
-            (by ext b; simp [idxToNode, Sum.exists]) (fun _ => rfl)
-        · exact hcut_step ⟨Sum.inr, Sum.inr_injective⟩ hz hk (hch_inr y)
-            (by ext b; simp [idxToNode, Sum.exists]) (fun _ => rfl)
-    refine ⟨TopNode l r, inferInstance, D, fun u v huv => ?_⟩
-    have hsub (z : TopNode l r) : (BinTree.node l r).IsSubtreeSet (subSet z) := by
-      rcases z with x | y
-      · exact .left (l.isSubtreeSet_subtreeLeafSet x)
-      · exact .right (r.isSubtreeSet_subtreeLeafSet y)
-    rcases hadj.mp huv with ⟨hu, rfl⟩ | ⟨hv, rfl⟩
-    · left
-      rw [hcut_eq u hu]
-      exact hsub u
-    · right
-      rw [← D.cutSet_compl_of_adj huv, hcut_eq v hv]
-      exact hsub v
+  -- The tree on `t.Node` joining every node to its parent; the root has degree `≤ 2`.
+  let T := SimpleGraph.parentGraph t.nodeParent
+  have hadj {x y : t.Node} : T.Adj x y ↔
+      (x ≠ t.nodeRoot ∧ t.nodeParent x = y) ∨ (y ≠ t.nodeRoot ∧ t.nodeParent y = x) :=
+    SimpleGraph.parentGraph_adj_of_rank t.nodeParent_nodeRoot fun _ => t.nodeDepth_nodeParent_lt
+  have hT : T.IsTree :=
+    SimpleGraph.parentGraph_isTree_of_rank t.nodeParent_nodeRoot fun _ => t.nodeDepth_nodeParent_lt
+  -- The neighbours of `z` are its parent (unless `z` is the root) and its children.
+  have hdeg (z : t.Node) : (T.neighborSet z).ncard =
+      (if z = t.nodeRoot then 0 else 1) + if t.isLeafNode z then 0 else 2 := by
+    have hnbr : T.neighborFinset z =
+        ({t.nodeParent z} : Finset t.Node).filter (fun _ => z ≠ t.nodeRoot) ∪
+          t.nodeChildren z := by
+      ext w
+      simp only [SimpleGraph.mem_neighborFinset, hadj, t.mem_nodeChildren_iff, Finset.mem_union,
+        Finset.mem_filter, Finset.mem_singleton]
+      tauto
+    rw [← SimpleGraph.coe_neighborFinset, ncard_coe_finset, hnbr,
+      Finset.card_union_of_disjoint (Finset.disjoint_of_subset_left (Finset.filter_subset _ _)
+        (Finset.disjoint_singleton_left.2 (t.nodeParent_notMem_nodeChildren z))),
+      t.card_nodeChildren, Finset.filter_singleton]
+    split_ifs <;> simp_all
+  have hdeg_le_one (z : t.Node) : (T.neighborSet z).ncard ≤ 1 ↔ t.isLeafNode z = true := by
+    rw [hdeg z]; split_ifs <;> simp_all
+  -- Leaves of the tree are the leaf nodes of `t`, labelled bijectively by `t.leafLabel`.
+  have hidx : Function.Bijective fun i : t.LeafIdx =>
+      (⟨t.leafToNode i, (hdeg_le_one _).2 ((t.isLeafNode_iff_mem_range _).2 ⟨i, rfl⟩)⟩ :
+        {z // (T.neighborSet z).ncard ≤ 1}) := by
+    refine ⟨fun i j h => t.leafToNode_injective (congrArg Subtype.val h), ?_⟩
+    rintro ⟨z, hz⟩
+    obtain ⟨i, rfl⟩ := (t.isLeafNode_iff_mem_range z).1 ((hdeg_le_one z).1 hz)
+    exact ⟨i, rfl⟩
+  have hlbl : Function.Bijective t.leafLabel :=
+    ⟨t.leafLabel_injective hp.1, range_eq_univ.mp (t.range_leafLabel.trans hp.2)⟩
+  let D : SubcubicLeafTree α t.Node :=
+    { tree := T
+      isTree := hT
+      degree_le_three := fun z => by rw [hdeg z]; split_ifs <;> omega
+      leaf := (Equiv.ofBijective _ hlbl).symm.trans (Equiv.ofBijective _ hidx) }
+  have hcut (u v : t.Node) : D.cutSet u v = t.leafLabel '' (t.leafToNode ⁻¹' hT.treeSide u v) := by
+    ext a
+    obtain ⟨i, rfl⟩ := hlbl.2 a
+    change t.leafToNode ((Equiv.ofBijective _ hlbl).symm (t.leafLabel i)) ∈ hT.treeSide u v ↔ _
+    rw [Equiv.ofBijective_symm_apply_apply, hlbl.1.mem_set_image, mem_preimage]
+  -- The cut below a non-root node is the leaf set of its subtree.
+  have hcut_parent (z : t.Node) (hz : z ≠ t.nodeRoot) :
+      D.cutSet z (t.nodeParent z) = t.subtreeLeafSet z := by
+    induction z using
+      (measure fun z => Finset.univ.sup t.nodeDepth - t.nodeDepth z).wf.induction with
+    | h z ih =>
+      have hch : {c | T.Adj z c ∧ c ≠ t.nodeParent z} = t.nodeChildren z := by
+        ext c
+        simp only [mem_ofPred_eq, hadj, Finset.mem_coe, t.mem_nodeChildren_iff]
+        refine ⟨by rintro ⟨⟨-, rfl⟩ | h, hne⟩; exacts [absurd rfl hne, h], fun h => ?_⟩
+        exact ⟨Or.inr h, fun hc =>
+          t.nodeParent_notMem_nodeChildren z (hc ▸ t.mem_nodeChildren_iff.2 h)⟩
+      rw [hcut, hT.treeSide_eq_insert_biUnion (hadj.2 (Or.inl ⟨hz, rfl⟩)), hch,
+        t.subtreeLeafSet_eq_children, insert_eq, preimage_union, image_union, preimage_iUnion₂,
+        image_iUnion₂]
+      refine congrArg _ (iUnion₂_congr fun c hc => ?_)
+      obtain ⟨hcr, rfl⟩ := t.mem_nodeChildren_iff.1 hc
+      have := t.nodeDepth_nodeParent_lt hcr
+      have := Finset.le_sup (f := t.nodeDepth) (Finset.mem_univ c)
+      rw [← hcut, ih c (Nat.sub_lt_sub_left (by omega) (by omega)) hcr]
+  refine ⟨t.Node, inferInstance, D, fun u v huv => ?_⟩
+  rcases hadj.1 huv with ⟨hu, rfl⟩ | ⟨hv, rfl⟩
+  · exact .inl (hcut_parent u hu ▸ t.isSubtreeSet_subtreeLeafSet u)
+  · rw [← D.cutSet_compl_of_adj huv, hcut_parent v hv]
+    exact .inr (t.isSubtreeSet_subtreeLeafSet v)
 
 /-! #### From `SubcubicLeafTree` to `BinTree` -/
 

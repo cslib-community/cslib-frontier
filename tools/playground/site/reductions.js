@@ -690,7 +690,7 @@
           <div class="card" style="margin-top:16px">
             <div class="card-head">
               <h3>Bit-Level Multi-Tape TM Encoding Inspector (<code>Turing.MultiTapeTM</code>)</h3>
-              <span class="small">${apiLink("CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/Pair", "Turing.MultiTapeTM.encPair", "encPair")} · ${apiLink("CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/List", "Turing.MultiTapeTM.encList_cons", "encList_cons")} · ${apiLink("CslibFrontier/Computability/Complexity/Problems/Clique", "Cslib.Complexity.encCliqueInstance", "encCliqueInstance")}</span>
+              <span class="small">${apiLink("CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/Pair", "Turing.MultiTapeTM.encPair", "encPair")} · ${apiLink("CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/List", "", "encList")} · ${apiLink("CslibFrontier/Computability/Complexity/Problems/Clique", "Cslib.Complexity.encCliqueInstance", "encCliqueInstance")}</span>
             </div>
             <p class="small"><code>encNat n</code> writes <code>n</code> in LSB-first binary (<code>encNat 0 = []</code>); <code>frame w</code> prefixes every bit with <code>1</code> and appends terminator <code>0</code> (length <code>2|w| + 1</code>); <code>enc_structure</code> frames every field except the last. Because <code>|V| ≤ |encCNF φ|</code> and <code>|E| ≤ |V|(|V| − 1)</code>, output size satisfies the polynomial bound <code>O(|encCNF φ|² log |encCNF φ|)</code> (here <code>${enc.cnfLen}</code> bits → <code>${enc.cliqueLen}</code> bits).</p>
             <div class="table-scroll"><table class="compact">

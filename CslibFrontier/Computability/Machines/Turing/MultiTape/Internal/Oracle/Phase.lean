@@ -132,7 +132,7 @@ theorem query_take [Finite Operation] (op : Operation) :
   refine ⟨inferInstance, 0, QueryTakeState ⊕ RewindState, inferInstance, queryTakePTM op, 4, 1,
     fun request => ((computesTidily_queryTakePTM op request.1 request.2).mono ?_).congr
       fun State oracle s => by simp [encBits]⟩
-  simp only [encPair_apply, encBits_apply, encUnary_apply, List.length_append, length_frame,
+  simp only [encPair_apply, encBits_apply, encUnary_apply, List.length_append, length_delimit,
     List.length_replicate]
   lia
 

@@ -54,9 +54,9 @@ theorem length_encState (encContext : κ ↪ List Bool) (encCallee : τ ↪ List
     (encState encContext encCallee s).length =
       2 * (encContext s.context).length + 2 * (encNat s.size).length +
         (BoundedWalk.encState encCallee s.walk).length + 2 := by
-  change (frame (encContext s.context) ++
-    (frame (encNat s.size) ++ BoundedWalk.encState encCallee s.walk)).length = _
-  simp only [List.length_append, length_frame]
+  change (delimit (encContext s.context) ++
+    (delimit (encNat s.size) ++ BoundedWalk.encState encCallee s.walk)).length = _
+  simp only [List.length_append, length_delimit]
   omega
 
 /-- Frame the retained context and vertex count around a supplied encoded walk state. -/

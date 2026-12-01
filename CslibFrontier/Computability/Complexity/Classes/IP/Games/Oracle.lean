@@ -265,7 +265,7 @@ private theorem computableInPolyTime_extractHistory {γ : Type} {encIn : γ ↪ 
         have hdrop : (rem.drop (2 * t x + 3)).length = rem.length - (2 * t x + 3) :=
           List.length_drop
         simp only [Interaction.encHistory, encList_append, encList_cons, encList_nil,
-          List.append_nil, List.length_append, length_frame, length_encPair, encBits_apply] at *
+          List.append_nil, List.length_append, length_delimit, length_encPair, encBits_apply] at *
         omega
       · exact hs)
     (((PolyBounded.const 12).mul hp.polyBounded_length).add (.const 6))

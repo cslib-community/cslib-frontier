@@ -1643,34 +1643,49 @@ private theorem phase_run_zero {n m : ℕ}
   rw [run_zero]
   rfl
 
+/-- The output buffer holds the cut `b`: its weight at `outBase + 1`, then its side indicator. -/
+private def BestHeld {n : ℕ} (ws : ℕ) (s : Memory.State) (b : CutResult n) : Prop :=
+  s.mem (outBase ws n + 1) = b.weight ∧
+    ∀ v : Fin n, s.mem (outBase ws n + 2 + v.val) = if v ∈ b.side then 1 else 0
+
+/-- The better of an optional earlier cut and a new cut `c`, as the phase loop keeps it. -/
+private def chooseOpt {n : ℕ} (o : Option (CutResult n)) (c : CutResult n) : CutResult n :=
+  o.elim c (chooseCut · c)
+
+private theorem chooseOpt_chooseCut {n : ℕ} (o : Option (CutResult n)) (a b : CutResult n) :
+    chooseOpt o (chooseCut a b) = chooseCut (chooseOpt o a) b := by
+  cases o <;> simp [chooseOpt, chooseCut_assoc]
+
+/-- The phase registers and the output buffer record the optional best cut so far. -/
+private def BestInv {n : ℕ} (ws : ℕ) (st : PhaseState) (s : Memory.State) :
+    Option (CutResult n) → Prop
+  | none => st.hasBest = 0
+  | some b => st.hasBest = 1 ∧ st.bestWeight = b.weight ∧ BestHeld ws s b
+
+/-- Invariant before phase `p`: while phases remain, memory holds a contraction `W` of `W₀` with
+its supervertex map, the registers and output buffer hold the optional best cut so far, and that
+cut combined with the remaining `run` is `stoerWagner W₀`; after the last phase the output buffer
+holds `stoerWagner W₀`. -/
 private def PhaseInv {n : ℕ} (ws fr₀ : ℕ) (W₀ : Fin n → Fin n → ℕ)
     (p : ℕ) (st : PhaseState) (s : Memory.State) : Prop :=
   s.frontier = fr₀ ∧
     s.mem (outBase ws n) = n + 1 ∧
     st.m = n - p ∧
-    ((p = 0 ∧ st.hasBest = 0 ∧
-        (∀ i j : Fin n, s.mem (matBase ws + i.val * n + j.val) = W₀ i j) ∧
-        (∀ v : Fin n, s.mem (partBase ws n + v.val) = v.val)) ∨
-     (0 < p ∧ p < n - 1 ∧ st.hasBest = 1 ∧
-        ∃ (best : CutResult n) (W : Fin (n - p) → Fin (n - p) → ℕ)
+    ((p < n - 1 ∧
+        ∃ (best : Option (CutResult n)) (W : Fin (n - p) → Fin (n - p) → ℕ)
           (part : Fin n → Fin (n - p)) (hk : n - p = (n - 2 - p) + 2),
           IsContractionOf W₀ part W ∧
           totalDoubledWeight W ≤ totalDoubledWeight W₀ ∧
-          st.bestWeight = best.weight ∧
-          s.mem (outBase ws n + 1) = best.weight ∧
-          (∀ v : Fin n, s.mem (outBase ws n + 2 + v.val) = if v ∈ best.side then 1 else 0) ∧
           (∀ i j : Fin (n - p), s.mem (matBase ws + i.val * n + j.val) = W i j) ∧
           (∀ v : Fin n, s.mem (partBase ws n + v.val) = (part v).val) ∧
-          chooseCut best (run (n - 2 - p) (fun i j => W (i.cast hk.symm) (j.cast hk.symm))
+          BestInv ws st s best ∧
+          chooseOpt best (run (n - 2 - p) (fun i j => W (i.cast hk.symm) (j.cast hk.symm))
             (fun v => (part v).cast hk)) = stoerWagner W₀) ∨
-     (p = n - 1 ∧ st.hasBest = 1 ∧
-        s.mem (outBase ws n + 1) = (stoerWagner W₀).weight ∧
-        (∀ v : Fin n, s.mem (outBase ws n + 2 + v.val) =
-          if v ∈ (stoerWagner W₀).side then 1 else 0)))
+     (p = n - 1 ∧ BestHeld ws s (stoerWagner W₀)))
 
 private theorem phaseContract_spec {w n ws p m prev last newBestW : ℕ}
     {W₀ : Fin n → Fin n → ℕ} {W : Fin m → Fin m → ℕ} {part : Fin n → Fin m}
-    {pref : List (Fin m)} {sv tv : Fin m} {newBest : CutResult n}
+    {pref : List (Fin m)} {sv tv : Fin m} {best : Option (CutResult n)}
     (hgt2 : 2 < m) (hm_eq : m = n - p) (hk : m = (n - 2 - p) + 2) (hmn : m ≤ n)
     (hC : IsContractionOf W₀ part W) (htotW : totalDoubledWeight W ≤ totalDoubledWeight W₀)
     (hma_eq : maOrder W = pref ++ [sv, tv]) (hst_ne : sv ≠ tv)
@@ -1678,19 +1693,12 @@ private theorem phaseContract_spec {w n ws p m prev last newBestW : ℕ}
     (hfit_tot : Fits w (totalDoubledWeight W₀))
     (s3 : Memory.State) (hf : ws + wsSize n ≤ s3.frontier)
     (hs3_outl : s3.mem (outBase ws n) = n + 1)
-    (hnbW : newBestW = newBest.weight)
-    (hs3_ob1 : s3.mem (outBase ws n + 1) = newBest.weight)
-    (hs3_ob2 : ∀ v : Fin n, s3.mem (outBase ws n + 2 + v.val) = if v ∈ newBest.side then 1 else 0)
+    (hnbW : newBestW = (chooseOpt best ⟨pullbackCut part {tv}, rowDeg W tv⟩).weight)
+    (hs3_best : BestHeld ws s3 (chooseOpt best ⟨pullbackCut part {tv}, rowDeg W tv⟩))
     (hs3_mat : ∀ i j : Fin m, s3.mem (matBase ws + i.val * n + j.val) = W i j)
     (hs3_part : ∀ v : Fin n, s3.mem (partBase ws n + v.val) = (part v).val)
-    (hnewBest_rel :
-      let phase : CutResult n := ⟨pullbackCut part {tv}, rowDeg W tv⟩
-      (newBest = phase ∧
-          run (n - 2 - p) (fun i j => W (i.cast hk.symm) (j.cast hk.symm))
-            (fun v => (part v).cast hk) = stoerWagner W₀) ∨
-       (∃ best : CutResult n, newBest = chooseCut best phase ∧
-          chooseCut best (run (n - 2 - p) (fun i j => W (i.cast hk.symm) (j.cast hk.symm))
-            (fun v => (part v).cast hk)) = stoerWagner W₀)) :
+    (hrun : chooseOpt best (run (n - 2 - p) (fun i j => W (i.cast hk.symm) (j.cast hk.symm))
+      (fun v => (part v).cast hk)) = stoerWagner W₀) :
     let mb := matBase ws
     let pb := partBase ws n
     let lastIdx := m - 1
@@ -1719,7 +1727,8 @@ private theorem phaseContract_spec {w n ws p m prev last newBestW : ℕ}
   obtain ⟨hsafe_m, hmerge⟩ := mergeRowColProg_spec ⟨mb, n, m, prev, last⟩ hW hst_ne
     hprev hlast hmn s3 (by region_omega) (by region_omega) hfit_W hs3_mat
   let s4 := (Memory.spec 0).clientState s3 (mergeRowColProg ⟨mb, n, m, prev, last⟩)
-  obtain ⟨-, -, ⟨hs4_fr, hs4_mod⟩, hs4_mat⟩ := framedTriple_iff_realization.mp hmerge
+  obtain ⟨-, -, hmod4, hs4_mat⟩ := framedTriple_iff_realization.mp hmerge
+  have hs4_fr := hmod4.1
   let M : Fin (lastIdx + 1) → Fin (lastIdx + 1) → ℕ :=
     fun i j => mergePair W sv tv (i.cast hm_succ) (j.cast hm_succ)
   have hM_multi : IsMultigraph M := by
@@ -1775,18 +1784,16 @@ private theorem phaseContract_spec {w n ws p m prev last newBestW : ℕ}
       have hmij := hs4_mat (i.castSucc.cast hm_succ) (j.castSucc.cast hm_succ)
       simpa [client_simps, mergePair, sv', tv', Fin.ext_iff] using hmij
   obtain ⟨hsafe_c, hcompM⟩ := hcomp_spec
-  obtain ⟨-, -, ⟨hs5_fr, hs5_mod'⟩, hs5_mat⟩ := framedTriple_iff_realization.mp hcompM
-  have hs5_mod : ∀ addr < s3.frontier, ¬(mb ≤ addr ∧ addr < mb + m * n) →
-      s5.mem addr = s3.mem addr := fun addr ha h =>
-    (hs5_mod' addr (lt_of_lt_of_le ha hs4_fr) h).trans (hs4_mod addr ha h)
+  obtain ⟨-, -, hmod5, hs5_mat⟩ := framedTriple_iff_realization.mp hcompM
+  have hmod35 := hmod4.union hmod5
+  have hs5_fr := hmod35.1
   obtain ⟨hsafe_p, hcp⟩ := contractPartProg_spec (w := w) ⟨pb, n, lastIdx, prev, last⟩
     (fun v => (part v).cast hm_succ.symm) hst'
     (by simpa [sv'] using hprev) (by simpa [tv'] using hlast) s5
     (by region_omega) (by region_omega) (by region_omega)
-    (fun v => by
-      rw [hs5_mod (pb + v.val) (by region_omega) (by region_omega)]
-      exact hs3_part v)
-  obtain ⟨-, -, ⟨hs6_fr, hs6_mod⟩, hs6_part⟩ := framedTriple_iff_realization.mp hcp
+    (fun v => (hmod35.2 _ (by region_omega) (by region_omega)).trans (hs3_part v))
+  obtain ⟨-, -, hmod6, hs6_part⟩ := framedTriple_iff_realization.mp hcp
+  have hmod36 := hmod35.union hmod6
   have hC_cast : IsContractionOf W₀ (fun v => (part v).cast hm_succ.symm)
       (fun i j => W (i.cast hm_succ) (j.cast hm_succ)) :=
     isContractionOf_cast hm_succ.symm hC
@@ -1804,11 +1811,6 @@ private theorem phaseContract_spec {w n ws p m prev last newBestW : ℕ}
   refine Memory.FramedTriple.pure ?_
   have hlast_eq : lastIdx = n - (p + 1) := by omega
   have hk' : n - (p + 1) = (n - 2 - (p + 1)) + 2 := by omega
-  let s6 := (Memory.spec 0).clientState s5 (contractPartProg ⟨pb, n, lastIdx, prev, last⟩)
-  have hs6_out : ∀ addr, ob ≤ addr → addr < s3.frontier → s6.mem addr = s3.mem addr :=
-    fun addr ha ha' => by
-    rw [hs6_mod addr (lt_of_lt_of_le ha' (hs4_fr.trans hs5_fr)) (by region_omega),
-      hs5_mod addr ha' (by region_omega)]
   have hrun_step :
       run (n - 2 - p) (fun i j => W (i.cast hk.symm) (j.cast hk.symm))
         (fun v => (part v).cast hk) =
@@ -1821,35 +1823,26 @@ private theorem phaseContract_spec {w n ws p m prev last newBestW : ℕ}
     have hl_q : lastIdx = (n - 2 - (p + 1)) + 2 := by omega
     rw [run_congr_step hq_succ hk hk_q W part]
     exact phase_run_step W part hma_eq hst_ne hm_succ hk_q hl_q
-  refine ⟨rfl, (hs6_out ob le_rfl (by region_omega)).trans hs3_outl, by omega,
-    Or.inr (Or.inl ⟨Nat.succ_pos p, by omega, rfl, newBest,
+  refine ⟨rfl, (hmod36.2 _ (by region_omega) (by region_omega)).trans hs3_outl, by omega,
+    Or.inl ⟨by omega, some _,
       fun i j => W' (i.cast hlast_eq.symm) (j.cast hlast_eq.symm),
       fun v => (part' v).cast hlast_eq, hk', isContractionOf_cast hlast_eq hC',
-      by rw [totalDoubledWeight_cast hlast_eq W']; exact htotW', hnbW,
-      (hs6_out (ob + 1) (by omega) (by region_omega)).trans hs3_ob1,
-      fun v => (hs6_out (ob + 2 + v.val) (by omega) (by region_omega)).trans (hs3_ob2 v),
+      by rw [totalDoubledWeight_cast hlast_eq W']; exact htotW',
       fun i j => by
         have hlt := cell_lt_mul (m := n) le_rfl
           (lt_of_lt_of_le i.isLt (Nat.sub_le n (p + 1)))
           (lt_of_lt_of_le j.isLt (Nat.sub_le n (p + 1)))
-        rw [hs6_mod (mb + i.val * n + j.val) (by region_omega) (by region_omega)]
-        exact hs5_mat (i.cast hlast_eq.symm) (j.cast hlast_eq.symm),
-      fun v => by simpa using hs6_part v, ?_⟩)⟩
-  have hrest_cast :
-      run (n - 2 - (p + 1))
-        (fun i j => W' ((i.cast hk'.symm).cast hlast_eq.symm)
-          ((j.cast hk'.symm).cast hlast_eq.symm))
-        (fun v => ((part' v).cast hlast_eq).cast hk') =
-      run (n - 2 - (p + 1))
-        (fun i j => W' (i.cast (by omega)) (j.cast (by omega)))
-        (fun v => (part' v).cast (by omega)) := rfl
-  rw [hrest_cast]
-  rcases hnewBest_rel with ⟨rfl, hrun0⟩ | ⟨best, rfl, hch0⟩
-  · rw [← hrun_step]; exact hrun0
-  · rw [chooseCut_assoc, ← hrun_step]; exact hch0
+        exact (hmod6.2 _ (by region_omega) (by region_omega)).trans
+          (hs5_mat (i.cast hlast_eq.symm) (j.cast hlast_eq.symm)),
+      fun v => by simpa using hs6_part v,
+      ⟨rfl, hnbW, (hmod36.2 _ (by region_omega) (by region_omega)).trans hs3_best.1,
+        fun v => (hmod36.2 _ (by region_omega) (by region_omega)).trans (hs3_best.2 v)⟩,
+      ?_⟩⟩
+  rw [← hrun, hrun_step, chooseOpt_chooseCut]
+  rfl
 
 private theorem phaseStep_spec {w n ws : ℕ} (hn : 2 ≤ n) {W₀ : Fin n → Fin n → ℕ}
-    (hW₀ : IsMultigraph W₀) (hfit_top : Fits w (ws + wsSize n)) (hfit4 : Fits w 4)
+    (hfit_top : Fits w (ws + wsSize n)) (hfit4 : Fits w 4)
     (hfit_tot : Fits w (totalDoubledWeight W₀))
     (p : ℕ) (hp : p < n - 1) (st : PhaseState) (s : Memory.State)
     (hf : ws + wsSize n ≤ s.frontier) (hinv : PhaseInv ws s.frontier W₀ p st s) :
@@ -1858,237 +1851,114 @@ private theorem phaseStep_spec {w n ws : ℕ} (hn : 2 ≤ n) {W₀ : Fin n → F
         (Set.Ico (matBase ws) (outBase ws n + n + 2))
         fun st' t => PhaseInv ws t.frontier W₀ (p + 1) st' t := by
   have hfit1 : Fits w 1 := hfit4.of_le (by omega)
-  obtain ⟨-, hout_l, hst_m, hbranch⟩ := hinv
-  have hm_eq : st.m = n - p := hst_m
-  have hm2 : 2 ≤ st.m := by omega
-  have hmn : st.m ≤ n := by omega
-  have hactive : ∃ (W : Fin st.m → Fin st.m → ℕ) (part : Fin n → Fin st.m)
-      (hk : st.m = (n - 2 - p) + 2),
-      IsContractionOf W₀ part W ∧
-      totalDoubledWeight W ≤ totalDoubledWeight W₀ ∧
-      (∀ i j : Fin st.m, s.mem (matBase ws + i.val * n + j.val) = W i j) ∧
-      (∀ v : Fin n, s.mem (partBase ws n + v.val) = (part v).val) ∧
-      ((st.hasBest = 0 ∧
-          run (n - 2 - p) (fun i j => W (i.cast hk.symm) (j.cast hk.symm))
-            (fun v => (part v).cast hk) = stoerWagner W₀) ∨
-       (st.hasBest = 1 ∧ ∃ best : CutResult n,
-          st.bestWeight = best.weight ∧
-          s.mem (outBase ws n + 1) = best.weight ∧
-          (∀ v : Fin n, s.mem (outBase ws n + 2 + v.val) = if v ∈ best.side then 1 else 0) ∧
-          chooseCut best (run (n - 2 - p) (fun i j => W (i.cast hk.symm) (j.cast hk.symm))
-            (fun v => (part v).cast hk)) = stoerWagner W₀)) := by
-    rcases hbranch with ⟨hp0, hhb, hmat, hpart⟩ |
-        ⟨_, _, hhb, best, W, part, hk, hC, htotW, hbw, hob1, hob2, hmat, hpart, hch⟩ |
-        ⟨hp_end, _⟩
-    · subst hp0
-      have hm_n : st.m = n := by omega
-      generalize hm_gen : st.m = m at hm_eq hm_n ⊢
-      subst hm_n
-      have hk0 : m = (m - 2 - 0) + 2 := by omega
-      refine ⟨W₀, id, hk0, isContractionOf_id hW₀, le_rfl, hmat, hpart, Or.inl ⟨hhb, ?_⟩⟩
-      obtain ⟨q, rfl⟩ : ∃ q, m = q + 2 := ⟨m - 2, by omega⟩
-      have hq : q + 2 - 2 - 0 = q := by omega
-      simp only [stoerWagner]
-      cases hq
-      rfl
-    · generalize hm_gen : st.m = m at hm_eq ⊢
-      subst hm_eq
-      exact ⟨W, part, hk, hC, htotW, hmat, hpart, Or.inr ⟨hhb, best, hbw, hob1, hob2, hch⟩⟩
-    · omega
-  obtain ⟨W, part, hk, hC, htotW, hmat, hpart, hbest_inv⟩ := hactive
+  rcases st with ⟨m, hasBest, bestWeight⟩
+  obtain ⟨-, hout_l, hm_eq, hbranch⟩ := hinv
+  obtain ⟨-, best, W, part, hk, hC, htotW, hmat, hpart, hbest, hrun⟩ :=
+    hbranch.resolve_right fun h => absurd h.1 (by omega)
+  dsimp only at hm_eq
+  subst hm_eq
   have hW : IsMultigraph W := hC.multigraph
   have hfit_W : Fits w (totalDoubledWeight W) := hfit_tot.of_le htotW
-  have hmn_sq : st.m * n ≤ n * n := Nat.mul_le_mul_right n hmn
+  have hmn : n - p ≤ n := Nat.sub_le n p
+  have hmn_sq : (n - p) * n ≤ n * n := Nat.mul_le_mul_right n hmn
   let mb := matBase ws
   let pb := partBase ws n
   let kb := keyBase ws n
   let ub := usedBase ws n
   let ob := outBase ws n
-  obtain ⟨hsafe_i, hinit⟩ := initMAProg_spec (w := w) ⟨kb, ub, st.m⟩ s
+  obtain ⟨hsafe_i, hinit⟩ := initMAProg_spec (w := w) ⟨kb, ub, n - p⟩ s
     (by region_omega) (by region_omega) (by region_omega) (by region_omega) (by region_omega)
-  let s1 := (Memory.spec 0).clientState s (initMAProg ⟨kb, ub, st.m⟩)
-  obtain ⟨-, -, ⟨hs1_fr, hs1_mod⟩, hs1_init⟩ := framedTriple_iff_realization.mp hinit
-  have hf1 : ws + wsSize n ≤ s1.frontier := hf.trans hs1_fr
-  have hs1_mat : ∀ i j : Fin st.m, s1.mem (mb + i.val * n + j.val) = W i j := fun i j => by
-    have hlt := cell_lt_mul le_rfl (lt_of_lt_of_le i.isLt hmn) (lt_of_lt_of_le j.isLt hmn)
-    exact (hs1_mod _ (by region_omega) (by region_omega)).trans (hmat i j)
-  obtain ⟨hsafe_o, hord⟩ := maOrderProg_spec ⟨mb, kb, ub, n, st.m⟩ hm2 hW hmn s1
-    (by region_omega) (by region_omega) (by region_omega) (by region_omega) (by region_omega)
+  let s1 := (Memory.spec 0).clientState s (initMAProg ⟨kb, ub, n - p⟩)
+  obtain ⟨-, -, hmod1, hs1_init⟩ := framedTriple_iff_realization.mp hinit
+  have hs1_fr := hmod1.1
+  have hs1_mat : ∀ i j : Fin (n - p), s1.mem (mb + i.val * n + j.val) = W i j := fun i j => by
+    have hlt := cell_lt_mul hmn i.isLt j.isLt
+    exact (hmod1.2 _ (by region_omega) (by region_omega)).trans (hmat i j)
+  obtain ⟨hsafe_o, hord⟩ := maOrderProg_spec ⟨mb, kb, ub, n, n - p⟩ (by dsimp only; omega) hW hmn
+    s1 (by region_omega) (by region_omega) (by region_omega) (by region_omega) (by region_omega)
     (by region_omega) (by region_omega) (by region_omega) hfit1 hfit_W hs1_mat hs1_init
-  let ord := (Memory.spec 0).clientResult s1 (maOrderProg ⟨mb, kb, ub, n, st.m⟩)
-  let s2 := (Memory.spec 0).clientState s1 (maOrderProg ⟨mb, kb, ub, n, st.m⟩)
-  obtain ⟨-, -, ⟨hs2_fr, hs2_mod⟩, pref, sv, tv, hma_eq, hst_ne, hord_prev, hord_last,
+  let ord := (Memory.spec 0).clientResult s1 (maOrderProg ⟨mb, kb, ub, n, n - p⟩)
+  let s2 := (Memory.spec 0).clientState s1 (maOrderProg ⟨mb, kb, ub, n, n - p⟩)
+  obtain ⟨-, -, hmod2, pref, sv, tv, hma_eq, hst_ne, hord_prev, hord_last,
     hord_key⟩ := framedTriple_iff_realization.mp hord
   change ord.prev = sv.val at hord_prev
   change ord.last = tv.val at hord_last
   change ord.lastKey = rowDeg W tv at hord_key
-  have hf2 : ws + wsSize n ≤ s2.frontier := hf1.trans hs2_fr
-  have hs2_mem : ∀ addr, addr < s.frontier → (addr < mb + st.m * n ∨ pb ≤ addr ∧ addr < kb ∨
-      ob ≤ addr) → s2.mem addr = s.mem addr := fun addr ha hx => by
-    rw [hs2_mod addr (lt_of_lt_of_le ha hs1_fr) (by region_omega),
-      hs1_mod addr ha (by region_omega)]
-  have hs2_part : ∀ v : Fin n, s2.mem (pb + v.val) = (part v).val := fun v =>
-    (hs2_mem _ (by region_omega) (by region_omega)).trans (hpart v)
-  have hs2_mat : ∀ i j : Fin st.m, s2.mem (mb + i.val * n + j.val) = W i j := fun i j => by
-    have hlt := cell_lt_mul hmn i.isLt j.isLt
-    exact (hs2_mem _ (by region_omega) (by region_omega)).trans (hmat i j)
-  let better := if st.hasBest = 0 then 1 else if ord.lastKey ≤ st.bestWeight then 1 else 0
+  have hmod12 := hmod1.union hmod2
+  have hs2_fr := hmod12.1
+  let better := if hasBest = 0 then 1 else if ord.lastKey ≤ bestWeight then 1 else 0
   let s2w : Memory.State := ⟨Function.update s2.mem (ob + 1) ord.lastKey, s2.frontier⟩
-  have hf2w : ws + wsSize n ≤ s2w.frontier := hf2
   obtain ⟨hsafe_w, hws⟩ := writeSideProg_spec (w := w) ⟨pb, ob + 2, n, ord.last⟩ s2w
     (by region_omega) (by region_omega) (by region_omega) (by region_omega) (by region_omega) hfit1
-  obtain ⟨-, -, ⟨hsw_fr, hsw_mod⟩, hsw_side⟩ := framedTriple_iff_realization.mp hws
   let phase : CutResult n := ⟨pullbackCut part {tv}, rowDeg W tv⟩
-  let uargs : UpdateBestArgs := ⟨pb, ob, n, ord.last, ord.lastKey, better, st.bestWeight⟩
-  let s3 := (Memory.spec 0).clientState s2 (updateBestProg uargs)
-  let newBestW := if better = 1 then ord.lastKey else st.bestWeight
-  have hs3_eq : s3 =
-      if better = 1 then
-        (Memory.spec 0).clientState s2w (writeSideProg ⟨pb, ob + 2, n, ord.last⟩)
-      else s2 := by
-    dsimp only [s3, updateBestProg, uargs]
-    split_ifs <;> simp only [client_simps, s2w]
-  have hval_res : (Memory.spec 0).clientResult s2 (updateBestProg uargs) = newBestW := by
-    dsimp only [updateBestProg, uargs, newBestW]
-    split_ifs <;> simp only [client_simps]
-  have hbetter_spec :
-      ∃ newBest : CutResult n,
-        ws + wsSize n ≤ s3.frontier ∧
-        s3.mem ob = n + 1 ∧
-        newBestW = newBest.weight ∧
-        s3.mem (ob + 1) = newBest.weight ∧
-        (∀ v : Fin n, s3.mem (ob + 2 + v.val) = if v ∈ newBest.side then 1 else 0) ∧
-        (∀ i j : Fin st.m, s3.mem (mb + i.val * n + j.val) = W i j) ∧
-        (∀ v : Fin n, s3.mem (pb + v.val) = (part v).val) ∧
-        ((newBest = phase ∧
-            run (n - 2 - p) (fun i j => W (i.cast hk.symm) (j.cast hk.symm))
-              (fun v => (part v).cast hk) = stoerWagner W₀) ∨
-         (∃ best : CutResult n, newBest = chooseCut best phase ∧
-            chooseCut best (run (n - 2 - p) (fun i j => W (i.cast hk.symm) (j.cast hk.symm))
-              (fun v => (part v).cast hk)) = stoerWagner W₀)) := by
-    have hwrite_ok :
-        let sw := (Memory.spec 0).clientState s2w (writeSideProg ⟨pb, ob + 2, n, ord.last⟩)
-        ws + wsSize n ≤ sw.frontier ∧
-        sw.mem ob = n + 1 ∧
-        sw.mem (ob + 1) = phase.weight ∧
-        (∀ v : Fin n, sw.mem (ob + 2 + v.val) = if v ∈ phase.side then 1 else 0) ∧
-        (∀ i j : Fin st.m, sw.mem (mb + i.val * n + j.val) = W i j) ∧
-        (∀ v : Fin n, sw.mem (pb + v.val) = (part v).val) := by
-      have hsw : ∀ addr, addr < s2w.frontier → (addr < ob + 2 ∨ ob + 2 + n ≤ addr) →
-          ((Memory.spec 0).clientState s2w (writeSideProg ⟨pb, ob + 2, n, ord.last⟩)).mem addr =
-            s2w.mem addr := fun addr ha hx => hsw_mod addr ha (by region_omega)
-      refine ⟨hf2w.trans hsw_fr, ?_, ?_, ?_, ?_, ?_⟩
-      · rw [hsw ob (by region_omega) (by omega)]
-        dsimp only [s2w]
-        rw [Function.update_of_ne (by omega), hs2_mem ob (by region_omega) (by omega)]
-        exact hout_l
-      · rw [hsw (ob + 1) (by region_omega) (by omega)]
-        exact (Function.update_self (ob + 1) ord.lastKey s2.mem).trans hord_key
-      · intro v
-        rw [hsw_side v.val v.isLt]
-        dsimp only [s2w]
-        have hne_p : pb + v.val ≠ ob + 1 := by region_omega
-        simp only [Function.update_of_ne hne_p, hs2_part v, hord_last]
-        have hiff : (part v).val = tv.val ↔ v ∈ pullbackCut part {tv} := by
-          simp [pullbackCut, Fin.ext_iff]
-        by_cases h1 : (part v).val = tv.val
-        · simp [h1, hiff.mp h1, phase]
-        · simp [h1, mt hiff.mpr h1, phase]
-      · intro i j
-        have hlt := cell_lt_mul le_rfl (lt_of_lt_of_le i.isLt hmn) (lt_of_lt_of_le j.isLt hmn)
-        rw [hsw _ (by region_omega) (by region_omega)]
-        dsimp only [s2w]
-        rw [Function.update_of_ne (by region_omega)]
-        exact hs2_mat i j
-      · intro v
-        rw [hsw _ (by region_omega) (by region_omega)]
-        dsimp only [s2w]
-        rw [Function.update_of_ne (by region_omega)]
-        exact hs2_part v
-    obtain ⟨hw_fr, hw_ob, hw_ob1, hw_side, hw_mat, hw_part⟩ := hwrite_ok
-    rcases hbest_inv with ⟨hhb0, hrun0⟩ | ⟨hhb1, best, hbw, hob1, hob2, hch0⟩
-    · have hbet1 : better = 1 := by simp [better, hhb0]
-      have hs3_w : s3 = (Memory.spec 0).clientState s2w
-          (writeSideProg ⟨pb, ob + 2, n, ord.last⟩) := by rw [hs3_eq]; simp only [hbet1, ↓reduceIte]
-      have hnb_w : newBestW = ord.lastKey := by simp only [newBestW, hbet1, ↓reduceIte]
-      exact ⟨phase, hs3_w ▸ hw_fr, hs3_w ▸ hw_ob, hnb_w.trans hord_key, hs3_w ▸ hw_ob1,
-        fun v => hs3_w ▸ hw_side v, fun i j => hs3_w ▸ hw_mat i j, fun v => hs3_w ▸ hw_part v,
-        Or.inl ⟨rfl, hrun0⟩⟩
-    · by_cases hle : rowDeg W tv ≤ best.weight
-      · have hbet1 : better = 1 := by
-          dsimp only [better]; rw [hhb1, hord_key, hbw]; simp [hle]
-        have hch_eq : chooseCut best phase = phase := by simp [chooseCut, phase, hle]
-        have hs3_w : s3 = (Memory.spec 0).clientState s2w
-            (writeSideProg ⟨pb, ob + 2, n, ord.last⟩) := by
-          rw [hs3_eq]; simp only [hbet1, ↓reduceIte]
-        have hnb_w : newBestW = ord.lastKey := by simp only [newBestW, hbet1, ↓reduceIte]
-        exact ⟨phase, hs3_w ▸ hw_fr, hs3_w ▸ hw_ob, hnb_w.trans hord_key, hs3_w ▸ hw_ob1,
-          fun v => hs3_w ▸ hw_side v, fun i j => hs3_w ▸ hw_mat i j, fun v => hs3_w ▸ hw_part v,
-          Or.inr ⟨best, hch_eq.symm, hch0⟩⟩
-      · have hbet0 : better = 0 := by
-          dsimp only [better]; rw [hhb1, hord_key, hbw]; simp [hle]
-        have hch_eq : chooseCut best phase = best := by simp [chooseCut, phase, hle]
-        have hs3_w : s3 = s2 := by rw [hs3_eq]; simp only [hbet0, Nat.zero_ne_one, ↓reduceIte]
-        have hnb_w : newBestW = st.bestWeight := by
-          simp only [newBestW, hbet0, Nat.zero_ne_one, ↓reduceIte]
-        exact ⟨best, hs3_w ▸ hf2, hs3_w ▸ (hs2_mem ob (by region_omega) (by omega)).trans hout_l,
-          hnb_w.trans hbw, hs3_w ▸ (hs2_mem (ob + 1) (by region_omega) (by omega)).trans hob1,
-          fun v => hs3_w ▸ (hs2_mem (ob + 2 + v.val) (by region_omega) (by omega)).trans (hob2 v),
-          fun i j => hs3_w ▸ hs2_mat i j, fun v => hs3_w ▸ hs2_part v,
-          Or.inr ⟨best, hch_eq.symm, hch0⟩⟩
-  obtain ⟨newBest, hs3_f, hs3_outl, hnbW, hs3_ob1, hs3_ob2, hs3_mat, hs3_part,
-    hnewBest_rel⟩ := hbetter_spec
+  let uargs : UpdateBestArgs := ⟨pb, ob, n, ord.last, ord.lastKey, better, bestWeight⟩
+  -- Updating the best cut leaves `chooseOpt best phase` in the output buffer.
   have hupd : Memory.FramedTriple w s2 (updateBestProg uargs) (2 * n + 1)
-      (Set.Ico (matBase ws) (outBase ws n + n + 2)) fun _ _ => True := by
-    have hkey_fit : Fits w ord.lastKey := by
-      rw [hord_key]; exact hfit_W.of_le (rowDeg_le_totalDoubledWeight W tv)
+      (Set.Ico (ob + 1) (ob + 2 + n)) fun r t =>
+        r = (chooseOpt best phase).weight ∧ BestHeld ws t (chooseOpt best phase) := by
     unfold updateBestProg
-    framed_triple
-  have hsub1 : Set.Ico kb (kb + st.m) ∪ Set.Ico ub (ub + st.m) ⊆
+    split_ifs with h1
+    · have hnew : chooseOpt best phase = phase := by
+        rcases best with _ | b
+        · rfl
+        obtain ⟨hhb, hbw, -⟩ : hasBest = 1 ∧ bestWeight = b.weight ∧ _ := hbest
+        simp only [uargs, better, hhb, hord_key, hbw] at h1
+        simp [chooseOpt, chooseCut, phase, show rowDeg W tv ≤ b.weight by simpa using h1]
+      have hkey_fit : Fits w ord.lastKey := by
+        rw [hord_key]; exact hfit_W.of_le (rowDeg_le_totalDoubledWeight W tv)
+      rw [hnew]
+      refine Memory.FramedTriple.mono (c := 2 * n + 0 + 1) (hc := by omega) (hQ := fun _ _ => id)
+        (Memory.FramedTriple.write_bind_of_mem (by region_omega) hkey_fit (by region_omega)
+          (Memory.FramedTriple.call hws (by region_omega) fun _ t hside hmod =>
+            Memory.FramedTriple.pure ⟨hord_key, ?_, fun v => ?_⟩))
+      · exact (hmod.2 _ (by region_omega) (by region_omega)).trans
+          ((Function.update_self _ _ _).trans hord_key)
+      · have hv := v.isLt
+        have hpv : s2.mem (pb + v.val) = (part v).val :=
+          (hmod12.2 _ (by region_omega) (by region_omega)).trans (hpart v)
+        rw [hside v.val hv]
+        simp only [s2w, Function.update_of_ne (show pb + v.val ≠ ob + 1 by region_omega), hpv,
+          hord_last, phase, mem_pullbackCut, Finset.mem_singleton, Fin.val_inj]
+    rcases best with _ | b
+    · exact absurd (by simp [uargs, better, show hasBest = 0 from hbest]) h1
+    obtain ⟨hhb, hbw, hheld⟩ : hasBest = 1 ∧ bestWeight = b.weight ∧ BestHeld ws s b := hbest
+    simp only [uargs, better, hhb, hord_key, hbw] at h1
+    have hlt : b.weight < rowDeg W tv := by simpa using h1
+    rw [show chooseOpt (some b) phase = b by simp [chooseOpt, chooseCut, phase, hlt]]
+    exact Memory.FramedTriple.pure ⟨hbw,
+      (hmod12.2 _ (by region_omega) (by region_omega)).trans hheld.1,
+      fun v => (hmod12.2 _ (by region_omega) (by region_omega)).trans (hheld.2 v)⟩
+  let s3 := (Memory.spec 0).clientState s2 (updateBestProg uargs)
+  obtain ⟨-, -, hmod3, hres3, hs3_best⟩ := framedTriple_iff_realization.mp hupd
+  have hmod123 := hmod12.union hmod3
+  have hs3_outl : s3.mem ob = n + 1 :=
+    (hmod123.2 _ (by region_omega) (by region_omega)).trans hout_l
+  have hsub1 : Set.Ico kb (kb + (n - p)) ∪ Set.Ico ub (ub + (n - p)) ⊆
       Set.Ico (matBase ws) (outBase ws n + n + 2) := by
     refine Set.union_subset ?_ ?_ <;> region_omega
-  have hsafe : (2 < st.m → _) → PhaseStepSafe w (⟨n, ws⟩, st) s := fun hcon =>
-    ⟨by region_omega, hfit4, by dsimp only; omega, hsafe_i, hsafe_o, fun _ => hsafe_w, hcon⟩
+  have hcon (hgt2 : 2 < n - p) := phaseContract_spec hgt2 rfl hk hmn hC htotW hma_eq hst_ne
+    hord_prev hord_last hfit_top hfit_tot s3 (hf.trans hmod123.1) hs3_outl hres3 hs3_best
+    (fun i j => by
+      have hlt := cell_lt_mul hmn i.isLt j.isLt
+      exact (hmod123.2 _ (by region_omega) (by region_omega)).trans (hmat i j))
+    (fun v => (hmod123.2 _ (by region_omega) (by region_omega)).trans (hpart v)) hrun
+  -- In the final phase (`n - p = 2`) the phase cut is the whole remaining `run`.
+  have hrun0 (hgt2 : ¬2 < n - p) : run (n - 2 - p)
+      (fun i j => W (i.cast hk.symm) (j.cast hk.symm)) (fun v => (part v).cast hk) = phase := by
+    have hm2 : n - p = 2 := by region_omega
+    rw [run_congr_step (by region_omega : n - 2 - p = 0) hk hm2 W part]
+    exact phase_run_zero W part hma_eq hm2
+  have hst_le : n - p - 1 ≤ n := by omega
   unfold phaseStep
-  by_cases hgt2 : 2 < st.m
-  · obtain ⟨hcon_safe, hconM⟩ := phaseContract_spec hgt2 hm_eq hk hmn hC htotW hma_eq hst_ne
-      hord_prev hord_last hfit_top hfit_tot s3 hs3_f hs3_outl hnbW hs3_ob1 hs3_ob2
-      hs3_mat hs3_part hnewBest_rel
-    refine ⟨hsafe fun _ => hcon_safe, ?_⟩
-    have hst_le : st.m - 1 ≤ n := by omega
-    exact Memory.FramedTriple.mono (Memory.FramedTriple.read_bind (by region_omega)
+  refine ⟨⟨by region_omega, hfit4, by dsimp only; omega, hsafe_i, hsafe_o, fun _ => hsafe_w,
+      fun h => (hcon h).1⟩,
+    Memory.FramedTriple.mono (Memory.FramedTriple.read_bind (by region_omega)
       (Memory.FramedTriple.seq hinit hsub1 (Memory.FramedTriple.seq hord hsub1
-        (Memory.FramedTriple.seq hupd le_rfl (by rw [hval_res, ite_eq_left hgt2]; exact hconM)))))
-      (by nlinarith only [hn, hmn, hst_le]) fun _ _ => id
-  · -- Final phase (`st.m = 2`, `p + 1 = n - 1`).
-    have hm_two : st.m = 2 :=
-      (by omega : ∀ {m : ℕ}, 2 ≤ m → ¬2 < m → m = 2) hm2 hgt2
-    have hp_last : p + 1 = n - 1 :=
-      (by omega : ∀ {n p m : ℕ}, 2 ≤ n → p < n - 1 → m = n - p → m = 2 → p + 1 = n - 1)
-        hn hp hm_eq hm_two
-    have hm_end : st.m - 1 = n - (p + 1) :=
-      (by omega : ∀ {n p m : ℕ}, 2 ≤ n → p < n - 1 → m = n - p → m = 2 → m - 1 = n - (p + 1))
-        hn hp hm_eq hm_two
-    have hrun0_eq :
-        run (n - 2 - p) (fun i j => W (i.cast hk.symm) (j.cast hk.symm))
-          (fun v => (part v).cast hk) = phase := by
-      have hzero : n - 2 - p = 0 :=
-        (by omega : ∀ {n p : ℕ}, 2 ≤ n → p + 1 = n - 1 → n - 2 - p = 0) hn hp_last
-      rw [run_congr_step hzero hk hm_two W part]
-      exact phase_run_zero W part hma_eq hm_two
-    have hnewBest_eq : newBest = stoerWagner W₀ := by
-      rcases hnewBest_rel with ⟨rfl, hrun0⟩ | ⟨best, rfl, hch0⟩
-      · exact hrun0_eq.symm.trans hrun0
-      · rw [← hrun0_eq]; exact hch0
-    refine ⟨hsafe fun h => absurd h hgt2, ?_⟩
-    exact Memory.FramedTriple.mono (Memory.FramedTriple.read_bind (by region_omega)
-      (Memory.FramedTriple.seq hinit hsub1 (Memory.FramedTriple.seq hord hsub1
-        (Memory.FramedTriple.seq hupd le_rfl (by
-          rw [hval_res, ite_eq_right hgt2]
-          exact Memory.FramedTriple.pure (c := 0) ⟨rfl, hs3_outl, hm_end, Or.inr (Or.inr
-            ⟨hp_last, rfl, hs3_ob1.trans (congrArg CutResult.weight hnewBest_eq),
-              fun v => by simpa [hnewBest_eq] using hs3_ob2 v⟩)⟩)))))
-      (by nlinarith only [hn, hmn]) fun _ _ => id
+        (Memory.FramedTriple.seq hupd (by region_omega)
+          (Memory.FramedTriple.ite (fun h => (hcon h).2) fun hgt2 =>
+            Memory.FramedTriple.pure ⟨rfl, hs3_outl, by dsimp only; region_omega, Or.inr
+              ⟨by region_omega, by rw [← hrun, hrun0 hgt2]; exact hs3_best⟩⟩)))))
+      (by generalize n - p = m at hmn hst_le ⊢; nlinarith only [hn, hmn, hst_le]) fun _ _ => id⟩
 
 private theorem phasesLoop_spec {w n ws : ℕ} (hn : 2 ≤ n) {W₀ : Fin n → Fin n → ℕ}
     (hW₀ : IsMultigraph W₀) (s₀ : Memory.State)
@@ -2104,16 +1974,20 @@ private theorem phasesLoop_spec {w n ws : ℕ} (hn : 2 ≤ n) {W₀ : Fin n → 
           t.mem (outBase ws n) = n + 1 ∧
           t.mem (outBase ws n + 1) = (stoerWagner W₀).weight ∧
           ∀ v : Fin n, t.mem (outBase ws n + 2 + v.val) =
-            if v ∈ (stoerWagner W₀).side then 1 else 0 :=
-  Memory.FramedTriple.iterate (fun p st t => PhaseInv ws t.frontier W₀ p st t)
-    ⟨rfl, hout_len, rfl, Or.inl ⟨rfl, rfl, hmat₀, hpart₀⟩⟩
+            if v ∈ (stoerWagner W₀).side then 1 else 0 := by
+  have hk : n - 0 = (n - 2 - 0) + 2 := by omega
+  have hrun : run (n - 2 - 0) (fun i j => W₀ (i.cast hk.symm) (j.cast hk.symm))
+      (fun v => v.cast hk) = stoerWagner W₀ := by
+    obtain ⟨q, rfl⟩ : ∃ q, n = q + 2 := ⟨n - 2, by omega⟩
+    rfl
+  exact Memory.FramedTriple.iterate (fun p st t => PhaseInv ws t.frontier W₀ p st t)
+    ⟨rfl, hout_len, rfl, Or.inl ⟨by omega, none, W₀, id, hk, isContractionOf_id hW₀, le_rfl,
+      hmat₀, hpart₀, rfl, hrun⟩⟩
     (fun p hp st t hinv hm =>
-      phaseStep_spec hn hW₀ hfit_top hfit4 hfit_tot p hp st t (hf.trans hm.1) hinv)
+      phaseStep_spec hn hfit_top hfit4 hfit_tot p hp st t (hf.trans hm.1) hinv)
     fun _ _ ⟨_, hout_e, _, hbranch_e⟩ _ => by
-      rcases hbranch_e with ⟨h0, _⟩ | ⟨_, hlt, _⟩ | ⟨_, _, hob1, hob2⟩
-      · omega
-      · omega
-      · exact ⟨hout_e, hob1, hob2⟩
+      obtain ⟨-, hheld⟩ := hbranch_e.resolve_left fun h => absurd h.1 (by omega)
+      exact ⟨hout_e, hheld⟩
 
 private theorem stoerWagnerProg_spec {w : ℕ} (I : StoerWagnerInput)
     (hwb : Fits w I.wordBound) :

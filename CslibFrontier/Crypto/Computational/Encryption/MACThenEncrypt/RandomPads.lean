@@ -539,7 +539,7 @@ theorem isOraclePPT_mteCIToPrfDistinguisher (M : MACScheme) (ptLen : ℕ → ℕ
       cases OracleComp.eq_of_mem_supportWith_pure hresult
       refine ⟨trivial, ?_, ?_⟩
       · simp only [List.length_append, List.length_zipWith, List.length_take, hrLen]; omega
-      · simp only [encList_cons, List.length_append, length_frame, encBits_apply,
+      · simp only [encList_cons, List.length_append, length_delimit, encBits_apply,
           List.length_zipWith, List.length_take, hrLen]
         lia
     · cases OracleComp.eq_of_mem_supportWith_pure hresult
