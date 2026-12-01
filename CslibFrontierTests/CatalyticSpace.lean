@@ -94,11 +94,66 @@ private theorem path_valid (a b : Bool) : ValidRun (path a b) [b] 0 a := by
         not_le]
 
 /-- The output reads the input bit and is independent of the catalyst's initial bit. -/
-example : {b : Bool | b = true} ∈ CL encBool := by
+private theorem id_mem_CL : {b : Bool | b = true} ∈ CL encBool := by
   refine ⟨0, 0, ?_⟩
   refine ⟨fun _ => by simp, 0, Option Bool, inferInstance, flipRestore, fun a catalyst h => ?_⟩
   have hlen : catalyst.length = 1 := by simpa using h
   obtain ⟨b, rfl⟩ := List.length_eq_one_iff.mp hlen
   exact ⟨path a b, a, by simpa using path_valid a b, Iff.rfl⟩
+
+/-- Complement closure places `{b : Bool | b = true}ᶜ` in `CL`. -/
+example : {b : Bool | b = true}ᶜ ∈ CL encBool :=
+  compl_mem_CL id_mem_CL
+
+/-- Boundary check: an empty catalyst has no occupied cells, while a one-bit catalyst occupies
+cell `0` and leaves the boundary cells `-1` and `1` blank. -/
+example (b : Bool) :
+    ((initialConfig (k := 0) () [] []).workTapes (Fin.last 0) 0).isSome = false ∧
+    ((initialConfig (k := 0) () [] [b]).workTapes (Fin.last 0) (-1)).isSome = false ∧
+    ((initialConfig (k := 0) () [] [b]).workTapes (Fin.last 0) 0).isSome = true ∧
+    ((initialConfig (k := 0) () [] [b]).workTapes (Fin.last 0) 1).isSome = false := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simp only [Bool.eq_false_iff, ne_eq, initialConfig_catalystCells, List.length_nil]
+    omega
+  · simp only [Bool.eq_false_iff, ne_eq, initialConfig_catalystCells, List.length_singleton]
+    omega
+  · simp only [initialConfig_catalystCells, List.length_singleton]
+    omega
+  · simp only [Bool.eq_false_iff, ne_eq, initialConfig_catalystCells, List.length_singleton]
+    omega
+
+/-- A one-step run that flips the borrowed bit without restoring it fails `ValidRun`. -/
+private def flipNoRestore : MultiTapeTM 1 Bool Unit :=
+  MultiTapeTM.ofTr () fun _ input work =>
+    ⟨0, fun _ => (some (some !((work 0).getD false)), 0), some (input.getD false), none⟩
+
+private noncomputable def badPath (a b : Bool) : flipNoRestore.RunPath [a] where
+  length := 1
+  toFun := ![wordsCfg [a] (some ()) (fun _ => [b]) [], wordsCfg [a] none (fun _ => [!b]) [a]]
+  step i := by
+    apply (MultiTapeTM.step_iff (tm := flipNoRestore)).mpr
+    fin_cases i
+    change flipNoRestore.step (wordsCfg [a] (some ()) (fun _ => [b]) []) =
+      wordsCfg [a] none (fun _ => [!b]) [a]
+    rw [step_of_state (rfl : (wordsCfg [a] (some ()) (fun _ => [b]) []).state = some ()),
+      flipNoRestore, tr_ofTr]
+    have htape (x : Bool) : tapeOfList [x] = Function.update (fun _ => none) 0 (some x) := by
+      simpa using tapeOfList_append_single ([] : List Bool) x
+    refine Cfg.ext rfl ?_ ?_ ?_ ?_
+    · simp [Turing.Action.apply, wordsCfg]
+    · funext j
+      change Function.update (tapeOfList [b]) 0 (some !((tapeOfList [b] 0).getD false)) =
+        tapeOfList [!b]
+      simp [tapeOfList_zero, htape]
+    · funext j
+      rfl
+    · simp [Turing.Action.apply, wordsCfg]
+
+/-- Failing to restore the catalyst violates `ValidRun`. -/
+example (a b : Bool) : ¬ ValidRun (badPath a b) [b] 0 a := by
+  intro h
+  have h0 := congrFun h.restored 0
+  change tapeOfList [!b] 0 = tapeOfList [b] 0 at h0
+  simp [tapeOfList_zero] at h0
 
 end CslibFrontierTests.CatalyticSpace
