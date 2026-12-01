@@ -7418,6 +7418,7 @@ public import CslibFrontier.Computability.PointerMachine.WordRAM.Effect
 public import CslibFrontier.Foundations.Geometry.Polygonal.SegmentCuts
 public import CslibFrontier.MachineLearning.UniformLearning.NonadaptiveCircuit
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery
+public import CslibFrontier.Logics.Propositional.Frege.Counting
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.LanguageReduction.Efficient
 public import CslibFrontier.Algorithms.Lean.LempelZiv.LZ77
 public import CslibFrontier.Computability.LogSpaceDerandomization.DenseRowRecipes
@@ -11366,6 +11367,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.General
 public import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryDivision
 public import CslibFrontier.Languages.SQL.QueryLaws
+public import CslibFrontier.Logics.Propositional.Frege.Pigeonhole
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevTwoBlocks
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerScan
 public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Plinko

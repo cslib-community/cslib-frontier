@@ -799,21 +799,41 @@ theorem DerivableInSizeAndWidth.iff_mpr {n₁ n₂ w₁ w₂ : ℕ} {φ ψ : For
       (max (max w₁ w₂) (3 * φ.size + 3 * ψ.size + 5)) :=
   (hiff.iff_mpr_imp.mp hψ).mono (by omega) (by omega)
 
-/-- Symmetry of biconditional: from `φ ↔ ψ`, derive `ψ ↔ φ`. -/
+/-- Symmetry of biconditional with additive line overhead: from `φ ↔ ψ`, derive `ψ ↔ φ`. -/
 theorem DerivableInSizeAndWidth.iff_symm {n w : ℕ} {φ ψ : Formula V}
     (h : DerivableInSizeAndWidth Γ (Formula.iff φ ψ) n w) :
-    DerivableInSizeAndWidth Γ (Formula.iff ψ φ) (2 * n + 7)
-      (max w (4 * φ.size + 4 * ψ.size + 7)) :=
-  (and_tt h.iff_mpr_imp h.iff_mp_imp).mono (by omega) (by simp only [Proposition.size]; omega)
+    DerivableInSizeAndWidth Γ (Formula.iff ψ φ) (n + 181)
+      (max w (120 * (φ.size + ψ.size) + 240)) := by
+  have h0 : DerivableInSizeAndWidth (Γ ++ [Formula.iff φ ψ]) (Formula.iff φ ψ) 1
+      (Formula.iff φ ψ).size := hyp (by simp)
+  have hs : DerivableInSizeAndWidth (Γ ++ [Formula.iff φ ψ]) (Formula.iff ψ φ) 9
+      (4 * φ.size + 4 * ψ.size + 7) :=
+    (and_tt h0.iff_mpr_imp h0.iff_mp_imp).mono (by omega)
+      (by simp only [Proposition.size, Formula.size_iff]; omega)
+  refine (hs.deduction.mp h).mono (by simp only [List.length_singleton]; omega) ?_
+  simp only [proofSize_cons, proofSize_nil, List.length_singleton, Formula.size_iff]
+  omega
 
-/-- Transitivity of biconditional: from `φ ↔ ψ` and `ψ ↔ χ`, derive `φ ↔ χ`. -/
+/-- Transitivity of biconditional with additive line overhead: from `φ ↔ ψ` and `ψ ↔ χ`, derive
+`φ ↔ χ`. -/
 theorem DerivableInSizeAndWidth.iff_trans {n₁ n₂ w₁ w₂ : ℕ} {φ ψ χ : Formula V}
     (h₁ : DerivableInSizeAndWidth Γ (Formula.iff φ ψ) n₁ w₁)
     (h₂ : DerivableInSizeAndWidth Γ (Formula.iff ψ χ) n₂ w₂) :
-    DerivableInSizeAndWidth Γ (Formula.iff φ χ) (2 * n₁ + 2 * n₂ + 21)
-      (max (max w₁ w₂) (4 * φ.size + 4 * ψ.size + 4 * χ.size + 8)) :=
-  (and_tt (h₁.iff_mp_imp.trans h₂.iff_mp_imp) (h₂.iff_mpr_imp.trans h₁.iff_mpr_imp)).mono
-    (by omega) (by simp only [Proposition.size]; omega)
+    DerivableInSizeAndWidth Γ (Formula.iff φ χ) (n₁ + n₂ + 752)
+      (max (max w₁ w₂) (150 * (φ.size + ψ.size + χ.size) + 320)) := by
+  set Δ := [Formula.iff φ ψ, Formula.iff ψ χ]
+  have ha : DerivableInSizeAndWidth (Γ ++ Δ) (Formula.iff φ ψ) 1 (Formula.iff φ ψ).size :=
+    hyp (by simp [Δ])
+  have hb : DerivableInSizeAndWidth (Γ ++ Δ) (Formula.iff ψ χ) 1 (Formula.iff ψ χ).size :=
+    hyp (by simp [Δ])
+  have ht : DerivableInSizeAndWidth (Γ ++ Δ) (Formula.iff φ χ) 25
+      (4 * φ.size + 4 * ψ.size + 4 * χ.size + 8) :=
+    (and_tt (ha.iff_mp_imp.trans hb.iff_mp_imp) (hb.iff_mpr_imp.trans ha.iff_mpr_imp)).mono
+      (by omega) (by simp only [Proposition.size, Formula.size_iff]; omega)
+  refine ((ht.deduction.mp h₁).mp h₂).mono
+    (by simp only [Δ, List.length_cons, List.length_nil]; omega) ?_
+  simp only [Δ, proofSize_cons, proofSize_nil, List.length_cons, List.length_nil, Formula.size_iff]
+  omega
 
 /-- Binary connective congruence derived via `derivableInSizeAndWidth_of_valid`: from
 `A ↔ A'` and `B ↔ B'`, derive `op A B ↔ op A' B'`. -/
