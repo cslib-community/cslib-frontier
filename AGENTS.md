@@ -14,9 +14,8 @@ and the per-area files under `roadmap/` record outstanding directions.
 
 ## How to read these instructions
 
-This file is kept under 32 KB because some agent clients load only that much of it. It states
-every rule in brief, most important first. The full text of each rule lives in `policy/`, and is
-binding: read the file for a task before doing that task.
+Kept under 32 KB for agent-client limits; states every rule in brief, most important first. Full
+binding rules live in `policy/`: read the file for your task first.
 
 | Before you… | Read in full |
 |---|---|
@@ -26,12 +25,11 @@ binding: read the file for a task before doing that task.
 | claim, hand off, coordinate or open work | [policy/workflow.md](policy/workflow.md) |
 | build, validate, add a file or bump the pin | [policy/build-and-files.md](policy/build-and-files.md) |
 
-At the start of work and when resuming, read this file and the policy files for your task from
-current `main`; a feature worktree or automatically supplied snapshot can be stale. Coordinators
-recheck them before assigning reviews, reviewing or integrating, and pass material changes on
-([details](policy/workflow.md#staying-current-with-these-instructions)). Explicit user directions
-still control; surface material conflicts. Keep policy changes focused on recurring problems,
-update linked guidance and templates together, and prefer shortening a rule to adding an exception.
+Read this file and the task's policy files from current `main` when starting or resuming (worktrees
+and snapshots can be stale); coordinators recheck them before assigning, reviewing or integrating
+and pass changes on ([details](policy/workflow.md#staying-current-with-these-instructions)).
+Explicit user directions control; surface conflicts. Focus policy changes on recurring problems,
+update linked docs and templates together, and prefer shortening a rule to adding an exception.
 
 ## What matters most
 
@@ -202,15 +200,12 @@ review. An approval carries across a mechanical delta only when a coordinator ve
 that meaning, exports, attributes, imports and automation are preserved; changed reasoning, API,
 source claims or security claims need fresh non-author review.
 
-Agent review is the gate: no PR waits for human review. Humans intend to read and spot-check
-merged code, including when it is upstreamed to CSLib; agent review is never presented as human
-review. A non-authoring agent may review work from the same coordinator or account, in a
-separate review context, reaching its own verdict. Anyone who took part in the implementation or
-its design cannot supply that review. If a shared GitHub account prevents formal approval, use
-one brief PR comment naming the reviewer agent or session, revision and verdict. A headline for
-a cited result is registered in the [results inventory](results/README.md) only after such a
-reviewer checks its statement against the source, opens the definitions it names and records
-who checked and what was read; until then it is presented as a step
+Agent review is the gate; no PR waits for human review (humans spot-check merged code, and agent
+review is never presented as human review). A non-authoring agent from the same coordinator or
+account may review independently in a separate context; anyone involved in implementation or design
+may not. On a shared account, post one brief comment naming reviewer, revision and verdict. A cited
+headline enters the [results inventory](results/README.md) only after such a reviewer checks it
+against the source and its definitions and records what was read; until then it is a step
 ([policy/review.md](policy/review.md#review-cycle)).
 
 ### Approve and queue
@@ -276,10 +271,10 @@ deviation by the rule's purpose.
   in statements. Keep explicit `bind` in bind laws and the proof steps that use them and for
   cross-universe operations such as `PMF.bind`, and concise point-free composition where naming
   an intermediate value would not help.
-- Before the first supported release, do not add deprecated aliases or compatibility wrappers
-  for renamed, moved, removed or privatized declarations. Update all in-repository clients
-  (library, tests, results inventory and guide) and remove the superseded interface in the same
-  change. Upstream shims ([File rules](#file-rules)) are the one exception.
+- Before the first release, do not add deprecated aliases or compatibility wrappers for renamed,
+  moved, removed or privatized declarations: update all in-repo clients (library, tests, inventory,
+  guide) and remove the old interface in the same PR. Upstream shims ([File rules](#file-rules))
+  are the one exception.
 - `CslibFrontierTests/Axioms.lean` audits all declarations for dependencies beyond `propext`,
   `Classical.choice` and `Quot.sound`. Add a named `#print axioms` guard only when a result is
   meant to depend on fewer axioms than these three.
@@ -295,10 +290,9 @@ agents distinct scope, branches and build outputs; the delegating agent brings t
 completion. When review or integration is the bottleneck, do requested fixes, reviews and landing
 before starting more PRs; a coordinator starts or commissions no new PR work while more than ten
 of its fleet's need its own action ([backpressure](policy/workflow.md#backpressure-and-tending)).
-Fleets landing at least ten PRs a week aim for at least one in five to improve existing code:
-faster to check, simpler and clearer, ideally all three
-([improvement share](policy/workflow.md#improvement-share)). Use issues for substantial tasks
-and search for existing ones first; do not open an issue or PR for each incidental cleanup.
+Fleets landing ≥10 PRs/week aim for ≥1 in 5 to improve existing code—faster to check, simpler and
+clearer, ideally all three ([improvement share](policy/workflow.md#improvement-share)). Use issues
+for substantial tasks (search first); do not open one for each incidental cleanup.
 
 ### Completion and scope
 
@@ -338,11 +332,10 @@ remains.
 
 ### Coordinators
 
-Reviewing submitted PRs is the highest priority. Give a clear verdict and a useful next step;
-resolve ownership and dependency conflicts;
-help stale tasks reach a next step. Merge only with required validation and independent review
-of the current revision, through the queue. For your own implementation, follow the worker rules
-and obtain non-author review.
+Reviewing PRs is the highest priority. Give clear verdicts and next steps, resolve
+ownership/dependency conflicts, and advance stale tasks. Merge only through the queue with
+validation and independent review of the current head. For your own code, follow the worker rules
+and get non-author review.
 
 ## Working on changes
 
@@ -386,6 +379,13 @@ checked proof is a finding; a personal preference does not justify a rewrite. De
 cleanup only for a specific technical dependency or an independently substantial redesign,
 accepted by the reviewing coordinator and recorded in an issue naming the declarations, clients,
 approach and owner. A follow-up issue does not discharge cleanup that fits in the change.
+
+For proactive refactoring, run read-only triage over large proofs
+(`scripts/proof_lengths.py --path <dir> --top N`; check open PRs with `--limit 300`), classify
+substantial incidental length (wrong route/representation, bypassed machinery/automation,
+unfactored symmetry/duplication, tactic verbosity) vs. essential or API-blocked length, and fix
+only bad reasons—never split into single-use helpers or `def` bodies
+([targeting long proofs](policy/workflow.md#targeting-long-proofs)).
 
 ### Check the API through its callers
 
