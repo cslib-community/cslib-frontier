@@ -10679,6 +10679,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.Deterministic
 public import CslibFrontier.GameTheory.Security.ProtocolAdoption
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Update
+public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.CappedStars
 public import CslibFrontier.Computability.Complexity.FineGrained.CliqueGrouping
 public import CslibFrontier.Foundations.Combinatorics.Hoeffding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.PolynomialClock

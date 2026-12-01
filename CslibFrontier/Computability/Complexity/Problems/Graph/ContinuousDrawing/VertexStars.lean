@@ -501,25 +501,12 @@ private theorem DiskCuts.exists_vertex_paths_of_last_le_first (cuts : D.DiskCuts
       exact (hpost d _ hlt).not_ge hdist
     exact hradial d _ hle
 
-/-- Small circles around an embedded vertex have a family of incident edge
-contacts. Every sufficiently small cut preserves those contacts and supplies
-disjoint initial paths whose portions in the cut disk lie on the radial segments. -/
-theorem IsEmbedding.exists_cut_paths_to_sphere (h : D.IsEmbedding)
+private theorem IsEmbedding.exists_first_endArc_contacts (h : D.IsEmbedding)
     (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) {v : ℕ} (hv : v ∈ G.vertices) :
     ∃ R > (0 : ℝ), ∀ r ∈ Ioc 0 R,
-      ∃ x : {d : G.Dart // d.vertex = v} → ℂ,
-        (∀ d, x d ∈ sphere (D.vertex v) r ∩ D.support) ∧
-        (∀ d, ∃ t : unitInterval, x d = D.route d.val.1 t ∧
-          if d.val.2 then (2 : ℝ) / 3 ≤ t.val else t.val ≤ (1 : ℝ) / 3) ∧
-        Function.Injective x ∧
-        ∃ δ > (0 : ℝ), δ < r ∧ ∀ cuts : D.DiskCuts, cuts.radius v < δ →
-          ∃ q : ∀ d, Path (D.vertex v) (x d),
-            (∀ d, Function.Injective (q d)) ∧
-            (∀ d e, d ≠ e → ∀ t u, q d t = q e u → q d t = D.vertex v) ∧
-            (∀ d, range (q d) ⊆ cuts.support) ∧
-            (∀ d (t : unitInterval), t ≠ 1 → q d t ∈ ball (D.vertex v) r) ∧
-            ∀ d, range (q d) ∩ closedBall (D.vertex v) (cuts.radius v) ⊆
-              cuts.radialSegment d.val := by
+      ∃ τ : {d : G.Dart // d.vertex = v} → unitInterval,
+        (∀ d, τ d ≠ 0) ∧ (∀ d, endArc (D := D) d (τ d) ∈ sphere (D.vertex v) r) ∧
+        ∀ d u, u < τ d → endArc (D := D) d u ∈ ball (D.vertex v) r := by
   obtain ⟨R, hR, _, _, hlocal⟩ := h.exists_vertex_disks_avoiding_other_arcs hG isClosed_empty
     (fun _ _ => notMem_empty _)
   refine ⟨R v, hR v hv, fun r hr => ?_⟩
@@ -539,6 +526,32 @@ theorem IsEmbedding.exists_cut_paths_to_sphere (h : D.IsEmbedding)
       (by simpa only [dist_self] using hr.1) (hr.2.trans (hout d).le)
     exact ⟨t, ht, mem_sphere.mpr he, fun s hs => mem_ball.mpr (hpre s hs)⟩
   choose τ hτ hcircle hbefore using hfirst
+  exact ⟨τ, hτ, hcircle, hbefore⟩
+
+/-- Small circles around an embedded vertex have a family of incident edge
+contacts. Every sufficiently small cut preserves those contacts and supplies
+disjoint initial paths whose portions in the cut disk lie on the radial segments. -/
+theorem IsEmbedding.exists_cut_paths_to_sphere (h : D.IsEmbedding)
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) {v : ℕ} (hv : v ∈ G.vertices) :
+    ∃ R > (0 : ℝ), ∀ r ∈ Ioc 0 R,
+      ∃ x : {d : G.Dart // d.vertex = v} → ℂ,
+        (∀ d, x d ∈ sphere (D.vertex v) r ∩ D.support) ∧
+        (∀ d, ∃ t : unitInterval, x d = D.route d.val.1 t ∧
+          if d.val.2 then (2 : ℝ) / 3 ≤ t.val else t.val ≤ (1 : ℝ) / 3) ∧
+        Function.Injective x ∧
+        ∃ δ > (0 : ℝ), δ < r ∧ ∀ cuts : D.DiskCuts, cuts.radius v < δ →
+          ∃ q : ∀ d, Path (D.vertex v) (x d),
+            (∀ d, Function.Injective (q d)) ∧
+            (∀ d e, d ≠ e → ∀ t u, q d t = q e u → q d t = D.vertex v) ∧
+            (∀ d, range (q d) ⊆ cuts.support) ∧
+            (∀ d (t : unitInterval), t ≠ 1 → q d t ∈ ball (D.vertex v) r) ∧
+            ∀ d, range (q d) ∩ closedBall (D.vertex v) (cuts.radius v) ⊆
+              cuts.radialSegment d.val := by
+  obtain ⟨R, hR, hcontact⟩ := h.exists_first_endArc_contacts hG hv
+  refine ⟨R, hR, fun r hr => ?_⟩
+  obtain ⟨τ, hτ, hcircle, hbefore⟩ := hcontact r hr
+  let DartAt := {d : G.Dart // d.vertex = v}
+  let p (d : DartAt) := endArc (D := D) d
   have hpositive (d : DartAt) : ∃ m > (0 : ℝ),
       ∀ u : unitInterval, τ d ≤ u → m ≤ dist (p d u) (D.vertex v) := by
     obtain ⟨w, hw, hmin⟩ := (isCompact_Icc (a := τ d) (b := (1 : unitInterval))).exists_isMinOn
@@ -563,7 +576,6 @@ theorem IsEmbedding.exists_cut_paths_to_sphere (h : D.IsEmbedding)
   · intro d e he
     by_contra hne
     have hcenter := endArc_meet h d e hne _ _ he
-    change p d (τ d) = D.vertex v at hcenter
     exact hr.1.ne (by simpa only [hcenter, dist_self] using mem_sphere.mp (hcircle d))
   choose t _ hdist hafter hkeep hradial using fun d : DartAt => cuts.exists_endArc_last_contact hv d
   have hlt (d : DartAt) : t d < τ d := by
@@ -572,6 +584,215 @@ theorem IsEmbedding.exists_cut_paths_to_sphere (h : D.IsEmbedding)
     exact hd.ne' (hdist d)
   exact cuts.exists_vertex_paths_of_last_le_first h hG hv (hsmall.trans hεr)
     hlt hbefore hafter hkeep hradial
+
+private theorem IsEmbedding.exists_cropped_star_tails (h : D.IsEmbedding)
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) {v : ℕ} (hv : v ∈ G.vertices)
+    {τ : {d : G.Dart // d.vertex = v} → unitInterval} (hτ : ∀ d, τ d ≠ 0)
+    {r : ℝ} (hcircle : ∀ d, endArc (D := D) d (τ d) ∈ sphere (D.vertex v) r) :
+    let P := insert (D.vertex v)
+      (⋃ d : {d : G.Dart // d.vertex = v}, endArc (D := D) d '' Iic (τ d))
+    ∃ T : Set ℂ, IsCompact T ∧ D.support = P ∪ T ∧ D.vertex v ∉ T ∧
+      P ∩ T ⊆ sphere (D.vertex v) r := by
+  intro P
+  let E := Fin G.edges.length
+  let a (e : E) :=
+    if he : G.edgeEndpoint e false = v then (τ ⟨(e, false), he⟩ : ℝ) / 3 else 0
+  let b (e : E) :=
+    if he : G.edgeEndpoint e true = v then 1 - (τ ⟨(e, true), he⟩ : ℝ) / 3 else 1
+  have ha (e : E) : a e ∈ Icc 0 (1 / 3) := by
+    dsimp only [a]
+    split
+    · rename_i he
+      have ht := (τ ⟨(e, false), he⟩).property
+      exact ⟨div_nonneg ht.1 (by norm_num), by linarith [ht.2]⟩
+    · norm_num
+  have hb (e : E) : b e ∈ Icc (2 / 3) 1 := by
+    dsimp only [b]
+    split
+    · rename_i he
+      have ht := (τ ⟨(e, true), he⟩).property
+      exact ⟨by linarith [ht.2], by linarith [ht.1]⟩
+    · norm_num
+  have hpos (d : {d : G.Dart // d.vertex = v}) : 0 < (τ d : ℝ) :=
+    (τ d).property.1.lt_of_ne fun he => hτ d (Subtype.ext he.symm)
+  let U := D.vertex '' {w | w ∈ G.vertices ∧ w ≠ v}
+  let T := U ∪ ⋃ e : E, (D.route e).extend '' Icc (a e) (b e)
+  have hW : {w : ℕ | w ∈ G.vertices ∧ w ≠ v}.Finite :=
+    G.vertices.finite_toSet.subset (fun _ hw => hw.1)
+  have hT : IsCompact T := (hW.image D.vertex).isCompact.union
+      (isCompact_iUnion fun e => isCompact_Icc.image (D.route e).continuous_extend)
+  have hU : U ⊆ D.support := by
+    rintro _ ⟨w, hw, rfl⟩
+    exact Or.inl ⟨w, hw.1, rfl⟩
+  have hcenter : D.vertex v ∉ T := by
+    rintro (⟨w, ⟨hw, hne⟩, he⟩ | hm)
+    · exact hne (h.vertices_injective hw hv he)
+    · obtain ⟨e, t, ht, he⟩ := mem_iUnion.mp hm
+      have ht₀ := (ha e).1.trans ht.1
+      have ht₁ := ht.2.trans (hb e).2
+      rcases ht₀.eq_or_lt with hzero | hzero
+      · have he' : G.edgeEndpoint e false = v := h.vertices_injective
+          (vertex_mem hG (e, false)) hv
+          (by simpa only [Dart.vertex, ← hzero, Path.extend_zero] using he)
+        simp only [← hzero, a, dite_eq_left he'] at ht
+        exact ((div_pos (hpos ⟨(e, false), he'⟩) (by norm_num)).not_ge ht.1)
+      rcases ht₁.eq_or_lt with hone | hone
+      · have he' : G.edgeEndpoint e true = v := h.vertices_injective
+          (vertex_mem hG (e, true)) hv
+          (by simpa only [Dart.vertex, hone, Path.extend_one] using he)
+        simp only [hone, b, dite_eq_left he'] at ht
+        linarith [hpos ⟨(e, true), he'⟩, ht.2]
+      exact h.vertex_contacts e t ⟨hzero, hone⟩ v hv he
+  refine ⟨T, hT, ?_, hcenter, ?_⟩
+  · apply subset_antisymm
+    · rintro z (⟨w, hw, rfl⟩ | hm)
+      · by_cases he : w = v
+        · subst w
+          exact Or.inl (mem_insert _ _)
+        · exact Or.inr (Or.inl ⟨w, ⟨hw, he⟩, rfl⟩)
+      · obtain ⟨e, t, ht, rfl⟩ := mem_iUnion.mp hm
+        by_cases hstart : t < a e
+        · have he : G.edgeEndpoint e false = v := by
+            by_contra hn
+            exact ht.1.not_gt (by simpa only [a, dite_eq_right hn] using hstart)
+          let d : {d : G.Dart // d.vertex = v} := ⟨(e, false), he⟩
+          have hlt : t < (τ d : ℝ) / 3 := by simpa only [a, dite_eq_left he, d] using hstart
+          let u : unitInterval := ⟨3 * t, by constructor <;> linarith [ht.1, (τ d).property.2]⟩
+          refine Or.inl (mem_insert_of_mem _ (mem_iUnion.mpr ⟨d, u, ?_, ?_⟩))
+          · change (u : ℝ) ≤ (τ d : ℝ)
+            exact le_of_lt (by change 3 * t < (τ d : ℝ); linarith)
+          · change (D.route e).extend (3 * t / 3) = _
+            congr 1
+            ring
+        by_cases hfinish : b e < t
+        · have he : G.edgeEndpoint e true = v := by
+            by_contra hn
+            exact ht.2.not_gt (by simpa only [b, dite_eq_right hn] using hfinish)
+          let d : {d : G.Dart // d.vertex = v} := ⟨(e, true), he⟩
+          have hlt : 1 - (τ d : ℝ) / 3 < t := by simpa only [b, dite_eq_left he, d] using hfinish
+          let u : unitInterval :=
+            ⟨3 * (1 - t), by constructor <;> linarith [ht.2, (τ d).property.2]⟩
+          refine Or.inl (mem_insert_of_mem _ (mem_iUnion.mpr ⟨d, u, ?_, ?_⟩))
+          · change (u : ℝ) ≤ (τ d : ℝ)
+            exact le_of_lt (by change 3 * (1 - t) < (τ d : ℝ); linarith)
+          · change (D.route e).extend (1 - 3 * (1 - t) / 3) = _
+            congr 1
+            ring
+        exact Or.inr (Or.inr
+          (mem_iUnion.mpr ⟨e, t, ⟨le_of_not_gt hstart, le_of_not_gt hfinish⟩, rfl⟩))
+    · rintro z (hp | ht)
+      · rcases hp with rfl | hp
+        · exact Or.inl ⟨v, hv, rfl⟩
+        · obtain ⟨d, u, _, rfl⟩ := mem_iUnion.mp hp
+          exact endArc_mem_support d u
+      · rcases ht with hz | hz
+        · exact hU hz
+        · obtain ⟨e, t, ht, rfl⟩ := mem_iUnion.mp hz
+          exact Or.inr (mem_iUnion.mpr ⟨e, t, ⟨(ha e).1.trans ht.1, ht.2.trans (hb e).2⟩, rfl⟩)
+  · rintro z ⟨hp, ht⟩
+    rcases hp with rfl | hp
+    · exact (hcenter ht).elim
+    obtain ⟨d, u, hu, rfl⟩ := mem_iUnion.mp hp
+    have hu₀ : u ≠ 0 := fun he => hcenter (by simpa only [he, Path.source] using ht)
+    have hs := endTime_mem_interior u hu₀ d.val.2
+    rcases ht with ⟨w, hw, he⟩ | ht
+    · exact (h.vertex_contacts d.val.1 _ hs w hw.1 he.symm).elim
+    obtain ⟨e, t, ht, he⟩ := mem_iUnion.mp ht
+    have ht₀ := (ha e).1.trans ht.1
+    have ht₁ := ht.2.trans (hb e).2
+    rcases ht₀.eq_or_lt with hzero | hzero
+    · rw [← hzero, Path.extend_zero] at he
+      exact (h.vertex_contacts d.val.1 _ hs _ (vertex_mem hG (e, false)) he.symm).elim
+    rcases ht₁.eq_or_lt with hone | hone
+    · rw [hone, Path.extend_one] at he
+      exact (h.vertex_contacts d.val.1 _ hs _ (vertex_mem hG (e, true)) he.symm).elim
+    have heq : e = d.val.1 := by
+      by_contra hne
+      exact h.edge_contacts e d.val.1 hne t _ ⟨hzero, hone⟩ hs he
+    subst e
+    have htime := h.simple d.val.1 ⟨hzero, hone⟩ hs he
+    change t = endTime d.val.2 u at htime
+    have hle : τ d ≤ u := by
+      change (τ d : ℝ) ≤ (u : ℝ)
+      cases hd : d.val.2
+      · have hdv : G.edgeEndpoint d.val.1 false = v :=
+          by simpa only [Dart.vertex, hd] using d.property
+        have he' : (⟨(d.val.1, false), hdv⟩ : {d : G.Dart // d.vertex = v}) = d :=
+          Subtype.ext (Prod.ext rfl hd.symm)
+        simp only [a, dite_eq_left hdv, he'] at ht
+        simp only [endTime, hd, Bool.false_eq_true, ↓reduceIte] at htime
+        linarith [ht.1]
+      · have hdv : G.edgeEndpoint d.val.1 true = v :=
+          by simpa only [Dart.vertex, hd] using d.property
+        have he' : (⟨(d.val.1, true), hdv⟩ : {d : G.Dart // d.vertex = v}) = d :=
+          Subtype.ext (Prod.ext rfl hd.symm)
+        simp only [b, dite_eq_left hdv, he'] at ht
+        simp only [endTime, hd, ↓reduceIte] at htime
+        linarith [ht.2]
+    have hut : u = τ d := le_antisymm (show u ≤ τ d from hu) hle
+    simpa only [hut] using hcircle d
+
+/-- At each sufficiently small sphere about an embedded vertex, the first
+incident paths give a star of proper arcs to the sphere. For two points in a
+smaller concentric ball, removing the tails of the drawing beyond that star
+preserves joins in the complement inside the outer ball. -/
+theorem IsEmbedding.exists_cropped_vertex_star (h : D.IsEmbedding)
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) {v : ℕ} (hv : v ∈ G.vertices) :
+    ∃ R > (0 : ℝ), ∀ r ∈ Ioc 0 R,
+      ∃ (δ : ℝ) (x : {d : G.Dart // d.vertex = v} → ℂ) (p : ∀ d, Path (D.vertex v) (x d)),
+        δ ∈ Ioc 0 r ∧
+        (∀ d, x d ∈ sphere (D.vertex v) r) ∧
+        (∀ d, Function.Injective (p d)) ∧
+        (∀ d t, t ≠ 1 → p d t ∈ ball (D.vertex v) r) ∧
+        (∀ d e, d ≠ e → ∀ t u, p d t = p e u → p d t = D.vertex v) ∧
+        let star := insert (D.vertex v) (⋃ d, range (p d))
+        ∀ a ∈ ball (D.vertex v) δ, ∀ b ∈ ball (D.vertex v) δ,
+          (JoinedIn (ball (D.vertex v) r \ D.support) a b ↔
+            JoinedIn (ball (D.vertex v) r \ star) a b) := by
+  obtain ⟨R, hR, hfirst⟩ := h.exists_first_endArc_contacts hG hv
+  refine ⟨R, hR, fun r hr => ?_⟩
+  obtain ⟨τ, hτ, hcircle, hbefore⟩ := hfirst r hr
+  obtain ⟨T, hT, hsupport, hc, hmeet⟩ := h.exists_cropped_star_tails hG hv hτ hcircle
+  obtain ⟨ε, hε, hball⟩ := Metric.isOpen_iff.mp hT.isClosed.isOpen_compl _ hc
+  let δ := min ε r
+  have hδ : 0 < δ := lt_min hε hr.1
+  have hδr : δ ≤ r := min_le_right _ _
+  have haway : Disjoint T (ball (D.vertex v) δ) :=
+    Set.disjoint_left.mpr fun _ hmem hnear =>
+      (hball (ball_subset_ball (min_le_left _ _) hnear)) hmem
+  let DartAt := {d : G.Dart // d.vertex = v}
+  let x (d : DartAt) := endArc (D := D) d (τ d)
+  let p (d : DartAt) : Path (D.vertex v) (x d) :=
+    ((endArc (D := D) d).subpath 0 (τ d)).cast (endArc d).source.symm rfl
+  let time (d : DartAt) := Icc.convexComb (0 : unitInterval) (τ d)
+  have hp (d : DartAt) (t : unitInterval) : p d t = endArc (D := D) d (time d t) := rfl
+  have htime (d : DartAt) : StrictMono (time d) :=
+    Icc.strictMono_convexComb (bot_lt_iff_ne_bot.mpr (hτ d))
+  refine ⟨δ, x, p, ⟨hδ, hδr⟩, hcircle,
+    fun d => (endArc_injective h hv d).comp (htime d).injective, ?_, ?_, ?_⟩
+  · intro d t ht
+    rw [hp]
+    apply hbefore
+    have ht' : t < (1 : unitInterval) := lt_top_iff_ne_top.mpr ht
+    simpa only [time, Icc.convexComb_one] using htime d ht'
+  · intro d e hde t u he
+    exact endArc_meet h d e hde _ _ he
+  · dsimp only
+    intro a ha b hb
+    have hrange (d : DartAt) : range (p d) = endArc (D := D) d '' Iic (τ d) := by
+      change range (((endArc (D := D) d).subpath 0 (τ d)).cast (endArc d).source.symm rfl) = _
+      rw [Path.cast_coe, Path.range_subpath_of_le _ _ _ (τ d).property.1]
+      congr 1
+      exact Set.ext fun t => ⟨fun h => h.2, fun h => ⟨t.property.1, h⟩⟩
+    change JoinedIn (ball (D.vertex v) r \ D.support) a b ↔
+      JoinedIn (ball (D.vertex v) r \ insert (D.vertex v) (⋃ d, range (p d))) a b
+    simp only [hrange]
+    rw [hsupport]
+    have hcompact (d : DartAt) : IsCompact (endArc (D := D) d '' Iic (τ d)) := by
+      rw [← hrange]
+      exact isCompact_range (p d).continuous
+    exact joinedIn_ball_sdiff_union_iff_of_radial_collapse
+      ((isCompact_iUnion hcompact).insert _) hT hδ hδr haway hmeet ha hb
 
 /-- With sufficiently small cuts, a cut-complement point in any sufficiently small
 concentric disk can reach its boundary without leaving that disk. The incident
