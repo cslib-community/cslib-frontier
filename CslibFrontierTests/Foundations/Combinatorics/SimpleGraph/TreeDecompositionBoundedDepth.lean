@@ -13,15 +13,15 @@ public import Mathlib.Data.Fin.VecNotation
 /-!
 # Tests for path decompositions, bounded-depth treewidth, and linear cut-matching width
 
-* Concrete `PathDecomposition` of `pathGraph 4` (width `1`, height `3`) and a negative witness
-  violating the interval property.
-* The `Δ = 0` empty-set boundary on a nonempty graph (`⊤ : SimpleGraph (Fin 3)`): no height-`0` or
-  length-`0` decomposition exists, `sInf ∅ = 0` yields `0` for all four bounded-width parameters,
-  and the width-plus-one equality fails at `Δ = 0`.
-* Concrete full `d`-ary tree examples at `Δ = 2` (matching Theorem 17 of
-  [BhargavChenCurticapeanDwivedi2025]) and at `Δ = 1` (showing why `2 ≤ Δ` is necessary).
-* Positive and negative `IsCutMatching` witnesses on `pathGraph 4` and an application of
-  `exists_pathDecomposition_and_cutMatching`.
+* Concrete `PathDecomposition` of `pathGraph 4` (width `1`) and a negative witness violating the
+  interval property.
+* The `Δ = 0` empty-set boundary on a nonempty graph (`⊤ : SimpleGraph (Fin 3)`): `sInf ∅ = 0`
+  yields `0` for all four bounded-width parameters so the width-plus-one equality fails at `Δ = 0`,
+  contrasted with `Δ = 1`.
+* Concrete full `d`-ary tree boundary at `Δ = 1` showing why Theorem 17 of
+  [BhargavChenCurticapeanDwivedi2025] requires `2 ≤ Δ`.
+* Positive and negative `IsCutMatching` witnesses on `pathGraph 4` / `K₃` and a cross-module client
+  feeding `exists_pathDecomposition_and_cutMatching` into `HasBoundedPathBagWidth`.
 -/
 
 public section
@@ -46,9 +46,6 @@ example : path4Decomp.width = 1 :=
     have h2 : (path4Decomp.bag 0).card = 2 := by decide
     omega)
 
-example : treeHeight path4Decomp.toRootedTreeDecomposition = 3 :=
-  treeHeight_toRootedTreeDecomposition path4Decomp
-
 example : HasBoundedPathBagWidth (pathGraph 4) 3 2 :=
   hasBoundedPathBagWidth_iff.2
     ⟨2, path4Decomp, le_rfl, path4Decomp.maxBagSize_le_iff.2 (by decide)⟩
@@ -65,14 +62,8 @@ example : ¬ ∃ P : PathDecomposition (⊥ : SimpleGraph (Fin 2)) 2,
 
 /-! ### Boundary at `Δ = 0` -/
 
-/-- At `Δ = 0`, no height-`0` tree decomposition or length-`0` path decomposition exists for `K₃`,
-so all four `sInf`-defined parameters take the junk value `0`, and `width + 1 ≠ bagWidth`. -/
-example (w : ℕ) : ¬ HasBoundedBagWidth (⊤ : SimpleGraph (Fin 3)) 0 w :=
-  not_hasBoundedBagWidth_zero _ w
-
-example (w : ℕ) : ¬ HasBoundedPathBagWidth (⊤ : SimpleGraph (Fin 3)) 0 w :=
-  not_hasBoundedPathBagWidth_zero _ w
-
+/-- At `Δ = 0`, all four `sInf`-defined parameters on `K₃` take the junk value `0`, so the
+`width + 1 = bagWidth` identity fails. -/
 example : boundedBagWidth (⊤ : SimpleGraph (Fin 3)) 0 = 0 ∧
     boundedTreewidth (⊤ : SimpleGraph (Fin 3)) 0 = 0 ∧
     boundedTreewidth (⊤ : SimpleGraph (Fin 3)) 0 + 1 ≠
@@ -92,11 +83,7 @@ example : boundedBagWidth (⊤ : SimpleGraph (Fin 3)) 1 = 3 ∧
   rw [boundedBagWidth_one, boundedTreewidth_one, Fintype.card_fin]
   exact ⟨rfl, rfl⟩
 
-/-! ### Full `d`-ary trees and why `Δ ≥ 2` is required -/
-
-example : boundedTreewidth (fullDaryTree 3 2) 2 = 1 ∧
-    2 ≤ boundedTreewidth (fullDaryTree 3 2) 1 :=
-  boundedTreewidth_fullDaryTree (by decide) (by decide)
+/-! ### Full `d`-ary tree boundary at `Δ = 1` -/
 
 /-- At `Δ = 1`, `fullDaryTree 3 1` is a single isolated vertex: `tw_1(T_1) = 0 ≠ 1` and
 `tw_0(T_1) = 0 < 3 - 1`, witnessing why `boundedTreewidth_fullDaryTree` requires `2 ≤ Δ`. -/

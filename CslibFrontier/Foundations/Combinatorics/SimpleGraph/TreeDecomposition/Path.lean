@@ -40,8 +40,8 @@ width, so its width upper-bounds `SimpleGraph.treewidth G`.
 
 ## Main results
 
-* `Cslib.SimpleGraph.PathDecomposition.treewidth_le_width`: every path decomposition of a finite
-  graph upper-bounds its treewidth.
+* `Cslib.SimpleGraph.PathDecomposition.treewidth_le_width`: every path decomposition upper-bounds
+  the graph's treewidth.
 * `Cslib.SimpleGraph.PathDecomposition.card_children_toRootedTreeDecomposition_le_one`: every node
   in `toRootedTreeDecomposition` has at most one child.
 -/
@@ -192,8 +192,9 @@ theorem toTreeDecomposition_bag : P.toTreeDecomposition.bag = P.bag := by
 theorem width_toTreeDecomposition : P.toTreeDecomposition.width = P.width := by
   simp [toTreeDecomposition]
 
-/-- Every path decomposition of a finite graph upper-bounds its treewidth. -/
-theorem treewidth_le_width [Finite V] : G.treewidth ≤ P.width := by
+/-- Every path decomposition of a graph upper-bounds its treewidth. -/
+theorem treewidth_le_width : G.treewidth ≤ P.width := by
+  have := P.toTreeDecomposition.finite
   rw [← P.width_toTreeDecomposition]
   exact _root_.SimpleGraph.treewidth_le_width P.toTreeDecomposition
 

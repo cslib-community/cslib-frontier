@@ -44,7 +44,7 @@ single-bag path has length `1`, matching `treeHeight P.toRootedTreeDecomposition
   `boundedBagWidth G 1 = |V(G)|`; note the prose of Section 3.1 writes `|V(H)|` for `1`-treewidth
   whereas Section 3.2 uses the standard `max_t |X_t| - 1` width convention, which this module
   follows uniformly); `boundedTreewidth_two_le_of_vertexCover` gives `tw_2(G) ≤ |C|` for any vertex
-  cover `C`, and `boundedTreewidth_two_le_card_edgeFinset` specializes this to `|E(G)|`.
+  cover `C`.
 * **Definition 15** ([BhargavChenCurticapeanDwivedi2025, Section 3.1], `Δ`-pathwidth `pw_Δ(G)`):
   formalized by `boundedPathwidth G Δ` (via `boundedPathBagWidth G Δ`) over `PathDecomposition G m`
   with `m + 1 ≤ Δ`, proved equivalent via `hasBoundedPathBagWidth_iff_exists_isPathRooted` to
@@ -78,9 +78,8 @@ single-bag path has length `1`, matching `treeHeight P.toRootedTreeDecomposition
 * `boundedBagWidth_le_of_hom`, `boundedTreewidth_eq_of_iso`, `boundedTreewidth_le_boundedPathwidth`:
   monotonicity under injective graph homomorphisms, isomorphism invariance, and comparison with
   bounded-length pathwidth.
-* `boundedTreewidth_one`, `boundedTreewidth_two_le_of_vertexCover`,
-  `boundedTreewidth_two_le_card_edgeFinset`: exact height-`1` width and vertex-cover / edge-count
-  height-`2` upper bounds.
+* `boundedTreewidth_one`, `boundedTreewidth_two_le_of_vertexCover`: exact height-`1` width and
+  vertex-cover height-`2` upper bound.
 * `subgraph_treewidth_lemma`: [BhargavChenCurticapeanDwivedi2025, Section 3.2, Lemma 18].
 * `boundedTreewidth_fullDaryTree`: [BhargavChenCurticapeanDwivedi2025, Section 3.2, Theorem 17]
   for `1 ≤ d` and `2 ≤ Δ`.
@@ -325,24 +324,16 @@ theorem IsPathRooted.exists_pathDecomposition {n : ℕ} {R : G.RootedTreeDecompo
     have h4 := nodeDepth_of_ne_zero R hej0
     have h5 := one_le_nodeDepth R (R.parent (e j))
     omega
-  have hdesc : ∀ {a b : Fin (n + 1)}, a ≤ b → R.IsDescendant (e b) (e a) := by
-    intro a b hab
-    suffices h : ∀ d : ℕ, ∀ x y : Fin (n + 1), y.val = x.val + d →
-        R.IsDescendant (e y) (e x) from
-      h (b.val - a.val) a b (by have : a.val ≤ b.val := hab; omega)
-    intro d
-    induction d with
-    | zero =>
-      intro x y hxy
-      have : y = x := Fin.ext (by omega)
-      subst this
-      exact R.isDescendant_refl _
-    | succ d ih =>
-      intro x y hxy
-      have hy0 : y ≠ 0 := fun h => by rw [h] at hxy; simp at hxy
-      have hy_pred : R.IsDescendant (e y) (e ⟨y.val - 1, by omega⟩) :=
-        hpar y hy0 ▸ R.isDescendant_parent (e y)
-      exact hy_pred.trans (ih x ⟨y.val - 1, by omega⟩ (by dsimp only; omega))
+  have hdesc : ∀ {a b : Fin (n + 1)}, a ≤ b → R.IsDescendant (e b) (e a) := fun {a b} hab => by
+    have haux : ∀ k, a.val ≤ k → ∀ hlt : k < n + 1, R.IsDescendant (e ⟨k, hlt⟩) (e a) := by
+      intro k hk
+      induction k, hk using Nat.le_induction with
+      | base => intro _; exact R.isDescendant_refl (e a)
+      | succ k _ ih =>
+        intro hlt
+        have hk0 : (⟨k + 1, hlt⟩ : Fin (n + 1)) ≠ 0 := Fin.succ_ne_zero ⟨k, by omega⟩
+        exact (hpar ⟨k + 1, hlt⟩ hk0 ▸ R.isDescendant_parent (e ⟨k + 1, hlt⟩)).trans (ih (by omega))
+    exact haux b.val hab b.isLt
   let P : PathDecomposition G n :=
     { bag := fun i => R.bag (e i)
       exists_mem_bag := fun v => let ⟨i, hi⟩ := R.exists_mem_bag v; ⟨e.symm i, by simpa using hi⟩
@@ -358,7 +349,7 @@ theorem IsPathRooted.exists_pathDecomposition {n : ℕ} {R : G.RootedTreeDecompo
   simpa [P] using this
 
 /-- Pull back a rooted tree decomposition along an injective graph homomorphism `f : H →g G`. -/
-noncomputable def comapRooted {n : ℕ} (R : G.RootedTreeDecomposition n) (f : H →g G)
+private noncomputable def comapRooted {n : ℕ} (R : G.RootedTreeDecomposition n) (f : H →g G)
     (hf : Function.Injective f) : H.RootedTreeDecomposition n where
   parent := R.parent
   parent_zero := R.parent_zero
@@ -385,13 +376,13 @@ private theorem nodeDepth_comapRooted {n : ℕ} (R : G.RootedTreeDecomposition n
       change nodeDepth (comapRooted R f hf) (R.parent i) + 1 = _
       rw [ih (R.parent i) (R.parent_lt i hi)]
 
-theorem treeHeight_comapRooted {n : ℕ} (R : G.RootedTreeDecomposition n) (f : H →g G)
+private theorem treeHeight_comapRooted {n : ℕ} (R : G.RootedTreeDecomposition n) (f : H →g G)
     (hf : Function.Injective f) :
     treeHeight (comapRooted R f hf) = treeHeight R := by
   unfold treeHeight
   refine Finset.sup_congr rfl fun i _ => nodeDepth_comapRooted R f hf i
 
-theorem maxBagSize_comapRooted_le {n : ℕ} (R : G.RootedTreeDecomposition n) (f : H →g G)
+private theorem maxBagSize_comapRooted_le {n : ℕ} (R : G.RootedTreeDecomposition n) (f : H →g G)
     (hf : Function.Injective f) :
     maxBagSize (comapRooted R f hf) ≤ maxBagSize R :=
   (maxBagSize_le_iff _).2 fun i => by
@@ -462,12 +453,12 @@ theorem HasBoundedPathBagWidth.mono_width {G : SimpleGraph V} {Δ w₁ w₂ : �
     (h : HasBoundedPathBagWidth G Δ w₁) (hw : w₁ ≤ w₂) : HasBoundedPathBagWidth G Δ w₂ :=
   let ⟨m, P, hm, hW⟩ := h; ⟨m, P, hm, hW.trans hw⟩
 
-theorem hasBoundedPathBagWidth_of_singleBag [Fintype V] (G : SimpleGraph V) {Δ : ℕ}
+private theorem hasBoundedPathBagWidth_of_singleBag [Fintype V] (G : SimpleGraph V) {Δ : ℕ}
     (hΔ : 1 ≤ Δ) : HasBoundedPathBagWidth G Δ (Fintype.card V) :=
   ⟨0, PathDecomposition.singleBag G, hΔ, by simp⟩
 
-theorem hasBoundedBagWidth_of_singleBag [Fintype V] (G : SimpleGraph V) {Δ : ℕ} (hΔ : 1 ≤ Δ) :
-    HasBoundedBagWidth G Δ (Fintype.card V) :=
+private theorem hasBoundedBagWidth_of_singleBag [Fintype V] (G : SimpleGraph V) {Δ : ℕ}
+    (hΔ : 1 ≤ Δ) : HasBoundedBagWidth G Δ (Fintype.card V) :=
   (hasBoundedPathBagWidth_of_singleBag G hΔ).hasBoundedBagWidth
 
 theorem not_hasBoundedBagWidth_zero (G : SimpleGraph V) (w : ℕ) :
@@ -617,24 +608,27 @@ theorem boundedBagWidth_of_isEmpty [IsEmpty V] (G : SimpleGraph V) {Δ : ℕ}
   have := Fintype.ofFinite V
   exact Nat.eq_zero_of_le_zero ((boundedBagWidth_le_card G hΔ).trans (by simp))
 
-theorem boundedBagWidth_le_of_hom [Finite V] [Finite W] {G : SimpleGraph V} {H : SimpleGraph W}
+theorem boundedBagWidth_le_of_hom [Finite V] {G : SimpleGraph V} {H : SimpleGraph W}
     {Δ : ℕ} (hΔ : 1 ≤ Δ) (f : H →g G) (hf : Function.Injective f) :
-    boundedBagWidth H Δ ≤ boundedBagWidth G Δ :=
-  (boundedBagWidth_le_iff hΔ).2 ((hasBoundedBagWidth_boundedBagWidth G hΔ).comap f hf)
+    boundedBagWidth H Δ ≤ boundedBagWidth G Δ := by
+  have : Finite W := Finite.of_injective f hf
+  exact (boundedBagWidth_le_iff hΔ).2 ((hasBoundedBagWidth_boundedBagWidth G hΔ).comap f hf)
 
-theorem boundedTreewidth_le_of_hom [Finite V] [Finite W] {G : SimpleGraph V} {H : SimpleGraph W}
+theorem boundedTreewidth_le_of_hom [Finite V] {G : SimpleGraph V} {H : SimpleGraph W}
     {Δ : ℕ} (hΔ : 1 ≤ Δ) (f : H →g G) (hf : Function.Injective f) :
     boundedTreewidth H Δ ≤ boundedTreewidth G Δ :=
   Nat.sub_le_sub_right (boundedBagWidth_le_of_hom hΔ f hf) 1
 
-theorem boundedBagWidth_eq_of_iso [Finite V] [Finite W] {G : SimpleGraph V} {H : SimpleGraph W}
-    (e : G ≃g H) {Δ : ℕ} (hΔ : 1 ≤ Δ) : boundedBagWidth G Δ = boundedBagWidth H Δ :=
-  le_antisymm (boundedBagWidth_le_of_hom hΔ e.toHom e.injective)
-    (boundedBagWidth_le_of_hom hΔ e.symm.toHom e.symm.injective)
+theorem boundedBagWidth_eq_of_iso {G : SimpleGraph V} {H : SimpleGraph W}
+    (e : G ≃g H) {Δ : ℕ} : boundedBagWidth G Δ = boundedBagWidth H Δ := by
+  have hset : {w : ℕ | HasBoundedBagWidth G Δ w} = {w : ℕ | HasBoundedBagWidth H Δ w} :=
+    Set.ext fun _ =>
+      ⟨fun h => h.comap e.symm.toHom e.symm.injective, fun h => h.comap e.toHom e.injective⟩
+  simp only [boundedBagWidth, hset]
 
-theorem boundedTreewidth_eq_of_iso [Finite V] [Finite W] {G : SimpleGraph V} {H : SimpleGraph W}
-    (e : G ≃g H) {Δ : ℕ} (hΔ : 1 ≤ Δ) : boundedTreewidth G Δ = boundedTreewidth H Δ := by
-  simp only [boundedTreewidth, boundedBagWidth_eq_of_iso e hΔ]
+theorem boundedTreewidth_eq_of_iso {G : SimpleGraph V} {H : SimpleGraph W}
+    (e : G ≃g H) {Δ : ℕ} : boundedTreewidth G Δ = boundedTreewidth H Δ := by
+  simp only [boundedTreewidth, boundedBagWidth_eq_of_iso e]
 
 theorem hasBoundedPathBagWidth_boundedPathBagWidth [Finite V] (G : SimpleGraph V) {Δ : ℕ}
     (hΔ : 1 ≤ Δ) : HasBoundedPathBagWidth G Δ (boundedPathBagWidth G Δ) := by
@@ -730,25 +724,13 @@ theorem boundedTreewidth_two_le_of_vertexCover [Finite V] {G : SimpleGraph V}
   let rest : Finset V := Finset.univ \ C
   let e : Fin rest.card ≃ {v : V // v ∈ rest} :=
     (Fintype.equivFinOfCardEq (Fintype.card_coe rest)).symm
-  let bagFn : Fin (rest.card + 1) → Finset V := fun i =>
-    if hi : i = 0 then C else insert (e ⟨i.val - 1, by omega⟩).val C
-  have hmem_leaf : ∀ {x : V} (hx : x ∉ C),
-      ∃ i : Fin (rest.card + 1), x ∈ bagFn i ∧ C ⊆ bagFn i := by
-    intro x hx
+  let bagFn : Fin (rest.card + 1) → Finset V := Fin.cases C fun j => insert (e j).val C
+  have hmem_leaf : ∀ {x : V}, x ∉ C →
+      ∃ i : Fin (rest.card + 1), x ∈ bagFn i ∧ C ⊆ bagFn i := fun {x} hx => by
     have hxr : x ∈ rest := Finset.mem_sdiff.2 ⟨Finset.mem_univ x, hx⟩
-    let idx := e.symm ⟨x, hxr⟩
-    refine ⟨⟨idx.val + 1, by omega⟩, ?_, ?_⟩
-    · have hne : (⟨idx.val + 1, by omega⟩ : Fin (rest.card + 1)) ≠ 0 := by
-        intro h; exact Nat.succ_ne_zero _ (congrArg Fin.val h)
-      have heq : e ⟨idx.val, by omega⟩ = ⟨x, hxr⟩ := e.apply_symm_apply ⟨x, hxr⟩
-      simp only [bagFn, hne, ↓reduceDIte, Nat.add_sub_cancel, heq]
-      exact Finset.mem_insert_self x C
-    · have hne : (⟨idx.val + 1, by omega⟩ : Fin (rest.card + 1)) ≠ 0 := by
-        intro h; exact Nat.succ_ne_zero _ (congrArg Fin.val h)
-      simp only [bagFn, hne, ↓reduceDIte]
-      exact Finset.subset_insert _ _
-  have hpair_cover : ∀ {a b : V}, a ∈ C → ∃ i : Fin (rest.card + 1), a ∈ bagFn i ∧ b ∈ bagFn i := by
-    intro a b ha
+    exact ⟨(e.symm ⟨x, hxr⟩).succ, by simp [bagFn], by simp [bagFn, Finset.subset_insert]⟩
+  have hpair_cover : ∀ {a b : V}, a ∈ C →
+      ∃ i : Fin (rest.card + 1), a ∈ bagFn i ∧ b ∈ bagFn i := fun {a b} ha => by
     by_cases hb : b ∈ C
     · exact ⟨0, by simp [bagFn, ha], by simp [bagFn, hb]⟩
     · obtain ⟨i, hbi, hCi⟩ := hmem_leaf hb
@@ -761,61 +743,34 @@ theorem boundedTreewidth_two_le_of_vertexCover [Finite V] {G : SimpleGraph V}
       exists_mem_bag := fun v => by
         by_cases hv : v ∈ C
         · exact ⟨0, by simp [bagFn, hv]⟩
-        · obtain ⟨i, hvi, _⟩ := hmem_leaf hv
-          exact ⟨i, hvi⟩
+        · exact let ⟨i, hvi, _⟩ := hmem_leaf hv; ⟨i, hvi⟩
       exists_adj_mem_bag := fun u v huv => by
         rcases hC huv with hu | hv
         · exact hpair_cover hu
-        · obtain ⟨i, hvi, hui⟩ := hpair_cover (b := u) hv
-          exact ⟨i, hui, hvi⟩
+        · exact let ⟨i, hvi, hui⟩ := hpair_cover (b := u) hv; ⟨i, hui, hvi⟩
       top_unique := fun v i j hi hit hj hjt => by
         by_cases hv : v ∈ C
-        · have hi0 : i = 0 := hit.elim id fun hn => absurd (by simpa [bagFn] using hv) hn
-          have hj0 : j = 0 := hjt.elim id fun hn => absurd (by simpa [bagFn] using hv) hn
-          exact hi0.trans hj0.symm
-        · have hi0 : i ≠ 0 := fun h => hv (by simpa [bagFn, h] using hi)
-          have hj0 : j ≠ 0 := fun h => hv (by simpa [bagFn, h] using hj)
-          simp only [bagFn, hi0, ↓reduceDIte, Finset.mem_insert, hv, or_false] at hi
-          simp only [bagFn, hj0, ↓reduceDIte, Finset.mem_insert, hv, or_false] at hj
-          have hsub : (e ⟨i.val - 1, by omega⟩) = (e ⟨j.val - 1, by omega⟩) :=
-            Subtype.ext (hi.symm.trans hj)
-          have hidx := e.injective hsub
-          have hiv : i.val ≠ 0 := fun h => hi0 (Fin.ext h)
-          have hjv : j.val ≠ 0 := fun h => hj0 (Fin.ext h)
-          have := congrArg Fin.val hidx
-          dsimp only at this
-          exact Fin.ext (by omega) }
+        · have h0 : ∀ k : Fin (rest.card + 1), (k = 0 ∨ v ∉ bagFn 0) → k = 0 := fun k hk =>
+            hk.elim id fun hn => absurd (by simpa [bagFn] using hv) hn
+          exact (h0 i hit).trans (h0 j hjt).symm
+        · cases i using Fin.cases with
+          | zero => exact absurd (by simpa [bagFn] using hi) hv
+          | succ i =>
+            cases j using Fin.cases with
+            | zero => exact absurd (by simpa [bagFn] using hj) hv
+            | succ j =>
+              simp only [bagFn, Fin.cases_succ, Finset.mem_insert, hv, or_false] at hi hj
+              exact congrArg Fin.succ (e.injective (Subtype.ext (hi.symm.trans hj))) }
   refine ⟨rest.card, R, (treeHeight_le_iff R).2 fun i => ?_, (maxBagSize_le_iff R).2 fun i => ?_⟩
-  · by_cases hi : i = 0
-    · subst hi; simp
-    · rw [nodeDepth_of_ne_zero R hi]; change nodeDepth R 0 + 1 ≤ 2; simp
-  · by_cases hi : i = 0
-    · simp [R, bagFn, hi]
-    · simp only [R, bagFn, hi, ↓reduceDIte]
-      exact Finset.card_insert_le _ _
-
-/-- Every finite graph satisfies `boundedTreewidth G 2 ≤ |E(G)|` (picking one endpoint of each
-edge gives a vertex cover of size at most `|E(G)|`). -/
-theorem boundedTreewidth_two_le_card_edgeFinset [Fintype V] (G : SimpleGraph V)
-    [DecidableRel G.Adj] : boundedTreewidth G 2 ≤ G.edgeFinset.card := by
-  classical
-  have hmem : ∀ e : Sym2 V, e ∈ G.edgeFinset → ∃ u : V, u ∈ e := fun e _ =>
-    Sym2.ind (fun u _ => ⟨u, Sym2.mem_mk_left u _⟩) e
-  let C : Finset V := G.edgeFinset.biUnion fun e =>
-    if he : e ∈ G.edgeFinset then {(hmem e he).choose} else ∅
-  have hCcard : C.card ≤ G.edgeFinset.card := by
-    calc C.card ≤ ∑ e ∈ G.edgeFinset,
-          (if he : e ∈ G.edgeFinset then ({(hmem e he).choose} : Finset V) else ∅).card :=
-          Finset.card_biUnion_le
-      _ ≤ ∑ _e ∈ G.edgeFinset, 1 := Finset.sum_le_sum fun e he => by simp [he]
-      _ = G.edgeFinset.card := by simp
-  refine (boundedTreewidth_two_le_of_vertexCover (C := C) ?_).trans hCcard
-  intro u v huv
-  have he : s(u, v) ∈ G.edgeFinset := G.mem_edgeFinset.2 huv
-  have hcho := (hmem s(u, v) he).choose_spec
-  rcases Sym2.mem_iff.1 hcho with h | h
-  · left; exact Finset.mem_biUnion.2 ⟨s(u, v), he, by simp [he, h]⟩
-  · right; exact Finset.mem_biUnion.2 ⟨s(u, v), he, by simp [he, h]⟩
+  · cases i using Fin.cases with
+    | zero => simp
+    | succ j =>
+      rw [nodeDepth_of_ne_zero R (Fin.succ_ne_zero j)]
+      change nodeDepth R 0 + 1 ≤ 2
+      simp
+  · cases i using Fin.cases with
+    | zero => simp [R, bagFn]
+    | succ j => simpa [R, bagFn] using Finset.card_insert_le (e j).val C
 
 end BoundedParameters
 
@@ -832,29 +787,26 @@ private theorem isDescendant_parent_of_ne {G : SimpleGraph V} {n : ℕ}
   · rcases eq_or_ne c (R.parent i) with rfl | hcp
     · exact R.isDescendant_refl _
     · obtain ⟨d, hd, hcd⟩ := exists_mem_children_of_isDescendant h hcp
-      have hi0 : i ≠ 0 := by
-        intro h0
-        rw [h0] at hdesc
-        exact hne (h0.trans (le_antisymm hdesc.le (Fin.zero_le _)).symm)
+      have hi0 : i ≠ 0 := fun h0 =>
+        hne (h0.trans (le_antisymm (h0 ▸ hdesc.le) (Fin.zero_le _)).symm)
       have hdi : i = d := eq_of_mem_children (mem_children.2 ⟨hi0, rfl⟩) hd
         (R.isDescendant_refl i) (hdesc.trans hcd)
-      exact absurd (le_antisymm hdesc.le (hdi ▸ hcd).le).symm hne
+      exact absurd (hdesc.antisymm (hdi ▸ hcd)).symm hne
 
-/-- Restricting a rooted tree decomposition `R` to the strict subtree rooted at a child `c` of the
-root `0` produces a rooted tree decomposition of height at most `treeHeight R - 1` for any
-subgraph whose vertices lie outside the root bag and inside the subtree of `c`. -/
-private theorem exists_subtree_rootedTD {G : SimpleGraph V} {W : Type*} {G₁ : SimpleGraph W}
-    {n : ℕ} (R : G.RootedTreeDecomposition n) (c : Fin (n + 1)) (hc : c ∈ R.children 0)
-    (φ : G₁ →g G) (hφ : Function.Injective φ)
-    (hmiss : ∀ w : W, φ w ∉ R.bag 0)
-    (hsub : ∀ w : W, ∀ i, φ w ∈ R.bag i → R.IsDescendant i c) :
+/-- Restricting a rooted tree decomposition `R` whose root bag is empty and whose vertices all
+appear inside the subtree rooted at a child `c` of `0` yields a rooted tree decomposition of height
+at most `treeHeight R - 1` and no larger maximum bag size. -/
+private theorem exists_subtree_rootedTD {W : Type*} {G₁ : SimpleGraph W}
+    {n : ℕ} (R : G₁.RootedTreeDecomposition n) (c : Fin (n + 1)) (hc : c ∈ R.children 0)
+    (hmiss : ∀ w : W, w ∉ R.bag 0)
+    (hsub : ∀ w : W, ∀ i, w ∈ R.bag i → R.IsDescendant i c) :
     ∃ (m : ℕ) (R' : G₁.RootedTreeDecomposition m),
       treeHeight R' + 1 ≤ treeHeight R ∧ maxBagSize R' ≤ maxBagSize R := by
   classical
   let D : Finset (Fin (n + 1)) := Finset.univ.filter (R.IsDescendant · c)
   have hcD : c ∈ D := Finset.mem_filter.2 ⟨Finset.mem_univ c, R.isDescendant_refl c⟩
   have hDpos : 0 < D.card := Finset.card_pos.2 ⟨c, hcD⟩
-  set m := D.card - 1 with hm_def
+  set m := D.card - 1
   have hcard : Fintype.card {i : Fin (n + 1) // i ∈ D} = m + 1 := by
     rw [Fintype.card_coe]; omega
   let e : Fin (m + 1) ≃o {i : Fin (n + 1) // i ∈ D} :=
@@ -863,26 +815,17 @@ private theorem exists_subtree_rootedTD {G : SimpleGraph V} {W : Type*} {G₁ : 
     (Finset.mem_filter.1 x.property).2.le
   have he0 : (e 0).val = c := by
     have h1 : e.symm ⟨c, hcD⟩ ≤ 0 := by
-      rw [← e.le_iff_le, e.apply_symm_apply]
-      exact hc_le _
-    have h2 : e 0 = ⟨c, hcD⟩ := by
-      have := congrArg e (le_antisymm h1 (Fin.zero_le _)).symm
-      simpa using this
-    exact congrArg Subtype.val h2
-  have hpar_mem : ∀ j : Fin (m + 1), j ≠ 0 → R.parent (e j).val ∈ D := by
-    intro j hj
-    have hne : (e j).val ≠ c := fun h => hj (e.injective (Subtype.ext (h.trans he0.symm)))
-    have hdesc : R.IsDescendant (e j).val c := (Finset.mem_filter.1 (e j).property).2
-    exact Finset.mem_filter.2 ⟨Finset.mem_univ _, isDescendant_parent_of_ne R hdesc hne⟩
-  have hej_ne_zero : ∀ j : Fin (m + 1), (e j).val ≠ 0 := by
-    intro j h0
-    have hle : c ≤ (e j).val := hc_le (e j)
-    rw [h0] at hle
-    exact (mem_children.1 hc).1 (le_antisymm hle (Fin.zero_le _))
+      rw [← e.le_iff_le, e.apply_symm_apply]; exact hc_le _
+    exact congrArg Subtype.val (by simpa using congrArg e (le_antisymm h1 (Fin.zero_le _)).symm)
+  have hpar_mem : ∀ j : Fin (m + 1), j ≠ 0 → R.parent (e j).val ∈ D := fun j hj =>
+    Finset.mem_filter.2 ⟨Finset.mem_univ _,
+      isDescendant_parent_of_ne R (Finset.mem_filter.1 (e j).property).2
+        fun h => hj (e.injective (Subtype.ext (h.trans he0.symm)))⟩
+  have hej_ne_zero : ∀ j : Fin (m + 1), (e j).val ≠ 0 := fun j h0 =>
+    (mem_children.1 hc).1 (le_antisymm (h0 ▸ hc_le (e j)) (Fin.zero_le _))
   let par' : Fin (m + 1) → Fin (m + 1) := fun j =>
     if hj : j = 0 then 0 else e.symm ⟨R.parent (e j).val, hpar_mem j hj⟩
-  have hpar'_lt : ∀ j : Fin (m + 1), j ≠ 0 → par' j < j := by
-    intro j hj
+  have hpar'_lt : ∀ j : Fin (m + 1), j ≠ 0 → par' j < j := fun j hj => by
     simp only [par', hj, ↓reduceDIte]
     rw [← e.lt_iff_lt, e.apply_symm_apply]
     exact R.parent_lt (e j).val (hej_ne_zero j)
@@ -890,40 +833,23 @@ private theorem exists_subtree_rootedTD {G : SimpleGraph V} {W : Type*} {G₁ : 
     { parent := par'
       parent_zero := by simp [par']
       parent_lt := hpar'_lt
-      bag := fun j => (R.bag (e j).val).preimage φ hφ.injOn
-      exists_mem_bag := fun w => by
-        obtain ⟨i, hi⟩ := R.exists_mem_bag (φ w)
-        have hiD : i ∈ D := Finset.mem_filter.2 ⟨Finset.mem_univ _, hsub w i hi⟩
-        refine ⟨e.symm ⟨i, hiD⟩, ?_⟩
-        rw [Finset.mem_preimage, e.apply_symm_apply]
-        exact hi
-      exists_adj_mem_bag := fun u v huv => by
-        obtain ⟨i, hu, hv⟩ := R.exists_adj_mem_bag (φ.map_rel huv)
-        have hiD : i ∈ D := Finset.mem_filter.2 ⟨Finset.mem_univ _, hsub u i hu⟩
-        refine ⟨e.symm ⟨i, hiD⟩, ?_, ?_⟩
-        · rw [Finset.mem_preimage, e.apply_symm_apply]; exact hu
-        · rw [Finset.mem_preimage, e.apply_symm_apply]; exact hv
+      bag := fun j => R.bag (e j).val
+      exists_mem_bag := fun w =>
+        let ⟨i, hi⟩ := R.exists_mem_bag w
+        ⟨e.symm ⟨i, Finset.mem_filter.2 ⟨Finset.mem_univ _, hsub w i hi⟩⟩, by simpa using hi⟩
+      exists_adj_mem_bag := fun u v huv =>
+        let ⟨i, hu, hv⟩ := R.exists_adj_mem_bag huv
+        ⟨e.symm ⟨i, Finset.mem_filter.2 ⟨Finset.mem_univ _, hsub u i hu⟩⟩,
+          by simpa using hu, by simpa using hv⟩
       top_unique := fun w i j hi hit hj hjt => by
-        have htop_R : ∀ k : Fin (m + 1),
-            w ∈ (R.bag (e k).val).preimage φ hφ.injOn →
-            (k = 0 ∨ w ∉ (R.bag (e (par' k)).val).preimage φ hφ.injOn) →
-            (e k).val = 0 ∨ φ w ∉ R.bag (R.parent (e k).val) := by
-          intro k _ hkt
-          rcases hkt with rfl | hnk
-          · right
-            rw [he0, (mem_children.1 hc).2]
-            exact hmiss w
-          · by_cases hk0 : k = 0
-            · right; rw [hk0, he0, (mem_children.1 hc).2]; exact hmiss w
-            · right
-              simp only [par', hk0, ↓reduceDIte, e.apply_symm_apply, Finset.mem_preimage] at hnk
-              exact hnk
-        have heq := R.top_unique (φ w) (e i).val (e j).val
-          (Finset.mem_preimage.1 hi) (htop_R i hi hit)
-          (Finset.mem_preimage.1 hj) (htop_R j hj hjt)
-        exact e.injective (Subtype.ext heq) }
-  have hdepth : ∀ j : Fin (m + 1), nodeDepth R' j + 1 = nodeDepth R (e j).val := by
-    intro j
+        have htop : ∀ k, (k = 0 ∨ w ∉ R.bag (e (par' k)).val) →
+            (e k).val = 0 ∨ w ∉ R.bag (R.parent (e k).val) := fun k hkt => by
+          by_cases hk0 : k = 0
+          · exact Or.inr (by rw [hk0, he0, (mem_children.1 hc).2]; exact hmiss w)
+          · exact Or.inr (by simpa [par', hk0] using hkt.resolve_left hk0)
+        exact e.injective (Subtype.ext (R.top_unique w (e i).val (e j).val
+          hi (htop i hit) hj (htop j hjt))) }
+  have hdepth : ∀ j : Fin (m + 1), nodeDepth R' j + 1 = nodeDepth R (e j).val := fun j => by
     induction j using WellFoundedLT.induction with
     | ind j ih =>
       by_cases hj : j = 0
@@ -933,27 +859,23 @@ private theorem exists_subtree_rootedTD {G : SimpleGraph V} {W : Type*} {G₁ : 
       · rw [nodeDepth_of_ne_zero R' hj, nodeDepth_of_ne_zero R (hej_ne_zero j)]
         have hp := ih (R'.parent j) (R'.parent_lt j hj)
         have hpe : (e (R'.parent j)).val = R.parent (e j).val := by
-          change (e (par' j)).val = _
-          simp [par', hj]
+          change (e (par' j)).val = _; simp [par', hj]
         rw [hpe] at hp
         omega
-  refine ⟨m, R', ?_, (maxBagSize_le_iff R').2 fun j => ?_⟩
-  · have hle : ∀ j : Fin (m + 1), nodeDepth R' j + 1 ≤ treeHeight R := fun j =>
-      (hdepth j).symm ▸ nodeDepth_le_treeHeight R (e j).val
-    have h1 : treeHeight R' ≤ treeHeight R - 1 :=
-      (treeHeight_le_iff R').2 fun j => by have := hle j; omega
-    have h2 := hle 0
-    omega
-  · have hc' : ((R.bag (e j).val).preimage φ hφ.injOn).card ≤ (R.bag (e j).val).card :=
-      Finset.card_le_card_of_injOn φ (fun _ hx => Finset.mem_preimage.1 hx) hφ.injOn
-    exact hc'.trans (card_bag_le_maxBagSize R (e j).val)
+  refine ⟨m, R', ?_, (maxBagSize_le_iff R').2 fun j => card_bag_le_maxBagSize R (e j).val⟩
+  have hle : ∀ j : Fin (m + 1), nodeDepth R' j + 1 ≤ treeHeight R := fun j =>
+    (hdepth j).symm ▸ nodeDepth_le_treeHeight R (e j).val
+  have h1 : treeHeight R' ≤ treeHeight R - 1 :=
+    (treeHeight_le_iff R').2 fun j => by have := hle j; omega
+  have h2 := hle 0
+  omega
 
 /-- Subgraph treewidth lower bound ([BhargavChenCurticapeanDwivedi2025, Section 3.2, Lemma 18]):
 if a finite graph `G` contains `d` pairwise disjoint connected subgraphs `G_1, ..., G_d` such that
 each `G_i` has `(Δ - 1)`-treewidth at least `d - 1` (for `Δ ≥ 2`, or vacuously for `Δ = 1`), then
 the `Δ`-treewidth of `G` is at least `d - 1`. -/
 theorem subgraph_treewidth_lemma [Finite V] {G : SimpleGraph V} {d Δ : ℕ} (hΔ : 1 ≤ Δ)
-    {W : Fin d → Type*} [∀ i, Finite (W i)] {Hsub : ∀ i, SimpleGraph (W i)}
+    {W : Fin d → Type*} {Hsub : ∀ i, SimpleGraph (W i)}
     (φ : ∀ i, Hsub i →g G) (hinj : ∀ i, Function.Injective (φ i))
     (hdisj : Pairwise fun i j => Disjoint (Set.range (φ i)) (Set.range (φ j)))
     (hconn : ∀ i, (Hsub i).Connected)
@@ -981,28 +903,31 @@ theorem subgraph_treewidth_lemma [Finite V] {G : SimpleGraph V} {d Δ : ℕ} (h�
   · -- Case 2: some subgraph `Hsub i₀` avoids the root bag `R.bag 0`.
     push Not at hall
     obtain ⟨i₀, hmiss⟩ := hall
+    have : Finite (W i₀) := Finite.of_injective (φ i₀) (hinj i₀)
+    let S := comapRooted R (φ i₀) (hinj i₀)
+    have hmissS : ∀ w : W i₀, w ∉ S.bag 0 := fun w => by simpa [S, comapRooted] using hmiss w
     obtain ⟨w₀⟩ := (hconn i₀).nonempty
-    obtain ⟨t₀, ht₀⟩ := R.exists_mem_bag (φ i₀ w₀)
-    have ht₀0 : t₀ ≠ 0 := fun h => hmiss w₀ (h ▸ ht₀)
-    obtain ⟨c, hc, ht₀c⟩ := exists_mem_children_of_isDescendant (R.isDescendant_zero t₀) ht₀0
-    have hpar_c : R.parent c = 0 := (mem_children.1 hc).2
+    obtain ⟨t₀, ht₀⟩ := S.exists_mem_bag w₀
+    have ht₀0 : t₀ ≠ 0 := fun h => hmissS w₀ (h ▸ ht₀)
+    obtain ⟨c, hc, ht₀c⟩ := exists_mem_children_of_isDescendant (S.isDescendant_zero t₀) ht₀0
+    have hpar_c : S.parent c = 0 := (mem_children.1 hc).2
     have hwalk : ∀ {u v : W i₀}, (Hsub i₀).Walk u v →
-        φ i₀ u ∈ R.subtreeVerts c → φ i₀ v ∈ R.subtreeVerts c := by
+        u ∈ S.subtreeVerts c → v ∈ S.subtreeVerts c := by
       intro u v p hu
       induction p with
       | nil => exact hu
       | @cons a b _ hab _ ih =>
-        refine ih (mem_subtreeVerts_of_adj hu ?_ ((φ i₀).map_rel hab))
-        rw [hpar_c]
-        exact hmiss a
-    have hsubVerts : ∀ w : W i₀, φ i₀ w ∈ R.subtreeVerts c := fun w =>
+        exact ih (mem_subtreeVerts_of_adj hu (by rw [hpar_c]; exact hmissS a) hab)
+    have hsubVerts : ∀ w : W i₀, w ∈ S.subtreeVerts c := fun w =>
       let ⟨p⟩ := (hconn i₀) w₀ w
       hwalk p (mem_subtreeVerts.2 ⟨t₀, ht₀c, ht₀⟩)
-    have hsubBag : ∀ w : W i₀, ∀ j, φ i₀ w ∈ R.bag j → R.IsDescendant j c := fun w j hj =>
+    have hsubBag : ∀ w : W i₀, ∀ j, w ∈ S.bag j → S.IsDescendant j c := fun w j hj =>
       isDescendant_of_mem_bag_of_notMem_bag_parent (hsubVerts w)
-        (by rw [hpar_c]; exact hmiss w) hj
-    obtain ⟨m, R', hH', hW'⟩ :=
-      exists_subtree_rootedTD R c hc (φ i₀) (hinj i₀) hmiss hsubBag
+        (by rw [hpar_c]; exact hmissS w) hj
+    obtain ⟨m, R', hH', hW'⟩ := exists_subtree_rootedTD S c hc hmissS hsubBag
+    rw [treeHeight_comapRooted] at hH'
+    have hW'' : maxBagSize R' ≤ maxBagSize R :=
+      hW'.trans (maxBagSize_comapRooted_le R (φ i₀) (hinj i₀))
     have hΔ2 : 2 ≤ Δ := by
       have := one_le_treeHeight R'
       omega
