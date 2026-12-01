@@ -86,7 +86,7 @@ noncomputable def randomOTWorld (k : ℕ) (R : Type) [Fintype R] [Nonempty R] :
 private theorem eval_randomOTSampler_eq_map (k : ℕ) (R : Type) [Fintype R] [Nonempty R] :
     ProbComp.eval (randomOTSampler k R) =
       (PMF.uniformOfFintype ((Fin k → Bool → R) × (Fin k → Bool))).map
-        (fun p => randomOTAnswer p.1 p.2) := by
+        (fun p => randomOTAnswer p.fst p.snd) := by
   simp only [randomOTSampler, pmf_norm, bind_pure_comp, ProbComp.eval_uniform,
     PMF.uniformOfFintype_bind_map]
 
@@ -101,7 +101,7 @@ theorem eval_randomOTSampler_slot0 (k : ℕ) (R : Type) [Fintype R] [Nonempty R]
 `fun j => r j (!b j)` remain independently uniform. -/
 theorem eval_randomOTSampler_slot1_with_unchosen (k : ℕ) (R : Type) [Fintype R] [Nonempty R] :
     (ProbComp.eval (randomOTSampler k R)).map
-        (fun ans => (ans 1, fun j => ans 0 j (!(ans 1).1 j))) =
+        (fun ans => (ans 1, fun j => ans 0 j (!(ans 1).fst j))) =
       PMF.uniformOfFintype (((Fin k → Bool) × (Fin k → R)) × (Fin k → R)) := by
   let e :
       ((Fin k → Bool → R) × (Fin k → Bool)) ≃
@@ -124,8 +124,8 @@ theorem eval_randomOTSampler_slot1_with_unchosen (k : ℕ) (R : Type) [Fintype R
   rw [eval_randomOTSampler_eq_map, PMF.map_comp]
   have hcomp :
       ((fun ans : (i : Fin 2) → (randomOTSpec k R).Answer () i =>
-          (ans 1, fun j => ans 0 j (!(ans 1).1 j))) ∘
-        fun p : (Fin k → Bool → R) × (Fin k → Bool) => randomOTAnswer p.1 p.2) =
+          (ans 1, fun j => ans 0 j (!(ans 1).fst j))) ∘
+        fun p : (Fin k → Bool → R) × (Fin k → Bool) => randomOTAnswer p.fst p.snd) =
         e := by
     funext ⟨r, b⟩
     rfl
@@ -139,7 +139,7 @@ theorem eval_randomOTSampler_slot1 (k : ℕ) (R : Type) [Fintype R] [Nonempty R]
   have hfst :
       (ProbComp.eval (randomOTSampler k R)).map (fun ans => ans 1) =
         ((ProbComp.eval (randomOTSampler k R)).map
-          (fun ans => (ans 1, fun j => ans 0 j (!(ans 1).1 j)))).map Prod.fst := by
+          (fun ans => (ans 1, fun j => ans 0 j (!(ans 1).fst j)))).map Prod.fst := by
     rw [PMF.map_comp]
     rfl
   rw [hfst, eval_randomOTSampler_slot1_with_unchosen]
@@ -316,7 +316,7 @@ theorem output_otPrecompProtocol_of_mem_support (k : ℕ) (R : Type)
         PartyView ((batchOTSpec k R).Query ()) (fun _ => Unit) (otPrecompSchedule k R) i) ×
       ((i : Fin 2) → (batchOTSpec k R).Answer () i)}
     (hres : res ∈ ((otPrecompProtocol k R).evalWith (randomOTWorld k R) x).support) :
-    res.2 = batchOTAnswer x := by
+    res.snd = batchOTAnswer x := by
   rw [evalWith_otPrecompProtocol, PMF.mem_support_map_iff] at hres
   obtain ⟨_, _, rfl⟩ := hres
   rfl
@@ -456,12 +456,12 @@ theorem perfectSemiHonestPrivate_otPrecomp (k : ℕ) (R : Type) [AddCommGroup R]
       have hconst :
           ((fun (rv : ((i : Fin 2) → PartyView ((batchOTSpec k R).Query ())
               (fun _ => Unit) (otPrecompSchedule k R) i) ×
-              ((i : Fin 2) → (batchOTSpec k R).Answer () i)) => I.restrict rv.1) ∘
+              ((i : Fin 2) → (batchOTSpec k R).Answer () i)) => I.restrict rv.fst) ∘
             fun (p : (Fin k → Bool → R) × (Fin k → Bool)) =>
               (fun i : Fin 2 => match i with
-                | ⟨0, _⟩ => otPrecompView0 (x 0) p.1 (otPrecompMaskChoice (x 1) p.2)
-                | ⟨1, _⟩ => otPrecompView1 (x 1) p.2 (fun j => p.1 j (p.2 j))
-                    (otPrecompMaskPayload (x 0) p.1 (otPrecompMaskChoice (x 1) p.2)),
+                | ⟨0, _⟩ => otPrecompView0 (x 0) p.fst (otPrecompMaskChoice (x 1) p.snd)
+                | ⟨1, _⟩ => otPrecompView1 (x 1) p.snd (fun j => p.fst j (p.snd j))
+                    (otPrecompMaskPayload (x 0) p.fst (otPrecompMaskChoice (x 1) p.snd)),
                batchOTAnswer x)) =
             Function.const ((Fin k → Bool → R) × (Fin k → Bool))
               (fun i : I => match i with
@@ -704,8 +704,8 @@ theorem eval_output_cotPrecompProtocol (k : ℕ) (R : Type) [AddCommGroup R] [Fi
       ProbComp.eval (chosenCOTFunctionality k R x) =
         (PMF.uniformOfFintype ((Fin k → R) × (Fin k → Bool))).map
           (fun tb => fun i => match i with
-            | ⟨0, _⟩ => tb.1
-            | ⟨1, _⟩ => fun j => tb.1 j + if c j then Δ j else 0) := by
+            | ⟨0, _⟩ => tb.fst
+            | ⟨1, _⟩ => fun j => tb.fst j + if c j then Δ j else 0) := by
     simp only [chosenCOTFunctionality, pmf_norm, bind_pure_comp, ProbComp.eval_uniform]
     rw [← @PMF.uniformOfFintype_prod_map_fst (Fin k → R) (Fin k → Bool) _ _ _ _, PMF.map_comp]
     rfl
@@ -871,8 +871,8 @@ theorem perfectSemiHonestPrivate_cotPrecomp (k : ℕ) (R : Type) [AddCommGroup R
     have hconst :
         (PMF.uniformOfFintype ((Fin k → R) × (Fin k → Bool))).map
             (fun tb : (Fin k → R) × (Fin k → Bool) =>
-              let t := tb.1
-              let b := tb.2
+              let t := tb.fst
+              let b := tb.snd
               let d := otPrecompMaskChoice c b
               let q : Fin k → R := fun j => if d j then -(t j) - Δ j else t j
               let out₁ : Fin k → R := fun j => t j + if c j then Δ j else 0
