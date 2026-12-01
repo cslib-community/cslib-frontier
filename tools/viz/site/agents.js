@@ -6,7 +6,7 @@
 (() => {
   const { activity } = V.data;
   const { esc, int, sparkline, when } = V;
-  V.header("Worker activity");
+  V.header("Workers");
   const tiles = document.getElementById("tiles");
   const table = document.getElementById("accounts");
   const buttons = [...document.querySelectorAll("#window button")];
@@ -30,7 +30,8 @@
     tiles.querySelectorAll("svg").forEach((svg, i) => {
       const [key, , color] = tilesToShow[i];
       sparkline(svg, dates, daily.map((row) => row[key]));
-      svg.querySelector("polyline").setAttribute("stroke", color);
+      const line = svg.querySelector("polyline");
+      if (line) line.setAttribute("stroke", color);
     });
     table.innerHTML = summary.accounts.map((row) => {
       const account = row.login

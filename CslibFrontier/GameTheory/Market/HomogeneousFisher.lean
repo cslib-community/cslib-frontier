@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Market.ConvexExchange
 public import CslibFrontier.GameTheory.Market.EisenbergGale
+public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Calculus.FDeriv.Defs
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
@@ -123,7 +124,9 @@ bundle `b` and scalar `c > 0`. -/
 @[expose] def IsHomogeneousDegOne (u : (G → ℝ) → ℝ) : Prop :=
   ∀ ⦃b : G → ℝ⦄, (∀ g, 0 ≤ b g) → ∀ ⦃c : ℝ⦄, 0 < c → u (c • b) = c * u b
 
-private theorem continuousLinearMap_apply_eq_sum [Fintype G] [DecidableEq G]
+/-- Expand a continuous linear functional `L : (G → ℝ) →L[ℝ] ℝ` in the standard coordinate basis
+`Pi.single g 1`. -/
+theorem continuousLinearMap_apply_eq_sum [Fintype G] [DecidableEq G]
     (L : (G → ℝ) →L[ℝ] ℝ) (v : G → ℝ) :
     L v = ∑ g : G, L (Pi.single g 1) * v g := by
   conv_lhs => rw [pi_eq_sum_univ' v]
@@ -131,13 +134,12 @@ private theorem continuousLinearMap_apply_eq_sum [Fintype G] [DecidableEq G]
   refine sum_congr rfl fun g _ => ?_
   rw [map_smul, smul_eq_mul, mul_comm]
 
-/-- **Euler's identity for positively homogeneous degree-`1` functions**
-([CodenottiVaradarajan2007], Section 6.2, p. 142): if `u` is positively homogeneous of degree `1` on
-`ℝ_+^G` and has Fréchet derivative `L` within `ℝ_+^G` at `x ∈ ℝ_+^G`, then `L x = u x`. -/
-theorem IsHomogeneousDegOne.fderivWithin_self_eq [Finite G] {u : (G → ℝ) → ℝ}
-    (hhom : IsHomogeneousDegOne u) {x : G → ℝ} (hx : ∀ g, 0 ≤ x g)
-    {L : (G → ℝ) →L[ℝ] ℝ} (hL : HasFDerivWithinAt u L {b : G → ℝ | ∀ g, 0 ≤ b g} x) :
-    L x = u x := by
+/-- Differentiating `t ↦ u (t • x)` at `t = 1` along the nonnegative ray through `x ∈ ℝ_+^G`
+gives `HasDerivAt (fun t => u (t • x)) (L x) 1`. -/
+theorem hasDerivAt_smul_one_of_hasFDerivWithinAt_nonneg [Finite G] {u : (G → ℝ) → ℝ}
+    {x : G → ℝ} (hx : ∀ g, 0 ≤ x g) {L : (G → ℝ) →L[ℝ] ℝ}
+    (hL : HasFDerivWithinAt u L {b : G → ℝ | ∀ g, 0 ≤ b g} x) :
+    HasDerivAt (fun t : ℝ => u (t • x)) (L x) 1 := by
   have : Fintype G := Fintype.ofFinite G
   have hray : HasDerivWithinAt (fun t : ℝ => t • x) x (Ioi (0 : ℝ)) 1 := by
     have h1 : HasDerivAt (fun t : ℝ => t • x) ((1 : ℝ) • x) 1 :=
@@ -148,8 +150,16 @@ theorem IsHomogeneousDegOne.fderivWithin_self_eq [Finite G] {u : (G → ℝ) →
     fun t ht g => mul_nonneg (mem_Ioi.1 ht).le (hx g)
   have hL1 : HasFDerivWithinAt u L {b : G → ℝ | ∀ g, 0 ≤ b g} ((1 : ℝ) • x) := by
     simpa only [one_smul] using hL
-  have hcomp : HasDerivAt (fun t : ℝ => u (t • x)) (L x) 1 :=
-    (hL1.comp_hasDerivWithinAt (1 : ℝ) hray hmaps).hasDerivAt (Ioi_mem_nhds zero_lt_one)
+  exact (hL1.comp_hasDerivWithinAt (1 : ℝ) hray hmaps).hasDerivAt (Ioi_mem_nhds zero_lt_one)
+
+/-- **Euler's identity for positively homogeneous degree-`1` functions**
+([CodenottiVaradarajan2007], Section 6.2, p. 142): if `u` is positively homogeneous of degree `1` on
+`ℝ_+^G` and has Fréchet derivative `L` within `ℝ_+^G` at `x ∈ ℝ_+^G`, then `L x = u x`. -/
+theorem IsHomogeneousDegOne.fderivWithin_self_eq [Finite G] {u : (G → ℝ) → ℝ}
+    (hhom : IsHomogeneousDegOne u) {x : G → ℝ} (hx : ∀ g, 0 ≤ x g)
+    {L : (G → ℝ) →L[ℝ] ℝ} (hL : HasFDerivWithinAt u L {b : G → ℝ | ∀ g, 0 ≤ b g} x) :
+    L x = u x := by
+  have hcomp := hasDerivAt_smul_one_of_hasFDerivWithinAt_nonneg hx hL
   have hlin : HasDerivAt (fun t : ℝ => t * u x) (u x) 1 := by
     simpa only [one_mul] using (hasDerivAt_id' (1 : ℝ)).mul_const (u x)
   have heq : (fun t : ℝ => u (t • x)) =ᶠ[𝓝 (1 : ℝ)] (fun t : ℝ => t * u x) :=
@@ -338,113 +348,39 @@ theorem IsEisenbergKKT.exists_isEquilibrium_exactClearing [Fintype G] [Decidable
     rw [hxeq]
     exact heq.2.1 i
 
-/-- **Unconditional KKT existence for Eisenberg's convex program via Farkas' lemma**
-([CodenottiVaradarajan2007], Section 6.2, p. 141): every maximizer `x` of `M.eisenbergObjective`
-over `{y | M.IsPositiveUtilityAllocation y}` at which each `M.utility i` has Fréchet derivative
-`L i` within `ℝ_+^G` admits nonnegative KKT multipliers `(π, lam)` satisfying `(6.2)`–`(6.4)`. -/
-theorem exists_isEisenbergKKT_of_isMaxOn [Finite G] [DecidableEq G] {M : FisherMarket I G}
-    {x : I → G → ℝ} {L : I → (G → ℝ) →L[ℝ] ℝ}
-    (hx : M.IsPositiveUtilityAllocation x)
-    (hmax : IsMaxOn M.eisenbergObjective {y | M.IsPositiveUtilityAllocation y} x)
-    (hL : ∀ i : I, HasFDerivWithinAt (M.utility i) (L i) {b : G → ℝ | ∀ g, 0 ≤ b g} (x i)) :
-    ∃ (π : G → ℝ) (lam : I → G → ℝ), M.IsEisenbergKKT x L π lam := by
-  classical
-  have : Fintype G := Fintype.ofFinite G
-  -- Step 1: Every feasible first-order direction `d` has nonpositive directional derivative.
-  have hno : ∀ d : I → G → ℝ,
+/-- **Polyhedral allocation Farkas KKT extraction**: given a gradient table `c : I → G → ℝ` whose
+directional derivative `∑ i, ∑ g, c i g * d i g` is nonpositive along every feasible direction `d`
+of `{y ≥ 0 | ∑ i, y i g ≤ supply g}` at `x`, Farkas' lemma produces nonnegative multipliers
+`(π, lam)` satisfying supply/nonnegativity complementary slackness and `c i g = π g - lam i g`. -/
+theorem exists_polyhedralAllocation_kkt_multipliers [Fintype G] {x : I → G → ℝ}
+    {supply : G → ℝ} {c : I → G → ℝ}
+    (hno : ∀ d : I → G → ℝ,
       (∀ i g, x i g = 0 → 0 ≤ d i g) →
-      (∀ g, ∑ i : I, x i g = M.supply g → ∑ i : I, d i g ≤ 0) →
-      ∑ i : I, ∑ g : G, ((M.budget i / M.utility i (x i)) * L i (Pi.single g 1)) * d i g ≤ 0 := by
-    intro d hd_nn hd_sup
-    have hnn_ev : ∀ i : I, ∀ᶠ t in 𝓝[≥] (0 : ℝ), ∀ g : G, 0 ≤ x i g + t * d i g := fun i =>
-      eventually_all.2 fun g => eventually_add_mul_nonneg_nhdsGE (hx.1.1 i g) (hd_nn i g)
-    have hsup_ev : ∀ᶠ t in 𝓝[≥] (0 : ℝ), ∀ g : G, ∑ i : I, (x i g + t * d i g) ≤ M.supply g :=
-      eventually_all.2 fun g =>
-        (eventually_add_mul_le_nhdsGE (hx.1.2 g) (hd_sup g)).mono fun t ht => by
-          simpa only [sum_add_distrib, ← mul_sum] using ht
-    -- Positive utility holds eventually by continuity of `M.utility i` along the feasible ray.
-    have hray_pos : ∀ i : I, ∀ᶠ t in 𝓝[≥] (0 : ℝ), 0 < M.utility i (x i + t • d i) := by
-      intro i
-      have hcont_ray : ContinuousWithinAt (fun t : ℝ => x i + t • d i) (Ici 0) 0 :=
-        (continuous_const.add (continuous_id.smul continuous_const)).continuousWithinAt
-      have htend : Tendsto (fun t : ℝ => x i + t • d i) (𝓝[≥] (0 : ℝ))
-          (𝓝[{b : G → ℝ | ∀ g, 0 ≤ b g}] (x i)) := by
-        rw [tendsto_nhdsWithin_iff]
-        refine ⟨by simpa only [zero_smul, add_zero] using hcont_ray.tendsto, ?_⟩
-        exact (hnn_ev i).mono fun t ht g => by
-          simpa only [Pi.add_apply, Pi.smul_apply, smul_eq_mul] using ht g
-      have hcont_u : Tendsto (M.utility i) (𝓝[{b : G → ℝ | ∀ g, 0 ≤ b g}] (x i))
-          (𝓝 (M.utility i (x i))) := (hL i).continuousWithinAt
-      exact (hcont_u.comp htend).eventually (Ioi_mem_nhds (hx.2 i))
-    have hfeas_ev : ∀ᶠ t in 𝓝[≥] (0 : ℝ),
-        M.IsPositiveUtilityAllocation (fun i => x i + t • d i) := by
-      filter_upwards [eventually_all.2 hnn_ev, hsup_ev, eventually_all.2 hray_pos] with t h1 h2 h3
-      refine ⟨⟨fun i g => by simpa only [Pi.add_apply, Pi.smul_apply, smul_eq_mul] using h1 i g,
-        fun g => by simpa only [Pi.add_apply, Pi.smul_apply, smul_eq_mul] using h2 g⟩, h3⟩
-    have hmax_ev : ∀ᶠ t in 𝓝[≥] (0 : ℝ),
-        M.eisenbergObjective (fun i => x i + t • d i) ≤
-          M.eisenbergObjective (fun i => x i + (0 : ℝ) • d i) :=
-      hfeas_ev.mono fun t ht => by
-        simpa only [zero_smul, add_zero] using isMaxOn_iff.1 hmax _ ht
-    -- Differentiate `t ↦ M.eisenbergObjective (fun i => x i + t • d i)` at `t = 0` within `Ici 0`.
-    have hderiv_i : ∀ i : I, HasDerivWithinAt (fun t : ℝ => M.utility i (x i + t • d i))
-        (L i (d i)) (Ici 0) 0 := by
-      intro i
-      obtain ⟨δ, hδ, hsub⟩ := Metric.mem_nhdsWithin_iff.1 (hnn_ev i)
-      have hlin : HasDerivWithinAt (fun t : ℝ => x i + t • d i) (d i) (Icc 0 (δ / 2)) 0 := by
-        simpa only [one_smul] using
-          (((hasDerivAt_id' (0 : ℝ)).smul_const (d i)).const_add (x i)).hasDerivWithinAt
-            (s := Icc 0 (δ / 2))
-      have hmaps : MapsTo (fun t : ℝ => x i + t • d i) (Icc 0 (δ / 2))
-          {b : G → ℝ | ∀ g, 0 ≤ b g} := fun t ht g => by
-        have hmem : t ∈ Metric.ball (0 : ℝ) δ ∩ Ici (0 : ℝ) := by
-          refine ⟨?_, ht.1⟩
-          rw [Metric.mem_ball, Real.dist_eq, sub_zero, abs_of_nonneg ht.1]
-          linarith [ht.2]
-        simpa only [Pi.add_apply, Pi.smul_apply, smul_eq_mul] using hsub hmem g
-      have hL0 : HasFDerivWithinAt (M.utility i) (L i) {b : G → ℝ | ∀ g, 0 ≤ b g}
-          (x i + (0 : ℝ) • d i) := by simpa only [zero_smul, add_zero] using hL i
-      exact (hL0.comp_hasDerivWithinAt 0 hlin hmaps).mono_of_mem_nhdsWithin
-        (Icc_mem_nhdsGE (half_pos hδ))
-    have hderiv_log : ∀ i : I, HasDerivWithinAt
-        (fun t : ℝ => M.budget i * Real.log (M.utility i (x i + t • d i)))
-        ((M.budget i / M.utility i (x i)) * L i (d i)) (Ici 0) 0 := fun i => by
-      have hlog : HasDerivAt Real.log (M.utility i (x i))⁻¹
-          (M.utility i (x i + (0 : ℝ) • d i)) := by
-        simpa only [zero_smul, add_zero] using Real.hasDerivAt_log (hx.2 i).ne'
-      have hcomp := (hlog.comp_hasDerivWithinAt 0 (hderiv_i i)).const_mul (M.budget i)
-      simp only [Function.comp_apply] at hcomp
-      convert hcomp using 1
-      ring
-    have hderiv_obj : HasDerivWithinAt (fun t : ℝ => M.eisenbergObjective (fun i => x i + t • d i))
-        (∑ i : I, (M.budget i / M.utility i (x i)) * L i (d i)) (Ici 0) 0 :=
-      HasDerivWithinAt.fun_sum fun i _ => hderiv_log i
-    have hnonpos := hasDerivWithinAt_nonpos_of_eventually_le hderiv_obj hmax_ev
-    have heq : (∑ i : I, (M.budget i / M.utility i (x i)) * L i (d i)) =
-        ∑ i : I, ∑ g : G, ((M.budget i / M.utility i (x i)) * L i (Pi.single g 1)) * d i g := by
-      refine sum_congr rfl fun i _ => ?_
-      rw [continuousLinearMap_apply_eq_sum (L i) (d i), mul_sum]
-      exact sum_congr rfl fun g _ => by ring
-    linarith
-  -- Step 2: Apply Farkas' lemma (`Matrix.exists_nonneg_mulVec_eq_iff`) to the active cone.
-  let c : I × G → ℝ := fun ig =>
-    (M.budget ig.1 / M.utility ig.1 (x ig.1)) * L ig.1 (Pi.single ig.2 1)
+      (∀ g, ∑ i : I, x i g = supply g → ∑ i : I, d i g ≤ 0) →
+      ∑ i : I, ∑ g : G, c i g * d i g ≤ 0) :
+    ∃ (π : G → ℝ) (lam : I → G → ℝ),
+      (∀ g : G, 0 ≤ π g) ∧
+      (∀ (i : I) (g : G), 0 ≤ lam i g) ∧
+      (∀ g : G, π g * ((∑ i : I, x i g) - supply g) = 0) ∧
+      (∀ (i : I) (g : G), lam i g * x i g = 0) ∧
+      ∀ (i : I) (g : G), c i g = π g - lam i g := by
+  classical
+  let cVec : I × G → ℝ := fun ig => c ig.1 ig.2
   let A : Matrix (I × G) (G ⊕ (I × G)) ℝ := Matrix.of fun ig col =>
     match col with
-    | Sum.inl g => if ig.2 = g ∧ ∑ i : I, x i g = M.supply g then 1 else 0
+    | Sum.inl g => if ig.2 = g ∧ ∑ i : I, x i g = supply g then 1 else 0
     | Sum.inr ig' => if ig' = ig ∧ x ig.1 ig.2 = 0 then -1 else 0
-  have hfarkas : ∀ y : I × G → ℝ, 0 ≤ y ᵥ* A → 0 ≤ y ⬝ᵥ c := by
+  have hfarkas : ∀ y : I × G → ℝ, 0 ≤ y ᵥ* A → 0 ≤ y ⬝ᵥ cVec := by
     intro y hy
     have hd_nn : ∀ i g, x i g = 0 → 0 ≤ -y (i, g) := fun i g hx0 => by
       have h1 : 0 ≤ (y ᵥ* A) (Sum.inr (i, g)) := hy (Sum.inr (i, g))
       have hcalc : (y ᵥ* A) (Sum.inr (i, g)) = -y (i, g) := by
         simp only [Matrix.vecMul, dotProduct, A, Matrix.of_apply]
-        rw [Finset.sum_eq_single (i, g)]
-        · simp [hx0]
-        · intro ig' _ hne; simp [hne.symm]
-        · intro h; exact (h (mem_univ (i, g))).elim
+        rw [Finset.sum_eq_single (i, g) (fun ig' _ hne => by simp [hne.symm])
+          (fun h => (h (mem_univ (i, g))).elim)]
+        simp [hx0]
       linarith
-    have hd_sup : ∀ g, ∑ i : I, x i g = M.supply g → ∑ i : I, (-y (i, g)) ≤ 0 := fun g hsup => by
+    have hd_sup : ∀ g, ∑ i : I, x i g = supply g → ∑ i : I, (-y (i, g)) ≤ 0 := fun g hsup => by
       have h1 : 0 ≤ (y ᵥ* A) (Sum.inl g) := hy (Sum.inl g)
       have hcalc : (y ᵥ* A) (Sum.inl g) = ∑ i : I, y (i, g) := by
         simp only [Matrix.vecMul, dotProduct, A, Matrix.of_apply, hsup, and_true]
@@ -456,42 +392,126 @@ theorem exists_isEisenbergKKT_of_isMaxOn [Finite G] [DecidableEq G] {M : FisherM
       rw [sum_neg_distrib]
       linarith
     have hdir := hno (fun i g => -y (i, g)) hd_nn hd_sup
-    have hdot : y ⬝ᵥ c = -(∑ i : I, ∑ g : G,
-        ((M.budget i / M.utility i (x i)) * L i (Pi.single g 1)) * (-y (i, g))) := by
-      simp only [dotProduct, c, Fintype.sum_prod_type, ← sum_neg_distrib]
+    have hdot : y ⬝ᵥ cVec = -(∑ i : I, ∑ g : G, c i g * (-y (i, g))) := by
+      simp only [dotProduct, cVec, Fintype.sum_prod_type, ← sum_neg_distrib]
       exact sum_congr rfl fun i _ => sum_congr rfl fun g _ => by ring
     linarith
-  obtain ⟨u, hu0, hAu⟩ := (Matrix.exists_nonneg_mulVec_eq_iff A c).2 hfarkas
-  let π : G → ℝ := fun g => if ∑ i : I, x i g = M.supply g then u (Sum.inl g) else 0
+  obtain ⟨u, hu0, hAu⟩ := (Matrix.exists_nonneg_mulVec_eq_iff A cVec).2 hfarkas
+  let π : G → ℝ := fun g => if ∑ i : I, x i g = supply g then u (Sum.inl g) else 0
   let lam : I → G → ℝ := fun i g => if x i g = 0 then u (Sum.inr (i, g)) else 0
-  refine ⟨π, lam, hx, hL, ?_, ?_, ?_, ?_, ?_⟩
-  · intro g; dsimp only [π]; split_ifs; exacts [hu0 (Sum.inl g), le_rfl]
-  · intro i g; dsimp only [lam]; split_ifs; exacts [hu0 (Sum.inr (i, g)), le_rfl]
-  · intro g; dsimp only [π]; split_ifs with h
-    · rw [h, sub_self, mul_zero]
-    · rw [zero_mul]
-  · intro i g; dsimp only [lam]; split_ifs with h
-    · rw [h, mul_zero]
-    · rw [zero_mul]
-  · intro i g
-    have h1 := congrFun hAu (i, g)
-    simp only [Matrix.mulVec, dotProduct, Fintype.sum_sum_type, A, Matrix.of_apply, c] at h1
-    have hLsum :
-        (∑ g' : G, (if g = g' ∧ ∑ k : I, x k g' = M.supply g' then (1 : ℝ) else 0) *
-          u (Sum.inl g')) = π g := by
-      rw [Finset.sum_eq_single g (fun g' _ hne => by simp [hne.symm])
-        (fun h => (h (mem_univ g)).elim)]
-      dsimp only [π]
-      by_cases h : ∑ k : I, x k g = M.supply g <;> simp [h]
-    have hRsum :
-        (∑ ig' : I × G, (if ig' = (i, g) ∧ x i g = 0 then (-1 : ℝ) else 0) *
-          u (Sum.inr ig')) = -lam i g := by
-      rw [Finset.sum_eq_single (i, g) (fun ig' _ hne => by simp [hne])
-        (fun h => (h (mem_univ (i, g))).elim)]
-      dsimp only [lam]
-      by_cases h : x i g = 0 <;> simp [h]
-    rw [hLsum, hRsum] at h1
-    linarith
+  refine ⟨π, lam,
+    fun g => by dsimp only [π]; split_ifs; exacts [hu0 (Sum.inl g), le_rfl],
+    fun i g => by dsimp only [lam]; split_ifs; exacts [hu0 (Sum.inr (i, g)), le_rfl],
+    fun g => by
+      dsimp only [π]; split_ifs with h; exacts [by rw [h, sub_self, mul_zero], zero_mul _],
+    fun i g => by
+      dsimp only [lam]; split_ifs with h; exacts [by rw [h, mul_zero], zero_mul _],
+    fun i g => ?_⟩
+  have h1 := congrFun hAu (i, g)
+  simp only [Matrix.mulVec, dotProduct, Fintype.sum_sum_type, A, Matrix.of_apply, cVec] at h1
+  have hLsum : (∑ g' : G, (if g = g' ∧ ∑ k : I, x k g' = supply g' then (1 : ℝ) else 0) *
+      u (Sum.inl g')) = π g := by
+    rw [Finset.sum_eq_single g (fun g' _ hne => by simp [hne.symm])
+      (fun h => (h (mem_univ g)).elim)]
+    dsimp only [π]; by_cases h : ∑ k : I, x k g = supply g <;> simp [h]
+  have hRsum : (∑ ig' : I × G, (if ig' = (i, g) ∧ x i g = 0 then (-1 : ℝ) else 0) *
+      u (Sum.inr ig')) = -lam i g := by
+    rw [Finset.sum_eq_single (i, g) (fun ig' _ hne => by simp [hne])
+      (fun h => (h (mem_univ (i, g))).elim)]
+    dsimp only [lam]; by_cases h : x i g = 0 <;> simp [h]
+  rw [hLsum, hRsum] at h1
+  linarith
+
+/-- **Polyhedral allocation Farkas KKT extraction from Fréchet derivatives**: given a feasible
+allocation `x` (`0 ≤ x`, `∑ i, x i g ≤ supply g`) maximizing `∑ i, φ i (y i)` over feasible `y`
+satisfying an auxiliary condition `∀ i, y i ∈ S i` that holds eventually around `x i` within
+`ℝ_+^G`, if each `φ i` has Fréchet derivative `D i` within `ℝ_+^G` at `x i`, then Farkas' lemma
+produces nonnegative multipliers `(π, lam)` satisfying complementary slackness and
+`D i (Pi.single g 1) = π g - lam i g`. -/
+theorem exists_polyhedralAllocation_kkt_multipliers_of_hasFDerivWithinAt [Finite G] [DecidableEq G]
+    {x : I → G → ℝ} {supply : G → ℝ}
+    {φ : I → (G → ℝ) → ℝ} {D : I → (G → ℝ) →L[ℝ] ℝ} {S : I → Set (G → ℝ)}
+    (hx_nn : ∀ i g, 0 ≤ x i g)
+    (hx_sup : ∀ g, ∑ i : I, x i g ≤ supply g)
+    (hD : ∀ i : I, HasFDerivWithinAt (φ i) (D i) {b : G → ℝ | ∀ g, 0 ≤ b g} (x i))
+    (hS : ∀ i : I, ∀ᶠ b in 𝓝[{b : G → ℝ | ∀ g, 0 ≤ b g}] (x i), b ∈ S i)
+    (hmax : ∀ y : I → G → ℝ, (∀ i g, 0 ≤ y i g) → (∀ g, ∑ i : I, y i g ≤ supply g) →
+      (∀ i, y i ∈ S i) → ∑ i : I, φ i (y i) ≤ ∑ i : I, φ i (x i)) :
+    ∃ (π : G → ℝ) (lam : I → G → ℝ),
+      (∀ g : G, 0 ≤ π g) ∧
+      (∀ (i : I) (g : G), 0 ≤ lam i g) ∧
+      (∀ g : G, π g * ((∑ i : I, x i g) - supply g) = 0) ∧
+      (∀ (i : I) (g : G), lam i g * x i g = 0) ∧
+      ∀ (i : I) (g : G), D i (Pi.single g 1) = π g - lam i g := by
+  have : Fintype G := Fintype.ofFinite G
+  refine exists_polyhedralAllocation_kkt_multipliers (c := fun i g => D i (Pi.single g 1)) ?_
+  intro d hd_nn hd_sup
+  have hnn_ev : ∀ i : I, ∀ᶠ t in 𝓝[≥] (0 : ℝ), ∀ g : G, 0 ≤ (x i + t • d i) g := fun i =>
+    eventually_all.2 fun g => (eventually_add_mul_nonneg_nhdsGE (hx_nn i g) (hd_nn i g)).mono
+      fun t ht => by simpa only [Pi.add_apply, Pi.smul_apply, smul_eq_mul] using ht
+  have hsup_ev : ∀ᶠ t in 𝓝[≥] (0 : ℝ), ∀ g : G, ∑ i : I, (x i + t • d i) g ≤ supply g :=
+    eventually_all.2 fun g =>
+      (eventually_add_mul_le_nhdsGE (hx_sup g) (hd_sup g)).mono fun t ht => by
+        simpa only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, sum_add_distrib, ← mul_sum] using ht
+  have hS_ev : ∀ i : I, ∀ᶠ t in 𝓝[≥] (0 : ℝ), x i + t • d i ∈ S i := fun i => by
+    have hcont : ContinuousWithinAt (fun t : ℝ => x i + t • d i) (Ici 0) 0 :=
+      (continuous_const.add (continuous_id.smul continuous_const)).continuousWithinAt
+    have htend : Tendsto (fun t : ℝ => x i + t • d i) (𝓝[≥] (0 : ℝ))
+        (𝓝[{b : G → ℝ | ∀ g, 0 ≤ b g}] (x i)) := by
+      rw [tendsto_nhdsWithin_iff]
+      exact ⟨by simpa only [zero_smul, add_zero] using hcont.tendsto, hnn_ev i⟩
+    exact htend.eventually (hS i)
+  have hmax_ev : ∀ᶠ t in 𝓝[≥] (0 : ℝ),
+      (∑ i : I, φ i (x i + t • d i)) ≤ ∑ i : I, φ i (x i + (0 : ℝ) • d i) := by
+    filter_upwards [eventually_all.2 hnn_ev, hsup_ev, eventually_all.2 hS_ev] with t h1 h2 h3
+    simpa only [zero_smul, add_zero] using hmax (fun i => x i + t • d i) h1 h2 h3
+  have hderiv_i : ∀ i : I, HasDerivWithinAt (fun t : ℝ => φ i (x i + t • d i))
+      (D i (d i)) (Ici 0) 0 := fun i => by
+    obtain ⟨δ, hδ, hsub⟩ := Metric.mem_nhdsWithin_iff.1 (hnn_ev i)
+    have hlin : HasDerivWithinAt (fun t : ℝ => x i + t • d i) (d i) (Icc 0 (δ / 2)) 0 := by
+      simpa only [one_smul] using
+        (((hasDerivAt_id' (0 : ℝ)).smul_const (d i)).const_add (x i)).hasDerivWithinAt
+          (s := Icc 0 (δ / 2))
+    have hmaps : MapsTo (fun t : ℝ => x i + t • d i) (Icc 0 (δ / 2))
+        {b : G → ℝ | ∀ g, 0 ≤ b g} := fun t ht g => by
+      have hmem : t ∈ Metric.ball (0 : ℝ) δ ∩ Ici (0 : ℝ) := by
+        refine ⟨?_, ht.1⟩
+        rw [Metric.mem_ball, Real.dist_eq, sub_zero, abs_of_nonneg ht.1]
+        linarith [ht.2]
+      exact hsub hmem g
+    have hD0 : HasFDerivWithinAt (φ i) (D i) {b : G → ℝ | ∀ g, 0 ≤ b g}
+        (x i + (0 : ℝ) • d i) := by simpa only [zero_smul, add_zero] using hD i
+    exact (hD0.comp_hasDerivWithinAt 0 hlin hmaps).mono_of_mem_nhdsWithin
+      (Icc_mem_nhdsGE (half_pos hδ))
+  have hnonpos := hasDerivWithinAt_nonpos_of_eventually_le
+    (HasDerivWithinAt.fun_sum fun i _ => hderiv_i i) hmax_ev
+  have heq : (∑ i : I, D i (d i)) = ∑ i : I, ∑ g : G, D i (Pi.single g 1) * d i g :=
+    sum_congr rfl fun i _ => continuousLinearMap_apply_eq_sum (D i) (d i)
+  linarith
+
+/-- **Unconditional KKT existence for Eisenberg's convex program via Farkas' lemma**
+([CodenottiVaradarajan2007], Section 6.2, p. 141): every maximizer `x` of `M.eisenbergObjective`
+over `{y | M.IsPositiveUtilityAllocation y}` at which each `M.utility i` has Fréchet derivative
+`L i` within `ℝ_+^G` admits nonnegative KKT multipliers `(π, lam)` satisfying `(6.2)`–`(6.4)`. -/
+theorem exists_isEisenbergKKT_of_isMaxOn [Finite G] [DecidableEq G] {M : FisherMarket I G}
+    {x : I → G → ℝ} {L : I → (G → ℝ) →L[ℝ] ℝ}
+    (hx : M.IsPositiveUtilityAllocation x)
+    (hmax : IsMaxOn M.eisenbergObjective {y | M.IsPositiveUtilityAllocation y} x)
+    (hL : ∀ i : I, HasFDerivWithinAt (M.utility i) (L i) {b : G → ℝ | ∀ g, 0 ≤ b g} (x i)) :
+    ∃ (π : G → ℝ) (lam : I → G → ℝ), M.IsEisenbergKKT x L π lam := by
+  have : Fintype G := Fintype.ofFinite G
+  have hS : ∀ i : I, ∀ᶠ b in 𝓝[{b : G → ℝ | ∀ g, 0 ≤ b g}] (x i),
+      b ∈ {b : G → ℝ | 0 < M.utility i b} := fun i =>
+    (hL i).continuousWithinAt.eventually (Ioi_mem_nhds (hx.2 i))
+  have hD : ∀ i : I, HasFDerivWithinAt (fun b => M.budget i * Real.log (M.utility i b))
+      (M.budget i • ((M.utility i (x i))⁻¹ • L i)) {b : G → ℝ | ∀ g, 0 ≤ b g} (x i) :=
+    fun i => ((Real.hasDerivAt_log (hx.2 i).ne').comp_hasFDerivWithinAt (x i) (hL i)).const_mul
+      (M.budget i)
+  obtain ⟨π, lam, hπ, hlam, hsup_cs, hnn_cs, hstat⟩ :=
+    exists_polyhedralAllocation_kkt_multipliers_of_hasFDerivWithinAt hx.1.1 hx.1.2 hD hS
+      (fun y h1 h2 h3 => isMaxOn_iff.1 hmax y ⟨⟨h1, h2⟩, h3⟩)
+  exact ⟨π, lam, hx, hL, hπ, hlam, hsup_cs, hnn_cs, fun i g => by
+    simpa only [smul_apply, smul_eq_mul, div_eq_mul_inv, mul_assoc] using hstat i g⟩
 
 /-- **Eisenberg's Equilibrium Theorem (unconditional headline)** (Eisenberg 1961;
 [CodenottiVaradarajan2007], Section 6.2, pp. 141–142): in a Fisher market with positive buyer

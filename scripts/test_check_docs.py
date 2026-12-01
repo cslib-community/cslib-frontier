@@ -684,6 +684,103 @@ class CheckOutputTests(unittest.TestCase):
         )
         self.assert_failure("Broken internal link in CslibFrontier.html: Mathlib/Data/List.html")
 
+    def test_trim_resolves_unimported_published_mathlib_module_and_anchor_links(self):
+        measure = "CslibFrontier.Foundations.Analysis.LaplaceTransform.Measure"
+        self.write(self.root / (measure.replace(".", "/") + ".lean"))
+        self.write(self.module_data(measure), "{}")
+        self.index["modules"][measure] = {}
+        with closing(sqlite3.connect(self.database)) as db, db:
+            db.execute("INSERT INTO modules (name) VALUES (?)", (measure,))
+        self.published_index = {
+            "modules": {
+                "Init.Prelude": {},
+                "Mathlib.MeasureTheory.VectorMeasure.Integral": {},
+            },
+            "declarations": {
+                "MeasureTheory.VectorMeasure.integral": {
+                    "docLink": (
+                        "./Mathlib/MeasureTheory/VectorMeasure/Integral.html"
+                        "#MeasureTheory.VectorMeasure.integral"
+                    ),
+                },
+            },
+        }
+        self.write(
+            self.page(measure),
+            '<code><a href="../../../../Mathlib/MeasureTheory/VectorMeasure/Integral.html">'
+            'Mathlib/MeasureTheory/VectorMeasure/Integral.lean</a></code> '
+            '<a href="../../../.././Mathlib/MeasureTheory/VectorMeasure/Integral.html'
+            '#MeasureTheory.VectorMeasure.integral">integral</a> '
+            '<a href="../../../../Init/Prelude.html#Eq.rec">Eq.rec</a> '
+            f'<a href="{check_docs.API_DOCS_URL}Mathlib/MeasureTheory/VectorMeasure/Integral.html">'
+            'api-docs</a>',
+        )
+        self.write(self.docs / "declarations/declaration-data.bmp", json.dumps(self.index))
+
+        check_docs.trim_output()
+        with redirect_stdout(io.StringIO()):
+            check_docs.check_output()
+
+        expected = (
+            f'<code><a href="{check_docs.MATHLIB_DOCS_URL}'
+            'Mathlib/MeasureTheory/VectorMeasure/Integral.html">'
+            'Mathlib/MeasureTheory/VectorMeasure/Integral.lean</a></code> '
+            f'<a href="{check_docs.MATHLIB_DOCS_URL}'
+            'Mathlib/MeasureTheory/VectorMeasure/Integral.html'
+            '#MeasureTheory.VectorMeasure.integral">integral</a> '
+            f'<a href="{check_docs.MATHLIB_DOCS_URL}Init/Prelude.html#Eq.rec">Eq.rec</a> '
+            f'<a href="{check_docs.MATHLIB_DOCS_URL}'
+            'Mathlib/MeasureTheory/VectorMeasure/Integral.html">api-docs</a>'
+        )
+        self.assertEqual(self.page(measure).read_text(), expected)
+
+        # Re-trimming an already-trimmed tree is idempotent and stays valid.
+        check_docs.trim_output()
+        with redirect_stdout(io.StringIO()):
+            check_docs.check_output()
+        self.assertEqual(self.page(measure).read_text(), expected)
+
+    def test_trim_rejects_unimported_mathlib_missing_module_or_invalid_anchor(self):
+        self.published_index = {
+            "modules": {
+                "Init.Prelude": {},
+                "Mathlib.MeasureTheory.VectorMeasure.Integral": {},
+            },
+            "declarations": {
+                "Nat": {"docLink": "./Init/Prelude.html#Nat"},
+                "MeasureTheory.VectorMeasure.integral": {
+                    "docLink": (
+                        "./Mathlib/MeasureTheory/VectorMeasure/Integral.html"
+                        "#MeasureTheory.VectorMeasure.integral"
+                    ),
+                },
+            },
+        }
+        self.write(self.docs / "declarations/declaration-data.bmp", json.dumps(self.index))
+        for href, expected_norm in (
+            ("./Mathlib/NoSuchModule.html", "Mathlib/NoSuchModule.html"),
+            (
+                "./Mathlib/MeasureTheory/VectorMeasure/Integral.html#NoSuchAnchor",
+                "Mathlib/MeasureTheory/VectorMeasure/Integral.html",
+            ),
+            (
+                "./Mathlib/MeasureTheory/VectorMeasure/Integral.html#Nat",
+                "Mathlib/MeasureTheory/VectorMeasure/Integral.html",
+            ),
+            (
+                f"{check_docs.API_DOCS_URL}Mathlib/MeasureTheory/VectorMeasure/Integral.html#NoSuchAnchor",
+                "Mathlib/MeasureTheory/VectorMeasure/Integral.html",
+            ),
+        ):
+            with self.subTest(href=href):
+                self.write(self.page("CslibFrontier"), f'<a href="{href}">bad</a>')
+                with self.assertRaises(ValueError) as error:
+                    check_docs.trim_output()
+                self.assertEqual(
+                    str(error.exception),
+                    f"Broken dependency link in CslibFrontier.html: {expected_norm}",
+                )
+
 
 class CheckGuideLinksTests(unittest.TestCase):
     page = "CslibFrontier/Reduction.html"
@@ -951,6 +1048,7 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
         self.assertIn("instances-for-list-KeptType", compacted)
         self.assertNotIn("mathjax", compacted)
         self.assertIn("const SITE_ROOT=\"../../\";", compacted)
+        self.assertIn("form.action='../../search.html';", compacted)
 
         math_out = (self.docs / "CslibFrontier/A/Math.html").read_text()
         self.assertIn("mathjax-config.js", math_out)
@@ -969,6 +1067,23 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
             check_docs.trim_output()
         self.assertEqual((self.docs / "CslibFrontier/A/Mod.html").read_text(), compacted)
         self.assertEqual((self.docs / "style.css").read_text(), css_once)
+
+    def test_compact_docgen_page_preserves_parent_dirs_in_search_form_action(self):
+        cases = (
+            ("api.html", "./", "./"),
+            ("CslibFrontier/A.html", "../", "../"),
+            ("CslibFrontier/A.html", ".././", "../"),
+            ("CslibFrontier/A/B/C.html", "../../../", "../../../"),
+            ("CslibFrontier/A/B/C.html", "../../.././", "../../../"),
+        )
+        for rel_page, raw_prefix, expected_prefix in cases:
+            raw = (
+                f'<button id="search_button" '
+                f"onclick=\"javascript: form.action='{raw_prefix}search.html';\">Search</button>"
+            )
+            once = check_docs.compact_docgen_page(rel_page, raw)
+            self.assertIn(f"form.action='{expected_prefix}search.html';", once, (rel_page, raw_prefix))
+            self.assertEqual(check_docs.compact_docgen_page(rel_page, once), once)
 
     def test_unbalanced_spans_fall_back_safely_and_trim_only_skips_check_output(self):
         raw = '<div><span class="fn">x</span></span></div>'

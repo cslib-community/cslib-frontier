@@ -56,7 +56,9 @@ refuter.
 Supporting lemmas, not results: `map_childCode_pGetChildren` (the coded children are the hits of
 `childTest` below `N + E`), `childCode_lt` and `childOfCode_childCode` (child codes are below
 `N + E` and decode back to the child; the later step programs use them) and `pEvaluateAux_eq_N`
-(the constant assignment as the unit assignment of `N`). The
+(the constant assignment as the unit assignment of `N`), and `childrenCode_frame` (the frame of
+`exec_childrenCode` against a list of changed registers that contains the ones the search
+changes). The
 scratch window of the oracle starts at `top`, the first address past the image (`Layout.top`), so
 `Stored.of_eq_below` of `PackedCode` keeps the image while it is written.
 -/
@@ -369,6 +371,17 @@ theorem exec_childrenCode {w b N E n p : ℕ} {P : PackedState} (x : Data 32)
   · rw [r₃ _ (by decide), c₂, hfirst]
   · rw [F₃, ← List.head?_filter, hF, head?_filter_ne_head, map_childCode_pGetChildren]
   · rw [r₃ i hi, r₂ i h₂, r₁ i hi, r₀ i hi h₁ h₃ h₄ h₅]
+
+/-- The register frame of `exec_childrenCode` against a list `C` of changed registers that
+contains the five registers the search may change: every register from `14` on outside `C` is
+kept. -/
+theorem childrenCode_frame {x y : Data 32} {C : List (Fin 32)}
+    (hC : ∀ j ∈ [Reg.argA, Reg.argC, Reg.argD, Reg.passBase, Reg.passLen], j ∈ C)
+    (h : ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argA → i ≠ Reg.argC → i ≠ Reg.argD →
+      i ≠ Reg.passBase → i ≠ Reg.passLen → y.regs i = x.regs i) :
+    ∀ i : Fin 32, 14 ≤ i.val → i ∉ C → y.regs i = x.regs i := by
+  intro i hi hL
+  apply h i hi <;> rintro rfl <;> exact hL (hC _ (by decide))
 
 /-! ### The evaluation oracle of the affine representation
 
@@ -947,11 +960,7 @@ theorem exec_findAffineRepCode {w b N E n a : ℕ} {P : PackedState} (x : Data 3
     rw [htop] at n₁
     have hc₁ : z₁.regs Reg.tmp₁ = cst.toNat := by
       rw [k₁ _ (by decide), hr _ (by decide) (by decide) (by decide), t₃]
-    have hMj : M j < 2 ^ j := by
-      change (((List.range j).filter q).map (2 ^ ·)).sum < 2 ^ j
-      rw [← List.sum_toFinset (fun i => 2 ^ i) (List.nodup_range.filter _)]
-      exact maskOf_lt fun i hi =>
-        List.mem_range.1 (List.mem_of_mem_filter (List.mem_toFinset.1 hi))
+    have hMj : M j < 2 ^ j := sum_map_two_pow_filter_range_lt j q
     have h2 : 2 ^ (j + 1) ≤ 2 ^ N := Nat.pow_le_pow_right (by decide) hlt
     have hfit : Fits w (M j + 2 ^ j) := hNw.of_le (by rw [Nat.pow_succ] at h2; omega)
     obtain ⟨z₂, f₂, m₂', c₂, S₂, k₂⟩ := exec_farTail (y := j) (S := M j)
