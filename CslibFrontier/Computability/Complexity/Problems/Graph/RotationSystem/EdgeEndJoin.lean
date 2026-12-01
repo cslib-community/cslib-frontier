@@ -204,13 +204,6 @@ theorem sourceTail_map_index {G : Graph} (r : RotationSystem G)
   rw [cycleWord_eq_map_range (verifyRotation_ofRotation r hG), decode_ofRotation r hG,
     r.map_range_eq_cons_sourceTail d Dart.index, List.tail_cons]
 
-private theorem lift_reverse_of_index_and_tag {G H : Graph} (lift : Dart H → Dart G)
-    (index : ℕ → ℕ) (hi : ∀ d, (lift d).1.val = index d.1.val)
-    (ht : ∀ d, (lift d).2 = d.2) (d : Dart H) :
-    lift d.reverse = (lift d).reverse :=
-  Prod.ext (Fin.ext ((hi d.reverse).trans (hi d).symm))
-    ((ht d.reverse).trans (congrArg Bool.not (ht d).symm))
-
 open Classical in
 /-- Glue two nonloop marker edges from different components, retaining `a` and deleting `b`.
 The graph identifies the two pairs of endpoint names and keeps the original edge list with
@@ -277,9 +270,10 @@ theorem exists_numericalGenusZero_glueMarkerEdges {G : Graph} (r : RotationSyste
       Dart.vertex ((f b).1, true) := by
     rw [← htag false, ← htag true]
     rcases b with ⟨i, _ | _⟩ <;> first | exact hb' | exact hb'.symm
-  obtain ⟨H, s, e', hV, hEdges, hz, he', hstep⟩ := t.exists_numericalGenusZero_deleteNonloopEdge
-    (mergeGraph_endpoints_declared a' b' (mergeGraph_endpoints_declared h k hG))
-    hgenus (f b).1 hnb
+  obtain ⟨H, s, e', hV, hEdges, hz, he', hsurvives, hstep⟩ :=
+    t.exists_numericalGenusZero_deleteNonloopEdge
+      (mergeGraph_endpoints_declared a' b' (mergeGraph_endpoints_declared h k hG))
+      hgenus (f b).1 hnb
   let lift := e'.trans f.symm.toEmbedding
   have hLift (d : Dart H) : f (lift d) = e' d := f.apply_symm_apply _
   have coords (d : Dart H) : d.vertex = names (lift d).vertex ∧ (lift d).2 = d.2 ∧
@@ -288,24 +282,14 @@ theorem exists_numericalGenusZero_glueMarkerEdges {G : Graph} (r : RotationSyste
     rw [← hLift d, hcoords] at hc
     exact ⟨hc.1.symm, hc.2.1, hc.2.2⟩
   have hEdges' : H.edges = (G.relabel names).edges.eraseIdx b.1.val := hgraph ▸ hEdges
-  have hSize : H.edges.length + 1 = G.edges.length := by
-    have := b.1.isLt
-    rw [hEdges', List.length_eraseIdx_of_lt (by simp [Graph.relabel])]
-    simp only [Graph.relabel, List.length_map]; omega
-  let castIndex := finCongr hSize.symm
-  let removed := castIndex b.1
-  have hskipIndex (d : Dart H) : castIndex (lift d).1 = removed.succAbove d.1 := by
-    ext
-    simp only [castIndex, finCongr_apply, Fin.val_cast, (coords d).2.2, Fin.succAbove,
-      Fin.lt_def, Fin.val_castSucc, removed]
-    split_ifs <;> rfl
   have hrange (d : Dart G) : d ∈ Set.range lift ↔ d.1 ≠ b.1 := by
-    have hsurvivor : castIndex d.1 ∈ Set.range removed.succAbove ↔ d.1 ≠ b.1 := by
-      simp [Fin.range_succAbove, removed]
-    rw [← hsurvivor]
-    exact ⟨fun ⟨x, hx⟩ => ⟨x.1, hx ▸ (hskipIndex x).symm⟩, fun ⟨j, hj⟩ =>
-      ⟨(j, d.2), Prod.ext (castIndex.injective ((hskipIndex (j, d.2)).trans hj))
-        (coords (j, d.2)).2.1⟩⟩
+    have h : d ∈ Set.range lift ↔ f d ∈ Set.range e' :=
+      ⟨fun ⟨x, hx⟩ => ⟨x, (hLift x).symm.trans (congrArg f hx)⟩,
+        fun ⟨x, hx⟩ => ⟨x, f.injective ((hLift x).trans hx)⟩⟩
+    rw [h, hsurvives]
+    have val (x : Dart G) : (f x).1.val = x.1.val := rfl
+    apply not_congr
+    rw [← Fin.val_inj, ← Fin.val_inj, val, val]
   have hstep (x y : Dart H) : s.rotate x = y ↔ splice (lift x) = lift y ∨
       ∃ tag, splice (lift x) = (b.1, tag) ∧ splice (b.1, tag) = lift y := by
     simpa only [← hLift, ← htag, hrotate, f.injective.eq_iff] using hstep x y
@@ -479,12 +463,9 @@ private theorem exists_numericalGenusZero_glueDisjointMarkerEdges {G H : Graph}
     rw [hV]
     change (G.vertices.map (2 * ·) ++ H.vertices.map (fun v => 2 * v + 1)).map names = _
     simp only [List.map_append, List.map_map, Function.comp_def, leftName, rightName_eq]
-  have hK : ∀ v ∈ K.incidenceVertices, v ∈ K.vertices := by
-    intro v hv
-    obtain ⟨edge, he, hm⟩ := List.mem_flatMap.mp hv
-    rw [hV]
-    exact (G.disjointUnion H).endpoints_declared_relabel names hEnd v
-      (List.mem_flatMap.mpr ⟨edge, List.mem_of_mem_eraseIdx (hE ▸ he), hm⟩)
+  have hK : ∀ v ∈ K.incidenceVertices, v ∈ K.vertices :=
+    endpoints_declared_of_edge_sublist ((G.disjointUnion H).endpoints_declared_relabel names hEnd)
+      hV (hE.symm ▸ List.eraseIdx_sublist _ _)
   have vertex (d : Dart K) :
       d.vertex = Sum.elim (fun x => 2 * x.vertex) (fun x => rightName x.vertex) (lift d) := by
     rw [(coords d).1, ← hEmb d]
@@ -536,13 +517,9 @@ private theorem exists_numericalGenusZero_glueDisjointMarkerEdges {G H : Graph}
         (ne_of_apply_ne Dart.vertex hBr), swap_apply_of_ne_of_ne hnA hnB]
     apply e.injective
     rw [hEmb, ← rotate_disjointUnion, hEmb]
-    rcases (step d (t.rotate d)).mp rfl with h | ⟨tag, h, _⟩
-    · exact h.symm.trans fixed
-    · rw [fixed] at h
-      have htag : (B.1, tag) = B ∨ (B.1, tag) = B.reverse :=
-        Dart.eq_or_eq_reverse_of_edge_eq rfl
-      exact (htag.elim (fun he => hB (by rw [← q.vertex_rotate x, h, he]))
-        (fun he => hBr (by rw [← q.vertex_rotate x, h, he]))).elim
+    exact (rotate_eq_of_skip_step B ((step d (t.rotate d)).mp rfl)
+      (by rw [fixed, q.vertex_rotate]; exact hB)
+      (by rw [fixed, q.vertex_rotate]; exact hBr)).symm.trans fixed
   have root : lift u = .inl a := e.injective ((hEmb u).trans hu)
   have rootRev : lift u.reverse = .inl a.reverse := (reverse u).trans (congrArg _ root)
   refine ⟨K, t, lift, u, hvK, hK, hz, vertex, reverse, cover, interior, root, ?_, ?_, ?_⟩

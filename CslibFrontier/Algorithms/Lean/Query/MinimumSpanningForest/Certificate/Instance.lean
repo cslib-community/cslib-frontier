@@ -142,6 +142,12 @@ theorem wellFormed_root {X : Finset V} {ends : E → Sym2 V} {S : Finset E}
   length_record := by simp
   card_record_le := by simp
 
+/-- A well-formed instance with an edge has a vertex: either end of the edge. -/
+theorem WellFormed.vertices_nonempty {inst : Instance V E} (hwf : inst.WellFormed) {e : E}
+    (he : e ∈ inst.edges) : inst.vertices.Nonempty := by
+  obtain ⟨⟨u, v⟩, huv⟩ := Quot.exists_rep (inst.ends e)
+  exact ⟨u, hwf.ends_mem e he u (by rw [← huv]; exact Sym2.mem_mk_left u v)⟩
+
 end Instance
 
 /-! ### Projection records and the admissibility test -/
