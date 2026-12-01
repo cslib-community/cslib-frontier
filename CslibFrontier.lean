@@ -9303,6 +9303,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.Counting
 public import CslibFrontier.Computability.BranchingProgram.MonoidProgram
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Classical
 public import CslibFrontier.Probability.MoserTardos.Coupling
+public import CslibFrontier.Computability.PCP.WrappedDeBruijnColoring
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Atom
 public import CslibFrontier.Computability.Complexity.Classes.AWPP.Amplification
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Program
