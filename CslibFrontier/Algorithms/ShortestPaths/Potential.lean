@@ -51,9 +51,9 @@ and vertex enumeration `vs : List V` for the executable algorithm).
 
 * `Cslib.Algorithms.ShortestPaths.ArcGraph.findNegCycleOrPotential_spec`: `findNegCycleOrPotential`
   returns either a negative-weight simple directed cycle or a feasible vertex potential.
-* `ArcGraph.exists_isFeasiblePotential_iff_not_exists_negSimpleCycle`: a finite weighted arc graph
-  admits a feasible vertex potential if and only if it contains no negative-weight simple directed
-  cycle.
+* `Cslib.Algorithms.ShortestPaths.ArcGraph.exists_isFeasiblePotential_iff_not_exists_negSimpleCycle`
+  characterizes when a finite weighted arc graph admits a feasible vertex potential (if and only if
+  it contains no negative-weight simple directed cycle).
 -/
 
 public section
@@ -378,14 +378,6 @@ section CertifyingBellmanFord
 
 variable {V E W : Type*} [DecidableEq V]
 
-private theorem foldl_inv {α β : Type*} {P : β → Prop} {f : β → α → β} :
-    ∀ (l : List α) {init : β}, P init → (∀ b, P b → ∀ a ∈ l, P (f b a)) →
-      P (l.foldl f init)
-  | [], _, hinit, _ => hinit
-  | a :: rest, _, hinit, hf =>
-    foldl_inv rest (hf _ hinit a List.mem_cons_self)
-      fun b hb x hx => hf b hb x (List.mem_cons_of_mem a hx)
-
 /-- Synchronous one-round Bellman–Ford relaxation storing `(bestWeight, arcTrail)` per vertex. -/
 @[expose] def dpStep [AddCommMonoid W] [LinearOrder W] (G : ArcGraph V E W) (arcs : List E)
     (prev : V → W × List E) (v : V) : W × List E :=
@@ -410,9 +402,9 @@ private theorem dpStep_preserves [AddCommMonoid W] [LinearOrder W] {G : ArcGraph
     (hst : DpInv G p k st) : DpInv G p (k + 1) (G.dpStep arcs st) := by
   intro v
   unfold dpStep
-  refine foldl_inv (P := fun best : W × List E =>
+  refine List.foldlRecOn (motive := fun best : W × List E =>
       (∃ u, G.IsWalk p u v best.2) ∧ G.walkWeight best.2 = best.1 ∧ best.2.length ≤ k + 1)
-    arcs ?_ ?_
+    arcs _ ?_ ?_
   · obtain ⟨⟨u, hw⟩, hc, hl⟩ := hst v
     exact ⟨⟨u, hw⟩, hc, Nat.le_succ_of_le hl⟩
   · intro best ih a ha
@@ -442,7 +434,7 @@ private theorem dpStep_foldl_le_init [AddCommMonoid W] [LinearOrder W] (G : ArcG
           ((prev (G.src a)).1 + G.weight a, (prev (G.src a)).2 ++ [a])
         else best)
       init).1 ≤ init.1 :=
-  foldl_inv (P := fun best : W × List E => best.1 ≤ init.1) l le_rfl
+  List.foldlRecOn (motive := fun best : W × List E => best.1 ≤ init.1) l _ le_rfl
     fun _ hb _ _ => by
       split_ifs with h
       · exact h.2.le.trans hb
