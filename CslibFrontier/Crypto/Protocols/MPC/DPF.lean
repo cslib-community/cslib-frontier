@@ -824,17 +824,7 @@ private theorem dpfCWOut_map_uniform {κ : ℕ} {Out : Type} [AddCommGroup Out]
         left_inv := fun y => by simp only [sub_eq_add_neg, neg_add, neg_neg]; abel
         right_inv := fun w => by simp only [sub_eq_add_neg, neg_add, neg_neg]; abel }
 
-private theorem bit_cancel_left {κ : ℕ} (a b : BitString κ) : a + (a + b) = b := by
-  rw [← add_assoc, BitString.add_self, zero_add]
-
-private theorem bit_cancel_right {κ : ℕ} (a b : BitString κ) : (a + b) + b = a := by
-  rw [add_assoc, BitString.add_self, add_zero]
-
-private theorem bit_add_cancel_mid {κ : ℕ} (a b : BitString κ) : a + (b + a) = b := by
-  rw [add_comm b a]
-  exact bit_cancel_left a b
-
-/-- Equivalence mapping a uniform PRG output pair `((uL, vL), (uR, vR))` to a uniform correction
+/-- Equivalence mapping a uniform PRG output pair `((uL, vL), (uR, vR))` to a correction
 word `cw` and next-level other-party seed `sOther'`, given `prg sB`, `tB`, and `keep`. -/
 private def dpfHopEquiv {κ : ℕ}
     (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × (BitString κ × Bool)))
@@ -867,8 +857,8 @@ private def dpfHopEquiv {κ : ℕ}
       refine Prod.ext (Prod.ext ?_ ?_) (Prod.ext ?_ ?_) <;>
       dsimp only <;>
       first
-      | exact bit_cancel_left _ _
-      | exact bit_cancel_right _ _
+      | exact BitString.add_cancel_left _ _
+      | exact BitString.add_cancel_right _ _
       | (cases vL <;> cases vR <;> cases tBL <;> cases tBR <;> decide)
   right_inv p := by
     cases p with | mk cw sOther' =>
@@ -882,10 +872,10 @@ private def dpfHopEquiv {κ : ℕ}
       refine Prod.ext ?_ (by
         first
         | exact rfl
-        | (rw [bit_cancel_left]; exact bit_cancel_right _ _)) <;>
+        | (rw [BitString.add_cancel_left]; exact BitString.add_cancel_right _ _)) <;>
       rw [DPFCW.mk.injEq] <;> refine ⟨?_, ?_, ?_⟩ <;>
       first
-      | exact bit_cancel_left _ _
+      | exact BitString.add_cancel_left _ _
       | (cases tBL <;> cases tBR <;> cases ctrlL <;> cases ctrlR <;> decide)
 
 /-- Hybrid tail distribution after `j` levels of correction words have been replaced by independent
