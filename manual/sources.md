@@ -5042,6 +5042,18 @@ It is not the predicate of Section 2.2, whose class is defined with spectral poi
 [Graph amplification](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/entropy.tex#L54-L117).
 [Ports](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/build/port-graphs.tex#L10-L36).
 
+<a id="openai-parse26"></a>
+## openai-parse26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Lemma 16.1 (parse tables).
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[ParseTable.lean](../CslibFrontier/Computability/Circuit/Arithmetic/ParseTable.lean) builds the table of the lemma by the paper's recursion, with `s + 1` gate slots for a polynomial computed within `s` nodes (`ComputedWithin`), the last slot copying the output.
+It proves, over every commutative ring, that some specialization of the parameters gives the homogeneous component of degree `n`, and that each coordinate has total degree at most `2n - 1` in the parameters.
+The bound on the logarithm of the coefficient `ℓ¹`-norms is not formalized.
+[Parse tables](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/parse.tex#L31-L69).
+
 <a id="openaieth26"></a>
 ## openaieth26
 
