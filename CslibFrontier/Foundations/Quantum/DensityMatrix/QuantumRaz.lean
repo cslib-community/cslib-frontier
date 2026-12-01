@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumMarginal
 public import CslibFrontier.Probability.Product
-import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyDataProcessing
 
 /-!
 # Quantum Raz's lemma
@@ -34,7 +33,7 @@ public section
 
 namespace Cslib.Quantum
 
-open Matrix Finset InformationTheory
+open Matrix Finset
 open scoped ComplexOrder
 open Cslib.Probability.PMF (bind_map_prodMk_apply conditionalSnd
   marginal_mul_conditionalSnd map_equiv_apply pi pi_apply)

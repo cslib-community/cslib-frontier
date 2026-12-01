@@ -14,8 +14,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Con
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bound
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrimitives
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -34,7 +34,7 @@ on inputs long enough to pay for it.
   `2 ^ (k * Nat.size (n + 1) + s)` of a binary natural in unary in time `O((n + 1) ^ (k + 1))`.
 * `Turing.MultiTapeTM.computableInO_roundedPolynomialPadding`: round the padding length up to
   `2 ^ (k * Nat.size (n + 1))` and write it in time `O((n + 1) ^ (k + 1))`.
-* `Turing.MultiTapeTM.ComputableInO.unframe`: read the word framed at the start of a word, in
+* `Turing.MultiTapeTM.ComputableInO.undelimit`: read the word framed at the start of a word, in
   linear time and space.
 * `Turing.MultiTapeTM.computableInO_polynomialPaddingGuard`: compare the `k`th power of the
   decoded word length plus one with the full input length in quadratic time and linear space.
@@ -67,12 +67,10 @@ theorem computableInO_polynomialPadding {k : ℕ} (hk : 1 ≤ k) :
       (fun x : List Bool => frame x ++ List.replicate ((x.length + 1) ^ k) true)
       encBits encBits (fun x => (x.length + 1) ^ (2 * k))
       (fun x => (x.length + 1) ^ k) := by
-  have hu := ComputableInO.natToUnary.comp (computableInO_length_succ_pow k)
-  have h := (ComputableInO.of_linear
-    (.of_frame (f := id) (encMid := encFramed encBits) fun _ => rfl)).append hu
-      (g := fun x : List Bool => frame x ++ List.replicate ((x.length + 1) ^ k) true)
-      (encOut := encBits) fun _ => rfl
-  refine h.mono 8 (fun x => ?_) fun x => ?_
+  have hu : ComputableInO (fun x : List Bool => List.replicate ((x.length + 1) ^ k) true)
+      encBits encBits _ _ :=
+    (ComputableInO.natToUnary.comp (computableInO_length_succ_pow k)).of_enc_eq fun _ => rfl
+  refine .mono (by fun_prop) 8 (fun x => ?_) fun x => ?_
   all_goals
     have hp : x.length + 1 ≤ (x.length + 1) ^ k := Nat.le_self_pow (by omega) _
     dsimp only [Function.comp_apply, id_eq, encBits_apply]
@@ -143,13 +141,11 @@ theorem computableInO_roundedPolynomialPadding {k : ℕ} (hk : 1 ≤ k) :
         List.replicate (2 ^ (k * Nat.size (x.length + 1))) true)
       encBits encBits (fun x => (x.length + 1) ^ (k + 1))
       (fun x => (x.length + 1) ^ k) := by
-  have h := (ComputableInO.of_linear
-    (.of_frame (f := id) (encMid := encFramed encBits) fun _ => rfl)).append
-      ((computableInO_unary_roundedPower hk 0).comp ComputableInO.lengthNat)
-      (g := fun x : List Bool => frame x ++
-        List.replicate (2 ^ (k * Nat.size (x.length + 1))) true)
-      (encOut := encBits) fun _ => by simp
-  refine h.mono 3 (fun x => ?_) fun x => ?_
+  have hu : ComputableInO
+      (fun x : List Bool => List.replicate (2 ^ (k * Nat.size (x.length + 1))) true)
+      encBits encBits _ _ :=
+    ((computableInO_unary_roundedPower hk 0).comp ComputableInO.lengthNat).of_enc_eq fun _ => rfl
+  refine .mono (by fun_prop) 3 (fun x => ?_) fun x => ?_
   all_goals
     have hp : x.length + 1 ≤ (x.length + 1) ^ k := Nat.le_self_pow (by omega) _
     dsimp only [Function.comp_apply, id_eq, encBits_apply]
@@ -161,16 +157,16 @@ theorem computableInO_roundedPolynomialPadding {k : ℕ} (hk : 1 ≤ k) :
 
 /-- **Unframing is linear**: the word framed at the start of a word is read in linear time and
 space. -/
-theorem ComputableInO.unframe :
-    ComputableInO Turing.MultiTapeTM.unframe encBits encBits (fun x => x.length)
-      fun x => x.length :=
-  ComputableInO.of_linear (.of_unframe fun _ => rfl)
+theorem ComputableInO.undelimit :
+    ComputableInO Cslib.Encoding.undelimit encBits encBits (fun x => x.length)
+      fun x => x.length := by
+  fun_prop
 
 /-- Testing whether a framed word has polynomially sufficient padding takes quadratic time and
 linear space in the full input length, independently of the fixed exponent. -/
 theorem computableInO_polynomialPaddingGuard (k : ℕ) :
     ComputableInO
-      (fun x : List Bool => decide (((unframe x).length + 1) ^ k ≤ x.length))
+      (fun x : List Bool => decide (((undelimit x).length + 1) ^ k ≤ x.length))
       encBits encBool (fun x => (x.length + 1) ^ 2) (fun x => x.length + 1) := by
   have hp : ComputableInPolyTime
       (fun p : ℕ × ℕ => decide ((p.1 + 1) ^ k ≤ p.2))
@@ -178,13 +174,13 @@ theorem computableInO_polynomialPaddingGuard (k : ℕ) :
     ComputableInPolyTime.binary_le'
       (ComputableInPolyTime.binary_pow' (by fun_prop) (.const k))
       (.snd encNat encNat)
-  have hu := ComputableInO.unframe
+  have hu := ComputableInO.undelimit
   have h := hp.natPair_inO.comp
     ((ComputableInO.lengthNat.comp hu).prod ComputableInO.lengthNat)
   refine h.mono 12 (fun x => ?_) fun x => ?_
   all_goals
-    have hu := length_unframe_le x
-    have h₁ := Universal.length_encNat_le (unframe x).length
+    have hu := length_undelimit_le x
+    have h₁ := Universal.length_encNat_le (undelimit x).length
     have h₂ := Universal.length_encNat_le x.length
     dsimp only [Function.comp_apply, encBits_apply]
   · have hs := Nat.pow_le_pow_left (Nat.add_le_add_right hu 1) 2

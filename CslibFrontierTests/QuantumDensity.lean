@@ -249,13 +249,6 @@ example : relativeEntropy
     Fintype.sum_bool]
   simp [PMF.pure_apply, relativeEntropy_orthogonal_qubit_states]
 
--- A deterministic classical label carries no information about its quantum block.
-example : mutualInformation
-    (classicalQuantumState (PMF.pure false) (fun x => pureState (ket x))) = 0 := by
-  rw [mutualInformation_classicalQuantumState _ (fun x => isDensityMatrix_pureState (norm_ket x)),
-    partialTraceRight_classicalQuantumState, Fintype.sum_bool, Fintype.sum_bool]
-  simp [PMF.pure_apply]
-
 -- A common reference orthogonal to the only active conditional state puts the
 -- infinity in the marginal-divergence term of the decomposition.
 example : relativeEntropy

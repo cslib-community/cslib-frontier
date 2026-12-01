@@ -4,11 +4,15 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner
 -/
 
+module
+
 import CslibFrontier.Foundations.Quantum.Bell
 import CslibFrontier.Foundations.Quantum.DensityMatrix.QuantumRaz
 import CslibFrontier.Probability.PMF.Uniform
 
 /-! The coordinate information bound for two correlated classical labels. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.QuantumRaz
 
