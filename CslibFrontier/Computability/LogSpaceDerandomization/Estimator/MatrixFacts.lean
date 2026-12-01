@@ -185,6 +185,16 @@ theorem matrix_bounds {τ : RowTask P HP} (h : B.Fits Hz τ.stage) (hv : τ.kind
   | corr i => exact hin (isCorrectionSeq_corrE h) hv
   | score i => exact hin (isCorrectionSeq_pilotE h) hv
 
+private theorem gate_le {c : ℝ} (hc : c ≤ 160) : c * (1 + 32 * (HP.k : ℝ) / HP.η) ≤ HP.K := by
+  have hq : 0 ≤ 1 + 32 * (HP.k : ℝ) / HP.η := by
+    have := HP.η_pos
+    positivity
+  exact (mul_le_mul_of_nonneg_right hc hq).trans HP.gate
+
+/-- The gate is full for the rows of any matrix of a dense task. -/
+theorem dense_gate : 2 * (1 + 32 * (HP.k : ℝ) / HP.η) ≤ HP.K :=
+  gate_le (by norm_num)
+
 open Classical in
 /-- **The means of the narrow tasks.** -/
 theorem narrowLaw {τ : RowTask P HP} (h : B.Fits Hz τ.stage) (hv : τ.kind.Valid HP.k) {n : ℕ}
@@ -212,16 +222,11 @@ theorem narrowLaw {τ : RowTask P HP} (h : B.Fits Hz τ.stage) (hv : τ.kind.Val
     | copyBin j => simp [RowTask.detectors] at hn
     | score i => simp [RowTask.detectors] at hn
   refine ⟨fun v hQ => ?_, HP.ρ_nonneg, HP.ρ_le_one, HP.incomingCutoff_nonneg,
-    HP.incomingCutoff_le_one, ⟨HP.η, HP.η_pos, HP.ρ_one, ?_⟩,
+    HP.incomingCutoff_le_one, ⟨HP.η, HP.η_pos, HP.ρ_one, gate_le (by norm_num)⟩,
     ⟨HP.δ₁, HP.τ₀, 32 * HP.R, ?_, fun r hr => HP.incomingCutoff_one hr,
       fun v r hv' => HP.aux_zero_on_detector hv', fun y hy => ?_, Nat.le_ceil _⟩, hm0, hm1⟩
   · exact HP.prep_full_on_Q fun h0 =>
       hQ (HP.toHierarchyParams.atomCutoff_eq_zero_of_Q_eq_zero h0)
-  · have hg := HP.gate
-    have hq : 0 ≤ 1 + 32 * (HP.k : ℝ) / HP.η := by
-      have := HP.η_pos
-      positivity
-    linarith
   · rw [HP.τ₀_eq]; norm_num
   · rw [ha]
     have hc := hcount y hy
@@ -255,13 +260,5 @@ theorem narrow_value {τ : RowTask P HP} (h : B.Fits Hz τ.stage) (hv : τ.kind.
   | bin => simp [RowTask.detectors] at hn
   | copyBin j => simp [RowTask.detectors] at hn
   | score i => simp [RowTask.detectors] at hn
-
-/-- The bounds of the dense tables: the gate is full for the rows of any matrix of a task. -/
-theorem dense_gate : 2 * (1 + 32 * (HP.k : ℝ) / HP.η) ≤ HP.K := by
-  have hg := HP.gate
-  have hq : 0 ≤ 1 + 32 * (HP.k : ℝ) / HP.η := by
-    have := HP.η_pos
-    positivity
-  linarith
 
 end Matrix.HierarchyParams.H4RankEnvironment

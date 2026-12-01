@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DetectorInduction
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.LineErrs
-import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Tactic.FieldSimp
+import CslibFrontier.Computability.LogSpaceDerandomization.RawProductMoment
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -162,32 +161,6 @@ private theorem rewardVec_eq_sum {v : VecTask P} (hk : v.kind = .reward) {l : �
 
 /-! ### Errors -/
 
-/-- The fourth power of a sparse sum. -/
-private theorem sparse_sum_pow_le {ι : Type*} (S : Finset ι) {f : ι → ℝ} (hf : ∀ z ∈ S, 0 ≤ f z)
-    {k : ℕ} (hk : #{z ∈ S | f z ≠ 0} ≤ k) :
-    (∑ z ∈ S, f z) ^ 4 ≤ (k : ℝ) ^ 3 * ∑ z ∈ S, f z ^ 4 := by
-  classical
-  have hsub : ∑ z ∈ S, f z = ∑ z ∈ S with f z ≠ 0, f z := (sum_filter_ne_zero S).symm
-  have hsub' : ∑ z ∈ S with f z ≠ 0, f z ^ 4 ≤ ∑ z ∈ S, f z ^ 4 :=
-    sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun z hz _ => by
-      have := hf z hz
-      positivity
-  rw [hsub]
-  rcases (S.filter fun z => f z ≠ 0).eq_empty_or_nonempty with he | hne
-  · rw [he, sum_empty]
-    have h0 : 0 ≤ ∑ z ∈ S, f z ^ 4 := sum_nonneg fun z hz => pow_nonneg (hf z hz) 4
-    rw [zero_pow four_ne_zero]
-    exact mul_nonneg (by positivity) h0
-  · have h := pow_sum_div_card_le_sum_pow (s := S.filter fun z => f z ≠ 0) (f := f)
-      (fun z hz => hf z (mem_filter.1 hz).1) 3
-    have hc : (0 : ℝ) < #{z ∈ S | f z ≠ 0} := by exact_mod_cast hne.card_pos
-    rw [div_le_iff₀ (by positivity)] at h
-    have hk' : (#{z ∈ S | f z ≠ 0} : ℝ) ≤ k := by exact_mod_cast hk
-    calc (∑ z ∈ S with f z ≠ 0, f z) ^ 4 ≤ (∑ z ∈ S with f z ≠ 0, f z ^ 4) *
-          (#{z ∈ S | f z ≠ 0} : ℝ) ^ 3 := h
-      _ ≤ (∑ z ∈ S, f z ^ 4) * (k : ℝ) ^ 3 := by gcongr
-      _ = _ := mul_comm _ _
-
 open Classical in
 /-- The vertices with a symbol, by their parents. -/
 private theorem vertexNormPow_symbol_le {u : ℝ} (hu : 0 ≤ u) (i : Fin (HP.m + 1)) (t : Fin 3)
@@ -302,62 +275,37 @@ private theorem vertexNormPow_tableVec_le {F : RowFrame P 3} {D : ZMod P} {l : �
           refine expect_le_expect fun σ _ => ?_
           rw [mul_sum]
           refine sum_le_sum fun x _ => ?_
-          have hf0 : 0 ≤ f σ x := sum_nonneg fun _ _ => abs_nonneg _
-          rw [abs_of_nonneg hf0]
-          refine sparse_sum_pow_le _ (fun _ _ => abs_nonneg _) ?_
-          refine le_trans (card_le_card fun z hz => ?_) ((card_union_le _ _).trans
-            ((add_le_add (hT.row σ x) (hT'.row σ x)).trans_eq (two_mul _).symm))
-          obtain ⟨hz₁, hz₂⟩ := mem_filter.1 hz
-          by_cases h0 : T σ x z = 0
-          · refine mem_union_right _ (mem_filter.2 ⟨hz₁, fun h => hz₂ ?_⟩)
-            rw [h0, h, sub_self, abs_zero]
-          · exact mem_union_left _ (mem_filter.2 ⟨hz₁, h0⟩)
+          let S : Finset (ZMod P) := {z | Y σ z}
+          let d (z : ZMod P) := |T σ x z - T' σ x z|
+          have hcard : #{z ∈ S | d z ≠ 0} ≤ 2 * HP.K := by
+            refine le_trans (card_le_card fun z hz => ?_) ((card_union_le _ _).trans
+              ((add_le_add (hT.row σ x) (hT'.row σ x)).trans_eq (two_mul _).symm))
+            obtain ⟨hz₁, hz₂⟩ := mem_filter.1 hz
+            by_cases h0 : T σ x z = 0
+            · refine mem_union_right _ (mem_filter.2 ⟨hz₁, fun h => hz₂ ?_⟩)
+              simp [d, h0, h]
+            · exact mem_union_left _ (mem_filter.2 ⟨hz₁, h0⟩)
+          change |∑ z ∈ S, d z| ^ 4 ≤ ((2 * HP.K : ℕ) : ℝ) ^ 3 * ∑ z ∈ S, d z ^ 4
+          rw [← sum_filter_ne_zero S]
+          refine (Finset.abs_sum_pow_four_le _ d hcard).trans ?_
+          simp only [d, abs_abs]
+          refine mul_le_mul_of_nonneg_left ?_ (by positivity)
+          exact sum_le_sum_of_subset_of_nonneg (filter_subset _ _) fun _ _ _ => by positivity
       _ ≤ ((2 * HP.K : ℕ) : ℝ) ^ 4 * (subConst HP * e) ^ 4 :=
           mul_le_mul h3 hrow (rowNormPow_nonneg hNu _) (by positivity)
       _ = _ := by push_cast; ring
   -- the difference of the vectors
   have hg : vertexNormPow 4 P (rate τ.frame.u) X g ≤
       (tableCap HP * HP.K * colCap HP * ((2 : ℝ) ^ ((τ.frame.u : ℝ) - τ.frame.a) * e')) ^ 4 := by
-    have hpt (σ : Environment P 3) : ∑ x ∈ ({x | X σ x} : Finset (ZMod P)), |g σ x| ^ 4 ≤
-        (HP.K : ℝ) ^ 3 * tableCap HP ^ 4 * (colCap HP *
-          ∑ z ∈ ({z | Y σ z} : Finset (ZMod P)), |W z - W' σ z| ^ 4) := by
-      have hone (x : ZMod P) : |g σ x| ^ 4 ≤ (HP.K : ℝ) ^ 3 * tableCap HP ^ 4 *
-          ∑ z ∈ ({z | Y σ z} : Finset (ZMod P)),
-            if T' σ x z ≠ 0 then |W z - W' σ z| ^ 4 else 0 := by
-        have hg0 : 0 ≤ g σ x := sum_nonneg fun z _ => mul_nonneg (hT'.mem σ x z).1 (abs_nonneg _)
-        rw [abs_of_nonneg hg0]
-        refine (sparse_sum_pow_le _ (fun z _ => mul_nonneg (hT'.mem σ x z).1 (abs_nonneg _))
-          (k := HP.K) (le_trans (card_le_card fun z hz => ?_) (hT'.row σ x))).trans ?_
-        · obtain ⟨hz₁, hz₂⟩ := mem_filter.1 hz
-          exact mem_filter.2 ⟨hz₁, left_ne_zero_of_mul hz₂⟩
-        · rw [mul_assoc]
-          refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-          rw [mul_sum]
-          refine sum_le_sum fun z _ => ?_
-          split_ifs with h0
-          · rw [mul_pow]
-            exact mul_le_mul_of_nonneg_right
-              (pow_le_pow_left₀ (hT'.mem σ x z).1 (hT'.mem σ x z).2 4) (by positivity)
-          · rw [not_not.1 h0]
-            simp
-      refine (sum_le_sum fun x _ => hone x).trans ?_
-      rw [← mul_sum, sum_comm]
-      refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-      rw [mul_sum]
-      refine sum_le_sum fun z _ => ?_
-      rw [← sum_filter, sum_const, nsmul_eq_mul]
-      exact mul_le_mul_of_nonneg_right (by exact_mod_cast hT'.col σ z hn) (by positivity)
-    have hscale : vertexNormPow 4 P (rate τ.frame.u) X g ≤ (HP.K : ℝ) ^ 3 * tableCap HP ^ 4 *
-        (colCap HP * (rate τ.frame.a / rate τ.frame.u * vertexNormPow 4 P (rate τ.frame.a) Y
-          fun σ z => W z - W' σ z)) := by
-      unfold vertexNormPow
-      have hc : rate τ.frame.a / rate τ.frame.u * (P * rate τ.frame.a)⁻¹ =
-          (P * rate τ.frame.u)⁻¹ := by field_simp
-      rw [← mul_assoc (rate τ.frame.a / rate τ.frame.u), hc, mul_left_comm (colCap HP : ℝ),
-        mul_left_comm ((HP.K : ℝ) ^ 3 * tableCap HP ^ 4)]
-      refine mul_le_mul_of_nonneg_left ?_ (inv_nonneg.2 hNu)
-      rw [mul_expect, mul_expect]
-      exact expect_le_expect fun σ _ => hpt σ
+    have hprod := rowNormPow_product_le (X := X) (Z := Y) (Y := fun _ y => y = (0 : ZMod P))
+      (B := fun σ z _ => |W z - W' σ z|) hP hu hl0
+      (fun σ x z => (abs_of_nonneg (hT'.mem σ x z).1).trans_le (hT'.mem σ x z).2)
+      (fun σ x _ => hT'.row σ x) (fun σ z _ => hT'.col σ z hn)
+    have hscale : vertexNormPow 4 P (rate τ.frame.u) X g ≤
+        (HP.K : ℝ) ^ 3 * tableCap HP ^ 4 * (colCap HP * (rate τ.frame.a / rate τ.frame.u *
+          vertexNormPow 4 P (rate τ.frame.a) Y fun σ z => W z - W' σ z)) := by
+      simpa only [rowNormPow, vertexNormPow, g, filter_eq', mem_univ, ite_true, sum_singleton,
+        abs_abs, mul_assoc] using hprod
     refine hscale.trans ?_
     rw [rate_div_eq_pow]
     have h3 : (HP.K : ℝ) ^ 3 ≤ (HP.K : ℝ) ^ 4 := pow_le_pow_right₀ hK1 (by norm_num)
