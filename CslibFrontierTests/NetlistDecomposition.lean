@@ -58,7 +58,7 @@ def rcDec : Decomposition where
 /-- The decomposition is accepted for the netlist read from `rcText`. -/
 theorem rcDec_check : rcDec.check rcParsed = true := by decide +kernel
 
-example : (okOf (parse rcText)).map (rcDec.check ·) = some true := by decide +kernel
+example : (parse rcText).toOption.map (rcDec.check ·) = some true := by decide +kernel
 
 /-- The trajectories of the RC filter are the joins of its two parts. -/
 example (u : ℝ → Fin 1 → ℝ) (Φ : ℝ → Fin 2 → ℝ) (I : ℝ → Fin 3 → ℝ) (s : Set ℝ) :
@@ -99,7 +99,7 @@ def lpDec : Decomposition where
   probes := [⟨1, .voltage 2 0⟩, ⟨1, .current 0⟩]
 
 /-- The decomposition is accepted for the netlist read from `lpText`. -/
-theorem lpDec_check : (okOf (parse lpText)).map (lpDec.check ·) = some true := by decide +kernel
+theorem lpDec_check : (parse lpText).toOption.map (lpDec.check ·) = some true := by decide +kernel
 
 /-! ### Rejections, with their messages -/
 
