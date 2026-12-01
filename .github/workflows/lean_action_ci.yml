@@ -161,7 +161,8 @@ jobs:
         run: python3 -B -m unittest discover -s tools/playground -p 'test_*.py'
 
   # Holds pull-request and merge-group builds on a standard runner, which is not billed, until
-  # `main` has saved a `.lake` snapshot for the current pins (scripts/ci/cold_cache_gate.py).
+  # `main` has saved the `.lake/packages` entry for the current pins
+  # (scripts/ci/cold_cache_gate.py).
   # `lean-checks` starts whatever this job's result. A pull request waits up to 300 minutes. A merge
   # group waits as long as the merge queue's check timeout allows, counted from the creation of
   # this run; the script reads the timeout from the rules of `main`. Set DISABLE_COLD_CACHE_GATE to
@@ -185,11 +186,11 @@ jobs:
         with:
           fetch-depth: 2
           sparse-checkout: scripts/ci
-      # The prefix is the `restore-keys` value of the `.lake` restore in `lean-checks`.
+      # The key of the `.lake/packages` entry; each push deletes the build snapshot.
       - name: Wait while main builds the first snapshot for these pins
         env:
           GH_TOKEN: ${{ github.token }}
-          LAKE_KEY_PREFIX: lake-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+          LAKE_KEY_PREFIX: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
         run: python3 -B scripts/ci/cold_cache_gate.py
 
   lean-checks:
@@ -202,6 +203,10 @@ jobs:
     runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MAIN_BUILD_RUNNER || github.event_name == 'merge_group' && vars.MERGE_GROUP_RUNNER || 'ubuntu-24.04' }}
     outputs:
       publication: ${{ steps.upload-publication.outputs.artifact-id }}
+      # For `prune-lake-caches`: the two entries to keep. The snapshot key is empty unless this
+      # job saved a snapshot.
+      packages-key: ${{ steps.packages-cache.outputs.cache-primary-key }}
+      snapshot-key: ${{ steps.save-build.outcome == 'success' && steps.lake-cache.outputs.cache-primary-key || '' }}
     permissions:
       contents: read
       # Each consumer reads only successful main merge-group build artifacts.
@@ -218,19 +223,23 @@ jobs:
         continue-on-error: true
         run: python3 -B scripts/ci/runner_disk.py start
       # The steps below do what lean-action did, with bounded cache retries: install the toolchain,
-      # restore and save `.lake` under the same Actions cache key, then build, test and lint.
-      # Experiment of #9913, off unless the repository variable SPLIT_LAKE_RESTORE is `pr` (pull
-      # requests) or `all` (pull requests and merge groups). Such a job restores `.lake/packages`
-      # alone, then the build handoff, and downloads the whole `.lake` snapshot only when either
-      # misses (scripts/cache/README.md). Pushes to `main` and manual runs never take this order.
-      # Neither does a job whose handoff step cannot run (a pull request that does not target
-      # `main`, or one with handoffs disabled), which would only download the packages twice.
-      # `.lake/packages` (the dependencies and their build outputs) changes only with the toolchain
-      # or the manifest, so its entry has no commit in its key and `main` saves it once per pins.
-      # A miss or a failure of this optional step leaves the snapshot restore below to run as
-      # it does without the experiment; the two later steps of the experiment test this step's hit.
+      # restore and save `.lake` in the Actions cache, then build, test and lint. `.lake` is two
+      # entries (scripts/cache/README.md): `.lake/packages`, saved once per toolchain and manifest,
+      # and `.lake/build`, saved by every push to `main`.
       - name: Restore .lake/packages from the Actions cache
         id: packages-cache
+        if: vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ./.lake/packages
+          key: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+      # A build handoff replaces `.lake/build`, so with the repository variable SPLIT_LAKE_RESTORE
+      # set to `pr` (pull requests) or `all` (pull requests and merge groups), a job that has a
+      # handoff tries it first and restores the build snapshot only after a miss (#9913). Pushes
+      # to `main` always restore the snapshot first: staging needs its `.ltar` archives.
+      - name: Choose the restore order
+        id: restore-order
         if: >-
           vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
           vars.DISABLE_BUILD_HANDOFF != 'true' && vars.DISABLE_BUILD_HANDOFF != '1' &&
@@ -238,33 +247,30 @@ jobs:
              vars.DISABLE_PR_BUILD_HANDOFF != 'true' && vars.DISABLE_PR_BUILD_HANDOFF != '1' &&
              (vars.SPLIT_LAKE_RESTORE == 'pr' || vars.SPLIT_LAKE_RESTORE == 'all') ||
            github.event_name == 'merge_group' && vars.SPLIT_LAKE_RESTORE == 'all')
-        continue-on-error: true
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: ./.lake/packages
-          key: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
-      - name: Restore .lake from the Actions cache
+        run: echo "handoff-first=true" >> "$GITHUB_OUTPUT"
+      - name: Restore .lake/build from the Actions cache
         id: lake-cache
         if: >-
           vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
-          steps.packages-cache.outputs.cache-hit != 'true'
+          steps.restore-order.outputs.handoff-first != 'true'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ./.lake/build
+          key: lake-build-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: lake-build-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+      # Transition: remove this step once a push to `main` has deleted the whole-`.lake` snapshots.
+      - name: Restore the earlier whole .lake snapshot
+        id: legacy-lake-cache
+        if: >-
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
+          steps.restore-order.outputs.handoff-first != 'true' &&
+          steps.lake-cache.outputs.cache-matched-key == ''
+        continue-on-error: true
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ./.lake
           key: lake-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}-${{ github.sha }}
           restore-keys: lake-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
-      # Pushes to `main` only ask whether the packages entry exists, to save it after the build.
-      - name: Look up the .lake/packages entry
-        id: packages-lookup
-        if: >-
-          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
-        continue-on-error: true
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: ./.lake/packages
-          key: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
-          lookup-only: true
       # Restore elan and the toolchain from the Actions cache, or install them with retries
       # (.github/actions/install-lean, #1426). lean-action is not used: with every feature off it
       # only reinstalled elan from GitHub releases, without retries, so a release outage failed CI.
@@ -368,20 +374,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
         run: python3 -B scripts/cache_handoff.py restore
-      # With the packages restored on their own, a job whose handoff did not install a build has
-      # no root build yet: restore the whole snapshot, as every job does without the experiment.
-      # It runs after the handoff steps, never over a build that one of them installed.
-      - name: Restore .lake after a build handoff miss
+      # A job that tried its handoff first and got no build from it restores the build snapshot
+      # now. It runs after the handoff steps, never over a build that one of them installed.
+      - name: Restore .lake/build after a build handoff miss
         id: lake-cache-fallback
         if: >-
-          steps.packages-cache.outputs.cache-hit == 'true' &&
+          steps.restore-order.outputs.handoff-first == 'true' &&
           steps.ancestor-handoff.outputs.restored != 'true' &&
           steps.pr-handoff.outputs.restored != 'true'
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
-          path: ./.lake
-          key: lake-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}-${{ github.sha }}
-          restore-keys: lake-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+          path: ./.lake/build
+          key: lake-build-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: lake-build-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
       # Download the outputs that `main` CI uploaded for the nearest uploaded ancestor of this
       # commit, skipping modules that `.lake` already has (scripts/cache/README.md). Skip when an
       # exact PR-base or exact `main`-revision handoff already installed the newest `main` build.
@@ -643,29 +648,40 @@ jobs:
       - name: Stage cache publication
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (vars.LAKE_CACHE_BUCKET != '' || vars.CACHE_SERVER_PUBLISH_ENABLED == 'true')
         run: python3 scripts/cache/publish.py stage "$RUNNER_TEMP/lake-publication"
-      # Saved once per toolchain and manifest: the lookup above found no entry for these pins. The
-      # entry is `.lake/packages` as the library build leaves it: the dependencies' sources and
-      # the module outputs that the build targets import (Mathlib's from its own cache). A push to
-      # `main` does not run `lake lint`, so nothing here links Batteries' `runLinter`, the lint
-      # driver: the entry has it only when the restored snapshot did, and a pull request that reads
-      # an entry without it links it before linting. Optional, like the lookup.
-      - name: Save .lake/packages to the Actions cache
+      # The packages entry is saved once per toolchain and manifest, when its restore above found
+      # none. A push to `main` does not run `lake lint`, so it first links Batteries' `runLinter`,
+      # which every reader of the entry would otherwise link again. The entry is saved only when
+      # that link succeeded (`outcome`, since `continue-on-error` makes the conclusion a success
+      # either way): a key is written once, so an entry saved without the driver would stay that
+      # way until the pins change. After a failed link the next push to `main` tries again. Both
+      # steps are optional.
+      - name: Build the lint driver for the packages entry
+        id: lint-driver
         if: >-
           ${{ !cancelled() &&
               github.event_name == 'push' && github.ref == 'refs/heads/main' &&
               vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
-              steps.packages-lookup.outcome == 'success' &&
-              steps.packages-lookup.outputs.cache-hit != 'true' &&
+              steps.packages-cache.outputs.cache-primary-key != '' &&
+              steps.packages-cache.outputs.cache-hit != 'true' &&
               steps.build.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        run: lake build batteries/runLinter
+      - name: Save .lake/packages to the Actions cache
+        if: >-
+          ${{ !cancelled() &&
+              github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+              steps.build.outcome == 'success' && steps.lint-driver.outcome == 'success' }}
         continue-on-error: true
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ./.lake/packages
-          key: ${{ steps.packages-lookup.outputs.cache-primary-key }}
+          key: ${{ steps.packages-cache.outputs.cache-primary-key }}
       # Retain archives produced by staging alongside the validated build outputs. A later
       # check or staging failure still leaves reusable outputs, but never authorizes publication.
       # Cancellation before this point forfeits the snapshot; ordinary cache-save failures warn.
-      - name: Save .lake to the Actions cache
+      - name: Save .lake/build to the Actions cache
+        id: save-build
         if: >-
           ${{ !cancelled() &&
               github.event_name == 'push' && github.ref == 'refs/heads/main' &&
@@ -674,7 +690,7 @@ jobs:
               steps.build.outcome == 'success' }}
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
-          path: ./.lake
+          path: ./.lake/build
           key: ${{ steps.lake-cache.outputs.cache-primary-key }}
       # Publishers consume this run's own package, never a PR/other-run artifact.
       - name: Hand off staged files to the enabled publishers
@@ -693,6 +709,31 @@ jobs:
           steps.disk-sample.outcome == 'success'
         continue-on-error: true
         run: python3 -B scripts/ci/runner_disk.py report
+  # Two build snapshots do not fit in the 10 GB Actions cache, and GitHub would evict entries that
+  # jobs are reading, so once a push to `main` has saved its snapshot, the other `lake-` entries
+  # of `main` are deleted (scripts/cache/README.md). This job holds the write access to Actions
+  # that the deletion needs; `lean-checks`, which also builds pull requests and merge groups,
+  # does not. Optional: a failure here fails neither the run nor the required check.
+  prune-lake-caches:
+    needs: lean-checks
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          needs.lean-checks.outputs.snapshot-key != '' }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Delete superseded .lake entries from the Actions cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGES_KEY: ${{ needs.lean-checks.outputs.packages-key }}
+          SNAPSHOT_KEY: ${{ needs.lean-checks.outputs.snapshot-key }}
+        run: python3 -B scripts/ci/prune_lake_caches.py
+
   # Keep the existing required-check context while source-only and Lean validation overlap. The
   # Lean job may prepare an unused publication artifact when source validation fails, but no
   # publisher consumes it unless this aggregator succeeds.
