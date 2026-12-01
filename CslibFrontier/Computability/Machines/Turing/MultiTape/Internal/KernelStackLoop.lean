@@ -441,12 +441,12 @@ private lemma runs_pop_nil (c f p : List Bool) (oc os : ℤ) (out : List Bool) :
   runs_pair 5 3 _ (by simpa using runsBetween_popFrame_nil (input := input) os 0 out)
     (fun j h5 h3 => by fin_cases j <;> simp_all)
 
-private lemma runs_pop_frame (c f p u rest : List Bool) (oc os : ℤ) (out : List Bool) :
-    RunsBetween (popM (kk := kk)) (cfgS input c f [] p (frame u ++ rest) oc os 0 0 out)
-      (cfgS input c f (frame (true :: u)) p rest oc (os + (frame u).length)
-        (frame (true :: u)).length 0 out) (2 * u.length + 3)
+private lemma runs_pop_delimit (c f p u rest : List Bool) (oc os : ℤ) (out : List Bool) :
+    RunsBetween (popM (kk := kk)) (cfgS input c f [] p (delimit u ++ rest) oc os 0 0 out)
+      (cfgS input c f (delimit (true :: u)) p rest oc (os + (delimit u).length)
+        (delimit (true :: u)).length 0 out) (2 * u.length + 3)
       (2 * (2 * u.length + 3 + 1) + (kk + 6 - 2)) :=
-  runs_pair 5 3 _ (by simpa using runsBetween_popFrame_frame (input := input) u rest os 0 out)
+  runs_pair 5 3 _ (by simpa using runsBetween_popFrame_delimit (input := input) u rest os 0 out)
     (fun j h5 h3 => by fin_cases j <;> simp_all)
 
 /-- Moving the round word to the front of the current value. -/
@@ -473,8 +473,8 @@ private lemma runs_backPS (c f r p st : List Bool) (oc os : ℤ) (out : List Boo
 noncomputable def eraseM := eraseFrame.extendTapes (tapeEmb (nm (kk := kk) 1))
 
 private lemma runs_erase (u rest f r p st : List Bool) (oc os : ℤ) (out : List Bool) :
-    RunsBetween (eraseM (kk := kk)) (cfgS input (frame u ++ rest) f r p st oc os 0 0 out)
-      (cfgS input rest f r p st (oc + (frame u).length) os 0 0 out) (2 * u.length + 1)
+    RunsBetween (eraseM (kk := kk)) (cfgS input (delimit u ++ rest) f r p st oc os 0 0 out)
+      (cfgS input rest f r p st (oc + (delimit u).length) os 0 0 out) (2 * u.length + 1)
       (2 * u.length + 1 + 1 + (kk + 6 - 1)) :=
   runs_one 1 (by simpa using runsBetween_eraseFrame (input := input) u rest oc out)
     (fun j h1 => by fin_cases j <;> simp_all)
@@ -511,32 +511,32 @@ noncomputable def body {SH SP SN : Type*} (tH : MultiTapeTM kk Bool SH)
   (clearM (kk := kk) 2).seq (popM.seq (backRC.seq ((pushM tP).seq ((nextM tN).seq (eraseM.seq
     ((clearM 1).seq (copyM.seq ((clearM 3).seq (seekM.seq (backPS.seq (haltM tH)))))))))))
 
-/-- **One round**, from the current value `ea` and a stack whose top frame `frame u` pops to the
+/-- **One round**, from the current value `ea` and a stack whose top frame `delimit u` pops to the
 round word, to the next value `ea'` and the stack with the frames `X` pushed. -/
 private theorem runs_round {SH SP SN : Type*} {tH : MultiTapeTM kk Bool SH}
     {tP : MultiTapeTM kk Bool SP} {tN : MultiTapeTM kk Bool SN}
     {ea f st0 u rest X ea' f' : List Bool} {os os' : ℤ} {tpop spop tp sp tn sn th sh : ℕ}
     (hpop : RunsBetween (popM (kk := kk)) (cfgS input ea [] [] [] st0 0 os 0 0 [])
-      (cfgS input ea [] (frame u) [] rest 0 os' (frame u).length 0 []) tpop spop)
-    (hP : TransformsTapes tP (fun inp ws => inp = frame u ++ ea ∧ ws = fun _ => [])
+      (cfgS input ea [] (delimit u) [] rest 0 os' (delimit u).length 0 []) tpop spop)
+    (hP : TransformsTapes tP (fun inp ws => inp = delimit u ++ ea ∧ ws = fun _ => [])
       (fun _ _ ws' e => ws' = (fun _ => []) ∧ e = X) tp sp)
-    (hN : TransformsTapes tN (fun inp ws => inp = frame u ++ ea ∧ ws = fun _ => [])
+    (hN : TransformsTapes tN (fun inp ws => inp = delimit u ++ ea ∧ ws = fun _ => [])
       (fun _ _ ws' e => ws' = (fun _ => []) ∧ e = ea') tn sn)
     (hH : TransformsTapes tH (fun inp ws => inp = ea' ∧ ws = fun _ => [])
       (fun _ _ ws' e => ws' = (fun _ => []) ∧ e = f') th sh) :
     RunsBetween (body tH tP tN) (cfgS input ea f [] [] st0 0 os 0 0 [])
       (cfgS input ea' f' [] [] (X ++ rest) 0 (os' - X.length) 0 0 [])
       (tpop + tp + tn + th +
-        8 * ((frame u).length + ea.length + ea'.length + X.length + f.length + f'.length) + 42)
+        8 * ((delimit u).length + ea.length + ea'.length + X.length + f.length + f'.length) + 42)
       (spop + sp + sn + sh +
-        10 * ((frame u).length + ea.length + ea'.length + X.length + f.length + f'.length) +
+        10 * ((delimit u).length + ea.length + ea'.length + X.length + f.length + f'.length) +
           20 * kk + 200) := by
   have r1 := runs_clearF (input := input) (kk := kk) ea f [] [] st0 0 os []
-  have r3 := runs_backRC (input := input) (kk := kk) ea [] (frame u) [] rest 0 os' []
-  have r4 := runs_push (input := input) (kk := kk) hP [] [] rest (0 - (frame u).length) os' []
-  have r5 := runs_next (input := input) (kk := kk) hN [] X rest (0 - (frame u).length) os' []
+  have r3 := runs_backRC (input := input) (kk := kk) ea [] (delimit u) [] rest 0 os' []
+  have r4 := runs_push (input := input) (kk := kk) hP [] [] rest (0 - (delimit u).length) os' []
+  have r5 := runs_next (input := input) (kk := kk) hN [] X rest (0 - (delimit u).length) os' []
   have r6 := runs_erase (input := input) (kk := kk) u ea [] ea' X rest
-    (0 - (frame u).length) os' []
+    (0 - (delimit u).length) os' []
   rw [sub_add_cancel] at r6
   have r7 := runs_clearC (input := input) (kk := kk) ea [] ea' X rest 0 os' []
   have r8 := runs_copy (input := input) (kk := kk) [] ea' X rest 0 os' []
@@ -544,7 +544,7 @@ private theorem runs_round {SH SP SN : Type*} {tH : MultiTapeTM kk Bool SH}
   have r10 := runs_seek (input := input) (kk := kk) ea' [] [] X rest 0 os' []
   have r11 := runs_backPS (input := input) (kk := kk) ea' [] [] X rest 0 os' []
   have r12 := runs_halt (input := input) (kk := kk) hH [] [] (X ++ rest) 0 (os' - X.length) []
-  have hu := length_frame u
+  have hu := length_delimit u
   refine (r1.seq (hpop.seq (r3.seq (r4.seq (r5.seq (r6.seq (r7.seq (r8.seq (r9.seq (r10.seq
     (r11.seq r12))))))))))).mono ?_ ?_
   · omega
@@ -563,25 +563,25 @@ variable {γ : Type*} {encG : γ ↪ List Bool}
 private lemma runs_pop_stack (ea : List Bool) (stk : List γ) :
     RunsBetween (popM (kk := kk))
       (cfgS input ea [] [] [] (encList encG stk) 0 (-((encList encG stk).length : ℤ)) 0 0 [])
-      (cfgS input ea [] (frame (encOption encG stk.head?)) [] (encList encG stk.tail) 0
-        (-((encList encG stk.tail).length : ℤ)) (frame (encOption encG stk.head?)).length 0 [])
-      (frame (encOption encG stk.head?)).length
-      (2 * ((frame (encOption encG stk.head?)).length + 1) + (kk + 6 - 2)) := by
+      (cfgS input ea [] (delimit (encOption encG stk.head?)) [] (encList encG stk.tail) 0
+        (-((encList encG stk.tail).length : ℤ)) (delimit (encOption encG stk.head?)).length 0 [])
+      (delimit (encOption encG stk.head?)).length
+      (2 * ((delimit (encOption encG stk.head?)).length + 1) + (kk + 6 - 2)) := by
   cases stk with
   | nil =>
     have := runs_pop_nil (input := input) (kk := kk) ea [] [] 0 0 []
-    simpa [encOption_none, frame_nil] using this
+    simpa [encOption_none, delimit_nil] using this
   | cons g t =>
-    have := runs_pop_frame (input := input) (kk := kk) ea [] [] (encG g) (encList encG t) 0
+    have := runs_pop_delimit (input := input) (kk := kk) ea [] [] (encG g) (encList encG t) 0
       (-((encList encG (g :: t)).length : ℤ)) []
-    have ho : -((encList encG (g :: t)).length : ℤ) + (frame (encG g)).length =
+    have ho : -((encList encG (g :: t)).length : ℤ) + (delimit (encG g)).length =
         -((encList encG t).length : ℤ) := by
       simp only [encList_cons, List.length_append, Nat.cast_add]
       ring
     rw [ho] at this
     refine (by simpa [encOption_some] using this : RunsBetween _ _ _ _ _).mono ?_ ?_
-    · simp [length_frame]
-    · simp [length_frame]
+    · simp [length_delimit]
+    · simp [length_delimit]
 
 end Stack
 
@@ -617,7 +617,7 @@ private def cfgL (encA : α ↪ List Bool) (encG : γ ↪ List Bool) (halt : α 
     (round : Option γ × α → List γ × α)
     (TH : α → ℕ) (TP TN : Option γ × α → ℕ) (s : ℕ → α × List γ) (i : ℕ) : ℕ :=
   TP (zIn s i) + TN (zIn s i) + TH (round (zIn s i)).2 +
-    9 * ((frame (encOption encG (s i).2.head?)).length + (encA (s i).1).length +
+    9 * ((delimit (encOption encG (s i).2.head?)).length + (encA (s i).1).length +
       (encA (round (zIn s i)).2).length + (encList encG (round (zIn s i)).1).length + 2) + 42
 
 /-- A bound on the space of round `i`. -/
@@ -625,7 +625,7 @@ private def cfgL (encA : α ↪ List Bool) (encG : γ ↪ List Bool) (halt : α 
     (round : Option γ × α → List γ × α)
     (SH' : α → ℕ) (SP' SN' : Option γ × α → ℕ) (kk : ℕ) (s : ℕ → α × List γ) (i : ℕ) : ℕ :=
   SP' (zIn s i) + SN' (zIn s i) + SH' (round (zIn s i)).2 +
-    12 * ((frame (encOption encG (s i).2.head?)).length + (encA (s i).1).length +
+    12 * ((delimit (encOption encG (s i).2.head?)).length + (encA (s i).1).length +
       (encA (round (zIn s i)).2).length + (encList encG (round (zIn s i)).1).length + 2) +
     21 * kk + 220
 
@@ -637,10 +637,10 @@ theorem runs_stackLoop
     (hH : ∀ a, TransformsTapes tH (fun inp ws => inp = encA a ∧ ws = fun _ => [])
       (fun _ _ ws' e => ws' = (fun _ => []) ∧ e = [halt a]) (TH a) (SH' a))
     (hP : ∀ z, TransformsTapes tP
-      (fun inp ws => inp = frame (encOption encG z.1) ++ encA z.2 ∧ ws = fun _ => [])
+      (fun inp ws => inp = delimit (encOption encG z.1) ++ encA z.2 ∧ ws = fun _ => [])
       (fun _ _ ws' e => ws' = (fun _ => []) ∧ e = encList encG (round z).1) (TP z) (SP' z))
     (hN : ∀ z, TransformsTapes tN
-      (fun inp ws => inp = frame (encOption encG z.1) ++ encA z.2 ∧ ws = fun _ => [])
+      (fun inp ws => inp = delimit (encOption encG z.1) ++ encA z.2 ∧ ws = fun _ => [])
       (fun _ _ ws' e => ws' = (fun _ => []) ∧ e = encA (round z).2) (TN z) (SN' z))
     {tinit sinit : ℕ} (s : ℕ → α × List γ) (n : ℕ)
     (hI : TransformsTapes tI (fun inp ws => inp = input ∧ ws = fun _ => [])

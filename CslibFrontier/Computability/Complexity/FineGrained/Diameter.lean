@@ -620,48 +620,48 @@ theorem streamEmit_eq_parseRun {enc : β ↪ List Bool} (s : ParseState) (l : Li
   | cons b l ih => rw [streamEmit, ih, parseRun, encList_append]
 
 /-- In the second phase, a frame `[true, b₁, …, true, bₙ, false]` is one vector. -/
-theorem parseRun_frame_snd (i k : ℕ) (v : List Bool) (rest : List Bool) :
-    parseRun f g ((((true, false), false), i), k) (frame v ++ rest) =
+theorem parseRun_delimit_snd (i k : ℕ) (v : List Bool) (rest : List Bool) :
+    parseRun f g ((((true, false), false), i), k) (delimit v ++ rest) =
       bitsOut (f k) i v ++ g true k ++ parseRun f g ((((true, false), false), 0), k + 1) rest := by
   induction v generalizing i with
   | nil => simp [parseRun, parseEmit, parseStep, bitsOut]
   | cons b v ih =>
-    simp only [frame_cons, List.cons_append, parseRun, parseEmit, parseStep, bitsOut]
+    simp only [delimit_cons, List.cons_append, parseRun, parseEmit, parseStep, bitsOut]
     simp [ih, List.append_assoc]
 
 /-- In the second phase, the frames of a list of vectors. -/
 theorem parseRun_frames_snd (k : ℕ) (vs : List (List Bool)) (rest : List Bool) :
-    parseRun f g ((((true, false), false), 0), k) (vs.flatMap frame ++ rest) =
+    parseRun f g ((((true, false), false), 0), k) (vs.flatMap delimit ++ rest) =
       vecsOut f (g true) k vs ++
         parseRun f g ((((true, false), false), 0), k + vs.length) rest := by
   induction vs generalizing k with
   | nil => simp [vecsOut]
   | cons v vs ih =>
-    rw [List.flatMap_cons, List.append_assoc, parseRun_frame_snd, ih]
+    rw [List.flatMap_cons, List.append_assoc, parseRun_delimit_snd, ih]
     simp [vecsOut, List.append_assoc, Nat.add_assoc, Nat.add_comm 1 vs.length]
 
 /-- In the first phase, the outer frame marks each bit `c` of the inner frames as `[true, c]`. -/
-theorem parseRun_frame_fst (i k : ℕ) (v : List Bool) (rest : List Bool) :
+theorem parseRun_delimit_fst (i k : ℕ) (v : List Bool) (rest : List Bool) :
     parseRun f g ((((false, false), false), i), k)
-        ((frame v).flatMap (fun b => [true, b]) ++ rest) =
+        ((delimit v).flatMap (fun b => [true, b]) ++ rest) =
       bitsOut (f k) i v ++ g false k ++
         parseRun f g ((((false, false), false), 0), k + 1) rest := by
   induction v generalizing i with
   | nil => simp [parseRun, parseEmit, parseStep, bitsOut]
   | cons b v ih =>
-    simp only [frame_cons, List.flatMap_cons, List.cons_append, List.nil_append]
+    simp only [delimit_cons, List.flatMap_cons, List.cons_append, List.nil_append]
     cases b <;> simp [parseRun, parseEmit, parseStep, bitsOut, ih, List.append_assoc]
 
 /-- In the first phase, the outer frame of the inner frames of a list of vectors. -/
 theorem parseRun_frames_fst (k : ℕ) (vs : List (List Bool)) (rest : List Bool) :
     parseRun f g ((((false, false), false), 0), k)
-        ((vs.flatMap frame).flatMap (fun b => [true, b]) ++ rest) =
+        ((vs.flatMap delimit).flatMap (fun b => [true, b]) ++ rest) =
       vecsOut f (g false) k vs ++
         parseRun f g ((((false, false), false), 0), k + vs.length) rest := by
   induction vs generalizing k with
   | nil => simp [vecsOut]
   | cons v vs ih =>
-    rw [List.flatMap_cons, List.flatMap_append, List.append_assoc, parseRun_frame_fst, ih]
+    rw [List.flatMap_cons, List.flatMap_append, List.append_assoc, parseRun_delimit_fst, ih]
     simp [vecsOut, List.append_assoc, Nat.add_assoc, Nat.add_comm 1 vs.length]
 
 /-- **The parser on an encoded instance**: it emits the outputs of the first list, then those of
@@ -669,10 +669,10 @@ the second, numbering the vectors of both lists consecutively. -/
 theorem parseRun_encOV (p : List (List Bool) × List (List Bool)) :
     parseRun f g ((((false, false), false), 0), 0) (encOV p) =
       vecsOut f (g false) 0 p.1 ++ vecsOut f (g true) p.1.length p.2 := by
-  have hl (l : List (List Bool)) : encList encBits l = l.flatMap frame := rfl
-  have e : encOV p = (p.1.flatMap frame).flatMap (fun b => [true, b]) ++
-      (false :: p.2.flatMap frame ++ []) := by
-    simp only [encOV, encPair_apply, frame_eq, hl, List.append_nil, List.append_assoc,
+  have hl (l : List (List Bool)) : encList encBits l = l.flatMap delimit := rfl
+  have e : encOV p = (p.1.flatMap delimit).flatMap (fun b => [true, b]) ++
+      (false :: p.2.flatMap delimit ++ []) := by
+    simp only [encOV, encPair_apply, delimit_eq, hl, List.append_nil, List.append_assoc,
       List.singleton_append]
   have h₁ : parseStep (((((false, false), false), 0), 0 + p.1.length), false) =
       ((((true, false), false), 0), p.1.length) := by simp [parseStep]

@@ -1,0 +1,707 @@
+(kicad_sch (version 20250114) (generator "eeschema") (generator_version "10.0") (uuid "afb33c63-759a-4136-a6a1-a07cd92b2968") (paper "A4") (lib_symbols 	(symbol "Device:R"
+		(pin_numbers
+			(hide yes)
+		)
+		(pin_names
+			(offset 0)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "R"
+			(at 2.032 0 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "R"
+			(at 0 0 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at -1.778 0 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "R res resistor"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "R_*"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "R_0_1"
+			(rectangle
+				(start -1.016 -2.54)
+				(end 1.016 2.54)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "R_1_1"
+			(pin passive line
+				(at 0 3.81 270)
+				(length 1.27)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 0 -3.81 90)
+				(length 1.27)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+	(symbol "Simulation_SPICE:VDC"
+		(pin_numbers
+			(hide yes)
+		)
+		(pin_names
+			(offset 0.0254)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "V"
+			(at 2.54 2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "1"
+			(at 2.54 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://ngspice.sourceforge.io/docs/ngspice-html-manual/manual.xhtml#sec_Independent_Sources_for"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Voltage source, DC"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sim.Pins" "1=+ 2=-"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sim.Type" "DC"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sim.Device" "V"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "ki_keywords" "simulation"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "VDC_0_0"
+			(polyline
+				(pts
+					(xy -1.27 0.254) (xy 1.27 0.254)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy -0.762 -0.254) (xy -1.27 -0.254)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0.254 -0.254) (xy -0.254 -0.254)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 1.27 -0.254) (xy 0.762 -0.254)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(text "+"
+				(at 0 1.905 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+		)
+		(symbol "VDC_0_1"
+			(circle
+				(center 0 0)
+				(radius 2.54)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+		)
+		(symbol "VDC_1_1"
+			(pin passive line
+				(at 0 5.08 270)
+				(length 2.54)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 0 -5.08 90)
+				(length 2.54)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+	(symbol "Simulation_SPICE:0"
+		(power global)
+		(pin_numbers
+			(hide yes)
+		)
+		(pin_names
+			(offset 0)
+			(hide yes)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "#GND"
+			(at 0 -5.08 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "0"
+			(at 0 -2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://ngspice.sourceforge.io/docs/ngspice-html-manual/manual.xhtml#subsec_Circuit_elements__device"
+			(at 0 -10.16 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "0V reference potential for simulation"
+			(at 0 -7.62 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "simulation"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "0_0_1"
+			(polyline
+				(pts
+					(xy -1.27 0) (xy 0 -1.27) (xy 1.27 0) (xy -1.27 0)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "0_1_1"
+			(pin power_in line
+				(at 0 0 0)
+				(length 0)
+				(name ""
+					(effects
+						(font
+							(size 1.016 1.016)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.016 1.016)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+	(symbol "Simulation_SPICE:OPAMP"
+		(pin_names
+			(offset 0.254)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "U"
+			(at 3.81 3.175 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "${SIM.PARAMS}"
+			(at 3.81 -3.175 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://ngspice.sourceforge.io/docs/ngspice-html-manual/manual.xhtml#sec__SUBCKT_Subcircuits"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Operational amplifier, single"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sim.Pins" "1=in+ 2=in- 3=vcc 4=vee 5=out"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sim.Device" "SUBCKT"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Sim.Library" "${KICAD9_SYMBOL_DIR}/Simulation_SPICE.sp"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Sim.Name" "kicad_builtin_opamp"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "simulation"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "OPAMP_0_1"
+			(polyline
+				(pts
+					(xy 5.08 0) (xy -5.08 5.08) (xy -5.08 -5.08) (xy 5.08 0)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+		)
+		(symbol "OPAMP_1_1"
+			(pin input line
+				(at -7.62 2.54 0)
+				(length 2.54)
+				(name "+"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin input line
+				(at -7.62 -2.54 0)
+				(length 2.54)
+				(name "-"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin power_in line
+				(at -2.54 7.62 270)
+				(length 3.81)
+				(name "V+"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "3"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin power_in line
+				(at -2.54 -7.62 90)
+				(length 3.81)
+				(name "V-"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "4"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin output line
+				(at 7.62 0 180)
+				(length 2.54)
+				(name ""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "5"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+) (symbol (lib_id "Simulation_SPICE:VDC") (at 30 50 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "266fd249-5366-47c2-8392-77a5b877729e") (property "Reference" "V1" (at 32 50 0) (effects (font (size 1.27 1.27)) )) (property "Value" "1" (at 32 52 0) (effects (font (size 1.27 1.27)) )) (property "Footprint" "" (at 30 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 30 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Sim.Device" "V" (at 30 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Sim.Type" "DC" (at 30 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Sim.Pins" "1=+ 2=-" (at 30 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "1fa4026a-5c4f-41c1-932f-65a4706aedc3")) (pin "2" (uuid "ee68f402-a58d-4750-9e72-2f51c756ce85")) (instances (project "tiny" (path "/afb33c63-759a-4136-a6a1-a07cd92b2968" (reference "V1") (unit 1))))) (label "in" (at 30 44.92 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "abafb521-15f4-429d-be5f-052bd0c7a351")) (symbol (lib_id "Simulation_SPICE:0") (at 30 55.08 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "36235e25-3eb6-42fa-8a72-7c5c7c43d7e3") (property "Reference" "#GND1" (at 32 55.08 0) (effects (font (size 1.27 1.27)) )) (property "Value" "0" (at 32 57.08 0) (effects (font (size 1.27 1.27)) )) (property "Footprint" "" (at 30 55.08 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 30 55.08 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "d5483965-b8d1-4ec0-ab7b-bd3d46f73fcc")) (instances (project "tiny" (path "/afb33c63-759a-4136-a6a1-a07cd92b2968" (reference "#GND1") (unit 1))))) (symbol (lib_id "Device:R") (at 50 50 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "e1d06508-bae1-49b2-b0ac-93daf9f19342") (property "Reference" "R1" (at 52 50 0) (effects (font (size 1.27 1.27)) )) (property "Value" "1k" (at 52 52 0) (effects (font (size 1.27 1.27)) )) (property "Footprint" "" (at 50 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 50 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "e9d291e4-db6b-49c9-b0c9-ad99e42744bd")) (pin "2" (uuid "6cc62585-5e56-4aa1-ad34-6672dfbffc6b")) (instances (project "tiny" (path "/afb33c63-759a-4136-a6a1-a07cd92b2968" (reference "R1") (unit 1))))) (label "in" (at 50 46.19 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "7caf6b0b-5167-416a-96a0-c580020070d9")) (label "mid" (at 50 53.81 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "1bcde70d-fb09-4679-bbf9-4ab5f000dfbd")) (sheet (at 70 45) (size 15 10) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "ae645870-e6a7-45e1-9b0f-1906c9052114") (property "Sheetname" "stage1" (at 70 44 0) (effects (font (size 1.27 1.27)) )) (property "Sheetfile" "stage.kicad_sch" (at 70 56 0) (effects (font (size 1.27 1.27)) )) (pin "a" input (at 70 50 180) (effects (font (size 1.27 1.27)) (justify left)) (uuid "d7bb5935-14fb-4496-a6cb-4d40e1829442")) (pin "b" output (at 85 50 0) (effects (font (size 1.27 1.27)) (justify right)) (uuid "a25a7b41-2af9-4629-a92c-ccb87b017130")) (instances (project "tiny" (path "/afb33c63-759a-4136-a6a1-a07cd92b2968" (page "2"))))) (label "mid" (at 70 50 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "45b79247-202a-4c0d-b885-b19f16811843")) (label "out1" (at 85 50 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "c53e802b-5d23-4a3d-9dbf-7a32a5b1279b")) (symbol (lib_id "Simulation_SPICE:OPAMP") (at 110 50 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "9afbfc4d-c424-4b0e-9f8e-9f4200345bf5") (property "Reference" "U1" (at 112 50 0) (effects (font (size 1.27 1.27)) )) (property "Value" "myop" (at 112 52 0) (effects (font (size 1.27 1.27)) )) (property "Footprint" "" (at 110 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 110 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Sim.Device" "SUBCKT" (at 110 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Sim.Library" "opamp.lib" (at 110 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Sim.Name" "myop" (at 110 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Sim.Pins" "1=inp 2=inn 3=vp 4=vn 5=out" (at 110 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "be22ec9c-10da-4c96-8794-455cf80ae977")) (pin "2" (uuid "b9652a2c-eadf-4166-8af2-c9729a83e800")) (pin "3" (uuid "90ac40da-33c2-4e20-a91c-716b4f8172c6")) (pin "4" (uuid "87f46247-453c-4e10-a712-366052c29840")) (pin "5" (uuid "23dc8fd3-64cc-4ae4-9fb7-552d64a3b20a")) (instances (project "tiny" (path "/afb33c63-759a-4136-a6a1-a07cd92b2968" (reference "U1") (unit 1))))) (label "out1" (at 102.38 47.46 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "b4524f46-5a25-43a6-8209-cdfbd69ed52c")) (label "fb" (at 102.38 52.54 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "77693696-02b4-4047-9174-4246ec3f3e80")) (label "vp" (at 107.46 42.38 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "b48649d0-1dcc-44b7-b168-499d7435ac4f")) (label "vn" (at 107.46 57.62 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "66820872-a62e-41da-9cba-66417ee29951")) (label "fb" (at 117.62 50 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "61dc14ad-01d6-4286-9e6b-bceebc5a9e48")) (sheet (at 130 45) (size 15 10) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "6fff906f-57dd-4338-a8ff-9a96e300e355") (property "Sheetname" "stage2" (at 130 44 0) (effects (font (size 1.27 1.27)) )) (property "Sheetfile" "stage.kicad_sch" (at 130 56 0) (effects (font (size 1.27 1.27)) )) (pin "a" input (at 130 50 180) (effects (font (size 1.27 1.27)) (justify left)) (uuid "ea1823c3-1b4e-4eaf-94ee-48e661790a71")) (pin "b" output (at 145 50 0) (effects (font (size 1.27 1.27)) (justify right)) (uuid "1187b0e2-90fc-427d-b32e-08c230a03c64")) (instances (project "tiny" (path "/afb33c63-759a-4136-a6a1-a07cd92b2968" (page "3"))))) (label "fb" (at 130 50 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "4261dc25-2f77-481e-880f-c6d6975a7a03")) (label "out2" (at 145 50 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "068373a6-7a47-4e36-b728-a3ec9728f53f")) (symbol (lib_id "Device:R") (at 160 50 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "fd686f1f-5c45-4263-8736-e7aa45200f32") (property "Reference" "R2" (at 162 50 0) (effects (font (size 1.27 1.27)) )) (property "Value" "10k" (at 162 52 0) (effects (font (size 1.27 1.27)) )) (property "Footprint" "" (at 160 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 160 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "bfb0689b-bdb6-47fc-af26-65a3de7b29cc")) (pin "2" (uuid "f1affbea-ab76-4aeb-992d-797632d7f9a2")) (instances (project "tiny" (path "/afb33c63-759a-4136-a6a1-a07cd92b2968" (reference "R2") (unit 1))))) (label "out2" (at 160 46.19 0) (effects (font (size 1.27 1.27)) (justify left)) (uuid "cf1483c8-6e29-4ccb-9837-6ead9afbb7fd")) (symbol (lib_id "Simulation_SPICE:0") (at 160 53.81 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "cd505fa0-8c52-4531-b90d-7321fdd08c2d") (property "Reference" "#GND2" (at 162 53.81 0) (effects (font (size 1.27 1.27)) )) (property "Value" "0" (at 162 55.81 0) (effects (font (size 1.27 1.27)) )) (property "Footprint" "" (at 160 53.81 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 160 53.81 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "6939764b-49a5-43ad-bcd6-048dd81636bd")) (instances (project "tiny" (path "/afb33c63-759a-4136-a6a1-a07cd92b2968" (reference "#GND2") (unit 1))))) (sheet_instances (path "/" (page "1"))) (embedded_fonts no))

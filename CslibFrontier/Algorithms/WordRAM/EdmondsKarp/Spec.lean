@@ -10,10 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.GomoryHu.WeightedCut
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core
+public import CslibFrontier.Computability.WordRAM.Realization.ArrayFill
 import CslibFrontier.Algorithms.Lean.MaxFlow.EdmondsKarp
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.BfsSemantics
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Bounds
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Internal
+import CslibFrontier.Algorithms.WordRAM.ResidualBfs.Semantics
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
 import Mathlib.Tactic.Linarith
@@ -47,6 +49,7 @@ namespace Cslib.Algorithms.WordRAM.EdmondsKarp
 open Cslib.Algorithms.Lean.MaxFlow Cslib.Algorithms.Lean.GomoryHu Cslib.WeightedCut
 open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.Algorithms.WordRAM.EdmondsKarp.Internal
+open Cslib.Algorithms.WordRAM.ResidualBfs
 open StateTransitionSpec (clientResult_bind clientState_bind clientResult_pure clientState_pure)
 
 /-- `omega` after unfolding the layout abbreviations and reducing projections. -/
@@ -56,85 +59,6 @@ local macro "ek_omega" : tactic => `(tactic| (
   omega))
 
 /-! ### Semantics: the augmenting path, its bottleneck, and the augmentation -/
-
-private def buildPath {M : ℕ} (parOf : Fin M → Fin M) : ℕ → Fin M → List (Fin M)
-  | 0, cur => [cur]
-  | rem + 1, cur => buildPath parOf rem (parOf cur) ++ [cur]
-
-private theorem buildPath_ne_nil {M : ℕ} (parOf : Fin M → Fin M) :
-    ∀ rem cur, buildPath parOf rem cur ≠ []
-  | 0, _ => List.cons_ne_nil _ _
-  | _ + 1, cur => List.append_ne_nil_of_right_ne_nil _ (List.cons_ne_nil cur [])
-
-private theorem buildPath_getLast? {M : ℕ} (parOf : Fin M → Fin M) :
-    ∀ rem cur, (buildPath parOf rem cur).getLast? = some cur
-  | 0, _ => rfl
-  | rem + 1, cur => by
-    unfold buildPath
-    rw [List.getLast?_append_of_ne_nil _ (List.cons_ne_nil cur [])]
-    rfl
-
-private theorem buildPath_props {M : ℕ} {N : Network (Fin M)} (f : N.Flow)
-    (parOf : Fin M → Fin M)
-    (hpar : ∀ x : Fin M, 0 < f.resDist x → f.resDist x < M →
-      f.resDist (parOf x) + 1 = f.resDist x ∧ 0 < f.resCap (parOf x) x) :
-    ∀ rem (cur : Fin M), rem < M → f.resDist cur = rem →
-      (buildPath parOf rem cur).head? = some N.s ∧
-      (∀ z ∈ buildPath parOf rem cur, f.resDist z ≤ rem) ∧
-      (buildPath parOf rem cur).Nodup ∧
-      (∀ e ∈ List.consecutivePairs (buildPath parOf rem cur), 1 ≤ f.resCap e.1 e.2)
-  | 0, cur, _, hcur => by
-    have hs : cur = N.s := f.eq_source_of_resDist_eq_zero hcur
-    refine ⟨by simp [buildPath, hs], ?_, List.nodup_singleton cur, by simp [buildPath]⟩
-    intro z hz
-    simp only [buildPath, List.mem_singleton] at hz
-    subst hz
-    exact le_of_eq hcur
-  | rem + 1, cur, hrem, hcur => by
-    obtain ⟨hd_p, hrc_p⟩ := hpar cur (by omega) (by omega)
-    have hp_rem : f.resDist (parOf cur) = rem := by omega
-    obtain ⟨hhead, hle, hnd, harcs⟩ := buildPath_props f parOf hpar rem (parOf cur)
-      (by omega) hp_rem
-    have hne := buildPath_ne_nil parOf rem (parOf cur)
-    have hlast := buildPath_getLast? parOf rem (parOf cur)
-    unfold buildPath
-    refine ⟨by rw [List.head?_append_of_ne_nil _ hne]; exact hhead, ?_, ?_, ?_⟩
-    · intro z hz
-      rcases List.mem_append.mp hz with hz1 | hz2
-      · exact (hle z hz1).trans (Nat.le_succ rem)
-      · simp only [List.mem_singleton] at hz2; subst hz2; omega
-    · refine List.Nodup.append hnd (List.nodup_singleton cur) fun a ha hb => ?_
-      simp only [List.mem_singleton] at hb
-      subst hb
-      have := hle a ha
-      omega
-    · rw [List.consecutivePairs_append_singleton hne hlast]
-      intro e he
-      rcases List.mem_append.mp he with he1 | he2
-      · exact harcs e he1
-      · simp only [List.mem_singleton] at he2; subst he2; exact hrc_p
-
-
-private theorem length_buildPath {M : ℕ} (parOf : Fin M → Fin M) :
-    ∀ rem cur, (buildPath parOf rem cur).length = rem + 1
-  | 0, _ => rfl
-  | rem + 1, cur => by
-    rw [buildPath, List.length_append, length_buildPath parOf rem (parOf cur)]
-    rfl
-
-private theorem length_pathArcs_buildPath {M : ℕ} (parOf : Fin M → Fin M) (rem : ℕ)
-    (cur : Fin M) : (List.consecutivePairs (buildPath parOf rem cur)).length = rem := by
-  have h := List.length_consecutivePairs_add_one (buildPath_ne_nil parOf rem cur)
-  rw [length_buildPath] at h
-  omega
-
-private theorem pathArcs_buildPath_succ {M : ℕ} (parOf : Fin M → Fin M) (rem : ℕ)
-    (cur : Fin M) :
-    List.consecutivePairs (buildPath parOf (rem + 1) cur) =
-      List.consecutivePairs (buildPath parOf rem (parOf cur)) ++ [(parOf cur, cur)] := by
-  rw [buildPath]
-  exact List.consecutivePairs_append_singleton (buildPath_ne_nil parOf rem (parOf cur))
-    (buildPath_getLast? parOf rem (parOf cur))
 
 section Walks
 
@@ -245,91 +169,35 @@ private theorem iterate_augStep_spec (hB : ∀ u v, W u v ≤ B) (f : (Network.m
             (flowAddr ⟨n, mb, sb, B⟩ x.val y.val) =
           if (x, y) ∈ (buildPath parOf rem cur).consecutivePairs then f x y + (δ - min δ (f y x))
           else if (y, x) ∈ (buildPath parOf rem cur).consecutivePairs then f x y - min δ (f x y)
-          else u_st.mem (flowAddr ⟨n, mb, sb, B⟩ x.val y.val)
-  | 0, cur, u_st, _, _, _, _ => fun x y => by
-    simp only [iterate, buildPath, List.consecutivePairs_singleton, List.not_mem_nil, ↓reduceIte]
+          else u_st.mem (flowAddr ⟨n, mb, sb, B⟩ x.val y.val) := by
+  let c : Ctx := ⟨n, mb, sb, B⟩
+  intro rem cur s hrem hcur hp_mem hf_sub
+  refine (iterate_augment_spec augStep (c, δ) f δ parOf
+    (fun x => predAddr c x.val) (fun x y => flowAddr c x.val y.val)
+    (Set.Ici (distAddr c 0)) (fun x => by
+      change sb + n * n ≤ sb + n * n + n + x.val
+      omega)
+    (fun _ _ ha => preservesAt_augStep (Or.inr ha)) hpar
+    ?_ rem cur s hrem hcur hp_mem hf_sub).2
+  intro t cur _ _ hparent hf_fwd hf_rev
+  have hfB : t.mem (flowAddr c (parOf cur).val cur.val) ≤ c.capBound := by
+    change t.mem (flowAddr c (parOf cur).val cur.val) = f (parOf cur) cur at hf_fwd
+    rw [hf_fwd]
+    exact (f.le_cap _ _).trans (hB _ _)
+  obtain ⟨hres1, hst1⟩ := augStep_spec (c := c) (δ := δ) cur.isLt (parOf cur).isLt
+    hparent hfB hδ
+  refine ⟨hres1, fun x y => ?_⟩
+  rw [hst1]
+  dsimp only
+  rw [hf_rev, hf_fwd]
+  simp only [Function.update_apply, flowAddr, Nat.add_assoc, Nat.add_right_inj,
+    List.fin_mul_add_inj, Prod.mk.injEq, and_comm]
+  split_ifs with h h
+  · obtain ⟨rfl, rfl⟩ := h
     rfl
-  | rem + 1, cur, u_st, hrem, hcur, hp_mem, hf_sub => by
-    intro x y
-    set c : Ctx := ⟨n, mb, sb, B⟩
-    obtain ⟨hd_p, hrc_p⟩ := hpar cur (by omega) (by omega)
-    have hp_rem : f.resDist (parOf cur) = rem := by omega
-    have hne_pc : parOf cur ≠ cur := fun h => by rw [h] at hp_rem; omega
-    have harcs_eq := pathArcs_buildPath_succ parOf rem cur
-    have hf_rev : u_st.mem (flowAddr c cur.val (parOf cur).val) = f cur (parOf cur) :=
-      hf_sub cur (parOf cur) (Or.inr (by rw [harcs_eq]; simp))
-    have hf_fwd : u_st.mem (flowAddr c (parOf cur).val cur.val) = f (parOf cur) cur :=
-      hf_sub (parOf cur) cur (Or.inl (by rw [harcs_eq]; simp))
-    have hfB : u_st.mem (flowAddr c (parOf cur).val cur.val) ≤ c.capBound := by
-      rw [hf_fwd]; exact (f.le_cap _ _).trans (hB _ _)
-    obtain ⟨hres1, hst1⟩ := augStep_spec (c := c) (δ := δ) cur.isLt (parOf cur).isLt
-      (hp_mem cur (by omega) (by omega)) hfB hδ
-    set u1 := (Memory.spec 0).clientState u_st (augStep ((c, δ), cur.val))
-    have haddr : ∀ a b a' b' : Fin n, flowAddr c a.val b.val = flowAddr c a'.val b'.val →
-        a = a' ∧ b = b' := fun a b a' b' h => by
-      dsimp only [c, flowAddr] at h
-      exact List.fin_mul_add_inj (by omega)
-    have hflow1 : ∀ x y : Fin n, u1.mem (flowAddr c x.val y.val) =
-        if (x, y) = (parOf cur, cur) then f x y + (δ - min δ (f y x))
-        else if (y, x) = (parOf cur, cur) then f x y - min δ (f x y)
-        else u_st.mem (flowAddr c x.val y.val) := by
-      intro x y
-      rw [hst1]
-      dsimp only
-      rw [hf_rev, hf_fwd]
-      by_cases hxy : (x, y) = (parOf cur, cur)
-      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hxy
-        rw [ite_eq_left rfl, Function.update_self]
-      · rw [ite_eq_right hxy, Function.update_of_ne (fun h => hxy (Prod.ext (haddr _ _ _ _ h).1
-          (haddr _ _ _ _ h).2))]
-        by_cases hyx : (y, x) = (parOf cur, cur)
-        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hyx
-          rw [ite_eq_left rfl, Function.update_self]
-        · rw [ite_eq_right hyx, Function.update_of_ne (fun h => hyx (Prod.ext (haddr _ _ _ _ h).2
-            (haddr _ _ _ _ h).1))]
-    have hpar1 : ∀ x : Fin n, 0 < f.resDist x → f.resDist x < n →
-        u1.mem (predAddr c x.val) = (parOf x).val := fun x hx1 hx2 => by
-      rw [preservesAt_augStep (c := c) (δ := δ) (cur := cur.val) (Or.inr (by ek_omega)) u_st]
-      exact hp_mem x hx1 hx2
-    obtain ⟨_, hle_rem, _, _⟩ := buildPath_props f parOf hpar rem (parOf cur) (by omega) hp_rem
-    have hdisj : ∀ a b : Fin n, (a, b) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur)) →
-        a ≠ cur ∧ b ≠ cur := by
-      intro a b hab
-      have ha := hle_rem a (List.fst_mem_of_mem_consecutivePairs hab)
-      have hb := hle_rem b (List.snd_mem_of_mem_consecutivePairs hab)
-      exact ⟨fun h => by subst h; omega, fun h => by subst h; omega⟩
-    have hf_sub1 : ∀ x y : Fin n,
-        ((x, y) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur)) ∨
-          (y, x) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur))) →
-        u1.mem (flowAddr c x.val y.val) = f x y := by
-      intro x y hmem
-      obtain ⟨hx, hy⟩ := hmem.elim (hdisj x y) fun h => (hdisj y x h).symm
-      rw [hflow1 x y, ite_eq_right fun e => hy (Prod.mk.inj e).2,
-        ite_eq_right fun e => hx (Prod.mk.inj e).2]
-      rw [harcs_eq] at hf_sub
-      exact hf_sub x y (hmem.imp (List.mem_append_left _) (List.mem_append_left _))
-    have hih := iterate_augStep_spec hB f parOf hpar δ hδ rem (parOf cur) u1 (by omega) hp_rem
-      hpar1 hf_sub1 x y
-    change ((Memory.spec 0).clientState u_st
-      (augStep ((c, δ), cur.val) >>= iterate augStep (c, δ) rem)).mem _ = _
-    rw [clientState_bind, hres1, hih, hflow1 x y, harcs_eq]
-    simp only [List.mem_append, List.mem_singleton]
-    by_cases h1 : (x, y) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur))
-    · rw [ite_eq_left h1, ite_eq_left (Or.inl h1)]
-    · by_cases h2 : (x, y) = (parOf cur, cur)
-      · have h3 : (y, x) ∉ List.consecutivePairs (buildPath parOf rem (parOf cur)) := fun h =>
-          (hdisj y x h).1 (Prod.mk.inj h2).2
-        rw [ite_eq_right h1, ite_eq_right h3, ite_eq_left h2, ite_eq_left (Or.inr h2)]
-      · have h12 : ¬ ((x, y) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur)) ∨
-            (x, y) = (parOf cur, cur)) := not_or.mpr ⟨h1, h2⟩
-        rw [ite_eq_right h1, ite_eq_right h12]
-        by_cases h3 : (y, x) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur))
-        · rw [ite_eq_left h3, ite_eq_left (Or.inl h3)]
-        · by_cases h4 : (y, x) = (parOf cur, cur)
-          · rw [ite_eq_right h3, ite_eq_right h2, ite_eq_left h4, ite_eq_left (Or.inr h4)]
-          · have h34 : ¬ ((y, x) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur)) ∨
-                (y, x) = (parOf cur, cur)) := not_or.mpr ⟨h3, h4⟩
-            rw [ite_eq_right h3, ite_eq_right h2, ite_eq_right h4, ite_eq_right h34]
+  · obtain ⟨rfl, rfl⟩ := h
+    rfl
+  · rfl
 
 end AugWalk
 
@@ -627,7 +495,7 @@ private theorem roundStep_idle {d : (Ctx × (ℕ × ℕ)) × ℕ} (h : d.2 ≠ 0
 search. -/
 def ekProg (d : Ctx × (ℕ × ℕ)) : Memory.Prog ℕ := do
   let c := d.1
-  fillRange ((flowAddr c 0 0, 0), c.n * c.n)
+  fillConstProg (flowAddr c 0 0) 0 (c.n * c.n)
   let _ ← iterate roundStep d (c.n * c.n * c.n) 0
   let r ← iterate cutOuterStep c c.n (0, 0)
   pure r.2
@@ -637,7 +505,7 @@ theorem ekProg_realizes :
       (WordEncoding.encode (α := ℕ))
       (fun w d _ => let (c, s, t) := d; CtxFits w c ∧ s < c.n ∧ t < c.n) (fun _ _ => 0) := by
   unfold ekProg
-  realize [fillRange_realizes, roundStep_realizes, cutOuterStep_realizes]
+  realize [realizes_fillConstProg_of_fits, roundStep_realizes, cutOuterStep_realizes]
   all_goals
     obtain ⟨⟨hlay, hws, hwb⟩, hs, ht⟩ := h
     try
@@ -665,7 +533,7 @@ theorem memoryCost_ekProg_le (c : Ctx) (s t : ℕ) (st : Memory.State) :
   unfold ekProg
   dsimp only
   set n := c.n
-  refine le_trans (memoryCost_bind_le (memoryCost_fillRange_le _ _ _ st) fun _ t1 =>
+  refine le_trans (memoryCost_bind_le (memoryCost_fillConstProg_le _ _ _ st) fun _ t1 =>
     memoryCost_bind_le (memoryCost_iterate_le_of roundStep (13 * (n + 1) ^ 2) (c, (s, t))
       (fun _ _ => memoryCost_roundStep_le _ _) (n * n * n) 0 t1) fun _ t2 =>
       memoryCost_bind_le (memoryCost_iterate_le_of cutOuterStep (1 + 2 * n) c
@@ -691,7 +559,8 @@ theorem validHistory_ekProg {w : ℕ} {c : Ctx} {src snk : ℕ} {s : Memory.Stat
   have hr : EkReady w c s := ⟨hwf, hfr⟩
   unfold ekProg
   dsimp only
-  have hfill := validHistory_fillRange (base := flowAddr c 0 0) (val := 0) (len := c.n * c.n) hwf
+  have hfill := validHistory_fillConstProg (base := flowAddr c 0 0) (val := 0) (count := c.n * c.n)
+    hwf
     (by ek_omega) (fits_zero w)
   refine validHistory_bind_step hfill ?_
   have hr1 : EkReady w c _ := MonotoneMemInv.pres hr hfill
@@ -712,7 +581,7 @@ theorem preservesAt_ekProg {a : ℕ} {c : Ctx} {src snk : ℕ} (hs : src < c.n)
     PreservesAt a (ekProg (c, (src, snk))) := by
   unfold ekProg
   dsimp only
-  refine preservesAt_bind (fun s => (fillRange_spec _ _ _ s).2 _ (by ek_omega)) fun _ => ?_
+  refine preservesAt_bind (fun s => (fillConstProg_state _ _ _ s).2 _ (by ek_omega)) fun _ => ?_
   refine preservesAt_bind (preservesAt_iterate
     (fun sv => preservesAt_roundStep (c := c) (src := src) (snk := snk) (sv := sv)
       hs ha) _ _) fun _ => ?_
@@ -754,8 +623,8 @@ private theorem ekProg_flow_spec {n mb sb B : ℕ} (N : Network (Fin n)) (hst : 
         st.mem a :=
     fun a ha => preservesAt_ekProg (c := ⟨n, mb, sb, B⟩) (src := N.s.val) (snk := N.t.val)
       N.s.isLt ha st
-  set s1 := (Memory.spec 0).clientState st (fillRange ((flowAddr ⟨n, mb, sb, B⟩ 0 0, 0), n * n))
-  have hs1 := fillRange_spec (flowAddr ⟨n, mb, sb, B⟩ 0 0) 0 (n * n) st
+  set s1 := (Memory.spec 0).clientState st (fillConstProg (flowAddr ⟨n, mb, sb, B⟩ 0 0) 0 (n * n))
+  have hs1 := fillConstProg_state (flowAddr ⟨n, mb, sb, B⟩ 0 0) 0 (n * n) st
   have hW1 : MatLoaded n mb N.cap s1 := fun u v => by
     rw [hs1.2 _ (Or.inl (by have := List.mul_add_lt_sq u.isLt v.isLt; ek_omega))]
     exact hW u v

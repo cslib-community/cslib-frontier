@@ -258,7 +258,7 @@ private theorem isPolyTime_block (pairs : List (α × α)) (fallback : α × α)
     (encA : α ↪ List Bool) :
     ComputableInPolyTime
       (fun p : Edge (α → α → Bool) × ℕ => block pairs fallback p.1 p.2)
-      (encPair (Edge.encoding encConstraintTable) encUnary)
+      (encProd (Edge.encoding encConstraintTable) encUnary)
       (encList (Edge.encoding (encPi encA))) := by
   have hproj₁ : ComputableInPolyTime
       (fun R : α → α → Bool => fun p : α × α => (repair pairs fallback R p).1)
@@ -286,7 +286,7 @@ private theorem isPolyTime_incidence (pairs : List (α × α)) (fallback : α ×
   have hcall : ComputableInPolyTime
       (fun p : Graph (α → α → Bool) × ℕ =>
         block pairs fallback (p.1.edges.getD p.2 ⟨0, 0, fun _ _ => false⟩) p.2)
-      (encPair (Graph.encoding (encPi (encPi encBool))) encUnary)
+      (encProd (Graph.encoding (encPi (encPi encBool))) encUnary)
       (encList (Edge.encoding (encPi encA))) := by
     simpa only [Function.comp_def, Graph.edgeAt, encConstraintTable] using
       (isPolyTime_block pairs fallback encA).comp
@@ -360,12 +360,12 @@ NP-hard at the constant soundness `1 - 2⁻⁶²`. Arbitrarily small soundness, 
 is `Cslib.Complexity.exists_GapLabelCover_npHard`. -/
 theorem GapLabelCover_npHard :
     PromiseProblem.NPHard
-      (Graph.encoding (encPi (encPair encBool (encPi encBool))))
+      (Graph.encoding (encPi (encProd encBool (encPi encBool))))
       (GapLabelCover ((Bool × (Fin 6 → Bool)) × (Bool × (Fin 6 → Bool)))
         (Bool × (Fin 6 → Bool)) 1 (1 - 1 / 2 ^ 62)) := by
   simpa only [show (1 + (1 - 1 / 2 ^ 61) : ℝ) / 2 = 1 - 1 / 2 ^ 62 by norm_num] using
     GapTwoCSP_npHard.trans (polyTimeReducible_GapTwoCSP_GapLabelCover dinurPairs mem_dinurPairs
       (false, fun _ => false) (true, fun _ => false) (by decide)
-      (encPair encBool (encPi encBool)) (1 - 1 / 2 ^ 61))
+      (encProd encBool (encPi encBool)) (1 - 1 / 2 ^ 61))
 
 end Cslib.Complexity

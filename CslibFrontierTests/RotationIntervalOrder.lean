@@ -64,6 +64,45 @@ example : r.rotationDistance a a = 0 := r.rotationDistance_self a
 example : r.portRank a ≠ r.portRank b :=
   fun h => (by decide : a ≠ b) (r.portRank_injective a b rfl h)
 
+private abbrev wide : Graph := ⟨[9], [(9, 9), (9, 9), (9, 9)]⟩
+private abbrev wideSplit : Graph := ⟨[10, 9], [(10, 10), (10, 9), (9, 9)]⟩
+
+private def wideRotation : RotationSystem wide where
+  rotate := ((Dart.indexEquiv wide).trans (finRotate 6)).trans (Dart.indexEquiv wide).symm
+  sameCycle_iff := by decide
+
+private def wideSplitRotation : RotationSystem wideSplit where
+  rotate := Equiv.swap (0, false) (1, false) * Equiv.swap (0, false) (0, true) *
+    Equiv.swap (1, true) (2, true) * Equiv.swap (1, true) (2, false)
+  sameCycle_iff := by decide
+
+-- Both resulting vertex cycles contain three distinct darts in the old clockwise order.
+example :
+    (0, true) ∈ wideSplitRotation.rotationInterval (0, false) (1, false) ∧
+      (2, false) ∈ wideSplitRotation.rotationInterval (1, true) (2, true) := by
+  let e : Dart wide ↪ Dart wideSplit := Function.Embedding.refl _
+  have h := wideRotation.mem_rotationInterval_iff_of_cutInterval wideSplitRotation e
+    (0, false) (1, false) rfl (by decide) (by unfold Function.Semiconj; decide)
+  have old (a b c : Dart wide) (hb : wideRotation.rotate a = b)
+      (hc : (wideRotation.rotate ^ 2) a = c)
+      (hne : a ≠ c) (hne' : b ≠ c) : b ∈ wideRotation.rotationInterval a c := by
+    have hrank : wideRotation.rotationDistance a c = 2 := by
+      have hvertex : ∀ d f : Dart wide, d.vertex = f.vertex := by decide
+      apply wideRotation.rotationDistance_eq a c (hvertex a c) 2 hc
+      intro k hk h
+      have hkcases : k = 0 ∨ k = 1 := by omega
+      rcases hkcases with rfl | rfl
+      · exact hne h
+      · exact hne' (hb.symm.trans h)
+    refine Finset.mem_image.mpr ⟨0, Finset.mem_range.mpr ?_, ?_⟩
+    · rw [hrank]
+      decide
+    · simpa only [zero_add, pow_one] using hb
+  exact ⟨(h (0, false) (0, true) (1, false) rfl rfl (by decide) (by decide) (by decide)).mpr
+    (old (0, false) (0, true) (1, false) (by decide) (by decide) (by decide) (by decide)),
+    (h (1, true) (2, false) (2, true) rfl rfl (by decide) (by decide) (by decide)).mpr
+    (old (1, true) (2, false) (2, true) (by decide) (by decide) (by decide) (by decide))⟩
+
 -- Swapping the two outgoing corners closes the first two darts into a separate orbit.
 example :
     let split := r.rotate * Equiv.swap b (r.rotate.symm a)

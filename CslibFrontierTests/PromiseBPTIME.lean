@@ -53,7 +53,7 @@ theorem mem_PromiseBPTIME_of_mem_DTIME {A : Set (List Bool)} {Q : PromiseProblem
     (fun x hx => ?_) fun x hx => ?_
   · simp only [List.length_eq_zero_iff] at hw
     subst hw
-    simp only [encBits_apply, encPair_apply, List.length_append, length_frame, List.length_nil]
+    simp only [encBits_apply, encPair_apply, List.length_append, length_delimit, List.length_nil]
     omega
   · simp [acceptCount_zero, indicator, hyes hx]
   · simp [acceptCount_zero, indicator, show x ∉ A from hno hx]
@@ -74,7 +74,7 @@ example : (⟨Set.univ, ∅, Set.disjoint_empty _⟩ : PromiseProblem (List Bool
     (fun x w hw => ?_) (fun x _ => by simp) fun x hx => absurd hx (Set.notMem_empty x)
   simp only [List.length_eq_zero_iff] at hw
   subst hw
-  simp only [encBits_apply, encPair_apply, List.length_append, length_frame, List.length_nil]
+  simp only [encBits_apply, encPair_apply, List.length_append, length_delimit, List.length_nil]
   omega
 
 /-- **Round trip at linear time.** A promise problem in linear time has a linear-time coin-replay
@@ -86,7 +86,7 @@ theorem mem_PromiseBPTIME_linear_of_verifier_roundTrip {Q : PromiseProblem (List
   exact mem_PromiseBPTIME_of_verifier (ℓ := fun x : List Bool => c * x.length + c)
     (t := fun n => n) (C := c + 4) (computableInO_linear_unary c) hV
     (fun x w hw => by
-      simp only [encBits_apply, encPair_apply, List.length_append, length_frame, hw]
+      simp only [encBits_apply, encPair_apply, List.length_append, length_delimit, hw]
       nlinarith)
     (fun x hx => (hbound x _ (by simp [encBits_apply])).1 hx)
     fun x hx => (hbound x _ (by simp [encBits_apply])).2 hx

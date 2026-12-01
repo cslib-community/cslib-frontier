@@ -135,7 +135,7 @@ theorem satisfiable_source_of_body (arity : Rel → ℕ) (sem : Rel → List Boo
   have hface := faceEven_of_body arity sem cert h σ hσ
   obtain ⟨spin, hspin⟩ := (faceEven_iff_exists_vertexSpins
     (polygonRotation (decode _ cert h)) polygon_endpoints_declared
-      (numericalGenusZero_polygon_with_nullaries _ horder hgenus) _).mp hface
+      ((numericalGenusZero_polygon_iff _ horder).mpr hgenus) _).mp hface
   have he (o : F.Occurrence) : σ (incidenceEdgeIndex o) =
       (polygonGraph F).edgeGradient spin (polygonDart o false).1 :=
     (congrFun hspin (polygonDart o false).1).symm

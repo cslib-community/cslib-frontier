@@ -113,7 +113,7 @@ private theorem exists_infinite_subset_mem_P_of_reducible {A : Set (List Bool)}
         (tm.runFrom (tm.initCfg x) (t x.length)).output = f x :=
       (htm x).runFrom_of_le le_rfl
     -- the description of the reduction, padded with `m` zeros
-    let pw (m : ℕ) : List Bool := frame (eDesc (desc eS eBit tm)) ++ List.replicate m false
+    let pw (m : ℕ) : List Bool := delimit (eDesc (desc eS eBit tm)) ++ List.replicate m false
     have hpw (m : ℕ) : m ≤ (pw m).length := by simp [pw]
     have hpad : ComputableInPolyTime pw encUnary encBits :=
       ComputableInPolyTime.bitsAppend (.const _) (.bitsReplicate false)

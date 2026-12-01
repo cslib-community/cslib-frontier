@@ -164,7 +164,7 @@ theorem computableInTimeAndSpace_spaceDiagonal {G : ℕ → ℕ} (hG : SpaceCons
       (trueDoubleT.computableInLogSpace (encIn := encBits) (encOut := encTrueDoubled)
         (f := fun x => x) fun x => (trueDoubleT_run x).symm)
   obtain ⟨tAB, cAB, hAB⟩ : ComputableInLogSpace
-      (fun x => frame (eDesc (decodeDesc (tinyCut x))) ++ frame (encList encUnary (x.map eBit)))
+      (fun x => delimit (eDesc (decodeDesc (tinyCut x))) ++ delimit (encList encUnary (x.map eBit)))
       encBits encBits := by fun_prop
   obtain ⟨dAB, hAB⟩ := hAB.exists_computableTidilyInTimeAndSpace
   -- the clock and the budget, within space `O(G n)`
@@ -257,15 +257,15 @@ that halts within the clock `2 ^ G n` and whose simulated configurations fit wit
 `G n`. -/
 theorem spaceDiagonal_desc {k : ℕ} {State : Type} [Fintype State] (eS : State ↪ ℕ)
     (tm : MultiTapeTM k Bool State) (pad : List Bool) (G : ℕ → ℕ) {b : Bool}
-    (htiny : tinyDesc (frame (eDesc (desc eS eBit tm)) ++ pad) = true)
-    (hbudget : cfgSpace (desc eS eBit tm) ((frame (eDesc (desc eS eBit tm)) ++ pad).map eBit)
-      (2 ^ G (frame (eDesc (desc eS eBit tm)) ++ pad).length) ≤
-      G (frame (eDesc (desc eS eBit tm)) ++ pad).length)
-    (hhalt : (tm.runFrom (tm.initCfg (frame (eDesc (desc eS eBit tm)) ++ pad))
-      (2 ^ G (frame (eDesc (desc eS eBit tm)) ++ pad).length)).Halted)
-    (hout : (tm.runFrom (tm.initCfg (frame (eDesc (desc eS eBit tm)) ++ pad))
-      (2 ^ G (frame (eDesc (desc eS eBit tm)) ++ pad).length)).output = [b]) :
-    spaceDiagonal G (frame (eDesc (desc eS eBit tm)) ++ pad) = !b := by
+    (htiny : tinyDesc (delimit (eDesc (desc eS eBit tm)) ++ pad) = true)
+    (hbudget : cfgSpace (desc eS eBit tm) ((delimit (eDesc (desc eS eBit tm)) ++ pad).map eBit)
+      (2 ^ G (delimit (eDesc (desc eS eBit tm)) ++ pad).length) ≤
+      G (delimit (eDesc (desc eS eBit tm)) ++ pad).length)
+    (hhalt : (tm.runFrom (tm.initCfg (delimit (eDesc (desc eS eBit tm)) ++ pad))
+      (2 ^ G (delimit (eDesc (desc eS eBit tm)) ++ pad).length)).Halted)
+    (hout : (tm.runFrom (tm.initCfg (delimit (eDesc (desc eS eBit tm)) ++ pad))
+      (2 ^ G (delimit (eDesc (desc eS eBit tm)) ++ pad).length)).output = [b]) :
+    spaceDiagonal G (delimit (eDesc (desc eS eBit tm)) ++ pad) = !b := by
   rw [Cfg.Halted] at hhalt
   simp only [spaceDiagonal, htiny, ↓reduceIte, decodeDesc_undelimit_delimit_append,
     budgetedUniversal_desc eS eBit tm _ _ _ hbudget, hhalt, hout]
@@ -296,10 +296,10 @@ theorem setOf_spaceDiagonal_notMem_DSPACE {f G : ℕ → ℕ} (hlog : ∀ n, 4 *
   intro pad hpad
   have hpow := Nat.one_le_two_pow (n := 2 ^ (eDesc (desc eS eBit tm)).length)
   have hlen := (List.length_append ..).trans
-    (congrArg (· + pad.length) (length_frame (eDesc (desc eS eBit tm))))
-  have htiny : tinyDesc (frame (eDesc (desc eS eBit tm)) ++ pad) = true :=
-    tinyDesc_frame_append (by omega)
-  generalize hx : frame (eDesc (desc eS eBit tm)) ++ pad = x at hlen htiny
+    (congrArg (· + pad.length) (length_delimit (eDesc (desc eS eBit tm))))
+  have htiny : tinyDesc (delimit (eDesc (desc eS eBit tm)) ++ pad) = true :=
+    tinyDesc_delimit_append (by omega)
+  generalize hx : delimit (eDesc (desc eS eBit tm)) ++ pad = x at hlen htiny
   obtain ⟨h₁, h₂⟩ := hN x.length (by omega)
   have hl := hlog x.length
   have hrun := htm x

@@ -19,7 +19,8 @@ raw tree, its three independent well-formedness predicates and the basic API, an
 every operation agrees with the `List` model given by `toList`. Bulk construction is
 well-formed. Rotations and the height bound are in `Rope.Balance`, join is in `Rope.Join`, split
 is in `Rope.Split`, the derived edits are in `Rope.Edit`, compaction is in `Rope.Compact` and the
-`String` conversions are in `Rope.String`.
+`String` conversions are in `Rope.String`. Word-RAM programs and their instruction bounds are in
+`Rope.WordRAM`.
 
 `Rope α` is a plain inductive type with no proof fields, so malformed trees can be written down.
 Well-formedness `IsWF B t` is a hypothesis of theorems, never part of the type, and splits into

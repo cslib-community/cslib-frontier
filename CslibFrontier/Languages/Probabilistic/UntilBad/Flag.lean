@@ -79,6 +79,8 @@ This module eliminates both sources of per-proof boilerplate:
   `Cslib.ProbOracleComp.runWith_map_fst`,
   `Cslib.ProbOracleComp.runWith_withBadFlag_map_fst`: `ProbOracleComp.runWith` difference lemmas and
   flag combinators.
+* `Cslib.ProbOracleComp.closeTo_runWith_of_untilBad_inv`: the all-events `CloseTo` difference lemma
+  for two handlers that agree on the good states satisfying an invariant.
 * `Cslib.ProbOracleComp.toOuterMeasure_bad_le`,
   `Cslib.ProbOracleComp.toOuterMeasure_bad_choose_two_cost_le`,
   `Cslib.ProbOracleComp.toOuterMeasure_bad_choose_two_le`: linear and triangular bad-event union
@@ -390,6 +392,113 @@ theorem runWith_withBadFlag_map_fst (step : (q : Query) → State → PMF (spec 
       runWith unflagged program s :=
   runWith_map_fst (withBadFlag step) unflagged
     (fun q s' b' => (withBadFlag_map_fst step q s' b').trans (hstep q s')) program s b
+
+/-- Invariant-restricted identical-until-bad bound for `ProbOracleComp.runWith`. -/
+theorem closeTo_runWith_of_untilBad_inv
+    (h₁ h₂ : (q : Query) → StateT State PMF (spec q)) (inv bad : State → Prop)
+    (hinv₁ : ∀ q s, inv s → ¬bad s → ∀ a s', (a, s') ∈ (h₁ q s).support → ¬bad s' → inv s')
+    (habsorb₁ : ∀ q s, bad s → ∀ x ∈ (h₁ q s).support, bad x.2)
+    (hagree : ∀ q s, inv s → ¬bad s → ∀ a s', ¬bad s' → h₁ q s (a, s') = h₂ q s (a, s'))
+    (prog : ProbOracleComp spec α) {s₀ : State} (hi₀ : inv s₀) (hb₀ : ¬bad s₀) :
+    CloseTo (runWith h₁ prog s₀) (runWith h₂ prog s₀)
+      ((runWith h₁ prog s₀).toOuterMeasure {x | bad x.2}) := by
+  classical
+  let Good : Type := { p : State × Bool // p.2 = true → inv p.1 ∧ ¬bad p.1 }
+  let lift (h : (q : Query) → StateT State PMF (spec q)) :
+      (q : Query) → StateT Good PMF (spec q) :=
+    fun q p => (h q p.val.1).map fun (a, s') =>
+      (a, ⟨(s', p.val.2 && decide (inv s' ∧ ¬bad s')), fun hok =>
+        of_decide_eq_true ((Bool.and_eq_true _ _).mp hok).2⟩)
+  let badG : Good → Prop := fun p => p.val.2 = false
+  have hiub : ProbOracleComp.IdenticalUntilBad (lift h₁) (lift h₂) badG := by
+    refine ProbOracleComp.identicalUntilBad_iff.mpr ⟨?_, ?_, ?_⟩
+    · intro q p hp a p' hp'
+      have hok : p.val.2 = true := Bool.eq_true_of_not_eq_false hp
+      have hok' : p'.val.2 = true := Bool.eq_true_of_not_eq_false hp'
+      obtain ⟨his, hnbs⟩ := p.property hok
+      obtain ⟨his', hnbs'⟩ := p'.property hok'
+      have hdec : decide (inv p'.val.1 ∧ ¬bad p'.val.1) = true := decide_eq_true ⟨his', hnbs'⟩
+      have hval (h : (q : Query) → StateT State PMF (spec q)) :
+          lift h q p (a, p') = h q p.val.1 (a, p'.val.1) := by
+        rw [PMF.map_apply, tsum_eq_single (a, p'.val.1)]
+        · have heq : (a, p') =
+              (a, ⟨(p'.val.1, p.val.2 && decide (inv p'.val.1 ∧ ¬bad p'.val.1)), fun hok =>
+                of_decide_eq_true ((Bool.and_eq_true _ _).mp hok).2⟩) := by
+            refine Prod.ext rfl (Subtype.ext (Prod.ext rfl ?_))
+            simp [hok, hok', hdec]
+          simp [heq]
+        · intro x hx
+          split_ifs with h
+          · exact False.elim (hx (Prod.ext (congrArg Prod.fst h).symm
+              (congrArg (fun z : spec q × Good => z.2.val.1) h).symm))
+          · rfl
+      rw [hval h₁, hval h₂]
+      exact hagree q p.val.1 his hnbs a p'.val.1 hnbs'
+    · intro q p hp x hx
+      obtain ⟨⟨a, s'⟩, _, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
+      have hp2 : p.val.2 = false := hp
+      cases heq
+      simp only [badG, hp2, Bool.false_and]
+    · intro q p hp x hx
+      obtain ⟨⟨a, s'⟩, _, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
+      have hp2 : p.val.2 = false := hp
+      cases heq
+      simp only [badG, hp2, Bool.false_and]
+  let p₀ : Good := ⟨(s₀, true), fun _ => ⟨hi₀, hb₀⟩⟩
+  have hproj (h : (q : Query) → StateT State PMF (spec q)) :
+      (ProbOracleComp.runWith (lift h) prog p₀).map (Prod.map id fun p : Good => p.val.1) =
+        ProbOracleComp.runWith h prog s₀ := by
+    refine ProbOracleComp.runWith_map_state (lift h) h (fun p : Good => p.val.1) (fun q p => ?_)
+      prog p₀
+    simp only [lift, PMF.map_comp]
+    exact PMF.map_id _
+  have hclose := (hiub.closeTo_run prog p₀).map (Prod.map id fun p : Good => p.val.1)
+  rw [hproj h₁, hproj h₂] at hclose
+  let eqvInv : Good → Prop := fun p => p.val.2 = false ↔ bad p.val.1
+  have hpres : ∀ q p, eqvInv p → ∀ a p', (a, p') ∈ (lift h₁ q p).support → eqvInv p' := by
+    intro q p hp a p' hmem
+    obtain ⟨⟨a', s'⟩, hs', heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
+    have hs'eq : p'.val.1 = s' := (congrArg (fun z : spec q × Good => z.2.val.1) heq).symm
+    have hok' : p'.val.2 = (p.val.2 && decide (inv s' ∧ ¬bad s')) :=
+      (congrArg (fun z : spec q × Good => z.2.val.2) heq).symm
+    dsimp only [eqvInv]
+    rw [hs'eq, hok']
+    cases hflag : p.val.2
+    · have hb : bad p.val.1 := hp.mp hflag
+      simp only [Bool.false_and, true_iff]
+      exact habsorb₁ q p.val.1 hb (a', s') hs'
+    · obtain ⟨his, hnbs⟩ := p.property hflag
+      simp only [Bool.true_and, decide_eq_false_iff_not, not_and, not_not]
+      constructor
+      · intro h
+        by_contra hnbs'
+        exact hnbs' (h (hinv₁ q p.val.1 his hnbs a' s' hs' hnbs'))
+      · intro hbs' _
+        exact hbs'
+  have hbadEq : (ProbOracleComp.runWith (lift h₁) prog p₀).toOuterMeasure {x | badG x.2} =
+      (ProbOracleComp.runWith h₁ prog s₀).toOuterMeasure {x | bad x.2} := by
+    have hsupp : ∀ x ∈ (ProbOracleComp.runWith (lift h₁) prog p₀).support, eqvInv x.2 := by
+      rintro ⟨a, p⟩ hx
+      exact ProbOracleComp.runWith_invariant (lift h₁) eqvInv hpres prog p₀
+        (by simp [eqvInv, p₀, hb₀]) a p hx
+    rw [← hproj h₁, PMF.toOuterMeasure_map_apply]
+    rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
+    refine tsum_congr fun x => ?_
+    by_cases hx : x ∈ (ProbOracleComp.runWith (lift h₁) prog p₀).support
+    · have heqv := hsupp x hx
+      by_cases hb : badG x.2
+      · have hb1 : x ∈ {y : α × Good | badG y.2} := hb
+        have hb2 : x ∈ (Prod.map id fun p : Good => p.val.1) ⁻¹' {y : α × State | bad y.2} :=
+          heqv.mp hb
+        rw [Set.indicator_of_mem hb1, Set.indicator_of_mem hb2]
+      · have hb1 : x ∉ {y : α × Good | badG y.2} := hb
+        have hb2 : x ∉ (Prod.map id fun p : Good => p.val.1) ⁻¹' {y : α × State | bad y.2} :=
+          mt heqv.mpr hb
+        rw [Set.indicator_of_notMem hb1, Set.indicator_of_notMem hb2]
+    · have h0 : ProbOracleComp.runWith (lift h₁) prog p₀ x = 0 :=
+        (PMF.apply_eq_zero_iff _ _).mpr hx
+      simp [Set.indicator_apply, h0]
+  rwa [hbadEq] at hclose
 
 /-! ### Bad-event union bounds for `ProbOracleComp.runWith` -/
 

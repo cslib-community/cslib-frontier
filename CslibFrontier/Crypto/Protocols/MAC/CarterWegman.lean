@@ -815,7 +815,7 @@ theorem prfOneTimeStrongGame_ofProbComp_le {n : ℕ} {seed : ProbComp K}
 running `test n` on the `n`-bit view of a raw pad word is uniformly strict PPT in `(n, word)`. -/
 theorem isOraclePPT_prfPadDistinguisher
     {test : (k : ℕ) → BitString k → ProbComp Bool}
-    (htest : IsPPTOn (encPair encUnary encBits) encBool
+    (htest : IsPPTOn (encProd encUnary encBits) encBool
       (fun p : ℕ × List Bool => test p.1 (BitString.ofList p.1 p.2))) :
     IsOraclePPT encBool (prfPadDistinguisher test) := by
   have heq : prfPadDistinguisher test =
@@ -832,7 +832,7 @@ theorem isOraclePPT_prfPadDistinguisher
 unary, then the queried message and its tag as bit words. The parameter and the message are
 framed. -/
 abbrev encForgeInput : ℕ × List Bool × List Bool ↪ List Bool :=
-  encPair encUnary (encPair encBits encBits)
+  encProd encUnary (encProd encBits encBits)
 
 /-- Executable `ProbComp` one-time pad test induced by a uniform word-level hash-key sampler `seed`,
 hash evaluator `hash`, signing query `query`, and forgery program `forge`: at security parameter `n`
@@ -875,8 +875,8 @@ theorem isPPTOn_wordProbPadTest
       (fun ((n, k, m) : ℕ × List Bool × List Bool) => hash n k m)
       (encKeyedInput encBits) encBits)
     (hquery : IsPPTOn encUnary encBits query)
-    (hforge : IsPPTOn encForgeInput (encPair encBits encBits) (fun (n, m, t) => forge n m t)) :
-    IsPPTOn (encPair encUnary encBits) encBool
+    (hforge : IsPPTOn encForgeInput (encProd encBits encBits) (fun (n, m, t) => forge n m t)) :
+    IsPPTOn (encProd encUnary encBits) encBool
       (fun p : ℕ × List Bool =>
         wordProbPadTest seed hash query forge p.1 (BitString.ofList p.1 p.2)) := by
   have heq : (fun p : ℕ × List Bool =>
@@ -913,7 +913,7 @@ theorem isOraclePPT_prfPadDistinguisher_wordProbPadTest
       (fun ((n, k, m) : ℕ × List Bool × List Bool) => hash n k m)
       (encKeyedInput encBits) encBits)
     (hquery : IsPPTOn encUnary encBits query)
-    (hforge : IsPPTOn encForgeInput (encPair encBits encBits) (fun (n, m, t) => forge n m t)) :
+    (hforge : IsPPTOn encForgeInput (encProd encBits encBits) (fun (n, m, t) => forge n m t)) :
     IsOraclePPT encBool (prfPadDistinguisher (wordProbPadTest seed hash query forge)) :=
   isOraclePPT_prfPadDistinguisher (isPPTOn_wordProbPadTest hseed hhash hquery hforge)
 
@@ -1022,13 +1022,13 @@ private theorem eval_interpret_logHandler_le_runWith_adapt
         ih reply wstate' tstate' (hrel reply wstate' tstate' hmem)
 
 /-- Shared word-level secret-key sampler for computational Carter–Wegman MACs: samples `k ← seed n`
-and `prfKey ← BitString.sampleList n`, returning `encPair encBits encBits (k, prfKey)`. -/
+and `prfKey ← BitString.sampleList n`, returning `encProd encBits encBits (k, prfKey)`. -/
 @[expose]
 noncomputable def carterWegmanKeyGen (seed : ℕ → ProbComp (List Bool)) (n : ℕ) :
     ProbComp (List Bool) := do
   let k ← seed n
   let prfKey ← BitString.sampleList n
-  return encPair encBits encBits (k, prfKey)
+  return encProd encBits encBits (k, prfKey)
 
 /-- `carterWegmanKeyGen seed` is uniformly strict PPT whenever `seed` is uniformly strict PPT. -/
 theorem isPPTOn_carterWegmanKeyGen {seed : ℕ → ProbComp (List Bool)}
@@ -1041,7 +1041,7 @@ theorem isPPTOn_carterWegmanKeyGen {seed : ℕ → ProbComp (List Bool)}
 /-- Caller context encoding `((n, aux), k)` for `prfLogDistinguisher`, pairing the distinguisher's
 `(n, aux)` input with the sampled hash key `k`. -/
 abbrev encLogCaller : (ℕ × List Bool) × List Bool ↪ List Bool :=
-  encPair (encPair encUnary encBits) encBits
+  encProd (encProd encUnary encBits) encBits
 
 /-- Generic stateful log-handler `OracleDistinguisher` for multi-query Carter–Wegman PRF reductions:
 sample `k ← seed n`, run `adversary n []` from the empty log `[]` under `logHandler n k`, query the
@@ -1078,23 +1078,23 @@ theorem isOraclePPT_prfLogDistinguisher {Entry Out : Type}
     (hadversary : IsOraclePPT encOut adversary)
     (hhandler : IsOraclePPTOn
       (encHandlerCall encLogCaller encOp (encList encEntry))
-      (encPair encBits (encList encEntry))
+      (encProd encBits (encList encEntry))
       (fun ⟨((n, _), k), request, log⟩ => logHandler n k request log))
     (resources : (ℕ × List Bool) × List Bool → List Bool → ℕ)
     (hresources : ComputableInPolyTime (fun p => resources p.1 p.2)
-      (encPair encLogCaller encBits) encUnary)
+      (encProd encLogCaller encBits) encUnary)
     (hpreserve : ∀ np k request log,
       ∀ result ∈ OracleComp.support (logHandler np.1 k request log),
         result.1.length ≤ resources (np, k) request.2 ∧
           (encList encEntry result.2).length ≤
             (encList encEntry log).length + resources (np, k) request.2)
-    (hcand : ComputableInPolyTime candNonce (encPair encOut (encList encEntry)) encBits)
+    (hcand : ComputableInPolyTime candNonce (encProd encOut (encList encEntry)) encBits)
     (haccept : ComputableInPolyTime
       (fun p : (((ℕ × List Bool) × List Bool) × (Out × List Entry)) × List Bool =>
         accept p.1.1.1.1 p.1.1.2 p.1.2 p.2)
-      (encPair (encPair encLogCaller (encPair encOut (encList encEntry))) encBits) encBool) :
+      (encProd (encProd encLogCaller (encProd encOut (encList encEntry))) encBits) encBool) :
     IsOraclePPT encBool (prfLogDistinguisher seed logHandler adversary candNonce accept) := by
-  have hrun : IsOraclePPTOn encLogCaller (encPair encOut (encList encEntry))
+  have hrun : IsOraclePPTOn encLogCaller (encProd encOut (encList encEntry))
       (fun caller : (ℕ × List Bool) × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler
@@ -1117,8 +1117,8 @@ theorem isOraclePPT_prfLogDistinguisher {Entry Out : Type}
 
 /-- Real-game simulation for `prfLogDistinguisher`: when `prfKey` has length `n`, if interpreting
 `prfOracle family n prfKey` into each `logHandler n k` step agrees in `ProbComp.eval` with
-`realOracle (encPair encBits encBits (k, prfKey))` and `accept n k out` on the `n`-bit PRF output at
-`candNonce out` agrees with `realCheck (encPair encBits encBits (k, prfKey)) out`, then running
+`realOracle (encProd encBits encBits (k, prfKey))` and `accept n k out` on the `n`-bit PRF output at
+`candNonce out` agrees with `realCheck (encProd encBits encBits (k, prfKey)) out`, then running
 `prfLogDistinguisher` in `prfRealGame id family` matches running `realOracle` and `realCheck` under
 `k ← seed n`, `prfKey ← BitString.sampleList n`. -/
 theorem eval_prfRealGame_prfLogDistinguisher {Entry Out : Type}
@@ -1137,10 +1137,10 @@ theorem eval_prfRealGame_prfLogDistinguisher {Entry Out : Type}
           (OracleComp.sumHandler ProbComp.unifFin
             (fun req => pure (prfOracle family n prfKey req.2)))
           (logHandler n k request state)) =
-      ProbComp.eval (realOracle (encPair encBits encBits (k, prfKey)) request state))
+      ProbComp.eval (realOracle (encProd encBits encBits (k, prfKey)) request state))
     (hcheck : ∀ k prfKey, prfKey.length = n → ∀ out,
       accept n k out ((prfOracle family n prfKey (candNonce out)).take n) =
-        realCheck (encPair encBits encBits (k, prfKey)) out) :
+        realCheck (encProd encBits encBits (k, prfKey)) out) :
     ProbComp.eval
       (prfRealGame id family
         (prfLogDistinguisher seed logHandler adversary candNonce accept) n) =

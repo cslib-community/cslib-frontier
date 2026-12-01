@@ -21,10 +21,11 @@ of smaller rank, read at a smaller budget, pays for the change of the scale and 
 ## Main definitions
 
 * `allowance`: the allowed error of a task, up to a constant.
+* `payUnit`: the unit for paying errors of smaller-rank tasks.
 
 ## Main results
 
-* `pays_allowance`: the payment by a child.
+* `pays_allowance`, `pays_child`: the payment by a child.
 * `one_le_allowance`: a task whose precision is not positive may have any bounded error.
 
 ## References
@@ -46,6 +47,28 @@ open Cslib.LogSpaceEstimation
 
 theorem allowance_pos (A M r a u : ℕ) : 0 < allowance A M r a u := by
   unfold allowance; positivity
+
+/-- The unit for paying the errors of smaller-rank tasks. -/
+@[expose] noncomputable def payUnit (A : ℕ) (Cb : ℝ) (M r a u : ℕ) : ℝ :=
+  Cb * (((2 : ℝ) ^ A)⁻¹ * allowance A M r a u)
+
+theorem payUnit_nonneg {A M r a u : ℕ} {Cb : ℝ} (hCb : 0 ≤ Cb) :
+    0 ≤ payUnit A Cb M r a u := by
+  have := allowance_pos A M r a u
+  unfold payUnit
+  positivity
+
+/-- A multiple of the payment unit is covered by the task's scaled allowance. -/
+theorem mul_payUnit_le {A M r a u : ℕ} {Cb c : ℝ} (hCb : 0 ≤ Cb) (hc : c ≤ (2 : ℝ) ^ A) :
+    c * payUnit A Cb M r a u ≤ Cb * allowance A M r a u := by
+  have hal := allowance_pos A M r a u
+  calc c * payUnit A Cb M r a u = (c * ((2 : ℝ) ^ A)⁻¹) * (Cb * allowance A M r a u) := by
+        unfold payUnit
+        ring
+    _ ≤ 1 * (Cb * allowance A M r a u) := by
+        rw [← div_eq_mul_inv]
+        exact mul_le_mul_of_nonneg_right (div_le_one_of_le₀ hc (by positivity)) (by positivity)
+    _ = _ := one_mul _
 
 private theorem precision_rate (A M r a u : ℕ) :
     precision 16 A M r (rate a) (rate u) = M / 16 - 2 * a - 2 * u - A * r := by
@@ -114,6 +137,29 @@ theorem pays_allowance {A M r r' a a' k u u' pad : ℕ} (hr : r' + 1 ≤ r) (hu 
   simp only [← Real.rpow_add two_pos]
   congr 1
   ring
+
+/-- The scaled payment by a child. -/
+theorem pays_child {A M r r' a a' k u u' pad : ℕ} {Cb : ℝ} (hCb : 0 ≤ Cb)
+    (hr : r' + 1 ≤ r) (hu : u' ≤ u) (ha : a' ≤ k + pad) :
+    Pays M (lineOffset a k) (4 ^ pad * payUnit A Cb M r a u) fun m =>
+      (2 : ℝ) ^ ((u : ℝ) - u') * (Cb * allowance A m r' a' u') := by
+  have h := (pays_allowance (A := A) (M := M) (a := a) hr hu ha).mul hCb
+  intro m hm
+  have h' := h m hm
+  dsimp only at h' ⊢
+  calc _ = binNormCost 4 ((lineOffset a k : ℤ) : ℝ) *
+        (Cb * ((2 : ℝ) ^ ((u : ℝ) - u') * allowance A m r' a' u')) := by ring
+    _ ≤ _ := h'
+    _ = _ := by unfold payUnit; ring
+
+/-- The scaled payment by a child of the same or a coarser scale, at zero offset. -/
+theorem pays_child_zero {A M r r' a a' u u' : ℕ} {Cb : ℝ} (hCb : 0 ≤ Cb)
+    (hr : r' + 1 ≤ r) (hu : u' ≤ u) (ha : a' ≤ a) :
+    Pays M 0 (payUnit A Cb M r a u) fun m =>
+      (2 : ℝ) ^ ((u : ℝ) - u') * (Cb * allowance A m r' a' u') := by
+  simpa only [lineOffset, sub_self, mul_zero, pow_zero, one_mul] using
+    pays_child (A := A) (M := M) (a := a) (k := a) (pad := 0) hCb hr hu
+      (ha.trans (Nat.le_add_right a 0))
 
 /-- The allowance of a child of the same scale, for an error that is not scheduled. -/
 theorem allowance_le {A M r r' a a' u u' pad : ℕ} (hr : r' + 1 ≤ r) (hu : u' ≤ u)

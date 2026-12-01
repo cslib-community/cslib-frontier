@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.OnlineLearning.ZeroSum
+import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Geometry.Convex.ConvexSpace.CompactSpaceStdSimplex
 import Mathlib.Order.ConditionallyCompleteLattice.Finset
@@ -358,11 +359,8 @@ theorem ciSup_ciInf_eq_ciInf_ciSup (M : I → J → ℝ) :
           (⨆ q : StdSimplex ℝ J, ⨅ i : I, ∑ j, q.weights j * M i j) + C / √(T : ℝ) := by
       intro T hT
       obtain ⟨p_bar, q_bar, hp0, hp1, hq0, hq1, hle₀⟩ := coupledMW_gap_le hM₀ hT
-      obtain ⟨sp, hsp'⟩ : p_bar ∈ Set.range fun s : StdSimplex ℝ I => (s.weights : I → ℝ) :=
-        StdSimplex.range_toFun_comp_weights.symm.subset ⟨Set.mem_iInter.2 hp0, hp1⟩
-      obtain ⟨sq, hsq'⟩ : q_bar ∈ Set.range fun s : StdSimplex ℝ J => (s.weights : J → ℝ) :=
-        StdSimplex.range_toFun_comp_weights.symm.subset ⟨Set.mem_iInter.2 hq0, hq1⟩
-      dsimp only at hsp' hsq'
+      let sp := StdSimplex.ofFintype p_bar hp0 hp1
+      let sq := StdSimplex.ofFintype q_bar hq0 hq1
       have hpair : ∀ (i : I) (j : J),
           ∑ i', p_bar i' * M i' j ≤ ∑ j', q_bar j' * M i j' + C / √(T : ℝ) := fun i j => by
         have hM_eq (i' : I) (j' : J) : M i' j' = 2 * B * M₀ i' j' - B := by
@@ -374,7 +372,7 @@ theorem ciSup_ciInf_eq_ciInf_ciSup (M : I → J → ℝ) :
         linarith
       have hsup_inf : (⨆ j : J, ∑ i, sp.weights i * M i j) ≤
           (⨅ i : I, ∑ j, sq.weights j * M i j) + C / √(T : ℝ) := by
-        rw [hsp', hsq', ← sup'_univ_eq_ciSup, ← inf'_univ_eq_ciInf]
+        rw [← sup'_univ_eq_ciSup, ← inf'_univ_eq_ciInf]
         exact Finset.sup'_le _ _ fun j _ => sub_le_iff_le_add.mp
           (Finset.le_inf' univ_nonempty _ fun i _ => sub_le_iff_le_add.mpr (hpair i j))
       linarith [ciInf_le (bddBelow_range_ciSup_loss M) sp,
