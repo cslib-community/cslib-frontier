@@ -199,16 +199,6 @@ private theorem exec_pmLoop {w N R : ℕ} (l : List (ℕ × ℕ)) (z : Data 32)
   refine ⟨z₁, (e₀.seq e₁).mono (by rw [i₀]; omega), m₁, by rw [M₁, List.take_length],
     fun i hi => r₁ i hi⟩
 
-/-- The four layout registers of a state whose registers from `14` on outside
-`pairInSystemChanged` are those of `x`. -/
-private theorem layoutRegs_of_frame {x y : Data 32} {b N E n : ℕ}
-    (K : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → y.regs i = x.regs i)
-    (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
-    (hn : x.regs Reg.numIn = n) :
-    y.regs Reg.base = b ∧ y.regs Reg.argN = N ∧ y.regs Reg.numE = E ∧ y.regs Reg.numIn = n :=
-  ⟨(K _ (by decide) (by decide)).trans hb, (K _ (by decide) (by decide)).trans hN,
-    (K _ (by decide) (by decide)).trans hE, (K _ (by decide) (by decide)).trans hn⟩
-
 open Reg in
 /-- The auxiliary bits of the arguments `Reg.tmp₁ - 2`, `Reg.tmp₂ - 2` of the row into `d7`, `d8`,
 the names into `d5`, `d6`, and `1` into `dC` (with `2` in `dB`). -/
@@ -428,14 +418,10 @@ private theorem exec_saMain {w b N E n G a bb : ℕ} {P : PackedState} (x : Data
     simp only [List.length_singleton] at e₆
     obtain ⟨s₁, s₂, s₃⟩ := R₆ 0 (by simp)
     simp only [List.getD_cons_zero, Nat.mul_zero, Nat.add_zero] at s₁ s₂ s₃
-    obtain ⟨x₇, e₇, m₇, v₇, r₇⟩ : ∃ y, ExecWithin w (ram[ Reg.passVar ← Reg.eqnIdx ] :
-        Code .standard 32) x₆ y 1 ∧ y.mem = x₆.mem ∧ y.regs Reg.passVar = G ∧
-        ∀ i : Fin 32, i ≠ Reg.passVar → y.regs i = x₆.regs i := by
-      have hG₆ : x₆.regs Reg.eqnIdx = G :=
-        (r₆ Reg.eqnIdx (by decide)).trans ((r₅ Reg.eqnIdx (by decide) (by decide) (by decide)
-          (by decide) (by decide)).trans hG₄)
-      exact ⟨_, ExecWithin.copy, Data.set_mem .., by simp [hG₆],
-        fun i h₁ => by rw [Data.set_regs, Function.update_of_ne h₁]⟩
+    have hG₆ : x₆.regs Reg.eqnIdx = G :=
+      (r₆ Reg.eqnIdx (by decide)).trans ((r₅ Reg.eqnIdx (by decide) (by decide) (by decide)
+        (by decide) (by decide)).trans hG₄)
+    obtain ⟨x₇, e₇, m₇, v₇, r₇⟩ := exec_copyReg (w := w) Reg.passVar Reg.eqnIdx x₆ hG₆
     have hb₇ : x₇.regs Reg.base = b :=
       (r₇ Reg.base (by decide)).trans ((r₆ Reg.base (by decide)).trans ((r₅ Reg.base
         (by decide) (by decide) (by decide) (by decide) (by decide)).trans hb₄))
@@ -490,13 +476,12 @@ private theorem exec_saMain {w b N E n G a bb : ℕ} {P : PackedState} (x : Data
     obtain ⟨hl₁, hl₂⟩ := rowLit_lt hrl'
     have haddrL : Fits w (b + 5 + 3 * N + E) := haddr.of_le (by omega)
     obtain ⟨hb₉, hN₉, hE₉, -⟩ := layoutRegs_of_frame K₉ hb hN hE hn
-    obtain ⟨y, ey, Iy, ry, my⟩ := exec_deleteGateCode (L := ⟨b, N, E, n⟩) x₉ hb₉ hN₉ hE₉
+    obtain ⟨y, ey, Iy, ry, my⟩ :=
+      exec_deleteGateCode_of_codeOK (L := ⟨b, N, E, n⟩) x₉ hb₉ hN₉ hE₉
       ((r₉ Reg.passVar (by decide)).trans ((r₈ Reg.passVar (by decide) (by decide)
         (by decide)).trans v₇))
       ((r₉ Reg.argB (by decide)).trans b₈) ((r₉ Reg.argC (by decide)).trans c₈) hGN hl₁ hl₂ h4
-      hw haddrL (by rw [hmem₉]; exact hI₅) hP.gateRows_length
-      hP.eqnRows_length (hP.fits_tt h4) hP.eqnRow_lt (hP.fits_out hw)
-      (Fits.mono hP.gates_lt (by omega))
+      hw haddrL (by rw [hmem₉]; exact hI₅) hP
     dsimp only [Layout.phiAddr, Nat.add_zero] at ey Iy my
     refine ⟨y, (hpre (ExecWithin.branch_pos hc (e₄.seq (e₅.seq (e₆.seq (e₇.seq (e₈.seq
       (e₉.seq ey)))))))).mono (by omega), ?_, fun i hi hL => ?_, fun c hc' => ?_⟩
@@ -600,12 +585,8 @@ private theorem exec_saMain {w b N E n G a bb : ℕ} {P : PackedState} (x : Data
     · have hyN : yy < N := List.mem_range.1 (List.mem_of_find?_eq_some hfind)
       have hc₂ : ¬ (Cond.eq Reg.wT Reg.argN).Holds x₇ := by
         rw [Cond.holds_eq, s₇, hfind, Option.getD_some, hN₇]; omega
-      obtain ⟨x₈, e₈, m₈, v₈, r₈⟩ : ∃ y, ExecWithin w (ram[ Reg.passVar ← Reg.wT ] :
-          Code .standard 32) x₇ y 1 ∧ y.mem = x₇.mem ∧ y.regs Reg.passVar = yy ∧
-          ∀ i : Fin 32, i ≠ Reg.passVar → y.regs i = x₇.regs i := by
-        have hs' : x₇.regs Reg.wT = yy := by rw [s₇, hfind, Option.getD_some]
-        exact ⟨_, ExecWithin.copy, Data.set_mem .., by simp [hs'],
-          fun i h₁ => by rw [Data.set_regs, Function.update_of_ne h₁]⟩
+      have hs' : x₇.regs Reg.wT = yy := by rw [s₇, hfind, Option.getD_some]
+      obtain ⟨x₈, e₈, m₈, v₈, r₈⟩ := exec_copyReg (w := w) Reg.passVar Reg.wT x₇ hs'
       have k₈₃ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ [Reg.passVar, Reg.argA, Reg.argB, Reg.passLen,
           Reg.argD, Reg.passBase] → x₈.regs i = x₃.regs i := by
         intro i hi hL

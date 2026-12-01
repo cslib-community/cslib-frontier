@@ -107,7 +107,7 @@ lemma selectedPreparation_support
     #{y ∈ ({y | retainedMask R.terminal (side P k) D st σ y} : Finset (ZMod P)) |
       selectedPreparation HP D R st k A σ x y ≠ 0} < HP.K := by
   unfold selectedPreparation DenseRowRecipe.preparation atomPrep
-  exact card_filter_mul_rowGate_ne_zero_lt _ x hK (by linarith [HP.θ_pos] : 0 ≤ HP.θ / 2)
+  exact card_filter_mul_rowGate_ne_zero_lt _ x hK
     (fun _ hd => polynomialPrepCutoff4_eq_zero HP.θ_pos hd)
     (by linarith [HP.η₂_lt, HP.δ₀_lt_δ₁, HP.δ₁_lt, HP.θ_pos]) HP.ρ_zero
 
