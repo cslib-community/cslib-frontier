@@ -334,11 +334,6 @@ private def taskSpec : RecordSpec Task 2 where
     | .build lo hi => ![lo, hi]
     | .combine => ![0, 0]
 
-private theorem modifies_eq {base len : ℕ} {m m' : ℕ → ℕ}
-    (h : Modifies (Block.mk base len).footprint m m') {b : ℕ} (hb : b < base ∨ base + len ≤ b) :
-    m' b = m b :=
-  h b (by simp only [Block.mem_footprint, Block.Owns]; omega)
-
 private theorem taskPush_spec {w T cap : ℕ} {ts : List Task} {v : Task} {x : Data 29}
     (fields : Fin 2 → Fin 29) (hcur : ∀ i, fields i ≠ rCursor)
     (hfields : ∀ i, x.regs (fields i) = taskSpec.toWords v i) (hT : x.regs rTasks = T)
@@ -352,7 +347,7 @@ private theorem taskPush_spec {w T cap : ℕ} {ts : List Task} {v : Task} {x : D
   obtain ⟨y, hy, htop', hs', -, hmod, hregs⟩ := WordStack.push_exec taskSpec rTasks rTTop rCursor
     rTwo rOne fields ts v x (by decide) (by decide) (by decide) hcur hT htop htwo hone hfields hs
     hcap hfit
-  exact ⟨y, hy.within, htop', hs', fun b hb => modifies_eq hmod hb,
+  exact ⟨y, hy.within, htop', hs', Modifies.block_iff.mp hmod,
     fun i h₁ h₂ => hregs i (by simp only [WordStack.PushLocal]; tauto)⟩
 
 private theorem valPush_spec {w V cap a : ℕ} {vs : List ℕ} {x : Data 29}
@@ -367,7 +362,7 @@ private theorem valPush_spec {w V cap a : ℕ} {vs : List ℕ} {x : Data 29}
   obtain ⟨y, hy, htop', hs', -, hmod, hregs⟩ := WordStack.push_exec wordSpec rVals rVTop rCursor
     rOne rOne ![f] vs a x (by decide) (by decide) (by decide) (by simpa using hcur) hV htop
     hone hone (by simpa using hf) hs hcap hfit
-  exact ⟨y, hy.within, htop', hs', fun b hb => modifies_eq hmod hb,
+  exact ⟨y, hy.within, htop', hs', Modifies.block_iff.mp hmod,
     fun i h₁ h₂ => hregs i (by simp only [WordStack.PushLocal]; tauto)⟩
 
 private theorem taskPop_spec {w T : ℕ} {ts : List Task} {v : Task} {x : Data 29}
