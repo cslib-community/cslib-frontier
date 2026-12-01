@@ -433,6 +433,15 @@ example :
 
 private def fixedLoop : FixedRotationInput := ⟨⟨[0], [(0, 0)]⟩, [some [0, 1]]⟩
 
+private def fixedTwoLoops (word : List ℕ) : FixedRotationInput :=
+  ⟨⟨[0], [(0, 0), (0, 0)]⟩, [some word]⟩
+
+-- Interleaving the ends obstructs the prescribed order on the same valid graph.
+example : validate (fixedTwoLoops [0, 2, 1, 3]) = true ∧
+    query (fixedTwoLoops [0, 1, 2, 3]) = true ∧
+    query (fixedTwoLoops [0, 2, 1, 3]) = false := by
+  decide +kernel
+
 -- Recovery returns the original indexed ends after contracting the subdivision.
 example : (recover fixedLoop).map RotationCertificate.successor = some [1, 0] := by
   decide +kernel
