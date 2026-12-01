@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredLoop
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
@@ -42,9 +42,6 @@ sizes decreasing along a chain gives the sum, which may be far smaller.
 * `Turing.MultiTapeTM.ComputableInSpace.recWith`: the value of a recursion whose body is any
   function of a frame, a returned value and the input, within the space of the deepest chain of
   saved frames.
-* `Turing.MultiTapeTM.ComputableInSpace.budget_sumInl`,
-  `Turing.MultiTapeTM.ComputableInSpace.budget_sumInr`: the two answers of a body, within a
-  budget.
 
 ## Implementation notes
 
@@ -69,7 +66,7 @@ structure Registers (φ β : Type) where
 /-- Registers as their fields: the framed pair of the frame in control and the returned value,
 the framed list of waiting frames, and the stopping bit. -/
 private enc_structure encRegisters (φ : Type) (β : Type) (encF : φ ↪ List Bool)
-    (encB : β ↪ List Bool) : Registers φ β where
+    (encB : β ↪ List Bool) : Registers φ β logspace where
   config : (encPair encF (encOption encB)), callers : (encList encF), done : encBool
 
 /-- The registers after the body has answered: a call saves the resumed frame and gives control
@@ -137,13 +134,9 @@ theorem step_inSpace (d : φ) {body : (φ × Option β) × α → (φ × φ) ⊕
       fun p => (encRegisters φ β encF encB p.1).length + Nat.log2 (encA p.2).length :=
     (ComputableInLogSpace.fst _ encA).inSpace_context (.of_le fun _ => Nat.le_add_right _ _)
   -- the frame in control and the input: a logspace rearrangement of the registers and the input
-  have hfields : ComputableInLogSpace (fun r : Registers φ β => (r.config, r.callers, r.done))
-      (encRegisters φ β encF encB) (encRegistersFields φ β encF encB) :=
-    .of_eq fun r => (encRegisters_apply φ β encF encB r).symm
   have hproj : ComputableInLogSpace (fun p : Registers φ β × α => (p.1.config, p.2))
       (encPair (encRegisters φ β encF encB) encA)
-      (encPair (encPair encF (encOption encB)) encA) :=
-    .pair (hfields.fst'.comp' (.fst _ encA)) (.snd _ encA)
+      (encPair (encPair encF (encOption encB)) encA) := by fun_prop
   have hbody' : ComputableInSpace (fun p : Registers φ β × α => body (p.1.config, p.2))
       (encPair (encRegisters φ β encF encB) encA) (encSum (encPair encF encF) encB)
       fun p => T (p.1.config, p.2) + (encRegisters φ β encF encB p.1).length +
@@ -322,18 +315,6 @@ open CallStack
 
 variable {α φ β γ : Type} {encA : α ↪ List Bool} {encF : φ ↪ List Bool} {encB : β ↪ List Bool}
   {encC : γ ↪ List Bool}
-
-/-- The left summand of a value computed within a budget, within the budget. -/
-theorem budget_sumInl {S : α → ℕ} {f : α → β} (hf : ComputableInSpace f encA encB S) :
-    ComputableInSpace (fun a => (Sum.inl (f a) : β ⊕ γ)) encA (encSum encB encC) S :=
-  (((constZero [false]).append hf (encB := encBits) fun _ => rfl).mono_le fun _ =>
-    (Nat.zero_add _).le)
-
-/-- The right summand of a value computed within a budget, within the budget. -/
-theorem budget_sumInr {S : α → ℕ} {f : α → γ} (hf : ComputableInSpace f encA encC S) :
-    ComputableInSpace (fun a => (Sum.inr (f a) : β ⊕ γ)) encA (encSum encB encC) S :=
-  (((constZero [true]).append hf (encB := encBits) fun _ => rfl).mono_le fun _ =>
-    (Nat.zero_add _).le)
 
 /-- **Recursion over stored frames and the input.** The body takes a frame, the value that a call
 has just returned to it, if any, and the input. It answers `.inl (saved, child)` to call the frame
