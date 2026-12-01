@@ -21,7 +21,7 @@ syntax constructors.
 ## Main definitions
 
 * `Cslib.Languages.Imp.AExp`, `BExp`, `Stmt`: abstract syntax of `IMP`.
-* `Cslib.Languages.Imp.AExp.ofNat`, `Stmt.noop`: numeral encoding and no-op statement.
+* `Cslib.Languages.Imp.Stmt.noop`: no-op statement (`x₀ := x₀`).
 * `Cslib.Languages.Imp.encodeAExp`, `encodeBExp`, `encodeStmt` and their inverses
   `decodeAExp`, `decodeBExp`, `decodeStmt`, yielding `Denumerable` instances.
 
@@ -89,13 +89,6 @@ inductive Stmt : Type
   | whileDo (b : BExp) (s : Stmt)
   deriving DecidableEq, Repr
 
-/-- Encode any natural number `n` as an `AExp` built from `0`, `1`, and `+`. -/
-@[expose]
-def AExp.ofNat : ℕ → AExp
-  | 0 => .zero
-  | 1 => .one
-  | n + 2 => .add (AExp.ofNat (n + 1)) .one
-
 /-- A no-op statement in `IMP` (`x₀ := x₀`). -/
 @[expose]
 def Stmt.noop : Stmt :=
@@ -134,61 +127,42 @@ def decodeAExp : ℕ → AExp
 /-- `decodeAExp` is a left inverse of `encodeAExp`. -/
 theorem decodeAExp_encodeAExp (e : AExp) : decodeAExp (encodeAExp e) = e := by
   induction e with
-  | zero => simp [encodeAExp, decodeAExp]
-  | one => simp [encodeAExp, decodeAExp]
+  | zero | one => simp [encodeAExp, decodeAExp]
   | var v =>
     change decodeAExp (5 * v + 2) = .var v
     simp [decodeAExp, Nat.mul_div_right _ (by decide : 0 < 5), Nat.mul_mod_right]
-  | add e₁ e₂ ih₁ ih₂ =>
-    have hq : (5 * Nat.pair (encodeAExp e₁) (encodeAExp e₂) + 1) / 5 =
-        Nat.pair (encodeAExp e₁) (encodeAExp e₂) := by omega
-    have hr : (5 * Nat.pair (encodeAExp e₁) (encodeAExp e₂) + 1) % 5 = 1 := by omega
-    change decodeAExp ((5 * Nat.pair (encodeAExp e₁) (encodeAExp e₂) + 1) + 2) = .add e₁ e₂
-    simp [decodeAExp, hq, hr, ih₁, ih₂]
-  | sub e₁ e₂ ih₁ ih₂ =>
-    have hq : (5 * Nat.pair (encodeAExp e₁) (encodeAExp e₂) + 2) / 5 =
-        Nat.pair (encodeAExp e₁) (encodeAExp e₂) := by omega
-    have hr : (5 * Nat.pair (encodeAExp e₁) (encodeAExp e₂) + 2) % 5 = 2 := by omega
-    change decodeAExp ((5 * Nat.pair (encodeAExp e₁) (encodeAExp e₂) + 2) + 2) = .sub e₁ e₂
-    simp [decodeAExp, hq, hr, ih₁, ih₂]
-  | mul e₁ e₂ ih₁ ih₂ =>
-    have hq : (5 * Nat.pair (encodeAExp e₁) (encodeAExp e₂) + 3) / 5 =
-        Nat.pair (encodeAExp e₁) (encodeAExp e₂) := by omega
-    have hr : (5 * Nat.pair (encodeAExp e₁) (encodeAExp e₂) + 3) % 5 = 3 := by omega
-    change decodeAExp ((5 * Nat.pair (encodeAExp e₁) (encodeAExp e₂) + 3) + 2) = .mul e₁ e₂
-    simp [decodeAExp, hq, hr, ih₁, ih₂]
-  | div e₁ e₂ ih₁ ih₂ =>
-    have hq : (5 * Nat.pair (encodeAExp e₁) (encodeAExp e₂) + 4) / 5 =
-        Nat.pair (encodeAExp e₁) (encodeAExp e₂) := by omega
-    have hr : (5 * Nat.pair (encodeAExp e₁) (encodeAExp e₂) + 4) % 5 = 4 := by omega
-    change decodeAExp ((5 * Nat.pair (encodeAExp e₁) (encodeAExp e₂) + 4) + 2) = .div e₁ e₂
-    simp [decodeAExp, hq, hr, ih₁, ih₂]
+  | add _ _ ih₁ ih₂ =>
+    change decodeAExp ((5 * _ + 1) + 2) = _
+    simp [decodeAExp, Nat.mul_add_div, ih₁, ih₂]
+  | sub _ _ ih₁ ih₂ =>
+    change decodeAExp ((5 * _ + 2) + 2) = _
+    simp [decodeAExp, Nat.mul_add_div, ih₁, ih₂]
+  | mul _ _ ih₁ ih₂ =>
+    change decodeAExp ((5 * _ + 3) + 2) = _
+    simp [decodeAExp, Nat.mul_add_div, ih₁, ih₂]
+  | div _ _ ih₁ ih₂ =>
+    change decodeAExp ((5 * _ + 4) + 2) = _
+    simp [decodeAExp, Nat.mul_add_div, ih₁, ih₂]
 
 /-- `decodeAExp` is a right inverse of `encodeAExp`. -/
 theorem encodeAExp_decodeAExp (n : ℕ) : encodeAExp (decodeAExp n) = n := by
   induction n using Nat.strong_induction_on with
   | ind n ih =>
     match n with
-    | 0 => simp [decodeAExp, encodeAExp]
-    | 1 => simp [decodeAExp, encodeAExp]
+    | 0 | 1 => simp [decodeAExp, encodeAExp]
     | m + 2 =>
       let q := m / 5
       have hq : q < m + 2 := by omega
-      have h1 : q.unpair.1 < m + 2 := lt_of_le_of_lt q.unpair_left_le hq
-      have h2 : q.unpair.2 < m + 2 := lt_of_le_of_lt q.unpair_right_le hq
-      have ih1 := ih q.unpair.1 h1
-      have ih2 := ih q.unpair.2 h2
+      have ih1 := ih q.unpair.1 (lt_of_le_of_lt q.unpair_left_le hq)
+      have ih2 := ih q.unpair.2 (lt_of_le_of_lt q.unpair_right_le hq)
+      unfold decodeAExp
       have hlt : m % 5 < 5 := Nat.mod_lt m (by decide)
       have hdiv : 5 * q + m % 5 = m := by omega
-      unfold decodeAExp
-      generalize hr : m % 5 = r at hlt hdiv
+      generalize m % 5 = r at hlt hdiv
       match r with
       | 0 => simp [encodeAExp]; omega
-      | 1 => simp [encodeAExp, ih1, ih2, q]; omega
-      | 2 => simp [encodeAExp, ih1, ih2, q]; omega
-      | 3 => simp [encodeAExp, ih1, ih2, q]; omega
-      | 4 => simp [encodeAExp, ih1, ih2, q]; omega
-      | k + 5 => omega
+      | 1 | 2 | 3 | 4 => simp [encodeAExp, ih1, ih2, q]; omega
+      | _ + 5 => omega
 
 /-- Denumerable (and hence primitive-codable) instance for `AExp`. -/
 instance instDenumerableAExp : Denumerable AExp :=
@@ -227,57 +201,41 @@ def decodeBExp : ℕ → BExp
 /-- `decodeBExp` is a left inverse of `encodeBExp`. -/
 theorem decodeBExp_encodeBExp (b : BExp) : decodeBExp (encodeBExp b) = b := by
   induction b with
-  | tt => simp [encodeBExp, decodeBExp]
-  | ff => simp [encodeBExp, decodeBExp]
-  | not b ih =>
-    have hq : (4 * encodeBExp b) / 4 = encodeBExp b := by omega
-    have hr : (4 * encodeBExp b) % 4 = 0 := by omega
-    change decodeBExp (4 * encodeBExp b + 2) = .not b
-    simp [decodeBExp, hq, hr, ih]
-  | and b₁ b₂ ih₁ ih₂ =>
-    have hq : (4 * Nat.pair (encodeBExp b₁) (encodeBExp b₂) + 1) / 4 =
-        Nat.pair (encodeBExp b₁) (encodeBExp b₂) := by omega
-    have hr : (4 * Nat.pair (encodeBExp b₁) (encodeBExp b₂) + 1) % 4 = 1 := by omega
-    change decodeBExp ((4 * Nat.pair (encodeBExp b₁) (encodeBExp b₂) + 1) + 2) = .and b₁ b₂
-    simp [decodeBExp, hq, hr, ih₁, ih₂]
-  | lt e₁ e₂ =>
-    have hq : (4 * Nat.pair (encodeAExp e₁) (encodeAExp e₂) + 2) / 4 =
-        Nat.pair (encodeAExp e₁) (encodeAExp e₂) := by omega
-    have hr : (4 * Nat.pair (encodeAExp e₁) (encodeAExp e₂) + 2) % 4 = 2 := by omega
-    change decodeBExp ((4 * Nat.pair (encodeAExp e₁) (encodeAExp e₂) + 2) + 2) = .lt e₁ e₂
-    simp [decodeBExp, hq, hr, decodeAExp_encodeAExp]
-  | eq e₁ e₂ =>
-    have hq : (4 * Nat.pair (encodeAExp e₁) (encodeAExp e₂) + 3) / 4 =
-        Nat.pair (encodeAExp e₁) (encodeAExp e₂) := by omega
-    have hr : (4 * Nat.pair (encodeAExp e₁) (encodeAExp e₂) + 3) % 4 = 3 := by omega
-    change decodeBExp ((4 * Nat.pair (encodeAExp e₁) (encodeAExp e₂) + 3) + 2) = .eq e₁ e₂
-    simp [decodeBExp, hq, hr, decodeAExp_encodeAExp]
+  | tt | ff => simp [encodeBExp, decodeBExp]
+  | not _ ih =>
+    change decodeBExp (4 * _ + 2) = _
+    simp [decodeBExp, Nat.mul_div_right _ (by decide : 0 < 4), Nat.mul_mod_right, ih]
+  | and _ _ ih₁ ih₂ =>
+    change decodeBExp ((4 * _ + 1) + 2) = _
+    simp [decodeBExp, Nat.mul_add_div, ih₁, ih₂]
+  | lt _ _ =>
+    change decodeBExp ((4 * _ + 2) + 2) = _
+    simp [decodeBExp, Nat.mul_add_div, decodeAExp_encodeAExp]
+  | eq _ _ =>
+    change decodeBExp ((4 * _ + 3) + 2) = _
+    simp [decodeBExp, Nat.mul_add_div, decodeAExp_encodeAExp]
 
 /-- `decodeBExp` is a right inverse of `encodeBExp`. -/
 theorem encodeBExp_decodeBExp (n : ℕ) : encodeBExp (decodeBExp n) = n := by
   induction n using Nat.strong_induction_on with
   | ind n ih =>
     match n with
-    | 0 => simp [decodeBExp, encodeBExp]
-    | 1 => simp [decodeBExp, encodeBExp]
+    | 0 | 1 => simp [decodeBExp, encodeBExp]
     | m + 2 =>
       let q := m / 4
       have hq : q < m + 2 := by omega
-      have h1 : q.unpair.1 < m + 2 := lt_of_le_of_lt q.unpair_left_le hq
-      have h2 : q.unpair.2 < m + 2 := lt_of_le_of_lt q.unpair_right_le hq
       have ihq := ih q hq
-      have ih1 := ih q.unpair.1 h1
-      have ih2 := ih q.unpair.2 h2
+      have ih1 := ih q.unpair.1 (lt_of_le_of_lt q.unpair_left_le hq)
+      have ih2 := ih q.unpair.2 (lt_of_le_of_lt q.unpair_right_le hq)
+      unfold decodeBExp
       have hlt : m % 4 < 4 := Nat.mod_lt m (by decide)
       have hdiv : 4 * q + m % 4 = m := by omega
-      unfold decodeBExp
-      generalize hr : m % 4 = r at hlt hdiv
+      generalize m % 4 = r at hlt hdiv
       match r with
       | 0 => simp [encodeBExp, ihq, q]; omega
       | 1 => simp [encodeBExp, ih1, ih2, q]; omega
-      | 2 => simp [encodeBExp, encodeAExp_decodeAExp]; omega
-      | 3 => simp [encodeBExp, encodeAExp_decodeAExp]; omega
-      | k + 4 => omega
+      | 2 | 3 => simp [encodeBExp, encodeAExp_decodeAExp]; omega
+      | _ + 4 => omega
 
 /-- Denumerable (and hence primitive-codable) instance for `BExp`. -/
 instance instDenumerableBExp : Denumerable BExp :=
@@ -318,74 +276,39 @@ def decodeStmt (n : ℕ) : Stmt :=
 /-- `decodeStmt` is a left inverse of `encodeStmt`. -/
 theorem decodeStmt_encodeStmt (s : Stmt) : decodeStmt (encodeStmt s) = s := by
   induction s with
-  | assign v e =>
-    have hq : (4 * Nat.pair v (encodeAExp e)) / 4 = Nat.pair v (encodeAExp e) := by omega
-    have hr : (4 * Nat.pair v (encodeAExp e)) % 4 = 0 := by omega
+  | assign _ _ =>
     rw [encodeStmt, decodeStmt]
-    split
-    · simp [hq, decodeAExp_encodeAExp]
-    · omega
-    · omega
-    · omega
-  | seq s₁ s₂ ih₁ ih₂ =>
-    have hq : (4 * Nat.pair (encodeStmt s₁) (encodeStmt s₂) + 1) / 4 =
-        Nat.pair (encodeStmt s₁) (encodeStmt s₂) := by omega
-    have hr : (4 * Nat.pair (encodeStmt s₁) (encodeStmt s₂) + 1) % 4 = 1 := by omega
+    split <;> first
+      | (simp [Nat.mul_div_right _ (by decide : 0 < 4), decodeAExp_encodeAExp]; done)
+      | omega
+  | seq _ _ ih₁ ih₂ =>
     rw [encodeStmt, decodeStmt]
-    split
-    · omega
-    · simp [hq, ih₁, ih₂]
-    · omega
-    · omega
-  | ifThen b s ih =>
-    have hq : (4 * Nat.pair (encodeBExp b) (encodeStmt s) + 2) / 4 =
-        Nat.pair (encodeBExp b) (encodeStmt s) := by omega
-    have hr : (4 * Nat.pair (encodeBExp b) (encodeStmt s) + 2) % 4 = 2 := by omega
+    split <;> first | (simp [Nat.mul_add_div, ih₁, ih₂]; done) | omega
+  | ifThen _ _ ih =>
     rw [encodeStmt, decodeStmt]
-    split
-    · omega
-    · omega
-    · simp [hq, decodeBExp_encodeBExp, ih]
-    · omega
-  | whileDo b s ih =>
-    have hq : (4 * Nat.pair (encodeBExp b) (encodeStmt s) + 3) / 4 =
-        Nat.pair (encodeBExp b) (encodeStmt s) := by omega
-    have hr : (4 * Nat.pair (encodeBExp b) (encodeStmt s) + 3) % 4 = 3 := by omega
+    split <;> first | (simp [Nat.mul_add_div, decodeBExp_encodeBExp, ih]; done) | omega
+  | whileDo _ _ ih =>
     rw [encodeStmt, decodeStmt]
-    split
-    · omega
-    · omega
-    · omega
-    · simp [hq, decodeBExp_encodeBExp, ih]
+    split <;> first | (simp [Nat.mul_add_div, decodeBExp_encodeBExp, ih]; done) | omega
 
 /-- `decodeStmt` is a right inverse of `encodeStmt`. -/
 theorem encodeStmt_decodeStmt (n : ℕ) : encodeStmt (decodeStmt n) = n := by
   induction n using Nat.strong_induction_on with
   | ind n ih =>
     have hlt : n % 4 < 4 := Nat.mod_lt n (by decide)
-    have hdiv : 4 * (n / 4) + n % 4 = n := by omega
     unfold decodeStmt
     split
-    · next h0 =>
-      simp only [encodeStmt, encodeAExp_decodeAExp, Nat.pair_unpair]
-      omega
-    · next h1 =>
-      have hq : n / 4 < n := by omega
+    · simp only [encodeStmt, encodeAExp_decodeAExp, Nat.pair_unpair]; omega
+    · have hq : n / 4 < n := by omega
       have ih1 := ih (n / 4).unpair.1 (lt_of_le_of_lt (n / 4).unpair_left_le hq)
       have ih2 := ih (n / 4).unpair.2 (lt_of_le_of_lt (n / 4).unpair_right_le hq)
-      simp only [encodeStmt, ih1, ih2, Nat.pair_unpair]
-      omega
-    · next h2 =>
-      have hq : n / 4 < n := by omega
+      simp only [encodeStmt, ih1, ih2, Nat.pair_unpair]; omega
+    · have hq : n / 4 < n := by omega
       have ih2 := ih (n / 4).unpair.2 (lt_of_le_of_lt (n / 4).unpair_right_le hq)
-      simp only [encodeStmt, encodeBExp_decodeBExp, ih2, Nat.pair_unpair]
-      omega
-    · next r h3 =>
-      have h3' : n % 4 = 3 := by omega
-      have hq : n / 4 < n := by omega
+      simp only [encodeStmt, encodeBExp_decodeBExp, ih2, Nat.pair_unpair]; omega
+    · have hq : n / 4 < n := by omega
       have ih2 := ih (n / 4).unpair.2 (lt_of_le_of_lt (n / 4).unpair_right_le hq)
-      simp only [encodeStmt, encodeBExp_decodeBExp, ih2, Nat.pair_unpair]
-      omega
+      simp only [encodeStmt, encodeBExp_decodeBExp, ih2, Nat.pair_unpair]; omega
 
 /-- Denumerable (and hence primitive-codable) instance for `Stmt`. -/
 instance instDenumerableStmt : Denumerable Stmt :=
@@ -395,6 +318,18 @@ instance instDenumerableStmt : Denumerable Stmt :=
       left_inv := decodeStmt_encodeStmt
       right_inv := encodeStmt_decodeStmt }
 
+private theorem primrec₂_of_encode {α β γ : Type*} [Primcodable α] [Primcodable β]
+    [Denumerable γ] (f : α → β → γ) (m r : ℕ)
+    (h : ∀ a b, encode (f a b) = m * Nat.pair (encode a) (encode b) + r) :
+    Primrec₂ f := by
+  refine ((Primrec.ofNat (α := γ)).comp
+    (Primrec.nat_add.comp
+      (Primrec.nat_mul.comp (Primrec.const m)
+        (Primrec₂.natPair.comp (Primrec.encode.comp Primrec.fst)
+          (Primrec.encode.comp Primrec.snd)))
+      (Primrec.const r))).of_eq fun p ↦ ?_
+  rw [← h p.1 p.2, Denumerable.ofNat_encode]
+
 /-- Primitive recursiveness of `AExp.var`. -/
 theorem primrec_aexp_var : Primrec AExp.var := by
   refine (Primrec.ofNat (α := AExp)).comp
@@ -403,61 +338,20 @@ theorem primrec_aexp_var : Primrec AExp.var := by
   exact decodeAExp_encodeAExp (.var v)
 
 /-- Primitive recursiveness of `AExp.add`. -/
-theorem primrec_aexp_add : Primrec₂ AExp.add := by
-  refine ((Primrec.ofNat (α := AExp)).comp
-    (Primrec.nat_add.comp
-      (Primrec.nat_mul.comp (Primrec.const 5)
-        (Primrec₂.natPair.comp (Primrec.encode.comp Primrec.fst)
-          (Primrec.encode.comp Primrec.snd)))
-      (Primrec.const 3))).of_eq fun p ↦ ?_
-  exact decodeAExp_encodeAExp (.add p.1 p.2)
+theorem primrec_aexp_add : Primrec₂ AExp.add :=
+  primrec₂_of_encode _ 5 3 fun _ _ ↦ rfl
 
 /-- Primitive recursiveness of `AExp.sub`. -/
-theorem primrec_aexp_sub : Primrec₂ AExp.sub := by
-  refine ((Primrec.ofNat (α := AExp)).comp
-    (Primrec.nat_add.comp
-      (Primrec.nat_mul.comp (Primrec.const 5)
-        (Primrec₂.natPair.comp (Primrec.encode.comp Primrec.fst)
-          (Primrec.encode.comp Primrec.snd)))
-      (Primrec.const 4))).of_eq fun p ↦ ?_
-  exact decodeAExp_encodeAExp (.sub p.1 p.2)
+theorem primrec_aexp_sub : Primrec₂ AExp.sub :=
+  primrec₂_of_encode _ 5 4 fun _ _ ↦ rfl
 
 /-- Primitive recursiveness of `AExp.mul`. -/
-theorem primrec_aexp_mul : Primrec₂ AExp.mul := by
-  refine ((Primrec.ofNat (α := AExp)).comp
-    (Primrec.nat_add.comp
-      (Primrec.nat_mul.comp (Primrec.const 5)
-        (Primrec₂.natPair.comp (Primrec.encode.comp Primrec.fst)
-          (Primrec.encode.comp Primrec.snd)))
-      (Primrec.const 5))).of_eq fun p ↦ ?_
-  exact decodeAExp_encodeAExp (.mul p.1 p.2)
+theorem primrec_aexp_mul : Primrec₂ AExp.mul :=
+  primrec₂_of_encode _ 5 5 fun _ _ ↦ rfl
 
 /-- Primitive recursiveness of `AExp.div`. -/
-theorem primrec_aexp_div : Primrec₂ AExp.div := by
-  refine ((Primrec.ofNat (α := AExp)).comp
-    (Primrec.nat_add.comp
-      (Primrec.nat_mul.comp (Primrec.const 5)
-        (Primrec₂.natPair.comp (Primrec.encode.comp Primrec.fst)
-          (Primrec.encode.comp Primrec.snd)))
-      (Primrec.const 6))).of_eq fun p ↦ ?_
-  exact decodeAExp_encodeAExp (.div p.1 p.2)
-
-/-- Primitive recursiveness of `AExp.ofNat`. -/
-theorem primrec_aexp_ofNat : Primrec AExp.ofNat := by
-  have hstep : Primrec₂ (fun (_ : ℕ) (p : ℕ × AExp) ↦
-      if p.1 = 0 then AExp.one else AExp.add p.2 AExp.one) :=
-    Primrec.ite (Primrec.eq.comp (Primrec.fst.comp Primrec.snd) (Primrec.const 0))
-      (Primrec.const AExp.one)
-      (primrec_aexp_add.comp (Primrec.snd.comp Primrec.snd) (Primrec.const AExp.one))
-  refine ((Primrec.nat_rec (Primrec.const AExp.zero) hstep).comp Primrec.id Primrec.id).of_eq
-    fun n ↦ ?_
-  induction n with
-  | zero => rfl
-  | succ k ih =>
-    cases k with
-    | zero => rfl
-    | succ m =>
-      simpa [AExp.ofNat] using congrArg (fun e ↦ AExp.add e AExp.one) ih
+theorem primrec_aexp_div : Primrec₂ AExp.div :=
+  primrec₂_of_encode _ 5 6 fun _ _ ↦ rfl
 
 /-- Primitive recursiveness of `BExp.not`. -/
 theorem primrec_bexp_not : Primrec BExp.not := by
@@ -467,71 +361,31 @@ theorem primrec_bexp_not : Primrec BExp.not := by
   exact decodeBExp_encodeBExp (.not b)
 
 /-- Primitive recursiveness of `BExp.and`. -/
-theorem primrec_bexp_and : Primrec₂ BExp.and := by
-  refine ((Primrec.ofNat (α := BExp)).comp
-    (Primrec.nat_add.comp
-      (Primrec.nat_mul.comp (Primrec.const 4)
-        (Primrec₂.natPair.comp (Primrec.encode.comp Primrec.fst)
-          (Primrec.encode.comp Primrec.snd)))
-      (Primrec.const 3))).of_eq fun p ↦ ?_
-  exact decodeBExp_encodeBExp (.and p.1 p.2)
+theorem primrec_bexp_and : Primrec₂ BExp.and :=
+  primrec₂_of_encode _ 4 3 fun _ _ ↦ rfl
 
 /-- Primitive recursiveness of `BExp.lt`. -/
-theorem primrec_bexp_lt : Primrec₂ BExp.lt := by
-  refine ((Primrec.ofNat (α := BExp)).comp
-    (Primrec.nat_add.comp
-      (Primrec.nat_mul.comp (Primrec.const 4)
-        (Primrec₂.natPair.comp (Primrec.encode.comp Primrec.fst)
-          (Primrec.encode.comp Primrec.snd)))
-      (Primrec.const 4))).of_eq fun p ↦ ?_
-  exact decodeBExp_encodeBExp (.lt p.1 p.2)
+theorem primrec_bexp_lt : Primrec₂ BExp.lt :=
+  primrec₂_of_encode _ 4 4 fun _ _ ↦ rfl
 
 /-- Primitive recursiveness of `BExp.eq`. -/
-theorem primrec_bexp_eq : Primrec₂ BExp.eq := by
-  refine ((Primrec.ofNat (α := BExp)).comp
-    (Primrec.nat_add.comp
-      (Primrec.nat_mul.comp (Primrec.const 4)
-        (Primrec₂.natPair.comp (Primrec.encode.comp Primrec.fst)
-          (Primrec.encode.comp Primrec.snd)))
-      (Primrec.const 5))).of_eq fun p ↦ ?_
-  exact decodeBExp_encodeBExp (.eq p.1 p.2)
+theorem primrec_bexp_eq : Primrec₂ BExp.eq :=
+  primrec₂_of_encode _ 4 5 fun _ _ ↦ rfl
 
 /-- Primitive recursiveness of `Stmt.assign`. -/
-theorem primrec_stmt_assign : Primrec₂ Stmt.assign := by
-  refine ((Primrec.ofNat (α := Stmt)).comp
-    (Primrec.nat_mul.comp (Primrec.const 4)
-      (Primrec₂.natPair.comp Primrec.fst (Primrec.encode.comp Primrec.snd)))).of_eq fun p ↦ ?_
-  exact decodeStmt_encodeStmt (.assign p.1 p.2)
+theorem primrec_stmt_assign : Primrec₂ Stmt.assign :=
+  primrec₂_of_encode _ 4 0 fun _ _ ↦ (Nat.add_zero _).symm
 
 /-- Primitive recursiveness of `Stmt.seq`. -/
-theorem primrec_stmt_seq : Primrec₂ Stmt.seq := by
-  refine ((Primrec.ofNat (α := Stmt)).comp
-    (Primrec.nat_add.comp
-      (Primrec.nat_mul.comp (Primrec.const 4)
-        (Primrec₂.natPair.comp (Primrec.encode.comp Primrec.fst)
-          (Primrec.encode.comp Primrec.snd)))
-      (Primrec.const 1))).of_eq fun p ↦ ?_
-  exact decodeStmt_encodeStmt (.seq p.1 p.2)
+theorem primrec_stmt_seq : Primrec₂ Stmt.seq :=
+  primrec₂_of_encode _ 4 1 fun _ _ ↦ rfl
 
 /-- Primitive recursiveness of `Stmt.ifThen`. -/
-theorem primrec_stmt_ifThen : Primrec₂ Stmt.ifThen := by
-  refine ((Primrec.ofNat (α := Stmt)).comp
-    (Primrec.nat_add.comp
-      (Primrec.nat_mul.comp (Primrec.const 4)
-        (Primrec₂.natPair.comp (Primrec.encode.comp Primrec.fst)
-          (Primrec.encode.comp Primrec.snd)))
-      (Primrec.const 2))).of_eq fun p ↦ ?_
-  exact decodeStmt_encodeStmt (.ifThen p.1 p.2)
+theorem primrec_stmt_ifThen : Primrec₂ Stmt.ifThen :=
+  primrec₂_of_encode _ 4 2 fun _ _ ↦ rfl
 
 /-- Primitive recursiveness of `Stmt.whileDo`. -/
-theorem primrec_stmt_whileDo : Primrec₂ Stmt.whileDo := by
-  refine ((Primrec.ofNat (α := Stmt)).comp
-    (Primrec.nat_add.comp
-      (Primrec.nat_mul.comp (Primrec.const 4)
-        (Primrec₂.natPair.comp (Primrec.encode.comp Primrec.fst)
-          (Primrec.encode.comp Primrec.snd)))
-      (Primrec.const 3))).of_eq fun p ↦ ?_
-  exact decodeStmt_encodeStmt (.whileDo p.1 p.2)
-
+theorem primrec_stmt_whileDo : Primrec₂ Stmt.whileDo :=
+  primrec₂_of_encode _ 4 3 fun _ _ ↦ rfl
 
 end Cslib.Languages.Imp

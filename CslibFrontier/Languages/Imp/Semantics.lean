@@ -7,15 +7,13 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 public import CslibFrontier.Languages.Imp.Syntax
-public import Mathlib.Computability.Primrec.List
-import Mathlib.Tactic.Ring
 
 /-!
 # Big-Step Operational Semantics and Fuel-Bounded Execution of IMP
 
 This module defines canonical normalized program states `State` (zero-trimmed integer arrays),
 deterministic big-step operational semantics `EvalStmt` for `IMP`, a monotone fuel-bounded
-interpreter `execStmt`, and Winskel's finite-trace characterization of `while` loops.
+interpreter `execStmt`, and the finite-trace characterization of `while` loops.
 
 ## Main definitions
 
@@ -29,13 +27,11 @@ interpreter `execStmt`, and Winskel's finite-trace characterization of `while` l
 * `Cslib.Languages.Imp.evalStmt_deterministic`: determinism of `EvalStmt`.
 * `Cslib.Languages.Imp.evalStmt_iff_exists_execStmt`: equivalence of big-step semantics
   and fuel-bounded execution.
-* `Cslib.Languages.Imp.evalStmt_while_iff_exists_seq`: Winskel's finite-sequence
-  characterization of `while` loops.
+* `Cslib.Languages.Imp.evalStmt_while_iff_exists_seq`: finite-trace characterization of
+  `while` loops.
 -/
 
 public section
-
-open Encodable Denumerable
 
 namespace Cslib.Languages.Imp
 
@@ -77,46 +73,6 @@ private theorem getD_trimZeros : ∀ (l : List ℤ) (v : ℕ), (trimZeros l).get
     · cases v with
       | zero => rfl
       | succ k => simpa using getD_trimZeros xs k
-
-private theorem trimZeros_eq_self : ∀ {l : List ℤ}, l.getLast? ≠ some 0 → trimZeros l = l
-  | [], _ => rfl
-  | x :: xs, h => by
-    cases xs with
-    | nil =>
-      have hx : x ≠ 0 := by simpa using h
-      simp [trimZeros, hx]
-    | cons y ys =>
-      have h' : (y :: ys).getLast? ≠ some 0 := by simpa [List.getLast?_cons_cons] using h
-      have ih := trimZeros_eq_self h'
-      rw [trimZeros, ih]
-      simp
-
-private theorem primrec_trimZeros : Primrec trimZeros := by
-  have heq : trimZeros = fun l : List ℤ ↦
-      l.reverse.foldl (fun acc x ↦ bif decide (acc = [] ∧ x = 0) then [] else x :: acc) [] := by
-    funext l
-    suffices ∀ l' : List ℤ,
-        l'.reverse.foldl (fun acc x ↦ bif decide (acc = [] ∧ x = 0) then [] else x :: acc) [] =
-          trimZeros l' from (this l).symm
-    intro l'
-    induction l' with
-    | nil => rfl
-    | cons x xs ih =>
-      simp only [List.reverse_cons, List.foldl_append, List.foldl_cons, List.foldl_nil, ih,
-        trimZeros]
-      by_cases h : trimZeros xs = [] ∧ x = 0 <;> simp [h]
-  rw [heq]
-  have hstep : Primrec₂ (fun (_ : List ℤ) (p : List ℤ × ℤ) ↦
-      bif decide (p.1 = [] ∧ p.2 = 0) then ([] : List ℤ) else p.2 :: p.1) := by
-    have hcond : Primrec (fun q : List ℤ × (List ℤ × ℤ) ↦
-        decide (q.2.1 = [] ∧ q.2.2 = 0)) :=
-      Primrec.and.comp
-        ((Primrec.eq.comp (Primrec.fst.comp Primrec.snd) (Primrec.const ([] : List ℤ))).decide)
-        ((Primrec.eq.comp (Primrec.snd.comp Primrec.snd) (Primrec.const (0 : ℤ))).decide)
-      |>.of_eq fun q ↦ by by_cases h1 : q.2.1 = [] <;> by_cases h2 : q.2.2 = 0 <;> simp [h1, h2]
-    exact Primrec.cond hcond (Primrec.const ([] : List ℤ))
-      (Primrec.list_cons.comp (Primrec.snd.comp Primrec.snd) (Primrec.fst.comp Primrec.snd))
-  exact Primrec.list_foldl Primrec.list_reverse (Primrec.const ([] : List ℤ)) hstep
 
 /-- Normalized finite-support integer state mapping variables (`ℕ`) to integer values (`ℤ`),
 stored as a trailing-zero-free list of values (canonically bijective with `ℕ →₀ ℤ`). -/
@@ -193,6 +149,19 @@ theorem State.get_set_ne (σ : State) {v w : ℕ} (h : w ≠ v) (z : ℤ) :
 theorem State.get_empty (v : ℕ) : State.empty.get v = 0 := by
   simp [State.empty, State.get]
 
+private theorem eq_nil_of_getD_eq_zero {l : List ℤ} (hl : l.getLast? ≠ some 0)
+    (h : ∀ k, l.getD k 0 = 0) : l = [] := by
+  cases l with
+  | nil => rfl
+  | cons x xs =>
+    exfalso
+    apply hl
+    rw [List.getLast?_eq_getElem?]
+    have hlt : (x :: xs).length - 1 < (x :: xs).length := by simp
+    have hgetk := h ((x :: xs).length - 1)
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some] at hgetk
+    rw [List.getElem?_eq_getElem hlt, hgetk]
+
 /-- Pointwise extensionality for `State`: two states are equal iff they agree on every variable. -/
 theorem State.ext_get {σ₁ σ₂ : State} (h : ∀ v, σ₁.get v = σ₂.get v) : σ₁ = σ₂ := by
   rcases σ₁ with ⟨l₁, h₁⟩
@@ -201,35 +170,10 @@ theorem State.ext_get {σ₁ σ₂ : State} (h : ∀ v, σ₁.get v = σ₂.get 
   have hget : ∀ v, l₁.getD v 0 = l₂.getD v 0 := h
   clear h
   induction l₁ generalizing l₂ with
-  | nil =>
-    cases l₂ with
-    | nil => rfl
-    | cons y ys =>
-      exfalso
-      have hall : ∀ k, (y :: ys).getD k 0 = 0 := fun k ↦ (hget k).symm
-      have hlast : (y :: ys).getLast? = some 0 := by
-        rw [List.getLast?_eq_getElem?]
-        have hlen : 0 < (y :: ys).length := by simp
-        have hgetk := hall ((y :: ys).length - 1)
-        simp only [List.getD_eq_getElem?_getD,
-          List.getElem?_eq_getElem (by omega : (y :: ys).length - 1 < (y :: ys).length),
-          Option.getD_some] at hgetk
-        rw [List.getElem?_eq_getElem (by omega : (y :: ys).length - 1 < (y :: ys).length), hgetk]
-      exact h₂ hlast
+  | nil => exact (eq_nil_of_getD_eq_zero h₂ fun k ↦ (hget k).symm).symm
   | cons x xs ih =>
     cases l₂ with
-    | nil =>
-      exfalso
-      have hall : ∀ k, (x :: xs).getD k 0 = 0 := fun k ↦ hget k
-      have hlast : (x :: xs).getLast? = some 0 := by
-        rw [List.getLast?_eq_getElem?]
-        have hlen : 0 < (x :: xs).length := by simp
-        have hgetk := hall ((x :: xs).length - 1)
-        simp only [List.getD_eq_getElem?_getD,
-          List.getElem?_eq_getElem (by omega : (x :: xs).length - 1 < (x :: xs).length),
-          Option.getD_some] at hgetk
-        rw [List.getElem?_eq_getElem (by omega : (x :: xs).length - 1 < (x :: xs).length), hgetk]
-      exact h₁ hlast
+    | nil => exact eq_nil_of_getD_eq_zero h₁ hget
     | cons y ys =>
       have hxy : x = y := by simpa using hget 0
       subst hxy
@@ -253,6 +197,16 @@ theorem State.set_get_self (σ : State) (v : ℕ) : σ.set v (σ.get v) = σ := 
   · subst h; simp
   · simp [State.get_set_ne σ h]
 
+/-- Overwriting the same variable discards the earlier assignment. -/
+@[simp]
+theorem State.set_set_same (σ : State) (v : ℕ) (z₁ z₂ : ℤ) :
+    (σ.set v z₁).set v z₂ = σ.set v z₂ := by
+  apply State.ext_get
+  intro w
+  by_cases h : w = v
+  · subst h; simp
+  · simp [State.get_set_ne _ h]
+
 /-- Initial state storing a single integer input `z` in variable `0` and `0` elsewhere. -/
 @[expose]
 def State.init (z : ℤ) : State :=
@@ -262,24 +216,6 @@ def State.init (z : ℤ) : State :=
 @[expose]
 def State.initNat (n : ℕ) : State :=
   State.init (n : ℤ)
-
-/-- Initial two-variable state `[x₀ ↦ a, x₁ ↦ b]`. -/
-@[expose]
-def State.ofPair (a b : ℤ) : State :=
-  (State.empty.set 0 a).set 1 b
-
-private theorem primrecPred_no_trailing_zero :
-    PrimrecPred (fun l : List ℤ ↦ l.getLast? ≠ some 0) := by
-  have heq : (fun l : List ℤ ↦ l.getLast? ≠ some 0) =
-      fun l ↦ l.reverse.head? ≠ some 0 := by
-    funext l
-    simp [List.head?_reverse]
-  rw [heq]
-  have hhead : Primrec (fun l : List ℤ ↦ l.reverse.head?) :=
-    (Primrec.list_getElem?.comp Primrec.list_reverse (Primrec.const 0)).of_eq fun l ↦ by
-      cases l.reverse <;> rfl
-  exact (Primrec.eq.comp hhead (Primrec.const (some (0 : ℤ)))).not
-
 
 /-! ### Operational semantics of IMP -/
 
@@ -293,18 +229,6 @@ def evalAExp (σ : State) : AExp → ℤ
   | .sub e₁ e₂ => evalAExp σ e₁ - evalAExp σ e₂
   | .mul e₁ e₂ => evalAExp σ e₁ * evalAExp σ e₂
   | .div e₁ e₂ => evalAExp σ e₁ / evalAExp σ e₂
-
-/-- `AExp.ofNat n` evaluates to `(n : ℤ)` in every state. -/
-@[simp]
-theorem evalAExp_ofNat (σ : State) (n : ℕ) : evalAExp σ (AExp.ofNat n) = n := by
-  induction n with
-  | zero => rfl
-  | succ k ih =>
-    cases k with
-    | zero => rfl
-    | succ m =>
-      change evalAExp σ (AExp.ofNat (m + 1)) + 1 = (m + 2 : ℤ)
-      rw [ih]; omega
 
 /-- Big-step evaluation of Boolean expressions in state `σ`. -/
 @[expose]
@@ -369,7 +293,7 @@ theorem evalStmt_deterministic {s : Stmt} {σ π₁ π₂ : State}
     | whileFalse hb' => simp [hb] at hb'
     | whileTrue _ h2 h2' => exact ih2 (ih1 h2 ▸ h2')
 
-/-! ### Fuel-bounded primitive-recursive evaluator -/
+/-! ### Fuel-bounded total evaluator -/
 
 /-- Fuel-bounded big-step evaluator for `IMP` statements. -/
 @[expose]
@@ -425,8 +349,7 @@ theorem execStmt_mono {k₁ k₂ : ℕ} (hle : k₁ ≤ k₂) {s : Stmt} {σ π 
             exact ih hkm h
         · exact h
 
-/-- Soundness of fuel-bounded evaluation. -/
-theorem evalStmt_of_execStmt {fuel : ℕ} {s : Stmt} {σ π : State}
+private theorem evalStmt_of_execStmt {fuel : ℕ} {s : Stmt} {σ π : State}
     (h : execStmt fuel s σ = some π) : EvalStmt s σ π := by
   induction fuel generalizing s σ π with
   | zero => simp [execStmt] at h
@@ -468,8 +391,7 @@ theorem evalStmt_of_execStmt {fuel : ℕ} {s : Stmt} {σ π : State}
         subst h
         exact EvalStmt.whileFalse hb
 
-/-- Completeness of fuel-bounded evaluation. -/
-theorem exists_execStmt_of_evalStmt {s : Stmt} {σ π : State}
+private theorem exists_execStmt_of_evalStmt {s : Stmt} {σ π : State}
     (h : EvalStmt s σ π) : ∃ fuel, execStmt fuel s σ = some π := by
   induction h with
   | assign v e σ => exact ⟨1, rfl⟩
@@ -498,12 +420,11 @@ theorem evalStmt_iff_exists_execStmt {s : Stmt} {σ π : State} :
     EvalStmt s σ π ↔ ∃ fuel, execStmt fuel s σ = some π :=
   ⟨exists_execStmt_of_evalStmt, fun ⟨_, h⟩ ↦ evalStmt_of_execStmt h⟩
 
+/-! ### Finite-trace characterization of `while` loops -/
 
-/-! ### Winskel's while-loop lemma -/
-
-/-- **Winskel's while-loop lemma** (sequence form): `while b do s` maps `σ` to
-`π` iff there exists a finite sequence of states `σ = σ₀, σ₁, ..., σ_k = π` such that `b` holds
-at each `σ_i` (`i < k`), `s` maps `σ_i` to `σ_{i+1}`, and `b` is false at `σ_k = π`. -/
+/-- Finite-trace characterization of `while`: `while b do s` maps `σ` to `π` iff there exists
+a finite sequence of states `σ = σ₀, σ₁, ..., σ_k = π` such that `b` holds at each `σ_i`
+(`i < k`), `s` maps `σ_i` to `σ_{i+1}`, and `b` is false at `σ_k = π`. -/
 theorem evalStmt_while_iff_exists_seq {b : BExp} {s : Stmt} {σ π : State} :
     EvalStmt (.whileDo b s) σ π ↔
       ∃ (k : ℕ) (states : Fin (k + 1) → State),
@@ -516,10 +437,6 @@ theorem evalStmt_while_iff_exists_seq {b : BExp} {s : Stmt} {σ π : State} :
   · intro h
     generalize hw : Stmt.whileDo b s = w at h
     induction h with
-    | assign _ _ _ => cases hw
-    | seq _ _ _ _ => cases hw
-    | ifTrue _ _ _ => cases hw
-    | ifFalse _ => cases hw
     | whileFalse hb =>
       cases hw
       exact ⟨0, fun _ ↦ _, rfl, rfl, fun i ↦ Fin.elim0 i, hb⟩
@@ -534,6 +451,7 @@ theorem evalStmt_while_iff_exists_seq {b : BExp} {s : Stmt} {σ π : State} :
         · exact ⟨hb, by simpa [h0] using hs⟩
         · intro j
           simpa using hstep j
+    | _ => cases hw
   · rintro ⟨k, states, h0, hk, hstep, hfalse⟩
     induction k generalizing σ with
     | zero =>
