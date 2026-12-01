@@ -41,6 +41,8 @@ equation (27) on printed p. 21.
 * `relativeEntropy_classicalQuantumState`: the chain rule, including infinite divergence.
 * `mutualInformation_classicalQuantumState`: the mean divergence from the quantum marginal.
 * `sum_weighted_relativeEntropy_eq_mutualInformation_add`: decomposition for a common reference.
+* `mutualInformation_add_relativeEntropy_le_relativeEntropy_classicalQuantumState_const`:
+  product-reference bound retaining the quantum-marginal divergence.
 * `mutualInformation_le_relativeEntropy_classicalQuantumState_const`: the product-reference bound.
 * `mutualInformation_classicalQuantumState_prod`: the conditional chain identity for two labels.
 -/
@@ -104,32 +106,22 @@ theorem supportLE_classicalQuantumState_iff (p q : PMF X) {ρ σ : X → Matrix 
     SupportLE (classicalQuantumState p ρ) (classicalQuantumState q σ) ↔
       p.support ⊆ q.support ∧ ∀ x ∈ p.support, SupportLE (ρ x) (σ x) := by
   classical
+  have hnz {r : PMF X} {x : X} (hx : x ∈ r.support) : (r x).toReal ≠ 0 :=
+    ENNReal.toReal_ne_zero.mpr ⟨hx, r.apply_ne_top x⟩
   rw [classicalQuantumState, classicalQuantumState, supportLE_blockDiagonal_iff]
   constructor
   · intro h
-    have hpq : p.support ⊆ q.support := by
-      intro x hx
-      by_contra hy
-      have hq0 : q x = 0 := (q.apply_eq_zero_iff x).mpr hy
-      have hp0 : (p x).toReal ≠ 0 := ENNReal.toReal_ne_zero.mpr ⟨hx, p.apply_ne_top x⟩
+    have hpq : p.support ⊆ q.support := fun x hx hy => by
       have hz (v : ι → ℂ) : ρ x *ᵥ v = 0 := by
-        have hx' := h x v (by simp [hq0])
-        simpa only [smul_mulVec, smul_eq_zero, hp0, false_or] using hx'
-      have hzero : ρ x = 0 := by
-        ext i j
-        change ρ x i j = 0
-        simpa only [mulVec_single_one, Matrix.col_apply, Pi.zero_apply] using
+        simpa only [smul_mulVec, smul_eq_zero, hnz hx, false_or] using h x v (by simp [hy])
+      have hzero : ρ x = 0 := Matrix.ext fun i j => by
+        simpa only [mulVec_single_one, Matrix.col_apply, Matrix.zero_apply, Pi.zero_apply] using
           congrFun (hz (Pi.single j 1)) i
-      have ht := (hρ x).trace_eq_one
-      rw [hzero, trace_zero] at ht
-      exact zero_ne_one ht
-    refine ⟨hpq, fun x hx => ?_⟩
-    exact (supportLE_smul_iff (ENNReal.toReal_ne_zero.mpr ⟨hx, p.apply_ne_top x⟩)
-      (ENNReal.toReal_ne_zero.mpr ⟨hpq hx, q.apply_ne_top x⟩)).mp (h x)
+      simpa [hzero] using (hρ x).trace_eq_one
+    exact ⟨hpq, fun x hx => (supportLE_smul_iff (hnz hx) (hnz (hpq hx))).mp (h x)⟩
   · rintro ⟨hpq, h⟩ x
     by_cases hx : x ∈ p.support
-    · exact (supportLE_smul_iff (ENNReal.toReal_ne_zero.mpr ⟨hx, p.apply_ne_top x⟩)
-        (ENNReal.toReal_ne_zero.mpr ⟨hpq hx, q.apply_ne_top x⟩)).mpr (h x hx)
+    · exact (supportLE_smul_iff (hnz hx) (hnz (hpq hx))).mpr (h x hx)
     · simp [SupportLE, (p.apply_eq_zero_iff x).mpr hx]
 
 
@@ -264,8 +256,8 @@ theorem supportLE_partialTraceRight_classicalQuantumState (p : PMF X) {ρ : X �
   intro v hv
   rw [partialTraceRight_classicalQuantumState] at hv
   exact (mulVec_sum_smul_eq_zero_iff univ (fun y => (p y).toReal) ρ
-    (fun _ _ => ENNReal.toReal_nonneg) (fun y _ => (hρ y).posSemidef) v).mp hv x
-    (mem_univ _) (ENNReal.toReal_ne_zero.mpr ⟨hx, p.apply_ne_top x⟩)
+    (fun _ _ => ENNReal.toReal_nonneg) (fun y _ => (hρ y).posSemidef) v).mp hv
+      x (mem_univ _) (ENNReal.toReal_ne_zero.mpr ⟨hx, p.apply_ne_top x⟩)
 
 omit [DecidableEq ι] in
 private theorem supportLE_partialTraceRight_classicalQuantumState_iff (p : PMF X)
@@ -318,12 +310,13 @@ theorem sum_weighted_relativeEntropy_eq_mutualInformation_add (p : PMF X)
 /-- Relative entropy to a product reference bounds the mutual information plus
 the divergence of the quantum marginal from the common quantum reference. -/
 theorem mutualInformation_add_relativeEntropy_le_relativeEntropy_classicalQuantumState_const
-    [MeasurableSpace X] [MeasurableSingletonClass X] (p q : PMF X)
-    {ρ : X → Matrix ι ι ℂ} (hρ : ∀ x, IsDensityMatrix (ρ x))
+    (p q : PMF X) {ρ : X → Matrix ι ι ℂ} (hρ : ∀ x, IsDensityMatrix (ρ x))
     {σ : Matrix ι ι ℂ} (hσ : IsDensityMatrix σ) :
     mutualInformation (classicalQuantumState p ρ) +
       relativeEntropy (partialTraceRight (classicalQuantumState p ρ)) σ ≤
       relativeEntropy (classicalQuantumState p ρ) (classicalQuantumState q (fun _ => σ)) := by
+  let : MeasurableSpace X := ⊤
+  let : MeasurableSingletonClass X := ⟨fun _ => trivial⟩
   rw [relativeEntropy_classicalQuantumState p q hρ (fun _ => hσ),
     sum_weighted_relativeEntropy_eq_mutualInformation_add p hρ]
   apply le_add_of_nonneg_left
@@ -331,11 +324,11 @@ theorem mutualInformation_add_relativeEntropy_le_relativeEntropy_classicalQuantu
   · exact le_top
   · exact_mod_cast ENNReal.toReal_nonneg
 
-/-- For a classical–quantum source, the divergence to a product reference bounds
-the mutual information. -/
+/-- For a classical–quantum source and a diagonal classical reference marginal, the
+product-reference bound of BVY Proposition 5.9 holds. The same quantum reference
+block is used for every classical label. -/
 theorem mutualInformation_le_relativeEntropy_classicalQuantumState_const
-    [MeasurableSpace X] [MeasurableSingletonClass X] (p q : PMF X)
-    {ρ : X → Matrix ι ι ℂ} (hρ : ∀ x, IsDensityMatrix (ρ x))
+    (p q : PMF X) {ρ : X → Matrix ι ι ℂ} (hρ : ∀ x, IsDensityMatrix (ρ x))
     {σ : Matrix ι ι ℂ} (hσ : IsDensityMatrix σ) :
     mutualInformation (classicalQuantumState p ρ) ≤
       relativeEntropy (classicalQuantumState p ρ) (classicalQuantumState q (fun _ => σ)) :=
@@ -435,7 +428,7 @@ theorem mutualInformation_classicalQuantumState_prod (p : PMF (X × Y))
     rw [sum_weighted_relativeEntropy_eq_coe _ hs,
       mutualInformation_classicalQuantumState_eq_coe_sum _ (fun y => hρ (x, y)),
       relativeEntropy_of_supportLE hm', ← WithTop.coe_add] at h
-    exact ((WithTop.coe_injective h).trans (add_comm _ _))
+    exact (WithTop.coe_injective h).trans (add_comm _ _)
   rw [mutualInformation_classicalQuantumState_eq_coe_sum p hρ,
     mutualInformation_classicalQuantumState_eq_coe_sum (p.map Prod.fst) hμx,
     partialTraceRight_classicalQuantumState_map_fst]

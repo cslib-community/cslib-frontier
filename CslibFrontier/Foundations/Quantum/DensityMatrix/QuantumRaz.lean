@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumMarginal
-import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumConditioning
 public import CslibFrontier.Probability.Product
-import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyDataProcessing
+import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumConditioning
 
 /-!
 # Quantum Raz's lemma
@@ -37,20 +36,13 @@ public section
 
 namespace Cslib.Quantum
 
-open Matrix Finset InformationTheory
+open Matrix Finset
 open scoped ComplexOrder
 open Cslib.Probability.PMF (bind_map_prodMk_apply conditionalSnd
   marginal_mul_conditionalSnd map_equiv_apply pi pi_apply)
 
 variable {ι X Y Z : Type*} [Fintype ι] [DecidableEq ι]
 variable [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y]
-
-private theorem extended_klDiv_nonneg {T : Type*} [MeasurableSpace T] (p q : PMF T) :
-    (0 : WithTop ℝ) ≤ (if klDiv p.toMeasure q.toMeasure = ⊤ then ⊤
-      else ((klDiv p.toMeasure q.toMeasure).toReal : WithTop ℝ)) := by
-  split
-  · exact le_top
-  · exact_mod_cast ENNReal.toReal_nonneg
 
 omit [Fintype ι] [DecidableEq ι] in
 private theorem classicalQuantumState_map_fst_quantumMarginalGiven
@@ -101,8 +93,6 @@ private theorem head_information_add_tail_divergence_le
     exact mutualInformation_classicalQuantumState_partialTraceRight_le μ hA
   have htail : partialTraceRight (classicalQuantumState μ A) =
       classicalQuantumMarginal p ρ Prod.snd := trace_conditional_tail p ρ
-  let : MeasurableSpace X := ⊤
-  let : MeasurableSingletonClass X := ⟨fun _ => trivial⟩
   rw [show (fun _ : X × Y => σ) = (fun _ : X => σ) ∘ Prod.fst from rfl,
     relativeEntropy_classicalQuantumState_prod_eq_grouped p hρ q (fun _ => r) (fun _ => hσ)]
   change _ ≤ relativeEntropy (classicalQuantumState μ A) (classicalQuantumState q (fun _ => B))
@@ -202,13 +192,15 @@ theorem sum_weighted_coordinate_mutualInformation_le_relativeEntropy {n : ℕ}
   let : MeasurableSpace X := ⊤
   let : MeasurableSingletonClass X := ⟨fun _ => trivial⟩
   rw [relativeEntropy_classicalQuantumState_prod p hρ q (fun x => pi (r x)) hσ]
-  refine le_trans (sum_le_sum fun x _ => ?_)
-    (le_add_of_nonneg_left (extended_klDiv_nonneg (p.map Prod.fst) q))
-  have h := sum_mutualInformation_classicalQuantumMarginal_le_relativeEntropy W (conditionalSnd p x)
-    (fun y => hρ (x, y)) (r x) (hσ x)
-  have hweight : 0 ≤ ((p.map Prod.fst) x).toReal := ENNReal.toReal_nonneg
-  rcases hweight.eq_or_lt with hw | hw
-  · simp only [← hw, WithTop.coe_zero, zero_mul, le_refl]
-  · exact (WithTop.mul_right_strictMono (WithTop.coe_pos.mpr hw) WithTop.coe_ne_top).monotone h
+  refine le_trans (sum_le_sum fun x _ => ?_) (le_add_of_nonneg_left ?_)
+  · have h := sum_mutualInformation_classicalQuantumMarginal_le_relativeEntropy
+      W (conditionalSnd p x) (fun y => hρ (x, y)) (r x) (hσ x)
+    have hweight : 0 ≤ ((p.map Prod.fst) x).toReal := ENNReal.toReal_nonneg
+    rcases hweight.eq_or_lt with hw | hw
+    · simp only [← hw, WithTop.coe_zero, zero_mul, le_refl]
+    · exact (WithTop.mul_right_strictMono (WithTop.coe_pos.mpr hw) WithTop.coe_ne_top).monotone h
+  · split
+    · exact le_top
+    · exact_mod_cast ENNReal.toReal_nonneg
 
 end Cslib.Quantum

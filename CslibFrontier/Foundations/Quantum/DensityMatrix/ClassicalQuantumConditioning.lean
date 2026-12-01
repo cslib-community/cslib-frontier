@@ -18,6 +18,15 @@ classical–quantum state with the corresponding classical law. Normalizing
 each supported block gives the conditional quantum densities. Grouping a
 joint classical label then gives a conditional chain rule for relative
 entropy, including null labels and infinite divergence.
+
+## Main results
+
+* `relativeEntropy_classicalQuantumState_prod_eq_grouped`: grouping a joint classical label
+  into a transcript and conditional label preserves relative entropy.
+* `relativeEntropy_classicalQuantumState_prod`: the classical–quantum relative-entropy chain
+  rule grouped by a transcript.
+* `exists_classicalQuantumState_eq_blockDiagonal`: positive block diagonals with prescribed
+  block traces arise as classical–quantum states with normalized supported blocks.
 -/
 
 public section
@@ -128,9 +137,6 @@ theorem exists_classicalQuantumState_eq_blockDiagonal
         trace_smul_normalizeDensity (hA x)]
     · have hzero : (A x).trace.re = 0 := by
         simp only [htrace x, (p.apply_eq_zero_iff x).mpr hx, ENNReal.toReal_zero]
-      rw [hzero, zero_smul]
-      have hw := trace_smul_normalizeDensity (hA x)
-      rw [hzero, zero_smul] at hw
-      exact hw
+      simpa only [hzero, zero_smul] using trace_smul_normalizeDensity (hA x)
 
 end Cslib.Quantum

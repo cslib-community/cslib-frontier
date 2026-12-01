@@ -99,14 +99,9 @@ bounds: time `exp(O(L log s))` and polynomial space.
 
 namespace Cslib.Circuits.Frontier
 
-/-- The subring `ℤ_(2)` of rationals with odd denominator. -/
-local macro "ℤ₍₂₎" : term => `(Valuation.integer (Rat.padicValuation 2))
-
 namespace NativePacket
 
 open GaloisRingArith TensorNetwork Turing.MultiTapeTM Cslib.GenericRAM
-
-attribute [local irreducible] ComputableInPolyTime
 
 /-! ### The `2`-adic valuation by halving -/
 
@@ -146,8 +141,9 @@ theorem twoVal_eq_twoValAux_size (n : ℤ) : twoVal n = twoValAux n.natAbs.size 
     · exact .inr (multiplicity_two_lt_size h)
 
 /-- One step of the valuation by halving, on the value, the count and whether it has stopped. -/
-def twoValStep (s : ℕ × ℕ × Bool) : ℕ × ℕ × Bool :=
-  if s.2.2 = false ∧ s.1 ≠ 0 ∧ s.1 % 2 = 0 then (s.1 / 2, s.2.1 + 1, false) else (s.1, s.2.1, true)
+def twoValStep : ℕ × ℕ × Bool → ℕ × ℕ × Bool
+  | (m, v, stopped) =>
+    if stopped = false ∧ m ≠ 0 ∧ m % 2 = 0 then (m / 2, v + 1, false) else (m, v, true)
 
 private theorem twoValStep_iterate : ∀ (k m v : ℕ),
     (twoValStep^[k] (m, v, false)).2.1 = v + twoValAux k m ∧
@@ -157,23 +153,17 @@ private theorem twoValStep_iterate : ∀ (k m v : ℕ),
     refine ⟨?_, fun m' v' => ?_⟩
     · rw [Function.iterate_succ_apply]
       by_cases hm : m ≠ 0 ∧ m % 2 = 0
-      · have h1 : twoValStep (m, v, false) = (m / 2, v + 1, false) := by
-          simp [twoValStep, hm.1, hm.2]
-        have h2 : twoValAux (k + 1) m = twoValAux k (m / 2) + 1 := by
-          simp [twoValAux, hm.1, hm.2]
-        rw [h1, h2, (twoValStep_iterate k (m / 2) (v + 1)).1]
+      · have hstep : twoValStep (m, v, false) = (m / 2, v + 1, false) := by
+          simp [twoValStep, hm]
+        rw [hstep, (twoValStep_iterate k (m / 2) (v + 1)).1]
+        simp only [twoValAux, hm.1, hm.2, ne_eq, not_false_eq_true, and_self, ↓reduceIte]
         ring
-      · have h1 : twoValStep (m, v, false) = (m, v, true) := by
-          simp only [twoValStep]
-          split_ifs with h
-          · exact absurd ⟨h.2.1, h.2.2⟩ hm
-          · rfl
-        have h2 : twoValAux (k + 1) m = 0 := by
-          simp only [twoValAux, hm, ↓reduceIte]
-        rw [h1, h2, (twoValStep_iterate k m v).2]
-        simp
-    · have h1 : twoValStep (m', v', true) = (m', v', true) := by simp [twoValStep]
-      rw [Function.iterate_succ_apply, h1, (twoValStep_iterate k m' v').2]
+      · have hstep : twoValStep (m, v, false) = (m, v, true) := by
+          simp only [twoValStep, ↓reduceIte, true_and, hm]
+        rw [hstep, (twoValStep_iterate k m v).2]
+        simp [twoValAux, hm]
+    · rw [Function.iterate_succ_apply]
+      simpa [twoValStep] using (twoValStep_iterate k m v).2 m' v'
 
 private theorem foldl_range_eq_iterate {β : Type} (f : β → β) : ∀ (k : ℕ) (s : β),
     (List.range k).foldl (fun s _ => f s) s = f^[k] s
@@ -184,9 +174,10 @@ private theorem foldl_range_eq_iterate {β : Type} (f : β → β) : ∀ (k : �
 
 /-- The valuation by halving as a fold over `size |n|` steps. -/
 theorem twoVal_eq_foldl (n : ℤ) :
-    twoVal n = ((List.range n.natAbs.size).foldl (fun s _ => twoValStep s)
-      (n.natAbs, 0, false)).2.1 := by
-  rw [foldl_range_eq_iterate, (twoValStep_iterate _ _ 0).1, zero_add, twoVal_eq_twoValAux_size]
+    twoVal n = (Prod.fst ∘ Prod.snd)
+      ((List.range n.natAbs.size).foldl (fun s _ => twoValStep s) (n.natAbs, 0, false)) := by
+  rw [foldl_range_eq_iterate, Function.comp_apply, (twoValStep_iterate _ _ 0).1, zero_add,
+    twoVal_eq_twoValAux_size]
 
 section PolyTime
 
@@ -249,18 +240,16 @@ end PolyTime
 theorem ediv_two_pow_twoVal (n : ℤ) :
     n / 2 ^ twoVal n = if n < 0 then -((n.natAbs / 2 ^ twoVal n : ℕ) : ℤ)
       else ((n.natAbs / 2 ^ twoVal n : ℕ) : ℤ) := by
-  have hdvd : 2 ^ twoVal n ∣ n.natAbs := by
-    rw [twoVal_eq]; exact pow_multiplicity_dvd _ _
-  have hdvd' : (2 : ℤ) ^ twoVal n ∣ (n.natAbs : ℤ) := by exact_mod_cast hdvd
+  have hdvd : (2 : ℤ) ^ twoVal n ∣ (n.natAbs : ℤ) := by
+    rw [twoVal_eq]
+    exact_mod_cast pow_multiplicity_dvd 2 n.natAbs
   generalize twoVal n = v at *
   split_ifs with h
-  · have hn : n = -(n.natAbs : ℤ) := by rw [Int.ofNat_natAbs_of_nonpos h.le, neg_neg]
-    conv_lhs => rw [hn]
-    rw [Int.neg_ediv_of_dvd hdvd']
+  · conv_lhs => rw [← neg_neg n, ← Int.ofNat_natAbs_of_nonpos h.le]
+    rw [Int.neg_ediv_of_dvd hdvd]
     push_cast
     rfl
-  · have hn : n = (n.natAbs : ℤ) := (Int.natAbs_of_nonneg (not_lt.mp h)).symm
-    conv_lhs => rw [hn]
+  · conv_lhs => rw [← Int.natAbs_of_nonneg (not_lt.mp h)]
     push_cast
     rfl
 
@@ -279,12 +268,11 @@ variable {α : Type} {encIn : α ↪ List Bool}
 /-- The odd part of a binary integer. -/
 theorem oddPart_polyTime {z : α → ℤ} (hz : ComputableInPolyTime z encIn encIntBin) :
     ComputableInPolyTime (fun x => z x / 2 ^ twoVal (z x)) encIn encIntBin := by
-  have habs := ComputableInPolyTime.intBin_natAbs.comp hz
-  have hv := twoVal_polyTime.comp hz
-  refine (ComputableInPolyTime.intBin_signMagnitude.comp
-    ((ComputableInPolyTime.intBin_isNeg.comp hz).prod
-      (ComputableInPolyTime.binary_div.comp
-        (habs.prod (ComputableInPolyTime.binary_two_pow.comp hv))))).of_enc_eq fun x => ?_
+  refine (ComputableInPolyTime.intBin_signMagnitude'
+    (ComputableInPolyTime.intBin_isNeg.comp hz)
+    (ComputableInPolyTime.binary_div.comp ((ComputableInPolyTime.intBin_natAbs.comp hz).prod
+      (ComputableInPolyTime.binary_two_pow.comp
+        (twoVal_polyTime.comp hz))))).of_enc_eq fun x => ?_
   simp only [Function.comp_apply, decide_eq_true_eq, ediv_two_pow_twoVal (z x)]
 
 /-- The residue modulo `2 ^ p` of a binary integer, with `p` in unary. -/
@@ -345,18 +333,11 @@ theorem prodList_polyTime {p : α → ℕ} {fl : α → List ℕ} {cs : α → L
     (hp : ComputableInPolyTime p encIn encUnary)
     (hfl : ComputableInPolyTime fl encIn (encList encNat))
     (hcs : ComputableInPolyTime cs encIn (encList (encList encNat))) :
-    ComputableInPolyTime (fun x => prodList (p x) (fl x) (cs x)) encIn (encList encNat) := by
-  have hstep : ComputableInPolyTime (fun q : (α × List ℕ) × List ℕ => mul (p q.1.1) (fl q.1.1)
-      q.1.2 q.2) (encPair (encPair encIn (encList encNat)) (encList encNat)) (encList encNat) := by
-    have hx := (ComputableInPolyTime.fst encIn (encList encNat)).comp
-      (ComputableInPolyTime.fst (encPair encIn (encList encNat)) (encList encNat))
-    exact computableInPolyTime_mul (hp.comp hx) (hfl.comp hx)
-      ((ComputableInPolyTime.snd encIn (encList encNat)).comp (ComputableInPolyTime.fst _ _))
-      (ComputableInPolyTime.snd _ _)
-  exact ComputableInPolyTime.foldlWithInput_of_bounded_growth
+    ComputableInPolyTime (fun x => prodList (p x) (fl x) (cs x)) encIn (encList encNat) :=
+  ComputableInPolyTime.foldlWithInput_of_bounded_growth
     (encA := encList encNat) (encL := encList (encList encNat))
     (step := fun x acc c => mul (p x) (fl x) acc c) (computableInPolyTime_one hfl)
-    ⟨hcs, hstep, inferInstance, inferInstance⟩
+    ⟨hcs, by fun_prop, inferInstance, inferInstance⟩
     ⟨polyBounded_reducedLength hp hfl, fun x acc c _ => by
       have := length_encList_le (length_mul (p x) (fl x) acc c) fun _ h => lt_of_mem_mul h
       omega⟩
@@ -366,20 +347,13 @@ theorem sumList_polyTime {p : α → ℕ} {fl : α → List ℕ} {cs : α → Li
     (hp : ComputableInPolyTime p encIn encUnary)
     (hfl : ComputableInPolyTime fl encIn (encList encNat))
     (hcs : ComputableInPolyTime cs encIn (encList (encList encNat))) :
-    ComputableInPolyTime (fun x => sumList (p x) (fl x) (cs x)) encIn (encList encNat) := by
-  have hstep : ComputableInPolyTime (fun q : (α × List ℕ) × List ℕ => add (p q.1.1) (fl q.1.1)
-      q.1.2 q.2) (encPair (encPair encIn (encList encNat)) (encList encNat)) (encList encNat) := by
-    have hx := (ComputableInPolyTime.fst encIn (encList encNat)).comp
-      (ComputableInPolyTime.fst (encPair encIn (encList encNat)) (encList encNat))
-    exact computableInPolyTime_add (hp.comp hx) (hfl.comp hx)
-      ((ComputableInPolyTime.snd encIn (encList encNat)).comp (ComputableInPolyTime.fst _ _))
-      (ComputableInPolyTime.snd _ _)
-  exact ComputableInPolyTime.foldlWithInput_of_bounded_growth
+    ComputableInPolyTime (fun x => sumList (p x) (fl x) (cs x)) encIn (encList encNat) :=
+  ComputableInPolyTime.foldlWithInput_of_bounded_growth
     (encA := encList encNat) (encL := encList (encList encNat))
     (step := fun x acc c => add (p x) (fl x) acc c)
     (computableInPolyTime_tabulate (g := fun _ _ => 0)
       ((ComputableInPolyTime.length_list encNat).comp hfl) (ComputableInPolyTime.const 0))
-    ⟨hcs, hstep, inferInstance, inferInstance⟩
+    ⟨hcs, by fun_prop, inferInstance, inferInstance⟩
     ⟨polyBounded_reducedLength hp hfl, fun x acc c _ => by
       have := length_encList_le (length_add (p x) (fl x) acc c) fun _ h => lt_of_mem_add h
       omega⟩
@@ -398,15 +372,10 @@ theorem linFactor_polyTime {p : α → ℕ} {fl : α → List ℕ} {z : α → �
     (computableInPolyTime_mul hp hfl (intConst_two_pow_polyTime hp hfl hk) hζ)
 
 /-- The grid of `L` slots, with `L` in unary, as binary integers. -/
-theorem gridList_polyTime : ComputableInPolyTime gridList encUnary (encList encIntBin) := by
-  have hj := ComputableInPolyTime.intBin_natCast.comp (ComputableInPolyTime.unary_to_binary.comp
-    (ComputableInPolyTime.snd encUnary encUnary))
-  have hL := ComputableInPolyTime.intBin_natCast.comp (ComputableInPolyTime.unary_to_binary.comp
-    (ComputableInPolyTime.fst encUnary encUnary))
-  exact ComputableInPolyTime.mapWithInput (f := fun (L j : ℕ) => (j : ℤ) - (L : ℤ))
-    (ComputableInPolyTime.range.comp (ComputableInPolyTime.unary_mul'
-      (ComputableInPolyTime.const 2) ComputableInPolyTime.id'))
-    (ComputableInPolyTime.intBin_sub.comp (hj.prod hL))
+theorem gridList_polyTime : ComputableInPolyTime gridList encUnary (encList encIntBin) :=
+  ComputableInPolyTime.mapWithInput (f := fun (L j : ℕ) => (j : ℤ) - (L : ℤ))
+    (ComputableInPolyTime.range.comp (by fun_prop))
+    (by fun_prop)
 
 end PolyTime
 
@@ -427,8 +396,7 @@ theorem kernelUnitDen_polyTime {p : α → ℕ} {fl : α → List ℕ} {L : α �
     (gridList_polyTime.comp hL) (h2.decide_ne (ComputableInPolyTime.const 0))
   exact prodList_polyTime hp hfl (ComputableInPolyTime.mapWithInput
     (f := fun x q => intConst (p x) (fl x) ((0 - q) / 2 ^ twoVal (0 - q))) hfilt
-    (intConst_oddPart_polyTime (hp.comp h1) (hfl.comp h1)
-      (ComputableInPolyTime.intBin_sub.comp ((ComputableInPolyTime.const 0).prod h2))))
+    (intConst_oddPart_polyTime (hp.comp h1) (hfl.comp h1) (by fun_prop)))
 
 /-- **The kernel unit is polynomial-time.** -/
 theorem kernelUnitList_polyTime {p : α → ℕ} {fl : α → List ℕ} {L : α → ℕ}
@@ -451,7 +419,7 @@ theorem kernelValueList_polyTime {p : α → ℕ} {fl : α → List ℕ} {a L : 
       ComputableInPolyTime (fun x => a x + 1 - twoVal (z x)) encIn encUnary :=
     ComputableInPolyTime.unary_sub' (ComputableInPolyTime.unary_add' ha
       (ComputableInPolyTime.const 1)) (twoVal_polyTime.comp hz)
-  have htd := ComputableInPolyTime.intBin_sub.comp (ht.prod hd)
+  have htd := ComputableInPolyTime.intBin_sub' ht hd
   have hmid : ComputableInPolyTime (fun x => if d x = t x then one (fl x) else
       mul (p x) (fl x) (intConst (p x) (fl x) (2 ^ (a x + 1 - twoVal (t x - d x)))) (ζ x))
       encIn (encList encNat) :=
@@ -470,7 +438,7 @@ theorem kernelValueList_polyTime {p : α → ℕ} {fl : α → List ℕ} {a L : 
       by_cases h : z.2 = d z.1 <;> by_cases h' : z.2 = t z.1 <;> simp [h, h']
   have hfilt := ComputableInPolyTime.filterWithInput
     (test := fun x q => decide (q ≠ d x ∧ q ≠ t x)) (gridList_polyTime.comp hL) htest
-  have htq := ComputableInPolyTime.intBin_sub.comp ((ht.comp h1).prod h2)
+  have htq := ComputableInPolyTime.intBin_sub' (ht.comp h1) h2
   have hfac := ComputableInPolyTime.mapWithInput
     (f := fun x q => linFactor (p x) (fl x) ((t x - q) / 2 ^ twoVal (t x - q))
       (a x + 1 - twoVal (t x - q)) (ζ x)) hfilt
@@ -490,7 +458,7 @@ theorem crossRatioList_polyTime {p : α → ℕ} {fl : α → List ℕ} {a i : �
     (hζ : ComputableInPolyTime ζ encIn (encList encNat)) :
     ComputableInPolyTime (fun x => crossRatioList (p x) (fl x) (a x) (i x) (t x) (d x) (ζ x))
       encIn (encList encNat) := by
-  have htd := ComputableInPolyTime.intBin_sub.comp (ht.prod hd)
+  have htd := ComputableInPolyTime.intBin_sub' ht hd
   have hv := twoVal_polyTime.comp htd
   exact computableInPolyTime_mul hp hfl
     (intConst_two_pow_polyTime hp hfl (ComputableInPolyTime.unary_sub'
@@ -525,15 +493,12 @@ theorem localFormList_polyTime {p : α → ℕ} {fl : α → List ℕ} {a L : α
       (ζ z)) encIn (encList encNat) := by
   have h1 := ComputableInPolyTime.fst encIn (encPair encNat encBool)
   have h2 := ComputableInPolyTime.snd encIn (encPair encNat encBool)
-  have hd := ComputableInPolyTime.intBin_sub.comp
-    ((ComputableInPolyTime.intBin_natCast.comp ((ComputableInPolyTime.fst _ _).comp h2)).prod
-      (ComputableInPolyTime.intBin_natCast.comp (hx.comp h1)))
   have hf : ComputableInPolyTime (fun q : α × (ℕ × Bool) =>
       if q.2.2 then kernelValueList (p q.1) (fl q.1) (a q.1) (L q.1) (t q.1) ((q.2.1 : ℤ) - x q.1)
         (ζ q.1) else zero (fl q.1)) (encPair encIn (encPair encNat encBool)) (encList encNat) :=
     ComputableInPolyTime.ite ((ComputableInPolyTime.snd _ _).comp h2)
       (kernelValueList_polyTime (hp.comp h1) (hfl.comp h1) (ha.comp h1) (hL.comp h1) (ht.comp h1)
-        hd (hζ.comp h1))
+        (by fun_prop) (hζ.comp h1))
       (computableInPolyTime_tabulate (g := fun _ _ => 0)
         ((ComputableInPolyTime.length_list encNat).comp (hfl.comp h1))
         (ComputableInPolyTime.const 0))
@@ -555,9 +520,7 @@ theorem modeCoeffList_polyTime {p : α → ℕ} {fl : α → List ℕ} {a L i : 
     (hζ : ComputableInPolyTime ζ encIn (encList encNat)) :
     ComputableInPolyTime (fun z => modeCoeffList (p z) (fl z) (a z) (L z) (i z) (t z) (differ z)
       (x z) (y₀ z) (b z) (ζ z)) encIn (encList encNat) := by
-  have hd := ComputableInPolyTime.intBin_sub.comp
-    ((ComputableInPolyTime.intBin_natCast.comp hy₀).prod
-      (ComputableInPolyTime.intBin_natCast.comp hx))
+  have hd : ComputableInPolyTime (fun z => (y₀ z : ℤ) - x z) encIn encIntBin := by fun_prop
   have hzero := computableInPolyTime_tabulate (g := fun _ _ => 0)
     ((ComputableInPolyTime.length_list encNat).comp hfl) (ComputableInPolyTime.const 0)
   refine (ComputableInPolyTime.ite hdiffer (ComputableInPolyTime.ite (ComputableInPolyTime.beq
@@ -693,10 +656,12 @@ def equivProd : PacketCtx ≃ (ℕ × List ℕ) × ((ℕ × ℕ) × ((ℕ × ℕ
     ((Bool × Bool × Bool) × (List (ℕ × Bool) × List ℕ)))))) where
   toFun c := ((c.p, c.fl), ((c.a, c.L), ((c.i, c.tiles), (c.t, (c.nb,
     ((c.e₁, c.e₂, c.differ), (c.cols, c.ζ)))))))
-  invFun q := ⟨q.1.1, q.1.2, q.2.1.1, q.2.1.2, q.2.2.1.1, q.2.2.1.2, q.2.2.2.1, q.2.2.2.2.1,
-    q.2.2.2.2.2.1.1, q.2.2.2.2.2.1.2.1, q.2.2.2.2.2.1.2.2, q.2.2.2.2.2.2.1, q.2.2.2.2.2.2.2⟩
+  invFun
+    | ((p, fl), ((a, L), ((i, tiles), (t, (nb, ((e₁, e₂, differ), (cols, ζ))))))) =>
+      ⟨p, fl, a, L, i, tiles, t, nb, e₁, e₂, differ, cols, ζ⟩
   left_inv _ := rfl
-  right_inv _ := rfl
+  right_inv
+    | ((_, _), ((_, _), ((_, _), (_, (_, ((_, _, _), (_, _))))))) => rfl
 
 /-- The encoding of the nested pairs of a packet context. -/
 abbrev encProd : (ℕ × List ℕ) × ((ℕ × ℕ) × ((ℕ × ℕ) × (ℤ × (ℕ ×
@@ -813,12 +778,9 @@ theorem packetTerms_polyTime : packetTerms.PolyTime PacketCtx.enc (encPair encNa
   modes := by
     have hrange : ComputableInPolyTime (fun c : PacketCtx => List.range (c.tiles * c.nb))
         PacketCtx.enc (encList encNat) :=
-      (ComputableInPolyTime.mapWithInput (f := fun _ (k : ℕ) => k)
+      ((ComputableInPolyTime.map ComputableInPolyTime.unary_to_binary).comp
         (ComputableInPolyTime.range.comp (ComputableInPolyTime.unary_mul'
-          PacketCtx.tiles_polyTime PacketCtx.nb_polyTime))
-        (ComputableInPolyTime.unary_to_binary.comp
-          (ComputableInPolyTime.snd PacketCtx.enc encUnary))).of_enc_eq fun c => by
-        simp
+          PacketCtx.tiles_polyTime PacketCtx.nb_polyTime))).of_enc_eq fun _ => by simp
     have h1 := ComputableInPolyTime.fst PacketCtx.enc encNat
     have h2 := ComputableInPolyTime.snd PacketCtx.enc encNat
     have hy := ComputableInPolyTime.binary_div.comp
@@ -934,9 +896,8 @@ theorem node_polyTime :
       (encPair (encList (encPair encNat encBool)) (encList encUnary)))
   have hβ' : ComputableInPolyTime (fun q : PacketCtx × (List (ℕ × Bool) × List ℕ) => q.2.2)
       encEntryInput (encList encNat) :=
-    (ComputableInPolyTime.mapWithInput (f := fun _ (k : ℕ) => k) hβ
-      (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _))).of_enc_eq
-      fun q => by simp
+    ((ComputableInPolyTime.map ComputableInPolyTime.unary_to_binary).comp hβ).of_enc_eq
+      fun _ => by simp
   exact (ComputableInPolyTime.fst _ _).prod
     (((ComputableInPolyTime.fst (encList (encPair encNat encBool)) (encList encUnary)).comp
       (ComputableInPolyTime.snd _ _)).prod hβ')
@@ -954,11 +915,10 @@ theorem sourceProduct_polyTime :
   have hfl := PacketCtx.fl_polyTime.comp hc
   have hrange : ComputableInPolyTime (fun q : PacketCtx × (List (ℕ × Bool) × List ℕ) =>
       List.range (q.1.tiles * q.1.nb)) encEntryInput (encList encNat) :=
-    (ComputableInPolyTime.mapWithInput (f := fun _ (k : ℕ) => k)
+    ((ComputableInPolyTime.map ComputableInPolyTime.unary_to_binary).comp
       (ComputableInPolyTime.range.comp (ComputableInPolyTime.unary_mul'
-        (PacketCtx.tiles_polyTime.comp hc) (PacketCtx.nb_polyTime.comp hc)))
-      (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _))).of_enc_eq
-      fun q => by simp
+        (PacketCtx.tiles_polyTime.comp hc) (PacketCtx.nb_polyTime.comp hc)))).of_enc_eq
+      fun _ => by simp
   have h1 := ComputableInPolyTime.fst encEntryInput encNat
   have h2 := ComputableInPolyTime.snd encEntryInput encNat
   have hnb := ComputableInPolyTime.unary_to_binary.comp (PacketCtx.nb_polyTime.comp (hc.comp h1))
@@ -1010,8 +970,8 @@ context, row ports and dense exponents (in unary). Its time is that of the stack
 coefficient extraction (`CoeffScheme.Terms.valueCertificate_le`, `exp(O(L log m))` times a
 polynomial), plus polynomial time. -/
 noncomputable def entryCertificate :
-    NativeCertificate (fun q : PacketCtx × (List (ℕ × Bool) × List ℕ) =>
-      packetEntryNative q.1 q.2.1 q.2.2) encEntryInput (encList encNat) :=
+    NativeCertificate (Function.uncurry fun c : PacketCtx => Function.uncurry (packetEntryNative c))
+      encEntryInput (encList encNat) :=
   ((NativeCertificate.ofPolyTime mulFinal_polyTime).comp
     ((NativeCertificate.ofPolyTime ComputableInPolyTime.id').prod
       (((CoeffScheme.Terms.valueCertificate packetTerms_polyTime).comp
@@ -1042,7 +1002,8 @@ space of §D.4.6 (p. 63). -/
 theorem entryCertificate_le :
     ∃ K : ℕ, ∀ (q : PacketCtx × (List (ℕ × Bool) × List ℕ)) (Rv : ℕ),
       (∀ y, SumOps.galois.Reduced (q.1.p, q.1.fl) y → (encList encNat y).length ≤ Rv) →
-      entryCertificate.time q ≤ K * ((targetModes q.1).length + 2) ^ q.2.1.length *
+      entryCertificate.time q ≤
+          K * ((targetModes q.1).length + 2) ^ ((Prod.fst ∘ Prod.snd) q).length *
           ((encEntryInput q).length + (targetModes q.1).length + Rv + 2) ^ K ∧
         entryCertificate.space q ≤
           K * ((encEntryInput q).length + (targetModes q.1).length + Rv + 2) ^ K := by
@@ -1132,7 +1093,7 @@ theorem entryCertificate_le :
   constructor
   · exact (ht.trans (Nat.mul_le_mul_left E
       (show overhead z + K₁ * Z ^ K₁ ≤ K * Z ^ K by omega))).trans_eq (by
-      dsimp only [E, Z]; ring)
+      dsimp only [E, Z, Function.comp_apply]; ring)
   · change entryCertificate.space q ≤ K * Z ^ K
     exact hs.trans (by omega)
 
@@ -1145,6 +1106,19 @@ the bits instead, the ports of the vertex in its port order, each `(isRow, slot)
 exponents of the modes of the packet. -/
 abbrev PacketDesc := PacketCtx × (List (Bool × ℕ) × List ℕ)
 
+namespace PacketDesc
+
+variable (d : PacketDesc)
+
+/-- The packet context of a descriptor. -/
+abbrev ctx : PacketCtx := d.1
+/-- The ports of a descriptor, each `(isRow, slot)`. -/
+abbrev ports : List (Bool × ℕ) := d.2.1
+/-- The dense mode exponents of a descriptor. -/
+abbrev exponents : List ℕ := d.2.2
+
+end PacketDesc
+
 /-- The ports of one side, with the bits on them: the slots of the ports with `isRow = side`,
 paired with their bits, in port order. -/
 def sidePorts (ports : List (Bool × ℕ)) (bs : List Bool) (side : Bool) : List (ℕ × Bool) :=
@@ -1154,7 +1128,8 @@ def sidePorts (ports : List (Bool × ℕ)) (bs : List Bool) (side : Bool) : List
 /-- **The entry of a packet vertex at the bits on its ports**: the native packet entry, with the
 row ports and the column ports read from the bits. -/
 def packetVertexEntry (d : PacketDesc) (bs : List Bool) : List ℕ :=
-  packetEntryNative { d.1 with cols := sidePorts d.2.1 bs false } (sidePorts d.2.1 bs true) d.2.2
+  packetEntryNative { d.ctx with cols := sidePorts d.ports bs false }
+    (sidePorts d.ports bs true) d.exponents
 
 /-- The encoding of a packet descriptor: the context, the ports in binary, and the exponents in
 unary. -/
@@ -1198,18 +1173,12 @@ theorem entryInput_polyTime :
     (encList encUnary)).comp ((ComputableInPolyTime.snd _ _).comp hd)
   have hcols := sidePorts_polyTime hports hbs (ComputableInPolyTime.const false)
   have hrows := sidePorts_polyTime hports hbs (ComputableInPolyTime.const true)
-  have h01 := (PacketCtx.p_polyTime.comp hc).prod (PacketCtx.fl_polyTime.comp hc)
-  have h23 := (PacketCtx.a_polyTime.comp hc).prod (PacketCtx.L_polyTime.comp hc)
-  have h45 := (PacketCtx.i_polyTime.comp hc).prod (PacketCtx.tiles_polyTime.comp hc)
-  have hsyms := (PacketCtx.e₁_polyTime.comp hc).prod ((PacketCtx.e₂_polyTime.comp hc).prod
-    (PacketCtx.differ_polyTime.comp hc))
-  have hlast := hcols.prod (PacketCtx.ζ_polyTime.comp hc)
-  have htuple := h01.prod (h23.prod (h45.prod ((PacketCtx.t_polyTime.comp hc).prod
-    ((PacketCtx.nb_polyTime.comp hc).prod (hsyms.prod hlast)))))
-  have hctx : ComputableInPolyTime (fun q : PacketDesc × List Bool =>
-      ({ q.1.1 with cols := sidePorts q.1.2.1 q.2 false } : PacketCtx))
-      (encPair encPacketDesc encBits) PacketCtx.enc :=
-    htuple.of_enc_eq fun _ => rfl
+  have hctx := PacketCtx.mk_polyTime (PacketCtx.p_polyTime.comp hc)
+    (PacketCtx.fl_polyTime.comp hc) (PacketCtx.a_polyTime.comp hc) (PacketCtx.L_polyTime.comp hc)
+    (PacketCtx.i_polyTime.comp hc) (PacketCtx.tiles_polyTime.comp hc)
+    (PacketCtx.t_polyTime.comp hc) (PacketCtx.nb_polyTime.comp hc)
+    (PacketCtx.e₁_polyTime.comp hc) (PacketCtx.e₂_polyTime.comp hc)
+    (PacketCtx.differ_polyTime.comp hc) hcols (PacketCtx.ζ_polyTime.comp hc)
   exact hctx.prod (hrows.prod hβ)
 
 /-- **The native packet evaluator on descriptors**: one native machine for the entry of a packet
@@ -1226,12 +1195,12 @@ coefficient lists of its precision are at most `Rv` bits long, then with `Z = n 
 time is at most `K (m + 2) ^ L Z ^ K` and the space at most `K Z ^ K`. -/
 theorem vertexCertificate_le :
     ∃ K : ℕ, ∀ (q : PacketDesc × List Bool) (Rv : ℕ),
-      (∀ y, SumOps.galois.Reduced (q.1.1.p, q.1.1.fl) y → (encList encNat y).length ≤ Rv) →
-      vertexCertificate.time q ≤ K * ((targetModes q.1.1).length + 2) ^
-          (sidePorts q.1.2.1 q.2 true).length *
-          ((encPair encPacketDesc encBits q).length + (targetModes q.1.1).length + Rv + 2) ^ K ∧
+      (∀ y, SumOps.galois.Reduced (q.1.ctx.p, q.1.ctx.fl) y → (encList encNat y).length ≤ Rv) →
+      vertexCertificate.time q ≤ K * ((targetModes q.1.ctx).length + 2) ^
+          (sidePorts q.1.ports q.2 true).length *
+          ((encPair encPacketDesc encBits q).length + (targetModes q.1.ctx).length + Rv + 2) ^ K ∧
         vertexCertificate.space q ≤ K * ((encPair encPacketDesc encBits q).length +
-          (targetModes q.1.1).length + Rv + 2) ^ K := by
+          (targetModes q.1.ctx).length + Rv + 2) ^ K := by
   obtain ⟨K₀, hK₀⟩ := entryCertificate_le
   let cI := NativeCertificate.ofPolyTime entryInput_polyTime
   let prepare (q : PacketDesc × List Bool) :=
@@ -1287,14 +1256,15 @@ theorem vertexCertificate_le :
 
 /-- **The entry of a packet vertex is the packet entry** at the row and column ports read from
 its bits. -/
-theorem val_packetVertexEntry (d : PacketDesc) (bs : List Bool) (hL : d.1.L = 2 ^ d.1.a)
-    (hia : d.1.i < d.1.a) (htiles : d.1.tiles = 2 ^ (d.1.i + 1))
-    (ht : d.1.t ∈ cauchyGrid (2 ^ d.1.a)) (hti : (2 : ℤ) ^ d.1.i ∣ d.1.t)
-    (hti' : ¬ (2 : ℤ) ^ (d.1.i + 1) ∣ d.1.t) (hports : ∀ x ∈ d.2.1, x.2 < 2 ^ d.1.a) :
-    val d.1.p d.1.fl (packetVertexEntry d bs) =
-      packetEntry (p := d.1.nb) (scalarHom d.1.p d.1.fl) (val d.1.p d.1.fl d.1.ζ) d.1.a d.1.i
-        d.1.t d.1.e₁ d.1.e₂ d.1.differ (fun Z => d.2.2.getD (finProdFinEquiv Z) 0)
-        (sidePorts d.2.1 bs true) (sidePorts d.2.1 bs false) := by
+theorem val_packetVertexEntry (d : PacketDesc) (bs : List Bool) (hL : d.ctx.L = 2 ^ d.ctx.a)
+    (hia : d.ctx.i < d.ctx.a) (htiles : d.ctx.tiles = 2 ^ (d.ctx.i + 1))
+    (ht : d.ctx.t ∈ cauchyGrid (2 ^ d.ctx.a)) (hti : (2 : ℤ) ^ d.ctx.i ∣ d.ctx.t)
+    (hti' : ¬ (2 : ℤ) ^ (d.ctx.i + 1) ∣ d.ctx.t) (hports : ∀ x ∈ d.ports, x.2 < 2 ^ d.ctx.a) :
+    val d.ctx.p d.ctx.fl (packetVertexEntry d bs) =
+      packetEntry (p := d.ctx.nb) (scalarHom d.ctx.p d.ctx.fl) (val d.ctx.p d.ctx.fl d.ctx.ζ)
+        d.ctx.a d.ctx.i d.ctx.t d.ctx.e₁ d.ctx.e₂ d.ctx.differ
+        (fun Z => d.exponents.getD (finProdFinEquiv Z) 0)
+        (sidePorts d.ports bs true) (sidePorts d.ports bs false) := by
   have hside (side : Bool) : ∀ r ∈ sidePorts d.2.1 bs side, r.1 < 2 ^ d.1.a := by
     intro r hr
     obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hr

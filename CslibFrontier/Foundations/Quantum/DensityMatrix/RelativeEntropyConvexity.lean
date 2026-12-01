@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropy
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyResolvent
 import Mathlib.Algebra.BigOperators.WithTop
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
+public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 
 /-!
@@ -159,6 +160,21 @@ private theorem spectralIntegrand_eq_resolvent {ρ σ : Matrix ι ι ℂ}
   rw [← div_eq_mul_inv]
   exact scalarIntegrand_eq_resolvent (hρ.eigenvalues_nonneg i) (hσ.eigenvalues_nonneg j) hs
 
+/-- The unit-interval resolvent formula for finite relative entropy. The integrand is
+interval integrable even for singular pairs with compatible supports. -/
+theorem relativeEntropyReal_resolventIntegral {ρ σ : Matrix ι ι ℂ}
+    (hρ : ρ.PosSemidef) (hσ : σ.PosSemidef) (hs : SupportLE ρ σ) :
+    let f := fun s : ℝ =>
+      (relativeEntropyResolvent (s / (1 - s)) ρ σ - (1 - s) * ρ.trace.re) / (1 - s) ^ 2
+    IntervalIntegrable f volume 0 1 ∧
+      (∫ s in (0 : ℝ)..1, f s) = relativeEntropyReal ρ σ := by
+  dsimp only
+  obtain ⟨hi, he⟩ := spectralIntegrand_integral hρ hσ hs
+  have hEq := fun (s : ℝ) (hs' : s ∈ Set.Ioo 0 1) => spectralIntegrand_eq_resolvent hρ hσ hs'
+  refine ⟨(intervalIntegrable_congr_uIoo ?_).mp hi, ?_⟩
+  · rwa [Set.uIoo_of_le zero_le_one]
+  · exact (intervalIntegral.integral_congr_Ioo_of_le zero_le_one hEq).symm.trans he
+
 /-- Comparing resolvents at all positive parameters compares relative entropies when the
 source traces agree and support inclusion for the second pair implies it for the first. -/
 theorem relativeEntropy_le_of_resolvent_le {κ : Type*} [Fintype κ] [DecidableEq κ]
@@ -171,13 +187,12 @@ theorem relativeEntropy_le_of_resolvent_le {κ : Type*} [Fintype κ] [DecidableE
   by_cases hs : SupportLE τ ω
   · have hs' := hsupport hs
     rw [relativeEntropy_of_supportLE hs', relativeEntropy_of_supportLE hs, WithTop.coe_le_coe]
-    obtain ⟨hi, he⟩ := spectralIntegrand_integral hρ hσ hs'
-    obtain ⟨hi', he'⟩ := spectralIntegrand_integral hτ hω hs
+    obtain ⟨hi, he⟩ := relativeEntropyReal_resolventIntegral hρ hσ hs'
+    obtain ⟨hi', he'⟩ := relativeEntropyReal_resolventIntegral hτ hω hs
     rw [← he, ← he']
     apply intervalIntegral.integral_mono_on_of_le_Ioo zero_le_one hi hi'
     intro s hmem
-    rw [spectralIntegrand_eq_resolvent hρ hσ hmem, spectralIntegrand_eq_resolvent hτ hω hmem,
-      htrace]
+    rw [htrace]
     exact div_le_div_of_nonneg_right (sub_le_sub_right
       (h _ (div_pos hmem.1 (sub_pos.mpr hmem.2))) _) (sq_nonneg _)
   · rw [relativeEntropy_of_not_supportLE hs]
@@ -214,11 +229,7 @@ private theorem relativeEntropyReal_sum_smul_le {κ : Type*} [Fintype κ]
   rw [spectralIntegrand_eq_resolvent hA hB hs, htrace]
   simp only [f, spectralIntegrand_eq_resolvent (hρ _) (hσ _) hs, ← mul_div_assoc]
   simp only [div_eq_mul_inv, ← sum_mul, mul_sub, sum_sub_distrib]
-  have hlin : ((1 - s) * ∑ k, w k * (ρ k).trace.re) =
-      ∑ k, w k * ((1 - s) * (ρ k).trace.re) := by
-    rw [mul_sum]
-    exact sum_congr rfl fun _ _ => mul_left_comm _ _ _
-  rw [hlin]
+  simp_rw [mul_sum, mul_left_comm (1 - s)]
   exact mul_le_mul_of_nonneg_right
     (sub_le_sub_right (relativeEntropyResolvent_sum_smul_le
       (div_pos hs.1 (sub_pos.mpr hs.2)) w hw ρ σ hρ hσ) _) (inv_nonneg.mpr (sq_nonneg _))
@@ -240,9 +251,7 @@ theorem relativeEntropy_sum_smul_le {κ : Type*} [Fintype κ]
     have hσ' (k : κ) : (σ' k).PosSemidef := by
       by_cases hk : w k = 0 <;> simp [σ', hk, hσ k, PosSemidef.zero]
     have hs' (k : κ) : SupportLE (ρ' k) (σ' k) := by
-      by_cases hk : w k = 0
-      · simpa only [ρ', σ', hk, ite_eq_left] using (SupportLE.refl (0 : Matrix ι ι ℂ))
-      · simpa [ρ', σ', hk] using hs k hk
+      by_cases hk : w k = 0 <;> simp [ρ', σ', hk, SupportLE.refl, hs]
     have heρ : (∑ k, w k • ρ' k) = ∑ k, w k • ρ k :=
       sum_congr rfl fun k _ => by by_cases hk : w k = 0 <;> simp [ρ', hk]
     have heσ : (∑ k, w k • σ' k) = ∑ k, w k • σ k :=
@@ -260,11 +269,8 @@ theorem relativeEntropy_sum_smul_le {κ : Type*} [Fintype κ]
     exact relativeEntropyReal_sum_smul_le w hw ρ' σ' hρ' hσ' hs'
   · push Not at hs
     obtain ⟨k, hk, hsupp⟩ := hs
-    have htop : (∑ i, (w i : WithTop ℝ) * relativeEntropy (ρ i) (σ i)) = ⊤ := by
-      refine WithTop.sum_eq_top.mpr ⟨k, mem_univ _, ?_⟩
-      rw [relativeEntropy_of_not_supportLE hsupp, WithTop.mul_top]
-      exact_mod_cast hk
-    rw [htop]
-    exact le_top
+    refine le_top.trans_eq (WithTop.sum_eq_top.mpr ⟨k, mem_univ _, ?_⟩).symm
+    rw [relativeEntropy_of_not_supportLE hsupp, WithTop.mul_top]
+    exact_mod_cast hk
 
 end Cslib.Quantum
