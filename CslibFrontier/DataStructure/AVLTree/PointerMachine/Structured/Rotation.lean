@@ -41,7 +41,6 @@ public section
 namespace Cslib.DataStructure.AVLTree.PointerMachine.Structured
 
 open Cslib.PointerMachine SearchTree.PointerMachine
-open Cslib.Program (ExecWithin.seq)
 
 variable {M : Model} {extra regs : ℕ}
 
@@ -80,28 +79,20 @@ theorem recomputeHeight_mkNode (zero maxSucc : M.Op) (encode : ℕ → M.Value)
   let value := encode (mkNode (label.data 0) left right).cachedHeight
   have height : encode (BinaryTree.node label l r).height = value := by
     simp [value, BinaryTree.height, lh, rh, Nat.add_comm]
-  have keepL : updateData l label.address field value = l := by
-    apply updateData_eq_self
-    intro p u hp eq
-    have bad := distinct (.bit0 p) .one u label hp rfl eq
-    cases bad
-  have keepR : updateData r label.address field value = r := by
-    apply updateData_eq_self
-    intro p u hp eq
-    have bad := distinct (.bit1 p) .one u label hp rfl eq
-    cases bad
+  have keepL : updateData l label.address field value = l :=
+    updateData_eq_self _ _ _ _ fun p u hp eq => nomatch distinct (.bit0 p) .one u label hp rfl eq
+  have keepR : updateData r label.address field value = r :=
+    updateData_eq_self _ _ _ _ fun p u hp eq => nomatch distinct (.bit1 p) .one u label hp rfl eq
   have shape : updateData (.node label l r) label.address field value =
       .node { label with data := Function.update label.data field value } l r := by
     simp only [updateData, BinaryTree.map, ↓reduceIte]
     change BinaryTree.node _ (updateData l label.address field value)
       (updateData r label.address field value) = _
     rw [keepL, keepR]
-  refine ⟨y, exec, ?_, ?_, ?_, ?_, data, ptr⟩
+  refine ⟨y, exec, ?_, ?_, ⟨by simp [Ne.symm notKey], by simp, ml, mr⟩,
+    shape ▸ distinct.updateData _ _ _, data, ptr⟩
   · simpa only [cachedHeight_mkNode, lh, rh, Nat.add_comm] using heap
   · simpa only [height, shape] using rep'
-  · exact ⟨by simp [Ne.symm notKey], by simp, ml, mr⟩
-  · rw [← shape]
-    exact distinct.updateData _ _ _
 
 /-- `recomputeHeight_mkNode`, with the children named by side. -/
 theorem recomputeHeight_mkNodeAt (right : Bool) (zero maxSucc : M.Op) (encode : ℕ → M.Value)
@@ -125,14 +116,12 @@ theorem recomputeHeight_mkNodeAt (right : Bool) (zero maxSucc : M.Op) (encode : 
       Represents y.heap parent tree ∧
       Matches encode field tree (mkNodeAt right (label.data 0) C S) ∧ AddressesDistinct tree := by
   cases right
-  · obtain ⟨y, run, heap, rep', matched, distinct', _⟩ := recomputeHeight_mkNode zero maxSucc
-      encode zero_spec max_spec field notKey x label child sibling C S parent rep distinct mc ms
-      hc hs cursor
-    exact ⟨y, run, heap, rep', matched, distinct'⟩
-  · obtain ⟨y, run, heap, rep', matched, distinct', _⟩ := recomputeHeight_mkNode zero maxSucc
-      encode zero_spec max_spec field notKey x label sibling child S C parent rep distinct ms mc
-      hs hc cursor
-    exact ⟨y, run, heap, rep', matched, distinct'⟩
+  · exact (recomputeHeight_mkNode zero maxSucc encode zero_spec max_spec field notKey x label
+      child sibling C S parent rep distinct mc ms hc hs cursor).imp
+      fun _ ⟨r, e, p, m, d, _⟩ => ⟨r, e, p, m, d⟩
+  · exact (recomputeHeight_mkNode zero maxSucc encode zero_spec max_spec field notKey x label
+      sibling child S C parent rep distinct ms mc hs hc cursor).imp
+      fun _ ⟨r, e, p, m, d, _⟩ => ⟨r, e, p, m, d⟩
 
 /-- A node named by side matches a functional node named by the same side. -/
 theorem matches_nodeAt {encode : ℕ → M.Value} {field : Fin (extra + 1)} {right : Bool}
@@ -153,8 +142,7 @@ theorem matches_nodeAt_mkNodeAt {encode : ℕ → M.Value} {field : Fin (extra +
     (m : Matches encode field (nodeAt right label child sibling) (mkNodeAt right key C S)) :
     Matches encode field child C ∧ Matches encode field sibling S := by
   cases right
-  · exact ⟨m.2.2.1, m.2.2.2⟩
-  · exact ⟨m.2.2.2, m.2.2.1⟩
+  exacts [⟨m.2.2.1, m.2.2.2⟩, ⟨m.2.2.2, m.2.2.1⟩]
 
 open SearchTree.PointerMachine.Structured renaming rotate → rotateLinks,
   recomputeHeight → updateHeight in
@@ -191,18 +179,23 @@ theorem rotate_correct (right : Bool) (zero maxSucc : M.Op) (encode : ℕ → M.
       Rebuilt encode field s t parent (nodeAt right y (nodeAt right x a b) c)
         (nodeAt right x' a (nodeAt right y' b c))
         (mkNodeAt right (x.data 0) A (mkNodeAt right (y.data 0) B C)) := by
+  refine WP.exists_of (c := rotate right zero maxSucc field) (x := s) ?_
+  pm_exec [rotate]
   obtain ⟨r, rot, rr, rc, rl, rf⟩ := SearchTree.PointerMachine.Structured.rotate_represents
     right (s.setPtr 6 (s.ptr 0)) x y a b c parent rep distinct cursor
+  refine WP.of_execWithin rot fun _ _ => ?_
   have r6 : r.ptr 6 = some y.address :=
     (rot.ptr_keep [0, 2, 3, 4] (by pm_frame) (by simp)).trans (by simp [cursor])
+  pm_exec [r6]
   obtain ⟨da, dY, xa, xY, aY⟩ := (nodeAt_distinct_iff ..).mp distinct.rotate
   -- Repair the height of the old root, now below the promoted node.
   obtain ⟨u, old, uh, ur, um, ud⟩ := recomputeHeight_mkNodeAt right zero maxSucc encode zero_spec
-    max_spec field notKey (r.setPtr 0 (r.ptr 6)) y b c B C (some x.address)
-    ((represents_nodeAt_iff ..).mp rr).2.2 dY mb mc hb hc (by simp [r6])
+    max_spec field notKey (r.setPtr 0 (some y.address)) y b c B C (some x.address)
+    ((represents_nodeAt_iff ..).mp rr).2.2 dY mb mc hb hc (by simp)
+  refine WP.of_execWithin old fun _ _ => ?_
   simp only [State.heap_setPtr] at uh
   have ucur : u.ptr 0 = some y.address :=
-    (old.ptr_keep [2] (by pm_frame) (by simp)).trans (by simp [r6])
+    (old.ptr_keep [2] (by pm_frame) (by simp)).trans (by simp)
   have ru := (nodeAt_not right x a _ ▸ rr).nodeAt_congr_child (!right) ur (by simp)
     (fun z hz => by
       rw [uh]
@@ -213,35 +206,28 @@ theorem rotate_correct (right : Bool) (zero maxSucc : M.Op) (encode : ℕ → M.
     by simpa [nodeAt_addresses] using xY,
     by simpa [nodeAt_addresses] using aY⟩
   -- Move back up to the promoted node and repair its height.
-  have ascend : (Op.loadPtr 0 2 0).effect u = u.setPtr 0 (some x.address) := by
-    have uy := ((represents_nodeAt_iff ..).mp ur).1
-    simp [pm_simps, State.deref, ucur, uy, record]
+  have uy := ((represents_nodeAt_iff ..).mp ur).1
+  dsimp only at uy
+  pm_exec [State.deref_of_ptr ucur, uy, record]
   obtain ⟨v, new, vh, vr, vm, vd⟩ := recomputeHeight_mkNodeAt right zero maxSucc encode zero_spec
     max_spec field notKey (u.setPtr 0 (some x.address)) x a _ A _ parent ru du ma um ha
     (heightConsistent_mkNodeAt right hb hc) (by simp)
+  refine WP.of_execWithin new fun _ _ fullRun => ?_
   simp only [State.heap_setPtr] at vh
-  have kept (reg : Fin (layout extra (regs + 1)).ptrRegs)
-      (hreg : reg ∉ [0, 2, 3, 4]) : v.ptr reg = (s.setPtr 6 (s.ptr 0)).ptr reg := by
-    have notCursor : reg ≠ 0 := fun h => hreg (by simp [h])
-    have notScratch : reg ∉ [2] := fun h => hreg (by simp_all)
-    have hnew := new.ptr_keep [2] (by pm_frame) notScratch
-    have hold := old.ptr_keep [2] (by pm_frame) notScratch
-    have hrot := rot.ptr_keep [0, 2, 3, 4] (by pm_frame) hreg
-    simpa [notCursor, hold, hrot] using hnew
-  let x' : Label M extra := ⟨x.address, Function.update x.data field
-    (encode (mkNodeAt right (x.data 0) A (mkNodeAt right (y.data 0) B C)).cachedHeight)⟩
-  let y' : Label M extra := ⟨y.address, Function.update y.data field
-    (encode (mkNodeAt right (y.data 0) B C).cachedHeight)⟩
-  refine ⟨v, x', y', (ExecWithin.seq (ExecWithin.op_eq rfl) (ExecWithin.seq rot
-    (ExecWithin.seq (ExecWithin.op_eq rfl) (ExecWithin.seq old
-      (ExecWithin.seq (ExecWithin.op_eq ascend) new))))).mono (by omega),
+  refine ⟨
+    ⟨x.address, Function.update x.data field
+      (encode (mkNodeAt right (x.data 0) A (mkNodeAt right (y.data 0) B C)).cachedHeight)⟩,
+    ⟨y.address, Function.update y.data field
+      (encode (mkNodeAt right (y.data 0) B C).cachedHeight)⟩,
+    fullRun.mono (by omega),
     ⟨rfl, Function.update_of_ne (Ne.symm notKey) ..⟩,
     ⟨rfl, Function.update_of_ne (Ne.symm notKey) ..⟩,
     ⟨vr, vm, vd, ?_, ?_, ?_, ?_, fun z hz => ?_⟩⟩
-  · simp [x', y', nodeAt_addresses, Finset.insert_comm, Finset.union_assoc]
-  · exact (new.ptr_keep [2] (by pm_frame) (by simp)).trans (by simp [x'])
-  · exact kept 6 (by simp)
-  · simpa using kept 1 (by simp)
+  · simp [nodeAt_addresses, Finset.insert_comm, Finset.union_assoc]
+  · exact (new.ptr_keep [2] (by pm_frame) (by simp)).trans (by simp)
+  · exact (new.ptr_keep [2] (by pm_frame) (by simp)).trans <|
+      (old.ptr_keep [2] (by pm_frame) (by simp)).trans <| (by simpa [cursor] using r6)
+  · exact fullRun.ptr_keep [0, 2, 3, 4, 6] (by pm_frame) (by simp)
   · simp only [nodeAt_addresses, Finset.mem_insert, Finset.mem_union, not_or] at hz
     rw [vh, List.getElem?_modify_ne _ _ (Ne.symm hz.2.1.1), uh,
       List.getElem?_modify_ne _ _ (Ne.symm hz.1)]

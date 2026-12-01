@@ -51,7 +51,7 @@ its arbitrary public key and message as input. -/
 example : ComputableInPolyTime
     (fun p : schnorrGroups.PedersenKey × List Bool =>
       (schnorrGroups.pedersenPublicOperations.commit p.1 p.2 (Nat.bits 5)).1)
-    (encPair schnorrGroups.pedersenScheme.encodeKey encBits) encBits := by
+    (encProd schnorrGroups.pedersenScheme.encodeKey encBits) encBits := by
   have hk := ComputableInPolyTime.fst schnorrGroups.pedersenScheme.encodeKey encBits
   have hm := ComputableInPolyTime.snd schnorrGroups.pedersenScheme.encodeKey encBits
   exact (schnorrGroups.pedersenPublicOperations.computableInPolyTime_commit
@@ -63,11 +63,11 @@ example : ComputableInPolyTime
     (fun p : schnorrGroups.PedersenKey × List Bool × List Bool =>
       let co := schnorrGroups.pedersenPublicOperations.commit p.1 p.2.1 p.2.2
       schnorrGroups.pedersenScheme.verify p.1 p.2.1 co.1 co.2)
-    (encPair schnorrGroups.pedersenScheme.encodeKey (encPair encBits encBits)) encBool := by
+    (encProd schnorrGroups.pedersenScheme.encodeKey (encProd encBits encBits)) encBool := by
   have hk := ComputableInPolyTime.fst schnorrGroups.pedersenScheme.encodeKey
-    (encPair encBits encBits)
+    (encProd encBits encBits)
   have hrest := ComputableInPolyTime.snd schnorrGroups.pedersenScheme.encodeKey
-    (encPair encBits encBits)
+    (encProd encBits encBits)
   have hco := schnorrGroups.pedersenPublicOperations.computableInPolyTime_commit
     hk hrest.fst' hrest.snd'
   exact schnorrGroups.pedersenPublicOperations.computableInPolyTime_verify

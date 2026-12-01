@@ -35,9 +35,6 @@ namespace Cslib.Crypto.AutomationLiuPassTests
 
 open Cslib.Complexity Probability Probability.PMF BitString Filter Kolmogorov Turing.MultiTapeTM
 
--- Search compares certificate programs and encodings without unfolding machine witnesses.
-attribute [local irreducible] ComputableInPolyTime
-
 /-- The original threshold arithmetic, reproduced only for its automation regression. -/
 def thresholdValue (γ d c n : ℕ) : ℕ :=
   let m := n + γ * Nat.log 2 n - c
@@ -67,7 +64,7 @@ example (γ d c : ℕ) (leaf : ℕ → ℕ)
 -- The converse core accepts every clock and input word, including a zero clock and empty word.
 example : ComputableInPolyTime
     (fun p : ℕ × List Bool => LiuPassConverse.liuPassCore (fun _ => 0) p.1 p.2)
-    (encPair encUnary encBits) encBits :=
+    (encProd encUnary encBits) encBits :=
   LiuPassConverse.computableInPolyTime_liuPassCore (ComputableInPolyTime.const 0)
 
 example : ComputableInPolyTime LiuPassConverse.inputSchedule encUnary encUnary :=

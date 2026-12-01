@@ -42,8 +42,8 @@ private def rlweCt (m : Fin 2 → Bool) : ModuleLWECiphertext 1 2 29 :=
 example (m : Fin 2 → Bool) :
     ∃ run : (((ℕ × ℕ) × ℕ) × List Bool × List Bool) → List Bool,
       ComputableInPolyTime run
-        (encPair (encPair (encPair encUnary encUnary) encNat)
-          (encPair encBits encBits)) encBits ∧
+        (encProd (encProd (encProd encUnary encUnary) encNat)
+          (encProd encBits encBits)) encBits ∧
       run (((1, 2), 29), (ModuleSIS.encodeVec rlweS,
         SIS.encodeMatrix (extendCiphertext (rlweCt m)))) =
         List.ofFn m := by
@@ -75,8 +75,8 @@ private def mlweCt : ModuleLWECiphertext 2 2 41 :=
 example :
     ∃ run : (((ℕ × ℕ) × ℕ) × List Bool × List Bool) → List Bool,
       ComputableInPolyTime run
-        (encPair (encPair (encPair encUnary encUnary) encNat)
-          (encPair encBits encBits)) encBits ∧
+        (encProd (encProd (encProd encUnary encUnary) encNat)
+          (encProd encBits encBits)) encBits ∧
       run (((2, 2), 41), (ModuleSIS.encodeVec mlweS,
         SIS.encodeMatrix (extendCiphertext mlweCt))) =
         [true, false] := by
@@ -95,8 +95,8 @@ example :
 example :
     ∃ run : (((ℕ × ℕ) × ℕ) × List Bool × List Bool) → List Bool,
       ComputableInPolyTime run
-        (encPair (encPair (encPair encUnary encUnary) encNat)
-          (encPair encBits encBits)) encBits ∧
+        (encProd (encProd (encProd encUnary encUnary) encNat)
+          (encProd encBits encBits)) encBits ∧
       run (((0, 2), 29), (ModuleSIS.encodeVec (0 : Fin 0 → Fin 2 → ℤ),
         SIS.encodeMatrix (extendCiphertext ((0, ![0, 14]) : ModuleLWECiphertext 0 2 29)))) =
         [false, true] ∧
@@ -122,8 +122,8 @@ while `8` decodes to `true`. -/
 example :
     ∃ run : (((ℕ × ℕ) × ℕ) × List Bool × List Bool) → List Bool,
       ComputableInPolyTime run
-        (encPair (encPair (encPair encUnary encUnary) encNat)
-          (encPair encBits encBits)) encBits ∧
+        (encProd (encProd (encProd encUnary encUnary) encNat)
+          (encProd encBits encBits)) encBits ∧
       run (((0, 2), 29), (ModuleSIS.encodeVec (0 : Fin 0 → Fin 2 → ℤ),
         SIS.encodeMatrix (extendCiphertext ((0, ![7, 8]) : ModuleLWECiphertext 0 2 29)))) =
         [false, true] := by

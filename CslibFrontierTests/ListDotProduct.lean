@@ -18,7 +18,7 @@ open Cslib.Crypto.Protocols.SigmaProtocol
 /-- One native certificate charges the cutoff and both full signed-binary lists. -/
 example : ComputableInPolyTime (fun p : ℕ × List ℤ × List ℤ =>
     ListMatrix.dotProduct p.1 p.2.1 p.2.2)
-    (encPair encUnary (encPair (encList encIntBin) (encList encIntBin))) encIntBin :=
+    (encProd encUnary (encProd (encList encIntBin) (encList encIntBin))) encIntBin :=
   ComputableInPolyTime.listDotProduct
 
 example : ListMatrix.dotProduct 0 ([7] : List ℤ) [9] = 0 := by

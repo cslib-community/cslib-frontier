@@ -89,11 +89,11 @@ private def Q1 : List Bool × List Bool → List Bool := fun _ => [false]
 private def W1 : List Bool × List Bool → ℕ := fun p => binaryValue p.2
 
 private theorem hm1 : ComputableInPolyTime m1 encBits encUnary := ComputableInPolyTime.const 1
-private theorem hT1 : ComputableInPolyTime T1 (encPair encBits encBits) encBits :=
+private theorem hT1 : ComputableInPolyTime T1 (encProd encBits encBits) encBits :=
   ComputableInPolyTime.const [true]
-private theorem hQ1 : ComputableInPolyTime Q1 (encPair encBits encBits) encBits :=
+private theorem hQ1 : ComputableInPolyTime Q1 (encProd encBits encBits) encBits :=
   ComputableInPolyTime.const [false]
-private theorem hW1 : ComputableInPolyTime W1 (encPair encBits encBits) encNat :=
+private theorem hW1 : ComputableInPolyTime W1 (encProd encBits encBits) encNat :=
   computableInPolyTime_binaryValue_comp (ComputableInPolyTime.snd encBits encBits)
 private theorem hlen1 (S : List Bool × List Bool → List Bool) (hS : ∀ p, (S p).length = 1)
     (a u : List Bool) (_ : u.length = m1 a) : (S (a, u)).length = m1 a := hS (a, u)

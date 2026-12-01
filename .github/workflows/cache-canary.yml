@@ -1,0 +1,169 @@
+name: Cache canary
+
+# Measures two things that no other job exercises, to decide whether Lean CI can stop saving the
+# root build to the Actions cache on every push (#9913):
+#
+# 1. a complete restore of the root build from one remote-cache origin into an empty `.lake/build`
+#    (Lean CI only tops up a restored build with a few hundred modules);
+# 2. cache publication staging when no `.ltar` archive is carried over from an earlier build.
+#
+# It reads the public caches anonymously, publishes nothing, and is not a required check. Each
+# run downloads a complete set of root outputs from each origin (about 775 MB in December 2026),
+# so it runs once a day. Results are in each job's summary and log (scripts/cache/README.md).
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/cache-canary.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cache-canary-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  full-restore:
+    # Forks keep the schedule of the workflows they copy; only this repository runs it.
+    if: >-
+      (github.event_name != 'schedule' || github.repository == 'cslib-community/cslib-frontier') &&
+      vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+    name: Full remote restore (${{ matrix.origin.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        origin:
+          - name: MIT
+            url: https://complexitycache.csail.mit.edu
+          - name: GCS
+            url: https://storage.googleapis.com/complexitylib-lake-cache
+    env:
+      CACHE_RECOVERY_GENERATION: ${{ vars.CACHE_RECOVERY_GENERATION || '0' }}
+      # One origin per job, with no fallback to the other, and the longest allowed attempt, so
+      # that the log shows how long a complete restore takes instead of where it was cut off.
+      COMPLEXITYLIB_CACHE_URL: ${{ matrix.origin.url }}
+      COMPLEXITYLIB_CACHE_ORIGIN_TIMEOUT: "600"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Reclaim unused hosted-runner SDK space
+        continue-on-error: true
+        env:
+          SDK_CLEANUP_MIN_GIB: ${{ vars.SDK_CLEANUP_MIN_GIB }}
+        run: scripts/ci/prepare-runner.sh
+      # The dependencies come from the entry that pushes to `main` save once per toolchain and
+      # manifest (the key of the `.lake/packages` restore in lean_action_ci.yml). On a miss the
+      # Mathlib download below and the build step provide them, and that step's time includes them.
+      - name: Restore .lake/packages from the Actions cache
+        id: packages-cache
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ./.lake/packages
+          key: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+      - uses: ./.github/actions/install-lean
+      - name: Restore Mathlib cache with retries
+        continue-on-error: true
+        timeout-minutes: 10
+        run: python3 -B scripts/cache/get_mathlib.py --lean-action
+      # With no root build, every module of the nearest published ancestor is missing, so the
+      # missing-only restore of Lean CI downloads a complete set. The helper exits 0 after a miss
+      # or a failed origin; its log lines give the matched revision, the module counts and the
+      # origin's outcome and elapsed time. Any other exit status fails this step.
+      - name: Restore every root output from the origin
+        id: restore
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          rm -rf .lake/build
+          scripts/cache/get-missing.sh 2>&1 | tee "$RUNNER_TEMP/restore.log"
+          # The helper names the matched revision before it downloads, and exits 0 when the
+          # download then fails or times out. Only its `completed` outcome line for the origin
+          # means that the outputs of that revision were restored.
+          revision=
+          if grep -qE '^cslib-frontier cache origin [0-9]+/[0-9]+: completed in ' "$RUNNER_TEMP/restore.log"; then
+            revision=$(sed -nE 's/^Remote cache: ([0-9a-f]{40}) .*/\1/p' "$RUNNER_TEMP/restore.log" | tail -n 1)
+          fi
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      # The nearest published ancestor is usually a few commits behind, and one of those commits
+      # can change a module that much of the library imports: in the first run 1,340 library
+      # modules recompiled for that reason and the build did not finish. Building the published
+      # revision itself separates the cost of the restore from that lag: the times below exclude
+      # the cost of the changes since the cached revision, which a push to `main` restoring from
+      # the remote cache would also pay, and which a decision to stop saving the root build needs
+      # from elsewhere (the modules that Lean CI compiles after a handoff miss). The helper has
+      # already fetched the commit.
+      - name: Check out the restored revision
+        if: steps.restore.outputs.revision != ''
+        env:
+          REVISION: ${{ steps.restore.outputs.revision }}
+        run: git checkout --detach "$REVISION"
+      # Unpacks the downloaded outputs and compiles what the origin did not provide; skipped when
+      # the origin did not complete a restore, since it would compile the library from scratch.
+      # The targets are those of the `lake build` step in lean_action_ci.yml, so the time and the
+      # module count cover every target a push to `main` builds; the remote cache holds only
+      # `CslibFrontier` and `CslibFrontierTests`, which `publish.py stage` maps. No `--wfail`:
+      # this job validates nothing.
+      - name: Build what the restore left
+        id: build
+        if: steps.restore.outputs.revision != ''
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          lake build @cslib-frontier CslibFrontierTests @/mk_all @/checkInitImports @mathlib/lint-style \
+            2>&1 | tee "$RUNNER_TEMP/build.log"
+      # `publish.py stage` packs one `.ltar` archive for each module that has none. On `main` the
+      # restored snapshot supplies nearly all of them. Here the archives are deleted and Lake's
+      # artifact cache is an empty directory, so staging packs every archive: the cost `main`
+      # would pay on each push without the snapshot. The staged files are discarded.
+      - name: Stage a publication without carried-over archives
+        id: stage
+        if: steps.build.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 45
+        env:
+          LAKE_CACHE_DIR: ${{ runner.temp }}/empty-lake-cache
+        run: |
+          set -o pipefail
+          archives=$(find .lake/build -name '*.ltar' | wc -l)
+          echo "archives-after-restore=$archives" >> "$GITHUB_OUTPUT"
+          find .lake/build \( -name '*.ltar' -o -name '*.ltar.hash' \) -delete
+          python3 scripts/cache/publish.py stage "$RUNNER_TEMP/lake-publication" \
+            --report "$RUNNER_TEMP/staging.json"
+      - name: Summarize
+        if: ${{ !cancelled() }}
+        env:
+          ORIGIN: ${{ matrix.origin.name }}
+          PACKAGES_HIT: ${{ steps.packages-cache.outputs.cache-hit }}
+          RESTORE_OUTCOME: ${{ steps.restore.outcome }}
+          REVISION: ${{ steps.restore.outputs.revision }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          STAGE_OUTCOME: ${{ steps.stage.outcome }}
+          ARCHIVES_AFTER_RESTORE: ${{ steps.stage.outputs.archives-after-restore }}
+        run: |
+          {
+            echo "### Cache canary: $ORIGIN"
+            echo
+            echo "- Packages entry hit: ${PACKAGES_HIT:-false}"
+            echo "- Restore step: $RESTORE_OUTCOME"
+            grep -E '^(Remote cache:|cslib-frontier cache origin|No usable cached mapping|note:)' \
+              "$RUNNER_TEMP/restore.log" 2>/dev/null | sed 's/^/  - /' || true
+            echo "- Restored and built revision: ${REVISION:-none}"
+            echo "- Build step: $BUILD_OUTCOME; modules compiled:" \
+              "$(grep -cE '\] Built ' "$RUNNER_TEMP/build.log" 2>/dev/null || true); modules unpacked:" \
+              "$(grep -cE '\] Unpacked ' "$RUNNER_TEMP/build.log" 2>/dev/null || true)"
+            echo "- Staging step: $STAGE_OUTCOME; archives left in the build by the restore:" \
+              "${ARCHIVES_AFTER_RESTORE:-unknown}"
+            if [ -f "$RUNNER_TEMP/staging.json" ]; then
+              echo
+              echo '```json'
+              cat "$RUNNER_TEMP/staging.json"
+              echo '```'
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
