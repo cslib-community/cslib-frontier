@@ -195,22 +195,6 @@ abbrev padRealMachine (P : PadScheme) (κ : ℕ) (C : Finset (Fin 2)) :
     Machine OracleSpec.empty (protocolSpec 2 SmtInput (List Bool) PadRealQ PadRealR) :=
   corruptRouter C (compose (padProtocol P) (fke P.keyGen P.keyDom).toProtocol κ C)
 
-/-- Library infrastructure (no cited result): `liftParty` commutes with sequencing. -/
-private theorem liftParty_bind {n : ℕ} {In Out NetQ NetR α β : Type}
-    (program : ProbOracleComp (partySpec n In Out) α)
-    (next : α → ProbOracleComp (partySpec n In Out) β) :
-    liftParty (NetQ := NetQ) (NetR := NetR) (program >>= next) =
-      liftParty program >>= fun a => liftParty (next a) :=
-  OracleComp.interpret_bind _ _ _
-
-/-- Library infrastructure (no cited result): `liftParty` sends a call of party `i` to the party
-port. -/
-private theorem liftParty_query {n : ℕ} {In Out NetQ NetR : Type} (i : Fin n) (x : In) :
-    liftParty (NetQ := NetQ) (NetR := NetR)
-        (ProbOracleComp.query (spec := partySpec n In Out) (i, x)) =
-      ProbOracleComp.query (spec := protocolSpec n In Out NetQ NetR) (Sum.inl (i, x)) :=
-  ProbOracleComp.interpret_query _ _ _
-
 section Real
 
 variable (P : PadScheme) (κ : ℕ) (C : Finset (Fin 2))

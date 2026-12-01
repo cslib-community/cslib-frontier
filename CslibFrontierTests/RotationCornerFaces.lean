@@ -95,4 +95,10 @@ example : ∃ (H : Graph) (s : Graph.RotationSystem H) (lift : Graph.Dart mixed 
     mixedRotation.exists_copy_faceDarts (by decide) mixedGenus bridgeDirections
   exact ⟨H, s, lift, hz, hindex 0, hindex 1, hface (0, false), hface (0, true)⟩
 
+-- The appended edge leaves the third component's face successor unchanged.
+example : (mixedRotation.insertEdge (0, false) (1, false)).faceNext
+    (oldCornerDart (G := mixed) (0, false) (1, false) (2, true)) =
+      oldCornerDart (G := mixed) (0, false) (1, false) (mixedRotation.faceNext (2, true)) :=
+  faceNext_insertEdge_old mixedRotation _ _ _ (by decide +kernel) (by decide +kernel)
+
 end CslibFrontierTests.RotationCornerFaces
