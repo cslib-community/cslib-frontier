@@ -597,38 +597,36 @@ theorem rewardConst_nonneg {Lκ : ℝ} (hLκ : 0 ≤ Lκ) : 0 ≤ rewardConst HP
 /-- The payment of the lines of a reward. -/
 private theorem pays_rewardLine {Lκ : ℝ} (hLκ : 0 ≤ Lκ) (hCb : 0 ≤ Cb) (hk : v.kind = .reward)
     (hl : v.stage = l + 1) (hlu : v.stage ≤ v.u) (q : Bool × Fin (HP.m + 1)) :
-    Pays M 0 (rewardConst HP Lκ * vecUnit p Cb M HP.k v) (rewardErr p Cb Lκ v q) := by
+    Pays M 0 (rewardConst HP Lκ * payUnit p.A Cb M (v.rank HP.k) v.stage v.u)
+      (rewardErr p Cb Lκ v q) := by
   have hcap : (0 : ℝ) ≤ tableCap HP := zero_le_one.trans one_le_tableCap
   have hs0 := subConst_nonneg (HP := HP)
-  have hunit := vecUnit_nonneg (p := p) (M := M) hCb HP.k v
+  let unit := payUnit p.A Cb M (v.rank HP.k) v.stage v.u
+  have hunit : 0 ≤ unit := payUnit_nonneg hCb
   obtain ⟨b, i⟩ := q
   obtain ⟨hr₁, hr₂, hr₃, hr₄⟩ := rank_reward hk hl i
   have hsub : v.stage - 1 ≤ v.stage := Nat.sub_le _ _
-  have hpw : Pays M 0 (4 * (Lκ * (HP.k * vecUnit p Cb M HP.k v)))
+  have hpw : Pays M 0 (4 * (Lκ * (HP.k * unit)))
       (weightErr p Cb Lκ v i) := by
-    have hsum : Pays M 0 (HP.k * vecUnit p Cb M HP.k v) fun m =>
+    have hsum : Pays M 0 (HP.k * unit) fun m =>
         ∑ i' ∈ range HP.k, (2 : ℝ) ^ ((v.u : ℝ) - (v.stage - 1 : ℕ)) *
           (Cb * allowance p.A m ((sourceDetector (v.corrFrame i) (v.stage - 1) i').rank HP.k)
             (v.stage - 1) (v.stage - 1)) := by
-      intro m hm
-      dsimp only
-      rw [mul_sum]
-      calc _ ≤ ∑ _i' ∈ range HP.k, vecUnit p Cb M HP.k v *
-            (2 : ℝ) ^ (((M : ℝ) - m) / 16 - |((0 : ℤ) : ℝ)| / 4) :=
-            sum_le_sum fun i' hi' => pays_vecChild hCb (hr₄ i' (mem_range.1 hi'))
-              (hsub.trans hlu) hsub m hm
-        _ = _ := by rw [sum_const, card_range, nsmul_eq_mul]; ring
+      simpa only [card_range] using
+        Pays.sum (range HP.k) fun i' hi' =>
+          pays_child_zero (A := p.A) (M := M) (a := v.stage) hCb (hr₄ i' (mem_range.1 hi'))
+            (hsub.trans hlu) hsub
     have h := hsum.mul (by positivity : (0 : ℝ) ≤ 4 * Lκ)
     rwa [mul_assoc 4 Lκ] at h
-  have hone {r : ℕ} (hr : r + 1 ≤ v.rank HP.k) : Pays M 0 (vecUnit p Cb M HP.k v) fun m =>
+  have hone {r : ℕ} (hr : r + 1 ≤ v.rank HP.k) : Pays M 0 (unit) fun m =>
       Cb * allowance p.A m r (v.stage - 1) v.u := by
-    have h := pays_vecChild (p := p) (M := M) hCb hr (le_refl v.u) hsub
+    have h := pays_child_zero (A := p.A) (a := v.stage) (M := M) hCb hr (le_refl v.u) hsub
     simpa only [sub_self, Real.rpow_zero, one_mul] using h
   cases b with
   | false =>
     have h := hpw.add (hone hr₂)
     refine Pays.mono (E := rewardErr p Cb Lκ v (false, i)) (δ := 4 * (Lκ * (HP.k *
-      vecUnit p Cb M HP.k v)) + vecUnit p Cb M HP.k v) ?_ ?_
+      unit)) + unit) ?_ ?_
     · intro m hm
       have h' := h m hm
       simpa only [rewardErr, Bool.false_eq_true, ↓reduceIte] using h'
@@ -637,13 +635,13 @@ private theorem pays_rewardLine {Lκ : ℝ} (hLκ : 0 ≤ Lκ) (hCb : 0 ≤ Cb) 
       unfold rewardConst
       nlinarith [mul_nonneg h₁ hunit]
   | true =>
-    have hp₂ := pays_vecChild (p := p) (M := M) hCb hr₃ (hsub.trans hlu) hsub
+    have hp₂ := pays_child_zero (A := p.A) (a := v.stage) (M := M) hCb hr₃ (hsub.trans hlu) hsub
     have h := (hpw.mul (mul_nonneg (Nat.cast_nonneg HP.K) hcap)).add
       ((((hone hr₁).mul hs0).mul (by positivity : (0 : ℝ) ≤ 2 * HP.K)).add
         (hp₂.mul (by positivity : (0 : ℝ) ≤ tableCap HP * HP.K * colCap HP)))
     refine Pays.mono (E := rewardErr p Cb Lκ v (true, i)) (δ := HP.K * tableCap HP *
-      (4 * (Lκ * (HP.k * vecUnit p Cb M HP.k v))) + (2 * HP.K * (subConst HP *
-        vecUnit p Cb M HP.k v) + tableCap HP * HP.K * colCap HP * vecUnit p Cb M HP.k v)) ?_ ?_
+      (4 * (Lκ * (HP.k * unit))) + (2 * HP.K * (subConst HP *
+        unit) + tableCap HP * HP.K * colCap HP * unit)) ?_ ?_
     · intro m hm
       have h' := h m hm
       simpa only [rewardErr, ↓reduceIte] using h'
@@ -698,8 +696,9 @@ theorem reward_step {pad : ℕ} {ζ η : ℝ} (hyp : StepHyp pad ζ η p B e₀ 
     have hfits : B.Fits Hz (l + 1) := hs ▸ hready.fits
     have hrc := rewardConst_nonneg (HP := HP) hLκ
     have h := vecEstimate_vertexNormPow_le (I := Bool × Fin (HP.m + 1)) v.frame (copyBase P HP)
-      (M := M) hyp.walk (N := P) (δ := rewardConst HP Lκ * vecUnit p Cb M HP.k v) hP
-      (mul_nonneg hrc (vecUnit_nonneg hCb0 _ _)) univ (rewardLine B e₀ v)
+      (M := M) hyp.walk (N := P)
+      (δ := rewardConst HP Lκ * payUnit p.A Cb M (v.rank HP.k) v.stage v.u) hP
+      (mul_nonneg hrc (payUnit_nonneg hCb0)) univ (rewardLine B e₀ v)
       (fun q m => v.line (E m).row (E m).vec (v.weights (E m).vec) q) (rewardErr p Cb Lκ v)
       (rewardVec B e₀ v.stage) hW1 (fun q _ σ x => by
         simp only [VecTask.line, hk, hyp.vec_zero, Pi.zero_apply]
@@ -714,11 +713,11 @@ theorem reward_step {pad : ℕ} {ζ η : ℝ} (hyp : StepHyp pad ζ η p B e₀ 
     have hcount : v.lineCount (HP := HP) = univ := by rw [VecTask.lineCount, hk]
     rw [hcount]
     refine h.trans (pow_le_pow_left₀ (mul_nonneg (by norm_num) (mul_nonneg (Nat.cast_nonneg _)
-      (mul_nonneg hrc (vecUnit_nonneg hCb0 _ _)))) ?_ 4)
+      (mul_nonneg hrc (payUnit_nonneg hCb0)))) ?_ 4)
     have hcard : (#(univ : Finset (Bool × Fin (HP.m + 1))) : ℝ) = 2 * (HP.m + 1) := by
       simp
     rw [hcard, ← mul_assoc, ← mul_assoc, mul_assoc 30]
-    exact mul_vecUnit_le hCb0 v hA
+    exact mul_payUnit_le hCb0 hA
 
 end Step
 

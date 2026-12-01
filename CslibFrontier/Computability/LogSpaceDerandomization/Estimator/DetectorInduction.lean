@@ -8,11 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Trusted
-public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCanonicalTargets
+import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyChannelTransport
 import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.GateError
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # The induction step for detectors
@@ -35,16 +33,6 @@ open scoped BigOperators
 variable {P : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyParams 16 1 16 32 8}
   {B : HierarchyBase HP} {e₀ : ZMod P → ℝ} {Hz : Horizon P} {p : EstimatorParams} {Cb : ℝ} {M : ℕ}
   {E : ℕ → Estimates P HP}
-
-/-- A suffix of the mask of one frame is removed by a permutation of the frames. -/
-private theorem frameRetains_identifier {D : ZMod P} (hD : D ≠ 0) (L : ℕ) (ss : List (ZMod P))
-    (A : FrameChannel P 4 1) (v : ZMod P) :
-    frameRetains P 4 L A (CopyPadding.identifier D ss v) ↔
-      frameRetains P 4 L (FrameChannel.affineSubstEquiv (CopyPadding.identifier D ss 0)
-        (pow_ne_zero ss.length hD) A) v := by
-  unfold frameRetains
-  rw [FrameChannel.affineSubstEquiv_apply, FrameChannel.eval_affineSubst,
-    ← CopyPadding.identifier_affine D ss v]
 
 open Classical in
 /-- **A detector** is the mean of the trials of its scores over the environments that retain the
@@ -110,50 +98,6 @@ private theorem rank_score (v : VecTask P) {i : ℕ} (hi : v.kind = .detector i)
   simp only [RowTask.rank, VecTask.rank, VecTask.score, RowKind.depth, hi, Bool.false_eq_true,
     ↓reduceIte]
   omega
-
-variable (p Cb M) in
-/-- The unit in which the errors of a vector task are paid. -/
-@[expose] noncomputable def vecUnit (T : ℕ) (v : VecTask P) : ℝ :=
-  Cb * (((2 : ℝ) ^ p.A)⁻¹ * allowance p.A M (v.rank T) v.stage v.u)
-
-omit [Fact P.Prime] in
-theorem vecUnit_nonneg (hCb : 0 ≤ Cb) (T : ℕ) (v : VecTask P) : 0 ≤ vecUnit p Cb M T v := by
-  have := allowance_pos p.A M (v.rank T) v.stage v.u
-  unfold vecUnit
-  positivity
-
-omit [Fact P.Prime] in
-/-- A multiple of the unit of a vector task is at most its allowance, for the loss of precision per
-rank large enough. -/
-theorem mul_vecUnit_le (hCb : 0 ≤ Cb) {T : ℕ} (v : VecTask P) {c : ℝ} (hc : c ≤ (2 : ℝ) ^ p.A) :
-    c * vecUnit p Cb M T v ≤ Cb * allowance p.A M (v.rank T) v.stage v.u := by
-  have hal := allowance_pos p.A M (v.rank T) v.stage v.u
-  have h2 : (0 : ℝ) < (2 : ℝ) ^ p.A := by positivity
-  calc c * vecUnit p Cb M T v = c / (2 : ℝ) ^ p.A *
-        (Cb * allowance p.A M (v.rank T) v.stage v.u) := by
-        unfold vecUnit
-        field_simp
-    _ ≤ 1 * (Cb * allowance p.A M (v.rank T) v.stage v.u) :=
-        mul_le_mul_of_nonneg_right (div_le_one_of_le₀ hc h2.le) (by positivity)
-    _ = _ := one_mul _
-
-omit [Fact P.Prime] in
-/-- The payment by a child, in the unit of a vector task. -/
-theorem pays_vecChild (hCb : 0 ≤ Cb) {T : ℕ} {v : VecTask P} {r' a' u' : ℕ}
-    (hr : r' + 1 ≤ v.rank T) (hu : u' ≤ v.u) (ha : a' ≤ v.stage) :
-    Pays M 0 (vecUnit p Cb M T v) fun m =>
-      (2 : ℝ) ^ ((v.u : ℝ) - u') * (Cb * allowance p.A m r' a' u') := by
-  have h := (pays_allowance (A := p.A) (M := M) (a := v.stage) (k := v.stage) (pad := 0) hr hu
-    (by omega)).mul hCb
-  have hoff : lineOffset v.stage v.stage = 0 := by simp [lineOffset]
-  rw [hoff] at h
-  intro m hm
-  have h' := h m hm
-  dsimp only at h' ⊢
-  calc _ = binNormCost 4 (((0 : ℤ)) : ℝ) *
-        (Cb * ((2 : ℝ) ^ ((v.u : ℝ) - u') * allowance p.A m r' a' u')) := by ring
-    _ ≤ _ := h'
-    _ = _ := by unfold vecUnit; ring
 
 variable (HP) in
 /-- The Lipschitz constant of a fourth power on the tables. -/
@@ -253,8 +197,8 @@ theorem detector_step {pad : ℕ} {ζ η : ℝ} (hyp : StepHyp pad ζ η p B e�
     rfl
   let er (m : ℕ) : ℝ := subConst HP * ((2 : ℝ) ^ ((v.u : ℝ) - v.stage) *
     (Cb * allowance p.A m (v.score i : RowTask P HP).rank v.stage v.stage))
-  have hpay : Pays M 0 (subConst HP * vecUnit p Cb M HP.k v) er :=
-    (pays_vecChild hCb0 (rank_score v hi) huv.ge le_rfl).mul subConst_nonneg
+  have hpay : Pays M 0 (subConst HP * payUnit p.A Cb M (v.rank HP.k) v.stage v.u) er :=
+    (pays_child_zero hCb0 (rank_score v hi) huv.ge le_rfl).mul subConst_nonneg
   have herr (m : ℕ) (hm : m < M) : 0 ≤ er m ∧ vertexNormPow 4 P (rate v.frame.u)
       (v.frame.X (copyBase P HP)) (fun σ x => trials (HP := HP) v ((v.score i).truth B) σ x -
         trials (HP := HP) v ((E m).row (v.score i)) σ x) ≤ er m ^ 4 := by
@@ -270,8 +214,8 @@ theorem detector_step {pad : ℕ} {ζ η : ℝ} (hyp : StepHyp pad ζ η p B e�
     exact trials_error huv hT ((hyp.shaped m).row (v.score i))
       ((hyp.trusted m hm).row (v.score i) (ready_score hready hi hm.le))
   have h := vecEstimate_vertexNormPow_le (I := Bool × Fin (HP.m + 1)) v.frame (copyBase P HP)
-    (M := M) hyp.walk (N := P) (δ := subConst HP * vecUnit p Cb M HP.k v) hP
-    (mul_nonneg subConst_nonneg (vecUnit_nonneg hCb0 _ _)) {(false, 0)}
+    (M := M) hyp.walk (N := P) (δ := subConst HP * payUnit p.A Cb M (v.rank HP.k) v.stage v.u) hP
+    (mul_nonneg subConst_nonneg (payUnit_nonneg hCb0)) {(false, 0)}
     (fun _ => trials (HP := HP) v ((v.score i).truth B))
     (fun q m => v.line (E m).row (E m).vec (v.weights (E m).vec) q) (fun _ => er)
     (B.detVec P v.stage i) hunit (fun q hq σ x => by
@@ -290,9 +234,9 @@ theorem detector_step {pad : ℕ} {ζ η : ℝ} (hyp : StepHyp pad ζ η p B e�
     (fun q _ => hpay)
   rw [hcount]
   refine h.trans (pow_le_pow_left₀ (mul_nonneg (by norm_num) (mul_nonneg (Nat.cast_nonneg _)
-    (mul_nonneg subConst_nonneg (vecUnit_nonneg hCb0 _ _)))) ?_ 4)
+    (mul_nonneg subConst_nonneg (payUnit_nonneg hCb0)))) ?_ 4)
   rw [card_singleton, Nat.cast_one, one_mul]
   rw [← mul_assoc]
-  exact mul_vecUnit_le hCb0 v hA
+  exact mul_payUnit_le hCb0 hA
 
 end Matrix.HierarchyParams.H4RankEnvironment

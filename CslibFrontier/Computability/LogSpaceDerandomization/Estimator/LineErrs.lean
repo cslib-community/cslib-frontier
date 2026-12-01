@@ -38,17 +38,6 @@ variable {P : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyParams 16 1 16 32 8}
   {B : HierarchyBase HP} {e₀ : ZMod P → ℝ} {Hz : Horizon P} {p : EstimatorParams} {Cb : ℝ} {M : ℕ}
   {E : ℕ → Estimates P HP} {τ : RowTask P HP}
 
-variable (p Cb M τ) in
-/-- The unit in which the errors of a task are paid. -/
-@[expose] noncomputable def payUnit : ℝ :=
-  Cb * (((2 : ℝ) ^ p.A)⁻¹ * allowance p.A M τ.rank τ.frame.a τ.frame.u)
-
-omit [Fact P.Prime] in
-theorem payUnit_nonneg (hCb : 0 ≤ Cb) : 0 ≤ payUnit p Cb M τ := by
-  have := allowance_pos p.A M τ.rank τ.frame.a τ.frame.u
-  unfold payUnit
-  positivity
-
 open Classical in
 variable (B p Cb M E τ) in
 /-- The error of a line is paid, up to the constant `c`. -/
@@ -57,27 +46,13 @@ variable (B p Cb M E τ) in
     rootDistPow 4 P (rate τ.frame.u) (τ.frame.X (copyBase P HP))
       (τ.frame.Y (copyBase P HP) (max τ.frame.a (lineOf B p.roof E τ ix).k))
       (lineOf B p.roof E τ ix).truth ((lineOf B p.roof E τ ix).est m) ≤ e m ^ 4) ∧
-    Pays M (lineOffset τ.frame.a (lineOf B p.roof E τ ix).k) (c * payUnit p Cb M τ) e
+    Pays M (lineOffset τ.frame.a (lineOf B p.roof E τ ix).k)
+      (c * payUnit p.A Cb M τ.rank τ.frame.a τ.frame.u) e
 
 theorem LinePaid.mono {c c' : ℝ} {ix : LineIx (Fin (HP.m + 1))} (hCb : 0 ≤ Cb) (hc : c ≤ c')
     (h : LinePaid B p Cb M E τ c ix) : LinePaid B p Cb M E τ c' ix := by
   obtain ⟨e, he, hp⟩ := h
   exact ⟨e, he, hp.mono (mul_le_mul_of_nonneg_right hc (payUnit_nonneg hCb))⟩
-
-omit [Fact P.Prime] in
-/-- The payment by a child, in the unit. -/
-theorem pays_child (hCb : 0 ≤ Cb) {r' a' k u' : ℕ} (hr : r' + 1 ≤ τ.rank)
-    (hu : u' ≤ τ.frame.u) (ha : a' ≤ k + p.pad) :
-    Pays M (lineOffset τ.frame.a k) (4 ^ p.pad * payUnit p Cb M τ) fun m =>
-      (2 : ℝ) ^ ((τ.frame.u : ℝ) - u') * (Cb * allowance p.A m r' a' u') := by
-  have h := (pays_allowance (A := p.A) (M := M) (a := τ.frame.a) hr hu ha).mul hCb
-  intro m hm
-  have h' := h m hm
-  dsimp only at h' ⊢
-  calc _ = binNormCost 4 ((lineOffset τ.frame.a k : ℤ) : ℝ) *
-        (Cb * ((2 : ℝ) ^ ((τ.frame.u : ℝ) - u') * allowance p.A m r' a' u')) := by ring
-    _ ≤ _ := h'
-    _ = _ := by unfold payUnit; ring
 
 section Paid
 
@@ -127,6 +102,7 @@ private theorem linePaid_product (hb : τ.kind ≠ .bin) {κ : RowKind (Fin (HP.
     (hκ : τ.leftKind = some κ) {k : ℕ} (hk : k ∈ binRange p.roof p.pad τ.stage) :
     LinePaid B p Cb M E τ (productConst HP * (2 * 4 ^ p.pad)) (.product k) := by
   have hCb0 := hyp.nonneg
+  let unit := payUnit p.A Cb M τ.rank τ.frame.a τ.frame.u
   have hP : (0 : ℝ) < P := by exact_mod_cast (Fact.out : P.Prime).pos
   have hcap := one_le_tableCap (HP := HP)
   have hK0 : (0 : ℝ) ≤ HP.K := Nat.cast_nonneg _
@@ -140,13 +116,14 @@ private theorem linePaid_product (hb : τ.kind ≠ .bin) {κ : RowKind (Fin (HP.
         ((E m).row (τ.left κ)) ((E m).row (τ.right k))⟩ := by simp only [lineOf, hκ]
   have hT (τ : RowTask P HP) : Shape τ (τ.truth B) := shape_truth B τ
   have hu := hready.geo.stage_le_u
-  have hp₁ := pays_child (p := p) (M := M) (k := k) hCb0 (rank_left τ hκ) (le_refl τ.frame.u)
+  have hp₁ := pays_child (A := p.A) (M := M) (a := τ.frame.a) (k := k) (pad := p.pad) hCb0
+    (rank_left τ hκ) (le_refl τ.frame.u)
     (mem_binRange hk).2
-  have hp₂ := pays_child (p := p) (M := M) (k := k) hCb0 (rank_right τ hb k) hu
-    (Nat.le_add_right k _)
+  have hp₂ := pays_child (A := p.A) (M := M) (a := τ.frame.a) (k := k) (pad := p.pad) hCb0
+    (rank_right τ hb k) hu (Nat.le_add_right k _)
   have hpay := (hp₁.add hp₂).mul (zero_le_one.trans hc1)
-  have heq : productConst HP * (4 ^ p.pad * payUnit p Cb M τ + 4 ^ p.pad * payUnit p Cb M τ) =
-      productConst HP * (2 * 4 ^ p.pad) * payUnit p Cb M τ := by ring
+  have heq : productConst HP * (4 ^ p.pad * unit + 4 ^ p.pad * unit) =
+      productConst HP * (2 * 4 ^ p.pad) * unit := by ring
   rw [heq] at hpay
   unfold LinePaid
   rw [hprod]
@@ -189,7 +166,8 @@ private theorem linePaid_exact {k : ℕ} (hk : k ∈ binRange p.roof p.pad τ.st
   have hg := hready.geo
   have hCb := hyp.one_le
   have hr := one_le_rank τ
-  have hpay := (pays_child (p := p) (M := M) (k := k) hCb0 (r' := τ.rank - 1) (by omega)
+  have hpay := (pays_child (A := p.A) (M := M) (a := τ.frame.a) (k := k) (pad := p.pad)
+    (r := τ.rank) (r' := τ.rank - 1) hCb0 (by omega)
     (le_refl τ.frame.u) (Nat.le_add_right k _)).mul (by norm_num : (0 : ℝ) ≤ 4)
   rw [← mul_assoc] at hpay
   refine ⟨_, fun m hm => ?_, hpay⟩
@@ -293,6 +271,7 @@ private theorem linePaid_copy {Lκ : NNReal} (hκ : LipschitzWith Lκ fun t => H
       (4 ^ p.pad + Lκ * (HP.k * 4 ^ p.pad))) (.copy k i j) := by
   classical
   have hCb0 := hyp.nonneg
+  let unit := payUnit p.A Cb M τ.rank τ.frame.a τ.frame.u
   have hP : (0 : ℝ) < P := by exact_mod_cast (Fact.out : P.Prime).pos
   have hcap := one_le_tableCap (HP := HP)
   have hK0 : (0 : ℝ) ≤ HP.K := Nat.cast_nonneg _
@@ -305,23 +284,19 @@ private theorem linePaid_copy {Lκ : NNReal} (hκ : LipschitzWith Lκ fun t => H
     dsimp only [c]
     nlinarith [mul_nonneg (zero_le_one.trans hcap) hK0]
   -- the payments of the bin and of the detectors
-  have hp₁ := pays_child (p := p) (M := M) (k := k) hCb0 (rank_copy τ hs k i j)
-    (le_refl τ.frame.u) (Nat.le_add_right k _)
+  have hp₁ := pays_child (A := p.A) (M := M) (a := τ.frame.a) (k := k) (pad := p.pad) hCb0
+    (rank_copy τ hs k i j) (le_refl τ.frame.u) (Nat.le_add_right k _)
   let ev (m i' : ℕ) : ℝ := Cb * allowance p.A m
     ((sourceDetector (τ.copyFrame k i j) l i').rank HP.k) l l
-  have hp₂ : Pays M (lineOffset τ.frame.a k) (HP.k * (4 ^ p.pad * payUnit p Cb M τ)) fun m =>
+  have hp₂ : Pays M (lineOffset τ.frame.a k) (HP.k * (4 ^ p.pad * unit)) fun m =>
       ∑ i' ∈ range HP.k, (2 : ℝ) ^ ((τ.frame.u : ℝ) - l) * ev m i' := by
-    intro m hm
-    dsimp only
-    rw [mul_sum]
-    calc _ ≤ ∑ _i' ∈ range HP.k, 4 ^ p.pad * payUnit p Cb M τ *
-          (2 : ℝ) ^ (((M : ℝ) - m) / 16 - |((lineOffset τ.frame.a k : ℤ) : ℝ)| / 4) :=
-          sum_le_sum fun i' hi' => pays_child (p := p) (M := M) (k := k) hCb0
-            (rank_weight τ hs (mem_range.1 hi') (τ.copyFrame k i j)) hlu hlk m hm
-      _ = _ := by rw [sum_const, card_range, nsmul_eq_mul]; ring
+    simpa only [card_range] using
+      Pays.sum (range HP.k) fun i' hi' => pays_child (A := p.A) (M := M) (a := τ.frame.a)
+        (k := k) (pad := p.pad) hCb0
+        (rank_weight τ hs (mem_range.1 hi') (τ.copyFrame k i j)) hlu hlk
   have hpay := (hp₁.add (hp₂.mul Lκ.coe_nonneg)).mul (zero_le_one.trans hc1)
-  have heq : c * (4 ^ p.pad * payUnit p Cb M τ + Lκ * (HP.k * (4 ^ p.pad * payUnit p Cb M τ))) =
-      c * (4 ^ p.pad + Lκ * (HP.k * 4 ^ p.pad)) * payUnit p Cb M τ := by ring
+  have heq : c * (4 ^ p.pad * unit + Lκ * (HP.k * (4 ^ p.pad * unit))) =
+      c * (4 ^ p.pad + Lκ * (HP.k * 4 ^ p.pad)) * unit := by ring
   rw [heq] at hpay
   refine ⟨_, fun m hm => ?_, hpay⟩
   have hal := allowance_pos p.A m (τ.copy k i j).rank k τ.frame.u
