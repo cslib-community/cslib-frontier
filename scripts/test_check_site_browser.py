@@ -21,75 +21,16 @@ if str(SCRIPTS_DIR) not in sys.path:
 import check_site_browser as csb  # noqa: E402
 
 
-class SvgPathTests(unittest.TestCase):
-    """Tests for pure-Python SVG path tokenization, parsing, and sampling."""
-
-    def test_line_hv_relative_and_close(self) -> None:
-        segs = csb.parse_svg_path("M10-5 20-5h10v15l-10 0Z")
-        self.assertEqual(
-            segs,
-            [
-                ("L", (10.0, -5.0, 20.0, -5.0)),
-                ("L", (20.0, -5.0, 30.0, -5.0)),
-                ("L", (30.0, -5.0, 30.0, 10.0)),
-                ("L", (30.0, 10.0, 20.0, 10.0)),
-                ("L", (20.0, 10.0, 10.0, -5.0)),
-            ],
-        )
-
-    def test_quadratic_and_smooth_t(self) -> None:
-        segs = csb.parse_svg_path("M0,0 Q10,20 20,0 T40,0")
-        self.assertEqual(
-            segs,
-            [
-                ("Q", (0.0, 0.0, 10.0, 20.0, 20.0, 0.0)),
-                ("Q", (20.0, 0.0, 30.0, -20.0, 40.0, 0.0)),
-            ],
-        )
-        pts = csb.sample_svg_path("M0,0 Q10,20 20,0", step=100.0, min_samples_per_segment=2)
-        self.assertEqual(len(pts), 3)
-        self.assertAlmostEqual(pts[0][0], 0.0)
-        self.assertAlmostEqual(pts[1][0], 10.0)
-        self.assertAlmostEqual(pts[1][1], 10.0)
-        self.assertAlmostEqual(pts[2][0], 20.0)
-
-    def test_cubic_and_smooth_s_sampling(self) -> None:
-        segs = csb.parse_svg_path("M0,0 C0,10 10,10 10,0 s10,-10 10,0")
-        self.assertEqual(
-            segs,
-            [
-                ("C", (0.0, 0.0, 0.0, 10.0, 10.0, 10.0, 10.0, 0.0)),
-                ("C", (10.0, 0.0, 10.0, -10.0, 20.0, -10.0, 20.0, 0.0)),
-            ],
-        )
-        pts = csb.sample_svg_path("M0,0 C0,12 12,12 12,0", step=100.0, min_samples_per_segment=2)
-        self.assertAlmostEqual(pts[1][0], 6.0)
-        self.assertAlmostEqual(pts[1][1], 9.0)
-
-    def test_scientific_notation_and_errors(self) -> None:
-        segs = csb.parse_svg_path("M1e1,2.5e0 L3e1,2.5e0")
-        self.assertEqual(segs, [("L", (10.0, 2.5, 30.0, 2.5))])
-        with self.assertRaises(csb.UnsupportedPathCommand):
-            csb.parse_svg_path("M0,0 A10,10 0 0 1 20,0")
-        with self.assertRaises(ValueError):
-            csb.parse_svg_path("10,20")
-        with self.assertRaises(ValueError):
-            csb.parse_svg_path("M10")
-        with self.assertRaises(ValueError):
-            csb.sample_svg_path("M0,0 L10,0", step=0)
-
-
 class GeometryTests(unittest.TestCase):
     """Tests for bounding-box overlap, text row overlap, fixed chrome, and path clearance."""
 
-    def test_box_overlap_and_pairs(self) -> None:
+    def test_find_overlapping_pairs(self) -> None:
         a = csb.Box(0, 0, 50, 20, label="A")
         touch = csb.Box(50, 0, 50, 20, label="Touch")
         graze = csb.Box(49.7, 0, 50, 20, label="Graze")
         hit = csb.Box(40, 10, 50, 20, label="Hit")
-        self.assertFalse(csb.boxes_overlap(a, touch))
-        self.assertFalse(csb.boxes_overlap(a, graze, tol=0.5))
-        self.assertTrue(csb.boxes_overlap(a, hit))
+        self.assertEqual(csb.find_overlapping_pairs([a, touch], tol=0.5), [])
+        self.assertEqual(csb.find_overlapping_pairs([a, graze], tol=0.5), [])
         pairs = csb.find_overlapping_pairs([a, touch, hit])
         self.assertEqual(len(pairs), 2)
         self.assertEqual((pairs[0][0].label, pairs[0][1].label), ("A", "Hit"))
@@ -125,15 +66,15 @@ class GeometryTests(unittest.TestCase):
             csb.Box(80, 90, 40, 20, label="ZPP", ids=("ZPP",)),
             csb.Box(80, 30, 40, 20, label="EXP", ids=("EXP",)),
         ]
-        clean = csb.sample_svg_path("M80,160 L20,160 L20,40 L80,40")
+        clean = [(80.0, 160.0), (20.0, 160.0), (20.0, 100.0), (20.0, 40.0), (80.0, 40.0)]
         self.assertEqual(csb.check_path_clearance(clean, vb, nodes, {"P", "EXP"}), [])
 
-        crossing = csb.sample_svg_path("M100,150 L100,50")
+        crossing = [(100.0, 150.0), (100.0, 100.0), (100.0, 50.0)]
         issues = csb.check_path_clearance(crossing, vb, nodes, {"P", "EXP"})
         self.assertEqual(len(issues), 1)
         self.assertIn("ZPP", issues[0])
 
-        oob = csb.sample_svg_path("M80,160 L-10,160 L-10,40 L80,40")
+        oob = [(80.0, 160.0), (-10.0, 160.0), (-10.0, 40.0), (80.0, 40.0)]
         oob_issues = csb.check_path_clearance(oob, vb, nodes, {"P", "EXP"})
         self.assertEqual(len(oob_issues), 1)
         self.assertIn("leaves viewBox", oob_issues[0])
@@ -169,11 +110,13 @@ class OfflineStripAndReportTests(unittest.TestCase):
 
     def test_inject_and_extract_report(self) -> None:
         injected = csb.inject_chrome_audit(
-            "<html><head><title>T</title></head><body><main>hi</main></body></html>",
+            "<html><head><title>T</title></head><body>"
+            "<script>const s = '</body>';</script><main>hi</main></body></html>",
             ["#lede"],
         )
         self.assertIn("__csfSmokeErrors", injected)
         self.assertIn(csb.REPORT_SCRIPT_ID, injected)
+        self.assertLess(injected.index("<main>hi</main>"), injected.index(csb.REPORT_SCRIPT_ID))
 
         dom = (
             f'<html><body><script id="{csb.REPORT_SCRIPT_ID}" type="application/json">'
@@ -241,8 +184,14 @@ class OfflineStripAndReportTests(unittest.TestCase):
                             "d": "M0,0 A10,10 0 0 1 20,0",
                             "label": "A -> B",
                             "ids": ["A", "B"],
-                            "fallbackSamples": [[15, 20]],
-                        }
+                            "samples": [[15, 20]],
+                        },
+                        {
+                            "d": "M0,0 L10,0",
+                            "label": "empty-samples",
+                            "ids": [],
+                            "samples": [],
+                        },
                     ],
                     "pillTextGroups": [
                         {
@@ -272,6 +221,10 @@ class OfflineStripAndReportTests(unittest.TestCase):
                 "missing-content",
             },
         )
+        self.assertIn(
+            "no path samples returned",
+            "\n".join(f.detail for f in findings if f.check == "svg-sep-path"),
+        )
         rep_a = csb.format_report(
             findings, audited_pages=1, viewports=[(1440, 1100)], backend="playwright", site=Path("/s")
         )
@@ -299,7 +252,7 @@ class OfflineStripAndReportTests(unittest.TestCase):
 
 
 class CliAndSyntaxTests(unittest.TestCase):
-    """Tests for CLI error handling, page discovery, synthetic index, and JS syntax."""
+    """Tests for CLI error handling, page discovery, and JS syntax."""
 
     def test_missing_site_dir_returns_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -344,23 +297,6 @@ class CliAndSyntaxTests(unittest.TestCase):
         for bad in ("1440", "0x100", "100x-5", "wide"):
             with self.assertRaises(ValueError):
                 csb.parse_viewport(bad)
-
-    def test_synthetic_zoo_index_has_required_theorems(self) -> None:
-        decls = csb.synthetic_zoo_index()["declarations"]
-        for name in (
-            "P_subset_NP",
-            "NC_subset_AC",
-            "NC_mono",
-            "AC_subset_NC_succ",
-            "NC_subset_PPoly",
-            "AC_subset_PPoly",
-            "L_ssubset_PSPACE",
-            "NL_ssubset_PSPACE",
-            "P_ssubset_EXP",
-            "NP_ssubset_NEXP",
-            "PSPACE_ssubset_EXPSPACE",
-        ):
-            self.assertIn(f"Cslib.{name}", decls)
 
     def test_js_probe_syntax(self) -> None:
         node = shutil.which("node")

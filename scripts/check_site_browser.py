@@ -8,21 +8,22 @@ Usage:
   python3 scripts/check_site_browser.py --site DIR [--backend auto|playwright|chrome]
   python3 scripts/check_site_browser.py --build-fixture DIR [--repo REPO]
 
-Supports an optional Playwright Python backend (served over ``http://127.0.0.1`` with external
-``http(s)://`` requests aborted) and a stdlib-only Chrome/Chromium CLI backend (``--dump-dom`` over
-a temporary offline copy with external CDN ``@import`` directives stripped). Both backends run the
-same JavaScript DOM/SVG probe and pass its snapshot to the same Python verification checks.
+Supports an optional Playwright Python backend (with external network requests aborted) and a
+stdlib-only Chrome/Chromium CLI backend (``--dump-dom`` over a temporary offline copy with external
+CDN ``@import`` directives stripped). Both backends serve the site over loopback
+``http://127.0.0.1``, run the same JavaScript DOM/SVG probe, and pass its snapshot to the same
+Python verification checks.
 """
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import importlib.util
 import json
-import math
 import os
 from pathlib import Path
 import re
@@ -211,9 +212,6 @@ REPORT_TAG_RE = re.compile(
     rf'<script\b[^>]*\bid="{REPORT_SCRIPT_ID}"[^>]*>(.*?)</script>',
     re.IGNORECASE | re.DOTALL,
 )
-PATH_TOKEN_RE = re.compile(
-    r"[MmLlHhVvQqTtCcSsAaZz]|[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
-)
 
 # Installed before any page scripts so uncaught runtime errors are recorded identically in
 # Playwright (`add_init_script`) and Chrome CLI (`--dump-dom`).
@@ -325,7 +323,7 @@ function (opts) {
     };
   }
 
-  function samplePathFallback(pathEl, svg) {
+  function samplePath(pathEl, svg) {
     if (!pathEl.getTotalLength || !pathEl.getPointAtLength) return [];
     var total;
     try {
@@ -502,19 +500,6 @@ function (opts) {
       var d = p.getAttribute("d") || "";
       if (!d.trim()) continue;
       var ds = p.dataset || {};
-      var needFallback = /[Aa]/.test(d);
-      var pCtm = p.getScreenCTM ? p.getScreenCTM() : null;
-      var sCtm = svg.getScreenCTM ? svg.getScreenCTM() : null;
-      if (!needFallback && pCtm && sCtm) {
-        try {
-          var rel = sCtm.inverse().multiply(pCtm);
-          if (Math.abs(rel.a - 1) > 1e-3 || Math.abs(rel.d - 1) > 1e-3 ||
-              Math.abs(rel.b) > 1e-3 || Math.abs(rel.c) > 1e-3 ||
-              Math.abs(rel.e) > 1e-3 || Math.abs(rel.f) > 1e-3) {
-            needFallback = true;
-          }
-        } catch (_e) { /* keep d-based sampling */ }
-      }
       var titleEl = directChildrenByTag(p, "title")[0];
       var pLabel = (ds.u && ds.v) ? (ds.u + " -> " + ds.v)
         : (titleEl ? (titleEl.textContent || "").trim().slice(0, 48) : ("sep#" + pi));
@@ -522,7 +507,7 @@ function (opts) {
         d: d,
         label: pLabel,
         ids: [ds.u || "", ds.v || "", ds.from || "", ds.to || ""].filter(Boolean),
-        fallbackSamples: needFallback ? samplePathFallback(p, svg) : [],
+        samples: samplePath(p, svg),
       });
     }
 
@@ -646,207 +631,6 @@ class Finding:
     detail: str
 
 
-class UnsupportedPathCommand(ValueError):
-    """Raised when an SVG path ``d`` string contains a command without pure-Python sampling."""
-
-
-# ---------------------------------------------------------------------------
-# Pure-Python SVG path parsing & sampling
-# ---------------------------------------------------------------------------
-
-
-def parse_svg_path(d: str) -> list[tuple[str, tuple[float, ...]]]:
-    """Parse an SVG path ``d`` attribute into normalized absolute ``L``, ``Q``, ``C`` segments.
-
-    Supports ``M/m``, ``L/l``, ``H/h``, ``V/v``, ``Q/q``, ``T/t``, ``C/c``, ``S/s``, and ``Z/z``.
-    Raises ``UnsupportedPathCommand`` on elliptical arcs (``A/a``) and ``ValueError`` on malformed
-    parameter lists.
-    """
-    tokens = PATH_TOKEN_RE.findall(d)
-    idx = 0
-    n = len(tokens)
-    segments: list[tuple[str, tuple[float, ...]]] = []
-    cmd = ""
-    cx = cy = 0.0
-    sx = sy = 0.0
-    last_cmd = ""
-    last_ctrl: tuple[float, float] | None = None
-
-    def is_cmd(tok: str) -> bool:
-        return len(tok) == 1 and tok.isalpha()
-
-    def take_num() -> float:
-        nonlocal idx
-        if idx >= n or is_cmd(tokens[idx]):
-            raise ValueError(f"Missing numeric argument for SVG command {cmd!r} in {d!r}")
-        val = float(tokens[idx])
-        idx += 1
-        return val
-
-    while idx < n:
-        if is_cmd(tokens[idx]):
-            cmd = tokens[idx]
-            idx += 1
-        elif not cmd:
-            raise ValueError(f"SVG path must start with a command: {d!r}")
-
-        upper = cmd.upper()
-        rel = cmd.islower()
-        if upper == "A":
-            raise UnsupportedPathCommand("Elliptical arc command 'A' requires fallback samples")
-        if upper == "Z":
-            if math.hypot(cx - sx, cy - sy) > 1e-9:
-                segments.append(("L", (cx, cy, sx, sy)))
-            cx, cy = sx, sy
-            last_cmd = "Z"
-            last_ctrl = None
-            cmd = ""
-            continue
-        if upper == "M":
-            nx, ny = take_num(), take_num()
-            if rel:
-                nx += cx
-                ny += cy
-            cx = sx = nx
-            cy = sy = ny
-            last_cmd = "M"
-            last_ctrl = None
-            # Subsequent coordinate pairs after M/m are implicit L/l commands per SVG spec.
-            cmd = "l" if rel else "L"
-            continue
-        if upper == "L":
-            nx, ny = take_num(), take_num()
-            if rel:
-                nx += cx
-                ny += cy
-            segments.append(("L", (cx, cy, nx, ny)))
-            cx, cy = nx, ny
-            last_cmd = "L"
-            last_ctrl = None
-        elif upper == "H":
-            nx = take_num() + (cx if rel else 0.0)
-            segments.append(("L", (cx, cy, nx, cy)))
-            cx = nx
-            last_cmd = "H"
-            last_ctrl = None
-        elif upper == "V":
-            ny = take_num() + (cy if rel else 0.0)
-            segments.append(("L", (cx, cy, cx, ny)))
-            cy = ny
-            last_cmd = "V"
-            last_ctrl = None
-        elif upper == "Q":
-            qx, qy, nx, ny = take_num(), take_num(), take_num(), take_num()
-            if rel:
-                qx += cx
-                qy += cy
-                nx += cx
-                ny += cy
-            segments.append(("Q", (cx, cy, qx, qy, nx, ny)))
-            last_ctrl = (qx, qy)
-            cx, cy = nx, ny
-            last_cmd = "Q"
-        elif upper == "T":
-            if last_cmd in ("Q", "T") and last_ctrl is not None:
-                qx, qy = 2.0 * cx - last_ctrl[0], 2.0 * cy - last_ctrl[1]
-            else:
-                qx, qy = cx, cy
-            nx, ny = take_num(), take_num()
-            if rel:
-                nx += cx
-                ny += cy
-            segments.append(("Q", (cx, cy, qx, qy, nx, ny)))
-            last_ctrl = (qx, qy)
-            cx, cy = nx, ny
-            last_cmd = "T"
-        elif upper == "C":
-            c1x, c1y = take_num(), take_num()
-            c2x, c2y = take_num(), take_num()
-            nx, ny = take_num(), take_num()
-            if rel:
-                c1x += cx
-                c1y += cy
-                c2x += cx
-                c2y += cy
-                nx += cx
-                ny += cy
-            segments.append(("C", (cx, cy, c1x, c1y, c2x, c2y, nx, ny)))
-            last_ctrl = (c2x, c2y)
-            cx, cy = nx, ny
-            last_cmd = "C"
-        elif upper == "S":
-            if last_cmd in ("C", "S") and last_ctrl is not None:
-                c1x, c1y = 2.0 * cx - last_ctrl[0], 2.0 * cy - last_ctrl[1]
-            else:
-                c1x, c1y = cx, cy
-            c2x, c2y = take_num(), take_num()
-            nx, ny = take_num(), take_num()
-            if rel:
-                c2x += cx
-                c2y += cy
-                nx += cx
-                ny += cy
-            segments.append(("C", (cx, cy, c1x, c1y, c2x, c2y, nx, ny)))
-            last_ctrl = (c2x, c2y)
-            cx, cy = nx, ny
-            last_cmd = "S"
-        else:
-            raise UnsupportedPathCommand(f"Unsupported SVG path command {cmd!r}")
-
-    return segments
-
-
-def sample_svg_path(
-    d: str,
-    *,
-    step: float = 4.0,
-    min_samples_per_segment: int = 16,
-) -> list[tuple[float, float]]:
-    """Sample points along an SVG path ``d`` string in SVG user units."""
-    if step <= 0:
-        raise ValueError("step must be positive")
-    segments = parse_svg_path(d)
-    pts: list[tuple[float, float]] = []
-    for kind, coords in segments:
-        if kind == "L":
-            x0, y0, x1, y1 = coords
-            est = math.hypot(x1 - x0, y1 - y0)
-            n = max(min_samples_per_segment, int(math.ceil(est / step)))
-            start = 0 if not pts else 1
-            for i in range(start, n + 1):
-                t = i / n
-                pts.append((x0 + (x1 - x0) * t, y0 + (y1 - y0) * t))
-        elif kind == "Q":
-            x0, y0, qx, qy, x1, y1 = coords
-            est = math.hypot(qx - x0, qy - y0) + math.hypot(x1 - qx, y1 - qy)
-            n = max(min_samples_per_segment, int(math.ceil(est / step)))
-            start = 0 if not pts else 1
-            for i in range(start, n + 1):
-                t = i / n
-                mt = 1.0 - t
-                px = mt * mt * x0 + 2.0 * mt * t * qx + t * t * x1
-                py = mt * mt * y0 + 2.0 * mt * t * qy + t * t * y1
-                pts.append((px, py))
-        elif kind == "C":
-            x0, y0, c1x, c1y, c2x, c2y, x1, y1 = coords
-            est = (
-                math.hypot(c1x - x0, c1y - y0)
-                + math.hypot(c2x - c1x, c2y - c1y)
-                + math.hypot(x1 - c2x, y1 - c2y)
-            )
-            n = max(min_samples_per_segment, int(math.ceil(est / step)))
-            start = 0 if not pts else 1
-            for i in range(start, n + 1):
-                t = i / n
-                mt = 1.0 - t
-                mt2 = mt * mt
-                t2 = t * t
-                px = mt2 * mt * x0 + 3.0 * mt2 * t * c1x + 3.0 * mt * t2 * c2x + t2 * t * x1
-                py = mt2 * mt * y0 + 3.0 * mt2 * t * c1y + 3.0 * mt * t2 * c2y + t2 * t * y1
-                pts.append((px, py))
-    return pts
-
-
 # ---------------------------------------------------------------------------
 # Pure-Python geometry & layout checks
 # ---------------------------------------------------------------------------
@@ -857,12 +641,6 @@ def rect_intersection(a: Box, b: Box) -> tuple[float, float]:
     ow = min(a.right, b.right) - max(a.x, b.x)
     oh = min(a.bottom, b.bottom) - max(a.y, b.y)
     return (max(0.0, ow), max(0.0, oh))
-
-
-def boxes_overlap(a: Box, b: Box, *, tol: float = 0.5) -> bool:
-    """Return True when two rectangles overlap by more than ``tol`` on both axes."""
-    ow, oh = rect_intersection(a, b)
-    return ow > tol and oh > tol
 
 
 def same_row_text_overlap(
@@ -1086,17 +864,19 @@ def evaluate_snapshot(
             d = str(sep.get("d", ""))
             sep_label = str(sep.get("label", "h-sep"))
             excluded = {str(v) for v in sep.get("ids", ()) if v}
-            fallback = sep.get("fallbackSamples") or []
-            if fallback:
-                points = [(float(pt[0]), float(pt[1])) for pt in fallback]
-            else:
-                try:
-                    points = sample_svg_path(d)
-                except (UnsupportedPathCommand, ValueError) as exc:
+            raw_samples = sep.get("samples") or []
+            if not raw_samples:
+                if d.strip():
                     findings.append(
-                        Finding(page, vp, "svg-sep-path", f"{svg_id} ({sep_label}): {exc}")
+                        Finding(
+                            page,
+                            vp,
+                            "svg-sep-path",
+                            f"{svg_id} ({sep_label}): no path samples returned for non-empty path",
+                        )
                     )
-                    continue
+                continue
+            points = [(float(pt[0]), float(pt[1])) for pt in raw_samples]
             for issue in check_path_clearance(
                 points, vb, h_boxes, excluded, vb_tol=viewbox_tol, clearance=0.0
             ):
@@ -1236,8 +1016,9 @@ def inject_chrome_audit(html_text: str, required_selectors: Sequence[str]) -> st
     else:
         html_text = trap_tag + html_text
 
-    body_m = BODY_CLOSE_RE.search(html_text)
-    if body_m:
+    body_matches = list(BODY_CLOSE_RE.finditer(html_text))
+    if body_matches:
+        body_m = body_matches[-1]
         html_text = html_text[: body_m.start()] + runner_tag + html_text[body_m.start() :]
     else:
         html_text = html_text + runner_tag
@@ -1433,6 +1214,26 @@ class _QuietHTTPHandler(SimpleHTTPRequestHandler):
         return
 
 
+@contextmanager
+def _serve_site(site: Path) -> Iterator[int]:
+    """Serve ``site`` read-only on an ephemeral loopback port."""
+    handler = partial(_QuietHTTPHandler, directory=str(site))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield port
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def _site_url(port: int, spec: PageSpec) -> str:
+    url = f"http://127.0.0.1:{port}/{quote(spec.rel_path, safe='/')}"
+    return f"{url}#{spec.fragment}" if spec.fragment else url
+
+
 def audit_with_playwright(
     site: Path,
     pages: Sequence[PageSpec],
@@ -1443,26 +1244,21 @@ def audit_with_playwright(
     """Audit ``pages`` across ``viewports`` using Playwright Chromium over ``http://127.0.0.1``."""
     from playwright.sync_api import sync_playwright
 
-    handler = partial(_QuietHTTPHandler, directory=str(site))
-    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    port = server.server_address[1]
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
     findings: list[Finding] = []
     timeout_ms = int(timeout_seconds * 1000)
 
-    def _route_filter(route) -> None:
-        parsed = urlsplit(route.request.url)
-        if parsed.scheme in ("http", "https") and parsed.hostname not in (
-            "127.0.0.1",
-            "localhost",
-            "::1",
-        ):
-            route.abort()
-        else:
-            route.continue_()
+    with _serve_site(site) as port:
+        def _route_filter(route) -> None:
+            parsed = urlsplit(route.request.url)
+            if parsed.scheme in ("http", "https", "ws", "wss") and not (
+                parsed.scheme == "http"
+                and parsed.hostname == "127.0.0.1"
+                and parsed.port == port
+            ):
+                route.abort()
+            else:
+                route.continue_()
 
-    try:
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True)
             try:
@@ -1479,11 +1275,9 @@ def audit_with_playwright(
                                     "pageerror",
                                     lambda exc, buf=page_errors: buf.append(f"pageerror: {exc}"),
                                 )
-                                encoded_path = quote(spec.rel_path, safe="/")
-                                url = f"http://127.0.0.1:{port}/{encoded_path}"
-                                if spec.fragment:
-                                    url += f"#{spec.fragment}"
-                                page.goto(url, wait_until="load", timeout=timeout_ms)
+                                page.goto(
+                                    _site_url(port, spec), wait_until="load", timeout=timeout_ms
+                                )
                                 try:
                                     page.wait_for_load_state(
                                         "networkidle", timeout=min(timeout_ms, 5000)
@@ -1505,9 +1299,6 @@ def audit_with_playwright(
                         context.close()
             finally:
                 browser.close()
-    finally:
-        server.shutdown()
-        server.server_close()
     return findings
 
 
@@ -1517,9 +1308,8 @@ def audit_with_chrome(
     viewports: Sequence[tuple[int, int]],
     *,
     timeout_seconds: float = 30.0,
-    chrome_profile: Path | None = None,
 ) -> list[Finding]:
-    """Audit ``pages`` across ``viewports`` using Chrome CLI ``--dump-dom`` on an offline copy."""
+    """Audit ``pages`` across ``viewports`` using Chrome CLI ``--dump-dom`` over ``http://127.0.0.1``."""
     chrome = find_chrome_binary()
     if not chrome:
         raise RuntimeError("No Chrome/Chromium binary found.")
@@ -1531,10 +1321,7 @@ def audit_with_chrome(
         prepare_offline_site_copy(site, work_site)
 
         profile_dir = tmp_root / "profile"
-        if chrome_profile is not None:
-            shutil.copytree(chrome_profile, profile_dir, symlinks=False)
-        else:
-            profile_dir.mkdir(parents=True, exist_ok=True)
+        profile_dir.mkdir(parents=True, exist_ok=True)
 
         # Group required selectors by HTML file so each unique page is instrumented once.
         req_by_file: dict[str, list[str]] = {}
@@ -1549,51 +1336,49 @@ def audit_with_chrome(
             raw = html_file.read_text(encoding="utf-8", errors="replace")
             html_file.write_text(inject_chrome_audit(raw, req_sels), encoding="utf-8")
 
-        for vw, vh in viewports:
-            for spec in pages:
-                target = (work_site / spec.rel_path).resolve()
-                url = target.as_uri()
-                if spec.fragment:
-                    url += f"#{spec.fragment}"
-                cmd = [
-                    chrome,
-                    "--headless=new",
-                    f"--user-data-dir={profile_dir}",
-                    "--disable-background-networking",
-                    "--no-sandbox",
-                    "--disable-gpu",
-                    "--disable-dev-shm-usage",
-                    "--no-first-run",
-                    "--disable-extensions",
-                    f"--window-size={vw},{vh}",
-                    "--virtual-time-budget=1500",
-                    "--dump-dom",
-                    url,
-                ]
-                proc = subprocess.run(
-                    cmd,
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    timeout=timeout_seconds,
-                    check=False,
-                )
-                if proc.returncode != 0:
-                    stderr_head = (proc.stderr or "").strip().splitlines()[:3]
-                    detail = "; ".join(stderr_head) or f"exit code {proc.returncode}"
-                    findings.append(
-                        Finding(spec.label, f"{vw}x{vh}", "browser-error", detail)
+        with _serve_site(work_site) as port:
+            for vw, vh in viewports:
+                for spec in pages:
+                    cmd = [
+                        chrome,
+                        "--headless=new",
+                        f"--user-data-dir={profile_dir}",
+                        "--no-proxy-server",
+                        "--disable-background-networking",
+                        "--no-sandbox",
+                        "--disable-gpu",
+                        "--disable-dev-shm-usage",
+                        "--no-first-run",
+                        "--disable-extensions",
+                        f"--window-size={vw},{vh}",
+                        "--virtual-time-budget=1500",
+                        "--dump-dom",
+                        _site_url(port, spec),
+                    ]
+                    proc = subprocess.run(
+                        cmd,
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        timeout=timeout_seconds,
+                        check=False,
                     )
-                    continue
-                try:
-                    snapshot = extract_chrome_report(proc.stdout)
-                except (RuntimeError, json.JSONDecodeError) as exc:
-                    findings.append(
-                        Finding(spec.label, f"{vw}x{vh}", "probe-error", str(exc))
-                    )
-                    continue
-                findings.extend(evaluate_snapshot(spec, (vw, vh), snapshot))
+                    if proc.returncode != 0:
+                        stderr_head = (proc.stderr or "").strip().splitlines()[:3]
+                        detail = "; ".join(stderr_head) or f"exit code {proc.returncode}"
+                        findings.append(
+                            Finding(spec.label, f"{vw}x{vh}", "browser-error", detail)
+                        )
+                        continue
+                    try:
+                        snapshot = extract_chrome_report(proc.stdout)
+                    except (RuntimeError, json.JSONDecodeError) as exc:
+                        findings.append(
+                            Finding(spec.label, f"{vw}x{vh}", "probe-error", str(exc))
+                        )
+                        continue
+                    findings.extend(evaluate_snapshot(spec, (vw, vh), snapshot))
     return findings
 
 
@@ -1628,11 +1413,6 @@ def main(argv: list[str] | None = None) -> int:
         help="optional WIDTHxHEIGHT viewports (default: 1440x1100 800x1000 390x844)",
     )
     parser.add_argument(
-        "--chrome-profile",
-        type=Path,
-        help="optional Chrome profile directory to copy into the temporary --user-data-dir",
-    )
-    parser.add_argument(
         "--timeout",
         type=float,
         default=30.0,
@@ -1656,10 +1436,6 @@ def main(argv: list[str] | None = None) -> int:
     assert site is not None
     if not site.is_dir():
         print(f"error: site directory does not exist: {site}", file=sys.stderr)
-        return 2
-
-    if args.chrome_profile is not None and not args.chrome_profile.is_dir():
-        print(f"error: chrome profile directory does not exist: {args.chrome_profile}", file=sys.stderr)
         return 2
 
     try:
@@ -1693,7 +1469,6 @@ def main(argv: list[str] | None = None) -> int:
             pages,
             viewports,
             timeout_seconds=args.timeout,
-            chrome_profile=args.chrome_profile,
         )
 
     print(
