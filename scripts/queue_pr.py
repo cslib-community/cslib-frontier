@@ -46,8 +46,10 @@ When the PR changes modules under `CslibFrontier/`, it also refuses unless an `*
 head has a `Scope:` line that leads, through verdicts with `Scope: delta from SHA` or
 `Scope: restack of SHA` (an approved head), to one with `Scope: whole` and all `RECORD_LABELS` filled in
 (policy/review.md, "Review record"). Verdicts posted before `RECORD_REQUIRED_SINCE` are accepted
-without these lines. Free-text holds cannot be parsed: comments since the
-approval that say "hold" or "holding" outside a record are listed as an advisory.
+without these lines. The `Proofs:` answers along that way must also name every proof that
+`proof_lengths.long_proofs` lists for the PR (read over REST at its merge base and head), unless the
+verdict with `Scope: whole` was posted before `PROOFS_NAMED_SINCE`.
+Free-text holds cannot be parsed: comments since the approval that say "hold" or "holding" outside a record are listed as an advisory.
 
 It does not judge the approval itself or a free-text hold; the reviewer checks those before
 running it. The discussion read is not atomic with enqueue and does not inspect linked issues. Its
@@ -75,6 +77,7 @@ import subprocess
 import sys
 import time
 from typing import NamedTuple
+from urllib.parse import quote
 
 if __name__ == "__main__":
     sys.modules.setdefault("queue_pr", sys.modules[__name__])
@@ -711,6 +714,7 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
 # The review record (policy/review.md): labelled lines of a verdict on a library change.
 RECORD_LABELS = ("Callers", "Nearest results", "Strength", "Proofs", "Removals")
 RECORD_REQUIRED_SINCE = "2026-12-07T00:00:00Z"  # compares as a string with `ReviewPost.posted`
+PROOFS_NAMED_SINCE = "2026-12-14T00:00:00Z"
 RECORD_LABEL_LINE = re.compile(
     rf"\s*(?:[-*]\s+|\d+\.\s+)?(?:\*\*)?({'|'.join(RECORD_LABELS)}|Scope)"
     r"(?::\*\*|\*\*:|:)(.*)")
@@ -733,17 +737,29 @@ def _record_fields(body: str) -> dict[str, str]:
 
 def record_refusal(posts: list[ReviewPost], sha: str) -> str | None:
     """Why no approval of `sha` in `posts` leads to a whole verdict with a complete record."""
+    return read_record(posts, sha)[0]
+
+
+def read_record(posts: list[ReviewPost], sha: str) -> tuple[str | None, list[str] | None]:
+    """The reason for a refusal (see `record_refusal`), or else the joined `Proofs:` answers of each
+    chain of verdicts from an approval of `sha` to a complete whole verdict, newest approval first.
+
+    The answers are `None` if a chain ends in a verdict that need not name the long proofs. Only the
+    verdicts of a chain contribute to its answers, not others at the same heads."""
     verdicts = [(post, verdict) for post in posts if (verdict := _verdict(post)) is not None]
 
-    def follow(head: str, seen: frozenset[str], approval: bool) -> str | None:
+    def follow(head: str, seen: frozenset[str],
+               approval: bool) -> tuple[str, list[list[ReviewPost] | None]]:
         problem = f"no {'**APPROVE**' if approval else 'verdict'} at {head[:12]}"
+        chains: list[list[ReviewPost] | None] = []
         for post, verdict in reversed(verdicts):
             if not (head.startswith(verdict[1]) or verdict[1].startswith(head)):
                 continue
             if approval and verdict[0] != "APPROVE":
                 continue
             if post.posted < RECORD_REQUIRED_SINCE:
-                return None
+                chains.append(None)
+                continue
             fields = _record_fields(post.body)
             scope = SCOPE_VALUE.fullmatch(fields.get("Scope", ""))
             if scope is None:
@@ -751,21 +767,96 @@ def record_refusal(posts: list[ReviewPost], sha: str) -> str | None:
             elif scope[2] is None:
                 missing = [label for label in RECORD_LABELS
                            if not fields.get(label, "").strip(" .")]
-                if not missing:
-                    return None
-                problem = f"its whole verdict does not answer {', '.join(missing)} ({post.url})"
+                if missing:
+                    problem = f"its whole verdict does not answer {', '.join(missing)} ({post.url})"
+                else:
+                    chains.append([post] if post.posted >= PROOFS_NAMED_SINCE else None)
             elif any(scope[2].startswith(old) or old.startswith(scope[2]) for old in seen):
                 problem = f"its scope refers back to an already visited head ({post.url})"
-            elif (deeper := follow(scope[2], seen | {scope[2]}, scope[1] == "restack of")) is None:
-                return None
             else:
-                problem = deeper
-        return problem
+                problem, deeper = follow(scope[2], seen | {scope[2]}, scope[1] == "restack of")
+                chains += [None if chain is None else [post, *chain] for chain in deeper]
+        return problem, chains
 
-    problem = follow(sha, frozenset({sha}), True)
-    return None if problem is None else (
-        f"the approval of {sha[:12]} lacks a complete review record: {problem}; see "
-        "policy/review.md#review-record")
+    problem, chains = follow(sha, frozenset({sha}), True)
+    if not chains:
+        return (f"the approval of {sha[:12]} lacks a complete review record: {problem}; see "
+                "policy/review.md#review-record"), None
+    if None in chains:
+        return None, None
+    return None, ["\n".join(_record_fields(post.body).get("Proofs", "") for post in chain)
+                  for chain in chains]
+
+
+def _named(full_names: set[str], text: str) -> set[str]:
+    """The `full_names` that a whole name in `text` denotes: in full, or by trailing components
+    that fit only one of them."""
+    named = set()
+    for token in re.findall(r"[\w'!?.«»]+", text):
+        token = token.strip(".").removeprefix("_root_.")
+        # The punctuation may be the sentence's, when no name is written with it.
+        for mention in (token, token.rstrip("!?."), token.strip("'"), token.removesuffix("'s")):
+            fits = ({mention} if mention in full_names else
+                    {name for name in full_names if name.endswith("." + mention)})
+            if fits:
+                named |= fits if len(fits) == 1 else set()
+                break
+    return named
+
+
+def unnamed_proofs_refusal(owner: str, name: str, number: int, sha: str,
+                           answers: list[str]) -> str | None:
+    """Why no text in `answers` names each long proof the PR adds or lengthens (see `_named`)."""
+    proofs = pr_long_proofs(owner, name, number, sha)
+    full_names = {row["full_name"] for row in proofs}
+    unnamed = [full_names - _named(full_names, answer) for answer in answers]
+    if not all(unnamed):
+        return None
+    rows = [row for row in proofs if row["full_name"] in unnamed[0]]
+    listed = ", ".join(f"`{row['full_name']}` ({row['body_lines']} lines)" for row in rows[:10])
+    more = f" and {len(rows) - 10} more" if len(rows) > 10 else ""
+    return (f"the `Proofs:` answer does not name {listed}{more}; see "
+            "policy/review.md#review-record")
+
+
+def pr_long_proofs(owner: str, name: str, number: int, sha: str) -> list[dict]:
+    """The rows of `proof_lengths.long_proofs` for the PR's files at its merge base and `sha`."""
+    scripts_dir = str(Path(__file__).resolve().parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    try:
+        import proof_lengths
+    except ImportError as error:
+        raise GhError("cannot measure the proof lengths without `scripts/proof_lengths.py`") from error
+
+    def gh(*args: str) -> str:
+        result = subprocess.run(["gh", "api", *args], capture_output=True, text=True)
+        if result.returncode != 0:
+            raise GhError(result.stderr.strip() or result.stdout.strip())
+        return result.stdout
+
+    def source(path: str, ref: str) -> str:
+        return gh("-H", "Accept: application/vnd.github.raw+json",
+                  f"repos/{owner}/{name}/contents/{quote(path)}?ref={ref}")
+
+    base, old, new = None, {}, {}
+    try:
+        for item in gh_rest_items(f"repos/{owner}/{name}/pulls/{number}/files?per_page=100"):
+            path, status = item["filename"], item["status"]
+            before = item.get("previous_filename") or path
+            if (status != "added" and item["changes"] and before.startswith("CslibFrontier/")
+                    and before.endswith(".lean")):
+                base = base or gh(f"repos/{owner}/{name}/compare/main...{sha}?per_page=1",
+                                  "--jq", ".merge_base_commit.sha").strip()
+                old[before] = source(before, base)
+            if (status != "removed" and item["changes"]
+                    and path.startswith("CslibFrontier/") and path.endswith(".lean")):
+                new[path] = source(path, sha)
+        return proof_lengths.long_proofs(old, new)
+    except (AttributeError, KeyError, TypeError) as error:
+        raise GhError("GitHub returned a malformed file entry") from error
+    except ValueError as error:
+        raise GhError(f"cannot measure the proof lengths: {error}") from error
 
 
 def changes_library(owner: str, name: str, number: int) -> bool:
@@ -1182,8 +1273,12 @@ def main(argv: list[str] | None = None) -> int:
             posts, args.sha, now=now, reviewer=args.reviewer,
             since=pr["commits"]["nodes"][0]["commit"]["committedDate"])
         if now.strftime("%Y-%m-%dT%H:%M:%SZ") >= RECORD_REQUIRED_SINCE:
-            missing = record_refusal(posts, args.sha)
-            if missing is not None and changes_library(owner, name, args.pr):
+            missing, answers = read_record(posts, args.sha)
+            if answers is not None:
+                missing = unnamed_proofs_refusal(owner, name, args.pr, args.sha, answers)
+                if missing is not None:
+                    refusals.append(missing)
+            elif missing is not None and changes_library(owner, name, args.pr):
                 refusals.append(missing)
         if advisories:
             print(f"Advisory: comments since the approval of {args.sha[:12]} mention a hold "

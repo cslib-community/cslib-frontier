@@ -129,8 +129,8 @@ as a step under [Faithful headlines](statements.md#faithful-headlines) rule 2. A
 human one. The check is a step of its own, separate from the ordinary independent review, which
 is still required.
 
-Before approving library changes, read the **Parallel-definition**, **Duplicate-statement** and
-**Repeated-proof-block** notices in the CI job summary or step logs for the reviewed revision. Inspect both
+Before approving library changes, read the **Parallel-definition**, **Duplicate-statement**,
+**Repeated-proof-block** and **Long-proof** notices in the CI job summary or step logs for the reviewed revision. Inspect both
 declarations or proof blocks for each relevant candidate. Record its resolution by reuse or
 generalization, or the concrete mathematical or API difference that justifies keeping both; link
 an existing author explanation rather than duplicating it. Locally, after a build, use
@@ -206,9 +206,23 @@ for the whole PR and in a few lines each, with declaration names:
 3. **Strength.** What the statement adds over those results and who needs the difference. Try to
    meet it cheaply, by a degenerate witness or a program that ignores its input, and check that
    each hypothesis is used. Disclosing a gap does not close it.
-4. **Proofs.** For the three longest new proofs and any over 60 lines, the idea in one sentence and
-   whether the length lies in the idea or in plumbing: facts the libraries have, parallel cases, a
-   lower layer than needed. Elaborate a shorter route before requesting it where that is cheap.
+4. **Proofs.** Name each proof over 60 lines that the PR adds or lengthens, as the **Long-proof**
+   notice in CI or `python3 -B scripts/proof_lengths.py --base REF` lists them, and the longest new
+   proof if there is none. Give its idea in one sentence and what you looked for to shorten it:
+   - *Route:* another argument, invariant or statement; parallel cases merged; a higher layer.
+   - *Facts:* steps that the library, CSLib, Mathlib or another proof already has. Name the searches.
+   - *Tactics:* the same route and the same steps in fewer lines. Try one `simp`, `grind`, `omega`,
+     `fun_prop` or similar call for a run of `have`, `rw`, `exact` and `simp only` steps; the library's
+     [own tactics](../manual/design-and-assurance/automation.md#find-the-tactic-for-a-goal); `<;>` or
+     `all_goals` for cases closed alike; `rintro` and `obtain` patterns; inlining a `have` used once;
+     tagging a lemma that is rewritten with again and again. Plumbing that is needed can still be
+     short.
+
+   Elaborate what you request where that is cheap. A shorter proof is a finding when it elaborates,
+   keeps the main steps visible and is no slower or more brittle; joining lines with `;` does not
+   make a proof shorter. Over 100 lines, request changes unless the answer says, for each of the
+   three, why it does not help, and why no step is a lemma worth stating. Cutting a proof into
+   helpers that only it uses, with no meaning of their own, is no answer: count them as one proof.
 5. **Removals.** What should not exist: the declarations, files and tests asked to be deleted, merged
    or made private, or that none were found. Ask to delete a test that no rule requires and that
    would still pass if the declaration it covers were removed or wrong, that only restates or instantiates a statement, or
@@ -229,10 +243,12 @@ Removals: ...
 A whole review that requests changes carries the same lines. A later verdict at a new head says
 `Scope: delta from <sha>` or, after a check that [a restack](#restacks) preserves the change,
 `Scope: restack of <sha>`, naming a head with such a verdict; a restack names an approved head. A
-rollup's verdict is `Scope: whole`, and its answers may link the records of the layers. For PRs that
-change library modules, `scripts/queue_pr.py` refuses a head whose approval does not lead back to a
-whole verdict with every answer; approvals posted before 2026-12-07 are exempt. The script reads
-labels, not their quality.
+rollup's verdict is `Scope: whole`, and its answers may link the records of the layers, with the
+names of the long proofs. For PRs that change library modules, `scripts/queue_pr.py` refuses a head
+whose approval does not lead back to a whole verdict with every answer, or whose *Proofs* answers on
+the way do not name every listed proof; verdicts posted before 2026-12-07, and for the names before
+2026-12-14, are exempt. The script reads labels and names, not the quality of the answers; a short name counts when it
+fits only one listed proof.
 
 **Do not ask for tests by default.** Tests that another rule requires, listed in
 [criterion 8](../CONTRIBUTING.md#library-quality-standard), stay required; the rest of this paragraph is

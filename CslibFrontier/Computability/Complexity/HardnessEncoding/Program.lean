@@ -102,16 +102,22 @@ def ldeVal (tab : List (List (List Bool))) (w b M : ℕ) (E pts xs : List (List 
     List Bool :=
   listXor w (pts.map (termVal tab w b M E xs))
 
+/-- **The encoding program given an explicit list of accepted points** `pts` and block length `b`:
+on input `y`, the parity of the bits, selected by the last `w = 4 b` bits of `y`, of the
+low-degree extension over the binary field of degree `w` of `pts`, at the point whose coordinates
+are the first `M` blocks of `w` bits of `y`. -/
+def encodedProgramFromPts (M : ℕ) (pts : List (List Bool)) (y : List Bool) (b : ℕ) : Bool :=
+  if b = 0 then false else
+    listDot ((y.drop (M * (4 * b))).take (4 * b))
+      (ldeVal (fieldTable (4 * b)) (4 * b) b M (BitString.enumList b) pts
+        ((List.range M).map fun i => (y.drop (i * (4 * b))).take (4 * b)))
+
 /-- **The encoding program** with block length `b`: on the input `y`, the parity of the bits,
 selected by the last `w = 4 b` bits of `y`, of the low-degree extension over the binary field of
 degree `w` of the truth table of `gL` on `M b` bits, at the point whose coordinates are the first
 `M` blocks of `w` bits of `y`. -/
 def encodedProgramAt (M : ℕ) (gL : List Bool → Bool) (y : List Bool) (b : ℕ) : Bool :=
-  if b = 0 then false else
-    listDot ((y.drop (M * (4 * b))).take (4 * b))
-      (ldeVal (fieldTable (4 * b)) (4 * b) b M (BitString.enumList b)
-        ((BitString.enumList (M * b)).filter fun z => gL (z.take (M * b)))
-        ((List.range M).map fun i => (y.drop (i * (4 * b))).take (4 * b)))
+  encodedProgramFromPts M ((BitString.enumList (M * b)).filter fun z => gL (z.take (M * b))) y b
 
 /-- **The encoding program** with length parameter `ℓ`: block length `blockLength M ℓ`. -/
 def encodedProgram (M : ℕ) (gL : List Bool → Bool) (y : List Bool) (ℓ : ℕ) : Bool :=
@@ -278,7 +284,7 @@ and the length parameter `|y|`, the program returns the encoded slice of `L` at 
 theorem encodedProgram_eq {L : Language Bool} {gL : List Bool → Bool}
     (hgL : ∀ z, z ∈ L ↔ gL z = true) (M : ℕ) (y : List Bool) :
     encodedProgram M gL y y.length = encodedSlice L M y.length fun i => y[i] := by
-  rw [encodedProgram, encodedProgramAt, encodedSlice]
+  rw [encodedProgram, encodedProgramAt, encodedProgramFromPts, encodedSlice]
   by_cases hb : blockLength M y.length = 0
   · rw [ite_eq_left hb, dite_eq_left hb]
   rw [ite_eq_right hb, dite_eq_right hb]

@@ -148,7 +148,7 @@ theorem entryBit_polyTime {I : Type} {enc : I ↪ List Bool} {m i j : I → ℕ}
   have hkernel := tracePowers_polyTime (hk.comp hm) (hfield.comp hm).polyBounded
     (hn.comp hm) (hℓ.comp hm)
     (chirpIndex_polyTime (hn.comp hm) ha) hb
-  have htest := unary_eq' (unary_mod' hi hcopies) (unary_mod' hj hcopies)
+  have htest := unary_decide_eq (unary_mod' hi hcopies) (unary_mod' hj hcopies)
   simpa only [entryBit, decide_eq_true_eq, Function.comp_apply] using
     htest.ite hkernel (const false)
 

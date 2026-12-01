@@ -3225,7 +3225,9 @@ noncomputable def tightSetAtMinRatio [Fintype I] [DecidableEq G] (M : LinearFish
   (A.powerset.filter fun S =>
     M.minTightRatio p A hA * M.goodValue p S = M.budgetSum (M.buyerNeighborhood p S)).biUnion id
 
-private theorem goodValue_pos_of_nonempty {M : LinearFisherMarket I G} {p : G → ℝ}
+/-- A nonempty `S ⊆ A` has positive value when every good of `A` has positive value
+`p g * M.supply g`. -/
+theorem goodValue_pos_of_nonempty {M : LinearFisherMarket I G} {p : G → ℝ}
     {A S : Finset G} (hp : ∀ g ∈ A, 0 < p g * M.supply g) (hSA : S ⊆ A) (hS : S.Nonempty) :
     0 < M.goodValue p S := by
   obtain ⟨g₀, hg₀⟩ := hS
