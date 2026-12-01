@@ -132,7 +132,7 @@ structure WordPKE where
 /-- The input `(1ⁿ, pk, m, r)` of deterministic encryption: the parameter in unary, then the
 public key, the message and the coins as framed words. -/
 abbrev encEncDetInput : ℕ × List Bool × List Bool × List Bool ↪ List Bool :=
-  encPair encUnary (encPair encBits (encPair encBits encBits))
+  encProd encUnary (encProd encBits (encProd encBits encBits))
 
 /-- Efficiency of a word-level PKE family: polynomial-time lengths, uniform strict PPT key
 generation, and polynomial-time deterministic encryption and decryption. -/
@@ -144,7 +144,7 @@ structure WordPKE.IsEfficient (P : WordPKE) : Prop where
   /-- The ciphertext length bound is polynomial-time computable in unary. -/
   ctLen : ComputableInPolyTime P.ctLen encUnary encUnary
   /-- Key generation is uniform strict PPT. -/
-  keyGen : IsPPTOn encUnary (encPair encBits encBits) P.keyGen
+  keyGen : IsPPTOn encUnary (encProd encBits encBits) P.keyGen
   /-- Deterministic encryption is polynomial-time on `(1ⁿ, pk, m, r)`. -/
   encDet : ComputableInPolyTime (fun (n, pk, m, r) => P.encDet n pk m r) encEncDetInput encBits
   /-- Decryption is polynomial-time on `(1ⁿ, sk, c)`. -/
@@ -220,7 +220,7 @@ instance : Fintype RO := ⟨{.G, .H}, fun x => by cases x <;> simp⟩
 /-- The word of an `H` query `(b, m, c)`: a Boolean prefix, then the message and the
 ciphertext as framed words. The word-game domain uses the fixed prefix `false`. -/
 abbrev encHQuery : Bool × List Bool × List Bool ↪ List Bool :=
-  encPair encBool (encPair encBits encBits)
+  encProd encBool (encProd encBits encBits)
 
 /-- Query `H` on the pair `(m, c)` and read at most `keyLen n` bits of the reply. -/
 def queryH (keyLen : ℕ → ℕ) (n : ℕ) (mc : List Bool × List Bool) :
@@ -236,12 +236,12 @@ enc_structure encImplicitSK : ImplicitSK (List Bool) (List Bool) (List Bool) whe
 secret key and the ciphertext. -/
 abbrev encDecapsNotBotInput :
     ℕ × ImplicitSK (List Bool) (List Bool) (List Bool) × List Bool ↪ List Bool :=
-  encPair encUnary (encPair encImplicitSK encBits)
+  encProd encUnary (encProd encImplicitSK encBits)
 
 /-- The input `(1ⁿ, pk, sk, c)` of `FO^⊥` decapsulation: the parameter in unary, then the public
 key, the secret key and the ciphertext as framed words. -/
 abbrev encDecapsBotInput : ℕ × List Bool × List Bool × List Bool ↪ List Bool :=
-  encPair encUnary (encPair encBits (encPair encBits encBits))
+  encProd encUnary (encProd encBits (encProd encBits encBits))
 
 namespace WordPKE
 
@@ -309,7 +309,7 @@ private theorem isOraclePPTOn_queryH
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     {α : Type} {input : α ↪ List Bool} {n : α → ℕ} {mc : α → List Bool × List Bool}
     (hn : ComputableInPolyTime n input encUnary)
-    (hmc : ComputableInPolyTime mc input (encPair encBits encBits)) :
+    (hmc : ComputableInPolyTime mc input (encProd encBits encBits)) :
     IsOraclePPTOn input encBits (fun a => queryH keyLen (n a) (mc a)) :=
   IsOraclePPTOn.query_take RO.H (by polytime) (hkeyLen.comp hn)
 
@@ -322,7 +322,7 @@ theorem isPPTOn_encrypt (hP : P.IsEfficient) :
 
 /-- Native `FO-notbot` key generation is uniform strict PPT. -/
 theorem isPPTOn_keyGenNotBot (hP : P.IsEfficient) :
-    IsPPTOn encUnary (encPair encBits encImplicitSK) (P.keyGenNotBot keyLen) := by
+    IsPPTOn encUnary (encProd encBits encImplicitSK) (P.keyGenNotBot keyLen) := by
   have ⟨hmsgLen, _, _, hkeyGen, _, _⟩ := hP
   ppt [keyGenNotBot, Scheme.keyGenNotBot, scheme, toExplicitCoin]
 
@@ -330,9 +330,9 @@ theorem isPPTOn_keyGenNotBot (hP : P.IsEfficient) :
 oracles `G` and `H`. -/
 theorem isOraclePPTOn_encaps (hP : P.IsEfficient)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
-    IsOraclePPTOn (encPair encUnary encBits) (encPair encBits encBits)
+    IsOraclePPTOn (encProd encUnary encBits) (encProd encBits encBits)
       (fun (n, pk) => P.encaps keyLen n pk) := by
-  change IsOraclePPTOn (encPair encUnary encBits) _ (fun x => P.encaps keyLen x.1 x.2)
+  change IsOraclePPTOn (encProd encUnary encBits) _ (fun x => P.encaps keyLen x.1 x.2)
   have ⟨hmsgLen, hcoinLen, _, _, hencDet, _⟩ := hP
   ppt [encaps]
 
@@ -342,7 +342,7 @@ private theorem isOraclePPTOn_optionElim {α β γ : Type} [Inhabited β]
     {opt : α → Option β} {no : α → WordOracleComp RO γ} {yes : α → β → WordOracleComp RO γ}
     (hopt : ComputableInPolyTime opt input (encOption encB))
     (hno : IsOraclePPTOn input output no)
-    (hyes : IsOraclePPTOn (encPair input encB) output (fun p => yes p.1 p.2)) :
+    (hyes : IsOraclePPTOn (encProd input encB) output (fun p => yes p.1 p.2)) :
     IsOraclePPTOn input output (fun a => (opt a).elim (no a) (yes a)) := by
   refine (IsOraclePPTOn.cond (ComputableInPolyTime.optionIsSome hopt)
     (hyes.preprocess (ComputableInPolyTime.id'.prod

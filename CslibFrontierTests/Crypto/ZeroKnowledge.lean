@@ -59,7 +59,7 @@ noncomputable def emptyZKProof : ZKProof encBits (∅ : Set (List Bool)) (fun _ 
         (GMW.eval_runTwoRound (fun _ => []) (fun _ => []) prog .init))
   isPPT_interact {Vstar} hV := by
     have hrun := GMW.isPPTOn_runTwoRound hV
-      (input := encPair encUnary (encPair encBits (encPair encBits encBits)))
+      (input := encProd encUnary (encProd encBits (encProd encBits encBits)))
       (prepare := fun p : ℕ × List Bool × List Bool × List Bool => (p.1, p.2.1, p.2.2.2))
       (reply1 := fun _ => []) (reply2 := fun _ => []) (bound := fun _ => 0)
       (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
@@ -92,7 +92,7 @@ noncomputable def univZKProof : ZKProof encBits (Set.univ : Set (List Bool)) (fu
         (GMW.eval_runTwoRound (fun _ => []) (fun _ => []) prog .init))
   isPPT_interact {Vstar} hV := by
     have hrun := GMW.isPPTOn_runTwoRound hV
-      (input := encPair encUnary (encPair encBits (encPair encBits encBits)))
+      (input := encProd encUnary (encProd encBits (encProd encBits encBits)))
       (prepare := fun p : ℕ × List Bool × List Bool × List Bool => (p.1, p.2.1, p.2.2.2))
       (reply1 := fun _ => []) (reply2 := fun _ => []) (bound := fun _ => 0)
       (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
@@ -105,7 +105,7 @@ noncomputable def univZKProof : ZKProof encBits (Set.univ : Set (List Bool)) (fu
       GMW.runTwoRound (fun _ => []) (fun _ => []) (Vstar n a z) .init,
       ?_, fun _ _ _ _ _ _ _ => ?_⟩
     · have hrun := GMW.isPPTOn_runTwoRound hV
-        (input := encPair encUnary (encPair encBits encBits))
+        (input := encProd encUnary (encProd encBits encBits))
         (prepare := fun p : ℕ × List Bool × List Bool => p)
         (reply1 := fun _ => []) (reply2 := fun _ => []) (bound := fun _ => 0)
         (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
@@ -125,7 +125,7 @@ theorem univZKProof_auxiliaryInputZeroKnowledge :
     GMW.runTwoRound (fun _ => []) (fun _ => []) (Vstar n a z) .init,
     ?_, fun a w z _ _ _ _ _ _ _ _ => ?_⟩
   · have hrun := GMW.isPPTOn_runTwoRound hV
-      (input := encPair encUnary (encPair encBits encBits))
+      (input := encProd encUnary (encProd encBits encBits))
       (prepare := fun p : ℕ × List Bool × List Bool => p)
       (reply1 := fun _ => []) (reply2 := fun _ => []) (bound := fun _ => 0)
       (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
@@ -234,40 +234,40 @@ example :
     IsPPTWithAux encBits encBits
       (fun a z =>
         haltClosedMachine.runClosed (1 * ((encBits a).length + 1) ^ 1)
-          (encPair encBits encBits (a, z))) :=
+          (encProd encBits encBits (a, z))) :=
   IsPPTWithAux.of_machine haltClosedMachine 1 1
 
 example :
-    IsPPTOn (encPair encBits encBits) encBits
+    IsPPTOn (encProd encBits encBits) encBits
       (fun (a, z) =>
         haltClosedMachine.runClosed (1 * ((encBits a).length + 1) ^ 1)
-          (encPair encBits encBits (a, z))) :=
+          (encProd encBits encBits (a, z))) :=
   (IsPPTWithAux.of_machine (input := encBits) haltClosedMachine 1 1).isPPTOn
 
 example :
     IsOraclePPTWithAux encBits encBits
       (fun a z =>
         haltOracleMachine.runOracle (1 * ((encBits a).length + 1) ^ 1)
-          (encPair encBits encBits (a, z))) :=
+          (encProd encBits encBits (a, z))) :=
   IsOraclePPTWithAux.of_machine haltOracleMachine 1 1
 
 example :
-    IsOraclePPTOn (encPair encBits encBits) encBits
+    IsOraclePPTOn (encProd encBits encBits) encBits
       (fun (a, z) =>
         haltOracleMachine.runOracle (1 * ((encBits a).length + 1) ^ 1)
-          (encPair encBits encBits (a, z))) :=
+          (encProd encBits encBits (a, z))) :=
   (IsOraclePPTWithAux.of_machine (input := encBits) haltOracleMachine 1 1).isOraclePPTOn
 
 -- Truncating the auxiliary input of an `IsPPTOn` / `IsOraclePPTOn` program to a polynomial in the
 -- primary input length upgrades it to `IsPPTWithAux` / `IsOraclePPTWithAux`.
 example {program : List Bool → List Bool → ProbComp (List Bool)}
-    (h : IsPPTOn (encPair encBits encBits) encBits (fun (a, z) => program a z)) :
+    (h : IsPPTOn (encProd encBits encBits) encBits (fun (a, z) => program a z)) :
     IsPPTWithAux encBits encBits
       (fun a z => program a (z.take (2 * ((encBits a).length + 1) ^ 3))) :=
   h.isPPTWithAux_take 2 3
 
 example {program : List Bool → List Bool → WordOracleComp Unit (List Bool)}
-    (h : IsOraclePPTOn (encPair encBits encBits) encBits (fun (a, z) => program a z)) :
+    (h : IsOraclePPTOn (encProd encBits encBits) encBits (fun (a, z) => program a z)) :
     IsOraclePPTWithAux encBits encBits
       (fun a z => program a (z.take (2 * ((encBits a).length + 1) ^ 3))) :=
   h.isOraclePPTWithAux_take 2 3
@@ -297,8 +297,8 @@ example {generator : List Bool → List Bool} {length : ℕ → ℕ}
 
 -- Polynomial-count sequential repetition of any strict oracle PPT verifier is strict oracle PPT.
 example {round : ℕ × List Bool → WordOracleComp Unit Bool}
-    (hround : IsOraclePPTOn (encPair encUnary encBits) encBool round) :
-    IsOraclePPTOn (encPair encUnary encBits) encBool
+    (hround : IsOraclePPTOn (encProd encUnary encBits) encBool round) :
+    IsOraclePPTOn (encProd encUnary encBits) encBool
       (fun (n, a) => sequentialRepeat (n + 1) (round (n, a))) :=
   hround.sequentialRepeat_count (by fun_prop)
 

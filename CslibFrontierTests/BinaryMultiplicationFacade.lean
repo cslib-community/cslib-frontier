@@ -21,5 +21,5 @@ example {α : Type} {input : α ↪ List Bool} {left right : α → ℕ}
   fun_prop
 
 example : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 * p.2)
-    (encPair encNat encNat) encNat := by
+    (encProd encNat encNat) encNat := by
   fun_prop

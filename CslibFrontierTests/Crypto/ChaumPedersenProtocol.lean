@@ -105,7 +105,7 @@ example (n : ℕ) (d : F.Desc) (β : ZMod (F.order d)) (u : F.Carrier d) (c : ZM
 agree with `chaumPedersenCommit` and `respond` on encodings. -/
 example (i : ℕ × F.Desc) (β r c : ZMod (F.order i.2))
     (y : F.Carrier i.2 × F.Carrier i.2 × F.Carrier i.2) :
-    IsPPTOn (encPair F.chaumPedersenEncoding.index encBits) (encPair encBits encBits)
+    IsPPTOn (encProd F.chaumPedersenEncoding.index encBits) (encProd encBits encBits)
         F.chaumPedersenCommitWord ∧
       ProbComp.eval (F.chaumPedersenCommitWord (i, F.chaumPedersenEncoding.statement i y)) =
         (ProbComp.eval (F.chaumPedersenCommit i β y)).map
@@ -121,12 +121,12 @@ example (i : ℕ × F.Desc) (β r c : ZMod (F.order i.2))
 /-- A statement word is the framed encoding of `u`, then of `v`, then the encoding of `w`. -/
 example (i : ℕ × F.Desc) (u v w : F.Carrier i.2) :
     F.chaumPedersenEncoding.statement i (u, v, w) =
-      frame (F.encode i.2 u) ++ (frame (F.encode i.2 v) ++ F.encode i.2 w) := rfl
+      delimit (F.encode i.2 u) ++ (delimit (F.encode i.2 v) ++ F.encode i.2 w) := rfl
 
 /-- A commitment word is the framed encoding of `t₁`, then the encoding of `t₂`. -/
 example (i : ℕ × F.Desc) (t₁ t₂ : F.Carrier i.2) :
     F.chaumPedersenEncoding.commitment i (t₁, t₂) =
-      frame (F.encode i.2 t₁) ++ F.encode i.2 t₂ := rfl
+      delimit (F.encode i.2 t₁) ++ F.encode i.2 t₂ := rfl
 
 /-- A client of the word program through its specification: on an encoded statement and
 challenge, every output of `chaumPedersenSimulateWord` is the encoding of an accepting
@@ -171,8 +171,8 @@ private theorem smul_bits_d23 (a : ℕ) :
 private theorem d23_chaumPedersenVerifyWord_eq (au av aw at1 at2 : ℕ)
     (c z : ZMod (schnorrGroups.order d23)) :
     schnorrGroups.chaumPedersenVerifyWord
-      ((0, d23), frame (2 ^ au % 23).bits ++ (frame (2 ^ av % 23).bits ++ (2 ^ aw % 23).bits),
-        frame (2 ^ at1 % 23).bits ++ (2 ^ at2 % 23).bits, c.val.bits, z.val.bits) =
+      ((0, d23), delimit (2 ^ au % 23).bits ++ (delimit (2 ^ av % 23).bits ++ (2 ^ aw % 23).bits),
+        delimit (2 ^ at1 % 23).bits ++ (2 ^ at2 % 23).bits, c.val.bits, z.val.bits) =
       decide ((schnorrGroups.chaumPedersenFamily (0, d23)).Accepts
         ((au : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23,
          (av : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23,
@@ -184,15 +184,15 @@ private theorem d23_chaumPedersenVerifyWord_eq (au av aw at1 at2 : ℕ)
       ((au : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23,
        (av : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23,
        (aw : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23) =
-      frame (2 ^ au % 23).bits ++ (frame (2 ^ av % 23).bits ++ (2 ^ aw % 23).bits) := by
-    change frame (schnorrGroups.encode d23 _) ++
-        (frame (schnorrGroups.encode d23 _) ++ schnorrGroups.encode d23 _) = _
+      delimit (2 ^ au % 23).bits ++ (delimit (2 ^ av % 23).bits ++ (2 ^ aw % 23).bits) := by
+    change delimit (schnorrGroups.encode d23 _) ++
+        (delimit (schnorrGroups.encode d23 _) ++ schnorrGroups.encode d23 _) = _
     rw [smul_bits_d23 au, smul_bits_d23 av, smul_bits_d23 aw]
   have ht : schnorrGroups.chaumPedersenEncoding.commitment (0, d23)
       ((at1 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23,
        (at2 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23) =
-      frame (2 ^ at1 % 23).bits ++ (2 ^ at2 % 23).bits := by
-    change frame (schnorrGroups.encode d23 _) ++ schnorrGroups.encode d23 _ = _
+      delimit (2 ^ at1 % 23).bits ++ (2 ^ at2 % 23).bits := by
+    change delimit (schnorrGroups.encode d23 _) ++ schnorrGroups.encode d23 _ = _
     rw [smul_bits_d23 at1, smul_bits_d23 at2]
   have hc : schnorrGroups.chaumPedersenEncoding.challenge (0, d23) c = c.val.bits := rfl
   have hz : schnorrGroups.chaumPedersenEncoding.response (0, d23) z = z.val.bits := rfl
@@ -203,11 +203,11 @@ private theorem d23_chaumPedersenVerifyWord_eq (au av aw at1 at2 : ℕ)
 `(4, 8, 18) = (2^2, 2^3, 2^6)`, commitment `(4, 16) = (2^2, 2^4)`, challenge `1`, response
 `5 = 2 + 1 * 3` (`2^5 = 9 = 4 * 8`, `4^5 = 12 = 16 * 18` mod `23`). -/
 example : schnorrGroups.chaumPedersenVerifyWord
-    ((0, d23), frame (Nat.bits 4) ++ (frame (Nat.bits 8) ++ Nat.bits 18),
-      frame (Nat.bits 4) ++ Nat.bits 16, Nat.bits 1, Nat.bits 5) = true := by
+    ((0, d23), delimit (Nat.bits 4) ++ (delimit (Nat.bits 8) ++ Nat.bits 18),
+      delimit (Nat.bits 4) ++ Nat.bits 16, Nat.bits 1, Nat.bits 5) = true := by
   change schnorrGroups.chaumPedersenVerifyWord
-    ((0, d23), frame (2 ^ 2 % 23).bits ++ (frame (2 ^ 3 % 23).bits ++ (2 ^ 6 % 23).bits),
-      frame (2 ^ 2 % 23).bits ++ (2 ^ 4 % 23).bits,
+    ((0, d23), delimit (2 ^ 2 % 23).bits ++ (delimit (2 ^ 3 % 23).bits ++ (2 ^ 6 % 23).bits),
+      delimit (2 ^ 2 % 23).bits ++ (2 ^ 4 % 23).bits,
       ((1 : ZMod (schnorrGroups.order d23)).val).bits,
       ((5 : ZMod (schnorrGroups.order d23)).val).bits) = true
   rw [d23_chaumPedersenVerifyWord_eq 2 3 6 2 4 1 5, decide_eq_true_iff,
@@ -218,11 +218,11 @@ example : schnorrGroups.chaumPedersenVerifyWord
 /-- Changing the statement to the non-Diffie–Hellman triple `(4, 8, 2)` rejects the same
 conversation words. -/
 example : schnorrGroups.chaumPedersenVerifyWord
-    ((0, d23), frame (Nat.bits 4) ++ (frame (Nat.bits 8) ++ Nat.bits 2),
-      frame (Nat.bits 4) ++ Nat.bits 16, Nat.bits 1, Nat.bits 5) = false := by
+    ((0, d23), delimit (Nat.bits 4) ++ (delimit (Nat.bits 8) ++ Nat.bits 2),
+      delimit (Nat.bits 4) ++ Nat.bits 16, Nat.bits 1, Nat.bits 5) = false := by
   change schnorrGroups.chaumPedersenVerifyWord
-    ((0, d23), frame (2 ^ 2 % 23).bits ++ (frame (2 ^ 3 % 23).bits ++ (2 ^ 1 % 23).bits),
-      frame (2 ^ 2 % 23).bits ++ (2 ^ 4 % 23).bits,
+    ((0, d23), delimit (2 ^ 2 % 23).bits ++ (delimit (2 ^ 3 % 23).bits ++ (2 ^ 1 % 23).bits),
+      delimit (2 ^ 2 % 23).bits ++ (2 ^ 4 % 23).bits,
       ((1 : ZMod (schnorrGroups.order d23)).val).bits,
       ((5 : ZMod (schnorrGroups.order d23)).val).bits) = false
   rw [d23_chaumPedersenVerifyWord_eq 2 3 1 2 4 1 5, decide_eq_false_iff_not,
@@ -244,11 +244,11 @@ example : schnorrGroups.chaumPedersenVerifyWord
 
 /-- Changing the response to `6` rejects the valid Diffie–Hellman statement `(4, 8, 18)`. -/
 example : schnorrGroups.chaumPedersenVerifyWord
-    ((0, d23), frame (Nat.bits 4) ++ (frame (Nat.bits 8) ++ Nat.bits 18),
-      frame (Nat.bits 4) ++ Nat.bits 16, Nat.bits 1, Nat.bits 6) = false := by
+    ((0, d23), delimit (Nat.bits 4) ++ (delimit (Nat.bits 8) ++ Nat.bits 18),
+      delimit (Nat.bits 4) ++ Nat.bits 16, Nat.bits 1, Nat.bits 6) = false := by
   change schnorrGroups.chaumPedersenVerifyWord
-    ((0, d23), frame (2 ^ 2 % 23).bits ++ (frame (2 ^ 3 % 23).bits ++ (2 ^ 6 % 23).bits),
-      frame (2 ^ 2 % 23).bits ++ (2 ^ 4 % 23).bits,
+    ((0, d23), delimit (2 ^ 2 % 23).bits ++ (delimit (2 ^ 3 % 23).bits ++ (2 ^ 6 % 23).bits),
+      delimit (2 ^ 2 % 23).bits ++ (2 ^ 4 % 23).bits,
       ((1 : ZMod (schnorrGroups.order d23)).val).bits,
       ((6 : ZMod (schnorrGroups.order d23)).val).bits) = false
   rw [d23_chaumPedersenVerifyWord_eq 2 3 6 2 4 1 6, decide_eq_false_iff_not,

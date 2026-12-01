@@ -72,16 +72,16 @@ end Generic
 -- and empty/default and malformed-word behavior matches the original encoding/parser behavior.
 example (w xs d : List Bool) (enc : Empty ↪ List Bool) :
     (∃ c, ComputableInTimeAndSpace (fun w : List Bool => (w, w)) encBits
-      (encPair encBits encBits) (fun w => c * (w.length + 2))
-      (fun w => c * ((encPair encBits encBits (w, w)).length + 1))) ∧
+      (encProd encBits encBits) (fun w => c * (w.length + 2))
+      (fun w => c * ((encProd encBits encBits (w, w)).length + 1))) ∧
     encOption encBits (some w) = true :: w ∧
     encOption encBits none = [] ∧
-    encPair encBits encBits (xs, []) = frame xs ++ [] ∧
+    encProd encBits encBits (xs, []) = delimit xs ++ [] ∧
     encList encBits [] = [] ∧
-    unframe [true] = [] ∧
-    dropFrame [true] = [] ∧
-    unframe [true, false, true] = [false] ∧
-    dropFrame [true, false, true] = [] ∧
+    undelimit [true] = [] ∧
+    dropDelimited [true] = [] ∧
+    undelimit [true, false, true] = [false] ∧
+    dropDelimited [true, false, true] = [] ∧
     ComputableInDegree (some (α := Empty)) enc (encOption enc) 1 1 ∧
     (encList encBits ([] : List (List Bool))) = [] ∧
     ([] : List (List Bool)).headD d = d ∧
@@ -91,4 +91,4 @@ example (w xs d : List Bool) (enc : Empty ↪ List Bool) :
   obtain ⟨k, Q, hfin, tm, htm⟩ := computableInTimeAndSpace_id (enc := encBits)
   have hi : ComputableInTimeAndSpace id encBits encBits (fun w => w.length + 1) (fun _ => 0) :=
     ⟨k, Q, hfin, tm, htm⟩
-  simpa [Nat.add_assoc] using PairEncoding.pair (enc := encPair encBits encBits) hi hi
+  simpa [Nat.add_assoc] using PairEncoding.pair (enc := encProd encBits encBits) hi hi

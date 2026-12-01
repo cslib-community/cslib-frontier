@@ -100,6 +100,6 @@ example : readPositions (compile 1 ([(.not, [])], [1])).2
 -- One actual native compiler handles varying input and output counts, including invalid code.
 example : ComputableInPolyTime
     (fun p : ℕ × (List (Op × List ℕ) × List ℕ) => compile p.1 p.2)
-    (encPair encUnary encCode) encCompiled := by fun_prop
+    (encProd encUnary encCode) encCompiled := by fun_prop
 
 end CslibFrontierTests.CircuitLayering

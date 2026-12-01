@@ -59,14 +59,14 @@ example : ComputableInPolyTime validBranchEvalParams encBranchEvalInput encBool 
     ComputableInPolyTime (fun d : ReplacementDesignData => validDesignShape 2 2 1 d)
       encReplacementDesignData encBool ∧
     ComputableInPolyTime evalGroupFactorJet
-      (encPair encGroupEvalCtx (encPair encUnary encBits)) (encList (encList encIntBin)) :=
+      (encProd encGroupEvalCtx (encProd encUnary encBits)) (encList (encList encIntBin)) :=
   ⟨computableInPolyTime_validBranchEvalParams,
    computableInPolyTime_validDesignShape (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop),
    computableInPolyTime_evalGroupFactorJet⟩
 
 example : ∃ P : List ℤ × MeasStepCtx → ℕ,
-    PolyBounded (fun wc => (encPair (encList encIntBin) encMeasStepCtx wc).length) P ∧
-    ComputableInO evalMeasPayload (encPair (encList encIntBin) encMeasStepCtx)
+    PolyBounded (fun wc => (encProd (encList encIntBin) encMeasStepCtx wc).length) P ∧
+    ComputableInO evalMeasPayload (encProd (encList encIntBin) encMeasStepCtx)
       (encOption (encList (encList encIntBin)))
       (fun wc =>
         (wc.2.1.2.1 * (2 ^ maxGroupDim wc.2.1.1 wc.2.1.2.1 wc.2.2.2.2.1.1 + 1) + 1) * P wc) P :=

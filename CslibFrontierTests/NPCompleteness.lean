@@ -11,7 +11,7 @@ import CslibFrontier.Tactic.PolyTime
 # Stating P, NP and reduction claims
 
 These examples use plain `ComputableInPolyTime` throughout. The encodings are part of each
-statement: bit strings use `encBits`; graph/target pairs use `encPair encGraph encNat`.
+statement: bit strings use `encBits`; graph/target pairs use `encProd encGraph encNat`.
 The clique example reuses the library's verifier and its certificate-length proof, then builds
 the actual graph-complement reduction and transfers known hardness. It is an application of
 existing results, not a new completeness theorem.
@@ -69,7 +69,7 @@ example : (⟨(⟨[], []⟩ : Graph), 1⟩ : CliqueInstance) ∉ Clique := by
 
 /-- Plain `fun_prop` composes the plain `Clique` verifier certificate with a plain map. -/
 example {γ : Type} {enc : γ ↪ List Bool} {f : γ → CliqueInstance × List Bool}
-    (hf : ComputableInPolyTime f enc (encPair encCliqueInstance encBits)) :
+    (hf : ComputableInPolyTime f enc (encProd encCliqueInstance encBits)) :
     ComputableInPolyTime (fun c => Clique.verifier (f c)) enc encBool := by
   fun_prop
 

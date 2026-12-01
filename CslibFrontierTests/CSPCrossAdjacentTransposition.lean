@@ -155,17 +155,17 @@ example : (rotateLeft (rotateLeft (⟨[], [10, 20], ⟨[]⟩⟩ : State Unit))).
 example {Rel : Type} {ar : Rel → ℕ} {sem : Rel → List Bool → Bool}
     (g : PPGadget ar sem cross) (w : GadgetWitness g) (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (fun p : State Rel × ℕ => transposeAdjacent g w p.1 p.2)
-      (encPair (encState encRel) encNat) (encState encRel) :=
+      (encProd (encState encRel) encNat) (encState encRel) :=
   computableInPolyTime_transposeAdjacent g w encRel
 
 example (encRel : Unit ↪ List Bool) :
     ComputableInPolyTime
       (fun p : State Unit × ℕ => (transposeAdjacent g w p.1 p.2).ports)
-      (encPair (encState encRel) encNat) (encList encNat) :=
+      (encProd (encState encRel) encNat) (encList encNat) :=
   encState_ports_polyTime encRel (computableInPolyTime_transposeAdjacent g w encRel)
 
 example (encRel : Unit ↪ List Bool) (I : State Unit) :
-    encState encRel I = encPair (encCSP encRel encNat)
-      (encPair (encList encNat) Graph.encRotationCertificate) (I.body, I.ports, I.rotation) := rfl
+    encState encRel I = encProd (encCSP encRel encNat)
+      (encProd (encList encNat) Graph.encRotationCertificate) (I.body, I.ports, I.rotation) := rfl
 
 end CslibFrontierTests.CSPCrossAdjacentTransposition

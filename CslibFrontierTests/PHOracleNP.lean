@@ -38,7 +38,7 @@ example (a : List Bool) :
   exact (mem_oracleTranscriptYes.mp (hmem.mpr (by convert h; rfl)).1 0 (by simp) rfl).2
 
 -- `Σₖ` is closed under polynomially bounded projection, here at level `1`.
-example {B : Set (List Bool × List Bool)} (hB : B ∈ SigmaP 1 (encPair encBits encBits)) :
+example {B : Set (List Bool × List Bool)} (hB : B ∈ SigmaP 1 (encProd encBits encBits)) :
     {a | ∃ w : List Bool, w.length = (Polynomial.X : Polynomial ℕ).eval (encBits a).length ∧
       (a, w) ∈ B} ∈ SigmaP 1 encBits :=
   mem_SigmaP_of_exists le_rfl hB _

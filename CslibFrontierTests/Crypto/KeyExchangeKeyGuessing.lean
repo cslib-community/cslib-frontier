@@ -80,7 +80,7 @@ example :
   have hcmp : ComputableInPolyTime
       (fun input : ℕ × schnorrGroups.DHTranscript =>
         schnorrGroups.encDHKey input.2 (input.2.aliceShare + input.2.bobShare))
-      (encPair encUnary schnorrGroups.encDHTranscript) encBits := by
+      (encProd encUnary schnorrGroups.encDHTranscript) encBits := by
     fun_prop
   simpa [KeyGuesser.IsPPT] using hcmp.isPPTOn
 
@@ -92,7 +92,7 @@ private def xorKeyGuesser : KeyGuesser KeyExchange.XorTranscript fun _ => List B
 private theorem isPPT_xorKeyGuesser :
     xorKeyGuesser.IsPPT KeyExchange.encXorTranscript fun _ => encBits := by
   have hrec : ComputableInPolyTime (fun input : ℕ × KeyExchange.XorTranscript =>
-      input.2.xorAll) (encPair encUnary KeyExchange.encXorTranscript) encBits := by
+      input.2.xorAll) (encProd encUnary KeyExchange.encXorTranscript) encBits := by
     unfold KeyExchange.XorTranscript.xorAll
     fun_prop
   exact hrec.isPPTOn
@@ -123,7 +123,7 @@ private noncomputable def halfLeakKE :
     return ⟨leftHalf, (leftHalf, rightHalf), (leftHalf, rightHalf)⟩
 
 private theorem halfLeakKE_anonKESecure :
-    halfLeakKE.AnonKESecure encBits fun _ => encPair encBits encBits := by
+    halfLeakKE.AnonKESecure encBits fun _ => encProd encBits encBits := by
   intro A _
   refine negligible_of_le negligible_one_div_two_pow fun n => ?_
   have hle : halfLeakKE.anonKEGame A n true ≤ (((1 : ℝ≥0) / 2 ^ n : ℝ≥0) : ENNReal) := by
@@ -168,7 +168,7 @@ private theorem halfLeakKE_anonKESecure :
 
 example :
     halfLeakKE.Correct ∧
-      halfLeakKE.AnonKESecure encBits fun _ => encPair encBits encBits :=
+      halfLeakKE.AnonKESecure encBits fun _ => encProd encBits encBits :=
   ⟨fun n outcome h => by
     simp only [halfLeakKE, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
       PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at h

@@ -42,7 +42,7 @@ variable {α β : Type} {enc : α ↪ List Bool}
 /-- Exact streamed bytes: a framed binary metadata header and the unchanged generated tail. -/
 theorem enc_prepare (w : α → List Bool) (d : α → Data)
     (hc : ∀ a, (d a).cut ≤ (w a).length) (a : α) :
-    Simulation.encInput (prepare w d hc a) = frame (encData (d a)) ++ w a := rfl
+    Simulation.encInput (prepare w d hc a) = delimit (encData (d a)) ++ w a := rfl
 
 /-- Generate the frame from actual component programs. Pairing runs the header generator and
 then the tail generator, emitting their outputs without allocating a polynomial-sized word. -/

@@ -250,14 +250,15 @@ theorem extension_twoTriangles_fin : ∀ (c x : Bool × Fin 3) (y : Fin 6), ∃ 
 pebbles placed: being a partial isomorphism on the placed pebbles is a back-and-forth invariant. -/
 theorem pebbleWinsForever_fin_twoTriangles (a : Fin 2 → Fin 6) (b : Fin 2 → Bool × Fin 3) :
     PebbleWinsForever Language.graph ∅ a b := by
-  refine IsPebbleBackAndForth.pebbleWinsForever
-    (I := fun S a b => PartialIsoOn Language.graph S a b)
-    ⟨id, fun h i c => ?_, fun h i d => ?_⟩ (partialIsoOn_empty a b)
-  · exact forth_graph irrefl_fin irrefl_twoTriangles symm_fin symm_twoTriangles
-      (fun c x y => extension_fin_twoTriangles c x y) h i c
-  · obtain ⟨c, hc⟩ := forth_graph irrefl_twoTriangles irrefl_fin symm_twoTriangles symm_fin
-      (fun c x y => extension_twoTriangles_fin c x y) h.symm i d
-    exact ⟨c, hc.symm⟩
+  have hbf : IsPebbleBackAndForth Language.graph
+      (PartialIsoOn Language.graph (M := Fin 6) (N := Bool × Fin 3) (k := 2)) := by
+    refine ⟨id, fun h i => ⟨fun c => ?_, fun d => ?_⟩⟩
+    · exact forth_graph irrefl_fin irrefl_twoTriangles symm_fin symm_twoTriangles
+        (fun c x y => extension_fin_twoTriangles c x y) h i c
+    · obtain ⟨c, hc⟩ := forth_graph irrefl_twoTriangles irrefl_fin symm_twoTriangles symm_fin
+        (fun c x y => extension_twoTriangles_fin c x y) h.symm i d
+      exact ⟨c, hc.symm⟩
+  exact hbf.genPebbleWinsForever (partialIsoOn_empty a b)
 
 /-- Hence `C₆` and `2C₃` satisfy the same two-variable sentences. -/
 theorem realize_iff_of_freeVars_eq_empty {φ : FiniteVariable.Formula Language.graph 2}

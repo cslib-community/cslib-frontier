@@ -176,20 +176,13 @@ private theorem computableInPolyTime_labelStep : ComputableInPolyTime
 private theorem computableInPolyTime_initialLabelling : ComputableInPolyTime
     (fun x : List Bool × ℕ × List (ℕ × ℕ) => initialLabelling x.2.1 x.2.2) encRound
       encLabelling := by
-  simp only [initialLabelling]
-  fun_prop
+  polytime [initialLabelling]
 
 private theorem computableInPolyTime_augmentingPaths : ComputableInPolyTime
     (fun p : (List Bool × ℕ × List (ℕ × ℕ)) × Labelling =>
       augmentingPaths p.1.1 p.1.2.1 p.1.2.2 p.2)
     (encPair encRound encLabelling) (encList (encList encEdge)) := by
   simp only [augmentingPaths, adj]
-  fun_prop
-
-private theorem computableInPolyTime_augmentAlong : ComputableInPolyTime
-    (fun p : List (ℕ × ℕ) × List (ℕ × ℕ) => augmentAlong p.1 p.2)
-    (encPair (encList encEdge) (encList encEdge)) (encList encEdge) := by
-  simp only [augmentAlong]
   fun_prop
 
 /-- A labelling after `i` passes: `n` entries, each a path of at most `i` edges with endpoints
@@ -201,16 +194,12 @@ private theorem LabellingSize.getD {n i : ℕ} {lab : Labelling} (h : LabellingS
     (u : ℕ) :
     ((lab.getD u none).getD []).length ≤ i ∧
       ∀ e ∈ (lab.getD u none).getD [], e.1 < n ∧ e.2 < n := by
-  rcases hlt : lab.getD u none with _ | q
+  rw [List.getD_eq_getElem?_getD]
+  rcases hu : lab[u]? with _ | _ | q
   · simp
-  · have hmem : some q ∈ lab := by
-      rw [List.getD_eq_getElem?_getD] at hlt
-      rcases hu : lab[u]? with _ | o
-      · simp [hu] at hlt
-      · simp only [hu, Option.getD_some] at hlt
-        subst hlt
-        exact List.mem_of_getElem? hu
-    exact h.2 _ hmem q rfl
+  · simp
+  · simp only [Option.getD_some]
+    exact h.2 _ (List.mem_of_getElem? hu) q rfl
 
 private theorem labellingSize_initialLabelling (n : ℕ) (M : List (ℕ × ℕ)) :
     LabellingSize n 0 (initialLabelling n M) := by
@@ -289,19 +278,16 @@ private theorem le_length_encRound (x : List Bool × ℕ × List (ℕ × ℕ)) :
 
 private theorem labelling_size_le_cubic {n i N : ℕ} (hi : i ≤ n) (hn : n ≤ N) :
     n * (2 * (1 + i * (6 * n + 1)) + 1) ≤ 15 * (N + 1) ^ 3 := by
-  have h1 : n * (2 * (1 + i * (6 * n + 1)) + 1) ≤ N * (2 * (1 + N * (6 * N + 1)) + 1) := by
-    gcongr
-    · omega
-  refine h1.trans ?_
-  ring_nf
-  omega
+  refine (?_ : _ ≤ N * (2 * (1 + N * (6 * N + 1)) + 1)).trans ?_
+  · gcongr
+    omega
+  · ring_nf
+    omega
 
 private theorem computableInPolyTime_labelling : ComputableInPolyTime
     (fun x : List Bool × ℕ × List (ℕ × ℕ) => labelling x.1 x.2.1 x.2.2) encRound
       encLabelling := by
-  have hcount : ComputableInPolyTime (fun x : List Bool × ℕ × List (ℕ × ℕ) => x.2.1)
-      encRound encUnary := by fun_prop
-  refine ComputableInPolyTime.iterateWith ComputableInPolyTime.id' hcount
+  refine ComputableInPolyTime.iterateWith ComputableInPolyTime.id' (by fun_prop)
     computableInPolyTime_initialLabelling computableInPolyTime_labelStep
     (bound := fun x => 15 * ((encRound x).length + 1) ^ 3)
     (PolyBounded.of_forall_le 15 3 fun _ => le_rfl) fun x i hi => ?_
@@ -332,38 +318,28 @@ private theorem augmentStep_path_size (w : List Bool) (n : ℕ) (M : List (ℕ �
 private theorem computableInPolyTime_augmentStep : ComputableInPolyTime
     (fun x : List Bool × ℕ × List (ℕ × ℕ) => augmentStep x.1 x.2.1 x.2.2) encRound
       (encList encEdge) := by
-  have hP : ComputableInPolyTime
-      (fun x : List Bool × ℕ × List (ℕ × ℕ) =>
-        augmentingPaths x.1 x.2.1 x.2.2 (labelling x.1 x.2.1 x.2.2))
-      encRound (encList (encList encEdge)) :=
-    computableInPolyTime_augmentingPaths.comp'
-      (ComputableInPolyTime.id'.prod computableInPolyTime_labelling)
   have hp : ComputableInPolyTime
       (fun x : List Bool × ℕ × List (ℕ × ℕ) =>
         (augmentingPaths x.1 x.2.1 x.2.2 (labelling x.1 x.2.1 x.2.2)).headD [])
-      encRound (encList encEdge) := (ComputableInPolyTime.headD []).comp' hP
-  have hM : ComputableInPolyTime (fun x : List Bool × ℕ × List (ℕ × ℕ) => x.2.2)
-      encRound (encList encEdge) := by fun_prop
-  exact computableInPolyTime_augmentAlong.comp' (hM.prod hp)
+      encRound (encList encEdge) :=
+    (ComputableInPolyTime.headD []).comp'
+      (computableInPolyTime_augmentingPaths.comp'
+        (ComputableInPolyTime.id'.prod computableInPolyTime_labelling))
+  have h : ComputableInPolyTime (fun p : List (ℕ × ℕ) × List (ℕ × ℕ) => augmentAlong p.1 p.2)
+      (encPair (encList encEdge) (encList encEdge)) (encList encEdge) := by
+    polytime [augmentAlong]
+  exact h.comp' (ComputableInPolyTime.prod (by polytime) hp)
+
+attribute [local fun_prop] computableInPolyTime_augmentStep
 
 /-- **A maximum bipartite matching is polynomial-time computable** from the word and the unary
 side length, with the matching written as a list of unary pairs. -/
 theorem computableInPolyTime_maximumMatching :
     ComputableInPolyTime (fun x : List Bool × ℕ => maximumMatching x.1 x.2)
       (encPair encBits encUnary) encUnaryEdges := by
-  have hstep : ComputableInPolyTime
-      (fun p : (List Bool × ℕ) × List (ℕ × ℕ) => augmentStep p.1.1 p.1.2 p.2)
-      (encPair (encPair encBits encUnary) (encList encEdge)) (encList encEdge) := by
-    have hre : ComputableInPolyTime
-        (fun p : (List Bool × ℕ) × List (ℕ × ℕ) => (p.1.1, p.1.2, p.2))
-        (encPair (encPair encBits encUnary) (encList encEdge)) encRound := by fun_prop
-    -- `have` then `exact`: elaborating the composite against the goal directly unfolds
-    -- `augmentStep` and times out.
-    have h := computableInPolyTime_augmentStep.comp' hre
-    exact h
   refine ComputableInPolyTime.iterateWith_of_bounded_growth ComputableInPolyTime.id'
     (ComputableInPolyTime.snd encBits encUnary) (ComputableInPolyTime.const [])
-    hstep (growth := fun x => (x.2 + 1) * (6 * x.2 + 1)) ?_ fun x M => ?_
+    (by polytime) (growth := fun x => (x.2 + 1) * (6 * x.2 + 1)) ?_ fun x M => ?_
   · refine PolyBounded.of_forall_le 7 2 fun x => ?_
     have : x.2 ≤ (encPair encBits encUnary x).length := by
       have := length_le_encPair_right encBits encUnary x
@@ -379,18 +355,12 @@ theorem computableInPolyTime_maximumMatching :
     simp only [encUnaryEdges, encEdge] at h1 h2 ⊢
     omega
 
-private theorem computableInPolyTime_acceptsAt : ComputableInPolyTime
-    (fun p : (List Bool × ℕ) × List (ℕ × ℕ) => acceptsAt p.1.1 p.1.2 p.2)
-    (encPair (encPair encBits encUnary) (encList encEdge)) encBool := by
-  simp only [acceptsAt]
-  fun_prop
+attribute [local fun_prop] computableInPolyTime_maximumMatching
 
 private theorem computableInPolyTime_deciderAt :
     ComputableInPolyTime (fun x : List Bool × ℕ => deciderAt x.1 x.2)
       (encPair encBits encUnary) encBool := by
-  have h := computableInPolyTime_acceptsAt.comp'
-    (ComputableInPolyTime.id'.prod computableInPolyTime_maximumMatching)
-  exact h
+  polytime [deciderAt, acceptsAt]
 
 private theorem computableInPolyTime_sqrt_length :
     ComputableInPolyTime (fun w : List Bool => w.length.sqrt) encBits encUnary := by
@@ -399,11 +369,11 @@ private theorem computableInPolyTime_sqrt_length :
   exact ComputableInPolyTime.binary_sqrt'
     (ComputableInPolyTime.unary_to_binary.comp' ComputableInPolyTime.length_bits)
 
+attribute [local fun_prop] computableInPolyTime_deciderAt computableInPolyTime_sqrt_length
+
 /-- **The decider runs in polynomial time** on a multi-tape Turing machine. -/
 theorem computableInPolyTime_decider : ComputableInPolyTime decider encBits encBool := by
-  have h := computableInPolyTime_deciderAt.comp'
-    (ComputableInPolyTime.id'.prod computableInPolyTime_sqrt_length)
-  exact h
+  polytime [decider]
 
 /-! ### Correctness -/
 
@@ -486,19 +456,13 @@ private theorem mem_labelCandidates {w : List Bool} {n : ℕ} {M : List (ℕ × 
       (lab.getD u' none).isSome ∧ adj w n u' v = true ∧
         q = (lab.getD u' none).getD [] ++ [(u', v)] := by
   simp only [labelCandidates, List.mem_flatMap, List.mem_range]
-  constructor
-  · rintro ⟨v, hv, hq⟩
-    split at hq
-    · rename_i hc
-      simp only [List.mem_map, List.mem_filter, List.mem_range, Bool.and_eq_true] at hq
-      obtain ⟨u', ⟨hu', hs, ha⟩, rfl⟩ := hq
-      exact ⟨v, hv, of_decide_eq_true hc, u', hu', hs, ha, rfl⟩
-    · simp at hq
-  · rintro ⟨v, hv, hM, u', hu', hs, ha, rfl⟩
-    refine ⟨v, hv, ?_⟩
-    rw [ite_eq_left (decide_eq_true hM)]
-    simp only [List.mem_map, List.mem_filter, List.mem_range, Bool.and_eq_true]
-    exact ⟨u', ⟨hu', hs, ha⟩, rfl⟩
+  refine exists_congr fun v => and_congr_right fun _ => ?_
+  by_cases hM : (u, v) ∈ M
+  · simp only [hM, decide_true, ↓reduceIte, List.mem_map, List.mem_filter, List.mem_range,
+      Bool.and_eq_true, true_and]
+    exact ⟨fun ⟨u', ⟨hu', hs, ha⟩, hq⟩ => ⟨u', hu', hs, ha, hq.symm⟩,
+      fun ⟨u', hu', hs, ha, hq⟩ => ⟨u', ⟨hu', hs, ha⟩, hq.symm⟩⟩
+  · simp [hM]
 
 private theorem labelInv_labelStep {w : List Bool} {n : ℕ} {M : List (ℕ × ℕ)} {t : ℕ}
     {lab : Labelling} (h : LabelInv w n M t lab) :
@@ -726,12 +690,9 @@ private theorem deciderAt_eq_true_iff (w : List Bool) (n : ℕ) :
 /-- **The decider decides bipartite perfect matching.** -/
 theorem decider_eq_true_iff (w : List Bool) : decider w = true ↔ w ∈ BipartitePerfectMatching := by
   rw [decider, deciderAt_eq_true_iff, mem_iff]
-  constructor
-  · exact fun h => ⟨_, h⟩
-  · rintro ⟨n, hn, h⟩
-    have hs : w.length.sqrt = n := by rw [← hn, Nat.sqrt_eq]
-    rw [hs]
-    exact ⟨hn, h⟩
+  refine ⟨fun h => ⟨_, h⟩, fun ⟨n, hn, h⟩ => ?_⟩
+  rw [← hn, Nat.sqrt_eq]
+  exact ⟨rfl, h⟩
 
 end Correctness
 

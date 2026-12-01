@@ -70,8 +70,8 @@ example (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) (m : ℕ) (sk msg : L
       let r ← ProbOracleComp.sample (F.sampleExp n d)
       let rBits := (r % F.order d).bits
       let t := F.schnorrCommitBits (d, rBits)
-      let answer ← ProbOracleComp.query ((), encPair encBits encBits (msg, t))
-      return encPair encBits encBits (F.schnorrSignCoins (d, sk, msg, rBits, answer.take m))) :=
+      let answer ← ProbOracleComp.query ((), encProd encBits encBits (msg, t))
+      return encProd encBits encBits (F.schnorrSignCoins (d, sk, msg, rBits, answer.take m))) :=
   rfl
 
 private def d23 : schnorrGroups.Desc :=
@@ -111,14 +111,14 @@ example (n : ℕ) (msg : List Bool) :
 -- Fixing `(d23, 3)` via `IsOraclePPTOn.preprocess` preserves the uniform strict oracle-PPT
 -- certificate of `schnorrLeakedNonceWordAdversary`.
 example :
-    IsOraclePPTOn (encPair encBits (encPair encBits encBits)) encBits
+    IsOraclePPTOn (encProd encBits (encProd encBits encBits)) encBits
       (fun x : List Bool × List Bool × List Bool =>
         schnorrGroups.schnorrLeakedNonceWordAdversary (d23, 3, x.1, x.2.1, x.2.2)) := by
   have hpre : ComputableInPolyTime
       (fun x : List Bool × List Bool × List Bool => (d23, 3, x.1, x.2.1, x.2.2))
-      (encPair encBits (encPair encBits encBits))
-      (encPair schnorrGroups.encDesc
-        (encPair encUnary (encPair encBits (encPair encBits encBits)))) := by
+      (encProd encBits (encProd encBits encBits))
+      (encProd schnorrGroups.encDesc
+        (encProd encUnary (encProd encBits (encProd encBits encBits)))) := by
     fun_prop
   exact (schnorrGroups.isOraclePPTOn_schnorrLeakedNonceWordAdversary).preprocess hpre
 
