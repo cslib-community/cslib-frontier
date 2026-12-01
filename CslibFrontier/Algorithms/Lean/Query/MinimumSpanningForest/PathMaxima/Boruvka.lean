@@ -36,24 +36,25 @@ contains two active blocks of level `l`, so their number at least halves from on
 next (`ForestBoruvka.two_mul_card_active_succ_le`). These blocks, with the selected edges as
 parent edges, form King's full branching tree.
 
-### Why this is separate from the contracting Borůvka steps of #8325 (milestone M1)
+### Why this is separate from `Cslib.Query.boruvka`
 
-Milestone M1 of #8325 implements Borůvka steps on general multigraphs by contracting after each
-step. This module keeps a separate, forest-specific implementation for three reasons.
+`CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Boruvka` implements Borůvka steps
+(`Cslib.Query.boruvkaStep`, `Cslib.Query.boruvka`) on general multigraphs by contracting after
+each step. This module keeps a separate, forest-specific implementation for three reasons.
 
-* **The selections.** M1's step returns only the set of selected edges. The per-vertex choice
-  stays internal, and so do its specification lemmas. King's tree needs, at every level, which
-  edge each block selected.
-* **The vertex maps.** M1 represents a level by a contracted multigraph
+* **The selections.** `Cslib.Query.boruvkaStep` returns only the set of selected edges. The
+  per-vertex choice stays internal, and so do its specification lemmas. King's tree needs, at every
+  level, which edge each block selected.
+* **The vertex maps.** `Cslib.Query.boruvka` represents a level by a contracted multigraph
   `Sym2.map proj ∘ ends`, whose representative map is recomposed at each step. King's reduction
   and the chain labels are statements about blocks of the original vertices under `Joins` in the
-  original `ends`. Running the chain maxima on M1's levels would mean carrying every block
-  statement through `joins_map_iff` and composed representative maps. M1's support halving would
+  original `ends`. Running the chain maxima on those levels would mean carrying every block
+  statement through `joins_map_iff` and composed representative maps. Its support halving would
   also need a lemma that the support count does not depend on the choice of representatives.
-* **The counting.** M1 bounds a step by `2 · #S` for its input edges `S`. A linear total over all
-  levels still needs the forest-specific bound of those edges by the active blocks
-  (`ForestBoruvka.countQueries_phase_le`, by `IsAcyclic.card_le` after contraction). So the
-  forest-specific counting stays in this module either way.
+* **The counting.** `Cslib.Query.boruvkaStep` bounds a step by `2 · #S` for its input edges `S`.
+  A linear total over all levels still needs the forest-specific bound of those edges by the
+  active blocks (`ForestBoruvka.countQueries_phase_le`, by `IsAcyclic.card_le` after contraction).
+  So the forest-specific counting stays in this module either way.
 
 Here the levels are the edge sets themselves, and the blocks and selections are read off them
 directly. This keeps King's reduction in the language of threshold connectivity that the
@@ -66,8 +67,8 @@ statement of `Cslib.Query.pathMaxima_eq_some_iff` uses.
   edges, the edges of `F` leaving a block, and the blocks that some edge of `F` leaves.
 * `Cslib.Query.ForestBoruvka.phase`, `Cslib.Query.ForestBoruvka.levels`: a Borůvka phase, and the
   levels of `k` phases.
-* `Cslib.Query.ForestBoruvka.step`, `Cslib.Query.ForestBoruvka.levelSet`: the same as functions of
-  the oracle.
+* `Cslib.Query.ForestBoruvka.levelSet`: the selected edge set at level `l` as a function of the
+  oracle.
 
 ## Main results
 
@@ -102,7 +103,7 @@ variable {V E : Type} [DecidableEq V] [DecidableEq E] (ends : E → Sym2 V) (F :
 /-! ### Blocks and the edges leaving them -/
 
 /-- The ends of the edges of `F`. -/
-def verts : Finset V :=
+private def verts : Finset V :=
   F.biUnion fun e => (ends e).toFinset
 
 open scoped Classical in
@@ -159,7 +160,7 @@ private theorem mem_verts_of_ends_eq {e : E} (he : e ∈ F) {x y : V} (h : ends 
 
 omit [DecidableEq E] in
 /-- Distinct vertices joined by edges of `F` are ends of edges of `F`. -/
-theorem mem_verts_of_joins {S : Finset E} (hS : S ⊆ F) {x y : V}
+private theorem mem_verts_of_joins {S : Finset E} (hS : S ⊆ F) {x y : V}
     (h : Joins ends (S : Set E) x y) (hxy : x ≠ y) : y ∈ verts ends F := by
   rcases Relation.ReflTransGen.cases_tail h with rfl | ⟨b, -, e, he, hby⟩
   · exact absurd rfl hxy
@@ -199,7 +200,7 @@ theorem eq_block_of_mem {S : Finset E} (hS : S ⊆ F) {b : Finset V}
   exact (block_eq_iff hS).2 ((mem_block hS).1 hx)
 
 omit [DecidableEq E] in
-theorem block_mem_blocks {S : Finset E} {x : V} (hx : x ∈ verts ends F) :
+private theorem block_mem_blocks {S : Finset E} {x : V} (hx : x ∈ verts ends F) :
     block ends F S x ∈ blocks ends F S :=
   mem_image_of_mem _ hx
 
@@ -238,7 +239,7 @@ private theorem eval_phase (oracle : {ι : Type} → LEQuery E ι → ι) (S : F
 
 variable (ends F) in
 /-- The Borůvka step against `oracle`: the edges `S` together with those its blocks select. -/
-noncomputable def step (oracle : {ι : Type} → LEQuery E ι → ι) (S : Finset E) :
+private noncomputable def step (oracle : {ι : Type} → LEQuery E ι → ι) (S : Finset E) :
     Finset E :=
   next ends F S ((phase ends F S).eval oracle)
 
@@ -349,7 +350,7 @@ section Levels
 
 variable {W : Type} [LinearOrder W] {w : E → W} {oracle : {ι : Type} → LEQuery E ι → ι}
 
-theorem mem_step {S : Finset E} {e : E} :
+private theorem mem_step {S : Finset E} {e : E} :
     e ∈ step ends F oracle S ↔
       e ∈ S ∨ ∃ b ∈ blocks ends F S, (phase ends F S).eval oracle b = some e := by
   simp [step, next]
@@ -381,9 +382,18 @@ theorem countQueries_levels_empty (oracle : {ι : Type} → LEQuery E ι → ι)
 theorem levelSet_zero : levelSet ends F oracle 0 = ∅ := by
   rw [levelSet, Function.iterate_zero_apply]
 
-theorem levelSet_succ (l : ℕ) : levelSet ends F oracle (l + 1) =
+private theorem levelSet_succ (l : ℕ) : levelSet ends F oracle (l + 1) =
     step ends F oracle (levelSet ends F oracle l) := by
   rw [levelSet, levelSet, Function.iterate_succ_apply']
+
+/-- The edges at level `l + 1` are those at level `l` together with those selected by blocks of
+level `l`. -/
+theorem mem_levelSet_succ {l : ℕ} {e : E} :
+    e ∈ levelSet ends F oracle (l + 1) ↔
+      e ∈ levelSet ends F oracle l ∨
+        ∃ b ∈ blocks ends F (levelSet ends F oracle l),
+          (phase ends F (levelSet ends F oracle l)).eval oracle b = some e := by
+  rw [levelSet_succ, mem_step]
 
 theorem levelSet_subset (horacle : ∀ a b, oracle (.le a b) = decide (w a ≤ w b))
     (l : ℕ) : levelSet ends F oracle l ⊆ F := by
@@ -406,7 +416,7 @@ private theorem step_eq_of_active_eq_empty {S : Finset E}
   · have hl : leaving ends F b = ∅ := by
       by_contra hne
       have : b ∈ active ends F S :=
-        mem_active.2 ⟨hb, nonempty_iff_ne_empty.2 hne⟩
+        mem_active.2 ⟨hb, ne_empty_iff_nonempty.1 hne⟩
       simp [h] at this
     rw [phase_eval_eq_none hl] at hbe
     cases hbe
@@ -437,7 +447,7 @@ theorem active_levelSet_card
       · right; rwa [step_eq_of_active_eq_empty hA]
       · left
         have := card_lt_card_step horacle (levelSet_subset horacle l)
-          (nonempty_iff_ne_empty.2 hA)
+          (ne_empty_iff_nonempty.1 hA)
         have := ih.resolve_right hA
         omega
   refine (key #F).elim (fun hcard => ?_) id
@@ -448,18 +458,24 @@ theorem active_levelSet_card
   exact notMem_leaving subset_rfl hb (mem_leaving.1 he).1 he
 
 omit [DecidableEq E] in
+/-- If `F` joins `x` and `y` but `S ⊆ F` does not, then the block of `x` is active. -/
+theorem block_mem_active_of_not_joins {S : Finset E} (hS : S ⊆ F) {x y : V}
+    (hxy : Joins ends (F : Set E) x y) (hn : ¬Joins ends (S : Set E) x y) :
+    block ends F S x ∈ active ends F S := by
+  have hx : x ∈ verts ends F :=
+    mem_verts_of_joins subset_rfl hxy.symm fun h => hn (h ▸ Joins.refl _)
+  obtain ⟨e, -, he⟩ := exists_mem_leaving subset_rfl hxy (mem_block_self S x)
+    (fun hy => hn ((mem_block hS).1 hy))
+  exact mem_active.2 ⟨block_mem_blocks hx, ⟨e, he⟩⟩
+
+omit [DecidableEq E] in
 /-- When no edge of `F` leaves a block of `S ⊆ F`, the edges `S` join all vertices that `F`
 joins. -/
 theorem joins_of_active_eq_empty {S : Finset E} (hS : S ⊆ F)
     (h : active ends F S = ∅) {x y : V} (hxy : Joins ends (F : Set E) x y) :
     Joins ends (S : Set E) x y := by
   by_contra hn
-  have hx : x ∈ verts ends F :=
-    mem_verts_of_joins subset_rfl hxy.symm fun h => hn (h ▸ Joins.refl _)
-  obtain ⟨e, -, he⟩ := exists_mem_leaving subset_rfl hxy (mem_block_self S x)
-    (fun hy => hn ((mem_block hS).1 hy))
-  have : block ends F S x ∈ active ends F S :=
-    mem_active.2 ⟨block_mem_blocks hx, ⟨e, he⟩⟩
+  have := block_mem_active_of_not_joins hS hxy hn
   simp [h] at this
 
 end Levels
@@ -467,19 +483,6 @@ end Levels
 /-! ### Counting on a forest -/
 
 section Counting
-
-/-- An edge of `F` leaves at most two blocks of `S`: those of its ends. -/
-private theorem card_filter_mem_leaving_le {S : Finset E} (hS : S ⊆ F) (e : E) :
-    #{b ∈ blocks ends F S | e ∈ leaving ends F b} ≤ 2 := by
-  calc #{b ∈ blocks ends F S | e ∈ leaving ends F b}
-      ≤ #((ends e).toFinset.image (block ends F S)) := by
-        refine card_le_card fun b hb => ?_
-        obtain ⟨hbS, hl⟩ := mem_filter.1 hb
-        obtain ⟨-, x, hx, y, -, hxy⟩ := mem_leaving.1 hl
-        exact mem_image.2 ⟨x, by simp [Sym2.mem_toFinset, hxy],
-          (eq_block_of_mem hS hbS hx).symm⟩
-    _ ≤ #(ends e).toFinset := card_image_le
-    _ ≤ 2 := by rw [Sym2.card_toFinset]; split_ifs <;> omega
 
 variable (ends F) in
 /-- The edges leaving some block of `S`. -/
@@ -491,16 +494,16 @@ twice the edges leaving some block. -/
 private theorem sum_card_leaving_le {S : Finset E} (hS : S ⊆ F) :
     ∑ b ∈ blocks ends F S, #(leaving ends F b) ≤ 2 * #(crossing ends F S) := by
   classical
-  have h1 : ∀ b ∈ blocks ends F S, #(leaving ends F b) =
-      ∑ e ∈ crossing ends F S, if e ∈ leaving ends F b then 1 else 0 := by
-    intro b hb
-    have hsub : leaving ends F b ⊆ crossing ends F S := by
-      unfold crossing; exact subset_biUnion_of_mem _ hb
-    rw [← card_filter, filter_mem_eq_inter, inter_eq_right.2 hsub]
-  rw [sum_congr rfl h1, sum_comm, mul_comm, ← smul_eq_mul, ← sum_const]
-  refine sum_le_sum fun e _ => ?_
-  rw [← card_filter]
-  exact card_filter_mem_leaving_le hS e
+  calc ∑ b ∈ blocks ends F S, #(leaving ends F b)
+      ≤ ∑ b ∈ blocks ends F S,
+          #{e ∈ crossing ends F S | b ∈ (Sym2.map (block ends F S) ∘ ends) e} := by
+        refine sum_le_sum fun b hb => card_le_card fun e he => mem_filter.2 ?_
+        refine ⟨mem_biUnion.2 ⟨b, hb, he⟩, ?_⟩
+        obtain ⟨-, x, hx, y, -, hxy⟩ := mem_leaving.1 he
+        exact Sym2.mem_map.2 ⟨x, by simp [hxy], (eq_block_of_mem hS hb hx).symm⟩
+    _ ≤ 2 * #(crossing ends F S) :=
+        sum_card_incident_le (Sym2.map (block ends F S) ∘ ends)
+          (crossing ends F S) (blocks ends F S)
 
 /-- **The edges leaving blocks of a forest.** If `F` is acyclic, the edges leaving blocks of
 `S ⊆ F` form an acyclic set once each block is contracted to a vertex, so there are fewer of them

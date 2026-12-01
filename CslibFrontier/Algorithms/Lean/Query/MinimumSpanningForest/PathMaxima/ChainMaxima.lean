@@ -12,6 +12,8 @@ public import CslibFrontier.Algorithms.Lean.Query.BinarySearch
 public import CslibFrontier.Algorithms.Lean.Query.FreeM.Tabulate
 public import Cslib.Algorithms.Lean.Query.Sort.LEQuery
 public import Mathlib.Data.Finset.Card
+import CslibFrontier.Foundations.Data.Nat.BigOperators
+import CslibFrontier.Foundations.Data.Nat.RecursionTree
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Tactic.Positivity
@@ -337,13 +339,6 @@ private theorem log_le_add_div (s l : ℕ) : Nat.log 2 s ≤ l + s / 2 ^ l := by
   generalize 2 ^ (Nat.log 2 s - l) = p at h2 h3
   omega
 
-private theorem sum_map_div_le {ι : Type} (f : ι → ℕ) (d : ℕ) :
-    ∀ l : List ι, (l.map fun x => f x / d).sum ≤ (l.map f).sum / d
-  | [] => by simp
-  | a :: l => by
-    simp only [List.map_cons, List.sum_cons]
-    exact (Nat.add_le_add_left (sum_map_div_le f d l) _).trans Nat.div_add_div_le_add_div
-
 /-- The sizes of the fibres of `f` over its distinct values add up to the length of the list. -/
 private theorem sum_length_filter_dedup {ι : Type} (f : ι → γ) (l : List ι) :
     ((l.map f).dedup.map fun c => (l.filter fun h => f h = c).length).sum = l.length := by
@@ -352,19 +347,6 @@ private theorem sum_length_filter_dedup {ι : Type} (f : ι → γ) (l : List ι
     rw [List.count_eq_countP, List.countP_map, List.countP_eq_length_filter]
     rfl
   simp only [hc, List.sum_map_count_dedup_eq_length, List.length_map]
-
-/-- `∑_{l < d} a / 2 ^ l ≤ 2 a`. -/
-private theorem sum_div_two_pow_le : ∀ (d a : ℕ), ∑ l ∈ Finset.range d, a / 2 ^ l ≤ 2 * a
-  | 0, a => by simp
-  | d + 1, a => by
-    rw [Finset.sum_range_succ']
-    have hs : ∀ l ∈ Finset.range d, a / 2 ^ (l + 1) = a / 2 / 2 ^ l := fun l _ => by
-      rw [Nat.div_div_eq_div_mul, pow_succ']
-    rw [Finset.sum_congr rfl hs]
-    have := sum_div_two_pow_le d (a / 2)
-    have : 2 * (a / 2) ≤ a := Nat.mul_div_le a 2
-    simp only [pow_zero, Nat.div_one]
-    omega
 
 /-- When the counts `N l` at least halve from each level to the next, the counts weighted by
 `l + 1` add up to at most `4 N 0`; in general, from level `i` on, to at most `(2 i + 4) N i`. -/
@@ -430,7 +412,12 @@ private theorem levelCost_le (i : ℕ) :
           ((liveLabels lab qs i).map fun c => (liveIn lab qs i c).length / 2 ^ i).sum := by
         rw [List.sum_map_add, List.map_const', List.sum_replicate, smul_eq_mul, mul_comm]
     _ ≤ (i + 1) * (liveLabels lab qs i).length + qs.length / 2 ^ i := by
-        refine Nat.add_le_add_left ((sum_map_div_le _ _ _).trans (Nat.div_le_div_right ?_)) _
+        have hnodup : (liveLabels lab qs i).Nodup := List.nodup_dedup _
+        have hdiv : ((liveLabels lab qs i).map fun c => (liveIn lab qs i c).length / 2 ^ i).sum ≤
+            ((liveLabels lab qs i).map fun c => (liveIn lab qs i c).length).sum / 2 ^ i := by
+          rw [← List.sum_toFinset _ hnodup, ← List.sum_toFinset _ hnodup]
+          exact Nat.sum_div_le_sum_div _ _ _
+        refine Nat.add_le_add_left (hdiv.trans (Nat.div_le_div_right ?_)) _
         have := sum_length_filter_dedup (fun h => lab i h.point) (live qs i)
         simp only [liveIn, List.length_mergeSort] at this ⊢
         rw [liveLabels, this]
@@ -465,7 +452,7 @@ theorem countQueries_chainMaxima_le (oracle : {ι : Type} → LEQuery E ι → �
     _ ≤ 4 * N 0 + 2 * qs.length := by
         rw [Finset.sum_add_distrib]
         have h1 := sum_mul_le_of_halving hhalf K 0
-        have h2 := sum_div_two_pow_le K qs.length
+        have h2 := Nat.sum_div_two_pow_le qs.length K
         simp only [mul_zero, zero_add] at h1 ⊢
         omega
 
