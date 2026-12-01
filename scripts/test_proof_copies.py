@@ -95,6 +95,7 @@ class ScanTests(unittest.TestCase):
             "theorem tricky (x : Nat) (h : x < 5) : x ≤ 5 := by\n"
             "  · by\n"
             "  have h1 := (x + 1)⁻¹\n"
+            "  have h2 := «unclosed\n"
             "  have «quoted» := (Nat.add_comm\n"
             "    (x + 1) 2)\n"
             "  refine ?_ <;>\n"
@@ -103,7 +104,7 @@ class ScanTests(unittest.TestCase):
         expected = [[line.shape for line in p.lines]
                     for p in pc.scan_file(text, "CslibFrontier/A.lean") if len(p.lines) >= 4]
         self.assertEqual(pc.scan_shapes(text, 4), expected)
-        self.assertEqual(len(expected[0]), 4)
+        self.assertEqual(len(expected[0]), 5)
 
 
 class DetectionTests(unittest.TestCase):
@@ -193,6 +194,59 @@ class DetectionTests(unittest.TestCase):
                                   scope="repo", max_copies=3)
         self.assertEqual(examined, 2)
         self.assertEqual([(c.a.name, c.b.name) for c in found], [("exam_rare", "bg_rare")])
+
+    def test_subset_repo_scan_matches_full_scan_when_bg_precedes_exam(self) -> None:
+        # When `bg_file < exam_file` alphabetically and one side binds `V` locally while the
+        # other uses a section `variable`, `score()` is asymmetric in `(copy.a, copy.b)` and
+        # `Copy.swapped()` reverses `renamed` without re-sorting. Sorting `exam_proofs + bg_proofs`
+        # by path keeps subset `--base` mode identical to full-repo scanning in `weight`,
+        # `substantive`, `renamed` ordering, and `reportable()` boundary decisions.
+        def body(lem1: str, lem2: str) -> str:
+            return (f"  have h1 := accepts_mono V (Nat.le_of_lt_succ h)\n"
+                    f"  rw [accepts_def V, {lem1}, Nat.add_sub_cancel] at h1\n"
+                    f"  refine Nat.le_trans (bound_le V 1) (Nat.le_add_right 5 1)\n"
+                    f"  have h2 := {lem2} V n\n"
+                    f"  exact Nat.succ_le_succ (Nat.zero_le (List.length (List.replicate 3 true)))\n")
+
+        bg_path = "CslibFrontier/Alpha/Bg.lean"
+        exam_path = "CslibFrontier/Zeta/Exam.lean"
+        # Cross-ordered constant renamings make `renamed` tuple ordering orientation-sensitive.
+        self.write(bg_path, "variable (V : Verifier)\n\n"
+                   + theorem("bg_thm", body("Nat.add_comm", "Nat.mul_assoc")))
+        self.write(exam_path,
+                   theorem("exam_thm", body("Nat.mul_comm", "Nat.add_assoc")).replace(
+                       "(n : Nat)", "(V : Verifier) (n : Nat)"))
+
+        full_all, _ = pc.find(self.root, [bg_path, exam_path], None, scope="repo")
+        sub_all, _ = pc.find(self.root, [exam_path], None, scope="repo")
+        self.assertEqual(len(full_all), 1)
+        self.assertEqual(len(sub_all), 1)
+        # In full scan, `bg_thm` is `a` and `exam_thm` is `b`; in subset scan, `exam_thm` is
+        # swapped to `a`, so `sub_all[0]` must equal `full_all[0].swapped()` on every field.
+        full_swapped = full_all[0].swapped()
+        self.assertEqual(
+            (sub_all[0].a.path, sub_all[0].a.name, sub_all[0].b.path, sub_all[0].b.name,
+             sub_all[0].weight, sub_all[0].substantive, sub_all[0].renamed),
+            (full_swapped.a.path, full_swapped.a.name, full_swapped.b.path, full_swapped.b.name,
+             full_swapped.weight, full_swapped.substantive, full_swapped.renamed),
+        )
+        # Confirm both orientations genuinely diverge in `weight` and `renamed` ordering, and
+        # check `reportable()` parity at a `min_weight` strictly between the two weights.
+        bg_proof = pc.scan_file((self.root / bg_path).read_text(), bg_path)[0]
+        exam_proof = pc.scan_file((self.root / exam_path).read_text(), exam_path)[0]
+        bg_first = pc.score(pc.Copy(bg_proof, exam_proof, 0, 0, 5))
+        exam_first = pc.score(pc.Copy(exam_proof, bg_proof, 0, 0, 5))
+        self.assertNotEqual(bg_first.weight, exam_first.weight)
+        self.assertNotEqual(bg_first.swapped().renamed, exam_first.renamed)
+        mid = min(bg_first.weight, exam_first.weight) + 1
+        self.assertLessEqual(mid, max(bg_first.weight, exam_first.weight))
+        full_mid, _ = pc.find(self.root, [bg_path, exam_path], None, scope="repo", min_weight=mid)
+        sub_mid, _ = pc.find(self.root, [exam_path], None, scope="repo", min_weight=mid)
+        self.assertEqual(len(sub_mid), len(full_mid))
+        self.assertEqual(
+            [(c.a.path, c.b.path, c.weight, c.substantive, c.renamed) for c in sub_mid],
+            [(c.b.path, c.a.path, c.weight, c.substantive, c.swapped().renamed) for c in full_mid],
+        )
 
     def test_renamed_constants(self) -> None:
         self.write("CslibFrontier/Area/A.lean", theorem("first", block()),

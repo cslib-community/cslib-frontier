@@ -337,7 +337,7 @@ def line_shape(words: list[str]) -> int | None:
                 shape.append("#")
             else:
                 shape.append(word)
-        elif c == "«" or _IDENT_START(c):
+        elif (c == "«" and len(word) > 1) or _IDENT_START(c):
             shape.append(word if word in KEYWORDS else "?")
         elif _NUM_START(c):
             shape.append("#")
@@ -752,8 +752,8 @@ def find(root: Path, paths: list[str], changed: dict[str, list[tuple[int, int]] 
                 if allowed:
                     needed_bg = sorted({rel for w in allowed for rel in win_files.get(w, ())})
                     bg_proofs = _scan_files(root, needed_bg)
-                    found = select(exam_proofs + bg_proofs, exam_set, changed,
-                                   allowed=allowed, **thresholds)
+                    found = select(sorted(exam_proofs + bg_proofs, key=lambda p: p.path),
+                                   exam_set, changed, allowed=allowed, **thresholds)
     found.sort(key=lambda c: (-c.weight, c.a.path, c.span()))
     return found, examined
 
