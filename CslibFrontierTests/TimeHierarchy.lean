@@ -5,7 +5,8 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 
 /-! Decoding descriptions from malformed, empty and padded words, the binary clock, the diagonal
 on the padded descriptions of concrete accepting and rejecting machines, and the exponential
@@ -23,11 +24,11 @@ example (l : List (List Bool)) :
     frames (frame [false] ++ frame []) = [[false], []] ∧
     frames [true, true] = [[true]] ∧
     frames (encList encBits l) = l ∧
-    (decodeDesc (unframe (frame (eDesc ⟨2, 3, []⟩) ++ [true, false]))).q₀ = 3 :=
+    (decodeDesc (undelimit (frame (eDesc ⟨2, 3, []⟩) ++ [true, false]))).q₀ = 3 :=
   ⟨by rw [frames_frame_append, ← List.append_nil (frame []), frames_frame_append, frames_nil],
-   by rw [frames_of_ne_nil (by simp)]; simp [unframe, dropFrame],
+   by rw [frames_of_ne_nil (by simp)]; simp [undelimit, dropDelimited],
    (frames_encList encBits l).trans (List.map_id l),
-   by rw [decodeDesc_unframe_frame_append]⟩
+   by rw [decodeDesc_undelimit_delimit_append]⟩
 
 /-- Decoding malformed and empty words: `[]`, a lone marker `[true]`, and an unclosed unary number
 `[false, true, true]`. -/
@@ -37,7 +38,7 @@ example :
     decodeDesc [false, true, true] = ⟨0, 1, []⟩ := by
   refine ⟨?_, ?_, ?_⟩ <;>
     simp [decodeDesc, descDecoder, Decoder.map, Decoder.pair, Decoder.list, Decoder.unary,
-      unframe, dropFrame]
+      undelimit, dropDelimited]
 
 /-- Every word decodes to a description of polynomial encoded length. -/
 example : ∃ e c : ℕ, ∀ w : List Bool, (eDesc (decodeDesc w)).length ≤ c * (w.length + 1) ^ e := by
@@ -97,7 +98,7 @@ example (c d : ℕ) (s : List Bool → ℕ) :
       (fun x => c₀ * (2 ^ (4 * x.length) + 1)) fun x => c₀ * (2 ^ (2 * x.length) + 1)) ∧
     ¬ComputableInPolyTime diagonal encBits encBool ∧
     ¬ComputableInTimeAndSpace diagonal encBits encBool (fun x => c * (x.length + 1) ^ d) s := by
-  obtain ⟨c₀, h, -⟩ := computableInO_diagonal.tidy
+  obtain ⟨c₀, h, -⟩ := Internal.NormalForm.inO computableInO_diagonal
   exact ⟨⟨c₀, h⟩,
     fun hp => diagonal_notMem_P ⟨diagonal, hp, fun _ => Iff.rfl⟩,
     not_computableInTimeAndSpace_diagonal (.of_forall_le c d fun _ => le_rfl)⟩

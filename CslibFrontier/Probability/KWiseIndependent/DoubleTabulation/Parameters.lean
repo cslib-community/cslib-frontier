@@ -123,8 +123,7 @@ theorem mul_doubleTabCodeBound_le {c_exp b k A : ℕ} (hb : doubleTabMinB c_exp 
     unfold doubleTabCodeBound
     calc c * ((c * k) ^ (2 * c) * (8 * c)) ^ 4
         ≤ b * (((b ^ 3) ^ (2 * c) * b) ^ 4) :=
-          Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left
-            (Nat.mul_le_mul (Nat.pow_le_pow_left hck_cube (2 * c)) hb_8c) 4)
+          by gcongr; omega
       _ = b ^ (24 * c + 5) := by
         rw [← Nat.pow_mul, ← pow_succ, ← Nat.pow_mul, ← pow_succ']
         congr 1
@@ -135,8 +134,7 @@ theorem mul_doubleTabCodeBound_le {c_exp b k A : ℕ} (hb : doubleTabMinB c_exp 
         rw [Nat.mul_assoc, ← Nat.pow_add]
         congr 2
         ring
-    _ ≤ 2 ^ (2 * b) * b ^ (24 * c + 8) :=
-        Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) (by omega))
+    _ ≤ 2 ^ (2 * b) * b ^ (24 * c + 8) := by gcongr <;> omega
     _ ≤ 2 ^ (2 * b) * 2 ^ b :=
         Nat.mul_le_mul_left _ (Nat.pow_le_two_pow (by omega) hb_min)
     _ = 2 ^ (3 * b) := by
