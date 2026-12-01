@@ -83,7 +83,7 @@ example : termTokensDecoder.decode (encTerm 2 (.add (.var 1) (.const (-2)))) =
   rfl
 
 -- A complete frame with an empty payload is missing its constructor tag.
-example : termTokensDecoder.decode (frame []) = none := by
+example : termTokensDecoder.decode (delimit []) = none := by
   decide +kernel
 
 -- Uniform evaluation reads the word directly and zero-pads the missing second coordinate.
@@ -117,7 +117,7 @@ example : formulaTokensDecoder.decode (encFormula 2
   rfl
 
 -- The falsity tag carries no payload.
-example : formulaTokensDecoder.decode (frame [false, true]) = none := by
+example : formulaTokensDecoder.decode (delimit [false, true]) = none := by
   decide +kernel
 
 -- The validator accepts a complete tree with two different term payloads.
@@ -391,7 +391,7 @@ example : ([] : List Bool) ∉ ExistsForallTheory := by
   have h : existsForallWordDecoder.decode [] = none := by
     rw [PartialDecoder.decode_eq_none_iff]
     rintro ⟨⟨r, matrix⟩, h⟩
-    simp [encPair, frame] at h
+    simp [encPair, delimit] at h
   rw [mem_ExistsForallTheory_iff_decode, h]
   exact id
 
@@ -426,12 +426,12 @@ example (x : Fin 32 → ℝ) :
   simp [p, Formula.existsForallSolutionSet, Formula.solutionSet, Term.eval, Fin.addCases]
 
 -- The generic unary decoder can read this frame, but its unary payload is not canonical.
-example : frame [false] ++ encFormula 1 (.eqZero (.var 0)) ∉ ExistsForallTheory := by
+example : delimit [false] ++ encFormula 1 (.eqZero (.var 0)) ∉ ExistsForallTheory := by
   have h : existsForallWordDecoder.decode
-      (frame [false] ++ encFormula 1 (.eqZero (.var 0))) = none := by
+      (delimit [false] ++ encFormula 1 (.eqZero (.var 0))) = none := by
     rw [PartialDecoder.decode_eq_none_iff]
     rintro ⟨⟨r, matrix⟩, hw⟩
-    have hprefix : encUnary r = [false] := (frame_append_inj hw).1
+    have hprefix : encUnary r = [false] := (delimit_append_inj hw).1
     cases r <;> simp [encUnary_apply, List.replicate_succ] at hprefix
   rw [mem_ExistsForallTheory_iff_decode, h]
   exact id
@@ -452,7 +452,7 @@ example : encPair encUnary encBits (1, encFormula 1 (.eqZero (.var 0)) ++ [true]
     | cons t ts ih =>
       rw [encList_cons, List.getLast?_append] at hlast
       cases hs : (encList (encFormulaTokenEncoding _) ts).getLast? with
-      | none => simp [hs, frame_eq, List.getLast?_append] at hlast
+      | none => simp [hs, delimit_eq, List.getLast?_append] at hlast
       | some val => exact ih (by simpa [hs] using hlast)
   rw [mem_ExistsForallTheory_iff_decode, existsForallWordDecoder.decode_enc]
   simp [existsForallWordMatrix_of_not_valid 1 h, Formula.existsForallSolutionSet,

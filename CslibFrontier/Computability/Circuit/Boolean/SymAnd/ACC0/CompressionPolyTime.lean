@@ -123,7 +123,7 @@ theorem computableInPolyTime_runBit {k : ℕ} {State : Type} [Fintype State]
         V (_root_.Cslib.Encoding.undelimit w)))) encBits encBits := by
     unfold queryWord
     exact ComputableInPolyTime.bitsAppend (ComputableInPolyTime.bitsAppend
-      (ComputableInPolyTime.frame.comp hx) (computableInPolyTime_unaryWord hJx hj)) hrest
+      (ComputableInPolyTime.delimit.comp hx) (computableInPolyTime_unaryWord hJx hj)) hrest
   have hlen := ComputableInPolyTime.length_bits_comp hu
   have hT : ComputableInPolyTime (fun w => cT * ((queryWord
       (J (_root_.Cslib.Encoding.undelimit w)) (_root_.Cslib.Encoding.undelimit w)
@@ -279,14 +279,14 @@ theorem computableInPolyTime_certClauses
     ComputableInPolyTime.unary_to_binary.comp
       (unary_add' (unary_mul' hJ' hW') (unary_sub' hp hbound))
   have hbit : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ =>
-      (frame q.1.1 ++ unaryWord (J q.1.1) q.1.2).getD q.2 false)
+      (delimit q.1.1 ++ unaryWord (J q.1.1) q.1.2).getD q.2 false)
       (encPair (encPair encBits encUnary) encUnary) encBool :=
-    bitsGetDWithInput (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.frame.comp hx)
+    bitsGetDWithInput (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.delimit.comp hx)
       (computableInPolyTime_unaryWord hJ' hj)) hp false
   have hc := unary_lt' hp hbound
   have hthen : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ =>
       [[(q.1.2 * width cT dT cI a J q.1.1 + Nat.pair 1 q.2,
-        (frame q.1.1 ++ unaryWord (J q.1.1) q.1.2).getD q.2 false)]])
+        (delimit q.1.1 ++ unaryWord (J q.1.1) q.1.2).getD q.2 false)]])
       (encPair (encPair encBits encUnary) encUnary) encCNF :=
     cons' (cons' (hvar.prod hbit) (const [])) (const [])
   have helse : ComputableInPolyTime (fun q : (List Bool × ℕ) × ℕ =>

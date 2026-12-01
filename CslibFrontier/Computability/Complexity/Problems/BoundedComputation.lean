@@ -57,7 +57,7 @@ framed words. -/
 def clockOf (w : List Bool) : List Bool := dropDelimited (dropDelimited w)
 
 /-- Frame a description and input, followed by a most-significant-bit-first binary clock. -/
-def mk (d : Desc) (x c : List Bool) : List Bool := frame (eDesc d) ++ (frame x ++ c)
+def mk (d : Desc) (x c : List Bool) : List Bool := delimit (eDesc d) ++ (delimit x ++ c)
 
 @[simp]
 theorem descOf_mk (d : Desc) (x c : List Bool) : descOf (mk d x c) = d :=
@@ -97,8 +97,8 @@ theorem run_reencode (w : List Bool) :
     (hc : ComputableInPolyTime c enc encBits) :
     ComputableInPolyTime (fun a => mk (d a) (x a) (c a)) enc encBits := by
   exact ComputableInPolyTime.bitsAppend
-    (ComputableInPolyTime.frame.comp hd.encoding_comp)
-    (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.frame.comp hx) hc)
+    (ComputableInPolyTime.delimit.comp hd.encoding_comp)
+    (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.delimit.comp hx) hc)
 
 /-- Cap the numerical binary clock at the supplied unary bound before universal simulation. -/
 noncomputable def cappedRun (p : List Bool × ℕ) : List ℕ × Bool :=

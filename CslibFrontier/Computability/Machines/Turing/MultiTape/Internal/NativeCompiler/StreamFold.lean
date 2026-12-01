@@ -47,7 +47,7 @@ stream table. -/
 @[expose] def streamFramedNext {Alpha Sigma : Type*}
     {next : Sigma × Alpha → Sigma} {encA : Alpha ↪ List Bool} {encS : Sigma ↪ List Bool}
     (compiler : NativeCompiler next (encPair encS encA) encS) :
-    NativeCompiler (fun input => frame (encS (next input)))
+    NativeCompiler (fun input => delimit (encS (next input)))
       (encPair encS encA) encBits :=
   (encodeFrame encS).comp compiler
 
@@ -169,8 +169,8 @@ this function only over `Finset.range input.2.length`. -/
     (emitCompiler : NativeCompiler emit (encPair encS encA) encE)
     (finishCompiler : NativeCompiler finish encS encF) (input : Sigma × List Alpha) : ℕ :=
   let finalState := streamState input.1 next input.2 input.2.length
-  let initialFrame := frame (encS input.1)
-  let finalFrame := frame (encS finalState)
+  let initialFrame := delimit (encS input.1)
+  let finalFrame := delimit (encS finalState)
   let unframedFinish := streamUnframedFinish finishCompiler
   2 * initialFrame.length + 4 +
     ((encList encA input.2).length +
@@ -189,8 +189,8 @@ this function only over `Finset.range input.2.length`. -/
     (finishCompiler : NativeCompiler finish encS encF)
     (sMax lMax : Sigma × List Alpha → ℕ) (input : Sigma × List Alpha) : ℕ :=
   let finalState := streamState input.1 next input.2 input.2.length
-  let initialFrame := frame (encS input.1)
-  let finalFrame := frame (encS finalState)
+  let initialFrame := delimit (encS input.1)
+  let finalFrame := delimit (encS finalState)
   let K := streamFoldPairTapeCount nextCompiler emitCompiler finishCompiler
   let unframedFinish := streamUnframedFinish finishCompiler
   initialFrame.length + 2 + (K - 1) +
@@ -314,7 +314,7 @@ callback workspaces in each round; `lMax` bounds every encoded stream state and 
   let finalState := streamState input.1 next input.2 input.2.length
   have hreadInit : rawFrameReader.read rawFrameReader.q₀
       ((encPair encS (encList encA) input).drop 0) =
-      (frame (encS input.1), (frame (encS input.1)).length) := by
+      (delimit (encS input.1), (delimit (encS input.1)).length) := by
     rw [List.drop_zero, encPair_apply]
     exact read_rawFrameReader (encS input.1) (encList encA input.2)
   have hinit := transformsTapesAt_appendReadTable rawFrameReader V
@@ -323,8 +323,8 @@ callback workspaces in each round; `lMax` bounds every encoded stream state and 
   have hinit' := hinit.imp
     (P' := fun input' p ws => input' = encPair encS (encList encA) input ∧
       p.val = 1 ∧ ws = fun _ => [])
-    (Q' := fun _ _ _ p' ws' e => p'.val = 1 + (frame (encS input.1)).length ∧
-      ws' = Function.update (fun _ => []) V (frame (encS input.1)) ∧ e = [])
+    (Q' := fun _ _ _ p' ws' e => p'.val = 1 + (delimit (encS input.1)).length ∧
+      ws' = Function.update (fun _ => []) V (delimit (encS input.1)) ∧ e = [])
     (fun _ _ ws ⟨hin, hp, hws⟩ => ⟨hin, hp, by simp [hws]⟩)
     (by
       rintro _ _ ws _ _ _ ⟨_, _, rfl⟩ ⟨hp, hws, hem⟩
@@ -341,9 +341,9 @@ callback workspaces in each round; `lMax` bounds every encoded stream state and 
       (reader := frameValueReader) (emitter := emitter) (nextMachine := nextMachine)
       hVN hVF hNF)
     frameValueReader
-    (fun value => frame (encA value)) (fun value => frame_ne_nil (encA value))
+    (fun value => delimit (encA value)) (fun value => delimit_ne_nil (encA value))
     (fun value rest => read_frameValueReader (encA value) rest)
-    (frame (encS input.1)) input.1 input.2 next (fun pair => encE (emit pair)) hE hN
+    (delimit (encS input.1)) input.1 input.2 next (fun pair => encE (emit pair)) hE hN
     (roundCost := streamFoldPairRoundCost nextCompiler emitCompiler input)
     (sMax := sMax input) (lMax := lMax input) (by
       intro j hj
@@ -364,14 +364,14 @@ callback workspaces in each round; `lMax` bounds every encoded stream state and 
     (reader := frameValueReader) (initializer := initializer) (emitter := emitter)
     (nextMachine := nextMachine) (finalizer := finalizer)
     hVN hVF hNF
-    (encPair encS (encList encA) input) (frame (encS input.1))
-    (frame (encS input.1)) (frame (encS finalState))
+    (encPair encS (encList encA) input) (delimit (encS input.1))
+    (delimit (encS input.1)) (delimit (encS finalState))
     (streamEmit next (fun pair => encE (emit pair)) input.1 input.2)
     (encF (finish finalState)) hinit' hloop hF
   rw [hresult input]
   have hencList :
       encList encA input.2 =
-        List.flatMap (fun value => frame (encA value)) input.2 := rfl
+        List.flatMap (fun value => delimit (encA value)) input.2 := rfl
   refine h.mono ?_ ?_
   · simp only [streamFoldPairTime, inputFromWordTime, finalState, hencList, unframedFinish]
     omega

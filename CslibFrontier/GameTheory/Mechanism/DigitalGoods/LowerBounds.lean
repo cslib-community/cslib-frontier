@@ -47,7 +47,7 @@ limited-supply reduction for prior-free digital goods auctions from [HartlineKar
   A truthful-in-expectation randomized digital goods auction (Definition 13.5, p. 334) is
   represented directly by its expected allocation (`IsUnitAlloc`, values in `[0, 1]`) and expected
   payment as a `SingleParameter.Mechanism ι` satisfying `IsDSIC` and `IsIR`. Using a finite
-  equal-revenue grid distribution `z_j = (m + j) / m` (`0 ≤ j ≤ m (H - 1)`) and discrete Abel
+  equal-revenue grid distribution `z_j = (m + j) / m` (`0 ≤ j ≤ m²`) and discrete Abel
   summation, every `n`-bidder `IsDSIC ∧ IsIR ∧ IsUnitAlloc` mechanism has expected profit at most
   `n` on the grid, yielding:
   - **Lemma 13.38** (`two_le_of_isCompetitive_two`, pp. 346–347): no `2`-bidder truthful IR
@@ -1042,6 +1042,36 @@ private theorem sum_inv_cube_le {a b : ℕ} (ha : 2 ≤ a) (hab : a ≤ b) :
     _ = 1 / (2 * ((a - 1 : ℕ) : ℝ) * (a : ℝ)) - 1 / (2 * (b : ℝ) * ((b + 1 : ℕ) : ℝ)) := htele
     _ ≤ 1 / (2 * ((a - 1 : ℕ) : ℝ) * (a : ℝ)) := by linarith
 
+/-- **Yao-type reduction** behind the randomized lower bounds: if for every `m > 0` the expected
+benchmark `ℱ⁽²⁾` under the product equal-revenue grid with `N = m²` is at least `a - c / m`, then
+every `β`-competitive truthful IR `[0, 1]`-allocated auction on `n` bidders has `a ≤ n β`. -/
+private theorem le_mul_of_equalRevGrid_lower_bound {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {n : ℕ} (hcard : Fintype.card ι = n) {M : Mechanism ι} (hDSIC : M.IsDSIC) (hIR : M.IsIR)
+    (hUnit : IsUnitAlloc M.allocation) {β : ℝ}
+    (hComp : IsCompetitive optimalProfitTwo (fun b => ∑ i, M.payment b i) β) {a c : ℝ}
+    (h : ∀ m N : ℕ, 0 < m → N = m * m → a - c / m ≤
+      ∑ b : Fin n → Fin (N + 1), (∏ j : Fin n, equalRevWeight m N (b j)) *
+        optimalProfitTwo (fun j => gridVal m (b j).val)) :
+    a ≤ n * β := by
+  refine le_of_forall_pos_le_add fun ε hε => ?_
+  obtain ⟨m, hm⟩ := exists_nat_gt (max 0 (c / ε))
+  have hm0 : (0 : ℝ) < m := (le_max_left _ _).trans_lt hm
+  have hcm : c / m ≤ ε := by
+    rw [div_le_iff₀ hm0]
+    have := (div_lt_iff₀ hε).1 ((le_max_right _ _).trans_lt hm)
+    linarith
+  linarith [(h m _ (by exact_mod_cast hm0) rfl).trans
+    (expected_optimalProfitTwo_equalRevGrid_le hcard hDSIC hIR hUnit hComp
+      (by exact_mod_cast hm0) (m * m))]
+
+/-- Under product weights `∏ j, w (c j)`, the expectation of a product of coordinate functions
+factors into the product of the coordinate expectations. -/
+private theorem sum_prod_mul_prod {n : ℕ} {α : Type*} [Fintype α] (w : α → ℝ)
+    (f : Fin n → α → ℝ) :
+    ∑ c : Fin n → α, (∏ j, w (c j)) * ∏ j, f j (c j) = ∏ j, ∑ a, w a * f j a := by
+  rw [Fintype.prod_sum]
+  simp only [← Finset.prod_mul_distrib]
+
 /-- **Lemma 13.38** ([HartlineKarlin2007], §13.4.3, pp. 346–347): no `2`-bidder truthful
 (DSIC and IR, deterministic or truthful-in-expectation randomized) digital goods auction has
 competitive ratio less than `2` with respect to `ℱ⁽²⁾`. Tight via `symmetricSecondPrice`. -/
@@ -1050,209 +1080,98 @@ theorem two_le_of_isCompetitive_two {ι : Type*} [Fintype ι] [DecidableEq ι]
     (hUnit : IsUnitAlloc M.allocation) {β : ℝ}
     (hComp : IsCompetitive optimalProfitTwo (fun b => ∑ i, M.payment b i) β) :
     2 ≤ β := by
-  by_contra hlt
-  push Not at hlt
-  set ε : ℝ := 4 - 2 * β with hε_def
-  have hε : 0 < ε := by linarith
-  set m : ℕ := ⌈4 / ε⌉₊ + 1
-  set H : ℕ := max 2 (⌈4 / ε⌉₊ + 1)
-  have hm : 0 < m := Nat.succ_pos _
-  have hH2 : 2 ≤ H := le_max_left _ _
-  set N : ℕ := m * (H - 1)
-  have hm_eps : 2 / ((m + 1 : ℕ) : ℝ) < ε / 2 := by
-    have h1 : 4 / ε < ((m + 1 : ℕ) : ℝ) := by
-      have : 4 / ε ≤ (⌈4 / ε⌉₊ : ℝ) := Nat.le_ceil _
-      push_cast [m]; linarith
-    have hm1pos : (0 : ℝ) < ((m + 1 : ℕ) : ℝ) := by positivity
-    rw [div_lt_iff₀ hm1pos]
-    have := (div_lt_iff₀ hε).1 h1
-    linarith
-  have hH_eps : 2 / (H : ℝ) < ε / 2 := by
-    have h1 : 4 / ε < (H : ℝ) := by
-      have hceil : 4 / ε ≤ (⌈4 / ε⌉₊ : ℝ) := Nat.le_ceil _
-      have hHge : ((⌈4 / ε⌉₊ + 1 : ℕ) : ℝ) ≤ (H : ℝ) := by exact_mod_cast le_max_right 2 _
-      push_cast at hHge; linarith
-    have hHpos : (0 : ℝ) < (H : ℝ) := by positivity
-    rw [div_lt_iff₀ hHpos]
-    have := (div_lt_iff₀ hε).1 h1
-    linarith
-  have hexp_le : ∑ c : Fin 2 → Fin (N + 1), (∏ j : Fin 2, equalRevWeight m N (c j)) *
-      optimalProfitTwo (fun j => gridVal m (c j).val) ≤ 2 * β := by
-    simpa only [Nat.cast_ofNat] using
-      expected_optimalProfitTwo_equalRevGrid_le hcard hDSIC hIR hUnit hComp hm N
-  -- Lower bound `E[F^{(2)}(c)] ≥ 4 - 2 / (m + 1) - 2 / H` via tail sum of `min(c 0, c 1)`.
+  suffices h : (4 : ℝ) ≤ (2 : ℕ) * β by push_cast at h; linarith
+  refine le_mul_of_equalRevGrid_lower_bound hcard hDSIC hIR hUnit hComp (c := 4)
+    fun m N hm hN => ?_
+  have hmpos : (0 : ℝ) < m := by exact_mod_cast hm
+  have hNR : (N : ℝ) = m * m := by exact_mod_cast hN
+  -- Pointwise `ℱ⁽²⁾(c) ≥ 2 z_{min} = 2 (1 + #{1 ≤ r ≤ N : r ≤ min} / m)`.
   have hF2_ge : ∀ c : Fin 2 → Fin (N + 1),
-      2 * (1 + (∑ r ∈ Finset.Icc 1 N,
-          if r ≤ min (c 0).val (c 1).val then (1 : ℝ) else 0) / (m : ℝ)) ≤
+      2 + 2 / (m : ℝ) * ∑ r ∈ Finset.Icc 1 N,
+          (if r ≤ min (c 0).val (c 1).val then (1 : ℝ) else 0) ≤
         optimalProfitTwo (fun j => gridVal m (c j).val) := by
     intro c
-    have hmin_eq : ((min (c 0).val (c 1).val : ℕ) : ℝ) =
-        ∑ r ∈ Finset.Icc 1 N, if r ≤ min (c 0).val (c 1).val then (1 : ℝ) else 0 := by
-      have hleN : min (c 0).val (c 1).val ≤ N :=
-        (min_le_left _ _).trans (Nat.lt_succ_iff.1 (c 0).isLt)
-      rw [Finset.sum_boole]
-      have hfilt : (Finset.Icc 1 N).filter (fun r => r ≤ min (c 0).val (c 1).val) =
-          Finset.Icc 1 (min (c 0).val (c 1).val) := by
-        ext r; simp only [mem_filter, mem_Icc]; omega
-      rw [hfilt, Nat.card_Icc]
-      simp only [Nat.add_sub_cancel]
-    have hval_eq : 1 + ((min (c 0).val (c 1).val : ℕ) : ℝ) / (m : ℝ) =
-        gridVal m (min (c 0).val (c 1).val) := by
-      unfold gridVal
-      have hm0 : (m : ℝ) ≠ 0 := by exact_mod_cast hm.ne'
-      push_cast
-      field_simp
-    rw [← hmin_eq, hval_eq]
     have hle := mul_card_le_singlePriceProfitOn (m := 2) (s := univ) (W := univ)
       (b := fun j : Fin 2 => gridVal m (c j).val) (p := gridVal m (min (c 0).val (c 1).val))
       (fun j _ => (gridVal_pos hm _).le) subset_rfl (by decide) fun j _ => by
         fin_cases j
         · exact gridVal_mono (min_le_left _ _)
         · exact gridVal_mono (min_le_right _ _)
-    simpa only [card_univ, Fintype.card_fin, Nat.cast_ofNat, mul_comm] using hle
+    have hfilt : (Finset.Icc 1 N).filter (fun r => r ≤ min (c 0).val (c 1).val) =
+        Finset.Icc 1 (min (c 0).val (c 1).val) := by
+      have := (c 0).isLt
+      ext r; simp only [mem_filter, mem_Icc]; omega
+    rw [Finset.sum_boole, hfilt, Nat.card_Icc, Nat.add_sub_cancel]
+    refine le_of_eq_of_le ?_ hle
+    simp only [gridVal, card_univ, Fintype.card_fin]
+    push_cast
+    field_simp
+  -- `Pr[r ≤ min (c 0) (c 1)] = (1 / z_r)²`.
   have htail_prob : ∀ r ∈ Finset.Icc 1 N,
       ∑ c : Fin 2 → Fin (N + 1), (∏ j : Fin 2, equalRevWeight m N (c j)) *
           (if r ≤ min (c 0).val (c 1).val then (1 : ℝ) else 0) =
         (1 / gridVal m r) ^ 2 := by
     intro r hr
-    have hrN : r ≤ N := (mem_Icc.1 hr).2
-    let e2 : (Fin 2 → Fin (N + 1)) ≃ Fin (N + 1) × Fin (N + 1) :=
-      { toFun := fun c => (c 0, c 1)
-        invFun := fun ⟨a, b⟩ => ![a, b]
-        left_inv := fun c => by ext i; fin_cases i <;> rfl
-        right_inv := fun ⟨_, _⟩ => rfl }
-    have hfactor : ∑ c : Fin 2 → Fin (N + 1), (∏ j : Fin 2, equalRevWeight m N (c j)) *
+    have hind : ∀ c : Fin 2 → Fin (N + 1),
         (if r ≤ min (c 0).val (c 1).val then (1 : ℝ) else 0) =
-        (∑ a : Fin (N + 1), if r ≤ a.val then equalRevWeight m N a else 0) *
-          (∑ b : Fin (N + 1), if r ≤ b.val then equalRevWeight m N b else 0) := by
-      rw [← e2.symm.sum_comp, Fintype.sum_prod_type, Finset.sum_mul_sum]
-      refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => ?_
-      have h0 : e2.symm (a, b) 0 = a := rfl
-      have h1 : e2.symm (a, b) 1 = b := rfl
-      rw [Fin.prod_univ_two, h0, h1]
-      by_cases ha : r ≤ a.val <;> by_cases hb : r ≤ b.val <;>
-        simp only [le_min_iff, ha, hb, and_self, and_false, false_and, ↓reduceIte,
-          mul_one, mul_zero, zero_mul]
-    rw [hfactor, ← Finset.sum_filter, sum_equalRevWeight_tail N r hrN, sq]
-  have hexp_F2_ge : 4 - 2 / ((m + 1 : ℕ) : ℝ) - 2 / (H : ℝ) ≤
-      ∑ c : Fin 2 → Fin (N + 1), (∏ j : Fin 2, equalRevWeight m N (c j)) *
-        optimalProfitTwo (fun j => gridVal m (c j).val) := by
-    have hstep : 2 + (2 / (m : ℝ)) * ∑ r ∈ Finset.Icc 1 N, (1 / gridVal m r) ^ 2 ≤
-        ∑ c : Fin 2 → Fin (N + 1), (∏ j : Fin 2, equalRevWeight m N (c j)) *
-          optimalProfitTwo (fun j => gridVal m (c j).val) := by
-      have hle := expected_add_sum_indicator_le hm 2 (2 / (m : ℝ)) (Finset.Icc 1 N)
-        (fun r c => r ≤ min (c 0).val (c 1).val)
-        (f := fun c => optimalProfitTwo (fun j => gridVal m (c j).val))
-        fun c => (by ring : 2 + (2 / (m : ℝ)) * _ = 2 * (1 + _ / (m : ℝ))).trans_le (hF2_ge c)
-      rwa [Finset.sum_congr rfl htail_prob] at hle
-    have hsum_sq : (m : ℝ) * (1 / ((m + 1 : ℕ) : ℝ) - 1 / ((m * H + 1 : ℕ) : ℝ)) ≤
-        (1 / (m : ℝ)) * ∑ r ∈ Finset.Icc 1 N, (1 / gridVal m r) ^ 2 := by
-      have hmN : N + m = m * H := by
-        dsimp only [N]
-        have : 1 ≤ H := by omega
-        calc m * (H - 1) + m = m * (H - 1) + m * 1 := by ring
-          _ = m * (H - 1 + 1) := by rw [← mul_add]
-          _ = m * H := by rw [Nat.sub_add_cancel this]
-      have hshift : ∑ r ∈ Finset.Icc 1 N, (1 / gridVal m r) ^ 2 =
-          (m : ℝ) ^ 2 * ∑ s ∈ Finset.Icc (m + 1) (m * H), (1 : ℝ) / ((s : ℝ) ^ 2) := by
-        have hterm : ∀ r : ℕ, (1 / gridVal m r) ^ 2 =
-            (m : ℝ) ^ 2 * ((1 : ℝ) / (((r + m : ℕ) : ℝ) ^ 2)) := fun r => by
-          unfold gridVal
-          have hm0 : (m : ℝ) ≠ 0 := by exact_mod_cast hm.ne'
-          have hr0 : ((m + r : ℕ) : ℝ) ≠ 0 := by positivity
-          rw [Nat.add_comm r m]
-          field_simp
-        simp_rw [hterm, ← Finset.mul_sum]
-        rw [sum_Icc_shift_add 1 N m (fun s => (1 : ℝ) / ((s : ℝ) ^ 2)), Nat.add_comm 1 m, hmN]
-      rw [hshift]
-      have hbound := sum_inv_sq_ge (a := m + 1) (b := m * H) (by omega)
-        (by nlinarith : m + 1 ≤ m * H)
-      have hmpos : (0 : ℝ) < (m : ℝ) := by exact_mod_cast hm
-      calc (m : ℝ) * (1 / ((m + 1 : ℕ) : ℝ) - 1 / ((m * H + 1 : ℕ) : ℝ))
-          ≤ (m : ℝ) * ∑ s ∈ Finset.Icc (m + 1) (m * H), (1 : ℝ) / ((s : ℝ) ^ 2) :=
-            mul_le_mul_of_nonneg_left hbound hmpos.le
-        _ = (1 / (m : ℝ)) *
-              ((m : ℝ) ^ 2 * ∑ s ∈ Finset.Icc (m + 1) (m * H), (1 : ℝ) / ((s : ℝ) ^ 2)) := by
-            field_simp [hmpos.ne']
-    have hm1_id : (m : ℝ) / ((m + 1 : ℕ) : ℝ) = 1 - 1 / ((m + 1 : ℕ) : ℝ) := by
-      push_cast; field_simp; ring
-    have hmH_le : (m : ℝ) / ((m * H + 1 : ℕ) : ℝ) ≤ 1 / (H : ℝ) := by
-      have hpos : (0 : ℝ) < (m : ℝ) * (H : ℝ) := by positivity
-      have hle : (m : ℝ) * (H : ℝ) ≤ ((m * H + 1 : ℕ) : ℝ) := by push_cast; linarith
-      calc (m : ℝ) / ((m * H + 1 : ℕ) : ℝ)
-          ≤ (m : ℝ) / ((m : ℝ) * (H : ℝ)) :=
-            div_le_div_of_nonneg_left (Nat.cast_nonneg m) hpos hle
-        _ = 1 / (H : ℝ) := by
-            have hm0 : (m : ℝ) ≠ 0 := by exact_mod_cast hm.ne'
-            field_simp [hm0]
-    have hcomb : 2 - 2 / ((m + 1 : ℕ) : ℝ) - 2 / (H : ℝ) ≤
-        (2 / (m : ℝ)) * ∑ r ∈ Finset.Icc 1 N, (1 / gridVal m r) ^ 2 := by
-      have h1 : 2 * ((m : ℝ) / ((m + 1 : ℕ) : ℝ) - (m : ℝ) / ((m * H + 1 : ℕ) : ℝ)) ≤
-          (2 / (m : ℝ)) * ∑ r ∈ Finset.Icc 1 N, (1 / gridVal m r) ^ 2 := by
-        calc 2 * ((m : ℝ) / ((m + 1 : ℕ) : ℝ) - (m : ℝ) / ((m * H + 1 : ℕ) : ℝ))
-            = 2 * ((m : ℝ) * (1 / ((m + 1 : ℕ) : ℝ) - 1 / ((m * H + 1 : ℕ) : ℝ))) := by ring
-          _ ≤ 2 * ((1 / (m : ℝ)) * ∑ r ∈ Finset.Icc 1 N, (1 / gridVal m r) ^ 2) :=
-              mul_le_mul_of_nonneg_left hsum_sq (by norm_num)
-          _ = (2 / (m : ℝ)) * ∑ r ∈ Finset.Icc 1 N, (1 / gridVal m r) ^ 2 := by ring
-      have h2 : 2 - 2 / ((m + 1 : ℕ) : ℝ) - 2 / (H : ℝ) ≤
-          2 * ((m : ℝ) / ((m + 1 : ℕ) : ℝ) - (m : ℝ) / ((m * H + 1 : ℕ) : ℝ)) := by
-        rw [hm1_id]
-        have hmul1 : 2 * (1 / ((m + 1 : ℕ) : ℝ)) = 2 / ((m + 1 : ℕ) : ℝ) := by ring
-        have hmul2 : 2 * (1 / (H : ℝ)) = 2 / (H : ℝ) := by ring
-        linarith [hmH_le]
-      exact h2.trans h1
-    linarith [hstep]
+          ∏ j : Fin 2, if r ≤ (c j).val then (1 : ℝ) else 0 := by
+      intro c
+      rw [Fin.prod_univ_two]
+      by_cases h0 : r ≤ (c 0).val <;> by_cases h1 : r ≤ (c 1).val <;>
+        simp only [le_min_iff, h0, h1, and_self, and_false, false_and, ↓reduceIte, mul_one,
+          mul_zero]
+    rw [Finset.sum_congr rfl fun c _ => congrArg _ (hind c),
+      sum_prod_mul_prod _ fun _ (a : Fin (N + 1)) => if r ≤ a.val then (1 : ℝ) else 0]
+    simp only [mul_ite, mul_one, mul_zero, Finset.prod_const, card_univ, Fintype.card_fin]
+    rw [← Finset.sum_filter, sum_equalRevWeight_tail N r (mem_Icc.1 hr).2]
+  -- Integrate the tail: `E[ℱ⁽²⁾] ≥ 2 + 2 m ∑_{s = m + 1}^{m + N} 1 / s²`.
+  have hstep := expected_add_sum_indicator_le hm 2 (2 / (m : ℝ)) (Finset.Icc 1 N)
+    (fun r c => r ≤ min (c 0).val (c 1).val) hF2_ge
+  rw [Finset.sum_congr rfl htail_prob] at hstep
+  refine le_trans ?_ hstep
+  have hshift : 2 / (m : ℝ) * ∑ r ∈ Finset.Icc 1 N, (1 / gridVal m r) ^ 2 =
+      2 * m * ∑ s ∈ Finset.Icc (m + 1) (m + N), (1 : ℝ) / ((s : ℝ) ^ 2) := by
+    rw [Nat.add_comm m 1, Nat.add_comm m N, ← sum_Icc_shift_add, Finset.mul_sum, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun r _ => ?_
+    simp only [gridVal]
+    push_cast
+    field_simp
+    ring
+  have hsq := mul_le_mul_of_nonneg_left
+    (sum_inv_sq_ge (a := m + 1) (b := m + N) (by omega) (by rw [hN]; nlinarith))
+    (by positivity : (0 : ℝ) ≤ 2 * m)
+  rw [mul_sub, mul_one_div, mul_one_div] at hsq
+  have h1 : 2 - 2 / (m : ℝ) ≤ 2 * (m : ℝ) / ((m + 1 : ℕ) : ℝ) := by
+    rw [sub_div' hmpos.ne', div_le_div_iff₀ hmpos (by positivity)]; push_cast; nlinarith
+  have h2 : 2 * (m : ℝ) / ((m + N + 1 : ℕ) : ℝ) ≤ 2 / (m : ℝ) := by
+    rw [div_le_div_iff₀ (by positivity) hmpos]; push_cast; nlinarith
+  rw [hshift, show (4 : ℝ) / m = 2 / m + 2 / m by ring]
   linarith
 
-/-- Lower bound on `Pr[X ≥ t]` for the equal-revenue grid when `1 ≤ t ≤ H`:
-`1 / (t + 1 / m) ≤ ∑_{k : t ≤ gridVal m k} equalRevWeight m N k`. -/
-private theorem equalRev_tail_ge {m H : ℕ} (hm : 0 < m) (hH : 1 ≤ H) {t : ℝ}
-    (ht1 : 1 ≤ t) (htH : t ≤ (H : ℝ)) :
-    1 / (t + 1 / (m : ℝ)) ≤
-      ∑ j ∈ (univ : Finset (Fin (m * (H - 1) + 1))).filter (fun j => t ≤ gridVal m j.val),
-        equalRevWeight m (m * (H - 1)) j := by
-  set N : ℕ := m * (H - 1)
-  set K : ℕ := ⌈(m : ℝ) * t⌉₊
-  have hmpos : (0 : ℝ) < (m : ℝ) := by exact_mod_cast hm
-  have hKm : m ≤ K := by
-    have : (m : ℝ) ≤ (m : ℝ) * t := by nlinarith
-    exact_mod_cast this.trans (Nat.le_ceil _)
-  have hKH : K ≤ m * H := Nat.ceil_le.2 (by
-    push_cast; exact mul_le_mul_of_nonneg_left htH hmpos.le)
-  have hkN : K - m ≤ N := by
-    have : m + N = m * H := by
-      dsimp only [N]
-      calc m + m * (H - 1) = m * 1 + m * (H - 1) := by ring
-        _ = m * (1 + (H - 1)) := by rw [← mul_add]
-        _ = m * H := by rw [Nat.add_sub_cancel' hH]
-    omega
-  have hfilt : (univ : Finset (Fin (N + 1))).filter (fun j => t ≤ gridVal m j.val) =
-      (univ : Finset (Fin (N + 1))).filter (fun j => K - m ≤ j.val) := by
-    ext j
-    rw [Finset.mem_filter, Finset.mem_filter]
-    simp only [mem_univ, true_and, gridVal]
-    constructor
-    · intro hle
-      have hmul : (m : ℝ) * t ≤ ((m + j.val : ℕ) : ℝ) := by
-        have := (le_div_iff₀ hmpos).1 hle
-        linarith
-      have hK : K ≤ m + j.val := Nat.ceil_le.2 hmul
-      omega
-    · intro hle
-      have hK : K ≤ m + j.val := by omega
-      have hmul : (m : ℝ) * t ≤ ((m + j.val : ℕ) : ℝ) :=
-        (Nat.le_ceil _).trans (by exact_mod_cast hK)
-      exact (le_div_iff₀ hmpos).2 (by linarith)
-  rw [hfilt, sum_equalRevWeight_tail N (K - m) hkN]
-  have hgrid : gridVal m (K - m) ≤ t + 1 / (m : ℝ) := by
-    unfold gridVal
-    rw [Nat.add_sub_cancel' hKm]
-    have hKlt : (K : ℝ) < (m : ℝ) * t + 1 := Nat.ceil_lt_add_one (by positivity)
-    rw [div_le_iff₀ hmpos]
-    have hmul : (t + 1 / (m : ℝ)) * (m : ℝ) = (m : ℝ) * t + 1 := by
-      field_simp [hmpos.ne']
-    linarith
-  exact one_div_le_one_div_of_le (gridVal_pos hm _) hgrid
+/-- Integer form of the equal-revenue tail bound: for `0 < k` and `k m ≤ r ≤ k (m + N)`, a grid
+point `z_a = (m + a) / m` satisfies `r ≤ k (m + a)` (that is, `r / (k m) ≤ z_a`) with probability
+at least `k m / (r + k)`. -/
+private theorem equalRev_tail_ge {m N k r : ℕ} (hm : 0 < m) (hk : 0 < k) (hr1 : k * m ≤ r)
+    (hr2 : r ≤ k * (m + N)) :
+    (k * m : ℝ) / (r + k) ≤
+      ∑ a : Fin (N + 1), if r ≤ k * (m + a.val) then equalRevWeight m N a else 0 := by
+  -- `q = ⌈r / k⌉`: the event is `q ≤ m + a`.
+  set q : ℕ := (r + k - 1) / k
+  have hq : ∀ x, q ≤ x ↔ r ≤ k * x := fun x => by
+    rw [Nat.div_le_iff_le_mul_add_pred hk]; omega
+  have hmq : m ≤ q := by
+    rw [Nat.le_div_iff_mul_le hk, Nat.mul_comm]; omega
+  have hkq : k * q ≤ r + k - 1 := by
+    rw [Nat.mul_comm]; exact Nat.div_mul_le_self _ _
+  have hfilt : (univ : Finset (Fin (N + 1))).filter (fun a => r ≤ k * (m + a.val)) =
+      (univ : Finset (Fin (N + 1))).filter (fun a => q - m ≤ a.val) :=
+    filter_congr fun a _ => by rw [← hq]; omega
+  rw [← Finset.sum_filter, hfilt, sum_equalRevWeight_tail N (q - m) (by rw [← hq] at hr2; omega)]
+  have hqpos : (0 : ℝ) < q := by exact_mod_cast hm.trans_le hmq
+  have hkqR : (k : ℝ) * q ≤ r + k := by exact_mod_cast (by omega : k * q ≤ r + k)
+  simp only [gridVal, Nat.add_sub_cancel' hmq, one_div_div]
+  rw [div_le_div_iff₀ (by positivity) hqpos]
+  nlinarith [(Nat.cast_pos.2 hm : (0 : ℝ) < m)]
 
 /-- Algebraic identity for the union of "at least 2 of 3 are in `A`" and "all 3 are in `B`" when
 `A ⊆ B` on a product space: with `p = Pr[A]` and `q = Pr[B]`, the probability equals
@@ -1267,83 +1186,28 @@ private theorem three_union_prob {α : Type*} [Fintype α] (w : α → ℝ) (hw 
       3 * p ^ 2 * (1 - q) + q ^ 3 := by
   intro p q
   let I : α → ℝ := fun a => if A a then 1 else 0
-  let J : α → ℝ := fun a => if B a ∧ ¬ A a then 1 else 0
-  let K : α → ℝ := fun a => if ¬ B a then 1 else 0
-  have hpt : ∀ a b d : α,
-      (if ((A a ∧ A b) ∨ (A a ∧ A d) ∨ (A b ∧ A d)) ∨ (B a ∧ B b ∧ B d) then (1 : ℝ) else 0) =
-        I a * I b * K d + I a * K b * I d + K a * I b * I d +
-          (I a + J a) * (I b + J b) * (I d + J d) := by
-    intro a b d
-    dsimp only [I, J, K]
-    by_cases ha : A a <;> by_cases hb : A b <;> by_cases hd : A d <;>
-      by_cases hba : B a <;> by_cases hbb : B b <;> by_cases hbd : B d
-    all_goals
-      first
-      | exact absurd (hAB a ha) hba
-      | exact absurd (hAB b hb) hbb
-      | exact absurd (hAB d hd) hbd
-      | (simp only [ha, hb, hd, hba, hbb, hbd, and_true, and_false, or_true, or_false,
-          not_true_eq_false, not_false_eq_true, ↓reduceIte]; norm_num)
-  have hsumI : ∑ a : α, w a * I a = p :=
-    Finset.sum_congr rfl fun a _ => by dsimp only [I]; split_ifs <;> ring
-  have hsumIJ : ∑ a : α, w a * (I a + J a) = q := by
-    refine Finset.sum_congr rfl fun a _ => ?_
-    dsimp only [I, J]
-    by_cases ha : A a <;> by_cases hba : B a
-    · simp only [ha, hba, not_true_eq_false, and_false, ↓reduceIte]; ring
-    · exact absurd (hAB a ha) hba
-    · simp only [ha, hba, not_false_eq_true, and_true, ↓reduceIte]; ring
-    · simp only [ha, hba, false_and, ↓reduceIte]; ring
-  have hsumK : ∑ a : α, w a * K a = 1 - q := by
-    have hsplit : ∑ a : α, w a * K a + q = ∑ a : α, w a := by
-      rw [← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun a _ => ?_
-      dsimp only [K]; by_cases hba : B a <;> simp only [hba, not_true_eq_false, not_false_eq_true,
-        ↓reduceIte] <;> ring
-    linarith [hw]
-  let e3 : (Fin 3 → α) ≃ α × α × α :=
-    { toFun := fun c => (c 0, c 1, c 2)
-      invFun := fun ⟨a, b, d⟩ => ![a, b, d]
-      left_inv := fun c => by ext i; fin_cases i <;> rfl
-      right_inv := fun ⟨_, _, _⟩ => rfl }
-  have hprod3 : ∀ (f g h : α → ℝ),
-      ∑ x : α × α × α, (w x.1 * w x.2.1 * w x.2.2) * (f x.1 * g x.2.1 * h x.2.2) =
-        (∑ a, w a * f a) * (∑ b, w b * g b) * (∑ d, w d * h d) := by
-    intro f g h
-    calc ∑ x : α × α × α, (w x.1 * w x.2.1 * w x.2.2) * (f x.1 * g x.2.1 * h x.2.2)
-        = ∑ a : α, ∑ b : α, ∑ d : α, (w a * f a) * ((w b * g b) * (w d * h d)) := by
-            simp only [Fintype.sum_prod_type]
-            refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ =>
-              Finset.sum_congr rfl fun d _ => by ring
-      _ = ∑ a : α, (w a * f a) * ∑ b : α, (w b * g b) * ∑ d : α, (w d * h d) := by
-            refine Finset.sum_congr rfl fun a _ => ?_
-            have hinner : ∀ b : α,
-                ∑ d : α, (w a * f a) * ((w b * g b) * (w d * h d)) =
-                  (w a * f a) * ((w b * g b) * ∑ d : α, (w d * h d)) := fun b => by
-              rw [← Finset.mul_sum, ← Finset.mul_sum]
-            simp_rw [hinner, ← Finset.mul_sum]
-      _ = (∑ a, w a * f a) * (∑ b, w b * g b) * (∑ d, w d * h d) := by
-            rw [← Finset.sum_mul, ← Finset.sum_mul, mul_assoc]
-  rw [← e3.symm.sum_comp]
-  have hrew : ∀ x : α × α × α,
-      (∏ j : Fin 3, w (e3.symm x j)) *
-        (if ((A (e3.symm x 0) ∧ A (e3.symm x 1)) ∨ (A (e3.symm x 0) ∧ A (e3.symm x 2)) ∨
-            (A (e3.symm x 1) ∧ A (e3.symm x 2))) ∨
-            (B (e3.symm x 0) ∧ B (e3.symm x 1) ∧ B (e3.symm x 2)) then (1 : ℝ) else 0) =
-      (w x.1 * w x.2.1 * w x.2.2) * (I x.1 * I x.2.1 * K x.2.2) +
-        (w x.1 * w x.2.1 * w x.2.2) * (I x.1 * K x.2.1 * I x.2.2) +
-        (w x.1 * w x.2.1 * w x.2.2) * (K x.1 * I x.2.1 * I x.2.2) +
-        (w x.1 * w x.2.1 * w x.2.2) *
-          ((I x.1 + J x.1) * (I x.2.1 + J x.2.1) * (I x.2.2 + J x.2.2)) := by
-    intro ⟨a, b, d⟩
-    have h0 : e3.symm (a, b, d) 0 = a := rfl
-    have h1 : e3.symm (a, b, d) 1 = b := rfl
-    have h2 : e3.symm (a, b, d) 2 = d := rfl
-    rw [Fin.prod_univ_three, h0, h1, h2, hpt a b d]
-    ring
-  simp_rw [hrew, Finset.sum_add_distrib]
-  rw [hprod3 I I K, hprod3 I K I, hprod3 K I I,
-    hprod3 (fun a => I a + J a) (fun a => I a + J a) (fun a => I a + J a), hsumI, hsumIJ, hsumK]
+  let J : α → ℝ := fun a => if B a then 1 else 0
+  let K : α → ℝ := fun a => if B a then 0 else 1
+  -- The event splits into "exactly two in `A`, the third outside `B`" and "all three in `B`".
+  have hpt : ∀ c : Fin 3 → α,
+      (if ((A (c 0) ∧ A (c 1)) ∨ (A (c 0) ∧ A (c 2)) ∨ (A (c 1) ∧ A (c 2))) ∨
+          (B (c 0) ∧ B (c 1) ∧ B (c 2)) then (1 : ℝ) else 0) =
+        ∏ j, ![I, I, K] j (c j) + ∏ j, ![I, K, I] j (c j) + ∏ j, ![K, I, I] j (c j) +
+          ∏ j, ![J, J, J] j (c j) := by
+    intro c
+    simp only [Fin.prod_univ_three, Matrix.cons_val, I, J, K]
+    have h0 := hAB (c 0); have h1 := hAB (c 1); have h2 := hAB (c 2)
+    by_cases A (c 0) <;> by_cases A (c 1) <;> by_cases A (c 2) <;>
+      by_cases B (c 0) <;> by_cases B (c 1) <;> by_cases B (c 2) <;> simp_all
+  have hI : ∑ a, w a * I a = p := by simp only [I, mul_ite, mul_one, mul_zero, p]
+  have hJ : ∑ a, w a * J a = q := by simp only [J, mul_ite, mul_one, mul_zero, q]
+  have hK : ∑ a, w a * K a = 1 - q := by
+    rw [← hw, ← hJ, ← Finset.sum_sub_distrib]
+    exact Finset.sum_congr rfl fun a _ => by simp only [J, K]; split_ifs <;> ring
+  simp only [hpt, mul_add, Finset.sum_add_distrib]
+  rw [sum_prod_mul_prod w ![I, I, K], sum_prod_mul_prod w ![I, K, I],
+    sum_prod_mul_prod w ![K, I, I], sum_prod_mul_prod w ![J, J, J]]
+  simp only [Fin.prod_univ_three, Matrix.cons_val, hI, hJ, hK]
   ring
 
 /-- **3-bidder randomized competitive lower bound (`13 / 6`)** ([HartlineKarlin2007], §13.4.3,
@@ -1354,313 +1218,140 @@ theorem thirteen_div_six_le_of_isCompetitive_three {ι : Type*} [Fintype ι] [De
     (hUnit : IsUnitAlloc M.allocation) {β : ℝ}
     (hComp : IsCompetitive optimalProfitTwo (fun b => ∑ i, M.payment b i) β) :
     (13 : ℝ) / 6 ≤ β := by
-  by_contra hlt
-  push Not at hlt
-  set ε : ℝ := 13 / 2 - 3 * β with hε_def
-  have hε : 0 < ε := by dsimp only [ε]; linarith
-  set m : ℕ := ⌈16 / ε⌉₊ + 1
-  set H : ℕ := max 2 (⌈12 / ε⌉₊ + 1)
-  have hm : 0 < m := Nat.succ_pos _
-  have hmpos : (0 : ℝ) < (m : ℝ) := by exact_mod_cast hm
-  have hH2 : 2 ≤ H := le_max_left _ _
-  have hH1 : 1 ≤ H := by omega
-  set N : ℕ := m * (H - 1)
-  have hm_eps : 16 / ((3 * m + 4 : ℕ) : ℝ) < ε / 2 := by
-    have h1 : 16 / ε < (m : ℝ) := by
-      have : 16 / ε ≤ (⌈16 / ε⌉₊ : ℝ) := Nat.le_ceil _
-      push_cast [m]; linarith
-    have hpos : (0 : ℝ) < ((3 * m + 4 : ℕ) : ℝ) := by positivity
-    rw [div_lt_iff₀ hpos]
-    have h2 := (div_lt_iff₀ hε).1 h1
-    push_cast
-    nlinarith
-  have hH_eps : 6 / (H : ℝ) < ε / 2 := by
-    have h1 : 12 / ε < (H : ℝ) := by
-      have hceil : 12 / ε ≤ (⌈12 / ε⌉₊ : ℝ) := Nat.le_ceil _
-      have hHge : ((⌈12 / ε⌉₊ + 1 : ℕ) : ℝ) ≤ (H : ℝ) := by exact_mod_cast le_max_right 2 _
-      push_cast at hHge; linarith
-    have hHpos : (0 : ℝ) < (H : ℝ) := by positivity
-    rw [div_lt_iff₀ hHpos]
-    have := (div_lt_iff₀ hε).1 h1
-    linarith
-  have hexp_le : ∑ c : Fin 3 → Fin (N + 1), (∏ j : Fin 3, equalRevWeight m N (c j)) *
-      optimalProfitTwo (fun j => gridVal m (c j).val) ≤ 3 * β := by
-    simpa only [Nat.cast_ofNat] using
-      expected_optimalProfitTwo_equalRevGrid_le hcard hDSIC hIR hUnit hComp hm N
+  suffices h : (13 : ℝ) / 2 ≤ (3 : ℕ) * β by push_cast at h; linarith
+  refine le_mul_of_equalRevGrid_lower_bound hcard hDSIC hIR hUnit hComp (c := 12)
+    fun m N hm hN => ?_
+  have hmpos : (0 : ℝ) < m := by exact_mod_cast hm
+  have hNR : (N : ℝ) = m * m := by exact_mod_cast hN
+  -- `ℱ⁽²⁾ > r / m` iff two grid points are `≥ r / (2 m)` or all three are `≥ r / (3 m)`.
   let ev (r : ℕ) (c : Fin 3 → Fin (N + 1)) : Prop :=
-    let A : Fin (N + 1) → Prop := fun a => (r : ℝ) / (2 * (m : ℝ)) ≤ gridVal m a.val
-    let B : Fin (N + 1) → Prop := fun a => (r : ℝ) / (3 * (m : ℝ)) ≤ gridVal m a.val
+    let A : Fin (N + 1) → Prop := fun a => r ≤ 2 * (m + a.val)
+    let B : Fin (N + 1) → Prop := fun a => r ≤ 3 * (m + a.val)
     ((A (c 0) ∧ A (c 1)) ∨ (A (c 0) ∧ A (c 2)) ∨ (A (c 1) ∧ A (c 2))) ∨
       (B (c 0) ∧ B (c 1) ∧ B (c 2))
-  have hF2_ge_step : ∀ c : Fin 3 → Fin (N + 1),
-      3 + (∑ r ∈ Finset.Icc (3 * m + 1) (2 * m * H),
-          if ev r c then (1 : ℝ) else 0) / (m : ℝ) ≤
+  -- Pointwise `ℱ⁽²⁾(c) ≥ 3 + #{3m < r ≤ 2(m + N) : ev r c} / m`.
+  have hF2_ge : ∀ c : Fin 3 → Fin (N + 1),
+      3 + 1 / (m : ℝ) * ∑ r ∈ Finset.Icc (3 * m + 1) (2 * (m + N)),
+          (if ev r c then (1 : ℝ) else 0) ≤
         optimalProfitTwo (fun j => gridVal m (c j).val) := by
     intro c
-    let a0 : ℕ := m + (c 0).val
-    let a1 : ℕ := m + (c 1).val
-    let a2 : ℕ := m + (c 2).val
-    let K : ℕ := max (max (2 * min a0 a1) (max (2 * min a0 a2) (2 * min a1 a2)))
-      (3 * min a0 (min a1 a2))
-    have hK3m : 3 * m ≤ K := by
-      have : m ≤ min a0 (min a1 a2) := le_min (Nat.le_add_right _ _)
-        (le_min (Nat.le_add_right _ _) (Nat.le_add_right _ _))
-      exact (Nat.mul_le_mul_left 3 this).trans (le_max_right _ _)
-    have hK_le_F2 : (K : ℝ) / (m : ℝ) ≤ optimalProfitTwo (fun j => gridVal m (c j).val) := by
-      have hpair : ∀ (i j : Fin 3), i ≠ j →
-          ((2 * min (m + (c i).val) (m + (c j).val) : ℕ) : ℝ) / (m : ℝ) ≤
-            optimalProfitTwo (fun l => gridVal m (c l).val) := by
-        intro i j hij
-        have hle := mul_card_le_singlePriceProfitOn (m := 2) (s := univ) (W := {i, j})
-          (b := fun l : Fin 3 => gridVal m (c l).val)
-          (p := gridVal m (min (c i).val (c j).val))
-          (fun l _ => (gridVal_pos hm _).le) (subset_univ _) (by rw [card_pair hij])
-          fun l hl => by
-            rcases mem_insert.1 hl with rfl | hl'
-            · exact gridVal_mono (min_le_left _ _)
-            · rw [mem_singleton.1 hl']; exact gridVal_mono (min_le_right _ _)
-        rw [card_pair hij] at hle
-        have heq : gridVal m (min (c i).val (c j).val) * ((2 : ℕ) : ℝ) =
-            ((2 * min (m + (c i).val) (m + (c j).val) : ℕ) : ℝ) / (m : ℝ) := by
-          unfold gridVal
-          have hmin : m + min (c i).val (c j).val = min (m + (c i).val) (m + (c j).val) :=
-            (Nat.add_min_add_left m (c i).val (c j).val).symm
-          rw [hmin]
-          push_cast; ring
-        rwa [heq] at hle
-      have htriple : ((3 * min a0 (min a1 a2) : ℕ) : ℝ) / (m : ℝ) ≤
-          optimalProfitTwo (fun l => gridVal m (c l).val) := by
-        have hle := mul_card_le_singlePriceProfitOn (m := 2) (s := univ) (W := univ)
-          (b := fun l : Fin 3 => gridVal m (c l).val)
-          (p := gridVal m (min (c 0).val (min (c 1).val (c 2).val)))
-          (fun l _ => (gridVal_pos hm _).le) subset_rfl (by decide) fun l _ => by
-            fin_cases l
-            · exact gridVal_mono (min_le_left _ _)
-            · exact gridVal_mono ((min_le_right _ _).trans (min_le_left _ _))
-            · exact gridVal_mono ((min_le_right _ _).trans (min_le_right _ _))
-        have heq : gridVal m (min (c 0).val (min (c 1).val (c 2).val)) *
-            ((univ : Finset (Fin 3)).card : ℝ) =
-            ((3 * min a0 (min a1 a2) : ℕ) : ℝ) / (m : ℝ) := by
-          unfold gridVal
-          have hmin : m + min (c 0).val (min (c 1).val (c 2).val) = min a0 (min a1 a2) := by
-            dsimp only [a0, a1, a2]
-            rw [Nat.add_min_add_left, Nat.add_min_add_left]
-          rw [hmin, card_univ, Fintype.card_fin]
-          push_cast; ring
-        rwa [heq] at hle
-      rw [div_le_iff₀ hmpos]
-      dsimp only [K]
-      rw [Nat.cast_max, Nat.cast_max, Nat.cast_max]
-      exact max_le (max_le ((div_le_iff₀ hmpos).1 (hpair 0 1 (by decide)))
-        (max_le ((div_le_iff₀ hmpos).1 (hpair 0 2 (by decide)))
-          ((div_le_iff₀ hmpos).1 (hpair 1 2 (by decide)))))
-        ((div_le_iff₀ hmpos).1 htriple)
-    have hev_le_K : ∀ r : ℕ, ev r c → r ≤ K := by
-      intro r hr
-      have hmul : ∀ (k : ℕ) (a : Fin (N + 1)), 0 < k →
-          (r : ℝ) / ((k : ℝ) * (m : ℝ)) ≤ gridVal m a.val → r ≤ k * (m + a.val) := by
-        intro k a hk hle
-        unfold gridVal at hle
-        have hkm : (0 : ℝ) < (k : ℝ) * (m : ℝ) := by positivity
-        have h1 : (r : ℝ) ≤ ((m + a.val : ℕ) : ℝ) / (m : ℝ) * ((k : ℝ) * (m : ℝ)) :=
-          (div_le_iff₀ hkm).1 hle
-        have h2 : ((m + a.val : ℕ) : ℝ) / (m : ℝ) * ((k : ℝ) * (m : ℝ)) =
-            ((k * (m + a.val) : ℕ) : ℝ) := by
-          push_cast; field_simp [hmpos.ne']
-        exact_mod_cast h1.trans_eq h2
-      rcases hr with (⟨h0, h1⟩ | ⟨h0, h2⟩ | ⟨h1, h2⟩) | ⟨h0, h1, h2⟩
-      · have h0' := hmul 2 (c 0) (by decide) (by simpa only [Nat.cast_ofNat] using h0)
-        have h1' := hmul 2 (c 1) (by decide) (by simpa only [Nat.cast_ofNat] using h1)
-        dsimp only [K, a0, a1] at *; omega
-      · have h0' := hmul 2 (c 0) (by decide) (by simpa only [Nat.cast_ofNat] using h0)
-        have h2' := hmul 2 (c 2) (by decide) (by simpa only [Nat.cast_ofNat] using h2)
-        dsimp only [K, a0, a2] at *; omega
-      · have h1' := hmul 2 (c 1) (by decide) (by simpa only [Nat.cast_ofNat] using h1)
-        have h2' := hmul 2 (c 2) (by decide) (by simpa only [Nat.cast_ofNat] using h2)
-        dsimp only [K, a1, a2] at *; omega
-      · have h0' := hmul 3 (c 0) (by decide) (by simpa only [Nat.cast_ofNat] using h0)
-        have h1' := hmul 3 (c 1) (by decide) (by simpa only [Nat.cast_ofNat] using h1)
-        have h2' := hmul 3 (c 2) (by decide) (by simpa only [Nat.cast_ofNat] using h2)
-        dsimp only [K, a0, a1, a2] at *; omega
-    have hcount : ((Finset.Icc (3 * m + 1) (2 * m * H)).filter (fun r => ev r c)).card ≤
-        K - 3 * m := by
-      have hsub : (Finset.Icc (3 * m + 1) (2 * m * H)).filter (fun r => ev r c) ⊆
-          Finset.Icc (3 * m + 1) K := fun r hr =>
-        mem_Icc.2 ⟨(mem_Icc.1 (mem_filter.1 hr).1).1, hev_le_K r (mem_filter.1 hr).2⟩
-      exact (card_le_card hsub).trans (by rw [Nat.card_Icc]; omega)
-    have hsum_le : 3 + (∑ r ∈ Finset.Icc (3 * m + 1) (2 * m * H),
-        if ev r c then (1 : ℝ) else 0) / (m : ℝ) ≤ (K : ℝ) / (m : ℝ) := by
-      rw [Finset.sum_boole]
-      have hcountR : (((Finset.Icc (3 * m + 1) (2 * m * H)).filter (fun r => ev r c)).card : ℝ) ≤
-          (K : ℝ) - 3 * (m : ℝ) := by
-        have h := (Nat.cast_le (α := ℝ)).2 hcount
-        rw [Nat.cast_sub hK3m, Nat.cast_mul, Nat.cast_ofNat] at h
-        exact h
-      have hdiv := div_le_div_of_nonneg_right hcountR hmpos.le
-      have hrew : 3 + ((K : ℝ) - 3 * (m : ℝ)) / (m : ℝ) = (K : ℝ) / (m : ℝ) := by
-        field_simp [hmpos.ne']; ring
-      linarith
-    exact hsum_le.trans hK_le_F2
-  -- Lower bound each tail probability `Pr[ev r] ≥ 12 m² / (r + 3)² - 9 m³ / (r + 3)³`.
-  have hprob_ge : ∀ r ∈ Finset.Icc (3 * m + 1) (2 * m * H),
+    -- A set `W` of `k ≥ 2` bidders bidding at least `z_j` gives `ℱ⁽²⁾ ≥ k (m + j) / m`.
+    have hW : ∀ (W : Finset (Fin 3)) (k j : ℕ), W.card = k → 2 ≤ k →
+        (∀ l ∈ W, j ≤ (c l).val) →
+        ((k * (m + j) : ℕ) : ℝ) / m ≤ optimalProfitTwo (fun l => gridVal m (c l).val) := by
+      rintro W k j rfl hk hj
+      refine le_of_eq_of_le ?_ (mul_card_le_singlePriceProfitOn (s := univ) (p := gridVal m j)
+        (fun l _ => (gridVal_pos hm _).le) (subset_univ W) hk fun l hl => gridVal_mono (hj l hl))
+      simp only [gridVal]
+      push_cast
+      ring
+    set a0 := (c 0).val
+    set a1 := (c 1).val
+    set a2 := (c 2).val
+    set K : ℕ := max (max (2 * (m + min a0 a1)) (max (2 * (m + min a0 a2)) (2 * (m + min a1 a2))))
+      (3 * (m + min a0 (min a1 a2)))
+    have hK : (K : ℝ) / m ≤ optimalProfitTwo (fun j => gridVal m (c j).val) := by
+      have hcases : K = 2 * (m + min a0 a1) ∨ K = 2 * (m + min a0 a2) ∨
+          K = 2 * (m + min a1 a2) ∨ K = 3 * (m + min a0 (min a1 a2)) := by omega
+      rcases hcases with h | h | h | h <;> rw [h]
+      on_goal 1 => refine hW {0, 1} 2 _ (by decide) le_rfl ?_
+      on_goal 2 => refine hW {0, 2} 2 _ (by decide) le_rfl ?_
+      on_goal 3 => refine hW {1, 2} 2 _ (by decide) le_rfl ?_
+      on_goal 4 => refine hW {0, 1, 2} 3 _ (by decide) (by norm_num) ?_
+      all_goals simp only [mem_insert, mem_singleton, forall_eq_or_imp, forall_eq]; omega
+    have hsub : (Finset.Icc (3 * m + 1) (2 * (m + N))).filter (fun r => ev r c) ⊆
+        Finset.Icc (3 * m + 1) K := fun r hr => by
+      simp only [mem_filter, mem_Icc, ev] at hr ⊢
+      omega
+    have hcount : ((((Finset.Icc (3 * m + 1) (2 * (m + N))).filter (fun r => ev r c)).card : ℕ) :
+        ℝ) ≤ K - 3 * m := by
+      have := card_le_card hsub
+      rw [Nat.card_Icc] at this
+      rw [le_sub_iff_add_le]
+      exact_mod_cast (by omega : _ + 3 * m ≤ K)
+    rw [Finset.sum_boole]
+    calc 3 + 1 / (m : ℝ) * (((Finset.Icc (3 * m + 1) (2 * (m + N))).filter
+            (fun r => ev r c)).card : ℝ)
+        ≤ 3 + 1 / (m : ℝ) * (K - 3 * m) := by gcongr
+      _ = K / m := by field_simp; ring
+      _ ≤ _ := hK
+  -- `Pr[ev r] ≥ 3 p₀² (1 - q₀) + q₀³ = 12 m² / s² - 9 m³ / s³` with `s = r + 3`,
+  -- `p₀ = 2 m / s ≤ Pr[A]` and `q₀ = 3 m / s ≤ Pr[B]`.
+  have hprob_ge : ∀ r ∈ Finset.Icc (3 * m + 1) (2 * (m + N)),
       12 * (m : ℝ) ^ 2 / (((r + 3 : ℕ) : ℝ) ^ 2) - 9 * (m : ℝ) ^ 3 / (((r + 3 : ℕ) : ℝ) ^ 3) ≤
         ∑ c : Fin 3 → Fin (N + 1), (∏ j : Fin 3, equalRevWeight m N (c j)) *
           (if ev r c then (1 : ℝ) else 0) := by
     intro r hr
     obtain ⟨hr1, hr2⟩ := mem_Icc.1 hr
-    let A : Fin (N + 1) → Prop := fun a => (r : ℝ) / (2 * (m : ℝ)) ≤ gridVal m a.val
-    let B : Fin (N + 1) → Prop := fun a => (r : ℝ) / (3 * (m : ℝ)) ≤ gridVal m a.val
-    have hAB : ∀ a, A a → B a := fun a ha => by
-      have hdiv : (r : ℝ) / (3 * (m : ℝ)) ≤ (r : ℝ) / (2 * (m : ℝ)) :=
-        div_le_div_of_nonneg_left (Nat.cast_nonneg r) (by positivity) (by linarith)
-      exact hdiv.trans ha
-    have heq := three_union_prob (equalRevWeight m N) (sum_equalRevWeight hm N) A B hAB
-    dsimp only [ev]
-    rw [heq]
-    set p : ℝ := ∑ a : Fin (N + 1), if A a then equalRevWeight m N a else 0
-    set q : ℝ := ∑ a : Fin (N + 1), if B a then equalRevWeight m N a else 0
+    rw [three_union_prob (equalRevWeight m N) (sum_equalRevWeight hm N)
+      (fun a => r ≤ 2 * (m + a.val)) (fun a => r ≤ 3 * (m + a.val)) fun a ha => by omega]
+    set p : ℝ := ∑ a : Fin (N + 1), if r ≤ 2 * (m + a.val) then equalRevWeight m N a else 0
+    set q : ℝ := ∑ a : Fin (N + 1), if r ≤ 3 * (m + a.val) then equalRevWeight m N a else 0
     have hpq : p ≤ q := Finset.sum_le_sum fun a _ => by
-      by_cases ha : A a
-      · simp only [ha, hAB a ha, ↓reduceIte, le_refl]
-      · by_cases hb : B a
-        · simp only [ha, hb, ↓reduceIte, equalRevWeight_nonneg hm N a]
-        · simp only [ha, hb, ↓reduceIte, le_refl]
-    have hq1 : q ≤ 1 := by
-      rw [← sum_equalRevWeight hm N]
-      refine Finset.sum_le_sum fun a _ => ?_
+      split_ifs <;> first | exact le_rfl | exact equalRevWeight_nonneg hm N a | omega
+    have hq1 : q ≤ 1 := (sum_equalRevWeight hm N).symm ▸ Finset.sum_le_sum fun a _ => by
       split_ifs
-      · exact le_rfl
-      · exact equalRevWeight_nonneg hm N a
+      exacts [le_rfl, equalRevWeight_nonneg hm N a]
     set s : ℝ := ((r + 3 : ℕ) : ℝ)
-    have hs3m : 3 * (m : ℝ) ≤ s := by
-      dsimp only [s]; push_cast
-      have : (3 * m + 1 : ℝ) ≤ (r : ℝ) := by exact_mod_cast hr1
-      linarith
-    have hspos : 0 < s := by linarith
+    have hs3m : 3 * (m : ℝ) + 4 ≤ s := by
+      simp only [s]; exact_mod_cast (by omega : 3 * m + 4 ≤ r + 3)
     set p0 : ℝ := 2 * (m : ℝ) / s
     set q0 : ℝ := 3 * (m : ℝ) / s
-    have htail_k : ∀ k : ℕ, 2 ≤ k → k ≤ 3 →
-        (k : ℝ) * (m : ℝ) / s ≤
-          ∑ a : Fin (N + 1), if (r : ℝ) / ((k : ℝ) * (m : ℝ)) ≤ gridVal m a.val then
-            equalRevWeight m N a else 0 := by
-      intro k hk2 hk3
-      have hk_pos : (0 : ℝ) < (k : ℝ) := by positivity
-      have hk_le3 : (k : ℝ) ≤ 3 := by exact_mod_cast hk3
-      have hk_ge2 : (2 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk2
-      have h1 : 1 ≤ (r : ℝ) / ((k : ℝ) * (m : ℝ)) := by
-        rw [le_div_iff₀ (by positivity)]
-        have : (3 * m + 1 : ℝ) ≤ (r : ℝ) := by exact_mod_cast hr1
-        nlinarith
-      have h2 : (r : ℝ) / ((k : ℝ) * (m : ℝ)) ≤ (H : ℝ) := by
-        rw [div_le_iff₀ (by positivity)]
-        have : (r : ℝ) ≤ ((2 * m * H : ℕ) : ℝ) := by exact_mod_cast hr2
-        push_cast at this; nlinarith
-      have htail := equalRev_tail_ge hm hH1 h1 h2
-      have hsub : (k : ℝ) * (m : ℝ) / s ≤
-          1 / ((r : ℝ) / ((k : ℝ) * (m : ℝ)) + 1 / (m : ℝ)) := by
-        have hrhs : 1 / ((r : ℝ) / ((k : ℝ) * (m : ℝ)) + 1 / (m : ℝ)) =
-            (k : ℝ) * (m : ℝ) / ((r : ℝ) + (k : ℝ)) := by
-          field_simp [hmpos.ne', hk_pos.ne']
-        rw [hrhs]
-        refine div_le_div_of_nonneg_left (by positivity) (by positivity) ?_
-        dsimp only [s]; push_cast; linarith
-      simpa only [← Finset.sum_filter] using hsub.trans htail
-    have hp0_ge : p0 ≤ p := by
-      simpa only [p0, p, A, Nat.cast_ofNat] using htail_k 2 (by decide) (by decide)
-    have hq0_ge : q0 ≤ q := by
-      simpa only [q0, q, B, Nat.cast_ofNat] using htail_k 3 (by decide) (by decide)
+    have hp0 : p0 ≤ p := by
+      have := equalRev_tail_ge (k := 2) hm (by norm_num) (by omega) hr2
+      push_cast at this
+      refine le_trans (div_le_div_of_nonneg_left (by positivity) (by positivity) ?_) this
+      simp only [s]; push_cast; linarith
+    have hq0 : q0 ≤ q := by
+      have := equalRev_tail_ge (N := N) (k := 3) (r := r) hm (by norm_num) (by omega) (by omega)
+      simpa only [q0, s, Nat.cast_add, Nat.cast_ofNat] using this
+    have hp0_nn : 0 ≤ p0 := by positivity
+    have hp0_le_q0 : p0 ≤ q0 := div_le_div_of_nonneg_right (by linarith) (by linarith)
     have hmono : 3 * p0 ^ 2 * (1 - q0) + q0 ^ 3 ≤ 3 * p ^ 2 * (1 - q) + q ^ 3 := by
-      have hp0_nn : 0 ≤ p0 := by positivity
-      have hp0_le_q0 : p0 ≤ q0 := div_le_div_of_nonneg_right (by linarith) hspos.le
       have hdiff : (3 * p ^ 2 * (1 - q) + q ^ 3) - (3 * p0 ^ 2 * (1 - q0) + q0 ^ 3) =
           3 * (p ^ 2 - p0 ^ 2) * (1 - q) + (q - q0) * (q ^ 2 + q * q0 + q0 ^ 2 - 3 * p0 ^ 2) := by
         ring
       have hp2 : 0 ≤ p ^ 2 - p0 ^ 2 := by nlinarith
       have hq2 : 0 ≤ q ^ 2 + q * q0 + q0 ^ 2 - 3 * p0 ^ 2 := by nlinarith
-      have h1 : 0 ≤ 3 * (p ^ 2 - p0 ^ 2) * (1 - q) :=
-        mul_nonneg (by linarith) (by linarith)
-      have h2 : 0 ≤ (q - q0) * (q ^ 2 + q * q0 + q0 ^ 2 - 3 * p0 ^ 2) :=
-        mul_nonneg (by linarith) hq2
-      linarith
+      nlinarith [mul_nonneg hp2 (by linarith : (0 : ℝ) ≤ 1 - q),
+        mul_nonneg (by linarith : (0 : ℝ) ≤ q - q0) hq2]
     have hid : 3 * p0 ^ 2 * (1 - q0) + q0 ^ 3 =
         12 * (m : ℝ) ^ 2 / s ^ 2 - 9 * (m : ℝ) ^ 3 / s ^ 3 := by
-      dsimp only [p0, q0]; field_simp [hspos.ne']; ring
-    linarith [hmono, hid]
-  -- Combine expectation lower bound with telescoping sums.
-  have hexp_F2_ge : 13 / 2 - 16 / ((3 * m + 4 : ℕ) : ℝ) - 6 / (H : ℝ) ≤
-      ∑ c : Fin 3 → Fin (N + 1), (∏ j : Fin 3, equalRevWeight m N (c j)) *
-        optimalProfitTwo (fun j => gridVal m (c j).val) := by
-    have hstep : 3 + (1 / (m : ℝ)) * ∑ r ∈ Finset.Icc (3 * m + 1) (2 * m * H),
-          ∑ c : Fin 3 → Fin (N + 1), (∏ j : Fin 3, equalRevWeight m N (c j)) *
-            (if ev r c then (1 : ℝ) else 0) ≤
-        ∑ c : Fin 3 → Fin (N + 1), (∏ j : Fin 3, equalRevWeight m N (c j)) *
-          optimalProfitTwo (fun j => gridVal m (c j).val) :=
-      expected_add_sum_indicator_le hm 3 (1 / (m : ℝ)) (Finset.Icc (3 * m + 1) (2 * m * H)) ev
-        fun c => (by ring : 3 + (1 / (m : ℝ)) * _ = 3 + _ / (m : ℝ)).trans_le (hF2_ge_step c)
-    have hstep3 :
-        12 * (m : ℝ) * ∑ s ∈ Finset.Icc (3 * m + 4) (2 * m * H + 3), (1 : ℝ) / ((s : ℝ) ^ 2) -
-          9 * (m : ℝ) ^ 2 *
-            ∑ s ∈ Finset.Icc (3 * m + 4) (2 * m * H + 3), (1 : ℝ) / ((s : ℝ) ^ 3) ≤
-        (1 / (m : ℝ)) * ∑ r ∈ Finset.Icc (3 * m + 1) (2 * m * H),
-          ∑ c : Fin 3 → Fin (N + 1), (∏ j : Fin 3, equalRevWeight m N (c j)) *
-            (if ev r c then (1 : ℝ) else 0) := by
-      have hshift :
-          (1 / (m : ℝ)) * ∑ r ∈ Finset.Icc (3 * m + 1) (2 * m * H),
-            (12 * (m : ℝ) ^ 2 / (((r + 3 : ℕ) : ℝ) ^ 2) -
-              9 * (m : ℝ) ^ 3 / (((r + 3 : ℕ) : ℝ) ^ 3)) =
-          12 * (m : ℝ) * ∑ s ∈ Finset.Icc (3 * m + 4) (2 * m * H + 3), (1 : ℝ) / ((s : ℝ) ^ 2) -
-            9 * (m : ℝ) ^ 2 *
-              ∑ s ∈ Finset.Icc (3 * m + 4) (2 * m * H + 3), (1 : ℝ) / ((s : ℝ) ^ 3) := by
-        rw [sum_Icc_shift_add (3 * m + 1) (2 * m * H) 3
-          (fun s => 12 * (m : ℝ) ^ 2 / ((s : ℝ) ^ 2) - 9 * (m : ℝ) ^ 3 / ((s : ℝ) ^ 3))]
-        have hlo : 3 * m + 1 + 3 = 3 * m + 4 := by omega
-        rw [hlo, Finset.sum_sub_distrib, mul_sub, Finset.mul_sum, Finset.mul_sum, Finset.mul_sum,
-          Finset.mul_sum]
-        congr 1 <;> exact Finset.sum_congr rfl fun s _ => by field_simp [hmpos.ne']
-      rw [← hshift]
-      exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum hprob_ge) (by positivity)
-    have hAB : 3 * m + 4 ≤ 2 * m * H + 3 := by nlinarith
-    have hsq := sum_inv_sq_ge (a := 3 * m + 4) (b := 2 * m * H + 3) (by omega) hAB
-    have hcu := sum_inv_cube_le (a := 3 * m + 4) (b := 2 * m * H + 3) (by omega) hAB
-    have hsq_bound : 4 - 16 / ((3 * m + 4 : ℕ) : ℝ) - 6 / (H : ℝ) ≤
-        12 * (m : ℝ) * (1 / ((3 * m + 4 : ℕ) : ℝ) - 1 / ((2 * m * H + 3 + 1 : ℕ) : ℝ)) := by
-      have hid1 : 12 * (m : ℝ) / ((3 * m + 4 : ℕ) : ℝ) = 4 - 16 / ((3 * m + 4 : ℕ) : ℝ) := by
-        push_cast; field_simp; ring
-      have hid2 : 12 * (m : ℝ) / ((2 * m * H + 3 + 1 : ℕ) : ℝ) ≤ 6 / (H : ℝ) := by
-        have hpos : (0 : ℝ) < 2 * (m : ℝ) * (H : ℝ) := by positivity
-        have hle : 2 * (m : ℝ) * (H : ℝ) ≤ ((2 * m * H + 3 + 1 : ℕ) : ℝ) := by
-          push_cast; linarith
-        calc 12 * (m : ℝ) / ((2 * m * H + 3 + 1 : ℕ) : ℝ)
-            ≤ 12 * (m : ℝ) / (2 * (m : ℝ) * (H : ℝ)) :=
-              div_le_div_of_nonneg_left (by positivity) hpos hle
-          _ = 6 / (H : ℝ) := by field_simp [hmpos.ne']; ring
-      have hmul : 12 * (m : ℝ) * (1 / ((3 * m + 4 : ℕ) : ℝ) - 1 / ((2 * m * H + 3 + 1 : ℕ) : ℝ)) =
-          12 * (m : ℝ) / ((3 * m + 4 : ℕ) : ℝ) - 12 * (m : ℝ) / ((2 * m * H + 3 + 1 : ℕ) : ℝ) := by
-        ring
-      linarith
-    have hcu_bound :
-        9 * (m : ℝ) ^ 2 * (1 / (2 * ((3 * m + 4 - 1 : ℕ) : ℝ) * ((3 * m + 4 : ℕ) : ℝ))) ≤
-          1 / 2 := by
-      have hsub : 3 * m + 4 - 1 = 3 * m + 3 := by omega
-      rw [hsub]
-      have hden_pos : (0 : ℝ) < 2 * ((3 * m + 3 : ℕ) : ℝ) * ((3 * m + 4 : ℕ) : ℝ) := by positivity
-      have hden_ge : 18 * (m : ℝ) ^ 2 ≤ 2 * ((3 * m + 3 : ℕ) : ℝ) * ((3 * m + 4 : ℕ) : ℝ) := by
-        push_cast; nlinarith
-      calc 9 * (m : ℝ) ^ 2 * (1 / (2 * ((3 * m + 3 : ℕ) : ℝ) * ((3 * m + 4 : ℕ) : ℝ)))
-          = 9 * (m : ℝ) ^ 2 / (2 * ((3 * m + 3 : ℕ) : ℝ) * ((3 * m + 4 : ℕ) : ℝ)) := by ring
-        _ ≤ 9 * (m : ℝ) ^ 2 / (18 * (m : ℝ) ^ 2) :=
-            div_le_div_of_nonneg_left (by positivity) (by positivity) hden_ge
-        _ = 1 / 2 := by field_simp [hmpos.ne']; ring
-    have h12 : 12 * (m : ℝ) * (1 / ((3 * m + 4 : ℕ) : ℝ) - 1 / ((2 * m * H + 3 + 1 : ℕ) : ℝ)) ≤
-        12 * (m : ℝ) * ∑ s ∈ Finset.Icc (3 * m + 4) (2 * m * H + 3), (1 : ℝ) / ((s : ℝ) ^ 2) :=
-      mul_le_mul_of_nonneg_left hsq (by positivity)
-    have h9 :
-        9 * (m : ℝ) ^ 2 *
-            ∑ s ∈ Finset.Icc (3 * m + 4) (2 * m * H + 3), (1 : ℝ) / ((s : ℝ) ^ 3) ≤
-          9 * (m : ℝ) ^ 2 * (1 / (2 * ((3 * m + 4 - 1 : ℕ) : ℝ) * ((3 * m + 4 : ℕ) : ℝ))) :=
-      mul_le_mul_of_nonneg_left hcu (by positivity)
-    linarith [hstep, hstep3]
-  linarith [hε_def]
+      have hs : s ≠ 0 := by positivity
+      simp only [p0, q0]; field_simp; ring
+    linarith
+  -- Integrate: `E[ℱ⁽²⁾] ≥ 3 + 12 m ∑_s 1 / s² - 9 m² ∑_s 1 / s³` over `3m + 4 ≤ s ≤ 2(m + N) + 3`.
+  refine le_trans ?_ (expected_add_sum_indicator_le hm 3 (1 / (m : ℝ))
+    (Finset.Icc (3 * m + 1) (2 * (m + N))) ev hF2_ge)
+  have hshift : (1 / (m : ℝ)) * ∑ r ∈ Finset.Icc (3 * m + 1) (2 * (m + N)),
+      (12 * (m : ℝ) ^ 2 / (((r + 3 : ℕ) : ℝ) ^ 2) - 9 * (m : ℝ) ^ 3 / (((r + 3 : ℕ) : ℝ) ^ 3)) =
+      12 * (m : ℝ) * ∑ s ∈ Finset.Icc (3 * m + 4) (2 * (m + N) + 3), (1 : ℝ) / ((s : ℝ) ^ 2) -
+        9 * (m : ℝ) ^ 2 * ∑ s ∈ Finset.Icc (3 * m + 4) (2 * (m + N) + 3),
+          (1 : ℝ) / ((s : ℝ) ^ 3) := by
+    rw [sum_Icc_shift_add (3 * m + 1) (2 * (m + N)) 3
+      (fun s => 12 * (m : ℝ) ^ 2 / ((s : ℝ) ^ 2) - 9 * (m : ℝ) ^ 3 / ((s : ℝ) ^ 3)),
+      Finset.mul_sum, Finset.mul_sum, Finset.mul_sum, ← Finset.sum_sub_distrib]
+    exact Finset.sum_congr rfl fun s _ => by field_simp
+  have hint := mul_le_mul_of_nonneg_left (Finset.sum_le_sum hprob_ge)
+    (by positivity : (0 : ℝ) ≤ 1 / m)
+  rw [hshift] at hint
+  have hab : 3 * m + 4 ≤ 2 * (m + N) + 3 := by rw [hN]; nlinarith
+  have hsq := mul_le_mul_of_nonneg_left (sum_inv_sq_ge (by omega) hab)
+    (by positivity : (0 : ℝ) ≤ 12 * m)
+  have hcu := mul_le_mul_of_nonneg_left (sum_inv_cube_le (by omega) hab)
+    (by positivity : (0 : ℝ) ≤ 9 * m ^ 2)
+  rw [mul_sub, mul_one_div, mul_one_div] at hsq
+  rw [mul_one_div] at hcu
+  have h1 : 4 - 6 / (m : ℝ) ≤ 12 * (m : ℝ) / ((3 * m + 4 : ℕ) : ℝ) := by
+    rw [sub_div' hmpos.ne', div_le_div_iff₀ hmpos (by positivity)]; push_cast; nlinarith
+  have h2 : 12 * (m : ℝ) / ((2 * (m + N) + 3 + 1 : ℕ) : ℝ) ≤ 6 / (m : ℝ) := by
+    rw [div_le_div_iff₀ (by positivity) hmpos]; push_cast; nlinarith
+  have h3 : 9 * (m : ℝ) ^ 2 / (2 * ((3 * m + 4 - 1 : ℕ) : ℝ) * ((3 * m + 4 : ℕ) : ℝ)) ≤ 1 / 2 := by
+    rw [show 3 * m + 4 - 1 = 3 * m + 3 by omega, div_le_div_iff₀ (by positivity) (by norm_num)]
+    push_cast
+    nlinarith
+  rw [show (12 : ℝ) / m = 6 / m + 6 / m by ring]
+  linarith
 
 /-- Fixed posted-price digital goods auction offering bidder `i` the price `p i`. -/
 private noncomputable def postedPriceMechanism {ι : Type*} (p : ι → ℝ) : Mechanism ι where

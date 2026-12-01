@@ -408,6 +408,11 @@ theorem IsReversible.sum_mul_stepOp_comm {P : MarkovChain S} {π : PMF S}
 noncomputable def dirichletForm (P : MarkovChain S) (π : PMF S) (f : S → ℝ) : ℝ :=
   (1 / 2) * ∑ x, ∑ y, (π x).toReal * (P x y).toReal * (f x - f y) ^ 2
 
+theorem dirichletForm_eq_sum (P : MarkovChain S) (π : PMF S) (f : S → ℝ) :
+    P.dirichletForm π f =
+      (1 / 2) * ∑ x, ∑ y, (π x).toReal * (P x y).toReal * (f x - f y) ^ 2 := by
+  rfl
+
 theorem dirichletForm_nonneg (P : MarkovChain S) (π : PMF S) (f : S → ℝ) :
     0 ≤ P.dirichletForm π f :=
   mul_nonneg (by positivity) <| sum_nonneg fun _ _ => sum_nonneg fun _ _ =>
@@ -479,23 +484,32 @@ theorem IsReversible.dirichletForm_le_two_mul {P : MarkovChain S} {π : PMF S}
 
 /-! ### Spectral contraction `λ_*`, absolute spectral gap `γ_*`, and spectral gap `γ` -/
 
-private theorem nonempty_meanZeroPos [Nontrivial S] {π : PMF S} (hπ : ∀ x, π x ≠ 0) :
+private theorem nonempty_meanZeroPos_of_support_nontrivial {π : PMF S}
+    (hπ : π.support.Nontrivial) :
     Nonempty {f : S → ℝ // ∑ x, (π x).toReal * f x = 0 ∧ 0 < ∑ x, (π x).toReal * f x ^ 2} := by
   classical
-  obtain ⟨a, b, hab⟩ := exists_pair_ne S
-  have ha : 0 < (π a).toReal := ENNReal.toReal_pos (hπ a) (π.apply_ne_top a)
-  have hb : 0 < (π b).toReal := ENNReal.toReal_pos (hπ b) (π.apply_ne_top b)
+  obtain ⟨a, ha, b, hb, hab⟩ := hπ
+  have ha_pos : 0 < (π a).toReal :=
+    ENNReal.toReal_pos ((PMF.mem_support_iff π a).1 ha) (π.apply_ne_top a)
+  have hb_pos : 0 < (π b).toReal :=
+    ENNReal.toReal_pos ((PMF.mem_support_iff π b).1 hb) (π.apply_ne_top b)
   let f : S → ℝ := fun x =>
     (if x = a then (π a).toReal⁻¹ else 0) - if x = b then (π b).toReal⁻¹ else 0
   refine ⟨⟨f, ?_, ?_⟩⟩
   · have hsum_a : ∑ x, (π x).toReal * (if x = a then (π a).toReal⁻¹ else 0) = 1 := by
-      simp [mul_ite, ha.ne']
+      simp [mul_ite, ha_pos.ne']
     have hsum_b : ∑ x, (π x).toReal * (if x = b then (π b).toReal⁻¹ else 0) = 1 := by
-      simp [mul_ite, hb.ne']
+      simp [mul_ite, hb_pos.ne']
     simp_rw [f, mul_sub, sum_sub_distrib, hsum_a, hsum_b, sub_self]
-  · refine sum_pos' (fun x _ => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _))
-      ⟨a, mem_univ a, mul_pos ha (sq_pos_iff.mpr ?_)⟩
-    simp [f, hab, ha.ne']
+  · refine sum_pos' (fun _ _ => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _))
+      ⟨a, mem_univ a, mul_pos ha_pos (sq_pos_iff.mpr ?_)⟩
+    simp [f, hab, ha_pos.ne']
+
+private theorem nonempty_meanZeroPos [Nontrivial S] {π : PMF S} (hπ : ∀ x, π x ≠ 0) :
+    Nonempty {f : S → ℝ // ∑ x, (π x).toReal * f x = 0 ∧ 0 < ∑ x, (π x).toReal * f x ^ 2} := by
+  obtain ⟨a, b, hab⟩ := exists_pair_ne S
+  exact nonempty_meanZeroPos_of_support_nontrivial
+    ⟨a, (PMF.mem_support_iff π a).2 (hπ a), b, (PMF.mem_support_iff π b).2 (hπ b), hab⟩
 
 /-- The **`ℓ²(π)` spectral contraction** `λ_*` of `(P, π)` ([LevinPeres2017], `(12.6)` and
 `(12.8)`): the operator norm of `P.stepOp` on the `π`-mean-zero functions of positive `ℓ²(π)`
@@ -515,6 +529,29 @@ noncomputable def spectralGap (P : MarkovChain S) (π : PMF S) : ℝ :=
   ⨅ f : {f : S → ℝ // ∑ x, (π x).toReal * f x = 0 ∧ 0 < ∑ x, (π x).toReal * f x ^ 2},
     P.dirichletForm π f.val / ∑ x, (π x).toReal * f.val x ^ 2
 
+private theorem isEmpty_meanZeroPos_of_support_subsingleton {π : PMF S}
+    (hπ : π.support.Subsingleton) :
+    IsEmpty {f : S → ℝ //
+      ∑ x, (π x).toReal * f x = 0 ∧ 0 < ∑ x, (π x).toReal * f x ^ 2} := by
+  classical
+  refine ⟨fun ⟨f, hmean, hpos⟩ => ?_⟩
+  obtain ⟨x₀, hx₀⟩ := π.support_nonempty
+  have hzero : ∀ x, x ≠ x₀ → (π x).toReal = 0 := fun x hx => by
+    have hnot : x ∉ π.support := fun hmem => hx (hπ hmem hx₀)
+    have hpx : π x = 0 := not_not.1 ((PMF.mem_support_iff π x).not.1 hnot)
+    rw [hpx, ENNReal.toReal_zero]
+  rw [← add_sum_erase _ _ (mem_univ x₀),
+    sum_eq_zero fun x hx => by rw [hzero x (ne_of_mem_erase hx), zero_mul], add_zero]
+    at hmean hpos
+  rcases mul_eq_zero.mp hmean with h0 | h0
+  · rw [h0, zero_mul] at hpos; exact lt_irrefl 0 hpos
+  · rw [h0, sq, mul_zero, mul_zero] at hpos; exact lt_irrefl 0 hpos
+
+theorem spectralGap_eq_zero_of_support_subsingleton (P : MarkovChain S) {π : PMF S}
+    (hπ : π.support.Subsingleton) : P.spectralGap π = 0 := by
+  have := isEmpty_meanZeroPos_of_support_subsingleton hπ
+  exact Real.iInf_of_isEmpty _
+
 theorem spectralContraction_nonneg (P : MarkovChain S) (π : PMF S) :
     0 ≤ P.spectralContraction π :=
   Real.iSup_nonneg fun _ => Real.sqrt_nonneg _
@@ -532,28 +569,16 @@ theorem one_sub_absSpectralGap (P : MarkovChain S) (π : PMF S) :
 theorem spectralGap_nonneg (P : MarkovChain S) (π : PMF S) : 0 ≤ P.spectralGap π :=
   Real.iInf_nonneg fun f => div_nonneg (P.dirichletForm_nonneg π f.val) f.property.2.le
 
-private theorem isEmpty_meanZeroPos_of_subsingleton [Subsingleton S] (π : PMF S) :
-    IsEmpty {f : S → ℝ //
-      ∑ x, (π x).toReal * f x = 0 ∧ 0 < ∑ x, (π x).toReal * f x ^ 2} := by
-  refine ⟨fun ⟨f, hmean, hpos⟩ => ?_⟩
-  obtain ⟨x₀, _⟩ := π.support_nonempty
-  have huniv : (univ : Finset S) = {x₀} := by ext y; simp [Subsingleton.elim y x₀]
-  rw [huniv, sum_singleton] at hmean hpos
-  rcases mul_eq_zero.mp hmean with h0 | h0
-  · rw [h0, zero_mul] at hpos; exact lt_irrefl 0 hpos
-  · rw [h0, sq, mul_zero, mul_zero] at hpos; exact lt_irrefl 0 hpos
-
 @[simp]
 theorem spectralContraction_eq_zero_of_subsingleton [Subsingleton S] (P : MarkovChain S)
     (π : PMF S) : P.spectralContraction π = 0 := by
-  have := isEmpty_meanZeroPos_of_subsingleton π
+  have := isEmpty_meanZeroPos_of_support_subsingleton (π := π) Set.subsingleton_of_subsingleton
   simp [spectralContraction]
 
 @[simp]
 theorem spectralGap_eq_zero_of_subsingleton [Subsingleton S] (P : MarkovChain S) (π : PMF S) :
-    P.spectralGap π = 0 := by
-  have := isEmpty_meanZeroPos_of_subsingleton π
-  simp [spectralGap]
+    P.spectralGap π = 0 :=
+  P.spectralGap_eq_zero_of_support_subsingleton Set.subsingleton_of_subsingleton
 
 private theorem IsStationary.bddAbove_spectralContraction {P : MarkovChain S} {π : PMF S}
     (hπ : P.IsStationary π) :
@@ -774,6 +799,20 @@ theorem spectralGap_mul_le_dirichletForm (P : MarkovChain S) (π : PMF S) (f : S
   · rw [← hzero, mul_zero]
     exact P.dirichletForm_nonneg π g
   · exact (le_div_iff₀ hpos).mp (ciInf_le (P.bddBelow_spectralGap π) ⟨g, hg_mean, hpos⟩)
+
+/-- Variational characterization of `c ≤ P.spectralGap π` assuming only that `π.support` has at
+least two states (zero-mass states are permitted). -/
+theorem le_spectralGap_iff_of_support_nontrivial {P : MarkovChain S} {π : PMF S}
+    (hπ : π.support.Nontrivial) {c : ℝ} :
+    c ≤ P.spectralGap π ↔
+      ∀ f : S → ℝ, ∑ x, (π x).toReal * f x = 0 → 0 < ∑ x, (π x).toReal * f x ^ 2 →
+        c ≤ P.dirichletForm π f / ∑ x, (π x).toReal * f x ^ 2 := by
+  have := nonempty_meanZeroPos_of_support_nontrivial hπ
+  refine ⟨fun hle f hf hpos => ?_, fun h => le_ciInf fun ⟨f, hf, hpos⟩ => h f hf hpos⟩
+  have hpoinc := P.spectralGap_mul_le_dirichletForm π f
+  rw [hf] at hpoinc
+  simp only [sub_zero] at hpoinc
+  exact hle.trans ((le_div_iff₀ hpos).mpr hpoinc)
 
 /-- Variational characterization of `c ≤ P.spectralGap π` ([LevinPeres2017], Lemma 13.7,
 `(13.3)`, p. 182). -/

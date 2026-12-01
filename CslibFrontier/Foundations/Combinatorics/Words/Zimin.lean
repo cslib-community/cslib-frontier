@@ -14,7 +14,6 @@ public import CslibFrontier.Foundations.Combinatorics.Words.Avoidability
 import Mathlib.Data.Fintype.Basic
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Logic.Relation
-import CslibFrontier.Foundations.Combinatorics.Words.SquareFree
 import CslibFrontier.Foundations.Data.List.Counting
 
 /-!
@@ -72,21 +71,8 @@ section AffineDesubstitution
 
 variable {A : Type*}
 
-private theorem infix_pair_getElem {B : Type*} {s t w : List B} {x y : B}
-    (hst : s ++ [x, y] ++ t = w) :
-    ∃ (h₀ : s.length < w.length) (h₁ : s.length + 1 < w.length),
-      w[s.length]'h₀ = x ∧ w[s.length + 1]'h₁ = y := by
-  subst hst
-  have hlen : (s ++ [x, y] ++ t).length = s.length + 2 + t.length := by
-    simp only [List.length_append, List.length_cons, List.length_nil]
-  refine ⟨by omega, by omega, ?_, ?_⟩
-  · have hcat : s ++ [x, y] ++ t = s ++ (x :: y :: t) := by simp [List.append_assoc]
-    simp only [hcat, List.getElem_append_right (Nat.le_refl s.length), Nat.sub_self,
-      List.getElem_cons_zero]
-  · have hcat : s ++ [x, y] ++ t = (s ++ [x]) ++ (y :: t) := by simp [List.append_assoc]
-    have hle : (s ++ [x]).length ≤ s.length + 1 := by simp
-    have hsub : s.length + 1 - (s ++ [x]).length = 0 := by simp
-    simp only [hcat, List.getElem_append_right hle, hsub, List.getElem_cons_zero]
+private theorem range_prefix_range {a b : ℕ} (h : a ≤ b) : List.range a <+: List.range b :=
+  List.prefix_iff_eq_take.mpr (by rw [List.length_range, List.take_range, Nat.min_eq_left h])
 
 private def affineBlock {q : ℕ} (hq : 0 < q) (p : Fin q × Fin q) : List (Fin q × Fin q) :=
   (List.finRange q).map fun j ↦ (j, ⟨(p.1.val * j.val + p.2.val) % q, Nat.mod_lt _ hq⟩)
@@ -95,10 +81,16 @@ private theorem length_affineBlock {q : ℕ} (hq : 0 < q) (p : Fin q × Fin q) :
     (affineBlock hq p).length = q := by
   simp [affineBlock]
 
-private theorem getElem_affineBlock {q : ℕ} (hq : 0 < q) (p : Fin q × Fin q) {r : ℕ} (hr : r < q) :
-    (affineBlock hq p)[r]'(by simp [length_affineBlock, hr]) =
-      (⟨r, hr⟩, ⟨(p.1.val * r + p.2.val) % q, Nat.mod_lt _ hq⟩) := by
+private theorem getElem_affineBlock {q : ℕ} (hq : 0 < q) (p : Fin q × Fin q) {r : ℕ}
+    (hr : r < (affineBlock hq p).length) :
+    (affineBlock hq p)[r] = (⟨r, by simpa [length_affineBlock] using hr⟩,
+      ⟨(p.1.val * r + p.2.val) % q, Nat.mod_lt _ hq⟩) := by
   simp [affineBlock]
+
+/-- The slots (first coordinates) of `affineBlock hq p` run through `0, 1, …, q - 1`. -/
+private theorem map_slot_affineBlock {q : ℕ} (hq : 0 < q) (p : Fin q × Fin q) :
+    (affineBlock hq p).map (fun x ↦ x.1.val) = List.range q :=
+  List.ext_getElem (by simp [affineBlock]) (by simp [affineBlock])
 
 private theorem add_mod_sub_cancel_left {q x c : ℕ} (hx : x < q) (hc : c < q) :
     ((x + c) % q + q - x) % q = c := by
@@ -147,318 +139,146 @@ private def extractBlocks {q : ℕ} (hq : 0 < q) (j₀ : ℕ) :
     if x.1.val = j₀ then recoverPair hq j₀ x.2 y.2 :: extractBlocks hq j₀ (y :: rest)
     else extractBlocks hq j₀ (y :: rest)
 
-private theorem extractBlocks_append_of_getLast_ne {q : ℕ} (hq : 0 < q) (j₀ : ℕ) :
-    ∀ (u v : List (Fin q × Fin q)),
-      (∀ hu : u ≠ [], (u.getLast hu).1.val ≠ j₀) →
+section extractBlocks
+
+variable {q : ℕ} (hq : 0 < q) (j₀ : ℕ)
+
+private theorem extractBlocks_cons_of_ne {x : Fin q × Fin q} (hx : x.1.val ≠ j₀)
+    (l : List (Fin q × Fin q)) : extractBlocks hq j₀ (x :: l) = extractBlocks hq j₀ l := by
+  cases l <;> simp [extractBlocks, hx]
+
+/-- `extractBlocks` only records pairs whose left letter lies in slot `j₀`. -/
+private theorem extractBlocks_eq_nil_iff :
+    ∀ l : List (Fin q × Fin q), extractBlocks hq j₀ l = [] ↔ l.IsChain (fun x _ ↦ x.1.val ≠ j₀)
+  | [] | [_] => by simp [extractBlocks]
+  | x :: y :: l => by
+    rw [List.isChain_cons_cons, ← extractBlocks_eq_nil_iff (y :: l)]
+    by_cases hx : x.1.val = j₀ <;> simp [extractBlocks, hx]
+
+private theorem extractBlocks_append_of_forall_ne {u : List (Fin q × Fin q)}
+    (hu : ∀ x ∈ u, x.1.val ≠ j₀) (v : List (Fin q × Fin q)) :
+    extractBlocks hq j₀ (u ++ v) = extractBlocks hq j₀ v := by
+  induction u with
+  | nil => rfl
+  | cons x u ih =>
+    rw [List.forall_mem_cons] at hu
+    rw [List.cons_append, extractBlocks_cons_of_ne hq j₀ hu.1, ih hu.2]
+
+private theorem extractBlocks_append_of_getLast_ne :
+    ∀ (u v : List (Fin q × Fin q)), (∀ hu : u ≠ [], (u.getLast hu).1.val ≠ j₀) →
       extractBlocks hq j₀ (u ++ v) = extractBlocks hq j₀ u ++ extractBlocks hq j₀ v
-  | [], v, _ => by simp [extractBlocks]
-  | [x], v, hne => by
-    have hx : x.1.val ≠ j₀ := hne (List.cons_ne_nil _ _)
-    cases v with
-    | nil => simp [extractBlocks]
-    | cons y vs => simp [extractBlocks, hx]
+  | [], _, _ => rfl
+  | [x], _, hx => extractBlocks_cons_of_ne hq j₀ (hx (List.cons_ne_nil _ _)) _
   | x :: y :: us, v, hne => by
-    have hne' : ∀ h : y :: us ≠ [], ((y :: us).getLast h).1.val ≠ j₀ := by
-      intro h
-      have hlast : (x :: y :: us).getLast (List.cons_ne_nil _ _) = (y :: us).getLast h :=
-        List.getLast_cons h
-      rw [← hlast]
-      exact hne (List.cons_ne_nil _ _)
-    have ih := extractBlocks_append_of_getLast_ne hq j₀ (y :: us) v hne'
+    have ih := extractBlocks_append_of_getLast_ne (y :: us) v
+      (fun h ↦ List.getLast_cons h ▸ hne (List.cons_ne_nil _ _))
     simp only [List.cons_append] at ih ⊢
+    simp only [extractBlocks, ih]
+    split_ifs <;> rfl
+
+private theorem extractBlocks_suffix_cons (x : Fin q × Fin q) :
+    ∀ l, extractBlocks hq j₀ l <:+ extractBlocks hq j₀ (x :: l)
+  | [] => List.nil_suffix
+  | y :: l => by
     simp only [extractBlocks]
-    split_ifs <;> simp [ih]
+    split_ifs
+    exacts [List.suffix_cons _ _, List.suffix_refl _]
+
+private theorem extractBlocks_suffix_append (u v : List (Fin q × Fin q)) :
+    extractBlocks hq j₀ v <:+ extractBlocks hq j₀ (u ++ v) := by
+  induction u with
+  | nil => exact List.suffix_refl _
+  | cons x u ih => exact ih.trans (extractBlocks_suffix_cons hq j₀ x _)
+
+private theorem extractBlocks_flatMap_append {α : Type*} (φ : α → List (Fin q × Fin q))
+    (v : List (Fin q × Fin q)) :
+    ∀ l : List α, (∀ z ∈ l, ∀ h : φ z ≠ [], ((φ z).getLast h).1.val ≠ j₀) →
+      extractBlocks hq j₀ (l.flatMap φ ++ v) =
+        l.flatMap (fun z ↦ extractBlocks hq j₀ (φ z)) ++ extractBlocks hq j₀ v
+  | [], _ => rfl
+  | z :: l, h => by
+    rw [List.forall_mem_cons] at h
+    rw [List.flatMap_cons, List.flatMap_cons, List.append_assoc,
+      extractBlocks_append_of_getLast_ne hq j₀ _ _ h.1, extractBlocks_flatMap_append φ v l h.2,
+      List.append_assoc]
+
+end extractBlocks
 
 private theorem extractBlocks_affineBlock {q : ℕ} (hq : 0 < q) {j₀ : ℕ} (hj₀ : j₀ + 1 < q)
     (p : Fin q × Fin q) : extractBlocks hq j₀ (affineBlock hq p) = [p] := by
-  classical
-  let f : Fin q → Fin q × Fin q := fun j ↦ (j, ⟨(p.1.val * j.val + p.2.val) % q, Nat.mod_lt _ hq⟩)
-  have haux : ∀ (s : List (Fin q)),
-      (∀ r : ℕ, (hr : r + 1 < s.length) → (s[r +
-        1]'hr).val = (s[r]'(Nat.lt_of_succ_lt hr)).val + 1) →
-      extractBlocks hq j₀ (s.map f) =
-        if ∃ r : ℕ, ∃ hr : r + 1 < s.length, (s[r]'(Nat.lt_of_succ_lt hr)).val = j₀
-        then [p] else [] := by
-    intro s hs
-    induction s with
-    | nil => simp [extractBlocks]
-    | cons a s' ih =>
-      cases s' with
-      | nil => simp [extractBlocks]
-      | cons b s'' =>
-        have hab : b.val = a.val + 1 := hs 0 (by simp)
-        have hs' : ∀ r : ℕ, (hr : r + 1 < (b :: s'').length) →
-            ((b :: s'')[r + 1]'hr).val = ((b :: s'')[r]'(Nat.lt_of_succ_lt hr)).val + 1 :=
-          fun r hr ↦ hs (r + 1) (by simpa using Nat.succ_lt_succ hr)
-        have hmono : ∀ r : ℕ, (hr : r < (b :: s'').length) →
-            ((b :: s'')[r]'hr).val = b.val + r := by
-          intro r
-          induction r with
-          | zero => intro _; simp
-          | succ r ihr =>
-            intro hr
-            rw [hs' r hr, ihr (Nat.lt_of_succ_lt hr)]
-            omega
-        conv_lhs =>
-          rw [List.map_cons, List.map_cons]
-          dsimp [extractBlocks]
-          rw [← List.map_cons]
-        by_cases ha : (f a).1.val = j₀
-        · have ha' : a.val = j₀ := ha
-          subst ha'
-          have hno_later : ¬ ∃ r : ℕ, ∃ hr : r + 1 < (b :: s'').length,
-              ((b :: s'')[r]'(Nat.lt_of_succ_lt hr)).val = a.val := by
-            rintro ⟨r, hr, heq⟩
-            have := hmono r (Nat.lt_of_succ_lt hr)
-            omega
-          have hex : ∃ r : ℕ, ∃ hr : r + 1 < (a :: b :: s'').length,
-              ((a :: b :: s'')[r]'(Nat.lt_of_succ_lt hr)).val = a.val :=
-            ⟨0, by simp, rfl⟩
-          have hfa : (f a).1.val = a.val := rfl
-          rw [ih hs']
-          simp only [hfa, ↓reduceIte, hno_later, hex]
-          have hrec := recoverPair_spec hq (j₀ := a.val) p
-          simpa [f, hab] using congrArg (· :: []) hrec
-        · have ha' : a.val ≠ j₀ := ha
-          have hex_iff : (∃ r : ℕ, ∃ hr : r + 1 < (a :: b :: s'').length,
-              ((a :: b :: s'')[r]'(Nat.lt_of_succ_lt hr)).val = j₀) ↔
-            (∃ r : ℕ, ∃ hr : r + 1 < (b :: s'').length,
-              ((b :: s'')[r]'(Nat.lt_of_succ_lt hr)).val = j₀) := by
-            constructor
-            · rintro ⟨r, hr, heq⟩
-              cases r with
-              | zero => exact absurd heq ha'
-              | succ r' => exact ⟨r', by simpa using hr, heq⟩
-            · rintro ⟨r', hr', heq⟩
-              exact ⟨r' + 1, Nat.succ_lt_succ hr', heq⟩
-          rw [ih hs']
-          simp only [ha, hex_iff, ↓reduceIte]
-  have hs_step : ∀ r : ℕ, (hr : r + 1 < (List.finRange q).length) →
-      ((List.finRange q)[r + 1]'hr).val =
-        ((List.finRange q)[r]'(Nat.lt_of_succ_lt hr)).val + 1 := by
-    intro r hr
-    simp [List.getElem_finRange]
-  have hex : ∃ r : ℕ, ∃ hr : r + 1 < (List.finRange q).length,
-      ((List.finRange q)[r]'(Nat.lt_of_succ_lt hr)).val = j₀ := by
-    refine ⟨j₀, by rw [List.length_finRange]; exact hj₀, ?_⟩
-    simp [List.getElem_finRange]
-  change extractBlocks hq j₀ ((List.finRange q).map f) = [p]
-  rw [haux (List.finRange q) hs_step]
-  simp only [hex, ↓reduceIte]
+  have hlen := length_affineBlock hq p
+  have hnil : extractBlocks hq j₀ ((affineBlock hq p).drop (j₀ + 1 + 1)) = [] := by
+    simpa [extractBlocks] using extractBlocks_append_of_forall_ne hq j₀ (fun x hx ↦ by
+      obtain ⟨i, hi, rfl⟩ := List.mem_drop_iff_getElem.mp hx
+      simp only [getElem_affineBlock]; omega) []
+  rw [← List.take_append_drop j₀ (affineBlock hq p), extractBlocks_append_of_forall_ne hq j₀
+      (fun x hx ↦ ?_), List.drop_eq_getElem_cons (by omega),
+    List.drop_eq_getElem_cons (by omega)]
+  · rw [extractBlocks, ite_eq_left (by simp [getElem_affineBlock]),
+      extractBlocks_cons_of_ne hq j₀ (by simp only [getElem_affineBlock]; omega), hnil,
+      getElem_affineBlock, getElem_affineBlock, recoverPair_spec]
+  · obtain ⟨i, hi, rfl⟩ := List.mem_take_iff_getElem.mp hx
+    simp only [getElem_affineBlock]; omega
 
 private theorem getLast_affineBlock_ne {q : ℕ} (hq : 0 < q) {j₀ : ℕ} (hj₀ : j₀ + 1 < q)
     (p : Fin q × Fin q) (hne : affineBlock hq p ≠ []) :
     ((affineBlock hq p).getLast hne).1.val ≠ j₀ := by
-  have hlen : (affineBlock hq p).length = q := length_affineBlock hq p
-  rw [List.getLast_eq_getElem]
-  have heq : (affineBlock hq p)[(affineBlock hq p).length - 1] =
-      (affineBlock hq p)[q - 1]'(by rw [hlen]; omega) := by
-    congr 1; omega
-  rw [heq, getElem_affineBlock hq p (by omega)]
-  dsimp
+  rw [List.getLast_eq_getElem, getElem_affineBlock]
+  simp only [length_affineBlock]
   omega
 
 private theorem extractBlocks_flatMap_affineBlock {q : ℕ} (hq : 0 < q) {j₀ : ℕ} (hj₀ : j₀ + 1 < q)
     (W : List (Fin q × Fin q)) :
     extractBlocks hq j₀ (W.flatMap (affineBlock hq)) = W := by
-  induction W with
-  | nil => simp [extractBlocks]
-  | cons p ps ih =>
-    rw [List.flatMap_cons,
-      extractBlocks_append_of_getLast_ne hq j₀ _ _ (getLast_affineBlock_ne hq hj₀ p),
-      extractBlocks_affineBlock hq hj₀ p, ih]
-    rfl
+  simpa [extractBlocks_affineBlock hq hj₀, extractBlocks] using
+    extractBlocks_flatMap_append hq j₀ (affineBlock hq) [] W
+      (fun p _ ↦ getLast_affineBlock_ne hq hj₀ p)
 
-private theorem cyclic_pair_in_flatMap_affineBlock {q : ℕ} (hq : 0 < q) (W : List (Fin q × Fin q))
-    {x y : Fin q × Fin q} (hxy : [x, y] <:+: W.flatMap (affineBlock hq)) :
-    y.1.val = (x.1.val + 1) % q := by
+/-- Consecutive letters of an iterated affine block occupy cyclically consecutive slots. -/
+private theorem isChain_flatMap_affineBlock {q : ℕ} (hq : 0 < q) (W : List (Fin q × Fin q)) :
+    (W.flatMap (affineBlock hq)).IsChain
+      (fun x y ↦ x.1.val + 1 = q ∧ y.1.val = 0 ∨ y.1.val = x.1.val + 1) := by
+  rw [← List.isChain_map (fun x : Fin q × Fin q ↦ x.1.val)
+    (R := fun a b ↦ a + 1 = q ∧ b = 0 ∨ b = a + 1), List.map_flatMap]
+  simp only [map_slot_affineBlock]
   induction W with
-  | nil =>
-    rcases hxy with ⟨s, t, hst⟩
-    have := congrArg List.length hst
-    simp at this
-    | cons p ps ih =>
-    rw [List.flatMap_cons] at hxy
-    rcases hxy with ⟨s, t, hst⟩
-    have hlen_p : (affineBlock hq p).length = q := length_affineBlock hq p
-    obtain ⟨hw₀, hw₁, hwx, hwy⟩ := infix_pair_getElem hst
-    by_cases hs : s.length + 1 < q
-    · have hx_eq : x = (affineBlock hq p)[s.length]'(by omega) := by
-        have h2 : (affineBlock hq p ++ ps.flatMap (affineBlock hq))[s.length]'hw₀ =
-            (affineBlock hq p)[s.length]'(by omega) :=
-          List.getElem_append_left (by omega)
-        exact hwx.symm.trans h2
-      have hy_eq : y = (affineBlock hq p)[s.length + 1]'(by omega) := by
-        have h2 : (affineBlock hq p ++ ps.flatMap (affineBlock hq))[s.length + 1]'hw₁ =
-            (affineBlock hq p)[s.length + 1]'(by omega) :=
-          List.getElem_append_left (by omega)
-        exact hwy.symm.trans h2
-      rw [hx_eq, hy_eq, getElem_affineBlock hq p (by omega), getElem_affineBlock hq p (by omega)]
-      dsimp
-      rw [Nat.mod_eq_of_lt (by omega)]
-    · by_cases hboundary : s.length + 1 = q
-      · have hx_eq : x = (affineBlock hq p)[q - 1]'(by omega) := by
-          have h2 : (affineBlock hq p ++ ps.flatMap (affineBlock hq))[s.length]'hw₀ =
-              (affineBlock hq p)[s.length]'(by omega) :=
-            List.getElem_append_left (by omega)
-          have hidx : (affineBlock hq p)[s.length]'(by omega) =
-              (affineBlock hq p)[q - 1]'(by omega) := by congr 1; omega
-          rw [← hwx, h2, hidx]
-        cases ps with
-        | nil =>
-          simp only [List.flatMap_nil, List.append_nil, hlen_p] at hw₁
-          omega
-        | cons p₂ ps' =>
-          have hy_eq : y = (affineBlock hq p₂)[0]'(by rw [length_affineBlock]; exact hq) := by
-            rw [← hwy, List.getElem_append_right (by omega)]
-            have hsub : s.length + 1 - (affineBlock hq p).length = 0 := by omega
-            simp only [hsub, List.flatMap_cons]
-            exact List.getElem_append_left (by rw [length_affineBlock]; exact hq)
-          rw [hx_eq, hy_eq, getElem_affineBlock hq p (by omega), getElem_affineBlock hq p₂ hq]
-          dsimp
-          have hadd : q - 1 + 1 = q := by omega
-          rw [hadd, Nat.mod_self]
-      · have hge : q ≤ s.length := by omega
-        have hs_split : affineBlock hq p <+: s := by
-          have hp_pref : affineBlock hq p <+: s ++ ([x, y] ++ t) := by
-            refine ⟨ps.flatMap (affineBlock hq), ?_⟩
-            simpa [List.append_assoc] using hst.symm
-          have htake : (s ++ ([x, y] ++ t)).take q = affineBlock hq p := by
-            rcases hp_pref with ⟨r, hr⟩
-            rw [← hr, List.take_left' hlen_p]
-          rw [List.take_append_of_le_length hge] at htake
-          exact ⟨s.drop q, by rw [← htake, List.take_append_drop]⟩
-        rcases hs_split with ⟨s', rfl⟩
-        apply ih
-        refine ⟨s', t, ?_⟩
-        have hst' : affineBlock hq p ++ (s' ++ [x, y] ++ t) =
-            affineBlock hq p ++ ps.flatMap (affineBlock hq) := by
-          simpa [List.append_assoc] using hst
-        exact List.append_cancel_left hst'
-
-private theorem exists_mem_range_not_mem :
-    ∀ (m : ℕ) (bad : List ℕ), bad.length < m → ∃ j < m, j ∉ bad
-  | 0, _, h => by omega
-  | m + 1, bad, h => by
-    by_cases hmem : m ∈ bad
-    · have hlen_er : (bad.erase m).length < m := by
-        have := List.length_erase_of_mem hmem
-        have := List.length_pos_of_mem hmem
-        omega
-      obtain ⟨j, hjm, hj_er⟩ := exists_mem_range_not_mem m (bad.erase m) hlen_er
-      refine ⟨j, by omega, fun hjb ↦ hj_er ?_⟩
-      exact (List.mem_erase_of_ne (by omega)).mpr hjb
-    · exact ⟨m, by omega, hmem⟩
+  | nil => simp
+  | cons p W ih =>
+    refine List.IsChain.append ((List.isChain_range _ _).mpr fun _ _ ↦ Or.inr rfl) ih ?_
+    cases W
+    · simp
+    · simp [List.getLast?_range, List.head?_range]; omega
 
 private def rainbowPad (r : ℕ) (Z : List ℕ) : List ℕ :=
-  List.range r ++ Z.flatMap (fun m ↦ [m + r] ++ List.range r)
+  Z.flatMap (fun m ↦ List.range r ++ [m + r]) ++ List.range r
+
+/-- In `rainbowPad (r + 1) Z` with `r > 0`, the letter `0` is always followed by `1` and `1` is
+always preceded by `0`. -/
+private theorem isChain_rainbowPad_succ {r : ℕ} (hr : 0 < r) (Z : List ℕ) :
+    (rainbowPad (r + 1) Z).IsChain (fun x y ↦ (x = 0 → y = 1) ∧ (y = 1 → x = 0)) := by
+  induction Z with
+  | nil => simp [rainbowPad, List.isChain_range]
+  | cons m Z ih =>
+    rw [rainbowPad, List.flatMap_cons, List.append_assoc, ← rainbowPad]
+    refine List.IsChain.append (List.IsChain.append ((List.isChain_range _ _).mpr
+      fun _ _ ↦ by omega) (.singleton _) ?_) ih ?_
+    · simp [List.getLast?_range]; omega
+    · cases Z <;> simp [rainbowPad, List.head?_range]
 
 private theorem pair_in_rainbowPad_succ {r : ℕ} (hr : 0 < r) (Z : List ℕ) {x y : ℕ}
     (hxy : [x, y] <:+: rainbowPad (r + 1) Z) :
     (x = 0 → y = 1) ∧ (y = 1 → x = 0) := by
-  have hrange_pair : ∀ {s : ℕ} {a b : ℕ}, [a, b] <:+: List.range s → b = a + 1 := by
-    intro s a b ⟨l₁, l₂, h⟩
-    obtain ⟨h₀, h₁, ha, hb⟩ := infix_pair_getElem h
-    simp only [List.getElem_range] at ha hb
-    omega
-  have haux : ∀ (L : List ℕ),
-      [x, y] <:+: List.range (r + 1) ++ L.flatMap (fun m ↦ [m + (r + 1)] ++ List.range (r + 1)) →
-      (x = 0 → y = 1) ∧ (y = 1 → x = 0) := by
-    intro L
-    induction L with
-    | nil =>
-      intro h
-      simp only [List.flatMap_nil, List.append_nil] at h
-      have hb := hrange_pair h
-      omega
-    | cons m ms ih =>
-      intro h
-      simp only [List.flatMap_cons] at h
-      let U := List.range (r + 1)
-      let V := ms.flatMap (fun m' ↦ [m' + (r + 1)] ++ List.range (r + 1))
-      have hU_len : U.length = r + 1 := List.length_range
-      have heq_cat : U ++ ([m + (r + 1)] ++ U ++ V) = (U ++ [m + (r + 1)]) ++ (U ++ V) := by
-        simp [List.append_assoc]
-      change [x, y] <:+: U ++ ([m + (r + 1)] ++ U ++ V) at h
-      rw [heq_cat] at h
-      rcases h with ⟨s, t, hst⟩
-      obtain ⟨hw₀, hw₁, hwx, hwy⟩ := infix_pair_getElem hst
-      by_cases hs_lt : s.length < r + 1
-      · by_cases hs_lt2 : s.length + 1 < r + 1
-        · have hx : x = s.length := by
-            rw [← hwx, List.getElem_append_left (by simp [hU_len]; omega),
-              List.getElem_append_left (by omega)]
-            simp [U]
-          have hy : y = s.length + 1 := by
-            rw [← hwy, List.getElem_append_left (by simp [hU_len]; omega),
-              List.getElem_append_left (by omega)]
-            simp [U]
-          omega
-        · have hs_eq : s.length = r := by omega
-          have hx : x = r := by
-            rw [← hwx, List.getElem_append_left (by simp [hU_len]; omega),
-              List.getElem_append_left (by omega)]
-            simp [U, hs_eq]
-          have hy : y = m + (r + 1) := by
-            rw [← hwy, List.getElem_append_left (by simp [hU_len]; omega),
-              List.getElem_append_right (by omega)]
-            have hsub : s.length + 1 - U.length = 0 := by omega
-            simp [hsub]
-          omega
-      · by_cases hs_eq : s.length = r + 1
-        · have hx : x = m + (r + 1) := by
-            rw [← hwx, List.getElem_append_left (by simp [hU_len]; omega),
-              List.getElem_append_right (by omega)]
-            have hsub : s.length - U.length = 0 := by omega
-            simp [hsub]
-          have hy : y = 0 := by
-            rw [← hwy, List.getElem_append_right (by simp [hU_len]; omega)]
-            have hsub : s.length + 1 - (U ++ [m + (r + 1)]).length = 0 := by
-              simp [hU_len]; omega
-            simp only [hsub]
-            rw [List.getElem_append_left (by omega)]
-            simp [U]
-          omega
-        · let k := (U ++ [m + (r + 1)]).length
-          have hge : k ≤ s.length := by simp [k, hU_len]; omega
-          have hpref : U ++ [m + (r + 1)] <+: s := by
-            have htake : (s ++ ([x, y] ++ t)).take k = U ++ [m + (r + 1)] := by
-              have hcat : s ++ ([x, y] ++ t) = (U ++ [m + (r + 1)]) ++ (U ++ V) := by
-                simpa [List.append_assoc] using hst
-              rw [hcat]
-              exact List.take_left
-            rw [List.take_append_of_le_length hge] at htake
-            exact ⟨s.drop k, by rw [← htake, List.take_append_drop]⟩
-          rcases hpref with ⟨s', rfl⟩
-          apply ih
-          refine ⟨s', t, ?_⟩
-          have hst' : (U ++ [m + (r + 1)]) ++ (s' ++ [x, y] ++ t) =
-              (U ++ [m + (r + 1)]) ++ (U ++ V) := by
-            simpa [List.append_assoc] using hst
-          exact List.append_cancel_left hst'
-  exact haux Z hxy
+  have h := (isChain_rainbowPad_succ hr Z).infix hxy
+  rwa [List.isChain_pair] at h
 
 private theorem reflects_ziminWord_rainbowPad (r k : ℕ) :
     Reflects (ziminWord (k + r)) (rainbowPad r (ziminWord k)) := by
   induction r with
-  | zero =>
-    have heq : rainbowPad 0 (ziminWord k) = ziminWord k := by
-      simp [rainbowPad]
-    rw [Nat.add_zero, heq]
-    exact Reflects.refl _
+  | zero => simpa [rainbowPad] using Reflects.refl (ziminWord k)
   | succ r ih =>
     by_cases hr0 : r = 0
     · subst hr0
-      have heq : rainbowPad 1 (ziminWord k) = ziminWord (k + 1) := by
-        rw [ziminWord_succ_eq_flatMap]
-        dsimp [rainbowPad]
-        induction ziminWord k with
-        | nil => rfl
-        | cons m ms ihz =>
-          simp only [List.flatMap_cons, List.cons_append, List.nil_append] at ihz ⊢
-          rw [← ihz]
-      rw [heq]
-      exact Reflects.refl _
+      simpa [rainbowPad, ziminWord_succ_eq_flatMap] using Reflects.refl (ziminWord (k + 1))
     · have hr_pos : 0 < r := Nat.pos_of_ne_zero hr0
       let W := rainbowPad (r + 1) (ziminWord k)
       have h0_free : IsFreeSet W ({0} : Set ℕ) := by
@@ -480,36 +300,23 @@ private theorem reflects_ziminWord_rainbowPad (r k : ℕ) :
         subst hb_eq
         have h01 := (pair_in_rainbowPad_succ hr_pos (ziminWord k) hb0).1 rfl
         omega
+      have hdel_range : deleteLetters ({0} : Set ℕ) (List.range (r + 1)) =
+          (List.range r).map (· + 1) := by
+        rw [List.range_succ_eq_map, deleteLetters_cons_of_mem (Set.mem_singleton 0),
+          deleteLetters_eq_self (by simp)]
       have hdel_eq : deleteLetters ({0} : Set ℕ) W = (rainbowPad r (ziminWord k)).map (· + 1) := by
-        have hdel_range : deleteLetters ({0} : Set ℕ) (List.range (r + 1)) =
-            (List.range r).map (· + 1) := by
-          rw [List.range_succ_eq_map, deleteLetters_cons_of_mem (Set.mem_singleton 0)]
-          have hno0 : ∀ a ∈ (List.range r).map Nat.succ, a ∉ ({0} : Set ℕ) := by
-            intro a ha
-            rcases List.mem_map.mp ha with ⟨_, _, rfl⟩
-            simp
-          exact deleteLetters_eq_self hno0
-        dsimp [W, rainbowPad]
-        rw [deleteLetters_append, hdel_range, List.map_append]
-        congr 1
-        induction ziminWord k with
-        | nil => simp
-        | cons m ms ihz =>
-          simp only [List.flatMap_cons, List.cons_append]
-          have hm_ne : m + (r + 1) ∉ ({0} : Set ℕ) := by simp
-          rw [deleteLetters_cons_of_not_mem hm_ne, deleteLetters_append, hdel_range, ihz]
-          simp [Nat.add_assoc]
+        simp [W, rainbowPad, deleteLetters_flatMap, hdel_range, List.map_flatMap,
+          deleteLetters_cons_of_not_mem, Nat.add_assoc]
       have href_map : Reflects (ziminWord (k + r)) ((rainbowPad r (ziminWord k)).map (· + 1)) :=
         (Reflects.of_injective_map (fun _ _ h ↦ Nat.succ.inj h) _).trans ih
       rw [← hdel_eq] at href_map
       have hsucc := h0_free.reflects_ziminWord_succ href_map
       simpa [Nat.add_assoc] using hsucc
 
-private theorem range_split_slice {a b : ℕ} (hab : a ≤ b) :
-    List.range a ++ (List.range (b - a)).map (a + ·) = List.range b := by
-  have heq : b = a + (b - a) := by omega
-  conv_rhs => rw [heq, List.range_add]
-
+/-- One desubstitution step of the necessity proof of Zimin's theorem: if a pattern `β` of length
+`≤ q - 2` is reflected by the affine-block image of `W`, then reflection is pulled back to `W`
+along a slot `j₀` that ends no image block, and the induction hypothesis for `W` is lifted to `β`
+through `rainbowPad`. -/
 private theorem reflects_flatMap_affineBlock_imp {q : ℕ} (hq2 : 2 ≤ q)
     (W : List (Fin q × Fin q)) {β : List A} (hβ_len : β.length + 2 ≤ q)
     (href : Reflects (W.flatMap (affineBlock (by omega : 0 < q))) β)
@@ -520,375 +327,117 @@ private theorem reflects_flatMap_affineBlock_imp {q : ℕ} (hq2 : 2 ≤ q)
   by_cases hβ0 : β = []
   · subst hβ0; exact ⟨0, reflects_nil _⟩
   rcases reflects_iff.mp href with ⟨φ, hφ, hinf⟩
-  let badSlots : List ℕ := β.attach.map fun ⟨z, hz⟩ ↦ ((φ z).getLast (hφ z hz)).1.val
-  have hbad_lt : badSlots.length < q - 1 := by simp [badSlots]; omega
-  obtain ⟨j₀, hj₀_lt, hj₀_not_mem⟩ := exists_mem_range_not_mem (q - 1) badSlots hbad_lt
+  -- Choose a slot `j₀ < q - 1` in which no image `φ z` ends.
+  let badSlots : Finset ℕ :=
+    (β.attach.map fun ⟨z, hz⟩ ↦ ((φ z).getLast (hφ z hz)).1.val).toFinset
+  have hcard : badSlots.card < (Finset.range (q - 1)).card :=
+    (List.toFinset_card_le _).trans_lt (by simp; omega)
+  obtain ⟨j₀, hj₀_lt, hj₀_not_mem⟩ := Finset.exists_mem_notMem_of_card_lt_card hcard
+  rw [Finset.mem_range] at hj₀_lt
   have hj₀ : j₀ + 1 < q := by omega
-  have hlast_ne : ∀ z ∈ β, ∀ hz : φ z ≠ [], ((φ z).getLast hz).1.val ≠ j₀ := by
-    intro z hz _ heq
-    apply hj₀_not_mem
-    simp only [badSlots, List.mem_map, List.mem_attach, true_and, Subtype.exists]
-    exact ⟨z, hz, heq⟩
-  let X : Set A := {z : A | extractBlocks hq j₀ (φ z) = []}
-  have hext_flat : extractBlocks hq j₀ (β.flatMap φ) =
-      (deleteLetters X β).flatMap (fun z ↦ extractBlocks hq j₀ (φ z)) := by
-    have haux : ∀ l : List A, (∀ z ∈ l, z ∈ β) →
-        extractBlocks hq j₀ (l.flatMap φ) =
-          (deleteLetters X l).flatMap (fun z ↦ extractBlocks hq j₀ (φ z)) := by
-      intro l hl
-      induction l with
-      | nil => simp [extractBlocks]
-      | cons z zs ihl =>
-        have hzw : z ∈ β := hl z (by simp)
-        rw [List.flatMap_cons,
-          extractBlocks_append_of_getLast_ne hq j₀ (φ z) (zs.flatMap φ)
-            (fun h ↦ hlast_ne z hzw h),
-          ihl (fun u hu ↦ hl u (by simp [hu]))]
-        by_cases hzX : z ∈ X
-        · rw [deleteLetters_cons_of_mem hzX]
-          have hemp : extractBlocks hq j₀ (φ z) = [] := hzX
-          simp [hemp]
-        · rw [deleteLetters_cons_of_not_mem hzX]
-          simp [List.flatMap_cons]
-    exact haux β (fun _ hz ↦ hz)
-  have hflat_last_ne : ∀ h : β.flatMap φ ≠ [], ((β.flatMap φ).getLast h).1.val ≠ j₀ := by
-    intro h
-    have hlast_β : β.getLast hβ0 ∈ β := List.getLast_mem hβ0
-    have hdrop : β.dropLast ++ [β.getLast hβ0] = β := List.dropLast_append_getLast hβ0
-    have hflat_split : β.flatMap φ =
-        β.dropLast.flatMap φ ++ φ (β.getLast hβ0) := by
-      conv_lhs => rw [← hdrop, List.flatMap_append]
-      simp
-    have hne_last := hφ (β.getLast hβ0) hlast_β
-    have hget : (β.flatMap φ).getLast h = (φ (β.getLast hβ0)).getLast hne_last := by
-      have h1 : (β.dropLast.flatMap φ ++ φ (β.getLast hβ0)).getLast
-          (by rw [← hflat_split]; exact h) =
-          (φ (β.getLast hβ0)).getLast hne_last :=
-        List.getLast_append_of_ne_nil _ hne_last
-      simpa [hflat_split] using h1
-    rw [hget]
-    exact hlast_ne (β.getLast hβ0) hlast_β hne_last
-  have hext_infix : extractBlocks hq j₀ (β.flatMap φ) <:+: W := by
-    rw [← extractBlocks_flatMap_affineBlock hq hj₀ W]
-    rcases hinf with ⟨pre, suf, hps⟩
-    rw [← hps]
-    by_cases hpre_empty : pre = []
-    · subst hpre_empty
-      simp only [List.nil_append]
-      rw [extractBlocks_append_of_getLast_ne hq j₀ (β.flatMap φ) suf hflat_last_ne]
-      exact ⟨[], extractBlocks hq j₀ suf, by simp⟩
-    · by_cases hpre_last : (pre.getLast hpre_empty).1.val = j₀
-      · let pre' := pre.dropLast
-        let c := pre.getLast hpre_empty
-        have hpre_eq : pre' ++ [c] = pre := List.dropLast_append_getLast hpre_empty
-        have hpre'_ne_j₀ : ∀ hp : pre' ≠ [], (pre'.getLast hp).1.val ≠ j₀ := by
-          intro hp heq
-          let b := pre'.getLast hp
-          have hbc : [b, c] <:+: W.flatMap (affineBlock hq) := by
-            have hb_split : pre'.dropLast ++ [b] = pre' := List.dropLast_append_getLast hp
-            refine ⟨pre'.dropLast, β.flatMap φ ++ suf, ?_⟩
-            calc
-              pre'.dropLast ++ [b, c] ++ (β.flatMap φ ++ suf)
-                  = ((pre'.dropLast ++ [b]) ++ [c]) ++ β.flatMap φ ++ suf := by
-                    simp [List.append_assoc]
-              _ = pre ++ β.flatMap φ ++ suf := by rw [hb_split, hpre_eq]
-              _ = W.flatMap (affineBlock hq) := hps
-          have hcyc := cyclic_pair_in_flatMap_affineBlock hq W hbc
-          rw [heq, hpre_last, Nat.mod_eq_of_lt hj₀] at hcyc
-          omega
-        have hcat : pre ++ β.flatMap φ ++ suf = pre' ++ (c :: (β.flatMap φ ++ suf)) := by
-          rw [← hpre_eq]
-          simp [List.append_assoc]
-        rw [hcat, extractBlocks_append_of_getLast_ne hq j₀ pre' _ hpre'_ne_j₀]
-        have hflat_ne : β.flatMap φ ≠ [] := by
-          obtain ⟨z₀, hz₀⟩ := List.exists_mem_of_ne_nil β hβ0
-          obtain ⟨w₀, hw₀⟩ := List.exists_mem_of_ne_nil (φ z₀) (hφ z₀ hz₀)
-          exact List.ne_nil_of_mem (List.mem_flatMap.mpr ⟨z₀, hz₀, hw₀⟩)
-        match h_eq : β.flatMap φ with
-        | [] => exact absurd h_eq hflat_ne
-        | d :: ds =>
-          have hflat_last_ne' : ∀ h : (d :: ds) ≠ [], ((d :: ds).getLast h).1.val ≠ j₀ := by
-            simpa [h_eq] using hflat_last_ne
-          have hc_j₀ : c.1.val = j₀ := hpre_last
-          simp only [List.cons_append, extractBlocks, hc_j₀, ↓reduceIte]
-          rw [← List.cons_append,
-            extractBlocks_append_of_getLast_ne hq j₀ (d :: ds) suf hflat_last_ne']
-          refine ⟨extractBlocks hq j₀ pre' ++ [recoverPair hq j₀ c.2 d.2], extractBlocks hq j₀ suf,
-            ?_⟩
-          simp [List.append_assoc]
-      · rw [List.append_assoc,
-          extractBlocks_append_of_getLast_ne hq j₀ pre (β.flatMap φ ++ suf)
-            (fun _ ↦ hpre_last),
-          extractBlocks_append_of_getLast_ne hq j₀ (β.flatMap φ) suf hflat_last_ne]
-        exact ⟨extractBlocks hq j₀ pre, extractBlocks hq j₀ suf, by simp [List.append_assoc]⟩
+  have hlast_ne : ∀ z (hz : z ∈ β), ((φ z).getLast (hφ z hz)).1.val ≠ j₀ :=
+    fun z hz heq ↦ hj₀_not_mem (by simpa [badSlots] using ⟨z, hz, heq⟩)
+  -- Desubstitute along `j₀`; the letters `X` whose image reads no block are deleted.
+  let X : Set A := {z | extractBlocks hq j₀ (φ z) = []}
+  have hE_flat : ∀ v, extractBlocks hq j₀ (β.flatMap φ ++ v) =
+      (deleteLetters X β).flatMap (extractBlocks hq j₀ ∘ φ) ++ extractBlocks hq j₀ v := by
+    intro v
+    rw [extractBlocks_flatMap_append hq j₀ φ v β (fun z hz _ ↦ hlast_ne z hz),
+      flatMap_deleteLetters]
+    congr 1
+    refine List.flatMap_congr fun z _ ↦ ?_
+    split_ifs with hzX
+    exacts [hzX, rfl]
   have href_W : Reflects W (deleteLetters X β) := by
-    refine reflects_iff.mpr ⟨fun z ↦ extractBlocks hq j₀ (φ z), ?_, ?_⟩
-    · intro z hz
-      exact (mem_deleteLetters.mp hz).2
-    · rwa [← hext_flat]
+    refine reflects_iff.mpr ⟨extractBlocks hq j₀ ∘ φ, fun z hz ↦ (mem_deleteLetters.mp hz).2, ?_⟩
+    rcases hinf with ⟨pre, suf, hps⟩
+    have h := extractBlocks_suffix_append hq j₀ pre (β.flatMap φ ++ suf)
+    rw [← List.append_assoc, hps, extractBlocks_flatMap_affineBlock hq hj₀, hE_flat] at h
+    exact (List.prefix_append _ _).isInfix.trans h.isInfix
   obtain ⟨k₀, hk₀⟩ := hIH (deleteLetters X β) (length_deleteLetters_le X β) href_W
   rcases reflects_iff.mp hk₀ with ⟨θ, hθ, hθ_inf⟩
-  let pos : Fin q → ℕ := fun j ↦ (j.val + q - (j₀ + 1)) % q
-  have hpos_lt : ∀ j : Fin q, pos j < q := fun _ ↦ Nat.mod_lt _ hq
-  have hpos_eq_top : ∀ j : Fin q, pos j = q - 1 ↔ j.val = j₀ := by
-    intro j
-    have hj_lt : j.val < q := j.isLt
-    dsimp [pos]
-    by_cases hle : j₀ + 1 ≤ j.val
-    · have hsub : j.val + q - (j₀ + 1) = q + (j.val - (j₀ + 1)) := by omega
-      rw [hsub, Nat.add_mod_left, Nat.mod_eq_of_lt (by omega)]
-      omega
-    · have hlt_mod : j.val + q - (j₀ + 1) < q := by omega
-      rw [Nat.mod_eq_of_lt hlt_mod]
-      omega
+  -- Rotate the slots so that `j₀` becomes the top slot `q - 1`.
+  let pos : Fin q → ℕ := fun j ↦ if j₀ < j.val then j.val - (j₀ + 1) else j.val + q - (j₀ + 1)
+  have hpos_le : ∀ j, pos j ≤ q - 1 := fun j ↦ by
+    have := j.isLt; simp only [pos]; split_ifs <;> omega
+  have hpos_lt : ∀ j : Fin q, j.val ≠ j₀ → pos j < q - 1 := fun j hj ↦ by
+    have := j.isLt; simp only [pos]; split_ifs <;> omega
   have hpos_step : ∀ x y : Fin q × Fin q, [x, y] <:+: W.flatMap (affineBlock hq) →
-      (x.1.val ≠ j₀ → pos y.1 = pos x.1 + 1) := by
+      x.1.val ≠ j₀ → pos y.1 = pos x.1 + 1 := by
     intro x y hxy hne
-    have hcyc := cyclic_pair_in_flatMap_affineBlock hq W hxy
-    have hx_lt : pos x.1 < q - 1 := by
-      have := hpos_lt x.1
-      have hne' := mt (hpos_eq_top x.1).mp hne
-      omega
-    dsimp [pos] at hx_lt ⊢
-    by_cases hx_q1 : x.1.val + 1 = q
-    · have hy0 : y.1.val = 0 := by rw [hcyc, hx_q1, Nat.mod_self]
-      rw [hy0]
-      have h1 : (x.1.val + q - (j₀ + 1)) % q = x.1.val - (j₀ + 1) := by
-        have hsub : x.1.val + q - (j₀ + 1) = q + (x.1.val - (j₀ + 1)) := by omega
-        rw [hsub, Nat.add_mod_left, Nat.mod_eq_of_lt (by omega)]
-      have h2 : (0 + q - (j₀ + 1)) % q = q - (j₀ + 1) := by
-        simp only [Nat.zero_add]
-        exact Nat.mod_eq_of_lt (by omega)
-      rw [h1, h2]
-      omega
-    · have hy_succ : y.1.val = x.1.val + 1 := by rw [hcyc, Nat.mod_eq_of_lt (by omega)]
-      rw [hy_succ]
-      by_cases hle : j₀ + 1 ≤ x.1.val
-      · have h1 : (x.1.val + q - (j₀ + 1)) % q = x.1.val - (j₀ + 1) := by
-          have hsub : x.1.val + q - (j₀ + 1) = q + (x.1.val - (j₀ + 1)) := by omega
-          rw [hsub, Nat.add_mod_left, Nat.mod_eq_of_lt (by omega)]
-        have h2 : (x.1.val + 1 + q - (j₀ + 1)) % q = x.1.val + 1 - (j₀ + 1) := by
-          have hsub : x.1.val + 1 + q - (j₀ + 1) = q + (x.1.val + 1 - (j₀ + 1)) := by omega
-          rw [hsub, Nat.add_mod_left, Nat.mod_eq_of_lt (by omega)]
-        rw [h1, h2]
+    have := List.isChain_pair.mp ((isChain_flatMap_affineBlock hq W).infix hxy)
+    have := x.1.isLt
+    simp only [pos]
+    split_ifs <;> omega
+  have hφ_sub : ∀ z ∈ β, φ z <:+: W.flatMap (affineBlock hq) := by
+    intro z hz
+    rcases List.append_of_mem hz with ⟨s₁, s₂, rfl⟩
+    exact List.IsInfix.trans ⟨s₁.flatMap φ, s₂.flatMap φ, by simp⟩ hinf
+  have hX_le : ∀ z (hz : z ∈ β), z ∈ X →
+      pos ((φ z).head (hφ z hz)).1 ≤ pos ((φ z).getLast (hφ z hz)).1 := by
+    intro z hz hzX
+    have hch : (φ z).IsChain (fun x y ↦ pos x.1 ≤ pos y.1) :=
+      List.isChain_iff_forall_rel_of_append_cons_cons.mpr fun x y l₁ l₂ h ↦ by
+        have hxy : [x, y] <:+: φ z := ⟨l₁, l₂, by simp [h]⟩
+        have hne := List.isChain_pair.mp (((extractBlocks_eq_nil_iff hq j₀ _).mp hzX).infix hxy)
+        have := hpos_step x y (hxy.trans (hφ_sub z hz)) hne
         omega
-      · have h1 : (x.1.val + q - (j₀ + 1)) % q = x.1.val + q - (j₀ + 1) :=
-        Nat.mod_eq_of_lt (by omega)
-        by_cases heq_j : x.1.val + 1 = j₀ + 1
-        · omega
-        · have h2 : (x.1.val + 1 + q - (j₀ + 1)) % q = x.1.val + 1 + q - (j₀ + 1) :=
-            Nat.mod_eq_of_lt (by omega)
-          rw [h1, h2]
-          omega
-  have hX_le : ∀ (z : A) (hzw : z ∈ β), z ∈ X →
-      pos ((φ z).head (hφ z hzw)).1 ≤ pos ((φ z).getLast (hφ z hzw)).1 := by
-    intro z hzw hzX
-    have hφ_sub : φ z <:+: W.flatMap (affineBlock hq) := by
-      rcases List.append_of_mem hzw with ⟨s₁, s₂, rfl⟩
-      have h1 : φ z <:+: (s₁ ++ z :: s₂).flatMap φ :=
-        ⟨s₁.flatMap φ, s₂.flatMap φ, by simp [List.append_assoc]⟩
-      exact List.IsInfix.trans h1 hinf
-    have haux : ∀ (u : List (Fin q × Fin q)) (hu : u ≠ []),
-        u <:+: W.flatMap (affineBlock hq) →
-        extractBlocks hq j₀ u = [] →
-        pos (u.head hu).1 ≤ pos (u.getLast hu).1 := by
-      intro u
-      induction u with
-      | nil => intro hu; exact absurd rfl hu
-      | cons c cs ihu =>
-        intro hu hsub hext
-        cases cs with
-        | nil => simp
-        | cons d ds =>
-          simp only [extractBlocks] at hext
-          have hc_ne : c.1.val ≠ j₀ := by
-            intro hc_eq
-            simp [hc_eq] at hext
-          have hpair : [c, d] <:+: W.flatMap (affineBlock hq) := by
-            have h1 : [c, d] <:+: c :: d :: ds := ⟨[], ds, rfl⟩
-            exact List.IsInfix.trans h1 hsub
-          have hstep := hpos_step c d hpair hc_ne
-          have htail_sub : d :: ds <:+: W.flatMap (affineBlock hq) := by
-            have h1 : d :: ds <:+: c :: d :: ds := ⟨[c], [], by simp⟩
-            exact List.IsInfix.trans h1 hsub
-          have hih := ihu (List.cons_ne_nil _ _) htail_sub (by simpa [hc_ne] using hext)
-          simp only [List.head_cons] at hih ⊢
-          have hgl : (c :: d :: ds).getLast hu = (d :: ds).getLast (List.cons_ne_nil _ _) :=
-            List.getLast_cons _
-          rw [hgl]
-          omega
-    exact haux (φ z) (hφ z hzw) hφ_sub hzX
+    have h := (List.relationReflTransGen_of_exists_isChain _ hch (hφ z hz)).lift
+      (p := (· ≤ ·)) (fun x : Fin q × Fin q ↦ pos x.1) fun _ _ h ↦ h
+    rwa [Relation.reflTransGen_eq_self] at h
+  -- Lift `θ` to `β` through `rainbowPad (q - 1)`: each image is trimmed to start in the slot where
+  -- `φ z` starts and to stop in the slot where `φ z` ends.
   let R := List.range (q - 1)
+  let g : ℕ → List ℕ := fun m ↦ R ++ [m + (q - 1)]
   let aFn : A → ℕ := fun z ↦ if hz : z ∈ β then pos ((φ z).head (hφ z hz)).1 else 0
   let bFn : A → ℕ := fun z ↦ if hz : z ∈ β then pos ((φ z).getLast (hφ z hz)).1 else 0
-  have ha_le : ∀ z ∈ β, aFn z ≤ q - 1 := by
-    intro z hzw
-    have := hpos_lt ((φ z).head (hφ z hzw)).1
-    simp only [aFn, hzw, ↓reduceDIte]
-    omega
-  have hb_lt : ∀ z ∈ β, bFn z < q - 1 := by
-    intro z hzw
-    have hlt := hpos_lt ((φ z).getLast (hφ z hzw)).1
-    have hne := mt (hpos_eq_top ((φ z).getLast (hφ z hzw)).1).mp
-      (hlast_ne z hzw (hφ z hzw))
-    simp only [bFn, hzw, ↓reduceDIte]
-    omega
-  let θExt : A → List ℕ := fun z ↦ if z ∈ X then [] else θ z
-  let ψ : A → List ℕ := fun z ↦
-    if _ : z ∈ β then
-      if z ∈ X then
-        (List.range (bFn z + 1 - aFn z)).map (aFn z + ·)
-      else
-        match θ z with
-        | [] => [0]
-        | m₀ :: ms =>
-          (List.range (q - 1 - aFn z)).map (aFn z + ·) ++ [m₀ + (q - 1)] ++
-            ms.flatMap (fun m ↦ R ++ [m + (q - 1)]) ++ List.range (bFn z + 1)
-    else [0]
-  have hψ_ne : ∀ z ∈ β, ψ z ≠ [] := by
-    intro z hzw
+  let φ₀ : A → List ℕ := fun z ↦ if z ∈ X then [] else (θ z).flatMap g
+  let ψ : A → List ℕ := fun z ↦ (φ₀ z ++ List.range (bFn z + 1)).drop (aFn z)
+  have hfull : ∀ z ∈ β, List.range (aFn z) <+: φ₀ z ++ List.range (bFn z + 1) ∧
+      aFn z < (φ₀ z ++ List.range (bFn z + 1)).length := by
+    intro z hz
+    have ha : aFn z ≤ q - 1 := by simp only [aFn, hz, ↓reduceDIte]; exact hpos_le _
     by_cases hzX : z ∈ X
-    · have hab : aFn z ≤ bFn z := by
-        simpa [aFn, bFn, hzw] using hX_le z hzw hzX
-      have hpos_len : 0 < (ψ z).length := by
-        simp only [ψ, hzw, hzX, ↓reduceDIte, ↓reduceIte, List.length_map, List.length_range]
-        omega
-      exact List.length_pos_iff.mp hpos_len
-    · have hmem : z ∈ deleteLetters X β := mem_deleteLetters.mpr ⟨hzw, hzX⟩
-      have hθz := hθ z hmem
-      match h_eq : θ z with
-      | [] => exact absurd h_eq hθz
-      | m₀ :: ms =>
-        simp only [ψ, hzw, hzX, ↓reduceDIte, ↓reduceIte, h_eq]
-        intro hemp
-        simp only [List.append_eq_nil_iff] at hemp
-        exact List.cons_ne_nil _ _ hemp.1.1.2
-  have hletter : ∀ z ∈ β,
-      List.range (aFn z) ++ ψ z =
-        (θExt z).flatMap (fun m ↦ R ++ [m + (q - 1)]) ++ List.range (bFn z + 1) := by
-    intro z hzw
-    by_cases hzX : z ∈ X
-    · have hab : aFn z ≤ bFn z := by
-        simpa [aFn, bFn, hzw] using hX_le z hzw hzX
-      simp only [ψ, θExt, hzw, hzX, ↓reduceDIte, ↓reduceIte, List.flatMap_nil, List.nil_append]
-      exact range_split_slice (by omega)
-    · have hmem : z ∈ deleteLetters X β := mem_deleteLetters.mpr ⟨hzw, hzX⟩
-      have hθz := hθ z hmem
-      match h_eq : θ z with
-      | [] => exact absurd h_eq hθz
-      | m₀ :: ms =>
-        simp only [ψ, θExt, hzw, hzX, ↓reduceDIte, ↓reduceIte, h_eq, List.flatMap_cons]
-        have hR : List.range (aFn z) ++ (List.range (q - 1 - aFn z)).map (aFn z + ·) = R :=
-          range_split_slice (ha_le z hzw)
-        calc
-          List.range (aFn z) ++ ((List.range (q - 1 - aFn z)).map (aFn z + ·) ++ [m₀ + (q - 1)] ++
-              ms.flatMap (fun m ↦ R ++ [m + (q - 1)]) ++ List.range (bFn z + 1))
-              = (List.range (aFn z) ++ (List.range (q - 1 - aFn z)).map (aFn z + ·)) ++
-                  [m₀ + (q - 1)] ++ ms.flatMap (fun m ↦ R ++ [m + (q - 1)]) ++
-                  List.range (bFn z + 1) := by simp [List.append_assoc]
-          _ = (R ++ [m₀ + (q - 1)] ++ ms.flatMap (fun m ↦ R ++ [m + (q - 1)])) ++
-                List.range (bFn z + 1) := by rw [hR]
-  have hadj : ∀ y z : A, [y, z] <:+: β →
-      List.range (bFn y + 1) = List.range (aFn z) := by
+    · have hab : aFn z ≤ bFn z := by simpa [aFn, bFn, hz] using hX_le z hz hzX
+      simp only [φ₀, hzX, ↓reduceIte, List.nil_append, List.length_range]
+      exact ⟨range_prefix_range (by omega), by omega⟩
+    · obtain ⟨m₀, ms, h_eq⟩ := List.exists_cons_of_ne_nil (hθ z (mem_deleteLetters.mpr ⟨hz, hzX⟩))
+      simp only [φ₀, hzX, ↓reduceIte, h_eq, List.flatMap_cons, g, List.append_assoc]
+      exact ⟨(range_prefix_range ha).trans (List.prefix_append _ _), by simp [R]; omega⟩
+  have hletter : ∀ z ∈ β, List.range (aFn z) ++ ψ z = φ₀ z ++ List.range (bFn z + 1) := by
+    intro z hz
+    have h := List.prefix_iff_eq_append.mp (hfull z hz).1
+    rwa [List.length_range] at h
+  have hadj : ∀ y z : A, [y, z] <:+: β → List.range (bFn y + 1) = List.range (aFn z) := by
     intro y z hyz
     have hyw : y ∈ β := hyz.subset (by simp)
     have hzw : z ∈ β := hyz.subset (by simp)
-    have hy_ne := hφ y hyw
-    have hz_ne := hφ z hzw
-    have hpair_W : [(φ y).getLast hy_ne, (φ z).head hz_ne] <:+: W.flatMap (affineBlock hq) := by
+    have hpair_W : [(φ y).getLast (hφ y hyw), (φ z).head (hφ z hzw)] <:+:
+        W.flatMap (affineBlock hq) := by
       have h1 : φ y ++ φ z <:+: β.flatMap φ := by
         simpa [List.flatMap_cons, List.flatMap_nil] using hyz.flatMap φ
-      exact ((pair_getLast_head_infix hy_ne hz_ne).trans h1).trans hinf
-    have hstep := hpos_step _ _ hpair_W (hlast_ne y hyw hy_ne)
-    simp only [bFn, aFn, hyw, hzw, ↓reduceDIte]
-    rw [hstep]
-  have htel := flatMap_telescoping β hβ0
-    (δR := fun z ↦ List.range (aFn z))
-    (δL := fun z ↦ List.range (bFn z + 1))
-    (ψ := ψ)
-    (φ₀ := fun z ↦ (θExt z).flatMap (fun m ↦ R ++ [m + (q - 1)]))
-    hletter hadj
-  have hflat_θ : β.flatMap (fun z ↦ (θExt z).flatMap (fun m ↦ R ++ [m + (q - 1)])) =
-      ((deleteLetters X β).flatMap θ).flatMap (fun m ↦ R ++ [m + (q - 1)]) := by
-    rw [← List.flatMap_assoc]
-    have hinner : ∀ l : List A, l.flatMap θExt = (deleteLetters X l).flatMap θ := by
-      intro l
-      induction l with
-      | nil => simp
-      | cons z zs ihz =>
-        by_cases hzX : z ∈ X
-        · rw [deleteLetters_cons_of_mem hzX, List.flatMap_cons, ihz]
-          simp [θExt, hzX]
-        · rw [deleteLetters_cons_of_not_mem hzX, List.flatMap_cons, List.flatMap_cons, ihz]
-          simp [θExt, hzX]
-    rw [hinner β]
+      exact ((pair_getLast_head_infix _ _).trans h1).trans hinf
+    simp only [bFn, aFn, hyw, hzw, ↓reduceDIte, hpos_step _ _ hpair_W (hlast_ne y hyw)]
+  have htel := flatMap_telescoping β hβ0 (δR := fun z ↦ List.range (aFn z))
+    (δL := fun z ↦ List.range (bFn z + 1)) (ψ := ψ) (φ₀ := φ₀) hletter hadj
+  have hflat_θ : β.flatMap φ₀ = ((deleteLetters X β).flatMap θ).flatMap g := by
+    rw [List.flatMap_assoc, flatMap_deleteLetters]
   rw [hflat_θ] at htel
   have href_rainbow : Reflects (rainbowPad (q - 1) (ziminWord k₀)) β := by
-    refine reflects_iff.mpr ⟨ψ, hψ_ne, ?_⟩
+    refine reflects_iff.mpr ⟨ψ, fun z hz ↦ ?_, ?_⟩
+    · simp only [ψ, ne_eq, List.drop_eq_nil_iff, not_le]
+      exact (hfull z hz).2
     rcases hθ_inf with ⟨l₁, l₂, hlZ⟩
-    have hrainbow_split : rainbowPad (q - 1) (ziminWord k₀) =
-        l₁.flatMap (fun m ↦ R ++ [m + (q - 1)]) ++
-          (((deleteLetters X β).flatMap θ).flatMap (fun m ↦ R ++ [m + (q - 1)]) ++ R) ++
-          l₂.flatMap (fun m ↦ [m + (q - 1)] ++ R) := by
-      dsimp [rainbowPad, R]
-      rw [← hlZ]
-      have hcomm : ∀ L : List ℕ,
-          List.range (q - 1) ++ L.flatMap (fun m ↦ [m + (q - 1)] ++ List.range (q - 1)) =
-            L.flatMap (fun m ↦ List.range (q - 1) ++ [m + (q - 1)]) ++ List.range (q - 1) := by
-        intro L
-        induction L with
-        | nil => simp
-        | cons m ms ihl =>
-          simp only [List.flatMap_cons]
-          calc
-            List.range (q - 1) ++ ([m + (q - 1)] ++ List.range (q - 1) ++
-                ms.flatMap (fun m' ↦ [m' + (q - 1)] ++ List.range (q - 1)))
-                = (List.range (q - 1) ++ [m + (q - 1)]) ++
-                    (List.range (q - 1) ++
-                      ms.flatMap (fun m' ↦ [m' + (q - 1)] ++ List.range (q - 1))) := by
-                  simp [List.append_assoc]
-            _ = (List.range (q - 1) ++ [m + (q - 1)]) ++
-                  (ms.flatMap (fun m' ↦ List.range (q - 1) ++ [m' + (q - 1)]) ++
-                    List.range (q - 1)) := by rw [ihl]
-            _ = (List.range (q - 1) ++ [m + (q - 1)] ++
-                  ms.flatMap (fun m' ↦ List.range (q - 1) ++ [m' + (q - 1)])) ++
-                  List.range (q - 1) := by simp [List.append_assoc]
-      simp only [List.flatMap_append]
-      calc
-        List.range (q - 1) ++ (l₁.flatMap (fun m ↦ [m + (q - 1)] ++ List.range (q - 1)) ++
-            ((deleteLetters X β).flatMap θ).flatMap
-              (fun m ↦ [m + (q - 1)] ++ List.range (q - 1)) ++
-            l₂.flatMap (fun m ↦ [m + (q - 1)] ++ List.range (q - 1)))
-            = (List.range (q - 1) ++
-                (l₁ ++ (deleteLetters X β).flatMap θ).flatMap
-                  (fun m ↦ [m + (q - 1)] ++ List.range (q - 1))) ++
-                l₂.flatMap (fun m ↦ [m + (q - 1)] ++ List.range (q - 1)) := by
-              simp [List.flatMap_append, List.append_assoc]
-        _ = ((l₁ ++ (deleteLetters X β).flatMap θ).flatMap
-              (fun m ↦ List.range (q - 1) ++ [m + (q - 1)]) ++ List.range (q - 1)) ++
-              l₂.flatMap (fun m ↦ [m + (q - 1)] ++ List.range (q - 1)) := by rw [hcomm]
-        _ = _ := by simp [List.flatMap_append, List.append_assoc]
-    have hb_last_le : bFn (β.getLast hβ0) + 1 ≤ q - 1 :=
-      hb_lt (β.getLast hβ0) (List.getLast_mem hβ0)
-    let sufR := (List.range (q - 1 - (bFn (β.getLast hβ0) + 1))).map
-      (bFn (β.getLast hβ0) + 1 + ·)
-    have hR_last : List.range (bFn (β.getLast hβ0) + 1) ++ sufR = R :=
-      range_split_slice hb_last_le
-    refine ⟨l₁.flatMap (fun m ↦ R ++ [m + (q - 1)]) ++ List.range (aFn (β.head hβ0)),
-      sufR ++ l₂.flatMap (fun m ↦ [m + (q - 1)] ++ R), ?_⟩
-    rw [hrainbow_split]
-    calc
-      (l₁.flatMap (fun m ↦ R ++ [m + (q - 1)]) ++ List.range (aFn (β.head hβ0))) ++ β.flatMap ψ ++
-          (sufR ++ l₂.flatMap (fun m ↦ [m + (q - 1)] ++ R))
-          = l₁.flatMap (fun m ↦ R ++ [m + (q - 1)]) ++
-              (List.range (aFn (β.head hβ0)) ++ β.flatMap ψ) ++
-              (sufR ++ l₂.flatMap (fun m ↦ [m + (q - 1)] ++ R)) := by simp [List.append_assoc]
-      _ = l₁.flatMap (fun m ↦ R ++ [m + (q - 1)]) ++
-            (((deleteLetters X β).flatMap θ).flatMap (fun m ↦ R ++ [m + (q - 1)]) ++
-              (List.range (bFn (β.getLast hβ0) + 1) ++ sufR)) ++
-            l₂.flatMap (fun m ↦ [m + (q - 1)] ++ R) := by
-          rw [htel]; simp [List.append_assoc]
-      _ = _ := by rw [hR_last]
+    obtain ⟨suf, hsuf⟩ : List.range (bFn (β.getLast hβ0) + 1) <+: l₂.flatMap g ++ R := by
+      have hb : bFn (β.getLast hβ0) < q - 1 := by
+        simp only [bFn, List.getLast_mem hβ0, ↓reduceDIte]
+        exact hpos_lt _ (hlast_ne _ (List.getLast_mem hβ0))
+      refine (range_prefix_range hb).trans ?_
+      cases l₂ <;> simp [g, R, List.append_assoc]
+    refine ⟨l₁.flatMap g ++ List.range (aFn (β.head hβ0)), suf, ?_⟩
+    rw [List.append_assoc (l₁.flatMap g), htel, rainbowPad, ← hlZ]
+    simp only [g, R, List.flatMap_append, List.append_assoc] at hsuf ⊢
+    rw [← hsuf]
   exact ⟨k₀ + (q - 1), href_rainbow.trans (reflects_ziminWord_rainbowPad (q - 1) k₀)⟩
 
 private def affineWord {q : ℕ} (hq : 0 < q) : ℕ → List (Fin q × Fin q)
@@ -996,16 +545,12 @@ private theorem isFreeSet_identifyLetters_of_mem {w : List A} {X : Set A} (hX : 
     · simpa [f, hax] using hfac
   have hpair_lift : ∀ u' v' : A, [u', v'] <:+: w.map f →
       ∃ u v : A, f u = u' ∧ f v = v' ∧ [u, v] <:+: w := by
-    intro u' v' ⟨s', t', hst⟩
-    obtain ⟨hw₀, hw₁, hfu, hfv⟩ := infix_pair_getElem hst
-    have hs_le : s'.length + 2 ≤ w.length := by
-      simp only [List.length_map] at hw₁
-      omega
-    let u := w[s'.length]'(by omega)
-    let v := w[s'.length + 1]'(by omega)
-    have hfu' : f u = u' := by simpa [u] using hfu
-    have hfv' : f v = v' := by simpa [v] using hfv
-    exact ⟨u, v, hfu', hfv', pair_getElem_infix (by omega)⟩
+    intro u' v' h
+    obtain ⟨l, hl, hmap⟩ := List.infix_map_iff.mp h
+    rcases l with _ | ⟨u, _ | ⟨v, _ | ⟨_, _⟩⟩⟩ <;>
+      simp only [List.map_cons, List.map_nil, List.cons.injEq, reduceCtorEq, and_false,
+        and_true] at hmap
+    exact ⟨u, v, hmap.1.symm, hmap.2.symm, hl⟩
   rw [hf_eq, isFreeSet_iff]
   intro x₀ hx₀ z_end hz_end hchain
   rcases hasAlternatingChain_iff_reflTransGen.mp hchain with ⟨b', hxb', hb'z⟩

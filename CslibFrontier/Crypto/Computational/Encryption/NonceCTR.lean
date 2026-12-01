@@ -374,7 +374,7 @@ private theorem nonceCTRHandler_eq_ite (nonceLen : ℕ → ℕ) (n : ℕ) (b : B
       let rest := dropDelimited request.2
       let m₁ := undelimit rest
       let nonce := dropDelimited rest
-      if frame m₀ ++ frame m₁ ++ nonce == request.2 then
+      if delimit m₀ ++ delimit m₁ ++ nonce == request.2 then
         if state.1 && nonceCTRValid nonceLen n m₀ m₁ &&
             nonceCTRValidNonce nonceLen n nonce && decide (nonce ∉ state.2) then
           (fun stream =>
@@ -391,7 +391,7 @@ private theorem nonceCTRHandler_eq_ite (nonceLen : ℕ → ℕ) (n : ℕ) (b : B
   dsimp only
   cases hdec : NonceCipher.unitCPACodec.decodeQuery ((), word) with
   | none =>
-    have hfalse : (frame (undelimit word) ++ frame (undelimit (dropDelimited word)) ++
+    have hfalse : (delimit (undelimit word) ++ delimit (undelimit (dropDelimited word)) ++
         dropDelimited (dropDelimited word) == word) = false :=
       beq_eq_false_iff_ne.mpr fun heq => nomatch hdec.symm.trans
         ((NonceCipher.unitCPACodec.decodeQuery_eq_some_iff ((), word)
@@ -401,7 +401,7 @@ private theorem nonceCTRHandler_eq_ite (nonceLen : ℕ → ℕ) (n : ℕ) (b : B
     simp only [hfalse, Bool.false_eq_true, ↓reduceIte]
   | some q =>
     rcases q with ⟨⟨m₀, m₁⟩, ⟨⟩, nonce⟩
-    have hword : frame m₀ ++ (frame m₁ ++ nonce) = word := by
+    have hword : delimit m₀ ++ (delimit m₁ ++ nonce) = word := by
       simpa [NonceCipher.unitCPACodec, List.append_assoc] using congrArg Prod.snd
         ((NonceCipher.unitCPACodec.decodeQuery_eq_some_iff ((), word) (⟨m₀, m₁⟩, (), nonce)).mp
           hdec)
@@ -429,12 +429,12 @@ private theorem isOraclePPTOn_nonceCTRHandler {nonceLen : ℕ → ℕ}
       encHandlerCallNonceCTR encBits := by fun_prop
   have hcondOuter : ComputableInPolyTime
       (fun x : HandlerCall =>
-        frame (undelimit x.2.1.2) ++ frame (undelimit (dropDelimited x.2.1.2)) ++
+        delimit (undelimit x.2.1.2) ++ delimit (undelimit (dropDelimited x.2.1.2)) ++
           dropDelimited (dropDelimited x.2.1.2) == x.2.1.2)
       encHandlerCallNonceCTR encBool := by
     have henc3 : ComputableInPolyTime
         (fun x : HandlerCall =>
-          frame (undelimit x.2.1.2) ++ frame (undelimit (dropDelimited x.2.1.2)) ++
+          delimit (undelimit x.2.1.2) ++ delimit (undelimit (dropDelimited x.2.1.2)) ++
             dropDelimited (dropDelimited x.2.1.2))
         encHandlerCallNonceCTR encBits := by
       simpa only [encPair_apply, encBits_apply, List.append_assoc] using
@@ -483,10 +483,10 @@ theorem isOraclePPT_nonceCTRToPRF {nonceLen : ℕ → ℕ} {adversary : OracleDi
     | some q =>
       rcases q with ⟨⟨m₀, m₁⟩, ⟨⟩, nonce⟩
       simp only [hdec] at hresult
-      have hword : frame m₀ ++ frame m₁ ++ nonce = word :=
+      have hword : delimit m₀ ++ delimit m₁ ++ nonce = word :=
         congrArg Prod.snd ((NonceCipher.unitCPACodec.decodeQuery_eq_some_iff ((), word) _).mp hdec)
       have hlen : 2 * m₀.length + 2 * m₁.length + nonce.length + 2 = word.length := by
-        simp [← hword, length_frame]; omega
+        simp [← hword, length_delimit]; omega
       split_ifs at hresult
       · obtain ⟨stream, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
         have hselLen : ((MessagePair.mk m₀ m₁).select cb.2).length ≤ m₀.length + m₁.length := by
@@ -843,8 +843,8 @@ def unscaledNonceCTRAdversary : OracleDistinguisher :=
   fun n _ => do
     let z2 := List.replicate (2 * n) false
     let m1 := List.replicate n true ++ List.replicate n false
-    let q₀ := frame z2 ++ frame z2 ++ BitString.lowBits n 0
-    let q₁ := frame z2 ++ frame m1 ++ BitString.lowBits n 1
+    let q₀ := delimit z2 ++ delimit z2 ++ BitString.lowBits n 0
+    let q₁ := delimit z2 ++ delimit m1 ++ BitString.lowBits n 1
     let r₁ ← List.take (2 * n + 1) <$> ProbOracleComp.query ((), q₀)
     let r₂ ← List.take (2 * n + 1) <$> ProbOracleComp.query ((), q₁)
     return ((r₂.drop 1).take n == (r₁.drop 1).drop n)
@@ -926,7 +926,7 @@ theorem advantage_cpaExperiment_unscaledNonceCTRAdversary
         NonceCipher.unitCPACodec.wordOracle (m := StateT (Bool × List (List Bool)) PMF)
           (fun q state => ProbComp.eval ((unscaledNonceCTRCipher family n).cpaOracle
             (blockPairValid n) (nonceCTRValidNonce id n) k b q state))
-          ((), frame m₀ ++ frame m₁ ++ nonce) (true, seen) =
+          ((), delimit m₀ ++ delimit m₁ ++ nonce) (true, seen) =
           PMF.pure (true :: (unscaledNonceCTRCipher family n).encrypt k
             ((MessagePair.mk m₀ m₁).select b) () nonce, (true, nonce :: seen)) := by
       erw [NonceCipher.unitCPACodec.wordOracle_encodeQuery _ (⟨m₀, m₁⟩, (), nonce)]

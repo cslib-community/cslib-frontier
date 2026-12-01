@@ -97,7 +97,7 @@ attribute [local encoding_rule] encUnary
 
 derive_encoding encLocalNatural : NatTree
 
-example (n : ℕ) : encLocalNatural (.leaf n) = frame (false :: encUnary n) := by
+example (n : ℕ) : encLocalNatural (.leaf n) = delimit (false :: encUnary n) := by
   simp [encLocalNaturalTokenEncoding]
 end
 
@@ -200,7 +200,7 @@ attribute [local encoding_rule] encFinEnum
 derive_encoding encInstanceRule : FinTree
 
 example (index : Fin 2) : encInstanceRule (.leaf index) =
-    frame (false :: encFinEnum (Fin 2) index) := by
+    delimit (false :: encFinEnum (Fin 2) index) := by
   simp [encInstanceRuleTokenEncoding]
 end
 
