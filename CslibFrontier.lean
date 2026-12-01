@@ -5838,6 +5838,7 @@ public import CslibFrontier.Logics.Propositional.ParitySystem
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CornerInsertion
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation.StrongSwitching
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Runtime
+public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.IncidenceRoute
 public import CslibFrontier.Foundations.Combinatorics.KahnLovasz
 public import CslibFrontier.Foundations.Combinatorics.LineCode.HighRate.Monomial
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Identification
