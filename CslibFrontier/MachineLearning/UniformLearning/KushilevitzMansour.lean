@@ -17,7 +17,7 @@ import CslibFrontier.Computability.DecisionTree.SpectralNorm
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.TailBound
+import CslibFrontier.Probability.PMF.Union
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr

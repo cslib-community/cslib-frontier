@@ -11,7 +11,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
-import CslibFrontier.Probability.TailBound
+import CslibFrontier.Foundations.Probability.UnionBound
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Chebyshev

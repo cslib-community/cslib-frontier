@@ -23,7 +23,7 @@ import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Markov
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.TailBound
+import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.PMFSwap
 

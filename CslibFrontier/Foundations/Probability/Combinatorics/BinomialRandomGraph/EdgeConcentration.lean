@@ -14,9 +14,9 @@ public import Mathlib.Data.Set.Card
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.EdgePattern
+import CslibFrontier.Foundations.Probability.UnionBound
 import CslibFrontier.Probability.Chernoff
 import CslibFrontier.Probability.PMF.Coin
-import CslibFrontier.Probability.TailBound
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Sym.Card
