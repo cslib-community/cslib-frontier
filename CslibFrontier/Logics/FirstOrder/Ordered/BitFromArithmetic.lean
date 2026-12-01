@@ -6,115 +6,158 @@ Authors: Edward Lockhart
 
 module
 -- upstream: candidate
-public import CslibFrontier.Init
-public import Mathlib.Data.Nat.Bits
-public import Mathlib.Data.Nat.Log
-public import Mathlib.ModelTheory.Semantics
 
+public import CslibFrontier.Logics.FirstOrder.DefinitionalExpansion
+public import CslibFrontier.Logics.FirstOrder.Ordered.Addition
+public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
+public import CslibFrontier.Logics.FirstOrder.Ordered.Multiplication
+public import Mathlib.Data.Nat.Log
+
+import CslibFrontier.Tactic.FirstOrder.Simp
 import Mathlib.Data.Fin.VecNotation
-import Mathlib.Data.Nat.GCD.Basic
-import Mathlib.Data.Nat.Prime.Basic
+import Mathlib.Data.Nat.Factorization.Basic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# First-Order Definability of Exponentiation and `BIT` from Finite Arithmetic
+# First-Order Definability of `BIT` from Finite Arithmetic and `FO(≤, +, ×) = FO(≤, BIT)`
 
-On every finite ordered domain `Fin n` equipped solely with the linear order `≤` and the ternary
-graphs of addition `x + y = z` and multiplication `x * y = z`, the binary exponentiation relation
-`y = 2 ^ k`, the binary bit predicate `BIT(x, k)` (`x.testBit k = true`), the ceiling base-`2`
-logarithm `Nat.clog 2 n`, and fixed integer root ceilings `⌈n ^ (1 / m)⌉` are uniformly definable
-by fixed parameter-free first-order formulas (independent of `n`). This establishes the classical
-finite-model-theory equivalence `FO(≤, +, ×) = FO(≤, BIT)` under standard Lean axioms.
+On every finite ordered domain `Fin n` equipped with the purely relational finite-arithmetic
+vocabulary `arithLanguage` (`≤`, ternary non-modular addition `x + y = z`, and ternary non-modular
+multiplication `x * y = z`, with no primitive constants), this module constructs fixed
+parameter-free first-order formulas (independent of `n`) defining:
+
+* powers of two (`isPowTwoFormula`: `∃ k, x.val = 2 ^ k`),
+* binary exponentiation (`powTwoFormula`: `y.val = 2 ^ k.val`),
+* the zero-indexed bit predicate (`bitFormula`: `x.val.testBit k.val = true`),
+* the ceiling base-`2` logarithm candidate predicate (`ceilLogTwoFormula`: `h.val = Nat.clog 2 n`),
+* fixed integer ceiling-root candidate predicates (`ceilRootFormula m`:
+  `1 ≤ t.val ∧ (t.val - 1) ^ m < n ∧ n ≤ t.val ^ m`).
+
+Combining `bitFormula` and unique arithmetic definitions of `0`, `1`, and `max` with the existing
+`FO(≤, BIT)` definitions of addition (`Ordered.addition`) and multiplication
+(`Ordered.multiplication`), the module packages truth-preserving formula translations in both
+directions between `arithExpansion L = L.sum arithLanguage` and `Ordered.language L` for every
+vocabulary `L` on every finite domain `Fin n` with `2 ≤ n` (`arithToOrdered` and `orderedToArith`).
+
+## Model conventions and candidate-predicate restrictions
+
+* **Non-modular finite arithmetic (`arithLanguage`).** Addition `add x y z` means
+  `x.val + y.val = z.val` in `ℕ`, and multiplication `mul x y z` means `x.val * y.val = z.val` in
+  `ℕ`; out-of-range sums and products have no witness in `Fin n`. The language `arithLanguage` is
+  purely relational (it includes weak order `≤` explicitly and has no primitive constants).
+* **Ordered `BIT` vocabulary (`Ordered.language L`).** On `Fin n` with `2 ≤ n` (`[Fact (2 ≤ n)]`,
+  matching Immerman's Proviso 1.15), `Ordered.numericLanguage` supplies weak order `≤`, zero-indexed
+  `BIT`, and the nullary constants `0`, `1`, and `max`. The single-predicate definability theorems
+  (`realize_isPowTwoFormula`, `realize_powTwoFormula`, `realize_bitFormula`,
+  `realize_ceilLogTwoFormula`, `realize_ceilRootFormula`) hold for all `n : ℕ`; the bidirectional
+  translations `realize_arithToOrdered` and `realize_orderedToArith` assume `2 ≤ n` so that `0`,
+  `1`, and `max` are interpreted in `Ordered.numericStructure`.
+* **Candidate restriction on logarithm and root formulas.** `ceilLogTwoFormula` and
+  `ceilRootFormula m` are unary predicates on candidates in `Fin n`. For `ceilLogTwoFormula`,
+  `Nat.clog 2 n < n` for every `1 ≤ n`, so a unique witness exists in `Fin n` whenever `1 ≤ n`
+  (and none exists in the empty domain `Fin 0`). For `ceilRootFormula m`, a witness exists in
+  `Fin n` only when the ceiling root lies strictly below `n`: in particular, no candidate in
+  `Fin n` satisfies `ceilRootFormula 0`, `ceilRootFormula 1`, or `ceilRootFormula 2` on `Fin 2`
+  (where `⌈√2⌉ = 2 ∉ Fin 2`).
 
 ## Main definitions
 
-* `Cslib.FiniteArithmetic.ArithRel`: relation symbols `le` (arity `2`), `add` (arity `3`),
-  and
-  `mul` (arity `3`).
-* `Cslib.FiniteArithmetic.arithLanguage`: purely relational first-order language
-  `FO(≤, +, ×)`.
-* `Cslib.FiniteArithmetic.arithStructure`: canonical `arithLanguage.Structure (Fin n)` for
-  every
-  `n : ℕ`.
-* `Cslib.FiniteArithmetic.ArithRealize`: satisfaction of `φ : arithLanguage.Formula α` on
-  `arithStructure n`.
-* `Cslib.FiniteArithmetic.isPowTwoFormula`: formula defining `∃ k, x = 2 ^ k`.
-* `Cslib.FiniteArithmetic.powTwoFormula`: formula defining `y = 2 ^ k`.
-* `Cslib.FiniteArithmetic.bitFormula`: formula defining `BIT(x, k)` (`x.testBit k = true`).
-* `Cslib.FiniteArithmetic.ceilLogTwoFormula`: formula defining `h = Nat.clog 2 n`.
-* `Cslib.FiniteArithmetic.ceilRootFormula`: formula defining
-  `1 ≤ t ∧ (t - 1) ^ m < n ≤ t ^ m`.
+* `Cslib.Logic.FO.Ordered.ArithRel`, `Cslib.Logic.FO.Ordered.arithLanguage`,
+  `Cslib.Logic.FO.Ordered.arithExpansion`, `Cslib.Logic.FO.Ordered.arithStructure`: the purely
+  relational finite-arithmetic vocabulary `FO(≤, +, ×)` and its canonical `Fin n` structure.
+* `Cslib.Logic.FO.Ordered.isPowTwoFormula`: formula defining `∃ k, x.val = 2 ^ k`.
+* `Cslib.Logic.FO.Ordered.powTwoFormula`: formula defining `y.val = 2 ^ k.val`.
+* `Cslib.Logic.FO.Ordered.bitFormula`: formula defining `x.val.testBit k.val = true`.
+* `Cslib.Logic.FO.Ordered.ceilLogTwoFormula`: formula defining `h.val = Nat.clog 2 n` on
+  candidates `h : Fin n`.
+* `Cslib.Logic.FO.Ordered.ceilRootFormula`: formula defining
+  `1 ≤ t.val ∧ (t.val - 1) ^ m < n ∧ n ≤ t.val ^ m` on candidates `t : Fin n`.
+* `Cslib.Logic.FO.Ordered.arithToOrdered`: translation from `arithExpansion L` (`FO(≤, +, ×)`)
+  into `Ordered.language L` (`FO(≤, BIT, 0, 1, max)`).
+* `Cslib.Logic.FO.Ordered.orderedToArith`: translation from `Ordered.language L`
+  (`FO(≤, BIT, 0, 1, max)`) into `arithExpansion L` (`FO(≤, +, ×)`).
 
 ## Main results
 
-* `Cslib.FiniteArithmetic.realize_isPowTwoFormula`: exact semantics of `isPowTwoFormula`.
-* `Cslib.FiniteArithmetic.realize_powTwoFormula`: for all `n : ℕ` and `k y : Fin n`,
-  `ArithRealize powTwoFormula ![k, y] ↔ y.val = 2 ^ k.val`.
-* `Cslib.FiniteArithmetic.realize_bitFormula`: for all `n : ℕ` and `x k : Fin n`,
-  `ArithRealize bitFormula ![x, k] ↔ x.val.testBit k.val = true`.
-* `Cslib.FiniteArithmetic.realize_ceilLogTwoFormula`: for all `n : ℕ` and `h : Fin n`,
-  `ArithRealize ceilLogTwoFormula ![h] ↔ h.val = Nat.clog 2 n`.
-* `Cslib.FiniteArithmetic.realize_ceilRootFormula`: for all `m n : ℕ` and `t : Fin n`,
-  `ArithRealize (ceilRootFormula m) ![t] ↔ 1 ≤ t.val ∧ (t.val - 1) ^ m < n ∧ n ≤ t.val ^ m`.
+* `Cslib.Logic.FO.Ordered.realize_isPowTwoFormula`: exact semantics of `isPowTwoFormula`.
+* `Cslib.Logic.FO.Ordered.realize_powTwoFormula`: exact semantics of `powTwoFormula`.
+* `Cslib.Logic.FO.Ordered.realize_bitFormula`: `BIT` is definable in `FO(≤, +, ×)` on every `Fin n`.
+* `Cslib.Logic.FO.Ordered.realize_ceilLogTwoFormula`: exact semantics of `ceilLogTwoFormula`.
+* `Cslib.Logic.FO.Ordered.realize_ceilRootFormula`: exact semantics of `ceilRootFormula`.
+* `Cslib.Logic.FO.Ordered.realize_arithToOrdered`,
+  `Cslib.Logic.FO.Ordered.realize_arithToOrdered_formula`: truth preservation for
+  `FO(≤, +, ×) → FO(≤, BIT)` via `Ordered.realize_addition` and `Ordered.realize_multiplication`.
+* `Cslib.Logic.FO.Ordered.realize_orderedToArith`: truth preservation for
+  `FO(≤, BIT) → FO(≤, +, ×)` via `realize_bitFormula`.
+
+## References
+
+* [N. Immerman, *Descriptive Complexity*][Immerman1999], Theorem 1.17 (Section 1.2.1, printed p. 17
+  / PDF p. 29 of `ch0_1_2.pdf`): `FO(≤, BIT) = FO(≤, PLUS, TIMES)` on ordered finite structures
+  (`n ≥ 2`, Provisos 1.14–1.15). Part (1) (`PLUS`, `TIMES` from `≤` and `BIT`) is formalized in
+  `Ordered.Addition` and `Ordered.Multiplication` and composed here in `arithToOrdered`; Part (2)
+  (`BIT` from `≤`, `+`, `×`) is formalized here in `realize_bitFormula` and composed in
+  `orderedToArith`.
+* [L. Libkin, *Elements of Finite Model Theory*][Libkin2004], Theorem 6.12 (p. 96) and
+  Corollary 6.15 (p. 98): Libkin states `BIT` definability and `FO(<, BIT) = FO(+, ×)` without
+  primitive `≤` (which is definable from `+` via `∃ z, x + z = y` on `Fin n`) and without
+  primitive constants `0`, `1`, `max`; here `arithLanguage` includes weak order `≤` explicitly
+  while `Ordered.language L` includes `≤`, `BIT`, `0`, `1`, and `max`.
+* **Original constructions.** The elementary base-`B = 2 ^ d` geometric-series witness proof of
+  `realize_powTwoFormula`, as well as the candidate predicates `isPowTwoFormula`,
+  `ceilLogTwoFormula`, and `ceilRootFormula`, are self-contained original constructions in this
+  module rather than transcriptions of a single textbook proof.
 -/
 
 public section
 
-namespace Cslib.FiniteArithmetic
+namespace Cslib.Logic.FO.Ordered
 
-open FirstOrder Language
+open FirstOrder Language Structure
 
-/-- Relation symbols of finite ordered arithmetic: weak order `le` (`x ≤ y`), addition graph `add`
-(`x + y = z`), and multiplication graph `mul` (`x * y = z`). -/
+/-- Relation symbols of finite ordered arithmetic: weak order `le` (`x ≤ y`), non-modular addition
+graph `add` (`x + y = z`), and non-modular multiplication graph `mul` (`x * y = z`). -/
 inductive ArithRel : ℕ → Type
   /-- Binary weak-order relation `x ≤ y`. -/
   | le : ArithRel 2
-  /-- Ternary addition graph `x + y = z`. -/
+  /-- Ternary non-modular addition graph `x + y = z`. -/
   | add : ArithRel 3
-  /-- Ternary multiplication graph `x * y = z`. -/
+  /-- Ternary non-modular multiplication graph `x * y = z`. -/
   | mul : ArithRel 3
   deriving DecidableEq
 
 /-- The purely relational first-order language `FO(≤, +, ×)` on finite domains `Fin n`. -/
-@[expose]
-def arithLanguage : Language where
+abbrev arithLanguage : Language where
   Functions _ := Empty
   Relations := ArithRel
 
-/-- Canonical interpretation of `arithLanguage` on `Fin n` with natural `≤`, `+`, and `*`. -/
-@[expose, instance_reducible]
-def arithStructure (n : ℕ) : arithLanguage.Structure (Fin n) where
+/-- `arithLanguage` has no function symbols. -/
+instance : arithLanguage.IsRelational :=
+  fun _ => inferInstanceAs (IsEmpty Empty)
+
+/-- Expand an input vocabulary `L` by the finite-arithmetic relations `≤`, `+`, and `×`. -/
+abbrev arithExpansion (L : Language) : Language := L.sum arithLanguage
+
+/-- Canonical interpretation of `arithLanguage` on `Fin n` with natural `≤`, `+`, and `*`.
+Addition and multiplication are non-modular: out-of-range sums and products have no witness in
+`Fin n`. -/
+@[instance_reducible]
+instance arithStructure (n : ℕ) : arithLanguage.Structure (Fin n) where
   funMap f := f.elim
   RelMap
     | .le, v => (v 0).val ≤ (v 1).val
     | .add, v => (v 0).val + (v 1).val = (v 2).val
     | .mul, v => (v 0).val * (v 1).val = (v 2).val
 
-/-- Satisfaction of `φ : arithLanguage.Formula α` in `arithStructure n` under assignment `v`. -/
-def ArithRealize {n : ℕ} {α : Type*} (φ : arithLanguage.Formula α) (v : α → Fin n) : Prop :=
-  @Formula.Realize arithLanguage (Fin n) (arithStructure n) α φ v
-
-/-- `ArithRealize` agrees with `FirstOrder.Language.Formula.Realize` on `arithStructure n`. -/
-theorem arithRealize_iff {n : ℕ} {α : Type*} (φ : arithLanguage.Formula α) (v : α → Fin n) :
-    ArithRealize φ v ↔ @Formula.Realize arithLanguage (Fin n) (arithStructure n) α φ v :=
-  Iff.rfl
-
 /-! ### Elementary number-theoretic characterization of `y = 2 ^ k` on `{0, …, n - 1}` -/
 
 private lemma dvd_two_pow_even {k d : ℕ} (hd : 1 < d) (hdx : d ∣ 2 ^ k) : 2 ∣ d := by
-  induction k generalizing d with
-  | zero =>
-    have : d ≤ 1 := Nat.le_of_dvd (by decide) hdx
-    omega
-  | succ k ih =>
-    by_cases h2 : 2 ∣ d
-    · exact h2
-    · have hcop : Nat.Coprime d 2 :=
-        (Nat.Prime.coprime_iff_not_dvd Nat.prime_two).mpr h2 |>.symm
-      rw [pow_succ] at hdx
-      exact ih hd (hcop.dvd_of_dvd_mul_right hdx)
+  obtain ⟨i, -, rfl⟩ := (Nat.dvd_prime_pow Nat.prime_two).mp hdx
+  cases i with
+  | zero => omega
+  | succ i => exact ⟨2 ^ i, by ring⟩
 
 private lemma isPowTwo_iff_forall_dvd_even (x : ℕ) :
     (∃ k : ℕ, x = 2 ^ k) ↔ 1 ≤ x ∧ ∀ d : ℕ, 1 < d → d ∣ x → 2 ∣ d := by
@@ -512,38 +555,32 @@ private lemma powTwo_fin_iff {n : ℕ} (k y : Fin n) :
 `P` across all finite domains `Fin n`. -/
 private structure Represents {α : Type} (φ : arithLanguage.Formula α)
     (P : ∀ n : ℕ, (α → Fin n) → Prop) : Prop where
-  iff : ∀ (n : ℕ) (v : α → Fin n), ArithRealize φ v ↔ P n v
+  iff : ∀ (n : ℕ) (v : α → Fin n), φ.Realize v ↔ P n v
 
 private lemma Represents.not {α : Type} {φ : arithLanguage.Formula α}
     {P : ∀ n : ℕ, (α → Fin n) → Prop} (hφ : Represents φ P) :
     Represents (∼φ) (fun n v ↦ ¬P n v) :=
-  ⟨fun n v ↦ by let _ := arithStructure n; exact not_congr (hφ.iff n v)⟩
+  ⟨fun n v ↦ not_congr (hφ.iff n v)⟩
 
 private lemma Represents.and {α : Type} {φ ψ : arithLanguage.Formula α}
     {P Q : ∀ n : ℕ, (α → Fin n) → Prop} (hφ : Represents φ P) (hψ : Represents ψ Q) :
     Represents (φ ⊓ ψ) (fun n v ↦ P n v ∧ Q n v) :=
-  ⟨fun n v ↦ by
-    let _ := arithStructure n
-    exact Formula.realize_inf.trans (and_congr (hφ.iff n v) (hψ.iff n v))⟩
+  ⟨fun n v ↦ Formula.realize_inf.trans (and_congr (hφ.iff n v) (hψ.iff n v))⟩
 
 private lemma Represents.or {α : Type} {φ ψ : arithLanguage.Formula α}
     {P Q : ∀ n : ℕ, (α → Fin n) → Prop} (hφ : Represents φ P) (hψ : Represents ψ Q) :
     Represents (φ ⊔ ψ) (fun n v ↦ P n v ∨ Q n v) :=
-  ⟨fun n v ↦ by
-    let _ := arithStructure n
-    exact Formula.realize_sup.trans (or_congr (hφ.iff n v) (hψ.iff n v))⟩
+  ⟨fun n v ↦ Formula.realize_sup.trans (or_congr (hφ.iff n v) (hψ.iff n v))⟩
 
 private lemma Represents.imp {α : Type} {φ ψ : arithLanguage.Formula α}
     {P Q : ∀ n : ℕ, (α → Fin n) → Prop} (hφ : Represents φ P) (hψ : Represents ψ Q) :
     Represents (φ ⟹ ψ) (fun n v ↦ P n v → Q n v) :=
-  ⟨fun n v ↦ by let _ := arithStructure n; exact imp_congr (hφ.iff n v) (hψ.iff n v)⟩
+  ⟨fun n v ↦ imp_congr (hφ.iff n v) (hψ.iff n v)⟩
 
 private lemma Represents.relabel {α β : Type} {φ : arithLanguage.Formula α}
     {P : ∀ n : ℕ, (α → Fin n) → Prop} (f : α → β) (hφ : Represents φ P) :
     Represents (φ.relabel f) (fun n v ↦ P n (v ∘ f)) :=
-  ⟨fun n v ↦ by
-    let _ := arithStructure n
-    exact (Formula.realize_relabel (φ := φ) (g := f) (v := v)).trans (hφ.iff n (v ∘ f))⟩
+  ⟨fun n v ↦ (Formula.realize_relabel (φ := φ) (g := f) (v := v)).trans (hφ.iff n (v ∘ f))⟩
 
 private def exOne {α : Type} (φ : arithLanguage.Formula (α ⊕ Unit)) :
     arithLanguage.Formula α :=
@@ -553,35 +590,31 @@ private def allOne {α : Type} (φ : arithLanguage.Formula (α ⊕ Unit)) :
     arithLanguage.Formula α :=
   BoundedFormula.all (BoundedFormula.relabel (Sum.map id fun _ ↦ (0 : Fin 1)) φ)
 
+private lemma realize_relabel_unit {α : Type} {n : ℕ} (φ : arithLanguage.Formula (α ⊕ Unit))
+    (v : α → Fin n) (a : Fin n) :
+    (BoundedFormula.relabel (Sum.map id fun _ ↦ (0 : Fin 1)) φ).Realize v
+      (Fin.snoc (default : Fin 0 → Fin n) a) ↔ φ.Realize (Sum.elim v fun _ ↦ a) := by
+  rw [BoundedFormula.realize_relabel]
+  have hfn : Sum.elim v (Fin.snoc (default : Fin 0 → Fin n) a ∘ Fin.castAdd 0) ∘
+      Sum.map id (fun _ : Unit ↦ (0 : Fin 1)) = Sum.elim v (fun _ ↦ a) := by
+    funext s; cases s with | inl _ => rfl | inr _ => simp [Fin.snoc]
+  rw [hfn]
+  exact (congrArg (BoundedFormula.Realize φ (Sum.elim v fun _ ↦ a))
+    (Subsingleton.elim _ default)).to_iff
+
 private lemma Represents.exOne {α : Type} {φ : arithLanguage.Formula (α ⊕ Unit)}
     {P : ∀ n : ℕ, (α ⊕ Unit → Fin n) → Prop} (hφ : Represents φ P) :
     Represents (exOne φ) (fun n v ↦ ∃ a : Fin n, P n (Sum.elim v fun _ ↦ a)) :=
   ⟨fun n v ↦ by
-    let _ := arithStructure n
-    rw [ArithRealize, FiniteArithmetic.exOne, Formula.Realize, BoundedFormula.realize_ex]
-    refine exists_congr fun a ↦ ?_
-    rw [BoundedFormula.realize_relabel]
-    have hfn : Sum.elim v (Fin.snoc (default : Fin 0 → Fin n) a ∘ Fin.castAdd 0) ∘
-        Sum.map id (fun _ : Unit ↦ (0 : Fin 1)) = Sum.elim v (fun _ ↦ a) := by
-      funext s; cases s with | inl _ => rfl | inr _ => simp [Fin.snoc]
-    rw [hfn]
-    exact (congrArg (BoundedFormula.Realize φ (Sum.elim v fun _ ↦ a))
-      (Subsingleton.elim _ default)).to_iff.trans (hφ.iff n (Sum.elim v fun _ ↦ a))⟩
+    rw [Ordered.exOne, Formula.Realize, BoundedFormula.realize_ex]
+    exact exists_congr fun a ↦ (realize_relabel_unit φ v a).trans (hφ.iff n _)⟩
 
 private lemma Represents.allOne {α : Type} {φ : arithLanguage.Formula (α ⊕ Unit)}
     {P : ∀ n : ℕ, (α ⊕ Unit → Fin n) → Prop} (hφ : Represents φ P) :
     Represents (allOne φ) (fun n v ↦ ∀ a : Fin n, P n (Sum.elim v fun _ ↦ a)) :=
   ⟨fun n v ↦ by
-    let _ := arithStructure n
-    rw [ArithRealize, FiniteArithmetic.allOne, Formula.Realize, BoundedFormula.realize_all]
-    refine forall_congr' fun a ↦ ?_
-    rw [BoundedFormula.realize_relabel]
-    have hfn : Sum.elim v (Fin.snoc (default : Fin 0 → Fin n) a ∘ Fin.castAdd 0) ∘
-        Sum.map id (fun _ : Unit ↦ (0 : Fin 1)) = Sum.elim v (fun _ ↦ a) := by
-      funext s; cases s with | inl _ => rfl | inr _ => simp [Fin.snoc]
-    rw [hfn]
-    exact (congrArg (BoundedFormula.Realize φ (Sum.elim v fun _ ↦ a))
-      (Subsingleton.elim _ default)).to_iff.trans (hφ.iff n (Sum.elim v fun _ ↦ a))⟩
+    rw [Ordered.allOne, Formula.Realize, BoundedFormula.realize_all]
+    exact forall_congr' fun a ↦ (realize_relabel_unit φ v a).trans (hφ.iff n _)⟩
 
 private def exFin : ∀ (m : ℕ) {α : Type},
     arithLanguage.Formula (α ⊕ Fin m) → arithLanguage.Formula α
@@ -595,7 +628,7 @@ private lemma Represents.exFin : ∀ (m : ℕ) {α : Type} {φ : arithLanguage.F
     {P : ∀ n : ℕ, (α ⊕ Fin m → Fin n) → Prop}, Represents φ P →
     Represents (exFin m φ) (fun n v ↦ ∃ w : Fin m → Fin n, P n (Sum.elim v w))
   | 0, _, _, _, hφ => ⟨fun n v ↦ by
-    rw [FiniteArithmetic.exFin, (hφ.relabel (Sum.elim id Fin.elim0)).iff n v]
+    rw [Ordered.exFin, (hφ.relabel (Sum.elim id Fin.elim0)).iff n v]
     constructor
     · intro h
       refine ⟨Fin.elim0, ?_⟩
@@ -603,7 +636,7 @@ private lemma Represents.exFin : ∀ (m : ℕ) {α : Type} {φ : arithLanguage.F
     · rintro ⟨_, h⟩
       convert h using 1; funext s; cases s with | inl _ => rfl | inr i => exact i.elim0⟩
   | m + 1, _, _, _, hφ => ⟨fun n v ↦ by
-    rw [FiniteArithmetic.exFin, ((hφ.relabel _).exOne.exFin m).iff n v]
+    rw [Ordered.exFin, ((hφ.relabel _).exOne.exFin m).iff n v]
     constructor
     · rintro ⟨w, a, h⟩
       refine ⟨Fin.snoc w a, ?_⟩
@@ -635,9 +668,7 @@ private def mulF {α : Type} (x y z : α) : arithLanguage.Formula α :=
 
 private lemma rep_eqF {α : Type} (x y : α) :
     Represents (eqF x y) (fun _ v ↦ (v x).val = (v y).val) :=
-  ⟨fun n v ↦ by
-    let _ := arithStructure n
-    simp [ArithRealize, eqF, Formula.Realize, Fin.ext_iff]⟩
+  ⟨fun _ _ ↦ by simp [eqF, Formula.Realize, Fin.ext_iff]⟩
 
 private lemma rep_leF {α : Type} (x y : α) :
     Represents (leF x y) (fun _ v ↦ (v x).val ≤ (v y).val) := ⟨fun _ _ ↦ Iff.rfl⟩
@@ -727,7 +758,7 @@ def isPowTwoFormula : arithLanguage.Formula (Fin 1) :=
 
 /-- Exact semantics of `isPowTwoFormula` on every finite domain `Fin n`. -/
 theorem realize_isPowTwoFormula {n : ℕ} (x : Fin n) :
-    ArithRealize isPowTwoFormula ![x] ↔ ∃ k : ℕ, x.val = 2 ^ k :=
+    isPowTwoFormula.Realize ![x] ↔ ∃ k : ℕ, x.val = 2 ^ k :=
   (rep_pow2VarF (0 : Fin 1)).iff n ![x]
 
 private def geomF {α : Type} (b t p : α) : arithLanguage.Formula α :=
@@ -925,9 +956,7 @@ private def smallPowF : ℕ → {α : Type} → α → α → arithLanguage.Form
 
 private lemma rep_smallPowF : ∀ (m : ℕ) {α : Type} (k y : α),
     Represents (smallPowF m k y) (fun _ v ↦ (v k).val < m ∧ (v y).val = 2 ^ (v k).val)
-  | 0, _, _, _ => ⟨fun n _ ↦ by
-    let _ := arithStructure n
-    simp [smallPowF, ArithRealize, Formula.Realize]⟩
+  | 0, _, _, _ => ⟨fun _ _ ↦ by simp [smallPowF, Formula.Realize]⟩
   | m + 1, _, k, y => ⟨fun n v ↦ by
     rw [smallPowF, ((rep_smallPowF m k y).or
       ((rep_constF m k).and (rep_constF (2 ^ m) y))).iff n v]
@@ -969,9 +998,9 @@ def powTwoFormula : arithLanguage.Formula (Fin 2) :=
          modSubOneF rV t2V bV ⊓ mulF pqV yrV yV))
 
 /-- **First-order definability of binary exponentiation in `FO(≤, +, ×)`.** On every finite domain
-`Fin n` and for all `k y : Fin n`, `ArithRealize powTwoFormula ![k, y] ↔ y.val = 2 ^ k.val`. -/
+`Fin n` and for all `k y : Fin n`, `powTwoFormula.Realize ![k, y] ↔ y.val = 2 ^ k.val`. -/
 theorem realize_powTwoFormula {n : ℕ} (k y : Fin n) :
-    ArithRealize powTwoFormula ![k, y] ↔ y.val = 2 ^ k.val := by
+    powTwoFormula.Realize ![k, y] ↔ y.val = 2 ^ k.val := by
   let kV : Fin 2 ⊕ Fin 11 := .inl 0
   let yV : Fin 2 ⊕ Fin 11 := .inl 1
   let dV : Fin 2 ⊕ Fin 11 := .inr 0
@@ -1047,10 +1076,12 @@ def bitFormula : arithLanguage.Formula (Fin 2) :=
      addF (.inr 3) (.inr 3) (.inr 4) ⊓
      addF (.inr 4) (.inr 5) (.inr 1))
 
-/-- **Immerman / Libkin Theorem on `BIT` in `FO(≤, +, ×)`.** On every finite domain `Fin n` and for
-all `x k : Fin n`, `ArithRealize bitFormula ![x, k] ↔ x.val.testBit k.val = true`. -/
+/-- **First-order definability of `BIT` in finite ordered arithmetic `FO(≤, +, ×)`**
+([Immerman, Theorem 1.17(2)][Immerman1999]; [Libkin, Theorem 6.12][Libkin2004]). On every finite
+domain `Fin n` and for all `x k : Fin n`,
+`bitFormula.Realize ![x, k] ↔ x.val.testBit k.val = true`. -/
 theorem realize_bitFormula {n : ℕ} (x k : Fin n) :
-    ArithRealize bitFormula ![x, k] ↔ x.val.testBit k.val = true := by
+    bitFormula.Realize ![x, k] ↔ x.val.testBit k.val = true := by
   have hrep :=
     ((((((rep_pow2AtF (α := Fin 2 ⊕ Fin 6) (.inl 1) (.inr 0)).and
       (rep_divModF (.inl 0) (.inr 1) (.inr 0) (.inr 2))).and
@@ -1084,31 +1115,20 @@ theorem realize_bitFormula {n : ℕ} (x k : Fin n) :
       ⟨⟨⟨⟨rfl, by dsimp; rw [mul_comm]; exact (Nat.div_add_mod _ _).symm⟩, hrlt⟩, rfl⟩,
         by dsimp; exact (two_mul (q / 2)).symm⟩, by dsimp; exact hq_split⟩
 
-private lemma clog_two_spec {n : ℕ} (hn : 2 ≤ n) :
-    1 ≤ Nat.clog 2 n ∧ 2 ^ (Nat.clog 2 n - 1) < n ∧ n ≤ 2 ^ Nat.clog 2 n := by
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    rw [Nat.clog_of_one_lt (by decide : 1 < 2) (by omega : 1 < n),
-      show n + 2 - 1 = n + 1 by omega]
-    by_cases hn2 : n = 2
-    · subst hn2; simp
-    · obtain ⟨h1, hlo, hhi⟩ := ih ((n + 1) / 2) (by omega) (by omega)
-      refine ⟨by omega, ?_, ?_⟩
-      · rw [Nat.add_sub_cancel,
-          show Nat.clog 2 ((n + 1) / 2) = (Nat.clog 2 ((n + 1) / 2) - 1) + 1 by omega, pow_succ]
-        omega
-      · rw [pow_succ]; omega
+/-! ### Ceiling logarithm and fixed-root candidate predicates on `Fin n` -/
 
-/-- First-order formula over `arithLanguage` defining `h.val = Nat.clog 2 n` on every `Fin n`. -/
+/-- First-order formula over `arithLanguage` testing whether a candidate `h : Fin n` satisfies
+`h.val = Nat.clog 2 n`. Since `Nat.clog 2 n < n` for every `1 ≤ n`, a unique witness exists in
+`Fin n` whenever `1 ≤ n` (and none exists in `Fin 0`). -/
 def ceilLogTwoFormula : arithLanguage.Formula (Fin 1) :=
   (constF 0 0 ⊓ ∼(exOne (constF 1 (.inr ())))) ⊔
     exFin 3 (constF 1 (.inr 2) ⊓ addF (.inr 0) (.inr 2) (.inl 0) ⊓
       pow2AtF (.inr 0) (.inr 1) ⊓ ∼(exOne (pow2AtF (.inl (.inl 0)) (.inr ()))))
 
-/-- Exact semantics of `ceilLogTwoFormula`: `ArithRealize ceilLogTwoFormula ![h]` iff
-`h.val = Nat.clog 2 n`. -/
+/-- Exact semantics of `ceilLogTwoFormula` on candidates `h : Fin n`:
+`ceilLogTwoFormula.Realize ![h] ↔ h.val = Nat.clog 2 n`. -/
 theorem realize_ceilLogTwoFormula {n : ℕ} (h : Fin n) :
-    ArithRealize ceilLogTwoFormula ![h] ↔ h.val = Nat.clog 2 n := by
+    ceilLogTwoFormula.Realize ![h] ↔ h.val = Nat.clog 2 n := by
   have hrep :=
     ((rep_constF 0 (0 : Fin 1)).and
       ((rep_constF (α := Fin 1 ⊕ Unit) 1 (.inr ())).exOne).not).or
@@ -1129,7 +1149,10 @@ theorem realize_ceilLogTwoFormula {n : ℕ} (h : Fin n) :
       exact .inl ⟨by have := h.isLt; dsimp; omega,
         fun ⟨a, ha⟩ ↦ by have := a.isLt; dsimp at ha; omega⟩
   · have hn2 : 2 ≤ n := by have := h.isLt; omega
-    obtain ⟨hc1, hclo, hchi⟩ := clog_two_spec hn2
+    have hc1 : 1 ≤ Nat.clog 2 n := Nat.clog_pos (by decide) (by omega)
+    have hclo : 2 ^ (Nat.clog 2 n - 1) < n :=
+      (Nat.lt_clog_iff_pow_lt (by decide)).mp (by omega)
+    have hchi : n ≤ 2 ^ Nat.clog 2 n := Nat.le_pow_clog (by decide) n
     constructor
     · rintro (⟨_, hno1⟩ | ⟨w, ⟨⟨h1, ha⟩, hpow⟩, hno⟩)
       · exact absurd ⟨⟨1, hn2⟩, rfl⟩ hno1
@@ -1181,15 +1204,18 @@ private lemma rep_fixedPowF : ∀ (m : ℕ) {α : Type} (x y : α),
         exact ⟨⟨(v x).val ^ (m + 1), hpn⟩, rfl,
           by dsimp; rw [hy, pow_succ (v x).val (m + 1)]⟩⟩
 
-/-- For each fixed `m : ℕ`, first-order formula over `arithLanguage` defining `⌈n ^ (1 / m)⌉` on
-`Fin n`: `1 ≤ t.val ∧ (t.val - 1) ^ m < n ∧ n ≤ t.val ^ m`. -/
+/-- For each fixed `m : ℕ`, first-order formula over `arithLanguage` testing whether a candidate
+`t : Fin n` satisfies `1 ≤ t.val ∧ (t.val - 1) ^ m < n ∧ n ≤ t.val ^ m` (i.e., `t.val = ⌈n^(1/m)⌉`
+when `m ≥ 1`). Because `t` ranges over `Fin n`, no candidate satisfies the formula when the
+ceiling root is at least `n` (for example `m = 0`, `m = 1`, or `m = 2` on `Fin 2`, where
+`⌈√2⌉ = 2 ∉ Fin 2`). -/
 def ceilRootFormula (m : ℕ) : arithLanguage.Formula (Fin 1) :=
   exFin 3 (constF 1 (.inr 2) ⊓ addF (.inr 0) (.inr 2) (.inl 0) ⊓
     fixedPowF m (.inr 0) (.inr 1) ⊓ ∼(exOne (fixedPowF m (.inl (.inl 0)) (.inr ()))))
 
-/-- Exact semantics of `ceilRootFormula m` on every finite domain `Fin n`. -/
+/-- Exact semantics of `ceilRootFormula m` on candidates `t : Fin n`. -/
 theorem realize_ceilRootFormula (m : ℕ) {n : ℕ} (t : Fin n) :
-    ArithRealize (ceilRootFormula m) ![t] ↔
+    (ceilRootFormula m).Realize ![t] ↔
       1 ≤ t.val ∧ (t.val - 1) ^ m < n ∧ n ≤ t.val ^ m := by
   have hrep :=
     ((((rep_constF (α := Fin 1 ⊕ Fin 3) 1 (.inr 2)).and
@@ -1210,10 +1236,203 @@ theorem realize_ceilRootFormula (m : ℕ) {n : ℕ} (t : Fin n) :
     exact ⟨![⟨t.val - 1, by omega⟩, ⟨(t.val - 1) ^ m, hlo⟩, ⟨1, by omega⟩],
       ⟨⟨rfl, by dsimp; omega⟩, rfl⟩, fun ⟨pt, hpt⟩ ↦ by dsimp at hpt; have := pt.isLt; omega⟩
 
-private example :
-    ArithRealize bitFormula (![⟨13, by omega⟩, ⟨2, by omega⟩] : Fin 2 → Fin 20) ∧
-    ¬ArithRealize bitFormula (![⟨13, by omega⟩, ⟨1, by omega⟩] : Fin 2 → Fin 20) := by
-  rw [realize_bitFormula, realize_bitFormula]
-  decide
+/-! ### Bidirectional formula equivalence `FO(≤, +, ×) = FO(≤, BIT)` -/
 
-end Cslib.FiniteArithmetic
+private def arithToOrderedFunctions (L : Language) :
+    ∀ {m : ℕ}, (arithExpansion L).Functions m → (language L).Term (Fin m)
+  | _, .inl f => ((LHom.sumInl : L →ᴸ language L).onFunction f).term
+  | _, .inr f => Empty.elim f
+
+private noncomputable def arithToOrderedRelations (L : Language) :
+    ∀ {m : ℕ}, (arithExpansion L).Relations m → (language L).Formula (Fin m)
+  | _, .inl R => ((LHom.sumInl : L →ᴸ language L).onRelation R).formula fun i => .var i
+  | _, .inr .le => le L (.var 0) (.var 1)
+  | _, .inr .add => addition L
+  | _, .inr .mul => multiplication L
+
+/-- Translate a bounded formula of `arithExpansion L` (`FO(≤, +, ×)` over `L`) into
+`Ordered.language L` (`FO(≤, BIT, 0, 1, max)` over `L`), unfolding `≤`, `+`, and `×` via
+`Ordered.le`, `Ordered.addition`, and `Ordered.multiplication`. -/
+noncomputable def arithToOrdered (L : Language) {α : Type*} {k : ℕ} :
+    (arithExpansion L).BoundedFormula α k → (language L).BoundedFormula α k :=
+  unfoldSymbols (arithToOrderedFunctions L) (arithToOrderedRelations L)
+
+/-- **Truth preservation for `FO(≤, +, ×) → FO(≤, BIT)`**
+([Immerman, Theorem 1.17(1)][Immerman1999]; [Libkin, Corollary 6.15][Libkin2004]). On every finite
+domain `Fin n` with `2 ≤ n` and every `L`-structure on `Fin n`, `arithToOrdered` preserves
+satisfaction of bounded formulas. -/
+theorem realize_arithToOrdered {L : Language} {α : Type*} {n : ℕ} [Fact (2 ≤ n)]
+    [L.Structure (Fin n)] {k : ℕ} (φ : (arithExpansion L).BoundedFormula α k)
+    (v : α → Fin n) (xs : Fin k → Fin n) :
+    (arithToOrdered L φ).Realize v xs ↔ φ.Realize v xs := by
+  refine realize_unfoldSymbols (fun f x => ?_) (fun R x => ?_) φ v xs
+  · rcases f with f | f
+    · rfl
+    · exact Empty.elim f
+  · rcases R with R | R
+    · exact Formula.realize_rel
+    · cases R
+      · exact realize_le _ _ x
+      · exact realize_addition x
+      · exact realize_multiplication x
+
+/-- Formula specialization of `realize_arithToOrdered` on `Fin n` (`2 ≤ n`). -/
+@[simp, fo_realize]
+theorem realize_arithToOrdered_formula {L : Language} {α : Type*} {n : ℕ} [Fact (2 ≤ n)]
+    [L.Structure (Fin n)] (φ : (arithExpansion L).Formula α) (v : α → Fin n) :
+    Formula.Realize (arithToOrdered L φ) v ↔ φ.Realize v :=
+  realize_arithToOrdered φ v default
+
+private abbrev numericRelLanguage : Language where
+  Functions _ := Empty
+  Relations := NumericRelation
+
+private noncomputable def splitNumericConstantsHom (L : Language) :
+    language L →ᴸ (L.sum numericRelLanguage)[[NumericFunction 0]] where
+  onFunction {_} f := match f with
+    | .inl f => .inl (.inl f)
+    | .inr .zero => .inr .zero
+    | .inr .one => .inr .one
+    | .inr .max => .inr .max
+  onRelation {_} R := .inl R
+
+private noncomputable def numericRelToArithFunctions (L : Language) :
+    ∀ {m : ℕ}, (L.sum numericRelLanguage).Functions m → (arithExpansion L).Term (Fin m)
+  | _, .inl f => ((LHom.sumInl : L →ᴸ arithExpansion L).onFunction f).term
+  | _, .inr f => Empty.elim f
+
+private noncomputable def numericRelToArithRelations (L : Language) :
+    ∀ {m : ℕ}, (L.sum numericRelLanguage).Relations m → (arithExpansion L).Formula (Fin m)
+  | _, .inl R => ((LHom.sumInl : L →ᴸ arithExpansion L).onRelation R).formula fun i => .var i
+  | _, .inr .le => (LHom.sumInr : arithLanguage →ᴸ arithExpansion L).onFormula (leF 0 1)
+  | _, .inr .bit => (LHom.sumInr : arithLanguage →ᴸ arithExpansion L).onFormula bitFormula
+
+private def maxF {α : Type} (x : α) : arithLanguage.Formula α :=
+  allOne (leF (.inr ()) (.inl x))
+
+private lemma rep_maxF {α : Type} (x : α) :
+    Represents (maxF x) (fun n v ↦ (v x).val = n - 1) :=
+  ⟨fun n v ↦ by
+    rw [maxF, (rep_leF (Sum.inr ()) (Sum.inl x)).allOne.iff n v]
+    constructor
+    · intro h
+      have hlt := (v x).isLt
+      have hle := h ⟨n - 1, by omega⟩
+      dsimp at hle
+      omega
+    · intro hx a
+      have := a.isLt
+      dsimp
+      omega⟩
+
+private def numericConstFormula : NumericFunction 0 → arithLanguage.Formula (Fin 1)
+  | .zero => constF 0 0
+  | .one => constF 1 0
+  | .max => maxF 0
+
+private lemma realize_numericConstFormula {n : ℕ}
+    (c : NumericFunction 0) (x : Fin n) :
+    (numericConstFormula c).Realize ![x] ↔ x.val = c.index n := by
+  cases c with
+  | zero => exact (rep_constF 0 (0 : Fin 1)).iff n ![x]
+  | one => exact (rep_constF 1 (0 : Fin 1)).iff n ![x]
+  | max => exact (rep_maxF (0 : Fin 1)).iff n ![x]
+
+/-- Translate a formula of `Ordered.language L` (`FO(≤, BIT, 0, 1, max)` over `L`) into
+`arithExpansion L` (`FO(≤, +, ×)` over `L`), replacing `BIT` by `bitFormula` and eliminating the
+numeric constants `0`, `1`, and `max` via existential quantification over their unique arithmetic
+definitions. -/
+noncomputable def orderedToArith (L : Language) {α : Type*} (φ : (language L).Formula α) :
+    (arithExpansion L).Formula α :=
+  let ψ : (L.sum numericRelLanguage).Formula (NumericFunction 0 ⊕ α) :=
+    BoundedFormula.constantsVarsEquiv ((splitNumericConstantsHom L).onFormula φ)
+  let ψ' : (arithExpansion L).Formula (α ⊕ NumericFunction 0) :=
+    Formula.relabel Sum.swap
+      (unfoldSymbols (numericRelToArithFunctions L) (numericRelToArithRelations L) ψ)
+  let constDefs : (arithExpansion L).Formula (α ⊕ NumericFunction 0) :=
+    Formula.iInf fun c : NumericFunction 0 =>
+      ((LHom.sumInr : arithLanguage →ᴸ arithExpansion L).onFormula
+        (numericConstFormula c)).relabel (fun _ => Sum.inr c)
+  Formula.iExs (NumericFunction 0) (constDefs ⊓ ψ')
+
+/-- **Truth preservation for `FO(≤, BIT) → FO(≤, +, ×)`**
+([Immerman, Theorem 1.17(2)][Immerman1999]; [Libkin, Theorem 6.12 and Corollary 6.15][Libkin2004]).
+On every finite domain `Fin n` with `2 ≤ n` and every `L`-structure on `Fin n`, `orderedToArith`
+preserves satisfaction of formulas. Together with `realize_arithToOrdered_formula`, this
+establishes the bidirectional equivalence `FO(≤, +, ×) = FO(≤, BIT)`. -/
+@[simp, fo_realize]
+theorem realize_orderedToArith {L : Language} {α : Type*} {n : ℕ} [Fact (2 ≤ n)]
+    [L.Structure (Fin n)] (φ : (language L).Formula α) (v : α → Fin n) :
+    (orderedToArith L φ).Realize v ↔ φ.Realize v := by
+  let : numericRelLanguage.Structure (Fin n) :=
+    { funMap := fun f => f.elim
+      RelMap := fun r x => (numericStructure (n := n) Fact.out).RelMap r x }
+  let cVal : NumericFunction 0 → Fin n := fun c => ⟨c.index n, c.index_lt Fact.out⟩
+  let : (constantsOn (NumericFunction 0)).Structure (Fin n) := constantsOn.structure cVal
+  have hexp : (splitNumericConstantsHom L).IsExpansionOn (Fin n) :=
+    { map_onFunction := fun f x => by
+        rcases f with f | c
+        · rfl
+        · cases c <;> rfl
+      map_onRelation := fun R x => by
+        rcases R with R | r <;> rfl }
+  have hunfold : ∀ u : NumericFunction 0 ⊕ α → Fin n,
+      Formula.Realize
+        (unfoldSymbols (numericRelToArithFunctions L) (numericRelToArithRelations L)
+          (BoundedFormula.constantsVarsEquiv ((splitNumericConstantsHom L).onFormula φ))) u ↔
+      Formula.Realize
+        (BoundedFormula.constantsVarsEquiv ((splitNumericConstantsHom L).onFormula φ)) u := by
+    intro u
+    refine realize_unfoldSymbols_formula (fun f x => ?_) (fun R x => ?_) _ u
+    · rcases f with f | f
+      · rfl
+      · exact Empty.elim f
+    · rcases R with R | r
+      · exact Formula.realize_rel
+      · cases r with
+        | le =>
+          rw [numericRelToArithRelations, LHom.realize_onFormula]
+          exact Iff.rfl
+        | bit =>
+          rw [numericRelToArithRelations, LHom.realize_onFormula]
+          have hx : x = ![x 0, x 1] := by funext i; fin_cases i <;> rfl
+          rw [hx]
+          exact realize_bitFormula (x 0) (x 1)
+  have hsem :
+      Formula.Realize
+        (unfoldSymbols (numericRelToArithFunctions L) (numericRelToArithRelations L)
+          (BoundedFormula.constantsVarsEquiv
+            ((splitNumericConstantsHom L).onFormula φ))) (Sum.elim cVal v) ↔
+      φ.Realize v :=
+    (hunfold _).trans <|
+      BoundedFormula.realize_constantsVarsEquiv.trans (LHom.realize_onFormula _ _)
+  have hconst : ∀ (cs : NumericFunction 0 → Fin n),
+      (∀ c : NumericFunction 0,
+        (numericConstFormula c).Realize (fun _ : Fin 1 => cs c)) ↔ cs = cVal := by
+    intro cs
+    constructor
+    · intro h
+      funext c
+      apply Fin.ext
+      have hc := h c
+      have hfun : (fun _ : Fin 1 => cs c) = ![cs c] := by funext i; fin_cases i; rfl
+      rw [hfun, realize_numericConstFormula] at hc
+      exact hc
+    · rintro rfl c
+      have hfun : (fun _ : Fin 1 => cVal c) = ![cVal c] := by funext i; fin_cases i; rfl
+      rw [hfun, realize_numericConstFormula]
+  fo_simp [orderedToArith]
+  constructor
+  · rintro ⟨cs, hcs, hψ⟩
+    obtain rfl : cs = cVal := (hconst cs).mp hcs
+    apply hsem.mp
+    convert hψ using 1
+    funext s
+    cases s <;> rfl
+  · intro hφ
+    refine ⟨cVal, (hconst cVal).mpr rfl, ?_⟩
+    convert hsem.mpr hφ using 1
+    funext s
+    cases s <;> rfl
+
+end Cslib.Logic.FO.Ordered
