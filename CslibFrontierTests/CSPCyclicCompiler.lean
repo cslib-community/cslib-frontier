@@ -8,6 +8,7 @@ module
 
 -- The stored-declaration axiom audit below also inspects private compiler declarations.
 import all CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Size
+import CslibFrontier.Computability.Complexity.Problems.CSP.PlanarSAT
 -- Kernel equality computations below unfold the table's derived `DecidableEq` instance.
 import all CslibFrontier.Logics.Propositional.CSP.Table
 import Mathlib.Data.Fin.VecNotation
@@ -191,6 +192,19 @@ example : compile naeArity naeSem
 example : ComputableInPolyTime (compile naeArity naeSem)
     (encCSPRotationCertificate encUnit encNat) (encCSP encTable encNat) :=
   (compile_spec encUnit naeArity naeSem naeSelf (fun r _ => naeDelta r)).1
+
+example : OrderedPolygonalCSPSAT naeArity naeSem ∈ P (encCSP encUnit encNat) :=
+  OrderedPolygonalCSPSAT.mem_P_of_cyclicDifference encUnit naeArity naeSem
+    (fun r _ => naeSelf r) (fun r _ => naeDelta r)
+
+example : naeInput ∈ OrderedPolygonalCSPSAT naeArity naeSem := by
+  rw [OrderedPolygonalCSPSAT.mem_iff_recover]
+  exact ⟨by decide +kernel, by decide, fun n => decide (n ≠ 2), by decide⟩
+
+example : ¬ naeRepeated ∈ OrderedPolygonalCSPSAT naeArity naeSem := by
+  rw [OrderedPolygonalCSPSAT.mem_iff_recover]
+  rintro ⟨_, _, σ, hσ⟩
+  cases h : σ 7 <;> simp [naeRepeated, CSP.eval, Constraint.eval, naeSem, h] at hσ
 
 -- Empty symbols are allowed by the static criterion and are rejected only when they occur.
 private def nullaryArity (_ : Bool) : ℕ := 0
