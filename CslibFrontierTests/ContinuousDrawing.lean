@@ -12,7 +12,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.C
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.FromPolygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Polygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.RadialHomotopy
-import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorSamples
+import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorTransport
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexSectors
 import CslibFrontier.Foundations.Geometry.Polygonal.CircleGaps
 import CslibFrontier.Foundations.Geometry.Polygonal.Segment
@@ -584,3 +584,13 @@ example : ∃ P : oneLoop.PolygonalDrawing, P.IsEmbedding ∧ P.toContinuousDraw
     fin_cases e
     decide
   exact (P.endpoint_eq e false).trans ((congrArg P.vertex h).trans (P.endpoint_eq e true).symm)
+
+-- Every component of the cut complement of the embedded loop has a sector representative.
+example : ∃ (cuts : loopDrawing.DiskCuts) (sample : oneLoop.Dart → ℂ),
+    ∀ z ∉ cuts.support, ∃ d, JoinedIn cuts.supportᶜ z (sample d) := by
+  have hdecl : ∀ v ∈ oneLoop.incidenceVertices, v ∈ oneLoop.vertices := by decide
+  obtain ⟨cuts⟩ := loopDrawing_embedding.exists_diskCuts hdecl
+  obtain ⟨r, _, hclock⟩ := cuts.exists_rotation loopDrawing_embedding hdecl
+  obtain ⟨sample, _, _, _, hcover⟩ :=
+    cuts.exists_complement_samples_same_face_iff loopDrawing_embedding hdecl hclock
+  exact ⟨cuts, sample, hcover (by decide)⟩

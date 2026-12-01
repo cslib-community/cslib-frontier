@@ -28,11 +28,11 @@ open Equiv RotationCertificate RotationSystem
 
 namespace RotationSystem
 
-/-- If a proper interval consists of exactly the darts into one component after deleting
-its vertex, the split separates the copies of the vertex. The split rotation's genus-zero
-equations then imply those of the original rotation. The split uses the endpoint relocation
-and literal successor swap from `exists_split_cutInterval`. -/
-theorem numericalGenusZero_of_component_cutInterval {G H : Graph} (r : RotationSystem G)
+/-- Cutting a proper interval of component darts separates the copies of the vertex and
+strictly reduces the edge count in each component. A genus-zero rotation of the split
+graph can be rejoined at the original corners, retaining the original successors at
+vertices where both restrictions agree with the split rotation. -/
+theorem cutInterval_components_and_rejoin {G H : Graph} (r : RotationSystem G)
     (s : RotationSystem H) (a b : Dart G) (hab : a.vertex = b.vertex) (hproper : r.rotate b ≠ a)
     (w : ℕ) (hfresh : ∀ d : Dart G, d.vertex ≠ w)
     (hloop : ∀ d : Dart G, d.vertex = a.vertex → d.reverse.vertex ≠ a.vertex)
@@ -47,8 +47,13 @@ theorem numericalGenusZero_of_component_cutInterval {G H : Graph} (r : RotationS
     (hrotate : s.rotate = (E.prodCongr (Equiv.refl Bool)).permCongr
       (r.rotate * swap b (r.rotate.symm a)))
     (hG : ∀ u ∈ G.incidenceVertices, u ∈ G.vertices)
-    (hH : ∀ u ∈ H.incidenceVertices, u ∈ H.vertices) :
-    ¬SameComponent H w a.vertex ∧ (s.NumericalGenusZero → r.NumericalGenusZero) := by
+    (hH : ∀ u ∈ H.incidenceVertices, u ∈ H.vertices) (marked : ℕ → Prop) :
+    ¬SameComponent H w a.vertex ∧
+      (∀ root, (H.componentGraph root).edges.length < G.edges.length) ∧
+      ∀ t : RotationSystem H, t.NumericalGenusZero →
+        (∀ d, marked (Function.update id w a.vertex d.vertex) → t.rotate d = s.rotate d) →
+        ∃ u : RotationSystem G, u.NumericalGenusZero ∧
+          ∀ d, marked d.vertex → u.rotate d = r.rotate d := by
   classical
   let e : Dart G ≃ Dart H := E.prodCongr (Equiv.refl Bool)
   let c := r.rotate.symm a
@@ -59,7 +64,7 @@ theorem numericalGenusZero_of_component_cutInterval {G H : Graph} (r : RotationS
     rintro ⟨_, h⟩
     rw [r.rotationDistance_rotate_of_ne a b hab hproper] at h
     omega
-  obtain ⟨hsep, _⟩ := split_component_separates a (r.rotate b)
+  obtain ⟨hsep, hsmall⟩ := split_component_separates a (r.rotate b)
     ((r.vertex_rotate b).trans hab.symm) w hfresh hloop selected hnextOutside
     (fun _ h => h.1) (fun d hd => (and_iff_right hd).trans (hinterval d hd).symm) E hEnds hH
   have hrot (d : Dart G) : s.rotate (e d) = e ((r.rotate * swap b c) d) := by
@@ -71,12 +76,17 @@ theorem numericalGenusZero_of_component_cutInterval {G H : Graph} (r : RotationS
     have h := s.vertex_rotate (e c)
     rw [hrot, Perm.mul_apply, swap_apply_right, hnext] at h
     exact h.symm
-  refine ⟨hsep, fun hz => s.numericalGenusZero_of_join_swap r hH hG hz (e b) (e c)
-    (by rwa [hb, hc]) e.symm (fun _ => rfl) ?_⟩
-  intro d
-  obtain ⟨d, rfl⟩ := e.surjective d
-  rw [Perm.mul_apply, e.injective.swap_apply, hrot, Perm.mul_apply, swap_apply_self,
-    symm_apply_apply, symm_apply_apply]
+  refine ⟨hsep, hsmall, fun t hz hagree =>
+    s.exists_numericalGenusZero_agreeing_on_of_join_swap t r hH hG hz (e b) (e c)
+      (by rwa [hb, hc]) e.symm (fun _ => rfl) ?_ marked ?_⟩
+  · intro d
+    obtain ⟨d, rfl⟩ := e.surjective d
+    rw [Perm.mul_apply, e.injective.swap_apply, hrot, Perm.mul_apply, swap_apply_self,
+      symm_apply_apply, symm_apply_apply]
+  · intro d hd
+    apply hagree
+    change marked (Dart.vertex (G := G) (E.symm d.1, d.2)) at hd
+    rwa [vertex_preimage_split_darts a.vertex w hfresh selected (fun _ h => h.1) E hEnds] at hd
 
 end RotationSystem
 end Cslib.Complexity.Graph
