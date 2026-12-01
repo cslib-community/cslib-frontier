@@ -39,6 +39,8 @@ there is nothing to encode, so those clauses are proved separately, over `ZMod q
 
 * `Lagrange.eval_basis`: the value of a Lagrange basis polynomial at any point, as a product of
   quotients.
+* `Lagrange.eval_basis_eq_eval_nodal_div`: away from the node `v i`, the value of a Lagrange basis
+  polynomial in terms of the nodal polynomial and its derivative at `v i`.
 * `Lagrange.eval_basis_ne_zero`: nonzero value of a Lagrange basis polynomial at any point avoiding
   all other distinct interpolation nodes.
 * `Lagrange.eval_eq_sum_eval_basis_mul_eval`: the identity of Lemma 22.1 of [BonehShoup2023].
@@ -66,6 +68,16 @@ sides are `0`. -/
 theorem eval_basis (s : Finset ι) (v : ι → F) (i : ι) (x : F) :
     (Lagrange.basis s v i).eval x = ∏ j ∈ s.erase i, (x - v j) / (v i - v j) := by
   simp [Lagrange.basis, basisDivisor, eval_prod, div_eq_inv_mul]
+
+/-- Away from the node `v i`, the Lagrange basis polynomial of `i` evaluates to
+`ω(x) / ((x - v i) * ω'(v i))`, where `ω = Lagrange.nodal s v` is the nodal polynomial of the
+nodes `v` on `s`. -/
+theorem eval_basis_eq_eval_nodal_div {i : ι} (hi : i ∈ s) {x : F} (hxi : x ≠ v i) :
+    (Lagrange.basis s v i).eval x =
+      (Lagrange.nodal s v).eval x /
+        ((x - v i) * (derivative (Lagrange.nodal s v)).eval (v i)) := by
+  rw [eval_basis_not_at_node hi hxi, nodalWeight_eq_eval_derivative_nodal hi, div_eq_mul_inv,
+    mul_inv_rev]
 
 /-- A Lagrange basis polynomial evaluates to a nonzero element whenever `v` is injective on `s`
 and `x` avoids every node `v j` with `j ∈ s`, `j ≠ i`. -/

@@ -11,25 +11,35 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.RingTheory.Polynomial.Chebyshev
 
+import CslibFrontier.Foundations.Analysis.MarkovBrothersHigher.Interlacing
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import Mathlib.Analysis.Calculus.Deriv.Comp
-import Mathlib.Analysis.Calculus.Deriv.Inv
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
-import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.RootsExtrema
+import Mathlib.Analysis.SpecialFunctions.Stirling
 
 /-!
 # Higher-order Markov brothers' inequality: interior algebraic estimate
 
-This module proves the elementary calculus, Stirling, and factorial inequality used in the
-interior region of the higher-order Markov brothers' inequality: for all `d ≥ 5` and
-`2 ≤ k ≤ d - 3`, the discrete Cauchy bound on the Bernstein ellipse `R = √((d + k) / (d - k))`
-combined with the Sturm lower bound on `√(1 - γ_{max}²)` is bounded above by `T_d^{(k)}(1)`.
+This module proves an original, self-contained elementary calculus, Stirling, and factorial
+inequality prepared as an algebraic step for an interior-region proof of the higher-order Markov
+brothers' inequality `|p^{(k)}(x)| ≤ T_d^{(k)}(1)` (V. A. Markov; see [BorweinErdelyi1995],
+[Rivlin1990]). It does not itself prove the polynomial derivative bound on the interior interval;
+rather, for all `2 ≤ k` and `k + 3 ≤ d` (hence `d ≥ 5`), it bounds the closed-form scalar
+expression `(k! · R^d) / (b · sin_lb)^k` above by `T_d^{(k)}(1)`, where
+`R = √((d + k) / (d - k))`, `b = k / √(d² - k²)`, `s = √(k(k + 1)) / d`, and
+`sin_lb = s (1 - 5 / (4 d²)) + √(1 - s²) (3 / (2 d))`.
 
 ## Main results
 
-* `Cslib.Analysis.MarkovBrothersHigher.interior_markov_algebra_bound`
+* `Cslib.Analysis.MarkovBrothersHigher.interior_markov_algebra_bound`: closed-form scalar upper
+  bound `(k! · R^d) / (b · sin_lb)^k ≤ T_d^{(k)}(1)` for `2 ≤ k` and `k + 3 ≤ d`.
+
+## References
+
+* [P. Borwein, T. Erdélyi, *Polynomials and Polynomial Inequalities*][BorweinErdelyi1995]
+* [T. J. Rivlin, *Chebyshev Polynomials*][Rivlin1990]
 -/
 
 public section
@@ -42,142 +52,41 @@ open Finset Polynomial Real
 
 /-- `log (1 + t) ≤ t - t² / 2 + t³ / 3` for all `0 ≤ t`. -/
 private theorem log_one_add_le_cubic {t : ℝ} (ht : 0 ≤ t) :
-    Real.log (1 + t) ≤ t - t ^ 2 / 2 + t ^ 3 / 3 := by
-  let g : ℝ → ℝ := fun u ↦ u - u ^ 2 / 2 + u ^ 3 / 3 - Real.log (1 + u)
-  have hg_deriv : ∀ u ∈ Set.Ici (0 : ℝ), HasDerivAt g (u ^ 3 / (1 + u)) u := by
-    intro u hu
-    have h1u : 0 < 1 + u := by linarith [Set.mem_Ici.mp hu]
-    have hpoly : HasDerivAt (fun x ↦ x - x ^ 2 / 2 + x ^ 3 / 3) (1 - u + u ^ 2) u := by
-      have h1 := hasDerivAt_id' u
-      have h2 := (hasDerivAt_pow 2 u).div_const 2
-      have h3 := (hasDerivAt_pow 3 u).div_const 3
-      convert (h1.fun_sub h2).fun_add h3 using 1
-      norm_num
-    have hlog : HasDerivAt (fun x ↦ Real.log (1 + x)) (1 / (1 + u)) u := by
-      simpa using ((hasDerivAt_id' u).const_add 1).log h1u.ne'
-    convert hpoly.fun_sub hlog using 1
-    field_simp [h1u.ne']
-    ring
-  have hg_mono : MonotoneOn g (Set.Ici 0) := by
-    apply monotoneOn_of_deriv_nonneg (convex_Ici 0)
-    · exact fun u hu ↦ (hg_deriv u hu).continuousAt.continuousWithinAt
-    · exact fun u hu ↦ (hg_deriv u (interior_subset hu)).differentiableAt.differentiableWithinAt
-    · intro u hu
-      have hu0 : 0 ≤ u := interior_subset hu
-      rw [(hg_deriv u hu0).deriv]
-      exact div_nonneg (pow_nonneg hu0 3) (by linarith)
-  have hge := hg_mono (Set.mem_Ici.mpr le_rfl) (Set.mem_Ici.mpr ht) ht
-  have hg0 : g 0 = 0 := by norm_num [g]
-  rw [hg0] at hge
-  dsimp only [g] at hge
-  linarith
+    Real.log (1 + t) ≤ t - t ^ 2 / 2 + t ^ 3 / 3 :=
+  (Real.log_le_iff_le_exp (by linarith)).mpr
+    (Real.one_add_le_exp_sub_sq_div_two_add_cube_div_three ht)
 
 /-- `log (1 + t) ≥ t - t² / 2` for all `0 ≤ t`. -/
 private theorem sub_sq_div_two_le_log_one_add {t : ℝ} (ht : 0 ≤ t) :
     t - t ^ 2 / 2 ≤ Real.log (1 + t) := by
-  let g : ℝ → ℝ := fun u ↦ Real.log (1 + u) - (u - u ^ 2 / 2)
-  have hg_deriv : ∀ u ∈ Set.Ici (0 : ℝ), HasDerivAt g (u ^ 2 / (1 + u)) u := by
-    intro u hu
-    have h1u : 0 < 1 + u := by linarith [Set.mem_Ici.mp hu]
-    have hlog : HasDerivAt (fun x ↦ Real.log (1 + x)) (1 / (1 + u)) u := by
-      simpa using ((hasDerivAt_id' u).const_add 1).log h1u.ne'
-    have hpoly : HasDerivAt (fun x ↦ x - x ^ 2 / 2) (1 - u) u := by
-      convert (hasDerivAt_id' u).fun_sub ((hasDerivAt_pow 2 u).div_const 2) using 1
-      norm_num
-    convert hlog.fun_sub hpoly using 1
-    field_simp [h1u.ne']
-    ring
-  have hg_mono : MonotoneOn g (Set.Ici 0) := by
-    apply monotoneOn_of_deriv_nonneg (convex_Ici 0)
-    · exact fun u hu ↦ (hg_deriv u hu).continuousAt.continuousWithinAt
-    · exact fun u hu ↦ (hg_deriv u (interior_subset hu)).differentiableAt.differentiableWithinAt
-    · intro u hu
-      have hu0 : 0 ≤ u := interior_subset hu
-      rw [(hg_deriv u hu0).deriv]
-      exact div_nonneg (sq_nonneg u) (by linarith)
-  have hge := hg_mono (Set.mem_Ici.mpr le_rfl) (Set.mem_Ici.mpr ht) ht
-  have hg0 : g 0 = 0 := by norm_num [g]
-  rw [hg0] at hge
-  dsimp only [g] at hge
-  linarith
-
-/-- `1 / (n + 1/2) ≤ log ((n + 1) / n)` for `1 ≤ n`. -/
-private theorem inv_add_half_le_log_succ_div {n : ℕ} (hn : 1 ≤ n) :
-    1 / ((n : ℝ) + 1 / 2) ≤ Real.log (((n : ℝ) + 1) / (n : ℝ)) := by
-  have hnR : (0 : ℝ) < n := by exact_mod_cast hn
-  set u : ℝ := 1 / (2 * (n : ℝ) + 1)
-  have hu0 : 0 < u := by positivity
-  have hu1 : u < 1 := by
-    rw [div_lt_one (by positivity)]; linarith
-  have hratio : ((n : ℝ) + 1) / (n : ℝ) = (1 + u) / (1 - u) := by
-    simp only [u]; field_simp [hnR.ne', (by positivity : (2 * (n : ℝ) + 1) ≠ 0)]; ring
-  have h1 : 2 * u ≤ Real.log ((1 + u) / (1 - u)) := by
-    let g : ℝ → ℝ := fun t ↦ Real.log (1 + t) - Real.log (1 - t) - 2 * t
-    have hg_deriv : ∀ t ∈ Set.Icc (0 : ℝ) u, HasDerivAt g (2 * t ^ 2 / (1 - t ^ 2)) t := by
-      intro t ht
-      have h1t : 0 < 1 + t := by linarith [ht.1]
-      have h2t : 0 < 1 - t := by linarith [ht.2]
-      have hd1 : HasDerivAt (fun x ↦ Real.log (1 + x)) (1 / (1 + t)) t := by
-        simpa using ((hasDerivAt_id' t).const_add 1).log h1t.ne'
-      have hd2 : HasDerivAt (fun x ↦ Real.log (1 - x)) (-1 / (1 - t)) t := by
-        simpa using ((hasDerivAt_const t (1 : ℝ)).fun_sub (hasDerivAt_id' t)).log h2t.ne'
-      have hd3 : HasDerivAt (fun x ↦ 2 * x) 2 t := by simpa using (hasDerivAt_id' t).const_mul 2
-      convert (hd1.fun_sub hd2).fun_sub hd3 using 1
-      have h1t2 : 1 - t ^ 2 ≠ 0 := by nlinarith
-      field_simp [h1t.ne', h2t.ne', h1t2]
-      ring
-    have hg_mono : MonotoneOn g (Set.Icc 0 u) := by
-      apply monotoneOn_of_deriv_nonneg (convex_Icc 0 u)
-      · exact fun t ht ↦ (hg_deriv t ht).continuousAt.continuousWithinAt
-      · exact fun t ht ↦ (hg_deriv t (interior_subset ht)).differentiableAt.differentiableWithinAt
-      · intro t ht
-        have ht' := interior_subset ht
-        rw [(hg_deriv t ht').deriv]
-        exact div_nonneg (by positivity) (by nlinarith [ht'.1, ht'.2])
-    have hge := hg_mono ⟨le_rfl, hu0.le⟩ ⟨hu0.le, le_rfl⟩ hu0.le
-    have hg0 : g 0 = 0 := by norm_num [g]
-    rw [hg0] at hge
-    dsimp only [g] at hge
-    rw [Real.log_div (by linarith) (by linarith)]
-    linarith
-  rw [hratio]
-  have h2u : 1 / ((n : ℝ) + 1 / 2) = 2 * u := by
-    simp only [u]; field_simp [(by positivity : (n : ℝ) + 1 / 2 ≠ 0)]
-  linarith
+  refine le_trans ?_ (Real.le_log_one_add_of_nonneg ht)
+  rw [le_div_iff₀ (by linarith : (0 : ℝ) < t + 2)]
+  nlinarith [pow_nonneg ht 3]
 
 /-- Upper Stirling bound for `n ≥ 4`:
 `log (n!) ≤ log (3 e⁴ / 64) + (n + 1/2) log n - n`. -/
 private theorem log_factorial_le_stirling {n : ℕ} (hn : 4 ≤ n) :
     Real.log (n.factorial : ℝ) ≤
       Real.log (3 * Real.exp 4 / 64) + ((n : ℝ) + 1 / 2) * Real.log (n : ℝ) - (n : ℝ) := by
-  induction n, hn using Nat.le_induction with
-  | base =>
-    have h24 : (Nat.factorial 4 : ℝ) = 24 := by norm_num [Nat.factorial]
-    rw [h24, Real.log_div (by positivity) (by norm_num),
-      Real.log_mul (by norm_num) (Real.exp_pos _).ne', Real.log_exp]
-    have h4 : Real.log (4 : ℝ) = 2 * Real.log 2 := by
-      rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.log_pow]; norm_num
-    have h64 : Real.log (64 : ℝ) = 6 * Real.log 2 := by
-      rw [show (64 : ℝ) = 2 ^ 6 by norm_num, Real.log_pow]; norm_num
-    have h24_log : Real.log (24 : ℝ) = Real.log 3 + 3 * Real.log 2 := by
-      rw [show (24 : ℝ) = 3 * 2 ^ 3 by norm_num, Real.log_mul (by norm_num) (by positivity),
-        Real.log_pow]; norm_num
-    push_cast
-    rw [h24_log, h64, h4]
-    linarith
-  | succ m hm ih =>
-    have hm1 : 1 ≤ m := by omega
-    have hmR : (0 : ℝ) < m := by exact_mod_cast hm1
-    have hfac : (((m + 1).factorial : ℕ) : ℝ) = ((m : ℝ) + 1) * (m.factorial : ℝ) := by
-      rw [Nat.factorial_succ]; push_cast; ring
-    have hstep := inv_add_half_le_log_succ_div hm1
-    have hmul : (1 : ℝ) ≤ ((m : ℝ) + 1 / 2) * Real.log (((m : ℝ) + 1) / (m : ℝ)) := by
-      have := mul_le_mul_of_nonneg_left hstep (by positivity : (0 : ℝ) ≤ (m : ℝ) + 1 / 2)
-      rwa [mul_one_div_cancel (by positivity : (m : ℝ) + 1 / 2 ≠ 0)] at this
-    rw [Real.log_div (by positivity) hmR.ne'] at hmul
-    rw [hfac, Real.log_mul (by positivity) (Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero m))]
-    push_cast
-    linarith
+  have hnR : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
+  have hanti : Real.log (Stirling.stirlingSeq n) ≤ Real.log (Stirling.stirlingSeq 4) := by
+    have h := Stirling.log_stirlingSeq'_antitone (a := 3) (b := n - 1) (by omega)
+    simpa [Function.comp_apply, Nat.sub_add_cancel (by omega : 1 ≤ n)] using h
+  rw [Stirling.log_stirlingSeq_formula n, Stirling.log_stirlingSeq_formula 4] at hanti
+  have h4fac : ((Nat.factorial 4 : ℕ) : ℝ) = 24 := by norm_num [Nat.factorial]
+  have h24 : Real.log (24 : ℝ) = Real.log 3 + 3 * Real.log 2 := by
+    rw [show (24 : ℝ) = 3 * 2 ^ 3 by norm_num, Real.log_mul (by norm_num) (by positivity),
+      Real.log_pow]; norm_num
+  have h64 : Real.log (64 : ℝ) = 6 * Real.log 2 := by
+    rw [show (64 : ℝ) = 2 ^ 6 by norm_num, Real.log_pow]; norm_num
+  have h8 : Real.log (2 * (4 : ℝ)) = 3 * Real.log 2 := by
+    rw [show (2 : ℝ) * 4 = 2 ^ 3 by norm_num, Real.log_pow]; norm_num
+  rw [h4fac, Real.log_mul (by norm_num) hnR.ne', Real.log_div hnR.ne' (Real.exp_pos 1).ne',
+    Real.log_exp, Nat.cast_ofNat, h8, Real.log_div (by norm_num) (Real.exp_pos 1).ne',
+    Real.log_exp, Real.log_four_eq, h24] at hanti
+  rw [Real.log_div (by positivity) (by norm_num),
+    Real.log_mul (by norm_num) (Real.exp_pos 4).ne', Real.log_exp, h64]
+  linarith
 
 /-- Half-shift lower bound on factorial ratios for `3 ≤ a ≤ b`:
 `log (b! / a!) ≥ (1/2) log ((b + 1/2) / (a + 1/2)) + b log b - a log a - (b - a)`. -/
@@ -246,37 +155,12 @@ private theorem log_factorial_div_ge_halfShift {a b : ℕ} (ha : 3 ≤ a) (hab :
     rw [hlog_split2] at hstep
     linarith
 
-/-- `(1 - t) * log (1 - t) ≥ -t` for `t ∈ [0, 1)`. -/
-private theorem neg_le_one_sub_mul_log_one_sub {t : ℝ} (ht0 : 0 ≤ t) (ht1 : t < 1) :
+/-- `(1 - t) * log (1 - t) ≥ -t` for `t < 1`. -/
+private theorem neg_le_one_sub_mul_log_one_sub {t : ℝ} (ht1 : t < 1) :
     -t ≤ (1 - t) * Real.log (1 - t) := by
-  let g : ℝ → ℝ := fun u ↦ (1 - u) * Real.log (1 - u) + u
-  have hg_deriv : ∀ u ∈ Set.Icc (0 : ℝ) t, HasDerivAt g (-Real.log (1 - u)) u := by
-    intro u hu
-    have h1u : 0 < 1 - u := by linarith [hu.2]
-    have hd1 : HasDerivAt (fun x ↦ 1 - x) (-1) u := by
-      simpa using (hasDerivAt_const u (1 : ℝ)).fun_sub (hasDerivAt_id' u)
-    have hd2 : HasDerivAt (fun x ↦ Real.log (1 - x)) (-1 / (1 - u)) u := by
-      simpa using hd1.log h1u.ne'
-    have hprod := hd1.fun_mul hd2
-    have hadd := hprod.fun_add (hasDerivAt_id' u)
-    convert hadd using 1
-    field_simp [h1u.ne']
-    ring
-  have hg_mono : MonotoneOn g (Set.Icc 0 t) := by
-    apply monotoneOn_of_deriv_nonneg (convex_Icc 0 t)
-    · exact fun u hu ↦ (hg_deriv u hu).continuousAt.continuousWithinAt
-    · exact fun u hu ↦ (hg_deriv u (interior_subset hu)).differentiableAt.differentiableWithinAt
-    · intro u hu
-      have hu' := interior_subset hu
-      rw [(hg_deriv u hu').deriv]
-      have hle1 : 1 - u ≤ 1 := by linarith [hu'.1]
-      have hpos : 0 < 1 - u := by linarith [hu'.2]
-      linarith [Real.log_nonpos hpos.le hle1]
-  have hge := hg_mono ⟨le_rfl, ht0⟩ ⟨ht0, le_rfl⟩ ht0
-  have hg0 : g 0 = 0 := by norm_num [g]
-  rw [hg0] at hge
-  dsimp only [g] at hge
-  linarith
+  have h1t : 0 < 1 - t := sub_pos.mpr ht1
+  have h := mul_le_mul_of_nonneg_left (Real.one_sub_inv_le_log_of_pos h1t) h1t.le
+  rwa [mul_sub, mul_one, mul_inv_cancel₀ h1t.ne', sub_sub_cancel_left] at h
 
 /-- Concavity secant lower bound for `φ(u) = (1 + u) log (1 + u) - (1 - u) log (1 - u) - 2 u log 2`
 on `[0, u₀]` for any `0 < u₀ < 1`: `φ(u) ≥ (φ(u₀) / u₀) * u`. -/
@@ -350,34 +234,26 @@ private theorem phi_ge_secant {u u₀ : ℝ} (hu0 : 0 ≤ u) (hu : u ≤ u₀) (
 
 /-! ### Factored numerical bounds and Case 1 / Case 2 inequalities -/
 
-/-- Rational enclosures for `log 2`, `log 3`, and `log (3 e⁴ / 64)`. -/
-private theorem log_numeric_bounds :
-    (0.693147 : ℝ) < Real.log 2 ∧ Real.log 2 < 0.693148 ∧
-    (1.0983 : ℝ) < Real.log 3 ∧ Real.log 3 < 1.09865 ∧
-    Real.log (3 * Real.exp 4 / 64) < 0.94 := by
-  have hlog2_lo : (0.693147 : ℝ) < Real.log 2 := by linarith [Real.log_two_gt_d9]
-  have hlog2_hi : Real.log 2 < 0.693148 := by linarith [Real.log_two_lt_d9]
-  have hrel : 2 * Real.log 3 = 3 * Real.log 2 + Real.log (9 / 8 : ℝ) := by
-    rw [show (9 / 8 : ℝ) = 3 ^ 2 / 2 ^ 3 by norm_num,
-      Real.log_div (by positivity) (by positivity), Real.log_pow, Real.log_pow]
-    push_cast
-    ring
-  have h98_hi : Real.log (9 / 8 : ℝ) ≤ 1 / 8 - (1 / 8 : ℝ) ^ 2 / 2 + (1 / 8 : ℝ) ^ 3 / 3 := by
-    have h := log_one_add_le_cubic (t := 1 / 8) (by norm_num)
-    rwa [show (1 : ℝ) + 1 / 8 = 9 / 8 by norm_num] at h
-  have h98_lo : 1 / 8 - (1 / 8 : ℝ) ^ 2 / 2 ≤ Real.log (9 / 8 : ℝ) := by
-    have h := sub_sq_div_two_le_log_one_add (t := 1 / 8) (by norm_num)
-    rwa [show (1 : ℝ) + 1 / 8 = 9 / 8 by norm_num] at h
-  have hlog3_hi : Real.log 3 < 1.09865 := by linarith only [hlog2_hi, h98_hi, hrel]
-  have hlog3_lo : (1.0983 : ℝ) < Real.log 3 := by linarith only [hlog2_lo, h98_lo, hrel]
-  have hlogC0 : Real.log (3 * Real.exp 4 / 64) < 0.94 := by
-    rw [Real.log_div (by positivity) (by norm_num),
-      Real.log_mul (by norm_num) (Real.exp_pos 4).ne', Real.log_exp]
-    have h64 : Real.log (64 : ℝ) = 6 * Real.log 2 := by
-      rw [show (64 : ℝ) = 2 ^ 6 by norm_num, Real.log_pow]; norm_num
-    rw [h64]
-    linarith only [hlog2_lo, hlog3_hi]
-  exact ⟨hlog2_lo, hlog2_hi, hlog3_lo, hlog3_hi, hlogC0⟩
+/-- Upper bound `log (3 e⁴ / 64) < 0.94` from Mathlib's `log 2` and `log 3` enclosures. -/
+private theorem log_three_exp_four_div_64_lt : Real.log (3 * Real.exp 4 / 64) < 0.94 := by
+  rw [Real.log_div (by positivity) (by norm_num),
+    Real.log_mul (by norm_num) (Real.exp_pos 4).ne', Real.log_exp]
+  have h64 : Real.log (64 : ℝ) = 6 * Real.log 2 := by
+    rw [show (64 : ℝ) = 2 ^ 6 by norm_num, Real.log_pow]; norm_num
+  rw [h64]
+  linarith [Real.log_two_gt_d9, Real.log_three_lt_d9]
+
+/-- Elementary lower bound `1 + 1 / (2 k + 1) ≤ √(k (k + 1)) / k` for `0 < k`. -/
+private theorem one_add_inv_le_sqrt_mul_succ_div {k : ℕ} (hk : 0 < k) :
+    1 + 1 / (2 * (k : ℝ) + 1) ≤ √((k : ℝ) * ((k : ℝ) + 1)) / (k : ℝ) := by
+  have hkR : (0 : ℝ) < k := by exact_mod_cast hk
+  rw [le_div_iff₀ hkR, ← sqrt_sq (by positivity : 0 ≤ (1 + 1 / (2 * (k : ℝ) + 1)) * (k : ℝ))]
+  refine sqrt_le_sqrt ?_
+  have hdiff : (k : ℝ) * ((k : ℝ) + 1) - ((1 + 1 / (2 * (k : ℝ) + 1)) * (k : ℝ)) ^ 2 =
+      (k : ℝ) * ((k : ℝ) + 1) / (2 * (k : ℝ) + 1) ^ 2 := by
+    field_simp [(by positivity : 2 * (k : ℝ) + 1 ≠ 0)]; ring
+  have hnn : 0 ≤ (k : ℝ) * ((k : ℝ) + 1) / (2 * (k : ℝ) + 1) ^ 2 := by positivity
+  linarith only [hdiff, hnn]
 
 /-- Case 1 (`3 * k ≤ 2 * d`): upper-bound expression is nonpositive. -/
 private theorem interior_markov_case1 {d k : ℕ} (hk2 : 2 ≤ k) (hk3 : k + 3 ≤ d)
@@ -391,7 +267,13 @@ private theorem interior_markov_case1 {d k : ℕ} (hk2 : 2 ≤ k) (hk3 : k + 3 �
         (((d : ℝ) - k + 1 / 2) / ((d : ℝ) + k + 1 / 2))) -
       (k : ℝ) * Real.log (sin_lb / u) - ((d : ℝ) / 2) * φu ≤ 0 := by
   intro s sin_lb u φu
-  obtain ⟨hlog2_lo, hlog2_hi, hlog3_lo, hlog3_hi, hlogC0⟩ := log_numeric_bounds
+  have hlogC0 := log_three_exp_four_div_64_lt
+  have hlog2_lo := Real.log_two_gt_d9
+  have hlog2_hi := Real.log_two_lt_d9
+  have hlog3_lo := Real.log_three_gt_d9
+  have hlog3_hi := Real.log_three_lt_d9
+  have hlog5_lo := Real.log_five_gt_d9
+  have hlog5_hi := Real.log_five_lt_d9
   have hd5 : 5 ≤ d := by omega
   have hdR : (0 : ℝ) < d := by exact_mod_cast (by omega : 0 < d)
   have hkR : (0 : ℝ) < k := by exact_mod_cast (by omega : 0 < k)
@@ -442,38 +324,18 @@ private theorem interior_markov_case1 {d k : ℕ} (hk2 : 2 ≤ k) (hk3 : k + 3 �
   have hsu_ge : 1 + 1 / (2 * (k : ℝ) + 1) ≤ s / u := by
     have hsu : s / u = √((k : ℝ) * ((k : ℝ) + 1)) / (k : ℝ) := by
       simp only [s, u]; field_simp [hdR.ne', hkR.ne']
-    rw [hsu, le_div_iff₀ hkR]
-    have hpos : 0 ≤ (1 + 1 / (2 * (k : ℝ) + 1)) * (k : ℝ) := by positivity
-    rw [← sqrt_sq hpos]
-    refine sqrt_le_sqrt ?_
-    have hne : (2 * (k : ℝ) + 1) ≠ 0 := by positivity
-    have hdiff : (k : ℝ) * ((k : ℝ) + 1) - ((1 + 1 / (2 * (k : ℝ) + 1)) * (k : ℝ)) ^ 2 =
-        (k : ℝ) * ((k : ℝ) + 1) / (2 * (k : ℝ) + 1) ^ 2 := by
-      field_simp [hne]; ring
-    have hnn : 0 ≤ (k : ℝ) * ((k : ℝ) + 1) / (2 * (k : ℝ) + 1) ^ 2 := by positivity
-    linarith only [hdiff, hnn]
+    rw [hsu]
+    exact one_add_inv_le_sqrt_mul_succ_div (by omega)
   have hsin_div_u : sin_lb / u = (s / u) * (1 - 5 / (4 * (d : ℝ) ^ 2)) +
       √(1 - s ^ 2) * (3 / (2 * (k : ℝ))) := by
     simp only [sin_lb, u]; field_simp [hdR.ne', hkR.ne']
   have hphi23_ge : (0.2932 : ℝ) ≤
       (1 + 2 / 3) * Real.log (1 + 2 / 3) - (1 - 2 / 3) * Real.log (1 - 2 / 3) -
         2 * (2 / 3) * Real.log 2 := by
-    have h1615 : Real.log (16 / 15 : ℝ) ≤
-        1 / 15 - (1 / 15 : ℝ) ^ 2 / 2 + (1 / 15 : ℝ) ^ 3 / 3 := by
-      have h := log_one_add_le_cubic (t := 1 / 15) (by norm_num)
-      rwa [show (1 : ℝ) + 1 / 15 = 16 / 15 by norm_num] at h
-    have hid : (1 + (2 : ℝ) / 3) * Real.log (1 + 2 / 3) -
-        (1 - 2 / 3) * Real.log (1 - 2 / 3) - 2 * (2 / 3) * Real.log 2 =
-        (16 / 3 : ℝ) * Real.log 2 - 3 * Real.log 3 - (5 / 3 : ℝ) * Real.log (16 / 15 : ℝ) := by
-      rw [show (1 : ℝ) + 2 / 3 = 5 / 3 by norm_num, show (1 : ℝ) - 2 / 3 = 1 / 3 by norm_num,
-        Real.log_div (by norm_num) (by norm_num), Real.log_div (by norm_num) (by norm_num),
-        Real.log_one, zero_sub,
-        show (16 / 15 : ℝ) = 2 ^ 4 / (3 * 5) by norm_num,
-        Real.log_div (by positivity) (by positivity), Real.log_pow,
-        Real.log_mul (by norm_num) (by norm_num)]
-      push_cast; ring
-    rw [hid]
-    linarith only [hlog2_lo, hlog3_hi, h1615]
+    rw [show (1 : ℝ) + 2 / 3 = 5 / 3 by norm_num, show (1 : ℝ) - 2 / 3 = 1 / 3 by norm_num,
+      Real.log_div (by norm_num) (by norm_num), Real.log_div (by norm_num) (by norm_num),
+      Real.log_one]
+    linarith only [hlog2_hi, hlog3_hi, hlog5_lo]
   have hphi_u : 0.2199 * (k : ℝ) ≤ ((d : ℝ) / 2) * φu := by
     have hsec := phi_ge_secant hu_pos.le hu_le23 (by norm_num : (0 : ℝ) < 2 / 3) (by norm_num)
     have hslope : 0.4398 ≤
@@ -527,14 +389,7 @@ private theorem interior_markov_case1 {d k : ℕ} (hk2 : 2 ≤ k) (hk3 : k + 3 �
       linarith only [h4, h5]
     have hlog_2k : (1 / 2 : ℝ) * Real.log (2 * (k : ℝ)) ≤ 1.152 + ((k : ℝ) - 5) / 10 := by
       have h10 : Real.log (10 : ℝ) < 2.304 := by
-        have h54 : Real.log (5 / 4 : ℝ) ≤ 1 / 4 - (1 / 4 : ℝ) ^ 2 / 2 + (1 / 4 : ℝ) ^ 3 / 3 := by
-          have h := log_one_add_le_cubic (t := 1 / 4) (by norm_num)
-          rwa [show (1 : ℝ) + 1 / 4 = 5 / 4 by norm_num] at h
-        have hrel : Real.log (10 : ℝ) = 3 * Real.log 2 + Real.log (5 / 4 : ℝ) := by
-          rw [show (10 : ℝ) = 2 ^ 3 * (5 / 4) by norm_num,
-            Real.log_mul (by positivity) (by norm_num), Real.log_pow]
-          push_cast; ring
-        linarith only [hlog2_hi, h54, hrel]
+        rw [Real.log_ten_eq]; linarith only [hlog2_hi, hlog5_hi]
       have hsplit : Real.log (2 * (k : ℝ)) = Real.log 10 + Real.log ((k : ℝ) / 5) := by
         rw [← Real.log_mul (by norm_num) (by positivity)]
         congr 1; ring
@@ -587,20 +442,19 @@ private theorem interior_markov_case1 {d k : ℕ} (hk2 : 2 ≤ k) (hk3 : k + 3 �
         have h76 : (1 / 6 : ℝ) - (1 / 6 : ℝ) ^ 2 / 2 ≤ Real.log (7 / 6 : ℝ) := by
           have h := sub_sq_div_two_le_log_one_add (t := 1 / 6) (by norm_num)
           rwa [show (1 : ℝ) + 1 / 6 = 7 / 6 by norm_num] at h
-        have h65_lo : (1 / 5 : ℝ) - (1 / 5 : ℝ) ^ 2 / 2 ≤ Real.log (6 / 5 : ℝ) := by
-          have h := sub_sq_div_two_le_log_one_add (t := 1 / 5) (by norm_num)
-          rwa [show (1 : ℝ) + 1 / 5 = 6 / 5 by norm_num] at h
-        have h65_hi : Real.log (6 / 5 : ℝ) ≤
-            (1 / 5 : ℝ) - (1 / 5 : ℝ) ^ 2 / 2 + (1 / 5 : ℝ) ^ 3 / 3 := by
-          have h := log_one_add_le_cubic (t := 1 / 5) (by norm_num)
-          rwa [show (1 : ℝ) + 1 / 5 = 6 / 5 by norm_num] at h
-        have h75 : Real.log (7 / 5 : ℝ) = Real.log (7 / 6 : ℝ) + Real.log (6 / 5 : ℝ) := by
-          rw [← Real.log_mul (by norm_num) (by norm_num)]; congr 1; norm_num
-        have h53 : Real.log (3 / 5 : ℝ) = Real.log (6 / 5 : ℝ) - Real.log 2 := by
-          rw [← Real.log_div (by norm_num) (by norm_num)]; congr 1; norm_num
+        have h75 : Real.log (7 / 5 : ℝ) =
+            Real.log (7 / 6 : ℝ) + Real.log 2 + Real.log 3 - Real.log 5 := by
+          have h1 : Real.log (7 / 5 : ℝ) = Real.log (7 / 6 : ℝ) + Real.log (6 / 5 : ℝ) := by
+            rw [← Real.log_mul (by norm_num) (by norm_num)]; congr 1; norm_num
+          have h2 : Real.log (6 / 5 : ℝ) = Real.log 2 + Real.log 3 - Real.log 5 := by
+            rw [Real.log_div (by norm_num) (by norm_num), show (6 : ℝ) = 2 * 3 by norm_num,
+              Real.log_mul (by norm_num) (by norm_num)]
+          linarith only [h1, h2]
+        have h35 : Real.log (3 / 5 : ℝ) = Real.log 3 - Real.log 5 :=
+          Real.log_div (by norm_num) (by norm_num)
         rw [show (1 : ℝ) + 2 / 5 = 7 / 5 by norm_num, show (1 : ℝ) - 2 / 5 = 3 / 5 by norm_num,
-          h75, h53]
-        linarith only [h76, h65_lo, h65_hi, hlog2_lo, hlog2_hi]
+          h75, h35]
+        linarith only [h76, hlog2_lo, hlog3_lo, hlog5_hi]
       have hphi_2 : (0.5375 : ℝ) ≤ ((d : ℝ) / 2) * φu := by
         have hsec := phi_ge_secant hu_pos.le hu_le25 (by norm_num : (0 : ℝ) < 2 / 5) (by norm_num)
         have hdu : (d : ℝ) * u = 2 := by simp only [u]; push_cast; field_simp [hdR.ne']
@@ -714,7 +568,10 @@ private theorem interior_markov_case2 {d k : ℕ} (hk3 : k + 3 ≤ d) (hcase : 2
         (((d : ℝ) - k + 1 / 2) / ((d : ℝ) + k + 1 / 2))) -
       (k : ℝ) * Real.log (sin_lb / u) - ((d : ℝ) / 2) * φu ≤ 0 := by
   intro s sin_lb u φu
-  obtain ⟨hlog2_lo, hlog2_hi, hlog3_lo, _, hlogC0⟩ := log_numeric_bounds
+  have hlogC0 := log_three_exp_four_div_64_lt
+  have hlog2_lo := Real.log_two_gt_d9
+  have hlog2_hi := Real.log_two_lt_d9
+  have hlog3_lo := Real.log_three_gt_d9
   set m : ℕ := d - k
   have hm3 : 3 ≤ m := by omega
   have hd10 : 10 ≤ d := by omega
@@ -764,7 +621,7 @@ private theorem interior_markov_case2 {d k : ℕ} (hk3 : k + 3 ≤ d) (hcase : 2
     exact mul_le_mul_of_nonneg_left (Real.log_le_log (by positivity) harg_le) (by norm_num)
   have hphi_c2 : ((m : ℝ) / 2) * (Real.log (2 / t) - 1) ≤ ((d : ℝ) / 2) * φu := by
     have h1mt : (2 - t) * Real.log (1 - t / 2) ≥ -t := by
-      have := neg_le_one_sub_mul_log_one_sub (t := t / 2) (by positivity) (by linarith)
+      have := neg_le_one_sub_mul_log_one_sub (t := t / 2) (by linarith)
       linarith
     have hφ_eq : φu = t * Real.log (2 / t) + (2 - t) * Real.log (1 - t / 2) := by
       simp only [φu, hu_eq]
@@ -807,14 +664,8 @@ private theorem interior_markov_case2 {d k : ℕ} (hk3 : k + 3 ≤ d) (hcase : 2
   have hsu_ge : 1 + 1 / (2 * (k : ℝ) + 1) ≤ s / u := by
     have hsu : s / u = √((k : ℝ) * ((k : ℝ) + 1)) / (k : ℝ) := by
       simp only [s, u]; field_simp [hdR.ne', hkR.ne']
-    rw [hsu, le_div_iff₀ hkR]
-    rw [← sqrt_sq (by positivity : 0 ≤ (1 + 1 / (2 * (k : ℝ) + 1)) * (k : ℝ))]
-    refine sqrt_le_sqrt ?_
-    have hdiff : (k : ℝ) * ((k : ℝ) + 1) - ((1 + 1 / (2 * (k : ℝ) + 1)) * (k : ℝ)) ^ 2 =
-        (k : ℝ) * ((k : ℝ) + 1) / (2 * (k : ℝ) + 1) ^ 2 := by
-      field_simp [(by positivity : 2 * (k : ℝ) + 1 ≠ 0)]; ring
-    have hnn : 0 ≤ (k : ℝ) * ((k : ℝ) + 1) / (2 * (k : ℝ) + 1) ^ 2 := by positivity
-    linarith only [hdiff, hnn]
+    rw [hsu]
+    exact one_add_inv_le_sqrt_mul_succ_div (by omega)
   have hs_part : 1 + 0.32 / (k : ℝ) ≤ (s / u) * (1 - 5 / (4 * (d : ℝ) ^ 2)) := by
     have hd_ge_k : (k : ℝ) ≤ d := by exact_mod_cast (by omega : k ≤ d)
     have h1d : 1 - 1 / (8 * (k : ℝ)) ≤ 1 - 5 / (4 * (d : ℝ) ^ 2) := by
@@ -903,11 +754,12 @@ private theorem interior_markov_case2 {d k : ℕ} (hk3 : k + 3 ≤ d) (hcase : 2
   linarith only [hlogC0, hlog_c2, hphi_c2, hklog_c2, hlog_m, hfunc_t, hlog35,
     hlog2_lo, hlog2_hi, hlog3_lo]
 
-/-! ### Step 4b: Master interior algebraic inequality -/
+/-! ### Main interior algebraic inequality -/
 
-/-- **Step 4b algebraic inequality**: for all `d ≥ 5` and `2 ≤ k ≤ d - 3`, the discrete Cauchy bound
-on the Bernstein ellipse `R = √((d+k)/(d-k))` with the Sturm lower bound `sin_lb` is at most
-`T_d^{(k)}(1)`. -/
+/-- Closed-form interior algebraic step for higher-order Markov bounds: for all `2 ≤ k` and
+`k + 3 ≤ d` (hence `d ≥ 5`), the scalar expression `(k! · R^d) / (b · sin_lb)^k` with
+`R = √((d + k) / (d - k))`, `b = k / √(d² - k²)`, `s = √(k(k + 1)) / d`, and
+`sin_lb = s (1 - 5 / (4 d²)) + √(1 - s²) (3 / (2 d))` is at most `T_d^{(k)}(1)`. -/
 theorem interior_markov_algebra_bound {d k : ℕ} (hk2 : 2 ≤ k) (hk3 : k + 3 ≤ d) :
     let R : ℝ := √(((d : ℝ) + k) / ((d : ℝ) - k))
     let b : ℝ := (k : ℝ) / √((d : ℝ) ^ 2 - (k : ℝ) ^ 2)
@@ -936,12 +788,8 @@ theorem interior_markov_algebra_bound {d k : ℕ} (hk2 : 2 ≤ k) (hk3 : k + 3 �
     rw [sub_pos, div_lt_one (by positivity)]; nlinarith
   have hsin_pos : 0 < sin_lb :=
     add_pos_of_pos_of_nonneg (mul_pos hs_pos h1d2_pos) (by positivity)
-  have hTd_pos : 0 < (derivative^[k] (Chebyshev.T ℝ d)).eval 1 := by
-    rw [Chebyshev.iterate_derivative_T_eval_one_eq_div]
-    push_cast
-    refine div_pos (Finset.prod_pos fun l hl ↦ ?_) (Finset.prod_pos fun _ _ ↦ by positivity)
-    have hlt : (l : ℝ) < d := by exact_mod_cast ((mem_range.mp hl).trans (by omega : k < d))
-    nlinarith [Nat.cast_nonneg (α := ℝ) l]
+  have hTd_pos : 0 < (derivative^[k] (Chebyshev.T ℝ d)).eval 1 :=
+    iterate_derivative_T_eval_one_pos (by omega)
   have hTd_fac : (derivative^[k] (Chebyshev.T ℝ d)).eval 1 =
       ((d : ℝ) / ((d : ℝ) + k)) * (((d + k).factorial : ℝ) / (m.factorial : ℝ)) *
         ((2 : ℝ) ^ k * (k.factorial : ℝ) / ((2 * k).factorial : ℝ)) := by
@@ -1093,21 +941,9 @@ theorem interior_markov_algebra_bound {d k : ℕ} (hk2 : 2 ≤ k) (hk3 : k + 3 �
       ring
     have hlog_inv : Real.log (u / sin_lb) = -Real.log (sin_lb / u) := by
       rw [Real.log_div hu_pos.ne' hsin_pos.ne', Real.log_div hsin_pos.ne' hu_pos.ne']; ring
-    rw [hlog_diff]
-    have h1 : Real.log (((d : ℝ) + k) / (d : ℝ)) + Real.log ((2 * k).factorial : ℝ) -
-        (k : ℝ) * Real.log (2 * (k : ℝ)) +
-        (((d : ℝ) + k) / 2) * Real.log ((d : ℝ) + k) -
-        (((d : ℝ) - k) / 2) * Real.log ((d : ℝ) - k) -
-        Real.log (((d + k).factorial : ℝ) / (m.factorial : ℝ)) -
-        (k : ℝ) * Real.log sin_lb ≤
-        Real.log (3 * Real.exp 4 / 64) +
-        (Real.log (((d : ℝ) + k) / (d : ℝ)) + (1 / 2 : ℝ) * Real.log (2 * (k : ℝ)) -
-          (1 / 2 : ℝ) * Real.log (((d : ℝ) + k + 1 / 2) / ((d : ℝ) - k + 1 / 2))) +
-        ((k : ℝ) * Real.log (2 * (k : ℝ)) - (((d : ℝ) + k) / 2) * Real.log ((d : ℝ) + k) +
-          (((d : ℝ) - k) / 2) * Real.log ((d : ℝ) - k) - (k : ℝ) * Real.log sin_lb) := by
-      linarith only [hst, hhs]
-    rw [hlog_comb, hlog_rewrite, hlog_inv] at h1
-    linarith only [h1]
+    rw [hlog_inv, mul_neg] at hlog_rewrite
+    rw [hlog_diff, ← hlog_comb]
+    linarith only [hst, hhs, hlog_rewrite]
   suffices hneg : Real.log ((k.factorial : ℝ) * R ^ d / (b * sin_lb) ^ k) -
       Real.log ((derivative^[k] (Chebyshev.T ℝ d)).eval 1) ≤ 0 by linarith only [hneg]
   refine hU_bound.trans ?_

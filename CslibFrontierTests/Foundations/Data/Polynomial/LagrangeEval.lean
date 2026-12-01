@@ -52,6 +52,12 @@ example : (Lagrange.basis univ nodes 1).eval 4 = -3 := by
 example : (Lagrange.basis univ nodes 2).eval 4 = 3 := by
   rw [Lagrange.eval_basis, erase_two]; norm_num [nodes]
 
+example : (Lagrange.nodal univ nodes).eval 4 /
+    ((4 - nodes 0) * (derivative (Lagrange.nodal univ nodes)).eval (nodes 0)) = 1 := by
+  rw [← Lagrange.eval_basis_eq_eval_nodal_div (mem_univ 0) (by norm_num [nodes]),
+    Lagrange.eval_basis, erase_zero]
+  norm_num [nodes]
+
 /-- Lemma 22.1 on a quadratic: `f(4) = f(1) - 3 f(2) + 3 f(3)` for every `f` of degree at most
 two. -/
 example {f : ℚ[X]} (hf : f.natDegree ≤ 2) :

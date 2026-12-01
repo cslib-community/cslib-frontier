@@ -27,23 +27,45 @@ import Mathlib.Topology.Order.IntermediateValue
 /-!
 # Higher-order Markov brothers' inequality: root interlacing and outer region
 
-This module establishes the first two stages of the higher-order Markov brothers' inequality for
-real polynomials bounded on `[-1, 1]`:
+This module establishes two intermediate stages toward the higher-order Markov brothers' inequality
+`|p^{(k)}(x)| ≤ T_d^{(k)}(1)` on `[-1, 1]` for real polynomials `p` of degree at most `d` bounded
+by `1` on `[-1, 1]` (V. A. Markov; see [BorweinErdelyi1995], [Rivlin1990]). It does not prove the
+full inequality across all of `[-1, 1]`; rather, it supplies the extremum, top-order, and
+right-hand outer-region steps:
 
-1. **Root interlacing under differentiation**: strict interlacing between a perturbed Chebyshev
-   polynomial `T_d ± (1 - ε) p` and `T_d'` persists under repeated differentiation, yielding
-   `|p^{(k)}(γ)| ≤ |T_d^{(k)}(γ)|` at `±1` and at every root `γ` of `T_d^{(k+1)}`, as well as
-   the top-order `k = d` bound.
-2. **Outer-region Lagrange interpolation**: for `x ∈ [γ_{max}, 1]` beyond the largest root of
-   `T_d^{(k+1)}`, Lagrange interpolation of `p^{(k)}` at `±1` and the roots of `T_d^{(k+1)}`
-   yields `|p^{(k)}(x)| ≤ T_d^{(k)}(1)`.
+1. **Root interlacing under differentiation** (classical Markov / Duffin–Schaeffer strategy via
+   partial-fraction positivity and Rolle's theorem): strict interlacing between a perturbed
+   Chebyshev polynomial `T_d + σ (1 - ε) p` and `T_d'` persists under repeated differentiation,
+   yielding `|p^{(k)}(γ)| ≤ |T_d^{(k)}(γ)|` at `±1` and at every root `γ` of `T_d^{(k+1)}`, as
+   well as the top-order `k = d` bound `|p^{(d)}(x)| ≤ T_d^{(d)}(1)`.
+2. **Right-hand outer-region Lagrange interpolation** (self-contained derivation): for `1 ≤ k`,
+   `k + 2 ≤ d`, and `x ∈ [γ_{max}, 1]` beyond the largest root `γ_{max}` of `T_d^{(k+1)}` (given
+   a strictly increasing full list of roots `γ` of `T_d^{(k+1)}` in `(-1, 1)`, whose existence is
+   provided by `chebyshev_iterate_derivative_roots`), Lagrange interpolation of `p^{(k)}` at `±1`
+   and the roots of `T_d^{(k+1)}` with nodal polynomial `(1 - X²) T_d^{(k+1)}` and monotonicity of
+   the resulting majorant yields `|p^{(k)}(x)| ≤ T_d^{(k)}(1)`. The symmetric left-hand outer
+   interval `[-1, -γ_{max}]` follows by reflecting `p(X)` to `p(-X)`, while the interior interval
+   `(-γ_{max}, γ_{max})` is handled separately.
 
 ## Main results
 
-* `chebyshev_iterate_derivative_roots`
-* `abs_eval_iterate_derivative_le_at_extrema`
-* `abs_eval_iterate_derivative_self_le`
-* `abs_eval_iterate_derivative_le_outer`
+* `chebyshev_iterate_derivative_roots`: for `k < d`, `T_d^{(k+1)}` has degree `d - 1 - k`,
+  positive leading coefficient, and `d - 1 - k` strictly increasing simple roots in `(-1, 1)`.
+* `abs_eval_iterate_derivative_le_at_extrema`: for `k < d`, `|p^{(k)}| ≤ |T_d^{(k)}|` at `±1` and
+  at every root of `T_d^{(k+1)}`.
+* `abs_eval_iterate_derivative_self_le`: the `k = d` case `|p^{(d)}(x)| ≤ T_d^{(d)}(1)`.
+* `abs_eval_iterate_derivative_le_outer`: for `1 ≤ k`, `k + 2 ≤ d`, a strictly increasing full
+  list of roots of `T_d^{(k+1)}` in `(-1, 1)`, and `x ∈ [γ_{max}, 1]`,
+  `|p^{(k)}(x)| ≤ T_d^{(k)}(1)`.
+
+Shared algebraic helpers exported for sibling and downstream higher-order Markov modules:
+`eq_C_leadingCoeff_mul_prod_of_roots`, `chebyshev_iterate_derivative_comp_neg_X`,
+`eval_iterate_derivative_T_neg_one`, and `iterate_derivative_T_eval_one_pos`.
+
+## References
+
+* [P. Borwein, T. Erdélyi, *Polynomials and Polynomial Inequalities*][BorweinErdelyi1995]
+* [T. J. Rivlin, *Chebyshev Polynomials*][Rivlin1990]
 -/
 
 public section
@@ -163,58 +185,108 @@ private theorem prod_sub_sign_pos {r : ℕ} {x : Fin r → ℝ} {t : ℝ} {m : �
     _ = (-1 : ℝ) ^ (r - m) * ((∏ i ∈ s1, (t - x i)) * ∏ i ∈ s2, (t - x i)) := by
       rw [← h2]; ring
 
+/-- Sign of a degree-`r` polynomial with positive leading coefficient and `r` strictly increasing
+simple roots at a point `t` with `m` roots below `t` and the rest above `t`. -/
+private theorem eval_sign_between_roots {r : ℕ} {p : ℝ[X]} (hp : p.natDegree = r)
+    (hlc : 0 < p.leadingCoeff) {x : Fin r → ℝ} (hx : StrictMono x)
+    (hroot : ∀ i, p.eval (x i) = 0) {t : ℝ} {m : ℕ}
+    (hpos : ∀ i : Fin r, i.val < m → x i < t) (hneg : ∀ i : Fin r, m ≤ i.val → t < x i) :
+    0 < (-1 : ℝ) ^ (r - m) * p.eval t := by
+  rw [eq_C_leadingCoeff_mul_prod_of_roots hp (leadingCoeff_ne_zero.mp hlc.ne') hx hroot,
+    eval_mul, eval_C, eval_prod]
+  simp only [eval_sub, eval_X, eval_C]
+  rw [mul_left_comm]
+  exact mul_pos hlc (prod_sub_sign_pos hpos hneg)
+
+/-- Sign of a degree-`(m + 1)` polynomial with positive leading coefficient and `m + 1` strictly
+increasing roots `a` at any point `c` strictly between `a j.castSucc` and `a j.succ`. -/
+private theorem eval_sign_in_root_gap {m : ℕ} {p : ℝ[X]} (hp : p.natDegree = m + 1)
+    (hlc : 0 < p.leadingCoeff) {a : Fin (m + 1) → ℝ} (ha : StrictMono a)
+    (hroot : ∀ i, p.eval (a i) = 0) {j : Fin m} {c : ℝ}
+    (hc : a j.castSucc < c ∧ c < a j.succ) :
+    0 < (-1 : ℝ) ^ (m - j.val) * p.eval c := by
+  have hsub : m + 1 - (j.val + 1) = m - j.val := by omega
+  rw [← hsub]
+  exact eval_sign_between_roots hp hlc ha hroot
+    (fun i hi ↦ (ha.monotone
+      (Fin.le_def.mpr (by simp; omega : i.val ≤ j.castSucc.val))).trans_lt hc.1)
+    (fun i hi ↦ hc.2.trans_le (ha.monotone (Fin.le_def.mpr hi)))
+
+/-- If `(-1)^(n+1) * p(x) > 0` and `(-1)^n * p(y) > 0` with `x < y`, then `p` vanishes in
+`(x, y)`. -/
+private theorem exists_root_Ioo_of_alternating_sign {p : ℝ[X]} {x y : ℝ} (hxy : x < y) {n : ℕ}
+    (hx : 0 < (-1 : ℝ) ^ (n + 1) * p.eval x) (hy : 0 < (-1 : ℝ) ^ n * p.eval y) :
+    ∃ c ∈ Set.Ioo x y, p.eval c = 0 := by
+  let q : ℝ → ℝ := fun t ↦ (-1 : ℝ) ^ n * p.eval t
+  have hqx : q x < 0 := by
+    have : (-1 : ℝ) ^ (n + 1) * p.eval x = -q x := by simp only [q, pow_succ]; ring
+    linarith
+  obtain ⟨c, hc_mem, hqc⟩ :=
+    intermediate_value_Ioo hxy.le (continuous_const.mul p.continuous).continuousOn ⟨hqx, hy⟩
+  exact ⟨c, hc_mem, (mul_eq_zero.mp hqc).resolve_left (pow_ne_zero n (by norm_num))⟩
+
+/-- If `0 < b + σ * (1 - ε) * a` for all `|σ| ≤ 1` and `ε ∈ (0, 1]`, then `|a| ≤ b`. -/
+private theorem abs_le_of_forall_perturb_pos {a b : ℝ}
+    (h : ∀ σ : ℝ, |σ| ≤ 1 → ∀ ε : ℝ, 0 < ε → ε ≤ 1 → 0 < b + σ * (1 - ε) * a) :
+    |a| ≤ b := by
+  by_contra hgt
+  push Not at hgt
+  rcases eq_or_ne a 0 with rfl | ha
+  · have h1 := h 0 (by simp) 1 one_pos le_rfl
+    simp at h1 hgt
+    linarith
+  · have ha_pos : 0 < |a| := abs_pos.mpr ha
+    let σ : ℝ := if 0 ≤ a then -1 else 1
+    have hσ : |σ| ≤ 1 := by dsimp [σ]; split_ifs <;> norm_num
+    have hσa : σ * a = -|a| := by
+      dsimp [σ]
+      split_ifs with h0
+      · rw [abs_of_nonneg h0]; ring
+      · rw [abs_of_neg (not_le.mp h0)]; ring
+    set ε : ℝ := min 1 ((|a| - b) / (2 * |a|))
+    have h1 := h σ hσ ε (lt_min one_pos (div_pos (by linarith) (by linarith))) (min_le_left _ _)
+    have h2 : ε * |a| ≤ (|a| - b) / 2 := by
+      have := mul_le_mul_of_nonneg_right (min_le_right 1 ((|a| - b) / (2 * |a|))) ha_pos.le
+      rwa [div_mul_eq_mul_div, mul_div_mul_right _ _ ha_pos.ne'] at this
+    have hmul : σ * (1 - ε) * a = -(1 - ε) * |a| := by
+      calc σ * (1 - ε) * a = (1 - ε) * (σ * a) := by ring
+        _ = (1 - ε) * (-|a|) := by rw [hσa]
+        _ = -(1 - ε) * |a| := by ring
+    rw [hmul] at h1
+    linarith
+
 /-- Sign of the derivative at the `i`-th simple root `x i` of a real-rooted polynomial. -/
 private theorem deriv_at_root_sign_pos {r : ℕ} {p : ℝ[X]} (hp : p.natDegree = r)
     (hlc : 0 < p.leadingCoeff) {x : Fin r → ℝ} (hx : StrictMono x)
     (hroot : ∀ i, p.eval (x i) = 0) (i : Fin r) :
     0 < (-1 : ℝ) ^ (r - 1 - i.val) * (derivative p).eval (x i) := by
-  have hne : p ≠ 0 := leadingCoeff_ne_zero.mp hlc.ne'
-  have hfac := eq_C_leadingCoeff_mul_prod_of_roots hp hne hx hroot
-  have hnodal : p = C p.leadingCoeff * Lagrange.nodal univ x := by
-    simpa [Lagrange.nodal] using hfac
-  have hderiv : (derivative p).eval (x i) =
-      p.leadingCoeff * ∏ j ∈ univ.erase i, (x i - x j) := by
-    conv_lhs => rw [hnodal]
-    rw [derivative_C_mul, eval_mul, eval_C,
-      Lagrange.eval_nodal_derivative_eval_node_eq (mem_univ i), Lagrange.eval_nodal]
-  rw [hderiv, mul_left_comm]
-  refine mul_pos hlc ?_
-  let s1 : Finset (Fin r) := (univ.erase i).filter fun j ↦ j.val < i.val
-  let s2 : Finset (Fin r) := (univ.erase i).filter fun j ↦ i.val < j.val
-  have hdisj : Disjoint s1 s2 := disjoint_left.mpr fun j h1 h2 ↦ by
-    have := (mem_filter.mp h1).2
-    have := (mem_filter.mp h2).2
-    omega
-  have hunion : s1 ∪ s2 = univ.erase i := by
-    ext j
-    simp only [s1, s2, mem_union, mem_filter, mem_erase, mem_univ, and_true]
-    constructor
-    · rintro (⟨h, _⟩ | ⟨h, _⟩) <;> exact h
-    · intro hne'
-      have hne_val : j.val ≠ i.val := fun h ↦ hne' (Fin.ext h)
-      omega
-  have hcard2 : #s2 = r - 1 - i.val := by
-    have hbij : #s2 = #(Finset.Ico (i.val + 1) r) := by
-      refine Finset.card_bij (fun j _ ↦ j.val) (fun j hj ↦ ?_) (fun a _ b _ h ↦ Fin.ext h)
-        (fun k hk ↦ ⟨⟨k, (Finset.mem_Ico.mp hk).2⟩, ?_, rfl⟩)
-      · have hlt := (mem_filter.mp hj).2
-        exact Finset.mem_Ico.mpr ⟨by omega, j.isLt⟩
-      · have hge := (Finset.mem_Ico.mp hk).1
-        simp only [s2, mem_filter, mem_erase, mem_univ, and_true]
-        exact ⟨fun h ↦ by have := congrArg Fin.val h; dsimp at this; omega, by omega⟩
-    rw [hbij, Nat.card_Ico]
-    omega
-  rw [← hunion, Finset.prod_union hdisj]
-  have h1 : 0 < ∏ j ∈ s1, (x i - x j) :=
-    Finset.prod_pos fun j hj ↦ sub_pos.mpr (hx (mem_filter.mp hj).2)
-  have h2 : (-1 : ℝ) ^ (r - 1 - i.val) * ∏ j ∈ s2, (x i - x j) = ∏ j ∈ s2, (x j - x i) := by
-    rw [← hcard2, ← Finset.prod_neg]
-    refine Finset.prod_congr rfl fun j _ ↦ by ring
-  have h2pos : 0 < ∏ j ∈ s2, (x j - x i) :=
-    Finset.prod_pos fun j hj ↦ sub_pos.mpr (hx (mem_filter.mp hj).2)
-  calc 0 < (∏ j ∈ s1, (x i - x j)) * (∏ j ∈ s2, (x j - x i)) := mul_pos h1 h2pos
-    _ = (-1 : ℝ) ^ (r - 1 - i.val) * ((∏ j ∈ s1, (x i - x j)) * ∏ j ∈ s2, (x i - x j)) := by
-      rw [← h2]; ring
+  cases r with
+  | zero => exact i.elim0
+  | succ r' =>
+    have hnodal : p = C p.leadingCoeff * Lagrange.nodal univ x := by
+      simpa [Lagrange.nodal] using
+        eq_C_leadingCoeff_mul_prod_of_roots hp (leadingCoeff_ne_zero.mp hlc.ne') hx hroot
+    have herase : (univ : Finset (Fin (r' + 1))).erase i = univ.image i.succAbove := by
+      ext j
+      simp
+    have hderiv : (derivative p).eval (x i) =
+        p.leadingCoeff * ∏ j : Fin r', (x i - x (i.succAbove j)) := by
+      conv_lhs => rw [hnodal]
+      rw [derivative_C_mul, eval_mul, eval_C,
+        Lagrange.eval_nodal_derivative_eval_node_eq (mem_univ i), Lagrange.eval_nodal, herase,
+        Finset.prod_image fun _ _ _ _ h ↦ i.succAbove_right_injective h]
+    rw [hderiv, mul_left_comm]
+    have hsub : r' + 1 - 1 - i.val = r' - i.val := by omega
+    rw [hsub]
+    refine mul_pos hlc (prod_sub_sign_pos (x := x ∘ i.succAbove) (m := i.val) ?_ ?_)
+    · intro j hj
+      have hji : j.castSucc < i := Fin.lt_def.mpr hj
+      rw [Function.comp_apply, Fin.succAbove_of_castSucc_lt i j hji]
+      exact hx hji
+    · intro j hj
+      have hij : i ≤ j.castSucc := Fin.le_def.mpr hj
+      rw [Function.comp_apply, Fin.succAbove_of_le_castSucc i j hij]
+      exact hx (hij.trans_lt Fin.castSucc_lt_succ)
 
 /-- **Interlacing preservation under differentiation**: if `g` (degree `m + 1`) and `h` (degree
 `m ≥ 1`) have strictly interlacing simple roots in `(-1, 1)` and positive leading coefficients,
@@ -228,7 +300,6 @@ private theorem strictInterlaces_derivative {g h : ℝ[X]} {m : ℕ} (hm : 1 ≤
   have hb_mono : StrictMono b := fun i j hij ↦
     (hab i).2.trans ((ha_mono.monotone (Fin.succ_le_castSucc_iff.mpr hij)).trans_lt (hab j).1)
   have hg_ne : g ≠ 0 := leadingCoeff_ne_zero.mp hg_lc.ne'
-  have hh_ne : h ≠ 0 := leadingCoeff_ne_zero.mp hh_lc.ne'
   -- Degree and leading coefficient of `g'` and `h'`
   have hg'_deg : (derivative g).natDegree = (m - 1) + 1 := by
     have h1 : (derivative g).natDegree = g.natDegree - 1 := Polynomial.natDegree_derivative g
@@ -237,20 +308,11 @@ private theorem strictInterlaces_derivative {g h : ℝ[X]} {m : ℕ} (hm : 1 ≤
     have h1 : (derivative h).natDegree = h.natDegree - 1 := Polynomial.natDegree_derivative h
     omega
   have hg'_lc : 0 < (derivative g).leadingCoeff := by
-    have hlc : (derivative g).leadingCoeff = (g.natDegree : ℝ) * g.leadingCoeff := by
-      have hsub : ((g.natDegree - 1 : ℕ) : ℝ) + 1 = g.natDegree := by
-        exact_mod_cast Nat.sub_add_cancel (by rw [hg_deg]; omega)
-      rw [leadingCoeff, leadingCoeff, Polynomial.natDegree_derivative, coeff_derivative,
-        Nat.sub_add_cancel (by rw [hg_deg]; omega), hsub, mul_comm]
-    rw [hlc, hg_deg]
+    rw [Polynomial.leadingCoeff_derivative, hg_deg]
     positivity
   have hh'_lc : 0 < (derivative h).leadingCoeff := by
-    have hlc : (derivative h).leadingCoeff = (h.natDegree : ℝ) * h.leadingCoeff := by
-      have hsub : ((h.natDegree - 1 : ℕ) : ℝ) + 1 = h.natDegree := by
-        exact_mod_cast Nat.sub_add_cancel (by rw [hh_deg]; omega)
-      rw [leadingCoeff, leadingCoeff, Polynomial.natDegree_derivative, coeff_derivative,
-        Nat.sub_add_cancel (by rw [hh_deg]; omega), hsub, mul_comm]
-    rw [hlc, hh_deg]
+    have hm0 : 0 < m := hm
+    rw [Polynomial.leadingCoeff_derivative, hh_deg]
     positivity
   -- Roots `a'` of `g'` via Rolle's theorem
   have hex_a' : ∀ j : Fin m, ∃ c ∈ Set.Ioo (a j.castSucc) (a j.succ), (derivative g).eval c = 0 :=
@@ -263,21 +325,13 @@ private theorem strictInterlaces_derivative {g h : ℝ[X]} {m : ℕ} (hm : 1 ≤
       _ < a' j := (ha'_mem j).1
   -- Partial fraction coefficients `r i = h(a i) / g'(a i) > 0`
   let r : Fin (m + 1) → ℝ := fun i ↦ h.eval (a i) / (derivative g).eval (a i)
-  have hfac_h := eq_C_leadingCoeff_mul_prod_of_roots hh_deg hh_ne hb_mono hb_root
   have hfac_g := eq_C_leadingCoeff_mul_prod_of_roots hg_deg hg_ne ha_mono ha_root
   have hr_pos : ∀ i : Fin (m + 1), 0 < r i := by
     intro i
-    have hnum : 0 < (-1 : ℝ) ^ (m - i.val) * h.eval (a i) := by
-      rw [hfac_h, eval_mul, eval_C, eval_prod]
-      simp only [eval_sub, eval_X, eval_C]
-      rw [mul_left_comm]
-      refine mul_pos hh_lc (prod_sub_sign_pos (m := i.val) ?_ ?_)
-      · intro j hj
-        have hle : j.succ ≤ i := Fin.le_def.mpr hj
-        exact (hab j).2.trans_le (ha_mono.monotone hle)
-      · intro j hj
-        have hle : i ≤ j.castSucc := Fin.le_def.mpr hj
-        exact (ha_mono.monotone hle).trans_lt (hab j).1
+    have hnum : 0 < (-1 : ℝ) ^ (m - i.val) * h.eval (a i) :=
+      eval_sign_between_roots hh_deg hh_lc hb_mono hb_root
+        (fun j hj ↦ (hab j).2.trans_le (ha_mono.monotone (Fin.le_def.mpr hj)))
+        (fun j hj ↦ (ha_mono.monotone (Fin.le_def.mpr hj)).trans_lt (hab j).1)
     have hden : 0 < (-1 : ℝ) ^ (m - i.val) * (derivative g).eval (a i) := by
       have := deriv_at_root_sign_pos hg_deg hg_lc ha_mono ha_root i
       simpa using this
@@ -295,33 +349,26 @@ private theorem strictInterlaces_derivative {g h : ℝ[X]} {m : ℕ} (hm : 1 ≤
       rw [card_univ, Fintype.card_fin]
       exact degree_le_natDegree.trans_lt (by rw [hh_deg]; exact_mod_cast Nat.lt_succ_self m)
     have hlag := Lagrange.eval_eq_sum_eval_basis_mul_eval (s := (univ : Finset (Fin (m + 1))))
-      (v := a) (fun i _ j _ hij ↦ ha_mono.injective hij) hdeg_h t
-    have hgt : g.eval t = g.leadingCoeff * ∏ l : Fin (m + 1), (t - a l) := by
+      (v := a) ha_mono.injective.injOn hdeg_h t
+    have hnod_ne : (Lagrange.nodal (univ : Finset (Fin (m + 1))) a).eval t ≠ 0 :=
+      Lagrange.eval_nodal_not_at_node fun l _ ↦ ht l
+    have hgt : g.eval t = g.leadingCoeff * (Lagrange.nodal univ a).eval t := by
       conv_lhs => rw [hnodal]
-      rw [eval_mul, eval_C, Lagrange.eval_nodal]
-    have hgt_ne : g.eval t ≠ 0 := by
-      rw [hgt]
-      exact mul_ne_zero hg_lc.ne' (Finset.prod_ne_zero_iff.mpr fun l _ ↦ sub_ne_zero.mpr (ht l))
+      rw [eval_mul, eval_C]
     rw [hlag, div_eq_mul_inv, Finset.sum_mul]
     refine Finset.sum_congr rfl fun i _ ↦ ?_
     rw [← div_eq_mul_inv]
     have hderiv_i : (derivative g).eval (a i) =
-        g.leadingCoeff * ∏ l ∈ univ.erase i, (a i - a l) := by
+        g.leadingCoeff * (derivative (Lagrange.nodal univ a)).eval (a i) := by
       conv_lhs => rw [hnodal]
-      rw [derivative_C_mul, eval_mul, eval_C,
-        Lagrange.eval_nodal_derivative_eval_node_eq (mem_univ i), Lagrange.eval_nodal]
-    have hprod_split : ∏ l : Fin (m + 1), (t - a l) =
-        (t - a i) * ∏ l ∈ univ.erase i, (t - a l) := by
-      rw [← Finset.mul_prod_erase univ (fun l ↦ t - a l) (mem_univ i)]
-    have hden_ne : ∏ l ∈ univ.erase i, (a i - a l) ≠ 0 :=
-      Finset.prod_ne_zero_iff.mpr fun l hl ↦
-        sub_ne_zero.mpr fun heq ↦ (mem_erase.mp hl).1 (ha_mono.injective heq).symm
+      rw [derivative_C_mul, eval_mul, eval_C]
+    have hderiv_ne : (derivative (Lagrange.nodal (univ : Finset (Fin (m + 1))) a)).eval (a i) ≠ 0 :=
+      fun h0 ↦ Lagrange.nodalWeight_ne_zero ha_mono.injective.injOn (mem_univ i)
+        (by rw [Lagrange.nodalWeight_eq_eval_derivative_nodal (mem_univ i), h0, inv_zero])
     have hti_ne : t - a i ≠ 0 := sub_ne_zero.mpr (ht i)
-    have hnum_ne : ∏ l ∈ univ.erase i, (t - a l) ≠ 0 :=
-      Finset.prod_ne_zero_iff.mpr fun l _ ↦ sub_ne_zero.mpr (ht l)
     simp only [r]
-    rw [Lagrange.eval_basis, Finset.prod_div_distrib, hgt, hprod_split, hderiv_i]
-    field_simp [hg_lc.ne', hden_ne, hti_ne, hnum_ne]
+    rw [Lagrange.eval_basis_eq_eval_nodal_div (mem_univ i) (ht i), hgt, hderiv_i]
+    field_simp [hg_lc.ne', hnod_ne, hderiv_ne, hti_ne]
   -- At each `a' j`, `h'(a' j)` has strict sign `(-1)^(m - 1 - j)`
   have hh'_sign : ∀ j : Fin m, 0 < (-1 : ℝ) ^ (m - 1 - j.val) * (derivative h).eval (a' j) := by
     intro j
@@ -366,18 +413,8 @@ private theorem strictInterlaces_derivative {g h : ℝ[X]} {m : ℕ} (hm : 1 ≤
       refine Finset.sum_neg (fun i _ ↦ ?_) hne_univ
       exact div_neg_of_neg_of_pos (neg_lt_zero.mpr (hr_pos i))
         (sq_pos_of_ne_zero (sub_ne_zero.mpr (ha'_ne i)))
-    have hg_sign : 0 < (-1 : ℝ) ^ (m - j.val) * g.eval (a' j) := by
-      rw [hfac_g, eval_mul, eval_C, eval_prod]
-      simp only [eval_sub, eval_X, eval_C]
-      rw [mul_left_comm]
-      have hsub_eq : m + 1 - (j.val + 1) = m - j.val := by omega
-      rw [← hsub_eq]
-      refine mul_pos hg_lc (prod_sub_sign_pos (m := j.val + 1) ?_ ?_)
-      · intro i hi
-        exact (ha_mono.monotone (Fin.le_def.mpr (by simp; omega : i.val ≤ j.castSucc.val))).trans_lt
-          (ha'_mem j).1
-      · intro i hi
-        exact (ha'_mem j).2.trans_le (ha_mono.monotone (Fin.le_def.mpr hi))
+    have hg_sign : 0 < (-1 : ℝ) ^ (m - j.val) * g.eval (a' j) :=
+      eval_sign_in_root_gap hg_deg hg_lc ha_mono ha_root (ha'_mem j)
     have hpow_eq : (-1 : ℝ) ^ (m - j.val) = -((-1 : ℝ) ^ (m - 1 - j.val)) := by
       have h1 : m - j.val = (m - 1 - j.val) + 1 := by omega
       rw [h1, pow_succ]
@@ -399,27 +436,8 @@ private theorem strictInterlaces_derivative {g h : ℝ[X]} {m : ℕ} (hm : 1 ≤
     let j0 : Fin m := j.castSucc.cast (Nat.sub_add_cancel hm)
     let j1 : Fin m := j.succ.cast (Nat.sub_add_cancel hm)
     have hlt : a' j0 < a' j1 := ha'_mono (Fin.lt_def.mpr (by dsimp [j0, j1]; omega))
-    have hs0 := hh'_sign j0
-    have hs1 := hh'_sign j1
     have h1 : m - 1 - j0.val = (m - 1 - j1.val) + 1 := by simp [j0, j1]; omega
-    rcases (m - 1 - j1.val).even_or_odd with hev | hodd
-    · have hp1 : (0 : ℝ) < (derivative h).eval (a' j1) := by
-        simpa [hev.neg_one_pow] using hs1
-      have hp0 : (derivative h).eval (a' j0) < 0 := by
-        rw [h1, pow_succ, hev.neg_one_pow] at hs0
-        linarith
-      have h0mem : (0 : ℝ) ∈ Set.Ioo ((derivative h).eval (a' j0)) ((derivative h).eval (a' j1)) :=
-        ⟨hp0, hp1⟩
-      exact intermediate_value_Ioo hlt.le (derivative h).continuous.continuousOn h0mem
-    · have hp1 : (derivative h).eval (a' j1) < 0 := by
-        rw [hodd.neg_one_pow] at hs1
-        linarith
-      have hp0 : (0 : ℝ) < (derivative h).eval (a' j0) := by
-        rw [h1, pow_succ, hodd.neg_one_pow] at hs0
-        linarith
-      have h0mem : (0 : ℝ) ∈ Set.Ioo ((derivative h).eval (a' j1)) ((derivative h).eval (a' j0)) :=
-        ⟨hp1, hp0⟩
-      exact intermediate_value_Ioo' hlt.le (derivative h).continuous.continuousOn h0mem
+    exact exists_root_Ioo_of_alternating_sign hlt (h1 ▸ hh'_sign j0) (hh'_sign j1)
   choose b' hb'_mem hb'_root using hex_b'
   refine ⟨hg'_deg, hh'_deg, hg'_lc, hh'_lc, a'', b', ?_, ?_, fun i ↦ ha'_root _, hb'_root, hb'_mem⟩
   · have h0eq : a'' 0 = a' ⟨0, by omega⟩ := rfl
@@ -498,22 +516,9 @@ private theorem strictInterlaces_chebyshev_perturb {d : ℕ} (hd : 1 ≤ d) {p :
   -- IVT gives `d` roots `a j ∈ (y j, y (j + 1))`
   have hex_a : ∀ j : Fin d, ∃ c ∈ Set.Ioo (y j.castSucc) (y j.succ), g.eval c = 0 := by
     intro j
-    have hlt : y j.castSucc < y j.succ := hy_mono Fin.castSucc_lt_succ
-    have hs0 := hg_sign j.castSucc
-    have hs1 := hg_sign j.succ
     have hsub : d - j.castSucc.val = (d - j.succ.val) + 1 := by simp; omega
-    rcases (d - j.succ.val).even_or_odd with hev | hodd
-    · have hp1 : 0 < g.eval (y j.succ) := by
-        rw [hev.neg_one_pow, one_mul] at hs1
-        exact hs1
-      have hp0 : g.eval (y j.castSucc) < 0 := by
-        rw [hsub, pow_succ, hev.neg_one_pow] at hs0; linarith
-      exact intermediate_value_Ioo hlt.le g.continuous.continuousOn ⟨hp0, hp1⟩
-    · have hp1 : g.eval (y j.succ) < 0 := by
-        rw [hodd.neg_one_pow] at hs1; linarith
-      have hp0 : 0 < g.eval (y j.castSucc) := by
-        rw [hsub, pow_succ, hodd.neg_one_pow] at hs0; linarith
-      exact intermediate_value_Ioo' hlt.le g.continuous.continuousOn ⟨hp1, hp0⟩
+    exact exists_root_Ioo_of_alternating_sign (hy_mono Fin.castSucc_lt_succ)
+      (hsub ▸ hg_sign j.castSucc) (hg_sign j.succ)
   choose a ha_mem ha_root using hex_a
   have ha_mono : StrictMono a := fun i j hij ↦
     calc a i < y i.succ := (ha_mem i).2
@@ -668,14 +673,8 @@ theorem abs_eval_iterate_derivative_le_at_extrema {d k : ℕ} (hk : k < d) {p : 
       (hab i).2.trans ((ha_mono.monotone (Fin.succ_le_castSucc_iff.mpr hij)).trans_lt (hab j).1)
     have hGk : derivative^[k] g = derivative^[k] (Chebyshev.T ℝ d) +
         C (σ * (1 - ε)) * derivative^[k] p := by
-      have hlin : ∀ r : ℕ, derivative^[r] g = derivative^[r] (Chebyshev.T ℝ d) +
-          C (σ * (1 - ε)) * derivative^[r] p := by
-        intro r
-        induction r with
-        | zero => simp [g]
-        | succ r ihr =>
-          simp only [Function.iterate_succ_apply', ihr, derivative_add, derivative_C_mul]
-      exact hlin k
+      rw [← pow_apply_eq_iterate, map_add, pow_apply_eq_iterate, pow_apply_eq_iterate,
+        iterate_derivative_C_mul]
     have hfac_G := eq_C_leadingCoeff_mul_prod_of_roots hg_deg
       (leadingCoeff_ne_zero.mp hg_lc.ne') ha_mono ha_root
     have hG1 : 0 < (derivative^[k] g).eval 1 := by
@@ -684,16 +683,11 @@ theorem abs_eval_iterate_derivative_le_at_extrema {d k : ℕ} (hk : k < d) {p : 
       simp only [eval_sub, eval_X, eval_C]
       exact sub_pos.mpr ((ha_mono.monotone (Fin.le_last i)).trans_lt ham)
     have hGm1 : 0 < (-1 : ℝ) ^ (d - k) * (derivative^[k] g).eval (-1) := by
-      rw [hfac_G, eval_mul, eval_C, eval_prod]
-      simp only [eval_sub, eval_X, eval_C]
-      rw [mul_left_comm]
-      have hsub : d - 1 - k + 1 = d - k := by omega
-      have hpos := prod_sub_sign_pos (x := a) (t := -1) (m := 0)
-        (fun i hi ↦ (Nat.not_lt_zero _ hi).elim)
-        (fun i _ ↦ ha0.trans_le (ha_mono.monotone (Fin.zero_le i)))
-      rw [Nat.sub_zero] at hpos
+      have hsub : d - 1 - k + 1 - 0 = d - k := by omega
       rw [← hsub]
-      exact mul_pos hg_lc hpos
+      exact eval_sign_between_roots hg_deg hg_lc ha_mono ha_root
+        (fun _ hi ↦ (Nat.not_lt_zero _ hi).elim)
+        (fun i _ ↦ ha0.trans_le (ha_mono.monotone (Fin.zero_le i)))
     refine ⟨by simpa [hGk] using hG1, by simpa [hGk] using hGm1, fun γ hγ ↦ ?_⟩
     -- `γ` must be `b j` for some `j`
     have hiter : derivative^[k] (derivative (Chebyshev.T ℝ d)) =
@@ -710,18 +704,8 @@ theorem abs_eval_iterate_derivative_le_at_extrema {d k : ℕ} (hk : k < d) {p : 
         exact ⟨j, hj⟩
     obtain ⟨j, rfl⟩ := hmem_b
     -- Both `G(b j)` and `T_d^{(k)}(b j)` have strict sign `(-1)^(d - 1 - k - j)`
-    have hG_bj : 0 < (-1 : ℝ) ^ (d - 1 - k - j.val) * (derivative^[k] g).eval (b j) := by
-      rw [hfac_G, eval_mul, eval_C, eval_prod]
-      simp only [eval_sub, eval_X, eval_C]
-      rw [mul_left_comm]
-      have hsub : d - 1 - k + 1 - (j.val + 1) = d - 1 - k - j.val := by omega
-      rw [← hsub]
-      refine mul_pos hg_lc (prod_sub_sign_pos (m := j.val + 1) ?_ ?_)
-      · intro i hi
-        exact (ha_mono.monotone (Fin.le_def.mpr (by simp; omega : i.val ≤ j.castSucc.val))).trans_lt
-          (hab j).1
-      · intro i hi
-        exact (hab j).2.trans_le (ha_mono.monotone (Fin.le_def.mpr hi))
+    have hG_bj : 0 < (-1 : ℝ) ^ (d - 1 - k - j.val) * (derivative^[k] g).eval (b j) :=
+      eval_sign_in_root_gap hg_deg hg_lc ha_mono ha_root (hab j)
     -- Same sign for `T_d^{(k)}(b j)` via `p = 0`
     have h0_init :
         StrictInterlaces (Chebyshev.T ℝ d) (derivative (Chebyshev.T ℝ d)) (d - 1) := by
@@ -738,77 +722,21 @@ theorem abs_eval_iterate_derivative_le_at_extrema {d k : ℕ} (hk : k < d) {p : 
     -- `b` and `b0` are strictly increasing enumerations of the roots of `T_d^{(k+1)}`, so equal
     have hb_eq_b0 : b = b0 := by
       classical
-      have hset : ∀ i, b0 i ∈ Set.range b := by
-        intro i
+      let s := (univ : Finset (Fin (d - 1 - k))).image b
+      have hs : s.card = d - 1 - k := by
+        rw [Finset.card_image_of_injective _ hb_mono.injective, card_univ, Fintype.card_fin]
+      have hb0_mem : ∀ i, b0 i ∈ s := fun i ↦ by
         have h0 := hb0_root i
         rw [hfac_H, eval_mul, eval_C, eval_prod] at h0
-        rcases mul_eq_zero.mp h0 with hlc0 | hprod0
-        · exact absurd hlc0 hh_lc.ne'
-        · obtain ⟨l, -, hl⟩ := Finset.prod_eq_zero_iff.mp hprod0
-          simp only [eval_sub, eval_X, eval_C, sub_eq_zero] at hl
-          exact ⟨l, hl.symm⟩
-      have himg : univ.image b0 = univ.image b := by
-        refine Finset.eq_of_subset_of_card_le (fun x hx ↦ ?_) ?_
-        · obtain ⟨i, -, rfl⟩ := mem_image.mp hx
-          obtain ⟨l, hl⟩ := hset i
-          exact mem_image.mpr ⟨l, mem_univ l, hl⟩
-        · rw [Finset.card_image_of_injective _ hb0_mono.injective,
-            Finset.card_image_of_injective _ hb_mono.injective]
-      have hord : ∀ i, b i = b0 i := by
-        have hmem_b0 (i : Fin (d - 1 - k)) : ∃ l, b0 l = b i := by
-          have : b i ∈ univ.image b0 := himg ▸ mem_image.mpr ⟨i, mem_univ i, rfl⟩
-          obtain ⟨l, -, hl⟩ := mem_image.mp this
-          exact ⟨l, hl⟩
-        choose φ hφ using hmem_b0
-        have hφ_mono : StrictMono φ := fun i₁ i₂ h ↦ by
-          by_contra hle
-          push Not at hle
-          exact absurd (hb0_mono.monotone hle) (not_le.mpr (by rw [hφ, hφ]; exact hb_mono h))
-        have hφ_id : ∀ i, φ i = i := by
-          have hge : ∀ n : ℕ, ∀ i : Fin (d - 1 - k), i.val = n → n ≤ (φ i).val := by
-            intro n
-            induction n with
-            | zero => intro i _; exact Nat.zero_le _
-            | succ n ihn =>
-              intro i hi
-              have hprev := ihn ⟨n, by omega⟩ rfl
-              have hlt : (φ ⟨n, by omega⟩).val < (φ i).val :=
-                hφ_mono (Fin.lt_def.mpr (by dsimp; omega))
-              omega
-          have hle : ∀ n : ℕ, ∀ i : Fin (d - 1 - k),
-            d - 1 - k - 1 - i.val = n → (φ i).val ≤ i.val := by
-            intro n
-            induction n with
-            | zero => intro i hi; omega
-            | succ n ihn =>
-              intro i hi
-              have hnext := ihn ⟨i.val + 1, by omega⟩ (by dsimp; omega)
-              dsimp at hnext
-              have hlt : (φ i).val < (φ ⟨i.val + 1, by omega⟩).val :=
-                hφ_mono (Fin.lt_def.mpr (by dsimp; omega))
-              omega
-          intro i
-          exact Fin.ext (le_antisymm (hle _ i rfl) (hge _ i rfl))
-        intro i
-        rw [← hφ i, hφ_id i]
-      funext i
-      exact hord i
-    have hfac_T := eq_C_leadingCoeff_mul_prod_of_roots hT_deg
-      (leadingCoeff_ne_zero.mp hT_lc.ne') ha0_mono ha0_root
+        obtain ⟨l, -, hl⟩ := Finset.prod_eq_zero_iff.mp ((mul_eq_zero.mp h0).resolve_left hh_lc.ne')
+        simp only [eval_sub, eval_X, eval_C, sub_eq_zero] at hl
+        exact mem_image.mpr ⟨l, mem_univ l, hl.symm⟩
+      exact (Finset.orderEmbOfFin_unique hs (fun i ↦ mem_image_of_mem b (mem_univ i)) hb_mono).trans
+        (Finset.orderEmbOfFin_unique hs hb0_mem hb0_mono).symm
     have hT_bj : 0 < (-1 : ℝ) ^ (d - 1 - k - j.val) *
         (derivative^[k] (Chebyshev.T ℝ d)).eval (b j) := by
-      rw [hfac_T, eval_mul, eval_C, eval_prod, hb_eq_b0]
-      simp only [eval_sub, eval_X, eval_C]
-      rw [mul_left_comm]
-      have hsub : d - 1 - k + 1 - (j.val + 1) = d - 1 - k - j.val := by omega
-      rw [← hsub]
-      refine mul_pos hT_lc (prod_sub_sign_pos (m := j.val + 1) ?_ ?_)
-      · intro i hi
-        exact (ha0_mono.monotone (Fin.le_def.mpr (by simp; omega : i.val ≤
-          j.castSucc.val))).trans_lt
-          (hab0 j).1
-      · intro i hi
-        exact (hab0 j).2.trans_le (ha0_mono.monotone (Fin.le_def.mpr hi))
+      rw [hb_eq_b0]
+      exact eval_sign_in_root_gap hT_deg hT_lc ha0_mono ha0_root (hab0 j)
     have hprod := mul_pos hT_bj hG_bj
     have hsq : (-1 : ℝ) ^ (d - 1 - k - j.val) * (-1 : ℝ) ^ (d - 1 - k - j.val) = 1 := by
       rw [← mul_pow]; norm_num
@@ -821,68 +749,19 @@ theorem abs_eval_iterate_derivative_le_at_extrema {d k : ℕ} (hk : k < d) {p : 
         _ = _ := by rw [hsq, one_mul]
     rw [hsimp, hGk, eval_add, eval_mul, eval_C] at hprod
     exact hprod
-  -- Helper: if `∀ ε ∈ (0, 1], (1 - ε) * a < b` then `a ≤ b`
-  have hlim : ∀ a b : ℝ, (∀ ε : ℝ, 0 < ε → ε ≤ 1 → (1 - ε) * a < b) → a ≤ b := by
-    intro a b h
-    by_contra hgt
-    push Not at hgt
-    rcases le_or_gt a 0 with ha | ha
-    · have h1 := h 1 one_pos le_rfl
-      linarith
-    · set ε := min 1 ((a - b) / (2 * a))
-      have hε0 : 0 < ε := lt_min one_pos (div_pos (by linarith) (by linarith))
-      have hε1 : ε ≤ 1 := min_le_left _ _
-      have hε2 : ε ≤ (a - b) / (2 * a) := min_le_right _ _
-      have h1 := h ε hε0 hε1
-      have h2 : ε * a ≤ (a - b) / 2 := by
-        have := mul_le_mul_of_nonneg_right hε2 ha.le
-        rwa [div_mul_eq_mul_div, mul_div_mul_right _ _ ha.ne'] at this
-      linarith
   refine ⟨?_, ?_, ?_⟩
-  · rw [abs_le]
-    constructor
-    · have := hlim (-(derivative^[k] p).eval 1) ((derivative^[k] (Chebyshev.T ℝ d)).eval 1)
-        fun ε hε0 hε1 ↦ by
-          have h := (hmain 1 (by norm_num) ε hε0 hε1).1
-          linarith
-      linarith
-    · exact hlim ((derivative^[k] p).eval 1) ((derivative^[k] (Chebyshev.T ℝ d)).eval 1)
-        fun ε hε0 hε1 ↦ by
-          have h := (hmain (-1) (by norm_num) ε hε0 hε1).1
-          linarith
+  · exact abs_le_of_forall_perturb_pos fun σ hσ ε hε0 hε1 ↦ (hmain σ hσ ε hε0 hε1).1
   · have hTm1 : (-1 : ℝ) ^ (d - k) * (derivative^[k] (Chebyshev.T ℝ d)).eval (-1) =
         (derivative^[k] (Chebyshev.T ℝ d)).eval 1 := by
-      rw [eval_iterate_derivative_T_neg_one, ← mul_assoc]
-      have hsq : (-1 : ℝ) ^ (d - k) * (-1 : ℝ) ^ (d - k) = 1 := by rw [← mul_pow]; norm_num
-      rw [hsq, one_mul]
-    rw [abs_le]
-    constructor
-    · have h := hlim (-((-1 : ℝ) ^ (d - k) * (derivative^[k] p).eval (-1)))
-        ((derivative^[k] (Chebyshev.T ℝ d)).eval 1) fun ε hε0 hε1 ↦ by
-          have h1 := (hmain 1 (by norm_num) ε hε0 hε1).2.1
-          rw [mul_add, hTm1] at h1
-          linarith
-      have h' := hlim ((-1 : ℝ) ^ (d - k) * (derivative^[k] p).eval (-1))
-        ((derivative^[k] (Chebyshev.T ℝ d)).eval 1) fun ε hε0 hε1 ↦ by
-          have h1 := (hmain (-1) (by norm_num) ε hε0 hε1).2.1
-          rw [mul_add, hTm1] at h1
-          linarith
-      rcases (d - k).even_or_odd with hev | hodd
-      · rw [hev.neg_one_pow, one_mul] at h; linarith
-      · rw [hodd.neg_one_pow, neg_one_mul] at h'; linarith
-    · have h := hlim (-((-1 : ℝ) ^ (d - k) * (derivative^[k] p).eval (-1)))
-        ((derivative^[k] (Chebyshev.T ℝ d)).eval 1) fun ε hε0 hε1 ↦ by
-          have h1 := (hmain 1 (by norm_num) ε hε0 hε1).2.1
-          rw [mul_add, hTm1] at h1
-          linarith
-      have h' := hlim ((-1 : ℝ) ^ (d - k) * (derivative^[k] p).eval (-1))
-        ((derivative^[k] (Chebyshev.T ℝ d)).eval 1) fun ε hε0 hε1 ↦ by
-          have h1 := (hmain (-1) (by norm_num) ε hε0 hε1).2.1
-          rw [mul_add, hTm1] at h1
-          linarith
-      rcases (d - k).even_or_odd with hev | hodd
-      · rw [hev.neg_one_pow, one_mul] at h'; linarith
-      · rw [hodd.neg_one_pow, neg_one_mul] at h; linarith
+      rw [eval_iterate_derivative_T_neg_one, ← mul_assoc, ← mul_pow]
+      norm_num
+    have habs : |(-1 : ℝ) ^ (d - k) * (derivative^[k] p).eval (-1)| ≤
+        (derivative^[k] (Chebyshev.T ℝ d)).eval 1 :=
+      abs_le_of_forall_perturb_pos fun σ hσ ε hε0 hε1 ↦ by
+        have h1 := (hmain σ hσ ε hε0 hε1).2.1
+        rw [mul_add, hTm1] at h1
+        linarith
+    simpa [abs_mul, abs_pow] using habs
   · intro γ hγ
     set Tγ := (derivative^[k] (Chebyshev.T ℝ d)).eval γ
     set Pγ := (derivative^[k] p).eval γ
@@ -893,16 +772,10 @@ theorem abs_eval_iterate_derivative_le_at_extrema {d k : ℕ} (hk : k < d) {p : 
       intro h0
       have := hpos 0 (by norm_num) 1 one_pos le_rfl
       simp [h0] at this
-    have h1 : |Tγ * Pγ| ≤ Tγ ^ 2 := by
-      rw [abs_le]
-      constructor
-      · have := hlim (-(Tγ * Pγ)) (Tγ ^ 2) fun ε hε0 hε1 ↦ by
-          have h := hpos 1 (by norm_num) ε hε0 hε1
-          nlinarith
-        linarith
-      · exact hlim (Tγ * Pγ) (Tγ ^ 2) fun ε hε0 hε1 ↦ by
-          have h := hpos (-1) (by norm_num) ε hε0 hε1
-          nlinarith
+    have h1 : |Tγ * Pγ| ≤ Tγ ^ 2 :=
+      abs_le_of_forall_perturb_pos fun σ hσ ε hε0 hε1 ↦ by
+        have h := hpos σ hσ ε hε0 hε1
+        nlinarith
     rw [abs_mul, sq, ← abs_mul_abs_self Tγ] at h1
     exact le_of_mul_le_mul_left h1 (abs_pos.mpr hTγ_ne)
 
@@ -916,60 +789,31 @@ theorem abs_eval_iterate_derivative_self_le {d : ℕ} {p : ℝ[X]} (hp : p.natDe
     have h0 := hM 0 (by norm_num)
     rw [hpC] at h0 ⊢
     simpa using h0
-  have hconst : ∀ q : ℝ[X], q.natDegree ≤ d →
-      (derivative^[d] q).eval x = (d.factorial : ℝ) * q.coeff d := by
-    intro q hq
-    have hdeg : (derivative^[d] q).natDegree ≤ 0 := by
-      refine Polynomial.natDegree_le_iff_coeff_eq_zero.mpr fun m hm ↦ ?_
-      rw [Polynomial.coeff_iterate_derivative,
-        coeff_eq_zero_of_natDegree_lt (by omega : q.natDegree < m + d), smul_zero]
+  have hconst : ∀ q : ℝ[X], q.natDegree ≤ d → ∀ y : ℝ,
+      (derivative^[d] q).eval y = (d.factorial : ℝ) * q.coeff d := by
+    intro q hq y
+    have hdeg : (derivative^[d] q).natDegree ≤ 0 :=
+      (Polynomial.natDegree_iterate_derivative q d).trans (by omega)
     rw [eq_C_of_natDegree_le_zero hdeg, eval_C, Polynomial.coeff_iterate_derivative, zero_add,
       Nat.descFactorial_self, nsmul_eq_mul]
   have hTdeg : (Chebyshev.T ℝ d).natDegree ≤ d := by
     rw [Chebyshev.natDegree_T, Int.natAbs_natCast]
-  have hT1 : (derivative^[d] (Chebyshev.T ℝ d)).eval 1 =
-      (d.factorial : ℝ) * (Chebyshev.T ℝ d).coeff d := by
-    have hdeg : (derivative^[d] (Chebyshev.T ℝ d)).natDegree ≤ 0 := by
-      refine Polynomial.natDegree_le_iff_coeff_eq_zero.mpr fun m hm ↦ ?_
-      rw [Polynomial.coeff_iterate_derivative,
-        coeff_eq_zero_of_natDegree_lt (by omega : (Chebyshev.T ℝ d).natDegree < m + d), smul_zero]
-    rw [eq_C_of_natDegree_le_zero hdeg, eval_C, Polynomial.coeff_iterate_derivative, zero_add,
-      Nat.descFactorial_self, nsmul_eq_mul]
-  rw [hconst p hp, hT1, abs_mul, abs_of_nonneg (Nat.cast_nonneg _)]
+  rw [hconst p hp x, hconst (Chebyshev.T ℝ d) hTdeg 1, abs_mul, abs_of_nonneg (Nat.cast_nonneg _)]
   refine mul_le_mul_of_nonneg_left ?_ (Nat.cast_nonneg _)
-  have hcoeff : ∀ σ : ℝ, |σ| ≤ 1 → ∀ ε : ℝ, 0 < ε → ε ≤ 1 →
-      0 < (Chebyshev.T ℝ d).coeff d + σ * (1 - ε) * p.coeff d := by
-    intro σ hσ ε hε0 hε1
-    have hint := strictInterlaces_chebyshev_perturb hd hp hM hε0 hε1 hσ
-    obtain ⟨hg_deg, _, hg_lc, _⟩ := hint
+  exact abs_le_of_forall_perturb_pos fun σ hσ ε hε0 hε1 ↦ by
+    obtain ⟨hg_deg, _, hg_lc, _⟩ := strictInterlaces_chebyshev_perturb hd hp hM hε0 hε1 hσ
     have hdeg_eq : (Chebyshev.T ℝ d + C (σ * (1 - ε)) * p).natDegree = d := by omega
     rw [leadingCoeff, hdeg_eq, coeff_add, coeff_C_mul] at hg_lc
     exact hg_lc
-  have hlim : ∀ a b : ℝ, (∀ ε : ℝ, 0 < ε → ε ≤ 1 → (1 - ε) * a < b) → a ≤ b := by
-    intro a b h
-    by_contra hgt
-    push Not at hgt
-    rcases le_or_gt a 0 with ha | ha
-    · have := h 1 one_pos le_rfl; linarith
-    · set ε := min 1 ((a - b) / (2 * a))
-      have h1 := h ε (lt_min one_pos (div_pos (by linarith) (by linarith))) (min_le_left _ _)
-      have h2 : ε * a ≤ (a - b) / 2 := by
-        have := mul_le_mul_of_nonneg_right (min_le_right 1 ((a - b) / (2 * a))) ha.le
-        rwa [div_mul_eq_mul_div, mul_div_mul_right _ _ ha.ne'] at this
-      linarith
-  rw [abs_le]
-  constructor
-  · have h1 := hlim (-p.coeff d) ((Chebyshev.T ℝ d).coeff d) (fun ε h0 h1 ↦ by
-      linarith [hcoeff 1 (by norm_num) ε h0 h1])
-    linarith
-  · exact hlim (p.coeff d) ((Chebyshev.T ℝ d).coeff d) (fun ε h0 h1 ↦ by
-      linarith [hcoeff (-1) (by norm_num) ε h0 h1])
 
-/-! ### Step 2: Outer region `|x| ≥ γ_{max}` via Lagrange interpolation -/
+/-! ### Step 2: Right-hand outer region `x ∈ [γ_{max}, 1]` via Lagrange interpolation -/
 
-/-- **Step 2 conclusion**: for `1 ≤ k` and `k + 2 ≤ d`, let `γ : Fin (d - 1 - k) → ℝ` be the
-strictly increasing roots of `T_d^{(k+1)}` in `(-1, 1)`. For every `x ∈ [γ_{max}, 1]`,
-`|p^{(k)}(x)| ≤ T_d^{(k)}(1)`. -/
+/-- **Right-hand outer-region step**: for `1 ≤ k` and `k + 2 ≤ d`, given a strictly increasing full
+list `γ : Fin (d - 1 - k) → ℝ` of roots of `T_d^{(k+1)}` in `(-1, 1)` (supplied by
+`chebyshev_iterate_derivative_roots`), every polynomial `p` of degree at most `d` bounded by `1` on
+`[-1, 1]` satisfies `|p^{(k)}(x)| ≤ T_d^{(k)}(1)` for all `x ∈ [γ_{max}, 1]`. This covers the
+right-hand outer interval only (the symmetric left-hand outer interval follows by reflecting `p` to
+`p(-X)`), not the full interval `[-1, 1]`. -/
 theorem abs_eval_iterate_derivative_le_outer {d k : ℕ} (hk1 : 1 ≤ k) (hk2 : k + 2 ≤ d)
     {p : ℝ[X]} (hp : p.natDegree ≤ d) (hM : ∀ y ∈ Set.Icc (-1 : ℝ) 1, |p.eval y| ≤ 1)
     {γ : Fin (d - 1 - k) → ℝ} (hγ_mono : StrictMono γ)
@@ -1018,42 +862,36 @@ theorem abs_eval_iterate_derivative_le_outer {d k : ℕ} (hk1 : 1 ≤ k) (hk2 : 
         have hj0 : j.val ≠ 0 := by omega
         simp only [v, hi0, hi1, hj0, hj1, ↓reduceDIte]
         exact hγ_mono (Fin.lt_def.mpr (by dsimp; omega))
+  -- Split the `m + 2` node indices into endpoints `i0, i1` and interior roots `mid j`
+  let i0 : Fin (m + 2) := ⟨0, by omega⟩
+  let i1 : Fin (m + 2) := ⟨m + 1, by omega⟩
+  have hi01 : i1 ∈ (univ : Finset (Fin (m + 2))).erase i0 :=
+    mem_erase.mpr ⟨by simp [Fin.ext_iff, i0, i1], mem_univ _⟩
+  have hv0 : v i0 = -1 := by simp [v, i0]
+  have hv1 : v i1 = 1 := by simp [v, i1]
+  let mid : Fin m → Fin (m + 2) := fun j ↦ ⟨j.val + 1, by omega⟩
+  have hmid_inj : Function.Injective mid := fun a b h ↦
+    Fin.ext (by simpa [mid, Fin.ext_iff] using h)
+  have hmid_eq : ((univ : Finset (Fin (m + 2))).erase i0).erase i1 = univ.image mid := by
+    ext i
+    simp only [mem_erase, mem_univ, and_true, mem_image, true_and, ne_eq, Fin.ext_iff]
+    change (i.val ≠ m + 1 ∧ i.val ≠ 0) ↔ ∃ j : Fin m, j.val + 1 = i.val
+    constructor
+    · rintro ⟨h1, h0⟩
+      exact ⟨⟨i.val - 1, by omega⟩, by dsimp; omega⟩
+    · rintro ⟨j, hj⟩
+      omega
+  have hv_mid : ∀ j : Fin m, v (mid j) = γ j := fun j ↦ by
+    simp [v, mid, j.isLt.ne]
   -- Nodal polynomial `Ω = (1 - X^2) * H = C (-H.leadingCoeff) * ∏ i, (X - C (v i))`
   let Ω : ℝ[X] := (1 - X ^ 2) * H
   have hΩ_nodal : Ω = C (-H.leadingCoeff) * Lagrange.nodal univ v := by
     have hprod_v : Lagrange.nodal (univ : Finset (Fin (m + 2))) v =
         (X - C (-1 : ℝ)) * (X - C (1 : ℝ)) * ∏ j : Fin m, (X - C (γ j)) := by
-      rw [Lagrange.nodal]
-      let i0 : Fin (m + 2) := ⟨0, by omega⟩
-      let i1 : Fin (m + 2) := ⟨m + 1, by omega⟩
-      have hi01 : i1 ∈ (univ : Finset (Fin (m + 2))).erase i0 :=
-        mem_erase.mpr ⟨by simp [Fin.ext_iff, i0, i1], mem_univ _⟩
-      rw [← Finset.mul_prod_erase univ _ (mem_univ i0),
-        ← Finset.mul_prod_erase _ _ hi01, ← mul_assoc]
-      have hv0 : v i0 = -1 := by simp [v, i0]
-      have hv1 : v i1 = 1 := by simp [v, i1]
-      rw [hv0, hv1]
-      congr 1
-      refine Finset.prod_bij
-        (fun i hi ↦ (⟨i.val - 1, by
-          have hi1' : i.val ≠ m + 1 := fun h1 ↦ (mem_erase.mp hi).1 (Fin.ext h1)
-          have hi0' : i.val ≠ 0 := fun h0 ↦ (mem_erase.mp (mem_erase.mp hi).2).1 (Fin.ext h0)
-          omega⟩ : Fin m))
-        (fun _ _ ↦ mem_univ _) (fun a ha b hb h ↦ ?_) (fun j _ ↦ ⟨⟨j.val + 1, by omega⟩, ?_, ?_⟩)
-        (fun i hi ↦ ?_)
-      · have ha0 : a ≠ i0 := (mem_erase.mp (mem_erase.mp ha).2).1
-        have hb0 : b ≠ i0 := (mem_erase.mp (mem_erase.mp hb).2).1
-        have ha' : a.val ≠ 0 := fun h0 ↦ ha0 (Fin.ext h0)
-        have hb' : b.val ≠ 0 := fun h0 ↦ hb0 (Fin.ext h0)
-        have := congrArg Fin.val h
-        dsimp at this
-        exact Fin.ext (by omega)
-      · refine mem_erase.mpr ⟨by simp [Fin.ext_iff, i1]; omega,
-          mem_erase.mpr ⟨by simp [Fin.ext_iff, i0], mem_univ _⟩⟩
-      · ext; simp
-      · have hi1' : i.val ≠ m + 1 := fun h1 ↦ (mem_erase.mp hi).1 (Fin.ext h1)
-        have hi0' : i.val ≠ 0 := fun h0 ↦ (mem_erase.mp (mem_erase.mp hi).2).1 (Fin.ext h0)
-        simp only [v, hi0', hi1', ↓reduceDIte]
+      rw [Lagrange.nodal, ← Finset.mul_prod_erase univ _ (mem_univ i0),
+        ← Finset.mul_prod_erase _ _ hi01, ← mul_assoc, hv0, hv1, hmid_eq,
+        Finset.prod_image fun _ _ _ _ h ↦ hmid_inj h]
+      simp only [hv_mid]
     dsimp only [Ω]
     rw [hprod_v]
     conv_lhs => rw [hH_fac]
@@ -1123,18 +961,11 @@ theorem abs_eval_iterate_derivative_le_outer {d k : ℕ} (hk1 : 1 ≤ k) (hk2 : 
   -- Apply Lagrange interpolation to `q = p^{(k)}` (deg ≤ m + 1 < m + 2) at nodes `v`
   have hq_deg : q.degree < #(univ : Finset (Fin (m + 2))) := by
     rw [card_univ, Fintype.card_fin]
-    have hnat : q.natDegree ≤ d - k := by
-      have hiter : ∀ r : ℕ, (derivative^[r] p).natDegree ≤ p.natDegree - r := by
-        intro r
-        induction r with
-        | zero => simp
-        | succ r ihr =>
-          rw [Function.iterate_succ_apply']
-          exact (natDegree_derivative_le _).trans (by omega)
-      exact (hiter k).trans (by omega)
+    have hnat : q.natDegree ≤ d - k :=
+      (Polynomial.natDegree_iterate_derivative p k).trans (by omega)
     exact degree_le_natDegree.trans_lt (by exact_mod_cast (by omega : q.natDegree < m + 2))
   have hlag := Lagrange.eval_eq_sum_eval_basis_mul_eval (s := (univ : Finset (Fin (m + 2))))
-    (v := v) (fun i _ j _ hij ↦ hv_mono.injective hij) hq_deg x
+    (v := v) hv_mono.injective.injOn hq_deg x
   have hv_ne_x : ∀ i : Fin (m + 2), x ≠ v i := by
     intro i
     by_cases hi0 : i.val = 0
@@ -1149,22 +980,10 @@ theorem abs_eval_iterate_derivative_le_outer {d k : ℕ} (hk1 : 1 ≤ k) (hk2 : 
   have hbasis_eq : ∀ i : Fin (m + 2),
       (Lagrange.basis univ v i).eval x = Ω.eval x / ((x - v i) * (derivative Ω).eval (v i)) := by
     intro i
-    have hΩx : Ω.eval x = -H.leadingCoeff * ∏ l : Fin (m + 2), (x - v l) := by
-      rw [hΩ_nodal, eval_mul, eval_C, Lagrange.eval_nodal]
-    have hΩ'i : (derivative Ω).eval (v i) =
-        -H.leadingCoeff * ∏ l ∈ univ.erase i, (v i - v l) := by
-      rw [hΩ_nodal, derivative_C_mul, eval_mul, eval_C,
-        Lagrange.eval_nodal_derivative_eval_node_eq (mem_univ i), Lagrange.eval_nodal]
-    have hprod_split : ∏ l : Fin (m + 2), (x - v l) =
-        (x - v i) * ∏ l ∈ univ.erase i, (x - v l) := by
-      rw [← Finset.mul_prod_erase univ (fun l ↦ x - v l) (mem_univ i)]
-    have hden_ne : ∏ l ∈ univ.erase i, (v i - v l) ≠ 0 :=
-      Finset.prod_ne_zero_iff.mpr fun l hl ↦
-        sub_ne_zero.mpr fun h ↦ (mem_erase.mp hl).1 (hv_mono.injective h).symm
-    have hxi_ne : x - v i ≠ 0 := sub_ne_zero.mpr (hv_ne_x i)
-    rw [Lagrange.eval_basis, Finset.prod_div_distrib, hΩx, hprod_split, hΩ'i]
-    field_simp [hH_lc.ne', hden_ne, hxi_ne]
-    exact (mul_div_cancel_right₀ _ hH_lc.ne').symm
+    rw [Lagrange.eval_basis_eq_eval_nodal_div (mem_univ i) (hv_ne_x i), hΩ_nodal,
+      derivative_C_mul]
+    simp only [eval_mul, eval_C]
+    rw [mul_left_comm (x - v i), mul_div_mul_left _ _ (neg_ne_zero.mpr hH_lc.ne')]
   -- Positivity of `H(x)` and `1 - x^2`
   have hHx_pos : 0 < H.eval x := by
     rw [hH_fac, eval_mul, eval_C, eval_prod]
@@ -1202,14 +1021,8 @@ theorem abs_eval_iterate_derivative_le_outer {d k : ℕ} (hk1 : 1 ≤ k) (hk2 : 
           rw [hbasis_eq i, abs_mul, abs_div, abs_div, abs_mul]
           ring
       _ ≤ S.eval x := by
-          let i0 : Fin (m + 2) := ⟨0, by omega⟩
-          let i1 : Fin (m + 2) := ⟨m + 1, by omega⟩
-          have hi01 : i1 ∈ (univ : Finset (Fin (m + 2))).erase i0 :=
-            mem_erase.mpr ⟨by simp [Fin.ext_iff, i0, i1], mem_univ _⟩
           rw [← Finset.add_sum_erase univ _ (mem_univ i0),
             ← Finset.add_sum_erase _ _ hi01]
-          have hv0 : v i0 = -1 := by simp [v, i0]
-          have hv1 : v i1 = 1 := by simp [v, i1]
           have hterm0 : |Ω.eval x / (x - v i0)| * (|q.eval (v i0)| / |(derivative Ω).eval (v i0)|) ≤
               (1 - x) * H.eval x * ((2 * (k : ℝ) + 1) / (2 * ((d : ℝ) ^ 2 - (k : ℝ) ^ 2))) := by
             rw [hv0, hΩ'_at_m1]
@@ -1247,23 +1060,8 @@ theorem abs_eval_iterate_derivative_le_outer {d k : ℕ} (hk1 : 1 ≤ k) (hk2 : 
                 |Ω.eval x / (x - v i)| * (|q.eval (v i)| / |(derivative Ω).eval (v i)|) =
                 ∑ j : Fin m, |Ω.eval x / (x - γ j)| *
                   (|q.eval (γ j)| / |(derivative Ω).eval (γ j)|) := by
-              refine Finset.sum_bij
-                (fun i hi ↦ (⟨i.val - 1, by
-                  have hi1' : i.val ≠ m + 1 := fun h1 ↦ (mem_erase.mp hi).1 (Fin.ext h1)
-                  have hi0' : i.val ≠ 0 :=
-                    fun h0 ↦ (mem_erase.mp (mem_erase.mp hi).2).1 (Fin.ext h0)
-                  omega⟩ : Fin m))
-                (fun _ _ ↦ mem_univ _) (fun a ha b hb h ↦ ?_)
-                (fun j _ ↦ ⟨⟨j.val + 1, by omega⟩, ?_, ?_⟩) (fun i hi ↦ ?_)
-              · have ha0 : a.val ≠ 0 := fun h0 ↦ (mem_erase.mp (mem_erase.mp ha).2).1 (Fin.ext h0)
-                have hb0 : b.val ≠ 0 := fun h0 ↦ (mem_erase.mp (mem_erase.mp hb).2).1 (Fin.ext h0)
-                have := congrArg Fin.val h; dsimp at this; exact Fin.ext (by omega)
-              · refine mem_erase.mpr ⟨by simp [Fin.ext_iff, i1]; omega,
-                  mem_erase.mpr ⟨by simp [Fin.ext_iff, i0], mem_univ _⟩⟩
-              · ext; simp
-              · have hi1' : i.val ≠ m + 1 := fun h1 ↦ (mem_erase.mp hi).1 (Fin.ext h1)
-                have hi0' : i.val ≠ 0 := fun h0 ↦ (mem_erase.mp (mem_erase.mp hi).2).1 (Fin.ext h0)
-                simp only [v, hi0', hi1', ↓reduceDIte]
+              rw [hmid_eq, Finset.sum_image fun _ _ _ _ h ↦ hmid_inj h]
+              simp only [hv_mid]
             rw [hsum_γ, hH_logderiv x (fun j ↦ (hγ_lt_x j).ne'), Finset.mul_sum, Finset.mul_sum]
             refine Finset.sum_le_sum fun j _ ↦ ?_
             have hpos_j : 0 < Ω.eval x / (x - γ j) := by
