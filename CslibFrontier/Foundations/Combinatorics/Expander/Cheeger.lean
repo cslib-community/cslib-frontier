@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Foundations.Data.Finset.Quantile
+import CslibFrontier.Probability.MarkovChain.Conductance
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.QuadraticDiscriminant
 
@@ -40,13 +40,12 @@ semidefinite. Both are defined without spectral theory and used through their ch
 convention.
 
 The easy half is the one-sided expander mixing lemma
-`le_card_interedges_compl_of_expect_mul_walk_le`. The hard half is proved for every function `f`
-of expectation zero, with no eigenvector. Over a uniformly random dart `(u, w)`, the Dirichlet
-form `𝔼 (f u - f w)²` is `2 (𝔼 f² - 𝔼 f · G.walk f)`, and it does not change when `f` is shifted
-by a constant. Shifted by a median, `f` splits into a positive and a negative part, each vanishing
-outside a set of at most half of the vertices. For such a nonnegative `φ`, the co-area inequality
-bounds the variation of `φ²` along the darts from below by the edges leaving the level sets of `φ`,
-and the Cauchy–Schwarz inequality turns this into `h(G)² 𝔼 φ² ≤ d² 𝔼 (φ u - φ w)²`.
+`le_card_interedges_compl_of_expect_mul_walk_le`. The hard half specializes the reversible
+Markov-chain Cheeger inequality
+(`Cslib.Probability.MarkovChain.IsReversible.conductance_sq_div_two_le_spectralGap`) to the
+reversible walk induced by the symmetric edge multiplicities `G.edgeCount` and constant vertex
+weight `|D|`, whose stationary distribution is uniform, whose cut flow is `e(S, Sᶜ) / (|V| |D|)`,
+and whose Dirichlet form is `𝔼 f² - 𝔼 f · G.walk f`.
 
 Edge expansion bounds `λ₂(G)` but not `λ(G)`: a bipartite graph can be a good edge expander, yet
 `-1` is an eigenvalue of its walk operator. The lazy walk `(f + G.walk f) / 2` of the lazy graph
@@ -148,14 +147,19 @@ theorem secondEigenvalue_le_iff [Nontrivial V] {μ : ℝ} :
   have : Nonempty {f : V → ℝ // 𝔼 v, f v = 0 ∧ f ≠ 0} := ⟨⟨f₀, hf₀⟩⟩
   exact ciSup_le fun f ↦ (div_le_iff₀ (Fintype.expect_sq_pos f.property.2)).2 (h f.val f.property.1)
 
+/-- On at most one vertex, any function of expectation zero vanishes identically. -/
+private theorem eq_zero_of_expect_eq_zero [Subsingleton V] {f : V → ℝ} (hf : 𝔼 v, f v = 0) :
+    f = 0 := by
+  funext v
+  have : Nonempty V := ⟨v⟩
+  calc f v = 𝔼 _w : V, f v := (Fintype.expect_const _).symm
+    _ = 𝔼 w, f w := expect_congr rfl fun w _ ↦ congrArg f (Subsingleton.elim v w)
+    _ = 0 := hf
+
 /-- On at most one vertex, `λ₂(G) = 0` by convention. -/
 theorem secondEigenvalue_eq_zero_of_subsingleton [Subsingleton V] : G.secondEigenvalue = 0 := by
-  have : IsEmpty {f : V → ℝ // 𝔼 v, f v = 0 ∧ f ≠ 0} := by
-    refine ⟨fun ⟨f, hf, hf0⟩ ↦ hf0 (funext fun v ↦ ?_)⟩
-    have : Nonempty V := ⟨v⟩
-    calc f v = 𝔼 _w : V, f v := (Fintype.expect_const _).symm
-      _ = 𝔼 w, f w := expect_congr rfl fun w _ ↦ congrArg f (Subsingleton.elim v w)
-      _ = 0 := hf
+  have : IsEmpty {f : V → ℝ // 𝔼 v, f v = 0 ∧ f ≠ 0} :=
+    ⟨fun ⟨_, hf, hf0⟩ ↦ hf0 (eq_zero_of_expect_eq_zero hf)⟩
   exact Real.iSup_of_isEmpty _
 
 /-- The second eigenvalue is at most the spectral expansion. -/
@@ -336,66 +340,6 @@ theorem edgeExpansion_mul_card_div_three_le_card_interedges {S : Finset V}
 
 end EdgeExpansion
 
-section Dirichlet
-
-/-- Summing a function of the first end of the darts counts every vertex `|D|` times. -/
-private theorem sum_fst (g : V → ℝ) : ∑ p : V × D, g p.1 = Fintype.card D * ∑ v, g v := by
-  rw [Fintype.sum_prod_type, mul_sum]
-  simp only [sum_const, card_univ, nsmul_eq_mul]
-
-/-- Summing a function of the second end of the darts counts every vertex `|D|` times. -/
-private theorem sum_neighbor (g : V → ℝ) :
-    ∑ p : V × D, g (G.neighbor p.1 p.2) = Fintype.card D * ∑ v, g v := by
-  rw [← sum_fst]
-  exact Fintype.sum_bijective G.rot G.rot_involutive.bijective _ _ fun p ↦ rfl
-
-/-- The Dirichlet form: summed over the darts, the squared difference of `f` between the two ends
-is `2 |V| |D| (𝔼 f² - 𝔼 f · G.walk f)`. -/
-private theorem sum_sub_sq_eq (f : V → ℝ) :
-    ∑ p : V × D, (f p.1 - f (G.neighbor p.1 p.2)) ^ 2 =
-      2 * Fintype.card V * Fintype.card D * (𝔼 v, f v ^ 2 - 𝔼 v, f v * G.walk f v) := by
-  have h : ∑ p : V × D, f p.1 * f (G.neighbor p.1 p.2) =
-      Fintype.card V * Fintype.card D * 𝔼 v, f v * G.walk f v := by
-    rw [Fintype.sum_prod_type, mul_assoc, mul_expect, Fintype.card_mul_expect]
-    refine sum_congr rfl fun v _ ↦ ?_
-    rw [walk_apply, mul_left_comm, Fintype.card_mul_expect, mul_sum]
-  calc
-    _ = ∑ p : V × D, (f p.1 ^ 2 + f (G.neighbor p.1 p.2) ^ 2 -
-          2 * (f p.1 * f (G.neighbor p.1 p.2))) := sum_congr rfl fun _ _ ↦ by ring
-    _ = _ := by
-      rw [sum_sub_distrib, sum_add_distrib, ← mul_sum, h, sum_fst fun v ↦ f v ^ 2,
-        G.sum_neighbor fun v ↦ f v ^ 2, ← Fintype.card_mul_expect]
-      ring
-
-end Dirichlet
-
-section Median
-
-/-- A median: some value has at most half of the vertices strictly above it and at most half
-strictly below it. -/
-private theorem exists_median (f : V → ℝ) :
-    ∃ m : ℝ, 2 * #{v | m < f v} ≤ Fintype.card V ∧ 2 * #{v | f v < m} ≤ Fintype.card V := by
-  rcases isEmpty_or_nonempty V with hV | hV
-  · exact ⟨0, by simp, by simp⟩
-  obtain ⟨v₀, -, hlo, hhi⟩ := univ.exists_median univ_nonempty f
-  have h₁ := card_filter_add_card_filter_not (s := univ) fun w ↦ f w ≤ f v₀
-  have h₂ := card_filter_add_card_filter_not (s := univ) fun w ↦ f v₀ ≤ f w
-  simp only [not_le, card_univ] at hlo hhi h₁ h₂
-  exact ⟨f v₀, by omega, by omega⟩
-
-/-- The positive and negative parts of two reals are closer than the reals themselves. -/
-private theorem sq_max_sub_max_add_sq_max_sub_max_le (a b : ℝ) :
-    (max a 0 - max b 0) ^ 2 + (max (-a) 0 - max (-b) 0) ^ 2 ≤ (a - b) ^ 2 := by
-  rcases le_total a 0 with ha | ha <;> rcases le_total b 0 with hb | hb <;>
-  simp only [max_eq_left, max_eq_right, ha, hb, neg_nonneg, neg_nonpos] <;> nlinarith
-
-/-- The square of a real is the sum of the squares of its positive and negative parts. -/
-private theorem sq_max_add_sq_max (a : ℝ) : max a 0 ^ 2 + max (-a) 0 ^ 2 = a ^ 2 := by
-  rcases le_total a 0 with ha | ha <;>
-  simp only [max_eq_left, max_eq_right, ha, neg_nonneg, neg_nonpos] <;> ring
-
-end Median
-
 section Cheeger
 
 variable [DecidableEq V]
@@ -429,142 +373,64 @@ theorem le_edgeExpansion_of_spectralExpansion_le [Nontrivial V] {μ : ℝ}
   have := G.secondEigenvalue_le_spectralExpansion.trans hG
   gcongr
 
-open Classical in
-/-- When `ψ ≥ 0` vanishes outside `T` and takes minimum `ψ v₀` on `T`, peeling `ψ v₀` on `T` splits
-`|ψ p.1 - ψ (G.neighbor p.1 p.2)|` into the peeled difference plus `ψ v₀` on darts crossing `T`. -/
-private theorem abs_sub_eq_add_mul_ite_interedges {T : Finset V} {ψ : V → ℝ}
-    (hψ : ∀ v, 0 ≤ ψ v) (hT : ∀ v ∉ T, ψ v = 0) {v₀ : V} (hmin : ∀ v ∈ T, ψ v₀ ≤ ψ v)
-    (p : V × D) :
-    let ψ' : V → ℝ := fun v ↦ if v ∈ T then ψ v - ψ v₀ else 0
-    |ψ p.1 - ψ (G.neighbor p.1 p.2)| =
-      |ψ' p.1 - ψ' (G.neighbor p.1 p.2)| + ψ v₀ * ((if p ∈ G.interedges T Tᶜ then 1 else 0) +
-        if p ∈ G.interedges Tᶜ T then 1 else 0) := by
-  intro ψ'
-  have hu := hmin p.1
-  have hw := hmin (G.neighbor p.1 p.2)
-  by_cases h₁ : p.1 ∈ T <;> by_cases h₂ : G.neighbor p.1 p.2 ∈ T
-  · simp [ψ', h₁, h₂]
-  · simp only [ψ', mem_interedges, mem_compl, h₁, h₂, hT _ h₂, ite_true, ite_false, not_true,
-      not_false_eq_true, and_true, and_false, sub_zero, add_zero, mul_one]
-    rw [abs_of_nonneg (hψ _), abs_of_nonneg (sub_nonneg.2 (hu h₁))]
-    ring
-  · simp only [ψ', mem_interedges, mem_compl, h₁, h₂, hT _ h₁, ite_true, ite_false, not_true,
-      not_false_eq_true, and_true, and_false, zero_sub, zero_add, mul_one, abs_neg]
-    rw [abs_of_nonneg (hψ _), abs_of_nonneg (sub_nonneg.2 (hw h₂))]
-    ring
-  · simp [ψ', h₁, h₂, hT _ h₁, hT _ h₂]
+omit [Fintype V] in
+/-- Summing edge multiplicities over `A × B` counts the darts from `A` to `B`. -/
+theorem sum_edgeCount_eq_card_interedges (A B : Finset V) :
+    ∑ u ∈ A, ∑ v ∈ B, G.edgeCount u v = #(G.interedges A B) := by
+  rw [interedges, card_filter, sum_product]
+  refine sum_congr rfl fun u _ ↦ ?_
+  calc ∑ v ∈ B, G.edgeCount u v
+      = ∑ v ∈ B, ∑ i : D, if G.neighbor u i = v then 1 else 0 :=
+        sum_congr rfl fun v _ ↦ by rw [edgeCount_eq_card_filter, card_filter]
+    _ = ∑ i : D, ∑ v ∈ B, if G.neighbor u i = v then 1 else 0 := sum_comm
+    _ = ∑ i : D, if G.neighbor u i ∈ B then 1 else 0 := by
+        refine sum_congr rfl fun i _ ↦ ?_
+        by_cases h : G.neighbor u i ∈ B <;> simp [h]
 
-/-- **The co-area inequality.** If `ψ ≥ 0` vanishes outside `T` and at least `c |S|` edges leave
-every `S ⊆ T`, then the variation `∑ |ψ u - ψ w|` of `ψ` over the darts `(u, w)` is at least
-`2 c ∑ ψ`. Writing `ψ` as its least value `μ` on `T` times the indicator of `T` plus a function
-vanishing outside a smaller set, the first part contributes `2 μ e(T, Tᶜ)` to the variation. -/
-private theorem two_mul_mul_sum_le_sum_abs_sub {c : ℝ} (T : Finset V) {ψ : V → ℝ}
-    (hψ : ∀ v, 0 ≤ ψ v) (hT : ∀ v ∉ T, ψ v = 0)
-    (hc : ∀ S ⊆ T, c * #S ≤ #(G.interedges S Sᶜ)) :
-    2 * c * ∑ v, ψ v ≤ ∑ p : V × D, |ψ p.1 - ψ (G.neighbor p.1 p.2)| := by
-  classical
-  induction T using Finset.strongInduction generalizing ψ with | H T ih =>
-  rcases T.eq_empty_or_nonempty with rfl | hne
-  · have h0 : ∀ v, ψ v = 0 := fun v ↦ hT v (notMem_empty v)
-    simp only [h0, sum_const_zero, mul_zero, sub_zero, abs_zero, le_refl]
-  obtain ⟨v₀, hv₀, hmin⟩ := T.exists_min_image ψ hne
-  set ψ' : V → ℝ := fun v ↦ if v ∈ T then ψ v - ψ v₀ else 0 with hψ'_def
-  have hψ' (v : V) : 0 ≤ ψ' v := by
-    by_cases hv : v ∈ T
-    · simpa [ψ', hv] using hmin v hv
-    · simp [ψ', hv]
-  have hT' (v : V) (hv : v ∉ T.erase v₀) : ψ' v = 0 := by
-    rw [mem_erase, not_and_or, not_ne_iff] at hv
-    rcases hv with rfl | hv
-    · simp [ψ', hv₀]
-    · simp [ψ', hv]
-  have ih' := ih _ (erase_ssubset hv₀) hψ' hT' fun S hS ↦ hc S (hS.trans (erase_subset _ _))
-  have hsum : ∑ v, ψ' v = ∑ v, ψ v - #T * ψ v₀ := by
-    rw [hψ'_def, sum_ite_mem, univ_inter, sum_sub_distrib, sum_const, nsmul_eq_mul,
-      sum_subset (subset_univ T) fun v _ hv ↦ hT v hv]
-  have he : ∑ p : V × D, ((if p ∈ G.interedges T Tᶜ then (1 : ℝ) else 0) +
-      if p ∈ G.interedges Tᶜ T then 1 else 0) = 2 * #(G.interedges T Tᶜ) := by
-    rw [sum_add_distrib, sum_boole, sum_boole, filter_mem_eq_inter, filter_mem_eq_inter,
-      univ_inter, univ_inter, ← G.card_interedges_comm T Tᶜ]
+/-- Weighting `f` by the edge multiplicities out of `u` equals `|D| · G.walk f u`. -/
+private theorem sum_edgeCount_mul_eq (f : V → ℝ) (u : V) :
+    ∑ v, (G.edgeCount u v : ℝ) * f v = Fintype.card D * G.walk f u := by
+  rw [walk_apply, Fintype.card_mul_expect]
+  calc ∑ v, (G.edgeCount u v : ℝ) * f v
+      = ∑ v, ∑ i : D, if G.neighbor u i = v then f v else 0 := by
+        refine sum_congr rfl fun v _ ↦ ?_
+        rw [edgeCount_eq_card_filter, card_filter, Nat.cast_sum, sum_mul]
+        simp [ite_mul]
+    _ = ∑ i : D, ∑ v, if G.neighbor u i = v then f v else 0 := sum_comm
+    _ = ∑ i : D, f (G.neighbor u i) := by simp
+
+/-- The edge-multiplicity Dirichlet sum equals `|V| |D| (𝔼 f² - 𝔼 f · G.walk f)`. -/
+private theorem half_sum_edgeCount_sub_sq (f : V → ℝ) :
+    (1 / 2) * ∑ u, ∑ v, (G.edgeCount u v : ℝ) * (f u - f v) ^ 2 =
+      Fintype.card V * Fintype.card D * (𝔼 v, f v ^ 2 - 𝔼 v, f v * G.walk f v) := by
+  have hsq : ∑ u, ∑ v, (G.edgeCount u v : ℝ) * f u ^ 2 =
+      Fintype.card V * Fintype.card D * 𝔼 v, f v ^ 2 := by
+    simp_rw [← sum_mul, ← Nat.cast_sum, G.sum_edgeCount, ← mul_sum, ← Fintype.card_mul_expect]
     ring
-  rw [sum_congr rfl fun p _ ↦ G.abs_sub_eq_add_mul_ite_interedges hψ hT hmin p, sum_add_distrib,
-    ← mul_sum, he]
-  have hμ := mul_le_mul_of_nonneg_left (hc T subset_rfl) (hψ v₀)
-  rw [hsum] at ih'
-  linarith
-
-/-- If `φ ≥ 0` vanishes outside `T` and at least `c |S|` edges leave every `S ⊆ T`, where
-`c ≥ 0`, then `c² ∑ φ² ≤ |D| ∑ (φ u - φ w)²` over the darts `(u, w)`: the co-area inequality for
-`φ²` and the Cauchy–Schwarz inequality. -/
-private theorem sq_mul_sum_sq_le {c : ℝ} (hc₀ : 0 ≤ c) (T : Finset V) {φ : V → ℝ}
-    (hφ : ∀ v, 0 ≤ φ v) (hT : ∀ v ∉ T, φ v = 0)
-    (hc : ∀ S ⊆ T, c * #S ≤ #(G.interedges S Sᶜ)) :
-    c ^ 2 * ∑ v, φ v ^ 2 ≤
-      Fintype.card D * ∑ p : V × D, (φ p.1 - φ (G.neighbor p.1 p.2)) ^ 2 := by
-  have h₁ := G.two_mul_mul_sum_le_sum_abs_sub T (ψ := fun v ↦ φ v ^ 2) (fun v ↦ sq_nonneg _)
-    (fun v hv ↦ by rw [hT v hv, sq, mul_zero]) hc
-  have h₂ (p : V × D) : |φ p.1 ^ 2 - φ (G.neighbor p.1 p.2) ^ 2| =
-      |φ p.1 - φ (G.neighbor p.1 p.2)| * (φ p.1 + φ (G.neighbor p.1 p.2)) := by
-    rw [sq_sub_sq, abs_mul, abs_of_nonneg (add_nonneg (hφ _) (hφ _)), mul_comm]
-  simp only [h₂] at h₁
-  have h₃ := sum_mul_sq_le_sq_mul_sq univ (fun p : V × D ↦ |φ p.1 - φ (G.neighbor p.1 p.2)|)
-    fun p ↦ φ p.1 + φ (G.neighbor p.1 p.2)
-  simp only [sq_abs] at h₃
-  have h₄ : ∑ p : V × D, (φ p.1 + φ (G.neighbor p.1 p.2)) ^ 2 ≤
-      4 * Fintype.card D * ∑ v, φ v ^ 2 := by
-    calc
-      _ ≤ ∑ p : V × D, 2 * (φ p.1 ^ 2 + φ (G.neighbor p.1 p.2) ^ 2) :=
-        sum_le_sum fun p _ ↦ by nlinarith [sq_nonneg (φ p.1 - φ (G.neighbor p.1 p.2))]
-      _ = _ := by
-        rw [← mul_sum, sum_add_distrib, sum_fst fun v ↦ φ v ^ 2,
-          G.sum_neighbor fun v ↦ φ v ^ 2]
-        ring
-  have hA : 0 ≤ ∑ v, φ v ^ 2 := sum_nonneg fun _ _ ↦ sq_nonneg _
-  have hE : 0 ≤ ∑ p : V × D, (φ p.1 - φ (G.neighbor p.1 p.2)) ^ 2 :=
-    sum_nonneg fun _ _ ↦ sq_nonneg _
-  have h₅ := (pow_le_pow_left₀ (by positivity) h₁ 2).trans
-    (h₃.trans (mul_le_mul_of_nonneg_left h₄ hE))
-  rcases hA.eq_or_lt with hA | hA
-  · rw [← hA, mul_zero]
-    positivity
-  refine le_of_mul_le_mul_right ?_ (by positivity : (0 : ℝ) < 4 * ∑ v, φ v ^ 2)
-  linarith
-
-/-- The hard half of Cheeger's inequality in sums: for `f` summing to zero,
-`c² ∑ f² ≤ |D| ∑ (f u - f w)²` over the darts `(u, w)`, if `c ≥ 0` and at least `c |S|` edges
-leave every set `S` of at most half of the vertices. Split `f` at a median `m`: the positive and
-negative parts of `f - m` vanish outside sets of at most half of the vertices. -/
-private theorem sq_mul_sum_sq_le_of_sum_eq_zero {c : ℝ} (hc₀ : 0 ≤ c)
-    (hc : ∀ S : Finset V, 2 * #S ≤ Fintype.card V → c * #S ≤ #(G.interedges S Sᶜ))
-    {f : V → ℝ} (hf : ∑ v, f v = 0) :
-    c ^ 2 * ∑ v, f v ^ 2 ≤
-      Fintype.card D * ∑ p : V × D, (f p.1 - f (G.neighbor p.1 p.2)) ^ 2 := by
-  obtain ⟨m, hm₁, hm₂⟩ := exists_median f
-  have hp := G.sq_mul_sum_sq_le hc₀ {v | m < f v} (φ := fun v ↦ max (f v - m) 0)
-    (fun v ↦ le_max_right _ _)
-    (fun v hv ↦ max_eq_right (sub_nonpos.2 (not_lt.1 fun h ↦ hv (mem_filter.2 ⟨mem_univ v, h⟩))))
-    fun S hS ↦ hc S ((Nat.mul_le_mul_left 2 (card_le_card hS)).trans hm₁)
-  have hn := G.sq_mul_sum_sq_le hc₀ {v | f v < m} (φ := fun v ↦ max (-(f v - m)) 0)
-    (fun v ↦ le_max_right _ _)
-    (fun v hv ↦ max_eq_right (neg_nonpos.2 (sub_nonneg.2
-      (not_lt.1 fun h ↦ hv (mem_filter.2 ⟨mem_univ v, h⟩)))))
-    fun S hS ↦ hc S ((Nat.mul_le_mul_left 2 (card_le_card hS)).trans hm₂)
-  have hsq : ∑ v, f v ^ 2 ≤ ∑ v, max (f v - m) 0 ^ 2 + ∑ v, max (-(f v - m)) 0 ^ 2 := by
-    rw [← sum_add_distrib]
-    simp only [sq_max_add_sq_max]
-    calc
-      _ ≤ ∑ v, f v ^ 2 + Fintype.card V * m ^ 2 := le_add_of_nonneg_right (by positivity)
-      _ = _ := by
-        simp only [sub_sq, sum_add_distrib, sum_sub_distrib, ← sum_mul, ← mul_sum, hf, sum_const,
-          card_univ, nsmul_eq_mul]
-        ring
-  have hdir : ∑ p : V × D, (max (f p.1 - m) 0 - max (f (G.neighbor p.1 p.2) - m) 0) ^ 2 +
-      ∑ p : V × D, (max (-(f p.1 - m)) 0 - max (-(f (G.neighbor p.1 p.2) - m)) 0) ^ 2 ≤
-        ∑ p : V × D, (f p.1 - f (G.neighbor p.1 p.2)) ^ 2 := by
-    rw [← sum_add_distrib]
-    exact sum_le_sum fun p _ ↦ (sq_max_sub_max_add_sq_max_sub_max_le _ _).trans_eq (by ring)
-  have hd : (0 : ℝ) ≤ Fintype.card D := Nat.cast_nonneg _
-  nlinarith [mul_le_mul_of_nonneg_left hsq (sq_nonneg c), mul_le_mul_of_nonneg_left hdir hd]
+  have hsq' : ∑ u, ∑ v, (G.edgeCount u v : ℝ) * f v ^ 2 =
+      Fintype.card V * Fintype.card D * 𝔼 v, f v ^ 2 := by
+    rw [sum_comm]
+    simpa only [G.edgeCount_comm] using hsq
+  have hcross : ∑ u, ∑ v, (G.edgeCount u v : ℝ) * (f u * f v) =
+      Fintype.card V * Fintype.card D * 𝔼 v, f v * G.walk f v := by
+    have hinner (u : V) :
+        ∑ v, (G.edgeCount u v : ℝ) * (f u * f v) = Fintype.card D * (f u * G.walk f u) := by
+      have h := congrArg (f u * ·) (G.sum_edgeCount_mul_eq f u)
+      rw [mul_sum] at h
+      convert h using 1
+      · exact sum_congr rfl fun v _ ↦ by ring
+      · ring
+    simp_rw [hinner, ← mul_sum, ← Fintype.card_mul_expect]
+    ring
+  calc (1 / 2) * ∑ u, ∑ v, (G.edgeCount u v : ℝ) * (f u - f v) ^ 2
+      = (1 / 2) * ∑ u, ∑ v, ((G.edgeCount u v : ℝ) * f u ^ 2 +
+          (G.edgeCount u v : ℝ) * f v ^ 2 - 2 * ((G.edgeCount u v : ℝ) * (f u * f v))) := by
+        congr 1; exact sum_congr rfl fun u _ ↦ sum_congr rfl fun v _ ↦ by ring
+    _ = (1 / 2) * ((∑ u, ∑ v, (G.edgeCount u v : ℝ) * f u ^ 2) +
+          (∑ u, ∑ v, (G.edgeCount u v : ℝ) * f v ^ 2) -
+          2 * ∑ u, ∑ v, (G.edgeCount u v : ℝ) * (f u * f v)) := by
+        simp only [sum_sub_distrib, sum_add_distrib, ← mul_sum]
+    _ = _ := by rw [hsq, hsq', hcross]; ring
 
 /-- **Edge expansion bounds the second eigenvalue**
 [Hoory, Linial and Wigderson, Theorem 2.4][HooryLinialWigderson2006]
@@ -581,22 +447,70 @@ theorem expect_mul_walk_le_of_mul_card_le_card_interedges_compl {c : ℝ} (hc₀
     simp only [hW, mul_zero, expect_const_zero, Fintype.card_eq_zero, Nat.cast_zero]
     rw [zero_pow two_ne_zero, mul_zero, div_zero, sub_zero, one_mul]
     exact expect_nonneg fun _ _ ↦ sq_nonneg _
-  rcases isEmpty_or_nonempty V with hV | hV
-  · simp
+  rcases subsingleton_or_nontrivial V with hV | hV
+  · simp [eq_zero_of_expect_eq_zero hf]
   have hn : (0 : ℝ) < Fintype.card V := Nat.cast_pos.2 Fintype.card_pos
   have hd : (0 : ℝ) < Fintype.card D := Nat.cast_pos.2 Fintype.card_pos
-  have key := G.sq_mul_sum_sq_le_of_sum_eq_zero hc₀ hc (f := f)
-    (by rw [← Fintype.card_mul_expect, hf, mul_zero])
-  rw [G.sum_sub_sq_eq, ← Fintype.card_mul_expect fun v ↦ f v ^ 2] at key
-  have key' : c ^ 2 * 𝔼 v, f v ^ 2 ≤
-      2 * Fintype.card D ^ 2 * (𝔼 v, f v ^ 2 - 𝔼 v, f v * G.walk f v) := by
-    refine le_of_mul_le_mul_left ?_ hn
-    linarith
-  have h : c ^ 2 / (2 * Fintype.card D ^ 2) * 𝔼 v, f v ^ 2 ≤
-      𝔼 v, f v ^ 2 - 𝔼 v, f v * G.walk f v := by
-    rw [div_mul_eq_mul_div, div_le_iff₀' (by positivity)]
-    exact key'
-  linarith
+  let cw : V → V → ℝ := fun u v ↦ (G.edgeCount u v : ℝ)
+  let w : V → ℝ := fun _ ↦ (Fintype.card D : ℝ)
+  have hcw_nn : ∀ u v, 0 ≤ cw u v := fun _ _ ↦ Nat.cast_nonneg _
+  have hcw_symm : ∀ u v, cw u v = cw v u := fun u v ↦ congrArg Nat.cast (G.edgeCount_comm u v)
+  have hw_ge : ∀ u, ∑ v, cw u v ≤ w u := fun u ↦ le_of_eq (by
+    simp only [cw, w, ← Nat.cast_sum, G.sum_edgeCount])
+  have hW_eq : ∑ u : V, w u = Fintype.card V * Fintype.card D := by
+    simp only [w, sum_const, card_univ, nsmul_eq_mul]
+  have hW : 0 < ∑ u : V, w u := by rw [hW_eq]; positivity
+  let P := Cslib.Probability.MarkovChain.ofSymmetricWeights cw w hcw_nn hw_ge
+  let π := Cslib.Probability.MarkovChain.stationaryOfWeights w
+    (fun u ↦ (sum_nonneg fun v _ ↦ hcw_nn u v).trans (hw_ge u)) hW
+  have hrev : P.IsReversible π :=
+    Cslib.Probability.MarkovChain.isReversible_ofSymmetricWeights cw w hcw_nn hcw_symm hw_ge hW
+  have hπ (u : V) : (π u).toReal = (Fintype.card V : ℝ)⁻¹ := by
+    rw [Cslib.Probability.MarkovChain.stationaryOfWeights_apply_toReal, hW_eq]
+    dsimp only [w]
+    field_simp [hn.ne', hd.ne']
+  have hnt : π.support.Nontrivial := by
+    obtain ⟨a, b, hab⟩ := exists_pair_ne V
+    exact ⟨a, (Cslib.Probability.MarkovChain.stationaryOfWeights_ne_zero_iff _ _ _ _).2 hd.ne',
+      b, (Cslib.Probability.MarkovChain.stationaryOfWeights_ne_zero_iff _ _ _ _).2 hd.ne', hab⟩
+  have hcond : c / Fintype.card D ≤ P.conductance π := by
+    refine (P.le_conductance_iff hnt).2 fun A _ hA_half ↦ ?_
+    have hA_mass : ∑ u ∈ A, (π u).toReal = (#A : ℝ) / Fintype.card V := by
+      simp only [hπ, sum_const, nsmul_eq_mul, div_eq_mul_inv]
+    have hA2 : 2 * #A ≤ Fintype.card V := by
+      have hR : 2 * (#A : ℝ) ≤ Fintype.card V := by
+        rw [hA_mass, div_le_iff₀ hn] at hA_half
+        linarith
+      exact_mod_cast hR
+    have hflow : P.edgeFlow π A Aᶜ =
+        (#(G.interedges A Aᶜ) : ℝ) / (Fintype.card V * Fintype.card D) := by
+      rw [Cslib.Probability.MarkovChain.edgeFlow_ofSymmetricWeights_of_disjoint _ _ _ _ _
+        disjoint_compl_right, hW_eq]
+      exact congrArg (· / _) (by
+        dsimp only [cw]; exact_mod_cast G.sum_edgeCount_eq_card_interedges A Aᶜ)
+    rw [hA_mass, hflow, div_mul_div_comm, mul_comm (Fintype.card D : ℝ)]
+    exact div_le_div_of_nonneg_right (hc A hA2) (by positivity)
+  have hgap : c ^ 2 / (2 * Fintype.card D ^ 2) ≤ P.spectralGap π := by
+    have hsq : (c / Fintype.card D) ^ 2 / 2 ≤ P.conductance π ^ 2 / 2 :=
+      div_le_div_of_nonneg_right
+        (pow_le_pow_left₀ (div_nonneg hc₀ hd.le) hcond 2) zero_le_two
+    have hcheeger := hrev.conductance_sq_div_two_le_spectralGap
+    have hrew : (c / Fintype.card D) ^ 2 / 2 = c ^ 2 / (2 * Fintype.card D ^ 2) := by ring
+    linarith only [hsq, hcheeger, hrew]
+  have hsum_f : ∑ u, (π u).toReal * f u = 0 := by
+    simp_rw [hπ]
+    rw [← mul_sum, ← div_eq_inv_mul, ← Fintype.expect_eq_sum_div_card, hf]
+  have hsum_sq : ∑ u, (π u).toReal * f u ^ 2 = 𝔼 u, f u ^ 2 := by
+    simp_rw [hπ]
+    rw [← mul_sum, ← div_eq_inv_mul, ← Fintype.expect_eq_sum_div_card]
+  have hdir : P.dirichletForm π f = 𝔼 v, f v ^ 2 - 𝔼 v, f v * G.walk f v := by
+    rw [Cslib.Probability.MarkovChain.dirichletForm_ofSymmetricWeights, hW_eq,
+      G.half_sum_edgeCount_sub_sq f, mul_div_cancel_left₀ _ (by positivity)]
+  have hpoinc := P.spectralGap_mul_le_dirichletForm π f
+  rw [hsum_f] at hpoinc
+  simp only [sub_zero, hsum_sq, hdir] at hpoinc
+  have hlb := mul_le_mul_of_nonneg_right hgap (expect_nonneg (s := univ) fun v _ ↦ sq_nonneg (f v))
+  linarith only [hlb, hpoinc]
 
 /-- **The hard half of Cheeger's inequality**
 [Hoory, Linial and Wigderson, Theorem 2.4][HooryLinialWigderson2006]

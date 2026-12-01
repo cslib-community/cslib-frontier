@@ -28,8 +28,8 @@ noncomputable def control : (Unit × Option Bool × Bool) ↪ ℕ :=
 
 /-- Feed the existing native framing machine through the full substitution compiler. The
 result frames the virtual word with no virtual word or output history stored in workspace. -/
-theorem native_frame : ∃ time c, ComputableInTimeAndSpace
-    (fun p : Simulation.Input => frame (word p.val.original p.val.data.cut p.val.data.suffix))
+theorem native_delimit : ∃ time c, ComputableInTimeAndSpace
+    (fun p : Simulation.Input => delimit (word p.val.original p.val.data.cut p.val.data.suffix))
     Simulation.encInput encBits time
     (fun p => c * (Native.budget control Encodings.frameT.toTM
       (word p.val.original p.val.data.cut p.val.data.suffix).length 0 +
@@ -46,7 +46,7 @@ theorem native_frame : ∃ time c, ComputableInTimeAndSpace
 /-- The unchanged ordinary logspace certificate also suffices, without an exposed native
 machine, component certificates or a first-halt clock supplied by the client. -/
 theorem ordinary_logspace_client : ∃ time c a C, ComputableInTimeAndSpace
-    (fun p : Simulation.Input => frame (word p.val.original p.val.data.cut p.val.data.suffix))
+    (fun p : Simulation.Input => delimit (word p.val.original p.val.data.cut p.val.data.suffix))
     Simulation.encInput encBits time
     (fun p => c * (C * (a *
       (Nat.log2 (word p.val.original p.val.data.cut p.val.data.suffix).length + 1) +
@@ -57,7 +57,7 @@ theorem ordinary_logspace_client : ∃ time c a C, ComputableInTimeAndSpace
 
 /-- The existing framing machine actually halts and emits its nonconstant framed word. -/
 theorem framing_run (w : List Bool) : ∃ t,
-    (Native.machine (desc control eBit Encodings.frameT.toTM)).output w t = frame w ∧
+    (Native.machine (desc control eBit Encodings.frameT.toTM)).output w t = delimit w ∧
     (Native.machine (desc control eBit Encodings.frameT.toTM)).halted
       ((Native.machine (desc control eBit Encodings.frameT.toTM)).run w t) = true := by
   obtain ⟨t, ht, ho⟩ := (Encodings.frameT.computesInTimeAndSpace_toTM w).1
@@ -90,7 +90,7 @@ example : (Native.machine leftBoundary).emit (⟨some 0, 0, []⟩, some true) = 
 example : (Native.machine leftBoundary).step [] ⟨none, 1, []⟩ = ⟨none, 1, []⟩ := rfl
 
 -- Nonempty and empty virtual words frame differently, retaining the final false terminator.
-example : frame (word [false, true, false] 1 [true]) = [true, false, true, true, false] := rfl
-example : frame (word [true] 0 []) = [false] := rfl
+example : delimit (word [false, true, false] 1 [true]) = [true, false, true, true, false] := rfl
+example : delimit (word [true] 0 []) = [false] := rfl
 
 end Cslib.Complexity.VirtualWordNativeTest

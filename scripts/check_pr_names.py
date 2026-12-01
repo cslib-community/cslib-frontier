@@ -68,7 +68,7 @@ from pathlib import Path
 from proof_lengths import masks
 
 ROOT = Path(__file__).resolve().parents[1]
-LOCAL_DIRS = ("CslibFrontier", "CslibFrontierTests", "scripts")
+LOCAL_DIRS = ("CslibFrontier", "CslibFrontierTests", "CslibFrontierKiCadTests", "scripts")
 
 # --- Extracting candidate names from Markdown -----------------------------------------------------
 

@@ -340,7 +340,7 @@ In [KrajicekPudlak1989, §2–§3, pp. 1066–1067, 1070–1071], `(3) → (2)` 
 first-order arithmetic consistency statements `(3) → (5) → (4) → (1) → (2)`. Here we prove the
 converse directly from `Paddable`: unpadding `P` yields an optimal system because every proof
 system `Q` embeds its pairs `(Q w, w)` into the `NP` subset
-`{pad (Q w) (frame (enc (Q w)) ++ w) | w}`. -/
+`{pad (Q w) (delimit (enc (Q w)) ++ w) | w}`. -/
 theorem exists_isOptimal_iff_of_paddable (D : Decoder enc) (hL : Paddable enc L) :
     (∃ P : ProofSystem enc L, P.IsOptimal) ↔
       ∃ P : ProofSystem enc L,
@@ -361,7 +361,7 @@ theorem exists_isOptimal_iff_of_paddable (D : Decoder enc) (hL : Paddable enc L)
     have ha : ComputableInPolyTime (fun b => D.decode (undelimit (unpad b))) enc enc :=
       hDpoly.comp (undelimit.comp hunpad)
     exact (decide_eq' (hpad.comp (ha.prod hunpad)) id').ite' ha (const a₀)
-  have hunpadInst_pad : ∀ a w, unpadInst (pad a (frame (enc a) ++ w)) = a := by
+  have hunpadInst_pad : ∀ a w, unpadInst (pad a (delimit (enc a) ++ w)) = a := by
     intro a w
     simp [unpadInst, hdec, undelimit_delimit_append, D.decode_enc]
   have hunpadInst_mem : ∀ {b}, b ∈ L → unpadInst b ∈ L := by
@@ -377,11 +377,11 @@ theorem exists_isOptimal_iff_of_paddable (D : Decoder enc) (hL : Paddable enc L)
       refine Set.Subset.antisymm ?_ fun a ha => ?_
       · rintro _ ⟨π, rfl⟩
         exact hunpadInst_mem (P.mem π)
-      · obtain ⟨π, hπ⟩ := P.exists_eq ((hmem a (frame (enc a) ++ [])).2 ha)
+      · obtain ⟨π, hπ⟩ := P.exists_eq ((hmem a (delimit (enc a) ++ [])).2 ha)
         exact ⟨π, by dsimp only; rw [hπ, hunpadInst_pad a []]⟩
   }
   refine ⟨P', fun Q => ?_⟩
-  let embed : List Bool → α := fun w => pad (Q w) (frame (enc (Q w)) ++ w)
+  let embed : List Bool → α := fun w => pad (Q w) (delimit (enc (Q w)) ++ w)
   have hembed : ComputableInPolyTime embed encBits enc :=
     hpad.comp (Q.computable.prod (bitsAppend ((bitsFrame enc).comp Q.computable) id'))
   let X : Set α := {b | ∃ w : List Bool, embed w = b}

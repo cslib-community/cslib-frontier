@@ -167,7 +167,7 @@ theorem decodeSaltedSig_encPair (sLen : ℕ) (r : BitString sLen) (xOpt : Option
       (r, xOpt) := by
   change decodeSaltedSig sLen (encPair encBits encBits (List.ofFn r, encOption encBits xOpt)) =
     (r, xOpt)
-  have hv : isValidWordPair (frame (List.ofFn r) ++ encOption encBits xOpt) = true :=
+  have hv : isValidWordPair (delimit (List.ofFn r) ++ encOption encBits xOpt) = true :=
     isValidWordPair_encPair (List.ofFn r) (encOption encBits xOpt)
   simp [decodeSaltedSig, hv, undelimit_delimit_append, dropDelimited_delimit_append,
     decodePreimageWord_encOption]
@@ -184,7 +184,7 @@ exactly on valid `encPair encBits encBits (m, encBitString sLen r)` encodings. -
 theorem parseSaltedQuery?_encPair (sLen : ℕ) (m : List Bool) (r : BitString sLen) :
     parseSaltedQuery? sLen (encPair encBits encBits (m, encBitString sLen r)) = some (m, r) := by
   change parseSaltedQuery? sLen (encPair encBits encBits (m, List.ofFn r)) = some (m, r)
-  have hv : isValidWordPair (frame m ++ List.ofFn r) = true :=
+  have hv : isValidWordPair (delimit m ++ List.ofFn r) = true :=
     isValidWordPair_encPair m (List.ofFn r)
   simp [parseSaltedQuery?, hv, undelimit_delimit_append, dropDelimited_delimit_append]
 
@@ -1372,7 +1372,7 @@ private theorem negligible_inv_two_pow_targetLen_of_wordPreimageResistant
 
 private theorem length_encList_cons_eq {α : Type} (enc : α ↪ List Bool) (a : α) (l : List α) :
     (encList enc (a :: l)).length = (encList enc l).length + (2 * (enc a).length + 1) := by
-  simp only [encList_cons, List.length_append, length_frame]
+  simp only [encList_cons, List.length_append, length_delimit]
   omega
 
 private def filterGoodCache {Q V V' : Type} (parse : List Bool → Option Q) (g : V → V')

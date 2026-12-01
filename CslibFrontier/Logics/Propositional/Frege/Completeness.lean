@@ -107,13 +107,16 @@ theorem proofSize_le_mul {L : List (Formula V)} {w : ℕ} (hw : ∀ φ ∈ L, φ
     simp only [imps_cons, Proposition.size, ih, proofSize_cons, List.length_cons]
     omega
 
-private theorem subst_and {α : Type*} (σ : α → Formula V) (A B : Formula α) :
+/-- Substitution commutes with conjunction. -/
+theorem subst_and {α : Type*} (σ : α → Formula V) (A B : Formula α) :
     (Proposition.and A B).subst σ = .and (A.subst σ) (B.subst σ) := rfl
 
-private theorem subst_or {α : Type*} (σ : α → Formula V) (A B : Formula α) :
+/-- Substitution commutes with disjunction. -/
+theorem subst_or {α : Type*} (σ : α → Formula V) (A B : Formula α) :
     (Proposition.or A B).subst σ = .or (A.subst σ) (B.subst σ) := rfl
 
-private theorem subst_imp {α : Type*} (σ : α → Formula V) (A B : Formula α) :
+/-- Substitution commutes with implication. -/
+theorem subst_imp {α : Type*} (σ : α → Formula V) (A B : Formula α) :
     (Proposition.imp A B).subst σ = .imp (A.subst σ) (B.subst σ) := rfl
 
 /-- Biconditional `φ ↔ ψ`, encoded as `(φ → ψ) ∧ (ψ → φ)`. -/
@@ -464,7 +467,7 @@ open DerivableInSizeAndWidth
 variable {Γ : List (Formula V)}
 
 /-- Ex falso quodlibet: `⊥ → φ`. -/
-private theorem DerivableInSizeAndWidth.exFalso (φ : Formula V) :
+theorem DerivableInSizeAndWidth.exFalso (φ : Formula V) :
     DerivableInSizeAndWidth Γ (imp ⊥ φ) 8 (5 * φ.size + 18) := by
   have hk : DerivableInSizeAndWidth Γ (imp ⊥ (Proposition.neg (Proposition.neg φ))) 1
       (Proposition.size (imp ⊥ (Proposition.neg (Proposition.neg φ)))) :=

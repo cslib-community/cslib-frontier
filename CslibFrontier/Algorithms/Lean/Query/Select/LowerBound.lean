@@ -166,17 +166,30 @@ private theorem exists_linearOrder (α : Type) : ∃ r : α → α → Prop, IsL
       antisymm := @lo.le_antisymm
       total := lo.le_total }
 
-private theorem filter_le_eq_insert_filter_lt [DecidableEq α] {S : Finset α}
-    (r : α → α → Prop) [IsLinearOrder α r] [DecidableRel r] {m : α} (hm : m ∈ S) :
-    S.filter (fun z => r z m) = insert m (S.filter fun z => ¬ r m z) := by
-  ext z
-  simp only [Finset.mem_filter, Finset.mem_insert]
-  constructor
-  · rintro ⟨hzS, hzm⟩
-    exact (eq_or_ne z m).imp_right fun hne => ⟨hzS, fun hmz => hne (antisymm hzm hmz)⟩
-  · rintro (hzm | ⟨hzS, hnmz⟩)
-    · exact ⟨hzm ▸ hm, hzm ▸ refl_of r m⟩
-    · exact ⟨hzS, (total_of r m z).resolve_left hnmz⟩
+/-- If `A` lies below `S \ A` and has at most as many elements as `S` has strictly below `m`, then
+every element of `A` lies strictly below `m`. -/
+private theorem rel_of_card_le_card_filter_lt [DecidableEq α] {S A : Finset α} {r : α → α → Prop}
+    [IsLinearOrder α r] [DecidableRel r] {m : α} (hlt : ∀ x ∈ A, ∀ y ∈ S \ A, r x y)
+    (hcard : A.card ≤ (S.filter fun z => z ≠ m ∧ r z m).card) {x : α} (hx : x ∈ A) :
+    x ≠ m ∧ r x m := by
+  have hnot_mx : ¬ r m x := by
+    intro hmx
+    have hsub : S.filter (fun z => z ≠ m ∧ r z m) ⊆ A.erase x := by
+      intro z hz
+      obtain ⟨hzS, hzm, hrzm⟩ := Finset.mem_filter.mp hz
+      refine Finset.mem_erase.mpr ⟨fun hzx => hzm (antisymm hrzm (hzx ▸ hmx)), ?_⟩
+      by_contra hznotA
+      exact hzm (antisymm hrzm (_root_.trans hmx (hlt x hx z (Finset.mem_sdiff.mpr ⟨hzS, hznotA⟩))))
+    have := (Finset.card_le_card hsub).trans_eq (Finset.card_erase_of_mem hx)
+    have := Finset.card_pos.mpr ⟨x, hx⟩
+    omega
+  exact ⟨fun h => hnot_mx (h ▸ refl_of r m), (total_of r m x).resolve_left hnot_mx⟩
+
+/-- Under an order placing `S` strictly below `Sᶜ`, all keys below an element of `S` lie in `S`. -/
+private theorem mem_of_rel_of_mem {S : Finset α} {r : α → α → Prop} [IsLinearOrder α r]
+    (hSlt : ∀ x ∈ S, ∀ z ∉ S, r x z) {x y : α} (hy : y ∈ S) (hxy : r x y) : x ∈ S := by
+  by_contra hx
+  exact hx (antisymm hxy (hSlt y hy x hx) ▸ hy)
 
 /-! ## General-rank adversary lower bound: `n - 1 + min k (n - 1 - k)` -/
 
@@ -423,6 +436,7 @@ theorem SelectsRankOn.exists_adversary_le_countQueries {xs : List α} {k : ℕ}
     hp.length_sub_one_add_crossing_le_countQueries hxs r oracle horacle
   have hmm' : m = m' := Option.some.inj (hm.symm.trans hm')
   subst hmm'
+  have hmS : m ∈ S := List.mem_toFinset.mpr hstat.mem
   -- Step 1: At termination, either `L` or `H` reached its quota; otherwise an uncompared `u ∈ U`
   -- distinct from `m` would have no observed path to or from `m`.
   have hsat : L.card = k ∨ H.card = S.card - 1 - k := by
@@ -440,78 +454,30 @@ theorem SelectsRankOn.exists_adversary_le_countQueries {xs : List α} {k : ℕ}
     obtain ⟨u, hu⟩ := Finset.card_pos.mp hUerase
     obtain ⟨hum, huSdiff⟩ := Finset.mem_erase.mp hu
     obtain ⟨huS, huLH⟩ := Finset.mem_sdiff.mp huSdiff
-    have hmS : m ∈ S := List.mem_toFinset.mpr hstat.mem
     rcases total_of r u m with hum_le | hmu_le
     · rcases Relation.ReflTransGen.cases_head (hlo u (List.mem_toFinset.mp huS) hum_le) with
         rfl | ⟨v, huv, hvm⟩
       · exact hum rfl
       · have hrv_m : r v m := rel_of_reflTransGen_observedBefore hvm
-        have hvS : v ∈ S := by
-          by_contra hvnot
-          have hmv : r m v := hSlt m hmS v hvnot
-          exact hvnot (antisymm hrv_m hmv ▸ hmS)
+        have hvS : v ∈ S := mem_of_rel_of_mem hSlt hmS hrv_m
         obtain ⟨hne, -, hT | hT⟩ := huv
         · exact huLH (hU hLlt_k hHlt_k u v hT huS hvS hne).1
         · exact huLH (hU hLlt_k hHlt_k v u hT hvS huS hne.symm).2
     · rcases hhi u (List.mem_toFinset.mp huS) hmu_le with _ | ⟨hmv, hvu⟩
       · exact hum rfl
       · rename_i v
-        have hvS : v ∈ S := by
-          by_contra hvnot
-          have huv : r u v := hSlt u huS v hvnot
-          exact hvnot (antisymm hvu.2.1 huv ▸ huS)
+        have hvS : v ∈ S := mem_of_rel_of_mem hSlt huS hvu.2.1
         obtain ⟨hne, -, hT | hT⟩ := hvu
         · exact huLH (hU hLlt_k hHlt_k v u hT hvS huS hne).2
         · exact huLH (hU hLlt_k hHlt_k u v hT huS hvS hne.symm).1
   -- Step 2: Every element of `L` lies strictly below `m`, and every element of `H` strictly above.
-  have hmS : m ∈ S := List.mem_toFinset.mpr hstat.mem
-  have hL_below : ∀ x ∈ L, x ≠ m ∧ r x m := by
-    intro x hxL
-    have hnot_mx : ¬ r m x := by
-      intro hmx
-      have hsub : S.filter (fun z => ¬ r m z) ⊆ L.erase x := by
-        intro z hz
-        obtain ⟨hzS, hnmz⟩ := Finset.mem_filter.mp hz
-        refine Finset.mem_erase.mpr ⟨fun hzx => hnmz (hzx ▸ hmx), ?_⟩
-        by_contra hznotL
-        exact hnmz (_root_.trans hmx (hLlt x hxL z (Finset.mem_sdiff.mpr ⟨hzS, hznotL⟩)))
-      have hcard_lt : (S.filter fun z => ¬ r m z).card < k := by
-        calc (S.filter fun z => ¬ r m z).card ≤ (L.erase x).card := Finset.card_le_card hsub
-          _ = L.card - 1 := Finset.card_erase_of_mem hxL
-          _ < k := by have := Finset.card_pos.mpr ⟨x, hxL⟩; omega
-      have hge := hstat.lt_countP_le
-      rw [← hxs.card_eq_countP, filter_le_eq_insert_filter_lt r hmS,
-        Finset.card_insert_of_notMem (by simp [refl_of r m])] at hge
-      omega
-    exact ⟨fun h => hnot_mx (h ▸ refl_of r m), (total_of r m x).resolve_left hnot_mx⟩
-  have hH_above : ∀ y ∈ H, y ≠ m ∧ r m y := by
-    intro y hyH
-    have hnot_ym : ¬ r y m := by
-      intro hym
-      have hsub : S.filter (fun z => ¬ r z m) ⊆ H.erase y := by
-        intro z hz
-        obtain ⟨hzS, hnzm⟩ := Finset.mem_filter.mp hz
-        refine Finset.mem_erase.mpr ⟨fun hzy => hnzm (hzy ▸ hym), ?_⟩
-        by_contra hznotH
-        exact hnzm (_root_.trans (hHlt z (Finset.mem_sdiff.mpr ⟨hzS, hznotH⟩) y hyH) hym)
-      have hcard_gt : (S.filter fun z => ¬ r z m).card < S.card - 1 - k := by
-        calc (S.filter fun z => ¬ r z m).card ≤ (H.erase y).card := Finset.card_le_card hsub
-          _ = H.card - 1 := Finset.card_erase_of_mem hyH
-          _ < S.card - 1 - k := by have := Finset.card_pos.mpr ⟨y, hyH⟩; omega
-      have hsum := xs.length_eq_countP_add_countP (fun z => decide (r z m))
-      have hlt_le := hstat.countP_lt_le
-      have hpart1 : xs.countP (fun z => decide (r z m)) ≤ k + 1 := by
-        rw [← hxs.card_eq_countP, filter_le_eq_insert_filter_lt r hmS,
-          Finset.card_insert_of_notMem (by simp [refl_of r m])]
-        rw [← hxs.card_eq_countP] at hlt_le
-        change (S.filter fun z => ¬ r m z).card ≤ k at hlt_le
-        omega
-      have hpart2 : xs.countP (fun a => decide ¬decide (r a m) = true) =
-          (S.filter fun z => ¬ r z m).card := by
-        rw [hxs.card_eq_countP]
-        refine List.countP_congr fun z _ => by simp
-      omega
-    exact ⟨fun h => hnot_ym (h ▸ refl_of r m), (total_of r y m).resolve_left hnot_ym⟩
+  obtain ⟨hcard_lo, hcard_hi⟩ := card_lt_and_gt_of_isOrderStatistic hxs hstat
+  have hL_below : ∀ x ∈ L, x ≠ m ∧ r x m := fun x =>
+    rel_of_card_le_card_filter_lt hLlt (by rw [hcard_lo]; exact hLk)
+  -- The mirror image: `H` lies below `S \ H` in the reversed order.
+  have hH_above : ∀ y ∈ H, y ≠ m ∧ r m y := fun y =>
+    rel_of_card_le_card_filter_lt (r := Function.swap r) (fun x hx y hy => hHlt y hy x hx)
+      (by rw [hcard_hi, ← hScard]; exact hHk)
   -- Step 3: Every `L`-vs-`H` comparison strictly crosses `m`.
   change L.card ≤ ((LEQuery.queriedPairs oracle p).filter fun q =>
     decide ((q.1 ∈ L ∧ q.2 ∈ H) ∨ (q.2 ∈ L ∧ q.1 ∈ H))).length at hLc
@@ -1164,6 +1130,85 @@ private theorem phi_le_add (S : Finset α) (k : ℕ) (E : List (α × α)) {a b 
       have : W ((a, b) :: E) L = 2 ^ (cc E L - 1) := by simp [W, hc1, hcc1]
       omega
 
+/-- Two linear orders extending `E` answer a comparison `c ≤ d` alike when `E` decides it, that is,
+whenever `c` and `d` are distinct elements of `S`. -/
+private theorem Extends.rel_iff {S : Finset α} {r₀ : α → α → Prop} {E : List (α × α)}
+    {r s : α → α → Prop} (hr : Extends S r₀ E r) (hs : Extends S r₀ E s) {c d : α}
+    (hcd : c ∈ S → d ∈ S → c ≠ d → (c, d) ∈ E ∨ (d, c) ∈ E) : r c d ↔ s c d := by
+  have := hr.1
+  have := hs.1
+  rcases eq_or_ne c d with rfl | hne
+  · exact iff_of_true (refl_of r c) (refl_of s c)
+  have hrdc (h : r d c) : ¬ r c d := fun h' => hne (antisymm h' h)
+  have hsdc (h : s d c) : ¬ s c d := fun h' => hne (antisymm h' h)
+  by_cases hcS : c ∈ S <;> by_cases hdS : d ∈ S
+  · rcases hcd hcS hdS hne with h | h
+    · exact iff_of_true (hr.2.1 c d h).2 (hs.2.1 c d h).2
+    · exact iff_of_false (hrdc (hr.2.1 d c h).2) (hsdc (hs.2.1 d c h).2)
+  · exact iff_of_true (hr.2.2.1 c hcS d hdS) (hs.2.2.1 c hcS d hdS)
+  · exact iff_of_false (hrdc (hr.2.2.1 d hdS c hcS)) (hsdc (hs.2.2.1 d hdS c hcS))
+  · exact (hr.2.2.2 c hcS d hdS).trans (hs.2.2.2 c hcS d hdS).symm
+
+/-- A positive potential leaves a compatible subset, hence a linear order extending `E`. -/
+private theorem exists_extends_of_phi_pos {S : Finset α} {k : ℕ} {r₀ : α → α → Prop}
+    [IsLinearOrder α r₀] {E : List (α × α)} (hES : ∀ u v, (u, v) ∈ E → u ∈ S ∧ v ∈ S ∧ u ≠ v)
+    (hpos : 0 < phi S k E) : ∃ r, Extends S r₀ E r := by
+  classical
+  obtain ⟨L, hL⟩ := Finset.nonempty_of_sum_ne_zero hpos.ne'
+  obtain ⟨hE, hLP, hdown⟩ := (Finset.mem_filter.mp hL).2
+  exact (exists_extends_split hE hES (Finset.mem_powersetCard.mp hLP).1 hdown).imp fun _ h => h.1
+
+/-- Fussenegger–Gabow adversary invariant on input set `S` and rank `k`: the current order `r`
+extends a list `E` of strict comparisons within `S` deciding every comparison of the transcript `T`
+between distinct elements of `S`, and each answer has kept at least half of the potential. -/
+private def FGInv (S : Finset α) (k : ℕ) (r₀ r : α → α → Prop) (T : List (α × α)) : Prop :=
+  ∃ E : List (α × α), (∀ u v, (u, v) ∈ E → u ∈ S ∧ v ∈ S ∧ u ≠ v) ∧ Extends S r₀ E r ∧
+    (∀ c d, (c, d) ∈ T → c ∈ S → d ∈ S → c ≠ d → (c, d) ∈ E ∨ (d, c) ∈ E) ∧
+    0 < phi S k E ∧ phi S k [] ≤ 2 ^ T.length * phi S k E
+
+/-- The Fussenegger–Gabow adversary answers a comparison between distinct elements of `S` by the
+orientation keeping at least half of the potential, and every other comparison as before. -/
+private theorem fgInv_step {S : Finset α} {k : ℕ} {r₀ r : α → α → Prop} [IsLinearOrder α r₀]
+    {T : List (α × α)} (hinv : FGInv S k r₀ r T) (a b : α) :
+    ∃ s, IsLinearOrder α s ∧ (∀ c d, (c, d) ∈ T → (r c d ↔ s c d)) ∧
+      FGInv S k r₀ s (T ++ [(a, b)]) := by
+  obtain ⟨E, hES, hExt, hTE, hpos, hbound⟩ := hinv
+  have hlen : 2 ^ (T ++ [(a, b)]).length = 2 * 2 ^ T.length := by
+    rw [List.length_append, List.length_singleton, pow_succ, Nat.mul_comm]
+  by_cases hinside : a ∈ S ∧ b ∈ S ∧ a ≠ b
+  · obtain ⟨haS, hbS, hab⟩ := hinside
+    obtain ⟨x, y, hxS, hyS, hxy, hpair, hhalf⟩ : ∃ x y, x ∈ S ∧ y ∈ S ∧ x ≠ y ∧
+        ((a, b) = (x, y) ∨ (b, a) = (x, y)) ∧ phi S k E ≤ 2 * phi S k ((x, y) :: E) := by
+      have := phi_le_add S k E hab
+      by_cases h : phi S k ((b, a) :: E) ≤ phi S k ((a, b) :: E)
+      · exact ⟨a, b, haS, hbS, hab, Or.inl rfl, by omega⟩
+      · exact ⟨b, a, hbS, haS, hab.symm, Or.inr rfl, by omega⟩
+    have hES' : ∀ u v, (u, v) ∈ (x, y) :: E → u ∈ S ∧ v ∈ S ∧ u ≠ v := by
+      intro u v huv
+      rcases List.mem_cons.mp huv with heq | hmem
+      · rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
+        exact ⟨hxS, hyS, hxy⟩
+      · exact hES u v hmem
+    obtain ⟨s, hs⟩ := exists_extends_of_phi_pos (k := k) (r₀ := r₀) hES' (by omega)
+    have hsE : Extends S r₀ E s :=
+      ⟨hs.1, fun u v huv => hs.2.1 u v (List.mem_cons_of_mem _ huv), hs.2.2⟩
+    refine ⟨s, hs.1, fun c d hcd => hExt.rel_iff hsE (hTE c d hcd), _, hES', hs, ?_, by omega, ?_⟩
+    · intro c d hcd hcS hdS hne
+      rcases List.mem_append.mp hcd with hcd | hcd
+      · exact (hTE c d hcd hcS hdS hne).imp (List.mem_cons_of_mem _) (List.mem_cons_of_mem _)
+      · rcases Prod.mk.inj (List.mem_singleton.mp hcd) with ⟨rfl, rfl⟩
+        rcases hpair with h | h <;> simp [h]
+    · rw [hlen, Nat.mul_comm 2, Nat.mul_assoc]
+      exact hbound.trans (Nat.mul_le_mul_left _ hhalf)
+  · refine ⟨r, hExt.1, fun _ _ _ => Iff.rfl, E, hES, hExt, ?_, hpos, ?_⟩
+    · intro c d hcd hcS hdS hne
+      rcases List.mem_append.mp hcd with hcd | hcd
+      · exact hTE c d hcd hcS hdS hne
+      · rcases Prod.mk.inj (List.mem_singleton.mp hcd) with ⟨rfl, rfl⟩
+        exact (hinside ⟨hcS, hdS, hne⟩).elim
+    · rw [hlen, Nat.mul_assoc]
+      exact hbound.trans (Nat.le_mul_of_pos_left _ two_pos)
+
 /-- One-sided Fussenegger–Gabow bound: `k + ⌈log₂ (n.choose (k + 1))⌉` comparisons. -/
 private theorem fusseneggerGabow_left {xs : List α} {k : ℕ}
     {p : FreeM (LEQuery α) (Option α)} (hp : SelectsRankOn xs k p) (hxs : xs.Nodup)
@@ -1174,261 +1219,109 @@ private theorem fusseneggerGabow_left {xs : List α} {k : ℕ}
   let S := xs.toFinset
   have hScard : S.card = xs.length := List.toFinset_card_of_nodup hxs
   obtain ⟨r₀, hr₀⟩ := exists_linearOrder α
-  -- Main induction along subprograms `q` of `p`: keep `phi S k E ≤ 2 ^ (q.countQueries oracle)`.
-  suffices go : ∀ (q : FreeM (LEQuery α) (Option α)) (E T : List (α × α)),
-      (∀ u v, (u, v) ∈ E → u ∈ S ∧ v ∈ S ∧ u ≠ v) →
-      (∀ r, Extends S r₀ E r →
-        (∀ c d, (c, d) ∈ T → c ∈ S → d ∈ S → c ≠ d → (c, d) ∈ E ∨ (d, c) ∈ E) ∧
-        p.eval (LEQuery.oracleOf fun a b => decide (r a b)) =
-          q.eval (LEQuery.oracleOf fun a b => decide (r a b)) ∧
-        LEQuery.queriedPairs (LEQuery.oracleOf fun a b => decide (r a b)) p =
-          T ++ LEQuery.queriedPairs (LEQuery.oracleOf fun a b => decide (r a b)) q) →
-      0 < phi S k E →
-      ∃ r, Extends S r₀ E r ∧
-        phi S k E ≤ 2 ^ (q.countQueries (LEQuery.oracleOf fun a b => decide (r a b))) by
-    have hphi_pos : 0 < phi S k [] := by
-      rw [phi_nil, hScard]
-      exact Nat.mul_pos (Nat.choose_pos (by omega)) (Nat.two_pow_pos k)
-    obtain ⟨r, hExt, hbound⟩ := go p [] [] (by simp)
-      (fun r _ => ⟨by simp, rfl, by simp⟩) hphi_pos
-    rw [phi_nil, hScard] at hbound
-    let f a b := decide (r a b)
-    have hf : (fun a b => f a b = true) = r := by funext a b; simp [f]
-    refine ⟨f, hf.symm ▸ hExt.1, ?_⟩
-    set d := p.countQueries (LEQuery.oracleOf f)
-    have hkd : k ≤ d := by
-      by_contra hlt
-      have h1 : 2 ^ d < 2 ^ k := Nat.pow_lt_pow_right (by decide) (by omega)
-      have h2 : 1 ≤ xs.length.choose (k + 1) := Nat.choose_pos (by omega)
-      have h3 : 2 ^ k ≤ xs.length.choose (k + 1) * 2 ^ k := Nat.le_mul_of_pos_left _ h2
+  have hpos₀ : 0 < phi S k [] := by
+    rw [phi_nil, hScard]
+    exact Nat.mul_pos (Nat.choose_pos (by omega)) (Nat.two_pow_pos k)
+  obtain ⟨rinit, hinit⟩ := exists_extends_of_phi_pos (r₀ := r₀) (E := []) (by simp) hpos₀
+  -- Run the adversary to obtain one order `f` and the comparisons `E` it committed to.
+  obtain ⟨f, hf, E, hES, hExt, hTE, hpos, hbound⟩ := LEQuery.exists_adversary_run_from p
+    (FGInv S k r₀) rinit hinit.1 ⟨[], by simp, hinit, by simp, hpos₀, by simp⟩
+    fun _ _ _ hT a b => fgInv_step hT a b
+  let r : α → α → Prop := fun a b => f a b = true
+  let oracle : {ι : Type} → LEQuery α ι → ι := LEQuery.oracleOf f
+  set T := LEQuery.queriedPairs oracle p
+  obtain ⟨m, hm, -⟩ := hp r oracle fun a b => by simp [oracle, r]
+  -- Every compatible `L` equals `S.filter (Reaches E · m)` and has `cc E L = 1`.
+  have huniq : ∀ L ∈ (S.powersetCard (k + 1)).filter (Compat S k E),
+      L = S.filter (Reaches E · m) ∧ cc E L = 1 := by
+    intro L hL
+    obtain ⟨hEL, hLP, hdown⟩ := (Finset.mem_filter.mp hL).2
+    obtain ⟨hLS, hLcard⟩ := Finset.mem_powersetCard.mp hLP
+    obtain ⟨rL, hExtL, hsplit⟩ := exists_extends_split (r₀ := r₀) hEL hES hLS hdown
+    have := hExtL.1
+    -- `rL` answers every comparison of the run as `f` does, so it drives `p` along the same path.
+    let oracleL : {ι : Type} → LEQuery α ι → ι := LEQuery.oracleOf fun a b => decide (rL a b)
+    have hagree : ∀ a b, (a, b) ∈ T → oracle (.le a b) = oracleL (.le a b) := fun a b h => by
+      simp only [oracle, oracleL, LEQuery.oracleOf_le]
+      exact Bool.eq_iff_iff.mpr ((hExt.rel_iff hExtL (hTE a b h)).trans decide_eq_true_iff.symm)
+    obtain ⟨m', hm', hstat, hlo, -⟩ := hp.observedPaths hxs rL oracleL (fun _ _ => rfl)
+    have hmm' : m' = m := by
+      rw [LEQuery.eval_eq_of_agree _ _ p hagree, hm] at hm'
+      exact (Option.some.inj hm').symm
+    rw [hmm', LEQuery.queriedPairs_eq_of_agree _ _ p hagree] at hlo
+    rw [hmm'] at hstat
+    have hmS : m ∈ S := List.mem_toFinset.mpr hstat.mem
+    -- `m ∈ L`, since otherwise all `k + 1` keys of `L < S \ L` would lie strictly below `m`.
+    have hmL : m ∈ L := by
+      by_contra hmnotL
+      have hsub : L ⊆ S.filter (fun z => z ≠ m ∧ rL z m) := fun x hxL =>
+        Finset.mem_filter.mpr ⟨hLS hxL, fun h => hmnotL (h ▸ hxL),
+          hsplit x hxL m (Finset.mem_sdiff.mpr ⟨hmS, hmnotL⟩)⟩
+      have := Finset.card_le_card hsub
+      have : (S.filter fun z => z ≠ m ∧ rL z m).card = k :=
+        (card_lt_and_gt_of_isOrderStatistic hxs hstat).1
       omega
-    have hdiv : xs.length.choose (k + 1) ≤ 2 ^ (d - k) := by
-      have hmul : xs.length.choose (k + 1) * 2 ^ k ≤ 2 ^ (d - k) * 2 ^ k := by
-        rw [← Nat.pow_add, Nat.sub_add_cancel hkd]
-        exact hbound
-      exact Nat.le_of_mul_le_mul_right hmul (Nat.two_pow_pos k)
-    have hlog := Nat.clog_le_of_le_pow hdiv
-    omega
-  intro q
-  induction q with
-  | pure res =>
-    intro E T hES hctx hpos
-    -- Extract one compatible `L₀` from `0 < phi S k E` to witness an extending linear order `r₁`.
-    have hne : ((S.powersetCard (k + 1)).filter (Compat S k E)).Nonempty := by
-      by_contra hempty
-      unfold phi at hpos
-      rw [Finset.not_nonempty_iff_eq_empty.mp hempty] at hpos
-      simp at hpos
-    obtain ⟨L₀, hL₀⟩ := hne
-    obtain ⟨hE, hL₀P, hdown₀⟩ := (Finset.mem_filter.mp hL₀).2
-    obtain ⟨r₁, hExt₁, -⟩ :=
-      exists_extends_split (r₀ := r₀) hE hES (Finset.mem_powersetCard.mp hL₀P).1 hdown₀
-    refine ⟨r₁, hExt₁, ?_⟩
-    simp only [FreeM.countQueries_pure, pow_zero]
-    -- Show that every compatible `L` equals `S.filter (Reaches E · m)` and has `cc E L = 1`.
-    have := hExt₁.1
-    obtain ⟨_, heval₁, _⟩ := hctx r₁ hExt₁
-    obtain ⟨m, hm₁, _⟩ := hp r₁ (LEQuery.oracleOf fun a b => decide (r₁ a b)) (fun _ _ => rfl)
-    have hres : res = some m := by
-      rw [heval₁, FreeM.eval_pure] at hm₁
-      exact hm₁
-    have huniq : ∀ L ∈ (S.powersetCard (k + 1)).filter (Compat S k E),
-        L = S.filter (Reaches E · m) ∧ cc E L = 1 := by
-      intro L hL
-      obtain ⟨hEL, hLP, hdown⟩ := (Finset.mem_filter.mp hL).2
-      obtain ⟨hLS, hLcard⟩ := Finset.mem_powersetCard.mp hLP
-      obtain ⟨r, hExt, hsplit⟩ := exists_extends_split (r₀ := r₀) hEL hES hLS hdown
-      have := hExt.1
-      obtain ⟨hTE, heval, hpairs⟩ := hctx r hExt
-      let oracle : {ι : Type} → LEQuery α ι → ι := LEQuery.oracleOf fun a b => decide (r a b)
-      obtain ⟨m', hm', hstat, hlo, -⟩ := hp.observedPaths hxs r oracle (fun _ _ => rfl)
-      have hmm' : m' = m := by
-        rw [heval, FreeM.eval_pure, hres, Option.some.injEq] at hm'
-        exact hm'.symm
-      rw [hmm'] at hstat hlo
-      have hpairsT : LEQuery.queriedPairs oracle p = T := by
-        simpa [oracle, LEQuery.queriedPairs_pure] using hpairs
-      have hmS : m ∈ S := List.mem_toFinset.mpr hstat.mem
-      -- Identify `L = {x ∈ S | r x m}` because `L < S \ L` and both have size `k + 1`.
-      have hL_eq_le : L = S.filter (fun x => r x m) := by
-        have hcard_le : (S.filter (fun x => r x m)).card = k + 1 := by
-          have h1 := hstat.lt_countP_le
-          have h2 := hstat.countP_lt_le
-          rw [← hxs.card_eq_countP] at h1 h2
-          change (S.filter fun z => ¬ r m z).card ≤ k at h2
-          rw [filter_le_eq_insert_filter_lt r hmS,
-            Finset.card_insert_of_notMem (by simp [refl_of r m])] at h1 ⊢
-          omega
-        have hmL : m ∈ L := by
-          by_contra hmnotL
-          have hsub : L ⊆ S.filter (fun x => ¬ r m x) := by
-            intro x hxL
-            refine Finset.mem_filter.mpr ⟨hLS hxL, fun hmx => ?_⟩
-            have hxm := hsplit x hxL m (Finset.mem_sdiff.mpr ⟨hmS, hmnotL⟩)
-            exact hmnotL (antisymm hmx hxm ▸ hxL)
-          have hle_lt := hstat.countP_lt_le
-          rw [← hxs.card_eq_countP] at hle_lt
-          change (S.filter fun z => ¬ r m z).card ≤ k at hle_lt
-          have := Finset.card_le_card hsub
-          omega
-        have hsub : S.filter (fun x => r x m) ⊆ L := by
-          intro x hx
-          obtain ⟨hxS, hxm⟩ := Finset.mem_filter.mp hx
-          by_contra hxnotL
-          have hmx := hsplit m hmL x (Finset.mem_sdiff.mpr ⟨hxS, hxnotL⟩)
-          exact hxnotL (antisymm hxm hmx ▸ hmL)
-        exact (Finset.eq_of_subset_of_card_le hsub (by omega)).symm
-      -- Every `x ∈ L` has an observed path to `m` in `T`, hence a directed path in `E`.
-      have hreach_m : ∀ x ∈ L, Reaches E x m := by
-        intro x hxL
-        have hxF : x ∈ S.filter (fun z => r z m) := hL_eq_le ▸ hxL
-        have hxm : r x m := (Finset.mem_filter.mp hxF).2
-        have hpath := hlo x (List.mem_toFinset.mp (hLS hxL)) hxm
-        rw [hpairsT] at hpath
-        have hstep_E : ∀ {u v}, SecondMin.ObservedBefore r T u v → r v m → (u, v) ∈ E := by
-          intro u v hobs hvm
-          obtain ⟨hne, huv, hT⟩ := hobs
-          have hvS : v ∈ S := by
-            by_contra hvnot
-            exact hvnot (antisymm hvm (hExt.2.2.1 m hmS v hvnot) ▸ hmS)
-          have huS : u ∈ S := by
-            by_contra hunot
-            exact hunot (antisymm (_root_.trans huv hvm) (hExt.2.2.1 m hmS u hunot) ▸ hmS)
-          have hmem : (u, v) ∈ E ∨ (v, u) ∈ E := by
-            rcases hT with hT | hT
-            · exact hTE u v hT huS hvS hne
-            · exact (hTE v u hT hvS huS hne.symm).symm
-          rcases hmem with hmem | hmem
-          · exact hmem
-          · exact (hne (antisymm huv (hExt.2.1 v u hmem).2)).elim
-        -- Convert the observed path `x →* m` to `Reaches E x m`.
-        suffices ∀ z, Relation.ReflTransGen (SecondMin.ObservedBefore r T) z m → Reaches E z m by
-          exact this x hpath
-        intro z hz
-        induction hz using Relation.ReflTransGen.head_induction_on with
-        | refl => exact .refl
-        | head huv hvm ih =>
-          exact Relation.ReflTransGen.head (hstep_E huv (rel_of_reflTransGen_observedBefore hvm)) ih
-      have hmL : m ∈ L :=
-        hL_eq_le ▸ Finset.mem_filter.mpr ⟨hmS, refl_of r m⟩
-      refine ⟨?_,
-        cc_eq_one hmL fun x hxL => (undirReach_of_reaches_down hdown hmL (hreach_m x hxL)).2⟩
-      ext x
-      simp only [Finset.mem_filter]
-      exact ⟨fun hxL => ⟨hLS hxL, hreach_m x hxL⟩,
-        fun ⟨_, hxm⟩ => (undirReach_of_reaches_down hdown hmL hxm).1⟩
+    -- Identify `L = {x ∈ S | rL x m}` because `L < S \ L` and both have size `k + 1`.
+    have hL_eq_le : L = S.filter (fun x => rL x m) := by
+      have hcard_le : k < (S.filter fun z => rL z m).card := by
+        rw [hxs.card_eq_countP]; exact hstat.lt_countP_le
+      have hsub : S.filter (fun x => rL x m) ⊆ L := by
+        intro x hx
+        obtain ⟨hxS, hxm⟩ := Finset.mem_filter.mp hx
+        by_contra hxnotL
+        have hmx := hsplit m hmL x (Finset.mem_sdiff.mpr ⟨hxS, hxnotL⟩)
+        exact hxnotL (antisymm hxm hmx ▸ hmL)
+      exact (Finset.eq_of_subset_of_card_le hsub (by omega)).symm
+    -- Every `x ∈ L` has an observed path to `m` in `T`, hence a directed path in `E`.
+    have hstep_E : ∀ {u v}, SecondMin.ObservedBefore rL T u v → rL v m → (u, v) ∈ E := by
+      intro u v ⟨hne, huv, hT⟩ hvm
+      have hvS := mem_of_rel_of_mem hExtL.2.2.1 hmS hvm
+      have huS := mem_of_rel_of_mem hExtL.2.2.1 hvS huv
+      have hmem : (u, v) ∈ E ∨ (v, u) ∈ E := by
+        rcases hT with hT | hT
+        · exact hTE u v hT huS hvS hne
+        · exact (hTE v u hT hvS huS hne.symm).symm
+      exact hmem.resolve_right fun h => hne (antisymm huv (hExtL.2.1 v u h).2)
+    have hreach_m : ∀ x ∈ L, Reaches E x m := by
+      intro x hxL
+      have hxm : rL x m := by
+        rw [hL_eq_le] at hxL
+        exact (Finset.mem_filter.mp hxL).2
+      suffices ∀ z, Relation.ReflTransGen (SecondMin.ObservedBefore rL T) z m → Reaches E z m from
+        this x (hlo x (List.mem_toFinset.mp (hLS hxL)) hxm)
+      intro z hz
+      induction hz using Relation.ReflTransGen.head_induction_on with
+      | refl => exact .refl
+      | head huv hvm ih =>
+        exact Relation.ReflTransGen.head (hstep_E huv (rel_of_reflTransGen_observedBefore hvm)) ih
+    refine ⟨?_,
+      cc_eq_one hmL fun x hxL => (undirReach_of_reaches_down hdown hmL (hreach_m x hxL)).2⟩
+    ext x
+    simp only [Finset.mem_filter]
+    exact ⟨fun hxL => ⟨hLS hxL, hreach_m x hxL⟩,
+      fun ⟨_, hxm⟩ => (undirReach_of_reaches_down hdown hmL hxm).1⟩
+  have hleaf : phi S k E ≤ 1 := by
     unfold phi
-    have hsub : (S.powersetCard (k + 1)).filter (Compat S k E) ⊆ {S.filter (Reaches E · m)} := by
-      intro L hL
-      exact Finset.mem_singleton.mpr (huniq L hL).1
+    have hsub : (S.powersetCard (k + 1)).filter (Compat S k E) ⊆ {S.filter (Reaches E · m)} :=
+      fun L hL => Finset.mem_singleton.mpr (huniq L hL).1
     calc ∑ L ∈ (S.powersetCard (k + 1)).filter (Compat S k E), 2 ^ (cc E L - 1)
         = ∑ L ∈ (S.powersetCard (k + 1)).filter (Compat S k E), 1 :=
           Finset.sum_congr rfl fun L hL => by rw [(huniq L hL).2]; simp
       _ = ((S.powersetCard (k + 1)).filter (Compat S k E)).card := by simp
       _ ≤ ({S.filter (Reaches E · m)} : Finset (Finset α)).card := Finset.card_le_card hsub
       _ = 1 := Finset.card_singleton _
-  | lift_bind op cont ih =>
-    cases op with
-    | le a b =>
-      intro E T hES hctx hpos
-      by_cases hinside : a ∈ S ∧ b ∈ S ∧ a ≠ b
-      · obtain ⟨haS, hbS, hab⟩ := hinside
-        have hsplit := phi_le_add S k E hab
-        have descend (x y : α) (ans : Bool) (hxS : x ∈ S) (hyS : y ∈ S) (hxy : x ≠ y)
-            (hpair : (a, b) = (x, y) ∨ (b, a) = (x, y))
-            (hpos_xy : 0 < phi S k ((x, y) :: E))
-            (hphi_le : phi S k E ≤ 2 * phi S k ((x, y) :: E))
-            (hans : ∀ r, Extends S r₀ ((x, y) :: E) r → decide (r a b) = ans) :
-            ∃ r, Extends S r₀ E r ∧
-              phi S k E ≤ 2 ^ ((FreeM.lift (LEQuery.le a b) >>= cont).countQueries
-                (LEQuery.oracleOf fun u v => decide (r u v))) := by
-          have hES' : ∀ u v, (u, v) ∈ (x, y) :: E → u ∈ S ∧ v ∈ S ∧ u ≠ v := by
-            intro u v huv
-            rcases List.mem_cons.mp huv with heq | hmem
-            · rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
-              exact ⟨hxS, hyS, hxy⟩
-            · exact hES u v hmem
-          have hctx' : ∀ r, Extends S r₀ ((x, y) :: E) r →
-              (∀ c d, (c, d) ∈ T ++ [(a, b)] → c ∈ S → d ∈ S → c ≠ d →
-                (c, d) ∈ (x, y) :: E ∨ (d, c) ∈ (x, y) :: E) ∧
-              p.eval (LEQuery.oracleOf fun u v => decide (r u v)) =
-                (cont ans).eval (LEQuery.oracleOf fun u v => decide (r u v)) ∧
-              LEQuery.queriedPairs (LEQuery.oracleOf fun u v => decide (r u v)) p =
-                (T ++ [(a, b)]) ++
-                  LEQuery.queriedPairs (LEQuery.oracleOf fun u v => decide (r u v))
-                    (cont ans) := by
-            intro r hExt'
-            have hExt : Extends S r₀ E r :=
-              ⟨hExt'.1, fun u v huv => hExt'.2.1 u v (List.mem_cons_of_mem _ huv), hExt'.2.2⟩
-            obtain ⟨hTE, heval, hpairs⟩ := hctx r hExt
-            have hrab := hans r hExt'
-            refine ⟨?_, ?_, ?_⟩
-            · intro c d hcd hcS hdS hne
-              rcases List.mem_append.mp hcd with hcd | hcd
-              · exact (hTE c d hcd hcS hdS hne).imp
-                  (List.mem_cons_of_mem _) (List.mem_cons_of_mem _)
-              · rcases Prod.mk.inj (List.mem_singleton.mp hcd) with ⟨rfl, rfl⟩
-                rcases hpair with h | h <;> simp [h]
-            · rw [heval, FreeM.bind_eq_bind, FreeM.eval_liftBind, LEQuery.oracleOf_le, hrab]
-            · rw [hpairs, FreeM.bind_eq_bind, LEQuery.queriedPairs_liftBind, LEQuery.oracleOf_le,
-                hrab, List.append_assoc, List.singleton_append]
-          obtain ⟨r, hExt', hbound⟩ := ih ans ((x, y) :: E) (T ++ [(a, b)]) hES' hctx' hpos_xy
-          have hExt : Extends S r₀ E r :=
-            ⟨hExt'.1, fun u v huv => hExt'.2.1 u v (List.mem_cons_of_mem _ huv), hExt'.2.2⟩
-          refine ⟨r, hExt, ?_⟩
-          rw [FreeM.countQueries_liftBind, LEQuery.oracleOf_le, hans r hExt',
-            Nat.add_comm, pow_succ, Nat.mul_two]
-          omega
-        simp only [FreeM.bind_eq_bind]
-        by_cases hbranch : phi S k ((b, a) :: E) ≤ phi S k ((a, b) :: E)
-        · exact descend a b true haS hbS hab (Or.inl rfl) (by omega) (by omega) fun r hExt' =>
-            decide_eq_true (hExt'.2.1 a b (List.mem_cons_self ..)).2
-        · exact descend b a false hbS haS hab.symm (Or.inr rfl) (by omega) (by omega)
-            fun r hExt' => by
-              have := hExt'.1
-              exact decide_eq_false fun h =>
-                hab (antisymm h (hExt'.2.1 b a (List.mem_cons_self ..)).2)
-      · -- Self-comparison or query touching `Sᶜ`: answer is identical for every `r` extending `E`.
-        let ans : Bool :=
-          if a = b then true
-          else if a ∈ S ∧ b ∉ S then true
-          else if a ∉ S ∧ b ∈ S then false
-          else decide (r₀ a b)
-        have hans : ∀ r, Extends S r₀ E r → decide (r a b) = ans := by
-          intro r hExt
-          have := hExt.1
-          by_cases heq : a = b
-          · subst heq; simp [ans, refl_of r a]
-          · by_cases haS : a ∈ S <;> by_cases hbS : b ∈ S
-            · exact (hinside ⟨haS, hbS, heq⟩).elim
-            · simp [ans, heq, haS, hbS, hExt.2.2.1 a haS b hbS]
-            · have hba : r b a := hExt.2.2.1 b hbS a haS
-              have hnab : ¬ r a b := fun h => heq (antisymm h hba)
-              simp [ans, heq, haS, hbS, hnab]
-            · simp [ans, heq, haS, hbS, hExt.2.2.2 a haS b hbS]
-        have hctx' : ∀ r, Extends S r₀ E r →
-            (∀ c d, (c, d) ∈ T ++ [(a, b)] → c ∈ S → d ∈ S → c ≠ d → (c, d) ∈ E ∨ (d, c) ∈ E) ∧
-            p.eval (LEQuery.oracleOf fun x y => decide (r x y)) =
-              (cont ans).eval (LEQuery.oracleOf fun x y => decide (r x y)) ∧
-            LEQuery.queriedPairs (LEQuery.oracleOf fun x y => decide (r x y)) p =
-              (T ++ [(a, b)]) ++
-                LEQuery.queriedPairs (LEQuery.oracleOf fun x y => decide (r x y)) (cont ans) := by
-          intro r hExt
-          obtain ⟨hTE, heval, hpairs⟩ := hctx r hExt
-          refine ⟨?_, ?_, ?_⟩
-          · intro c d hcd hcS hdS hne
-            rcases List.mem_append.mp hcd with hcd | hcd
-            · exact hTE c d hcd hcS hdS hne
-            · rcases Prod.mk.inj (List.mem_singleton.mp hcd) with ⟨rfl, rfl⟩
-              exact (hinside ⟨hcS, hdS, hne⟩).elim
-          · rw [heval, FreeM.bind_eq_bind, FreeM.eval_liftBind, LEQuery.oracleOf_le, hans r hExt]
-          · rw [hpairs, FreeM.bind_eq_bind, LEQuery.queriedPairs_liftBind, LEQuery.oracleOf_le,
-              hans r hExt, List.append_assoc, List.singleton_append]
-        obtain ⟨r, hExt, hbound⟩ := ih ans E (T ++ [(a, b)]) hES hctx' hpos
-        refine ⟨r, hExt, ?_⟩
-        rw [FreeM.bind_eq_bind, FreeM.countQueries_liftBind, LEQuery.oracleOf_le, hans r hExt,
-          Nat.add_comm, pow_succ, Nat.mul_two]
-        omega
+  -- Conclude from `n.choose (k + 1) * 2 ^ k = phi S k [] ≤ 2 ^ d * phi S k E ≤ 2 ^ d`.
+  refine ⟨f, hf, ?_⟩
+  rw [LEQuery.length_queriedPairs, phi_nil, hScard] at hbound
+  set d := p.countQueries oracle
+  have hbound' : xs.length.choose (k + 1) * 2 ^ k ≤ 2 ^ d :=
+    hbound.trans ((Nat.mul_le_mul_left _ hleaf).trans_eq (Nat.mul_one _))
+  have hkd : k ≤ d := (Nat.pow_le_pow_iff_right one_lt_two).mp
+    ((Nat.le_mul_of_pos_left _ (Nat.choose_pos (by omega))).trans hbound')
+  have hdiv : xs.length.choose (k + 1) ≤ 2 ^ (d - k) := Nat.le_of_mul_le_mul_right
+    (by rwa [← Nat.pow_add, Nat.sub_add_cancel hkd]) (Nat.two_pow_pos k)
+  have := Nat.clog_le_of_le_pow hdiv
+  omega
 
 /-- **Fussenegger–Gabow comparison lower bound, per program.** For every comparison program
 selecting zero-based rank `k < n` on a list of `n` distinct keys, some linear order forces at least

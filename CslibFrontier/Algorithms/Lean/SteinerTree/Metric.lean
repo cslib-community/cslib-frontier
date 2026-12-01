@@ -380,41 +380,17 @@ private theorem exists_cycleCost_le_of_connects {δ : α → α → ℕ} (hsymm 
     hlift a' u (hT a' ha' u hu) (hT a' ha' u hu)
   have hT'u : ∀ e ∈ T', Relation.EqvGen (fun x y => (x, y) ∈ T') e.1 u := by grind
   -- Step 2: double it.
-  set H := T' ++ T'.map Prod.swap with hH
-  have hswap : ((T'.map Prod.swap).map undirected).Perm (T'.map undirected) := by
-    rw [List.map_map]
-    exact List.Perm.of_eq (List.map_congr_left fun ⟨_, _⟩ _ => Sym2.eq_swap)
-  have heven : ∀ x, Even (degree H x) := fun x => by
-    rw [hH, degree_append, degree_eq_of_perm hswap x]
-    exact ⟨_, rfl⟩
-  have hmono : ∀ a b, Relation.EqvGen (fun x y => (x, y) ∈ T') a b →
-      Relation.EqvGen (fun x y => (x, y) ∈ H) a b :=
-    fun a b h => Relation.EqvGen.mono (fun x y hxy => List.mem_append_left _ hxy) a b h
-  have hHconn : ∀ e ∈ H, Relation.EqvGen (fun x y => (x, y) ∈ H) e.1 u := by
-    intro e he
-    rcases List.mem_append.1 he with he | he
-    · exact hmono _ _ (hT'u e he)
-    · obtain ⟨f, hf, rfl⟩ := List.mem_map.1 he
-      exact .trans _ _ _ (.symm _ _ (.rel _ _ (List.mem_append_left _ hf)))
-        (hmono _ _ (hT'u f hf))
-  have hwE : IsEulerCircuit H u (eulerCircuit H u) := isEulerCircuit_eulerCircuit heven hHconn
+  set H := T' ++ T'.map Prod.swap
+  have hwE : IsEulerCircuit H u (eulerCircuit H u) := isEulerCircuit_double hT'u
   have hRw : ∀ a ∈ R, a ∈ eulerCircuit H u := fun a ha =>
-    mem_of_isEulerCircuit hwE (hmono _ _ (hRu a ha))
+    mem_of_isEulerCircuit hwE ((hRu a ha).mono fun _ _ hxy => List.mem_append_left _ hxy)
   have hHne : H ≠ [] := by
     intro hH0
     have hT'0 : T' = [] := (List.append_eq_nil_iff.1 hH0).1
-    have heq : ∀ a b, Relation.EqvGen (fun x y => (x, y) ∈ T') a b → a = b := by
-      intro a b h
-      induction h with
-      | rel x y hxy => exact absurd (hT'0 ▸ hxy) List.not_mem_nil
-      | refl => rfl
-      | symm _ _ _ ih => exact ih.symm
-      | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
-    exact hab (heq u b (hlift u b (hT u hu b hb) (hT u hu u hu)))
-  have hHcost : (H.map fun e => δ e.1 e.2).sum = 2 * edgeCost δ T' := by
-    simp only [hH, edgeCost, List.map_append, List.sum_append, List.map_map, Function.comp_def,
-      Prod.fst_swap, Prod.snd_swap]
-    rw [List.map_congr_left (f := fun e : α × α => δ e.2 e.1) fun e _ => hsymm e.2 e.1, ← two_mul]
+    exact hab ((Equivalence.eqvGen_iff eq_equivalence).mp ((hlift u b (hT u hu b hb)
+      (hT u hu u hu)).mono fun _ _ h => absurd (hT'0 ▸ h) List.not_mem_nil))
+  have hHcost : (H.map fun e => δ e.1 e.2).sum = 2 * edgeCost δ T' :=
+    (sum_map_double hsymm T').trans (smul_eq_mul _ _)
   -- Step 3: shortcut the Euler circuit to the terminals.
   set s := (eulerCircuit H u).dedup.filter fun x => decide (x ∈ R) with hs
   have hs_sub : s.Sublist (eulerCircuit H u).dedup := List.filter_sublist

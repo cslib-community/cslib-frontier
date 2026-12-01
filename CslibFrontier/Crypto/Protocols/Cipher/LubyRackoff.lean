@@ -46,7 +46,7 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Feistel networks and the Luby–Rackoff theorem
+# Feistel networks and finite-group Luby–Rackoff bounds
 
 A Feistel round ([BonehShoup2023], Section 4.5; [LubyRackoff1988]) turns an arbitrary function
 `f : G → G` on an additive group `G` into a bijection `feistelRoundEquiv f : G × G ≃ G × G` mapping
@@ -57,8 +57,20 @@ Over any group of exponent two (`∀ x : G, -x = x`, including `BitString n`), s
 halves (`Equiv.prodComm G G`) conjugates `feistelNetwork fs.reverse` to the inverse cipher
 `(feistelNetwork fs).symm`.
 
-We prove the **Luby–Rackoff theorem** ([BonehShoup2023], Section 4.5, Theorem 4.9;
-[LubyRackoff1988]):
+This file proves the algebraic Feistel identities, the information-theoretic finite-group
+random-round collision bounds, the three-round chosen-ciphertext separation attack, and the
+concrete finite-instance keyed steps toward the three- and four-round Luby–Rackoff theorems
+([BonehShoup2023], Section 4.5, Theorem 4.9; [LubyRackoff1988]), not the asymptotic oracle-PPT
+theorems. The keyed reductions here (`feistel3Reduction`, `feistel4StrongReduction`) are typed
+`ProbOracleComp` programs that bound oracle queries without running-time certificates. The
+word-level ciphers, certified oracle-PPT adapters (`lubyRackoffAdversary`,
+`strongLubyRackoffAdversary`), and asymptotic theorems
+`Cslib.Crypto.PseudorandomFunction.prp_lubyRackoffCipher` (registered `luby-rackoff-prp`) and
+`Cslib.Crypto.PseudorandomFunction.strongPRP_lubyRackoff4Cipher` live in
+`CslibFrontier/Crypto/Computational/LubyRackoff.lean`, which reuses the finite-group random-round
+bounds proved here.
+
+Summary of contents:
 
 1. **Information-theoretic core with Δ-universal Round 1**: when the first round function is drawn
    from an `ε`-almost-Δ-universal family (`IsDeltaUniversalHash seed₁ h₁ ε`) and the second and
@@ -74,17 +86,18 @@ We prove the **Luby–Rackoff theorem** ([BonehShoup2023], Section 4.5, Theorem 
    `G × G` at most
    $$\frac{2 \binom{Q}{2}}{|G|} = \frac{Q (Q - 1)}{|G|}$$
    (`advantage_feistel3RandomRoundsGame_randomFunctionGame_le`).
-3. **PRP switching and the keyed three-round cipher**: the PRP/PRF switching bound on `G × G`
-   (`advantage_idealPermGame_randomFunctionGame_le`) yields the pseudorandom-permutation bounds
-   against `idealPermGame` (`advantage_feistel3HashIdealGame_idealPermGame_le`,
+3. **PRP switching and the concrete keyed three-round steps**: the PRP/PRF switching bound on
+   `G × G` (`advantage_idealPermGame_randomFunctionGame_le`) yields the pseudorandom-permutation
+   bounds against `idealPermGame` (`advantage_feistel3HashIdealGame_idealPermGame_le`,
    `advantage_feistel3RandomRoundsGame_idealPermGame_le`). For the cipher `feistel3Cipher F`
    with three independent uniform keys of a finite round function `F : K → G → G`, and any
    `Q`-query adversary `A` with private coins in the finite PRF/PRP experiments of
-   `Cslib.Crypto.PRF` and `Cslib.Crypto.PRP`,
+   `Cslib.Crypto.PRF` and `Cslib.Crypto.PRP`, the concrete finite-instance keyed steps
+   `prpAdvantage_feistel3Cipher_le` (and `prfAdvantage_feistel3Cipher_le` against a random
+   function) bound
    $$\mathrm{PRPadv}[A] \le \sum_{j < 3} \mathrm{PRFadv}[B_j] + \frac{2 \binom{Q}{2}}{|G|} +
-   \frac{\binom{Q}{2}}{|G|^2}$$
-   (`prpAdvantage_feistel3Cipher_le`, and `prfAdvantage_feistel3Cipher_le` against a random
-   function). Here `B_j = feistel3Reduction F j A` is one explicit randomized PRF adversary:
+   \frac{\binom{Q}{2}}{|G|^2}.$$
+   Here `B_j = feistel3Reduction F j A` is one explicit randomized PRF adversary:
    the `j`-th hybrid reduction of the multi-key PRF hybrid (`PRF.multiKeyReduction`) applied to
    the stateless adapter `feistel3MultiKeyAdversary A`. It samples its own keys for the rounds
    after round `j + 1`, forwards round `j + 1` to its PRF challenger, and lazily samples the
@@ -117,10 +130,10 @@ We prove the **Luby–Rackoff theorem** ([BonehShoup2023], Section 4.5, Theorem 
    probability `|G|⁻¹` and has exact advantage `1 - |G|⁻¹`
    (`eval_independentTableStrongGame_feistel3CCAAttack`,
    `advantage_feistel3CCAAttack_independentTable`).
-5. **Four-round strong PRP Luby–Rackoff theorem ([LubyRackoff1988]; see [BonehShoup2023],
-   Section 4.1.3 for strongly secure block ciphers)**: when all four round functions
-   `f₁, f₂, f₃, f₄ : G → G` are independent uniform random functions, coupling the inner rounds
-   `f₂, f₃` to the forgetful bidirectional lazy sampler on `G × G` and bounding outer-round
+5. **Four-round strong random-round collision bound and concrete keyed step ([LubyRackoff1988];
+   see [BonehShoup2023], Section 4.1.3 for strongly secure block ciphers)**: when all four round
+   functions `f₁, f₂, f₃, f₄ : G → G` are independent uniform random functions, coupling the inner
+   rounds `f₂, f₃` to the forgetful bidirectional lazy sampler on `G × G` and bounding outer-round
    collisions for `f₁` (Round 1) and `-f₄` (Round 4 on the swapped cache) shows that any `Q`-query
    adaptive chosen-ciphertext distinguisher has advantage against `idealStrongGame` at most
    $$2 \binom{Q}{2} \cdot \frac{1}{|G|} + 2 \binom{Q}{2} \cdot \frac{1}{|G|^2}$$
@@ -130,9 +143,9 @@ We prove the **Luby–Rackoff theorem** ([BonehShoup2023], Section 4.5, Theorem 
    `advantage_feistel4StrongRandomRoundsGame_idealStrongGame_le`,
    `advantage_feistel4StrongRandomRoundsGame_bitString_le`). For the cipher `feistel4Cipher F`
    with four independent uniform keys and any `Q`-query chosen-ciphertext adversary `A` with
-   private coins, the strong PRP advantage is at most the sum of the PRF advantages of the four
-   explicit hybrid reductions `feistel4StrongReduction F j A` plus this bound
-   (`strongAdvantage_feistel4Cipher_le`). The bidirectional adapter
+   private coins, the concrete finite-instance keyed step `strongAdvantage_feistel4Cipher_le`
+   bounds the strong PRP advantage by the sum of the PRF advantages of the four explicit hybrid
+   reductions `feistel4StrongReduction F j A` plus this bound. The bidirectional adapter
    `feistel4StrongMultiKeyAdversary` evaluates inverse queries with the round functions forwards,
    so each reduction again needs only forward PRF access.
 
@@ -167,13 +180,11 @@ We prove the **Luby–Rackoff theorem** ([BonehShoup2023], Section 4.5, Theorem 
   probability comparisons for 3-round Luby–Rackoff with Δ-universal Round 1.
 * `Cslib.Crypto.LubyRackoff.advantage_feistel3HashIdealGame_randomFunctionGame_le`,
   `Cslib.Crypto.LubyRackoff.advantage_feistel3HashIdealGame_idealPermGame_le`: 3-round
-  Luby–Rackoff bounds with Δ-universal Round 1 against `randomFunctionGame` and `idealPermGame`.
+  information-theoretic bounds with Δ-universal Round 1 against `randomFunctionGame` and
+  `idealPermGame`.
 * `Cslib.Crypto.LubyRackoff.advantage_feistel3RandomRoundsGame_randomFunctionGame_le`,
   `Cslib.Crypto.LubyRackoff.advantage_feistel3RandomRoundsGame_idealPermGame_le`: 3-round
-  Luby–Rackoff bounds with three uniform random round functions.
-* `Cslib.Crypto.LubyRackoff.prfAdvantage_feistel3Cipher_le`,
-  `Cslib.Crypto.LubyRackoff.prpAdvantage_feistel3Cipher_le`: Boneh–Shoup Theorem 4.9 for the
-  keyed three-round cipher, with the PRF advantages of explicit hybrid reductions.
+  information-theoretic bounds with three uniform random round functions.
 * `Cslib.Crypto.LubyRackoff.isQueryBounded_feistel3Reduction`,
   `Cslib.Crypto.LubyRackoff.isQueryBounded_feistel4StrongReduction`: the reductions make at most
   three (four) queries per query of the adversary.
@@ -186,9 +197,6 @@ We prove the **Luby–Rackoff theorem** ([BonehShoup2023], Section 4.5, Theorem 
   `Cslib.Crypto.LubyRackoff.advantage_feistel4StrongRandomRoundsGame_idealStrongGame_le`,
   `Cslib.Crypto.LubyRackoff.advantage_feistel4StrongRandomRoundsGame_bitString_le`:
   information-theoretic 4-round random-round collision bound.
-* `Cslib.Crypto.LubyRackoff.strongAdvantage_feistel4Cipher_le`: the 4-round strong
-  Luby–Rackoff theorem for the keyed cipher, with the PRF advantages of explicit hybrid
-  reductions.
 * `Cslib.Crypto.LubyRackoff.eval_feistel3_feistel3CCAAttack`,
   `Cslib.Crypto.LubyRackoff.advantage_feistel3CCAAttack_self`,
   `Cslib.Crypto.LubyRackoff.idealStrongGame_feistel3CCAAttack_true_le`,
@@ -196,6 +204,20 @@ We prove the **Luby–Rackoff theorem** ([BonehShoup2023], Section 4.5, Theorem 
   `Cslib.Crypto.LubyRackoff.le_advantage_feistel3CCAAttack_idealStrongGame`,
   `Cslib.Crypto.LubyRackoff.advantage_feistel3CCAAttack_independentTable`: the 3-query CCA
   distinguisher against 3-round Feistel.
+
+## Concrete finite steps toward the Luby–Rackoff theorems
+
+* `Cslib.Crypto.LubyRackoff.prfAdvantage_feistel3Cipher_le`,
+  `Cslib.Crypto.LubyRackoff.prpAdvantage_feistel3Cipher_le`: concrete finite-instance keyed
+  three-round steps toward [BonehShoup2023], Theorem 4.9, with the PRF advantages of explicit
+  query-bounded hybrid reductions (asymptotic theorem:
+  `Cslib.Crypto.PseudorandomFunction.prp_lubyRackoffCipher` in
+  `CslibFrontier/Crypto/Computational/LubyRackoff.lean`).
+* `Cslib.Crypto.LubyRackoff.strongAdvantage_feistel4Cipher_le`: concrete finite-instance keyed
+  four-round step toward the strong Luby–Rackoff theorem, with the PRF advantages of explicit
+  query-bounded hybrid reductions (asymptotic theorem:
+  `Cslib.Crypto.PseudorandomFunction.strongPRP_lubyRackoff4Cipher` in
+  `CslibFrontier/Crypto/Computational/LubyRackoff.lean`).
 
 ## References
 
@@ -779,7 +801,7 @@ private theorem twoStep_miss_bind {C : Type} {p : TwoStepParams G}
 
 end SharedCoupling
 
-/-! ### The 3-round Luby–Rackoff theorem -/
+/-! ### Information-theoretic 3-round Feistel bounds -/
 
 section LubyRackoff3
 
@@ -999,9 +1021,9 @@ private theorem tsum_seed_toOuterMeasure_hasCollision_le {seed₁ : PMF K₁} {h
     simpa only [List.length_nil, mul_zero, zero_add] using
       toOuterMeasure_hasVCollision_le hQ (qc := []) rfl
 
-/-- **3-round Luby–Rackoff theorem in `ℝ≥0∞` (with Δ-universal Round 1)**: for any adaptive
-program making at most `Q` queries, `feistel3HashIdealGame` accepts with probability at most
-`randomFunctionGame` plus `Q.choose 2 * ε + Q.choose 2 * |G|⁻¹`. -/
+/-- **Information-theoretic 3-round Feistel bound in `ℝ≥0∞` (with Δ-universal Round 1)**: for any
+adaptive program making at most `Q` queries, `feistel3HashIdealGame` accepts with probability at
+most `randomFunctionGame` plus `Q.choose 2 * ε + Q.choose 2 * |G|⁻¹`. -/
 theorem feistel3HashIdealGame_apply_le {seed₁ : PMF K₁} {h₁ : K₁ → G → G} {ε : ℝ≥0∞}
     (hh₁ : IsDeltaUniversalHash seed₁ h₁ ε)
     {program : OracleComp (fun _ : G × G => G × G) Bool} {Q : ℕ}
@@ -1031,10 +1053,10 @@ theorem randomFunctionGame_apply_le_feistel3HashIdealGame {seed₁ : PMF K₁} {
     (feistel3FixedGame_and_randomFunctionGame_le (h₁ k₁) program b).2).trans
     (add_le_add le_rfl (tsum_seed_toOuterMeasure_hasCollision_le hh₁ hQ))
 
-/-- **3-round Luby–Rackoff theorem with Δ-universal Round 1** ([BonehShoup2023], Section 4.5.1;
-[LubyRackoff1988]): when Round 1 is drawn from an `ε`-almost-Δ-universal hash family and Rounds 2
-and 3 are independent uniform random functions on `G`, any `Q`-query adaptive adversary has
-distinguishing advantage against a uniform random function on `G × G` at most
+/-- **Information-theoretic 3-round Feistel bound with Δ-universal Round 1** ([BonehShoup2023],
+Section 4.5.1; [LubyRackoff1988]): when Round 1 is drawn from an `ε`-almost-Δ-universal hash
+family and Rounds 2 and 3 are independent uniform random functions on `G`, any `Q`-query adaptive
+adversary has distinguishing advantage against a uniform random function on `G × G` at most
 `Q.choose 2 * ε.toReal + Q.choose 2 / |G|`. -/
 theorem advantage_feistel3HashIdealGame_randomFunctionGame_le
     {seed₁ : PMF K₁} {h₁ : K₁ → G → G} {ε : ℝ≥0∞} (hh₁ : IsDeltaUniversalHash seed₁ h₁ ε)
@@ -1047,11 +1069,11 @@ theorem advantage_feistel3HashIdealGame_randomFunctionGame_le
     (feistel3HashIdealGame_apply_le hh₁ hQ true)
     (randomFunctionGame_apply_le_feistel3HashIdealGame hh₁ hQ true)
 
-/-- **Classical 3-round Luby–Rackoff theorem** ([BonehShoup2023], Section 4.5, Theorem 4.9;
-[LubyRackoff1988]):
-three Feistel rounds with independent uniform random round functions on `G` are indistinguishable
-from a uniform random function on `G × G` up to `2 * Q.choose 2 / |G| = Q * (Q - 1) / |G|` for any
-`Q`-query adaptive adversary. -/
+/-- **Information-theoretic 3-round random-round Luby–Rackoff bound** (information-theoretic core
+of [BonehShoup2023], Section 4.5, Theorem 4.9; [LubyRackoff1988]): three Feistel rounds with
+independent uniform random round functions on `G` are indistinguishable from a uniform random
+function on `G × G` up to `2 * Q.choose 2 / |G| = Q * (Q - 1) / |G|` for any `Q`-query adaptive
+adversary. -/
 theorem advantage_feistel3RandomRoundsGame_randomFunctionGame_le
     {program : OracleComp (fun _ : G × G => G × G) Bool} {Q : ℕ}
     (hQ : OracleComp.IsQueryBounded program Q) :
@@ -1112,8 +1134,8 @@ theorem advantage_feistel3RandomRoundsGame_idealPermGame_le
     [advantage_feistel3RandomRoundsGame_randomFunctionGame_le hQ,
       advantage_idealPermGame_randomFunctionGame_le hQ]
 
-/-- Concrete instantiation of the 3-round Luby–Rackoff theorem on `BitString n` (block size `2n`):
-the information-theoretic collision error is at most `2 * Q.choose 2 / 2 ^ n`. -/
+/-- Concrete instantiation of the information-theoretic 3-round Feistel bound on `BitString n`
+(block size `2n`): the information-theoretic collision error is at most `2 * Q.choose 2 / 2 ^ n`. -/
 theorem advantage_feistel3RandomRoundsGame_bitString_le (n : ℕ)
     {program : OracleComp (fun _ : BitString n × BitString n => BitString n × BitString n) Bool}
     {Q : ℕ} (hQ : OracleComp.IsQueryBounded program Q) :
@@ -1437,7 +1459,7 @@ noncomputable def feistel4StrongRandomRoundsGame
   let f₄ ← PMF.uniformOfFintype (G → G)
   OracleComp.interpret (feistelStrongOracle (feistel4 f₁ f₂ f₃ f₄)) program
 
-/-! ### 4-round bidirectional random-round collision analysis and strong PRP Luby–Rackoff theorem -/
+/-! ### 4-round bidirectional random-round collision analysis -/
 
 /-- 4-round strong Feistel game with fixed outer round functions `f₁, f₄ : G → G` and independent
 uniform random inner round functions `f₂, f₃ : G → G`. -/
@@ -1596,7 +1618,7 @@ private theorem tsum_uniform_toOuterMeasure_hasCollision4_le
   simp only [mul_add, tsum_add, Probability.PMF.tsum_mul_const]
   exact (add_le_add hU le_rfl).trans_eq (by ring)
 
-/-- **4-round strong Luby–Rackoff theorem in `ℝ≥0∞` (one-sided)**: for any adaptive
+/-- **Information-theoretic 4-round strong Feistel bound in `ℝ≥0∞` (one-sided)**: for any adaptive
 bidirectional program making at most `Q` forward or inverse queries,
 `feistel4StrongRandomRoundsGame` accepts with probability at most `idealStrongGame` plus
 `2 * Q.choose 2 * |G|⁻¹ + 2 * Q.choose 2 * |G × G|⁻¹`. -/
@@ -1626,9 +1648,9 @@ theorem feistel4StrongRandomRoundsGame_apply_le
     ← idealStrongGame_eq_bind_liftBoolProd] at hperm
   exact (hstep.trans (add_le_add hperm le_rfl)).trans_eq (by ring)
 
-/-- **Reverse 4-round strong Luby–Rackoff inequality in `ℝ≥0∞`**: for any adaptive bidirectional
-program making at most `Q` forward or inverse queries, `idealStrongGame` accepts with probability
-at most `feistel4StrongRandomRoundsGame` plus
+/-- **Reverse information-theoretic 4-round strong Feistel inequality in `ℝ≥0∞`**: for any adaptive
+bidirectional program making at most `Q` forward or inverse queries, `idealStrongGame` accepts with
+probability at most `feistel4StrongRandomRoundsGame` plus
 `2 * Q.choose 2 * |G|⁻¹ + 2 * Q.choose 2 * |G × G|⁻¹`. -/
 theorem idealStrongGame_apply_le_feistel4StrongRandomRoundsGame
     {program : OracleComp (fun _ : Bool × (G × G) => G × G) Bool} {Q : ℕ}
@@ -1658,12 +1680,13 @@ theorem idealStrongGame_apply_le_feistel4StrongRandomRoundsGame
     ← idealStrongGame_eq_bind_liftBoolProd] at hperm
   exact (hperm.trans (add_le_add hstep le_rfl)).trans_eq (by ring)
 
-/-- **4-round strong Luby–Rackoff theorem with random round functions** ([LubyRackoff1988]; see
-[BonehShoup2023], Section 4.1.3 for strongly secure block ciphers; the concrete constant comes
-from this proof): when all four round functions `f₁, f₂, f₃, f₄ : G → G` are
-independent uniform random functions, any `Q`-query adaptive chosen-ciphertext distinguisher has
-distinguishing advantage against a uniform random permutation on `G × G` (`idealStrongGame`) at
-most `2 * Q.choose 2 * |G|⁻¹ + 2 * Q.choose 2 * (|G|⁻¹) ^ 2`. -/
+/-- **Information-theoretic 4-round strong Feistel bound with random round functions**
+(information-theoretic core of [LubyRackoff1988]; see [BonehShoup2023], Section 4.1.3 for strongly
+secure block ciphers; the concrete constant comes from this proof): when all four round functions
+`f₁, f₂, f₃, f₄ : G → G` are independent uniform random functions, any `Q`-query adaptive
+chosen-ciphertext distinguisher has distinguishing advantage against a uniform random permutation
+on `G × G` (`idealStrongGame`) at most
+`2 * Q.choose 2 * |G|⁻¹ + 2 * Q.choose 2 * (|G|⁻¹) ^ 2`. -/
 theorem advantage_feistel4StrongRandomRoundsGame_idealStrongGame_le
     {program : OracleComp (fun _ : Bool × (G × G) => G × G) Bool} {Q : ℕ}
     (hQ : OracleComp.IsQueryBounded program Q) :
@@ -1677,9 +1700,9 @@ theorem advantage_feistel4StrongRandomRoundsGame_idealStrongGame_le
   ennreal_to_real at h
   rwa [Fintype.card_prod, Nat.cast_mul, mul_inv, ← sq] at h
 
-/-- Concrete instantiation of the 4-round strong Luby–Rackoff theorem on `BitString n`
-(block size `2n`): the information-theoretic chosen-ciphertext collision error is at most
-`2 * Q.choose 2 / 2 ^ n + 2 * Q.choose 2 / (2 ^ n) ^ 2`. -/
+/-- Concrete instantiation of the information-theoretic 4-round strong Feistel bound on
+`BitString n` (block size `2n`): the information-theoretic chosen-ciphertext collision error is at
+most `2 * Q.choose 2 / 2 ^ n + 2 * Q.choose 2 / (2 ^ n) ^ 2`. -/
 theorem advantage_feistel4StrongRandomRoundsGame_bitString_le (n : ℕ)
     {program :
       OracleComp (fun _ : Bool × (BitString n × BitString n) => BitString n × BitString n) Bool}
@@ -1694,7 +1717,7 @@ theorem advantage_feistel4StrongRandomRoundsGame_bitString_le (n : ℕ)
 
 end Strong4AndCCAAttack
 
-/-! ### Keyed ciphers from a pseudorandom function
+/-! ### Concrete keyed cipher steps from a finite pseudorandom function
 
 The keyed ciphers use the finite PRF and PRP experiments of `Cslib.Crypto.PRF` and
 `Cslib.Crypto.PRP`, whose adversaries have private coins. An adapter answers each block query of
@@ -1846,13 +1869,14 @@ private theorem advantage_feistel3Cipher_randomRounds_le (F : K → G → G)
   rw [← multiKeyRealExperiment_feistel3MultiKeyAdversary, ← NNReal.coe_sum, NNReal.coe_le_coe]
   exact PRF.multiKeyAdvantage_le_sum F (feistel3MultiKeyAdversary A)
 
-/-- **The Luby–Rackoff theorem, concrete PRF form** ([BonehShoup2023], Theorem 4.9;
-[LubyRackoff1988]): against a `Q`-query adaptive chosen-plaintext adversary `A` with private
-coins, the PRF advantage of the three-round cipher built from three independent uniform keys of
-`F` is at most the PRF advantages of the three explicit hybrid reductions
-`feistel3Reduction F j A` plus `2 * Q.choose 2 / |G|`. This is a concrete bound for one finite
-instance in the standard model; running time is not modeled. The asymptotic theorem for
-oracle-PPT adversaries is `Cslib.Crypto.PseudorandomFunction.prp_lubyRackoffCipher`. -/
+/-- Concrete finite-instance step (not the cited theorem [BonehShoup2023], Theorem 4.9, or
+[LubyRackoff1988]; see `CslibFrontier/Crypto/Computational/LubyRackoff.lean` and
+`Cslib.Crypto.PseudorandomFunction.prp_lubyRackoffCipher` for the certified oracle-PPT asymptotic
+theorem). Concrete PRF-advantage bound for one finite instance without running-time certificates:
+against a `Q`-query adaptive chosen-plaintext adversary `A` with private coins, the PRF advantage
+of the three-round cipher built from three independent uniform keys of `F` is at most the PRF
+advantages of the three explicit hybrid reductions `feistel3Reduction F j A` plus
+`2 * Q.choose 2 / |G|`. -/
 theorem prfAdvantage_feistel3Cipher_le (F : K → G → G) {A : PRF.Adversary (G × G) (G × G)}
     {Q : ℕ} (hQ : A.IsQueryBounded Q) :
     (PRF.advantage (fun keys => ⇑(feistel3Cipher F keys)) A : ℝ) ≤
@@ -1861,18 +1885,18 @@ theorem prfAdvantage_feistel3Cipher_le (F : K → G → G) {A : PRF.Adversary (G
   Game.coe_advantage_triangle_add _ _ _ (advantage_feistel3Cipher_randomRounds_le F A)
     (advantage_feistel3RandomRounds_prfIdealExperiment_le hQ)
 
-/-- **The Luby–Rackoff theorem, concrete form** ([BonehShoup2023], Theorem 4.9; [LubyRackoff1988]):
+/-- Concrete finite-instance step (not the cited theorem [BonehShoup2023], Theorem 4.9, or
+[LubyRackoff1988]; see `CslibFrontier/Crypto/Computational/LubyRackoff.lean` and
+`Cslib.Crypto.PseudorandomFunction.prp_lubyRackoffCipher` for the certified oracle-PPT asymptotic
+theorem). Concrete PRP-advantage bound for one finite instance without running-time certificates:
 against a `Q`-query adaptive chosen-plaintext adversary `A` with private coins, the PRP advantage
 of the three-round cipher built from three independent uniform keys of `F` is at most the PRF
 advantages of the three explicit hybrid reductions `feistel3Reduction F j A` plus
 `2 * Q.choose 2 / |G| + Q.choose 2 / |G| ^ 2`. Each reduction makes at most `3 * Q` queries
-(`isQueryBounded_feistel3Reduction`). The PRF part deviates from Theorem 4.9, which has `3`
-times the advantage of one reduction that picks the hybrid at random: by the triangle inequality
-the sum of the three hybrid advantages is at least that quantity, so this bound follows from the
-book's form and may be weaker.
-This is a concrete bound for one finite instance in the standard model; running time is not
-modeled. The asymptotic theorem for oracle-PPT adversaries is
-`Cslib.Crypto.PseudorandomFunction.prp_lubyRackoffCipher`. -/
+(`isQueryBounded_feistel3Reduction`). The PRF part deviates from Theorem 4.9, which has `3` times
+the advantage of one reduction that picks the hybrid at random: by the triangle inequality the sum
+of the three hybrid advantages is at least that quantity, so this bound follows from the book's
+form and may be weaker. -/
 theorem prpAdvantage_feistel3Cipher_le (F : K → G → G) {A : PRF.Adversary (G × G) (G × G)}
     {Q : ℕ} (hQ : A.IsQueryBounded Q) :
     (PRP.advantage (feistel3Cipher F) A : ℝ) ≤
@@ -2044,16 +2068,16 @@ theorem advantage_feistel4StrongRandomRounds_strongIdealExperiment_le
   simpa only [feistel4StrongRandomRoundsGame, idealStrongGame,
     interpret_feistelStrongOracle_tagQueries, Probability.PMF.monad_bind_eq_bind] using h
 
-/-- **Four-round strong Luby–Rackoff theorem, concrete form** ([LubyRackoff1988]; strongly secure
-block ciphers as in [BonehShoup2023], Section 4.1.3): against a `Q`-query adaptive
-chosen-ciphertext adversary `A` with private coins, the strong PRP advantage of the four-round
-cipher built from four independent uniform keys of `F` is at most the PRF advantages of the four
-explicit hybrid reductions `feistel4StrongReduction F j A` plus
+/-- Concrete finite-instance step (not the cited theorem [LubyRackoff1988]; see
+`CslibFrontier/Crypto/Computational/LubyRackoff.lean` and
+`Cslib.Crypto.PseudorandomFunction.strongPRP_lubyRackoff4Cipher` for the certified oracle-PPT
+asymptotic theorem; strongly secure block ciphers as in [BonehShoup2023], Section 4.1.3). Concrete
+strong-PRP-advantage bound for one finite instance without running-time certificates: against a
+`Q`-query adaptive chosen-ciphertext adversary `A` with private coins, the strong PRP advantage of
+the four-round cipher built from four independent uniform keys of `F` is at most the PRF advantages
+of the four explicit hybrid reductions `feistel4StrongReduction F j A` plus
 `2 * Q.choose 2 / |G| + 2 * Q.choose 2 / |G| ^ 2`. Each reduction makes at most `4 * Q` queries
-(`isQueryBounded_feistel4StrongReduction`). The constant comes from this proof. This is a
-concrete bound for one finite instance in the standard model; running time is not modeled. The
-asymptotic theorem for oracle-PPT adversaries is
-`Cslib.Crypto.PseudorandomFunction.strongPRP_lubyRackoff4Cipher`. -/
+(`isQueryBounded_feistel4StrongReduction`). The constant comes from this proof. -/
 theorem strongAdvantage_feistel4Cipher_le (F : K → G → G) {A : PRP.StrongAdversary (G × G)}
     {Q : ℕ} (hQ : A.IsQueryBounded Q) :
     (PRP.strongAdvantage (feistel4Cipher F) A : ℝ) ≤

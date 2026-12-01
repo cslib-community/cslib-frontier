@@ -469,7 +469,7 @@ private theorem makeSISInput_polytime {P : SISParams} (hP : MR07ParamPolyTime P)
     exact (List.map_range_eq_ofFn (P.n p.fst)
       (fun i => (List.range (P.m p.fst)).map fun j =>
         ((p.snd.getD i []).getD j 0) % P.q p.fst)).symm
-  change frame (encUnary p.1) ++
+  change delimit (encUnary p.1) ++
       encList (encList encNat)
         (List.ofFn fun i : Fin (P.n p.1) => List.ofFn fun j : Fin (P.m p.1) =>
           ((makeSISInput P p.1 p.2).matrix i j).val) =

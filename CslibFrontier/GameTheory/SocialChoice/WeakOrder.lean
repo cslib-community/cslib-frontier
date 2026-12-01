@@ -36,7 +36,6 @@ Two complements to `CslibFrontier.GameTheory.SocialChoice.Arrow`:
 
 ## Main definitions
 
-* `WeakRanking.toTopSet`: move a set of alternatives strictly to the top of a weak ranking.
 * `WeakSocialWelfareFunction.IsPareto`, `WeakSocialWelfareFunction.IsIIA`,
   `WeakSocialWelfareFunction.IsDictator`, `WeakSocialWelfareFunction.IsDictatorial`,
   `WeakSocialWelfareFunction.dictatorship`, `WeakSocialWelfareFunction.serialDictatorship`.
@@ -66,42 +65,6 @@ public section
 namespace Cslib.GameTheory.SocialChoice
 
 variable {V A : Type*}
-
-/-! ### Moving a set of alternatives to the top of a weak ranking -/
-
-namespace WeakRanking
-
-/-- Move the alternatives of `S` strictly above `Sᶜ`, keeping `R`'s weak order within `S` and
-within `Sᶜ`. -/
-def toTopSet (R : WeakRanking A) (S : Set A) : WeakRanking A where
-  AtLeast x y := (x ∈ S ∧ y ∉ S) ∨ ((x ∈ S ↔ y ∈ S) ∧ R.AtLeast x y)
-  total x y := by
-    by_cases hx : x ∈ S <;> by_cases hy : y ∈ S
-    · exact (R.total x y).imp (fun h => Or.inr ⟨iff_of_true hx hy, h⟩)
-        fun h => Or.inr ⟨iff_of_true hy hx, h⟩
-    · exact Or.inl (Or.inl ⟨hx, hy⟩)
-    · exact Or.inr (Or.inl ⟨hy, hx⟩)
-    · exact (R.total x y).imp (fun h => Or.inr ⟨iff_of_false hx hy, h⟩)
-        fun h => Or.inr ⟨iff_of_false hy hx, h⟩
-  trans x y z := by
-    rintro (⟨hx, hy⟩ | ⟨hxy, h1⟩) (⟨hy', hz⟩ | ⟨hyz, h2⟩)
-    · exact absurd hy' hy
-    · exact Or.inl ⟨hx, fun hz => hy (hyz.2 hz)⟩
-    · exact Or.inl ⟨hxy.2 hy', hz⟩
-    · exact Or.inr ⟨hxy.trans hyz, R.trans _ _ _ h1 h2⟩
-
-theorem toTopSet_atLeast_iff_of_mem (R : WeakRanking A) {S : Set A} {x y : A}
-    (hx : x ∈ S) (hy : y ∈ S) :
-    (R.toTopSet S).AtLeast x y ↔ R.AtLeast x y :=
-  ⟨fun h => h.elim (fun h => absurd hy h.2) And.right,
-    fun h => Or.inr ⟨iff_of_true hx hy, h⟩⟩
-
-theorem toTopSet_prefers_of_mem_of_notMem (R : WeakRanking A) {S : Set A} {x y : A}
-    (hx : x ∈ S) (hy : y ∉ S) :
-    (R.toTopSet S).Prefers x y :=
-  fun h => h.elim (fun ⟨hy', _⟩ => hy hy') fun ⟨hyx, _⟩ => hy (hyx.2 hx)
-
-end WeakRanking
 
 /-! ### Arrow's theorem on weak individual rankings -/
 
