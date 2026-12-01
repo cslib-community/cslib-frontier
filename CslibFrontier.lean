@@ -1136,6 +1136,7 @@ public import CslibFrontier.Foundations.Data.Matrix.RowTable
 public import CslibFrontier.Computability.Complexity.Problems.Graph.WeightedSpanningTrees
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.InsFresh
 public import CslibFrontier.MachineLearning.PACLearning.Compression.Agnostic
+public import CslibFrontier.Computability.PolyTime.CSP.ToBoolean
 public import CslibFrontier.GameTheory.Mechanism.Online.PostedPrice
 public import CslibFrontier.DataStructure.Stack.Native
 public import CslibFrontier.Computability.Circuit.Arithmetic.BalancedCuts

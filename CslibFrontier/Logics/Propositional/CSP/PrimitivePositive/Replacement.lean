@@ -32,7 +32,10 @@ module publicly imports this topic, preserving the original declaration names an
 
 ## Main results
 
-* `Cslib.Logic.PL.CSP.satisfiable_replaceGadgets_iff`: semantics on well-formed source bodies.
+* `Cslib.Logic.PL.CSP.satisfiable_replaceGadgets_exists_iff`: domain-general replacement semantics
+  over arbitrary nonempty domains.
+* `Cslib.Logic.PL.CSP.satisfiable_replaceGadgets_iff`: semantics on well-formed Boolean source
+  bodies.
 * `Cslib.Logic.PL.CSP.wellFormed_satisfiable_replaceGadgetsGuarded_iff`: all-raw guarded semantics.
 
 The construction is the equality-free case of [Chen2006CSP], Proposition 3.9, arXiv v1, p. 8.
@@ -118,57 +121,55 @@ theorem eval_instantiate {n : ℕ} {R : Set (Fin n → Bool)}
   congr 1 with x : 1
   cases x <;> rfl
 
-/-- Correct gadgets preserve satisfiability on well-formed inputs.
-Only a uniform bound on the number of auxiliary ports is required. -/
-theorem satisfiable_replaceGadgets_iff
-    (gadgets : ∀ r, PPGadget arity sem (booleanRelation srcArity srcSem r))
-    (B : ℕ) (hB : ∀ r, (gadgets r).numAux ≤ B)
-    (F : CSP Src ℕ) (hF : WellFormed srcArity F) :
-    (replaceGadgets B (fun r => (gadgets r).template) F).Satisfiable sem ↔
-      F.Satisfiable srcSem := by
+/-- Domain-general gadget replacement semantics: replacing each source constraint `c` by a body
+over `Fin (srcArity c.rel) ⊕ Fin (numAux c.rel)` with uniform auxiliary bound `B` yields a target
+CSP satisfiable over any nonempty domain `D` iff some assignment to the free variables admits a
+local auxiliary assignment for every constraint body. -/
+theorem satisfiable_replaceGadgets_exists_iff {D : Type*} [Nonempty D]
+    {sem : Rel → List D → Bool}
+    (numAux : Src → ℕ) (bodies : ∀ r, CSP Rel (Fin (srcArity r) ⊕ Fin (numAux r)))
+    (B : ℕ) (hB : ∀ r, numAux r ≤ B) (F : CSP Src ℕ) :
+    (replaceGadgets B
+        (fun r => (bodies r).relabel (Sum.elim (fun i => (false, i.val)) (fun j => (true, j.val))))
+        F).Satisfiable sem ↔
+      ∃ σ : ℕ → D, ∀ c ∈ F, ∃ b : Fin (numAux c.rel) → D,
+        (bodies c.rel).eval sem (Sum.elim (fun j => σ (c.scope.getD j.val 0)) b) = true := by
   classical
-  have hev (σ : ℕ → Bool) :
-      (replaceGadgets B (fun r => (gadgets r).template) F).eval sem σ = true ↔
+  have hev (τ : ℕ → D) :
+      (replaceGadgets B
+          (fun r => (bodies r).relabel
+            (Sum.elim (fun i => (false, i.val)) (fun j => (true, j.val))))
+          F).eval sem τ = true ↔
       ∀ (i : ℕ) (hi : i < F.length),
-        ((gadgets F[i].rel).body.eval sem
-          (Sum.elim (fun j => σ (2 * F[i].scope.getD j.val 0))
-            (fun j => σ (2 * (B * i + j.val) + 1)))) = true := by
+        (bodies F[i].rel).eval sem
+          (Sum.elim (fun j => τ (2 * F[i].scope.getD j.val 0))
+            (fun j => τ (2 * (B * i + j.val) + 1))) = true := by
     rw [replaceGadgets, eval, List.all_flatMap]
     change F.zipIdx.all (fun p =>
-      (instantiate B p.2 p.1.scope (gadgets p.1.rel).template).eval sem σ) = true ↔ _
-    simp only [List.all_eq_true, List.forall_mem_zipIdx', eval_instantiate]
-  have scope_eq (σ : ℕ → Bool) (i : ℕ) (hi : i < F.length) :
-      List.ofFn (fun j : Fin (srcArity F[i].rel) => σ (F[i].scope.getD j.val 0)) =
-        F[i].scope.map σ := by
-    have hlen := hF F[i] (List.getElem_mem hi)
-    refine List.ext_getElem (by simp [hlen]) fun j hj hk => ?_
-    simp only [List.getElem_ofFn, List.getElem_map]
-    rw [List.getD_eq_getElem _ _ (by simpa only [List.length_map] using hk)]
+      (instantiate B p.2 p.1.scope ((bodies p.1.rel).relabel _)).eval sem τ) = true ↔ _
+    simp only [List.all_eq_true, List.forall_mem_zipIdx', instantiate, eval_relabel]
+    refine forall₂_congr fun i _ => ?_
+    refine Eq.congr_left ?_
+    congr 1
+    funext x
+    cases x <;> rfl
   constructor
   · rintro ⟨τ, hτ⟩
-    refine ⟨fun v => τ (2 * v), ?_⟩
-    rw [eval, List.all_eq_true, List.forall_mem_iff_getElem]
-    intro i hi
-    have hg := (gadgets F[i].rel).correct (fun j => τ (2 * F[i].scope.getD j.val 0))
-    have hr := hg.mpr ⟨_, (hev τ).mp hτ i hi⟩
-    change srcSem F[i].rel (List.ofFn _) = true at hr
-    rwa [scope_eq (fun v => τ (2 * v)) i hi] at hr
+    refine ⟨fun v => τ (2 * v), fun c hc => ?_⟩
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hc
+    exact ⟨fun j => τ (2 * (B * i + j.val) + 1), (hev τ).mp hτ i hi⟩
   · rintro ⟨σ, hσ⟩
-    choose b hb using fun (i : ℕ) (hi : i < F.length) =>
-      ((gadgets F[i].rel).correct (fun j => σ (F[i].scope.getD j.val 0))).mp
-        (show srcSem F[i].rel (List.ofFn _) = true by
-          rw [scope_eq]
-          exact (List.all_eq_true.mp hσ) F[i] (List.getElem_mem hi))
-    let aux : ℕ → ℕ → Bool := fun i j =>
+    choose b hb using fun (i : ℕ) (hi : i < F.length) => hσ F[i] (List.getElem_mem hi)
+    let d₀ : D := Classical.arbitrary D
+    let aux : ℕ → ℕ → D := fun i j =>
       if hi : i < F.length then
-        if hj : j < (gadgets F[i].rel).numAux then b i hi ⟨j, hj⟩ else false
-      else false
-    let τ : ℕ → Bool := fun v =>
+        if hj : j < numAux F[i].rel then b i hi ⟨j, hj⟩ else d₀
+      else d₀
+    let τ : ℕ → D := fun v =>
       if v % 2 = 0 then σ (v / 2) else aux ((v / 2) / B) ((v / 2) % B)
     refine ⟨τ, (hev τ).mpr fun i hi => ?_⟩
     have hfree (v : ℕ) : τ (2 * v) = σ v := by simp [τ]
-    have haux (j : Fin (gadgets F[i].rel).numAux) :
-        τ (2 * (B * i + j.val) + 1) = b i hi j := by
+    have haux (j : Fin (numAux F[i].rel)) : τ (2 * (B * i + j.val) + 1) = b i hi j := by
       have hj : j.val < B := j.isLt.trans_le (hB _)
       have hhalf : (2 * (B * i + j.val) + 1) / 2 = B * i + j.val := by omega
       have hdiv : (B * i + j.val) / B = i := by
@@ -177,6 +178,32 @@ theorem satisfiable_replaceGadgets_iff
         Nat.mul_add_mod_self_left, Nat.mod_eq_of_lt hj]
       simp [aux, hi, j.isLt]
     simpa only [hfree, haux] using hb i hi
+
+/-- Correct gadgets preserve satisfiability on well-formed inputs.
+Only a uniform bound on the number of auxiliary ports is required. -/
+theorem satisfiable_replaceGadgets_iff
+    (gadgets : ∀ r, PPGadget arity sem (booleanRelation srcArity srcSem r))
+    (B : ℕ) (hB : ∀ r, (gadgets r).numAux ≤ B)
+    (F : CSP Src ℕ) (hF : WellFormed srcArity F) :
+    (replaceGadgets B (fun r => (gadgets r).template) F).Satisfiable sem ↔
+      F.Satisfiable srcSem := by
+  rw [show (fun r => (gadgets r).template) =
+      (fun r => (gadgets r).body.relabel
+        (Sum.elim (fun i => (false, i.val)) (fun j => (true, j.val)))) from rfl,
+    satisfiable_replaceGadgets_exists_iff (fun r => (gadgets r).numAux)
+      (fun r => (gadgets r).body) B hB F]
+  refine exists_congr fun σ => ?_
+  rw [eval, List.all_eq_true]
+  refine forall₂_congr fun c hc => ?_
+  rw [← (gadgets c.rel).correct, mem_relation_iff]
+  have hlen := hF c hc
+  have hscope : List.ofFn (fun j : Fin (srcArity c.rel) => σ (c.scope.getD j.val 0)) =
+      c.scope.map σ := by
+    refine List.ext_getElem (by simp [hlen]) fun j hj hk => ?_
+    simp only [List.getElem_ofFn, List.getElem_map]
+    rw [List.getD_eq_getElem _ _ (by simpa only [List.length_map] using hk)]
+  rw [hscope]
+  rfl
 
 /-- The exact-arity guard gives total correctness, including malformed inputs.
 The supplied reject instance must be unsatisfiable. -/

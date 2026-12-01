@@ -27,7 +27,7 @@ open Cslib.Logic Cslib.Logic.PL.CSP Cslib.Complexity.CSP
 
 -- Each check uses exactly the unary, binary or ternary operation in the existing criterion.
 private theorem oneHot_missing : ¬HasSchaeferPolymorphism OneHot3.arity OneHot3.sem := by
-  unfold HasSchaeferPolymorphism HasPolymorphism IsPolymorphism booleanRelation OneHot3.arity
+  unfold HasSchaeferPolymorphism HasPolymorphism IsPolymorphism relation OneHot3.arity
   simp only [Set.mem_ofPred_eq, not_or]
   exact ⟨by decide +kernel, by decide +kernel, by decide +kernel,
     by decide +kernel, by decide +kernel, by decide +kernel⟩
@@ -42,7 +42,7 @@ theorem infinite_target_selection : ∃ symbol : Fin 6 → ℕ,
       ((fun _ : ℕ => OneHot3.sem ()) ∘ symbol) ∧ (Finset.univ.image symbol).card ≤ 6 := by
   have h : ¬HasSchaeferPolymorphism (fun _ : ℕ => OneHot3.arity ())
       (fun _ => OneHot3.sem ()) := by
-    simpa only [HasSchaeferPolymorphism, HasPolymorphism, booleanRelation,
+    simpa only [HasSchaeferPolymorphism, HasPolymorphism, relation,
       OneHot3.arity, OneHot3.sem, forall_const] using oneHot_missing
   obtain ⟨symbol, hs⟩ := exists_sixSymbol_not_hasSchaeferPolymorphism
     (fun _ : ℕ => OneHot3.arity ()) (fun _ => OneHot3.sem ()) h

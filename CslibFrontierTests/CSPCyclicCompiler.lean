@@ -150,13 +150,13 @@ example : (compile (fun _ : Unit => 1) (fun _ _ => true)
 private def naeArity (_ : Unit) : ℕ := 3
 private def naeSem (_ : Unit) (row : List Bool) : Bool := row.any id && !row.all id
 private theorem naeSelf (r : Unit) : IsSelfComplementary (booleanRelation naeArity naeSem r) := by
-  unfold IsSelfComplementary booleanRelation naeArity naeSem
+  unfold IsSelfComplementary booleanRelation relation naeArity naeSem
   decide
 private theorem naeDelta (r : Unit) :
     IsEvenDeltaMatroid (cyclicDifferenceRelation (booleanRelation naeArity naeSem r)) := by
   cases r
   rw [← booleanRelation_differenceTable]
-  unfold booleanRelation
+  unfold booleanRelation relation
   constructor
   · constructor
     · exact ⟨![true, true, false], by decide⟩
@@ -204,7 +204,7 @@ private theorem nullaryDelta (b : Bool)
   · obtain ⟨x, hx⟩ := hne
     contradiction
   · rw [← booleanRelation_differenceTable]
-    unfold booleanRelation
+    unfold booleanRelation relation
     constructor
     · constructor
       · exact ⟨fun _ => false, by decide⟩

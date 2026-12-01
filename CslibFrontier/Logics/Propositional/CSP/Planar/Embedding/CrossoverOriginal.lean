@@ -47,7 +47,7 @@ private noncomputable def normalizationReplacements (r : Rel)
   | .relation => (PPGadget.atom (arity := ar) (sem := s) r).retarget
       (Normalization.sem_relation (booleanRelation ar s r))
   | .disequality => d.retarget fun a => by
-      simp [booleanRelation, Normalization.arity, List.ofFn_succ, disequality]
+      simp [booleanRelation, relation, Normalization.arity, List.ofFn_succ, disequality]
 
 private noncomputable def normalizationReplacementWitnesses (r : Rel)
     (d : PPGadget ar s disequality) (wd : GadgetWitness d) :

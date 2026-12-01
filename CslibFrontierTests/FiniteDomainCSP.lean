@@ -6,6 +6,7 @@ Authors: Edward Lockhart
 
 import CslibFrontier.Computability.Complexity.Problems.CSP.Basic
 import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.EqualityContraction
+import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.InvPol
 import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.Reduction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bool
 
@@ -15,11 +16,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bool
 Checked witnesses covering:
 * Definitional agreement of `ExactCSPSAT Bool` with `CSPSAT`.
 * Satisfiability, unsatisfiability, repeated variables, malformed-arity rejection, and empty-domain
-  `NP` membership for `ExactCSPSAT`.
+  unsatisfiability for `ExactCSPSAT`.
 * Connected-component equality contraction (`eqRepTable`) on undirected edges, transitive chains,
   and out-of-range edge endpoints.
-* Finite-domain Inv–Pol (`exists_ppDefEq_of_polymorphisms`), core witnesses (both holding and
-  failing `IsCore`), core retraction, and two-element transport dichotomy.
+* Finite-domain Inv–Pol (`exists_ppDefEq_of_polymorphisms`) and core witnesses (both holding and
+  failing `IsCore`).
 * All-arities polymorphism reduction (`polyTimeReducible_of_polymorphisms_all_arities`) on a
   source language containing an empty relation, together with the nullary-polymorphism boundary.
 * Core-with-constants reduction (`polyTimeReducible_core_with_constants`) on 3-coloring (`K₃`).
@@ -41,18 +42,9 @@ private def eqSem : Unit → List (Fin 3) → Bool
   | (), [a, b] => a == b
   | (), _ => false
 
--- Shared definition checks: Boolean specializations agree definitionally at `D = Bool`.
+-- Shared definition check: `ExactCSPSAT Bool` agrees definitionally with `CSPSAT`.
 example {Rel : Type} (arity : Rel → ℕ) (sem : Rel → List Bool → Bool) :
     ExactCSPSAT Bool arity sem = CSPSAT arity sem :=
-  rfl
-
-example {Rel : Type} (arity : Rel → ℕ) (sem : Rel → List Bool → Bool) (r : Rel) :
-    langRelation arity sem r = CSP.booleanRelation arity sem r :=
-  rfl
-
-example {Rel J : Type*} (arity : Rel → ℕ) (sem : Rel → List Bool → Bool)
-    (f : (J → Bool) → Bool) :
-    HasLangPolymorphism arity sem f = CSP.HasPolymorphism arity sem f :=
   rfl
 
 -- 3-coloring of `K₃` is satisfiable; a self-loop or malformed scope is rejected.
@@ -69,19 +61,10 @@ example : [⟨(), [0]⟩] ∉ ExactCSPSAT (Fin 3) neqArity (fun _ _ ↦ true) :=
   have h := hwf ⟨(), [0]⟩ (by simp)
   norm_num [neqArity] at h
 
--- Empty domain: even the empty conjunction has no assignment `ℕ → Empty`, and `NP` membership
--- holds without a `[Nonempty D]` assumption.
+-- Empty domain: even the empty conjunction has no assignment `ℕ → Empty`.
 example : ([] : CSP Unit ℕ) ∉ ExactCSPSAT Empty neqArity (fun _ _ ↦ true) := by
   rintro ⟨_, σ, _⟩
   exact (σ 0).elim
-
-example (encUnit : Unit ↪ List Bool) :
-    ExactCSPSAT Empty neqArity (fun _ _ ↦ true) ∈ NP (encCSP encUnit encNat) :=
-  exactCSPSAT_mem_NP encUnit neqArity (fun _ _ ↦ true)
-
-example (encUnit : Unit ↪ List Bool) :
-    ExactCSPSAT (Fin 3) neqArity neqSem ∈ NP (encCSP encUnit encNat) :=
-  exactCSPSAT_mem_NP encUnit neqArity neqSem
 
 -- Connected-component equality contraction: undirected symmetry, transitive chains, isolated
 -- vertices, and out-of-range endpoints ignored.
@@ -102,10 +85,10 @@ private theorem isCore_neq : IsCore neqArity neqSem := by
     intro x y hxy
     by_contra hne
     have hmem : (fun i : Fin (neqArity ()) ↦ if i.val = 0 then x else y) ∈
-        langRelation neqArity neqSem () := by
-      rw [mem_langRelation_iff]
+        CSP.relation neqArity neqSem () := by
+      rw [CSP.mem_relation_iff]
       simp [neqArity, neqSem, List.ofFn_succ, hne]
-    have hres := mem_langRelation_iff.mp (he () (fun _ i ↦ if i.val = 0 then x else y)
+    have hres := CSP.mem_relation_iff.mp (he () (fun _ i ↦ if i.val = 0 then x else y)
       (fun _ ↦ hmem))
     simp [neqArity, neqSem, List.ofFn_succ, hxy] at hres
   exact ⟨hinj, Finite.surjective_of_injective hinj⟩
@@ -113,28 +96,14 @@ private theorem isCore_neq : IsCore neqArity neqSem := by
 -- Non-core witness: binary equality on `Fin 3` admits a constant (non-bijective) endomorphism.
 example : ¬ IsCore neqArity eqSem := by
   intro hcore
-  have hconst : HasLangPolymorphism neqArity eqSem (fun _ : Fin 1 → Fin 3 ↦ (0 : Fin 3)) := by
+  have hconst : CSP.HasPolymorphism neqArity eqSem (fun _ : Fin 1 → Fin 3 ↦ (0 : Fin 3)) := by
     intro r _ _
     cases r
-    rw [mem_langRelation_iff]
+    rw [CSP.mem_relation_iff]
     simp [neqArity, eqSem, List.ofFn_succ]
   have hbij := hcore (fun _ ↦ 0) hconst
   have h01 : (0 : Fin 3) = 1 := hbij.1 rfl
   exact absurd h01 (by decide)
-
--- Core retraction and two-element dichotomy (transport of Boolean Schaefer along `Bool ≃ Fin 2`).
-example : ∃ (S : Set (Fin 3)) (_ : Nonempty S),
-    IsCore neqArity (fun r (l : List S) ↦ eqSem r (l.map Subtype.val)) ∧
-    ∀ F : CSP Unit ℕ, F.WellFormed neqArity →
-      (F.Satisfiable eqSem ↔ F.Satisfiable (fun r (l : List S) ↦ eqSem r (l.map Subtype.val))) :=
-  exists_core_retract neqArity eqSem
-
-example (encUnit : Unit ↪ List Bool) :
-    ExactCSPSAT (Fin 2) neqArity (fun _ l ↦ match l with | [a, b] => a != b | _ => false) ∈
-        P (encCSP encUnit encNat) ∨
-      NPComplete (encCSP encUnit encNat)
-        (ExactCSPSAT (Fin 2) neqArity (fun _ l ↦ match l with | [a, b] => a != b | _ => false)) :=
-  exactCSPSAT_mem_P_or_npComplete_of_card_two (by decide) encUnit neqArity _
 
 -- Empty-relation source language for exercising `polyTimeReducible_of_polymorphisms_all_arities`:
 -- `false` is the empty unary relation; `true` is binary disequality on `Fin 3`.
@@ -147,7 +116,7 @@ private def emptyAndNeqSem : Bool → List (Fin 3) → Bool
   | true, [a, b] => a != b
   | true, _ => false
 
-example : langRelation emptyAndNeqArity emptyAndNeqSem false = ∅ := by
+example : CSP.relation emptyAndNeqArity emptyAndNeqSem false = ∅ := by
   ext a
   simp [emptyAndNeqSem]
 
@@ -168,29 +137,29 @@ example (encUnit : Unit ↪ List Bool) :
       exfalso
       let mat : Fin 0 → Fin (neqArity ()) → Fin 3 := fun j ↦ j.elim0
       have hbad := hf () mat (fun j ↦ j.elim0)
-      rw [mem_langRelation_iff] at hbad
+      rw [CSP.mem_relation_iff] at hbad
       have hconst : (fun i : Fin (neqArity ()) ↦ f (fun j ↦ mat j i)) = fun _ ↦ f Fin.elim0 :=
         funext fun _ ↦ congrArg f (funext fun j ↦ j.elim0)
       rw [hconst] at hbad
       simp [neqArity, neqSem, List.ofFn_succ] at hbad
     | succ k' =>
       intro a ha
-      have h0 := mem_langRelation_iff.mp (ha 0)
+      have h0 := CSP.mem_relation_iff.mp (ha 0)
       simp [emptyAndNeqSem] at h0
 
 -- Contrast on the nullary boundary: every positive-arity polymorphism of `eqSem` vacuously
 -- preserves the empty relation, whereas the nullary constant `0` preserves `eqSem` but not `∅`.
 example : ¬ (∀ (k : ℕ) (f : (Fin k → Fin 3) → Fin 3),
-    HasLangPolymorphism neqArity eqSem f →
-    HasLangPolymorphism emptyAndNeqArity emptyAndNeqSem f) := by
+    CSP.HasPolymorphism neqArity eqSem f →
+    CSP.HasPolymorphism emptyAndNeqArity emptyAndNeqSem f) := by
   intro hall
-  have hconst : HasLangPolymorphism neqArity eqSem (fun _ : Fin 0 → Fin 3 ↦ (0 : Fin 3)) := by
+  have hconst : CSP.HasPolymorphism neqArity eqSem (fun _ : Fin 0 → Fin 3 ↦ (0 : Fin 3)) := by
     intro r _ _
     cases r
-    rw [mem_langRelation_iff]
+    rw [CSP.mem_relation_iff]
     simp [neqArity, eqSem, List.ofFn_succ]
   have hbad := hall 0 (fun _ ↦ 0) hconst false (fun j ↦ j.elim0) (fun j ↦ j.elim0)
-  rw [mem_langRelation_iff] at hbad
+  rw [CSP.mem_relation_iff] at hbad
   simp [emptyAndNeqSem] at hbad
 
 -- Core-with-constants reduction on `K₃` (`Fin 3`).

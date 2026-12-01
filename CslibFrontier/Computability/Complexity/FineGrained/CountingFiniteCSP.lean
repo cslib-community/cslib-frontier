@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Declared
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.CSP.ToBoolean
+public import CslibFrontier.Computability.PolyTime.CSP.ToBoolean
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingCSP
 import CslibFrontier.Computability.Complexity.FineGrained.CountingScaleBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -50,11 +51,11 @@ decision over any fixed finite domain size `q` and arity bound `k`:
 
 ## Main results
 
-* `Cslib.Complexity.CSP.computableInPolyTime_bitScope`,
-  `Cslib.Complexity.CSP.computableInPolyTime_toBoolean`,
-  `Cslib.Complexity.CSP.computableInPolyTime_toBooleanDeclared`,
-  `Cslib.Complexity.CSP.polyBounded_length_toBooleanDeclared`: polynomial-time compilation and
-  output-length bound for `CSP.toBoolean`.
+* `Cslib.Complexity.CSP.computableInPolyTime_toBooleanDeclared`,
+  `Cslib.Complexity.CSP.polyBounded_length_toBooleanDeclared`: declared-CSP polynomial-time
+  compilation and output-length bound for `CSP.toBoolean` (building on
+  `CSP.computableInPolyTime_bitScope` and `CSP.computableInPolyTime_toBoolean`, publicly
+  re-exported from `Computability.PolyTime.CSP.ToBoolean`).
 * `Cslib.Complexity.CSP.exists_declaredCounter_toBoolean`: transfer lemma on the compiled Boolean
   encoding.
 * `Cslib.Complexity.CSP.exists_counter_of_polyTime_toFiniteDeclaredCSP`,
@@ -86,40 +87,6 @@ open Turing.MultiTapeTM.Universal
 open SubexponentialSAT
 
 /-! ### Polynomial-time compilation to Boolean CSP -/
-
-/-- Expanding a variable index `v` into its `b`-bit variable block `CSP.bitScope b v` is
-computable in polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_bitScope (b : ℕ) :
-    ComputableInPolyTime (CSP.bitScope b) encNat (encList encNat) := by
-  unfold CSP.bitScope
-  exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.const (List.range b))
-    (ComputableInPolyTime.binary_add.comp
-      ((ComputableInPolyTime.binary_mul' (ComputableInPolyTime.fst encNat encNat)
-          (ComputableInPolyTime.const b)).prod
-        (ComputableInPolyTime.snd encNat encNat)))
-
-/-- Compiling a finite-domain CSP on declared variables `0, …, N - 1` into its equivalent Boolean
-CSP `x.formula.toBoolean q x.numVars` is computable in polynomial time from the native encoding
-`encDeclaredCSP encRel`. -/
-@[fun_prop]
-theorem computableInPolyTime_toBoolean (encRel : Rel ↪ List Bool) (q : ℕ) :
-    ComputableInPolyTime (fun x : DeclaredCSP Rel => x.formula.toBoolean q x.numVars)
-      (encDeclaredCSP encRel)
-      (encCSP (encOption encRel) encNat) := by
-  let b := CSP.bitWidth q
-  let encIn := encDeclaredCSP encRel
-  let encOutElem := encConstraint (encOption encRel) encNat
-  have hnone : ComputableInPolyTime
-      (fun x : DeclaredCSP Rel =>
-        (List.range x.numVars).map fun v =>
-          (⟨none, CSP.bitScope b v⟩ : Constraint (Option Rel) ℕ))
-      encIn (encList encOutElem) := by fun_prop
-  have hsome : ComputableInPolyTime
-      (fun x : DeclaredCSP Rel => x.formula.map fun c =>
-        (⟨some c.rel, c.scope.flatMap (CSP.bitScope b)⟩ : Constraint (Option Rel) ℕ))
-      encIn (encList encOutElem) := by fun_prop
-  exact ComputableInPolyTime.listAppend' hnone hsome
 
 /-- Compiling a declared finite-domain CSP `(N, F)` into the declared Boolean CSP
 `(N * CSP.bitWidth q, F.toBoolean q N)` is computable in polynomial time. -/
