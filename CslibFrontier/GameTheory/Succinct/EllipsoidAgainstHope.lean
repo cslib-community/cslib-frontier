@@ -358,45 +358,12 @@ theorem exists_isCorrelatedEquilibrium_support_subset_and_card_le (G : CostGame 
     rw [Finsupp.mem_support_iff] at hs ⊢
     intro h0
     exact hs (by simpa [σ] using hz_supp (Sum.inl s) (by simpa [z₀] using h0))
-  -- Linear independence of the columns on `σ.weights.support` bounds its size by `|Deviation| + 1`.
-  let embed : (σ.weights.support → ℝ) → (∀ i, S i) ⊕ Deviation ι S → ℝ :=
-    fun u => Sum.elim (fun s => if hs : s ∈ σ.weights.support then u ⟨s, hs⟩ else 0) 0
-  let L : (σ.weights.support → ℝ) →ₗ[ℝ] (Deviation ι S ⊕ Unit → ℝ) :=
-    { toFun := fun u => M *ᵥ embed u
-      map_add' := fun u v => by
-        rw [← mulVec_add]
-        congr 1
-        ext (s | d)
-        · by_cases hs : s ∈ σ.weights.support
-          · simp only [embed, Sum.elim_inl, Pi.add_apply, hs, ↓reduceDIte]
-          · simp only [embed, Sum.elim_inl, Pi.add_apply, hs, ↓reduceDIte, add_zero]
-        · simp [embed]
-      map_smul' := fun c u => by
-        rw [RingHom.id_apply, ← mulVec_smul]
-        congr 1
-        ext (s | d)
-        · by_cases hs : s ∈ σ.weights.support
-          · simp only [embed, Sum.elim_inl, Pi.smul_apply, hs, ↓reduceDIte]
-          · simp only [embed, Sum.elim_inl, Pi.smul_apply, hs, ↓reduceDIte, smul_zero]
-        · simp [embed] }
-  have hL_inj : Function.Injective L := by
-    rw [injective_iff_map_eq_zero]
-    intro u hu
-    have hw_supp : ∀ k, z k = 0 → embed u k = 0 := by
-      rintro (s | d) hk
-      · have hs : s ∉ σ.weights.support := by
-          rw [Finsupp.mem_support_iff, not_not]
-          simpa [σ] using hk
-        simp only [embed, Sum.elim_inl, hs, ↓reduceDIte]
-      · rfl
-    have hw0 := hz_basic (embed u) hw_supp hu
-    ext ⟨s, hs⟩
-    have h1 := congrFun hw0 (Sum.inl s)
-    simp only [embed, Sum.elim_inl, hs, ↓reduceDIte, Pi.zero_apply] at h1
-    exact h1
+  -- A basic solution has at most `|Deviation| + 1` nonzero entries.
   have hcard : σ.weights.support.card ≤ Fintype.card (Deviation ι S) + 1 := by
-    have hfr := LinearMap.finrank_le_finrank_of_injective hL_inj
-    simpa only [Module.finrank_pi, Fintype.card_coe, Fintype.card_sum, Fintype.card_unit] using hfr
+    have h := Matrix.card_support_le_of_forall_mulVec_eq_zero hz_basic
+    rw [Fintype.card_sum, Fintype.card_unit] at h
+    refine (card_le_card_of_injOn Sum.inl (fun s hs => ?_) Sum.inl_injective.injOn).trans h
+    simpa [σ] using hs
   exact ⟨σ, hσ_ce, hsupp_sub, hcard⟩
 
 end MatrixCharacterization
