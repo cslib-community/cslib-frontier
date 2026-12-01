@@ -31,7 +31,6 @@ distinct algorithm from the literal Algorithm A in [AlonKrivelevichSudakov1998],
 ## Main results
 
 * `computableInPolyTime_recoverHybridEigenvectorInput`: a uniform native certificate.
-* `prob_recoverHybridEigenvectorInput_ne_le`: the fixed-planted-set failure bound.
 * `searchProblem_recoverHybridEigenvectorInput_failure_le`: recovery under any hidden-set prior.
 * `searchProblem_hybridEigenvector_hasPPTSolver`: one fixed strict PPT program for the family.
 -/
@@ -93,9 +92,7 @@ private theorem base_error_le_sharp (n k : ℕ) :
   unfold eigenvectorSharpError
   linarith [Real.exp_pos (-(n : ℝ) / 16777216)]
 
-/-- Every fixed planted set of size at least `(51 / 7) √n` is recovered by the native hybrid
-with the stated exponential error, once `n ≥ 2 ^ 64`. There is no upper bound on the clique size. -/
-theorem prob_recoverHybridEigenvectorInput_ne_le {n : ℕ} (S : Finset (Fin n))
+private theorem prob_recoverHybridEigenvectorInput_ne_le {n : ℕ} (S : Finset (Fin n))
     (hnlarge : 2 ^ 64 ≤ n) (hsize : 51 / 7 * Real.sqrt n ≤ (S.card : ℝ)) :
     ((Cslib.Probability.PMF.uniformOfFintype (Coins n)).toOuterMeasure
       {ω : Coins n | vertexSet n (recoverHybridEigenvectorInput
@@ -144,9 +141,7 @@ universal probability bound one for every other parameter, including dimension z
     ENNReal.ofReal (eigenvectorSharpError n k)
   else 1
 
-/-- The fixed native hybrid function meets its total failure budget under every hidden-set
-prior, including parameters outside the numerical success regime. -/
-theorem recoverHybridEigenvectorInput_failure_le {n k : ℕ}
+private theorem recoverHybridEigenvectorInput_failure_le {n k : ℕ}
     (prior : PMF {S : Finset (Fin n) // S.card = k}) :
     (searchProblem prior).experiment (fun G => PMF.pure
       (vertexSet n (recoverHybridEigenvectorInput (RecoveryInput.ofGraph G k)))) false ≤

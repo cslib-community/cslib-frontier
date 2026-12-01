@@ -26,7 +26,7 @@ adjacency matrix. `eigenvectorPowerColumn` computes its power on every standard 
 stores the columns, and returns one of maximum squared norm. It uses only exact arithmetic
 on signed binary integers. The unary iteration count is an explicit input.
 
-The table and column agreement theorems identify this implementation with the finite matrix
+The column specification theorem identifies this implementation with the finite matrix
 power. The native polynomial-time certificate holds on every dense input, independently of
 any planted-clique or spectral hypothesis. Approximation to the second eigenvector is proved
 separately from these computational and representation facts.
@@ -58,11 +58,6 @@ def eigenvectorFilterRows (x : RecoveryInput) : List (List ℤ) :=
       ((List.range x.vertexCount).map fun l =>
         x.eigenvectorShiftEntry i l * x.eigenvectorShiftEntry l j).sum
 
-/-- The filter row table always has the declared square dimensions. -/
-theorem isTableShape_eigenvectorFilterRows (x : RecoveryInput) :
-    IsTableShape x.vertexCount x.vertexCount x.eigenvectorFilterRows :=
-  isTableShape_tabulateTable _ _ _
-
 private theorem eigenvectorShiftEntry_eq (x : RecoveryInput) (i j : Fin x.vertexCount) :
     x.eigenvectorShiftEntry i j =
       ((2 : ℤ) • x.graph.adjMatrix ℤ - (x.cliqueSize : ℤ) •
@@ -76,8 +71,7 @@ private theorem eigenvectorShiftEntry_eq (x : RecoveryInput) (i j : Fin x.vertex
     by_cases hadj : x.adjacent i j = true <;>
       simp [hij, hval, hadj, SimpleGraph.adjMatrix]
 
-/-- The row table agrees with the raw-adjacency filter, including malformed dense inputs. -/
-theorem eigenvectorFilterRows_eq_ofFn (x : RecoveryInput) :
+private theorem eigenvectorFilterRows_eq_ofFn (x : RecoveryInput) :
     x.eigenvectorFilterRows =
       List.ofFn (fun i => List.ofFn (fun j =>
         secondEigenvectorFilter x.graph x.cliqueSize i j)) := by
@@ -107,8 +101,7 @@ private theorem computableInPolyTime_eigenvectorShiftEntry {α : Type}
   unfold eigenvectorShiftEntry
   fun_prop
 
-/-- Construct the integer spectral filter in native polynomial time with binary arithmetic. -/
-@[fun_prop] theorem computableInPolyTime_eigenvectorFilterRows :
+private theorem computableInPolyTime_eigenvectorFilterRows :
     ComputableInPolyTime eigenvectorFilterRows encRecoveryInput encIntTable := by
   unfold eigenvectorFilterRows
   apply computableInPolyTime_tabulateTable (by fun_prop) (by fun_prop)
@@ -210,15 +203,6 @@ theorem eigenvectorPowerColumn_spec (x : RecoveryInput) (steps : ℕ)
       (eigenvectorPowerColumn x steps) at hle
   rw [hstored l, houtput] at hle
   simpa only [List.length_ofFn, ListMatrix.dotProduct_ofFn, pow_two] using hle
-
-/-- The selected column has exactly the declared number of coordinates on every input. -/
-@[simp] theorem length_eigenvectorPowerColumn (x : RecoveryInput) (steps : ℕ) :
-    (eigenvectorPowerColumn x steps).length = x.vertexCount := by
-  by_cases hn : 0 < x.vertexCount
-  · obtain ⟨i, hi, -⟩ := eigenvectorPowerColumn_spec x steps hn
-    simp only [hi, List.length_ofFn]
-  · have hz : x.vertexCount = 0 := by omega
-    simp [eigenvectorPowerColumn, hz]
 
 /-- Uniform native polynomial-time computation of the stored maximizing column. The step
 count is unary and all filter entries, coordinates and comparison scores are signed binary. -/

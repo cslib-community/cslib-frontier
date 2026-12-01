@@ -61,9 +61,7 @@ theorem signedAdjacency_sample_sub_cliqueSignal (S : Finset (Fin n)) (ω : Coins
       cases hω : ω (min i j, max i j) <;>
         simp [signedAdjacency, sample, hij, hS, hsignal, hnoise, hω]
 
-/-- Express the raw-adjacency rank-two error through signed adjacency, including the
-diagonal correction that removes self-loops. -/
-theorem adjMatrix_sub_rank_two (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+private theorem adjMatrix_sub_rank_two (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
     (S : Finset (Fin n)) :
     G.adjMatrix ℝ - (1 / 2 : ℝ) • (cliqueSignal univ + cliqueSignal S) =
       (1 / 2 : ℝ) • ((signedAdjacency G).map (Int.castRingHom ℝ) - cliqueSignal S -

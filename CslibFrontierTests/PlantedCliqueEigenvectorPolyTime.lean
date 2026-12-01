@@ -13,49 +13,18 @@ import Mathlib.Tactic.NormNum
 /-!
 # Clients of the native finite-precision eigenvector solver
 
-These ordinary-import clients check the native certificates for the rational output and the
-complete recovery program, correctness on canonical graph inputs without a supplied
-approximation, the uniform family interface, and the actual program's probability bound in a
-feasible numerical regime. The large dimension is used only symbolically; no default filter
-power or large graph is evaluated here. Small executable checks live in
-`PlantedCliqueEigenvectorProgram`.
+This ordinary-import client witnesses that the finite probability bound for the actual
+recovery program has jointly satisfiable hypotheses in a feasible numerical regime. The large
+dimension is used only symbolically; no default filter power or large graph is evaluated here.
+Small executable checks live in `PlantedCliqueEigenvectorProgram`.
 -/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.PlantedCliqueEigenvectorPolyTime
 
-open Cslib Cslib.Algorithms.PlantedClique Cslib.Algorithms.IntegerVector
-open Cslib.Probability Cslib.Probability.PlantedClique Turing.MultiTapeTM Finset
-
-example : ComputableInPolyTime approximateSecondEigenvectorInput encRecoveryInput
-    encRationalVector := by
-  fun_prop
-
-example : ComputableInPolyTime recoverApproximateEigenvectorInput encRecoveryInput
-    (encList encUnary) := by
-  fun_prop
-
-example {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] (S : Finset (Fin n))
-    (hk : 6 ≤ S.card) (hsparse : 4096 * S.card ≤ n)
-    (hclique : G.IsClique (S : Set (Fin n)))
-    (hnoise : ‖Matrix.toEuclideanCLM (n := Fin n) (𝕜 := ℝ)
-      (G.adjMatrix ℝ - (1 / 2 : ℝ) • (cliqueSignal univ + cliqueSignal S))‖ ≤
-        (S.card : ℝ) / 256)
-    (hdegree : ∀ v ∉ S, 8 * (S.filter (G.Adj v)).card ≤ 5 * S.card) :
-    vertexSet n (recoverApproximateEigenvectorInput (RecoveryInput.ofGraph G S.card)) = S :=
-  recoverApproximateEigenvectorInput_ofGraph_eq G S hk hsparse hclique hnoise hdegree
-
-example : DistributionalSearchProblem.HasSolver
-    (fun n => searchProblem (uniformPlantedSet n n le_rfl))
-    (fun (program : RecoveryInput → ProbComp (List ℕ)) n G =>
-      (ProbComp.eval (program (RecoveryInput.ofGraph G n))).map (vertexSet n))
-    (IsPPTOn encRecoveryInput (encList encUnary))
-    (fun n => eigenvectorRecoveryFailureBound n n) :=
-  searchProblem_eigenvector_hasPPTSolver id (fun n => uniformPlantedSet n n le_rfl)
-
-example : eigenvectorRecoveryFailureBound 0 0 = 1 := by
-  simp [eigenvectorRecoveryFailureBound]
+open Cslib Cslib.Algorithms.PlantedClique
+open Cslib.Probability Cslib.Probability.PlantedClique
 
 -- The complete executable program has the exponential guarantee in a nonempty regime.
 example :

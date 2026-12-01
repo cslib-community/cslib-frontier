@@ -37,7 +37,7 @@ with the hidden unit indicator, bounds the missed fraction by twice the squared 
 and applies the exact degree cleanup inequalities. The original rank-two signal guarantee
 also remains available through `recoverFromApproximateSecondEigenvector_eq`.
 
-The fixed-set and arbitrary-prior probability theorems discharge the noise, spectral, and
+The arbitrary-prior probability theorem discharges the noise, spectral, and
 approximation conditions. In the explicit regime `1 ≤ n`, `6 ≤ k`, `4096 k ≤ n`, and
 `8192 √n ≤ k`, failure is at most `2 exp (-n) + n exp (-k / 32)`. The all-parameter budget is one
 outside this regime, so one fixed native program supplies a strict PPT solver for the complete
@@ -219,10 +219,7 @@ private theorem recoverCliqueByDegree_eq_of_scaled_approximation {n : ℕ}
       linarith
     exact_mod_cast h
 
-/-- Deterministic correctness for the actual integer-arithmetic recovery program. The proof
-uses its computed rational approximation, exact ordering agreement, and the existing tolerance
-theorem for Algorithm A. -/
-theorem recoverApproximateEigenvectorInput_eq (x : RecoveryInput)
+private theorem recoverApproximateEigenvectorInput_eq (x : RecoveryInput)
     (S : Finset (Fin x.vertexCount)) (hcard : S.card = x.cliqueSize)
     (hk : 6 ≤ S.card) (hsparse : 4096 * S.card ≤ x.vertexCount)
     (hclique : x.graph.IsClique (S : Set (Fin x.vertexCount)))
@@ -245,10 +242,7 @@ theorem recoverApproximateEigenvectorInput_eq (x : RecoveryInput)
   exact recoverFromApproximateSecondEigenvector_eq x.graph S hk hsparse hclique hnoise hdegree
     ((approximateSecondEigenvectorInput x).toEuclidean x.vertexCount) hclose
 
-/-- The actual native recovery program succeeds from a separated second eigenvalue and a
-scaled second eigenvector close to the hidden indicator. The proof keeps the program's exact
-selected indices, including ties, while scaling only the vector used to certify their overlap. -/
-theorem recoverApproximateEigenvectorInput_eq_of_spectral_bounds (x : RecoveryInput)
+private theorem recoverApproximateEigenvectorInput_eq_of_spectral_bounds (x : RecoveryInput)
     (S : Finset (Fin x.vertexCount)) (hcard : S.card = x.cliqueSize)
     (htwo : 1 < x.vertexCount) (hk : 200 ≤ S.card)
     (hspectrum :
@@ -279,9 +273,7 @@ private theorem adjMatrix_graph_ofGraph {n : ℕ}
   ext i j
   by_cases hAdj : G.Adj i j <;> simp [SimpleGraph.adjMatrix, hgraph, hAdj]
 
-/-- Presenting a graph by its canonical dense encoding preserves the deterministic guarantee
-for the actual recovery program. This bridge also hides the representation's adjacency decider. -/
-theorem recoverApproximateEigenvectorInput_ofGraph_eq {n : ℕ}
+private theorem recoverApproximateEigenvectorInput_ofGraph_eq {n : ℕ}
     (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] (S : Finset (Fin n))
     (hk : 6 ≤ S.card) (hsparse : 4096 * S.card ≤ n)
     (hclique : G.IsClique (S : Set (Fin n)))
@@ -324,9 +316,8 @@ theorem recoverApproximateEigenvectorInput_ofGraph_eq_of_spectral_bounds {n : �
   change vertexSet n (recoverApproximateEigenvectorInput x) = S
   exact h hspectrum hclique halignment hdegree
 
-/-- On the good noise and degree events, the fixed executable program returns the planted
-set from its canonical graph representation. No approximation premise remains. -/
-theorem recoverApproximateEigenvectorInput_sample_eq {n : ℕ} (S : Finset (Fin n)) (ω : Coins n)
+private theorem recoverApproximateEigenvectorInput_sample_eq {n : ℕ}
+    (S : Finset (Fin n)) (ω : Coins n)
     (hn : 1 ≤ n) (hk : 6 ≤ S.card) (hsparse : 4096 * S.card ≤ n)
     (hsize : 8192 * Real.sqrt n ≤ (S.card : ℝ))
     (hnoise : ‖Matrix.toEuclideanCLM (n := Fin n) (𝕜 := ℝ) (noise S ω)‖ ≤ 36 * Real.sqrt n)
@@ -338,9 +329,7 @@ theorem recoverApproximateEigenvectorInput_sample_eq {n : ℕ} (S : Finset (Fin 
   · exact opNorm_raw_residual_le_card_div_256 S ω hn hsize hnoise
   · exact hdegree
 
-/-- Fixed-planted-set failure probability of the actual native second-eigenvector program.
-Only the independent fair edge coins are random. -/
-theorem prob_recoverApproximateEigenvectorInput_ne_le {n : ℕ} (S : Finset (Fin n))
+private theorem prob_recoverApproximateEigenvectorInput_ne_le {n : ℕ} (S : Finset (Fin n))
     (hn : 1 ≤ n) (hk : 6 ≤ S.card) (hsparse : 4096 * S.card ≤ n)
     (hsize : 8192 * Real.sqrt n ≤ (S.card : ℝ)) :
     ((Cslib.Probability.PMF.uniformOfFintype (Coins n)).toOuterMeasure
@@ -381,9 +370,7 @@ probability bound one for every other parameter, including dimension zero. -/
     ENNReal.ofReal (2 * Real.exp (-(n : ℝ)) + n * Real.exp (-(k : ℝ) / 32))
   else 1
 
-/-- The same fixed recovery function satisfies its total failure budget for every parameter
-and every prior on hidden sets of the supplied target size. -/
-theorem recoverApproximateEigenvectorInput_failure_le {n k : ℕ}
+private theorem recoverApproximateEigenvectorInput_failure_le {n k : ℕ}
     (prior : PMF {S : Finset (Fin n) // S.card = k}) :
     (searchProblem prior).experiment (fun G => PMF.pure
       (vertexSet n (recoverApproximateEigenvectorInput (RecoveryInput.ofGraph G k)))) false ≤

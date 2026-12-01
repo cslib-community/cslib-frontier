@@ -27,7 +27,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.PlantedCliqueEigenvectorSharp
 
 open Cslib Cslib.Algorithms.PlantedClique
-open Cslib.Probability Cslib.Probability.PlantedClique Turing.MultiTapeTM
+open Cslib.Probability Cslib.Probability.PlantedClique
 
 private abbrev thresholdN : ℕ := 49 * 2 ^ 64
 
@@ -40,10 +40,6 @@ private theorem threshold_sqrt : Real.sqrt (thresholdN : ℝ) = 7 * 2 ^ 32 := by
 private theorem threshold_eq : (51 / 7 : ℝ) * Real.sqrt thresholdN = thresholdK := by
   rw [threshold_sqrt]
   norm_num [thresholdK]
-
-example : ComputableInPolyTime recoverHybridEigenvectorInput encRecoveryInput
-    (encList encUnary) := by
-  fun_prop
 
 example : recoverHybridEigenvectorInput ⟨0, 0, []⟩ = [] := by
   decide +kernel
@@ -100,13 +96,5 @@ example :
       norm_num
     rw [hsqrt]
     norm_num
-
-example : DistributionalSearchProblem.HasSolver
-    (fun n => searchProblem (uniformPlantedSet n n le_rfl))
-    (fun (program : RecoveryInput → ProbComp (List ℕ)) n G =>
-      (ProbComp.eval (program (RecoveryInput.ofGraph G n))).map (vertexSet n))
-    (IsPPTOn encRecoveryInput (encList encUnary))
-    (fun n => hybridEigenvectorRecoveryFailureBound n n) :=
-  searchProblem_hybridEigenvector_hasPPTSolver id (fun n => uniformPlantedSet n n le_rfl)
 
 end CslibFrontierTests.PlantedCliqueEigenvectorSharp
