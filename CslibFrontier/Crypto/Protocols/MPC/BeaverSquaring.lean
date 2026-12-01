@@ -259,7 +259,7 @@ theorem eval_maskedSquareOpening_eq_uniform {p m : ℕ} [NeZero p] [NeZero m]
     simp only [Finset.sum_sub_distrib, PMF.bind_const]
   let E : Finset (Fin m) := Finset.univ.erase (0 : Fin m)
   let eqv : (Fin m → ZMod p) ≃ ZMod p × ((k : E) → ZMod p) :=
-    { toFun := fun r => ((∑ j : Fin m, x j) - ∑ j : Fin m, r j, fun k => r k.1)
+    { toFun := fun r => ((∑ j : Fin m, x j) - ∑ j : Fin m, r j, fun k => r k.val)
       invFun := fun ⟨d, rE⟩ j =>
         if hj : j = 0 then (∑ i : Fin m, x i) - d - ∑ k : E, rE k
         else rE ⟨j, Finset.mem_erase.mpr ⟨hj, Finset.mem_univ j⟩⟩
@@ -267,7 +267,7 @@ theorem eval_maskedSquareOpening_eq_uniform {p m : ℕ} [NeZero p] [NeZero m]
         ext j
         by_cases hj : j = 0
         · subst hj
-          have hsum_split : (∑ i : Fin m, r i) = r 0 + ∑ k : E, r k.1 := by
+          have hsum_split : (∑ i : Fin m, r i) = r 0 + ∑ k : E, r k.val := by
             rw [← Finset.add_sum_erase Finset.univ r (Finset.mem_univ (0 : Fin m)),
               ← Finset.sum_attach E r]
             rfl
@@ -289,12 +289,12 @@ theorem eval_maskedSquareOpening_eq_uniform {p m : ℕ} [NeZero p] [NeZero m]
             congr 1
             rw [← Finset.sum_attach E]
             refine Finset.sum_congr rfl fun k _ => ?_
-            have hk : k.1 ≠ 0 := (Finset.mem_erase.mp k.2).1
+            have hk : k.val ≠ 0 := (Finset.mem_erase.mp k.property).left
             simp [hk]
           rw [hsum_split]
           ring
         · ext ⟨k, hk⟩
-          have hne : k ≠ 0 := (Finset.mem_erase.mp hk).1
+          have hne : k ≠ 0 := (Finset.mem_erase.mp hk).left
           simp [hne] }
   have hcomp :
       (fun r : Fin m → ZMod p => (∑ j : Fin m, x j) - ∑ j : Fin m, r j) = Prod.fst ∘ eqv :=
@@ -392,7 +392,7 @@ theorem sum_output_beaverSquareProtocol {p m : ℕ} [NeZero p] [NeZero m]
     {res : ((i : Fin m) → PartyView (fun _ => ZMod p) (fun _ => Unit)
         (beaverSquareSchedule p m) i) × ((i : Fin m) → ZMod p)}
     (hres : res ∈ ((beaverSquareProtocol p m).evalWith (squareTripleWorld p m) x).support) :
-    (∑ i : Fin m, res.2 i) = (∑ i : Fin m, x i) * (∑ i : Fin m, x i) := by
+    (∑ i : Fin m, res.snd i) = (∑ i : Fin m, x i) * (∑ i : Fin m, x i) := by
   rw [evalWith_beaverSquareProtocol, PMF.mem_support_map_iff] at hres
   obtain ⟨t, ht, rfl⟩ := hres
   exact sum_beaverSquareShare_eq_sq x t (sum_s_of_mem_support_sampleSquareShares ht)
@@ -412,9 +412,9 @@ noncomputable def beaverSquareSim (p m : ℕ) [NeZero p] (I : Finset (Fin m)) :
       else msgsCompl ⟨j, Finset.mem_compl.mpr hj⟩
     let d : ZMod p := ∑ j : Fin m, msgs j
     return fun i =>
-      beaverSquareViewOf i.1 (xI i)
+      beaverSquareViewOf i.val (xI i)
         { r := rI i
-          s := zI i - ((if i.1.val = 0 then d * d else 0) + 2 * d * rI i) }
+          s := zI i - ((if i.val.val = 0 then d * d else 0) + 2 * d * rI i) }
         msgs
 
 /-- Perfect semi-honest privacy of `beaverSquareProtocol p m` in `squareTripleWorld p m` against
@@ -437,21 +437,21 @@ theorem perfectSemiHonestPrivateProper_beaverSquare (p m : ℕ) [NeZero p] :
     { toFun := fun ⟨r, sE⟩ =>
         let msgs : Fin m → ZMod p := fun j => x j - r j
         let d : ZMod p := ∑ j : Fin m, msgs j
-        (fun k => baseTerm k.1 d (r k.1) + sE k, I.restrict r, Iᶜ.restrict msgs)
+        (fun k => baseTerm k.val d (r k.val) + sE k, I.restrict r, Iᶜ.restrict msgs)
       invFun := fun ⟨zE, rI, msgsC⟩ =>
         let r : Fin m → ZMod p := fun j =>
           if hj : j ∈ I then rI ⟨j, hj⟩ else x j - msgsC ⟨j, Finset.mem_compl.mpr hj⟩
         let msgs : Fin m → ZMod p := fun j => x j - r j
         let d : ZMod p := ∑ j : Fin m, msgs j
-        (r, fun k => zE k - baseTerm k.1 d (r k.1))
+        (r, fun k => zE k - baseTerm k.val d (r k.val))
       left_inv := fun ⟨r, sE⟩ => by
         have hr : (fun j => if hj : j ∈ I then r j else x j - (x j - r j)) = r := by
           ext j; by_cases hj : j ∈ I <;> simp [hj]
         refine Prod.ext hr ?_
         ext k
         let fr : Fin m → ZMod p := fun j => if hj : j ∈ I then r j else x j - (x j - r j)
-        change baseTerm k.1 (∑ j : Fin m, (x j - r j)) (r k.1) + sE k -
-          baseTerm k.1 (∑ j : Fin m, (x j - fr j)) (fr k.1) = sE k
+        change baseTerm k.val (∑ j : Fin m, (x j - r j)) (r k.val) + sE k -
+          baseTerm k.val (∑ j : Fin m, (x j - fr j)) (fr k.val) = sE k
         have hfr : fr = r := hr
         rw [hfr]
         exact add_sub_cancel_left _ _
@@ -471,7 +471,7 @@ theorem perfectSemiHonestPrivateProper_beaverSquare (p m : ℕ) [NeZero p] :
           let t : Fin m → SquareShare (ZMod p) := fun i => ⟨r i, s i⟩
           let msgs : Fin m → ZMod p := fun j => localMaskedSquareOpening (x j) (t j)
           let d : ZMod p := ∑ j : Fin m, msgs j
-          (fun i : I => beaverSquareViewOf i.1 (x i.1) (t i.1) msgs,
+          (fun i : I => beaverSquareViewOf i.val (x i.val) (t i.val) msgs,
            fun i : Fin m => beaverSquareShare i d (t i)) := by
     simp only [pmf_norm, Protocol.realJoint, evalWith_beaverSquareProtocol,
       squareTripleFunctionality, sampleSquareShares, bind_pure_comp, ProbComp.eval_uniform,
@@ -488,9 +488,9 @@ theorem perfectSemiHonestPrivateProper_beaverSquare (p m : ℕ) [NeZero p] :
               if hj : j ∈ I then x j - rI ⟨j, hj⟩ else msgsC ⟨j, Finset.mem_compl.mpr hj⟩
             let d : ZMod p := ∑ j : Fin m, msgs j
             (fun i : I =>
-              beaverSquareViewOf i.1 (x i.1)
+              beaverSquareViewOf i.val (x i.val)
                 { r := rI i
-                  s := z i.1 - baseTerm i.1 d (rI i) }
+                  s := z i.val - baseTerm i.val d (rI i) }
                 msgs,
              z) := by
     simp only [pmf_norm, idealJoint, sharedSquareFunctionality, beaverSquareSim, bind_pure_comp,
@@ -512,28 +512,29 @@ theorem perfectSemiHonestPrivateProper_beaverSquare (p m : ℕ) [NeZero p] :
     ProbComp.sum_completeSharesErase j₀ _ sE
   have hz_sum : ∑ i : Fin m, z i = target :=
     sum_beaverSquareShare_eq_sq x t hs_sum
-  have hzE : (fun k : E => baseTerm k.1 d (r k.1) + sE k) = E.restrict z := by
+  have hzE : (fun k : E => baseTerm k.val d (r k.val) + sE k) = E.restrict z := by
     ext ⟨k, hk⟩
-    have hne : k ≠ j₀ := (Finset.mem_erase.mp hk).1
+    have hne : k ≠ j₀ := (Finset.mem_erase.mp hk).left
     have hsk : s k = sE ⟨k, hk⟩ := by simp [s, ProbComp.completeSharesErase, hne]
     simp [Finset.restrict, z, beaverSquareShare, baseTerm, t, hsk, add_assoc]
   have hz_eq :
-      ProbComp.completeSharesErase j₀ target (fun k : E => baseTerm k.1 d (r k.1) + sE k) = z := by
+      ProbComp.completeSharesErase j₀ target
+          (fun k : E => baseTerm k.val d (r k.val) + sE k) = z := by
     rw [hzE]
     exact ProbComp.completeSharesErase_restrict_erase j₀ hz_sum
   change (fun i : I =>
-      beaverSquareViewOf i.1 (x i.1)
-        { r := r i.1
+      beaverSquareViewOf i.val (x i.val)
+        { r := r i.val
           s := ProbComp.completeSharesErase j₀ target
-              (fun k : E => baseTerm k.1 d (r k.1) + sE k) i.1 -
-            baseTerm i.1 d (r i.1) }
+              (fun k : E => baseTerm k.val d (r k.val) + sE k) i.val -
+            baseTerm i.val d (r i.val) }
         msgs,
-    ProbComp.completeSharesErase j₀ target (fun k : E => baseTerm k.1 d (r k.1) + sE k)) =
-    (fun i : I => beaverSquareViewOf i.1 (x i.1) (t i.1) msgs, z)
+    ProbComp.completeSharesErase j₀ target (fun k : E => baseTerm k.val d (r k.val) + sE k)) =
+    (fun i : I => beaverSquareViewOf i.val (x i.val) (t i.val) msgs, z)
   rw [hz_eq]
   refine Prod.ext (funext fun i => ?_) rfl
   dsimp only
-  have hs_i : z i.1 - baseTerm i.1 d (r i.1) = (t i.1).s := by
+  have hs_i : z i.val - baseTerm i.val d (r i.val) = (t i.val).s := by
     simp [z, beaverSquareShare, baseTerm, t]
   rw [hs_i]
 
@@ -566,7 +567,7 @@ squaring pair `sq = (⟨r⟩, ⟨s⟩)` and public masked difference `d` (claime
 theorem Valid.authSquareOnline {p n : ℕ} [NeZero n] {alpha : ZMod p}
     {sq : AuthSquare p n} (d : ZMod p) (hsq : sq.Valid alpha) :
     (authSquareOnline sq d).Valid alpha :=
-  AuthShare.Valid.addConst (d * d) ((AuthShare.Valid.smul (2 * d) hsq.1).add hsq.2)
+  AuthShare.Valid.addConst (d * d) ((AuthShare.Valid.smul (2 * d) hsq.left).add hsq.right)
 
 /-- Each party `i`'s value share in `authSquareOnline` agrees with `beaverSquareShare` applied to
 `⟨sq.r.valShares i, sq.s.valShares i⟩`. -/
@@ -605,7 +606,8 @@ theorem Valid.authSquareSacrificePair {p n : ℕ} [NeZero n] {alpha : ZMod p}
     (hsq : sq.Valid alpha) (haux : sqAux.Valid alpha) :
     (authSquareSacrificePair sq sqAux t rho).Valid alpha :=
   AuthShare.Valid.addConst (-(rho * rho))
-    (((AuthShare.Valid.smul (t * t) hsq.2).sub haux.2).sub (AuthShare.Valid.smul (2 * rho) haux.1))
+    (((AuthShare.Valid.smul (t * t) hsq.right).sub haux.right).sub
+      (AuthShare.Valid.smul (2 * rho) haux.left))
 
 /-- Exact secret algebraic identity for `authSquareSacrificePair`: when
 `rho = t * sq.r.secret - sqAux.r.secret`, the reconstructed secret equals
@@ -640,10 +642,10 @@ theorem eval_squareSacrificePairGame_le {q : ℕ} [Fact (Nat.Prime q)]
   have hcard : S.card ≤ 2 := by
     by_cases hne : S.Nonempty
     · obtain ⟨t₀, ht₀⟩ := hne
-      have ht₀eq : t₀ * t₀ * Δ₁ = Δ₂ := (Finset.mem_filter.mp ht₀).2
+      have ht₀eq : t₀ * t₀ * Δ₁ = Δ₂ := (Finset.mem_filter.mp ht₀).right
       have hsub : S ⊆ ({t₀, -t₀} : Finset (ZMod q)) := by
         intro t ht
-        have hteq : t * t * Δ₁ = t₀ * t₀ * Δ₁ := ((Finset.mem_filter.mp ht).2).trans ht₀eq.symm
+        have hteq : t * t * Δ₁ = t₀ * t₀ * Δ₁ := ((Finset.mem_filter.mp ht).right).trans ht₀eq.symm
         have hsq : t * t = t₀ * t₀ := mul_right_cancel₀ hΔ hteq
         have hdiff : (t - t₀) * (t + t₀) = 0 := by linear_combination hsq
         rcases mul_eq_zero.mp hdiff with h1 | h2
@@ -687,7 +689,7 @@ theorem Valid.authSquareSacrificeTriple {p n : ℕ} [NeZero n] {alpha : ZMod p}
     (hsq : sq.Valid alpha) (ha : sa.Valid alpha) (hb : sb.Valid alpha) (hc : sc.Valid alpha) :
     (authSquareSacrificeTriple sq sa sb sc t rho tau).Valid alpha :=
   AuthShare.Valid.addConst (-(rho * tau))
-    ((((AuthShare.Valid.smul t hsq.2).sub hc).sub (AuthShare.Valid.smul rho hb)).sub
+    ((((AuthShare.Valid.smul t hsq.right).sub hc).sub (AuthShare.Valid.smul rho hb)).sub
       (AuthShare.Valid.smul tau ha))
 
 /-- Exact secret algebraic identity for `authSquareSacrificeTriple`: when
@@ -855,16 +857,16 @@ private noncomputable def unitSquareRootEquiv {q : ℕ} [Fact (Nat.Prime q)] (hq
       (⟨(u : ZMod q) * u, u, rfl⟩,
        decide (randBitOfSquare q (canonicalSqrt q ((u : ZMod q) * u)) u = 1))
     invFun := fun p =>
-      let c : ZMod q := canonicalSqrt q p.1.1
-      have hc2 : c * c = p.1.1 := canonicalSqrt_sq (by
-        obtain ⟨u, hu⟩ := p.1.2
+      let c : ZMod q := canonicalSqrt q p.fst.val
+      have hc2 : c * c = p.fst.val := canonicalSqrt_sq (by
+        obtain ⟨u, hu⟩ := p.fst.property
         exact ⟨u, hu⟩)
       have hc0 : c ≠ 0 := by
-        obtain ⟨u, hu⟩ := p.1.2
+        obtain ⟨u, hu⟩ := p.fst.property
         intro h0
         rw [h0, zero_mul, ← hu] at hc2
         exact u.ne_zero (mul_self_eq_zero.mp hc2.symm)
-      Units.mk0 (if p.2 then c else -c) (by split_ifs <;> simp [hc0])
+      Units.mk0 (if p.snd then c else -c) (by split_ifs <;> simp [hc0])
     left_inv := fun u => by
       have hu2 : canonicalSqrt q ((u : ZMod q) * u) * canonicalSqrt q ((u : ZMod q) * u) =
           (u : ZMod q) * u :=
@@ -946,7 +948,7 @@ theorem eval_randBitOfSquare_uniform {q : ℕ} [Fact (Nat.Prime q)] (hq : q ≠ 
     (PMF.uniformOfFintype (ZMod q)ˣ).map
       (fun u : (ZMod q)ˣ => randBitOfSquare q (canonicalSqrt q ((u : ZMod q) * u)) u) =
       (PMF.uniformOfFintype Bool).map fun b => if b then (1 : ZMod q) else 0 := by
-  let f : SquareRooted q × Bool → ZMod q := fun p => if p.2 then 1 else 0
+  let f : SquareRooted q × Bool → ZMod q := fun p => if p.snd then 1 else 0
   have hcomp :
       (fun u : (ZMod q)ˣ => randBitOfSquare q (canonicalSqrt q ((u : ZMod q) * u)) u) =
         f ∘ fun u : (ZMod q)ˣ =>

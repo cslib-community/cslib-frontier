@@ -79,7 +79,7 @@ theorem beaverSquareProtocol_zmod11_correct
         (beaverSquareSchedule 11 3) i) × ((i : Fin 3) → ZMod 11)}
     (hres : res ∈ ((beaverSquareProtocol 11 3).evalWith (squareTripleWorld 11 3)
       sampleInput11).support) :
-    (∑ i : Fin 3, res.2 i) = (∑ i : Fin 3, sampleInput11 i) * (∑ i : Fin 3, sampleInput11 i) :=
+    (∑ i : Fin 3, res.snd i) = (∑ i : Fin 3, sampleInput11 i) * (∑ i : Fin 3, sampleInput11 i) :=
   sum_output_beaverSquareProtocol sampleInput11 hres
 
 /-! ### 2. SPDZ `AuthSquare` online squaring and sacrifice checks -/
@@ -107,8 +107,8 @@ theorem spdz_authSquareOnline_zmod11 :
     (authSquareOnline spdzSq11 d).Valid authAlpha11 ∧
       (authSquareOnline spdzSq11 d).secret = spdzX11.secret * spdzX11.secret := by
   have hv := spdzSq11_valid_and_isSquare
-  exact ⟨Valid.authSquareOnline _ hv.1,
-    secret_authSquareOnline_eq_sq spdzX11 spdzSq11 _ rfl hv.2⟩
+  exact ⟨Valid.authSquareOnline _ hv.left,
+    secret_authSquareOnline_eq_sq spdzX11 spdzSq11 _ rfl hv.right⟩
 
 theorem spdz_pair_sacrifice_zmod7_soundness :
     Pr[squareSacrificePairGame 7 (1 : ZMod 7) (1 : ZMod 7)] ≤ 2 / 7 := by
@@ -127,7 +127,8 @@ theorem spdz_authSquareSacrificePair_residual_zero :
     let rho := t * spdzSq11.r.secret - spdzSq11.r.secret
     (authSquareSacrificePair spdzSq11 spdzSq11 t rho).Valid authAlpha11 ∧
       (authSquareSacrificePair spdzSq11 spdzSq11 t rho).secret = 0 :=
-  ⟨Valid.authSquareSacrificePair _ _ spdzSq11_valid_and_isSquare.1 spdzSq11_valid_and_isSquare.1,
+  ⟨Valid.authSquareSacrificePair _ _
+      spdzSq11_valid_and_isSquare.left spdzSq11_valid_and_isSquare.left,
     by decide⟩
 
 /-! ### 3. Odd-prime random-bit generation and conditional uniformity -/
@@ -149,7 +150,7 @@ theorem randBitOfSquare_zmod7_fiber_two :
     let c := canonicalSqrt 7 (2 : ZMod 7)
     (3 : ZMod 7) * 3 = 2 ∧ (4 : ZMod 7) * 4 = 2 ∧
       randBitOfSquare 7 c 3 = 1 ∧ randBitOfSquare 7 c 4 = 0 := by
-  have hc : canonicalSqrt 7 (2 : ZMod 7) = 3 := canonicalSqrt_zmod7_two.1
+  have hc : canonicalSqrt 7 (2 : ZMod 7) = 3 := canonicalSqrt_zmod7_two.left
   have h3ne : (3 : ZMod 7) ≠ 0 := by decide
   have h2ne : (2 : ZMod 7) ≠ 0 := by decide
   have h35 : (3 : ZMod 7) * 5 = 1 := by decide
@@ -197,7 +198,7 @@ theorem randBitAuthShare_zmod11_valid :
       canonicalSqrt 11 (spdzSq11.r.secret * spdzSq11.r.secret) =
       spdzSq11.r.secret * spdzSq11.r.secret :=
     canonicalSqrt_sq ⟨spdzSq11.r.secret, rfl⟩
-  refine ⟨Valid.randBitAuthShare _ spdzSq11_valid_and_isSquare.1.1, ?_⟩
+  refine ⟨Valid.randBitAuthShare _ spdzSq11_valid_and_isSquare.left.left, ?_⟩
   rw [secret_randBitAuthShare_eq]
   exact randBitOfSquare_mem_zero_one (q := 11) (by decide) hr hsq
 
