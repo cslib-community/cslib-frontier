@@ -6305,6 +6305,7 @@ public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordGame
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordReduction
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordSecurity
 public import CslibFrontier.Crypto.Protocols.KEM.MLKEM
+public import CslibFrontier.Crypto.Protocols.KZG
 public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman
 public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Instantiations
 public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Nonce
