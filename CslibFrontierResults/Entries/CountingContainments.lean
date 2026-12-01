@@ -10,6 +10,9 @@ import CslibFrontier.Computability.Complexity.Classes.BPPpath.ApproximateCountin
 import CslibFrontier.Computability.Complexity.Classes.BQP.Nondeterministic
 import CslibFrontier.Computability.Complexity.Classes.PostBQP
 import CslibFrontier.Computability.Complexity.Classes.QMA.Counting
+import CslibFrontier.Computability.Complexity.RealAlgebraic.ETRCounting
+import CslibFrontier.Computability.Complexity.RealAlgebraic.SharedCircuitCounting
+import CslibFrontier.Computability.Complexity.RealAlgebraic.TwoBlockCounting
 
 /-!
 # Counting characterizations and containments for encoded decision languages
@@ -75,3 +78,55 @@ register_result "bpppath-subset-bpp-with-sat-oracle" where
     3/4 on members and at most 1/4 on nonmembers. Independent estimates yield a bounded-error \
     decision procedure with the encoded NP-complete SAT language as its oracle. The paper \
     presents BPPpath using nondeterministic machines with variable path lengths."
+
+register_result "etr-and-exists-real-in-counting-level-26" where
+  title := "ETR and ∃ℝ are contained in C₂₆P"
+  topic := "counting complexity"
+  sources := [
+    { paper := OpenAI2026CountingHierarchy, theorem := "Theorem A.1",
+      locator := "October 4, 2026 revision, p. 30" }
+  ]
+  theorems := [
+    Cslib.Complexity.etr_mem_CountingLevel,
+    Cslib.Complexity.existsReal_subset_CountingLevel
+  ]
+  scope := "The preprint uses an arithmetic-circuit encoding. The Lean result uses flat \
+    constructor words for integer terms and Boolean formulas, rejecting malformed bit words. \
+    The class result applies to languages polynomial-time many-one reducible to this encoded \
+    ETR language under any supplied input encoding."
+
+register_result "exists-forall-real-in-counting-level-60" where
+  title := "Encoded existential–universal real truth and ∃∀ℝ are contained in C₆₀P"
+  topic := "counting complexity"
+  sources := [
+    { paper := LeanCannyRealCounting2026,
+      theorem := "ExistsForall.mem_CountingLevel and ExistsForall.realClass_subset_CountingLevel",
+      locator := "ExistsForallUpperBound.lean, lines 77–95" }
+  ]
+  theorems := [
+    Cslib.Complexity.existsForallTheory_mem_CountingLevel,
+    Cslib.Complexity.existsForallReal_subset_CountingLevel
+  ]
+  scope := "The native sentence word pairs a unary existential-block length with a flat \
+    Boolean matrix of integer polynomial comparisons. Malformed frames and matrix words are \
+    rejected. The class bound applies under any supplied input encoding via polynomial-time \
+    many-one reduction to this language. The explicit level 60 is from the pinned Lean source."
+
+register_result "shared-real-circuit-counting-bounds" where
+  title := "Counting bounds for polynomial-time generated shared real circuits"
+  topic := "counting complexity"
+  sources := [
+    { paper := LeanCannyRealCounting2026,
+      theorem := "RealCircuit.generated_feasibility_mem_CountingLevel and \
+        RealCircuit.generated_mem_CountingLevel",
+      locator := "RealCircuit.lean, lines 149–171 and 201–217" }
+  ]
+  theorems := [
+    Cslib.Complexity.RealAlgebraic.realCircuitFeasibility_mem_CountingLevel,
+    Cslib.Complexity.RealAlgebraic.realCircuitTwoBlock_mem_CountingLevel
+  ]
+  scope := "Feasibility is in C₂₆P and two-block truth is in C₆₀P for typed arithmetic program \
+    families with polynomial-time writers for the exact gate-equation list and Boolean matrix. \
+    The two-block transfer also takes a polynomial-time writer for the unary existential-block \
+    length. The native guard conjoins one equation per gate, and gate values join the universal \
+    block in the two-block case."
