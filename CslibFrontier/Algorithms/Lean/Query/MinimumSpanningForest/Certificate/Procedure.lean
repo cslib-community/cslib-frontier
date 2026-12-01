@@ -319,6 +319,25 @@ theorem mem_calls_of_mem_calls_child {inst c : Instance V E} {i : ℕ}
   simp only [hS, ↓reduceIte, List.mem_cons, List.mem_flatMap, List.mem_range]
   exact Or.inr ⟨i, hi, by simpa [hlt] using hc⟩
 
+/-- A property of instances inherited by the children holds at every call of the recursion. -/
+theorem forall_mem_calls {P : Instance V E → Prop}
+    (hP : ∀ c, P c → c.edges ≠ ∅ → ∀ i, P (child cfg o c i)) {inst : Instance V E}
+    (h : P inst) : ∀ c ∈ calls cfg o inst, P c := by
+  induction hn : #inst.vertices using Nat.strong_induction_on generalizing inst with
+  | _ n ih =>
+    subst hn
+    intro c hc
+    rw [calls_eq] at hc
+    split at hc
+    · rw [List.mem_singleton.1 hc]; exact h
+    rename_i hS
+    rcases List.mem_cons.1 hc with rfl | hc
+    · exact h
+    obtain ⟨i, -, hi⟩ := List.mem_flatMap.1 hc
+    split at hi
+    · exact ih _ ‹_› (hP inst h hS i) rfl c hi
+    · cases hi
+
 /-! ### Structural facts -/
 
 /-- The vertex set and the ends of the state never change. -/
@@ -463,6 +482,18 @@ theorem sum_map_calls {M : Type*} [AddCommMonoid M] (f : Instance V E → M) (in
     (child cfg o inst i).edges = {e ∈ acting cfg inst i | estimate cfg o inst i e = .project} :=
   rfl
 
+/-- The child edges of round `i` are edges of the call. -/
+theorem child_edges_subset {cfg : Config V E} {o : {ι : Type} → LEQuery E ι → ι}
+    {inst : Instance V E} {i : ℕ} : (child cfg o inst i).edges ⊆ inst.edges := fun _ he => by
+  rw [edges_child, mem_filter, acting, mem_filter] at he
+  exact he.1.1
+
+/-- The edges of every call are edges of the root call. -/
+theorem edges_subset_of_mem_calls {inst c : Instance V E} (hc : c ∈ calls cfg o inst) :
+    c.edges ⊆ inst.edges :=
+  forall_mem_calls cfg o (P := fun c => c.edges ⊆ inst.edges)
+    (fun _ hc _ _ => child_edges_subset.trans hc) subset_rfl c hc
+
 /-- **Projected edges are not self-loops.** -/
 theorem not_isDiag_child_ends (inst : Instance V E) (i : ℕ) {e : E}
     (he : e ∈ (child cfg o inst i).edges) : ¬((child cfg o inst i).ends e).IsDiag := by
@@ -490,6 +521,12 @@ theorem sum_card_finds_add_card_child_edges (inst : Instance V E) :
     simp only [mem_union, mem_filter]
     cases estimate cfg o inst i e <;> simp
   · exact disjoint_filter.2 fun e _ h1 h2 => by rw [h1] at h2; cases h2
+
+/-- Each edge enters at most one child (§3.6, p. 23). -/
+theorem sum_card_child_edges_le (inst : Instance V E) :
+    ∑ i ∈ range (levelT cfg.γ inst.level ^ 2), #(child cfg o inst i).edges ≤ #inst.edges := by
+  rw [← sum_card_finds_add_card_child_edges cfg o inst]
+  exact sum_le_sum fun i _ => Nat.le_add_left _ _
 
 /-- **The batch of a block** is the union of the edges sent to it by its rounds so far: at the
 start of round `i`, the rounds of its block before `i`. -/

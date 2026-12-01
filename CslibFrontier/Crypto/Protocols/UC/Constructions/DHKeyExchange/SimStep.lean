@@ -64,7 +64,7 @@ open Cslib.Probability Turing.MultiTapeTM
 /-! ### Binary state codec for `DhSimState` -/
 
 /-- Binary encoding of `DhExps` in declaration field order `(exp0, exp1)` via
-`encPair encNat encNat`: framed **binary** `encNat e.exp0` followed by undelimitd **binary**
+`encPair encNat encNat`: framed **binary** `encNat e.exp0` followed by unframed **binary**
 `encNat e.exp1`. -/
 enc_structure encDhExps : DhExps where
   exp0 : encNat, exp1 : encNat
@@ -76,7 +76,7 @@ private def dhExpsDecoder : Decoder encDhExps :=
 
 /-- Binary encoding of `AuthSlot` in declaration field order `(msg, released)` via
 `encPair (encOption encBits) encBool`: framed optional raw bit-string `encOption encBits t.msg`
-(`none ↦ []`, `some w ↦ true :: w`, framed via `frame`) followed by the undelimitd one-bit flag
+(`none ↦ []`, `some w ↦ true :: w`, framed via `delimit`) followed by the unframed one-bit flag
 `encBool t.released = [t.released]`. Because `(encBool b).length = 1` for both `b`, toggling
 `released` preserves encoded length `2 * (encOption encBits t.msg).length + 2`. -/
 enc_structure encAuthSlot : AuthSlot where
@@ -89,7 +89,7 @@ private def authSlotDecoder : Decoder encAuthSlot :=
 
 /-- Binary encoding of `DuplexState` in declaration field order `(secParam, slot0, slot1)` via
 `encPair encNat (encPair encAuthSlot encAuthSlot)`: framed **binary** `encNat d.secParam` (not
-unary `encUnary`), framed `encAuthSlot d.slot0`, and undelimitd `encAuthSlot d.slot1`. -/
+unary `encUnary`), framed `encAuthSlot d.slot0`, and unframed `encAuthSlot d.slot1`. -/
 enc_structure encDuplexState : DuplexState where
   secParam : encNat, slot0 : encAuthSlot, slot1 : encAuthSlot
 
@@ -101,7 +101,7 @@ private def duplexStateDecoder : Decoder encDuplexState :=
 
 /-- Binary encoding of `DhSimState` in declaration field order `(exps, auth)` via
 `encPair (encOption encDhExps) encDuplexState`: framed `encOption encDhExps s.exps`
-(`none ↦ []`, `some e ↦ true :: encDhExps e`) followed by undelimitd `encDuplexState s.auth`. -/
+(`none ↦ []`, `some e ↦ true :: encDhExps e`) followed by unframed `encDuplexState s.auth`. -/
 enc_structure encDhSimState : DhSimState where
   exps : (encOption encDhExps), auth : encDuplexState
 
@@ -400,7 +400,7 @@ theorem computable_duplexRouted :
       (f := fun p : (Finset (Fin 2) × DuplexState) × (Fin 2 × AuthInput) =>
         (p.1, (p.2.1, match p.2.2 with | .recv => none | .send w => some w)))
       fun ⟨c, i, x⟩ => by
-        change frame (ctxEnc c) ++ _ = frame (ctxEnc c) ++ _
+        change delimit (ctxEnc c) ++ _ = delimit (ctxEnc c) ++ _
         rw [duplexPartyPort_query]; rfl)).of_enc_eq fun ⟨⟨C, d⟩, i, x⟩ => ?_
     apply congrArg resEnc
     by_cases hm : i ∈ C <;> fin_cases i <;> cases x <;>
@@ -442,7 +442,7 @@ theorem computable_duplexRouted :
           | .leak i => (false, decide (i = 1))
           | .release i => (true, decide (i = 1))))
       fun ⟨c, q⟩ => by
-        change frame (ctxEnc c) ++ _ = frame (ctxEnc c) ++ _
+        change delimit (ctxEnc c) ++ _ = delimit (ctxEnc c) ++ _
         rw [duplexBackdoorPort_query]; rfl)).of_enc_eq fun ⟨⟨C, d⟩, q⟩ => ?_
     apply congrArg resEnc
     cases q with

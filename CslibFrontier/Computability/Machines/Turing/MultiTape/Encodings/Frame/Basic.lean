@@ -33,13 +33,4 @@ public lemma delimit_replicate_true (n : ℕ) :
   | zero => rfl
   | succ n ih => simp [List.replicate_succ, ih, Nat.mul_succ]
 
-/-! Former names. Nothing here uses them; they are kept for changes in preparation that use only
-these, and removed by the next part of #7738. -/
-
-/-- The former name of `Cslib.Encoding.delimit`. -/
-public abbrev frame : List Bool → List Bool := Cslib.Encoding.delimit
-
-public lemma length_frame (w : List Bool) : (frame w).length = 2 * w.length + 1 :=
-  Cslib.Encoding.length_delimit w
-
 end Turing.MultiTapeTM
