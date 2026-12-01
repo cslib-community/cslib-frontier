@@ -25,7 +25,7 @@ or bridge participates in their statements or derivations.
 
 * `ComputableInPolyTime.comp`, `.trans`, `.pair`, `.ite`, `.foldl`: direct closure rules.
 * `ComputableInPolyTime.fst`, `.snd`: ordinary encoded-pair projections.
-* `ComputableInPolyTime.frame`, `.unframe`, `.dropFrame`: total word framing and parsers.
+* `ComputableInPolyTime.delimit`, `.undelimit`, `.dropDelimited`: total word framing and parsers.
 -/
 
 public section
@@ -59,18 +59,18 @@ private theorem of_computesPlain {f : α → β} {k : ℕ} {State : Type} [Finit
 
 /-- Frame a raw word with the existing streaming encoder. -/
 @[fun_prop]
-theorem frame : ComputableInPolyTime Turing.MultiTapeTM.frame encBits encBits :=
-  (ComputableInDegree.of_frame (fun _ => rfl)).computableInPolyTime
+theorem delimit : ComputableInPolyTime Cslib.Encoding.delimit encBits encBits :=
+  (ComputableInDegree.of_delimit (fun _ => rfl)).computableInPolyTime
 
 /-- Read the first framed word, including incomplete or malformed inputs. -/
 @[fun_prop]
-theorem unframe : ComputableInPolyTime Turing.MultiTapeTM.unframe encBits encBits :=
-  (ComputableInDegree.of_unframe (fun _ => rfl)).computableInPolyTime
+theorem undelimit : ComputableInPolyTime Cslib.Encoding.undelimit encBits encBits :=
+  (ComputableInDegree.of_undelimit (fun _ => rfl)).computableInPolyTime
 
 /-- Drop the first framed word, including incomplete or malformed inputs. -/
 @[fun_prop]
-theorem dropFrame : ComputableInPolyTime Turing.MultiTapeTM.dropFrame encBits encBits :=
-  (ComputableInDegree.of_dropFrame (fun _ => rfl)).computableInPolyTime
+theorem dropDelimited : ComputableInPolyTime Cslib.Encoding.dropDelimited encBits encBits :=
+  (ComputableInDegree.of_dropDelimited (fun _ => rfl)).computableInPolyTime
 
 /-- **Composition**, through the machine-level composition of tidy machines. The intermediate word
 is no longer than the time of the inner machine. -/
@@ -148,7 +148,7 @@ theorem ite {encC : Bool ↪ List Bool} {c : α → Bool} {f g : α → β}
     (sf := fun a => c₁ * ((encIn a).length + 1) ^ d₁)
     (tg := fun a => c₂ * ((encIn a).length + 1) ^ d₂)
     (sg := fun a => c₂ * ((encIn a).length + 1) ^ d₂)
-    h₀ (fun x => h₁ x.1) (fun x => h₂ x.1)
+    h₀ (fun x => h₁ x.val) (fun x => h₂ x.val)
   refine of_computesTidily (T := fun n =>
       c₀ * (n + 1) ^ d₀ + (c₁ * (n + 1) ^ d₁ + c₂ * (n + 1) ^ d₂) + k)
     (by fun_prop) h (fun a => ?_) (fun a => ?_) <;>

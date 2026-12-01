@@ -110,10 +110,10 @@ example : IsOraclePPTOn encBits encNat (fun w => OracleComp.interpret ProbOracle
 open Classical in
 /-- Binary search against the oracle of `k ≤ 5`, on codes `(u, k)`, finds `5` in three rounds. -/
 example (u : List Bool) :
-    OracleComp.interpret (m := Id) (languageOracle {w | ∃ k ≤ 5, w = encPair encBits encNat (u, k)})
+    OracleComp.interpret (m := Id) (languageOracle {w | ∃ k ≤ 5, w = encProd encBits encNat (u, k)})
       (BinarySearch.search u 3) = 5 :=
   BinarySearch.interpret_id_search (fun k => ⟨fun ⟨j, hj, h⟩ =>
-    (Prod.mk.inj ((encPair encBits encNat).injective h)).2 ▸ hj, fun hk => ⟨k, hk, rfl⟩⟩)
+    (Prod.mk.inj ((encProd encBits encNat).injective h)).2 ▸ hj, fun hk => ⟨k, hk, rfl⟩⟩)
     (by norm_num)
 
 /-! ### `FewP ⊆ SPP` -/
@@ -131,5 +131,13 @@ example : (Set.univ : Set (List Bool)) ∈ SPP encBits :=
 /-- A two-witness `FewP` certificate also places `Set.univ` in `SPP`. -/
 example : (Set.univ : Set (List Bool)) ∈ SPP encBits :=
   FewP_subset_SPP univ_mem_FewP_two
+
+/-- `SortedSubsets.encState` preserves the right-nested 5-tuple encoding of
+`SortedSubsets.State`. -/
+example (ok parity ended started : Bool) (prev : List Bool) :
+    SortedSubsets.encState ⟨ok, parity, ended, started, prev⟩ =
+      encProd encBool (encProd encBool (encProd encBool (encProd encBool encBits)))
+        (ok, parity, ended, started, prev) :=
+  rfl
 
 end CslibFrontierTests.ClassCorollaries

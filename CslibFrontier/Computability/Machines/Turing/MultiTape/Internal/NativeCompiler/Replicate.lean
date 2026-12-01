@@ -100,8 +100,8 @@ theorem unaryFrameExpand_seed (count : ℕ) :
         simp only [unaryFrameSeed, List.replicate_succ, List.flatten_cons]
       have hexpand :
           unaryFrameExpand ([true, false] ++ unaryFrameSeed count) =
-            frame (encBool true) ++ unaryFrameExpand (unaryFrameSeed count) := by
-        simp [unaryFrameExpand, frame]
+            delimit (encBool true) ++ unaryFrameExpand (unaryFrameSeed count) := by
+        simp [unaryFrameExpand, delimit]
       rw [hseed, hexpand, ih, List.replicate_succ, encList_cons]
 
 /-- Retained conversion from unary count to a standard framed list of true tokens. -/
@@ -127,7 +127,7 @@ variable {Value : Type u}
 
 /-- Stream emission callback for replication: emit one framed value. -/
 @[expose] def replicateEmitCompiler (encValue : Value ↪ List Bool) :
-    NativeCompiler Prod.fst (encPair encValue encBool) (encFramed encValue) :=
+    NativeCompiler Prod.fst (encPair encValue encBool) (encDelimited encValue) :=
   (framedValue encValue).comp (first encValue encBool)
 
 /-- Replication finalization emits no additional bits. -/
@@ -172,7 +172,7 @@ variable {Value : Type u}
     induction bits generalizing value with
     | nil => rfl
     | cons bit bits ih =>
-        simpa [List.replicate_succ, streamEmit, encFramed_apply, encList_cons] using ih value
+        simpa [List.replicate_succ, streamEmit, encDelimited_apply, encList_cons] using ih value
   · intro input j hj
     have hsup := Finset.le_sup
       (s := Finset.range input.2.length)

@@ -41,8 +41,8 @@ example (n : ℕ) : ComputableInPolyTime (encFormula_and_field1? n) (encFormula 
 
 example (α : Type) (enc : α ↪ List Bool) :
     ComputableInPolyTime (encTree_fork_payload? α enc) (encTree α enc)
-      (encOption (encPair (encTree α enc)
-        (encPair encBool (encPair (encTree α enc) (encPair enc (encTree α enc)))))) := by
+      (encOption (encProd (encTree α enc)
+        (encProd encBool (encProd (encTree α enc) (encProd enc (encTree α enc)))))) := by
   fun_prop
 
 example {γ : Type} {input : γ ↪ List Bool} (n : ℕ) {left right : γ → Term n}

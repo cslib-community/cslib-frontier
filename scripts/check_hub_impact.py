@@ -94,7 +94,7 @@ def scan_local_imports(path: Path) -> tuple[bool, list[HeaderImport]]:
         imp
         for imp in imports
         if imp.module == "CslibFrontier"
-        or imp.module.startswith(("CslibFrontier.", "CslibFrontierTests."))
+        or imp.module.startswith(("CslibFrontier.", "CslibFrontierTests.", "CslibFrontierKiCadTests."))
     ]
 
 
@@ -107,7 +107,7 @@ def build_reverse_graph(root: Path) -> tuple[ReverseGraph, int]:
     all_imp: dict[str, set[str]] = defaultdict(set)
     non_mod: set[str] = set()
     total = 0
-    for dirname in ("CslibFrontier", "CslibFrontierTests"):
+    for dirname in ("CslibFrontier", "CslibFrontierTests", "CslibFrontierKiCadTests"):
         base_dir = root / dirname
         if not base_dir.is_dir():
             continue

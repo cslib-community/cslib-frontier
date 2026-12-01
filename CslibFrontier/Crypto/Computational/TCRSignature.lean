@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.IndexedSignature.Double
 public import CslibFrontier.Crypto.Computational.NaorYungUOWHF
 public import CslibFrontier.Crypto.Computational.OneWayToSignature
-public import CslibFrontier.Crypto.Computational.TreeSignature.Security
+public import CslibFrontier.Crypto.Computational.TreeSignature.CoinHybrid
+import CslibFrontier.Crypto.Computational.TreeSignature.Security
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
@@ -516,7 +517,7 @@ private theorem computableInPolyTime_simRun_raw {k : ℕ} {Control : Type} [Fini
                 (IndexedSignatureScheme.requestDecoder.decode (cfg.channels ()).1).2.length ≤
                   ((cfg.channels ()).1).length := by
               simpa only [IndexedSignatureScheme.requestDecoder, Decoder.pair, Decoder.bits,
-                id_eq] using length_dropFrame_le (cfg.channels ()).1
+                id_eq] using length_dropDelimited_le (cfg.channels ()).1
             exact (hdrop.trans (hcfg.query ())).trans (Nat.le_succ _)
           · exact ⟨hcfg.receive () next [] (Nat.zero_le _), hq'⟩)
     (size := fun p => (2 * cCfg + 2) * (p.1.length + p.2.2.length + p.2.1.length + 1) + 2)

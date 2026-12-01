@@ -41,21 +41,21 @@ def echoProver (I : Type) : MaliciousProver I where
 /-- The echoing prover is uniform strict PPT for any index encoding. -/
 theorem isPPT_echoProver {I : Type} (encI : I ↪ List Bool) : (echoProver I).IsPPT encI where
   commit := (by fun_prop :
-    ComputableInPolyTime (fun p : I × List Bool => (p.2, p.2)) (encPair encI encBits)
-      (encPair encBits encBits)).isPPTOn
+    ComputableInPolyTime (fun p : I × List Bool => (p.2, p.2)) (encProd encI encBits)
+      (encProd encBits encBits)).isPPTOn
   respond := (by fun_prop :
     ComputableInPolyTime (fun p : I × List Bool × List Bool => p.2.2)
-      (encPair encI (encPair encBits encBits)) encBits).isPPTOn
+      (encProd encI (encProd encBits encBits)) encBits).isPPTOn
 
 /-- Schnorr's knowledge extractor for the echoing prover is uniform strict PPT. -/
 example (F : PrimeOrderGroupFamily) :
-    IsPPTOn (encPair (encPair encUnary F.encDesc) encBits) encBits
+    IsPPTOn (encProd (encProd encUnary F.encDesc) encBits) encBits
       (F.schnorrKnowledgeExtractor (echoProver _)) :=
   F.isPPTOn_schnorrKnowledgeExtractor (isPPT_echoProver _)
 
 /-- Lyubashevsky's knowledge extractor for the echoing prover is uniform strict PPT. -/
 example :
-    IsPPTOn (encPair encLyubashevskyParams encBits) encBits
+    IsPPTOn (encProd encLyubashevskyParams encBits) encBits
       (lyubashevskyKnowledgeExtractor (echoProver _)) :=
   isPPTOn_lyubashevskyKnowledgeExtractor (isPPT_echoProver _)
 
@@ -108,7 +108,7 @@ private theorem xorSimulator_isPPT : Simulator.IsPPT xorEncoding xorSimulator :=
   · exact (by fun_prop :
       ComputableInPolyTime
         (fun input : Unit × List Bool × List Bool => ([], List.zipWith xor input.2.2 input.2.1))
-        (encSimulatorWordInput encUnit) (encPair encBits encBits)).isPPTOn
+        (encSimulatorWordInput encUnit) (encProd encBits encBits)).isPPTOn
   · intro i y c
     simp [xorSimulator, xorEncoding, ProbComp.eval_pure]
 
@@ -241,7 +241,7 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (hDL : F.Discre
 /-- The rewinding knowledge extractor built from `efficientSpecialSoundness_andProof_schnorr` is
 uniform strict PPT on the echoing prover. -/
 example (F : PrimeOrderGroupFamily) :
-    IsPPTOn (encPair (F.schnorrEncoding.andProof F.schnorrEncoding).index encBits) encBits
+    IsPPTOn (encProd (F.schnorrEncoding.andProof F.schnorrEncoding).index encBits) encBits
       (knowledgeExtractor (F.schnorrEncoding.andProof F.schnorrEncoding)
         F.schnorrSampleChallenge
         (andExtractWord F.schnorrExtractWord F.schnorrExtractWord)
@@ -255,7 +255,7 @@ example (F : PrimeOrderGroupFamily) :
 /-- The rewinding knowledge extractor built from `efficientSpecialSoundness_orProof_schnorr` and
 `schnorrSubChallengeWord` is uniform strict PPT on the echoing prover. -/
 example (F : PrimeOrderGroupFamily) :
-    IsPPTOn (encPair (F.schnorrEncoding.orProof F.schnorrEncoding).index encBits) encBits
+    IsPPTOn (encProd (F.schnorrEncoding.orProof F.schnorrEncoding).index encBits) encBits
       (knowledgeExtractor (F.schnorrEncoding.orProof F.schnorrEncoding)
         F.schnorrSampleChallenge
         (orExtractWord F.schnorrSubChallengeWord F.schnorrExtractWord F.schnorrExtractWord)
@@ -288,7 +288,7 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) :
       (fun i => (F.schnorrProbFamily i).andProof (F.schnorrProbFamily i))
       (fun i x y => x.1 • F.generator i.2 = y.1 ∧ x.2 • F.generator i.2 = y.2)
       (F.schnorrEncoding.andProof F.schnorrEncoding)
-      (fun i => encPair (F.encScalar i.2) (F.encScalar i.2))
+      (fun i => encProd (F.encScalar i.2) (F.encScalar i.2))
       (fun n => (setup n).map (n, ·))
       (andSimulator F.schnorrSimulator F.schnorrSimulator)
       (fun _ => 0) ∧

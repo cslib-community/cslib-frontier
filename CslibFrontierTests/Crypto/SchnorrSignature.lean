@@ -110,20 +110,20 @@ example (F : PrimeOrderGroupFamily) (d : F.Desc) (α r : ZMod (F.order d))
   F.schnorrSigVerifyBits_schnorrSignCoins d α r msg roOut
 
 /-- Key generation is uniform strict PPT on `(1^n, d)`. -/
-example : IsPPTOn (encPair encUnary schnorrGroups.encDesc) (encPair encBits encBits)
+example : IsPPTOn (encProd encUnary schnorrGroups.encDesc) (encProd encBits encBits)
     (fun input => schnorrGroups.schnorrSigKeyGen input.1 input.2) :=
   schnorrGroups.isPPTOn_schnorrSigKeyGen
 
 /-- Deterministic signing from coins and RO output is computable in polynomial time. -/
 example : ComputableInPolyTime schnorrGroups.schnorrSignCoins
-    (encPair schnorrGroups.encDesc (encPair encBits (encPair encBits (encPair encBits encBits))))
-    (encPair encBits encBits) :=
+    (encProd schnorrGroups.encDesc (encProd encBits (encProd encBits (encProd encBits encBits))))
+    (encProd encBits encBits) :=
   schnorrGroups.computableInPolyTime_schnorrSignCoins
 
 /-- Deterministic bit-encoded verification is computable in polynomial time. -/
 example : ComputableInPolyTime schnorrGroups.schnorrSigVerifyBits
-    (encPair schnorrGroups.encDesc
-      (encPair encBits (encPair encBits (encPair (encPair encBits encBits) encBits))))
+    (encProd schnorrGroups.encDesc
+      (encProd encBits (encProd encBits (encProd (encProd encBits encBits) encBits))))
     encBool :=
   schnorrGroups.computableInPolyTime_schnorrSigVerifyBits
 

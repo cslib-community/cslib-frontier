@@ -244,7 +244,7 @@ class MathlibCacheTests(unittest.TestCase):
 
 class WorkflowWiringTests(unittest.TestCase):
     def test_only_optional_cache_step_is_relaxed_and_validation_remains(self):
-        for name in ("lean_action_ci.yml", "docs.yml"):
+        for name in ("lean_action_ci.yml", "docs.yml", "daily-lint.yml"):
             with self.subTest(workflow=name):
                 text = (REPO / ".github/workflows" / name).read_text()
                 install = "      - uses: ./.github/actions/install-lean\n"

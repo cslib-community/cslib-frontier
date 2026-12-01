@@ -75,7 +75,7 @@ security clause is used. -/
 theorem not_advicePRG_cons_false {α : Type} (enc : α ↪ List Bool) (a : α) :
     ¬ GMW.AdvicePRG enc (false :: ·) (· + 1) := by
   rintro ⟨-, -, h⟩
-  have htest : IsPPTOn (encPair (encInstanceWitnessAuxInput enc) encBits) encBool
+  have htest : IsPPTOn (encProd (encInstanceWitnessAuxInput enc) encBits) encBool
       fun x : (ℕ × (α × (List Bool × List Bool))) × List Bool => pure (x.2.headD false) :=
     ((ComputableInPolyTime.headD false).comp (ComputableInPolyTime.snd _ _)).isPPTOn
   have hneg := h _ htest (fun _ => a) (fun _ => []) (fun _ => [])
@@ -339,26 +339,26 @@ example {f : List Bool → List Bool} (hf : NonuniformOneWay f) :
       (Filter.Eventually.of_forall Pseudoentropy.EntropyGrid.four_steps_le_owf_gap)
   refine ⟨pair, savedPair, bound, common, choose, hchoose, ?_⟩
   simpa only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind] using
-    hsecure.negligible_encoded (encAdvice := Turing.MultiTapeTM.encPair
+    hsecure.negligible_encoded (encAdvice := Cslib.Encoding.encProd
         Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encUnary)
       (test := fun input => advisedWordDistinguisher ((input.1.1, input.1.2.1), input.2))
       (by unfold advisedWordDistinguisher; fun_prop)
 
 open Turing.MultiTapeTM in
-/-- The ThreeSource conclusion `IndistinguishableWithAdvice (fun n => encPair encBits encUnary
+/-- The ThreeSource conclusion `IndistinguishableWithAdvice (fun n => encProd encBits encUnary
 (advice n, choose n)) X Y`, whose tests read `(n, (advice, i))`, implies the former form with an
 indexed test reading `((n, advice), i)`: the named form loses no strength. -/
 example {X Y : ℕ → PMF (List Bool)} {advice : ℕ → List Bool} {choose : ℕ → ℕ}
-    (h : IndistinguishableWithAdvice (fun n => encPair encBits encUnary (advice n, choose n)) X Y) :
+    (h : IndistinguishableWithAdvice (fun n => encProd encBits encUnary (advice n, choose n)) X Y) :
     ∀ test : ℕ × List Bool → ℕ → List Bool → ProbComp Bool,
-      IsPPTOn (encPair (encPair (encPair encUnary encBits) encUnary) encBits)
+      IsPPTOn (encProd (encProd (encProd encUnary encBits) encUnary) encBits)
         encBool (fun ((a, i), word) => test a i word) →
       Negligible (fun n => Game.advantage
         ((X n).bind (fun word => ProbComp.eval (test (n, advice n) (choose n) word)))
         ((Y n).bind (fun word => ProbComp.eval (test (n, advice n) (choose n) word)))) := by
   intro test htest
   simpa only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind] using
-    h.negligible_encoded (encAdvice := encPair encBits encUnary)
+    h.negligible_encoded (encAdvice := encProd encBits encUnary)
       (test := fun input => test (input.1.1, input.1.2.1) input.1.2.2 input.2)
       (htest.preprocess (prepare := fun input : (ℕ × (List Bool × ℕ)) × List Bool =>
         (((input.1.1, input.1.2.1), input.1.2.2), input.2)) (by fun_prop))
@@ -368,12 +368,12 @@ open Turing.MultiTapeTM in
 `hsecure` hypotheses, so restating them requires nothing stronger. -/
 example {X Y : ℕ → PMF (List Bool)} {advice : ℕ → List Bool} {choose : ℕ → ℕ}
     (h : ∀ test : ℕ × List Bool → ℕ → List Bool → ProbComp Bool,
-      IsPPTOn (encPair (encPair (encPair encUnary encBits) encUnary) encBits)
+      IsPPTOn (encProd (encProd (encProd encUnary encBits) encUnary) encBits)
         encBool (fun ((a, i), word) => test a i word) →
       Negligible (fun n => Game.advantage
         ((X n).bind (fun word => ProbComp.eval (test (n, advice n) (choose n) word)))
         ((Y n).bind (fun word => ProbComp.eval (test (n, advice n) (choose n) word))))) :
-    IndistinguishableWithAdvice (fun n => encPair encBits encUnary (advice n, choose n)) X Y := by
+    IndistinguishableWithAdvice (fun n => encProd encBits encUnary (advice n, choose n)) X Y := by
   apply IndistinguishableWithAdvice.of_negligible_encoded
   intro test htest
   simpa only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind] using
@@ -400,8 +400,8 @@ example :
     if index = 0 then List.replicate (n + 1) false else seed.take (n + 1)
   have hcand : Turing.MultiTapeTM.ComputableInPolyTime
       (fun input : (ℕ × ℕ) × List Bool => candidate input.1.1 input.1.2 input.2)
-      (Turing.MultiTapeTM.encPair
-        (Turing.MultiTapeTM.encPair Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary)
+      (Cslib.Encoding.encProd
+        (Cslib.Encoding.encProd Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary)
         Turing.MultiTapeTM.encBits)
       Turing.MultiTapeTM.encBits := by
     dsimp only [candidate]

@@ -13,8 +13,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NAEThreeSAT
 public import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.Paddable
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Paddability of SAT and its variants
@@ -135,30 +134,19 @@ theorem forall_clause_pad {p : Clause ℕ → Prop} (hp : ∀ c : Clause ℕ, c.
 theorem computableInPolyTime_pad :
     ComputableInPolyTime (fun p : CNF ℕ × List Bool => pad p.1 p.2) (encPair encCNF encBits)
       encCNF := by
-  have hN : ComputableInPolyTime (fun p : CNF ℕ × List Bool => ofBits (p.2 ++ [true]))
-      (encPair encCNF encBits) encNat :=
-    ComputableInPolyTime.bitsToNat.comp
-      (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.snd encCNF encBits)
-        (ComputableInPolyTime.const [true]))
-  have htrue := hN.prod (ComputableInPolyTime.const (encOut := encBool) true)
-  have hfalse := hN.prod (ComputableInPolyTime.const (encOut := encBool) false)
-  have hclause := ComputableInPolyTime.cons' htrue
-    (ComputableInPolyTime.cons' hfalse
-      (ComputableInPolyTime.cons' htrue (ComputableInPolyTime.const [])))
-  exact ComputableInPolyTime.cons' hclause (ComputableInPolyTime.fst encCNF encBits)
+  polytime [pad, padClause, encCNF]
 
 /-- Reading back the padding is polynomial-time. -/
 theorem computableInPolyTime_unpad : ComputableInPolyTime unpad encCNF encBits := by
-  have hv : ComputableInPolyTime (fun φ : CNF ℕ => ((φ.headD []).headD (0, false)).1) encCNF
-      encNat := by
-    unfold encCNF
-    fun_prop
   have hbits : ComputableInPolyTime (fun φ : CNF ℕ => ((φ.headD []).headD (0, false)).1.bits)
-      encCNF encBits := hv.of_enc_eq fun _ => rfl
+      encCNF encBits :=
+    (by unfold encCNF; fun_prop :
+      ComputableInPolyTime (fun φ : CNF ℕ => ((φ.headD []).headD (0, false)).1)
+        encCNF encNat).of_enc_eq fun _ => rfl
   refine (ComputableInPolyTime.bitsTakeWithInput hbits
-    (ComputableInPolyTime.unary_sub' (ComputableInPolyTime.length_bits.comp hbits)
-      (ComputableInPolyTime.const 1))).of_enc_eq fun φ => ?_
-  simp only [unpad, encBits_apply, List.dropLast_eq_take, Function.comp_apply]
+    (count := fun φ : CNF ℕ => ((φ.headD []).headD (0, false)).1.bits.length - 1)
+    (by fun_prop)).of_enc_eq fun φ => ?_
+  simp only [unpad, encBits_apply, List.dropLast_eq_take]
 
 /-- A formula language invariant under padding is paddable. -/
 theorem paddable_of_pad_mem_iff {L : Set (CNF ℕ)} (h : ∀ φ y, pad φ y ∈ L ↔ φ ∈ L) :
