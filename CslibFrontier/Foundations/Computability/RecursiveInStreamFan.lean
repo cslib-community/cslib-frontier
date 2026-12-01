@@ -63,9 +63,13 @@ stage rests on compactness.
 ## References
 
 * [K. Weihrauch, *Computable Analysis: An Introduction*][Weihrauch2000]: background on type-2
-  machines, and on computable maps on compact sets.
+  machines, and on computable maps on compact sets; no locator verified.
 * [S. C. Kleene and R. E. Vesley, *The Foundations of Intuitionistic
-  Mathematics*][KleeneVesley1965]: background on the fan theorem and neighbourhood functions.
+  Mathematics*][KleeneVesley1965]: background on the fan theorem and neighbourhood functions; no
+  locator verified.
+
+The result is standard, but no source stating it in this form has been checked, so no locator is
+claimed.
 -/
 
 public section

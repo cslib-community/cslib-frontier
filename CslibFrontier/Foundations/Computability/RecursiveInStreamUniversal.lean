@@ -48,8 +48,13 @@ defined for every oracle, but the universal code computes it only for total orac
 
 ## References
 
+* [V. Brattka, G. Gherardi and A. Pauly, *Weihrauch Complexity in Computable
+  Analysis*][BrattkaGherardiPauly2018], Section 2 (p. 5): the standard representation of the
+  continuous partial maps on Baire space satisfies natural versions of the utm- and smn-theorems,
+  with details deferred to [Weihrauch2000]. The theorem here is the utm-theorem in the setting of
+  oracle codes, with the index carried by the first input entry instead of a tupled name.
 * [K. Weihrauch, *Computable Analysis: An Introduction*][Weihrauch2000]: background on type-2
-  machines and the universal machine theorem.
+  machines; no locator verified.
 -/
 
 public section
