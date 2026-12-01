@@ -11,8 +11,8 @@ public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Simulator
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
@@ -23,7 +23,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Foundations.Data.List.Lookup
 
@@ -115,9 +114,7 @@ private theorem uniformList_map_keyFn_permFn (k n s : ℕ) :
     rw [mul_one] at h
     have hcomp : perms = ((Equiv.arrowCongr (Equiv.refl (Wire n s))
         (Equiv.funUnique (Fin 1) Bool)) : _ → _) ∘
-          fun word i => BitString.ofList 1 (BitString.listRow 1 (Wire.equivFin n s i) word) := by
-      funext front w
-      rfl
+          fun word i => BitString.ofList 1 (BitString.listRow 1 (Wire.equivFin n s i) word) := rfl
     rw [hcomp, ← PMF.map_comp, h, PMF.uniformOfFintype_map_equiv]
   have hsplit : ∀ front, front.length = n + s → ∀ back : List Bool,
       ((keyFn k (front ++ back) : Wire n s × Bool → BitString (k + 1)),
@@ -148,91 +145,52 @@ private theorem uniformList_map_keyFn_permFn (k n s : ℕ) :
         rw [← hperms, ← hkeys, PMF.bind_map]
         simp only [PMF.map_comp, Function.comp_def]
     _ = _ := by
-        rw [← PMF.uniformOfFintype_map_equiv (Equiv.prodComm (Wire n s → Bool)
-          (Wire n s × Bool → BitString (k + 1))), ← Cslib.Probability.PMF.uniformOfFintype_prod,
-          PMF.map_bind]
-        simp only [PMF.map_comp, Function.comp_def, Equiv.prodComm_apply, Prod.swap_prod_mk]
+        relabel_uniform (Equiv.prodComm (Wire n s → Bool)
+          (Wire n s × Bool → BitString (k + 1)))
 
 variable (family : List Bool → List Bool → List Bool)
 
 /-- The real view on given coins is the typed view of the typed garbling with the keys and
 permutation bits read from the coins. -/
 private theorem prvViewWord_gb (k : ℕ) (f : ValidCircuit) {x : List Bool}
-    (hx : x.length = f.1.n) (coins : List Bool) :
+    (hx : x.length = f.val.n) (coins : List Bool) :
     (⟨((scheme family).gb k f coins).fn,
       (scheme family).encode ((scheme family).gb k f coins).encInfo x,
       ((scheme family).gb k f coins).decInfo⟩ : PrvView) =
       viewWord k _ ((garbleWith (toCircuit f) fullInterpretation
         (PRF.label (PRF.atLevel family (k + 1))) (slotTweak _ k) (keyFn k coins)
-        (permFn coins)).view (BitString.ofList f.1.n x)) := by
+        (permFn coins)).view (BitString.ofList f.val.n x)) := by
   rw [gb_eq_encodeGarbled]
   simp only [viewWord, encodeGarbled, garbleWith, Garbled.view, PrvView.mk.injEq, true_and,
     and_true]
-  exact projectiveEncode_labelBits (n := f.1.n) _ hx
+  exact projectiveEncode_labelBits (n := f.val.n) _ hx
 
 /-- **The real view is the typed real view.** For a valid circuit `f` and an input `x` of `f.n`
 bits, the real view `(F, X, d)` of the query `(f, x)` at parameter `k` is the typed view of the
 typed garbling of `toCircuit f`, with the keyed function and tweaks of the scheme, written as
 words. -/
-private theorem eval_prvView (k : ℕ) (f : ValidCircuit) {x : List Bool} (hx : x.length = f.1.n) :
+private theorem eval_prvView (k : ℕ) (f : ValidCircuit) {x : List Bool} (hx : x.length = f.val.n) :
     ProbComp.eval ((scheme family).prvView k ⟨f, x⟩) =
       (ProbComp.eval (garble (toCircuit f) fullInterpretation
         (PRF.label (PRF.atLevel family (k + 1))) (slotTweak _ k))).map
-          fun G => viewWord k _ (G.view (BitString.ofList f.1.n x)) := by
-  have hcoins : (scheme family).coins k f = (f.1.n + (toCircuit f).size) * (2 * (k + 1) + 1) := by
+          fun G => viewWord k _ (G.view (BitString.ofList f.val.n x)) := by
+  have hcoins : (scheme family).coins k f = (f.val.n + (toCircuit f).size) * (2 * (k + 1) + 1) := by
     rw [size_toCircuit]
     rfl
   simp only [Scheme.prvView, garble, bind_pure_comp, ProbComp.eval_map, ProbComp.eval_bind,
     Scheme.eval_garble, ProbComp.eval_uniform, hcoins, PMF.map_comp]
   have hfun : ((fun a : Scheme.Garbled => (⟨a.fn, (scheme family).encode a.encInfo x, a.decInfo⟩ :
       PrvView)) ∘ (scheme family).gb k f) =
-      (fun p : (Wire f.1.n (toCircuit f).size × Bool → BitString (k + 1)) ×
-          (Wire f.1.n (toCircuit f).size → Bool) => viewWord k _ ((garbleWith (toCircuit f)
+      (fun p : (Wire f.val.n (toCircuit f).size × Bool → BitString (k + 1)) ×
+          (Wire f.val.n (toCircuit f).size → Bool) => viewWord k _ ((garbleWith (toCircuit f)
         fullInterpretation (PRF.label (PRF.atLevel family (k + 1))) (slotTweak _ k) p.1
-          p.2).view (BitString.ofList f.1.n x))) ∘
-        (fun coins => ((keyFn k coins : Wire f.1.n (toCircuit f).size × Bool → _),
-          (permFn coins : Wire f.1.n (toCircuit f).size → Bool))) :=
+          p.2).view (BitString.ofList f.val.n x))) ∘
+        (fun coins => ((keyFn k coins : Wire f.val.n (toCircuit f).size × Bool → _),
+          (permFn coins : Wire f.val.n (toCircuit f).size → Bool))) :=
     funext fun coins => prvViewWord_gb family k f hx coins
   rw [hfun, ← PMF.map_comp, uniformList_map_keyFn_permFn,
     ← Cslib.Probability.PMF.uniformOfFintype_prod]
   simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-
-/-! ### Tweaks -/
-
-/-- **Distinct slots have distinct tweaks** while `8 q ≤ 2 ^ k`: slot `a` of row `ρ` of gate `g`
-has the tweak `8 g + 2 rowIndex ρ + a`, which is below `2 ^ k`. -/
-private theorem slotTweak_injective (k : ℕ) (f : ValidCircuit) (hk : 8 * f.1.q ≤ 2 ^ k) :
-    Function.Injective (slotTweak (toCircuit f).topology k) := by
-  have hbound : ∀ p : Slot (toCircuit f).topology,
-      8 * p.1.1 + 2 * rowIndex p.1.2 + p.2 < 2 ^ k := by
-    rintro ⟨⟨g, ρ⟩, a⟩
-    have hg : g.val < f.1.q := size_toCircuit f ▸ g.isLt
-    have hρ := rowIndex_lt_four (arity_topology_toCircuit f g) ρ
-    have ha : a.val < 2 := a.isLt.trans_eq (arity_topology_toCircuit f g)
-    dsimp only
-    omega
-  rintro ⟨⟨g, ρ⟩, a⟩ ⟨⟨g', ρ'⟩, a'⟩ h
-  have h' := congrArg List.ofFn h
-  simp only [slotTweak, tweak] at h'
-  rw [BitString.ofFn_ofList (BitString.length_lowBits _ _),
-    BitString.ofFn_ofList (BitString.length_lowBits _ _)] at h'
-  have heq := BitString.lowBits_injective_of_lt (hbound ⟨⟨g, ρ⟩, a⟩) (hbound ⟨⟨g', ρ'⟩, a'⟩) h'
-  dsimp only at heq
-  have hρ := rowIndex_lt_four (arity_topology_toCircuit f g) ρ
-  have hρ' := rowIndex_lt_four (arity_topology_toCircuit f g') ρ'
-  have ha : a.val < 2 := a.isLt.trans_eq (arity_topology_toCircuit f g)
-  have ha' : a'.val < 2 := a'.isLt.trans_eq (arity_topology_toCircuit f g')
-  have hgv : g.val = g'.val := by omega
-  have hg : g = g' := Fin.ext hgv
-  subst hg
-  have hi : rowIndex ρ = rowIndex ρ' := by omega
-  have hρeq : ρ = ρ' := by
-    rw [← testBit_rowIndex_of_eq_two (arity_topology_toCircuit f g) ρ,
-      ← testBit_rowIndex_of_eq_two (arity_topology_toCircuit f g) ρ', hi]
-  subst hρeq
-  have haeq : a = a' := Fin.ext (by omega)
-  subst haeq
-  rfl
 
 /-! ### Hybrid views on words -/
 
@@ -293,11 +251,11 @@ private theorem labelBits_plainRow (k : ℕ) (f : ValidCircuit) (kc : List Bool)
     (g : Fin (toCircuit f).size) (i : ℕ) :
     labelBits (plainRow (toCircuit f) fullInterpretation (keyFn k kc) (permFn kc)
         ⟨g, fun a => i.testBit ((toCircuit f).topology.arity g - 1 - a)⟩) =
-      labelOf k (f.1.n + f.1.q) kc (f.1.n + g)
-        (f.1.G (g.cast (size_toCircuit f)) (i.testBit 1 ^^ permOf kc (f.1.A (g.cast
-          (size_toCircuit f)) - 1)) (i.testBit 0 ^^ permOf kc (f.1.B (g.cast
-            (size_toCircuit f)) - 1)) ^^ permOf kc (f.1.n + g)) := by
-  have hq : f.1.n + (toCircuit f).size = f.1.n + f.1.q := by rw [size_toCircuit]
+      labelOf k (f.val.n + f.val.q) kc (f.val.n + g)
+        (f.val.G (g.cast (size_toCircuit f)) (i.testBit 1 ^^ permOf kc (f.val.A (g.cast
+          (size_toCircuit f)) - 1)) (i.testBit 0 ^^ permOf kc (f.val.B (g.cast
+            (size_toCircuit f)) - 1)) ^^ permOf kc (f.val.n + g)) := by
+  have hq : f.val.n + (toCircuit f).size = f.val.n + f.val.q := by rw [size_toCircuit]
   simp only [plainRow, Circuit.topology]
   rw [lines_toCircuit f g]
   simp only [fullSignature, fullInterpretation, Fin.isValue, Matrix.cons_val_zero,
@@ -306,32 +264,32 @@ private theorem labelBits_plainRow (k : ℕ) (f : ValidCircuit) (kc : List Bool)
   rfl
 
 /-- The value of wire `w` of `toCircuit f` on the input `x`. -/
-private theorem trace_wires (f : ValidCircuit) {x : List Bool} (hx : x.length = f.1.n)
-    (w : Wire f.1.n (toCircuit f).size) :
-    (toCircuit f).program.trace fullInterpretation (BitString.ofList f.1.n x) w =
-      wireBit f.1 x w.toNat := by
+private theorem trace_wires (f : ValidCircuit) {x : List Bool} (hx : x.length = f.val.n)
+    (w : Wire f.val.n (toCircuit f).size) :
+    (toCircuit f).program.trace fullInterpretation (BitString.ofList f.val.n x) w =
+      wireBit f.val x w.toNat := by
   rw [trace_toCircuit, BitString.ofFn_ofList hx, wireBit]
 
 /-- Row `i` of gate `g` of hybrid view `j`, with the keys, permutation bits and filler labels read
 from the coins and the answers `rs` in the target slots, as a word, is `hybRow`. -/
 private theorem labelBits_hybridView (k : ℕ) (f : ValidCircuit) {x : List Bool}
-    (hx : x.length = f.1.n) (j : ℕ) (kc sc : List Bool) {rs : List (List Bool)}
-    (hrs : ∀ w ∈ rs, w.length = k + 2) (hlen : 8 * f.1.q ≤ rs.length)
+    (hx : x.length = f.val.n) (j : ℕ) (kc sc : List Bool) {rs : List (List Bool)}
+    (hrs : ∀ w ∈ rs, w.length = k + 2) (hlen : 8 * f.val.q ≤ rs.length)
     (g : Fin (toCircuit f).size) {i : ℕ} (hi : i < 4) :
     labelBits ((hybridView (toCircuit f) fullInterpretation
-        (PRF.label (PRF.atLevel family (k + 1))) (slotTweak _ k) (BitString.ofList f.1.n x) j
+        (PRF.label (PRF.atLevel family (k + 1))) (slotTweak _ k) (BitString.ofList f.val.n x) j
         (keyFn k kc) (permFn kc) (simFillerRows k _ sc) (replyOracle k rs)).table
           (rowOf _ g i)) =
-      hybRow family k f.1 x j kc sc rs (g.cast (size_toCircuit f)) i := by
+      hybRow family k f.val x j kc sc rs (g.cast (size_toCircuit f)) i := by
   have harity := arity_topology_toCircuit f g
   have hw₀ : ((toCircuit f).topology.wires g ⟨0, by omega⟩).toNat =
-      f.1.A (g.cast (size_toCircuit f)) - 1 := by
+      f.val.A (g.cast (size_toCircuit f)) - 1 := by
     rw [toNat_wires_toCircuit]; rfl
   have hw₁ : ((toCircuit f).topology.wires g ⟨1, by omega⟩).toNat =
-      f.1.B (g.cast (size_toCircuit f)) - 1 := by
+      f.val.B (g.cast (size_toCircuit f)) - 1 := by
     rw [toNat_wires_toCircuit]; rfl
-  have hq : f.1.n + (toCircuit f).size = f.1.n + f.1.q := by rw [size_toCircuit]
-  have hg : g.val < f.1.q := size_toCircuit f ▸ g.isLt
+  have hq : f.val.n + (toCircuit f).size = f.val.n + f.val.q := by rw [size_toCircuit]
+  have hg : g.val < f.val.q := size_toCircuit f ▸ g.isLt
   have hreply : ∀ a < 2, labelBits (labelOfWord k (rs.getD (8 * g + 2 * i + a) [])) =
       rs.getD (8 * g + 2 * i + a) [] := by
     intro a ha
@@ -362,16 +320,16 @@ private theorem labelBits_hybridView (k : ℕ) (f : ValidCircuit) {x : List Bool
     · rw [apply_ite labelBits]
       refine ite_congr (propext ?_) (fun _ => ?_) (fun _ => ?_)
       · simp only [IsTarget, htb₀, activeColour, trace_wires f hx, permFn, hw₀, Bool.add_eq_xor]
-      · simp only [replyOracle, rowIndex_testBit_of_eq_two harity hi, add_zero]
-        exact hreply 0 (by omega)
+      · simpa only [replyOracle, rowIndex_testBit_of_eq_two harity hi, Fin.val_cast, add_zero] using
+          hreply 0 (by omega)
       · rw [← labelWord_ofFn, ofFn_keyFn, hw₀]
         simp only [slotTweak, ofFn_ofList_tweak, rowIndex_testBit_of_eq_two harity hi, htb₀, hq,
           Fin.val_cast]
     · rw [apply_ite labelBits]
       refine ite_congr (propext ?_) (fun _ => ?_) (fun _ => ?_)
       · simp only [IsTarget, htb₁, activeColour, trace_wires f hx, permFn, hw₁, Bool.add_eq_xor]
-      · simp only [replyOracle, rowIndex_testBit_of_eq_two harity hi]
-        exact hreply 1 (by omega)
+      · simpa only [replyOracle, rowIndex_testBit_of_eq_two harity hi, Fin.val_cast] using
+          hreply 1 (by omega)
       · rw [← labelWord_ofFn, ofFn_keyFn, hw₁]
         simp only [slotTweak, ofFn_ofList_tweak, rowIndex_testBit_of_eq_two harity hi, htb₁, hq,
           Fin.val_cast]
@@ -380,20 +338,20 @@ private theorem labelBits_hybridView (k : ℕ) (f : ValidCircuit) {x : List Bool
 of `f.n` bits and answers `rs` of `k + 2` bits to the tweaks of all slots, hybrid view `j` on words
 is the words of the typed hybrid view `j` of `toCircuit f`, with the keys, permutation bits and
 filler labels read from the coins and the answers in the target slots. -/
-private theorem hybViewWord_eq (k : ℕ) (f : ValidCircuit) {x : List Bool} (hx : x.length = f.1.n)
+private theorem hybViewWord_eq (k : ℕ) (f : ValidCircuit) {x : List Bool} (hx : x.length = f.val.n)
     (j : ℕ) (kc sc : List Bool) {rs : List (List Bool)} (hrs : ∀ w ∈ rs, w.length = k + 2)
-    (hlen : 8 * f.1.q ≤ rs.length) :
-    hybViewWord family k f.1 x j kc sc rs = viewWord k (toCircuit f).topology
+    (hlen : 8 * f.val.q ≤ rs.length) :
+    hybViewWord family k f.val x j kc sc rs = viewWord k (toCircuit f).topology
       (hybridView (toCircuit f) fullInterpretation (PRF.label (PRF.atLevel family (k + 1)))
-        (slotTweak _ k) (BitString.ofList f.1.n x) j (keyFn k kc) (permFn kc)
+        (slotTweak _ k) (BitString.ofList f.val.n x) j (keyFn k kc) (permFn kc)
         (simFillerRows k _ sc) (replyOracle k rs)) := by
   have hrow : ∀ (g : Fin (toCircuit f).size) (i : Fin 4),
       labelBits ((hybridView (toCircuit f) fullInterpretation
-        (PRF.label (PRF.atLevel family (k + 1))) (slotTweak _ k) (BitString.ofList f.1.n x) j
+        (PRF.label (PRF.atLevel family (k + 1))) (slotTweak _ k) (BitString.ofList f.val.n x) j
         (keyFn k kc) (permFn kc) (simFillerRows k _ sc) (replyOracle k rs)).table
-          (rowOf _ g i)) = hybRow family k f.1 x j kc sc rs (g.cast (size_toCircuit f)) i :=
+          (rowOf _ g i)) = hybRow family k f.val x j kc sc rs (g.cast (size_toCircuit f)) i :=
     fun g i => labelBits_hybridView family k f hx j kc sc hrs hlen g i.isLt
-  have hq : f.1.n + (toCircuit f).size = f.1.n + f.1.q := by rw [size_toCircuit]
+  have hq : f.val.n + (toCircuit f).size = f.val.n + f.val.q := by rw [size_toCircuit]
   simp only [hybViewWord, viewWord, encodeFn, encodeBody, PrvView.mk.injEq]
   refine ⟨?_, ?_, ?_⟩
   · simp only [gateWord_toCircuit, hrow]
@@ -412,11 +370,9 @@ private theorem hybViewWord_eq (k : ℕ) (f : ValidCircuit) {x : List Bool} (hx 
 /-- One step of collecting the oracle's answers at label parameter `k`: ask the tweak numbered by
 the answers collected so far, `lowBits k` of that number, and keep the first `k + 2` bits of the
 reply. Answer `8 g + 2 i + a` is then the answer to the tweak of slot `a` of row `i` of gate `g`. -/
-private def replyStep (k : ℕ) (rs : List (List Bool)) :
+private noncomputable def replyStep (k : ℕ) (rs : List (List Bool)) :
     WordOracleComp Unit (List (List Bool)) :=
-  (fun reply => rs ++ [reply]) <$> (List.take (k + 2) <$>
-    ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-      ((), BitString.lowBits k rs.length))
+  replyStepWord (k + 2) (BitString.lowBits k rs.length) rs
 
 /-- **The PRF reduction** for a `prv.sim` adversary `B`, at label parameter `k`, with step range
 `dyadicSize (P k)`: run `B`'s choice of a query `(f, x)`; when `x` has `f.n` bits, draw a step `j`,
@@ -426,25 +382,16 @@ noncomputable def prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary Valid
     (P : ℕ → ℕ) : OracleDistinguisher :=
   fun k _ => do
     let (query, state) ← ProbOracleComp.sample ((B k).choose ())
-    if query.input.length = query.fn.1.n then do
+    if query.input.length = query.fn.val.n then do
       let j ← ProbOracleComp.sample (ProbComp.sampleDyadicIndex (P k))
       let kc ← ProbOracleComp.sample
-        (BitString.sampleList ((query.fn.1.n + query.fn.1.q) * (2 * (k + 1) + 1)))
-      let sc ← ProbOracleComp.sample (BitString.sampleList (simCoinLen k query.fn.1.n query.fn.1.q))
-      let rs ← OracleComp.iterate (8 * query.fn.1.q) (replyStep k) []
+        (BitString.sampleList ((query.fn.val.n + query.fn.val.q) * (2 * (k + 1) + 1)))
+      let sc ← ProbOracleComp.sample
+        (BitString.sampleList (simCoinLen k query.fn.val.n query.fn.val.q))
+      let rs ← OracleComp.iterate (8 * query.fn.val.q) (replyStep k) []
       ProbOracleComp.sample ((B k).guess state
-        (some (hybViewWord family k query.fn.1 query.input j kc sc rs)))
+        (some (hybViewWord family k query.fn.val query.input j kc sc rs)))
     else ProbOracleComp.sample ((B k).guess state none)
-
-/-- Against a label table `T`, the word oracle of `labelCodec k` answers a `k`-bit request with the
-word of `T` at that tweak, and any other request with the empty word. -/
-private theorem wordOracle_labelCodec (k : ℕ) (T : BitString k → BitString (k + 1) × Bool)
-    (request : Unit × List Bool) :
-    (labelCodec k).wordOracle (fun t => (pure (T t) : ProbComp _)) request =
-      pure (if request.2.length = k then labelBits (T (BitString.ofList k request.2)) else []) := by
-  obtain ⟨⟨⟩, word⟩ := request
-  by_cases hword : word.length = k <;>
-    simp [OracleCodec.wordOracle, labelCodec, OracleCodec.bitString, hword, labelBits]
 
 /-- Against a label table `T`, collecting `c` answers gives the words of `T` at the tweaks
 `lowBits k 0`, ..., `lowBits k (c - 1)`. -/
@@ -454,27 +401,24 @@ private theorem run_iterate_replyStep (k : ℕ) (T : BitString k → BitString (
         ((labelCodec k).wordOracle fun t => pure (T t)) =
       pure ((List.range c).map fun idx =>
         labelBits (T (BitString.ofList k (BitString.lowBits k idx)))) := by
-  induction c with
-  | zero => simp
-  | succ c ih =>
-    rw [OracleComp.iterate_succ, ProbOracleComp.run_bind, ih, pure_bind]
-    simp only [replyStep, ProbOracleComp.run_map, ProbOracleComp.run_query, wordOracle_labelCodec,
-      BitString.length_lowBits, ite_true, map_pure, List.length_map, List.length_range,
-      List.range_succ, List.map_append, List.map_cons, List.map_nil,
-      List.take_of_length_le (le_of_eq (length_labelBits _))]
+  unfold replyStep
+  simpa only [List.take_of_length_le (length_labelBits _).le] using
+    run_iterate_replyStepWord (k + 2) c (BitString.lowBits k) _
+      (fun idx => labelBits (T (BitString.ofList k (BitString.lowBits k idx)))) fun idx _ => by
+        simp [OracleCodec.wordOracle, labelCodec, OracleCodec.bitString, labelBits]
 
 /-- The answers collected from a label table, read as an oracle on the slots of `toCircuit f`,
 are the table at the slots' tweaks. -/
 private theorem replyOracle_table (k : ℕ) (f : ValidCircuit)
     (T : BitString k → BitString (k + 1) × Bool) (p : Slot (toCircuit f).topology) :
-    replyOracle k ((List.range (8 * f.1.q)).map fun idx =>
+    replyOracle k ((List.range (8 * f.val.q)).map fun idx =>
         labelBits (T (BitString.ofList k (BitString.lowBits k idx)))) p =
       T (slotTweak _ k p) := by
   obtain ⟨⟨g, ρ⟩, a⟩ := p
-  have hg : g.val < f.1.q := size_toCircuit f ▸ g.isLt
+  have hg : g.val < f.val.q := size_toCircuit f ▸ g.isLt
   have hρ := rowIndex_lt_four (arity_topology_toCircuit f g) ρ
   have ha : a.val < 2 := a.isLt.trans_eq (arity_topology_toCircuit f g)
-  have hlt : 8 * g + 2 * rowIndex ρ + a < 8 * f.1.q := by omega
+  have hlt : 8 * g + 2 * rowIndex ρ + a < 8 * f.val.q := by omega
   simp only [replyOracle, slotTweak, tweak, List.getD_eq_getElem?_getD, List.getElem?_map,
     List.getElem?_range hlt, Option.map_some, Option.getD_some]
   apply ((labelCodec k).encodeReply 0).injective
@@ -490,11 +434,11 @@ theorem eval_run_prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary ValidC
     ProbComp.eval (((labelCodec k).adapt (prvSimReduction family B P k [])).run
         fun t => pure (T t)) =
       (ProbComp.eval ((B k).choose ())).bind fun (query, state) =>
-        if query.input.length = query.fn.1.n then
+        if query.input.length = query.fn.val.n then
           (PMF.uniformOfFintype (Fin (Probability.dyadicSize (P k)))).bind fun j =>
             ProbComp.eval ((reduction (toCircuit query.fn) fullInterpretation
               (PRF.label (PRF.atLevel family (k + 1))) (slotTweak _ k)
-              (BitString.ofList query.fn.1.n query.input)
+              (BitString.ofList query.fn.val.n query.input)
               (fun V => (B k).guess state (some (viewWord k _ V))) j).run
                 fun t => pure (T t))
         else ProbComp.eval ((B k).guess state none) := by
@@ -507,18 +451,19 @@ theorem eval_run_prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary ValidC
   · simp only [ProbOracleComp.run_sample]
   set f := query.fn
   set x := query.input
-  have hq : f.1.n + (toCircuit f).size = f.1.n + f.1.q := by rw [size_toCircuit]
-  have hrs : ∀ w ∈ (List.range (8 * f.1.q)).map (fun idx =>
+  have hq : f.val.n + (toCircuit f).size = f.val.n + f.val.q := by rw [size_toCircuit]
+  have hrs : ∀ w ∈ (List.range (8 * f.val.q)).map (fun idx =>
       labelBits (T (BitString.ofList k (BitString.lowBits k idx)))), w.length = k + 2 := by
     intro w hw
     obtain ⟨_, -, rfl⟩ := List.mem_map.mp hw
     exact length_labelBits _
-  have hlen : 8 * f.1.q ≤ ((List.range (8 * f.1.q)).map (fun idx =>
+  have hlen : 8 * f.val.q ≤ ((List.range (8 * f.val.q)).map (fun idx =>
       labelBits (T (BitString.ofList k (BitString.lowBits k idx))))).length := by simp
-  have hfill : (BitString.uniformList (simCoinLen k f.1.n (toCircuit f).size)).map
+  have hfill : (BitString.uniformList (simCoinLen k f.val.n (toCircuit f).size)).map
       (simFillerRows k (toCircuit f).topology) =
         PMF.uniformOfFintype (Row (toCircuit f).topology → BitString (k + 1) × Bool) := by
-    rw [← Cslib.Probability.PMF.uniformOfFintype_prod_map_snd (α := Wire f.1.n (toCircuit f).size →
+    rw [← Cslib.Probability.PMF.uniformOfFintype_prod_map_snd
+      (α := Wire f.val.n (toCircuit f).size →
       BitString (k + 1) × Bool), ← uniformList_map_simCoins k _ (arity_topology_toCircuit f),
       PMF.map_comp]
     rfl
@@ -527,47 +472,41 @@ theorem eval_run_prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary ValidC
     BitString.eval_sampleList, PMF.bind_map, Function.comp_def,
     hybViewWord_eq family k f hx _ _ _ hrs hlen, eval_run_reduction]
   refine congrArg _ (funext fun j => ?_)
-  rw [show simCoinLen k f.1.n f.1.q = simCoinLen k f.1.n (toCircuit f).size by rw [size_toCircuit],
-    show (f.1.n + f.1.q) * (2 * (k + 1) + 1) = (f.1.n + (toCircuit f).size) * (2 * (k + 1) + 1) by
+  rw [show simCoinLen k f.val.n f.val.q = simCoinLen k f.val.n (toCircuit f).size by
+        rw [size_toCircuit],
+    show (f.val.n + f.val.q) * (2 * (k + 1) + 1) =
+        (f.val.n + (toCircuit f).size) * (2 * (k + 1) + 1) by
       rw [size_toCircuit]]
-  have hreply : (replyOracle k ((List.range (8 * f.1.q)).map fun idx =>
+  have hreply : (replyOracle k ((List.range (8 * f.val.q)).map fun idx =>
       labelBits (T (BitString.ofList k (BitString.lowBits k idx)))) :
         Slot (toCircuit f).topology → BitString (k + 1) × Bool) =
       fun p => T (slotTweak _ k p) :=
     funext (replyOracle_table k f T)
   rw [hreply]
-  set G : (Wire f.1.n (toCircuit f).size × Bool → BitString (k + 1)) →
-      (Wire f.1.n (toCircuit f).size → Bool) →
+  set G : (Wire f.val.n (toCircuit f).size × Bool → BitString (k + 1)) →
+      (Wire f.val.n (toCircuit f).size → Bool) →
         (Row (toCircuit f).topology → BitString (k + 1) × Bool) → PMF Bool :=
     fun key perm R => ProbComp.eval ((B k).guess state (some (viewWord k _
       (hybridView (toCircuit f) fullInterpretation (PRF.label (PRF.atLevel family (k + 1)))
-        (slotTweak _ k) (BitString.ofList f.1.n x) j key perm R
-          fun p => T (slotTweak _ k p))))) with hG
-  have hinner : ∀ key perm, (BitString.uniformList (simCoinLen k f.1.n (toCircuit f).size)).bind
-      (fun sc => G key perm (simFillerRows k _ sc)) =
-        (PMF.uniformOfFintype (Row (toCircuit f).topology → BitString (k + 1) × Bool)).bind
-          (G key perm) := by
-    intro key perm
-    rw [← hfill, PMF.bind_map]
-    rfl
-  calc _ = (BitString.uniformList ((f.1.n + (toCircuit f).size) * (2 * (k + 1) + 1))).bind
-          (fun kc => (BitString.uniformList (simCoinLen k f.1.n (toCircuit f).size)).bind
-            fun sc => G (keyFn k kc) (permFn kc) (simFillerRows k _ sc)) := rfl
-    _ = (BitString.uniformList ((f.1.n + (toCircuit f).size) * (2 * (k + 1) + 1))).bind
-          (fun kc => (PMF.uniformOfFintype (Row (toCircuit f).topology →
-            BitString (k + 1) × Bool)).bind (G (keyFn k kc) (permFn kc))) := by
-        simp only [hinner]
-    _ = ((BitString.uniformList ((f.1.n + (toCircuit f).size) * (2 * (k + 1) + 1))).map
-          (fun kc => ((keyFn k kc : Wire f.1.n (toCircuit f).size × Bool → _),
-            (permFn kc : Wire f.1.n (toCircuit f).size → Bool)))).bind
-          (fun p => (PMF.uniformOfFintype (Row (toCircuit f).topology →
-            BitString (k + 1) × Bool)).bind (G p.1 p.2)) := by
-        rw [PMF.bind_map]
-        rfl
-    _ = _ := by
-        rw [uniformList_map_keyFn_permFn, ← Cslib.Probability.PMF.uniformOfFintype_prod]
-        simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
-        rfl
+        (slotTweak _ k) (BitString.ofList f.val.n x) j key perm R
+          fun p => T (slotTweak _ k p)))))
+  have hinner (key) (perm) :
+      (BitString.uniformList (simCoinLen k f.val.n (toCircuit f).size)).bind
+        (fun sc => G key perm (simFillerRows k _ sc)) =
+      (PMF.uniformOfFintype (Row (toCircuit f).topology → BitString (k + 1) × Bool)).bind
+        (G key perm) := by
+    rw [← hfill, PMF.bind_map]; rfl
+  change (BitString.uniformList ((f.val.n + (toCircuit f).size) * (2 * (k + 1) + 1))).bind
+      (fun kc => (BitString.uniformList (simCoinLen k f.val.n (toCircuit f).size)).bind
+        fun sc => G (keyFn k kc) (permFn kc) (simFillerRows k _ sc)) = _
+  simp only [hinner]
+  trans (((BitString.uniformList ((f.val.n + (toCircuit f).size) * (2 * (k + 1) + 1))).map
+      fun kc => ((keyFn k kc : Wire f.val.n (toCircuit f).size × Bool → _),
+        (permFn kc : Wire f.val.n (toCircuit f).size → Bool))).bind
+      fun p => (PMF.uniformOfFintype _).bind (G p.1 p.2))
+  · rw [PMF.bind_map]; rfl
+  · rw [uniformList_map_keyFn_permFn, ← Cslib.Probability.PMF.uniformOfFintype_prod]
+    simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]; rfl
 
 /-! ### The exact bound -/
 
@@ -577,9 +516,9 @@ bits, hybrid experiment `i` of `toCircuit f` with `B`'s guess on the words of th
 private noncomputable def prvSimHybrid {σ : Type} (B : ℕ → PrvSimAdversary ValidCircuit σ)
     (k i : ℕ) : Game :=
   (ProbComp.eval ((B k).choose ())).bind fun (query, state) =>
-    if query.input.length = query.fn.1.n then
+    if query.input.length = query.fn.val.n then
       hybridGame (toCircuit query.fn) fullInterpretation (PRF.label (PRF.atLevel family (k + 1)))
-        (slotTweak _ k) (BitString.ofList query.fn.1.n query.input)
+        (slotTweak _ k) (BitString.ofList query.fn.val.n query.input)
         (fun V => (B k).guess state (some (viewWord k _ V))) i
     else ProbComp.eval ((B k).guess state none)
 
@@ -590,13 +529,12 @@ private theorem eval_prvSimExperiment_true {σ : Type} (B : ℕ → PrvSimAdvers
       prvSimHybrid family B k 0 := by
   simp only [prvSimExperiment, prvSimHybrid, ProbComp.eval_bind]
   refine congrArg _ (funext fun ⟨query, state⟩ => ?_)
-  have hin : (scheme family).inLen query.fn = query.fn.1.n := rfl
+  have hin : (scheme family).inLen query.fn = query.fn.val.n := rfl
   dsimp only
   rw [hin]
   split_ifs with hx
-  · rw [hybridGame_zero]
-    simp only [ProbComp.eval_bind, realGame]
-    rw [eval_prvView family k query.fn hx, PMF.bind_map]
+  · simp only [hybridGame_zero, ProbComp.eval_bind, realGame, eval_prvView family k query.fn hx,
+      PMF.bind_map]
     rfl
   · rfl
 
@@ -605,25 +543,22 @@ on. -/
 private theorem eval_prvSimExperiment_false {σ : Type} (B : ℕ → PrvSimAdversary ValidCircuit σ)
     (k c : ℕ)
     (hc : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
-      query.input.length = query.fn.1.n → query.fn.1.n + query.fn.1.q ≤ c) :
+      query.input.length = query.fn.val.n → query.fn.val.n + query.fn.val.q ≤ c) :
     ProbComp.eval (prvSimExperiment (scheme family) phiTopo k (simWord family k) (B k) false) =
       prvSimHybrid family B k c := by
   simp only [prvSimExperiment, prvSimHybrid, ProbComp.eval_bind]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨query, state⟩ hmem => ?_
-  have hin : (scheme family).inLen query.fn = query.fn.1.n := rfl
-  have hev : (scheme family).ev query.fn query.input = query.fn.1.evalCirc query.input := rfl
-  dsimp only
+  have hin : (scheme family).inLen query.fn = query.fn.val.n := rfl
+  have hev : (scheme family).ev query.fn query.input = query.fn.val.evalCirc query.input := rfl
   simp only [hin, hev, Bool.false_eq_true, ↓reduceIte]
   split_ifs with hx
   · rw [hybridGame_of_le _ _ _ _ _ _ (by rw [size_toCircuit]; exact hc query state hmem hx)]
-    simp only [ProbComp.eval_bind, simGame]
-    have hy : BitString.ofList query.fn.1.m (query.fn.1.evalCirc query.input) =
+    have hy : BitString.ofList query.fn.val.m (query.fn.val.evalCirc query.input) =
         (toCircuit query.fn).eval fullInterpretation
-          (BitString.ofList query.fn.1.n query.input) := by
-      have h := eval_toCircuit query.fn (BitString.ofList query.fn.1.n query.input)
-      rw [BitString.ofFn_ofList hx] at h
-      rw [← h, BitString.ofList_ofFn]
-    rw [eval_simWord, hy, PMF.bind_map]
+          (BitString.ofList query.fn.val.n query.input) := by
+      rw [← BitString.ofList_ofFn (bits := (toCircuit query.fn).eval _ _), eval_toCircuit,
+        BitString.ofFn_ofList hx]
+    simp only [ProbComp.eval_bind, simGame, eval_simWord, hy, PMF.bind_map]
     rfl
   · rfl
 
@@ -642,9 +577,7 @@ private theorem eval_realExperiment_prvSimReduction {σ : Type}
   dsimp only
   split_ifs with hx
   · rw [PMF.bind_comm]
-    refine congrArg _ (funext fun j => ?_)
-    rw [← eval_realExperiment_reduction]
-    simp only [PRF.realExperiment, ProbComp.eval_bind, ProbComp.eval_uniform]
+    exact congrArg _ (funext fun j => by simp [← eval_realExperiment_reduction, PRF.realExperiment])
   · rw [PMF.bind_const, PMF.bind_const]
 
 /-- Against a uniform random function, the reduction plays the next global hybrid, when every
@@ -652,7 +585,7 @@ valid query `B k` can choose has at most `P k` wires and `8 P k ≤ 2 ^ k`. -/
 private theorem eval_idealExperiment_prvSimReduction {σ : Type}
     (B : ℕ → PrvSimAdversary ValidCircuit σ) (P : ℕ → ℕ) (k : ℕ)
     (hP : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
-      query.input.length = query.fn.1.n → query.fn.1.n + query.fn.1.q ≤ P k)
+      query.input.length = query.fn.val.n → query.fn.val.n + query.fn.val.q ≤ P k)
     (hk : 8 * P k ≤ 2 ^ k) :
     ProbComp.eval (PRF.idealExperiment ((labelCodec k).adapt (prvSimReduction family B P k []))) =
       (PMF.uniformOfFintype (Fin (Probability.dyadicSize (P k)))).bind fun j =>
@@ -667,9 +600,8 @@ private theorem eval_idealExperiment_prvSimReduction {σ : Type}
       have := hP query state hmem hx
       omega)
     rw [PMF.bind_comm]
-    refine congrArg _ (funext fun j => ?_)
-    rw [← eval_idealExperiment_reduction _ _ _ _ htw]
-    simp only [PRF.idealExperiment, ProbComp.eval_bind, ProbComp.eval_uniform]
+    exact congrArg _ (funext fun j => by
+      simp [← eval_idealExperiment_reduction _ _ _ _ htw, PRF.idealExperiment])
   · rw [PMF.bind_const, PMF.bind_const]
 
 /-- **The `prv.sim` advantage against the simulator is the reduction's label advantage, times the
@@ -680,14 +612,14 @@ the finite PRF advantage of `prvSimReduction family B P` at label parameter `k`,
 theorem prvSimAdvantage_simWord_eq {σ : Type} (B : ℕ → PrvSimAdversary ValidCircuit σ)
     (P : ℕ → ℕ) (k : ℕ)
     (hP : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
-      query.input.length = query.fn.1.n → query.fn.1.n + query.fn.1.q ≤ P k)
+      query.input.length = query.fn.val.n → query.fn.val.n + query.fn.val.q ≤ P k)
     (hk : 8 * P k ≤ 2 ^ k) :
     prvSimAdvantage (scheme family) phiTopo k (simWord family k) (B k) =
       Probability.dyadicSize (P k) * PRF.advantage (PRF.label (PRF.atLevel family (k + 1)))
         ((labelCodec k).adapt (prvSimReduction family B P k [])) := by
   have hc : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
-      query.input.length = query.fn.1.n →
-        query.fn.1.n + query.fn.1.q ≤ Probability.dyadicSize (P k) :=
+      query.input.length = query.fn.val.n →
+        query.fn.val.n + query.fn.val.q ≤ Probability.dyadicSize (P k) :=
     fun query state hmem hx => (hP query state hmem hx).trans (Probability.lt_dyadicSize _).le
   rw [prvSimAdvantage, Experiment.advantage, eval_prvSimExperiment_false family B k _ hc,
     eval_prvSimExperiment_true, Game.advantage_comm,
@@ -743,32 +675,33 @@ is `bodyWith` of the gate list, with the rows `hybRowData` on argument wires cap
 wire values. -/
 private theorem hybViewWord_eq_data (k : ℕ) (f : ValidCircuit) (x : List Bool) (j : ℕ)
     (kc sc : List Bool) (rs : List (List Bool)) :
-    hybViewWord family k f.1 x j kc sc rs =
-      ⟨encFn ((k, f.1.n, f.1.m, f.1.gateList.length),
-          bodyWith f.1.n f.1.gateList.length ((f.1.wires x f.1.q).length + 1)
-            (fun g => (f.1.gateList.getD g (0, 0, [])).1)
-            (fun g => (f.1.gateList.getD g (0, 0, [])).2.1)
-            (fun g a b i => hybRowData (family := family) k f.1.n f.1.gateList.length j
-              (f.1.wires x f.1.q) kc sc rs a b (f.1.gateList.getD g (0, 0, [])).2.2 g i)),
-        ((List.range f.1.n).map fun i =>
-          labelOf k (f.1.n + f.1.gateList.length) kc i (permOf x i ^^ permOf kc i)).flatten,
-        decInfoWord f.1 kc⟩ := by
-  have hws : (f.1.wires x f.1.q).length = f.1.n + f.1.q := f.1.length_wires x le_rfl
-  have hgate (g : Fin f.1.q) : f.1.gateList.getD g (0, 0, []) = (f.1.A g, f.1.B g,
-      [f.1.G g false false, f.1.G g false true, f.1.G g true false, f.1.G g true true]) := by
+    hybViewWord family k f.val x j kc sc rs =
+      ⟨encFn ((k, f.val.n, f.val.m, f.val.gateList.length),
+          bodyWith f.val.n f.val.gateList.length ((f.val.wires x f.val.q).length + 1)
+            (fun g => (f.val.gateList.getD g (0, 0, [])).1)
+            (fun g => (f.val.gateList.getD g (0, 0, [])).2.1)
+            (fun g a b i => hybRowData (family := family) k f.val.n f.val.gateList.length j
+              (f.val.wires x f.val.q) kc sc rs a b (f.val.gateList.getD g (0, 0, [])).2.2 g i)),
+        ((List.range f.val.n).map fun i =>
+          labelOf k (f.val.n + f.val.gateList.length) kc i (permOf x i ^^ permOf kc i)).flatten,
+        decInfoWord f.val kc⟩ := by
+  have hws : (f.val.wires x f.val.q).length = f.val.n + f.val.q := f.val.length_wires x le_rfl
+  have hgate (g : Fin f.val.q) : f.val.gateList.getD g (0, 0, []) = (f.val.A g, f.val.B g,
+      [f.val.G g false false, f.val.G g false true,
+        f.val.G g true false, f.val.G g true true]) := by
     simp [ConventionalCircuit.gateList, List.getD_eq_getElem?_getD]
-  have hrow (g : Fin f.1.q) (i : Fin 4) :
-      hybRowData (family := family) k f.1.n f.1.q j (f.1.wires x f.1.q) kc sc rs
-        (min ((f.1.wires x f.1.q).length + 1) (f.1.A g) - 1)
-        (min ((f.1.wires x f.1.q).length + 1) (f.1.B g) - 1)
-        (f.1.gateList.getD g (0, 0, [])).2.2 g i = hybRow family k f.1 x j kc sc rs g i := by
-    have hA := f.2.one_le_A g
-    have hAB := f.2.A_lt_B g
-    have hBg := f.2.B_lt_gate g
+  have hrow (g : Fin f.val.q) (i : Fin 4) :
+      hybRowData (family := family) k f.val.n f.val.q j (f.val.wires x f.val.q) kc sc rs
+        (min ((f.val.wires x f.val.q).length + 1) (f.val.A g) - 1)
+        (min ((f.val.wires x f.val.q).length + 1) (f.val.B g) - 1)
+        (f.val.gateList.getD g (0, 0, [])).2.2 g i = hybRow family k f.val x j kc sc rs g i := by
+    have hA := f.property.one_le_A g
+    have hAB := f.property.A_lt_B g
+    have hBg := f.property.B_lt_gate g
     simp only [topo] at hA hAB hBg
-    have hcapA : min ((f.1.wires x f.1.q).length + 1) (f.1.A g) - 1 = f.1.A g - 1 := by
+    have hcapA : min ((f.val.wires x f.val.q).length + 1) (f.val.A g) - 1 = f.val.A g - 1 := by
       rw [hws]; omega
-    have hcapB : min ((f.1.wires x f.1.q).length + 1) (f.1.B g) - 1 = f.1.B g - 1 := by
+    have hcapB : min ((f.val.wires x f.val.q).length + 1) (f.val.B g) - 1 = f.val.B g - 1 := by
       rw [hws]; omega
     simp only [hcapA, hcapB, hgate, hybRowData, hybRow, hiddenBit, targetBit, actBit, maskWord,
       plainWord, getD_table, add_zero]
@@ -776,7 +709,7 @@ private theorem hybViewWord_eq_data (k : ℕ) (f : ValidCircuit) (x : List Bool)
       decide_eq_true_eq]
     rfl
   simp only [hybViewWord, ConventionalCircuit.length_gateList, List.map_range_eq_ofFn]
-  rw [bodyWith_eq_ofFn f.1.A f.1.B (hybRow family k f.1 x j kc sc rs) (fun g => by rw [hgate])
+  rw [bodyWith_eq_ofFn f.val.A f.val.B (hybRow family k f.val x j kc sc rs) (fun g => by rw [hgate])
     (fun g => by rw [hgate]) hrow]
   rfl
 
@@ -875,72 +808,53 @@ private theorem hybInput_polyTime :
       encBits := by
   polytime
 
-/-- The input `(1^k, f, x, j, kc, sc, rs)` of the hybrid view. -/
-private abbrev encHybInput :
-    (ℕ × ValidCircuit × List Bool × ℕ × List Bool × List Bool × List (List Bool)) ↪ List Bool :=
-  encPair encUnary (encPair encValidCircuit (encPair encBits (encPair encUnary (encPair encBits
-    (encPair encBits (encList encBits))))))
-
 include hf in
 /-- Hybrid view `j` on words is computed in polynomial time. -/
-private theorem hybViewWord_polyTime :
-    ComputableInPolyTime (fun p : ℕ × ValidCircuit × List Bool × ℕ × List Bool × List Bool ×
-        List (List Bool) =>
-      hybViewWord family p.1 p.2.1.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2)
-      encHybInput encPrvView := by
-  let E := encHybInput
-  have hk : ComputableInPolyTime (fun p : ℕ × ValidCircuit × List Bool × ℕ × List Bool ×
-      List Bool × List (List Bool) => p.1) E encUnary := ComputableInPolyTime.fst _ _
-  have hf' : ComputableInPolyTime (fun p : ℕ × ValidCircuit × List Bool × ℕ × List Bool ×
-      List Bool × List (List Bool) => p.2.1) E encValidCircuit :=
-    (ComputableInPolyTime.snd _ _).fst'
-  have hx : ComputableInPolyTime (fun p : ℕ × ValidCircuit × List Bool × ℕ × List Bool ×
-      List Bool × List (List Bool) => p.2.2.1) E encBits :=
-    (ComputableInPolyTime.snd _ _).snd'.fst'
-  have hj : ComputableInPolyTime (fun p : ℕ × ValidCircuit × List Bool × ℕ × List Bool ×
-      List Bool × List (List Bool) => p.2.2.2.1) E encUnary :=
-    (ComputableInPolyTime.snd _ _).snd'.snd'.fst'
-  have hkc : ComputableInPolyTime (fun p : ℕ × ValidCircuit × List Bool × ℕ × List Bool ×
-      List Bool × List (List Bool) => p.2.2.2.2.1) E encBits :=
-    (ComputableInPolyTime.snd _ _).snd'.snd'.snd'.fst'
-  have hsc : ComputableInPolyTime (fun p : ℕ × ValidCircuit × List Bool × ℕ × List Bool ×
-      List Bool × List (List Bool) => p.2.2.2.2.2.1) E encBits :=
-    (ComputableInPolyTime.snd _ _).snd'.snd'.snd'.snd'.fst'
-  have hrs : ComputableInPolyTime (fun p : ℕ × ValidCircuit × List Bool × ℕ × List Bool ×
-      List Bool × List (List Bool) => p.2.2.2.2.2.2) E (encList encBits) :=
-    (ComputableInPolyTime.snd _ _).snd'.snd'.snd'.snd'.snd'
+private theorem hybViewWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {k j : γ → ℕ} {f : γ → ValidCircuit} {x kc sc : γ → List Bool}
+    {rs : γ → List (List Bool)}
+    (hk : ComputableInPolyTime k encIn encUnary)
+    (hf' : ComputableInPolyTime f encIn encValidCircuit)
+    (hx : ComputableInPolyTime x encIn encBits)
+    (hj : ComputableInPolyTime j encIn encUnary)
+    (hkc : ComputableInPolyTime kc encIn encBits)
+    (hsc : ComputableInPolyTime sc encIn encBits)
+    (hrs : ComputableInPolyTime rs encIn (encList encBits)) :
+    ComputableInPolyTime
+      (fun p => hybViewWord family (k p) (f p).val (x p) (j p) (kc p) (sc p) (rs p))
+      encIn encPrvView := by
   have hd := circuitData_polyTime.comp hf'
-  have hn : ComputableInPolyTime (fun p : ℕ × ValidCircuit × List Bool × ℕ × List Bool ×
-      List Bool × List (List Bool) => p.2.1.1.n) E encUnary := hd.fst'
-  have hm : ComputableInPolyTime (fun p : ℕ × ValidCircuit × List Bool × ℕ × List Bool ×
-      List Bool × List (List Bool) => p.2.1.1.m) E encUnary := hd.snd'.fst'
-  have hg : ComputableInPolyTime (fun p : ℕ × ValidCircuit × List Bool × ℕ × List Bool ×
-      List Bool × List (List Bool) => p.2.1.1.gateList) E
+  have hn : ComputableInPolyTime (fun p => (f p).val.n) encIn encUnary := hd.fst'
+  have hm : ComputableInPolyTime (fun p => (f p).val.m) encIn encUnary := hd.snd'.fst'
+  have hg : ComputableInPolyTime (fun p => (f p).val.gateList) encIn
       (encList (encPair encNat (encPair encNat encBits))) := hd.snd'.snd'
-  have hq := (ComputableInPolyTime.length_list _).comp hg
-  have hws : ComputableInPolyTime (fun p : ℕ × ValidCircuit × List Bool × ℕ × List Bool ×
-      List Bool × List (List Bool) => p.2.1.1.wires p.2.2.1 p.2.1.1.q) E encBits :=
+  have hq : ComputableInPolyTime (fun p => (f p).val.gateList.length) encIn encUnary :=
+    (ComputableInPolyTime.length_list _).comp hg
+  have hws : ComputableInPolyTime (fun p => (f p).val.wires (x p) (f p).val.q) encIn encBits :=
     wires_polyTime.comp (hf'.prod hx)
-  have hp := ComputableInPolyTime.fst E (encPair encUnary (encPair encUnary
+  have hcap : ComputableInPolyTime (fun p => ((f p).val.wires (x p) (f p).val.q).length + 1) encIn
+      encUnary :=
+    ComputableInPolyTime.unary_add' hws.length_bits_comp (ComputableInPolyTime.const 1)
+  have hp := ComputableInPolyTime.fst encIn (encPair encUnary (encPair encUnary
     (encPair encUnary encUnary)))
-  have hr := ComputableInPolyTime.snd E (encPair encUnary (encPair encUnary
+  have hr := ComputableInPolyTime.snd encIn (encPair encUnary (encPair encUnary
     (encPair encUnary encUnary)))
   have ht := (ComputableInPolyTime.listGetDWithInput (hg.comp hp) hr.fst' (0, 0, [])).snd'.snd'
   have hrow := hybRowData_polyTime hf (hk.comp hp) (hn.comp hp) (hq.comp hp) (hj.comp hp)
     (hws.comp hp) (hkc.comp hp) (hsc.comp hp) (hrs.comp hp) hr.snd'.fst' hr.snd'.snd'.fst' ht
     hr.fst' hr.snd'.snd'.snd'
   have hgate := ComputableInPolyTime.listGetDWithInput
-    (hg.comp (ComputableInPolyTime.fst E encUnary)) (ComputableInPolyTime.snd _ _) (0, 0, [])
+    (hg.comp (ComputableInPolyTime.fst encIn encUnary)) (ComputableInPolyTime.snd _ _) (0, 0, [])
   have hbody := bodyWith_polyTime
-    (n := fun p : ℕ × ValidCircuit × List Bool × ℕ × List Bool × List Bool × List (List Bool) =>
-      p.2.1.1.n)
-    (cap := fun p => (p.2.1.1.wires p.2.2.1 p.2.1.1.q).length + 1)
-    (A := fun p g => (p.2.1.1.gateList.getD g (0, 0, [])).1)
-    (B := fun p g => (p.2.1.1.gateList.getD g (0, 0, [])).2.1)
-    (row := fun p g a b i => hybRowData (family := family) p.1 p.2.1.1.n p.2.1.1.gateList.length
-      p.2.2.2.1 (p.2.1.1.wires p.2.2.1 p.2.1.1.q) p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2 a b
-      (p.2.1.1.gateList.getD g (0, 0, [])).2.2 g i)
-    hn hq (by polytime) hgate.fst' hgate.snd'.fst' hrow
+    (n := fun p => (f p).val.n)
+    (cap := fun p => ((f p).val.wires (x p) (f p).val.q).length + 1)
+    (A := fun p g => ((f p).val.gateList.getD g (0, 0, [])).1)
+    (B := fun p g => ((f p).val.gateList.getD g (0, 0, [])).2.1)
+    (row := fun p g a b i =>
+      hybRowData (family := family) (k p) (f p).val.n (f p).val.gateList.length
+      (j p) ((f p).val.wires (x p) (f p).val.q) (kc p) (sc p) (rs p) a b
+      ((f p).val.gateList.getD g (0, 0, [])).2.2 g i)
+    hn hq hcap hgate.fst' hgate.snd'.fst' hrow
   have henc : ComputableInPolyTime (fun z : (ℕ × ℕ × ℕ × ℕ) × List Bool => encFn z) encFn
       encBits := .of_eq fun _ => rfl
   have hfn := henc.comp ((hk.prod (hn.prod (hm.prod hq))).prod hbody)
@@ -949,40 +863,15 @@ private theorem hybViewWord_polyTime :
   simp only [hybViewWord_eq_data]
   exact encPrvView_mk_polyTime hfn hinput hdec
 
-/-- One reply step is strict oracle PPT, for a parameter computed in unary from the input. -/
-private theorem isOraclePPTOn_replyStep {γ : Type} {encIn : γ ↪ List Bool} {k : γ → ℕ}
-    (hk : ComputableInPolyTime k encIn encUnary) :
-    IsOraclePPTOn (encPair encIn (encList encBits)) (encList encBits)
-      (fun p : γ × List (List Bool) => replyStep (k p.1) p.2) := by
-  unfold replyStep
-  exact IsOraclePPTOn.map_with (IsOraclePPTOn.query_take () (by polytime) (by polytime))
-    (by polytime)
-
-/-- A reply step appends one word of at most `k + 2` bits. -/
-private theorem length_le_of_mem_support_replyStep {k : ℕ} {rs next : List (List Bool)}
-    (hnext : next ∈ OracleComp.support (replyStep k rs)) :
-    (encList encBits next).length ≤ (encList encBits rs).length + (2 * (k + 2) + 2) := by
-  unfold replyStep at hnext
-  obtain ⟨reply, hreply, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
-  obtain ⟨reply, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-  simp only [length_encList, List.map_append, List.sum_append, List.map_cons, List.map_nil,
-    List.sum_cons, List.sum_nil, encBits_apply, List.length_take]
-  omega
-
 variable {σ : Type} {encσ : σ ↪ List Bool} {B : ℕ → PrvSimAdversary ValidCircuit σ}
   (hB : TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit) (encOption encPrvView)
     encBool encσ B)
-
-/-- The state after `B`'s choice: the caller's input `(k, aux)` and the query and state. -/
-private abbrev encChosen (encσ : σ ↪ List Bool) :
-    ((ℕ × List Bool) × (Query ValidCircuit × σ)) ↪ List Bool :=
-  encPair (encPair encUnary encBits) (encPair (encQuery ValidCircuit encValidCircuit) encσ)
 
 /-- The state before the replies: the chosen state, the step, the garbler's coins and the filler
 labels. -/
 private abbrev encDrawn (encσ : σ ↪ List Bool) :
     ((((ℕ × List Bool) × (Query ValidCircuit × σ)) × ℕ) × List Bool) × List Bool ↪ List Bool :=
-  encPair (encPair (encPair (encChosen encσ) encUnary) encBits) encBits
+  encPair (encPair (encPair (encPrvChosen encValidCircuit encσ) encUnary) encBits) encBits
 
 include hf hB in
 /-- The valid branch of the reduction after the draws: collect the answers and run `B`'s guess on
@@ -990,120 +879,39 @@ the hybrid view. -/
 private theorem isOraclePPTOn_prvSimGuess :
     IsOraclePPTOn (encDrawn encσ) encBool
       (fun p : ((((ℕ × List Bool) × (Query ValidCircuit × σ)) × ℕ) × List Bool) × List Bool => do
-        let rs ← OracleComp.iterate (8 * p.1.1.1.2.1.fn.1.q) (replyStep p.1.1.1.1.1) []
+        let rs ← OracleComp.iterate (8 * p.1.1.1.2.1.fn.val.q) (replyStep p.1.1.1.1.1) []
         ProbOracleComp.sample ((B p.1.1.1.1.1).guess p.1.1.1.2.2
-          (some (hybViewWord family p.1.1.1.1.1 p.1.1.1.2.1.fn.1 p.1.1.1.2.1.input p.1.1.2 p.1.2
+          (some (hybViewWord family p.1.1.1.1.1 p.1.1.1.2.1.fn.val p.1.1.1.2.1.input p.1.1.2 p.1.2
             p.2 rs)))) := by
   let E := encDrawn encσ
-  have hk : ComputableInPolyTime (fun p : ((((ℕ × List Bool) × (Query ValidCircuit × σ)) × ℕ) ×
-      List Bool) × List Bool => p.1.1.1.1.1) E encUnary := by polytime
-  have hquery : ComputableInPolyTime (fun p : ((((ℕ × List Bool) × (Query ValidCircuit × σ)) ×
-      ℕ) × List Bool) × List Bool => p.1.1.1.2.1) E (encQuery ValidCircuit encValidCircuit) := by
-    polytime
-  have hfn := encQuery_fn_polyTime _ _ hquery
-  have hgates := (circuitData_polyTime.comp hfn).snd'.snd'
-  have hq : ComputableInPolyTime (fun p : ((((ℕ × List Bool) × (Query ValidCircuit × σ)) × ℕ) ×
-      List Bool) × List Bool => p.1.1.1.2.1.fn.1.q) E encUnary := by
-    simpa only [Function.comp_def, ConventionalCircuit.length_gateList] using
-      (ComputableInPolyTime.length_list _).comp hgates
-  have hcount : ComputableInPolyTime (fun p : ((((ℕ × List Bool) × (Query ValidCircuit × σ)) ×
-      ℕ) × List Bool) × List Bool => 8 * p.1.1.1.2.1.fn.1.q) E encUnary := by polytime
-  have hrs := IsOraclePPTOn.iterateWith_of_bounded_growth (Operation := Unit)
-    (stateEncoding := encList encBits) hcount (ComputableInPolyTime.const (encIn := E) [])
-    (isOraclePPTOn_replyStep hk) (growth := fun p => 2 * (p.1.1.1.1.1 + 2) + 2)
-    (by
-      refine ((hk.polyBounded_length.add hk.polyBounded_length).add (PolyBounded.const 6)).mono
-        fun p => ?_
-      simp only [encUnary_apply, List.length_replicate]
-      omega)
-    (fun p rs next hnext => length_le_of_mem_support_replyStep hnext)
-  have hfst := ComputableInPolyTime.fst E (encList encBits)
-  have hk' := hk.comp hfst
-  have hquery' := hquery.comp hfst
-  have hstate : ComputableInPolyTime (fun p : ((((ℕ × List Bool) × (Query ValidCircuit × σ)) ×
-      ℕ) × List Bool) × List Bool => p.1.1.1.2.2) E encσ :=
-    (((ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.fst _ _).comp
-      (ComputableInPolyTime.fst _ _))).snd').snd'
-  have hj : ComputableInPolyTime (fun p : ((((ℕ × List Bool) × (Query ValidCircuit × σ)) ×
-      ℕ) × List Bool) × List Bool => p.1.1.2) E encUnary :=
-    ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)).snd'
-  have hkc : ComputableInPolyTime (fun p : ((((ℕ × List Bool) × (Query ValidCircuit × σ)) ×
-      ℕ) × List Bool) × List Bool => p.1.2) E encBits := (ComputableInPolyTime.fst _ _).snd'
-  have hsc : ComputableInPolyTime (fun p : ((((ℕ × List Bool) × (Query ValidCircuit × σ)) ×
-      ℕ) × List Bool) × List Bool => p.2) E encBits := ComputableInPolyTime.snd _ _
-  have hview := (hybViewWord_polyTime hf).comp (hk'.prod ((encQuery_fn_polyTime _ _ hquery').prod
-    ((encQuery_input_polyTime _ _ hquery').prod ((hj.comp hfst).prod ((hkc.comp hfst).prod
-      ((hsc.comp hfst).prod (ComputableInPolyTime.snd E (encList encBits))))))))
-  have hprep := hk'.prod ((hstate.comp hfst).prod
-    ((ComputableInPolyTime.optionSome encPrvView).comp hview))
-  exact hrs.bind_with (hB.guess.preprocess hprep).isOraclePPTOn
-
-include hf hB in
-/-- The reduction after `B`'s choice: on a valid query draw the step, the garbler's coins and the
-filler labels, collect the answers and run the guess on the hybrid view; otherwise run the guess
-on `⊥`. -/
-private theorem isOraclePPTOn_prvSimBranch {P : ℕ → ℕ}
-    (hP : ComputableInPolyTime P encUnary encUnary) :
-    IsOraclePPTOn (encChosen encσ) encBool
-      (fun p : (ℕ × List Bool) × (Query ValidCircuit × σ) =>
-        if p.2.1.input.length = p.2.1.fn.1.n then do
-          let j ← ProbOracleComp.sample (ProbComp.sampleDyadicIndex (P p.1.1))
-          let kc ← ProbOracleComp.sample
-            (BitString.sampleList ((p.2.1.fn.1.n + p.2.1.fn.1.q) * (2 * (p.1.1 + 1) + 1)))
-          let sc ← ProbOracleComp.sample
-            (BitString.sampleList (simCoinLen p.1.1 p.2.1.fn.1.n p.2.1.fn.1.q))
-          let rs ← OracleComp.iterate (8 * p.2.1.fn.1.q) (replyStep p.1.1) []
-          ProbOracleComp.sample ((B p.1.1).guess p.2.2
-            (some (hybViewWord family p.1.1 p.2.1.fn.1 p.2.1.input j kc sc rs)))
-        else ProbOracleComp.sample ((B p.1.1).guess p.2.2 none)) := by
-  let E := encChosen encσ
-  have hk : ComputableInPolyTime (fun p : (ℕ × List Bool) × (Query ValidCircuit × σ) => p.1.1) E
-      encUnary := (ComputableInPolyTime.fst _ _).fst'
-  have hquery : ComputableInPolyTime (fun p : (ℕ × List Bool) × (Query ValidCircuit × σ) => p.2.1)
-      E (encQuery ValidCircuit encValidCircuit) := (ComputableInPolyTime.snd _ _).fst'
-  have hstate : ComputableInPolyTime (fun p : (ℕ × List Bool) × (Query ValidCircuit × σ) => p.2.2)
-      E encσ := (ComputableInPolyTime.snd _ _).snd'
+  have h₀ := ComputableInPolyTime.fst
+    (encPair (encPair (encPrvChosen encValidCircuit encσ) encUnary) encBits) encBits
+  have h₁ := h₀.fst'
+  have hchosen := h₁.fst'
+  have hk := hchosen.fst'.fst'
+  have hquery := hchosen.snd'.fst'
+  have hstate := hchosen.snd'.snd'
+  have hj := h₁.snd'
+  have hkc := h₀.snd'
+  have hsc := ComputableInPolyTime.snd
+    (encPair (encPair (encPrvChosen encValidCircuit encσ) encUnary) encBits) encBits
   have hfn := encQuery_fn_polyTime _ _ hquery
   have hx := encQuery_input_polyTime _ _ hquery
-  have hd := circuitData_polyTime.comp hfn
-  have hn : ComputableInPolyTime (fun p : (ℕ × List Bool) × (Query ValidCircuit × σ) =>
-      p.2.1.fn.1.n) E encUnary := hd.fst'
-  have hq : ComputableInPolyTime (fun p : (ℕ × List Bool) × (Query ValidCircuit × σ) =>
-      p.2.1.fn.1.q) E encUnary := by
+  have hq : ComputableInPolyTime (fun p : ((((ℕ × List Bool) × (Query ValidCircuit × σ)) × ℕ) ×
+      List Bool) × List Bool => p.1.1.1.2.1.fn.val.q) E encUnary := by
     simpa only [Function.comp_def, ConventionalCircuit.length_gateList] using
-      (ComputableInPolyTime.length_list _).comp hd.snd'.snd'
-  have hcond : ComputableInPolyTime (fun p : (ℕ × List Bool) × (Query ValidCircuit × σ) =>
-      decide (p.2.1.input.length = p.2.1.fn.1.n)) E encBool :=
-    (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.length_bits_comp hx)
-      hn)
-  have hnone := (hB.guess.preprocess (hk.prod (hstate.prod
-    (ComputableInPolyTime.const (encIn := E) (encOut := encOption encPrvView) none)))).isOraclePPTOn
-    (Operation := Unit)
-  have hj := (isPPTOn_sampleDyadicIndex (hP.comp hk)).isOraclePPTOn (Operation := Unit)
-  have hlen : ComputableInPolyTime (fun p : ((ℕ × List Bool) × (Query ValidCircuit × σ)) × ℕ =>
-      (p.1.2.1.fn.1.n + p.1.2.1.fn.1.q) * (2 * (p.1.1.1 + 1) + 1)) (encPair E encUnary)
-      encUnary := by
-    have hn' := hn.comp (ComputableInPolyTime.fst E encUnary)
-    have hq' := hq.comp (ComputableInPolyTime.fst E encUnary)
-    have hk' := hk.comp (ComputableInPolyTime.fst E encUnary)
-    polytime
-  have hkc := (isPPTOn_sampleList.preprocess hlen).isOraclePPTOn (Operation := Unit)
-  have hsimLen : ComputableInPolyTime (fun p : (((ℕ × List Bool) × (Query ValidCircuit × σ)) × ℕ) ×
-      List Bool => simCoinLen p.1.1.1.1 p.1.1.2.1.fn.1.n p.1.1.2.1.fn.1.q)
-      (encPair (encPair E encUnary) encBits) encUnary := by
-    have hf2 := (ComputableInPolyTime.fst E encUnary).comp
-      (ComputableInPolyTime.fst (encPair E encUnary) encBits)
-    have hn' := hn.comp hf2
-    have hq' := hq.comp hf2
-    have hk' := hk.comp hf2
-    unfold simCoinLen
-    polytime
-  have hsc := (isPPTOn_sampleList.preprocess hsimLen).isOraclePPTOn (Operation := Unit)
-  refine IsOraclePPTOn.ite hcond ?_ hnone
-  refine hj.bind_with ?_
-  refine hkc.bind_with ?_
-  refine hsc.bind_with ?_
-  exact isOraclePPTOn_prvSimGuess hf hB
+      (ComputableInPolyTime.length_list _).comp (circuitData_polyTime.comp hfn).snd'.snd'
+  have hrs := isOraclePPTOn_iterate_replyStepWord
+    (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 8) hq)
+    (ComputableInPolyTime.unary_add' hk (ComputableInPolyTime.const 2))
+    (ComputableInPolyTime.bitsLow (hk.comp (ComputableInPolyTime.fst _ _))
+      (ComputableInPolyTime.length_list_binary' (ComputableInPolyTime.snd _ _)))
+  have hfst := ComputableInPolyTime.fst E (encList encBits)
+  have hview := hybViewWord_polyTime hf (hk.comp hfst) (hfn.comp hfst) (hx.comp hfst)
+    (hj.comp hfst) (hkc.comp hfst) (hsc.comp hfst) (ComputableInPolyTime.snd E (encList encBits))
+  have hprep := (hk.comp hfst).prod ((hstate.comp hfst).prod
+    ((ComputableInPolyTime.optionSome encPrvView).comp hview))
+  exact hrs.bind_with (hB.guess.preprocess hprep).isOraclePPTOn
 
 include hf hB in
 /-- **Efficiency of the reduction.** For every family computed in polynomial time, every uniform
@@ -1112,10 +920,47 @@ strict PPT `prv.sim` adversary `B` and every step range `P` computed in polynomi
 theorem isOraclePPT_prvSimReduction {P : ℕ → ℕ}
     (hP : ComputableInPolyTime P encUnary encUnary) :
     IsOraclePPT encBool (prvSimReduction family B P) := by
-  have hchoose := (hB.choose.preprocess (prepare := fun a : ℕ × List Bool => (a.1, ()))
-    ((ComputableInPolyTime.fst encUnary encBits).prod
-      (ComputableInPolyTime.const ()))).isOraclePPTOn (Operation := Unit)
-  exact hchoose.bind_with (isOraclePPTOn_prvSimBranch hf hB hP)
+  let E := encPrvChosen encValidCircuit encσ
+  have hk := (ComputableInPolyTime.fst (encPair encUnary encBits)
+    (encPair (encQuery ValidCircuit encValidCircuit) encσ)).fst'
+  have hquery := (ComputableInPolyTime.snd (encPair encUnary encBits)
+    (encPair (encQuery ValidCircuit encValidCircuit) encσ)).fst'
+  have hfn := encQuery_fn_polyTime _ _ hquery
+  have hx := encQuery_input_polyTime _ _ hquery
+  have hd := circuitData_polyTime.comp hfn
+  have hn := hd.fst'
+  have hq : ComputableInPolyTime (fun p : (ℕ × List Bool) × (Query ValidCircuit × σ) =>
+      p.2.1.fn.val.q) E encUnary := by
+    simpa only [Function.comp_def, ConventionalCircuit.length_gateList] using
+      (ComputableInPolyTime.length_list _).comp hd.snd'.snd'
+  have hcond := ComputableInPolyTime.decide_eq' (ComputableInPolyTime.length_bits_comp hx) hn
+  have hj := (isPPTOn_sampleDyadicIndex (hP.comp hk)).isOraclePPTOn (Operation := Unit)
+  have hf1 := ComputableInPolyTime.fst E encUnary
+  have hlen : ComputableInPolyTime (fun p : ((ℕ × List Bool) × (Query ValidCircuit × σ)) × ℕ =>
+      (p.1.2.1.fn.val.n + p.1.2.1.fn.val.q) * (2 * (p.1.1.1 + 1) + 1)) (encPair E encUnary)
+      encUnary := by
+    have := hn.comp hf1; have := hq.comp hf1; have := hk.comp hf1
+    polytime
+  have hkc := (isPPTOn_sampleList.preprocess hlen).isOraclePPTOn (Operation := Unit)
+  have hf2 := hf1.comp (ComputableInPolyTime.fst (encPair E encUnary) encBits)
+  have hsimLen : ComputableInPolyTime (fun p : (((ℕ × List Bool) × (Query ValidCircuit × σ)) × ℕ) ×
+      List Bool => simCoinLen p.1.1.1.1 p.1.1.2.1.fn.val.n p.1.1.2.1.fn.val.q)
+      (encPair (encPair E encUnary) encBits) encUnary := by
+    have := hn.comp hf2; have := hq.comp hf2; have := hk.comp hf2
+    unfold simCoinLen; polytime
+  have hsc := (isPPTOn_sampleList.preprocess hsimLen).isOraclePPTOn (Operation := Unit)
+  exact isOraclePPT_prvSimReduction_of_guard hB
+    (fun _ query => query.input.length = query.fn.val.n) hcond
+    (fun k query state => do
+      let j ← ProbOracleComp.sample (ProbComp.sampleDyadicIndex (P k))
+      let kc ← ProbOracleComp.sample
+        (BitString.sampleList ((query.fn.val.n + query.fn.val.q) * (2 * (k + 1) + 1)))
+      let sc ← ProbOracleComp.sample
+        (BitString.sampleList (simCoinLen k query.fn.val.n query.fn.val.q))
+      let rs ← OracleComp.iterate (8 * query.fn.val.q) (replyStep k) []
+      ProbOracleComp.sample ((B k).guess state
+        (some (hybViewWord family k query.fn.val query.input j kc sc rs))))
+    (hj.bind_with (hkc.bind_with (hsc.bind_with (isOraclePPTOn_prvSimGuess hf hB))))
 
 end Efficiency
 
