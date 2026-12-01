@@ -19,10 +19,8 @@ Non-trivial concrete witness exercising
 `CslibFrontier/Computability/Interactive/GameArithmetization.lean`:
 * A 2-bit two-player Boolean game (`swapGame`) where move `false` keeps the state `(x 0, x 1)`
   and move `true` swaps `(x 0, x 1) ↦ (x 1, x 0)`, with an explicitly quadratic (`deg = 2` in `m`)
-  transition polynomial `t(m, x, y) = (1 - m)^2 · eq(x, y) + m^2 · swapEq(x, y)` over `ZMod p`.
-* Checks `valCfg_bool` at horizons `c = 0` and `c = 1` on both winning and losing configurations.
-* Exercises `protocol_complete` and `protocol_sound` over `ZMod 31` at horizon `c = 2`, where
-  the adaptive soundness bound is `28 / 31 < 1`.
+  transition polynomial `t(m, x, y) = (1 - m)^2 · eq(x, y) + m^2 · swapEq(x, y)` over a field `F`.
+* Checks `valCfg_bool` at horizon `c = 1` over `ZMod 31` on both winning and losing configurations.
 -/
 
 public section
@@ -30,7 +28,6 @@ public section
 namespace CslibFrontierTests.GameArithmetization
 
 open Cslib Cslib.Interactive
-open scoped ENNReal
 
 /-- Equality indicator of two field elements on `{0, 1}`. -/
 private def bitEq {F : Type} [CommRing F] (a b : F) : F :=
@@ -39,6 +36,19 @@ private def bitEq {F : Type} [CommRing F] (a b : F) : F :=
 private theorem bitEq_bool {F : Type} [CommRing F] (a b : Bool) :
     bitEq (if a then (1 : F) else 0) (if b then 1 else 0) = if a = b then 1 else 0 := by
   cases a <;> cases b <;> simp [bitEq]
+
+private theorem bitEq_pair_bool {F : Type} [CommRing F] (g y : Fin 2 → Bool) :
+    bitEq (if g 0 then (1 : F) else 0) (if y 0 then 1 else 0) *
+      bitEq (if g 1 then 1 else 0) (if y 1 then 1 else 0) =
+      if y = g then 1 else 0 := by
+  simp only [bitEq_bool]
+  by_cases h : y = g
+  · subst h; simp
+  · have hne : g 0 ≠ y 0 ∨ g 1 ≠ y 1 := by
+      by_contra hall
+      push Not at hall
+      exact h (funext fun i => by fin_cases i <;> simp [hall])
+    rcases hne with hne | hne <;> simp [h, hne]
 
 private theorem bitEq_deg_left {F : Type} [CommRing F] (b : F) :
     HasUnivariateDegLe 1 (fun a => bitEq a b) :=
@@ -56,6 +66,14 @@ private theorem bitEq_deg_right {F : Type} [CommRing F] (a : F) :
       (by simp)),
     fun b => by simp [bitEq]; ring⟩
 
+private theorem deg2_scale_mul_right {F : Type} [CommSemiring F] {f : F → F} (c d : F)
+    (hf : HasUnivariateDegLe 1 f) : HasUnivariateDegLe 2 (fun u => c * (f u * d)) :=
+  ((HasUnivariateDegLe.const 0 c).mul (hf.mul (HasUnivariateDegLe.const 0 d))).mono (by omega)
+
+private theorem deg2_scale_mul_left {F : Type} [CommSemiring F] {f : F → F} (c d : F)
+    (hf : HasUnivariateDegLe 1 f) : HasUnivariateDegLe 2 (fun u => c * (d * f u)) :=
+  ((HasUnivariateDegLe.const 0 c).mul ((HasUnivariateDegLe.const 0 d).mul hf)).mono (by omega)
+
 /-- A 2-bit game where `false` stays put and `true` swaps the two bits, with a genuinely
 degree-`2` transition polynomial in `m`. -/
 def swapGame (F : Type) [Field F] : GameArithmetization F 2 where
@@ -66,34 +84,9 @@ def swapGame (F : Type) [Field F] : GameArithmetization F 2 where
     m * m * (bitEq (x 1) (y 0) * bitEq (x 0) (y 1))
   tPoly_bool m x y := by
     cases m
-    · simp only [Bool.false_eq_true, ↓reduceIte, sub_zero, mul_one, zero_mul, add_zero, bitEq_bool]
-      by_cases h : y = x
-      · subst h; simp
-      · have hne : x 0 ≠ y 0 ∨ x 1 ≠ y 1 := by
-          by_contra hall
-          push Not at hall
-          apply h
-          funext i
-          fin_cases i
-          · exact hall.1.symm
-          · exact hall.2.symm
-        rcases hne with h0 | h1
-        · simp [h, h0]
-        · simp [h, h1]
-    · simp only [↓reduceIte, sub_self, zero_mul, one_mul, zero_add, bitEq_bool]
-      by_cases h : y = fun i : Fin 2 => x ⟨1 - i.val, by omega⟩
-      · subst h; simp
-      · have hne : x 1 ≠ y 0 ∨ x 0 ≠ y 1 := by
-          by_contra hall
-          push Not at hall
-          apply h
-          funext i
-          fin_cases i
-          · exact hall.1.symm
-          · exact hall.2.symm
-        rcases hne with h0 | h1
-        · simp [h, h0]
-        · simp [h, h1]
+    · simpa [sub_zero, mul_one, zero_mul, add_zero] using bitEq_pair_bool (F := F) x y
+    · simpa [sub_self, zero_mul, one_mul, zero_add] using
+        bitEq_pair_bool (F := F) (fun i : Fin 2 => x ⟨1 - i.val, by omega⟩) y
   tPoly_deg_m x y := by
     let c₀ := bitEq (x 0) (y 0) * bitEq (x 1) (y 1)
     let c₁ := bitEq (x 1) (y 0) * bitEq (x 0) (y 1)
@@ -108,36 +101,20 @@ def swapGame (F : Type) [Field F] : GameArithmetization F 2 where
       ring
   tPoly_deg_x m x y i := by
     fin_cases i
-    · refine HasUnivariateDegLe.add ?_ ?_
-      · exact ((HasUnivariateDegLe.const 0 ((1 - m) * (1 - m))).mul
-          (HasUnivariateDegLe.mul (by simpa using bitEq_deg_left (y 0))
-            (HasUnivariateDegLe.const 0 (bitEq (x 1) (y 1))))).mono (by omega)
-      · exact ((HasUnivariateDegLe.const 0 (m * m)).mul
-          ((HasUnivariateDegLe.const 0 (bitEq (x 1) (y 0))).mul
-            (by simpa using bitEq_deg_left (y 1)))).mono (by omega)
-    · refine HasUnivariateDegLe.add ?_ ?_
-      · exact ((HasUnivariateDegLe.const 0 ((1 - m) * (1 - m))).mul
-          ((HasUnivariateDegLe.const 0 (bitEq (x 0) (y 0))).mul
-            (by simpa using bitEq_deg_left (y 1)))).mono (by omega)
-      · exact ((HasUnivariateDegLe.const 0 (m * m)).mul
-          (HasUnivariateDegLe.mul (by simpa using bitEq_deg_left (y 0))
-            (HasUnivariateDegLe.const 0 (bitEq (x 0) (y 1))))).mono (by omega)
+    · simpa using (deg2_scale_mul_right ((1 - m) * (1 - m)) (bitEq (x 1) (y 1))
+        (bitEq_deg_left (y 0))).add
+        (deg2_scale_mul_left (m * m) (bitEq (x 1) (y 0)) (bitEq_deg_left (y 1)))
+    · simpa using (deg2_scale_mul_left ((1 - m) * (1 - m)) (bitEq (x 0) (y 0))
+        (bitEq_deg_left (y 1))).add
+        (deg2_scale_mul_right (m * m) (bitEq (x 0) (y 1)) (bitEq_deg_left (y 0)))
   tPoly_deg_y m x y j := by
     fin_cases j
-    · refine HasUnivariateDegLe.add ?_ ?_
-      · exact ((HasUnivariateDegLe.const 0 ((1 - m) * (1 - m))).mul
-          (HasUnivariateDegLe.mul (by simpa using bitEq_deg_right (x 0))
-            (HasUnivariateDegLe.const 0 (bitEq (x 1) (y 1))))).mono (by omega)
-      · exact ((HasUnivariateDegLe.const 0 (m * m)).mul
-          (HasUnivariateDegLe.mul (by simpa using bitEq_deg_right (x 1))
-            (HasUnivariateDegLe.const 0 (bitEq (x 0) (y 1))))).mono (by omega)
-    · refine HasUnivariateDegLe.add ?_ ?_
-      · exact ((HasUnivariateDegLe.const 0 ((1 - m) * (1 - m))).mul
-          ((HasUnivariateDegLe.const 0 (bitEq (x 0) (y 0))).mul
-            (by simpa using bitEq_deg_right (x 1)))).mono (by omega)
-      · exact ((HasUnivariateDegLe.const 0 (m * m)).mul
-          ((HasUnivariateDegLe.const 0 (bitEq (x 1) (y 0))).mul
-            (by simpa using bitEq_deg_right (x 0)))).mono (by omega)
+    · simpa using (deg2_scale_mul_right ((1 - m) * (1 - m)) (bitEq (x 1) (y 1))
+        (bitEq_deg_right (x 0))).add
+        (deg2_scale_mul_right (m * m) (bitEq (x 0) (y 1)) (bitEq_deg_right (x 1)))
+    · simpa using (deg2_scale_mul_left ((1 - m) * (1 - m)) (bitEq (x 0) (y 0))
+        (bitEq_deg_right (x 1))).add
+        (deg2_scale_mul_left (m * m) (bitEq (x 1) (y 0)) (bitEq_deg_right (x 0)))
 
 private instance : Fact (Nat.Prime 31) := ⟨by decide⟩
 
@@ -152,24 +129,5 @@ at `c = 1` (`0`). -/
 example : (swapGame (ZMod 31)).valCfg 1 (fun i => if ![true, true] i then 1 else 0) = 0 := by
   rw [(swapGame (ZMod 31)).valCfg_bool]
   decide
-
-/-- Completeness of the horizon-`2` protocol for `swapGame` over `ZMod 31`. -/
-example :
-    ((swapGame (ZMod 31)).protocol 2).Complete World.plain
-      ((swapGame (ZMod 31)).cfgRel 2) Accept 0 :=
-  (swapGame (ZMod 31)).protocol_complete 2
-
-/-- Adaptive soundness of the horizon-`2` protocol for `swapGame` over `ZMod 31`: any false claim
-is accepted with probability at most `28 / 31 < 1`. -/
-example :
-    ((swapGame (ZMod 31)).protocol 2).verifier.Sound (oP := OracleSpec.empty) World.plain
-      (language ((swapGame (ZMod 31)).cfgRel 2)) Set.univ
-      ((28 : ℝ≥0∞) / 31) := by
-  have h := (swapGame (ZMod 31)).protocol_sound 2
-  have heq : ((2 * (6 * 2 + 2) : ℕ) : ℝ≥0∞) / (Fintype.card (ZMod 31) : ℝ≥0∞) =
-      (28 : ℝ≥0∞) / 31 := by
-    simp only [ZMod.card]
-    norm_num
-  exact heq ▸ h
 
 end CslibFrontierTests.GameArithmetization

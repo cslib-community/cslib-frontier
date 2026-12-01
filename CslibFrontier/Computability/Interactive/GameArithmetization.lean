@@ -36,11 +36,10 @@ move horizon `c` (`valStep_deg_m`, `valStep_deg_x`, `valCfg_deg_x`, `valStep_deg
 The interactive proof protocol (`GameArithmetization.protocol`) is constructed by sequential
 composition and iteration (`Reduction.append`, `Reduction.iterate`) of one-round reductions in
 `Cslib.Interactive`:
-* each horizon step (`horizonStep`) runs a degree-`2` move round (`moveRound`), `s` degree-`6`
-  sum-check rounds over the next-configuration coordinates (`stepRound`), and a zero-round
-  transition division (`divStep`, which short-circuits to `GameClaim.accepted` when
-  `t(m, x, y) = 0` and `v = 0`);
-* after `c` horizon steps, `baseCheck` verifies the terminal coordinate `x ⟨0, G.hs⟩ = v`.
+* each horizon step runs a degree-`2` move round, `s` degree-`6` sum-check rounds over the
+  next-configuration coordinates, and a zero-round transition division (which short-circuits to
+  `GameClaim.accepted` when `t(m, x, y) = 0` and `v = 0`);
+* after `c` horizon steps, a terminal base check verifies `x ⟨0, G.hs⟩ = v`.
 
 The protocol is perfectly complete (`protocol_complete`) and sound against all adaptive
 randomized prover strategies (`ProverStrategy`) in the plain model with error at most
@@ -55,11 +54,10 @@ randomized prover strategies (`ProverStrategy`) in the plain model with error at
   over a field `F`.
 * `Cslib.Interactive.GameArithmetization.boolValCfg`, `valCfg`, `valStep`: Boolean game value,
   arithmetized game-value function, and intermediate sum-check function.
-* `Cslib.Interactive.GameClaim`, `Cslib.Interactive.StepClaim`,
-  `Cslib.Interactive.GameArithmetization.cfgRel`, `stepRel`: claims and relations for the
-  interactive protocol.
-* `Cslib.Interactive.GameArithmetization.moveRound`, `stepRound`, `divStep`, `horizonStep`,
-  `baseCheck`, `protocolSpec`, `protocol`: stages and full public-coin interactive proof protocol.
+* `Cslib.Interactive.GameClaim`, `Cslib.Interactive.GameArithmetization.cfgRel`: game-value
+  claims and horizon-`c` relation.
+* `Cslib.Interactive.GameArithmetization.protocolSpec`, `protocol`: protocol specification and
+  full public-coin interactive proof protocol.
 
 ## Main results
 
@@ -67,9 +65,6 @@ randomized prover strategies (`ProverStrategy`) in the plain model with error at
   value on `{0, 1}^s`.
 * `Cslib.Interactive.GameArithmetization.valStep_deg_m`, `valStep_deg_x`, `valCfg_deg_x`,
   `valStep_deg_y`: uniform `(2, 4, 6)` univariate degree bounds independent of `c`.
-* `Cslib.Interactive.GameArithmetization.moveRound_complete`, `moveRound_rbrSound`,
-  `stepRound_complete`, `stepRound_rbrSound`, `divStep_complete`, `divStep_rbrSound`,
-  `baseCheck_complete`, `baseCheck_rbrSound`: component completeness and round-by-round soundness.
 * `Cslib.Interactive.GameArithmetization.protocol_complete`: perfect completeness in
   `World.plain`.
 * `Cslib.Interactive.GameArithmetization.protocol_sound`: soundness bound
@@ -83,7 +78,7 @@ randomized prover strategies (`ProverStrategy`) in the plain model with error at
 * [A. Shen, *IP = SPACE: Simplified Proof*][Shen1992]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Interactive
 
@@ -94,7 +89,7 @@ open Spec
 
 /-- A function `f : F → F` has univariate degree at most `d` when it is represented by a
 polynomial `P ∈ F[X]` of degree at most `d`. -/
-def HasUnivariateDegLe {F : Type} [CommSemiring F] (d : ℕ) (f : F → F) : Prop :=
+@[expose] def HasUnivariateDegLe {F : Type} [CommSemiring F] (d : ℕ) (f : F → F) : Prop :=
   ∃ P : Polynomial F, P.natDegree ≤ d ∧ ∀ u : F, P.eval u = f u
 
 /-- Constant functions have univariate degree at most `d`. -/
@@ -169,20 +164,21 @@ variable {F : Type} [Field F] {s : ℕ}
 
 /-- Exact Boolean game value `V_c(x) ∈ Bool`: at `c = 0`, `x ⟨0, G.hs⟩`; at `c + 1`, the active
 player wins iff some move `m ∈ {false, true}` leads to a losing position for the opponent. -/
-def GameArithmetization.boolValCfg (G : GameArithmetization F s) : ℕ → (Fin s → Bool) → Bool
+@[expose] def GameArithmetization.boolValCfg (G : GameArithmetization F s) :
+    ℕ → (Fin s → Bool) → Bool
   | 0, x => x ⟨0, G.hs⟩
   | c + 1, x => !(G.boolValCfg c (G.nextCfg false x) && G.boolValCfg c (G.nextCfg true x))
 
 mutual
   /-- Arithmetized game-value function `V_c(x)`. -/
-  def GameArithmetization.valCfg (G : GameArithmetization F s) : ℕ → (Fin s → F) → F
+  @[expose] def GameArithmetization.valCfg (G : GameArithmetization F s) : ℕ → (Fin s → F) → F
     | 0, x => x ⟨0, G.hs⟩
     | c + 1, x =>
         1 - G.valStep c 0 x s (fun _ => 0) * G.valStep c 1 x s (fun _ => 0)
 
   /-- Intermediate sum-check function `V_c(m, x, r, y)` where `r` is the number of remaining
   uninstantiated suffix coordinates of `y` summed over `{0, 1}`. -/
-  def GameArithmetization.valStep (G : GameArithmetization F s) :
+  @[expose] def GameArithmetization.valStep (G : GameArithmetization F s) :
       ℕ → F → (Fin s → F) → ℕ → (Fin s → F) → F
     | c, m, x, 0, y => G.valCfg c y * G.tPoly m x y
     | c, m, x, r + 1, y =>
@@ -217,15 +213,16 @@ private lemma GameArithmetization.valStep_bool_sum (G : GameArithmetization F s)
     rw [ih (by omega), ih (by omega)]
     rw [← (Fin.consEquiv fun _ => Bool).sum_comp, Fintype.sum_prod_type, Fintype.sum_bool]
     conv_rhs => rw [add_comm]
-    have hvec (b0 : Bool) (b : Fin r → Bool) :
+    have hvec (b0 : Bool) (v : F) (hv : v = if b0 then 1 else 0) (b : Fin r → Bool) :
         (fun i : Fin s =>
           if hi : i.val < s - r then
-            Function.update y ⟨s - 1 - r, by omega⟩ (if b0 then (1 : F) else 0) i
+            Function.update y ⟨s - 1 - r, by omega⟩ v i
           else if b ⟨i.val - (s - r), by omega⟩ then 1 else 0) =
         (fun i : Fin s =>
           if hi : i.val < s - (r + 1) then y i
           else if Fin.cons (α := fun _ => Bool) b0 b
               (⟨i.val - (s - (r + 1)), by omega⟩ : Fin (r + 1)) then 1 else 0) := by
+      subst hv
       funext i
       by_cases h1 : i.val < s - (r + 1)
       · have h2 : i.val < s - r := by omega
@@ -243,17 +240,12 @@ private lemma GameArithmetization.valStep_bool_sum (G : GameArithmetization F s)
             ext; simp only [Fin.val_succ]; omega
           simp only [h1, h2, ↓reduceDIte]
           rw [hsucc, Fin.cons_succ]
-    congr 1
-    · refine Finset.sum_congr rfl fun b _ => ?_
-      have hv := hvec false b
-      simp only [Bool.false_eq_true, ↓reduceIte] at hv
-      simp only [Fin.consEquiv_apply]
-      exact congrArg (fun v => G.valCfg c v * G.tPoly m x v) hv
-    · refine Finset.sum_congr rfl fun b _ => ?_
-      have hv := hvec true b
-      simp only [↓reduceIte] at hv
-      simp only [Fin.consEquiv_apply]
-      exact congrArg (fun v => G.valCfg c v * G.tPoly m x v) hv
+    simp only [Fin.consEquiv_apply]
+    exact congrArg₂ (· + ·)
+      (Finset.sum_congr rfl fun b _ =>
+        congrArg (fun w => G.valCfg c w * G.tPoly m x w) (hvec false 0 rfl b))
+      (Finset.sum_congr rfl fun b _ =>
+        congrArg (fun w => G.valCfg c w * G.tPoly m x w) (hvec true 1 rfl b))
 
 /-- **Boolean agreement of game arithmetization**: on every Boolean configuration
 `x : Fin s → Bool` and move counter `c`, `G.valCfg c` agrees with `G.boolValCfg c x`. -/
@@ -395,7 +387,7 @@ inductive GameClaim (F : Type) (s : ℕ) where
 
 /-- An intermediate sum-check claim: either an active claim `V_c(move, cfg, r, next) = value`,
 or `accepted` propagated from an earlier short-circuit. -/
-inductive StepClaim (F : Type) (s : ℕ) where
+private inductive StepClaim (F : Type) (s : ℕ) where
   /-- Active claim that `G.valStep c move cfg r next = value`. -/
   | active (move : F) (cfg : Fin s → F) (next : Fin s → F) (value : F)
   /-- Already accepted early. -/
@@ -407,22 +399,27 @@ variable {F : Type} [Field F] [Fintype F] [DecidableEq F] {s : ℕ}
 
 /-- The relation at move horizon `c`: `.accepted` always holds, and `.active x v` holds when
 `G.valCfg c x = v`. There is no witness. -/
-def GameArithmetization.cfgRel (G : GameArithmetization F s) (c : ℕ) :
+@[expose] def GameArithmetization.cfgRel (G : GameArithmetization F s) (c : ℕ) :
     GameClaim F s → Unit → Prop
   | .active x v, _ => G.valCfg c x = v
   | .accepted, _ => True
 
 /-- The intermediate sum-check relation at `(c, r)`: `.accepted` always holds, and
 `.active m x y v` holds when `G.valStep c m x r y = v`. -/
-def GameArithmetization.stepRel (G : GameArithmetization F s) (c r : ℕ) :
+private def GameArithmetization.stepRel (G : GameArithmetization F s) (c r : ℕ) :
     StepClaim F s → Unit → Prop
   | .active m x y v, _ => G.valStep c m x r y = v
   | .accepted, _ => True
 
+/-- Verifier polynomial check for the move-selection round: `deg(P) ≤ 2` and
+`1 - P(0) P(1) = v`. -/
+private abbrev moveAccepts {F : Type} [CommRing F] (v : F) (P : Polynomial F) : Prop :=
+  P.natDegree ≤ 2 ∧ 1 - P.eval 0 * P.eval 1 = v
+
 /-- Move-selection round reducing `cfgRel (c + 1)` to `stepRel c s`: the prover sends a
 degree-`≤ 2` polynomial `P` representing `m ↦ V_c(m, x, s, 0)`, the verifier checks
 `1 - P(0) P(1) = v` and draws a uniform move challenge `m : F`. -/
-noncomputable def GameArithmetization.moveRound (G : GameArithmetization F s) (c : ℕ) :
+private noncomputable def GameArithmetization.moveRound (G : GameArithmetization F s) (c : ℕ) :
     Reduction OracleSpec.empty OracleSpec.empty (Sumcheck.roundSpec F)
       (GameClaim F s) Unit (StepClaim F s) Unit where
   prover cl _ :=
@@ -444,14 +441,14 @@ noncomputable def GameArithmetization.moveRound (G : GameArithmetization F s) (c
         return match cl with
           | .accepted => some .accepted
           | .active x v =>
-            if P.natDegree ≤ 2 ∧ 1 - P.eval 0 * P.eval 1 = v then
+            if moveAccepts v P then
               some (.active r.1 x (fun _ => 0) (P.eval r.1))
             else none }
 
 /-- Sum-check round `i` (`i < s`) reducing `stepRel c (s - i)` to `stepRel c (s - (i + 1))`:
 the prover sends a degree-`≤ 6` polynomial `P` for coordinate `i` of `y`, the verifier checks
 `P(0) + P(1) = v` and draws a uniform field element `u : F`. -/
-noncomputable def GameArithmetization.stepRound (G : GameArithmetization F s) (c i : ℕ) :
+private noncomputable def GameArithmetization.stepRound (G : GameArithmetization F s) (c i : ℕ) :
     Reduction OracleSpec.empty OracleSpec.empty (Sumcheck.roundSpec F)
       (StepClaim F s) Unit (StepClaim F s) Unit where
   prover cl _ :=
@@ -487,7 +484,7 @@ noncomputable def GameArithmetization.stepRound (G : GameArithmetization F s) (c
 omit [Fintype F] in
 /-- Zero-round transition division reducing `stepRel c 0` to `cfgRel c`: divides by `t(m, x, y)`
 when nonzero, or short-circuits to `.accepted` when `t(m, x, y) = 0` and `v = 0`. -/
-def GameArithmetization.divStep (G : GameArithmetization F s) :
+private def GameArithmetization.divStep (G : GameArithmetization F s) :
     Reduction OracleSpec.empty OracleSpec.empty []
       (StepClaim F s) Unit (GameClaim F s) Unit where
   prover cl _ :=
@@ -509,7 +506,7 @@ def GameArithmetization.divStep (G : GameArithmetization F s) :
 
 /-- One full move-horizon reduction from `cfgRel (c + 1)` to `cfgRel c`: a move round, `s`
 sum-check rounds, and transition division. -/
-noncomputable def GameArithmetization.horizonStep (G : GameArithmetization F s) (c : ℕ) :
+private noncomputable def GameArithmetization.horizonStep (G : GameArithmetization F s) (c : ℕ) :
     Reduction OracleSpec.empty OracleSpec.empty
       (Sumcheck.roundSpec F ++ iterSpec (fun _ => Sumcheck.roundSpec F) s ++ [])
       (GameClaim F s) Unit (GameClaim F s) Unit :=
@@ -520,7 +517,7 @@ noncomputable def GameArithmetization.horizonStep (G : GameArithmetization F s) 
 
 omit [Fintype F] in
 /-- Zero-round terminal check at horizon `0`: verifies `v = x ⟨0, G.hs⟩` on an active claim. -/
-def GameArithmetization.baseCheck (G : GameArithmetization F s) :
+private def GameArithmetization.baseCheck (G : GameArithmetization F s) :
     Reduction OracleSpec.empty OracleSpec.empty [] (GameClaim F s) Unit Unit Unit where
   prover _ _ := pure ((), ())
   verifier :=
@@ -548,7 +545,7 @@ noncomputable def GameArithmetization.protocol (G : GameArithmetization F s) (c 
 /-! ### Component completeness and round-by-round soundness -/
 
 /-- The move round is perfectly complete. -/
-theorem GameArithmetization.moveRound_complete (G : GameArithmetization F s) (c : ℕ) :
+private theorem GameArithmetization.moveRound_complete (G : GameArithmetization F s) (c : ℕ) :
     (G.moveRound c).Complete World.plain (G.cfgRel (c + 1)) (G.stepRel c s) 0 := by
   intro cl _ hcl
   rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
@@ -562,9 +559,7 @@ theorem GameArithmetization.moveRound_complete (G : GameArithmetization F s) (c 
     simp only [GameArithmetization.moveRound, runStrategy, plainLaw_bind, plainLaw_pure,
       plainLaw_sample, PMF.pure_bind, PMF.bind_bind, PMF.toOuterMeasure_bind_apply]
     have hspec := Classical.choose_spec (G.valStep_deg_m c s x (fun _ => 0))
-    have hacc : (Classical.choose (G.valStep_deg_m c s x (fun _ => 0))).natDegree ≤ 2 ∧
-        1 - (Classical.choose (G.valStep_deg_m c s x (fun _ => 0))).eval 0 *
-          (Classical.choose (G.valStep_deg_m c s x (fun _ => 0))).eval 1 = v := by
+    have hacc : moveAccepts v (Classical.choose (G.valStep_deg_m c s x (fun _ => 0))) := by
       refine ⟨hspec.1, ?_⟩
       dsimp only at hspec
       rw [hspec.2 0, hspec.2 1, ← GameArithmetization.valCfg]
@@ -574,7 +569,7 @@ theorem GameArithmetization.moveRound_complete (G : GameArithmetization F s) (c 
         ite_eq_right fun h => h ⟨ite_eq_left hacc, (hspec.2 m).symm⟩
 
 /-- The move round is round-by-round sound with error `2 / |F|`. -/
-theorem GameArithmetization.moveRound_rbrSound (G : GameArithmetization F s) (c : ℕ) :
+private theorem GameArithmetization.moveRound_rbrSound (G : GameArithmetization F s) (c : ℕ) :
     (G.moveRound c).verifier.RbrSound (language (G.cfgRel (c + 1))) (language (G.stepRel c s))
       ((2 : ℝ≥0∞) / Fintype.card F, ()) := by
   let Q (x : Fin s → F) := Classical.choose (G.valStep_deg_m c s x (fun _ => 0))
@@ -583,9 +578,8 @@ theorem GameArithmetization.moveRound_rbrSound (G : GameArithmetization F s) (c 
     | .accepted => True
     | .active x v => match p with
       | none => G.valCfg (c + 1) x = v
-      | some (P, none) => P.natDegree ≤ 2 ∧ 1 - P.eval 0 * P.eval 1 = v ∧ P = Q x
-      | some (P, some (m, _)) =>
-        P.natDegree ≤ 2 ∧ 1 - P.eval 0 * P.eval 1 = v ∧ P.eval m = (Q x).eval m,
+      | some (P, none) => moveAccepts v P ∧ P = Q x
+      | some (P, some (m, _)) => moveAccepts v P ∧ P.eval m = (Q x).eval m,
     fun cl hcl h => by
       cases cl with
       | accepted => exact hcl ⟨(), trivial⟩
@@ -596,34 +590,28 @@ theorem GameArithmetization.moveRound_rbrSound (G : GameArithmetization F s) (c 
     exact ⟨fun hS => (hS trivial).elim, fun _ => ⟨fun hS => (hS trivial).elim,
       fun _ hS => (hS trivial).elim⟩⟩
   | active x v =>
-    refine ⟨fun hS P ⟨_, hval, hPQ⟩ => hS ?_, fun P => ⟨?_, fun m hS ⟨y, ⟨_, hy⟩, hout⟩ => ?_⟩⟩
+    refine ⟨fun hS P ⟨hacc, hPQ⟩ => hS ?_, fun P => ⟨?_, fun m hS ⟨y, ⟨_, hy⟩, hout⟩ => ?_⟩⟩
     · change G.valCfg (c + 1) x = v
       have h0 : (Q x).eval 0 = G.valStep c 0 x s (fun _ => 0) := (hQ x).2 0
       have h1 : (Q x).eval 1 = G.valStep c 1 x s (fun _ => 0) := (hQ x).2 1
       rw [GameArithmetization.valCfg, ← h0, ← h1, ← hPQ]
-      exact hval
+      exact hacc.2
     · intro hS
       change (ProbComp.eval (ProbComp.uniform F)).toOuterMeasure
-        {m | P.natDegree ≤ 2 ∧ 1 - P.eval 0 * P.eval 1 = v ∧ P.eval m = (Q x).eval m} ≤
-          (2 : ℝ≥0∞) / Fintype.card F
-      by_cases hacc : P.natDegree ≤ 2 ∧ 1 - P.eval 0 * P.eval 1 = v
+        {m | moveAccepts v P ∧ P.eval m = (Q x).eval m} ≤ (2 : ℝ≥0∞) / Fintype.card F
+      by_cases hacc : moveAccepts v P
       · rw [ProbComp.eval_uniform]
         exact Probability.PMF.toOuterMeasure_uniformOfFintype_le_of_eval_eq
-          (fun h => hS ⟨hacc.1, hacc.2, h⟩) hacc.1 (hQ x).1 fun _ hm => hm.2.2
-      · have hempty :
-            {m : F | P.natDegree ≤ 2 ∧ 1 - P.eval 0 * P.eval 1 = v ∧ P.eval m = (Q x).eval m} =
-              ∅ := by
-          ext m
-          exact ⟨fun ⟨h1, h2, _⟩ => hacc ⟨h1, h2⟩, False.elim⟩
-        simp [hempty]
-    · change (if P.natDegree ≤ 2 ∧ 1 - P.eval 0 * P.eval 1 = v then
+          (fun h => hS ⟨hacc, h⟩) hacc.1 (hQ x).1 fun _ hm => hm.2
+      · simp [hacc]
+    · change (if moveAccepts v P then
           some (.active m x (fun _ => 0) (P.eval m)) else none) = some y at hout
       split_ifs at hout with hacc
       obtain rfl := Option.some.inj hout
-      exact hS ⟨hacc.1, hacc.2, hy.symm.trans ((hQ x).2 m).symm⟩
+      exact hS ⟨hacc, hy.symm.trans ((hQ x).2 m).symm⟩
 
 /-- Sum-check round `i < s` is perfectly complete. -/
-theorem GameArithmetization.stepRound_complete (G : GameArithmetization F s) (c : ℕ)
+private theorem GameArithmetization.stepRound_complete (G : GameArithmetization F s) (c : ℕ)
     {i : ℕ} (hi : i < s) :
     (G.stepRound c i).Complete World.plain (G.stepRel c (s - i)) (G.stepRel c (s - (i + 1))) 0 := by
   intro cl _ hcl
@@ -648,7 +636,7 @@ theorem GameArithmetization.stepRound_complete (G : GameArithmetization F s) (c 
         ite_eq_right fun h => h ⟨ite_eq_left hacc, (hspec.2 u).symm⟩
 
 /-- Sum-check round `i < s` is round-by-round sound with error `6 / |F|`. -/
-theorem GameArithmetization.stepRound_rbrSound (G : GameArithmetization F s) (c : ℕ)
+private theorem GameArithmetization.stepRound_rbrSound (G : GameArithmetization F s) (c : ℕ)
     {i : ℕ} (hi : i < s) :
     (G.stepRound c i).verifier.RbrSound
       (language (G.stepRel c (s - i))) (language (G.stepRel c (s - (i + 1))))
@@ -701,7 +689,7 @@ theorem GameArithmetization.stepRound_rbrSound (G : GameArithmetization F s) (c 
 
 omit [Fintype F] in
 /-- Transition division is perfectly complete. -/
-theorem GameArithmetization.divStep_complete (G : GameArithmetization F s) (c : ℕ) :
+private theorem GameArithmetization.divStep_complete (G : GameArithmetization F s) (c : ℕ) :
     G.divStep.Complete World.plain (G.stepRel c 0) (G.cfgRel c) 0 := by
   intro cl _ hcl
   rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
@@ -721,7 +709,7 @@ theorem GameArithmetization.divStep_complete (G : GameArithmetization F s) (c : 
 
 omit [Fintype F] in
 /-- Transition division is round-by-round sound without error. -/
-theorem GameArithmetization.divStep_rbrSound (G : GameArithmetization F s) (c : ℕ) :
+private theorem GameArithmetization.divStep_rbrSound (G : GameArithmetization F s) (c : ℕ) :
     G.divStep.verifier.RbrSound (language (G.stepRel c 0)) (language (G.cfgRel c)) () := by
   refine ⟨fun cl _ => cl ∈ language (G.stepRel c 0), fun _ hcl h => hcl h,
     fun cl hS ⟨y', ⟨_, hy'⟩, hout⟩ => hS ?_⟩
@@ -743,7 +731,7 @@ theorem GameArithmetization.divStep_rbrSound (G : GameArithmetization F s) (c : 
 
 omit [Fintype F] in
 /-- The terminal base check is perfectly complete. -/
-theorem GameArithmetization.baseCheck_complete (G : GameArithmetization F s) :
+private theorem GameArithmetization.baseCheck_complete (G : GameArithmetization F s) :
     G.baseCheck.Complete World.plain (G.cfgRel 0) Accept 0 := by
   intro cl _ hcl
   rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
@@ -758,7 +746,7 @@ theorem GameArithmetization.baseCheck_complete (G : GameArithmetization F s) :
 
 omit [Fintype F] in
 /-- The terminal base check is round-by-round sound without error. -/
-theorem GameArithmetization.baseCheck_rbrSound (G : GameArithmetization F s) :
+private theorem GameArithmetization.baseCheck_rbrSound (G : GameArithmetization F s) :
     G.baseCheck.verifier.RbrSound (language (G.cfgRel 0)) Set.univ () := by
   refine ⟨fun cl _ => cl ∈ language (G.cfgRel 0), fun _ hcl h => hcl h,
     fun cl hS ⟨_, _, hout⟩ => hS ?_⟩

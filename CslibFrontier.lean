@@ -6553,6 +6553,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Matc
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Scheduler.Cost
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.BoundaryPartition
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Bounds
+public import CslibFrontier.Computability.Interactive.Sumcheck.Unambiguous
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Uhlig.Layer
 public import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingGame
