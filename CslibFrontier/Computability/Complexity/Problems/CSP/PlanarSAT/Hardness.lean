@@ -8,9 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.PlanarSAT
+import CslibFrontier.Computability.Complexity.Classes.NP.Closure
+import CslibFrontier.Computability.Complexity.Classes.P.Closure
 import CslibFrontier.Computability.Complexity.Problems.CSP.Hardness
 import CslibFrontier.Computability.Complexity.Problems.CSP.RotationHardness
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.CSPCorrectness
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.PolyTime.CSP.OccurrenceInitialization
+import CslibFrontier.Computability.PolyTime.Graph.RotationSystem.Recognition.Recovery
+import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.CrossoverOriginal
 
 /-!
@@ -28,7 +34,7 @@ public section
 
 namespace Cslib.Complexity.OrderedPolygonalCSPSAT
 
-open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
+open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM Graph.RotationRecognition
 open Cslib.BitString CSP.CrossInsertion
 
 variable {Rel : Type}
@@ -107,6 +113,11 @@ theorem npComplete_of_hasComplement_of_badCyclicDifference [Finite Rel]
       fun ⟨hwell, _, hsat⟩ => ⟨hw.mp hwell, hs.mp hsat⟩⟩
 
 /-- The dichotomy for fixed finite Boolean languages with ordered polygonal incidence.
+The algebraic criterion is that of [KazdaKolmogorovRolinek2018], arXiv:1602.03124v6,
+§3, Theorem 16. The face order in Definition 12 is represented by indexed boundary
+walks. By `mem_iff_continuousScopeFaceDrawing`, membership can equivalently be
+stated using a continuous drawing on the occurring variables, with each nonempty
+scope assigned its own complement component and marked boundary sides.
 
 The six Schaefer polymorphisms state the ordinary tractable cases. The planar case requires
 that each nonempty relation is self-complementary and has an even-delta-matroid cyclic difference.
@@ -142,5 +153,75 @@ theorem dichotomy [Finite Rel] (encRel : Rel ↪ List Bool)
         encRel arity sem hSch hnot r hne hdelta
     · exact npComplete_of_not_hasSchaeferPolymorphism_of_not_hasComplement
         encRel arity sem hSch hnot
+
+open scoped Classical in
+private noncomputable def eraseRepeatedRows (F : CSP Rel ℕ) : CSP Rel ℕ :=
+  F.eraseDupsBy fun a b => decide (a = b)
+
+private theorem eraseRepeatedRows_polyTime (encRel : Rel ↪ List Bool) :
+    ComputableInPolyTime (eraseRepeatedRows (Rel := Rel)) (encCSP encRel encNat)
+      (encCSP encRel encNat) := by
+  classical
+  exact ComputableInPolyTime.eraseDupsByWithInput
+    (encA := encConstraint encRel encNat)
+    (ComputableInPolyTime.id' (encIn := encCSP encRel encNat))
+    (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.fst _ _).snd'
+      (ComputableInPolyTime.snd _ _))
+
+private theorem eraseRepeatedRows_mem_cspsat (arity : Rel → ℕ) (sem : Rel → List Bool → Bool)
+    (F : CSP Rel ℕ) : eraseRepeatedRows F ∈ CSPSAT arity sem ↔ F ∈ CSPSAT arity sem := by
+  classical
+  simp only [CSPSAT.mem_iff, CSP.WellFormed, CSP.Satisfiable, CSP.eval, List.all_eq_true,
+    eraseRepeatedRows, List.mem_eraseDupsBy_eq]
+
+private theorem reduces_distinctRows (encRel : Rel ↪ List Bool) (arity : Rel → ℕ)
+    (sem : Rel → List Bool → Bool) :
+    PolyTimeReducible (encCSP encRel encNat) (encCSP encRel encNat)
+      (OrderedPolygonalCSPSAT arity sem)
+      (OrderedPolygonalCSPSAT arity sem ∩ {F | F.Nodup}) := by
+  classical
+  let check (F : CSP Rel ℕ) := (recoverCSP F).isSome
+  refine ⟨fun F => if check F then eraseRepeatedRows F else F,
+    ComputableInPolyTime.ite' (encC := encBool) (recoverCSP_polyTime encRel encNat).optionIsSome
+      (eraseRepeatedRows_polyTime encRel) ComputableInPolyTime.id', fun F => ?_⟩
+  change F ∈ OrderedPolygonalCSPSAT arity sem ↔
+    (if check F then eraseRepeatedRows F else F) ∈ OrderedPolygonalCSPSAT arity sem ∩ {F | F.Nodup}
+  by_cases h : check F = true
+  · have hplan : CSP.AdmitsScopeFaceDrawing F :=
+      (CSP.admitsScopeFaceDrawing_iff_ordered_incidence F).mpr
+      ((recoverCSP_exists_iff F).mp (Option.isSome_iff_exists.mp h))
+    have hretained : CSP.AdmitsScopeFaceDrawing (eraseRepeatedRows F) :=
+      hplan.of_sublist (List.eraseDupsBy_sublist F)
+    have hnodup : (eraseRepeatedRows F).Nodup := List.nodup_eraseDupsBy_eq F
+    rw [ite_eq_left h, Set.mem_inter_iff, mem_iff_scopeFaceDrawing arity sem F,
+      mem_iff_scopeFaceDrawing arity sem (eraseRepeatedRows F), eraseRepeatedRows_mem_cspsat]
+    exact ⟨fun ⟨_, hs⟩ => ⟨⟨hretained, hs⟩, hnodup⟩, fun ⟨⟨_, hs⟩, _⟩ => ⟨hplan, hs⟩⟩
+  · rw [ite_eq_right h, Set.mem_inter_iff]
+    have hn : F ∉ OrderedPolygonalCSPSAT arity sem :=
+      fun hm => h ((mem_iff_recover arity sem F).mp hm).1
+    exact ⟨fun hm => (hn hm).elim, fun hm => hm.1⟩
+
+/-- The dichotomy also holds for planar CSPs given as enumerations of sets of distinct
+constraint records. The encoded reduction checks planarity before erasing duplicate rows.
+Each retained row keeps its cyclic argument order, including repeated argument positions.
+Nullary constraints still contribute to satisfaction and require no designated face. -/
+theorem dichotomy_distinctRows [Finite Rel] (encRel : Rel ↪ List Bool)
+    (arity : Rel → ℕ) (sem : Rel → List Bool → Bool) :
+    let tractable := HasSchaeferPolymorphism arity sem ∨
+      ∀ r, (booleanRelation arity sem r).Nonempty →
+        IsSelfComplementary (booleanRelation arity sem r) ∧
+          IsEvenDeltaMatroid (cyclicDifferenceRelation (booleanRelation arity sem r))
+    let language := OrderedPolygonalCSPSAT arity sem ∩ {F | F.Nodup}
+    (tractable → language ∈ P (encCSP encRel encNat)) ∧
+      (¬tractable → NPComplete (encCSP encRel encNat) language) := by
+  classical
+  have hdistinct : {F : CSP Rel ℕ | F.Nodup} ∈ P (encCSP encRel encNat) := by
+    refine ⟨fun F => decide F.Nodup, ?_, fun _ => decide_eq_true_iff.symm⟩
+    exact ComputableInPolyTime.decide_nodup (encA := encConstraint encRel encNat)
+      (ComputableInPolyTime.id' (encIn := encCSP encRel encNat))
+  obtain ⟨hp, hn⟩ := dichotomy encRel arity sem
+  exact ⟨fun ht => inter_mem_P (hp ht) hdistinct, fun ht =>
+    ⟨inter_mem_NP (hn ht).1 (P_subset_NP hdistinct),
+      (hn ht).2.trans (reduces_distinctRows encRel arity sem)⟩⟩
 
 end Cslib.Complexity.OrderedPolygonalCSPSAT

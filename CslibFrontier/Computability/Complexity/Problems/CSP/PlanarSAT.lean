@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSAT.Tractable
+public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.ContinuousFaces
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Rotation
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Recovery
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
@@ -24,8 +25,8 @@ encoding with binary variable names. The deciders recover a numerical rotation f
 constraint list and reject when recognition fails. They retain repeated argument positions
 and nullary constraints in the ordinary CSP semantics and check exact arities.
 
-This original encoding bridge uses the existing supplied-rotation deciders and the
-polygonal realization theorem. Comparison with arbitrary topological drawings is separate.
+The membership theorems also characterize the language by polygonal scope-face
+drawings and continuous drawings on exactly the occurring variables.
 -/
 
 public section
@@ -58,6 +59,27 @@ private theorem exists_embedding_iff_exists_rotation (F : CSP Rel ℕ) :
   · rintro ⟨r, hz, ho⟩
     obtain ⟨D, hD, hr⟩ := r.exists_polygonalDrawing (CSP.incidenceVertices_declared F) hz
     exact ⟨D, hD, fun o => (hD.realizes_rotation.rotate_eq hr _).trans (ho o)⟩
+
+/-- The native language on bare CSP input is exactly ordinary CSP satisfiability restricted
+to instances with polygonal scope-face drawings. -/
+theorem mem_iff_scopeFaceDrawing (arity : Rel → ℕ) (sem : Rel → List Bool → Bool)
+    (F : CSP Rel ℕ) :
+    F ∈ OrderedPolygonalCSPSAT arity sem ↔
+      CSP.AdmitsScopeFaceDrawing F ∧ F ∈ CSPSAT arity sem :=
+  ((exists_embedding_iff_exists_rotation F).trans
+    (CSP.admitsScopeFaceDrawing_iff_ordered_incidence F).symm).and Iff.rfl
+
+/-- The bare language is also ordinary satisfiability with a continuous scope-face drawing
+on exactly the occurring variables. The graph and its marked faces are existential witnesses. -/
+theorem mem_iff_continuousScopeFaceDrawing (arity : Rel → ℕ) (sem : Rel → List Bool → Bool)
+    (F : CSP Rel ℕ) :
+    F ∈ OrderedPolygonalCSPSAT arity sem ↔
+      Nonempty (CSP.DeclaredContinuousScopeFaceDrawing F F.vars.toFinset) ∧
+        F ∈ CSPSAT arity sem :=
+  (mem_iff_scopeFaceDrawing arity sem F).trans
+    (((CSP.admitsContinuousScopeFaceDrawing_iff F).symm.trans
+      (CSP.admitsContinuousScopeFaceDrawing_iff_declared F
+        (fun _ hv => List.mem_toFinset.mpr hv))).and Iff.rfl)
 
 /-- Membership on the ordinary CSP encoding is equivalent to successful recovery together
 with ordinary CSP satisfiability. Recovery depends only on the scopes. -/

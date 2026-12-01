@@ -290,8 +290,8 @@ private theorem cross_not_evenDelta :
   exact hflip j hj
 
 example : NPComplete (encCSP encBool encNat)
-    (OrderedPolygonalCSPSAT naeCrossArity naeCrossSem) := by
-  apply (OrderedPolygonalCSPSAT.dichotomy encBool naeCrossArity naeCrossSem).2
+    (OrderedPolygonalCSPSAT naeCrossArity naeCrossSem ∩ {F | F.Nodup}) := by
+  apply (OrderedPolygonalCSPSAT.dichotomy_distinctRows encBool naeCrossArity naeCrossSem).2
   intro h
   rcases h with hs | hp
   · exact naeCross_not_schaefer hs
