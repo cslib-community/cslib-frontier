@@ -33,7 +33,7 @@ subexpressions actually appearing in the goal and arithmetic context, then runs 
 * `a / b ≤ a` (`Nat.div_le_self`), `a % b ≤ a` (`Nat.mod_le`), `a % b < b` (`Nat.mod_lt`) when
   `0 < b` is established or `b = 2 ^ k`;
 * `a &&& b ≤ a` and `a &&& b ≤ b` (`Nat.and_le_left` / `Nat.and_le_right`), seeding the bit-width
-  of small literal masks `m ≤ 255` in targets containing `^^^`, `|||`, or `<<<`;
+  of small literal masks `m ≤ 255` in targets containing `^^^`, `|||`, `<<<`, or `*`;
 * `a >>> k ≤ a` (`Nat.shiftRight_le`), and `1 <<< k = 2 ^ k` (`Nat.one_shiftLeft`) for target
   shifts;
 * bottom-up post-order closure over target `^^^`, `|||`, `<<<`, and `*` subterms:
@@ -406,14 +406,6 @@ private def collectBoundedHyps : MetaM (Array (Expr × Expr × Expr)) := do
     let_expr Cslib.WordRAM.Data.Bounded _ w x := ty | return acc
     return acc.push (d.toExpr, w, x)
 
-/-- Simple local `Memory.WellFormed w' s` hypotheses as `(proof, width, stateExpr)`. -/
-private def collectWellFormedHyps : MetaM (Array (Expr × Expr × Expr)) := do
-  (← getLCtx).foldlM (init := #[]) fun acc d => do
-    if d.isImplementationDetail then return acc
-    let ty := (← instantiateMVars d.type).cleanupAnnotations
-    unless ty.isAppOfArity wellFormedName 2 do return acc
-    return acc.push (d.toExpr, ty.getArg! 0, ty.getArg! 1)
-
 /-- Post-order composite operation tag for Stage 2 target closure. -/
 private inductive TargetOp
   | xor | or | shl | mul
@@ -428,6 +420,7 @@ private def dominanceFacts (baseHyps : Array Hypothesis) (target : Expr) :
   let mut roots : Array Expr := #[target]
   let mut linProofs : Array Expr := #[]
   let mut expProofs : Array Expr := #[]
+  let mut wellFormed : Array (Expr × Expr × Expr) := #[]
   for h in baseHyps do
     roots := roots.push h.type
     if !h.type.isForall then
@@ -444,6 +437,9 @@ private def dominanceFacts (baseHyps : Array Hypothesis) (target : Expr) :
   for d in ← getLCtx do
     if d.isImplementationDetail then continue
     let ty ← instantiateMVars d.type
+    let tyClean := ty.cleanupAnnotations
+    if tyClean.isAppOfArity wellFormedName 2 then
+      wellFormed := wellFormed.push (d.toExpr, tyClean.getArg! 0, tyClean.getArg! 1)
     if let some v := d.value? then
       let v ← instantiateMVars v
       if (target.find? (· == d.toExpr)).isSome && exprSmall v 128 then
@@ -455,7 +451,6 @@ private def dominanceFacts (baseHyps : Array Hypothesis) (target : Expr) :
         if !hasPowTwo ty then
           expProofs := expProofs.push d.toExpr
   let bounded ← collectBoundedHyps
-  let wellFormed ← collectWellFormedHyps
   let natExps ← IO.mkRef (#[] : Array Expr)
   let modDivisors ← IO.mkRef (#[] : Array (Expr × Expr))
   let pushExp (k : Expr) : MetaM Unit := do
@@ -463,9 +458,15 @@ private def dominanceFacts (baseHyps : Array Hypothesis) (target : Expr) :
     let cur ← natExps.get
     if cur.size < maxPowExps && !cur.contains k then
       natExps.modify (·.push k)
-  let targetHasBW :=
-    (target.find? fun t =>
-      (natXorArgs? t).isSome || (natOrArgs? t).isSome || (natShiftLeftArgs? t).isSome).isSome
+  let pushFits (prf w : Expr) : MetaM Unit := do
+    try
+      let ty ← unfoldFits (← inferType prf)
+      pushFact pool (← mkExpectedTypeHint prf ty) (some ty)
+      pushExp w
+    catch _ => pure ()
+  let targetHasBW := (target.find? fun t =>
+    (natXorArgs? t).isSome || (natOrArgs? t).isSome ||
+      (natShiftLeftArgs? t).isSome || (natMulArgs? t).isSome).isSome
   let rec visit (inTarget : Bool) (t : Expr) (visited : IO.Ref (Std.HashSet Expr)) :
       MetaM Unit := do
     if t.hasLooseBVars then return
@@ -502,9 +503,7 @@ private def dominanceFacts (baseHyps : Array Hypothesis) (target : Expr) :
         pushFact pool (← mkAppOptM ``Nat.and_le_right #[some a, some b])
       catch _ => pure ()
       if inTarget && targetHasBW then
-        if let some m := natLit? b then
-          if m > 0 && m ≤ 255 then pushExp (mkNatLit (m.log2 + 1))
-        else if let some m := natLit? a then
+        if let some m := natLit? b <|> natLit? a then
           if m > 0 && m ≤ 255 then pushExp (mkNatLit (m.log2 + 1))
     if let some (a, k) := natShiftRightArgs? t then
       try pushFact pool (← mkAppM ``Nat.shiftRight_le #[a, k]) catch _ => pure ()
@@ -540,21 +539,11 @@ private def dominanceFacts (baseHyps : Array Hypothesis) (target : Expr) :
       | Cslib.WordRAM.Data.regs _ x i =>
         for (hb, w, xb) in bounded do
           if x == xb then
-            try
-              let prf := mkApp (← mkAppM ``And.left #[hb]) i
-              let ty ← unfoldFits (← inferType prf)
-              pushFact pool (← mkExpectedTypeHint prf ty) (some ty)
-              pushExp w
-            catch _ => pure ()
+            try pushFits (mkApp (← mkAppM ``And.left #[hb]) i) w catch _ => pure ()
       | Cslib.WordRAM.Data.mem _ x a =>
         for (hb, w, xb) in bounded do
           if x == xb then
-            try
-              let prf := mkApp (← mkAppM ``And.right #[hb]) a
-              let ty ← unfoldFits (← inferType prf)
-              pushFact pool (← mkExpectedTypeHint prf ty) (some ty)
-              pushExp w
-            catch _ => pure ()
+            try pushFits (mkApp (← mkAppM ``And.right #[hb]) a) w catch _ => pure ()
       | _ => pure ()
     unless wellFormed.isEmpty do
       let memRead? :=
@@ -564,13 +553,7 @@ private def dominanceFacts (baseHyps : Array Hypothesis) (target : Expr) :
           | _ => none
       if let some (s, a) := memRead? then
         for (hb, w, sb) in wellFormed do
-          if s == sb then
-            try
-              let prf := mkApp4 (mkConst wellFormedMemFitsName) w s hb a
-              let ty ← unfoldFits (← inferType prf)
-              pushFact pool (← mkExpectedTypeHint prf ty) (some ty)
-              pushExp w
-            catch _ => pure ()
+          if s == sb then pushFits (mkApp4 (mkConst wellFormedMemFitsName) w s hb a) w
   let visited ← IO.mkRef ({} : Std.HashSet Expr)
   visit true target visited
   for r in roots.extract 1 roots.size do
@@ -678,6 +661,12 @@ private def dominanceFacts (baseHyps : Array Hypothesis) (target : Expr) :
   -- Prefer narrower (non-target) exponents before the outer target width so inner `^^^`/`|||`
   -- bounds stay tight enough for enclosing `<<<` terms.
   let orderedExps := exps.filter (!targetWs.contains ·) ++ exps.filter (targetWs.contains ·)
+  let proveLtPow (curFacts : Array Hypothesis) (curProofs : List Expr) (x k : Expr) :
+      MetaM (Option Expr) := do
+    let p ← natLt x (← natPow2 k)
+    match ← findExactProof? curFacts p with
+    | some h => pure (some h)
+    | none => tryOmegaQuick startHb curProofs p
   let ops ← targetOps.get
   unless ops.isEmpty || exps.isEmpty do
     for (op, t, a, b) in ops do
@@ -693,8 +682,7 @@ private def dominanceFacts (baseHyps : Array Hypothesis) (target : Expr) :
         let shlExpList ←
           if domShift then do
             let extra ← curFacts.filterMapM fun h => do
-              if !hasPowTwo h.type then
-                return some (← mkExpectedTypeHint h.value h.type)
+              if !hasPowTwo h.type then return some (← mkExpectedTypeHint h.value h.type)
               else return none
             pure (expList ++ extra.toList)
           else pure expList
@@ -703,11 +691,7 @@ private def dominanceFacts (baseHyps : Array Hypothesis) (target : Expr) :
           for i in orderedExps do
             if found then break
             let some hle ← proveNatLe? startHb shlExpList (← natAdd2 i b) w | continue
-            let pa ← natLt a (← natPow2 i)
-            let ha? ← match ← findExactProof? curFacts pa with
-              | some h => pure (some h)
-              | none => tryOmegaQuick startHb curProofs pa
-            let some ha := ha? | continue
+            let some ha ← proveLtPow curFacts curProofs a i | continue
             try
               let hsum ← mkShiftLeftAddTwoPowLe a b i w ha hle
               let hpos := mkApp (mkConst ``Nat.two_pow_pos) b
@@ -721,17 +705,8 @@ private def dominanceFacts (baseHyps : Array Hypothesis) (target : Expr) :
         let mut goodA : Array (Expr × Expr) := #[]
         let mut goodB : Array (Expr × Expr) := #[]
         for i in orderedExps do
-          let pow ← natPow2 i
-          let pa ← natLt a pow
-          if let some ha ← (match ← findExactProof? curFacts pa with
-              | some h => pure (some h)
-              | none => tryOmegaQuick startHb curProofs pa) then
-            goodA := goodA.push (i, ha)
-          let pb ← natLt b pow
-          if let some hb ← (match ← findExactProof? curFacts pb with
-              | some h => pure (some h)
-              | none => tryOmegaQuick startHb curProofs pb) then
-            goodB := goodB.push (i, hb)
+          if let some ha ← proveLtPow curFacts curProofs a i then goodA := goodA.push (i, ha)
+          if let some hb ← proveLtPow curFacts curProofs b i then goodB := goodB.push (i, hb)
         for w in targetWs do
           let mut found := false
           for (i, ha) in goodA do
@@ -759,17 +734,8 @@ private def dominanceFacts (baseHyps : Array Hypothesis) (target : Expr) :
           for k in orderedExps do
             if done then break
             unless ← underBudget startHb do break
-            let pow ← natPow2 k
-            let pa ← natLt a pow
-            let ha? ← match ← findExactProof? curFacts pa with
-              | some h => pure (some h)
-              | none => tryOmegaQuick startHb curProofs pa
-            let some ha := ha? | continue
-            let pb ← natLt b pow
-            let hb? ← match ← findExactProof? curFacts pb with
-              | some h => pure (some h)
-              | none => tryOmegaQuick startHb curProofs pb
-            let some hb := hb? | continue
+            let some ha ← proveLtPow curFacts curProofs a k | continue
+            let some hb ← proveLtPow curFacts curProofs b k | continue
             try
               pushFact pool (← mkAppOptM lem #[some a, some b, some k, some ha, some hb])
               done := true

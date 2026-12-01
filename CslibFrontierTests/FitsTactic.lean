@@ -152,6 +152,7 @@ example {k : ℕ} (hk : k < w) : Fits w (1 <<< k) := by fits
 example {k d : ℕ} (hk : k ≤ w) : Fits w (((1 <<< k) - 1) / d) := by fits
 example {i s q h u : ℕ} (hq : q < 2 ^ i) (hle : i + s ≤ w) :
     Fits w ((q <<< s) + ((h &&& (2 ^ s - 1)) ^^^ (u &&& (2 ^ s - 1)))) := by fits
+example {c u v : ℕ} (hc : 0 < c) (hu : u < 2 ^ c) : (v &&& 1) * u < 2 ^ (2 * c) := by fits
 
 /-! `GenericRAM.Signed.Fits` compatibility, including cross-domain unsigned bounds. -/
 
