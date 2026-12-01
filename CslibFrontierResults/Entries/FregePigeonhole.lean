@@ -30,7 +30,6 @@ register_result "buss-frege-pigeonhole-separation" where
   ]
   theorems := [
     Cslib.Logic.PL.CNF.exists_frege_refutation_pigeonhole_poly,
-    Cslib.Logic.PL.CNF.frege_pigeonhole_poly_and_resolution_exp,
     Cslib.Logic.PL.CNF.two_pow_le_of_forall_frege_refutableInSize_pigeonhole,
     Cslib.Logic.PL.CNF.not_exists_polynomiallyBounded_frege_to_resolution_pigeonhole,
     Cslib.Logic.PL.CNF.frege_exponential_separation_resolution

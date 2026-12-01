@@ -7,35 +7,41 @@ Authors: Josh Liebow-Feeser
 import CslibFrontier.Logics.Propositional.Frege.Pigeonhole
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
-/-! Concrete clients for `Frege.addBits`, `Frege.countBits`, the exposed predicate evaluation laws
-(`Formula.eval_eqNat`, `Formula.eval_relNat`, `Formula.eval_leAddNat`), Buss's polynomial-size
-Frege refutation of `PHP^4_3`, and the non-simulation of Frege by resolution on `PHP^{n+1}_n`. -/
+/-! Concrete computational tests for ripple-carry addition (`Frege.addBits`), binary counting trees
+(`Frege.countBits`), the public predicate evaluation laws (`Formula.eval_eqNat`,
+`Formula.eval_relNat`, `Formula.eval_leAddNat`), and ruling out a concrete cubic translation from
+Frege AST size to resolution line count on `PHP^{n+1}_n`. -/
 
 namespace CslibFrontierTests.ProofComplexity.FregePigeonhole
 
 open Cslib.BitString (lsbValue)
 open Cslib.Logic.PL Cslib.Logic.PL.Frege Cslib.Logic.PL.Frege.Formula
 
-/-- `addBits` adds two equal-length bit vectors semantically and produces one extra carry bit. -/
-example (σ : Fin 4 → Bool) :
-    let X : List (Formula (Fin 4)) := [var 0, var 1]
-    let Y : List (Formula (Fin 4)) := [var 2, var 3]
-    (addBits X Y).length = 3 ∧
-      lsbValue ((addBits X Y).map (Proposition.eval σ)) =
-        lsbValue (X.map (Proposition.eval σ)) + lsbValue (Y.map (Proposition.eval σ)) :=
-  ⟨addBits_length _ _ rfl, lsbValue_map_addBits σ _ _ rfl⟩
+/-- Concrete ripple-carry propagation through `addBits`: adding `3` (`[true, true]`) and `1`
+(`[true, false]`) propagates a carry across both positions to produce `4` (`[false, false, true]`),
+and `3 + 3 = 6` (`[false, true, true]`). -/
+example :
+    let σ₁ : Fin 4 → Bool | 0 => true | 1 => true | 2 => true | 3 => false
+    let σ₂ : Fin 4 → Bool | 0 => true | 1 => true | 2 => true | 3 => true
+    let S : List (Formula (Fin 4)) := addBits [var 0, var 1] [var 2, var 3]
+    S.map (Proposition.eval σ₁) = [false, false, true] ∧
+      lsbValue (S.map (Proposition.eval σ₁)) = 4 ∧
+      S.map (Proposition.eval σ₂) = [false, true, true] ∧
+      lsbValue (S.map (Proposition.eval σ₂)) = 6 := by
+  decide
 
-/-- `countBits` at height `H` over atom leaves produces `H + 1` count bits each bounded by
-`2 * 90 ^ H`, and evaluates under any valuation `σ` to the number of true leaves in
-`[0, 2 ^ H)`. -/
-example (σ : ℕ → Bool) (H : ℕ) :
-    let leaf : ℕ → Formula ℕ := var
-    (countBits leaf H 0).length = H + 1 ∧
-      lsbValue ((countBits leaf H 0).map (Proposition.eval σ)) =
-        cntRange (fun i => (leaf i).eval σ) 0 (2 ^ H) ∧
-      ∀ x ∈ countBits leaf H 0, x.size ≤ 2 * 90 ^ H * 1 :=
-  ⟨countBits_length _ H 0, lsbValue_map_countBits σ _ H 0,
-    countBits_size_le _ le_rfl (fun _ => le_rfl) le_rfl 0⟩
+/-- Concrete 4-leaf `countBits` tree at height `2`: evaluates `[true, false, true, true]` to binary
+`3` (`[true, true, false]`) and `[true, true, true, true]` to binary `4` (`[false, false, true]`).
+-/
+example :
+    let σ₁ : ℕ → Bool | 0 => true | 1 => false | 2 => true | 3 => true | _ => false
+    let σ₂ : ℕ → Bool | i => decide (i < 4)
+    let C : List (Formula ℕ) := countBits var 2 0
+    C.map (Proposition.eval σ₁) = [true, true, false] ∧
+      lsbValue (C.map (Proposition.eval σ₁)) = 3 ∧
+      C.map (Proposition.eval σ₂) = [false, false, true] ∧
+      lsbValue (C.map (Proposition.eval σ₂)) = 4 := by
+  decide
 
 /-- Ordinary clients can evaluate opaque `Formula.eqNat`, `Formula.relNat`, and `Formula.leAddNat`
 formulas via their public evaluation laws. -/
@@ -49,13 +55,6 @@ example :
   · rw [Formula.eval_eqNat]; decide
   · rw [Formula.eval_relNat]; decide
   · rw [Formula.eval_leAddNat]; decide
-
-/-- Buss's polynomial-size Frege refutation instantiated at `PHP^4_3`. -/
-example :
-    ∃ L, Frege.IsProof ((CNF.pigeonhole 4 3).map Clause.toFormula) L ∧
-      (⊥ : Frege.Formula (Fin 4 × Fin 3)) ∈ L ∧
-      Frege.proofSize L ≤ 2 ^ 92 * 5 ^ 20 :=
-  CNF.exists_frege_refutation_pigeonhole_poly 3
 
 /-- No concrete cubic translation `s ↦ s ^ 3 + 10` maps Frege AST refutation size on `PHP^{n+1}_n`
 to resolution line count. -/

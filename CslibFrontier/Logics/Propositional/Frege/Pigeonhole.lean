@@ -78,10 +78,6 @@ polynomial formula size. From the Frege hypotheses
 * `Cslib.Logic.PL.CNF.exists_frege_refutation_pigeonhole_poly`: for every `n`,
   `CNF.pigeonhole (n + 1) n` has a Frege refutation of AST size at most `2 ^ 92 * (n + 2) ^ 20`
   ([Buss, Main Theorem 7 and Theorem 10][Buss1987]).
-* `Cslib.Logic.PL.CNF.frege_pigeonhole_poly_and_resolution_exp`: simultaneously gives the
-  polynomial Frege AST-size upper bound ([Buss][Buss1987]) and the `2 ^ (n / 24)` resolution
-  line-count lower bound ([Beame and Pitassi, §3, Theorem 2][BeamePitassi1996]; after
-  [Haken][Haken1985]) on `CNF.pigeonhole (n + 1) n`.
 * `Cslib.Logic.PL.CNF.two_pow_le_of_forall_frege_refutableInSize_pigeonhole` and
   `Cslib.Logic.PL.CNF.not_exists_polynomiallyBounded_frege_to_resolution_pigeonhole`: quantitative
   and asymptotic separation mirroring `Cslib.Logic.PL.CuttingPlanes.Separation`: no polynomially
@@ -765,19 +761,6 @@ theorem exists_frege_refutation_pigeonhole_poly (n : ℕ) :
   obtain ⟨D, hD₁, hD₂⟩ := exists_height (n + 1) (Nat.succ_pos n)
   obtain ⟨L, hL, hbot, _, hps⟩ := (php_refute hD₁).exists_proofSize_le
   exact ⟨L, hL, hbot, hps.trans (php_size_bound hD₂)⟩
-
-/-- **Simultaneous polynomial Frege upper bound and exponential resolution lower bound** on
-`PHP^{n+1}_n`, combining [Buss, Main Theorem 7 and Theorem 10][Buss1987] (measuring AST size
-`Frege.proofSize`) with the `2 ^ (n / 24)` resolution line-count lower bound
-`CNF.two_pow_le_of_refutableInSize_pigeonhole` ([Beame and Pitassi, §2 and §3 Theorem 2,
-p. 276][BeamePitassi1996]; after [Haken][Haken1985]). -/
-theorem frege_pigeonhole_poly_and_resolution_exp (n : ℕ) :
-    (∃ L, Frege.IsProof ((pigeonhole (n + 1) n).map Clause.toFormula) L ∧
-      (⊥ : Frege.Formula (Fin (n + 1) × Fin n)) ∈ L ∧
-      Frege.proofSize L ≤ 2 ^ 92 * (n + 2) ^ 20) ∧
-    (∀ s, (pigeonhole (n + 1) n).RefutableInSize s → 2 ^ (n / 24) ≤ s) :=
-  ⟨exists_frege_refutation_pigeonhole_poly n,
-    fun _ hs => two_pow_le_of_refutableInSize_pigeonhole hs⟩
 
 /-- **Quantitative exponential separation of Frege from resolution on `PHP^{n+1}_n`**
 ([Buss, Main Theorem 7 and Theorem 10][Buss1987];
