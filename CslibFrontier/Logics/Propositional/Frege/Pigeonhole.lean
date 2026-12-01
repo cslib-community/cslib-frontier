@@ -17,9 +17,31 @@ public import CslibFrontier.Logics.Propositional.Resolution.Pigeonhole
 This module proves that the propositional pigeonhole formula `PHP^{n+1}_n`
 (`Cslib.Logic.PL.CNF.pigeonhole (n + 1) n`, encoded as Frege hypotheses via
 `Cslib.Logic.PL.Clause.toFormula`) has polynomial symbol-size Frege refutations, following
-[Buss][Buss1987], and pairs this upper bound with Haken's exponential resolution lower bound
-(`Cslib.Logic.PL.CNF.two_pow_le_of_refutableInSize_pigeonhole`, [Haken][Haken1985]) to establish
-an unconditional exponential separation between Frege and resolution.
+[Buss][Buss1987] (§2 on Frege proof size, §3 p. 918, Main Theorem 7 pp. 924–925, and Theorem 10
+p. 926), and pairs this upper bound with the exponential resolution lower bound
+`Cslib.Logic.PL.CNF.two_pow_le_of_refutableInSize_pigeonhole` (proved via the simplified bottleneck
+argument of [Beame and Pitassi, §3, Theorem 2, p. 276][BeamePitassi1996], after
+[Haken][Haken1985]) to establish an unconditional exponential separation between Frege and
+resolution.
+
+## Source mapping and model choices
+
+* **Formula encoding**: [Buss, §3, p. 918][Buss1987] proves the pigeonhole principle as a
+  tautology; here we refute the unsatisfiable non-onto CNF `CNF.pigeonhole (n + 1) n`, whose
+  clauses assert that every row (pigeon) is inhabited and every column (hole) has at most one true
+  entry (allowing a pigeon to occupy more than one hole). The translation `Clause.toFormula`
+  preserves Boolean semantics (`Clause.eval_toFormula`).
+* **Proof system and counting strategy**: we work in the native Hilbert-style Frege calculus
+  `Cslib.Logic.PL.Frege` with bundled CNF hypotheses `(CNF.pigeonhole (n + 1) n).map
+  Clause.toFormula`, using a hole-first inductive invariant, balanced binary trees of ripple-carry
+  adders (`Cslib.Logic.PL.Frege.countBits`, whose valuation semantics is
+  `Cslib.Logic.PL.Frege.bval_map_countBits`), and quantitative Kalmár truth-table instantiation
+  (`Cslib.Logic.PL.Frege.derivableInSizeAndWidth_of_valid`) in place of Buss's carry-save addition.
+* **Size measures and lower-bound route**: Frege proof size counts AST formula symbols across all
+  lines (`Frege.proofSize`, matching Buss §2), whereas resolution size counts proof lines
+  (`CNF.RefutableInSize`). The imported `2 ^ (n / 24)` resolution lower bound uses the
+  [Beame–Pitassi][BeamePitassi1996] simplification (§3, Theorem 2, p. 276) with a different
+  constant and floor, retaining [Haken][Haken1985] as historical attribution.
 
 ## Proof outline
 
@@ -48,9 +70,10 @@ polynomial formula size. From the Frege hypotheses
 
 * `Cslib.Logic.PL.CNF.exists_frege_refutation_pigeonhole_poly`: for every `n`,
   `CNF.pigeonhole (n + 1) n` has a Frege refutation of total symbol size at most
-  `2 ^ 92 * (n + 2) ^ 20`.
+  `2 ^ 92 * (n + 2) ^ 20` ([Buss, Main Theorem 7 and Theorem 10][Buss1987]).
 * `Cslib.Logic.PL.CNF.frege_pigeonhole_poly_and_resolution_exp`: simultaneously gives the
-  polynomial Frege symbol-size upper bound and Haken's `2 ^ (n / 24)` resolution lower bound on
+  polynomial Frege symbol-size upper bound ([Buss][Buss1987]) and the `2 ^ (n / 24)` resolution
+  lower bound ([Beame and Pitassi, §3, Theorem 2][BeamePitassi1996]; after [Haken][Haken1985]) on
   `CNF.pigeonhole (n + 1) n`.
 * `Cslib.Logic.PL.CNF.frege_exponential_separation_resolution`: for every polynomial bound
   `c * (n + 2) ^ d`, there exists `n` such that `CNF.pigeonhole (n + 1) n` has a Frege refutation
@@ -60,6 +83,7 @@ polynomial formula size. From the Frege hypotheses
 ## References
 
 * [S. R. Buss, *Polynomial size proofs of the propositional pigeonhole principle*][Buss1987]
+* [P. Beame, T. Pitassi, *Simplified and improved resolution lower bounds*][BeamePitassi1996]
 * [A. Haken, *The intractability of resolution*][Haken1985]
 -/
 
@@ -215,15 +239,6 @@ private theorem cntRange_lt (m : ℕ) :
 
 /-! ### Elementary Hilbert derivations from the pigeon and hole clauses -/
 
-/-- `⊥ → φ` in 7 Frege lines of width `6 * φ.size + 19`. -/
-private theorem exFalso_width {V : Type*} {Γ : List (Formula V)} (φ : Formula V) :
-    DerivableInSizeAndWidth Γ (imp ⊥ φ) 7 (6 * φ.size + 19) := by
-  have hk := DerivableInSizeAndWidth.ax (Γ := Γ) (IsAxiom.k ⊥ (Proposition.neg φ))
-  have hdne := DerivableInSizeAndWidth.ax (Γ := Γ) (IsAxiom.dne φ)
-  refine (hk.trans hdne).mono (by omega) ?_
-  simp only [Proposition.size]
-  omega
-
 /-- Detach all antecedents `Δ` from `imps Δ ψ` in `n₀ + Δ.length * (n₁ + 1)` lines. -/
 private theorem imps_elim_width {V : Type*} {Γ : List (Formula V)} {ψ : Formula V}
     {n₁ w₁ : ℕ} :
@@ -349,9 +364,9 @@ private theorem php_inj_pair {n : ℕ} (t' t ℓ : ℕ) (h : t' < t) (ht : t < n
 private theorem php_inj_prefix {n : ℕ} (t ℓ : ℕ) (ht : t < n + 1) (hℓ : ℓ < n) :
     ∀ t' : ℕ, t' ≤ t →
       DerivableInSizeAndWidth (phpΓ n) (imp (Pf n ℓ t') (Proposition.neg (pv n t ℓ)))
-        (4 * t' + 7) (12 * n + 40)
+        (4 * t' + 8) (12 * n + 40)
   | 0, _ => by
-    refine (exFalso_width (Proposition.neg (pv n t ℓ))).mono (by omega) ?_
+    refine (DerivableInSizeAndWidth.exFalso (Proposition.neg (pv n t ℓ))).mono (by omega) ?_
     have hp := pv_size n t ℓ
     simp only [Proposition.size]
     omega
@@ -367,11 +382,11 @@ private theorem php_inj_prefix {n : ℕ} (t ℓ : ℕ) (ht : t < n + 1) (hℓ : 
     simp only [Proposition.size]
     omega
 
-/-- **Hole clauses, packaged**: `¬(p_{t, ℓ} ∧ Pf n ℓ t)` in `80 * t + 300` lines of width
+/-- **Hole clauses, packaged**: `¬(p_{t, ℓ} ∧ Pf n ℓ t)` in `80 * t + 320` lines of width
 `400 * n + 1100`. -/
 private theorem php_inj {n : ℕ} (t ℓ : ℕ) (ht : t < n + 1) (hℓ : ℓ < n) :
     DerivableInSizeAndWidth (phpΓ n) (Proposition.neg (.and (pv n t ℓ) (Pf n ℓ t)))
-      (80 * t + 300) (400 * n + 1100) := by
+      (80 * t + 320) (400 * n + 1100) := by
   set A : Formula (Fin (n + 1) × Fin n) := .and (pv n t ℓ) (Pf n ℓ t)
   set Γ' := phpΓ n ++ [A]
   have hA_sz : A.size = 2 * t + 3 := by
@@ -389,7 +404,7 @@ private theorem php_inj {n : ℕ} (t ℓ : ℕ) (ht : t < n + 1) (hℓ : ℓ < n
     simp only [Proposition.size, pv_size, Pf_size]; omega
   have hpre := (php_inj_prefix t ℓ ht hℓ t le_rfl).mono_hyp (Γ' := Γ')
     (fun _ h => List.mem_append_left _ h)
-  have hbot : DerivableInSizeAndWidth Γ' ⊥ (4 * t + 15) (12 * n + 40) :=
+  have hbot : DerivableInSizeAndWidth Γ' ⊥ (4 * t + 16) (12 * n + 40) :=
     ((hpre.mp hR).mp hL).mono (by omega) (by omega)
   have hded := DerivableInSizeAndWidth.deduction (Γ := phpΓ n) (Δ := [A]) hbot
   refine hded.mono ?_ ?_
@@ -400,13 +415,13 @@ private theorem php_inj {n : ℕ} (t ℓ : ℕ) (ht : t < n + 1) (hℓ : ℓ < n
 /-! ### Buss's counting argument in Frege -/
 
 private def stepLines (n D : ℕ) : ℕ :=
-  (D + 1) * (bacLines D + 1) + bacLines D + (80 * n + 300) + 3
+  (D + 1) * (bacLines D + 1) + bacLines D + (80 * n + 320) + 3
 
 private def phaseLines (n D : ℕ) : ℕ :=
   (n + 1) * stepLines n D + bacLines D + 1
 
 private def initLines (D : ℕ) : ℕ :=
-  cstLines (7 + bacLines D + 2) D + bacLines D + 1
+  cstLines (8 + bacLines D + 2) D + bacLines D + 1
 
 private def phpLines (n D : ℕ) : ℕ :=
   cstLines ((140 * n ^ 2 + 160 * n + 22) + bacLines D + 2) D +
@@ -432,7 +447,7 @@ private theorem php_step {n D : ℕ} (hD : n + 1 ≤ 2 ^ D) (ℓ t : ℕ) (hℓ 
     rw [hyb_at ℓ ht, hyb_succ_at ℓ ht] at h₀
     exact h₀
   have hInj : DerivableInSizeAndWidth (phpΓ n)
-      (Proposition.neg (.and (pv n t ℓ) (Pf n ℓ t))) (80 * n + 300) (phpW n D) :=
+      (Proposition.neg (.and (pv n t ℓ) (Pf n ℓ t))) (80 * n + 320) (phpW n D) :=
     (php_inj t ℓ ht hℓ).mono (by omega) (by omega)
   have hStep : DerivableInSizeAndWidth (phpΓ n)
       (imp (Proposition.neg (.and (pv n t ℓ) (Pf n ℓ t)))
@@ -483,11 +498,12 @@ private theorem php_init (n D : ℕ) :
   have hE := le_phpE n D
   have hW := le_phpW n D
   unfold phpW at hW
-  have h₀ := derivableInSizeAndWidth_count_const (Γ := phpΓ n) (H := D) (E := phpE n D) (nL := 7)
+  have h₀ := derivableInSizeAndWidth_count_const (Γ := phpΓ n) (H := D) (E := phpE n D) (nL := 8)
     (hyb n 0 0) (fun _ => false) (hyb_sizeOK (Nat.zero_le n) 0 D) D 0 le_rfl
     fun i _ _ => ⟨fun hg => (by cases hg), fun _ => by
       rw [hyb_zero_zero]
-      exact (exFalso_width ⊥).mono le_rfl (by simp only [Proposition.size]; omega)⟩
+      exact (DerivableInSizeAndWidth.exFalso ⊥).mono le_rfl
+        (by simp only [Proposition.size]; omega)⟩
   rw [cntRange_false] at h₀
   have hin : DerivableInSizeAndWidth (phpΓ n)
       (imp (Formula.eqNat (Cv n D 0 0) 0) (Kinv n D 0 0)) (bacLines D) (phpW n D) :=
@@ -521,7 +537,8 @@ private theorem php_row_sum {n D : ℕ} (hD : n + 1 ≤ 2 ^ D) :
       rw [hyb_zero_lt n (of_decide_eq_true hg)]
       exact (php_row i (of_decide_eq_true hg)).mono le_rfl (by omega), fun hg => by
       rw [hyb_ge n 0 (of_decide_eq_false hg)]
-      exact (exFalso_width ⊥).mono (by omega) (by simp only [Proposition.size]; omega)⟩
+      exact (DerivableInSizeAndWidth.exFalso ⊥).mono (by omega)
+        (by simp only [Proposition.size]; omega)⟩
   rw [cntRange_lt, Nat.min_eq_left hD] at h₀
   exact h₀
 
@@ -678,9 +695,9 @@ private theorem php_size_bound {n D : ℕ} (h₂ : 2 ^ D ≤ 2 * (n + 1)) :
       (hbac.add_of hZ (PolyPow2.const hZ 1 0 (by decide))).weaken hZ (by omega) (by omega)
     have h1 : PolyPow2 Z ((D + 1) * (bacLines D + 1)) 38 8 :=
       (hD1.mul hb1).weaken hZ (by omega) (by omega)
-    have h2 : PolyPow2 Z (80 * n + 300) 10 1 :=
+    have h2 : PolyPow2 Z (80 * n + 320) 10 1 :=
       (((PolyPow2.const hZ 80 7 (by decide)).mul hn).add_of hZ
-        (PolyPow2.const hZ 300 9 (by decide))).weaken hZ (by omega) (by omega)
+        (PolyPow2.const hZ 320 9 (by decide))).weaken hZ (by omega) (by omega)
     exact (((h1.add_of hZ hbac).add_of hZ h2).add_of hZ
       (PolyPow2.const hZ 3 2 (by decide))).weaken hZ (by omega) (by omega)
   have hph : PolyPow2 Z (phaseLines n D) 43 9 := by
@@ -692,8 +709,8 @@ private theorem php_size_bound {n D : ℕ} (h₂ : 2 ^ D ≤ 2 * (n + 1)) :
       (PolyPow2.const hZ 1 0 (by decide))).weaken hZ (by omega) (by omega)
   have hin : PolyPow2 Z (initLines D) 42 8 := by
     unfold initLines
-    have harg : PolyPow2 Z (7 + bacLines D + 2) 39 7 :=
-      (((PolyPow2.const hZ 7 3 (by decide)).add_of hZ hbac).add_of hZ
+    have harg : PolyPow2 Z (8 + bacLines D + 2) 39 7 :=
+      (((PolyPow2.const hZ 8 3 (by decide)).add_of hZ hbac).add_of hZ
         (PolyPow2.const hZ 2 1 (by decide))).weaken hZ (by omega) (by omega)
     exact (((hcs _ 39 harg).add_of hZ hbac).add_of hZ
       (PolyPow2.const hZ 1 0 (by decide))).weaken hZ (by omega) (by omega)
@@ -725,9 +742,10 @@ private theorem php_size_bound {n D : ℕ} (h₂ : 2 ^ D ≤ 2 * (n + 1)) :
 
 /-! ### Main theorems: Buss's upper bound and exponential separation from resolution -/
 
-/-- **Buss's theorem** [Buss][Buss1987]: for every `n`, the pigeonhole formula `PHP^{n+1}_n`
-(encoded via `Clause.toFormula`) has a Frege refutation of total symbol size at most
-`2 ^ 92 * (n + 2) ^ 20`. -/
+/-- **Buss's theorem** [Buss, §2, §3 (p. 918), Main Theorem 7 (pp. 924–925), and Theorem 10
+(p. 926)][Buss1987]: for every `n`, the non-onto pigeonhole CNF `PHP^{n+1}_n`
+(`CNF.pigeonhole (n + 1) n`, encoded as Frege hypotheses via `Clause.toFormula`) has a Frege
+refutation of total symbol size at most `2 ^ 92 * (n + 2) ^ 20`. -/
 theorem exists_frege_refutation_pigeonhole_poly (n : ℕ) :
     ∃ L, Frege.IsProof ((pigeonhole (n + 1) n).map Clause.toFormula) L ∧
       (⊥ : Frege.Formula (Fin (n + 1) × Fin n)) ∈ L ∧
@@ -737,7 +755,10 @@ theorem exists_frege_refutation_pigeonhole_poly (n : ℕ) :
   exact ⟨L, hL, hbot, hps.trans (php_size_bound hD₂)⟩
 
 /-- **Simultaneous polynomial Frege upper bound and exponential resolution lower bound** on
-`PHP^{n+1}_n`, combining [Buss][Buss1987] with [Haken][Haken1985]. -/
+`PHP^{n+1}_n`, combining [Buss, Main Theorem 7 and Theorem 10][Buss1987] (measuring AST symbol size
+`Frege.proofSize`) with the `2 ^ (n / 24)` resolution line-count lower bound
+`CNF.two_pow_le_of_refutableInSize_pigeonhole` ([Beame and Pitassi, §3, Theorem 2,
+p. 276][BeamePitassi1996]; after [Haken][Haken1985]). -/
 theorem frege_pigeonhole_poly_and_resolution_exp (n : ℕ) :
     (∃ L, Frege.IsProof ((pigeonhole (n + 1) n).map Clause.toFormula) L ∧
       (⊥ : Frege.Formula (Fin (n + 1) × Fin n)) ∈ L ∧
@@ -786,9 +807,10 @@ private theorem exists_poly_lt_two_pow_div_24 (c d : ℕ) :
     _ < 2 ^ (2 ^ r) := Nat.pow_lt_pow_right (by decide) hexp
 
 /-- **Exponential separation of Frege from resolution**: for every polynomial bound
-`c * (n + 2) ^ d`, there exists `n` such that `PHP^{n+1}_n` has a Frege refutation of symbol size
-at most `2 ^ 92 * (n + 2) ^ 20`, while resolution has no refutation of at most `c * (n + 2) ^ d`
-lines [Buss][Buss1987] [Haken][Haken1985]. -/
+`c * (n + 2) ^ d`, there exists `n` such that `PHP^{n+1}_n` has a Frege refutation of AST symbol
+size at most `2 ^ 92 * (n + 2) ^ 20`, while resolution has no refutation of at most
+`c * (n + 2) ^ d` clause lines ([Buss, Main Theorem 7 and Theorem 10][Buss1987];
+[Beame and Pitassi, §3, Theorem 2, p. 276][BeamePitassi1996]; after [Haken][Haken1985]). -/
 theorem frege_exponential_separation_resolution (c d : ℕ) :
     ∃ n, (∃ L, Frege.IsProof ((pigeonhole (n + 1) n).map Clause.toFormula) L ∧
         (⊥ : Frege.Formula (Fin (n + 1) × Fin n)) ∈ L ∧

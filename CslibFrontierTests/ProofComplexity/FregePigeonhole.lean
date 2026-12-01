@@ -27,12 +27,16 @@ example (σ : Fin 4 → Bool) :
   ⟨addBits_length _ _ rfl, bval_map_addBits σ _ _ rfl⟩
 
 /-- `countBits` at height `H` over atom leaves produces `H + 1` count bits each bounded by
-`2 * 90 ^ H`. -/
-example (H : ℕ) :
+`2 * 90 ^ H`, and evaluates under any valuation `σ` to the number of true leaves in
+`[0, 2 ^ H)`. -/
+example (σ : ℕ → Bool) (H : ℕ) :
     let leaf : ℕ → Formula ℕ := var
     (countBits leaf H 0).length = H + 1 ∧
+      bval ((countBits leaf H 0).map (Proposition.eval σ)) =
+        cntRange (fun i => (leaf i).eval σ) 0 (2 ^ H) ∧
       ∀ x ∈ countBits leaf H 0, x.size ≤ 2 * 90 ^ H * 1 :=
-  ⟨countBits_length _ H 0, countBits_size_le _ le_rfl (fun _ => le_rfl) le_rfl 0⟩
+  ⟨countBits_length _ H 0, bval_map_countBits σ _ H 0,
+    countBits_size_le _ le_rfl (fun _ => le_rfl) le_rfl 0⟩
 
 /-- Buss's polynomial-size Frege refutation of `PHP^4_3`. -/
 example :
