@@ -31,3 +31,9 @@ example : ¬ NTIME encBits id ⊆
     rw [show (4 : ℕ) = 2 * 2 by decide, pow_mul]
     exact (Nat.pow_le_pow_left (Nat.sqrt_le' _) 2).trans (Nat.sqrt_le' _)
   · simp
+
+/-- The Lipton–Viglas `n ^ (√2 - ε)` time–space separation for every `ε > 0`. -/
+example {ε : ℝ} (hε : 0 < ε) :
+    ∃ d : ℝ, 0 < d ∧ ¬ NTIME encBits id ⊆
+      TISP encBits (fun n => ⌊(n : ℝ) ^ (Real.sqrt 2 - ε)⌋₊) (fun n => ⌊(n : ℝ) ^ d⌋₊) :=
+  exists_not_NTIME_linear_subset_TISP_rpow (sub_lt_self _ hε)

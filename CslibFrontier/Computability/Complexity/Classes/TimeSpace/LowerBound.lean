@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Basic
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicPolynomial
 import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Slowdown
@@ -39,6 +40,8 @@ virtual-padding argument of [Arora and Barak, §5.4][AroraBarak09].
 
 * `Cslib.Complexity.not_NTIME_linear_subset_TISP`: the rational-exponent time–space separation,
   including the time exponent `6 / 5` and space exponent `1 / 5`.
+* `Cslib.Complexity.exists_not_NTIME_linear_subset_TISP_rpow`: the sub-`√2` real-exponent
+  time–space separation (`c < √2` yields `d > 0` with `NTIME(n) ⊄ TISP(⌊n ^ c⌋, ⌊n ^ d⌋)`).
 
 ## References
 
@@ -197,18 +200,19 @@ private theorem pad_and_speedup {t s : ℕ → ℕ} {p q r Ct Cs : ℕ} (hq : 0 
   let a := 2 * q * m
   have ha : 0 < a := by dsimp [a]; positivity
   obtain ⟨V, c, hV, hc⟩ := exists_verifier_of_mem_NTIME hA
-  let B : Set (List Bool) := {z | ∃ w : List Bool, w.length = z.length ∧ V (unframe z, w) = true}
+  let B : Set (List Bool) := {z | ∃ w : List Bool, w.length = z.length ∧ V (undelimit z, w) = true}
   have hB : B ∈ NTIME encBits id := by
     have hVp := hV.comp_linear
-      ((ComputableInO.unframe' (ComputableInO.fst encBits encBits)).prod
+      ((ComputableInO.undelimit' (ComputableInO.fst encBits encBits)).prod
         (ComputableInO.snd encBits encBits))
     exact setOf_exists_mem_NTIME (C := 10) ComputableInO.lengthUnary hVp fun z w hw => by
       simp only [encBits_apply, length_encPair, id_eq]
       omega
   let input := paddedInput c a
   have hmem (x : List Bool) : x ∈ A ↔ input x ∈ B := by
-    change x ∈ A ↔ ∃ w : List Bool, w.length = (input x).length ∧ V (unframe (input x), w) = true
-    rw [show unframe (input x) = x from unframe_frame_append ..]
+    change x ∈ A ↔
+      ∃ w : List Bool, w.length = (input x).length ∧ V (undelimit (input x), w) = true
+    rw [show undelimit (input x) = x from undelimit_delimit_append ..]
     apply hc
     simp only [encBits_apply, input, paddedInput_length, a]
     have hpow : 1 ≤ (x.length + 1) ^ (2 * q * m) :=
@@ -306,5 +310,92 @@ theorem not_NTIME_linear_subset_TISP {t s : ℕ → ℕ} {p q r Ct Cs : ℕ}
     Nat.pow_le_pow_right (Nat.succ_pos n) hround
   exact (NTIME_succ_pow_ssubset_NTIME_succ_pow hpe hlt).not_superset
     (hspeed.trans (Set.Subset.trans hmono hslow))
+
+private theorem natFloor_rpow_pow_le {c : ℝ} {p q : ℕ} (hq : 0 < q) (hc : c ≤ (p : ℝ) / q)
+    (n : ℕ) : ⌊(n : ℝ) ^ c⌋₊ ^ q ≤ (n + 1) ^ p := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · have h0 : (0 : ℝ) ^ c ≤ 1 := by
+      rcases eq_or_ne c 0 with rfl | hne
+      · simp
+      · simp [Real.zero_rpow hne]
+    have hf : ⌊((0 : ℕ) : ℝ) ^ c⌋₊ ≤ 1 :=
+      Nat.floor_le_of_le (by simpa only [Nat.cast_zero, Nat.cast_one] using h0)
+    simpa only [Nat.zero_add, one_pow] using Nat.pow_le_pow_left hf q
+  · have hle : (⌊(n : ℝ) ^ c⌋₊ : ℝ) ≤ ((n + 1 : ℕ) : ℝ) ^ ((p : ℝ) / q) :=
+      (Nat.floor_le (Real.rpow_nonneg (Nat.cast_nonneg n) c)).trans <|
+        (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast hn) hc).trans <|
+          Real.rpow_le_rpow (Nat.cast_nonneg n) (by exact_mod_cast Nat.le_succ n) (by positivity)
+    have hpow : ((⌊(n : ℝ) ^ c⌋₊ ^ q : ℕ) : ℝ) ≤ (((n + 1) ^ p : ℕ) : ℝ) := by
+      rw [Nat.cast_pow, Nat.cast_pow]
+      calc
+        (⌊(n : ℝ) ^ c⌋₊ : ℝ) ^ q ≤ (((n + 1 : ℕ) : ℝ) ^ ((p : ℝ) / q)) ^ q :=
+          pow_le_pow_left₀ (Nat.cast_nonneg _) hle q
+        _ = ((n + 1 : ℕ) : ℝ) ^ ((p : ℝ) / q * (q : ℝ)) := by
+          rw [← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg _)]
+        _ = ((n + 1 : ℕ) : ℝ) ^ p := by
+          rw [div_mul_cancel₀ _ (Nat.cast_ne_zero.mpr hq.ne'), Real.rpow_natCast]
+    exact_mod_cast hpow
+
+/-- **Sub-`√2` time–space lower bound for nondeterministic linear time.** For every real exponent
+`c < √2`, there is a positive real exponent `d > 0` such that deterministic multitape machines
+with time `O(n ^ c)` and work space `O(n ^ d)` cannot simulate all nondeterministic linear-time
+languages. This is the nondeterministic-linear-time form corresponding to the `n ^ (√2 - ε)`
+bound of [LiptonViglas1999] (see also [AroraBarak09], §5.4); transferring the bound to SAT
+requires a quasi-linear-size Cook–Levin reduction. -/
+theorem exists_not_NTIME_linear_subset_TISP_rpow {c : ℝ} (hc : c < Real.sqrt 2) :
+    ∃ d : ℝ, 0 < d ∧
+      ¬ NTIME encBits id ⊆
+        TISP encBits (fun n => ⌊(n : ℝ) ^ c⌋₊) (fun n => ⌊(n : ℝ) ^ d⌋₊) := by
+  have h1sqrt : (1 : ℝ) < Real.sqrt 2 := Real.lt_sqrt_of_sq_lt (by norm_num)
+  obtain ⟨q₀, hq₀_lo, hq₀_hi⟩ := exists_rat_btwn (max_lt h1sqrt hc)
+  have h1q₀ : (1 : ℝ) < q₀ := (le_max_left 1 c).trans_lt hq₀_lo
+  have hnum_pos : (0 : ℤ) < q₀.num :=
+    Rat.num_pos.mpr (by exact_mod_cast (zero_lt_one.trans h1q₀))
+  let p := q₀.num.toNat
+  let q := q₀.den
+  have hq : 0 < q := q₀.den_pos
+  have hpq_eq : (p : ℝ) / q = q₀ := by
+    rw [Rat.cast_def]
+    have hnum : (p : ℝ) = (q₀.num : ℝ) := by
+      exact_mod_cast Int.toNat_of_nonneg hnum_pos.le
+    rw [hnum]
+  have hqp : q ≤ p := by
+    have : (q : ℝ) < p := by
+      rwa [← hpq_eq, one_lt_div (Nat.cast_pos.mpr hq)] at h1q₀
+    exact_mod_cast this.le
+  have hsq : p ^ 2 < 2 * q ^ 2 := by
+    have h1 : ((p : ℝ) / q) ^ 2 < 2 := by
+      have hlt : (p : ℝ) / q < Real.sqrt 2 := hpq_eq.symm ▸ hq₀_hi
+      calc
+        ((p : ℝ) / q) ^ 2 < (Real.sqrt 2) ^ 2 :=
+          pow_lt_pow_left₀ hlt (by positivity) (by decide)
+        _ = 2 := Real.sq_sqrt (by norm_num)
+    have hq2 : (0 : ℝ) < (q : ℝ) ^ 2 := by positivity
+    rw [div_pow, div_lt_iff₀ hq2] at h1
+    exact_mod_cast h1
+  let N := 2 * p + 1
+  let P := p * N
+  let Q := q * N
+  have hQ : 0 < Q := Nat.mul_pos hq (by omega)
+  have hQP : Q ≤ P := Nat.mul_le_mul_right N hqp
+  have hgap : P ^ 2 + 2 * P * 1 < 2 * Q ^ 2 := by
+    have hmul := Nat.mul_le_mul_right (N ^ 2) (show p ^ 2 + 1 ≤ 2 * q ^ 2 by omega)
+    dsimp [P, Q, N] at hmul ⊢
+    nlinarith
+  have hc_le : c ≤ (P : ℝ) / Q := by
+    have hdiv : (P : ℝ) / Q = (p : ℝ) / q := by
+      dsimp [P, Q]
+      push_cast
+      exact mul_div_mul_right (p : ℝ) (q : ℝ) (by positivity)
+    rw [hdiv, hpq_eq]
+    exact (le_max_right 1 c).trans hq₀_lo.le
+  refine ⟨(1 : ℝ) / Q, by positivity,
+    not_NTIME_linear_subset_TISP (p := P) (q := Q) (r := 1) (Ct := 1) (Cs := 1)
+      hQ hQP hgap ?_ ?_⟩
+  · intro n
+    simpa only [one_mul] using natFloor_rpow_pow_le hQ hc_le n
+  · intro n
+    simpa only [one_mul, pow_one] using
+      natFloor_rpow_pow_le (p := 1) hQ (show (1 : ℝ) / Q ≤ (1 : ℕ) / (Q : ℝ) by simp) n
 
 end Cslib.Complexity
