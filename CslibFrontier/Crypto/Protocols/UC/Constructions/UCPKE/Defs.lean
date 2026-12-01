@@ -414,7 +414,8 @@ private theorem deferred_to_real_protocol_step (E : WordPKEScheme) (κ : ℕ) (C
       Machine.closeEval_sample, PMF.map, PMF.pure_bind, PMF.bind_bind, Function.comp_def]
     exact PMF.bind_comm _ _ _
 
-private theorem closeEval_corruptRouter_inr_inl_mem {n : ℕ} {In Out NetQ NetR : Type}
+/-- Closed evaluation of a corrupted party query routed through `corruptRouter`. -/
+theorem closeEval_corruptRouter_inr_inl_mem {n : ℕ} {In Out NetQ NetR : Type}
     (C : Finset (Fin n)) (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
     {i : Fin n} (hi : i ∈ C) (x : In) (s : P.State) :
     Machine.closeEval (((corruptRouter C P).handle (.inr (.inl (i, x)))).run s) =
@@ -430,7 +431,8 @@ private theorem closeEval_corruptRouter_inr_inl_notMem {n : ℕ} {In Out NetQ Ne
   simp only [corruptRouter, routeNet_inl, hi, ↓reduceIte]
   exact Machine.closeEval_pure _
 
-private theorem closeEval_corruptRouter_inr_inr {n : ℕ} {In Out NetQ NetR : Type}
+/-- Closed evaluation of a network query routed through `corruptRouter`. -/
+theorem closeEval_corruptRouter_inr_inr {n : ℕ} {In Out NetQ NetR : Type}
     (C : Finset (Fin n)) (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
     (q : NetQ) (s : P.State) :
     Machine.closeEval (((corruptRouter C P).handle (.inr (.inr q))).run s) =
@@ -618,7 +620,8 @@ private theorem deferred_to_ideal_party_step (E : WordPKEScheme) (κ : ℕ) (C :
     | poll | keyGen | decrypt _ =>
       simp [deferredPkeMachine, IdealFunctionality.toProtocol, fpke, deferredToIdeal, StateT.run]
 
-private theorem closeEval_runFrom_liftNet {Q R α : Type}
+/-- Closed evaluation of a lifted network subprogram run against a two-party PKE machine. -/
+theorem closeEval_runFrom_liftNet {Q R α : Type}
     (M : Machine OracleSpec.empty (execSpec 2 PKEInput PKEOutput Q R))
     (prog : ProbOracleComp (netSpec Q R) α) (s : M.State) :
     Machine.closeEval (M.runFrom (liftNet prog) s) =

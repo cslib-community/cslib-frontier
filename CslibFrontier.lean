@@ -3328,6 +3328,7 @@ public import CslibFrontier.Computability.Complexity.RealAlgebraic.GridEnumerati
 public import CslibFrontier.Crypto.Computational.MLDSA.CommitmentContinuation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.AlternatingNative.Rounds
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.NodeLayout
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Hybrid
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.GapMachine
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.VeriPB
 public import CslibFrontier.DataStructure.Dictionary.CuckooHashing.Basic
