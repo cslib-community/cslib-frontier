@@ -108,11 +108,14 @@ private theorem rewardVec_eq_extend (e : Fin (B.size 0) → ℝ) (h0 : B.size 0 
           (B.embed P l hl' c) z *
             Function.extend (B.embed P l hl') (exactReward B P e l) 0 z =
           (exactCorr B P l *ᵥ exactReward B P e l) c := by
-        refine (Fintype.sum_of_injective (B.embed P l hl') (B.embed P l hl').injective _ _
-          (fun z hz => ?_) fun z => ?_).symm
-        · rw [Function.extend_apply' _ _ _ hz, Pi.zero_apply, mul_zero]
-        · rw [extendBlock_apply_apply (B.embed P l hl').injective (B.embed P l hl').injective,
-            (B.embed P l hl').injective.extend_apply]
+        let f := B.embed P l hl'
+        have hsub := submatrix_extendBlock f.injective f.injective (exactCorr B P l)
+        have hmul := congrFun
+          (mulVec_extend_zero f.injective (extendBlock f f (exactCorr B P l))
+            (exactReward B P e l)) (f c)
+        have hrow : (extendBlock f f (exactCorr B P l)).submatrix id f (f c) =
+            exactCorr B P l c := congrFun hsub c
+        simpa only [mulVec, dotProduct, hrow] using hmul
       rw [hsum]
       have hstep : exactReward B P e (l + 1) = exactProj B P l *ᵥ
           (exactReward B P e l + exactCorr B P l *ᵥ exactReward B P e l) :=

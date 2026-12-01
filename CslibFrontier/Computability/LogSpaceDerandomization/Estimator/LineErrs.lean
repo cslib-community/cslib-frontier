@@ -345,9 +345,7 @@ private theorem linePaid_copy {Lκ : NNReal} (hκ : LipschitzWith Lκ fun t => H
   set x₂ := Lκ * ∑ i' ∈ range HP.k, (2 : ℝ) ^ ((τ.frame.u : ℝ) - l) * ev m i'
   have hx₁ : 0 ≤ x₁ := by positivity
   have hx₂ : 0 ≤ x₂ := by positivity
-  have hpow : x₁ ^ 4 + x₂ ^ 4 ≤ (x₁ + x₂) ^ 4 := by
-    nlinarith [mul_nonneg hx₁ hx₂, mul_nonneg (mul_nonneg hx₁ hx₂) (sq_nonneg x₁),
-      mul_nonneg (mul_nonneg hx₁ hx₂) (sq_nonneg x₂), sq_nonneg (x₁ * x₂)]
+  have hpow := pow_add_pow_le hx₁ hx₂ (n := 4) (by decide)
   have hCK : 0 ≤ tableCap HP * HP.K := mul_nonneg (zero_le_one.trans hcap) hK0
   refine hcopy.trans ?_
   calc _ ≤ 8 * (x₁ ^ 4 + tableCap HP * HP.K * x₂ ^ 4) :=

@@ -160,9 +160,7 @@ theorem rootDistPow_productTable_le_pow {l u K Kc : ℕ}
   refine (rootDistPow_productTable_le hN hF hF' hB hB' hrow hcol hdF hdB).trans ?_
   set q := (2 : ℝ) ^ ((u : ℝ) - l) * E'
   have hq : 0 ≤ q := by positivity
-  have hpow : E ^ 4 + q ^ 4 ≤ (E + q) ^ 4 := by
-    nlinarith [mul_nonneg hE hq, mul_nonneg (mul_nonneg hE hq) (sq_nonneg E),
-      mul_nonneg (mul_nonneg hE hq) (sq_nonneg q), sq_nonneg (E * q)]
+  have hpow := pow_add_pow_le hE hq (n := 4) (by decide)
   calc _ = 16384 * (C' * K) * E ^ 4 + 16384 * (C * Kc) * q ^ 4 := by ring
     _ ≤ κ ^ 4 * E ^ 4 + κ ^ 4 * q ^ 4 := add_le_add
         (mul_le_mul_of_nonneg_right hκ₁ (by positivity))
