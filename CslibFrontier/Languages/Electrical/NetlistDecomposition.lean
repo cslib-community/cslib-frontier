@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Languages.Electrical.NetlistJoin
 public import CslibFrontier.Languages.Electrical.NetlistText
 public import CslibFrontier.Foundations.Data.List.IsSortedLT
+public import CslibFrontier.Foundations.Data.List.IndexTree
 
 /-!
 # Decompositions of a flat netlist into parts, and their checker
@@ -24,10 +25,14 @@ untrusted data, for instance from a partitioner; `Cslib.Electrical.Text.Decompos
 checks it against `N`:
 
 * **Shapes and renaming.** Each part's node, input and branch maps have one entry per local node,
-  input port and branch; its terminals are local nodes `1, …, nodes`; its node map sends every
-  local node to a global node `1, …, N.nodes` (so `0` is sent to `0` and nothing else is), and is
-  injective. Element values and kinds are carried unchanged by `Cslib.Electrical.Branch.rename`,
-  which renames the terminals, the control nodes of `E` and `G` and the input ports.
+  input port and branch; each part is well-formed (`Cslib.Electrical.Netlist.check`: its branches
+  refer to local nodes `0, …, nodes` and existing local inputs, including the control nodes of
+  `E` and `G`); its terminals are local nodes `1, …, nodes`; its node map sends every local node
+  to a global node `1, …, N.nodes` (so `0` is sent to `0` and nothing else is), and is injective;
+  its input map sends every port to an input of `N`. So no out-of-range local reference is
+  silently renamed to the ground or to no input. Element values and kinds are carried unchanged
+  by `Cslib.Electrical.Branch.rename`, which renames the terminals, the control nodes of `E` and
+  `G` and the input ports.
 * **Partition.** The renamed branches of the parts, at the positions given by the branch maps,
   are exactly the branches of `N`: each branch of `N` is the renaming of exactly one local
   branch.
@@ -40,15 +45,17 @@ checks it against `N`:
 A rejected decomposition is reported with a message: `Cslib.Electrical.Text.Decomposition.validate`
 returns the first failure.
 
-**Cost.** The partition and port checks sort, by a merge sort written by structural recursion on
-fuel so that the kernel evaluates it (`Cslib.Electrical.Text.Decomposition.sortBy`), the list of
-renamed branches by global position and the list of node uses by global node, and then scan the
-sorted lists once; the injectivity check sorts each node map. With `b` branches and `n` local nodes
-in all, this is `O(b log b + n log n)` comparisons of natural numbers, plus one comparison of each
-renamed branch with the branch of `N` (rationals included) and the per-part shape checks. Only
-the fact that the sort returns a permutation of its input is used in the proofs: the scans check
-the order they rely on themselves, so a wrong order can only cause a rejection. The probe check
-looks up the part of each probe in the list of parts.
+**Cost.** The partition and port checks sort, by the merge sort `List.sortBy` that the kernel
+evaluates, the list of renamed branches by global position and the list of node uses by global
+node, and then scan the sorted lists once; the injectivity check sorts each node map. The node
+uses are read along the node maps, with each part's terminals sorted once and consumed in order.
+Renaming reads the node and input maps, and the probe check reads the list of parts and the
+branch maps, through balanced trees (`List.IndexTree`) built once, in logarithmic time per read.
+With `m` branches, local nodes, terminals and probes in all, this is `O(m log m)` steps on natural
+numbers, plus one comparison of each renamed branch with the branch of `N` (rationals
+included). Only the fact that the sort returns a permutation of its input is used in
+the proofs: the scans check the order they rely on themselves, so a wrong order can only cause a
+rejection.
 
 **The exact-join theorem.** If `D.check N = true`, then the Kirchhoff trajectories of `N` are
 exactly the joins of the parts (`Cslib.Electrical.IsJoinOn`), with the part trajectories the
@@ -85,7 +92,8 @@ separate matter.
 * `Cslib.Electrical.Text.Decomposition.isJoinOn_iff`.
 * `Cslib.Electrical.Text.Decomposition.restrictCur_injective`.
 * `Cslib.Electrical.Text.Decomposition.eval_probe`.
-* `Cslib.Electrical.Text.Decomposition.nodup_nodeMap_of_check`.
+* `Cslib.Electrical.Text.Decomposition.nodup_nodeMap_of_check`,
+  `Cslib.Electrical.Text.Decomposition.netlist_check_of_check`.
 -/
 
 @[expose] public section
@@ -118,71 +126,12 @@ structure Decomposition where
 
 namespace Decomposition
 
-/-! ### A merge sort that the kernel evaluates -/
+/-! ### The checks
 
-section MergeSort
+The helpers of `validate` are in the namespace `Decomposition.validate`. They are public only so
+that the kernel can evaluate `validate` in importing modules. -/
 
-variable {α : Type*} (le : α → α → Bool)
-
-/-- Merging two lists by `le`, with at most `fuel` steps; when the fuel runs out, the rest is
-appended. Structural recursion on the fuel, so that the kernel can evaluate it. -/
-def mergeBy : ℕ → List α → List α → List α
-  | 0, xs, ys => xs ++ ys
-  | _ + 1, [], ys => ys
-  | _ + 1, x :: xs, [] => x :: xs
-  | f + 1, x :: xs, y :: ys =>
-    if le x y then x :: mergeBy f xs (y :: ys) else y :: mergeBy f (x :: xs) ys
-
-/-- The entries at even and at odd positions. -/
-def halves : List α → List α × List α
-  | a :: b :: l => ((a :: (halves l).1), (b :: (halves l).2))
-  | l => (l, [])
-
-/-- Merge sort by `le` with recursion depth at most `fuel`. -/
-def sortByAux : ℕ → List α → List α
-  | 0, l => l
-  | _ + 1, [] => []
-  | _ + 1, [a] => [a]
-  | f + 1, a :: b :: l =>
-    mergeBy le (l.length + 2) (sortByAux f (halves (a :: b :: l)).1)
-      (sortByAux f (halves (a :: b :: l)).2)
-
-/-- **Merge sort** by `le`, evaluated by the kernel. The checks below use only that it returns a
-permutation of its input (`perm_sortBy`), and verify the order of its output themselves. -/
-def sortBy (l : List α) : List α := sortByAux le l.length l
-
-private theorem perm_mergeBy : ∀ (f : ℕ) (xs ys : List α), (mergeBy le f xs ys).Perm (xs ++ ys)
-  | 0, _, _ => .rfl
-  | _ + 1, [], _ => .rfl
-  | _ + 1, _ :: _, [] => by simp [mergeBy]
-  | f + 1, x :: xs, y :: ys => by
-    rw [mergeBy]
-    split
-    · exact (perm_mergeBy f xs (y :: ys)).cons x
-    · exact ((perm_mergeBy f (x :: xs) ys).cons y).trans List.perm_middle.symm
-
-private theorem perm_halves : ∀ l : List α, ((halves l).1 ++ (halves l).2).Perm l
-  | a :: b :: l => by
-    simp only [halves, List.cons_append]
-    exact (List.perm_middle.trans ((perm_halves l).cons b)).cons a
-  | [] => by simp [halves]
-  | [_] => by simp [halves]
-
-private theorem perm_sortByAux : ∀ (f : ℕ) (l : List α), (sortByAux le f l).Perm l
-  | 0, _ => .rfl
-  | _ + 1, [] => .rfl
-  | _ + 1, [_] => .rfl
-  | f + 1, a :: b :: l => by
-    rw [sortByAux]
-    exact (perm_mergeBy le _ _ _).trans (((perm_sortByAux f _).append (perm_sortByAux f _)).trans
-      (perm_halves _))
-
-/-- The merge sort returns a permutation of its input. -/
-theorem perm_sortBy (l : List α) : (sortBy le l).Perm l := perm_sortByAux le _ l
-
-end MergeSort
-
-/-! ### The checks -/
+namespace validate
 
 /-- The text of a natural number. -/
 def numName (k : ℕ) : String := String.ofList (Nat.toDecimal k)
@@ -192,7 +141,42 @@ def nodeName (N : ParsedNetlist) (g : ℕ) : String :=
   if g = 0 then "0" else String.ofList (N.nodeNames.getD (g - 1) [])
 
 /-- The name of the branch of `N` at position `j`. -/
-def branchName (N : ParsedNetlist) (j : ℕ) : String := String.ofList (N.branchNames.getD j [])
+def branchName (N : ParsedNetlist) (j : ℕ) : String :=
+  String.ofList (N.branchNames.getD j [])
+
+/-- A part with its node, input and branch maps as trees (`List.IndexTree`), which the checks
+read in logarithmic time. -/
+structure Indexed where
+  /-- The part. -/
+  part : DecompositionPart
+  /-- The node map. -/
+  nodes : List.IndexTree ℕ
+  /-- The input map. -/
+  inputs : List.IndexTree ℕ
+  /-- The branch map. -/
+  branches : List.IndexTree ℕ
+
+/-- The part with the trees of its maps. -/
+def Indexed.ofPart (P : DecompositionPart) : Indexed :=
+  ⟨P, .ofList P.nodeMap, .ofList P.inputMap, .ofList P.branchMap⟩
+
+/-- `Cslib.Electrical.Part.node`, read from the tree of the node map. -/
+def Indexed.node (x : Indexed) (k : ℕ) : ℕ :=
+  if k ≠ 0 ∧ k ≤ x.part.netlist.nodes then (x.nodes.get? (k - 1)).getD 0 else 0
+
+/-- `Cslib.Electrical.Part.input`, read from the tree of the input map. -/
+def Indexed.input (x : Indexed) (o : Option ℕ) : Option ℕ :=
+  o.bind fun k => if k < x.part.netlist.inputs then x.inputs.get? k else none
+
+private theorem Indexed.node_ofPart (P : DecompositionPart) :
+    (Indexed.ofPart P).node = P.toPart.node := by
+  funext k
+  simp [Indexed.node, Indexed.ofPart, Part.node, List.getD_eq_getElem?_getD]
+
+private theorem Indexed.input_ofPart (P : DecompositionPart) :
+    (Indexed.ofPart P).input = P.toPart.input := by
+  funext o
+  simp [Indexed.input, Indexed.ofPart, Part.input]
 
 /-- The shape and renaming checks of the part at position `p`, or the first failure. -/
 def checkPart (N : ParsedNetlist) (P : DecompositionPart) (p : ℕ) : Option String :=
@@ -200,11 +184,15 @@ def checkPart (N : ParsedNetlist) (P : DecompositionPart) (p : ℕ) : Option Str
   if P.nodeMap.length ≠ P.netlist.nodes then msg "node map of the wrong length"
   else if P.inputMap.length ≠ P.netlist.inputs then msg "input map of the wrong length"
   else if P.branchMap.length ≠ P.netlist.branches.length then msg "branch map of the wrong length"
+  else if !P.netlist.check then
+    msg "a branch refers to a missing local node or input, or has a nonpositive value"
   else if !P.terminals.all (fun k => k != 0 && k ≤ P.netlist.nodes) then
     msg "terminal out of range"
   else if !P.nodeMap.all (fun g => g != 0 && g ≤ N.netlist.nodes) then
     msg "node map sends a node to the ground or out of range"
-  else if !(sortBy (fun a b => decide (a ≤ b)) P.nodeMap).isSortedLT then
+  else if !P.inputMap.all (· < N.netlist.inputs) then
+    msg "input map sends a port out of range"
+  else if !(List.sortBy (fun a b => decide (a ≤ b)) P.nodeMap).isSortedLT then
     msg "node map is not injective"
   else none
 
@@ -215,7 +203,14 @@ def checkParts (N : ParsedNetlist) : ℕ → List DecompositionPart → Option S
 
 /-- The renamed branches of the parts, each with its global position. -/
 def branchEntries (D : Decomposition) : List (ℕ × Branch) :=
-  D.parts.flatMap fun P => P.branchMap.zip (P.netlist.branches.map (Branch.rename P.toPart))
+  D.parts.flatMap fun P =>
+    let x := Indexed.ofPart P
+    P.branchMap.zip (P.netlist.branches.map (Branch.rename x.node x.input))
+
+private theorem branchEntries_eq (D : Decomposition) : branchEntries D =
+    D.parts.flatMap fun P =>
+      P.branchMap.zip (P.netlist.branches.map (Branch.rename P.toPart.node P.toPart.input)) := by
+  simp only [branchEntries, Indexed.node_ofPart, Indexed.input_ofPart]
 
 /-- Comparing the renamed branches, sorted by global position, with the branches of `N` from
 position `j` on. -/
@@ -233,7 +228,8 @@ def scanBranches (N : ParsedNetlist) : ℕ → List (ℕ × Branch) → List Bra
 
 /-- The partition check. -/
 def checkBranches (N : ParsedNetlist) (D : Decomposition) : Option String :=
-  scanBranches N 0 (sortBy (fun a b => decide (a.1 ≤ b.1)) D.branchEntries) N.netlist.branches
+  scanBranches N 0 (List.sortBy (fun a b => decide (a.1 ≤ b.1)) (branchEntries D))
+    N.netlist.branches
 
 /-- A use of a global node by a part: the global node, the part's position, the local node and
 whether it is a terminal of the part. -/
@@ -248,10 +244,20 @@ structure NodeUse where
   terminal : Bool
   deriving DecidableEq
 
-/-- The uses of global nodes by the local nodes `1, …, nodes` of the parts. -/
+/-- The uses of the global nodes `gs` by the local nodes `k, k + 1, …` of the part at position
+`p`, with the part's terminals `ts` in increasing order: the terminals below `k` are dropped as
+`k` grows, so the flags cost one pass over `ts`. -/
+def usesFrom (p : ℕ) : List ℕ → ℕ → List ℕ → List NodeUse
+  | _, _, [] => []
+  | ts, k, g :: gs =>
+    let ts' := ts.dropWhile fun t => decide (t < k)
+    ⟨g, p, k, ts'.head? == some k⟩ :: usesFrom p ts' (k + 1) gs
+
+/-- The uses of global nodes by the local nodes `1, …, nodes` of the parts, read along the node
+maps. -/
 def nodeUses (D : Decomposition) : List NodeUse :=
-  D.parts.zipIdx.flatMap fun x => (List.range x.1.netlist.nodes).map fun k =>
-    ⟨x.1.toPart.node (k + 1), x.2, k + 1, x.1.terminals.contains (k + 1)⟩
+  D.parts.zipIdx.flatMap fun x =>
+    usesFrom x.2 (List.sortBy (fun a b => decide (a ≤ b)) x.1.terminals) 1 x.1.nodeMap
 
 /-- The scan of the node uses sorted by global node: neighbours are in order, and neighbours with
 the same global node are terminals. -/
@@ -273,32 +279,36 @@ def scanPorts (N : ParsedNetlist) : List NodeUse → Option String
 
 /-- The port check. -/
 def checkPorts (N : ParsedNetlist) (D : Decomposition) : Option String :=
-  scanPorts N (sortBy (fun a b => decide (a.global ≤ b.global)) D.nodeUses)
+  scanPorts N (List.sortBy (fun a b => decide (a.global ≤ b.global)) (nodeUses D))
 
 /-- The probe of a part renamed into global names: its nodes by the node map, its branch by the
 branch map. -/
-def renameProbe (P : DecompositionPart) : Probe → Probe
-  | .voltage a b => .voltage (P.toPart.node a) (P.toPart.node b)
-  | .current l => .current (P.branchMap.getD l 0)
+def renameProbe (x : Indexed) : Probe → Probe
+  | .voltage a b => .voltage (x.node a) (x.node b)
+  | .current l => .current ((x.branches.get? l).getD 0)
 
-/-- The probe check, from probe `j` on. -/
-def scanProbes (parts : List DecompositionPart) : ℕ → List ProbeAssignment → List Probe →
-    Option String
+/-- The probe check, from probe `j` on, with the parts in a tree. -/
+def scanProbes (parts : List.IndexTree Indexed) : ℕ → List ProbeAssignment →
+    List Probe → Option String
   | _, [], [] => none
   | j, a :: as, q :: qs =>
-    match parts[a.part]? with
+    match parts.get? a.part with
     | none => some ("probe " ++ numName j ++ ": no part " ++ numName a.part)
-    | some P =>
-      if a.probe.check P.netlist && renameProbe P a.probe == q then scanProbes parts (j + 1) as qs
+    | some x =>
+      if a.probe.check x.part.netlist && renameProbe x a.probe == q then
+        scanProbes parts (j + 1) as qs
       else some ("probe " ++ numName j ++ " is not in part " ++ numName a.part)
   | _, _, _ => some "one probe assignment per probe is needed"
 
+end validate
+
+open validate in
 /-- **The decomposition checker, with messages**: `none` if `D` is accepted for `N`, and otherwise
 the first failure, checking the parts' shapes and renamings, the partition of the branches, the
 ports and the probes in this order. -/
 def validate (N : ParsedNetlist) (D : Decomposition) : Option String :=
   (checkParts N 0 D.parts).or <| (checkBranches N D).or <| (checkPorts N D).or <|
-    scanProbes D.parts 0 D.probes N.probes
+    scanProbes (.ofList (D.parts.map Indexed.ofPart)) 0 D.probes N.probes
 
 /-- **The decomposition checker**: whether `validate` accepts `D` for `N`. -/
 def check (N : ParsedNetlist) (D : Decomposition) : Bool := (validate N D).isNone
@@ -323,18 +333,21 @@ noncomputable def restrictCur (D : Decomposition) {nb : ℕ} (I : ℝ → Fin nb
 
 section Soundness
 
+open validate
+
 variable {N : ParsedNetlist} {D : Decomposition}
 
 private theorem checkPart_eq_none {P : DecompositionPart} {p : ℕ} (h : checkPart N P p = none) :
     P.nodeMap.length = P.netlist.nodes ∧ P.branchMap.length = P.netlist.branches.length ∧
-      (∀ g ∈ P.nodeMap, g ≠ 0 ∧ g ≤ N.netlist.nodes) ∧
-      (sortBy (fun a b => decide (a ≤ b)) P.nodeMap).isSortedLT = true := by
+      P.netlist.check = true ∧ (∀ g ∈ P.nodeMap, g ≠ 0 ∧ g ≤ N.netlist.nodes) ∧
+      (∀ g ∈ P.inputMap, g < N.netlist.inputs) ∧
+      (List.sortBy (fun a b => decide (a ≤ b)) P.nodeMap).isSortedLT = true := by
   unfold checkPart at h
   simp only at h
-  split_ifs at h with h₁ h₂ h₃ h₄ h₅ h₆
+  split_ifs at h with h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈
   simp only [not_not, Bool.not_eq_true', Bool.not_eq_false, List.all_eq_true, Bool.and_eq_true,
-    bne_iff_ne, ne_eq, decide_eq_true_eq] at h₁ h₃ h₅ h₆
-  exact ⟨h₁, h₃, h₅, h₆⟩
+    bne_iff_ne, ne_eq, decide_eq_true_eq] at h₁ h₃ h₄ h₆ h₇ h₈
+  exact ⟨h₁, h₃, h₄, h₆, h₇, h₈⟩
 
 private theorem checkParts_eq_none :
     ∀ {p : ℕ} {Ps : List DecompositionPart}, checkParts N p Ps = none →
@@ -410,10 +423,10 @@ private theorem scanPorts_sound : ∀ {L : List NodeUse}, scanPorts N L = none �
       · exact le_rfl
       · exact hab.trans (hb y hy')
 
-private theorem scanProbes_eq_none {parts : List DecompositionPart} :
+private theorem scanProbes_eq_none {parts : List.IndexTree Indexed} :
     ∀ {j : ℕ} {as : List ProbeAssignment} {qs : List Probe}, scanProbes parts j as qs = none →
-      ∀ a q, (a, q) ∈ as.zip qs → ∃ P, parts[a.part]? = some P ∧
-        a.probe.check P.netlist = true ∧ renameProbe P a.probe = q
+      ∀ a q, (a, q) ∈ as.zip qs → ∃ x, parts.get? a.part = some x ∧
+        a.probe.check x.part.netlist = true ∧ renameProbe x a.probe = q
   | _, [], _, _ => by simp
   | _, _ :: _, [], _ => by simp
   | j, a :: as, q :: qs, h => by
@@ -430,51 +443,83 @@ private theorem scanProbes_eq_none {parts : List DecompositionPart} :
         exact ⟨P, hP, hc⟩
       · exact scanProbes_eq_none h a' q' hm
 
+/-- Each local node has a use, flagged as a terminal only if it is one. -/
+private theorem mem_usesFrom (p : ℕ) : ∀ (gs ts : List ℕ) (k i : ℕ) (hi : i < gs.length),
+    ∃ b, (⟨gs[i], p, k + i, b⟩ : NodeUse) ∈ usesFrom p ts k gs ∧ (b = true → k + i ∈ ts)
+  | [], _, _, _, hi => absurd hi (by simp)
+  | g :: gs, ts, k, 0, _ => by
+    refine ⟨_, by simp only [usesFrom, List.getElem_cons_zero, Nat.add_zero]; exact
+      List.mem_cons_self, fun hb => ?_⟩
+    simp only [beq_iff_eq, Nat.add_zero] at hb ⊢
+    exact (List.dropWhile_sublist _).subset (List.mem_of_mem_head? hb)
+  | g :: gs, ts, k, i + 1, hi => by
+    obtain ⟨b, hm, hb⟩ := mem_usesFrom p gs (ts.dropWhile fun t => decide (t < k)) (k + 1) i
+      (by simpa using hi)
+    have e : k + (i + 1) = k + 1 + i := by omega
+    refine ⟨b, ?_, fun h => ?_⟩
+    · rw [usesFrom, e]
+      exact List.mem_cons_of_mem _ hm
+    · rw [e]
+      exact (List.dropWhile_sublist _).subset (hb h)
+
 /-- Facts that a checked decomposition establishes. -/
 private structure Facts (N : ParsedNetlist) (D : Decomposition) : Prop where
   nodeMap_length : ∀ P ∈ D.parts, P.nodeMap.length = P.netlist.nodes
   branchMap_length : ∀ P ∈ D.parts, P.branchMap.length = P.netlist.branches.length
+  netlist_check : ∀ P ∈ D.parts, P.netlist.check = true
   nodeMap_range : ∀ P ∈ D.parts, ∀ g ∈ P.nodeMap, g ≠ 0 ∧ g ≤ N.netlist.nodes
-  sorted : ∀ P ∈ D.parts, (sortBy (fun a b => decide (a ≤ b)) P.nodeMap).isSortedLT = true
-  branches : D.branchEntries.Perm
+  inputMap_range : ∀ P ∈ D.parts, ∀ g ∈ P.inputMap, g < N.netlist.inputs
+  sorted : ∀ P ∈ D.parts, (List.sortBy (fun a b => decide (a ≤ b)) P.nodeMap).isSortedLT = true
+  branches : (branchEntries D).Perm
     ((List.range N.netlist.branches.length).zip N.netlist.branches)
-  ports : ∀ x ∈ D.nodeUses, ∀ y ∈ D.nodeUses, x ≠ y → x.global = y.global → x.terminal = true
+  ports : ∀ x ∈ nodeUses D, ∀ y ∈ nodeUses D, x ≠ y → x.global = y.global → x.terminal = true
   probes : ∀ a q, (a, q) ∈ D.probes.zip N.probes → ∃ P, D.parts[a.part]? = some P ∧
-    a.probe.check P.netlist = true ∧ renameProbe P a.probe = q
+    a.probe.check P.netlist = true ∧ renameProbe (Indexed.ofPart P) a.probe = q
 
 private theorem facts (h : D.check N = true) : Facts N D := by
   rw [check, Option.isNone_iff_eq_none, validate] at h
   simp only [Option.or_eq_none_iff] at h
   obtain ⟨hp, hb, hP, hpr⟩ := h
   have hp' := fun P hP => (checkParts_eq_none hp P hP).elim fun _ h => checkPart_eq_none h
-  have hlen := fun P hP => (hp' P hP).left
-  have hbm := fun P hP => (hp' P hP).right.left
-  have hrange := fun P hP => (hp' P hP).right.right.left
-  have hsorted := fun P hP => (hp' P hP).right.right.right
   have hports := (scanPorts_sound hP).1
-  have hperm := perm_sortBy (fun a b : NodeUse => decide (a.global ≤ b.global)) D.nodeUses
-  refine ⟨hlen, hbm, hrange, hsorted, ?_,
-    fun x hx y hy => hports x (hperm.mem_iff.2 hx) y (hperm.mem_iff.2 hy),
-    scanProbes_eq_none hpr⟩
-  have := scanBranches_eq_none hb
-  rw [← List.range_eq_range'] at this
-  exact this ▸ (perm_sortBy _ _).symm
+  have hperm := List.perm_sortBy (fun a b : NodeUse => decide (a.global ≤ b.global)) (nodeUses D)
+  refine ⟨fun P hP => (hp' P hP).1, fun P hP => (hp' P hP).2.1, fun P hP => (hp' P hP).2.2.1,
+    fun P hP => (hp' P hP).2.2.2.1, fun P hP => (hp' P hP).2.2.2.2.1,
+    fun P hP => (hp' P hP).2.2.2.2.2, ?_,
+    fun x hx y hy => hports x (hperm.mem_iff.2 hx) y (hperm.mem_iff.2 hy), fun a q hq => ?_⟩
+  · have := scanBranches_eq_none hb
+    rw [← List.range_eq_range'] at this
+    exact this ▸ (List.perm_sortBy _ _).symm
+  · obtain ⟨x, hx, hc, hr⟩ := scanProbes_eq_none hpr a q hq
+    rw [List.IndexTree.get?_ofList, List.getElem?_map, Option.map_eq_some_iff] at hx
+    obtain ⟨P, hP, rfl⟩ := hx
+    exact ⟨P, hP, hc, hr⟩
 
 /-- **The node maps of a checked decomposition are injective.** -/
 theorem nodup_nodeMap_of_check (h : D.check N = true) : ∀ P ∈ D.parts, P.nodeMap.Nodup :=
-  fun P hP => (perm_sortBy _ P.nodeMap).nodup_iff.1
+  fun P hP => (List.perm_sortBy _ P.nodeMap).nodup_iff.1
     ((List.isSortedLT_iff _).1 ((facts h).sorted P hP)).nodup
+
+/-- **The parts of a checked decomposition are well-formed** (`Cslib.Electrical.Netlist.check`:
+their branches refer to existing local nodes and inputs and have supported values), and their
+input maps send every input port to an input of the netlist. -/
+theorem netlist_check_of_check (h : D.check N = true) :
+    ∀ P ∈ D.parts, P.netlist.check = true ∧ ∀ g ∈ P.inputMap, g < N.netlist.inputs :=
+  fun P hP => ⟨(facts h).netlist_check P hP, (facts h).inputMap_range P hP⟩
 
 private theorem Facts.branch_eq (hF : Facts N D) (p : Fin D.parts.length)
     (l : Fin (D.part p).netlist.branches.length) :
     ∃ h : (D.parts.get p).branchMap.getD l 0 < N.netlist.branches.length,
-      N.netlist.branches.get ⟨_, h⟩ = ((D.part p).netlist.branches.get l).rename (D.part p) := by
+      N.netlist.branches.get ⟨_, h⟩ =
+        ((D.part p).netlist.branches.get l).rename (D.part p).node (D.part p).input := by
   have hP : D.parts[(p : ℕ)] ∈ D.parts := List.getElem_mem _
   have hl : (l : ℕ) < D.parts[(p : ℕ)].branchMap.length := by
     rw [hF.branchMap_length _ hP]; exact l.isLt
   have hl' : (l : ℕ) < D.parts[(p : ℕ)].netlist.branches.length := l.isLt
   have hm : ((D.parts.get p).branchMap.getD l 0,
-      ((D.part p).netlist.branches.get l).rename (D.part p)) ∈ D.branchEntries := by
+      ((D.part p).netlist.branches.get l).rename (D.part p).node (D.part p).input) ∈
+        branchEntries D := by
+    rw [branchEntries_eq]
     refine List.mem_flatMap.2 ⟨D.parts[(p : ℕ)], hP, ?_⟩
     refine List.mem_iff_getElem.2 ⟨l, by simp [hl, hl'], ?_⟩
     simp [List.getElem_zip, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl, part,
@@ -492,7 +537,7 @@ private theorem Facts.surj (hF : Facts N D) (j : Fin N.netlist.branches.length) 
       (List.range N.netlist.branches.length).zip N.netlist.branches :=
     List.mem_iff_getElem.2 ⟨j, by simp, by simp [List.getElem_zip]⟩
   have hm' := hF.branches.mem_iff.2 hm
-  unfold branchEntries at hm'
+  rw [branchEntries_eq] at hm'
   obtain ⟨P, hP, hz⟩ := List.mem_flatMap.1 hm'
   obtain ⟨l, hl, hlj⟩ := List.mem_iff_getElem.1 (List.of_mem_zip hz).1
   obtain ⟨p, rfl⟩ := List.mem_iff_get.1 hP
@@ -506,26 +551,30 @@ private theorem Facts.card (hF : Facts N D) :
     ∑ p : Fin D.parts.length, (D.part p).netlist.branches.length =
       N.netlist.branches.length := by
   have h₁ := hF.branches.length_eq
-  rw [List.length_zip, List.length_range, min_self, branchEntries, List.length_flatMap] at h₁
+  rw [List.length_zip, List.length_range, min_self, branchEntries_eq, List.length_flatMap] at h₁
   rw [← h₁, List.map_congr_left (g := fun P => P.netlist.branches.length) fun P hP => by
     simp [hF.branchMap_length P hP]]
   simp only [part, ← List.sum_ofFn]
   congr 1
   apply List.ext_getElem <;> simp
 
+private theorem node_eq (p : Fin D.parts.length) (k : Fin (D.part p).netlist.nodes)
+    (hk : (k : ℕ) < D.parts[(p : ℕ)].nodeMap.length) :
+    (D.part p).node ((k : ℕ) + 1) = D.parts[(p : ℕ)].nodeMap[(k : ℕ)] := by
+  unfold Part.node
+  split_ifs with hc
+  · simp [part, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk]
+  · exact absurd ⟨by omega, by have := k.isLt; omega⟩ hc
+
+private theorem Facts.nodeMap_length' (hF : Facts N D) (p : Fin D.parts.length)
+    (k : Fin (D.part p).netlist.nodes) : (k : ℕ) < D.parts[(p : ℕ)].nodeMap.length := by
+  rw [hF.nodeMap_length _ (List.getElem_mem _)]; exact k.isLt
+
 private theorem Facts.node_range (hF : Facts N D) (p : Fin D.parts.length)
     (k : Fin (D.part p).netlist.nodes) :
     (D.part p).node ((k : ℕ) + 1) ≠ 0 ∧ (D.part p).node ((k : ℕ) + 1) ≤ N.netlist.nodes := by
-  have hP : D.parts[(p : ℕ)] ∈ D.parts := List.getElem_mem _
-  have hk : (k : ℕ) < D.parts[(p : ℕ)].nodeMap.length := by
-    rw [hF.nodeMap_length _ hP]; exact k.isLt
-  have : (D.part p).node ((k : ℕ) + 1) = D.parts[(p : ℕ)].nodeMap[(k : ℕ)] := by
-    unfold Part.node
-    split_ifs with hc
-    · simp [part, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk]
-    · exact absurd ⟨by omega, by have := k.isLt; omega⟩ hc
-  rw [this]
-  exact hF.nodeMap_range _ hP _ (List.getElem_mem _)
+  rw [node_eq p k (hF.nodeMap_length' p k)]
+  exact hF.nodeMap_range _ (List.getElem_mem _) _ (List.getElem_mem _)
 
 /-- The global position of each local branch. -/
 private def Facts.glob (hF : Facts N D)
@@ -536,7 +585,7 @@ private def Facts.glob (hF : Facts N D)
 private theorem Facts.get_glob (hF : Facts N D)
     (x : Σ p : Fin D.parts.length, Fin (D.part p).netlist.branches.length) :
     N.netlist.branches.get (hF.glob x) = ((D.part x.1).netlist.branches.get x.2).rename
-      (D.part x.1) :=
+      (D.part x.1).node (D.part x.1).input :=
   (hF.branch_eq x.fst x.snd).2
 
 /-- The local branches of the parts are in bijection with the branches of the netlist. -/
@@ -593,16 +642,24 @@ private theorem Facts.port (hF : Facts N D) {p q : Fin D.parts.length}
     {k' : Fin (D.part q).netlist.nodes} (hk : (k : ℕ) + 1 ∉ (D.part p).terminals)
     (hne : ¬ (p = q ∧ (k : ℕ) = k')) :
     (D.part q).node ((k' : ℕ) + 1) ≠ (D.part p).node ((k : ℕ) + 1) := by
-  have mem : ∀ (r : Fin D.parts.length) (j : Fin (D.part r).netlist.nodes),
-      (⟨(D.part r).node ((j : ℕ) + 1), r, (j : ℕ) + 1,
-        (D.part r).terminals.contains ((j : ℕ) + 1)⟩ : NodeUse) ∈ D.nodeUses := by
+  have mem : ∀ (r : Fin D.parts.length) (j : Fin (D.part r).netlist.nodes), ∃ b,
+      (⟨(D.part r).node ((j : ℕ) + 1), r, (j : ℕ) + 1, b⟩ : NodeUse) ∈ nodeUses D ∧
+        (b = true → (j : ℕ) + 1 ∈ (D.part r).terminals) := by
     intro r j
-    refine List.mem_flatMap.2
-      ⟨(D.parts.get r, r), ?_, List.mem_map.2 ⟨j, List.mem_range.2 j.isLt, rfl⟩⟩
-    simp [List.mem_zipIdx_iff_getElem?]
+    obtain ⟨b, hm, hb⟩ := mem_usesFrom r D.parts[(r : ℕ)].nodeMap
+      (List.sortBy (fun a b => decide (a ≤ b)) D.parts[(r : ℕ)].terminals) 1 j
+      (hF.nodeMap_length' r j)
+    refine ⟨b, List.mem_flatMap.2 ⟨(D.parts.get r, r), ?_, ?_⟩, fun h => ?_⟩
+    · simp [List.mem_zipIdx_iff_getElem?]
+    · rw [node_eq r j (hF.nodeMap_length' r j), Nat.add_comm]
+      exact hm
+    · rw [Nat.add_comm]
+      exact (List.perm_sortBy _ _).mem_iff.1 (hb h)
   intro he
-  have := hF.ports _ (mem p k) _ (mem q k') (fun h => hne ?_) he.symm
-  · exact hk (by simpa using this)
+  obtain ⟨b, hmb, hb⟩ := mem p k
+  obtain ⟨b', hmb', -⟩ := mem q k'
+  have := hF.ports _ hmb _ hmb' (fun h => hne ?_) he.symm
+  · exact hk (hb this)
   · simp only [NodeUse.mk.injEq] at h
     obtain ⟨-, hpq, hkk, -⟩ := h
     exact ⟨Fin.ext hpq, by omega⟩
@@ -680,24 +737,14 @@ theorem isJoinOn_iff (h : D.check N = true)
   have hF := facts h
   constructor
   · intro hJ
-    refine ⟨fun t j => i (hF.equiv.symm j).1 t (hF.equiv.symm j).2, ?_, ?_, ?_⟩
-    rotate_left
-    · funext p t k
-      exact hJ.potential_eq p t k
-    · funext p t l
-      rw [hF.restrictCur_eq]
-      have : hF.equiv.symm (hF.glob ⟨p, l⟩) = ⟨p, l⟩ := hF.equiv.symm_apply_apply ⟨p, l⟩
-      rw [this]
-    · have hφ : φ = D.restrictPot Φ := funext fun p => funext fun t => funext fun k =>
-        hJ.potential_eq p t k
-      have hi : i = D.restrictCur (fun t j => i (hF.equiv.symm j).1 t (hF.equiv.symm j).2) := by
-        funext p t l
-        rw [hF.restrictCur_eq]
-        have : hF.equiv.symm (hF.glob ⟨p, l⟩) = ⟨p, l⟩ := hF.equiv.symm_apply_apply ⟨p, l⟩
-        rw [this]
-      subst hφ
-      rw [hi] at hJ
-      exact (isTrajectoryOn_iff_isJoinOn h).2 hJ
+    have hφ : φ = D.restrictPot Φ := funext fun p => funext fun t => funext fun k =>
+      hJ.potential_eq p t k
+    have hi : i = D.restrictCur (fun t j => i (hF.equiv.symm j).1 t (hF.equiv.symm j).2) := by
+      funext p t l
+      rw [hF.restrictCur_eq, show hF.glob ⟨p, l⟩ = hF.equiv ⟨p, l⟩ from rfl,
+        hF.equiv.symm_apply_apply]
+    refine ⟨_, (isTrajectoryOn_iff_isJoinOn h).2 ?_, hφ, hi⟩
+    rwa [← hφ, ← hi]
   · rintro ⟨I, hI, rfl, rfl⟩
     exact (isTrajectoryOn_iff_isJoinOn h).1 hI
 
@@ -714,7 +761,7 @@ theorem eval_probe (h : D.check N = true) {a : ProbeAssignment} {q : Probe}
   refine ⟨hp, fun I t => ?_⟩
   have hpart : D.part ⟨a.part, hp⟩ = P.toPart := by simp [part, hPe]
   rcases a with ⟨r, x | l⟩
-  · simp only [renameProbe, Probe.eval]
+  · simp only [renameProbe, Probe.eval, Indexed.node_ofPart]
     have e := fun y => Part.potential_eq (D.part ⟨r, hp⟩) (φ := D.restrictPot Φ ⟨r, hp⟩ t)
       (Φ := Φ t) (fun _ => rfl) y
     rw [e, e, hpart]
@@ -722,7 +769,7 @@ theorem eval_probe (h : D.check N = true) {a : ProbeAssignment} {q : Probe}
     have hl : l < (D.part ⟨r, hp⟩).netlist.branches.length := by
       rw [hpart]; simpa using hc
     simp only [renameProbe, Probe.eval, hl, restrictCur]
-    simp [hPe]
+    simp [hPe, Indexed.ofPart, List.getD_eq_getElem?_getD]
 
 end Soundness
 

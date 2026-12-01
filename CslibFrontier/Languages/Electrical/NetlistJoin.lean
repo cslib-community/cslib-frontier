@@ -35,10 +35,10 @@ branches of `c` is then the current that enters the part at terminal `k` from ou
   enters the part there).
 
 This is the interconnection of the parts at their terminals. The renaming of branches into global
-names, `Cslib.Electrical.Branch.rename`, connects the join with a flat netlist: element laws are
-preserved by renaming (`Cslib.Electrical.Part.law_rename_iff`), and the incidence of a renamed
-branch at a global node is the sum of its incidences at the local nodes sent there
-(`Cslib.Electrical.Part.sum_incidence_rename`). The flattening checker
+names, `b.rename P.node P.input` (`Cslib.Electrical.Branch.rename`), connects the join with a flat
+netlist: element laws are preserved by renaming (`Cslib.Electrical.Part.law_rename_iff`), and the
+incidence of a renamed branch at a global node is the sum of its incidences at the local nodes
+sent there (`Cslib.Electrical.Part.sum_incidence_rename`). The flattening checker
 `Cslib.Electrical.Text.Decomposition.check` uses them to prove that a checked decomposition of a
 netlist is a join of its parts.
 
@@ -127,21 +127,21 @@ theorem potential_eq {n : ℕ} {φ : Fin P.netlist.nodes → ℝ} {Φ : Fin n �
 
 end Part
 
-/-- The element with its control nodes and input port renamed into global names by the part
-`P`. Values are unchanged. -/
-@[expose] def Element.rename (P : Part) : Element → Element
+/-- The element with its control nodes renamed by `node` and its input port by `input`. Values
+are unchanged. A part renames by `Cslib.Electrical.Part.node` and `Cslib.Electrical.Part.input`. -/
+@[expose] def Element.rename (node : ℕ → ℕ) (input : Option ℕ → Option ℕ) : Element → Element
   | .resistor R => .resistor R
   | .capacitor C => .capacitor C
   | .inductor L => .inductor L
-  | .voltageSource E input => .voltageSource E (P.input input)
-  | .currentSource J input => .currentSource J (P.input input)
-  | .vccs g cp cn => .vccs g (P.node cp) (P.node cn)
-  | .vcvs μ cp cn => .vcvs μ (P.node cp) (P.node cn)
+  | .voltageSource E o => .voltageSource E (input o)
+  | .currentSource J o => .currentSource J (input o)
+  | .vccs g cp cn => .vccs g (node cp) (node cn)
+  | .vcvs μ cp cn => .vcvs μ (node cp) (node cn)
 
-/-- The branch renamed into global names by the part `P`: its terminals, control nodes and input
-port. -/
-@[expose] def Branch.rename (P : Part) (b : Branch) : Branch :=
-  ⟨P.node b.pos, P.node b.neg, b.elem.rename P⟩
+/-- The branch with its terminals and control nodes renamed by `node` and its input port by
+`input`. A part `P` renames its branches into global names by `b.rename P.node P.input`. -/
+@[expose] def Branch.rename (node : ℕ → ℕ) (input : Option ℕ → Option ℕ) (b : Branch) : Branch :=
+  ⟨node b.pos, node b.neg, b.elem.rename node input⟩
 
 namespace Netlist
 
@@ -221,14 +221,16 @@ signal, exactly when its renaming obeys its law with the global potentials and i
 theorem law_rename_iff {n m : ℕ} {Φ : ℝ → Fin n → ℝ} {φ : ℝ → Fin P.netlist.nodes → ℝ}
     (h : ∀ τ (k : Fin P.netlist.nodes), φ τ k = potential (Φ τ) (P.node ((k : ℕ) + 1)))
     (u : ℝ → Fin m → ℝ) (b : Branch) (i : ℝ → ℝ) (s : Set ℝ) (t : ℝ) :
-    (b.rename P).elem.Law
-        (fun τ => potential (Φ τ) (b.rename P).pos - potential (Φ τ) (b.rename P).neg) i Φ u s t ↔
+    (b.rename P.node P.input).elem.Law
+        (fun τ => potential (Φ τ) (b.rename P.node P.input).pos -
+          potential (Φ τ) (b.rename P.node P.input).neg) i Φ u s t ↔
       b.elem.Law (fun τ => potential (φ τ) b.pos - potential (φ τ) b.neg) i φ
         (P.inputSignal u) s t := by
   have hφ : ∀ τ k, potential (φ τ) k = potential (Φ τ) (P.node k) :=
     fun τ => P.potential_eq (h τ)
   have hv : (fun τ => potential (φ τ) b.pos - potential (φ τ) b.neg) =
-      fun τ => potential (Φ τ) (b.rename P).pos - potential (Φ τ) (b.rename P).neg := by
+      fun τ => potential (Φ τ) (b.rename P.node P.input).pos -
+        potential (Φ τ) (b.rename P.node P.input).neg := by
     funext τ
     simp only [hφ, Branch.rename]
   rw [hv]
@@ -260,7 +262,7 @@ private theorem sum_filter_indicator {g : ℕ} (hg : g ≠ 0) (x : ℕ) :
 /-- The incidence of a renamed branch at a non-ground global node `g` is the sum of the
 incidences of the branch at the local nodes sent to `g`. -/
 theorem incidence_rename (b : Branch) {g : ℕ} (hg : g ≠ 0) :
-    (b.rename P).incidence g =
+    (b.rename P.node P.input).incidence g =
       ∑ k ∈ univ.filter (fun k : Fin P.netlist.nodes => P.node ((k : ℕ) + 1) = g),
         b.incidence ((k : ℕ) + 1) := by
   simp only [Branch.incidence, sum_sub_distrib]
@@ -271,7 +273,7 @@ theorem incidence_rename (b : Branch) {g : ℕ} (hg : g ≠ 0) :
 through the renamed branches of the part sum to the terminal currents of the part at the local
 nodes sent to `g`. -/
 theorem sum_incidence_rename (i : Fin P.netlist.branches.length → ℝ) {g : ℕ} (hg : g ≠ 0) :
-    ∑ l, (((P.netlist.branches.get l).rename P).incidence g : ℝ) * i l =
+    ∑ l, (((P.netlist.branches.get l).rename P.node P.input).incidence g : ℝ) * i l =
       ∑ k ∈ univ.filter (fun k : Fin P.netlist.nodes => P.node ((k : ℕ) + 1) = g),
         P.netlist.terminalCurrent i ((k : ℕ) + 1) := by
   simp only [P.incidence_rename _ hg, Rat.cast_sum, sum_mul, Netlist.terminalCurrent]

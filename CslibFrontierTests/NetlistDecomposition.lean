@@ -21,7 +21,11 @@ Every check below is evaluated by the kernel (`decide +kernel`).
   the capacitor another, joined at `Net-_R1-Pad2_`; both probes are read in the second part.
 * **Rejections**, each with its message: a missing branch, a duplicated branch, a non-injective
   node map, a shared node that one part does not declare as a terminal, a non-terminal node used
-  by two parts, and a probe assigned to a part that does not contain it.
+  by two parts, a local branch that refers to a missing local node (which the renaming would send
+  to the ground), an input map out of range, and a probe assigned to a part that does not contain
+  it.
+* **Scaling**: an RC ladder held in a single part with every node a terminal, which exercises the
+  per-part scans of node maps, terminals and renamings on one large part.
 -/
 
 set_option linter.privateModule false
@@ -58,7 +62,11 @@ def rcDec : Decomposition where
 /-- The decomposition is accepted for the netlist read from `rcText`. -/
 theorem rcDec_check : rcDec.check rcParsed = true := by decide +kernel
 
-example : (parse rcText).toOption.map (rcDec.check ·) = some true := by decide +kernel
+/-- The decomposition is accepted for the netlist read from `rcText`, through the reading
+`rcText_parse`. -/
+example : (parse rcText).toOption.map (rcDec.check ·) = some true := by
+  rw [rcText_parse]
+  exact congrArg some rcDec_check
 
 /-- The trajectories of the RC filter are the joins of its two parts. -/
 example (u : ℝ → Fin 1 → ℝ) (Φ : ℝ → Fin 2 → ℝ) (I : ℝ → Fin 3 → ℝ) (s : Set ℝ) :
@@ -72,16 +80,6 @@ example : ({ rcDec with probes := [⟨0, .voltage 2 0⟩] } : Decomposition).che
 
 /-! ### RLC low-pass filter -/
 
-/-- The source and resistor of the RLC filter, on `/in` and `Net-_R1-Pad2_`, with terminal
-`Net-_R1-Pad2_`. -/
-def lpSource : DecompositionPart where
-  netlist := { nodes := 2, inputs := 1
-               branches := [⟨1, 0, .voltageSource 0 (some 0)⟩, ⟨1, 2, .resistor 1000⟩] }
-  terminals := [2]
-  nodeMap := [1, 2]
-  inputMap := [0]
-  branchMap := [0, 1]
-
 /-- The inductor and capacitor of the RLC filter, on `Net-_R1-Pad2_` and `/out`, with terminal
 `Net-_R1-Pad2_`. -/
 def lpLoad : DecompositionPart where
@@ -92,10 +90,11 @@ def lpLoad : DecompositionPart where
   inputMap := []
   branchMap := [2, 3]
 
-/-- A decomposition of the RLC filter, with both probes (`v(/out)` and the current of `L1`) read
-in the second part. -/
+/-- A decomposition of the RLC filter: the source and resistor form the same part `rcSource` as in
+the RC filter, on `/in` and `Net-_R1-Pad2_` with terminal `Net-_R1-Pad2_`. Both probes (`v(/out)`
+and the current of `L1`) are read in the second part. -/
 def lpDec : Decomposition where
-  parts := [lpSource, lpLoad]
+  parts := [rcSource, lpLoad]
   probes := [⟨1, .voltage 2 0⟩, ⟨1, .current 0⟩]
 
 /-- The decomposition is accepted for the netlist read from `lpText`. -/
@@ -132,9 +131,53 @@ example : Decomposition.validate rcParsed
     { rcDec with parts := [{ rcSource with terminals := [] }, { rcLoad with terminals := [] }] } =
     some "non-terminal node used by two parts: /out" := by decide +kernel
 
+/-- A local branch that refers to a missing local node: the capacitor's ground terminal `0`
+becomes `2`, beyond the part's single node. Without the well-formedness check of the part, the
+renaming would send `2` to the ground and the branch would be accepted. -/
+example : Decomposition.validate rcParsed
+    { rcDec with parts := [rcSource, { rcLoad with
+        netlist := { rcLoad.netlist with branches := [⟨1, 2, .capacitor (1/1000000)⟩] } }] } =
+    some "part 1: a branch refers to a missing local node or input, or has a \
+      nonpositive value" := by
+  decide +kernel
+
+/-- An input map that sends the source's port beyond the inputs of the netlist. -/
+example : Decomposition.validate rcParsed
+    { rcDec with parts := [{ rcSource with inputMap := [1] }, rcLoad] } =
+    some "part 0: input map sends a port out of range" := by decide +kernel
+
 /-- A probe assigned to a part that does not contain it: `v(/out)` is not the current of the
 capacitor. -/
 example : Decomposition.validate rcParsed { rcDec with probes := [⟨1, .current 0⟩] } =
     some "probe 0 is not in part 1" := by decide +kernel
+
+/-! ### Scaling: one growing part -/
+
+/-- An RC ladder of `n` sections: a source on node `1`, and for each section `k` a resistor from
+node `k + 1` to node `k + 2` and a capacitor from node `k + 2` to the ground. Names are left
+empty: they are used only in messages. -/
+def ladder (n : ℕ) : ParsedNetlist where
+  netlist := { nodes := n + 1, inputs := 1
+               branches := ⟨1, 0, .voltageSource 0 (some 0)⟩ :: (List.range n).flatMap fun k =>
+                 [⟨k + 1, k + 2, .resistor 1000⟩, ⟨k + 2, 0, .capacitor 1⟩] }
+  probes := [.voltage (n + 1) 0]
+  nodeNames := []
+  branchNames := []
+
+/-- The whole ladder as a single part, with every node a terminal, listed in decreasing order. -/
+def ladderPart (n : ℕ) : DecompositionPart where
+  netlist := (ladder n).netlist
+  terminals := (List.range (n + 1)).reverse.map (· + 1)
+  nodeMap := (List.range (n + 1)).map (· + 1)
+  inputMap := [0]
+  branchMap := List.range (2 * n + 1)
+
+/-- The decomposition of the ladder into its single part. -/
+def ladderDec (n : ℕ) : Decomposition where
+  parts := [ladderPart n]
+  probes := [⟨0, .voltage (n + 1) 0⟩]
+
+/-- A ladder of `200` sections (`401` branches, `201` nodes and terminals) in one part. -/
+example : (ladderDec 200).check (ladder 200) = true := by decide +kernel
 
 end CslibFrontierTests.NetlistDecomposition
