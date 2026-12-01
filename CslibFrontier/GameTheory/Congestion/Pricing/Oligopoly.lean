@@ -253,7 +253,6 @@ theorem IsOligopolyEquilibrium.mul_latencyDeriv_le_price {d R : ℝ}
   markup_ge_mul_deriv_of_wardrop_bestResponse (fun k => owner k = owner i) rfl hoe.1 hoe.2.1
     (h.monotoneOn i) (h.hasDerivAt i (x i) (hoe.2.1.1.1 i))
     (fun q _ => h.monotoneOn q) (fun q _ => h.continuousOn q)
-    (fun m _ => (h.zero_at_zero m).ge)
     (fun p' x' hp'0 hp'comp _ hw' => hoe.2.2 (owner i) p' x' hp'0 hp'comp hw')
 
 private theorem IsOligopolyEquilibrium.providerProfit_pos_of_bound {d R : ℝ}

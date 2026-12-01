@@ -1105,7 +1105,6 @@ theorem markup_ge_mul_deriv_of_wardrop_bestResponse {Link : Type*} [Fintype Link
     (hderiv_i : HasDerivAt (latency i) di (x i))
     (hcomp_mono : ∀ q, ¬ own q → MonotoneOn (latency q) (Set.Ici 0))
     (hcomp_cont : ∀ q, ¬ own q → ContinuousOn (latency q) (Set.Ici 0))
-    (_hlat0 : ∀ m, own m → 0 ≤ latency m 0)
     (hbest : ∀ p' x', (∀ k, 0 ≤ p' k) → (∀ q, ¬ own q → p' q = p q) →
       ((∃ m, own m ∧ p' m ≠ p m) ∨ x' i ≤ x i) →
       IsPricedWardrop d R latency p' x' →
