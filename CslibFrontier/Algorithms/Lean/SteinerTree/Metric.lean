@@ -78,6 +78,8 @@ minimum spanning tree (`mul_totalWeight_kruskalEdges_le`).
   most any Hamiltonian path (through `TSP.totalWeight_kruskalEdges_completeEdges_le`).
 * `mul_totalWeight_kruskalEdges_le`: `k · MST ≤ (k - 1) · cost(C)` for every Hamiltonian cycle `C`
   on `k` vertices. This sharpens [WilliamsonShmoys2011], Lemma 2.10, which states `MST ≤ cost(C)`.
+* `isEulerCircuit_double`, `sum_map_double`, `degree_double`: doubling an edge list gives an
+  Euler circuit of twice its cost, with every degree doubled.
 * `connects_steinerMST`: the heuristic connects the terminals.
 * `length_mul_edgeCost_steinerMST_le`: `|R| · cost(steinerMST) ≤ 2 (|R| - 1) · cost(T)` for every
   list `T` that connects `R`, assuming `R.Nodup`.
@@ -360,6 +362,41 @@ theorem eqvGen_filter_component {T : List (α × α)} {u a b : α}
        fun h => .trans _ _ _ (.rel _ _ he) h⟩)
     hab (decide_eq_true ha)
 
+/-! ### Doubling an edge list -/
+
+/-- Doubling `T` (adding every edge reversed) lists each edge of `T` twice up to orientation. -/
+theorem map_undirected_double_perm (T : List (α × α)) :
+    ((T ++ T.map Prod.swap).map undirected).Perm ((T ++ T).map undirected) := by
+  rw [List.map_append, List.map_append, List.map_map]
+  exact .append_left _ (.of_eq (List.map_congr_left fun ⟨_, _⟩ _ => Sym2.eq_swap))
+
+/-- Doubling `T` doubles every degree. -/
+theorem degree_double [DecidableEq α] (T : List (α × α)) (x : α) :
+    degree (T ++ T.map Prod.swap) x = 2 * degree T x := by
+  rw [degree_eq_of_perm (map_undirected_double_perm T), degree_append, two_mul]
+
+/-- For a symmetric cost, doubling `T` doubles its cost. -/
+theorem sum_map_double {δ : α → α → ℕ} (hsymm : ∀ x y, δ x y = δ y x) (T : List (α × α)) :
+    ((T ++ T.map Prod.swap).map fun e => δ e.1 e.2).sum = 2 * edgeCost δ T := by
+  simp only [edgeCost, List.map_append, List.sum_append, List.map_map, Function.comp_def,
+    Prod.fst_swap, Prod.snd_swap]
+  rw [List.map_congr_left (f := fun e : α × α => δ e.2 e.1) fun e _ => hsymm e.2 e.1, ← two_mul]
+
+/-- Doubling `T` makes every degree even, so Hierholzer's algorithm gives an Euler circuit from
+`u` of the doubled list as soon as every edge of `T` is connected to `u`. -/
+theorem isEulerCircuit_double [DecidableEq α] {T : List (α × α)} {u : α}
+    (hT : ∀ e ∈ T, Relation.EqvGen (fun x y => (x, y) ∈ T) e.1 u) :
+    IsEulerCircuit (T ++ T.map Prod.swap) u (eulerCircuit (T ++ T.map Prod.swap) u) := by
+  have hmono : ∀ a b, Relation.EqvGen (fun x y => (x, y) ∈ T) a b →
+      Relation.EqvGen (fun x y => (x, y) ∈ T ++ T.map Prod.swap) a b :=
+    fun a b h => h.mono fun _ _ hxy => List.mem_append_left _ hxy
+  refine isEulerCircuit_eulerCircuit (fun x => ⟨degree T x, by rw [degree_double, two_mul]⟩)
+    fun e he => ?_
+  rcases List.mem_append.mp he with he | he
+  · exact hmono _ _ (hT e he)
+  · obtain ⟨f, hf, rfl⟩ := List.mem_map.mp he
+    exact .trans _ _ _ (.symm _ _ (.rel _ _ (List.mem_append_left _ hf))) (hmono _ _ (hT f hf))
+
 /-- A duplicate-free shortcut of an Euler circuit on the doubled component of `T` covering `R`. -/
 private theorem exists_cycleCost_le_of_connects {δ : α → α → ℕ} (hsymm : ∀ x y, δ x y = δ y x)
     (htri : ∀ x y z, δ x z ≤ δ x y + δ y z) {R : List α} (hne : ∃ a ∈ R, ∃ b ∈ R, a ≠ b)
@@ -381,40 +418,15 @@ private theorem exists_cycleCost_le_of_connects {δ : α → α → ℕ} (hsymm 
   have hT'u : ∀ e ∈ T', Relation.EqvGen (fun x y => (x, y) ∈ T') e.1 u := by grind
   -- Step 2: double it.
   set H := T' ++ T'.map Prod.swap with hH
-  have hswap : ((T'.map Prod.swap).map undirected).Perm (T'.map undirected) := by
-    rw [List.map_map]
-    exact List.Perm.of_eq (List.map_congr_left fun ⟨_, _⟩ _ => Sym2.eq_swap)
-  have heven : ∀ x, Even (degree H x) := fun x => by
-    rw [hH, degree_append, degree_eq_of_perm hswap x]
-    exact ⟨_, rfl⟩
-  have hmono : ∀ a b, Relation.EqvGen (fun x y => (x, y) ∈ T') a b →
-      Relation.EqvGen (fun x y => (x, y) ∈ H) a b :=
-    fun a b h => Relation.EqvGen.mono (fun x y hxy => List.mem_append_left _ hxy) a b h
-  have hHconn : ∀ e ∈ H, Relation.EqvGen (fun x y => (x, y) ∈ H) e.1 u := by
-    intro e he
-    rcases List.mem_append.1 he with he | he
-    · exact hmono _ _ (hT'u e he)
-    · obtain ⟨f, hf, rfl⟩ := List.mem_map.1 he
-      exact .trans _ _ _ (.symm _ _ (.rel _ _ (List.mem_append_left _ hf)))
-        (hmono _ _ (hT'u f hf))
-  have hwE : IsEulerCircuit H u (eulerCircuit H u) := isEulerCircuit_eulerCircuit heven hHconn
+  have hwE : IsEulerCircuit H u (eulerCircuit H u) := isEulerCircuit_double hT'u
   have hRw : ∀ a ∈ R, a ∈ eulerCircuit H u := fun a ha =>
-    mem_of_isEulerCircuit hwE (hmono _ _ (hRu a ha))
+    mem_of_isEulerCircuit hwE ((hRu a ha).mono fun _ _ hxy => List.mem_append_left _ hxy)
   have hHne : H ≠ [] := by
     intro hH0
     have hT'0 : T' = [] := (List.append_eq_nil_iff.1 hH0).1
-    have heq : ∀ a b, Relation.EqvGen (fun x y => (x, y) ∈ T') a b → a = b := by
-      intro a b h
-      induction h with
-      | rel x y hxy => exact absurd (hT'0 ▸ hxy) List.not_mem_nil
-      | refl => rfl
-      | symm _ _ _ ih => exact ih.symm
-      | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
-    exact hab (heq u b (hlift u b (hT u hu b hb) (hT u hu u hu)))
-  have hHcost : (H.map fun e => δ e.1 e.2).sum = 2 * edgeCost δ T' := by
-    simp only [hH, edgeCost, List.map_append, List.sum_append, List.map_map, Function.comp_def,
-      Prod.fst_swap, Prod.snd_swap]
-    rw [List.map_congr_left (f := fun e : α × α => δ e.2 e.1) fun e _ => hsymm e.2 e.1, ← two_mul]
+    exact hab ((Equivalence.eqvGen_iff eq_equivalence).mp ((hlift u b (hT u hu b hb)
+      (hT u hu u hu)).mono fun _ _ h => absurd (hT'0 ▸ h) List.not_mem_nil))
+  have hHcost : (H.map fun e => δ e.1 e.2).sum = 2 * edgeCost δ T' := sum_map_double hsymm T'
   -- Step 3: shortcut the Euler circuit to the terminals.
   set s := (eulerCircuit H u).dedup.filter fun x => decide (x ∈ R) with hs
   have hs_sub : s.Sublist (eulerCircuit H u).dedup := List.filter_sublist
