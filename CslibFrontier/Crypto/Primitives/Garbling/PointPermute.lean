@@ -134,10 +134,10 @@ two argument keys of those colours. -/
 
 /-- The header `(k, n, m, q)` of a garbled function, four unary numbers. -/
 abbrev encHeader : (ℕ × ℕ × ℕ × ℕ) ↪ List Bool :=
-  encPair encUnary (encPair encUnary (encPair encUnary encUnary))
+  encProd encUnary (encProd encUnary (encProd encUnary encUnary))
 
 /-- A garbled function: its header framed, then its body. -/
-abbrev encFn : ((ℕ × ℕ × ℕ × ℕ) × List Bool) ↪ List Bool := encPair encHeader encBits
+abbrev encFn : ((ℕ × ℕ × ℕ × ℕ) × List Bool) ↪ List Bool := encProd encHeader encBits
 
 /-- The decoder of garbled functions. -/
 def fnDecoder : Decoder encFn :=
@@ -685,7 +685,7 @@ theorem length_fnWord (k : ℕ) (f : ConventionalCircuit) (coins : List Bool) :
     (fnWord family k f coins).length =
       2 * (encHeader (k, f.n, f.m, f.q)).length + 1 +
         f.q * (2 * wireWidth f.n f.q + 4 * (k + 2)) := by
-  rw [fnWord, length_encPair]
+  rw [fnWord, length_encProd]
   congr 1
   rw [encBits_apply, length_flatten_ofFn _ fun g => by
     rw [List.length_append, List.length_append, BitString.length_lowBits,

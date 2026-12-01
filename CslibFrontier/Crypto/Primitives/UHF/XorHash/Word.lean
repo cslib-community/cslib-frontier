@@ -97,9 +97,9 @@ theorem length_le_of_mem_support_xorHashWordQueries {ℓ width : ℕ}
 /-- The evaluator is strict oracle PPT with unary block cap and digest width, followed
 by the framed list of blocks. The certificate covers arbitrary oracle reply lengths. -/
 theorem isOraclePPTOn_xorHashWordQueries :
-    IsOraclePPTOn (encPair (encPair encUnary encUnary) (encList encBits)) encBits
+    IsOraclePPTOn (encProd (encProd encUnary encUnary) (encList encBits)) encBits
       (fun p : (ℕ × ℕ) × List (List Bool) => xorHashWordQueries p.1.1 p.1.2 p.2) := by
-  let input := encPair (encPair encUnary encUnary) (encList encBits)
+  let input := encProd (encProd encUnary encUnary) (encList encBits)
   have hrequests : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × List (List Bool) =>
         (p.2.take p.1.1).zipIdx.map fun (block, i) => xorHashTaggedWord p.1.1 block i)
@@ -110,14 +110,14 @@ theorem isOraclePPTOn_xorHashWordQueries :
     exact ComputableInPolyTime.bitsAppend (ComputableInPolyTime.bitsAppend
       ((ComputableInPolyTime.bitsReplicate true).comp (by fun_prop))
       ((ComputableInPolyTime.bitsReplicate false).comp (by fun_prop))) (by fun_prop)
-  have hstep : IsOraclePPTOn (encPair encBits encBits) encBits
+  have hstep : IsOraclePPTOn (encProd encBits encBits) encBits
       (fun p : List Bool × List Bool =>
         (fun reply => List.zipWith Bool.xor p.1 (reply.take p.1.length)) <$>
           ProbOracleComp.query ((), p.2)) := by
     simpa only [Functor.map_map, Function.comp_def] using
       (IsOraclePPTOn.query_take () (request := Prod.snd)
         (limit := fun p : List Bool × List Bool => p.1.length)
-        (input := encPair encBits encBits) (by fun_prop) (by fun_prop)).map_with
+        (input := encProd encBits encBits) (by fun_prop) (by fun_prop)).map_with
         (f := fun (p : List Bool × List Bool) reply => List.zipWith Bool.xor p.1 reply)
         (ComputableInPolyTime.bitsZipWithInput Bool.xor (by fun_prop) (by fun_prop))
   refine IsOraclePPTOn.foldlM_of_bounded_growth [] hrequests

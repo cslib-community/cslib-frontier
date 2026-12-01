@@ -115,10 +115,10 @@ structure WordInterface.PortMap {ιJ ιK : Type} {J : ιJ → Type} {K : ιK →
     iJ.decodeReply j (replyMap (iJ.channel j) w) = replyBack j (iK.decodeReply (queryMap j) w)
   /-- `wordMap` is computable in polynomial time. -/
   wordMap_poly : ComputableInPolyTime (fun x : iJ.Channel × List Bool => wordMap x.1 x.2)
-    (encPair (encFinite iJ.Channel) encBits) encBits
+    (encProd (encFinite iJ.Channel) encBits) encBits
   /-- `replyMap` is computable in polynomial time. -/
   replyMap_poly : ComputableInPolyTime (fun x : iJ.Channel × List Bool => replyMap x.1 x.2)
-    (encPair (encFinite iJ.Channel) encBits) encBits
+    (encProd (encFinite iJ.Channel) encBits) encBits
 
 /-- Library construction (no cited definition): adapt a `J`-oracle program into a `K`-oracle
 program by translating each query with `queryMap` and each reply with `replyBack`. -/
@@ -201,7 +201,7 @@ theorem WordInterface.isOraclePPTOn_lowerWith_adapt {ιJ ιK α β : Type}
       ProbOracleComp.query (spec := fun _ : iK.Channel × List Bool => List Bool)
         (m.channelMap req.1, m.wordMap req.1 req.2))
   have hhandler : IsOraclePPTOn
-      (encPair input (encPair (encFinite iJ.Channel) encBits)) encBits
+      (encProd input (encProd (encFinite iJ.Channel) encBits)) encBits
       (fun pair => handler pair.1 pair.2) := by
     refine IsOraclePPTOn.map_with
       (f := fun (pair : α × (iJ.Channel × List Bool)) reply => m.replyMap pair.2.1 reply)
@@ -214,7 +214,7 @@ theorem WordInterface.isOraclePPTOn_lowerWith_adapt {ιJ ιK α β : Type}
   obtain ⟨c, d, hreplyBound⟩ := m.replyMap_poly.polyBounded_length.exists_le
   let resources (a : α) (_ : List Bool) : ℕ := c * (2 * Nat.card iJ.Channel + 2 + r a) ^ d
   have hresources : ComputableInPolyTime (fun pair : α × List Bool => resources pair.1 pair.2)
-      (encPair input encBits) encUnary := by
+      (encProd input encBits) encUnary := by
     dsimp only [resources]; fun_prop
   have hbound : ∀ (a : α) (req : iJ.Channel × List Bool) (reply : List Bool),
       reply ∈ OracleComp.support (handler a req) → reply.length ≤ resources a req.2 := by
@@ -223,7 +223,7 @@ theorem WordInterface.isOraclePPTOn_lowerWith_adapt {ιJ ιK α β : Type}
       Set.mem_univ, true_and] at hmem
     rcases hmem with ⟨u, ⟨w, rfl⟩, rfl⟩
     have hle := hreplyBound (req.1, List.take (r a) w)
-    simp only [length_encPair, encBits_apply] at hle
+    simp only [length_encProd, encBits_apply] at hle
     have := length_encFinite_lt req.1
     have := List.length_take_le (r a) w
     exact hle.trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d))
@@ -278,8 +278,8 @@ theorem support_lowerWith_liftParty {n : ℕ} {SubIn SubOut NQ NR α : Type}
 private theorem isOraclePPTOn_tagReply {Op α : Type} [DecidableEq Op]
     {EIn : α ↪ List Bool}
     {prog : α → WordOracleComp Op (List Bool × List Bool)} (b : Bool)
-    (h : IsOraclePPTOn (Operation := Op) EIn (encPair encBits encBits) prog) :
-    IsOraclePPTOn (Operation := Op) EIn (encPair encBits encBits)
+    (h : IsOraclePPTOn (Operation := Op) EIn (encProd encBits encBits) prog) :
+    IsOraclePPTOn (Operation := Op) EIn (encProd encBits encBits)
       (fun x => (fun out : List Bool × List Bool => (b :: out.1, out.2)) <$> prog x) :=
   h.map ((ComputableInPolyTime.bitsCons (ComputableInPolyTime.const b)
     (ComputableInPolyTime.fst encBits encBits)).prod (ComputableInPolyTime.snd encBits encBits))
@@ -294,7 +294,7 @@ private theorem PPTCertificate.isOraclePPTOn_adapt_wordHandle
     (cE : iE.Channel) (reqMap : List Bool → List Bool)
     (hreqMap : ComputableInPolyTime reqMap encBits encBits) :
     IsOraclePPTOn (Operation := iK.Channel)
-      (encHandlerCall (encPPTParam n) (encFinite chOut) encBits) (encPair encBits encBits)
+      (encHandlerCall (encPPTParam n) (encFinite chOut) encBits) (encProd encBits encBits)
       (fun x : PPTParam n × (chOut × List Bool) × List Bool =>
         (fun result => (iE.reply (iE.decodeQuery cE (reqMap x.2.1.2)) result.1,
           (cert.codec x.1.secParam x.1.corrupted).enc result.2)) <$>
@@ -310,7 +310,7 @@ private theorem PPTCertificate.isOraclePPTOn_adapt_wordHandle
       (cert.codec x.1.secParam x.1.corrupted).enc result.2)) <$>
       (((M x.1.secParam x.1.corrupted).handle q).run
         ((cert.codec x.1.secParam x.1.corrupted).decode x.2.2))
-  have hprog : IsOraclePPTOn (Operation := iJ.Channel) EIn (encPair encBits encBits)
+  have hprog : IsOraclePPTOn (Operation := iJ.Channel) EIn (encProd encBits encBits)
       (fun x => ProbOracleComp.lowerWith iJ x.1.replyBound (prog x)) := by
     refine (cert.handle.preprocess
       (prepare := fun x : PPTParam n × (chOut × List Bool) × List Bool =>
@@ -336,7 +336,7 @@ private theorem PPTCertificate.isOraclePPTOn_forward_decodeQuery
     (cK : iK.Channel) (reqMap : List Bool → List Bool)
     (hreqMap : ComputableInPolyTime reqMap encBits encBits) :
     IsOraclePPTOn (Operation := iK.Channel)
-      (encHandlerCall (encPPTParam n) (encFinite chOut) encBits) (encPair encBits encBits)
+      (encHandlerCall (encPPTParam n) (encFinite chOut) encBits) (encProd encBits encBits)
       (fun x : PPTParam n × (chOut × List Bool) × List Bool =>
         (fun r => (r,
           (cert.codec x.1.secParam x.1.corrupted).enc
@@ -357,7 +357,7 @@ private theorem PPTCertificate.isOraclePPTOn_forward_decodeQuery
   have hpairNorm : ComputableInPolyTime
       (fun pair : (PPTParam n × (chOut × List Bool) × List Bool) × List Bool =>
         (pair.1.1, pair.1.2.2))
-      (encPair EIn encBits) (encPair (encPPTParam n) encBits) := by
+      (encProd EIn encBits) (encProd (encPPTParam n) encBits) := by
     dsimp only [EIn]; unfold encHandlerCall; fun_prop
   exact hquery.map_with
     (f := fun (x : PPTParam n × (chOut × List Bool) × List Bool) r =>
@@ -453,7 +453,7 @@ requests. -/
       dsimp only [EIn]; unfold encHandlerCall; fun_prop
     have hmemFin : ComputableInPolyTime
         (fun pair : Finset (Fin n) × Fin n => decide (pair.2 ∈ pair.1))
-        (encPair (encFinite (Finset (Fin n))) (encFinite (Fin n))) encBool :=
+        (encProd (encFinite (Finset (Fin n))) (encFinite (Fin n))) encBool :=
       ComputableInPolyTime.of_finite _
     have hC : ComputableInPolyTime
         (fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool => x.1.corrupted)
@@ -483,7 +483,7 @@ requests. -/
       (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp hw
     have hpairNorm : ComputableInPolyTime
         (fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool => (x.1, x.2.2))
-        EIn (encPair (encPPTParam n) encBits) := by
+        EIn (encProd (encPPTParam n) encBits) := by
       dsimp only [EIn]; unfold encHandlerCall; fun_prop
     have hnorm : ComputableInPolyTime
         (fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool =>
@@ -492,7 +492,7 @@ requests. -/
         EIn encBits :=
       cert.normalize.comp hpairNorm
     let mkBlocked (replyWord : List Bool) :
-        IsOraclePPTOn (Operation := iI.Channel) EIn (encPair encBits encBits)
+        IsOraclePPTOn (Operation := iI.Channel) EIn (encProd encBits encBits)
           (fun x => pure (replyWord,
             (cert.codec x.1.secParam x.1.corrupted).enc
               ((cert.codec x.1.secParam x.1.corrupted).decode x.2.2))) :=
@@ -501,18 +501,18 @@ requests. -/
         (hreqMap : ComputableInPolyTime
           (fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool => reqMap x.2.1.2)
           EIn encBits) :
-        IsOraclePPTOn (Operation := iI.Channel) EIn (encPair encBits encBits)
+        IsOraclePPTOn (Operation := iI.Channel) EIn (encProd encBits encBits)
           (fun x => wordHandle M iI iE cert.codec x.1 (ch, reqMap x.2.1.2) x.2.2) := by
       refine cert.handle.preprocess
         (prepare := fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool =>
           (x.1, (ch, reqMap x.2.1.2), x.2.2)) ?_
       exact hpairNorm.fst'.prod (((ComputableInPolyTime.const ch).prod hreqMap).prod hpairNorm.snd')
     let mkTagged (b : Bool) (ch : iE.Channel) :
-        IsOraclePPTOn (Operation := iI.Channel) EIn (encPair encBits encBits)
+        IsOraclePPTOn (Operation := iI.Channel) EIn (encProd encBits encBits)
           (fun x => (fun out : List Bool × List Bool => (b :: out.1, out.2)) <$>
             wordHandle M iI iE cert.codec x.1 (ch, x.2.1.2.tail) x.2.2) :=
       isOraclePPTOn_tagReply b (mkPass ch List.tail hwt)
-    have hcases : IsOraclePPTOn (Operation := iI.Channel) EIn (encPair encBits encBits)
+    have hcases : IsOraclePPTOn (Operation := iI.Channel) EIn (encProd encBits encBits)
         (fun x =>
           routeCorruptWordStep M iI party netPort cert.codec x.1 x.2.1.1 x.2.1.2 x.2.2) := by
       refine IsOraclePPTOn.finite_cases (Operation := iI.Channel) (Tag := iE'.Channel)
@@ -720,7 +720,7 @@ state word normalized. -/
         EIn encBool := by
       refine (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp ?_
       dsimp only [EIn]; unfold encHandlerCall; fun_prop
-    have hcases : IsOraclePPTOn (Operation := iI'.Channel) EIn (encPair encBits encBits)
+    have hcases : IsOraclePPTOn (Operation := iI'.Channel) EIn (encProd encBits encBits)
         (fun x =>
           hybridWrapWordStep ρ party net subParty nq cert.codec x.1 x.2.1.1 x.2.1.2 x.2.2) := by
       refine IsOraclePPTOn.finite_cases (Operation := iI'.Channel) (Tag := iE'.Channel)
