@@ -38,7 +38,7 @@ without rewinding.
 
 The tree of `CslibFrontier.Crypto.Computational.MerkleTree` hashes a leaf `x` to `H k x` and pairs
 two
-child nodes `(l, r)` into `encPair encBits encBits (l, r) = frame l ++ r`, which `undelimit` and
+child nodes `(l, r)` into `encPair encBits encBits (l, r) = delimit l ++ r`, which `undelimit` and
 `dropDelimited` invert on every encoded pair:
 
 * `findQueryInTrace tr digest` returns the first query `q` recorded in `tr` with answer `digest`.

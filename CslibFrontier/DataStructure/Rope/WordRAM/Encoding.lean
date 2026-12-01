@@ -1,0 +1,55 @@
+/-
+Copyright (c) 2026 Paulo Matos. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Paulo Matos
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.DataStructure.Rope.Basic
+
+/-!
+# Ropes in word-RAM memory
+
+A rope of natural numbers is stored as linked records, one per constructor. Every record starts
+with a tag and the rope's `length`:
+
+| Rope | Words from the record's address |
+| --- | --- |
+| `empty` | `0, 0` |
+| `leaf xs` | `1, xs.length, xs[0], …, xs[xs.length - 1]` |
+| `node n h l r` | `2, n, h`, the address of `l`, the address of `r` |
+
+At a node the length word is the cached length `n`. Programs that read it therefore agree with
+the pure functions on every raw rope, not only on ropes with correct caches. Records may be shared,
+as they are between versions of a persistent rope.
+
+## Main definitions
+
+* `Rope.WordRAM.Encodes`: the records of a rope start at a given address and lie below a bound.
+-/
+
+public section
+
+namespace Cslib.DataStructure.Rope.WordRAM
+
+/-- `Encodes L mem a t`: the records of `t` start at address `a` of `mem` and lie below `L`. -/
+@[expose] def Encodes (L : ℕ) (mem : ℕ → ℕ) (a : ℕ) : Rope ℕ → Prop
+  | .empty => a + 2 ≤ L ∧ mem a = 0 ∧ mem (a + 1) = 0
+  | .leaf xs => a + 2 + xs.length ≤ L ∧ mem a = 1 ∧ mem (a + 1) = xs.length ∧
+      ∀ k (hk : k < xs.length), mem (a + 2 + k) = xs[k]
+  | .node n h l r => a + 5 ≤ L ∧ mem a = 2 ∧ mem (a + 1) = n ∧ mem (a + 2) = h ∧
+      Encodes L mem (mem (a + 3)) l ∧ Encodes L mem (mem (a + 4)) r
+
+/-- The second word of a record is the rope's length. -/
+theorem Encodes.length {L : ℕ} {mem : ℕ → ℕ} {a : ℕ} {t : Rope ℕ} (h : Encodes L mem a t) :
+    mem (a + 1) = t.length := by
+  cases t <;> simp_all [Encodes]
+
+/-- The first two words of a record lie below the bound. -/
+theorem Encodes.le {L : ℕ} {mem : ℕ → ℕ} {a : ℕ} {t : Rope ℕ} (h : Encodes L mem a t) :
+    a + 2 ≤ L := by
+  cases t <;> simp only [Encodes] at h <;> omega
+
+end Cslib.DataStructure.Rope.WordRAM

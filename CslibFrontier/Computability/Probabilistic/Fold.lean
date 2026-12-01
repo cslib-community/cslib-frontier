@@ -72,9 +72,9 @@ theorem IsOraclePPTOn.foldlM_of_bounded_growth
     (growth := growth) fun ⟨items, acc⟩ next hnext => by
       obtain ⟨nextAcc, hnextAcc, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
       have htail : (encList element items.tail).length ≤ (encList element items).length :=
-        ((List.tail_sublist items).flatMap (frame ∘ element)).length_le
+        ((List.tail_sublist items).flatMap (delimit ∘ element)).length_le
       have hacc := hgrowth acc (items.headD fallback) nextAcc hnextAcc
-      simp only [encPair_apply, List.length_append, length_frame]
+      simp only [encPair_apply, List.length_append, length_delimit]
       omega
   simpa only [Function.comp_apply, iterate_foldStep_eq_foldlM] using
     hloop.map (ComputableInPolyTime.snd (encList element) output)

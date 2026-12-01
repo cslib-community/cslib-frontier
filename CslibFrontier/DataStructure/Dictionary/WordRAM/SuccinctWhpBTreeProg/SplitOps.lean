@@ -378,20 +378,6 @@ theorem clientResult_bind_pure {α : Type} (m : Memory.Prog Unit)
     (Memory.spec 0).clientResult s (m >>= fun _ => pure a) = a := by
   rw [clientResult_bind, StateTransitionSpec.clientResult_pure]
 
-theorem clientState_bind_pure_ite {α : Type} (m : Memory.Prog Unit)
-    (cond : Prop) [Decidable cond] (a b : α) (s : Memory.State) :
-    (Memory.spec 0).clientState s (m >>= fun _ => if cond then pure a else pure b) =
-      (Memory.spec 0).clientState s m := by
-  rw [clientState_bind]
-  split_ifs <;> rfl
-
-theorem clientResult_bind_pure_ite {α : Type} (m : Memory.Prog Unit)
-    (cond : Prop) [Decidable cond] (a b : α) (s : Memory.State) :
-    (Memory.spec 0).clientResult s (m >>= fun _ => if cond then pure a else pure b) =
-      if cond then a else b := by
-  rw [clientResult_bind]
-  split_ifs <;> rfl
-
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
 end

@@ -457,7 +457,7 @@ theorem isOraclePPT_saltedPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
             ((decodeWordPSReplyList (sys.targetLen n) (List.take (psBound n) yxWord)).1).length ≤
               sys.targetLen n := by
           simp [decodeWordPSReplyList, List.length_take]
-        simp only [stateEnc, length_encPair, encList_cons, List.length_append, length_frame,
+        simp only [stateEnc, length_encPair, encList_cons, List.length_append, length_delimit,
           encBits_apply]
         omega
       | true =>
@@ -476,7 +476,7 @@ theorem isOraclePPT_saltedPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
             Set.mem_singleton_iff] at hres
           obtain ⟨yBits, hy, rfl⟩ := hres
           have hylen : yBits.length = sys.targetLen n := support_sampleList_length hy
-          simp only [stateEnc, length_encPair, encList_cons, List.length_append, length_frame,
+          simp only [stateEnc, length_encPair, encList_cons, List.length_append, length_delimit,
             encBits_apply]
           omega)
   have hbudget : ComputableInPolyTime (savedCoinBudget c d keyC keyD) encUnary encUnary := by
@@ -712,7 +712,7 @@ theorem isPPT_saltedInverterWord (sys : WordTrapdoorPreimageSystem)
           obtain ⟨s, _, heq⟩ := hyx
           rw [heq]
           exact sys.eval_length n pk s
-        simp only [stateEnc, length_encPair, encList_cons, List.length_append, length_frame,
+        simp only [stateEnc, length_encPair, encList_cons, List.length_append, length_delimit,
           encBits_apply]
         omega
       | true =>
@@ -731,21 +731,21 @@ theorem isPPT_saltedInverterWord (sys : WordTrapdoorPreimageSystem)
             by_cases hj : hCount = jVal
             · simp only [hj, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
               subst hres
-              simp only [stateEnc, length_encPair, encList_cons, List.length_append, length_frame,
+              simp only [stateEnc, length_encPair, encList_cons, List.length_append, length_delimit,
                 encBits_apply, encUnary_apply, List.length_replicate]
               omega
             · simp only [hj, ↓reduceIte, ProbComp.eval_bind, PMF.mem_support_bind_iff,
                 ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
               obtain ⟨yBits, hy, rfl⟩ := hres
               have hylen : yBits.length = sys.targetLen n := support_sampleList_length hy
-              simp only [stateEnc, length_encPair, encList_cons, List.length_append, length_frame,
+              simp only [stateEnc, length_encPair, encList_cons, List.length_append, length_delimit,
                 encBits_apply, encUnary_apply, List.length_replicate]
               omega
           · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
               PMF.mem_support_bind_iff, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
             obtain ⟨yBits, hy, rfl⟩ := hres
             have hylen : yBits.length = sys.targetLen n := support_sampleList_length hy
-            simp only [stateEnc, length_encPair, encList_cons, List.length_append, length_frame,
+            simp only [stateEnc, length_encPair, encList_cons, List.length_append, length_delimit,
               encBits_apply]
             omega)
   have hbudget : ComputableInPolyTime (savedCoinBudget c d keyC keyD) encUnary encUnary := by

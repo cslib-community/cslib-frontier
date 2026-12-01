@@ -179,6 +179,12 @@ theorem moveIn_le (n p : ℕ) (m : SignType) : moveIn n p m ≤ n + 1 := by
   unfold moveIn
   omega
 
+/-- Staying put leaves the input head where it is. -/
+theorem moveIn_zero {n p : ℕ} (hp : p ≤ n + 1) : moveIn n p 0 = p := by
+  unfold moveIn
+  simp only [SignType.coe_zero, add_zero]
+  omega
+
 /-- The input position after a move agrees with `StepRecord.moveIn`. -/
 theorem val_moveInputPos {n : ℕ} (p : Fin (n + 2)) (m : SignType) :
     (moveInputPos p m).val = moveIn n p.val m := by

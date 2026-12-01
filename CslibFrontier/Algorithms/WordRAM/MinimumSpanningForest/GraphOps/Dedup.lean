@@ -466,15 +466,12 @@ private theorem dedupPrep_write_ft {w normBase m idx a b : ℕ}
   refine Memory.FramedTriple.write_bind_of_mem (by omega) hfa ⟨Nat.le_add_right _ _, by omega⟩ ?_
   refine Memory.FramedTriple.write_bind_of_mem (by dsimp only; omega) hfb ⟨by omega, by omega⟩ ?_
   refine Memory.FramedTriple.write_bind_of_mem (by dsimp only; omega) hfi ⟨by omega, by omega⟩ ?_
-  refine Memory.FramedTriple.pure ⟨rfl, rfl, fun q hq j => ?_⟩
-  rw [List.length_append, List.length_singleton] at hq
-  by_cases hq_old : q < k
-  · have hold := hrows q hq_old j; have hj_lt : j.val < 3 := j.isLt
-    rw [List.getElem_append_left hq_old]; dsimp only [k] at hq_old ⊢
+  refine Memory.FramedTriple.pure ⟨rfl, rfl, HoldsRecords.append_iff.2
+    ⟨hrows.congr fun x _ hx => ?_, HoldsRecords.singleton fun j => ?_⟩⟩
+  · dsimp only [k]
     rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega)]; exact hold
-  · obtain rfl : q = rows.length := by dsimp only [k] at hq_old; omega
-    rw [List.getElem_append_right (le_refl _), List.getElem_singleton]
+      Function.update_of_ne (by omega)]
+  · dsimp only [k]
     rcases j with ⟨_ | _ | _ | j, hj⟩ <;>
       first
       | exact absurd hj (by omega)

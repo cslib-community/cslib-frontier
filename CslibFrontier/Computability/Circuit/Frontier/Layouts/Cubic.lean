@@ -99,8 +99,12 @@ theorem Saturated.injective_ends_quotient [Finite E] (hc : c.Saturated) :
   have hmem (f : c.external) (hf : c.quotient.ends f = c.quotient.ends e) :
       f.val ∈ G.edgeCut {v | v ∈ (c.blockOf (G.src e.val)).val} ∩
         G.edgeCut {v | v ∈ (c.blockOf (G.tgt e.val)).val} := by
-    simp only [ends, quotient_src, quotient_tgt, Sym2.eq_iff] at hf
-    simp only [mem_inter_iff, mem_edgeCut_block]
+    change f.val ∈ G.edgeCut {v | v ∈ (c.quotient.src e).val} ∩
+      G.edgeCut {v | v ∈ (c.quotient.tgt e).val}
+    rw [c.edgeCut_block, c.edgeCut_block, ← Set.image_inter Subtype.val_injective]
+    refine ⟨f, ?_, rfl⟩
+    simp only [ends, Sym2.eq_iff] at hf
+    simp only [mem_inter_iff, mem_incidenceSet]
     grind
   exact Subtype.ext ((ncard_le_one (toFinite _)).mp (hc.ncard_edgeCut_inter_le_one hne) _
     (hmem e rfl) _ (hmem e' h.symm))

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Bimatrix.BestResponsePolytope
 public import CslibFrontier.GameTheory.Bimatrix.Symmetric
 public import Mathlib.Combinatorics.SimpleGraph.Finite
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegMulVec
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Tactic.Linarith
@@ -161,16 +162,8 @@ theorem IsSymmetric.eq_zero_of_matP_mulVec_nonpos {G : BimatrixGame M M} (hG : G
     (hnn : ∀ i j, 0 ≤ G.A i j) (hcol : ∀ j, ∃ i, 0 < G.A i j)
     {v : M → ℝ} (hv : G.matP *ᵥ v ≤ 0) : v = 0 := by
   have hv_nn : ∀ j, 0 ≤ v j := fun j => by simpa [matP_mulVec] using hv (.inl j)
-  funext j
-  obtain ⟨i, hij⟩ := hcol j
-  have hle : (G.A *ᵥ v) i ≤ 0 := by
-    have h := hv (.inr i)
-    simpa [matP_mulVec, hG.vecMul_B_eq_mulVec_A] using h
-  have hsum0 : ∑ k : M, G.A i k * v k = 0 :=
-    le_antisymm hle (sum_nonneg fun k _ => mul_nonneg (hnn i k) (hv_nn k))
-  have hterm := (sum_eq_zero_iff_of_nonneg fun k _ => mul_nonneg (hnn i k) (hv_nn k)).1
-    hsum0 j (mem_univ j)
-  exact (mul_eq_zero.1 hterm).resolve_left hij.ne'
+  refine Matrix.eq_zero_of_mulVec_nonpos_of_nonneg hnn hcol hv_nn (fun i => ?_)
+  simpa [matP_mulVec, hG.vecMul_B_eq_mulVec_A] using hv (.inr i)
 
 /-! ### Strategy representation and bijection with symmetric Nash equilibria -/
 

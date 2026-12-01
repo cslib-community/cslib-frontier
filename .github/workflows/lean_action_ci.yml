@@ -155,6 +155,10 @@ jobs:
       # This reads only checked-in files: no Lean, network or `.lake`.
       - name: "Documentation pins"
         run: python3 -B scripts/check_docs.py --config-only
+      # Pure-Python check (~0.2 s) verifying every Lean declaration referenced by tools/playground/
+      # still exists in its target module so renames/exports fail on the PR rather than nightly docs.
+      - name: "Playground Lean declaration links"
+        run: python3 -B -m unittest discover -s tools/playground -p 'test_*.py'
 
   # Holds pull-request and merge-group builds on a standard runner, which is not billed, until
   # `main` has saved a `.lake` snapshot for the current pins (scripts/ci/cold_cache_gate.py).
@@ -215,14 +219,52 @@ jobs:
         run: python3 -B scripts/ci/runner_disk.py start
       # The steps below do what lean-action did, with bounded cache retries: install the toolchain,
       # restore and save `.lake` under the same Actions cache key, then build, test and lint.
+      # Experiment of #9913, off unless the repository variable SPLIT_LAKE_RESTORE is `pr` (pull
+      # requests) or `all` (pull requests and merge groups). Such a job restores `.lake/packages`
+      # alone, then the build handoff, and downloads the whole `.lake` snapshot only when either
+      # misses (scripts/cache/README.md). Pushes to `main` and manual runs never take this order.
+      # Neither does a job whose handoff step cannot run (a pull request that does not target
+      # `main`, or one with handoffs disabled), which would only download the packages twice.
+      # `.lake/packages` (the dependencies and their build outputs) changes only with the toolchain
+      # or the manifest, so its entry has no commit in its key and `main` saves it once per pins.
+      # A miss or a failure of this optional step leaves the snapshot restore below to run as
+      # it does without the experiment; the two later steps of the experiment test this step's hit.
+      - name: Restore .lake/packages from the Actions cache
+        id: packages-cache
+        if: >-
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
+          vars.DISABLE_BUILD_HANDOFF != 'true' && vars.DISABLE_BUILD_HANDOFF != '1' &&
+          (github.event_name == 'pull_request' && github.base_ref == 'main' &&
+             vars.DISABLE_PR_BUILD_HANDOFF != 'true' && vars.DISABLE_PR_BUILD_HANDOFF != '1' &&
+             (vars.SPLIT_LAKE_RESTORE == 'pr' || vars.SPLIT_LAKE_RESTORE == 'all') ||
+           github.event_name == 'merge_group' && vars.SPLIT_LAKE_RESTORE == 'all')
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ./.lake/packages
+          key: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
       - name: Restore .lake from the Actions cache
         id: lake-cache
-        if: vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+        if: >-
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
+          steps.packages-cache.outputs.cache-hit != 'true'
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ./.lake
           key: lake-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}-${{ github.sha }}
           restore-keys: lake-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+      # Pushes to `main` only ask whether the packages entry exists, to save it after the build.
+      - name: Look up the .lake/packages entry
+        id: packages-lookup
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ./.lake/packages
+          key: lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
+          lookup-only: true
       # Restore elan and the toolchain from the Actions cache, or install them with retries
       # (.github/actions/install-lean, #1426). lean-action is not used: with every feature off it
       # only reinstalled elan from GitHub releases, without retries, so a release outage failed CI.
@@ -326,6 +368,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
         run: python3 -B scripts/cache_handoff.py restore
+      # With the packages restored on their own, a job whose handoff did not install a build has
+      # no root build yet: restore the whole snapshot, as every job does without the experiment.
+      # It runs after the handoff steps, never over a build that one of them installed.
+      - name: Restore .lake after a build handoff miss
+        id: lake-cache-fallback
+        if: >-
+          steps.packages-cache.outputs.cache-hit == 'true' &&
+          steps.ancestor-handoff.outputs.restored != 'true' &&
+          steps.pr-handoff.outputs.restored != 'true'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ./.lake
+          key: lake-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: lake-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-${{ hashFiles('./lake-manifest.json') }}
       # Download the outputs that `main` CI uploaded for the nearest uploaded ancestor of this
       # commit, skipping modules that `.lake` already has (scripts/cache/README.md). Skip when an
       # exact PR-base or exact `main`-revision handoff already installed the newest `main` build.
@@ -356,9 +412,12 @@ jobs:
         run: lake build --wfail --iofail --fail-fast @cslib-frontier CslibFrontierTests @/mk_all @/checkInitImports @mathlib/lint-style
       # On pull requests, lint only the affected library modules and their local importing clients
       # (#5163), falling back to whole-library `lake lint` on deletions/renames, config/linter edits,
-      # ambiguous imports, or wide changes above quick_check.py's thresholds. Merge groups, pushes to
-      # `main`, and manual runs always run whole-library `lake lint` so non-local linters (`simpNF`,
-      # `simpComm`) check the combined `CslibFrontier` environment before changes land on `main`.
+      # ambiguous imports, or wide changes above quick_check.py's thresholds. Merge groups and pushes
+      # to `main` do not lint: in November 2026 whole-library `lake lint` ran in about 5,000
+      # merge-group jobs, about 90 seconds each, and never failed. The non-local linters (`simpNF`,
+      # `simpComm`) check the combined `CslibFrontier` environment of `main` in the daily
+      # `Daily lint` workflow (daily-lint.yml), which opens an issue on failure. Manual runs of
+      # this workflow still run whole-library `lake lint`.
       - name: "lake lint (affected modules)"
         if: github.event_name == 'pull_request'
         env:
@@ -370,7 +429,7 @@ jobs:
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/quick_check.py --lint-only --base "$BASE"
       - name: "lake lint"
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch'
         run: lake lint
       # Advisory only: public definitions that a pull request adds or changes and that share a
       # large anonymized subterm with an existing definition, or only rename one (AGENTS.md, "New
@@ -584,6 +643,25 @@ jobs:
       - name: Stage cache publication
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && (vars.LAKE_CACHE_BUCKET != '' || vars.CACHE_SERVER_PUBLISH_ENABLED == 'true')
         run: python3 scripts/cache/publish.py stage "$RUNNER_TEMP/lake-publication"
+      # Saved once per toolchain and manifest: the lookup above found no entry for these pins. The
+      # entry is `.lake/packages` as the library build leaves it: the dependencies' sources and
+      # the module outputs that the build targets import (Mathlib's from its own cache). A push to
+      # `main` does not run `lake lint`, so nothing here links Batteries' `runLinter`, the lint
+      # driver: the entry has it only when the restored snapshot did, and a pull request that reads
+      # an entry without it links it before linting. Optional, like the lookup.
+      - name: Save .lake/packages to the Actions cache
+        if: >-
+          ${{ !cancelled() &&
+              github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+              vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
+              steps.packages-lookup.outcome == 'success' &&
+              steps.packages-lookup.outputs.cache-hit != 'true' &&
+              steps.build.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ./.lake/packages
+          key: ${{ steps.packages-lookup.outputs.cache-primary-key }}
       # Retain archives produced by staging alongside the validated build outputs. A later
       # check or staging failure still leaves reusable outputs, but never authorizes publication.
       # Cancellation before this point forfeits the snapshot; ordinary cache-save failures warn.
@@ -726,6 +804,18 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/proof_copies.py --base "$BASE" --github
+      # Advisory only: proofs over 60 lines that a pull request adds or lengthens, which the review
+      # record names (policy/review.md).
+      - name: "Long-proof notice (advisory)"
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/proof_lengths.py --base "$BASE" --github
       # Advisory only: reports existing library modules modified by the pull request that have
       # high transitive fan-in (>= 500 importers across `CslibFrontier` and `CslibFrontierTests`).
       - name: "High-fan-in module impact (advisory)"

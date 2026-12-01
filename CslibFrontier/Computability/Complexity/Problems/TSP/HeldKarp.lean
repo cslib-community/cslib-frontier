@@ -818,7 +818,7 @@ private theorem computableInO_lastRow :
     (encIn := encPair encUnit (encList encRow)) (encOut := encRow)
     (encA := encRow) (encS := encRow) (encE := encUnit) (encF := encRow)
     frameValueReader
-    (fun r => frame (encRow r)) (fun r => frame_ne_nil (encRow r))
+    (fun r => delimit (encRow r)) (fun r => delimit_ne_nil (encRow r))
     (fun r rest => read_frameValueReader (encRow r) rest)
     (fun _ => []) Prod.snd
     (fun p => by cases p.1; rfl)
@@ -864,7 +864,7 @@ private theorem computableInO_lastRow :
         ((Nat.le_succ _).trans (Nat.le_mul_of_pos_left _ (List.length_pos_of_mem hr)))
     have := hf p.2
     simp only [streamState, List.take_length, Finset.sum_const, Finset.card_range, smul_eq_mul,
-      encPair_apply, encUnit_apply, Turing.MultiTapeTM.frame_nil, List.length_append,
+      encPair_apply, encUnit_apply, Turing.MultiTapeTM.delimit_nil, List.length_append,
       List.length_singleton]
     nlinarith
   exact (hpair.comp hwrap).mono 2 (fun _ => by dsimp; omega) (fun _ => by dsimp; omega)
@@ -1542,7 +1542,7 @@ private theorem computableInO_hkInit :
         2 * (encRow (row0 x.dist)).length + 1 +
           (2 ^ k - 1) * (2 * (encRow (noneRow x.dist.length)).length + 1) := by
       rw [encList_append, List.length_append, encList_cons, encList_nil, List.length_append,
-        length_frame, List.length_nil, add_zero, hsum_rep]
+        length_delimit, List.length_nil, add_zero, hsum_rep]
     have hpow : 2 ^ k ≤ 2 ^ (x.dist.length - 1) := Nat.pow_le_pow_right (by decide) hk
     have hnr : 2 * (encRow (noneRow x.dist.length)).length + 1 ≤
         6 * ((encTSP x).length + 1) ^ 2 + 1 := by
@@ -1733,7 +1733,7 @@ private theorem computableInO_tmOptCost :
         encList_nil, encUnary_apply, List.length_replicate, encRow, List.length_nil]
       have hlen_st : (encHKState (([], 0), ([[]] : List Row))).length ≤ 12 := by
         simp [encHKState, encPair_apply, encList_cons, encList_nil, encUnary_apply,
-          Turing.MultiTapeTM.frame, encRow]
+          Cslib.Encoding.delimit, encRow]
       omega
     | succ n =>
       rw [hx] at hk
@@ -1846,7 +1846,7 @@ private theorem length_encNat_tmOptCost_le (x : TSPInstance) :
     · simp
     · simp
     · rw [hlast] at hlast_max
-      simp only [encRow, encList_cons, encOption_some, List.length_append, length_frame,
+      simp only [encRow, encList_cons, encOption_some, List.length_append, length_delimit,
         List.length_cons] at hlast_max
       simp only [List.headD_cons, Option.getD_some]
       omega
