@@ -195,7 +195,7 @@ def kq (a : ℕ) : ℚ := [0, 5000, 2000].getD a 0
 
 /-- The couplings into each stage, with rational entries. -/
 theorem chain_coupling : ∀ a : Fin 3, ∑ i : Fin (d a), ∑ j : {j : Σ a, Fin (d a) // j.1 < a},
-    ofLists (1 + 2 + 1) (1 + 2 + 1) chain.A (e ⟨a, i⟩) (e j.1) ^ 2 ≤ kq a ^ 2 := by
+    ofLists (1 + 2 + 1) (1 + 2 + 1) chain.A (e ⟨a, i⟩) (e j.val) ^ 2 ≤ kq a ^ 2 := by
   decide +kernel
 
 /-- The constant `cascadeConst Mq kq (1/675) 2 = 205166/2187 ≈ 93.8`. -/
