@@ -1689,7 +1689,6 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Search
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Fortune
 public import CslibFrontier.Foundations.Data.Nat.SqrtLog.Shifted
-public import CslibFrontier.Languages.Electrical.PortImmittance
 public import CslibFrontier.Languages.Electrical.SeriesBranch
 public import CslibFrontier.Crypto.Computational.Pairing
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
@@ -9498,6 +9497,7 @@ public import CslibFrontier.Computability.Probabilistic.Adaptive
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.Parameters
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.ItemWords
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.Packing
+public import CslibFrontier.Languages.Electrical.PortImmittance
 public import CslibFrontier.Computability.Complexity.Classes.IP.Guessing
 public import CslibFrontier.Foundations.Data.BitString.Agree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.Marking

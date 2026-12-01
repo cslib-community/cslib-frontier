@@ -426,22 +426,20 @@ private theorem aeval_ratCast (cs : List ℚ) (q : ℚ) :
     eval_ofCoeffList]
   rfl
 
-/-- The exact real part, imaginary part and squared modulus of `F (i ω)` at a rational `ω`. -/
-@[expose] def partsAt (F : Immittance) (ω : ℚ) : ℚ × ℚ × ℚ :=
-  let Q := evalAt F.absDen (ω * ω)
-  (evalAt F.reNum (ω * ω) / Q, ω * evalAt F.imNum (ω * ω) / Q, evalAt F.absNum (ω * ω) / Q)
-
 /-- **Witness-point check**: `0 ≤ ω`, `ω` in the band, and `absDen (ω²) ≠ 0`, so that
 `den (i ω) ≠ 0`. -/
 @[expose] def pointOk (F : Immittance) (B : FreqBand) (ω : ℚ) : Bool :=
   decide (0 ≤ ω) && B.memRat ω && evalAt F.absDen (ω * ω) != 0
 
 /-- The first sign sample (`signSamples`) of the checked polynomials (`polys`, in `ω`) that passes
-`pointOk` and whose exact parts break a bound of `E`. -/
+`pointOk` and at which the exact rational real part, imaginary part and squared modulus of
+`F (i ω)` break a bound of `E`. -/
 @[expose] def findWitness (F : Immittance) (B : FreqBand) (E : ImmittanceBounds)
     (polys : List (List ℚ)) : Option ℚ :=
   (polys.flatMap fun P => signSamples P B).find? fun ω =>
-    F.pointOk B ω && E.violated (F.partsAt ω).1 (F.partsAt ω).2.1 (F.partsAt ω).2.2
+    F.pointOk B ω && E.violated (evalAt F.reNum (ω * ω) / evalAt F.absDen (ω * ω))
+      (ω * evalAt F.imNum (ω * ω) / evalAt F.absDen (ω * ω))
+      (evalAt F.absNum (ω * ω) / evalAt F.absDen (ω * ω))
 
 /-- The checked polynomials of `checkOn`, as polynomials in `ω`, where the search for a witness
 looks for negative values. -/
@@ -482,9 +480,9 @@ theorem verdict_holds (F : Immittance) (B : FreqBand) (E : ImmittanceBounds) :
       refine ⟨FreqBand.mem_of_memRat hB, fun h0' => hQ' (by rw [hQd, h0', map_zero]), ?_⟩
       intro hH
       refine ImmittanceBounds.not_holds_of_violated hv ?_ ?_ ?_ (hH (by exact_mod_cast h0))
-      · rw [hre, ← Rat.cast_pow, aeval_ratCast, aeval_ratCast, partsAt, sq]; push_cast; rfl
-      · rw [him, ← Rat.cast_pow, aeval_ratCast, aeval_ratCast, partsAt, sq]; push_cast; rfl
-      · rw [habs, ← Rat.cast_pow, aeval_ratCast, aeval_ratCast, partsAt, sq]; push_cast; rfl
+      · rw [hre, ← Rat.cast_pow, aeval_ratCast, aeval_ratCast, sq]; push_cast; rfl
+      · rw [him, ← Rat.cast_pow, aeval_ratCast, aeval_ratCast, sq]; push_cast; rfl
+      · rw [habs, ← Rat.cast_pow, aeval_ratCast, aeval_ratCast, sq]; push_cast; rfl
 
 end Immittance
 
