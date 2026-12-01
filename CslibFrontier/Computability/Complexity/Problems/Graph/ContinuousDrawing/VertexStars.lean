@@ -22,12 +22,19 @@ import Mathlib.Analysis.Normed.Module.RCLike.Real
 /-!
 # Complement components under radial cuts
 
-Small vertex disks are covered within the support by contractible stars of
-edge prefixes. The original stars and their images under the terminal
-homeomorphism let each component reach the shared exterior. Joining the same
-pairs of exterior points then identifies the original and cut components,
+In each drawing, a contractible star of incident end arcs covers the support
+near each vertex. The stars of the original drawing and those of its radial
+replacement let complement components reach the shared exterior. Joining the
+same pairs of exterior points then identifies the original and cut components,
 including their frontiers near a protected set. For sufficiently small disk cuts,
 the incident edge prefixes also give the same clockwise rotation.
+
+## Main results
+
+* `IsEmbedding.exists_cut_complement_escape_radius` gives one positive bound on
+  the cut radii and vertex disk radii. For any cuts and vertex disk within that
+  bound, every point of the cut complement in the closed disk can reach its
+  bounding circle while staying in the cut complement inside the disk.
 -/
 
 public section
