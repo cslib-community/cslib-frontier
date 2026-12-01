@@ -32,8 +32,9 @@ attribute [local client_simps] runClient_write
 /-- Write one cell and advance the index. The realization compiler unfolds this step to
 recognize the first memory query of a compound program. -/
 @[expose] def fillConstStep (d : (ℕ × ℕ) × ℕ) : Memory.Prog ℕ := do
-  Memory.write (d.1.1 + d.2) d.1.2
-  pure (d.2 + 1)
+  let ((base, val), idx) := d
+  Memory.write (base + idx) val
+  pure (idx + 1)
 
 /-- Fill `count` consecutive cells `[base, base + count)` with `val`. -/
 @[expose] def fillConstProg (base val count : ℕ) : Memory.Prog Unit := do
@@ -135,7 +136,7 @@ theorem validHistory_fillConstProg {w base val count : ℕ} {s : Memory.State}
       count 0 (fun idx hidx t ht => ⟨?_, ?_⟩) ⟨hwf, hend⟩)
     (validHistory_pure _ _ _)
   · unfold fillConstStep
-    exact validHistory_write_bind (by have := ht.2; dsimp only; omega) hval
+    exact validHistory_write_bind (by have := ht.2; omega) hval
       (validHistory_pure _ _ _)
   · unfold fillConstStep
     simp only [client_simps]
