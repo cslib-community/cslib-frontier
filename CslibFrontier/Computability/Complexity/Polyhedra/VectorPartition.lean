@@ -556,7 +556,8 @@ theorem vectorPartitionCount_isPiecewiseQuasiPolynomial {s k : ℕ}
         rcases hp with rfl | rfl <;> simp
       · have h₁ := h (Pi.single i 1, 0) (List.mem_flatMap.2 ⟨i, List.mem_finRange i, by simp⟩)
         have h₂ := h (Pi.single i (-1), 0) (List.mem_flatMap.2 ⟨i, List.mem_finRange i, by simp⟩)
-        simp [Pi.single_apply] at h₁ h₂
+        simp only [Pi.single_apply, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ,
+          ↓reduceIte, Int.reduceNeg, neg_mul, Left.neg_nonpos_iff] at h₁ h₂
         rw [Pi.zero_apply]
         omega
     simp only [heq]
