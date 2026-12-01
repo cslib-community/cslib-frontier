@@ -94,16 +94,6 @@ private def simPartyReply : SigIdealR → SigRealR
   | .inl out => .inl out
   | .inr _ => .inl none
 
-/-- The message that `fsig` reports as waiting for a signature, if the reply is such a report. -/
-private def signRequest : SigIdealR → Option (List Bool)
-  | .inr (.signPending msg) => msg
-  | _ => none
-
-/-- The verification request that `fsig` reports as unanswered, if the reply is such a report. -/
-private def verifyRequest : SigIdealR → Option (List Bool × List Bool × List Bool)
-  | .inr (.verifyPending req) => req
-  | _ => none
-
 /-- The pending verification triple of a backdoor reply, defaulting to empty words. -/
 private def verifyTriple (r : SigIdealR) : List Bool × List Bool × List Bool :=
   (verifyRequest r).getD ([], [], [])
@@ -183,45 +173,12 @@ private theorem lowerWith_sigSim_handle (S : WordSignatureScheme) (κ : ℕ) (C 
 
 /-! ### Polynomial-time pieces -/
 
-private theorem computable_sigBackREquiv :
-    ComputableInPolyTime (sigBackREquiv : SigBackR → _) sigBackPort.reply
-      (encSum encBool (encSum (encOption encBits)
-        (encSum (encOption (encPair encBits (encPair encBits encBits))) encUnit))) :=
-  ComputableInPolyTime.of_eq fun _ => rfl
-
-private theorem computable_sigBackQEquiv_symm :
-    ComputableInPolyTime (sigBackQEquiv.symm : _ → SigBackQ)
-      (encSum encUnit (encSum encBits (encSum encUnit (encSum encBits (encSum encUnit encBool)))))
-      sigBackPort.query :=
-  ComputableInPolyTime.of_eq fun a => by simp [sigBackPort]
-
 private theorem computable_simPartyReply :
     ComputableInPolyTime simPartyReply sigIdealNetPort.reply sigRealNetPort.reply :=
   (ComputableInPolyTime.sumElim
     (ComputableInPolyTime.sumInl sigPartyPort.reply sigTickPort.reply)
     (ComputableInPolyTime.const (encIn := sigBackPort.reply) (Sum.inl none))).of_enc_eq
       fun r => by rcases r with _ | _ <;> rfl
-
-private theorem computable_signRequest :
-    ComputableInPolyTime signRequest sigIdealNetPort.reply (encOption encBits) :=
-  (ComputableInPolyTime.sumElim
-    (ComputableInPolyTime.const (encIn := sigPartyPort.reply) (encOut := encOption encBits) none)
-    ((ComputableInPolyTime.sumElim (ComputableInPolyTime.const none)
-      (ComputableInPolyTime.sumElim ComputableInPolyTime.id'
-        (ComputableInPolyTime.const none))).comp computable_sigBackREquiv)).of_enc_eq
-      fun r => by rcases r with _ | (_ | _ | _ | _) <;> rfl
-
-private theorem computable_verifyRequest :
-    ComputableInPolyTime verifyRequest sigIdealNetPort.reply
-      (encOption (encPair encBits (encPair encBits encBits))) :=
-  (ComputableInPolyTime.sumElim
-    (ComputableInPolyTime.const (encIn := sigPartyPort.reply)
-      (encOut := encOption (encPair encBits (encPair encBits encBits))) none)
-    ((ComputableInPolyTime.sumElim (ComputableInPolyTime.const none)
-      (ComputableInPolyTime.sumElim (ComputableInPolyTime.const none)
-        (ComputableInPolyTime.sumElim ComputableInPolyTime.id'
-          (ComputableInPolyTime.const none)))).comp computable_sigBackREquiv)).of_enc_eq
-      fun r => by rcases r with _ | (_ | _ | _ | _) <;> rfl
 
 private theorem computable_simForward :
     ComputableInPolyTime simForward sigRealNetPort.query sigIdealNetPort.query :=

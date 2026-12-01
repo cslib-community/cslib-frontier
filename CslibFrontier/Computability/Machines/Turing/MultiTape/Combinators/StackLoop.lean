@@ -262,7 +262,7 @@ theorem ComputableInO.stackLoop {δ α γ : Type} {encIn : δ ↪ List Bool}
           Function.iterate_succ_apply', StackLoop.step, vCost, wCost]
         generalize L.step^[i] (init x, []) = st
         generalize L.round (st.2.head?, st.1) = rr
-        exact round_time_arith (by omega) (by simp) (length_encPair _) (by simp [length_frame]))
+        exact round_time_arith (by omega) (by simp) (length_encPair _) (by simp [length_delimit]))
     have h0 := hH0 x
     have hn := hHn x
     dsimp only [wCost] at h0 hn
@@ -278,7 +278,7 @@ theorem ComputableInO.stackLoop {δ α γ : Type} {encIn : δ ↪ List Bool}
           Function.iterate_succ_apply', StackLoop.step, vCost, wCost]
         generalize L.step^[i] (init x, []) = st
         generalize L.round (st.2.head?, st.1) = rr
-        exact round_space_arith (by omega) (by simp) (length_encPair _) (by simp [length_frame]))
+        exact round_space_arith (by omega) (by simp) (length_encPair _) (by simp [length_delimit]))
     have h0 := hH0 x
     have hn := hHn x
     dsimp only [wCost] at h0 hn

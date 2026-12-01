@@ -245,7 +245,7 @@ theorem ComputableInO.foldl_bits_finite {σ : Type} [Finite σ]
     exact (hb _).trans (by simp)
 
 /-- Stream a paired initial accumulator and bit list `(s₀, l)` on `encPair enc encBits` with
-cumulative round costs. The framed initial accumulator `frame (enc s₀)` is copied once to the
+cumulative round costs. The framed initial accumulator `delimit (enc s₀)` is copied once to the
 state tape by `rawFrameReader`, and the remaining bits `l` are streamed directly from the input
 tape without copying `l` onto work tapes, so workspace depends only on peak step workspace `Q` and
 peak encoded accumulator length `B`. -/
@@ -296,7 +296,7 @@ theorem ComputableInTimeAndSpace.foldl_bits_pair_stream_sum {σ : Type}
     have hf := hstate p p.2.length le_rfl
     simp only [List.take_zero, List.foldl_nil] at h₀
     simp only [List.take_length] at hf
-    simp only [encPair_apply, length_frame, encBits_apply, List.length_append,
+    simp only [encPair_apply, length_delimit, encBits_apply, List.length_append,
       streamState, List.take_length]
     rw [Nat.mul_assoc, ← Finset.mul_sum]
     apply Nat.mul_le_mul_left c

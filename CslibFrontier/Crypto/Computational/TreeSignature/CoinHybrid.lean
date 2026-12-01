@@ -917,7 +917,7 @@ private theorem isOraclePPTOn_simulateTreeGame_aux {adversary : Forger}
       dsimp only at hsigLen
       refine ⟨trivial, by change sig.length ≤ _; omega, ?_⟩
       change (encList encBits (request.2 :: queried)).length ≤ _
-      simp only [encList_cons, List.length_append, length_frame, encBits_apply]; omega
+      simp only [encList_cons, List.length_append, length_delimit, encBits_apply]; omega
   have hg := ComputableInPolyTime.id'
     (encIn := encPair encCaller (encPair (encPair encBits encBits) (encList encBits)))
   have hpk := (hg.fst'.fst'.prod hg.fst'.snd'.fst').encoding_comp

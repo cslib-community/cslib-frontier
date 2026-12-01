@@ -76,12 +76,12 @@ example (w xs d : List Bool) (enc : Empty ↪ List Bool) :
       (fun w => c * ((encPair encBits encBits (w, w)).length + 1))) ∧
     encOption encBits (some w) = true :: w ∧
     encOption encBits none = [] ∧
-    encPair encBits encBits (xs, []) = frame xs ++ [] ∧
+    encPair encBits encBits (xs, []) = delimit xs ++ [] ∧
     encList encBits [] = [] ∧
-    unframe [true] = [] ∧
-    dropFrame [true] = [] ∧
-    unframe [true, false, true] = [false] ∧
-    dropFrame [true, false, true] = [] ∧
+    undelimit [true] = [] ∧
+    dropDelimited [true] = [] ∧
+    undelimit [true, false, true] = [false] ∧
+    dropDelimited [true, false, true] = [] ∧
     ComputableInDegree (some (α := Empty)) enc (encOption enc) 1 1 ∧
     (encList encBits ([] : List (List Bool))) = [] ∧
     ([] : List (List Bool)).headD d = d ∧

@@ -135,6 +135,6 @@ example :
   change (encList encBits (a.2.2 ++ [materializeTestRow a.1 (decodeTestTuple a.1 a.2.1 j)])).length
     ≤ _
   simp only [encList_append, List.length_append, encList_cons, encList_nil, List.append_nil,
-    length_frame, encBits_apply, length_materializeTestRow]; omega
+    length_delimit, encBits_apply, length_materializeTestRow]; omega
 
 end CslibFrontierTests.CNFGreedyParitySearch

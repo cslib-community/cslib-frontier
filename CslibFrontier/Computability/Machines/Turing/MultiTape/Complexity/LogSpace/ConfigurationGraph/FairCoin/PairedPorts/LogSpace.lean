@@ -275,7 +275,7 @@ private theorem length_encList_optionBool_le :
   | o :: os => by
     have ho := length_encOption_encBool_le o
     have ih := length_encList_optionBool_le os
-    rw [encList_cons, List.length_append, length_frame, List.length_cons]
+    rw [encList_cons, List.length_append, length_delimit, List.length_cons]
     omega
 
 private theorem optionBoolList_length_log {α : Type} {encA : α ↪ List Bool}

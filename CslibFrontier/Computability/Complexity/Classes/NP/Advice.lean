@@ -24,7 +24,7 @@ A problem is in `NP/poly` when it is verified in nondeterministic polynomial tim
 an advice string that depends only on the length of the instance and has polynomial length
 [Karp and Lipton][KarpLipton1980]. As for `Cslib.Circuits.Boolean.PAdvice`, the advice is paired
 with the instance: `A ∈ NPPoly enc` when there are advice `adv : ℕ → List Bool` of polynomial
-length and a problem `B ∈ NP` of pairs, for the encoding `frame u ++ enc a` of `(u, a)`, such that
+length and a problem `B ∈ NP` of pairs, for the encoding `delimit u ++ enc a` of `(u, a)`, such that
 `a ∈ A` exactly when `(adv (enc a).length, a) ∈ B`. `coNP/poly` consists of the complements
 (`Cslib.Complexity.coNPPoly`).
 
@@ -76,7 +76,7 @@ open Turing.MultiTapeTM ComputableInPolyTime
 variable {α β : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool} {A : Set α} {B : Set β}
 
 /-- **NP with polynomial advice** [Karp and Lipton][KarpLipton1980]: the problems `A` with advice
-`adv` of polynomial length and a problem `B ∈ NP` of pairs, for the encoding `frame u ++ enc a` of
+`adv` of polynomial length and a problem `B ∈ NP` of pairs, for the encoding `delimit u ++ enc a` of
 `(u, a)`, such that `a ∈ A` exactly when `(adv (enc a).length, a) ∈ B`. -/
 def NPPoly (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ adv : ℕ → List Bool, PolynomiallyBounded (fun n => (adv n).length) ∧

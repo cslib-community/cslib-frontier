@@ -105,12 +105,12 @@ section Runs
 variable {a b B : ℕ}
 
 private theorem encPair_unary (a b : ℕ) :
-    encPair encUnary encUnary (a, b) = frame (List.replicate a true) ++ List.replicate b true :=
+    encPair encUnary encUnary (a, b) = delimit (List.replicate a true) ++ List.replicate b true :=
   rfl
 
 private theorem length_input (a b : ℕ) :
     (encPair encUnary encUnary (a, b)).length = 2 * a + 1 + b := by
-  simp [length_frame]
+  simp [length_delimit]
 
 /-- The header reads `a` into register `0` and `b` into register `1`. -/
 private theorem reachesOut_header' {P : CounterProgram} (hP : P.CodeAt 0 headerCode)

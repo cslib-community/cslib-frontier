@@ -60,21 +60,21 @@ abbrev State (k : ℕ) (Q : Type) :=
   QueryGate.State Context ⊕ (QueryGate.State Context × SupplierChunk.State k Q)
 
 /-- Initialize the next actual table request from stored metadata, limit and counter. -/
-@[expose] noncomputable def start (e : Q ≃ Fin s) : QueryGate.State Context →
+@[expose] noncomputable def start (e : Q ≃ Fin s) (st : QueryGate.State Context) :
     SupplierChunk.State k Q :=
-  fun ((context, _, _, limit), counter, _) =>
-    SupplierChunk.prepare e ((context.chunkWidth, context.chunk),
-      { inputLength := context.inputLength
-        blockWidth := context.blockWidth
-        schedule := context.schedule
-        interval := context.interval
-        limit
-        counter
-        stride := context.stride })
+  let context := st.params.context
+  SupplierChunk.prepare e ((context.chunkWidth, context.chunk),
+    { inputLength := context.inputLength
+      blockWidth := context.blockWidth
+      schedule := context.schedule
+      interval := context.interval
+      limit := st.params.limit
+      counter := st.counter
+      stride := context.stride })
 
 /-- Default metadata affects only `init`; actual interpolation states are prepared separately. -/
 @[expose] def template : QueryGate.Params Context :=
-  (⟨0, 0, 0, 0, 0, 0, 0⟩, (0, 0, 0), [], 0)
+  ⟨⟨0, 0, 0, 0, 0, 0, 0⟩, ⟨0, 0, 0⟩, [], 0⟩
 
 /-- Fresh caller counters for actual prepared parameters, rather than the template metadata. -/
 @[expose] def initial : QueryGate.Params Context → State k Q :=
@@ -95,13 +95,10 @@ variable [Finite Q]
 theorem initial_inSpace : ComputableInSpace (initial (k := k) (Q := Q))
     (QueryGate.encParams encContext) encState
       (fun a => (QueryGate.encParams encContext a).length) := by
-  have hid : ComputableInSpace (fun q : QueryGate.Params Context => q)
-      (QueryGate.encParams encContext) (QueryGate.encParams encContext)
-      (fun q => (QueryGate.encParams encContext q).length) :=
-    of_inO (ComputableInO.of_eq (f := id) fun _ => rfl)
-  have hcaller := budget_prod hid (budget_prod
+  have hid := budget_id (enc := QueryGate.encParams encContext) (.refl _)
+  have hcaller := QueryGate.encState_mk_budget encContext hid
     (budget_const (encB := encNat) 0)
-    (budget_const (encB := encNat) 0))
+    (budget_const (encB := encNat) 0)
   exact (budget_comp_linear
     (of_inO (ComputableInO.inl (QueryGate.encState encContext)
       (encPair (QueryGate.encState encContext) (SupplierChunk.encState (k := k) (Q := Q)))))
@@ -111,17 +108,18 @@ theorem initial_inSpace : ComputableInSpace (initial (k := k) (Q := Q))
 theorem start_inSpace (e : Q ≃ Fin s) :
     ComputableInSpace (start (k := k) e) (QueryGate.encState encContext)
       SupplierChunk.encState (fun a => (QueryGate.encState encContext a).length) := by
-  have hpar := fst (QueryGate.encParams encContext) (encPair encNat encNat)
-  have hctx := hpar.fst'
-  have hN := budget_comp_linear (of_inO encContext_inputLength_inO) hctx
-  have hb := budget_comp_linear (of_inO encContext_blockWidth_inO) hctx
-  have hσ := budget_comp_linear (of_inO encContext_schedule_inO) hctx
-  have hi := budget_comp_linear (of_inO encContext_interval_inO) hctx
-  have hm := budget_comp_linear (of_inO encContext_chunkWidth_inO) hctx
-  have hchunk := budget_comp_linear (of_inO encContext_chunk_inO) hctx
-  have hstride := budget_comp_linear (of_inO encContext_stride_inO) hctx
-  have hlimit := hpar.snd'.snd'.snd'
-  have hcounter := (snd (QueryGate.encParams encContext) (encPair encNat encNat)).fst'
+  have hid := budget_id (enc := QueryGate.encState encContext) (.refl _)
+  have hpar := QueryGate.encState_params_budget encContext hid
+  have hctx := QueryGate.encParams_context_budget encContext hpar
+  have hN := encContext_inputLength_budget hctx
+  have hb := encContext_blockWidth_budget hctx
+  have hσ := encContext_schedule_budget hctx
+  have hi := encContext_interval_budget hctx
+  have hm := encContext_chunkWidth_budget hctx
+  have hchunk := encContext_chunk_budget hctx
+  have hstride := encContext_stride_budget hctx
+  have hlimit := QueryGate.encParams_limit_budget encContext hpar
+  have hcounter := QueryGate.encState_counter_budget encContext hid
   exact (budget_comp_linear (SupplierChunk.prepare_inSpace (k := k) e)
     (budget_prod (budget_prod hm hchunk)
       (Supplier.encArgs_mk_budget hN hb hσ hi hlimit hcounter hstride))).of_enc_eq

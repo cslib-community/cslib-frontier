@@ -58,7 +58,7 @@ enc_structure encInput : Input where
 
 /-- Prepare the Justesen context and locate the first seed bit on the original input. -/
 @[expose] def load (x : Input) : QueryMachine.Located Context :=
-  ⟨(frame (encHeader x.header)).length,
+  ⟨(delimit (encHeader x.header)).length,
     ⟨fieldContext x.header.width x.header.horizon, x.header.layer, x.header.column⟩⟩
 
 /-- The offset returned by initialization selects exactly the original raw seed. -/

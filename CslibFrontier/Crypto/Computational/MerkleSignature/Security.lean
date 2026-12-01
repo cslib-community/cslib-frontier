@@ -405,7 +405,7 @@ private theorem win_cases (hlen : ∀ k m, (H k m).length = k.length) {n : ℕ} 
       (List.range (2 ^ depth n)).any (fun i => otsWin S H n i k keys r) = true := by
   obtain ⟨⟨u, m, sig⟩, signed⟩ := r
   simp only [Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not,
-    verify, publicKey, encPair_apply, unframe_frame_append, dropFrame_frame_append,
+    verify, publicKey, encPair_apply, undelimit_delimit_append, dropDelimited_delimit_append,
     encBits_apply, hk] at hwin
   obtain ⟨hnot, hopen, hots⟩ := hwin
   have hu : u < 2 ^ depth n := (merkleVerify_eq_true_iff.mp hopen).2.1
@@ -813,17 +813,18 @@ private theorem plantedHandler_bound (hlen : ∀ k m, (H k m).length = k.length)
     | none => simp
     | some e =>
       have hmem := length_le_encList_of_mem (encPair encBits encBits) (List.mem_of_getElem? hget)
-      simp only [encPair_apply, encBits_apply, List.length_append, length_frame] at hmem
+      simp only [encPair_apply, encBits_apply, List.length_append, length_delimit] at hmem
       simp only [Option.getD_some]
       constructor <;> omega
   have hvks : (keys.map Prod.fst).length ≤ L := by
     rw [List.length_map]
     exact (length_le_length_encList _ keys).trans hkeysL
   have hpath (u : ℕ) := length_encList_merklePath_le (u := u) hlen hkL hvks
-  have hu := length_unframe_le w
-  have hm := length_dropFrame_le w
+  have hu := length_undelimit_le w
+  have hm := length_dropDelimited_le w
   have hdecode :
-      IndexedSignatureScheme.requestDecoder.decode w = ((unframe w).length, dropFrame w) := rfl
+      IndexedSignatureScheme.requestDecoder.decode w = ((undelimit w).length, dropDelimited w) :=
+        rfl
   have hpair (u : ℕ) (ots : List Bool) (hots : ots.length ≤ bound n + cs * (3 * L + 2) ^ ds) :
       (encodeSignature (keys.getD u ([], [])).1 ots
         (merklePath H k (keys.map Prod.fst) u)).length ≤
@@ -837,7 +838,7 @@ private theorem plantedHandler_bound (hlen : ∀ k m, (H k m).length = k.length)
     have hvk := (hkeyLen u).1
     have hp := hpath u
     refine ⟨?_, ?_⟩
-    · simp only [encodeSignature, encPair_apply, encBits_apply, List.length_append, length_frame]
+    · simp only [encodeSignature, encPair_apply, encBits_apply, List.length_append, length_delimit]
       omega
     · enc_len [hdecode, encPair_apply]
   unfold plantedHandler at hres
@@ -851,7 +852,7 @@ private theorem plantedHandler_bound (hlen : ∀ k m, (H k m).length = k.length)
       PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsig
     obtain ⟨ots, hots, rfl⟩ := hsig
     have hotsLen := hsignLen (_, _) ots hots
-    simp only [encBits_apply, encPair_apply, List.length_append, length_frame, hlen] at hotsLen
+    simp only [encBits_apply, encPair_apply, List.length_append, length_delimit, hlen] at hotsLen
     set u := (IndexedSignatureScheme.requestDecoder.decode w).1
     have hvk := (hkeyLen u).2
     have hpow : cs * (2 * (keys.getD u ([], [])).2.length + 1 + k.length + 1) ^ ds ≤

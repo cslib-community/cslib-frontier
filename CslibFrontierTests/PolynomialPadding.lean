@@ -25,35 +25,35 @@ open Turing.MultiTapeTM
 -- Guard costs depend on the full input word, including malformed and insufficient padding.
 example (k : ℕ) :
     ComputableInO
-      (fun x : List Bool => decide (((unframe x).length + 1) ^ k ≤ x.length))
+      (fun x : List Bool => decide (((undelimit x).length + 1) ^ k ≤ x.length))
       encBits encBool (fun x => (x.length + 1) ^ 2) (fun x => x.length + 1) :=
   computableInO_polynomialPaddingGuard k
 
 -- Zero exponent is valid for the guard, but is not a writer's k ≥ 1 hypothesis.
-example : decide (((unframe ([] : List Bool)).length + 1) ^ 0 ≤ 0) = false ∧
+example : decide (((undelimit ([] : List Bool)).length + 1) ^ 0 ≤ 0) = false ∧
     ¬ (1 ≤ (0 : ℕ)) := by decide
 
 private def cubePad (x : List Bool) : List Bool :=
-  frame x ++ List.replicate ((x.length + 1) ^ 3) true
+  delimit x ++ List.replicate ((x.length + 1) ^ 3) true
 
 private def roundedSquarePad (x : List Bool) : List Bool :=
-  frame x ++ List.replicate (2 ^ (2 * Nat.size (x.length + 1))) true
+  delimit x ++ List.replicate (2 ^ (2 * Nat.size (x.length + 1))) true
 
 /-- The certified cubic writer keeps its exact output length and decodes without reading padding. -/
 example :
     ComputableInO cubePad encBits encBits (fun x => (x.length + 1) ^ 6)
       (fun x => (x.length + 1) ^ 3) ∧
     (cubePad [true, false]).length = 32 ∧
-    unframe (cubePad [true, false]) = [true, false] :=
+    undelimit (cubePad [true, false]) = [true, false] :=
   ⟨computableInO_polynomialPadding (k := 3) (by decide), by decide, by decide⟩
 
 /-- Sufficient padding passes the guard; a bare nonempty frame fails it. The empty word still
 has a delimiter and one padding bit. -/
 example :
-    decide (((unframe (cubePad [true, false])).length + 1) ^ 3 ≤
+    decide (((undelimit (cubePad [true, false])).length + 1) ^ 3 ≤
       (cubePad [true, false]).length) = true ∧
-    decide (((unframe (frame [true, false])).length + 1) ^ 3 ≤
-      (frame [true, false]).length) = false ∧
+    decide (((undelimit (delimit [true, false])).length + 1) ^ 3 ≤
+      (delimit [true, false]).length) = false ∧
     cubePad [] = [false, true] := by decide
 
 /-- The rounded quadratic padding writer has a cubic runtime, and its concrete output still
@@ -62,8 +62,8 @@ example :
     ComputableInO roundedSquarePad encBits encBits (fun x => (x.length + 1) ^ 3)
       (fun x => (x.length + 1) ^ 2) ∧
     (roundedSquarePad [true, false]).length = 21 ∧
-    unframe (roundedSquarePad [true, false]) = [true, false] ∧
-    decide (((unframe (roundedSquarePad [true, false])).length + 1) ^ 2 ≤
+    undelimit (roundedSquarePad [true, false]) = [true, false] ∧
+    decide (((undelimit (roundedSquarePad [true, false])).length + 1) ^ 2 ≤
       (roundedSquarePad [true, false]).length) = true :=
   ⟨computableInO_roundedPolynomialPadding (k := 2) (by decide),
     by decide, by decide, by decide⟩

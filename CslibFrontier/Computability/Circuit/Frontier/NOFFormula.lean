@@ -729,12 +729,12 @@ private noncomputable def toProtocol {n r : ℕ} (X : Fin (r + 1) → Finset (Fi
       NOF.Protocol (fun j : Fin (r + 1) => X j → Bool) Bool
   | _, load, root T, b =>
     let j₀ := minBag load
-    NOF.Protocol.speak j₀ (fun v => T.eval (reconstructFromView X z j₀ v) b)
-      (NOF.Protocol.output false) (NOF.Protocol.output true)
+    .speak j₀ (fun v => T.eval (reconstructFromView X z j₀ v) b)
+      (.output false) (.output true)
   | _, load, step K rest, b =>
     let j₀ := minBag load
     let load' := Function.update load j₀ (load j₀ + K.leafCount)
-    NOF.Protocol.speak j₀ (fun v => K.eval (reconstructFromView X z j₀ v) b)
+    .speak j₀ (fun v => K.eval (reconstructFromView X z j₀ v) b)
       (toProtocol X z load' rest (Fin.snoc b false))
       (toProtocol X z load' rest (Fin.snoc b true))
 
@@ -744,7 +744,7 @@ private theorem depth_toProtocol {n r m : ℕ} (X : Fin (r + 1) → Finset (Fin 
   induction S generalizing load with
   | root _ => simp [toProtocol, steps]
   | step K rest ih =>
-    simp only [toProtocol, NOF.Protocol.depth_speak, ih, max_self, steps]
+    simp only [toProtocol, ViewProtocol.depth_speak, ih, max_self, steps]
 
 private theorem run_toProtocol {n r m : ℕ} {X : Fin (r + 1) → Finset (Fin n)}
     (hdisj : Pairwise fun j₁ j₂ => Disjoint (X j₁) (X j₂)) (z : Fin n → Bool)
@@ -754,7 +754,7 @@ private theorem run_toProtocol {n r m : ℕ} {X : Fin (r + 1) → Finset (Fin n)
     (S.toProtocol X z load b).run y = S.eval (embedBlocks X z y) b := by
   induction S generalizing load with
   | root T =>
-    simp only [toProtocol, NOF.Protocol.run_speak, NOF.Protocol.run_output, eval]
+    simp only [toProtocol, ViewProtocol.run_speak, ViewProtocol.run_output, eval]
     set j₀ := minBag load
     have hTeq : T.eval (reconstructFromView X z j₀ (NOF.view j₀ y)) b =
         T.eval (embedBlocks X z y) b := by
@@ -765,7 +765,7 @@ private theorem run_toProtocol {n r m : ℕ} {X : Fin (r + 1) → Finset (Fin n)
     rw [hTeq]
     cases T.eval (embedBlocks X z y) b <;> rfl
   | step K rest ih =>
-    simp only [toProtocol, NOF.Protocol.run_speak, eval]
+    simp only [toProtocol, ViewProtocol.run_speak, eval]
     set j₀ := minBag load
     let load' := Function.update load j₀ (load j₀ + K.leafCount)
     have hKeq : K.eval (reconstructFromView X z j₀ (NOF.view j₀ y)) b =
@@ -1008,10 +1008,10 @@ theorem one_le_two_pow_mul_nof_discrepancy_of_formula {σ : Signature} {n : ℕ}
   obtain ⟨p, hp_run, hp_depth⟩ := hprot z
   have hrun : p.run = fun y => f (embedBlocks X z y) :=
     funext fun y => (hp_run y).trans (hcomp (embedBlocks X z y))
-  have hdisc := p.one_le_two_pow_mul_discrepancy hrun
+  have hdisc := ViewProtocol.one_le_two_pow_mul_discrepancy hrun
     (PMF.uniformOfFintype (∀ j : Fin (4 * F.leafSize / n + 1 + 1), X j → Bool))
   exact hdisc.trans (mul_le_mul_of_nonneg_right
-    (pow_le_pow_right₀ one_le_two hp_depth) NOF.discrepancy_nonneg)
+    (pow_le_pow_right₀ one_le_two hp_depth) ViewProtocol.discrepancy_nonneg)
 
 /-- Bijection splitting `Fin n → Bool` into a multiparty block assignment `∀ j, X j → Bool` and a
 background assignment on the complement `(univ.biUnion X)ᶜ`. -/
@@ -1106,9 +1106,9 @@ theorem two_mul_le_two_pow_mul_nof_discrepancy_of_formula {σ : Signature} {n : 
   let ν : PMF Y := PMF.uniformOfFintype Y
   have hν_apply : ∀ y : Y, (ν y).toReal = (Fintype.card Y : ℝ)⁻¹ := fun y => by
     simp [ν, PMF.uniformOfFintype_apply]
-  have hslice := p.abs_sum_mul_signVal_le ν (fun y => f (embedBlocks X (zOf w₀) y))
+  have hslice := p.abs_sum_mul_signVal_le NOF.view ν (fun y => f (embedBlocks X (zOf w₀) y))
     (fun _ _ => true)
-  simp only [NOF.cylinderIntersection_true, Set.mem_univ, Finset.filter_true, hν_apply, hp_run]
+  simp only [ViewProtocol.viewCylinder_true, Set.mem_univ, Finset.filter_true, hν_apply, hp_run]
     at hslice
   simp only [mul_assoc, ← Finset.mul_sum] at hslice
   rw [abs_mul, abs_of_pos (inv_pos.mpr hY_pos), inv_mul_le_iff₀ hY_pos] at hslice
@@ -1116,7 +1116,8 @@ theorem two_mul_le_two_pow_mul_nof_discrepancy_of_formula {σ : Signature} {n : 
       NOF.discrepancy ν (fun y => f (embedBlocks X (zOf w₀) y)) :=
     le_of_mul_le_mul_left (by linarith [hw₀.trans hslice]) hY_pos
   refine ⟨X, zOf w₀, hdisj, hcard, h2γ.trans ?_⟩
-  exact mul_le_mul_of_nonneg_right (pow_le_pow_right₀ one_le_two hp_depth) NOF.discrepancy_nonneg
+  exact mul_le_mul_of_nonneg_right (pow_le_pow_right₀ one_le_two hp_depth)
+    ViewProtocol.discrepancy_nonneg
 
 /-- **Conditional `Ω(n log n)` formula leaf-size lower bound from balanced NOF cube discrepancy.**
 Let `f : (Fin n → Bool) → Bool` satisfy the Babai–Nisan–Szegedy cube discrepancy bound
@@ -1480,7 +1481,7 @@ theorem exists_balanced_nof_discrepancy (n : ℕ) :
     calc NOF.discrepancy (PMF.uniformOfFintype (∀ j : Fin (r + 1), X j → Bool))
           (fun y => f (embedBlocks X z₀ y)) ^ (2 ^ (r + 1))
         ≤ tOf r ^ (2 ^ (r + 1)) :=
-          pow_le_pow_left₀ NOF.discrepancy_nonneg hdisc_le (2 ^ (r + 1))
+          pow_le_pow_left₀ ViewProtocol.discrepancy_nonneg hdisc_le (2 ^ (r + 1))
       _ = (1 / 2 : ℝ) ^ (m * 2 ^ (r + 1)) := by
           change ((1 / 2 : ℝ) ^ m) ^ (2 ^ (r + 1)) = _
           rw [← pow_mul]

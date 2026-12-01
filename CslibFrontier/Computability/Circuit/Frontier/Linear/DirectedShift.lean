@@ -31,7 +31,7 @@ import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 For a circuit computing `x ↦ M x` for a totally regular `N × N` matrix `M`, the entering directed
 edge cut `inCut` of *any* vertex set `P` satisfies `|inCut P| ≥ min (N - |X(P)|) |Y(P)|`
 (`Compiler.min_le_ncard_inCut`). Unlike layout width, this one-way bound needs only a *single*
-oriented cut, and it survives arbitrary multigraph compressions (`Compression.quotient`) even when
+oriented cut and survives multigraph compression (`CompressionBlocks.quotient`) even when
 contracting blocks introduces **directed cycles** in the quotient `Q`: topological wire induction
 runs on the uncompressed acyclic circuit graph `Compiler.graph c`, while external entering edges
 biject onto `Q.inCut` (`Compression.ncard_inCut_preimage`, `Compiler.min_le_ncard_inCut_quotient`).
@@ -330,11 +330,8 @@ theorem ncard_readIn_block_le_outCut {d : ℕ} (hM : M.IsTotallyRegular)
     (hsmall : d * Nat.log 2 (Nat.card (Vertex c)) < N) (B : cmp.blocks) :
     ((network c I fun _ => univ).readIn {v | v ∈ B.val}).ncard ≤
       (cmp.quotient.outCut {B}).ncard := by
-  have hpre : cmp.blockOf ⁻¹' ({B} : Set cmp.blocks) = {v | v ∈ B.val} := by
-    ext v
-    simp [cmp.mem_iff_blockOf_eq]
   have hout := min_le_ncard_outCut_quotient hM hc hcap cmp {B}
-  rw [hpre] at hout
+  rw [cmp.preimage_blockOf_singleton B] at hout
   change min ((network c I fun _ => univ).readIn {v | v ∈ B.val}).ncard
     (N - {o : Fin N | Vertex.output o ∈ B.val}.ncard) ≤ _ at hout
   have hsum := add_ncard_block_le hM hc hcap cmp hsmall B
@@ -347,11 +344,8 @@ theorem ncard_outputs_block_le_inCut {d : ℕ} (hM : M.IsTotallyRegular)
     (cmp : Multigraph.Compression (graph c) d)
     (hsmall : d * Nat.log 2 (Nat.card (Vertex c)) < N) (B : cmp.blocks) :
     {o : Fin N | Vertex.output o ∈ B.val}.ncard ≤ (cmp.quotient.inCut {B}).ncard := by
-  have hpre : cmp.blockOf ⁻¹' ({B} : Set cmp.blocks) = {v | v ∈ B.val} := by
-    ext v
-    simp [cmp.mem_iff_blockOf_eq]
   have hin := min_le_ncard_inCut_quotient hM hc hcap cmp {B}
-  rw [hpre] at hin
+  rw [cmp.preimage_blockOf_singleton B] at hin
   change min (N - ((network c I fun _ => univ).readIn {v | v ∈ B.val}).ncard)
     {o : Fin N | Vertex.output o ∈ B.val}.ncard ≤ _ at hin
   have hsum := add_ncard_block_le hM hc hcap cmp hsmall B

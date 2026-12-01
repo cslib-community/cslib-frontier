@@ -54,7 +54,7 @@ open Turing.MultiTapeTM
 
 /-- The encoding of an input: its framed cardinality in unary, then its framed tables. -/
 theorem encStructure_eq (a : EncodedStructure) :
-    encStructure a = frame (List.replicate a.1 true) ++ a.2.flatMap frame := by
+    encStructure a = delimit (List.replicate a.1 true) ++ a.2.flatMap delimit := by
   simp only [encStructure, encList, encPair_apply, encUnary_apply, encBits]
   rfl
 
@@ -65,23 +65,23 @@ def tableStart (a : EncodedStructure) (i : ℕ) : ℕ :=
 
 /-- The encoding from the `i`-th table on. -/
 theorem drop_tableStart (a : EncodedStructure) (i : ℕ) :
-    (encStructure a).drop (tableStart a i) = (a.2.drop i).flatMap frame := by
-  have h : a.2.flatMap frame = (a.2.take i).flatMap frame ++ (a.2.drop i).flatMap frame := by
+    (encStructure a).drop (tableStart a i) = (a.2.drop i).flatMap delimit := by
+  have h : a.2.flatMap delimit = (a.2.take i).flatMap delimit ++ (a.2.drop i).flatMap delimit := by
     rw [← List.flatMap_append, List.take_append_drop]
-  rw [encStructure_eq, tableStart, ← List.drop_drop, List.drop_left' (by simp [length_frame]), h]
-  exact List.drop_left' (length_flatMap_frame _)
+  rw [encStructure_eq, tableStart, ← List.drop_drop, List.drop_left' (by simp [length_delimit]), h]
+  exact List.drop_left' (length_flatMap_delimit _)
 
 /-- Indexing `encStructure a` at `tableStart a i + q` reads position `q` in the framed tables
 starting at index `i`. -/
 theorem getElem?_encStructure_tableStart_add (a : EncodedStructure) (i q : ℕ) :
-    (encStructure a)[tableStart a i + q]? = ((a.2.drop i).flatMap frame)[q]? := by
+    (encStructure a)[tableStart a i + q]? = ((a.2.drop i).flatMap delimit)[q]? := by
   rw [← drop_tableStart, List.getElem?_drop]
 
 /-- The total length of `encStructure a` equals `tableStart a a.2.length`. -/
 theorem length_encStructure (a : EncodedStructure) :
     (encStructure a).length = tableStart a a.2.length := by
-  rw [encStructure_eq, tableStart, List.take_length, List.length_append, length_frame,
-    length_flatMap_frame, List.length_replicate]
+  rw [encStructure_eq, tableStart, List.take_length, List.length_append, length_delimit,
+    length_flatMap_delimit, List.length_replicate]
 
 /-- For `i < a.2.length`, `tableStart a (i + 1)` advances past the framed `i`-th table of length
 `2 * a.2[i].length + 1`. -/
@@ -122,40 +122,40 @@ theorem two_mul_card_add_one_le_length (a : EncodedStructure) :
 theorem getElem?_encStructure_two_mul {a : EncodedStructure} {k : ℕ} (hk : k < a.1) :
     (encStructure a)[2 * k]? = some true := by
   rw [encStructure_eq, List.getElem?_append_left
-      (by simp only [length_frame, List.length_replicate]; omega),
-    getElem?_frame_two_mul (by simpa using hk)]
+      (by simp only [length_delimit, List.length_replicate]; omega),
+    getElem?_delimit_two_mul (by simpa using hk)]
 
 /-- The terminator of the cardinality. -/
 theorem getElem?_encStructure_two_mul_card (a : EncodedStructure) :
     (encStructure a)[2 * a.1]? = some false := by
-  rw [encStructure_eq, List.getElem?_append_left (by simp [length_frame])]
-  simpa using getElem?_frame_two_mul_length (List.replicate a.1 true)
+  rw [encStructure_eq, List.getElem?_append_left (by simp [length_delimit])]
+  simpa using getElem?_delimit_two_mul_length (List.replicate a.1 true)
 
-private theorem flatMap_frame_drop {a : EncodedStructure} {i : ℕ} (hi : i < a.2.length) :
-    (a.2.drop i).flatMap frame = frame a.2[i] ++ (a.2.drop (i + 1)).flatMap frame := by
+private theorem flatMap_delimit_drop {a : EncodedStructure} {i : ℕ} (hi : i < a.2.length) :
+    (a.2.drop i).flatMap delimit = delimit a.2[i] ++ (a.2.drop (i + 1)).flatMap delimit := by
   rw [List.drop_eq_getElem_cons hi, List.flatMap_cons]
 
 /-- The markers of a table. -/
 theorem getElem?_encStructure_tableStart_two_mul {a : EncodedStructure} {i j : ℕ}
     (hi : i < a.2.length) (hj : j < a.2[i].length) :
     (encStructure a)[tableStart a i + 2 * j]? = some true := by
-  rw [getElem?_encStructure_tableStart_add, flatMap_frame_drop hi,
-    List.getElem?_append_left (by simp only [length_frame]; omega), getElem?_frame_two_mul hj]
+  rw [getElem?_encStructure_tableStart_add, flatMap_delimit_drop hi,
+    List.getElem?_append_left (by simp only [length_delimit]; omega), getElem?_delimit_two_mul hj]
 
 /-- The bits of a table. -/
 theorem getElem?_encStructure_tableStart_two_mul_add_one {a : EncodedStructure} {i j : ℕ}
     (hi : i < a.2.length) (hj : j < a.2[i].length) :
     (encStructure a)[tableStart a i + 2 * j + 1]? = some a.2[i][j] := by
-  rw [Nat.add_assoc, getElem?_encStructure_tableStart_add, flatMap_frame_drop hi,
-    List.getElem?_append_left (by simp only [length_frame]; omega),
-    getElem?_frame_two_mul_add_one hj, List.getElem?_eq_getElem hj]
+  rw [Nat.add_assoc, getElem?_encStructure_tableStart_add, flatMap_delimit_drop hi,
+    List.getElem?_append_left (by simp only [length_delimit]; omega),
+    getElem?_delimit_two_mul_add_one hj, List.getElem?_eq_getElem hj]
 
 /-- The terminator of a table. -/
 theorem getElem?_encStructure_tableStart_two_mul_length {a : EncodedStructure} {i : ℕ}
     (hi : i < a.2.length) :
     (encStructure a)[tableStart a i + 2 * a.2[i].length]? = some false := by
-  rw [getElem?_encStructure_tableStart_add, flatMap_frame_drop hi,
-    List.getElem?_append_left (by simp [length_frame]), getElem?_frame_two_mul_length]
+  rw [getElem?_encStructure_tableStart_add, flatMap_delimit_drop hi,
+    List.getElem?_append_left (by simp [length_delimit]), getElem?_delimit_two_mul_length]
 
 /-- Nothing follows the last table. -/
 theorem getElem?_encStructure_tableStart_length_add (a : EncodedStructure) (q : ℕ) :
@@ -165,8 +165,9 @@ theorem getElem?_encStructure_tableStart_length_add (a : EncodedStructure) (q : 
 /-- There is a bit at the start of every table. -/
 theorem getElem?_encStructure_tableStart_isSome {a : EncodedStructure} {i : ℕ}
     (hi : i < a.2.length) : ((encStructure a)[tableStart a i]?).isSome := by
-  rw [← Nat.add_zero (tableStart a i), getElem?_encStructure_tableStart_add, flatMap_frame_drop hi]
-  simp [length_frame]
+  rw [← Nat.add_zero (tableStart a i), getElem?_encStructure_tableStart_add,
+    flatMap_delimit_drop hi]
+  simp [length_delimit]
 
 /-! ### Prefixes through the first tables -/
 
@@ -174,20 +175,20 @@ namespace Vocabulary
 
 variable {L : FirstOrder.Language} (v : Vocabulary L)
 
-/-- The prefix of `encStructure a` consisting of `frame (encUnary a.1)` followed by the framed
+/-- The prefix of `encStructure a` consisting of `delimit (encUnary a.1)` followed by the framed
 truth tables of the first `m` relation symbols of `v`. -/
 def encStructurePrefix (a : EncodedStructure) (m : ℕ) : List Bool :=
-  frame (encUnary a.1) ++
-    (((List.ofFn fun i : Fin v.count => v.table a (v.symbol i)).take m).flatMap frame)
+  delimit (encUnary a.1) ++
+    (((List.ofFn fun i : Fin v.count => v.table a (v.symbol i)).take m).flatMap delimit)
 
 @[simp]
 theorem encStructurePrefix_zero (a : EncodedStructure) :
-    v.encStructurePrefix a 0 = frame (encUnary a.1) := by
+    v.encStructurePrefix a 0 = delimit (encUnary a.1) := by
   simp [encStructurePrefix]
 
 theorem encStructurePrefix_succ (a : EncodedStructure) (i : Fin v.count) :
     v.encStructurePrefix a (i.val + 1) =
-      v.encStructurePrefix a i.val ++ frame (v.table a (v.symbol i)) := by
+      v.encStructurePrefix a i.val ++ delimit (v.table a (v.symbol i)) := by
   simp [encStructurePrefix, List.take_add_one, i.isLt, List.append_assoc]
 
 theorem encStructurePrefix_count {a : EncodedStructure} (ha : v.WellFormed a) :
@@ -210,7 +211,7 @@ theorem length_encStructurePrefix {a : EncodedStructure} {m : ℕ} (hm : m ≤ a
       fun i hi hi' => ?_
     simp only [List.getElem_take, List.getElem_ofFn, table, index, Equiv.symm_apply_apply]
     exact List.getD_eq_getElem a.2 [] (by simp only [List.length_take] at hi'; omega)
-  rw [encStructurePrefix, htake, List.length_append, length_frame, length_flatMap_frame,
+  rw [encStructurePrefix, htake, List.length_append, length_delimit, length_flatMap_delimit,
     tableStart, encUnary_apply, List.length_replicate]
 
 end Vocabulary
