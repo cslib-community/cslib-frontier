@@ -40,4 +40,31 @@ public theorem subBarycenter_weights_apply {K M : Type*} [Field K] [LinearOrder 
   classical
   simp [weights_subBarycenter, Finsupp.single_apply]
 
+section Barycenter
+
+variable {K I Y : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
+  [Fintype I] [Nonempty I]
+
+/-- The weights of the uniform average of a finite family of simplex points. -/
+public theorem weights_barycenter_iConvexComb (p : I → StdSimplex K Y) :
+    ((barycenter (K := K)).iConvexComb p).weights =
+      (Fintype.card I : K)⁻¹ • ∑ i, (p i).weights := by
+  classical
+  simp [Convexity.iConvexComb, Finsupp.sum_mapDomain_index, add_smul, Finsupp.sum_fintype,
+    weights_barycenter_apply, Finset.smul_sum]
+
+/-- Expectation under a uniform average of simplex points is the average of expectations. -/
+public theorem sum_barycenter_iConvexComb (p : I → StdSimplex K Y) (f : Y → K) :
+    ((barycenter (K := K)).iConvexComb p).weights.sum (fun y w => w * f y) =
+      (Fintype.card I : K)⁻¹ * ∑ i, (p i).weights.sum (fun y w => w * f y) := by
+  rw [weights_barycenter_iConvexComb, Finsupp.sum_smul_index' (fun _ => zero_mul _),
+    ← Finsupp.sum_finsetSum_index
+      (fun _ => by rw [smul_zero, zero_mul]) (fun _ _ _ => by rw [smul_add, add_mul]),
+    Finset.mul_sum]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  rw [Finsupp.mul_sum]
+  exact Finsupp.sum_congr fun y _ => by rw [smul_eq_mul, mul_assoc]
+
+end Barycenter
+
 end Convexity.StdSimplex

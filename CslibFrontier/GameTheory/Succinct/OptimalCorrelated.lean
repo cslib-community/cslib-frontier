@@ -134,45 +134,24 @@ open Finset Function
 
 section SymmetricCompactLP
 
-variable {ι A : Type*} [Fintype ι] [Fintype A]
+variable {ι A : Type*}
 
-/-- Helper equivalence `s ↦ s ∘ π` on profiles `ι → A`. -/
-private def permProfileEquiv (π : Equiv.Perm ι) : (ι → A) ≃ (ι → A) where
-  toFun s := s ∘ π
-  invFun s := s ∘ π.symm
-  left_inv s := funext fun i => by simp
-  right_inv s := funext fun i => by simp
-
-/-- Permuting players in a joint profile distribution: `(permuteDist π σ).weights s = σ (s ∘ π)`. -/
-noncomputable def permuteDist [DecidableEq ι] (π : Equiv.Perm ι)
-    (σ : Convexity.StdSimplex ℝ (ι → A)) :
-    Convexity.StdSimplex ℝ (ι → A) where
-  weights := Finsupp.equivFunOnFinite.symm fun s => σ.weights (s ∘ π)
-  nonneg s := by
-    simp only [Finsupp.coe_zero, Pi.zero_apply, Finsupp.coe_equivFunOnFinite_symm]
-    exact σ.weights_nonneg (s ∘ π)
-  total := by
-    rw [Finsupp.sum_fintype _ _ (fun _ => rfl)]
-    simp only [Finsupp.coe_equivFunOnFinite_symm]
-    simpa [permProfileEquiv] using (Equiv.sum_comp (permProfileEquiv π) fun s => σ.weights s).trans
-      σ.total_of_fintype
+/-- Push the distribution forward along the permutation of player coordinates. -/
+noncomputable def permuteDist (π : Equiv.Perm ι) (σ : Convexity.StdSimplex ℝ (ι → A)) :
+    Convexity.StdSimplex ℝ (ι → A) :=
+  Convexity.StdSimplex.map (π.arrowCongr (Equiv.refl A)) σ
 
 @[simp]
-theorem permuteDist_weights [DecidableEq ι] (π : Equiv.Perm ι)
-    (σ : Convexity.StdSimplex ℝ (ι → A)) (s : ι → A) :
+theorem permuteDist_weights (π : Equiv.Perm ι) (σ : Convexity.StdSimplex ℝ (ι → A)) (s : ι → A) :
     (permuteDist π σ).weights s = σ.weights (s ∘ π) := by
-  simp [permuteDist]
+  rw [permuteDist, Convexity.StdSimplex.weights_map, Finsupp.mapDomain_equiv_apply]
+  rfl
 
-theorem permuteDist_sum [DecidableEq ι] (π : Equiv.Perm ι) (σ : Convexity.StdSimplex ℝ (ι → A))
+theorem permuteDist_sum (π : Equiv.Perm ι) (σ : Convexity.StdSimplex ℝ (ι → A))
     (f : (ι → A) → ℝ) :
     (permuteDist π σ).weights.sum (fun s w => w * f s) =
-      σ.weights.sum (fun s w => w * f (s ∘ π.symm)) := by
-  rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _),
-    Finsupp.sum_fintype _ _ (fun _ => zero_mul _),
-    ← Equiv.sum_comp (permProfileEquiv π.symm)]
-  refine sum_congr rfl fun s _ => ?_
-  have hcomp : (s ∘ π.symm) ∘ π = s := funext fun i => by simp
-  simp [permProfileEquiv, hcomp]
+      σ.weights.sum (fun s w => w * f (s ∘ π.symm)) :=
+  Finsupp.sum_mapDomain_index_inj (π.arrowCongr (Equiv.refl A)).injective
 
 /-- In a symmetric game, permuting players preserves correlated equilibria. -/
 theorem isCorrelatedEquilibrium_permuteDist [DecidableEq ι] {G : CostGame ι (fun _ => A)}
@@ -198,33 +177,18 @@ theorem isCorrelatedEquilibrium_permuteDist [DecidableEq ι] {G : CostGame ι (f
   rw [hL, hR]
   exact hσ (π.symm i) a b
 
+variable [Fintype ι]
+
 /-- Averaging a profile distribution uniformly over all player permutations `Equiv.Perm ι`. -/
 noncomputable def symmetrizeDist [DecidableEq ι] (σ : Convexity.StdSimplex ℝ (ι → A)) :
-    Convexity.StdSimplex ℝ (ι → A) where
-  weights := Finsupp.equivFunOnFinite.symm fun s =>
-    (Fintype.card (Equiv.Perm ι) : ℝ)⁻¹ * ∑ π : Equiv.Perm ι, σ.weights (s ∘ π)
-  nonneg s := by
-    simp only [Finsupp.coe_zero, Pi.zero_apply, Finsupp.coe_equivFunOnFinite_symm]
-    exact mul_nonneg (inv_nonneg.2 (Nat.cast_nonneg _))
-      (sum_nonneg fun π _ => σ.weights_nonneg (s ∘ π))
-  total := by
-    rw [Finsupp.sum_fintype _ _ (fun _ => rfl)]
-    simp only [Finsupp.coe_equivFunOnFinite_symm, ← mul_sum]
-    rw [sum_comm]
-    have hperm : ∀ π : Equiv.Perm ι, ∑ s : ι → A, σ.weights (s ∘ π) = 1 := fun π => by
-      simpa [permProfileEquiv] using
-        (Equiv.sum_comp (permProfileEquiv π) fun s => σ.weights s).trans σ.total_of_fintype
-    simp_rw [hperm]
-    rw [sum_const, card_univ, nsmul_eq_mul, mul_one]
-    have hpos : (0 : ℝ) < Fintype.card (Equiv.Perm ι) := by
-      exact_mod_cast Fintype.card_pos_iff.2 ⟨Equiv.refl ι⟩
-    exact inv_mul_cancel₀ hpos.ne'
+    Convexity.StdSimplex ℝ (ι → A) :=
+  (Convexity.StdSimplex.barycenter (K := ℝ)).iConvexComb (fun π => permuteDist π σ)
 
 @[simp]
 theorem symmetrizeDist_weights [DecidableEq ι] (σ : Convexity.StdSimplex ℝ (ι → A)) (s : ι → A) :
     (symmetrizeDist σ).weights s =
       (Fintype.card (Equiv.Perm ι) : ℝ)⁻¹ * ∑ π : Equiv.Perm ι, σ.weights (s ∘ π) := by
-  simp [symmetrizeDist]
+  simp [symmetrizeDist, Convexity.StdSimplex.weights_barycenter_iConvexComb]
 
 /-- `symmetrizeDist σ` is invariant under every player permutation. -/
 theorem symmetrizeDist_perm_invariant [DecidableEq ι] (σ : Convexity.StdSimplex ℝ (ι → A))
@@ -239,17 +203,8 @@ theorem symmetrizeDist_perm_invariant [DecidableEq ι] (σ : Convexity.StdSimple
 theorem symmetrizeDist_sum [DecidableEq ι] (σ : Convexity.StdSimplex ℝ (ι → A)) (f : (ι → A) → ℝ) :
     (symmetrizeDist σ).weights.sum (fun s w => w * f s) =
       (Fintype.card (Equiv.Perm ι) : ℝ)⁻¹ *
-        ∑ π : Equiv.Perm ι, (permuteDist π σ).weights.sum (fun s w => w * f s) := by
-  rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _)]
-  have hrhs : ∀ π : Equiv.Perm ι,
-      (permuteDist π σ).weights.sum (fun s w => w * f s) = ∑ s : ι → A, σ.weights (s ∘ π) * f s :=
-    fun π => by
-      rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _)]
-      exact sum_congr rfl fun s _ => by rw [permuteDist_weights]
-  simp_rw [hrhs, symmetrizeDist_weights, mul_assoc, ← mul_sum]
-  congr 1
-  simp_rw [sum_mul]
-  exact sum_comm
+        ∑ π : Equiv.Perm ι, (permuteDist π σ).weights.sum (fun s w => w * f s) :=
+  Convexity.StdSimplex.sum_barycenter_iConvexComb (fun π => permuteDist π σ) f
 
 /-- Symmetrizing preserves the expectation of any permutation-invariant objective (such as
 `G.socialCost` in a symmetric game). -/
@@ -280,10 +235,11 @@ theorem isCorrelatedEquilibrium_symmetrizeDist [DecidableEq ι] {G : CostGame ι
     (inv_nonneg.2 (Nat.cast_nonneg _))
   exact isCorrelatedEquilibrium_permuteDist hG hσ π i δ
 
-omit [Fintype A] in
 /-- The unordered action multiset `profileSym s : Sym A (Fintype.card ι)` of a pure profile `s`. -/
 def profileSym (s : ι → A) : Sym A (Fintype.card ι) :=
   ⟨Finset.univ.val.map s, by simp⟩
+
+variable [Fintype A]
 
 /-- **Stars-and-bars dimension** ([Papadimitriou2007], Section 2.5.2(ii), p. 40): the number of
 unordered action histograms of `n = Fintype.card ι` players with `k = Fintype.card A` actions is
