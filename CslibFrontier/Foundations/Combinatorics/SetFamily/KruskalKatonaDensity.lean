@@ -26,19 +26,41 @@ import Mathlib.Tactic.Ring
 
 This module formalizes uniform slice measures, one-step and `t`-fold iterated upper and lower
 shadows on layers `Cslib.BitString.weightLayer n k` of the Boolean hypercube `Cslib.BitString n`,
-and the real-exponent density form of the Kruskal–Katona theorem [Kruskal1963; Katona1968] (see also
-[Jukna2011]).
+and the real-exponent slice-density corollary of the Kruskal–Katona theorem [ODonnellWimmer2013;
+Katona1968; Kruskal1963].
 
-Mathlib already provides the exact colexicographic Kruskal–Katona theorem (`Finset.kruskal_katona`)
-and Lovász's binomial form (`Finset.kruskal_katona_lovasz_form`) on `Finset (Finset (Fin n))` in
-`Mathlib.Combinatorics.SetFamily.KruskalKatona`. This module complements those results with a
-direct inductive proof on `Cslib.BitString n` of the real-exponent slice-density inequalities and
-their `t`-step iterated shadow bounds. Exact theorem numbers and page locators in [Kruskal1963],
-[Katona1968], and [Jukna2011] were not checked against the primary sources.
+## Relation to exact Kruskal–Katona and Mathlib
 
-Every slice and shadow operation (`sliceMeasure`, `upperShadow`, `lowerShadow`, `iterUpperShadow`,
-`iterLowerShadow`) restricts its input family `A` to `BitString.weightLayer n k`, so all density
-theorems hold for arbitrary `A : Finset (BitString n)` without requiring `A ⊆ weightLayer n k`.
+The classical Kruskal–Katona theorem [Kruskal1963; Katona1968] (§2, Theorem 1, p. 189 of
+[Katona1968], verified against the REAL MTA published PDF; primary text of [Kruskal1963] not
+directly inspected) characterizes the exact minimum shadow cardinality via cascade representations;
+Mathlib already formalizes both that exact colexicographic form (`Finset.kruskal_katona`) and
+Lovász's binomial form (`Finset.kruskal_katona_lovasz_form`) on `Finset (Finset (Fin n))` in
+`Mathlib.Combinatorics.SetFamily.KruskalKatona`.
+
+The real-exponent slice-density bounds proved here — `μ_k(A)^{1 - 1 / k} ≤ μ_{k - 1}(∂^d A)`
+(`kruskalKatona_lower_sharp`) and `μ_k(A)^{1 - 1 / (n - k)} ≤ μ_{k + 1}(∂^u A)`
+(`kruskalKatona_upper_sharp`) — are a strictly weaker corollary of exact Kruskal–Katona, stated in
+this hypercube slice-measure form in [ODonnellWimmer2013] (§1.2, p. 3, "Kruskal–Katona Corollary"
+and footnote 5, verified against the August 15, 2009 CMU preprint PDF; credited there to Bollobás
+and Thomason, *Combinatorica* 7(1):35–38, 1987). The uniform-exponent bounds
+`kruskalKatona_lower` and `kruskalKatona_upper` relax those exponents to `1 - 1 / n` for `2 ≤ n`,
+and `kruskalKatona_iterUpper` / `kruskalKatona_iterLower` iterate them to `(1 - 1 / n) ^ t`
+(further relaxed from the telescoping `(k - t) / k` and `(n - k - t) / (n - k)` exponents).
+
+## Representation choice (`Cslib.BitString n` vs `Finset (Finset (Fin n))`)
+
+Mathlib's `Mathlib.Combinatorics.SetFamily.Shadow` defines `Finset.shadow` (`∂`) and
+`Finset.upShadow` (`∂⁺`) on `Finset (Finset α)` over arbitrary subset sizes without restricting to
+a single layer. Here we define `sliceMeasure`, `upperShadow`, `lowerShadow`, `iterUpperShadow`,
+and `iterLowerShadow` directly on `Finset (BitString n)` and `Cslib.BitString.weightLayer n k`
+because Boolean-function analysis, hypercube isoperimetry, and circuit/communication lower bounds
+in CSLib (e.g., `BitString.weightLayer` in `Khrapchenko` and `TopDown/Majority`, and the
+O'Donnell–Wimmer slice-density framework [ODonnellWimmer2013]) operate natively on `BitString n`
+with its pointwise Boolean order. Restricting inputs to `BitString.weightLayer n k` inside each
+operation avoids `BitString.supportEquiv` conversions, keeps the shadow operators computable, and
+lets every density inequality hold unconditionally for arbitrary `A : Finset (BitString n)` without
+requiring `A ⊆ weightLayer n k`.
 
 ## Main definitions
 
@@ -66,9 +88,9 @@ theorems hold for arbitrary `A : Finset (BitString n)` without requiring `A ⊆ 
 
 ## References
 
-* [J. B. Kruskal, *The Number of Simplices in a Complex*][Kruskal1963]
+* [R. O'Donnell, K. Wimmer, *KKL, Kruskal–Katona, and Monotone Nets*][ODonnellWimmer2013]
 * [G. O. H. Katona, *A Theorem of Finite Sets*][Katona1968]
-* [S. Jukna, *Extremal Combinatorics*][Jukna2011]
+* [J. B. Kruskal, *The Number of Simplices in a Complex*][Kruskal1963]
 -/
 
 public section
@@ -227,103 +249,72 @@ private theorem eq_of_le_of_weight_eq {n : ℕ} {x y : BitString n}
   by_contra hne
   exact (strictMono_weight (lt_of_le_of_ne hle hne)).ne hw
 
-private def cubeComplement {n : ℕ} (x : BitString n) : BitString n :=
-  fun i ↦ !(x i)
-
-private theorem cubeComplement_involutive {n : ℕ} : Function.Involutive (@cubeComplement n) :=
-  fun x ↦ funext fun i ↦ by simp [cubeComplement]
-
-private theorem cubeComplement_injective {n : ℕ} : Function.Injective (@cubeComplement n) :=
-  cubeComplement_involutive.injective
-
-private theorem cubeComplement_antitone {n : ℕ} : Antitone (@cubeComplement n) := by
-  intro x y h i
-  have hi := h i
-  cases hx : x i <;> cases hy : y i <;> simp_all [cubeComplement]
-
-private theorem cubeComplement_le_iff {n : ℕ} {x y : BitString n} :
-    cubeComplement x ≤ cubeComplement y ↔ y ≤ x :=
-  ⟨fun h ↦ by simpa [cubeComplement_involutive _] using cubeComplement_antitone h,
-    fun h ↦ cubeComplement_antitone h⟩
-
-private theorem cubeComplement_lt_iff {n : ℕ} {x y : BitString n} :
-    cubeComplement x < cubeComplement y ↔ y < x := by
-  rw [lt_iff_le_and_ne, lt_iff_le_and_ne, cubeComplement_le_iff]
-  exact ⟨fun ⟨h1, h2⟩ ↦ ⟨h1, fun h ↦ h2 (by rw [h])⟩,
-    fun ⟨h1, h2⟩ ↦ ⟨h1, fun h ↦ h2 (cubeComplement_injective h).symm⟩⟩
-
-private theorem cubeComplement_mem_weightLayer {n k : ℕ} (hk : k ≤ n) {x : BitString n} :
-    cubeComplement x ∈ BitString.weightLayer n (n - k) ↔ x ∈ BitString.weightLayer n k := by
+private theorem compl_mem_weightLayer {n k : ℕ} (hk : k ≤ n) {x : BitString n} :
+    xᶜ ∈ BitString.weightLayer n (n - k) ↔ x ∈ BitString.weightLayer n k := by
   rw [BitString.mem_weightLayer, BitString.mem_weightLayer]
-  have hw : BitString.weight (cubeComplement x) = n - BitString.weight x := by
+  have hw : BitString.weight xᶜ = n - BitString.weight x := by
     change BitString.weight (fun i ↦ !(x i)) = n - BitString.weight x
     simpa [Fintype.card_fin] using BitString.weight_not x
   have hx := BitString.weight_le_length x
   omega
 
-private theorem image_cubeComplement_involutive {n : ℕ} (A : Finset (BitString n)) :
-    (A.image cubeComplement).image cubeComplement = A := by
-  rw [Finset.image_image]
-  simpa using Finset.image_id' (s := A) |> fun h ↦ by
-    convert h using 2
-    funext x
-    exact cubeComplement_involutive x
-
-private theorem sliceMeasure_image_cubeComplement {n k : ℕ} (hk : k ≤ n)
+private theorem sliceMeasure_image_compl {n k : ℕ} (hk : k ≤ n)
     (A : Finset (BitString n)) :
-    sliceMeasure n (n - k) (A.image cubeComplement) = sliceMeasure n k A := by
+    sliceMeasure n (n - k) (A.image compl) = sliceMeasure n k A := by
   rw [sliceMeasure_eq, sliceMeasure_eq, Nat.choose_symm hk]
   congr 1
-  have heq : (A.image cubeComplement) ∩ BitString.weightLayer n (n - k) =
-      (A ∩ BitString.weightLayer n k).image cubeComplement := by
+  have heq : (A.image compl) ∩ BitString.weightLayer n (n - k) =
+      (A ∩ BitString.weightLayer n k).image compl := by
     ext y
     simp only [Finset.mem_inter, Finset.mem_image]
     constructor
     · rintro ⟨⟨x, hxA, rfl⟩, hys⟩
-      exact ⟨x, ⟨hxA, (cubeComplement_mem_weightLayer hk).1 hys⟩, rfl⟩
+      exact ⟨x, ⟨hxA, (compl_mem_weightLayer hk).1 hys⟩, rfl⟩
     · rintro ⟨x, ⟨hxA, hxs⟩, rfl⟩
-      exact ⟨⟨x, hxA, rfl⟩, (cubeComplement_mem_weightLayer hk).2 hxs⟩
-  rw [heq, Finset.card_image_of_injective _ cubeComplement_injective]
+      exact ⟨⟨x, hxA, rfl⟩, (compl_mem_weightLayer hk).2 hxs⟩
+  rw [heq, Finset.card_image_of_injective _ compl_injective]
 
-private theorem upperShadow_image_cubeComplement {n k : ℕ} (hk1 : 1 ≤ k) (hkn : k ≤ n)
+private theorem upperShadow_image_compl {n k : ℕ} (hk1 : 1 ≤ k) (hkn : k ≤ n)
     (A : Finset (BitString n)) :
-    upperShadow n (n - k) (A.image cubeComplement) = (lowerShadow n k A).image cubeComplement := by
+    upperShadow n (n - k) (A.image compl) = (lowerShadow n k A).image compl := by
   have hnk : n - k + 1 = n - (k - 1) := by omega
   ext y
   rw [mem_upperShadow, Finset.mem_image]
   constructor
   · rintro ⟨hys, ⟨z, hzA, hzs, hzy⟩⟩
     rcases Finset.mem_image.1 hzA with ⟨x, hxA, rfl⟩
-    refine ⟨cubeComplement y, ?_, cubeComplement_involutive y⟩
+    refine ⟨yᶜ, ?_, compl_compl y⟩
     rw [mem_lowerShadow]
-    refine ⟨?_, ⟨x, hxA, (cubeComplement_mem_weightLayer hkn).1 hzs, ?_⟩⟩
+    refine ⟨?_, ⟨x, hxA, (compl_mem_weightLayer hkn).1 hzs, ?_⟩⟩
     · rw [hnk] at hys
-      have hys' : cubeComplement (cubeComplement y) ∈ BitString.weightLayer n (n - (k - 1)) := by
-        rwa [cubeComplement_involutive y]
-      exact (cubeComplement_mem_weightLayer (k := k - 1) (by omega)).1 hys'
-    · rwa [← cubeComplement_lt_iff, cubeComplement_involutive]
+      have hys' : yᶜᶜ ∈ BitString.weightLayer n (n - (k - 1)) := by
+        rwa [compl_compl y]
+      exact (compl_mem_weightLayer (k := k - 1) (by omega)).1 hys'
+    · rwa [← compl_lt_compl_iff_lt, compl_compl]
   · rintro ⟨z, hz, rfl⟩
     rw [mem_lowerShadow] at hz
     rcases hz with ⟨hzs, ⟨x, hxA, hxs, hzx⟩⟩
-    refine ⟨?_, ⟨cubeComplement x, Finset.mem_image_of_mem _ hxA,
-      (cubeComplement_mem_weightLayer hkn).2 hxs, cubeComplement_lt_iff.2 hzx⟩⟩
+    refine ⟨?_, ⟨xᶜ, Finset.mem_image_of_mem _ hxA,
+      (compl_mem_weightLayer hkn).2 hxs, compl_lt_compl_iff_lt.2 hzx⟩⟩
     rw [hnk]
-    exact (cubeComplement_mem_weightLayer (k := k - 1) (by omega)).2 hzs
+    exact (compl_mem_weightLayer (k := k - 1) (by omega)).2 hzs
 
-private theorem lowerShadow_image_cubeComplement {n k : ℕ} (hkn : k < n)
+private theorem lowerShadow_image_compl {n k : ℕ} (hkn : k < n)
     (A : Finset (BitString n)) :
-    lowerShadow n (n - k) (A.image cubeComplement) = (upperShadow n k A).image cubeComplement := by
-  have h := upperShadow_image_cubeComplement (n := n) (k := n - k) (by omega) (Nat.sub_le n k)
-    (A.image cubeComplement)
-  rw [Nat.sub_sub_self hkn.le, image_cubeComplement_involutive] at h
-  have h' := congrArg (Finset.image cubeComplement) h
-  rw [image_cubeComplement_involutive] at h'
+    lowerShadow n (n - k) (A.image compl) = (upperShadow n k A).image compl := by
+  have h := upperShadow_image_compl (n := n) (k := n - k) (by omega) (Nat.sub_le n k)
+    (A.image compl)
+  rw [Nat.sub_sub_self hkn.le, Finset.image_image] at h
+  simp only [Function.comp_def, compl_compl, Finset.image_id'] at h
+  have h' := congrArg (Finset.image compl) h
+  rw [Finset.image_image] at h'
+  simp only [Function.comp_def, compl_compl, Finset.image_id'] at h'
   exact h'.symm
 
-private theorem iterUpperShadow_image_cubeComplement {n k t : ℕ} (ht : t ≤ k) (hk : k ≤ n)
+private theorem iterUpperShadow_image_compl {n k t : ℕ} (ht : t ≤ k) (hk : k ≤ n)
     (A : Finset (BitString n)) :
-    iterUpperShadow n (n - k) t (A.image cubeComplement) =
-      (iterLowerShadow n k t A).image cubeComplement := by
+    iterUpperShadow n (n - k) t (A.image compl) =
+      (iterLowerShadow n k t A).image compl := by
   induction t with
   | zero =>
     simp only [iterUpperShadow_zero, iterLowerShadow_zero]
@@ -331,13 +322,13 @@ private theorem iterUpperShadow_image_cubeComplement {n k t : ℕ} (ht : t ≤ k
     simp only [Finset.mem_inter, Finset.mem_image]
     constructor
     · rintro ⟨⟨x, hxA, rfl⟩, hys⟩
-      exact ⟨x, ⟨hxA, (cubeComplement_mem_weightLayer hk).1 hys⟩, rfl⟩
+      exact ⟨x, ⟨hxA, (compl_mem_weightLayer hk).1 hys⟩, rfl⟩
     · rintro ⟨x, ⟨hxA, hxs⟩, rfl⟩
-      exact ⟨⟨x, hxA, rfl⟩, (cubeComplement_mem_weightLayer hk).2 hxs⟩
+      exact ⟨⟨x, hxA, rfl⟩, (compl_mem_weightLayer hk).2 hxs⟩
   | succ t ih =>
     rw [iterUpperShadow_succ, iterLowerShadow_succ, ih (by omega)]
     rw [show n - k + t = n - (k - t) by omega]
-    exact upperShadow_image_cubeComplement (by omega) (by omega) _
+    exact upperShadow_image_compl (by omega) (by omega) _
 
 theorem mem_iterUpperShadow {n k t : ℕ} {A : Finset (BitString n)} {y : BitString n} :
     y ∈ iterUpperShadow n k t A ↔
@@ -392,24 +383,37 @@ theorem mem_iterUpperShadow {n k t : ℕ} {A : Finset (BitString n)} {y : BitStr
       exact ⟨z, (ih (y := z)).2 ⟨BitString.mem_weightLayer.2 hwz, x, hxA, hxs, hxz⟩,
         BitString.mem_weightLayer.2 hwz, hzy⟩
 
-theorem mem_iterLowerShadow {n k t : ℕ} (ht : t ≤ k) (hk : k ≤ n)
+theorem mem_iterLowerShadow {n k t : ℕ} (ht : t ≤ k)
     {A : Finset (BitString n)} {y : BitString n} :
     y ∈ iterLowerShadow n k t A ↔
       y ∈ BitString.weightLayer n (k - t) ∧ ∃ x ∈ A, x ∈ BitString.weightLayer n k ∧ y ≤ x := by
-  have hEq := iterUpperShadow_image_cubeComplement ht hk A
-  have hmem : cubeComplement y ∈ iterUpperShadow n (n - k) t (A.image cubeComplement) ↔
-      y ∈ iterLowerShadow n k t A := by
-    rw [hEq, Finset.mem_image]
-    exact ⟨fun ⟨z, hz, hzy⟩ ↦ cubeComplement_injective hzy ▸ hz, fun hy ↦ ⟨y, hy, rfl⟩⟩
-  rw [← hmem, mem_iterUpperShadow, show n - k + t = n - (k - t) by omega,
-    cubeComplement_mem_weightLayer (by omega)]
-  constructor
-  · rintro ⟨hys, z, hzA, hzs, hzy⟩
-    rcases Finset.mem_image.1 hzA with ⟨x, hxA, rfl⟩
-    exact ⟨hys, x, hxA, (cubeComplement_mem_weightLayer hk).1 hzs, cubeComplement_le_iff.1 hzy⟩
-  · rintro ⟨hys, x, hxA, hxs, hyx⟩
-    exact ⟨hys, cubeComplement x, Finset.mem_image_of_mem _ hxA,
-      (cubeComplement_mem_weightLayer hk).2 hxs, cubeComplement_le_iff.2 hyx⟩
+  by_cases hk : k ≤ n
+  · have hEq := iterUpperShadow_image_compl ht hk A
+    have hmem : yᶜ ∈ iterUpperShadow n (n - k) t (A.image compl) ↔
+        y ∈ iterLowerShadow n k t A := by
+      rw [hEq, Finset.mem_image]
+      exact ⟨fun ⟨z, hz, hzy⟩ ↦ compl_injective hzy ▸ hz, fun hy ↦ ⟨y, hy, rfl⟩⟩
+    rw [← hmem, mem_iterUpperShadow, show n - k + t = n - (k - t) by omega,
+      compl_mem_weightLayer (by omega)]
+    constructor
+    · rintro ⟨hys, z, hzA, hzs, hzy⟩
+      rcases Finset.mem_image.1 hzA with ⟨x, hxA, rfl⟩
+      exact ⟨hys, x, hxA, (compl_mem_weightLayer hk).1 hzs, compl_le_compl_iff_le.1 hzy⟩
+    · rintro ⟨hys, x, hxA, hxs, hyx⟩
+      exact ⟨hys, xᶜ, Finset.mem_image_of_mem _ hxA,
+        (compl_mem_weightLayer hk).2 hxs, compl_le_compl_iff_le.2 hyx⟩
+  · have hlayer : BitString.weightLayer n k = ∅ := by
+      ext x
+      simp only [BitString.mem_weightLayer, Finset.notMem_empty, iff_false]
+      have hx := BitString.weight_le_length x
+      omega
+    have hiter : ∀ s, iterLowerShadow n k s A = ∅ := fun s ↦ by
+      induction s with
+      | zero => simp [iterLowerShadow_zero, hlayer]
+      | succ s ih =>
+        ext z
+        simp [iterLowerShadow_succ, ih, mem_lowerShadow]
+    simp [hiter t, hlayer]
 
 /-! ### Density form of the Kruskal–Katona theorem -/
 
@@ -602,6 +606,13 @@ private theorem sliceMeasure_succ_eq {n j : ℕ} (hj1 : 1 ≤ j) (hjn : j ≤ n)
     field_simp [hpos0.ne', hpos1.ne']
   rw [hlhs, hrhs, hbin0, hbin1]
 
+private theorem pow_sub_one_le_of_pow_le {m : ℕ} (hm : m ≠ 0) {r a b : ℝ} (hb : 0 ≤ b)
+    (hrm : r ^ m = a) (hle : a ^ (m - 1) ≤ b ^ m) : r ^ (m - 1) ≤ b := by
+  refine le_of_pow_le_pow_left₀ hm hb ?_
+  calc (r ^ (m - 1)) ^ m = (r ^ m) ^ (m - 1) := by rw [← pow_mul, mul_comm, pow_mul]
+    _ = a ^ (m - 1) := by rw [hrm]
+    _ ≤ b ^ m := hle
+
 /-- Integer-power Kruskal–Katona induction: for `1 ≤ k ≤ n` and nonempty `A ⊆ weightLayer n k`,
 `μ_k(A)^{k - 1} ≤ μ_{k - 1}(∂^d A)^k`. -/
 private theorem lowerShadow_pow_le :
@@ -634,15 +645,15 @@ private theorem lowerShadow_pow_le :
         have hsub_all : BitString.weightLayer (n + 1) n ⊆ lowerShadow (n + 1) (n + 1) A := by
           rcases hAne with ⟨x, hxA⟩
           have hx1 : ∀ i : Fin (n + 1), x i = true := by
-            have hcard : (Finset.univ.filter fun i : Fin (n + 1) ↦ x i = true).card =
-                (Finset.univ : Finset (Fin (n + 1))).card := by
-              change BitString.weight x = _
-              rw [BitString.mem_weightLayer.1 (hA hxA), Finset.card_univ, Fintype.card_fin]
-            have heq := Finset.eq_of_subset_of_card_le (Finset.filter_subset _ _) hcard.ge
+            have h0 : (Finset.univ.filter fun i : Fin (n + 1) ↦ x i = false) = ∅ := by
+              rw [← Finset.card_eq_zero, BitString.card_filter_eq_false_eq_card_sub_weight,
+                Fintype.card_fin, BitString.mem_weightLayer.1 (hA hxA), Nat.sub_self]
             intro i
-            have hi : i ∈ Finset.univ.filter fun j : Fin (n + 1) ↦ x j = true := by
-              rw [heq]; exact Finset.mem_univ i
-            exact (Finset.mem_filter.1 hi).2
+            cases hxi : x i with
+            | true => rfl
+            | false =>
+              exact absurd (Finset.mem_filter.2 ⟨Finset.mem_univ i, hxi⟩)
+                (h0 ▸ Finset.notMem_empty i)
           intro y hy
           rw [mem_lowerShadow]
           refine ⟨hy, x, hxA, hA hxA, lt_of_le_of_ne (fun i ↦ by simp [hx1 i]) (fun h ↦ ?_)⟩
@@ -728,13 +739,9 @@ private theorem lowerShadow_pow_le :
         have hB0_ge_x : x ^ (k - 1) ≤ sliceMeasure n (k - 1) B0 := by
           by_cases hA0ne : A0.Nonempty
           · have hih0 := ih k (by omega) hkle A0 hA0_sub hA0ne
-            have hle : sliceMeasure n k A0 ^ (k - 1) ≤ sliceMeasure n (k - 1) B0 ^ k :=
-              hih0.trans (pow_le_pow_left₀ (sliceMeasure_nonneg _ _ _) (sliceMeasure_mono hB0_sh) k)
-            have hpow : (x ^ (k - 1)) ^ k ≤ sliceMeasure n (k - 1) B0 ^ k := by
-              calc (x ^ (k - 1)) ^ k = (x ^ k) ^ (k - 1) := by rw [← pow_mul, mul_comm, pow_mul]
-                _ = α ^ (k - 1) := by rw [hxk]
-                _ ≤ sliceMeasure n (k - 1) B0 ^ k := hle
-            exact le_of_pow_le_pow_left₀ (by omega : k ≠ 0) (sliceMeasure_nonneg _ _ _) hpow
+            exact pow_sub_one_le_of_pow_le (by omega) (sliceMeasure_nonneg _ _ _) hxk
+              (hih0.trans (pow_le_pow_left₀ (sliceMeasure_nonneg _ _ _)
+                (sliceMeasure_mono hB0_sh) k))
           · have hαz : α = 0 := by
               dsimp only [α]
               rw [Finset.not_nonempty_iff_eq_empty.1 hA0ne, sliceMeasure_empty]
@@ -765,18 +772,12 @@ private theorem lowerShadow_pow_le :
               dsimp only [y]
               rw [hβz, Real.zero_rpow (inv_ne_zero (Nat.cast_ne_zero.2 (by omega)))]
             have hih1 := ih (k - 1) (by omega) (by omega) A1 hA1_sub hA1ne
-            have hle : sliceMeasure n (k - 1) A1 ^ (k - 2) ≤
-                sliceMeasure n (k - 2) B1 ^ (k - 1) := by
-              have hsub2 : k - 1 - 1 = k - 2 := by omega
-              rw [hsub2] at hih1
-              exact hih1.trans (pow_le_pow_left₀ (sliceMeasure_nonneg _ _ _)
-                (sliceMeasure_mono hB1_sh) (k - 1))
-            have hpow : (y ^ (k - 2)) ^ (k - 1) ≤ sliceMeasure n (k - 2) B1 ^ (k - 1) := by
-              calc (y ^ (k - 2)) ^ (k - 1) = (y ^ (k - 1)) ^ (k - 2) := by
-                    rw [← pow_mul, mul_comm, pow_mul]
-                _ = β ^ (k - 2) := by rw [hyk1]
-                _ ≤ sliceMeasure n (k - 2) B1 ^ (k - 1) := hle
-            exact le_of_pow_le_pow_left₀ (by omega : k - 1 ≠ 0) (sliceMeasure_nonneg _ _ _) hpow
+            have hsub2 : k - 1 - 1 = k - 2 := by omega
+            rw [hsub2] at hih1
+            exact hsub2 ▸ pow_sub_one_le_of_pow_le (m := k - 1) (by omega)
+              (sliceMeasure_nonneg _ _ _) hyk1
+              (hsub2.symm ▸ hih1.trans (pow_le_pow_left₀ (sliceMeasure_nonneg _ _ _)
+                (sliceMeasure_mono hB1_sh) (k - 1)))
         have halg := kk_induction_alg (N := N) hk2 (by omega) hx0 hy0
         rw [hxk, hyk1, ← hμA_eq] at halg
         have hB_lower :
@@ -809,9 +810,9 @@ private theorem one_sub_inv_pos {m : ℕ} (hm : 2 ≤ m) : 0 < 1 - (m : ℝ)⁻�
   have : (m : ℝ)⁻¹ ≤ 1 / 2 := by rw [inv_eq_one_div]; gcongr
   linarith
 
-/-- Sharp lower-shadow Kruskal–Katona density inequality [Kruskal1963; Katona1968]: for
-`2 ≤ k ≤ n` and any family `A : Finset (BitString n)`,
-`μ_k(A)^{1 - 1/k} ≤ μ_{k - 1}(∂^d A)`. -/
+/-- Sharp lower-shadow Kruskal–Katona density corollary ([ODonnellWimmer2013], §1.2, p. 3,
+footnote 5; strictly weaker consequence of [Kruskal1963; Katona1968]): for `2 ≤ k ≤ n` and any
+family `A : Finset (BitString n)`, `μ_k(A)^{1 - 1/k} ≤ μ_{k - 1}(∂^d A)`. -/
 theorem kruskalKatona_lower_sharp {n k : ℕ} (hk2 : 2 ≤ k) (hkn : k ≤ n)
     (A : Finset (BitString n)) :
     sliceMeasure n k A ^ (1 - (k : ℝ)⁻¹) ≤ sliceMeasure n (k - 1) (lowerShadow n k A) := by
@@ -835,20 +836,22 @@ theorem kruskalKatona_lower_sharp {n k : ℕ} (hk2 : 2 ≤ k) (hkn : k ≤ n)
   · rw [Finset.not_nonempty_iff_eq_empty.1 hAne, sliceMeasure_empty, Real.zero_rpow hexp_pos.ne']
     exact sliceMeasure_nonneg _ _ _
 
-/-- Sharp upper-shadow Kruskal–Katona density inequality [Kruskal1963; Katona1968]: for
+/-- Sharp upper-shadow Kruskal–Katona density corollary ([ODonnellWimmer2013], §1.2, p. 3,
+"Kruskal–Katona Corollary"; strictly weaker consequence of [Kruskal1963; Katona1968]): for
 `k + 2 ≤ n` and any family `A : Finset (BitString n)`,
 `μ_k(A)^{1 - 1/(n - k)} ≤ μ_{k + 1}(∂^u A)`. -/
 theorem kruskalKatona_upper_sharp {n k : ℕ} (hkn : k + 2 ≤ n) (A : Finset (BitString n)) :
     sliceMeasure n k A ^ (1 - ((n - k : ℕ) : ℝ)⁻¹) ≤
       sliceMeasure n (k + 1) (upperShadow n k A) := by
   have hlow := kruskalKatona_lower_sharp (n := n) (k := n - k) (by omega) (Nat.sub_le n k)
-    (A.image cubeComplement)
-  rw [sliceMeasure_image_cubeComplement (by omega), lowerShadow_image_cubeComplement (by omega),
-    show n - k - 1 = n - (k + 1) by omega, sliceMeasure_image_cubeComplement (by omega)] at hlow
+    (A.image compl)
+  rw [sliceMeasure_image_compl (by omega), lowerShadow_image_compl (by omega),
+    show n - k - 1 = n - (k + 1) by omega, sliceMeasure_image_compl (by omega)] at hlow
   exact hlow
 
-/-- Uniform-exponent lower-shadow Kruskal–Katona density inequality [Kruskal1963; Katona1968]: for
-`n ≥ 2`, `1 ≤ k ≤ n`, and any family `A : Finset (BitString n)`,
+/-- Uniform-exponent lower-shadow Kruskal–Katona density inequality (relaxed from
+`kruskalKatona_lower_sharp`, [ODonnellWimmer2013], §1.2, p. 3, footnote 5): for `n ≥ 2`,
+`1 ≤ k ≤ n`, and any family `A : Finset (BitString n)`,
 `μ_k(A)^{1 - 1/n} ≤ μ_{k - 1}(∂^d A)`. -/
 theorem kruskalKatona_lower {n k : ℕ} (hn : 2 ≤ n) (hk1 : 1 ≤ k) (hkn : k ≤ n)
     (A : Finset (BitString n)) :
@@ -876,20 +879,21 @@ theorem kruskalKatona_lower {n k : ℕ} (hn : 2 ≤ n) (hk1 : 1 ≤ k) (hkn : k 
   · rw [Finset.not_nonempty_iff_eq_empty.1 hAne, sliceMeasure_empty, Real.zero_rpow hexp_pos.ne']
     exact sliceMeasure_nonneg _ _ _
 
-/-- Uniform-exponent upper-shadow Kruskal–Katona density inequality [Kruskal1963; Katona1968]: for
-`n ≥ 2`, `k < n`, and any family `A : Finset (BitString n)`,
-`μ_k(A)^{1 - 1/n} ≤ μ_{k + 1}(∂^u A)`. -/
+/-- Uniform-exponent upper-shadow Kruskal–Katona density inequality (relaxed from
+`kruskalKatona_upper_sharp`, [ODonnellWimmer2013], §1.2, p. 3): for `n ≥ 2`, `k < n`, and any
+family `A : Finset (BitString n)`, `μ_k(A)^{1 - 1/n} ≤ μ_{k + 1}(∂^u A)`. -/
 theorem kruskalKatona_upper {n k : ℕ} (hn : 2 ≤ n) (hkn : k < n) (A : Finset (BitString n)) :
     sliceMeasure n k A ^ (1 - (n : ℝ)⁻¹) ≤ sliceMeasure n (k + 1) (upperShadow n k A) := by
   have hlow := kruskalKatona_lower hn (by omega : 1 ≤ n - k) (Nat.sub_le n k)
-    (A.image cubeComplement)
-  rw [sliceMeasure_image_cubeComplement hkn.le, lowerShadow_image_cubeComplement hkn,
+    (A.image compl)
+  rw [sliceMeasure_image_compl hkn.le, lowerShadow_image_compl hkn,
     show n - k - 1 = n - (k + 1) by omega,
-    sliceMeasure_image_cubeComplement (by omega : k + 1 ≤ n)] at hlow
+    sliceMeasure_image_compl (by omega : k + 1 ≤ n)] at hlow
   exact hlow
 
-/-- Iterated upper-shadow Kruskal–Katona density inequality: for `n ≥ 2`, `k + t ≤ n`, and any
-family `A : Finset (BitString n)`,
+/-- Iterated upper-shadow Kruskal–Katona density inequality (obtained by iterating
+`kruskalKatona_upper`, relaxing the telescoping `(n - k - t) / (n - k)` exponent): for `n ≥ 2`,
+`k + t ≤ n`, and any family `A : Finset (BitString n)`,
 `μ_k(A)^{(1 - 1/n)^t} ≤ μ_{k + t}(∂^{t·u} A)`. -/
 theorem kruskalKatona_iterUpper {n k t : ℕ} (hn : 2 ≤ n) (hkt : k + t ≤ n)
     (A : Finset (BitString n)) :
@@ -910,17 +914,18 @@ theorem kruskalKatona_iterUpper {n k t : ℕ} (hn : 2 ≤ n) (hkt : k + t ≤ n)
           Real.rpow_le_rpow (Real.rpow_nonneg (sliceMeasure_nonneg _ _ _) _) hih hbase0
       _ ≤ sliceMeasure n (k + t + 1) (upperShadow n (k + t) (iterUpperShadow n k t A)) := hstep
 
-/-- Iterated lower-shadow Kruskal–Katona density inequality: for `n ≥ 2`, `t ≤ k ≤ n`, and any
-family `A : Finset (BitString n)`,
+/-- Iterated lower-shadow Kruskal–Katona density inequality (obtained by iterating
+`kruskalKatona_lower` via complementation, relaxing the telescoping `(k - t) / k` exponent): for
+`n ≥ 2`, `t ≤ k ≤ n`, and any family `A : Finset (BitString n)`,
 `μ_k(A)^{(1 - 1/n)^t} ≤ μ_{k - t}(∂^{t·d} A)`. -/
 theorem kruskalKatona_iterLower {n k t : ℕ} (hn : 2 ≤ n) (htk : t ≤ k) (hkn : k ≤ n)
     (A : Finset (BitString n)) :
     sliceMeasure n k A ^ ((1 - (n : ℝ)⁻¹) ^ t) ≤
       sliceMeasure n (k - t) (iterLowerShadow n k t A) := by
-  have hup := kruskalKatona_iterUpper hn (k := n - k) (t := t) (by omega) (A.image cubeComplement)
-  rw [sliceMeasure_image_cubeComplement hkn, iterUpperShadow_image_cubeComplement htk hkn,
+  have hup := kruskalKatona_iterUpper hn (k := n - k) (t := t) (by omega) (A.image compl)
+  rw [sliceMeasure_image_compl hkn, iterUpperShadow_image_compl htk hkn,
     show n - k + t = n - (k - t) by omega,
-    sliceMeasure_image_cubeComplement (by omega : k - t ≤ n)] at hup
+    sliceMeasure_image_compl (by omega : k - t ≤ n)] at hup
   exact hup
 
 end Cslib.Combinatorics.SetFamily

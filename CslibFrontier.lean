@@ -9098,7 +9098,6 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.BoundaryId
 public import CslibFrontier.Computability.Circuit.Arithmetic.VNPFormula.Slice
 public import CslibFrontier.Foundations.GroupTheory.Perm.InvariantPredicate
 public import CslibFrontier.Crypto.Protocols.PIR.Symmetric.Preprocessing
-public import CslibFrontier.Foundations.Combinatorics.SetFamily.SliceDensity
 public import CslibFrontier.Logics.Propositional.Resolution.Pigeonhole
 public import CslibFrontier.Probability.KWiseIndependent.Trinomial
 public import CslibFrontier.Computability.BranchingProgram.Space

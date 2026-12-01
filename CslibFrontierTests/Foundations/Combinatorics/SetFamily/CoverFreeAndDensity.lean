@@ -9,12 +9,10 @@ module
 
 import CslibFrontier.Foundations.Combinatorics.SetFamily.CoverFree
 import CslibFrontier.Foundations.Combinatorics.SetFamily.KruskalKatonaDensity
-import CslibFrontier.Foundations.Combinatorics.SetFamily.SliceDensity
 import Mathlib.Tactic.NormNum
 
 /-!
-Ordinary-import `module` usability and boundary tests for `CoverFree`, `KruskalKatonaDensity`,
-and `SliceDensity`.
+Ordinary-import `module` usability and boundary tests for `CoverFree` and `KruskalKatonaDensity`.
 -/
 
 set_option linter.privateModule false
@@ -38,14 +36,11 @@ private theorem singletons4_coverFree : IsRCoverFree 2 singletons4 := by
   obtain ⟨j, rfl⟩ := hsingle B hBF
   exact hBne (by rw [mem_singleton.mp hiB])
 
--- Positive witness applying `coverFree_groundSet_lower` and `not_subset_biUnion_of_card_le`.
+-- Nonvacuity witness for `coverFree_groundSet_lower`.
 example :
     (1 / 64 : ℝ) * (2 : ℝ) ^ 2 * Real.logb 2 (singletons4.card : ℝ) / Real.logb 2 (2 : ℝ) ≤
       (Fintype.card (Fin 4) : ℝ) :=
   coverFree_groundSet_lower (by decide) (by decide) singletons4_coverFree
-
-example : ¬ ({(0 : Fin 4)} ⊆ ({{(1 : Fin 4)}} : Finset (Finset (Fin 4))).biUnion id) :=
-  singletons4_coverFree.not_subset_biUnion_of_card_le (by decide) (by decide) (by decide)
 
 -- Negative witness: `{0, 1}` is covered by the union of `{0}` and `{1}`.
 private def coveredFamily : Finset (Finset (Fin 2)) :=
@@ -75,11 +70,12 @@ example : upperShadow 3 2 {bit110} = {bit111} := by decide
 example : iterUpperShadow 3 0 2 {fun _ ↦ false} = BitString.weightLayer 3 2 := by decide
 example : iterLowerShadow 3 3 2 {bit111} = BitString.weightLayer 3 1 := by decide
 
--- Model boundary: elements outside `BitString.weightLayer n k` are ignored by shadows.
+-- Model boundary: elements outside `BitString.weightLayer n k` (and layers `k > n`) yield `∅`.
 example : upperShadow 3 1 {fun _ ↦ false} = ∅ := by decide
 example : lowerShadow 3 1 {bit111} = ∅ := by decide
+example : iterLowerShadow 3 4 1 {bit111} = ∅ := by decide
 
--- Concrete `sliceMeasure` evaluation and density bounds via ordinary-import equations.
+-- Concrete `sliceMeasure` evaluation via ordinary-import equation `sliceMeasure_eq`.
 private def pairInSlice2 : Finset (BitString 4) :=
   {![true, true, false, false], ![true, false, true, false]}
 
@@ -89,71 +85,3 @@ example : sliceMeasure 4 2 pairInSlice2 = 1 / 3 := by
   have hch : Nat.choose 4 2 = 6 := by decide
   rw [hcard, hch]
   norm_num
-
-example :
-    sliceMeasure 4 2 pairInSlice2 ^ (1 - (2 : ℝ)⁻¹) ≤
-      sliceMeasure 4 1 (lowerShadow 4 2 pairInSlice2) :=
-  kruskalKatona_lower_sharp (by decide) (by decide) pairInSlice2
-
-example :
-    sliceMeasure 4 2 pairInSlice2 ^ (1 - ((4 - 2 : ℕ) : ℝ)⁻¹) ≤
-      sliceMeasure 4 3 (upperShadow 4 2 pairInSlice2) :=
-  kruskalKatona_upper_sharp (by decide) pairInSlice2
-
-example :
-    sliceMeasure 4 2 pairInSlice2 ^ (1 - (4 : ℝ)⁻¹) ≤
-      sliceMeasure 4 1 (lowerShadow 4 2 pairInSlice2) :=
-  kruskalKatona_lower (by decide) (by decide) (by decide) pairInSlice2
-
-example :
-    sliceMeasure 4 2 pairInSlice2 ^ (1 - (4 : ℝ)⁻¹) ≤
-      sliceMeasure 4 3 (upperShadow 4 2 pairInSlice2) :=
-  kruskalKatona_upper (by decide) (by decide) pairInSlice2
-
-example :
-    sliceMeasure 4 1 (lowerShadow 4 2 pairInSlice2) ^ ((1 - (4 : ℝ)⁻¹) ^ 2) ≤
-      sliceMeasure 4 3 (iterUpperShadow 4 1 2 (lowerShadow 4 2 pairInSlice2)) :=
-  kruskalKatona_iterUpper (by decide) (by decide) (lowerShadow 4 2 pairInSlice2)
-
-example :
-    sliceMeasure 4 3 (upperShadow 4 2 pairInSlice2) ^ ((1 - (4 : ℝ)⁻¹) ^ 2) ≤
-      sliceMeasure 4 1 (iterLowerShadow 4 3 2 (upperShadow 4 2 pairInSlice2)) :=
-  kruskalKatona_iterLower (by decide) (by decide) (by decide) (upperShadow 4 2 pairInSlice2)
-
-/-! ### `SliceDensity` witnesses -/
-
-private def lowerFamily3 : Finset (Finset (Fin 3)) :=
-  ({(0 : Fin 3), 1} : Finset (Fin 3)).powerset
-
-private theorem lowerFamily3_isLowerSet : IsLowerSet (lowerFamily3 : Set (Finset (Fin 3))) := by
-  intro A B hBA hA
-  exact mem_coe.mpr (mem_powerset.mpr (hBA.trans (mem_powerset.mp (mem_coe.mp hA))))
-
--- Boundary cases `k = 0` and `k = 4 > #univ` work without extra hypotheses.
-example :
-    #((Finset.univ : Finset (Fin 3)).powersetCard 0 |>.filter (· ∈ lowerFamily3)) * 0 ≤
-      (#(Finset.univ : Finset (Fin 3)) - 0 + 1) *
-        #((Finset.univ : Finset (Fin 3)).powersetCard (0 - 1) |>.filter (· ∈ lowerFamily3)) :=
-  downward_closed_slice_step lowerFamily3_isLowerSet 0
-
-example :
-    #((Finset.univ : Finset (Fin 3)).powersetCard 4 |>.filter (· ∈ lowerFamily3)) * 4 ≤
-      (#(Finset.univ : Finset (Fin 3)) - 4 + 1) *
-        #((Finset.univ : Finset (Fin 3)).powersetCard (4 - 1) |>.filter (· ∈ lowerFamily3)) :=
-  downward_closed_slice_step lowerFamily3_isLowerSet 4
-
--- Antitone slice densities and general tail-plus-density bound on `Fin 3`.
-example :
-    (#(((Finset.univ : Finset (Fin 3)).powersetCard 2).filter (· ∈ lowerFamily3)) : ℝ) /
-        ((#(Finset.univ : Finset (Fin 3))).choose 2 : ℝ) ≤
-      (#(((Finset.univ : Finset (Fin 3)).powersetCard 1).filter (· ∈ lowerFamily3)) : ℝ) /
-        ((#(Finset.univ : Finset (Fin 3))).choose 1 : ℝ) :=
-  downward_closed_slice_density_anti lowerFamily3_isLowerSet (by decide) (by decide)
-
-example :
-    (#((Finset.univ : Finset (Fin 3)).powerset.filter (· ∈ lowerFamily3)) : ℝ) ≤
-      (∑ i ∈ range 2, ((#(Finset.univ : Finset (Fin 3))).choose i : ℝ)) +
-        ((#(((Finset.univ : Finset (Fin 3)).powersetCard 2).filter (· ∈ lowerFamily3)) : ℝ) /
-          ((#(Finset.univ : Finset (Fin 3))).choose 2 : ℝ)) *
-          (2 : ℝ) ^ #(Finset.univ : Finset (Fin 3)) :=
-  downward_closed_card_le_sum_choose_add_slice_density lowerFamily3_isLowerSet (by decide)

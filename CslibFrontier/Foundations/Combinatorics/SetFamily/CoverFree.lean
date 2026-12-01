@@ -12,6 +12,7 @@ public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.Card
 
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
+import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
@@ -23,19 +24,25 @@ import Mathlib.Tactic.Positivity
 /-!
 # Cover-Free Set Families and Ground-Set Lower Bounds
 
-Defines `r`-cover-free families of subsets of a finite ground set and proves an explicit-constant
-form of the D'yachkov–Rykov / Ruszinkó–Füredi ground-set lower bound [DyachkovRykov1982;
-Ruszinko1994; Furedi1996]: every `r`-cover-free family `F ⊆ 2^S` with `r ≥ 2` and `|F| ≥ r ^ 2`
-satisfies `|S| ≥ (1 / 64) * r ^ 2 * log₂ |F| / log₂ r`.
+Defines `r`-cover-free families of subsets of a finite ground set and proves a non-asymptotic,
+explicit-constant form of the D'yachkov–Rykov / Ruszinkó–Füredi ground-set lower bound
+[DyachkovRykov1982; Ruszinko1994; Furedi1996]: every `r`-cover-free family `F ⊆ 2^S` with `r ≥ 2`
+and `|F| ≥ r ^ 2` satisfies `|S| ≥ (1 / 64) * r ^ 2 * log₂ |F| / log₂ r`.
 
 In the classical literature, D'yachkov and Rykov [DyachkovRykov1982] established the asymptotic
-rate bound `log₂ |F| / |S| ≤ (2 + o(1)) log₂ r / r ^ 2` as `|S| → ∞`, while Ruszinkó [Ruszinko1994]
-and Füredi [Furedi1996] gave elementary combinatorial proofs yielding
-`log₂ |F| / |S| ≤ (4 log₂ r + O(1)) / r ^ 2`. The theorem `coverFree_groundSet_lower` here states a
-non-asymptotic, explicit-constant (`1 / 64`) lower bound under `2 ≤ r` and `r ^ 2 ≤ |F|`, using
-random peeling together with Füredi's private-subset counting argument. Exact theorem numbers and
-page locators in [DyachkovRykov1982], [Ruszinko1994], and [Furedi1996] were not checked against
-the primary texts.
+rate bound `log₂ |F| / |S| ≤ (2 + o(1)) log₂ r / r ^ 2` as `|S| → ∞` (quoted in [Ruszinko1994],
+§2, eq. (2), p. 304, with an absolute constant `c₃`). Ruszinkó [Ruszinko1994] (§3, Theorem 3.1,
+eq. (6), pp. 307–308; verified against the REAL MTA published PDF) gave a purely combinatorial
+proof via set-compression peeling (§3, Lemma 3.3, p. 307) yielding
+`log₂ T(r, n) / n ≤ 8 log₂ r / r ^ 2` for sufficiently large `n`. Füredi [Furedi1996] subsequently
+gave a short elementary proof improving the rate to `log₂ |F| / |S| ≤ (4 log₂ r + O(1)) / r ^ 2`.
+Primary texts for [DyachkovRykov1982] and [Furedi1996] were not directly inspected.
+
+The theorem `coverFree_groundSet_lower` here states a non-asymptotic, explicit-constant (`1 / 64`,
+equivalently `log₂ |F| / |S| ≤ 64 log₂ r / r ^ 2`) lower bound valid for all finite `S`, `2 ≤ r`,
+and `r ^ 2 ≤ |F|`, using randomized peeling together with private-subset counting. Its leading
+constant `1 / 64` is weaker than Ruszinkó's `1 / 8`, Füredi's `1 / 4`, and D'yachkov–Rykov's
+`1 / 2`.
 
 We also show in `coverFree_boundary_counterexample` that weakening `|F| ≥ r ^ 2` to `|F| ≥ r + 1`
 causes every bound of the form `|S| ≥ c * r ^ 2 * log₂ |F| / log₂ r` (`c > 0`) to fail for large
@@ -174,7 +181,7 @@ private theorem mul_log_exp_div_mono {m x y : ℝ} (hx : 0 < x) (hxy : x ≤ y) 
       linarith [Real.log_le_log ht0 htm])
   exact hmono ⟨le_rfl, hxy⟩ ⟨hxy, le_rfl⟩ hxy
 
-/-- Füredi's small-set lemma [Furedi1996]: in an `r`-cover-free family `F`, every `A ∈ F` with
+/-- Private-subset lemma (cf. [Furedi1996]): in an `r`-cover-free family `F`, every `A ∈ F` with
 `A.card ≤ r * d` contains a subset `P ⊆ A` of size `≤ d` contained in no other member of `F`. -/
 private theorem exists_private_subset_of_card_le {S : Type*} [DecidableEq S]
     {r d : ℕ} {F : Finset (Finset S)} (hcf : IsRCoverFree r F)
@@ -232,10 +239,20 @@ private theorem exists_private_subset_of_card_le {S : Type*} [DecidableEq S]
     exact (hnone P hP.1 hP.2).choose_spec.2.2 hxP
   exact hcf.not_subset_biUnion_of_card_le hA hG₀_sub hG₀_card hA_cov
 
-/-- Ruszinkó–Füredi random peeling step [Ruszinko1994; Furedi1996]: from an `r`-cover-free family
-`F ⊆ 2^S` (`r ≥ 17`, `|F| ≥ r ^ 2`), removing the union `U` of `q = r / 2` well-chosen members
-yields an `(r - q)`-cover-free family `F''` of size `≥ |F| / 4` whose members all have size at most
-`2 |S| / q`. -/
+/-- A family of at least two subsets of `S` forces the ground set `S` to be nonempty. -/
+private theorem card_groundSet_pos {S : Type*} [Fintype S] {F : Finset (Finset S)}
+    (hF : 2 ≤ F.card) : 1 ≤ Fintype.card S := by
+  have hle : F.card ≤ 2 ^ Fintype.card S := by
+    simpa [Fintype.card_finset] using Finset.card_le_univ F
+  by_contra h0
+  have hz : Fintype.card S = 0 := by omega
+  rw [hz] at hle
+  omega
+
+/-- Randomized peeling step (analogous to set compression in [Ruszinko1994], §3, Lemma 3.3,
+p. 307): from an `r`-cover-free family `F ⊆ 2^S` (`r ≥ 17`, `|F| ≥ r ^ 2`), removing the union `U`
+of `q = r / 2` well-chosen members yields an `(r - q)`-cover-free family `F''` of size `≥ |F| / 4`
+whose members all have size at most `2 |S| / q`. -/
 private theorem exists_peeled_coverFree_subfamily {S : Type*} [Fintype S] [DecidableEq S]
     {r : ℕ} (hr17 : 17 ≤ r) {F : Finset (Finset S)} (hN : r ^ 2 ≤ F.card)
     (hcf : IsRCoverFree r F) :
@@ -250,11 +267,7 @@ private theorem exists_peeled_coverFree_subfamily {S : Type*} [Fintype S] [Decid
   have hN_pos : 4 ≤ N := by nlinarith
   have hq8 : 8 ≤ q := by omega
   have hrq8 : 8 ≤ r - q := by omega
-  have hm_pos : 1 ≤ m := by
-    have hN_le_pow : N ≤ 2 ^ m := by simpa [Fintype.card_finset] using Finset.card_le_univ F
-    by_contra hm0
-    have hmz : m = 0 := by omega
-    rw [hmz] at hN_le_pow; omega
+  have hm_pos : 1 ≤ m := card_groundSet_pos (F := F) (by omega)
   have hp_bound : ∀ p : ℝ, 0 ≤ p → p ≤ 1 → p * (1 - p) ^ q ≤ 1 / (q : ℝ) := by
     intro p hp0 hp1
     have hqR : (0 : ℝ) < q := by exact_mod_cast (by omega : 0 < q)
@@ -342,24 +355,14 @@ private theorem exists_peeled_coverFree_subfamily {S : Type*} [Fintype S] [Decid
   have hFne : Nonempty (Fin q → F) := by
     have hFpos : F.Nonempty := Finset.card_pos.mp (by omega)
     exact ⟨fun _ ↦ ⟨hFpos.choose, hFpos.choose_spec⟩⟩
-  have hexB : ∃ B : Fin q → F,
-      ∑ A ∈ F, ((A \ (Finset.univ.biUnion fun i : Fin q ↦ (B i).val)).card : ℝ) ≤
-        ((m : ℝ) / (q : ℝ)) * (N : ℝ) := by
-    by_contra hno
-    push Not at hno
-    have hsum_gt : (Fintype.card (Fin q → F) : ℝ) * (((m : ℝ) / (q : ℝ)) * (N : ℝ)) <
-        ∑ B : Fin q → F, ∑ A ∈ F,
-          ((A \ (Finset.univ.biUnion fun i : Fin q ↦ (B i).val)).card : ℝ) := by
-      have h1 := Finset.sum_lt_sum_of_nonempty (Finset.univ_nonempty (α := Fin q → F))
-        fun B _ ↦ hno B
-      simpa [Finset.sum_const, nsmul_eq_mul] using h1
-    have hcardB : (Fintype.card (Fin q → F) : ℝ) = (N : ℝ) ^ q := by
-      simp [Fintype.card_coe, N]
-    rw [hcardB] at hsum_gt
-    have : (N : ℝ) ^ q * (((m : ℝ) / (q : ℝ)) * (N : ℝ)) =
-        ((m : ℝ) / (q : ℝ)) * (N : ℝ) ^ (q + 1) := by rw [pow_succ]; ring
-    linarith
-  obtain ⟨B, hBavg⟩ := hexB
+  obtain ⟨B, -, hBavg⟩ := Finset.exists_le_of_sum_le
+    (g := fun _ : Fin q → F ↦ ((m : ℝ) / (q : ℝ)) * (N : ℝ))
+    (Finset.univ_nonempty (α := Fin q → F)) (havg.trans_eq (by
+      rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+      have hcardB : (Fintype.card (Fin q → F) : ℝ) = (N : ℝ) ^ q := by
+        simp [Fintype.card_coe, N]
+      rw [hcardB, pow_succ]
+      ring))
   set U : Finset S := Finset.univ.biUnion fun i : Fin q ↦ (B i).val
   set Bset : Finset (Finset S) := Finset.univ.image fun i : Fin q ↦ (B i).val
   have hBset_sub : Bset ⊆ F := fun A hA ↦ by
@@ -372,25 +375,24 @@ private theorem exists_peeled_coverFree_subfamily {S : Type*} [Fintype S] [Decid
     rw [Finset.card_sdiff_of_subset hBset_sub]; omega
   set F₂ : Finset (Finset S) := F₁.filter fun A ↦ ((A \ U).card : ℝ) ≤ 2 * (m : ℝ) / (q : ℝ)
   have hF₂_compl : (F₁ \ F₂).card * 2 ≤ N := by
-    have hsum_ge : ((F₁ \ F₂).card : ℝ) * (2 * (m : ℝ) / (q : ℝ)) ≤
-        ∑ A ∈ F₁ \ F₂, ((A \ U).card : ℝ) := by
-      calc ((F₁ \ F₂).card : ℝ) * (2 * (m : ℝ) / (q : ℝ))
-        _ = ∑ _A ∈ F₁ \ F₂, (2 * (m : ℝ) / (q : ℝ)) := by simp [nsmul_eq_mul]
-        _ ≤ ∑ A ∈ F₁ \ F₂, ((A \ U).card : ℝ) := Finset.sum_le_sum fun A hA ↦ by
-            have hnot : ¬ ((A \ U).card : ℝ) ≤ 2 * (m : ℝ) / (q : ℝ) := by
-              intro hle
-              exact (Finset.mem_sdiff.mp hA).2
-                (Finset.mem_filter.mpr ⟨(Finset.mem_sdiff.mp hA).1, hle⟩)
-            linarith
-    have hsum_le : ∑ A ∈ F₁ \ F₂, ((A \ U).card : ℝ) ≤ ((m : ℝ) / (q : ℝ)) * (N : ℝ) :=
-      (Finset.sum_le_sum_of_subset_of_nonneg (Finset.sdiff_subset.trans Finset.sdiff_subset)
+    have hdiff : F₁ \ F₂ = F₁.filter fun A ↦ ¬ ((A \ U).card : ℝ) ≤ 2 * (m : ℝ) / (q : ℝ) := by
+      ext A
+      simp only [F₂, Finset.mem_sdiff, Finset.mem_filter]
+      tauto
+    have hmarkov := Finset.card_filter_mul_le_sum F₁
+      (fun A ↦ ¬ ((A \ U).card : ℝ) ≤ 2 * (m : ℝ) / (q : ℝ))
+      (fun A ↦ ((A \ U).card : ℝ)) (m := 2 * (m : ℝ) / (q : ℝ))
+      (fun _ _ ↦ Nat.cast_nonneg _) (fun _ _ h ↦ le_of_not_ge h)
+    have hsum_le : ∑ A ∈ F₁, ((A \ U).card : ℝ) ≤ ((m : ℝ) / (q : ℝ)) * (N : ℝ) :=
+      (Finset.sum_le_sum_of_subset_of_nonneg Finset.sdiff_subset
         fun _ _ _ ↦ Nat.cast_nonneg _).trans hBavg
     have hmq_pos : 0 < (m : ℝ) / (q : ℝ) := by positivity
-    have h1 : ((F₁ \ F₂).card : ℝ) * 2 * ((m : ℝ) / (q : ℝ)) ≤ (N : ℝ) * ((m : ℝ) / (q : ℝ)) := calc
-      ((F₁ \ F₂).card : ℝ) * 2 * ((m : ℝ) / (q : ℝ))
-        = ((F₁ \ F₂).card : ℝ) * (2 * (m : ℝ) / (q : ℝ)) := by ring
-      _ ≤ ((m : ℝ) / (q : ℝ)) * (N : ℝ) := hsum_ge.trans hsum_le
-      _ = (N : ℝ) * ((m : ℝ) / (q : ℝ)) := by ring
+    rw [← hdiff] at hmarkov
+    have h1 : ((F₁ \ F₂).card : ℝ) * 2 * ((m : ℝ) / (q : ℝ)) ≤ (N : ℝ) * ((m : ℝ) / (q : ℝ)) := by
+      have hl : ((F₁ \ F₂).card : ℝ) * 2 * ((m : ℝ) / (q : ℝ)) =
+          ((F₁ \ F₂).card : ℝ) * (2 * (m : ℝ) / (q : ℝ)) := by ring
+      have hr : ((m : ℝ) / (q : ℝ)) * (N : ℝ) = (N : ℝ) * ((m : ℝ) / (q : ℝ)) := by ring
+      linarith [hmarkov.trans hsum_le]
     exact_mod_cast le_of_mul_le_mul_right h1 hmq_pos
   have hF₂_card : N ≤ 4 * F₂.card := by
     have hsplit : (F₁ \ F₂).card + F₂.card = F₁.card :=
@@ -398,29 +400,35 @@ private theorem exists_peeled_coverFree_subfamily {S : Type*} [Fintype S] [Decid
     have hq_le : 2 * q ≤ r := Nat.mul_div_le r 2
     have hqN : 4 * q ≤ N := by nlinarith
     omega
+  have hnot_cov_diff : ∀ {A : Finset S}, A ∈ F₁ →
+      ∀ {H : Finset (Finset S)}, H ⊆ F.erase A → H.card ≤ r - q →
+        ¬ (A \ U ⊆ H.biUnion id) := by
+    intro A hAF₁ H hH_sub hH_card hcov
+    have hAF : A ∈ F := (Finset.mem_sdiff.mp hAF₁).1
+    have hAnotB : A ∉ Bset := (Finset.mem_sdiff.mp hAF₁).2
+    have hG₀_sub : H ∪ Bset ⊆ F.erase A := Finset.union_subset hH_sub fun C hC ↦
+      Finset.mem_erase.mpr ⟨fun h ↦ hAnotB (h ▸ hC), hBset_sub hC⟩
+    have hG₀_card : (H ∪ Bset).card ≤ r :=
+      (Finset.card_union_le H Bset).trans (by omega)
+    have hA_cov : A ⊆ (H ∪ Bset).biUnion id := fun x hx ↦ by
+      by_cases hxU : x ∈ U
+      · obtain ⟨i, _, hxi⟩ := Finset.mem_biUnion.mp hxU
+        exact Finset.mem_biUnion.mpr ⟨(B i).val,
+          Finset.mem_union_right _ (Finset.mem_image_of_mem _ (Finset.mem_univ i)), hxi⟩
+      · obtain ⟨C, hCH, hxC⟩ := Finset.mem_biUnion.mp (hcov (Finset.mem_sdiff.mpr ⟨hx, hxU⟩))
+        exact Finset.mem_biUnion.mpr ⟨C, Finset.mem_union_left _ hCH, hxC⟩
+    exact hcf.not_subset_biUnion_of_card_le hAF hG₀_sub hG₀_card hA_cov
   have hinj_proj : Set.InjOn (fun A : Finset S ↦ A \ U) (F₂ : Set (Finset S)) := by
     intro A₁ hA₁ A₂ hA₂ hEq
     dsimp only at hEq
     by_contra hne
-    have hA₁F : A₁ ∈ F := (Finset.mem_sdiff.mp (Finset.mem_filter.mp hA₁).1).1
+    have hA₁F₁ : A₁ ∈ F₁ := (Finset.mem_filter.mp hA₁).1
     have hA₂F : A₂ ∈ F := (Finset.mem_sdiff.mp (Finset.mem_filter.mp hA₂).1).1
-    have hA₁notB : A₁ ∉ Bset := (Finset.mem_sdiff.mp (Finset.mem_filter.mp hA₁).1).2
-    let G₀ : Finset (Finset S) := insert A₂ Bset
-    have hG₀_sub : G₀ ⊆ F.erase A₁ := by
-      intro C hC
-      rcases Finset.mem_insert.mp hC with rfl | hCB
-      · exact Finset.mem_erase.mpr ⟨Ne.symm hne, hA₂F⟩
-      · exact Finset.mem_erase.mpr ⟨fun h ↦ hA₁notB (h ▸ hCB), hBset_sub hCB⟩
-    have hG₀_card : G₀.card ≤ r := (Finset.card_insert_le _ _).trans (by omega)
-    have hA₁_cov : A₁ ⊆ G₀.biUnion id := by
-      intro x hx
-      by_cases hxU : x ∈ U
-      · obtain ⟨i, _, hxi⟩ := Finset.mem_biUnion.mp hxU
-        exact Finset.mem_biUnion.mpr ⟨(B i).val,
-          Finset.mem_insert_of_mem (Finset.mem_image_of_mem _ (Finset.mem_univ i)), hxi⟩
-      · have hx2 : x ∈ A₂ \ U := hEq ▸ Finset.mem_sdiff.mpr ⟨hx, hxU⟩
-        exact Finset.mem_biUnion.mpr ⟨A₂, Finset.mem_insert_self _ _, (Finset.mem_sdiff.mp hx2).1⟩
-    exact hcf.not_subset_biUnion_of_card_le hA₁F hG₀_sub hG₀_card hA₁_cov
+    refine hnot_cov_diff hA₁F₁ (H := {A₂})
+      (Finset.singleton_subset_iff.mpr (Finset.mem_erase.mpr ⟨Ne.symm hne, hA₂F⟩))
+      (by simp; omega) (fun x hx ↦ ?_)
+    rw [Finset.singleton_biUnion, id_eq]
+    exact (Finset.mem_sdiff.mp (hEq ▸ hx)).1
   set F'' : Finset (Finset S) := F₂.image (fun A ↦ A \ U)
   have hF''_card : F''.card = F₂.card := Finset.card_image_of_injOn hinj_proj
   have hF''_cf : IsRCoverFree (r - q) F'' := by
@@ -430,14 +438,9 @@ private theorem exists_peeled_coverFree_subfamily {S : Type*} [Fintype S] [Decid
       omega
     refine ⟨hcard_ge, fun A' hA' G' hG' hG'card hcov ↦ ?_⟩
     obtain ⟨A, hAF₂, rfl⟩ := Finset.mem_image.mp hA'
-    have hAF : A ∈ F := (Finset.mem_sdiff.mp (Finset.mem_filter.mp hAF₂).1).1
-    have hAnotB : A ∉ Bset := (Finset.mem_sdiff.mp (Finset.mem_filter.mp hAF₂).1).2
     let lift (C' : Finset S) : Finset S :=
       if h : ∃ C ∈ F₂, C \ U = C' then h.choose else A
-    let G₀ : Finset (Finset S) := G'.image lift ∪ Bset
-    have hG₀_sub : G₀ ⊆ F.erase A := by
-      refine Finset.union_subset ?_ (fun C hC ↦ Finset.mem_erase.mpr
-        ⟨fun h ↦ hAnotB (h ▸ hC), hBset_sub hC⟩)
+    have hlift_sub : G'.image lift ⊆ F.erase A := by
       intro C hC
       obtain ⟨C', hC'G', rfl⟩ := Finset.mem_image.mp hC
       have hC'er := hG' hC'G'
@@ -448,32 +451,22 @@ private theorem exists_peeled_coverFree_subfamily {S : Type*} [Fintype S] [Decid
       refine Finset.mem_erase.mpr
         ⟨?_, (Finset.mem_sdiff.mp (Finset.mem_filter.mp hex.choose_spec.1).1).1⟩
       intro heq; apply hC'ne; rw [← hex.choose_spec.2, heq]
-    have hG₀_card : G₀.card ≤ r := by
-      have h1 : G₀.card ≤ (G'.image lift).card + Bset.card := Finset.card_union_le _ _
-      have h2 : (G'.image lift).card ≤ r - q := Finset.card_image_le.trans hG'card.le
-      omega
-    have hA_cov : A ⊆ G₀.biUnion id := by
-      intro x hx
-      by_cases hxU : x ∈ U
-      · obtain ⟨i, _, hxi⟩ := Finset.mem_biUnion.mp hxU
-        exact Finset.mem_biUnion.mpr ⟨(B i).val,
-          Finset.mem_union_right _ (Finset.mem_image_of_mem _ (Finset.mem_univ i)), hxi⟩
-      · obtain ⟨C', hC'G', hxC'⟩ := Finset.mem_biUnion.mp (hcov (Finset.mem_sdiff.mpr ⟨hx, hxU⟩))
-        have hC'mem := (Finset.mem_erase.mp (hG' hC'G')).2
-        obtain ⟨C₀, hC₀F₂, hC₀eq⟩ := Finset.mem_image.mp hC'mem
-        have hex : ∃ D ∈ F₂, D \ U = C' := ⟨C₀, hC₀F₂, hC₀eq⟩
-        refine Finset.mem_biUnion.mpr ⟨lift C',
-          Finset.mem_union_left _ (Finset.mem_image_of_mem lift hC'G'), ?_⟩
-        simp only [lift, hex, ↓reduceDIte]
-        exact (Finset.mem_sdiff.mp (hex.choose_spec.2.symm ▸ hxC')).1
-    exact hcf.not_subset_biUnion_of_card_le hAF hG₀_sub hG₀_card hA_cov
+    refine hnot_cov_diff (Finset.mem_filter.mp hAF₂).1 hlift_sub
+      (Finset.card_image_le.trans hG'card.le) fun x hx ↦ ?_
+    obtain ⟨C', hC'G', hxC'⟩ := Finset.mem_biUnion.mp (hcov hx)
+    obtain ⟨C₀, hC₀F₂, hC₀eq⟩ := Finset.mem_image.mp (Finset.mem_erase.mp (hG' hC'G')).2
+    have hex : ∃ D ∈ F₂, D \ U = C' := ⟨C₀, hC₀F₂, hC₀eq⟩
+    refine Finset.mem_biUnion.mpr ⟨lift C', Finset.mem_image_of_mem lift hC'G', ?_⟩
+    simp only [lift, hex, ↓reduceDIte]
+    exact (Finset.mem_sdiff.mp (hex.choose_spec.2.symm ▸ hxC')).1
   refine ⟨F'', hF''_card ▸ hF₂_card, hF''_cf, fun A' hA' ↦ ?_⟩
   obtain ⟨A, hAF₂, rfl⟩ := Finset.mem_image.mp hA'
   exact (Finset.mem_filter.mp hAF₂).2
 
-/-- Explicit-constant ground-set lower bound for `r`-cover-free families [DyachkovRykov1982;
-Ruszinko1994; Furedi1996]: every `r`-cover-free family `F ⊆ 2^S` with `r ≥ 2` and `|F| ≥ r ^ 2`
-satisfies `|S| ≥ (1 / 64) * r ^ 2 * log₂ |F| / log₂ r`. -/
+/-- Explicit-constant ground-set lower bound for `r`-cover-free families (non-asymptotic
+explicit-constant form of [Ruszinko1994], §3, Theorem 3.1, eq. (6), pp. 307–308; cf. also
+[DyachkovRykov1982; Furedi1996]): every `r`-cover-free family `F ⊆ 2^S` with `r ≥ 2` and
+`|F| ≥ r ^ 2` satisfies `|S| ≥ (1 / 64) * r ^ 2 * log₂ |F| / log₂ r`. -/
 theorem coverFree_groundSet_lower {S : Type*} [Fintype S] [DecidableEq S] {r : ℕ} (hr : 2 ≤ r)
     {F : Finset (Finset S)} (hN : r ^ 2 ≤ F.card) (hcf : IsRCoverFree r F) :
     (1 / 64 : ℝ) * (r : ℝ) ^ 2 * Real.logb 2 (F.card : ℝ) / Real.logb 2 (r : ℝ) ≤
@@ -506,10 +499,7 @@ theorem coverFree_groundSet_lower {S : Type*} [Fintype S] [DecidableEq S] {r : �
     nlinarith
   -- Main regime `r ≥ 17`, `N ≥ r ^ 2 ≥ 289`: peel via `exists_peeled_coverFree_subfamily`.
   have hr17 : 17 ≤ r := by omega
-  have hm_pos : 1 ≤ m := by
-    by_contra hm0
-    have hmz : m = 0 := by omega
-    rw [hmz] at hN_le_pow; omega
+  have hm_pos : 1 ≤ m := card_groundSet_pos (F := F) (by omega)
   set q := r / 2
   have hq8 : 8 ≤ q := by omega
   have hrq8 : 8 ≤ r - q := by omega
