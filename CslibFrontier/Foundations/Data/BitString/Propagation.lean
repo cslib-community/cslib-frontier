@@ -29,6 +29,8 @@ is irrelevant, including the first link.
 * `Cslib.BitString.propagate_eq_true_iff`: characterization by a connected true source.
 * `Cslib.BitString.propagate_sorted_eq_true_iff`: on sorted keys, the output is the OR of
   the sources in the equal-key run ending at the last processed record.
+* `Cslib.BitString.bitVec_carry_eq_true_iff`: generate/propagate characterization of binary carry
+  (`BitVec.carry`).
 
 ## References
 
@@ -109,5 +111,22 @@ theorem propagate_sorted_eq_true_iff {κ : Type*} [LinearOrder κ] [DecidableEq 
     have hle2 : key idx ≤ key (count - 1) := sorted hi hlast (by omega)
     have hle3 : key s ≤ key (idx - 1) := sorted hs hprev (by omega)
     exact le_antisymm hle1 (hle2.trans (hkey.symm.le.trans hle3))
+
+private theorem bitVec_carry_eq_propagate {w : ℕ} (x y : BitVec w) (i : ℕ) :
+    BitVec.carry i x y false = propagate
+      (fun j => x.getLsbD j && y.getLsbD j) (fun j => x.getLsbD j || y.getLsbD j) i := by
+  induction i with
+  | zero => simp [propagate]
+  | succ i ih =>
+    rw [BitVec.carry_succ, propagate, ← ih]
+    cases x.getLsbD i <;> cases y.getLsbD i <;> cases BitVec.carry i x y false <;> rfl
+
+/-- A binary carry into bit `i` occurs precisely when a strictly lower bit generates a carry and
+every intervening bit propagates it. -/
+theorem bitVec_carry_eq_true_iff {w : ℕ} (x y : BitVec w) (i : ℕ) :
+    BitVec.carry i x y false = true ↔ ∃ j, j < i ∧ x.getLsbD j = true ∧
+      y.getLsbD j = true ∧ ∀ k, j < k → k < i → x.getLsbD k = true ∨ y.getLsbD k = true := by
+  rw [bitVec_carry_eq_propagate, propagate_eq_true_iff]
+  simp only [Bool.and_eq_true, Bool.or_eq_true, and_assoc]
 
 end Cslib.BitString

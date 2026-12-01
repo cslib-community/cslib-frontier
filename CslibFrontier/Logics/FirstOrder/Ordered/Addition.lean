@@ -48,21 +48,6 @@ namespace Cslib.Logic.FO.Ordered
 
 open FirstOrder Language Structure
 
-private theorem carry_eq_propagate {w : ℕ} (x y : BitVec w) (i : ℕ) :
-    BitVec.carry i x y false = BitString.propagate
-      (fun j => x.getLsbD j && y.getLsbD j) (fun j => x.getLsbD j || y.getLsbD j) i := by
-  induction i with
-  | zero => simp [BitString.propagate]
-  | succ i ih =>
-    rw [BitVec.carry_succ, BitString.propagate, ← ih]
-    cases x.getLsbD i <;> cases y.getLsbD i <;> cases BitVec.carry i x y false <;> rfl
-
-private theorem carry_eq_true_iff {w : ℕ} (x y : BitVec w) (i : ℕ) :
-    BitVec.carry i x y false = true ↔ ∃ j, j < i ∧ x.getLsbD j = true ∧
-      y.getLsbD j = true ∧ ∀ k, j < k → k < i → x.getLsbD k = true ∨ y.getLsbD k = true := by
-  rw [carry_eq_propagate, BitString.propagate_eq_true_iff]
-  simp only [Bool.and_eq_true, Bool.or_eq_true, and_assoc]
-
 /-- A lower bit generates a carry and every intervening bit propagates it. The two quantifiers
 range over positions in the canonical universe, with bit zero least significant. -/
 noncomputable def carryFormula (L : Language) {α : Type*}
@@ -94,7 +79,7 @@ private def word {n : ℕ} (a : Fin n) : BitVec n :=
 private theorem realize_carryFormula_word (x y i : (language L).Term α) (v : α → Fin n) :
     (carryFormula L x y i).Realize v ↔
       BitVec.carry (i.realize v).val (word (x.realize v)) (word (y.realize v)) false = true := by
-  rw [realize_carryFormula, carry_eq_true_iff]
+  rw [realize_carryFormula, BitString.bitVec_carry_eq_true_iff]
   simp only [word, BitVec.getLsbD_ofNatLT]
   exact ⟨fun ⟨j, hj, hx, hy, h⟩ =>
       ⟨j.val, hj, hx, hy, fun k hk hki => h ⟨k, hki.trans (i.realize v).isLt⟩ hk hki⟩,

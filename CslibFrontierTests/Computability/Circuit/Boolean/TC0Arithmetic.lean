@@ -7,20 +7,20 @@ Authors: Edward Lockhart, Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.TC0.IteratedAddition
-public import CslibFrontier.Computability.Circuit.Boolean.TC0.IteratedProduct
+import CslibFrontier.Init
+import CslibFrontier.Computability.Circuit.Boolean.TC0.IteratedAddition
+import CslibFrontier.Computability.Circuit.Boolean.TC0.IteratedProduct
 import Mathlib.Data.Nat.Sqrt
 
 /-!
 # Tests for constant-depth `TC⁰` iterated addition and multiplication circuits
 
 Checked boundary instances (`m = 0`, `L = 0`, zero factors, multi-bit variable inputs) and
-downstream `TC0` membership instantiations for `iteratedAddCircuit`, `iteratedProdCircuit`,
-`iteratedAdd_bit_mem_TC0`, and `iteratedProd_bit_mem_TC0`.
+downstream non-uniform `TC0` membership instantiations for `iteratedAddCircuit`,
+`iteratedProdCircuit`, `iteratedAdd_bit_mem_TC0`, and `iteratedProd_bit_mem_TC0`.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Circuit.Boolean.TC0Arithmetic
 
@@ -60,11 +60,11 @@ example (x : BitString (3 * 0)) :
 
 /-- Three 2-bit LSB-first numbers `[3, 2, 3]` packed in row-major order (`true, true, false, true,
 true, true`). -/
-def sample323 : BitString (3 * 2) :=
+private def sample323 : BitString (3 * 2) :=
   ![true, true, false, true, true, true]
 
 /-- Three 2-bit LSB-first numbers `[3, 0, 2]` including a zero factor. -/
-def sample302 : BitString (3 * 2) :=
+private def sample302 : BitString (3 * 2) :=
   ![true, true, false, false, false, true]
 
 example :
@@ -88,17 +88,7 @@ example :
   simp only [Fin.prod_univ_three, BitString.val_equivFin_eq_sum, Fin.sum_univ_two, sample302]
   decide
 
-/-! ### Resource bounds and `TC⁰` language membership -/
-
-example : (iteratedAddCircuit 4 8).depth ≤ 10 ∧ 8 ≤ iterAddOutW 4 8 ∧
-    iterAddOutW 4 8 ≤ 8 + 4 * (4 + 1) + 1 :=
-  ⟨depth_iteratedAddCircuit_le 4 8, le_iterAddOutW 4 8, iterAddOutW_le 4 8⟩
-
-example : (iteratedProdCircuit 4 8).depth ≤ 28 ∧
-    (iteratedProdCircuit 4 8).size ≤ 4000 * (7 * (4 * 8 + 4 + 8 + 2) ^ 2) ^ 9 ∧
-    (iteratedProdCircuit 4 8).FanInAtMost (17 * (7 * (4 * 8 + 4 + 8 + 2) ^ 2) ^ 4) :=
-  ⟨depth_iteratedProdCircuit_le 4 8, size_iteratedProdCircuit_le 4 8,
-    fanInAtMost_iteratedProdCircuit 4 8⟩
+/-! ### Non-vacuous `TC⁰` language membership witnesses -/
 
 example :
     Language.ofSlices (fun n (x : BitString n) =>

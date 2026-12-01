@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.BitVec
+import CslibFrontier.Foundations.Data.BitString.Propagation
 import CslibFrontier.Foundations.Data.BitString.Threshold
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.Radix.Digit
@@ -41,24 +42,38 @@ import Mathlib.Tactic.Ring
 /-!
 # Constant-Depth Threshold (`TC⁰`) Circuits for Iterated Addition
 
-Constant-depth, polynomial-size, polynomial-fan-in unweighted threshold circuits
+Non-uniform constant-depth, polynomial-size, polynomial-fan-in unweighted threshold circuits
 (`Cslib.Circuits.Boolean.Threshold`) for iterated addition of `m` unsigned `L`-bit integers
-encoded least-significant-bit first via `Cslib.BitString.equivFin`, following the block-sum
-construction for iterated addition in `TC⁰` [ChandraStockmeyerVishkin1984], [Vollmer1999].
+encoded least-significant-bit first via `Cslib.BitString.equivFin`, following the `log n`-block
+even/odd split construction for iterated addition in `TC⁰`
+[Immerman, Chapter 5, Definition 5.17 (p. 105) and Exercise 5.29(1) (pp. 111–112)][Immerman1999],
+[Hesse, Allender, and Barrington, Section 2.1–2.2, preprint pp. 4–5][HesseAllenderBarrington2002].
 
 Each `L`-bit summand is split into blocks of width `b = max 1 ⌈log₂(m + 1)⌉`. Each block sum
 is bounded by `m * (2 ^ b - 1) < 2 ^ (2 * b)` and computed in constant depth by unweighted
 threshold gates (`weightedSumEq`). Even- and odd-indexed block sums occupy disjoint `2 * b`-bit
 windows and are added by an `AC⁰` carry-lookahead adder (`ac0Add`), yielding `iteratedAddCircuit`
 of depth `≤ 10`. Reusable constant-depth threshold primitives (`thOr`, `weightedSumEq`,
-`ac0LtConst`, `ac0SubConst`) are also exported for
-`CslibFrontier/Computability/Circuit/Boolean/TC0/IteratedProduct.lean`.
+`ac0LtConst`, `ac0SubConst`, `depth_comapOutputs_le`, `exists_thresholdCircuit_testBit`) are also
+exported for `CslibFrontier/Computability/Circuit/Boolean/TC0/IteratedProduct.lean`.
+
+## Model and scope
+
+`Cslib.Circuits.Boolean.TC0` is **non-uniform** `TC⁰` (`ConstDepth Threshold.interpretation =
+ConstDepth (Unbounded.extInterpretation majority)`), without first-order, logspace, or
+polynomial-time uniformity (unlike `Immerman1999` Definition 5.17's FO-uniform `ThC⁰` and
+`Vollmer1999`'s uniform approach). `iteratedAddCircuit` is a `noncomputable` non-uniform circuit
+family (using classical `Fintype.equivFinOfCardEq` in `weightedSumGe`), paired with explicit
+polynomial `FanInAtMost` bounds strengthening bare gate-count `TC0`. `val_eval_iteratedAddCircuit`
+outputs all `iterAddOutW m L` bits simultaneously for arbitrary `(m, L)`, while
+`iteratedAdd_bit_mem_TC0` witnesses slice-language membership in non-uniform `TC0` for any
+input-partition schedule `m n * L n ≤ n` and fixed per-length output bit index `j : ℕ → ℕ`.
 
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.TC0.iterAddOutW`: output bit width of `iteratedAddCircuit`.
-* `Cslib.Circuits.Boolean.TC0.iteratedAddCircuit`: depth-`≤ 10` threshold circuit summing `m`
-  unsigned `L`-bit integers packed in row-major order via `finProdFinEquiv`.
+* `Cslib.Circuits.Boolean.TC0.iteratedAddCircuit`: non-uniform depth-`≤ 10` threshold circuit
+  summing `m` unsigned `L`-bit integers packed in row-major order via `finProdFinEquiv`.
 * `Cslib.Circuits.Boolean.TC0.thOr`, `Cslib.Circuits.Boolean.TC0.weightedSumEq`,
   `Cslib.Circuits.Boolean.TC0.ac0LtConst`, `Cslib.Circuits.Boolean.TC0.ac0SubConst`: constant-depth
   threshold building blocks shared with iterated multiplication.
@@ -71,14 +86,20 @@ of depth `≤ 10`. Reusable constant-depth threshold primitives (`thOr`, `weight
   `Cslib.Circuits.Boolean.TC0.size_iteratedAddCircuit_le`,
   `Cslib.Circuits.Boolean.TC0.fanInAtMost_iteratedAddCircuit`: constant depth (`≤ 10`) and explicit
   polynomial size and fan-in bounds.
-* `Cslib.Circuits.Boolean.TC0.iteratedAdd_bit_mem_TC0`: any output bit of an iterated sum on
-  slices of length `n` with `m n * L n ≤ n` lies in `Cslib.Circuits.Boolean.TC0`.
+* `Cslib.Circuits.Boolean.TC0.iteratedAdd_bit_mem_TC0`: any fixed per-length output bit of an
+  iterated sum on slices of length `n` with `m n * L n ≤ n` lies in non-uniform
+  `Cslib.Circuits.Boolean.TC0`.
 
 ## References
 
-* [A. K. Chandra, L. Stockmeyer, U. Vishkin, *Constant Depth Reducibility*]
-  [ChandraStockmeyerVishkin1984]
-* [H. Vollmer, *Introduction to Circuit Complexity*][Vollmer1999]
+* [N. Immerman, *Descriptive Complexity*][Immerman1999], Chapter 5, Definition 5.17 (p. 105) and
+  Exercise 5.29(1) (pp. 111–112; author `ch5.pdf` pp. 17, 23–24).
+* [W. Hesse, E. Allender, D. A. Mix Barrington, *Uniform Constant-Depth Threshold Circuits for
+  Division and Iterated Multiplication*][HesseAllenderBarrington2002], Section 2.1–2.2 (preprint
+  pp. 4–5).
+* Background literature (internal locators not inspected directly):
+  [A. K. Chandra, L. Stockmeyer, U. Vishkin, *Constant Depth Reducibility*]
+  [ChandraStockmeyerVishkin1984]; [H. Vollmer, *Introduction to Circuit Complexity*][Vollmer1999].
 -/
 
 public section
@@ -339,44 +360,25 @@ private theorem eval_ac0Carry_iff (L : ℕ) (a b : BitString L) (j : Fin (L + 1)
       exact hprop ⟨k.val + 1 + l.val, by omega⟩ (by dsimp only; omega)
         (by dsimp only; have := l.isLt; omega)
 
-private theorem carryDNF_iff_bitVecCarry {L : ℕ} (a b : BitString L) :
-    ∀ (j : ℕ) (hj : j ≤ L),
-      carryDNF a b j hj ↔
-        BitVec.carry j (BitString.equivBitVec a) (BitString.equivBitVec b) false = true := by
-  intro j
-  induction j with
-  | zero => intro _; simp [carryDNF]
-  | succ m ih =>
-    intro hj
-    have hmL : m < L := hj
-    rw [BitVec.carry_succ, BitString.getLsbD_equivBitVec a ⟨m, hmL⟩,
-      BitString.getLsbD_equivBitVec b ⟨m, hmL⟩]
-    have hrec :
-        BitVec.carry m (BitString.equivBitVec a) (BitString.equivBitVec b) false = true ↔
-          carryDNF a b m hmL.le := (ih hmL.le).symm
-    have hstep :
-        carryDNF a b (m + 1) hj ↔
-          (a ⟨m, hmL⟩ = true ∧ b ⟨m, hmL⟩ = true) ∨
-            ((a ⟨m, hmL⟩ = true ∨ b ⟨m, hmL⟩ = true) ∧ carryDNF a b m hmL.le) := by
-      constructor
-      · rintro ⟨k, ha, hb, hprop⟩
-        by_cases hkm : k.val = m
-        · left
-          have heq : (⟨k.val, lt_of_lt_of_le k.isLt hj⟩ : Fin L) = ⟨m, hmL⟩ := Fin.ext hkm
-          exact ⟨heq ▸ ha, heq ▸ hb⟩
-        · right
-          refine ⟨hprop ⟨m, hmL⟩ (by have := k.isLt; dsimp only; omega) (Nat.lt_succ_self m),
-            ⟨⟨k.val, by omega⟩, ha, hb, fun l hkl hlm => hprop l hkl (Nat.lt_succ_of_lt hlm)⟩⟩
-      · rintro (⟨ha, hb⟩ | ⟨hpm, ⟨k, ha, hb, hprop⟩⟩)
-        · exact ⟨⟨m, Nat.lt_succ_self m⟩, ha, hb, fun l hml hlt => by dsimp only at hml; omega⟩
-        · refine ⟨⟨k.val, Nat.lt_succ_of_lt k.isLt⟩, ha, hb, fun l hkl hlt => ?_⟩
-          by_cases hlm : l.val < m
-          · exact hprop l hkl hlm
-          · have heq : l = ⟨m, hmL⟩ := Fin.ext (show l.val = m by omega)
-            rwa [heq]
-    rw [hstep, ← hrec]
-    cases a ⟨m, hmL⟩ <;> cases b ⟨m, hmL⟩ <;>
-      cases BitVec.carry m (BitString.equivBitVec a) (BitString.equivBitVec b) false <;> simp
+private theorem carryDNF_iff_bitVecCarry {L : ℕ} (a b : BitString L) (j : ℕ) (hj : j ≤ L) :
+    carryDNF a b j hj ↔
+      BitVec.carry j (BitString.equivBitVec a) (BitString.equivBitVec b) false = true := by
+  rw [BitString.bitVec_carry_eq_true_iff]
+  simp only [carryDNF]
+  constructor
+  · rintro ⟨k, ha, hb, hprop⟩
+    refine ⟨k.val, k.isLt, ?_, ?_, fun l hkl hlj => ?_⟩
+    · rwa [BitString.getLsbD_equivBitVec a ⟨k.val, lt_of_lt_of_le k.isLt hj⟩]
+    · rwa [BitString.getLsbD_equivBitVec b ⟨k.val, lt_of_lt_of_le k.isLt hj⟩]
+    · simpa only [BitString.getLsbD_equivBitVec a ⟨l, lt_of_lt_of_le hlj hj⟩,
+        BitString.getLsbD_equivBitVec b ⟨l, lt_of_lt_of_le hlj hj⟩] using
+        hprop ⟨l, lt_of_lt_of_le hlj hj⟩ hkl hlj
+  · rintro ⟨k, hkj, ha, hb, hprop⟩
+    rw [BitString.getLsbD_equivBitVec a ⟨k, lt_of_lt_of_le hkj hj⟩] at ha
+    rw [BitString.getLsbD_equivBitVec b ⟨k, lt_of_lt_of_le hkj hj⟩] at hb
+    refine ⟨⟨k, hkj⟩, ha, hb, fun l hkl hlj => ?_⟩
+    simpa only [BitString.getLsbD_equivBitVec a l, BitString.getLsbD_equivBitVec b l] using
+      hprop l.val hkl hlj
 
 private theorem eval_ac0Carry (L : ℕ) (a b : BitString L) (j : Fin (L + 1)) :
     (ac0Carry L j).eval Threshold.interpretation (Fin.append a b) 0 =
@@ -750,21 +752,27 @@ theorem val_eval_ac0SubConst {L c : ℕ} {x : BitString L}
       by omega
     rw [heq, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt (by omega)]
 
+/-- Remapping or projecting outputs never increases circuit depth. -/
+theorem depth_comapOutputs_le {σ : Signature} {n m m' : ℕ}
+    (c : Circuit σ n m) (f : Fin m' → Fin m) :
+    (c.comapOutputs f).depth ≤ c.depth :=
+  (Circuit.depth_le_iff _).2 fun j => c.outputDepths_le_depth (f j)
+
 /-- Depth bound for `ac0SubConst L c`. -/
 theorem depth_ac0SubConst_le (L c : ℕ) : (ac0SubConst L c).depth ≤ 7 := by
   let cv : Circuit Threshold.signature L L :=
     Circuit.pi fun j : Fin L =>
       Unbounded.constCircuit Threshold.ofUnbounded (Nat.testBit (2 ^ L - c % 2 ^ L) j.val)
-  have h1 : (ac0SubConst L c).depth ≤ ((ac0Add L).comp
-      ((Circuit.id Threshold.signature L).append cv)).depth := by
-    rw [Circuit.depth_le_iff]
-    intro j
-    exact Circuit.outputDepths_le_depth _ j.castSucc
+  have h1 := depth_comapOutputs_le
+    ((ac0Add L).comp ((Circuit.id Threshold.signature L).append cv))
+    (fun j : Fin L => j.castSucc)
   have h2 := Circuit.depth_comp_le (ac0Add L) ((Circuit.id Threshold.signature L).append cv)
   have h3 := Circuit.depth_append_le (Circuit.id Threshold.signature L) cv
   have h4 : cv.depth ≤ 1 := Circuit.depth_pi_le _ fun _ => Unbounded.depth_constCircuit_le _
   have h5 := depth_ac0Add_le L
   have hid : (Circuit.id Threshold.signature L).depth = 0 := Circuit.depth_wiring _
+  change (((ac0Add L).comp ((Circuit.id Threshold.signature L).append cv)).comapOutputs
+    fun j : Fin L => j.castSucc).depth ≤ 7
   omega
 
 /-- Gate count bound for `ac0SubConst L c`. -/
@@ -935,9 +943,11 @@ private noncomputable def iterAddParityVec (m L parity : ℕ) :
         (2 ^ (2 * b)) ((p.val - parity * b) % (2 * b))
     else Unbounded.constCircuit Threshold.ofUnbounded false
 
-/-- **Constant-depth `TC⁰` iterated addition circuit** adding `m` unsigned `L`-bit integers
-packed in row-major order via `finProdFinEquiv : Fin m × Fin L ≃ Fin (m * L)` (`depth ≤ 10`,
-polynomial size and polynomial fan-in in `(m, L)`). -/
+/-- **Non-uniform constant-depth `TC⁰` iterated addition circuit** adding `m` unsigned `L`-bit
+integers packed in row-major order via `finProdFinEquiv : Fin m × Fin L ≃ Fin (m * L)`
+(`depth ≤ 10`, explicit polynomial size and polynomial `FanInAtMost` in `(m, L)`). The construction
+is `noncomputable` and non-uniform (relying on classical `Fintype.equivFinOfCardEq` in
+`weightedSumGe`). -/
 noncomputable def iteratedAddCircuit (m L : ℕ) :
     Circuit Threshold.signature (m * L) (iterAddOutW m L) :=
   (ac0Add (iterAddHalfW m L)).comp ((iterAddParityVec m L 0).append (iterAddParityVec m L 1))
@@ -1225,10 +1235,50 @@ theorem fanInAtMost_iteratedAddCircuit (m L : ℕ) :
   exact ((fanInAtMost_ac0Add (iterAddHalfW m L)).mono hFW).comp
     ((fanInAtMost_iterAddParityVec m L 0).append (fanInAtMost_iterAddParityVec m L 1))
 
-/-- **Iterated addition lies in `TC⁰`**: for any input-partition schedule `m, L : ℕ → ℕ` with
-`m n * L n ≤ n` and any output bit schedule `j : ℕ → ℕ`, the language extracting bit `j n` of the
-sum of the `m n` unsigned `L n`-bit integers stored in the first `m n * L n` bits of `x` belongs to
-`Cslib.Circuits.Boolean.TC0`. -/
+/-- Projecting bit `j` of an unsigned `W`-bit integer computed by a threshold circuit `C` on
+`k ≤ n` wires into a single-output threshold circuit on `n` wires (returning `false` when
+`W ≤ j`), with depth `≤ max 1 C.depth` and size `≤ max 1 C.size`. -/
+theorem exists_thresholdCircuit_testBit {n k W : ℕ} (hk : k ≤ n)
+    (C : Circuit Threshold.signature k W) (f : BitString k → ℕ)
+    (hval : ∀ y : BitString k,
+      (BitString.equivFin W (C.eval Threshold.interpretation y) : ℕ) = f y)
+    (j : ℕ) :
+    ∃ C' : Circuit Threshold.signature n 1,
+      (∀ x : BitString n,
+        C'.eval Threshold.interpretation x =
+          fun _ => Nat.testBit (f fun idx => x ⟨idx.val, lt_of_lt_of_le idx.isLt hk⟩) j) ∧
+      C'.depth ≤ max 1 C.depth ∧ C'.size ≤ max 1 C.size := by
+  by_cases hj : j < W
+  · let wireIn : Circuit Threshold.signature n k :=
+      Circuit.wiring Threshold.signature fun idx => ⟨idx.val, lt_of_lt_of_le idx.isLt hk⟩
+    refine ⟨(C.comapOutputs fun _ : Fin 1 => ⟨j, hj⟩).comp wireIn,
+      fun x => funext fun _ => ?_, ?_, ?_⟩
+    · have htb := BitString.testBit_equivFin
+        (C.eval Threshold.interpretation (wireIn.eval Threshold.interpretation x)) ⟨j, hj⟩
+      rw [hval] at htb
+      simpa [wireIn, Function.comp_def] using htb.symm
+    · have hcomp := Circuit.depth_comp_le (C.comapOutputs fun _ : Fin 1 => ⟨j, hj⟩) wireIn
+      have hco := depth_comapOutputs_le C (fun _ : Fin 1 => ⟨j, hj⟩)
+      have hw : wireIn.depth = 0 := Circuit.depth_wiring _
+      omega
+    · simp [wireIn]
+  · refine ⟨Unbounded.constCircuit Threshold.ofUnbounded false,
+      fun x => funext fun _ => ?_,
+      (Unbounded.depth_constCircuit_le false).trans (le_max_left _ _),
+      by simp⟩
+    rw [Unbounded.eval_constCircuit]
+    have hlt : f (fun idx => x ⟨idx.val, lt_of_lt_of_le idx.isLt hk⟩) < 2 ^ W := by
+      rw [← hval]
+      exact (BitString.equivFin W _).isLt
+    exact (Nat.testBit_eq_false_of_lt
+      (lt_of_lt_of_le hlt (Nat.pow_le_pow_right (by norm_num) (Nat.le_of_not_lt hj)))).symm
+
+/-- **Iterated addition lies in non-uniform `TC⁰`**
+[Immerman, Chapter 5, Exercise 5.29(1), pp. 111–112][Immerman1999]: for any input-partition
+schedule `m, L : ℕ → ℕ` with `m n * L n ≤ n` and any fixed per-length output bit schedule
+`j : ℕ → ℕ`, the language extracting bit `j n` of the unsigned sum of the `m n` `L n`-bit integers
+stored in the first `m n * L n` bits of `x` belongs to non-uniform `Cslib.Circuits.Boolean.TC0`
+(`ConstDepth Threshold.interpretation`, without FO-, logspace-, or P-uniformity). -/
 theorem iteratedAdd_bit_mem_TC0 {m L : ℕ → ℕ} (hml : ∀ n, m n * L n ≤ n) (j : ℕ → ℕ) :
     Language.ofSlices (fun n (x : BitString n) =>
       Nat.testBit (∑ i : Fin (m n),
@@ -1245,77 +1295,36 @@ theorem iteratedAdd_bit_mem_TC0 {m L : ℕ → ℕ} (hml : ∀ n, m n * L n ≤ 
   · refine ⟨Unbounded.constCircuit Threshold.ofUnbounded false, fun x => funext fun _ => ?_,
       (Unbounded.depth_constCircuit_le false).trans (by omega), by simp [s]⟩
     rw [Language.slice_ofSlices, single_apply, Unbounded.eval_constCircuit]
-    rcases hzero with hm0 | hL0
-    · have hsum : (∑ i : Fin (m n),
-          (BitString.equivFin (L n) fun k =>
-            x ⟨(finProdFinEquiv (i, k)).val,
-              lt_of_lt_of_le (finProdFinEquiv (i, k)).isLt (hml n)⟩ : ℕ)) = 0 := by
-        simp [hm0]
-      rw [hsum, Nat.zero_testBit]
-    · have hsum : (∑ i : Fin (m n),
-          (BitString.equivFin (L n) fun k =>
-            x ⟨(finProdFinEquiv (i, k)).val,
-              lt_of_lt_of_le (finProdFinEquiv (i, k)).isLt (hml n)⟩ : ℕ)) = 0 := by
-        refine Finset.sum_eq_zero fun i _ => ?_
+    have hsum : (∑ i : Fin (m n),
+        (BitString.equivFin (L n) fun k =>
+          x ⟨(finProdFinEquiv (i, k)).val,
+            lt_of_lt_of_le (finProdFinEquiv (i, k)).isLt (hml n)⟩ : ℕ)) = 0 := by
+      rcases hzero with hm0 | hL0
+      · simp [hm0]
+      · refine Finset.sum_eq_zero fun i _ => ?_
         have hlt := (BitString.equivFin (L n) fun k =>
           x ⟨(finProdFinEquiv (i, k)).val,
             lt_of_lt_of_le (finProdFinEquiv (i, k)).isLt (hml n)⟩).isLt
         have hpow : 2 ^ L n = 1 := by rw [hL0]; rfl
         omega
-      rw [hsum, Nat.zero_testBit]
+    rw [hsum, Nat.zero_testBit]
   · push Not at hzero
     have hm_le : m n ≤ n :=
       (Nat.le_mul_of_pos_right (m n) (Nat.pos_of_ne_zero hzero.2)).trans (hml n)
     have hL_le : L n ≤ n :=
       (Nat.le_mul_of_pos_left (L n) (Nat.pos_of_ne_zero hzero.1)).trans (hml n)
-    by_cases hj : j n < iterAddOutW (m n) (L n)
-    · let wireIn : Circuit Threshold.signature n (m n * L n) :=
-        Circuit.wiring Threshold.signature fun idx => ⟨idx.val, lt_of_lt_of_le idx.isLt (hml n)⟩
-      let C : Circuit Threshold.signature n 1 :=
-        ((iteratedAddCircuit (m n) (L n)).comapOutputs fun _ : Fin 1 => ⟨j n, hj⟩).comp wireIn
-      refine ⟨C, fun x => funext fun _ => ?_, ?_, ?_⟩
-      · rw [Language.slice_ofSlices, single_apply]
-        have htb := BitString.testBit_equivFin
-          ((iteratedAddCircuit (m n) (L n)).eval Threshold.interpretation (wireIn.eval
-            Threshold.interpretation x)) ⟨j n, hj⟩
-        rw [val_eval_iteratedAddCircuit] at htb
-        simpa [C, wireIn] using htb.symm
-      · have h1 := Circuit.depth_comp_le
-          ((iteratedAddCircuit (m n) (L n)).comapOutputs fun _ : Fin 1 => ⟨j n, hj⟩) wireIn
-        have h2 : ((iteratedAddCircuit (m n) (L n)).comapOutputs
-            fun _ : Fin 1 => ⟨j n, hj⟩).depth ≤ 10 := by
-          rw [Circuit.depth_le_iff]
-          intro _
-          exact (Circuit.outputDepths_le_depth _ ⟨j n, hj⟩).trans
-            (depth_iteratedAddCircuit_le (m n) (L n))
-        have h3 : wireIn.depth = 0 := Circuit.depth_wiring _
-        dsimp only [C]
-        omega
-      · have hsz : C.size = (iteratedAddCircuit (m n) (L n)).size := by
-          simp [C, wireIn]
-        rw [hsz]
-        have hle := size_iteratedAddCircuit_le (m n) (L n)
-        have h1 : (L n + 4 * (m n + 1)) * (16 * (m n + 1) ^ 2 + 5) ≤
-            (n + 4 * (n + 1)) * (16 * (n + 1) ^ 2 + 5) :=
-          Nat.mul_le_mul (by omega)
-            (Nat.add_le_add_right (Nat.mul_le_mul_left 16 (Nat.pow_le_pow_left (by omega) 2)) 5)
-        have h2 : (L n + 4 * (m n + 1) + 1) ^ 3 ≤ (n + 4 * (n + 1) + 1) ^ 3 :=
-          Nat.pow_le_pow_left (by omega) 3
-        dsimp only [s]
-        nlinarith
-    · refine ⟨Unbounded.constCircuit Threshold.ofUnbounded false, fun x => funext fun _ => ?_,
-        (Unbounded.depth_constCircuit_le false).trans (by omega), by simp [s]⟩
-      rw [Language.slice_ofSlices, single_apply, Unbounded.eval_constCircuit]
-      have hlt : (∑ i : Fin (m n),
-          (BitString.equivFin (L n) fun k =>
-            x ⟨(finProdFinEquiv (i, k)).val,
-              lt_of_lt_of_le (finProdFinEquiv (i, k)).isLt (hml n)⟩ : ℕ)) <
-          2 ^ iterAddOutW (m n) (L n) := by
-        let x' : BitString (m n * L n) := fun idx => x ⟨idx.val, lt_of_lt_of_le idx.isLt (hml n)⟩
-        have heq := val_eval_iteratedAddCircuit (m n) (L n) x'
-        rw [← heq]
-        exact (BitString.equivFin _ _).isLt
-      exact (Nat.testBit_eq_false_of_lt
-        (lt_of_lt_of_le hlt (Nat.pow_le_pow_right (by norm_num) (Nat.le_of_not_lt hj)))).symm
+    obtain ⟨C, heval, hdepth, hsize⟩ := exists_thresholdCircuit_testBit (hml n)
+      (iteratedAddCircuit (m n) (L n)) _ (val_eval_iteratedAddCircuit (m n) (L n)) (j n)
+    refine ⟨C, fun x => funext fun o => by
+        simpa only [Language.slice_ofSlices, single_apply] using congrFun (heval x) o,
+      hdepth.trans (max_le (by omega) (depth_iteratedAddCircuit_le (m n) (L n))), ?_⟩
+    have hle := size_iteratedAddCircuit_le (m n) (L n)
+    have h1 : (L n + 4 * (m n + 1)) * (16 * (m n + 1) ^ 2 + 5) ≤
+        (n + 4 * (n + 1)) * (16 * (n + 1) ^ 2 + 5) :=
+      Nat.mul_le_mul (by omega)
+        (Nat.add_le_add_right (Nat.mul_le_mul_left 16 (Nat.pow_le_pow_left (by omega) 2)) 5)
+    have h2 : (L n + 4 * (m n + 1) + 1) ^ 3 ≤ (n + 4 * (n + 1) + 1) ^ 3 :=
+      Nat.pow_le_pow_left (by omega) 3
+    exact hsize.trans (max_le (by simp [s]) (by dsimp only [s]; nlinarith))
 
 end Cslib.Circuits.Boolean.TC0
