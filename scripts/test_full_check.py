@@ -602,29 +602,18 @@ class SplitLakeRestoreTests(unittest.TestCase):
         self.assertEqual(fallback["with"], snapshot["with"])
         self.assertEqual(fallback["uses"], snapshot["uses"])
 
-    def test_only_main_pushes_save_the_packages_entry_once_per_pins_with_the_lint_driver(self):
-        driver = self.step("Build the lint driver for the packages entry")
+    def test_only_main_pushes_save_the_packages_entry_once_per_pins(self):
         save = self.step("Save .lake/packages to the Actions cache")
-        self.assertEqual(driver.get("id"), "lint-driver")
-        self.assertEqual(driver["run"], "lake build batteries/runLinter")
-        for required in ("!cancelled()", self.MAIN, self.ENABLED,
-                         "steps.packages-cache.outputs.cache-primary-key != ''",
-                         "steps.packages-cache.outputs.cache-hit != 'true'",
-                         "steps.build.outcome == 'success'"):
-            self.assertIn(required, driver["if"])
-        # The save needs the link to have succeeded. The driver step tolerates a failure, so its
-        # `conclusion` is a success either way and only its `outcome` tells the two apart.
-        self.assertEqual(save["if"], "${{ !cancelled() && " + self.MAIN + " && "
-                         "steps.build.outcome == 'success' && "
-                         "steps.lint-driver.outcome == 'success' }}")
-        self.assertNotIn("steps.lint-driver.conclusion", self.text)
-        for step in (driver, save):
-            self.assertEqual(step["continue-on-error"], "true")
+        self.assertEqual(save["if"], "${{ !cancelled() && " + self.MAIN + " && " + self.ENABLED
+                         + " && steps.packages-cache.outputs.cache-primary-key != ''"
+                         " && steps.packages-cache.outputs.cache-hit != 'true'"
+                         " && steps.build.outcome == 'success' }}")
+        self.assertEqual(save["continue-on-error"], "true")
         self.assertEqual(save["with"], "\n".join([
             "path: ./.lake/packages", "key: ${{ steps.packages-cache.outputs.cache-primary-key }}"]))
-        index = self.at("Build the lint driver for the packages entry")
-        self.assertEqual(self.at("Save .lake/packages to the Actions cache"), index + 1)
-        self.assertLess(self.at("lake build"), index)
+        self.assertLess(self.at("lake build"), self.at("Save .lake/packages to the Actions cache"))
+        # `main` does not lint, so it does not build the lint driver either.
+        self.assertNotIn("lake build batteries/runLinter", self.text)
 
     def test_superseded_entries_are_deleted_by_a_main_push_job_after_the_snapshot_save(self):
         name = "Delete superseded .lake entries from the Actions cache"
