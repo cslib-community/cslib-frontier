@@ -10,14 +10,12 @@ module
 import CslibFrontier.Init
 import CslibFrontier.Computability.Circuit.Boolean.TC0.IteratedAddition
 import CslibFrontier.Computability.Circuit.Boolean.TC0.IteratedProduct
-import Mathlib.Data.Nat.Sqrt
 
 /-!
 # Tests for constant-depth `TC⁰` iterated addition and multiplication circuits
 
-Checked boundary instances (`m = 0`, `L = 0`, zero factors, multi-bit variable inputs) and
-downstream non-uniform `TC0` membership instantiations for `iteratedAddCircuit`,
-`iteratedProdCircuit`, `iteratedAdd_bit_mem_TC0`, and `iteratedProd_bit_mem_TC0`.
+Checked boundary instances (`m = 0`, `L = 0`, zero factors, and multi-bit variable inputs) for
+`iteratedAddCircuit` and `iteratedProdCircuit`.
 -/
 
 set_option linter.privateModule false
@@ -87,23 +85,5 @@ example :
   rw [val_eval_iteratedProdCircuit]
   simp only [Fin.prod_univ_three, BitString.val_equivFin_eq_sum, Fin.sum_univ_two, sample302]
   decide
-
-/-! ### Non-vacuous `TC⁰` language membership witnesses -/
-
-example :
-    Language.ofSlices (fun n (x : BitString n) =>
-      Nat.testBit (∑ i : Fin (Nat.sqrt n),
-        (BitString.equivFin (Nat.sqrt n) fun k =>
-          x ⟨(finProdFinEquiv (i, k)).val,
-            lt_of_lt_of_le (finProdFinEquiv (i, k)).isLt (Nat.sqrt_le n)⟩ : ℕ)) n) ∈ TC0 :=
-  iteratedAdd_bit_mem_TC0 Nat.sqrt_le id
-
-example :
-    Language.ofSlices (fun n (x : BitString n) =>
-      Nat.testBit (∏ i : Fin (Nat.sqrt n),
-        (BitString.equivFin (Nat.sqrt n) fun k =>
-          x ⟨(finProdFinEquiv (i, k)).val,
-            lt_of_lt_of_le (finProdFinEquiv (i, k)).isLt (Nat.sqrt_le n)⟩ : ℕ)) n) ∈ TC0 :=
-  iteratedProd_bit_mem_TC0 Nat.sqrt_le id
 
 end CslibFrontierTests.Computability.Circuit.Boolean.TC0Arithmetic

@@ -3281,7 +3281,7 @@ Statement-level coverage audit of the eight verified chapters (Chapters 0, 1, 2,
 Neil Immerman and Susan Landau.
 "The Complexity of Iterated Multiplication."
 *Information and Computation* 116(1), 103–116, 1995 (bibliography key `ImmermanLandau1995`).
-Author-hosted preprint PDF https://people.cs.umass.edu/~immerman/pub/mult.pdf . Checked firsthand on 2026-12-01 UTC against the author-hosted preprint PDF (10 pages, SHA-256 `60996f68383eb8fd9a66e01d57b4ebad762cd8b107ff7a51ce3d7145127ce656`): Section 2 Definition 2.1 (preprint p. 2, threshold circuit classes `ThC^i`), Theorem 2.2 (preprint p. 2, citing [beamecookhoover1986](#beamecookhoover1986)), Theorem 2.3 (preprint p. 3, iterated integer multiplication in polynomial-time uniform `ThC⁰`, attributing the depth compression of the CRT + discrete-log pipeline to Reif), and Definition 2.5 (preprint p. 3, bit-predicate formulation of iterated multiplication).
+Author-hosted preprint PDF https://people.cs.umass.edu/~immerman/pub/mult.pdf . Checked firsthand on 2026-12-01 UTC against the author-hosted preprint PDF (27 pages, SHA-256 `60996f68383eb8fd9a66e01d57b4ebad762cd8b107ff7a51ce3d7145127ce656`): Section 2 Definition 2.1 (preprint p. 2, threshold circuit classes `ThC^i`), Theorem 2.2 (preprint p. 2, citing [beamecookhoover1986](#beamecookhoover1986)), Theorem 2.3 (preprint p. 3, iterated integer multiplication in polynomial-time uniform `ThC⁰`, attributing the depth compression of the CRT + discrete-log pipeline to Reif), and Definition 2.5 (preprint p. 3, bit-predicate formulation of iterated multiplication).
 Cited by [TC0/IteratedProduct.lean](../CslibFrontier/Computability/Circuit/Boolean/TC0/IteratedProduct.lean) (non-uniform `TC⁰` circuit family).
 
 <a id="impagliazzo01"></a>
