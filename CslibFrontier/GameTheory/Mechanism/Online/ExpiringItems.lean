@@ -54,9 +54,10 @@ value `vᵢ ≥ 0`.
   expiring-items mechanism achieves competitive ratio `c < 2` for social welfare, even with `2`
   periods and `3` agents ([Parkes2007], Theorem 16.18, locator not verified against primary PDF).
 * `no_competitive_arbitrary_departure_expiring`: when late-departure misreports are allowed
-  (`IsDSICNoEarlyArrival`), no deterministic causal, truthful, IR, NPT, loser-zero expiring-items
+  (`IsDSICNoEarlyArrival`), no deterministic causal, truthful, IR, loser-zero expiring-items
   mechanism achieves *any* bounded competitive ratio ([Parkes2007], Theorem 16.19, locator not
-  verified against primary PDF).
+  verified against primary PDF; the source also assumes no positive transfers, which the proof
+  does not need).
 
 ## References
 
@@ -867,13 +868,14 @@ theorem no_lt_two_competitive_truthful_expiring
 /-- Impossibility under arbitrary departure misreports: for every `c : ℝ`, there exist a finite
 horizon `T` and agent count `n` such that no deterministic, causal, unit-capacity expiring-items
 mechanism that is DSIC under no-early-arrival and arbitrary departure misreports
-(`IsDSICNoEarlyArrival`), IR, NPT, and loser-zero can be `c`-competitive for social welfare
-([Parkes2007], Theorem 16.19, locator not verified against primary PDF). -/
+(`IsDSICNoEarlyArrival`), IR, and loser-zero can be `c`-competitive for social welfare
+([Parkes2007], Theorem 16.19, locator not verified against primary PDF; the source also assumes
+no positive transfers, which this proof does not need). -/
 theorem no_competitive_arbitrary_departure_expiring (c : ℝ) :
     ∃ (n T : ℕ), ∀ (M : Mechanism (Fin n) (Fin T)),
       M.policy.IsExpiringFeasible (fun _ => 1) →
       M.policy.IsCausal →
-      M.IsDSICNoEarlyArrival → M.IsIR → M.IsNPT → M.IsLoserZero →
+      M.IsDSICNoEarlyArrival → M.IsIR → M.IsLoserZero →
       ∃ θ : Fin n → AgentType (Fin T),
         c * welfare θ (M.policy.alloc θ) < optWelfare (fun _ => 1) θ := by
   set c' : ℝ := max c 1
@@ -883,7 +885,7 @@ theorem no_competitive_arbitrary_departure_expiring (c : ℝ) :
   set vlow : NNReal := ⟨z / 2, by positivity⟩
   have hvlow : (vlow : ℝ) = z / 2 := rfl
   obtain ⟨m, hm⟩ := exists_nat_gt (c' / vlow)
-  refine ⟨2 * m + 1, m + 1, fun M hfeas hcausal hdsic_nea hir _ hlz => ?_⟩
+  refine ⟨2 * m + 1, m + 1, fun M hfeas hcausal hdsic_nea hir hlz => ?_⟩
   by_contra! hcomp_not
   have hcomp : ∀ θ, optWelfare (fun _ => 1) θ ≤ c' * welfare θ (M.policy.alloc θ) := fun θ =>
     (hcomp_not θ).trans (mul_le_mul_of_nonneg_right (le_max_left c 1) (welfare_nonneg _ _))
