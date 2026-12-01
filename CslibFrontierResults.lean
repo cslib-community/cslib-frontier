@@ -42,6 +42,7 @@ import CslibFrontierResults.Entries.EvolutionaryCliqueHardness
 import CslibFrontierResults.Entries.HalfBlockPRPCCA
 import CslibFrontierResults.Entries.WordsAvoidability
 import CslibFrontierResults.Entries.Original
+import CslibFrontierResults.Entries.InductiveInference
 import CslibFrontierResults.Entries.SergeevUniqueDisjointness
 import CslibFrontierResults.Entries.DFSWordRAM
 import CslibFrontierResults.Entries.ODonnellMargulisRusso
@@ -49,6 +50,7 @@ import CslibFrontierResults.Entries.ODonnellDerandomization
 import CslibFrontierResults.Entries.SanthanamWilliams
 import CslibFrontierResults.Entries.HastadInapproximability
 import CslibFrontierResults.Entries.RandomOracleKDF
+import CslibFrontierResults.Entries.CommunicationOneOut
 import CslibFrontierResults.Entries.BoostingMargin
 import CslibFrontierResults.Entries.ODonnellTribes
 import CslibFrontierResults.Entries.NonCooperativeComputation
@@ -137,6 +139,7 @@ import CslibFrontierResults.Entries.ExtensiveSequenceLP
 import CslibFrontierResults.Entries.BranchAndBound
 import CslibFrontierResults.Entries.DigitalGoods
 import CslibFrontierResults.Entries.DistributedConcurrentObjects
+import CslibFrontierResults.Entries.DDNNFNegation
 import CslibFrontierResults.Entries.MatrixRigidity
 import CslibFrontierResults.Entries.CeqPRobustness
 import CslibFrontierResults.Entries.HardTruthTable

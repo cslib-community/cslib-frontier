@@ -179,12 +179,10 @@ example : diamond.separatorSideEdges 0 1 {2} = {⟨0, by decide⟩, ⟨1, by dec
 
 -- The edge into vertex 2 belongs to exactly one actual separator side.
 example :
-    let v : {w : ℕ // w ≠ 0} := ⟨1, by decide⟩
     ∃! C, (⟨0, by decide⟩ : Fin diamond.edges.length) ∈
-      diamond.separatorSideEdges 0 1 (diamond.separatorComponentVertices 0 v C) := by
-  intro v
+      diamond.separatorSideEdges 0 1 (diamond.separatorComponentVertices 0 1 C) := by
   have hG : ∀ w ∈ diamond.incidenceVertices, w ∈ diamond.vertices := by decide
-  rcases separatorSideEdges_partition v hG ⟨0, by decide⟩ with h | h
+  rcases separatorSideEdges_partition 0 1 hG ⟨0, by decide⟩ with h | h
   · exact ((by decide : ¬(2 = 0 ∨ 2 = 1)) (h.1 true)).elim
   · exact h
 
