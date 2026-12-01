@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PolyTime.CSP.CrossInsertion
-public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.AtomBoundary
+public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.AtomProgram
 import CslibFrontier.Foundations.Data.List.FlatMapPositions
+import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.AtomBoundary
 import Mathlib.Data.List.GetD
 
 /-!
