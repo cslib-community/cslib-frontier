@@ -141,6 +141,17 @@ def sigRoutedNet (C : Finset (Fin 2)) (q : RoutedNetQ 2 SigInput SigBackQ) (e : 
     (fun i x => StateT.mk fun s => pure (fsigOnInput i x s))
     (fun b => StateT.mk fun s => pure (fsigOnBackdoor b s)) q).run e)
 
+/-- On a party query, `sigRoutedNet` runs `fsigOnInput` when the party is corrupted and returns
+`none` without changing state otherwise. -/
+theorem sigRoutedNet_inl (C : Finset (Fin 2)) (i : Fin 2) (x : SigInput) (e : SigState) :
+    sigRoutedNet C (.inl (i, x)) e =
+      if i ∈ C then (.inl (fsigOnInput i x e).1, (fsigOnInput i x e).2) else (.inl none, e) := by
+  by_cases h : i ∈ C <;> simp only [sigRoutedNet, routeNet, h, ↓reduceIte] <;> rfl
+
+/-- On a backdoor query, `sigRoutedNet` delegates directly to `fsigOnBackdoor`. -/
+theorem sigRoutedNet_inr (C : Finset (Fin 2)) (b : SigBackQ) (e : SigState) :
+    sigRoutedNet C (.inr b) e = (.inr (fsigOnBackdoor b e).1, (fsigOnBackdoor b e).2) := rfl
+
 /-- The poll of party `i` for the result of its exchange with `fsig`: the signer polls for a
 signature and the verifier for a verdict. -/
 def sigPoll (i : Fin 2) : SigInput := if i = 0 then .pollSign else .pollVerify

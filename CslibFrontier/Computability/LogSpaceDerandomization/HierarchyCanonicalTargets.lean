@@ -48,10 +48,8 @@ theorem coordinate_padding (hD : D ≠ 0) (ch : Channel P J)
     coordinate D ch A (ident v) ↔
       canonicalChannel ident ch.rate
         (FrameChannel.affineSubstEquiv (CopyPadding.identifier D ch.suffix 0)
-          (pow_ne_zero ch.suffix.length hD) A) v := by
-  unfold coordinate canonicalChannel frameRetains
-  rw [FrameChannel.affineSubstEquiv_apply, FrameChannel.eval_affineSubst,
-    ← CopyPadding.identifier_affine D ch.suffix (ident v)]
+          (pow_ne_zero ch.suffix.length hD) A) v :=
+  frameRetains_identifier hD (semanticSide P ch.rate) ch.suffix A (ident v)
 
 variable {n : ℕ} (r : HierarchyTask.Request n (Fin J) (ZMod P)) (hr : Admissible r)
 

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.TreeEval.Ary.Packed
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 public import CslibFrontier.Foundations.Data.BitString.Binary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -30,56 +31,88 @@ namespace Cslib.TreeEval.Ary.Packed.RawController.Output
 
 open Turing MultiTapeTM ComputableInSpace Cslib.BitString
 
-/-- Value width, chunk width, modulus, chunk count, target and the physical bank. -/
-abbrev Args := (ℕ × ℕ × ℕ × ℕ × ℕ) × List ℕ
+/-- Runtime dimensions and target register for decoding a raw packed register. -/
+@[ext]
+structure Params where
+  /-- Number of output bits `b`. -/
+  valueWidth : ℕ
+  /-- Number of bits packed per field chunk `m`. -/
+  chunkWidth : ℕ
+  /-- Field modulus `p`. -/
+  modulus : ℕ
+  /-- Number of field chunks per register `r`. -/
+  chunkCount : ℕ
+  /-- Target register index `t`. -/
+  target : ℕ
+  deriving Inhabited
 
-/-- Every parameter is binary; the bank retains the raw controller's framed cell encoding. -/
-abbrev encArgs : Args ↪ List Bool :=
-  encPair (encPair encNat (encPair encNat (encPair encNat (encPair encNat encNat))))
-    (encList encNat)
+/-- Binary register-decoding parameters `(valueWidth, chunkWidth, modulus, chunkCount, target)`,
+framing the first four fields. -/
+enc_structure encParams : Params where
+  valueWidth : encNat, chunkWidth : encNat, modulus : encNat, chunkCount : encNat, target : encNat
+
+/-- Runtime decoding parameters and the flat physical register bank. -/
+@[ext]
+structure Args where
+  /-- Decoding dimensions and target register. -/
+  params : Params
+  /-- Flat padded register bank. -/
+  bank : List ℕ
+  deriving Inhabited
+
+/-- Every parameter is binary (framed as a group); the bank retains the raw controller's framed
+cell encoding. -/
+enc_structure encArgs : Args where
+  params : encParams, bank : (encList encNat)
 
 /-- Check output capacity and field-width payment using the actual input bank. No exponential
 is computed, including on rejected inputs. -/
 @[expose] def valid (q : Args) : Bool :=
-  let ((b, m, p, r, _), bank) := q
-  decide (0 < m) && decide (m ≤ p.size) && decide (b ≤ r * m) &&
-    decide (r ≤ bank.length) && bank.all (fun v => decide (p ≤ v))
+  decide (0 < q.params.chunkWidth) && decide (q.params.chunkWidth ≤ q.params.modulus.size) &&
+    decide (q.params.valueWidth ≤ q.params.chunkCount * q.params.chunkWidth) &&
+    decide (q.params.chunkCount ≤ q.bank.length) &&
+    q.bank.all (fun v => decide (q.params.modulus ≤ v))
 
 /-- One bit of the selected register, reduced in the runtime field before digit access. -/
 @[expose] def bit (q : Args) (j : ℕ) : Bool :=
-  let ((_, m, p, r, target), bank) := q
-  (bank.getD (target * r + j / m) 0 % p).testBit (j % m)
+  (q.bank.getD (q.params.target * q.params.chunkCount + j / q.params.chunkWidth) 0 %
+    q.params.modulus).testBit (j % q.params.chunkWidth)
 
-private def count (q : Args) : ℕ := if valid q then q.1.1 else 0
+private def count (q : Args) : ℕ := if valid q then q.params.valueWidth else 0
 
-private abbrev Work := Args × ℕ × List Bool
-private abbrev encWork : Work ↪ List Bool :=
-  encPair encArgs (encPair encNat (encList encBool))
+private structure Work where
+  args : Args
+  index : ℕ
+  out : List Bool
 
-private def step (s : Work) : Work := (s.1, s.2.1 + 1, s.2.2 ++ [bit s.1 s.2.1])
+private instance : Inhabited Work := ⟨⟨default, 0, []⟩⟩
+
+private enc_structure encWork : Work where
+  args : encArgs, index : encNat, out : (encList encBool)
+
+private def step (s : Work) : Work := ⟨s.args, s.index + 1, s.out ++ [bit s.args s.index]⟩
 
 /-- Rejected inputs return the empty word. Accepted inputs stream exactly `b` output bits. -/
 @[expose] def decode (q : Args) : List Bool :=
-  let ((b, _, _, _, _), _) := q
-  if valid q then List.ofFn (fun j : Fin b => bit q j) else []
+  if valid q then List.ofFn (fun j : Fin q.params.valueWidth => bit q j) else []
 
 private theorem iterate_step (q : Args) (j : ℕ) (out : List Bool) (n : ℕ) :
-    step^[n] (q, j, out) =
-      (q, j + n, out ++ (List.range n).map (fun i => bit q (j + i))) := by
+    step^[n] ⟨q, j, out⟩ =
+      ⟨q, j + n, out ++ (List.range n).map (fun i => bit q (j + i))⟩ := by
   induction n with
   | zero => simp
   | succ n ih =>
     rw [Function.iterate_succ_apply', ih]
-    simp only [step, List.range_succ, List.map_append, List.map_singleton, List.append_assoc]
-    congr 2
+    simp only [step, List.range_succ, List.map_append, List.map_singleton, List.append_assoc,
+      Nat.add_assoc]
 
 /-- The executable loop has the ordinary coordinatewise register-decoding semantics. -/
 theorem decode_eq (q : Args) (hq : valid q = true) :
-    decode q = List.ofFn (fun j : Fin q.1.1 => bit q j) := by
+    decode q = List.ofFn (fun j : Fin q.params.valueWidth => bit q j) := by
   simp only [decode, hq, ↓reduceIte]
 
 private theorem decode_eq_loop (q : Args) :
-    decode q = ((step^[count q]) (q, 0, [])).2.2 := by
+    decode q = ((step^[count q]) ⟨q, 0, []⟩).out := by
   rw [iterate_step]
   by_cases hq : valid q = true
   · simp only [decode, count, hq, ↓reduceIte, Nat.zero_add, List.nil_append]
@@ -87,13 +120,14 @@ private theorem decode_eq_loop (q : Args) :
   · simp [decode, count, hq]
 
 /-- The guard charges every output bit to the actual encoded padded cells. -/
-private theorem count_le_encoding (q : Args) : count q ≤ (encList encNat q.2).length := by
+private theorem count_le_encoding (q : Args) : count q ≤ (encList encNat q.bank).length := by
   by_cases h : valid q = true
-  · have hs : 0 < q.1.2.1 ∧ q.1.2.1 ≤ q.1.2.2.1.size ∧
-        q.1.1 ≤ q.1.2.2.2.1 * q.1.2.1 ∧ q.1.2.2.2.1 ≤ q.2.length ∧
-        ∀ v ∈ q.2, q.1.2.2.1 ≤ v := by
+  · have hs : 0 < q.params.chunkWidth ∧ q.params.chunkWidth ≤ q.params.modulus.size ∧
+        q.params.valueWidth ≤ q.params.chunkCount * q.params.chunkWidth ∧
+        q.params.chunkCount ≤ q.bank.length ∧
+        ∀ v ∈ q.bank, q.params.modulus ≤ v := by
       simpa only [valid, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, and_assoc] using h
-    have hw := padded_width_le_encoding q.1.2.2.1 q.2 hs.2.2.2.2
+    have hw := padded_width_le_encoding q.params.modulus q.bank hs.2.2.2.2
     rw [length_encNat_eq_size] at hw
     have hm := Nat.mul_le_mul hs.2.2.2.1 hs.2.1
     simp only [count, h, ↓reduceIte]
@@ -102,14 +136,13 @@ private theorem count_le_encoding (q : Args) : count q ≤ (encList encNat q.2).
 
 private theorem valid_inSpace :
     ComputableInSpace valid encArgs encBool (fun q => (encArgs q).length) := by
-  have hpar := fst (encPair encNat (encPair encNat (encPair encNat (encPair encNat encNat))))
-    (encList encNat)
-  have hb := fst' hpar
-  have hm := fst' (snd' hpar)
-  have hp := fst' (snd' (snd' hpar))
-  have hr := fst' (snd' (snd' (snd' hpar)))
-  have hbank := snd (encPair encNat (encPair encNat (encPair encNat (encPair encNat encNat))))
-    (encList encNat)
+  have hid := budget_id (enc := encArgs) (.refl _)
+  have hpar := encArgs_params_budget hid
+  have hb := encParams_valueWidth_budget hpar
+  have hm := encParams_chunkWidth_budget hpar
+  have hp := encParams_modulus_budget hpar
+  have hr := encParams_chunkCount_budget hpar
+  have hbank := encArgs_bank_budget hid
   have hnot := fun {f : Args → Bool} (h : ComputableInSpace f encArgs encBool
     (fun q => (encArgs q).length)) => budget_finite (encC := encBool) Bool.not h
   have hand := fun {f g : Args → Bool} (hf : ComputableInSpace f encArgs encBool
@@ -126,61 +159,55 @@ private theorem valid_inSpace :
 
 private theorem step_inSpace :
     ComputableInSpace step encWork encWork (fun s => (encWork s).length) := by
-  have hq := fst encArgs (encPair encNat (encList encBool))
-  have hrest := snd encArgs (encPair encNat (encList encBool))
-  have hj := fst' hrest
-  have hout := snd' hrest
-  have hpar := fst' hq
-  have hm := fst' (snd' hpar)
-  have hp := fst' (snd' (snd' hpar))
-  have hr := fst' (snd' (snd' (snd' hpar)))
-  have ht := snd' (snd' (snd' (snd' hpar)))
-  have hbank := snd' hq
+  have hid := budget_id (enc := encWork) (.refl _)
+  have hq := encWork_args_budget hid
+  have hj := encWork_index_budget hid
+  have hout := encWork_out_budget hid
+  have hpar := encArgs_params_budget hq
+  have hm := encParams_chunkWidth_budget hpar
+  have hp := encParams_modulus_budget hpar
+  have hr := encParams_chunkCount_budget hpar
+  have ht := encParams_target_budget hpar
+  have hbank := encArgs_bank_budget hq
   have hindex := budget_natAdd (budget_natMul ht hr) (budget_natDiv hj hm)
   have hcell := budget_getD hbank hindex
   have hbit := budget_comp_lin natTestBit (linear_mul 32)
     (budget_prod (budget_natMod hcell hp) (budget_natMod hj hm))
-  exact (budget_prod hq (budget_prod (budget_natSucc hj) (budget_snoc hout hbit))).of_enc_eq
+  exact (encWork_mk_budget hq (budget_natSucc hj) (budget_snoc hout hbit)).of_enc_eq
     fun _ => rfl
 
 /-- Uniform native work space is linear in the actual binary arguments, including the output
 word. No finite lookup on banks and no list of bit indices is used by the certificate. -/
 theorem decode_inSpace :
     ComputableInSpace decode encArgs (encList encBool) (fun q => (encArgs q).length) := by
-  have hb := fst' (fst
-    (encPair encNat (encPair encNat (encPair encNat (encPair encNat encNat))))
-    (encList encNat))
+  have hid := budget_id (enc := encArgs) (.refl _)
+  have hb := encParams_valueWidth_budget (encArgs_params_budget hid)
   have hn := budget_ite valid_inSpace hb
     (budget_const (encB := encNat) 0)
-  have hid : ComputableInSpace (fun q : Args => q) encArgs encArgs
-      (fun q => (encArgs q).length) := of_inO ComputableInDegree.id'.inO_one
-  have hinit := budget_prod hid (budget_prod
+  have hinit := encWork_mk_budget hid
     (budget_const (encB := encNat) 0)
-    (budget_const (encB := encList encBool) []))
+    (budget_const (encB := encList encBool) [])
   have hstate (q : Args) (i : ℕ) (hi : i ≤ count q) :
-      (encWork (step^[i] (q, 0, []))).length ≤ 16 * ((encArgs q).length + 1) := by
+      (encWork (step^[i] ⟨q, 0, []⟩)).length ≤ 16 * ((encArgs q).length + 1) := by
     rw [iterate_step]
     have hn := count_le_encoding q
-    have hl := length_le_encPair_right
-      (encPair encNat (encPair encNat (encPair encNat (encPair encNat encNat))))
-      (encList encNat) q
+    have hl := encArgs_bank_length_le q
     have hc := length_encNat_le_self i
     have hout : (encList encBool ((List.range i).map (fun j => bit q j))).length =
         3 * i := by
       simp [length_encList, List.map_map, Function.comp_def, encBool_apply, Nat.mul_comm]
-    simp only [encWork, length_encPair, Nat.zero_add, List.nil_append] at ⊢
+    simp only [encWork_apply, encWorkFields, length_encPair, Nat.zero_add, List.nil_append] at ⊢
     rw [hout]
-    enc_len at hl
+    omega
   have hloop := ComputableInSpace.iterate (hn.of_enc_eq fun _ => rfl) hinit step_inSpace
     (Q := fun q => 16 * ((encArgs q).length + 1))
     (B := fun q => 16 * ((encArgs q).length + 1)) hstate hstate
-  refine (snd' (snd' hloop)).weaken ?_ |>.of_enc_eq ?_
+  refine (encWork_out_budget hloop).weaken ?_ |>.of_enc_eq ?_
   · refine .of_le_linear 128 128 fun q => ?_
     -- The iteration combinator separately charges only the binary loop bound.
     have hb' := (length_encNat_mono (count_le_encoding q)).trans
-      (length_encNat_le_self (encList encNat q.2).length)
-    have hl : (encList encNat q.2).length ≤ (encArgs q).length :=
-      length_le_encPair_right _ (encList encNat) q
+      (length_encNat_le_self (encList encNat q.bank).length)
+    have hl := encArgs_bank_length_le q
     dsimp only [count] at hb' ⊢
     omega
   · intro q
@@ -191,7 +218,7 @@ those chunks. This is a register statement and makes no claim about dirty target
 theorem bit_eq_unpackBits {b m p r t : ℕ} (hb : b ≤ r * m) (hm : 0 < m)
     (bank : List ℕ) (v : Fin r → Fin (2 ^ m))
     (hbank : ∀ i : Fin r, bank.getD (t * r + i) 0 % p = (v i).val) (j : Fin b) :
-    bit ((b, m, p, r, t), bank) j = unpackBits hb v j := by
+    bit ⟨⟨b, m, p, r, t⟩, bank⟩ j = unpackBits hb v j := by
   have hj : j.val < r * m := j.isLt.trans_le hb
   have hdiv : j.val / m < r := (Nat.div_lt_iff_lt_mul hm).mpr hj
   change (bank.getD (t * r + j.val / m) 0 % p).testBit (j.val % m) = _
@@ -204,9 +231,9 @@ theorem bit_eq_unpackBits {b m p r t : ℕ} (hb : b ≤ r * m) (hm : 0 < m)
 /-- A supplied register containing packed chunks decodes to the original Boolean word. -/
 theorem decode_packBits {b m p r t : ℕ} (hb : b ≤ r * m) (hm : 0 < m)
     (bank : List ℕ) (v : Fin b → Bool)
-    (hvalid : valid ((b, m, p, r, t), bank) = true)
+    (hvalid : valid ⟨⟨b, m, p, r, t⟩, bank⟩ = true)
     (hbank : ∀ i : Fin r, bank.getD (t * r + i) 0 % p = (packBits hb v i).val) :
-    decode ((b, m, p, r, t), bank) = List.ofFn v := by
+    decode ⟨⟨b, m, p, r, t⟩, bank⟩ = List.ofFn v := by
   rw [decode_eq _ hvalid]
   congr 1 with j : 1
   rw [bit_eq_unpackBits hb hm bank (packBits hb v) hbank j, unpackBits_packBits]
@@ -216,13 +243,13 @@ theorem decode_ofRegs {b m p d r : ℕ} [NeZero p] (hb : b ≤ r * m) (hm : 0 < 
     (halphabet : 2 ^ m ≤ p)
     (S : Ary.State (ZMod p) d r) (t : Fin (d + 1)) (v : Fin b → Bool)
     (htarget : ∀ i, S t i = ((packBits hb v i).val : ZMod p)) :
-    decode ((b, m, p, r, t.val), ofRegs S) = List.ofFn v := by
+    decode ⟨⟨b, m, p, r, t.val⟩, ofRegs S⟩ = List.ofFn v := by
   have hwidth : m ≤ p.size := by
     have hw := Nat.size_le_size halphabet
     rw [Nat.size_pow] at hw
     omega
   have hrows : r ≤ (d + 1) * r := by nlinarith
-  have hvalid : valid ((b, m, p, r, t.val), ofRegs S) = true := by
+  have hvalid : valid ⟨⟨b, m, p, r, t.val⟩, ofRegs S⟩ = true := by
     simp only [valid, hm, hwidth, hb, decide_true, Bool.true_and, length_ofRegs, hrows]
     apply List.all_eq_true.mpr
     intro x hx
@@ -244,9 +271,9 @@ theorem decode_procWith_zero_target {b m p d r height : ℕ} [Fact p.Prime]
     (hD : d * r * (Fintype.card (Fin (2 ^ m)) - 1) < Fintype.card (ZMod p) - 1)
     (T : Ary.Tree d b height) (S : Ary.State (ZMod p) d r) (t : Fin (d + 1))
     (hzero : S t = 0) :
-    decode ((b, m, p, r, t.val), ofRegs
+    decode ⟨⟨b, m, p, r, t.val⟩, ofRegs
       (Ary.procWith (fun v i => h (packBits hb v i))
-        (gateExtension h (packBits hb) (unpackBits hb)) (units p) T 1 t S)) =
+        (gateExtension h (packBits hb) (unpackBits hb)) (units p) T 1 t S)⟩ =
       List.ofFn T.eval := by
   classical
   apply decode_ofRegs hb hm halphabet _ t T.eval
@@ -264,12 +291,12 @@ theorem decode_packed_procWith_zero_target {d b height : ℕ} (hd : 0 < d) (hb :
     (S : Ary.State (ZMod (fieldModulus d b)) d (chunkCount d b))
     (t : Fin (d + 1)) (hzero : S t = 0) :
     letI : Fact (fieldModulus d b).Prime := ⟨fieldModulus_prime d b⟩
-    decode ((b, chunkWidth d b, fieldModulus d b, chunkCount d b, t.val), ofRegs
+    decode ⟨⟨b, chunkWidth d b, fieldModulus d b, chunkCount d b, t.val⟩, ofRegs
       (Ary.procWith
         (fun v i => alphabetEmbedding hd hb (packBits (le_chunkCount_mul hd hb) v i))
         (gateExtension (alphabetEmbedding hd hb) (packBits (le_chunkCount_mul hd hb))
           (unpackBits (le_chunkCount_mul hd hb)))
-        (units (fieldModulus d b)) T 1 t S)) = List.ofFn T.eval := by
+        (units (fieldModulus d b)) T 1 t S)⟩ = List.ofFn T.eval := by
   let : Fact (fieldModulus d b).Prime := ⟨fieldModulus_prime d b⟩
   apply decode_procWith_zero_target (le_chunkCount_mul hd hb) (chunkWidth_pos hd hb)
     (alphabetSize_lt hd hb).le (alphabetEmbedding hd hb) (fun _ => rfl) _ T S t hzero

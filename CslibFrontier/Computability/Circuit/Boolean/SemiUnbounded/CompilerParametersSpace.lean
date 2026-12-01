@@ -53,6 +53,21 @@ theorem compiledRounds_le_budget {α : Type} {enc : α ↪ List Bool}
     simpa only [length_encNat_eq_size] using htree.length_le
   simpa only [compiledRounds_eq_width] using hsize.const_mul 6
 
+/-- Compute the standard logarithmic window and polynomial clock from the encoded input. -/
+theorem compileAuxPDA_window_clock_inSpace {α : Type} (enc : α ↪ List Bool)
+    (spaceFactor timeFactor timeDegree : ℕ) :
+    let budget (a : α) := (enc a).length.log2 + 1
+    ComputableInSpace (fun a => spaceFactor * budget a) enc encNat budget ∧
+      ComputableInSpace (fun a => timeFactor * ((enc a).length + 1) ^ timeDegree)
+        enc encNat budget := by
+  intro budget
+  have hn := inputLength_inSpace enc
+  have hwidth := budget_comp_linear natSize hn
+  have hlog := budget_natSucc (budget_natPred hwidth)
+  refine ⟨(budget_natMul (budget_const spaceFactor) hlog).of_enc_eq ?_, ?_⟩
+  · exact fun a => congrArg encNat (by simp only [budget, Nat.log2_eq_size_sub_one])
+  · exact budget_natMul (budget_const timeFactor) (budget_natPow (budget_natSucc hn) timeDegree)
+
 /-- Compute the circuit dimensions from the encoded input for the compiler's logarithmic window
 and polynomial clock, within logarithmic workspace. -/
 theorem compiledDimensions_inSpace {α : Type} (enc : α ↪ List Bool)
@@ -63,19 +78,11 @@ theorem compiledDimensions_inSpace {α : Type} (enc : α ↪ List Bool)
         (compiledSurfaceCount stackSize stateCount tapes n (spaceFactor * (Nat.log2 n + 1)),
           compiledRounds (timeFactor * (n + 1) ^ timeDegree)))
       enc (encPair encNat encNat) (fun x => Nat.log2 (enc x).length + 1) := by
-  have hn := inputLength_inSpace enc
-  have hwidth := budget_comp_linear natSize hn
-  have hlog := budget_natSucc (budget_natPred hwidth)
-  have hspace : ComputableInSpace (fun x => spaceFactor * (Nat.log2 (enc x).length + 1))
-      enc encNat (fun x => Nat.log2 (enc x).length + 1) :=
-    (budget_natMul (budget_const spaceFactor) hlog).of_enc_eq
-      fun x => congrArg encNat (by rw [Nat.log2_eq_size_sub_one])
+  obtain ⟨hspace, htime⟩ := compileAuxPDA_window_clock_inSpace enc spaceFactor timeFactor timeDegree
   have hRadius : (fun x => spaceFactor * (Nat.log2 (enc x).length + 1)) ≼
       (fun x => Nat.log2 (enc x).length + 1) := .of_le_linear spaceFactor 0 fun _ => by simp
-  have htime := budget_natMul (budget_const timeFactor)
-    (budget_natPow (budget_natSucc hn) timeDegree)
-  exact budget_prod (AuxPDA.boundedSurfaceCard_inSpace stackSize (stateCount + 1) tapes hn
-    hspace hRadius) (compiledRounds_inSpace htime)
+  exact budget_prod (AuxPDA.boundedSurfaceCard_inSpace stackSize (stateCount + 1) tapes
+    (inputLength_inSpace enc) hspace hRadius) (compiledRounds_inSpace htime)
 
 /-- The binary gate count of the indexed compiler fits in the workspace used for its parameters
 and bounded surfaces. -/

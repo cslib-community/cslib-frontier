@@ -476,6 +476,11 @@ theorem DiskCuts.toContinuousDrawing_support {D : ContinuousDrawing G} (cuts : D
   rw [support_eq_union_ranges, cuts.support_eq_union_routes]
   rfl
 
+/-- The support of the radially cut drawing is compact. -/
+theorem DiskCuts.isCompact_support {D : ContinuousDrawing G} (cuts : D.DiskCuts) :
+    IsCompact cuts.support :=
+  cuts.toContinuousDrawing_support ▸ cuts.toContinuousDrawing.isCompact_support
+
 open RotationSystem in
 /-- Replacing the ends of an edge by radial segments gives a path homotopy
 confined to the respective endpoint neighborhoods and fixed on the trimmed interval. -/
