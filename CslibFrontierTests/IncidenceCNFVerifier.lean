@@ -9,9 +9,11 @@ module
 -- `import all` reads the unexposed body of `incidenceVerifier` and its private output formulas
 -- `outF` and `bitF`, to evaluate the verifier's circuit on concrete guesses.
 import all CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Verifier
+import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Dichotomy
 
 /-! Tests for the verifier of Section 11 on two vertices: its circuit evaluated on concrete
-guesses, and its value at concrete points. -/
+guesses, and its value at concrete points; and the Section 11 transfer from the bound that
+`IncidenceCNF/Dichotomy.lean` derives from either case bound. -/
 
 set_option linter.privateModule false
 
@@ -62,5 +64,15 @@ example : eval (bitPoint fun _ => false) (incidenceVerifier 2 ℚ).value = 0 := 
 example : eval (bitPoint fun _ => true) (incidenceVerifier 2 ℚ).value = 1 := by
   rw [value_incidenceVerifier, eval_multilinearExtension]
   simp [fn, H, bitVal]
+
+-- `SMLBound` is discharged by the bound derived from either case of ports, so the transfer to the
+-- single-cycle predicate rests on that case bound alone.
+example (F K : Type) [Field F] [Field K] [Algebra F K] [Infinite K]
+    (h : PortsHCBound K ∨ NoPortsCutBound K) :
+    ∃ γ : ℝ, 0 < γ ∧ ∀ᶠ m : ℕ in Filter.atTop, ∀ A : Circuit (arithSignature F) (m * m) 1,
+      A.IsSyntacticallyMultilinear → A.ComputesMultilinear (cycleFn m) →
+        (2 : ℝ) ^ (((m * m : ℕ) : ℝ) ^ γ) ≤ A.size := by
+  obtain ⟨δ, hδ, hT⟩ := exists_rpow_le_size_of_bound F K h
+  exact ⟨δ / 4, by positivity, rpow_le_size_cycleFn_of_smlBound hT (by positivity) (by linarith)⟩
 
 end CslibFrontierTests.IncidenceCNFVerifier
