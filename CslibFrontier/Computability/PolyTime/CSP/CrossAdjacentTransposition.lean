@@ -345,7 +345,7 @@ private theorem turn_table (b : Bool) (I : State Rel) (B : ℕ)
 
 private theorem enc_ports_perm {xs ys : List ℕ} (h : xs.Perm ys) :
     (encList encNat xs).length = (encList encNat ys).length :=
-  (h.flatMap_right (frame ∘ encNat)).length_eq
+  (h.flatMap_right (delimit ∘ encNat)).length_eq
 
 private theorem loop_components (encRel : Rel ↪ List Bool) (b : Bool) (I : State Rel) (n : ℕ) :
     ((turn b)^[n] I).body = I.body ∧

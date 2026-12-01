@@ -175,77 +175,32 @@ theorem transportCost_supplyDistance_le {τ a ρ R : ℝ} (t : ℝ) (hτ : 0 ≤
     (hρ : ρ ≤ R) (hτR : τ * R ≤ 1 / 4) :
     transportCost (supplyDistance τ a ρ) t ≤
       softplus t - τ * a * softplusEntropy t + 25 * τ ^ 2 * R ^ 2 * logisticEnvelope t := by
-  have hR : 0 ≤ R := (abs_nonneg a).trans (ha.trans hρ)
   have hρ0 : 0 ≤ ρ := (abs_nonneg a).trans ha
-  have hτR0 : 0 ≤ τ * R := mul_nonneg hτ hR
-  set x := -2 * τ * a + τ ^ 2 * ρ ^ 2 with hx
-  have hρ2 : ρ ^ 2 ≤ R ^ 2 := pow_le_pow_left₀ hρ0 hρ 2
-  have hta : |τ * a| ≤ τ * R := by
+  have hτR0 : 0 ≤ τ * R := mul_nonneg hτ (hρ0.trans hρ)
+  have hτa : |τ * a| ≤ τ * R := by
     rw [abs_mul, abs_of_nonneg hτ]; exact mul_le_mul_of_nonneg_left (ha.trans hρ) hτ
+  have hτρ : τ ^ 2 * ρ ^ 2 ≤ (τ * R) ^ 2 := by rw [mul_pow]; gcongr
+  -- The supply distance is `√(1 + x)` with `|x| ≤ 9/4 τ R ≤ 9/16`.
+  set x := -2 * τ * a + τ ^ 2 * ρ ^ 2 with hx
   have hxabs : |x| ≤ 9 / 4 * (τ * R) := by
-    have h1 : |x| ≤ 2 * |τ * a| + τ ^ 2 * ρ ^ 2 := by
-      rw [hx]
-      refine (abs_add_le _ _).trans ?_
-      rw [show -2 * τ * a = -2 * (τ * a) by ring, abs_mul, abs_of_nonneg (by positivity :
-        0 ≤ τ ^ 2 * ρ ^ 2)]
-      norm_num
-    have h2 : τ ^ 2 * ρ ^ 2 ≤ (τ * R) ^ 2 := by
-      rw [mul_pow]; exact mul_le_mul_of_nonneg_left hρ2 (sq_nonneg τ)
-    nlinarith
+    rw [abs_le] at hτa ⊢; constructor <;> nlinarith [sq_nonneg (τ * ρ)]
   have hx1 : |x| ≤ 9 / 16 := by linarith
-  have hxl := neg_abs_le x
-  have hxu := le_abs_self x
-  have hr : supplyDistance τ a ρ = √(1 + x) := by
-    rw [supplyDistance, hx]; ring_nf
+  have hx2 : x ^ 2 ≤ 9 / 16 * |x| := by rw [← sq_abs]; nlinarith [abs_nonneg x]
+  have hr : supplyDistance τ a ρ = √(1 + x) := by rw [supplyDistance, hx]; ring_nf
   set r := supplyDistance τ a ρ
   have hrup : r ≤ 1 + x / 2 := by
-    rw [hr, Real.sqrt_le_left (by linarith)]
-    nlinarith [sq_nonneg x]
+    rw [hr, sqrt_le_left (by linarith [neg_abs_le x])]; linarith [sq_nonneg x]
   have hrlow : 1 + x / 2 - x ^ 2 / 2 ≤ r := by
-    have hx2 : x ^ 2 ≤ |x| * (9 / 16) := by
-      rw [← sq_abs]; nlinarith [abs_nonneg x]
-    have hb : 0 ≤ 1 + x / 2 - x ^ 2 / 2 := by nlinarith
-    rw [hr]
-    calc 1 + x / 2 - x ^ 2 / 2 = √((1 + x / 2 - x ^ 2 / 2) ^ 2) := (Real.sqrt_sq hb).symm
-      _ ≤ √(1 + x) := Real.sqrt_le_sqrt (by nlinarith [sq_nonneg x, sq_abs x, abs_nonneg x])
-  have hr12 : 1 / 2 ≤ r := by nlinarith [sq_abs x, abs_nonneg x]
-  have hr2 : r ≤ 2 := by linarith
-  have hexp := transportCost_le t hr12 hr2
+    rw [hr]; exact le_sqrt_of_sq_le (by nlinarith [sq_nonneg x, sq_abs x, abs_nonneg x])
+  have hr1 : (r - 1) ^ 2 ≤ (9 / 4 * (τ * R)) ^ 2 :=
+    sq_le_sq' (by linarith [neg_abs_le x]) (by linarith [le_abs_self x, abs_nonneg x])
+  -- The second-order expansion of the transport cost around `r = 1`.
+  have hψ := (logisticEnvelope_pos t).le
   have hh0 := softplusEntropy_nonneg t
-  have hh2 := softplusEntropy_le_envelope t
-  have hψ : 0 ≤ logisticEnvelope t := by unfold logisticEnvelope; positivity
-  -- The linear term.
-  have hlin : (r - 1) * softplusEntropy t ≤
-      -(τ * a) * softplusEntropy t + (τ * R) ^ 2 * logisticEnvelope t := by
-    have h1 : (r - 1) * softplusEntropy t ≤ x / 2 * softplusEntropy t :=
-      mul_le_mul_of_nonneg_right (by linarith) hh0
-    have h2 : x / 2 = -(τ * a) + τ ^ 2 * ρ ^ 2 / 2 := by rw [hx]; ring
-    have h3 : τ ^ 2 * ρ ^ 2 / 2 * softplusEntropy t ≤ (τ * R) ^ 2 * logisticEnvelope t := by
-      have : τ ^ 2 * ρ ^ 2 ≤ (τ * R) ^ 2 := by
-        rw [mul_pow]; exact mul_le_mul_of_nonneg_left hρ2 (sq_nonneg τ)
-      have h4 : τ ^ 2 * ρ ^ 2 / 2 * softplusEntropy t ≤
-          (τ * R) ^ 2 / 2 * (2 * logisticEnvelope t) :=
-        mul_le_mul (by linarith) hh2 hh0 (by positivity)
-      linarith
-    rw [h2] at h1
-    nlinarith
-  -- The quadratic term.
-  have hquad :
-      4 * (r - 1) ^ 2 * logisticEnvelope t ≤ 81 / 4 * (τ * R) ^ 2 * logisticEnvelope t := by
-    have habs : |r - 1| ≤ |x| := by
-      rw [abs_le]
-      constructor
-      · have hx2 : x ^ 2 ≤ |x| * (9 / 16) := by rw [← sq_abs]; nlinarith [abs_nonneg x]
-        nlinarith
-      · linarith
-    have hsq : (r - 1) ^ 2 ≤ (9 / 4 * (τ * R)) ^ 2 := by
-      rw [← sq_abs]
-      exact pow_le_pow_left₀ (abs_nonneg _) (habs.trans hxabs) 2
-    nlinarith
-  calc transportCost r t
-      ≤ softplus t + (r - 1) * softplusEntropy t + 4 * (r - 1) ^ 2 * logisticEnvelope t := hexp
-    _ ≤ softplus t - τ * a * softplusEntropy t + 25 * τ ^ 2 * R ^ 2 * logisticEnvelope t := by
-        nlinarith
+  linarith [transportCost_le t (r := r) (by linarith [neg_abs_le x]) (by linarith [le_abs_self x]),
+    mul_le_mul_of_nonneg_right (by linarith : r - 1 ≤ -(τ * a) + τ ^ 2 * ρ ^ 2 / 2) hh0,
+    mul_le_mul hτρ (softplusEntropy_le_envelope t) hh0 (by positivity),
+    mul_le_mul_of_nonneg_right hr1 hψ, mul_nonneg (sq_nonneg (τ * R)) hψ]
 
 /-! ### Choosing the biases -/
 
@@ -283,14 +238,11 @@ private theorem exists_good_bias {K : Type*} [Field K] {d L : ℕ} (hd : 0 < d) 
   simp only [hEq] at hunion ⊢
   set N := (Fintype.card (Fin d → Fin (d ^ 2)) : ℝ)
   have hN : 0 < N := by simp only [N]; exact_mod_cast Fintype.card_pos
-  have hbiasOf (θ : Fin d → Fin (d ^ 2)) (i : Fin d) : biasOf d θ i = g (θ i) := rfl
   have hh0 (t : ℝ) := softplusEntropy_nonneg t
   have hh1 (t : ℝ) := softplusEntropy_le_one t
-  have hψ0 (t : ℝ) : 0 ≤ logisticEnvelope t := by unfold logisticEnvelope; positivity
-  have hψpos (t : ℝ) : 0 < logisticEnvelope t := by unfold logisticEnvelope; positivity
   have hμ0 : 0 ≤ μ := hμ ▸ expect_nonneg fun ℓ _ => hh0 _
   have hμ1 : μ ≤ 1 := hμ ▸ expect_le univ_nonempty fun ℓ _ => hh1 _
-  have hE : 0 < E := hEq ▸ expect_pos (fun ℓ _ => hψpos _) univ_nonempty
+  have hE : 0 < E := hEq ▸ expect_pos (fun ℓ _ => logisticEnvelope_pos _) univ_nonempty
   have hμE : μ ≤ 2 * E := by
     rw [← hμ, ← hEq, mul_expect]
     exact expect_le_expect fun ℓ _ => softplusEntropy_le_envelope _
@@ -309,31 +261,19 @@ private theorem exists_good_bias {K : Type*} [Field K] {d L : ℕ} (hd : 0 < d) 
       (fun i => by
         simp only [f, ← mul_expect, expect_sub_distrib, Fintype.expect_const, hμ, sub_self,
           mul_zero, le_refl])
-      (fun i ℓ => by
-        have h1 : |μ - softplusEntropy (g ℓ)| ≤ 1 := by
-          rw [abs_le]; constructor <;> linarith [hh0 (g ℓ), hh1 (g ℓ)]
-        calc f i ℓ ≤ |f i ℓ| := le_abs_self _
-          _ = |P.pairing j i| * |μ - softplusEntropy (g ℓ)| := abs_mul _ _
-          _ ≤ √R2 * 1 := mul_le_mul (hρ i) h1 (abs_nonneg _) (Real.sqrt_nonneg _)
-          _ = √R2 := mul_one _)
+      (fun i ℓ => (le_abs_self _).trans <| (abs_mul _ _).trans_le <|
+        (mul_le_of_le_one_right (abs_nonneg _) (abs_le.mpr
+          ⟨by linarith [hh1 (g ℓ)], by linarith [hh0 (g ℓ)]⟩)).trans (hρ i))
       (fun i => by
-        have ha2 : P.pairing j i ^ 2 ≤ R2 := by
-          rw [← sq_abs]
-          calc |P.pairing j i| ^ 2 ≤ √R2 ^ 2 := pow_le_pow_left₀ (abs_nonneg _) (hρ i) 2
-            _ = R2 := Real.sq_sqrt hR20
-        have hpt (ℓ : Fin (d ^ 2)) : f i ℓ ^ 2 ≤ R2 * (μ + softplusEntropy (g ℓ)) := by
-          have h0 := hh0 (g ℓ)
-          have h1 := hh1 (g ℓ)
-          have hsq : (μ - softplusEntropy (g ℓ)) ^ 2 ≤ μ + softplusEntropy (g ℓ) := by nlinarith
-          calc f i ℓ ^ 2 = P.pairing j i ^ 2 * (μ - softplusEntropy (g ℓ)) ^ 2 := by
-                simp only [f]; ring
-            _ ≤ R2 * (μ + softplusEntropy (g ℓ)) :=
-                mul_le_mul ha2 hsq (sq_nonneg _) hR20
+        have ha2 : P.pairing j i ^ 2 ≤ R2 := (sq_le_sq.mpr ((P.abs_pairing_le j i).trans
+          (le_abs_self _))).trans (hR2 j i)
         calc 𝔼 ℓ, f i ℓ ^ 2 ≤ 𝔼 ℓ, R2 * (μ + softplusEntropy (g ℓ)) :=
-              expect_le_expect fun ℓ _ => hpt ℓ
+              expect_le_expect fun ℓ _ => by
+                rw [mul_pow]; refine mul_le_mul ha2 ?_ (sq_nonneg _) hR20
+                nlinarith [hh0 (g ℓ), hh1 (g ℓ)]
           _ = R2 * (2 * μ) := by
               rw [← mul_expect, expect_add_distrib, Fintype.expect_const, hμ]; ring
-          _ ≤ 4 * R2 * E := by nlinarith)
+          _ ≤ 4 * R2 * E := by linarith [mul_le_mul_of_nonneg_left hμE hR20])
     simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at hB
     refine le_trans (Nat.cast_le.mpr (card_le_card fun θ hθ => ?_)) hB
     simp only [bad, mem_filter, mem_univ, true_and] at hθ ⊢
@@ -341,29 +281,21 @@ private theorem exists_good_bias {K : Type*} [Field K] {d L : ℕ} (hd : 0 < d) 
         μ * ∑ i, P.pairing j i - ∑ i, P.pairing j i * softplusEntropy (g (θ i)) := by
       simp only [f, mul_sub, sum_sub_distrib, mul_sum]
       congr 1; exact sum_congr rfl fun i _ => by ring
-    rw [hsum]
-    have := hmean j
-    linarith
+    linarith [hmean j]
   -- Markov for the envelope.
   let badψ : Finset Θ := {θ | 8 * d * E < ∑ i, logisticEnvelope (g (θ i))}
   have hbadψ : (badψ.card : ℝ) ≤ N / 8 := by
     have hM := card_filter_mul_le_sum (univ : Finset Θ)
       (fun θ => 8 * d * E < ∑ i, logisticEnvelope (g (θ i)))
       (fun θ => ∑ i, logisticEnvelope (g (θ i))) (m := 8 * d * E)
-      (fun θ _ => sum_nonneg fun i _ => hψ0 _) (fun θ _ h => h.le)
-    have hsum : ∑ θ : Θ, ∑ i, logisticEnvelope (g (θ i)) = N * (d * E) := by
-      rw [sum_comm]
-      have (i : Fin d) : ∑ θ : Θ, logisticEnvelope (g (θ i)) = N * E := by
-        have h := expect_comp_apply (G := Fin (d ^ 2)) (fun ℓ => logisticEnvelope (g ℓ)) i
-        rw [hEq, Finset.expect_eq_sum_div_card, card_univ, div_eq_iff hN.ne'] at h
-        rw [h]; ring
-      simp only [this, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-      ring
-    rw [hsum] at hM
-    have hdE : 0 < (d : ℝ) * E := by positivity
-    have hM' : (badψ.card : ℝ) * (8 * d * E) ≤ N * (d * E) := hM
+      (fun θ _ => sum_nonneg fun i _ => (logisticEnvelope_pos _).le) (fun θ _ h => h.le)
+    rw [← Fintype.card_mul_expect (fun θ : Θ => ∑ i, logisticEnvelope (g (θ i))),
+      expect_sum_comm] at hM
+    have hψ (i : Fin d) : 𝔼 θ : Θ, logisticEnvelope (g (θ i)) = E :=
+      (expect_comp_apply (fun ℓ => logisticEnvelope (g ℓ)) i).trans hEq
+    simp only [hψ, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at hM
     rw [le_div_iff₀ (by norm_num : (0 : ℝ) < 8)]
-    nlinarith
+    exact le_of_mul_le_mul_right (by linarith) (by positivity : (0 : ℝ) < d * E)
   -- Counting.
   classical
   let good : Finset Θ := {θ | ∃ v : Fin d → K, Function.Injective v ∧
@@ -378,8 +310,7 @@ private theorem exists_good_bias {K : Type*} [Field K] {d L : ℕ} (hd : 0 < d) 
   have hlt : ((univ.biUnion bad ∪ badψ).card : ℝ) < good.card := by
     have h2 : ((univ.biUnion bad ∪ badψ).card : ℝ) ≤ (univ.biUnion bad).card + badψ.card := by
       exact_mod_cast card_union_le _ _
-    have hXL : L * X ≤ 1 / 4 := hunion
-    nlinarith
+    linarith [mul_le_mul_of_nonneg_right (hunion : L * X ≤ 1 / 4) hN.le]
   obtain ⟨θ, hθg, hθb⟩ := exists_mem_notMem_of_card_lt_card (by exact_mod_cast hlt)
   simp only [good, mem_filter, mem_univ, true_and] at hθg
   simp only [mem_union, mem_biUnion, mem_univ, true_and, bad, badψ, mem_filter, not_or,
@@ -388,37 +319,21 @@ private theorem exists_good_bias {K : Type*} [Field K] {d L : ℕ} (hd : 0 < d) 
 
 /-! ### Asymptotics -/
 
-/-- Every power of `y = log (2 d) ^ (1/4)` is eventually at most every power of `x = √d`:
-`A y^k ≤ x^j` for every large `d`. -/
-private theorem eventually_mul_pow_le (A : ℝ) (k j : ℕ) (hj : 0 < j) :
-    ∀ᶠ d : ℕ in atTop, A * (log (2 * d) ^ (1 / 4 : ℝ)) ^ k ≤ √(d : ℝ) ^ j := by
-  have hε : (0 : ℝ) < j / 2 := by positivity
-  have h1 : (fun x : ℝ => log (2 * x) ^ ((k : ℝ) / 4)) =o[atTop] fun x => (2 * x) ^ ((j : ℝ) / 2) :=
-    (isLittleO_log_rpow_rpow_atTop ((k : ℝ) / 4) hε).comp_tendsto
-      (tendsto_id.const_mul_atTop (by norm_num))
-  have h2 : (fun x : ℝ => (2 * x) ^ ((j : ℝ) / 2)) =O[atTop] fun x => x ^ ((j : ℝ) / 2) := by
-    refine Asymptotics.IsBigO.of_bound ((2 : ℝ) ^ ((j : ℝ) / 2)) ?_
-    filter_upwards [eventually_ge_atTop 0] with x hx
-    rw [mul_rpow (by norm_num) hx, norm_mul, Real.norm_of_nonneg (by positivity),
-      Real.norm_of_nonneg (by positivity)]
-  have h3 := ((h1.trans_isBigO h2).def (by positivity : (0 : ℝ) < 1 / (|A| + 1)))
-  have h4 := (tendsto_natCast_atTop_atTop (R := ℝ)).eventually
-    (h3.and ((eventually_ge_atTop (1 : ℝ))))
-  filter_upwards [h4] with d ⟨hd, hd1⟩
-  have hlog : 0 ≤ log (2 * (d : ℝ)) := log_nonneg (by linarith)
-  have hy : (log (2 * d) ^ (1 / 4 : ℝ)) ^ k = log (2 * (d : ℝ)) ^ ((k : ℝ) / 4) := by
-    rw [← rpow_natCast, ← rpow_mul hlog]; ring_nf
-  have hx : √(d : ℝ) ^ j = (d : ℝ) ^ ((j : ℝ) / 2) := by
-    rw [sqrt_eq_rpow, ← rpow_natCast, ← rpow_mul (Nat.cast_nonneg d)]; ring_nf
-  rw [hy, hx]
-  rw [Real.norm_of_nonneg (rpow_nonneg hlog _), Real.norm_of_nonneg (by positivity)] at hd
-  have hA : A ≤ |A| + 1 := by linarith [le_abs_self A]
-  have hpos : 0 < |A| + 1 := by positivity
-  calc A * log (2 * (d : ℝ)) ^ ((k : ℝ) / 4) ≤ (|A| + 1) * log (2 * (d : ℝ)) ^ ((k : ℝ) / 4) :=
-        mul_le_mul_of_nonneg_right hA (rpow_nonneg hlog _)
-    _ ≤ (|A| + 1) * (1 / (|A| + 1) * (d : ℝ) ^ ((j : ℝ) / 2)) :=
-        mul_le_mul_of_nonneg_left hd hpos.le
-    _ = (d : ℝ) ^ ((j : ℝ) / 2) := by field_simp
+/-- Every power of `y = log (2 d) ^ (1/4)` is eventually small next to `x = √d`: `A y^k ≤ ε x` for
+every large `d`. -/
+private theorem eventually_mul_pow_le (A : ℝ) (k : ℕ) {ε : ℝ} (hε : 0 < ε) :
+    ∀ᶠ d : ℕ in atTop, A * (log (2 * d) ^ (1 / 4 : ℝ)) ^ k ≤ ε * √(d : ℝ) := by
+  have h := ((isLittleO_log_rpow_rpow_atTop (1 / 4 * k) one_half_pos).comp_tendsto
+    (tendsto_id.const_mul_atTop two_pos)).const_mul_left A
+  filter_upwards [tendsto_natCast_atTop_atTop.eventually
+    ((h.def (half_pos hε)).and (eventually_ge_atTop 1))] with d ⟨hd, hd1⟩
+  simp only [Function.comp_apply, id_eq, ← sqrt_eq_rpow, sqrt_mul zero_le_two] at hd
+  rw [norm_of_nonneg (by positivity : (0 : ℝ) ≤ √2 * √(d : ℝ))] at hd
+  rw [← rpow_natCast, ← rpow_mul (log_nonneg (by linarith))]
+  have := mul_le_mul_of_nonneg_right sqrt_two_lt_three_halves.le
+    (mul_nonneg hε.le (sqrt_nonneg (d : ℝ)))
+  linarith [le_norm_self (A * log (2 * (d : ℝ)) ^ (1 / 4 * (k : ℝ))),
+    mul_nonneg hε.le (sqrt_nonneg (d : ℝ))]
 
 /-! ### The cut bound -/
 
@@ -433,344 +348,176 @@ theorem noPortsCutBound_of_noPortsSources {K : Type*} [Field K] (S : NoPortsSour
     NoPortsCutBound K := by
   obtain ⟨hK, c, hc, Cr, hCr, Cs, hCs, B, hB, hcert⟩ := S
   refine ⟨hK, ?_⟩
-  set K0 : ℝ := 96 * 1600 ^ 2 * Cr / c ^ 2 with hK0def
-  have hK0 : 0 ≤ K0 := by positivity
-  set A0 : ℝ := 320000 * B + 3840000 * Cr with hA0
-  have hA00 : 0 ≤ A0 := by positivity
-  set η : ℝ := min (1 / 2) (min (c / (3200 * (1200 * Cr + Cs + 1))) (1 / (2 * (K0 + 1))))
-    with hηdef
-  have hη0 : 0 < η := lt_min (by norm_num) (lt_min (by positivity) (by positivity))
-  have hη2 : η ≤ 1 / 2 := min_le_left _ _
-  have hηc : η ≤ c / (3200 * (1200 * Cr + Cs + 1)) := (min_le_right _ _).trans (min_le_left _ _)
-  have hηK : η ≤ 1 / (2 * (K0 + 1)) := (min_le_right _ _).trans (min_le_right _ _)
+  -- `96 · 1600² Cr` is the constant of the union bound.
+  obtain ⟨η, hη0, hη2, hηc, hηK⟩ : ∃ η : ℝ, 0 < η ∧ η ≤ 1 / 2 ∧
+      η * (3200 * (1200 * Cr + Cs + 1)) ≤ c ∧ η * (2 * (96 * 1600 ^ 2 * Cr + 1)) ≤ c := by
+    refine ⟨min (1 / 2) (min (c / (3200 * (1200 * Cr + Cs + 1)))
+      (c / (2 * (96 * 1600 ^ 2 * Cr + 1)))), by positivity, min_le_left _ _, ?_, ?_⟩ <;>
+    rw [← le_div_iff₀ (by positivity)]
+    exacts [(min_le_right _ _).trans (min_le_left _ _), (min_le_right _ _).trans (min_le_right _ _)]
   refine ⟨η, hη0, ?_⟩
-  filter_upwards [eventually_mul_pow_le (32 * Cr) 1 1 one_pos,
-    eventually_mul_pow_le (32 * Cr) 10 2 two_pos,
-    eventually_mul_pow_le (8 * K0) 7 1 one_pos,
-    eventually_mul_pow_le (4 * K0) 12 2 two_pos,
-    eventually_mul_pow_le (128 / 9 * 1600 ^ 2 * Cr / c ^ 2) 12 1 one_pos,
-    eventually_mul_pow_le 1 4 1 one_pos,
-    eventually_mul_pow_le ((A0 + 1) / c) 11 1 one_pos,
-    eventually_mul_pow_le 400 4 4 four_pos,
-    eventually_ge_atTop 4, hcert] with d F1 F2 F3 F4 F5 F6 F7 F9 hd4 hcert' heven L hrep
-  by_contra hlt
-  push Not at hlt
+  filter_upwards [eventually_mul_pow_le (32 * Cr) 10 one_pos,
+    eventually_mul_pow_le (8 * (96 * 1600 ^ 2 * Cr)) 12 (pow_pos hc 2),
+    eventually_mul_pow_le (320000 * B + 3840000 * Cr + 1) 11 hc,
+    eventually_mul_pow_le 400 4 one_pos, eventually_ge_atTop 4, hcert]
+    with d F1 F2 F3 F4 hd4 hcert' heven L hrep
+  by_contra! hlt
   obtain ⟨P, ⟨hρ2, hlamp, hprice⟩, hbias⟩ := hcert' L heven hrep
   have hd : (4 : ℝ) ≤ d := by exact_mod_cast hd4
-  have hdpos : (0 : ℝ) < d := by linarith only [hd]
-  -- Opaque notation: `m = log (2 d) = y⁴`, `x = √d`, `q = log (2 L)`.
-  obtain ⟨m, hm⟩ : ∃ m, log (2 * (d : ℝ)) = m := ⟨_, rfl⟩
-  obtain ⟨x, hx⟩ : ∃ x, √(d : ℝ) = x := ⟨_, rfl⟩
-  obtain ⟨q, hq⟩ : ∃ q, log (2 * (L : ℝ)) = q := ⟨_, rfl⟩
-  obtain ⟨y, hy⟩ : ∃ y, m ^ (1 / 4 : ℝ) = y := ⟨_, rfl⟩
-  rw [hm, hy, hx] at F1 F2 F3 F4 F5 F6 F7 F9
-  rw [hm, hq, hx] at hlt
-  simp only [hm, hq] at hρ2 hlamp hprice
-  have hbR : biasRange d = 100 * m := by rw [biasRange, hm]
-  have hx2 : x ^ 2 = d := by rw [← hx]; exact Real.sq_sqrt hdpos.le
-  have hx0 : 0 ≤ x := by rw [← hx]; exact Real.sqrt_nonneg _
-  have hx1 : 2 ≤ x := by nlinarith only [hx2, hx0, hd]
-  have hm1 : 1 ≤ m := by
-    rw [← hm, Real.le_log_iff_exp_le (by positivity)]
-    have := exp_one_lt_d9
-    linarith only [this, hd]
-  have hm0 : 0 ≤ m := by linarith only [hm1]
+  -- Opaque notation: `log (2 d) = y⁴`, `x = √d`, `q = log (2 L)`.
+  generalize hm : log (2 * (d : ℝ)) = m at F1 F2 F3 F4 hlt hρ2 hlamp hprice
+  generalize hy : m ^ (1 / 4 : ℝ) = y at F1 F2 F3 F4
+  generalize hx : √(d : ℝ) = x at F1 F2 F3 F4 hlt
+  generalize hq : log (2 * (L : ℝ)) = q at hlt hρ2 hprice
+  have hx2 : x ^ 2 = d := hx ▸ sq_sqrt (by positivity)
+  have hx0 : 0 ≤ x := hx ▸ sqrt_nonneg _
+  have hx1 : 2 ≤ x := hx ▸ le_sqrt_of_sq_le (by norm_num; linarith)
+  have hm0 : 0 ≤ m := by rw [← hm]; exact log_nonneg (by linarith)
   have hy4 : y ^ 4 = m := by rw [← hy, ← rpow_natCast, ← rpow_mul hm0]; norm_num
-  have hy1 : 1 ≤ y := by rw [← hy]; exact one_le_rpow hm1 (by norm_num)
-  have hy0 : 0 < y := by linarith only [hy1]
-  have hm54 : m ^ (5 / 4 : ℝ) = y ^ 5 := by rw [← hy, ← rpow_natCast, ← rpow_mul hm0]; norm_num
-  have hsqm : √m = y ^ 2 := by
-    rw [← hy, ← rpow_natCast, ← rpow_mul hm0, sqrt_eq_rpow]; norm_num
-  have hlogd : log d ≤ m := by rw [← hm]; exact log_le_log hdpos (by linarith only [hd])
+  have hm1 : 1 ≤ m := by
+    rw [← hm, le_log_iff_exp_le (by positivity)]; linarith [exp_one_lt_d9]
+  have hy1 : 1 ≤ y := hy ▸ one_le_rpow hm1 (by norm_num)
+  subst hy4
+  have hy0 : 0 ≤ y := by linarith
+  have hm54 : (y ^ 4) ^ (5 / 4 : ℝ) = y ^ 5 := by
+    rw [← rpow_natCast, ← rpow_mul hy0]; norm_num
+  have hsqm : √(y ^ 4) = y ^ 2 := by rw [show y ^ 4 = (y ^ 2) ^ 2 by ring, sqrt_sq (by positivity)]
+  rw [hm54] at hlt
+  simp only [hsqm] at hlamp hprice
+  have hlogd : log d ≤ y ^ 4 := hm ▸ log_le_log (by positivity) (by linarith)
+  have hbR : biasRange d = 100 * y ^ 4 := by rw [biasRange, hm]
   -- At least one cut.
   obtain ⟨j0, -⟩ := hprice 0 (fun i => Infinite.natEmbedding K i)
     ((Infinite.natEmbedding K).injective.comp Fin.val_injective) 0 le_rfl fun _ _ => by simp
-  have hL1 : (1 : ℝ) ≤ L := by
-    exact_mod_cast Nat.one_le_iff_ne_zero.mpr (by rintro rfl; exact j0.elim0)
-  have hq0 : 0 < q := by rw [← hq]; exact log_pos (by linarith only [hL1])
-  have hexpq : exp q = 2 * L := by rw [← hq]; exact exp_log (by linarith only [hL1])
-  rw [hm54] at hlt
-  have hy5 : 1 ≤ y ^ 5 := one_le_pow₀ hy1
+  have hL : (1 : ℝ) ≤ L := Nat.one_le_cast.mpr j0.pos
+  have hq0 : 0 ≤ q := hq ▸ log_nonneg (by linarith)
   have hqx : q ≤ x / 2 := by
-    have h1 := mul_le_mul_of_nonneg_left hy5 hq0.le
-    have h2 := mul_le_mul_of_nonneg_right hη2 hx0
-    linarith only [h1, h2, hlt]
-  have hyq : y ^ 6 * q ≤ η * x * y := by
-    have := mul_le_mul_of_nonneg_right hlt.le hy0.le
-    calc y ^ 6 * q = y ^ 5 * q * y := by ring
-      _ ≤ η * x * y := this
-  -- The grid averages: `E ≤ 6 / m` and `μ ≥ 1 / (800 m)`.
-  have hF9 : 400 * m ≤ x ^ 4 := by rw [← hy4]; exact F9
-  obtain ⟨k, hk⟩ := heven
-  have hk0 : 0 < k := by omega
-  have hdp : d ^ 2 = 2 * (2 * k ^ 2) := by rw [hk]; ring
-  have hp0 : 0 < 2 * k ^ 2 := by positivity
-  have hpR : ((2 * k ^ 2 : ℕ) : ℝ) = x ^ 4 / 2 := by
-    have h1 : (d : ℝ) = 2 * k := by rw [hk]; push_cast; ring
-    have h2 : x ^ 4 = (d : ℝ) ^ 2 := by rw [← hx2]; ring
-    rw [h2, h1]; push_cast; ring
-  obtain ⟨E, hEdef⟩ : ∃ E,
-      𝔼 ℓ : Fin (d ^ 2), logisticEnvelope (midpointGrid (d ^ 2) (biasRange d) ℓ) = E :=
+    linarith [mul_le_mul_of_nonneg_left (one_le_pow₀ hy1 : 1 ≤ y ^ 5) hq0,
+      mul_le_mul_of_nonneg_right hη2 hx0]
+  -- The grid averages: `E ≤ 6 / y⁴` and `μ ≥ 1 / (800 y⁴)`.
+  have hx4 : 400 * y ^ 4 ≤ x ^ 4 := by linarith [le_self_pow₀ (by linarith : 1 ≤ x) four_ne_zero]
+  obtain ⟨p, hp⟩ := (heven.pow_of_ne_zero two_ne_zero).two_dvd
+  have hpR : (p : ℝ) = x ^ 4 / 2 := by
+    have : (d : ℝ) ^ 2 = 2 * p := by exact_mod_cast hp
+    rw [show x ^ 4 = (x ^ 2) ^ 2 by ring, hx2]; linarith
+  have hp0 : 0 < p := by exact_mod_cast (by rw [hpR]; positivity : (0 : ℝ) < p)
+  obtain ⟨E, hEdef⟩ :
+      ∃ E, 𝔼 ℓ : Fin (d ^ 2), logisticEnvelope (midpointGrid (d ^ 2) (biasRange d) ℓ) = E :=
     ⟨_, rfl⟩
-  have hEpos : 0 < E := by
-    have : NeZero (d ^ 2) := ⟨by positivity⟩
-    rw [← hEdef]
-    exact expect_pos (fun ℓ _ => by unfold logisticEnvelope; positivity) univ_nonempty
-  have hE6 : E ≤ 6 / m := by
-    have key : ∀ n : ℕ, n = 2 * (2 * k ^ 2) →
-        𝔼 ℓ : Fin n, logisticEnvelope (midpointGrid n (biasRange d) ℓ) ≤
-          64 * (1 / ((2 * k ^ 2 : ℕ) : ℝ) + 4 / biasRange d) := by
-      rintro n rfl
-      exact expect_logisticEnvelope_le hp0 (by rw [hbR]; positivity)
-    have h0 := key (d ^ 2) hdp
-    rw [hEdef, hpR, hbR] at h0
-    have hx4 : 0 < x ^ 4 := by positivity
-    have h3 : 64 * (1 / (x ^ 4 / 2) + 4 / (100 * m)) = 128 / x ^ 4 + 64 * 4 / (100 * m) := by
-      field_simp; ring
-    have h1 : 128 / x ^ 4 ≤ 128 / (400 * m) :=
-      div_le_div_of_nonneg_left (by norm_num) (by positivity) hF9
-    have h2 : 128 / (400 * m) + 64 * 4 / (100 * m) ≤ 6 / m := by
-      rw [div_add_div _ _ (by positivity) (by positivity), div_le_div_iff₀ (by positivity)
-        (by positivity)]
-      nlinarith only [hm1]
-    linarith only [h0, h1, h2, h3]
-  have hμ : 1 / (800 * m) ≤
+  have hE0 : 0 ≤ E := hEdef ▸ expect_nonneg fun ℓ _ => (logisticEnvelope_pos _).le
+  have hEy : E * y ^ 4 ≤ 6 := by
+    have h := expect_logisticEnvelope_le hp0 (M := biasRange d) (by rw [hbR]; positivity)
+    rw [← hp, hEdef, hbR] at h
+    calc E * y ^ 4 ≤ 64 * (1 / (200 * y ^ 4) + 4 / (100 * y ^ 4)) * y ^ 4 := by
+          gcongr; exact h.trans (by gcongr; linarith)
+      _ ≤ 6 := by field_simp; norm_num
+  have hμ : 1 / (800 * y ^ 4) ≤
       𝔼 ℓ : Fin (d ^ 2), softplusEntropy (midpointGrid (d ^ 2) (biasRange d) ℓ) := by
-    have key : ∀ n : ℕ, n = 2 * (2 * k ^ 2) →
-        1 / (8 * biasRange d) ≤ 𝔼 ℓ : Fin n, softplusEntropy (midpointGrid n (biasRange d) ℓ) := by
-      rintro n rfl
-      exact inv_eight_mul_le_expect_softplusEntropy (by linarith only [hbR, hm1])
-        (by linarith only [hpR, hbR, hF9])
-    have h0 := key (d ^ 2) hdp
-    have h800 : 1 / (800 * m) = 1 / (8 * biasRange d) := by
-      rw [hbR, ← mul_assoc]; norm_num
-    rw [h800]
-    exact h0
-  -- The parameters.
-  obtain ⟨R2, hR2⟩ : ∃ R2, Cr * (m + q) = R2 := ⟨_, rfl⟩
+    rw [hp, show 800 * y ^ 4 = 8 * biasRange d by rw [hbR]; ring]
+    exact inv_eight_mul_le_expect_softplusEntropy (by rw [hbR]; linarith)
+      (by rw [hpR, hbR]; linarith)
+  -- The parameters: the squared radius `R2`, the saving `T` and the displacement `τ`.
+  obtain ⟨R2, hR2⟩ : ∃ R2, Cr * (y ^ 4 + q) = R2 := ⟨_, rfl⟩
   have hR2pos : 0 < R2 := by rw [← hR2]; positivity
   obtain ⟨T, hT⟩ : ∃ T, c * x ^ 2 / (1600 * y ^ 6) = T := ⟨_, rfl⟩
-  have hT0 : 0 ≤ T := by rw [← hT]; positivity
+  have hT0 : 0 < T := by rw [← hT]; positivity
   have hTy : T * (1600 * y ^ 6) = c * x ^ 2 := by rw [← hT]; field_simp
   obtain ⟨τ, hτ⟩ : ∃ τ, y ^ 3 / x = τ := ⟨_, rfl⟩
   have hτ0 : 0 ≤ τ := by rw [← hτ]; positivity
   have hτx : τ * x = y ^ 3 := by rw [← hτ]; field_simp
   -- The displacement is small: `τ √R2 ≤ 1/4`.
   have hτR : τ * √R2 ≤ 1 / 4 := by
-    have hF1 : 32 * Cr * y ≤ x := by simpa only [pow_one] using F1
-    have hsq : τ ^ 2 * R2 * x ^ 2 ≤ x ^ 2 / 16 := by
-      have hτ2 : τ ^ 2 * x ^ 2 = y ^ 6 := by
-        calc τ ^ 2 * x ^ 2 = (τ * x) ^ 2 := by ring
-          _ = y ^ 6 := by rw [hτx]; ring
-      have h1 : Cr * (y ^ 6 * q) ≤ Cr * (η * x * y) := mul_le_mul_of_nonneg_left hyq hCr.le
-      have h3 : η * (Cr * y) ≤ 1 / 2 * (Cr * y) :=
-        mul_le_mul_of_nonneg_right hη2 (by positivity)
-      have h4 : x * (32 * Cr * y) ≤ x * x := mul_le_mul_of_nonneg_left hF1 hx0
-      have h5 : τ ^ 2 * R2 * x ^ 2 = Cr * y ^ 10 + Cr * (y ^ 6 * q) := by
-        rw [← hR2, ← hy4]; linear_combination (Cr * (y ^ 4 + q)) * hτ2
-      rw [h5]
-      nlinarith only [h1, h3, h4, F2, hx0]
-    have hsq' : τ ^ 2 * R2 ≤ 1 / 16 := by
-      have hx2pos : 0 < x ^ 2 := by positivity
-      nlinarith only [hsq, hx2pos]
-    calc τ * √R2 = √(τ ^ 2 * R2) := by
-          rw [Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq hτ0]
-      _ ≤ √(1 / 16) := Real.sqrt_le_sqrt hsq'
-      _ = 1 / 4 := by
-          rw [show (1 / 16 : ℝ) = (1 / 4) ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
-  have hEy : E * y ^ 4 ≤ 6 := by
-    rw [hy4]; have := mul_le_mul_of_nonneg_right hE6 hm0
-    rwa [div_mul_cancel₀ _ (by linarith only [hm1])] at this
-  -- The union bound over the cuts: `L e^{-T² / (2 (4 d R² E + R T / 3))} ≤ 1/4`.
-  have hcore : K0 * ((q + 1) * (y ^ 4 + q) * y ^ 8) ≤ x ^ 2 := by
-    have hη1 : η ≤ 1 := by linarith only [hη2]
-    have hK0η : K0 * η ^ 2 ≤ 1 / 4 := by
-      have h1 : η * (2 * (K0 + 1)) ≤ 1 := by
-        rw [← le_div_iff₀ (by positivity)]; simpa using hηK
-      nlinarith only [h1, hK0, hη0]
-    have hq2 : y ^ 8 * q ^ 2 ≤ η ^ 2 * x ^ 2 := by
-      have h1 : (y ^ 5 * q) ^ 2 ≤ (η * x) ^ 2 :=
-        pow_le_pow_left₀ (by positivity) hlt.le 2
-      have h2 : y ^ 8 ≤ y ^ 10 := pow_le_pow_right₀ hy1 (by norm_num)
-      nlinarith only [h1, h2, sq_nonneg q]
-    have hq12 : y ^ 12 * q ≤ η * x * y ^ 7 := by
-      have := mul_le_mul_of_nonneg_right hlt.le (by positivity : (0 : ℝ) ≤ y ^ 7)
-      linarith only [this, show y ^ 12 * q = y ^ 5 * q * y ^ 7 by ring]
-    have hq8 : y ^ 8 * q ≤ η * x * y ^ 7 := by
-      have h1 : y ^ 8 * q ≤ y ^ 12 * q :=
-        mul_le_mul_of_nonneg_right (pow_le_pow_right₀ hy1 (by norm_num)) hq0.le
-      linarith only [h1, hq12]
-    have hF3 : 8 * K0 * y ^ 7 ≤ x := by simpa only [pow_one] using F3
-    have h7 : K0 * (η * x * y ^ 7) ≤ x ^ 2 / 16 := by
-      have h1 : x * (8 * K0 * y ^ 7) ≤ x * x := mul_le_mul_of_nonneg_left hF3 hx0
-      have h2 : η * (K0 * x * y ^ 7) ≤ 1 / 2 * (K0 * x * y ^ 7) :=
-        mul_le_mul_of_nonneg_right hη2 (by positivity)
-      nlinarith only [h1, h2]
-    have h8 : K0 * (y ^ 8 * q ^ 2) ≤ x ^ 2 / 4 := by
-      have := mul_le_mul_of_nonneg_left hq2 hK0
-      nlinarith only [this, hK0η, sq_nonneg x]
-    have hexp : (q + 1) * (y ^ 4 + q) * y ^ 8 =
-        y ^ 12 * q + y ^ 8 * q ^ 2 + y ^ 12 + y ^ 8 * q := by ring
-    rw [hexp]
-    nlinarith only [h7, h8, F4, mul_le_mul_of_nonneg_left hq12 hK0,
-      mul_le_mul_of_nonneg_left hq8 hK0]
-  set D := 2 * (d * (4 * R2 * E) + √R2 * T / 3) with hD
-  have hDpos : 0 < D := by
-    have : 0 < (d : ℝ) * (4 * R2 * E) := by positivity
-    have : 0 ≤ √R2 * T / 3 := by positivity
-    rw [hD]; linarith
+    refine le_of_sq_le_sq ?_ (by norm_num)
+    rw [mul_pow, sq_sqrt hR2pos.le]
+    refine le_of_mul_le_mul_right ?_ (by positivity : 0 < x ^ 2)
+    rw [show τ ^ 2 * R2 * x ^ 2 = (τ * x) ^ 2 * R2 by ring, hτx, ← hR2]
+    have := mul_le_mul_of_nonneg_left hlt.le (by positivity : 0 ≤ Cr * y)
+    have := mul_le_mul_of_nonneg_left hη2 (by positivity : 0 ≤ Cr * y * x)
+    have := mul_le_mul_of_nonneg_left (le_self_pow₀ hy1 (by norm_num : 10 ≠ 0))
+      (by positivity : 0 ≤ Cr * x)
+    linarith [mul_le_mul_of_nonneg_right F1 hx0, mul_le_mul_of_nonneg_left hx1 hx0]
+  -- The union bound over the cuts: `L e^{-T² / (2 (4 d R2 E + √R2 T / 3))} ≤ 1/4`.
+  have hcore : 96 * 1600 ^ 2 * Cr * ((q + 1) * (y ^ 4 + q) * y ^ 8) ≤ c ^ 2 * x ^ 2 := by
+    have hη : 2 * (96 * 1600 ^ 2 * Cr) * η * (2 * η) ≤ c * c :=
+      mul_le_mul (by linarith) (by linarith [mul_nonneg hCr.le hη0.le]) (by positivity) hc.le
+    have := mul_le_mul_of_nonneg_left hlt.le (by positivity : 0 ≤ Cr * y ^ 7)
+    have := mul_le_mul_of_nonneg_left hη2 (by positivity : 0 ≤ Cr * y ^ 7 * x)
+    have := mul_le_mul_of_nonneg_left (pow_le_pow_right₀ hy1 (by norm_num : 7 ≤ 12))
+      (by positivity : 0 ≤ Cr * x)
+    have := mul_le_mul_of_nonneg_left (pow_le_pow_right₀ hy1 (by norm_num : 8 ≤ 12))
+      (by positivity : 0 ≤ Cr * q)
+    have := mul_le_mul_of_nonneg_left (pow_le_pow_right₀ hy1 (by norm_num : 8 ≤ 10))
+      (by positivity : 0 ≤ Cr * q ^ 2)
+    have := mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hlt.le 2) hCr.le
+    linarith [mul_le_mul_of_nonneg_right F2 hx0, mul_le_mul_of_nonneg_left hx1
+      (by positivity : 0 ≤ c ^ 2 * x), mul_le_mul_of_nonneg_right hη (sq_nonneg x),
+      sq_nonneg (c * x)]
   have hVT : 4 * (q + 1) * (d * (4 * R2 * E)) ≤ T ^ 2 := by
-    -- Clear the denominators `y⁴` and `(1600 y⁶)²`.
-    have hpos : 0 < y ^ 4 * (1600 * y ^ 6) ^ 2 := by positivity
-    have hc2 : K0 * c ^ 2 = 96 * 1600 ^ 2 * Cr := by rw [hK0def]; field_simp
-    have hL : 4 * (q + 1) * (d * (4 * R2 * E)) * (y ^ 4 * (1600 * y ^ 6) ^ 2) ≤
-        96 * 1600 ^ 2 * Cr * ((q + 1) * (y ^ 4 + q) * y ^ 8) * x ^ 2 * y ^ 4 := by
-      rw [← hx2, ← hR2, ← hy4]
-      have hEy' : E * y ^ 4 ≤ 6 := hEy
-      have hnn : 0 ≤ 16 * (q + 1) * x ^ 2 * (Cr * (y ^ 4 + q)) * (1600 * y ^ 6) ^ 2 := by
-        positivity
-      nlinarith only [mul_le_mul_of_nonneg_left hEy' hnn]
-    have hR : T ^ 2 * (y ^ 4 * (1600 * y ^ 6) ^ 2) = c ^ 2 * x ^ 4 * y ^ 4 := by
-      rw [show T ^ 2 * (y ^ 4 * (1600 * y ^ 6) ^ 2) = (T * (1600 * y ^ 6)) ^ 2 * y ^ 4 by ring,
-        hTy]; ring
-    have hmid : 96 * 1600 ^ 2 * Cr * ((q + 1) * (y ^ 4 + q) * y ^ 8) * x ^ 2 * y ^ 4 ≤
-        c ^ 2 * x ^ 4 * y ^ 4 := by
-      rw [← hc2]
-      have := mul_le_mul_of_nonneg_left hcore (by positivity : (0 : ℝ) ≤ c ^ 2 * x ^ 2 * y ^ 4)
-      nlinarith only [this]
-    exact le_of_mul_le_mul_right (by rw [hR]; exact hL.trans hmid) hpos
+    refine le_of_mul_le_mul_right ?_ (by positivity : 0 < (1600 * y ^ 6) ^ 2)
+    rw [show T ^ 2 * (1600 * y ^ 6) ^ 2 = (T * (1600 * y ^ 6)) ^ 2 by ring, hTy, ← hx2, ← hR2]
+    linarith [mul_le_mul_of_nonneg_left hEy
+      (by positivity : 0 ≤ 16 * (q + 1) * x ^ 2 * Cr * (y ^ 4 + q) * 1600 ^ 2 * y ^ 8),
+      mul_le_mul_of_nonneg_right hcore (sq_nonneg x)]
   have hRT : (q + 1) * √R2 ≤ 3 / 4 * T := by
-    have hF5 : 128 / 9 * 1600 ^ 2 * Cr / c ^ 2 * y ^ 12 ≤ x := by simpa only [pow_one] using F5
-    have hF6 : y ^ 4 ≤ x := by simpa only [one_mul, pow_one] using F6
-    have hsq : (q + 1) ^ 2 * R2 ≤ (3 / 4 * T) ^ 2 := by
-      have h1 : q + 1 ≤ x := by linarith only [hqx, hx1]
-      have h2 : y ^ 4 + q ≤ 2 * x := by linarith only [hqx, hF6, hx0]
-      have h3 : (q + 1) ^ 2 * R2 ≤ 8 * Cr * x ^ 3 := by
-        rw [← hR2]
-        have h4 : (q + 1) ^ 2 ≤ x ^ 2 := pow_le_pow_left₀ (by linarith only [hq0]) h1 2
-        have h5 : m + q ≤ 2 * x := by rw [← hy4]; exact h2
-        calc (q + 1) ^ 2 * (Cr * (m + q)) ≤ x ^ 2 * (Cr * (2 * x)) :=
-              mul_le_mul h4 (mul_le_mul_of_nonneg_left h5 hCr.le) (by positivity)
-                (by positivity)
-          _ = 8 * Cr * x ^ 3 / 4 := by ring
-          _ ≤ 8 * Cr * x ^ 3 := by nlinarith only [hCr, hx0, pow_nonneg hx0 3]
-      have h6 : 8 * Cr * x ^ 3 * (1600 * y ^ 6) ^ 2 ≤ (3 / 4) ^ 2 * (c ^ 2 * x ^ 4) := by
-        have hc0 : c ^ 2 ≠ 0 := by positivity
-        calc 8 * Cr * x ^ 3 * (1600 * y ^ 6) ^ 2 =
-            128 / 9 * 1600 ^ 2 * Cr / c ^ 2 * y ^ 12 * (9 * c ^ 2 * x ^ 3 / 16) := by
-              field_simp; ring
-          _ ≤ x * (9 * c ^ 2 * x ^ 3 / 16) :=
-              mul_le_mul_of_nonneg_right hF5 (by positivity)
-          _ = (3 / 4) ^ 2 * (c ^ 2 * x ^ 4) := by ring
-      have h7 : (3 / 4 * T) ^ 2 * (1600 * y ^ 6) ^ 2 = (3 / 4) ^ 2 * (c ^ 2 * x ^ 4) := by
-        rw [show (3 / 4 * T) ^ 2 * (1600 * y ^ 6) ^ 2 = (3 / 4) ^ 2 * (T * (1600 * y ^ 6)) ^ 2
-          by ring, hTy]; ring
-      have hpos : 0 < (1600 * y ^ 6) ^ 2 := by positivity
-      have : (q + 1) ^ 2 * R2 * (1600 * y ^ 6) ^ 2 ≤ (3 / 4 * T) ^ 2 * (1600 * y ^ 6) ^ 2 := by
-        rw [h7]; nlinarith only [mul_le_mul_of_nonneg_right h3 hpos.le, h6]
-      exact le_of_mul_le_mul_right this hpos
-    calc (q + 1) * √R2 = √((q + 1) ^ 2 * R2) := by
-          rw [Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq (by linarith only [hq0])]
-      _ ≤ √((3 / 4 * T) ^ 2) := Real.sqrt_le_sqrt hsq
-      _ = 3 / 4 * T := Real.sqrt_sq (by positivity)
-  have hunion : (L : ℝ) * exp (-T ^ 2 / D) ≤ 1 / 4 := by
-    have hqD : (q + 1) * D ≤ T ^ 2 := by
-      rw [hD]
-      have := mul_le_mul_of_nonneg_right hRT hT0
-      nlinarith only [this, hVT]
-    have h1 : -T ^ 2 / D ≤ -(q + 1) := by
-      rw [div_le_iff₀ hDpos]; linarith only [hqD]
-    have h2 : exp (-T ^ 2 / D) ≤ exp (-q) * exp (-1) := by
-      rw [← exp_add]; exact exp_le_exp.mpr (by linarith only [h1])
-    have h3 : (L : ℝ) * exp (-q) = 1 / 2 := by
-      rw [exp_neg, hexpq]; field_simp
-    have h4 : exp (-1) ≤ 1 / 2 := by
-      rw [exp_neg, inv_le_comm₀ (exp_pos 1) (by norm_num)]
-      have := add_one_le_exp (1 : ℝ); linarith only [this]
-    calc (L : ℝ) * exp (-T ^ 2 / D) ≤ L * (exp (-q) * exp (-1)) :=
-          mul_le_mul_of_nonneg_left h2 (by linarith only [hL1])
-      _ = 1 / 2 * exp (-1) := by rw [← mul_assoc, h3]
-      _ ≤ 1 / 4 := by linarith only [h4]
+    refine le_of_sq_le_sq ?_ (by positivity)
+    rw [mul_pow, sq_sqrt hR2pos.le]
+    refine le_of_mul_le_mul_right ?_ (by positivity : 0 < (1600 * y ^ 6) ^ 2)
+    rw [show (3 / 4 * T) ^ 2 * (1600 * y ^ 6) ^ 2 = 9 / 16 * (T * (1600 * y ^ 6)) ^ 2 by ring,
+      hTy, ← hR2]
+    have := mul_le_mul (pow_le_pow_left₀ (by positivity) (by linarith : q + 1 ≤ x) 2)
+      (mul_le_mul_of_nonneg_left (by linarith : y ^ 4 + q ≤ 2 * x) hCr.le) (by positivity)
+      (by positivity)
+    linarith [mul_le_mul_of_nonneg_right this (by positivity : 0 ≤ (1600 * y ^ 6) ^ 2),
+      mul_le_mul_of_nonneg_right F2 (by positivity : 0 ≤ x ^ 3), sq_nonneg (c * x ^ 2)]
+  have hunion : (L : ℝ) * exp (-T ^ 2 / (2 * (d * (4 * R2 * E) + √R2 * T / 3))) ≤ 1 / 4 := by
+    calc (L : ℝ) * exp (-T ^ 2 / (2 * (d * (4 * R2 * E) + √R2 * T / 3)))
+        ≤ L * exp (-(q + 1)) := by
+          refine mul_le_mul_of_nonneg_left (exp_le_exp.mpr ?_) (by positivity)
+          rw [div_le_iff₀ (by positivity)]
+          linarith [mul_le_mul_of_nonneg_right hRT hT0.le]
+      _ = exp (-1) / 2 := by
+          rw [neg_add, exp_add, exp_neg q, ← hq, exp_log (by positivity)]; field_simp
+      _ ≤ 1 / 4 := by linarith [exp_neg_one_lt_half]
   -- Choose the biases.
-  have hR2' : ∀ j i, P.supplierNorm j i ^ 2 ≤ R2 := fun j i => (hρ2 j i).trans_eq hR2
-  have hmean : ∀ j, 2 * T ≤
+  have hρR (j i) : P.supplierNorm j i ^ 2 ≤ R2 := (hρ2 j i).trans_eq hR2
+  have hmean (j : Fin L) : 2 * T ≤
       (𝔼 ℓ, softplusEntropy (midpointGrid (d ^ 2) (biasRange d) ℓ)) * ∑ i, P.pairing j i := by
-    intro j
-    have hl := hlamp j
-    rw [hsqm] at hl
-    have hμ0 : 0 ≤ 1 / (800 * m) := by positivity
-    calc 2 * T = 1 / (800 * m) * (c * d / y ^ 2) := by
-          rw [← hT, ← hy4, ← hx2]; field_simp; ring
-      _ ≤ _ := mul_le_mul hμ hl (by positivity) (hμ0.trans hμ)
-  obtain ⟨θ, hθ1, hθ2, v, hv, hC⟩ := exists_good_bias (by omega : 0 < d) P hR2' hT0 hmean
+    have hμ0 : 0 ≤ 1 / (800 * y ^ 4) := by positivity
+    have hcd : 0 ≤ c * d / y ^ 2 := by positivity
+    refine le_trans (le_of_eq ?_) (mul_le_mul hμ (hlamp j) hcd (hμ0.trans hμ))
+    rw [← hT, ← hx2]; field_simp; ring
+  obtain ⟨θ, hθ1, hθ2, v, hv, hC⟩ := exists_good_bias (by omega) P hρR hT0.le hmean
     (by rw [hEdef]; exact hunion) hbias
-  rw [hEdef] at hθ2
   obtain ⟨j, hj⟩ := hprice (biasOf d θ) v hv τ hτ0 fun j i =>
-    (mul_le_mul_of_nonneg_left (Real.le_sqrt_of_sq_le (hR2' j i)) hτ0).trans hτR
-  rw [hsqm] at hj
-  -- The saving of cut `j`.
-  have hsite (i : Fin d) : transportCost (supplyDistance τ (P.pairing j i) (P.supplierNorm j i))
-      (biasOf d θ i) ≤ softplus (biasOf d θ i) -
-        τ * (P.pairing j i * softplusEntropy (biasOf d θ i)) +
-        25 * τ ^ 2 * R2 * logisticEnvelope (biasOf d θ i) := by
-    have := transportCost_supplyDistance_le (biasOf d θ i) hτ0 (P.abs_pairing_le j i)
-      (Real.le_sqrt_of_sq_le (hR2' j i)) hτR
-    rw [Real.sq_sqrt hR2pos.le] at this
-    linarith only [this]
-  have hsum := sum_le_sum fun i (_ : i ∈ univ) => hsite i
-  rw [sum_add_distrib, sum_sub_distrib, ← mul_sum, ← mul_sum] at hsum
-  have hS : transportBudget (biasOf d θ) = ∑ i, softplus (biasOf d θ i) := rfl
-  have hsave := hθ1 j
-  have hchain : τ * T ≤ B * (100 * m) * log d + 25 * τ ^ 2 * R2 * (8 * d * E) + Cs * y ^ 2 * q := by
+    (mul_le_mul_of_nonneg_left (le_sqrt_of_sq_le (hρR j i)) hτ0).trans hτR
+  -- The saving of cut `j`: `τ T ≤ B M log d + 25 τ² R2 (8 d E) + Cs y² q`.
+  have hsum : ∑ i, transportCost (supplyDistance τ (P.pairing j i) (P.supplierNorm j i))
+      (biasOf d θ i) ≤ transportBudget (biasOf d θ) -
+        τ * ∑ i, P.pairing j i * softplusEntropy (biasOf d θ i) +
+        25 * τ ^ 2 * R2 * ∑ i, logisticEnvelope (biasOf d θ i) := by
+    simp only [transportBudget, mul_sum, ← sum_sub_distrib, ← sum_add_distrib]
+    gcongr with i
+    convert transportCost_supplyDistance_le (biasOf d θ i) hτ0 (P.abs_pairing_le j i)
+      (le_sqrt_of_sq_le (hρR j i)) hτR using 1
+    rw [sq_sqrt hR2pos.le]; ring
+  have hchain : τ * T ≤ B * (100 * y ^ 4) * log d + 25 * τ ^ 2 * R2 * (8 * d * E) +
+      Cs * y ^ 2 * q := by
     rw [hbR] at hC
-    have h1 := mul_le_mul_of_nonneg_left hsave hτ0
-    have h2 := mul_le_mul_of_nonneg_left hθ2 (by positivity : (0 : ℝ) ≤ 25 * τ ^ 2 * R2)
-    linarith only [hC, hj, hsum, hS, h1, h2]
+    linarith [mul_le_mul_of_nonneg_left (hθ1 j) hτ0, mul_le_mul_of_nonneg_left
+      (hθ2.trans_eq (by rw [hEdef])) (by positivity : (0 : ℝ) ≤ 25 * τ ^ 2 * R2)]
   -- The saving exceeds the costs.
-  have hτT : τ * T * (1600 * y ^ 3) = c * x := by
-    rw [← hτ, ← hT]; field_simp
-  have hZ : 0 < 1600 * y ^ 3 := by positivity
-  have hF7 : (A0 + 1) * y ^ 11 ≤ c * x := by
-    have := mul_le_mul_of_nonneg_left (by simpa only [pow_one] using F7 :
-      (A0 + 1) / c * y ^ 11 ≤ x) hc.le
-    rwa [← mul_assoc, mul_div_cancel₀ _ hc.ne'] at this
-  have hy11 : 0 < y ^ 11 := by positivity
-  have hcost1 : B * (100 * m) * log d * (1600 * y ^ 3) ≤ 160000 * B * y ^ 11 := by
-    have h1 : m * log d ≤ m * m := mul_le_mul_of_nonneg_left hlogd hm0
-    have h2 : B * (m * log d) * (1600 * y ^ 3) ≤ B * (m * m) * (1600 * y ^ 3) :=
-      mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left h1 hB) hZ.le
-    have h3 : m * m = y ^ 8 := by rw [← hy4]; ring
-    rw [h3] at h2
-    nlinarith only [h2]
-  have hcost2 : 25 * τ ^ 2 * R2 * (8 * d * E) * (1600 * y ^ 3) ≤
-      1920000 * Cr * y ^ 9 + 1920000 * Cr * (y ^ 5 * q) := by
-    have hτ2 : τ ^ 2 * d = y ^ 6 := by
-      rw [← hx2]; calc τ ^ 2 * x ^ 2 = (τ * x) ^ 2 := by ring
-        _ = y ^ 6 := by rw [hτx]; ring
-    have hEq : 25 * τ ^ 2 * R2 * (8 * d * E) * (1600 * y ^ 3) =
-        320000 * Cr * (y ^ 4 + q) * y ^ 5 * (E * y ^ 4) := by
-      rw [← hR2, ← hy4]
-      linear_combination (320000 * Cr * (y ^ 4 + q) * E * y ^ 3) * hτ2
-    rw [hEq]
-    have hnn : 0 ≤ 320000 * Cr * (y ^ 4 + q) * y ^ 5 := by positivity
-    have := mul_le_mul_of_nonneg_left hEy hnn
-    nlinarith only [this]
-  have hcost3 : (1920000 * Cr + 1600 * Cs) * (y ^ 5 * q) ≤ c / 2 * x := by
-    have h1 : (1200 * Cr + Cs) * η ≤ c / 3200 := by
-      have h2 : η * (3200 * (1200 * Cr + Cs + 1)) ≤ c := by
-        rw [← le_div_iff₀ (by positivity)]; exact hηc
-      nlinarith only [h2, hη0]
-    have h3 := mul_le_mul_of_nonneg_left hlt.le
-      (by positivity : (0 : ℝ) ≤ 1920000 * Cr + 1600 * Cs)
-    have h4 : (1920000 * Cr + 1600 * Cs) * (η * x) ≤ c / 2 * x := by
-      have := mul_le_mul_of_nonneg_right h1 hx0
-      nlinarith only [this]
-    linarith only [h3, h4]
-  have hcost4 : Cs * y ^ 2 * q * (1600 * y ^ 3) = 1600 * Cs * (y ^ 5 * q) := by ring
-  have hy9 : y ^ 9 ≤ y ^ 11 := pow_le_pow_right₀ hy1 (by norm_num)
-  have hfinal := mul_le_mul_of_nonneg_right hchain hZ.le
-  rw [hτT, add_mul, add_mul, hcost4] at hfinal
-  nlinarith only [hfinal, hcost1, hcost2, hcost3, hF7, hy11, hy9, hA0, hCr, hc, hx0,
-    mul_le_mul_of_nonneg_left hy9 hCr.le]
+  have hτT : τ * T * (1600 * y ^ 3) = c * x := by rw [← hτ, ← hT]; field_simp
+  have hcost : 25 * τ ^ 2 * R2 * (8 * d * E) * (1600 * y ^ 3) =
+      320000 * Cr * (y ^ 4 + q) * y ^ 5 * (E * y ^ 4) := by
+    rw [← hR2, ← hx2]
+    linear_combination (320000 * Cr * (y ^ 4 + q) * E * y ^ 3 * (τ * x + y ^ 3)) * hτx
+  have := mul_le_mul_of_nonneg_right hchain (by positivity : (0 : ℝ) ≤ 1600 * y ^ 3)
+  rw [add_mul, add_mul, hτT, hcost] at this
+  linarith [mul_le_mul_of_nonneg_left hEy
+      (by positivity : 0 ≤ 320000 * Cr * (y ^ 4 + q) * y ^ 5),
+    mul_le_mul_of_nonneg_left hlogd (by positivity : 0 ≤ B * y ^ 7),
+    mul_le_mul_of_nonneg_left (pow_le_pow_right₀ hy1 (by norm_num : 9 ≤ 11)) hCr.le,
+    mul_le_mul_of_nonneg_left hlt.le (by positivity : 0 ≤ 1920000 * Cr + 1600 * Cs),
+    mul_le_mul_of_nonneg_right hηc hx0, pow_pos (by linarith : 0 < y) 11, mul_nonneg hη0.le hx0]
 
 end Cslib.Circuits

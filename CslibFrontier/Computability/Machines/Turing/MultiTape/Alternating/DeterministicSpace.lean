@@ -194,7 +194,7 @@ theorem computableInSpace_gameValue {m : α → ℕ}
     fun a u hu => ?_).weaken (.of_le_linear 7 3 fun a => by
       have := Nat.log2_le_self (enc a).length
       omega)
-  simp only [encPair_apply, List.length_append, length_frame, encBits_apply]
+  simp only [encPair_apply, List.length_append, length_delimit, encBits_apply]
   omega
 
 end Turing.MultiTapeATM

@@ -94,7 +94,7 @@ private theorem sweep_foldl_bounds (w : Sweep) (l : List ℕ) (s : SweepState) :
     · exact max_le ((hmod _).trans (le_max_right _ _)) (le_max_right _ _)
     · have hn := length_encNat_mono (hmod (r + w.mask * (s.rest % (w.digitTop + 1))))
       simp only [Sweep.step, encList_append, List.length_append, encList_cons, encList_nil,
-        List.length_cons, length_frame, List.length_nil, Nat.succ_mul]
+        List.length_cons, length_delimit, List.length_nil, Nat.succ_mul]
       omega
 
 private theorem budget_sweep {α : Type} {enc : α ↪ List Bool} {Bs : α → ℕ} {w : α → Sweep}

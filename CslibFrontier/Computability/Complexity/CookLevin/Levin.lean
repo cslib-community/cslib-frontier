@@ -77,7 +77,7 @@ noncomputable def tableauWitness (tm : MultiTapeTM k Bool State) (u w : List Boo
   (tableau tm u L T).vars.map fun v => decide (v ∈ trueVars tm u w T)
 
 /-- The forward witness map of the Cook–Levin reduction: the variables listed along the run of
-`tm` on `frame (enc a) ++ w`, evaluated along the occurrences of the tableau and padded. -/
+`tm` on `delimit (enc a) ++ w`, evaluated along the occurrences of the tableau and padded. -/
 noncomputable def forwardWitness (tm : MultiTapeTM k Bool State) (p : Polynomial ℕ) (c d : ℕ)
     (enc : α ↪ List Bool) (x : α × List Bool) : List Bool :=
   let (u, L, T) := parameters p c d enc x.1
@@ -109,9 +109,9 @@ omit [Fintype State] [DecidableEq State] in
 time bound of `Cslib.Complexity.CookLevin.parameters`. -/
 private theorem run_parameters (hrun : RunsVerifier R tm c d) {a : α} {w : List Bool}
     (hw : w.length = R.certLength.eval (enc a).length) :
-    (tm.runFrom (tm.initCfg (frame (enc a) ++ w))
+    (tm.runFrom (tm.initCfg (delimit (enc a) ++ w))
         (c * (2 * (enc a).length + 1 + R.certLength.eval (enc a).length + 1) ^ d)).state = none ∧
-      (tm.runFrom (tm.initCfg (frame (enc a) ++ w))
+      (tm.runFrom (tm.initCfg (delimit (enc a) ++ w))
         (c * (2 * (enc a).length + 1 + R.certLength.eval (enc a).length + 1) ^ d)).output =
           [R.verifier (a, w)] := by
   have hlen : (encPair enc encBits (a, w)).length =

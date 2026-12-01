@@ -19,7 +19,7 @@ example (bound : ℕ) (word : List Bool) :
     BitString.padWord bound word =
       encPair encBits encBits (word, List.replicate (2 * (bound - word.length)) false) := rfl
 
-example (word : List Bool) : BitString.padWord 0 word = frame word := by
+example (word : List Bool) : BitString.padWord 0 word = delimit word := by
   simp [BitString.padWord]
 
 example : BitString.padWord 0 [] = [false] ∧
@@ -39,7 +39,7 @@ example : ComputableInPolyTime
     (encList encBool) encBits := by polytime
 
 example : ComputableInPolyTime
-    (fun word : List Bool => frame word ++
+    (fun word : List Bool => delimit word ++
       List.replicate (2 * ((word.length - 3) - word.length)) false) encBits encBits := by
   fun_prop
 
@@ -62,7 +62,7 @@ example (adversary : Inverter) (h : IsPPT encBits adversary) :
 example : Game.succProbability (ProbComp.eval (inversionGame
     (OneWayNormalization.normalize (fun _ => []) id) (fun _ _ => pure []) 1)) = 0 := by
   simp [inversionGame, inversionExperiment, OneWayNormalization.normalize, BitString.sampleList,
-    BitString.padWord, Game.succProbability, frame]
+    BitString.padWord, Game.succProbability, delimit]
 
 example : Game.succProbability (ProbComp.eval (inversionGame
     (fun _ => []) (fun _ _ => pure []) 1)) = 1 := by

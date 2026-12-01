@@ -508,7 +508,7 @@ theorem. -/
 
 /-- The named finite-state transducer that frames an encoded value. -/
 @[expose] def encodeFrame {β : Type*} (enc : β ↪ List Bool) :
-    NativeCompiler (fun b => frame (enc b)) enc encBits := by
+    NativeCompiler (fun b => delimit (enc b)) enc encBits := by
   let FrameState := (Unit × Option Bool × Bool) ⊕ RewindState
   letI : Fintype FrameState := inferInstance
   let frameTable : MultiTapeMachine 0 Bool FrameState Empty Id :=
@@ -526,7 +526,7 @@ theorem. -/
       rw [MultiTapeMachine.toTM_seq]
       have h := (Encodings.frameT.computesInTimeAndSpace_toTM (enc a))
         |>.computesTidily_seq_explicitRewind
-      have hout : encBits (frame (enc a)) =
+      have hout : encBits (delimit (enc a)) =
           Encodings.frameT.run Encodings.frameT.q₀ (enc a) := by
         simpa only [encBits_apply] using (Encodings.frameT_run (enc a)).symm
       rw [hout]

@@ -93,7 +93,11 @@ Mathlib's standard linter set already enforces the mechanical part; reviews enfo
 5. **Definitions and proofs.** Definitions are terms where possible. Proofs keep their logical
    progression visible: `simp only` mid-proof (a `simp` closed at once by `omega`, `linarith` or
    a similar finishing tactic counts as terminal), and no large terminal `simpa` hiding the
-   argument. Do not copy a proof block into another proof. When a proof you add or change needs an
+   argument. Keep them short: routine steps are closed by `simp`, `grind` or another tactic, also
+   the library's own, rather than written out. Before review, look for a shorter route, existing
+   facts and shorter tactics in each proof over 60 lines, which
+   `python3 scripts/proof_lengths.py --base origin/main` lists
+   ([what reviewers check](policy/review.md#review-record)). Do not copy a proof block into another proof. When a proof you add or change needs an
    argument that another proof makes, first look for an existing lemma in this library, CSLib,
    Mathlib or core. If there is none and a lemma would make both proofs clearer, state it once and
    use it in both, `private` if it is plumbing ([Placement and reuse](AGENTS.md#placement-and-reuse)

@@ -562,159 +562,68 @@ p. 374): `R₁ ⊘ R₂` and `R₂ ⊘ R₁` together imply that `R₁` and `R�
 @[expose] def NoDisputeWheelRel (S : SPP V) : Prop :=
   ∀ R₁ R₂, S.DisputeRel R₁ R₂ → S.DisputeRel R₂ R₁ → R₁.head? = R₂.head?
 
-private theorem eq_of_subpathRel_head?_eq {S : SPP V} {R₁ R₂ : List V}
-    (h : S.SubpathRel R₁ R₂) (hhead : R₁.head? = R₂.head?) : R₁ = R₂ := by
-  rcases h with ⟨⟨u₁, hp₁⟩, ⟨u₂, hp₂⟩, Q, hQ⟩
+/-- One step of a dispute walk read along the spokes of a dispute wheel: shrink a path to one of its
+suffixes, or move to a path that the same AS strictly prefers. -/
+private def WalkStep (S : SPP V) (R₁ R₂ : List V) : Prop :=
+  R₂ <:+ R₁ ∨ S.StrictPrefRel R₂ R₁
+
+/-- A `⊘`-walk `R₁ ⊘ R₂`, read backwards, is a dispute walk from `R₂` to `R₁`. -/
+private theorem walk_of_disputeRel {S : SPP V} {R₁ R₂ : List V} (h : S.DisputeRel R₁ R₂) :
+    Relation.ReflTransGen (WalkStep S) R₂ R₁ :=
+  Relation.ReflTransGen.mono (fun _ _ h => h.imp (·.2.2) id) _ _ (Relation.reflTransGen_swap.mpr h)
+
+private theorem StrictPrefRel.trans {S : SPP V} {R₁ R₂ R₃ : List V} (h₁₂ : S.StrictPrefRel R₁ R₂)
+    (h₂₃ : S.StrictPrefRel R₂ R₃) : S.StrictPrefRel R₁ R₃ := by
+  obtain ⟨u, h₁, h₂, hlt₁₂⟩ := h₁₂
+  obtain ⟨v, h₂', h₃, hlt₂₃⟩ := h₂₃
+  obtain rfl : u = v := Option.some.inj
+    ((S.permitted_isSimplePath u _ h₂).1.symm.trans (S.permitted_isSimplePath v _ h₂').1)
+  exact ⟨u, h₁, h₃, hlt₂₃.trans hlt₁₂⟩
+
+/-- An AS never strictly prefers an extension `Q ++ R` of a permitted path `R` that it also
+permits: both start at that AS, so `Q` is empty. -/
+private theorem not_strictPrefRel_append_self {S : SPP V} {Q R : List V} :
+    ¬ S.StrictPrefRel (Q ++ R) R := by
+  rintro ⟨u, hQR, hR, hlt⟩
   cases Q with
-  | nil => simpa using hQ
-  | cons a Q' =>
-    exfalso
-    have hsp₁ := S.permitted_isSimplePath u₁ R₁ hp₁
-    have hsp₂ := S.permitted_isSimplePath u₂ R₂ hp₂
-    have ha : a = u₂ := Option.some.inj (by simpa [← hQ] using hsp₂.1)
-    have hu : u₁ = u₂ := Option.some.inj (hsp₁.1.symm.trans (hhead.trans hsp₂.1))
-    have hmem : u₁ ∈ R₁ := List.mem_of_head? hsp₁.1
-    have hnodup := hsp₂.2.2.2
-    rw [← hQ, List.cons_append] at hnodup
-    exact (List.nodup_cons.mp hnodup).1 (List.mem_append_right Q' (by rwa [ha, ← hu]))
+  | nil => exact lt_irrefl _ hlt
+  | cons q Q =>
+    have hs := S.permitted_isSimplePath u _ hQR
+    obtain rfl : q = u := by simpa using hs.1
+    exact (List.nodup_cons.mp hs.2.2.2).1
+      (List.mem_append_right Q (List.mem_of_head? (S.permitted_isSimplePath q _ hR).1))
 
-private theorem head?_eq_of_strictPrefRel {S : SPP V} {R₁ R₂ : List V}
-    (h : S.StrictPrefRel R₁ R₂) : R₁.head? = R₂.head? := by
-  rcases h with ⟨u, hp₁, hp₂, _⟩
-  exact (S.permitted_isSimplePath u R₁ hp₁).1.trans (S.permitted_isSimplePath u R₂ hp₂).1.symm
+/-- A closed dispute walk through two paths that are not suffixes of each other contains a
+strict-preference step `x ⇝ y`, followed by a walk back from `y` to `x`. -/
+private theorem suffix_or_exists_strictPrefRel {S : SPP V} {R₁ R₂ : List V}
+    (h₁₂ : Relation.ReflTransGen (WalkStep S) R₁ R₂)
+    (h₂₁ : Relation.ReflTransGen (WalkStep S) R₂ R₁) :
+    R₂ <:+ R₁ ∨ ∃ x y, S.StrictPrefRel y x ∧ Relation.ReflTransGen (WalkStep S) y x := by
+  induction h₁₂ with
+  | refl => exact .inl (List.suffix_refl R₁)
+  | @tail c d h₁c hcd ih =>
+    obtain hdc | hdc := hcd
+    · exact (ih (.head (.inl hdc) h₂₁)).imp_left hdc.trans
+    · exact .inr ⟨c, d, hdc, h₂₁.trans h₁c⟩
 
-private theorem reflTransGen_to_list {α : Type*} {r : α → α → Prop} {a b : α}
-    (h : Relation.ReflTransGen r a b) :
-    ∃ l : List α, l.head? = some a ∧ l.getLast? = some b ∧ l.IsChain r := by
-  induction h with
-  | refl => exact ⟨[a], rfl, rfl, List.isChain_singleton a⟩
-  | @tail c d _ hcd ih =>
-    obtain ⟨l, hhead, hlast, hchain⟩ := ih
-    refine ⟨l ++ [d], ?_, by simp, ?_⟩
-    · cases l with
-      | nil => simp at hhead
-      | cons x xs => simpa using hhead
-    · refine List.IsChain.append hchain (List.isChain_singleton d) ?_
-      intro x hx y hy
-      rw [Option.mem_def, hlast, Option.some.injEq] at hx
-      rw [Option.mem_def, List.head?_singleton, Option.some.injEq] at hy
-      rw [← hx, ← hy]
-      exact hcd
-
-private theorem cycle_from_disputeRel_symm {S : SPP V} {R₁ R₂ : List V}
-    (h12 : S.DisputeRel R₁ R₂) (h21 : S.DisputeRel R₂ R₁) (hne : R₁.head? ≠ R₂.head?) :
-    ∃ c : List (List V), ∃ hc_pos : 0 < c.length,
-      (∀ i : Fin c.length,
-        let nxt := c[(i.val + 1) % c.length]'(Nat.mod_lt _ hc_pos)
-        S.SubpathRel c[i.val] nxt ∨ S.StrictPrefRel c[i.val] nxt) ∧
-      ∃ i : Fin c.length,
-        c[i.val].head? ≠ (c[(i.val + 1) % c.length]'(Nat.mod_lt _ hc_pos)).head? := by
-  let step : List V → List V → Prop := fun a b => S.SubpathRel a b ∨ S.StrictPrefRel a b
-  obtain ⟨l₁, h1h, h1l, h1c⟩ := reflTransGen_to_list h12
-  obtain ⟨l₂, h2h, h2l, h2c⟩ := reflTransGen_to_list h21
-  cases l₁ with
-  | nil => simp at h1h
-  | cons a₁ t₁ =>
-    cases l₂ with
-    | nil => simp at h2h
-    | cons a₂ t₂ =>
-      have ha₁ : a₁ = R₁ := Option.some.inj h1h
-      have ha₂ : a₂ = R₂ := Option.some.inj h2h
-      subst ha₁; subst ha₂
-      have ht₁ : t₁ ≠ [] := by
-        rintro rfl
-        exact hne (by simpa using congrArg List.head? (Option.some.inj h1l))
-      have ht₂ : t₂ ≠ [] := by
-        rintro rfl
-        exact hne.symm (by simpa using congrArg List.head? (Option.some.inj h2l))
-      let p₁ := (a₁ :: t₁).dropLast
-      let p₂ := (a₂ :: t₂).dropLast
-      have hp₁_app : p₁ ++ [a₂] = a₁ :: t₁ := by
-        have := List.dropLast_append_getLast (List.cons_ne_nil a₁ t₁)
-        have hgl : (a₁ :: t₁).getLast (List.cons_ne_nil a₁ t₁) = a₂ :=
-          Option.some.inj ((List.getLast?_eq_some_getLast (List.cons_ne_nil a₁ t₁)).symm.trans h1l)
-        rwa [hgl] at this
-      have hp₂_app : p₂ ++ [a₁] = a₂ :: t₂ := by
-        have := List.dropLast_append_getLast (List.cons_ne_nil a₂ t₂)
-        have hgl : (a₂ :: t₂).getLast (List.cons_ne_nil a₂ t₂) = a₁ :=
-          Option.some.inj ((List.getLast?_eq_some_getLast (List.cons_ne_nil a₂ t₂)).symm.trans h2l)
-        rwa [hgl] at this
-      have hp₁_ne : p₁ ≠ [] := by
-        intro h
-        rw [h, List.nil_append] at hp₁_app
-        exact ht₁ (List.cons.inj hp₁_app).2.symm
-      have hp₂_ne : p₂ ≠ [] := by
-        intro h
-        rw [h, List.nil_append] at hp₂_app
-        exact ht₂ (List.cons.inj hp₂_app).2.symm
-      let c := p₁ ++ p₂
-      have hc_pos : 0 < c.length := by
-        have := List.length_pos_of_ne_nil hp₁_ne
-        simp only [c, List.length_append]; omega
-      have hchain_all : (c ++ [a₁]).IsChain step := by
-        have h1 : (p₁ ++ [a₂]).IsChain step := hp₁_app ▸ h1c
-        have h2 : (p₂ ++ [a₁]).IsChain step := hp₂_app ▸ h2c
-        have hp₂_head : p₂.head? = some a₂ := by
-          cases h : p₂ with
-          | nil => exact (hp₂_ne h).elim
-          | cons x xs =>
-            rw [h, List.cons_append] at hp₂_app
-            exact congrArg some (List.cons.inj hp₂_app).1
-        have h1' := List.isChain_append.mp h1
-        rw [show c ++ [a₁] = p₁ ++ (p₂ ++ [a₁]) by simp [c, List.append_assoc]]
-        refine List.isChain_append.mpr ⟨h1'.1, h2, fun x hx y hy => ?_⟩
-        have hy_eq : y = a₂ := by
-          rw [Option.mem_def, List.head?_append_of_ne_nil _ hp₂_ne, hp₂_head,
-            Option.some.injEq] at hy
-          exact hy.symm
-        rw [hy_eq]
-        exact h1'.2.2 x hx a₂ (by simp)
-      have hc0 : c[0] = a₁ := by
-        cases h : p₁ with
-        | nil => exact (hp₁_ne h).elim
-        | cons x xs =>
-          rw [h, List.cons_append] at hp₁_app
-          simp [c, h, (List.cons.inj hp₁_app).1]
-      have hstep_c : ∀ i : Fin c.length,
-          step c[i.val] (c[(i.val + 1) % c.length]'(Nat.mod_lt _ hc_pos)) := by
-        intro i
-        have hidx := List.isChain_iff_getElem.mp hchain_all i.val (by simp)
-        by_cases hlast : i.val + 1 < c.length
-        · simp only [Nat.mod_eq_of_lt hlast]
-          simpa [List.getElem_append_left i.isLt, List.getElem_append_left hlast] using hidx
-        · have heq : i.val + 1 = c.length := by omega
-          simp only [heq, Nat.mod_self, hc0]
-          have hright : (c ++ [a₁])[i.val + 1]'(by simp) = a₁ := by
-            rw [List.getElem_append_right (by omega)]
-            simp [heq]
-          rw [List.getElem_append_left i.isLt, hright] at hidx
-          exact hidx
-      have hdiff_c : ∃ i : Fin c.length,
-          c[i.val].head? ≠ (c[(i.val + 1) % c.length]'(Nat.mod_lt _ hc_pos)).head? := by
-        by_contra hall
-        push Not at hall
-        have hconst : ∀ k (hk : k < c.length), c[k].head? = c[0].head? := by
-          intro k
-          induction k with
-          | zero => intro _; rfl
-          | succ k ih =>
-            intro hk
-            have h1 := hall ⟨k, by omega⟩
-            simp only [Nat.mod_eq_of_lt hk] at h1
-            exact h1.symm.trans (ih (by omega))
-        have hp₁_lt : p₁.length < c.length := by
-          have := List.length_pos_of_ne_nil hp₂_ne
-          simp only [c, List.length_append]; omega
-        have hcp1 : c[p₁.length] = a₂ := by
-          cases h : p₂ with
-          | nil => exact (hp₂_ne h).elim
-          | cons x xs =>
-            rw [h, List.cons_append] at hp₂_app
-            simp [c, h, (List.cons.inj hp₂_app).1]
-        have heq := hconst p₁.length hp₁_lt
-        rw [hcp1, hc0] at heq
-        exact hne heq.symm
-      exact ⟨c, hc_pos, hstep_c, hdiff_c⟩
+/-- Following a dispute walk `m ⇝ c` after a strict-preference step `a ⇝ m`: either the walk
+completes a spoke `a ⇝ Q ++ b ⇝ b` (with `Q ≠ []`) and continues with another strict-preference
+step from `b`, or so far it has only shrunk `m` to a suffix `c` of some path preferred at `a`. -/
+private theorem spoke_or_strictPrefRel_of_walk {S : SPP V} {a m c : List V}
+    (ham : S.StrictPrefRel m a) (hmc : Relation.ReflTransGen (WalkStep S) m c) :
+    (∃ b Q, Q ≠ [] ∧ S.StrictPrefRel (Q ++ b) a ∧
+      ∃ m', S.StrictPrefRel m' b ∧ Relation.ReflTransGen (WalkStep S) m' c) ∨
+    ∃ Q, S.StrictPrefRel (Q ++ c) a := by
+  induction hmc with
+  | refl => exact .inr ⟨[], ham⟩
+  | tail _ hcd ih =>
+    obtain ⟨b, Q, hQ, hab, m', hbm', hm'c⟩ | ⟨Q, hac⟩ := ih
+    · exact .inl ⟨b, Q, hQ, hab, m', hbm', hm'c.tail hcd⟩
+    obtain ⟨Q', rfl⟩ | hdc := hcd
+    · exact .inr ⟨Q ++ Q', by rwa [List.append_assoc]⟩
+    cases Q with
+    | nil => exact .inr ⟨[], hdc.trans hac⟩
+    | cons q Q => exact .inl ⟨_, q :: Q, List.cons_ne_nil q Q, hac, _, hdc, .refl⟩
 
 /-- **Relation-based dispute-wheel characterization** ([FeigenbaumSchapiraShenker2007],
 Definition 14.3, p. 374): an `SPP` instance has no dispute wheel in the relation sense
@@ -722,298 +631,49 @@ Definition 14.3, p. 374): an `SPP` instance has no dispute wheel in the relation
 theorem noDisputeWheelRel_iff_isEmpty_disputeWheel (S : SPP V) :
     S.NoDisputeWheelRel ↔ IsEmpty (DisputeWheel S) := by
   constructor
-  · intro hrel
-    refine ⟨fun W => ?_⟩
-    have hstep : ∀ i : Fin W.size, S.DisputeRel (W.pivot (W.next i)) (W.pivot i) := fun i => by
-      have h1 : S.SubpathRel (W.pivot (W.next i)) (W.rim i ++ W.pivot (W.next i)) :=
-        ⟨⟨W.node (W.next i), W.pivot_permitted (W.next i)⟩,
-         ⟨W.node i, W.rim_pivot_permitted i⟩,
-         List.suffix_append (W.rim i) (W.pivot (W.next i))⟩
-      have h2 : S.StrictPrefRel (W.rim i ++ W.pivot (W.next i)) (W.pivot i) :=
-        ⟨W.node i, W.rim_pivot_permitted i, W.pivot_permitted i, W.prefers i⟩
-      exact Relation.ReflTransGen.trans (Relation.ReflTransGen.single (Or.inl h1))
-        (Relation.ReflTransGen.single (Or.inr h2))
-    have hwalk : ∀ m : ℕ, ∀ i : Fin W.size,
-        S.DisputeRel (W.pivot ⟨(i.val + m) % W.size, Nat.mod_lt _ W.size_pos⟩) (W.pivot i) := by
-      intro m
-      induction m with
-      | zero =>
-        intro i
-        have : (⟨(i.val + 0) % W.size, Nat.mod_lt _ W.size_pos⟩ : Fin W.size) = i :=
-          Fin.ext (by simp [Nat.mod_eq_of_lt i.isLt])
-        rw [this]
-        exact Relation.ReflTransGen.refl
-      | succ m ih =>
-        intro i
-        have h1 := hstep ⟨(i.val + m) % W.size, Nat.mod_lt _ W.size_pos⟩
-        have hidx : W.next ⟨(i.val + m) % W.size, Nat.mod_lt _ W.size_pos⟩ =
-            ⟨(i.val + (m + 1)) % W.size, Nat.mod_lt _ W.size_pos⟩ :=
-          Fin.ext (by simp [DisputeWheel.next, Nat.mod_add_mod, Nat.add_assoc])
-        rw [hidx] at h1
-        exact h1.trans (ih i)
-    let i0 : Fin W.size := ⟨0, W.size_pos⟩
-    have h01 : S.DisputeRel (W.pivot (W.next i0)) (W.pivot i0) := hstep i0
-    have h10 : S.DisputeRel (W.pivot i0) (W.pivot (W.next i0)) := by
-      have hw := hwalk (W.size - 1) (W.next i0)
-      have h2 := W.two_le_size
-      have hidx : (⟨((W.next i0).val + (W.size - 1)) % W.size, Nat.mod_lt _ W.size_pos⟩ :
-          Fin W.size) = i0 := Fin.ext (by
-        simp only [DisputeWheel.next, i0, Nat.zero_add, Nat.mod_eq_of_lt (by omega : 1 < W.size)]
-        rw [show 1 + (W.size - 1) = W.size by omega, Nat.mod_self])
-      rwa [hidx] at hw
-    have hhead := hrel _ _ h01 h10
-    have hsp0 := (S.permitted_isSimplePath _ _ (W.pivot_permitted i0)).1
-    have hsp1 := (S.permitted_isSimplePath _ _ (W.pivot_permitted (W.next i0))).1
-    exact W.node_ne_next i0 (Option.some.inj (hsp0.symm.trans (hhead.symm.trans hsp1)))
-  · intro hfree
-    by_contra hnot
-    unfold NoDisputeWheelRel at hnot
-    push Not at hnot
-    obtain ⟨R₁, R₂, h12, h21, hne⟩ := hnot
-    let Good (m : ℕ) : Prop :=
-      ∃ hm : 0 < m, ∃ c : List (List V), ∃ hc : c.length = m,
-        (∀ i : Fin m,
-          let a := c[i.val]'(by omega)
-          let b := c[(i.val + 1) % m]'(by rw [hc]; exact Nat.mod_lt _ hm)
-          S.SubpathRel a b ∨ S.StrictPrefRel a b) ∧
-        ∃ i : Fin m,
-          (c[i.val]'(by omega)).head? ≠
-            (c[(i.val + 1) % m]'(by rw [hc]; exact Nat.mod_lt _ hm)).head?
-    have hex_good : ∃ m, Good m := by
-      obtain ⟨c, hc_pos, hstep, hdiff⟩ := cycle_from_disputeRel_symm h12 h21 hne
-      exact ⟨c.length, hc_pos, c, rfl, hstep, hdiff⟩
-    classical
-    let m := Nat.find hex_good
-    have hm : Good m := Nat.find_spec hex_good
-    have hm_min : ∀ m', m' < m → ¬ Good m' := fun m' hlt => Nat.find_min hex_good hlt
-    obtain ⟨hm_pos, c, hclen, hstep, ⟨i_diff, hi_diff⟩⟩ := hm
-    have hm_ge2 : 2 ≤ m := by
-      by_contra hlt
-      have hm1 : m = 1 := by omega
-      have h0 : i_diff.val = 0 := by omega
-      have hmod : (i_diff.val + 1) % m = i_diff.val := by simp [hm1, h0]
-      exact hi_diff (by simp [hmod])
-    let atC (k : ℕ) : List V := c[k % m]'(by rw [hclen]; exact Nat.mod_lt k hm_pos)
-    have hatC_step : ∀ k : ℕ, S.SubpathRel (atC k) (atC (k + 1)) ∨
-        S.StrictPrefRel (atC k) (atC (k + 1)) := fun k => by
-      have h := hstep ⟨k % m, Nat.mod_lt k hm_pos⟩
-      have hmod : (k % m + 1) % m = (k + 1) % m := by
-        rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod]
-      simpa only [atC, hmod] using h
-    have hno_shortcut : ∀ j : ℕ,
-        (S.SubpathRel (atC j) (atC (j + 2)) ∨ S.StrictPrefRel (atC j) (atC (j + 2))) →
-        ((atC j).head? = (atC (j + 1)).head? ∧ (atC (j + 1)).head? = (atC (j + 2)).head? →
-          ∃ k, k % m ≠ j % m ∧ k % m ≠ (j + 1) % m ∧ (atC k).head? ≠ (atC (k + 1)).head?) →
-        False := fun j hbridge hkeep => by
-      let m' := m - 1
-      have hm'_pos : 0 < m' := by omega
-      let c' : List (List V) := List.ofFn fun t : Fin m' => atC (j + 2 + t.val)
-      have hc'_len : c'.length = m' := List.length_ofFn
-      have hc'_get : ∀ (t : ℕ) (ht : t < m'), c'[t]'(by omega) = atC (j + 2 + t) := fun t ht => by
-        simp [c']
-      have hstep' : ∀ t : Fin m',
-          let a := c'[t.val]'(by omega)
-          let b := c'[(t.val + 1) % m']'(by rw [hc'_len]; exact Nat.mod_lt _ hm'_pos)
-          S.SubpathRel a b ∨ S.StrictPrefRel a b := fun t => by
-        dsimp only
-        rw [hc'_get t.val t.isLt, hc'_get ((t.val + 1) % m') (Nat.mod_lt _ hm'_pos)]
-        by_cases hlt : t.val + 1 < m'
-        · rw [Nat.mod_eq_of_lt hlt, show j + 2 + (t.val + 1) = (j + 2 + t.val) + 1 by omega]
-          exact hatC_step (j + 2 + t.val)
-        · rw [show (t.val + 1) % m' = 0 by rw [show t.val + 1 = m' by omega, Nat.mod_self],
-            Nat.add_zero]
-          have hmod_wrap : (j + 2 + t.val) % m = j % m := by
-            have : j + 2 + t.val = j + m := by omega
-            rw [this, Nat.add_mod_right]
-          have hmod_eq : atC (j + 2 + t.val) = atC j := by simp only [atC, hmod_wrap]
-          rw [hmod_eq]
-          exact hbridge
-      have hdiff' : ∃ t : Fin m',
-          (c'[t.val]'(by omega)).head? ≠
-            (c'[(t.val + 1) % m']'(by rw [hc'_len]; exact Nat.mod_lt _ hm'_pos)).head? := by
-        by_cases h02 : (atC j).head? ≠ (atC (j + 2)).head?
-        · refine ⟨⟨m' - 1, by omega⟩, ?_⟩
-          rw [hc'_get (m' - 1) (by omega),
-            hc'_get ((m' - 1 + 1) % m') (Nat.mod_lt _ hm'_pos)]
-          have hmod_wrap : (j + 2 + (m' - 1)) % m = j % m := by
-            have : j + 2 + (m' - 1) = j + m := by omega
-            rw [this, Nat.add_mod_right]
-          have hmod_0 : (m' - 1 + 1) % m' = 0 := by
-            rw [show m' - 1 + 1 = m' by omega, Nat.mod_self]
-          rw [hmod_0, Nat.add_zero]
-          simpa only [atC, hmod_wrap] using h02
-        · push Not at h02
-          by_cases h01 : (atC j).head? = (atC (j + 1)).head?
-          · have h12 : (atC (j + 1)).head? = (atC (j + 2)).head? := h01.symm.trans h02
-            obtain ⟨k, hkj, hkj1, hkdiff⟩ := hkeep ⟨h01, h12⟩
-            let d := (k + m - (j + 2) % m) % m
-            have hjd : (j + 2 + d) % m = k % m := by
-              have hle : (j + 2) % m ≤ k + m := by
-                have := Nat.mod_lt (j + 2) hm_pos; omega
-              dsimp only [d]
-              calc (j + 2 + (k + m - (j + 2) % m) % m) % m
-                  = ((j + 2) % m + (k + m - (j + 2) % m) % m % m) % m := Nat.add_mod _ _ _
-                _ = ((j + 2) % m + (k + m - (j + 2) % m)) % m := by
-                    rw [Nat.mod_mod, Nat.add_mod_mod]
-                _ = (k + m) % m := by rw [show (j + 2) % m + (k + m - (j + 2) % m) = k + m by omega]
-                _ = k % m := Nat.add_mod_right k m
-            have hd_lt : d < m' := by
-              have hltm : d < m := Nat.mod_lt _ hm_pos
-              have hd_ne : d ≠ m - 1 := by
-                intro hd
-                have h1 : (j + 2 + d) % m = (j + 1) % m := by
-                  have : j + 2 + (m - 1) = j + 1 + m := by omega
-                  rw [hd, this, Nat.add_mod_right]
-                exact hkj1 (hjd.symm.trans h1)
-              omega
-            have hd_ne_last : d + 1 < m' := by
-              by_contra hge
-              have hd_eq : d = m' - 1 := by omega
-              have h1 : (j + 2 + d) % m = j % m := by
-                have : j + 2 + (m' - 1) = j + m := by omega
-                rw [hd_eq, this, Nat.add_mod_right]
-              exact hkj (hjd.symm.trans h1)
-            refine ⟨⟨d, hd_lt⟩, ?_⟩
-            rw [hc'_get d hd_lt, hc'_get ((d + 1) % m') (Nat.mod_lt _ hm'_pos),
-              Nat.mod_eq_of_lt hd_ne_last]
-            have hjd1 : (j + 2 + (d + 1)) % m = (k + 1) % m := by
-              rw [show j + 2 + (d + 1) = (j + 2 + d) + 1 by omega, Nat.add_mod, hjd, ← Nat.add_mod]
-            simpa only [atC, hjd, hjd1] using hkdiff
-          · exfalso
-            have h12_ne : (atC (j + 1)).head? ≠ (atC (j + 2)).head? :=
-              fun h => h01 (h02.trans h.symm)
-            have hs1 : S.SubpathRel (atC j) (atC (j + 1)) :=
-              (hatC_step j).resolve_right fun h => h01 (head?_eq_of_strictPrefRel h)
-            have hs2 : S.SubpathRel (atC (j + 1)) (atC (j + 2)) :=
-              (hatC_step (j + 1)).resolve_right fun h => h12_ne (head?_eq_of_strictPrefRel h)
-            have hs02 : S.SubpathRel (atC j) (atC (j + 2)) :=
-              ⟨hs1.1, hs2.2.1, hs1.2.2.trans hs2.2.2⟩
-            have heq02 := eq_of_subpathRel_head?_eq hs02 h02
-            have heq02_len : (atC j).length = (atC (j + 2)).length := congrArg List.length heq02
-            have hle1 : (atC j).length ≤ (atC (j + 1)).length := hs1.2.2.length_le
-            have hle2 : (atC (j + 1)).length ≤ (atC (j + 2)).length := hs2.2.2.length_le
-            have hlen_eq : (atC j).length = (atC (j + 1)).length := by omega
-            have heq01 : atC j = atC (j + 1) := hs1.2.2.eq_of_length hlen_eq
-            exact h01 (congrArg List.head? heq01)
-      exact hm_min m' (by omega) ⟨hm'_pos, c', hc'_len, hstep', hdiff'⟩
-    have hkeep_i : ∀ j,
-        (atC j).head? = (atC (j + 1)).head? ∧ (atC (j + 1)).head? = (atC (j + 2)).head? →
-        ∃ k, k % m ≠ j % m ∧ k % m ≠ (j + 1) % m ∧ (atC k).head? ≠ (atC (k + 1)).head? := by
-      intro j ⟨h01, h12⟩
-      have hi_at : (atC i_diff.val).head? ≠ (atC (i_diff.val + 1)).head? := by
-        simpa only [atC, Nat.mod_eq_of_lt i_diff.isLt] using hi_diff
-      refine ⟨i_diff.val, fun h => hi_at ?_, fun h => hi_at ?_, hi_at⟩
-      · have h1' : (i_diff.val + 1) % m = (j + 1) % m := by
-          rw [Nat.add_mod, h, ← Nat.add_mod]
-        simpa only [atC, h, h1'] using h01
-      · have h1' : (i_diff.val + 1) % m = (j + 2) % m := by
-          rw [Nat.add_mod, h, ← Nat.add_mod]
-        simpa only [atC, h, h1'] using h12
-    -- (1) No two consecutive `SubpathRel` steps.
-    have hno_sub_sub : ∀ j, ¬ (S.SubpathRel (atC j) (atC (j + 1)) ∧
-        S.SubpathRel (atC (j + 1)) (atC (j + 2))) := fun j ⟨h1, h2⟩ =>
-      hno_shortcut j (Or.inl ⟨h1.1, h2.2.1, h1.2.2.trans h2.2.2⟩) (hkeep_i j)
-    -- (2) No two consecutive `StrictPrefRel` steps.
-    have hno_pref_pref : ∀ j, ¬ (S.StrictPrefRel (atC j) (atC (j + 1)) ∧
-        S.StrictPrefRel (atC (j + 1)) (atC (j + 2))) := fun j ⟨h1, h2⟩ => by
-      rcases h1 with ⟨u₁, hp0, hp1, hr1⟩
-      rcases h2 with ⟨u₂, hp1', hp2, hr2⟩
-      have hu : u₁ = u₂ := Option.some.inj
-        ((S.permitted_isSimplePath u₁ _ hp1).1.symm.trans (S.permitted_isSimplePath u₂ _ hp1').1)
-      subst hu
-      exact hno_shortcut j (Or.inr ⟨u₁, hp0, hp2, lt_trans hr2 hr1⟩) (hkeep_i j)
-    -- (3) Every `SubpathRel` step has distinct paths (no self-loop).
-    have hsub_ne : ∀ j, S.SubpathRel (atC j) (atC (j + 1)) → atC j ≠ atC (j + 1) := fun j _ heq =>
-      hno_shortcut j (by rw [heq]; exact hatC_step (j + 1)) (hkeep_i j)
-    -- (4) Strict alternation starting from `i_diff` (which must be a `SubpathRel` step).
-    have hi_sub : S.SubpathRel (atC i_diff.val) (atC (i_diff.val + 1)) :=
-      (hatC_step i_diff.val).resolve_right fun h =>
-        hi_diff (by
-          simpa only [atC, Nat.mod_eq_of_lt i_diff.isLt] using head?_eq_of_strictPrefRel h)
-    have halt : ∀ t : ℕ,
-        (Even t → S.SubpathRel (atC (i_diff.val + t)) (atC (i_diff.val + t + 1))) ∧
-        (Odd t → S.StrictPrefRel (atC (i_diff.val + t)) (atC (i_diff.val + t + 1))) := by
-      intro t
-      induction t with
-      | zero => exact ⟨fun _ => by simpa using hi_sub, fun h => absurd h (by decide)⟩
-      | succ t ih =>
-        refine ⟨fun hev => ?_, fun hodd => ?_⟩
-        · have ht_odd : Odd t := by
-            rcases Nat.even_or_odd t with h | h
-            · exfalso; exact Nat.not_even_iff_odd.mpr (Even.add_one h) hev
-            · exact h
-          have hprev := ih.2 ht_odd
-          exact (hatC_step (i_diff.val + (t + 1))).resolve_right fun hcur =>
-            hno_pref_pref (i_diff.val + t) ⟨hprev, by simpa [Nat.add_assoc] using hcur⟩
-        · have ht_ev : Even t := by
-            rcases Nat.even_or_odd t with h | h
-            · exact h
-            · exfalso; exact Nat.not_odd_iff_even.mpr (Odd.add_one h) hodd
-          have hprev := ih.1 ht_ev
-          exact (hatC_step (i_diff.val + (t + 1))).resolve_left fun hcur =>
-            hno_sub_sub (i_diff.val + t) ⟨hprev, by simpa [Nat.add_assoc] using hcur⟩
-    have hm_even : Even m := by
-      rcases Nat.even_or_odd m with h | h
-      · exact h
-      · exfalso
-        have hpref := (halt m).2 h
-        have hmod0 : (i_diff.val + m) % m = i_diff.val % m := Nat.add_mod_right _ _
-        have hmod1 : (i_diff.val + m + 1) % m = (i_diff.val + 1) % m := by
-          rw [show i_diff.val + m + 1 = (i_diff.val + 1) + m by omega, Nat.add_mod_right]
-        have hpref' : S.StrictPrefRel (atC i_diff.val) (atC (i_diff.val + 1)) := by
-          simpa only [atC, hmod0, hmod1] using hpref
-        exact hi_diff
-          (by simpa only [atC, Nat.mod_eq_of_lt i_diff.isLt] using head?_eq_of_strictPrefRel hpref')
-    obtain ⟨k, hk_eq⟩ := hm_even
-    have hm2k : m = 2 * k := by omega
-    have hk_pos : 0 < k := by omega
-    have hpair_step : ∀ j : Fin k,
-        ∃ u : V, ∃ Q : List V, Q ≠ [] ∧
-          S.permitted u (atC (i_diff.val + 2 * j.val + 2)) ∧
-          S.permitted u (Q ++ atC (i_diff.val + 2 * j.val)) ∧
-          atC (i_diff.val + 2 * j.val + 1) = Q ++ atC (i_diff.val + 2 * j.val) ∧
-          S.rank u (some (atC (i_diff.val + 2 * j.val + 2))) <
-            S.rank u (some (Q ++ atC (i_diff.val + 2 * j.val))) := fun j => by
-      have hs := (halt (2 * j.val)).1 ⟨j.val, by omega⟩
-      have hp := (halt (2 * j.val + 1)).2 ⟨j.val, rfl⟩
-      rw [show i_diff.val + (2 * j.val + 1) + 1 = i_diff.val + 2 * j.val + 2 by omega,
-        show i_diff.val + (2 * j.val + 1) = i_diff.val + 2 * j.val + 1 by omega] at hp
-      have ⟨_, _, Q, hQ⟩ := hs
-      obtain ⟨u, hperm1, hperm2, hlt⟩ := hp
-      have hQ_ne : Q ≠ [] := by
-        rintro rfl
-        exact hsub_ne (i_diff.val + 2 * j.val) hs (by simpa using hQ)
-      refine ⟨u, Q, hQ_ne, hperm2, hQ ▸ hperm1, hQ.symm, hQ ▸ hlt⟩
-    choose nodeJ rimJ hrimJ_ne hpivJ_perm hrimJ_perm _ hprefJ using hpair_step
-    let rev (r : Fin k) : Fin k := ⟨k - 1 - r.val, by omega⟩
-    have hnext_eq : ∀ r : Fin k,
-        atC (i_diff.val + 2 * (rev ⟨(r.val + 1) % k, Nat.mod_lt _ hk_pos⟩).val + 2) =
-        atC (i_diff.val + 2 * (rev r).val) := fun r => by
-      simp only [atC, rev]
-      congr 1
-      by_cases hlt : r.val + 1 < k
-      · rw [Nat.mod_eq_of_lt hlt]
-        congr 1; omega
-      · have hr : r.val = k - 1 := by omega
-        rw [show (r.val + 1) % k = 0 by rw [show r.val + 1 = k by omega, Nat.mod_self]]
-        rw [show k - 1 - 0 = k - 1 by omega, show k - 1 - r.val = 0 by omega,
-          show i_diff.val + 2 * (k - 1) + 2 = i_diff.val + m by omega, Nat.add_mod_right]
-        simp
-    exact hfree.false {
-      size := k
-      size_pos := hk_pos
-      node := fun r => nodeJ (rev r)
-      pivot := fun r => atC (i_diff.val + 2 * (rev r).val + 2)
-      rim := fun r => rimJ (rev r)
-      rim_nonempty := fun r => hrimJ_ne (rev r)
-      pivot_permitted := fun r => hpivJ_perm (rev r)
-      rim_pivot_permitted := fun r => by
-        rw [hnext_eq r]
-        exact hrimJ_perm (rev r)
-      prefers := fun r => by
-        rw [hnext_eq r]
-        exact hprefJ (rev r)
-    }
+  · -- The pivots of a wheel, read cyclically, form a closed `⊘`-walk of distinct heads.
+    refine fun hrel => ⟨fun W => ?_⟩
+    let idx (n : ℕ) : Fin W.size := ⟨n % W.size, Nat.mod_lt _ W.size_pos⟩
+    have hnext (n : ℕ) : W.next (idx n) = idx (n + 1) := Fin.ext (Nat.mod_add_mod n W.size 1)
+    have hstep (n : ℕ) : S.DisputeRel (W.pivot (idx (n + 1))) (W.pivot (idx n)) := by
+      rw [← hnext]
+      exact .head (.inl ⟨⟨_, W.pivot_permitted _⟩, ⟨_, W.rim_pivot_permitted _⟩,
+        List.suffix_append _ _⟩) (.single (.inr ⟨_, W.rim_pivot_permitted _, W.pivot_permitted _,
+        W.prefers _⟩))
+    have hwalk (d n : ℕ) : S.DisputeRel (W.pivot (idx (n + d))) (W.pivot (idx n)) := by
+      induction d with
+      | zero => exact .refl
+      | succ d ih => exact (hstep (n + d)).trans ih
+    have hidx : idx (1 + (W.size - 1)) = idx 0 :=
+      Fin.ext (by have := W.size_pos; simp [idx, show 1 + (W.size - 1) = W.size by omega])
+    have hhead := hrel _ _ (hidx ▸ hwalk (W.size - 1) 1) (hnext 0 ▸ hstep 0)
+    have hsp (i : Fin W.size) := (S.permitted_isSimplePath _ _ (W.pivot_permitted i)).1
+    exact W.node_ne_next (idx 0) (Option.some.inj ((hsp _).symm.trans (hhead.trans (hsp _))))
+  · -- A closed `⊘`-walk between distinct heads contains a strict-preference step; the paths
+    -- starting such a step on a closed walk carry a spoke into one another, hence a wheel.
+    intro hfree R₁ R₂ h₁₂ h₂₁
+    by_contra hne
+    have w₁ := walk_of_disputeRel h₁₂
+    have w₂ := walk_of_disputeRel h₂₁
+    obtain ⟨x₀, y₀, hxy₀⟩ := (suffix_or_exists_strictPrefRel w₂ w₁).elim (fun h₁ =>
+      (suffix_or_exists_strictPrefRel w₁ w₂).resolve_left fun h₂ =>
+        hne (by rw [h₁.eq_of_length (h₁.length_le.antisymm h₂.length_le)])) id
+    let X := {x : List V // ∃ y, S.StrictPrefRel y x ∧ Relation.ReflTransGen (WalkStep S) y x}
+    have hspoke (x : X) : ∃ y : X, ∃ u Q, Q ≠ [] ∧ S.permitted u x.val ∧
+        S.permitted u (Q ++ y.val) ∧ S.rank u (some x.val) < S.rank u (some (Q ++ y.val)) := by
+      obtain ⟨x, y, hxy, hyx⟩ := x
+      obtain ⟨b, Q, hQ, ⟨u, hQb, hx, hlt⟩, m, hbm, hmx⟩ | ⟨Q, hQ⟩ :=
+        spoke_or_strictPrefRel_of_walk hxy hyx
+      · exact ⟨⟨b, m, hbm, hmx.trans (.head (.inr ⟨u, hQb, hx, hlt⟩)
+          (.single (.inl (List.suffix_append Q b))))⟩, u, Q, hQ, hx, hQb, hlt⟩
+      · exact (not_strictPrefRel_append_self hQ).elim
+    choose step node rim hrim hpiv hperm hpref using hspoke
+    have : Finite X := Finite.of_injective (β := {l : List V // l.Nodup})
+      (fun x => ⟨x.val, (S.permitted_isSimplePath _ _ (hpiv x)).2.2.2⟩)
+      fun _ _ h => Subtype.ext (congrArg Subtype.val h :)
+    have : Nonempty X := ⟨⟨x₀, y₀, hxy₀⟩⟩
+    obtain ⟨W⟩ := exists_disputeWheel_of_step node Subtype.val step rim hpiv hrim hperm hpref
+    exact hfree.false W
 
 end SPP
 

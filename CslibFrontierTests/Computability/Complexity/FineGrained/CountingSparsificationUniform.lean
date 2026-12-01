@@ -148,11 +148,11 @@ private theorem varying_leaf_input_bound (g : Context × CNF ℕ → ℕ)
     (x : Bool × ℕ × CNF ℕ) (i : ℕ)
     (hc : let p := (x.1, x.2.1)
       let st := (step (varyingM p) 2 (fun ψ => g (p, ψ)))^[i] (init 2 x.2.2)
-      st.2.1.isEmpty = false ∧
-        isSparse (countingThreshold (varyingM p)) 2 (st.2.1.headD []) = true) :
+      st.stack.isEmpty = false ∧
+        isSparse (countingThreshold (varyingM p)) 2 (st.stack.headD []) = true) :
     let p := (x.1, x.2.1)
     let st := (step (varyingM p) 2 (fun ψ => g (p, ψ)))^[i] (init 2 x.2.2)
-    (encInput ((x.1, x.2.1), st.2.1.headD [])).length + 1 ≤
+    (encInput ((x.1, x.2.1), st.stack.headD [])).length + 1 ≤
       2 * (encContext (x.1, x.2.1)).length + 2 + nodeBound 2 4 x.2.2 := by
   have hB : 1 ≤ varyingB (x.1, x.2.1) := by unfold varyingB; split <;> omega
   have hM2 := two_le_countingThresholdBase 2 (varyingB (x.1, x.2.1))

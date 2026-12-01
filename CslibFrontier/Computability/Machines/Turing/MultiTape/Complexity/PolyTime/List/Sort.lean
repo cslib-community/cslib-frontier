@@ -26,7 +26,7 @@ public section
 
 namespace Turing.MultiTapeTM
 
-/-- A captured comparison uses `frame (frame (encIn x) ++ encA a) ++ encA b`: the input
+/-- A captured comparison uses `delimit (delimit (encIn x) ++ encA a) ++ encA b`: the input
 and first argument form a framed pair, followed by the unframed second argument. -/
 abbrev encCapturedComparison {α γ : Type} (encIn : γ ↪ List Bool) (encA : α ↪ List Bool) :
     ((γ × α) × α) ↪ List Bool :=
@@ -89,11 +89,11 @@ theorem insertionSortWithInput {list : γ → List α}
     simpa only [heq, List.foldr_eq_foldl_reverse] using hfold
   · have hsize := SizedListEncoding.length_elem_le (encA := encA) (encL := encList encA)
       (list x) value (by simpa using hvalue)
-    have hlength := (List.Perm.flatMap_right (Turing.MultiTapeTM.frame ∘ encA)
+    have hlength := (List.Perm.flatMap_right (Cslib.Encoding.delimit ∘ encA)
       (List.perm_orderedInsert (r x) value state)).length_eq
     change (encList encA (state.orderedInsert (r x) value)).length =
       (encList encA (value :: state)).length at hlength
-    simp only [encList_cons, List.length_append, length_frame] at hlength
+    simp only [encList_cons, List.length_append, length_delimit] at hlength
     omega
 
 /-- The exact stable merge-sort output has a uniform native polynomial-time certificate when

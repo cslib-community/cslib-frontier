@@ -231,6 +231,35 @@ pins, so that they do not compile from scratch. The limits and release condition
 `scripts/ci/cold_cache_gate.py`. Set the repository variable `DISABLE_COLD_CACHE_GATE` to `1` or
 `true` (`gh variable set DISABLE_COLD_CACHE_GATE --body 1`) to skip the job without a commit.
 
+## Packages-first restore (experiment)
+
+The `.lake` snapshot in the Actions cache holds the dependencies (`.lake/packages`, about 2.1 GB
+compressed in December 2026) and the root build (the rest of about 6.7 GB). A build handoff
+replaces the root build as a unit, so a job whose handoff restores has downloaded and unpacked
+the snapshot's root build for nothing
+([#9913](https://github.com/cslib-community/cslib-frontier/issues/9913)).
+
+Pushes to `main` save `.lake/packages` alone under a second key,
+`lake-packages-<generation>-<os>-<arch>-<toolchain>-<manifest>`, once for each toolchain and
+manifest: the key has no commit, and the entry is saved only when a lookup finds none. They still
+restore and save the whole snapshot.
+
+The repository variable `SPLIT_LAKE_RESTORE` selects the jobs that read that entry: `pr` for pull
+requests, `all` for pull requests and merge groups (`gh variable set SPLIT_LAKE_RESTORE --body
+pr`). Such a job restores the packages entry, then its build handoff, and restores the whole
+snapshot only when the handoff did not install a build. When the packages entry is missing, as
+after a change of pins, or its restore fails, the job restores the snapshot first, as without the
+variable. Delete the variable (`gh variable delete SPLIT_LAKE_RESTORE`) to return every job to
+that order without a commit. Pushes to `main` and manual runs never read the packages entry.
+Jobs whose handoff step cannot run keep the snapshot-first order as well, since they would
+download the packages twice: pull requests that do not target `main`, every job while
+`DISABLE_BUILD_HANDOFF` is set, and pull requests while `DISABLE_PR_BUILD_HANDOFF` is set.
+`DISABLE_CACHE_RESTORE` disables these steps too, and `CACHE_RECOVERY_GENERATION` is part of the
+key.
+
+The experiment changes neither the snapshot nor the handoffs, and the cold-cache gate still waits
+for the snapshot. It adds one entry to the Actions cache and so does not reduce eviction there.
+
 ## Merge-queue handoff
 
 After all required checks pass, a merge-group run packages its root `.lake/build` outputs in a

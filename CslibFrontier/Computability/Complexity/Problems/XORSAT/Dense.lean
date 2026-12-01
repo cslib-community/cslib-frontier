@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 public import CslibFrontier.Computability.Complexity.Classes.P
+public import CslibFrontier.Foundations.Data.BitString.List.Dot
 public import Mathlib.Algebra.Ring.BooleanRing
 import Mathlib.Tactic.FunProp
 import CslibFrontier.Tactic.EncLen
@@ -64,16 +65,12 @@ abbrev System := List Row
   rows : System
   deriving DecidableEq
 
-/-- Dot product over the Boolean ring; missing coordinates have value zero. -/
-@[expose] def dot : List Bool → List Bool → Bool
-  | b :: bs, x :: xs => b * x + dot bs xs
-  | _, _ => false
-
 /-- Every row has the declared number of coefficients. -/
 @[expose] def Width (n : ℕ) (F : System) : Prop := ∀ e ∈ F, e.coeffs.length = n
 
 /-- An assignment satisfies every equation. -/
-@[expose] def Holds (F : System) (a : List Bool) : Prop := ∀ e ∈ F, dot e.coeffs a = e.rhs
+@[expose] def Holds (F : System) (a : List Bool) : Prop :=
+  ∀ e ∈ F, Cslib.BitString.listDot e.coeffs a = e.rhs
 
 /-- A solution has exactly the declared width. -/
 @[expose] def Satisfiable (n : ℕ) (F : System) : Prop :=
@@ -103,37 +100,25 @@ enc_structure encInput : Input where width : encUnary, rows : encSystem
   q.rows.all (fun e => Decidable.decide (e.coeffs.length = q.width)) &&
     (step^[q.width] q.rows).all (fun e => !e.rhs)
 
-/-- The Boolean dot product distributes over bitwise XOR of equal-length vectors. -/
-theorem dot_xor {v w : List Bool} (h : v.length = w.length) (a : List Bool) :
-    dot (v.zipWith Bool.xor w) a = dot v a + dot w a := by
-  induction v generalizing w a with
-  | nil => cases w <;> simp_all [dot, Bool.zero_eq_false]
-  | cons b bs ih =>
-    cases w with
-    | nil => simp at h
-    | cons c cs =>
-      cases a with
-      | nil => simp [dot, Bool.zero_eq_false]
-      | cons x xs =>
-        simp only [List.length_cons, Nat.add_right_cancel_iff] at h
-        simp only [List.zipWith_cons_cons, dot, ← Bool.add_eq_xor, add_mul, ih h]
-        abel
-
 private theorem dot_cons (e : Row) (b : Bool) (a : List Bool) :
-    dot e.coeffs (b :: a) = e.coeffs.headD false * b + dot e.coeffs.tail a := by
-  cases e.coeffs <;> rfl
+    Cslib.BitString.listDot e.coeffs (b :: a) =
+      e.coeffs.headD false * b + Cslib.BitString.listDot e.coeffs.tail a := by
+  cases e.coeffs <;>
+    simp [Bool.zero_eq_false, Bool.mul_eq_and, Cslib.BitString.listDot_nil_left,
+      Cslib.BitString.listDot_cons]
 
 /-- Clearing a row preserves its equation whenever the pivot equation holds. -/
 theorem clear_holds_iff (p e : Row) (h : e.coeffs.length = p.coeffs.length)
     (b : Bool) (a : List Bool) (hp : p.coeffs.headD false = true)
-    (hpa : dot p.coeffs (b :: a) = p.rhs) :
-    dot (clear p e).coeffs a = (clear p e).rhs ↔ dot e.coeffs (b :: a) = e.rhs := by
+    (hpa : Cslib.BitString.listDot p.coeffs (b :: a) = p.rhs) :
+    Cslib.BitString.listDot (clear p e).coeffs a = (clear p e).rhs ↔
+      Cslib.BitString.listDot e.coeffs (b :: a) = e.rhs := by
   rw [dot_cons, hp, show (true : Bool) = 1 from rfl, one_mul] at hpa
   rw [dot_cons]
   unfold clear
   split
   · rename_i he
-    rw [dot_xor (by simpa using congrArg (fun n => n - 1) h)]
+    rw [Cslib.BitString.listDot_zipWith_xor (by simpa using congrArg (fun n => n - 1) h)]
     simp only [he, show (true : Bool) = 1 from rfl, one_mul]
     rw [← hpa, ← Bool.add_eq_xor]
     have halg (b u v r : Bool) : (u + v = r + (b + v)) ↔ b + u = r := by
@@ -197,10 +182,11 @@ theorem satisfiable_step_iff {n : ℕ} {F : System} (hF : Width (n + 1) F) :
     rw [hstep]
     constructor
     · rintro ⟨a, ha, h⟩
-      let b := p.rhs + dot p.coeffs.tail a
-      have hpa : dot p.coeffs (b :: a) = p.rhs := by
+      let b := p.rhs + Cslib.BitString.listDot p.coeffs.tail a
+      have hpa : Cslib.BitString.listDot p.coeffs (b :: a) = p.rhs := by
         rw [dot_cons, hp]
-        change p.rhs + dot p.coeffs.tail a + dot p.coeffs.tail a = p.rhs
+        change p.rhs + Cslib.BitString.listDot p.coeffs.tail a +
+            Cslib.BitString.listDot p.coeffs.tail a = p.rhs
         rw [add_assoc, BooleanRing.add_self, add_zero]
       refine ⟨b :: a, by simp [ha], fun r hr => ?_⟩
       exact (clear_holds_iff p r ((hF r hr).trans (hF p hpmem).symm) b a hp hpa).mp
@@ -223,10 +209,10 @@ theorem elimination_correct {n : ℕ} {F : System} (hF : Width n F) :
     simp only [Function.iterate_zero_apply, List.all_eq_true, Bool.not_eq_true']
     constructor
     · intro h
-      exact ⟨[], rfl, fun e he => by simpa [dot] using (h e he).symm⟩
+      exact ⟨[], rfl, fun e he => by simpa using (h e he).symm⟩
     · rintro ⟨a, ha, h⟩ e he
       have heq : e.coeffs = [] := List.eq_nil_of_length_eq_zero (hF e he)
-      simpa [heq, dot] using (h e he).symm
+      simpa [heq] using (h e he).symm
   | succ n ih =>
     rw [Function.iterate_succ_apply, ih (width_step hF), satisfiable_step_iff hF]
 

@@ -41,7 +41,8 @@ private theorem deleted_eq_bot : (G.toSimpleGraph.induce {u | u ≠ a.vertex}) =
   simp [Graph.toSimpleGraph_adj, hu, hv]
 
 -- The checked identity certificate on the two split edges supplies the genus-zero premise.
-example : ¬SameComponent H 3 0 ∧ original.NumericalGenusZero := by
+example : ¬SameComponent H 3 0 ∧ ∃ t : RotationSystem G, t.NumericalGenusZero ∧
+    ∀ d, t.rotate d = original.rotate d := by
   let s := decode H table table_ok
   have hz : s.NumericalGenusZero := (verifyEuler_eq_true_iff table_ok).mp (by decide)
   have hrank {d : Dart G} (hd : d.vertex = a.vertex) (hne : d ≠ a) :
@@ -82,9 +83,10 @@ example : ¬SameComponent H 3 0 ∧ original.NumericalGenusZero := by
     exact (by decide : ∀ z : Dart H, table.successor.getD z.index 0 = Dart.index (G := H)
       ((E.prodCongr (Equiv.refl Bool)).permCongr
         (original.rotate * Equiv.swap a (original.rotate.symm a)) z)) d
-  have h := original.numericalGenusZero_of_component_cutInterval s a a rfl (by decide)
-    3 (by decide) no_loop_at_center hclass E hEnds hrot (by decide) (by decide)
-  exact ⟨h.1, h.2 hz⟩
+  obtain ⟨hsep, _, rejoin⟩ := original.cutInterval_components_and_rejoin s a a rfl (by decide)
+    3 (by decide) no_loop_at_center hclass E hEnds hrot (by decide) (by decide) (fun _ => True)
+  obtain ⟨u, hu, hagree⟩ := rejoin s hz fun _ _ => rfl
+  exact ⟨hsep, u, hu, fun d => hagree d trivial⟩
 
 private abbrev alternatingGraph : Graph := ⟨[0, 1, 2], [(0, 1), (0, 2), (0, 1), (0, 2)]⟩
 private abbrev splitGraph : Graph := ⟨[3, 0, 1, 2], [(3, 1), (0, 2), (3, 1), (0, 2)]⟩

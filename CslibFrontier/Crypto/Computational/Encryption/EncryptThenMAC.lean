@@ -282,7 +282,7 @@ noncomputable def encryptThenMAC (E : SymmetricCipher) (M : MACScheme)
     have hver := M.computableInPolyTime_verify_comp
       (ComputableInPolyTime.dropDelimited.comp hk) hmsg htag
     have hroundTrip := ComputableInPolyTime.beq (encB := encBits)
-      (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.frame.comp hmsg) htag) hct
+      (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.delimit.comp hmsg) htag) hct
     have hsize := ComputableInPolyTime.beq (encB := encUnary)
       (ComputableInPolyTime.length_bits.comp hmsg) hmsgLen
     have hcond := ComputableInPolyTime.bool_and.comp

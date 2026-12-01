@@ -48,7 +48,7 @@ open Turing.MultiTapeTM
 nondeterministic time `O(2 ^ n)`. Membership is decided through the total decoder `undelimit`, which
 reads pairs `true, b` from the start of a word and stops at the first other symbol or at the end,
 so every word decodes: `x` is in the padded language exactly when `undelimit x ∈ A` and
-`((undelimit x).length + 1) ^ (k + 1) ≤ x.length`. A word `frame y ++ 1 ^ L` is one such word; a
+`((undelimit x).length + 1) ^ (k + 1) ≤ x.length`. A word `delimit y ++ 1 ^ L` is one such word; a
 word with no terminating frame bit is another, e.g. `[true]` decodes to `[]` and lies in
 `polynomialPadded Set.univ 2`. -/
 theorem polynomialPadded_mem_NTIME_two_pow {A : Set (List Bool)} {k : ℕ} (hk : 1 ≤ k)

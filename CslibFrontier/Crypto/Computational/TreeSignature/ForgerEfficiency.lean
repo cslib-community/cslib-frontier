@@ -658,7 +658,7 @@ private theorem plantedTreeHandler_preserve (S : IndexedSignatureScheme) (depth 
   obtain ⟨hvis, hedg⟩ := hinv
   have hqCons : (encList encBits (request.2 :: queried)).length ≤
       (encList encBits queried).length + (2 * request.2.length + 2) := by
-    simp only [encList_cons, List.length_append, length_frame, encBits_apply]; omega
+    simp only [encList_cons, List.length_append, length_delimit, encBits_apply]; omega
   have hpure (b' : Bool) :
       ((∀ e ∈ visited, e.2 ≤ c.keys.length) ∧
         (∀ e ∈ edges, e.2.length ≤ sigCap c.ctx.input.parameter)) ∧
@@ -699,7 +699,7 @@ private theorem plantedTreeHandler_preserve (S : IndexedSignatureScheme) (depth 
         hloop.node_len] at heLastEnc
       have hslCons : (encList encBits (leaf :: seenLeaves)).length ≤
           (encList encBits seenLeaves).length + (2 * depth c.ctx.input.parameter + 2) := by
-        simp only [encList_cons, List.length_append, length_frame, encBits_apply, hleafLen]; omega
+        simp only [encList_cons, List.length_append, length_delimit, encBits_apply, hleafLen]; omega
       refine ⟨⟨hloop.visited_le, heLastCache⟩, ?_⟩
       rw [plantedState_length_eq, plantedState_length_eq]
       dsimp only [plantedStateGrowth, loopIn, encNodeCache, encEdgeCache] at hvB heB heLastEnc ⊢

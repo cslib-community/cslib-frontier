@@ -78,7 +78,7 @@ theorem exists_runFrom_decode_root {k q s p r m : ℕ} {Q : Type} [Finite Q] [Fa
       .inl (ctx, (p, k * 3 + 1, r), RawController.ofCfg (Iter.initialCfg S 1 target))
     ∃ clock bank, (machine M e).runFrom w initial clock =
         .inl (ctx, (p, k * 3 + 1, r), bank, [], none) ∧
-      RawController.Output.decode ((Encoding.width k s b, m, p, r, target.val), bank) =
+      RawController.Output.decode ⟨⟨Encoding.width k s b, m, p, r, target.val⟩, bank⟩ =
         List.ofFn tree.eval ∧
       ∀ i ≤ clock, (encState ((machine M e).runFrom w initial i)).length ≤
         RawController.Query.queryStateBound (ConcreteSupplier.encContext ctx).length
