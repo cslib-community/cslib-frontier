@@ -396,7 +396,7 @@ example {n N E : ℕ} {P : PackedState} {S : State n} (h : Rep N E P S) {i p a G
     (hT : ∀ j ∈ T, j < N) (c : Bool) (w : ℕ → Bool) :
     i < N ∧ p < N ∧ a < N ∧ G < N ∧
       S.gates.sort (· ≤ ·) = (List.range N).filter (fun j => decide (j ∈ S.gates)) ∧
-      Cslib.Complexity.XORSAT.Dense.dot (toDenseRow N T c).coeffs ((List.range N).map w) =
+      Cslib.BitString.listDot (toDenseRow N T c).coeffs ((List.range N).map w) =
         ∑ j ∈ T, w j :=
   ⟨h.lt_of_mem_nameSet hi, h.lt_of_mem_params hp, h.lt_of_mem_aux ha, h.lt_of_mem_gates hG,
     sort_eq_filter_range fun _ hj => h.lt_of_mem_gates hj, dot_toDenseRow hT c w⟩

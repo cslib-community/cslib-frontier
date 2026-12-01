@@ -1159,6 +1159,14 @@ Andrej Bogdanov and Luca Trevisan.
 Foundations and Trends in Theoretical Computer Science 2(1), 1–106, 2006. https://doi.org/10.1561/0400000004 ; arXiv:cs/0606037.
 Definition, lemma and theorem numbers (Definitions 1, 2, 6, 8–11 and 17, Proposition 7, Lemma 18, Theorem 19, Claim 20) were checked against the arXiv text on 2026-11-07.
 
+<a id="buchbinderfeldmannaorschwartz2015"></a>
+## buchbinderfeldmannaorschwartz2015
+
+Niv Buchbinder, Moran Feldman, Joseph (Seffi) Naor and Roy Schwartz.
+"A Tight Linear Time (1/2)-Approximation for Unconstrained Submodular Maximization."
+*SIAM Journal on Computing* 44(5), 1384–1402, 2015. https://doi.org/10.1137/130929205 . Author-hosted copy of the published SICOMP 2015 PDF inspected on 2026-12-01 UTC at https://cs.haifa.ac.il/~moranfe/publications/SICOMP2015.pdf : Theorems 1.1–1.2 (p. 1385), oracle-query linear-time convention (§1.1, p. 1386), Algorithm 1 and Lemmas 2.1–2.2 / Proof of Theorem 1.1 (§2, pp. 1387–1388), Theorem 2.3 and Fig. 1 (§2.1, pp. 1388–1389), and Algorithm 2 with footnote `*` (`a'_i = b'_i = 0 ⇒ p = 1`) and Lemma 3.1 / Proof of Theorem 1.2 (§3, pp. 1389–1392).
+Cited (`BuchbinderFeldmanNaorSchwartz2015`) in [DoubleGreedy.lean](../CslibFrontier/Algorithms/Lean/Submodular/DoubleGreedy.lean) for deterministic (`1/3`) and randomized (`1/2` in expectation over `PMF`, exact real `coin`) Double Greedy unconstrained non-monotone submodular maximization (under the weaker boundary nonnegativity `0 ≤ f ∅`, `0 ≤ f U`), asymptotic `1/3` tightness (realized by a 3-vertex weighted digraph), and exact `2n` value-oracle query complexity in `FreeM` (no Word-RAM/TM bound is claimed for non-oracle operations).
+
 <a id="budish11"></a>
 ## budish11
 
@@ -3504,6 +3512,7 @@ Springer, 2012 (Algorithms and Combinatorics 27). https://doi.org/10.1007/978-3-
 The library's key is `Jukna2012`.
 A full chapter-by-chapter primary-source coverage audit across Chapters 1–20 of `bool-V7.pdf` was checked against this PDF on 2026-11-30 in [jukna-2012.md](../results/jukna-2012.md).
 Checked directly on 2026-12-01 UTC in both `bool-V7.pdf` and published `chapter1.pdf` for §1.2 (general circuits with free `0`/`1` constants, printed pp. 12–13, `bool-V7.pdf` PDF pp. 19–20, `chapter1.pdf` PDF pp. 10–11; DeMorgan circuits with tight uncharged input negations, printed pp. 13–14, `bool-V7.pdf` PDF p. 21, `chapter1.pdf` PDF pp. 11–12), §1.4.1 (`C(f)` over fanin-two `{∧, ∨, ¬}`, printed p. 22, `bool-V7.pdf` PDF p. 29, `chapter1.pdf` PDF p. 20), and §1.4.2 ("Approximation complexity", printed pp. 26–29, `bool-V7.pdf` PDF pp. 33–36, `chapter1.pdf` PDF pp. 24–27): equation (1.7) `C(f) ≤ (1 + o(1)) N / log₂ N + O(n)` for a partial Boolean function on `N = |D|` inputs (printed p. 27, `bool-V7.pdf` PDF p. 34, `chapter1.pdf` PDF p. 25, attributing arbitrary `N` to Andreev and noting the `N₁` refinement below it) together with Lemma 1.17 (printed pp. 27–28), Lemma 1.18 (printed p. 28), and the injective linear-hash reduction on printed pp. 28–29 (formalized in the charged-NOT, charged-constant De Morgan model in [PartialSynthesis.lean](../CslibFrontier/Computability/Circuit/Boolean/PartialSynthesis.lean)).
+Inspected §10.2 ("Markov's theorem", `bool-V7.pdf` pp. 283–287 / PDF pp. 290–294, published `TOC.pdf` §10.2 starting on p. 289) together with the author's official errata https://web.vu.lt/mif/s.jukna/boolean/misprints-BFC.html (p. 290 erratum correcting Theorem 10.5 from $d(f) = 2^{I(f)} - 1$ to $I(f) = \lceil \log(d(f) + 1) \rceil$) for [Inversion/Markov.lean](../CslibFrontier/Computability/Circuit/Boolean/Inversion/Markov.lean) (`Theorem 10.5` and `Remark 10.6` on multi-output operators $F : \{0, 1\}^n \to \{0, 1\}^m$).
 
 <a id="juknasergeev2013"></a>
 ## juknasergeev2013
@@ -3656,6 +3665,15 @@ Subhash Khot.
 "On the Unique Games Conjecture (Invited Survey)."
 *2010 IEEE 25th Annual Conference on Computational Complexity (CCC)*, 99–121, 2010. https://doi.org/10.1109/CCC.2010.19 . Author-hosted copy inspected: https://cs.nyu.edu/~khot/papers/UGCSurvey.pdf (Section 2.4, p. 6 of the author copy: the second paragraph after Definition 2.4, beginning "Let us return", on finding a satisfying labelling of a value-1 instance by trying every label for one vertex and propagating along each connected component, and the remark after Conjecture 2.5 that the conjecture would be false with `ε = 0`).
 The page range and DOI are from the bibliographic record and were not checked against the typeset proceedings.
+
+<a id="khullermossnaor1999"></a>
+## khullermossnaor1999
+
+Samir Khuller, Anna Moss and Joseph Naor.
+"The Budgeted Maximum Coverage Problem."
+*Information Processing Letters* 70(1), 39–45, 1999. https://doi.org/10.1016/S0020-0190(99)00031-9 . Author manuscript (8 pp.) inspected on 2026-12-01 UTC at https://thibaut.horel.org/submodularity/papers/khuller1999.pdf : §2, Algorithm 1, Lemmas 1–2, and Theorem 3 (`(1/2)(1 - 1/e)` approximation for budgeted maximum coverage, pp. 3–5); §3, Algorithm 2 and Theorem 4 (`1 - 1/e` approximation for `k ≥ 3` partial enumeration on budgeted maximum coverage, pp. 5–7).
+Published IPL 70(1) pagination (pp. 39–45) is from the Crossref/DOI record.
+Cited (`KhullerMossNaor1999`) in [KnapsackGreedy.lean](../CslibFrontier/Algorithms/Lean/Submodular/KnapsackGreedy.lean) for the monotone submodular generalization of Algorithm 1 / Theorem 3 (`half_one_sub_exp_neg_one_mul_le_knapsackGreedy`, specializing to `weightedCoverage` under strictly positive weights `0 < w x`).
 
 <a id="kimleeson2025"></a>
 ## kimleeson2025
@@ -4338,6 +4356,14 @@ Used alongside [dinur2016](#dinur2016) to document the Gap Exponential Time Hypo
 
 Cassandra Marcussen, Edward Pyne and Ronitt Rubinfeld.
 "Graph Spectral Sparsification is in Catalytic Logspace." arXiv:2608.21594v1, 2026. https://arxiv.org/abs/2608.21594v1 . Cited by [PrefixSemimeasureCoding.lean](../CslibFrontier/Computability/Catalytic/PrefixSemimeasureCoding.lean) for §5 (Lemma 5.3 length sandwich, Claim 5.5 prefix extension dichotomy, Lemma 5.8 termination, Definition 5.9 final compression record, and Proposition 5.10 four-bit suffix slack) and by [InPlaceArithmeticCoding.lean](../CslibFrontier/Computability/Catalytic/InPlaceArithmeticCoding.lean) for Algorithms 1–2 (reverse loops), §5.2 Algorithms 3–4 (first prefix crossing `(C + 3) log₂ t` and header/code/raw-suffix/padding layout), and the functional correctness and payload-length part of Theorem 1.7; Lean fixes rounded widths (`w = Nat.clog 2 t`, `headerWidth t = 2 * w`, `freedBits C t = C * Nat.log 2 t`), little-endian fields, and the `0`-based header index `t' - 1`, while leaving the catalytic machine implementation and space bound open.
+
+<a id="markov1963"></a>
+## markov1963
+
+Andrei A. Markov.
+"On the Inversion Complexity of a System of Boolean Functions."
+*Doklady Akademii Nauk SSSR* 150(3), 477–479, 1963 (English translation: *Soviet Mathematics – Doklady* 4, 694–696, 1963). https://www.mathnet.ru/eng/dan27973 . Bibliographic metadata only; internal theorem, lemma, section and page locators were not independently verified at the Russian original or English translation in separate-context review (`mathnet.ru` unreachable).
+The library's key is `Markov1963`; verified source locators for the multi-output inversion-complexity theorem are given against [jukna2012](#jukna2012) (§10.2, Theorem 10.5 and Remark 10.6).
 
 <a id="mathlib"></a>
 ## mathlib
@@ -6026,6 +6052,14 @@ Lars-Gunnar Svensson.
 *Strategy-Proof Allocation of Indivisible Goods*.
 Social Choice and Welfare 16(4), 557–567, 1999. https://doi.org/10.1007/s003550050160 . Bibliographic metadata checked via search records on 2026-11-24 UTC; the publisher's text is paywalled and was not inspected, so no internal theorem or page locator is claimed.
 Cited alongside [ma94](#ma94) and [papai00](#papai00) (`Svensson1999`) for non-bossiness, group strategy-proofness, and the axiomatic characterization of top trading cycles.
+
+<a id="sviridenko2004"></a>
+## sviridenko2004
+
+Maxim Sviridenko.
+"A Note on Maximizing a Submodular Set Function Subject to a Knapsack Constraint."
+*Operations Research Letters* 32(1), 41–43, 2004. https://doi.org/10.1016/S0167-6377(03)00062-2 . Published ORL 32 (2004) pp. 41–43 PDF inspected on 2026-12-01 UTC at https://thibaut.horel.org/submodularity/papers/sviridenko2004.pdf : problem (1) and `O(n⁵)` function-value query bound (Abstract p. 41, §1 pp. 41–42), two-phase Algorithm with eq. (3), Wolsey's inequality (4), marginal-gain inequality (5), and Theorem 1 (`1 - e⁻¹` worst-case performance guarantee, §2, pp. 42–43).
+Cited (`Sviridenko2004`) in [KnapsackGreedy.lean](../CslibFrontier/Algorithms/Lean/Submodular/KnapsackGreedy.lean) for partial enumeration (size `≤ 3` seeds) + filtered density greedy (`1 - 1/e` approximation and `≤ n⁵ + n` `FreeM` value-oracle queries separated from `n` weight queries; assumes strictly positive real weights `0 < w x` and explicitly filters remaining candidates for each size-`3` seed `S₀` by `modularSum w S₀ + w e ≤ B` and `3 * marginalGain f S₀ e ≤ f S₀`).
 
 <a id="talagrand2010small"></a>
 ## talagrand2010small
