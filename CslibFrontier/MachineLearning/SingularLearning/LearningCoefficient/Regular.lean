@@ -26,12 +26,15 @@ is twice differentiable at a zero critical point with positive definite second d
 such a function (`exists_eventually_sq_le_of_hasFDerivAt`), so it too has local learning
 coefficient half the dimension (`learningCoeff_eq_of_hasFDerivAt`).
 
-The value is that of the regular case of singular learning theory [Watanabe2009]: there the minimum
-is unique and the Hessian there is positive definite [Watanabe2024, Section 3.1], the volume of the
-sublevel sets scales as `ε ^ (d / 2)` [LauFurmanWangMurfetWei2025, Section 3.1], and the learning
-coefficient is half the number of parameters [Watanabe2024, Section 3.2], [Levine2026,
-Section 5.1]. Not proved here: that `learningCoeff` agrees with the zeta-function definition of the
-learning coefficient in general, recorded as later work in cslib-frontier issue #8727.
+These statements are about `learningCoeff`, the local exponent of the volume of the sublevel sets,
+taken without a prior. In the regular case of singular learning theory [Watanabe2009], where the
+minimum is unique and the Hessian there is positive definite [Watanabe2024, Section 3.1], the
+volume of the sublevel sets scales as `ε ^ (d / 2)` [LauFurmanWangMurfetWei2025, Section 3.1], and
+the learning coefficient defined through the poles of the zeta function, with a prior positive at
+the minimizer, is half the number of parameters [Watanabe2024, Section 3.2], [Levine2026,
+Section 5.1]. The value proved here is the same, `d / 2`. That `learningCoeff` agrees with the
+zeta-function definition is not proved here, in this case or in general; it is recorded as later
+work in cslib-frontier issue #8727.
 
 ## Deviations from the source
 
@@ -208,13 +211,18 @@ theorem exists_eventually_sq_le_of_hasFDerivAt {K : E → ℝ} {K' : E → E →
   have hsq : ‖w - w₀‖ ^ 2 = ‖w - w₀‖ * ‖w - w₀‖ := sq _
   constructor <;> nlinarith [hw.1, hw.2]
 
-/-- **The regular case.** If `K` is differentiable near `w₀` with derivative `K'`, `K'` is
-differentiable at `w₀` with derivative `H`, `K w₀ = 0`, `K' w₀ = 0` (in particular at a zero
-minimum), and `H` is positive definite, then the local learning coefficient of `K` at `w₀` is
-`finrank ℝ E / 2`, half the number of parameters [Watanabe2024, Section 3.2]. This is the regular
-case of [Watanabe2024, Section 3.1], with the deviations listed in the module docstring: the
-statement is local, `K` is any real function, there is no prior, and `learningCoeff` is the
-volume-exponent definition. -/
+/-- **The local volume exponent at a nondegenerate zero critical point.** If `K` is differentiable
+near `w₀` with derivative `K'`, `K'` is differentiable at `w₀` with derivative `H`, `K w₀ = 0`,
+`K' w₀ = 0` (in particular at a zero minimum), and `H` is positive definite, then
+`learningCoeff K w₀`, the exponent of the volume of the sublevel sets of `K` near `w₀`, is
+`finrank ℝ E / 2`.
+
+This is not the statement of [Watanabe2024, Section 3.2]. There, in the regular case of
+[Watanabe2024, Section 3.1], the value `d / 2` is that of the real log canonical threshold, defined
+through the poles of a zeta function with a prior that is positive at the minimizer. Here there is
+no prior and no zeta function, and that the two exponents agree is not proved in this library
+(cslib-frontier issue #8727). This theorem supplies the step from the second derivative to the
+volume. The other deviations are in the module docstring. -/
 theorem learningCoeff_eq_of_hasFDerivAt {K : E → ℝ} {K' : E → E →L[ℝ] ℝ}
     {H : E →L[ℝ] E →L[ℝ] ℝ} {w₀ : E}
     (hK : ∀ᶠ w in 𝓝 w₀, HasFDerivAt K (K' w) w) (hK' : HasFDerivAt K' H w₀)

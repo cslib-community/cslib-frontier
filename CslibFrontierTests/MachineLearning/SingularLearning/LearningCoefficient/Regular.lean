@@ -26,7 +26,7 @@ Checks for `CslibFrontier/MachineLearning/SingularLearning/LearningCoefficient/R
 * on the real line the coefficient is `1 / 2`;
 * `x ^ 2 + x ^ 3`, which is neither even nor a minimum on the whole line, has coefficient `1 / 2`
   at its zero critical point `0`, through `learningCoeff_eq_of_hasFDerivAt`; this shows that the
-  hypotheses of the regular case can be met;
+  hypotheses of that theorem can be met;
 * a function that is `C²` at a zero critical point with positive definite second derivative
   satisfies the hypotheses, with `K' := fderiv ℝ K`.
 -/
