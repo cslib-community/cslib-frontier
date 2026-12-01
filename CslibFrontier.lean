@@ -7107,6 +7107,7 @@ public import CslibFrontier.Computability.Circuit.CompositionLines
 public import CslibFrontier.Probability.IID.Distinct
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.LiveShort
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.LowDegProg
+public import CslibFrontier.DataStructure.Rope.WordRAM.Fold
 public import CslibFrontier.DataStructure.BTree.Erase.MinMax
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAGPaths
 public import CslibFrontier.GameTheory.Strategic.Universality.SimplexGame
