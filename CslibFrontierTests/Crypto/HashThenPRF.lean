@@ -8,9 +8,7 @@ module
 -- upstream: local-only (test suite)
 
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.HashThenPRF
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
 import CslibFrontier.Probability.HashFamily.Polynomial
-import CslibFrontier.Tactic.PolyTime
 
 set_option linter.privateModule false
 
@@ -28,8 +26,7 @@ Checks the finite and word PRF composition APIs as a `module` client:
 - the real composition keeps both keys fixed across repeated queries and rejects bad words;
 - the ideal collector stores a repeated valid query once and skips a rejected query of the same
   length;
-- the ideal games have zero advantage when only one word is valid;
-- block-aligned PRFs extend to bit-length inputs, with a full padding block at a boundary.
+- the ideal games have zero advantage when only one word is valid.
 -/
 
 namespace Cslib.Crypto.PRF.Tests
@@ -219,15 +216,5 @@ example {K₁ M Y : Type} [Fintype K₁] [Nonempty K₁] [DecidableEq M] [Decida
       ProbComp.eval (UHF.multiQueryExperiment (fun (_ : K₁) (_ : M) => y₀) (pure [m₀, m₁])) true =
         1 :=
   ⟨by simp, eval_multiQueryExperiment_const_pair y₀ hm⟩
-
-example : BitString.pad10star 2 [false, true] = [false, true, true, false] ∧
-    BitString.pad10star 2 [false] = [false, true] := by
-  simp [BitString.pad10star]
-
-example {F : List Bool → List Bool → List Bool}
-    (hF : PseudorandomFunctionOn (boundedBlockWordValid (fun _ => 2) (· + 1)) id F) :
-    PseudorandomFunctionOn (boundedBitWordValid (fun _ => 2) id) id
-      (fun key word => F key (BitString.pad10star 2 word)) :=
-  hF.toBitwise (.const 2) .id' (fun _ => by decide)
 
 end Cslib.Crypto.PRF.Tests

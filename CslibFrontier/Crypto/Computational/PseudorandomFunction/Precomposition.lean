@@ -45,6 +45,7 @@ public section
 namespace Cslib.Crypto.PRF
 
 open Probability Turing.MultiTapeTM
+open Cslib.Encoding (encProd)
 
 private abbrev Cache := List (List Bool × List Bool)
 
@@ -193,16 +194,16 @@ private theorem real_reduction (valid targetValid : ℕ → List Bool → Bool)
 
 private theorem isOraclePPT_reduction {valid : ℕ → List Bool → Bool}
     {encode : ℕ → List Bool → List Bool} {outLen : ℕ → ℕ}
-    (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encPair encUnary encBits) encBool)
-    (hencode : ComputableInPolyTime (fun p => encode p.1 p.2) (encPair encUnary encBits) encBits)
+    (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
+    (hencode : ComputableInPolyTime (fun p => encode p.1 p.2) (encProd encUnary encBits) encBits)
     (houtLen : ComputableInPolyTime outLen encUnary encUnary)
     {A : OracleDistinguisher} (hA : IsOraclePPT encBool A) :
     IsOraclePPT encBool (reduction valid encode outLen A) := by
-  let E := encPair encUnary encBits
-  let ERequest := encPair (encFinEnum Unit) encBits
+  let E := encProd encUnary encBits
+  let ERequest := encProd (encFinEnum Unit) encBits
   let en := (ComputableInPolyTime.fst E ERequest).fst'
   let emsg := (ComputableInPolyTime.snd E ERequest).snd'
-  have hhandler : IsOraclePPTOn (encPair E ERequest) encBits
+  have hhandler : IsOraclePPTOn (encProd E ERequest) encBits
       (fun p => forward (valid p.1.1) (encode p.1.1) (outLen p.1.1) p.2) := by
     unfold forward
     exact IsOraclePPTOn.ite (hvalid.comp (en.prod emsg))
@@ -229,8 +230,8 @@ theorem _root_.Cslib.Crypto.PseudorandomFunctionOn.precompose_injective
     {valid targetValid : ℕ → List Bool → Bool}
     {encode : ℕ → List Bool → List Bool} {outLen : ℕ → ℕ} {F : List Bool → List Bool → List Bool}
     (hF : PseudorandomFunctionOn targetValid outLen F)
-    (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encPair encUnary encBits) encBool)
-    (hencode : ComputableInPolyTime (fun p => encode p.1 p.2) (encPair encUnary encBits) encBits)
+    (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
+    (hencode : ComputableInPolyTime (fun p => encode p.1 p.2) (encProd encUnary encBits) encBits)
     (houtLen : ComputableInPolyTime outLen encUnary encUnary)
     (ht : ∀ n query, valid n query = true → targetValid n (encode n query) = true)
     (hi : ∀ n, Set.InjOn (encode n) {query | valid n query = true}) :
@@ -247,38 +248,39 @@ theorem _root_.Cslib.Crypto.PseudorandomFunctionOn.precompose_injective
     simp only [real_reduction valid targetValid encode outLen F ht hF.length_eq A n,
       ideal_reduction valid targetValid encode outLen hi ht A n, le_refl]
 
-/-- Test whether the bit length is at most the block width times the block limit. -/
-def boundedBitWordValid (blockWidth maxBlocks : ℕ → ℕ) (n : ℕ) (word : List Bool) : Bool :=
-  decide (word.length ≤ blockWidth n * maxBlocks n)
+/-- Test whether the bit length fits the block limit. At width zero all words are rejected. -/
+@[expose] def boundedBitWordValid (blockWidth maxBlocks : ℕ → ℕ) (n : ℕ)
+    (word : List Bool) : Bool :=
+  decide (0 < blockWidth n ∧ word.length ≤ blockWidth n * maxBlocks n)
 
-/-- Test whether a word consists of at most the prescribed number of complete blocks. -/
-def boundedBlockWordValid (blockWidth maxBlocks : ℕ → ℕ) (n : ℕ) (word : List Bool) : Bool :=
-  decide (blockWidth n ∣ word.length ∧ word.length ≤ blockWidth n * maxBlocks n)
+/-- Test whether a word consists of at most the prescribed number of complete blocks.
+With `blockWidth := id` this is definitionally `Cslib.Crypto.lpBlockValid maxBlocks` from CBC-MAC.
+The separate width schedule allows blocks to differ in length from keys. -/
+@[expose] def boundedBlockWordValid (blockWidth maxBlocks : ℕ → ℕ) (n : ℕ)
+    (word : List Bool) : Bool :=
+  (word.length % blockWidth n == 0) && decide (word.length ≤ maxBlocks n * blockWidth n)
 
 private theorem boundedBlockWordValid_pad10star {blockWidth maxBlocks : ℕ → ℕ} {n : ℕ}
-    {word : List Bool} (hpos : 0 < blockWidth n)
-    (hword : boundedBitWordValid blockWidth maxBlocks n word = true) :
+    {word : List Bool} (hword : boundedBitWordValid blockWidth maxBlocks n word = true) :
     boundedBlockWordValid blockWidth (fun n => maxBlocks n + 1) n
       (BitString.pad10star (blockWidth n) word) = true := by
-  have hlen : word.length ≤ blockWidth n * maxBlocks n :=
-    of_decide_eq_true hword
-  simp only [boundedBlockWordValid, decide_eq_true_eq]
-  refine ⟨BitString.dvd_length_pad10star hpos word, ?_⟩
-  rw [BitString.length_pad10star hpos, Nat.mul_comm (word.length / blockWidth n + 1)]
-  exact Nat.mul_le_mul_left _ (Nat.succ_le_succ (Nat.div_le_of_le_mul hlen))
+  obtain ⟨hpos, hlen⟩ := of_decide_eq_true hword
+  simp only [boundedBlockWordValid, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq]
+  refine ⟨Nat.mod_eq_zero_of_dvd (BitString.dvd_length_pad10star hpos word), ?_⟩
+  rw [BitString.length_pad10star hpos]
+  exact Nat.mul_le_mul_right _ (Nat.succ_le_succ (Nat.div_le_of_le_mul hlen))
 
 /-- Theorem 6.10 ([BonehShoup2023], v0.6, §6.8, printed pp. 239–240) for concatenated bit
 blocks. With positive block width, a secure PRF on aligned words of up to `maxBlocks n + 1`
 blocks yields a secure PRF on arbitrary bit words of length at most `blockWidth n * maxBlocks n`.
-The block width and limit use unary inputs and outputs. The encoding uses the delimiter
-padding from the source. -/
+The block width and limit use unary inputs and outputs. At a parameter with zero block width
+the derived game rejects all queries. The encoding uses the delimiter padding from the source. -/
 theorem _root_.Cslib.Crypto.PseudorandomFunctionOn.toBitwise {blockWidth maxBlocks outLen : ℕ → ℕ}
     {F : List Bool → List Bool → List Bool}
     (hF : PseudorandomFunctionOn
       (boundedBlockWordValid blockWidth (fun n => maxBlocks n + 1)) outLen F)
     (hblock : ComputableInPolyTime blockWidth encUnary encUnary)
-    (hblocks : ComputableInPolyTime maxBlocks encUnary encUnary)
-    (hpos : ∀ n, 0 < blockWidth n) :
+    (hblocks : ComputableInPolyTime maxBlocks encUnary encUnary) :
     PseudorandomFunctionOn (boundedBitWordValid blockWidth maxBlocks) outLen
       (fun key word => F key (BitString.pad10star (blockWidth key.length) word)) := by
   have heval := hF.polyTime.comp ((ComputableInPolyTime.bitsReplicate false).prod
@@ -288,7 +290,7 @@ theorem _root_.Cslib.Crypto.PseudorandomFunctionOn.toBitwise {blockWidth maxBloc
     have hwidth := hF.length_eq (List.replicate n false) [] (by simp [boundedBlockWordValid])
     simpa only [List.length_replicate, Function.comp_def] using congrArg encUnary hwidth.symm
   refine hF.precompose_injective ?_ ?_ hout
-    (fun n _ hword => boundedBlockWordValid_pad10star (hpos n) hword)
+    (fun _ _ hword => boundedBlockWordValid_pad10star hword)
     (fun n => (BitString.pad10star_injective (blockWidth n)).injOn)
   · unfold boundedBitWordValid
     polytime
