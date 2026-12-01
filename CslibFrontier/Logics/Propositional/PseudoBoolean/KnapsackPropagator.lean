@@ -145,15 +145,9 @@ private def lay (i : ℕ) : List St := I.layM exact i
 /-- A state of the last layer is feasible: weight at most `C` and profit at least `P`. -/
 private def finalOk (st : St) : Bool := decide (st.1 ≤ I.C) && decide (st.2 + I.P ≤ tot I.p I.n)
 
-/-- The states of layer `i` with a feasible completion, by `k = n - i` backward layers. -/
-private def aliveAt : ℕ → ℕ → List St
-  | 0, i => (I.lay i).filter I.finalOk
-  | k + 1, i =>
-    let A := aliveAt k (i + 1)
-    (I.lay i).filter fun st => (vals (I.dom i)).any fun b => I.succSt i st b ∈ A
-
 /-- The states of layer `i` with a feasible completion. -/
-private def alive (i : ℕ) : List St := I.aliveAt (I.n - i) i
+private def alive (i : ℕ) : List St :=
+  DynamicProgramming.liveStates I.lay (fun j => vals (I.dom j)) I.succSt I.finalOk (I.n - i) i
 
 /-- Where the propagator's dynamic program starts: the formula, no objective, the item variables
 preserved, and the profit constraint numbered `2`. -/
@@ -473,7 +467,7 @@ private theorem alive_lt {i : ℕ} (hi : i < I.n) :
   rfl
 
 private theorem alive_n : I.alive I.n = (I.lay I.n).filter I.finalOk := by
-  simp [alive, aliveAt]
+  simp [alive, DynamicProgramming.liveStates]
 
 /-- What the backward pass returns for a layer `r` before the last: its facts, the alive states
 and the refutations of the layer `next` after it. -/
@@ -799,40 +793,15 @@ private theorem mem_lay_iff : ∀ {i : ℕ} {st : St},
 
 /-- **The alive states are those with a feasible completion.** -/
 private theorem mem_alive_iff : ∀ (k : ℕ) {i : ℕ} (_ : i + k = I.n) {st : St},
-    st ∈ I.alive i ↔ st ∈ I.lay i ∧ ∃ σ, I.Allowed σ i I.n ∧ I.finalOk (I.finOf σ i st) = true
-  | 0, i, hk, st => by
-    simp only [Nat.add_zero] at hk
-    subst hk
-    rw [alive_n, List.mem_filter]
-    have hf : ∀ σ : ℕ → Bool, I.finOf σ I.n st = st := fun σ => by simp [finOf, sfx]
-    constructor
-    · rintro ⟨h1, h2⟩
-      exact ⟨h1, fun _ => false, fun (j : ℕ) (h1 : I.n ≤ j) (h2 : j < I.n) =>
-        absurd h2 (Nat.not_lt.2 h1), by rw [hf]; exact h2⟩
-    · rintro ⟨h1, σ, -, h2⟩
-      exact ⟨h1, by rw [hf] at h2; exact h2⟩
-  | k + 1, i, hk, st => by
-    have hi : i < I.n := by omega
-    rw [I.alive_lt hi, List.mem_filter]
-    simp only [List.any_eq_true, decide_eq_true_eq]
-    refine and_congr_right fun hst => ⟨?_, ?_⟩
-    · rintro ⟨b, hb, hA⟩
-      obtain ⟨-, σ, hσ, hfin⟩ := (mem_alive_iff k (i := i + 1) (by omega)).1 hA
-      refine ⟨Function.update σ i b, fun j hij hj => ?_, ?_⟩
-      · by_cases hji : j = i
-        · subst hji; simpa using hb
-        · rw [Function.update_of_ne hji]; exact hσ j (by omega) hj
-      · rw [finOf_succ I _ hi, Function.update_self]
-        rw [← hfin]
-        simp only [finOf]
-        rw [sfx_congr (σ := Function.update σ i b) (τ := σ) (fun (j : ℕ) (hj : i + 1 ≤ j) _ =>
-            Function.update_of_ne (Nat.ne_of_gt hj) _ _),
-          sfx_congr (σ := Function.update σ i b) (τ := σ) (fun (j : ℕ) (hj : i + 1 ≤ j) _ =>
-            Function.update_of_ne (Nat.ne_of_gt hj) _ _)]
-    · rintro ⟨σ, hσ, hfin⟩
-      refine ⟨σ i, hσ i le_rfl hi, (mem_alive_iff k (i := i + 1) (by omega)).2
-        ⟨I.mem_nextLay hst (hσ i le_rfl hi), σ, fun j hj h' => hσ j (by omega) h', ?_⟩⟩
-      rw [← finOf_succ I _ hi]; exact hfin
+    st ∈ I.alive i ↔ st ∈ I.lay i ∧ ∃ σ, I.Allowed σ i I.n ∧ I.finalOk (I.finOf σ i st) = true := by
+  intro k i hi st
+  have h := DynamicProgramming.mem_liveStates_iff
+    (layer := I.lay) (choices := fun j => vals (I.dom j))
+    (step := I.succSt) (accept := I.finalOk) (n := I.n) (finish := I.finOf)
+    (fun _ hs hb => I.mem_nextLay hs hb) (fun _ _ => by simp [finOf, sfx])
+    (fun σ _ hil st => finOf_succ I σ hil st)
+    k hi (state := st)
+  simpa only [alive, Allowed, show I.n - i = k by omega] using h
 
 /-- The value `b` of item `j` is **supported**: some assignment allowed by the domains, with
 `xⱼ = b`, satisfies the knapsack constraint. -/
