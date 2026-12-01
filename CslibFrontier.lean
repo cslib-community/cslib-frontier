@@ -4684,6 +4684,7 @@ public import CslibFrontier.Foundations.Data.BitString.Binary
 public import CslibFrontier.Crypto.Computational.Encryption.PublicKeyReplacement
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Label
 public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
+public import CslibFrontier.Algorithms.LinearAlgebra.GainMarginCertificate
 public import CslibFrontier.Crypto.Primitives.PRF.MultiKey
 public import CslibFrontier.Foundations.Data.Set.Card
 public import CslibFrontier.Foundations.Data.StackTape
