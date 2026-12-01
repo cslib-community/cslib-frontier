@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.Propositional.ClauseSet.Basic
 public import CslibFrontier.Logics.Propositional.ClauseSet.Satisfiable
 public import Mathlib.Data.ENat.Lattice
 import Mathlib.Data.Finset.Image
+import Mathlib.Data.List.TakeDrop
 
 /-!
 # Redundancy-Based Propositional Proof Systems
@@ -51,6 +52,8 @@ weakening and nontautological resolvents, and the redundancy systems `BC`, `RAT`
 * `IsResolvent`, `IsWeakening`, `IsResStep`, `IsUnitResStep`, `IsClauseProof`, `IsResProof`,
   `sizeRes`, `IsUnitPropProof`, `UnitPropDerives`: resolution proofs, proof size, and unit
   propagation.
+* `traceOfClauses`, `IsClauseDerivation`: cumulative formula traces and clause-level derivations
+  corresponding to `IsClauseProof`.
 * `ExtensionStep`, `extensionClauses`, `IsExtensionSeq`, `IsExtension`, `IsERProof`: extended
   resolution.
 * `IsBC`, `IsBlockedClause`, `IsRAT`, `IsRATClause`, `IsSBC`, `IsSBCClause`: blocked clauses,
@@ -240,10 +243,6 @@ lemma isTautology_union_iff {C D : Finset (Literal V)} (hC : IsNontaut C) (hD : 
     v ∈ varsFormula Γ ↔ ∃ C ∈ Γ, v ∈ varsClause C := by
   simp [varsFormula]
 
-lemma varsClause_mono {C D : Finset (Literal V)} (h : C ⊆ D) :
-    varsClause C ⊆ varsClause D :=
-  image_subset_image h
-
 lemma varsFormula_mono {Γ Δ : ClauseSet V} (h : Γ ⊆ Δ) :
     varsFormula Γ ⊆ varsFormula Δ :=
   biUnion_subset_biUnion_of_subset_left varsClause h
@@ -272,7 +271,7 @@ lemma varsFormula_mono {Γ Δ : ClauseSet V} (h : Γ ⊆ Δ) :
   · intro h
     exact ⟨l.negate, h, negate_negate l⟩
 
-lemma isNontaut_negLitSet {L : Finset (Literal V)} (hL : IsNontaut L) :
+private lemma isNontaut_negLitSet {L : Finset (Literal V)} (hL : IsNontaut L) :
     IsNontaut (negLitSet L) := by
   intro ⟨l, hl, hln⟩
   rw [mem_negLitSet] at hl hln
@@ -286,7 +285,7 @@ lemma mem_restrictFormula {α : PartialAssign V} {Γ : ClauseSet V} {D : Finset 
     D ∈ restrictFormula α Γ ↔ ∃ C ∈ Γ, ¬ SatisfiesClause α C ∧ restrictClause α C = D := by
   simp [restrictFormula, and_assoc]
 
-lemma restrictClause_eq_self {α : PartialAssign V} {C : Finset (Literal V)}
+private lemma restrictClause_eq_self {α : PartialAssign V} {C : Finset (Literal V)}
     (h : ∀ v ∈ varsClause C, α v = none) : restrictClause α C = C := by
   ext l
   simp only [mem_restrictClause, and_iff_left_iff_imp]
@@ -313,10 +312,6 @@ lemma restrictFormula_eq_self {α : PartialAssign V} {Γ : ClauseSet V}
     have hDnone : ∀ v ∈ varsClause D, α v = none :=
       fun v hv => h v (mem_varsFormula.mpr ⟨D, hD, hv⟩)
     exact ⟨D, hD, not_satisfiesClause_of_none hDnone, restrictClause_eq_self hDnone⟩
-
-lemma restrictFormula_union (α : PartialAssign V) (Γ Δ : ClauseSet V) :
-    restrictFormula α (Γ ∪ Δ) = restrictFormula α Γ ∪ restrictFormula α Δ := by
-  simp [restrictFormula, filter_union, image_union]
 
 lemma satisfiesLit_assignOfLitSet_iff {L : Finset (Literal V)} (hL : IsNontaut L)
     {l : Literal V} : SatisfiesLit (assignOfLitSet L) l ↔ l ∈ L := by
@@ -538,7 +533,8 @@ noncomputable def sizeSBCNoNew (Γ : ClauseSet V) : ℕ∞ :=
 
 lemma IsSBC.anti {C L : Finset (Literal V)} {Γ Δ : ClauseSet V}
     (h : IsSBC C L Δ) (hΓΔ : Γ ⊆ Δ) : IsSBC C L Γ :=
-  ⟨h.1, h.2.1, h.2.2.1, fun D hD hne hdisj => h.2.2.2 D (hΓΔ hD) hne hdisj⟩
+  let ⟨hnt, hne, hLC, hblock⟩ := h
+  ⟨hnt, hne, hLC, fun D hD hneD hdisj => hblock D (hΓΔ hD) hneD hdisj⟩
 
 lemma IsSBCClause.anti {C : Finset (Literal V)} {Γ Δ : ClauseSet V}
     (h : IsSBCClause C Δ) (hΓΔ : Γ ⊆ Δ) : IsSBCClause C Γ :=
@@ -720,28 +716,174 @@ lemma le_sizeRes_of_forall {Γ : ClauseSet V} {m : ℕ∞}
   rintro _ ⟨pf, hpf, rfl⟩
   exact h pf hpf
 
-lemma sizeRes_eq_top_of_not_exists {Γ : ClauseSet V} (h : ¬ ∃ pf, IsResProof Γ pf) :
-    sizeRes Γ = ⊤ := by
-  have hempty : { n : ℕ∞ | ∃ pf, IsResProof Γ pf ∧ (pf.length : ℕ∞) = n } = ∅ := by
-    ext n
-    simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_exists, not_and]
-    intro pf hpf _
-    exact h ⟨pf, hpf⟩
-  rw [sizeRes, hempty, sInf_empty]
-
 lemma sizeSBCNoNew_le_of_proof {Γ : ClauseSet V} {pf : List (ClauseSet V)}
     (h : IsSBCNoNewVarProof Γ pf) : sizeSBCNoNew Γ ≤ (pf.length : ℕ∞) :=
   sInf_le ⟨pf, h, rfl⟩
 
-lemma sizeSBCNoNew_eq_top_of_not_exists {Γ : ClauseSet V}
-    (h : ¬ ∃ pf, IsSBCNoNewVarProof Γ pf) : sizeSBCNoNew Γ = ⊤ := by
-  have hempty : { n : ℕ∞ | ∃ pf, IsSBCNoNewVarProof Γ pf ∧ (pf.length : ℕ∞) = n } = ∅ := by
-    ext n
-    simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_exists, not_and]
-    intro pf hpf _
-    exact h ⟨pf, hpf⟩
-  rw [sizeSBCNoNew, hempty, sInf_empty]
-
 end ProofSystems
+
+/-! ### Clause-level derivations and cumulative traces -/
+
+section ClauseTraces
+
+variable {V : Type*} [DecidableEq V]
+
+/-- Cumulative sequence of formulas `[Γ, insert c₁ Γ, ..., Γ ∪ cs.toFinset]`. -/
+def traceOfClauses (Γ : ClauseSet V) : List (Finset (Literal V)) → List (ClauseSet V)
+  | [] => [Γ]
+  | c :: cs => Γ :: traceOfClauses (insert c Γ) cs
+
+/-- A list of derived clauses `cs` is a valid `step`-derivation from `Γ`. -/
+def IsClauseDerivation (step : ClauseSet V → Finset (Literal V) → Prop)
+    (Γ : ClauseSet V) (cs : List (Finset (Literal V))) : Prop :=
+  ∀ (i : ℕ) (hi : i < cs.length), step (Γ ∪ (cs.take i).toFinset) cs[i]
+
+lemma isClauseDerivation_iff {step : ClauseSet V → Finset (Literal V) → Prop}
+    {Γ : ClauseSet V} {cs : List (Finset (Literal V))} :
+    IsClauseDerivation step Γ cs ↔
+      ∀ (i : ℕ) (hi : i < cs.length), step (Γ ∪ (cs.take i).toFinset) cs[i] := Iff.rfl
+
+@[simp] lemma traceOfClauses_length (Γ : ClauseSet V) (cs : List (Finset (Literal V))) :
+    (traceOfClauses Γ cs).length = cs.length + 1 := by
+  induction cs generalizing Γ with
+  | nil => rfl
+  | cons c cs ih => simp [traceOfClauses, ih]
+
+private lemma traceOfClauses_ne_nil (Γ : ClauseSet V) (cs : List (Finset (Literal V))) :
+    traceOfClauses Γ cs ≠ [] := by
+  cases cs <;> simp [traceOfClauses]
+
+private lemma traceOfClauses_head (Γ : ClauseSet V) (cs : List (Finset (Literal V))) :
+    (traceOfClauses Γ cs).head (traceOfClauses_ne_nil Γ cs) = Γ := by
+  cases cs <;> rfl
+
+lemma traceOfClauses_getLast (Γ : ClauseSet V) (cs : List (Finset (Literal V)))
+    {hne : traceOfClauses Γ cs ≠ []} :
+    (traceOfClauses Γ cs).getLast hne = Γ ∪ cs.toFinset := by
+  induction cs generalizing Γ with
+  | nil => simp [traceOfClauses]
+  | cons c cs ih =>
+    simp [traceOfClauses, List.getLast_cons (traceOfClauses_ne_nil (insert c Γ) cs),
+      ih (insert c Γ) (hne := traceOfClauses_ne_nil (insert c Γ) cs), insert_union, union_insert]
+
+private lemma traceOfClauses_getElem (Γ : ClauseSet V) (cs : List (Finset (Literal V)))
+    {i : ℕ} (hi : i < (traceOfClauses Γ cs).length) :
+    (traceOfClauses Γ cs)[i] = Γ ∪ (cs.take i).toFinset := by
+  induction cs generalizing Γ i with
+  | nil =>
+    have hi0 : i = 0 := by simp at hi; omega
+    subst hi0
+    simp [traceOfClauses]
+  | cons c cs ih =>
+    cases i with
+    | zero => simp [traceOfClauses]
+    | succ j =>
+      have hj : j < (traceOfClauses (insert c Γ) cs).length := by
+        simpa [traceOfClauses] using hi
+      simp [traceOfClauses, ih (insert c Γ) hj, List.take_succ_cons, insert_union, union_insert]
+
+lemma union_toFinset_take_succ (Γ : ClauseSet V) (cs : List (Finset (Literal V)))
+    {i : ℕ} (hi : i < cs.length) :
+    Γ ∪ (cs.take (i + 1)).toFinset = insert cs[i] (Γ ∪ (cs.take i).toFinset) := by
+  rw [List.take_succ_eq_append_getElem hi, List.toFinset_append, List.toFinset_cons,
+    List.toFinset_nil, insert_empty_eq, Finset.union_singleton, union_insert]
+
+lemma mem_traceOfClauses_iff {Γ : ClauseSet V} {cs : List (Finset (Literal V))} {Φ : ClauseSet V} :
+    Φ ∈ traceOfClauses Γ cs ↔ ∃ i ≤ cs.length, Φ = Γ ∪ (cs.take i).toFinset := by
+  rw [List.mem_iff_getElem]
+  constructor
+  · rintro ⟨i, hi, rfl⟩
+    refine ⟨i, ?_, traceOfClauses_getElem Γ cs hi⟩
+    rw [traceOfClauses_length] at hi
+    omega
+  · rintro ⟨i, hi, rfl⟩
+    have hi' : i < (traceOfClauses Γ cs).length := by rw [traceOfClauses_length]; omega
+    exact ⟨i, hi', traceOfClauses_getElem Γ cs hi'⟩
+
+lemma isClauseProof_traceOfClauses {step : ClauseSet V → Finset (Literal V) → Prop}
+    {Γ : ClauseSet V} {cs : List (Finset (Literal V))}
+    (hderiv : IsClauseDerivation step Γ cs)
+    (hbot : (∅ : Finset (Literal V)) ∈ Γ ∪ cs.toFinset) :
+    IsClauseProof step Γ (traceOfClauses Γ cs) := by
+  rw [isClauseProof_iff]
+  refine ⟨traceOfClauses_ne_nil Γ cs, traceOfClauses_head Γ cs,
+    by rw [traceOfClauses_getLast]; exact hbot, fun i hi => ?_⟩
+  have hi' : i < cs.length := by rw [traceOfClauses_length] at hi; omega
+  refine ⟨cs[i], ?_, ?_⟩
+  · rw [traceOfClauses_getElem Γ cs hi,
+      traceOfClauses_getElem Γ cs (Nat.lt_of_succ_lt hi),
+      union_toFinset_take_succ Γ cs hi']
+  · rw [traceOfClauses_getElem Γ cs (Nat.lt_of_succ_lt hi)]
+    exact hderiv i hi'
+
+lemma IsClauseProof.exists_trace {step : ClauseSet V → Finset (Literal V) → Prop}
+    {Γ : ClauseSet V} {pf : List (ClauseSet V)} (h : IsClauseProof step Γ pf) :
+    ∃ cs : List (Finset (Literal V)),
+      pf = traceOfClauses Γ cs ∧
+      cs.length + 1 = pf.length ∧
+      IsClauseDerivation step Γ cs ∧
+      (∅ : Finset (Literal V)) ∈ Γ ∪ cs.toFinset := by
+  induction pf generalizing Γ with
+  | nil => exact absurd rfl h.ne_nil
+  | cons Φ rest ih =>
+    obtain ⟨hne, hhead, hbot, hstep⟩ := isClauseProof_iff.mp h
+    simp only [List.head_cons] at hhead
+    subst hhead
+    cases rest with
+    | nil =>
+      exact ⟨[], rfl, rfl, fun _ hi => by simp at hi, by simpa using hbot⟩
+    | cons Ψ tail =>
+      obtain ⟨C, hΨ, hCstep⟩ := hstep 0 (by simp)
+      simp only [List.getElem_cons_succ, List.getElem_cons_zero] at hΨ hCstep
+      have htail : IsClauseProof step (insert C Φ) (Ψ :: tail) := by
+        refine isClauseProof_iff.mpr ⟨List.cons_ne_nil _ _, by simpa using hΨ,
+          by simpa [List.getLast_cons (List.cons_ne_nil Ψ tail)] using hbot, fun i hi => ?_⟩
+        have hi' : i + 1 + 1 < (Φ :: Ψ :: tail).length := by simpa using hi
+        simpa using hstep (i + 1) hi'
+      obtain ⟨cs, htrace, hlen, hderiv, hbot'⟩ := ih htail
+      refine ⟨C :: cs, by simp [traceOfClauses, htrace], by simp [hlen], ?_, ?_⟩
+      · intro i hi
+        cases i with
+        | zero => simpa using hCstep
+        | succ j =>
+          have hj : j < cs.length := by simpa using hi
+          simpa [List.take_succ_cons, List.toFinset_cons, union_insert, insert_union] using
+            hderiv j hj
+      · simpa [List.toFinset_cons, union_insert, insert_union] using hbot'
+
+lemma IsClauseDerivation.nil (step : ClauseSet V → Finset (Literal V) → Prop) (Γ : ClauseSet V) :
+    IsClauseDerivation step Γ [] :=
+  fun _ hi => by simp at hi
+
+lemma IsClauseDerivation.append {step : ClauseSet V → Finset (Literal V) → Prop}
+    {Γ : ClauseSet V} {cs₁ cs₂ : List (Finset (Literal V))}
+    (h₁ : IsClauseDerivation step Γ cs₁)
+    (h₂ : IsClauseDerivation step (Γ ∪ cs₁.toFinset) cs₂) :
+    IsClauseDerivation step Γ (cs₁ ++ cs₂) := by
+  intro i hi
+  by_cases hlt : i < cs₁.length
+  · rw [List.take_append_of_le_length (Nat.le_of_lt hlt), List.getElem_append_left hlt]
+    exact h₁ i hlt
+  · have hge : cs₁.length ≤ i := Nat.le_of_not_lt hlt
+    have hi₂ : i - cs₁.length < cs₂.length := by simp at hi; omega
+    rw [List.getElem_append_right hge, List.take_append,
+      List.take_of_length_le hge, List.toFinset_append, ← union_assoc]
+    exact h₂ (i - cs₁.length) hi₂
+
+lemma IsClauseDerivation.mono_axioms {step : ClauseSet V → Finset (Literal V) → Prop}
+    (hmono : ∀ {Φ Ψ C}, Φ ⊆ Ψ → step Φ C → step Ψ C)
+    {Γ Δ : ClauseSet V} (hsub : Γ ⊆ Δ) {cs : List (Finset (Literal V))}
+    (h : IsClauseDerivation step Γ cs) : IsClauseDerivation step Δ cs :=
+  fun i hi => hmono (union_subset_union_left hsub) (h i hi)
+
+lemma IsClauseDerivation.singleton {step : ClauseSet V → Finset (Literal V) → Prop}
+    {Γ : ClauseSet V} {C : Finset (Literal V)} (h : step Γ C) :
+    IsClauseDerivation step Γ [C] := by
+  intro i hi
+  have hi0 : i = 0 := by simp at hi; omega
+  subst hi0
+  simpa using h
+
+end ClauseTraces
 
 end Cslib.Logic.PL.Redundancy

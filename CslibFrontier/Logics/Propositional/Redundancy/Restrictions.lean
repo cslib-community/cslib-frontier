@@ -7,7 +7,7 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.Propositional.Redundancy.SetBlocked
+public import CslibFrontier.Logics.Propositional.Redundancy.Basic
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.List.TakeDrop
 import Mathlib.Tactic.NormNum
