@@ -420,13 +420,16 @@ theorem foldr_eq (f : α → β → β) (z : β) (t : Rope α) : t.foldr f z = t
 theorem isWF_singleton {B : ℕ} (hB : 1 ≤ B) (x : α) : IsWF B (singleton x) :=
   isWF_leaf_iff.2 ⟨Nat.one_pos, hB⟩
 
+/-- The leaves of bulk construction are the chunks of its input, in order. -/
+@[simp] theorem chunks_ofList (B : ℕ) (xs : List α) :
+    (ofList B xs).chunks = xs.toChunks (max 1 B) :=
+  List.balancedFold_induction (op := mkNode) (e := .empty) (f := leaf)
+    (p := fun cs (t : Rope α) => t.chunks = cs) rfl (fun _ => rfl)
+    (fun _ _ _ _ _ _ hx hy => by simp [hx, hy]) _
+
 /-- Bulk construction represents its input. -/
 @[simp] theorem toList_ofList (B : ℕ) (xs : List α) : (ofList B xs).toList = xs := by
-  unfold ofList
-  refine (List.balancedFold_induction (op := mkNode) (e := .empty) (f := leaf)
-    (p := fun cs (t : Rope α) => t.toList = cs.flatten) rfl (by simp)
-    (fun _ _ _ _ _ _ hx hy => ?_) (xs.toChunks (max 1 B))).trans (xs.flatten_toChunks _)
-  simp [hx, hy]
+  rw [← flatten_chunks, chunks_ofList, List.flatten_toChunks]
 
 theorem cacheCorrect_ofList (B : ℕ) (xs : List α) : CacheCorrect (ofList B xs) :=
   List.balancedFold_induction (op := mkNode) (e := .empty) (f := leaf)
@@ -472,13 +475,6 @@ private theorem balanced_ofList_aux (B : ℕ) (xs : List α) :
 /-- Bulk construction is balanced. -/
 theorem balanced_ofList (B : ℕ) (xs : List α) : Balanced (ofList B xs) :=
   (balanced_ofList_aux B xs).1
-
-/-- The leaves of bulk construction are the chunks of its input, in order. -/
-@[simp] theorem chunks_ofList (B : ℕ) (xs : List α) :
-    (ofList B xs).chunks = xs.toChunks (max 1 B) :=
-  List.balancedFold_induction (op := mkNode) (e := .empty) (f := leaf)
-    (p := fun cs (t : Rope α) => t.chunks = cs) rfl (fun _ => rfl)
-    (fun _ _ _ _ _ _ hx hy => by simp [hx, hy]) _
 
 /-- Bulk construction has height `⌈log₂ k⌉` for its `k` chunks. -/
 theorem height_ofList (B : ℕ) (xs : List α) :
