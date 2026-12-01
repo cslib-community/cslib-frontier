@@ -45,6 +45,8 @@ they are tracked in #6043, #5293 and #8377.
   network port of `sigProtocol`, alone and behind static-corruption routing.
 * `Cslib.Crypto.Protocols.UC.sigBackPort`, `Cslib.Crypto.Protocols.UC.sigIdealNetPort`: the
   backdoor of `fsig`, alone and behind static-corruption routing.
+* `Cslib.Crypto.Protocols.UC.encSigVerifyTriple`: framed triple encoding of a verification
+  request `(pk, msg, sig)`.
 * `Cslib.Crypto.Protocols.UC.encSigSlots`, `Cslib.Crypto.Protocols.UC.sigSlotsDecoder`: the
   framed tuple encoding and total decoder of the protocol slots `SigSlots`.
 * `Cslib.Crypto.Protocols.UC.signRequest`, `Cslib.Crypto.Protocols.UC.verifyRequest`: extractors
@@ -163,12 +165,18 @@ def sigBackREquiv :
 
 /-! ### Ports -/
 
+/-- Framed triple encoding of a signature verification request `(pk, msg, sig)`: the public key
+`pk` (framed), followed by the message `msg` (framed), followed by the signature `sig` (unframed
+tail). -/
+abbrev encSigVerifyTriple : (List Bool × List Bool × List Bool) ↪ List Bool :=
+  encPair encBits (encPair encBits encBits)
+
 /-- The word port of the party interface of `fsig` and `sigProtocol` for one party: inputs
 `SigInput` and outputs `SigOutput`, each encoded as its sum presentation. -/
 def sigIOPort : WordPort SigInput SigOutput where
   query := sigInputEquiv.toEmbedding.trans
     (encSum encUnit (encSum encUnit (encSum encBits (encSum encUnit
-      (encSum (encPair encBits (encPair encBits encBits)) encUnit)))))
+      (encSum encSigVerifyTriple encUnit)))))
   queryDecoder :=
     (Decoder.sum Decoder.unit (Decoder.sum Decoder.unit (Decoder.sum Decoder.bits
       (Decoder.sum Decoder.unit (Decoder.sum
@@ -206,7 +214,7 @@ def sigBackPort : WordPort SigBackQ SigBackR where
       (Decoder.sum Decoder.bits (Decoder.sum Decoder.unit Decoder.bool))))).mapEquiv sigBackQEquiv
   reply := sigBackREquiv.toEmbedding.trans
     (encSum encBool (encSum (encOption encBits)
-      (encSum (encOption (encPair encBits (encPair encBits encBits))) encUnit)))
+      (encSum (encOption encSigVerifyTriple) encUnit)))
   replyDecoder :=
     (Decoder.sum Decoder.bool (Decoder.sum (Decoder.option Decoder.bits)
       (Decoder.sum (Decoder.option
@@ -246,7 +254,7 @@ def sigSlotsDecoder : Decoder encSigSlots :=
 theorem computable_sigInputEquiv_symm :
     ComputableInPolyTime (sigInputEquiv.symm : _ → SigInput)
       (encSum encUnit (encSum encUnit (encSum encBits (encSum encUnit
-        (encSum (encPair encBits (encPair encBits encBits)) encUnit)))))
+        (encSum encSigVerifyTriple encUnit)))))
       sigIOPort.query :=
   ComputableInPolyTime.of_eq fun a => by simp [sigIOPort]
 
@@ -264,7 +272,7 @@ theorem computable_sigBackQEquiv_symm :
 theorem computable_sigBackREquiv :
     ComputableInPolyTime (sigBackREquiv : SigBackR → _) sigBackPort.reply
       (encSum encBool (encSum (encOption encBits)
-        (encSum (encOption (encPair encBits (encPair encBits encBits))) encUnit))) :=
+        (encSum (encOption encSigVerifyTriple) encUnit))) :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
 /-! ### Backdoor reply extractors and slot transitions -/
@@ -293,10 +301,10 @@ theorem computable_signRequest :
 /-- Extracting a pending verification request from a routed backdoor reply is polynomial time. -/
 theorem computable_verifyRequest :
     ComputableInPolyTime verifyRequest sigIdealNetPort.reply
-      (encOption (encPair encBits (encPair encBits encBits))) :=
+      (encOption encSigVerifyTriple) :=
   (ComputableInPolyTime.sumElim
     (ComputableInPolyTime.const (encIn := sigPartyPort.reply)
-      (encOut := encOption (encPair encBits (encPair encBits encBits))) none)
+      (encOut := encOption encSigVerifyTriple) none)
     ((ComputableInPolyTime.sumElim (ComputableInPolyTime.const none)
       (ComputableInPolyTime.sumElim (ComputableInPolyTime.const none)
         (ComputableInPolyTime.sumElim ComputableInPolyTime.id'
@@ -333,7 +341,7 @@ private theorem computable_sigInput_cases {α β : Type} {ea : α ↪ List Bool}
     (h4 : ComputableInPolyTime (fun p : α × Unit => f p.1 .pollSign) (encPair ea encUnit) eb)
     (h5 : ComputableInPolyTime
       (fun p : α × (List Bool × List Bool × List Bool) => f p.1 (.verify p.2.1 p.2.2.1 p.2.2.2))
-      (encPair ea (encPair encBits (encPair encBits encBits))) eb)
+      (encPair ea encSigVerifyTriple) eb)
     (h6 : ComputableInPolyTime (fun p : α × Unit => f p.1 .pollVerify) (encPair ea encUnit) eb) :
     ComputableInPolyTime (fun p : α × SigInput => f p.1 p.2) (encPair ea sigIOPort.query) eb := by
   have hsum := ComputableInPolyTime.sumElimSnd
@@ -372,7 +380,7 @@ private theorem computable_sigInput_cases {α β : Type} {ea : α ↪ List Bool}
     ComputableInPolyTime (fun p : α × SigInput => (p.1, sigInputEquiv p.2))
       (encPair ea sigIOPort.query)
       (encPair ea (encSum encUnit (encSum encUnit (encSum encBits (encSum encUnit
-        (encSum (encPair encBits (encPair encBits encBits)) encUnit)))))))).of_enc_eq
+        (encSum encSigVerifyTriple encUnit)))))))).of_enc_eq
     fun ⟨_, x⟩ => by cases x <;> rfl
 
 /-- The signer's slot transition `SigSlots.onSigner` is polynomial time on `encSigSlots`. -/
