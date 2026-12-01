@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.Copy
 import CslibFrontier.Computability.WordRAM.WordStack
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Foundations.Data.Nat.Div
 
 /-!
 # Bulk construction of ropes on the word RAM
@@ -965,18 +966,6 @@ private theorem loop_spec {w B I A T V cap total : ℕ} {xs : List ℕ} {x₀ : 
       obtain ⟨z, hz, hIz⟩ := ih _ (by omega) ts' vs' F' y hI' rfl
       exact ⟨z, (hy.loop_iter (hcond.2 (by simp)) hz).mono (by omega), hIz⟩
 
-private theorem chunks_eq {B n : ℕ} (hB : 0 < B) :
-    n / B + (if 0 < n % B then 1 else 0) = (n + B - 1) / B := by
-  have hd := Nat.div_add_mod n B
-  have hm := Nat.mod_lt n hB
-  have e : n + B - 1 = (n % B + B - 1) + B * (n / B) := by omega
-  rw [e, Nat.add_mul_div_left _ _ hB]
-  by_cases h : 0 < n % B
-  · have h1 : (n % B + B - 1) / B = 1 := Nat.div_eq_of_lt_le (by omega) (by omega)
-    rw [h1]; simp [h]; omega
-  · have h0 : (n % B + B - 1) / B = 0 := Nat.div_eq_of_lt (by omega)
-    rw [h0]; simp [h]
-
 private theorem segWords_all {B : ℕ} (hB : 0 < B) {xs : List ℕ} (hk : xs ≠ []) :
     segWords (xs.toChunks B) 0 (xs.toChunks B).length + 5 =
       xs.length + 7 * (xs.toChunks B).length := by
@@ -985,10 +974,8 @@ private theorem segWords_all {B : ℕ} (hB : 0 < B) {xs : List ℕ} (hk : xs ≠
     exact Nat.div_pos (by have := List.length_pos_iff.2 hk; omega) hB
   have hsum : ((xs.toChunks B).map (·.length + 2)).sum =
       xs.length + 2 * (xs.toChunks B).length := by
-    rw [← List.flatten_toChunks B xs, List.length_flatten, List.flatten_toChunks]
-    induction xs.toChunks B with
-    | nil => simp
-    | cons c cs ih => simp [ih]; omega
+    rw [List.sum_map_add, List.map_const', List.sum_const_nat, ← List.length_flatten,
+      List.flatten_toChunks, Nat.mul_comm]
   simp only [segWords, List.drop_zero, List.take_length, Nat.sub_zero, hsum]
   omega
 
@@ -1098,7 +1085,7 @@ theorem ofListCode_spec {w I A T V cap B : ℕ} {xs : List ℕ} {x : Data 29} (h
       exact Nat.div_pos (by have := List.length_pos_iff.2 hne; omega) hB
     have hkn : k ≤ xs.length := List.length_toChunks_le hB xs
     have hkdef : xs.length / B + (if 0 < xs.length % B then 1 else 0) = k := by
-      rw [chunks_eq hB, hk, List.length_toChunks hB]
+      rw [← Nat.add_sub_one_div_eq_ite hB, hk, List.length_toChunks hB]
     have hdiv : xs.length / B ≤ xs.length := Nat.div_le_self _ _
     have hmod : xs.length % B ≤ xs.length := Nat.mod_le _ _
     have fq : Fits w (xs.length / B) := hfit.of_le (by omega)
