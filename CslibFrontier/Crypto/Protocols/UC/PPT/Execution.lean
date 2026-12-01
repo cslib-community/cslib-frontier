@@ -85,9 +85,9 @@ theorem Environment.IsPPT.isPPT_run
     (C : Finset (Fin n)) :
     Cslib.Probability.IsPPT encBool (fun κ z => (M κ C).run (Z κ z)) := by
   have hprep : ComputableInPolyTime (fun x : ℕ × List Bool => (⟨x.1, 0, x.2⟩ : EnvParam))
-      (encPair encUnary encBits) encEnvParam := by
+      (encProd encUnary encBits) encEnvParam := by
     have h0 : ComputableInPolyTime (fun _ : ℕ × List Bool => (0 : ℕ))
-        (encPair encUnary encBits) encUnary := ComputableInPolyTime.const 0
+        (encProd encUnary encBits) encUnary := ComputableInPolyTime.const 0
     fun_prop
   refine (((hZ.isOraclePPTOn_lowerWith_link hM hMR C).isPPTOn_runEmptyOracle.preprocess
     hprep).congr fun x => ?_).isPPT

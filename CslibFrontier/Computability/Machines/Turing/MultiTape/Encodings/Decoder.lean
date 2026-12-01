@@ -86,8 +86,8 @@ theorem frames_of_ne_nil {w : List Bool} (h : w ≠ []) :
   simp [h]
 
 /-- A framed word followed by another word. -/
-theorem frames_frame_append (u v : List Bool) : frames (frame u ++ v) = u :: frames v := by
-  rw [frames_of_ne_nil (by simp [frame]), undelimit_delimit_append, dropDelimited_delimit_append]
+theorem frames_delimit_append (u v : List Bool) : frames (delimit u ++ v) = u :: frames v := by
+  rw [frames_of_ne_nil (by simp [delimit]), undelimit_delimit_append, dropDelimited_delimit_append]
 
 /-- **The framed words of an encoded list are its encoded elements.** -/
 theorem frames_encList {α : Type*} (enc : α ↪ List Bool) (l : List α) :
@@ -95,7 +95,7 @@ theorem frames_encList {α : Type*} (enc : α ↪ List Bool) (l : List α) :
   induction l with
   | nil => exact frames_nil
   | cons a l ih =>
-    rw [encList_cons, frames_frame_append, ih, List.map_cons]
+    rw [encList_cons, frames_delimit_append, ih, List.map_cons]
 
 /-- `encList enc l` is `encList encBits (l.map enc)`. -/
 theorem encList_eq_encList_bits_map {α : Type*} (enc : α ↪ List Bool) (l : List α) :
@@ -138,13 +138,13 @@ def framesT : Transducer Bool FramesState where
 /-- Inside a frame, the transducer completes the frame at the start of its input and continues
 with what follows. -/
 theorem framesT_run_symbol : ∀ v : List Bool, framesT.run .symbol v =
-    frame (undelimit v) ++ framesT.run .between (dropDelimited v)
+    delimit (undelimit v) ++ framesT.run .between (dropDelimited v)
   | [] => rfl
   | [true] => rfl
   | false :: v => by simp
   | true :: b :: v => by
     simp only [Transducer.run_cons, framesT_step, List.nil_append,
-      undelimit_true_cons_cons, dropDelimited_true_cons_cons, frame_cons, List.cons_append,
+      undelimit_true_cons_cons, dropDelimited_true_cons_cons, delimit_cons, List.cons_append,
       framesT_run_symbol v]
 
 /-- **The transducer emits the encoded list of framed words.** -/
@@ -160,7 +160,7 @@ theorem framesT_run (w : List Bool) :
     · rcases v with _ | ⟨b, v⟩
       · rfl
       · simp only [Transducer.run_cons, framesT_step, List.nil_append, framesT_run_symbol v,
-          undelimit_true_cons_cons, dropDelimited_true_cons_cons, frame_cons, List.cons_append,
+          undelimit_true_cons_cons, dropDelimited_true_cons_cons, delimit_cons, List.cons_append,
           encBits_apply]
 
 /-- **Splitting a word into framed words is linear.** -/

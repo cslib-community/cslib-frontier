@@ -368,7 +368,7 @@ theorem computableInPolyTime_kleeneEval {γ : Type} {encIn : γ ↪ List Bool}
   ComputableInPolyTime.foldl_of_bounded_growth hgates hρ computableInPolyTime_kleeneStep
     (growth := 7) fun values g => by
       simp only [kleeneStep, encList_append, List.length_append, encList_cons, encList_nil,
-        List.append_nil, length_frame]
+        List.append_nil, length_delimit]
       rcases kleeneOp g.1 (g.2.map (values.getD · none)) with _ | b <;> simp
 
 end Boolean.Unbounded

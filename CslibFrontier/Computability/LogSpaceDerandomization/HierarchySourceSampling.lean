@@ -51,7 +51,7 @@ variable {P J : ℕ} [Fact P.Prime] {V : Type} [Fintype V]
 @[expose] def sourcePreparation (C : Matrix V V ℝ) (i : ℕ)
     (σ : Environment P J) : Matrix V V ℝ :=
   CorrectionRowRecipe.preparation (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff
-    (polynomialPrepCutoff4 HP.θ) HP.ρ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊ r.terminal.rate
+    (polynomialPrepCutoff4 HP.θ) HP.ρ HP.K HP.incomingCap r.terminal.rate
     (splitSource D ident r hr) (splitTerminal D ident r)
     (stageRaw HP D ident r hr C i) (terminalSplit r.terminal.role σ)
 
@@ -128,15 +128,15 @@ The preparatory denominator is its joint actual source/usage mean. -/
 theorem source_request_eq (C : Matrix V V ℝ) (i : ℕ)
     (σ : Environment P J) (x y : V) :
     correctionRequest D ident r (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ
-      HP.toHierarchyParams.atomCutoff HP.γ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊
+      HP.toHierarchyParams.atomCutoff HP.γ HP.K HP.incomingCap
       (fun _ => stageRaw HP D ident r hr C i) (sourcePreparation HP D ident r hr C i)
       (fun _ => stageMaximum HP D ident r hr C) σ x y =
     CorrectionRowRecipe.normalized (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ
-      HP.toHierarchyParams.atomCutoff HP.γ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊ r.terminal.rate
+      HP.toHierarchyParams.atomCutoff HP.γ HP.K HP.incomingCap r.terminal.rate
       (splitSource D ident r hr) (splitTerminal D ident r) (splitUsage D ident r)
       (stageRaw HP D ident r hr C i)
       (CorrectionRowRecipe.preparation (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff
-        (polynomialPrepCutoff4 HP.θ) HP.ρ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊ r.terminal.rate
+        (polynomialPrepCutoff4 HP.θ) HP.ρ HP.K HP.incomingCap r.terminal.rate
         (splitSource D ident r hr) (splitTerminal D ident r) (stageRaw HP D ident r hr C i))
       (stageMaximum HP D ident r hr C) (terminalSplit r.terminal.role σ) x y :=
   correctionRequest_eq_split HP D ident r hr _ _ _ σ x y
@@ -182,7 +182,7 @@ theorem source_request_mean (hD : D ≠ 0) (hid : Function.Injective ident)
       (r.terminal.rate / (dens {σ : Environment P J |
         r.usage.retains (channels D) σ (ident y)} : ℝ)) *
         correctionRequest D ident r (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ
-          HP.toHierarchyParams.atomCutoff HP.γ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊
+          HP.toHierarchyParams.atomCutoff HP.γ HP.K HP.incomingCap
           (fun _ => stageRaw HP D ident r hr C i) (sourcePreparation HP D ident r hr C i)
           (fun _ => stageMaximum HP D ident r hr C) σ x y) =
       HP.toHierarchyParams.correctionIter (stageSource D ident r hr) (splitTerminal D ident r)

@@ -82,9 +82,9 @@ theorem not_NEXP_subset_NP : ¬ (NEXP encBits ⊆ NP encBits) := by
   let J (n : ℕ) : ℕ := 2 ^ (2 ^ n)
   let L : Set (List Bool) := {x | timeDiagonal J x = true}
   obtain ⟨B, hB, hLB⟩ :=
-    exists_mem_NP_frame_append_mem_iff_of_mem_NTIME timeDiagonal_two_pow_two_pow_mem_NTIME
+    exists_mem_NP_delimit_append_mem_iff_of_mem_NTIME timeDiagonal_two_pow_two_pow_mem_NTIME
   let h₁ (y : List Bool) : List Bool := y ++ List.replicate (2 ^ y.length) true
-  let g₂ (x : List Bool) : List Bool := frame x ++ List.replicate (2 ^ (x.length + 4)) true
+  let g₂ (x : List Bool) : List Bool := delimit x ++ List.replicate (2 ^ (x.length + 4)) true
   have hB₁ : h₁ ⁻¹' B ∈ NP encBits := hSub (preimage_append_two_pow_mem_NEXP hB)
   have hf_add : ComputableInPolyTime (fun n : ℕ => n + 4) encUnary encUnary :=
     ComputableInPolyTime.unary_add.comp (.prod .id' (.const 4))
@@ -93,7 +93,7 @@ theorem not_NEXP_subset_NP : ¬ (NEXP encBits ⊆ NP encBits) := by
   have hL_eq : L = g₂ ⁻¹' (h₁ ⁻¹' B) := Set.ext fun x => by
     change x ∈ L ↔ h₁ (g₂ x) ∈ B
     have hM : 2 ^ (x.length + 4) ≤ (g₂ x).length := by
-      simp only [g₂, List.length_append, length_frame, List.length_replicate]; omega
+      simp only [g₂, List.length_append, length_delimit, List.length_replicate]; omega
     have hpow : 2 ^ (2 ^ (x.length + 4)) ≤ 2 ^ (g₂ x).length := by gcongr
     simp only [h₁, g₂, List.append_assoc] at hpow ⊢
     refine (hLB x _ ?_).symm

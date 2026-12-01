@@ -31,8 +31,8 @@ the compression step of [Williams2014], Lemma 3.1, for decoders computed in poly
 The word `e` encodes a circuit `G` of depth `d + 1`. The intended `G` decides, on
 `j`, `v` (in unary) and `i`, whether the variable numbered `v` is true in the Cook–Levin run
 tableau (`Cslib.Complexity.CookLevin.runTableau`) of a machine computing bit `j` of `F (x, i)`
-on the word `frame x ++ j ++ i`. That language is in `P`, so it has small circuits of depth `d`,
-and hardwiring `frame x` adds one layer. The check circuit evaluates copies of `G` at every `j`
+on the word `delimit x ++ j ++ i`. That language is in `P`, so it has small circuits of depth `d`,
+and hardwiring `delimit x` adds one layer. The check circuit evaluates copies of `G` at every `j`
 and `v` (`Cslib.Circuits.Boolean.Unbounded.evalTable`) and tests every clause of the run tableau
 of every `j`, together with clauses tying its input variables to `x`, `j` and `i`
 (`Cslib.Circuits.Boolean.Unbounded.cnfCheck`). When no clause fails, the values of `G` are the run
@@ -80,17 +80,17 @@ theorem length_unaryWord {n j : ℕ} (hj : j ≤ n) : (unaryWord n j).length = n
 theorem count_unaryWord (n j : ℕ) : (unaryWord n j).count true = j := by
   simp [unaryWord, List.count_replicate]
 
-/-- The word of the query for output `j` at the bits `i`: `frame x`, `j` in unary of width `J`,
+/-- The word of the query for output `j` at the bits `i`: `delimit x`, `j` in unary of width `J`,
 then `i`. -/
 @[expose] def queryWord (J : ℕ) (x : List Bool) (j : ℕ) (i : List Bool) : List Bool :=
-  frame x ++ unaryWord J j ++ i
+  delimit x ++ unaryWord J j ++ i
 
 /-- The length of a query word. -/
 theorem length_queryWord {J j : ℕ} (hj : j ≤ J) (x i : List Bool) :
     (queryWord J x j i).length = 2 * x.length + 1 + J + i.length := by
-  simp only [queryWord, List.length_append, length_frame, length_unaryWord hj]
+  simp only [queryWord, List.length_append, length_delimit, length_unaryWord hj]
 
-/-- Bit `j` of `F (x, i)` on the word `frame x ++ j ++ i`, with `j` read as the number of ones
+/-- Bit `j` of `F (x, i)` on the word `delimit x ++ j ++ i`, with `j` read as the number of ones
 among the first `J x` bits after the frame. -/
 @[expose] def queryBit (J : List Bool → ℕ) (F : List Bool × List Bool → List Bool)
     (w : List Bool) : Bool :=
@@ -106,7 +106,7 @@ theorem queryBit_queryWord {J : List Bool → ℕ} {F : List Bool × List Bool �
     dropDelimited_delimit_append, List.drop_left' hlen, List.take_left' hlen, count_unaryWord]
 
 /-- The membership test of the intended circuit `G` for a machine `tm` running within
-`cT * (n + 1) ^ dT` steps, with `V` the width of variable numbers: on `frame x`, `j` and `v` in
+`cT * (n + 1) ^ dT` steps, with `V` the width of variable numbers: on `delimit x`, `j` and `v` in
 unary and `i`, whether the variable numbered `v` is true along the run on the query word. -/
 @[expose] noncomputable def runBit {k : ℕ} {State : Type} [Fintype State]
     (tm : MultiTapeTM k Bool State) (cT dT : ℕ) (J V : List Bool → ℕ) (w : List Bool) :
@@ -117,13 +117,13 @@ unary and `i`, whether the variable numbered `v` is true along the run on the qu
   let u := queryWord (J x) x j ((dropDelimited w).drop (J x + V x))
   decide (v ∈ (trueVars tm [] u (cT * (u.length + 1) ^ dT)).map Var.index)
 
-/-- `runBit` on `frame x`, `j` and `v` in unary and `i`: membership of `v` among the numbers
+/-- `runBit` on `delimit x`, `j` and `v` in unary and `i`: membership of `v` among the numbers
 of the true variables of the run on the query word of `j` and `i`. -/
 theorem runBit_eq {k : ℕ} {State : Type} [Fintype State]
     {tm : MultiTapeTM k Bool State} {cT dT : ℕ} {J V : List Bool → ℕ} {x : List Bool}
     {j v : ℕ}
     (hj : j ≤ J x) (hv : v ≤ V x) (i : List Bool) :
-    runBit tm cT dT J V (frame x ++ (unaryWord (J x) j ++ unaryWord (V x) v) ++ i) =
+    runBit tm cT dT J V (delimit x ++ (unaryWord (J x) j ++ unaryWord (V x) v) ++ i) =
       decide (v ∈ (trueVars tm [] (queryWord (J x) x j i)
         (cT * ((queryWord (J x) x j i).length + 1) ^ dT)).map Var.index) := by
   have hJ := length_unaryWord hj
@@ -159,11 +159,11 @@ variable {k : ℕ} {State : Type} [Fintype State] [DecidableEq State]
 @[expose] noncomputable def tableauOf (x : List Bool) : CNF ℕ :=
   (runTableau tm [] (wordLength a J x) (steps cT dT a J x)).relabel Var.index
 
-/-- The clauses tying input bit `p` of copy `j` to `frame x ++ j` or to the live bit. -/
+/-- The clauses tying input bit `p` of copy `j` to `delimit x ++ j` or to the live bit. -/
 @[expose] def certClauses (x : List Bool) (j p : ℕ) : CNF ℕ :=
   let W := width cT dT cI a J x
   if p < 2 * x.length + 1 + J x then
-    [[(j * W + Nat.pair 1 p, (frame x ++ unaryWord (J x) j).getD p false)]]
+    [[(j * W + Nat.pair 1 p, (delimit x ++ unaryWord (J x) j).getD p false)]]
   else
     [[(j * W + Nat.pair 1 p, true), (J x * W + (p - (2 * x.length + 1 + J x)), false)],
       [(j * W + Nat.pair 1 p, false), (J x * W + (p - (2 * x.length + 1 + J x)), true)]]
@@ -244,11 +244,11 @@ variable {k : ℕ} {State : Type} [Fintype State] [DecidableEq State]
   {tm : MultiTapeTM k Bool State} {cT dT cI : ℕ} {a J : List Bool → ℕ}
 
 /-- The input clauses of bit `p` of copy `j` hold exactly when that bit is the bit of
-`frame x ++ j`, or the live bit. -/
+`delimit x ++ j`, or the live bit. -/
 theorem eval_certClauses (x : List Bool) (j p : ℕ) (y : ℕ → Bool) :
     (certClauses cT dT cI a J x j p).eval y = true ↔
       y (j * width cT dT cI a J x + Nat.pair 1 p) =
-        if p < 2 * x.length + 1 + J x then (frame x ++ unaryWord (J x) j).getD p false
+        if p < 2 * x.length + 1 + J x then (delimit x ++ unaryWord (J x) j).getD p false
         else y (J x * width cT dT cI a J x + (p - (2 * x.length + 1 + J x))) := by
   unfold certClauses
   dsimp only
@@ -261,13 +261,13 @@ theorem eval_certClauses (x : List Bool) (j p : ℕ) (y : ℕ → Bool) :
     cases u <;> cases v <;> decide
 
 /-- **The check formula holds** exactly when, for every copy `j`, the shifted assignment satisfies
-the run tableau and its input bits are those of `frame x ++ j` followed by the live bits. -/
+the run tableau and its input bits are those of `delimit x ++ j` followed by the live bits. -/
 theorem eval_checkFormula (x : List Bool) (y : ℕ → Bool) :
     (checkFormula tm cT dT cI a J x).eval y = true ↔ ∀ j < J x,
       (runTableau tm [] (wordLength a J x) (steps cT dT a J x)).eval
           (fun v => y (j * width cT dT cI a J x + Var.index v)) = true ∧
         ∀ p < wordLength a J x, y (j * width cT dT cI a J x + Nat.pair 1 p) =
-          if p < 2 * x.length + 1 + J x then (frame x ++ unaryWord (J x) j).getD p false
+          if p < 2 * x.length + 1 + J x then (delimit x ++ unaryWord (J x) j).getD p false
           else y (J x * width cT dT cI a J x + (p - (2 * x.length + 1 + J x))) := by
   simp only [checkFormula, blockClauses, tableauOf, CNF.eval_flatMap_eq_true_iff, List.mem_range,
     CNF.eval_append, Bool.and_eq_true, CNF.eval_relabel, eval_certClauses]
@@ -418,24 +418,24 @@ theorem eq_of_eval_runTableau {F : List Bool × List Bool → List Bool}
   cases (F (x, i)).getD j false <;> rfl
 
 /-- Bit `p` of the query word of `j` and `i`, in the layout of the check formula: the framed
-prefix `frame x ++ j` below `2 * |x| + 1 + J x`, and above it the bit of `i` that `readAt f i`
+prefix `delimit x ++ j` below `2 * |x| + 1 + J x`, and above it the bit of `i` that `readAt f i`
 reads after the `P` bits of `f`. -/
 private theorem getD_queryWord_readAt {x : List Bool} {j : ℕ} (hj : j ≤ J x) {P : ℕ}
     (f : Fin P → Bool) (i : BitString (a x)) {p : ℕ} (hp : p < wordLength a J x) :
     (queryWord (J x) x j (List.ofFn i)).getD p false =
-      if p < 2 * x.length + 1 + J x then (frame x ++ unaryWord (J x) j).getD p false
+      if p < 2 * x.length + 1 + J x then (delimit x ++ unaryWord (J x) j).getD p false
       else readAt f i (P + (p - (2 * x.length + 1 + J x))) := by
-  have hfl : (frame x ++ unaryWord (J x) j).length = 2 * x.length + 1 + J x := by
+  have hfl : (delimit x ++ unaryWord (J x) j).length = 2 * x.length + 1 + J x := by
     simp [length_unaryWord hj]
   split_ifs with hpo
   · simp only [queryWord, List.getD_eq_getElem?_getD,
-      List.getElem?_append_left (by omega : p < (frame x ++ unaryWord (J x) j).length)]
+      List.getElem?_append_left (by omega : p < (delimit x ++ unaryWord (J x) j).length)]
   · have ht : p - (2 * x.length + 1 + J x) < a x := by
       have : p < 2 * x.length + 1 + J x + a x := hp
       omega
     rw [readAt_add _ _ ht]
     simp only [queryWord, List.getD_eq_getElem?_getD, List.getElem?_append_right
-      (by omega : (frame x ++ unaryWord (J x) j).length ≤ p), hfl, List.getElem?_ofFn, ht]
+      (by omega : (delimit x ++ unaryWord (J x) j).length ≤ p), hfl, List.getElem?_ofFn, ht]
     simp
 
 /-- **Soundness of the checked decoder**: if the check circuit is unsatisfiable, the decoder
@@ -484,13 +484,13 @@ theorem eval_decoderCircuit_of_not_mem (m : ℕ) {F : List Bool × List Bool →
     getD_decoderPrefixes j.isLt]
 
 /-- **Completeness of the checked decoder**: if `G` decides `runBit` on the words
-`frame x ++ z`, the check circuit is unsatisfiable. -/
+`delimit x ++ z`, the check circuit is unsatisfiable. -/
 theorem checkCircuit_not_mem (m : ℕ)
     (hI : ∀ n L T : ℕ, ∀ v : Var k State, Determined n L T v →
       Var.index v < cI * (n + L + T + 1) ^ cI)
     (dG : ℕ) (x e : List Bool)
     (hG : ∀ z, (guessed cT dT cI a J dG x e).eval (Unbounded.extInterpretation (modGate m)) z 0 =
-      runBit tm cT dT J (width cT dT cI a J) (frame x ++ List.ofFn z)) :
+      runBit tm cT dT J (width cT dT cI a J) (delimit x ++ List.ofFn z)) :
     ⟨a x, checkCircuit tm cT dT cI a J dG x e⟩ ∉
       SignatureCircuitSAT (Unbounded.extInterpretation (modGate m)) := by
   rw [mem_SignatureCircuitSAT]

@@ -199,6 +199,10 @@ private theorem snocBool_lt {d : ℕ} (hist : Fin d → Bool) (a : Bool) (k : Fi
     (hk : k.val < d) : snocBool hist a k = hist ⟨k.val, hk⟩ := by
   simp [snocBool, hk]
 
+private theorem snocBool_eq_of_eq {d : ℕ} (hist : Fin d → Bool) (a : Bool) {k : Fin (d + 1)}
+    (hk : k.val = d) : snocBool hist a k = a := by
+  simp [snocBool, hk]
+
 private theorem snocBool_last {d : ℕ} (hist : Fin d → Bool) (a : Bool) :
     snocBool hist a ⟨d, Nat.lt_succ_self d⟩ = a := by
   simp [snocBool]
@@ -610,6 +614,266 @@ private theorem sum_pow_two_fin : ∀ m : ℕ, (∑ j : Fin m, 2 ^ j.val) = 2 ^ 
       rw [pow_succ]
       omega
 
+private theorem hturnTrue (j : ℕ) : decide ((0 + 2 * j + 1) % 2 = 1) = true :=
+  decide_eq_true (by omega)
+
+private theorem hturnFalse (j : ℕ) : decide ((1 + 2 * j + 1) % 2 = 1) = false :=
+  decide_eq_false (by omega)
+
+/-- Reconstruct a player's unique reachable visible history of length `base + 2 * j` under pure
+strategy `s`, starting from prefix `init : Fin base → Bool` (`base = 0` for `true`, `base = 1`
+for `false`), given opponent's first `j` moves `opp : Fin j → Bool`. -/
+private def reachVis {L base : ℕ} {i : Bool}
+    (hturn : ∀ j : ℕ, decide ((base + 2 * j + 1) % 2 = 1) = i)
+    (init : Fin base → Bool)
+    (s : PureStrategy (DelayedInfoSet L) (DelayedAct L) i) :
+    (j : ℕ) → base + 2 * j ≤ L → (Fin j → Bool) → (Fin (base + 2 * j) → Bool)
+  | 0, _, _ => init
+  | j + 1, hj, opp =>
+      let prev := reachVis hturn init s j (by omega)
+        (fun t => opp ⟨t.val, by have := t.isLt; omega⟩)
+      let h_j : DelayedInfoSet L i :=
+        ⟨base + 2 * j + 1, by omega, hturn j, fun k => prev ⟨k.val, by have := k.isLt; omega⟩⟩
+      snocBool (snocBool prev (opp ⟨j, Nat.lt_succ_self j⟩)) (s h_j)
+
+private theorem reachVis_init {L base : ℕ} {i : Bool}
+    (hturn : ∀ j : ℕ, decide ((base + 2 * j + 1) % 2 = 1) = i)
+    (init : Fin base → Bool)
+    (s : PureStrategy (DelayedInfoSet L) (DelayedAct L) i) :
+    ∀ (j : ℕ) (hj : base + 2 * j ≤ L) (opp : Fin j → Bool) (k : Fin base),
+      reachVis hturn init s j hj opp ⟨k.val, by have := k.isLt; omega⟩ = init k
+  | 0, _, _, _ => rfl
+  | j + 1, hj, opp, k => by
+      rw [reachVis]
+      dsimp only
+      simp only [Nat.mul_eq, Nat.add_eq]
+      rw [snocBool_lt]
+      · rw [snocBool_lt]
+        exact reachVis_init hturn init s j (by omega)
+          (fun t => opp ⟨t.val, by have := t.isLt; omega⟩) k
+      · have := k.isLt; dsimp only; omega
+
+private theorem reachVis_opp {L base : ℕ} {i : Bool}
+    (hturn : ∀ j : ℕ, decide ((base + 2 * j + 1) % 2 = 1) = i)
+    (init : Fin base → Bool)
+    (s : PureStrategy (DelayedInfoSet L) (DelayedAct L) i) :
+    ∀ (j : ℕ) (hj : base + 2 * j ≤ L) (opp : Fin j → Bool) (t : Fin j),
+      reachVis hturn init s j hj opp ⟨base + 2 * t.val, by have := t.isLt; omega⟩ = opp t
+  | 0, _, _, t => Fin.elim0 t
+  | j + 1, hj, opp, t => by
+      rw [reachVis]
+      dsimp only
+      simp only [Nat.mul_eq, Nat.add_eq]
+      by_cases ht : t.val < j
+      · rw [snocBool_lt]
+        · rw [snocBool_lt]
+          exact reachVis_opp hturn init s j (by omega)
+            (fun u => opp ⟨u.val, by have := u.isLt; omega⟩) ⟨t.val, ht⟩
+        · dsimp only; omega
+      · have hteq : t.val = j := by have := t.isLt; omega
+        rw [snocBool_lt, snocBool_eq_of_eq]
+        · congr 1; exact Fin.ext hteq.symm
+        · dsimp only; omega
+        · dsimp only; omega
+
+private theorem reachVis_prefix {L base : ℕ} {i : Bool}
+    (hturn : ∀ j : ℕ, decide ((base + 2 * j + 1) % 2 = 1) = i)
+    (init : Fin base → Bool)
+    (s : PureStrategy (DelayedInfoSet L) (DelayedAct L) i) :
+    ∀ (j : ℕ) (hj : base + 2 * j ≤ L) (opp : Fin j → Bool) (r : ℕ) (hr : r ≤ j)
+      (k : Fin (base + 2 * r)),
+      reachVis hturn init s j hj opp ⟨k.val, by have := k.isLt; omega⟩ =
+        reachVis hturn init s r (by omega)
+          (fun t => opp ⟨t.val, by have := t.isLt; omega⟩) k
+  | 0, _, _, r, hr, k => by
+      have : r = 0 := by omega
+      subst this; rfl
+  | j + 1, hj, opp, r, hr, k => by
+      by_cases heq : r = j + 1
+      · subst heq; rfl
+      · have hr' : r ≤ j := by omega
+        have hklt : k.val < base + 2 * r := k.isLt
+        rw [reachVis]
+        dsimp only
+        simp only [Nat.mul_eq, Nat.add_eq]
+        rw [snocBool_lt]
+        · rw [snocBool_lt]
+          exact reachVis_prefix hturn init s j (by omega)
+            (fun t => opp ⟨t.val, by have := t.isLt; omega⟩) r hr' k
+        · dsimp only; omega
+
+private theorem reachVis_self {L base : ℕ} {i : Bool}
+    (hturn : ∀ j : ℕ, decide ((base + 2 * j + 1) % 2 = 1) = i)
+    (init : Fin base → Bool)
+    (s : PureStrategy (DelayedInfoSet L) (DelayedAct L) i) :
+    ∀ (j : ℕ) (hj : base + 2 * j ≤ L) (opp : Fin j → Bool) (t : Fin j),
+      reachVis hturn init s j hj opp ⟨base + 2 * t.val + 1, by have := t.isLt; omega⟩ =
+        s ⟨base + 2 * t.val + 1, by have := t.isLt; omega, hturn t.val,
+          fun k => reachVis hturn init s t.val (by have := t.isLt; omega)
+            (fun u => opp ⟨u.val, by have := u.isLt; omega⟩)
+            ⟨k.val, by have := k.isLt; omega⟩⟩
+  | 0, _, _, t => Fin.elim0 t
+  | j + 1, hj, opp, t => by
+      rw [reachVis]
+      dsimp only
+      simp only [Nat.mul_eq, Nat.add_eq]
+      by_cases ht : t.val < j
+      · rw [snocBool_lt]
+        · rw [snocBool_lt]
+          exact reachVis_self hturn init s j (by omega)
+            (fun u => opp ⟨u.val, by have := u.isLt; omega⟩) ⟨t.val, ht⟩
+        · dsimp only; omega
+      · have hteq : t.val = j := by have := t.isLt; omega
+        rw [snocBool_eq_of_eq]
+        · congr 1
+          rcases t with ⟨tv, htv⟩
+          dsimp only at hteq
+          subst hteq
+          rfl
+        · dsimp only; omega
+
+private theorem matchesSeq_reachVis (L base : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ)
+    {i : Bool} (hturn : ∀ j : ℕ, decide ((base + 2 * j + 1) % 2 = 1) = i)
+    (init : Fin base → Bool)
+    (s : PureStrategy (DelayedInfoSet L) (DelayedAct L) i)
+    (j : ℕ) (hj : base + 2 * j + 1 < L) (opp : Fin j → Bool)
+    (hinit : ∀ (r : ℕ) (hr : r < base) (hrL : r < L) (hrt : decide (r % 2 = 1) = i)
+      (vis : Fin (r - 1) → Bool), s ⟨r, hrL, hrt, vis⟩ = init ⟨r, hr⟩) :
+    MatchesSeq s ((delayedInfoTree L payoff).infoSeq i
+      ⟨base + 2 * j + 1, hj, hturn j,
+        fun k => reachVis hturn init s j (by omega) opp ⟨k.val, by have := k.isLt; omega⟩⟩) := by
+  rw [matchesSeq_delayedInfoTree_iff]
+  intro r hr_lt hr_turn
+  dsimp only at hr_lt ⊢
+  by_cases hrb : r < base
+  · rw [reachVis_init hturn init s j (by omega) opp ⟨r, hrb⟩]
+    exact hinit r hrb (by omega) hr_turn _
+  · have hmod := mod_two_eq_of_decide (hr_turn.trans (hturn 0).symm)
+    let t : Fin j := ⟨(r - base) / 2, by omega⟩
+    have hreq : r = base + 2 * t.val + 1 := by dsimp [t]; omega
+    have hself := reachVis_self hturn init s j (by omega) opp t
+    have hvis_eq :
+        (⟨r, by omega, hr_turn,
+          fun k => reachVis hturn init s j (by omega) opp ⟨k.val, by have := k.isLt; omega⟩⟩ :
+            DelayedInfoSet L i) =
+        ⟨base + 2 * t.val + 1, by omega, hturn t.val,
+          fun k => reachVis hturn init s t.val (by omega)
+            (fun u => opp ⟨u.val, by have := u.isLt; have := t.isLt; omega⟩)
+            ⟨k.val, by have := k.isLt; omega⟩⟩ := by
+      refine DelayedInfoSet.mk_eq_mk hreq fun k => ?_
+      exact reachVis_prefix hturn init s j (by omega) opp t.val (by have := t.isLt; omega)
+        ⟨k.val, by have := k.isLt; omega⟩
+    rw [hvis_eq, ← hself]
+    congr 1; exact Fin.ext hreq.symm
+
+private theorem reachVis_eq_of_matches (L base : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ)
+    {i : Bool} (hbase : base ≤ 1)
+    (hturn : ∀ j : ℕ, decide ((base + 2 * j + 1) % 2 = 1) = i)
+    (init : Fin base → Bool)
+    (s : PureStrategy (DelayedInfoSet L) (DelayedAct L) i)
+    (h : DelayedInfoSet L i) (J : ℕ) (hJ : base + 2 * J + 1 = h.depth)
+    (hm : MatchesSeq s ((delayedInfoTree L payoff).infoSeq i h))
+    (hinit : ∀ (r : ℕ) (hr : r < base) (hrL : r < L) (hrt : decide (r % 2 = 1) = i)
+      (vis : Fin (r - 1) → Bool), s ⟨r, hrL, hrt, vis⟩ = init ⟨r, hr⟩) :
+    ∀ (k : Fin (h.depth - 1)),
+      h.visible k =
+        reachVis hturn init s J (by have := h.depth_lt; omega)
+          (fun t => h.visible ⟨base + 2 * t.val, by have := t.isLt; omega⟩)
+          ⟨k.val, by have := k.isLt; omega⟩ := by
+  intro k
+  have hm' := (matchesSeq_delayedInfoTree_iff L payoff i s h).1 hm
+  have hstrong : ∀ m : ℕ, (hm_lt : m < h.depth - 1) →
+      h.visible ⟨m, hm_lt⟩ =
+        reachVis hturn init s J (by have := h.depth_lt; omega)
+          (fun t => h.visible ⟨base + 2 * t.val, by have := t.isLt; omega⟩)
+          ⟨m, by omega⟩ := fun m => by
+    induction m using Nat.strongRecOn with
+    | ind m ih =>
+      intro hm_lt
+      by_cases hmb : m < base
+      · have hbase1 : base = 1 := by omega
+        have hm0 : m = 0 := by omega
+        subst hm0
+        have hturn0 : decide (0 % 2 = 1) = i := by
+          have := hturn 0
+          rw [hbase1] at this
+          simpa using this
+        rw [reachVis_init hturn init s _ _ _ ⟨0, hmb⟩, ← hm' 0 (by omega) hturn0,
+          hinit 0 hmb (by have := h.depth_lt; omega) hturn0 _]
+      · by_cases hopp : m % 2 = base % 2
+        · let t : Fin J := ⟨(m - base) / 2, by omega⟩
+          have hm2 : base + 2 * t.val = m := by dsimp [t]; omega
+          have hfin1 : (⟨m, by omega⟩ : Fin (base + 2 * J)) =
+              ⟨base + 2 * t.val, by omega⟩ := Fin.ext hm2.symm
+          rw [hfin1, reachVis_opp hturn init s J (by have := h.depth_lt; omega) _ t]
+          congr 1; exact Fin.ext hm2.symm
+        · let t : Fin J := ⟨(m - base - 1) / 2, by omega⟩
+          have hm2 : base + 2 * t.val + 1 = m := by dsimp [t]; omega
+          have hfin1 : (⟨m, by omega⟩ : Fin (base + 2 * J)) =
+              ⟨base + 2 * t.val + 1, by omega⟩ := Fin.ext hm2.symm
+          rw [hfin1, reachVis_self hturn init s J (by have := h.depth_lt; omega) _ t]
+          have hmt : decide (m % 2 = 1) = i := by
+            have := hturn t.val
+            rwa [hm2] at this
+          have hs := hm' m (by omega) hmt
+          rw [← hs]
+          congr 1
+          refine DelayedInfoSet.mk_eq_mk hm2.symm fun k₁ => ?_
+          have hrec := ih k₁.val (by have := k₁.isLt; omega) (by have := k₁.isLt; omega)
+          have hpref := reachVis_prefix hturn init s J (by have := h.depth_lt; omega)
+            (fun u => h.visible ⟨base + 2 * u.val, by have := u.isLt; omega⟩) t.val
+            (by have := t.isLt; omega) ⟨k₁.val, by have := k₁.isLt; omega⟩
+          exact hrec.trans hpref
+  exact hstrong k.val k.isLt
+
+private theorem reachVis_apply_congr (L base : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ)
+    {i : Bool} (hturn : ∀ j : ℕ, decide ((base + 2 * j + 1) % 2 = 1) = i)
+    (init₁ init₂ : Fin base → Bool)
+    {s₁ s₂ : PureStrategy (DelayedInfoSet L) (DelayedAct L) i}
+    (heq : (delayedInfoTree L payoff).ReducedEquiv i s₁ s₂)
+    (hinit_eq : init₁ = init₂)
+    (hinit₁ : ∀ (r : ℕ) (hr : r < base) (hrL : r < L) (hrt : decide (r % 2 = 1) = i)
+      (vis : Fin (r - 1) → Bool), s₁ ⟨r, hrL, hrt, vis⟩ = init₁ ⟨r, hr⟩) :
+    (∀ (j : ℕ) (hj : base + 2 * j ≤ L) (opp : Fin j → Bool),
+      reachVis hturn init₁ s₁ j hj opp = reachVis hturn init₂ s₂ j hj opp) ∧
+    (∀ (j : ℕ) (hj : base + 2 * j + 1 < L) (opp : Fin j → Bool),
+      s₁ ⟨base + 2 * j + 1, hj, hturn j, fun k =>
+          reachVis hturn init₁ s₁ j (by omega) opp ⟨k.val, by have := k.isLt; omega⟩⟩ =
+        s₂ ⟨base + 2 * j + 1, hj, hturn j, fun k =>
+          reachVis hturn init₂ s₂ j (by omega) opp ⟨k.val, by have := k.isLt; omega⟩⟩) := by
+  have hagree := (reducedEquiv_iff_agree_on_reachable
+    (delayedInfoTree_perfectRecall L payoff i) s₁ s₂).1 heq
+  have hvis_eq : ∀ (j : ℕ) (hj : base + 2 * j ≤ L) (opp : Fin j → Bool),
+      reachVis hturn init₁ s₁ j hj opp = reachVis hturn init₂ s₂ j hj opp := fun j => by
+    induction j with
+    | zero =>
+      intro _ _
+      exact hinit_eq
+    | succ j ih =>
+      intro hj opp
+      have hprev := ih (by omega) (fun t => opp ⟨t.val, by have := t.isLt; omega⟩)
+      rw [reachVis, reachVis]
+      dsimp only
+      rw [hprev]
+      let h_j : DelayedInfoSet L i :=
+        ⟨base + 2 * j + 1, by omega, hturn j,
+          fun k => reachVis hturn init₂ s₂ j (by omega)
+            (fun t => opp ⟨t.val, by have := t.isLt; omega⟩) ⟨k.val, by have := k.isLt; omega⟩⟩
+      have hm1 : MatchesSeq s₁ ((delayedInfoTree L payoff).infoSeq i h_j) := by
+        have hm := matchesSeq_reachVis L base payoff hturn init₁ s₁ j (by omega)
+          (fun t => opp ⟨t.val, by have := t.isLt; omega⟩) hinit₁
+        simpa [h_j, hprev] using hm
+      have hs := hagree h_j (delayedInfoTree_occursInfoSet L payoff i h_j) hm1
+      rw [hs]
+  refine ⟨hvis_eq, fun j hj opp => ?_⟩
+  have hv := hvis_eq j (by omega) opp
+  have hm1 := matchesSeq_reachVis L base payoff hturn init₁ s₁ j hj opp hinit₁
+  have hs := hagree _ (delayedInfoTree_occursInfoSet L payoff i _) hm1
+  refine hs.trans ?_
+  congr 1
+  refine DelayedInfoSet.mk_eq_mk rfl fun k => ?_
+  exact congrFun hv ⟨k.val, by have := k.isLt; omega⟩
+
 private abbrev CanonicalPlanTrue (L : ℕ) : Type :=
   ∀ j : Fin (L / 2), (Fin j.val → Bool) → Bool
 
@@ -620,109 +884,15 @@ private theorem card_canonicalPlanTrue (L : ℕ) :
   simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
   rw [Finset.prod_pow_eq_pow_sum, sum_pow_two_fin]
 
-/-- Reconstruct player `true`'s unique reachable visible history of length `2 * j` under pure
-strategy `s` given opponent's first `j` moves `opp : Fin j → Bool`. -/
-private def reachVisTrue {L : ℕ} (s : PureStrategy (DelayedInfoSet L) (DelayedAct L) true) :
-    (j : ℕ) → 2 * j ≤ L → (Fin j → Bool) → (Fin (2 * j) → Bool)
-  | 0, _, _ => Fin.elim0
-  | j + 1, hj, opp =>
-      let prev := reachVisTrue s j (by omega) (fun t => opp ⟨t.val, by have := t.isLt; omega⟩)
-      let h_j : DelayedInfoSet L true :=
-        ⟨2 * j + 1, by omega, by simp, fun k => prev ⟨k.val, by have := k.isLt; omega⟩⟩
-      snocBool (snocBool prev (opp ⟨j, Nat.lt_succ_self j⟩)) (s h_j)
-
-private theorem reachVisTrue_even {L : ℕ}
+private abbrev reachVisTrue {L : ℕ}
     (s : PureStrategy (DelayedInfoSet L) (DelayedAct L) true) :
-    ∀ (j : ℕ) (hj : 2 * j ≤ L) (opp : Fin j → Bool) (t : Fin j),
-      reachVisTrue s j hj opp ⟨2 * t.val, by have := t.isLt; omega⟩ = opp t
-  | 0, _, _, t => Fin.elim0 t
-  | j + 1, hj, opp, t => by
-      rw [reachVisTrue]
-      dsimp only [snocBool]
-      simp only [Nat.mul_eq]
-      by_cases ht : t.val < j
-      · split_ifs <;> try omega
-        exact reachVisTrue_even s j (by omega)
-          (fun t' => opp ⟨t'.val, by have := t'.isLt; omega⟩) ⟨t.val, ht⟩
-      · have hteq : t.val = j := by have := t.isLt; omega
-        split_ifs <;> try omega
-        congr 1; exact Fin.ext hteq.symm
-
-private theorem reachVisTrue_prefix {L : ℕ}
-    (s : PureStrategy (DelayedInfoSet L) (DelayedAct L) true) :
-    ∀ (j : ℕ) (hj : 2 * j ≤ L) (opp : Fin j → Bool) (r : ℕ) (hr : r ≤ j) (k : Fin (2 * r)),
-      reachVisTrue s j hj opp ⟨k.val, by have := k.isLt; omega⟩ =
-        reachVisTrue s r (by omega) (fun t => opp ⟨t.val, by have := t.isLt; omega⟩) k
-  | 0, _, _, r, hr, k => by
-      have : r = 0 := by omega
-      subst this; exact Fin.elim0 k
-  | j + 1, hj, opp, r, hr, k => by
-      by_cases heq : r = j + 1
-      · subst heq; rfl
-      · have hr' : r ≤ j := by omega
-        have hklt : k.val < 2 * r := k.isLt
-        rw [reachVisTrue]
-        dsimp only [snocBool]
-        simp only [Nat.mul_eq]
-        split_ifs <;> try omega
-        exact reachVisTrue_prefix s j (by omega)
-          (fun t => opp ⟨t.val, by have := t.isLt; omega⟩) r hr' k
-
-private theorem reachVisTrue_odd {L : ℕ} (s : PureStrategy (DelayedInfoSet L) (DelayedAct L) true) :
-    ∀ (j : ℕ) (hj : 2 * j ≤ L) (opp : Fin j → Bool) (t : Fin j),
-      reachVisTrue s j hj opp ⟨2 * t.val + 1, by have := t.isLt; omega⟩ =
-        s ⟨2 * t.val + 1, by have := t.isLt; omega, by simp,
-           fun k => reachVisTrue s t.val (by have := t.isLt; omega)
-             (fun u => opp ⟨u.val, by have := u.isLt; omega⟩)
-             ⟨k.val, by have := k.isLt; omega⟩⟩
-  | 0, _, _, t => Fin.elim0 t
-  | j + 1, hj, opp, t => by
-      rw [reachVisTrue]
-      dsimp only [snocBool]
-      simp only [Nat.mul_eq]
-      by_cases ht : t.val < j
-      · split_ifs <;> try omega
-        exact reachVisTrue_odd s j (by omega)
-          (fun u => opp ⟨u.val, by have := u.isLt; omega⟩) ⟨t.val, ht⟩
-      · have hteq : t.val = j := by have := t.isLt; omega
-        split_ifs <;> try omega
-        congr 1
-        rcases t with ⟨tv, htv⟩
-        dsimp only at hteq
-        subst hteq
-        rfl
-
-private theorem matchesSeq_reachVisTrue (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ)
-    (s : PureStrategy (DelayedInfoSet L) (DelayedAct L) true)
-    (j : ℕ) (hj : 2 * j + 1 < L) (opp : Fin j → Bool) :
-    MatchesSeq s ((delayedInfoTree L payoff).infoSeq true
-      ⟨2 * j + 1, hj, by simp,
-        fun k => reachVisTrue s j (by omega) opp ⟨k.val, by have := k.isLt; omega⟩⟩) := by
-  rw [matchesSeq_delayedInfoTree_iff]
-  intro r hr_lt hr_turn
-  dsimp only at hr_lt ⊢
-  have hodd : r % 2 = 1 := mod_two_eq_one_of_decide_true hr_turn
-  let t : Fin j := ⟨r / 2, by omega⟩
-  have hreq : r = 2 * t.val + 1 := by dsimp [t]; omega
-  have hodd_val := reachVisTrue_odd s j (by omega) opp t
-  have hvis_eq :
-      (⟨r, by omega, hr_turn,
-        fun k => reachVisTrue s j (by omega) opp ⟨k.val, by have := k.isLt; omega⟩⟩ :
-          DelayedInfoSet L true) =
-      ⟨2 * t.val + 1, by omega, by simp,
-        fun k => reachVisTrue s t.val (by omega)
-          (fun u => opp ⟨u.val, by have := u.isLt; have := t.isLt; omega⟩)
-          ⟨k.val, by have := k.isLt; omega⟩⟩ := by
-    refine DelayedInfoSet.mk_eq_mk hreq fun k => ?_
-    exact reachVisTrue_prefix s j (by omega) opp t.val (by have := t.isLt; omega)
-      ⟨k.val, by have := k.isLt; omega⟩
-  rw [hvis_eq, ← hodd_val]
-  congr 1; exact Fin.ext hreq.symm
+    (j : ℕ) → 0 + 2 * j ≤ L → (Fin j → Bool) → (Fin (0 + 2 * j) → Bool) :=
+  reachVis hturnTrue Fin.elim0 s
 
 private def pureToPlanTrue {L : ℕ}
     (s : PureStrategy (DelayedInfoSet L) (DelayedAct L) true) : CanonicalPlanTrue L :=
   fun j opp =>
-    s ⟨2 * j.val + 1, by have := j.isLt; omega, by simp,
+    s ⟨0 + 2 * j.val + 1, by have := j.isLt; omega, hturnTrue j.val,
       fun k => reachVisTrue s j.val (by have := j.isLt; omega) opp
         ⟨k.val, by have := k.isLt; omega⟩⟩
 
@@ -731,7 +901,7 @@ private def planTrueToPure {L : ℕ} (g : CanonicalPlanTrue L) :
   fun h =>
     have hodd : h.depth % 2 = 1 := mod_two_eq_one_of_decide_true h.turn
     g ⟨h.depth / 2, by have := h.depth_lt; omega⟩
-      (fun t => h.visible ⟨2 * t.val, by have := t.isLt; dsimp only at this; omega⟩)
+      (fun t => h.visible ⟨0 + 2 * t.val, by have := t.isLt; dsimp only at this; omega⟩)
 
 private theorem pureToPlanTrue_planTrueToPure {L : ℕ} (g : CanonicalPlanTrue L) :
     pureToPlanTrue (planTrueToPure g) = g := by
@@ -739,50 +909,8 @@ private theorem pureToPlanTrue_planTrueToPure {L : ℕ} (g : CanonicalPlanTrue L
   dsimp only [pureToPlanTrue, planTrueToPure]
   refine fin_pi_apply_eq g (Fin.ext (by dsimp only; omega)) fun t => ?_
   have ht : t.val < j.val := by have := t.isLt; dsimp only at this; omega
-  exact reachVisTrue_even (planTrueToPure g) j.val (by have := j.isLt; omega) opp ⟨t.val, ht⟩
-
-private theorem reachVisTrue_eq_of_matches (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ)
-    (s : PureStrategy (DelayedInfoSet L) (DelayedAct L) true) (h : DelayedInfoSet L true)
-    (hm : MatchesSeq s ((delayedInfoTree L payoff).infoSeq true h)) :
-    have hodd : h.depth % 2 = 1 := mod_two_eq_one_of_decide_true h.turn
-    ∀ (k : Fin (h.depth - 1)),
-      h.visible k =
-        reachVisTrue s (h.depth / 2) (by have := h.depth_lt; omega)
-          (fun t => h.visible ⟨2 * t.val, by have := t.isLt; omega⟩)
-          ⟨k.val, by have := k.isLt; omega⟩ := by
-  intro hodd k
-  have hm' := (matchesSeq_delayedInfoTree_iff L payoff true s h).1 hm
-  have hstrong : ∀ m : ℕ, (hm_lt : m < h.depth - 1) →
-      h.visible ⟨m, hm_lt⟩ =
-        reachVisTrue s (h.depth / 2) (by have := h.depth_lt; omega)
-          (fun t => h.visible ⟨2 * t.val, by have := t.isLt; omega⟩) ⟨m, by omega⟩ := fun m => by
-    induction m using Nat.strongRecOn with
-    | ind m ih =>
-      intro hm_lt
-      by_cases heven : m % 2 = 0
-      · have hev := reachVisTrue_even s (h.depth / 2) (by have := h.depth_lt; omega)
-          (fun t => h.visible ⟨2 * t.val, by have := t.isLt; omega⟩) ⟨m / 2, by omega⟩
-        have hm2 : 2 * (m / 2) = m := by omega
-        have hfin1 : (⟨m, by omega⟩ : Fin (2 * (h.depth / 2))) =
-            ⟨2 * (m / 2), by omega⟩ := Fin.ext hm2.symm
-        rw [hfin1, hev]
-        congr 1; exact Fin.ext hm2.symm
-      · have hodd_m : m % 2 = 1 := by omega
-        let t : Fin (h.depth / 2) := ⟨m / 2, by omega⟩
-        have hm2 : 2 * t.val + 1 = m := by dsimp [t]; omega
-        have hfin1 : (⟨m, by omega⟩ : Fin (2 * (h.depth / 2))) =
-            ⟨2 * t.val + 1, by omega⟩ := Fin.ext hm2.symm
-        rw [hfin1, reachVisTrue_odd s (h.depth / 2) (by have := h.depth_lt; omega) _ t]
-        have hs := hm' m (by omega) (by simp [hodd_m])
-        rw [← hs]
-        congr 1
-        refine DelayedInfoSet.mk_eq_mk hm2.symm fun k₁ => ?_
-        have hrec := ih k₁.val (by have := k₁.isLt; omega) (by have := k₁.isLt; omega)
-        have hpref := reachVisTrue_prefix s (h.depth / 2) (by have := h.depth_lt; omega)
-          (fun u => h.visible ⟨2 * u.val, by have := u.isLt; omega⟩) t.val
-          (by have := t.isLt; omega) ⟨k₁.val, by have := k₁.isLt; omega⟩
-        exact hrec.trans hpref
-  exact hstrong k.val k.isLt
+  exact reachVis_opp hturnTrue Fin.elim0 (planTrueToPure g) j.val
+    (by have := j.isLt; omega) opp ⟨t.val, ht⟩
 
 private theorem reducedEquiv_planTrueToPure (L : ℕ) (payoff : (Fin L → Bool) → Bool → ℝ)
     (s : PureStrategy (DelayedInfoSet L) (DelayedAct L) true) :
@@ -790,7 +918,8 @@ private theorem reducedEquiv_planTrueToPure (L : ℕ) (payoff : (Fin L → Bool)
   rw [reducedEquiv_iff_agree_on_reachable (delayedInfoTree_perfectRecall L payoff true)]
   intro h _ hm
   have hodd : h.depth % 2 = 1 := mod_two_eq_one_of_decide_true h.turn
-  have hvis := reachVisTrue_eq_of_matches L payoff s h hm
+  have hvis := reachVis_eq_of_matches L 0 payoff (by omega) hturnTrue Fin.elim0 s h
+    (h.depth / 2) (by omega) hm (fun _ hr => False.elim (Nat.not_lt_zero _ hr))
   dsimp only [planTrueToPure, pureToPlanTrue]
   congr 1
   refine DelayedInfoSet.eq_of_fields (by dsimp only; omega) fun k => ?_
@@ -800,36 +929,10 @@ private theorem pureToPlanTrue_congr (L : ℕ) (payoff : (Fin L → Bool) → Bo
     {s₁ s₂ : PureStrategy (DelayedInfoSet L) (DelayedAct L) true}
     (heq : (delayedInfoTree L payoff).ReducedEquiv true s₁ s₂) :
     pureToPlanTrue s₁ = pureToPlanTrue s₂ := by
-  have hagree := (reducedEquiv_iff_agree_on_reachable
-    (delayedInfoTree_perfectRecall L payoff true) s₁ s₂).1 heq
-  have hvis_eq : ∀ (j : ℕ) (hj : 2 * j ≤ L) (opp : Fin j → Bool),
-      reachVisTrue s₁ j hj opp = reachVisTrue s₂ j hj opp := fun j => by
-    induction j with
-    | zero => intro _ _; rfl
-    | succ j ih =>
-      intro hj opp
-      have hprev := ih (by omega) (fun t => opp ⟨t.val, by have := t.isLt; omega⟩)
-      dsimp only [reachVisTrue]
-      rw [hprev]
-      let h_j : DelayedInfoSet L true :=
-        ⟨2 * j + 1, by omega, by simp,
-          fun k => reachVisTrue s₂ j (by omega)
-            (fun t => opp ⟨t.val, by have := t.isLt; omega⟩) ⟨k.val, by have := k.isLt; omega⟩⟩
-      have hm1 : MatchesSeq s₁ ((delayedInfoTree L payoff).infoSeq true h_j) := by
-        have hm := matchesSeq_reachVisTrue L payoff s₁ j (by omega)
-          (fun t => opp ⟨t.val, by have := t.isLt; omega⟩)
-        simpa [h_j, hprev] using hm
-      have hs := hagree h_j (delayedInfoTree_occursInfoSet L payoff true h_j) hm1
-      rw [hs]
+  have hcongr := (reachVis_apply_congr L 0 payoff hturnTrue Fin.elim0 Fin.elim0 heq rfl
+    (fun _ hr => False.elim (Nat.not_lt_zero _ hr))).2
   funext j opp
-  dsimp only [pureToPlanTrue]
-  have hv := hvis_eq j.val (by have := j.isLt; omega) opp
-  have hm1 := matchesSeq_reachVisTrue L payoff s₁ j.val (by have := j.isLt; omega) opp
-  have hs := hagree _ (delayedInfoTree_occursInfoSet L payoff true _) hm1
-  refine hs.trans ?_
-  congr 1
-  refine DelayedInfoSet.mk_eq_mk rfl fun k => ?_
-  exact congrFun hv ⟨k.val, by have := k.isLt; omega⟩
+  exact hcongr j.val (by have := j.isLt; omega) opp
 
 /-- **Exercise 3.12 (Player 2)** ([vonStengel2007], p. 78): in the depth-`L` alternating
 delayed-information binary tree, player `true` (moving at odd depths) has exactly
@@ -859,133 +962,30 @@ private theorem card_canonicalPlanFalse (L' : ℕ) :
   simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
   rw [Finset.prod_pow_eq_pow_sum, sum_pow_two_fin, ← pow_succ', Nat.sub_add_cancel hpos]
 
-/-- Reconstruct player `false`'s unique reachable visible history of length `2 * j + 1` (for depth
-`2 * j + 2`) under pure strategy `s` given opponent's first `j` moves `opp : Fin j → Bool`. -/
-private def reachVisFalse {L' : ℕ}
-    (s : PureStrategy (DelayedInfoSet (L' + 1)) (DelayedAct (L' + 1)) false) :
-    (j : ℕ) → 2 * j + 1 ≤ L' + 1 → (Fin j → Bool) → (Fin (2 * j + 1) → Bool)
-  | 0, _, _ => fun _ => s ⟨0, Nat.zero_lt_succ L', by simp, Fin.elim0⟩
-  | j + 1, hj, opp =>
-      let prev := reachVisFalse s j (by omega) (fun t => opp ⟨t.val, by have := t.isLt; omega⟩)
-      let h_j : DelayedInfoSet (L' + 1) false :=
-        ⟨2 * j + 2, by omega, by simp, fun k => prev ⟨k.val, by have := k.isLt; omega⟩⟩
-      snocBool (snocBool prev (opp ⟨j, Nat.lt_succ_self j⟩)) (s h_j)
+private def falseInit {L' : ℕ}
+    (s : PureStrategy (DelayedInfoSet (L' + 1)) (DelayedAct (L' + 1)) false) : Fin 1 → Bool :=
+  fun _ => s ⟨0, Nat.zero_lt_succ L', by simp, Fin.elim0⟩
 
-private theorem reachVisFalse_zero {L' : ℕ}
-    (s : PureStrategy (DelayedInfoSet (L' + 1)) (DelayedAct (L' + 1)) false) :
-    ∀ (j : ℕ) (hj : 2 * j + 1 ≤ L' + 1) (opp : Fin j → Bool),
-      reachVisFalse s j hj opp ⟨0, Nat.zero_lt_succ _⟩ =
-        s ⟨0, Nat.zero_lt_succ L', by simp, Fin.elim0⟩
-  | 0, _, _ => rfl
-  | j + 1, hj, opp => by
-      rw [reachVisFalse]
-      dsimp only [snocBool]
-      simp only [Nat.mul_eq]
-      split_ifs <;> try omega
-      exact reachVisFalse_zero s j (by omega) (fun t => opp ⟨t.val, by have := t.isLt; omega⟩)
-
-private theorem reachVisFalse_odd {L' : ℕ}
-    (s : PureStrategy (DelayedInfoSet (L' + 1)) (DelayedAct (L' + 1)) false) :
-    ∀ (j : ℕ) (hj : 2 * j + 1 ≤ L' + 1) (opp : Fin j → Bool) (t : Fin j),
-      reachVisFalse s j hj opp ⟨2 * t.val + 1, by have := t.isLt; omega⟩ = opp t
-  | 0, _, _, t => Fin.elim0 t
-  | j + 1, hj, opp, t => by
-      rw [reachVisFalse]
-      dsimp only [snocBool]
-      simp only [Nat.mul_eq]
-      by_cases ht : t.val < j
-      · split_ifs <;> try omega
-        exact reachVisFalse_odd s j (by omega)
-          (fun u => opp ⟨u.val, by have := u.isLt; omega⟩) ⟨t.val, ht⟩
-      · have hteq : t.val = j := by have := t.isLt; omega
-        split_ifs <;> try omega
-        congr 1; exact Fin.ext hteq.symm
-
-private theorem reachVisFalse_prefix {L' : ℕ}
-    (s : PureStrategy (DelayedInfoSet (L' + 1)) (DelayedAct (L' + 1)) false) :
-    ∀ (j : ℕ) (hj : 2 * j + 1 ≤ L' + 1) (opp : Fin j → Bool) (r : ℕ) (hr : r ≤ j)
-      (k : Fin (2 * r + 1)),
-      reachVisFalse s j hj opp ⟨k.val, by have := k.isLt; omega⟩ =
-        reachVisFalse s r (by omega) (fun t => opp ⟨t.val, by have := t.isLt; omega⟩) k
-  | 0, _, _, r, hr, k => by
-      have : r = 0 := by omega
-      subst this; rfl
-  | j + 1, hj, opp, r, hr, k => by
-      by_cases heq : r = j + 1
-      · subst heq; rfl
-      · have hr' : r ≤ j := by omega
-        have hklt : k.val < 2 * r + 1 := k.isLt
-        rw [reachVisFalse]
-        dsimp only [snocBool]
-        simp only [Nat.mul_eq]
-        split_ifs <;> try omega
-        exact reachVisFalse_prefix s j (by omega)
-          (fun t => opp ⟨t.val, by have := t.isLt; omega⟩) r hr' k
-
-private theorem reachVisFalse_even_succ {L' : ℕ}
-    (s : PureStrategy (DelayedInfoSet (L' + 1)) (DelayedAct (L' + 1)) false) :
-    ∀ (j : ℕ) (hj : 2 * j + 1 ≤ L' + 1) (opp : Fin j → Bool) (t : Fin j),
-      reachVisFalse s j hj opp ⟨2 * t.val + 2, by have := t.isLt; omega⟩ =
-        s ⟨2 * t.val + 2, by have := t.isLt; omega, by simp,
-           fun k => reachVisFalse s t.val (by have := t.isLt; omega)
-             (fun u => opp ⟨u.val, by have := u.isLt; omega⟩)
-             ⟨k.val, by have := k.isLt; omega⟩⟩
-  | 0, _, _, t => Fin.elim0 t
-  | j + 1, hj, opp, t => by
-      rw [reachVisFalse]
-      dsimp only [snocBool]
-      simp only [Nat.mul_eq]
-      by_cases ht : t.val < j
-      · split_ifs <;> try omega
-        exact reachVisFalse_even_succ s j (by omega)
-          (fun u => opp ⟨u.val, by have := u.isLt; omega⟩) ⟨t.val, ht⟩
-      · have hteq : t.val = j := by have := t.isLt; omega
-        split_ifs <;> try omega
-        congr 1
-        rcases t with ⟨tv, htv⟩
-        dsimp only at hteq
-        subst hteq
-        rfl
-
-private theorem matchesSeq_reachVisFalse (L' : ℕ) (payoff : (Fin (L' + 1) → Bool) → Bool → ℝ)
+private theorem falseInit_spec {L' : ℕ}
     (s : PureStrategy (DelayedInfoSet (L' + 1)) (DelayedAct (L' + 1)) false)
-    (j : ℕ) (hj : 2 * j + 2 < L' + 1) (opp : Fin j → Bool) :
-    MatchesSeq s ((delayedInfoTree (L' + 1) payoff).infoSeq false
-      ⟨2 * j + 2, hj, by simp,
-        fun k => reachVisFalse s j (by omega) opp ⟨k.val, by have := k.isLt; omega⟩⟩) := by
-  rw [matchesSeq_delayedInfoTree_iff]
-  intro r hr_lt hr_turn
-  dsimp only at hr_lt ⊢
-  have heven : r % 2 = 0 := mod_two_eq_zero_of_decide_false hr_turn
-  by_cases hr0 : r = 0
-  · subst hr0
-    have hz := reachVisFalse_zero s j (by omega) opp
-    rw [hz]
-    congr 1
-    exact DelayedInfoSet.mk_eq_mk rfl fun k => Fin.elim0 k
-  · let t : Fin j := ⟨r / 2 - 1, by omega⟩
-    have hreq : r = 2 * t.val + 2 := by dsimp [t]; omega
-    have hev_val := reachVisFalse_even_succ s j (by omega) opp t
-    have hvis_eq :
-        (⟨r, by omega, hr_turn,
-          fun k => reachVisFalse s j (by omega) opp ⟨k.val, by have := k.isLt; omega⟩⟩ :
-            DelayedInfoSet (L' + 1) false) =
-        ⟨2 * t.val + 2, by omega, by simp,
-          fun k => reachVisFalse s t.val (by omega)
-            (fun u => opp ⟨u.val, by have := u.isLt; have := t.isLt; omega⟩)
-            ⟨k.val, by have := k.isLt; omega⟩⟩ := by
-      refine DelayedInfoSet.mk_eq_mk hreq fun k => ?_
-      exact reachVisFalse_prefix s j (by omega) opp t.val (by have := t.isLt; omega)
-        ⟨k.val, by have := k.isLt; omega⟩
-    rw [hvis_eq, ← hev_val]
-    congr 1; exact Fin.ext hreq.symm
+    (r : ℕ) (hr : r < 1) (_hrL : r < L' + 1) (hrt : decide (r % 2 = 1) = false)
+    (vis : Fin (r - 1) → Bool) :
+    s ⟨r, _hrL, hrt, vis⟩ = falseInit s ⟨r, hr⟩ := by
+  obtain rfl : r = 0 := by omega
+  congr 1
+  exact DelayedInfoSet.mk_eq_mk rfl fun k => Fin.elim0 k
+
+private abbrev reachVisFalse {L' : ℕ}
+    (s : PureStrategy (DelayedInfoSet (L' + 1)) (DelayedAct (L' + 1)) false) :
+    (j : ℕ) → 1 + 2 * j ≤ L' + 1 → (Fin j → Bool) → (Fin (1 + 2 * j) → Bool) :=
+  reachVis hturnFalse (falseInit s) s
 
 private def pureToPlanFalse {L' : ℕ}
     (s : PureStrategy (DelayedInfoSet (L' + 1)) (DelayedAct (L' + 1)) false) :
     CanonicalPlanFalse L' :=
   (s ⟨0, Nat.zero_lt_succ L', by simp, Fin.elim0⟩,
     fun j opp =>
-      s ⟨2 * j.val + 2, by have := j.isLt; omega, by simp,
+      s ⟨1 + 2 * j.val + 1, by have := j.isLt; omega, hturnFalse j.val,
         fun k => reachVisFalse s j.val (by have := j.isLt; omega) opp
           ⟨k.val, by have := k.isLt; omega⟩⟩)
 
@@ -996,7 +996,7 @@ private def planFalseToPure {L' : ℕ} (p : CanonicalPlanFalse L') :
     else
       have heven : h.depth % 2 = 0 := mod_two_eq_zero_of_decide_false h.turn
       p.2 ⟨h.depth / 2 - 1, by have := h.depth_lt; omega⟩
-        (fun t => h.visible ⟨2 * t.val + 1, by have := t.isLt; dsimp only at this; omega⟩)
+        (fun t => h.visible ⟨1 + 2 * t.val, by have := t.isLt; dsimp only at this; omega⟩)
 
 private theorem pureToPlanFalse_planFalseToPure {L' : ℕ} (p : CanonicalPlanFalse L') :
     pureToPlanFalse (planFalseToPure p) = p := by
@@ -1004,63 +1004,11 @@ private theorem pureToPlanFalse_planFalseToPure {L' : ℕ} (p : CanonicalPlanFal
   · simp [pureToPlanFalse, planFalseToPure]
   · funext j opp
     dsimp only [pureToPlanFalse, planFalseToPure]
-    rw [dite_eq_right (by omega : 2 * j.val + 2 ≠ 0)]
+    rw [dite_eq_right (by omega : 1 + 2 * j.val + 1 ≠ 0)]
     refine fin_pi_apply_eq p.2 (Fin.ext (by dsimp only; omega)) fun t => ?_
     have ht : t.val < j.val := by have := t.isLt; dsimp only at this; omega
-    exact reachVisFalse_odd (planFalseToPure p) j.val (by have := j.isLt; omega) opp ⟨t.val, ht⟩
-
-private theorem reachVisFalse_eq_of_matches (L' : ℕ) (payoff : (Fin (L' + 1) → Bool) → Bool → ℝ)
-    (s : PureStrategy (DelayedInfoSet (L' + 1)) (DelayedAct (L' + 1)) false)
-    (h : DelayedInfoSet (L' + 1) false)
-    (hm : MatchesSeq s ((delayedInfoTree (L' + 1) payoff).infoSeq false h)) :
-    have heven : h.depth % 2 = 0 := mod_two_eq_zero_of_decide_false h.turn
-    ∀ (k : Fin (h.depth - 1)),
-      h.visible k =
-        reachVisFalse s (h.depth / 2 - 1) (by have := h.depth_lt; omega)
-          (fun t => h.visible ⟨2 * t.val + 1, by have := t.isLt; omega⟩)
-          ⟨k.val, by have := k.isLt; omega⟩ := by
-  intro heven k
-  have hm' := (matchesSeq_delayedInfoTree_iff (L' + 1) payoff false s h).1 hm
-  have hstrong : ∀ m : ℕ, (hm_lt : m < h.depth - 1) →
-      h.visible ⟨m, hm_lt⟩ =
-        reachVisFalse s (h.depth / 2 - 1) (by have := h.depth_lt; omega)
-          (fun t => h.visible ⟨2 * t.val + 1, by have := t.isLt; omega⟩)
-          ⟨m, by omega⟩ := fun m => by
-    induction m using Nat.strongRecOn with
-    | ind m ih =>
-      intro hm_lt
-      by_cases hm0 : m = 0
-      · subst hm0
-        rw [reachVisFalse_zero]
-        have hs0 := hm' 0 (by omega) (by simp)
-        rw [← hs0]
-        congr 1
-        exact DelayedInfoSet.mk_eq_mk rfl fun k₁ => Fin.elim0 k₁
-      · by_cases hodd_m : m % 2 = 1
-        · let t : Fin (h.depth / 2 - 1) := ⟨m / 2, by omega⟩
-          have hm2 : 2 * t.val + 1 = m := by dsimp [t]; omega
-          have hfin1 : (⟨m, by omega⟩ : Fin (2 * (h.depth / 2 - 1) + 1)) =
-              ⟨2 * t.val + 1, by omega⟩ := Fin.ext hm2.symm
-          rw [hfin1, reachVisFalse_odd s (h.depth / 2 - 1) (by have := h.depth_lt; omega) _ t]
-          congr 1; exact Fin.ext hm2.symm
-        · have heven_m : m % 2 = 0 := by omega
-          let t : Fin (h.depth / 2 - 1) := ⟨m / 2 - 1, by omega⟩
-          have hm2 : 2 * t.val + 2 = m := by dsimp [t]; omega
-          have hfin1 : (⟨m, by omega⟩ : Fin (2 * (h.depth / 2 - 1) + 1)) =
-              ⟨2 * t.val + 2, by omega⟩ := Fin.ext hm2.symm
-          rw [hfin1, reachVisFalse_even_succ s (h.depth / 2 - 1)
-            (by have := h.depth_lt; omega) _ t]
-          have hs := hm' m (by omega) (by simp [heven_m])
-          rw [← hs]
-          congr 1
-          refine DelayedInfoSet.mk_eq_mk hm2.symm fun k₁ => ?_
-          have hrec := ih k₁.val (by have := k₁.isLt; omega) (by have := k₁.isLt; omega)
-          have hpref := reachVisFalse_prefix s (h.depth / 2 - 1)
-            (by have := h.depth_lt; omega)
-            (fun u => h.visible ⟨2 * u.val + 1, by have := u.isLt; omega⟩) t.val
-            (by have := t.isLt; omega) ⟨k₁.val, by have := k₁.isLt; omega⟩
-          exact hrec.trans hpref
-  exact hstrong k.val k.isLt
+    exact reachVis_opp hturnFalse (falseInit (planFalseToPure p)) (planFalseToPure p) j.val
+      (by have := j.isLt; omega) opp ⟨t.val, ht⟩
 
 private theorem reducedEquiv_planFalseToPure (L' : ℕ) (payoff : (Fin (L' + 1) → Bool) → Bool → ℝ)
     (s : PureStrategy (DelayedInfoSet (L' + 1)) (DelayedAct (L' + 1)) false) :
@@ -1074,7 +1022,8 @@ private theorem reducedEquiv_planFalseToPure (L' : ℕ) (payoff : (Fin (L' + 1) 
     exact DelayedInfoSet.eq_of_fields hz fun k =>
       False.elim (Nat.not_lt_zero _ (by have := k.isLt; omega : k.val < 0))
   · have heven : h.depth % 2 = 0 := mod_two_eq_zero_of_decide_false h.turn
-    have hvis := reachVisFalse_eq_of_matches L' payoff s h hm
+    have hvis := reachVis_eq_of_matches (L' + 1) 1 payoff (by omega) hturnFalse (falseInit s) s h
+      (h.depth / 2 - 1) (by omega) hm (falseInit_spec s)
     dsimp only [planFalseToPure, pureToPlanFalse]
     rw [dite_eq_right hz]
     congr 1
@@ -1093,38 +1042,11 @@ private theorem pureToPlanFalse_congr (L' : ℕ) (payoff : (Fin (L' + 1) → Boo
     rw [matchesSeq_delayedInfoTree_iff]
     intro r hr
     exact False.elim (Nat.not_lt_zero r hr)
-  have hvis_eq : ∀ (j : ℕ) (hj : 2 * j + 1 ≤ L' + 1) (opp : Fin j → Bool),
-      reachVisFalse s₁ j hj opp = reachVisFalse s₂ j hj opp := fun j => by
-    induction j with
-    | zero =>
-      intro _ _
-      funext _
-      exact hs0
-    | succ j ih =>
-      intro hj opp
-      have hprev := ih (by omega) (fun t => opp ⟨t.val, by have := t.isLt; omega⟩)
-      dsimp only [reachVisFalse]
-      rw [hprev]
-      let h_j : DelayedInfoSet (L' + 1) false :=
-        ⟨2 * j + 2, by omega, by simp,
-          fun k => reachVisFalse s₂ j (by omega)
-            (fun t => opp ⟨t.val, by have := t.isLt; omega⟩) ⟨k.val, by have := k.isLt; omega⟩⟩
-      have hm1 : MatchesSeq s₁ ((delayedInfoTree (L' + 1) payoff).infoSeq false h_j) := by
-        have hm := matchesSeq_reachVisFalse L' payoff s₁ j (by omega)
-          (fun t => opp ⟨t.val, by have := t.isLt; omega⟩)
-        simpa [h_j, hprev] using hm
-      have hs := hagree h_j (delayedInfoTree_occursInfoSet (L' + 1) payoff false h_j) hm1
-      rw [hs]
+  have hcongr := (reachVis_apply_congr (L' + 1) 1 payoff hturnFalse (falseInit s₁) (falseInit s₂)
+    heq (funext fun _ => hs0) (falseInit_spec s₁)).2
   apply Prod.ext hs0
   funext j opp
-  dsimp only [pureToPlanFalse]
-  have hv := hvis_eq j.val (by have := j.isLt; omega) opp
-  have hm1 := matchesSeq_reachVisFalse L' payoff s₁ j.val (by have := j.isLt; omega) opp
-  have hs := hagree _ (delayedInfoTree_occursInfoSet (L' + 1) payoff false _) hm1
-  refine hs.trans ?_
-  congr 1
-  refine DelayedInfoSet.mk_eq_mk rfl fun k => ?_
-  exact congrFun hv ⟨k.val, by have := k.isLt; omega⟩
+  exact hcongr j.val (by have := j.isLt; omega) opp
 
 /-- **Exercise 3.12 (Player 1)** ([vonStengel2007], p. 78): in the depth-`L` alternating
 delayed-information binary tree, player `false` (moving at even depths) has `1` reduced strategy

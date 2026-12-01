@@ -335,6 +335,16 @@ theorem Pays.mul {M : ℕ} {h : ℤ} {δ c : ℝ} {E : ℕ → ℝ} (hE : Pays M
   rw [mul_left_comm, mul_assoc]
   exact mul_le_mul_of_nonneg_left (hE m hm) hc
 
+/-- Uniform payments for finitely many errors pay their sum. -/
+theorem Pays.sum {ι : Type*} {M : ℕ} {h : ℤ} {δ : ℝ} {E : ι → ℕ → ℝ} (S : Finset ι)
+    (hE : ∀ i ∈ S, Pays M h δ (E i)) : Pays M h (S.card * δ) fun m => ∑ i ∈ S, E i m := by
+  intro m hm
+  dsimp only
+  rw [mul_sum]
+  calc _ ≤ ∑ _i ∈ S, δ * (2 : ℝ) ^ (((M : ℝ) - m) / 16 - |(h : ℝ)| / 4) :=
+        sum_le_sum fun i hi => hE i hi m hm
+    _ = _ := by rw [sum_const, nsmul_eq_mul, mul_assoc]
+
 /-- The last budget of a line pays the error of its mean. -/
 theorem Pays.mean_le {M : ℕ} {h : ℤ} {δ : ℝ} {E : ℕ → ℝ} (hE : Pays M h δ E) (hδ : 0 ≤ δ) (d : ℕ) :
     binNormCost 4 (h : ℝ) * E (lastBudget M d 2 h) ≤

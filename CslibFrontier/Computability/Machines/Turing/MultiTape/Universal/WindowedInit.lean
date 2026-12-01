@@ -169,7 +169,7 @@ private lemma ins_four (x : List ℕ) : ins (ins (ins (ins (encList encUnary x))
   | cons a x ih =>
     have hsym : eSym (some (a + 1)) = List.replicate (a + 1 + 1) true := rfl
     rw [encList_cons, List.map_cons, encList_cons, ins_append, ins_append, ins_append, ins_append,
-      ih, hsym, encUnary_apply, frame_replicate_true, frame_replicate_true, ins_replicate,
+      ih, hsym, encUnary_apply, delimit_replicate_true, delimit_replicate_true, ins_replicate,
       ins_replicate, ins_replicate, ins_replicate, Nat.mul_succ, Nat.mul_succ]
 
 private lemma length_encList_recode (x : List ℕ) :
@@ -180,7 +180,7 @@ private lemma length_encList_recode (x : List ℕ) :
   | nil => rfl
   | cons a x ih =>
     rw [encList_cons, ins_append, ins_append, ins_append, ins_append, List.length_append,
-      List.length_append, ih, encUnary_apply, frame_replicate_true, ins_replicate, ins_replicate,
+      List.length_append, ih, encUnary_apply, delimit_replicate_true, ins_replicate, ins_replicate,
       ins_replicate, ins_replicate]
     simp only [List.length_append, List.length_replicate, List.length_cons]
     omega

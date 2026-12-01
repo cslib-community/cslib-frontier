@@ -57,11 +57,11 @@ theorem load_inSpace : ComputableInSpace load encInput (encLocated State encStat
       (fun x => by simp [encInput_apply, encInputFields])).mono_le (fun _ => by omega)
   exact (encLocated_mk_budget State encState hc.frameLength
     (budget_comp_linear initial_inSpace hc)).of_enc_eq fun _ => by
-      simp only [load, length_frame]
+      simp only [load, length_delimit]
 
 /-- Dropping the loaded header leaves exactly the unchanged callback input word. -/
 theorem drop_payload (x : Input) : (encInput x).drop (load x).offset = x.payload := by
-  have hoff : (load x).offset = (frame (encContext x.context)).length := by simp [load]
+  have hoff : (load x).offset = (delimit (encContext x.context)).length := by simp [load]
   rw [hoff]
   simp [encInput_apply, encInputFields, encPair_apply, encBits_apply]
 

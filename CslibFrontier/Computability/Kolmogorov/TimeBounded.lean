@@ -209,7 +209,7 @@ polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_universalTMRunFor :
     ComputableInPolyTime (fun pt : List Bool × ℕ => universalTMRunFor pt.1 pt.2)
-      (encPair encBits encUnary) (encOption encBits) := by
+      (encProd encBits encUnary) (encOption encBits) := by
   open ComputableInPolyTime in
   have hp := fst encBits encUnary
   have ht := snd encBits encUnary
@@ -260,7 +260,7 @@ theorem exists_ecomplexity_universal_le_universalTM {dec : List Bool → ℕ} (h
 
 private noncomputable def machineHeader {k : ℕ} {State : Type} [Fintype State]
     (eS : State ↪ ℕ) (tm : MultiTapeTM k Bool State) : List Bool :=
-  frame (eDesc (desc eS eBit tm))
+  delimit (eDesc (desc eS eBit tm))
 
 private theorem universalTM_runFor_machineHeader_append {k : ℕ} {State : Type} [Fintype State]
     (eS : State ↪ ℕ) (tm : MultiTapeTM k Bool State) (w : List Bool) (t : ℕ) :
@@ -272,9 +272,9 @@ private theorem universalTM_runFor_machineHeader_append {k : ℕ} {State : Type}
 
 /-- Running `universalTMRunFor` on the framed description of a finite-state binary `MultiTapeTM`
 followed by an input `w` is running the machine itself on `w`, step for step. -/
-theorem universalTMRunFor_frame_eDesc_append {k : ℕ} {State : Type} [Fintype State]
+theorem universalTMRunFor_delimit_eDesc_append {k : ℕ} {State : Type} [Fintype State]
     (eS : State ↪ ℕ) (tm : MultiTapeTM k Bool State) (w : List Bool) (t : ℕ) :
-    universalTMRunFor (frame (eDesc (desc eS eBit tm)) ++ w) t = tm.runFor w t :=
+    universalTMRunFor (delimit (eDesc (desc eS eBit tm)) ++ w) t = tm.runFor w t :=
   universalTM_runFor_machineHeader_append eS tm w t
 
 /-- **`universalTM` simulates every finite-state binary `MultiTapeTM` with constant program overhead

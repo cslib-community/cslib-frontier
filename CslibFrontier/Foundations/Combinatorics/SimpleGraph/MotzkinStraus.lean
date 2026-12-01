@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 public import Mathlib.Combinatorics.SimpleGraph.AdjMatrix
 public import Mathlib.Combinatorics.SimpleGraph.Clique
 public import Mathlib.Geometry.Convex.ConvexSpace.Defs
+import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Tactic.FieldSimp
@@ -205,22 +206,18 @@ theorem exists_stdSimplex_quadraticForm_adjMatrix_eq_of_isNClique [Fintype V]
     ∃ x : Convexity.StdSimplex K V,
       (x.weights : V → K) ⬝ᵥ G.adjMatrix K *ᵥ (x.weights : V → K) = 1 - 1 / (k : K) := by
   classical
-  let xVec : V → K := fun v => if v ∈ S then 1 / (k : K) else 0
-  have hk_ne : (k : K) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
-  have hx0 : ∀ v, 0 ≤ xVec v := fun v => by dsimp only [xVec]; split_ifs <;> positivity
-  have hxout : ∀ v, v ∉ S → xVec v = 0 := fun v hv => by simp [xVec, hv]
-  have hval : ∀ v ∈ S, xVec v = 1 / (k : K) := fun v hv => by simp [xVec, hv]
-  have hs1 : ∑ v ∈ S, xVec v = 1 := by
-    rw [Finset.sum_congr rfl hval, Finset.sum_const, hS.card_eq, nsmul_eq_mul,
-      mul_one_div_cancel hk_ne]
-  have hx1 : ∑ v : V, xVec v = 1 := by
-    rw [← Finset.sum_subset (Finset.subset_univ S) fun v _ hv => hxout v hv, hs1]
-  refine ⟨⟨Finsupp.equivFunOnFinite.symm xVec, fun v => by simpa using hx0 v,
-      by simpa [Finsupp.sum_fintype] using hx1⟩, ?_⟩
-  rw [Finsupp.coe_equivFunOnFinite_symm, dotProduct_adjMatrix_eq_of_isClique G hS.isClique hxout,
-    hs1, one_pow, Finset.sum_congr rfl fun v hv => congrArg (· ^ 2) (hval v hv),
-    Finset.sum_const, hS.card_eq, nsmul_eq_mul, sq, ← mul_assoc, mul_one_div_cancel hk_ne,
-    one_mul]
+  have hne : S.Nonempty := Finset.card_pos.mp (hS.card_eq.symm ▸ hk)
+  let x : Convexity.StdSimplex K V := .subBarycenter S hne
+  refine ⟨x, ?_⟩
+  have hout (v) (hv : v ∉ S) : x.weights v = 0 :=
+    Convexity.StdSimplex.subBarycenter_weights_apply_eq_zero S hne v hv
+  have hsum : ∑ v ∈ S, x.weights v = 1 :=
+    (Finset.sum_subset (Finset.subset_univ S) fun v _ hv => hout v hv).trans x.total_of_fintype
+  rw [dotProduct_adjMatrix_eq_of_isClique G hS.isClique hout, hsum, one_pow]
+  have hval (v) (hv : v ∈ S) : x.weights v ^ 2 = (1 / (k : K)) ^ 2 := by
+    simp [x, Convexity.StdSimplex.subBarycenter_weights_apply, hv, hS.card_eq]
+  rw [Finset.sum_congr rfl hval, Finset.sum_const, hS.card_eq, nsmul_eq_mul, sq, ← mul_assoc,
+    mul_one_div_cancel (Nat.cast_ne_zero.2 (by omega)), one_mul]
 
 /-- **The Motzkin–Straus theorem** (library generalization to arbitrary linearly ordered fields `K`;
 [MotzkinStraus1965] is cited at paper level without inspecting the published text): on a nonempty

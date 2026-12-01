@@ -314,7 +314,7 @@ private theorem polyTime_entry {j z : γ → ℕ} (hsys : ComputableInPolyTime s
   unfold entry
   dsimp only
   refine ite_decide (unary_lt' hj hp) (bool_not.comp (binary_testBit hzb hj)) ?_
-  refine ite_decide (unary_eq' hj hp) (const false) ?_
+  refine ite_decide (unary_decide_eq hj hp) (const false) ?_
   refine ite_decide (unary_lt' hj (unary_add' (unary_add' hp (const 1)) (unary_mul' hq hp)))
     ?_ ?_
   · have hd := unary_sub' hj (unary_add' hp (const 1))
@@ -354,13 +354,13 @@ private theorem polyTime_nonInputCount (hsys : ComputableInPolyTime sys encIn en
         (snd encIn encUnary))
   have hproj : ComputableInPolyTime
       (fun q : (γ × List Bool) × ℕ => projRow (arity (sys q.1.1)) q.2 == q.1.2)
-      (encPair (encPair encIn encBits) encUnary) encBool :=
+      (encProd (encProd encIn encBits) encUnary) encBool :=
     beq (polyTime_projRow (hsys.comp ((fst encIn encBits).comp (fst _ encUnary))) (snd _ _))
       ((snd encIn encBits).comp (fst _ encUnary))
   have htest : ComputableInPolyTime
       (fun q : γ × List Bool =>
         !(List.range (arity (sys q.1))).any fun i => projRow (arity (sys q.1)) i == q.2)
-      (encPair encIn encBits) encBool :=
+      (encProd encIn encBits) encBool :=
     bool_not.comp (anyWithInput (unary_range' (polyTime_arity (hsys.comp (fst encIn encBits))))
       hproj)
   have hfilt := filterWithInput
@@ -368,23 +368,23 @@ private theorem polyTime_nonInputCount (hsys : ComputableInPolyTime sys encIn en
     hrows htest
   have heq : ComputableInPolyTime
       (fun q : (γ × List Bool) × List Bool => decide (q.1.2 = q.2))
-      (encPair (encPair encIn encBits) encBits) encBool :=
+      (encProd (encProd encIn encBits) encBits) encBool :=
     decide_eq' ((snd encIn encBits).comp (fst _ encBits)) (snd _ encBits)
   exact (length_list _).comp
     (eraseDupsByWithInput (r := fun _ a b => decide (a = b)) hfilt heq)
 
 private theorem polyTime_fields :
-    ComputableInPolyTime fields (encPair encSetCover encBits) encUnaryFields := by
+    ComputableInPolyTime fields (encProd encSetCover encBits) encUnaryFields := by
   have hsys : ComputableInPolyTime (fun x : (SetSystem × ℕ) × List Bool => x.1.1)
-      (encPair encSetCover encBits) encSetSystem := (fst _ _).comp (fst _ _)
+      (encProd encSetCover encBits) encSetSystem := (fst _ _).comp (fst _ _)
   have hk : ComputableInPolyTime (fun x : (SetSystem × ℕ) × List Bool => x.1.2)
-      (encPair encSetCover encBits) encNat := (snd _ _).comp (fst _ _)
+      (encProd encSetCover encBits) encNat := (snd _ _).comp (fst _ _)
   have hbits : ComputableInPolyTime (fun x : (SetSystem × ℕ) × List Bool => x.2)
-      (encPair encSetCover encBits) encBits := snd _ _
+      (encProd encSetCover encBits) encBits := snd _ _
   have hG := polyTime_gateCount hsys
   have hmin : ComputableInPolyTime
       (fun x : (SetSystem × ℕ) × List Bool => min x.1.2 x.1.1.sets.length)
-      (encPair encSetCover encBits) encUnary :=
+      (encProd encSetCover encBits) encUnary :=
     (binary_min_unary' ((length_list _).comp (computableInPolyTime_setSystemSets.comp hsys))
       hk).of_enc_eq fun x => congrArg encUnary (min_comm _ _)
   unfold fields
@@ -398,7 +398,7 @@ private theorem polyTime_fields :
 /-- **The reduction runs in polynomial time**, from a `GapSetCover` instance followed by the random
 string to the encoded Multi-MCSP instance. -/
 theorem computableInPolyTime_reduce :
-    ComputableInPolyTime reduce (encPair encSetCover encBits) encInstance :=
+    ComputableInPolyTime reduce (encProd encSetCover encBits) encInstance :=
   polyTime_fields.of_enc_eq encInstance_reduce
 
 end PolyTime

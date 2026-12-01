@@ -23,7 +23,7 @@ namespace Equiv.Perm.Insertion
 open Equiv
 
 /-- Removing the inserted point recovers the original literal permutation. -/
-@[simp] theorem removeNone_insertAfter {α : Type} [DecidableEq α]
+@[simp] theorem removeNone_insertAfter {α : Type*} [DecidableEq α]
     (f : Perm α) (h : α) : removeNone (insertAfter f h) = f :=
   Equiv.ext fun a => by
     rcases eq_or_ne a h with rfl | ha <;>

@@ -186,7 +186,7 @@ theorem bijPebbleWinsForever_cfiGraph_zero_single {d m : ℕ} (hm : 2 * d + 4 �
       BijPebbleWinsForever Language.graph ∅ a b) := by
   let := (cfiGraph m 0).structure
   let := (cfiGraph m (Pi.single u₀ 1)).structure
-  exact (isBijPebbleBackAndForth_cfiInvariant hm u₀).bijPebbleWinsForever
+  exact (isBijPebbleBackAndForth_cfiInvariant hm u₀).genPebbleWinsForever
     ⟨u₀, SimpleGraph.Iso.refl, fun _ hi => False.elim hi, fun _ hi => False.elim hi⟩
 
 /-- For every `d ≤ k`, Duplicator wins the infinite `(d + 1)`-pebble bijective game from `∅` between
@@ -216,7 +216,7 @@ theorem bijPebbleWins_cfiEven_cfiOdd (k n : ℕ)
       BijPebbleWins Language.graph n ∅ a b) := by
   let := (cfiEven k).structure
   let := (cfiOdd k).structure
-  exact (bijPebbleWinsForever_cfiEven_cfiOdd k a b).bijPebbleWins n
+  exact (bijPebbleWinsForever_cfiEven_cfiOdd k a b).genPebbleWins n
 
 /-- Duplicator wins the infinite ordinary `(k + 1)`-pebble game from `∅` between `cfiEven k` and
 `cfiOdd k`. -/

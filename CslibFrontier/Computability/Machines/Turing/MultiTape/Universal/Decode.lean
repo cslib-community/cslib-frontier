@@ -106,7 +106,7 @@ theorem decodeDesc_eDesc (d : Desc) : decodeDesc (eDesc d) = d :=
 /-- **Padded descriptions.** A description framed at the start of a word is decoded from the
 framed word, whatever follows it. -/
 theorem decodeDesc_undelimit_delimit_append (d : Desc) (pad : List Bool) :
-    decodeDesc (undelimit (frame (eDesc d) ++ pad)) = d := by
+    decodeDesc (undelimit (delimit (eDesc d) ++ pad)) = d := by
   rw [undelimit_delimit_append, decodeDesc_eDesc]
 
 /-- **Decoding is efficient.** It is computable, and the decoded descriptions have

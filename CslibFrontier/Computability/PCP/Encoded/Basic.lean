@@ -69,15 +69,15 @@ variable {C Input : Type} {input : Input ↪ List Bool} {enc : C ↪ List Bool}
 
 /-- An edge is encoded by its unary endpoints and its constraint descriptor. -/
 def encoding (enc : C ↪ List Bool) : Edge C ↪ List Bool :=
-  ⟨fun e => encPair encUnary (encPair encUnary enc) (e.src, e.dst, e.constraint),
+  ⟨fun e => encProd encUnary (encProd encUnary enc) (e.src, e.dst, e.constraint),
     fun e f h => by
-      have h := (encPair encUnary (encPair encUnary enc)).injective h
+      have h := (encProd encUnary (encProd encUnary enc)).injective h
       exact Edge.ext (congrArg Prod.fst h) (congrArg (fun p => p.2.1) h)
         (congrArg (fun p => p.2.2) h)⟩
 
 private theorem isPolyTime_toPair (enc : C ↪ List Bool) :
     ComputableInPolyTime (fun e : Edge C => (e.src, e.dst, e.constraint))
-      (encoding enc) (encPair encUnary (encPair encUnary enc)) :=
+      (encoding enc) (encProd encUnary (encProd encUnary enc)) :=
   .of_eq fun _ => rfl
 
 /-- Reading an edge's first endpoint is polynomial-time. -/
@@ -116,11 +116,11 @@ end Edge
 
 /-- The encoded input of a constraint evaluator `eval : C → α → α → Bool`, on the triple
 `(c, a, b)` of a constraint descriptor and the labels of the two ends of an edge. It is
-`encPair enc (encPair alphabet alphabet)`: the framed descriptor `frame (enc c)`, then the
-framed first label `frame (alphabet a)`, then the unframed second label `alphabet b`. -/
+`encProd enc (encProd alphabet alphabet)`: the framed descriptor `delimit (enc c)`, then the
+framed first label `delimit (alphabet a)`, then the unframed second label `alphabet b`. -/
 abbrev encEvalInput {C α : Type} (enc : C ↪ List Bool) (alphabet : α ↪ List Bool) :
     C × α × α ↪ List Bool :=
-  encPair enc (encPair alphabet alphabet)
+  encProd enc (encProd alphabet alphabet)
 
 /-- A finite graph represented by its vertex count and ordered list of edges.
 The ordering distinguishes parallel edges. -/
@@ -138,14 +138,14 @@ variable {C α Input : Type} {input : Input ↪ List Bool} {enc : C ↪ List Boo
 
 /-- The vertex count is unary and the edges use the standard framed list encoding. -/
 def encoding (enc : C ↪ List Bool) : Graph C ↪ List Bool :=
-  ⟨fun g => encPair encUnary (encList (Edge.encoding enc)) (g.vertices, g.edges),
+  ⟨fun g => encProd encUnary (encList (Edge.encoding enc)) (g.vertices, g.edges),
     fun g h heq => by
-      have heq := (encPair encUnary (encList (Edge.encoding enc))).injective heq
+      have heq := (encProd encUnary (encList (Edge.encoding enc))).injective heq
       exact Graph.ext (congrArg Prod.fst heq) (congrArg Prod.snd heq)⟩
 
 private theorem isPolyTime_toPair (enc : C ↪ List Bool) :
     ComputableInPolyTime (fun g : Graph C => (g.vertices, g.edges))
-      (encoding enc) (encPair encUnary (encList (Edge.encoding enc))) :=
+      (encoding enc) (encProd encUnary (encList (Edge.encoding enc))) :=
   .of_eq fun _ => rfl
 
 /-- Reading the declared vertex count is polynomial-time. -/

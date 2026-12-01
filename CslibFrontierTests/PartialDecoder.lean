@@ -39,7 +39,7 @@ example : (PartialDecoder.ofDecoder Decoder.bool).list.decode
     (PartialDecoder.ofDecoder Decoder.bool).list.decode [true] = none ∧
     (PartialDecoder.ofDecoder Decoder.bool).list.decode [true, true, false, true] = none := by
   simp [PartialDecoder.list, PartialDecoder.checked, frames_of_ne_nil, undelimit, dropDelimited,
-    PartialDecoder.ofDecoder, Decoder.bool, frame]
+    PartialDecoder.ofDecoder, Decoder.bool, delimit]
 
 example : (PartialDecoder.pair (PartialDecoder.ofDecoder Decoder.bool)
     (PartialDecoder.ofDecoder Decoder.bool)).decode [true, true, false, false] =
