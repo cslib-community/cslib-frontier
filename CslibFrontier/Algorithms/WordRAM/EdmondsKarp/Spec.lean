@@ -168,91 +168,41 @@ private theorem iterate_augStep_spec (hB : ∀ u v, W u v ≤ B) (f : (Network.m
             (flowAddr ⟨n, mb, sb, B⟩ x.val y.val) =
           if (x, y) ∈ (buildPath parOf rem cur).consecutivePairs then f x y + (δ - min δ (f y x))
           else if (y, x) ∈ (buildPath parOf rem cur).consecutivePairs then f x y - min δ (f x y)
-          else u_st.mem (flowAddr ⟨n, mb, sb, B⟩ x.val y.val)
-  | 0, cur, u_st, _, _, _, _ => fun x y => by
-    simp only [iterate, buildPath, List.consecutivePairs_singleton, List.not_mem_nil, ↓reduceIte]
-    rfl
-  | rem + 1, cur, u_st, hrem, hcur, hp_mem, hf_sub => by
-    intro x y
-    set c : Ctx := ⟨n, mb, sb, B⟩
-    obtain ⟨hd_p, hrc_p⟩ := hpar cur (by omega) (by omega)
-    have hp_rem : f.resDist (parOf cur) = rem := by omega
-    have hne_pc : parOf cur ≠ cur := fun h => by rw [h] at hp_rem; omega
-    have harcs_eq := pathArcs_buildPath_succ parOf rem cur
-    have hf_rev : u_st.mem (flowAddr c cur.val (parOf cur).val) = f cur (parOf cur) :=
-      hf_sub cur (parOf cur) (Or.inr (by rw [harcs_eq]; simp))
-    have hf_fwd : u_st.mem (flowAddr c (parOf cur).val cur.val) = f (parOf cur) cur :=
-      hf_sub (parOf cur) cur (Or.inl (by rw [harcs_eq]; simp))
-    have hfB : u_st.mem (flowAddr c (parOf cur).val cur.val) ≤ c.capBound := by
-      rw [hf_fwd]; exact (f.le_cap _ _).trans (hB _ _)
-    obtain ⟨hres1, hst1⟩ := augStep_spec (c := c) (δ := δ) cur.isLt (parOf cur).isLt
-      (hp_mem cur (by omega) (by omega)) hfB hδ
-    set u1 := (Memory.spec 0).clientState u_st (augStep ((c, δ), cur.val))
-    have haddr : ∀ a b a' b' : Fin n, flowAddr c a.val b.val = flowAddr c a'.val b'.val →
-        a = a' ∧ b = b' := fun a b a' b' h => by
-      dsimp only [c, flowAddr] at h
-      exact List.fin_mul_add_inj (by omega)
-    have hflow1 : ∀ x y : Fin n, u1.mem (flowAddr c x.val y.val) =
-        if (x, y) = (parOf cur, cur) then f x y + (δ - min δ (f y x))
-        else if (y, x) = (parOf cur, cur) then f x y - min δ (f x y)
-        else u_st.mem (flowAddr c x.val y.val) := by
-      intro x y
-      rw [hst1]
-      dsimp only
-      rw [hf_rev, hf_fwd]
-      by_cases hxy : (x, y) = (parOf cur, cur)
-      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hxy
-        rw [ite_eq_left rfl, Function.update_self]
-      · rw [ite_eq_right hxy, Function.update_of_ne (fun h => hxy (Prod.ext (haddr _ _ _ _ h).1
-          (haddr _ _ _ _ h).2))]
-        by_cases hyx : (y, x) = (parOf cur, cur)
-        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hyx
-          rw [ite_eq_left rfl, Function.update_self]
-        · rw [ite_eq_right hyx, Function.update_of_ne (fun h => hyx (Prod.ext (haddr _ _ _ _ h).2
-            (haddr _ _ _ _ h).1))]
-    have hpar1 : ∀ x : Fin n, 0 < f.resDist x → f.resDist x < n →
-        u1.mem (predAddr c x.val) = (parOf x).val := fun x hx1 hx2 => by
-      rw [preservesAt_augStep (c := c) (δ := δ) (cur := cur.val) (Or.inr (by ek_omega)) u_st]
-      exact hp_mem x hx1 hx2
-    obtain ⟨_, hle_rem, _, _⟩ := buildPath_props f parOf hpar rem (parOf cur) (by omega) hp_rem
-    have hdisj : ∀ a b : Fin n, (a, b) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur)) →
-        a ≠ cur ∧ b ≠ cur := by
-      intro a b hab
-      have ha := hle_rem a (List.fst_mem_of_mem_consecutivePairs hab)
-      have hb := hle_rem b (List.snd_mem_of_mem_consecutivePairs hab)
-      exact ⟨fun h => by subst h; omega, fun h => by subst h; omega⟩
-    have hf_sub1 : ∀ x y : Fin n,
-        ((x, y) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur)) ∨
-          (y, x) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur))) →
-        u1.mem (flowAddr c x.val y.val) = f x y := by
-      intro x y hmem
-      obtain ⟨hx, hy⟩ := hmem.elim (hdisj x y) fun h => (hdisj y x h).symm
-      rw [hflow1 x y, ite_eq_right fun e => hy (Prod.mk.inj e).2,
-        ite_eq_right fun e => hx (Prod.mk.inj e).2]
-      rw [harcs_eq] at hf_sub
-      exact hf_sub x y (hmem.imp (List.mem_append_left _) (List.mem_append_left _))
-    have hih := iterate_augStep_spec hB f parOf hpar δ hδ rem (parOf cur) u1 (by omega) hp_rem
-      hpar1 hf_sub1 x y
-    change ((Memory.spec 0).clientState u_st
-      (augStep ((c, δ), cur.val) >>= iterate augStep (c, δ) rem)).mem _ = _
-    rw [clientState_bind, hres1, hih, hflow1 x y, harcs_eq]
-    simp only [List.mem_append, List.mem_singleton]
-    by_cases h1 : (x, y) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur))
-    · rw [ite_eq_left h1, ite_eq_left (Or.inl h1)]
-    · by_cases h2 : (x, y) = (parOf cur, cur)
-      · have h3 : (y, x) ∉ List.consecutivePairs (buildPath parOf rem (parOf cur)) := fun h =>
-          (hdisj y x h).1 (Prod.mk.inj h2).2
-        rw [ite_eq_right h1, ite_eq_right h3, ite_eq_left h2, ite_eq_left (Or.inr h2)]
-      · have h12 : ¬ ((x, y) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur)) ∨
-            (x, y) = (parOf cur, cur)) := not_or.mpr ⟨h1, h2⟩
-        rw [ite_eq_right h1, ite_eq_right h12]
-        by_cases h3 : (y, x) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur))
-        · rw [ite_eq_left h3, ite_eq_left (Or.inl h3)]
-        · by_cases h4 : (y, x) = (parOf cur, cur)
-          · rw [ite_eq_right h3, ite_eq_right h2, ite_eq_left h4, ite_eq_left (Or.inr h4)]
-          · have h34 : ¬ ((y, x) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur)) ∨
-                (y, x) = (parOf cur, cur)) := not_or.mpr ⟨h3, h4⟩
-            rw [ite_eq_right h3, ite_eq_right h2, ite_eq_right h4, ite_eq_right h34]
+          else u_st.mem (flowAddr ⟨n, mb, sb, B⟩ x.val y.val) := by
+  let c : Ctx := ⟨n, mb, sb, B⟩
+  intro rem cur s hrem hcur hp_mem hf_sub
+  refine (iterate_augment_spec augStep (c, δ) f δ parOf
+    (fun x => predAddr c x.val) (fun x y => flowAddr c x.val y.val)
+    (Set.Ici (distAddr c 0)) (fun x => by
+      change sb + n * n ≤ sb + n * n + n + x.val
+      omega)
+    (fun _ _ ha => preservesAt_augStep (Or.inr ha)) hpar
+    ?_ rem cur s hrem hcur hp_mem hf_sub).2
+  intro t cur _ _ hparent hf_fwd hf_rev
+  have hfB : t.mem (flowAddr c (parOf cur).val cur.val) ≤ c.capBound := by
+    change t.mem (flowAddr c (parOf cur).val cur.val) = f (parOf cur) cur at hf_fwd
+    rw [hf_fwd]
+    exact (f.le_cap _ _).trans (hB _ _)
+  obtain ⟨hres1, hst1⟩ := augStep_spec (c := c) (δ := δ) cur.isLt (parOf cur).isLt
+    hparent hfB hδ
+  have haddr : ∀ a b a' b' : Fin n, flowAddr c a.val b.val = flowAddr c a'.val b'.val →
+      a = a' ∧ b = b' := fun a b a' b' h => by
+    dsimp only [c, flowAddr] at h
+    exact List.fin_mul_add_inj (by omega)
+  refine ⟨hres1, fun x y => ?_⟩
+  rw [hst1]
+  dsimp only
+  rw [hf_rev, hf_fwd]
+  by_cases hxy : (x, y) = (parOf cur, cur)
+  · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hxy
+    rw [ite_eq_left rfl, Function.update_self]
+  · rw [ite_eq_right hxy, Function.update_of_ne (fun h => hxy (Prod.ext (haddr _ _ _ _ h).1
+      (haddr _ _ _ _ h).2))]
+    by_cases hyx : (y, x) = (parOf cur, cur)
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hyx
+      rw [ite_eq_left rfl, Function.update_self]
+    · rw [ite_eq_right hyx, Function.update_of_ne (fun h => hyx (Prod.ext (haddr _ _ _ _ h).2
+        (haddr _ _ _ _ h).1))]
 
 end AugWalk
 

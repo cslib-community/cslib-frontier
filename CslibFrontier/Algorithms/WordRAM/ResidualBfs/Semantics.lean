@@ -413,4 +413,89 @@ theorem pathArcs_buildPath_succ {M : ℕ} (parOf : Fin M → Fin M) (rem : ℕ)
   exact List.consecutivePairs_append_singleton (buildPath_ne_nil parOf rem (parOf cur))
     (buildPath_getLast? parOf rem (parOf cur))
 
+/-- A backwards walk applying one augmentation per predecessor edge updates exactly the
+flow entries on the path and their reverses. The step contract supplies the two flow updates;
+the frame guarantees that subsequent steps can still read the predecessor table. -/
+theorem iterate_augment_spec {m : ℕ} {N : Network (Fin m)} {σ : Type}
+    (step : σ × ℕ → Memory.Prog ℕ) (env : σ) (f : N.Flow) (amount : ℕ)
+    (parOf : Fin m → Fin m) (predCell : Fin m → ℕ) (flowCell : Fin m → Fin m → ℕ)
+    (frame : Set ℕ) (hpred : ∀ x, predCell x ∈ frame)
+    (hframe : ∀ (i : ℕ) (a : ℕ), a ∈ frame → PreservesAt a (step (env, i)))
+    (hpar : ∀ x : Fin m, 0 < f.resDist x → f.resDist x < m →
+      f.resDist (parOf x) + 1 = f.resDist x ∧ 0 < f.resCap (parOf x) x)
+    (hstep : ∀ (s : Memory.State) (v : Fin m), 0 < f.resDist v → f.resDist v < m →
+      s.mem (predCell v) = (parOf v).val →
+      s.mem (flowCell (parOf v) v) = f (parOf v) v →
+      s.mem (flowCell v (parOf v)) = f v (parOf v) →
+      (Memory.spec 0).clientResult s (step (env, v.val)) = (parOf v).val ∧
+      let t := (Memory.spec 0).clientState s (step (env, v.val))
+      ∀ x y : Fin m, t.mem (flowCell x y) =
+        if (x, y) = (parOf v, v) then f x y + (amount - min amount (f y x))
+        else if (y, x) = (parOf v, v) then f x y - min amount (f x y)
+        else s.mem (flowCell x y)) :
+    ∀ rem (cur : Fin m) (s : Memory.State), rem < m → f.resDist cur = rem →
+      (∀ x : Fin m, 0 < f.resDist x → f.resDist x < m →
+        s.mem (predCell x) = (parOf x).val) →
+      (∀ x y : Fin m,
+        ((x, y) ∈ (buildPath parOf rem cur).consecutivePairs ∨
+          (y, x) ∈ (buildPath parOf rem cur).consecutivePairs) →
+        s.mem (flowCell x y) = f x y) →
+      let t := (Memory.spec 0).clientState s (iterate step env rem cur.val)
+      (∀ a ∈ frame, t.mem a = s.mem a) ∧
+      ∀ x y : Fin m, t.mem (flowCell x y) =
+        if (x, y) ∈ (buildPath parOf rem cur).consecutivePairs then
+          f x y + (amount - min amount (f y x))
+        else if (y, x) ∈ (buildPath parOf rem cur).consecutivePairs then
+          f x y - min amount (f x y)
+        else s.mem (flowCell x y)
+  | 0, cur, s, _, _, _, _ => by
+    refine ⟨fun _ _ => rfl, fun x y => ?_⟩
+    simp only [iterate, buildPath, List.consecutivePairs_singleton, List.not_mem_nil, ↓reduceIte]
+    rfl
+  | rem + 1, cur, s, hrem, hcur, hp_mem, hf_sub => by
+    have hpos : 0 < f.resDist cur := by omega
+    have hlt : f.resDist cur < m := by omega
+    have hp_rem : f.resDist (parOf cur) = rem := by
+      have := (hpar cur hpos hlt).1
+      omega
+    have harcs_eq := pathArcs_buildPath_succ parOf rem cur
+    have hf_rev := hf_sub cur (parOf cur) (Or.inr (by rw [harcs_eq]; simp))
+    have hf_fwd := hf_sub (parOf cur) cur (Or.inl (by rw [harcs_eq]; simp))
+    obtain ⟨hres, hflow⟩ := hstep s cur hpos hlt (hp_mem cur hpos hlt) hf_fwd hf_rev
+    let s' := (Memory.spec 0).clientState s (step (env, cur.val))
+    have hp_mem' : ∀ x : Fin m, 0 < f.resDist x → f.resDist x < m →
+        s'.mem (predCell x) = (parOf x).val :=
+      fun x hx1 hx2 => (hframe _ _ (hpred x) s).trans (hp_mem x hx1 hx2)
+    obtain ⟨_, hle_rem, _, _⟩ := buildPath_props f parOf hpar rem (parOf cur) (by omega) hp_rem
+    have hdisj : ∀ a b : Fin m, (a, b) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur)) →
+        a ≠ cur ∧ b ≠ cur := by
+      intro a b hab
+      have ha := hle_rem a (List.fst_mem_of_mem_consecutivePairs hab)
+      have hb := hle_rem b (List.snd_mem_of_mem_consecutivePairs hab)
+      exact ⟨fun h => by subst h; omega, fun h => by subst h; omega⟩
+    have hf_sub1 : ∀ x y : Fin m,
+        ((x, y) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur)) ∨
+          (y, x) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur))) →
+        s'.mem (flowCell x y) = f x y := by
+      intro x y hmem
+      obtain ⟨hx, hy⟩ := hmem.elim (hdisj x y) fun h => (hdisj y x h).symm
+      rw [hflow x y, ite_eq_right fun e => hy (Prod.mk.inj e).2,
+        ite_eq_right fun e => hx (Prod.mk.inj e).2]
+      rw [harcs_eq] at hf_sub
+      exact hf_sub x y (hmem.imp (List.mem_append_left _) (List.mem_append_left _))
+    have ih := iterate_augment_spec step env f amount parOf predCell flowCell frame hpred hframe
+      hpar hstep rem (parOf cur) s' (by omega) hp_rem hp_mem' hf_sub1
+    dsimp only [iterate]
+    rw [clientState_bind, hres]
+    refine ⟨fun a ha => (ih.1 a ha).trans (hframe _ _ ha s), fun x y => ?_⟩
+    rw [ih.2 x y, hflow x y, harcs_eq]
+    simp only [List.mem_append, List.mem_singleton]
+    by_cases hxy : (x, y) ∈ (buildPath parOf rem (parOf cur)).consecutivePairs
+    · simp only [hxy, true_or, ↓reduceIte]
+    by_cases hyx : (y, x) ∈ (buildPath parOf rem (parOf cur)).consecutivePairs
+    · have hlast : (x, y) ≠ (parOf cur, cur) :=
+        fun h => (hdisj y x hyx).1 (Prod.mk.inj h).2
+      simp only [hxy, hyx, hlast, false_or, true_or, ↓reduceIte]
+    · simp only [hxy, hyx, false_or, ↓reduceIte]
+
 end Cslib.Algorithms.WordRAM.ResidualBfs

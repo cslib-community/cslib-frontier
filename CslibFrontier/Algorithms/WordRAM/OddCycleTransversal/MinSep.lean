@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.NetworkProg
 import CslibFrontier.Algorithms.WordRAM.ResidualBfs.Semantics
+import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -228,41 +229,30 @@ private theorem iterate_pushUnitStep_spec {n : ℕ} {G : SimpleGraph (Fin n)} [D
           else if (y, x) ∈ List.consecutivePairs (buildPath parOf rem cur) then
             f x y - min 1 (f x y)
           else
-            u_st.mem (flowBase n + x.val * splitCount n + y.val))
-  | 0, cur, u_st, _, _, _, _ => by
-    refine ⟨fun _ _ => rfl, fun x y => ?_⟩
-    simp only [iterate, buildPath, List.consecutivePairs_singleton, List.not_mem_nil, ↓reduceIte]
-    rfl
-  | rem + 1, cur, u_st, hrem, hcur, hp_mem, hf_sub => by
-    let M := splitCount n
-    obtain ⟨hd_p, hrc_p⟩ := hpar cur (by omega) (by omega)
-    have hp_rem : f.resDist (parOf cur) = rem := by omega
-    have hne_pc : parOf cur ≠ cur := fun h => by rw [h] at hp_rem; omega
-    have hpar_val : u_st.mem (parBase n + cur.val) = (parOf cur).val :=
-      hp_mem cur (by omega) (by omega)
-    have harcs_eq := pathArcs_buildPath_succ parOf rem cur
-    have hf_rev : u_st.mem (flowBase n + cur.val * M + (parOf cur).val) = f cur (parOf cur) :=
-      hf_sub cur (parOf cur) (Or.inr (by rw [harcs_eq]; simp))
-    have hf_fwd : u_st.mem (flowBase n + (parOf cur).val * M + cur.val) = f (parOf cur) cur :=
-      hf_sub (parOf cur) cur (Or.inl (by rw [harcs_eq]; simp))
-    have hstep_res_state :
-        (Memory.spec 0).clientResult u_st (pushUnitStep (n, cur.val)) = (parOf cur).val ∧
-        let u1 := (Memory.spec 0).clientState u_st (pushUnitStep (n, cur.val))
-        (∀ a < flowBase n, u1.mem a = u_st.mem a) ∧
-        (∀ x : Fin M, u1.mem (parBase n + x.val) = u_st.mem (parBase n + x.val)) ∧
-        (∀ x y : Fin M,
-          u1.mem (flowBase n + x.val * M + y.val) =
-            if (x, y) = (parOf cur, cur) then f x y + (1 - min 1 (f y x))
-            else if (y, x) = (parOf cur, cur) then f x y - min 1 (f x y)
-            else u_st.mem (flowBase n + x.val * M + y.val)) := by
-      have hlow1 : ∀ a < flowBase n,
-          ((Memory.spec 0).clientState u_st (pushUnitStep (n, cur.val))).mem a = u_st.mem a :=
-        fun a ha => preservesAt_pushUnitStep (Or.inl ha) u_st
-      have hpar1 : ∀ x : Fin M,
-          ((Memory.spec 0).clientState u_st (pushUnitStep (n, cur.val))).mem (parBase n + x.val) =
-            u_st.mem (parBase n + x.val) :=
-        fun x => preservesAt_pushUnitStep (Or.inr (by dsimp only [parBase]; omega)) u_st
-      refine ⟨?_, hlow1, hpar1, ?_⟩
+            u_st.mem (flowBase n + x.val * splitCount n + y.val)) := by
+  let M := splitCount n
+  let frame : Set ℕ := {a | a < flowBase n ∨ distBase n ≤ a}
+  intro rem cur s hrem hcur hp_mem hf_sub
+  obtain ⟨hkeep, hr⟩ := iterate_augment_spec pushUnitStep n f 1 parOf
+    (fun x => parBase n + x.val) (fun x y => flowBase n + x.val * M + y.val) frame
+    (fun _ => Or.inr (by dsimp only [parBase]; omega))
+    (fun _ _ ha => preservesAt_pushUnitStep ha) hpar
+    (fun t cur hpos hlt hpar_val hf_fwd hf_rev => by
+      have hf_lt_cap (hrev : ¬ 0 < f cur (parOf cur)) : f (parOf cur) cur ≤ n := by
+        have hrc := (hpar cur hpos hlt).2
+        have hcap := cap_splitNet_le G m s₀ (parOf cur) cur
+        have hf := f.le_cap (parOf cur) cur
+        unfold Network.Flow.resCap at hrc
+        omega
+      have haddr {x y x' y' : Fin M}
+          (h : flowBase n + x.val * M + y.val = flowBase n + x'.val * M + y'.val) :
+          x = x' ∧ y = y' :=
+        List.fin_mul_add_inj (by omega)
+      have hne_pc : parOf cur ≠ cur := fun h => by
+        have := (hpar cur hpos hlt).1
+        rw [h] at this
+        omega
+      refine ⟨?_, ?_⟩
       · unfold pushUnitStep
         dsimp only
         rw [clientResult_bind_read, ite_eq_left cur.isLt, clientResult_bind_read, hpar_val,
@@ -270,13 +260,13 @@ private theorem iterate_pushUnitStep_spec {n : ℕ} {G : SimpleGraph (Fin n)} [D
           clientResult_bind_read, hf_rev]
         by_cases hrev0 : 0 < f cur (parOf cur)
         · rw [ite_eq_left hrev0, clientResult_bind_write]; rfl
-        · have hcap_le := cap_splitNet_le G m s₀ (parOf cur) cur
-          have hf_lt_cap : f (parOf cur) cur ≤ n := by unfold Network.Flow.resCap at hrc_p; omega
-          rw [ite_eq_right hrev0, clientResult_bind_read, hf_fwd, ite_eq_left hf_lt_cap,
-            clientResult_bind_write]; rfl
-      · intro x y
+        · rw [ite_eq_right hrev0, clientResult_bind_read, hf_fwd, ite_eq_left (hf_lt_cap hrev0),
+            clientResult_bind_write]
+          rfl
+      · dsimp only
+        intro x y
         dsimp only [M] at x y ⊢
-        change ((Memory.spec 0).clientState u_st (pushUnitStep (n, cur.val))).mem
+        change ((Memory.spec 0).clientState t (pushUnitStep (n, cur.val))).mem
           (flowBase n + x.val * M + y.val) = _
         unfold pushUnitStep
         dsimp only
@@ -285,20 +275,16 @@ private theorem iterate_pushUnitStep_spec {n : ℕ} {G : SimpleGraph (Fin n)} [D
           clientState_bind_read, hf_rev]
         by_cases hrev0 : 0 < f cur (parOf cur)
         · rw [ite_eq_left hrev0, clientState_bind_write]
-          change Function.update u_st.mem (flowBase n + cur.val * M + (parOf cur).val)
+          have hmin1 : min 1 (f cur (parOf cur)) = 1 := min_eq_left hrev0
+          change Function.update t.mem (flowBase n + cur.val * M + (parOf cur).val)
             (f cur (parOf cur) - 1) (flowBase n + x.val * M + y.val) = _
           by_cases hxy : (x, y) = (parOf cur, cur)
           · injection hxy with hx hy
             rw [hx, hy]
             simp only [↓reduceIte]
             have hne_addr : flowBase n + (parOf cur).val * M + cur.val ≠
-                flowBase n + cur.val * M + (parOf cur).val := by
-              intro h
-              have heq := finProdFinEquiv.injective
-                (a₁ := (parOf cur, cur)) (a₂ := (cur, parOf cur))
-                (Fin.ext (by dsimp only [M] at h; simp [finProdFinEquiv, Nat.mul_comm]; omega))
-              exact hne_pc (Prod.mk.inj heq).1
-            have hmin1 : min 1 (f cur (parOf cur)) = 1 := min_eq_left hrev0
+                flowBase n + cur.val * M + (parOf cur).val :=
+              fun h => hne_pc (haddr h).1
             rw [Function.update_of_ne hne_addr, hf_fwd, hmin1]
             omega
           · simp only [hxy, ↓reduceIte]
@@ -306,26 +292,16 @@ private theorem iterate_pushUnitStep_spec {n : ℕ} {G : SimpleGraph (Fin n)} [D
             · injection hyx with hy hx
               rw [hy, hx]
               simp only [↓reduceIte]
-              have hmin1 : min 1 (f cur (parOf cur)) = 1 := min_eq_left hrev0
               rw [Function.update_self, hmin1]
             · simp only [hyx, ↓reduceIte]
               have hne_addr : flowBase n + x.val * M + y.val ≠
-                  flowBase n + cur.val * M + (parOf cur).val := by
-                intro h
-                have heq := finProdFinEquiv.injective
-                  (a₁ := (x, y)) (a₂ := (cur, parOf cur))
-                  (Fin.ext (by dsimp only [M] at h; simp [finProdFinEquiv, Nat.mul_comm]; omega))
-                obtain ⟨hx, hy⟩ := Prod.mk.inj heq
-                exact hyx (Prod.ext hy hx)
+                  flowBase n + cur.val * M + (parOf cur).val :=
+                fun h => hyx (Prod.ext (haddr h).2 (haddr h).1)
               exact Function.update_of_ne hne_addr _ _
         · have hrev_eq : f cur (parOf cur) = 0 := by omega
-          have hcap_le := cap_splitNet_le G m s₀ (parOf cur) cur
-          have hf_lt_cap : f (parOf cur) cur ≤ n := by
-            unfold Network.Flow.resCap at hrc_p
-            omega
-          rw [ite_eq_right hrev0, clientState_bind_read, hf_fwd, ite_eq_left hf_lt_cap,
+          rw [ite_eq_right hrev0, clientState_bind_read, hf_fwd, ite_eq_left (hf_lt_cap hrev0),
             clientState_bind_write]
-          change Function.update u_st.mem (flowBase n + (parOf cur).val * M + cur.val)
+          change Function.update t.mem (flowBase n + (parOf cur).val * M + cur.val)
             (f (parOf cur) cur + 1) (flowBase n + x.val * M + y.val) = _
           by_cases hxy : (x, y) = (parOf cur, cur)
           · injection hxy with hx hy
@@ -335,67 +311,16 @@ private theorem iterate_pushUnitStep_spec {n : ℕ} {G : SimpleGraph (Fin n)} [D
             rw [Function.update_self]
           · simp only [hxy, ↓reduceIte]
             have hne_addr : flowBase n + x.val * M + y.val ≠
-                flowBase n + (parOf cur).val * M + cur.val := by
-              intro h
-              have heq := finProdFinEquiv.injective
-                (a₁ := (x, y)) (a₂ := (parOf cur, cur))
-                (Fin.ext (by dsimp only [M] at h; simp [finProdFinEquiv, Nat.mul_comm]; omega))
-              exact hxy heq
+                flowBase n + (parOf cur).val * M + cur.val :=
+              fun h => hxy (Prod.ext (haddr h).1 (haddr h).2)
             rw [Function.update_of_ne hne_addr]
             by_cases hyx : (y, x) = (parOf cur, cur)
             · injection hyx with hy hx
               rw [hy, hx]
               simp [hf_rev, hrev_eq]
             · simp only [hyx, ↓reduceIte]; rfl
-    obtain ⟨hres1, hlow1, hpar1, hflow1⟩ := hstep_res_state
-    set u1 := (Memory.spec 0).clientState u_st (pushUnitStep (n, cur.val))
-    obtain ⟨_, hle_rem, _, _⟩ := buildPath_props f parOf hpar rem (parOf cur) (by omega) hp_rem
-    have hdisj : ∀ a b : Fin M, (a, b) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur)) →
-        a ≠ cur ∧ b ≠ cur := by
-      intro a b hab
-      have ha := hle_rem a (List.fst_mem_of_mem_consecutivePairs hab)
-      have hb := hle_rem b (List.snd_mem_of_mem_consecutivePairs hab)
-      exact ⟨fun h => by subst h; omega, fun h => by subst h; omega⟩
-    have hf_sub1 : ∀ x y : Fin M,
-        ((x, y) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur)) ∨
-          (y, x) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur))) →
-        u1.mem (flowBase n + x.val * M + y.val) = f x y := by
-      intro x y hmem
-      rw [hflow1 x y]
-      rcases hmem with hxy | hyx
-      · obtain ⟨_, hyc⟩ := hdisj x y hxy
-        have h1 : (x, y) ≠ (parOf cur, cur) := fun h => hyc (Prod.mk.inj h).2
-        have h2 : (y, x) ≠ (parOf cur, cur) := fun h => (hdisj x y hxy).1 (Prod.mk.inj h).2
-        rw [ite_eq_right h1, ite_eq_right h2]
-        exact hf_sub x y (Or.inl (by rw [harcs_eq]; exact List.mem_append_left _ hxy))
-      · obtain ⟨hxc, _⟩ := hdisj y x hyx
-        have h1 : (x, y) ≠ (parOf cur, cur) := fun h => hxc (Prod.mk.inj h).2
-        have h2 : (y, x) ≠ (parOf cur, cur) := fun h => (hdisj y x hyx).2 (Prod.mk.inj h).2
-        rw [ite_eq_right h1, ite_eq_right h2]
-        exact hf_sub x y (Or.inr (by rw [harcs_eq]; exact List.mem_append_left _ hyx))
-    have hih := iterate_pushUnitStep_spec f parOf hpar rem (parOf cur) u1 (by omega) hp_rem
-      (fun x hx1 hx2 => (hpar1 x).trans (hp_mem x hx1 hx2)) hf_sub1
-    dsimp only [iterate]
-    rw [StateTransitionSpec.clientState_bind, hres1]
-    refine ⟨fun a ha => (hih.1 a ha).trans (hlow1 a ha), fun x y => ?_⟩
-    rw [hih.2 x y, hflow1 x y, harcs_eq]
-    simp only [List.mem_append, List.mem_singleton]
-    by_cases h1 : (x, y) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur))
-    · rw [ite_eq_left h1, ite_eq_left (Or.inl h1)]
-    · by_cases h2 : (x, y) = (parOf cur, cur)
-      · have h3 : (y, x) ∉ List.consecutivePairs (buildPath parOf rem (parOf cur)) := fun h =>
-          (hdisj y x h).1 (Prod.mk.inj h2).2
-        rw [ite_eq_right h1, ite_eq_right h3, ite_eq_left h2, ite_eq_left (Or.inr h2)]
-      · have h12 : ¬ ((x, y) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur)) ∨
-            (x, y) = (parOf cur, cur)) := not_or.mpr ⟨h1, h2⟩
-        rw [ite_eq_right h1, ite_eq_right h12]
-        by_cases h3 : (y, x) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur))
-        · rw [ite_eq_left h3, ite_eq_left (Or.inl h3)]
-        · by_cases h4 : (y, x) = (parOf cur, cur)
-          · rw [ite_eq_right h3, ite_eq_right h2, ite_eq_left h4, ite_eq_left (Or.inr h4)]
-          · have h34 : ¬ ((y, x) ∈ List.consecutivePairs (buildPath parOf rem (parOf cur)) ∨
-                (y, x) = (parOf cur, cur)) := not_or.mpr ⟨h3, h4⟩
-            rw [ite_eq_right h3, ite_eq_right h2, ite_eq_right h4, ite_eq_right h34]
+    ) rem cur s hrem hcur hp_mem hf_sub
+  exact ⟨fun a ha => hkeep a (Or.inl ha), hr⟩
 
 private def midCut (n : ℕ) : Finset (Fin (splitCount n)) :=
   Finset.univ.filter fun x => x.val = 0 ∨ (2 ≤ x.val ∧ x.val < n + 2)
