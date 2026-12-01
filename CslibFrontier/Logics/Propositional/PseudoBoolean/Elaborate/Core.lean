@@ -22,8 +22,9 @@ elaborator of the VeriPB tool does (`veripb --elaborate`, version 3.0.2, crate `
 module `elaboration`). It is untrusted: its output is checked by the kernel checker. Of its
 parts, the propagation engine is proved sound
 (`Cslib.Logic.PL.VeriPB.Elab.Engine.Built.rupHints_sound`), and its operations on canonical forms
-are proved to agree with the kernel's rules (`Elaborate/Canonical.lean`); that it is faithful to
-the augmented proof is not proved yet (#8782). It keeps its own database, with the number each
+are proved to agree with the kernel's rules, in
+`CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Canonical`; that it is faithful to the
+augmented proof is not proved yet (#8782). It keeps its own database, with the number each
 constraint has in the augmented proof and the number it gets in the kernel proof, which differ
 once a rule elaborates into several kernel steps; references are translated through it. Section
 numbers below are those of the VeriPB/CakePB documentation, 22 June 2026 edition.
