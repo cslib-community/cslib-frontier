@@ -54,8 +54,8 @@ example : lyubashevskySignPostprocess (fun _ => []) (input, [1]) =
     some (encList encIntBin [1], encList encIntBin [1]) := by decide
 
 /-- The actual bounded algorithm carries its efficiency certificate for this concrete hash. -/
-example : IsPPTOn (encPair encLyubashevskySignInput encUnary)
-    (encOption (encPair encBits encBits)) (lyubashevskySignBoundedNative hashTrue) :=
+example : IsPPTOn (encProd encLyubashevskySignInput encUnary)
+    (encOption (encProd encBits encBits)) (lyubashevskySignBoundedNative hashTrue) :=
   isPPTOn_lyubashevskySignBoundedNative (ComputableInPolyTime.const [true])
 
 /-- No attempt produces an explicit abort with probability one. -/

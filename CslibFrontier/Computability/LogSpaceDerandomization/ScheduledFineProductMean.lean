@@ -111,33 +111,15 @@ theorem scheduled_fineProductMean_le {Γ Υ : Type*} [Fintype Γ] [Fintype Υ]
           (2 ^ (2 * (4 - 1)) * (4 : ℝ) ^ 4) *
           (CB * Kr * (C * (2 : ℝ) ^ (-Real.logb 2 c₁ / 2) * payment) ^ 4 +
             CF * Kc * (C * payment) ^ 4)) := by
-  dsimp only
-  let payment := (2 : ℝ) ^ (-precision (16 * c) A M i a u - A +
-    (d : ℝ) / (16 * c) + 1 / 16) * scaleMajorant offset
-  let E : (Γ × Υ) → V → V → ℝ := fun σ x y =>
-    (∑ z ∈ ({z | Z σ z} : Finset V), F σ x z * B σ z y) -
-      ∑ z ∈ ({z | Z σ z} : Finset V), F' σ x z * B' σ z y
+  intro payment E
   have ha := hb.trans_le hba
   have hf : 0 < f := (mul_pos hc₁ hb).trans_le hbf
   have hπb : 0 < πb := (mul_pos hcb hb).trans_le hlower
-  by_cases hV : Nonempty V
-  swap
-  · have hemp : ∀ γ, ({x | X γ x} : Finset V) = ∅ := fun _ =>
-      filter_eq_empty_iff.mpr fun x _ => (hV ⟨x⟩).elim
-    have hlhs : rowNormPow 4 N u (fun (σ : Γ × Υ) x => X σ.1 x) (fun σ y => Ya σ.2 y)
-        (fun _ x y => conditionalTableMean (fun σ x => X σ.1 x) (fun σ y => Ya σ.2 y)
-          (fun σ x y => (b / a) * (f / πf) * (πa / πb) * E σ x y) x y) = 0 := by
-      simp [rowNormPow, hemp]
-    rw [hlhs]
-    positivity
-  obtain ⟨y₀⟩ := hV
-  have hπa : 0 < πa := by
-    have hle : (dens {τ | Yb τ y₀} : ℝ) ≤ dens {τ | Ya τ y₀} := by
-      exact_mod_cast Finset.dens_le_dens fun τ hτ => by
-        simp only [mem_filter, mem_univ, true_and] at hτ ⊢
-        exact hsub τ y₀ hτ
-    rw [hYbπ y₀, hYaπ y₀] at hle
-    exact hπb.trans_le hle
+  rcases isEmpty_or_nonempty V with hV | ⟨⟨y₀⟩⟩
+  · exact (Eq.le (by simp [rowNormPow] : _ = (0 : ℝ))).trans (by positivity)
+  have hle : (dens {τ | Yb τ y₀} : ℝ) ≤ dens {τ | Ya τ y₀} := by
+    exact_mod_cast Finset.dens_le_dens fun τ hτ => by simpa using hsub τ y₀ (by simpa using hτ)
+  have hπa : 0 < πa := hπb.trans_le (by rwa [hYbπ y₀, hYaπ y₀] at hle)
   have core (πf' : ℝ) (hπf' : 0 < πf') :
       rowNormPow 4 N u (fun (σ : Γ × Υ) x => X σ.1 x) (fun σ y => Ya σ.2 y)
         (fun _ x y => conditionalTableMean (fun (σ : Γ × Υ) x => X σ.1 x)
@@ -217,9 +199,9 @@ theorem scheduled_fine_correctionAtom_denseAtom_mean_le
     (hIQ : ∀ v r, Q v ≠ 0 → ρF r ≠ 0 → I v r = 1)
     {gF : ℝ} (hgF : gF ≤ 1) (hτclose : ∀ r, gF ≤ r → τ r = 0)
     (hZt : ∀ t z, Zt t z → Z t z) (hYt : ∀ t y, Yt t y → Y t y)
-    {eF rF eB rB : ℝ} (heF : 0 ≤ eF) (hQzero : ∀ v, v ≤ eF → Q v = 0)
+    {eF rF eB rB : ℝ} (hQzero : ∀ v, v ≤ eF → Q v = 0)
     (hrF : rF ≤ eF) (hρFclose : ∀ r, rF ≤ r → ρF r = 0)
-    (heB : 0 ≤ eB) (hkzero : ∀ v, v ≤ eB → k v = 0)
+    (hkzero : ∀ v, v ≤ eB → k v = 0)
     (hrB : rB ≤ eB) (hρBclose : ∀ r, rB ≤ r → ρB r = 0)
     {A C c₁ : ℝ} (hA : 0 ≤ A) (hC : 0 ≤ C) (hc₁ : 0 < c₁)
     (hbf : c₁ * b ≤ f) (huf : u ≤ f)
@@ -249,15 +231,12 @@ theorem scheduled_fine_correctionAtom_denseAtom_mean_le
           ((2 * AB) * KB * (C * (2 : ℝ) ^ (-Real.logb 2 c₁ / 2) * payment) ^ 4 +
             (2 * AF) * Kc * (C * payment) ^ 4)) := by
   classical
-  dsimp only
-  intro hleftError hrightBroad
+  intro F F' B B' Xu Zf payment hleftError hrightBroad
   have hf : 0 < f := hu.trans_le huf
   have hrightError := (Cslib.rowNormPow_mono_terminal (p := 4) (by positivity : 0 ≤ N * f)
-    (X := fun (σ : Γ × Υ) z => Zt (drawF σ.1).2 z)
-    (Y := fun σ y => Yt (drawB σ.2) y) (Y' := fun σ y => Y (drawB σ.2) y)
+    (X := Zf) (Y := fun σ y => Yt (drawB σ.2) y) (Y' := fun σ y => Y (drawB σ.2) y)
     (fun σ y => hYt (drawB σ.2) y)
-    (fun σ z y => (denseAtom Y Yt k hB ρB KB b (H σ) (drawB σ.2) z y) ^ (4⁻¹ : ℝ) -
-      (denseAtom Y Yt k hB ρB KB b (H' σ) (drawB σ.2) z y) ^ (4⁻¹ : ℝ))).trans hrightBroad
+    (fun σ z y => B σ z y ^ (4⁻¹ : ℝ) - B' σ z y ^ (4⁻¹ : ℝ))).trans hrightBroad
   have hFbound (J : Matrix V V ℝ) (v : V → ℝ) (hv0 : ∀ z, 0 ≤ v z)
       (hv1 : ∀ z, v z ≤ 1) (t : ι × κ) (x z : V) :
       correctionAtom I τ KF Kc f J X Z Zt Q hF ρF v t x z ≤ 2 * AF :=
@@ -274,9 +253,8 @@ theorem scheduled_fine_correctionAtom_denseAtom_mean_le
       #{z ∈ ({z | Zt t.2 z} : Finset V) |
         correctionAtom I τ KF Kc f J X Z Zt Q hF ρF v t x z ≠ 0} ≤ KF :=
     (card_le_card (filter_subset_filter _ fun z => by simpa using hZt t.2 z)).trans
-      (card_filter_correctionAtom_row_ne_zero_lt hKF heF hQzero hrF hρFclose t x).le
-  refine scheduled_fineProductMean_le (fun γ x => X (drawF γ).1 x) Ya
-    (fun t y => Yt (drawB t) y) (fun σ z => Zt (drawF σ.1).2 z)
+      (card_filter_correctionAtom_row_ne_zero_lt hKF hQzero hrF hρFclose t x).le
+  refine scheduled_fineProductMean_le Xu Ya (fun t y => Yt (drawB t) y) Zf
     hN hu hb hba hCa hcb hupper hlower hYaπ hYbπ hsub
     (by positivity) (by positivity)
     (fun σ => correctionAtom_nonneg hQ0 hρF0 hτ0 (hg0 σ) (drawF σ.1))
@@ -290,7 +268,7 @@ theorem scheduled_fine_correctionAtom_denseAtom_mean_le
     (fun σ x _ => hleftCap (G' σ) (g' σ) (drawF σ.1) x)
     (fun σ z _ => (card_le_card (filter_subset_filter _ (subset_univ _))).trans
       (card_filter_denseAtom_ne_zero_lt (h := hB) (a := b) (G := H σ)
-        hYt hKB heB hkzero hrB hρBclose (drawB σ.2) z).le)
+        hYt hKB hkzero hrB hρBclose (drawB σ.2) z).le)
     (fun σ z _ => (card_filter_correctionAtom_col_ne_zero_lt hKc hIQ hgF hτclose (drawF σ.1) z).le)
     (fun _ _ _ hy => by simp [denseAtom, hy]) (fun _ _ _ hy => by simp [denseAtom, hy])
     hA hC hc₁ hbf huf M d c i iF iB hc offset hoffset hiF hiB hscale hleftError hrightError

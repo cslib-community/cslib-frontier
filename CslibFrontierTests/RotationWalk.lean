@@ -26,14 +26,14 @@ private def graph (selected : ℕ) : RotationMap (ℕ × Bool) Bool where
     by_cases h : n = selected <;> simp [rotate, h]
 
 private theorem polytime_rotation : ComputableInPolyTime rotate
-    (encPair encUnary (encPair (encPair encUnary encBool) encBool))
-    (encPair (encPair encUnary encBool) encBool) := by
+    (encProd encUnary (encProd (encProd encUnary encBool) encBool))
+    (encProd (encProd encUnary encBool) encBool) := by
   unfold rotate
   polytime
 
 example (T : ℕ) : ComputableInPolyTime (RotationMap.powRotWithInput rotate T)
-    (encPair encUnary (encPair (encPair encUnary encBool) (encPi encBool)))
-    (encPair (encPair encUnary encBool) (encPi encBool)) :=
+    (encProd encUnary (encProd (encProd encUnary encBool) (encPi encBool)))
+    (encProd (encProd encUnary encBool) (encPi encBool)) :=
   rotationMap_powRotWithInput polytime_rotation T
 
 example : RotationMap.powRotWithInput rotate 0 (4, (4, false), Fin.elim0) =
@@ -95,7 +95,7 @@ example (T q selected : ℕ) [NeZero q] (v : ℕ × Bool) (k : Fin T → Bool)
 
 example : ComputableInPolyTime
     (fun n : ℕ => RotationMap.powRotWithInput rotate 3 (n, (n, false), ![false, false, true]))
-    encUnary (encPair (encPair encUnary encBool) (encPi encBool)) := by
+    encUnary (encProd (encProd encUnary encBool) (encPi encBool)) := by
   have := polytime_rotation
   fun_prop
 
@@ -103,31 +103,31 @@ example : ComputableInPolyTime
     (fun n : ℕ =>
       let initial := (n, (n + 1, false), ![false, false, true])
       RotationMap.powRotWithInput rotate 3 initial)
-    encUnary (encPair (encPair encUnary encBool) (encPi encBool)) := by
+    encUnary (encProd (encProd encUnary encBool) (encPi encBool)) := by
   have := polytime_rotation
   fun_prop
 
 example : ComputableInPolyTime (RotationMap.killedPowRotWithInput rotate 3 2)
-    (encPair encUnary (encPair (encPair encUnary encBool)
-      (encPair (encPi encBool) (encPi (encFinEnum (Fin 2))))))
-    (encPair (encPair encUnary encBool)
-      (encPair (encPi encBool) (encPi (encFinEnum (Fin 2))))) := by
+    (encProd encUnary (encProd (encProd encUnary encBool)
+      (encProd (encPi encBool) (encPi (encFinEnum (Fin 2))))))
+    (encProd (encProd encUnary encBool)
+      (encProd (encPi encBool) (encPi (encFinEnum (Fin 2))))) := by
   have := polytime_rotation
   fun_prop
 
 example (signal : Fin 2 ↪ List Bool) : ComputableInPolyTime
     (fun n : ℕ => RotationMap.killedPowRotWithInput rotate 3 2
       (n, (n, false), ![false, false, true], ![1, 1, 0]))
-    encUnary (encPair (encPair encUnary encBool) (encPair (encPi encBool) (encPi signal))) := by
+    encUnary (encProd (encProd encUnary encBool) (encProd (encPi encBool) (encPi signal))) := by
   have := polytime_rotation
   fun_prop
 
 example {P V D : Type} (input : P ↪ List Bool) (vertex : V ↪ List Bool)
     (label : D ↪ List Bool) (step : P × (V × D) → V × D)
     (hstep : ComputableInPolyTime step
-      (encPair input (encPair vertex label)) (encPair vertex label)) (T : ℕ) :
+      (encProd input (encProd vertex label)) (encProd vertex label)) (T : ℕ) :
     ComputableInPolyTime (RotationMap.powRotWithInput step T)
-      (encPair input (encPair vertex (encPi label))) (encPair vertex (encPi label)) := by
+      (encProd input (encProd vertex (encPi label))) (encProd vertex (encPi label)) := by
   fail_if_success clear hstep; fun_prop
   fun_prop
 

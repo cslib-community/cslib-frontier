@@ -50,7 +50,7 @@ def leakCommit (_ : List Bool) (b : Bool) (_ : List Bool) : List Bool :=
 
 theorem polyTime_leakCommit :
     ComputableInPolyTime (fun p : List Bool × Bool × List Bool => leakCommit p.1 p.2.1 p.2.2)
-      (encPair encBits (encPair encBool encBits)) encBits := by
+      (encProd encBits (encProd encBool encBits)) encBits := by
   dsimp only [leakCommit]
   fun_prop
 
@@ -69,7 +69,7 @@ theorem isPPT_statefulReceiver : statefulReceiver.IsPPT := by
 -- Runtime certificates for the two-stage commitment-hiding experiment, advised and specialized
 -- Naor PRG distinguishers, `naorCommit`, and `naorVerify`.
 example (bit : Bool) :
-    IsPPTOn (encPair encUnary (encPair encBits encBool)) encBool
+    IsPPTOn (encProd encUnary (encProd encBits encBool)) encBool
       (fun p => commitmentHidingGame leakCommit statefulReceiver p.2.1 p.2.2 p.1) ∧
     IsPPT encBool (fun n aux => commitmentHidingGame leakCommit statefulReceiver aux bit n) ∧
     IsPPTOn encAdvisedInput encBool (naorReceiverDistinguisher statefulReceiver bit) ∧
@@ -77,11 +77,11 @@ example (bit : Bool) :
       (fun n pad => naorReceiverDistinguisher statefulReceiver bit ((n, []), pad)) ∧
     ComputableInPolyTime
       (fun p : List Bool × Bool × List Bool => naorCommit id p.1 p.2.1 p.2.2)
-      (encPair encBits (encPair encBool encBits)) encBits ∧
+      (encProd encBits (encProd encBool encBits)) encBits ∧
     ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool × Bool × List Bool =>
         naorVerify id p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
-      (encPair encUnary (encPair encBits (encPair encBits (encPair encBool encBits)))) encBool :=
+      (encProd encUnary (encProd encBits (encProd encBits (encProd encBool encBits)))) encBool :=
   ⟨isPPTOn_commitmentHidingGame polyTime_leakCommit isPPT_statefulReceiver,
    isPPT_commitmentHidingGame polyTime_leakCommit isPPT_statefulReceiver bit,
    isPPTOn_naorReceiverDistinguisher isPPT_statefulReceiver bit,

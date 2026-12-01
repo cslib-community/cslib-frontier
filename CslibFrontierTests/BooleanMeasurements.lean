@@ -21,7 +21,7 @@ private def representative (p : Context × ℕ) : Option (List Bool) :=
   search Prod.fst Prod.snd p
 
 private def contextEncoding : Context ↪ List Bool :=
-  encPair (encList (encList encIntBin)) (encList encIntBin)
+  encProd (encList (encList encIntBin)) (encList encIntBin)
 
 -- Signed coefficients, padding/truncation/ragged rows, retained runtime context, first-match
 -- order, zero-row/zero-column regimes, target-length mismatch, and unrestricted representatives.
@@ -77,22 +77,22 @@ private theorem targetProjection :
 
 -- Compose real runtime projections with evaluation, equality testing, and both codecs.
 private noncomputable def nativeRepresentative :
-    NativeCertificate representative (encPair contextEncoding encUnary) (encOption encBits) :=
+    NativeCertificate representative (encProd contextEncoding encUnary) (encOption encBits) :=
   searchCertificate matrixProjection targetProjection
 
 -- Native certificate computability, polynomial space/time bounds, `ComputableInO`, and raw-bit
 -- result encoding length.
 example :
-    IsComputable representative (encPair contextEncoding encUnary) (encOption encBits) ∧
-    PolyBounded (fun p => (encPair contextEncoding encUnary p).length)
+    IsComputable representative (encProd contextEncoding encUnary) (encOption encBits) ∧
+    PolyBounded (fun p => (encProd contextEncoding encUnary p).length)
       nativeRepresentative.space ∧
     (∃ overhead : Context × ℕ → ℕ,
-      PolyBounded (fun p => (encPair contextEncoding encUnary p).length) overhead ∧
+      PolyBounded (fun p => (encProd contextEncoding encUnary p).length) overhead ∧
       ∀ p, nativeRepresentative.time p = (2 ^ p.2 + 1) * overhead p) ∧
     (∃ overhead workspace : Context × ℕ → ℕ,
-      PolyBounded (fun p => (encPair contextEncoding encUnary p).length) overhead ∧
-      PolyBounded (fun p => (encPair contextEncoding encUnary p).length) workspace ∧
-      ComputableInO representative (encPair contextEncoding encUnary) (encOption encBits)
+      PolyBounded (fun p => (encProd contextEncoding encUnary p).length) overhead ∧
+      PolyBounded (fun p => (encProd contextEncoding encUnary p).length) workspace ∧
+      ComputableInO representative (encProd contextEncoding encUnary) (encOption encBits)
         (fun p => (2 ^ p.2 + 1) * overhead p) workspace) ∧
     ((encOption encBits (representative (([[1, 1]], [1]), 2))).length = 3 ∧
       (encOption (encList encBool) (representative (([[1, 1]], [1]), 2))).length = 7) :=

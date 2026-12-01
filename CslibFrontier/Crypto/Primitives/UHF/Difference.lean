@@ -77,7 +77,7 @@ recognition, sampling and evaluation requirements from Definition 7.4. -/
     (setup : ℕ → ProbComp D) (valid : ℕ → D → M → Bool)
     (H : ℕ → (d : D) → K d → M → Y d) (encY : ∀ d, Y d ↪ List Bool) : Prop :=
   Game.Indistinguishable (differenceGame setup valid H encY) (fun _ _ => PMF.pure false)
-    (IsPPTOn (encPair encUnary encD) (encDifferenceGuess encM encBits))
+    (IsPPTOn (encProd encUnary encD) (encDifferenceGuess encM encBits))
 
 open ComputableInPolyTime in
 /-- If the encoded zero is efficiently available from setup, a collision guess gives a
@@ -93,7 +93,7 @@ theorem IsComputationalDUF.isComputationalUHF_of_zero_polyTime [∀ d, Decidable
   intro A hA
   let B : ℕ × D → ProbComp (DifferenceGuess M (List Bool)) :=
     fun p => (fun guess => DifferenceGuess.mk guess (encY p.2 0)) <$> A p
-  let encInput := encPair encUnary encD
+  let encInput := encProd encUnary encD
   let encGuess := encCollisionGuess encM
   have hD := (snd encUnary encD).comp (fst encInput encGuess)
   have hB : IsPPTOn encInput (encDifferenceGuess encM encBits) B :=

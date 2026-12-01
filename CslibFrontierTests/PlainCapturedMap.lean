@@ -19,15 +19,15 @@ open Cslib Cslib.Probability Turing.MultiTapeTM
 example {α β γ : Type} {input : α ↪ List Bool} {sample : β ↪ List Bool}
     {output : γ ↪ List Bool} {program : α → ProbComp β} {callback : α → β → γ}
     (hp : IsPPTOn input sample program)
-    (hf : ComputableInPolyTime (fun p => callback p.1 p.2) (encPair input sample) output) :
+    (hf : ComputableInPolyTime (fun p => callback p.1 p.2) (encProd input sample) output) :
     IsPPTOn input output (fun a => callback a <$> program a) := by
   fail_if_success (clear hf; ppt)
   exact hp.map_with hf
 
 -- The output retains an actual captured word as well as the sampled word.
 example {source : ℕ × List Bool → ProbComp (List Bool)}
-    (hs : IsPPTOn (encPair encUnary encBits) encBits source) :
-    IsPPTOn (encPair encUnary encBits) encBits
+    (hs : IsPPTOn (encProd encUnary encBits) encBits source) :
+    IsPPTOn (encProd encUnary encBits) encBits
       (fun a => (fun word => a.2 ++ word) <$> source a) := by
   apply hs.map_with
   fun_prop

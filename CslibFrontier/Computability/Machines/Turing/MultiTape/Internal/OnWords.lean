@@ -8,14 +8,86 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelOnWords
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTransducer
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cursor
+import Mathlib.Tactic.FinCases
 
-/-! # Encoded function witnesses run on selected work tapes
+/-! # Running tidy machines on selected work tapes
 
-These three generic machine lemmas are moved unchanged from Encodings.StepMachine. Their
-statements concern machine-level tidiness, not an asymptotic computability calculus.
+The embedded `onWords` specification stores the output on the selected tape while preserving
+all other tape words. The encoded-function specializations give time and space bounds for
+running their machine witnesses on selected tape layouts.
 -/
 
 namespace Turing.MultiTapeTM
+
+/-- **`onWords` on embedded tapes**, with every other tape arbitrary: the input on the tape
+selected for the input of `onWords`, its other tapes blank. -/
+public theorem transformsTapes_onWords_embed {k K : ℕ} {Symbol S : Type*}
+    {tm : MultiTapeTM k Symbol S}
+    {x y : List Symbol} {t s : ℕ}
+    (h : TransformsTapes tm (fun inp ws => inp = x ∧ ws = fun _ => [])
+      (fun _ _ ws' e => ws' = (fun _ => []) ∧ e = y) t s) (mark : Symbol)
+    (e : Fin (k + 1 + 2) ↪ Fin K) :
+    TransformsTapes ((tm.onWords mark).extendTapes e)
+      (fun _ ws => ws (e (Fin.natAdd (k + 1) 0)) = x ∧
+        ∀ j ≠ Fin.natAdd (k + 1) 0, ws (e j) = [])
+      (fun _ ws ws' em => ws' = Function.update ws (e ((Fin.last k).castAdd 2)) y ∧ em = [])
+      (t + y.length + 6) (s + 2 * x.length + 2 * y.length + 3 * k + 18 + (K - (k + 1 + 2))) := by
+  refine ((ComputesTidilyInTimeAndSpace.onWords mark h).extendTapes e).imp
+    (fun _ ws ⟨hx, hb⟩ => ?_)
+    (fun _ ws ws' _ _ ⟨⟨hv, hy⟩, hx⟩ => ⟨?_, hy⟩) le_rfl le_rfl
+  · funext j
+    by_cases hj : j = Fin.natAdd (k + 1) 0
+    · subst hj
+      simp [hx]
+    · rw [Function.update_of_ne hj]
+      exact hb j hj
+  · funext l
+    by_cases hl : l ∈ Set.range e
+    · obtain ⟨j, rfl⟩ := hl
+      have : ws' (e j) = Function.update (fun j => ws (e j)) ((Fin.last k).castAdd 2) y j :=
+        congrFun hv j
+      rw [this]
+      by_cases hj : j = (Fin.last k).castAdd 2
+      · subst hj
+        simp
+      · rw [Function.update_of_ne hj, Function.update_of_ne (e.injective.ne hj)]
+    · rw [hx l hl, Function.update_of_ne fun h => hl ⟨_, h.symm⟩]
+
+/-- Control for a projection from one buffered work word to another. -/
+public abbrev WorkWordProjectionState (Symbol Q : Type*) :=
+  MarkWorkState ⊕ ((((Q × Option Symbol × Bool) ⊕ RewindState) ⊕ RewindWorkState) ⊕ MarkWorkState)
+
+/-- Run a transducer on a buffered word, using a blank destination and one scratch tape.
+The embedding selects the destination, source and scratch in that order. -/
+public noncomputable def Transducer.projectWorkWord {k : ℕ} {Symbol Q : Type*}
+    (τ : Transducer Symbol Q) (mark : Symbol) (e : Fin 3 ↪ Fin k) :
+    MultiTapeTM k Symbol (WorkWordProjectionState Symbol Q) :=
+  (((τ.toTM.seq (rewindInput Symbol)).onWords mark).extendTapes e).freezeInput
+
+/-- Project a buffered word while retaining the source word, the input cursor and all
+unselected work words. The selected heads start and finish at their word origins. -/
+public theorem Transducer.transformsWordsAt_projectWorkWord {k : ℕ} {Symbol Q : Type*}
+    (τ : Transducer Symbol Q) (mark : Symbol) (e : Fin 3 ↪ Fin k)
+    (input : List Symbol) (pos : ℕ) (ws : Fin k → List Symbol)
+    (hdest : ws (e 0) = []) (hscratch : ws (e 2) = []) :
+    let src := ws (e 1)
+    let dst := τ.run τ.q₀ src
+    TransformsWordsAt (τ.projectWorkWord mark e) input pos pos ws
+      (Function.update ws (e 0) dst) []
+      (4 * src.length + dst.length + 14) (2 * src.length + 2 * dst.length + 18 + (k - 3)) := by
+  dsimp only
+  have he := (transformsTapes_onWords_embed (τ.computesTidily (ws (e 1))) mark e).freezeInput
+  have hb : ∀ j : Fin 3, j ≠ 1 → ws (e j) = [] := by
+    intro j hj
+    fin_cases j
+    · exact hdest
+    · exact (hj rfl).elim
+    · exact hscratch
+  have ht := he.wordsAt (x := input) (p := pos) (p' := pos)
+    (fun _ _ => ⟨rfl, hb⟩) fun _ _ _ _ hp ⟨rfl, hw, hem⟩ => ⟨hp, hw, hem⟩
+  exact ht.mono (by omega) (by omega)
 
 section Tapes
 

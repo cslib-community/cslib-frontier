@@ -172,7 +172,7 @@ structure WordComputationalSpecialHVZK (P : ∀ i, SigmaProtocol (X i) (Y i) (T 
     (setup : ℕ → PMF I) (program : I × List Bool × List Bool → ProbComp (List Bool × List Bool))
     (δ : I → ℝ≥0∞) : Prop where
   /-- The word simulator is uniform strict PPT. -/
-  ppt : IsPPTOn (encSimulatorWordInput enc.index) (encPair encBits encBits) program
+  ppt : IsPPTOn (encSimulatorWordInput enc.index) (encProd encBits encBits) program
   /-- The word simulator outputs an encoded accepting conversation with probability at least
   `1 - δ i`. -/
   accepts : ∀ i (y : Y i) (c : C i), 1 - δ i ≤
@@ -247,17 +247,17 @@ theorem isPPT_sendWitnessAdversary (F : PrimeOrderGroupFamily) :
       (sendWitnessAdversary F) where
   choose := by
     let encIdx := (sendWitnessEncoding F).index
-    let encIn := encPair encUnary encIdx
+    let encIn := encProd encUnary encIdx
     have hn : ComputableInPolyTime (fun p : ℕ × ℕ × F.Desc => p.1) encIn encUnary := by fun_prop
     have hp2 : ComputableInPolyTime (fun p : ℕ × ℕ × F.Desc => p.2) encIn encIdx := by fun_prop
     have hd : ComputableInPolyTime (fun (⟨_, _, d⟩ : ℕ × ℕ × F.Desc) => d) encIn F.encDesc :=
       (ComputableInPolyTime.snd encUnary F.encDesc).comp hp2
-    have hword : IsPPTOn encIn (encPair (encPair encBits encBits) encBits)
+    have hword : IsPPTOn encIn (encProd (encProd encBits encBits) encBits)
         fun (⟨n, _, d⟩ : ℕ × ℕ × F.Desc) => F.sampleExp n d >>= fun s =>
           pure (((s % F.order d).bits, F.smul (d, s, F.encode d (F.generator d))),
             (s % F.order d).bits) := by
       refine (F.isPPTOn_sampleExp hn hd).bind_with ?_
-      let encMid := encPair encIn encNat
+      let encMid := encProd encIn encNat
       have hp1 : ComputableInPolyTime (fun q : (ℕ × ℕ × F.Desc) × ℕ => q.1) encMid encIn := by
         fun_prop
       have hd' : ComputableInPolyTime (fun (⟨⟨_, _, d⟩, _⟩ : (ℕ × ℕ × F.Desc) × ℕ) => d)
@@ -292,7 +292,7 @@ theorem isPPT_sendWitnessAdversary (F : PrimeOrderGroupFamily) :
     have ht := encCHVZKGuessInput_commitment_polyTime _ _ hg
     have hst := encCHVZKGuessInput_state_polyTime _ _ hg
     have hbeq : ComputableInPolyTime (fun q : List Bool × List Bool => q.1 == q.2)
-        (encPair encBits encBits) encBool := by fun_prop
+        (encProd encBits encBits) encBool := by fun_prop
     exact (hbeq.comp (ht.prod hst)).isPPTOn
 
 /-- **Sending the witness is not computationally special HVZK with a word simulator** under the
@@ -309,18 +309,18 @@ theorem not_wordComputationalSpecialHVZK_sendWitness (hDL : F.DiscreteLog setup)
   let dlAdv : ℕ → F.Desc × List Bool → ProbComp (List Bool) := fun n input => do
     let c ← ProbComp.uniform Bool
     Prod.fst <$> program ((n, input.1), input.2, encBool c)
-  have hdlAdv : IsPPTOn (encPair encUnary (encPair F.encDesc encBits)) encBits
+  have hdlAdv : IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
       (fun input => dlAdv input.1 input.2) := by
-    let encIn := encPair encUnary (encPair F.encDesc encBits)
+    let encIn := encProd encUnary (encProd F.encDesc encBits)
     have hn : ComputableInPolyTime (fun p : ℕ × F.Desc × List Bool => p.1) encIn encUnary := by
       fun_prop
     have hp2 : ComputableInPolyTime (fun p : ℕ × F.Desc × List Bool => p.2)
-        encIn (encPair F.encDesc encBits) := by fun_prop
+        encIn (encProd F.encDesc encBits) := by fun_prop
     have hd := (ComputableInPolyTime.fst F.encDesc encBits).comp hp2
     have hu := (ComputableInPolyTime.snd F.encDesc encBits).comp hp2
     have hcoin : IsPPTOn encIn encBool (fun _ => ProbComp.uniform Bool) := by ppt
     refine hcoin.bind_with ?_
-    let encMid := encPair encIn encBool
+    let encMid := encProd encIn encBool
     have hp1 : ComputableInPolyTime (fun q : (ℕ × F.Desc × List Bool) × Bool => q.1)
         encMid encIn := by fun_prop
     have hc : ComputableInPolyTime (fun q : (ℕ × F.Desc × List Bool) × Bool => encBool q.2)
@@ -482,7 +482,7 @@ theorem computationalSpecialHVZK_prgWitnessSigma
       prgWitnessEncoding (fun _ => encBool) PMF.pure (prgWitnessSim length) (fun _ => 0) where
   ppt := by
     have hlen := hPRG.polyTime_length
-    let encIn := encPair encUnary (encPair encBits encBits)
+    let encIn := encProd encUnary (encProd encBits encBits)
     have hn : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => length p.1)
         encIn encUnary := hlen.comp (by fun_prop)
     have hsample : IsPPTOn encIn encBits (fun p => BitString.sampleList (length p.1)) := by ppt
@@ -512,9 +512,9 @@ theorem computationalSpecialHVZK_prgWitnessSigma
       let c ← ProbComp.uniform Bool
       (adversary n n).guess state (t, c, ())
     have hD : Probability.IsPPT encBool D := by
-      let encD := encPair encUnary encBits
-      let encW := encPair (encPair encBits encBits) encσ
-      let encT := encPair encD encW
+      let encD := encProd encUnary encBits
+      let encW := encProd (encProd encBits encBits) encσ
+      let encT := encProd encD encW
       have hn : ComputableInPolyTime (fun p : ℕ × List Bool => p.1) encD encUnary := by fun_prop
       have hchoose : IsPPTOn encD encW fun p =>
           (fun out => ((encBool out.1.1, encUnit out.1.2), out.2)) <$>
@@ -525,7 +525,7 @@ theorem computationalSpecialHVZK_prgWitnessSigma
         hlen.comp (by fun_prop)
       -- The guessing stage on the run's data: the security parameter, the saved state, the
       -- commitment word and the challenge bit.
-      have hguess : IsPPTOn (encPair (encPair encT encBits) encBool) encBool
+      have hguess : IsPPTOn (encProd (encProd encT encBits) encBool) encBool
           (fun q : (((ℕ × List Bool) × (List Bool × List Bool) × σ) × List Bool) × Bool =>
             (adversary q.1.1.1.1 q.1.1.1.1).guess q.1.1.2.2 (q.1.2, q.2, ())) := by
         refine (hadv.guess.preprocess (prepare :=
@@ -809,7 +809,7 @@ parameter, state word, commitment, challenge and response words) gives a typed g
 is PPT on `encCHVZKGuessInput`: the typed layout only adds the index, which it may ignore. -/
 example (guess : ℕ → List Bool → List Bool × List Bool × List Bool → ProbComp Bool)
     (hguess : IsPPTOn
-      (encPair encUnary (encPair encBits (encPair encBits (encPair encBits encBits)))) encBool
+      (encProd encUnary (encProd encBits (encProd encBits (encProd encBits encBits)))) encBool
       fun ⟨n, state, conv⟩ => guess n state conv) :
     IsPPTOn (encCHVZKGuessInput enc encBits) encBool fun g =>
       guess g.secParam g.state (enc.commitment g.index g.commitment,
