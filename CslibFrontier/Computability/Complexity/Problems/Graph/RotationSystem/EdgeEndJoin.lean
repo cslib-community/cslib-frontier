@@ -277,9 +277,10 @@ theorem exists_numericalGenusZero_glueMarkerEdges {G : Graph} (r : RotationSyste
       Dart.vertex ((f b).1, true) := by
     rw [← htag false, ← htag true]
     rcases b with ⟨i, _ | _⟩ <;> first | exact hb' | exact hb'.symm
-  obtain ⟨H, s, e', hV, hEdges, hz, he', hstep⟩ := t.exists_numericalGenusZero_deleteNonloopEdge
-    (mergeGraph_endpoints_declared a' b' (mergeGraph_endpoints_declared h k hG))
-    hgenus (f b).1 hnb
+  obtain ⟨H, s, e', hV, hEdges, hz, he', hsurvives, hstep⟩ :=
+    t.exists_numericalGenusZero_deleteNonloopEdge
+      (mergeGraph_endpoints_declared a' b' (mergeGraph_endpoints_declared h k hG))
+      hgenus (f b).1 hnb
   let lift := e'.trans f.symm.toEmbedding
   have hLift (d : Dart H) : f (lift d) = e' d := f.apply_symm_apply _
   have coords (d : Dart H) : d.vertex = names (lift d).vertex ∧ (lift d).2 = d.2 ∧
@@ -288,24 +289,14 @@ theorem exists_numericalGenusZero_glueMarkerEdges {G : Graph} (r : RotationSyste
     rw [← hLift d, hcoords] at hc
     exact ⟨hc.1.symm, hc.2.1, hc.2.2⟩
   have hEdges' : H.edges = (G.relabel names).edges.eraseIdx b.1.val := hgraph ▸ hEdges
-  have hSize : H.edges.length + 1 = G.edges.length := by
-    have := b.1.isLt
-    rw [hEdges', List.length_eraseIdx_of_lt (by simp [Graph.relabel])]
-    simp only [Graph.relabel, List.length_map]; omega
-  let castIndex := finCongr hSize.symm
-  let removed := castIndex b.1
-  have hskipIndex (d : Dart H) : castIndex (lift d).1 = removed.succAbove d.1 := by
-    ext
-    simp only [castIndex, finCongr_apply, Fin.val_cast, (coords d).2.2, Fin.succAbove,
-      Fin.lt_def, Fin.val_castSucc, removed]
-    split_ifs <;> rfl
   have hrange (d : Dart G) : d ∈ Set.range lift ↔ d.1 ≠ b.1 := by
-    have hsurvivor : castIndex d.1 ∈ Set.range removed.succAbove ↔ d.1 ≠ b.1 := by
-      simp [Fin.range_succAbove, removed]
-    rw [← hsurvivor]
-    exact ⟨fun ⟨x, hx⟩ => ⟨x.1, hx ▸ (hskipIndex x).symm⟩, fun ⟨j, hj⟩ =>
-      ⟨(j, d.2), Prod.ext (castIndex.injective ((hskipIndex (j, d.2)).trans hj))
-        (coords (j, d.2)).2.1⟩⟩
+    have h : d ∈ Set.range lift ↔ f d ∈ Set.range e' :=
+      ⟨fun ⟨x, hx⟩ => ⟨x, (hLift x).symm.trans (congrArg f hx)⟩,
+        fun ⟨x, hx⟩ => ⟨x, f.injective ((hLift x).trans hx)⟩⟩
+    rw [h, hsurvives]
+    have val (x : Dart G) : (f x).1.val = x.1.val := rfl
+    apply not_congr
+    rw [← Fin.val_inj, ← Fin.val_inj, val, val]
   have hstep (x y : Dart H) : s.rotate x = y ↔ splice (lift x) = lift y ∨
       ∃ tag, splice (lift x) = (b.1, tag) ∧ splice (b.1, tag) = lift y := by
     simpa only [← hLift, ← htag, hrotate, f.injective.eq_iff] using hstep x y
