@@ -128,8 +128,8 @@ noncomputable def schnorrKnowledgeExtractor (A : MaliciousProver (ℕ × F.Desc)
 
 /-- **Schnorr's knowledge extractor is uniform strict PPT** whenever the prover is. -/
 theorem isPPTOn_schnorrKnowledgeExtractor {A : MaliciousProver (ℕ × F.Desc)}
-    (hA : A.IsPPT (encPair encUnary F.encDesc)) :
-    IsPPTOn (encPair (encPair encUnary F.encDesc) encBits) encBits
+    (hA : A.IsPPT (encProd encUnary F.encDesc)) :
+    IsPPTOn (encProd (encProd encUnary F.encDesc) encBits) encBits
       (F.schnorrKnowledgeExtractor A) :=
   isPPTOn_knowledgeExtractor F.isPPTOn_schnorrSampleChallenge
     F.computableInPolyTime_schnorrExtractWord hA
@@ -195,8 +195,8 @@ noncomputable def schnorrPoKToDLogSolver (A : MaliciousProver (ℕ × F.Desc))
 
 /-- `schnorrPoKToDLogSolver A` is uniform strict PPT whenever `A` is. -/
 theorem isPPTOn_schnorrPoKToDLogSolver {A : MaliciousProver (ℕ × F.Desc)}
-    (hA : A.IsPPT (encPair encUnary F.encDesc)) :
-    IsPPTOn (encPair encUnary (encPair F.encDesc encBits)) encBits
+    (hA : A.IsPPT (encProd encUnary F.encDesc)) :
+    IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
       (fun input => F.schnorrPoKToDLogSolver A input.1 input.2) :=
   (F.isPPTOn_schnorrKnowledgeExtractor hA).preprocess
     (prepare := fun p : ℕ × F.Desc × List Bool => ((p.1, p.2.1), p.2.2)) (by fun_prop)
@@ -294,7 +294,7 @@ theorem DiscreteLog.negligible_schnorrPoKGame {F : PrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} (hDL : F.DiscreteLog setup)
     {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d)
     (hinv : Negligible fun n => (1 / m n : ℝ≥0))
-    {A : MaliciousProver (ℕ × F.Desc)} (hA : A.IsPPT (encPair encUnary F.encDesc)) :
+    {A : MaliciousProver (ℕ × F.Desc)} (hA : A.IsPPT (encProd encUnary F.encDesc)) :
     Negligible fun n => Game.succProbability (F.schnorrPoKGame setup A n) := by
   have hdl := hDL _ (F.isPPTOn_schnorrPoKToDLogSolver hA)
   negligible using fun n => F.succProbability_schnorrPoKGame_le setup A n (m n) (hm0 n) (hm n)
@@ -312,7 +312,7 @@ def schnorrSubChallengeWord : (ℕ × F.Desc) × List Bool × List Bool → List
 theorem computableInPolyTime_schnorrSubChallengeWord :
     ComputableInPolyTime F.schnorrSubChallengeWord
       (encSubChallengeWordInput F.schnorrEncoding.index) encBits := by
-  let encIn := encPair (encPair encUnary F.encDesc) (encPair encBits encBits)
+  let encIn := encProd (encProd encUnary F.encDesc) (encProd encBits encBits)
   have hd : ComputableInPolyTime
       (fun p : (ℕ × F.Desc) × List Bool × List Bool => p.1.2) encIn F.encDesc := by fun_prop
   have hc : ComputableInPolyTime
@@ -374,7 +374,7 @@ theorem efficientSpecialSoundness_andProof_schnorr :
       (fun i => (F.schnorrProbFamily i).andProof (F.schnorrProbFamily i))
       (fun i x y => x.1 • F.generator i.2 = y.1 ∧ x.2 • F.generator i.2 = y.2)
       (F.schnorrEncoding.andProof F.schnorrEncoding)
-      (fun i => encPair (F.encScalar i.2) (F.encScalar i.2))
+      (fun i => encProd (F.encScalar i.2) (F.encScalar i.2))
       (fun i => andExtract (F.schnorrExtract i) (F.schnorrExtract i)) :=
   EfficientSpecialSoundness.andProof rfl (fun _ => rfl)
     F.efficientSpecialSoundness_schnorrProb F.efficientSpecialSoundness_schnorrProb
@@ -463,7 +463,7 @@ theorem computationalSpecialHVZK_andProof_schnorr (setup : ℕ → PMF F.Desc) :
       (fun i => (F.schnorrProbFamily i).andProof (F.schnorrProbFamily i))
       (fun i x y => x.1 • F.generator i.2 = y.1 ∧ x.2 • F.generator i.2 = y.2)
       (F.schnorrEncoding.andProof F.schnorrEncoding)
-      (fun i => encPair (F.encScalar i.2) (F.encScalar i.2))
+      (fun i => encProd (F.encScalar i.2) (F.encScalar i.2))
       (fun n => (setup n).map (n, ·))
       (andSimulator F.schnorrSimulator F.schnorrSimulator)
       (fun _ => 0) where

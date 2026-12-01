@@ -127,20 +127,20 @@ private theorem computableInPolyTime_squaredNorm :
 
 private theorem computableInPolyTime_growthTest :
     ComputableInPolyTime (fun p : RecoveryInput × ColumnCode => growthTest p.1 p.2)
-      (encPair encRecoveryInput encColumnCode) encBool := by
+      (encProd encRecoveryInput encColumnCode) encBool := by
   have hk : ComputableInPolyTime (fun p : RecoveryInput × ColumnCode => (p.1.cliqueSize : ℤ))
-      (encPair encRecoveryInput encColumnCode) encIntBin :=
+      (encProd encRecoveryInput encColumnCode) encIntBin :=
     ComputableInPolyTime.intBin_natCast.comp
       (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
   have hrows := RecoveryInput.computableInPolyTime_signedRows.comp
     (ComputableInPolyTime.fst encRecoveryInput encColumnCode)
   have hnv := computableInPolyTime_squaredNorm.comp (show ComputableInPolyTime
     (fun p : RecoveryInput × ColumnCode => IntTable.powerColumn p.1.signedRows p.2.steps p.2.seed)
-    (encPair encRecoveryInput encColumnCode) (encList encIntBin) by fun_prop)
+    (encProd encRecoveryInput encColumnCode) (encList encIntBin) by fun_prop)
   have hnw := computableInPolyTime_squaredNorm.comp (show ComputableInPolyTime
     (fun p : RecoveryInput × ColumnCode =>
       IntTable.powerColumn p.1.signedRows (p.2.steps + 1) p.2.seed)
-    (encPair encRecoveryInput encColumnCode) (encList encIntBin) by fun_prop)
+    (encProd encRecoveryInput encColumnCode) (encList encIntBin) by fun_prop)
   unfold growthTest
   dsimp only
   simp only [Bool.decide_and]

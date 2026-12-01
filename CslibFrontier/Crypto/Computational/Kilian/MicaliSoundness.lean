@@ -879,7 +879,7 @@ theorem exists_micaliCSProof_of_npRelation [DecidableEq α] {enc : α ↪ List B
       V.PolyTime enc ∧
       (∀ x, V.coins x ≤ c * (Nat.log 2 (enc x).length + 1)) ∧
       (∀ x ρ, ρ.length = V.coins x → (V.queries (x, ρ)).length ≤ d) ∧
-      ComputableInPolyTime compile (encPair enc encBits) encBits ∧
+      ComputableInPolyTime compile (encProd enc encBits) encBits ∧
       (∀ x, x ∈ R.language ↔ ∃ table, V.tableVerifier (x, table) = true) ∧
       (∀ x w, R.IsWitness x w → V.tableVerifier (x, compile (x, w)) = true) ∧
       (∀ x w, R.IsWitness x w →

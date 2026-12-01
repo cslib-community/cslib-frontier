@@ -83,18 +83,18 @@ noncomputable def mdEchoWordScheme : WordSignatureScheme :=
 example : HashAndSign.sign echoSignatureScheme (merkleDamgard xorCompress)
       (encProd encBits encBits ([], [false, false])) [false, true] =
     pure [false, true] := by
-  rw [HashAndSign.sign_encPair]
+  rw [HashAndSign.sign_encProd]
   rfl
 
 -- Verification accepts the matching signature on `[false, true]` and rejects a modified message:
 example : HashAndSign.verify echoSignatureScheme (merkleDamgard xorCompress)
       (encProd encBits encBits ([], [false, false])) [false, true] [false, true] = true := by
-  rw [HashAndSign.verify_encPair]
+  rw [HashAndSign.verify_encProd]
   decide
 
 example : HashAndSign.verify echoSignatureScheme (merkleDamgard xorCompress)
       (encProd encBits encBits ([], [false, false])) [] [false, true] = false := by
-  rw [HashAndSign.verify_encPair]
+  rw [HashAndSign.verify_encProd]
   decide
 
 -- Collision extraction from a forgery log: `[false, false]` and `[]` collide under

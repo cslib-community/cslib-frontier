@@ -221,7 +221,7 @@ theorem exampleTwoEventOrders_mem_LogBoundedIndivisibleOrderMatching :
         (show (⟨1, 2 / 5, [[(0, true)], [(1, true)]], []⟩ : CompoundOrder) ∈
             exampleTwoEventOrders by simp [exampleTwoEventOrders])
     have hord : 3 ≤ (encCompoundOrder ⟨1, 2 / 5, [[(0, true)], [(1, true)]], []⟩).length := by
-      simp only [encCompoundOrder_apply, length_encPair]
+      simp only [encCompoundOrder_apply, length_encProd]
       omega
     omega
   simp only [LogBoundedEvents, hvars, pow_one, one_mul]
@@ -361,10 +361,10 @@ private theorem computableInPolyTime_commonDen :
     apply mapWithInput id'
     have hq : ComputableInPolyTime
         (fun p : List CompoundOrder × CompoundOrder => p.2.quantity.den)
-        (encPair encOrderList encCompoundOrder) encNat := by fun_prop
+        (encProd encOrderList encCompoundOrder) encNat := by fun_prop
     have hp : ComputableInPolyTime
         (fun p : List CompoundOrder × CompoundOrder => p.2.price.den)
-        (encPair encOrderList encCompoundOrder) encNat := by fun_prop
+        (encProd encOrderList encCompoundOrder) encNat := by fun_prop
     exact intBin_natCast.comp (binary_mul' hq hp)
   exact intBin_toNat.comp (intBin_prod.comp hmap)
 
@@ -405,16 +405,16 @@ private theorem computableInPolyTime_stateCount (C c : ℕ) :
 private theorem computableInPolyTime_distinctState :
     ComputableInPolyTime
       (fun p : (List CompoundOrder × ℕ) × ℕ => distinctState p.1.1 p.1.2 p.2)
-      (encPair (encPair encOrderList encNat) encNat) encBool := by
+      (encProd (encProd encOrderList encNat) encNat) encBool := by
   have hvars : ComputableInPolyTime
       (fun p : (List CompoundOrder × ℕ) × ℕ => distinctOrderVars p.1.1)
-      (encPair (encPair encOrderList encNat) encNat) (encList encNat) := by fun_prop
+      (encProd (encProd encOrderList encNat) encNat) (encList encNat) := by fun_prop
   have hidx : ComputableInPolyTime
       (fun p : (List CompoundOrder × ℕ) × ℕ => (distinctOrderVars p.1.1).idxOf p.2)
-      (encPair (encPair encOrderList encNat) encNat) encUnary :=
+      (encProd (encProd encOrderList encNat) encNat) encUnary :=
     idxOfWithInput hvars (snd _ _)
   have hs : ComputableInPolyTime (fun p : (List CompoundOrder × ℕ) × ℕ => p.1.2)
-      (encPair (encPair encOrderList encNat) encNat) encNat := by fun_prop
+      (encProd (encProd encOrderList encNat) encNat) encNat := by fun_prop
   exact (binary_testBit hs hidx).of_enc_eq fun _ => rfl
 
 @[local fun_prop]
@@ -422,36 +422,36 @@ private theorem computableInPolyTime_intOrderPayoff_distinctState :
     ComputableInPolyTime
       (fun p : (List CompoundOrder × ℕ) × CompoundOrder =>
         intOrderPayoff p.2 (distinctState p.1.1 p.1.2))
-      (encPair (encPair encOrderList encNat) encCompoundOrder) encIntBin := by
+      (encProd (encProd encOrderList encNat) encCompoundOrder) encIntBin := by
   have hassign : ComputableInPolyTime
       (fun q : ((List CompoundOrder × ℕ) × CompoundOrder) × ℕ =>
         distinctState q.1.1.1 q.1.1.2 q.2)
-      (encPair (encPair (encPair encOrderList encNat) encCompoundOrder) encNat) encBool :=
+      (encProd (encProd (encProd encOrderList encNat) encCompoundOrder) encNat) encBool :=
     computableInPolyTime_distinctState.comp
       (by fun_prop : ComputableInPolyTime
         (fun q : ((List CompoundOrder × ℕ) × CompoundOrder) × ℕ => (q.1.1, q.2))
-        (encPair (encPair (encPair encOrderList encNat) encCompoundOrder) encNat)
-        (encPair (encPair encOrderList encNat) encNat))
+        (encProd (encProd (encProd encOrderList encNat) encCompoundOrder) encNat)
+        (encProd (encProd encOrderList encNat) encNat))
   have heval (sel : CompoundOrder → CNF ℕ)
       (hsel : ComputableInPolyTime
         (fun p : (List CompoundOrder × ℕ) × CompoundOrder => sel p.2)
-        (encPair (encPair encOrderList encNat) encCompoundOrder) encCNF) :
+        (encProd (encProd encOrderList encNat) encCompoundOrder) encCNF) :
       ComputableInPolyTime
         (fun p : (List CompoundOrder × ℕ) × CompoundOrder =>
           (sel p.2).eval (distinctState p.1.1 p.1.2))
-        (encPair (encPair encOrderList encNat) encCompoundOrder) encBool :=
+        (encProd (encProd encOrderList encNat) encCompoundOrder) encBool :=
     CNF.computableInPolyTime_eval (encV := encNat) hsel hassign
   have heval_cond := heval CompoundOrder.condition (by fun_prop)
   have heval_event := heval CompoundOrder.event (by fun_prop)
   have hqnum : ComputableInPolyTime
       (fun p : (List CompoundOrder × ℕ) × CompoundOrder => p.2.quantity.num)
-      (encPair (encPair encOrderList encNat) encCompoundOrder) encIntBin := by fun_prop
+      (encProd (encProd encOrderList encNat) encCompoundOrder) encIntBin := by fun_prop
   have hpden : ComputableInPolyTime
       (fun p : (List CompoundOrder × ℕ) × CompoundOrder => (p.2.price.den : ℤ))
-      (encPair (encPair encOrderList encNat) encCompoundOrder) encIntBin := by fun_prop
+      (encProd (encProd encOrderList encNat) encCompoundOrder) encIntBin := by fun_prop
   have hpnum : ComputableInPolyTime
       (fun p : (List CompoundOrder × ℕ) × CompoundOrder => p.2.price.num)
-      (encPair (encPair encOrderList encNat) encCompoundOrder) encIntBin := by fun_prop
+      (encProd (encProd encOrderList encNat) encCompoundOrder) encIntBin := by fun_prop
   have hinner := intBin_mul' hqnum (intBin_sub' (ite' heval_event hpden (const 0)) hpnum)
   exact (ite' heval_cond hinner (const 0)).of_enc_eq fun _ => congrArg encIntBin (by
     simp only [intOrderPayoff])
@@ -460,43 +460,43 @@ private theorem computableInPolyTime_scaledAuctioneerPayoff_of_payoff {β : Type
     {encB : β ↪ List Bool} {assign : List CompoundOrder × β → ℕ → Bool}
     (hpay : ComputableInPolyTime
       (fun p : (List CompoundOrder × β) × CompoundOrder => intOrderPayoff p.2 (assign p.1))
-      (encPair (encPair encOrderList encB) encCompoundOrder) encIntBin) :
+      (encProd (encProd encOrderList encB) encCompoundOrder) encIntBin) :
     ComputableInPolyTime
       (fun p : (List CompoundOrder × List Bool) × β =>
         scaledAuctioneerPayoff p.1.1 p.1.2 (assign (p.1.1, p.2)))
-      (encPair (encPair encOrderList encBits) encB) encIntBin := by
+      (encProd (encProd encOrderList encBits) encB) encIntBin := by
   have hsel : ComputableInPolyTime
       (fun p : (List CompoundOrder × List Bool) × β => maskSelect p.1.1 p.1.2)
-      (encPair (encPair encOrderList encBits) encB) encOrderList := by fun_prop
+      (encProd (encProd encOrderList encBits) encB) encOrderList := by fun_prop
   have hmap : ComputableInPolyTime
       (fun p : (List CompoundOrder × List Bool) × β =>
         (maskSelect p.1.1 p.1.2).map fun o =>
           -(((commonDen p.1.1 / (o.quantity.den * o.price.den) : ℕ) : ℤ) *
             intOrderPayoff o (assign (p.1.1, p.2))))
-      (encPair (encPair encOrderList encBits) encB) (encList encIntBin) := by
+      (encProd (encProd encOrderList encBits) encB) (encList encIntBin) := by
     apply mapWithInput hsel
     have hD : ComputableInPolyTime
         (fun q : ((List CompoundOrder × List Bool) × β) × CompoundOrder => commonDen q.1.1.1)
-        (encPair (encPair (encPair encOrderList encBits) encB) encCompoundOrder) encNat := by
+        (encProd (encProd (encProd encOrderList encBits) encB) encCompoundOrder) encNat := by
       fun_prop
     have hq : ComputableInPolyTime
         (fun q : ((List CompoundOrder × List Bool) × β) × CompoundOrder => q.2.quantity.den)
-        (encPair (encPair (encPair encOrderList encBits) encB) encCompoundOrder) encNat := by
+        (encProd (encProd (encProd encOrderList encBits) encB) encCompoundOrder) encNat := by
       fun_prop
     have hp : ComputableInPolyTime
         (fun q : ((List CompoundOrder × List Bool) × β) × CompoundOrder => q.2.price.den)
-        (encPair (encPair (encPair encOrderList encBits) encB) encCompoundOrder) encNat := by
+        (encProd (encProd (encProd encOrderList encBits) encB) encCompoundOrder) encNat := by
       fun_prop
     have hquot : ComputableInPolyTime
         (fun q : ((List CompoundOrder × List Bool) × β) × CompoundOrder =>
           ((commonDen q.1.1.1 / (q.2.quantity.den * q.2.price.den) : ℕ) : ℤ))
-        (encPair (encPair (encPair encOrderList encBits) encB) encCompoundOrder) encIntBin :=
+        (encProd (encProd (encProd encOrderList encBits) encB) encCompoundOrder) encIntBin :=
       intBin_natCast.comp (binary_div' hD (binary_mul' hq hp))
     have harg : ComputableInPolyTime
         (fun q : ((List CompoundOrder × List Bool) × β) × CompoundOrder =>
           ((q.1.1.1, q.1.2), q.2))
-        (encPair (encPair (encPair encOrderList encBits) encB) encCompoundOrder)
-        (encPair (encPair encOrderList encB) encCompoundOrder) := by fun_prop
+        (encProd (encProd (encProd encOrderList encBits) encB) encCompoundOrder)
+        (encProd (encProd encOrderList encB) encCompoundOrder) := by fun_prop
     exact intBin_neg.comp (intBin_mul' hquot (hpay.comp harg))
   exact (intBin_sum.comp hmap).of_enc_eq fun _ => rfl
 
@@ -504,7 +504,7 @@ private theorem computableInPolyTime_scaledAuctioneerPayoff_distinctState :
     ComputableInPolyTime
       (fun p : (List CompoundOrder × List Bool) × ℕ =>
         scaledAuctioneerPayoff p.1.1 p.1.2 (distinctState p.1.1 p.2))
-      (encPair (encPair encOrderList encBits) encNat) encIntBin :=
+      (encProd (encProd encOrderList encBits) encNat) encIntBin :=
   computableInPolyTime_scaledAuctioneerPayoff_of_payoff (assign := fun p => distinctState p.1 p.2)
     computableInPolyTime_intOrderPayoff_distinctState
 
@@ -512,7 +512,7 @@ private theorem computableInPolyTime_scaledAuctioneerPayoff_orderAssignment :
     ComputableInPolyTime
       (fun p : (List CompoundOrder × List Bool) × List Bool =>
         scaledAuctioneerPayoff p.1.1 p.1.2 (orderAssignment p.1.1 p.2))
-      (encPair (encPair encOrderList encBits) encBits) encIntBin :=
+      (encProd (encProd encOrderList encBits) encBits) encIntBin :=
   computableInPolyTime_scaledAuctioneerPayoff_of_payoff (assign := fun p => orderAssignment p.1 p.2)
     computableInPolyTime_intOrderPayoff
 
@@ -785,11 +785,11 @@ private theorem computableInPolyTime_logBoundedDivisibleToLP (C c : ℕ) :
     have hcoeffs : ComputableInPolyTime
         (fun p : List CompoundOrder × ℕ =>
           (List.range p.1.length).map fun j => if j = p.2 then (-1 : ℤ) else 0)
-        (encPair encOrderList encUnary) (encList encIntBin) := by
+        (encProd encOrderList encUnary) (encList encIntBin) := by
       apply mapWithInput (range.comp ((length_list encCompoundOrder).comp (fst _ _)))
       have heq : ComputableInPolyTime
           (fun q : (List CompoundOrder × ℕ) × ℕ => decide (q.2 = q.1.2))
-          (encPair (encPair encOrderList encUnary) encUnary) encBool := by fun_prop
+          (encProd (encProd encOrderList encUnary) encUnary) encBool := by fun_prop
       exact (ite' heq (const (encOut := encIntBin) (-1 : ℤ))
         (const (encOut := encIntBin) (0 : ℤ))).of_enc_eq fun _ => by simp
     exact encLinearInequality_mk_polyTime hcoeffs (const (encOut := encIntBin) (0 : ℤ))
@@ -808,18 +808,18 @@ private theorem computableInPolyTime_logBoundedDivisibleToLP (C c : ℕ) :
     have hcoeffs : ComputableInPolyTime
         (fun p : List CompoundOrder × ℕ =>
           p.1.map fun o => intOrderPayoff o (distinctState p.1 p.2))
-        (encPair encOrderList encUnary) (encList encIntBin) := by
+        (encProd encOrderList encUnary) (encList encIntBin) := by
       apply mapWithInput (fst _ _)
       have harg : ComputableInPolyTime
           (fun q : (List CompoundOrder × ℕ) × CompoundOrder => ((q.1.1, q.1.2), q.2))
-          (encPair (encPair encOrderList encUnary) encCompoundOrder)
-          (encPair (encPair encOrderList encNat) encCompoundOrder) := by
+          (encProd (encProd encOrderList encUnary) encCompoundOrder)
+          (encProd (encProd encOrderList encNat) encCompoundOrder) := by
         have h1 : ComputableInPolyTime
             (fun q : (List CompoundOrder × ℕ) × CompoundOrder => q.1.1)
-            (encPair (encPair encOrderList encUnary) encCompoundOrder) encOrderList := by fun_prop
+            (encProd (encProd encOrderList encUnary) encCompoundOrder) encOrderList := by fun_prop
         have h2 : ComputableInPolyTime
             (fun q : (List CompoundOrder × ℕ) × CompoundOrder => q.1.2)
-            (encPair (encPair encOrderList encUnary) encCompoundOrder) encNat :=
+            (encProd (encProd encOrderList encUnary) encCompoundOrder) encNat :=
           unary_to_binary.comp (by fun_prop)
         exact (h1.prod h2).prod (snd _ _)
       exact computableInPolyTime_intOrderPayoff_distinctState.comp harg
@@ -879,7 +879,7 @@ private def logBoundedIndivVerifier (C c : ℕ) : List CompoundOrder × List Boo
           decide (0 ≤ scaledAuctioneerPayoff O mask (distinctState O s))
 
 private theorem computableInPolyTime_logBoundedIndivVerifier (C c : ℕ) :
-    ComputableInPolyTime (logBoundedIndivVerifier C c) (encPair encOrderList encBits) encBool := by
+    ComputableInPolyTime (logBoundedIndivVerifier C c) (encProd encOrderList encBits) encBool := by
   have hdef : logBoundedIndivVerifier C c = fun x =>
       logBoundedCheck C c x.1 &&
         (List.range x.1.length).any (fun i => x.2.getD i false) &&
@@ -893,8 +893,8 @@ private theorem computableInPolyTime_logBoundedIndivVerifier (C c : ℕ) :
   · apply allWithInput (range.comp ((computableInPolyTime_stateCount C c).comp (fst _ _)))
     have harg : ComputableInPolyTime
         (fun q : (List CompoundOrder × List Bool) × ℕ => (q.1, q.2))
-        (encPair (encPair encOrderList encBits) encUnary)
-        (encPair (encPair encOrderList encBits) encNat) :=
+        (encProd (encProd encOrderList encBits) encUnary)
+        (encProd (encProd encOrderList encBits) encNat) :=
       (fst _ _).prod (unary_to_binary.comp (snd _ _))
     exact intBin_le' (const 0) (computableInPolyTime_scaledAuctioneerPayoff_distinctState.comp harg)
 
@@ -1229,18 +1229,18 @@ private def sigmaTwoVerifier (x : List CompoundOrder × List Bool) : Bool :=
     decide (0 ≤ scaledAuctioneerPayoff x.1 w₁ (orderAssignment x.1 w₂))
 
 private theorem computableInPolyTime_sigmaTwoVerifier :
-    ComputableInPolyTime sigmaTwoVerifier (encPair encOrderList encBits) encBool := by
+    ComputableInPolyTime sigmaTwoVerifier (encProd encOrderList encBits) encBool := by
   have hL : ComputableInPolyTime
       (fun x : List CompoundOrder × List Bool => (encOrderList x.1).length)
-      (encPair encOrderList encBits) encUnary :=
+      (encProd encOrderList encBits) encUnary :=
     (encoding_length encOrderList).comp (fst _ _)
   have hw₁ : ComputableInPolyTime
       (fun x : List CompoundOrder × List Bool => x.2.take (encOrderList x.1).length)
-      (encPair encOrderList encBits) encBits :=
+      (encProd encOrderList encBits) encBits :=
     bitsTakeWithInput (snd _ _) hL
   have hw₂ : ComputableInPolyTime
       (fun x : List CompoundOrder × List Bool => x.2.drop (encOrderList x.1).length)
-      (encPair encOrderList encBits) encBits :=
+      (encProd encOrderList encBits) encBits :=
     bitsDropWithInput (snd _ _) hL
   have hdef : sigmaTwoVerifier = fun x =>
       (List.range x.1.length).any (fun i => (x.2.take (encOrderList x.1).length).getD i false) &&
@@ -1831,17 +1831,17 @@ private theorem sigmaTwoOrders_mem_iff {m : ℕ} (hm : 1 ≤ m) {φ : CNF ℕ}
 
 private theorem computableInPolyTime_sigmaTwoOrders :
     ComputableInPolyTime (fun p : ℕ × CNF ℕ => sigmaTwoOrders p.1 p.2)
-      (encPair encUnary encCNF) encOrderList := by
+      (encProd encUnary encCNF) encOrderList := by
   have hM : ComputableInPolyTime
       (fun p : ℕ × CNF ℕ =>
         (⟨((3 ^ (p.1 + 1) - 5 : ℕ) : ℚ), 1 / 2, [[(modeVar, false)], [(signVar, true)]], []⟩ :
           CompoundOrder))
-      (encPair encUnary encCNF) encCompoundOrder := by
+      (encProd encUnary encCNF) encCompoundOrder := by
     have hpow : ComputableInPolyTime (fun p : ℕ × CNF ℕ => 3 ^ (p.1 + 1))
-        (encPair encUnary encCNF) encNat :=
+        (encProd encUnary encCNF) encNat :=
       binary_pow' (const 3) (unary_add.comp ((fst _ _).prod (const 1)))
     have hq : ComputableInPolyTime (fun p : ℕ × CNF ℕ => ((3 ^ (p.1 + 1) - 5 : ℕ) : ℚ))
-        (encPair encUnary encCNF) encRat :=
+        (encProd encUnary encCNF) encRat :=
       rat_natCast.comp (binary_sub' hpow (const 5))
     exact encCompoundOrder_mk_polyTime hq (const (1 / 2 : ℚ))
       (const [[(modeVar, false)], [(signVar, true)]]) (const [])
@@ -1849,16 +1849,16 @@ private theorem computableInPolyTime_sigmaTwoOrders :
       (fun p : ℕ × CNF ℕ =>
         (⟨2, 1 / 2, [(modeVar, true), (signVar, true)] :: p.2.map ((modeVar, false) :: ·), []⟩ :
           CompoundOrder))
-      (encPair encUnary encCNF) encCompoundOrder := by
+      (encProd encUnary encCNF) encCompoundOrder := by
     have hmap : ComputableInPolyTime
         (fun p : ℕ × CNF ℕ => p.2.map ((modeVar, false) :: ·))
-        (encPair encUnary encCNF) encCNF := by
+        (encProd encUnary encCNF) encCNF := by
       apply mapWithInput (snd _ _)
-      exact (ComputableInPolyTime.cons (encPair encNat encBool)).comp
+      exact (ComputableInPolyTime.cons (encProd encNat encBool)).comp
         ((const (modeVar, false)).prod (snd _ _))
     have hev : ComputableInPolyTime
         (fun p : ℕ × CNF ℕ => [(modeVar, true), (signVar, true)] :: p.2.map ((modeVar, false) :: ·))
-        (encPair encUnary encCNF) encCNF :=
+        (encProd encUnary encCNF) encCNF :=
       (ComputableInPolyTime.cons (encClause encNat)).comp
         ((const [(modeVar, true), (signVar, true)]).prod hmap)
     exact encCompoundOrder_mk_polyTime (const (2 : ℚ)) (const (1 / 2 : ℚ)) hev (const [])
@@ -1870,34 +1870,34 @@ private theorem computableInPolyTime_sigmaTwoOrders :
               CompoundOrder),
            ⟨-((2 * 3 ^ (j + 1) : ℕ) : ℚ), 1 / 2,
               [[(modeVar, false), (Nat.pair 1 j, true)], [(modeVar, true), (signVar, true)]], []⟩])
-      (encPair encUnary encCNF) encOrderList := by
+      (encProd encUnary encCNF) encOrderList := by
     apply flatMapWithInput (range.comp (fst _ _))
     have hqty : ComputableInPolyTime
         (fun q : (ℕ × CNF ℕ) × ℕ => -((2 * 3 ^ (q.2 + 1) : ℕ) : ℚ))
-        (encPair (encPair encUnary encCNF) encUnary) encRat :=
+        (encProd (encProd encUnary encCNF) encUnary) encRat :=
       rat_neg.comp (rat_natCast.comp
         (binary_mul' (const 2) (binary_pow' (const 3) (unary_add.comp ((snd _ _).prod (const 1))))))
     have hxvar : ComputableInPolyTime
         (fun q : (ℕ × CNF ℕ) × ℕ => Nat.pair 1 q.2)
-        (encPair (encPair encUnary encCNF) encUnary) encNat :=
+        (encProd (encProd encUnary encCNF) encUnary) encNat :=
       unary_to_binary.comp (unary_pair.comp ((const 1).prod (snd _ _)))
     have hmkPair (b : Bool) : ComputableInPolyTime
         (fun q : (ℕ × CNF ℕ) × ℕ =>
           (⟨-((2 * 3 ^ (q.2 + 1) : ℕ) : ℚ), 1 / 2,
               [[(modeVar, false), (Nat.pair 1 q.2, b)], [(modeVar, true), (signVar, true)]], []⟩ :
             CompoundOrder))
-        (encPair (encPair encUnary encCNF) encUnary) encCompoundOrder := by
+        (encProd (encProd encUnary encCNF) encUnary) encCompoundOrder := by
       have hcl : ComputableInPolyTime
           (fun q : (ℕ × CNF ℕ) × ℕ => ([(modeVar, false), (Nat.pair 1 q.2, b)] : Clause ℕ))
-          (encPair (encPair encUnary encCNF) encUnary) (encClause encNat) :=
-        (ComputableInPolyTime.cons (encPair encNat encBool)).comp
+          (encProd (encProd encUnary encCNF) encUnary) (encClause encNat) :=
+        (ComputableInPolyTime.cons (encProd encNat encBool)).comp
           ((const (modeVar, false)).prod
-            ((ComputableInPolyTime.cons (encPair encNat encBool)).comp
+            ((ComputableInPolyTime.cons (encProd encNat encBool)).comp
               ((hxvar.prod (const b)).prod (const []))))
       have hev : ComputableInPolyTime
           (fun q : (ℕ × CNF ℕ) × ℕ =>
             ([[(modeVar, false), (Nat.pair 1 q.2, b)], [(modeVar, true), (signVar, true)]] : CNF ℕ))
-          (encPair (encPair encUnary encCNF) encUnary) encCNF :=
+          (encProd (encProd encUnary encCNF) encUnary) encCNF :=
         (ComputableInPolyTime.cons (encClause encNat)).comp
           (hcl.prod (const [[(modeVar, true), (signVar, true)]]))
       exact encCompoundOrder_mk_polyTime hqty (const (1 / 2 : ℚ)) hev (const [])
@@ -1922,8 +1922,8 @@ theorem IndivisibleOrderMatching_sigmaPHard_two :
     trimUniformBlocks (List.replicate 2 p₀) (enc x.1).length (p.eval (enc x.1).length) x.2
   let W (x : α × List Bool) : Bool := !(V₀ (x.1, trim x))
   have hlen_x : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
-      (encPair enc encBits) encUnary := (encoding_length enc).comp (fst _ _)
-  have hW : ComputableInPolyTime W (encPair enc encBits) encBool :=
+      (encProd enc encBits) encUnary := (encoding_length enc).comp (fst _ _)
+  have hW : ComputableInPolyTime W (encProd enc encBits) encBool :=
     bool_not.comp (hV₀.comp ((fst _ _).prod
       (computableInPolyTime_trimUniformBlocks (List.replicate 2 p₀) hlen_x
         ((unary_eval p).comp hlen_x) (snd _ _))))
@@ -1952,7 +1952,7 @@ theorem IndivisibleOrderMatching_sigmaPHard_two :
   have hm_poly : ComputableInPolyTime m enc encUnary :=
     (unary_eval p).comp (encoding_length enc)
   have htab_poly : ComputableInPolyTime tab enc
-      (encList (encList (encPair CookLevin.encVar encBool))) := by
+      (encList (encList (encProd CookLevin.encVar encBool))) := by
     have hc := CookLevin.computableInPolyTime_tableau tm
     have hframe := bitsFrame enc
     unfold tab time
@@ -1983,10 +1983,10 @@ theorem IndivisibleOrderMatching_sigmaPHard_two :
           CookLevin.certWord τ (2 * m a) = u ++ v ∧ (tab a).eval τ = true := by
     have hlen_z : (u ++ v).length = 2 * m a := by simp [hu', hv, two_mul]
     have hrun := (htm (a, u ++ v)).runFrom_initCfg
-    have hlen_enc : (encPair enc encBits (a, u ++ v)).length =
+    have hlen_enc : (encProd enc encBits (a, u ++ v)).length =
         2 * (enc a).length + 2 * m a + 1 := by
-      simp only [length_encPair, encBits_apply, hlen_z]; omega
-    rw [hlen_enc, encPair_apply, encBits_apply] at hrun
+      simp only [length_encProd, encBits_apply, hlen_z]; omega
+    rw [hlen_enc, encProd_apply, encBits_apply] at hrun
     have htab_iff := CookLevin.exists_eval_tableau_iff (tm := tm) (u := delimit (enc a))
       (T := time a) (z := u ++ v)
     change W (a, u ++ v) = true ↔
