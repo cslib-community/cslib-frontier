@@ -649,14 +649,17 @@ origin (MIT, GCS), with no fallback to the other:
 1. restores `.lake/packages` and Mathlib, deletes any root build, and runs
    `scripts/cache/get-missing.sh`, which then downloads a complete set of root outputs for the
    nearest published ancestor (Lean CI only tops up a restored build);
-2. checks out the restored revision, so that commits after it do not add to the build, and
-   builds what the restore left with the targets of Lean CI's `lake build` step, within 30
-   minutes (skipped when the origin restored nothing);
+2. checks out the restored revision and builds what the restore left with the targets of Lean
+   CI's `lake build` step, within 30 minutes (both skipped unless the origin completed the
+   restore);
 3. deletes the root build's `.ltar` archives and runs `publish.py stage` with an empty
    `LAKE_CACHE_DIR`, so that staging packs every archive, as `main` would on each push without
    the archives its `.lake` snapshot carries over.
 
-Each job's summary gives the outcome of the origin, the matched revision and module counts, the
+The build and staging times are those at the restored revision. They exclude the cost of the
+changes since that revision, which a push to `main` restoring from the remote cache would also
+pay: in the first run, five commits behind, that was more than 1,340 modules. Each job's summary
+gives the outcome of the origin, the matched revision and module counts, the
 number of modules compiled, and the staging report; the step durations are the measurements.
 Every measured step is optional, so a failed origin shows in the summary, not in the job's
 result. Each run downloads about 775 MB from each origin (December 2026). The canary informs

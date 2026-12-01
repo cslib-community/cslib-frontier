@@ -82,24 +82,33 @@ jobs:
           set -o pipefail
           rm -rf .lake/build
           scripts/cache/get-missing.sh 2>&1 | tee "$RUNNER_TEMP/restore.log"
-          revision=$(sed -nE 's/^Remote cache: ([0-9a-f]{40}) .*/\1/p' "$RUNNER_TEMP/restore.log" | tail -n 1)
+          # The helper names the matched revision before it downloads, and exits 0 when the
+          # download then fails or times out. Only its `completed` outcome line for the origin
+          # means that the outputs of that revision were restored.
+          revision=
+          if grep -qE '^cslib-frontier cache origin [0-9]+/[0-9]+: completed in ' "$RUNNER_TEMP/restore.log"; then
+            revision=$(sed -nE 's/^Remote cache: ([0-9a-f]{40}) .*/\1/p' "$RUNNER_TEMP/restore.log" | tail -n 1)
+          fi
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
       # The nearest published ancestor is usually a few commits behind, and one of those commits
       # can change a module that much of the library imports: in the first run 1,340 library
       # modules recompiled for that reason and the build did not finish. Building the published
-      # revision itself separates the cost of the restore from that lag. The helper has already
-      # fetched the commit.
+      # revision itself separates the cost of the restore from that lag: the times below exclude
+      # the cost of the changes since the cached revision, which a push to `main` restoring from
+      # the remote cache would also pay, and which a decision to stop saving the root build needs
+      # from elsewhere (the modules that Lean CI compiles after a handoff miss). The helper has
+      # already fetched the commit.
       - name: Check out the restored revision
         if: steps.restore.outputs.revision != ''
         env:
           REVISION: ${{ steps.restore.outputs.revision }}
         run: git checkout --detach "$REVISION"
       # Unpacks the downloaded outputs and compiles what the origin did not provide; skipped when
-      # no revision was restored, since it would compile the library from scratch. The targets are
-      # those of the `lake build` step in lean_action_ci.yml, so the time and the module count are
-      # what a push to `main` would still have to do after such a restore; the remote cache holds
-      # only `CslibFrontier` and `CslibFrontierTests`, which `publish.py stage` maps. No
-      # `--wfail`: this job validates nothing.
+      # the origin did not complete a restore, since it would compile the library from scratch.
+      # The targets are those of the `lake build` step in lean_action_ci.yml, so the time and the
+      # module count cover every target a push to `main` builds; the remote cache holds only
+      # `CslibFrontier` and `CslibFrontierTests`, which `publish.py stage` maps. No `--wfail`:
+      # this job validates nothing.
       - name: Build what the restore left
         id: build
         if: steps.restore.outputs.revision != ''
