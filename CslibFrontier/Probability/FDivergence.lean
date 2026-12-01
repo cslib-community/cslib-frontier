@@ -28,26 +28,39 @@ import Mathlib.Analysis.SpecialFunctions.Sqrt
 /-!
 # Csiszár `f`-divergences for discrete probability distributions
 
-For a nonnegative convex generator `f : ℝ → ℝ` on `[0, ∞)` with recession slope bounded by
-`recTop : ℝ≥0∞` (representing `f'(∞) = lim_{t → ∞} f(t) / t`), the extended Csiszár
-`f`-divergence of discrete distributions `p, q : PMF X` is
-`efDiv f recTop p q = ∑' x, efDivTerm f recTop (p x) (q x)`, where the perspective term
-`efDivTerm f recTop u v` evaluates to `v * ofReal (f (u.toReal / v.toReal))` when `v ≠ 0` and
-`recTop * u` when `v = 0` [PolyanskiyWu2025, §7.1, Definition 7.1, eq. (7.2), Remark 7.1;
-SasonVerdu2016, §II-B, Definition 3, eqs. (34)–(37); Csiszar1967].
+This file provides two layers over discrete probability distributions `p, q : PMF X` on arbitrary
+types `X` (with no `[Fintype X]` or `[MeasurableSpace X]` assumptions):
 
-Working in `ℝ≥0∞` with nonnegative generators avoids signed `tsum` convergence issues and yields
-every core inequality — Gibbs' lower bound, joint convexity under mixtures, Markov-kernel data
-processing, deterministic post-processing, injective invariance, and generator comparison — on
-arbitrary types `X` with no `[Fintype X]` or `[MeasurableSpace X]` assumptions.
+1. **Generalized nonnegative-generator engine (`IsFDivGen`, `efDivTerm`, `efDiv`)**: for any
+   convex nonnegative `f : ℝ → ℝ` on `[0, ∞)` and any recession slope upper bound `recTop : ℝ≥0∞`
+   (`f (t + h) ≤ f t + recTop * h`), `efDiv f recTop p q = ∑' x, efDivTerm f recTop (p x) (q x)`
+   evaluates `v * ofReal (f (u / v))` when `v ≠ 0` and `recTop * u` when `v = 0`. Omitting
+   normalization `f 1 = 0`, right-continuity at `0`, and tightness of `recTop` lets migrated
+   callers share one countable perspective subadditivity (`efDivTerm_tsum_le`) and data-processing
+   engine across both standard divergences and unnormalized or degenerate ones (`hockeyStickGen c`,
+   `hockeyStick ⊤`, and `t ↦ t ^ α` for Rényi moments).
+2. **Standard Csiszár `f`-divergence specialization (`fDivRecSlope`, `IsStdFDivGen`, `stdEFDiv`)**:
+   for nonnegative convex generators normalized at `1` (`f 1 = 0`) that match their right limit at
+   `0` (`lim_{t → 0⁺} f(t) = f(0)`) and weight singular mass (`q x = 0`) by the exact asymptotic
+   slope `fDivRecSlope f = lim_{t → ∞} f(t) / t` (`tendsto_fDivRecSlope`), matching
+   [PolyanskiyWu2025, §7.1, Definition 7.1, eq. (7.2), Remark 7.1, Proposition 7.2(2)–(3), (6);
+   §7.2, Theorem 7.4, Theorem 7.5(a)–(c)] and [SasonVerdu2016, §II-B, Definition 3, eqs. (33)–(37),
+   Remark 1, Proposition 1; §III, eq. (84)] on nonnegative real-valued generators over discrete
+   distributions.
 
 ## Main definitions
 
-* `Cslib.Probability.PMF.IsFDivGen`: admissibility predicate (convexity, nonnegativity on
-  `[0, ∞)`, and recession slope bound `f (t + h) ≤ f t + recTop * h`).
+* `Cslib.Probability.PMF.IsFDivGen`: generalized admissibility predicate (convexity, nonnegativity
+  on `[0, ∞)`, and recession slope upper bound `f (t + h) ≤ f t + recTop * h`).
 * `Cslib.Probability.PMF.efDivTerm`: perspective function `(u, v) ↦ v · f(u / v)` extended by
   `recTop · u` at `v = 0`.
-* `Cslib.Probability.PMF.efDiv`: extended `ℝ≥0∞`-valued Csiszár `f`-divergence on `PMF X`.
+* `Cslib.Probability.PMF.efDiv`: generalized extended `ℝ≥0∞`-valued `f`-divergence on `PMF X`.
+* `Cslib.Probability.PMF.fDivRecSlope`: canonical asymptotic slope `f'(∞) = lim_{t → ∞} f(t) / t`
+  valued in `ℝ≥0∞`.
+* `Cslib.Probability.PMF.IsStdFDivGen`: standard nonnegative real-valued generator predicate
+  (convex, nonnegative on `[0, ∞)`, normalized `f 1 = 0`, and right-continuous at `0`).
+* `Cslib.Probability.PMF.stdEFDiv`: standard extended Csiszár `f`-divergence
+  `efDiv f (fDivRecSlope f) p q`.
 * Canonical generators: `tvGen`, `hockeyStickGen`, `chiSquareGen`, `hellingerSqGen`,
   `jensenShannonGen` (with `InformationTheory.klFun` for KL divergence and `t ↦ t ^ α` for
   `1 ≤ α` Rényi moments).
@@ -56,19 +69,30 @@ arbitrary types `X` with no `[Fintype X]` or `[MeasurableSpace X]` assumptions.
 
 * `Cslib.Probability.PMF.efDivTerm_tsum_le`: countable joint subadditivity of the perspective
   function.
-* `Cslib.Probability.PMF.efDiv_self`, `Cslib.Probability.PMF.efDiv_eq_zero_iff`,
-  `Cslib.Probability.PMF.efDiv_eq_zero_iff_of_strictConvexOn`: vanishing and definiteness
-  [PolyanskiyWu2025, §7.2, Theorem 7.5(a); SasonVerdu2016, §II-B, Proposition 1].
-* `Cslib.Probability.PMF.efDiv_ge_ofReal_one`: Gibbs' lower bound
-  `ofReal (f 1) ≤ efDiv f recTop p q` [PolyanskiyWu2025, §7.2, Theorem 7.5(a);
-  SasonVerdu2016, §II-B, Proposition 1].
-* `Cslib.Probability.PMF.efDiv_mono_gen`: pointwise generator monotonicity
-  `f ≤ c · g ⇒ D_f ≤ c · D_g` [SasonVerdu2016, §III, eq. (84)].
-* `Cslib.Probability.PMF.efDiv_bind_mixture_le`: joint convexity under mixtures
+* `Cslib.Probability.PMF.efDiv_self`, `Cslib.Probability.PMF.efDiv_ge_ofReal_one`,
+  `Cslib.Probability.PMF.efDiv_eq_zero_iff`,
+  `Cslib.Probability.PMF.efDiv_eq_zero_iff_of_strictConvexOn`,
+  `Cslib.Probability.PMF.efDiv_mono_gen`, `Cslib.Probability.PMF.efDiv_bind_mixture_le`,
+  `Cslib.Probability.PMF.efDiv_bind_le`, `Cslib.Probability.PMF.efDiv_map_of_injective`:
+  generalized engine inequalities for migrated callers.
+* `Cslib.Probability.PMF.tendsto_fDivRecSlope`, `Cslib.Probability.PMF.fDivRecSlope_eq_of_tendsto`,
+  `Cslib.Probability.PMF.IsStdFDivGen.isFDivGen`, `Cslib.Probability.PMF.stdEFDiv_eq_efDiv`,
+  `Cslib.Probability.PMF.stdEFDiv_of_disjoint`:
+  checked boundary correspondence at `t → 0⁺` and `t → ∞`, including the disjoint-support formula
+  `stdEFDiv f p q = ofReal (f 0) + fDivRecSlope f`
+  [PolyanskiyWu2025, §7.1, Definition 7.1, eq. (7.2), Remark 7.1, Proposition 7.2(3), eq. (7.12);
+  SasonVerdu2016, §II-B, Definition 3, eqs. (33)–(37)].
+* `Cslib.Probability.PMF.stdEFDiv_self`, `Cslib.Probability.PMF.stdEFDiv_eq_zero_iff`: vanishing
+  and definiteness under strict convexity at `1` [PolyanskiyWu2025, §7.1, Proposition 7.2(2);
+  §7.2, Theorem 7.5(a), p. 120 fn. 2; SasonVerdu2016, §II-B, Proposition 1].
+* `Cslib.Probability.PMF.stdEFDiv_bind_mixture_le`: joint convexity under mixtures
   [PolyanskiyWu2025, §7.2, Theorem 7.5(b)–(c)].
-* `Cslib.Probability.PMF.efDiv_bind_le`, `Cslib.Probability.PMF.efDiv_map_le`,
-  `Cslib.Probability.PMF.efDiv_map_of_injective`: Markov-kernel data processing, post-processing,
-  and injective invariance [PolyanskiyWu2025, §7.2, Theorem 7.4; Csiszar1967].
+* `Cslib.Probability.PMF.stdEFDiv_bind_le`, `Cslib.Probability.PMF.stdEFDiv_map_le`:
+  Markov-kernel data processing and deterministic post-processing
+  [PolyanskiyWu2025, §7.2, Theorem 7.4; Csiszar1967].
+* `Cslib.Probability.PMF.stdEFDiv_mono_gen`: standard pointwise generator monotonicity
+  `f ≤ c · g` on `(0, ∞) ⇒ stdEFDiv f ≤ c · stdEFDiv g` with boundary limits deduced automatically
+  [SasonVerdu2016, §III, eq. (84)].
 * `Cslib.Probability.PMF.efDiv_tvGen_eq_tsum_tsub`,
   `Cslib.Probability.PMF.efDiv_tvGen_eq_ofReal_dist`: identification of total variation distance
   as an `f`-divergence.
@@ -271,11 +295,11 @@ theorem efDivTerm_tsum_le {f : ℝ → ℝ} {recTop : ℝ≥0∞} (hg : IsFDivGe
   rw [hAB] at hsum
   exact (ENNReal.add_le_add_iff_right hB_top).mp hsum
 
-/-! ### Extended `f`-divergence and general theorems -/
+/-! ### Generalized extended `f`-divergence engine -/
 
-/-- Extended Csiszár `f`-divergence `D_f(p ‖ q)` of discrete distributions `p, q : PMF X`,
-valued in `ℝ≥0∞` [PolyanskiyWu2025, §7.1, Definition 7.1, eq. (7.2), Remark 7.1;
-SasonVerdu2016, §II-B, Definition 3, eqs. (34)–(37); Csiszar1967]. -/
+/-- Generalized extended `f`-divergence of discrete distributions `p, q : PMF X`, valued in
+`ℝ≥0∞`, with caller-supplied singular-mass coefficient `recTop`. See `stdEFDiv` for the standard
+specialization using right limits at `0` and the exact asymptotic slope `fDivRecSlope f`. -/
 noncomputable def efDiv (f : ℝ → ℝ) (recTop : ℝ≥0∞) (p q : PMF X) : ℝ≥0∞ :=
   ∑' x, efDivTerm f recTop (p x) (q x)
 
@@ -283,6 +307,17 @@ theorem efDiv_eq_tsum (f : ℝ → ℝ) (recTop : ℝ≥0∞) (p q : PMF X) :
     efDiv f recTop p q = ∑' x, efDivTerm f recTop (p x) (q x) := by
   unfold efDiv
   rfl
+
+/-- Two discrete probability distributions ordered pointwise are equal. -/
+private theorem pmf_eq_of_le {p q : PMF X} (hle : ∀ x, p x ≤ q x) : p = q := by
+  have hdiff : ∑' x, (q x - p x) = 0 := by
+    have hadd : ∑' x, p x + ∑' x, (q x - p x) = ∑' x, q x := by
+      rw [← tsum_add]
+      exact tsum_congr fun x => add_tsub_cancel_of_le (hle x)
+    rw [p.tsum_coe, q.tsum_coe] at hadd
+    exact (ENNReal.add_right_inj ENNReal.one_ne_top).mp (hadd.trans (add_zero 1).symm)
+  ext x
+  exact le_antisymm (hle x) (tsub_eq_zero_iff_le.mp (tsum_eq_zero_iff.mp hdiff x))
 
 /-- Any generator satisfying `f 1 = 0` assigns divergence `0` to identical distributions. -/
 theorem efDiv_self {f : ℝ → ℝ} (hf1 : f 1 = 0) (recTop : ℝ≥0∞) (p : PMF X) :
@@ -294,8 +329,8 @@ theorem efDiv_self {f : ℝ → ℝ} (hf1 : f 1 = 0) (recTop : ℝ≥0∞) (p : 
   · rw [efDivTerm_of_ne_zero f recTop hx,
       div_self (ENNReal.toReal_pos hx (p.apply_ne_top x)).ne', hf1, ENNReal.ofReal_zero, mul_zero]
 
-/-- **Gibbs' lower bound** for `f`-divergences [PolyanskiyWu2025, §7.2, Theorem 7.5(a);
-SasonVerdu2016, §II-B, Proposition 1]: `ENNReal.ofReal (f 1) ≤ efDiv f recTop p q`. -/
+/-- Lower bound `ENNReal.ofReal (f 1) ≤ efDiv f recTop p q` for any generalized nonnegative
+convex generator `(f, recTop)` (allowing unnormalized `f 1 > 0`). -/
 theorem efDiv_ge_ofReal_one {f : ℝ → ℝ} {recTop : ℝ≥0∞} (hg : IsFDivGen f recTop)
     (p q : PMF X) : ENNReal.ofReal (f 1) ≤ efDiv f recTop p q := by
   have h := efDivTerm_tsum_le hg (u := p) (v := q)
@@ -303,8 +338,8 @@ theorem efDiv_ge_ofReal_one {f : ℝ → ℝ} {recTop : ℝ≥0∞} (hg : IsFDiv
   simpa only [efDiv, p.tsum_coe, q.tsum_coe, efDivTerm_of_ne_zero f recTop one_ne_zero,
     ENNReal.toReal_one, div_one, one_mul] using h
 
-/-- **Definiteness**: if `f ≥ 0` on `[0, ∞)` vanishes only at `1`, then `efDiv f recTop p q = 0`
-if and only if `p = q`. -/
+/-- Definiteness for the generalized engine: if `f ≥ 0` on `[0, ∞)` vanishes only at `1`, then
+`efDiv f recTop p q = 0 ↔ p = q`. -/
 theorem efDiv_eq_zero_iff {f : ℝ → ℝ} {recTop : ℝ≥0∞} (hf_nn : ∀ t, 0 ≤ t → 0 ≤ f t)
     (hf1 : f 1 = 0) (hf0 : ∀ t, 0 ≤ t → f t = 0 → t = 1) (p q : PMF X) :
     efDiv f recTop p q = 0 ↔ p = q := by
@@ -326,18 +361,10 @@ theorem efDiv_eq_zero_iff {f : ℝ → ℝ} {recTop : ℝ≥0∞} (hf_nn : ∀ t
     rcases eq_or_ne (q x) 0 with hq0 | hq0
     · simp [hq0]
     · exact (hsupp x hq0).ge
-  have hdiff : ∑' x, (p x - q x) = 0 := by
-    have hadd : ∑' x, q x + ∑' x, (p x - q x) = ∑' x, p x := by
-      rw [← tsum_add]
-      exact tsum_congr fun x => add_tsub_cancel_of_le (hle x)
-    rw [p.tsum_coe, q.tsum_coe] at hadd
-    exact (ENNReal.add_right_inj ENNReal.one_ne_top).mp (hadd.trans (add_zero 1).symm)
-  ext x
-  exact le_antisymm (tsub_eq_zero_iff_le.mp (tsum_eq_zero_iff.mp hdiff x)) (hle x)
+  exact (pmf_eq_of_le hle).symm
 
-/-- Definiteness for strictly convex nonnegative generators with `f 1 = 0`
-[PolyanskiyWu2025, §7.2, Theorem 7.5(a); SasonVerdu2016, §II-B, Proposition 1]:
-`efDiv f recTop p q = 0 ↔ p = q`. -/
+/-- Definiteness for the generalized engine under global strict convexity on `[0, ∞)` with
+`f ≥ 0` and `f 1 = 0`. See `stdEFDiv_eq_zero_iff` for strict convexity at `1` alone. -/
 theorem efDiv_eq_zero_iff_of_strictConvexOn {f : ℝ → ℝ} {recTop : ℝ≥0∞}
     (hf : StrictConvexOn ℝ (Set.Ici 0) f) (hf_nn : ∀ t, 0 ≤ t → 0 ≤ f t) (hf1 : f 1 = 0)
     (p q : PMF X) : efDiv f recTop p q = 0 ↔ p = q := by
@@ -348,8 +375,8 @@ theorem efDiv_eq_zero_iff_of_strictConvexOn {f : ℝ → ℝ} {recTop : ℝ≥0�
   simp only [smul_eq_mul, hft, hf1, mul_zero, add_zero] at hlt
   exact (hf_nn _ (by linarith)).not_gt hlt
 
-/-- **Pointwise generator monotonicity** [SasonVerdu2016, §III, eq. (84)]: if `f t ≤ c * g t` for
-all `t ≥ 0` (with `0 ≤ c`) and `recF ≤ ENNReal.ofReal c * recG`, then
+/-- Pointwise generator monotonicity for the generalized engine: if `f t ≤ c * g t` for all
+`t ≥ 0` (with `0 ≤ c`) and `recF ≤ ENNReal.ofReal c * recG`, then
 `efDiv f recF p q ≤ ENNReal.ofReal c * efDiv g recG p q`. -/
 theorem efDiv_mono_gen {f g : ℝ → ℝ} {recF recG : ℝ≥0∞} {c : ℝ} (hc : 0 ≤ c)
     (hfg : ∀ t, 0 ≤ t → f t ≤ c * g t) (hrec : recF ≤ ENNReal.ofReal c * recG)
@@ -368,8 +395,8 @@ theorem efDiv_mono_gen {f g : ℝ → ℝ} {recF recG : ℝ≥0∞} {c : ℝ} (h
       _ = ENNReal.ofReal c * (q x * ENNReal.ofReal (g ((p x).toReal / (q x).toReal))) := by
           rw [ENNReal.ofReal_mul hc]; ring
 
-/-- **Joint convexity under mixtures** [PolyanskiyWu2025, §7.2, Theorem 7.5(b)–(c)]: for any
-mixing distribution `μ : PMF ι` and families `p, q : ι → PMF X`,
+/-- Joint convexity under mixtures for the generalized engine: for any mixing distribution
+`μ : PMF ι` and families `p, q : ι → PMF X`,
 `efDiv f recTop (μ.bind p) (μ.bind q) ≤ ∑' i, μ i * efDiv f recTop (p i) (q i)`. -/
 theorem efDiv_bind_mixture_le {f : ℝ → ℝ} {recTop : ℝ≥0∞} (hg : IsFDivGen f recTop)
     (μ : PMF ι) (p q : ι → PMF X) :
@@ -393,8 +420,8 @@ theorem efDiv_bind_mixture_le {f : ℝ → ℝ} {recTop : ℝ≥0∞} (hg : IsFD
     _ = ∑' i, μ i * efDiv f recTop (p i) (q i) :=
         tsum_congr fun i => ENNReal.tsum_mul_left
 
-/-- **Markov-kernel data processing inequality** [PolyanskiyWu2025, §7.2, Theorem 7.4;
-Csiszar1967]: applying a shared Markov kernel `K : X → PMF Y` cannot increase `efDiv f recTop`. -/
+/-- Markov-kernel data processing inequality for the generalized engine: applying a shared
+Markov kernel `K : X → PMF Y` cannot increase `efDiv f recTop`. -/
 theorem efDiv_bind_le {f : ℝ → ℝ} {recTop : ℝ≥0∞} (hg : IsFDivGen f recTop)
     (p q : PMF X) (K : X → PMF Y) :
     efDiv f recTop (p.bind K) (q.bind K) ≤ efDiv f recTop p q := by
@@ -416,12 +443,6 @@ theorem efDiv_bind_le {f : ℝ → ℝ} {recTop : ℝ≥0∞} (hg : IsFDivGen f 
     _ = efDiv f recTop p q :=
         tsum_congr fun x => by rw [ENNReal.tsum_mul_right, (K x).tsum_coe, one_mul]
 
-/-- Deterministic post-processing cannot increase `efDiv f recTop`. -/
-theorem efDiv_map_le {f : ℝ → ℝ} {recTop : ℝ≥0∞} (hg : IsFDivGen f recTop)
-    (p q : PMF X) (g : X → Y) :
-    efDiv f recTop (p.map g) (q.map g) ≤ efDiv f recTop p q := by
-  simpa only [_root_.PMF.bind_pure_comp] using efDiv_bind_le hg p q (_root_.PMF.pure ∘ g)
-
 /-- Injective relabeling preserves `efDiv f recTop` for any generator `(f, recTop)`. -/
 theorem efDiv_map_of_injective (f : ℝ → ℝ) (recTop : ℝ≥0∞) (p q : PMF X)
     {g : X → Y} (hg : Function.Injective g) :
@@ -432,6 +453,292 @@ theorem efDiv_map_of_injective (f : ℝ → ℝ) (recTop : ℝ≥0∞) (p q : PM
   rw [efDiv, efDiv, ← hg.tsum_eq fun y hy => by_contra fun hnot => by
     exact hy (by dsimp only; rw [hzero p y hnot, hzero q y hnot, efDivTerm_zero_right, mul_zero])]
   exact tsum_congr fun x => by rw [map_apply_of_injective p hg x, map_apply_of_injective q hg x]
+
+/-! ### Standard Csiszár `f`-divergence specialization -/
+
+/-- Canonical asymptotic slope `f'(∞) = lim_{t → ∞} f(t) / t ∈ [0, ∞]` of a convex nonnegative
+generator `f` on `[0, ∞)`, defined as the supremum of secant slopes `(f t - f 1) / (t - 1)` for
+`t > 1` [PolyanskiyWu2025, §7.1, Definition 7.1, eq. (7.2), Remark 7.1;
+SasonVerdu2016, §II-B, eq. (35)]. -/
+noncomputable def fDivRecSlope (f : ℝ → ℝ) : ℝ≥0∞ :=
+  ⨆ t : Set.Ioi (1 : ℝ), ENNReal.ofReal ((f t - f 1) / (t - 1))
+
+/-- Standard admissibility predicate for a nonnegative real-valued Csiszár `f`-divergence
+generator on `[0, ∞)` [PolyanskiyWu2025, §7.1, Definition 7.1, Proposition 7.2(6);
+SasonVerdu2016, §II-B, Definition 3, eq. (33), Remark 1]: `f` is convex and nonnegative on
+`[0, ∞)`, normalized at `1` (`f 1 = 0`), and continuous from the right at `0`
+(`lim_{t → 0⁺} f(t) = f(0)`), ruling out upward jumps at `0`. -/
+structure IsStdFDivGen (f : ℝ → ℝ) : Prop where
+  convexOn : ConvexOn ℝ (Set.Ici 0) f
+  nonneg : ∀ t, 0 ≤ t → 0 ≤ f t
+  map_one : f 1 = 0
+  tendsto_zero : Filter.Tendsto f (nhdsWithin 0 (Set.Ioi 0)) (nhds (f 0))
+
+private theorem secant_mono_Ioi_one {f : ℝ → ℝ} (hconv : ConvexOn ℝ (Set.Ici 0) f)
+    {x y : ℝ} (hx : 1 < x) (hxy : x ≤ y) :
+    (f x - f 1) / (x - 1) ≤ (f y - f 1) / (y - 1) :=
+  hconv.secant_mono (Set.mem_Ici.mpr zero_le_one) (Set.mem_Ici.mpr (by linarith))
+    (Set.mem_Ici.mpr (by linarith)) (ne_of_gt hx) (ne_of_gt (hx.trans_le hxy)) hxy
+
+/-- **Asymptotic slope limit** [PolyanskiyWu2025, §7.1, Definition 7.1, eq. (7.2), Remark 7.1;
+SasonVerdu2016, §II-B, eq. (35)]: for any convex nonnegative `f` on `[0, ∞)`,
+`ENNReal.ofReal (f t / t) → fDivRecSlope f` as `t → ∞`. -/
+theorem tendsto_fDivRecSlope {f : ℝ → ℝ} (hconv : ConvexOn ℝ (Set.Ici 0) f)
+    (hnn : ∀ t, 0 ≤ t → 0 ≤ f t) :
+    Filter.Tendsto (fun t : ℝ => ENNReal.ofReal (f t / t)) Filter.atTop
+      (nhds (fDivRecSlope f)) := by
+  set s : ℝ → ℝ := fun t => (f t - f 1) / (t - 1)
+  have hrel (t : ℝ) (ht : 1 < t) : f t / t = s t * (1 - 1 / t) + f 1 / t := by
+    dsimp only [s]; field_simp [show t ≠ 0 by linarith, show t - 1 ≠ 0 by linarith]; ring
+  by_cases hbdd : BddAbove (s '' Set.Ioi 1)
+  · set L : ℝ := sSup (s '' Set.Ioi 1)
+    have hne : (s '' Set.Ioi 1).Nonempty := ⟨s 2, 2, one_lt_two, rfl⟩
+    have hs_tend : Filter.Tendsto s Filter.atTop (nhds L) := by
+      rw [Metric.tendsto_atTop]
+      intro ε hε
+      obtain ⟨_, ⟨t₀, ht₀, rfl⟩, hlt⟩ := exists_lt_of_lt_csSup hne (sub_lt_self L hε)
+      refine ⟨t₀, fun t ht => ?_⟩
+      rw [Real.dist_eq, abs_lt]
+      constructor <;>
+        linarith [secant_mono_Ioi_one hconv ht₀ ht, le_csSup hbdd ⟨t, ht₀.trans_le ht, rfl⟩]
+    have hft_tend : Filter.Tendsto (fun t : ℝ => f t / t) Filter.atTop (nhds L) := by
+      have hcomb : Filter.Tendsto (fun t : ℝ => s t * (1 - 1 / t) + f 1 / t) Filter.atTop
+          (nhds (L * (1 - 0) + 0)) :=
+        (hs_tend.mul (tendsto_const_nhds.sub (tendsto_const_nhds.div_atTop Filter.tendsto_id))).add
+          (tendsto_const_nhds.div_atTop Filter.tendsto_id)
+      rw [sub_zero, mul_one, add_zero] at hcomb
+      exact hcomb.congr' ((Filter.eventually_gt_atTop (1 : ℝ)).mono fun t ht => (hrel t ht).symm)
+    have hslope_eq : fDivRecSlope f = ENNReal.ofReal L := le_antisymm
+      (iSup_le fun t => ENNReal.ofReal_le_ofReal (le_csSup hbdd ⟨t.val, t.property, rfl⟩))
+      (le_of_tendsto ((ENNReal.continuous_ofReal.tendsto L).comp hs_tend)
+        ((Filter.eventually_gt_atTop (1 : ℝ)).mono fun t ht =>
+          le_iSup (fun x : Set.Ioi (1 : ℝ) => ENNReal.ofReal (s x.val)) ⟨t, ht⟩))
+    rw [hslope_eq]
+    exact (ENNReal.continuous_ofReal.tendsto L).comp hft_tend
+  · have hs_top : Filter.Tendsto s Filter.atTop Filter.atTop := by
+      rw [Filter.tendsto_atTop_atTop]
+      intro M
+      obtain ⟨_, ⟨t₀, ht₀, rfl⟩, hlt⟩ := not_bddAbove_iff.mp hbdd M
+      exact ⟨t₀, fun t ht => hlt.le.trans (secant_mono_Ioi_one hconv ht₀ ht)⟩
+    have hft_top : Filter.Tendsto (fun t : ℝ => f t / t) Filter.atTop Filter.atTop := by
+      refine Filter.tendsto_atTop_mono' Filter.atTop ?_
+        (Filter.Tendsto.atTop_div_const two_pos hs_top)
+      filter_upwards [Filter.eventually_ge_atTop (2 : ℝ),
+        hs_top.eventually_ge_atTop 0] with t ht2 hs0
+      rw [hrel t (by linarith)]
+      have hf1 : 0 ≤ f 1 / t := div_nonneg (hnn 1 zero_le_one) (by linarith)
+      nlinarith [one_div_le_one_div_of_le two_pos ht2]
+    have hslope_eq_top : fDivRecSlope f = ⊤ := by
+      refine eq_top_iff.mpr (le_of_forall_lt fun a ha => ?_)
+      obtain ⟨_, ⟨t₀, ht₀, rfl⟩, hlt⟩ := not_bddAbove_iff.mp hbdd a.toReal
+      refine lt_of_lt_of_le ?_
+        (le_iSup (fun x : Set.Ioi (1 : ℝ) => ENNReal.ofReal (s x.val)) ⟨t₀, ht₀⟩)
+      rw [← ENNReal.ofReal_toReal ha.ne]
+      exact (ENNReal.ofReal_lt_ofReal_iff (lt_of_le_of_lt ENNReal.toReal_nonneg hlt)).mpr hlt
+    rw [hslope_eq_top, ENNReal.tendsto_nhds_top_iff_nnreal]
+    intro b
+    filter_upwards [hft_top.eventually_gt_atTop (b : ℝ)] with t ht
+    exact (ENNReal.ofReal_coe_nnreal (p := b)).symm.trans_lt
+      ((ENNReal.ofReal_lt_ofReal_iff (lt_of_le_of_lt b.coe_nonneg ht)).mpr ht)
+
+/-- Uniqueness characterization of `fDivRecSlope`: if `ENNReal.ofReal (f t / t) → r` as `t → ∞`,
+then `fDivRecSlope f = r`. -/
+theorem fDivRecSlope_eq_of_tendsto {f : ℝ → ℝ} {r : ℝ≥0∞} (hconv : ConvexOn ℝ (Set.Ici 0) f)
+    (hnn : ∀ t, 0 ≤ t → 0 ≤ f t)
+    (hr : Filter.Tendsto (fun t : ℝ => ENNReal.ofReal (f t / t)) Filter.atTop (nhds r)) :
+    fDivRecSlope f = r :=
+  tendsto_nhds_unique (tendsto_fDivRecSlope hconv hnn) hr
+
+/-- Every standard generator `f` is admissible for the generalized engine with its exact
+asymptotic slope `fDivRecSlope f`. -/
+theorem IsStdFDivGen.isFDivGen {f : ℝ → ℝ} (hf : IsStdFDivGen f) :
+    IsFDivGen f (fDivRecSlope f) where
+  convexOn := hf.convexOn
+  nonneg := hf.nonneg
+  recTop_le := fun t h ht hh => by
+    rcases hh.eq_or_lt with rfl | hh_pos
+    · simp
+    rcases eq_or_ne (fDivRecSlope f) ⊤ with htop | hfin
+    · rw [htop, ENNReal.top_mul (ENNReal.ofReal_pos.mpr hh_pos).ne', add_top]
+      exact le_top
+    set L : ℝ := (fDivRecSlope f).toReal
+    have hL_nn : 0 ≤ L := ENNReal.toReal_nonneg
+    have hL_ofReal : ENNReal.ofReal L = fDivRecSlope f := ENNReal.ofReal_toReal hfin
+    have hft_tend : Filter.Tendsto (fun u : ℝ => f u / u) Filter.atTop (nhds L) := by
+      have h1 := (ENNReal.continuousAt_toReal hfin).tendsto.comp
+        (tendsto_fDivRecSlope hf.convexOn hf.nonneg)
+      refine h1.congr' ((Filter.eventually_gt_atTop (0 : ℝ)).mono fun u hu => ?_)
+      exact ENNReal.toReal_ofReal (div_nonneg (hf.nonneg u hu.le) hu.le)
+    have hsec_tend : Filter.Tendsto (fun u : ℝ => (f u - f t) / (u - t)) Filter.atTop (nhds L) := by
+      have hdiv_ut : Filter.Tendsto (fun u : ℝ => 1 - t / u) Filter.atTop (nhds (1 : ℝ)) := by
+        simpa only [sub_zero, id_eq] using
+          tendsto_const_nhds.sub (tendsto_const_nhds.div_atTop (a := t) Filter.tendsto_id)
+      have hsub_atTop : Filter.Tendsto (fun u : ℝ => u - t) Filter.atTop Filter.atTop :=
+        Filter.tendsto_atTop_add_const_right Filter.atTop (-t) Filter.tendsto_id
+      have hcomb : Filter.Tendsto
+          (fun u : ℝ => (f u / u) / (1 - t / u) - f t / (u - t)) Filter.atTop
+          (nhds (L / 1 - 0)) :=
+        (hft_tend.div hdiv_ut one_ne_zero).sub (tendsto_const_nhds.div_atTop hsub_atTop)
+      rw [div_one, sub_zero] at hcomb
+      refine hcomb.congr' ((Filter.eventually_gt_atTop (t + 1)).mono fun u hu => ?_)
+      have hu0 : u ≠ 0 := by linarith
+      have hut : u - t ≠ 0 := by linarith
+      field_simp [hu0, hut]
+    have hle_L : (f (t + h) - f t) / h ≤ L := by
+      refine ge_of_tendsto hsec_tend ((Filter.eventually_gt_atTop (t + h)).mono fun u hu => ?_)
+      have hsec := hf.convexOn.secant_mono (Set.mem_Ici.mpr ht)
+        (Set.mem_Ici.mpr (add_nonneg ht hh_pos.le)) (Set.mem_Ici.mpr (by linarith))
+        (by linarith) (by linarith) hu.le
+      simpa only [add_sub_cancel_left] using hsec
+    have hsub : f (t + h) ≤ f t + L * h := by linarith [(div_le_iff₀ hh_pos).mp hle_L]
+    rw [← hL_ofReal, ← ENNReal.ofReal_mul hL_nn,
+      ← ENNReal.ofReal_add (hf.nonneg t ht) (mul_nonneg hL_nn hh_pos.le)]
+    exact ENNReal.ofReal_le_ofReal hsub
+
+/-- Standard extended Csiszár `f`-divergence `D_f(p ‖ q)` of discrete distributions `p, q : PMF X`,
+evaluating `efDiv f (fDivRecSlope f) p q` with the canonical asymptotic slope
+`f'(∞) = lim_{t → ∞} f(t) / t` on the singular mass `q x = 0` [PolyanskiyWu2025, §7.1,
+Definition 7.1, eq. (7.2), Remark 7.1; SasonVerdu2016, §II-B, Definition 3, eqs. (33)–(37)]. -/
+noncomputable def stdEFDiv (f : ℝ → ℝ) (p q : PMF X) : ℝ≥0∞ :=
+  efDiv f (fDivRecSlope f) p q
+
+theorem stdEFDiv_eq_efDiv (f : ℝ → ℝ) (p q : PMF X) :
+    stdEFDiv f p q = efDiv f (fDivRecSlope f) p q := by
+  unfold stdEFDiv
+  rfl
+
+/-- **Disjoint-support evaluation** [PolyanskiyWu2025, §7.1, Proposition 7.2(3), eq. (7.12);
+SasonVerdu2016, §II-B, eq. (37)]: when `p` and `q` have disjoint supports,
+`stdEFDiv f p q = ENNReal.ofReal (f 0) + fDivRecSlope f`. Together with `IsStdFDivGen.tendsto_zero`
+and `tendsto_fDivRecSlope`, this certifies exact agreement with `f(0⁺) + f'(∞)` at both support
+boundaries. -/
+theorem stdEFDiv_of_disjoint (f : ℝ → ℝ) {p q : PMF X} (hd : Disjoint p.support q.support) :
+    stdEFDiv f p q = ENNReal.ofReal (f 0) + fDivRecSlope f := by
+  have hpt (x : X) :
+      efDivTerm f (fDivRecSlope f) (p x) (q x) =
+        q x * ENNReal.ofReal (f 0) + fDivRecSlope f * p x := by
+    rcases eq_or_ne (q x) 0 with hqx | hqx
+    · simp [hqx]
+    · have hpx : p x = 0 :=
+        (_root_.PMF.apply_eq_zero_iff p x).mpr fun hp =>
+          Set.disjoint_left.mp hd hp ((_root_.PMF.mem_support_iff q x).mpr hqx)
+      simp [efDivTerm_of_ne_zero _ _ hqx, hpx]
+  rw [stdEFDiv, efDiv_eq_tsum, tsum_congr hpt, tsum_add, ENNReal.tsum_mul_right,
+    ENNReal.tsum_mul_left, q.tsum_coe, p.tsum_coe, one_mul, mul_one]
+
+/-- Any standard generator assigns divergence `0` to identical distributions
+[PolyanskiyWu2025, §7.1, Proposition 7.2(2); §7.2, Theorem 7.5(a)]. -/
+theorem stdEFDiv_self {f : ℝ → ℝ} (hf : IsStdFDivGen f) (p : PMF X) :
+    stdEFDiv f p p = 0 :=
+  efDiv_self hf.map_one (fDivRecSlope f) p
+
+/-- **Definiteness under strict convexity at `1`** [PolyanskiyWu2025, §7.2, Theorem 7.5(a),
+p. 120 fn. 2; SasonVerdu2016, §II-B, Proposition 1]: if `f` is a standard generator that is
+strictly convex at `1` on `(0, ∞)`, then `stdEFDiv f p q = 0 ↔ p = q`. -/
+theorem stdEFDiv_eq_zero_iff {f : ℝ → ℝ} (hf : IsStdFDivGen f)
+    (hstrict : ∀ s t a b : ℝ, 0 < s → 0 < t → s ≠ t → 0 < a → 0 < b → a + b = 1 →
+      a * s + b * t = 1 → f 1 < a * f s + b * f t)
+    (p q : PMF X) : stdEFDiv f p q = 0 ↔ p = q := by
+  refine ⟨fun h => ?_, fun h => h ▸ stdEFDiv_self hf p⟩
+  have hside : (∀ s, 0 ≤ s → s < 1 → 0 < f s) ∨ (∀ t, 1 < t → 0 < f t) := by
+    by_contra hnot
+    push Not at hnot
+    obtain ⟨⟨s₀, hs₀_nn, hs₀_lt, hfs₀⟩, ⟨t₀, ht₀_gt, hft₀⟩⟩ := hnot
+    have hfs₀_eq : f s₀ = 0 := le_antisymm hfs₀ (hf.nonneg s₀ hs₀_nn)
+    have hft₀_eq : f t₀ = 0 := le_antisymm hft₀ (hf.nonneg t₀ (by linarith))
+    let s : ℝ := (s₀ + 1) / 2
+    have hfs_le : f s ≤ 0 := by
+      have hconv := hf.convexOn.2 hs₀_nn zero_le_one (by norm_num : (0 : ℝ) ≤ 1 / 2)
+        (by norm_num : (0 : ℝ) ≤ 1 / 2) (by norm_num)
+      simp only [smul_eq_mul, hfs₀_eq, hf.map_one, mul_zero, add_zero] at hconv
+      simpa only [s, show (1 / 2 : ℝ) * s₀ + (1 / 2) * 1 = (s₀ + 1) / 2 by ring] using hconv
+    have hfs_eq : f s = 0 := le_antisymm hfs_le (hf.nonneg s (by dsimp only [s]; linarith))
+    have hden : 0 < t₀ - s := by dsimp only [s]; linarith
+    have hlt := hstrict s t₀ ((t₀ - 1) / (t₀ - s)) ((1 - s) / (t₀ - s))
+      (by dsimp only [s]; linarith) (by linarith) (by dsimp only [s]; linarith)
+      (div_pos (by linarith) hden) (div_pos (by dsimp only [s]; linarith) hden)
+      (by field_simp [hden.ne']; ring) (by field_simp [hden.ne']; ring)
+    rw [hf.map_one, hfs_eq, hft₀_eq, mul_zero, mul_zero, add_zero] at hlt
+    exact lt_irrefl 0 hlt
+  have hterm : ∀ x, efDivTerm f (fDivRecSlope f) (p x) (q x) = 0 := tsum_eq_zero_iff.mp h
+  have hle_zero (x : X) (hqx : q x ≠ 0) : f ((p x).toReal / (q x).toReal) ≤ 0 := by
+    have hx := hterm x
+    rw [efDivTerm_of_ne_zero _ _ hqx, mul_eq_zero] at hx
+    exact ENNReal.ofReal_eq_zero.mp (hx.resolve_left hqx)
+  rcases hside with hleft | hright
+  · refine (pmf_eq_of_le fun x => ?_).symm
+    rcases eq_or_ne (q x) 0 with hqx | hqx
+    · simp [hqx]
+    · have hq_pos : 0 < (q x).toReal := ENNReal.toReal_pos hqx (q.apply_ne_top x)
+      have hge1 : 1 ≤ (p x).toReal / (q x).toReal := by
+        by_contra hlt
+        exact (hleft _ (div_nonneg ENNReal.toReal_nonneg hq_pos.le) (not_le.mp hlt)).not_ge
+          (hle_zero x hqx)
+      exact (ENNReal.toReal_le_toReal (q.apply_ne_top x) (p.apply_ne_top x)).mp
+        ((one_le_div hq_pos).mp hge1)
+  · have hslope_ne0 : fDivRecSlope f ≠ 0 := by
+      have hpos : (0 : ℝ≥0∞) < ENNReal.ofReal ((f 2 - f 1) / (2 - 1)) := by
+        rw [hf.map_one, sub_zero, show (2 : ℝ) - 1 = 1 by norm_num, div_one]
+        exact ENNReal.ofReal_pos.mpr (hright 2 one_lt_two)
+      exact (hpos.trans_le
+        (le_iSup (fun t : Set.Ioi (1 : ℝ) => ENNReal.ofReal ((f t.val - f 1) / (t.val - 1)))
+          ⟨2, one_lt_two⟩)).ne'
+    refine pmf_eq_of_le fun x => ?_
+    rcases eq_or_ne (q x) 0 with hqx | hqx
+    · have hx := hterm x
+      rw [hqx, efDivTerm_zero_right, mul_eq_zero] at hx
+      simp [hx.resolve_left hslope_ne0]
+    · have hq_pos : 0 < (q x).toReal := ENNReal.toReal_pos hqx (q.apply_ne_top x)
+      have hle1 : (p x).toReal / (q x).toReal ≤ 1 := by
+        by_contra hgt
+        exact (hright _ (not_le.mp hgt)).not_ge (hle_zero x hqx)
+      exact (ENNReal.toReal_le_toReal (p.apply_ne_top x) (q.apply_ne_top x)).mp
+        ((div_le_one hq_pos).mp hle1)
+
+/-- **Joint convexity under mixtures** for standard Csiszár `f`-divergences
+[PolyanskiyWu2025, §7.2, Theorem 7.5(b)–(c)]:
+`stdEFDiv f (μ.bind p) (μ.bind q) ≤ ∑' i, μ i * stdEFDiv f (p i) (q i)`. -/
+theorem stdEFDiv_bind_mixture_le {f : ℝ → ℝ} (hf : IsStdFDivGen f) (μ : PMF ι)
+    (p q : ι → PMF X) :
+    stdEFDiv f (μ.bind p) (μ.bind q) ≤ ∑' i, μ i * stdEFDiv f (p i) (q i) :=
+  efDiv_bind_mixture_le hf.isFDivGen μ p q
+
+/-- **Markov-kernel data processing inequality** for standard Csiszár `f`-divergences
+[PolyanskiyWu2025, §7.2, Theorem 7.4; Csiszar1967]: applying a shared Markov kernel `K : X → PMF Y`
+cannot increase `stdEFDiv f`. -/
+theorem stdEFDiv_bind_le {f : ℝ → ℝ} (hf : IsStdFDivGen f) (p q : PMF X) (K : X → PMF Y) :
+    stdEFDiv f (p.bind K) (q.bind K) ≤ stdEFDiv f p q :=
+  efDiv_bind_le hf.isFDivGen p q K
+
+/-- **Deterministic post-processing** for standard Csiszár `f`-divergences [PolyanskiyWu2025,
+§7.2, Theorem 7.4]: applying a deterministic map `g : X → Y` cannot increase `stdEFDiv f`. -/
+theorem stdEFDiv_map_le {f : ℝ → ℝ} (hf : IsStdFDivGen f) (p q : PMF X) (g : X → Y) :
+    stdEFDiv f (p.map g) (q.map g) ≤ stdEFDiv f p q := by
+  simpa only [_root_.PMF.bind_pure_comp] using stdEFDiv_bind_le hf p q (_root_.PMF.pure ∘ g)
+
+/-- **Pointwise generator monotonicity** for standard Csiszár `f`-divergences [SasonVerdu2016,
+§III, eq. (84)]: if `0 ≤ c` and `f t ≤ c * g t` for all `t > 0`, then
+`stdEFDiv f p q ≤ ENNReal.ofReal c * stdEFDiv g p q`. Both boundary comparisons (`f 0 ≤ c * g 0`
+at `0⁺` and `fDivRecSlope f ≤ ofReal c * fDivRecSlope g` as `t → ∞`) are deduced automatically
+from the standard boundary limits. -/
+theorem stdEFDiv_mono_gen {f g : ℝ → ℝ} (hf : IsStdFDivGen f) (hg : IsStdFDivGen g) {c : ℝ}
+    (hc : 0 ≤ c) (hfg : ∀ t, 0 < t → f t ≤ c * g t) (p q : PMF X) :
+    stdEFDiv f p q ≤ ENNReal.ofReal c * stdEFDiv g p q := by
+  have hfg0 : ∀ t, 0 ≤ t → f t ≤ c * g t := fun t ht => by
+    rcases ht.eq_or_lt with rfl | hpos
+    · exact le_of_tendsto_of_tendsto hf.tendsto_zero (hg.tendsto_zero.const_mul c)
+        (Filter.eventually_of_mem self_mem_nhdsWithin fun x hx => hfg x hx)
+    · exact hfg t hpos
+  have hrec : fDivRecSlope f ≤ ENNReal.ofReal c * fDivRecSlope g := by
+    have hmul : Filter.Tendsto (fun t : ℝ => ENNReal.ofReal c * ENNReal.ofReal (g t / t))
+        Filter.atTop (nhds (ENNReal.ofReal c * fDivRecSlope g)) :=
+      ENNReal.Tendsto.const_mul (tendsto_fDivRecSlope hg.convexOn hg.nonneg)
+        (Or.inr ENNReal.ofReal_ne_top)
+    refine le_of_tendsto_of_tendsto (tendsto_fDivRecSlope hf.convexOn hf.nonneg) hmul ?_
+    filter_upwards [Filter.eventually_gt_atTop (0 : ℝ)] with t ht
+    rw [← ENNReal.ofReal_mul hc, ← mul_div_assoc]
+    exact ENNReal.ofReal_le_ofReal (div_le_div_of_nonneg_right (hfg t ht) ht.le)
+  exact efDiv_mono_gen hc hfg0 hrec p q
 
 /-! ### Canonical generators -/
 
