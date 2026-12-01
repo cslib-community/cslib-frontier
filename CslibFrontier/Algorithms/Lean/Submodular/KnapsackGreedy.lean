@@ -16,6 +16,7 @@ public import Cslib.Foundations.Control.Monad.IsMonadHom
 public import Mathlib.Analysis.Complex.Exponential
 import CslibFrontier.Foundations.Data.List.EraseDups
 import Mathlib.Analysis.Complex.ExponentialBounds
+import Mathlib.Data.List.Sublists
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Tactic.FieldSimp
@@ -28,26 +29,48 @@ import Mathlib.Tactic.Ring
 
 This module formalizes two classical approximation algorithms for maximizing a monotone submodular
 set function `f : Finset α → β` with `0 ≤ f ∅` over a finite ground list `xs : List α` subject to a
-linear knapsack budget `modularSum w S ≤ B` with positive item weights `w : α → β`:
+linear knapsack budget `modularSum w S ≤ B` with strictly positive item weights `w : α → β`:
 
-1. **Cost-benefit density greedy + best feasible singleton (`knapsackGreedy`,
-   [KhullerMossNaor1999]):** achieves
+1. **Cost-benefit density greedy + best feasible singleton (`knapsackGreedy`, after
+   [KhullerMossNaor1999], §2, Algorithm 1 and Theorem 3):** achieves
    `((1 - Real.exp (-1)) / 2) * f OPT ≤ f (knapsackGreedy f w B xs)` using at most `n * (n + 2)`
    value-oracle queries and exactly `n` item-weight queries (`n = xs.toFinset.card`).
-2. **Partial enumeration + filtered density greedy (`sviridenkoGreedy`, [Sviridenko2004]):**
-   evaluates all feasible subsets of size `≤ 2` and extends every feasible size-`3` seed `S₀` by
-   running density greedy over remaining candidates filtered by `w(S₀) + w(e) ≤ B` and
-   `3 * marginalGain f S₀ e ≤ f S₀`. Since `1 / e > 1 / 3` (`Real.exp_one_lt_d9`), this achieves
+2. **Partial enumeration + filtered density greedy (`sviridenkoGreedy`, after [Sviridenko2004], §2,
+   Algorithm and Theorem 1):** evaluates all feasible subsets of size `≤ 2` and extends every
+   feasible size-`3` seed `S₀` by running density greedy over remaining candidates filtered by
+   `w(S₀) + w(e) ≤ B` and `3 * marginalGain f S₀ e ≤ f S₀`. Since `1 / e > 1 / 3`
+   (`Real.exp_one_lt_d9`), this achieves
    `(1 - Real.exp (-1)) * f OPT ≤ f (sviridenkoGreedy f w B xs)` using at most `n ^ 5 + n`
    value-oracle queries and exactly `n` item-weight queries.
 
-## Query model
+## Source mapping and scope
 
-`Cslib.Query.WeightQuery` models item-weight lookups separately from set-function evaluations via
-`ValueWeightQuery α β := SumQuery (ValueQuery α β) (WeightQuery α β)`. Both `knapsackGreedyQuery`
-and `sviridenkoGreedyQuery` read each distinct element's weight once upfront (`SumQuery.countInr =
-xs.toFinset.card`) and charge value-oracle evaluations separately (`SumQuery.countInl`). No
-Word-RAM or Turing-machine running time is claimed.
+* **Generalization of [KhullerMossNaor1999]:** [KhullerMossNaor1999] (*The Budgeted Maximum
+  Coverage Problem*, §2 Algorithm 1 / Theorem 3 and §3 Algorithm 2 / Theorem 4) states its
+  `(1/2)(1 - 1/e)` modified-greedy and `(1 - 1/e)` partial-enumeration guarantees for **weighted
+  set coverage** rather than arbitrary monotone submodular functions. Here
+  `half_one_sub_exp_neg_one_mul_le_knapsackGreedy` proves the stronger general monotone submodular
+  generalization (which specializes to `weightedCoverage` from
+  `CslibFrontier.Algorithms.Lean.Submodular.Basic`).
+* **Strictly positive weights (`∀ x ∈ xs, 0 < w x`):** both `knapsackGreedy` and
+  `sviridenkoGreedy` require strictly positive item weights on `xs` (excluding zero-weight items
+  `w x = 0`, matching the density denominators `W'_i / c_i` in [KhullerMossNaor1999] §2 and eq. (3)
+  in [Sviridenko2004] p. 42, whereas [Sviridenko2004] eq. (1) on p. 41 writes nonnegative integer
+  costs `c_i`).
+* **Explicit marginal-gain filter in `sviridenkoGreedy`:** [Sviridenko2004] §2 (p. 42) runs density
+  greedy from each feasible size-`3` seed `U` over all remaining elements `I \ U`, and its proof
+  (p. 43) assumes without loss of generality that the first rejected item lies in `S*` (removing
+  earlier non-optimal rejected items without affecting the run so inequality (5) applies). Here
+  `sviridenkoGreedy` explicitly filters remaining candidates for each seed `S₀` upfront by
+  `modularSum w S₀ + w e ≤ B` and `3 * marginalGain f S₀ e ≤ f S₀`; for the top-3 greedy seed
+  `S₀ ⊆ OPT`, every `e ∈ OPT \ S₀` passes this filter (`exists_seed_card_three`), preserving both
+  the `(1 - 1/e)` guarantee and the `O(n⁵)` value-oracle query bound.
+* **Query model:** `Cslib.Query.WeightQuery` models item-weight lookups separately from
+  set-function evaluations via `ValueWeightQuery α β := SumQuery (ValueQuery α β) (WeightQuery α β)`
+  (read once upfront: `SumQuery.countInr = xs.toFinset.card`). Both `knapsackGreedyQuery` and
+  `sviridenkoGreedyQuery` charge value-oracle evaluations separately (`SumQuery.countInl`), matching
+  [Sviridenko2004]'s `O(n⁵)` count of "function value computations" (Abstract p. 41, §1 p. 42). No
+  Word-RAM or Turing-machine running time is claimed.
 
 ## Main definitions
 
@@ -62,11 +85,11 @@ Word-RAM or Turing-machine running time is claimed.
 ## Main results
 
 * `knapsackGreedy_subset_toFinset`, `modularSum_knapsackGreedy_le`,
-  `half_one_sub_exp_neg_one_mul_le_knapsackGreedy`: feasibility and `(1/2)(1 - 1/e)` guarantee for
-  `knapsackGreedy` ([KhullerMossNaor1999]).
+  `half_one_sub_exp_neg_one_mul_le_knapsackGreedy`: feasibility and `(1/2)(1 - 1/e)` monotone
+  submodular generalization of [KhullerMossNaor1999], §2, Algorithm 1 and Theorem 3.
 * `sviridenkoGreedy_subset_toFinset`, `modularSum_sviridenkoGreedy_le`,
-  `one_sub_exp_neg_one_mul_le_sviridenkoGreedy`: feasibility and `(1 - 1/e)` guarantee for
-  `sviridenkoGreedy` ([Sviridenko2004]).
+  `one_sub_exp_neg_one_mul_le_sviridenkoGreedy`: feasibility and `(1 - 1/e)` guarantee
+  ([Sviridenko2004], §2, Theorem 1, pp. 42–43).
 * `exists_sviridenkoGreedy_beats_knapsackGreedy`: concrete 3-element knapsack instance where
   `knapsackGreedy` achieves `12 / 20 < 1 - 1 / e` while `sviridenkoGreedy` achieves the optimum
   `20`.
@@ -76,16 +99,17 @@ Word-RAM or Turing-machine running time is claimed.
   `knapsackGreedyQuery`.
 * `eval_sviridenkoGreedyQuery`, `countInr_sviridenkoGreedyQuery_eq`,
   `countInl_sviridenkoGreedyQuery_le`, `sviridenkoGreedyQuery_upperBound`: soundness and separate
-  `O(n^5)` value-query and exact `n` weight-query bounds for `sviridenkoGreedyQuery`.
+  `O(n⁵)` value-query and exact `n` weight-query bounds for `sviridenkoGreedyQuery`
+  ([Sviridenko2004], Abstract p. 41, §1 p. 42).
 
 ## References
 
 * [KhullerMossNaor1999] Samir Khuller, Anna Moss, and Joseph (Seffi) Naor, *The Budgeted Maximum
-  Coverage Problem*, Information Processing Letters 70(1), 39–45, 1999. (Primary paper text not
-  inspected locally; no internal theorem or section locators are claimed.)
+  Coverage Problem*, Information Processing Letters 70(1), 39–45, 1999 (author manuscript, 8 pp.:
+  §2, Algorithm 1, Lemmas 1–2, and Theorem 3, pp. 3–5; §3, Algorithm 2 and Theorem 4, pp. 5–7).
 * [Sviridenko2004] Maxim Sviridenko, *A Note on Maximizing a Submodular Set Function Subject to a
-  Knapsack Constraint*, Operations Research Letters 32(1), 41–43, 2004. (Primary paper text not
-  inspected locally; no internal theorem or section locators are claimed.)
+  Knapsack Constraint*, Operations Research Letters 32(1), 41–43, 2004 (§1, eq. (1) and `O(n⁵)`
+  function-value query bound, pp. 41–42; §2, Algorithm, eqs. (3)–(7), and Theorem 1, pp. 42–43).
 -/
 
 public section
@@ -136,13 +160,6 @@ private def scanBestSet {α β : Type*} [LinearOrder β]
   | S :: Ss =>
     let v := f S
     if bestVal < v then scanBestSet f S v Ss else scanBestSet f best bestVal Ss
-
-/-- All `k`-element subsets of a distinct list `u` (exact length `u.length.choose k`). -/
-private def subsetsOfCard {α : Type*} [DecidableEq α] : ℕ → List α → List (Finset α)
-  | 0, _ => [∅]
-  | _ + 1, [] => []
-  | k + 1, x :: xs =>
-    (subsetsOfCard k xs).map (insert x) ++ subsetsOfCard (k + 1) xs
 
 /-- Pure scan over feasible size-`3` seeds `S₀`, filtering remaining elements by
 `w(S₀) + w(e) ≤ B` and `3 * (f (insert e S₀) - f S₀) ≤ f S₀` before running `densityGreedyLoop`. -/
@@ -284,12 +301,15 @@ def knapsackGreedyM {α β : Type} {m : Type → Type*} [Monad m] [DecidableEq �
     return if sing.2 < grd.2 then grd.1 else sing.1
 
 /-- Pure Sviridenko partial-enumeration (size `≤ 3` seeds) + filtered density greedy algorithm
-([Sviridenko2004]) for monotone submodular maximization under knapsack budget `B`. -/
+(after [Sviridenko2004], §2, p. 42) for monotone submodular maximization under knapsack budget `B`.
+For each feasible size-`3` seed `S₀`, remaining candidates are filtered upfront by
+`modularSum w S₀ + w e ≤ B` and `3 * marginalGain f S₀ e ≤ f S₀`. -/
 def sviridenkoGreedy {α β : Type*} [DecidableEq α] [Field β] [LinearOrder β]
     (f : Finset α → β) (w : α → β) (B : β) (xs : List α) : Finset α :=
   let u := xs.eraseDups
-  let small := (subsetsOfCard 1 u ++ subsetsOfCard 2 u).filter (fun S => modularSum w S ≤ B)
-  let triples := (subsetsOfCard 3 u).filter (fun S => modularSum w S ≤ B)
+  let small := ((u.sublistsLen 1).map List.toFinset ++ (u.sublistsLen 2).map List.toFinset).filter
+    (fun S => modularSum w S ≤ B)
+  let triples := ((u.sublistsLen 3).map List.toFinset).filter (fun S => modularSum w S ≤ B)
   if small.isEmpty && triples.isEmpty then
     ∅
   else
@@ -309,8 +329,9 @@ def sviridenkoGreedyM {α β : Type} {m : Type → Type*} [Monad m] [DecidableEq
     (evalSet : Finset α → m β) (getWeight : α → m β) (B : β) (xs : List α) : m (Finset α) := do
   let u := xs.eraseDups
   let w ← readWeightsM getWeight u
-  let small := (subsetsOfCard 1 u ++ subsetsOfCard 2 u).filter (fun S => modularSum w S ≤ B)
-  let triples := (subsetsOfCard 3 u).filter (fun S => modularSum w S ≤ B)
+  let small := ((u.sublistsLen 1).map List.toFinset ++ (u.sublistsLen 2).map List.toFinset).filter
+    (fun S => modularSum w S ≤ B)
+  let triples := ((u.sublistsLen 3).map List.toFinset).filter (fun S => modularSum w S ≤ B)
   if small.isEmpty && triples.isEmpty then
     return ∅
   else
@@ -321,89 +342,35 @@ def sviridenkoGreedyM {α β : Type} {m : Type → Type*} [Monad m] [DecidableEq
 
 end Algorithms
 
-/-! ## Combinatorial properties of `subsetsOfCard` -/
+/-! ## Combinatorial properties of `List.sublistsLen` mapped to `Finset` -/
 
-section SubsetsOfCard
+section SublistsLenFinset
 
 variable {α : Type*} [DecidableEq α]
 
-private theorem subset_of_mem_subsetsOfCard {k : ℕ} {u : List α} {S : Finset α}
-    (hS : S ∈ subsetsOfCard k u) : S ⊆ u.toFinset := by
-  induction u generalizing k S with
-  | nil =>
-    cases k with
-    | zero =>
-      simp only [subsetsOfCard, List.mem_singleton] at hS
-      subst hS; exact Finset.empty_subset _
-    | succ k => simp [subsetsOfCard] at hS
-  | cons x xs ih =>
-    cases k with
-    | zero =>
-      simp only [subsetsOfCard, List.mem_singleton] at hS
-      subst hS; exact Finset.empty_subset _
-    | succ k =>
-      simp only [subsetsOfCard, List.mem_append, List.mem_map] at hS
-      rcases hS with ⟨T, hT, rfl⟩ | hS'
-      · exact Finset.insert_subset (by simp) ((ih hT).trans (by intro y hy; simp_all))
-      · exact (ih hS').trans (by intro y hy; simp_all)
+private theorem subset_of_mem_sublistsLen_toFinset {k : ℕ} {u : List α} {S : Finset α}
+    (hS : S ∈ (u.sublistsLen k).map List.toFinset) : S ⊆ u.toFinset := by
+  obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hS
+  exact fun _ hx => List.mem_toFinset.mpr
+    ((List.mem_sublistsLen.mp hl).1.subset (List.mem_toFinset.mp hx))
 
-private theorem card_of_mem_subsetsOfCard {k : ℕ} {u : List α} (hu : u.Nodup) {S : Finset α}
-    (hS : S ∈ subsetsOfCard k u) : S.card = k := by
-  induction u generalizing k S with
-  | nil =>
-    cases k with
-    | zero => simp [subsetsOfCard] at hS; simp [hS]
-    | succ k => simp [subsetsOfCard] at hS
-  | cons x xs ih =>
-    obtain ⟨hx_not, hxs⟩ := List.nodup_cons.mp hu
-    cases k with
-    | zero => simp [subsetsOfCard] at hS; simp [hS]
-    | succ k =>
-      simp only [subsetsOfCard, List.mem_append, List.mem_map] at hS
-      rcases hS with ⟨T, hT, rfl⟩ | hS'
-      · have hxT : x ∉ T := fun h =>
-          hx_not (List.mem_toFinset.mp (subset_of_mem_subsetsOfCard hT h))
-        rw [Finset.card_insert_of_notMem hxT, ih hxs hT]
-      · exact ih hxs hS'
+private theorem card_of_mem_sublistsLen_toFinset {k : ℕ} {u : List α} (hu : u.Nodup) {S : Finset α}
+    (hS : S ∈ (u.sublistsLen k).map List.toFinset) : S.card = k := by
+  obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hS
+  obtain ⟨hsub, hlen⟩ := List.mem_sublistsLen.mp hl
+  rw [List.toFinset_card_of_nodup (hu.sublist hsub), hlen]
 
-private theorem mem_subsetsOfCard_of_subset {k : ℕ} {u : List α} {S : Finset α}
-    (hsub : S ⊆ u.toFinset) (hcard : S.card = k) : S ∈ subsetsOfCard k u := by
-  induction u generalizing k S with
-  | nil =>
-    have hS : S = ∅ := Finset.subset_empty.mp (by simpa using hsub)
-    subst hS; subst hcard; simp [subsetsOfCard]
-  | cons x xs ih =>
-    cases k with
-    | zero =>
-      have hS : S = ∅ := Finset.card_eq_zero.mp hcard
-      subst hS; simp [subsetsOfCard]
-    | succ k =>
-      simp only [subsetsOfCard, List.mem_append, List.mem_map]
-      by_cases hxS : x ∈ S
-      · left
-        refine ⟨S.erase x, ih ?_ ?_, Finset.insert_erase hxS⟩
-        · intro y hy
-          obtain ⟨hne, hyS⟩ := Finset.mem_erase.mp hy
-          exact List.mem_toFinset.mpr
-            ((List.mem_cons.mp (List.mem_toFinset.mp (hsub hyS))).resolve_left hne)
-        · rw [Finset.card_erase_of_mem hxS, hcard]; rfl
-      · right
-        refine ih (fun y hy => ?_) hcard
-        exact List.mem_toFinset.mpr
-          ((List.mem_cons.mp (List.mem_toFinset.mp (hsub hy))).resolve_left fun h => hxS (h ▸ hy))
+private theorem mem_sublistsLen_toFinset_of_subset {k : ℕ} {u : List α} (hu : u.Nodup)
+    {S : Finset α} (hsub : S ⊆ u.toFinset) (hcard : S.card = k) :
+    S ∈ (u.sublistsLen k).map List.toFinset := by
+  have hlS : (u.filter (· ∈ S)).toFinset = S := Finset.ext fun x => by
+    simp only [List.mem_toFinset, List.mem_filter, decide_eq_true_eq]
+    exact ⟨And.right, fun hx => ⟨List.mem_toFinset.mp (hsub hx), hx⟩⟩
+  refine List.mem_map.mpr
+    ⟨u.filter (· ∈ S), List.mem_sublistsLen.mpr ⟨List.filter_sublist, ?_⟩, hlS⟩
+  rw [← List.toFinset_card_of_nodup (hu.filter _), hlS, hcard]
 
-private theorem length_subsetsOfCard (k : ℕ) (u : List α) :
-    (subsetsOfCard k u).length = u.length.choose k := by
-  induction u generalizing k with
-  | nil => cases k <;> simp [subsetsOfCard]
-  | cons x xs ih =>
-    cases k with
-    | zero => simp [subsetsOfCard]
-    | succ k =>
-      simp only [subsetsOfCard, List.length_append, List.length_map, ih, List.length_cons,
-        Nat.choose_succ_succ]
-
-end SubsetsOfCard
+end SublistsLenFinset
 
 /-! ## Weight congruence and monadic bridges -/
 
@@ -628,18 +595,20 @@ private theorem scanTripleSeedsM_pure [LawfulMonad m] (f : Finset α → β) (w 
   unfold sviridenkoGreedyM sviridenkoGreedy
   simp only [readWeightsM_pure, pure_bind]
   set u := xs.eraseDups
-  have hsmall : (subsetsOfCard 1 u ++ subsetsOfCard 2 u).filter
+  have hsmall : ((u.sublistsLen 1).map List.toFinset ++ (u.sublistsLen 2).map List.toFinset).filter
       (fun S => modularSum (readWeights w u) S ≤ B) =
-      (subsetsOfCard 1 u ++ subsetsOfCard 2 u).filter (fun S => modularSum w S ≤ B) := by
+      ((u.sublistsLen 1).map List.toFinset ++ (u.sublistsLen 2).map List.toFinset).filter
+        (fun S => modularSum w S ≤ B) := by
     refine List.filter_congr fun S hS => ?_
-    have hsub : S ⊆ u.toFinset := (List.mem_append.mp hS).elim subset_of_mem_subsetsOfCard
-      subset_of_mem_subsetsOfCard
+    have hsub : S ⊆ u.toFinset := (List.mem_append.mp hS).elim subset_of_mem_sublistsLen_toFinset
+      subset_of_mem_sublistsLen_toFinset
     rw [modularSum_congr_weight fun x hx =>
       readWeights_eq_of_mem w (List.mem_toFinset.mp (hsub hx))]
-  have htriples : (subsetsOfCard 3 u).filter (fun S => modularSum (readWeights w u) S ≤ B) =
-      (subsetsOfCard 3 u).filter (fun S => modularSum w S ≤ B) := by
+  have htriples : ((u.sublistsLen 3).map List.toFinset).filter
+      (fun S => modularSum (readWeights w u) S ≤ B) =
+      ((u.sublistsLen 3).map List.toFinset).filter (fun S => modularSum w S ≤ B) := by
     refine List.filter_congr fun S hS => ?_
-    have hsub : S ⊆ u.toFinset := subset_of_mem_subsetsOfCard hS
+    have hsub : S ⊆ u.toFinset := subset_of_mem_sublistsLen_toFinset hS
     rw [modularSum_congr_weight fun x hx =>
       readWeights_eq_of_mem w (List.mem_toFinset.mp (hsub hx))]
   rw [hsmall, htriples]
@@ -647,11 +616,12 @@ private theorem scanTripleSeedsM_pure [LawfulMonad m] (f : Finset α → β) (w 
   · rfl
   · simp only [pure_bind, scanBestSetM_pure, scanTripleSeedsM_pure]
     set best1 := scanBestSet f ∅ (f ∅)
-      ((subsetsOfCard 1 u ++ subsetsOfCard 2 u).filter (fun S => modularSum w S ≤ B))
+      (((u.sublistsLen 1).map List.toFinset ++ (u.sublistsLen 2).map List.toFinset).filter
+        (fun S => modularSum w S ≤ B))
     have hscan := scanTripleSeeds_congr_weight f B u best1.1 best1.2
-      ((subsetsOfCard 3 u).filter (fun S => modularSum w S ≤ B))
+      (((u.sublistsLen 3).map List.toFinset).filter (fun S => modularSum w S ≤ B))
       (fun x hx => readWeights_eq_of_mem w hx)
-      (fun S hS => subset_of_mem_subsetsOfCard (List.mem_filter.mp hS).1)
+      (fun S hS => subset_of_mem_sublistsLen_toFinset (List.mem_filter.mp hS).1)
     rw [hscan]
 
 @[simp] theorem idRun_sviridenkoGreedyM
@@ -969,8 +939,10 @@ private theorem sviridenkoGreedy_spec (f : Finset α → β) (w : α → β) (B 
   unfold sviridenkoGreedy
   dsimp only
   set u := xs.eraseDups
-  set small := (subsetsOfCard 1 u ++ subsetsOfCard 2 u).filter (fun S => modularSum w S ≤ B)
-  set triples := (subsetsOfCard 3 u).filter (fun S => modularSum w S ≤ B)
+  have hu_nodup : u.Nodup := List.nodup_eraseDups xs
+  set small := ((u.sublistsLen 1).map List.toFinset ++ (u.sublistsLen 2).map List.toFinset).filter
+    (fun S => modularSum w S ≤ B)
+  set triples := ((u.sublistsLen 3).map List.toFinset).filter (fun S => modularSum w S ≤ B)
   have hu_sub : ∀ S : Finset α, S ⊆ xs.toFinset ↔ S ⊆ u.toFinset := fun S => by
     simp [u, List.toFinset_eraseDups]
   split_ifs with hempty
@@ -982,30 +954,33 @@ private theorem sviridenkoGreedy_spec (f : Finset α → β) (w : α → β) (B 
       · rcases Nat.le_succ_iff.mp hle1 with h0 | h1
         · rw [Finset.card_eq_zero.mp (Nat.le_zero.mp h0)]
         · have hmem : S ∈ small := List.mem_filter.mpr
-            ⟨List.mem_append_left _ (mem_subsetsOfCard_of_subset ((hu_sub S).mp hS_sub) h1),
+            ⟨List.mem_append_left _
+              (mem_sublistsLen_toFinset_of_subset hu_nodup ((hu_sub S).mp hS_sub) h1),
               decide_eq_true hS_feas⟩
           rw [hsmall_e] at hmem; cases hmem
       · have hmem : S ∈ small := List.mem_filter.mpr
-          ⟨List.mem_append_right _ (mem_subsetsOfCard_of_subset ((hu_sub S).mp hS_sub) h2),
+          ⟨List.mem_append_right _
+            (mem_sublistsLen_toFinset_of_subset hu_nodup ((hu_sub S).mp hS_sub) h2),
             decide_eq_true hS_feas⟩
         rw [hsmall_e] at hmem; cases hmem
     · intro S₀ hS₀_sub hS₀_card hS₀_feas
       have hmem : S₀ ∈ triples := List.mem_filter.mpr
-        ⟨mem_subsetsOfCard_of_subset ((hu_sub S₀).mp hS₀_sub) hS₀_card, decide_eq_true hS₀_feas⟩
+        ⟨mem_sublistsLen_toFinset_of_subset hu_nodup ((hu_sub S₀).mp hS₀_sub) hS₀_card,
+          decide_eq_true hS₀_feas⟩
       rw [htriples_e] at hmem; cases hmem
   · obtain ⟨hb1_mem, hb1_val, hb1_max⟩ := scanBestSet_spec f (best := ∅) (bestVal := f ∅) rfl small
     have hb1_sub : (scanBestSet f ∅ (f ∅) small).1 ⊆ u.toFinset := by
       rcases List.mem_cons.mp hb1_mem with heq | hmem
       · rw [heq]; exact Finset.empty_subset _
       · exact (List.mem_append.mp (List.mem_filter.mp hmem).1).elim
-          subset_of_mem_subsetsOfCard subset_of_mem_subsetsOfCard
+          subset_of_mem_sublistsLen_toFinset subset_of_mem_sublistsLen_toFinset
     have hb1_feas : 0 ≤ B → modularSum w (scanBestSet f ∅ (f ∅) small).1 ≤ B := by
       intro hB
       rcases List.mem_cons.mp hb1_mem with heq | hmem
       · rw [heq, modularSum_empty]; exact hB
       · exact of_decide_eq_true (List.mem_filter.mp hmem).2
     obtain ⟨h1, h2, h3, h4, h5⟩ := scanTripleSeeds_spec f w B u hb1_sub hb1_val
-      (fun S₀ hS₀ => subset_of_mem_subsetsOfCard (List.mem_filter.mp hS₀).1)
+      (fun S₀ hS₀ => subset_of_mem_sublistsLen_toFinset (List.mem_filter.mp hS₀).1)
       (fun S₀ hS₀ => of_decide_eq_true (List.mem_filter.mp hS₀).2)
     refine ⟨(hu_sub _).mpr h1, fun hB => h2 (hb1_feas hB), ?_, ?_⟩
     · intro S hS_sub hS_card hS_feas
@@ -1015,15 +990,18 @@ private theorem sviridenkoGreedy_spec (f : Finset α → β) (w : α → β) (B 
       · rcases Nat.le_succ_iff.mp hle1 with h0 | h1'
         · rw [Finset.card_eq_zero.mp (Nat.le_zero.mp h0)]; exact List.mem_cons_self
         · exact List.mem_cons_of_mem ∅ (List.mem_filter.mpr
-            ⟨List.mem_append_left _ (mem_subsetsOfCard_of_subset ((hu_sub S).mp hS_sub) h1'),
+            ⟨List.mem_append_left _
+              (mem_sublistsLen_toFinset_of_subset hu_nodup ((hu_sub S).mp hS_sub) h1'),
               decide_eq_true hS_feas⟩)
       · exact List.mem_cons_of_mem ∅ (List.mem_filter.mpr
-          ⟨List.mem_append_right _ (mem_subsetsOfCard_of_subset ((hu_sub S).mp hS_sub) h2'),
+          ⟨List.mem_append_right _
+            (mem_sublistsLen_toFinset_of_subset hu_nodup ((hu_sub S).mp hS_sub) h2'),
             decide_eq_true hS_feas⟩)
     · intro S₀ hS₀_sub hS₀_card hS₀_feas
       rw [← h3]
       exact h5 S₀ (List.mem_filter.mpr
-        ⟨mem_subsetsOfCard_of_subset ((hu_sub S₀).mp hS₀_sub) hS₀_card, decide_eq_true hS₀_feas⟩)
+        ⟨mem_sublistsLen_toFinset_of_subset hu_nodup ((hu_sub S₀).mp hS₀_sub) hS₀_card,
+          decide_eq_true hS₀_feas⟩)
 
 /-- The output of `knapsackGreedy` is a subset of the ground list `xs`. -/
 theorem knapsackGreedy_subset_toFinset (f : Finset α → β) (w : α → β) (B : β) (xs : List α) :
@@ -1237,10 +1215,13 @@ private theorem densityGreedyLoop_master
             hmono (densityGreedyLoop_subset_and_val f w B fuel rfl).1
           linarith
 
-/-- **Khuller–Moss–Naor `(1/2)(1 - 1/e)` Knapsack Submodular Maximization Guarantee**
-([KhullerMossNaor1999]): for every monotone submodular `f : Finset α → ℝ` with `0 ≤ f ∅`, positive
-item weights `w` on `xs`, budget `B`, and feasible `OPT ⊆ xs.toFinset` with `modularSum w OPT ≤ B`,
-`((1 - Real.exp (-1)) / 2) * f OPT ≤ f (knapsackGreedy f w B xs)`. -/
+/-- **Monotone Submodular Generalization of Khuller–Moss–Naor `(1/2)(1 - 1/e)` Knapsack Guarantee**
+(generalizing [KhullerMossNaor1999], §2, Algorithm 1 and Theorem 3, author manuscript pp. 3–5):
+for every monotone submodular `f : Finset α → ℝ` with `0 ≤ f ∅`, strictly positive item weights `w`
+on `xs` (`∀ x ∈ xs, 0 < w x`, excluding `w x = 0`), budget `B`, and feasible `OPT ⊆ xs.toFinset`
+with `modularSum w OPT ≤ B`, `((1 - Real.exp (-1)) / 2) * f OPT ≤ f (knapsackGreedy f w B xs)`.
+Note that [KhullerMossNaor1999] states Theorem 3 for weighted set coverage (budgeted maximum
+coverage), which is recovered by specializing `f` to `weightedCoverage`. -/
 theorem half_one_sub_exp_neg_one_mul_le_knapsackGreedy
     {f : Finset α → ℝ} (hf : IsSubmodular f) (hmono : Monotone f) (hf0 : 0 ≤ f ∅)
     {w : α → ℝ} {xs : List α} (hw : ∀ x ∈ xs, 0 < w x) {B : ℝ}
@@ -1354,10 +1335,15 @@ private theorem one_div_three_lt_exp_neg_one : (1 / 3 : ℝ) < Real.exp (-1) := 
   rw [Real.exp_neg, one_div, inv_lt_inv₀ (by norm_num) (Real.exp_pos 1)]
   exact Real.exp_one_lt_d9.trans (by norm_num)
 
-/-- **Sviridenko `(1 - 1/e)` Knapsack Submodular Maximization Theorem** ([Sviridenko2004]):
-for every monotone submodular `f : Finset α → ℝ` with `0 ≤ f ∅`, positive item weights `w` on `xs`,
-budget `B`, and feasible `OPT ⊆ xs.toFinset` with `modularSum w OPT ≤ B`,
-`(1 - Real.exp (-1)) * f OPT ≤ f (sviridenkoGreedy f w B xs)`. -/
+/-- **Sviridenko `(1 - 1/e)` Knapsack Submodular Maximization Theorem** ([Sviridenko2004], §2,
+Theorem 1, pp. 42–43): for every monotone submodular `f : Finset α → ℝ` with `0 ≤ f ∅`, strictly
+positive item weights `w` on `xs` (`∀ x ∈ xs, 0 < w x`, excluding `w x = 0`), budget `B`, and
+feasible `OPT ⊆ xs.toFinset` with `modularSum w OPT ≤ B`,
+`(1 - Real.exp (-1)) * f OPT ≤ f (sviridenkoGreedy f w B xs)`. Unlike [Sviridenko2004]'s unfiltered
+greedy extension over `I \ S₀` (whose proof on p. 43 reduces WLOG to the first rejected element
+lying in `OPT`), `sviridenkoGreedy` explicitly filters remaining candidates for each size-`3` seed
+`S₀` by `modularSum w S₀ + w e ≤ B` and `3 * marginalGain f S₀ e ≤ f S₀`. The separated `O(n⁵)`
+value-oracle query bound is proved in `Cslib.Query.countInl_sviridenkoGreedyQuery_le`. -/
 theorem one_sub_exp_neg_one_mul_le_sviridenkoGreedy
     {f : Finset α → ℝ} (hf : IsSubmodular f) (hmono : Monotone f) (hf0 : 0 ≤ f ∅)
     {w : α → ℝ} {xs : List α} (hw : ∀ x ∈ xs, 0 < w x) {B : ℝ}
@@ -1895,9 +1881,11 @@ theorem countInr_sviridenkoGreedyQuery_eq (xs : List α) (B : β) :
   · simp
   · simp [countInr_scanBestSetM, countInr_scanTripleSeedsM]
 
-/-- **Polynomial `O(n^5)` value-oracle query bound for `sviridenkoGreedyQuery`** ([Sviridenko2004]):
-against every value and weight oracle, `sviridenkoGreedyQuery xs B` makes at most
-`n ^ 5 + n` value queries (`n = xs.toFinset.card`), separated from the exact `n` weight queries. -/
+/-- **Polynomial `O(n⁵)` value-oracle query bound for `sviridenkoGreedyQuery`** ([Sviridenko2004],
+Abstract p. 41, §1 p. 42, "O(n⁵) function value computations"): against every value and weight
+oracle, `sviridenkoGreedyQuery xs B` makes at most `n ^ 5 + n` value queries
+(`n = xs.toFinset.card`), separated from the exact `n` weight queries (no Word-RAM/TM bound is
+claimed). -/
 theorem countInl_sviridenkoGreedyQuery_le (xs : List α) (B : β) :
     SumQuery.countInl oracle (sviridenkoGreedyQuery xs B) ≤
       xs.toFinset.card ^ 5 + xs.toFinset.card := by
@@ -1912,17 +1900,20 @@ theorem countInl_sviridenkoGreedyQuery_le (xs : List α) (B : β) :
   · simp only [SumQuery.countInl_bind, SumQuery.countInl_liftInl, countInl_scanBestSetM,
       SumQuery.countInl_pure, add_zero]
     set w := FreeM.eval oracle (readWeightsM (fun x => SumQuery.liftInr (.weight x)) u)
-    set small := (subsetsOfCard 1 u ++ subsetsOfCard 2 u).filter (fun S => modularSum w S ≤ B)
-    set triples := (subsetsOfCard 3 u).filter (fun S => modularSum w S ≤ B)
+    set small := ((u.sublistsLen 1).map List.toFinset ++
+      (u.sublistsLen 2).map List.toFinset).filter (fun S => modularSum w S ≤ B)
+    set triples := ((u.sublistsLen 3).map List.toFinset).filter (fun S => modularSum w S ≤ B)
     have hsmall_le : small.length ≤ n.choose 1 + n.choose 2 :=
-      (List.length_filter_le _ _).trans (by simp [List.length_append, length_subsetsOfCard, hu_len])
+      (List.length_filter_le _ _).trans
+        (by simp [List.length_append, List.length_map, List.length_sublistsLen, hu_len])
     have htriples_le : triples.length ≤ n.choose 3 :=
-      (List.length_filter_le _ _).trans (by rw [length_subsetsOfCard, hu_len])
+      (List.length_filter_le _ _).trans
+        (by simp [List.length_map, List.length_sublistsLen, hu_len])
     set best1 := (scanBestSetM (fun T => SumQuery.liftInl (G := WeightQuery α β) (.value T)) ∅
       (FreeM.eval oracle (SumQuery.liftInl (.value ∅))) small).eval oracle
     have hscan_le := countInl_scanTripleSeedsM_le oracle w B hu_nodup best1.1 best1.2 triples
-      fun S₀ hS₀ => ⟨subset_of_mem_subsetsOfCard (List.mem_filter.mp hS₀).1,
-        card_of_mem_subsetsOfCard hu_nodup (List.mem_filter.mp hS₀).1⟩
+      fun S₀ hS₀ => ⟨subset_of_mem_sublistsLen_toFinset (List.mem_filter.mp hS₀).1,
+        card_of_mem_sublistsLen_toFinset hu_nodup (List.mem_filter.mp hS₀).1⟩
     rw [hu_len] at hscan_le
     rcases lt_or_ge n 3 with hn3 | hn3
     · have htriples0 : triples.length = 0 :=
@@ -1935,7 +1926,8 @@ theorem countInl_sviridenkoGreedyQuery_le (xs : List α) (B : β) :
       · rcases Nat.le_succ_iff.mp hle1 with h0 | h1
         · have hu_nil : u = [] := List.eq_nil_of_length_eq_zero (hu_len.trans (Nat.le_zero.mp h0))
           exfalso
-          have : small.isEmpty && triples.isEmpty := by simp [small, triples, hu_nil, subsetsOfCard]
+          have : small.isEmpty && triples.isEmpty := by
+            simp [small, triples, hu_nil, List.sublistsLen, List.sublistsLenAux]
           exact hempty this
         · rw [h1] at hsmall_le ⊢
           have hs1 : small.length ≤ 1 := by simpa using hsmall_le

@@ -19,9 +19,9 @@ meta import CslibFrontier.Algorithms.Lean.Submodular.KnapsackGreedy
 Focused boundary witnesses exercising subtle model edges in a `module` client:
 1. Empty ground list (`xs = []`) for deterministic Double Greedy, Khuller–Moss–Naor, and Sviridenko
    (output `∅` and zero queries of every kind).
-2. Non-monotone directed-cut witness (`doubleGreedyTightObjective 2`) for `doubleGreedyDet` and
-   `doubleGreedyDetQuery`, including exact `2n = 6` value-oracle queries and invariance under
-   duplicate elements in `xs`.
+2. Non-monotone directed-cut witness (`0 ↔ 1` of weight `2`, `1 → 2` of weight `3`) for
+   `doubleGreedyDet` and `doubleGreedyDetQuery`, including exact `2n = 6` value-oracle queries and
+   invariance under duplicate elements in `xs`.
 3. Budget `B = 0` boundary for `knapsackGreedy` and `sviridenkoGreedy` (output `∅`, `0` value
    queries, `n` weight queries).
 4. `|OPT| = 2` separation witness where `knapsackGreedy` achieves `12 / 20 < 1 - 1/e` while
@@ -39,8 +39,13 @@ open Cslib.Query Cslib.Algorithms.Lean.Submodular
 
 /-! ## 1. Non-monotone Double Greedy checks -/
 
+private def nonMonoCut (S : Finset (Fin 3)) : ℤ :=
+  (if (0 : Fin 3) ∈ S ∧ (1 : Fin 3) ∉ S then 2 else 0) +
+  (if (1 : Fin 3) ∈ S ∧ (0 : Fin 3) ∉ S then 2 else 0) +
+  (if (1 : Fin 3) ∈ S ∧ (2 : Fin 3) ∉ S then 3 else 0)
+
 private def cutOracle : {ι : Type} → ValueQuery (Fin 3) ℤ ι → ι :=
-  ValueQuery.oracleOf (doubleGreedyTightObjective 2)
+  ValueQuery.oracleOf nonMonoCut
 
 /-! ## 2. Knapsack `|OPT| = 2` and `B = 0` instances over `ℚ` -/
 
@@ -78,7 +83,7 @@ section ExecutableBoundaryChecks
 set_option linter.hashCommand false
 
 -- Empty ground list: output `∅` and zero queries of every kind.
-#guard doubleGreedyDet (doubleGreedyTightObjective 2) ([] : List (Fin 3)) == ∅
+#guard doubleGreedyDet nonMonoCut ([] : List (Fin 3)) == ∅
 #guard (doubleGreedyDetQuery (α := Fin 3) (β := ℤ) []).countQueries cutOracle == 0
 #guard knapsackGreedy sepObj sepWeight 20 ([] : List (Fin 3)) == ∅
 #guard (knapsackGreedyQuery (α := Fin 3) (β := ℚ) [] 20).countQueries sepOracle == 0
@@ -87,7 +92,7 @@ set_option linter.hashCommand false
 
 -- Non-monotone Double Greedy witness (`f {1} = 5 > 0 = f {0, 1, 2}`): output `{0, 2}`,
 -- exact `2n = 6` value queries, and invariance under duplicate elements in `xs`.
-#guard doubleGreedyDet (doubleGreedyTightObjective 2) [0, 1, 2] == ({0, 2} : Finset (Fin 3))
+#guard doubleGreedyDet nonMonoCut [0, 1, 2] == ({0, 2} : Finset (Fin 3))
 #guard (doubleGreedyDetQuery [0, 1, 2]).eval cutOracle == ({0, 2} : Finset (Fin 3))
 #guard (doubleGreedyDetQuery [0, 1, 2]).countQueries cutOracle == 6
 #guard (doubleGreedyDetQuery [0, 1, 0, 2, 1]).eval cutOracle == ({0, 2} : Finset (Fin 3))

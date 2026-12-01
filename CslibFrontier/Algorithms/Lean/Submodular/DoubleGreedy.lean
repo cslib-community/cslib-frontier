@@ -26,46 +26,54 @@ import Mathlib.Tactic.Ring
 
 This module formalizes the deterministic (`1/3`-approximation) and randomized (`1/2`-approximation
 in expectation) Double Greedy algorithms of Buchbinder, Feldman, Naor, and Schwartz
-([BuchbinderFeldmanNaorSchwartz2015]) for maximizing a **non-monotone**, nonnegative submodular set
-function `f : Finset α → β` over a finite ground list `xs : List α`.
+([BuchbinderFeldmanNaorSchwartz2015], Theorems 1.1–1.2 and 2.3, Algorithms 1–2) for maximizing a
+**non-monotone**, nonnegative submodular set function `f : Finset α → β` over a finite ground list
+`xs : List α`.
 
-## Algorithm design and query model
+## Algorithm design, query model, and source mapping
 
 Starting from `X₀ = ∅` and `Y₀ = U` (`U = xs.eraseDups.toFinset`), the algorithm sweeps once over
 the `n = xs.toFinset.card` distinct ground elements `e₁, …, eₙ`:
 1. At element `e`, let `a = f (insert e X) - f X` and `b = f (Y.erase e) - f Y` (`0 ≤ a + b` by
-   submodularity).
-2. **Deterministic Double Greedy (`doubleGreedyDet`):** inserts `e` into `X` when `b ≤ a`, and
-   erases `e` from `Y` otherwise. Works over any linearly ordered additive group (`ℤ`, `ℚ`, `ℝ`).
-3. **Randomized Double Greedy (`doubleGreedyRand`):** over `ℝ`, sets `a' = max a 0`, `b' = max b 0`,
-   and inserts `e` into `X` with probability `p = a' / (a' + b')` (`1` when `a' + b' = 0`),
-   erasing `e` from `Y` otherwise.
-4. **Exact `2n` value-oracle query count:** the monadic loops cache `(f X, f Y)` and exploit the
-   last-element identity `insert eₙ X = Y`, `Y.erase eₙ = X` so the final element needs no new
-   oracle calls. Both `doubleGreedyDetQuery` and `doubleGreedyRandQuery` make **exactly**
-   `2 * xs.toFinset.card` value-oracle queries on every oracle and every sample path (with
-   `doubleGreedyRandQuery` also charging `xs.toFinset.card` coin flips separately via `SumQuery`).
-   No Word-RAM or Turing-machine running time is claimed.
+   submodularity; [BuchbinderFeldmanNaorSchwartz2015], Lemma 2.1, p. 1387).
+2. **Deterministic Double Greedy (`doubleGreedyDet`; Algorithm 1, §2, p. 1387):** inserts `e` into
+   `X` when `b ≤ a`, and erases `e` from `Y` otherwise. Works over any linearly ordered additive
+   group (`ℤ`, `ℚ`, `ℝ`).
+3. **Randomized Double Greedy (`doubleGreedyRand`; Algorithm 2, §3, p. 1390):** over `ℝ`, sets
+   `a' = max a 0`, `b' = max b 0`, and inserts `e` into `X` with exact real probability
+   `p = a' / (a' + b')` (`1` when `a' + b' = 0`, matching footnote `*` on p. 1390) via
+   `Cslib.Probability.PMF.coin`, erasing `e` from `Y` otherwise.
+4. **Exact `2n` value-oracle query count (§1.1, p. 1386):** the monadic loops cache `(f X, f Y)`
+   and exploit the last-element identity `insert eₙ X = Y`, `Y.erase eₙ = X` so the final element
+   needs no new oracle calls. Both `doubleGreedyDetQuery` and `doubleGreedyRandQuery` make
+   **exactly** `2 * xs.toFinset.card` value-oracle queries on every oracle and every sample path
+   (with `doubleGreedyRandQuery` charging `xs.toFinset.card` coin flips separately via `SumQuery`).
+   *Scope note:* [BuchbinderFeldmanNaorSchwartz2015] Theorems 1.1–1.2 define linear time on p. 1386
+   as `O(n)` value-oracle queries and `O(n)` other operations; this module formalizes the
+   approximation guarantees (under the weaker boundary nonnegativity hypotheses `0 ≤ f ∅` and
+   `0 ≤ f xs.toFinset` rather than global `f ≥ 0`) and exact `2n` value-oracle query bounds in
+   `Cslib.FreeM`, without claiming a Word-RAM or Turing-machine bound for non-oracle operations.
 
 ## Main definitions
 
 * `Cslib.Algorithms.Lean.Submodular.doubleGreedyDet`, `doubleGreedyDetM`: pure and monadic
-  deterministic Double Greedy algorithms.
-* `Cslib.Algorithms.Lean.Submodular.doubleGreedyProb`, `doubleGreedyRandM`, `doubleGreedyRand`:
-  branch probability, monadic randomized Double Greedy, and its `PMF (Finset α)` law.
-* `Cslib.Algorithms.Lean.Submodular.doubleGreedyTightObjective`: 3-vertex non-monotone directed-cut
-  witness family (`0 → 1` and `1 → 0` of weight `k`, `1 → 2` of weight `2k - 1`).
-* `Cslib.Query.doubleGreedyDetQuery`, `Cslib.Query.CoinQuery`, `Cslib.Query.doubleGreedyRandQuery`:
-  `FreeM` oracle programs for exact value-query counting.
+  deterministic Double Greedy algorithms (Algorithm 1).
+* `Cslib.Algorithms.Lean.Submodular.doubleGreedyRandM`, `doubleGreedyRand`: monadic randomized
+  Double Greedy and its `PMF (Finset α)` law (Algorithm 2).
+* `Cslib.Query.doubleGreedyDetQuery`, `Cslib.Query.CoinQuery`, `Cslib.Query.doubleGreedyRandQuery`,
+  `Cslib.Query.doubleGreedyRandHandler`: `FreeM` oracle programs and `PMF` interpreter for exact
+  value-query and coin-flip counting.
 
 ## Main results
 
 * `doubleGreedyDet_subset_toFinset`, `add_add_le_three_nsmul_doubleGreedyDet`,
   `le_three_nsmul_doubleGreedyDet`, `div_three_le_doubleGreedyDet`: deterministic `1/3`
-  approximation (`f OPT + f ∅ + f U ≤ 3 • f (doubleGreedyDet f xs)` without monotonicity).
+  approximation (`f OPT + f ∅ + f U ≤ 3 • f (doubleGreedyDet f xs)` without monotonicity;
+  [BuchbinderFeldmanNaorSchwartz2015], §2 Lemma 2.2 and Proof of Theorem 1.1, pp. 1387–1388).
 * `doubleGreedyRand_support_subset`, `two_mul_add_add_le_four_mul_expected_doubleGreedyRand`,
   `div_two_le_expected_doubleGreedyRand`: randomized `1/2` approximation in expectation
-  (`2 * f OPT + f ∅ + f U ≤ 4 * E[f(S)]` without monotonicity).
+  (`2 * f OPT + f ∅ + f U ≤ 4 * E[f(S)]` without monotonicity;
+  [BuchbinderFeldmanNaorSchwartz2015], §3 Lemma 3.1 and Proof of Theorem 1.2, pp. 1389–1391).
 * `eval_doubleGreedyDetQuery`, `countQueries_doubleGreedyDetQuery_eq`,
   `doubleGreedyDetQuery_upperBound`: exact `2 * xs.toFinset.card` deterministic value-query count.
 * `liftM_doubleGreedyRandQuery`, `countInl_doubleGreedyRandQuery_eq`,
@@ -73,16 +81,18 @@ the `n = xs.toFinset.card` distinct ground elements `e₁, …, eₙ`:
   per-sample-path value-query count (and `xs.toFinset.card` coin flips) for randomized Double
   Greedy.
 * `exists_tight_doubleGreedyDet`, `exists_doubleGreedyRand_beats_det_and_third`: asymptotic
-  `1/3` tightness of deterministic Double Greedy and a concrete non-monotone directed-cut witness
-  where randomized Double Greedy strictly beats both `1/3` and deterministic Double Greedy (and
-  achieves `> 1/2`).
+  `1/3` tightness of deterministic Double Greedy ([BuchbinderFeldmanNaorSchwartz2015], §2.1
+  Theorem 2.3, pp. 1388–1389, realized by a 3-vertex weighted digraph) and a concrete non-monotone
+  directed-cut witness where randomized Double Greedy strictly beats both `1/3` and deterministic
+  Double Greedy (achieving exact expected value `11 / 3` vs optimum `5` and deterministic `2`).
 
 ## References
 
 * [BuchbinderFeldmanNaorSchwartz2015] Niv Buchbinder, Moran Feldman, Joseph (Seffi) Naor, and
   Roy Schwartz, *A Tight Linear Time (1/2)-Approximation for Unconstrained Submodular
-  Maximization*, SIAM J. Comput. 44(5), 1384–1402, 2015. (Primary paper text not inspected
-  locally; no internal theorem or section locators are claimed.)
+  Maximization*, SIAM J. Comput. 44(5), 1384–1402, 2015 (Theorems 1.1–1.2, p. 1385; oracle-query
+  model, §1.1, p. 1386; Algorithm 1 and Lemmas 2.1–2.2, §2, pp. 1387–1388; Theorem 2.3, §2.1,
+  pp. 1388–1389; Algorithm 2 and Lemma 3.1, §3, pp. 1389–1391).
 -/
 
 public section
@@ -459,13 +469,6 @@ private theorem nonneg_of_le_self_of_add_nonneg {β : Type*} [AddCommGroup β] [
   have h1 : a + b < 0 := (add_le_add_right hba a).trans_lt (by simpa using add_lt_add hlt hlt)
   exact not_lt_of_ge hab h1
 
-private theorem add_le_of_sub_le_sub {β : Type*} [AddCommGroup β] [PartialOrder β]
-    [IsOrderedAddMonoid β] {x y u v : β} (h : x - y ≤ u - v) : x + v ≤ y + u := by
-  have h1 : x ≤ (u - v) + y := sub_le_iff_le_add.mp h
-  have h2 : x + v ≤ (u - v) + y + v := add_le_add_left h1 v
-  have h3 : (u - v) + y + v = y + u := by rw [add_right_comm, sub_add_cancel, add_comm]
-  exact h3 ▸ h2
-
 private theorem doubleGreedyDetRaw_potential {α β : Type*} [DecidableEq α]
     [AddCommGroup β] [LinearOrder β] [IsOrderedAddMonoid β]
     {f : Finset α → β} (hf : IsSubmodular f) (OPT : Finset α)
@@ -497,7 +500,7 @@ private theorem doubleGreedyDetRaw_potential {α β : Type*} [DecidableEq α]
         · exact (sub_opt_insert_le_b hf heX heY heOPT).trans hba
       have hle : f ((OPT ∪ X) ∩ Y) + f X + f Y ≤
           f ((OPT ∪ insert e X) ∩ Y) + f (insert e X) + f Y :=
-        add_le_add_left (add_le_of_sub_le_sub hstep) (f Y)
+        add_le_add_left ((sub_le_sub_iff.mp hstep).trans_eq (add_comm _ _)) (f Y)
       exact hle.trans (ih (insert e X) Y hXY1 hdiff1 hnodup')
     · have hab_lt : a < b := lt_of_not_ge hba
       have hstep : f ((OPT ∪ X) ∩ Y) - f ((OPT ∪ X) ∩ Y.erase e) ≤ b := by
@@ -509,10 +512,11 @@ private theorem doubleGreedyDetRaw_potential {α β : Type*} [DecidableEq α]
       have hle : f ((OPT ∪ X) ∩ Y) + f X + f Y ≤
           f ((OPT ∪ X) ∩ Y.erase e) + f X + f (Y.erase e) := by
         simpa only [add_assoc, add_comm, add_left_comm] using
-          add_le_add_left (add_le_of_sub_le_sub hstep) (f X)
+          add_le_add_left (sub_le_sub_iff.mp hstep) (f X)
       exact hle.trans (ih X (Y.erase e) hXY2 hdiff2 hnodup')
 
-/-- **Deterministic Double Greedy Exact Potential Bound** ([BuchbinderFeldmanNaorSchwartz2015]):
+/-- **Deterministic Double Greedy Exact Potential Bound**
+([BuchbinderFeldmanNaorSchwartz2015], §2, Proof of Theorem 1.1 via Lemma 2.2, p. 1388):
 for any submodular function `f : Finset α → β` (not necessarily monotone or nonnegative) over a
 linearly ordered additive group and any subset `OPT ⊆ xs.toFinset`,
 `f OPT + f ∅ + f xs.toFinset ≤ 3 • f (doubleGreedyDet f xs)`. -/
@@ -527,9 +531,13 @@ theorem add_add_le_three_nsmul_doubleGreedyDet {α β : Type*} [DecidableEq α]
   simpa only [hopt] using doubleGreedyDetRaw_potential hf OPT ∅ xs.toFinset xs.eraseDups
     (Finset.empty_subset _) (by simp [List.toFinset_eraseDups]) (List.nodup_eraseDups xs)
 
-/-- **Deterministic Double Greedy `1/3`-Approximation** ([BuchbinderFeldmanNaorSchwartz2015]):
-for any submodular `f` with `0 ≤ f ∅` and `0 ≤ f xs.toFinset` (no monotonicity assumed) and any
-`OPT ⊆ xs.toFinset`, `f OPT ≤ 3 • f (doubleGreedyDet f xs)`. -/
+/-- **Deterministic Double Greedy `1/3`-Approximation**
+([BuchbinderFeldmanNaorSchwartz2015], Theorem 1.1, p. 1385; §2, Algorithm 1, pp. 1387–1388):
+for any submodular `f` with `0 ≤ f ∅` and `0 ≤ f xs.toFinset` (weaker than global nonnegativity,
+and no monotonicity assumed) and any `OPT ⊆ xs.toFinset`,
+`f OPT ≤ 3 • f (doubleGreedyDet f xs)`. The `O(n)` value-oracle query complexity is proved
+separately in `Cslib.Query.countQueries_doubleGreedyDetQuery_eq` (no Word-RAM/TM bound is claimed
+for non-oracle operations). -/
 theorem le_three_nsmul_doubleGreedyDet {α β : Type*} [DecidableEq α]
     [AddCommGroup β] [LinearOrder β] [IsOrderedAddMonoid β]
     {f : Finset α → β} (hf : IsSubmodular f)
@@ -540,7 +548,8 @@ theorem le_three_nsmul_doubleGreedyDet {α β : Type*} [DecidableEq α]
   have h1 : f OPT ≤ f OPT + (f ∅ + f xs.toFinset) := le_add_of_nonneg_right (add_nonneg hf0 hfU)
   exact h1.trans (by simpa only [add_assoc] using h)
 
-/-- Ordered-field `1/3`-approximation form: `f OPT / 3 ≤ f (doubleGreedyDet f xs)`. -/
+/-- Ordered-field `1/3`-approximation form of [BuchbinderFeldmanNaorSchwartz2015], Theorem 1.1
+(pp. 1385, 1387–1388): `f OPT / 3 ≤ f (doubleGreedyDet f xs)`. -/
 theorem div_three_le_doubleGreedyDet {α β : Type*} [DecidableEq α]
     [Field β] [LinearOrder β] [IsStrictOrderedRing β]
     {f : Finset α → β} (hf : IsSubmodular f)
@@ -560,9 +569,10 @@ end Deterministic
 
 section Randomized
 
-/-- Branch probability `a' / (a' + b')` (`1` when `a' + b' = 0`) where `a' = max a 0`,
-`b' = max b 0`. -/
-@[expose] noncomputable def doubleGreedyProb (a b : ℝ) : unitInterval :=
+/-- Branch probability `a' / (a' + b')` (`1` when `a' + b' = 0`, matching footnote `*` of
+Algorithm 2 in [BuchbinderFeldmanNaorSchwartz2015], p. 1390) where `a' = max a 0`, `b' = max b 0`.
+-/
+private noncomputable def doubleGreedyProb (a b : ℝ) : unitInterval :=
   let a' := max a 0
   let b' := max b 0
   if a' + b' = 0 then 1
@@ -856,7 +866,8 @@ private theorem doubleGreedyRandRaw_potential {α : Type*} [DecidableEq α]
     rw [hX, hY] at hcomb
     linarith
 
-/-- **Randomized Double Greedy Exact Potential Bound** ([BuchbinderFeldmanNaorSchwartz2015]):
+/-- **Randomized Double Greedy Exact Potential Bound**
+([BuchbinderFeldmanNaorSchwartz2015], §3, Proof of Theorem 1.2 via Lemma 3.1, p. 1390):
 for any submodular `f : Finset α → ℝ` (not necessarily monotone or nonnegative) and any
 `OPT ⊆ xs.toFinset`,
 `2 * f OPT + f ∅ + f xs.toFinset ≤ 4 * E[f (doubleGreedyRand f xs)]`. -/
@@ -872,9 +883,13 @@ theorem two_mul_add_add_le_four_mul_expected_doubleGreedyRand {α : Type} [Decid
     (Finset.empty_subset _) (by simp [List.toFinset_eraseDups]) (List.nodup_eraseDups xs)
 
 /-- **Randomized Double Greedy `1/2`-Approximation in Expectation**
-([BuchbinderFeldmanNaorSchwartz2015]): for any submodular `f : Finset α → ℝ` with `0 ≤ f ∅` and
-`0 ≤ f xs.toFinset` (no monotonicity assumed) and any `OPT ⊆ xs.toFinset`,
-`f OPT / 2 ≤ ∑' S, (doubleGreedyRand f xs S).toReal * f S`. -/
+([BuchbinderFeldmanNaorSchwartz2015], Theorem 1.2, p. 1385; §3, Algorithm 2 and Lemma 3.1,
+pp. 1389–1391): for any submodular `f : Finset α → ℝ` with `0 ≤ f ∅` and `0 ≤ f xs.toFinset`
+(weaker than global nonnegativity, and no monotonicity assumed) and any `OPT ⊆ xs.toFinset`,
+`f OPT / 2 ≤ ∑' S, (doubleGreedyRand f xs S).toReal * f S`. Randomness is exact real-valued
+`Cslib.Probability.PMF.coin` over `PMF (Finset α)`; the `O(n)` per-sample-path value-oracle query
+count is proved separately in `Cslib.Query.countInl_doubleGreedyRandQuery_eq` (no Word-RAM/TM
+bound is claimed for non-oracle operations). -/
 theorem div_two_le_expected_doubleGreedyRand {α : Type} [DecidableEq α]
     {f : Finset α → ℝ} (hf : IsSubmodular f)
     {xs : List α} (hf0 : 0 ≤ f ∅) (hfU : 0 ≤ f xs.toFinset)
@@ -899,7 +914,7 @@ private def doubleGreedyTightWeight (k : ℕ) (u v : Fin 3) : ℤ :=
 
 /-- Non-monotone directed-cut witness objective on `Fin 3` parameterized by `k : ℕ`
 (edges `0 ↔ 1` of weight `k` and `1 → 2` of weight `2k - 1`). -/
-def doubleGreedyTightObjective (k : ℕ) : Finset (Fin 3) → ℤ :=
+private def doubleGreedyTightObjective (k : ℕ) : Finset (Fin 3) → ℤ :=
   cutWeight (doubleGreedyTightWeight k)
 
 private theorem doubleGreedyTightWeight_nonneg {k : ℕ} (hk : 1 ≤ k) (u v : Fin 3) :
@@ -907,11 +922,11 @@ private theorem doubleGreedyTightWeight_nonneg {k : ℕ} (hk : 1 ≤ k) (u v : F
   fin_cases u <;> fin_cases v <;> simp [doubleGreedyTightWeight]
   omega
 
-theorem isSubmodular_doubleGreedyTightObjective {k : ℕ} (hk : 1 ≤ k) :
+private theorem isSubmodular_doubleGreedyTightObjective {k : ℕ} (hk : 1 ≤ k) :
     IsSubmodular (doubleGreedyTightObjective k) :=
   cutWeight_union_add_cutWeight_inter_le_of_nonneg _ (doubleGreedyTightWeight_nonneg hk)
 
-theorem doubleGreedyTightObjective_nonneg {k : ℕ} (hk : 1 ≤ k) (S : Finset (Fin 3)) :
+private theorem doubleGreedyTightObjective_nonneg {k : ℕ} (hk : 1 ≤ k) (S : Finset (Fin 3)) :
     0 ≤ doubleGreedyTightObjective k S := by
   unfold doubleGreedyTightObjective cutWeight
   exact Finset.sum_nonneg fun u _ =>
@@ -945,7 +960,7 @@ private theorem doubleGreedyTightObjective_eval (k : ℕ) :
 
 /-- For every `k ≥ 1`, `doubleGreedyTightObjective k` is not monotone (`f {1} = 3k - 1 > 0 = f U`).
 -/
-theorem not_monotone_doubleGreedyTightObjective {k : ℕ} (hk : 1 ≤ k) :
+private theorem not_monotone_doubleGreedyTightObjective {k : ℕ} (hk : 1 ≤ k) :
     ¬ Monotone (doubleGreedyTightObjective k) := by
   intro hm
   obtain ⟨_, _, h_1, _, _, _, _, h012⟩ := doubleGreedyTightObjective_eval k
@@ -954,7 +969,7 @@ theorem not_monotone_doubleGreedyTightObjective {k : ℕ} (hk : 1 ≤ k) :
 
 /-- On `[0, 1, 2]`, deterministic Double Greedy selects `{0, 2}` of value `k`, while `{1}` has
 value `3k - 1`. -/
-theorem doubleGreedyDet_doubleGreedyTightObjective (k : ℕ) :
+private theorem doubleGreedyDet_doubleGreedyTightObjective (k : ℕ) :
     doubleGreedyDet (doubleGreedyTightObjective k) [0, 1, 2] = {0, 2} := by
   obtain ⟨h0, h_0, _, _, h_01, h_02, h_12, h012⟩ := doubleGreedyTightObjective_eval k
   have hU : ([0, 1, 2] : List (Fin 3)).toFinset = {0, 1, 2} := by decide
@@ -974,9 +989,10 @@ theorem doubleGreedyDet_doubleGreedyTightObjective (k : ℕ) :
   decide
 
 /-- **Asymptotic `1/3` tightness of deterministic Double Greedy**
-([BuchbinderFeldmanNaorSchwartz2015]): for every `ε > 0`, there exist a nonnegative submodular
-function `f : Finset (Fin 3) → ℝ` (a 3-vertex directed cut) and `OPT ⊆ [0, 1, 2].toFinset` with
-`0 < f OPT` and `f (doubleGreedyDet f [0, 1, 2]) < (1 / 3 + ε) * f OPT`. -/
+([BuchbinderFeldmanNaorSchwartz2015], §2.1, Theorem 2.3, pp. 1388–1389): for every `ε > 0`, there
+exist a nonnegative submodular function `f : Finset (Fin 3) → ℝ` (realized here by a 3-vertex
+weighted digraph rather than the 5-vertex digraph of Fig. 1, p. 1389) and `OPT ⊆ [0, 1, 2].toFinset`
+with `0 < f OPT` and `f (doubleGreedyDet f [0, 1, 2]) < (1 / 3 + ε) * f OPT`. -/
 theorem exists_tight_doubleGreedyDet {ε : ℝ} (hε : 0 < ε) :
     ∃ (f : Finset (Fin 3) → ℝ) (OPT : Finset (Fin 3)),
       IsSubmodular f ∧ (∀ S, 0 ≤ f S) ∧ OPT ⊆ ([0, 1, 2] : List (Fin 3)).toFinset ∧
@@ -1011,10 +1027,10 @@ theorem exists_tight_doubleGreedyDet {ε : ℝ} (hε : 0 < ε) :
     linarith
 
 /-- **Concrete non-monotone separation witness (`doubleGreedyRand` beats `1/3` and
-`doubleGreedyDet`)**: on `doubleGreedyTightObjective 2` cast to `ℝ`, `f` is submodular,
-nonnegative, and **not monotone**, with `f {1} = 5`, deterministic Double Greedy outputting `{0, 2}`
-of value `2 < (1 / 2) * 5`, and randomized Double Greedy achieving exact expected value `11 / 3`,
-strictly exceeding both `(1 / 2) * f {1}` and `f (doubleGreedyDet)`. -/
+`doubleGreedyDet`)**: on a 3-vertex directed cut (`0 ↔ 1` of weight `2`, `1 → 2` of weight `3`),
+`f` is submodular, nonnegative, and **not monotone**, with `f {1} = 5`, deterministic Double Greedy
+outputting `{0, 2}` of value `2 < (1 / 2) * 5`, and randomized Double Greedy achieving exact
+expected value `11 / 3`, strictly exceeding both `(1 / 2) * f {1}` and `f (doubleGreedyDet)`. -/
 theorem exists_doubleGreedyRand_beats_det_and_third :
     ∃ (f : Finset (Fin 3) → ℝ) (OPT : Finset (Fin 3)),
       IsSubmodular f ∧ (∀ S, 0 ≤ f S) ∧ ¬ Monotone f ∧
@@ -1038,9 +1054,8 @@ theorem exists_doubleGreedyRand_beats_det_and_third :
   have hf_02 : f {0, 2} = 2 := by simp [f, h_02]
   have hf_12 : f {1, 2} = 2 := by simp [f, h_12]
   have hf012 : f {0, 1, 2} = 0 := by simp [f, h012]
-  have hnotmono : ¬ Monotone f := fun hm => by
-    have := hm (by decide : ({1} : Finset (Fin 3)) ⊆ {0, 1, 2})
-    linarith
+  have hnotmono : ¬ Monotone f := fun hm =>
+    not_monotone_doubleGreedyTightObjective hm1 fun _ _ hAB => Int.cast_le.mp (hm hAB)
   have hdet : f (doubleGreedyDet f [0, 1, 2]) = 2 := by
     rw [doubleGreedyDet_comp (Int.cast : ℤ → ℝ) (fun _ _ => by push_cast; rfl)
       (fun _ _ => Int.cast_le), doubleGreedyDet_doubleGreedyTightObjective 2, hf_02]
@@ -1123,9 +1138,9 @@ private theorem countQueries_doubleGreedyDetLoopM
       simp only [List.length_cons]
       omega
 
-/-- **Exact `2n` value-oracle query count** ([BuchbinderFeldmanNaorSchwartz2015]):
-`doubleGreedyDetQuery xs` makes **exact** query count `2 * xs.toFinset.card` against every oracle.
--/
+/-- **Exact `2n` value-oracle query count** ([BuchbinderFeldmanNaorSchwartz2015], §1.1, p. 1386;
+Algorithm 1, p. 1387): `doubleGreedyDetQuery xs` makes **exact** query count `2 * xs.toFinset.card`
+against every oracle (no Word-RAM/TM bound is claimed for non-oracle operations). -/
 theorem countQueries_doubleGreedyDetQuery_eq
     (oracle : {ι : Type} → ValueQuery α β ι → ι) (xs : List α) :
     (doubleGreedyDetQuery xs).countQueries oracle = 2 * xs.toFinset.card := by
@@ -1202,9 +1217,10 @@ private theorem countInr_doubleGreedyRandLoopM
       simp only [List.length_cons]
       omega
 
-/-- **Exact `2n` per-sample-path value-oracle query count** ([BuchbinderFeldmanNaorSchwartz2015]):
-along every sample path (for every value oracle and every sequence of coin outcomes),
-`doubleGreedyRandQuery xs` makes **exact** value-query count `2 * xs.toFinset.card`. -/
+/-- **Exact `2n` per-sample-path value-oracle query count** ([BuchbinderFeldmanNaorSchwartz2015],
+§1.1, p. 1386; Algorithm 2, p. 1390): along every sample path (for every value oracle and every
+sequence of coin outcomes), `doubleGreedyRandQuery xs` makes **exact** value-query count
+`2 * xs.toFinset.card` (no Word-RAM/TM bound is claimed for non-oracle operations). -/
 theorem countInl_doubleGreedyRandQuery_eq
     (oracle : {ι : Type} → SumQuery (ValueQuery α ℝ) CoinQuery ι → ι) (xs : List α) :
     SumQuery.countInl oracle (doubleGreedyRandQuery xs) = 2 * xs.toFinset.card := by
