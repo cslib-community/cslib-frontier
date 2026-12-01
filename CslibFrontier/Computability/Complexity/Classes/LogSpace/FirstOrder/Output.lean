@@ -112,12 +112,12 @@ theorem tupleReg_ne {d m m' i i' : ℕ} (h : m ≠ m') (hi : i < d) (hi' : i' < 
 /-- Emitting `true` and a bit for every number below `N`, then `false`, frames the bits. -/
 theorem flatMap_range_pair_append_false (N : ℕ) (f : Fin N → Bool) :
     ((List.range N).flatMap fun t => [true, if h : t < N then f ⟨t, h⟩ else false]) ++ [false] =
-      MultiTapeTM.frame (List.ofFn f) := by
-  rw [MultiTapeTM.frame, ← List.map_coe_finRange_eq_range, List.flatMap_map, List.ofFn_eq_map,
+      Cslib.Encoding.delimit (List.ofFn f) := by
+  rw [MultiTapeTM.delimit_eq, ← List.map_coe_finRange_eq_range, List.flatMap_map, List.ofFn_eq_map,
     List.flatMap_map]
   congr 1
   refine List.flatMap_congr fun i _ => ?_
-  simp [i.2]
+  simp [i.isLt]
 
 variable {L' : Language} (v' : Vocabulary L')
 
@@ -156,6 +156,6 @@ theorem encStructure_reject :
     encStructure ((0, List.replicate (v'.count + 1) []) : EncodedStructure) =
       List.replicate (v'.count + 2) false := by
   rw [encStructure_eq, List.flatMap_replicate]
-  simp [MultiTapeTM.frame, List.replicate_succ]
+  simp [Cslib.Encoding.delimit, List.replicate_succ]
 
 end Cslib.Logic.Vocabulary.ModelChecker.Writer

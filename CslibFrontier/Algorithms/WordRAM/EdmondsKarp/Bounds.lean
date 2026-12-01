@@ -51,7 +51,7 @@ private theorem memoryCost_readResCap_le (d : (Ctx × ℕ) × ℕ) (s : Memory.S
 
 private theorem memoryCost_bfsInnerStep_le (d : ((Ctx × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (bfsInnerStep d) s ≤ 6 := by
-  unfold bfsInnerStep
+  unfold bfsInnerStep ResidualBfs.visitNeighbor
   exact le_trans (memoryCost_bind_le (memoryCost_read _ _).le fun _ t1 =>
     memoryCost_bind_le (memoryCost_readResCap_le _ t1) fun _ t2 =>
       memoryCost_ite_le (memoryCost_bind_le (memoryCost_write _ _ t2).le fun _ t3 =>
@@ -60,18 +60,18 @@ private theorem memoryCost_bfsInnerStep_le (d : ((Ctx × ℕ) × ℕ) × ℕ) (s
 /-- Number of `x < n` (as `Fin n`) with `lo ≤ x` satisfying `P`, split at `x = lo`. -/
 private theorem card_filter_ge_split {n lo : ℕ} (hlo : lo < n) (P : Fin n → Prop)
     [DecidablePred P] :
-    (Finset.univ.filter fun x : Fin n => lo ≤ x.1 ∧ P x).card =
-      (Finset.univ.filter fun x : Fin n => lo + 1 ≤ x.1 ∧ P x).card +
+    (Finset.univ.filter fun x : Fin n => lo ≤ x.val ∧ P x).card =
+      (Finset.univ.filter fun x : Fin n => lo + 1 ≤ x.val ∧ P x).card +
         if P ⟨lo, hlo⟩ then 1 else 0 := by
   have h := Finset.card_filter_add_card_filter_not
-    (s := Finset.univ.filter fun x : Fin n => lo ≤ x.1 ∧ P x) (fun x : Fin n => x.1 = lo)
+    (s := Finset.univ.filter fun x : Fin n => lo ≤ x.val ∧ P x) (fun x : Fin n => x.val = lo)
   rw [Finset.filter_filter, Finset.filter_filter] at h
-  have e1 : (Finset.univ.filter fun x : Fin n => (lo ≤ x.1 ∧ P x) ∧ ¬ x.1 = lo) =
-      Finset.univ.filter fun x : Fin n => lo + 1 ≤ x.1 ∧ P x := by
+  have e1 : (Finset.univ.filter fun x : Fin n => (lo ≤ x.val ∧ P x) ∧ ¬ x.val = lo) =
+      Finset.univ.filter fun x : Fin n => lo + 1 ≤ x.val ∧ P x := by
     ext x
     simp only [Finset.mem_filter, Finset.mem_univ, true_and]
     exact ⟨fun ⟨⟨h1, h2⟩, h3⟩ => ⟨by omega, h2⟩, fun ⟨h1, h2⟩ => ⟨⟨by omega, h2⟩, by omega⟩⟩
-  have e2 : (Finset.univ.filter fun x : Fin n => (lo ≤ x.1 ∧ P x) ∧ x.1 = lo).card =
+  have e2 : (Finset.univ.filter fun x : Fin n => (lo ≤ x.val ∧ P x) ∧ x.val = lo).card =
       if P ⟨lo, hlo⟩ then 1 else 0 := by
     split_ifs with hP
     · rw [Finset.card_eq_one]
@@ -90,9 +90,9 @@ private theorem card_filter_ge_split {n lo : ℕ} (hlo : lo < n) (P : Fin n → 
 
 /-- Number of vertices at distance at least `lo` in `t`, split at distance exactly `lo`. -/
 private theorem card_dist_ge_split (c : Ctx) (lo : ℕ) (t : Memory.State) :
-    (Finset.univ.filter fun x : Fin c.n => lo ≤ t.mem (distAddr c x.1)).card =
-      (Finset.univ.filter fun x : Fin c.n => lo + 1 ≤ t.mem (distAddr c x.1)).card +
-        (Finset.univ.filter fun x : Fin c.n => t.mem (distAddr c x.1) = lo).card := by
+    (Finset.univ.filter fun x : Fin c.n => lo ≤ t.mem (distAddr c x.val)).card =
+      (Finset.univ.filter fun x : Fin c.n => lo + 1 ≤ t.mem (distAddr c x.val)).card +
+        (Finset.univ.filter fun x : Fin c.n => t.mem (distAddr c x.val) = lo).card := by
   rw [← Finset.card_union_of_disjoint]
   · congr 1
     ext x
@@ -108,19 +108,19 @@ private theorem memoryCost_bfsLayerStep_le (c : Ctx) (layer : ℕ) (hl : layer +
     (t : Memory.State) :
     memoryCost (bfsLayerStep (c, layer)) t ≤
       1 + c.n + 6 * c.n *
-        (Finset.univ.filter fun x : Fin c.n => t.mem (distAddr c x.1) = layer).card := by
-  unfold bfsLayerStep
+        (Finset.univ.filter fun x : Fin c.n => t.mem (distAddr c x.val) = layer).card := by
+  unfold bfsLayerStep ResidualBfs.visitLayer
   dsimp only
   rw [memoryCost_bind', memoryCost_read, clientState_read, memoryCost_bind',
     memoryCost_pure]
   have hmid := memoryCost_iterate_le_potential bfsMidStep (c, layer)
     (fun j (u : ℕ) t' => u + j = c.n ∧ DistRel c layer t t')
     (fun u t' => 6 * c.n *
-      (Finset.univ.filter fun x : Fin c.n => u ≤ x.1 ∧ t'.mem (distAddr c x.1) = layer).card)
+      (Finset.univ.filter fun x : Fin c.n => u ≤ x.val ∧ t'.mem (distAddr c x.val) = layer).card)
     1 ?_ c.n 0 t ⟨Nat.zero_add _, DistRel.refl c layer t⟩
   · have hcard : (Finset.univ.filter fun x : Fin c.n =>
-        0 ≤ x.1 ∧ t.mem (distAddr c x.1) = layer) =
-        Finset.univ.filter fun x : Fin c.n => t.mem (distAddr c x.1) = layer := by
+        0 ≤ x.val ∧ t.mem (distAddr c x.val) = layer) =
+        Finset.univ.filter fun x : Fin c.n => t.mem (distAddr c x.val) = layer := by
       ext x; simp
     rw [hcard] at hmid
     omega
@@ -134,18 +134,18 @@ private theorem memoryCost_bfsLayerStep_le (c : Ctx) (layer : ℕ) (hl : layer +
   refine ⟨⟨by omega, hrel.trans hstep_rel⟩, ?_⟩
   set t'' := (Memory.spec 0).clientState t' (bfsMidStep ((c, layer), u))
   have hsame : ∀ x : Fin c.n,
-      t''.mem (distAddr c x.1) = layer ↔ t'.mem (distAddr c x.1) = layer := fun x => by
-    rcases hstep_rel x.1 x.2 with h | ⟨h1, h2⟩
+      t''.mem (distAddr c x.val) = layer ↔ t'.mem (distAddr c x.val) = layer := fun x => by
+    rcases hstep_rel x.val x.isLt with h | ⟨h1, h2⟩
     · rw [h]
     · rw [h1, h2]; omega
   have hcnt : (Finset.univ.filter fun x : Fin c.n =>
-      u + 1 ≤ x.1 ∧ t''.mem (distAddr c x.1) = layer) =
-      Finset.univ.filter fun x : Fin c.n => u + 1 ≤ x.1 ∧ t'.mem (distAddr c x.1) = layer := by
+      u + 1 ≤ x.val ∧ t''.mem (distAddr c x.val) = layer) =
+      Finset.univ.filter fun x : Fin c.n => u + 1 ≤ x.val ∧ t'.mem (distAddr c x.val) = layer := by
     ext x
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, hsame x]
   have hcost : memoryCost (bfsMidStep ((c, layer), u)) t' ≤
       1 + if t'.mem (distAddr c u) = layer then 6 * c.n else 0 := by
-    unfold bfsMidStep
+    unfold bfsMidStep ResidualBfs.visitVertex
     dsimp only
     rw [memoryCost_bind', memoryCost_read, clientState_read, clientResult_read]
     split_ifs with hdu
@@ -154,7 +154,7 @@ private theorem memoryCost_bfsLayerStep_le (c : Ctx) (layer : ℕ) (hl : layer +
         (fun v t3 => memoryCost_bfsInnerStep_le _ t3) c.n 0 t'
       omega
     · rw [memoryCost_pure]
-  rw [hcnt, card_filter_ge_split hu (fun x : Fin c.n => t'.mem (distAddr c x.1) = layer)]
+  rw [hcnt, card_filter_ge_split hu (fun x : Fin c.n => t'.mem (distAddr c x.val) = layer)]
   change _ + _ ≤ 1 + 6 * c.n * (_ + if t'.mem (distAddr c u) = layer then 1 else 0)
   split_ifs at hcost ⊢ <;> rw [Nat.mul_add] <;> omega
 
@@ -163,21 +163,21 @@ private theorem memoryCost_bfsProg_le (d : Ctx × ℕ) (s : Memory.State) :
     memoryCost (bfsProg d) s ≤ 8 * (d.1.n + 1) ^ 2 := by
   obtain ⟨c, src⟩ := d
   dsimp only
-  unfold bfsProg
+  unfold bfsProg ResidualBfs.search
   dsimp only
   rw [memoryCost_bind', memoryCost_bind', memoryCost_write, memoryCost_bind', memoryCost_write,
     memoryCost_bind', memoryCost_pure]
-  have hfill := memoryCost_fillRange_le (distAddr c 0) c.n c.n s
+  have hfill := memoryCost_fillConstProg_le (distAddr c 0) c.n c.n s
   set t₀ := (Memory.spec 0).clientState _ (Memory.write (predAddr c src) src)
   have hlayers := memoryCost_iterate_le_potential bfsLayerStep c
     (fun j (layer : ℕ) _ => layer + j = c.n - 1)
     (fun layer t' => 6 * c.n *
-      (Finset.univ.filter fun x : Fin c.n => layer ≤ t'.mem (distAddr c x.1)).card)
+      (Finset.univ.filter fun x : Fin c.n => layer ≤ t'.mem (distAddr c x.val)).card)
     (1 + c.n) ?_ (c.n - 1) 0 t₀ (Nat.zero_add _)
-  · have hcard : (Finset.univ.filter fun x : Fin c.n => 0 ≤ t₀.mem (distAddr c x.1)).card ≤ c.n :=
+  · have hcard : (Finset.univ.filter fun x : Fin c.n => 0 ≤ t₀.mem (distAddr c x.val)).card ≤ c.n :=
       (Finset.card_le_univ _).trans (by simp)
     have h1 : 6 * c.n * (Finset.univ.filter fun x : Fin c.n =>
-        0 ≤ t₀.mem (distAddr c x.1)).card ≤ 6 * c.n * c.n := Nat.mul_le_mul_left _ hcard
+        0 ≤ t₀.mem (distAddr c x.val)).card ≤ 6 * c.n * c.n := Nat.mul_le_mul_left _ hcard
     have h2 : (1 + c.n) * (c.n - 1) ≤ (c.n + 1) * c.n := Nat.mul_le_mul (by omega) (Nat.sub_le _ _)
     have h3 : 8 * (c.n + 1) ^ 2 = 8 * (c.n * c.n) + 16 * c.n + 8 := by ring
     have h4 : (c.n + 1) * c.n = c.n * c.n + c.n := by ring
@@ -186,22 +186,22 @@ private theorem memoryCost_bfsProg_le (d : Ctx × ℕ) (s : Memory.State) :
   intro j layer t' hsum
   have hl : layer + 1 < c.n := by omega
   have hres : (Memory.spec 0).clientResult t' (bfsLayerStep (c, layer)) = layer + 1 := by
-    unfold bfsLayerStep; simp only [client_simps]
+    unfold bfsLayerStep ResidualBfs.visitLayer; simp only [client_simps]
   rw [hres]
   refine ⟨by omega, ?_⟩
   have hcost := memoryCost_bfsLayerStep_le c layer hl t'
   have hrel : DistRel c layer t' ((Memory.spec 0).clientState t' (bfsLayerStep (c, layer))) := by
-    unfold bfsLayerStep
+    unfold bfsLayerStep ResidualBfs.visitLayer
     dsimp only
     rw [clientState_bind_read, clientState_bind,
       clientState_pure]
     exact bfsMid_iterate_rel c layer _ _ t'
   set t'' := (Memory.spec 0).clientState t' (bfsLayerStep (c, layer))
-  have hsame : (Finset.univ.filter fun x : Fin c.n => layer + 1 ≤ t''.mem (distAddr c x.1)) =
-      Finset.univ.filter fun x : Fin c.n => layer + 1 ≤ t'.mem (distAddr c x.1) := by
+  have hsame : (Finset.univ.filter fun x : Fin c.n => layer + 1 ≤ t''.mem (distAddr c x.val)) =
+      Finset.univ.filter fun x : Fin c.n => layer + 1 ≤ t'.mem (distAddr c x.val) := by
     ext x
     simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    rcases hrel x.1 x.2 with h | ⟨h1, h2⟩
+    rcases hrel x.val x.isLt with h | ⟨h1, h2⟩
     · rw [h]
     · rw [h1, h2]; omega
   rw [hsame, card_dist_ge_split c layer t', Nat.mul_add]
@@ -305,9 +305,9 @@ private theorem validHistory_bfsProg {w : ℕ} {d : Ctx × ℕ} {t : Memory.Stat
   obtain ⟨c, src⟩ := d
   dsimp only at hc hs ht
   obtain ⟨hlay, hws, hwb⟩ := hc
-  unfold bfsProg
+  unfold bfsProg ResidualBfs.search
   dsimp only
-  have hfill := validHistory_fillRange (base := distAddr c 0) (val := c.n) (len := c.n) ht.1
+  have hfill := validHistory_fillConstProg (base := distAddr c 0) (val := c.n) (count := c.n) ht.1
     (by have := ht.2; ek_omega) (hws.of_le (by ek_omega))
   refine validHistory_bind_step hfill ?_
   have ht1 : EkReady w c _ := MonotoneMemInv.pres ht hfill
@@ -318,18 +318,18 @@ private theorem validHistory_bfsProg {w : ℕ} {d : Ctx × ℕ} {t : Memory.Stat
   refine validHistory_bind_step
     (validHistory_iterate_nat (Inv := EkReady w c) (c.n - 1) 0
       (fun layer hlayer t' ht' => ⟨?_, ?_⟩) ht3) (validHistory_pure _ _ _)
-  · unfold bfsLayerStep
+  · unfold bfsLayerStep ResidualBfs.visitLayer
     refine validHistory_read_bind (by have := ht'.2; ek_omega) ?_
     refine validHistory_bind_step
       (validHistory_iterate_nat (Inv := EkReady w c) c.n 0
         (fun u hu t'' ht'' => ⟨?_, ?_⟩) ht') (validHistory_pure _ _ _)
-    · unfold bfsMidStep
+    · unfold bfsMidStep ResidualBfs.visitVertex
       refine validHistory_read_bind (by have := ht''.2; ek_omega) ?_
       refine validHistory_ite (fun _ => ?_) (fun _ => validHistory_pure _ _ _)
       refine validHistory_bind_step
         (validHistory_iterate_nat (Inv := EkReady w c) c.n 0
           (fun v hv t3 ht3 => ⟨?_, ?_⟩) ht'') (validHistory_pure _ _ _)
-      · unfold bfsInnerStep
+      · unfold bfsInnerStep ResidualBfs.visitNeighbor
         refine validHistory_read_bind (by have := ht3.2; ek_omega) ?_
         have hrc := validHistory_readResCap (d := ((c, u), v)) ht3 hlay (by ek_omega)
           (by ek_omega)
@@ -342,7 +342,7 @@ private theorem validHistory_bfsProg {w : ℕ} {d : Ctx × ℕ} {t : Memory.Stat
           (hws.of_le (by ek_omega)) (validHistory_pure _ _ _)
       · exact clientResult_bfsInnerStep _ _
     · exact clientResult_bfsMidStep _ _
-  · unfold bfsLayerStep
+  · unfold bfsLayerStep ResidualBfs.visitLayer
     simp only [client_simps]
 
 private theorem validHistory_bnStep {w : ℕ} {d : Ctx × (ℕ × ℕ)} {t : Memory.State}

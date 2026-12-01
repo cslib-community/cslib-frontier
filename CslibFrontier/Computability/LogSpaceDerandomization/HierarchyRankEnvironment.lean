@@ -62,6 +62,12 @@ abbrev Channel (P J : ℕ) := CorrectionRowTask.Channel (Fin J) (List (ZMod P))
 
 /-- Operational source-grid rate: exponent k means 16 ^ -k. -/
 @[expose] noncomputable def rate (k : ℕ) : ℝ := ((2 : ℝ) ^ k)⁻¹ ^ 4
+/-- The logarithm of a rate. -/
+theorem logb_rate (k : ℕ) : Real.logb 2 (rate k) = -(4 * (k : ℝ)) := by
+  rw [rate, inv_pow, Real.logb_inv, ← pow_mul, Real.logb_pow, Real.logb_self_eq_one (by norm_num)]
+  push_cast
+  ring
+
 /-- Natural side; ceiling division gives the exact finite-grid side. -/
 @[expose] def side (P k : ℕ) : ℕ := P ⌈/⌉ (2 ^ k)
 
@@ -87,16 +93,23 @@ structure Horizon (P : ℕ) where
 
 /-- Every grid side is positive for a positive supplied modulus. -/
 @[positivity_lemma]
-theorem side_pos (P k : ℕ) (hP : 0 < P) : 0 < side P k := by
-  by_contra! h
-  have hh := le_smul_ceilDiv (by positivity : 0 < 2 ^ k) (b := P)
-  change P ≤ 2 ^ k * side P k at hh
-  rw [Nat.le_zero.1 h, mul_zero] at hh
-  omega
+theorem side_pos (P k : ℕ) (hP : 0 < P) : 0 < side P k :=
+  Nat.pos_of_ne_zero fun h => hP.not_ge <| by
+    dsimp only [side] at h
+    simpa [smul_eq_mul, h] using le_smul_ceilDiv (Nat.pow_pos two_pos : 0 < 2 ^ k) (b := P)
 
 /-- Grid sides never exceed the supplied modulus. -/
 theorem side_le (P k : ℕ) : side P k ≤ P :=
   (ceilDiv_le_iff_le_mul (by positivity)).2 (Nat.le_mul_of_pos_left _ (by positivity))
+
+/-- The sides are antitone in the exponent. -/
+theorem side_anti {P a b : ℕ} (h : a ≤ b) : side P b ≤ side P a := by
+  rw [side_eq_ceil, side_eq_ceil]
+  exact Nat.ceil_mono (mul_le_mul_of_nonneg_left
+    (inv_anti₀ (by positivity) (pow_le_pow_right₀ (by norm_num) h)) (Nat.cast_nonneg P))
+
+/-- Exact grid frame mass; all prime and rounding dependence is visible. -/
+@[expose] noncomputable def gridMass (P k : ℕ) : ℝ := ((side P k : ℝ) / P) ^ 4
 
 /-- Retention with exact natural exponents, existing padded identifiers, fixed roles. -/
 @[expose] def retains (D : ZMod P) (role : Fin J) (k : ℕ) (suffix : List (ZMod P))
@@ -167,8 +180,7 @@ theorem full_retains (A : FrameChannel P 4 1) (a : ZMod P) :
 omit [Fact P.Prime] in
 /-- Every coordinate side is bounded by the shared prime. -/
 theorem pairSide_le (s t : Fin J) (Ls Lt : ℕ) (hs : Ls ≤ P) (ht : Lt ≤ P) :
-    ∀ j, pairSide (P := P) s t Ls Lt j ≤ P := by
-  intro j
+    ∀ j, pairSide (P := P) s t Ls Lt j ≤ P := fun j => by
   simp only [pairSide]
   split_ifs <;> first | assumption | exact le_rfl
 
@@ -187,6 +199,9 @@ the exact-route M=1 coordinate is the unique point. -/
     (componentEquiv 1 (pairSide_le s t Ls Lt hs ht) (pairId s t (a x) (b z))).symm).reindex
       (pairEquiv s t hst Ls Lt a b x z).symm)
 
+/-- The contraction factor of the component walks on `Environment P J`. -/
+noncomputable abbrev walkContraction (J : ℕ) : ℝ := 1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4)
+
 /-- The full retained-pair / operator obligations are discharged for this concrete
 rank environment, uniformly in the one supplied prime and both natural sides. -/
 theorem noise [Fintype V] (s t : Fin J) (hst : s ≠ t) (Ls Lt : ℕ)
@@ -196,7 +211,7 @@ theorem noise [Fintype V] (s t : Fin J) (hst : s ≠ t) (Ls Lt : ℕ)
     rowNormPow 4 N u (X s Ls a) (Y t Lt b) (fun σ x z =>
       conditionalWalk (X s Ls a) (Y t Lt b) (graph s t hst Ls Lt hs ht a b)
         (fun _ _ => steps) F σ x z - rowSliceMean (X s Ls a) (Y t Lt b) F x z) ≤
-    32 * (1 - 1 / (155648 * (J + 1) * (4: ℝ) ^ 4)) ^ (2 * steps) *
+    32 * walkContraction J ^ (2 * steps) *
       rowNormPow 4 N u (X s Ls a) (Y t Lt b) F := by
   apply rowNormPow_conditionalWalk_component_le (H := 4) (M := 1)
     (P := fun _ : Fin J => P) (L := pairSide (P := P) s t Ls Lt)
@@ -237,31 +252,27 @@ theorem grid_retains (D : ZMod P) (role : Fin J) (k : ℕ)
 theorem rate_pos (k : ℕ) : 0 < rate k := by unfold rate; positivity
 
 /-- Increasing the exponent narrows the grid rate. -/
-theorem rate_antitone : Antitone rate := by
-  intro a b hab
-  unfold rate
-  apply pow_le_pow_left₀ (by positivity)
-  exact inv_anti₀ (by positivity) (pow_le_pow_right₀ (by norm_num) hab)
+theorem rate_antitone : Antitone rate := fun _ _ hab =>
+  pow_le_pow_left₀ (by positivity)
+    (inv_anti₀ (by positivity) (pow_le_pow_right₀ (a := (2 : ℝ)) one_le_two hab)) 4
 
 /-- Usage minima correspond to maxima of natural exponents. -/
-theorem rate_min (k l : ℕ) : min (rate k) (rate l) = rate (max k l) := by
-  rcases le_total k l with h | h
-  · rw [max_eq_right h, min_eq_right (rate_antitone h)]
-  · rw [max_eq_left h, min_eq_left (rate_antitone h)]
+theorem rate_min (k l : ℕ) : min (rate k) (rate l) = rate (max k l) :=
+  (rate_antitone.map_max).symm
 
 omit [Fact P.Prime] in
 /-- The declared exponent horizon supplies the frame side lower bound. -/
 theorem horizon_admissible (H : Horizon P) {k : ℕ} (hk : k ≤ H.maxExponent) :
     1 ≤ (P: ℝ) * ((2: ℝ) ^ k)⁻¹ := by
-  rw [← div_eq_mul_inv, le_div_iff₀ (by positivity)]
-  norm_num only [one_mul]
+  rw [← div_eq_mul_inv, one_le_div (by positivity)]
   exact_mod_cast (le_trans (Nat.pow_le_pow_right (by decide : 1 ≤ 2) hk) H.side_admissible)
 
 /-- On the declared exponent horizon, the frame mass `(side P k / P) ^ 4` is at most `16` times
 the grid rate. -/
 theorem side_div_pow_four_le (H : Horizon P) {k : ℕ} (hk : k ≤ H.maxExponent) :
     ((side P k : ℝ) / P) ^ 4 ≤ 16 * rate k := by
-  simpa only [← side_eq_ceil, rate, show (2 : ℝ) ^ 4 = 16 by norm_num] using
+  have h16 : (2 : ℝ) ^ 4 = 16 := by norm_num
+  simpa only [← side_eq_ceil, rate, h16] using
     (affineRetains_rates (P := P) (H := 4) (horizon_admissible H hk)
       (inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num)))).2.2.1
 
@@ -274,21 +285,42 @@ theorem retention {D : ZMod P} (hD : D ≠ 0) (suffix : List (ZMod P))
       (fun A : FrameChannel P 4 1 => fun x => frameRetains P 4 (side P k) A
         (CopyPadding.identifier D suffix x))
       (rate k) ((((side P k : ℕ): ℝ) / P) ^ 4) 1 16 32 8 := by
-  simpa only [← side_eq_ceil, rate, show (2 : ℝ) ^ 4 = 16 by norm_num,
-    show (2 : ℝ) ^ (4 + 1) = 32 by norm_num] using
+  have h16 : (2 : ℝ) ^ 4 = 16 := by norm_num
+  have h32 : (2 : ℝ) ^ (4 + 1) = 32 := by norm_num
+  simpa only [← side_eq_ceil, rate, h16, h32] using
     retentionChannels_frameRetains_of_lt (CopyPadding.identifier_injective hD suffix) (H := 4)
       (r := 1) (by decide) (by decide) (horizon_admissible H hk)
       (inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num)))
+
+open Classical in
+/-- Exact marginal density of one frame. -/
+theorem dens_frame {L : ℕ} (hL : L ≤ P) (a : ZMod P) :
+    (dens {A : FrameChannel P 4 1 | frameRetains P 4 L A a} : ℝ) = ((L : ℝ) / P) ^ 4 := by
+  rw [dens_eval_mem_retentionBox (P := P) (H := 4) (r := 1) (by decide) hL a]
+  push_cast; rfl
 
 /-- Exact full-environment marginal density, valid also for unconditioned roles. -/
 theorem density (role : Fin J) (L : ℕ) (hL : L ≤ P) (a : ZMod P) :
     (dens {σ : Environment P J | frameRetains P 4 L (σ role) a} : ℝ) = ((L: ℝ) / P) ^ 4 := by
   classical
-  rw [dens_filter_pi_eval role (fun A : FrameChannel P 4 1 => frameRetains P 4 L A a)]
-  have h := congrArg (fun q : ℚ≥0 => (q : ℝ))
-    (dens_eval_mem_retentionBox (P := P) (H := 4) (r := 1) (by decide) hL a)
-  push_cast at h
-  simpa only [nnratCast_dens] using h
+  rw [dens_filter_pi_eval role (fun A : FrameChannel P 4 1 => frameRetains P 4 L A a),
+    dens_frame hL]
+
+open Classical in
+/-- The mixed rank / usage pair law of one frame, at any usage side. -/
+theorem frame_pair_density (H : Horizon P) {k : ℕ} (hk : k ≤ H.maxExponent) (Lt : ℕ)
+    (hLt : Lt ≤ P) {w y : ZMod P} (hwy : w ≠ y) :
+    (dens {A : FrameChannel P 4 1 | frameRetains P 4 (side P k) A w ∧ frameRetains P 4 Lt A y} :
+      ℝ) ≤ 32 * rate k * dens {A : FrameChannel P 4 1 | frameRetains P 4 Lt A y} := by
+  rw [dens_frame hLt]
+  refine (dens_eval_mem_and_eval_mem_le (P := P) (H := 4) (r := 1)
+    (by decide) (side_le P k) hLt hwy).trans ?_
+  rw [div_le_iff₀ (by positivity)]
+  have h32 : 0 ≤ 32 * rate k * ((Lt : ℝ) / P) ^ 4 := by positivity
+  nlinarith [mul_le_mul_of_nonneg_right (side_div_pow_four_le H hk)
+      (pow_nonneg (div_nonneg (Nat.cast_nonneg Lt) (Nat.cast_nonneg P)) 4),
+    mul_le_mul_of_nonneg_left (one_div_two_le_frameDensity (P := P) (H := 4) (r := 1) (by decide))
+      h32]
 
 /-- Concrete mixed rank / usage pair law from frame conditioning, not unrestricted
 seed independence. Usage may have any other positive side; only rank's admissible
@@ -300,16 +332,9 @@ theorem mixed_pair_density (role : Fin J) (H : Horizon P) {k : ℕ}
       32 * rate k * dens {σ : Environment P J | frameRetains P 4 Lt (σ role) y} := by
   classical
   rw [dens_filter_pi_eval role (fun A : FrameChannel P 4 1 =>
-    frameRetains P 4 (side P k) A w ∧ frameRetains P 4 Lt A y), density role Lt hLt]
-  have hp := dens_eval_mem_and_eval_mem_le (P := P) (H := 4) (r := 1)
-    (by decide) (side_le P k) hLt hwy
-  have hq := one_div_two_le_frameDensity (P := P) (H := 4) (r := 1) (by decide)
-  have hh := side_div_pow_four_le H hk
-  apply hp.trans
-  rw [div_le_iff₀ (by positivity)]
-  have hπ : 0 ≤ ((Lt: ℝ) / P) ^ 4 := by positivity
-  nlinarith [mul_le_mul_of_nonneg_right hh hπ,
-    mul_le_mul_of_nonneg_left hq (show 0 ≤ 32 * rate k * ((Lt: ℝ) / P) ^ 4 by positivity)]
+    frameRetains P 4 (side P k) A w ∧ frameRetains P 4 Lt A y),
+    dens_filter_pi_eval role (fun A : FrameChannel P 4 1 => frameRetains P 4 Lt A y)]
+  exact frame_pair_density H hk Lt hLt hwy
 
 /-- The mixed rank/usage density bound as a count bound, with injective copy padding. -/
 theorem mixed_pair_count (role : Fin J) (H : Horizon P) {k : ℕ}
@@ -343,9 +368,7 @@ theorem copy_retains (D : ℕ) (ch : Channel P J) (σ : Environment P J)
         ((((radixCopyEquiv n m l).symm (toLex (x, j))).val : ℕ): ZMod P) := by
   subst D
   change frameRetains P 4 _ _ _ ↔ frameRetains P 4 _ _ _
-  dsimp only [CorrectionRowTask.Channel.throughCopy]
-  push_cast
-  rw [CopyPadding.identifier_radixCopy]
+  simp [CorrectionRowTask.Channel.throughCopy, CopyPadding.identifier_radixCopy]
 
 /-- A fixed independent role product, reused unchanged at every stage. -/
 structure RoleProfile (J : ℕ) where
@@ -393,6 +416,16 @@ theorem copy_admissible {k : ℕ} (R : RoleProfile J) (l bin : ℕ)
     Admissible r ∧ r.source.suffix = i :: ss ∧ r.terminal.suffix = j :: st := by
   simp only [HierarchyTask.routedCopyRequests, List.mem_cons, List.not_mem_nil, or_false] at hr
   rcases hr with rfl | rfl <;> exact ⟨⟨R.source_terminal, rfl, rfl⟩, rfl, rfl⟩
+
+/-- Remove copy padding from a retention test by permuting the frame seed. -/
+theorem frameRetains_identifier {H r : ℕ} {D : ZMod P} (hD : D ≠ 0) (L : ℕ)
+    (suffix : List (ZMod P)) (A : FrameChannel P H r) (v : ZMod P) :
+    frameRetains P H L A (CopyPadding.identifier D suffix v) ↔
+      frameRetains P H L (FrameChannel.affineSubstEquiv (CopyPadding.identifier D suffix 0)
+        (pow_ne_zero suffix.length hD) A) v := by
+  unfold frameRetains
+  rw [FrameChannel.affineSubstEquiv_apply, FrameChannel.eval_affineSubst,
+    ← CopyPadding.identifier_affine D suffix v]
 
 /-- Local channel predicate for the existing source / terminal product normalization. -/
 @[expose] noncomputable def coordinate (D : ZMod P) (ch : Channel P J)
@@ -465,10 +498,9 @@ theorem rawNormalized_noise [Fintype V] {k : ℕ} (D : ZMod P) (ident : V → ZM
       (fun σ x z => conditionalWalk (X R.source (side P ks) a)
         (Y R.terminal (side P kt) b) G (fun _ _ => steps) F σ x z -
         rowSliceMean (X R.source (side P ks) a) (Y R.terminal (side P kt) b) F x z) ≤
-      32 * (1 - 1 / (155648 * (J + 1) * (4: ℝ) ^ 4)) ^ (2 * steps) *
-        rowNormPow 4 N u (X R.source (side P ks) a) (Y R.terminal (side P kt) b) F := by
-  exact noise R.source R.terminal R.source_terminal _ _ (side_le P ks) (side_le P kt) _ _
-    hNu steps _
+      32 * walkContraction J ^ (2 * steps) *
+        rowNormPow 4 N u (X R.source (side P ks) a) (Y R.terminal (side P kt) b) F :=
+  noise R.source R.terminal R.source_terminal _ _ (side_le P ks) (side_le P kt) _ _ hNu steps _
 
 /-- The frame counterpart of DenseSamplingLaws.ofAffine, on the actual entire
 role product and with the correct cross-rate constant 32. -/
@@ -547,9 +579,8 @@ theorem explicitDense_mean (D : ZMod P) (hD : D ≠ 0) (role : Fin J)
     let A := explicitDense D hD role suffix H k hk Lt La hLt0 hLtP hLa
     (𝔼 σ ∈ ({σ : Environment P J | frameRetains P 4 La (σ role)
       (CopyPadding.identifier D suffix y)} : Finset _), A.direct G σ x y) =
-        rate k * cutoff (G x y / rate k) := by
-  exact (explicitDense D hD role suffix H k hk Lt La hLt0 hLtP hLa).expect_direct
-    (rate_pos k) hG hG1 x y
+        rate k * cutoff (G x y / rate k) :=
+  (explicitDense D hD role suffix H k hk Lt La hLt0 hLtP hLa).expect_direct (rate_pos k) hG hG1 x y
 
 /-- Equal rank environments give identical actual raw / normalized samples,
 regardless of any external deterministic record. No random salt coordinate is
@@ -565,8 +596,8 @@ theorem rawNormalized_rank_dependency [Fintype V] {k : ℕ} {Input : Type*}
       Environment P J → Matrix V V ℝ)
     {a b : Input} (hab : ∀ j, ranks a j = ranks b j) :
     rawNormalized D ident R l bin ks km kt kb ss sm st cutoff gate 66 raw prep (ranks a) =
-      rawNormalized D ident R l bin ks km kt kb ss sm st cutoff gate 66 raw prep (ranks b) := by
-  rw [show ranks a = ranks b from funext hab]
+      rawNormalized D ident R l bin ks km kt kb ss sm st cutoff gate 66 raw prep (ranks b) :=
+  congrArg _ (funext hab)
 
 /-- The normalization split is exactly the single full-environment conditional
 mean, not a product of two independent copies of the full environment. -/
@@ -580,15 +611,11 @@ theorem normalizer_full {k : ℕ} (D : ZMod P) (ident : V → ZMod P)
     rowSliceMean (fun σ v => r.source.retains (channels D) σ (ident v))
       (fun σ v => r.usage.retains (channels D) σ (ident v)) prep x y := by
   classical
-  dsimp only [CorrectionRowRecipe.normalizer, rowSliceMean]
   let e := (Equiv.piSplitAt r.terminal.role (fun _ : Fin J => FrameChannel P 4 1)).trans
     (Equiv.prodComm _ _)
-  symm
-  refine Finset.expect_equiv e (fun σ => ?_) fun σ _ => by
-    change prep σ x y = prep (e.symm (e σ)) x y
-    rw [Equiv.symm_apply_apply]
-  simp [mem_filter, mem_univ, mem_product, e, Equiv.trans_apply,
-    Equiv.prodComm_apply, Equiv.piSplitAt_apply, coordinate,
+  refine (Finset.expect_equiv e (fun σ => ?_) fun σ _ =>
+    congrArg (fun τ => prep τ x y) (e.symm_apply_apply σ).symm).symm
+  simp [mem_filter, mem_product, e, Equiv.piSplitAt_apply, coordinate,
     CorrectionRowTask.Channel.retains, channels, hr.2.1]
 
 /-- Identity-matrix rows witness a nonzero actual normalized dense sample,
@@ -646,21 +673,18 @@ theorem padNat_bound {D n x : ℕ} (hx : x < n) (suffix : List ℕ)
   induction suffix generalizing n x with
   | nil => simpa [padNat] using hx
   | cons j suffix ih =>
-    have hj := hd j (by simp)
-    have hstart : D * x + j < n * D := by nlinarith
-    have hh := ih hstart (fun j hj => hd j (by simp [hj]))
+    have hstart : D * x + j < n * D := by nlinarith [hd j List.mem_cons_self]
     simpa only [padNat, List.foldl_cons, List.length_cons, pow_succ,
-      Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm] using hh
+      Nat.mul_assoc, Nat.mul_comm, Nat.mul_left_comm] using
+      ih hstart fun _ hj => hd _ (List.mem_cons_of_mem _ hj)
 
 omit [Fact P.Prime] in
 /-- Finite-horizon no-wrap condition charges both stage growth and copy suffix
 length before the prime is supplied. It says nothing about unbounded stages. -/
 theorem padNat_lt_prime (H : Horizon P) {D n x : ℕ} (hx : x < n) (suffix : List ℕ)
     (hd : ∀ j ∈ suffix, j < D) (hb : n * D ^ suffix.length ≤ H.maxIdentifier + 1) :
-    padNat D suffix x < P := by
-  have hpad := padNat_bound hx suffix hd
-  have hP := H.identifier_admissible
-  omega
+    padNat D suffix x < P :=
+  (padNat_bound hx suffix hd).trans_le (hb.trans H.identifier_admissible)
 
 /-- The fourth-power dyadic grid is the hierarchy source grid with q=16. -/
 theorem rate_eq_source_grid (k : ℕ) : rate k = (16: ℝ)⁻¹ ^ k := by
@@ -717,14 +741,11 @@ theorem hierarchy_prefix_bound (HP : HierarchyParams 16 1 16 32 8)
       hierarchy HP e X Y S l *ᵥ 1 ≤ 1 ∧
       ∀ x y, hierarchy HP e X Y S l x y ≤ rate l := by
   classical
-  dsimp only
-  rw [rate_eq_source_grid]
-  apply hierarchy_invariant he (π := fun i => ((side P i: ℝ) / P) ^ 4)
-    (by norm_num) (by norm_num) hS hS0 hS1 l
-  intro i hi
-  have hh := retention_environment_ident R.source R.terminal (ids i) (idt i)
-    (his i hi) (hit i hi) H (show i ≤ H.maxExponent by omega)
-  rwa [rate_eq_source_grid] at hh
+  simp only [rate_eq_source_grid]
+  refine hierarchy_invariant he (π := fun i => ((side P i : ℝ) / P) ^ 4)
+    (by norm_num) (by norm_num) hS hS0 hS1 l fun i hi => ?_
+  simpa only [rate_eq_source_grid] using retention_environment_ident R.source R.terminal
+    (ids i) (idt i) (his i hi) (hit i hi) H (by omega)
 
 /-- Exact density of any actual channel whose real rate has a natural grid
 certificate; no density oracle remains in importance weights. -/
@@ -752,11 +773,8 @@ theorem padding_law {D : ZMod P} (hD : D ≠ 0) (suffix : List (ZMod P))
       dens {σ : Environment P J | E (fun c => (σ c).eval)} := by
   rw [← dens_pi_eval_comp_affine (H := 4) (r := 1) (pow_ne_zero suffix.length hD)
     (CopyPadding.identifier D suffix 0) E]
-  congr 1
-  ext σ
-  simp only [mem_filter, mem_univ, true_and]
-  exact iff_of_eq (congrArg E (funext₂ fun c x =>
-    congrArg (σ c).eval (CopyPadding.identifier_affine D suffix x)))
+  exact congrArg dens <| filter_congr fun σ _ => iff_of_eq <| congrArg E <|
+    funext₂ fun c x => congrArg (σ c).eval (CopyPadding.identifier_affine D suffix x)
 
 /-- A fully concrete radix hierarchy prefix under one global supplied prime.
 Stage cardinalities and queried exponent horizon are explicit finite premises. -/
@@ -819,9 +837,8 @@ theorem normalizedRequest_formula [Fintype V] {k : ℕ} (D : ZMod P) (ident : V 
             (fun τ v => r.usage.retains (channels D) τ (ident v)) prep x y))
       else 0 := by
   classical
-  rw [normalizedRequest, dite_eq_left hr]
-  dsimp only
-  rw [DenseRowRecipe.normalized, normalizer_full D ident r hr prep x y]
+  rw [normalizedRequest, dite_eq_left hr, DenseRowRecipe.normalized,
+    normalizer_full D ident r hr prep x y]
   simp only [Equiv.piSplitAt_apply, coordinate, CorrectionRowTask.Channel.retains,
     channels, hr.2.1]
   congr 6
@@ -829,7 +846,6 @@ theorem normalizedRequest_formula [Fintype V] {k : ℕ} (D : ZMod P) (ident : V 
 /-- The source grid has exactly the requested adjacent-bin ratio. -/
 theorem adjacent_rate_ratio (k : ℕ) : rate k / rate (k + 1) = 16 := by
   rw [rate_eq_source_grid, rate_eq_source_grid, pow_succ]
-  have h : (16: ℝ)⁻¹ ^ k ≠ 0 := by positivity
   field_simp
 
 omit [Fact P.Prime] in
@@ -927,10 +943,9 @@ theorem rawIncomingNormalized_noise [Fintype V] {k : ℕ}
       (fun σ x z => conditionalWalk (X R.source (side P ks) a)
         (Y R.terminal (side P kt) b) G (fun _ _ => steps) F σ x z -
         rowSliceMean (X R.source (side P ks) a) (Y R.terminal (side P kt) b) F x z) ≤
-      32 * (1 - 1 / (155648 * (J + 1) * (4: ℝ) ^ 4)) ^ (2 * steps) *
-        rowNormPow 4 N u (X R.source (side P ks) a) (Y R.terminal (side P kt) b) F := by
-  exact noise R.source R.terminal R.source_terminal _ _ (side_le P ks) (side_le P kt) _ _
-    hNu steps _
+      32 * walkContraction J ^ (2 * steps) *
+        rowNormPow 4 N u (X R.source (side P ks) a) (Y R.terminal (side P kt) b) F :=
+  noise R.source R.terminal R.source_terminal _ _ (side_le P ks) (side_le P kt) _ _ hNu steps _
 
 /-- Exact-route dependence for the incoming-gated client itself. -/
 theorem rawIncomingNormalized_rank_dependency [Fintype V] {k : ℕ} {Input : Type*}
@@ -946,7 +961,7 @@ theorem rawIncomingNormalized_rank_dependency [Fintype V] {k : ℕ} {Input : Typ
     rawIncomingNormalized HP D ident R l bin ks km kt kb ss sm st
       I τ Kc binCutoff raw prep maximum (ranks a) =
     rawIncomingNormalized HP D ident R l bin ks km kt kb ss sm st
-      I τ Kc binCutoff raw prep maximum (ranks b) := by
-  rw [show ranks a = ranks b from funext hab]
+      I τ Kc binCutoff raw prep maximum (ranks b) :=
+  congrArg _ (funext hab)
 
 end Matrix.HierarchyParams.H4RankEnvironment

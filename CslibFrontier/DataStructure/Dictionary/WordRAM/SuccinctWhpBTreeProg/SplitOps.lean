@@ -52,29 +52,22 @@ theorem splitFullNode_bits_lt {c n_max : ℕ} {nd : BTreeNode}
   obtain ⟨ht3, hmeta_cap, _, _⟩ := (btree_slice_param_bounds hth).1
   have hsep_lt : laneGet (fpBitsWhp n_max + 2) nd.keysWord (tMinWhp n_max - 1) <
       2 ^ keyLaneBitsWhp n_max := by
-    rw [laneGet_eq_div_mod]; exact Nat.mod_lt _ (Nat.two_pow_pos _)
-  have htk_lt (m : ℕ) (hm : m ≤ tMinWhp n_max) :
-      wordTakeLow (fpBitsWhp n_max + 2) m nd.keysWord < 2 ^ keysWordBitsWhp n_max := by
-    unfold keysWordBitsWhp keyLaneBitsWhp
-    exact (wordTakeLow_lt _ _ _).trans_le
-      (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (by omega)))
-  have htv_lt : wordTakeLow (valLaneBitsWhp n_max) (tMinWhp n_max) nd.valsWord <
-      2 ^ valsWordBitsWhp n_max := by
-    unfold valsWordBitsWhp
-    exact (wordTakeLow_lt _ _ _).trans_le
-      (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (by omega)))
+    rw [laneGet_eq_div_mod]
+    exact Nat.mod_lt _ (Nat.two_pow_pos _)
+  have htake {wL m x : ℕ} (hm : m ≤ 2 * tMinWhp n_max) :
+      wordTakeLow wL m x < 2 ^ (2 * tMinWhp n_max * wL) :=
+    (wordTakeLow_lt wL m x).trans_le (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right wL hm))
   have hdk_lt : wordDropLow (fpBitsWhp n_max + 2) (tMinWhp n_max) nd.keysWord <
       2 ^ keysWordBitsWhp n_max := by
-    rw [wordDropLow_eq_div]; exact (Nat.div_le_self _ _).trans_lt hk
+    rw [wordDropLow_eq_div]
+    exact (Nat.div_le_self _ _).trans_lt hk
   have hdv_lt : wordDropLow (valLaneBitsWhp n_max) (tMinWhp n_max) nd.valsWord <
       2 ^ valsWordBitsWhp n_max := by
-    rw [wordDropLow_eq_div]; exact (Nat.div_le_self _ _).trans_lt hv
-  unfold splitFullNode
-  by_cases hlf : metaIsLeaf nd.metaWord = true
-  · simp only [hlf, ↓reduceIte, mkNodeMeta]
-    exact ⟨by omega, htk_lt _ le_rfl, htv_lt, hsep_lt, by omega, hdk_lt, hdv_lt⟩
-  · simp only [hlf, Bool.false_eq_true, ↓reduceIte, mkNodeMeta]
-    exact ⟨by omega, htk_lt _ (Nat.sub_le _ _), htv_lt, hsep_lt, by omega, hdk_lt, hdv_lt⟩
+    rw [wordDropLow_eq_div]
+    exact (Nat.div_le_self _ _).trans_lt hv
+  unfold splitFullNode mkNodeMeta keysWordBitsWhp keyLaneBitsWhp valsWordBitsWhp
+  split_ifs <;> dsimp only <;> refine ⟨by omega, htake (by omega), htake (by omega), hsep_lt,
+    by omega, hdk_lt, hdv_lt⟩
 
 /-- Shared 4-write frame lemma for proactive root/child splits: writing 3 nodes `(idx1, nd1)`,
 `(idx2, nd2)`, `(idx3, nd3)` below `newA` followed by `writeSliceAllocGenProg` establishes
@@ -204,17 +197,14 @@ theorem threeNodeWrites_and_alloc_sliceRep
   dsimp only [w1, w2, w3, w4] at hs'_eq ⊢
   rw [hs'_eq]
   refine ⟨hfr4.trans (hfr3.trans (hfr2.trans hfr1)), ?_,
-    validProg_bind hvp1 (validProg_bind hvp2 (validProg_bind hvp3 hvp4)), hrep4, ?_, ?_, ?_⟩
+    validProg_bind hvp1 (validProg_bind hvp2 (validProg_bind hvp3 hvp4)), hrep4,
+    fun sIdx' hsIdx' hne sl₂ hr₂ => hoth4 sIdx' hsIdx' hne sl₂
+      (hoth3 sIdx' hsIdx' hne sl₂ (hoth2 sIdx' hsIdx' hne sl₂ (hoth1 sIdx' hsIdx' hne sl₂ hr₂))),
+    fun idx hidx hneA => (hbm4 idx hidx hneA).trans (hbm_s3 idx hidx), fun a ha => ?_⟩
   · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
     change memoryCost w1 s + (memoryCost w2 s1 + (memoryCost w3 s2 + memoryCost w4 s3)) = 40
     rw [hmc1, hmc2, hmc3, hmc4]
-  · intro sIdx' hsIdx' hne sl₂ hr₂
-    exact hoth4 sIdx' hsIdx' hne sl₂
-      (hoth3 sIdx' hsIdx' hne sl₂ (hoth2 sIdx' hsIdx' hne sl₂ (hoth1 sIdx' hsIdx' hne sl₂ hr₂)))
-  · intro idx hidx hneA
-    exact (hbm4 idx hidx hneA).trans (hbm_s3 idx hidx)
-  · intro a ha
-    rcases ha with ha1 | ⟨ha2, ha3⟩ | ha4
+  · rcases ha with ha1 | ⟨ha2, ha3⟩ | ha4
     · exact (hout4 a (Or.inl ha1)).trans (hout123 a (Or.inl (by omega)))
     · exact (hout4 a (Or.inr ha2)).trans (hout123 a (Or.inl ha3))
     · exact (hout4 a (Or.inr (by omega))).trans (hout123 a (Or.inr ha4))
@@ -313,8 +303,7 @@ private theorem realizes_writeSplitFourBody :
         d.2.1.2.1 < wpNSlice d.1.1.1 ∧
         d.2.2.1.1 < wpNSlice d.1.1.1)
       (fun _ _ => 0) := by
-  have hwp := realizes_writePackedGen
-  realize
+  realize [realizes_writePackedGen]
   all_goals
     rcases d with ⟨⟨⟨cp, base⟩, sIdx⟩, ⟨⟨⟨u1, nd1⟩, ⟨u2, nd2⟩⟩, ⟨⟨u3, nd3⟩, newA⟩⟩⟩
     obtain ⟨⟨c, U, V, w₀, n_max, henv, rfl⟩, hsIdx, hu1, hu2, hu3⟩ := h
@@ -335,19 +324,10 @@ private theorem realizes_writeSplitFourBody :
     first
     | decide
     | exact henv.fits_const (by decide)
-    | exact henv.fits_of_le_n_max (hidx1.le.trans htot_le)
-    | exact henv.fits_of_le_n_max (hidx2.le.trans htot_le)
-    | exact henv.fits_of_le_n_max (hidx3.le.trans htot_le)
     | exact henv.fits_of_le_n_max (by omega)
-    | exact henv.btMeta_safe hidx1
-    | exact henv.btKeys_safe hidx1
-    | exact henv.btVals_safe hidx1
-    | exact henv.btMeta_safe hidx2
-    | exact henv.btKeys_safe hidx2
-    | exact henv.btVals_safe hidx2
-    | exact henv.btMeta_safe hidx3
-    | exact henv.btKeys_safe hidx3
-    | exact henv.btVals_safe hidx3
+    | exact henv.btMeta_safe ‹_›
+    | exact henv.btKeys_safe ‹_›
+    | exact henv.btVals_safe ‹_›
     | exact henv.bktMeta_safe (by omega)
 
 
@@ -397,20 +377,6 @@ theorem clientResult_bind_pure {α : Type} (m : Memory.Prog Unit)
     (a : α) (s : Memory.State) :
     (Memory.spec 0).clientResult s (m >>= fun _ => pure a) = a := by
   rw [clientResult_bind, StateTransitionSpec.clientResult_pure]
-
-theorem clientState_bind_pure_ite {α : Type} (m : Memory.Prog Unit)
-    (cond : Prop) [Decidable cond] (a b : α) (s : Memory.State) :
-    (Memory.spec 0).clientState s (m >>= fun _ => if cond then pure a else pure b) =
-      (Memory.spec 0).clientState s m := by
-  rw [clientState_bind]
-  split_ifs <;> rfl
-
-theorem clientResult_bind_pure_ite {α : Type} (m : Memory.Prog Unit)
-    (cond : Prop) [Decidable cond] (a b : α) (s : Memory.State) :
-    (Memory.spec 0).clientResult s (m >>= fun _ => if cond then pure a else pure b) =
-      if cond then a else b := by
-  rw [clientResult_bind]
-  split_ifs <;> rfl
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

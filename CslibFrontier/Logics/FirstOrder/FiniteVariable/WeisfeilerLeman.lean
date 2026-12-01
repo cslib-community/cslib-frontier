@@ -27,7 +27,7 @@ bijective `(k + 1)`-pebble game ([CaiFurerImmerman1992], Section 5, Theorem 5.2)
 * **Tuple equivalence (`k` free variables).** Placing a `k`-tuple `u : Fin k → V` on the first `k`
   pebbles `Set.range Fin.castSucc ⊆ Fin (k + 1)` leaves pebble `Fin.last k` as the auxiliary pebble
   used to scan vertices `v : V`. When all `k + 1` pebbles are placed (`Fin.snoc u v`), moving pebble
-  `i.castSucc` is related by `Equiv.swap i.castSucc (Fin.last k)` (`bijPebbleWins_comp_equiv_iff`)
+  `i.castSucc` is related by `Equiv.swap i.castSucc (Fin.last k)` (`genPebbleWins_comp_equiv_iff`)
   to moving `Fin.last k` from `Function.update u i v`. Consequently, Duplicator wins the `n`-round
   bijective `(k + 1)`-pebble game from `(Set.range Fin.castSucc, Fin.snoc u v₀, Fin.snoc w w₀)` if
   and only if `G.wlColoring n u = H.wlColoring n w` (`bijPebbleWins_graph_range_castSucc_iff`), with
@@ -141,7 +141,8 @@ private theorem update_snoc_castSucc_comp_swap {α : Type*} {k : ℕ} (u : Fin k
     (i : Fin k) :
     Function.update (Fin.snoc u v) i.castSucc c ∘ Equiv.swap i.castSucc (Fin.last k) =
       Fin.snoc (Function.update u i v) c := by
-  rw [← Fin.snoc_update, snoc_comp_swap_castSucc_last, Function.update_idem, Function.update_self]
+  rw [Function.update_comp_equiv, Equiv.symm_swap, Equiv.swap_apply_left,
+    snoc_comp_swap_castSucc_last, Fin.update_snoc_last]
 
 end TupleHelpers
 
@@ -172,8 +173,8 @@ theorem bijPebbleWins_graph_univ_snoc_iff (n : ℕ) (u : Fin k → V) (w : Fin k
   let := G.structure; let := H.structure
   induction n generalizing u w v z with
   | zero =>
-    rw [bijPebbleWins_zero, partialIsoOn_graph_univ_iff_tupleAtom, wlStepProfile_eq_iff,
-      wlColoring_zero, wlColoring_zero]
+    rw [BijPebbleWins, genPebbleWins_zero, partialIsoOn_graph_univ_iff_tupleAtom,
+      wlStepProfile_eq_iff, wlColoring_zero, wlColoring_zero]
     refine ⟨fun hatom => ⟨?_, hatom, fun i => ?_⟩, fun ⟨_, hatom, _⟩ => hatom⟩
     · exact (show G.tupleAtom u = H.tupleAtom w by
         simpa only [Fin.snoc_comp_castSucc] using tupleAtom_comp_eq hatom Fin.castSucc)
@@ -186,8 +187,8 @@ theorem bijPebbleWins_graph_univ_snoc_iff (n : ℕ) (u : Fin k → V) (w : Fin k
           (Function.update (Fin.snoc w z) i.castSucc d) ↔
         BijPebbleWins Language.graph n Set.univ (Fin.snoc (Function.update u i v) c)
           (Fin.snoc (Function.update w i z) d) := by
-      rw [← bijPebbleWins_comp_equiv_iff (Equiv.swap i.castSucc (Fin.last k)), Set.preimage_univ,
-        update_snoc_castSucc_comp_swap, update_snoc_castSucc_comp_swap]
+      rw [BijPebbleWins, ← genPebbleWins_comp_equiv_iff (Equiv.swap i.castSucc (Fin.last k)),
+        Set.preimage_univ, update_snoc_castSucc_comp_swap, update_snoc_castSucc_comp_swap]
     rw [bijPebbleWins_succ, partialIsoOn_graph_univ_iff_tupleAtom, Fin.forall_iff_castSucc]
     simp only [Set.insert_eq_of_mem (Set.mem_univ _), Fin.update_snoc_last, hreidx, ih,
       exists_equiv_stepProfile_iff v]
@@ -206,20 +207,18 @@ theorem bijPebbleWins_graph_range_castSucc_iff (n : ℕ) (u : Fin k → V) (w : 
   let := G.structure; let := H.structure
   induction n generalizing u w with
   | zero =>
-    rw [bijPebbleWins_zero, partialIsoOn_graph_range_castSucc_iff_tupleAtom, wlColoring_zero,
-      wlColoring_zero]
-    exact Iff.rfl
+    simp only [genPebbleWins_zero, partialIsoOn_graph_range_castSucc_iff_tupleAtom, wlColoring_zero]
+    rfl
   | succ n ih =>
     rw [bijPebbleWins_succ, partialIsoOn_graph_range_castSucc_iff_tupleAtom,
       Fin.forall_iff_castSucc]
     simp only [insert_last_range_castSucc, Fin.update_snoc_last, bijPebbleWins_graph_univ_snoc_iff,
       exists_equiv_stepProfile_iff v₀ n u w, insert_castSucc_range_castSucc, ← Fin.snoc_update, ih]
     refine ⟨fun ⟨_, hlast, _⟩ => hlast, fun hcol => ?_⟩
-    obtain ⟨_, hmset⟩ := wlColoring_succ_eq_iff.1 hcol
-    obtain ⟨f, hf⟩ := Equiv.exists_apply_eq_iff_map_univ_eq.2 hmset
-    refine ⟨?_, hcol, fun i => ⟨f, fun c => (wlStepProfile_eq_iff.1 (hf c).symm).2 i⟩⟩
-    rw [← wlColoring_zero, ← wlColoring_zero]
-    exact wlColoring_eq_of_le (Nat.zero_le (n + 1)) hcol
+    obtain ⟨f, hf⟩ := (exists_equiv_stepProfile_iff v₀ n u w).2 hcol
+    exact ⟨(congrFun wlColoring_zero u).symm.trans
+      ((wlColoring_eq_of_le (Nat.zero_le _) hcol).trans (congrFun wlColoring_zero w)), hcol,
+      fun i => ⟨f, fun c => (wlStepProfile_eq_iff.1 (hf c).2).2 i⟩⟩
 
 /-- Duplicator wins the infinite bijective `(k + 1)`-pebble game from `(Set.range Fin.castSucc,
 Fin.snoc u v₀, Fin.snoc w w₀)` if and only if `u` and `w` receive the same `k`-WL color in every
@@ -231,7 +230,7 @@ theorem bijPebbleWinsForever_graph_range_castSucc_iff {u : Fin k → V} {w : Fin
         (Fin.snoc u v₀) (Fin.snoc w w₀)) ↔
       ∀ n, G.wlColoring n u = H.wlColoring n w := by
   let := G.structure; let := H.structure
-  exact bijPebbleWinsForever_iff_forall_bijPebbleWins.trans
+  exact genPebbleWinsForever_iff_forall_genPebbleWins.trans
     (forall_congr' fun n => bijPebbleWins_graph_range_castSucc_iff n u w v₀ w₀)
 
 /-! ### Prefix placement and `k`-WL histograms -/
@@ -244,26 +243,18 @@ private def extendPrefix {α : Type*} (k : ℕ) {m : ℕ} (t : Fin m → α) (a�
   fun j => if hj : j.val < m then t ⟨j.val, hj⟩ else a₀
 
 private def snocCongrEquiv {α β : Type*} {m : ℕ} (F : (Fin m → α) ≃ (Fin m → β))
-    (g : (Fin m → α) → (α ≃ β)) : (Fin (m + 1) → α) ≃ (Fin (m + 1) → β) where
-  toFun t := Fin.snoc (F (Fin.init t)) (g (Fin.init t) (t (Fin.last m)))
-  invFun s := Fin.snoc (F.symm (Fin.init s)) ((g (F.symm (Fin.init s))).symm (s (Fin.last m)))
-  left_inv t := by
-    simp only [Fin.init_snoc, Fin.snoc_last, F.symm_apply_apply, Equiv.symm_apply_apply,
-      Fin.snoc_init_self]
-  right_inv s := by
-    simp only [Fin.init_snoc, Fin.snoc_last, F.apply_symm_apply, Equiv.apply_symm_apply,
-      Fin.snoc_init_self]
+    (g : (Fin m → α) → (α ≃ β)) : (Fin (m + 1) → α) ≃ (Fin (m + 1) → β) :=
+  (Fin.snocEquiv (fun _ => α)).symm.trans <|
+    (Equiv.prodCongrLeft g).trans <|
+      (Equiv.prodCongr (Equiv.refl β) F).trans (Fin.snocEquiv fun _ => β)
 
 private theorem prefixPebbles_zero (k : ℕ) : prefixPebbles k 0 = ∅ := by
   ext j
   simp only [prefixPebbles, Set.mem_ofPred_eq, Nat.not_lt_zero, Set.mem_empty_iff_false]
 
 private theorem prefixPebbles_self (k : ℕ) :
-    prefixPebbles k k = Set.range (Fin.castSucc : Fin k → Fin (k + 1)) := by
-  ext j
-  simp only [prefixPebbles, Set.mem_ofPred_eq, Set.mem_range]
-  refine Fin.lastCases ?_ (fun i => iff_of_true i.isLt ⟨i, rfl⟩) j
-  simp [Fin.castSucc_ne_last]
+    prefixPebbles k k = Set.range (Fin.castSucc : Fin k → Fin (k + 1)) :=
+  Fin.range_castSucc.symm
 
 private theorem insert_prefixPebbles {k m : ℕ} (hm : m < k) :
     insert (⟨m, by omega⟩ : Fin (k + 1)) (prefixPebbles k m) = prefixPebbles k (m + 1) := by
@@ -274,28 +265,20 @@ private theorem insert_prefixPebbles {k m : ℕ} (hm : m < k) :
 private theorem extendPrefix_self {α : Type*} {k : ℕ} (u : Fin k → α) (a₀ : α) :
     extendPrefix k u a₀ = Fin.snoc u a₀ := by
   ext j
-  refine Fin.lastCases ?_ ?_ j
-  · simp only [extendPrefix, Fin.val_last, lt_self_iff_false, ↓reduceDIte, Fin.snoc_last]
-  · intro i
-    simp only [extendPrefix, Fin.val_castSucc, i.isLt, ↓reduceDIte, Fin.eta, Fin.snoc_castSucc]
+  refine Fin.lastCases (by simp [extendPrefix]) (fun i => ?_) j
+  simp only [extendPrefix, Fin.val_castSucc, i.isLt, ↓reduceDIte, Fin.eta, Fin.snoc_castSucc]
 
 private theorem eqOn_update_extendPrefix {α : Type*} {k m : ℕ} (hm : m < k) (t : Fin m → α)
     (a₀ c : α) :
     Set.EqOn (Function.update (extendPrefix k t a₀) ⟨m, Nat.lt_succ_of_lt hm⟩ c)
       (extendPrefix k (Fin.snoc t c) a₀) (prefixPebbles k (m + 1)) := by
   intro j hj
-  simp only [prefixPebbles, Set.mem_ofPred_eq] at hj
-  by_cases hjm : j.val = m
-  · have hj_eq : j = ⟨m, Nat.lt_succ_of_lt hm⟩ := Fin.ext hjm
-    rw [hj_eq]
-    simp only [Function.update_self, extendPrefix, Nat.lt_succ_self, ↓reduceDIte]
-    change c = (Fin.snoc t c : Fin (m + 1) → α) (Fin.last m)
-    rw [Fin.snoc_last]
-  · have hne : j ≠ ⟨m, Nat.lt_succ_of_lt hm⟩ := fun h => hjm (congrArg Fin.val h)
-    have hlt : j.val < m := by omega
-    simp only [Function.update_of_ne hne, extendPrefix, hlt, hj, ↓reduceDIte]
-    change t ⟨j.val, hlt⟩ = (Fin.snoc t c : Fin (m + 1) → α) (⟨j.val, hlt⟩ : Fin m).castSucc
-    rw [Fin.snoc_castSucc]
+  rcases eq_or_ne j.val m with hjm | hne
+  · have hj' : j = ⟨m, Nat.lt_succ_of_lt hm⟩ := Fin.ext hjm
+    simp [hj', extendPrefix, Fin.snoc]
+  · have hlt : j.val < m := Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hj) hne
+    have hne' : j ≠ ⟨m, Nat.lt_succ_of_lt hm⟩ := fun h => hne (congrArg Fin.val h)
+    simp [hne', extendPrefix, hlt, Nat.lt_succ_of_lt hlt, Fin.snoc]
 
 /-- If `G` and `H` have the same round-`n` `k`-WL histogram, then Duplicator wins the `n`-round
 bijective `(k + 1)`-pebble game from `∅`. -/
@@ -308,7 +291,7 @@ theorem bijPebbleWins_graph_empty_of_wlHistogram_eq {n : ℕ}
   have hcast := (bijPebbleWins_graph_range_castSucc_iff n u₀ w₀ (a 0) (b 0)).2 hw₀.symm
   let := G.structure
   let := H.structure
-  exact bijPebbleWins_congr (Set.eqOn_empty _ _) (Set.eqOn_empty _ _)
+  exact genPebbleWins_congr (Set.eqOn_empty _ _) (Set.eqOn_empty _ _)
     (hcast.of_subset (Set.empty_subset _))
 
 /-- If Duplicator wins `n + k` rounds of the bijective `(k + 1)`-pebble game from `∅`, then `G` and
@@ -320,34 +303,30 @@ theorem wlHistogram_eq_of_bijPebbleWins_graph_empty {n : ℕ} {a : Fin (k + 1) �
     G.wlHistogram k n = H.wlHistogram k n := by
   let := G.structure
   let := H.structure
-  have hprefix : ∀ m ≤ k, ∃ F : (Fin m → V) ≃ (Fin m → W), ∀ t : Fin m → V,
+  have hprefix (m : ℕ) (hm : m ≤ k) : ∃ F : (Fin m → V) ≃ (Fin m → W), ∀ t : Fin m → V,
       BijPebbleWins Language.graph (n + (k - m)) (prefixPebbles k m)
         (extendPrefix k t (a 0)) (extendPrefix k (F t) (b 0)) := by
-    intro m hm
     induction m with
     | zero =>
       refine ⟨Equiv.ofUnique _ _, fun t => ?_⟩
       rw [Nat.sub_zero, prefixPebbles_zero]
-      exact bijPebbleWins_congr (Set.eqOn_empty _ _) (Set.eqOn_empty _ _) h
+      exact genPebbleWins_congr (Set.eqOn_empty _ _) (Set.eqOn_empty _ _) h
     | succ m ih =>
       obtain ⟨F, hF⟩ := ih (Nat.le_of_succ_le hm)
-      have hm_lt : m < k := hm
       have hmove : ∀ t : Fin m → V, ∃ f : V ≃ W, ∀ c : V,
           BijPebbleWins Language.graph (n + (k - (m + 1))) (prefixPebbles k (m + 1))
             (extendPrefix k (Fin.snoc t c) (a 0))
-            (extendPrefix k (Fin.snoc (F t) (f c)) (b 0)) := by
-        intro t
-        have ht := hF t
-        rw [show n + (k - m) = n + (k - (m + 1)) + 1 by omega] at ht
-        obtain ⟨f, hf⟩ := ht.move ⟨m, by omega⟩
-        refine ⟨f, fun c => bijPebbleWins_congr (eqOn_update_extendPrefix hm_lt t (a 0) c)
-          (eqOn_update_extendPrefix hm_lt (F t) (b 0) (f c)) ?_⟩
-        rw [← insert_prefixPebbles hm_lt]
-        exact hf c
+            (extendPrefix k (Fin.snoc (F t) (f c)) (b 0)) := fun t => by
+        obtain ⟨f, hf⟩ := ((show n + (k - m) = n + (k - (m + 1)) + 1 by omega) ▸ hF t).move
+          ⟨m, by omega⟩
+        exact ⟨f, fun c => genPebbleWins_congr (eqOn_update_extendPrefix hm t (a 0) c)
+          (eqOn_update_extendPrefix hm (F t) (b 0) (f c)) (insert_prefixPebbles hm ▸ hf c)⟩
       choose g hg using hmove
-      refine ⟨snocCongrEquiv F g, fun t' => ?_⟩
-      have ht' := hg (Fin.init t') (t' (Fin.last m))
-      rwa [Fin.snoc_init_self] at ht'
+      exact ⟨snocCongrEquiv F g, fun t' => by
+        simpa only [snocCongrEquiv, Equiv.trans_apply, Fin.snocEquiv_apply,
+          Fin.snocEquiv_symm_apply, Equiv.prodCongrLeft_apply, Equiv.prodCongr_apply,
+          Equiv.refl_apply, Prod.map_fst, Prod.map_snd, Fin.snoc_init_self] using
+          hg (Fin.init t') (t' (Fin.last m))⟩
   obtain ⟨F, hF⟩ := hprefix k le_rfl
   rw [wlHistogram_eq, wlHistogram_eq]
   refine Equiv.exists_apply_eq_iff_map_univ_eq.1
@@ -362,7 +341,7 @@ theorem bijPebbleWinsForever_graph_empty_iff_wlHistogram_eq {a : Fin (k + 1) →
       BijPebbleWinsForever Language.graph ∅ a b) ↔
       ∀ n, G.wlHistogram k n = H.wlHistogram k n := by
   let := G.structure; let := H.structure
-  rw [bijPebbleWinsForever_iff_forall_bijPebbleWins]
+  rw [BijPebbleWinsForever, genPebbleWinsForever_iff_forall_genPebbleWins]
   exact ⟨fun h n => wlHistogram_eq_of_bijPebbleWins_graph_empty (h (n + k)),
     fun h n => bijPebbleWins_graph_empty_of_wlHistogram_eq (h n) a b⟩
 
@@ -423,15 +402,12 @@ theorem realize_countingFormula_le_one_iff_of_card_eq (h : Fintype.card V = Fint
     (a : Fin (k + 1) → V) (b : Fin (k + 1) → W) :
     (letI := G.structure; φ.Realize a) ↔ (letI := H.structure; φ.Realize b) := by
   let := G.structure; let := H.structure
-  have hwin : BijPebbleWins Language.graph 1 ∅ a b := by
-    rw [bijPebbleWins_succ]
-    refine ⟨partialIsoOn_empty a b, fun j => ⟨Fintype.equivOfCardEq h, fun c => ?_⟩⟩
-    rw [bijPebbleWins_zero]
-    exact partialIsoOn_graph_iff.2 fun x hx y hy => by
-      simp only [Set.mem_insert_iff, Set.mem_empty_iff_false, or_false] at hx hy
-      subst hx hy
-      simp only [Function.update_self]
-      exact ⟨trivial, iff_of_false G.irrefl H.irrefl⟩
+  have hwin : BijPebbleWins Language.graph 1 ∅ a b := bijPebbleWins_succ.2
+    ⟨partialIsoOn_empty a b, fun j => ⟨Fintype.equivOfCardEq h, fun c => genPebbleWins_zero.2 <|
+      partialIsoOn_graph_iff.2 fun x hx y hy => by
+        simp only [Set.mem_insert_iff, Set.mem_empty_iff_false, or_false] at hx hy
+        subst hx hy
+        exact ⟨iff_of_true rfl rfl, iff_of_false G.irrefl H.irrefl⟩⟩⟩
   exact hwin.realize_iff hr (by simp only [hφ, Finset.coe_empty, Set.empty_subset])
 
 /-- If `G` and `H` have the same round-`n` `k`-WL histogram, then they agree on every `C^{k+1}`
@@ -455,15 +431,11 @@ theorem wlHistogram_eq_of_forall_realize_countingFormula_empty_le [Nonempty V] [
         ∀ (a : Fin (k + 1) → V) (b : Fin (k + 1) → W),
           ((letI := G.structure; φ.Realize a) ↔ (letI := H.structure; φ.Realize b))) :
     G.wlHistogram k n = H.wlHistogram k n := by
-  obtain ⟨v₀⟩ := ‹Nonempty V›
-  obtain ⟨w₀⟩ := ‹Nonempty W›
-  let a : Fin (k + 1) → V := fun _ => v₀
-  let b : Fin (k + 1) → W := fun _ => w₀
-  refine wlHistogram_eq_of_bijPebbleWins_graph_empty (a := a) (b := b) ?_
   let := G.structure
   let := H.structure
-  exact bijPebbleWins_of_forall_realize_iff fun φ hr hS =>
-    h φ hr (Finset.coe_eq_empty.1 (Set.Subset.antisymm hS (Set.empty_subset _))) a b
+  exact wlHistogram_eq_of_bijPebbleWins_graph_empty (a := fun _ => Classical.arbitrary V)
+    (b := fun _ => Classical.arbitrary W) (bijPebbleWins_of_forall_realize_iff fun φ hr hS =>
+      h φ hr (Finset.coe_eq_empty.1 (Set.subset_empty_iff.1 hS)) _ _)
 
 /-- **Cai–Fürer–Immerman theorem, sentence form** ([CaiFurerImmerman1992], Section 5, Theorem 5.2).
 Two nonempty finite simple graphs satisfy the same `C^{k+1}` sentences if and only if their `k`-WL

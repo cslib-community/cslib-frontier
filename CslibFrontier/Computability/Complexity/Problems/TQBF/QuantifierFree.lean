@@ -125,14 +125,14 @@ def evalStep (σ : ℕ → Bool) (stack : List Bool) (t : Kind × ℕ) : List Bo
 /-- **The scan of the tokens** of a quantifier-free formula pushes its value. -/
 theorem foldl_evalStep {φ : QBF ℕ} (hφ : φ.QuantifierFree) (σ : ℕ → Bool) (stack : List Bool) :
     φ.tokens.reverse.foldl (evalStep σ) stack = φ.eval σ :: stack := by
+  rw [List.foldl_reverse]
   induction φ generalizing stack with
   | var | top | bot => rfl
   | not _ ih =>
-    simp only [tokens, List.reverse_cons, List.foldl_append, ih hφ, List.foldl_cons, List.foldl_nil]
+    simp only [tokens, List.foldr_cons, ih hφ]
     rfl
   | and _ _ ihφ ihψ | or _ _ ihφ ihψ =>
-    simp only [tokens, List.reverse_cons, List.reverse_append, List.foldl_append, ihψ hφ.2,
-      ihφ hφ.1, List.foldl_cons, List.foldl_nil]
+    simp only [tokens, List.foldr_cons, List.foldr_append, ihψ hφ.2, ihφ hφ.1]
     rfl
   | ex | all => exact hφ.elim
 
@@ -180,7 +180,7 @@ private theorem length_evalStep_le (σ : ℕ → Bool) (stack : List Bool) (t : 
   simp only [QBF.evalStep]
   cases k <;> simp only [QBF.evalStepAt] <;>
     rcases stack with _ | ⟨a, _ | ⟨b, stack⟩⟩ <;>
-    simp only [encList_cons, List.length_append, length_frame, encList_nil, List.length_nil,
+    simp only [encList_cons, List.length_append, length_delimit, encList_nil, List.length_nil,
       List.headD_nil, List.headD_cons, List.tail_nil, List.tail_cons, encBool_apply,
       List.length_singleton] <;> omega
 

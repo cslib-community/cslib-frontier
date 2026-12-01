@@ -14,18 +14,19 @@ import Cslib.Computability.Circuit.Composition
 import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
+import CslibFrontier.Foundations.Data.List.FoldMax
 import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
@@ -164,16 +165,16 @@ private theorem liftConstWire_toNat {n' s : ℕ} (N : ℕ) (w : Wire n' 2) :
 /-- Feed wire `i : Fin n` of copy `a` either from free input `i` (when `i < n'`) or from the
 constant wire encoding bit `i - n'` of `a`. -/
 private def feedWire (n' n s N : ℕ) (a : ℕ) (i : Fin n) : Wire n' (copySize s N) :=
-  if hi : i.1 < n' then
-    Wire.input ⟨i.1, hi⟩
-  else if a.testBit (i.1 - n') then
+  if hi : i.val < n' then
+    Wire.input ⟨i.val, hi⟩
+  else if a.testBit (i.val - n') then
     liftConstWire N (constTrueWire n')
   else
     liftConstWire N (constFalseWire n')
 
 private theorem feedWire_toNat (n' n s N a : ℕ) (i : Fin n) :
     (feedWire n' n s N a i).toNat =
-      if i.1 < n' then i.1 else if a.testBit (i.1 - n') then n' + 1 else n' := by
+      if i.val < n' then i.val else if a.testBit (i.val - n') then n' + 1 else n' := by
   unfold feedWire
   split_ifs with h1 h2
   · rfl
@@ -217,7 +218,7 @@ private def copyOutWire (n' n s : ℕ) (out : Wire n s) :
 
 /-- Assignment to `Fin n` taking free bits from `x : BitString n'` and fixed bits from `a : ℕ`. -/
 private def assignOfNat (n' n : ℕ) (x : BitString n') (a : ℕ) : BitString n :=
-  fun i => if hi : i.1 < n' then x ⟨i.1, hi⟩ else a.testBit (i.1 - n')
+  fun i => if hi : i.val < n' then x ⟨i.val, hi⟩ else a.testBit (i.val - n')
 
 private theorem appendCopies_trace_liftConst {U : Type*}
     (I : Interpretation Unbounded.extSignature U)
@@ -239,14 +240,14 @@ private theorem appendCopies_trace_feedWire {g : ∀ k, BitString k → Bool}
   · rfl
   · rw [appendCopies_trace_liftConst, constProg_trace_true, h2]
   · rw [appendCopies_trace_liftConst, constProg_trace_false]
-    cases hb : a.testBit (i.1 - n') <;> simp_all
+    cases hb : a.testBit (i.val - n') <;> simp_all
 
 private theorem appendCopies_trace_copyOutWire {g : ∀ k, BitString k → Bool}
     (n' n s : ℕ) (P : Program Unbounded.extSignature n s) (out : Wire n s)
     (x : BitString n') (N : ℕ) (a : Fin N) :
     (appendCopies n' n s P N).trace (Unbounded.extInterpretation g) x
         (copyOutWire n' n s out N a) =
-      P.trace (Unbounded.extInterpretation g) (assignOfNat n' n x a.1) out := by
+      P.trace (Unbounded.extInterpretation g) (assignOfNat n' n x a.val) out := by
   induction N with
   | zero => exact a.elim0
   | succ N ih =>
@@ -329,7 +330,7 @@ private theorem appendCopies_code {n' n : ℕ} (hn' : n' ≤ n) (s : ℕ)
 
 private theorem copyOutWire_toNat {n' n : ℕ} (hn' : n' ≤ n) (s : ℕ) (out : Wire n s)
     (N : ℕ) (a : Fin N) :
-    (copyOutWire n' n s out N a).toNat = orExpandWire n' n s a.1 out.toNat := by
+    (copyOutWire n' n s out N a).toNat = orExpandWire n' n s a.val out.toNat := by
   induction N with
   | zero => exact a.elim0
   | succ N ih =>
@@ -384,7 +385,7 @@ private theorem eval_orExpand {g : ∀ k, BitString k → Bool} (ℓ : ℕ)
     (orExpand ℓ c).2.eval (Unbounded.extInterpretation g) x 0 = true ↔
       ∃ a : Fin (2 ^ min ℓ c.1),
         c.2.eval (Unbounded.extInterpretation g)
-          (assignOfNat (c.1 - min ℓ c.1) c.1 x a.1) 0 = true := by
+          (assignOfNat (c.1 - min ℓ c.1) c.1 x a.val) 0 = true := by
   dsimp only [orExpand, Circuit.eval, Function.comp_apply]
   rw [Program.trace_gate_last]
   simp only [Unbounded.extInterpretation, Unbounded.interpretation_or, decide_eq_true_eq]
@@ -401,23 +402,23 @@ theorem orExpand_mem_SignatureCircuitSAT_iff {g : ∀ k, BitString k → Bool} (
   constructor
   · rintro ⟨x, hx⟩
     obtain ⟨a, ha⟩ := (eval_orExpand ℓ c x).1 hx
-    exact ⟨assignOfNat (c.1 - min ℓ c.1) c.1 x a.1, ha⟩
+    exact ⟨assignOfNat (c.1 - min ℓ c.1) c.1 x a.val, ha⟩
   · rintro ⟨y, hy⟩
     set k := min ℓ c.1
     set n' := c.1 - k
     have hn : n' + k = c.1 := Nat.sub_add_cancel (Nat.min_le_right ℓ c.1)
-    let x : BitString n' := fun i => y ⟨i.1, by omega⟩
-    let yHi : BitString k := fun j => y ⟨n' + j.1, by omega⟩
+    let x : BitString n' := fun i => y ⟨i.val, by omega⟩
+    let yHi : BitString k := fun j => y ⟨n' + j.val, by omega⟩
     let a : Fin (2 ^ k) := BitString.equivFin k yHi
     refine ⟨x, (eval_orExpand ℓ c x).2 ⟨a, ?_⟩⟩
-    have hass : assignOfNat n' c.1 x a.1 = y := by
+    have hass : assignOfNat n' c.1 x a.val = y := by
       funext i
       unfold assignOfNat
       split_ifs with hi
       · rfl
-      · have hj : i.1 - n' < k := by omega
-        have hbit : a.1.testBit (i.1 - n') = yHi ⟨i.1 - n', hj⟩ := by
-          have hsym := congrFun ((BitString.equivFin k).symm_apply_apply yHi) ⟨i.1 - n', hj⟩
+      · have hj : i.val - n' < k := by omega
+        have hbit : a.val.testBit (i.val - n') = yHi ⟨i.val - n', hj⟩ := by
+          have hsym := congrFun ((BitString.equivFin k).symm_apply_apply yHi) ⟨i.val - n', hj⟩
           simpa only [a, BitString.equivFin_symm_apply] using hsym
         rw [hbit]
         dsimp only [yHi]
@@ -476,8 +477,6 @@ private theorem orExpandCodeFromRaw_eq (ℓ : ℕ) (c : Σ n, Circuit Unbounded.
   simp only [hs, hout0, orExpand_n, k, n', N]
 
 section OrExpandPolyTime
-
-attribute [local irreducible] Turing.MultiTapeTM.ComputableInPolyTime
 
 private theorem computableInPolyTime_orExpandWire :
     ComputableInPolyTime
@@ -780,45 +779,25 @@ theorem symAndSAT_eq_true_iff (q : SymAndInstance × SymOutParam) :
     simpa only [SymAnd.eval, SymAndInstance.toSymAnd, hget] using hev
   · rintro ⟨v, hv⟩
     let k : Fin (2 ^ q.1.n) := BitString.equivFin q.1.n v
-    have hk : k.1 < q.1.countList.length := by simp [k.isLt]
-    refine ⟨q.1.countList[k.1]'hk, List.getElem_mem hk, ?_⟩
-    rw [q.1.getElem_countList q.2.eval k.1 hk]
-    have hv' : (BitString.equivFin q.1.n).symm ⟨k.1, by simp [k.isLt]⟩ = v :=
+    have hk : k.val < q.1.countList.length := by simp [k.isLt]
+    refine ⟨q.1.countList[k.val]'hk, List.getElem_mem hk, ?_⟩
+    rw [q.1.getElem_countList q.2.eval k.val hk]
+    have hv' : (BitString.equivFin q.1.n).symm ⟨k.val, by simp [k.isLt]⟩ = v :=
       (BitString.equivFin q.1.n).symm_apply_apply v
     simpa only [SymAnd.eval, SymAndInstance.toSymAnd, hv'] using hv
 
 private def maxNatLen (l : List ℕ) : ℕ :=
   l.foldl (fun acc z => max acc (encNat z).length) 0
 
-private theorem le_foldl_maxNatLen (l : List ℕ) (a : ℕ) :
-    a ≤ l.foldl (fun acc z => max acc (encNat z).length) a := by
-  induction l generalizing a with
-  | nil => exact le_rfl
-  | cons z zs ih => exact (le_max_left a _).trans (ih _)
-
 private theorem mem_le_maxNatLen {l : List ℕ} {z : ℕ} (hz : z ∈ l) :
     (encNat z).length ≤ maxNatLen l := by
-  suffices ∀ a, (encNat z).length ≤ l.foldl (fun acc w => max acc (encNat w).length) a from this 0
-  induction l with
-  | nil => exact absurd hz List.not_mem_nil
-  | cons w ws ih =>
-    intro a
-    simp only [List.foldl_cons]
-    rcases List.mem_cons.1 hz with rfl | hz'
-    · exact (le_max_right a _).trans (le_foldl_maxNatLen ws _)
-    · exact ih hz' _
+  simpa only [maxNatLen, List.foldl_map] using
+    (List.mem_le_foldl_max (a := 0) (List.mem_map_of_mem (f := fun w => (encNat w).length) hz))
 
 private theorem maxNatLen_le {l : List ℕ} {B : ℕ} (h : ∀ z ∈ l, (encNat z).length ≤ B) :
     maxNatLen l ≤ B := by
-  suffices ∀ a, a ≤ B → l.foldl (fun acc z => max acc (encNat z).length) a ≤ B from
-    this 0 (Nat.zero_le B)
-  induction l with
-  | nil => intro a ha; exact ha
-  | cons z zs ih =>
-    intro a ha
-    simp only [List.foldl_cons]
-    exact ih (fun w hw => h w (List.mem_cons_of_mem z hw)) _
-      (max_le ha (h z List.mem_cons_self))
+  simpa only [maxNatLen, List.foldl_map] using
+    List.foldl_max_le (Nat.zero_le B) (List.forall_mem_map.mpr h)
 
 private def streamAnyEval (r : SymOutParam × List ℕ) : List Bool :=
   r.2.flatMap fun z => if r.1.eval z then [true] else []
@@ -845,7 +824,7 @@ private theorem length_encList_streamAnyEval_le (r : SymOutParam × List ℕ) :
     cases p.eval z
     · simp only [Bool.false_eq_true, ↓reduceIte, encList_nil, List.length_nil, zero_add]
       omega
-    · simp only [↓reduceIte, encList_cons, encList_nil, List.append_nil, length_frame,
+    · simp only [↓reduceIte, encList_cons, encList_nil, List.append_nil, length_delimit,
         encBool_apply, List.length_singleton]
       omega
 
@@ -863,7 +842,7 @@ private theorem encList_isEmpty_eq (l : List Bool) :
     rw [encList_cons]
     simp only [List.isEmpty_append, List.isEmpty_cons, Bool.and_eq_false_iff]
     left
-    exact List.isEmpty_eq_false_iff.2 (frame_ne_nil _)
+    exact List.isEmpty_eq_false_iff.2 (delimit_ne_nil _)
 
 private theorem streamAnyEval_isEmpty (r : SymOutParam × List ℕ) :
     (streamAnyEval r).isEmpty = !r.2.any r.1.eval := by
@@ -1183,8 +1162,6 @@ private theorem acc0Guard_of_rpow {d q : ℕ} (hq : q ≠ 0)
 
 section GuardPolyTime
 
-attribute [local irreducible] Turing.MultiTapeTM.ComputableInPolyTime
-
 private theorem computableInPolyTime_acc0GuardRaw (d q : ℕ) :
     ComputableInPolyTime (acc0GuardRaw d q)
       (encPair (encPair encUnary encUnary) encUnary) encBool := by
@@ -1213,22 +1190,13 @@ private theorem computableInPolyTime_acc0Guard (d q : ℕ) :
   exact ((computableInPolyTime_acc0GuardRaw d q).comp ((hdep.prod hlen).prod hn)).of_enc_eq fun c =>
     congrArg encBool (by unfold acc0Guard; simp only [Function.comp_apply, encC])
 
-private theorem computableInPolyTime_nthRoot_nat_unary (p_root : ℕ) (hp : 0 < p_root) :
-    ComputableInPolyTime (fun n : ℕ => Nat.nthRoot p_root n) encUnary encUnary := by
-  have hroot := ComputableInPolyTime.binary_nthRoot'
-    (ComputableInPolyTime.const (encIn := encUnary) p_root)
-    ComputableInPolyTime.unary_to_binary
-  exact ComputableInPolyTime.binary_to_unary_bounded hroot ComputableInPolyTime.id'
-    (nthRoot_le_self hp)
-
-private theorem computableInPolyTime_nthRoot_unary (p_root : ℕ) (hp : 0 < p_root) :
+private theorem computableInPolyTime_nthRoot_unary (p_root : ℕ) :
     ComputableInPolyTime
       (fun c : Σ n, Circuit Unbounded.extSignature n 1 => Nat.nthRoot p_root c.1)
       (Unbounded.encExtCircuit 1) encUnary :=
-  ((computableInPolyTime_nthRoot_nat_unary p_root hp).comp
+  .unary_nthRoot' (.const p_root)
     (Circuit.computableInPolyTime_arity_code (σ := Unbounded.extSignature)
-      Unbounded.encExtOp 1).fst').of_enc_eq fun _ =>
-    congrArg encUnary (by simp only [Function.comp_apply])
+      Unbounded.encExtOp 1).fst'
 
 end GuardPolyTime
 
@@ -1773,9 +1741,8 @@ private theorem computableInO_acc0Decider (d : ℕ) {m : ℕ} (hm : 0 < m) :
   set K := 5 ^ ((d + 2) * (m + 2)) + 1
   set p_root := 2 * K + 2
   set q_root := 4 * K + 4
-  have hp_pos : 0 < p_root := by omega
   obtain ⟨dg, _, hguardDeg⟩ := (computableInPolyTime_acc0Guard d q_root).exists_degree
-  obtain ⟨dr, _, hrootDeg⟩ := (computableInPolyTime_nthRoot_unary p_root hp_pos).exists_degree
+  obtain ⟨dr, _, hrootDeg⟩ := (computableInPolyTime_nthRoot_unary p_root).exists_degree
   obtain ⟨C_exp, hexp⟩ := computableInO_orExpand
   have hpairRoot : ComputableInO
       (fun c : Σ n, Circuit Unbounded.extSignature n 1 => (c, Nat.nthRoot p_root c.1))

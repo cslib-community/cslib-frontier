@@ -178,12 +178,7 @@ theorem berlekampWelchInterleaved_eq_some_iff {F ι κ : Type*} [Field F] [Finty
     hammingDist_le_of_berlekampWelchInterleaved_eq_some h⟩, fun ⟨hdeg, hdist⟩ => ?_⟩
   have hbw (r : κ) := berlekampWelch_eq_some hα hunique (hdeg r)
     ((hammingDist_row_le (fun i r => (P r).eval (α i)) W r).trans hdist)
-  have hsome : ∀ r : κ, (berlekampWelch α e k fun i => W i r).isSome := fun r => by simp [hbw r]
-  have hget : (fun r : κ => (berlekampWelch α e k fun i => W i r).get (hsome r)) = P :=
-    funext fun r => Option.some.inj ((Option.some_get (hsome r)).trans (hbw r))
-  unfold berlekampWelchInterleaved
-  rw [dite_eq_left hsome, hget]
-  exact ite_eq_left hdist
+  simp [berlekampWelchInterleaved, acceptIfClose, hbw, hdist]
 
 /-- **Failure characterization of `berlekampWelchInterleaved` in the unique-decoding regime**
 (`2 * e + k ≤ |ι|`): the decoder returns `none` if and only if `W` has column-Hamming distance
@@ -417,9 +412,9 @@ theorem toOuterMeasure_sum_smul_reedSolomon_close_le_johnson_of_eta
   obtain ⟨m_GS, hm_GS, he', hpow⟩ := ProximityGap.exists_multiplicity_of_eta hk hkn hη he
   refine (toOuterMeasure_sum_smul_reedSolomon_close_le_johnson hα hk hkn hm_GS he' hfar).trans
     (ENNReal.ofReal_le_ofReal ?_)
-  have hn : 1 ≤ Fintype.card ι := hk.trans hkn
   simpa only [mul_one] using siegel_multiplicity_le_eta zero_le_one (sq_nonneg _)
-    (by positivity) (Nat.cast_pos.2 Fintype.card_pos) hη hpow
+    (div_pos (Nat.cast_pos.2 hk) (Nat.cast_pos.2 (hk.trans hkn)))
+    (Nat.cast_pos.2 Fintype.card_pos) hη hpow
 
 /-- **Explicit-parameter Guruswami–Sudan interleaved Reed–Solomon proximity bound up to the Johnson
 bound (single-scalar power batching)** (in the setting of
@@ -483,31 +478,22 @@ theorem toOuterMeasure_sum_pow_smul_reedSolomon_close_le_johnson
     rcases Nat.eq_zero_or_pos r with rfl | hr
     · have hemp : {z : F | ∃ c ∈ reedSolomon α k,
           hammingDist (fun i => ∑ r : Fin 1, z ^ (r : ℕ) • W i r) c ≤ e} = ∅ :=
-        Set.eq_empty_iff_forall_notMem.2 fun z ⟨c, hc, hd⟩ => by
-          refine (hfar (fun i _ => c i) (mem_interleavedLinear.2 fun _ => hc)).not_ge
-            (le_trans (Finset.card_le_card fun i hi => ?_) hd)
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.sum_univ_one, Fin.val_zero,
-            pow_zero, one_smul] at hi ⊢
-          exact fun hEq => hi (funext fun j => Fin.eq_zero j ▸ hEq)
+        Set.eq_empty_iff_forall_notMem.2 fun z ⟨c, hc, hd⟩ =>
+          (hfar (fun i _ => c i) (mem_interleavedLinear.2 fun _ => hc)).not_ge
+            ((Finset.card_le_card fun i hi => by
+              simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.sum_univ_one,
+                Fin.val_zero, pow_zero, one_smul] at hi ⊢
+              exact fun hEq => hi (funext fun j => Fin.eq_zero j ▸ hEq)).trans hd)
       rw [hemp]
       simp
-    · let T : Finset F := Finset.univ.filter fun z =>
-        ∃ c ∈ reedSolomon α k, hammingDist (fun i => ∑ j : Fin (r + 1), z ^ (j : ℕ) • W i j) c ≤ e
-      refine Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_of_dens_le _ T
-        (fun z hz => Finset.mem_coe.2 (Finset.mem_filter.2 ⟨Finset.mem_univ z, hz⟩)) ?_
-      rw [Finset.nnratCast_dens]
-      obtain ⟨hk_sub, hinterp, hroot, hjb⟩ :=
+    · obtain ⟨hk_sub, hinterp, hroot, hjb⟩ :=
         ProximityGap.johnson_curve_params_bound hk hkn hm_GS hr he
-      have hcard_le := le_of_not_gt fun hlt => by
-        obtain ⟨D', hD', v, hv, hag⟩ :=
-          exists_correlatedAgreement_curve_johnson hα hk (by omega) hk_sub hinterp hroot
-            (fun j i => W i j) T hlt fun z hz =>
-              curve_eval_eq_sum_pow W z ▸ (Finset.mem_filter.1 hz).2
-        obtain ⟨V, hV, hdist⟩ :=
-          exists_mem_interleavedLinear_hammingDist_le_iff.2 ⟨D', hD', v, hv, hag⟩
-        exact (hfar V hV).not_ge hdist
-      simpa only [div_div] using div_le_div_of_nonneg_right
-        ((Nat.cast_le.2 hcard_le).trans hjb) (Nat.cast_nonneg (Fintype.card F))
+      refine (toOuterMeasure_sum_pow_smul_reedSolomon_close_le_johnson_exact hα hk (by omega)
+        hk_sub hinterp hroot hfar).trans ?_
+      rw [← ENNReal.ofReal_natCast, ← ENNReal.ofReal_natCast,
+        ← ENNReal.ofReal_div_of_pos (Nat.cast_pos.2 Fintype.card_pos)]
+      exact ENNReal.ofReal_le_ofReal
+        ((div_le_div_of_nonneg_right hjb (Nat.cast_nonneg _)).trans_eq (div_div _ _ _))
 
 /-- **Original explicit-constant interleaved Reed–Solomon proximity bound up to `1 - √ρ - η`
 (single-scalar power batching)** (in the setting of
@@ -534,9 +520,9 @@ theorem toOuterMeasure_sum_pow_smul_reedSolomon_close_le_johnson_of_eta
   obtain ⟨m_GS, hm_GS, he', hpow⟩ := ProximityGap.exists_multiplicity_of_eta hk hkn hη he
   refine (toOuterMeasure_sum_pow_smul_reedSolomon_close_le_johnson hα hk hkn hm_GS he' hfar).trans
     (ENNReal.ofReal_le_ofReal ?_)
-  have hn : 1 ≤ Fintype.card ι := hk.trans hkn
   exact siegel_multiplicity_le_eta (Nat.cast_nonneg _) (sq_nonneg _)
-    (by positivity) (Nat.cast_pos.2 Fintype.card_pos) hη hpow
+    (div_pos (Nat.cast_pos.2 hk) (Nat.cast_pos.2 (hk.trans hkn)))
+    (Nat.cast_pos.2 Fintype.card_pos) hη hpow
 
 end JohnsonRegime
 

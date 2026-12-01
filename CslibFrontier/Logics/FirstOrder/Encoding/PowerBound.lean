@@ -45,7 +45,7 @@ private theorem length_encStructurePrefix_le_pow {a : EncodedStructure} (ha : v.
     (v.encStructurePrefix a m).length ≤ (m + 1) * (2 * a.1 ^ v.maxArity + 1) := by
   induction m with
   | zero =>
-    rw [v.encStructurePrefix_zero, Nat.zero_add, Nat.one_mul, length_frame, encUnary_apply,
+    rw [v.encStructurePrefix_zero, Nat.zero_add, Nat.one_mul, length_delimit, encUnary_apply,
       List.length_replicate]
     have : a.1 ≤ a.1 ^ v.maxArity := by simpa using Nat.pow_le_pow_right ha1 v.one_le_maxArity
     omega
@@ -54,7 +54,7 @@ private theorem length_encStructurePrefix_le_pow {a : EncodedStructure} (ha : v.
     have := ih (by omega)
     have := Nat.pow_le_pow_right ha1 (v.arity_le_maxArity idx)
     have hsucc := congrArg List.length (v.encStructurePrefix_succ a idx)
-    rw [List.length_append, length_frame,
+    rw [List.length_append, length_delimit,
       Vocabulary.WellFormed.length_table v ha (v.symbol idx)] at hsucc
     change (v.encStructurePrefix a (m + 1)).length =
       (v.encStructurePrefix a m).length + (2 * a.1 ^ v.arity idx + 1) at hsucc

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.Code.OddCircuit
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv
+import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
@@ -108,7 +109,7 @@ theorem card_filter_sum_eq_zero_mul_two_pow (B : Finset (ι → ZMod 2)) (ℓ : 
   simp_rw [hpow]
   rw [sum_comm]
   simp_rw [sum_neg_one_pow_val_dotProduct]
-  rw [sum_ite, sum_const_zero, add_zero, sum_const, nsmul_eq_mul]
+  rw [sum_ite_const_zero, nsmul_eq_mul]
 
 omit [Fintype ι] in
 /-- **Zero-sum sets versus zero-sum tuples** [Saglam2027, Section 2]. Each `ℓ`-element subset of
@@ -128,12 +129,12 @@ theorem card_filter_sum_eq_zero_mul_factorial_le {V : Type*} [AddCommMonoid V] [
       _ ≤ _ := by
         refine card_le_card_of_injOn (fun e i => (e i : V)) (fun e _ => ?_)
           fun _ _ _ _ h => Equiv.ext fun i => Subtype.ext (congr_fun h i)
-        refine mem_filter.2 ⟨mem_filter.2 ⟨Fintype.mem_piFinset.2 fun i => hSB (e i).2, ?_⟩,
+        refine mem_filter.2 ⟨mem_filter.2 ⟨Fintype.mem_piFinset.2 fun i => hSB (e i).property, ?_⟩,
           Finset.ext fun x => ?_⟩
         · exact (Equiv.sum_comp e fun x : S => (x : V)).trans
             ((sum_coe_sort S fun x : V => x).trans hsum)
         · simp only [img, mem_image, mem_univ, true_and]
-          exact ⟨fun ⟨i, hi⟩ => hi ▸ (e i).2, fun hx => ⟨e.symm ⟨x, hx⟩, by simp⟩⟩
+          exact ⟨fun ⟨i, hi⟩ => hi ▸ (e i).property, fun hx => ⟨e.symm ⟨x, hx⟩, by simp⟩⟩
   calc #𝒮 * ℓ.factorial = ∑ _S ∈ 𝒮, ℓ.factorial := by rw [sum_const, smul_eq_mul]
     _ ≤ ∑ S ∈ 𝒮, #{t ∈ T | img t = S} := sum_le_sum hfiber
     _ = #{t ∈ T | img t ∈ 𝒮} := sum_card_fiberwise_eq_card_filter _ _ _
@@ -260,8 +261,7 @@ theorem sum_odd_circuit_le_moment_add_tail {B : Finset (ι → ZMod 2)} (h0 : (0
           exact (le_abs_self _).trans (abs_charSum_le B y)
         · rfl
     _ = _ := by
-        rw [sum_add_distrib, ← mul_sum, sum_ite, sum_const_zero, add_zero, sum_const,
-          nsmul_eq_mul, mul_comm (exp _ / 2)]
+        rw [sum_add_distrib, ← mul_sum, sum_ite_const_zero, nsmul_eq_mul, mul_comm (exp _ / 2)]
 
 /-- **Linear codes from the moment and tail estimates** [Saglam2027, Section 3.3]. Let
 `B = {x ≠ 0 | |x| < d}` have `V` elements, let `m : ℕ`, `τ = V / 2 ^ m`, and

@@ -27,7 +27,7 @@ open Turing Turing.MultiTapeTM VirtualWord
 -- `Evaluator.encState` reproduces the exact former tuple encoding (`rfl`).
 example (rt : Runtime.State) (pos : ℕ) (acc : Bool) :
     Evaluator.encState ⟨rt, pos, acc⟩ =
-      encPair Runtime.encState (encPair encNat encBool) (rt, pos, acc) :=
+      encProd Runtime.encState (encProd encNat encBool) (rt, pos, acc) :=
   rfl
 
 /-- The Boolean OR consumer is nonconstant in the virtual input. -/
@@ -110,7 +110,7 @@ theorem local_query_evaluates :
 
 -- Original-tail preservation is independent of the number of consumer reads.
 example (n : ℕ) (b : Bool) :
-    dropFrame (Runtime.encInput (family n b).val) = List.replicate n false :=
-  dropFrame_frame_append _ _
+    dropDelimited (Runtime.encInput (family n b).val) = List.replicate n false :=
+  dropDelimited_delimit_append _ _
 
 end Cslib.Complexity.VirtualWordEvaluatorTest

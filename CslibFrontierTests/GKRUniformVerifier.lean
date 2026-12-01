@@ -113,14 +113,14 @@ theorem expBadInst_sound (P : Cslib.Complexity.Prover Unit) :
 theorem expZero_mem_language :
     (⟨expZeroInst, by unfold expZeroInst; norm_num⟩ : PrimeInstance PowerSumParams) ∈
       {a : PrimeInstance PowerSumParams |
-        minModulus (powerSumGKRFamily.circuit a.1.index) ≤ a.1.modulus ∧
-          a.1.CorrectOutput powerSumGKRFamily} :=
+        minModulus (powerSumGKRFamily.circuit a.val.index) ≤ a.val.modulus ∧
+          a.val.CorrectOutput powerSumGKRFamily} :=
   ⟨by decide, expZeroInst_correct⟩
 
 theorem powerSumGKRFamily_mem_IP :
     {a : PrimeInstance PowerSumParams |
-      minModulus (powerSumGKRFamily.circuit a.1.index) ≤ a.1.modulus ∧
-        a.1.CorrectOutput powerSumGKRFamily} ∈
+      minModulus (powerSumGKRFamily.circuit a.val.index) ≤ a.val.modulus ∧
+        a.val.CorrectOutput powerSumGKRFamily} ∈
       IP (encPrimeInstance PowerSumParams encPowerSumParams) :=
   powerSumGKRFamily.mem_IP_primeInstance
 
@@ -212,7 +212,7 @@ private theorem isLogSpaceUniform_mixedCircuit :
   have hDepth : ComputableInLogSpace (fun _ : Unit => mixedCircuit.depth) encUnitIdx encUnary :=
     ComputableInLogSpace.const 1
   have hWidth : ComputableInLogSpace (fun q : Unit × ℕ => mixedCircuit.width q.2)
-      (encPair encUnitIdx encUnary) encUnary :=
+      (encProd encUnitIdx encUnary) encUnary :=
     (ComputableInLogSpace.ite_decide
       (ComputableInLogSpace.unaryLeConst 0 (ComputableInLogSpace.snd encUnitIdx encUnary))
       (ComputableInLogSpace.const 2) (ComputableInLogSpace.const 1)).congr_fun fun q => by
@@ -303,8 +303,8 @@ theorem mixedBadInst_sound (P : Cslib.Complexity.Prover Unit) :
 
 theorem mixedGKRFamily_mem_IP :
     {a : PrimeInstance Unit |
-      minModulus (mixedGKRFamily.circuit a.1.index) ≤ a.1.modulus ∧
-        a.1.CorrectOutput mixedGKRFamily} ∈
+      minModulus (mixedGKRFamily.circuit a.val.index) ≤ a.val.modulus ∧
+        a.val.CorrectOutput mixedGKRFamily} ∈
       IP (encPrimeInstance Unit encUnitIdx) :=
   mixedGKRFamily.mem_IP_primeInstance
 

@@ -74,10 +74,11 @@ Theorem 9 for general `m`. The statement for sparse graphs in the introduction o
 [RodittyVassilevskaWilliams2013] is not covered: it needs dimension `c log N`, that is the
 low-dimension form of the orthogonal vectors hypothesis, which this library does not state.
 
-**The hypothesis is unresolved.** This library neither proves nor refutes `OVH`; it refutes
-`SETH` (`Cslib.Complexity.CountingNativeEndpoint.not_SETH`), so the hardness from `SETH`, through
-`Cslib.Complexity.OVH_of_SETH`, holds vacuously. The transfer from a fast diameter procedure to a
-fast `OV` decider is unconditional.
+**The hypothesis is unresolved.** This library neither proves nor refutes `OVH`. It refutes
+`SETH` (`Cslib.Complexity.CountingNativeEndpoint.not_SETH`), so `OVH` is not derived from it;
+`Cslib.Complexity.OVH_of_not_decidableInExpTime_SAT` derives `OVH` from a hypothesis on
+unrestricted `SAT` that is open. The transfer from a fast diameter procedure to a fast `OV` decider
+is unconditional.
 
 ## Main definitions
 
@@ -383,10 +384,11 @@ theorem vec_mem_toDiameter₂ {j : ℕ} (hj : j < p.2.length) :
 
 /-- Two vertices joined by an edge, or equal, are at distance at most one. -/
 private theorem edist_le_one_of {u v : {v // v ∈ (toDiameter p).vertices}}
-    (h : u.1 = v.1 ∨ (u.1, v.1) ∈ (toDiameter p).edges ∨ (v.1, u.1) ∈ (toDiameter p).edges) :
+    (h : u.val = v.val ∨ (u.val, v.val) ∈ (toDiameter p).edges ∨
+      (v.val, u.val) ∈ (toDiameter p).edges) :
     (toDiameter p).induced.edist u v ≤ 1 := by
   rw [SimpleGraph.edist_le_one_iff_adj_or_eq]
-  by_cases huv : u.1 = v.1
+  by_cases huv : u.val = v.val
   · exact Or.inr (Subtype.ext huv)
   · refine Or.inl (Graph.toSimpleGraph_adj.mpr ⟨huv, ?_⟩)
     rcases h with h | h | h
@@ -427,9 +429,9 @@ vector of the first list, adjacent to `0`, or a vector of the second list, adjac
 theorem classify_toDiameter (u : {v // v ∈ (toDiameter p).vertices}) :
     ((toDiameter p).induced.edist (toDiameterHub₀ p) u ≤ 1 ∧
         (toDiameter p).induced.edist (toDiameterHub₁ p) u ≤ 1) ∨
-      (∃ k < p.1.length, u.1 = vecVertex k ∧
+      (∃ k < p.1.length, u.val = vecVertex k ∧
         (toDiameter p).induced.edist (toDiameterHub₀ p) u ≤ 1) ∨
-      (∃ j < p.2.length, u.1 = vecVertex (p.1.length + j) ∧
+      (∃ j < p.2.length, u.val = vecVertex (p.1.length + j) ∧
         (toDiameter p).induced.edist (toDiameterHub₁ p) u ≤ 1) := by
   have hc {a b : ℕ} (h : (a, b) ∈ constEdges) : (a, b) ∈ (toDiameter p).edges :=
     const_mem_edges_toDiameter h
@@ -486,7 +488,7 @@ holding `true` in both, and all other pairs of vertices share a hub. -/
 theorem edist_toDiameter_le_two (hp : p ∉ OV) (u v : {v // v ∈ (toDiameter p).vertices}) :
     (toDiameter p).induced.edist u v ≤ 2 := by
   have cross {u v : {v // v ∈ (toDiameter p).vertices}} {k j : ℕ} (hk : k < p.1.length)
-      (hj : j < p.2.length) (hu : u.1 = vecVertex k) (hv : v.1 = vecVertex (p.1.length + j)) :
+      (hj : j < p.2.length) (hu : u.val = vecVertex k) (hv : v.val = vecVertex (p.1.length + j)) :
       (toDiameter p).induced.edist u v ≤ 2 := by
     have hno : ¬OV.Orthogonal p.1[k] p.2[j] := fun h =>
       hp ⟨_, List.getElem_mem hk, _, List.getElem_mem hj, h⟩
@@ -618,48 +620,48 @@ theorem streamEmit_eq_parseRun {enc : β ↪ List Bool} (s : ParseState) (l : Li
   | cons b l ih => rw [streamEmit, ih, parseRun, encList_append]
 
 /-- In the second phase, a frame `[true, b₁, …, true, bₙ, false]` is one vector. -/
-theorem parseRun_frame_snd (i k : ℕ) (v : List Bool) (rest : List Bool) :
-    parseRun f g ((((true, false), false), i), k) (frame v ++ rest) =
+theorem parseRun_delimit_snd (i k : ℕ) (v : List Bool) (rest : List Bool) :
+    parseRun f g ((((true, false), false), i), k) (delimit v ++ rest) =
       bitsOut (f k) i v ++ g true k ++ parseRun f g ((((true, false), false), 0), k + 1) rest := by
   induction v generalizing i with
-  | nil => simp [frame_nil, parseRun, parseEmit, parseStep, bitsOut]
+  | nil => simp [parseRun, parseEmit, parseStep, bitsOut]
   | cons b v ih =>
-    simp only [frame_cons, List.cons_append, parseRun, parseEmit, parseStep, bitsOut]
+    simp only [delimit_cons, List.cons_append, parseRun, parseEmit, parseStep, bitsOut]
     simp [ih, List.append_assoc]
 
 /-- In the second phase, the frames of a list of vectors. -/
 theorem parseRun_frames_snd (k : ℕ) (vs : List (List Bool)) (rest : List Bool) :
-    parseRun f g ((((true, false), false), 0), k) (vs.flatMap frame ++ rest) =
+    parseRun f g ((((true, false), false), 0), k) (vs.flatMap delimit ++ rest) =
       vecsOut f (g true) k vs ++
         parseRun f g ((((true, false), false), 0), k + vs.length) rest := by
   induction vs generalizing k with
   | nil => simp [vecsOut]
   | cons v vs ih =>
-    rw [List.flatMap_cons, List.append_assoc, parseRun_frame_snd, ih]
+    rw [List.flatMap_cons, List.append_assoc, parseRun_delimit_snd, ih]
     simp [vecsOut, List.append_assoc, Nat.add_assoc, Nat.add_comm 1 vs.length]
 
 /-- In the first phase, the outer frame marks each bit `c` of the inner frames as `[true, c]`. -/
-theorem parseRun_frame_fst (i k : ℕ) (v : List Bool) (rest : List Bool) :
+theorem parseRun_delimit_fst (i k : ℕ) (v : List Bool) (rest : List Bool) :
     parseRun f g ((((false, false), false), i), k)
-        ((frame v).flatMap (fun b => [true, b]) ++ rest) =
+        ((delimit v).flatMap (fun b => [true, b]) ++ rest) =
       bitsOut (f k) i v ++ g false k ++
         parseRun f g ((((false, false), false), 0), k + 1) rest := by
   induction v generalizing i with
   | nil => simp [parseRun, parseEmit, parseStep, bitsOut]
   | cons b v ih =>
-    simp only [frame_cons, List.flatMap_cons, List.cons_append, List.nil_append]
+    simp only [delimit_cons, List.flatMap_cons, List.cons_append, List.nil_append]
     cases b <;> simp [parseRun, parseEmit, parseStep, bitsOut, ih, List.append_assoc]
 
 /-- In the first phase, the outer frame of the inner frames of a list of vectors. -/
 theorem parseRun_frames_fst (k : ℕ) (vs : List (List Bool)) (rest : List Bool) :
     parseRun f g ((((false, false), false), 0), k)
-        ((vs.flatMap frame).flatMap (fun b => [true, b]) ++ rest) =
+        ((vs.flatMap delimit).flatMap (fun b => [true, b]) ++ rest) =
       vecsOut f (g false) k vs ++
         parseRun f g ((((false, false), false), 0), k + vs.length) rest := by
   induction vs generalizing k with
   | nil => simp [vecsOut]
   | cons v vs ih =>
-    rw [List.flatMap_cons, List.flatMap_append, List.append_assoc, parseRun_frame_fst, ih]
+    rw [List.flatMap_cons, List.flatMap_append, List.append_assoc, parseRun_delimit_fst, ih]
     simp [vecsOut, List.append_assoc, Nat.add_assoc, Nat.add_comm 1 vs.length]
 
 /-- **The parser on an encoded instance**: it emits the outputs of the first list, then those of
@@ -667,10 +669,10 @@ the second, numbering the vectors of both lists consecutively. -/
 theorem parseRun_encOV (p : List (List Bool) × List (List Bool)) :
     parseRun f g ((((false, false), false), 0), 0) (encOV p) =
       vecsOut f (g false) 0 p.1 ++ vecsOut f (g true) p.1.length p.2 := by
-  have hl (l : List (List Bool)) : encList encBits l = l.flatMap frame := rfl
-  have e : encOV p = (p.1.flatMap frame).flatMap (fun b => [true, b]) ++
-      (false :: p.2.flatMap frame ++ []) := by
-    simp only [encOV, encPair_apply, frame, hl, List.append_nil, List.append_assoc,
+  have hl (l : List (List Bool)) : encList encBits l = l.flatMap delimit := rfl
+  have e : encOV p = (p.1.flatMap delimit).flatMap (fun b => [true, b]) ++
+      (false :: p.2.flatMap delimit ++ []) := by
+    simp only [encOV, encPair_apply, delimit_eq, hl, List.append_nil, List.append_assoc,
       List.singleton_append]
   have h₁ : parseStep (((((false, false), false), 0), 0 + p.1.length), false) =
       ((((true, false), false), 0), p.1.length) := by simp [parseStep]

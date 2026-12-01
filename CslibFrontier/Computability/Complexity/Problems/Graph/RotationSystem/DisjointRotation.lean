@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.DisjointGraph
+public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.IntervalOrder
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Transport
 public import CslibFrontier.Foundations.GroupTheory.Perm.SelectedOrbitJoin
 import CslibFrontier.Foundations.GroupTheory.Perm.SumCycles
@@ -68,6 +69,26 @@ theorem rotate_disjointUnion {G H : Graph} (r : RotationSystem G) (s : RotationS
   simp only [disjointUnion, Equiv.permCongr_apply, Equiv.symm_apply_apply,
     Equiv.sumCongr_apply]
 
+/-- The clockwise tail of a left dart is carried into the left block of the disjoint union. -/
+theorem sourceTail_disjointUnion_inl {G H : Graph} (r : RotationSystem G) (s : RotationSystem H)
+    (d : Dart G) :
+    (r.disjointUnion s).sourceTail (disjointDartEquiv G H (.inl d)) =
+      (r.sourceTail d).map (fun e => disjointDartEquiv G H (.inl e)) := by
+  let e : Dart G ↪ Dart (G.disjointUnion H) :=
+    Function.Embedding.inl.trans (disjointDartEquiv G H).toEmbedding
+  exact r.sourceTail_eq_map_of_semiconj (r.disjointUnion s) e d
+    (fun x _ => (rotate_disjointUnion r s (.inl x)).symm)
+
+/-- The clockwise tail of a right dart is carried into the right block of the disjoint union. -/
+theorem sourceTail_disjointUnion_inr {G H : Graph} (r : RotationSystem G) (s : RotationSystem H)
+    (d : Dart H) :
+    (r.disjointUnion s).sourceTail (disjointDartEquiv G H (.inr d)) =
+      (s.sourceTail d).map (fun e => disjointDartEquiv G H (.inr e)) := by
+  let e : Dart H ↪ Dart (G.disjointUnion H) :=
+    Function.Embedding.inr.trans (disjointDartEquiv G H).toEmbedding
+  exact s.sourceTail_eq_map_of_semiconj (r.disjointUnion s) e d
+    (fun x _ => (rotate_disjointUnion r s (.inr x)).symm)
+
 /-- The corresponding inverse-rotation face successor has the same source-block chirality. -/
 theorem faceNext_disjointUnion {G H : Graph} (r : RotationSystem G) (s : RotationSystem H)
     (d : Dart G ⊕ Dart H) :
@@ -86,8 +107,8 @@ theorem faceNext_disjointUnion {G H : Graph} (r : RotationSystem G) (s : Rotatio
 /-- Two actual disjoint-union darts are connected exactly when they come from the same
 block and were connected in that source graph. Point components are not represented as darts. -/
 theorem sameComponent_disjointUnion_iff {G H : Graph}
-    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.1)
-    (hH : ∀ v ∈ H.incidenceVertices, v ∈ H.1) (a b : Dart G ⊕ Dart H) :
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
+    (hH : ∀ v ∈ H.incidenceVertices, v ∈ H.vertices) (a b : Dart G ⊕ Dart H) :
     SameComponent (G.disjointUnion H) (disjointDartEquiv G H a).vertex
       (disjointDartEquiv G H b).vertex ↔
       match a, b with

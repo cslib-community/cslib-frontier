@@ -109,7 +109,7 @@ validity and feasibility and transform any `ρ₂`-approximate solution of `toIn
     (g : α₁ → ℝ → ℝ) : Prop :=
   ∃ (toInst : α₁ → α₂) (liftSol : α₁ → σ₂ → σ₁),
     ComputableInPolyTime toInst encα₁ encα₂ ∧
-    ComputableInPolyTime (fun p : α₁ × σ₂ => liftSol p.1 p.2) (encPair encα₁ encσ₂) encσ₁ ∧
+    ComputableInPolyTime (fun p : α₁ × σ₂ => liftSol p.1 p.2) (encProd encα₁ encσ₂) encσ₁ ∧
     (∀ x, P₁.IsValid x → P₂.IsValid (toInst x)) ∧
     (∀ x y₂, P₁.IsValid x → P₂.Feasible (toInst x) y₂ → P₁.Feasible x (liftSol x y₂)) ∧
     (∀ x ρ₂ y₂, P₁.IsValid x → P₂.Feasible (toInst x) y₂ →
@@ -337,11 +337,11 @@ theorem optCoverWeight_toWeighted (S : SetSystem) :
   · refine le_antisymm ?_ ?_
     · obtain ⟨C, hC, hcard⟩ := SetSystem.exists_isCover_optCoverSize hS
       let emb : Fin S.sets.length ↪ Fin S.toWeighted.sets.length :=
-        ⟨fun i => ⟨i.1, by simp [SetSystem.toWeighted, i.isLt]⟩,
+        ⟨fun i => ⟨i.val, by simp [SetSystem.toWeighted, i.isLt]⟩,
           fun _ _ h => Fin.ext (Fin.mk.inj h)⟩
       have hC' : S.toWeighted.IsCover (C.map emb) := fun u hu => by
         obtain ⟨i, hi, hui⟩ := hC u hu
-        exact ⟨⟨i.1, by simp [SetSystem.toWeighted, i.isLt]⟩, Finset.mem_map.2 ⟨i, hi, rfl⟩,
+        exact ⟨⟨i.val, by simp [SetSystem.toWeighted, i.isLt]⟩, Finset.mem_map.2 ⟨i, hi, rfl⟩,
           by simpa [SetSystem.toWeighted] using hui⟩
       refine (WeightedSetSystem.optCoverWeight_le hC').trans_eq ?_
       rw [WeightedSetSystem.coverWeight, Finset.sum_map]
@@ -352,14 +352,14 @@ theorem optCoverWeight_toWeighted (S : SetSystem) :
     · obtain ⟨C, hC, hwt⟩ := WeightedSetSystem.exists_isCover_optCoverWeight
         ((coverable_toWeighted_iff S).2 hS)
       let emb : Fin S.toWeighted.sets.length ↪ Fin S.sets.length :=
-        ⟨fun i => ⟨i.1, by simpa [SetSystem.toWeighted] using i.isLt⟩,
+        ⟨fun i => ⟨i.val, by simpa [SetSystem.toWeighted] using i.isLt⟩,
           fun _ _ h => Fin.ext (Fin.mk.inj h)⟩
       have hmap (i : Fin S.toWeighted.sets.length) : S.toWeighted.sets[i] =
-          ⟨S.sets[i.1]'(by simpa [SetSystem.toWeighted] using i.isLt), 1⟩ :=
+          ⟨S.sets[i.val]'(by simpa [SetSystem.toWeighted] using i.isLt), 1⟩ :=
         List.getElem_map _
       have hC' : S.IsCover (C.map emb) := fun u hu => by
         obtain ⟨i, hi, hui⟩ := hC u hu
-        exact ⟨⟨i.1, by simpa [SetSystem.toWeighted] using i.isLt⟩, Finset.mem_map.2 ⟨i, hi, rfl⟩,
+        exact ⟨⟨i.val, by simpa [SetSystem.toWeighted] using i.isLt⟩, Finset.mem_map.2 ⟨i, hi, rfl⟩,
           by simpa only [hmap i, Fin.getElem_fin] using hui⟩
       have hwt' : S.toWeighted.coverWeight C = C.card := by
         rw [WeightedSetSystem.coverWeight]
@@ -428,7 +428,7 @@ private theorem gapOpt_mem_PromiseP_of_approx {α : Type} {enc : α ↪ List Boo
     (G : PromiseProblem (α × ℕ))
     (hyes : ∀ x k, (x, k) ∈ G.yes → Valid x ∧ opt x ≤ k)
     (hno : ∀ x k, (x, k) ∈ G.no → Valid x ∧ r * k ≤ opt x ∧ (k : ℝ) < r * k) :
-    G ∈ PromiseP (encPair enc encNat) := by
+    G ∈ PromiseP (encProd enc encNat) := by
   obtain ⟨p, q, hq, hlow, hhigh⟩ := exists_nat_rat_between hρ0 hρ
   refine mem_PromiseP_iff.2 ⟨fun x => decide (q * cost x.1 ≤ p * x.2),
     binary_le' (binary_mul' (const q) (hcost.comp (fst enc encNat)))
@@ -496,7 +496,7 @@ theorem gapWeightedSetCover_mem_PromiseP_of_approx {A : WeightedSetSystem → Li
     binary_sum.comp (mapWithInput hA (computableInPolyTime_weightedSetWeight.comp
       (listGetD_binary (⟨[], 0⟩ : WeightedSet)
         (by fun_prop : ComputableInPolyTime (fun q : WeightedSetSystem × ℕ => q.1.sets)
-          (encPair encWeightedSetSystem encNat) (encList encWeightedSet))
+          (encProd encWeightedSetSystem encNat) (encList encWeightedSet))
         (snd encWeightedSetSystem encNat))))
   exact gapOpt_mem_PromiseP_of_approx (Valid := WeightedSetSystem.Coverable) hρ0 hρ hcost
     (fun W hW => minWeightedSetCover.opt_le W (A W) hW (happrox W hW).1)

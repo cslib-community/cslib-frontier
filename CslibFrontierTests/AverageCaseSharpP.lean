@@ -49,13 +49,13 @@ example (h : P encBits ≠ PWithSharpPOracle encBits) : ∃ D : Ensemble, D.PSam
   Ensemble.exists_pSamp_not_pComp_of_P_ne_PWithSharpPOracle h
 
 /-- The same at a structured instance encoding. -/
-example (h : P (encPair encBits encNat) ≠ PWithSharpPOracle (encPair encBits encNat)) :
+example (h : P (encProd encBits encNat) ≠ PWithSharpPOracle (encProd encBits encNat)) :
     ∃ D : Ensemble, D.PSamp ∧ ¬ D.PComp :=
   Ensemble.exists_pSamp_not_pComp_of_P_ne_PWithSharpPOracle h
 
 /-- `#P ⊆ FP` makes `P^#P` equal to `P`. -/
 example (h : SharpP encBits ⊆ {f | ComputableInPolyTime f encBits encNat}) :
-    PWithSharpPOracle (encPair encBits encNat) = P (encPair encBits encNat) :=
+    PWithSharpPOracle (encProd encBits encNat) = P (encProd encBits encNat) :=
   (PWithSharpPOracle_subset_P_of_SharpP_subset h).antisymm P_subset_PWithSharpPOracle
 
 end AverageCaseSharpPTests

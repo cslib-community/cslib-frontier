@@ -31,6 +31,7 @@ This module provides:
 ## Main definitions
 
 * `Cslib.WordRAM.WordStack.Holds`: top-first `k`-word stack representation at `base`.
+* `Cslib.WordRAM.WordStack.wordSpec`: one-word entries.
 * `Cslib.WordRAM.WordStack.push`, `Cslib.WordRAM.WordStack.pop`: inline `2 * k + 2`-instruction
   push and pop programs.
 * `Cslib.WordRAM.WordStack.PushLocal`, `Cslib.WordRAM.WordStack.PopLocal`: modified-register
@@ -50,6 +51,13 @@ This module provides:
 public section
 
 namespace Cslib.WordRAM.WordStack
+
+/-- One-word entries: each entry is a single word, such as an address. -/
+def wordSpec : RecordSpec ℕ 1 where
+  toWords a := ![a]
+
+@[simp] theorem wordSpec_toWords (a : ℕ) : wordSpec.toWords a = ![a] := by
+  simp only [wordSpec]
 
 /-! ## Top-first `k`-word stack invariant -/
 
@@ -172,6 +180,12 @@ instance {k : ℕ} (top cursor : Fin r) (fields : Fin k → Fin r) (i : Fin r) :
     Decidable (PopLocal top cursor fields i) :=
   inferInstanceAs (Decidable (i = top ∨ LoadRecordLocal cursor fields i))
 
+/-- A register other than `top`, `cursor` and the loaded fields is outside `PopLocal`. -/
+theorem not_popLocal {k : ℕ} {top cursor i : Fin r} {fields : Fin k → Fin r} (htop : i ≠ top)
+    (hcur : i ≠ cursor) (hfields : ∀ j, i ≠ fields j) : ¬PopLocal top cursor fields i := by
+  simp only [PopLocal, LoadRecordLocal, not_or, not_exists]
+  exact ⟨htop, hcur, hfields⟩
+
 /-- `WordStack.push` preserves every register outside `PushLocal top cursor`. -/
 theorem push_preserves {k : ℕ} [NeZero k] (base top cursor width one : Fin r)
     (fields : Fin k → Fin r) {i : Fin r} (hi : ¬PushLocal top cursor i) :
@@ -225,8 +239,7 @@ theorem pushWords_exec {k w F n : ℕ} [NeZero k] (base top cursor width one : F
   have hk : 1 ≤ k := Nat.pos_of_ne_zero (NeZero.ne k)
   have hnk : n * k + k = (n + 1) * k := (Nat.succ_mul n k).symm
   have hn_le : n ≤ n * k := Nat.le_mul_of_pos_right n hk
-  unfold push
-  wram_exec [hbase, htop, hwidth]
+  wram_exec [push, hbase, htop, hwidth]
   refine WP.Exact.name fun x₁ hx₁ => ?_
   obtain ⟨z, hz, hzmem, _, hzregs⟩ := storeCursor_exec (w := w) cursor one fields x₁ hone_cur
     hfields_cur (by wram_simp [hx₁, hone]) (by wram_simp [hx₁]; fits)
@@ -290,8 +303,7 @@ theorem popWords_exec {k w F n : ℕ} [NeZero k] (base top cursor width one : Fi
       ∀ i, ¬PopLocal top cursor fields i → y.regs i = x.regs i := by
   have hk : 1 ≤ k := Nat.pos_of_ne_zero (NeZero.ne k)
   have hn_le : n ≤ n * k := Nat.le_mul_of_pos_right n hk
-  unfold pop
-  wram_exec [hbase, htop, hwidth, hone]
+  wram_exec [pop, hbase, htop, hwidth, hone]
   refine WP.Exact.name fun x₂ hx₂ => ?_
   obtain ⟨y, hy, hymem, hyfields, _, hyregs⟩ := loadCursor_exec cursor one fields x₂ hone_cur
     hfields_cur hfields_one hinj (by wram_simp [hx₂, hone]) (by wram_simp [hx₂]; fits)

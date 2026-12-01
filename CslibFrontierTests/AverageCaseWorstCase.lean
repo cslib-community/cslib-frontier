@@ -16,7 +16,7 @@ import CslibFrontier.Tactic.PolyTime
 
 Checked instances for `CslibFrontier.Computability.Complexity.Classes.AverageCase.WorstCase`:
 
-* the padded ensemble on concrete words: `frame [true] ++ 1^2` has probability `2^{-3}`, and which
+* the padded ensemble on concrete words: `delimit [true] ++ 1^2` has probability `2^{-3}`, and which
   words begin with a framed word;
 * the padded ensemble paired with a problem in `NP` is in `DistNP`;
 * heavy instances: the threshold `1/(k+1)` of
@@ -37,13 +37,13 @@ open scoped ENNReal
 
 /-! ### The padded ensemble -/
 
-/-- The padded word `frame [true] ++ 1^2 = 11011` has probability `2^{-3}`. -/
+/-- The padded word `delimit [true] ++ 1^2 = 11011` has probability `2^{-3}`. -/
 example : PaddedFrame.ensemble.dist 5 [true, true, false, true, true] = (2 ^ 3 : ℝ≥0∞)⁻¹ := by
-  simpa using PaddedFrame.ensemble_dist_frame_append [true] 2
+  simpa using PaddedFrame.ensemble_dist_delimit_append [true] 2
 
 /-- `011` begins with the framed empty word `0`. -/
 example : PaddedFrame.valid [false, true, true] = true :=
-  PaddedFrame.valid_frame_append [] [true, true]
+  PaddedFrame.valid_delimit_append [] [true, true]
 
 /-- `1` does not begin with a framed word. -/
 example : PaddedFrame.valid [true] = false := by
@@ -51,9 +51,9 @@ example : PaddedFrame.valid [true] = false := by
   rintro ⟨u, s, h⟩
   cases u <;> simp at h
 
-/-- `110` begins with the framed word `frame [true] = 110`. -/
+/-- `110` begins with the framed word `delimit [true] = 110`. -/
 example : PaddedFrame.valid [true, true, false] = true :=
-  PaddedFrame.valid_frame_append [true] []
+  PaddedFrame.valid_delimit_append [true] []
 
 /-- A problem in `NP` paired with the padded ensemble is in `DistNP`. -/
 example {B : Set (List Bool)} (hB : B ∈ NP encBits) :

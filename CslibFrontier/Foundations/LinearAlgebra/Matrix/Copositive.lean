@@ -14,6 +14,7 @@ public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Geometry.Convex.ConvexSpace.Defs
 public import Mathlib.LinearAlgebra.Matrix.Symmetric
+import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BasicSolution
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
@@ -120,13 +121,6 @@ theorem IsCopositive.submatrix_equiv_iff {V W K : Type*} [Fintype V] [Fintype W]
     rw [dotProduct_submatrix_equiv M e x]
     exact hcop (x ∘ e.symm) fun v => hx (e.symm v)
 
-/-- A nonnegative vector whose entries sum to `1`, as a point of `Convexity.StdSimplex`. -/
-private noncomputable def stdSimplexOfFun {V K : Type*} [Fintype V] [Semiring K] [PartialOrder K]
-    (y : V → K) (hy0 : ∀ v, 0 ≤ y v) (hy1 : ∑ v, y v = 1) : Convexity.StdSimplex K V where
-  weights := Finsupp.equivFunOnFinite.symm y
-  nonneg := hy0
-  total := by rwa [Finsupp.sum_fintype _ _ fun _ => rfl]
-
 /-- Non-copositivity over a linearly ordered field is witnessed on the standard simplex
 `Convexity.StdSimplex K V`. -/
 theorem exists_nonneg_dotProduct_lt_zero_iff_stdSimplex {V K : Type*} [Fintype V]
@@ -138,7 +132,7 @@ theorem exists_nonneg_dotProduct_lt_zero_iff_stdSimplex {V K : Type*} [Fintype V
   have hsum_pos : 0 < ∑ v, x v := by
     refine (Finset.sum_nonneg fun v _ => hx0 v).lt_of_ne fun hsum0 => hlt.not_ge ?_
     simp [dotProduct, (Finset.sum_eq_zero_iff_of_nonneg fun w _ => hx0 w).1 hsum0.symm]
-  refine ⟨stdSimplexOfFun ((∑ v, x v)⁻¹ • x)
+  refine ⟨Convexity.StdSimplex.ofFintype ((∑ v, x v)⁻¹ • x)
     (fun v => mul_nonneg (inv_nonneg.2 hsum_pos.le) (hx0 v))
     (by simp only [Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum, inv_mul_cancel₀ hsum_pos.ne']),
     ?_⟩
@@ -243,7 +237,7 @@ private theorem exists_nat_dotProduct_lt_zero_of_isSymm_fin {n B : ℕ} {M : Mat
     Finset.exists_lt_of_sum_lt (s := Finset.univ) (f := fun _ => (0 : ℝ)) (g := x) (by simp [hx1])
   have hconst : ∀ i ∈ S, (MR *ᵥ x) i = (MR *ᵥ x) i₀ := fun i hi =>
     kkt_stationarity_on_simplex (hSymm.map _) hx0 hx1
-      (fun y hy0 hy1 => hxmin (Set.mem_univ (stdSimplexOfFun y hy0 hy1)))
+      (fun y hy0 hy1 => hxmin (Set.mem_univ (Convexity.StdSimplex.ofFintype y hy0 hy1)))
       (Finset.mem_filter.1 hi).2 hi₀_pos
   have hlam_eq : (MR *ᵥ x) i₀ = lam := by
     have hterm (i) : x i * (MR *ᵥ x) i = x i * (MR *ᵥ x) i₀ := by
@@ -252,22 +246,22 @@ private theorem exists_nat_dotProduct_lt_zero_of_isSymm_fin {n B : ℕ} {M : Mat
       · rw [hxout i hi, zero_mul, zero_mul]
     simp only [lam, dotProduct, hterm, ← Finset.sum_mul, hx1, one_mul]
   -- Rescale `x` on `S` to a nonnegative solution of `MS z = -1` and round it to integers.
-  let MS : Matrix S S ℤ := Matrix.of fun i j => M i.1 j.1
+  let MS : Matrix S S ℤ := Matrix.of fun i j => M i.val j.val
   let B' : ℕ := max B 1
   have hMS_le : ∀ i j : S, |MS i j| ≤ (B' : ℤ) := fun i j =>
-    (hB i.1 j.1).trans (by exact_mod_cast le_max_left B 1)
+    (hB i.val j.val).trans (by exact_mod_cast le_max_left B 1)
   have hb_le : ∀ _ : S, |(-1 : ℤ)| ≤ (B' : ℤ) := fun _ => by simp [B']
-  let z : S → ℝ := fun j => (-lam)⁻¹ * x j.1
+  let z : S → ℝ := fun j => (-lam)⁻¹ * x j.val
   have hz_nonneg : 0 ≤ z := fun j =>
-    mul_nonneg (inv_nonneg.2 (neg_pos.2 hlam_neg).le) (hx0 j.1)
+    mul_nonneg (inv_nonneg.2 (neg_pos.2 hlam_neg).le) (hx0 j.val)
   have hMSz : MS.map (Int.cast : ℤ → ℝ) *ᵥ z = fun _ => ((-1 : ℤ) : ℝ) := by
     ext i
-    have hxS_sum : ∑ j : S, (M i.1 j.1 : ℝ) * x j.1 = (MR *ᵥ x) i.1 :=
-      (Finset.sum_coe_sort S fun j => (M i.1 j : ℝ) * x j).trans
+    have hxS_sum : ∑ j : S, (M i.val j.val : ℝ) * x j.val = (MR *ᵥ x) i.val :=
+      (Finset.sum_coe_sort S fun j => (M i.val j : ℝ) * x j).trans
         (Finset.sum_subset (Finset.subset_univ S) fun j _ hj => by rw [hxout j hj, mul_zero])
     simp only [mulVec, dotProduct, map_apply, MS, of_apply, z, mul_left_comm _ (-lam)⁻¹,
       ← Finset.mul_sum, Int.cast_neg, Int.cast_one]
-    rw [hxS_sum, (hconst i.1 i.2).trans hlam_eq]
+    rw [hxS_sum, (hconst i.val i.property).trans hlam_eq]
     field_simp [hlam_neg.ne]
   obtain ⟨d, pS, hd_pos, hpS_nonneg, hAp, _, hpS_le⟩ :=
     Matrix.exists_int_nonneg_mulVec_eq (K := ℝ) hMS_le hb_le hz_nonneg hMSz
@@ -277,12 +271,10 @@ private theorem exists_nat_dotProduct_lt_zero_of_isSymm_fin {n B : ℕ} {M : Mat
   · dsimp only [p]
     split_ifs with hi
     · refine Int.toNat_le.2 ((hpS_le ⟨i, hi⟩).trans (Int.ofNat_le.2 ?_))
-      have hbase : Fintype.card S * B' ^ 2 + 1 ≤ n * B' ^ 2 + 1 := by gcongr
-      exact Nat.mul_le_mul (Nat.factorial_le hcard) ((Nat.pow_le_pow_left hbase _).trans
-        (Nat.pow_le_pow_right (Nat.succ_pos _) hcard))
+      gcongr; omega
     · exact Nat.zero_le _
   · have hp (i : S) : (p i : ℤ) = pS i := by
-      simp only [p, i.2, dite_true, Subtype.coe_eta, Int.toNat_of_nonneg (hpS_nonneg i)]
+      simp only [p, i.property, dite_true, Subtype.coe_eta, Int.toNat_of_nonneg (hpS_nonneg i)]
     have hsum (f : Fin n → ℤ) : ∑ j, f j * (p j : ℤ) = ∑ j : S, f j * pS j := by
       rw [← Finset.sum_subset (Finset.subset_univ S) fun j _ hj => by simp [p, hj],
         ← Finset.sum_coe_sort S]

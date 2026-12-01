@@ -24,9 +24,9 @@ of the product of the signs `(-1) ^ f` at the corners (`NOF.cubeExpectation`). T
 says that with `k ≥ 1` players the discrepancy of `f` under the uniform distribution satisfies
 `disc(f) ^ (2 ^ k) ≤ E(f)` (`NOF.discrepancy_uniformOfFintype_pow_le`). This is the BNS–Chung
 criterion [BabaiNisanSzegedy1992][Chung1990], in the proof of Raz [Raz2000]; see also
-[Jukna, Section 5.6][Jukna2012]. So to bound the discrepancy, and
-with it the communication complexity of `f` (`NOF.PublicCoin.two_mul_le_two_pow_mul_discrepancy`),
-it suffices to compute the cube expectation.
+[Jukna, Section 5.6][Jukna2012]. So to bound the discrepancy, and with it the communication
+complexity of `f` (`ViewProtocol.PublicCoin.two_mul_le_two_pow_mul_discrepancy`), it suffices to
+compute the cube expectation.
 
 The proof is `k` applications of the Cauchy–Schwarz inequality, one per player
 (`NOF.pow_expect_mul_prod_le`). A cylinder intersection's indicator is the product over players `i`
@@ -73,9 +73,8 @@ omit [Fintype ι] [∀ i, Fintype (X i)] in
 private theorem piecewise_update_update {S : Finset ι} {j : ι} (hj : j ∉ S) (a b : ∀ i, X i)
     (c d : X j) : S.piecewise (update b j d) (update a j c) = update (S.piecewise b a) j c := by
   funext i
-  by_cases hij : i = j
-  · subst hij
-    simp [hj]
+  rcases eq_or_ne i j with rfl | hij
+  · simp [hj]
   · by_cases hi : i ∈ S <;> simp [hi, hij]
 
 omit [Fintype ι] [∀ i, Fintype (X i)] in
@@ -100,9 +99,8 @@ theorem pow_expect_mul_prod_le (T : Finset ι) (F : (∀ i, X i) → ℝ)
     have hres : 𝔼 x, F x * ∏ i ∈ insert j T, g i x =
         𝔼 x, g j x * 𝔼 c : X j, F (update x j c) * ∏ i ∈ T, g i (update x j c) := by
       rw [← Fintype.expect_expect_update_pi _ j]
-      refine Finset.expect_congr rfl fun x _ => ?_
-      rw [Finset.mul_expect]
-      refine Finset.expect_congr rfl fun c _ => ?_
+      refine Finset.expect_congr rfl fun x _ => (Finset.expect_congr rfl fun c _ => ?_).trans
+        (Finset.mul_expect ..).symm
       rw [prod_insert hj, hg j (mem_insert_self j T) x c]
       ring
     -- Cauchy–Schwarz, with `g j ^ 2 ≤ 1`.
@@ -113,9 +111,8 @@ theorem pow_expect_mul_prod_le (T : Finset ι) (F : (∀ i, X i) → ℝ)
       refine mul_le_of_le_one_left (Finset.expect_nonneg fun _ _ => sq_nonneg _) ?_
       rcases isEmpty_or_nonempty (∀ i, X i) with h | h
       · simp
-      · refine Finset.expect_le Finset.univ_nonempty fun x _ => ?_
-        rw [← sq_abs]
-        exact pow_le_one₀ (abs_nonneg _) (hg1 j (mem_insert_self j T) x)
+      · exact Finset.expect_le Finset.univ_nonempty fun x _ =>
+          (sq_abs _).symm.trans_le (pow_le_one₀ (abs_nonneg _) (hg1 j (mem_insert_self j T) x))
     -- Expanding the square over two independent copies `c`, `d` of player `j`'s part.
     have hexp : 𝔼 x, (𝔼 c : X j, F (update x j c) * ∏ i ∈ T, g i (update x j c)) ^ 2 =
         𝔼 c : X j, 𝔼 d : X j, 𝔼 x, (F (update x j c) * F (update x j d)) *
@@ -140,9 +137,8 @@ theorem pow_expect_mul_prod_le (T : Finset ι) (F : (∀ i, X i) → ℝ)
       refine ih (fun x => F (update x j c) * F (update x j d))
         (fun i x => g i (update x j c) * g i (update x j d)) (fun i hi x e => ?_)
         (fun i hi x => ?_)
-      · by_cases hij : i = j
-        · subst hij
-          simp only [update_idem]
+      · rcases eq_or_ne i j with rfl | hij
+        · simp only [update_idem]
         · rw [update_comm hij e c x, update_comm hij e d x, hg i (mem_insert_of_mem hi),
             hg i (mem_insert_of_mem hi)]
       · rw [abs_mul]
@@ -198,8 +194,9 @@ theorem discrepancy_uniformOfFintype_pow_le [Nonempty ι] [∀ i, Nonempty (X i)
     (f : (∀ i, X i) → Bool) :
     discrepancy (PMF.uniformOfFintype (∀ i, X i)) f ^ (2 ^ Fintype.card ι) ≤
       cubeExpectation f := by
-  obtain ⟨φ, hφ⟩ := exists_abs_sum_eq_discrepancy (PMF.uniformOfFintype (∀ i, X i)) f
-  rw [← hφ, (Nat.even_pow' Fintype.card_ne_zero |>.mpr even_two).pow_abs]
+  obtain ⟨φ, hφ⟩ := ViewProtocol.exists_abs_sum_eq_discrepancy view
+    (PMF.uniformOfFintype (∀ i, X i)) f
+  rw [discrepancy, ← hφ, (Nat.even_pow' Fintype.card_ne_zero |>.mpr even_two).pow_abs]
   -- The signed sum over the cylinder intersection, as an average of `f`'s sign against the
   -- product of the players' indicators.
   have hsum : ∑ x with x ∈ cylinderIntersection φ,
@@ -209,18 +206,19 @@ theorem discrepancy_uniformOfFintype_pow_le [Nonempty ι] [∀ i, Nonempty (X i)
     refine sum_congr rfl fun x _ => ?_
     simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast]
     by_cases hx : x ∈ cylinderIntersection φ
-    · rw [ite_eq_left hx, prod_eq_one fun i _ => ite_eq_left (mem_cylinderIntersection.mp hx i)]
+    · rw [ite_eq_left hx,
+        prod_eq_one fun i _ => ite_eq_left (ViewProtocol.mem_viewCylinder.mp hx i)]
       ring
     · rw [ite_eq_right hx]
-      obtain ⟨i, hi⟩ := not_forall.mp (mem_cylinderIntersection.not.mp hx)
+      obtain ⟨i, hi⟩ := not_forall.mp (ViewProtocol.mem_viewCylinder.not.mp hx)
       rw [prod_eq_zero (mem_univ i) (ite_eq_right hi)]
       ring
   rw [hsum]
-  have h := pow_expect_mul_prod_le univ (fun x => signVal (f x))
-    (fun i x => if φ i (view i x) = true then (1 : ℝ) else 0)
-    (fun i _ x e => by rw [view_update_self]) (fun i _ x => by split_ifs <;> simp)
-  rw [card_univ, powerset_univ] at h
-  exact h
+  simpa only [cubeExpectation, card_univ, powerset_univ] using
+    pow_expect_mul_prod_le univ (fun x => signVal (f x))
+      (fun i x => if φ i (view i x) = true then (1 : ℝ) else 0)
+      (fun i _ x e => by rw [view_update_self])
+      (fun i _ x => by split_ifs <;> simp)
 
 end Cube
 

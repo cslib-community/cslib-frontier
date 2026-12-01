@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
 public import Mathlib.Analysis.Convex.Hull
 public import Mathlib.Probability.ProbabilityMassFunction.Constructions
 public import Mathlib.Topology.Compactness.Compact
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Probability.PMF
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -30,9 +31,10 @@ locators not verified against primary PDF).
 Consider `ι` agents whose linear valuations over a finite coordinate space `κ` are vectors
 `vᵢ : κ → ℝ`, a fractional feasible polytope `P : Set (κ → ℝ)`, and a finite nonempty set of
 integral outcomes indexed by `Ω` via `embed : Ω → κ → ℝ`. The core structural result is the
-**Carr–Vempala / Lavi–Swamy Decomposition Lemma**: if an `α`-integrality-gap verifier ensures that
-for every real weight vector `w : κ → ℝ` some integral outcome `ω : Ω` satisfies
-`(w ⬝ᵥ x) / α ≤ w ⬝ᵥ embed ω`, then `(1 / α) • x` lies in the convex hull of `{embed ω | ω : Ω}`,
+**Carr–Vempala / Lavi–Swamy Decomposition Lemma**: if an `α`-integrality-gap verifier (`0 < α`)
+ensures that for every real weight vector `w : κ → ℝ` some integral outcome `ω : Ω` satisfies
+`w ⬝ᵥ x ≤ α * (w ⬝ᵥ embed ω)` (equivalently `(w ⬝ᵥ x) / α ≤ w ⬝ᵥ embed ω`), then `(1 / α) • x`
+lies in the convex hull of `{embed ω | ω : Ω}`,
 and hence is realized in expectation by a distribution `μ : PMF Ω`
 (`exists_convex_decomposition_of_integralityGap`, proved algebraically via Farkas' lemma
 `Matrix.exists_nonneg_mulVec_eq_iff`). Under downward closure of `embed`, verifying the gap on
@@ -57,8 +59,8 @@ theorems of §12.3.
   on a finite type.
 * `Cslib.GameTheory.Mechanism.LaviSwamy.RandomizedLinearMechanism`: randomized outcome rule
   `outcomeDist : (ι → κ → ℝ) → PMF Ω` with outcome-dependent payments `payment b ω i`.
-* `Cslib.GameTheory.Mechanism.LaviSwamy.VerifiesIntegralityGap`: every real linear objective on `P`
-  is `α`-approximated by some integral outcome in `range embed`.
+* `Cslib.GameTheory.Mechanism.LaviSwamy.VerifiesIntegralityGap`: `0 < α` and every real linear
+  objective on `P` is at most `α` times some integral outcome in `range embed`.
 * `Cslib.GameTheory.Mechanism.LaviSwamy.IsFracWelfareMax`, `fracVcgPayment`: fractional welfare
   maximization and Clarke-pivot VCG payments on `P`.
 * `Cslib.GameTheory.Mechanism.LaviSwamy.laviSwamyDet`, `laviSwamyExPost`: the deterministic-payment
@@ -67,8 +69,9 @@ theorems of §12.3.
 ## Main results
 
 * `Cslib.GameTheory.Mechanism.LaviSwamy.exists_convex_decomposition_of_integralityGap`:
-  **Carr–Vempala / Lavi–Swamy Decomposition Lemma**: `(1 / α) • x` is a convex combination of
-  `embed` (realized by a `PMF Ω`) whenever every real weight vector is `α`-approximated on `x`.
+  **Carr–Vempala / Lavi–Swamy Decomposition Lemma**: for `0 < α`, `(1 / α) • x` is a convex
+  combination of `embed` (realized by a `PMF Ω`) whenever every real weight vector satisfies
+  `w ⬝ᵥ x ≤ α * (w ⬝ᵥ embed ω)` for some `ω`.
 * `Cslib.GameTheory.Mechanism.LaviSwamy.integralityGap_of_nonneg_approx`: downward-closed integral
   sets upgrade a nonnegative-weight `α`-approximation to an `α`-integrality-gap verifier for all
   real weights.
@@ -119,9 +122,8 @@ theorem expectedVal_mul_const (p : PMF Ω) (g : Ω → ℝ) (c : ℝ) :
   simp only [expectedVal, Finset.sum_mul, mul_assoc]
 
 theorem expectedVal_sum {ι : Type*} [Fintype ι] (p : PMF Ω) (g : ι → Ω → ℝ) :
-    expectedVal p (fun ω => ∑ i : ι, g i ω) = ∑ i : ι, expectedVal p (g i) := by
-  simp only [expectedVal, Finset.mul_sum]
-  exact Finset.sum_comm
+    expectedVal p (fun ω => ∑ i : ι, g i ω) = ∑ i : ι, expectedVal p (g i) :=
+  (Finset.sum_congr rfl fun _ _ => Finset.mul_sum _ _ _).trans Finset.sum_comm
 
 /-- Expectation of a linear functional `ω ↦ v ⬝ᵥ embed ω` equals `v` dotted with the expected
 vector `∑ ω, (p ω).toReal • embed ω`. -/
@@ -154,19 +156,20 @@ section Decomposition
 variable {Ω κ : Type*} [Fintype Ω] [Fintype κ]
 
 /-- A finite integral outcome set `embed : Ω → κ → ℝ` satisfies an **`α`-integrality gap** on
-`P : Set (κ → ℝ)` if every real linear objective `w : κ → ℝ` on every `x ∈ P` is at most `α` times
-the best integral outcome value ([LaviSwamy2011]; [NisanRoughgardenTardosVazirani2007], Chapter 12,
+`P : Set (κ → ℝ)` if `0 < α` and every real linear objective `w : κ → ℝ` on every `x ∈ P` is at
+most `α` times the best integral outcome value: `w ⬝ᵥ x ≤ α * (w ⬝ᵥ embed ω)` (equivalently
+`(w ⬝ᵥ x) / α ≤ w ⬝ᵥ embed ω`, [LaviSwamy2011]; [NisanRoughgardenTardosVazirani2007], Chapter 12,
 Definition 12.13, locator not verified against primary PDF). -/
 @[expose] def VerifiesIntegralityGap (P : Set (κ → ℝ)) (embed : Ω → κ → ℝ) (α : ℝ) : Prop :=
-  ∀ (w : κ → ℝ) (x : κ → ℝ), x ∈ P → ∃ ω : Ω, (w ⬝ᵥ x) / α ≤ w ⬝ᵥ embed ω
+  0 < α ∧ ∀ (w : κ → ℝ) (x : κ → ℝ), x ∈ P → ∃ ω : Ω, w ⬝ᵥ x ≤ α * (w ⬝ᵥ embed ω)
 
 /-- **Carr–Vempala / Lavi–Swamy Decomposition Lemma** ([CarrVempala2002]; [LaviSwamy2011];
 [NisanRoughgardenTardosVazirani2007], Chapter 12, Lemma 12.14 and Claims 12.17–12.18, locators not
-verified against primary PDF): if every real weight vector `w : κ → ℝ` admits an integral outcome
-`ω : Ω` with `(w ⬝ᵥ x) / α ≤ w ⬝ᵥ embed ω`, then `(1 / α) • x` is a convex combination of
-`{embed ω | ω : Ω}`, realized by a probability mass function `p : PMF Ω`. -/
+verified against primary PDF): for `0 < α`, if every real weight vector `w : κ → ℝ` admits an
+integral outcome `ω : Ω` with `w ⬝ᵥ x ≤ α * (w ⬝ᵥ embed ω)`, then `(1 / α) • x` is a convex
+combination of `{embed ω | ω : Ω}`, realized by a probability mass function `p : PMF Ω`. -/
 theorem exists_convex_decomposition_of_integralityGap (embed : Ω → κ → ℝ) {x : κ → ℝ} {α : ℝ}
-    (hgap : ∀ w : κ → ℝ, ∃ ω : Ω, (w ⬝ᵥ x) / α ≤ w ⬝ᵥ embed ω) :
+    (hα : 0 < α) (hgap : ∀ w : κ → ℝ, ∃ ω : Ω, w ⬝ᵥ x ≤ α * (w ⬝ᵥ embed ω)) :
     ∃ p : PMF Ω, ∑ ω : Ω, (p ω).toReal • embed ω = (1 / α) • x := by
   let A : Matrix (κ ⊕ Unit) Ω ℝ := Sum.elim (fun k ω => embed ω k) (fun _ _ => 1)
   let b : κ ⊕ Unit → ℝ := Sum.elim ((1 / α) • x) (fun _ => 1)
@@ -178,14 +181,13 @@ theorem exists_convex_decomposition_of_integralityGap (embed : Ω → κ → ℝ
       simpa only [Pi.zero_apply, vecMul, dotProduct, Fintype.sum_sum_type, Finset.univ_unique,
         Finset.sum_singleton, PUnit.default_eq_unit, A, Sum.elim_inl, Sum.elim_inr, mul_one]
         using hy ω₀
-    have hsum : ∑ k : κ, y (.inl k) * (1 / α * x k) =
-        (∑ k : κ, y (.inl k) * x k) / α := by
-      rw [Finset.sum_div]
-      exact Finset.sum_congr rfl fun _ _ => by ring
     simp only [dotProduct, Fintype.sum_sum_type, Finset.univ_unique, Finset.sum_singleton,
       PUnit.default_eq_unit, b, Sum.elim_inl, Sum.elim_inr, Pi.smul_apply, smul_eq_mul,
-      mul_one, hsum]
-    simp only [dotProduct, neg_mul, Finset.sum_neg_distrib, neg_div] at hω₀
+      mul_one, one_div_mul_eq_div, ← mul_div_assoc, ← Finset.sum_div]
+    simp only [dotProduct, neg_mul, Finset.sum_neg_distrib] at hω₀
+    have hdiv : (∑ k, y (.inl k) * embed ω₀ k) ≤ (∑ k, y (.inl k) * x k) / α := by
+      rw [le_div_iff₀ hα]
+      linarith
     linarith
   have hsum : ∑ ω : Ω, μ ω = 1 := by
     simpa only [mulVec, dotProduct, A, b, Sum.elim_inr, one_mul] using congr_fun hAμ (.inr ())
@@ -195,12 +197,12 @@ theorem exists_convex_decomposition_of_integralityGap (embed : Ω → κ → ℝ
 
 omit [Fintype Ω] in
 /-- The scaled fractional point `(1 / α) • x` lies in `convexHull ℝ (Set.range embed)` whenever
-`x` satisfies the real-weight `α`-integrality-gap condition. -/
+`0 < α` and `x` satisfies the real-weight `α`-integrality-gap condition. -/
 theorem scaled_mem_convexHull_of_integralityGap [Finite Ω] (embed : Ω → κ → ℝ) {x : κ → ℝ} {α : ℝ}
-    (hgap : ∀ w : κ → ℝ, ∃ ω : Ω, (w ⬝ᵥ x) / α ≤ w ⬝ᵥ embed ω) :
+    (hα : 0 < α) (hgap : ∀ w : κ → ℝ, ∃ ω : Ω, w ⬝ᵥ x ≤ α * (w ⬝ᵥ embed ω)) :
     (1 / α) • x ∈ convexHull ℝ (Set.range embed) := by
   have := Fintype.ofFinite Ω
-  obtain ⟨p, hp⟩ := exists_convex_decomposition_of_integralityGap embed hgap
+  obtain ⟨p, hp⟩ := exists_convex_decomposition_of_integralityGap embed hα hgap
   simpa only [Finset.centerMass, Cslib.Probability.PMF.sum_toReal, inv_one, one_smul, hp] using
     Finset.centerMass_mem_convexHull (s := Set.range embed) (t := Finset.univ)
       (w := fun ω : Ω => (p ω).toReal)
@@ -210,31 +212,31 @@ theorem scaled_mem_convexHull_of_integralityGap [Finite Ω] (embed : Ω → κ �
 
 omit [Fintype Ω] in
 /-- **Clamping negative weights** ([LaviSwamy2011]; [NisanRoughgardenTardosVazirani2007],
-Chapter 12, Claim 12.19, locator not verified against primary PDF): when `x ≥ 0` and `embed` is
-closed under zeroing arbitrary subsets of coordinates, an `α`-approximation for nonnegative weights
-upgrades to an `α`-integrality-gap verifier for all real weights. -/
-theorem integralityGap_of_nonneg_approx [DecidableEq κ] {embed : Ω → κ → ℝ} {x : κ → ℝ} {α : ℝ}
-    (hα : 0 < α) (hx : 0 ≤ x)
+Chapter 12, Claim 12.19, locator not verified against primary PDF): when `0 < α`, every `x ∈ P`
+is nonnegative, and `embed` is closed under zeroing arbitrary subsets of coordinates, an
+`α`-approximation for nonnegative weights upgrades to `VerifiesIntegralityGap P embed α`. -/
+theorem integralityGap_of_nonneg_approx [DecidableEq κ] {P : Set (κ → ℝ)} {embed : Ω → κ → ℝ}
+    {α : ℝ} (hα : 0 < α) (hP_nonneg : ∀ x ∈ P, 0 ≤ x)
     (hdown : ∀ (ω : Ω) (S : Finset κ), ∃ ω' : Ω,
       ∀ k : κ, embed ω' k = if k ∈ S then embed ω k else 0)
-    (hnonneg : ∀ w : κ → ℝ, 0 ≤ w → ∃ ω : Ω, (w ⬝ᵥ x) / α ≤ w ⬝ᵥ embed ω) :
-    ∀ w : κ → ℝ, ∃ ω : Ω, (w ⬝ᵥ x) / α ≤ w ⬝ᵥ embed ω := by
-  intro w
+    (hnonneg : ∀ w : κ → ℝ, 0 ≤ w → ∀ x ∈ P, ∃ ω : Ω, w ⬝ᵥ x ≤ α * (w ⬝ᵥ embed ω)) :
+    VerifiesIntegralityGap P embed α := by
+  refine ⟨hα, fun w x hx => ?_⟩
   let wPos : κ → ℝ := fun k => max 0 (w k)
-  obtain ⟨ω, hω⟩ := hnonneg wPos fun k => le_max_left 0 (w k)
+  obtain ⟨ω, hω⟩ := hnonneg wPos (fun k => le_max_left 0 (w k)) x hx
   obtain ⟨ω', hω'⟩ := hdown ω (Finset.univ.filter fun k : κ => 0 ≤ w k)
   refine ⟨ω', ?_⟩
-  calc (w ⬝ᵥ x) / α
-    _ ≤ (wPos ⬝ᵥ x) / α := div_le_div_of_nonneg_right
-          (Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_right (le_max_right 0 (w k)) (hx k))
-          hα.le
-    _ ≤ wPos ⬝ᵥ embed ω := hω
-    _ = w ⬝ᵥ embed ω' := Finset.sum_congr rfl fun k _ => by
+  calc w ⬝ᵥ x
+    _ ≤ wPos ⬝ᵥ x :=
+          Finset.sum_le_sum fun k _ =>
+            mul_le_mul_of_nonneg_right (le_max_right 0 (w k)) (hP_nonneg x hx k)
+    _ ≤ α * (wPos ⬝ᵥ embed ω) := hω
+    _ = α * (w ⬝ᵥ embed ω') := congrArg (α * ·) (Finset.sum_congr rfl fun k _ => by
           rw [hω' k]
           simp only [Finset.mem_filter, Finset.mem_univ, true_and, wPos]
           split_ifs with hk
           · rw [max_eq_right hk]
-          · rw [max_eq_left (le_of_not_ge hk), zero_mul, mul_zero]
+          · rw [max_eq_left (le_of_not_ge hk), zero_mul, mul_zero])
 
 end Decomposition
 
@@ -312,17 +314,11 @@ mechanism on reported profile `b`. -/
   (∑ j ∈ Finset.univ.erase i, b j ⬝ᵥ othersMax i b) -
     ∑ j ∈ Finset.univ.erase i, b j ⬝ᵥ xStar b
 
-private theorem sum_erase_dotProduct_update (b : ι → κ → ℝ) (i : ι) (v : κ → ℝ) (x : κ → ℝ) :
-    ∑ j ∈ Finset.univ.erase i, Function.update b i v j ⬝ᵥ x =
-      ∑ j ∈ Finset.univ.erase i, b j ⬝ᵥ x :=
-  Finset.sum_congr rfl fun j hj => by rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)]
-
 theorem fracVcgPayment_nonneg {P : Set (κ → ℝ)} {xStar : (ι → κ → ℝ) → κ → ℝ}
     {othersMax : ι → (ι → κ → ℝ) → κ → ℝ} (hx : IsFracWelfareMax P xStar)
     (ho : IsOthersFracWelfareMax P othersMax) (b : ι → κ → ℝ) (i : ι) :
-    0 ≤ fracVcgPayment xStar othersMax b i := by
-  simp only [fracVcgPayment, sub_nonneg]
-  exact (ho.1 i b).2 (xStar b) (hx b).1
+    0 ≤ fracVcgPayment xStar othersMax b i :=
+  sub_nonneg.mpr ((ho.1 i b).2 (xStar b) (hx b).1)
 
 theorem fracVcgPayment_le_val {P : Set (κ → ℝ)} {xStar : (ι → κ → ℝ) → κ → ℝ}
     {othersMax : ι → (ι → κ → ℝ) → κ → ℝ} (hx : IsFracWelfareMax P xStar)
@@ -341,28 +337,30 @@ private theorem fracVcg_dsic_ineq {P : Set (κ → ℝ)} {xStar : (ι → κ →
     v ⬝ᵥ xStar b - fracVcgPayment xStar othersMax b i ≤
       v ⬝ᵥ xStar (Function.update b i v) -
         fracVcgPayment xStar othersMax (Function.update b i v) i := by
+  have hsum (x : κ → ℝ) := Finset.sum_apply_update_of_notMem (Finset.notMem_erase i Finset.univ)
+    (fun _ (r : κ → ℝ) => r ⬝ᵥ x) b v
   have hmax := (hx (Function.update b i v)).2 (xStar b) (hx b).1
   rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i),
     ← Finset.add_sum_erase _ _ (Finset.mem_univ i),
     Function.update_self,
-    sum_erase_dotProduct_update, sum_erase_dotProduct_update] at hmax
-  simp only [fracVcgPayment, ho.2 i b v, sum_erase_dotProduct_update]
+    hsum, hsum] at hmax
+  simp only [fracVcgPayment, ho.2 i b v, hsum]
   linarith
 
 /-- Choose a convex-decomposition distribution `μ(b) : PMF Ω` for `(1 / α) • xStar b`. -/
 noncomputable def decompDist {P : Set (κ → ℝ)} {embed : Ω → κ → ℝ} {α : ℝ}
     {xStar : (ι → κ → ℝ) → κ → ℝ} (hx : IsFracWelfareMax P xStar)
     (hgap : VerifiesIntegralityGap P embed α) (b : ι → κ → ℝ) : PMF Ω :=
-  (exists_convex_decomposition_of_integralityGap embed
-    (fun w => hgap w (xStar b) (hx b).1)).choose
+  (exists_convex_decomposition_of_integralityGap embed hgap.1
+    (fun w => hgap.2 w (xStar b) (hx b).1)).choose
 
 omit [DecidableEq ι] in
 theorem decompDist_expectation {P : Set (κ → ℝ)} {embed : Ω → κ → ℝ} {α : ℝ}
     {xStar : (ι → κ → ℝ) → κ → ℝ} (hx : IsFracWelfareMax P xStar)
     (hgap : VerifiesIntegralityGap P embed α) (b : ι → κ → ℝ) :
     ∑ ω : Ω, (decompDist hx hgap b ω).toReal • embed ω = (1 / α) • xStar b :=
-  (exists_convex_decomposition_of_integralityGap embed
-    (fun w => hgap w (xStar b) (hx b).1)).choose_spec
+  (exists_convex_decomposition_of_integralityGap embed hgap.1
+    (fun w => hgap.2 w (xStar b) (hx b).1)).choose_spec
 
 omit [DecidableEq ι] in
 theorem decompDist_expectedVal_dotProduct {P : Set (κ → ℝ)} {embed : Ω → κ → ℝ} {α : ℝ}
@@ -385,9 +383,9 @@ verified against primary PDF): samples `ω ∼ decompDist hx hgap b` and charges
 
 /-- **Truthfulness in expectation of `laviSwamyDet`** ([LaviSwamy2011];
 [NisanRoughgardenTardosVazirani2007], Chapter 12, Lemma 12.16, locator not verified against
-primary PDF): holds on all real linear valuation profiles when `0 < α`. -/
+primary PDF): holds on all real linear valuation profiles. -/
 theorem laviSwamyDet_isTruthfulInExpectation {P : Set (κ → ℝ)} {embed : Ω → κ → ℝ} {α : ℝ}
-    (hα : 0 < α) {xStar : (ι → κ → ℝ) → κ → ℝ} (hx : IsFracWelfareMax P xStar)
+    {xStar : (ι → κ → ℝ) → κ → ℝ} (hx : IsFracWelfareMax P xStar)
     {othersMax : ι → (ι → κ → ℝ) → κ → ℝ} (ho : IsOthersFracWelfareMax P othersMax)
     (hgap : VerifiesIntegralityGap P embed α) :
     (laviSwamyDet hx othersMax hgap).IsTruthfulInExpectationOn embed Set.univ := by
@@ -395,7 +393,7 @@ theorem laviSwamyDet_isTruthfulInExpectation {P : Set (κ → ℝ)} {embed : Ω 
   simp only [RandomizedLinearMechanism.expectedUtility, laviSwamyDet, expectedVal_sub,
     expectedVal_const, decompDist_expectedVal_dotProduct]
   linarith [mul_le_mul_of_nonneg_left (fracVcg_dsic_ineq hx ho b i v)
-    (div_nonneg zero_le_one hα.le)]
+    (div_nonneg zero_le_one hgap.1.le)]
 
 /-- **Exact expected welfare identity for `laviSwamyDet`**: expected welfare equals
 `(1 / α)` times the optimal fractional welfare. -/
@@ -411,14 +409,15 @@ theorem laviSwamyDet_expectedWelfare_eq {P : Set (κ → ℝ)} {embed : Ω → �
 /-- **`α`-approximation to every integral outcome for `laviSwamyDet`**: when every integral
 outcome lies in `P`, expected welfare is at least `(1 / α)` times the welfare of every `ω : Ω`. -/
 theorem laviSwamyDet_approx_integral {P : Set (κ → ℝ)} {embed : Ω → κ → ℝ} {α : ℝ}
-    (hα : 0 < α) {xStar : (ι → κ → ℝ) → κ → ℝ} (hx : IsFracWelfareMax P xStar)
+    {xStar : (ι → κ → ℝ) → κ → ℝ} (hx : IsFracWelfareMax P xStar)
     (othersMax : ι → (ι → κ → ℝ) → κ → ℝ)
     (hgap : VerifiesIntegralityGap P embed α) (hembed : ∀ ω, embed ω ∈ P)
     (b : ι → κ → ℝ) (ω : Ω) :
     (1 / α) * (∑ i : ι, b i ⬝ᵥ embed ω) ≤
       (laviSwamyDet hx othersMax hgap).expectedWelfare embed b := by
   rw [laviSwamyDet_expectedWelfare_eq]
-  exact mul_le_mul_of_nonneg_left ((hx b).2 (embed ω) (hembed ω)) (div_nonneg zero_le_one hα.le)
+  exact mul_le_mul_of_nonneg_left ((hx b).2 (embed ω) (hembed ω))
+    (div_nonneg zero_le_one hgap.1.le)
 
 /-- The **Lavi–Swamy randomized mechanism with ex-post IR outcome-dependent payments**
 ([LaviSwamy2011]; [NisanRoughgardenTardosVazirani2007], Chapter 12, Lemma 12.16, locator not
@@ -445,20 +444,16 @@ private theorem laviSwamyExPost_expectedPayment_eq {P : Set (κ → ℝ)} {embed
   simp only [laviSwamyExPost]
   split_ifs with hpos
   · rw [expectedVal_mul_const, decompDist_expectedVal_dotProduct]
-    have hne : b i ⬝ᵥ xStar b ≠ 0 := hpos.ne'
-    field_simp
-  · rw [expectedVal_const]
-    have hge0 := dotProduct_nonneg_of_nonneg (hb i) (hP_nonneg _ (hx b).1)
-    have hp_ge := fracVcgPayment_nonneg hx ho b i
-    have hp_le := fracVcgPayment_le_val hx ho i
-      (dotProduct_nonneg_of_nonneg (hb i) (hP_nonneg _ (ho.1 i b).1))
-    rw [show fracVcgPayment xStar othersMax b i = 0 by linarith, mul_zero]
+    field_simp [hpos.ne']
+  · rw [expectedVal_const, le_antisymm ((fracVcgPayment_le_val hx ho i
+      (dotProduct_nonneg_of_nonneg (hb i) (hP_nonneg _ (ho.1 i b).1))).trans (not_lt.mp hpos))
+      (fracVcgPayment_nonneg hx ho b i), mul_zero]
 
 /-- **Truthfulness in expectation of `laviSwamyExPost`** on nonnegative linear valuation profiles
 ([LaviSwamy2011]; [NisanRoughgardenTardosVazirani2007], Chapter 12, Lemma 12.16, locator not
 verified against primary PDF). -/
 theorem laviSwamyExPost_isTruthfulInExpectationOn {P : Set (κ → ℝ)} {embed : Ω → κ → ℝ} {α : ℝ}
-    (hα : 0 < α) {xStar : (ι → κ → ℝ) → κ → ℝ} (hx : IsFracWelfareMax P xStar)
+    {xStar : (ι → κ → ℝ) → κ → ℝ} (hx : IsFracWelfareMax P xStar)
     {othersMax : ι → (ι → κ → ℝ) → κ → ℝ} (ho : IsOthersFracWelfareMax P othersMax)
     (hgap : VerifiesIntegralityGap P embed α) (hP_nonneg : ∀ x ∈ P, 0 ≤ x) :
     (laviSwamyExPost hx othersMax hgap).IsTruthfulInExpectationOn embed nonnegValProfiles := by
@@ -469,7 +464,7 @@ theorem laviSwamyExPost_isTruthfulInExpectationOn {P : Set (κ → ℝ)} {embed 
     laviSwamyExPost_expectedPayment_eq hx ho hgap hP_nonneg hv i,
     decompDist_expectedVal_dotProduct]
   linarith [mul_le_mul_of_nonneg_left (fracVcg_dsic_ineq hx ho b i v)
-    (div_nonneg zero_le_one hα.le)]
+    (div_nonneg zero_le_one hgap.1.le)]
 
 /-- **Ex-post individual rationality of `laviSwamyExPost`** on nonnegative valuation profiles
 when integral outcomes are nonnegative (`0 ≤ embed ω`). -/
@@ -516,14 +511,15 @@ theorem laviSwamyExPost_expectedWelfare_eq {P : Set (κ → ℝ)} {embed : Ω �
 
 /-- **`α`-approximation to every integral outcome for `laviSwamyExPost`**. -/
 theorem laviSwamyExPost_approx_integral {P : Set (κ → ℝ)} {embed : Ω → κ → ℝ} {α : ℝ}
-    (hα : 0 < α) {xStar : (ι → κ → ℝ) → κ → ℝ} (hx : IsFracWelfareMax P xStar)
+    {xStar : (ι → κ → ℝ) → κ → ℝ} (hx : IsFracWelfareMax P xStar)
     (othersMax : ι → (ι → κ → ℝ) → κ → ℝ)
     (hgap : VerifiesIntegralityGap P embed α) (hembed : ∀ ω, embed ω ∈ P)
     (b : ι → κ → ℝ) (ω : Ω) :
     (1 / α) * (∑ i : ι, b i ⬝ᵥ embed ω) ≤
       (laviSwamyExPost hx othersMax hgap).expectedWelfare embed b := by
   rw [laviSwamyExPost_expectedWelfare_eq]
-  exact mul_le_mul_of_nonneg_left ((hx b).2 (embed ω) (hembed ω)) (div_nonneg zero_le_one hα.le)
+  exact mul_le_mul_of_nonneg_left ((hx b).2 (embed ω) (hembed ω))
+    (div_nonneg zero_le_one hgap.1.le)
 
 /-- **Existence of a Lavi–Swamy randomized mechanism on any compact packing polytope**
 ([LaviSwamy2011]; [NisanRoughgardenTardosVazirani2007], Chapter 12, §12.3, locator not verified
@@ -532,7 +528,7 @@ and satisfying an `α`-integrality gap, there exists a randomized mechanism that
 expectation, ex-post IR, ex-post NPT, and achieves at least `(1 / α)` of the optimal fractional
 (and hence integral) social welfare on every nonnegative valuation profile. -/
 theorem exists_laviSwamyExPost_of_isCompact {P : Set (κ → ℝ)} {embed : Ω → κ → ℝ} {α : ℝ}
-    (hα : 0 < α) (hP_compact : IsCompact P) (hP_ne : P.Nonempty)
+    (hP_compact : IsCompact P) (hP_ne : P.Nonempty)
     (hP_nonneg : ∀ x ∈ P, 0 ≤ x) (hembed : ∀ ω, embed ω ∈ P)
     (hgap : VerifiesIntegralityGap P embed α) :
     ∃ M : RandomizedLinearMechanism ι Ω κ,
@@ -546,31 +542,27 @@ theorem exists_laviSwamyExPost_of_isCompact {P : Set (κ → ℝ)} {embed : Ω �
       (∑ i ∈ s, f i) ⬝ᵥ y = ∑ i ∈ s, f i ⬝ᵥ y := by
     simp only [dotProduct, Finset.sum_apply, Finset.sum_mul]
     exact Finset.sum_comm
-  have hcont (w : κ → ℝ) : Continuous fun x : κ → ℝ => w ⬝ᵥ x :=
-    continuous_finsetSum _ fun k _ => continuous_const.mul (continuous_apply k)
-  have hex (w : κ → ℝ) : ∃ x ∈ P, ∀ y ∈ P, w ⬝ᵥ y ≤ w ⬝ᵥ x :=
-    let ⟨x, hxP, hxmax⟩ := hP_compact.exists_isMaxOn hP_ne (hcont w).continuousOn
-    ⟨x, hxP, fun _ hy => hxmax hy⟩
-  choose opt hoptP hoptMax using hex
+  choose opt hoptP hoptMax using fun w : κ → ℝ =>
+    hP_compact.exists_isMaxOn (f := fun x => w ⬝ᵥ x) hP_ne
+      (continuous_finsetSum _ fun k _ => continuous_const.mul (continuous_apply k)).continuousOn
   let xStar : (ι → κ → ℝ) → κ → ℝ := fun b => opt (∑ i : ι, b i)
   let othersMax : ι → (ι → κ → ℝ) → κ → ℝ := fun i b =>
     opt (∑ j ∈ Finset.univ.erase i, b j)
   have hx : IsFracWelfareMax P xStar := fun b =>
-    ⟨hoptP _, fun y hy => by simpa only [hsum_dot] using hoptMax (∑ i : ι, b i) y hy⟩
+    ⟨hoptP _, fun y hy => by
+      simpa only [hsum_dot] using isMaxOn_iff.mp (hoptMax (∑ i : ι, b i)) y hy⟩
   have ho : IsOthersFracWelfareMax P othersMax :=
     ⟨fun i b => ⟨hoptP _, fun y hy => by
-      simpa only [hsum_dot] using hoptMax (∑ j ∈ Finset.univ.erase i, b j) y hy⟩,
+      simpa only [hsum_dot] using isMaxOn_iff.mp (hoptMax (∑ j ∈ Finset.univ.erase i, b j)) y hy⟩,
      fun i b v => congrArg opt (Finset.sum_congr rfl fun j hj =>
        Function.update_of_ne (Finset.ne_of_mem_erase hj) v b)⟩
-  have hembed_nonneg : ∀ ω, 0 ≤ embed ω := fun ω => hP_nonneg _ (hembed ω)
-  refine ⟨laviSwamyExPost hx othersMax hgap,
-    laviSwamyExPost_isTruthfulInExpectationOn hα hx ho hgap hP_nonneg,
-    laviSwamyExPost_isExPostIROn hx ho hgap hP_nonneg hembed_nonneg,
-    laviSwamyExPost_isExPostNPTOn hx ho hgap hembed_nonneg,
-    fun b x hxP => ?_,
-    fun b ω => laviSwamyExPost_approx_integral hα hx othersMax hgap hembed b ω⟩
-  rw [laviSwamyExPost_expectedWelfare_eq]
-  exact mul_le_mul_of_nonneg_left ((hx b).2 x hxP) (div_nonneg zero_le_one hα.le)
+  exact ⟨laviSwamyExPost hx othersMax hgap,
+    laviSwamyExPost_isTruthfulInExpectationOn hx ho hgap hP_nonneg,
+    laviSwamyExPost_isExPostIROn hx ho hgap hP_nonneg fun ω => hP_nonneg _ (hembed ω),
+    laviSwamyExPost_isExPostNPTOn hx ho hgap fun ω => hP_nonneg _ (hembed ω),
+    fun b x hxP => (laviSwamyExPost_expectedWelfare_eq hx othersMax hgap b).symm ▸
+      mul_le_mul_of_nonneg_left ((hx b).2 x hxP) (div_nonneg zero_le_one hgap.1.le),
+    laviSwamyExPost_approx_integral hx othersMax hgap hembed⟩
 
 end Mechanism
 

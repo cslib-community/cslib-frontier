@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Computability.Machines.Turing.SingleTape.Deterministic
 public import CslibFrontier.Foundations.Data.BiTape
 public import Mathlib.Computability.TuringMachine.PostTuringMachine
+import CslibFrontier.Foundations.Computability.StateTransition
 
 /-!
 # Equivalence between `SingleTapeTM` and Mathlib's `TM0` and `TM1`
@@ -204,7 +205,7 @@ lemma stepAux_moveStmt (tm : SingleTapeTM Symbol) (q : tm.State) (v : Option Sym
 theorem step_toTM1 (tm : SingleTapeTM Symbol)
     (c : _root_.Turing.TM1.Cfg (Option Symbol) tm.State (Option Symbol)) :
     _root_.Turing.TM1.step tm.toTM1 c =
-      (tm.step (tm.ofTM1Cfg c)).map fun c' => tm.toTM1Cfg c' c.Tape.1 := by
+      (tm.step (tm.ofTM1Cfg c)).map fun c' => tm.toTM1Cfg c' c.Tape.head := by
   rcases c with ⟨_ | q, v, T⟩
   · rfl
   · simp only [_root_.Turing.TM1.step, toTM1, _root_.Turing.TM1.stepAux, stepAux_moveStmt,
@@ -220,17 +221,8 @@ theorem step_toTM1 (tm : SingleTapeTM Symbol)
 
 theorem respects_toTM1_ofTM1Cfg (tm : SingleTapeTM Symbol) :
     Respects (_root_.Turing.TM1.step tm.toTM1) tm.step
-      (fun c₁ c₂ => tm.ofTM1Cfg c₁ = c₂) := by
-  rw [fun_respects]
-  intro c
-  rcases h : _root_.Turing.TM1.step tm.toTM1 c with _ | c'
-  · simp only [FRespects]
-    have hstep := map_ofTM1Cfg_step tm c
-    rw [h, Option.map_none] at hstep
-    exact hstep.symm
-  · simp only [FRespects]
-    apply TransGen.single
-    rw [← map_ofTM1Cfg_step, h, Option.map_some, Option.mem_def]
+      (fun c₁ c₂ => tm.ofTM1Cfg c₁ = c₂) :=
+  respects_of_map_step (map_ofTM1Cfg_step tm)
 
 theorem eval_ofTM1Cfg (tm : SingleTapeTM Symbol)
     (c : _root_.Turing.TM1.Cfg (Option Symbol) tm.State (Option Symbol)) :
@@ -354,7 +346,7 @@ def ofTM0 (M : _root_.Turing.TM0.Machine (Option Symbol) Λ) (S : Finset Λ)
   stateFintype := Finset.fintypeCoeSort S
   q₀ := ⟨default, hs.1⟩
   tr q a :=
-    match M q.1 a with
+    match M q.val a with
     | none => (⟨a, none⟩, none)
     | some (q', .move d) =>
       (⟨a, some d⟩, some (if hq' : q' ∈ S then ⟨q', hq'⟩ else ⟨default, hs.1⟩))

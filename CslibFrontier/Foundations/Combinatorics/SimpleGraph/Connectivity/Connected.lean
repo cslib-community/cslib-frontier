@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 import Mathlib.Combinatorics.SimpleGraph.Acyclic
+import Mathlib.Data.Fintype.Lattice
 
 /-!
 # Empty cuts of disconnected graphs
@@ -20,6 +21,9 @@ A graph on a nonempty finite vertex set that is not connected has a vertex set `
 or its complement, whichever is smaller. This is the combinatorial step of the union bound over
 cuts for the connectivity of random graphs. A graph homomorphism also carries reachability
 within a component to the induced graph on its image.
+
+Projecting an induced walk back into the ambient graph keeps its support in the inducing set
+(`SimpleGraph.Walk.mem_of_mem_support_map_induce`).
 -/
 
 public section
@@ -30,6 +34,29 @@ open scoped Finset
 namespace SimpleGraph
 
 variable {V : Type*}
+
+/-- A vertex reachable from a different vertex is reachable from one of its neighbors
+after deleting the starting vertex. -/
+theorem Reachable.exists_adj_reachable_after_delete {G : SimpleGraph V} {v x : V}
+    (h : G.Reachable v x) (hx : x ≠ v) :
+    ∃ w : {w : V // w ≠ v}, G.Adj v w.val ∧
+      (G.induce {w | w ≠ v}).Reachable w ⟨x, hx⟩ := by
+  obtain ⟨p, hp⟩ := h.exists_isPath
+  cases p with
+  | nil => exact (hx rfl).elim
+  | @cons _ w _ hadj q =>
+    have hn : v ∉ q.support := (List.nodup_cons.mp hp.support_nodup).1
+    have haway (u : V) (hu : u ∈ q.support) : u ∈ {a | a ≠ v} :=
+      fun he => hn (he ▸ hu)
+    exact ⟨⟨w, hadj.ne.symm⟩, hadj, ⟨q.induce _ haway⟩⟩
+
+/-- Projecting a walk from an induced graph leaves every vertex of its support in the
+inducing set. -/
+theorem Walk.mem_of_mem_support_map_induce {G : SimpleGraph V} {s : Set V} {u v : s}
+    (p : (G.induce s).Walk u v) {x : V}
+    (hx : x ∈ (p.map (Embedding.induce s).toHom).support) : x ∈ s := by
+  obtain ⟨y, _, rfl⟩ := List.mem_map.mp (Walk.support_map _ p ▸ hx)
+  exact y.property
 
 /-- Any two vertices in the image of a connected component are reachable within that
 image, even if the homomorphism identifies vertices. -/
@@ -74,8 +101,7 @@ theorem exists_connected_induce_forall_not_adj_of_not_connected {V : Type*} [Fin
   classical
   let K (u : V) : Finset V := Finset.univ.filter fun w => G.Reachable u w
   have hK_mem (u w : V) : w ∈ K u ↔ G.Reachable u w := by simp [K]
-  obtain ⟨u₀, _, hu₀min⟩ :=
-    Finset.exists_min_image Finset.univ (fun u => #(K u)) Finset.univ_nonempty
+  obtain ⟨u₀, hu₀min⟩ := Finite.exists_min (fun u => #(K u))
   have ⟨v₀, hv₀⟩ : ∃ v₀ : V, v₀ ∉ K u₀ := by
     by_contra! hall
     exact hnc ⟨fun a b => ((hK_mem u₀ a).mp (hall a)).symm.trans ((hK_mem u₀ b).mp (hall b))⟩
@@ -84,7 +110,7 @@ theorem exists_connected_induce_forall_not_adj_of_not_connected {V : Type*} [Fin
   have hsum_card : #(K u₀) + #(K v₀) ≤ Fintype.card V :=
     Finset.card_union_of_disjoint hdisj ▸ Finset.card_le_univ _
   have hle_half : 2 * #(K u₀) ≤ Fintype.card V := by
-    have := hu₀min v₀ (Finset.mem_univ v₀)
+    have := hu₀min v₀
     omega
   have hcard_ge_two : 2 ≤ #(K u₀) := by
     by_contra! hlt

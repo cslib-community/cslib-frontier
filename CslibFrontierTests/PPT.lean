@@ -22,7 +22,7 @@ example {α : Type} (input : α ↪ List Bool) (N C : α → ℕ)
     (hC : ComputableInPolyTime C input encUnary)
     (hcall : ComputableInPolyTime
       (fun p : (α × ℕ) × ℕ => call p.1.1 p.1.2 p.2)
-      (encPair (encPair input encUnary) encUnary) encBool) :
+      (encProd (encProd input encUnary) encUnary) encBool) :
     IsPPTOn input encBool (fun a => pure
       (BitString.listStrictMajority ((List.range (N a)).map fun i =>
         ((List.range (C a)).map (call a i)).foldl Bool.xor false))) := by
@@ -34,7 +34,7 @@ example (offset : ℕ) : IsPPTOn encUnary encUnary (fun n => pure (n + offset)) 
 -- This is a direct client of the existing GGM evaluator certificate, with no new machine table.
 example {generator : List Bool → List Bool}
     (hgenerator : ComputableInPolyTime generator encBits encBits) :
-    IsPPTOn (encPair encBits encBits) encBits
+    IsPPTOn (encProd encBits encBits) encBits
       (fun pair => pure (Crypto.GGM.eval generator pair.1 pair.2)) := by fun_prop
 
 example : IsPPTOn encBits encBool (fun _ => ProbComp.uniform Bool) := by fun_prop

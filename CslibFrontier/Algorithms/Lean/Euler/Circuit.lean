@@ -68,6 +68,10 @@ together with a matching may repeat an edge).
   connected to its start.
 * `Cslib.Algorithms.Lean.Euler.sum_map_consecutivePairs_eq`: for a symmetric weight, an Euler
   circuit weighs as much as its multigraph.
+* `Cslib.Algorithms.Lean.Euler.isEulerCircuit_double`, `Cslib.Algorithms.Lean.Euler.sum_map_double`,
+  `Cslib.Algorithms.Lean.Euler.degree_double`: doubling an edge list `T` into
+  `T ++ T.map Prod.swap` doubles its degrees and, for a symmetric weight, its weight, and gives an
+  Euler circuit when every edge of `T` is connected to the start.
 
 ## References
 
@@ -93,6 +97,12 @@ def undirected (e : α × α) : Sym2 α := s(e.1, e.2)
 
 @[simp] theorem undirected_mk (a b : α) : undirected (a, b) = s(a, b) := rfl
 
+/-- Reversing every edge of `T` leaves its unordered edges unchanged. -/
+theorem map_undirected_map_swap (T : List (α × α)) :
+    (T.map Prod.swap).map undirected = T.map undirected := by
+  rw [List.map_map]
+  exact List.map_congr_left fun ⟨_, _⟩ _ => Sym2.eq_swap
+
 /-- Splitting a walk at a vertex `x` splits its edges. This generalizes
 `Cslib.Orthogonal.consecutivePairs_join`, which joins routes of points at a common endpoint. -/
 theorem consecutivePairs_append_cons (A : List α) (x : α) (B : List α) :
@@ -100,25 +110,9 @@ theorem consecutivePairs_append_cons (A : List α) (x : α) (B : List α) :
   induction A with
   | nil => simp
   | cons a A ih =>
-    cases A with
-    | nil => simp
-    | cons b A =>
-      simp only [List.cons_append, List.consecutivePairs_cons_cons] at ih ⊢
-      rw [ih]
-
-theorem mem_of_mem_consecutivePairs {w : List α} {e : α × α} (h : e ∈ w.consecutivePairs) :
-    e.1 ∈ w ∧ e.2 ∈ w := by
-  induction w with
-  | nil => simp at h
-  | cons a l ih =>
-    cases l with
-    | nil => simp at h
-    | cons b l =>
-      rw [List.consecutivePairs_cons_cons, List.mem_cons] at h
-      rcases h with rfl | h
-      · simp
-      · obtain ⟨h1, h2⟩ := ih h
-        exact ⟨List.mem_cons_of_mem _ h1, List.mem_cons_of_mem _ h2⟩
+    rcases A with _ | ⟨b, A⟩
+    · simp
+    · simpa only [List.cons_append, List.consecutivePairs_cons_cons] using congrArg ((a, b) :: ·) ih
 
 /-- A walk whose steps are related by `EqvGen r` relates its first vertex to all of its
 vertices. -/
@@ -139,12 +133,11 @@ theorem consecutivePairs_append_append {A c B : List α} {x : α} (hc1 : c.head?
       ((A ++ x :: B).consecutivePairs ++ c.consecutivePairs) := by
   obtain ⟨c₁, rfl⟩ := List.head?_eq_some_iff.mp hc1
   obtain ⟨c₂, hc₂⟩ := List.getLast?_eq_some_iff.mp hc2
-  have e1 : A ++ x :: c₁ ++ B = A ++ x :: (c₁ ++ B) := by simp
   have e2 : x :: (c₁ ++ B) = c₂ ++ x :: B := by
-    rw [← List.cons_append, hc₂]
-    simp
-  rw [e1, consecutivePairs_append_cons A x (c₁ ++ B), e2, consecutivePairs_append_cons c₂ x B,
-    ← hc₂, consecutivePairs_append_cons A x B, List.append_assoc]
+    simpa [List.append_assoc] using congrArg (· ++ B) hc₂
+  rw [List.append_assoc, List.cons_append, consecutivePairs_append_cons A x (c₁ ++ B), e2,
+    consecutivePairs_append_cons c₂ x B, ← hc₂, consecutivePairs_append_cons A x B,
+    List.append_assoc]
   exact List.Perm.append_left _ List.perm_append_comm
 
 theorem head?_append_append {A c B : List α} {x : α} (hc1 : c.head? = some x) :
@@ -177,25 +170,16 @@ theorem eqvGen_of_isEulerCircuit {H : List (α × α)} {u : α} {w : List α}
   have hstep :
       ∀ e ∈ (u :: w').consecutivePairs, Relation.EqvGen (fun a b => (a, b) ∈ H) e.1 e.2 := by
     intro ⟨a, b⟩ he
-    have hm : undirected (a, b) ∈ H.map undirected := h.perm.subset (List.mem_map_of_mem he)
-    obtain ⟨⟨c, d⟩, hcd, hce⟩ := List.mem_map.mp hm
+    obtain ⟨⟨c, d⟩, hcd, hce⟩ := List.mem_map.mp (h.perm.subset (List.mem_map_of_mem he))
     simp only [undirected_mk, Sym2.eq_iff] at hce
     rcases hce with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · exact .rel _ _ hcd
-    · exact .symm _ _ (.rel _ _ hcd)
-  intro e he
-  have hm : undirected e ∈ (u :: w').consecutivePairs.map undirected :=
-    h.perm.symm.subset (List.mem_map_of_mem he)
-  obtain ⟨f, hf, hfe⟩ := List.mem_map.mp hm
-  have hf12 := mem_of_mem_consecutivePairs hf
-  have he1 : e.1 ∈ u :: w' := by
-    obtain ⟨a, b⟩ := e
-    obtain ⟨c, d⟩ := f
-    simp only [undirected_mk, Sym2.eq_iff] at hfe
-    rcases hfe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · exact hf12.1
-    · exact hf12.2
-  exact .symm _ _ (eqvGen_of_mem_cons hstep _ he1)
+    exacts [.rel _ _ hcd, .symm _ _ (.rel _ _ hcd)]
+  intro ⟨a, b⟩ he
+  obtain ⟨⟨c, d⟩, hf, hfe⟩ := List.mem_map.mp (h.perm.symm.subset (List.mem_map_of_mem he))
+  simp only [undirected_mk, Sym2.eq_iff] at hfe
+  rcases hfe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · exact .symm _ _ (eqvGen_of_mem_cons hstep _ (List.fst_mem_of_mem_consecutivePairs hf))
+  · exact .symm _ _ (eqvGen_of_mem_cons hstep _ (List.snd_mem_of_mem_consecutivePairs hf))
 
 /-- An Euler circuit from `u` visits every vertex connected to `u` by edges of `H`. -/
 theorem mem_of_isEulerCircuit {H : List (α × α)} {u : α} {w : List α} (h : IsEulerCircuit H u w)
@@ -203,16 +187,13 @@ theorem mem_of_isEulerCircuit {H : List (α × α)} {u : α} {w : List α} (h : 
   have hedge : ∀ e ∈ H, e.1 ∈ w ∧ e.2 ∈ w := by
     intro ⟨a, b⟩ he
     obtain ⟨⟨c, d⟩, hf, hfe⟩ := List.mem_map.mp (h.perm.symm.subset (List.mem_map_of_mem he))
-    have hf12 := mem_of_mem_consecutivePairs hf
+    have hf12 : c ∈ w ∧ d ∈ w :=
+      ⟨List.fst_mem_of_mem_consecutivePairs hf, List.snd_mem_of_mem_consecutivePairs hf⟩
     simp only [undirected_mk, Sym2.eq_iff] at hfe
     rcases hfe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · exact hf12
-    · exact ⟨hf12.2, hf12.1⟩
-  have hu : u ∈ w := by
-    obtain ⟨w', rfl⟩ := List.head?_eq_some_iff.mp h.head
-    exact List.mem_cons_self ..
+    exacts [hf12, hf12.symm]
   suffices ∀ a b, Relation.EqvGen (fun a b => (a, b) ∈ H) a b → (a ∈ w ↔ b ∈ w) from
-    (this x u hx).2 hu
+    (this x u hx).2 (List.mem_of_mem_head? h.head)
   intro a b hab
   induction hab with
   | rel a b hab => exact ⟨fun _ => (hedge _ hab).2, fun _ => (hedge _ hab).1⟩
@@ -225,13 +206,16 @@ theorem sum_map_consecutivePairs_eq {β : Type*} [AddCommMonoid β] {δ : α →
     (hsymm : ∀ a b, δ a b = δ b a) {H : List (α × α)} {u : α} {w : List α}
     (h : IsEulerCircuit H u w) :
     (w.consecutivePairs.map fun e => δ e.1 e.2).sum = (H.map fun e => δ e.1 e.2).sum := by
-  have hd : ∀ L : List (α × α), (L.map fun e => δ e.1 e.2).sum =
-      ((L.map undirected).map (Sym2.lift ⟨δ, hsymm⟩)).sum := by
-    intro L
-    simp only [List.map_map]
-    rfl
-  rw [hd, hd]
-  exact (h.perm.map _).sum_eq
+  simpa only [List.map_map, Function.comp_def, undirected, Sym2.lift_mk] using
+    (h.perm.map (Sym2.lift ⟨δ, hsymm⟩)).sum_eq
+
+/-- For a symmetric weight `δ`, doubling `T` (adding every edge reversed) doubles its weight. -/
+theorem sum_map_double {β : Type*} [AddCommMonoid β] {δ : α → α → β}
+    (hsymm : ∀ a b, δ a b = δ b a) (T : List (α × α)) :
+    ((T ++ T.map Prod.swap).map fun e => δ e.1 e.2).sum = 2 • (T.map fun e => δ e.1 e.2).sum := by
+  simp only [List.map_append, List.sum_append, List.map_map, Function.comp_def, Prod.fst_swap,
+    Prod.snd_swap, two_nsmul]
+  rw [List.map_congr_left (f := fun e : α × α => δ e.2 e.1) fun e _ => hsymm e.2 e.1]
 
 /-! ### Degrees -/
 
@@ -256,14 +240,13 @@ theorem degree_append (H K : List (α × α)) (x : α) :
 /-- The degree depends only on the edges up to orientation. -/
 theorem degree_eq_of_perm {H K : List (α × α)}
     (h : (H.map undirected).Perm (K.map undirected)) (x : α) : degree H x = degree K x := by
-  have hd : ∀ L : List (α × α), degree L x = ((L.map undirected).map (Sym2.lift
-      ⟨fun a b => (if x = a then 1 else 0) + (if x = b then 1 else 0),
-        fun _ _ => Nat.add_comm _ _⟩)).sum := by
-    intro L
-    simp only [degree, List.map_map]
-    rfl
-  rw [hd, hd]
-  exact (h.map _).sum_eq
+  simpa only [degree, List.map_map, Function.comp_def, undirected, Sym2.lift_mk] using
+    (h.map (Sym2.lift ⟨fun a b => ends x (a, b), fun _ _ => Nat.add_comm _ _⟩)).sum_eq
+
+/-- Doubling `T` (adding every edge reversed) doubles every degree. -/
+theorem degree_double (T : List (α × α)) (x : α) :
+    degree (T ++ T.map Prod.swap) x = 2 * degree T x := by
+  rw [degree_append, degree_eq_of_perm (.of_eq (map_undirected_map_swap T)), Nat.two_mul]
 
 /-- Twice the number of visits to `x` counts the edges of the walk at `x`, plus one for each end
 of the walk at `x`. -/
@@ -271,21 +254,14 @@ theorem degree_consecutivePairs_cons (a : α) (l : List α) (x : α) :
     degree (a :: l).consecutivePairs x + (if x = a then 1 else 0) +
       (if x = (a :: l).getLast (List.cons_ne_nil a l) then 1 else 0) = 2 * (a :: l).count x := by
   induction l generalizing a with
-  | nil =>
-    by_cases h : x = a
-    · subst h
-      simp
-    · simp [h, Ne.symm h]
+  | nil => by_cases h : x = a <;> simp [h, eq_comm]
   | cons b l ih =>
     have := ih b
     rw [List.consecutivePairs_cons_cons, degree_cons, List.getLast_cons_cons, List.count_cons]
     simp only [ends, beq_iff_eq] at this ⊢
-    by_cases h : x = a
-    · subst h
-      simp only [ite_true] at this ⊢
-      omega
-    · simp only [h, ite_false, Ne.symm h] at this ⊢
-      omega
+    rcases eq_or_ne x a with rfl | h
+    · simp only [ite_true] at this ⊢; omega
+    · simp only [h, ite_false, Ne.symm h] at this ⊢; omega
 
 /-- **Euler's theorem, necessity of even degrees**: a multigraph with an Euler circuit has only
 vertices of even degree. -/
@@ -310,36 +286,24 @@ theorem undirected_eq_of_touches {x : α} {e : α × α} (h : touches x e = true
     undirected e = undirected (x, other x e) := by
   obtain ⟨a, b⟩ := e
   simp only [touches, Bool.or_eq_true, decide_eq_true_eq] at h
-  by_cases ha : x = a
-  · subst ha
-    simp [other]
-  · have hb : x = b := h.resolve_left ha
-    subst hb
-    simp only [other, ha, ↓reduceIte, undirected_mk]
-    exact Sym2.eq_swap
+  rcases eq_or_ne x a with rfl | ha
+  · simp only [other, ↓reduceIte]
+  · simpa only [other, ha, ↓reduceIte, ← h.resolve_left ha, undirected_mk] using Sym2.eq_swap
 
 theorem ends_of_touches {x : α} {e : α × α} (h : touches x e = true) (y : α) :
     ends y e = (if y = x then 1 else 0) + (if y = other x e then 1 else 0) := by
   obtain ⟨a, b⟩ := e
   simp only [touches, Bool.or_eq_true, decide_eq_true_eq] at h
-  by_cases ha : x = a
-  · subst ha
-    simp [other, ends]
-  · have hb : x = b := h.resolve_left ha
-    subst hb
-    simp only [other, ends, ha, ↓reduceIte]
-    exact Nat.add_comm _ _
+  rcases eq_or_ne x a with rfl | ha
+  · simp only [other, ends, ↓reduceIte]
+  · simpa only [other, ends, ha, ↓reduceIte, ← h.resolve_left ha] using Nat.add_comm _ _
 
 theorem degree_eq_zero_of_find?_eq_none {H : List (α × α)} {u : α}
     (h : H.find? (touches u) = none) : degree H u = 0 := by
-  rw [List.find?_eq_none] at h
-  unfold degree
-  apply List.sum_eq_zero
-  intro n hn
+  refine List.sum_eq_zero fun n hn => ?_
   obtain ⟨e, he, rfl⟩ := List.mem_map.mp hn
-  have := h e he
-  simp only [touches, Bool.or_eq_true, decide_eq_true_eq, not_or] at this
-  simp [ends, this.1, this.2]
+  have hne := List.find?_eq_none.mp h e he
+  simp_all [touches, ends]
 
 /-- Follow unused edges of `H` greedily from `u`, for at most `fuel` steps. Returns the walk and
 the edges it did not use. -/
@@ -371,16 +335,13 @@ theorem length_walkFrom_snd_lt {fuel : ℕ} (hfuel : 0 < fuel) {H : List (α × 
   | succ fuel =>
     simp only [walkFrom]
     split
-    · rename_i hnone
-      rw [List.find?_eq_none] at hnone
-      exact absurd hte (hnone e he)
+    · exact absurd hte (List.find?_eq_none.mp ‹_› e he)
     · rename_i f hf
       have hfH := List.mem_of_find?_eq_some hf
       calc _ ≤ (H.erase f).length := length_walkFrom_snd_le ..
         _ < H.length := by
           rw [List.length_erase_of_mem hfH]
-          have := List.length_pos_of_mem hfH
-          omega
+          exact Nat.sub_lt (List.length_pos_of_mem hfH) Nat.one_pos
 
 /-- **The trail lemma.** Suppose that `u` and `t` are the only vertices of odd degree in `H`, or
 that all degrees are even and `u = t`. Then the greedy walk from `u` ends at `t`, it and the unused
@@ -406,9 +367,7 @@ theorem walkFrom_spec (fuel : ℕ) (H : List (α × α)) (u t : α) (hfuel : H.l
     have he : e ∈ H := List.mem_of_find?_eq_some hfind
     have hte : touches u e = true := List.find?_some hfind
     have hperm : H.Perm (e :: H.erase e) := List.perm_cons_erase he
-    have hlen : (H.erase e).length ≤ fuel := by
-      rw [List.length_erase_of_mem he]
-      omega
+    have hlen : (H.erase e).length ≤ fuel := by rw [List.length_erase_of_mem he]; omega
     have hpar' : ∀ y, (degree (H.erase e) y + (if y = other u e then 1 else 0) +
         (if y = t then 1 else 0)) % 2 = 0 := by
       intro y
@@ -419,10 +378,8 @@ theorem walkFrom_spec (fuel : ℕ) (H : List (α × α)) (u t : α) (hfuel : H.l
     obtain ⟨r1, hr1⟩ := List.head?_eq_some_iff.mp ih1
     rw [hr1] at ih2 ih3 ⊢
     refine ⟨rfl, by simpa using ih2, ?_, ih4⟩
-    simp only [List.consecutivePairs_cons_cons, List.cons_append, List.map_cons]
-    refine (hperm.map undirected).trans ?_
-    rw [List.map_cons, undirected_eq_of_touches hte]
-    exact ih3.cons _
+    simpa only [List.consecutivePairs_cons_cons, List.cons_append, List.map_cons,
+      ← undirected_eq_of_touches hte] using (hperm.map undirected).trans (ih3.cons _)
 
 /-! ### Splicing closed walks -/
 
@@ -450,12 +407,11 @@ theorem eq_nil_of_forall_not_touches {H R : List (α × α)} {w : List α} {u : 
     intro y z h
     induction h with
     | rel a b hab =>
-      have hm : undirected (a, b) ∈ (w.consecutivePairs ++ R).map undirected :=
-        hperm.subset (List.mem_map_of_mem hab)
-      obtain ⟨⟨f1, f2⟩, hf, hfe⟩ := List.mem_map.mp hm
+      obtain ⟨⟨f1, f2⟩, hf, hfe⟩ := List.mem_map.mp (hperm.subset (List.mem_map_of_mem hab))
       simp only [undirected_mk, Sym2.eq_iff] at hfe
       rcases List.mem_append.mp hf with hf | hf
-      · have := mem_of_mem_consecutivePairs hf
+      · have hf1 := List.fst_mem_of_mem_consecutivePairs hf
+        have hf2 := List.snd_mem_of_mem_consecutivePairs hf
         rcases hfe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp_all
       · have n1 : f1 ∉ w := fun hm => by simpa [touches] using hnt f1 hm _ hf
         have n2 : f2 ∉ w := fun hm => by simpa [touches] using hnt f2 hm _ hf
@@ -463,20 +419,13 @@ theorem eq_nil_of_forall_not_touches {H R : List (α × α)} {w : List α} {u : 
     | refl => exact Iff.rfl
     | symm _ _ _ ih => exact ih.symm
     | trans _ _ _ _ _ ih1 ih2 => exact ih1.trans ih2
-  obtain _ | ⟨e, R'⟩ := R
+  rcases R with _ | ⟨⟨c, d⟩, R'⟩
   · rfl
-  · exfalso
-    have hm : undirected e ∈ H.map undirected := hperm.symm.subset (by simp)
-    obtain ⟨h, hh, hhe⟩ := List.mem_map.mp hm
-    have h1w : h.1 ∈ w := (key _ _ (hconn h hh)).mpr hu
-    have ht : touches h.1 e = true := by
-      obtain ⟨a, b⟩ := h
-      obtain ⟨c, d⟩ := e
-      simp only [undirected_mk, Sym2.eq_iff] at hhe
-      simp only [touches]
-      rcases hhe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp
-    have := hnt _ h1w e List.mem_cons_self
-    simp_all
+  · obtain ⟨⟨a, b⟩, hh, hhe⟩ :=
+      List.mem_map.mp (hperm.symm.subset (a := undirected (c, d)) (by simp))
+    have hfa := hnt a ((key _ _ (hconn _ hh)).mpr hu) (c, d) List.mem_cons_self
+    rw [undirected_mk, undirected_mk, Sym2.eq_iff] at hhe
+    rcases hhe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp [touches] at hfa
 
 /-- Splice closed walks from vertices of `w` that still touch an edge of `R`, for at most `fuel`
 rounds. -/
@@ -522,13 +471,10 @@ theorem eulerLoop_spec {H : List (α × α)} {u : α}
     · rw [hsp, head?_append_append s1, ← hw, h1]
     · rw [hsp, getLast?_append_append s2, ← hw, h2]
     · rw [hsp]
-      have hw' := consecutivePairs_append_append (A := A) (B := B) s1 s2
-      rw [← hw] at hw'
-      refine h3.trans ?_
-      rw [List.map_append]
-      refine (List.Perm.append_left _ s3).trans ?_
-      rw [← List.map_append, ← List.append_assoc]
-      exact ((hw'.append_right _).map _).symm
+      have hw' := hw ▸ consecutivePairs_append_append (A := A) (B := B) s1 s2
+      rw [List.map_append] at h3
+      refine (h3.trans (List.Perm.append_left _ s3)).trans ?_
+      simpa only [List.map_append, List.append_assoc] using ((hw'.append_right _).map _).symm
     · exact s4
     · exact Nat.le_of_lt_succ (hlt.trans_le h5)
 
@@ -551,6 +497,21 @@ theorem isEulerCircuit_eulerCircuit {H : List (α × α)} {u : α} (heven : ∀ 
     split_ifs <;> omega
   obtain ⟨s1, s2, s3, s4⟩ := walkFrom_spec H.length H u u le_rfl hpar
   exact eulerLoop_spec hconn _ _ _ s1 s2 s3 s4 le_rfl
+
+/-- Doubling `T` makes every degree even, so Hierholzer's algorithm returns an Euler circuit of
+`T ++ T.map Prod.swap` from `u` as soon as every edge of `T` is connected to `u`. -/
+theorem isEulerCircuit_double {T : List (α × α)} {u : α}
+    (hT : ∀ e ∈ T, Relation.EqvGen (fun a b => (a, b) ∈ T) e.1 u) :
+    IsEulerCircuit (T ++ T.map Prod.swap) u (eulerCircuit (T ++ T.map Prod.swap) u) := by
+  have hmono : ∀ a b, Relation.EqvGen (fun x y => (x, y) ∈ T) a b →
+      Relation.EqvGen (fun x y => (x, y) ∈ T ++ T.map Prod.swap) a b :=
+    fun a b h => h.mono fun _ _ hxy => List.mem_append_left _ hxy
+  refine isEulerCircuit_eulerCircuit (fun x => ⟨degree T x, by rw [degree_double, Nat.two_mul]⟩)
+    fun e he => ?_
+  rcases List.mem_append.mp he with he | he
+  · exact hmono _ _ (hT e he)
+  · obtain ⟨f, hf, rfl⟩ := List.mem_map.mp he
+    exact .trans _ _ _ (.symm _ _ (.rel _ _ (List.mem_append_left _ hf))) (hmono _ _ (hT f hf))
 
 /-- **Euler's theorem** for finite multigraphs ([Hierholzer1873]; [KorteVygen2018], Section 2.4):
 `H` has an Euler circuit from `u` exactly when every degree is even and every edge is connected to

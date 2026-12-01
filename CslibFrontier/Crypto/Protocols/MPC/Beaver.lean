@@ -157,6 +157,24 @@ noncomputable def beaverTripleWorld (p m : ℕ) [NeZero p] :
     MultiOracleWorld (beaverTripleSpec p m) :=
   fun _ q => beaverTripleFunctionality p m q
 
+/-- `beaverTripleFunctionality p m` is distributed as sampling uniform additive mask share pairs
+`ab : Fin m → ZMod p × ZMod p`, invoking `sharedMulFunctionality m ab` to sample additive shares
+of `(∑ i, (ab i).1) * (∑ i, (ab i).2)`, and assembling `fun i => ⟨(ab i).1, (ab i).2, c i⟩`. -/
+theorem eval_beaverTripleFunctionality_eq_bind_sharedMul (p m : ℕ) [NeZero p] (u : Fin m → Unit) :
+    ProbComp.eval (beaverTripleFunctionality p m u) =
+      (PMF.uniformOfFintype (Fin m → ZMod p × ZMod p)).bind fun ab =>
+        (ProbComp.eval (sharedMulFunctionality m ab)).map fun c i =>
+          ⟨(ab i).1, (ab i).2, c i⟩ := by
+  let e : ((Fin m → ZMod p) × (Fin m → ZMod p)) ≃ (Fin m → ZMod p × ZMod p) :=
+    { toFun := fun ⟨a, b⟩ i => (a i, b i)
+      invFun := fun ab => (fun i => (ab i).1, fun i => (ab i).2)
+      left_inv := fun ⟨_, _⟩ => rfl
+      right_inv := fun _ => rfl }
+  simp only [beaverTripleFunctionality, sharedMulFunctionality, pmf_norm, ProbComp.eval_uniform]
+  rw [← PMF.uniformOfFintype_map_equiv e, ← PMF.uniformOfFintype_prod]
+  simp only [pmf_norm, e]
+  rfl
+
 /-- Support characterization for `beaverTripleFunctionality`: an `m`-tuple of triple shares lies in
 the support if and only if `∑ i, (t i).c = (∑ i, (t i).a) * (∑ i, (t i).b)`. -/
 theorem mem_support_beaverTripleFunctionality_iff {p m : ℕ} [NeZero p] [NeZero m]
@@ -380,10 +398,10 @@ noncomputable def beaverMulSim (p m : ℕ) [NeZero p] (I : Finset (Fin m)) :
         msgsCompl ⟨j, Finset.mem_compl.mpr hj⟩
     let op : ZMod p × ZMod p := ∑ j : Fin m, msgs j
     return fun i =>
-      beaverViewOf i.1 (xyI i)
+      beaverViewOf i.val (xyI i)
         { a := aI i
           b := bI i
-          c := zI i - ((if i.1.val = 0 then op.1 * op.2 else 0) +
+          c := zI i - ((if i.val.val = 0 then op.1 * op.2 else 0) +
             op.1 * bI i + op.2 * aI i) }
         msgs
 
@@ -410,7 +428,7 @@ theorem perfectSemiHonestPrivateProper_beaverMul (p m : ℕ) [NeZero p] :
       let (a, b, cE) := q
       let msgs : Fin m → ZMod p × ZMod p := fun j => ((xy j).1 - a j, (xy j).2 - b j)
       let op : ZMod p × ZMod p := ∑ j : Fin m, msgs j
-      (fun k : E => baseTerm k.1 op (a k.1) (b k.1) + cE k,
+      (fun k : E => baseTerm k.val op (a k.val) (b k.val) + cE k,
        I.restrict a, I.restrict b, Iᶜ.restrict msgs)) with q
   · rintro ⟨a₁, b₁, cE₁⟩ ⟨a₂, b₂, cE₂⟩ h
     simp only [Prod.mk.injEq] at h
@@ -438,14 +456,14 @@ theorem perfectSemiHonestPrivateProper_beaverMul (p m : ℕ) [NeZero p] :
       ProbComp.sum_completeSharesErase j₀ _ cE
     have hz_sum : ∑ i : Fin m, z i = target :=
       sum_beaverMulShare_eq_mul xy t hc_sum
-    have hzE : (fun k : E => baseTerm k.1 op (a k.1) (b k.1) + cE k) = E.restrict z := by
+    have hzE : (fun k : E => baseTerm k.val op (a k.val) (b k.val) + cE k) = E.restrict z := by
       ext ⟨k, hk⟩
       have hne : k ≠ j₀ := (Finset.mem_erase.mp hk).1
       have hck : c k = cE ⟨k, hk⟩ := by simp [c, ProbComp.completeSharesErase, hne]
       simp [Finset.restrict, z, beaverMulShare, baseTerm, t, hck, add_assoc]
     have hz_eq :
         ProbComp.completeSharesErase j₀ target
-          (fun k : E => baseTerm k.1 op (a k.1) (b k.1) + cE k) = z := by
+          (fun k : E => baseTerm k.val op (a k.val) (b k.val) + cE k) = z := by
       rw [hzE]
       exact ProbComp.completeSharesErase_restrict_erase j₀ hz_sum
     refine Prod.ext (funext fun ⟨i, _⟩ => ?_) hz_eq.symm
@@ -456,7 +474,7 @@ theorem perfectSemiHonestPrivateProper_beaverMul (p m : ℕ) [NeZero p] :
         { a := a i
           b := b i
           c := ProbComp.completeSharesErase j₀ target
-              (fun k : E => baseTerm k.1 op (a k.1) (b k.1) + cE k) i -
+              (fun k : E => baseTerm k.val op (a k.val) (b k.val) + cE k) i -
             baseTerm i op (a i) (b i) }
         msgs
     rw [hz_eq, hzi]

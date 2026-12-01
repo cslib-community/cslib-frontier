@@ -168,7 +168,7 @@ theorem kilianProverMsgDecoder_encPair_bits (root rawResp : List Bool) :
     kilianProverMsgDecoder.decode (encPair encBits encBits (root, rawResp)) =
       (root, kilianResponseDecoder.decode rawResp) := by
   simp [kilianProverMsgDecoder, Decoder.pair, Decoder.bits, encPair_apply,
-    unframe_frame_append, dropFrame_frame_append]
+    undelimit_delimit_append, dropDelimited_delimit_append]
 
 /-! ### Deterministic transcript length cap and bounded-prefix verifier -/
 
@@ -254,7 +254,7 @@ private lemma length_encKilianResponse_le_sum {k : List Bool} {x : α} (ρs : Li
       have htail := ih resp' hlen fun ρ' a' hmem =>
         hrep ρ' a' (by simp [List.zip_cons_cons, hmem])
       dsimp only [encKilianResponse] at htail ⊢
-      simp only [encList_cons, List.length_append, length_frame, List.map_cons, List.sum_cons]
+      simp only [encList_cons, List.length_append, length_delimit, List.map_cons, List.sum_cons]
       omega
 
 /-- **Accepted transcripts fit under `kilianRawProverCap`**: any transcript accepted by
@@ -396,7 +396,6 @@ private theorem computableInPolyTime_listSumUnary :
     funext fun l => (hsum l).symm
   rwa [heq] at hfold
 
-attribute [local irreducible] ComputableInPolyTime in
 /-- `kilianRawProverCap` is computable in polynomial time in unary from `KilianChallengeInput`. -/
 @[program_certificate]
 theorem computableInPolyTime_kilianRawProverCap

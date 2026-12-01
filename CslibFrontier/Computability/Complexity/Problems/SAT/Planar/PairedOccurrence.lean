@@ -45,8 +45,8 @@ def pathPortKeys (r : Route) : List (Point × Fin 4) :=
   r.consecutivePairs.flatMap fun e => [(e.1, side e.1 e.2), (e.2, side e.2 e.1)]
 
 /-- The signal attached to one directed half on one lane. -/
-def portKeySignal (sites : List Point) (k : (Point × Fin 4) × Fin 2) : Variable :=
-  port sites k.1.1 k.1.2 k.2
+def portKeySignal (sites : List Point) : (Point × Fin 4) × Fin 2 → Variable
+  | ((p, s), lane) => port sites p s lane
 
 /-- Both lanes of each directed path half, including the unused halves at the final clause. -/
 def pathPortSignals (sites : List Point) (r : Route) : List Variable :=
@@ -81,7 +81,7 @@ private theorem count_vars_append (φ ψ : CNF Variable) (v : Variable) :
   rw [CNF.vars_append, List.count_append]
 
 private theorem count_two_links (sites : List Point) (a b : Point) (v : Variable) :
-    (CNF.vars [(link sites a b 0).1, (link sites a b 1).1]).count v =
+    (CNF.vars [(link sites a b 0).clause, (link sites a b 1).clause]).count v =
       [signal sites a b 0, signal sites a b 1, signal sites b a 0, signal sites b a 1].count v := by
   simp [link, CNF.vars, List.count_cons, Nat.add_comm, Nat.add_left_comm]
 
@@ -89,14 +89,13 @@ private theorem count_last_pair_le (sites : List Point) (a b : Point) (l : Fin 2
     [signal sites a b l].count v ≤ (pathPortSignals sites [a, b]).count v := by
   change _ ≤
     [signal sites a b 0, signal sites a b 1, signal sites b a 0, signal sites b a 1].count v
-  rcases (by fin_cases l <;> simp : l = 0 ∨ l = 1) with rfl | rfl <;>
-    simp only [List.count_cons, List.count_nil] <;> omega
+  fin_cases l <;> simp only [Fin.zero_eta, Fin.mk_one, List.count_cons, List.count_nil] <;> omega
 
 /-- External literals use only their actual path-half ports; unused clause halves overcount. -/
 theorem count_links_lastLiteral_le (sites : List Point) (positive : Bool) (r : Route)
     (hlen : 2 ≤ r.length) (v : Variable) :
-    (CNF.vars ((links sites r).map Prod.fst)).count v +
-      [(lastLiteral sites r positive).1.1].count v ≤ (pathPortSignals sites r).count v := by
+    (CNF.vars ((links sites r).map PlacedClause.clause)).count v +
+      [(lastLiteral sites r positive).lit.1].count v ≤ (pathPortSignals sites r).count v := by
   match r with
   | [] | [_] => simp at hlen
   | [a, b] =>
@@ -117,27 +116,26 @@ def allPathPortSignals (φ : CNF ℕ) : List Variable :=
 theorem allPathPortSignals_nodup {φ : CNF ℕ}
     (hw : ∀ c ∈ φ, c.length ≤ 3) (hv : ∀ v, φ.vars.count v ≤ 3) :
     (allPathPortSignals φ).Nodup := by
-  have heq : allPathPortSignals φ =
-      (((paths φ).flatMap pathPortKeys).product [0, 1]).map
-        (portKeySignal (crossingSites φ)) := by
-    change ((paths φ).flatMap fun r =>
-      ((pathPortKeys r).product [0, 1]).map (portKeySignal (crossingSites φ))) = _
-    simp [List.product, List.map_flatMap, List.flatMap_assoc]
-  rw [heq]
-  exact ((PlanarCompile.pathPorts_nodup hw hv).product (by decide)).map (portKeySignal_injective _)
+  suffices allPathPortSignals φ =
+      (((paths φ).flatMap pathPortKeys).product [0, 1]).map (portKeySignal (crossingSites φ)) from
+    this ▸ ((PlanarCompile.pathPorts_nodup hw hv).product (by decide)).map
+      (portKeySignal_injective _)
+  unfold allPathPortSignals pathPortSignals
+  simp [List.product, List.map_flatMap, List.flatMap_assoc]
 
 private theorem vars_originalClauses (φ : CNF ℕ) (sites : List Point) :
-    CNF.vars ((originalClauses φ sites).map Prod.fst) =
+    CNF.vars ((originalClauses φ sites).map PlacedClause.clause) =
       (Cslib.Logic.PL.occurrences φ).map
-        (fun o => (lastLiteral sites (occurrencePath φ o) o.lit.2).1.1) := by
+        (fun o => (lastLiteral sites (occurrencePath φ o) o.lit.2).lit.1) := by
   simp [originalClauses, Cslib.Logic.PL.occurrences, CNF.vars, List.map_flatten,
     List.map_map, Function.comp_def, List.flatMap_def]
 
 private theorem count_external_blocks_le {φ : CNF ℕ} (sites : List Point)
     (os : List (Occurrence ℕ))
     (hpaths : ∀ o ∈ os, 2 ≤ (occurrencePath φ o).length) (v : Variable) :
-    (CNF.vars ((os.flatMap fun o => links sites (occurrencePath φ o)).map Prod.fst)).count v +
-      (os.map (fun o => (lastLiteral sites (occurrencePath φ o) o.lit.2).1.1)).count v ≤
+    (CNF.vars ((os.flatMap fun o => links sites (occurrencePath φ o)).map
+        PlacedClause.clause)).count v +
+      (os.map (fun o => (lastLiteral sites (occurrencePath φ o) o.lit.2).lit.1)).count v ≤
       (os.flatMap fun o => pathPortSignals sites (occurrencePath φ o)).count v := by
   induction os with
   | nil => simp [CNF.vars]
@@ -151,14 +149,14 @@ private theorem count_external_blocks_le {φ : CNF ℕ} (sites : List Point)
     omega
 
 private theorem vars_flatMap (ps : List Point) (f : Point → List PlacedClause) :
-    CNF.vars ((ps.flatMap f).map Prod.fst) =
-      ps.flatMap fun p => CNF.vars ((f p).map Prod.fst) := by
+    CNF.vars ((ps.flatMap f).map PlacedClause.clause) =
+      ps.flatMap fun p => CNF.vars ((f p).map PlacedClause.clause) := by
   induction ps with
   | nil => rfl
   | cons p ps ih => rw [List.flatMap_cons, List.map_append, CNF.vars_append, ih]; rfl
 
 private theorem vars_ordinaryBlock (p : Point) :
-    CNF.vars ((ordinaryClauses p).map Prod.fst) =
+    CNF.vars ((ordinaryClauses p).map PlacedClause.clause) =
       OrdinaryRing.formula.vars.map (fun v => ((p, Sum.inl v) : Variable)) := by
   rw [← CNF.vars_relabel]
   exact congrArg CNF.vars <| by
@@ -168,7 +166,7 @@ private theorem vars_ordinaryBlock (p : Point) :
         (List.zipIdx_map_fst (l := OrdinaryRing.formula) 0)
 
 private theorem vars_crossingBlock (p : Point) :
-    CNF.vars ((crossingClauses p).map Prod.fst) =
+    CNF.vars ((crossingClauses p).map PlacedClause.clause) =
       PairedCrossover.formula.vars.map (fun v => ((p, Sum.inr v) : Variable)) := by
   rw [← CNF.vars_relabel]
   exact congrArg CNF.vars <| by
@@ -217,13 +215,11 @@ private theorem count_crossing_inr (φ : CNF ℕ) (p : Point) (v : PairedCrossov
 
 private theorem count_ordinary_inr (φ : CNF ℕ) (p : Point) (v : PairedCrossover.Variable) :
     (ordinarySignals φ).count (p, Sum.inr v) = 0 := by
-  rw [List.count_eq_zero]
-  simp [ordinarySignals]
+  simp [List.count_eq_zero, ordinarySignals]
 
 private theorem count_crossing_inl (φ : CNF ℕ) (p : Point) (v : Fin 4 × Fin 2) :
     (crossingSignals φ).count (p, Sum.inl v) = 0 := by
-  rw [List.count_eq_zero]
-  simp [crossingSignals]
+  simp [List.count_eq_zero, crossingSignals]
 
 /-- Count actual emitted literals by internal template literals and actual path-half ports. -/
 theorem count_vars_rawFormula_le (φ : CNF ℕ) (v : Variable) :
@@ -231,22 +227,10 @@ theorem count_vars_rawFormula_le (φ : CNF ℕ) (v : Variable) :
       (crossingSignals φ).count v + (allPathPortSignals φ).count v := by
   have he := count_external_blocks_le (φ := φ) (crossingSites φ)
     (Cslib.Logic.PL.occurrences φ) (fun _ => PlanarCompile.occurrencePath_length_ge_two) v
-  have heq : ((Cslib.Logic.PL.occurrences φ).flatMap fun o =>
-      pathPortSignals (crossingSites φ) (occurrencePath φ o)) = allPathPortSignals φ := by
-    rw [allPathPortSignals, paths, ← PlanarCompile.occurrencePaths_eq_paths, List.flatMap_map]
-  rw [heq] at he
-  have ho : CNF.vars (((ordinaryCells φ).flatMap ordinaryClauses).map Prod.fst) =
-      ordinarySignals φ := by
-    rw [vars_flatMap]
-    simp_rw [vars_ordinaryBlock]
-    rfl
-  have hc : CNF.vars (((crossingSites φ).flatMap crossingClauses).map Prod.fst) =
-      crossingSignals φ := by
-    rw [vars_flatMap]
-    simp_rw [vars_crossingBlock]
-    rfl
-  simp only [rawFormula, placedClauses, List.map_append, count_vars_append,
-    vars_originalClauses, ho, hc]
+  rw [allPathPortSignals, paths, ← PlanarCompile.occurrencePaths_eq_paths, List.flatMap_map]
+  simp only [rawFormula, placedClauses, List.map_append, count_vars_append, vars_originalClauses,
+    vars_flatMap, vars_ordinaryBlock, vars_crossingBlock, ordinarySignals, crossingSignals,
+    occurrencePath] at he ⊢
   omega
 
 private theorem count_allPathPortSignals_nonterminal {φ : CNF ℕ} (p : Point)
@@ -255,9 +239,9 @@ private theorem count_allPathPortSignals_nonterminal {φ : CNF ℕ} (p : Point)
   rw [List.count_eq_zero]
   intro hm
   obtain ⟨_, _, hm⟩ := List.mem_flatMap.mp hm
-  obtain ⟨k, _, hk⟩ := List.mem_map.mp hm
+  obtain ⟨⟨⟨q, s⟩, l⟩, _, hk⟩ := List.mem_map.mp hm
   have hs := congrArg Prod.snd hk
-  by_cases hp : k.1.1 ∈ crossingSites φ
+  by_cases hp : q ∈ crossingSites φ
   · exact hv ⟨_, _, by simpa [portKeySignal, port, hp] using hs⟩
   · simp [portKeySignal, port, hp] at hs
 
@@ -291,8 +275,7 @@ theorem count_vars_rawFormula_le_three {φ : CNF ℕ}
       rw [count_vars_pairedTerminal] at hcompare
       omega
     · rw [count_allPathPortSignals_nonterminal p v ht] at hcompare
-      have hlocal := count_vars_pairedFormula v
-      have hmul := Nat.mul_le_mul hn hlocal
+      have hmul := Nat.mul_le_mul hn (count_vars_pairedFormula v)
       omega
 
 /-- Injective compaction preserves the actual literal-occurrence bound. -/

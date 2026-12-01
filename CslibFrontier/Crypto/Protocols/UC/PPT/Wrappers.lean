@@ -115,10 +115,10 @@ structure WordInterface.PortMap {ιJ ιK : Type} {J : ιJ → Type} {K : ιK →
     iJ.decodeReply j (replyMap (iJ.channel j) w) = replyBack j (iK.decodeReply (queryMap j) w)
   /-- `wordMap` is computable in polynomial time. -/
   wordMap_poly : ComputableInPolyTime (fun x : iJ.Channel × List Bool => wordMap x.1 x.2)
-    (encPair (encFinite iJ.Channel) encBits) encBits
+    (encProd (encFinite iJ.Channel) encBits) encBits
   /-- `replyMap` is computable in polynomial time. -/
   replyMap_poly : ComputableInPolyTime (fun x : iJ.Channel × List Bool => replyMap x.1 x.2)
-    (encPair (encFinite iJ.Channel) encBits) encBits
+    (encProd (encFinite iJ.Channel) encBits) encBits
 
 /-- Library construction (no cited definition): adapt a `J`-oracle program into a `K`-oracle
 program by translating each query with `queryMap` and each reply with `replyBack`. -/
@@ -136,13 +136,7 @@ private theorem simulate_id_map_query {ιJ ιK α : Type} {K : ιK → Type} (f 
           fun j => ProbOracleComp.query (spec := K) (f j))
         program := by
   rw [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  apply congrArg (fun h => OracleComp.interpret h program)
-  funext q
-  cases q with
-  | inl k => rfl
-  | inr j =>
-    simp only [OracleComp.sumHandler]
-    exact id_map _
+  exact congrArg (OracleComp.interpret · program) (funext fun | .inl _ => rfl | .inr _ => id_map _)
 
 /-- Library construction (no cited definition): the right-injection `PortMap` embedding `iR` into
 `iL.sum iR`. Its `adapt` equals `Machine.liftRightProgram L`. -/
@@ -207,7 +201,7 @@ theorem WordInterface.isOraclePPTOn_lowerWith_adapt {ιJ ιK α β : Type}
       ProbOracleComp.query (spec := fun _ : iK.Channel × List Bool => List Bool)
         (m.channelMap req.1, m.wordMap req.1 req.2))
   have hhandler : IsOraclePPTOn
-      (encPair input (encPair (encFinite iJ.Channel) encBits)) encBits
+      (encProd input (encProd (encFinite iJ.Channel) encBits)) encBits
       (fun pair => handler pair.1 pair.2) := by
     refine IsOraclePPTOn.map_with
       (f := fun (pair : α × (iJ.Channel × List Bool)) reply => m.replyMap pair.2.1 reply)
@@ -220,7 +214,7 @@ theorem WordInterface.isOraclePPTOn_lowerWith_adapt {ιJ ιK α β : Type}
   obtain ⟨c, d, hreplyBound⟩ := m.replyMap_poly.polyBounded_length.exists_le
   let resources (a : α) (_ : List Bool) : ℕ := c * (2 * Nat.card iJ.Channel + 2 + r a) ^ d
   have hresources : ComputableInPolyTime (fun pair : α × List Bool => resources pair.1 pair.2)
-      (encPair input encBits) encUnary := by
+      (encProd input encBits) encUnary := by
     dsimp only [resources]; fun_prop
   have hbound : ∀ (a : α) (req : iJ.Channel × List Bool) (reply : List Bool),
       reply ∈ OracleComp.support (handler a req) → reply.length ≤ resources a req.2 := by
@@ -229,35 +223,23 @@ theorem WordInterface.isOraclePPTOn_lowerWith_adapt {ιJ ιK α β : Type}
       Set.mem_univ, true_and] at hmem
     rcases hmem with ⟨u, ⟨w, rfl⟩, rfl⟩
     have hle := hreplyBound (req.1, List.take (r a) w)
-    simp only [length_encPair, encBits_apply] at hle
-    have hch : (encFinite iJ.Channel req.1).length ≤ Nat.card iJ.Channel :=
-      (length_encFinite_lt req.1).le
-    have htake : (List.take (r a) w).length ≤ r a := List.length_take_le (r a) w
-    refine hle.trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left ?_ d))
-    omega
-  have hsub := hprogram.interpret_preprocess_open'
-    (operationEncoding := encFinite iJ.Channel)
-    (handler := handler) (prepare := id) (resources := resources)
-    ComputableInPolyTime.id' hhandler hresources hbound
-  dsimp only [id_eq] at hsub
-  have heq : (fun a => OracleComp.interpret
-        (OracleComp.sumHandler (fun n => ProbOracleComp.sample (ProbComp.unifFin n)) (handler a))
-        (ProbOracleComp.lowerWith iJ (capIn a) (program a))) =
-      (fun a => ProbOracleComp.lowerWith iK (r a) (m.adapt (program a))) := by
-    funext a
-    rw [← OracleComp.substitute_eq_interpret]
-    change ProbOracleComp.simulate (handler a) (ProbOracleComp.lowerWith iJ (capIn a) (program a)) =
-      ProbOracleComp.lowerWith iK (r a) (m.adapt (program a))
-    rw [ProbOracleComp.lowerWith, ProbOracleComp.lowerWith, WordInterface.PortMap.adapt,
-      ProbOracleComp.simulate_simulate, ProbOracleComp.simulate_simulate]
-    congr 1
-    funext j
-    simp only [WordInterface.lowerQuery, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
-      handler, m.channelMap_channel j, m.wordMap_request j, Functor.map_map]
-    congr 1
-    funext w
-    rw [List.take_of_length_le (hfit a (iJ.channel j) w), m.decodeReply_replyMap j]
-  rwa [heq] at hsub
+    simp only [length_encProd, encBits_apply] at hle
+    have := length_encFinite_lt req.1
+    have := List.length_take_le (r a) w
+    exact hle.trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d))
+  convert hprogram.interpret_preprocess_open' (operationEncoding := encFinite iJ.Channel)
+      (handler := handler) (prepare := id) (resources := resources)
+      ComputableInPolyTime.id' hhandler hresources hbound using 2 with a
+  rw [← OracleComp.substitute_eq_interpret]
+  change ProbOracleComp.lowerWith iK (r a) (m.adapt (program a)) =
+    ProbOracleComp.simulate (handler a) (ProbOracleComp.lowerWith iJ (capIn a) (program a))
+  rw [ProbOracleComp.lowerWith, ProbOracleComp.lowerWith, WordInterface.PortMap.adapt,
+    ProbOracleComp.simulate_simulate, ProbOracleComp.simulate_simulate]
+  congr 1 with j : 1
+  simp only [WordInterface.lowerQuery, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
+    handler, m.channelMap_channel j, m.wordMap_request j, Functor.map_map]
+  congr 1 with w : 1
+  rw [List.take_of_length_le (hfit a (iJ.channel j) w), m.decodeReply_replyMap j]
 
 /-- Library infrastructure (no cited result): adapting through a `PortMap` whose word-level reply
 translation is the identity leaves the support of the lowered program unchanged. -/
@@ -272,16 +254,12 @@ theorem WordInterface.PortMap.support_lowerWith_adapt {ιJ ιK α : Type}
     OracleComp.substitute_eq_interpret, OracleComp.substitute_eq_interpret]
   unfold OracleComp.support
   rw [OracleComp.supportWith_interpret, OracleComp.supportWith_interpret]
-  congr 1
-  funext q
-  cases q with
-  | inl k => rfl
-  | inr j =>
-    simp only [OracleComp.sumHandler, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
-      WordInterface.lowerQuery, Functor.map_map]
-    ext v
-    simp only [OracleComp.mem_supportWith_map_iff, ProbOracleComp.supportWith_query,
-      Set.mem_univ, true_and, ← m.decodeReply_replyMap j, hreply]
+  refine congrArg (OracleComp.supportWith · program) (funext fun | .inl _ => rfl | .inr j => ?_)
+  simp only [OracleComp.sumHandler, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
+    WordInterface.lowerQuery, Functor.map_map]
+  ext v
+  simp only [OracleComp.mem_supportWith_map_iff, ProbOracleComp.supportWith_query,
+    Set.mem_univ, true_and, ← m.decodeReply_replyMap j, hreply]
 
 /-- Library infrastructure (no cited result): lowering a `liftParty` program through
 `WordInterface.protocol subParty nq` has the same `OracleComp.support` as lowering the underlying
@@ -300,8 +278,8 @@ theorem support_lowerWith_liftParty {n : ℕ} {SubIn SubOut NQ NR α : Type}
 private theorem isOraclePPTOn_tagReply {Op α : Type} [DecidableEq Op]
     {EIn : α ↪ List Bool}
     {prog : α → WordOracleComp Op (List Bool × List Bool)} (b : Bool)
-    (h : IsOraclePPTOn (Operation := Op) EIn (encPair encBits encBits) prog) :
-    IsOraclePPTOn (Operation := Op) EIn (encPair encBits encBits)
+    (h : IsOraclePPTOn (Operation := Op) EIn (encProd encBits encBits) prog) :
+    IsOraclePPTOn (Operation := Op) EIn (encProd encBits encBits)
       (fun x => (fun out : List Bool × List Bool => (b :: out.1, out.2)) <$> prog x) :=
   h.map ((ComputableInPolyTime.bitsCons (ComputableInPolyTime.const b)
     (ComputableInPolyTime.fst encBits encBits)).prod (ComputableInPolyTime.snd encBits encBits))
@@ -316,7 +294,7 @@ private theorem PPTCertificate.isOraclePPTOn_adapt_wordHandle
     (cE : iE.Channel) (reqMap : List Bool → List Bool)
     (hreqMap : ComputableInPolyTime reqMap encBits encBits) :
     IsOraclePPTOn (Operation := iK.Channel)
-      (encHandlerCall (encPPTParam n) (encFinite chOut) encBits) (encPair encBits encBits)
+      (encHandlerCall (encPPTParam n) (encFinite chOut) encBits) (encProd encBits encBits)
       (fun x : PPTParam n × (chOut × List Bool) × List Bool =>
         (fun result => (iE.reply (iE.decodeQuery cE (reqMap x.2.1.2)) result.1,
           (cert.codec x.1.secParam x.1.corrupted).enc result.2)) <$>
@@ -332,7 +310,7 @@ private theorem PPTCertificate.isOraclePPTOn_adapt_wordHandle
       (cert.codec x.1.secParam x.1.corrupted).enc result.2)) <$>
       (((M x.1.secParam x.1.corrupted).handle q).run
         ((cert.codec x.1.secParam x.1.corrupted).decode x.2.2))
-  have hprog : IsOraclePPTOn (Operation := iJ.Channel) EIn (encPair encBits encBits)
+  have hprog : IsOraclePPTOn (Operation := iJ.Channel) EIn (encProd encBits encBits)
       (fun x => ProbOracleComp.lowerWith iJ x.1.replyBound (prog x)) := by
     refine (cert.handle.preprocess
       (prepare := fun x : PPTParam n × (chOut × List Bool) × List Bool =>
@@ -344,11 +322,8 @@ private theorem PPTCertificate.isOraclePPTOn_adapt_wordHandle
   have hlim : ComputableInPolyTime
       (fun x : PPTParam n × (chOut × List Bool) × List Bool => x.1.replyBound)
       EIn encUnary := by dsimp only [EIn]; unfold encHandlerCall; fun_prop
-  have hfit (x : PPTParam n × (chOut × List Bool) × List Bool) (c : iJ.Channel) (w : List Bool) :
-      (m.replyMap c (List.take x.1.replyBound w)).length ≤ x.1.replyBound := by
-    rw [hreply]
-    exact List.length_take_le x.1.replyBound w
-  refine (WordInterface.isOraclePPTOn_lowerWith_adapt m hprog hlim hfit).congr fun x _ _ _ => ?_
+  refine (WordInterface.isOraclePPTOn_lowerWith_adapt m hprog hlim
+    fun x c w => hreply c _ ▸ List.length_take_le x.1.replyBound w).congr fun x _ _ _ => ?_
   simp only [prog, WordInterface.PortMap.adapt, ProbOracleComp.lowerWith,
     ProbOracleComp.simulate_map]
 
@@ -361,7 +336,7 @@ private theorem PPTCertificate.isOraclePPTOn_forward_decodeQuery
     (cK : iK.Channel) (reqMap : List Bool → List Bool)
     (hreqMap : ComputableInPolyTime reqMap encBits encBits) :
     IsOraclePPTOn (Operation := iK.Channel)
-      (encHandlerCall (encPPTParam n) (encFinite chOut) encBits) (encPair encBits encBits)
+      (encHandlerCall (encPPTParam n) (encFinite chOut) encBits) (encProd encBits encBits)
       (fun x : PPTParam n × (chOut × List Bool) × List Bool =>
         (fun r => (r,
           (cert.codec x.1.secParam x.1.corrupted).enc
@@ -382,7 +357,7 @@ private theorem PPTCertificate.isOraclePPTOn_forward_decodeQuery
   have hpairNorm : ComputableInPolyTime
       (fun pair : (PPTParam n × (chOut × List Bool) × List Bool) × List Bool =>
         (pair.1.1, pair.1.2.2))
-      (encPair EIn encBits) (encPair (encPPTParam n) encBits) := by
+      (encProd EIn encBits) (encProd (encPPTParam n) encBits) := by
     dsimp only [EIn]; unfold encHandlerCall; fun_prop
   exact hquery.map_with
     (f := fun (x : PPTParam n × (chOut × List Bool) × List Bool) r =>
@@ -434,34 +409,20 @@ private theorem wordHandle_routeCorrupt {n : ℕ} {ιI : Type} {I : ιI → Type
   rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
   · dsimp only [wordHandle, WordInterface.protocol, WordInterface.sum, WordInterface.net,
       UC.routeCorrupt]
-    by_cases hmem : (party.queryDecoder.decode w).1 ∈ p.corrupted
-    · simp only [hmem, ↓reduceIte, StateT.run_pure, ProbOracleComp.lowerWith,
-        ProbOracleComp.simulate_pure, map_pure]
-    · simp only [hmem, ↓reduceIte]
+    by_cases hmem : (party.queryDecoder.decode w).1 ∈ p.corrupted <;>
+      simp [hmem, StateT.run_pure, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
   · dsimp only [wordHandle, WordInterface.protocol, WordInterface.sum, WordInterface.net,
       WordPort.sum, Decoder.sum]
-    cases hhd : w.headD false
-    · have hdec : (if false = true then Sum.inr (netPort.queryDecoder.decode w.tail)
-          else Sum.inl (party.queryDecoder.decode w.tail)) =
-          Sum.inl (party.queryDecoder.decode w.tail) := rfl
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      rw [hdec]
-      dsimp only [UC.routeCorrupt]
-      by_cases hmem : (party.queryDecoder.decode w.tail).1 ∈ p.corrupted
-      · simp only [hmem, ↓reduceIte, StateT.run_map, ProbOracleComp.lowerWith,
-          ProbOracleComp.simulate_map, Functor.map_map, encSum_inl]
-        rfl
-      · simp only [hmem, ↓reduceIte, StateT.run_pure, ProbOracleComp.lowerWith,
-          ProbOracleComp.simulate_pure, map_pure, encSum_inl]
-        rfl
-    · have hdec : (if true = true then Sum.inr (netPort.queryDecoder.decode w.tail)
-          else Sum.inl (party.queryDecoder.decode w.tail)) =
-          Sum.inr (netPort.queryDecoder.decode w.tail) := rfl
-      simp only [↓reduceIte]
-      rw [hdec]
-      dsimp only [UC.routeCorrupt]
-      simp only [StateT.run_map, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
-        Functor.map_map, encSum_inr]
+    cases w.headD false
+    · rw [ite_eq_right Bool.false_ne_true]
+      dsimp only [UC.routeCorrupt, UC.routeNet]
+      by_cases hmem : (party.queryDecoder.decode w.tail).1 ∈ p.corrupted <;>
+        simp only [hmem, Bool.false_eq_true, ↓reduceIte, StateT.run_map, StateT.run_pure,
+          ProbOracleComp.lowerWith, ProbOracleComp.simulate_map, ProbOracleComp.simulate_pure,
+          map_pure, Functor.map_map, encSum_inl] <;> rfl
+    · rw [ite_eq_left rfl]
+      simp only [UC.routeCorrupt, UC.routeNet, StateT.run_map, ProbOracleComp.lowerWith,
+        ProbOracleComp.simulate_map, Functor.map_map, encSum_inr]
       rfl
 
 /-- Library construction (no cited definition): lift a `PPTCertificate` through `routeCorrupt`,
@@ -492,7 +453,7 @@ requests. -/
       dsimp only [EIn]; unfold encHandlerCall; fun_prop
     have hmemFin : ComputableInPolyTime
         (fun pair : Finset (Fin n) × Fin n => decide (pair.2 ∈ pair.1))
-        (encPair (encFinite (Finset (Fin n))) (encFinite (Fin n))) encBool :=
+        (encProd (encFinite (Finset (Fin n))) (encFinite (Fin n))) encBool :=
       ComputableInPolyTime.of_finite _
     have hC : ComputableInPolyTime
         (fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool => x.1.corrupted)
@@ -522,7 +483,7 @@ requests. -/
       (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp hw
     have hpairNorm : ComputableInPolyTime
         (fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool => (x.1, x.2.2))
-        EIn (encPair (encPPTParam n) encBits) := by
+        EIn (encProd (encPPTParam n) encBits) := by
       dsimp only [EIn]; unfold encHandlerCall; fun_prop
     have hnorm : ComputableInPolyTime
         (fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool =>
@@ -531,7 +492,7 @@ requests. -/
         EIn encBits :=
       cert.normalize.comp hpairNorm
     let mkBlocked (replyWord : List Bool) :
-        IsOraclePPTOn (Operation := iI.Channel) EIn (encPair encBits encBits)
+        IsOraclePPTOn (Operation := iI.Channel) EIn (encProd encBits encBits)
           (fun x => pure (replyWord,
             (cert.codec x.1.secParam x.1.corrupted).enc
               ((cert.codec x.1.secParam x.1.corrupted).decode x.2.2))) :=
@@ -540,18 +501,18 @@ requests. -/
         (hreqMap : ComputableInPolyTime
           (fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool => reqMap x.2.1.2)
           EIn encBits) :
-        IsOraclePPTOn (Operation := iI.Channel) EIn (encPair encBits encBits)
+        IsOraclePPTOn (Operation := iI.Channel) EIn (encProd encBits encBits)
           (fun x => wordHandle M iI iE cert.codec x.1 (ch, reqMap x.2.1.2) x.2.2) := by
       refine cert.handle.preprocess
         (prepare := fun x : PPTParam n × (iE'.Channel × List Bool) × List Bool =>
           (x.1, (ch, reqMap x.2.1.2), x.2.2)) ?_
       exact hpairNorm.fst'.prod (((ComputableInPolyTime.const ch).prod hreqMap).prod hpairNorm.snd')
     let mkTagged (b : Bool) (ch : iE.Channel) :
-        IsOraclePPTOn (Operation := iI.Channel) EIn (encPair encBits encBits)
+        IsOraclePPTOn (Operation := iI.Channel) EIn (encProd encBits encBits)
           (fun x => (fun out : List Bool × List Bool => (b :: out.1, out.2)) <$>
             wordHandle M iI iE cert.codec x.1 (ch, x.2.1.2.tail) x.2.2) :=
       isOraclePPTOn_tagReply b (mkPass ch List.tail hwt)
-    have hcases : IsOraclePPTOn (Operation := iI.Channel) EIn (encPair encBits encBits)
+    have hcases : IsOraclePPTOn (Operation := iI.Channel) EIn (encProd encBits encBits)
         (fun x =>
           routeCorruptWordStep M iI party netPort cert.codec x.1 x.2.1.1 x.2.1.2 x.2.2) := by
       refine IsOraclePPTOn.finite_cases (Operation := iI.Channel) (Tag := iE'.Channel)
@@ -712,8 +673,7 @@ private theorem wordHandle_hybridWrap {n : ℕ} {In Out NetQ NetR SubIn SubOut N
           (Sum.inr (Sum.inl (net.queryDecoder.decode w.tail))) = encSum net.reply nq.reply := rfl
       rw [hq]
       dsimp only
-      rw [hrep]
-      simp only [Bool.false_eq_true, ↓reduceIte, StateT.run_map, liftParty_map]
+      simp only [hrep, Bool.false_eq_true, ↓reduceIte, StateT.run_map, liftParty_map]
       simp only [StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
         Functor.map_map, encSum_inl]
       rfl
@@ -725,8 +685,7 @@ private theorem wordHandle_hybridWrap {n : ℕ} {In Out NetQ NetR SubIn SubOut N
           (Sum.inr (Sum.inr (nq.queryDecoder.decode w.tail))) = encSum net.reply nq.reply := rfl
       rw [hq]
       dsimp only
-      rw [hrep]
-      simp only [↓reduceIte, StateT.run_lift, bind_pure_comp,
+      simp only [hrep, ↓reduceIte, StateT.run_lift, bind_pure_comp,
         ProbOracleComp.lowerWith, ProbOracleComp.simulate_map, Functor.map_map, encSum_inr]
       rfl
 
@@ -761,7 +720,7 @@ state word normalized. -/
         EIn encBool := by
       refine (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp ?_
       dsimp only [EIn]; unfold encHandlerCall; fun_prop
-    have hcases : IsOraclePPTOn (Operation := iI'.Channel) EIn (encPair encBits encBits)
+    have hcases : IsOraclePPTOn (Operation := iI'.Channel) EIn (encProd encBits encBits)
         (fun x =>
           hybridWrapWordStep ρ party net subParty nq cert.codec x.1 x.2.1.1 x.2.1.2 x.2.2) := by
       refine IsOraclePPTOn.finite_cases (Operation := iI'.Channel) (Tag := iE'.Channel)

@@ -62,16 +62,11 @@ private theorem max_one_numGroups_mul_clog_le (n : ℕ) :
               (Nat.clog_mono_right 2 (by omega)) 1)
         _ ≤ Nat.clog 2 n := numGroups_mul_clog_le_clog hn
         _ ≤ Nat.clog 2 n + 1 := Nat.le_succ _
-    · have hs0 : numGroups n = 0 := by omega
-      simp [hs0]
-  · have hn' : n < 5 := by omega
-    interval_cases n
-    · decide
-    · decide
-    · decide
-    · rw [show numGroups 3 = 1 from (numGroups_eq_iff (by decide)).mpr (by decide)]
-      decide
-    · rw [show numGroups 4 = 1 from (numGroups_eq_iff (by decide)).mpr (by decide)]
+    · simp [Nat.eq_zero_of_not_pos hs]
+  · interval_cases n
+    all_goals try decide
+    all_goals
+      rw [show numGroups _ = 1 from (numGroups_eq_iff (by decide)).mpr (by decide)]
       decide
 
 /-- For fixed width at least two, the same constant bounds the numerical first-success base
@@ -115,7 +110,7 @@ is not replaced by the input's occurring support or its binary bit length. -/
 theorem polyBounded_countingDepthCoeff_numGroups_encPair {α β : Type}
     (encC : α ↪ List Bool) (encInput : β ↪ List Bool) {k : ℕ} (hk : 2 ≤ k) :
     PolyBounded (fun x : α × ℕ × β => (encPair encC (encPair encUnary encInput) x).length)
-      (fun x => countingDepthCoeff k (countingThresholdBase k (max 1 (numGroups x.2.1)))) :=
+      (fun (_, n, _) => countingDepthCoeff k (countingThresholdBase k (max 1 (numGroups n)))) :=
   polyBounded_countingDepthCoeff_numGroups hk (by growth_poly)
 
 end Cslib.Complexity.SubexponentialSAT.SparseCountingScale

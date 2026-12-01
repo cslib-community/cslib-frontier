@@ -93,13 +93,8 @@ private theorem sat_vertex_enc (n : E → ℕ) (v : Vertex E) (s : E → Bool) :
 private theorem sat_wire_iff {n : E → ℕ} (w : ℕ) (hw : 0 < w)
     (a b : Segment n) (s : Segment n → Bool) :
     (wire w a b).Sat s ↔ s b ≤ s a := by
-  change w ≤ (if s a = true then w else 0) + ((if s b = false then w else 0) + 0) ↔ _
-  cases s a <;> cases s b <;>
-    simp only [Bool.false_eq_true, Bool.true_eq_false, ite_true, ite_false,
-      Nat.add_zero, Nat.zero_add]
-  all_goals first
-    | exact ⟨fun _ => by decide, fun _ => by omega⟩
-    | exact ⟨fun _ => by omega, fun h => absurd (h rfl) Bool.false_ne_true⟩
+  cases ha : s a <;> cases hb : s b <;>
+    simp [wire, Vertex.Sat, Vertex.inflow, Port.In, ha, hb, hw.ne']
 
 private theorem legal_enc (G : ConstraintGraph V E) (n w : E → ℕ) {s : E → Bool}
     (hs : G.Legal s) : (graph G n w).Legal (enc n s) := by
@@ -127,11 +122,8 @@ private theorem legal_abs (G : ConstraintGraph V E) (n w : E → ℕ) (hw : ∀ 
   (sat_vertex_enc n (G v) (abs n s)).1 <| Vertex.Sat.mono (s := s) (fun p hp hin => by
     rcases List.mem_map.mp hp with ⟨⟨⟨e, false | true⟩, _⟩, _, rfl⟩
     · exact hin
-    · have hle : s (last n e) ≤ s (first n e) := segment_le_first G n w hw hs e (Fin.last (n e))
-      change s (last n e) = true at hin
-      change s (first n e) = true
-      rw [hin] at hle
-      exact Bool.eq_true_of_true_le hle)
+    · exact Bool.eq_true_of_true_le
+        ((le_of_eq hin.symm).trans (segment_le_first G n w hw hs e (Fin.last (n e)))))
     (hs (.inl v))
 
 private theorem abs_enc (n : E → ℕ) (s : E → Bool) : abs n (enc n s) = s := rfl
@@ -150,10 +142,8 @@ theorem loopFree (G : ConstraintGraph V E) (n w : E → ℕ) (hl : G.LoopFree) :
   · refine List.Nodup.of_map Sigma.fst ?_
     change ((vertex n (G v)).ports.map (fun p => p.port.edge)).map Sigma.fst |>.Nodup
     simpa only [vertex, List.map_map, Function.comp_def, port_edge_fst] using hl v
-  · change ([⟨e, j.castSucc⟩, ⟨e, j.succ⟩] : List (Segment n)).Nodup
-    simp only [List.nodup_cons, List.mem_singleton, Sigma.mk.injEq, heq_eq_eq, true_and,
-      List.not_mem_nil, not_false_eq_true, List.nodup_nil, and_true]
-    exact fun h => (Nat.lt_succ_self j.val).ne (congrArg Fin.val h)
+  · simpa [graph] using fun h : j.castSucc = j.succ =>
+      (Nat.lt_succ_self j.val).ne (congrArg Fin.val h)
 
 private def portMap (n : E → ℕ) :
     Multiset (WeightedPort E) →+ Multiset (WeightedPort (Segment n)) :=
@@ -218,9 +208,8 @@ private theorem step_abs (G : ConstraintGraph V E) (n w : E → ℕ) (hw : ∀ e
   · obtain rfl : j = 0 := Fin.ext hj
     exact .single ⟨legal_abs G n w hw hs, legal_abs G n w hw ht, e,
       reverse_comp_of_injective (first_injective n) s e⟩
-  · have heq : abs n (reverse s ⟨e, j⟩) = abs n s :=
-      reverse_comp_of_not_mem_range s fun _ h => hj (congrArg (·.2.val) h).symm
-    rw [heq]
+  · change Relation.ReflGen G.Step (s ∘ first n) (reverse s ⟨e, j⟩ ∘ first n)
+    rw [reverse_comp_of_not_mem_range s fun _ h => hj (congrArg (·.2.val) h).symm]
 
 private def ramp (n : E → ℕ) (s : E → Bool) (e : E) (k : ℕ) : Segment n → Bool :=
   fun i => if i.1 = e then decide (i.2.val < k) else s i.1
@@ -271,10 +260,7 @@ private theorem legal_ramp (G : ConstraintGraph V E) (n w : E → ℕ) (hw : ∀
 private theorem ramp_zero (n : E → ℕ) (s : E → Bool) (e : E) (he : s e = false) :
     ramp n s e 0 = enc n s := by
   funext ⟨f, _⟩
-  by_cases hf : f = e
-  · subst hf
-    simp [ramp, enc, he]
-  · simp [ramp, enc, hf]
+  by_cases hf : f = e <;> simp [ramp, enc, hf, he]
 
 private theorem ramp_end (n : E → ℕ) (s : E → Bool) (e : E) (he : s e = false) :
     ramp n s e (n e + 1) = enc n (reverse s e) := by
@@ -288,13 +274,12 @@ private theorem ramp_succ (n : E → ℕ) (s : E → Bool) (e : E) (k : ℕ)
     (hk : k < n e + 1) :
     ramp n s e (k + 1) = reverse (ramp n s e k) ⟨e, ⟨k, hk⟩⟩ := by
   funext ⟨f, j⟩
-  by_cases hf : f = e
-  · subst f
-    by_cases hj : j.val = k
+  rcases eq_or_ne f e with rfl | hf
+  · by_cases hj : j.val = k
     · obtain rfl : j = ⟨k, hk⟩ := Fin.ext hj
       simp [ramp, reverse_self]
     · rw [reverse_of_ne _ fun h => hj (congrArg (·.2.val) h)]
-      simp only [ramp, ite_true, show (j.val < k + 1) = (j.val < k) from propext (by omega)]
+      simp only [ramp, ↓reduceIte, Nat.lt_succ_iff, le_iff_lt_or_eq, hj, or_false]
   · rw [reverse_of_ne _ fun h => hf (congrArg Sigma.fst h)]
     simp [ramp, hf]
 

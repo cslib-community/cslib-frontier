@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Advice
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding.Certificate
 public import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 public import CslibFrontier.Computability.Circuit.Boolean.Substitution
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Computability.Circuit.Complexity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -20,15 +21,15 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 
 A machine *takes advice* when, on an input `x` of length `n`, it also reads a string `α n` that
 depends only on `n` [Arora and Barak, Section 6.3][AroraBarak09]. With the advice placed in
-front of the input as the pair `(α |x|, x)`, encoded as `frame (α |x|) ++ x`, a language is in
+front of the input as the pair `(α |x|, x)`, encoded as `delimit (α |x|) ++ x`, a language is in
 `PAdvice` when it consists of the inputs whose pair lies in a problem decidable in polynomial time,
 for advice of polynomial length. This is the class `⋃ DTIME(n ^ c) / n ^ d` of
 [Arora and Barak, Theorem 6.18][AroraBarak09], the original definition of `P/poly`
 [Karp and Lipton][KarpLipton1980].
 
 Hardwiring the advice into circuits for the pairs gives circuits for the language: at each length
-`n` the first `2 |α n| + 1` inputs are fixed to the bits of `frame (α n)`, which costs two gates for
-the constants (`PPoly.of_advice`). With `P ⊆ P/poly` (`P_subset_PPolyOn`), every language in
+`n` the first `2 |α n| + 1` inputs are fixed to the bits of `delimit (α n)`, which costs two gates
+for the constants (`PPoly.of_advice`). With `P ⊆ P/poly` (`P_subset_PPolyOn`), every language in
 `PAdvice` is in `PPoly` (`PAdvice_subset_PPoly`). The machine enters only through the hypothesis
 that the problem of pairs is in `Complexity.P`. Conversely, evaluating circuits from an advice
 string listing their certificates (`familyAdvice`, `evalAdvice`) in polynomial time
@@ -67,25 +68,25 @@ namespace Cslib.Circuits.Boolean
 
 open Turing.MultiTapeTM ComputableInPolyTime
 
-/-- **Hardwiring advice.** If `x ∈ L` exactly when `frame (α |x|) ++ x ∈ M`, with `M` in `P/poly`
+/-- **Hardwiring advice.** If `x ∈ L` exactly when `delimit (α |x|) ++ x ∈ M`, with `M` in `P/poly`
 and advice `α` of polynomial length, then `L` is in `P/poly`: fixing the first inputs of the
-circuits for `M` to the bits of `frame (α n)` costs two gates. -/
+circuits for `M` to the bits of `delimit (α n)` costs two gates. -/
 theorem PPoly.of_advice {L M : Language Bool} (hM : M ∈ PPoly) (α : ℕ → List Bool)
     (hα : PolynomiallyBounded fun n => (α n).length)
-    (h : ∀ x, x ∈ L ↔ frame (α x.length) ++ x ∈ M) : L ∈ PPoly := by
+    (h : ∀ x, x ∈ L ↔ delimit (α x.length) ++ x ∈ M) : L ∈ PPoly := by
   set q := fun N => complexity interpretation (single (M.slice N))
   have hq : PolynomiallyBounded q := hM
   refine PolynomiallyBounded.mono_of_le (g := fun n => q (2 * (α n).length + 1 + n) + 2)
     (by fun_prop) fun n => ?_
-  let a : Fin (frame (α n)).length → Bool := fun j => (frame (α n))[j]
-  have ha : List.ofFn a = frame (α n) := List.ofFn_getElem
-  have hslice : L.slice n = fun x => M.slice ((frame (α n)).length + n)
+  let a : Fin (delimit (α n)).length → Bool := fun j => (delimit (α n))[j]
+  have ha : List.ofFn a = delimit (α n) := List.ofFn_getElem
+  have hslice : L.slice n = fun x => M.slice ((delimit (α n)).length + n)
       (substitute (prependInputs a) x) :=
     funext fun x => by
       rw [Bool.eq_iff_iff, Language.slice_eq_true_iff, Language.slice_eq_true_iff,
         substitute_prependInputs, List.ofFn_fin_append, h, List.length_ofFn, ha]
-  have hc := complexity_substitute_le (prependInputs a) (M.slice ((frame (α n)).length + n))
-  rwa [← hslice, length_frame] at hc
+  have hc := complexity_substitute_le (prependInputs a) (M.slice ((delimit (α n)).length + n))
+  rwa [← hslice, length_delimit] at hc
 
 /-! ### Advice strings for circuit families -/
 
@@ -117,9 +118,8 @@ private theorem length_familyAdvice_block (hs : ∀ m ≤ N, (C m).size ≤ s) {
 bits. -/
 theorem length_familyAdvice (hs : ∀ m ≤ N, (C m).size ≤ s) :
     (familyAdvice N s C).length = (N + 1) * certLength N s := by
-  rw [familyAdvice, List.length_flatMap, List.map_congr_left fun m hm =>
-    length_familyAdvice_block hs (Nat.lt_succ_iff.1 (List.mem_range.1 hm)), List.map_const',
-    List.length_range, List.sum_replicate, smul_eq_mul]
+  rw [familyAdvice, List.length_flatMap_of_forall_length_eq (fun m hm =>
+    length_familyAdvice_block hs (Nat.lt_succ_iff.1 (List.mem_range.1 hm))), List.length_range]
 
 /-- Block `m` of the advice string of a family starts with the certificate of `C m`. -/
 private theorem drop_familyAdvice (hs : ∀ m ≤ N, (C m).size ≤ s) {m : ℕ} (hm : m ≤ N) :
@@ -130,9 +130,9 @@ private theorem drop_familyAdvice (hs : ∀ m ≤ N, (C m).size ≤ s) {m : ℕ}
       certificate j s (C j).code.1 ((C j).outputs 0).toNat ++
         List.replicate (certLength (m + k) s - certLength j s) false).length =
       m * certLength (m + k) s := by
-    rw [List.length_flatMap, List.map_congr_left fun j hj =>
-      length_familyAdvice_block hs (by have := List.mem_range.1 hj; omega), List.map_const',
-      List.length_range, List.sum_replicate, smul_eq_mul]
+    rw [List.length_flatMap_of_forall_length_eq (fun j hj =>
+      length_familyAdvice_block hs ((List.mem_range.1 hj).le.trans (Nat.le_add_right m k))),
+      List.length_range]
   rw [familyAdvice, show m + k + 1 = m + (k + 1) by omega, List.range_add, List.flatMap_append,
     List.drop_left' hprefix, List.range_succ_eq_map, List.map_cons, List.flatMap_cons,
     Nat.add_zero, List.append_assoc]
@@ -175,7 +175,7 @@ theorem computableInPolyTime_evalAdvice_eval {γ : Type} {encIn : γ ↪ List Bo
 
 /-- **Polynomial time with polynomial advice** [Arora and Barak, Section 6.3][AroraBarak09]:
 the languages `L` with advice `α` of polynomial length and a problem `A` of pairs, decidable in
-polynomial time for the encoding `frame u ++ x` of `(u, x)`, such that `x ∈ L` exactly when
+polynomial time for the encoding `delimit u ++ x` of `(u, x)`, such that `x ∈ L` exactly when
 `(α |x|, x) ∈ A`. -/
 def PAdvice : Set (Language Bool) :=
   {L | ∃ α : ℕ → List Bool, PolynomiallyBounded (fun n => (α n).length) ∧

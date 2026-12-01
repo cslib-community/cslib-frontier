@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Separator
 public import Mathlib.Combinatorics.SimpleGraph.Bipartite
 public import Mathlib.Data.Finset.Card
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
 import Mathlib.Combinatorics.SimpleGraph.Coloring.Constructions
 import Mathlib.Combinatorics.SimpleGraph.Walk.Maps
 import Mathlib.Combinatorics.SimpleGraph.Walk.Operations
@@ -110,7 +111,7 @@ theorem isOddCycleTransversal_iff_exists_bool :
   classical
   exact ⟨fun ⟨c, hc⟩ => ⟨fun v => if h : v ∈ S then false else c ⟨v, h⟩,
     fun u v huv hu hv => by simpa [hu, hv] using hc (u := ⟨u, hu⟩) (v := ⟨v, hv⟩) huv⟩,
-    fun ⟨c, hc⟩ => ⟨fun v => c v, fun u v huv => hc huv u.2 v.2⟩⟩
+    fun ⟨c, hc⟩ => ⟨fun v => c v, fun u v huv => hc huv u.property v.property⟩⟩
 
 /-- `S` is an odd cycle transversal exactly when every closed walk of odd length visits `S`. -/
 theorem isOddCycleTransversal_iff_forall_odd_walk :
@@ -120,17 +121,15 @@ theorem isOddCycleTransversal_iff_forall_odd_walk :
   · rintro ⟨C⟩ u p hodd
     by_contra! hp
     let c : (G.induce Sᶜ).Coloring Bool := recolorOfEquiv _ finTwoEquiv C
-    have hlen : (p.induce Sᶜ hp).length = p.length :=
-      (Walk.length_map _ _).symm.trans (congrArg Walk.length (Walk.map_induce p hp))
-    exact iff_not_self ((c.odd_length_iff_not_congr (p.induce Sᶜ hp)).mp (hlen ▸ hodd)).symm
+    have hodd' : Odd (p.induce Sᶜ hp).length := by simpa only [Walk.length_induce] using hodd
+    exact iff_not_self ((c.odd_length_iff_not_congr (p.induce Sᶜ hp)).mp hodd').symm
   · intro h
     rw [IsOddCycleTransversal, isBipartite_iff_forall_walk_even_length]
     intro u p
     by_contra hp
     obtain ⟨_, hx, hxS⟩ := h _ (p.map (Embedding.induce Sᶜ).toHom)
       ((Walk.length_map _ p).symm ▸ Nat.not_even_iff_odd.mp hp)
-    obtain ⟨y, -, rfl⟩ := List.mem_map.mp ((Walk.support_map _ p) ▸ hx)
-    exact y.2 hxS
+    exact p.mem_of_mem_support_map_induce hx hxS
 
 theorem IsOddCycleTransversal.mono (h : G.IsOddCycleTransversal S) (hST : S ⊆ T) :
     G.IsOddCycleTransversal T := by

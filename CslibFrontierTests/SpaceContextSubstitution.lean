@@ -29,13 +29,13 @@ example : step (flip (⟨1, 2⟩, [false, true, false])) = some ⟨2, 4⟩ := rf
 example : step (flip (⟨2, 4⟩, [false, true, false])) = none := rfl
 
 theorem flip_logSpace :
-    ComputableInLogSpace flip (encPair encPow encBits) (encPair encPow encBits) :=
+    ComputableInLogSpace flip (encProd encPow encBits) (encProd encPow encBits) :=
   ComputableInLogSpace.pair (ComputableInLogSpace.fst encPow encBits)
     ((ComputableInLogSpace.bitsMap not).comp' (ComputableInLogSpace.snd encPow encBits))
 
 /-- The body on the complemented word, within the same budget. -/
 theorem step_flip_inSpace : ComputableInSpace (fun p => step (flip p))
-    (encPair encPow encBits) (encOption encPow) budget :=
+    (encProd encPow encBits) (encOption encPow) budget :=
   step_inSpace.comp_logSpace_context flip_logSpace
     (.of_le fun p => by simp [budget, flip]) fun _ => le_rfl
 

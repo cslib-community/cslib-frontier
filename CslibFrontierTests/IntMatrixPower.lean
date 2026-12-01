@@ -48,10 +48,10 @@ example : IntTable.powerColumn [] 10 0 = [] := by
 -- All dimensions, entries, exponents and seed indices vary in this one certificate.
 example : ComputableInPolyTime
     (fun p : List (List ℤ) × ℕ × ℕ => IntTable.powerColumn p.1 p.2.1 p.2.2)
-    (encPair encIntTable (encPair encUnary encUnary)) (encList encIntBin) := by
+    (encProd encIntTable (encProd encUnary encUnary)) (encList encIntBin) := by
   fun_prop
 
 example {n : ℕ} (M : Matrix (Fin n) (Fin n) ℤ) (s : ℕ) (i : Fin n) :
     IntTable.powerColumn (List.ofFn fun j => List.ofFn (M j)) s i.val =
-      List.ofFn fun j : Fin n => (Algorithms.PlantedClique.powerColumnVector M s i)[j.1] := by
+      List.ofFn fun j : Fin n => (Algorithms.PlantedClique.powerColumnVector M s i)[j.val] := by
   simp only [IntTable.powerColumn_ofFn, Algorithms.PlantedClique.getElem_powerColumnVector]

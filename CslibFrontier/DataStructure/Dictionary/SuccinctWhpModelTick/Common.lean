@@ -49,6 +49,14 @@ private theorem curEp_ne_oldEp {fs : FastState} (h : fs.curEp = 0 ∨ fs.curEp =
     fs.curEp ≠ fs.oldEp := by
   rcases h with hc | hc <;> simp [FastState.oldEp, hc]
 
+/-- The coordinates below a bucket count incremented at `b` are the old ones and the new
+`(b, f b)`. -/
+private theorem lt_update_succ_iff {f : ℕ → ℕ} {b b' l : ℕ} :
+    l < Function.update f b (f b + 1) b' ↔ l < f b' ∨ (b' = b ∧ l = f b) := by
+  rcases eq_or_ne b' b with rfl | hne
+  · simp [le_iff_lt_or_eq]
+  · simp [hne]
+
 private theorem BufMapRel.insert_skip {M tag b₀ : ℕ} {bktCnt : ℕ → ℕ}
     {locSt locSt' rKeyOf rKeyOf' : ℕ → ℕ → ℕ} {m : ℕ → Option (ℕ × ℕ)}
     (hrel : BufMapRel M tag bktCnt locSt rKeyOf m)
@@ -59,15 +67,10 @@ private theorem BufMapRel.insert_skip {M tag b₀ : ℕ} {bktCnt : ℕ → ℕ}
   refine BufMapRel.of_some_iff fun rk b loc => ?_
   rw [hrel.2 rk b loc]
   refine ⟨fun ⟨hb, hloc, hst0, hrk0⟩ => ?_, fun ⟨hb, hloc_upd, hst', hrk'⟩ => ?_⟩
-  · refine ⟨hb, ?_, (hst_pres b hb loc hloc).trans hst0, (hrk_pres b hb loc hloc).trans hrk0⟩
-    by_cases hbb : b = b₀
-    · subst hbb; rw [Function.update_self]; exact Nat.lt_succ_of_lt hloc
-    · rwa [Function.update_of_ne hbb]
-  · have hlt : loc < bktCnt b := by
-      rw [Function.update_apply] at hloc_upd
-      split_ifs at hloc_upd with hbb
-      · subst hbb; exact lt_of_le_of_ne (Nat.lt_succ_iff.mp hloc_upd) fun h => hst_new (h ▸ hst')
-      · exact hloc_upd
+  · exact ⟨hb, lt_update_succ_iff.mpr (.inl hloc), (hst_pres b hb loc hloc).trans hst0,
+      (hrk_pres b hb loc hloc).trans hrk0⟩
+  · have hlt : loc < bktCnt b := (lt_update_succ_iff.mp hloc_upd).resolve_right
+      fun ⟨hbb, hl⟩ => by subst hbb hl; exact hst_new hst'
     exact ⟨hb, hlt, (hst_pres b hb loc hlt).symm.trans hst',
       (hrk_pres b hb loc hlt).symm.trans hrk'⟩
 
@@ -243,6 +246,99 @@ private theorem step_of_inLiveTree_eq {c U V n_max clk₀ : ℕ} {θ : SeedWhp c
   obtain ⟨hc', hom'⟩ := core_and_om_of_inLiveTree_eq fs' hc hom hep hclk hstg_le hcoll0 hq hv_arr
     hbkt hls hbp htop hstk hown hlr hor hbs hlic hoa hoc hoi hbuf_cur hsl_live hsl_om hinL hbo'
   exact ⟨hc', hom', hstg_valid, hclk_eq⟩
+
+/-- `fastInsertFresh` writes the new coordinate `(b, fs.bktCount b)` with state `2 + curEp` in the
+collision branch and `1` in the live branch, and leaves every other `locState` entry unchanged. -/
+private theorem fastInsertFresh_locState {c n_max b q v rk fp lIdx : ℕ} {col : Bool}
+    {fs : FastState} (b' l' : ℕ) :
+    (fastInsertFresh c n_max b (fs.bktCount b) q v rk fp lIdx col
+      (fastInsertAlloc n_max b (fs.bktCount b) fs)).locState b' l' =
+      if b' = b ∧ l' = fs.bktCount b then (if col then 2 + fs.curEp else 1)
+      else fs.locState b' l' := by
+  rcases eq_or_ne b' b with rfl | hne <;> cases col <;>
+    simp [fastInsertFresh, fastInsertAlloc, Function.update_apply, *]
+
+/-- `fastInsertFresh` leaves the `locState` of every existing coordinate unchanged. -/
+private theorem fastInsertFresh_locState_of_lt {c n_max b q v rk fp lIdx : ℕ} {col : Bool}
+    {fs : FastState} {b' l' : ℕ} (hl : l' < fs.bktCount b') :
+    (fastInsertFresh c n_max b (fs.bktCount b) q v rk fp lIdx col
+      (fastInsertAlloc n_max b (fs.bktCount b) fs)).locState b' l' = fs.locState b' l' := by
+  rw [fastInsertFresh_locState, ite_eq_right]
+  rintro ⟨rfl, rfl⟩
+  exact lt_irrefl _ hl
+
+/-- The state `fastInsertFresh` gives the new coordinate is active and never the old-epoch tag. -/
+private theorem fastInsertFresh_tag {fs : FastState} (hep : fs.curEp = 0 ∨ fs.curEp = 1)
+    (col : Bool) :
+    1 ≤ (if col then 2 + fs.curEp else 1) ∧ (if col then 2 + fs.curEp else 1) ≤ 3 ∧
+      (if col then 2 + fs.curEp else 1) ≠ 2 + fs.oldEp := by
+  rcases hep with h | h <;> cases col <;> simp [FastState.oldEp, h]
+
+/-- Fresh insertion preserves the epoch scan and the rebuilding bucket's scanned prefix.
+The new coordinate is never an old-epoch item, and both insertion branches preserve the old
+buffer, the existing fingerprints, and the rebuild slice. -/
+private theorem ValidEpochStage.fastInsertFresh {c U n_max : ℕ} {θ : SeedWhp c U n_max}
+    {fs fs' : FastState} {b q v rk fp : ℕ} {collision : Bool}
+    (h : ValidEpochStage c U n_max θ fs) (hep : fs.curEp = 0 ∨ fs.curEp = 1)
+    (hins : fs' = fastInsertFresh c n_max b (fs.bktCount b) q v rk fp (fs.liveSliceIdx b)
+      collision (fastInsertAlloc n_max b (fs.bktCount b) fs))
+    (hfp : ∀ salt, ∀ b' < numBucketsWhp n_max, ∀ loc < fs.bktCount b',
+      fs'.fpAt c U n_max θ salt b' loc = fs.fpAt c U n_max θ salt b' loc)
+    (hsl : ∀ bc < numBucketsWhp n_max,
+      fs'.slices (fs'.rebSliceIdx bc) = fs.slices (fs.rebSliceIdx bc)) :
+    ValidEpochStage c U n_max θ fs' := by
+  obtain ⟨hcnt, hold, hst, hsc, hdc, hdb, hdi, hdf, hrq, hcs, hrc, hri, hbuf⟩ :
+      fs'.bktCount = Function.update fs.bktCount b (fs.bktCount b + 1) ∧
+      fs'.oldEp = fs.oldEp ∧ fs'.rebStage = fs.rebStage ∧ fs'.stageCursor = fs.stageCursor ∧
+      fs'.dirtyCount = fs.dirtyCount ∧ fs'.dirtyBuckets = fs.dirtyBuckets ∧
+      fs'.dirtyIdx = fs.dirtyIdx ∧ fs'.rebDoneFlag = fs.rebDoneFlag ∧
+      fs'.rebQueued = fs.rebQueued ∧ fs'.rebCandSalt = fs.rebCandSalt ∧
+      fs'.rebScanCursor = fs.rebScanCursor ∧ fs'.rebInsCount = fs.rebInsCount ∧
+      fs'.buf fs'.oldEp = fs.buf fs.oldEp := by
+    subst fs'
+    cases collision <;> refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
+    · rfl
+    · exact Function.update_of_ne (curEp_ne_oldEp hep).symm _ _
+  have hloc_pres {b' loc : ℕ} (hl : loc < fs.bktCount b') :
+      fs'.locState b' loc = fs.locState b' loc := hins ▸ fastInsertFresh_locState_of_lt hl
+  have hcnt_le (bc : ℕ) : fs.bktCount bc ≤ fs'.bktCount bc :=
+    le_of_forall_lt fun _ h => by rw [hcnt]; exact lt_update_succ_iff.mpr (.inl h)
+  dsimp only [ValidEpochStage] at h ⊢
+  rw [hbuf, hold, hst, hsc, hdc, hdb, hdi, hdf, hrq, hcs, hrc, hri]
+  split_ifs at h ⊢
+  · exact h
+  · exact h
+  · obtain ⟨hd1, hd2, hd3, hd4, hd5, hd6, hreb⟩ := h
+    refine ⟨hd1, hd2, hd3, hd4, hd5, ?_, fun hs => ?_⟩
+    · intro b' hb' loc hlt hst'
+      rcases lt_update_succ_iff.mp (hcnt ▸ hlt) with hlt | ⟨rfl, rfl⟩
+      · exact hd6 _ hb' loc hlt ((hloc_pres hlt).symm ▸ hst')
+      · rw [hins, fastInsertFresh_locState, ite_eq_left ⟨rfl, rfl⟩] at hst'
+        exact ((fastInsertFresh_tag hep collision).2.2 hst').elim
+    · obtain ⟨hcur, hinj, rm, hvalid, hrel⟩ := hreb hs
+      let bc := fs.dirtyBuckets fs.dirtyIdx
+      have hbc := hd3 _ hd2
+      have hmin : min (fs'.bktCount bc) fs.rebScanCursor =
+          min (fs.bktCount bc) fs.rebScanCursor := by
+        rcases hcur with ⟨hc0, _⟩ | ⟨_, hc, _⟩
+        · simp [hc0]
+        · rw [Nat.min_eq_right (hc.le.trans (hcnt_le bc)), Nat.min_eq_right hc.le]
+      rw [hmin, hsl _ hbc]
+      have hfp_pres {l : ℕ} (hl : l < min (fs.bktCount bc) fs.rebScanCursor) :=
+        hfp fs.rebCandSalt bc hbc l (hl.trans_le (Nat.min_le_left _ _))
+      have hls_pres {l : ℕ} (hl : l < min (fs.bktCount bc) fs.rebScanCursor) :=
+        hloc_pres (hl.trans_le (Nat.min_le_left _ _))
+      refine ⟨?_, ?_, rm, hvalid, hrel.congr (fun _ hl => hfp_pres hl)
+        (fun _ hl => by rw [hls_pres hl])⟩
+      · rcases hcur with ⟨hc0, hi0⟩ | ⟨h16, hc, hi⟩
+        · exact Or.inl ⟨hc0, hi0⟩
+        · exact Or.inr ⟨h16, hc.trans_le (hcnt_le bc), hi⟩
+      · intro l₁ hl₁ l₂ hl₂ hp₁ hp₂ heq
+        rw [hls_pres hl₁] at hp₁
+        rw [hls_pres hl₂] at hp₂
+        rw [hfp_pres hl₁, hfp_pres hl₂] at heq
+        exact hinj _ hl₁ _ hl₂ hp₁ hp₂ heq
+  · exact h
 
 end Cslib.DataStructure.Dictionary.SuccinctWhp
 

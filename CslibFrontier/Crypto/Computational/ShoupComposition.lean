@@ -31,6 +31,7 @@ import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Foundations.Logic.Function.Iterate
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF
@@ -397,10 +398,9 @@ private def shoupAdvance (b s : ℕ) (step : List Bool → List Bool)
 
 private theorem fst_iterate_shoupIterStep (b s : ℕ) (step : List Bool → List Bool)
     (masks x : List Bool) (lo : ℕ) (initH : List Bool) (d : ℕ) :
-    ((shoupIterStep b s step masks x)^[d] (lo, initH)).1 = lo + d := by
-  induction d with
-  | zero => rfl
-  | succ d ih => simp only [Function.iterate_succ_apply', shoupIterStep, ih]; omega
+    ((shoupIterStep b s step masks x)^[d] (lo, initH)).1 = lo + d :=
+  Function.Semiconj.iterate_right_add_one (g := Prod.fst) (f := shoupIterStep b s step masks x)
+    (fun _ => rfl) d (lo, initH)
 
 private theorem shoupAdvance_succ (b s : ℕ) (step : List Bool → List Bool)
     (masks x : List Bool) {lo hi : ℕ} (hlo : lo < hi) (initH : List Bool) :
@@ -1042,7 +1042,7 @@ theorem computableInPolyTime_shoupPackMasks {γ : Type} {encIn : γ ↪ List Boo
         shoupChunk (b q.1.1) (s q.1.1) (q.2.rem - 1) q.1.2.2.1)
   have hhk_poly : ComputableInPolyTime hhk encQ encBits :=
     ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.unary_eq' hrem (.const 0))
+      (ComputableInPolyTime.unary_decide_eq hrem (.const 0))
       (ComputableInPolyTime.bitsRowWithInput hq_b (.const 0) hq_x)
       (hstep.comp (hq_a.prod (ComputableInPolyTime.bitsAppend hnextS
         (ComputableInPolyTime.bitsRowWithInput hq_s (hrem.unary_sub' (.const 1))
@@ -1064,7 +1064,7 @@ theorem computableInPolyTime_shoupPackMasks {γ : Type} {encIn : γ ↪ List Boo
   have hcond : ComputableInPolyTime
       (fun q : (γ × ℕ × List Bool × List Bool) × ShoupPackAcc =>
         decide (q.2.rem - 1 = 0) || shoupIsLastOcc q.1.2.1 (q.2.rem - 1)) encQ encBool :=
-    (ComputableInPolyTime.ite' (ComputableInPolyTime.unary_eq' hrem (.const 0)) (.const true)
+    (ComputableInPolyTime.ite' (ComputableInPolyTime.unary_decide_eq hrem (.const 0)) (.const true)
       (computableInPolyTime_shoupIsLastOcc hq_i hrem)).of_enc_eq fun q =>
         congrArg encBool (by cases decide (q.2.rem - 1 = 0) <;> rfl)
   let iterF : (γ × ℕ × List Bool × List Bool) → ShoupPackAcc → ShoupPackAcc :=

@@ -36,11 +36,11 @@ example : NeZero rsa33.publicKey.N := inferInstance
 example : (rsa33.publicKey.eval 5 : ℕ) = 26 := by decide
 
 /-- The public key is framed `N` followed by `e`, both in binary. -/
-example (pk : RSAPublicKey) : encRSAPublicKey pk = encPair encNat encNat (pk.N, pk.e) := rfl
+example (pk : RSAPublicKey) : encRSAPublicKey pk = encProd encNat encNat (pk.N, pk.e) := rfl
 
 /-- An inverter reads the unary security parameter, the public key and the challenge in binary:
 the layout of the word-level inverters on keys with `0 < N` in `rsaOneWay_iff_encoded`. -/
-example (x : RSAInput) : encRSAInput x = encPair encUnary (encPair
+example (x : RSAInput) : encRSAInput x = encProd encUnary (encProd
     ((Function.Embedding.subtype fun pk : RSAPublicKey => 0 < pk.N).trans encRSAPublicKey) encNat)
     (x.secParam, ⟨x.publicKey, x.challenge.pos⟩, (x.challenge : ℕ)) :=
   rfl

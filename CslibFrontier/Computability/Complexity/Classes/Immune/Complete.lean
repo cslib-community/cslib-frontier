@@ -74,7 +74,7 @@ open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal Ladner
 
 /-- The run of the machine described at the start of `w` on `w` itself, for `N` steps. -/
 private noncomputable def simRun (w : List Bool) (N : ℕ) : List ℕ × Bool :=
-  universal (decodeDesc (unframe w), w.map eBit, N)
+  universal (decodeDesc (undelimit w), w.map eBit, N)
 
 /-- **Berman's test.** If the machine described at the start of `w` halts on `w` within `N` steps
 with an output `y` no longer than `w`, the test is the opposite of the answer of the machine `dA`
@@ -88,11 +88,7 @@ private noncomputable def bermanTest (dA : Desc) (κ : ℕ → ℕ) (b : Bool) (
 private theorem computableInPolyTime_bermanTest (dA : Desc) {κ : ℕ → ℕ}
     (hκ : ComputableInPolyTime κ encUnary encUnary) (b : Bool) :
     ComputableInPolyTime (bermanTest dA κ b) (encPair encBits encUnary) encBool := by
-  have hs : ComputableInPolyTime (fun p : List Bool × ℕ => simRun p.1 p.2)
-      (encPair encBits encUnary) eOut := by
-    unfold simRun
-    fun_prop
-  unfold bermanTest
+  unfold bermanTest simRun
   fun_prop
 
 /-- **Berman's argument.** Let `A` be decided by the machine described by `dA` within `κ (G n)`
@@ -117,7 +113,7 @@ private theorem exists_infinite_subset_mem_P_of_reducible {A : Set (List Bool)}
         (tm.runFrom (tm.initCfg x) (t x.length)).output = f x :=
       (htm x).runFrom_of_le le_rfl
     -- the description of the reduction, padded with `m` zeros
-    let pw (m : ℕ) : List Bool := frame (eDesc (desc eS eBit tm)) ++ List.replicate m false
+    let pw (m : ℕ) : List Bool := delimit (eDesc (desc eS eBit tm)) ++ List.replicate m false
     have hpw (m : ℕ) : m ≤ (pw m).length := by simp [pw]
     have hpad : ComputableInPolyTime pw encUnary encBits :=
       ComputableInPolyTime.bitsAppend (.const _) (.bitsReplicate false)
@@ -126,7 +122,7 @@ private theorem exists_infinite_subset_mem_P_of_reducible {A : Set (List Bool)}
     let M := max M₁ L
     have hsim (m : ℕ) (hm : M ≤ m) :
         simRun (pw m) (G (pw m).length) = ((f (pw m)).map eBit, true) := by
-      rw [simRun, decodeDesc_unframe_frame_append]
+      rw [simRun, decodeDesc_undelimit_delimit_append]
       exact universal_desc_of_halted_map eS tm (t := fun x => t x.length) hrun
         (hM₁ _ (by have := hpw m; omega))
     -- the reduction lengthens the padded descriptions
@@ -147,17 +143,14 @@ private theorem exists_infinite_subset_mem_P_of_reducible {A : Set (List Bool)}
         decide (f (pw m) = y), ComputableInPolyTime.anyWithInput hlist htest, fun y => ?_⟩
       simp only [Set.mem_ofPred_eq, List.any_eq_true, List.mem_range, Bool.and_eq_true,
         decide_eq_true_eq]
-      refine ⟨?_, ?_⟩
-      · rintro ⟨m, hm, rfl⟩
-        exact ⟨m, by have := hpw m; have := hlong m hm; omega, hm, rfl⟩
-      · rintro ⟨m, -, hm, rfl⟩
-        exact ⟨m, hm, rfl⟩
+      exact ⟨fun ⟨m, hm, hy⟩ => ⟨m, Nat.lt_succ_of_lt
+        ((hpw m).trans_lt ((hlong m hm).trans_eq (congrArg List.length hy))), hm, hy⟩,
+        fun ⟨m, _, hm, hy⟩ => ⟨m, hm, hy⟩⟩
     · -- the lengths are unbounded
       intro hfin
       obtain ⟨B, hB⟩ := (hfin.image List.length).bddAbove
-      have := hB ⟨f (pw (M + B)), ⟨M + B, by omega, rfl⟩, rfl⟩
-      have := hpw (M + B)
-      have := hlong (M + B) (by omega)
+      have := hB ⟨f (pw (M + B)), ⟨M + B, Nat.le_add_right M B, rfl⟩, rfl⟩
+      have := (hpw (M + B)).trans_lt (hlong (M + B) (Nat.le_add_right M B))
       omega
     · rintro _ ⟨m, hm, rfl⟩
       rw [← hfA]

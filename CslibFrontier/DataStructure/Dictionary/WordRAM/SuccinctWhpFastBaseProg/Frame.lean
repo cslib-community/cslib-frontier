@@ -20,7 +20,12 @@ This module defines the compositional transition invariant `FastStateStep` for f
 2. `FastStateStep` reflexivity/transitivity, `bTreeSliceMemRep_congr`, and `FastMemRep`
    slice/buffer projections (`FastMemRep.slice_rep`, `FastMemRep.buf_rep`).
 3. `CostBoundedStep`, the final state, result, cost bound and validity of one run of a
-   `Memory.Prog`, with its `pure`/`bind`/`if` composition rules.
+   `Memory.Prog`, with its `pure`/`bind`/`if` composition rules, transport to a program that
+   runs like another one (`CostBoundedStep.of_run`), the single memory accesses as steps
+   (`CostBoundedStep.memRead`, `.memWrite`, `.readPackedGen`, `.writePackedGen`), and
+   `CostBoundedStep.runSpec` and `.toSpec`, which read a spec's conclusions (frontier or final
+   state, result, cost, validity, final memory) off one step.
+4. `readPacked_writePacked_update`: a packed read after a packed write, as `Function.update`.
 
 ## Main definitions
 
@@ -33,6 +38,10 @@ This module defines the compositional transition invariant `FastStateStep` for f
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.large_index_bounds`,
   `bTreeSliceMemRep_congr`, `bufTrie_caps_of_bounds`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.CostBoundedStep.memRead`,
+  `CostBoundedStep.memWrite`, `CostBoundedStep.readPackedGen`, `CostBoundedStep.writePackedGen`,
+  `CostBoundedStep.of_run`, `CostBoundedStep.runSpec`, `CostBoundedStep.toSpec`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.readPacked_writePacked_update`.
 -/
 
 public section
@@ -78,11 +87,9 @@ theorem large_index_bounds {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
   have hps_eq : numBucketsWhp n_max * capFrontWhp n_max + poolSizeWhp n_max = n_max := by
     unfold poolSizeWhp; omega
   have h2tl : 2 * totalLocalCoordsWhp n_max + 32 ≤ n_max := by
-    have htl3 : totalLocalCoordsWhp n_max ≤ 3 * (slabScale n_max) ^ 12 :=
-      totalLocalCoordsWhp_le_three_mul
-    have h1024L12 : 1024 * (slabScale n_max) ^ 12 ≤ n_max :=
-      (Nat.mul_le_mul_right _ hM_ge).trans hML12
-    have hL12_pos : 1 ≤ (slabScale n_max) ^ 12 := Nat.one_le_pow 12 _ (by omega)
+    have := totalLocalCoordsWhp_le_three_mul (n_max := n_max)
+    have := (Nat.mul_le_mul_right _ hM_ge).trans hML12
+    have := Nat.one_le_pow 12 (slabScale n_max) (by omega)
     omega
   exact ⟨hmcb, hps_eq, h2tl, by omega, by omega, h6q⟩
 
@@ -208,11 +215,11 @@ theorem bind {β : Type} {C₁ C₂ : ℕ} {s₁ s₂ : Memory.State} {f : Memor
     (hg : CostBoundedStep w F s₁ (g x) s₂ y C₂) :
     CostBoundedStep w F s (f >>= g) s₂ y (C₁ + C₂) where
   clientState_eq := by
-    rw [StateTransitionSpec.clientState_bind, hf.clientState_eq, hf.clientResult_eq]
-    exact hg.clientState_eq
+    rw [StateTransitionSpec.clientState_bind, hf.clientState_eq, hf.clientResult_eq,
+      hg.clientState_eq]
   clientResult_eq := by
-    rw [StateTransitionSpec.clientResult_bind, hf.clientState_eq, hf.clientResult_eq]
-    exact hg.clientResult_eq
+    rw [StateTransitionSpec.clientResult_bind, hf.clientState_eq, hf.clientResult_eq,
+      hg.clientResult_eq]
   memoryCost_le := by
     rw [memoryCost_bind', hf.clientState_eq, hf.clientResult_eq]
     exact Nat.add_le_add hf.memoryCost_le hg.memoryCost_le
@@ -229,9 +236,7 @@ theorem mono {p : Memory.Prog α} {r : α} (h : CostBoundedStep w F s p s' r C) 
 theorem ite {c : Prop} [Decidable c] {p₁ p₂ : Memory.Prog α} {r₁ r₂ : α}
     (h₁ : CostBoundedStep w F s p₁ s' r₁ C) (h₂ : CostBoundedStep w F s p₂ s' r₂ C) :
     CostBoundedStep w F s (if c then p₁ else p₂) s' (if c then r₁ else r₂) C := by
-  split_ifs
-  · exact h₁
-  · exact h₂
+  split_ifs <;> assumption
 
 /-- Positive branch of a conditional cost-bounded step. -/
 theorem if_pos {c : Prop} [Decidable c] {p₁ p₂ : Memory.Prog α} {r : α} (hc : c)
@@ -251,7 +256,74 @@ theorem elim {p : Memory.Prog α} {r : α} {P : Memory.State → Prop}
     memoryCost p s ≤ C' ∧ ValidProg w F s p ∧ P ((Memory.spec 0).clientState s p) :=
   ⟨h.memoryCost_le.trans hC, h.validProg, by rw [h.clientState_eq]; exact hP⟩
 
+/-- Reading a word known to hold `val` is a state-preserving step of cost `1`. -/
+theorem memRead {addr val : ℕ} (ha : addr < F) (hval : s.mem addr = val) :
+    CostBoundedStep w F s (Memory.read addr) s val 1 :=
+  ⟨clientState_memRead addr s, (clientResult_memRead addr s).trans hval,
+    (memoryCost_memRead_and_write.1 addr s).le, validProg_read ha⟩
+
+/-- Writing a word is a step of cost `1`. -/
+theorem memWrite {addr val : ℕ} (ha : addr < F) (hv : Fits w val) :
+    CostBoundedStep w F s (Memory.write addr val)
+      { mem := Function.update s.mem addr val, frontier := s.frontier } () 1 :=
+  ⟨clientState_memWrite addr val s, rfl, (memoryCost_memRead_and_write.2 addr val s).le,
+    validProg_write ha hv⟩
+
+/-- Reading a packed entry known to be `val` is a state-preserving step of cost `2`. -/
+theorem readPackedGen {N base off k idx val : ℕ} (hw : 0 < w) (hidx : idx < N)
+    (hbnd : base + off + packedWords N k w ≤ F)
+    (hval : readPacked (base + off) k w s.mem idx = val) :
+    CostBoundedStep w F s (readPackedGenProg (((base, off), (k, w)), idx)) s val 2 :=
+  ⟨clientState_readPackedGen _ s, (clientResult_readPackedGen _ _ _ _ _ s).trans hval,
+    (memoryCost_readPackedGen _ s).le, validProg_readPacked hw hidx hbnd⟩
+
+/-- Writing a packed entry is a step of cost `4`. -/
+theorem writePackedGen {N base off k idx v : ℕ} (hw : 0 < w) (hk : k ≤ w) (hidx : idx < N)
+    (hbnd : base + off + packedWords N k w ≤ F) :
+    CostBoundedStep w F s (writePackedGenProg ((((base, off), (k, w)), idx), v))
+      { mem := writePacked (base + off) k w s.mem idx v, frontier := s.frontier } () 4 :=
+  ⟨clientState_writePackedGen _ _ _ _ _ _ s, rfl, (memoryCost_writePackedGen _ s).le,
+    validProg_writePacked hw hk hidx hbnd⟩
+
+/-- A program `p` that from `s` ends, answers and validates like `q`, at `D` more memory
+operations, inherits each cost-bounded step of `q`. -/
+theorem of_run {p q : Memory.Prog α} {r : α} {D : ℕ}
+    (hst : (Memory.spec 0).clientState s p = (Memory.spec 0).clientState s q)
+    (hres : (Memory.spec 0).clientResult s p = (Memory.spec 0).clientResult s q)
+    (hmc : memoryCost p s = D + memoryCost q s) (hvp : ValidProg w F s q → ValidProg w F s p)
+    (h : CostBoundedStep w F s q s' r C) : CostBoundedStep w F s p s' r (D + C) :=
+  ⟨hst.trans h.clientState_eq, hres.trans h.clientResult_eq,
+    hmc ▸ Nat.add_le_add_left h.memoryCost_le D, hvp h.validProg⟩
+
+/-- The frontier, cost, validity and final-memory conclusions of a program spec, read off a
+cost-bounded run that ends in memory `m` with the frontier unchanged. -/
+theorem runSpec {p : Memory.Prog α} {r : α} {m : ℕ → ℕ} {P Q : (ℕ → ℕ) → Prop}
+    (h : CostBoundedStep w F s p { mem := m, frontier := s.frontier } r C) (hC : C ≤ C')
+    (hP : P m) (hQ : Q m) :
+    ((Memory.spec 0).clientState s p).frontier = s.frontier ∧ memoryCost p s ≤ C' ∧
+      ValidProg w F s p ∧ P ((Memory.spec 0).clientState s p).mem ∧
+      Q ((Memory.spec 0).clientState s p).mem := by
+  rw [h.clientState_eq]
+  exact ⟨rfl, h.memoryCost_le.trans hC, h.validProg, hP, hQ⟩
+
+/-- The final-state, result, cost and validity conclusions of a program spec, read off a
+cost-bounded step whose result is `r'` and whose cost bound is at most `C'`. -/
+theorem toSpec {p : Memory.Prog α} {r r' : α} (h : CostBoundedStep w F s p s' r C) (hr : r = r')
+    (hC : C ≤ C') :
+    (Memory.spec 0).clientState s p = s' ∧ (Memory.spec 0).clientResult s p = r' ∧
+      memoryCost p s ≤ C' ∧ ValidProg w F s p :=
+  ⟨h.clientState_eq, h.clientResult_eq.trans hr, h.memoryCost_le.trans hC, h.validProg⟩
+
 end CostBoundedStep
+
+/-- Reading a packed array after writing `val < 2 ^ k` at `idx` gives the old contents `f`
+updated at `idx`. -/
+theorem readPacked_writePacked_update {base k w idx val i : ℕ} {f : ℕ → ℕ}
+    {mem : ℕ → ℕ} (hw : 0 < w) (hval : val < 2 ^ k) (hf : readPacked base k w mem i = f i) :
+    readPacked base k w (writePacked base k w mem idx val) i = Function.update f idx val i := by
+  rcases eq_or_ne i idx with rfl | hne
+  · rw [readPacked_writePacked_self _ _ _ _ _ hval, Function.update_self]
+  · rw [readPacked_writePacked_of_ne hw _ hne, Function.update_of_ne hne, hf]
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

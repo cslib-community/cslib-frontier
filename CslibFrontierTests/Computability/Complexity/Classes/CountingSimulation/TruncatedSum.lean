@@ -34,7 +34,7 @@ def build (q : ℕ × ℕ) : ℕ × ℕ × ℕ × DescribedNetwork (List ℕ) :=
   (q.1 + 1, q.1 + 1, 0, ⟨0, []⟩)
 
 theorem build_polyTime :
-    ComputableInPolyTime build (encPair encUnary encNat) (encTrunc (encList encNat)) := by
+    ComputableInPolyTime build (encProd encUnary encNat) (encTrunc (encList encNat)) := by
   unfold build
   fun_prop
 

@@ -95,8 +95,8 @@ structure AssignmentRecord where
 
 /-- Unary indices, then the clause and the label as lists of binary literals. -/
 enc_structure encAssignmentRecord : AssignmentRecord where
-  clause : encUnary, pos : encUnary, lits : (encList (encPair encNat encBool)),
-  label : (encList (encPair encNat encBool))
+  clause : encUnary, pos : encUnary, lits : (encList (encProd encNat encBool)),
+  label : (encList (encProd encNat encBool))
 
 attribute [fun_prop] encAssignmentRecord_clause_polyTime encAssignmentRecord_pos_polyTime
   encAssignmentRecord_lits_polyTime encAssignmentRecord_label_polyTime
@@ -318,7 +318,7 @@ theorem length_sub_countUnsat_le_indepNum_assignmentGraph {φ : CNF ℕ}
       φ[i].eval σ = true → clusterLabel φ[i] k = φ[i].map fun l => (l.1, σ l.1) := by
     intro i
     by_cases hs : φ[i].eval σ = true
-    · have h3i := h3 _ (List.getElem_mem i.2)
+    · have h3i := h3 _ (List.getElem_mem i.isLt)
       obtain ⟨k, hkl, hk⟩ := List.getElem_of_mem (map_mem_clauseAssignments h3i hs)
       exact ⟨k, hkl.trans_le (length_clauseAssignments_le h3i),
         fun _ => (clusterLabel_eq_getElem hkl).trans hk⟩
@@ -327,7 +327,7 @@ theorem length_sub_countUnsat_le_indepNum_assignmentGraph {φ : CNF ℕ}
   let r : Fin φ.length → AssignmentRecord :=
     fun i => ⟨i, K i, φ[i], clusterLabel φ[i] (K i)⟩
   have hr : ∀ i, r i ∈ assignmentRecords φ :=
-    fun i => mem_assignmentRecords.2 ⟨i, i.2, K i, hK7 i, rfl⟩
+    fun i => mem_assignmentRecords.2 ⟨i, i.isLt, K i, hK7 i, rfl⟩
   have hinj : Function.Injective fun i => recordVertex (r i) :=
     fun i j h => Fin.ext (Nat.pair_eq_pair.1 h).1
   set T : Finset (Fin φ.length) := Finset.univ.filter fun j : Fin φ.length => φ[j].eval σ = true
@@ -478,7 +478,7 @@ theorem indepNum_assignmentGraph {φ : CNF ℕ} (h3 : ∀ c ∈ φ, c.length ≤
 /-- Encoding of a literal `(x, b)` over `ℕ`: the variable index `x` in little-endian binary
 (`encNat`), framed, followed by the polarity bit `b` (`encBool`). -/
 private abbrev encLit : Literal ℕ ↪ List Bool :=
-  encPair encNat encBool
+  encProd encNat encBool
 
 private theorem computableInPolyTime_assignLits (bs : List Bool) :
     ComputableInPolyTime (fun c : Clause ℕ => assignLits c bs) (encList encLit)

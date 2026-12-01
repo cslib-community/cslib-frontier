@@ -43,17 +43,17 @@ open Turing.MultiTapeTM
 
 /-- Pad a framed word to `2 * bound + 1` bits when it fits. Longer words are not truncated. -/
 def padWord (bound : ℕ) (word : List Bool) : List Bool :=
-  frame word ++ List.replicate (2 * (bound - word.length)) false
+  delimit word ++ List.replicate (2 * (bound - word.length)) false
 
 /-- Padding never identifies distinct words, even when their bounds differ. -/
 theorem word_eq_of_padWord_eq {bound bound' : ℕ} {word word' : List Bool}
     (h : padWord bound word = padWord bound' word') : word = word' :=
-  (frame_append_inj h).1
+  (delimit_append_inj h).1
 
 /-- Every word within the supplied bound has the same padded length. -/
 theorem length_padWord {bound : ℕ} {word : List Bool} (h : word.length ≤ bound) :
     (padWord bound word).length = 2 * bound + 1 := by
-  simp only [padWord, List.length_append, length_frame, List.length_replicate]
+  simp only [padWord, List.length_append, length_delimit, List.length_replicate]
   lia
 
 /-- Concatenating bounded, padded words has a length determined solely by their count. -/

@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Nat.ModEq
+import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
+import Mathlib.Algebra.Order.Ring.GeomSum
 
 /-!
 # Dividing repeatedly by a power and quotient-remainder arithmetic
@@ -21,11 +23,14 @@ and exact quotient identities for division by `m` with remainder strictly below 
 ## Main results
 
 * `Nat.le_div_pow_of_mul_pow_le`: lower bound on `n / b ^ j` when `a * b ^ d ≤ n` and `j ≤ d`.
+* `Nat.sum_range_le_of_pow_mul_le`: a geometric bound for nonnegative integer terms.
 * `Nat.mul_div_pow_succ_le`: `b * (n / b ^ (j + 1)) ≤ n / b ^ j`.
 * `Nat.mul_div_le_mul_of_le_mul`: a bound `c ≤ L * d` gives `c * (v / d) ≤ L * v`.
 * `Nat.mul_add_div_of_lt`, `Nat.add_mul_div_of_lt`: dividing `k * m + i` or `i + k * m` by `m`
   when `i < m` yields `k`.
 * `Nat.mul_add_div_fin`: the same for `i : Fin m`.
+* `Nat.add_sub_one_div_eq_ite`: the ceiling `(a + b - 1) / b` is `a / b`, plus one when `b` does
+  not divide `a`.
 * `Nat.eq_of_add_mul_eq`: `a + b * W = a' + b' * W` with `a, a' < W` forces `a = a'` and `b = b'`.
 * `Nat.add_sub_mod_mod_eq_ite`: difference of remainders modulo `d`, in the form
   `(a + d - b % d) % d`.
@@ -51,6 +56,19 @@ theorem le_div_pow_of_mul_pow_le {a b d j n : ℕ} (hb : 0 < b) (hj : j ≤ d) (
   rw [Nat.le_div_iff_mul_le (Nat.pow_pos hb)]
   exact Nat.le_trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hb hj)) h
 
+/-- When `b ^ (i + d) * f i ≤ c` on the range, compare the sum with the geometric series
+starting at `c / b ^ d`. -/
+theorem sum_range_le_of_pow_mul_le {b c n d : ℕ} {f : ℕ → ℕ} (hb : 2 ≤ b)
+    (h : ∀ i < n, b ^ (i + d) * f i ≤ c) :
+    ∑ i ∈ Finset.range n, f i ≤ (c / b ^ d) * b / (b - 1) := by
+  calc
+    _ ≤ ∑ i ∈ Finset.range n, c / b ^ d / b ^ i := by
+      refine Finset.sum_le_sum fun i hi => ?_
+      rw [Nat.div_div_eq_div_mul, mul_comm (b ^ d), ← pow_add,
+        Nat.le_div_iff_mul_le (Nat.pow_pos (by omega)), mul_comm (f i)]
+      exact h i (Finset.mem_range.mp hi)
+    _ ≤ _ := Nat.geom_sum_le hb _ _
+
 /-- Dividing by one more power of `b`: `b (n / b ^ (j + 1)) ≤ n / b ^ j`. -/
 theorem mul_div_pow_succ_le (n b j : ℕ) : b * (n / b ^ (j + 1)) ≤ n / b ^ j := by
   rw [Nat.pow_succ, ← Nat.div_div_eq_div_mul]
@@ -64,6 +82,19 @@ theorem mul_add_div_of_lt (k : ℕ) {i m : ℕ} (hi : i < m) : (k * m + i) / m =
 /-- Dividing `i + k * m` by `m` when `i < m` yields `k`. -/
 theorem add_mul_div_of_lt (k : ℕ) {i m : ℕ} (hi : i < m) : (i + k * m) / m = k := by
   rw [Nat.add_mul_div_right _ _ (Nat.zero_lt_of_lt hi), Nat.div_eq_of_lt hi, Nat.zero_add]
+
+/-- Rounding `a / b` up adds one exactly when `b` does not divide `a`. -/
+theorem add_sub_one_div_eq_ite {a b : ℕ} (hb : 0 < b) :
+    (a + b - 1) / b = a / b + if 0 < a % b then 1 else 0 := by
+  have hd := Nat.div_add_mod a b
+  have hm := Nat.mod_lt a hb
+  have e : a + b - 1 = (a % b + b - 1) + b * (a / b) := by omega
+  rw [e, Nat.add_mul_div_left _ _ hb]
+  by_cases h : 0 < a % b
+  · have h1 : (a % b + b - 1) / b = 1 := Nat.div_eq_of_lt_le (by omega) (by omega)
+    simp only [h1, h, ↓reduceIte]; omega
+  · have h0 : (a % b + b - 1) / b = 0 := Nat.div_eq_of_lt (by omega)
+    simp only [h0, h, ↓reduceIte]; omega
 
 /-- Division with remainder by `W` is unique: `a + b * W = a' + b' * W` with `a, a' < W` forces
 `a = a'` and `b = b'`. -/
@@ -109,14 +140,11 @@ theorem sum_range_mul_ite_mod {M : Type*} [AddCommMonoid M] (n : ℕ) {i ℓ : �
     (F : ℕ → M) :
     ∑ q ∈ Finset.range (n * ℓ), (if q % ℓ = i then F q else 0) =
       ∑ k ∈ Finset.range n, F (k * ℓ + i) := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [Nat.succ_mul, Finset.sum_range_add, ih, Finset.sum_range_succ]
-    congr 1
-    have hmod (j : ℕ) (hj : j ∈ Finset.range ℓ) : (n * ℓ + j) % ℓ = j := by
-      rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt (Finset.mem_range.mp hj)]
-    rw [Finset.sum_congr rfl fun j hj => by rw [hmod j hj]]
-    simp [hi]
+  rw [Finset.sum_range_mul_blocks]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  let r₀ : Fin ℓ := ⟨i, hi⟩
+  have hmod (r : Fin ℓ) : (k * ℓ + r.val) % ℓ = i ↔ r = r₀ := by
+    rw [Nat.mul_comm k ℓ, Nat.mul_add_mod, Nat.mod_eq_of_lt r.isLt, Fin.ext_iff]
+  simp only [hmod, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, r₀]
 
 end Nat

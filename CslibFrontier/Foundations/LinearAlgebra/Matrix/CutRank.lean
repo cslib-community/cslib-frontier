@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtendBlock
 public import Mathlib.Data.Set.Card
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
@@ -41,8 +41,6 @@ columns. Cut ranks of a symmetric matrix are symmetric under complementation.
   and columns `T`.
 * `Matrix.cutRank`: the cut rank `M.cutRank X`, the rank of the block of `M` with rows `X` and
   columns `Xᶜ`.
-* `Matrix.extendBlock`: the square matrix `extendBlock f g R` carrying `R` on the rows `f` and the
-  columns `g`.
 
 ## Main results
 
@@ -82,9 +80,9 @@ section BlockRank
 variable (M : Matrix m n K)
 
 /-- Block ranks are ranks of submatrices. -/
-theorem blockRank_eq_rank [Finite m] (S : Set m) (T : Set n) [Fintype T] :
+theorem blockRank_eq_rank [Finite m] (S : Set m) (T : Set n) [Finite T] :
     M.blockRank S T = (M.submatrix ((↑) : S → m) ((↑) : T → n)).rank :=
-  (rank_eq_finrank_span_row _).symm
+  finrank_span_range_row _
 
 /-- Restricting the columns of a block maps its row space onto the row space of the smaller
 block. -/
@@ -106,7 +104,7 @@ theorem blockRank_mono_left [Finite n] {S S' : Set m} (T : Set n) (h : S' ⊆ S)
     M.blockRank S' T ≤ M.blockRank S T := by
   refine Submodule.finrank_mono (span_mono ?_)
   rintro _ ⟨i, rfl⟩
-  exact ⟨⟨i, h i.2⟩, rfl⟩
+  exact ⟨⟨i, h i.property⟩, rfl⟩
 
 /-- A sub-block has at most the rank of the block. -/
 theorem blockRank_mono [Finite n] {S S' : Set m} {T T' : Set n} (hS : S' ⊆ S) (hT : T' ⊆ T) :
@@ -132,8 +130,8 @@ theorem blockRank_le_add_ncard_sdiff [Finite m] [Finite n] {S S' : Set m} (T : S
       · exact Or.inl ⟨⟨i, hi'⟩, rfl⟩
       · exact Or.inr ⟨⟨i, hi, hi'⟩, rfl⟩
     · rintro (⟨i, rfl⟩ | ⟨i, rfl⟩)
-      · exact ⟨⟨i, h i.2⟩, rfl⟩
-      · exact ⟨⟨i, i.2.1⟩, rfl⟩
+      · exact ⟨⟨i, h i.property⟩, rfl⟩
+      · exact ⟨⟨i, i.property.1⟩, rfl⟩
   have h₁ := Submodule.finrank_add_le_finrank_add_finrank
     (span K (range (M.submatrix ((↑) : S' → m) ((↑) : T → n)).row))
     (span K (range (M.submatrix ((↑) : ↥(S \ S') → m) ((↑) : T → n)).row))
@@ -146,7 +144,7 @@ theorem blockRank_le_add_ncard_sdiff [Finite m] [Finite n] {S S' : Set m} (T : S
 theorem blockRank_congr {M M' : Matrix m n K} {S : Set m} {T : Set n}
     (h : ∀ i ∈ S, ∀ j ∈ T, M i j = M' i j) : M.blockRank S T = M'.blockRank S T := by
   have : M.submatrix ((↑) : S → m) ((↑) : T → n) = M'.submatrix (↑) (↑) :=
-    Matrix.ext fun i j => h i i.2 j j.2
+    Matrix.ext fun i j => h i i.property j j.property
   rw [blockRank, blockRank, this]
 
 /-- Row rank equals column rank: transposing a matrix transposes its blocks. -/
@@ -191,7 +189,7 @@ theorem add_blockRank_le_of_disjoint [Finite n] {S S₁ S₂ : Set m} {T T₁ T�
     induction hv using Submodule.span_induction with
     | mem x hx =>
       obtain ⟨i, rfl⟩ := hx
-      exact hM i i.2 j j.2 hj
+      exact hM i i.property j j.property hj
     | zero => rfl
     | add _ _ _ _ hx hy => simp [hx, hy]
     | smul _ _ _ hx => simp [hx]
@@ -205,9 +203,9 @@ theorem add_blockRank_le_of_disjoint [Finite n] {S S₁ S₂ : Set m} {T T₁ T�
   rw [blockRank, blockRank, ← hsum]
   refine Submodule.finrank_mono (sup_le (span_mono ?_) (span_mono ?_))
   · rintro _ ⟨i, rfl⟩
-    exact ⟨⟨i, h₁ i.2⟩, rfl⟩
+    exact ⟨⟨i, h₁ i.property⟩, rfl⟩
   · rintro _ ⟨i, rfl⟩
-    exact ⟨⟨i, h₂ i.2⟩, rfl⟩
+    exact ⟨⟨i, h₂ i.property⟩, rfl⟩
 
 end BlockRank
 
@@ -216,7 +214,7 @@ section CutRank
 variable (M : Matrix ι ι K)
 
 /-- Cut ranks are ranks of submatrices. -/
-theorem cutRank_eq_rank [Finite ι] (X : Set ι) [Fintype ↥Xᶜ] :
+theorem cutRank_eq_rank [Finite ι] (X : Set ι) :
     M.cutRank X = (M.submatrix ((↑) : X → ι) ((↑) : ↥Xᶜ → ι)).rank :=
   M.blockRank_eq_rank X Xᶜ
 
@@ -277,45 +275,6 @@ theorem dotProduct_mulVec_self_eq_add {R : Type*} [CommRing R] [Fintype ι] (Q :
           Set.domRestrict_apply, Finset.mul_sum, mul_add, add_mul, Finset.sum_add_distrib,
           ← mul_assoc, hswap]
         ring
-
-/-- The square matrix that carries `R` on the rows `f` and the columns `g`, and vanishes
-elsewhere. For injective `f` and `g` its quadratic form is the bilinear form of `R`
-(`Matrix.dotProduct_mulVec_self_eq_of_submatrix`). -/
-noncomputable def extendBlock {α : Type*} [Zero α] (f : κ → ι) (g : κ' → ι)
-    (R : Matrix κ κ' α) : Matrix ι ι α :=
-  Matrix.of (Function.extend f (fun a => Function.extend g (R a) 0) 0)
-
-section ExtendBlock
-
-variable {α : Type*} [Zero α] {f : κ → ι} {g : κ' → ι}
-
-/-- For injective `f` and `g`, the entry of `extendBlock f g R` at `(f a, g b)` is `R a b`. -/
-theorem extendBlock_apply_apply (hf : Function.Injective f) (hg : Function.Injective g)
-    (R : Matrix κ κ' α) (a : κ) (b : κ') : extendBlock f g R (f a) (g b) = R a b := by
-  simp only [extendBlock, of_apply, hf.extend_apply, hg.extend_apply]
-
-/-- For injective `f` and `g`, the block of `extendBlock f g R` on the rows `f` and the columns
-`g` is `R`. -/
-theorem submatrix_extendBlock (hf : Function.Injective f) (hg : Function.Injective g)
-    (R : Matrix κ κ' α) : (extendBlock f g R).submatrix f g = R :=
-  Matrix.ext fun a b => extendBlock_apply_apply hf hg R a b
-
-/-- `extendBlock f g R` vanishes at `(i, j)` when `i` is not in the range of `f` or `j` is not in
-the range of `g`. -/
-theorem extendBlock_eq_zero (R : Matrix κ κ' α) {i j : ι} (h : i ∉ Set.range f ∨ j ∉ Set.range g) :
-    extendBlock f g R i j = 0 := by
-  classical
-  simp only [extendBlock, of_apply]
-  rcases h with h | h
-  · rw [Function.extend_apply' _ _ _ h]
-    rfl
-  · by_cases hi : ∃ a, f a = i
-    · rw [Function.extend_def, dite_eq_left hi, Function.extend_apply' _ _ _ h]
-      rfl
-    · rw [Function.extend_apply' _ _ _ hi]
-      rfl
-
-end ExtendBlock
 
 /-- **A bilinear form as a quadratic form.** If `M` carries `R` on the rows `f` and the columns `g`
 and vanishes elsewhere, the quadratic form of `M` at `v` is the bilinear form of `R` at the parts
