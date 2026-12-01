@@ -24,10 +24,11 @@ Concrete `ZMod 11` pairing tests reusing `CslibFrontierTests.Crypto.PrimeFieldGr
    exact aggregation equality across distinct quorums `{0, 1}` and `{1, 2}`, and partial-signature
    corruption detection (`blsVerifyPartial_tamper_false`, `blsAggregateSig_tampered_ne`).
 3. `(3, 5)`-threshold BLS (`threshold = 2`, `n = 5`) over `ZMod 11`: quorum independence between
-   `{0, 2, 4}` and `{1, 3, 4}`, `2`-threshold key-share secrecy (`dealBLSKeys_threshold_secrecy`,
-   `dealBLSKeys_vk_uniform`), and algebraic share simulation (`blsPartialSig_of_agg_and_shares`).
+   `{0, 2, 4}` and `{1, 3, 4}`, `2`-threshold verification-key privacy
+   (`dealBLSKeys_vk_indistinguishable`), and algebraic share simulation
+   (`blsPartialSig_of_agg_and_shares`).
 4. Explicit rogue-key attack witness over `ZMod 11` (`rogueKeyForge` for `pkHonest = 5`,
-   `skAdv = 3`, `hm = 8`, yielding `rogueKeyPK = 9` and valid signature `2`).
+   `skAdv = 3`, `hm = 8`, yielding `rogueKeyPK = 9` and valid signature `blsSign 3 8 = 2`).
 -/
 
 @[expose] public section
@@ -160,7 +161,14 @@ theorem threshold35_quorum_and_privacy_zmod11 :
             (dealBLSKeys (P := testPairing) (desc := d11) params35 c 6).vk i) =
         (PMF.uniformOfFintype (Shamir.Randomness params35)).map
           (fun c (i : ({0, 3} : Finset (Fin 5))) =>
-            (dealBLSKeys (P := testPairing) (desc := d11) params35 c 9).vk i) := by
+            (dealBLSKeys (P := testPairing) (desc := d11) params35 c 9).vk i) ∧
+      σ 4 =
+        (Lagrange.basis (Finset.insertNone ({0, 3} : Finset (Fin 5)))
+              params35.pointOrZero none).eval (params35.point 4) •
+            blsSign (P := testPairing) (desc := d11) 6 7 +
+          ∑ l ∈ ({0, 3} : Finset (Fin 5)),
+            (Lagrange.basis (Finset.insertNone ({0, 3} : Finset (Fin 5)))
+                params35.pointOrZero (some l)).eval (params35.point 4) • σ l := by
   have hauthA : Shamir.authorized params35 {0, 2, 4} := by
     change params35.threshold < ({0, 2, 4} : Finset (Fin 5)).card
     decide
@@ -176,18 +184,21 @@ theorem threshold35_quorum_and_privacy_zmod11 :
       hauthA hauthB 7 _ _ (fun i _ => hpart i) (fun i _ => hpart i),
     blsVerify_blsAggregateSig (P := testPairing) (desc := d11) params35 coeffs35 6 hauthA 7 _
       (fun i _ => hpart i),
-    dealBLSKeys_vk_uniform (P := testPairing) (desc := d11) params35 {0, 3} (by decide) 6 9⟩
+    dealBLSKeys_vk_indistinguishable (P := testPairing) (desc := d11) params35 {0, 3}
+      (by decide) 6 9,
+    blsPartialSig_of_agg_and_shares (P := testPairing) (desc := d11) params35 coeffs35 6
+      (by decide) 4 7⟩
 
 theorem rogueKey_attack_zmod11 :
     let pkHonest : testPairing.G₁.Carrier d11 := (5 : ZMod 11)
     let pkRogue := rogueKeyPK (P := testPairing) (desc := d11) pkHonest 3
-    let sigRogue := rogueKeySig (P := testPairing) (desc := d11) 3 8
+    let sigRogue := blsSign (P := testPairing) (desc := d11) 3 8
     naiveMultisigVerify pkHonest pkRogue 8 sigRogue = true ∧
       pkRogue = (9 : ZMod 11) ∧ sigRogue = (2 : ZMod 11) := by
   refine ⟨rogueKeyForge (P := testPairing) (desc := d11) (5 : ZMod 11) 3 8, ?_, ?_⟩
   · simp only [rogueKeyPK, blsPubKey, smul_eq_mul, mul_one]
     decide
-  · simp only [rogueKeySig, blsSign, smul_eq_mul]
+  · simp only [blsSign, smul_eq_mul]
     decide
 
 end CslibFrontierTests.Crypto.ThresholdBLS

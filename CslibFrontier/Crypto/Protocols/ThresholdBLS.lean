@@ -35,14 +35,14 @@ Section 22.5.2), and the rogue-key attack against naive additive BLS multi-signa
      produce the exact same aggregate signature `blsSign sk hm`.
    - **Tampering shift (`blsAggregateSig_tampered_ne`):** corrupting one share `i₀ ∈ S` by `δ ≠ 0`
      produces a distinct aggregate signature because `lagrangeWeightAtZero ≠ 0`.
-   - **Threshold secrecy & share simulation (`dealBLSKeys_threshold_secrecy`,
-     `dealBLSKeys_vk_uniform`, `blsPartialSig_of_agg_and_shares`):** any `≤ t` shares are
-     uniformly distributed independent of `sk`, and every partial signature is a fixed Lagrange
+   - **Verification-key privacy & share simulation (`dealBLSKeys_vk_indistinguishable`,
+     `blsPartialSig_of_agg_and_shares`):** any `≤ t` verification key shares have identical
+     distributions across secret keys, and every partial signature is a fixed Lagrange
      combination of `blsSign sk hm` and any `t` shares.
-3. **Rogue-Key Attack (`naiveMultisigVerify`, `rogueKeyPK`, `rogueKeySig`, `rogueKeyForge`):**
+3. **Rogue-Key Attack (`naiveMultisigVerify`, `rogueKeyPK`, `rogueKeyForge`):**
    without proofs-of-possession, an adversary observing honest public key `pkHonest` (without
-   knowing its secret key) registers `skAdv • g₁ - pkHonest` and forges valid naive aggregate
-   signatures on any message hash `hm`.
+   knowing its secret key) registers `skAdv • g₁ - pkHonest`, and an ordinary `blsSign skAdv hm`
+   passes `naiveMultisigVerify` on any message hash `hm`.
 
 ## Scope
 
@@ -281,21 +281,10 @@ theorem blsAggregateSig_tampered_ne [DecidableEq Party]
     add_eq_left.mp heq
   exact hδ (smul_eq_zero.mp hsmul |>.resolve_left hlam)
 
-/-- Information-theoretic `t`-threshold secrecy of secret key shares: for any coalition `I` with
-`I.card ≤ params.threshold`, the restricted secret-key shares under uniform polynomial randomness
-are uniformly distributed on `I → ZMod q`, independent of `sk`. -/
-theorem dealBLSKeys_threshold_secrecy [DecidableEq Party]
-    (params : Shamir.Params (ZMod (P.G₀.order desc)) Party) (I : Finset Party)
-    (hI : I.card ≤ params.threshold) (sk : ZMod (P.G₀.order desc)) :
-    (PMF.uniformOfFintype (Shamir.Randomness params)).map
-        (fun coeffs (i : I) => Shamir.share params coeffs sk i) =
-      PMF.uniformOfFintype (I → ZMod (P.G₀.order desc)) :=
-  Shamir.uniformOfFintype_map_restrict_share params I hI sk
-
 /-- Information-theoretic `t`-threshold privacy of verification key shares: for any coalition `I`
 with `I.card ≤ params.threshold`, the restricted tuple `i ↦ (dealBLSKeys params coeffs sk).vk i`
 has the exact same distribution for any two secret keys `sk₁, sk₂`. -/
-theorem dealBLSKeys_vk_uniform
+theorem dealBLSKeys_vk_indistinguishable
     (params : Shamir.Params (ZMod (P.G₀.order desc)) Party) (I : Finset Party)
     (hI : I.card ≤ params.threshold) (sk₁ sk₂ : ZMod (P.G₀.order desc)) :
     (PMF.uniformOfFintype (Shamir.Randomness params)).map
@@ -311,8 +300,8 @@ theorem dealBLSKeys_vk_uniform
           (fun s (i : I) => blsPubKey (P := P) (desc := desc) (s i)) := by
     rw [PMF.map_comp]
     rfl
-  rw [hmap sk₁, hmap sk₂, dealBLSKeys_threshold_secrecy params I hI sk₁,
-    dealBLSKeys_threshold_secrecy params I hI sk₂]
+  rw [hmap sk₁, hmap sk₂, Shamir.uniformOfFintype_map_restrict_share params I hI sk₁,
+    Shamir.uniformOfFintype_map_restrict_share params I hI sk₂]
 
 /-- Algebraic partial-signature simulatability (Boldyreva PKC 2003; [BonehShoup2023],
 Section 22.5.2): given any `t` corrupt parties `L` (`params.threshold ≤ L.card`), any party `i`'s
@@ -355,20 +344,14 @@ theorem naiveMultisigVerify_honest (sk₁ sk₂ : ZMod (P.G₀.order desc))
     P.G₁.Carrier desc :=
   blsPubKey skAdv - pkHonest
 
-/-- Adversarial rogue signature on `hm` using only `skAdv` (without knowing `pkHonest`'s secret
-key): `skAdv • hm`. -/
-@[expose] def rogueKeySig (skAdv : ZMod (P.G₀.order desc)) (hm : P.G₀.Carrier desc) :
-    P.G₀.Carrier desc :=
-  blsSign skAdv hm
-
 /-- **Rogue-Key Attack against naive additive BLS multi-signatures:** for ANY honest public key
 `pkHonest` (whose secret key is unknown to the adversary) and any adversarial secret scalar `skAdv`,
-registering `rogueKeyPK pkHonest skAdv` allows `rogueKeySig skAdv hm` to pass `naiveMultisigVerify`
-on EVERY message hash `hm`. -/
+registering `rogueKeyPK pkHonest skAdv` allows an ordinary `blsSign skAdv hm` to pass
+`naiveMultisigVerify` on EVERY message hash `hm`. -/
 theorem rogueKeyForge (pkHonest : P.G₁.Carrier desc) (skAdv : ZMod (P.G₀.order desc))
     (hm : P.G₀.Carrier desc) :
-    naiveMultisigVerify pkHonest (rogueKeyPK pkHonest skAdv) hm (rogueKeySig skAdv hm) = true := by
-  rw [naiveMultisigVerify, rogueKeyPK, rogueKeySig, add_sub_cancel]
+    naiveMultisigVerify pkHonest (rogueKeyPK pkHonest skAdv) hm (blsSign skAdv hm) = true := by
+  rw [naiveMultisigVerify, rogueKeyPK, add_sub_cancel]
   exact blsVerify_blsSign skAdv hm
 
 end RogueKey
