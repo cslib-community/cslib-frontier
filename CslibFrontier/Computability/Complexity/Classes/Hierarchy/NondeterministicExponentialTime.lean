@@ -46,7 +46,7 @@ this separation; the lazy diagonal is run again with exponential certificates.
 
 The exponential lazy diagonal is the generic construction `Cslib.Complexity.Diagonal.lazyLanguage`
 with certificates of length `certLen k m = 2 ^ ((k + 1) * (m + 1))` on words of length `m`, the step
-budget `((frame y ++ v).length + 1) ^ 2` on the pair `(y, v)`, and the horizon
+budget `((delimit y ++ v).length + 1) ^ 2` on the pair `(y, v)`, and the horizon
 `horizon k m = 2 ^ ((k + 2) * (m + 1))`: the interval of a word `w` ends below `2 ^ horizon k P`,
 where `P = 2 * w.length + 1`.
 
@@ -103,15 +103,15 @@ def certLen (k m : ℕ) : ℕ := 2 ^ ((k + 1) * (m + 1))
 def horizon (k m : ℕ) : ℕ := 2 ^ ((k + 2) * (m + 1))
 
 /-- The machine described by `c`, run as a verifier on the pair `(y, v)` with the universal
-function for `((frame y ++ v).length + 1) ^ 2` steps, has halted with output `[true]`. -/
+function for `((delimit y ++ v).length + 1) ^ 2` steps, has halted with output `[true]`. -/
 def accepts : List Bool → List Bool → List Bool → Bool :=
-  Diagonal.lazyAccepts fun y v => ((frame y ++ v).length + 1) ^ 2
+  Diagonal.lazyAccepts fun y v => ((delimit y ++ v).length + 1) ^ 2
 
 /-- **The verifier of the exponential lazy diagonal** (`Cslib.Complexity.Diagonal.lazyVerifier`)
-with the budget `((frame y ++ v).length + 1) ^ 2` for the pair `(y, v)`, certificates of length
+with the budget `((delimit y ++ v).length + 1) ^ 2` for the pair `(y, v)`, certificates of length
 `certLen k` and horizon `horizon k`. -/
 def verifier (k : ℕ) : List Bool × List Bool → Bool :=
-  Diagonal.lazyVerifier (fun y v => ((frame y ++ v).length + 1) ^ 2) (certLen k) (horizon k)
+  Diagonal.lazyVerifier (fun y v => ((delimit y ++ v).length + 1) ^ 2) (certLen k) (horizon k)
 
 end ExpLazyDiagonal
 
@@ -120,7 +120,7 @@ open ExpLazyDiagonal
 /-- **The exponential lazy diagonal language** for `k`: the words `x` with a certificate of length
 `2 ^ ((k + 1) * (x.length + 2))` accepted by `Cslib.Complexity.ExpLazyDiagonal.verifier k`. -/
 def expLazyDiagonal (k : ℕ) : Set (List Bool) :=
-  Diagonal.lazyLanguage (fun y v => ((frame y ++ v).length + 1) ^ 2) (certLen k) (horizon k)
+  Diagonal.lazyLanguage (fun y v => ((delimit y ++ v).length + 1) ^ 2) (certLen k) (horizon k)
 
 /-! ### The lazy diagonal is not in `NTIME (2 ^ (k * n))` -/
 
@@ -143,12 +143,12 @@ private theorem exists_le_certLen (k c : ℕ) :
 /-- **The exponential lazy diagonal is not decidable in nondeterministic time
 `O(2 ^ (k * n))`** (`Cslib.Complexity.Diagonal.lazyLanguage_notMem_NTIME`): certificates of length
 `certLen k m` eventually suffice for a verifier of a problem in that class, and so do
-`((frame y ++ v).length + 1) ^ 2` simulated steps on the pair `(y, v)`. -/
+`((delimit y ++ v).length + 1) ^ 2` simulated steps on the pair `(y, v)`. -/
 theorem expLazyDiagonal_notMem_NTIME (k : ℕ) :
     expLazyDiagonal k ∉ NTIME encBits fun n => 2 ^ (k * n) :=
   Diagonal.lazyLanguage_notMem_NTIME (exists_le_certLen k)
     (fun c₂ => ⟨c₂, fun y v hy _ => by
-      simp only [encPair_apply, encBits_apply, List.length_append, length_frame, sq]
+      simp only [encPair_apply, encBits_apply, List.length_append, length_delimit, sq]
       exact Nat.mul_le_mul_right _ (by omega)⟩)
     fun _ => (Nat.lt_two_pow_self.le.trans
       (Nat.pow_le_pow_right Nat.one_lt_two.le
@@ -160,7 +160,7 @@ theorem expLazyDiagonal_notMem_NTIME (k : ℕ) :
 degree below `D`: polynomial in the description, the input and the certificate. -/
 private def accBound (D : ℕ) (q : List Bool × List Bool × List Bool) : ℕ :=
   ((q.1.length + 1) ^ D + q.2.1.length + q.2.2.length + 1) ^ 4 *
-    ((frame q.2.1 ++ q.2.2).length + 1) ^ 4
+    ((delimit q.2.1 ++ q.2.2).length + 1) ^ 4
 
 /-- The binary length of the clock is linear in the length of the simulated word. -/
 private theorem length_encNat_sq_le (W : ℕ) : (encNat ((W + 1) ^ 2)).length ≤ 2 * (W + 1) := by
@@ -173,15 +173,15 @@ private theorem exists_computableInO_accepts : ∃ D, ComputableInO
     (fun q : List Bool × List Bool × List Bool => accepts q.1 q.2.1 q.2.2)
     (encPair encBits (encPair encBits encBits)) encBool (accBound D) (accBound D) := by
   obtain ⟨D, h⟩ := Diagonal.exists_computableInO_lazyAccepts
-    (fun y v => ((frame y ++ v).length + 1) ^ 2) 0
+    (fun y v => ((delimit y ++ v).length + 1) ^ 2) 0
     (timeConstructible_succ_sq.computableInO.comp
       ((ComputableInO.snd encBits (encPair encBits encBits)).of_enc_eq fun _ => rfl))
     (fun y v => by
-      have := length_encNat_sq_le (frame y ++ v).length
-      simp only [List.length_append, length_frame] at this ⊢; omega)
+      have := length_encNat_sq_le (delimit y ++ v).length
+      simp only [List.length_append, length_delimit] at this ⊢; omega)
     (fun _ _ => Nat.one_le_pow _ _ (Nat.succ_pos _))
   have e q : accBound D q = ((q.1.length + 1) ^ D + q.2.1.length + q.2.2.length + 1) ^ 4 *
-      (((frame q.2.1 ++ q.2.2).length + 1) ^ 2) ^ 2 := by rw [accBound, ← pow_mul]
+      (((delimit q.2.1 ++ q.2.2).length + 1) ^ 2) ^ 2 := by rw [accBound, ← pow_mul]
   exact ⟨D, (h.mono_le (fun q => (e q).ge) (fun q => (e q).ge)).of_enc_eq fun _ => rfl⟩
 
 /-- The brute force at the end of an interval runs within time exponential in the description,
@@ -197,7 +197,7 @@ private theorem exists_computableInO_brute (k : ℕ) : ∃ K, ComputableInO
   have hpoly : PolyBounded
       (fun q : List Bool × List Bool × List Bool =>
         (encPair encBits (encPair encBits encBits) q).length) (accBound D) := by
-    growth_poly [length_frame]
+    growth_poly [length_delimit]
   set encQ := encPair encBits encBits
   obtain ⟨K₀, hsearch⟩ := Diagonal.exists_computableInO_lazyBrute
     (hacc.computableInPolyTime hpoly hpoly)
@@ -256,7 +256,7 @@ private theorem exists_computableInO_verifier (k : ℕ) :
           cheap k p + accBound D (undelimit (undelimit p.1), p.1 ++ [false], p.2)
         else (cheap k p + if Nat.size p.1.length ≤ horizon k (2 * (undelimit p.1).length + 1) then
           cheap k p + 2 ^ (K * ((encPair encBits encBits (undelimit (undelimit p.1),
-            frame (undelimit p.1))).length + certLen k (2 * (undelimit p.1).length + 1)))
+            delimit (undelimit p.1))).length + certLen k (2 * (undelimit p.1).length + 1)))
           else cheap k p))
         else cheap k p) S := by
   obtain ⟨D, hacc⟩ := exists_computableInO_accepts
@@ -265,7 +265,7 @@ private theorem exists_computableInO_verifier (k : ℕ) :
     (fun z : List Bool => (k + 2) * (z.length + 1)) encBits encUnary)
     |>.exists_computableInO_unary_two_pow
   have hE := hE₀.comp (by fun_prop : ComputableInO (fun p : List Bool × List Bool =>
-    frame (undelimit p.1)) (encPair encBits encBits) encBits _ _)
+    delimit (undelimit p.1)) (encPair encBits encBits) encBits _ _)
   -- the numeric facts about the tests
   have hfacts (p : List Bool × List Bool) : (encPair encBits encBits p).length + 1 ≤ cheap k p ∧
       (2 * (encPair encBits encBits p).length + 4 +
@@ -288,14 +288,14 @@ private theorem exists_computableInO_verifier (k : ℕ) :
     have hn : p.1.length ≤ (encPair encBits encBits p).length := by enc_len
     have : (4 + 2 * CE) * (cheap k p + 1) =
         3 * cheap k p + (2 * CE + 1) * cheap k p + (4 + 2 * CE) := by ring
-    simp only [length_frame, encBits_apply]; omega
+    simp only [length_delimit, encBits_apply]; omega
   obtain ⟨_, _, _, hc₀, hc₁', hc₂'⟩ := Diagonal.exists_computableInO_lazyTests (H := horizon k)
-    (hE'.of_enc_eq fun p => by simp only [Function.comp_apply, horizon, length_frame])
+    (hE'.of_enc_eq fun p => by simp only [Function.comp_apply, horizon, length_delimit])
     (fun p => (hfacts p).1) (fun p => (hfacts p).2.1)
   obtain ⟨S, h⟩ := Diagonal.exists_computableInO_lazyVerifier
-    (β := fun y v => ((frame y ++ v).length + 1) ^ 2)
+    (β := fun y v => ((delimit y ++ v).length + 1) ^ 2)
     (L := certLen k) (H := horizon k) hacc hbrute hc₀ hc₁' hc₂' (fun p => (hfacts p).1)
-  exact ⟨D, K, S, by simpa only [verifier, length_frame] using h⟩
+  exact ⟨D, K, S, by simpa only [verifier, length_delimit] using h⟩
 
 /-- `2 ^ a ≤ 2 ^ b * 2 ^ c` whenever `a ≤ c + b`. -/
 private theorem two_pow_le_two_pow_mul {a b c : ℕ} (h : a ≤ c + b) : 2 ^ a ≤ 2 ^ b * 2 ^ c := by
@@ -361,8 +361,8 @@ theorem expLazyDiagonal_mem_NTIME (k : ℕ) :
       (hCD _).trans (Nat.mul_le_mul_left _ ((of_decide_eq_true h₀).trans (length_undelimit_le x)))
     have hb : ((undelimit (undelimit x)).length + 1) ^ D + (n + 1) + V + 1 ≤ (CD + 3) * V :=
       LazyDiagonal.acceptance_input_bound hD (by omega)
-    have hw : (frame (x ++ [false])).length + V + 1 ≤ 3 * V := by
-      simp only [length_frame, List.length_append, List.length_singleton, ← hn]; omega
+    have hw : (delimit (x ++ [false])).length + V + 1 ≤ 3 * V := by
+      simp only [length_delimit, List.length_append, List.length_singleton, ← hn]; omega
     calc accBound D (undelimit (undelimit x), x ++ [false], v)
         ≤ ((CD + 3) * V) ^ 4 * (3 * V) ^ 4 := by
           simp only [accBound, List.length_append, List.length_singleton, hv', ← hn]
@@ -375,7 +375,7 @@ theorem expLazyDiagonal_mem_NTIME (k : ℕ) :
   clear_value B₀ A₁ A₂ A₃ M V
   -- the brute force, at the end of an interval
   have hbrute (h₁ : ¬Nat.size (n + 1) ≤ horizon k (2 * (undelimit x).length + 1)) :
-      2 ^ (K * ((encPair encBits encBits (undelimit (undelimit x), frame (undelimit x))).length +
+      2 ^ (K * ((encPair encBits encBits (undelimit (undelimit x), delimit (undelimit x))).length +
         certLen k (2 * (undelimit x).length + 1))) ≤ n + 1 + 2 ^ B₀ := by
     set P := 2 * (undelimit x).length + 1
     have hE : 2 ^ horizon k P ≤ n + 1 := not_lt.mp ((Nat.size_le).not.mp h₁)
@@ -383,15 +383,15 @@ theorem expLazyDiagonal_mem_NTIME (k : ℕ) :
     have hPc : P + 1 ≤ certLen k P :=
       Nat.lt_two_pow_self.le.trans
         (Nat.pow_le_pow_right Nat.one_lt_two.le (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)))
-    have hlen : (encPair encBits encBits (undelimit (undelimit x), frame (undelimit x))).length +
+    have hlen : (encPair encBits encBits (undelimit (undelimit x), delimit (undelimit x))).length +
         certLen k P ≤ 3 * certLen k P := by enc_len
     have hKmul : K * ((encPair encBits encBits (undelimit (undelimit x),
-      frame (undelimit x))).length +
+      delimit (undelimit x))).length +
         certLen k P) ≤ 3 * K * certLen k P :=
       (Nat.mul_le_mul_left _ hlen).trans_eq (by ring)
     rcases le_or_gt (3 * K) (2 ^ (P + 1)) with hK | hK
     · have hle : K * ((encPair encBits encBits (undelimit (undelimit x),
-        frame (undelimit x))).length +
+        delimit (undelimit x))).length +
           certLen k P) ≤ horizon k P :=
         calc _ ≤ 3 * K * certLen k P := hKmul
           _ ≤ 2 ^ (P + 1) * certLen k P := Nat.mul_le_mul_right _ hK
@@ -399,7 +399,7 @@ theorem expLazyDiagonal_mem_NTIME (k : ℕ) :
               rw [certLen, horizon, ← pow_add, Nat.add_comm (P + 1), ← Nat.succ_mul]
       exact ((Nat.pow_le_pow_right Nat.one_lt_two.le hle).trans hE).trans (Nat.le_add_right _ _)
     · have hle : K * ((encPair encBits encBits (undelimit (undelimit x),
-        frame (undelimit x))).length +
+        delimit (undelimit x))).length +
           certLen k P) ≤ B₀ :=
         calc _ ≤ 3 * K * certLen k P := hKmul
           _ ≤ B₀ := by

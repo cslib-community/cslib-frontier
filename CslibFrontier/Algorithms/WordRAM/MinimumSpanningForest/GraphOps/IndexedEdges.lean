@@ -90,6 +90,19 @@ theorem HoldsIndexedEdges.congr {n : ℕ} {base : ℕ} {es : List (IndexedEdge n
   exact ⟨(heq _ (by omega) (by omega)).trans hu, (heq _ (by omega) (by omega)).trans hv,
     (heq _ (by omega) (by omega)).trans hw, (heq _ (by omega) (by omega)).trans hid⟩
 
+/-- Appends two contiguous stride-4 `HoldsIndexedEdges` regions. -/
+theorem holdsIndexedEdges_append {n : ℕ} {base : ℕ} {xs ys : List (IndexedEdge n)}
+    {mem : ℕ → ℕ} (hx : HoldsIndexedEdges base xs mem)
+    (hy : HoldsIndexedEdges (base + 4 * xs.length) ys mem) :
+    HoldsIndexedEdges base (xs ++ ys) mem := by
+  intro i hi
+  by_cases hlt : i < xs.length
+  · simpa [List.getElem_append_left hlt] using hx i hlt
+  · have hge : xs.length ≤ i := Nat.le_of_not_lt hlt
+    have hlt2 : i - xs.length < ys.length := by rw [List.length_append] at hi; omega
+    simpa [List.getElem_append_right hge, show base + 4 * xs.length + 4 * (i - xs.length) =
+      base + 4 * i by omega] using hy (i - xs.length) hlt2
+
 /-- Reconstructs a length-`m` list of `IndexedEdge n` values satisfying `HoldsIndexedEdges` from
 pointwise endpoint bounds `< n` in raw memory `mem`. -/
 theorem exists_indexedEdges_of_mem_lt {n base m : ℕ} {mem : ℕ → ℕ}

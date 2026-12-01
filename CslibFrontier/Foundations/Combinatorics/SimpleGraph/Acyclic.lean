@@ -39,6 +39,8 @@ finite tree is brought into that format.
 
 * `SimpleGraph.IsTree.adj_iff_parent`: the edges of a rooted tree are the parent edges.
 * `SimpleGraph.parentTree_isTree`: a parent array with `p i < i` for `i ≠ 0` gives a tree.
+* `SimpleGraph.parentGraph_isTree_of_rank`: a parent function whose rank drops away from a fixed
+  root gives a tree.
 * `SimpleGraph.eq_of_preconnected_parentTree`: a preconnected set in a parent-array tree has a
   unique topmost vertex.
 * `SimpleGraph.parentTree_eq_parentGraph`: the two parent graphs agree when `p 0 = 0`.
@@ -135,6 +137,58 @@ theorem parentTree_eq_parentGraph {n : ℕ} {p : Fin (n + 1) → Fin (n + 1)} (h
     · exact Or.inl ⟨fun hi => hij (by rw [hi, h0]), rfl⟩
     · exact Or.inr ⟨fun hj => hij (by rw [hj, h0]), rfl⟩
 
+section Rank
+
+variable {p : ι → ι} {r : ι} {rk : ι → ℕ}
+
+/-- If `r` is a fixed point of `p` and the rank `rk` drops along `p` away from `r`, the edges of
+`parentGraph p` are exactly the pairs `{x, p x}` with `x ≠ r`. -/
+theorem parentGraph_adj_of_rank (hr : p r = r) (hrk : ∀ x, x ≠ r → rk (p x) < rk x) {x y : ι} :
+    (parentGraph p).Adj x y ↔ (x ≠ r ∧ p x = y) ∨ (y ≠ r ∧ p y = x) := by
+  rw [parentGraph_adj]
+  constructor
+  · rintro ⟨hxy, rfl | rfl⟩
+    · exact Or.inl ⟨fun hx => hxy (by rw [hx, hr]), rfl⟩
+    · exact Or.inr ⟨fun hy => hxy (by rw [hy, hr]), rfl⟩
+  · rintro (⟨hx, rfl⟩ | ⟨hy, rfl⟩)
+    · exact ⟨fun h => (hrk x hx).ne' (congrArg rk h), Or.inl rfl⟩
+    · exact ⟨fun h => (hrk y hy).ne (congrArg rk h), Or.inr rfl⟩
+
+/-- A parent function on a finite type with a root `r = p r` and a rank that drops along `p`
+away from `r` describes a tree. -/
+theorem parentGraph_isTree_of_rank [Finite ι] (hr : p r = r)
+    (hrk : ∀ x, x ≠ r → rk (p x) < rk x) : (parentGraph p).IsTree := by
+  classical
+  have := Fintype.ofFinite ι
+  have hadj {x : ι} (hx : x ≠ r) : (parentGraph p).Adj x (p x) :=
+    (parentGraph_adj_of_rank hr hrk).2 (Or.inl ⟨hx, rfl⟩)
+  have hreach (x : ι) : (parentGraph p).Reachable x r := by
+    induction x using (measure rk).wf.induction with
+    | h x ih =>
+      exact if hx : x = r then hx ▸ .refl _ else (hadj hx).reachable.trans (ih _ (hrk x hx))
+  rw [isTree_iff_connected_and_card]
+  refine ⟨{ preconnected := fun x y => (hreach x).trans (hreach y).symm, nonempty := ⟨r⟩ }, ?_⟩
+  have hf : Function.Bijective (fun x : {x : ι // x ≠ r} =>
+      (⟨s(x.val, p x.val), hadj x.property⟩ : (parentGraph p).edgeSet)) := by
+    refine ⟨?_, ?_⟩
+    · rintro ⟨x, hx⟩ ⟨y, hy⟩ h
+      rcases Sym2.eq_iff.1 (congrArg Subtype.val h) with ⟨h, -⟩ | ⟨rfl, h2⟩
+      · exact Subtype.ext h
+      · have h3 := hrk _ hx
+        rw [h2] at h3
+        exact (lt_asymm h3 (hrk y hy)).elim
+    · rintro ⟨e, he⟩
+      induction e using Sym2.ind with | h x y =>
+      rcases (parentGraph_adj_of_rank hr hrk).1 ((mem_edgeSet _).1 he) with ⟨hx, rfl⟩ | ⟨hy, rfl⟩
+      · exact ⟨⟨x, hx⟩, rfl⟩
+      · exact ⟨⟨y, hy⟩, Subtype.ext Sym2.eq_swap⟩
+  rw [← Nat.card_eq_of_bijective _ hf, Nat.card_eq_fintype_card, Fintype.card_subtype_compl,
+    Fintype.card_subtype_eq, Nat.card_eq_fintype_card]
+  have := Fintype.card_pos_iff.mpr ⟨r⟩
+  omega
+
+end Rank
+
 section ParentArray
 
 variable {n : ℕ} {p : Fin (n + 1) → Fin (n + 1)}
@@ -167,29 +221,16 @@ private theorem parent_iterate_le_of (h0 : p 0 = 0) (hlt : ∀ i, i ≠ 0 → p 
 
 /-- A parent array with `p i < i` for every `i ≠ 0` describes a tree. -/
 theorem parentTree_isTree (hlt : ∀ i, i ≠ 0 → p i < i) : (parentTree p).IsTree := by
-  classical
-  have hreach (i) : (parentTree p).Reachable i 0 := by
-    induction i using WellFoundedLT.induction with
-    | ind i ih =>
-      exact if hi : i = 0 then hi ▸ .refl _
-        else (parentTree_adj_self hlt hi).reachable.trans (ih _ (hlt i hi))
-  rw [isTree_iff_connected_and_card]
-  refine ⟨⟨fun i j => (hreach i).trans (hreach j).symm⟩, ?_⟩
-  have hf : Function.Bijective (fun i : {i : Fin (n + 1) // i ≠ 0} =>
-      (⟨s(i.val, p i.val), parentTree_adj_self hlt i.property⟩ : (parentTree p).edgeSet)) := by
-    refine ⟨?_, ?_⟩
-    · rintro ⟨i, hi⟩ ⟨j, hj⟩ h
-      rcases Sym2.eq_iff.1 (congrArg Subtype.val h) with ⟨h, -⟩ | ⟨rfl, h2⟩
-      · exact Subtype.ext h
-      · exact (lt_asymm (h2.symm.trans_lt (hlt _ hi)) (hlt j hj)).elim
-    · rintro ⟨e, he⟩
-      induction e using Sym2.ind with | h i j =>
-      rcases (parentTree_adj hlt).1 ((mem_edgeSet _).1 he) with ⟨hi, rfl⟩ | ⟨hj, rfl⟩
-      · exact ⟨⟨i, hi⟩, rfl⟩
-      · exact ⟨⟨j, hj⟩, Subtype.ext Sym2.eq_swap⟩
-  rw [← Nat.card_eq_of_bijective _ hf, Nat.card_eq_fintype_card, Fintype.card_subtype_compl,
-    Fintype.card_subtype_eq, Fintype.card_fin, Nat.card_eq_fintype_card, Fintype.card_fin]
-  omega
+  let q := Function.update p 0 0
+  have hq (i : Fin (n + 1)) (hi : i ≠ 0) : q i = p i := Function.update_of_ne hi _ _
+  have hpq : parentTree p = parentTree q := by
+    ext i j
+    simp only [parentTree, fromRel_adj]
+    exact and_congr_right fun _ => or_congr (and_congr_right fun hi => by rw [hq i hi])
+      (and_congr_right fun hj => by rw [hq j hj])
+  rw [hpq, parentTree_eq_parentGraph (Function.update_self _ _ _)]
+  exact parentGraph_isTree_of_rank (rk := Fin.val) (Function.update_self _ _ _)
+    fun i hi => by rw [Function.update_of_ne hi]; exact hlt i hi
 
 /-- In a parent-array tree, a preconnected vertex set has at most one *topmost* element: one that
 is the root `0` or whose parent lies outside the set. -/

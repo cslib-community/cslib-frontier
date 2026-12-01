@@ -44,6 +44,8 @@ public section
 
 namespace Cslib.Circuits.Frontier.Multigraph.Compression
 
+open CompressionBlocks
+
 open Set
 
 variable {V E : Type*} {G : Multigraph V E} {d : ℕ} {c : Compression G d}
@@ -51,9 +53,9 @@ variable {V E : Type*} {G : Multigraph V E} {d : ℕ} {c : Compression G d}
 /-- An edge leaving a block is external. -/
 theorem mem_external_of_mem_edgeCut {B : c.blocks} {e : E} (he : e ∈ G.edgeCut {v | v ∈ B.val}) :
     e ∈ c.external := by
-  rw [mem_edgeCut_block] at he
-  intro h
-  exact he (by rw [h])
+  rw [c.edgeCut_block] at he
+  obtain ⟨e', _, rfl⟩ := he
+  exact e'.property
 
 /-- In a saturated compression, the ends of an edge of the quotient have at least `d + 3` edges
 between them: more than `d` edges leave their union, and the edges between them are counted
@@ -65,9 +67,9 @@ theorem Saturated.add_three_le_ncard_incidenceSet_quotient (hc : c.Saturated) (e
   set B' := c.quotient.tgt e
   have hne : B ≠ B' := e.property
   have hjoin : (G.edgeCut {v | v ∈ B.val} ∩ G.edgeCut {v | v ∈ B'.val}).Nonempty := by
-    refine ⟨e.val, ?_, ?_⟩ <;> rw [mem_edgeCut_block]
-    · exact fun h => hne (h.mp rfl).symm
-    · exact fun h => hne (h.mpr rfl)
+    refine ⟨e.val, ?_⟩
+    rw [c.edgeCut_block, c.edgeCut_block, ← Set.image_inter Subtype.val_injective]
+    exact ⟨e, ⟨Or.inl rfl, Or.inr rfl⟩, rfl⟩
   have hlt := hc _ B.property _ B'.property (fun h => hne (Subtype.ext h)) hjoin
   -- Some edge `f` leaves `B ∪ B'`, joining a block `Y ∈ {B, B'}` to a block `C ∉ {B, B'}`.
   obtain ⟨f, hf⟩ := nonempty_of_ncard_ne_zero (s := G.edgeCut ({v | v ∈ B.val} ∪ {v | v ∈ B'.val}))

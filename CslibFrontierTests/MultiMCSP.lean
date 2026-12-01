@@ -30,7 +30,7 @@ example : twoInst.tableBits = [false, true, true, false] := by decide
 
 /-- The encoding is `n`, `m` and `s` in unary, each framed, then the table bits. -/
 example : encInstance twoInst =
-    frame [true] ++ (frame [true, true] ++ (frame [true] ++ [false, true, true, false])) := by
+    delimit [true] ++ (delimit [true, true] ++ (delimit [true] ++ [false, true, true, false])) := by
   decide
 
 /-- Its length is `2n + 2m + 2s + 3 + m · 2^n = 2 + 4 + 2 + 3 + 4`. -/

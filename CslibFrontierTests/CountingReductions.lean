@@ -179,7 +179,7 @@ example : split3.count = 6 := by
 
 /-- `2`-local map `(x₀, x₁) ↦ [x₀ && x₁]` targeting `[false]` (`3` preimages out of `4`). -/
 def andLocalMap : LocalMap :=
-  (2, [([0, 1], [[true, true]])])
+  ⟨2, [⟨[0, 1], [[true, true]]⟩]⟩
 
 example : andLocalMap.Valid 2 = true := by decide
 

@@ -703,7 +703,7 @@ private theorem repliesFitOn_forger_loop {α β State : Type} (S : WordSignature
           simp only [List.length_cons]; omega)
 
 private theorem sigReplyFit_sigForgerEnv (S : WordSignatureScheme) {forger : Forger}
-    (hforger : IsOraclePPT (encPair encBits encBits) forger) :
+    (hforger : IsOraclePPT (encProd encBits encBits) forger) :
     SigReplyFit S ∅ (sigForgerEnv forger) := by
   obtain ⟨ck, dk, hkeyLen⟩ := S.keyGen_ppt.length_le
   obtain ⟨cq, dq, hqBound⟩ := hforger.query_bounds
@@ -719,14 +719,14 @@ private theorem sigReplyFit_sigForgerEnv (S : WordSignatureScheme) {forger : For
   obtain ⟨⟨pk, sk⟩, hkeys, hpure⟩ := (PMF.mem_support_bind_iff _ _ _).mp hs0
   obtain rfl := (PMF.mem_support_pure_iff _ _).mp hpure
   have hpksk := hkeyLen e.secParam (pk, sk) hkeys
-  simp only [encUnary_apply, List.length_replicate, length_encPair, encBits_apply] at hpksk
+  simp only [encUnary_apply, List.length_replicate, length_encProd, encBits_apply] at hpksk
   have hsat : (forger e.secParam pk).QueriesSatisfy fun req => req.2.length ≤ M e.secParam :=
     (hqBound e.secParam pk).2.mono fun _ hlen =>
       hlen.trans (Nat.mul_le_mul_left cq (Nat.pow_le_pow_left (by dsimp only [K]; omega) dq))
   have hsigCap : ∀ msg, msg.length ≤ M e.secParam →
       ∀ sig ∈ (S.sign sk msg).eval.support, sig.length ≤ L e.secParam := fun msg hmsg sig hsig => by
     have hs := hsigLen (sk, msg) sig hsig
-    simp only [length_encPair, encBits_apply] at hs
+    simp only [length_encProd, encBits_apply] at hs
     exact hs.trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by dsimp only [K]; omega) ds))
   unfold sigForgerEnv
   refine repliesFitOn_pure_step S e.secParam e.replyBound (cap e) oracle

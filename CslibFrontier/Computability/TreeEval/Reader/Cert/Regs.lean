@@ -101,12 +101,12 @@ theorem scale_inSpace {p a : α → ℕ} {R : α → Regs} {r : α → Fin 3}
   have hl := get_inSpace hR hr
   have hpa := budget_prod hp ha
   have hf : ComputableInSpace (fun q : (ℕ × ℕ) × ℕ => mulMod q.1.1 q.1.2 q.2)
-      (encPair (encPair encNat encNat) encNat) encNat
-      fun q => (encPair (encPair encNat encNat) encNat q).length + 1 := by
-    have hl₀ : (fun q => (encPair (encPair encNat encNat) encNat q).length) ≼
-        fun q => (encPair (encPair encNat encNat) encNat q).length + 1 := .of_le fun _ => by omega
-    have h₁ := (fst (encPair encNat encNat) encNat).weaken hl₀
-    have h₂ := (snd (encPair encNat encNat) encNat).weaken hl₀
+      (encProd (encProd encNat encNat) encNat) encNat
+      fun q => (encProd (encProd encNat encNat) encNat q).length + 1 := by
+    have hl₀ : (fun q => (encProd (encProd encNat encNat) encNat q).length) ≼
+        fun q => (encProd (encProd encNat encNat) encNat q).length + 1 := .of_le fun _ => by omega
+    have h₁ := (fst (encProd encNat encNat) encNat).weaken hl₀
+    have h₂ := (snd (encProd encNat encNat) encNat).weaken hl₀
     exact budget_comp_linear mulMod_inSpace (budget_prod (fst' h₁) (budget_prod (snd' h₁) h₂))
   have hmap := mapWith hf hpa hl
   have hmap' : ComputableInSpace (fun x => ((R x).get (r x)).map (mulMod (p x) (a x)))
@@ -128,7 +128,7 @@ theorem scale_inSpace {p a : α → ℕ} {R : α → Regs} {r : α → Fin 3}
       refine ⟨2 * c₁ + c₂ + 2, fun x => listMax_le fun v hv => ?_⟩
       have h₁ := hc₁ x
       have h₂ := (length_le_encList_of_mem encNat hv).trans (hc₂ x)
-      simp only [length_encPair] at h₁ h₂ ⊢
+      simp only [length_encProd] at h₁ h₂ ⊢
       nlinarith
   exact set_inSpace hR hr hmap'
 
@@ -157,11 +157,11 @@ private theorem subtractSums_eq (p c : ℕ) (t : Fin 3) (acc : List ℕ) (R : Re
 
 /-- The encoding of the arguments of `subElem`. -/
 private abbrev encSubArg : (ℕ × ℕ) × ℕ × Option ℕ ↪ List Bool :=
-  encPair (encPair encNat encNat) (encPair encNat (encOption encNat))
+  encProd (encProd encNat encNat) (encProd encNat (encOption encNat))
 
 /-- The encoding of the parameters, the register and the sums. -/
 private abbrev encSubInput : (ℕ × ℕ) × List ℕ × List ℕ ↪ List Bool :=
-  encPair (encPair encNat encNat) (encPair (encList encNat) (encList encNat))
+  encProd (encProd encNat encNat) (encProd (encList encNat) (encList encNat))
 
 private theorem length_subElem_le (p c v a : ℕ) :
     (encNat (addMod p v (negMod p (mulMod p c a)))).length ≤ (encNat p).length + (encNat v).length
@@ -203,7 +203,7 @@ private theorem subtractList_inSpace :
   have h₂ := length_encList_take_le encNat r i
   have h₃ : (r.take i).length * (2 * (encNat p).length) ≤ r.length * (2 * (encNat p).length) :=
     Nat.mul_le_mul_right _ (by simp)
-  simp only [length_encPair] at h₁ ⊢
+  simp only [length_encProd] at h₁ ⊢
   nlinarith
 
 /-- **Subtracting `c` times the sums of a pass from a register**, within a budget that covers the
@@ -229,9 +229,9 @@ theorem mapEqOne_inSpace :
     ComputableInSpace (fun l : List ℕ => l.map (· == 1)) (encList encNat) encBits
       fun l => 64 * ((encList encNat l).length + 1) := by
   have hstep : ComputableInSpace (fun q : List Bool × ℕ => q.1 ++ [q.2 == 1])
-      (encPair encBits encNat) encBits fun q => 8 * ((encPair encBits encNat q).length + 1) := by
-    have hl : (fun q => (encPair encBits encNat q).length) ≼
-        fun q => 4 * ((encPair encBits encNat q).length + 1) := .of_le fun _ => by omega
+      (encProd encBits encNat) encBits fun q => 8 * ((encProd encBits encNat q).length + 1) := by
+    have hl : (fun q => (encProd encBits encNat q).length) ≼
+        fun q => 4 * ((encProd encBits encNat q).length + 1) := .of_le fun _ => by omega
     have he := budget_comp_linear natEq (budget_prod ((snd encBits encNat).weaken hl)
       (budget_const (encB := encNat) 1))
     have h := ComputableInSpace.append ((fst encBits encNat).weaken hl) he
@@ -254,7 +254,7 @@ theorem mapEqOne_inSpace :
     (fun l i hi => by
       have h₁ := hlen l i hi.le
       have h₂ := length_le_encList_of_mem encNat (List.getElem_mem hi)
-      rw [length_encPair]
+      rw [length_encProd]
       dsimp only; omega)
     (fun l i hi => hlen l i hi)
   refine h.mono_le (fun _ => by omega) |>.of_enc_eq fun l => ?_

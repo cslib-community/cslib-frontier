@@ -542,19 +542,19 @@ private theorem isPolyTime_blockWeights {L : Input → List ℕ} {n : ℕ}
       (encList encUnary) :=
     ComputableInPolyTime.range.comp (ComputableInPolyTime.unary_mul'
       ((ComputableInPolyTime.length_list encUnary).comp hL) (.const n))
-  have hL₁ : ComputableInPolyTime (fun p : Input × ℕ => L p.1) (encPair input encUnary)
+  have hL₁ : ComputableInPolyTime (fun p : Input × ℕ => L p.1) (encProd input encUnary)
       (encList encUnary) := hL.comp (.fst _ _)
-  have hk : ComputableInPolyTime (fun p : Input × ℕ => p.2) (encPair input encUnary)
+  have hk : ComputableInPolyTime (fun p : Input × ℕ => p.2) (encProd input encUnary)
       encUnary := .snd _ _
   have hget : ComputableInPolyTime (fun p : Input × ℕ => (L p.1).getD (p.2 / n) 0)
-      (encPair input encUnary) encUnary :=
+      (encProd input encUnary) encUnary :=
     ComputableInPolyTime.listGetDWithInput hL₁ (ComputableInPolyTime.unary_div' hk (.const n)) 0
   have htest : ComputableInPolyTime
       (fun q : (Input × ℕ) × ℕ => q.2 == (L q.1.1).getD (q.1.2 / n) 0)
-      (encPair (encPair input encUnary) encUnary) encBool :=
-    ComputableInPolyTime.unary_beq' (.snd _ _) (hget.comp (.fst _ _))
+      (encProd (encProd input encUnary) encUnary) encBool :=
+    ComputableInPolyTime.unary_beq (.snd _ _) (hget.comp (.fst _ _))
   have hcount : ComputableInPolyTime (fun p : Input × ℕ => (L p.1).count ((L p.1).getD (p.2 / n) 0))
-      (encPair input encUnary) encUnary :=
+      (encProd input encUnary) encUnary :=
     ComputableInPolyTime.countPWithInput hL₁ htest
   exact ComputableInPolyTime.mapWithInput hrange hcount
 
@@ -588,7 +588,7 @@ private theorem isPolyTime_formula {G : Input → Graph (β → γ)} {d : Input 
       (.const nβ)
   have hconstraint := Edge.isPolyTime_constraint hd
   have hlit {v : Input → ℕ} (hv : ComputableInPolyTime v input encUnary) :
-      ComputableInPolyTime (fun x => ((v x, true) : Literal ℕ)) input (encPair encNat encBool) :=
+      ComputableInPolyTime (fun x => ((v x, true) : Literal ℕ)) input (encProd encNat encBool) :=
     (ComputableInPolyTime.unary_to_binary.comp hv).prod (.const true)
   unfold formula
   refine ComputableInPolyTime.mapConst _ fun a _ => ?_

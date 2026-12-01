@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Communication.ViewProtocol
 public import Cslib.Foundations.Data.BitString
 public import Mathlib.Data.ENat.Lattice
 public import Mathlib.Logic.Function.Basic
-import CslibFrontier.Foundations.Data.ENat.IInf
 
 /-!
 # Number-on-forehead protocols
@@ -23,45 +23,33 @@ forehead [Jukna, Section 5.4, p. 140][Jukna2012]. What player `i` sees is
 `NOF.view i x : NOF.View X i`, the input restricted to the other players. The players write bits
 on a shared blackboard.
 
-A deterministic NOF protocol (`NOF.Protocol`) is a binary tree whose inner nodes are owned by a
-player `i`, who writes a bit computed from what they see (a function of `NOF.View X i`), and whose
-leaves are labelled by outputs (`NOF.Protocol.run`). Since the bit at a node of player `i` is a
-function of `NOF.view i x`, it cannot depend on `x i` (`NOF.view_update_self`). The depth of the
-tree bounds the number of bits written on any input. A protocol *solves* a relation `R` on a set `A`
-of inputs when its output on every input of `A` is related to it (`NOF.Protocol.Solves`); the
-communication complexity of `R` on `A` is the least depth of a protocol solving it, or `⊤` if there
-is none (`NOF.Protocol.ecomplexity`), and the communication complexity of computing `f` is that of
-the relation `f x = z` on all inputs (`NOF.Protocol.ecomplexityFun`). With two players each player
-sees exactly the other player's input, so two-party protocols (`Cslib.Communication.Protocol`) run
-as two-player NOF protocols of the same depth.
+Deterministic and public-coin NOF protocols (`NOF.Protocol`, `NOF.PublicCoin`) specialize
+`Cslib.Communication.ViewProtocol` to the view family `NOF.View X` and observation map `NOF.view`.
+Since the bit at a node of player `i` is a function of `NOF.view i x`, it cannot depend on `x i`
+(`NOF.view_update_self`). The domain-fixed execution, leaf, solving, distributional, and
+complexity shorthands (`NOF.Protocol.run`, `NOF.Protocol.leaf`, `NOF.Protocol.Solves`,
+`NOF.Protocol.ecomplexity`, `NOF.Protocol.ecomplexityFun`, `NOF.Protocol.distributionalError`,
+`NOF.Protocol.distributionalComplexity`, `NOF.PublicCoin.Solves`, `NOF.PublicCoin.ecomplexity`,
+`NOF.PublicCoin.ecomplexityFun`) are reducible abbreviations of the corresponding `ViewProtocol`
+operations at `NOF.view`, so all `ViewProtocol` equations, combinators, star-lemma bounds, Yao
+minimax theorems, and amplification bounds apply directly without wrapper re-exports.
 
-Player `i` can write `n` bits computed from what they see (`NOF.Protocol.sendBits`). So when player
-`i`'s input is determined by `n` bits that another player `j ≠ i` sees, every Boolean function has
-a protocol with `n + 1` bits: `j` writes those bits, after which `i` knows the whole input and
-announces the value (`NOF.Protocol.ecomplexityFun_le_succ`).
+When player `i`'s input is determined by `n` bits that another player `j ≠ i` sees, every Boolean
+function has a protocol with `n + 1` bits: `j` writes those bits, after which `i` knows the whole
+input and announces the value (`NOF.Protocol.ecomplexityFun_le_succ`).
 
 ## Main definitions
 
 * `Cslib.Communication.NOF.View`, `Cslib.Communication.NOF.view`: what a player sees.
-* `Cslib.Communication.NOF.Protocol`: deterministic NOF protocols, with
-  `Cslib.Communication.NOF.Protocol.run` and `Cslib.Communication.NOF.Protocol.depth`.
-* `Cslib.Communication.NOF.Protocol.Solves`, `Cslib.Communication.NOF.Protocol.ecomplexity`,
-  `Cslib.Communication.NOF.Protocol.ecomplexityFun`: solving relations and communication
-  complexity.
-* `Cslib.Communication.NOF.Protocol.sendBits`: a player writes a bit string.
-* `Cslib.Communication.NOF.Protocol.sendEach`: several players write one bit each.
-* `Cslib.Communication.NOF.Protocol.bind`, `Cslib.Communication.NOF.Protocol.runAll`: running
-  protocols one after another.
+* `Cslib.Communication.NOF.Protocol`, `Cslib.Communication.NOF.PublicCoin`: deterministic and
+  public-coin NOF protocols (`ViewProtocol (View X) Z`, `ViewProtocol.PublicCoin (View X) Z`),
+  with reducible `NOF.view`-specialized shorthands `Protocol.{run, leaf, Solves, ecomplexity,
+  ecomplexityFun, distributionalError, distributionalComplexity}` and `PublicCoin.{Solves,
+  ecomplexity, ecomplexityFun}`.
 
 ## Main results
 
 * `Cslib.Communication.NOF.view_update_self`: a player does not see their own input.
-* `Cslib.Communication.NOF.Protocol.ecomplexity_le_iff`,
-  `Cslib.Communication.NOF.Protocol.le_ecomplexity_iff`: upper and lower bounds on communication
-  complexity, and `Cslib.Communication.NOF.Protocol.ecomplexityFun_le_iff`,
-  `Cslib.Communication.NOF.Protocol.le_ecomplexityFun_iff` for functions.
-* `Cslib.Communication.NOF.Protocol.depth_bind_le`,
-  `Cslib.Communication.NOF.Protocol.depth_runAll_le`: depth bounds for sequential composition.
 * `Cslib.Communication.NOF.Protocol.ecomplexityFun_le_succ`: the trivial protocol.
 
 ## References
@@ -70,9 +58,11 @@ announces the value (`NOF.Protocol.ecomplexityFun_le_succ`).
 * [S. Jukna, *Boolean Function Complexity: Advances and Frontiers*][Jukna2012]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Communication.NOF
+
+open Probability
 
 universe u v w
 
@@ -83,7 +73,7 @@ abbrev View (X : ι → Type v) (i : ι) : Type (max u v) :=
   ∀ j : {j // j ≠ i}, X j
 
 /-- The part of the input `x` that player `i` sees. -/
-def view (i : ι) (x : ∀ j, X j) : View X i :=
+@[expose] def view (i : ι) (x : ∀ j, X j) : View X i :=
   fun j => x j
 
 @[simp] theorem view_apply (i : ι) (x : ∀ j, X j) (j : {j // j ≠ i}) : view i x j = x j :=
@@ -95,179 +85,47 @@ theorem view_update_self [DecidableEq ι] (i : ι) (x : ∀ j, X j) (a : X i) :
     view i (Function.update x i a) = view i x :=
   funext fun j => Function.update_of_ne j.property a x
 
-/-- A deterministic number-on-forehead protocol with output in `Z`: a leaf labelled by an output,
-or a node at which player `i` writes the bit `send (view i x)`, computed from what they see, and the
-protocol continues with `ifFalse` or `ifTrue`. -/
-inductive Protocol (X : ι → Type v) (Z : Type w) : Type (max u v w) where
-  /-- The protocol ends with output `z`. -/
-  | output (z : Z)
-  /-- Player `i` writes the bit `send (view i x)` and the protocol continues accordingly. -/
-  | speak (i : ι) (send : View X i → Bool) (ifFalse ifTrue : Protocol X Z)
+/-- A deterministic number-on-forehead protocol with output in `Z`: a `ViewProtocol` over the
+forehead views `NOF.View X`. -/
+abbrev Protocol (X : ι → Type v) (Z : Type w) : Type (max u v w) :=
+  ViewProtocol (View X) Z
+
+/-- A public-coin number-on-forehead protocol: a distribution over deterministic NOF protocols. -/
+abbrev PublicCoin (X : ι → Type v) (Z : Type w) : Type (max u v w) :=
+  ViewProtocol.PublicCoin (View X) Z
 
 namespace Protocol
 
 /-- The output of the protocol on the input `x`. -/
-def run : Protocol X Z → (∀ i, X i) → Z
-  | output z, _ => z
-  | speak i send p₀ p₁, x => cond (send (view i x)) (p₁.run x) (p₀.run x)
+abbrev run (p : Protocol X Z) (x : ∀ i, X i) : Z :=
+  ViewProtocol.run view p x
 
-/-- The number of bits written in the worst case: the depth of the tree. -/
-def depth : Protocol X Z → ℕ
-  | output _ => 0
-  | speak _ _ p₀ p₁ => max p₀.depth p₁.depth + 1
-
-@[simp] theorem run_output (z : Z) (x : ∀ i, X i) : (output z : Protocol X Z).run x = z :=
-  rfl
-
-@[simp] theorem run_speak (i : ι) (send : View X i → Bool) (p₀ p₁ : Protocol X Z)
-    (x : ∀ i, X i) : (speak i send p₀ p₁).run x = cond (send (view i x)) (p₁.run x) (p₀.run x) :=
-  rfl
-
-@[simp] theorem depth_output (z : Z) : (output z : Protocol X Z).depth = 0 :=
-  rfl
-
-@[simp] theorem depth_speak (i : ι) (send : View X i → Bool) (p₀ p₁ : Protocol X Z) :
-    (speak i send p₀ p₁).depth = max p₀.depth p₁.depth + 1 :=
-  rfl
-
-/-! ### Solving relations and communication complexity -/
+/-- The leaf a protocol reaches on the input `x`, numbered left-to-right. -/
+abbrev leaf (p : Protocol X Z) (x : ∀ i, X i) : Fin p.leafCount :=
+  ViewProtocol.leaf view p x
 
 /-- A protocol solves the relation `R` on the set `A` of inputs when its output on every input of
 `A` is related to it. -/
-def Solves (p : Protocol X Z) (R : (∀ i, X i) → Z → Prop) (A : Set (∀ i, X i)) : Prop :=
-  ∀ x ∈ A, R x (p.run x)
+abbrev Solves (p : Protocol X Z) (R : (∀ i, X i) → Z → Prop) (A : Set (∀ i, X i)) : Prop :=
+  ViewProtocol.Solves view p R A
 
-variable {p : Protocol X Z} {R R' : (∀ i, X i) → Z → Prop} {A A' : Set (∀ i, X i)}
+/-- Deterministic NOF communication complexity of `R` on `A`. -/
+noncomputable abbrev ecomplexity (R : (∀ i, X i) → Z → Prop) (A : Set (∀ i, X i)) : ℕ∞ :=
+  ViewProtocol.ecomplexity view R A
 
-theorem Solves.mono (h : p.Solves R A) (hA : A' ⊆ A) : p.Solves R A' :=
-  fun x hx => h x (hA hx)
+/-- Deterministic NOF communication complexity of computing `f` on all inputs. -/
+noncomputable abbrev ecomplexityFun (f : (∀ i, X i) → Z) : ℕ∞ :=
+  ViewProtocol.ecomplexityFun view f
 
-theorem Solves.of_imp (h : p.Solves R A) (hR : ∀ x z, R x z → R' x z) : p.Solves R' A :=
-  fun x hx => hR _ _ (h x hx)
+/-- Distributional error of a deterministic NOF protocol against `R` under `ν`. -/
+noncomputable abbrev distributionalError (p : Protocol X Z) (ν : PMF (∀ i, X i))
+    (R : (∀ i, X i) → Z → Prop) : ℝ :=
+  ViewProtocol.distributionalError view p ν R
 
-/-- The communication complexity of `R` on `A`: the least depth of a protocol solving it, or `⊤`
-if there is none. -/
-noncomputable def ecomplexity (R : (∀ i, X i) → Z → Prop) (A : Set (∀ i, X i)) : ℕ∞ :=
-  ⨅ p : {p : Protocol X Z // p.Solves R A}, (p.val.depth : ℕ∞)
-
-theorem ecomplexity_le_depth (hp : p.Solves R A) : ecomplexity R A ≤ p.depth :=
-  ENat.iInf_subtype_natCast_le hp
-
-theorem ecomplexity_ne_top_iff : ecomplexity R A ≠ ⊤ ↔ ∃ p : Protocol X Z, p.Solves R A :=
-  ENat.iInf_subtype_natCast_ne_top_iff
-
-/-- When some protocol solves `R`, the least depth is attained. -/
-theorem exists_solves_depth_eq_ecomplexity (h : ∃ p : Protocol X Z, p.Solves R A) :
-    ∃ p : Protocol X Z, p.Solves R A ∧ (p.depth : ℕ∞) = ecomplexity R A :=
-  ENat.exists_eq_iInf_subtype_natCast h
-
-/-- Upper bounds on communication complexity: `R` has communication complexity at most `k` on `A`
-exactly when some protocol of depth at most `k` solves it. -/
-theorem ecomplexity_le_iff {k : ℕ} :
-    ecomplexity R A ≤ k ↔ ∃ p : Protocol X Z, p.Solves R A ∧ p.depth ≤ k :=
-  ENat.iInf_subtype_natCast_le_natCast_iff
-
-/-- Lower bounds on communication complexity are lower bounds on the depth of every protocol
-solving the relation, including when there is none. -/
-theorem le_ecomplexity_iff {k : ℕ∞} :
-    k ≤ ecomplexity R A ↔ ∀ p : Protocol X Z, p.Solves R A → k ≤ p.depth :=
-  ENat.le_iInf_subtype_natCast_iff
-
-/-- Solving a relation on a larger set is harder. -/
-theorem ecomplexity_mono (hA : A' ⊆ A) : ecomplexity R A' ≤ ecomplexity R A :=
-  ENat.iInf_subtype_natCast_mono fun _ hp => hp.mono hA
-
-/-- The communication complexity of computing `f` on all inputs: `ecomplexity` of the relation
-`f x = z` on all inputs. -/
-noncomputable def ecomplexityFun (f : (∀ i, X i) → Z) : ℕ∞ :=
-  ecomplexity (fun x z => f x = z) Set.univ
-
-variable {f : (∀ i, X i) → Z}
-
-/-- A protocol solves the relation `f x = z` on all inputs when it computes `f`. -/
-theorem solves_univ_iff : p.Solves (fun x z => f x = z) Set.univ ↔ p.run = f :=
-  ⟨fun h => funext fun x => (h x trivial).symm, fun h x _ => by rw [h]⟩
-
-theorem ecomplexityFun_le_depth (hp : p.run = f) : ecomplexityFun f ≤ p.depth :=
-  ENat.iInf_subtype_natCast_le_of_iff (fun _ => solves_univ_iff) hp
-
-/-- Computing `f` has communication complexity at most `k` exactly when some protocol of depth at
-most `k` computes `f`. -/
-theorem ecomplexityFun_le_iff {k : ℕ} :
-    ecomplexityFun f ≤ k ↔ ∃ p : Protocol X Z, p.run = f ∧ p.depth ≤ k :=
-  ENat.iInf_subtype_natCast_le_natCast_iff_of_iff fun _ => solves_univ_iff
-
-/-- Lower bounds on the communication complexity of `f` are lower bounds on the depth of every
-protocol computing `f`, including when there is none. -/
-theorem le_ecomplexityFun_iff {k : ℕ∞} :
-    k ≤ ecomplexityFun f ↔ ∀ p : Protocol X Z, p.run = f → k ≤ p.depth :=
-  ENat.le_iInf_subtype_natCast_iff_of_iff fun _ => solves_univ_iff
-
-/-! ### Writing a bit string -/
-
-/-- Player `i` writes the `n` bits of `msg (view i x)`, first bit first, after which the protocol
-continues with `cont` of the bits written. -/
-def sendBits (i : ι) :
-    (n : ℕ) → (View X i → BitString n) → (BitString n → Protocol X Z) → Protocol X Z
-  | 0, _, cont => cont Fin.elim0
-  | n + 1, msg, cont => speak i (fun v => msg v 0)
-      (sendBits i n (fun v => Fin.tail (msg v)) fun m => cont (Fin.cons false m))
-      (sendBits i n (fun v => Fin.tail (msg v)) fun m => cont (Fin.cons true m))
-
-@[simp] theorem run_sendBits (i : ι) (n : ℕ) (msg : View X i → BitString n)
-    (cont : BitString n → Protocol X Z) (x : ∀ i, X i) :
-    (sendBits i n msg cont).run x = (cont (msg (view i x))).run x := by
-  induction n with
-  | zero => rw [sendBits, Subsingleton.elim (msg (view i x)) Fin.elim0]
-  | succ n ih =>
-    simp only [sendBits, run_speak, ih]
-    conv_rhs => rw [← Fin.cons_self_tail (msg (view i x))]
-    cases msg (view i x) 0 <;> rfl
-
-/-- Writing `n` bits adds at most `n` to the depth. -/
-theorem depth_sendBits_le {i : ι} {n d : ℕ} {msg : View X i → BitString n}
-    {cont : BitString n → Protocol X Z} (h : ∀ m, (cont m).depth ≤ d) :
-    (sendBits i n msg cont).depth ≤ n + d := by
-  induction n generalizing d with
-  | zero => simpa [sendBits] using h _
-  | succ n ih =>
-    have h₀ := ih (cont := fun m => cont (Fin.cons false m))
-      (msg := fun v => Fin.tail (msg v)) fun _ => h _
-    have h₁ := ih (cont := fun m => cont (Fin.cons true m))
-      (msg := fun v => Fin.tail (msg v)) fun _ => h _
-    simp only [sendBits, depth_speak]; omega
-
-/-- Players `who 0, …, who (m - 1)` write one bit each, in this order, player `who t` writing
-`bit t` of what they see, after which the protocol continues with `cont` of the bits written. -/
-def sendEach : (m : ℕ) → (who : Fin m → ι) → (bit : ∀ t, View X (who t) → Bool) →
-    (BitString m → Protocol X Z) → Protocol X Z
-  | 0, _, _, cont => cont Fin.elim0
-  | m + 1, who, bit, cont => speak (who 0) (bit 0)
-      (sendEach m (fun t => who t.succ) (fun t => bit t.succ) fun b => cont (Fin.cons false b))
-      (sendEach m (fun t => who t.succ) (fun t => bit t.succ) fun b => cont (Fin.cons true b))
-
-@[simp] theorem run_sendEach (m : ℕ) (who : Fin m → ι) (bit : ∀ t, View X (who t) → Bool)
-    (cont : BitString m → Protocol X Z) (x : ∀ i, X i) :
-    (sendEach m who bit cont).run x = (cont fun t => bit t (view (who t) x)).run x := by
-  induction m with
-  | zero => rw [sendEach, Subsingleton.elim (fun t => bit t (view (who t) x)) Fin.elim0]
-  | succ m ih =>
-    simp only [sendEach, run_speak, ih]
-    conv_rhs => rw [← Fin.cons_self_tail (fun t => bit t (view (who t) x))]
-    cases bit 0 (view (who 0) x) <;> rfl
-
-/-- `m` players writing a bit each add at most `m` to the depth. -/
-theorem depth_sendEach_le {m d : ℕ} {who : Fin m → ι} {bit : ∀ t, View X (who t) → Bool}
-    {cont : BitString m → Protocol X Z} (h : ∀ b, (cont b).depth ≤ d) :
-    (sendEach m who bit cont).depth ≤ m + d := by
-  induction m generalizing d with
-  | zero => simpa [sendEach] using h _
-  | succ m ih =>
-    have h₀ := ih (who := fun t => who t.succ) (bit := fun t => bit t.succ)
-      (cont := fun b => cont (Fin.cons false b)) fun _ => h _
-    have h₁ := ih (who := fun t => who t.succ) (bit := fun t => bit t.succ)
-      (cont := fun b => cont (Fin.cons true b)) fun _ => h _
-    simp only [sendEach, depth_speak]; omega
+/-- Distributional NOF communication complexity of `R` under `ν` with error `ε`. -/
+noncomputable abbrev distributionalComplexity (ε : ℝ) (R : (∀ i, X i) → Z → Prop)
+    (ν : PMF (∀ i, X i)) : ℕ∞ :=
+  ViewProtocol.distributionalComplexity view ε R ν
 
 /-- **The trivial protocol.** If player `i`'s input is recovered by `decode` from `n` bits
 `encode` that player `j ≠ i` computes from what they see, then every Boolean function has a
@@ -287,59 +145,30 @@ theorem ecomplexityFun_le_succ {i j : ι} (hij : i ≠ j) {n : ℕ}
       · subst h
         simp [hdecode]
       · simp [h])
-  rw [show (n : ℕ∞) + 1 = ((n + 1 : ℕ) : ℕ∞) by push_cast; rfl, ecomplexityFun_le_iff]
-  refine ⟨sendBits j n encode fun m => speak i (answer m) (output false) (output true),
-    funext fun x => ?_, depth_sendBits_le fun _ => by simp⟩
-  simp only [run_sendBits, run_speak, run_output, hanswer]
+  rw [show (n : ℕ∞) + 1 = ((n + 1 : ℕ) : ℕ∞) by push_cast; rfl, ViewProtocol.ecomplexityFun_le_iff]
+  refine ⟨ViewProtocol.sendBits j n encode fun m =>
+      .speak i (answer m) (.output false) (.output true),
+    funext fun x => ?_, ViewProtocol.depth_sendBits_le fun _ => by simp⟩
+  simp only [ViewProtocol.run_sendBits, ViewProtocol.run_speak, ViewProtocol.run_output, hanswer]
   cases f x <;> rfl
 
-/-! ### Sequencing protocols -/
-
-/-- Run `p`, then the protocol `q z` chosen by the output `z` of `p`: each leaf of `p` labelled
-`z` is replaced by `q z`. -/
-def bind {Z' : Type*} : Protocol X Z → (Z → Protocol X Z') → Protocol X Z'
-  | output z, q => q z
-  | speak i send p₀ p₁, q => speak i send (p₀.bind q) (p₁.bind q)
-
-@[simp] theorem run_bind {Z' : Type*} (p : Protocol X Z) (q : Z → Protocol X Z')
-    (x : ∀ i, X i) : (p.bind q).run x = (q (p.run x)).run x := by
-  induction p with
-  | output _ => rfl
-  | speak i send p₀ p₁ ih₀ ih₁ => cases h : send (view i x) <;> simp [bind, h, ih₀, ih₁]
-
-/-- Sequencing writes at most the bits of the first protocol and then those of the second. -/
-theorem depth_bind_le {Z' : Type*} {p : Protocol X Z} {q : Z → Protocol X Z'} {d : ℕ}
-    (hq : ∀ z, (q z).depth ≤ d) : (p.bind q).depth ≤ p.depth + d := by
-  induction p with
-  | output z => simpa [bind] using hq z
-  | speak _ _ _ _ ih₀ ih₁ => simp only [bind, depth_speak]; omega
-
-/-- Run the protocols `ps 0, …, ps (k - 1)` one after another and output `g` of their outputs. -/
-def runAll {Z' : Type*} :
-    {k : ℕ} → (Fin k → Protocol X Z) → ((Fin k → Z) → Z') → Protocol X Z'
-  | 0, _, g => output (g Fin.elim0)
-  | _ + 1, ps, g => (ps 0).bind fun z => runAll (Fin.tail ps) fun v => g (Fin.cons z v)
-
-@[simp] theorem run_runAll {Z' : Type*} {k : ℕ} (ps : Fin k → Protocol X Z)
-    (g : (Fin k → Z) → Z') (x : ∀ i, X i) :
-    (runAll ps g).run x = g fun t => (ps t).run x := by
-  induction k generalizing Z' with
-  | zero => exact congrArg g (funext fun t => t.elim0)
-  | succ _ ih =>
-    rw [runAll, run_bind, ih]
-    exact congrArg g (funext fun t => by induction t using Fin.cases <;> rfl)
-
-/-- Running `k` protocols of depth at most `d` one after another writes at most `k d` bits. -/
-theorem depth_runAll_le {Z' : Type*} {k : ℕ} {ps : Fin k → Protocol X Z}
-    {g : (Fin k → Z) → Z'} {d : ℕ} (hps : ∀ t, (ps t).depth ≤ d) :
-    (runAll ps g).depth ≤ k * d := by
-  induction k generalizing Z' with
-  | zero => simp [runAll]
-  | succ _ ih =>
-    have := hps 0
-    rw [runAll, Nat.succ_mul]
-    exact (depth_bind_le fun _ => ih fun t => hps t.succ).trans (by omega)
-
 end Protocol
+
+namespace PublicCoin
+
+/-- A public-coin NOF protocol solves `R` on `A` with error at most `ε`. -/
+abbrev Solves (μ : PublicCoin X Z) (ε : ℝ) (R : (∀ i, X i) → Z → Prop) (A : Set (∀ i, X i)) :
+    Prop :=
+  ViewProtocol.PublicCoin.Solves view μ ε R A
+
+/-- Public-coin NOF communication complexity of `R` on `A` with error `ε`. -/
+noncomputable abbrev ecomplexity (ε : ℝ) (R : (∀ i, X i) → Z → Prop) (A : Set (∀ i, X i)) : ℕ∞ :=
+  ViewProtocol.PublicCoin.ecomplexity view ε R A
+
+/-- Public-coin NOF communication complexity of computing `f` with error `ε`. -/
+noncomputable abbrev ecomplexityFun (ε : ℝ) (f : (∀ i, X i) → Z) : ℕ∞ :=
+  ViewProtocol.PublicCoin.ecomplexityFun view ε f
+
+end PublicCoin
 
 end Cslib.Communication.NOF

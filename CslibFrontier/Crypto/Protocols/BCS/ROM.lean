@@ -86,7 +86,7 @@ reductions:
   Fiat–Shamir queries). Here (`s_MT = s_FS = 0`), `BCSROMSpec Stmt Chal := MerkleHashSpec ⊕ₒ
   BCSFSSpec Stmt Chal` uses two unindexed typed channels: one shared Merkle hash channel on
   `Sum.inl` (`List Bool → List Bool`, via `merkleRootProg` / `merklePathProg` / `merkleVerifyProg`
-  with `encPair` node framing) and one transcript-chained Fiat–Shamir channel on `Sum.inr`
+  with `encProd` node framing) and one transcript-chained Fiat–Shamir channel on `Sum.inr`
   (`BCSFSQuery Stmt Chal := Stmt × List (List Bool) × List Chal ↦ Chal`, querying
   `(x, rootPrefix roots j, [c_0, ..., c_{j-1}]) ↦ c_j` in round `j`).
 * *Round-by-round vs. state-restoration hypotheses:* Both [BenSassonChiesaSpooner2016] and

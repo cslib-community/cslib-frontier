@@ -117,7 +117,7 @@ theorem prod {α β₁ β₂ : Type u} {encIn : α ↪ List Bool}
       (fun a => T₁ a + T₂ a) (fun a => S₁ a + S₂ a) := by
   have hframe : ComputableInO (fun x : β₁ => x) enc₁ (encDelimited enc₁)
       (fun a => (enc₁ a).length) (fun a => (enc₁ a).length) :=
-    of_linear (.of_frame fun _ => rfl)
+    of_linear (.of_delimit fun _ => rfl)
   exact (hframe.comp_linear hf).append hg fun _ => rfl
 
 /-- Copy an encoded value without changing its independent representation. -/

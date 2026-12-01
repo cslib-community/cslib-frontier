@@ -40,7 +40,7 @@ pilot, and preparation using the actual (possibly narrower) sampling source. -/
 @[expose] def sourceChild (C : Matrix V V ℝ) (i : ℕ)
     (σ : Environment P J) : Matrix V V ℝ :=
   correctionRequest D ident r (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff HP.ρ
-    HP.toHierarchyParams.atomCutoff HP.γ HP.K ⌈4 * (1 + 32 * HP.R)⌉₊
+    HP.toHierarchyParams.atomCutoff HP.γ HP.K HP.incomingCap
     (fun _ => stageRaw HP D ident r hr C i) (sourcePreparation HP D ident r hr C i)
     (fun _ => stageMaximum HP D ident r hr C) σ
 

@@ -88,9 +88,9 @@ private theorem prefix_size (keys consumed : List ℕ) (hp : consumed <+: keys.r
   have hmass : (encList encNat (compute consumed.reverse).sortedKeys).length ≤ S := by
     rw [hc.1]
     have hperm := (List.perm_insertionSort (· ≤ ·) consumed.reverse).flatMap_right
-      (Turing.MultiTapeTM.frame ∘ encNat)
+      (Cslib.Encoding.delimit ∘ encNat)
     change ((consumed.reverse.insertionSort (· ≤ ·)).flatMap
-      (Turing.MultiTapeTM.frame ∘ encNat)).length ≤ S
+      (Cslib.Encoding.delimit ∘ encNat)).length ≤ S
     rw [hperm.length_eq]
     apply length_encList_sublist encNat
     simpa only [List.reverse_reverse] using hp.sublist.reverse

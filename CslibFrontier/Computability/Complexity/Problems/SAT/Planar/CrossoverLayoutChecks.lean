@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.CrossoverLayoutData
-public import CslibFrontier.Foundations.Geometry.Orthogonal.Separation
+public import CslibFrontier.Computability.Complexity.Problems.SAT.Geometry
+import CslibFrontier.Foundations.Data.List.NodupFlatMap
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 import Mathlib.Data.List.Nodup
 import Mathlib.Data.List.Zip
@@ -24,12 +25,13 @@ an access route. An external clause uses this access and the terminal's remainin
 ## Main definitions
 
 * `Cslib.Logic.PL.CNF.Crossover.clausePosition`: indexed positions of clause vertices.
-* `Cslib.Logic.PL.CNF.Crossover.commonEndpoints`: permitted contacts of incidence routes.
+* `Cslib.Logic.PL.CNF.Crossover.geometry`: the same drawing as a shared `SAT.LocalGeometry`.
 
 ## Main results
 
 * `Cslib.Logic.PL.CNF.Crossover.incidenceRoutes_cover`: exact ordinary CNF literal incidences.
 * `Cslib.Logic.PL.CNF.Crossover.routes_contact_check`: finite permitted-contact certificate.
+* `Cslib.Logic.PL.CNF.Crossover.geometry_check`: shared `SAT.LocalGeometry.Check` certificate.
 * `Cslib.Logic.PL.CNF.Crossover.access_contact_check`: finite access isolation certificate.
 
 ## References
@@ -44,7 +46,7 @@ The finite orthogonal certificates are original.
 
 namespace Cslib.Logic.PL.CNF.Crossover
 
-open Orthogonal
+open Orthogonal Cslib.Complexity.SAT
 
 /-- The clause position at an index. All indices in `incidenceRoutes` are certified in range. -/
 def clausePosition (i : ℕ) : Point := clausePositions.getD i (0, 0)
@@ -72,10 +74,20 @@ theorem incidenceRoutes_cover :
 theorem drawing_sizes : clausePositions.length = 74 ∧ incidenceRoutes.length = 154 := by
   decide +kernel
 
+/-- Every literal incidence appears exactly once in the route list. -/
+private theorem incidenceEndpoints_nodup :
+    (incidenceRoutes.map fun e => (e.clause, e.var)).Nodup := by
+  rw [incidenceRoutes_cover]
+  simpa only [List.map_map, Function.comp_def] using
+    List.nodup_flatMap_zipIdx_map (l := splitFormula) (f := List.map Prod.fst) (by decide +kernel)
+
+private theorem variablePositions_nodup : (splitVariables.map variablePosition).Nodup :=
+  by decide +kernel
+
 /-- Variable vertices have distinct positions. -/
-theorem variablePosition_injective : Function.Injective variablePosition := by
-  have h : (splitVariables.map variablePosition).Nodup := by decide +kernel
-  exact fun v w => List.inj_on_of_nodup_map h (mem_splitVariables v) (mem_splitVariables w)
+theorem variablePosition_injective : Function.Injective variablePosition :=
+  fun _ _ => List.inj_on_of_nodup_map variablePositions_nodup
+    (mem_splitVariables _) (mem_splitVariables _)
 
 /-- Clause vertices are pairwise distinct. -/
 theorem clausePositions_nodup : clausePositions.Nodup := by decide +kernel
@@ -84,12 +96,20 @@ theorem clausePositions_nodup : clausePositions.Nodup := by decide +kernel
 theorem variablePosition_not_mem_clauses :
     ∀ v, variablePosition v ∉ clausePositions := by decide +kernel
 
-/-- The only allowed contacts between two distinct incidence routes are shared graph endpoints. -/
-def commonEndpoints (e f : IncidenceRoute) : List Point :=
-  (if e.clause = f.clause then [clausePosition e.clause] else []) ++
-    (if e.var = f.var then [variablePosition e.var] else [])
+/-- The same drawing indexed by the explicit variable list. Only vertex labels change;
+routes, clause order and the 20-unit margin are unchanged. -/
+def geometry : LocalGeometry where
+  size := 240
+  variablePositions := splitVariables.map variablePosition
+  clausePositions := clausePositions
+  incidenceRoutes := incidenceRoutes.map fun e =>
+    (e.clause, splitVariables.idxOf e.var, e.route)
+  terminalVariables := (List.finRange 4).map fun i => splitVariables.idxOf (splitTerminal i)
+  boundaryPorts := (List.finRange 4).map fun i => boundaryPort i
+  accessRoutes := (List.finRange 4).map fun i => accessRoute i
 
-private def LocalSpec (e : IncidenceRoute) : Prop :=
+-- Reduce arithmetic on native labels; transport the decoded facts only once.
+private def LocalSpec (e : IncidenceRoute SplitVariable) : Prop :=
   (e.clause < 74 ∧ e.route.head? = some (clausePosition e.clause) ∧
     e.route.getLast? = some (variablePosition e.var)) ∧
   IsOrthogonal e.route ∧
@@ -98,26 +118,40 @@ private def LocalSpec (e : IncidenceRoute) : Prop :=
   ∀ a ∈ e.route.consecutivePairs, ∀ b ∈ e.route.consecutivePairs, a ≠ b →
     segmentContactCheck (consecutiveContact a b) a.1 a.2 b.1 b.2 = true
 
-private instance (e : IncidenceRoute) : Decidable (LocalSpec e) :=
+private instance (e : IncidenceRoute SplitVariable) : Decidable (LocalSpec e) :=
   inferInstanceAs (Decidable (_ ∧ _))
 
-private def rowCheck (e : IncidenceRoute) : Bool :=
+private def rowCheck (e : IncidenceRoute SplitVariable) : Bool :=
   decide (LocalSpec e) &&
-  ((incidenceRoutes.all fun f => e == f ||
-      routeContactCheck (commonEndpoints e f) e.route f.route) &&
-   ((splitVariables.all fun v => v == e.var ||
-      routeContactCheck [] e.route [variablePosition v]) &&
-    ((List.finRange 74).all fun i => i.val == e.clause ||
-      routeContactCheck [] e.route [clausePosition i])))
+    (incidenceRoutes.all (fun f =>
+      decide (f.clause < e.clause) || e == f ||
+        routeContactCheck (e.commonEndpoints clausePosition variablePosition f)
+          e.route f.route) &&
+    (splitVariables.all (fun v =>
+      v == e.var || routeContactCheck [] e.route [variablePosition v]) &&
+    (List.finRange 74).all (fun i =>
+      i.val == e.clause || routeContactCheck [] e.route [clausePosition i])))
 
-private theorem row_checked (e : IncidenceRoute) (he : e ∈ incidenceRoutes) :
+private theorem row_checked (e : IncidenceRoute SplitVariable) (he : e ∈ incidenceRoutes) :
     rowCheck e = true := by
   suffices checked : incidenceRoutes.all rowCheck = true from List.all_eq_true.mp checked e he
-  -- Six rows per kernel reduction bound the peak memory of each certificate.
-  iterate 25 (refine List.all_eq_true_of_take_drop 6 (by decide +kernel) ?_)
+  -- Four rows per kernel reduction bound the peak memory of each certificate.
+  iterate 38 (refine List.all_eq_true_of_take_drop 4 (by decide +kernel) ?_)
   decide +kernel
 
-private theorem local_checked (e : IncidenceRoute) (he : e ∈ incidenceRoutes) :
+/-- Exhaustive finite contact certificate for the fixed route table. -/
+theorem routes_contact_check : ∀ e ∈ incidenceRoutes, ∀ f ∈ incidenceRoutes,
+    e ≠ f →
+      routeContactCheck (e.commonEndpoints clausePosition variablePosition f)
+        e.route f.route = true := by
+  apply routeContactCheck_of_ordered (key := IncidenceRoute.clause) (route := IncidenceRoute.route)
+    (IncidenceRoute.commonEndpoints_comm clausePosition variablePosition)
+  intro e he
+  have h := row_checked e he
+  simp only [rowCheck, Bool.and_eq_true] at h
+  exact h.2.1
+
+private theorem local_checked (e : IncidenceRoute SplitVariable) (he : e ∈ incidenceRoutes) :
     LocalSpec e := by
   have h := row_checked e he
   simp only [rowCheck, Bool.and_eq_true, decide_eq_true_eq] at h
@@ -154,15 +188,6 @@ theorem incidence_simple_check : ∀ e ∈ incidenceRoutes,
       segmentContactCheck (consecutiveContact a b) a.1 a.2 b.1 b.2 = true :=
   fun e he => (local_checked e he).2.2.2.2
 
-/-- Exhaustive finite contact certificate for the fixed route table. -/
-theorem routes_contact_check : ∀ e ∈ incidenceRoutes, ∀ f ∈ incidenceRoutes,
-    e ≠ f → routeContactCheck (commonEndpoints e f) e.route f.route = true := by
-  intro e he f hf hne
-  have h := row_checked e he
-  simp only [rowCheck, Bool.and_eq_true] at h
-  have hf' := List.all_eq_true.mp h.2.1 f hf
-  simpa only [Bool.or_eq_true, beq_iff_eq, hne, false_or] using hf'
-
 /-- No route visits a nonincident variable vertex. -/
 theorem variable_avoidance_check : ∀ e ∈ incidenceRoutes, ∀ v,
     v ≠ e.var → routeContactCheck [] e.route [variablePosition v] = true := by
@@ -180,6 +205,15 @@ theorem clause_avoidance_check : ∀ e ∈ incidenceRoutes, ∀ i : Fin 74,
   simp only [rowCheck, Bool.and_eq_true] at h
   have hi' := List.all_eq_true.mp h.2.2.2 i (List.mem_finRange i)
   simpa only [Bool.or_eq_true, beq_iff_eq, hi, false_or] using hi'
+
+/-- Complete local certificate, assembled from the checks on the original route labels. -/
+theorem geometry_check : LocalGeometry.Check geometry :=
+  LocalGeometry.check_of_labelled (labels := splitVariables)
+    (clause := IncidenceRoute.clause) (label := IncidenceRoute.var) (route := IncidenceRoute.route)
+    rfl rfl mem_splitVariables
+    variablePositions_nodup clausePositions_nodup variablePosition_not_mem_clauses
+    incidenceEndpoints_nodup rfl rfl local_checked routes_contact_check
+    variable_avoidance_check clause_avoidance_check (by decide +kernel)
 
 /-- Four orthogonal access routes, each with its prescribed endpoints. -/
 theorem access_endpoints : ∀ i, IsOrthogonal (accessRoute i) ∧

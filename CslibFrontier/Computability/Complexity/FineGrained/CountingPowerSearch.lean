@@ -220,9 +220,9 @@ private theorem declaredSearch_resources {C : Type} (encC : C ↪ List Bool)
   have hleaf (x : C × ℕ × CNF ℕ) (hx : validDeclaredInput k x.2.1 x.2.2 = true) (i : ℕ) :
       let p := (x.1, x.2.1)
       let st := (step (base k d p) k (fun ψ => g (p, ψ)))^[i] (init k x.2.2)
-      st.2.1.isEmpty = false ∧ isSparse (countingThreshold (base k d p)) k (st.2.1.headD []) =
+      st.stack.isEmpty = false ∧ isSparse (countingThreshold (base k d p)) k (st.stack.headD []) =
         true →
-      let ψ := st.2.1.headD []
+      let ψ := st.stack.headD []
       g (p, ψ) ≤ 2 ^ ψ.numVars ∧ t (p, ψ) ≤ R x ∧ s (p, ψ) ≤ Q x := by
     intro p st hactive ψ
     obtain ⟨hw, hv, _, hl, hlen⟩ := (iterate_step_prefix_bounds

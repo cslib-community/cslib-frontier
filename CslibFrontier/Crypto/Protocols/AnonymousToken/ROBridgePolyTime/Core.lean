@@ -30,16 +30,19 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.PPT
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Foundations.Data.List.SortedAssoc
+import CslibFrontier.Languages.Probabilistic.Memoize
 import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
+import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
@@ -169,12 +172,12 @@ def wordLeafQueryEquiv (d : ℕ) :
 /-- Framed encoding of `LeafQuery d (List Bool) (List Bool)`. -/
 abbrev encWordLeafQuery (d : ℕ) : LeafQuery d (List Bool) (List Bool) ↪ List Bool :=
   (wordLeafQueryEquiv d).toEmbedding.trans
-    (encPair encBits (encPair encBits (encFinEnum (Fin (2 ^ d)))))
+    (encProd encBits (encProd encBits (encFinEnum (Fin (2 ^ d)))))
 
 /-- Framed encoding of one entry in `WordLeafTrace d`. -/
 abbrev encWordLeafEntry (d : ℕ) :
     (LeafQuery d (List Bool) (List Bool) × (List Bool × List Bool)) ↪ List Bool :=
-  encPair (encWordLeafQuery d) encWordPair
+  encProd (encWordLeafQuery d) encWordPair
 
 /-- Framed encoding of `WordLeafTrace d`. -/
 abbrev encWordLeafTrace (d : ℕ) : WordLeafTrace d ↪ List Bool :=
@@ -182,7 +185,7 @@ abbrev encWordLeafTrace (d : ℕ) : WordLeafTrace d ↪ List Bool :=
 
 /-- Framed encoding of one entry in `WordFSTrace`. -/
 abbrev encWordFSEntry : (WordFSQuery × List Bool) ↪ List Bool :=
-  encPair encWordFSQuery encBits
+  encProd encWordFSQuery encBits
 
 /-- Framed encoding of `WordFSTrace`. -/
 abbrev encWordFSTrace : WordFSTrace ↪ List Bool :=
@@ -190,7 +193,7 @@ abbrev encWordFSTrace : WordFSTrace ↪ List Bool :=
 
 /-- Framed encoding of `WordVOLETraceState d`. -/
 abbrev encWordVOLETraceState (d : ℕ) : WordVOLETraceState d ↪ List Bool :=
-  encPair (encWordLeafTrace d) encWordFSTrace
+  encProd (encWordLeafTrace d) encWordFSTrace
 
 /-- Encoding of `Fin (2 ^ d) → List Bool` expanded VOLE rows. -/
 noncomputable abbrev encWordRows (d : ℕ) : (Fin (2 ^ d) → List Bool) ↪ List Bool :=
@@ -202,7 +205,7 @@ noncomputable abbrev encWordCols (d : ℕ) : (Fin d → List Bool) ↪ List Bool
 
 /-- Framed encoding of a VOLE check-relation tail `(uVec, preMsg, chal)`. -/
 abbrev encVOLECheckTail : (List Bool × List Bool × List Bool) ↪ List Bool :=
-  encPair encBits (encPair encBits encBits)
+  encProd encBits (encProd encBits encBits)
 
 /-- Encoding of `ROMWordOp` via `encFinEnum (Fin 3)`. -/
 def encROMWordOp : ROMWordOp ↪ List Bool :=
@@ -267,7 +270,7 @@ theorem computableInPolyTime_wordLeafQuery_seed (d : ℕ) :
       (encWordLeafQuery d) encBits :=
   (ComputableInPolyTime.fst _ _).comp
     (ComputableInPolyTime.of_eq (f := wordLeafQueryEquiv d)
-      (encOut := encPair encBits (encPair encBits (encFinEnum (Fin (2 ^ d))))) fun _ => rfl)
+      (encOut := encProd encBits (encProd encBits (encFinEnum (Fin (2 ^ d))))) fun _ => rfl)
 
 /-- Word-level `LeafQuery.iv` projection is computable in plain polynomial time. -/
 @[fun_prop]
@@ -276,7 +279,7 @@ theorem computableInPolyTime_wordLeafQuery_iv (d : ℕ) :
       (encWordLeafQuery d) encBits :=
   (ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.snd _ _).comp
     (ComputableInPolyTime.of_eq (f := wordLeafQueryEquiv d)
-      (encOut := encPair encBits (encPair encBits (encFinEnum (Fin (2 ^ d))))) fun _ => rfl))
+      (encOut := encProd encBits (encProd encBits (encFinEnum (Fin (2 ^ d))))) fun _ => rfl))
 
 /-- Word-level `LeafQuery.index` projection is computable in plain polynomial time. -/
 @[fun_prop]
@@ -285,7 +288,7 @@ theorem computableInPolyTime_wordLeafQuery_index (d : ℕ) :
       (encWordLeafQuery d) (encFinEnum (Fin (2 ^ d))) :=
   (ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp
     (ComputableInPolyTime.of_eq (f := wordLeafQueryEquiv d)
-      (encOut := encPair encBits (encPair encBits (encFinEnum (Fin (2 ^ d))))) fun _ => rfl))
+      (encOut := encProd encBits (encProd encBits (encFinEnum (Fin (2 ^ d))))) fun _ => rfl))
 
 /-- Constructing a word-level `LeafQuery` is computable in plain polynomial time. -/
 @[fun_prop]
@@ -436,7 +439,7 @@ private theorem computableInPolyTime_listOfFn_const {k : ℕ} {α β : Type}
 
 private theorem computableInPolyTime_beq_of_enc {K : Type} [BEq K] [LawfulBEq K]
     (encK : K ↪ List Bool) :
-    ComputableInPolyTime (fun p : K × K => p.1 == p.2) (encPair encK encK) encBool := by
+    ComputableInPolyTime (fun p : K × K => p.1 == p.2) (encProd encK encK) encBool := by
   have heq : (fun p : K × K => p.1 == p.2) =
       (fun p : List Bool × List Bool => p.1 == p.2) ∘
         fun p : K × K => (encK p.1, encK p.2) := by
@@ -444,7 +447,7 @@ private theorem computableInPolyTime_beq_of_enc {K : Type} [BEq K] [LawfulBEq K]
     simp [encK.injective.eq_iff]
   rw [heq]
   have hbits : ComputableInPolyTime (fun p : List Bool × List Bool => p.1 == p.2)
-      (encPair encBits encBits) encBool := by fun_prop
+      (encProd encBits encBits) encBool := by fun_prop
   exact hbits.comp
     (((ComputableInPolyTime.of_eq (f := encK) (encOut := encBits) fun _ => rfl).comp
       (ComputableInPolyTime.fst encK encK)).prod
@@ -554,7 +557,7 @@ private theorem computableInPolyTime_convertExpandedRowsWord (d : ℕ)
     (hwidth : ComputableInPolyTime width encIn encUnary)
     (hrows : ComputableInPolyTime rows encIn (encWordRows d)) :
     ComputableInPolyTime (fun a => convertExpandedRowsWord d (width a) (rows a))
-      encIn (encPair encBits (encWordCols d)) := by
+      encIn (encProd encBits (encWordCols d)) := by
   induction d with
   | zero =>
     have h0 : ComputableInPolyTime (fun a => normWordBits (width a) (rows a 0)) encIn encBits :=
@@ -678,54 +681,30 @@ def WordTraceLenInv (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
     (∀ q delta, (q, delta) ∈ roSt.2 →
       q = canonicalizeFSQuery d (comLen n) (rowLen n) normStmt q ∧ delta.length = chalLen n)
 
-private theorem computableInPolyTime_lookupWordLeaf (d : ℕ) :
-    ComputableInPolyTime
-      (fun p : LeafQuery d (List Bool) (List Bool) × WordLeafTrace d => p.2.lookup p.1)
-      (encPair (encWordLeafQuery d) (encWordLeafTrace d)) (encOption encWordPair) :=
-  Turing.MultiTapeTM.ComputableInPolyTime.listLookup (encWordLeafQuery d) encWordPair
-
-attribute [local fun_prop] computableInPolyTime_lookupWordLeaf
-
-private theorem computableInPolyTime_lookupWordFS :
-    ComputableInPolyTime (fun p : WordFSQuery × WordFSTrace => p.2.lookup p.1)
-      (encPair encWordFSQuery encWordFSTrace) (encOption encBits) :=
-  Turing.MultiTapeTM.ComputableInPolyTime.listLookup encWordFSQuery encBits
-
-attribute [local fun_prop] computableInPolyTime_lookupWordFS
-
 private theorem isPPTOn_memoizeLeafWord (d : ℕ) {sdLen comLen : ℕ → ℕ}
     (hsd : ComputableInPolyTime sdLen encUnary encUnary)
     (hcom : ComputableInPolyTime comLen encUnary encUnary) :
-    IsPPTOn (encPair encUnary (encPair (encWordLeafQuery d) (encWordLeafTrace d)))
-      (encPair encWordPair (encWordLeafTrace d))
+    IsPPTOn (encProd encUnary (encProd (encWordLeafQuery d) (encWordLeafTrace d)))
+      (encProd encWordPair (encWordLeafTrace d))
       (fun p => memoizeLeafWord d sdLen comLen p.1 p.2.1 p.2.2) := by
-  have heq :
-      (fun p : ℕ × LeafQuery d (List Bool) (List Bool) × WordLeafTrace d =>
-        memoizeLeafWord d sdLen comLen p.1 p.2.1 p.2.2) =
-        (fun p : ℕ × LeafQuery d (List Bool) (List Bool) × WordLeafTrace d =>
-          let opt := p.2.2.lookup p.2.1
-          if opt.isSome then pure (opt.getD ([], []), p.2.2)
-          else do
-            let sd ← BitString.sampleList (sdLen p.1)
-            let com ← BitString.sampleList (comLen p.1)
-            pure ((sd, com), (p.2.1, (sd, com)) :: p.2.2)) := by
-    funext ⟨n, q, tr⟩
-    dsimp only [memoizeLeafWord, Cslib.memoize]
-    cases tr.lookup q <;> simp
-  rw [heq]
-  have hlu :
-      ComputableInPolyTime
-        (fun p : ℕ × LeafQuery d (List Bool) (List Bool) × WordLeafTrace d => p.2.2.lookup p.2.1)
-        (encPair encUnary (encPair (encWordLeafQuery d) (encWordLeafTrace d)))
-        (encOption encWordPair) := by
-    fun_prop
-  have hsd' : IsPPTOn (encPair encUnary (encPair (encWordLeafQuery d) (encWordLeafTrace d)))
-      encBits (fun p => BitString.sampleList (sdLen p.1)) :=
-    (hsd.comp (ComputableInPolyTime.fst _ _)).sampleList
-  have hcom' : IsPPTOn (encPair encUnary (encPair (encWordLeafQuery d) (encWordLeafTrace d)))
-      encBits (fun p => BitString.sampleList (comLen p.1)) :=
-    (hcom.comp (ComputableInPolyTime.fst _ _)).sampleList
-  ppt
+  let eRest := encProd (encWordLeafQuery d) (encWordLeafTrace d)
+  let eIn := encProd encUnary eRest
+  have hn := ComputableInPolyTime.fst encUnary eRest
+  have hparams := ComputableInPolyTime.snd encUnary eRest
+  have hsample : IsPPTOn eIn encWordPair
+      (fun p => do
+        let sd ← BitString.sampleList (sdLen p.1)
+        let com ← BitString.sampleList (comLen p.1)
+        return (sd, com)) := by
+    have hsd' := (hsd.comp hn).sampleList
+    have hcom' := (hcom.comp hn).sampleList
+    ppt
+  unfold memoizeLeafWord
+  exact IsPPTOn.memoize
+    (compute := fun (p : ℕ × LeafQuery d (List Bool) (List Bool) × WordLeafTrace d) _ => do
+      let sd ← BitString.sampleList (sdLen p.1)
+      let com ← BitString.sampleList (comLen p.1)
+      return (sd, com)) hsample hparams.fst' hparams.snd'
 
 private theorem isPPTOn_memoizeFSWord (d : ℕ) {comLen rowLen chalLen : ℕ → ℕ}
     {normStmt : List Bool → List Bool}
@@ -733,47 +712,21 @@ private theorem isPPTOn_memoizeFSWord (d : ℕ) {comLen rowLen chalLen : ℕ →
     (hrow : ComputableInPolyTime rowLen encUnary encUnary)
     (hchal : ComputableInPolyTime chalLen encUnary encUnary)
     (hstmt : ComputableInPolyTime normStmt encBits encBits) :
-    IsPPTOn (encPair encUnary (encPair encWordFSQuery encWordFSTrace))
-      (encPair encBits encWordFSTrace)
+    IsPPTOn (encProd encUnary (encProd encWordFSQuery encWordFSTrace))
+      (encProd encBits encWordFSTrace)
       (fun p => memoizeFSWord d comLen rowLen chalLen normStmt p.1 p.2.1 p.2.2) := by
-  let EIn := encPair encUnary (encPair encWordFSQuery encWordFSTrace)
-  have heq :
-      (fun p : ℕ × WordFSQuery × WordFSTrace =>
-        memoizeFSWord d comLen rowLen chalLen normStmt p.1 p.2.1 p.2.2) =
-        (fun p : ℕ × WordFSQuery × WordFSTrace =>
-          let qCan := canonicalizeFSQuery d (comLen p.1) (rowLen p.1) normStmt p.2.1
-          let opt := p.2.2.lookup qCan
-          if opt.isSome then pure (opt.getD [], p.2.2)
-          else do
-            let delta ← BitString.sampleList (chalLen p.1)
-            pure (delta, (qCan, delta) :: p.2.2)) := by
-    funext ⟨n, q, tr⟩
-    dsimp only [memoizeFSWord, Cslib.memoize]
-    cases tr.lookup (canonicalizeFSQuery d (comLen n) (rowLen n) normStmt q) <;> simp
-  rw [heq]
-  have hcan :
-      ComputableInPolyTime
-        (fun p : ℕ × WordFSQuery × WordFSTrace =>
-          canonicalizeFSQuery d (comLen p.1) (rowLen p.1) normStmt p.2.1)
-        EIn encWordFSQuery := by
-    have hcom' : ComputableInPolyTime (fun p : ℕ × WordFSQuery × WordFSTrace => comLen p.1)
-        EIn encUnary := hcom.comp (ComputableInPolyTime.fst _ _)
-    have hrow' : ComputableInPolyTime (fun p : ℕ × WordFSQuery × WordFSTrace => rowLen p.1)
-        EIn encUnary := hrow.comp (ComputableInPolyTime.fst _ _)
-    have hq' : ComputableInPolyTime (fun p : ℕ × WordFSQuery × WordFSTrace => p.2.1)
-        EIn encWordFSQuery := (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)
-    exact computableInPolyTime_canonicalizeFSQuery hcom' hrow' hstmt hq'
-  have hlu :
-      ComputableInPolyTime
-        (fun p : ℕ × WordFSQuery × WordFSTrace =>
-          p.2.2.lookup (canonicalizeFSQuery d (comLen p.1) (rowLen p.1) normStmt p.2.1))
-        EIn (encOption encBits) := by
-    have htr : ComputableInPolyTime (fun p : ℕ × WordFSQuery × WordFSTrace => p.2.2)
-        EIn encWordFSTrace := (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _)
-    exact (computableInPolyTime_lookupWordFS).comp (hcan.prod htr)
-  have hchal' : IsPPTOn EIn encBits (fun p => BitString.sampleList (chalLen p.1)) :=
-    (hchal.comp (ComputableInPolyTime.fst _ _)).sampleList
-  ppt
+  let eRest := encProd encWordFSQuery encWordFSTrace
+  let eIn := encProd encUnary eRest
+  have hn := ComputableInPolyTime.fst encUnary eRest
+  have hparams := ComputableInPolyTime.snd encUnary eRest
+  have hcan : ComputableInPolyTime
+      (fun p => canonicalizeFSQuery d (comLen p.1) (rowLen p.1) normStmt p.2.1)
+      eIn encWordFSQuery :=
+    computableInPolyTime_canonicalizeFSQuery (hcom.comp hn) (hrow.comp hn) hstmt
+      hparams.fst'
+  unfold memoizeFSWord
+  exact IsPPTOn.memoize (compute := fun (p : ℕ × WordFSQuery × WordFSTrace) _ =>
+    BitString.sampleList (chalLen p.1)) (hchal.comp hn).sampleList hcan hparams.snd'
 
 private theorem canonicalizeFSQuery_idem (d comLen rowLen : ℕ)
     {normStmt : List Bool → List Bool} (hnormIdem : ∀ w, normStmt (normStmt w) = normStmt w)
@@ -789,23 +742,6 @@ private theorem canonicalizeFSQuery_idem (d comLen rowLen : ℕ)
     simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, i.isLt, ↓reduceDIte,
       Option.getD_some, BitString.ofList_ofFn]
 
-private theorem mem_support_memoize_iff {K V : Type} [BEq K]
-    (sample : K → ProbComp V) (k : K) (tr : List (K × V)) (out : V) (tr' : List (K × V)) :
-    (out, tr') ∈ (ProbComp.eval (Cslib.memoize sample k tr)).support ↔
-      (∃ v, tr.lookup k = some v ∧ out = v ∧ tr' = tr) ∨
-      (tr.lookup k = none ∧ out ∈ (ProbComp.eval (sample k)).support ∧ tr' = (k, out) :: tr) := by
-  dsimp only [Cslib.memoize]
-  cases hlu : tr.lookup k with
-  | some v =>
-    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq,
-      Option.some.injEq, reduceCtorEq, false_and, or_false]
-    exact ⟨fun ⟨h1, h2⟩ => ⟨v, rfl, h1, h2⟩, fun ⟨_, hv, h1, h2⟩ => ⟨h1.trans hv.symm, h2⟩⟩
-  | none =>
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff, Prod.mk.injEq, reduceCtorEq, false_and, exists_false,
-      false_or, true_and]
-    exact ⟨fun ⟨v, hv, h1, h2⟩ => ⟨h1 ▸ hv, h1 ▸ h2⟩, fun ⟨ho, h2⟩ => ⟨out, ho, rfl, h2⟩⟩
-
 private theorem memoizeLeafWord_support (d : ℕ) (sdLen comLen : ℕ → ℕ)
     (n : ℕ) (q : LeafQuery d (List Bool) (List Bool)) (tr₁ : WordLeafTrace d)
     (hinv : ∀ q' sd' com', (q', (sd', com')) ∈ tr₁ → sd'.length = sdLen n ∧ com'.length = comLen n)
@@ -817,29 +753,28 @@ private theorem memoizeLeafWord_support (d : ℕ) (sdLen comLen : ℕ → ℕ)
         (encWordLeafTrace d tr₁).length +
           2 * (2 * (encWordLeafQuery d q).length + 2 * (2 * sdLen n + 2 * comLen n + 2) + 2) +
             1 := by
-  dsimp only [memoizeLeafWord] at hmem
-  rw [mem_support_memoize_iff] at hmem
-  rcases hmem with ⟨v, hlu, rfl, rfl⟩ | ⟨_, hsam, rfl⟩
-  · have hv := List.mem_of_lookup_eq_some hlu
-    exact ⟨hinv, (hinv q out.1 out.2 hv).1, (hinv q out.1 out.2 hv).2, by omega⟩
-  · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hsam
-    rcases hsam with ⟨sd, hsd, com, hcom, rfl⟩
-    have hsdLen : sd.length = sdLen n := by
-      rw [BitString.eval_sampleList] at hsd
-      exact BitString.length_of_mem_support_uniformList hsd
-    have hcomLen : com.length = comLen n := by
-      rw [BitString.eval_sampleList] at hcom
-      exact BitString.length_of_mem_support_uniformList hcom
-    refine ⟨fun q' sd' com' he => ?_, hsdLen, hcomLen, ?_⟩
-    · rcases List.mem_cons.mp he with hhead | he'
-      · obtain ⟨rfl, hp⟩ := Prod.mk.inj hhead
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj hp
-        exact ⟨hsdLen, hcomLen⟩
-      · exact hinv q' sd' com' he'
-    · simp only [encWordLeafTrace, encWordLeafEntry, encWordPair, encList_cons,
-        List.length_append, length_frame, length_encPair, encBits_apply, hsdLen, hcomLen]
-      omega
+  rw [memoizeLeafWord, ProbComp.eval_memoize] at hmem
+  have hsample (out : List Bool × List Bool) (ho : out ∈ (ProbComp.eval (do
+      let sd ← BitString.sampleList (sdLen n)
+      let com ← BitString.sampleList (comLen n)
+      pure (sd, com))).support) : out.1.length = sdLen n ∧ out.2.length = comLen n := by
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff] at ho
+    rcases ho with ⟨sd, hsd, com, hcom, rfl⟩
+    rw [BitString.eval_sampleList] at hsd hcom
+    exact ⟨BitString.length_of_mem_support_uniformList hsd,
+      BitString.length_of_mem_support_uniformList hcom⟩
+  obtain ⟨hout, htrace⟩ := RandomOracle.memoize_invariant _
+    (fun _ (value : List Bool × List Bool) => value.1.length = sdLen n ∧ value.2.length = comLen n)
+    q tr₁ (fun e he => hinv e.1 e.2.1 e.2.2 he) hsample (out, tr₁') hmem
+  refine ⟨fun k sd com he => htrace (k, sd, com) he, hout.1, hout.2, ?_⟩
+  have hsize := memoize_cache_growth_le (encWordLeafQuery d) encWordPair _ q tr₁
+    (2 * sdLen n + 1 + comLen n) (fun value hv => by
+      obtain ⟨hsd, hcom⟩ := hsample value hv
+      simp [encWordPair, hsd, hcom]) (out, tr₁') hmem
+  change (encWordLeafTrace d tr₁').length ≤ (encWordLeafTrace d tr₁).length +
+    4 * (encWordLeafQuery d q).length + 2 * (2 * sdLen n + 1 + comLen n) + 3 at hsize
+  omega
 
 private theorem memoizeFSWord_support (d : ℕ) (comLen rowLen chalLen : ℕ → ℕ)
     (normStmt : List Bool → List Bool) (hnormIdem : ∀ w, normStmt (normStmt w) = normStmt w)
@@ -857,25 +792,25 @@ private theorem memoizeFSWord_support (d : ℕ) (comLen rowLen chalLen : ℕ →
           2 * (2 * (encWordFSQuery
             (canonicalizeFSQuery d (comLen n) (rowLen n) normStmt q)).length +
             2 * chalLen n + 2) + 1 := by
-  dsimp only [memoizeFSWord] at hmem
+  rw [memoizeFSWord, ProbComp.eval_memoize] at hmem
   let qCan := canonicalizeFSQuery d (comLen n) (rowLen n) normStmt q
-  have hcanId : qCan = canonicalizeFSQuery d (comLen n) (rowLen n) normStmt qCan :=
-    (canonicalizeFSQuery_idem d (comLen n) (rowLen n) hnormIdem q).symm
-  rw [mem_support_memoize_iff] at hmem
-  rcases hmem with ⟨v, hlu, rfl, rfl⟩ | ⟨_, hdBits, rfl⟩
-  · have hv := List.mem_of_lookup_eq_some hlu
-    exact ⟨hinv, (hinv qCan delta hv).2, by omega⟩
-  · have hdLen : delta.length = chalLen n := by
-      rw [BitString.eval_sampleList] at hdBits
-      exact BitString.length_of_mem_support_uniformList hdBits
-    refine ⟨fun q' d' he => ?_, hdLen, ?_⟩
-    · rcases List.mem_cons.mp he with hhead | he'
-      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hhead
-        exact ⟨hcanId, hdLen⟩
-      · exact hinv q' d' he'
-    · simp only [encWordFSTrace, encWordFSEntry, encList_cons, List.length_append,
-        length_frame, length_encPair, encBits_apply]
-      omega
+  have hsample (value : List Bool) (hv : value ∈ (ProbComp.eval
+      (BitString.sampleList (chalLen n))).support) : value.length = chalLen n := by
+    rw [BitString.eval_sampleList] at hv
+    exact BitString.length_of_mem_support_uniformList hv
+  obtain ⟨hout, htrace⟩ := RandomOracle.memoize_invariant _
+    (fun k value => k = canonicalizeFSQuery d (comLen n) (rowLen n) normStmt k ∧
+      value.length = chalLen n)
+    qCan tr₂ (fun e he => hinv e.1 e.2 he)
+    (fun value hv => ⟨(canonicalizeFSQuery_idem d _ _ hnormIdem q).symm, hsample value hv⟩)
+    (delta, tr₂') hmem
+  refine ⟨fun k v he => htrace (k, v) he, hout.2, ?_⟩
+  have hsize := memoize_cache_growth_le encWordFSQuery encBits _ qCan tr₂ (chalLen n)
+    (fun value hv => (hsample value hv).le) (delta, tr₂') hmem
+  change (encWordFSTrace tr₂').length ≤ (encWordFSTrace tr₂).length +
+    4 * (encWordFSQuery qCan).length + 2 * chalLen n + 3 at hsize
+  change _ ≤ _ + (2 * (2 * (encWordFSQuery qCan).length + 2 * chalLen n + 2) + 1)
+  omega
 
 private theorem computableInPolyTime_update_const {k : ℕ} {α β : Type}
     {encIn : α ↪ List Bool} {encB : β ↪ List Bool}
@@ -898,16 +833,16 @@ private theorem isPPTOn_collectOpenRowsWord (d : ℕ) {sdLen comLen rowLen : ℕ
     (hcom : ComputableInPolyTime comLen encUnary encUnary)
     (hrow : ComputableInPolyTime rowLen encUnary encUnary)
     (hexp : ComputableInPolyTime (fun p : ℕ × List Bool => expand p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (k : ℕ) (hk : k ≤ 2 ^ d) :
     IsPPTOn
-      (encPair encUnary (encPair encBits (encPair (encList encBits) (encPair (encList encBits)
-        (encPair (encFinEnum (Fin (2 ^ d))) (encWordLeafTrace d))))))
-      (encPair (encOption (encWordRows d)) (encWordLeafTrace d))
+      (encProd encUnary (encProd encBits (encProd (encList encBits) (encProd (encList encBits)
+        (encProd (encFinEnum (Fin (2 ^ d))) (encWordLeafTrace d))))))
+      (encProd (encOption (encWordRows d)) (encWordLeafTrace d))
       (fun p => collectOpenRowsWord d sdLen comLen rowLen expand p.1 p.2.1 p.2.2.1 p.2.2.2.1
         p.2.2.2.2.1 k hk p.2.2.2.2.2) := by
-  let EIn := encPair encUnary (encPair encBits (encPair (encList encBits)
-    (encPair (encList encBits) (encPair (encFinEnum (Fin (2 ^ d))) (encWordLeafTrace d)))))
+  let EIn := encProd encUnary (encProd encBits (encProd (encList encBits)
+    (encProd (encList encBits) (encProd (encFinEnum (Fin (2 ^ d))) (encWordLeafTrace d)))))
   induction k with
   | zero =>
     have hdet :
@@ -915,7 +850,7 @@ private theorem isPPTOn_collectOpenRowsWord (d : ℕ) {sdLen comLen rowLen : ℕ
           (fun p : ℕ × List Bool × List (List Bool) × List (List Bool) ×
               Fin (2 ^ d) × WordLeafTrace d =>
             (some (fun _ : Fin (2 ^ d) => List.replicate (rowLen p.1) false), p.2.2.2.2.2))
-          EIn (encPair (encOption (encWordRows d)) (encWordLeafTrace d)) := by
+          EIn (encProd (encOption (encWordRows d)) (encWordLeafTrace d)) := by
       have hr :
           ComputableInPolyTime
             (fun p : ℕ × List Bool × List (List Bool) × List (List Bool) ×
@@ -957,8 +892,8 @@ private theorem isPPTOn_collectOpenRowsWord (d : ℕ) {sdLen comLen rowLen : ℕ
         simp [collectOpenRowsWord, h0]
       simpa only [heq0] using ih'
     · have hmem := isPPTOn_memoizeLeafWord d hsd hcom
-      let EMid := encPair EIn (encPair (encOption (encWordRows d)) (encWordLeafTrace d))
-      let EFin := encPair EMid (encPair encWordPair (encWordLeafTrace d))
+      let EMid := encProd EIn (encProd (encOption (encWordRows d)) (encWordLeafTrace d))
+      let EFin := encProd EMid (encProd encWordPair (encWordLeafTrace d))
       have hxor :
           ComputableInPolyTime (fun h : Fin (2 ^ d) => FAEST.xorIndex ⟨k, hk⟩ h)
             (encFinEnum (Fin (2 ^ d))) (encFinEnum (Fin (2 ^ d))) :=
@@ -1010,12 +945,12 @@ private theorem isPPTOn_collectOpenRowsWord (d : ℕ) {sdLen comLen rowLen : ℕ
                   x.1.2.1, FAEST.xorIndex ⟨k, hk⟩ x.1.2.2.2.2.1⟩ :
                   LeafQuery d (List Bool) (List Bool)),
                 x.2.2))
-            EMid (encPair encUnary (encPair (encWordLeafQuery d) (encWordLeafTrace d))) :=
+            EMid (encProd encUnary (encProd (encWordLeafQuery d) (encWordLeafTrace d))) :=
         ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)).prod
           ((hq.comp (ComputableInPolyTime.fst _ _)).prod
             ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _)))
       have hleaf :
-          IsPPTOn EMid (encPair encWordPair (encWordLeafTrace d))
+          IsPPTOn EMid (encProd encWordPair (encWordLeafTrace d))
             (fun x => memoizeLeafWord d sdLen comLen x.1.1
               ⟨x.1.2.2.1.getD (FAEST.xorIndex ⟨k, hk⟩ x.1.2.2.2.2.1).val [],
                 x.1.2.1, FAEST.xorIndex ⟨k, hk⟩ x.1.2.2.2.2.1⟩ x.2.2) :=
@@ -1098,7 +1033,7 @@ private theorem isPPTOn_collectOpenRowsWord (d : ℕ) {sdLen comLen rowLen : ℕ
                 ((List Bool × List Bool) × WordLeafTrace d)) ×
                 (Fin (2 ^ d) → List Bool) =>
               normWordBits (rowLen z.1.1.1.1) (expand z.1.1.1.1 z.1.2.1.1))
-            (encPair EFin (encWordRows d)) encBits := by
+            (encProd EFin (encWordRows d)) encBits := by
         have hn :
             ComputableInPolyTime
               (fun z : (((ℕ × List Bool × List (List Bool) × List (List Bool) ×
@@ -1106,7 +1041,7 @@ private theorem isPPTOn_collectOpenRowsWord (d : ℕ) {sdLen comLen rowLen : ℕ
                   (Option (Fin (2 ^ d) → List Bool) × WordLeafTrace d)) ×
                   ((List Bool × List Bool) × WordLeafTrace d)) ×
                   (Fin (2 ^ d) → List Bool) => z.1.1.1.1)
-              (encPair EFin (encWordRows d)) encUnary :=
+              (encProd EFin (encWordRows d)) encUnary :=
           (ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.fst _ _).comp
             ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)))
         have hsdOut :
@@ -1116,7 +1051,7 @@ private theorem isPPTOn_collectOpenRowsWord (d : ℕ) {sdLen comLen rowLen : ℕ
                   (Option (Fin (2 ^ d) → List Bool) × WordLeafTrace d)) ×
                   ((List Bool × List Bool) × WordLeafTrace d)) ×
                   (Fin (2 ^ d) → List Bool) => z.1.2.1.1)
-              (encPair EFin (encWordRows d)) encBits :=
+              (encProd EFin (encWordRows d)) encBits :=
           (ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.fst _ _).comp
             ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)))
         exact computableInPolyTime_normWordBits (hrow.comp hn) (hexp.comp (hn.prod hsdOut))
@@ -1141,7 +1076,7 @@ private theorem isPPTOn_collectOpenRowsWord (d : ℕ) {sdLen comLen rowLen : ℕ
             EFin (encWordLeafTrace d) :=
         (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _)
       have hfin :
-          IsPPTOn EFin (encPair (encOption (encWordRows d)) (encWordLeafTrace d))
+          IsPPTOn EFin (encProd (encOption (encWordRows d)) (encWordLeafTrace d))
             (fun y =>
               if y.2.1.2 = normWordBits (comLen y.1.1.1)
                   (y.1.1.2.2.2.1.getD (FAEST.xorIndex ⟨k, hk⟩ y.1.1.2.2.2.2.1).val []) then
@@ -1266,7 +1201,7 @@ private theorem collectOpenRowsWord_support (d : ℕ) (sdLen comLen rowLen : ℕ
           length_encFinEnum_lt _
         rw [Nat.card_fin] at hfinLt
         simp only [encWordLeafQuery, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
-          wordLeafQueryEquiv, Equiv.coe_fn_mk, length_encPair, encBits_apply]
+          wordLeafQueryEquiv, Equiv.coe_fn_mk, length_encProd, encBits_apply]
         omega
       refine ⟨hleafSupp.1, ?_⟩
       have hstepLe := hleafSupp.2.2.2
@@ -1291,27 +1226,27 @@ private theorem isPPTOn_voleithVerifyWord (d : ℕ) {sdLen comLen rowLen chalLen
     (hrow : ComputableInPolyTime rowLen encUnary encUnary)
     (hchal : ComputableInPolyTime chalLen encUnary encUnary)
     (hexp : ComputableInPolyTime (fun p : ℕ × List Bool => expand p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (hidx : ComputableInPolyTime (fun p : ℕ × List Bool => chalToIdx p.1 p.2)
-      (encPair encUnary encBits) (encFinEnum (Fin (2 ^ d))))
+      (encProd encUnary encBits) (encFinEnum (Fin (2 ^ d))))
     (hstmt : ComputableInPolyTime normStmt encBits encBits)
     (hrel : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × (List Bool × (Fin d → List Bool) ×
           List Bool × List Bool × List Bool) =>
         checkRel p.1.1 p.1.2 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2)
-      (encPair encParamInput (encPair encBits (encPair (encWordCols d)
-        (encPair encBits (encPair encBits encBits)))))
+      (encProd encParamInput (encProd encBits (encProd (encWordCols d)
+        (encProd encBits (encProd encBits encBits)))))
       encBool) :
     IsPPTOn
-      (encPair encParamInput (encPair encBits (encPair encWordVOLEITHProof
+      (encProd encParamInput (encProd encBits (encProd encWordVOLEITHProof
         (encWordVOLETraceState d))))
-      (encPair encBool (encWordVOLETraceState d))
+      (encProd encBool (encWordVOLETraceState d))
       (fun p => voleithVerifyWord d sdLen comLen rowLen chalLen expand chalToIdx normStmt
         checkRel p.1.1 p.1.2 p.2.1 p.2.2.1 p.2.2.2) := by
-  let EIn := encPair encParamInput (encPair encBits (encPair encWordVOLEITHProof
+  let EIn := encProd encParamInput (encProd encBits (encProd encWordVOLEITHProof
     (encWordVOLETraceState d)))
-  let EMid := encPair EIn (encPair encBits encWordFSTrace)
-  let EFin := encPair EMid (encPair (encOption (encWordRows d)) (encWordLeafTrace d))
+  let EMid := encProd EIn (encProd encBits encWordFSTrace)
+  let EFin := encProd EMid (encProd (encOption (encWordRows d)) (encWordLeafTrace d))
   have hfs := isPPTOn_memoizeFSWord d hcom hrow hchal hstmt
   have hcol := isPPTOn_collectOpenRowsWord d hsd hcom hrow hexp (2 ^ d) le_rfl
   have hfsPrep :
@@ -1319,7 +1254,7 @@ private theorem isPPTOn_voleithVerifyWord (d : ℕ) {sdLen comLen rowLen chalLen
         (fun p : (ℕ × List Bool) × List Bool × WordVOLEITHProof × WordVOLETraceState d =>
           (p.1.1, (⟨p.2.1, p.2.2.1.iv, p.2.2.1.coms, p.2.2.1.dCorr, p.2.2.1.preMsg⟩ :
             WordFSQuery), p.2.2.2.2))
-        EIn (encPair encUnary (encPair encWordFSQuery encWordFSTrace)) := by
+        EIn (encProd encUnary (encProd encWordFSQuery encWordFSTrace)) := by
     have hn : ComputableInPolyTime
         (fun p : (ℕ × List Bool) × List Bool × WordVOLEITHProof × WordVOLETraceState d => p.1.1)
         EIn encUnary := by fun_prop
@@ -1343,7 +1278,7 @@ private theorem isPPTOn_voleithVerifyWord (d : ℕ) {sdLen comLen rowLen chalLen
         (encWordVOLEITHProof_preMsg_polyTime hprf)
     exact hn.prod (hq.prod htr2)
   have hstep1 :
-      IsPPTOn EIn (encPair encBits encWordFSTrace)
+      IsPPTOn EIn (encProd encBits encWordFSTrace)
         (fun p => memoizeFSWord d comLen rowLen chalLen normStmt p.1.1
           ⟨p.2.1, p.2.2.1.iv, p.2.2.1.coms, p.2.2.1.dCorr, p.2.2.1.preMsg⟩ p.2.2.2.2) :=
     hfs.preprocess hfsPrep
@@ -1354,8 +1289,8 @@ private theorem isPPTOn_voleithVerifyWord (d : ℕ) {sdLen comLen rowLen chalLen
           (x.1.1.1, x.1.2.2.1.iv, x.1.2.2.1.openKeys, x.1.2.2.1.coms,
             chalToIdx x.1.1.1 x.2.1, x.1.2.2.2.1))
         EMid
-        (encPair encUnary (encPair encBits (encPair (encList encBits) (encPair (encList encBits)
-          (encPair (encFinEnum (Fin (2 ^ d))) (encWordLeafTrace d)))))) := by
+        (encProd encUnary (encProd encBits (encProd (encList encBits) (encProd (encList encBits)
+          (encProd (encFinEnum (Fin (2 ^ d))) (encWordLeafTrace d)))))) := by
     have hp : ComputableInPolyTime
         (fun x : ((ℕ × List Bool) × List Bool × WordVOLEITHProof × WordVOLETraceState d) ×
             (List Bool × WordFSTrace) => x.1) EMid EIn :=
@@ -1393,7 +1328,7 @@ private theorem isPPTOn_voleithVerifyWord (d : ℕ) {sdLen comLen rowLen chalLen
             (List Bool × WordFSTrace) => x.1.2.2.2.1) EMid (encWordLeafTrace d) := by fun_prop
     exact hn.prod (hiv.prod (hopk.prod (hcoms.prod (hch.prod htr1))))
   have hstep2 :
-      IsPPTOn EMid (encPair (encOption (encWordRows d)) (encWordLeafTrace d))
+      IsPPTOn EMid (encProd (encOption (encWordRows d)) (encWordLeafTrace d))
         (fun x => collectOpenRowsWord d sdLen comLen rowLen expand x.1.1.1 x.1.2.2.1.iv
           x.1.2.2.1.openKeys x.1.2.2.1.coms (chalToIdx x.1.1.1 x.2.1) (2 ^ d) le_rfl
           x.1.2.2.2.1) :=
@@ -1425,8 +1360,8 @@ private theorem isPPTOn_voleithVerifyWord (d : ℕ) {sdLen comLen rowLen chalLen
               (convertExpandedRowsWord d (rowLen z.1.1.1.1.1) z.2).2
               (normWordBits (rowLen z.1.1.1.1.1) z.1.1.1.2.2.1.dCorr)
               z.1.1.1.2.2.1.preMsg z.1.1.2.1)
-          (encPair EFin (encWordRows d)) encBool := by
-      let EZ := encPair EFin (encWordRows d)
+          (encProd EFin (encWordRows d)) encBool := by
+      let EZ := encProd EFin (encWordRows d)
       have hn : ComputableInPolyTime
           (fun z : ((((ℕ × List Bool) × List Bool × WordVOLEITHProof × WordVOLETraceState d) ×
               (List Bool × WordFSTrace)) ×
@@ -1534,7 +1469,7 @@ private theorem voleithVerifyWord_support (d : ℕ) (sdLen comLen rowLen chalLen
     exact hfin.2
   subst hstEq
   refine ⟨⟨hcolSupp.1, hfsSupp.1⟩, ?_⟩
-  simp only [encWordVOLETraceState, length_encPair]
+  simp only [encWordVOLETraceState, length_encProd]
   have h1 := hcolSupp.2
   have h2 := hfsSupp.2.2
   omega
@@ -1545,14 +1480,14 @@ private theorem computableInPolyTime_extractVOLEBitsFromTrace (d : ℕ)
     (hcom : ComputableInPolyTime comLen encUnary encUnary)
     (hrow : ComputableInPolyTime rowLen encUnary encUnary)
     (hexp : ComputableInPolyTime (fun p : ℕ × List Bool => expand p.1 p.2)
-      (encPair encUnary encBits) encBits) :
+      (encProd encUnary encBits) encBits) :
     ComputableInPolyTime
       (fun p : ℕ × WordLeafTrace d × List Bool × List (List Bool) =>
         extractVOLEBitsFromTrace d sdLen comLen rowLen expand p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encPair encUnary (encPair (encWordLeafTrace d) (encPair encBits (encList encBits))))
+      (encProd encUnary (encProd (encWordLeafTrace d) (encProd encBits (encList encBits))))
       encBits := by
-  let E := encPair encUnary (encPair (encWordLeafTrace d) (encPair encBits (encList encBits)))
-  let EEntry := encPair E (encWordLeafEntry d)
+  let E := encProd encUnary (encProd (encWordLeafTrace d) (encProd encBits (encList encBits)))
+  let EEntry := encProd E (encWordLeafEntry d)
   have hrow' :
       ComputableInPolyTime
         (fun p : ℕ × WordLeafTrace d × List Bool × List (List Bool) => rowLen p.1)
@@ -1707,14 +1642,14 @@ private theorem computableInPolyTime_extractWitnessBitsFromTrace
     (hcom : ComputableInPolyTime comLen encUnary encUnary)
     (hrow : ComputableInPolyTime rowLen encUnary encUnary)
     (hexp : ComputableInPolyTime (fun p : ℕ × List Bool => expand p.1 p.2)
-      (encPair encUnary encBits) encBits)
+      (encProd encUnary encBits) encBits)
     (hdec : ComputableInPolyTime (fun p : ℕ × List Bool => decWit p.1 p.2)
-      (encPair encUnary encBits) encW) :
+      (encProd encUnary encBits) encW) :
     ComputableInPolyTime
       (fun p : ℕ × WordLeafTrace d × WordVOLEITHProof =>
         extractWitnessBitsFromTrace d sdLen comLen rowLen expand decWit p.1 p.2.1 p.2.2)
-      (encPair encUnary (encPair (encWordLeafTrace d) encWordVOLEITHProof)) encW := by
-  let E := encPair encUnary (encPair (encWordLeafTrace d) encWordVOLEITHProof)
+      (encProd encUnary (encProd (encWordLeafTrace d) encWordVOLEITHProof)) encW := by
+  let E := encProd encUnary (encProd (encWordLeafTrace d) encWordVOLEITHProof)
   have htr :
       ComputableInPolyTime (fun p : ℕ × WordLeafTrace d × WordVOLEITHProof => p.2.1)
         E (encWordLeafTrace d) :=
@@ -1727,7 +1662,7 @@ private theorem computableInPolyTime_extractWitnessBitsFromTrace
       ComputableInPolyTime
         (fun p : ℕ × WordLeafTrace d × WordVOLEITHProof =>
           (p.1, p.2.1, p.2.2.iv, p.2.2.coms))
-        E (encPair encUnary (encPair (encWordLeafTrace d) (encPair encBits (encList encBits)))) :=
+        E (encProd encUnary (encProd (encWordLeafTrace d) (encProd encBits (encList encBits)))) :=
     (ComputableInPolyTime.fst _ _).prod
       (htr.prod ((encWordVOLEITHProof_iv_polyTime hprf).prod
         (encWordVOLEITHProof_coms_polyTime hprf)))
@@ -2270,14 +2205,14 @@ private theorem computableInPolyTime_handlerCaller {Caller Op State : Type}
     ComputableInPolyTime (handlerCaller (Caller := Caller) (Op := Op) (State := State))
       (Probability.encHandlerCall encC encO encS) encC :=
   (ComputableInPolyTime.fst encC
-    (encPair (encPair encO encBits) encS)).of_enc_eq fun _ => rfl
+    (encProd (encProd encO encBits) encS)).of_enc_eq fun _ => rfl
 
 private theorem computableInPolyTime_handlerOp {Caller Op State : Type}
     {encC : Caller ↪ List Bool} {encO : Op ↪ List Bool} {encS : State ↪ List Bool} :
     ComputableInPolyTime (handlerOp (Caller := Caller) (Op := Op) (State := State))
       (Probability.encHandlerCall encC encO encS) encO := by
-  have hreq := ComputableInPolyTime.fst (encPair encO encBits) encS |>.comp
-    (ComputableInPolyTime.snd encC (encPair (encPair encO encBits) encS))
+  have hreq := ComputableInPolyTime.fst (encProd encO encBits) encS |>.comp
+    (ComputableInPolyTime.snd encC (encProd (encProd encO encBits) encS))
   exact (ComputableInPolyTime.fst encO encBits |>.comp hreq).of_enc_eq fun x => by
     rcases x with ⟨c, ⟨op, arg⟩, st⟩; rfl
 
@@ -2285,8 +2220,8 @@ private theorem computableInPolyTime_handlerArg {Caller Op State : Type}
     {encC : Caller ↪ List Bool} {encO : Op ↪ List Bool} {encS : State ↪ List Bool} :
     ComputableInPolyTime (handlerArg (Caller := Caller) (Op := Op) (State := State))
       (Probability.encHandlerCall encC encO encS) encBits := by
-  have hreq := ComputableInPolyTime.fst (encPair encO encBits) encS |>.comp
-    (ComputableInPolyTime.snd encC (encPair (encPair encO encBits) encS))
+  have hreq := ComputableInPolyTime.fst (encProd encO encBits) encS |>.comp
+    (ComputableInPolyTime.snd encC (encProd (encProd encO encBits) encS))
   exact (ComputableInPolyTime.snd encO encBits |>.comp hreq).of_enc_eq fun x => by
     rcases x with ⟨c, ⟨op, arg⟩, st⟩; rfl
 
@@ -2294,8 +2229,8 @@ private theorem computableInPolyTime_handlerState {Caller Op State : Type}
     {encC : Caller ↪ List Bool} {encO : Op ↪ List Bool} {encS : State ↪ List Bool} :
     ComputableInPolyTime (handlerState (Caller := Caller) (Op := Op) (State := State))
       (Probability.encHandlerCall encC encO encS) encS :=
-  (ComputableInPolyTime.snd (encPair encO encBits) encS |>.comp
-    (ComputableInPolyTime.snd encC (encPair (encPair encO encBits) encS))).of_enc_eq fun x => by
+  (ComputableInPolyTime.snd (encProd encO encBits) encS |>.comp
+    (ComputableInPolyTime.snd encC (encProd (encProd encO encBits) encS))).of_enc_eq fun x => by
     rcases x with ⟨c, ⟨op, arg⟩, st⟩; rfl
 
 /-- Shared word-level handler dispatching `.sign` to a caller-supplied signature branch and
@@ -2311,7 +2246,7 @@ noncomputable def romVOLEHandlerWord (d : ℕ) (sdLen comLen rowLen chalLen : �
   | .leaf => do
       let outSt ← ProbOracleComp.sample
         (memoizeLeafWord d sdLen comLen caller.1 ((wordLeafQueryDecoder d).decode req.2) roSt.1)
-      pure (encPair encBits encBits outSt.1, (outSt.2, roSt.2))
+      pure (encProd encBits encBits outSt.1, (outSt.2, roSt.2))
   | .fs => do
       let outSt ← ProbOracleComp.sample
         (memoizeFSWord d comLen rowLen chalLen normStmt caller.1
@@ -2329,17 +2264,17 @@ private theorem isOraclePPTOn_romVOLEHandlerWord (d : ℕ) (sdLen comLen rowLen 
       WordOracleComp Unit (List Bool × WordVOLETraceState d)}
     (hsign :
       IsOraclePPTOn
-        (encPair encParamInput (encPair encBits (encWordVOLETraceState d)))
-        (encPair encBits (encWordVOLETraceState d))
+        (encProd encParamInput (encProd encBits (encWordVOLETraceState d)))
+        (encProd encBits (encWordVOLETraceState d))
         fun x => signBranch x.1 x.2.1 x.2.2) :
     IsOraclePPTOn
       (Probability.encHandlerCall encParamInput encROMWordOp (encWordVOLETraceState d))
-      (encPair encBits (encWordVOLETraceState d))
+      (encProd encBits (encWordVOLETraceState d))
       fun x =>
         romVOLEHandlerWord d sdLen comLen rowLen chalLen normStmt signBranch
           (handlerCaller x) (handlerOp x, handlerArg x) (handlerState x) := by
   let encCall := Probability.encHandlerCall encParamInput encROMWordOp (encWordVOLETraceState d)
-  let encOut := encPair encBits (encWordVOLETraceState d)
+  let encOut := encProd encBits (encWordVOLETraceState d)
   have hc : ComputableInPolyTime (handlerCaller (Caller := ℕ × List Bool)
       (Op := ROMWordOp) (State := WordVOLETraceState d)) encCall encParamInput :=
     computableInPolyTime_handlerCaller
@@ -2365,7 +2300,7 @@ private theorem isOraclePPTOn_romVOLEHandlerWord (d : ℕ) (sdLen comLen rowLen 
           let outSt ← ProbOracleComp.sample
             (memoizeLeafWord d sdLen comLen (handlerCaller x).1
               ((wordLeafQueryDecoder d).decode (handlerArg x)) (handlerState x).1)
-          pure (encPair encBits encBits outSt.1, (outSt.2, (handlerState x).2))
+          pure (encProd encBits encBits outSt.1, (outSt.2, (handlerState x).2))
       | .fs => do
           let outSt ← ProbOracleComp.sample
             (memoizeFSWord d comLen rowLen chalLen normStmt (handlerCaller x).1
@@ -2382,33 +2317,33 @@ private theorem isOraclePPTOn_romVOLEHandlerWord (d : ℕ) (sdLen comLen rowLen 
       (wordLeafQueryDecoder d).computableInPolyTime.comp harg
     have hmemPPT :
         IsOraclePPTOn (Operation := Unit) encCall
-          (encPair (encPair encBits encBits) (encWordLeafTrace d))
+          (encProd (encProd encBits encBits) (encWordLeafTrace d))
           fun x => ProbOracleComp.sample
             (memoizeLeafWord d sdLen comLen (handlerCaller x).1
               ((wordLeafQueryDecoder d).decode (handlerArg x)) (handlerState x).1) :=
       (isPPTOn_memoizeLeafWord d hsdLen hcomLen).isOraclePPTOn.preprocess (hn.prod (hq.prod hst1))
     have hpost :
         ComputableInPolyTime
-          (fun p => (encPair encBits encBits p.2.1, (p.2.2, (handlerState p.1).2)))
-          (encPair encCall (encPair (encPair encBits encBits) (encWordLeafTrace d))) encOut := by
+          (fun p => (encProd encBits encBits p.2.1, (p.2.2, (handlerState p.1).2)))
+          (encProd encCall (encProd (encProd encBits encBits) (encWordLeafTrace d))) encOut := by
       have hp1 := ComputableInPolyTime.fst encCall
-        (encPair (encPair encBits encBits) (encWordLeafTrace d))
+        (encProd (encProd encBits encBits) (encWordLeafTrace d))
       have hp2 := ComputableInPolyTime.snd encCall
-        (encPair (encPair encBits encBits) (encWordLeafTrace d))
+        (encProd (encProd encBits encBits) (encWordLeafTrace d))
       have houtWord : ComputableInPolyTime
-          (fun p => encPair encBits encBits p.2.1)
-          (encPair encCall (encPair (encPair encBits encBits) (encWordLeafTrace d))) encBits :=
+          (fun p => encProd encBits encBits p.2.1)
+          (encProd encCall (encProd (encProd encBits encBits) (encWordLeafTrace d))) encBits :=
         ComputableInPolyTime.encoding_comp
-          ((ComputableInPolyTime.fst (encPair encBits encBits) (encWordLeafTrace d)).comp hp2)
+          ((ComputableInPolyTime.fst (encProd encBits encBits) (encWordLeafTrace d)).comp hp2)
       have htr1' :=
-        (ComputableInPolyTime.snd (encPair encBits encBits) (encWordLeafTrace d)).comp hp2
+        (ComputableInPolyTime.snd (encProd encBits encBits) (encWordLeafTrace d)).comp hp2
       exact houtWord.prod (htr1'.prod (hst2.comp hp1))
     exact hmemPPT.bind_with (ComputableInPolyTime.isOraclePPTOn hpost)
   · have hq : ComputableInPolyTime (fun x => wordFSQueryDecoder.decode (handlerArg x))
         encCall encWordFSQuery :=
       wordFSQueryDecoder.computableInPolyTime.comp harg
     have hmemPPT :
-        IsOraclePPTOn (Operation := Unit) encCall (encPair encBits encWordFSTrace)
+        IsOraclePPTOn (Operation := Unit) encCall (encProd encBits encWordFSTrace)
           fun x => ProbOracleComp.sample
             (memoizeFSWord d comLen rowLen chalLen normStmt (handlerCaller x).1
               (wordFSQueryDecoder.decode (handlerArg x)) (handlerState x).2) :=
@@ -2417,9 +2352,9 @@ private theorem isOraclePPTOn_romVOLEHandlerWord (d : ℕ) (sdLen comLen rowLen 
     have hpost :
         ComputableInPolyTime
           (fun p => (p.2.1, ((handlerState p.1).1, p.2.2)))
-          (encPair encCall (encPair encBits encWordFSTrace)) encOut := by
-      have hp1 := ComputableInPolyTime.fst encCall (encPair encBits encWordFSTrace)
-      have hp2 := ComputableInPolyTime.snd encCall (encPair encBits encWordFSTrace)
+          (encProd encCall (encProd encBits encWordFSTrace)) encOut := by
+      have hp1 := ComputableInPolyTime.fst encCall (encProd encBits encWordFSTrace)
+      have hp2 := ComputableInPolyTime.snd encCall (encProd encBits encWordFSTrace)
       have hdelta := (ComputableInPolyTime.fst encBits encWordFSTrace).comp hp2
       have htr2' := (ComputableInPolyTime.snd encBits encWordFSTrace).comp hp2
       exact hdelta.prod ((hst1.comp hp1).prod htr2')
@@ -2438,12 +2373,12 @@ private theorem isOraclePPT_run_romVOLEHandlerWord {β : Type} {encOut : β ↪ 
       WordOracleComp Unit (List Bool × WordVOLETraceState d)}
     (hsign :
       IsOraclePPTOn
-        (encPair encParamInput (encPair encBits (encWordVOLETraceState d)))
-        (encPair encBits (encWordVOLETraceState d))
+        (encProd encParamInput (encProd encBits (encWordVOLETraceState d)))
+        (encProd encBits (encWordVOLETraceState d))
         fun x => signBranch x.1 x.2.1 x.2.2)
     (signGrowth : (ℕ × List Bool) → List Bool → ℕ)
     (hsignGrowthPoly :
-      PolyBounded (fun p : (ℕ × List Bool) × List Bool => (encPair encParamInput encBits p).length)
+      PolyBounded (fun p : (ℕ × List Bool) × List Bool => (encProd encParamInput encBits p).length)
         fun p => signGrowth p.1 p.2)
     (hsignPreserve :
       ∀ caller reqWord roSt,
@@ -2465,33 +2400,33 @@ private theorem isOraclePPT_run_romVOLEHandlerWord {β : Type} {encOut : β ↪ 
   have hp1 := ComputableInPolyTime.fst encParamInput encBits
   have hp2 := ComputableInPolyTime.snd encParamInput encBits
   have hn : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => p.1.1)
-      (encPair encParamInput encBits) encUnary :=
+      (encProd encParamInput encBits) encUnary :=
     (ComputableInPolyTime.fst encUnary encBits).comp hp1
   let leafGrowth : (ℕ × List Bool) → List Bool → ℕ := fun caller reqWord =>
     2 * (2 * (2 * (encWordLeafQuery d ((wordLeafQueryDecoder d).decode reqWord)).length +
       2 * (2 * sdLen caller.1 + 2 * comLen caller.1 + 2) + 2) + 1)
   have hleafBound :
       PolyBounded
-        (fun p : (ℕ × List Bool) × List Bool => (encPair encParamInput encBits p).length)
+        (fun p : (ℕ × List Bool) × List Bool => (encProd encParamInput encBits p).length)
         fun p => leafGrowth p.1 p.2 := by
     have hq : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool =>
           encWordLeafQuery d ((wordLeafQueryDecoder d).decode p.2))
-        (encPair encParamInput encBits) encBits :=
+        (encProd encParamInput encBits) encBits :=
       ComputableInPolyTime.encoding_comp ((wordLeafQueryDecoder d).computableInPolyTime.comp hp2)
     have hqLen :
         PolyBounded
-          (fun p : (ℕ × List Bool) × List Bool => (encPair encParamInput encBits p).length)
+          (fun p : (ℕ × List Bool) × List Bool => (encProd encParamInput encBits p).length)
           fun p => (encWordLeafQuery d ((wordLeafQueryDecoder d).decode p.2)).length := by
       simpa only [encBits_apply] using hq.polyBounded_length
     have hsdB :
         PolyBounded
-          (fun p : (ℕ × List Bool) × List Bool => (encPair encParamInput encBits p).length)
+          (fun p : (ℕ × List Bool) × List Bool => (encProd encParamInput encBits p).length)
           fun p => sdLen p.1.1 := by
       simpa only [Function.comp_def, encUnary_apply, List.length_replicate] using
         (hsdLen.comp hn).polyBounded_length
     have hcomB :
         PolyBounded
-          (fun p : (ℕ × List Bool) × List Bool => (encPair encParamInput encBits p).length)
+          (fun p : (ℕ × List Bool) × List Bool => (encProd encParamInput encBits p).length)
           fun p => comLen p.1.1 := by
       simpa only [Function.comp_def, encUnary_apply, List.length_replicate] using
         (hcomLen.comp hn).polyBounded_length
@@ -2507,27 +2442,27 @@ private theorem isOraclePPT_run_romVOLEHandlerWord {β : Type} {encOut : β ↪ 
       (wordFSQueryDecoder.decode reqWord))).length + 2 * chalLen caller.1 + 2) + 1
   have hfsBound :
       PolyBounded
-        (fun p : (ℕ × List Bool) × List Bool => (encPair encParamInput encBits p).length)
+        (fun p : (ℕ × List Bool) × List Bool => (encProd encParamInput encBits p).length)
         fun p => fsGrowth p.1 p.2 := by
     have hqfs : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool =>
           wordFSQueryDecoder.decode p.2)
-        (encPair encParamInput encBits) encWordFSQuery :=
+        (encProd encParamInput encBits) encWordFSQuery :=
       wordFSQueryDecoder.computableInPolyTime.comp hp2
     have hqCanon : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool =>
           canonicalizeFSQuery d (comLen p.1.1) (rowLen p.1.1) normStmt
             (wordFSQueryDecoder.decode p.2))
-        (encPair encParamInput encBits) encWordFSQuery :=
+        (encProd encParamInput encBits) encWordFSQuery :=
       computableInPolyTime_canonicalizeFSQuery (hcomLen.comp hn) (hrowLen.comp hn) hnormStmt hqfs
     have hqLen :
         PolyBounded
-          (fun p : (ℕ × List Bool) × List Bool => (encPair encParamInput encBits p).length)
+          (fun p : (ℕ × List Bool) × List Bool => (encProd encParamInput encBits p).length)
           fun p => (encWordFSQuery (canonicalizeFSQuery d (comLen p.1.1) (rowLen p.1.1) normStmt
             (wordFSQueryDecoder.decode p.2))).length := by
       simpa only [Function.comp_def, encBits_apply] using
         (ComputableInPolyTime.encoding_comp hqCanon).polyBounded_length
     have hchalB :
         PolyBounded
-          (fun p : (ℕ × List Bool) × List Bool => (encPair encParamInput encBits p).length)
+          (fun p : (ℕ × List Bool) × List Bool => (encProd encParamInput encBits p).length)
           fun p => chalLen p.1.1 := by
       simpa only [Function.comp_def, encUnary_apply, List.length_replicate] using
         (hchalLen.comp hn).polyBounded_length
@@ -2538,7 +2473,7 @@ private theorem isOraclePPT_run_romVOLEHandlerWord {β : Type} {encOut : β ↪ 
     signGrowth caller reqWord + leafGrowth caller reqWord + fsGrowth caller reqWord
   have hgrowth :
       PolyBounded
-        (fun p : (ℕ × List Bool) × List Bool => (encPair encParamInput encBits p).length)
+        (fun p : (ℕ × List Bool) × List Bool => (encProd encParamInput encBits p).length)
         fun p => growth p.1 p.2 :=
     (hsignGrowthPoly.add hleafBound).add hfsBound
   have hrun :=
@@ -2567,9 +2502,9 @@ private theorem isOraclePPT_run_romVOLEHandlerWord {β : Type} {encOut : β ↪ 
           obtain ⟨hLeafInv', _, _, hLeafLen⟩ := memoizeLeafWord_support d sdLen comLen caller.1
             ((wordLeafQueryDecoder d).decode arg) roSt.1 hLeafInv houtSt
           refine ⟨⟨hLeafInv', hFSInv⟩, ?_⟩
-          have hpOld := length_encPair (enc₁ := encWordLeafTrace d) (enc₂ := encWordFSTrace) roSt
+          have hpOld := length_encProd (enc₁ := encWordLeafTrace d) (enc₂ := encWordFSTrace) roSt
           have hpNew :=
-            length_encPair (enc₁ := encWordLeafTrace d) (enc₂ := encWordFSTrace) (outSt.2, roSt.2)
+            length_encProd (enc₁ := encWordLeafTrace d) (enc₂ := encWordFSTrace) (outSt.2, roSt.2)
           dsimp only [encWordVOLETraceState] at hpOld hpNew ⊢
           dsimp only [growth, leafGrowth] at *
           omega
@@ -2583,9 +2518,9 @@ private theorem isOraclePPT_run_romVOLEHandlerWord {β : Type} {encOut : β ↪ 
           obtain ⟨hFSInv', _, hFSLen⟩ := memoizeFSWord_support d comLen rowLen chalLen normStmt
             hcanonIdem caller.1 (wordFSQueryDecoder.decode arg) roSt.2 hFSInv houtSt
           refine ⟨⟨hLeafInv, hFSInv'⟩, ?_⟩
-          have hpOld := length_encPair (enc₁ := encWordLeafTrace d) (enc₂ := encWordFSTrace) roSt
+          have hpOld := length_encProd (enc₁ := encWordLeafTrace d) (enc₂ := encWordFSTrace) roSt
           have hpNew :=
-            length_encPair (enc₁ := encWordLeafTrace d) (enc₂ := encWordFSTrace) (roSt.1, outSt.2)
+            length_encProd (enc₁ := encWordLeafTrace d) (enc₂ := encWordFSTrace) (roSt.1, outSt.2)
           dsimp only [encWordVOLETraceState] at hpOld hpNew ⊢
           dsimp only [growth, fsGrowth] at *
           omega)

@@ -77,7 +77,7 @@ example : (InitializedEvaluator.machine control code).halted
   rw [InitializedEvaluator.start, prepared]
   decide
 
-example : RawController.Output.decode ((6, 3, 17, 2, 0), [20] ++ List.replicate 3 17) =
+example : RawController.Output.decode ⟨⟨6, 3, 17, 2, 0⟩, [20] ++ List.replicate 3 17⟩ =
     [true, true] ++ List.replicate 4 false := by decide
 
 end CslibFrontierTests.InitializedEvaluator

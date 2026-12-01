@@ -245,23 +245,23 @@ def ofVerifier (D : Decoder enc) (hV : ComputableInPolyTime V (encPair enc encBi
         exact (hVL _).2 ⟨_, h.2, h.1⟩
       · exact ha₀
     · obtain ⟨w, hw, hVw⟩ := (hVL a).1 ha
-      refine ⟨frame (enc a) ++ w, ?_⟩
-      have hi : verifierInstance D (frame (enc a) ++ w) = a := by
+      refine ⟨delimit (enc a) ++ w, ?_⟩
+      have hi : verifierInstance D (delimit (enc a) ++ w) = a := by
         rw [verifierInstance, undelimit_delimit_append, D.decode_enc]
-      have hacc : verifierAccepts D p V (frame (enc a) ++ w) = true := by
+      have hacc : verifierAccepts D p V (delimit (enc a) ++ w) = true := by
         grind [verifierAccepts, dropDelimited_delimit_append, decide_true, Bool.and_self]
       simp only [hacc, ↓reduceIte, hi]
 
 /-- A framed encoded instance followed by an accepted certificate of the prescribed length proves
 that instance. -/
-theorem ofVerifier_frame_append (D : Decoder enc)
+theorem ofVerifier_delimit_append (D : Decoder enc)
     (hV : ComputableInPolyTime V (encPair enc encBits) encBool)
     (hVL : IsVerifier enc p V L) {a₀ : α} (ha₀ : a₀ ∈ L) {a : α} {w : List Bool}
     (hw : w.length = p.eval (enc a).length) (hVw : V (a, w) = true) :
-    ofVerifier D hV hVL ha₀ (frame (enc a) ++ w) = a := by
-  have hi : verifierInstance D (frame (enc a) ++ w) = a := by
+    ofVerifier D hV hVL ha₀ (delimit (enc a) ++ w) = a := by
+  have hi : verifierInstance D (delimit (enc a) ++ w) = a := by
     rw [verifierInstance, undelimit_delimit_append, D.decode_enc]
-  have hacc : verifierAccepts D p V (frame (enc a) ++ w) = true := by
+  have hacc : verifierAccepts D p V (delimit (enc a) ++ w) = true := by
     simp only [verifierAccepts, hi, dropDelimited_delimit_append, hVw, hw, decide_true,
       Bool.and_self]
   change (if verifierAccepts D p V _ then _ else _) = a
@@ -275,7 +275,7 @@ theorem polynomiallyBounded_ofVerifier (D : Decoder enc)
     (ofVerifier D hV hVL ha₀).PolynomiallyBounded := by
   refine ⟨2 * .X + 1 + p, fun a ha => ?_⟩
   obtain ⟨w, hw, hVw⟩ := (hVL a).1 ha
-  exact ⟨_, ofVerifier_frame_append D hV hVL ha₀ hw hVw, by simp [length_frame, hw]⟩
+  exact ⟨_, ofVerifier_delimit_append D hV hVL ha₀ hw hVw, by simp [length_delimit, hw]⟩
 
 end OfVerifier
 
