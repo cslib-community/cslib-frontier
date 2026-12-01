@@ -19,14 +19,15 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 /-!
 # One random bias per site
 
-The manuscript of #8623 [Anonymous, Lemma 12][Anonymous2026MonotoneCNF] proves a one-bias-per-site
-bound. This file proves the variant `Cslib.Circuits.BiasBound`, with biases drawn from `d²`
-midpoints instead of `d` and a bound in probability instead of the lemma's bound `O(m²)` on the
-expected deficit: for biases uniform on the grid, with probability at least `3/4` some Vandermonde
-minor table, at distinct parameters, has weighted price at least `S(θ) - B M log d`. The proof
-(`Cslib.Circuits.biasBound_of_flagSources`) uses the facts of
-[OpenAI2026HamiltonianPermanent, Sections 8–11] that the manuscript's proof uses, collected in
-`Cslib.Circuits.FlagSources` and taken as hypotheses:
+The manuscript of #8623 [Anonymous, Lemma 12][Anonymous2026MonotoneCNF] (Section 5.2) proves a
+one-bias-per-site bound. This file proves, as a conditional step and not as Lemma 12 itself, the
+variant `Cslib.Circuits.BiasBound`, with biases drawn from `d²` midpoints instead of `d` and a bound
+in probability instead of the lemma's bound `O(m²)` on the expected deficit: for biases uniform on
+the grid, with probability at least `3/4` some Vandermonde minor table, at distinct parameters, has
+weighted price at least `S(θ) - B M log d`. The proof (`Cslib.Circuits.biasBound_of_flagSources`)
+takes as hypotheses, collected in `Cslib.Circuits.FlagSources`, the facts of
+[OpenAI2026HamiltonianPermanent, Sections 8–11] that the manuscript's proof uses and the
+characteristic-two step `B_θ(T_C) ≥ λ(C)` of Lemma 12 itself. Their proofs remain open under #8623:
 
 * **threshold flags**: an insertion space of flags (`Cslib.InsertionSpace`: insertion is twice the
   midpoint) with a law for each flag, whose second moment is the squared norm and whose mean is
@@ -40,7 +41,9 @@ minor table, at distinct parameters, has weighted price at least `S(θ) - B M lo
   `K₊ = ∑ i, p_i(t) - r_t` and `K₋ = d/2 - r_t` decreasing away from zero, where
   `p_i(t) = σ(θ_i - t)`; a basis of `d/2` columns supplying `∑_{i ∈ B} p_i(t)`; Lemma 9.4, giving
   for every insertion order and every finite set of thresholds one Vandermonde matrix, at distinct
-  parameters, with `r_t ≥ E min(d/2, V_t) - 1`; and `B_θ(T_C) ≥ λ(C)`.
+  parameters, with `r_t ≥ E min(d/2, V_t) - 1`;
+* **the characteristic-two step** of [Anonymous, Lemma 12][Anonymous2026MonotoneCNF]: the weighted
+  price of a Vandermonde minor table is at least its exterior value, `B_θ(T_C) ≥ λ(C)`.
 
 The proof is the manuscript's, through the insertion argument of
 [OpenAI2026HamiltonianPermanent, Section 10.3]. Insert the centered indicators in a uniformly random
@@ -48,8 +51,9 @@ order with independent grid biases. They are centered up to `O(d^{-2})`
 (`Cslib.integral_centering_le`), so the insertion sum has second moment `O(d)`
 (`Cslib.InsertionSpace.expect_norm_insertionSum_sq_le`). At a test threshold the loss is at most
 `1 + E(± Z - d |t| / (2M))₊ ≤ 1 + M ‖Z‖² / (2 d |t|)`
-(`MeasureTheory.integral_max_sub_zero_le`), and dyadic integration
-(`Fintype.expect_intervalIntegral_le_of_dyadic`) bounds the expected deficit by `O(M log d)`.
+(`MeasureTheory.integral_max_sub_zero_le`). Dyadic integration
+(`Fintype.expect_intervalIntegral_zero_two_mul_le`) bounds the expected losses on `[0, 2M]`, and the
+exponential tails beyond `2M` add `2 d e^{-M}`, so the expected deficit is `O(M log d)`.
 Markov's inequality and reindexing the biases by the insertion order finish the proof.
 
 ## Main definitions
@@ -58,9 +62,11 @@ Markov's inequality and reindexing the biases by the insertion order finish the 
 
 ## Main results
 
-* `Cslib.Circuits.biasBound_of_flagSources`: the one-bias-per-site bound.
+* `Cslib.Circuits.biasBound_of_flagSources`: the one-bias-per-site bound from the flag sources, a
+  conditional step towards [Anonymous, Lemma 12][Anonymous2026MonotoneCNF].
 * `Cslib.Circuits.noPortsCutBound_of_noPortsFlagSources`: the no-ports cut bound from the
-  flag-level sources `Cslib.Circuits.NoPortsFlagSources`.
+  flag-level sources `Cslib.Circuits.NoPortsFlagSources`, a conditional step towards
+  [Anonymous, Proposition 13][Anonymous2026MonotoneCNF].
 
 ## References
 
@@ -81,7 +87,9 @@ open scoped BigOperators
 @[expose] noncomputable def thresholdCenter (d : ℕ) (t : ℝ) : ℝ := 1 / 2 - t / (2 * biasRange d)
 
 /-- **The flag sources** for the sites of one lamp certificate and its weighted price `price`:
-the facts of [OpenAI2026HamiltonianPermanent, §§8–11] used by the one-bias-per-site lemma. -/
+the facts of [OpenAI2026HamiltonianPermanent, §§8–11] used by the one-bias-per-site lemma
+[Anonymous, Lemma 12][Anonymous2026MonotoneCNF], and that lemma's own characteristic-two step
+`exterior_le_price`. Their proofs are open under #8623. -/
 structure FlagSources {K : Type*} [Field K] (d : ℕ)
     (price : (Fin d → ℝ) → Matrix (Fin (d / 2)) (Fin d) K → ℝ) where
   /-- The flags. -/
@@ -156,7 +164,9 @@ structure FlagSources {K : Type*} [Field K] (d : ℕ)
           (thresholdCenter d t)) π ξ d)) - 1 ≤
         rank (biasOf d (ξ ∘ π.symm)) (Matrix.rectVandermonde v 1 (d / 2)).transpose t
   /-- The weighted price is at least the exterior value, for a Vandermonde matrix at distinct
-  parameters. -/
+  parameters: the characteristic-two step of [Anonymous, Lemma 12][Anonymous2026MonotoneCNF]
+  (`Ω_h(C) = T_C^{⊗h}` and the weighted price rule), not a result of
+  [OpenAI2026HamiltonianPermanent]. -/
   exterior_le_price : ∀ θ (v : Fin d → K), Function.Injective v →
     exterior θ (Matrix.rectVandermonde v 1 (d / 2)).transpose ≤
       price θ (Matrix.rectVandermonde v 1 (d / 2)).transpose
@@ -169,7 +179,7 @@ variable {K : Type*} [Field K] {d : ℕ}
   {price : (Fin d → ℝ) → Matrix (Fin (d / 2)) (Fin d) K → ℝ} (F : FlagSources d price)
 
 /-- The mean of an insertion sum is the sum of the means of the inserted flags. -/
-theorem mean_insertionSum {G : Type*} (X : Fin d → G → F.Φ) (π : Equiv.Perm (Fin d))
+private theorem mean_insertionSum {G : Type*} (X : Fin d → G → F.Φ) (π : Equiv.Perm (Fin d))
     (ξ : Fin d → G) : ∀ m ≤ d, ∫ x, x ∂F.law (F.S.insertionSum X π ξ m) =
       ∑ j ∈ Finset.univ.filter (fun j : Fin d => (j : ℕ) < m), ∫ x, x ∂F.law (X (π j) (ξ j)) := by
   intro m
@@ -211,8 +221,8 @@ private theorem integrable_min_add {ρ : Measure ℝ} [IsFiniteMeasure ρ] {k a 
       · rw [min_eq_right h]; linarith [abs_add_le z a, abs_nonneg k])
 
 /-- **The loss above a positive threshold.** If the uncentered sum `Z + a` has mean `P`, the rank
-is at least `E min(k, Z + a) - 1`, and `a - k = v > 0`, then `P - r ≤ 1 + E Z² / (4 v)`. -/
-theorem sub_le_of_min_le {ρ : Measure ℝ} [IsProbabilityMeasure ρ]
+is at least `E min(k, Z + a) - 1`, and `k - a = v > 0`, then `P - r ≤ 1 + E Z² / (4 v)`. -/
+private theorem sub_le_of_min_le {ρ : Measure ℝ} [IsProbabilityMeasure ρ]
     (hint : Integrable (fun x => x ^ 2) ρ) {k a v r P : ℝ} (hv : 0 < v)
     (hmean : ∫ x, x ∂ρ = P - a) (hka : k - a = v) (hr : (∫ z, min k (z + a) ∂ρ) - 1 ≤ r) :
     P - r ≤ 1 + (∫ x, x ^ 2 ∂ρ) / (4 * v) := by
@@ -237,7 +247,7 @@ theorem sub_le_of_min_le {ρ : Measure ℝ} [IsProbabilityMeasure ρ]
 
 /-- **The loss below a negative threshold.** If the uncentered sum `Z + a` has rank at least
 `E min(k, Z + a) - 1` and `a - k = v > 0`, then `k - r ≤ 1 + E Z² / (4 v)`. -/
-theorem sub_le_of_min_le' {ρ : Measure ℝ} [IsProbabilityMeasure ρ]
+private theorem sub_le_of_min_le' {ρ : Measure ℝ} [IsProbabilityMeasure ρ]
     (hint : Integrable (fun x => x ^ 2) ρ) {k a v r : ℝ} (hv : 0 < v) (hka : a - k = v)
     (hr : (∫ z, min k (z + a) ∂ρ) - 1 ≤ r) :
     k - r ≤ 1 + (∫ x, x ^ 2 ∂ρ) / (4 * v) := by
@@ -256,23 +266,33 @@ theorem sub_le_of_min_le' {ρ : Measure ℝ} [IsProbabilityMeasure ρ]
   simp only [neg_sq] at hbound
   linarith
 
-/-- The centering error `√(2/n² + 1728 e^{-M/8} / M²)` for `n = d²` biases on `[-M, M]`. -/
-@[expose] noncomputable def centeringError (d : ℕ) : ℝ :=
-  √(2 / ((d ^ 2 : ℕ) : ℝ) ^ 2 + 1728 * Real.exp (-biasRange d / 8) / biasRange d ^ 2)
+/-- The range `M = 100 log (2 d)` of the biases is positive. -/
+private theorem biasRange_pos {d : ℕ} (hd0 : 0 < d) : 0 < biasRange d := by
+  unfold biasRange
+  have : (1 : ℝ) < 2 * d := by
+    have : (1 : ℝ) ≤ d := by exact_mod_cast hd0
+    linarith
+  have := Real.log_pos this
+  positivity
+
+/-- The centering error `√(1/n² + 864 e^{-M/8} / M²)` for `n = d²` biases on `[-M, M]`. -/
+private noncomputable def centeringError (d : ℕ) : ℝ :=
+  √(1 / ((d ^ 2 : ℕ) : ℝ) ^ 2 + 864 * Real.exp (-biasRange d / 8) / biasRange d ^ 2)
 
 /-- The centered indicators inserted at threshold `t`. -/
-@[expose] noncomputable def thresholdFlags (t : ℝ) (i : Fin d) (ℓ : Fin (d ^ 2)) : F.Φ :=
+private noncomputable def thresholdFlags (t : ℝ) (i : Fin d) (ℓ : Fin (d ^ 2)) : F.Φ :=
   F.ind i (t - midpointGrid (d ^ 2) (biasRange d) ℓ) (thresholdCenter d t)
 
-/-- **The second moment at a threshold.** For `|t| ≤ M/2`, `2 ≤ M` and centering error at most
-`1/d`, the insertion sum of the centered indicators in a uniformly random order with independent
+/-- **The second moment at a threshold.** For `|t| ≤ M/2` and centering error at most `1/d`, the
+insertion sum of the centered indicators in a uniformly random order with independent
 grid biases has expected squared norm at most `11 d`. -/
-theorem expect_dist_insertionSum_sq_le (hd : 2 ≤ d) (hM : 2 ≤ biasRange d) {t : ℝ}
+private theorem expect_dist_insertionSum_sq_le (hd : 2 ≤ d) {t : ℝ}
     (ht : |t| ≤ biasRange d / 2) (hε : centeringError d ≤ 1 / d) :
     𝔼 π, 𝔼 ξ, dist (F.S.insertionSum (F.thresholdFlags t) π ξ d) F.S.base ^ 2 ≤ 11 * d := by
   have : NeZero d := ⟨by omega⟩
   have : NeZero (d ^ 2) := ⟨by positivity⟩
   have hd' : (2 : ℝ) ≤ d := by exact_mod_cast hd
+  have hM := biasRange_pos (d := d) (by omega)
   set M := biasRange d
   have hc0 : 0 ≤ thresholdCenter d t := by
     unfold thresholdCenter
@@ -307,7 +327,7 @@ theorem expect_dist_insertionSum_sq_le (hd : 2 ≤ d) (hM : 2 ≤ biasRange d) {
   nlinarith [sq_nonneg (√(5 * (d : ℝ)) - 1)]
 
 /-- The mean of the insertion sum at threshold `t` is `∑ i, p_i(t) - d c_t`. -/
-theorem mean_insertionSum_thresholdFlags (π : Equiv.Perm (Fin d)) (ξ : Fin d → Fin (d ^ 2))
+private theorem mean_insertionSum_thresholdFlags (π : Equiv.Perm (Fin d)) (ξ : Fin d → Fin (d ^ 2))
     (t : ℝ) : ∫ x, x ∂F.law (F.S.insertionSum (F.thresholdFlags t) π ξ d) =
       ∑ i, Real.sigmoid (biasOf d (ξ ∘ π.symm) i - t) - d * thresholdCenter d t := by
   rw [F.mean_insertionSum _ π ξ d le_rfl]
@@ -327,17 +347,8 @@ private theorem cast_half {d : ℕ} (hd : Even d) : ((d / 2 : ℕ) : ℝ) = d / 
   obtain ⟨k, rfl⟩ := hd
   rw [show (k + k) / 2 = k by omega]; push_cast; ring
 
-/-- The range `M = 100 log (2 d)` of the biases is positive. -/
-private theorem biasRange_pos {d : ℕ} (hd0 : 0 < d) : 0 < biasRange d := by
-  unfold biasRange
-  have : (1 : ℝ) < 2 * d := by
-    have : (1 : ℝ) ≤ d := by exact_mod_cast hd0
-    linarith
-  have := Real.log_pos this
-  positivity
-
 /-- **The loss above a positive test threshold**: `K₊(t) ≤ 1 + M ‖Z_t‖² / (2 d t)`. -/
-theorem plus_loss_le (hd : Even d) (hd0 : 0 < d) (π : Equiv.Perm (Fin d))
+private theorem plus_loss_le (hd : Even d) (hd0 : 0 < d) (π : Equiv.Perm (Fin d))
     (ξ : Fin d → Fin (d ^ 2)) {C : Matrix (Fin (d / 2)) (Fin d) K} {t : ℝ} (ht : 0 < t)
     (hC : (∫ z, min ((d / 2 : ℕ) : ℝ) (z + d * thresholdCenter d t) ∂F.law
       (F.S.insertionSum (F.thresholdFlags t) π ξ d)) - 1 ≤ F.rank (biasOf d (ξ ∘ π.symm)) C t) :
@@ -359,7 +370,7 @@ theorem plus_loss_le (hd : Even d) (hd0 : 0 < d) (π : Equiv.Perm (Fin d))
   ring
 
 /-- **The loss below a negative test threshold**: `K₋(-s) ≤ 1 + M ‖Z_{-s}‖² / (2 d s)`. -/
-theorem minus_loss_le (hd : Even d) (hd0 : 0 < d) (π : Equiv.Perm (Fin d))
+private theorem minus_loss_le (hd : Even d) (hd0 : 0 < d) (π : Equiv.Perm (Fin d))
     (ξ : Fin d → Fin (d ^ 2)) {C : Matrix (Fin (d / 2)) (Fin d) K} {s : ℝ} (hs : 0 < s)
     (hC : (∫ z, min ((d / 2 : ℕ) : ℝ) (z + d * thresholdCenter d (-s)) ∂F.law
       (F.S.insertionSum (F.thresholdFlags (-s)) π ξ d)) - 1 ≤
@@ -407,7 +418,7 @@ private theorem setIntegral_Ioi_le {K' : ℝ → ℝ} {M : ℝ} (hK : Integrable
         rw [integral_exp_neg_Ioi, mul_assoc, ← Real.exp_add]; ring_nf
 
 /-- The loss above `0` is at most `d e^{M - t}`. -/
-theorem plus_le_exp (θ : Fin d → ℝ) (C : Matrix (Fin (d / 2)) (Fin d) K) {M : ℝ}
+private theorem plus_le_exp (θ : Fin d → ℝ) (C : Matrix (Fin (d / 2)) (Fin d) K) {M : ℝ}
     (hθ : ∀ i, |θ i| ≤ M) (t : ℝ) :
     ∑ i, Real.sigmoid (θ i - t) - F.rank θ C t ≤ d * Real.exp (M - t) := by
   have hr := F.rank_nonneg θ C t
@@ -418,7 +429,7 @@ theorem plus_le_exp (θ : Fin d → ℝ) (C : Matrix (Fin (d / 2)) (Fin d) K) {M
   linarith
 
 /-- The loss below `0` is at most `d e^{M - s}`. -/
-theorem minus_le_exp (θ : Fin d → ℝ) {v : Fin d → K} (hv : Function.Injective v) {M : ℝ}
+private theorem minus_le_exp (θ : Fin d → ℝ) {v : Fin d → K} (hv : Function.Injective v) {M : ℝ}
     (hθ : ∀ i, |θ i| ≤ M) (s : ℝ) :
     ((d / 2 : ℕ) : ℝ) - F.rank θ (Matrix.rectVandermonde v 1 (d / 2)).transpose (-s) ≤
       d * Real.exp (M - s) := by
@@ -441,7 +452,7 @@ theorem minus_le_exp (θ : Fin d → ℝ) {v : Fin d → K} (hv : Function.Injec
   linarith only [hr, this, hBe]
 
 /-- **The deficit** is at most the losses on `[0, 2M]` on both sides plus `2 d e^{-M}`. -/
-theorem deficit_le (θ : Fin d → ℝ) {v : Fin d → K} (hv : Function.Injective v) {M : ℝ}
+private theorem deficit_le (θ : Fin d → ℝ) {v : Fin d → K} (hv : Function.Injective v) {M : ℝ}
     (hM : 0 ≤ M) (hθ : ∀ i, |θ i| ≤ M) :
     transportBudget θ - F.exterior θ (Matrix.rectVandermonde v 1 (d / 2)).transpose ≤
       (∫ t in (0)..(2 * M),
@@ -467,7 +478,7 @@ end FlagSources
 open scoped Classical in
 /-- Assigning the biases of the positions to the sites through a uniform permutation gives
 uniform biases: `#{(π, ξ) | P (ξ ∘ π⁻¹)} = d! #{θ | P θ}`. -/
-theorem card_filter_comp_symm {d n : ℕ} (P : (Fin d → Fin n) → Prop) :
+private theorem card_filter_comp_symm {d n : ℕ} (P : (Fin d → Fin n) → Prop) :
     (#{ω : Equiv.Perm (Fin d) × (Fin d → Fin n) | P (ω.2 ∘ ω.1.symm)} : ℝ) =
       Fintype.card (Equiv.Perm (Fin d)) * #{θ : Fin d → Fin n | P θ} := by
   have h (π : Equiv.Perm (Fin d)) : ∑ ξ : Fin d → Fin n, (if P (ξ ∘ π.symm) then 1 else 0 : ℕ) =
@@ -487,7 +498,8 @@ private theorem one_le_log_two_mul {d : ℕ} (hd : 2 ≤ d) : 1 ≤ Real.log (2 
   linarith
 
 /-- The centering error is at most `1/d` for `d ≥ 432`. -/
-theorem centeringError_le {d : ℕ} (hd : 432 ≤ d) : FlagSources.centeringError d ≤ 1 / d := by
+private theorem centeringError_le {d : ℕ} (hd : 432 ≤ d) :
+    FlagSources.centeringError d ≤ 1 / d := by
   have hd' : (432 : ℝ) ≤ d := by exact_mod_cast hd
   have hdpos : (0 : ℝ) < d := by linarith
   have hm := one_le_log_two_mul (d := d) (by omega)
@@ -503,21 +515,21 @@ theorem centeringError_le {d : ℕ} (hd : 432 ≤ d) : FlagSources.centeringErro
       field_simp; ring
     linarith
   have hM1 : 1 ≤ biasRange d ^ 2 := by rw [hM]; nlinarith
-  have h1 : 1728 * Real.exp (-biasRange d / 8) / biasRange d ^ 2 ≤ 216 / (d : ℝ) ^ 3 := by
-    have h1a : 1728 * Real.exp (-biasRange d / 8) / biasRange d ^ 2 ≤
-        1728 * Real.exp (-biasRange d / 8) := div_le_self (by positivity) hM1
-    have h1b : 1728 * Real.exp (-biasRange d / 8) ≤ 1728 * (1 / (8 * (d : ℝ) ^ 3)) :=
+  have h1 : 864 * Real.exp (-biasRange d / 8) / biasRange d ^ 2 ≤ 108 / (d : ℝ) ^ 3 := by
+    have h1a : 864 * Real.exp (-biasRange d / 8) / biasRange d ^ 2 ≤
+        864 * Real.exp (-biasRange d / 8) := div_le_self (by positivity) hM1
+    have h1b : 864 * Real.exp (-biasRange d / 8) ≤ 864 * (1 / (8 * (d : ℝ) ^ 3)) :=
       mul_le_mul_of_nonneg_left hexp (by norm_num)
-    have h1c : 1728 * (1 / (8 * (d : ℝ) ^ 3)) = 216 / (d : ℝ) ^ 3 := by field_simp; norm_num
+    have h1c : 864 * (1 / (8 * (d : ℝ) ^ 3)) = 108 / (d : ℝ) ^ 3 := by field_simp; norm_num
     linarith
-  have h2 : 216 / (d : ℝ) ^ 3 ≤ 1 / (2 * (d : ℝ) ^ 2) := by
+  have h2 : 108 / (d : ℝ) ^ 3 ≤ 1 / (2 * (d : ℝ) ^ 2) := by
     rw [div_le_div_iff₀ (by positivity) (by positivity)]; nlinarith
-  have h3 : 2 / (((d ^ 2 : ℕ) : ℝ)) ^ 2 ≤ 1 / (2 * (d : ℝ) ^ 2) := by
+  have h3 : 1 / (((d ^ 2 : ℕ) : ℝ)) ^ 2 ≤ 1 / (2 * (d : ℝ) ^ 2) := by
     push_cast
     rw [div_le_div_iff₀ (by positivity) (by positivity)]
-    have h4 : (4 : ℝ) ≤ (d : ℝ) ^ 2 := by nlinarith
-    nlinarith [mul_nonneg (sq_nonneg (d : ℝ)) (by linarith : (0 : ℝ) ≤ (d : ℝ) ^ 2 - 4)]
-  have hsum : 2 / (((d ^ 2 : ℕ) : ℝ)) ^ 2 + 1728 * Real.exp (-biasRange d / 8) /
+    have h4 : (2 : ℝ) ≤ (d : ℝ) ^ 2 := by nlinarith
+    nlinarith [mul_nonneg (sq_nonneg (d : ℝ)) (by linarith : (0 : ℝ) ≤ (d : ℝ) ^ 2 - 2)]
+  have hsum : 1 / (((d ^ 2 : ℕ) : ℝ)) ^ 2 + 864 * Real.exp (-biasRange d / 8) /
       biasRange d ^ 2 ≤ (1 / (d : ℝ)) ^ 2 := by
     have : (1 / (d : ℝ)) ^ 2 = 1 / (2 * (d : ℝ) ^ 2) + 1 / (2 * (d : ℝ) ^ 2) := by
       field_simp; ring
@@ -526,8 +538,8 @@ theorem centeringError_le {d : ℕ} (hd : 432 ≤ d) : FlagSources.centeringErro
     _ = 1 / d := Real.sqrt_sq (by positivity)
 
 /-- The expected deficit, times four, is at most `300 M log d` for `d ≥ 4`. -/
-theorem deficit_const_le {d : ℕ} (hd : 4 ≤ d) :
-    4 * (2 * (biasRange d * (3 + 6 * (Nat.clog 2 d + 2))) + 4 * d * Real.exp (-biasRange d)) ≤
+private theorem deficit_const_le {d : ℕ} (hd : 4 ≤ d) :
+    4 * (2 * (biasRange d * (3 + 6 * (Nat.clog 2 d + 2))) + 2 * d * Real.exp (-biasRange d)) ≤
       300 * biasRange d * Real.log d := by
   have hd' : (4 : ℝ) ≤ d := by exact_mod_cast hd
   have hdpos : (0 : ℝ) < d := by linarith
@@ -572,9 +584,13 @@ theorem deficit_const_le {d : ℕ} (hd : 4 ≤ d) :
 /-! ### The one-bias-per-site bound -/
 
 open scoped Classical in
-/-- **One random bias per site**, the variant of [Anonymous, Lemma 12][Anonymous2026MonotoneCNF]
-with `d²` grid points and a bound in probability: for every large even `d`, the flag sources of a
-weighted price give the one-bias-per-site bound with `B = 300`. -/
+/-- **One random bias per site from the flag sources.** This is not
+[Anonymous, Lemma 12][Anonymous2026MonotoneCNF]: it takes as hypotheses
+(`Cslib.Circuits.FlagSources`) the facts of [OpenAI2026HamiltonianPermanent, §§8–11] that the
+lemma's proof uses and the lemma's own characteristic-two step `B_θ(T_C) ≥ λ(C)`, whose proofs
+remain open under #8623. From them it proves, by the lemma's argument, the variant with `d²` grid
+points and a bound in probability: for every large even `d`, the one-bias-per-site bound with
+`B = 300`. -/
 theorem biasBound_of_flagSources {K : Type*} [Field K] {d : ℕ} (hd : 432 ≤ d) (heven : Even d)
     {price : (Fin d → ℝ) → Matrix (Fin (d / 2)) (Fin d) K → ℝ} (F : FlagSources d price) :
     BiasBound d 300 price := by
@@ -585,8 +601,9 @@ theorem biasBound_of_flagSources {K : Type*} [Field K] {d : ℕ} (hd : 432 ≤ d
   have hm := one_le_log_two_mul (d := d) (by omega)
   set M := biasRange d with hMdef
   have hM : M = 100 * Real.log (2 * d) := rfl
-  have hM2 : 2 ≤ M := by rw [hM]; linarith
-  have hM0 : 0 ≤ M := by linarith
+  have hMpos : 0 < M := FlagSources.biasRange_pos hd0
+  have hM0 : 0 ≤ M := hMpos.le
+  have hd0' : (0 : ℝ) < d := by positivity
   set J := Nat.clog 2 d with hJdef
   have hJ1 : 1 ≤ J := Nat.clog_pos one_lt_two (by omega)
   have hdJ : (d : ℝ) ≤ 2 ^ J := by exact_mod_cast Nat.le_pow_clog one_lt_two d
@@ -611,8 +628,6 @@ theorem biasBound_of_flagSources {K : Type*} [Field K] {d : ℕ} (hd : 432 ≤ d
   let Kp (ω : Ω) (t : ℝ) : ℝ := ∑ i, Real.sigmoid (θ ω i - t) - F.rank (θ ω) (C ω) t
   let Km (ω : Ω) (s : ℝ) : ℝ := ((d / 2 : ℕ) : ℝ) - F.rank (θ ω) (C ω) (-s)
   let D (ω : Ω) : ℝ := transportBudget (θ ω) - F.exterior (θ ω) (C ω)
-  have hdR : (0 : ℝ) ≤ d := by positivity
-  have hd0' : (0 : ℝ) < d := by positivity
   -- The deficit.
   have hD (ω : Ω) : D ω ≤ (∫ t in (0)..(2 * M), Kp ω t) + (∫ s in (0)..(2 * M), Km ω s) +
       2 * d * Real.exp (-M) := F.deficit_le (θ ω) (hv ω) hM0 (hθ ω)
@@ -627,7 +642,7 @@ theorem biasBound_of_flagSources {K : Type*} [Field K] {d : ℕ} (hd : 432 ≤ d
   have hZ (t : ℝ) (ht : |t| ≤ M / 2) : 𝔼 ω : Ω,
       dist (F.S.insertionSum (F.thresholdFlags t) ω.1 ω.2 d) F.S.base ^ 2 ≤ 11 * d := by
     rw [Fintype.expect_prod_type]
-    exact F.expect_dist_insertionSum_sq_le (by omega) hM2 ht (centeringError_le hd)
+    exact F.expect_dist_insertionSum_sq_le (by omega) ht (centeringError_le hd)
   -- The expected losses at the tests.
   have hloss (j : ℕ) (hj : 1 ≤ j) (Lj : Ω → ℝ) (Zt : Ω → F.Φ)
       (hL : ∀ ω, Lj ω ≤ 1 + M * dist (Zt ω) F.S.base ^ 2 / (2 * d * (M / 2 ^ j)))
@@ -667,15 +682,11 @@ theorem biasBound_of_flagSources {K : Type*} [Field K] {d : ℕ} (hd : 432 ≤ d
     generalize ((d / 2 : ℕ) : ℝ) = k at h2 ⊢
     linarith
   -- Dyadic integration on both sides.
-  have hIp := Fintype.expect_intervalIntegral_le_of_dyadic (K := Kp) (a := 1) (b := 6) (c := 1)
-    (D := d) (T := 2 * M) hM0 zero_le_one hdR hJ1 le_rfl
-    (fun ω => F.antitoneOn_plus (θ ω) (C ω)) h0p htestp
-    (fun ω t _ => F.plus_le_exp (θ ω) (C ω) (hθ ω) t)
-  have hIm := Fintype.expect_intervalIntegral_le_of_dyadic (K := Km) (a := 1) (b := 6) (c := 1)
-    (D := d) (T := 2 * M) hM0 zero_le_one hdR hJ1 le_rfl
-    (fun ω => F.antitoneOn_minus (θ ω) (C ω)) h0m htestm
-    (fun ω s _ => F.minus_le_exp (θ ω) (hv ω) (hθ ω) s)
-  set Bnd := 2 * (M * (3 + 6 * (J + 2))) + 4 * d * Real.exp (-M) with hBnd
+  have hIp := Fintype.expect_intervalIntegral_zero_two_mul_le (K := Kp) (a := 1) (b := 6)
+    (c := 1) hM0 zero_le_one hJ1 (fun ω => F.antitoneOn_plus (θ ω) (C ω)) h0p htestp
+  have hIm := Fintype.expect_intervalIntegral_zero_two_mul_le (K := Km) (a := 1) (b := 6)
+    (c := 1) hM0 zero_le_one hJ1 (fun ω => F.antitoneOn_minus (θ ω) (C ω)) h0m htestm
+  set Bnd := 2 * (M * (3 + 6 * (J + 2))) + 2 * d * Real.exp (-M) with hBnd
   have hED : 𝔼 ω, D ω ≤ Bnd := by
     calc 𝔼 ω, D ω ≤ 𝔼 ω : Ω, ((∫ t in (0)..(2 * M), Kp ω t) + (∫ s in (0)..(2 * M), Km ω s) +
           2 * d * Real.exp (-M)) := expect_le_expect fun ω _ => hD ω
@@ -778,9 +789,9 @@ noncomputable def NoPortsFlagSources.toNoPortsSources {K : Type*} [Field K]
 /-- **The cut bound from the flag sources.** This is not
 [Anonymous, Proposition 13][Anonymous2026MonotoneCNF], which works from the results of
 [OpenAI2026HamiltonianPermanent] themselves: the lamp certificate, weighted prices and flag sources
-of `Cslib.Circuits.NoPortsFlagSources`, adapted from those results, give its bound for every list of
-balanced cuts writing every Vandermonde minor table as a sum of products, for every large even
-`d`. -/
+of `Cslib.Circuits.NoPortsFlagSources`, adapted from those results and taken as hypotheses whose
+proofs remain open under #8623, give its bound for every list of balanced cuts writing every
+Vandermonde minor table as a sum of products, for every large even `d`. -/
 theorem noPortsCutBound_of_noPortsFlagSources {K : Type*} [Field K] (S : NoPortsFlagSources K) :
     NoPortsCutBound K :=
   noPortsCutBound_of_noPortsSources S.toNoPortsSources

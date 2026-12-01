@@ -28,8 +28,8 @@ An *insertion space* (`Cslib.InsertionSpace`) is a metric space with a base poin
 Real inner product spaces, with addition and the inner product, are insertion spaces
 (`Cslib.InsertionSpace.ofInnerProductSpace`). So are the spaces of threshold flags of
 [OpenAI2026HamiltonianPermanent, §9], with insertion twice the midpoint of a geodesic; these are
-the properties of flags used in the one-bias-per-site lemma of the read-once parity manuscript of
-#8623 (Section 4).
+the properties of flags used in the one-bias-per-site lemma
+[Anonymous, Lemma 12][Anonymous2026MonotoneCNF] (Section 5.2).
 
 **Random insertion.** Fix elements `X i g` of norm at most one, indexed by `d` sites `i` and the
 points `g` of a finite grid. Insert them one at a time, in the order of a uniformly random
@@ -40,8 +40,8 @@ permutation `π` of the sites, each with an independent uniformly random grid po
 `ε ≤ 1 / √d`. This is the second-moment step of [OpenAI2026HamiltonianPermanent, §10.3].
 
 The proof is an exchange argument. Exchanging, in the permutation, the site inserted at step `j`
-with an independent uniform site `I` gives again a uniform permutation, whose step `j` inserts `I`
-(`Cslib.InsertionSpace.exchange`). It changes at most one earlier insertion, which moves the partial
+with an independent uniform site `I` gives again a uniform permutation, whose step `j` inserts `I`.
+It changes at most one earlier insertion, which moves the partial
 sum by at most two. The partial sum before step `j` does not depend on the grid point of step `j`,
 so centering bounds the pairing of the partial sum with the element inserted at step `j` by `2`
 plus `ε` times the expected norm of the partial sum. The squared norm therefore grows by at most
@@ -55,13 +55,13 @@ plus `ε` times the expected norm of the partial sum. The squared norm therefore
 
 ## Main results
 
-* `Cslib.InsertionSpace.expect_pair_insertionSum_le`: the exchange bound.
 * `Cslib.InsertionSpace.expect_norm_insertionSum_sq_le`: the second moment of random insertion
-  without replacement, and the form `10 d + 2 ε² d²`
-  (`Cslib.InsertionSpace.expect_norm_insertionSum_sq_le'`).
+  without replacement.
 
 ## References
 
+* [Anonymous, *A Monotone 2-CNF with an Exponential Lower Bound for Syntactically Multilinear
+  Circuits*, Lemma 12][Anonymous2026MonotoneCNF]
 * [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Proposition 9.3,
   §9.4 (insertion along a column curve) and §10.3 (controlling lost rank by random insertion)
   ][OpenAI2026HamiltonianPermanent]
@@ -120,13 +120,6 @@ noncomputable def ofInnerProductSpace (E : Type*) [NormedAddCommGroup E] [InnerP
 
 variable {Φ : Type*} [MetricSpace Φ] (S : InsertionSpace Φ)
 
-/-- The norm of an insertion is at most the sum of the norms. -/
-theorem dist_ins_base_le (x y : Φ) : dist (S.ins x y) S.base ≤ dist x S.base + dist y S.base := by
-  calc dist (S.ins x y) S.base ≤ dist (S.ins x y) (S.ins S.base y) + dist (S.ins S.base y) S.base :=
-        dist_triangle _ _ _
-    _ ≤ dist x S.base + dist y S.base :=
-        add_le_add (S.dist_ins_left _ _ _) (by rw [S.base_ins])
-
 variable {d : ℕ} {G : Type*}
 
 /-- The partial sums of an insertion order: start at the base point and insert, at step `k < d`,
@@ -167,26 +160,9 @@ theorem insertionSum_congr_grid (π : Equiv.Perm (Fin d)) {ξ ξ' : Fin d → G}
     · rw [insertionSum_succ_of_le π ξ (not_lt.mp hj), insertionSum_succ_of_le π ξ' (not_lt.mp hj)]
       exact insertionSum_congr_grid π j fun k hk => h k (Nat.lt_succ_of_lt hk)
 
-/-- With elements of norm at most one, the partial sum before step `j` has norm at most `j`. -/
-theorem dist_insertionSum_base_le (hX : ∀ i g, dist (X i g) S.base ≤ 1)
-    (π : Equiv.Perm (Fin d)) (ξ : Fin d → G) :
-    ∀ j : ℕ, dist (S.insertionSum X π ξ j) S.base ≤ j
-  | 0 => by simp
-  | j + 1 => by
-    have ih := dist_insertionSum_base_le hX π ξ j
-    by_cases hj : j < d
-    · have h := insertionSum_succ (S := S) (X := X) π ξ ⟨j, hj⟩
-      simp only at h
-      rw [h]
-      push_cast
-      exact (S.dist_ins_base_le _ _).trans (add_le_add ih (hX _ _))
-    · rw [insertionSum_succ_of_le π ξ (not_lt.mp hj)]
-      push_cast
-      linarith
-
 /-- Two insertion orders that differ only at position `p` give partial sums that agree before
 step `p` and are within distance two afterwards. -/
-theorem dist_insertionSum_le_of_eq_ne (hX : ∀ i g, dist (X i g) S.base ≤ 1)
+private theorem dist_insertionSum_le_of_eq_ne (hX : ∀ i g, dist (X i g) S.base ≤ 1)
     {σ τ : Equiv.Perm (Fin d)} (ξ : Fin d → G) (p : Fin d) {n : ℕ}
     (hστ : ∀ k : Fin d, (k : ℕ) < n → k ≠ p → σ k = τ k) :
     ∀ m ≤ n, dist (S.insertionSum X σ ξ m) (S.insertionSum X τ ξ m) ≤
@@ -226,23 +202,22 @@ theorem dist_insertionSum_le_of_eq_ne (hX : ∀ i g, dist (X i g) S.base ≤ 1)
 
 /-- Exchange, in the permutation `π`, the site inserted at step `j` with the site `I`, and record
 the site that step `j` inserted before. -/
-@[expose]
-def exchange (j : Fin d) (x : Equiv.Perm (Fin d) × Fin d) : Equiv.Perm (Fin d) × Fin d :=
+private def exchange (j : Fin d) (x : Equiv.Perm (Fin d) × Fin d) : Equiv.Perm (Fin d) × Fin d :=
   (x.1 * Equiv.swap j (x.1.symm x.2), x.1 j)
 
 /-- After the exchange, step `j` inserts the site `I`. -/
-@[simp] theorem exchange_fst_apply_self (j : Fin d) (x : Equiv.Perm (Fin d) × Fin d) :
+@[simp] private theorem exchange_fst_apply_self (j : Fin d) (x : Equiv.Perm (Fin d) × Fin d) :
     (exchange j x).1 j = x.2 := by
   simp [exchange]
 
 /-- The exchange changes only steps `j` and `π⁻¹ I`. -/
-theorem exchange_fst_apply_of_ne {j k : Fin d} (x : Equiv.Perm (Fin d) × Fin d) (hkj : k ≠ j)
-    (hkp : k ≠ x.1.symm x.2) : (exchange j x).1 k = x.1 k := by
+private theorem exchange_fst_apply_of_ne {j k : Fin d} (x : Equiv.Perm (Fin d) × Fin d)
+    (hkj : k ≠ j) (hkp : k ≠ x.1.symm x.2) : (exchange j x).1 k = x.1 k := by
   simp [exchange, Equiv.swap_apply_of_ne_of_ne hkj hkp]
 
 /-- The exchange is an involution, so it preserves the uniform distribution on pairs of a
 permutation and a site. -/
-theorem exchange_involutive (j : Fin d) : Function.Involutive (exchange j) := by
+private theorem exchange_involutive (j : Fin d) : Function.Involutive (exchange j) := by
   rintro ⟨π, I⟩
   have hp : (π * Equiv.swap j (π.symm I)).symm (π j) = π.symm I := by
     rw [Equiv.Perm.mul_def, Equiv.symm_trans_apply, Equiv.symm_swap]
@@ -257,7 +232,7 @@ variable [Fintype G] [Nonempty G]
 /-- **The exchange bound.** For centered elements of norm at most one, the partial sum before step
 `j` has expected pairing with the element inserted at step `j` at most `2` plus `ε` times its
 expected norm. -/
-theorem expect_pair_insertionSum_le (hX : ∀ i g, dist (X i g) S.base ≤ 1) {ε : ℝ}
+private theorem expect_pair_insertionSum_le (hX : ∀ i g, dist (X i g) S.base ≤ 1) {ε : ℝ}
     (hcenter : ∀ Q, 𝔼 i, 𝔼 g, S.pair Q (X i g) ≤ ε * dist Q S.base) (j : Fin d) :
     𝔼 π, 𝔼 ξ, S.pair (S.insertionSum X π ξ j) (X (π j) (ξ j)) ≤
       2 + ε * 𝔼 π, 𝔼 ξ, dist (S.insertionSum X π ξ j) S.base := by
@@ -319,7 +294,7 @@ theorem expect_pair_insertionSum_le (hX : ∀ i g, dist (X i g) S.base ≤ 1) {�
 
 omit [Nonempty G] in
 /-- The expected norm of a partial sum is at most the square root of its second moment. -/
-theorem expect_dist_insertionSum_le_sqrt (j : ℕ) :
+private theorem expect_dist_insertionSum_le_sqrt (j : ℕ) :
     𝔼 π, 𝔼 ξ, dist (S.insertionSum X π ξ j) S.base ≤
       √(𝔼 π, 𝔼 ξ, dist (S.insertionSum X π ξ j) S.base ^ 2) := by
   refine (le_abs_self _).trans (Real.abs_le_sqrt ?_)
@@ -378,14 +353,6 @@ theorem expect_norm_insertionSum_sq_le (hX : ∀ i g, dist (X i g) S.base ≤ 1)
           have := mul_le_mul_of_nonneg_left hu (by positivity : 0 ≤ ε * (m + 1))
           push_cast at this hv2 ⊢
           nlinarith
-
-/-- The second moment of random insertion is at most `10 d + 2 ε² d²`. -/
-theorem expect_norm_insertionSum_sq_le' (hX : ∀ i g, dist (X i g) S.base ≤ 1) {ε : ℝ}
-    (hε : 0 ≤ ε) (hcenter : ∀ Q, 𝔼 i, 𝔼 g, S.pair Q (X i g) ≤ ε * dist Q S.base) :
-    𝔼 π, 𝔼 ξ, dist (S.insertionSum X π ξ d) S.base ^ 2 ≤ 10 * d + 2 * ε ^ 2 * d ^ 2 := by
-  refine (expect_norm_insertionSum_sq_le hX hε hcenter).trans ?_
-  have h5 : √(5 * (d : ℝ)) ^ 2 = 5 * d := Real.sq_sqrt (by positivity)
-  nlinarith [sq_nonneg (√(5 * (d : ℝ)) - ε * d)]
 
 end InsertionSpace
 
