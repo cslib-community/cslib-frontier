@@ -17,9 +17,6 @@ namespace CslibFrontierTests.PolyTimeContracts
 
 open Turing.MultiTapeTM
 
--- Direct FunProp checks use the certificate API without expanding machine witnesses.
-attribute [local irreducible] ComputableInPolyTime
-
 -- The size adapter has exactly the original pointwise polynomial contract.
 example {α : Type*} (size cost : α → ℕ) :
     PolyBounded size cost ↔ ∃ c d, ∀ a, cost a ≤ c * (size a + 1) ^ d :=
@@ -182,7 +179,7 @@ private theorem tagRows_polytime :
   intro p state row hrow
   have hsize := SizedListEncoding.length_elem_le
     (encA := encBits) (encL := encList encBits) p.1.1 row hrow
-  simp only [encList_cons, List.length_append, length_frame, encBits_apply] at hsize ⊢
+  simp only [encList_cons, List.length_append, length_delimit, encBits_apply] at hsize ⊢
   lia
 
 -- A downstream traversal consumes the accumulated rows through the ordinary list API.

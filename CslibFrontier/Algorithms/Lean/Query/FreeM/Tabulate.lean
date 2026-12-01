@@ -69,19 +69,20 @@ theorem cost_tabulate {T : Type} [AddCommMonoid T] (oracle : {ι : Type} → Q �
     simp only [tabulate, cost_bind, cost_pure, add_zero, cost_tabulate oracle weight n,
       Fin.sum_univ_succ]
 
-/-- Run the entry programs `f i j` in row-major order and collect the resulting matrix. -/
-@[expose] def tabulateMatrix (n : ℕ) (f : Fin n → Fin n → FreeM Q α) :
-    FreeM Q (Matrix (Fin n) (Fin n) α) :=
-  Matrix.of <$> tabulate n fun i => tabulate n (f i)
+/-- Run the entry programs `f i j` of an `n × p` matrix in row-major order and collect the
+resulting matrix. -/
+@[expose] def tabulateMatrix (n p : ℕ) (f : Fin n → Fin p → FreeM Q α) :
+    FreeM Q (Matrix (Fin n) (Fin p) α) :=
+  Matrix.of <$> tabulate n fun i => tabulate p (f i)
 
-theorem eval_tabulateMatrix (oracle : {ι : Type} → Q ι → ι) (n : ℕ)
-    (f : Fin n → Fin n → FreeM Q α) :
-    (tabulateMatrix n f).eval oracle = Matrix.of fun i j => (f i j).eval oracle := by
+theorem eval_tabulateMatrix (oracle : {ι : Type} → Q ι → ι) (n p : ℕ)
+    (f : Fin n → Fin p → FreeM Q α) :
+    (tabulateMatrix n p f).eval oracle = Matrix.of fun i j => (f i j).eval oracle := by
   simp only [tabulateMatrix, eval_map, eval_tabulate]
 
 theorem cost_tabulateMatrix {T : Type} [AddCommMonoid T] (oracle : {ι : Type} → Q ι → ι)
-    (weight : {ι : Type} → Q ι → T) (n : ℕ) (f : Fin n → Fin n → FreeM Q α) :
-    (tabulateMatrix n f).cost oracle weight = ∑ i, ∑ j, (f i j).cost oracle weight := by
+    (weight : {ι : Type} → Q ι → T) (n p : ℕ) (f : Fin n → Fin p → FreeM Q α) :
+    (tabulateMatrix n p f).cost oracle weight = ∑ i, ∑ j, (f i j).cost oracle weight := by
   simp only [tabulateMatrix, cost_map, cost_tabulate]
 
 /-- Run the programs `f a` for the elements `a` of `l` in order and collect their results, as a
@@ -103,7 +104,7 @@ theorem eval_tabulateList {β : Type} [DecidableEq α] (oracle : {ι : Type} →
     funext x
     by_cases hx : x = a <;> simp [hx]
 
-theorem cost_tabulateList {β T : Type} [DecidableEq α] [AddCommMonoid T]
+theorem cost_tabulateList {β T : Type} [DecidableEq α] [AddMonoid T]
     (oracle : {ι : Type} → Q ι → ι) (weight : {ι : Type} → Q ι → T) (f : α → FreeM Q β) :
     ∀ l : List α,
       (tabulateList f l).cost oracle weight = (l.map fun a => (f a).cost oracle weight).sum

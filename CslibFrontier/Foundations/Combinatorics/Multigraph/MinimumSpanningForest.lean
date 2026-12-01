@@ -388,7 +388,7 @@ theorem joins_msf_lt_iff {k : W} {u v : V} :
 
 omit [LinearOrder W] in
 /-- Distinct vertices are joined by a set of edges only if the set is nonempty. -/
-private theorem nonempty_of_joins {T : Finset E} {u v : V} (huv : u ≠ v)
+theorem nonempty_of_joins {T : Finset E} {u v : V} (huv : u ≠ v)
     (h : Joins ends (T : Set E) u v) : T.Nonempty := by
   rcases Relation.ReflTransGen.cases_tail h with rfl | ⟨b, -, e, he, -⟩
   · exact absurd rfl huv
@@ -755,7 +755,7 @@ theorem sum_msf_le_of_monotone {W' : Type*} [AddCommMonoid W'] [PartialOrder W']
       exact isAcyclic_msf w hw m hm a b hab ((hF.joins m (msf_subset w hm) a b hab).mono
         (by intro g hg; exact ⟨hsub hg, fun h => hmF (h ▸ hg)⟩))
     rw [subset_antisymm hsub this]
-  obtain ⟨f, hf⟩ := nonempty_iff_ne_empty.2 hFM
+  obtain ⟨f, hf⟩ := ne_empty_iff_nonempty.1 hFM
   obtain ⟨hfF, hfM⟩ := mem_sdiff.1 hf
   obtain ⟨a, b, hab⟩ := exists_ends_eq (ends := ends) f
   have hfS := hF.subset hfF

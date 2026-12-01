@@ -71,7 +71,7 @@ private theorem sessionAdvance_length (k : ℕ) (request : SenderOperation × Li
         simp only [encSession_apply, length_encPair,
           encBool_apply, List.length_cons, List.length_nil, encOption_none, encOption_some,
           encBits_apply,
-          encList_append, encList_cons, encList_nil, List.length_append, length_frame]
+          encList_append, encList_cons, encList_nil, List.length_append, length_delimit]
   all_goals try omega
   rename_i values hlt
   have h := length_encFinEnum_lt values

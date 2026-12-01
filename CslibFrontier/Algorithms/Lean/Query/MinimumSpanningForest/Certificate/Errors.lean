@@ -112,7 +112,6 @@ theorem card_errors_le (γ : ℕ) (hγ : 0 < γ)
     push Not at hcon
     nlinarith
   have hY : (Y : ℝ) ≤ m / t := hest
-  have : (m : ℝ) / t * 4 = 4 * m / t := by ring
   calc (#(errors cfg w inst) : ℝ) ≤ X + Y := hcard
     _ ≤ 11 / 7 * (7 * (t : ℝ) ^ 2 * √(m * n)) + 3 / 2 * (2 * m / t) + m / t := by linarith
     _ = 11 * (t : ℝ) ^ 2 * √(m * n) + 4 * m / t := by ring

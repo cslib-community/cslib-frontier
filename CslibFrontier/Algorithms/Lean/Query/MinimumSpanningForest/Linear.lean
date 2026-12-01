@@ -283,7 +283,7 @@ theorem eval_linearMsf (k : ℕ) {W : Type} [LinearOrder W] {w : E → W}
     · exact eval_boruvkaMsf ends'' S' hw
   have hexact : (Config.derandomized 32 (by norm_num) fun (ends'' : E → Sym2 V) (S' : Finset E) =>
       if _ : #S' < #S then linearMsf k ends'' S' else boruvkaMsf ends'' S').ExactMsf w :=
-    (Config.exactMsf_iff _ _).2 hsub
+    hsub
   rw [linearMsf]
   simp only [FreeM.eval_bind]
   set r := (boruvka ends S k).eval (LEQuery.keyOracle w) with hr
@@ -367,7 +367,7 @@ theorem countQueries_linearMsf_le : ∃ D : ℝ, ∀ {V E W : Type} [DecidableEq
   subst hn
   have hexact : (Config.derandomized 32 (by norm_num) fun (ends'' : E → Sym2 V) (S' : Finset E) =>
       if _ : #S' < #S then linearMsf k ends'' S' else boruvkaMsf ends'' S').ExactMsf w := by
-    refine (Config.exactMsf_iff _ _).2 fun ends'' S' => ?_
+    intro ends'' S'
     simp only [Config.derandomized_msfSub]
     split
     · exact eval_linearMsf k hw _ _

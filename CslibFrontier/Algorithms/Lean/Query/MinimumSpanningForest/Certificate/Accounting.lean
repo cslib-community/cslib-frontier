@@ -17,7 +17,7 @@ The accounting of §3.6 of [Khanna, Putterman and Song][KhannaPuttermanSong2026]
 the program `Cslib.Query.Certificate.certificate`: the comparisons it makes outside its exact
 minimum spanning forest calls, and the total size of those calls. With the correctness results
 of `Cslib.Query.Certificate.card_unsupported_add_sum_absorbed_le` (Lemma 3.7), this proves their
-Lemma 3.1 (§3.1, p. 13) for any schedule and estimator satisfying two hypotheses, which M7b's
+Lemma 3.1 (§3.1, p. 13) for any schedule and estimator satisfying two hypotheses, which
 `Cslib.Query.Certificate.card_errors_le` and `Cslib.Query.Certificate.sum_countQueries_estimator_le`
 discharge for the paper's schedule (Lemma 3.11) and estimator (§3.5),
 `Cslib.Query.Certificate.Config.derandomized`:
@@ -32,30 +32,28 @@ results are steps in the proof of [KhannaPuttermanSong2026] Theorem 4.1 (#8325).
 
 ## Comparisons (p. 24)
 
-`Cslib.Query.Certificate.countQueries_certificate` and
-`Cslib.Query.Certificate.countQueries_roundStep` decompose the comparisons of a call into those
-of its rounds: the estimator (`Cslib.Query.Certificate.estCost`), the child call, the exact call
-of line 19 and, at the end of a block, the batch of M6 and the recomputation of the first invalid
-levels of the rejected edges.
-M6's `Cslib.Query.Certificate.countQueries_batch_le` bounds the batch by `468 |B| + n`, at most
-`2 (d - 1)` comparisons for each of at most `r² √(8 n |B|)` successful tests, and `2 (k + 1)` for
-the failed test of an edge whose first invalid index is `k`; the recomputation costs another
-`2 (k + 1)`.
+The comparisons of a call decompose into those of its rounds: the estimator
+(`Cslib.Query.Certificate.estCost`), the child call, the exact call of line 19 and, at the end of
+a block, the batch (`Cslib.Query.Certificate.batch`) and the recomputation of the first invalid
+levels of the rejected edges. `Cslib.Query.Certificate.countQueries_batch_le` bounds the batch by
+`408 |B| + n`, at most `2 (d - 1)` comparisons for each of at most `r² √(8 n |B|)` successful
+tests, and `2 (k + 1)` for the failed test of an edge whose first invalid index is `k`; the
+recomputation costs another `2 (k + 1)`.
 
 **Failed tests.** The paper charges the failed test of a rejected edge, `O(ℓ)` for its first
 invalid level `ℓ`, to the error the edge has at level `ℓ` (Lemma 3.7). The formal proof does this
 by a potential: a call holds `4 (k + 1)` for each edge it rejects, with first invalid index `k`.
 An edge rejected by a child and not absorbed keeps its index, so the potential passes up
 unchanged; an absorbed edge (an edge of `R''`) has `k + 1 = d`, the level of the call, and is paid
-there, `4 d` per edge, against the errors of the call
-(`Cslib.Query.Certificate.sum_card_absorbed_le_card_errors`). The root rejects nothing.
+there, `4 d` per edge, against the errors of the call (since the `R''` sets of different rounds
+are disjoint and every absorbed edge has an error in the call). The root rejects nothing.
 
 ## Sums over the recursion (Claim 3.13, p. 23)
 
 Sums over the calls (`Cslib.Query.Certificate.calls`) are bounded by level potentials rather than
-by levels: `Cslib.Query.Certificate.sum_calls_le_of_potential` pays a quantity of every call from a
-potential `Φ(d) μ` of the root, when the potential of a call pays for the call and for the
-potentials of its children. Two masses decay along the recursion:
+by levels: a potential `Φ(d) μ` of the root pays for a quantity of every call whenever the
+potential of a call pays for the call and for the potentials of its children. Two masses decay
+along the recursion:
 
 * the edges, `∑ m_child ≤ m` (`Cslib.Query.Certificate.sum_card_child_edges_le`); with
   `Φ(d) = 2a / (γ d)` this sums `a m_c / t_c` and `a d_c m_c / t_c` to at most `2 a m / γ`
@@ -67,16 +65,15 @@ potentials of its children. Two masses decay along the recursion:
   `p(d_c) (n_c + √(m_c n_c))` for any `p(d) ≤ K (3/2)^d`, in particular any polynomial in `d`
   (`Cslib.Query.Certificate.sum_calls_mul_mass_le_of_le_three_halves_pow`). This is Claim 3.13.
 
-Each edge enters at most one batch in the whole recursion
-(`Cslib.Query.Certificate.sum_calls_sum_card_finds_le`), so the `468 |B|` terms sum to `468 m`.
+Each edge enters at most one batch in the whole recursion, so the `408 |B|` terms sum to `408 m`.
 
 ## Exact calls (p. 24)
 
 `Cslib.Query.Certificate.msfInputs` lists the inputs of the exact calls of a call: `F ∪ F' ∪ R''`
 in each round and `F ∪ D` at the end of each block. They are root edges
-(`Cslib.Query.Certificate.subset_edges_of_mem_msfInputs`), and by M7a's `card_roundInput_le` and
-`card_blockInput_le` a call's inputs have at most `t² (3 + r²) n` edges besides the absorbed
-ones.
+(`Cslib.Query.Certificate.subset_edges_of_mem_msfInputs`), and by
+`Cslib.Query.Certificate.card_roundInput_le` and `Cslib.Query.Certificate.card_blockInput_le` a
+call's inputs have at most `t² (3 + r²) n` edges besides the absorbed ones.
 
 ## Main results
 
@@ -91,7 +88,8 @@ ones.
 ## Deviations from §3.6
 
 * The bound has `8 m / γ` where the paper has `16 m / γ`: the paper bounds `|U(F)|` and the
-  rejected edges by the errors separately, while M7a's counting bounds them together.
+  rejected edges by the errors separately, while
+  `Cslib.Query.Certificate.card_unsupported_add_sum_absorbed_le` bounds them together.
 * A block costs `n` comparisons and its exact call `(n - 1) + r² n` edges; the formal sums
   charge these to every round rather than to the `t` block ends, which changes only the
   polynomial in `d` of Claim 3.13. Likewise the successful tests are bounded per block by
@@ -132,7 +130,7 @@ private theorem calls_eq_singleton_of_vertices_eq_empty {inst : Instance V E}
 /-- **Sums over calls by a level potential.** Let `g` be a quantity of a call and `μ` a mass, and
 let the potential `Φ d · μ` of a call at level `d` pay for `g` and for the potential
 `Φ (d + 1) · μ` of its children. Then it pays for `g` over all the calls of the recursion. -/
-theorem sum_calls_le_of_potential {g μ : Instance V E → ℝ} {Φ : ℕ → ℝ}
+private theorem sum_calls_le_of_potential {g μ : Instance V E → ℝ} {Φ : ℕ → ℝ}
     (hpos : ∀ c, 0 ≤ Φ c.level * μ c)
     (hleaf : ∀ c, c.edges = ∅ → g c ≤ Φ c.level * μ c)
     (hstep : ∀ c, c.edges ≠ ∅ → g c + Φ (c.level + 1) *
@@ -163,12 +161,6 @@ theorem sum_calls_le_of_potential {g μ : Instance V E → ℝ} {Φ : ℕ → �
       have := sum_le_sum hch
       rw [← mul_sum] at this
       linarith [hstep inst hS]
-
-/-- Each edge enters at most one child (§3.6, p. 23). -/
-theorem sum_card_child_edges_le (inst : Instance V E) :
-    ∑ i ∈ range (levelT cfg.γ inst.level ^ 2), #(child cfg o inst i).edges ≤ #inst.edges := by
-  rw [← sum_card_finds_add_card_child_edges cfg o inst]
-  exact sum_le_sum fun i _ => Nat.le_add_left _ _
 
 /-- A step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026] (#8325): the mass `n + √(m n)`
 halves from a call to its children (Claim 3.13, §3.6, p. 23). The children have at most `n / 4`
@@ -222,7 +214,7 @@ theorem sum_calls_mul_card_edges_le {q Φ : ℕ → ℝ} (hΦ : ∀ d, 0 ≤ Φ 
 mass against a level weight (Claim 3.13, §3.6, p. 23). If `p d + Φ (d + 1) / 2 ≤ Φ d` at every
 level, then `∑_c p(d_c) (n_c + √(m_c n_c)) ≤ Φ(d) (n + √(m n))`, since the mass halves from a call
 to its children (`Cslib.Query.Certificate.sum_mass_child_le`). -/
-theorem sum_calls_mul_mass_le {p Φ : ℕ → ℝ} (hΦ : ∀ d, 0 ≤ Φ d)
+private theorem sum_calls_mul_mass_le {p Φ : ℕ → ℝ} (hΦ : ∀ d, 0 ≤ Φ d)
     (hp : ∀ d, 1 ≤ d → p d + Φ (d + 1) / 2 ≤ Φ d) (inst : Instance V E) :
     ((calls cfg o inst).map fun c =>
         p c.level * (#c.vertices + √(#c.edges * #c.vertices))).sum ≤
@@ -274,14 +266,14 @@ variable (cfg : Config V E) (o : {ι : Type} → LEQuery E ι → ι)
 
 /-- The comparisons of the preference estimator over the rounds of the call on `inst` (line 10;
 §3.5, p. 22). -/
-noncomputable def estCost (inst : Instance V E) : ℕ :=
+@[expose] noncomputable def estCost (inst : Instance V E) : ℕ :=
   ∑ i ∈ range (levelT cfg.γ inst.level ^ 2),
     (cfg.est inst (snapshot cfg o inst i).state (acting cfg inst i)).countQueries o
 
 /-- The inputs of the exact minimum spanning forest calls made by the call on `inst` itself, in
 order: in round `i`, the input `F ∪ F' ∪ R''` of line 19 and, when `i` ends a block, the input
 `F ∪ D` of line 21. A call without edges makes none (lines 1–2). -/
-noncomputable def msfInputs (inst : Instance V E) : List (Finset E) :=
+@[expose] noncomputable def msfInputs (inst : Instance V E) : List (Finset E) :=
   if inst.edges = ∅ then [] else
     (List.range (levelT cfg.γ inst.level ^ 2)).flatMap fun i =>
       roundInput cfg o inst i :: if (i + 1) % levelT cfg.γ inst.level = 0 then
@@ -289,7 +281,7 @@ noncomputable def msfInputs (inst : Instance V E) : List (Finset E) :=
 
 /-- The comparisons of round `i`: the estimator, the child call, the exact call of line 19 and,
 when `i` ends a block, the batch and the recomputation of the first invalid levels. -/
-theorem countQueries_roundStep (inst : Instance V E) (i : ℕ) :
+private theorem countQueries_roundStep (inst : Instance V E) (i : ℕ) :
     (roundStep cfg (childCall cfg inst) inst i (snapshot cfg o inst i)).countQueries o =
       (cfg.est inst (snapshot cfg o inst i).state (acting cfg inst i)).countQueries o +
       (childCall cfg inst (child cfg o inst i)).countQueries o +
@@ -298,7 +290,8 @@ theorem countQueries_roundStep (inst : Instance V E) (i : ℕ) :
         (batch (fun e => admissibilityTest (inst.record e) e) (cfg.msfSub inst.ends)
           (levelR cfg.γ inst.level) (afterRound cfg o inst i).state
           (afterRound cfg o inst i).batch).countQueries o +
-        (invalidIndices inst (batchResult cfg o inst i).rejected.toList).countQueries o
+        (FreeM.tabulateList (fun e => findInvalid e (inst.record e))
+          (batchResult cfg o inst i).rejected.toList).countQueries o
       else 0 := by
   simp only [roundStep, FreeM.countQueries_bind, FreeM.countQueries_ite, FreeM.countQueries_pure,
     blockEnd, add_assoc]
@@ -316,44 +309,16 @@ private theorem countQueries_runRounds (inst : Instance V E) (j : ℕ) :
     rfl
 
 /-- The comparisons of a call with an edge are those of its `t²` rounds. -/
-theorem countQueries_certificate (inst : Instance V E) (hS : inst.edges ≠ ∅) :
+private theorem countQueries_certificate (inst : Instance V E) (hS : inst.edges ≠ ∅) :
     (certificate cfg inst).countQueries o = ∑ i ∈ range (levelT cfg.γ inst.level ^ 2),
       (roundStep cfg (childCall cfg inst) inst i (snapshot cfg o inst i)).countQueries o := by
   rw [certificate_eq]
   simp only [hS, ↓reduceIte, FreeM.countQueries_bind, FreeM.countQueries_pure, add_zero,
     countQueries_runRounds]
 
-/-- A property of instances inherited by the children holds at every call of the recursion. -/
-theorem forall_mem_calls {P : Instance V E → Prop}
-    (hP : ∀ c, P c → c.edges ≠ ∅ → ∀ i, P (child cfg o c i)) {inst : Instance V E}
-    (h : P inst) : ∀ c ∈ calls cfg o inst, P c := by
-  induction hn : #inst.vertices using Nat.strong_induction_on generalizing inst with
-  | _ n ih =>
-    subst hn
-    intro c hc
-    rw [calls_eq] at hc
-    split at hc
-    · rw [List.mem_singleton.1 hc]; exact h
-    rename_i hS
-    rcases List.mem_cons.1 hc with rfl | hc
-    · exact h
-    obtain ⟨i, -, hi⟩ := List.mem_flatMap.1 hc
-    split at hi
-    · exact ih _ ‹_› (hP inst h hS i) rfl c hi
-    · cases hi
-
-/-- The edges of every call are edges of the root call. -/
-theorem edges_subset_of_mem_calls {inst c : Instance V E} (hc : c ∈ calls cfg o inst) :
-    c.edges ⊆ inst.edges := by
-  refine forall_mem_calls cfg o (P := fun c => c.edges ⊆ inst.edges) (fun c hc _ i => ?_)
-    subset_rfl c hc
-  refine subset_trans (fun e he => ?_) hc
-  rw [edges_child, mem_filter, acting, mem_filter] at he
-  exact he.1.1
-
 /-- Every record has one entry of at most two spokes per preceding level, for every edge (not
-only the edges of the call, as in `Cslib.Query.Certificate.Instance.WellFormed`): the bound of
-M6 on the test cost quantifies over all edges. -/
+only the edges of the call, as in `Cslib.Query.Certificate.Instance.WellFormed`):
+`Cslib.Query.Certificate.countQueries_batch_le` quantifies its test-cost bounds over all edges. -/
 private def RecordShape (inst : Instance V E) : Prop :=
   ∀ e, (inst.record e).length + 1 = inst.level ∧ ∀ P ∈ inst.record e, #P ≤ 2
 
@@ -397,7 +362,7 @@ private theorem failCost_child_of_mem_absorbed (hw : Function.Injective w)
   have hc := sound_childResult hw hmsf hwf i
   have hr := (mem_filter.1 he).1
   have hinv := hc.firstInvalid_rejected e hr
-  have hei := child_edges_subset cfg w inst i (hc.rejected_subset hr)
+  have hei := child_edges_subset (hc.rejected_subset hr)
   rw [(mem_filter.1 he).2, hwf.length_record e hei] at hinv
   rw [failCost, hinv, Option.getD_some, Nat.sub_add_cancel inst.level.pos]
 
@@ -415,19 +380,20 @@ private theorem failCost_child_of_notMem_absorbed (hw : Function.Injective w)
   have := firstInvalid_of_append_eq_some hinv hk
   rw [failCost, failCost, record_child, hinv, this]
 
-/-- **The comparisons at the end of a block** (lines 20–21), by M6's batch accounting with the
-test costs of the record scans: `468 |B| + n` comparisons, at most `2 (d - 1)` per successful
-test, `failCost` per rejected edge for its failed test and the recomputation of its first invalid
-level, and the exact call. -/
+/-- **The comparisons at the end of a block** (lines 20–21), by
+`Cslib.Query.Certificate.countQueries_batch_le` with the test costs of the record scans:
+`408 |B| + n` comparisons, at most `2 (d - 1)` per successful test, `failCost` per rejected edge
+for its failed test and the recomputation of its first invalid level, and the exact call. -/
 private theorem countQueries_blockEnd_le (hw : Function.Injective w) {inst : Instance V E}
     (hrs : RecordShape inst) (i : ℕ) :
     (((batch (fun e => admissibilityTest (inst.record e) e) (cfg.msfSub inst.ends)
           (levelR cfg.γ inst.level) (afterRound cfg (LEQuery.keyOracle w) inst i).state
           (afterRound cfg (LEQuery.keyOracle w) inst i).batch).countQueries
             (LEQuery.keyOracle w) +
-        (invalidIndices inst (batchResult cfg (LEQuery.keyOracle w) inst i).rejected.toList
+        (FreeM.tabulateList (fun e => findInvalid e (inst.record e))
+          (batchResult cfg (LEQuery.keyOracle w) inst i).rejected.toList
           ).countQueries (LEQuery.keyOracle w) : ℕ) : ℝ) ≤
-      468 * #(afterRound cfg (LEQuery.keyOracle w) inst i).batch + #inst.vertices +
+      408 * #(afterRound cfg (LEQuery.keyOracle w) inst i).batch + #inst.vertices +
         ((2 * ((inst.level : ℕ) - 1) : ℕ) : ℝ) * ((levelR cfg.γ inst.level : ℝ) ^ 2 *
           √(8 * #inst.vertices * #(afterRound cfg (LEQuery.keyOracle w) inst i).batch)) +
         (cfg.msfSub inst.ends ((afterRound cfg (LEQuery.keyOracle w) inst i).state.forest ∪
@@ -462,9 +428,12 @@ private theorem countQueries_blockEnd_le (hw : Function.Injective w) {inst : Ins
     (B := (afterRound cfg (LEQuery.keyOracle w) inst i).batch) hw htest hcs hcf
   rw [hv] at hb
   set R := (batchResult cfg (LEQuery.keyOracle w) inst i).rejected
-  have hinv : ((invalidIndices inst R.toList).countQueries (LEQuery.keyOracle w) : ℝ) ≤
+  have hinv : ((FreeM.tabulateList (fun e => findInvalid e (inst.record e))
+      R.toList).countQueries (LEQuery.keyOracle w) : ℝ) ≤
       ∑ e ∈ R, ((2 * ((firstInvalid w (inst.record e) e).getD 0 + 1) : ℕ) : ℝ) := by
-    rw [countQueries_invalidIndices, Finset.sum_map_toList]
+    rw [FreeM.countQueries_eq_cost_one, FreeM.cost_tabulateList]
+    simp only [← FreeM.countQueries_eq_cost_one]
+    rw [Finset.sum_map_toList]
     push_cast
     refine sum_le_sum fun e he => ?_
     have := countQueries_findInvalid_le_of_eq_some w e (hrs e).2
@@ -631,14 +600,14 @@ variable (cfg : Config V E) (o : {ι : Type} → LEQuery E ι → ι)
 /-- The bound of §3.6 (p. 24) on the comparisons of a call outside its child calls and its exact
 minimum spanning forest calls: the estimator; `4 d` for each edge absorbed in a round (its failed
 test and the recomputation of its first invalid level, charged to the level where its first
-invalid projection was made); and at the end of each block, `468 |B| + n` comparisons and at most
+invalid projection was made); and at the end of each block, `408 |B| + n` comparisons and at most
 `2 (d - 1)` comparisons for each of at most `r² √(8 n |B|)` successful tests. -/
 private noncomputable def outsideBound (c : Instance V E) : ℝ :=
   if c.edges = ∅ then 0 else
     estCost cfg o c + ∑ i ∈ range (levelT cfg.γ c.level ^ 2),
       (((4 * c.level * #(absorbed cfg o c i) : ℕ) : ℝ) +
         if (i + 1) % levelT cfg.γ c.level = 0 then
-          468 * #(afterRound cfg o c i).batch + #c.vertices +
+          408 * #(afterRound cfg o c i).batch + #c.vertices +
             ((2 * ((c.level : ℕ) - 1) : ℕ) : ℝ) * ((levelR cfg.γ c.level : ℝ) ^ 2 *
               √(8 * #c.vertices * #(afterRound cfg o c i).batch))
         else 0)
@@ -648,17 +617,19 @@ private noncomputable def msfCost (c : Instance V E) : ℝ :=
   ((msfInputs cfg o c).map fun S => ((cfg.msfSub c.ends S).countQueries o : ℝ)).sum
 
 /-- A sum over the exact calls of a call with an edge is a sum over its rounds. -/
-theorem sum_map_msfInputs {M : Type*} [AddCommMonoid M] (f : Finset E → M) (c : Instance V E)
-    (hS : c.edges ≠ ∅) :
+private theorem sum_map_msfInputs {M : Type*} [AddCommMonoid M] (f : Finset E → M)
+    (c : Instance V E) (hS : c.edges ≠ ∅) :
     ((msfInputs cfg o c).map f).sum = ∑ i ∈ range (levelT cfg.γ c.level ^ 2),
       (f (roundInput cfg o c i) +
         if (i + 1) % levelT cfg.γ c.level = 0 then
           f ((afterRound cfg o c i).state.forest ∪ (batchResult cfg o c i).declared)
         else 0) := by
   rw [msfInputs]
-  simp only [hS, ↓reduceIte, sum_map_flatMap_range]
-  refine sum_congr rfl fun i _ => ?_
-  split <;> simp
+  simp only [hS, ↓reduceIte, List.flatMap, List.map_flatten, List.sum_flatten, List.map_map,
+    Finset.sum_eq_multiset_sum, Finset.range_val]
+  congr 1
+  refine List.map_congr_left fun i _ => ?_
+  split_ifs with h <;> simp [h]
 
 variable {W : Type} [LinearOrder W] {cfg} {w : E → W}
 
@@ -679,8 +650,8 @@ private theorem countQueries_certificate_le_aux (hw : Function.Injective w)
     by_cases hS : inst.edges = ∅
     · rw [certificate_eq, calls_eq]
       simp [hS, outsideBound, msfCost, msfInputs]
-    obtain ⟨e₀, he₀⟩ := nonempty_iff_ne_empty.2 hS
-    have hX := vertices_nonempty hwf he₀
+    obtain ⟨e₀, he₀⟩ := ne_empty_iff_nonempty.1 hS
+    have hX := hwf.vertices_nonempty he₀
     set F : Instance V E → ℝ := fun c =>
       outsideBound cfg (LEQuery.keyOracle w) c + msfCost cfg (LEQuery.keyOracle w) c
     -- one round
@@ -697,7 +668,7 @@ private theorem countQueries_certificate_le_aux (hw : Function.Injective w)
                 (batchResult cfg (LEQuery.keyOracle w) inst i).declared)).countQueries
                   (LEQuery.keyOracle w) : ℝ) else 0)) +
           (if (i + 1) % levelT cfg.γ inst.level = 0 then
-            468 * #(afterRound cfg (LEQuery.keyOracle w) inst i).batch + #inst.vertices +
+            408 * #(afterRound cfg (LEQuery.keyOracle w) inst i).batch + #inst.vertices +
               ((2 * ((inst.level : ℕ) - 1) : ℕ) : ℝ) * ((levelR cfg.γ inst.level : ℝ) ^ 2 *
                 √(8 * #inst.vertices * #(afterRound cfg (LEQuery.keyOracle w) inst i).batch))
             else 0) +
@@ -751,7 +722,7 @@ private theorem countQueries_certificate_le_aux (hw : Function.Injective w)
         ∑ i ∈ range (levelT cfg.γ inst.level ^ 2),
         (((4 * inst.level * #(absorbed cfg (LEQuery.keyOracle w) inst i) : ℕ) : ℝ) +
           if (i + 1) % levelT cfg.γ inst.level = 0 then
-            468 * #(afterRound cfg (LEQuery.keyOracle w) inst i).batch + #inst.vertices +
+            408 * #(afterRound cfg (LEQuery.keyOracle w) inst i).batch + #inst.vertices +
               ((2 * ((inst.level : ℕ) - 1) : ℕ) : ℝ) * ((levelR cfg.γ inst.level : ℝ) ^ 2 *
                 √(8 * #inst.vertices * #(afterRound cfg (LEQuery.keyOracle w) inst i).batch))
           else 0) + msfCost cfg (LEQuery.keyOracle w) inst := by
@@ -762,15 +733,9 @@ private theorem countQueries_certificate_le_aux (hw : Function.Injective w)
     simp only [sum_add_distrib] at hsum hpot' ⊢
     linarith
 
-/-- Every call of the recursion rooted at a well-formed instance is well formed. -/
-theorem wellFormed_of_mem_calls (hw : Function.Injective w) (hmsf : cfg.ExactMsf w)
-    {inst : Instance V E} (hwf : inst.WellFormed) :
-    ∀ c ∈ calls cfg (LEQuery.keyOracle w) inst, c.WellFormed :=
-  forall_mem_calls cfg _ (fun _ hc _ i => wellFormed_child hw hmsf hc i) hwf
-
 /-- **The absorbed edges of a call have errors in it** (Lemma 3.7, second claim, p. 18), and the
 sets `R''` of its rounds are disjoint: `∑_i |R''_i| ≤ |errors|`. -/
-theorem sum_card_absorbed_le_card_errors (hw : Function.Injective w) (hmsf : cfg.ExactMsf w)
+private theorem sum_card_absorbed_le_card_errors (hw : Function.Injective w) (hmsf : cfg.ExactMsf w)
     {inst : Instance V E} (hwf : inst.WellFormed) :
     ∑ i ∈ range (levelT cfg.γ inst.level ^ 2), #(absorbed cfg (LEQuery.keyOracle w) inst i) ≤
       #(errors cfg w inst) := by
@@ -781,14 +746,14 @@ theorem sum_card_absorbed_le_card_errors (hw : Function.Injective w) (hmsf : cfg
   exact mem_errors.2 ⟨(mem_filter.1 (absorbed_subset_acting hw hmsf hwf i hei)).1,
     hasError_of_mem_absorbed hw hmsf hwf hei⟩
 
-/-- The bound outside the calls, per call (§3.6, p. 24): the estimator, `4 d` per error, `468`
+/-- The bound outside the calls, per call (§3.6, p. 24): the estimator, `4 d` per error, `408`
 per edge sent to a batch, and per round at most `n` comparisons and `2 d r² √(8 n m)` for the
 successful tests. -/
 private theorem outsideBound_le (hw : Function.Injective w) (hmsf : cfg.ExactMsf w)
     {c : Instance V E} (hwf : c.WellFormed) (hS : c.edges ≠ ∅) :
     outsideBound cfg (LEQuery.keyOracle w) c ≤ estCost cfg (LEQuery.keyOracle w) c +
       4 * (c.level : ℕ) * #(errors cfg w c) +
-      468 * ∑ i ∈ range (levelT cfg.γ c.level ^ 2), (#(finds cfg (LEQuery.keyOracle w) c i) : ℝ) +
+      408 * ∑ i ∈ range (levelT cfg.γ c.level ^ 2), (#(finds cfg (LEQuery.keyOracle w) c i) : ℝ) +
       ((levelT cfg.γ c.level ^ 2 : ℕ) : ℝ) * (#c.vertices + 2 * (c.level : ℕ) *
         ((levelR cfg.γ c.level : ℝ) ^ 2 * √(8 * #c.vertices * #c.edges))) := by
   have habs : (∑ i ∈ range (levelT cfg.γ c.level ^ 2),
@@ -808,16 +773,16 @@ private theorem outsideBound_le (hw : Function.Injective w) (hmsf : cfg.ExactMsf
     exact_mod_cast this
   have hround : ∀ i ∈ range (levelT cfg.γ c.level ^ 2),
       (if (i + 1) % levelT cfg.γ c.level = 0 then
-          468 * (#(afterRound cfg (LEQuery.keyOracle w) c i).batch : ℝ) + #c.vertices +
+          408 * (#(afterRound cfg (LEQuery.keyOracle w) c i).batch : ℝ) + #c.vertices +
             ((2 * ((c.level : ℕ) - 1) : ℕ) : ℝ) * ((levelR cfg.γ c.level : ℝ) ^ 2 *
               √(8 * #c.vertices * #(afterRound cfg (LEQuery.keyOracle w) c i).batch))
           else 0) ≤
-        468 * (if (i + 1) % levelT cfg.γ c.level = 0 then
+        408 * (if (i + 1) % levelT cfg.γ c.level = 0 then
           (#(afterRound cfg (LEQuery.keyOracle w) c i).batch : ℝ) else 0) +
         (#c.vertices + 2 * (c.level : ℕ) *
           ((levelR cfg.γ c.level : ℝ) ^ 2 * √(8 * #c.vertices * #c.edges))) := fun i _ => by
     have hBm : (#(afterRound cfg (LEQuery.keyOracle w) c i).batch : ℝ) ≤ #c.edges := by
-      exact_mod_cast card_le_card (invariant_afterRound_of_wellFormed hw hmsf hwf i).batch_subset
+      exact_mod_cast card_le_card (invariant_afterRound hw hmsf hwf i).batch_subset
     have hsq : √(8 * #c.vertices * (#(afterRound cfg (LEQuery.keyOracle w) c i).batch : ℝ)) ≤
         √(8 * #c.vertices * #c.edges) :=
       Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left hBm (by positivity))
@@ -843,7 +808,7 @@ private theorem outsideBound_le (hw : Function.Injective w) (hmsf : cfg.ExactMsf
   rw [← mul_sum]
   have h4 := mul_le_mul_of_nonneg_left habs
     (by positivity : (0 : ℝ) ≤ 4 * ((c.level : ℕ) : ℝ))
-  have h5 := mul_le_mul_of_nonneg_left hB' (by norm_num : (0 : ℝ) ≤ 468)
+  have h5 := mul_le_mul_of_nonneg_left hB' (by norm_num : (0 : ℝ) ≤ 408)
   linarith
 
 /-- **The inputs of a call's exact calls** (§3.6, p. 24): over its rounds, at most `2 (n - 1)`
@@ -900,7 +865,7 @@ theorem subset_edges_of_mem_msfInputs (hw : Function.Injective w) (hmsf : cfg.Ex
   split at hS
   · cases hS
   obtain ⟨i, -, hi⟩ := List.mem_flatMap.1 hS
-  have hce := child_edges_subset cfg w c i
+  have hce : (child cfg (LEQuery.keyOracle w) c i).edges ⊆ c.edges := child_edges_subset
   have hc := sound_childResult hw hmsf hwf i
   rcases List.mem_cons.1 hi with rfl | hi
   · refine union_subset (union_subset (invariant_snapshot hw hmsf hwf i).forest_subset
@@ -908,7 +873,7 @@ theorem subset_edges_of_mem_msfInputs (hw : Function.Injective w) (hmsf : cfg.Ex
     exact (filter_subset _ _).trans (hc.rejected_subset.trans hce)
   · split at hi
     · rw [List.mem_singleton.1 hi]
-      have ha := invariant_afterRound_of_wellFormed hw hmsf hwf i
+      have ha := invariant_afterRound hw hmsf hwf i
       refine union_subset ha.forest_subset ((declared_subset_batch hw
         (fun e => eval_admissibilityTest w _ e)).trans ha.batch_subset)
     · cases hi
@@ -918,7 +883,7 @@ end Recursion
 /-- A step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026] (#8325): each edge enters at
 most one batch in the whole recursion ("Bounding the number of comparisons", §3.6, p. 24). The edges
 sent to batches, over all calls, number at most the edges of the root call. -/
-theorem sum_calls_sum_card_finds_le (cfg : Config V E) (o : {ι : Type} → LEQuery E ι → ι)
+private theorem sum_calls_sum_card_finds_le (cfg : Config V E) (o : {ι : Type} → LEQuery E ι → ι)
     (inst : Instance V E) :
     ((calls cfg o inst).map fun c =>
       ∑ i ∈ range (levelT cfg.γ c.level ^ 2), (#(finds cfg o c i) : ℝ)).sum ≤ #inst.edges := by
@@ -999,7 +964,7 @@ variable {W : Type} [LinearOrder W]
 `t_c = γ d_c³`. It is a property of the schedule and the estimator of `cfg`; it holds with
 `A = 11` for the schedule of Lemma 3.11 and the estimator of §3.5
 (`Cslib.Query.Certificate.errorBound_derandomized`). -/
-def ErrorBound (cfg : Config V E) (w : E → W) (inst : Instance V E) (A : ℝ) : Prop :=
+@[expose] def ErrorBound (cfg : Config V E) (w : E → W) (inst : Instance V E) (A : ℝ) : Prop :=
   ∀ c ∈ calls cfg (LEQuery.keyOracle w) inst,
     (#(errors cfg w c) : ℝ) ≤ A * (levelT cfg.γ c.level : ℝ) ^ 2 * √(#c.edges * #c.vertices) +
       4 * #c.edges / levelT cfg.γ c.level
@@ -1009,7 +974,7 @@ the recursion rooted at `inst` spends at most `B (t_c² n_c + t_c² √(m_c n_c)
 estimator (`Cslib.Query.Certificate.estCost`). It is a property of the estimator of `cfg`; it
 holds with `B = 49` for the estimator of §3.5 (`Cslib.Query.Certificate.estCostBound_derandomized`).
 -/
-def EstCostBound (cfg : Config V E) (w : E → W) (inst : Instance V E) (B : ℝ) : Prop :=
+@[expose] def EstCostBound (cfg : Config V E) (w : E → W) (inst : Instance V E) (B : ℝ) : Prop :=
   ∀ c ∈ calls cfg (LEQuery.keyOracle w) inst, c.edges ≠ ∅ →
     (estCost cfg (LEQuery.keyOracle w) c : ℝ) ≤
       B * ((levelT cfg.γ c.level : ℝ) ^ 2 * #c.vertices +
@@ -1026,7 +991,7 @@ private theorem sqrt_eight_mul_le (n m : ℝ) (hn : 0 ≤ n) (hm : 0 ≤ m) :
 variable {cfg : Config V E} {w : E → W}
 
 /-- The comparisons of a call outside its child calls and exact calls, under hypotheses (i) and
-(ii) for the call: a level polynomial times the mass `n + √(m n)`, `468` per edge sent to a
+(ii) for the call: a level polynomial times the mass `n + √(m n)`, `408` per edge sent to a
 batch, and `16 d m / t` for the failed tests of the edges with an error. -/
 private theorem outsideBound_le_of_bounds (hw : Function.Injective w) (hmsf : cfg.ExactMsf w)
     {A B : ℝ} (hA : 0 ≤ A) (hB : 0 ≤ B) {c : Instance V E} (hwf : c.WellFormed)
@@ -1039,7 +1004,7 @@ private theorem outsideBound_le_of_bounds (hw : Function.Injective w) (hmsf : cf
       (levelT cfg.γ c.level : ℝ) ^ 2 * ((B + 1) + 4 * A * (c.level : ℕ) +
         6 * (c.level : ℕ) * (levelR cfg.γ c.level : ℝ) ^ 2) *
           (#c.vertices + √(#c.edges * #c.vertices)) +
-      468 * ∑ i ∈ range (levelT cfg.γ c.level ^ 2), (#(finds cfg (LEQuery.keyOracle w) c i) : ℝ) +
+      408 * ∑ i ∈ range (levelT cfg.γ c.level ^ 2), (#(finds cfg (LEQuery.keyOracle w) c i) : ℝ) +
       16 * ((c.level : ℕ) : ℝ) ^ 1 / levelT cfg.γ c.level * #c.edges := by
   set t : ℝ := (levelT cfg.γ c.level : ℝ)
   set r : ℝ := (levelR cfg.γ c.level : ℝ)
@@ -1118,8 +1083,8 @@ minimum spanning forest calls:
 * `|F| + |U(F)| + ∑ |E_i| ≤ 8 m / γ + C √(m n)`, where `F` is the returned forest, `U(F)` the
   root edges it does not support, and `E_i` ranges over the inputs of the exact calls of all the
   calls of the recursion (`Cslib.Query.Certificate.msfInputs`). The paper has `16 m / γ`; the
-  unsupported and the rejected edges are counted together here (M7a's
-  `Cslib.Query.Certificate.card_unsupported_add_sum_absorbed_le`), which saves a factor `2`.
+  unsupported and the rejected edges are counted together here
+  (`Cslib.Query.Certificate.card_unsupported_add_sum_absorbed_le`), which saves a factor `2`.
   Taking `γ ≥ 8 / ε` gives the paper's `ε m + C_ε √(m n)`.
 * The comparisons are at most `C' m` plus those of the exact calls.
 * Every exact call works on root edges. -/
@@ -1144,7 +1109,7 @@ theorem certificate_root_accounting (γ : ℕ) {A B : ℝ} (hA : 0 ≤ A) (hB : 
   obtain ⟨K, hK0, hK⟩ := exists_pow_le_mul_three_halves_pow 25
   set Ko : ℝ := (B + 1 + 4 * A) * γ ^ 2 + 64 * 6 * γ ^ 8
   set Ks : ℝ := (A + 3 + 0) * γ ^ 2 + 64 * 1 * γ ^ 8
-  refine ⟨2 + 18 * (Ks * K), 24 * (Ko * K) + 468 + 32 / γ, ?_⟩
+  refine ⟨2 + 18 * (Ks * K), 24 * (Ko * K) + 408 + 32 / γ, ?_⟩
   intro V E W _ _ _ cfg w X ends S hγ hw hmsf hS hn hi hii
   subst hγ
   have hwf := Instance.wellFormed_root hS

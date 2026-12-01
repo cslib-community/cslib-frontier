@@ -9,8 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep
--- `import all`: reads private buffer-skip helper `BufMapRel.insert_skip` from `Common`.
+-- `import all`: reads private helpers from `Common` (`BufMapRel.insert_skip`, `curEp_ne_oldEp`,
+-- `lt_update_succ_iff`, `fastInsertFresh_locState`, `fastInsertFresh_tag`,
+-- `ValidEpochStage.fastInsertFresh`).
 import all CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Common
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -18,9 +21,9 @@ import Mathlib.Tactic.Ring
 # Backyard-Pool Allocation and Shared Fresh-Insertion Invariants
 
 Internal backyard-pool slot allocation (`pool_alloc_new`) and common `CoreFastInv` field proofs
-(`FastInsertFreshBase`, `fastInsertFresh_base`) shared by both the colliding-fingerprint buffer
-branch and the collision-free live-slice branch of `fastInsert`
-[BenderFarachColtonKuszmaulKuszmaul2024].
+(`FastInsertFreshBase`, `fastInsertFresh_base`, `FastInsertFreshBase.spec_of_live_cur`) shared by
+both the colliding-fingerprint buffer branch and the collision-free live-slice branch of
+`fastInsert` [BenderFarachColtonKuszmaulKuszmaul2024].
 
 ## Main definitions
 
@@ -31,6 +34,8 @@ branch and the collision-free live-slice branch of `fastInsert`
 
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.fastInsertFresh_base`: establishes
   `FastInsertFreshBase` whenever `fastFindLoc` misses and capacity/buffer-lookup guards pass.
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.FastInsertFreshBase.spec_of_live_cur`: the invariant
+  assembly shared by both branches, given the branch's live slice and current-epoch buffer.
 
 ## References
 
@@ -102,6 +107,15 @@ private theorem pool_alloc_new {c U V n_max b : ℕ} {θ : SeedWhp c U n_max}
         rw [Function.update_self, Function.update_of_ne (by omega)]
       · rw [Function.update_of_ne hbb]
     · rfl
+  have hk_old : ∀ b' k, k < Function.update fs.bktCount b (X + 1) b' - cf →
+      (b' = b → cf ≤ X → k ≠ X - cf) → k < fs.bktCount b' - cf := by
+    intro b' k hk hbk
+    rcases eq_or_ne b' b with rfl | hbb
+    · rw [Function.update_self] at hk
+      by_cases hcf : cf ≤ X
+      · have := hbk rfl hcf; omega
+      · omega
+    · rwa [Function.update_of_ne hbb] at hk
   have hphys_pres : ∀ b' < numBucketsWhp n_max, ∀ loc < fs.bktCount b',
       fs'.physSlot n_max b' loc = fs.physSlot n_max b' loc := by
     intro b' hb' loc hloc
@@ -147,20 +161,12 @@ private theorem pool_alloc_new {c U V n_max b : ℕ} {θ : SeedWhp c U n_max}
             _ = (b + 1) * cf := by ring
             _ ≤ numBucketsWhp n_max * cf := Nat.mul_le_mul_right cf hb
         omega
-  have hsum_split_old := Finset.add_sum_erase (range (numBucketsWhp n_max))
-    (fun b' => fs.bktCount b' - cf) (Finset.mem_range.mpr hb)
-  have hsum_split_new := Finset.add_sum_erase (range (numBucketsWhp n_max))
-    (fun b' => fs'.bktCount b' - cf) (Finset.mem_range.mpr hb)
-  have herase_eq :
-      ∑ x ∈ (range (numBucketsWhp n_max)).erase b, (fs'.bktCount x - cf) =
-        ∑ x ∈ (range (numBucketsWhp n_max)).erase b, (fs.bktCount x - cf) := by
-    refine Finset.sum_congr rfl fun x hx => ?_
-    rw [hbkt', Function.update_of_ne (Finset.ne_of_mem_erase hx)]
   have hcons : fs'.poolFreeTop +
       ∑ b' ∈ range (numBucketsWhp n_max), (fs'.bktCount b' - cf) = poolSizeWhp n_max := by
     have hpc := hc.pool_conservation
-    rw [← hsum_split_old] at hpc
-    rw [← hsum_split_new, herase_eq, hbkt', Function.update_self, htop']
+    rw [← Finset.add_sum_erase _ (fun j => fs.bktCount j - cf) (Finset.mem_range.mpr hb)] at hpc
+    rw [hbkt', Finset.sum_apply_update_of_mem (Finset.mem_range.mpr hb) (fun _ count => count - cf),
+      htop']
     split_ifs with hcf
     · have := htop_pos hcf; omega
     · omega
@@ -171,35 +177,18 @@ private theorem pool_alloc_new {c U V n_max b : ℕ} {θ : SeedWhp c U n_max}
     rw [hbkt'] at hk
     by_cases hcf : cf ≤ X
     · have htop0 := htop_pos hcf
-      set pSlot := fs.poolFreeStack (fs.poolFreeTop - 1)
-      have hp_lt : pSlot < poolSizeWhp n_max := hc.freeStack_lt _ (by omega)
-      rw [hbp', hown', ite_eq_left hcf, ite_eq_left hcf]
       by_cases hbk : b' = b ∧ k = X - cf
       · rcases hbk with ⟨rfl, rfl⟩
-        rw [Function.update_self, Function.update_self, Function.update_self]
-        exact ⟨hp_lt, rfl⟩
-      · have hk_old : k < fs.bktCount b' - cf := by
-          by_cases hbb : b' = b
-          · subst hbb; rw [Function.update_self] at hk
-            have : k ≠ X - cf := fun h => hbk ⟨rfl, h⟩
-            omega
-          · rwa [Function.update_of_ne hbb] at hk
-        have hbp_eq : Function.update fs.backPtr b
-            (Function.update (fs.backPtr b) (X - cf) pSlot) b' k = fs.backPtr b' k := by
-          by_cases hbb : b' = b
-          · subst hbb; rw [Function.update_self, Function.update_of_ne (fun h => hbk ⟨rfl, h⟩)]
-          · rw [Function.update_of_ne hbb]
-        rw [hbp_eq]
-        have hne_ps : fs.backPtr b' k ≠ pSlot :=
-          hc.back_free_disj b' hb' k hk_old (fs.poolFreeTop - 1) (by omega)
-        rw [Function.update_of_ne hne_ps]
-        exact hc.backPtr_valid b' hb' k hk_old
-    · rw [hbp', hown', ite_eq_right hcf, ite_eq_right hcf]
-      have hk_old : k < fs.bktCount b' - cf := by
-        by_cases hbb : b' = b
-        · subst hbb; rw [Function.update_self] at hk; omega
-        · rwa [Function.update_of_ne hbb] at hk
-      exact hc.backPtr_valid b' hb' k hk_old
+        rw [hbp', hown', ite_eq_left hcf, ite_eq_left hcf, Function.update_self,
+          Function.update_self, Function.update_self]
+        exact ⟨hc.freeStack_lt _ (by omega), rfl⟩
+      · have hk0 := hk_old b' k hk fun h _ hk' => hbk ⟨h, hk'⟩
+        rw [hbp_pres b' hb' k hk0, hown', ite_eq_left hcf,
+          Function.update_of_ne (hc.back_free_disj b' hb' k hk0 (fs.poolFreeTop - 1) (by omega))]
+        exact hc.backPtr_valid b' hb' k hk0
+    · have hk0 := hk_old b' k hk fun _ h => absurd h hcf
+      rw [hbp_pres b' hb' k hk0, hown', ite_eq_right hcf]
+      exact hc.backPtr_valid b' hb' k hk0
   · intro j hj
     rw [htop'] at hj; rw [hstk']
     exact hc.freeStack_lt j (by split_ifs at hj <;> omega)
@@ -207,27 +196,19 @@ private theorem pool_alloc_new {c U V n_max b : ℕ} {θ : SeedWhp c U n_max}
     rw [hbkt'] at hk₁ hk₂
     by_cases hcf : cf ≤ X
     · have htop0 := htop_pos hcf
-      set pSlot := fs.poolFreeStack (fs.poolFreeTop - 1)
       have eval_bp : ∀ b' < numBucketsWhp n_max,
           ∀ k < Function.update fs.bktCount b (X + 1) b' - cf,
-          (b' = b ∧ k = X - cf ∧ fs'.backPtr b' k = pSlot) ∨
-          (¬(b' = b ∧ k = X - cf) ∧ k < fs.bktCount b' - cf ∧
-            fs'.backPtr b' k = fs.backPtr b' k) := by
-        intro b' _ k hk
+          (b' = b ∧ k = X - cf ∧ fs'.backPtr b' k = fs.poolFreeStack (fs.poolFreeTop - 1)) ∨
+          (k < fs.bktCount b' - cf ∧ fs'.backPtr b' k = fs.backPtr b' k) := by
+        intro b' hb' k hk
         by_cases hbk : b' = b ∧ k = X - cf
         · rcases hbk with ⟨rfl, rfl⟩
           left; refine ⟨rfl, rfl, ?_⟩
           rw [hbp', ite_eq_left hcf, Function.update_self, Function.update_self]
-        · right
-          have hk0 : k < fs.bktCount b' - cf := by
-            by_cases hbb : b' = b
-            · subst hbb; rw [Function.update_self] at hk
-              have : k ≠ X - cf := fun h => hbk ⟨rfl, h⟩
-              omega
-            · rwa [Function.update_of_ne hbb] at hk
-          exact ⟨hbk, hk0, hbp_pres b' ‹_› k hk0⟩
-      rcases eval_bp b₁ hb₁ k₁ hk₁ with ⟨rfl, rfl, he1⟩ | ⟨_, hk1_0, he1⟩ <;>
-        rcases eval_bp b₂ hb₂ k₂ hk₂ with ⟨rfl, rfl, he2⟩ | ⟨_, hk2_0, he2⟩
+        · have hk0 := hk_old b' k hk fun h _ hk' => hbk ⟨h, hk'⟩
+          exact .inr ⟨hk0, hbp_pres b' hb' k hk0⟩
+      rcases eval_bp b₁ hb₁ k₁ hk₁ with ⟨rfl, rfl, he1⟩ | ⟨hk1_0, he1⟩ <;>
+        rcases eval_bp b₂ hb₂ k₂ hk₂ with ⟨rfl, rfl, he2⟩ | ⟨hk2_0, he2⟩
       · exact ⟨rfl, rfl⟩
       · rw [he1, he2] at heq
         exact absurd heq.symm (hc.back_free_disj b₂ hb₂ k₂ hk2_0 _ (by omega))
@@ -235,16 +216,9 @@ private theorem pool_alloc_new {c U V n_max b : ℕ} {θ : SeedWhp c U n_max}
         exact absurd heq (hc.back_free_disj b₁ hb₁ k₁ hk1_0 _ (by omega))
       · rw [he1, he2] at heq
         exact hc.backPtr_inj b₁ hb₁ k₁ hk1_0 b₂ hb₂ k₂ hk2_0 heq
-    · have hk1_0 : k₁ < fs.bktCount b₁ - cf := by
-        by_cases hbb : b₁ = b
-        · subst hbb; rw [Function.update_self] at hk₁; omega
-        · rwa [Function.update_of_ne hbb] at hk₁
-      have hk2_0 : k₂ < fs.bktCount b₂ - cf := by
-        by_cases hbb : b₂ = b
-        · subst hbb; rw [Function.update_self] at hk₂; omega
-        · rwa [Function.update_of_ne hbb] at hk₂
-      rw [hbp', ite_eq_right hcf] at heq
-      exact hc.backPtr_inj b₁ hb₁ k₁ hk1_0 b₂ hb₂ k₂ hk2_0 heq
+    · rw [hbp', ite_eq_right hcf] at heq
+      exact hc.backPtr_inj b₁ hb₁ k₁ (hk_old b₁ k₁ hk₁ fun _ h => absurd h hcf)
+        b₂ hb₂ k₂ (hk_old b₂ k₂ hk₂ fun _ h => absurd h hcf) heq
   · intro j₁ hj₁ j₂ hj₂ heq
     rw [htop'] at hj₁ hj₂; rw [hstk'] at heq
     exact hc.freeStack_inj j₁ (by split_ifs at hj₁ <;> omega)
@@ -260,19 +234,11 @@ private theorem pool_alloc_new {c U V n_max b : ℕ} {θ : SeedWhp c U n_max}
         intro heq
         have := hc.freeStack_inj (fs.poolFreeTop - 1) (by omega) j (by omega) heq
         omega
-      · have hk0 : k < fs.bktCount b' - cf := by
-          by_cases hbb : b' = b
-          · subst hbb; rw [Function.update_self] at hk
-            have : k ≠ X - cf := fun h => hbk ⟨rfl, h⟩
-            omega
-          · rwa [Function.update_of_ne hbb] at hk
+      · have hk0 := hk_old b' k hk fun h _ hk' => hbk ⟨h, hk'⟩
         rw [hbp_pres b' hb' k hk0]
         exact hc.back_free_disj b' hb' k hk0 j (by omega)
     · rw [ite_eq_right hcf] at hj
-      have hk0 : k < fs.bktCount b' - cf := by
-        by_cases hbb : b' = b
-        · subst hbb; rw [Function.update_self] at hk; omega
-        · rwa [Function.update_of_ne hbb] at hk
+      have hk0 := hk_old b' k hk fun _ h => absurd h hcf
       rw [hbp_pres b' hb' k hk0]
       exact hc.back_free_disj b' hb' k hk0 j hj
 
@@ -493,37 +459,29 @@ theorem fastInsertFresh_base {c U V n_max : ℕ} (hnU : n_max ≤ U)
   set lIdx := fs.liveSliceIdx b
   set fsAlloc := fastInsertAlloc n_max b X fs
   set fsIns := fastInsertFresh c n_max b X q_val v rKey fp lIdx hasFpCollision fsAlloc
-  have hfsIns_bkt : fsIns.bktCount = Function.update fs.bktCount b (X + 1) := by
-    dsimp only [fsIns, fastInsertFresh, fsAlloc, fastInsertAlloc]; split_ifs <;> rfl
-  have hfsIns_stk : fsIns.poolFreeStack = fs.poolFreeStack := by
-    dsimp only [fsIns, fastInsertFresh, fsAlloc, fastInsertAlloc]; split_ifs <;> rfl
-  have hfsIns_top : fsIns.poolFreeTop =
-      if cf ≤ X then fs.poolFreeTop - 1 else fs.poolFreeTop := by
-    dsimp only [fsIns, fastInsertFresh, fsAlloc, fastInsertAlloc]; split_ifs <;> rfl
-  have hfsIns_bp : fsIns.backPtr =
-      if cf ≤ X then
+  set p_new := fsAlloc.physSlot n_max b X
+  obtain ⟨hfsIns_bkt, hfsIns_stk, hfsIns_top, hfsIns_bp, hfsIns_own, hp_new_eq, hfsIns_q,
+      hfsIns_v⟩ :
+      fsIns.bktCount = Function.update fs.bktCount b (X + 1) ∧
+      fsIns.poolFreeStack = fs.poolFreeStack ∧
+      fsIns.poolFreeTop = (if cf ≤ X then fs.poolFreeTop - 1 else fs.poolFreeTop) ∧
+      fsIns.backPtr = (if cf ≤ X then
         Function.update fs.backPtr b
           (Function.update (fs.backPtr b) (X - cf) (fs.poolFreeStack (fs.poolFreeTop - 1)))
-      else fs.backPtr := by
-    dsimp only [fsIns, fastInsertFresh, fsAlloc, fastInsertAlloc]; split_ifs <;> rfl
-  have hfsIns_own : fsIns.poolOwner =
-      if cf ≤ X then
+        else fs.backPtr) ∧
+      fsIns.poolOwner = (if cf ≤ X then
         Function.update fs.poolOwner (fs.poolFreeStack (fs.poolFreeTop - 1))
           (b * capBackWhp n_max + (X - cf))
-      else fs.poolOwner := by
-    dsimp only [fsIns, fastInsertFresh, fsAlloc, fastInsertAlloc]; split_ifs <;> rfl
+        else fs.poolOwner) ∧
+      fsIns.physSlot n_max b X = p_new ∧
+      fsIns.quotArr = Function.update fs.quotArr p_new q_val ∧
+      fsIns.valArr = Function.update fs.valArr p_new v := by
+    dsimp only [fsIns, fastInsertFresh, p_new, FastState.physSlot, fsAlloc, fastInsertAlloc, cf]
+    by_cases hc : hasFpCollision = true <;> by_cases hcap : capFrontWhp n_max ≤ X <;>
+      simp only [hc, hcap, Bool.false_eq_true, ↓reduceIte, true_and]
   obtain ⟨hphys_pair, hpoolTop', hbp_val', hfree_lt', hbp_inj', hfree_inj', hdisj', hcons'⟩ :=
     pool_alloc_new hv.toCore hb hX_lt htop_pos hfsIns_bkt hfsIns_stk hfsIns_top hfsIns_bp
       hfsIns_own
-  set p_new := fsAlloc.physSlot n_max b X
-  have hp_new_eq : fsIns.physSlot n_max b X = p_new := by
-    dsimp only [fsIns, fastInsertFresh, p_new, FastState.physSlot]; split_ifs <;> rfl
-  have hfsIns_q : fsIns.quotArr = Function.update fs.quotArr p_new q_val := by
-    have hqa : fsAlloc.quotArr = fs.quotArr := rfl
-    dsimp only [fsIns, fastInsertFresh]; rw [hqa]; split_ifs <;> rfl
-  have hfsIns_v : fsIns.valArr = Function.update fs.valArr p_new v := by
-    have hva : fsAlloc.valArr = fs.valArr := rfl
-    dsimp only [fsIns, fastInsertFresh]; rw [hva]; split_ifs <;> rfl
   have hqv_pres : ∀ b' < numBucketsWhp n_max, ∀ loc < fs.bktCount b',
       fsIns.quotArr (fsIns.physSlot n_max b' loc) = fs.quotArr (fs.physSlot n_max b' loc) ∧
       fsIns.valArr (fsIns.physSlot n_max b' loc) = fs.valArr (fs.physSlot n_max b' loc) := by
@@ -577,15 +535,9 @@ theorem fastInsertFresh_base {c U V n_max : ℕ} (hnU : n_max ≤ U)
     by_cases hle3 : fs.rebStage ≤ 3
     · rw [ite_eq_left hle3] at hbo
       obtain ⟨_, _, oldMap, hv_old, hrel_old⟩ := hbo
-      have hm_none : oldMap rKey = none :=
-        (hv_old.lookup_eq hrk_lt).symm.trans (hold_lk_none hle3)
-      exact (hrel_old.1 rKey).mp hm_none
+      exact (hrel_old.1 rKey).mp ((hv_old.lookup_eq hrk_lt).symm.trans (hold_lk_none hle3))
     · rw [ite_eq_right hle3] at hbo
-      by_cases heq4 : fs.rebStage = 4
-      · rw [ite_eq_left heq4] at hbo
-        exact fun b' hb' l' hl' hst => absurd hst (hbo.1 b' hb' l' hl')
-      · rw [ite_eq_right heq4] at hbo
-        exact fun b' hb' l' hl' hst => absurd hst (hbo.1 b' hb' l' hl')
+      split_ifs at hbo <;> exact fun b' hb' l' hl' hst => absurd hst (hbo.1 b' hb' l' hl')
   have hno_rk_any : ∀ b' < numBucketsWhp n_max, ∀ l' < fs.bktCount b',
       2 ≤ fs.locState b' l' → fs.rKeyAt c U n_max θ b' l' ≠ rKey := by
     intro b' hb' l' hl' h2
@@ -616,48 +568,37 @@ theorem fastInsertFresh_base {c U V n_max : ℕ} (hnU : n_max ≤ U)
     intro b' hb'
     rw [hfsIns_bkt, Function.update_of_ne (by omega)]
     exact hv.bktCount_ge_zero b' hb'
+  -- Active coordinates of `fsIns`: the old ones and the new `(b, X)`
+  have hlt_new : ∀ b' loc, loc < fsIns.bktCount b' ↔ loc < fs.bktCount b' ∨ (b' = b ∧ loc = X) :=
+    fun _ _ => hfsIns_bkt ▸ lt_update_succ_iff
   have hact_item' : ∀ b' < numBucketsWhp n_max, ∀ l' < fsIns.bktCount b',
       let kv := fsIns.keyValAt c U n_max θ.1 b' l'
       kv < U ∧ feistelBucket (bWhp n_max) h1 kv = b' ∧
       keyQuotient (bWhp n_max) kv = fsIns.quotArr (fsIns.physSlot n_max b' l') ∧
       fsIns.valArr (fsIns.physSlot n_max b' l') < V := by
     intro b' hb' l' hl'
-    rw [hfsIns_bkt] at hl'
-    by_cases hbb : b' = b
-    · subst hbb
-      rw [Function.update_self] at hl'
-      rcases Nat.lt_succ_iff_lt_or_eq.mp hl' with hlt | rfl
-      · dsimp only
-        rw [hkv_pres b hb l' hlt, (hqv_pres b hb l' hlt).1, (hqv_pres b hb l' hlt).2]
-        exact hv.active_item b hb l' hlt
-      · dsimp only
-        rw [hkv_new, hp_new_eq, hfsIns_q, hfsIns_v, Function.update_self, Function.update_self]
-        exact ⟨u.isLt, rfl, rfl, hv_lt⟩
-    · rw [Function.update_of_ne hbb] at hl'
-      dsimp only
-      rw [hkv_pres b' hb' l' hl', (hqv_pres b' hb' l' hl').1, (hqv_pres b' hb' l' hl').2]
-      exact hv.active_item b' hb' l' hl'
+    dsimp only
+    rcases (hlt_new b' l').mp hl' with hlt | ⟨rfl, rfl⟩
+    · rw [hkv_pres b' hb' l' hlt, (hqv_pres b' hb' l' hlt).1, (hqv_pres b' hb' l' hlt).2]
+      exact hv.active_item b' hb' l' hlt
+    · rw [hkv_new, hp_new_eq, hfsIns_q, hfsIns_v, Function.update_self, Function.update_self]
+      exact ⟨u.isLt, rfl, rfl, hv_lt⟩
   have hquot_inj' : ∀ b' < numBucketsWhp n_max, ∀ l₁ < fsIns.bktCount b',
       ∀ l₂ < fsIns.bktCount b',
       fsIns.quotArr (fsIns.physSlot n_max b' l₁) = fsIns.quotArr (fsIns.physSlot n_max b' l₂) →
       l₁ = l₂ := by
     intro b' hb' l₁ hl₁ l₂ hl₂ heq
-    rw [hfsIns_bkt] at hl₁ hl₂
-    by_cases hbb : b' = b
+    rcases (hlt_new b' l₁).mp hl₁ with hl₁' | ⟨hbb, rfl⟩ <;>
+      rcases (hlt_new b' l₂).mp hl₂ with hl₂' | ⟨hbb, rfl⟩
+    · rw [(hqv_pres b' hb' l₁ hl₁').1, (hqv_pres b' hb' l₂ hl₂').1] at heq
+      exact hv.quot_inj b' hb' l₁ hl₁' l₂ hl₂' heq
     · subst hbb
-      rw [Function.update_self] at hl₁ hl₂
-      rcases Nat.lt_succ_iff_lt_or_eq.mp hl₁ with hl₁' | rfl <;>
-        rcases Nat.lt_succ_iff_lt_or_eq.mp hl₂ with hl₂' | rfl
-      · rw [(hqv_pres b hb l₁ hl₁').1, (hqv_pres b hb l₂ hl₂').1] at heq
-        exact hv.quot_inj b hb l₁ hl₁' l₂ hl₂' heq
-      · rw [(hqv_pres b hb l₁ hl₁').1, hp_new_eq, hfsIns_q, Function.update_self] at heq
-        exact absurd heq (hno_q l₁ hl₁')
-      · rw [(hqv_pres b hb l₂ hl₂').1, hp_new_eq, hfsIns_q, Function.update_self] at heq
-        exact absurd heq.symm (hno_q l₂ hl₂')
-      · rfl
-    · rw [Function.update_of_ne hbb] at hl₁ hl₂
-      rw [(hqv_pres b' hb' l₁ hl₁).1, (hqv_pres b' hb' l₂ hl₂).1] at heq
-      exact hv.quot_inj b' hb' l₁ hl₁ l₂ hl₂ heq
+      rw [(hqv_pres b hb l₁ hl₁').1, hp_new_eq, hfsIns_q, Function.update_self] at heq
+      exact absurd heq (hno_q l₁ hl₁')
+    · subst hbb
+      rw [(hqv_pres b hb l₂ hl₂').1, hp_new_eq, hfsIns_q, Function.update_self] at heq
+      exact absurd heq.symm (hno_q l₂ hl₂')
+    · rfl
   have hdict_map' : ∀ u' : Fin U,
       let b' := feistelBucket (bWhp n_max) h1 u'.val
       let q' := keyQuotient (bWhp n_max) u'.val
@@ -705,53 +646,23 @@ theorem fastInsertFresh_base {c U V n_max : ℕ} (hnU : n_max ≤ U)
         change feistelReconstruct (bWhp n_max) h1 b' q' =
           feistelReconstruct (bWhp n_max) h1 b q_val
         rw [hbb, hqq]
-      refine ⟨hn_iff.trans ?_, fun v' => (hs_iff' v').trans ?_⟩
-      · exact ⟨fun hall loc hloc => by
-          rw [hfsIns_bkt] at hloc
-          by_cases hbb : b' = b
-          · rw [hbb, Function.update_self] at hloc
-            rcases Nat.lt_succ_iff_lt_or_eq.mp hloc with hlt | rfl
-            · rw [hbb, (hqv_pres b hb loc hlt).1]
-              have hloc0 : loc < fs.bktCount b' := by rwa [hbb]
-              have hne0 := hall loc hloc0
-              rwa [hbb] at hne0
-            · rw [hbb, hp_new_eq, hfsIns_q, Function.update_self]
-              exact fun heq => hnot_bq ⟨hbb, heq.symm⟩
-          · rw [Function.update_of_ne hbb] at hloc
-            rw [(hqv_pres b' hb' loc hloc).1]; exact hall loc hloc,
-          fun hall loc hloc => by
-            have hloc' : loc < fsIns.bktCount b' := by
-              rw [hfsIns_bkt]
-              by_cases hbb : b' = b
-              · rw [hbb] at hloc ⊢; rw [Function.update_self]; exact Nat.lt_succ_of_lt hloc
-              · rwa [Function.update_of_ne hbb]
-            have := hall loc hloc'
-            rwa [(hqv_pres b' hb' loc hloc).1] at this⟩
-      · exact ⟨fun ⟨loc, hloc, hql, hvl⟩ => by
-          refine ⟨loc, ?_, ?_, ?_⟩
-          · rw [hfsIns_bkt]
-            by_cases hbb : b' = b
-            · rw [hbb] at hloc ⊢; rw [Function.update_self]; exact Nat.lt_succ_of_lt hloc
-            · rwa [Function.update_of_ne hbb]
-          · rw [(hqv_pres b' hb' loc hloc).1]; exact hql
-          · rw [(hqv_pres b' hb' loc hloc).2]; exact hvl,
-          fun ⟨loc, hloc, hql, hvl⟩ => by
-            rw [hfsIns_bkt] at hloc
-            by_cases hbb : b' = b
-            · rw [hbb, Function.update_self] at hloc
-              rcases Nat.lt_succ_iff_lt_or_eq.mp hloc with hlt | rfl
-              · rw [hbb, (hqv_pres b hb loc hlt).1] at hql
-                rw [hbb, (hqv_pres b hb loc hlt).2] at hvl
-                have hlt' : loc < fs.bktCount b' := by rwa [hbb]
-                have hql' : fs.quotArr (fs.physSlot n_max b' loc) = q' := by rwa [hbb]
-                have hvl' : fs.valArr (fs.physSlot n_max b' loc) = v' := by rwa [hbb]
-                exact ⟨loc, hlt', hql', hvl'⟩
-              · rw [hbb, hp_new_eq, hfsIns_q, Function.update_self] at hql
-                exact absurd ⟨hbb, hql.symm⟩ hnot_bq
-            · rw [Function.update_of_ne hbb] at hloc
-              rw [(hqv_pres b' hb' loc hloc).1] at hql
-              rw [(hqv_pres b' hb' loc hloc).2] at hvl
-              exact ⟨loc, hloc, hql, hvl⟩⟩
+      refine ⟨hn_iff.trans ⟨fun hall loc hloc => ?_, fun hall loc hloc => ?_⟩,
+        fun v' => (hs_iff' v').trans
+          ⟨fun ⟨loc, hloc, hql, hvl⟩ => ?_, fun ⟨loc, hloc, hql, hvl⟩ => ?_⟩⟩
+      · rcases (hlt_new b' loc).mp hloc with hlt | ⟨hbb, rfl⟩
+        · rw [(hqv_pres b' hb' loc hlt).1]; exact hall loc hlt
+        · rw [hbb, hp_new_eq, hfsIns_q, Function.update_self]
+          exact fun heq => hnot_bq ⟨hbb, heq.symm⟩
+      · have := hall loc ((hlt_new b' loc).mpr (.inl hloc))
+        rwa [(hqv_pres b' hb' loc hloc).1] at this
+      · exact ⟨loc, (hlt_new b' loc).mpr (.inl hloc), (hqv_pres b' hb' loc hloc).1.trans hql,
+          (hqv_pres b' hb' loc hloc).2.trans hvl⟩
+      · rcases (hlt_new b' loc).mp hloc with hlt | ⟨hbb, rfl⟩
+        · rw [(hqv_pres b' hb' loc hlt).1] at hql
+          rw [(hqv_pres b' hb' loc hlt).2] at hvl
+          exact ⟨loc, hlt, hql, hvl⟩
+        · rw [hbb, hp_new_eq, hfsIns_q, Function.update_self] at hql
+          exact absurd ⟨hbb, hql.symm⟩ hnot_bq
   exact
     { hfsIns_bkt := hfsIns_bkt
       hfp_pres := hfp_pres
@@ -773,6 +684,200 @@ theorem fastInsertFresh_base {c U V n_max : ℕ} (hnU : n_max ≤ U)
       hfree_inj' := hfree_inj'
       hdisj' := hdisj'
       hcons' := hcons' }
+
+/-- A `SliceMapRel` map is a partial inverse of `f`, so `f` is injective on the indexed
+coordinates. -/
+private theorem SliceMapRel.inj {f : ℕ → ℕ} {P : ℕ → Prop} {X : ℕ} {m : ℕ → Option ℕ}
+    (hrel : SliceMapRel f P X m) {l₁ l₂ : ℕ} (hl₁ : l₁ < X) (hl₂ : l₂ < X) (hp₁ : P l₁)
+    (hp₂ : P l₂) (heq : f l₁ = f l₂) : l₁ = l₂ :=
+  Option.some_injective _ <|
+    ((hrel.2 _ l₁).mpr ⟨hl₁, hp₁, rfl⟩).symm.trans ((hrel.2 _ l₂).mpr ⟨hl₂, hp₂, heq.symm⟩)
+
+/-- Invariant assembly shared by both branches of `fastInsertFresh`. Given the branch's live slice
+of the target bucket `b` and its current-epoch buffer, the inserted state satisfies `CoreFastInv`,
+every off-bucket `OvermarsBucketInv`, the target-bucket `PreOvermarsBucketInv`, and
+`ValidEpochStage`: the new coordinate `(b, X)` gets the active state `1` or `2 + curEp`, never the
+old-epoch tag, and the only slice that changes is the live slice of `b`. -/
+theorem FastInsertFreshBase.spec_of_live_cur {c U V n_max : ℕ}
+    {θ : SeedWhp c U n_max} {fs : FastState} {dict : State U}
+    (hv : ValidFastState c U V n_max θ fs dict) {u : Fin U} {v : ℕ} {hasFpCollision : Bool}
+    (hbase : FastInsertFreshBase c U V n_max θ fs dict u v hasFpCollision) :
+    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+    let X := fs.bktCount b
+    let fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
+      (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u)
+      (fs.liveSliceIdx b) hasFpCollision (fastInsertAlloc n_max b X fs)
+    (∃ liveMap,
+      ValidWhpSlice n_max (fsIns.liveInsCount b) (fsIns.slices (fs.liveSliceIdx b)) liveMap ∧
+      SliceMapRel (fsIns.fpAt c U n_max θ (fs.bktSalt b) b)
+        (fun loc => inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b)
+          (fsIns.locState b loc) = true) (X + 1) liveMap) →
+    (fsIns.buf fs.curEp).itemAlloc ≤ 2 * sMaxWhp c n_max →
+    (fsIns.buf fs.curEp).nodeAlloc ≤ 1 + cTabWhp c * (fsIns.buf fs.curEp).itemAlloc →
+    (∃ curMap, ValidBufTrie (cTabWhp c) (bCharWhp n_max) (fsIns.buf fs.curEp) curMap ∧
+      BufMapRel (numBucketsWhp n_max) (2 + fs.curEp) (Function.update fs.bktCount b (X + 1))
+        fsIns.locState (fsIns.rKeyAt c U n_max θ) curMap) →
+    CoreFastInv c U V n_max θ fsIns (Function.update dict u (some v)) ∧
+    (∀ b' < numBucketsWhp n_max, b' ≠ b → OvermarsBucketInv c U n_max θ fsIns b') ∧
+    PreOvermarsBucketInv c U n_max θ fsIns b ∧
+    ValidEpochStage c U n_max θ fsIns ∧
+    fsIns.epochClock = fs.epochClock := by
+  obtain ⟨hfsIns_bkt, hfp_pres, hrk_pres, -, hrk_new, -, hno_rk_any, hqv_glob', hbkt_le',
+    hbkt_ge0', hact_item', hquot_inj', hdict_map', hpoolTop', hbp_val', hfree_lt', hbp_inj',
+    hfree_inj', hdisj', hcons'⟩ := hbase
+  dsimp only at *
+  have hep := hv.curEp_or
+  set b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.1) u.val
+  have hb : b < numBucketsWhp n_max := feistelBucket_lt _ _ _
+  set X := fs.bktCount b
+  set lIdx := fs.liveSliceIdx b
+  -- Fields that neither branch touches, and the two that only the live branch touches.
+  obtain ⟨hcur_eq, hold_eq, hclk_eq, hstg_eq, hcoll_eq, hdf_eq, hbs_eq, hlr_eq, hor_eq, hli_eq,
+      hosi_eq, hrsi_eq, hoa_eq, hoc_eq, hoi_eq, hbuf_old, hsl_off, hlic_le, hlic_off⟩ :
+      let fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
+        (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u) lIdx
+        hasFpCollision (fastInsertAlloc n_max b X fs)
+      fsIns.curEp = fs.curEp ∧ fsIns.oldEp = fs.oldEp ∧ fsIns.epochClock = fs.epochClock ∧
+      fsIns.rebStage = fs.rebStage ∧ fsIns.rebCollision = fs.rebCollision ∧
+      fsIns.rebDoneFlag = fs.rebDoneFlag ∧ fsIns.bktSalt = fs.bktSalt ∧
+      fsIns.liveRole = fs.liveRole ∧ fsIns.overmarsRole = fs.overmarsRole ∧
+      fsIns.liveSliceIdx = fs.liveSliceIdx ∧ fsIns.overmarsSliceIdx = fs.overmarsSliceIdx ∧
+      fsIns.rebSliceIdx = fs.rebSliceIdx ∧ fsIns.overmarsActive = fs.overmarsActive ∧
+      fsIns.overmarsCursor = fs.overmarsCursor ∧ fsIns.overmarsInsCount = fs.overmarsInsCount ∧
+      fsIns.buf fs.oldEp = fs.buf fs.oldEp ∧ (∀ i ≠ lIdx, fsIns.slices i = fs.slices i) ∧
+      fsIns.liveInsCount b ≤ fs.liveInsCount b + 1 ∧
+      (∀ b' ≠ b, fsIns.liveInsCount b' = fs.liveInsCount b') := by
+    cases hasFpCollision
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        fun _ hi => Function.update_of_ne hi _ _, (Function.update_self ..).le,
+        fun _ hb' => Function.update_of_ne hb' _ _⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        Function.update_of_ne (curEp_ne_oldEp hep).symm _ _, fun _ _ => rfl, Nat.le_succ _,
+        fun _ _ => rfl⟩
+  set fsIns := fastInsertFresh c n_max b X (keyQuotient (bWhp n_max) u.val) v
+    (fpReducedKey c U n_max θ.2 u) (fpOfSalt c U n_max θ.2 (fs.bktSalt b) u) lIdx
+    hasFpCollision (fastInsertAlloc n_max b X fs)
+  intro hlive_b hia hna hcur
+  have hls_pres : ∀ b' < numBucketsWhp n_max, ∀ l' < fs.bktCount b',
+      fsIns.locState b' l' = fs.locState b' l' := fun _ _ _ => fastInsertFresh_locState_of_lt
+  have hls_new : fsIns.locState b X = if hasFpCollision then 2 + fs.curEp else 1 := by
+    rw [fastInsertFresh_locState, ite_eq_left ⟨rfl, rfl⟩]
+  obtain ⟨htag1, htag3, htag_old⟩ := fastInsertFresh_tag hep hasFpCollision
+  have hlt_new : ∀ b' l', l' < fsIns.bktCount b' ↔ l' < fs.bktCount b' ∨ (b' = b ∧ l' = X) :=
+    fun _ _ => hfsIns_bkt ▸ lt_update_succ_iff
+  -- Slice `lIdx` belongs to the live role of `b` alone.
+  have hne_live : ∀ b' < numBucketsWhp n_max, ∀ r < 3, (b' = b → r ≠ fs.liveRole b) →
+      3 * b' + r ≠ lIdx := fun b' _ r hr hne heq => by
+    obtain ⟨rfl, rfl⟩ := sliceIdx_inj hr (hv.roles_valid b hb).1 heq
+    exact hne rfl rfl
+  have hom_sl : ∀ b' < numBucketsWhp n_max,
+      fsIns.slices (fsIns.overmarsSliceIdx b') = fs.slices (fs.overmarsSliceIdx b') :=
+    fun b' hb' => by
+      obtain ⟨_, hor', hne'⟩ := hv.roles_valid b' hb'
+      rw [hosi_eq]
+      exact hsl_off (fs.overmarsSliceIdx b') (hne_live b' hb' _ hor' fun h => h ▸ hne'.symm)
+  have hlive : ∀ b' < numBucketsWhp n_max, ∃ liveMap,
+      ValidWhpSlice n_max (fsIns.liveInsCount b') (fsIns.slices (fsIns.liveSliceIdx b'))
+        liveMap ∧
+      SliceMapRel (fsIns.fpAt c U n_max θ (fsIns.bktSalt b') b')
+        (fun loc => inLiveTree fsIns.rebStage fsIns.oldEp (fsIns.rebDoneFlag b')
+          (fsIns.locState b' loc) = true) (fsIns.bktCount b') liveMap := by
+    intro b' hb'
+    rw [hstg_eq, hold_eq, hdf_eq, hbs_eq, hli_eq, hfsIns_bkt]
+    rcases eq_or_ne b' b with rfl | hbb
+    · rwa [Function.update_self]
+    obtain ⟨lm, hvl, hrl⟩ := hv.live_valid b' hb'
+    rw [Function.update_of_ne hbb, hlic_off b' hbb,
+      hsl_off (fs.liveSliceIdx b') (hne_live b' hb' _ (hv.roles_valid b' hb').1 (absurd · hbb))]
+    exact ⟨lm, hvl, hrl.congr (fun loc hlt => hfp_pres _ b' hb' loc hlt)
+      (fun loc hlt => by rw [hls_pres b' hb' loc hlt])⟩
+  have hno_old : (∀ b' < numBucketsWhp n_max, ∀ l' < fs.bktCount b',
+      fs.locState b' l' ≠ 2 + fs.oldEp) → ∀ b' < numBucketsWhp n_max,
+      ∀ l' < Function.update fs.bktCount b (X + 1) b', fsIns.locState b' l' ≠ 2 + fs.oldEp := by
+    intro h b' hb' l' hl'
+    rcases lt_update_succ_iff.mp hl' with hlt | ⟨rfl, rfl⟩
+    · rw [hls_pres b' hb' l' hlt]; exact h b' hb' l' hlt
+    · rw [hls_new]; exact htag_old
+  refine ⟨
+    { hth := hv.hth
+      curEp_or := by rw [hcur_eq]; exact hep
+      epochClock_lt := by rw [hclk_eq]; exact hv.epochClock_lt
+      rebStage_le := by rw [hstg_eq]; exact hv.rebStage_le
+      rebCollision_zero := by rw [hcoll_eq]; exact hv.rebCollision_zero
+      qv_global := hqv_glob'
+      bktCount_le := hbkt_le'
+      bktCount_ge_zero := hbkt_ge0'
+      locState_active := fun b' hb' l' hl' => by
+        rcases (hlt_new b' l').mp hl' with hlt | ⟨rfl, rfl⟩
+        · rw [hls_pres b' hb' l' hlt]; exact hv.locState_active b' hb' l' hlt
+        · rw [hls_new]; exact ⟨htag1, htag3⟩
+      locState_inactive := fun b' l' hnot => by
+        rw [fastInsertFresh_locState, ite_eq_right fun ⟨h1, h2⟩ =>
+          hnot ⟨h1 ▸ hb, (hlt_new b' l').mpr (.inr ⟨h1, h2⟩)⟩]
+        exact hv.locState_inactive b' l' fun ⟨h1, h2⟩ => hnot ⟨h1, (hlt_new b' l').mpr (.inl h2)⟩
+      active_item := hact_item'
+      quot_inj := hquot_inj'
+      dict_map := hdict_map'
+      poolFreeTop_le := hpoolTop'
+      backPtr_valid := hbp_val'
+      freeStack_lt := hfree_lt'
+      backPtr_inj := hbp_inj'
+      freeStack_inj := hfree_inj'
+      back_free_disj := hdisj'
+      pool_conservation := hcons'
+      roles_valid := by rw [hlr_eq, hor_eq]; exact hv.roles_valid
+      bktSalt_lt := by rw [hbs_eq]; exact hv.bktSalt_lt
+      live_fp_inj := fun b' hb' _ hl₁ _ hl₂ hin₁ hin₂ hfeq =>
+        let ⟨_, _, hrl⟩ := hlive b' hb'
+        hrl.inj hl₁ hl₂ hin₁ hin₂ hfeq
+      live_valid := hlive
+      rKey_buf_inj := fun b₁ hb₁ l₁ hl₁ b₂ hb₂ l₂ hl₂ h2₁ h2₂ hrkeq => by
+        rcases (hlt_new b₁ l₁).mp hl₁ with hl1 | ⟨rfl, rfl⟩ <;>
+          rcases (hlt_new b₂ l₂).mp hl₂ with hl2 | ⟨rfl, rfl⟩
+        · rw [hrk_pres b₁ hb₁ l₁ hl1, hrk_pres b₂ hb₂ l₂ hl2] at hrkeq
+          rw [hls_pres b₁ hb₁ l₁ hl1] at h2₁
+          rw [hls_pres b₂ hb₂ l₂ hl2] at h2₂
+          exact hv.rKey_buf_inj b₁ hb₁ l₁ hl1 b₂ hb₂ l₂ hl2 h2₁ h2₂ hrkeq
+        · rw [hrk_pres b₁ hb₁ l₁ hl1, hrk_new] at hrkeq
+          rw [hls_pres b₁ hb₁ l₁ hl1] at h2₁
+          exact absurd hrkeq (hno_rk_any b₁ hb₁ l₁ hl1 h2₁)
+        · rw [hrk_new, hrk_pres b₂ hb₂ l₂ hl2] at hrkeq
+          rw [hls_pres b₂ hb₂ l₂ hl2] at h2₂
+          exact absurd hrkeq.symm (hno_rk_any b₂ hb₂ l₂ hl2 h2₂)
+        · exact ⟨rfl, rfl⟩
+      bufCur_valid := by rw [hcur_eq, hfsIns_bkt]; exact ⟨hia, hna, hcur⟩
+      bufOld_valid := by
+        have hbo := hv.bufOld_valid
+        rw [hstg_eq, hold_eq, hbuf_old, hfsIns_bkt]
+        split_ifs at hbo ⊢
+        · obtain ⟨hia_o, hna_o, oldMap, hv_o, hrel_o⟩ := hbo
+          exact ⟨hia_o, hna_o, oldMap, hv_o,
+            hrel_o.insert_skip (by rw [hls_new]; exact htag_old) hls_pres hrk_pres⟩
+        all_goals exact ⟨hno_old hbo.1, hbo.2⟩ }, ?_, ?_, ?_, hclk_eq⟩
+  · intro b' hb' hne
+    exact OvermarsBucketInv.of_eq_lt (hv.overmars_valid b' hb') (congrFun hbs_eq b')
+      (fun loc hlt => hfp_pres _ b' hb' loc hlt) hstg_eq hcur_eq (congrFun hdf_eq b')
+      (fun loc hlt => hls_pres b' hb' loc hlt)
+      (by rw [hfsIns_bkt, Function.update_of_ne hne]) (hlic_off b' hne)
+      (congrFun hoa_eq b') (congrFun hoc_eq b') (congrFun hoi_eq b') (hom_sl b' hb')
+  · rcases hv.overmars_valid b hb with
+      ⟨ha0, hlt5⟩ | ⟨ha1, h16, hcur, hlin, hins_om, omM, hvO, hrO⟩
+    · exact Or.inl ⟨(congrFun hoa_eq b).trans ha0, by omega⟩
+    · refine Or.inr ⟨(congrFun hoa_eq b).trans ha1, hoc_eq.symm ▸ h16, ?_, ?_, ?_, omM, ?_, ?_⟩
+      · rw [hoc_eq, hfsIns_bkt, Function.update_self]; omega
+      · rw [hoc_eq]; omega
+      · rw [hoc_eq, hoi_eq]; omega
+      · rwa [hoi_eq, hom_sl b hb]
+      · rw [hbs_eq, hstg_eq, hold_eq, hdf_eq, hoc_eq, hfsIns_bkt, Function.update_self,
+          Nat.min_eq_right (by omega : fs.overmarsCursor b ≤ X + 1)]
+        exact hrO.congr (fun loc hlt => hfp_pres _ b hb loc (hlt.trans hcur))
+          (fun loc hlt => by rw [hls_pres b hb loc (hlt.trans hcur)])
+  · obtain ⟨hlr, hor, hne⟩ := hv.roles_valid b hb
+    refine hv.stage_valid.fastInsertFresh hep rfl hfp_pres fun bc hbc => ?_
+    obtain ⟨hlr', hor', hne'⟩ := hv.roles_valid bc hbc
+    rw [hrsi_eq]
+    exact hsl_off (fs.rebSliceIdx bc) (hne_live bc hbc _ (by dsimp only [FastState.rebRole]; omega)
+      fun h => by subst h; dsimp only [FastState.rebRole]; omega)
 
 end Cslib.DataStructure.Dictionary.SuccinctWhp
 

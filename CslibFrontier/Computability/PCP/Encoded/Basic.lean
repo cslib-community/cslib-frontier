@@ -116,8 +116,8 @@ end Edge
 
 /-- The encoded input of a constraint evaluator `eval : C → α → α → Bool`, on the triple
 `(c, a, b)` of a constraint descriptor and the labels of the two ends of an edge. It is
-`encPair enc (encPair alphabet alphabet)`: the framed descriptor `frame (enc c)`, then the
-framed first label `frame (alphabet a)`, then the unframed second label `alphabet b`. -/
+`encPair enc (encPair alphabet alphabet)`: the framed descriptor `delimit (enc c)`, then the
+framed first label `delimit (alphabet a)`, then the unframed second label `alphabet b`. -/
 abbrev encEvalInput {C α : Type} (enc : C ↪ List Bool) (alphabet : α ↪ List Bool) :
     C × α × α ↪ List Bool :=
   encPair enc (encPair alphabet alphabet)

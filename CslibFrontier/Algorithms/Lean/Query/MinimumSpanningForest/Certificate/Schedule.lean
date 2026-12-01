@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.History
-public import CslibFrontier.Foundations.Combinatorics.FewBadRounds
+import CslibFrontier.Foundations.Combinatorics.FewBadRounds
 import Mathlib.Tactic.FieldSimp
 
 /-!
@@ -19,12 +19,11 @@ Lemma 3.11, p. 21) for the program `Cslib.Query.Certificate.certificate`. This i
 proof of [KhannaPuttermanSong2026] Theorem 4.1 (#8325), not a result of its own.
 
 The schedule `Cslib.Query.Certificate.schedule γ hγ inst` assigns each edge of the instance one of
-the `t²` rounds. It is chosen, by classical choice and without any comparison, from M5's
+the `t²` rounds. It is chosen, by classical choice and without any comparison, from
 `Cslib.exists_schedule_few_bad_rounds` applied to the family of histories of Lemma 3.10
 (`Cslib.Query.Certificate.histories`), with the bad rounds of Definition 3.4 read off each history
-(`Cslib.Query.Certificate.badRounds`, at most `2t` of them by
-`Cslib.Query.Certificate.card_badRound_le`). Since the family depends only on the instance, so
-does the schedule, as `Cslib.Query.Certificate.Config.sched` requires.
+(at most `2t` of them by `Cslib.Query.Certificate.card_badRound_le`). Since the family depends only
+on the instance, so does the schedule, as `Cslib.Query.Certificate.Config.sched` requires.
 
 The actual history is in the family (`Cslib.Query.Certificate.history_mem_histories`), so in the
 actual run at most `(log |𝓗| + 2m/t) / log 2` edges act in one of their bad rounds
@@ -32,7 +31,7 @@ actual run at most `(log |𝓗| + 2m/t) / log 2` edges act in one of their bad r
 
 ## Main definitions
 
-* `Cslib.Query.Certificate.badRounds`, `Cslib.Query.Certificate.schedule`.
+* `Cslib.Query.Certificate.schedule`: the deterministic schedule of Lemma 3.11.
 
 ## Main results
 
@@ -55,13 +54,13 @@ variable {V E W : Type} [DecidableEq V] [DecidableEq E]
 open scoped Classical in
 /-- The **bad rounds** of `e` in the history `h` of `t²` rounds (Definition 3.4, p. 17): the rounds
 that are bad for the preferences of `e` recorded in `h`. -/
-noncomputable def badRounds (t : ℕ) (h : Fin (t ^ 2) → HistoryRound V E) (e : E) :
+private noncomputable def badRounds (t : ℕ) (h : Fin (t ^ 2) → HistoryRound V E) (e : E) :
     Finset (Fin (t ^ 2)) :=
   {i | BadRound t (fun j => if hj : j < t ^ 2 then (h ⟨j, hj⟩).pref e else .find) i}
 
 omit [DecidableEq V] [DecidableEq E] in
 /-- A history has at most `2t` bad rounds for each edge (Definition 3.4, p. 17). -/
-theorem card_badRounds_le (t : ℕ) (h : Fin (t ^ 2) → HistoryRound V E) (e : E) :
+private theorem card_badRounds_le (t : ℕ) (h : Fin (t ^ 2) → HistoryRound V E) (e : E) :
     #(badRounds t h e) ≤ 2 * t := by
   classical
   set a : ℕ → Action := fun j => if hj : j < t ^ 2 then (h ⟨j, hj⟩).pref e else .find
@@ -69,7 +68,7 @@ theorem card_badRounds_le (t : ℕ) (h : Fin (t ^ 2) → HistoryRound V E) (e : 
   refine card_le_card_of_injOn (fun i => (i : ℕ)) (fun i hi => ?_) (fun i _ j _ hij => Fin.ext hij)
   simp only [badRounds, coe_filter, mem_univ, true_and, Set.mem_ofPred_eq] at hi
   simp only [coe_filter, mem_range, Set.mem_ofPred_eq]
-  exact ⟨i.2, hi⟩
+  exact ⟨i.isLt, hi⟩
 
 /-- Bad rounds depend only on the preferences in the `t²` rounds. -/
 private theorem badRound_congr {t : ℕ} {a b : ℕ → Action} (hab : ∀ j < t ^ 2, a j = b j) {i : ℕ}
@@ -94,7 +93,7 @@ private theorem levelT_sq_pos {γ : ℕ} (hγ : 0 < γ) (d : ℕ+) : 0 < levelT 
   positivity
 
 /-- **The schedule** (Lemma 3.11, p. 21): a schedule that puts few edges in their bad rounds for
-every history of `Cslib.Query.Certificate.histories γ inst` at once, chosen by M5's
+every history of `Cslib.Query.Certificate.histories γ inst` at once, chosen by
 `Cslib.exists_schedule_few_bad_rounds`. It depends only on `γ` and the instance, so it costs no
 comparisons (p. 21: "we can enumerate all possible schedules and check all possible histories").
 -/
@@ -128,7 +127,7 @@ theorem card_badRound_schedule_mul_log_two_le (hw : Function.Injective w)
     refine filter_congr fun e he => ?_
     rw [hs]
     simp only [badRounds, mem_filter, mem_univ, true_and]
-    refine badRound_congr (fun j hj => ?_) (schedule cfg.γ hγ inst e).2
+    refine badRound_congr (fun j hj => ?_) (schedule cfg.γ hγ inst e).isLt
     simp only [hj, ↓reduceDIte]
     exact (pref_history_of_mem cfg w ⟨j, hj⟩ he).symm
   rw [hfilter]
