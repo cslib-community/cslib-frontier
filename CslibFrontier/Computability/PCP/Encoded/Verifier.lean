@@ -111,7 +111,7 @@ theorem isPolyTime_proofVerdict (width : ℕ) (decode : (Fin width → Bool) →
       (encEvalInput enc alphabet) encBool) :
     ComputableInPolyTime
       (fun p : Edge C × List Bool => p.1.proofVerdict width decode eval p.2)
-      (encPair (encoding enc) encBits) encBool := by
+      (encProd (encoding enc) encBits) encBool := by
   have hdecode : ComputableInPolyTime decode (encPi encBool) alphabet := .of_finite _
   unfold proofVerdict
   fun_prop

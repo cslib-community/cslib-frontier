@@ -196,7 +196,7 @@ theorem decode_inSpace :
     have hout : (encList encBool ((List.range i).map (fun j => bit q j))).length =
         3 * i := by
       simp [length_encList, List.map_map, Function.comp_def, encBool_apply, Nat.mul_comm]
-    simp only [encWork_apply, encWorkFields, length_encPair, Nat.zero_add, List.nil_append] at ⊢
+    simp only [encWork_apply, encWorkFields, length_encProd, Nat.zero_add, List.nil_append] at ⊢
     rw [hout]
     omega
   have hloop := ComputableInSpace.iterate (hn.of_enc_eq fun _ => rfl) hinit step_inSpace

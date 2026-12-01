@@ -102,7 +102,7 @@ private theorem eventually_const_mul_rpow_add_le {β γ : ℝ} (hβ : 0 < β) (h
   nlinarith [le_abs_self D]
 
 /-- For `m = ⌊√n / 8⌋`, every large `n` has `m₀ ≤ m`, `2 ≤ m`, `64 m² ≤ n` and `√n / 16 ≤ m`. -/
-private theorem eventually_floor_sqrt (m₀ : ℕ) :
+theorem eventually_floor_sqrt (m₀ : ℕ) :
     ∀ᶠ n : ℕ in atTop, m₀ ≤ ⌊(n : ℝ) ^ (1 / 2 : ℝ) / 8⌋₊ ∧ 2 ≤ ⌊(n : ℝ) ^ (1 / 2 : ℝ) / 8⌋₊ ∧
       64 * ⌊(n : ℝ) ^ (1 / 2 : ℝ) / 8⌋₊ ^ 2 ≤ n ∧
         (n : ℝ) ^ (1 / 2 : ℝ) / 16 ≤ ⌊(n : ℝ) ^ (1 / 2 : ℝ) / 8⌋₊ := by
@@ -173,7 +173,7 @@ private theorem eventually_two_mul_log_le {r : ℝ} (hr : 0 < r) :
   linarith
 
 /-- The inputs of the 2-CNF are at most `n²`. -/
-private theorem inputs_le (n : ℕ) : n + n.choose 2 ≤ n ^ 2 := by
+theorem add_choose_two_le_sq (n : ℕ) : n + n.choose 2 ≤ n ^ 2 := by
   rw [Nat.choose_two_right]
   rcases n with _ | n
   · simp
@@ -184,14 +184,14 @@ private theorem inputs_le (n : ℕ) : n + n.choose 2 ≤ n ^ 2 := by
 /-- `25 (N + s) + 2 ≤ 27 n² (s + 1)` for `n ≥ 1`. -/
 private theorem size_le_mul (n s : ℕ) (hn : 1 ≤ n) :
     25 * ((n : ℝ) + n.choose 2 + s) + 2 ≤ 27 * (n : ℝ) ^ 2 * (s + 1) := by
-  have hN : (n : ℝ) + n.choose 2 ≤ (n : ℝ) ^ 2 := by exact_mod_cast inputs_le n
+  have hN : (n : ℝ) + n.choose 2 ≤ (n : ℝ) ^ 2 := by exact_mod_cast add_choose_two_le_sq n
   have h1 : (1 : ℝ) ≤ (n : ℝ) ^ 2 := one_le_pow₀ (by exact_mod_cast hn)
   have hs : (0 : ℝ) ≤ s := Nat.cast_nonneg s
   nlinarith
 
 /-- A lower bound `κ n ^ γ log 2 ≤ log (27 n² (s + 1))` gives `2 ^ (N ^ δ) ≤ s` for every large `n`
 when `2 δ < γ`, where `N = n + n (n - 1) / 2 ≤ n²`. -/
-private theorem eventually_rpow_le_of_log {κ γ δ : ℝ} (hκ : 0 < κ) (hδ : 0 < δ) (hδγ : 2 * δ < γ) :
+theorem eventually_rpow_le_of_log {κ γ δ : ℝ} (hκ : 0 < κ) (hδ : 0 < δ) (hδγ : 2 * δ < γ) :
     ∀ᶠ n : ℕ in atTop, ∀ s : ℕ, κ * (n : ℝ) ^ γ * log 2 ≤ log (27 * (n : ℝ) ^ 2 * (s + 1)) →
       (2 : ℝ) ^ (((n + n.choose 2 : ℕ) : ℝ) ^ δ) ≤ s := by
   have hl : 0 < log 2 := log_pos (by norm_num)
@@ -204,7 +204,7 @@ private theorem eventually_rpow_le_of_log {κ γ δ : ℝ} (hκ : 0 < κ) (hδ :
   -- `N ^ δ ≤ n ^ (2 δ)`.
   have hN : ((n + n.choose 2 : ℕ) : ℝ) ^ δ ≤ (n : ℝ) ^ (2 * δ) := by
     calc ((n + n.choose 2 : ℕ) : ℝ) ^ δ ≤ ((n : ℝ) ^ 2) ^ δ :=
-          rpow_le_rpow (Nat.cast_nonneg _) (by exact_mod_cast inputs_le n) hδ.le
+          rpow_le_rpow (Nat.cast_nonneg _) (by exact_mod_cast add_choose_two_le_sq n) hδ.le
       _ = (n : ℝ) ^ (2 * δ) := by
           rw [← rpow_natCast, ← rpow_mul hn0.le]; norm_num
   rw [log_mul (by positivity) (by positivity), log_mul (by norm_num) (by positivity),
@@ -372,6 +372,21 @@ theorem exists_rpow_le_size_of_bound (F K : Type) [Field F] [Field K] [Algebra F
       with n h1 h2 A hA hf
     exact h2 A.size (by rw [one_mul]; exact h1 A hA hf)
 
+/-- A `2 ^ (N ^ δ)` bound for syntactically multilinear circuits over `K` computing the 2-CNF gives
+the bound `2 ^ (N ^ δ) ≤ 4 s` for deterministic decomposable circuits with `s` gates computing
+it. -/
+theorem rpow_le_size_of_isDeterministicDecomposable_of_rpow_le (K : Type) [Field K] {δ : ℝ}
+    (h : ∀ᶠ n : ℕ in atTop, ∀ A : Circuit (arithSignature K) (n + n.choose 2) 1,
+      A.IsSyntacticallyMultilinear → A.ComputesMultilinear (fn n) →
+        (2 : ℝ) ^ (((n + n.choose 2 : ℕ) : ℝ) ^ δ) ≤ A.size) :
+    ∀ᶠ n : ℕ in atTop, ∀ c : Circuit Boolean.signature (n + n.choose 2) 1,
+      c.IsDeterministicDecomposable → (∀ z, c.eval Boolean.interpretation z 0 = fn n z) →
+        (2 : ℝ) ^ (((n + n.choose 2 : ℕ) : ℝ) ^ δ) ≤ 4 * c.size := by
+  refine h.mono fun n hn c hc hf => ?_
+  obtain ⟨A, hA, hAf, hs⟩ := hc.exists_syntacticallyMultilinear (R := K)
+  rw [show (fun z => c.eval Boolean.interpretation z 0) = fn n from funext hf] at hAf
+  exact (hn A hA hAf).trans (by exact_mod_cast hs)
+
 /-- **Deterministic decomposable circuits** [Anonymous, Corollary 2][Anonymous2026MonotoneCNF], from
 either bound over an infinite field `K`: for some `δ > 0` and every large `n`, a deterministic
 decomposable circuit computing the 2-CNF on `N = n + n (n - 1) / 2` bits has at least
@@ -382,10 +397,7 @@ theorem exists_rpow_le_size_of_isDeterministicDecomposable (K : Type) [Field K] 
       c.IsDeterministicDecomposable → (∀ z, c.eval Boolean.interpretation z 0 = fn n z) →
         (2 : ℝ) ^ (((n + n.choose 2 : ℕ) : ℝ) ^ δ) ≤ 4 * c.size := by
   obtain ⟨δ, hδ, h⟩ := exists_rpow_le_size_of_bound K K h
-  refine ⟨δ, hδ, h.mono fun n hn c hc hf => ?_⟩
-  obtain ⟨A, hA, hAf, hs⟩ := hc.exists_syntacticallyMultilinear (R := K)
-  rw [show (fun z => c.eval Boolean.interpretation z 0) = fn n from funext hf] at hAf
-  exact (hn A hA hAf).trans (by exact_mod_cast hs)
+  exact ⟨δ, hδ, rpow_le_size_of_isDeterministicDecomposable_of_rpow_le K h⟩
 
 /-- **Read-once parity branching programs** [Anonymous, Corollary 3][Anonymous2026MonotoneCNF], from
 either bound over an infinite field `K` of characteristic two: for some `δ > 0` and every large `n`,

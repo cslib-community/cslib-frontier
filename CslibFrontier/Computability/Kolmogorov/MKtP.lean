@@ -55,7 +55,7 @@ Kolmogorov complexity `Cslib.Kolmogorov.levinKt` ($\mathrm{Kt}$):
   $\lceil \log_2 n \rceil$-bit integer (in their model Fact 2.1 gives $\mathrm{Kt}(x) \le |x| + c$,
   and in ours `levinKt_le_length_add` gives
   $\mathrm{Kt}(x) \le |x| + \mathrm{copyOverhead} + \lceil \log_2(|x| + 1) \rceil$), here `MKtP` is
-  paired with the unary threshold encoding `encMKtP` (`encPair encBits encUnary` on
+  paired with the unary threshold encoding `encMKtP` (`encProd encBits encUnary` on
   `(i.word, i.threshold)`) so that `i.threshold + 1 ≤ (encMKtP i).length` holds unconditionally for
   arbitrary `i.threshold ∈ ℕ` without a syntactic $k < 2 |x|$ side condition; for nontrivial
   thresholds $k \le O(|x|)$ and for every polynomial-time unary threshold $s$ in `MKtPAt s`, the
@@ -236,7 +236,7 @@ structure MKtPInstance where
 
 /-- Unary-threshold encoding of `MKtPInstance`: frames `word : List Bool` (`encBits`) followed by
 `1^threshold` in unary (`encUnary`), with the exact encoded words of
-`encPair encBits encUnary (i.word, i.threshold)`. -/
+`encProd encBits encUnary (i.word, i.threshold)`. -/
 enc_structure encMKtP : MKtPInstance where
   word : encBits, threshold : encUnary
 
