@@ -47,6 +47,41 @@ theorem listDot_nil_left (right : List Bool) : listDot [] right = false :=
 theorem listDot_nil_right (left : List Bool) : listDot left [] = false := by
   cases left <;> rfl
 
+/-- Cons recurrence for `listDot` over the Boolean ring (`+` is `xor`, `*` is `and`). -/
+@[simp]
+theorem listDot_cons (a b : Bool) (left right : List Bool) :
+    listDot (a :: left) (b :: right) = a * b + listDot left right := by
+  let : Std.Associative Bool.xor := ⟨Bool.xor_assoc⟩
+  simpa only [listDot, List.zipWith_cons_cons, List.foldl_cons, Bool.false_xor, Bool.xor_false,
+    Bool.add_eq_xor, Bool.mul_eq_and] using
+    List.foldl_assoc (op := Bool.xor) (l := left.zipWith Bool.and right)
+      (a₁ := a && b) (a₂ := false)
+
+/-- The inner product of two lists mapped from the same source list is the Boolean-ring sum of
+pointwise products. -/
+theorem listDot_map {α : Type*} (l : List α) (f g : α → Bool) :
+    listDot (l.map f) (l.map g) = (l.map fun a => f a * g a).sum := by
+  induction l with
+  | nil => rfl
+  | cons a l ih =>
+    rw [List.map_cons, List.map_cons, listDot_cons, ih, List.map_cons, List.sum_cons]
+
+/-- The Boolean inner product distributes over bitwise XOR of equal-length bit lists. -/
+theorem listDot_zipWith_xor {v w : List Bool} (h : v.length = w.length) (a : List Bool) :
+    listDot (v.zipWith Bool.xor w) a = listDot v a + listDot w a := by
+  induction v generalizing w a with
+  | nil => cases w <;> simp_all [Bool.zero_eq_false]
+  | cons b bs ih =>
+    cases w with
+    | nil => simp at h
+    | cons c cs =>
+      cases a with
+      | nil => simp [Bool.zero_eq_false]
+      | cons x xs =>
+        simp only [List.length_cons, Nat.add_right_cancel_iff] at h
+        simp only [List.zipWith_cons_cons, listDot_cons, ← Bool.add_eq_xor, add_mul, ih h]
+        abel
+
 /-- On `n`-bit strings, the list inner product is the dot product. -/
 @[simp]
 theorem listDot_ofFn {n : ℕ} (left right : BitString n) :

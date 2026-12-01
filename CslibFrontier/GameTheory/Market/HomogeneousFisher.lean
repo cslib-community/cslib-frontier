@@ -12,6 +12,7 @@ public import CslibFrontier.GameTheory.Market.EisenbergGale
 public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Calculus.FDeriv.Defs
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -197,6 +198,28 @@ theorem eisenbergObjective_eq (x : I → G → ℝ) :
 domain of `M.eisenbergObjective`. -/
 @[expose] def IsPositiveUtilityAllocation (x : I → G → ℝ) : Prop :=
   M.IsFeasibleAllocation x ∧ ∀ i : I, 0 < M.utility i (x i)
+
+/-- Replacing buyer `i`'s bundle by `b` changes `M.eisenbergObjective` only in buyer `i`'s term. -/
+private theorem eisenbergObjective_update [DecidableEq I] (x : I → G → ℝ) (i : I) (b : G → ℝ) :
+    M.eisenbergObjective (Function.update x i b) = M.eisenbergObjective x +
+      (M.budget i * Real.log (M.utility i b) - M.budget i * Real.log (M.utility i (x i))) := by
+  rw [eisenbergObjective_eq, eisenbergObjective_eq,
+    sum_apply_update_of_mem (mem_univ i) (fun j v => M.budget j * Real.log (M.utility j v)),
+    ← add_sum_erase _ _ (mem_univ i)]
+  ring
+
+variable {M} in
+/-- Replacing buyer `i`'s bundle in a positive-utility allocation by a nonnegative bundle of
+positive utility gives a positive-utility allocation, as long as the supplies still suffice. -/
+private theorem IsPositiveUtilityAllocation.update [DecidableEq I] {x : I → G → ℝ}
+    (hx : M.IsPositiveUtilityAllocation x) {i : I} {b : G → ℝ} (hb : ∀ g, 0 ≤ b g)
+    (hu : 0 < M.utility i b) (hs : ∀ g, ∑ j, Function.update x i b j g ≤ M.supply g) :
+    M.IsPositiveUtilityAllocation (Function.update x i b) := by
+  refine ⟨⟨fun j g => ?_, hs⟩, fun j => ?_⟩ <;> rcases eq_or_ne j i with rfl | hj
+  · simpa using hb g
+  · simpa [hj] using hx.1.1 j g
+  · simpa using hu
+  · simpa [hj] using hx.2 j
 
 /-- **Karush–Kuhn–Tucker optimality conditions `(6.2)`–`(6.4)`** for Eisenberg's convex program
 ([CodenottiVaradarajan2007], Section 6.2, p. 141), with Fréchet derivatives `L i` of `M.utility i`
@@ -783,336 +806,121 @@ theorem cesFisherMarket_pos_of_isMaxOn [Fintype I] {M : FisherMarket I G}
       rw [hutil i₀]
       exact cesUtility_of_neg_of_exists_nonpos (α i₀) hneg ⟨g₀, hx0.le⟩
     linarith [hx.2 i₀]
-  · -- When `0 < ρ i₀ < 1`, `∂u_{i₀}/∂x_{i₀ g₀} = +∞` at `x i₀ g₀ = 0`, contradicting optimality.
-    have hsum_le : ∑ i : I, x i g₀ ≤ M.supply g₀ := hx.1.2 g₀
-    rcases hsum_le.eq_or_lt with hfull | hslack
-    · -- Good `g₀` is fully allocated; some buyer `i₁ ≠ i₀` holds `x i₁ g₀ > 0`.
-      obtain ⟨i₁, -, hi₁_pos⟩ := Finset.exists_lt_of_sum_lt (s := univ) (f := fun _ => (0 : ℝ))
-        (g := fun i => x i g₀) (by rw [sum_const_zero, hfull]; exact hsupply g₀)
-      have hne : i₀ ≠ i₁ := fun h => by rw [← h, hx0] at hi₁_pos; exact lt_irrefl _ hi₁_pos
-      have hsum_pos_of_pos : ∀ i : I, 0 < ρ i → 0 < ∑ g : G, α i g * (x i g) ^ (ρ i) :=
-        fun i hρi => by
-          have h1 : 0 < M.utility i (x i) := hx.2 i
-          rw [hutil i, cesUtility_of_pos_exp hρi] at h1
-          by_contra hle
-          have h0 : ∑ g : G, α i g * (x i g) ^ (ρ i) = 0 := le_antisymm (not_lt.1 hle)
-            (sum_nonneg fun g _ => mul_nonneg (hα i g).le (Real.rpow_nonneg (hx.1.1 i g) _))
-          rw [h0, Real.zero_rpow (one_div_ne_zero hρi.ne')] at h1
-          exact lt_irrefl _ h1
-      -- Transfer `ε > 0` of good `g₀` from `i₁` to `i₀`.
-      set U₀ : ℝ := ∑ g : G, α i₀ g * (x i₀ g) ^ (ρ i₀)
-      have hU₀_pos : 0 < U₀ := hsum_pos_of_pos i₀ hpos
-      -- Bound the utility loss of `i₁` linearly in `ε` using concavity / derivative along `g₀`.
-      set a₀ : ℝ := α i₀ g₀
-      have ha₀ : 0 < a₀ := hα i₀ g₀
-      -- Build a Lipschitz constant `K > 0` for `ε ↦ e₁ (log u₁(x₁) - log u₁(x₁ - ε e_{g₀}))`.
-      have hloss : ∃ (δ₁ : ℝ) (K : ℝ), 0 < δ₁ ∧ δ₁ ≤ x i₁ g₀ ∧ 0 ≤ K ∧
-          ∀ ε : ℝ, 0 < ε → ε ≤ δ₁ →
-            0 < M.utility i₁ (Function.update (x i₁) g₀ (x i₁ g₀ - ε)) ∧
-            M.budget i₁ * Real.log (M.utility i₁ (x i₁)) -
-              M.budget i₁ * Real.log (M.utility i₁ (Function.update (x i₁) g₀ (x i₁ g₀ - ε))) ≤
-              K * ε := by
-        let φ₁ : ℝ → ℝ := fun ε => M.utility i₁ (Function.update (x i₁) g₀ (x i₁ g₀ - ε))
-        have hφ₁_0 : φ₁ 0 = M.utility i₁ (x i₁) := by simp [φ₁]
-        have hφ₁_pos0 : 0 < φ₁ 0 := hφ₁_0 ▸ hx.2 i₁
-        -- `φ₁` is continuous at `0` (in fact differentiable at `0` since `x i₁ g₀ > 0`!).
-        have hφ₁_deriv : ∃ d : ℝ, HasDerivAt φ₁ d 0 := by
-          rcases lt_or_gt_of_ne (hρ0 i₁) with hρ₁_neg | hρ₁_pos
-          · have hx₁_pos : ∀ g, 0 < x i₁ g := by
-              by_contra hnot1; push Not at hnot1
-              have hu0 : M.utility i₁ (x i₁) = 0 := by
-                rw [hutil i₁]; exact cesUtility_of_neg_of_exists_nonpos (α i₁) hρ₁_neg hnot1
-              linarith [hx.2 i₁]
-            have hupd_eq : (fun ε : ℝ => Function.update (x i₁) g₀ (x i₁ g₀ - ε)) =
-                fun ε : ℝ => x i₁ + ε • Pi.single g₀ (-1 : ℝ) := by
-              funext ε g
-              by_cases hg : g = g₀
-              · subst hg; simp [sub_eq_add_neg]
-              · simp [hg]
-            have hupd_deriv : HasDerivAt (fun ε : ℝ => Function.update (x i₁) g₀ (x i₁ g₀ - ε))
-                (Pi.single g₀ (-1 : ℝ)) 0 := by
-              rw [hupd_eq]
-              simpa only [one_smul] using
-                ((hasDerivAt_id' (0 : ℝ)).smul_const (Pi.single g₀ (-1 : ℝ))).const_add (x i₁)
-            have hI : Nonempty G := ⟨g₀⟩
-            have hf := hasFDerivAt_cesUtility (hα i₁) (hρ0 i₁) hx₁_pos
-            rw [← hutil i₁] at hf
-            have hupd0 : Function.update (x i₁) g₀ (x i₁ g₀ - (0 : ℝ)) = x i₁ := by simp
-            have hcomp := (hupd0.symm ▸ hf).comp_hasDerivAt 0 hupd_deriv
-            exact ⟨_, hcomp⟩
-          · set S₁ : ℝ := ∑ g : G, α i₁ g * (x i₁ g) ^ (ρ i₁)
-            have hS₁_pos : 0 < S₁ := hsum_pos_of_pos i₁ hρ₁_pos
-            have hsum_eq : ∀ ε : ℝ,
-                ∑ g : G, α i₁ g * (Function.update (x i₁) g₀ (x i₁ g₀ - ε) g) ^ (ρ i₁) =
-                  S₁ - α i₁ g₀ * (x i₁ g₀) ^ (ρ i₁) + α i₁ g₀ * (x i₁ g₀ - ε) ^ (ρ i₁) := by
-              intro ε
-              have h1 : ∀ g : G,
-                  α i₁ g * (Function.update (x i₁) g₀ (x i₁ g₀ - ε) g) ^ (ρ i₁) -
-                    α i₁ g * (x i₁ g) ^ (ρ i₁) =
-                  if g = g₀ then
-                    α i₁ g₀ * (x i₁ g₀ - ε) ^ (ρ i₁) - α i₁ g₀ * (x i₁ g₀) ^ (ρ i₁)
-                  else 0 := fun g => by by_cases hg : g = g₀ <;> simp [hg]
-              have hdiff :
-                  (∑ g : G, α i₁ g * (Function.update (x i₁) g₀ (x i₁ g₀ - ε) g) ^ (ρ i₁)) - S₁ =
-                    α i₁ g₀ * (x i₁ g₀ - ε) ^ (ρ i₁) - α i₁ g₀ * (x i₁ g₀) ^ (ρ i₁) := by
-                dsimp only [S₁]
-                rw [← sum_sub_distrib, sum_congr rfl fun g _ => h1 g, sum_ite_eq']
-                simp only [Finset.mem_univ, ↓reduceIte]
-              linarith
-            have hinner : HasDerivAt
-                (fun ε : ℝ => S₁ - α i₁ g₀ * (x i₁ g₀) ^ (ρ i₁) + α i₁ g₀ * (x i₁ g₀ - ε) ^ (ρ i₁))
-                (-(α i₁ g₀ * (ρ i₁ * (x i₁ g₀) ^ (ρ i₁ - 1)))) 0 := by
-              have hsub : HasDerivAt (fun ε : ℝ => x i₁ g₀ - ε) (-1) 0 :=
-                (hasDerivAt_id' (0 : ℝ)).const_sub (x i₁ g₀)
-              have h0 : x i₁ g₀ - (0 : ℝ) = x i₁ g₀ := sub_zero _
-              have hr := (h0 ▸ Real.hasDerivAt_rpow_const (x := x i₁ g₀) (p := ρ i₁)
-                (Or.inl hi₁_pos.ne')).comp 0 hsub
-              have h2 := (hr.const_mul (α i₁ g₀)).const_add (S₁ - α i₁ g₀ * (x i₁ g₀) ^ (ρ i₁))
-              simp only [Function.comp_def, sub_zero] at h2
-              convert h2 using 1; ring
-            have houter : HasDerivAt (fun t : ℝ => t ^ (1 / ρ i₁))
-                ((1 / ρ i₁) * S₁ ^ (1 / ρ i₁ - 1))
-                (S₁ - α i₁ g₀ * (x i₁ g₀) ^ (ρ i₁) + α i₁ g₀ * (x i₁ g₀ - 0) ^ (ρ i₁)) := by
-              simpa only [sub_zero, sub_add_cancel] using
-                Real.hasDerivAt_rpow_const (x := S₁) (p := 1 / ρ i₁) (Or.inl hS₁_pos.ne')
-            have hφ_eq : φ₁ = fun ε =>
-                (S₁ - α i₁ g₀ * (x i₁ g₀) ^ (ρ i₁) +
-                  α i₁ g₀ * (x i₁ g₀ - ε) ^ (ρ i₁)) ^ (1 / ρ i₁) := by
-              funext ε
-              dsimp only [φ₁]
-              rw [hutil i₁, cesUtility_of_pos_exp hρ₁_pos, hsum_eq ε]
-            rw [hφ_eq]
-            have hcomp := houter.comp 0 hinner
-            simp only [Function.comp_def] at hcomp
-            exact ⟨_, hcomp⟩
-        obtain ⟨d, hd⟩ := hφ₁_deriv
-        let g1 : ℝ → ℝ := fun ε => M.budget i₁ * Real.log (φ₁ ε)
-        have hg1_deriv : HasDerivAt g1 (M.budget i₁ * (d / φ₁ 0)) 0 := by
-          have hlog := ((Real.hasDerivAt_log hφ₁_pos0.ne').comp 0 hd).const_mul (M.budget i₁)
-          simp only [Function.comp_apply] at hlog
-          convert hlog using 1; ring
-        have hpos_ev : ∀ᶠ ε in 𝓝 (0 : ℝ), 0 < φ₁ ε :=
-          hd.continuousAt.eventually (Ioi_mem_nhds hφ₁_pos0)
-        set D : ℝ := M.budget i₁ * (d / φ₁ 0)
-        have hslope_ev : ∀ᶠ ε in 𝓝[≠] (0 : ℝ), D - 1 < slope g1 0 ε :=
-          (hasDerivAt_iff_tendsto_slope.1 hg1_deriv).eventually (Ioi_mem_nhds (by linarith))
-        obtain ⟨δ, hδ_pos, hδ_both⟩ := Metric.mem_nhdsWithin_iff.1
-          ((hpos_ev.filter_mono nhdsWithin_le_nhds).and hslope_ev)
-        set δ₁ : ℝ := min (x i₁ g₀) (δ / 2)
-        have hδ₁_pos : 0 < δ₁ := lt_min hi₁_pos (half_pos hδ_pos)
-        refine ⟨δ₁, |D| + 1, hδ₁_pos, min_le_left _ _, by positivity, fun ε hε0 hεδ₁ => ?_⟩
-        have hε_ball : ε ∈ Metric.ball (0 : ℝ) δ ∩ ({0} : Set ℝ)ᶜ := by
-          refine ⟨?_, hε0.ne'⟩
-          rw [Metric.mem_ball, Real.dist_eq, sub_zero, abs_of_pos hε0]
-          linarith [hεδ₁.trans (min_le_right _ _)]
-        obtain ⟨hφ_pos, hslope_gt⟩ := hδ_both hε_ball
-        rw [slope_def_field, sub_zero] at hslope_gt
-        have hmul := (lt_div_iff₀ hε0).1 hslope_gt
-        refine ⟨hφ_pos, ?_⟩
-        dsimp only [g1] at hmul
-        rw [hφ₁_0] at hmul
-        have hD_le : -D ≤ |D| := neg_le_abs D
-        nlinarith
-      obtain ⟨δ₁, K, hδ₁_pos, hδ₁_le, hK_nn, hloss_bound⟩ := hloss
-      -- Gain for buyer `i₀`: `e_{i₀} (log u₀(x₀ + ε e_{g₀}) - log u₀(x₀)) ≥ c₀ * ε^{ρ₀}`
-      -- for small `ε > 0`, where `0 < ρ₀ < 1`.
-      set c₀ : ℝ := M.budget i₀ * a₀ / (2 * ρ i₀ * U₀)
-      have hc₀_pos : 0 < c₀ :=
-        div_pos (mul_pos (hbudget i₀) ha₀) (mul_pos (mul_pos two_pos hpos) hU₀_pos)
-      -- Choose `ε > 0` with `ε ≤ δ₁`, `a₀ * ε ^ (ρ i₀) ≤ U₀`, and `K * ε < c₀ * ε ^ (ρ i₀)`.
-      have h1sub_pos : 0 < 1 - ρ i₀ := by linarith [hρ1 i₀]
-      set ε : ℝ := min δ₁ (min ((U₀ / a₀) ^ (1 / ρ i₀)) ((c₀ / (2 * (K + 1))) ^ (1 / (1 - ρ i₀))))
-      have hε_pos : 0 < ε := lt_min hδ₁_pos
-        (lt_min (Real.rpow_pos_of_pos (div_pos hU₀_pos ha₀) _)
-          (Real.rpow_pos_of_pos (div_pos hc₀_pos (by positivity)) _))
-      have hε_le_δ₁ : ε ≤ δ₁ := min_le_left _ _
-      have hε_le_U : a₀ * ε ^ (ρ i₀) ≤ U₀ := by
-        have h1 : ε ≤ (U₀ / a₀) ^ (1 / ρ i₀) := (min_le_right _ _).trans (min_le_left _ _)
-        have h2 := Real.rpow_le_rpow hε_pos.le h1 hpos.le
-        rw [← Real.rpow_mul (div_pos hU₀_pos ha₀).le, one_div_mul_cancel hpos.ne',
-          Real.rpow_one] at h2
-        exact (le_div_iff₀' ha₀).1 h2
-      have hK_lt_gain : K * ε < c₀ * ε ^ (ρ i₀) := by
-        have h1 : ε ≤ (c₀ / (2 * (K + 1))) ^ (1 / (1 - ρ i₀)) :=
-          (min_le_right _ _).trans (min_le_right _ _)
-        have h2 := Real.rpow_le_rpow hε_pos.le h1 h1sub_pos.le
-        rw [← Real.rpow_mul (div_pos hc₀_pos (by positivity)).le,
-          one_div_mul_cancel h1sub_pos.ne', Real.rpow_one] at h2
-        have h3 : 2 * (K + 1) * ε ^ (1 - ρ i₀) ≤ c₀ := (le_div_iff₀' (by positivity)).1 h2
-        have h4 : (K + 1) * ε ^ (1 - ρ i₀) < c₀ := by
-          have : 0 < (K + 1) * ε ^ (1 - ρ i₀) :=
-            mul_pos (by linarith) (Real.rpow_pos_of_pos hε_pos _)
-          linarith
-        have h5 := mul_lt_mul_of_pos_right h4 (Real.rpow_pos_of_pos hε_pos (ρ i₀))
-        have hexp : ε ^ (1 - ρ i₀) * ε ^ (ρ i₀) = ε := by
-          rw [← Real.rpow_add hε_pos, sub_add_cancel, Real.rpow_one]
-        rw [mul_assoc, hexp] at h5
-        nlinarith
-      -- Construct feasible allocation `y` transferring `ε` of `g₀` from `i₁` to `i₀`.
-      let y : I → G → ℝ := fun i =>
-        if i = i₀ then Function.update (x i₀) g₀ ε
-        else if i = i₁ then Function.update (x i₁) g₀ (x i₁ g₀ - ε)
-        else x i
-      have hy_u0 : M.utility i₀ (y i₀) = (U₀ + a₀ * ε ^ (ρ i₀)) ^ (1 / ρ i₀) := by
-        simp only [y, ↓reduceIte, hutil i₀, cesUtility_of_pos_exp hpos]
-        congr 1
-        have hterm : ∀ g : G,
-            α i₀ g * (Function.update (x i₀) g₀ ε g) ^ (ρ i₀) - α i₀ g * (x i₀ g) ^ (ρ i₀) =
-              if g = g₀ then a₀ * ε ^ (ρ i₀) else 0 := fun g => by
-          by_cases hg : g = g₀
-          · subst hg; simp [a₀, hx0, Real.zero_rpow hpos.ne']
-          · simp [hg]
-        have hdiff : (∑ g : G, α i₀ g * (Function.update (x i₀) g₀ ε g) ^ (ρ i₀)) - U₀ =
-            a₀ * ε ^ (ρ i₀) := by
-          dsimp only [U₀]
-          rw [← sum_sub_distrib, sum_congr rfl fun g _ => hterm g, sum_ite_eq']
-          simp only [Finset.mem_univ, ↓reduceIte]
-        linarith
-      have hy_u0_pos : 0 < M.utility i₀ (y i₀) := by
-        rw [hy_u0]
-        exact Real.rpow_pos_of_pos (add_pos hU₀_pos (mul_pos ha₀ (Real.rpow_pos_of_pos hε_pos _))) _
-      have hloss1 := hloss_bound ε hε_pos hε_le_δ₁
-      have hy_feas : M.IsPositiveUtilityAllocation y := by
-        refine ⟨⟨fun i g => ?_, fun g => ?_⟩, fun i => ?_⟩
-        · dsimp only [y]
-          split_ifs with h1 h2
-          · by_cases hg : g = g₀
-            · subst hg; simp [hε_pos.le]
-            · simp [hg, hx.1.1 i₀ g]
-          · by_cases hg : g = g₀
-            · subst hg; simp; linarith [hε_le_δ₁.trans hδ₁_le]
-            · simp [hg, hx.1.1 i₁ g]
-          · exact hx.1.1 i g
-        · by_cases hg : g = g₀
-          · subst g
-            have hsum_y : ∑ i : I, y i g₀ = ∑ i : I, x i g₀ := by
-              have hdiff_i : ∀ i : I, y i g₀ - x i g₀ =
-                  if i = i₀ then ε else if i = i₁ then -ε else 0 := fun i => by
-                dsimp only [y]
-                split_ifs with h1 h2
-                · subst i; simp [hx0]
-                · subst i; simp
-                · simp
-              have h0 : (∑ i : I, y i g₀) - (∑ i : I, x i g₀) = 0 := by
-                rw [← sum_sub_distrib, sum_congr rfl fun i _ => hdiff_i i,
-                  Fintype.sum_eq_add i₀ i₁ hne fun i hi => by simp [hi.1, hi.2]]
-                simp [hne.symm]
-              linarith
-            rw [hsum_y]; exact hx.1.2 g₀
-          · have hyeq : ∀ i : I, y i g = x i g := fun i => by
-              dsimp only [y]
-              split_ifs with h1 h2
-              · subst i; simp [hg]
-              · subst i; simp [hg]
-              · rfl
-            simp_rw [hyeq]; exact hx.1.2 g
-        · dsimp only [y]
-          split_ifs with h1 h2
-          · subst i; simpa only [y, ↓reduceIte] using hy_u0_pos
-          · subst i; exact hloss1.1
-          · exact hx.2 i
-      -- Compare `M.eisenbergObjective y` and `M.eisenbergObjective x`.
-      have hgain0 : c₀ * ε ^ (ρ i₀) ≤
-          M.budget i₀ * Real.log (M.utility i₀ (y i₀)) -
-            M.budget i₀ * Real.log (M.utility i₀ (x i₀)) := by
-        have hux0 : M.utility i₀ (x i₀) = U₀ ^ (1 / ρ i₀) := by
-          rw [hutil i₀, cesUtility_of_pos_exp hpos]
-        rw [hy_u0, hux0, ← mul_sub, ← Real.log_div
-          (Real.rpow_pos_of_pos (by positivity) _).ne' (Real.rpow_pos_of_pos hU₀_pos _).ne',
-          ← Real.div_rpow (by positivity) hU₀_pos.le, Real.log_rpow (by positivity)]
-        set z : ℝ := a₀ * ε ^ (ρ i₀) / U₀
-        have hz_pos : 0 < z := div_pos (mul_pos ha₀ (Real.rpow_pos_of_pos hε_pos _)) hU₀_pos
-        have hz_le1 : z ≤ 1 := (div_le_one hU₀_pos).2 hε_le_U
-        have hlog_ge : z / 2 ≤ Real.log (1 + z) := by
-          have h1 := Real.one_sub_inv_le_log_of_pos (by linarith : 0 < 1 + z)
-          have h2 : z / 2 ≤ 1 - (1 + z)⁻¹ := by
-            have : 1 - (1 + z)⁻¹ = z / (1 + z) := by field_simp [(by linarith : 1 + z ≠ 0)]; ring
-            rw [this]
-            exact div_le_div_of_nonneg_left hz_pos.le (by linarith) (by linarith)
-          exact h2.trans h1
-        have harg : (U₀ + a₀ * ε ^ (ρ i₀)) / U₀ = 1 + z := by
-          dsimp only [z]; field_simp [hU₀_pos.ne']
-        rw [harg]
-        have hmul := mul_le_mul_of_nonneg_left
-          (mul_le_mul_of_nonneg_left hlog_ge (one_div_pos.2 hpos).le) (hbudget i₀).le
-        have hsimp : M.budget i₀ * (1 / ρ i₀ * (z / 2)) = c₀ * ε ^ (ρ i₀) := by
-          dsimp only [c₀, z]; field_simp [hpos.ne', hU₀_pos.ne']
-        linarith
-      have hobj_diff : M.eisenbergObjective y - M.eisenbergObjective x =
-          (M.budget i₀ * Real.log (M.utility i₀ (y i₀)) -
-            M.budget i₀ * Real.log (M.utility i₀ (x i₀))) -
-          (M.budget i₁ * Real.log (M.utility i₁ (x i₁)) -
-            M.budget i₁ * Real.log (M.utility i₁ (y i₁))) := by
-        simp only [FisherMarket.eisenbergObjective_eq, ← sum_sub_distrib]
-        rw [Fintype.sum_eq_add i₀ i₁ hne fun i hi => by
-          have : y i = x i := by simp [y, hi.1, hi.2]
-          rw [this, sub_self]]
-        ring
-      have hy1_eq : y i₁ = Function.update (x i₁) g₀ (x i₁ g₀ - ε) := by simp [y, hne.symm]
-      have hobj_le : M.eisenbergObjective y ≤ M.eisenbergObjective x :=
-        isMaxOn_iff.1 hmax y hy_feas
-      rw [hy1_eq] at hobj_diff
-      linarith [hloss1.2]
-    · -- Good `g₀` has unused supply `M.supply g₀ - ∑ i, x i g₀ > 0`; give it to `i₀`.
-      set δ : ℝ := M.supply g₀ - ∑ i : I, x i g₀
-      have hδ : 0 < δ := sub_pos.2 hslack
-      let y : I → G → ℝ := fun i => if i = i₀ then Function.update (x i₀) g₀ δ else x i
-      have hU_lt : M.utility i₀ (x i₀) < M.utility i₀ (y i₀) := by
-        simp only [y, ↓reduceIte, hutil i₀, cesUtility_of_pos_exp hpos]
-        have hsum_lt : ∑ g : G, α i₀ g * (x i₀ g) ^ (ρ i₀) <
-            ∑ g : G, α i₀ g * (Function.update (x i₀) g₀ δ g) ^ (ρ i₀) :=
-          sum_lt_sum (fun g _ => by
-              by_cases hg : g = g₀
-              · subst hg
-                simp only [Function.update_self, hx0, Real.zero_rpow hpos.ne', mul_zero]
-                exact mul_nonneg (hα i₀ g).le (Real.rpow_nonneg hδ.le _)
-              · simp [hg])
-            ⟨g₀, Finset.mem_univ g₀, by
-              simp only [Function.update_self, hx0, Real.zero_rpow hpos.ne', mul_zero]
-              exact mul_pos (hα i₀ g₀) (Real.rpow_pos_of_pos hδ _)⟩
-        exact Real.rpow_lt_rpow
-          (sum_nonneg fun g _ => mul_nonneg (hα i₀ g).le (Real.rpow_nonneg (hx.1.1 i₀ g) _))
-          hsum_lt (one_div_pos.2 hpos)
-      have hy_feas : M.IsPositiveUtilityAllocation y := by
-        refine ⟨⟨fun i g => ?_, fun g => ?_⟩, fun i => ?_⟩
-        · dsimp only [y]
-          split_ifs with h1
-          · by_cases hg : g = g₀
-            · subst hg; simp [hδ.le]
-            · simp [hg, hx.1.1 i₀ g]
-          · exact hx.1.1 i g
-        · by_cases hg : g = g₀
-          · subst g
-            have hdiff_i : ∀ i : I, y i g₀ - x i g₀ = if i = i₀ then δ else 0 := fun i => by
-              dsimp only [y]; split_ifs with h1
-              · subst i; simp [hx0]
-              · simp
-            have hsum_y : ∑ i : I, y i g₀ = M.supply g₀ := by
-              have h0 : (∑ i : I, y i g₀) - (∑ i : I, x i g₀) = δ := by
-                rw [← sum_sub_distrib, sum_congr rfl fun i _ => hdiff_i i, sum_ite_eq']
-                simp only [Finset.mem_univ, ↓reduceIte]
-              dsimp only [δ] at h0; linarith
-            exact hsum_y.le
-          · have hyeq : ∀ i : I, y i g = x i g := fun i => by
-              dsimp only [y]
-              split_ifs with h1
-              · subst i; simp [hg]
-              · rfl
-            simp_rw [hyeq]; exact hx.1.2 g
-        · by_cases h1 : i = i₀
-          · subst i; exact (hx.2 i₀).trans hU_lt
-          · have : y i = x i := by simp [y, h1]
-            rw [this]; exact hx.2 i
-      have hobj_lt : M.eisenbergObjective x < M.eisenbergObjective y := by
-        simp only [FisherMarket.eisenbergObjective_eq]
-        refine sum_lt_sum (fun i _ => ?_) ⟨i₀, Finset.mem_univ i₀,
-          mul_lt_mul_of_pos_left (Real.log_lt_log (hx.2 i₀) hU_lt) (hbudget i₀)⟩
-        by_cases h1 : i = i₀
-        · subst i
-          exact (mul_lt_mul_of_pos_left (Real.log_lt_log (hx.2 i₀) hU_lt) (hbudget i₀)).le
-        · have : y i = x i := by simp [y, h1]
-          rw [this]
-      linarith [isMaxOn_iff.1 hmax y hy_feas]
+  -- For `0 < ρ i₀`, since `x i₀ g₀ = 0`, an extra bundle `z ≥ 0` raises buyer `i₀`'s term of the
+  -- objective by at least `(e₀ / ρ₀) log (1 + α₀ (z g₀) ^ ρ₀ / U₀)`, of order `(z g₀) ^ ρ₀`.
+  set U₀ : ℝ := ∑ g : G, α i₀ g * x i₀ g ^ ρ i₀ with hU₀_def
+  have hux : M.utility i₀ (x i₀) = U₀ ^ (1 / ρ i₀) := by rw [hutil i₀, cesUtility_of_pos_exp hpos]
+  have hU₀ : 0 < U₀ := by
+    refine (sum_nonneg fun g _ => mul_nonneg (hα i₀ g).le
+      (Real.rpow_nonneg (hx.1.1 i₀ g) _)).lt_of_ne fun h => ?_
+    have h0 := hx.2 i₀
+    rw [hux, hU₀_def, ← h, Real.zero_rpow (one_div_pos.2 hpos).ne'] at h0
+    exact h0.false
+  have hgain : ∀ z : G → ℝ, (∀ g, 0 ≤ z g) → 0 < M.utility i₀ (x i₀ + z) ∧
+      M.budget i₀ / ρ i₀ * Real.log (1 + α i₀ g₀ * z g₀ ^ ρ i₀ / U₀) ≤
+        M.budget i₀ * Real.log (M.utility i₀ (x i₀ + z)) -
+          M.budget i₀ * Real.log (M.utility i₀ (x i₀)) := by
+    intro z hz
+    refine ⟨(hx.2 i₀).trans_le ?_, ?_⟩
+    · rw [hutil i₀]
+      exact cesUtility_mono (fun g => (hα i₀ g).le) (hρ0 i₀) (hx.1.1 i₀)
+        fun g => le_add_of_nonneg_right (hz g)
+    have hw : 0 < U₀ + α i₀ g₀ * z g₀ ^ ρ i₀ :=
+      add_pos_of_pos_of_nonneg hU₀ (mul_nonneg (hα i₀ g₀).le (Real.rpow_nonneg (hz g₀) _))
+    have hle : U₀ + α i₀ g₀ * z g₀ ^ ρ i₀ ≤ ∑ g : G, α i₀ g * (x i₀ + z) g ^ ρ i₀ := by
+      rw [hU₀_def, ← add_sum_erase _ _ (mem_univ g₀), ← add_sum_erase _ _ (mem_univ g₀)]
+      simp only [Pi.add_apply, hx0, zero_add, Real.zero_rpow hpos.ne', mul_zero]
+      have := sum_le_sum fun g (_ : g ∈ univ.erase g₀) => mul_le_mul_of_nonneg_left
+        (Real.rpow_le_rpow (hx.1.1 i₀ g) (le_add_of_nonneg_right (hz g)) hpos.le) (hα i₀ g).le
+      linarith
+    have hlog : 1 / ρ i₀ * Real.log (U₀ + α i₀ g₀ * z g₀ ^ ρ i₀) ≤
+        Real.log (M.utility i₀ (x i₀ + z)) := by
+      rw [← Real.log_rpow hw, hutil i₀, cesUtility_of_pos_exp hpos]
+      exact Real.log_le_log (Real.rpow_pos_of_pos hw _)
+        (Real.rpow_le_rpow hw.le hle (one_div_pos.2 hpos).le)
+    rw [hux, Real.log_rpow hU₀, one_add_div hU₀.ne', Real.log_div hw.ne' hU₀.ne']
+    linear_combination mul_le_mul_of_nonneg_left hlog (hbudget i₀).le
+  rcases (hx.1.2 g₀).eq_or_lt with hfull | hslack
+  · -- Good `g₀` is fully allocated, so some buyer `i₁` holds `c = x i₁ g₀ > 0`. Move the fraction
+    -- `t` of `x i₁` to `i₀`: by homogeneity `i₁` loses exactly `e₁ log (1 - t) ≥ -2 e₁ t`, while
+    -- `i₀` gains at least `2 K t ^ ρ₀`, which wins for small `t` since `ρ₀ < 1`.
+    obtain ⟨i₁, -, hc⟩ := exists_lt_of_sum_lt (s := univ) (f := fun _ => (0 : ℝ))
+      (g := fun i => x i g₀) (by rw [sum_const_zero, hfull]; exact hsupply g₀)
+    have hne : i₁ ≠ i₀ := by rintro rfl; exact hc.ne' hx0
+    set A : ℝ := α i₀ g₀ * x i₁ g₀ ^ ρ i₀ / U₀
+    have hA : 0 < A := div_pos (mul_pos (hα i₀ g₀) (Real.rpow_pos_of_pos hc _)) hU₀
+    set K : ℝ := M.budget i₀ * A / (3 * ρ i₀)
+    have hK : 0 < K := div_pos (mul_pos (hbudget i₀) hA) (by positivity)
+    have hsmall : ∀ p : ℝ, 0 < p → ∀ C : ℝ, 0 < C → ∀ᶠ t in 𝓝[>] (0 : ℝ), t ^ p < C :=
+      fun p hp C hC =>
+        ((tendsto_id.mono_left nhdsWithin_le_nhds).rpow_const_nhds_zero hp).eventually
+          (gt_mem_nhds hC)
+    obtain ⟨t, ⟨ht0, ht⟩, htA, htK⟩ := ((show ∀ᶠ t in 𝓝[>] (0 : ℝ), t ∈ Set.Ioo 0 (1 / 2) from
+      Ioo_mem_nhdsGT (by norm_num)).and
+      ((hsmall _ hpos _ (one_div_pos.2 hA)).and
+        (hsmall _ (sub_pos.2 (hρ1 i₀)) _ (div_pos hK (hbudget i₁))))).exists
+    have h1t : 0 < 1 - t := by linarith
+    have hsmul : x i₁ - t • x i₁ = (1 - t) • x i₁ := by rw [sub_smul, one_smul]
+    have hu₁ : M.utility i₁ (x i₁ - t • x i₁) = (1 - t) * M.utility i₁ (x i₁) := by
+      rw [hsmul, hutil i₁, cesUtility_smul (fun g => (hα i₁ g).le) (hρ0 i₁) (hx.1.1 i₁) h1t]
+    have hz : ∀ g, 0 ≤ (t • x i₁) g := fun g => mul_nonneg ht0.le (hx.1.1 i₁ g)
+    obtain ⟨hu₀, hgain₀⟩ := hgain _ hz
+    have hx' := hx.update (b := x i₁ - t • x i₁) (fun g => hsmul ▸ mul_nonneg h1t.le (hx.1.1 i₁ g))
+      (hu₁ ▸ mul_pos h1t (hx.2 i₁)) fun g => by
+        have hle : Function.update x i₁ (x i₁ - t • x i₁) ≤ x :=
+          update_le_self_iff.2 (sub_le_self _ (smul_nonneg ht0.le fun g => hx.1.1 i₁ g))
+        exact (sum_le_sum fun j _ => hle j g).trans (hx.1.2 g)
+    have hy := hx'.update (b := x i₀ + t • x i₁) (fun g => add_nonneg (hx.1.1 i₀ g) (hz g)) hu₀
+      fun g => by
+        have hsum := congrFun (Fintype.sum_update_sub_add_eq x hne (t • x i₁)) g
+        simp only [Finset.sum_apply] at hsum
+        exact hsum ▸ hx.1.2 g
+    have hobj := isMaxOn_iff.1 hmax _ hy
+    rw [FisherMarket.eisenbergObjective_update, FisherMarket.eisenbergObjective_update,
+      Function.update_of_ne hne.symm, hu₁, Real.log_mul h1t.ne' (hx.2 i₁).ne'] at hobj
+    -- Loss bound `log (1 - t) ≥ -2 t` (as `t ≤ 1 / 2`) and gain bound `log (1 + s) ≥ 2 s / 3`
+    -- (as `s = A t ^ ρ₀ ≤ 1`).
+    have hloss : -(2 * t) ≤ Real.log (1 - t) := by
+      have := Real.one_sub_inv_le_log_of_pos h1t
+      have := inv_mul_cancel₀ h1t.ne'
+      nlinarith
+    have hs : α i₀ g₀ * (t • x i₁) g₀ ^ ρ i₀ / U₀ = A * t ^ ρ i₀ := by
+      rw [Pi.smul_apply, smul_eq_mul, Real.mul_rpow ht0.le hc.le]; ring
+    rw [hs] at hgain₀
+    have hs1 : A * t ^ ρ i₀ < 1 := (lt_div_iff₀' hA).1 htA
+    have htρ := Real.rpow_pos_of_pos ht0 (ρ i₀)
+    have hlog₀ := (div_le_div_of_nonneg_left (by positivity) (by positivity)
+      (by linarith : A * t ^ ρ i₀ + 2 ≤ 3)).trans (Real.le_log_one_add_of_nonneg (by positivity))
+    have hloss_lt : M.budget i₁ * t < K * t ^ ρ i₀ := calc
+      M.budget i₁ * t = M.budget i₁ * t ^ (1 - ρ i₀) * t ^ ρ i₀ := by
+        rw [mul_assoc, ← Real.rpow_add ht0, sub_add_cancel, Real.rpow_one]
+      _ < K * t ^ ρ i₀ := mul_lt_mul_of_pos_right ((lt_div_iff₀' (hbudget i₁)).1 htK) htρ
+    have hKt : M.budget i₀ / ρ i₀ * (2 * (A * t ^ ρ i₀) / 3) = 2 * K * t ^ ρ i₀ := by
+      simp only [K]; field_simp
+    have := mul_le_mul_of_nonneg_left hlog₀ (div_pos (hbudget i₀) hpos).le
+    have := mul_le_mul_of_nonneg_left hloss (hbudget i₁).le
+    linarith
+  · -- Good `g₀` has unused supply `δ > 0`; giving it to `i₀` strictly raises the objective.
+    set δ : ℝ := M.supply g₀ - ∑ i : I, x i g₀ with hδ_def
+    have hδ : 0 < δ := sub_pos.2 hslack
+    have hz : ∀ g, 0 ≤ (Pi.single g₀ δ : G → ℝ) g := fun g => by
+      by_cases hg : g = g₀ <;> simp [hg, hδ.le]
+    obtain ⟨hu₀, hgain₀⟩ := hgain _ hz
+    have hy := hx.update (b := x i₀ + Pi.single g₀ δ) (fun g => add_nonneg (hx.1.1 i₀ g) (hz g))
+        hu₀ fun g => by
+          have hsum := add_sum_erase univ (fun j => x j g) (mem_univ i₀)
+          rw [sum_apply_update_of_mem (mem_univ i₀) (fun _ (v : G → ℝ) => v g)]
+          rcases eq_or_ne g g₀ with rfl | hg
+          · simp only [Pi.add_apply, Pi.single_eq_same]
+            linarith
+          · simp only [Pi.add_apply, Pi.single_eq_of_ne hg, add_zero]
+            linarith [hx.1.2 g]
+    have hobj := isMaxOn_iff.1 hmax _ hy
+    rw [FisherMarket.eisenbergObjective_update] at hobj
+    rw [Pi.single_eq_same] at hgain₀
+    have := mul_pos (div_pos (hbudget i₀) hpos) (Real.log_pos (lt_add_of_pos_right 1
+      (div_pos (mul_pos (hα i₀ g₀) (Real.rpow_pos_of_pos hδ (ρ i₀))) hU₀)))
+    linarith
 
 /-- **Unconditional CES Fisher Market Equilibrium via Eisenberg's Program**
 ([CodenottiVaradarajan2007], Section 6.2, pp. 141–142): in any Fisher market with CES utilities
