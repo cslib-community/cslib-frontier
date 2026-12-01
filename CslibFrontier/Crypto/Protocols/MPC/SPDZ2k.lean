@@ -226,12 +226,12 @@ private theorem card_filter_range_pow_dvd {s j : ℕ} (hj : j ≤ s) :
   · intro d hd
     simp only [Finset.mem_filter, Finset.mem_range] at hd ⊢
     refine ⟨Finset.mem_univ _, ?_⟩
-    rw [ZMod.val_cast_of_lt hd.1]
-    exact hd.2
+    rw [ZMod.val_cast_of_lt hd.left]
+    exact hd.right
   · intro d₁ hd₁ d₂ hd₂ h
     simp only [Finset.mem_filter, Finset.mem_range] at hd₁ hd₂
     have hv := congrArg ZMod.val h
-    rwa [ZMod.val_cast_of_lt hd₁.1, ZMod.val_cast_of_lt hd₂.1] at hv
+    rwa [ZMod.val_cast_of_lt hd₁.left, ZMod.val_cast_of_lt hd₂.left] at hv
   · intro x hx
     simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx
     exact ⟨x.val, Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (ZMod.val_lt x), hx⟩,
@@ -274,12 +274,12 @@ theorem card_filter_mul_cast_eq_le (k s : ℕ) (L δ : ZMod (2 ^ (k + s))) :
   change F.card ≤ _
   by_cases hne : F.Nonempty
   · obtain ⟨α₀, hα₀, hmin⟩ := exists_min_val_mem hne
-    have hα₀_eq : L * (α₀.cast : ZMod (2 ^ (k + s))) = δ := (Finset.mem_filter.mp hα₀).2
+    have hα₀_eq : L * (α₀.cast : ZMod (2 ^ (k + s))) = δ := (Finset.mem_filter.mp hα₀).right
     let D' := (Finset.range (2 ^ s)).filter fun d => 2 ^ (k + s) ∣ L.val * d
     have hF_le : F.card ≤ D'.card := by
       refine Finset.card_le_card_of_injOn (fun α => α.val - α₀.val) ?_ ?_
       · intro α hα
-        have hα_eq : L * (α.cast : ZMod (2 ^ (k + s))) = δ := (Finset.mem_filter.mp hα).2
+        have hα_eq : L * (α.cast : ZMod (2 ^ (k + s))) = δ := (Finset.mem_filter.mp hα).right
         simp only [Finset.coe_filter, Finset.mem_range, Set.mem_ofPred_eq, D']
         refine ⟨by have := ZMod.val_lt α; omega, ?_⟩
         exact dvd_mul_sub_of_mul_cast_eq (hmin α hα) hα_eq hα₀_eq
@@ -302,11 +302,11 @@ theorem card_filter_mul_cast_eq_le (k s : ℕ) (L δ : ZMod (2 ^ (k + s))) :
       · have hle_one : D'.card ≤ 1 := by
           refine Finset.card_le_one.mpr fun d₁ hd₁ d₂ hd₂ => ?_
           simp only [Finset.mem_filter, Finset.mem_range, D'] at hd₁ hd₂
-          have hdvd₁ := pow_sub_factorization_dvd_of_pow_dvd_mul hL0 hd₁.2
-          have hdvd₂ := pow_sub_factorization_dvd_of_pow_dvd_mul hL0 hd₂.2
+          have hdvd₁ := pow_sub_factorization_dvd_of_pow_dvd_mul hL0 hd₁.right
+          have hdvd₂ := pow_sub_factorization_dvd_of_pow_dvd_mul hL0 hd₂.right
           have hs_le : 2 ^ s ≤ 2 ^ (k + s - w) := Nat.pow_le_pow_right (by omega) (by omega)
-          have hz₁ : d₁ = 0 := Nat.eq_zero_of_dvd_of_lt hdvd₁ (hd₁.1.trans_le hs_le)
-          have hz₂ : d₂ = 0 := Nat.eq_zero_of_dvd_of_lt hdvd₂ (hd₂.1.trans_le hs_le)
+          have hz₁ : d₁ = 0 := Nat.eq_zero_of_dvd_of_lt hdvd₁ (hd₁.left.trans_le hs_le)
+          have hz₂ : d₂ = 0 := Nat.eq_zero_of_dvd_of_lt hdvd₂ (hd₂.left.trans_le hs_le)
           exact hz₁.trans hz₂.symm
         exact hF_le.trans (hle_one.trans (Nat.le_add_right 1 _))
       · set m := w - k
@@ -314,8 +314,8 @@ theorem card_filter_mul_cast_eq_le (k s : ℕ) (L δ : ZMod (2 ^ (k + s))) :
         have hD'_sub : D' ⊆ (Finset.range (2 ^ s)).filter fun d => 2 ^ (s - m) ∣ d := by
           intro d hd
           simp only [Finset.mem_filter, Finset.mem_range, D'] at hd ⊢
-          refine ⟨hd.1, ?_⟩
-          have hdvd := pow_sub_factorization_dvd_of_pow_dvd_mul hL0 hd.2
+          refine ⟨hd.left, ?_⟩
+          have hdvd := pow_sub_factorization_dvd_of_pow_dvd_mul hL0 hd.right
           rwa [show k + s - w = s - m by omega] at hdvd
         have hD'_le : D'.card ≤ 2 ^ m := by
           calc D'.card ≤ ((Finset.range (2 ^ s)).filter fun d => 2 ^ (s - m) ∣ d).card :=
@@ -432,7 +432,7 @@ private theorem card_filter_linear_pow_dvd_le {k s : ℕ} {e : ZMod (2 ^ (k + s)
   by_cases hne : F.Nonempty
   · obtain ⟨χ₀, hχ₀, hmin⟩ := exists_min_val_mem hne
     have hχ₀_dvd : 2 ^ (k + t.val + 1) ∣ ((χ₀.cast : ZMod (2 ^ (k + s))) * e + R).val :=
-      (Finset.mem_filter.mp hχ₀).2
+      (Finset.mem_filter.mp hχ₀).right
     have hnot_k : ¬ 2 ^ k ∣ e.val := fun hd => he ((plaintextHom_eq_zero_iff_dvd e).mpr hd)
     have he0 : e.val ≠ 0 := fun hz => hnot_k (hz ▸ dvd_zero _)
     have hv_lt : e.val.factorization 2 < k := by
@@ -442,7 +442,7 @@ private theorem card_filter_linear_pow_dvd_le {k s : ℕ} {e : ZMod (2 ^ (k + s)
     have hdvd_diff : ∀ χ ∈ F, 2 ^ (t.val + 2) ∣ χ.val - χ₀.val := by
       intro χ hχ
       have hχ_dvd : 2 ^ (k + t.val + 1) ∣ ((χ.cast : ZMod (2 ^ (k + s))) * e + R).val :=
-        (Finset.mem_filter.mp hχ).2
+        (Finset.mem_filter.mp hχ).right
       set proj := ZMod.castHom hm_dvd_mod (ZMod (2 ^ (k + t.val + 1)))
       have hsub0 : proj (((χ.cast : ZMod (2 ^ (k + s))) - (χ₀.cast : ZMod (2 ^ (k + s)))) * e) =
           0 := by
@@ -503,11 +503,11 @@ theorem card_filter_batch_mul_cast_le {k s : ℕ} {err₀ : ZMod (2 ^ (k + s))}
     (herr₀ : plaintextHom k s err₀ ≠ 0) (R : ZMod (2 ^ (k + s)))
     (deltaShift : ZMod (2 ^ s) → ZMod (2 ^ (k + s))) :
     4 * #{p : ZMod (2 ^ s) × ZMod (2 ^ s) |
-        ((p.2.cast : ZMod (2 ^ (k + s))) * err₀ + R) * p.1.cast = deltaShift p.2} ≤
+        ((p.snd.cast : ZMod (2 ^ (k + s))) * err₀ + R) * p.fst.cast = deltaShift p.snd} ≤
       (s + 5) * 2 ^ s := by
   have hsum :
       #{p : ZMod (2 ^ s) × ZMod (2 ^ s) |
-          ((p.2.cast : ZMod (2 ^ (k + s))) * err₀ + R) * p.1.cast = deltaShift p.2} =
+          ((p.snd.cast : ZMod (2 ^ (k + s))) * err₀ + R) * p.fst.cast = deltaShift p.snd} =
         ∑ χ₀ : ZMod (2 ^ s),
           #{α : ZMod (2 ^ s) |
             ((χ₀.cast : ZMod (2 ^ (k + s))) * err₀ + R) * α.cast = deltaShift χ₀} := by
@@ -634,12 +634,12 @@ noncomputable def ringMacCheckSoundnessAdvGame (k s T : ℕ) {S : Type}
 `Equiv.piFinSuccAbove`. -/
 private def splitCoordEquiv (α : Type*) {T : ℕ} (l₀ : Fin T) :
     (Fin T → α) ≃ α × ({l : Fin T // l ≠ l₀} → α) where
-  toFun f := (f l₀, fun l => f l.1)
+  toFun f := (f l₀, fun l => f l.val)
   invFun | (x, rest), l => if h : l = l₀ then x else rest ⟨l, h⟩
   left_inv f := funext fun l => by
     by_cases h : l = l₀ <;> simp [h]
   right_inv := fun (x, rest) => by
-    refine Prod.ext (by simp) (funext fun l => by simp [l.2])
+    refine Prod.ext (by simp) (funext fun l => by simp [l.property])
 
 /-- **Concrete `(s + 5) / (4 * 2 ^ s)` SPDZ2k batch `MACCheck` soundness bound**
 ([CramerDamgardEscuderoSchollXing2018]): whenever at least one opened error `err l₀` alters the
@@ -655,7 +655,7 @@ theorem eval_ringMacCheckSoundnessGame_le {k s T : ℕ}
   obtain ⟨l₀, hl₀⟩ := herr
   let e : ZMod (2 ^ s) × (Fin T → ZMod (2 ^ s)) ≃
       ({l : Fin T // l ≠ l₀} → ZMod (2 ^ s)) × (ZMod (2 ^ s) × ZMod (2 ^ s)) :=
-    { toFun := fun (alpha, chi) => ((splitCoordEquiv _ l₀ chi).2, (alpha, chi l₀))
+    { toFun := fun (alpha, chi) => ((splitCoordEquiv _ l₀ chi).snd, (alpha, chi l₀))
       invFun := fun (rest, (alpha, χ₀)) => (alpha, (splitCoordEquiv _ l₀).symm (χ₀, rest))
       left_inv := fun (alpha, chi) => by
         ext1
@@ -664,8 +664,8 @@ theorem eval_ringMacCheckSoundnessGame_le {k s T : ℕ}
       right_inv := fun (rest, (alpha, χ₀)) => by
         ext1
         · ext l
-          change ((splitCoordEquiv _ l₀).symm (χ₀, rest)) l.1 = rest l
-          simp [splitCoordEquiv, l.2]
+          change ((splitCoordEquiv _ l₀).symm (χ₀, rest)) l.val = rest l
+          simp [splitCoordEquiv, l.property]
         · ext1
           · rfl
           · change ((splitCoordEquiv _ l₀).symm (χ₀, rest)) l₀ = χ₀
@@ -673,13 +673,13 @@ theorem eval_ringMacCheckSoundnessGame_le {k s T : ℕ}
   have hprod :
       (ProbComp.eval (ringMacCheckSoundnessGame k s T err deltaShift)) true =
         (PMF.uniformOfFintype (ZMod (2 ^ s) × (Fin T → ZMod (2 ^ s)))).toOuterMeasure
-          {p | (p.1.cast : ZMod (2 ^ (k + s))) *
-            (∑ l : Fin T, (p.2 l).cast * err l) = deltaShift p.2} := by
+          {p | (p.fst.cast : ZMod (2 ^ (k + s))) *
+            (∑ l : Fin T, (p.snd l).cast * err l) = deltaShift p.snd} := by
     have hmap :
         ProbComp.eval (ringMacCheckSoundnessGame k s T err deltaShift) =
           (PMF.uniformOfFintype (ZMod (2 ^ s) × (Fin T → ZMod (2 ^ s)))).map fun p =>
-            decide ((p.1.cast : ZMod (2 ^ (k + s))) *
-              (∑ l : Fin T, (p.2 l).cast * err l) = deltaShift p.2) := by
+            decide ((p.fst.cast : ZMod (2 ^ (k + s))) *
+              (∑ l : Fin T, (p.snd l).cast * err l) = deltaShift p.snd) := by
       simp only [ringMacCheckSoundnessGame, ProbComp.eval_bind, ProbComp.eval_uniform,
         ProbComp.eval_pure]
       change ((PMF.uniformOfFintype (ZMod (2 ^ s))).bind fun alpha =>
@@ -693,7 +693,7 @@ theorem eval_ringMacCheckSoundnessGame_le {k s T : ℕ}
     simp
   rw [hprod]
   let P := {p : ZMod (2 ^ s) × (Fin T → ZMod (2 ^ s)) |
-    (p.1.cast : ZMod (2 ^ (k + s))) * (∑ l : Fin T, (p.2 l).cast * err l) = deltaShift p.2}
+    (p.fst.cast : ZMod (2 ^ (k + s))) * (∑ l : Fin T, (p.snd l).cast * err l) = deltaShift p.snd}
   change (PMF.uniformOfFintype (ZMod (2 ^ s) × (Fin T → ZMod (2 ^ s)))).toOuterMeasure P ≤ _
   have hcond :
       (PMF.uniformOfFintype (ZMod (2 ^ s) × (Fin T → ZMod (2 ^ s)))).toOuterMeasure P ≤
@@ -710,7 +710,7 @@ theorem eval_ringMacCheckSoundnessGame_le {k s T : ℕ}
       have hsub :
           {q : ZMod (2 ^ s) × ZMod (2 ^ s) | e.symm (rest, q) ∈ P} ⊆
             {q : ZMod (2 ^ s) × ZMod (2 ^ s) |
-              ((q.2.cast : ZMod (2 ^ (k + s))) * err l₀ + R) * q.1.cast = δ q.2} := by
+              ((q.snd.cast : ZMod (2 ^ (k + s))) * err l₀ + R) * q.fst.cast = δ q.snd} := by
         intro ⟨alpha, χ₀⟩ hmem
         simp only [Set.mem_ofPred_eq, P] at hmem ⊢
         have hsum_split :
@@ -723,7 +723,7 @@ theorem eval_ringMacCheckSoundnessGame_le {k s T : ℕ}
           · simp [splitCoordEquiv]
           · rw [← Finset.filter_ne']
             refine Finset.sum_congr rfl fun l hl => ?_
-            have hne : l ≠ l₀ := (Finset.mem_filter.mp hl).2
+            have hne : l ≠ l₀ := (Finset.mem_filter.mp hl).right
             simp [splitCoordEquiv, hne]
         have hmem' : (alpha.cast : ZMod (2 ^ (k + s))) *
             (∑ l : Fin T, (((splitCoordEquiv _ l₀).symm (χ₀, rest) l).cast :
@@ -734,14 +734,14 @@ theorem eval_ringMacCheckSoundnessGame_le {k s T : ℕ}
       have hdiv := PMF.toOuterMeasure_uniformOfFintype_le_div
         (α := ZMod (2 ^ s) × ZMod (2 ^ s))
         (P := fun q : ZMod (2 ^ s) × ZMod (2 ^ s) =>
-          ((q.2.cast : ZMod (2 ^ (k + s))) * err l₀ + R) * q.1.cast = δ q.2)
+          ((q.snd.cast : ZMod (2 ^ (k + s))) * err l₀ + R) * q.fst.cast = δ q.snd)
         (A := s + 5) (B := 4 * 2 ^ s) (by positivity) ?_
       · simpa only [Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using hdiv
       · rw [Fintype.card_prod, ZMod.card]
         calc (4 * 2 ^ s) * #{q : ZMod (2 ^ s) × ZMod (2 ^ s) |
-              ((q.2.cast : ZMod (2 ^ (k + s))) * err l₀ + R) * q.1.cast = δ q.2}
+              ((q.snd.cast : ZMod (2 ^ (k + s))) * err l₀ + R) * q.fst.cast = δ q.snd}
             = 2 ^ s * (4 * #{q : ZMod (2 ^ s) × ZMod (2 ^ s) |
-                ((q.2.cast : ZMod (2 ^ (k + s))) * err l₀ + R) * q.1.cast = δ q.2}) := by
+                ((q.snd.cast : ZMod (2 ^ (k + s))) * err l₀ + R) * q.fst.cast = δ q.snd}) := by
               ring
           _ ≤ 2 ^ s * ((s + 5) * 2 ^ s) :=
               Nat.mul_le_mul_left (2 ^ s) (card_filter_batch_mul_cast_le hl₀ R δ)

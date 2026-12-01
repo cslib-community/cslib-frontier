@@ -80,7 +80,7 @@ theorem linear_ops_correct :
       lin.Valid (testKey.cast : ZMod (2 ^ (4 + 4))) := by
   refine ⟨by decide, ?_⟩
   exact AuthShare.Valid.addConst 2
-    ((AuthShare.Valid.smul 3 all_shares_valid.1).sub all_shares_valid.2.1)
+    ((AuthShare.Valid.smul 3 all_shares_valid.left).sub all_shares_valid.right.left)
 
 /-- Carry-shifted Beaver product share `sc'` matching `authC` modulo `16` (`42 + 48 = 90`,
 with MAC share `100 + 11 * 48 ≡ 116 (mod 256)`). -/
@@ -109,7 +109,8 @@ theorem mulOnline_carry_tolerant :
       ((authX - authA).secret + 16) ((authY - authB).secret + 32)
       (by decide) (by decide) (by decide)
   refine ⟨hmul, ?_, AuthShare.Valid.mulOnline ((authX - authA).secret + 16)
-    ((authY - authB).secret + 32) all_shares_valid.2.2.1 all_shares_valid.2.2.2.1 hsc'⟩
+    ((authY - authB).secret + 32) all_shares_valid.right.right.left
+    all_shares_valid.right.right.right.left hsc'⟩
   rw [hmul]
   decide
 
@@ -157,7 +158,7 @@ theorem high_bit_errors_boundary :
   have h := card_filter_mul_cast_eq_half (k := 4) (s := 4) (by omega) (by omega)
   have he : ((2 ^ (4 + 4 - 1) : ℕ) : ZMod (2 ^ (4 + 4))) = 128 := by decide
   rw [he] at h
-  exact ⟨by decide, h.1, h.2⟩
+  exact ⟨by decide, h.left, h.right⟩
 
 /-! ### 3. Sharp batch `MACCheck` soundness and authentic residual bridge -/
 
@@ -166,12 +167,12 @@ with `err₀ = 8`, `R = 0`, and the optimal adaptive shift `δ(χ₀) = 0`, exac
 satisfy `(χ₀.cast * 8) * α.cast = 0 (mod 256)`, matching `4 * 36 = (4 + 5) * 16` with equality. -/
 theorem batch_bound_sharp_witness :
     #{p : ZMod 16 × ZMod 16 |
-        ((p.2.cast : ZMod 256) * 8 + 0) * p.1.cast = 0} = 36 ∧
+        ((p.snd.cast : ZMod 256) * 8 + 0) * p.fst.cast = 0} = 36 ∧
       4 * #{p : ZMod 16 × ZMod 16 |
-        ((p.2.cast : ZMod 256) * 8 + 0) * p.1.cast = 0} = (4 + 5) * 2 ^ 4 := by
+        ((p.snd.cast : ZMod 256) * 8 + 0) * p.fst.cast = 0} = (4 + 5) * 2 ^ 4 := by
   have h36 :
       #{p : ZMod 16 × ZMod 16 |
-          ((p.2.cast : ZMod 256) * 8 + 0) * p.1.cast = 0} = 36 := by
+          ((p.snd.cast : ZMod 256) * 8 + 0) * p.fst.cast = 0} = 36 := by
     decide
   exact ⟨h36, by rw [h36]; norm_num⟩
 
@@ -242,11 +243,11 @@ theorem forgedAuthenticInp_sound :
         sum_keyShare := by simp [Fin.sum_univ_two, forgedAuthenticInp]
         valid_shares := fun l => by
           fin_cases l
-          · have hv := all_shares_valid.1
+          · have hv := all_shares_valid.left
             simp only [AuthShare.Valid, AuthShare.macSum, AuthShare.secret, Fin.sum_univ_two,
               Matrix.cons_val_zero, Matrix.cons_val_one, shares] at hv ⊢
             linear_combination hv
-          · have hv := all_shares_valid.2.1
+          · have hv := all_shares_valid.right.left
             simp only [AuthShare.Valid, AuthShare.macSum, AuthShare.secret, Fin.sum_univ_two,
               Matrix.cons_val_zero, Matrix.cons_val_one, shares] at hv ⊢
             linear_combination hv }
