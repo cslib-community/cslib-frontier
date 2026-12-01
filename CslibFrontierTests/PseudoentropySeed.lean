@@ -76,15 +76,15 @@ example : ∃ common, EntropyGrid.PaddingBounds paddedSeed (fun _ => 0) (fun _ =
 example : paddedSeed.evaluate 7 [] = ([], false) := rfl
 
 -- The complete seed/output experiment is efficient under its ordinary pair encoding.
-example : IsPPTOn encUnary (encPair (encPair encBits encBool) encBits)
+example : IsPPTOn encUnary (encProd (encProd encBits encBool) encBits)
     paddedSeed.sampleWithSeed := by ppt
 
 -- Captured input and an alternative input encoding compose through the same certificate.
-example : IsPPTOn (encPair encBool encUnary) (encPair (encPair encBits encBool) encBits)
+example : IsPPTOn (encProd encBool encUnary) (encProd (encProd encBits encBool) encBits)
     (fun input : Bool × ℕ => paddedSeed.sampleWithSeed input.2) := by ppt
 
 -- An explicit bind spells the same sampler without a specialized tactic syntax rule.
-example : IsPPTOn encUnary (encPair (encPair encBits encBool) encBits)
+example : IsPPTOn encUnary (encProd (encProd encBits encBool) encBits)
     (fun n => BitString.sampleList (n + 1) >>= fun bits =>
       pure (([], bits.headD false), bits)) := by
   ppt
@@ -193,7 +193,7 @@ example :
 example : ComputableInPolyTime
     (fun p : (ℕ × ℕ) × List Bool => EntropyGrid.amplifiedGenerate p.1.1 (p.1.1 + 1)
       0 2 (p.1.1 + 4) p.1.2 (fun bits => ([], bits.headD false)) p.2)
-    (encPair (encPair encUnary encUnary) encBits) encBits :=
+    (encProd (encProd encUnary encUnary) encBits) encBits :=
   EntropyGrid.isPolyTime_amplifiedGenerate paddedSeed
     (observationBound := fun _ => 0) (densityBound := fun _ => 2) (common := fun n => n + 4)
     (by fun_prop) (by fun_prop) (by fun_prop)
@@ -201,7 +201,7 @@ example : ComputableInPolyTime
 example : ComputableInPolyTime
     (fun p : ℕ × List Bool => EntropyGrid.combinedGenerate p.1 (p.1 + 1)
       0 2 (p.1 + 4) (fun bits => ([], bits.headD false)) p.2)
-    (encPair encUnary encBits) encBits :=
+    (encProd encUnary encBits) encBits :=
   EntropyGrid.isPolyTime_combinedGenerate paddedSeed
     (observationBound := fun _ => 0) (densityBound := fun _ => 2) (common := fun n => n + 4)
     (by fun_prop) (by fun_prop) (by fun_prop)

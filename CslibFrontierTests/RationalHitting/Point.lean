@@ -83,19 +83,19 @@ example : ((ExecutableGenerator.atPoint 0 1 0 ![1, 1, 1]).map encodeTuple).toLis
 
 example :
     ComputableInPolyTime (fun p : ℕ × ℕ => pointWordOfTables (liftRows p.1 p.2 p.1 p.2 p.1 p.2 p.1))
-      (encPair encUnary encUnary) encBits := by
+      (encProd encUnary encUnary) encBits := by
   fun_prop
 
 example :
     ComputableInPolyTime
       (fun p : ℕ × ℕ => pointWordsOfTables (liftRows p.1 p.2 p.1 p.2 p.1 p.2 p.1))
-      (encPair encUnary encUnary) (encList encBits) := by
+      (encProd encUnary encUnary) (encList encBits) := by
   fun_prop
 
 example :
     ComputableInPolyTime
       (fun p : ℕ × ℕ => pointWord p.1 p.2 p.1 p.2 p.1 p.2 p.1)
-      (encPair encUnary encUnary) encBits := by
+      (encProd encUnary encUnary) encBits := by
   fun_prop
 
 end CslibFrontierTests.RationalHitting.Point

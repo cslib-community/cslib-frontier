@@ -36,7 +36,7 @@ example : ∃ c d : ℕ, ∀ n, (encList encBits (shortMembers unary n)).length 
 -- `unary` on short words gives the right answer on every input.
 open Classical in
 example : ∃ (F : List Bool × List (List Bool) → Bool) (q : Polynomial ℕ),
-    ComputableInPolyTime F (encPair encBits (encList encBits)) encBool ∧
+    ComputableInPolyTime F (encProd encBits (encList encBits)) encBool ∧
       ∀ w, F (w, shortMembers unary (q.eval w.length)) = decide (w ∈ unary) := by
   obtain ⟨F, q, hF, hFS⟩ := (computableInPolyTimeWithOracle_mem unary).exists_listOracle_bool
   refine ⟨F, q, hF, fun w => hFS w _ fun v hv => ?_⟩

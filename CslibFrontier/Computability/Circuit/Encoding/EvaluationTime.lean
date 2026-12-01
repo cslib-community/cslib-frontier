@@ -104,7 +104,7 @@ protected theorem computableInPolyTime_evalCode (I : Interpretation σ U) (d : U
   refine ComputableInPolyTime.foldl_of_bounded_growth hgates hx
     (polyTime_step (eOp := eOp) (eU := eU) I d) (growth := 2 * bound + 1) fun _ _ => ?_
   simp only [evalCodeStep, encList_append, encList_cons, encList_nil, List.append_nil,
-    List.length_append, length_frame]
+    List.length_append, length_delimit]
   exact Nat.add_le_add_left (Nat.add_le_add_right (Nat.mul_le_mul_left 2
     (Finset.le_sup (f := fun u : U => (eU u).length) (Finset.mem_univ _))) 1) _
 

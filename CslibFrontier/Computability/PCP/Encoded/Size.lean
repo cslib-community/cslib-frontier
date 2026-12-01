@@ -28,7 +28,7 @@ size bounded by their vertex and edge counts together with the descriptor length
 * [I. Dinur, *The PCP theorem by gap amplification*][Dinur2007]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PCP.Encoded
 
@@ -40,8 +40,8 @@ variable {C : Type} (enc : C ↪ List Bool)
 theorem Edge.length_encoding (edge : Edge C) :
     (Edge.encoding enc edge).length =
       2 * edge.src + 2 * edge.dst + (enc edge.constraint).length + 2 := by
-  change (encPair encUnary (encPair encUnary enc) (edge.src, edge.dst, edge.constraint)).length = _
-  simp only [length_encPair, encUnary_apply, List.length_replicate]
+  change (encProd encUnary (encProd encUnary enc) (edge.src, edge.dst, edge.constraint)).length = _
+  simp only [length_encProd, encUnary_apply, List.length_replicate]
   ring
 
 /-- Each edge receives an outer list frame, and the declared vertex count its own unary frame. -/
@@ -49,8 +49,8 @@ theorem Graph.length_encoding (g : Graph C) :
     (Graph.encoding enc g).length = 2 * g.vertices + 1 +
       (g.edges.map fun edge =>
         4 * edge.src + 4 * edge.dst + 2 * (enc edge.constraint).length + 5).sum := by
-  change (encPair encUnary (encList (Edge.encoding enc)) (g.vertices, g.edges)).length = _
-  simp only [length_encPair, encUnary_apply, List.length_replicate, length_encList,
+  change (encProd encUnary (encList (Edge.encoding enc)) (g.vertices, g.edges)).length = _
+  simp only [length_encProd, encUnary_apply, List.length_replicate, length_encList,
     Edge.length_encoding]
   congr 3 with edge : 1
   ring
@@ -67,8 +67,8 @@ theorem Graph.WellFormed.length_encoding_le {g : Graph C} (hg : g.WellFormed) (b
     have hdesc := hbound edge hedge
     lia
   have hlist := length_encList_le (Edge.encoding enc) g.edges he
-  change (encPair encUnary (encList (Edge.encoding enc)) (g.vertices, g.edges)).length ≤ _
-  simp only [length_encPair, encUnary_apply, List.length_replicate]
+  change (encProd encUnary (encList (Edge.encoding enc)) (g.vertices, g.edges)).length ≤ _
+  simp only [length_encProd, encUnary_apply, List.length_replicate]
   nlinarith
 
 end Cslib.PCP.Encoded

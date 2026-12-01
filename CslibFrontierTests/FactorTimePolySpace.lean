@@ -67,7 +67,7 @@ example : ∃ e : ℕ, ComputableInO
         (snd encNat encBits) fun _ => hpos)
       (.const 2) (K := fun p : List Bool × Bool => 2 ^ p.1.length) (B := fun p => p.1.length)
       (fun _ => hpos)
-      (PolyBounded.self.mono fun p => by simp only [length_encPair, encBits_apply]; omega)
+      (PolyBounded.self.mono fun p => by simp only [length_encProd, encBits_apply]; omega)
       (fun _ _ _ => by simp only [hRun, le_rfl])
       (fun _ _ _ => by simp only [encBits_apply, hRun, le_rfl])).snd
     fun _ _ _ => le_rfl).computableInO

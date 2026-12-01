@@ -353,7 +353,10 @@ end DisputeWheel
 
 /-! ### Cycle extraction helper (reusing `Cslib.FunctionalGraph`) -/
 
-private theorem exists_disputeWheel_of_step {V α : Type*} [Fintype V] [DecidableEq V]
+/-- Builds a dispute wheel from a self-map `step` on a finite nonempty type of spokes: each spoke
+`a` has a node `nodeOf a` permitting its pivot `pivotOf a` and strictly preferring the nonempty rim
+`rimOf a` followed by the pivot of `step a`. The wheel runs along a cycle of `step`. -/
+theorem exists_disputeWheel_of_step {V α : Type*} [Fintype V] [DecidableEq V]
     [Finite α] [Nonempty α] {S : SPP V}
     (nodeOf : α → V) (pivotOf : α → List V) (step : α → α) (rimOf : α → List V)
     (hpiv : ∀ a, S.permitted (nodeOf a) (pivotOf a))

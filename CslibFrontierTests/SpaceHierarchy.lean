@@ -28,7 +28,7 @@ example (d : Desc) (x : List ℕ) (t : ℕ) : budgetedUniversal (d, x, t, 0) = (
     | succ i ih =>
       rw [Function.iterate_succ_apply', ih, budgetStep]
       split_ifs with hb
-      · rw [eCfg_apply, length_encPair] at hb
+      · rw [eCfg_apply, length_encProd] at hb
         omega
       · rfl
   simp only [budgetedUniversal, h]
@@ -71,20 +71,20 @@ example (b : Bool) (x : List Bool) :
 `(n + 1) ^ 2` answers `!b`, so its problem is neither empty nor everything. -/
 example (b : Bool) (pad : List Bool)
     (hpad : 2 ^ 2 ^ (eDesc (desc unitNum eBit (answer b))).length ≤ pad.length) :
-    spaceDiagonal (fun n => (n + 1) ^ 2) (frame (eDesc (desc unitNum eBit (answer b))) ++ pad) =
+    spaceDiagonal (fun n => (n + 1) ^ 2) (delimit (eDesc (desc unitNum eBit (answer b))) ++ pad) =
       !b := by
   have hD : 2 ≤ (eDesc (desc unitNum eBit (answer b))).length := by
-    simp only [eDesc_apply, length_encPair]
+    simp only [eDesc_apply, length_encProd]
     omega
-  have hlen : (frame (eDesc (desc unitNum eBit (answer b))) ++ pad).length =
+  have hlen : (delimit (eDesc (desc unitNum eBit (answer b))) ++ pad).length =
       2 * (eDesc (desc unitNum eBit (answer b))).length + 1 + pad.length := by
-    rw [List.length_append, length_frame]
-  obtain ⟨hhalt, hout⟩ := runFrom_answer b (frame (eDesc (desc unitNum eBit (answer b))) ++ pad)
-    (t := 2 ^ ((frame (eDesc (desc unitNum eBit (answer b))) ++ pad).length + 1) ^ 2)
+    rw [List.length_append, length_delimit]
+  obtain ⟨hhalt, hout⟩ := runFrom_answer b (delimit (eDesc (desc unitNum eBit (answer b))) ++ pad)
+    (t := 2 ^ ((delimit (eDesc (desc unitNum eBit (answer b))) ++ pad).length + 1) ^ 2)
     Nat.one_le_two_pow
-  refine spaceDiagonal_desc unitNum (answer b) pad _ (Diagonal.tinyDesc_frame_append hpad) ?_
+  refine spaceDiagonal_desc unitNum (answer b) pad _ (Diagonal.tinyDesc_delimit_append hpad) ?_
     hhalt hout
-  have hn := length_encNat_le ((List.map eBit (frame (eDesc (desc unitNum eBit
+  have hn := length_encNat_le ((List.map eBit (delimit (eDesc (desc unitNum eBit
     (answer b))) ++ pad)).length + 1)
   simp only [cfgSpace, simSpace, List.length_map, hlen] at hn ⊢
   change _ + 3 * (2 * (eDesc (desc unitNum eBit (answer b))).length + 5) * 2 *
@@ -93,10 +93,10 @@ example (b : Bool) (pad : List Bool)
   nlinarith
 
 /-- A tiny description: one framed bit followed by enough padding. -/
-example : Diagonal.tinyDesc (frame [true] ++ List.replicate 16 false) = true := by decide
+example : Diagonal.tinyDesc (delimit [true] ++ List.replicate 16 false) = true := by decide
 
 /-- A description that is not tiny: the padding is too short. -/
-example : Diagonal.tinyDesc (frame [true, false] ++ List.replicate 2 false) = false := by decide
+example : Diagonal.tinyDesc (delimit [true, false] ++ List.replicate 2 false) = false := by decide
 
 /-! ### The space hierarchy theorem on concrete bounds -/
 

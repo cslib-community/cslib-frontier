@@ -19,7 +19,7 @@ open Turing.MultiTapeTM
 example : (5 : ℚ) / 7 - 45 / 64 > 1 / (2 * (7 : ℚ) ^ 2) := by norm_num
 
 example : ComputableInPolyTime (fun p : ℕ × ℕ => Rat.recoverDyadic p.1 p.2)
-      (encPair encNat encNat) (encOption encRat) ∧
+      (encProd encNat encNat) (encOption encRat) ∧
     (Rat.recoverDyadic 7 45).map (fun q => (q.num, q.den)) = some (5, 7) := by
   refine ⟨Rat.recoverDyadic_polyTime, ?_⟩
   let q : ℚ := ⟨5, 7, by decide, by decide⟩
@@ -56,7 +56,7 @@ example : (3 * 16 / 4 : ℕ) = 4 * 16 / 5 := by decide
 example : Nat.clog 2 (5 ^ 2) = 5 ∧ 2 * Nat.clog 2 5 = 6 := by decide
 
 example : ComputableInPolyTime (fun p : ℕ × ℕ => Rat.recoverDyadicLogSq p.1 p.2)
-      (encPair encNat encNat) (encOption encRat) ∧
+      (encProd encNat encNat) (encOption encRat) ∧
     (Rat.recoverDyadicLogSq 5 12).map (fun q => (q.num, q.den)) = some (2, 5) := by
   refine ⟨Rat.recoverDyadicLogSq_polyTime, ?_⟩
   let q : ℚ := ⟨2, 5, by decide, by decide⟩

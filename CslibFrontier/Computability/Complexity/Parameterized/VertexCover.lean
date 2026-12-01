@@ -273,7 +273,7 @@ private theorem length_encList_branchStep_le (G : Graph) (C : List ℕ) (b : Boo
       calc (encNat w).length
           ≤ (encList encNat G.vertices).length := length_le_encList_of_mem encNat hw
         _ ≤ (encGraph G).length := by rw [encGraph_apply, length_encPair]; dsimp only; omega
-    simp only [hstep, encList_cons, List.length_append, length_frame]
+    simp only [hstep, encList_cons, List.length_append, length_delimit]
     omega
   · simp only [branchStep, h, ↓reduceIte]
     omega

@@ -441,7 +441,7 @@ lemma countdownStackSpec_stateBound (a i : ℕ) (hi : i ≤ countdownStackSpec.r
     omega
   have H_mul2 : (a + 1) * (2 * (a + 1) + 1) = 2 * (a + 1)^2 + (a + 1) := by ring
   rw [H_mul2] at hlen_stack
-  simp only [encStackSearchState_apply, length_encPair]
+  simp only [encStackSearchState_apply, length_encProd]
   have hctx : ((encFinEnum Unit) ((countdownStackSpec.step (fun _ => 1))^[i]
     (countdownStackSpec.initState a)).ctx).length ≤ 10 := by
     have h := length_encFinEnum_lt ((countdownStackSpec.step (fun _ => 1))^[i]

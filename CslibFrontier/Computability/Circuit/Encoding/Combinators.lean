@@ -1319,7 +1319,7 @@ theorem computableInPolyTime_ofFn_unary {α β : Type}
           ((List.range (k a)).map fun j => encPair enc encUnary (a, j)) :=
         List.ext_getElem (by simp) fun j hj₁ hj₂ => by simp [encWithFinUnary]
       simpa only [encList, Function.Embedding.coeFn_mk, List.flatMap_map, Function.comp_def]
-        using congrArg (List.flatMap frame) hm
+        using congrArg (List.flatMap delimit) hm
   simpa only [Function.comp_def, List.map_map, List.ofFn_eq_map] using hf.map.comp hfin
 
 /-- Emit the code of a typed `Circuit.wiring` from unary output arity and binary wire indices. -/

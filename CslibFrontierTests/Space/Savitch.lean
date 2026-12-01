@@ -82,9 +82,9 @@ example : ComputableInPolySpace
     (fun n : ℕ => reach (fun u v => decide (u = v)) 1 n [false] [true]) encUnary encBool := by
   have hedge : ComputableInPolyTime
       (fun q : (List Bool × List Bool) × ℕ => decide (q.1.1 = q.1.2))
-      (encPair (encPair encBits encBits) encUnary) encBool :=
+      (encProd (encProd encBits encBits) encUnary) encBool :=
     (ComputableInDegree.eqWords.comp
-      (ComputableInDegree.fst (encPair encBits encBits) encUnary)).computableInPolyTime
+      (ComputableInDegree.fst (encProd encBits encBits) encUnary)).computableInPolyTime
   exact ComputableInPolySpace.reach (edge := fun _ u v => decide (u = v))
     (.of_polyTime (.const 1)) (.of_polyTime .id') (.of_polyTime (.const [false]))
     (.of_polyTime (.const [true])) (.of_polyTime hedge) fun _ => ⟨rfl, rfl⟩

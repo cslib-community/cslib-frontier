@@ -182,7 +182,7 @@ private def residueGroups : CyclicGroupFamily where
       computableInPolyTime_modulus).encoding_comp
   computableInPolyTime_add := by
     have hp := ComputableInPolyTime.id'
-      (encIn := encPair encModulus (encPair encBits encBits))
+      (encIn := encProd encModulus (encProd encBits encBits))
     exact (ComputableInPolyTime.binary_mod'
       (ComputableInPolyTime.binary_add'
         (Decoder.nat.computableInPolyTime.comp hp.snd'.fst')
@@ -190,7 +190,7 @@ private def residueGroups : CyclicGroupFamily where
       (computableInPolyTime_modulus.comp hp.fst')).encoding_comp
   computableInPolyTime_smul := by
     have hp := ComputableInPolyTime.id'
-      (encIn := encPair encModulus (encPair encNat encBits))
+      (encIn := encProd encModulus (encProd encNat encBits))
     exact (ComputableInPolyTime.binary_mod'
       (ComputableInPolyTime.binary_mul' hp.snd'.fst'
         (Decoder.nat.computableInPolyTime.comp hp.snd'.snd'))

@@ -66,7 +66,7 @@ example : Schedule.subCoinsWords (spec₁ := otSpec Unit) (Coins₂ := fun _ _ =
 example : Schedule.encComposedCoins (spec₁ := otSpec Unit) (Coins₂ := fun _ _ => List Bool)
     (Coins₁ := fun _ => List Bool) (sc₁ := seqBatchOTSchedule 2 Unit) (i := 0) encBits
     (fun _ _ => encBits) ([true, true], fun _ _ => [true], fun _ _ => [false], ()) =
-      encPair encBits (encList encBits) ([true, true], [[true], [false]]) := by
+      encProd encBits (encList encBits) ([true, true], [[true], [false]]) := by
   decide
 
 /-! ### Received words along the operations of `Schedule.compose` -/

@@ -29,11 +29,11 @@ For a function `f` the advice for the bound `N` is the encoded list
 `encList (encPair encBits encBits) A`, where `A !! m` is the pair of codes
 (`Cslib.Circuits.Boolean.evalPrefix`) of two small circuits at input length `m`, for every
 `m < 2 * B + N + 1` with `B` a bound on the length of `f x` for `|x| ≤ N`. The first circuit
-decides the language of `frame (replicate j true) ++ x` with `(f x)[j] = true`, and the second the
+decides the language of `delimit (replicate j true) ++ x` with `(f x)[j] = true`, and the second the
 language of those words with `j < |f x|`; both languages are in `PSPACE` and so, by the
 hypothesis, have polynomial-size circuits. The evaluator `G (w, x)` decodes the list `A` from
 `w`, computes the length of `f x` as the number of `j` for which the second circuit accepts
-`frame (replicate j true) ++ x`, and then reads the bits of `f x` from the first circuit, running
+`delimit (replicate j true) ++ x`, and then reads the bits of `f x` from the first circuit, running
 every circuit with the polynomial-time circuit evaluator `circuitEvalLanguage`. The evaluator is
 total, whatever the advice.
 
@@ -61,14 +61,14 @@ open Turing.MultiTapeTM Cslib.Circuits Cslib.Circuits.Boolean
 private def decAdvice : Decoder (encList (encPair encBits encBits)) :=
   Decoder.list (Decoder.pair Decoder.bits Decoder.bits)
 
-/-- The word `frame (replicate j true) ++ x`, of length `2 j + 1 + |x|`, that selects the `j`-th
+/-- The word `delimit (replicate j true) ++ x`, of length `2 j + 1 + |x|`, that selects the `j`-th
 output bit of a function on the input `x`. -/
 private def queryWord (j : ℕ) (x : List Bool) : List Bool :=
-  frame (List.replicate j true) ++ x
+  delimit (List.replicate j true) ++ x
 
 private theorem length_queryWord (j : ℕ) (x : List Bool) :
     (queryWord j x).length = 2 * j + 1 + x.length := by
-  simp only [queryWord, List.length_append, length_frame, List.length_replicate]
+  simp only [queryWord, List.length_append, length_delimit, List.length_replicate]
 
 private theorem undelimit_queryWord (j : ℕ) (x : List Bool) :
     undelimit (queryWord j x) = List.replicate j true :=
@@ -113,7 +113,7 @@ private theorem adviceEval_computable {E : List Bool → Bool}
       (encPair (encPair encBits encBits) encUnary) encBits := (snd _ _).comp (fst _ _)
   have hq : ComputableInPolyTime (fun q : (List Bool × List Bool) × ℕ => queryWord q.2 q.1.2)
       (encPair (encPair encBits encBits) encUnary) encBits :=
-    bitsAppend (ComputableInPolyTime.frame.comp hrep) hx
+    bitsAppend (ComputableInPolyTime.delimit.comp hrep) hx
   have hA' : ComputableInPolyTime
       (fun q : (List Bool × List Bool) × ℕ => decAdvice.decode q.1.1)
       (encPair (encPair encBits encBits) encUnary) (encList (encPair encBits encBits)) :=
@@ -199,12 +199,12 @@ private theorem adviceEval_encList (E : List Bool → Bool) (A : List (List Bool
 
 /-! ### Languages of the bits and of the length of a function -/
 
-/-- The bit of `f x` selected by a query word `frame (replicate j true) ++ x`. -/
+/-- The bit of `f x` selected by a query word `delimit (replicate j true) ++ x`. -/
 private def outputBit (f : List Bool → List Bool) (y : List Bool) : Bool :=
   (f (dropDelimited y)).getD (undelimit y).length false
 
 /-- Whether the length of `f x` exceeds the index `j` of a query word
-`frame (replicate j true) ++ x`. -/
+`delimit (replicate j true) ++ x`. -/
 private def outputLong (f : List Bool → List Bool) (y : List Bool) : Bool :=
   decide ((f (dropDelimited y)).drop (undelimit y).length ≠ [])
 
@@ -315,7 +315,7 @@ theorem exists_adviceEval_of_PSPACE_subset_PPoly
         length_evalPrefix_le_of_le hm.le (Cb m) hrb
       have hl : (evalPrefix (Cl m)).length ≤ bb N :=
         length_evalPrefix_le_of_le hm.le (Cl m) hrl
-      simp only [encPair_apply, encBits_apply, List.length_append, length_frame]
+      simp only [encPair_apply, encBits_apply, List.length_append, length_delimit]
       omega
   · -- the advice computes `f x`
     have hg : (f x).length ≤ q.eval N := by

@@ -47,6 +47,8 @@ systems].
   `Cslib.Logic.BooleanClone.cloneF2Inf_subset_iff`: generator characterizations of `cloneF6Inf`
   and `cloneF2Inf`.
 * `Cslib.Logic.BooleanClone.mem_cloneP6_iff_conj`: semantic normal form for `cloneP6`.
+* `Cslib.Logic.BooleanClone.mem_cloneS6_iff_disj`: semantic normal form for `cloneS6`, obtained
+  from `mem_cloneP6_iff_conj` by duality (`conj_dualFun_iff_disj`).
 * `Cslib.Logic.BooleanClone.post_six_class_separation`: every positive-arity Boolean clone
   containing none of `cloneD2`, `cloneF6Inf`, and `cloneF2Inf` is contained in `cloneL1`,
   `cloneP6`, or `cloneS6`.
@@ -590,6 +592,27 @@ theorem mem_cloneP6_iff_conj {n : ℕ} (hn : 0 < n) (f : (Fin n → Bool) → Bo
       simp only [Bool.and_eq_true, decide_eq_true_eq]
       exact ⟨fun h ↦ ⟨fun i hi ↦ (h i hi).1, fun i hi ↦ (h i hi).2⟩,
         fun ⟨ha, hb⟩ i hi ↦ ⟨ha i hi, hb i hi⟩⟩
+
+/-- Boolean duality exchanges the normal forms of `cloneP6` and `cloneS6`: `dualFun f` is
+identically `false` or a conjunction of coordinates iff `f` is identically `true` or a
+disjunction of the same coordinates. -/
+theorem conj_dualFun_iff_disj {n : ℕ} (f : (Fin n → Bool) → Bool) :
+    ((∀ a, dualFun f a = false) ∨
+      ∃ S : Finset (Fin n), ∀ a, dualFun f a = decide (∀ i ∈ S, a i = true)) ↔
+      (∀ a, f a = true) ∨ ∃ S : Finset (Fin n), ∀ a, f a = decide (∃ i ∈ S, a i = true) := by
+  have hneg : ∀ p : (Fin n → Bool) → Prop, (∀ a, p a) ↔ ∀ a : Fin n → Bool, p fun i ↦ !a i :=
+    fun p ↦ ⟨fun h _ ↦ h _, fun h a ↦ by simpa using h fun i ↦ !a i⟩
+  refine or_congr ((hneg _).trans (forall_congr' fun a ↦ ?_))
+    (exists_congr fun S ↦ (hneg _).trans (forall_congr' fun a ↦ ?_)) <;>
+    simp only [dualFun, Bool.not_not] <;> cases f a <;> simp
+
+/-- Semantic normal form for `cloneS6`: every `f ∈ cloneS6` is either identically `true` or a
+disjunction of a subset of coordinates. -/
+theorem mem_cloneS6_iff_disj {n : ℕ} (hn : 0 < n) (f : (Fin n → Bool) → Bool) :
+    f ∈ cloneS6.operations n ↔
+      (∀ a, f a = true) ∨ ∃ S : Finset (Fin n), ∀ a, f a = decide (∃ i ∈ S, a i = true) := by
+  rw [← dualClone_cloneP6]
+  exact (mem_cloneP6_iff_conj hn _).trans (conj_dualFun_iff_disj f)
 
 private theorem subset_cloneP6_of_and_of_not_f6 (C : BooleanClone)
     (hand : andOp ∈ C.operations 2) (hf6 : f6Op ∉ C.operations 3) :

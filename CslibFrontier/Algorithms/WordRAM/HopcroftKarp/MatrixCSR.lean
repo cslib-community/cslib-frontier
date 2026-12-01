@@ -9,11 +9,10 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.Layout
 import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.Internal
-import CslibFrontier.Computability.WordRAM.CountingLoop
+import CslibFrontier.Computability.WordRAM.ListArray
 import CslibFrontier.Computability.WordRAM.Notation
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 import CslibFrontier.Foundations.Data.List.RowMajor
-import Mathlib.Tactic.Linarith
 
 /-!
 # Dense and square `0/1`-matrix to CSR conversion for word-RAM Hopcroft–Karp
@@ -70,6 +69,58 @@ def buildCSRCode (matBase : ℕ) : Code .standard 34 :=
       (.seq (ram[ addr ← bOffReg + rm; *addr ← rE ])
         initBaseRegsFromCSR))
 
+/-- The column loop of `buildCSRCode` scans the `r` flags of row `u` from `qTail` on and stores
+the neighbours `exactBipAdj G u` from `bEdgesReg + rE` on, leaving memory below unchanged. -/
+private theorem exec_buildCSRCol {w m r q e bE : ℕ} (G : Fin m × Fin r → Bool) (u : Fin m)
+    (x : Data 34) (hzero : x.regs zero = 0) (hone : x.regs one = 1) (hidx : x.regs idx = 0)
+    (hrr : x.regs rr = r) (hq : x.regs qTail = q) (hrE : x.regs rE = e)
+    (hbE : x.regs bEdgesReg = bE) (hq_le : q + r ≤ bE + e)
+    (hmat : ∀ v : Fin r, x.mem (q + v) = if G (u, v) then 1 else 0)
+    (hfit : Fits w (bE + e + r)) :
+    ∃ y, ExecWithin w (.loop (.lt idx rr) buildCSRColBody) x y (r * 9 + 2) ∧
+      y.regs qTail = q + r ∧ y.regs rE = e + (exactBipAdj G u).length ∧
+      Block.HoldsList (bE + e) ((exactBipAdj G u).map Fin.val) y.mem ∧
+      ∀ a < bE + e, y.mem a = x.mem a := by
+  let pre (t : ℕ) : List (Fin r) := ((List.finRange r).take t).filter fun v => G (u, v)
+  have hpre_le (t : ℕ) : (pre t).length ≤ t :=
+    (List.length_filter_le _ _).trans (List.length_take_le _ _)
+  wram_fold (fun rest z => z.regs idx + rest.length = r ∧ z.regs qTail = q + z.regs idx ∧
+      z.regs rE = e + (pre (z.regs idx)).length ∧
+      Block.HoldsList (bE + e) ((pre (z.regs idx)).map Fin.val) z.mem ∧
+      ∀ a < bE + e, z.mem a = x.mem a)
+    over (List.replicate r ()) cost (fun _ => 7)
+  case init =>
+    rw [hidx]
+    exact ⟨by simp, by rw [hq, Nat.add_zero], by rw [hrE]; rfl, Block.holdsList_nil _ _,
+      fun _ _ => rfl⟩
+  case exit => rintro v m ⟨hk, -⟩; rw [hrr]; omega
+  case step =>
+    rintro _ as v m ⟨hk, hqv, hrEv, hH, hfr⟩
+    have hlt : v idx < r := by omega
+    have hpre : pre (v idx + 1) =
+        pre (v idx) ++ if G (u, ⟨v idx, hlt⟩) then [⟨v idx, hlt⟩] else [] := by
+      simp only [pre, List.take_succ_finRange hlt, List.filter_append]
+      split <;> simp_all
+    have hcur : m (q + v idx) = if G (u, ⟨v idx, hlt⟩) then 1 else 0 :=
+      (hfr _ (by omega)).trans (hmat ⟨v idx, hlt⟩)
+    have hpl := hpre_le (v idx)
+    refine ⟨by rw [hrr]; omega, ?_⟩
+    cases hG : G (u, ⟨v idx, hlt⟩) <;>
+      simp only [hG, Bool.false_eq_true, ↓reduceIte, List.append_nil] at hcur hpre
+    · wram_exec [buildCSRColBody, hqv, hone, hzero, hcur]
+      wram_simp [hpre]
+      exact ⟨by omega, by omega, hrEv, hH, hfr⟩
+    · wram_exec [buildCSRColBody, hqv, hone, hbE, hrEv, hcur]
+      wram_simp [hpre]
+      refine ⟨by omega, by omega, by simp; omega, ?_, fun a ha => by wram_simp; exact hfr a ha⟩
+      simpa [Nat.add_assoc] using hH.append_one (v idx)
+  case post =>
+    rintro v m ⟨hk, hqv, hrEv, hH, hfr⟩
+    have hfull : pre r = exactBipAdj G u := by
+      simp only [pre, exactBipAdj, List.take_of_length_le (List.length_finRange (n := r)).le]
+    rw [hk, hfull] at hrEv hH
+    exact ⟨by simp, hk ▸ hqv, hrEv, hH, hfr⟩
+
 /-- Exact `O(m + m r)` matrix-to-CSR conversion and `BaseRegs` setup (`buildCSRCode`). -/
 theorem exec_buildCSRCode {w m r matBase bOff : ℕ} (G : Fin m × Fin r → Bool) (x : Data 34)
     (h0 : x.regs zero = 0) (h1 : x.regs one = 1) (h2 : x.regs two = 2)
@@ -82,230 +133,81 @@ theorem exec_buildCSRCode {w m r matBase bOff : ℕ} (G : Fin m × Fin r → Boo
     ∃ z, ExecWithin w (buildCSRCode matBase) x z (9 * m * r + 8 * m + 25) ∧
       BaseRegs sInst bOff z ∧
       CSRMem sInst bOff z.mem := by
-  let sInst : SparseInstance := ⟨m, r, exactBipAdj G⟩
+  intro sInst
   have hE_le : sInst.numEdges ≤ m * r := bipAdjSteps_exactBipAdj_le G
-  let s₀ := ((((x.set bEdgesReg (bOff + m)).set bEdgesReg (bOff + m + 1)).set rE 0).set
-    qHead 0).set qTail matBase
-  have he₀ : ExecWithin w
-      (.seq (ram[ bEdgesReg ← bOffReg + rm ]) (.seq (ram[ bEdgesReg ← bEdgesReg + one ])
-        (.seq (ram[ rE ← #0 ]) (.seq (ram[ qHead ← #0 ]) (ram[ qTail ← #matBase ])))) :
-        Code .standard 34) x s₀ 5 := by
-    refine WP.execWithin ?_
-    wram_exec [hbOff, hrm, h1]
-    rfl
-  let PR (uIdx : ℕ) (y : Data 34) : Prop :=
-    uIdx ≤ m ∧
-      (∀ i : Fin 34, i.val < 22 → i ≠ rE → y.regs i = s₀.regs i) ∧
-      y.regs qTail = matBase + uIdx * r ∧
-      y.regs rE = sInst.offset uIdx ∧
-      (∀ u' : ℕ, u' < uIdx → y.mem (bOff + u') = sInst.offset u') ∧
-      (∀ (u' : Fin m), u'.val < uIdx → ∀ {i : ℕ} (hi : i < (sInst.adj u').length),
-        y.mem (bOff + m + 1 + (sInst.offset u'.val + i)) = ((sInst.adj u')[i]'hi).val) ∧
-      (∀ a, a < bOff → y.mem a = x.mem a)
-  have hPR₀ : PR 0 s₀ :=
-    ⟨Nat.zero_le _, fun _ _ _ => rfl, by dsimp only [s₀]; wram_simp; omega,
-      by dsimp only [s₀]; wram_simp [sInst.offset_zero],
-      fun _ hu => absurd hu (Nat.not_lt_zero _),
-      fun _ hu => absurd hu (Nat.not_lt_zero _),
-      fun _ _ => rfl⟩
-  have hrowBody (y : Data 34) (hy : PR (y.regs qHead) y) (hu_lt : y.regs qHead < m) :
-      ∃ z, ExecWithin w buildCSRRowBody y z (9 * r + 6) ∧ PR (y.regs qHead + 1) z ∧
-        z.regs qHead = y.regs qHead + 1 := by
-    obtain ⟨_, hr_y, hqt_y, hrE_y, hoff_y, hedge_y, hlow_y⟩ := hy
-    let u : Fin m := ⟨y.regs qHead, hu_lt⟩
-    have hoff_succ : sInst.offset (u.val + 1) = sInst.offset u.val + (sInst.adj u).length :=
-      sInst.offset_succ hu_lt
-    have hoff_u1_le : sInst.offset (u.val + 1) ≤ m * r :=
-      (sInst.offset_le_numEdges (u.val + 1)).trans hE_le
-    have hy_bOff : y.regs bOffReg = bOff := by
-      wram_simp [hr_y bOffReg (by decide) (by decide), s₀, hbOff]
-    have hy_bEdges : y.regs bEdgesReg = bOff + m + 1 := by
-      wram_simp [hr_y bEdgesReg (by decide) (by decide), s₀]
-    have hy_zero : y.regs zero = 0 := by
-      wram_simp [hr_y zero (by decide) (by decide), s₀, h0]
-    have hy_one : y.regs one = 1 := by
-      wram_simp [hr_y one (by decide) (by decide), s₀, h1]
-    have hy_rr : y.regs rr = r := by
-      wram_simp [hr_y rr (by decide) (by decide), s₀, hrr]
-    let y₁ := ((y.set addr (bOff + y.regs qHead)).write
-      (bOff + y.regs qHead) (sInst.offset u.val)).set idx 0
-    have he_pre_row : ExecWithin w
-        (.seq (ram[ addr ← bOffReg + qHead ])
-          (.seq (ram[ *addr ← rE ]) (ram[ idx ← #0 ])) : Code .standard 34) y y₁ 3 := by
-      refine WP.execWithin ?_
-      wram_exec [hy_bOff, hrE_y]
+  -- The neighbour words of the first `k` rows, stored after the `m + 1` offsets.
+  let edges (k : ℕ) : List ℕ :=
+    ((List.finRange m).take k).flatMap fun u => (sInst.adj u).map Fin.val
+  refine WP.exists_execWithin ?_
+  wram_exec [buildCSRCode, hbOff, hrm, h1]
+  wram_fold (fun rest y => y.regs qHead + rest.length = m ∧
+      y.regs qTail = matBase + y.regs qHead * r ∧ y.regs rE = sInst.offset (y.regs qHead) ∧
+      Block.HoldsList bOff ((List.range (y.regs qHead)).map sInst.offset) y.mem ∧
+      Block.HoldsList (bOff + m + 1) (edges (y.regs qHead)) y.mem ∧
+      ∀ a < bOff, y.mem a = x.mem a)
+    over (List.replicate m ()) cost (fun _ => 9 * r + 6)
+  case init =>
+    wram_simp
+    exact ⟨by simp, by simp, sInst.offset_zero.symm, Block.holdsList_nil _ _,
+      Block.holdsList_nil _ _, fun _ _ => trivial⟩
+  case exit => rintro v mem ⟨hk, -⟩; rw [hrm]; omega
+  case step =>
+    rintro _ as v mem ⟨hk, hqt, hrE', hoff, hed, hfr⟩
+    have hlt : v qHead < m := by omega
+    have hrow : v qHead * r + r ≤ m * r := by
+      rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ hlt
+    have hoff_le := sInst.offset_le_numEdges (v qHead)
+    refine ⟨by rw [hrm]; omega, ?_⟩
+    wram_exec [buildCSRRowBody, hbOff, hrE']
+    have hrowMat (c : Fin r) : mem (matBase + v qHead * r + c) =
+        if G (⟨v qHead, hlt⟩, c) then 1 else 0 := by
+      rw [hfr _ (by have := c.isLt; omega), Nat.add_assoc]; exact hmat ⟨v qHead, hlt⟩ c
+    wram_call (exec_buildCSRCol (bE := bOff + m + 1) G ⟨v qHead, hlt⟩ _ ..)
+      framed [h0, h1, hrr] with v₁ m₁ ⟨hq₁, hrE₁, hH₁, hfr₁⟩
+    wram_exec [h1]
+    wram_simp
+    simp only [Data.write_mem, Data.set_mem, Data.havoc_mem] at hfr₁
+    have hlen : (edges (v qHead)).length = sInst.offset (v qHead) := sInst.length_take_flatEdges _
+    have hedges : edges (v qHead + 1) =
+        edges (v qHead) ++ (exactBipAdj G ⟨v qHead, hlt⟩).map Fin.val := by
+      simp only [edges, List.take_succ_finRange hlt, List.flatMap_append, List.flatMap_cons,
+        List.flatMap_nil, List.append_nil]
       rfl
-    let rowPre (t : ℕ) : List (Fin r) := ((List.finRange r).take t).filter fun v => G (u, v)
-    have hrowPre_sub (t : ℕ) : (rowPre t).length ≤ (sInst.adj u).length :=
-      (List.Sublist.filter _ (List.take_sublist t (List.finRange r))).length_le
-    let PC (t : ℕ) (w_st : Data 34) : Prop :=
-      t ≤ r ∧
-        (∀ i : Fin 34, i.val < 28 → i ≠ rE → i ≠ qTail → w_st.regs i = y₁.regs i) ∧
-        w_st.regs qTail = matBase + u.val * r + t ∧
-        w_st.regs rE = sInst.offset u.val + (rowPre t).length ∧
-        (∀ i : ℕ, (hi : i < (rowPre t).length) →
-          w_st.mem (bOff + m + 1 + (sInst.offset u.val + i)) = ((rowPre t)[i]'hi).val) ∧
-        (∀ a, ¬(bOff + m + 1 + sInst.offset u.val ≤ a ∧
-            a < bOff + m + 1 + sInst.offset (u.val + 1)) → w_st.mem a = y₁.mem a)
-    have hPC₀ : PC 0 y₁ :=
-      ⟨Nat.zero_le _, fun _ _ _ _ => rfl,
-        by dsimp only [y₁]; wram_simp [hqt_y]; rfl,
-        by dsimp only [y₁, u]; wram_simp [hrE_y]; simp [rowPre],
-        fun _ hi => absurd hi (by simp [rowPre]),
-        fun _ _ => rfl⟩
-    have hcolBody (w_st : Data 34) (hw_st : PC (w_st.regs idx) w_st)
-        (hv_lt : w_st.regs idx < r) :
-        ∃ w', ExecWithin w buildCSRColBody w_st w' 7 ∧ PC (w_st.regs idx + 1) w' ∧
-          w'.regs idx = w_st.regs idx + 1 := by
-      obtain ⟨_, hr_c, hqt_c, hrE_c, hed_c, hf_c⟩ := hw_st
-      let v : Fin r := ⟨w_st.regs idx, hv_lt⟩
-      have hmul_lt : u.val * r + w_st.regs idx < m * r := by
-        calc u.val * r + w_st.regs idx < u.val * r + r := by omega
-          _ = (u.val + 1) * r := by ring
-          _ ≤ m * r := Nat.mul_le_mul_right r (by dsimp only [u]; omega)
-      have hmat_uv : w_st.mem (matBase + u.val * r + w_st.regs idx) =
-          if G (u, v) then 1 else 0 := by
-        rw [hf_c _ (by omega)]
-        dsimp only [y₁, u] at hmul_lt ⊢
-        wram_simp [hlow_y (matBase + y.regs qHead * r + w_st.regs idx) (by omega)]
-        simpa [Nat.add_assoc, u] using hmat u v
-      have hw_one : w_st.regs one = 1 := by
-        rw [hr_c one (by decide) (by decide) (by decide)]; dsimp only [y₁]; wram_simp [hy_one]
-      have hw_zero : w_st.regs zero = 0 := by
-        rw [hr_c zero (by decide) (by decide) (by decide)]; dsimp only [y₁]; wram_simp [hy_zero]
-      have hw_bEdges : w_st.regs bEdgesReg = bOff + m + 1 := by
-        rw [hr_c bEdgesReg (by decide) (by decide) (by decide)]
-        dsimp only [y₁]; wram_simp [hy_bEdges]
-      have hpre_succ : rowPre (w_st.regs idx + 1) =
-          if G (u, v) then rowPre (w_st.regs idx) ++ [v] else rowPre (w_st.regs idx) := by
-        dsimp only [rowPre]
-        rw [List.take_succ_finRange hv_lt, List.filter_append]
-        cases h : G (u, v) <;> simp [v, h]
-      refine WP.exists_execWithin ?_
-      unfold buildCSRColBody
-      cases hG : G (u, v)
-      · simp only [hG, Bool.false_eq_true, ↓reduceIte] at hmat_uv hpre_succ
-        wram_exec [hqt_c, hw_one, hw_zero, hmat_uv]
-        refine ⟨⟨by omega, fun i hi hne1 hne2 => by wram_simp [hr_c i hi hne1 hne2],
-          by wram_simp; omega, by wram_simp [hrE_c, hpre_succ],
-          hpre_succ ▸ hed_c, fun a ha => by wram_simp [hf_c a ha]⟩,
-          by wram_simp⟩
-      · simp only [hG, ↓reduceIte] at hmat_uv hpre_succ
-        have hlen_lt_adj : (rowPre (w_st.regs idx)).length < (sInst.adj u).length := by
-          have hle1 := hrowPre_sub (w_st.regs idx + 1)
-          rw [hpre_succ, List.length_append, List.length_singleton] at hle1
-          omega
-        wram_exec [hqt_c, hw_one, hw_bEdges, hrE_c, hmat_uv]
-        refine ⟨⟨by omega, fun i hi hne1 hne2 => by wram_simp [hr_c i hi hne1 hne2],
-          by wram_simp; omega,
-          by wram_simp; rw [hpre_succ, List.length_append, List.length_singleton]; omega,
-          fun i hi => ?_, fun a ha => by wram_simp [hf_c a ha]⟩,
-          by wram_simp⟩
-        simp only [hpre_succ, List.length_append, List.length_singleton] at hi ⊢
-        by_cases hi_lt : i < (rowPre (w_st.regs idx)).length
-        · rw [List.getElem_append_left hi_lt]
-          wram_simp [hed_c i hi_lt]
-        · obtain rfl : i = (rowPre (w_st.regs idx)).length := by omega
-          simp only [List.getElem_append_right le_rfl, Nat.sub_self, List.getElem_singleton, v]
-          wram_simp
-    have hy₁_idx : y₁.regs idx = 0 := by dsimp only [y₁]; wram_simp
-    obtain ⟨y₂, hl_col, hPCr, _⟩ := ExecWithin.loop_count PC
-      (fun w_st hw_st => by
-        rw [hw_st.2.1 rr (by decide) (by decide) (by decide)]
-        dsimp only [y₁]; wram_simp [hy_rr])
-      hcolBody (x := y₁) (by rw [hy₁_idx]; exact Nat.zero_le r) (by rw [hy₁_idx]; exact hPC₀)
-    rw [hy₁_idx, Nat.sub_zero] at hl_col
-    obtain ⟨_, hr_c2, hqt_c2, hrE_c2, hed_c2, hf_c2⟩ := hPCr
-    have hrowPre_full : rowPre r = sInst.adj u := by
-      dsimp only [rowPre, sInst, exactBipAdj]
-      rw [List.take_of_length_le (by simp)]
-    have hy₂_qh : y₂.regs qHead = y.regs qHead := by
-      rw [hr_c2 qHead (by decide) (by decide) (by decide)]; dsimp only [y₁]; wram_simp
-    have hy₂_one : y₂.regs one = 1 := by
-      rw [hr_c2 one (by decide) (by decide) (by decide)]; dsimp only [y₁]; wram_simp [hy_one]
-    have he_post_row : ExecWithin w (ram[ qHead ← qHead + one ] : Code .standard 34) y₂
-        (y₂.set qHead (y.regs qHead + 1)) 1 := by
-      refine WP.execWithin ?_
-      wram_exec [hy₂_qh, hy₂_one]
-      rfl
-    refine ⟨_, (he_pre_row.seq (hl_col.seq he_post_row)).mono (by omega),
-      ⟨by omega, fun i hi hne => ?_, ?_, ?_, fun u' hu' => ?_, fun u' hu' {i} hi => ?_,
-        fun a ha => ?_⟩, by wram_simp⟩
-    · wram_simp
-      rw [hr_c2 i (by omega) hne (by intro h; subst h; simp at hi)]
-      dsimp only [y₁]; wram_simp [hr_y i hi hne]
-    · wram_simp [hqt_c2]
-      change matBase + u.val * r + r = matBase + (u.val + 1) * r
-      ring
-    · wram_simp [hrE_c2]
-      rw [hrowPre_full, ← hoff_succ]
-    · dsimp only [Data.set]
-      rw [hf_c2 _ (by omega)]
-      dsimp only [y₁, u]
-      by_cases heq_u : u' = y.regs qHead
-      · subst heq_u; wram_simp
-      · wram_simp; exact hoff_y u' (by omega)
-    · dsimp only [Data.set]
-      by_cases heq_u : u' = u
-      · subst heq_u
-        simpa [hrowPre_full] using hed_c2 i (hrowPre_full.symm ▸ hi)
-      · have hu'_lt : u'.val < u.val :=
-          Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hu') fun h => heq_u (Fin.ext h)
-        have hle_end : sInst.offset (u'.val + 1) ≤ sInst.offset u.val :=
-          sInst.offset_mono hu'_lt
-        have hoff_u'_succ : sInst.offset (u'.val + 1) =
-            sInst.offset u'.val + (sInst.adj u').length := sInst.offset_succ u'.isLt
-        rw [hf_c2 _ (by omega)]
-        wram_simp [y₁]
-        exact hedge_y u' hu'_lt hi
-    · dsimp only [Data.set]
-      rw [hf_c2 a (by omega)]
-      wram_simp [y₁, hlow_y a ha]
-  have hs₀_qh : s₀.regs qHead = 0 := by dsimp only [s₀]; wram_simp
-  obtain ⟨y_end, hl_row, hPRm, _⟩ := ExecWithin.loop_count PR
-    (fun y hy => by
-      rw [hy.2.1 rm (by decide) (by decide)]
-      dsimp only [s₀]; wram_simp [hrm])
-    hrowBody (x := s₀) (by rw [hs₀_qh]; exact Nat.zero_le m) (by rw [hs₀_qh]; exact hPR₀)
-  rw [hs₀_qh, Nat.sub_zero] at hl_row
-  obtain ⟨_, hr_m, _, hrE_m, hoff_m, hedge_m, _⟩ := hPRm
-  have hend_bOff : y_end.regs bOffReg = bOff := by
-    wram_simp [hr_m bOffReg (by decide) (by decide), s₀, hbOff]
-  have hend_rm : y_end.regs rm = m := by
-    wram_simp [hr_m rm (by decide) (by decide), s₀, hrm]
-  let y_last := (y_end.set addr (bOff + m)).write (bOff + m) (sInst.offset m)
-  have he_last : ExecWithin w
-      (.seq (ram[ addr ← bOffReg + rm ]) (ram[ *addr ← rE ]) : Code .standard 34)
-      y_end y_last 2 := by
-    refine WP.execWithin ?_
-    wram_exec [hend_bOff, hend_rm, hrE_m]
-    rfl
-  have hlast_reg (i : Fin 34) (hi : i.val < 22) (hne : i ≠ rE) : y_last.regs i = s₀.regs i := by
-    have : i ≠ addr := fun h => by subst h; simp at hi
-    calc y_last.regs i = y_end.regs i := by dsimp only [y_last]; wram_simp
-      _ = s₀.regs i := hr_m i hi hne
-  have hfit_init : Fits w (bOff + 7 * sInst.m + 5 * sInst.r + sInst.numEdges + 8) :=
-    hfit.of_le (Nat.add_le_add_right (Nat.add_le_add_left hE_le _) 8)
-  obtain ⟨z, he_init, hbz, hmem_z⟩ := exec_initBaseRegsFromCSR sInst y_last
-    ((hlast_reg zero (by decide) (by decide)).trans (by dsimp only [s₀]; wram_simp [h0]))
-    ((hlast_reg one (by decide) (by decide)).trans (by dsimp only [s₀]; wram_simp [h1]))
-    ((hlast_reg two (by decide) (by decide)).trans (by dsimp only [s₀]; wram_simp [h2]))
-    ((hlast_reg rm (by decide) (by decide)).trans (by dsimp only [s₀, sInst]; wram_simp [hrm]))
-    ((hlast_reg rr (by decide) (by decide)).trans (by dsimp only [s₀, sInst]; wram_simp [hrr]))
-    (by dsimp only [y_last]; wram_simp [hrE_m]; exact sInst.offset_m)
-    ((hlast_reg bOffReg (by decide) (by decide)).trans (by dsimp only [s₀]; wram_simp [hbOff]))
-    hfit_init
-  have hcsrz : CSRMem sInst bOff z.mem :=
-    { hoff := fun {u'} hu' => by
-        rcases eq_or_ne u' m with rfl | hne
-        · wram_simp [hmem_z, y_last]
-        · wram_simp [hmem_z, y_last]
-          exact hoff_m u' (by dsimp only [sInst] at hu'; omega)
-      hedge := fun u' {i} hi => by
-        have hed_u' := sInst.offset_add_lt_numEdges u' hi
-        wram_simp [hmem_z, y_last]
-        exact hedge_m u' u'.isLt hi }
-  exact ⟨z, (he₀.seq (hl_row.seq (he_last.seq he_init))).mono (by nlinarith), hbz, hcsrz⟩
+    have hoff' := hoff.append_one (sInst.offset (v qHead))
+    rw [List.length_map, List.length_range] at hoff'
+    refine ⟨by omega, by rw [hq₁, Nat.succ_mul]; omega, by rw [hrE₁, sInst.offset_succ hlt], ?_,
+      ?_, fun a ha => (hfr₁ a (by omega)).trans ?_⟩
+    · rw [List.range_succ, List.map_append, List.map_singleton]
+      exact hoff'.frame fun a _ h => by
+        simp only [List.length_append, List.length_map, List.length_range,
+          List.length_singleton] at h
+        rw [hfr₁ a (by omega)]
+    · rw [hedges]
+      refine (hed.frame fun a h1 h2 => ?_).append (hlen ▸ hH₁)
+      rw [hfr₁ a (by omega), Function.update_of_ne (by omega)]
+    · rw [Function.update_of_ne (by omega)]; exact hfr a ha
+  case post =>
+    rintro v mem ⟨hk, -, hrE', hoff, hed, hfr⟩
+    rw [hk] at hrE' hoff hed
+    wram_exec [hbOff, hrm, hrE']
+    have hsm : sInst.m = m := rfl
+    have hsr : sInst.r = r := rfl
+    have hoffm : sInst.offset m = sInst.numEdges := sInst.offset_m
+    wram_call (exec_initBaseRegsFromCSR (bOff := bOff) sInst _ ..)
+      framed [h0, h1, h2, hrm, hrr, hbOff, hsm, hsr, hoffm] with v₂ m₂ ⟨hb, rfl⟩
+    have hfl : edges m = sInst.flatEdges := by
+      simp only [edges, List.take_of_length_le (List.length_finRange (n := m)).le]; rfl
+    refine ⟨le_of_eq (by simp only [List.map_replicate, List.sum_replicate, smul_eq_mul]; ring), hb,
+      ⟨fun {u} hu => ?_, fun u {i} hi => ?_⟩⟩
+    · rcases hu.lt_or_eq with hu | rfl
+      · rw [Function.update_of_ne (by omega), hoff.get u (by simpa), List.getElem_map,
+          List.getElem_range]
+      · rw [Function.update_self, hoffm]
+    · have hlt := sInst.offset_add_lt_numEdges u hi
+      rw [Function.update_of_ne (by omega),
+        hed.get _ (by rw [hfl, sInst.length_flatEdges]; exact hlt)]
+      simp only [hfl]
+      exact sInst.flatEdges_getElem u hi
 
 /-- Read header dimensions (`m`, and `r` if `isSquare = false` else `r = m`) from input memory,
 compute `bOffReg := matBase + m * r` (with `matBase = 2` if `isSquare` else `3`), and convert
@@ -331,39 +233,20 @@ theorem exec_matrixSetupCode {w m r : ℕ} (isSquare : Bool) (hsq : isSquare = t
         (9 * m * r + 8 * m + (if isSquare then 33 else 35)) ∧
       BaseRegs ⟨m, r, exactBipAdj G⟩ ((if isSquare then 2 else 3) + m * r) y ∧
       CSRMem ⟨m, r, exactBipAdj G⟩ ((if isSquare then 2 else 3) + m * r) y.mem := by
-  let y₀ := (((((Data.init input : Data 34).set zero 0).set one 1).set two 2).set addr 1).set rm m
-  have he_pre : ExecWithin w
-      (ram[ zero ← #0; one ← #1; two ← #2; addr ← #1; rm ← *addr ] : Code .standard 34)
-      (Data.init input) y₀ 5 := by
-    have hfit2 : Fits w 2 := hfit.of_le (by cases isSquare <;> omega)
-    refine WP.execWithin ?_
-    wram_exec [hm, hfit2]
-    rfl
-  obtain ⟨y₁, he_dim, h0', h1', h2', hrm', hrr', hbOff', hmem₁⟩ : ∃ y₁, ExecWithin w
-      (if isSquare then ram[ rr ← rm; val ← rm * rr; bOffReg ← two + val ]
-       else ram[ addr ← #2; rr ← *addr; val ← rm * rr;
-                 bOffReg ← #3; bOffReg ← bOffReg + val ]) y₀ y₁ (if isSquare then 3 else 5) ∧
-      y₁.regs zero = 0 ∧ y₁.regs one = 1 ∧ y₁.regs two = 2 ∧
-      y₁.regs rm = m ∧ y₁.regs rr = r ∧
-      y₁.regs bOffReg = (if isSquare then 2 else 3) + m * r ∧
-      y₁.mem = (Data.init input : Data 34).mem := by
-    dsimp only [y₀]
-    refine WP.exists_execWithin ?_
-    cases isSquare with
-    | true =>
-      obtain rfl := hsq rfl
-      simp only [↓reduceIte]
-      wram_exec
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      wram_exec [hr rfl]
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨z, he_csr, hbz, hcsrz⟩ := exec_buildCSRCode (m := m) (r := r)
-    (matBase := if isSquare then 2 else 3) (bOff := (if isSquare then 2 else 3) + m * r) G y₁
-    h0' h1' h2' hrm' hrr' hbOff' le_rfl
-    (fun u v => hmem₁.symm ▸ hmat u v) hfit
-  exact ⟨z, (he_pre.seq (he_dim.seq he_csr)).mono (by cases isSquare <;> simp <;> omega), hbz,
-    hcsrz⟩
+  refine WP.exists_execWithin ?_
+  cases isSquare with
+  | true =>
+    obtain rfl := hsq rfl
+    simp only [matrixSetupCode, ↓reduceIte] at hmat hfit ⊢
+    wram_exec [hm]
+    wram_call (exec_buildCSRCode (matBase := 2) (bOff := 2 + m * m) G _ ..) framed
+      with v y ⟨hb, hc⟩
+    exact ⟨le_rfl, hb, hc⟩
+  | false =>
+    simp only [matrixSetupCode, Bool.false_eq_true, ↓reduceIte] at hmat hfit ⊢
+    wram_exec [hm, hr rfl]
+    wram_call (exec_buildCSRCode (matBase := 3) (bOff := 3 + m * r) G _ ..) framed
+      with v y ⟨hb, hc⟩
+    exact ⟨le_rfl, hb, hc⟩
 
 end Cslib.Algorithms.WordRAM.HopcroftKarp

@@ -26,7 +26,7 @@ namespace CslibFrontierTests.Crypto.IKNPFamily
 -- all but the last framed.
 example (w : IKNPReceiverViewWords) :
     encIKNPReceiverViewWords w =
-      encPair encBits (encPair (encList encBits) (encPair encBits encBits))
+      encProd encBits (encProd (encList encBits) (encProd encBits encBits))
         (w.choices, w.rows, w.masked₀, w.masked₁) :=
   encIKNPReceiverViewWords_apply w
 

@@ -132,41 +132,41 @@ variable [Finite L] {encA : α ↪ List Bool} {encK : κ ↪ List Bool} {encC : 
   {encB : β ↪ List Bool} {S : α → ℕ}
 
 /-- The encoding of an endpoint and a cursor: the side bit of the endpoint, then the cursor. The
-input follows in the registers of a move, as `encPair (encEndpoint encK) encA`. -/
-abbrev encEndpoint (encK : κ ↪ List Bool) : Bool × κ ↪ List Bool := encPair encBool encK
+input follows in the registers of a move, as `encProd (encEndpoint encK) encA`. -/
+abbrev encEndpoint (encK : κ ↪ List Bool) : Bool × κ ↪ List Bool := encProd encBool encK
 
 /-- The parts of a program are computable within the space of their registers, plus `S`. The
 registers of a visit are the phase, the visited value, the memory and the local value. -/
 structure Program.InSpace (encA : α ↪ List Bool) (encK : κ ↪ List Bool) (encC : χ ↪ List Bool)
     (encB : β ↪ List Bool) (S : α → ℕ) : Prop where
   /-- The values at the leaves. -/
-  leaf : ComputableInSpace R.leaf (encPair encK encA) (encOption encB)
+  leaf : ComputableInSpace R.leaf (encProd encK encA) (encOption encB)
     fun q => (encK q.1).length + S q.2
   /-- The moves to an endpoint. -/
-  enter : ComputableInSpace R.enter (encPair (encEndpoint encK) encA) encK
+  enter : ComputableInSpace R.enter (encProd (encEndpoint encK) encA) encK
     fun q => (encEndpoint encK q.1).length + S q.2
   /-- The moves back from an endpoint. -/
-  leave : ComputableInSpace R.leave (encPair (encEndpoint encK) encA) encK
+  leave : ComputableInSpace R.leave (encProd (encEndpoint encK) encA) encK
     fun q => (encEndpoint encK q.1).length + S q.2
   /-- The visits. -/
   step : ComputableInSpace R.step
-    (encPair (encPair (encPair (encFinite (Fin (m + 1))) encB) (encPair encC (encFinite L))) encA)
-    (encPair encC (encFinite L)) fun q =>
-      (encPair (encPair (encFinite (Fin (m + 1))) encB) (encPair encC (encFinite L)) q.1).length +
+    (encProd (encProd (encProd (encFinite (Fin (m + 1))) encB) (encProd encC (encFinite L))) encA)
+    (encProd encC (encFinite L)) fun q =>
+      (encProd (encProd (encFinite (Fin (m + 1))) encB) (encProd encC (encFinite L)) q.1).length +
         S q.2
   /-- The values of inner nodes. -/
-  out : ComputableInSpace R.out (encPair (encPair encK (encFinite L)) encA) encB
-    fun q => (encPair encK (encFinite L) q.1).length + S q.2
+  out : ComputableInSpace R.out (encProd (encProd encK (encFinite L)) encA) encB
+    fun q => (encProd encK (encFinite L) q.1).length + S q.2
 
 variable (encK encC encB) in
 /-- A frame in control. -/
 private noncomputable abbrev encControl : (Frame L m × Option β) × κ × χ ↪ List Bool :=
-  encPair (encPair (encFinite (Frame L m)) (encOption encB)) (encPair encK encC)
+  encProd (encProd (encFinite (Frame L m)) (encOption encB)) (encProd encK encC)
 
 private theorem body_inSpace (h : R.InSpace encA encK encC encB S) :
-    ComputableInSpace (R.body v₀) (encPair (encControl encK encC encB) encA)
-      (encPair (encSum (encPair (encFinite (Frame L m)) (encFinite (Frame L m))) encB)
-        (encPair encK encC))
+    ComputableInSpace (R.body v₀) (encProd (encControl encK encC encB) encA)
+      (encProd (encSum (encProd (encFinite (Frame L m)) (encFinite (Frame L m))) encB)
+        (encProd encK encC))
       fun x => (encControl (L := L) (m := m) encK encC encB x.1).length + S x.2 +
         Nat.log2 (encA x.2).length := by
   set Bs : ((Frame L m × Option β) × κ × χ) × α → ℕ := fun x =>
@@ -208,7 +208,7 @@ private theorem body_inSpace (h : R.InSpace encA encK encC encB S) :
     (fun q : Frame L m × L => (some ((q.1.getD (0, R.loc)).1 + 1, q.2) : Frame L m))
     (budget_prod hf hafter.snd')
   have hnone : ComputableInSpace (fun _ => none)
-      (encPair (encControl (L := L) (m := m) encK encC encB) encA) (encFinite (Frame L m)) Bs :=
+      (encProd (encControl (L := L) (m := m) encK encC encB) encA) (encFinite (Frame L m)) Bs :=
     budget_const _
   exact (budget_ite hsome
     (budget_ite hlast
@@ -415,7 +415,7 @@ theorem Program.Computes.inSpace {value : α → κ → β} {height : α → κ 
         simp
       · obtain rfl : o = some (value a k) := hc.1
         simpa using hlenB a k hk
-    simp only [length_encPair]
+    simp only [length_encProd]
     change (encFinite (Frame L m) f).length < K at h₁
     omega
   have hrec := recWithState (R.val v₀ value) (R.rank height)

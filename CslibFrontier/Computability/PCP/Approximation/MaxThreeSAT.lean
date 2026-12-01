@@ -222,11 +222,11 @@ fixed list `pairs` is tested against its constraint table. -/
 theorem isPolyTime_toCNF :
     ComputableInPolyTime (toCNF e pairs) (encoding encConstraintTable) encCNF := by
   have hpair : ComputableInPolyTime (fun p : ℕ × ℕ => Nat.pair p.1 p.2)
-      (encPair encUnary encUnary) encUnary := by
+      (encProd encUnary encUnary) encUnary := by
     simpa [Nat.pair] using unary_lt.ite (by fun_prop) (by fun_prop)
   have hclause (p : α × α) : ComputableInPolyTime
       (fun d : Edge (α → α → Bool) => excludeClause e d.src d.dst p)
-      (Edge.encoding (encPi (encPi encBool))) (encList (encPair encNat encBool)) := by
+      (Edge.encoding (encPi (encPi encBool))) (encList (encProd encNat encBool)) := by
     unfold excludeClause
     fun_prop
   have htest (p : α × α) : ComputableInPolyTime

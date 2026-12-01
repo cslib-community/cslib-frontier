@@ -83,14 +83,14 @@ open Turing.MultiTapeTM Cslib.Complexity
 number. Appending `List.ofFn x` yields a word of length `(evalPrefix C).length + n` whose
 membership in `circuitEvalLanguage` equals `C.eval interpretation x 0`. -/
 @[expose] def evalPrefix {n : ℕ} (C : Circuit signature n 1) : List Bool :=
-  frame (gatesOutputWord C)
+  delimit (gatesOutputWord C)
 
-/-- Total polynomial-time evaluator of a word `frame (enc (gates, o)) ++ x`. -/
+/-- Total polynomial-time evaluator of a word `delimit (enc (gates, o)) ++ x`. -/
 private def evalCircuitWord (w : List Bool) : Bool :=
   let go := decGatesOutput.decode (undelimit w)
   evalOutput (dropDelimited w) go.1 go.2
 
-/-- The De Morgan circuit-evaluation language on words `frame (enc (gates, o)) ++ x`. -/
+/-- The De Morgan circuit-evaluation language on words `delimit (enc (gates, o)) ++ x`. -/
 def circuitEvalLanguage : Language Bool :=
   {w | evalCircuitWord w = true}
 
@@ -121,7 +121,7 @@ theorem length_evalPrefix_le {n : ℕ} (C : Circuit signature n 1) :
   have hpair : (gatesOutputWord C).length ≤ 2 * (C.size * (23 + 8 * L)) + 1 + L :=
     length_gatesOutputWord_le C
   have hframe : (evalPrefix C).length ≤ 4 * (C.size * (23 + 8 * L)) + 3 + 2 * L := by
-    rw [evalPrefix, length_frame]
+    rw [evalPrefix, length_delimit]
     omega
   have h23 : 23 + 8 * L ≤ 31 * L := by omega
   have hC1 : C.size * (23 + 8 * L) ≤ C.size * (31 * L) := Nat.mul_le_mul_left _ h23

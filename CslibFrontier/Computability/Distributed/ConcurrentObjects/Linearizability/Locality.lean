@@ -13,6 +13,10 @@ import CslibFrontier.Foundations.Data.List.KeyedFlatMap
 import Mathlib.Data.List.Dedup
 import Mathlib.Data.List.Nodup
 import Mathlib.Data.List.Perm.Basic
+import Mathlib.Data.List.Sort
+import Mathlib.Data.Fintype.EquivFin
+import Mathlib.Data.Set.Finite.Basic
+import Mathlib.Order.Extension.Linear
 
 /-!
 # Interval-order cycle collapse and Herlihy–Wing Theorem 1 (Locality)
@@ -134,80 +138,27 @@ theorem acyclic_sup_of_isIntervalOrder {α Obj : Type*} (obj : α → Obj)
     | refl => exact hrt.1.irrefl u huv
     | single hvu => exact hloc_irrefl v (hloc_trans hvu (hrt_sub_loc (hloc_obj hvu).symm huv))
 
-private theorem exists_minimal_of_acyclic {α : Type*} (R : α → α → Prop) (hacyc : Acyclic R)
-    {elems : List α} (hne : elems ≠ []) :
-    ∃ m ∈ elems, ∀ x ∈ elems, ¬ TransGen R x m := by
+/-- Finite topological sort: a finite type admits a duplicate-free enumeration along which no edge
+of an acyclic relation `R` points backwards (via the Szpilrajn extension `extend_partialOrder`). -/
+private theorem exists_topoSort_of_acyclic {α : Type*} [Finite α] {R : α → α → Prop}
+    (hacyc : Acyclic R) :
+    ∃ order : List α, (∀ a, a ∈ order) ∧ order.Pairwise fun a b => a ≠ b ∧ ¬ R b a := by
   classical
-  have go : ∀ (k : ℕ) (pool : List α) (y : α), pool.length ≤ k →
-      y ∈ pool → pool ⊆ elems → (∀ z ∈ elems, TransGen R z y → z ∈ pool) →
-      ∃ m ∈ elems, ∀ x ∈ elems, ¬ TransGen R x m := by
-    intro k
-    induction k with
-    | zero =>
-      intro pool y hlen hy _ _
-      rw [List.length_eq_zero_iff.mp (Nat.le_zero.mp hlen)] at hy
-      exact False.elim (List.not_mem_nil hy)
-    | succ k ih =>
-      intro pool y hlen hy hsub hclosed
-      by_cases hmin : ∀ x ∈ pool.erase y, ¬ TransGen R x y
-      · refine ⟨y, hsub hy, fun x hx hxy => ?_⟩
-        have hne_xy : x ≠ y := fun h => hacyc.irrefl y (h ▸ hxy)
-        exact hmin x ((List.mem_erase_of_ne hne_xy).mpr (hclosed x hx hxy)) hxy
-      · push Not at hmin
-        obtain ⟨x, hx_er, hxy⟩ := hmin
-        have hlen' : (pool.erase y).length < pool.length := by
-          rw [List.length_erase_of_mem hy]
-          exact Nat.sub_lt (List.length_pos_of_mem hy) Nat.one_pos
-        refine ih (pool.erase y) x (by omega) hx_er (fun _ hw => hsub (List.mem_of_mem_erase hw))
-          fun z hz hzx => ?_
-        have hzy : TransGen R z y := hzx.trans hxy
-        have hne_zy : z ≠ y := fun h => hacyc.irrefl y (h ▸ hzy)
-        exact (List.mem_erase_of_ne hne_zy).mpr (hclosed z hz hzy)
-  obtain ⟨y₀, hy₀⟩ := List.exists_mem_of_ne_nil elems hne
-  exact go elems.length elems y₀ (Nat.le_refl _) hy₀ (fun _ h => h) (fun _ hz _ => hz)
-
-/-- Finite topological sort: every duplicate-free list `elems` over an acyclic relation `R` admits a
-permutation `order` in which every `R`-edge points strictly forward. -/
-private theorem exists_topoSort_of_acyclic {α : Type*} {R : α → α → Prop}
-    (hacyc : Acyclic R) {elems : List α} (hnodup : elems.Nodup) :
-    ∃ order : List α, order.Perm elems ∧ order.Nodup ∧
-      ∀ i j (hi : i < order.length) (hj : j < order.length),
-        TransGen R order[i] order[j] → i < j := by
-  classical
-  have go : ∀ n (l : List α), l.length = n → l.Nodup →
-      ∃ order : List α, order.Perm l ∧ order.Nodup ∧
-        ∀ i j (hi : i < order.length) (hj : j < order.length),
-          TransGen R order[i] order[j] → i < j := by
-    intro n
-    induction n with
-    | zero =>
-      intro l hl _
-      rw [List.length_eq_zero_iff.mp hl]
-      exact ⟨[], List.Perm.nil, List.nodup_nil,
-        fun _ _ hi => by simp only [List.length_nil] at hi; omega⟩
-    | succ n ih =>
-      intro l hl hnd
-      have hne : l ≠ [] := fun h => by rw [h, List.length_nil] at hl; omega
-      obtain ⟨m, hm, hmin⟩ := exists_minimal_of_acyclic R hacyc hne
-      have hlen' : (l.erase m).length = n := by rw [List.length_erase_of_mem hm, hl]; omega
-      obtain ⟨order', hperm', hnd', hord'⟩ := ih (l.erase m) hlen' (hnd.erase m)
-      have hm_not : m ∉ order' := fun hmem => hnd.not_mem_erase (hperm'.subset hmem)
-      have hperm : (m :: order').Perm l := (hperm'.cons m).trans (List.perm_cons_erase hm).symm
-      refine ⟨m :: order', hperm, List.nodup_cons.mpr ⟨hm_not, hnd'⟩, ?_⟩
-      intro i j hi hj hrel
-      cases j with
-      | zero =>
-        simp only [List.getElem_cons_zero] at hrel
-        exact False.elim (hmin _ (hperm.subset (List.getElem_mem hi)) hrel)
-      | succ j' =>
-        cases i with
-        | zero => omega
-        | succ i' =>
-          simp only [List.length_cons] at hi hj
-          simp only [List.getElem_cons_succ] at hrel
-          have := hord' i' j' (by omega) (by omega) hrel
-          omega
-  exact go elems.length elems rfl hnodup
+  have : Fintype α := Fintype.ofFinite α
+  have : IsPartialOrder α (ReflTransGen R) :=
+    { refl := fun _ => .refl
+      trans := fun _ _ _ => ReflTransGen.trans
+      antisymm := fun a b hab hba => by
+        rcases reflTransGen_iff_eq_or_transGen.mp hab with rfl | hab
+        · rfl
+        rcases reflTransGen_iff_eq_or_transGen.mp hba with rfl | hba
+        · rfl
+        exact (hacyc.irrefl a (hab.trans hba)).elim }
+  obtain ⟨s, _, hRs⟩ := extend_partialOrder (ReflTransGen R)
+  have hperm := List.perm_insertionSort s (Finset.univ : Finset α).toList
+  exact ⟨_, fun a => hperm.mem_iff.mpr (Finset.mem_toList.mpr (Finset.mem_univ a)),
+    ((List.pairwise_insertionSort s _).and (hperm.nodup_iff.mpr (Finset.nodup_toList _))).imp
+      fun ⟨hab, hne⟩ => ⟨hne, fun hba => hne (antisymm hab (hRs _ _ (.single hba)))⟩⟩
 
 /-! ### Per-object operation lifting -/
 
@@ -341,75 +292,9 @@ private theorem nthObjPos_complete_eq [DecidableEq P] [DecidableEq Obj] {x : Obj
     {L : History P Op Resp} (hseq : History.IsSequential L) {n m : ℕ}
     (h : nthObjPos x (History.complete L) n = some m) :
     nthObjPos x L n = some m := by
-  match L with
-  | [] => exact h
-  | [.inv p y op] =>
-    simp only [History.complete, List.any_nil, Bool.false_eq_true, ↓reduceIte, nthObjPos_nil,
-      reduceCtorEq] at h
-  | [.resp _ _ _] | .inv _ _ _ :: .inv _ _ _ :: _ | .resp _ _ _ :: _ :: _ => exact False.elim hseq
-  | .inv p₁ x₁ op :: .resp p₂ x₂ res :: rest =>
-    obtain ⟨rfl, rfl, hrest⟩ := hseq
-    simp only [History.complete, List.any_cons, Event.proc_resp, decide_true, Bool.true_or,
-      ↓reduceIte] at h
-    by_cases hxx : x₁ = x
-    · rcases n with _ | _ | n₂
-      · simp only [nthObjPos_cons_zero, Event.obj_inv, hxx, ↓reduceIte] at h ⊢
-        exact h
-      · simp only [nthObjPos_cons_succ, nthObjPos_cons_zero, Event.obj_inv, Event.obj_resp, hxx,
-          ↓reduceIte] at h ⊢
-        exact h
-      · simp only [nthObjPos_cons_succ, Event.obj_inv, Event.obj_resp, hxx, ↓reduceIte,
-          Option.map_eq_some_iff] at h ⊢
-        obtain ⟨_, ⟨m₂, hm₂, rfl⟩, rfl⟩ := h
-        exact ⟨m₂ + 1, ⟨m₂, nthObjPos_complete_eq hrest hm₂, rfl⟩, rfl⟩
-    · simp only [nthObjPos_cons_ne x (.inv p₁ x₁ op) _ _ hxx,
-        nthObjPos_cons_ne x (.resp p₁ x₁ res) _ _ hxx, Option.map_eq_some_iff] at h ⊢
-      obtain ⟨_, ⟨m₂, hm₂, rfl⟩, rfl⟩ := h
-      exact ⟨m₂ + 1, ⟨m₂, nthObjPos_complete_eq hrest hm₂, rfl⟩, rfl⟩
-
-private theorem nthObjPos_eq_complete_of_odd [DecidableEq P] [DecidableEq Obj] {x : Obj}
-    {L : History P Op Resp} (hseq : History.IsSequential L) {k_x : ℕ} :
-    nthObjPos x L (2 * k_x + 1) = nthObjPos x (History.complete L) (2 * k_x + 1) ∧
-      (∀ m, nthObjPos x L (2 * k_x + 1) = some m →
-        nthObjPos x L (2 * k_x) = nthObjPos x (History.complete L) (2 * k_x)) := by
-  match L with
-  | [] =>
-    exact ⟨rfl, fun _ hm => by simp only [nthObjPos_nil, reduceCtorEq] at hm⟩
-  | [.inv p y op] =>
-    by_cases hyx : y = x <;>
-      exact ⟨by simp only [History.complete, List.any_nil, Bool.false_eq_true, ↓reduceIte,
-          nthObjPos_cons_succ, Event.obj_inv, hyx, nthObjPos_nil, Option.map_none],
-        fun _ hm => by simp only [nthObjPos_cons_succ, Event.obj_inv, hyx, ↓reduceIte,
-          nthObjPos_nil, Option.map_none, reduceCtorEq] at hm⟩
-  | [.resp _ _ _] | .inv _ _ _ :: .inv _ _ _ :: _ | .resp _ _ _ :: _ :: _ => exact False.elim hseq
-  | .inv p₁ x₁ op :: .resp p₂ x₂ res :: rest =>
-    obtain ⟨rfl, rfl, hrest⟩ := hseq
-    simp only [History.complete, List.any_cons, Event.proc_resp, decide_true, Bool.true_or,
-      ↓reduceIte]
-    by_cases hxx : x₁ = x
-    · cases k_x with
-      | zero =>
-        refine ⟨?_, fun _ _ => ?_⟩
-        · simp only [Nat.mul_zero, Nat.zero_add, nthObjPos_cons_succ, nthObjPos_cons_zero,
-            Event.obj_inv, Event.obj_resp, hxx, ↓reduceIte]
-        · simp only [Nat.mul_zero, nthObjPos_cons_zero, Event.obj_inv, hxx, ↓reduceIte]
-      | succ k_x' =>
-        obtain ⟨ih₁, ih₀⟩ := nthObjPos_eq_complete_of_odd (x := x) hrest (k_x := k_x')
-        have hstep₁ : 2 * (k_x' + 1) + 1 = (2 * k_x' + 1) + 1 + 1 := by omega
-        have hstep₀ : 2 * (k_x' + 1) = (2 * k_x') + 1 + 1 := by omega
-        rw [hstep₁, hstep₀]
-        refine ⟨?_, fun m hm => ?_⟩
-        · simp only [nthObjPos_cons_succ, Event.obj_inv, Event.obj_resp, hxx, ↓reduceIte, ih₁]
-        · simp only [nthObjPos_cons_succ, Event.obj_inv, Event.obj_resp, hxx, ↓reduceIte,
-            Option.map_eq_some_iff] at hm
-          obtain ⟨_, ⟨m₂, hm₂, rfl⟩, rfl⟩ := hm
-          simp only [nthObjPos_cons_succ, Event.obj_inv, Event.obj_resp, hxx, ↓reduceIte,
-            ih₀ m₂ hm₂]
-    · obtain ⟨ih₁, ih₀⟩ := nthObjPos_eq_complete_of_odd (x := x) hrest (k_x := k_x)
-      simp only [nthObjPos_cons_ne x (.inv p₁ x₁ op) _ _ hxx,
-        nthObjPos_cons_ne x (.resp p₁ x₁ res) _ _ hxx, ih₁, Option.map_eq_some_iff, true_and]
-      rintro _ ⟨_, ⟨m₂, hm₂, rfl⟩, rfl⟩
-      rw [ih₀ m₂ (ih₁.trans hm₂)]
+  obtain ⟨T, hT, -⟩ := History.exists_eq_complete_append hseq
+  rw [hT]
+  exact (List.nthFilterPos_append_left T ((nthObjPos_isSome_iff x _ n).mp (by rw [h]; rfl))).trans h
 
 private theorem nthProcPos_cons_of_ne [DecidableEq P] {p : P} {e : Event P Op Resp}
     (rest : History P Op Resp) (n : ℕ) (h : e.proc ≠ p) :
@@ -508,11 +393,14 @@ private theorem liftOp_spec [DecidableEq P] [DecidableEq Obj] {M : History P Op 
     exact (History.isCompletedOp_iff_lt_length _ _).mp hc
   obtain ⟨m, hm⟩ := Option.isSome_iff_exists.mp ((nthObjPos_isSome_iff x _ _).mpr hlen_x)
   obtain ⟨k, rfl, hk₀⟩ := nthObjPos_pair_of_isSequential (hwf e_x.proc) hm
-  obtain ⟨_, heq_even_fn⟩ := nthObjPos_eq_complete_of_odd (x := x) (hwf e_x.proc) (k_x := e_x.idx)
   have hk₀_comp :
       nthObjPos x (History.complete (History.procSubhistory M e_x.proc)) (2 * e_x.idx) =
         some (2 * k) := by
-    rw [← heq_even_fn (2 * k + 1) hm]; exact hk₀
+    obtain ⟨T, hT, hT₁⟩ := History.exists_eq_complete_append (hwf e_x.proc)
+    have hlt := (nthObjPos_lt_length hm).1
+    rw [hT] at hk₀ hlt
+    rw [List.length_append] at hlt
+    exact List.nthFilterPos_of_append_lt hk₀ (by omega)
   have hlift : liftOp M x e_x = ⟨e_x.proc, k⟩ := by
     dsimp only [liftOp]
     rw [hk₀_comp]
@@ -798,20 +686,50 @@ private theorem procSubhistory_getElem?_even_of_complete {P Obj : Type*} {Op Res
     (hcomp : History.complete (M.procSubhistory p) = cs.flatMap OpCall.toEvents) {k : ℕ}
     (hk : k < cs.length) :
     (M.procSubhistory p)[2 * k]? = some (.inv cs[k].proc cs[k].obj cs[k].op) := by
-  rcases History.isSequential_decomp hseq with ⟨cs', hcs'⟩ | ⟨cs', q, y, op, hcs'⟩
-  · have hcomp' : History.complete (M.procSubhistory p) = cs'.flatMap OpCall.toEvents := by
-      rw [hcs']
-      exact History.complete_eq_self_of_isSequential_even (hcs' ▸ hseq)
-        (by rw [History.length_flatMap_toEvents]; omega)
-    have hcs_eq := flatMap_toEvents_injective (hcomp'.symm.trans hcomp)
-    subst hcs_eq
-    rw [hcs', flatMap_toEvents_getElem?_even cs' k hk]
-  · have hcomp' : History.complete (M.procSubhistory p) = cs'.flatMap OpCall.toEvents := by
-      rw [hcs', History.complete_flatMap_append_inv]
-    have hcs_eq := flatMap_toEvents_injective (hcomp'.symm.trans hcomp)
-    subst hcs_eq
-    rw [hcs', List.getElem?_append_left (by rw [History.length_flatMap_toEvents]; omega),
-      flatMap_toEvents_getElem?_even cs' k hk]
+  obtain ⟨T, hT, -⟩ := History.exists_eq_complete_append hseq
+  rw [hT, hcomp, List.getElem?_append_left (by rw [History.length_flatMap_toEvents]; omega),
+    flatMap_toEvents_getElem?_even cs k hk]
+
+/-- A complete sequential history is determined by its process subhistories and its real-time
+order: if `cs₁` and `cs₂` give equivalent sequential histories and every precedence of the first
+holds in the second, then `cs₁ = cs₂`. -/
+private theorem eq_of_equivalent_of_prec {P Obj : Type*} {Op Resp : Obj → Type*} [DecidableEq P]
+    {cs₁ cs₂ : List (OpCall P Op Resp)}
+    (heq : History.Equivalent (cs₁.flatMap OpCall.toEvents) (cs₂.flatMap OpCall.toEvents))
+    (hprec : ∀ e₀ e₁, History.IsCompletedOp (cs₁.flatMap OpCall.toEvents) e₀ →
+      History.IsCompletedOp (cs₁.flatMap OpCall.toEvents) e₁ →
+      History.prec (cs₁.flatMap OpCall.toEvents) e₀ e₁ →
+      History.prec (cs₂.flatMap OpCall.toEvents) e₀ e₁) :
+    cs₁ = cs₂ := by
+  have hfilt : ∀ p, cs₁.filter (fun c => decide (c.proc = p)) =
+      cs₂.filter (fun c => decide (c.proc = p)) := fun p =>
+    flatMap_toEvents_injective (by simpa only [History.procSubhistory_flatMap_toEvents] using heq p)
+  -- Every operation of one list is an operation of the other.
+  have hex : ∀ {l l' : List (OpCall P Op Resp)},
+      (∀ p, l.filter (fun c => decide (c.proc = p)) = l'.filter (fun c => decide (c.proc = p))) →
+      ∀ j (hj : j < l.length), ∃ k, ∃ hk : k < l'.length, opIdAt l' k hk = opIdAt l j hj :=
+    fun hf j hj => exists_opIdAt_of_lt_countProcCalls _ _ (by
+      rw [countProcCalls, ← hf]
+      exact (List.getElem?_eq_some_iff.mp (filter_proc_getElem?_opIdAt _ j hj)).1)
+  choose pos hpos hpos_eq using hex hfilt
+  have hcompl : ∀ (l : List (OpCall P Op Resp)) j hj,
+      History.IsCompletedOp (l.flatMap OpCall.toEvents) (opIdAt l j hj) := fun l j hj => by
+    rw [History.IsCompletedOp, (invPos_respPos_opIdAt l j hj).2]; rfl
+  have hmap := (List.map_eq_of_strictMono_surj (src := List.finRange cs₁.length) (dst := cs₂)
+    (fun j => pos j j.isLt) (fun j => cs₁[j]) ?_ ?_ ?_).2
+  · simpa [← List.ofFn_eq_map] using hmap
+  · rintro ⟨j, hj⟩ _
+    refine ⟨hpos j hj, Option.some.inj ?_⟩
+    rw [Fin.getElem_fin, ← filter_proc_getElem?_opIdAt cs₁ j hj,
+      ← filter_proc_getElem?_opIdAt cs₂ (pos j hj) (hpos j hj), hpos_eq, hfilt]
+  · intro i j hi hj hij
+    simp only [List.getElem_finRange, Fin.cast_mk] at hij ⊢
+    rw [← prec_flatMap_toEvents_opIdAt_iff cs₂ (hpos _ _) (hpos _ _), hpos_eq, hpos_eq]
+    exact hprec _ _ (hcompl ..) (hcompl ..) ((prec_flatMap_toEvents_opIdAt_iff cs₁ _ _).mpr hij)
+  · intro k hk
+    obtain ⟨j, hj, hop⟩ := hex (fun p => (hfilt p).symm) k hk
+    exact ⟨⟨j, hj⟩, List.mem_finRange _,
+      opIdAt_injective _ _ ((hpos_eq j hj).trans hop)⟩
 
 /-- **Herlihy–Wing Theorem 1 (Locality / Compositionality of Linearizability)**
 ([HerlihyWing1990], §3.1, Theorem 1, pp. 470–471; amended L2 proof of [SelaHerlihyPetrank2021],
@@ -860,11 +778,7 @@ theorem isLinearizable_iff_forall_obj {P Obj : Type*} {Op Resp : Obj → Type*}
     rw [← History.isCompletedOp_complete_iff hwf', History.isCompletedOp_iff_lt_length,
       History.procSubhistory_complete, hpCalls_eq e.proc, History.length_flatMap_toEvents]
     omega
-  have hSxCalls_ex : ∀ x : Obj, ∃ cs : List (OpCall P Op Resp),
-      Sx x = cs.flatMap OpCall.toEvents := fun x =>
-    History.exists_calls_of_isSequential_even (hSx_seq x)
-      (History.even_length_of_equivalent_complete (hwf_x x) (hSx_seq x) (heq_x x))
-  choose callsX hSx_eq using hSxCalls_ex
+  -- The completed operations of `H'`, each with its call and its index in its object's history.
   let α := { e : OpId P // History.IsCompletedOp H' e }
   let callOf : α → OpCall P Op Resp := fun a =>
     (pCalls a.val.proc)[a.val.idx]'((hcomp_op_iff a.val).mp a.property)
@@ -890,12 +804,21 @@ theorem isLinearizable_iff_forall_obj {P Obj : Type*} {Op Resp : Obj → Type*}
         nthProcPos_objSubhistory_eq (nthObjPos_complete_eq (hwf' a.val.proc) hno_odd) hr
       dsimp only [History.IsCompletedOp, History.respPos, localOp, callOf]
       rw [hr_proj]; rfl
-  have hlocalOp_Sx : ∀ a : α, History.IsCompletedOp (Sx (callOf a).obj) (localOp a) := by
-    intro a
-    have hc_H'x := (hlift_localOp a).2
-    rw [hH'_obj] at hc_H'x
-    exact ((heq_x (callOf a).obj).isCompletedOp_iff (localOp a)).mp
-      ((History.isCompletedOp_complete_iff (hwf_x (callOf a).obj) (localOp a)).mpr hc_H'x)
+  -- Conversely, every completed operation of `H' | x` is `localOp` of its lift.
+  have hlocalOp_lift : ∀ {x e}, History.IsCompletedOp (History.objSubhistory H' x) e →
+      ∃ a : α, a.val = liftOp H' x e ∧ (callOf a).obj = x ∧ localOp a = e := by
+    intro x e hc
+    obtain ⟨hc_H', _, ⟨i, hi, hi_obj, _⟩, _⟩ := liftOp_spec hwf' hc
+    let a : α := ⟨liftOp H' x e, hc_H'⟩
+    have hax : (callOf a).obj = x := by
+      rw [History.nthProcPos_getElem? hi, procSubhistory_getElem?_even_of_complete
+        (hwf' a.val.proc) (hpCalls_eq a.val.proc) ((hcomp_op_iff a.val).mp a.property),
+        Option.map_some, Event.obj_inv, Option.some.injEq] at hi_obj
+      exact hi_obj
+    obtain ⟨hlift, hc_loc⟩ := hlift_localOp a
+    rw [hax] at hlift hc_loc
+    exact ⟨a, rfl, hax, liftOp_inj_of_isCompletedOp hwf' hc_loc hc hlift⟩
+  -- Real-time order of `H'` and the per-object linearization orders.
   let rt : α → α → Prop := fun a b => History.prec H' a.val b.val
   let loc : α → α → Prop := fun a b =>
     (callOf a).obj = (callOf b).obj ∧ History.prec (Sx (callOf a).obj) (localOp a) (localOp b)
@@ -917,39 +840,20 @@ theorem isLinearizable_iff_forall_obj {P Obj : Type*} {Op Resp : Obj → Type*}
     exact hprec_x (callOf a).obj (localOp a) (localOp b) hc_ax hc_bx
       ((History.prec_append_resp_iff (hwf.objSubhistory (callOf a).obj) (hRx_resp _)
         (hwf_x _) hc_bx).mp hpr_H'x)
-  let procs := (H'.map Event.proc).dedup
-  have hprocs_nd : procs.Nodup := List.nodup_dedup _
-  let elems : List α := procs.flatMap fun p =>
-    (List.finRange (pCalls p).length).map fun k =>
-      ⟨⟨p, k.val⟩, (hcomp_op_iff ⟨p, k.val⟩).mpr k.isLt⟩
-  have helems_mem : ∀ a : α, a ∈ elems := by
-    intro a
-    obtain ⟨r, hr⟩ := Option.isSome_iff_exists.mp a.property
+  -- Merge: list the completed operations along a topological order of `loc ⊔ rt`.
+  have : Finite α := by
+    refine Set.Finite.to_subtype (s := {e | History.IsCompletedOp H' e}) <|
+      (List.finite_toSet ((H'.map Event.proc).flatMap fun p =>
+        (List.range H'.length).map (OpId.mk p))).subset fun e he => ?_
+    obtain ⟨r, hr⟩ := Option.isSome_iff_exists.mp he
     obtain ⟨hr_lt, hr_proc⟩ := History.nthProcPos_lt_length hr
+    have hlen := (History.isCompletedOp_iff_lt_length H' e).mp he
+    have := List.length_filter_le (fun ev => decide (ev.proc = e.proc)) H'
     rw [List.getElem?_eq_getElem hr_lt, Option.map_some, Option.some.injEq] at hr_proc
-    have hp_in_procs : a.val.proc ∈ procs :=
-      List.mem_dedup.mpr (List.mem_map.mpr ⟨H'[r], List.getElem_mem hr_lt, hr_proc⟩)
-    exact List.mem_flatMap.mpr ⟨a.val.proc, hp_in_procs,
-      List.mem_map.mpr
-        ⟨⟨a.val.idx, (hcomp_op_iff a.val).mp a.property⟩, List.mem_finRange _, by ext <;> rfl⟩⟩
-  have helems_nd : elems.Nodup := by
-    rw [List.nodup_flatMap]
-    refine ⟨fun p _ => List.Nodup.map (fun k₁ k₂ h => Fin.ext (congrArg (fun a : α => a.val.idx) h))
-      (List.nodup_finRange _),
-      hprocs_nd.pairwise_of_forall_ne fun p₁ _ p₂ _ hpne => ?_⟩
-    dsimp only [Function.onFun]
-    rw [List.disjoint_left]
-    intro a ha₁ ha₂
-    obtain ⟨_, _, rfl⟩ := List.mem_map.mp ha₁
-    obtain ⟨_, _, heq⟩ := List.mem_map.mp ha₂
-    exact hpne (congrArg (fun x : α => x.val.proc) heq).symm
-  obtain ⟨order, hperm, hord_nd, hord_rel⟩ := exists_topoSort_of_acyclic hacyc helems_nd
-  have hord_mem : ∀ a : α, a ∈ order := fun a => hperm.mem_iff.mpr (helems_mem a)
-  -- Distinct, and no `loc ⊔ rt`-edge points backwards; inherited by every filter of `order`.
-  have hpw : order.Pairwise fun a b => a ≠ b ∧ ¬ (loc ⊔ rt) b a :=
-    List.pairwise_iff_getElem.mpr fun i j hi hj hij =>
-      ⟨fun h => by have := (List.Nodup.getElem_inj_iff hord_nd).mp h; omega,
-        fun h => by have := hord_rel j i hj hi (.single h); omega⟩
+    simp only [Set.mem_ofPred_eq, List.mem_flatMap, List.mem_map, List.mem_range]
+    exact ⟨e.proc, ⟨_, List.getElem_mem hr_lt, hr_proc⟩, e.idx,
+      by dsimp only [History.procSubhistory] at hlen; omega, rfl⟩
+  obtain ⟨order, hord_mem, hpw⟩ := exists_topoSort_of_acyclic hacyc
   let calls := order.map callOf
   let S := calls.flatMap OpCall.toEvents
   have hord_proc : ∀ p : P,
@@ -996,132 +900,56 @@ theorem isLinearizable_iff_forall_obj {P Obj : Type*} {Op Resp : Obj → Type*}
     · simp only [opIdAt, calls, List.getElem_map, hcallOf_proc]
     · simp only [opIdAt, calls, List.getElem_map, hcallOf_proc, countProcCalls, ← List.map_take,
         List.filter_map, List.length_map, Function.comp_def, hidx]
+  -- `S` respects every `loc ⊔ rt` edge.
+  have hprec_S : ∀ {a b : α}, (loc ⊔ rt) a b → History.prec S a.val b.val := by
+    intro a b hab
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem (hord_mem a)
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem (hord_mem b)
+    have hij : i < j := by
+      rcases lt_trichotomy i j with h | rfl | h
+      · exact h
+      · exact (hacyc.irrefl _ (.single hab)).elim
+      · exact ((List.pairwise_iff_getElem.mp hpw j i hj hi h).2 hab).elim
+    rw [← hopIdAt_order i hi, ← hopIdAt_order j hj]
+    exact (prec_flatMap_toEvents_opIdAt_iff calls _ _).mpr hij
   have hS_leg : History.IsLegal spec S := by
     intro x
-    have hfil_obj : History.objSubhistory S x =
+    obtain ⟨cs, hcs⟩ := History.exists_calls_of_isSequential_even (hSx_seq x)
+      (History.even_length_of_equivalent_complete (hwf_x x) (hSx_seq x) (heq_x x))
+    have hSx_eq : History.objSubhistory S x =
         ((order.filter fun a => decide ((callOf a).obj = x)).map callOf).flatMap
           OpCall.toEvents := by
       simp only [S, calls, History.objSubhistory_flatMap_toEvents, List.filter_map]; rfl
-    rw [hfil_obj]
-    let ord_x := order.filter fun a => decide ((callOf a).obj = x)
-    have hlocal_in_callsX : ∀ a : α, (callOf a).obj = x →
-        (localOp a).idx < countProcCalls (localOp a).proc (callsX x) := by
-      intro a hax
-      have hc_Sx : History.IsCompletedOp (Sx x) (localOp a) := hax ▸ hlocalOp_Sx a
-      have hlen := (History.isCompletedOp_iff_lt_length _ (localOp a)).mp hc_Sx
-      rw [hSx_eq x, History.procSubhistory_flatMap_toEvents,
-        History.length_flatMap_toEvents] at hlen
-      dsimp only [countProcCalls]; omega
-    let posInSx : α → ℕ := fun a =>
-      if hax : (callOf a).obj = x then
-        (exists_opIdAt_of_lt_countProcCalls (callsX x) (localOp a)
-          (hlocal_in_callsX a hax)).choose
-      else 0
-    have hposInSx_spec : ∀ a : α, (hax : (callOf a).obj = x) →
-        ∃ hj : posInSx a < (callsX x).length,
-          opIdAt (callsX x) (posInSx a) hj = localOp a := by
-      intro a hax
-      simp only [posInSx, hax, ↓reduceDIte]
-      exact (exists_opIdAt_of_lt_countProcCalls (callsX x) (localOp a)
-        (hlocal_in_callsX a hax)).choose_spec
-    have hord_x_eq : ord_x.map callOf = callsX x := by
-      refine (List.map_eq_of_strictMono_surj (src := ord_x) (dst := callsX x)
-        posInSx callOf ?_ ?_ ?_).2
-      · intro a ha
-        have hax : (callOf a).obj = x := of_decide_eq_true (List.mem_filter.mp ha).2
-        obtain ⟨hj, hop_eq⟩ := hposInSx_spec a hax
-        refine ⟨hj, ?_⟩
-        let p := a.val.proc
-        have hproc_j : (callsX x)[posInSx a].proc = p := congrArg OpId.proc hop_eq
-        have hcnt_j : countProcCalls p ((callsX x).take (posInSx a)) = (localOp a).idx := by
-          have := congrArg OpId.idx hop_eq
-          simpa only [opIdAt, localOp, hproc_j] using this
-        obtain ⟨hlt_cx, hget_cx⟩ := List.filter_getElem_count_take
-          (fun c : OpCall P Op Resp => decide (c.proc = p)) (callsX x) (posInSx a) hj
-          (decide_eq_true hproc_j)
-        have hk_p : a.val.idx < (pCalls p).length := (hcomp_op_iff a.val).mp a.property
-        obtain ⟨hlt_pc, hget_pc⟩ := List.filter_getElem_count_take
-          (fun c : OpCall P Op Resp => decide (c.obj = x)) (pCalls p) a.val.idx hk_p
-          (decide_eq_true hax)
-        have hlists_eq :
-            ((pCalls p).filter fun c => decide (c.obj = x)) =
-              ((callsX x).filter fun c => decide (c.proc = p)) := by
-          apply flatMap_toEvents_injective
-          rw [← History.objSubhistory_flatMap_toEvents, ← hpCalls_eq p,
-            ← History.procSubhistory_complete, ← History.procSubhistory_objSubhistory_comm,
-            ← History.complete_objSubhistory hwf' x, hH'_obj x, heq_x x p, hSx_eq x,
-            History.procSubhistory_flatMap_toEvents]
-        have hidx_same :
-            (((pCalls p).take a.val.idx).filter fun c => decide (c.obj = x)).length =
-              (((callsX x).take (posInSx a)).filter fun c => decide (c.proc = p)).length := by
-          have h₁ : (((pCalls p).take a.val.idx).filter fun c => decide (c.obj = x)).length =
-              (localOp a).idx := by dsimp only [localOp, countObjCalls]; rw [hax]
-          exact h₁.trans hcnt_j.symm
-        refine hget_pc.symm.trans (Eq.trans ?_ hget_cx)
-        simp only [hlists_eq, hidx_same]
-      · intro i j hi hj hij
-        obtain ⟨hne_ij, hback⟩ := List.pairwise_iff_getElem.mp (hpw.filter _) i j hi hj hij
-        have hx_i : (callOf ord_x[i]).obj = x :=
-          of_decide_eq_true (List.mem_filter.mp (List.getElem_mem hi)).2
-        have hx_j : (callOf ord_x[j]).obj = x :=
-          of_decide_eq_true (List.mem_filter.mp (List.getElem_mem hj)).2
-        obtain ⟨hj_i, hop_i⟩ := hposInSx_spec ord_x[i] hx_i
-        obtain ⟨hj_j, hop_j⟩ := hposInSx_spec ord_x[j] hx_j
-        have hpos_ne : posInSx ord_x[i] ≠ posInSx ord_x[j] := by
-          intro hpeq
-          have hloc_eq : localOp ord_x[i] = localOp ord_x[j] := by
-            rw [← hop_i, ← hop_j]; congr 1
-          have hlift_i := (hlift_localOp ord_x[i]).1
-          have hlift_j := (hlift_localOp ord_x[j]).1
-          rw [hx_i] at hlift_i; rw [hx_j, ← hloc_eq] at hlift_j
-          exact hne_ij (Subtype.ext (hlift_i.symm.trans hlift_j))
-        refine (Nat.lt_or_gt_of_ne hpos_ne).resolve_right fun hgt => hback (Or.inl ?_)
-        have hpr_ji : History.prec (Sx x) (localOp ord_x[j]) (localOp ord_x[i]) := by
-          rw [hSx_eq x, ← hop_j, ← hop_i]
-          exact (prec_flatMap_toEvents_opIdAt_iff (callsX x) hj_j hj_i).mpr hgt
-        exact (show loc ord_x[j] ord_x[i] from ⟨hx_j.trans hx_i.symm, hx_j ▸ hpr_ji⟩)
-      · intro k hk
-        let e_x := opIdAt (callsX x) k hk
-        have hc_Sx_k : History.IsCompletedOp (Sx x) e_x := by
-          rw [hSx_eq x, History.IsCompletedOp, (invPos_respPos_opIdAt (callsX x) k hk).2]
-          rfl
-        have hc_H'x_k : History.IsCompletedOp (History.objSubhistory H' x) e_x := by
-          rw [hH'_obj x]
-          exact (History.isCompletedOp_complete_iff (hwf_x x) e_x).mp
-            (((heq_x x).isCompletedOp_iff e_x).mpr hc_Sx_k)
-        obtain ⟨hc_H'_k, _, ⟨i_pos, hi_pos, hi_obj, _⟩, _⟩ := liftOp_spec hwf' hc_H'x_k
-        let a : α := ⟨liftOp H' x e_x, hc_H'_k⟩
-        have hax : (callOf a).obj = x := by
-          have hget_i := History.nthProcPos_getElem? hi_pos
-          have hev_a := procSubhistory_getElem?_even_of_complete (hwf' a.val.proc)
-            (hpCalls_eq a.val.proc) ((hcomp_op_iff a.val).mp a.property)
-          rw [hget_i, hev_a, Option.map_some, Event.obj_inv, Option.some.injEq] at hi_obj
-          exact hi_obj
-        obtain ⟨hlift_loc, hc_loc⟩ := hlift_localOp a
-        rw [hax] at hlift_loc hc_loc
-        have hloc_eq_ex : localOp a = e_x :=
-          liftOp_inj_of_isCompletedOp hwf' hc_loc hc_H'x_k hlift_loc
-        obtain ⟨hj_a, hop_a⟩ := hposInSx_spec a hax
-        rw [hloc_eq_ex] at hop_a
-        exact ⟨a, List.mem_filter.mpr ⟨hord_mem a, decide_eq_true hax⟩,
-          opIdAt_injective hj_a hk hop_a⟩
-    rw [hord_x_eq, ← hSx_eq x]
-    exact hSx_leg x
+    have hequiv : History.Equivalent (Sx x) (History.objSubhistory S x) :=
+      (heq_x x).symm.trans (by
+        rw [← hH'_obj, History.complete_objSubhistory hwf' x]; exact heq_S.objSubhistory x)
+    have hwfS : History.WellFormed S := History.wellFormed_flatMap_toEvents calls
+    have hc_H'x : ∀ e, History.IsCompletedOp (Sx x) e →
+        History.IsCompletedOp (History.objSubhistory H' x) e := fun e hc => by
+      rw [hH'_obj]
+      exact (History.isCompletedOp_complete_iff (hwf_x x) e).mp
+        (((heq_x x).isCompletedOp_iff e).mpr hc)
+    have hc_Sx : ∀ e, History.IsCompletedOp (Sx x) e →
+        History.IsCompletedOp (History.objSubhistory S x) e :=
+      fun e => (hequiv.isCompletedOp_iff e).mp
+    rw [hSx_eq, hcs] at hequiv
+    rw [hSx_eq, ← eq_of_equivalent_of_prec hequiv, ← hcs]
+    · exact hSx_leg x
+    intro e₀ e₁ hc₀ hc₁ hpr
+    rw [← hcs] at hc₀ hc₁ hpr
+    obtain ⟨a₀, ha₀, hx₀, hl₀⟩ := hlocalOp_lift (hc_H'x e₀ hc₀)
+    obtain ⟨a₁, ha₁, hx₁, hl₁⟩ := hlocalOp_lift (hc_H'x e₁ hc₁)
+    have hS := hprec_S (Or.inl ⟨hx₀.trans hx₁.symm, by rw [hl₀, hl₁, hx₀]; exact hpr⟩ :
+      (loc ⊔ rt) a₀ a₁)
+    rw [ha₀, ha₁, liftOp_eq_of_equivalent_complete heq_S
+      (History.isSequential_flatMap_toEvents calls) hwf' x e₀,
+      liftOp_eq_of_equivalent_complete heq_S (History.isSequential_flatMap_toEvents calls) hwf'
+        x e₁] at hS
+    rw [← hSx_eq]
+    exact (prec_objSubhistory_iff hwfS (hc_Sx e₀ hc₀) (hc_Sx e₁ hc₁)).mpr hS
   refine ⟨H', ⟨R, hR_resp, rfl, hwf'⟩, S, History.isSequential_flatMap_toEvents calls, hS_leg,
     heq_S, fun e₀ e₁ hc₀ hc₁ hpr_H => ?_⟩
-  have hpr_H' : History.prec H' e₀ e₁ :=
-    (History.prec_append_resp_iff hwf hR_resp hwf' hc₁).mpr hpr_H
-  let a₀ : α := ⟨e₀, hc₀⟩
-  let a₁ : α := ⟨e₁, hc₁⟩
-  obtain ⟨i₀, hi₀, ha₀_eq⟩ := List.getElem_of_mem (hord_mem a₀)
-  obtain ⟨i₁, hi₁, ha₁_eq⟩ := List.getElem_of_mem (hord_mem a₁)
-  have hrel : TransGen (loc ⊔ rt) order[i₀] order[i₁] := by
-    rw [ha₀_eq, ha₁_eq]
-    exact TransGen.single (Or.inr hpr_H')
-  have hlt_01 : i₀ < i₁ := hord_rel i₀ i₁ hi₀ hi₁ hrel
-  have hi₀_c : i₀ < calls.length := by simp only [calls, List.length_map]; exact hi₀
-  have hi₁_c : i₁ < calls.length := by simp only [calls, List.length_map]; exact hi₁
-  have hpr_S := (prec_flatMap_toEvents_opIdAt_iff calls hi₀_c hi₁_c).mpr hlt_01
-  rwa [hopIdAt_order i₀ hi₀, hopIdAt_order i₁ hi₁, ha₀_eq, ha₁_eq] at hpr_S
+  exact hprec_S (a := ⟨e₀, hc₀⟩) (b := ⟨e₁, hc₁⟩)
+    (Or.inr ((History.prec_append_resp_iff hwf hR_resp hwf' hc₁).mpr hpr_H))
 
 end Cslib.Distributed.ConcurrentObjects

@@ -63,10 +63,15 @@ for the image `Stored L P` at a layout `L`, with the addresses of `Layout`. This
 
 Supporting lemmas, not results: `pairCand_partner` (the
 partner of `p` in a candidate of the pair search, its bias and the bias of `p`, from the bits of the
-candidate), `lt_of_child_inl`, and `exec_gateRowLoadCode`,
-`exec_pairCandSaveCode`, `exec_pairCandArgsCode`, `exec_pairCandSelCode`, `exec_pairLookupCode`
-(the shared parts with their instruction counts and frames), and `exec_restrictCode_of_codeOK`
-(`exec_restrictCode` with the bounds of the packed state from `CodeOK`).
+candidate), `lt_of_child_inl`, `pFindReader_lt` (a reader is a name below `N`), and
+`exec_gateRowLoadCode`, `exec_pairCandSaveCode`, `exec_pairCandArgsCode`, `exec_pairCandSelCode`,
+`exec_pairLookupCode` (the shared parts with their instruction counts and frames),
+`pairLookup_frame`, `pairCandArgsCode_frame`, `pairCandSel_frame` and `restrictCode_frame` (the
+frames of `exec_pairLookupCode`, `exec_pairCandArgsCode`, `exec_pairCandSelCode` and
+`exec_restrictCode_of_codeOK` against a list of changed registers
+that contains the ones the program changes), `exec_restrictCode_of_codeOK`
+(`exec_restrictCode` with the bounds of the packed state from `CodeOK`), and
+`layoutRegs_of_frame` (the four layout registers through a frame against `pairInSystemChanged`).
 
 The dispatch on the step choice is not in this file.
 -/
@@ -101,10 +106,6 @@ abbrev d9 : Fin 32 := 9
 end Reg
 
 open Reg (d4 d5 d6 d7 d8 d9)
-
-private theorem xor_toNat_one (a b : Bool) :
-    (a.toNat ^^^ b.toNat) ^^^ 1 = (decide (a = b)).toNat := by
-  cases a <;> cases b <;> decide
 
 open Reg in
 /-- The gate row `Reg.passVar`: truth table into `Reg.argD`, arguments into `Reg.tmp₁` and
@@ -185,8 +186,10 @@ private theorem exec_pcArgs {w N t l r K : ℕ} (z : Data 32) (ht : z.regs Reg.a
     Nat.xor_lt_two_pow (h1.of_le (Bool.toNat_le _)) (h1.of_le (Bool.toNat_le _))
   have hx₂ : Fits w ((t.testBit 1).toNat ^^^ (t.testBit 3).toNat) :=
     Nat.xor_lt_two_pow (h1.of_le (Bool.toNat_le _)) (h1.of_le (Bool.toNat_le _))
-  have hα' : ((t.testBit 2).toNat ^^^ (t.testBit 3).toNat) ^^^ 1 = α.toNat := xor_toNat_one _ _
-  have hβ' : ((t.testBit 1).toNat ^^^ (t.testBit 3).toNat) ^^^ 1 = β.toNat := xor_toNat_one _ _
+  have hα' : ((t.testBit 2).toNat ^^^ (t.testBit 3).toNat) ^^^ 1 = α.toNat :=
+    Bool.toNat_xor_toNat_xor_one _ _
+  have hβ' : ((t.testBit 1).toNat ^^^ (t.testBit 3).toNat) ^^^ 1 = β.toNat :=
+    Bool.toNat_xor_toNat_xor_one _ _
   have hfα : Fits w α.toNat := h1.of_le (Bool.toNat_le _)
   have hfβ : Fits w β.toNat := h1.of_le (Bool.toNat_le _)
   have hfαα : Fits w (α.toNat + α.toNat) := h2.of_le (by have := Bool.toNat_le α; omega)
@@ -245,6 +248,11 @@ theorem exec_gateRowLoadCode {w G : ℕ} {L : Layout} {P : PackedState} {r : Gat
   exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp, fun i hi h₁ h₂ h₃ => by
     fin_cases i <;> first | exact absurd hi (by decide) | exact absurd rfl h₁ |
       exact absurd rfl h₂ | exact absurd rfl h₃ | wram_simp⟩
+
+/-- A reader of a gate is a name below `N`. -/
+theorem pFindReader_lt {N G K : ℕ} {P : PackedState} (h : pFindReader N G P = some K) : K < N := by
+  unfold pFindReader at h
+  exact List.mem_range.1 (List.mem_of_find?_eq_some h)
 
 /-- **The step `.pairCreation G` on the memory image.** With the base address `L.base`, the name
 bound `L.N`, the numbers `L.E` and `L.n` of equation words and parameter rows and a gate name
@@ -319,11 +327,7 @@ theorem exec_pairCreationCode {w G : ℕ} {L : Layout} {P : PackedState} (x : Da
       fun c _ => by rw [my]⟩
   have hc₂ : ¬ (Cond.lt Reg.tmp₂ dB).Holds x₁ := by rw [Cond.holds_lt, r₁, d₁]; omega
   -- the reader
-  obtain ⟨x₂, e₂, m₂, b₂, r₂⟩ : ∃ y, ExecWithin w (.op (.copy Reg.argB Reg.passVar) :
-      Code .standard 32) x₁ y 1 ∧ y.mem = x₁.mem ∧ y.regs Reg.argB = G ∧
-      ∀ i : Fin 32, i ≠ Reg.argB → y.regs i = x₁.regs i :=
-    ⟨_, ExecWithin.copy, Data.set_mem .., by simp [kv₁],
-      fun i h₁ => by rw [Data.set_regs, Function.update_of_ne h₁]⟩
+  obtain ⟨x₂, e₂, m₂, b₂, r₂⟩ := exec_copyReg (w := w) Reg.argB Reg.passVar x₁ kv₁
   have k₂ : ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argB → i ≠ Reg.argD → i ≠ Reg.tmp₁ →
       i ≠ Reg.tmp₂ → x₂.regs i = x.regs i := fun i hi h₀ h₁ h₂ h₃ =>
     (r₂ i h₀).trans (k₁ i hi h₁ h₂ h₃)
@@ -349,9 +353,7 @@ theorem exec_pairCreationCode {w G : ℕ} {L : Layout} {P : PackedState} (x : Da
     · rw [r₃ i hi h₇ h₁ h₂, k₂ i hi h₈ h₁₀ h₁₁ h₁₂]
     · rw [m₃, m₂, m₁]
   · -- the reader `K`
-    have hKN : K < N := by
-      unfold pFindReader at hK
-      exact List.mem_range.1 (List.mem_of_find?_eq_some hK)
+    have hKN : K < N := pFindReader_lt hK
     have hc : ¬ (Cond.eq Reg.wT Reg.argN).Holds x₃ := by
       rw [Cond.holds_eq, s₃, hK, Option.getD_some, kN₃]; omega
     have hk₃ : ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argA → i ≠ Reg.passBase → i ≠ Reg.passLen →
@@ -400,7 +402,7 @@ theorem exec_pairCreationCode {w G : ℕ} {L : Layout} {P : PackedState} (x : Da
     have hbit : (r.tt.testBit (idx α β)).toNat < N + 2 :=
       (Bool.toNat_le _).trans_lt (by omega)
     have haddrL : Fits w (b + 5 + 3 * N + E) := haddr.of_le (by omega)
-    obtain ⟨x₆, e₆, I₆, r₆, f₆⟩ := exec_deleteGateCode (L := ⟨b, N, E, n⟩) x₅
+    obtain ⟨x₆, e₆, I₆, r₆, f₆⟩ := exec_deleteGateCode_of_codeOK (L := ⟨b, N, E, n⟩) x₅
       ((r₅ _ (by decide)).trans ((k₄ _ (by decide) (by decide) (by decide) (by decide)
         (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
         (by decide)).trans hb))
@@ -414,20 +416,15 @@ theorem exec_pairCreationCode {w G : ℕ} {L : Layout} {P : PackedState} (x : Da
         (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
         (by decide)).trans hv))
       ((r₅ _ (by decide)).trans B₄') ((r₅ _ (by decide)).trans C₄) hGN hbit (by omega) h4 hw
-      haddrL I₅ hP₅.gateRows_length hP₅.eqnRows_length (hP₅.fits_tt h4)
-      hP₅.eqnRow_lt (hP₅.fits_out hw) (Fits.mono hP₅.gates_lt (by omega))
+      haddrL I₅ hP₅
     dsimp only [Layout.phiAddr, Nat.add_zero] at e₆ I₆ f₆
     have hP₆ : CodeOK N E n ((P.addPair (2 * (r.left - 2) + α.toNat,
         2 * (r.right - 2) + β.toNat)).deleteGate N G (r.tt.testBit (idx α β)).toNat 0) :=
       hP₅.deleteGate hGN hbit (by omega)
-    obtain ⟨x₇, e₇, m₇, v₇, r₇⟩ : ∃ y, ExecWithin w (ram[ Reg.passVar ← Reg.tmp₁ ] :
-        Code .standard 32) x₆ y 1 ∧ y.mem = x₆.mem ∧ y.regs Reg.passVar = K ∧
-        ∀ i : Fin 32, i ≠ Reg.passVar → y.regs i = x₆.regs i := by
-      have hT : x₆.regs Reg.tmp₁ = K :=
-        (r₆ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-          (by decide)).trans ((r₅ _ (by decide)).trans T₄)
-      exact ⟨_, ExecWithin.copy, Data.set_mem .., by simp [hT],
-        fun i h₁ => by rw [Data.set_regs, Function.update_of_ne h₁]⟩
+    have hT : x₆.regs Reg.tmp₁ = K :=
+      (r₆ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+        (by decide)).trans ((r₅ _ (by decide)).trans T₄)
+    obtain ⟨x₇, e₇, m₇, v₇, r₇⟩ := exec_copyReg (w := w) Reg.passVar Reg.tmp₁ x₆ hT
     have k₇ : ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.passBase → i ≠ Reg.passLen →
         i ≠ Reg.passVar → i ≠ Reg.passWord → i ≠ Reg.pairFst → i ≠ Reg.pairSnd →
         i ≠ Reg.argA → i ≠ Reg.argB → i ≠ Reg.argC → i ≠ Reg.argD → i ≠ Reg.tmp₁ →
@@ -448,7 +445,7 @@ theorem exec_pairCreationCode {w G : ℕ} {L : Layout} {P : PackedState} (x : Da
       fun i hi h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉ h₁₀ h₁₁ h₁₂ =>
         (r₈ i hi h₈ h₉).trans (k₇ i hi h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉ h₁₀ h₁₁ h₁₂)
     have haddrL : Fits w (b + 5 + 3 * N + E) := haddr.of_le (by omega)
-    obtain ⟨y, ey, Iy, ry, my⟩ := exec_deleteGateCode (L := ⟨b, N, E, n⟩) x₈
+    obtain ⟨y, ey, Iy, ry, my⟩ := exec_deleteGateCode_of_codeOK (L := ⟨b, N, E, n⟩) x₈
       ((k₈ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
         (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans hb)
       ((k₈ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
@@ -456,8 +453,7 @@ theorem exec_pairCreationCode {w G : ℕ} {L : Layout} {P : PackedState} (x : Da
       ((k₈ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
         (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans hE)
       ((r₈ _ (by decide) (by decide) (by decide)).trans v₇) b₈ c₈ hKN hl₁ hl₂ h4 hw
-      haddrL (by rw [m₈, m₇]; exact I₆) hP₆.gateRows_length hP₆.eqnRows_length
-      (hP₆.fits_tt h4) hP₆.eqnRow_lt (hP₆.fits_out hw) (Fits.mono hP₆.gates_lt (by omega))
+      haddrL (by rw [m₈, m₇]; exact I₆) hP₆
     dsimp only [Layout.phiAddr, Nat.add_zero] at ey Iy my
     have hpd : pApplyStep N E P (.pairCreation G) = pDeleteConstraint N
         ((P.addPair (2 * (r.left - 2) + α.toNat, 2 * (r.right - 2) + β.toNat)).deleteGate N G
@@ -515,6 +511,17 @@ theorem exec_restrictCode_of_codeOK {w x la ln : ℕ} {L : Layout} {P : PackedSt
   exec_restrictCode y₀ hb hN hE hn hx hla hln hxN haN hln1 h4 hw haddr hI hP.gateRows_length
     hP.eqnRows_length hP.phiRows_length (hP.fits_tt h4) hP.eqnRow_lt (hP.fits_out hw)
     (Fits.mono hP.params_lt (by omega)) hP.phiRow_lt (hP.fits_pairs hw)
+
+/-- The register frame of `exec_restrictCode_of_codeOK` against a list `C` of changed
+registers that contains the registers it may change: every register from `14` on outside `C`
+is kept. -/
+theorem restrictCode_frame {x y : Data 32} {C : List (Fin 32)}
+    (hC : ∀ j ∈ [Reg.passBase, Reg.passLen, Reg.passWord, Reg.argA, Reg.argB, Reg.argD], j ∈ C)
+    (h : ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.passBase → i ≠ Reg.passLen → i ≠ Reg.passWord →
+      i ≠ Reg.argA → i ≠ Reg.argB → i ≠ Reg.argD → y.regs i = x.regs i) :
+    ∀ i : Fin 32, 14 ≤ i.val → i ∉ C → y.regs i = x.regs i := by
+  intro i hi hL
+  apply h i hi <;> rintro rfl <;> exact hL (hC _ (by decide))
 
 /-- The registers from `14` on that `degeneratePairCode` may change. -/
 private abbrev dpChanged : List (Fin 32) := [Reg.passBase, Reg.passLen, Reg.passVar,
@@ -578,11 +585,7 @@ theorem exec_pairLookupCode {w b N E n p k : ℕ} {P : PackedState} (found : Cod
         y.regs Reg.pairSnd = (pairCode (pairCand p Q)).2 ∧
         ∀ {z : Data 32} {T : ℕ}, ExecWithin w found y z T →
           ExecWithin w (pairLookupCode found) x z (8 * N * (12 * k + 32) + 44 + T)) := by
-  obtain ⟨x₁, e₁, m₁, b₁, r₁⟩ : ∃ y, ExecWithin w (.op (.copy Reg.argB Reg.passVar) :
-      Code .standard 32) x y 1 ∧ y.mem = x.mem ∧ y.regs Reg.argB = p ∧
-      ∀ i : Fin 32, i ≠ Reg.argB → y.regs i = x.regs i :=
-    ⟨_, ExecWithin.copy, Data.set_mem .., by simp [hv],
-      fun i h₁ => by rw [Data.set_regs, Function.update_of_ne h₁]⟩
+  obtain ⟨x₁, e₁, m₁, b₁, r₁⟩ := exec_copyReg (w := w) Reg.argB Reg.passVar x hv
   obtain ⟨x₂, e₂, m₂, s₂, f₂, r₂⟩ := exec_pairSearchCode x₁
     ((r₁ _ (by decide)).trans hb) ((r₁ _ (by decide)).trans hN)
     ((r₁ _ (by decide)).trans hE) ((r₁ _ (by decide)).trans hn) b₁ hpN hk h4 h8 haddr
@@ -612,6 +615,19 @@ theorem exec_pairLookupCode {w b N E n p k : ℕ} {P : PackedState} (found : Cod
     exact ⟨by omega, (r₃ _ (by decide) (by decide)).trans hf,
       (r₃ _ (by decide) (by decide)).trans hs,
       fun h => (e₁.seq (e₂.seq (e₃.seq (ExecWithin.branch_pos hc h)))).mono (by omega)⟩
+
+/-- The register frame of `exec_pairLookupCode` against a list `C` of changed registers that
+contains the eight registers the lookup may change: every register from `14` on outside `C` is
+kept. -/
+theorem pairLookup_frame {x y : Data 32} {C : List (Fin 32)}
+    (hC : ∀ j ∈ [Reg.argA, Reg.argB, Reg.argD, Reg.passBase, Reg.passLen, Reg.pairFst,
+      Reg.pairSnd, Reg.tmp₂], j ∈ C)
+    (h : ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argA → i ≠ Reg.argB → i ≠ Reg.argD →
+      i ≠ Reg.passBase → i ≠ Reg.passLen → i ≠ Reg.pairFst → i ≠ Reg.pairSnd →
+      i ≠ Reg.tmp₂ → y.regs i = x.regs i) :
+    ∀ i : Fin 32, 14 ≤ i.val → i ∉ C → y.regs i = x.regs i := by
+  intro i hi hL
+  apply h i hi <;> rintro rfl <;> exact hL (hC _ (by decide))
 
 open Reg in
 /-- From the candidate `q = Reg.tmp₂` and the child codes `Reg.argC`, `Reg.wT`: `q / 8` into
@@ -706,6 +722,17 @@ theorem exec_pairCandArgsCode {w N E q C₁ C₂ : ℕ} (z : Data 32) (hq : z.re
         exact absurd rfl h₂ | exact absurd rfl h₃ | exact absurd rfl h₄ | exact absurd rfl h₅ |
         wram_simp⟩
 
+/-- The register frame of `exec_pairCandArgsCode` against a list `C` of changed
+registers that contains the registers it may change: every register from `14` on outside `C`
+is kept. -/
+theorem pairCandArgsCode_frame {x y : Data 32} {C : List (Fin 32)}
+    (hC : ∀ j ∈ [Reg.pairFst, Reg.argD, Reg.argA, Reg.tmp₁, Reg.pairSnd], j ∈ C)
+    (h : ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.pairFst → i ≠ Reg.argD → i ≠ Reg.argA → i ≠ Reg.tmp₁ →
+      i ≠ Reg.pairSnd → y.regs i = x.regs i) :
+    ∀ i : Fin 32, 14 ≤ i.val → i ∉ C → y.regs i = x.regs i := by
+  intro i hi hL
+  apply h i hi <;> rintro rfl <;> exact hL (hC _ (by decide))
+
 /-- After `pairCandArgsCode` (`q / 8` in `d4`, bit `2` of `q` in `d7`, `0` in `d8`, bits `0` and `1`
 of `q` in
 `Reg.argD` and `Reg.argA`) and with `p` in `Reg.passVar`, `pairCandSelCode` exchanges `Reg.argD` and
@@ -748,6 +775,17 @@ theorem exec_pairCandSelCode {w p q : ℕ} (z : Data 32) (h₄ : z.regs d4 = q /
     · rw [hD]; simp [hb2']
     · rw [hA]; simp [hb2']
 
+/-- The register frame of `exec_pairCandSelCode`, which keeps every register except `Reg.argD`,
+`Reg.argA` and the scratch register `dB`, against a list `C` of changed registers that contains
+`Reg.argD` and `Reg.argA`: every register from `14` on outside `C` is kept. -/
+theorem pairCandSel_frame {x y : Data 32} {C : List (Fin 32)}
+    (hC : ∀ j ∈ [Reg.argD, Reg.argA], j ∈ C)
+    (h : ∀ i : Fin 32, i ≠ Reg.argD → i ≠ Reg.argA → i ≠ dB → y.regs i = x.regs i) :
+    ∀ i : Fin 32, 14 ≤ i.val → i ∉ C → y.regs i = x.regs i := by
+  intro i hi hL
+  apply h i <;> rintro rfl
+  exacts [hL (hC _ (by decide)), hL (hC _ (by decide)), absurd hi (by decide)]
+
 /-- **The step `.degeneratePair p` on the memory image.** With the base address `L.base`, the name
 bound `L.N`, the numbers `L.E` and `L.n` of equation words and parameter rows and a parameter
 `p < L.N` in `Reg.base`, `Reg.argN`, `Reg.numE`, `Reg.numIn` and `Reg.passVar`, for the image of `P`
@@ -787,12 +825,7 @@ theorem exec_degeneratePairCode {w p : ℕ} {L : Layout} {P : PackedState} (x : 
     exec_pairLookupCode (b := b) (N := N) (E := E) (n := n) (k := P.pairs.length)
       dpFound x hb hN hE hn hv hpN rfl h4 h8 haddr hI hpar
   have K₃ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ dpChanged → x₃.regs i = x.regs i :=
-    fun i hi hL => r₃ i hi (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm
+    pairLookup_frame (by decide) r₃
   have hI₃ : Stored ⟨b, N, E, n⟩ P x₃.mem := by rw [m₃]; exact hI
   by_cases hQ8 : Q < 8 * N
   swap
@@ -815,10 +848,7 @@ theorem exec_degeneratePairCode {w p : ℕ} {L : Layout} {P : PackedState} (x : 
     b₃ hpN hw (haddr.of_le (by omega)) hI₃
     hP.gateRows_length hP.eqnRows_length hgates heq
   have K₄ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ dpChanged → x₄.regs i = x.regs i :=
-    fun i hi hL => (r₄ i hi (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₃ i hi hL)
+    fun i hi hL => (childrenCode_frame (by decide) r₄ i hi hL).trans (K₃ i hi hL)
   have hv₄ : x₄.regs Reg.passVar = p := by
     rw [r₄ Reg.passVar (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
       r₃ Reg.passVar (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
@@ -834,13 +864,8 @@ theorem exec_degeneratePairCode {w p : ℕ} {L : Layout} {P : PackedState} (x : 
   rw [← hpb] at D₆
   rw [← hbias] at A₆
   have K₆ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ dpChanged → x₆.regs i = x.regs i :=
-    fun i hi hL => (r₆ i (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm
-      (fun h => by subst h; exact absurd hi (by decide))).trans
-      ((r₅ i hi (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₄ i hi hL))
+    fun i hi hL => (pairCandSel_frame (by decide) r₆ i hi hL).trans
+      ((pairCandArgsCode_frame (by decide) r₅ i hi hL).trans (K₄ i hi hL))
   have hdC : x₆.regs dC = N + E := (r₆ dC (by decide) (by decide) (by decide)).trans C₅
   have hS₆ : x₆.regs Reg.wT =
       (((pGetChildren N E p P).map (childCode N)).tail.head?).getD (N + E) :=
@@ -959,11 +984,7 @@ theorem exec_degeneratePairCode {w p : ℕ} {L : Layout} {P : PackedState} (x : 
     dsimp only [Layout.pairAddr, Nat.add_zero] at e₈ I₈ f₈
     have hP₈ := hP.restrictAvoid hpN hbN (by omega : 0 ≤ 1)
     have K₈ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ dpChanged → x₈.regs i = x.regs i :=
-      fun i hi hL' => (r₈ i hi (ne_of_mem_of_not_mem (by decide) hL').symm
-        (ne_of_mem_of_not_mem (by decide) hL').symm
-        (ne_of_mem_of_not_mem (by decide) hL').symm (ne_of_mem_of_not_mem (by decide) hL').symm
-        (ne_of_mem_of_not_mem (by decide) hL').symm
-        (ne_of_mem_of_not_mem (by decide) hL').symm).trans (K₇ i hi hL')
+      fun i hi hL' => (restrictCode_frame (by decide) r₈ i hi hL').trans (K₇ i hi hL')
     have ht₈ : x₈.regs Reg.tmp₁ = childCode N c₁ :=
       (r₈ Reg.tmp₁ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
         (by decide)).trans ((r₇ Reg.tmp₁ (by decide) (by decide)).trans ht₆)
@@ -980,21 +1001,11 @@ theorem exec_degeneratePairCode {w p : ℕ} {L : Layout} {P : PackedState} (x : 
     rw [childOfCode_childCode hm₁] at I₉
     have hP₉ := hP₈.pDeleteConstraint (hgate c₁ hm₁)
     have K₉ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ dpChanged → x₉.regs i = x.regs i :=
-      fun i hi hL' => (r₉ i hi (ne_of_mem_of_not_mem (by decide) hL').symm
-        (ne_of_mem_of_not_mem (by decide) hL').symm
-        (ne_of_mem_of_not_mem (by decide) hL').symm (ne_of_mem_of_not_mem (by decide) hL').symm
-        (ne_of_mem_of_not_mem (by decide) hL').symm (ne_of_mem_of_not_mem (by decide) hL').symm
-        (ne_of_mem_of_not_mem (by decide) hL').symm (ne_of_mem_of_not_mem (by decide) hL').symm
-        (ne_of_mem_of_not_mem (by decide) hL').symm
-        (ne_of_mem_of_not_mem (by decide) hL').symm).trans (K₈ i hi hL')
-    obtain ⟨x₁₀, e₁₀, m₁₀, t₁₀, r₁₀⟩ : ∃ y, ExecWithin w (ram[ Reg.tmp₁ ← Reg.pairSnd ] :
-        Code .standard 32) x₉ y 1 ∧ y.mem = x₉.mem ∧ y.regs Reg.tmp₁ = childCode N c₂ ∧
-        ∀ i : Fin 32, i ≠ Reg.tmp₁ → y.regs i = x₉.regs i := by
-      have h₉ : x₉.regs Reg.pairSnd = childCode N c₂ :=
-        (r₉ Reg.pairSnd (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-          (by decide) (by decide) (by decide) (by decide) (by decide)).trans hp₈
-      exact ⟨_, ExecWithin.copy, Data.set_mem .., by simp [h₉],
-        fun i h₁ => by rw [Data.set_regs, Function.update_of_ne h₁]⟩
+      fun i hi hL' => (deleteConstraintCode_frame (by decide) r₉ i hi hL').trans (K₈ i hi hL')
+    have h₉ : x₉.regs Reg.pairSnd = childCode N c₂ :=
+      (r₉ Reg.pairSnd (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+        (by decide) (by decide) (by decide) (by decide) (by decide)).trans hp₈
+    obtain ⟨x₁₀, e₁₀, m₁₀, t₁₀, r₁₀⟩ := exec_copyReg (w := w) Reg.tmp₁ Reg.pairSnd x₉ h₉
     have K₁₀ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ dpChanged → x₁₀.regs i = x.regs i :=
       fun i hi hL' => (r₁₀ i (ne_of_mem_of_not_mem (by decide) hL').symm).trans (K₉ i hi hL')
     obtain ⟨y, ey, Iy, ry, my⟩ := exec_deleteConstraintCode (L := ⟨b, N, E, n⟩) x₁₀
@@ -1036,6 +1047,16 @@ against which the frame steps of `exec_pairInSystemCode` and of the later step f
 abbrev pairInSystemChanged : List (Fin 32) := [Reg.passBase, Reg.passLen, Reg.passVar,
   Reg.passWord, Reg.eqnIdx, Reg.argQ, Reg.pairFst, Reg.pairSnd, Reg.argA, Reg.argB, Reg.argC,
   Reg.argD, Reg.tmp₁, Reg.tmp₂]
+
+/-- The four layout registers of a state whose registers from `14` on outside
+`pairInSystemChanged` are those of `x`. -/
+theorem layoutRegs_of_frame {x y : Data 32} {b N E n : ℕ}
+    (K : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → y.regs i = x.regs i)
+    (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
+    (hn : x.regs Reg.numIn = n) :
+    y.regs Reg.base = b ∧ y.regs Reg.argN = N ∧ y.regs Reg.numE = E ∧ y.regs Reg.numIn = n :=
+  ⟨(K _ (by decide) (by decide)).trans hb, (K _ (by decide) (by decide)).trans hN,
+    (K _ (by decide) (by decide)).trans hE, (K _ (by decide) (by decide)).trans hn⟩
 
 open Reg in
 /-- The first child codes of the partner `Reg.pairFst` (into `Reg.tmp₁`) and of
@@ -1108,12 +1129,7 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
     exec_pairLookupCode (b := b) (N := N) (E := E) (n := n) (k := P.pairs.length)
       c4Found x hb hN hE hn hv hpN rfl h4 h8 (haddr.of_le (by omega)) hI hpar
   have K₃ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₃.regs i = x.regs i :=
-    fun i hi hL => r₃ i hi (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm
+    pairLookup_frame (by decide) r₃
   have hI₃ : Stored ⟨b, N, E, n⟩ P x₃.mem := by rw [m₃]; exact hI
   -- an unchanged state
   have hkeep : ∀ (y : Data 32), y.mem = x₃.mem → (∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged
@@ -1153,13 +1169,8 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
       (by decide)).trans hv₃) D₄ A₄
   rw [← hpb] at D₅
   have K₅ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₅.regs i = x.regs i :=
-    fun i hi hL => (r₅ i (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm
-      (fun h => by subst h; exact absurd hi (by decide))).trans
-      ((r₄ i hi (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₃ i hi hL))
+    fun i hi hL => (pairCandSel_frame (by decide) r₅ i hi hL).trans
+      ((pairCandArgsCode_frame (by decide) r₄ i hi hL).trans (K₃ i hi hL))
   have hf₅ : x₅.regs Reg.pairFst = Q / 8 :=
     (r₅ Reg.pairFst (by decide) (by decide) (by decide)).trans f₄
   have hv₅ : x₅.regs Reg.passVar = p :=
@@ -1185,10 +1196,7 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
     ((K₆ Reg.numE (by decide) (by decide)).trans hE) b₆ hQN hw (haddr.of_le (by omega))
     (by rw [m₆]; exact hI₅) hP.gateRows_length hP.eqnRows_length hgates heq
   have K₇ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₇.regs i = x.regs i :=
-    fun i hi hL => (r₇ i hi (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
-      (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₆ i hi hL)
+    fun i hi hL => (childrenCode_frame (by decide) r₇ i hi hL).trans (K₆ i hi hL)
   obtain ⟨x₈, e₈, m₈, t₈, b₈, r₈⟩ : ∃ y, ExecWithin w (ram[ Reg.tmp₁ ← Reg.argC;
       Reg.argB ← Reg.passVar ] : Code .standard 32) x₇ y 2 ∧ y.mem = x₇.mem ∧
       y.regs Reg.tmp₁ =
@@ -1227,10 +1235,7 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
   have K₁₀ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₁₀.regs i = x.regs i :=
     fun i hi hL => (r₁₀ i (ne_of_mem_of_not_mem (by decide) hL).symm
       (fun h => by subst h; exact absurd hi (by decide))).trans
-      ((r₉ i hi (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₈ i hi hL))
+      ((childrenCode_frame (by decide) r₉ i hi hL).trans (K₈ i hi hL))
   have ht₁₀ : x₁₀.regs Reg.tmp₁ =
       (((pGetChildren N E (Q / 8) P).map (childCode N)).head?).getD (N + E) :=
     (r₁₀ Reg.tmp₁ (by decide) (by decide)).trans ((r₉ Reg.tmp₁ (by decide) (by decide)
@@ -1353,11 +1358,7 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
     dsimp only [Layout.pairAddr, Nat.add_zero] at e₁₂ I₁₂ f₁₂
     have hPr := hP.restrictAvoid hQN hbN (by omega : 0 ≤ 1)
     have K₁₂ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₁₂.regs i = x.regs i :=
-      fun i hi hL => (r₁₂ i hi (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₁₁ i hi hL)
+      fun i hi hL => (restrictCode_frame (by decide) r₁₂ i hi hL).trans (K₁₁ i hi hL)
     have ht₁₂ : x₁₂.regs Reg.tmp₁ = childCode N Hr :=
       (r₁₂ Reg.tmp₁ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
         (by decide)).trans ((r₁₁ Reg.tmp₁ (by decide) (by decide) (by decide)
@@ -1376,13 +1377,7 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
       rw [pairs_pDeleteConstraint]
       exact (List.length_filter_le _ _).trans hk
     have K₁₃ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₁₃.regs i = x.regs i :=
-      fun i hi hL => (r₁₃ i hi (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm
-        (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₁₂ i hi hL)
+      fun i hi hL => (deleteConstraintCode_frame (by decide) r₁₃ i hi hL).trans (K₁₂ i hi hL)
     obtain ⟨x₁₄, e₁₄, m₁₄, v₁₄, b₁₄, r₁₄⟩ : ∃ y, ExecWithin w (ram[ Reg.passVar ← Reg.argQ;
         Reg.argB ← Reg.argQ ] : Code .standard 32) x₁₃ y 2 ∧ y.mem = x₁₃.mem ∧
         y.regs Reg.passVar = p ∧ y.regs Reg.argB = p ∧
@@ -1420,10 +1415,7 @@ theorem exec_pairInSystemCode {w p : ℕ} {L : Layout} {P : PackedState} (x : Da
         fin_cases i <;> first | exact absurd rfl h₁ | wram_simp⟩
     have K₁₆ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₁₆.regs i = x.regs i :=
       fun i hi hL => (r₁₆ i (fun h => by subst h; exact absurd hi (by decide))).trans
-        ((r₁₅ i hi (ne_of_mem_of_not_mem (by decide) hL).symm
-          (ne_of_mem_of_not_mem (by decide) hL).symm
-          (ne_of_mem_of_not_mem (by decide) hL).symm (ne_of_mem_of_not_mem (by decide) hL).symm
-          (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₁₄ i hi hL))
+        ((childrenCode_frame (by decide) r₁₅ i hi hL).trans (K₁₄ i hi hL))
     have hC₁₆ := (r₁₆ Reg.argC (by decide)).trans c₁₅
     have hI₁₆ : Stored ⟨b, N, E, n⟩ (pDeleteConstraint N (P.restrictAvoid N (Q / 8)
         ((pairCand p Q).partnerBias p).toNat 0) Hr) x₁₆.mem := by
