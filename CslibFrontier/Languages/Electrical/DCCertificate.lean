@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Languages.Electrical.LinearCircuit
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Prod
+import Mathlib.Data.List.GetD
 import Mathlib.LinearAlgebra.Dual.Lemmas
 
 /-!
@@ -122,9 +123,6 @@ end Netlist
 
 section Rows
 
-private theorem getD_of_lt {l : List ℚ} {i : ℕ} (h : i < l.length) : l.getD i 0 = l[i] := by
-  simp [List.getD_eq_getElem?_getD, h]
-
 private theorem all_eq_zero_iff {n : ℕ} {l : List ℚ} (hl : l.length = n) :
     l.all (· == 0) = true ↔ ofList n l = 0 := by
   subst hl
@@ -132,12 +130,12 @@ private theorem all_eq_zero_iff {n : ℕ} {l : List ℚ} (hl : l.length = n) :
   constructor
   · intro h
     funext i
-    rw [ofList_apply, getD_of_lt i.is_lt]
+    rw [ofList_apply, List.getD_eq_getElem _ _ i.is_lt]
     exact h _ (List.getElem_mem _)
   · intro h x hx
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx
     have := congrFun h ⟨j, hj⟩
-    rwa [ofList_apply, getD_of_lt hj] at this
+    rwa [ofList_apply, List.getD_eq_getElem _ _ hj] at this
 
 private theorem length_rowsMulVec (m n : ℕ) (A : List (List ℚ)) (v : List ℚ) :
     (rowsMulVec m n A v).length = m := by
@@ -150,7 +148,8 @@ private theorem ofList_zipWith_add {n : ℕ} {l₁ l₂ : List ℚ} (h₁ : l₁
   have hi₁ : i.val < l₁.length := h₁ ▸ i.is_lt
   have hi₂ : i.val < l₂.length := h₂ ▸ i.is_lt
   rw [Pi.add_apply, ofList_apply, ofList_apply, ofList_apply,
-    getD_of_lt (by simp; omega), List.getElem_zipWith, getD_of_lt hi₁, getD_of_lt hi₂]
+    List.getD_eq_getElem _ _ (by simp; omega), List.getElem_zipWith,
+    List.getD_eq_getElem _ _ hi₁, List.getD_eq_getElem _ _ hi₂]
 
 private theorem rowDot_take (n : ℕ) (w v : List ℚ) :
     rowDot (w.take n) v = ofList n w ⬝ᵥ ofList n v := by

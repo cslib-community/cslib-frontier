@@ -161,12 +161,6 @@ theorem sumIsZero_iff :
     rw [sumIsZero, Bool.and_eq_true, beq_iff_eq, sumIsZero_iff, Nat.forall_lt_succ_left]
     cases v <;> cases w <;> simp
 
-/-- An accepted `sumIsZero n v w` gives `v i + w i = 0` for every `i < n`, entries read with
-zero padding. -/
-theorem getD_add_getD_eq_zero_of_sumIsZero :
-    ∀ {n : ℕ} {v w : List ℚ}, sumIsZero n v w = true → ∀ i < n, v.getD i 0 + w.getD i 0 = 0 :=
-  sumIsZero_iff.1
-
 /-- Whether `z₀` is an equilibrium, `F z₀ + b = 0`, of the system with `N` unknowns. -/
 @[expose] def isEquilibriumRows (N : ℕ) (F : List (List ℚ)) (b z₀ : List ℚ) : Bool :=
   sumIsZero N (rowsMulVec N N F z₀) b
@@ -201,7 +195,7 @@ theorem isEquilibrium_of_isEquilibriumRows {N m : ℕ} {E F G : List (List ℚ)}
     (descriptorOfRows N m E F G b).IsEquilibrium (realOfList N z₀) := by
   have hq : ofLists N N F *ᵥ ofList N z₀ + ofList N b = 0 := by
     ext i
-    have := getD_add_getD_eq_zero_of_sumIsZero h i i.is_lt
+    have := sumIsZero_iff.1 h i i.is_lt
     rw [← ofList_apply, ← ofList_apply, ofList_rowsMulVec] at this
     simpa using this
   funext i
