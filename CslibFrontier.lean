@@ -7429,6 +7429,7 @@ public import CslibFrontier.Computability.PointerMachine.WordRAM.Effect
 public import CslibFrontier.Foundations.Geometry.Polygonal.SegmentCuts
 public import CslibFrontier.MachineLearning.UniformLearning.NonadaptiveCircuit
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery
+public import CslibFrontier.Logics.Propositional.Frege.Counting
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.LanguageReduction.Efficient
 public import CslibFrontier.Algorithms.Lean.LempelZiv.LZ77
 public import CslibFrontier.Computability.LogSpaceDerandomization.DenseRowRecipes
