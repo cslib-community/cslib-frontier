@@ -64,7 +64,7 @@ open Cslib.Probability Turing.MultiTapeTM
 /-! ### Binary state codec for `DhSimState` -/
 
 /-- Binary encoding of `DhExps` in declaration field order `(exp0, exp1)` via
-`encPair encNat encNat`: framed **binary** `encNat e.exp0` followed by undelimitd **binary**
+`encProd encNat encNat`: framed **binary** `encNat e.exp0` followed by unframed **binary**
 `encNat e.exp1`. -/
 enc_structure encDhExps : DhExps where
   exp0 : encNat, exp1 : encNat
@@ -75,8 +75,8 @@ private def dhExpsDecoder : Decoder encDhExps :=
     (fun _ => rfl) (fun _ => rfl)
 
 /-- Binary encoding of `AuthSlot` in declaration field order `(msg, released)` via
-`encPair (encOption encBits) encBool`: framed optional raw bit-string `encOption encBits t.msg`
-(`none ↦ []`, `some w ↦ true :: w`, framed via `frame`) followed by the undelimitd one-bit flag
+`encProd (encOption encBits) encBool`: framed optional raw bit-string `encOption encBits t.msg`
+(`none ↦ []`, `some w ↦ true :: w`, framed via `delimit`) followed by the unframed one-bit flag
 `encBool t.released = [t.released]`. Because `(encBool b).length = 1` for both `b`, toggling
 `released` preserves encoded length `2 * (encOption encBits t.msg).length + 2`. -/
 enc_structure encAuthSlot : AuthSlot where
@@ -88,8 +88,8 @@ private def authSlotDecoder : Decoder encAuthSlot :=
     (fun _ => rfl) (fun _ => rfl)
 
 /-- Binary encoding of `DuplexState` in declaration field order `(secParam, slot0, slot1)` via
-`encPair encNat (encPair encAuthSlot encAuthSlot)`: framed **binary** `encNat d.secParam` (not
-unary `encUnary`), framed `encAuthSlot d.slot0`, and undelimitd `encAuthSlot d.slot1`. -/
+`encProd encNat (encProd encAuthSlot encAuthSlot)`: framed **binary** `encNat d.secParam` (not
+unary `encUnary`), framed `encAuthSlot d.slot0`, and unframed `encAuthSlot d.slot1`. -/
 enc_structure encDuplexState : DuplexState where
   secParam : encNat, slot0 : encAuthSlot, slot1 : encAuthSlot
 
@@ -100,8 +100,8 @@ private def duplexStateDecoder : Decoder encDuplexState :=
     (fun _ => rfl) (fun _ => rfl)
 
 /-- Binary encoding of `DhSimState` in declaration field order `(exps, auth)` via
-`encPair (encOption encDhExps) encDuplexState`: framed `encOption encDhExps s.exps`
-(`none ↦ []`, `some e ↦ true :: encDhExps e`) followed by undelimitd `encDuplexState s.auth`. -/
+`encProd (encOption encDhExps) encDuplexState`: framed `encOption encDhExps s.exps`
+(`none ↦ []`, `some e ↦ true :: encDhExps e`) followed by unframed `encDuplexState s.auth`. -/
 enc_structure encDhSimState : DhSimState where
   exps : (encOption encDhExps), auth : encDuplexState
 
@@ -229,7 +229,7 @@ theorem lowerWith_dhCallBackdoors_eq (F : DecodablePrimeOrderGroupFamily)
 
 private theorem computable_shareWord (F : DecodablePrimeOrderGroupFamily) :
     ComputableInPolyTime (fun p : F.Desc × ℕ => shareWord F p.1 p.2)
-      (encPair F.encDesc encNat) encBits :=
+      (encProd F.encDesc encNat) encBits :=
   F.computableInPolyTime_smul_comp
     (ComputableInPolyTime.fst F.encDesc encNat)
     (ComputableInPolyTime.snd F.encDesc encNat)
@@ -237,8 +237,8 @@ private theorem computable_shareWord (F : DecodablePrimeOrderGroupFamily) :
 
 private theorem computable_deriveKey (F : DecodablePrimeOrderGroupFamily) :
     ComputableInPolyTime (fun p : F.Desc × ℕ × List Bool => deriveKey F p.1 p.2.1 p.2.2)
-      (encPair F.encDesc (encPair encNat encBits)) (encOption encBits) := by
-  let enc := encPair F.encDesc (encPair encNat encBits)
+      (encProd F.encDesc (encProd encNat encBits)) (encOption encBits) := by
+  let enc := encProd F.encDesc (encProd encNat encBits)
   have hd : ComputableInPolyTime (fun p : F.Desc × ℕ × List Bool => p.1) enc F.encDesc := by
     unfold enc; fun_prop
   have he : ComputableInPolyTime (fun p : F.Desc × ℕ × List Bool => p.2.1) enc encNat := by
@@ -251,8 +251,8 @@ private theorem computable_deriveKey (F : DecodablePrimeOrderGroupFamily) :
 
 private theorem computable_submitSlot :
     ComputableInPolyTime (fun p : AuthSlot × List Bool => p.1.submit (fun _ => true) p.2)
-      (encPair encAuthSlot encBits) encAuthSlot := by
-  let enc := encPair encAuthSlot encBits
+      (encProd encAuthSlot encBits) encAuthSlot := by
+  let enc := encProd encAuthSlot encBits
   have hs := ComputableInPolyTime.fst encAuthSlot encBits
   have hw := ComputableInPolyTime.snd encAuthSlot encBits
   have hnone : ComputableInPolyTime (fun p : AuthSlot × List Bool => p.1.msg.isNone) enc
@@ -285,12 +285,12 @@ theorem computable_dhSyncAuth (F : DecodablePrimeOrderGroupFamily)
     ComputableInPolyTime
       (fun p : Finset (Fin 2) × KeGroupStatus F × DhExps × DuplexState =>
         dhSyncAuth F p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encPair (encFinite (Finset (Fin 2)))
-        (encPair (keBackdoorPort F descDecoder).reply (encPair encDhExps encDuplexState)))
+      (encProd (encFinite (Finset (Fin 2)))
+        (encProd (keBackdoorPort F descDecoder).reply (encProd encDhExps encDuplexState)))
       encDuplexState := by
   rw [keBackdoorPort_reply]
-  let enc := encPair (encFinite (Finset (Fin 2)))
-    (encPair (encKeGroupStatus F) (encPair encDhExps encDuplexState))
+  let enc := encProd (encFinite (Finset (Fin 2)))
+    (encProd (encKeGroupStatus F) (encProd encDhExps encDuplexState))
   let P := Finset (Fin 2) × KeGroupStatus F × DhExps × DuplexState
   have hC : ComputableInPolyTime (fun p : P => p.1) enc (encFinite (Finset (Fin 2))) := by
     unfold enc P; fun_prop
@@ -324,20 +324,20 @@ theorem computable_duplexRouted :
     ComputableInPolyTime
       (fun p : Finset (Fin 2) × DuplexState × RoutedNetQ 2 AuthInput DuplexBackdoor =>
         DuplexState.routed (fun _ _ => true) p.1 p.2.2 p.2.1)
-      (encPair (encFinite (Finset (Fin 2))) (encPair encDuplexState duplexNetPort.query))
-      (encPair duplexNetPort.reply encDuplexState) := by
-  let ctxEnc := encPair (encFinite (Finset (Fin 2))) encDuplexState
-  let resEnc := encPair duplexNetPort.reply encDuplexState
-  let encIn := encPair (encFinite (Finset (Fin 2))) (encPair encDuplexState duplexNetPort.query)
+      (encProd (encFinite (Finset (Fin 2))) (encProd encDuplexState duplexNetPort.query))
+      (encProd duplexNetPort.reply encDuplexState) := by
+  let ctxEnc := encProd (encFinite (Finset (Fin 2))) encDuplexState
+  let resEnc := encProd duplexNetPort.reply encDuplexState
+  let encIn := encProd (encFinite (Finset (Fin 2))) (encProd encDuplexState duplexNetPort.query)
   have hre : ComputableInPolyTime
       (fun p : Finset (Fin 2) × DuplexState × RoutedNetQ 2 AuthInput DuplexBackdoor =>
         ((p.1, p.2.1), p.2.2))
-      encIn (encPair ctxEnc duplexNetPort.query) := by unfold encIn ctxEnc; fun_prop
+      encIn (encProd ctxEnc duplexNetPort.query) := by unfold encIn ctxEnc; fun_prop
   have hparty : ComputableInPolyTime
       (fun p : (Finset (Fin 2) × DuplexState) × (Fin 2 × AuthInput) =>
         DuplexState.routed (fun _ _ => true) p.1.1 (.inl p.2) p.1.2)
-      (encPair ctxEnc duplexPartyPort.query) resEnc := by
-    let pEnc := encPair ctxEnc (encPair (encFinEnum (Fin 2)) (encOption encBits))
+      (encProd ctxEnc duplexPartyPort.query) resEnc := by
+    let pEnc := encProd ctxEnc (encProd (encFinEnum (Fin 2)) (encOption encBits))
     let P := (Finset (Fin 2) × DuplexState) × (Fin 2 × Option (List Bool))
     have hC : ComputableInPolyTime (fun p : P => p.1.1) pEnc (encFinite (Finset (Fin 2))) := by
       unfold pEnc ctxEnc P; fun_prop
@@ -348,7 +348,7 @@ theorem computable_duplexRouted :
     have ho : ComputableInPolyTime (fun p : P => p.2.2) pEnc (encOption encBits) := by
       unfold pEnc ctxEnc P; fun_prop
     have hmem : ComputableInPolyTime (fun p : Finset (Fin 2) × Fin 2 => decide (p.2 ∈ p.1))
-        (encPair (encFinite (Finset (Fin 2))) (encFinEnum (Fin 2))) encBool :=
+        (encProd (encFinite (Finset (Fin 2))) (encFinEnum (Fin 2))) encBool :=
       ComputableInPolyTime.of_finite _
     have his0 : ComputableInPolyTime (fun i : Fin 2 => decide (i = 0))
         (encFinEnum (Fin 2)) encBool := ComputableInPolyTime.of_finite _
@@ -375,7 +375,7 @@ theorem computable_duplexRouted :
           ({ secParam := d.secParam
              slot0 := if q.1.2.1 = 0 then d.slot0.submit (fun _ => true) q.2 else d.slot0
              slot1 := if q.1.2.1 = 0 then d.slot1 else d.slot1.submit (fun _ => true) q.2 } :
-            DuplexState)) (encPair pEnc encBits) encDuplexState := by
+            DuplexState)) (encProd pEnc encBits) encDuplexState := by
       have hf := ComputableInPolyTime.fst pEnc encBits
       have hw := ComputableInPolyTime.snd pEnc encBits
       have h0 := (his0.comp hi).comp hf
@@ -400,7 +400,7 @@ theorem computable_duplexRouted :
       (f := fun p : (Finset (Fin 2) × DuplexState) × (Fin 2 × AuthInput) =>
         (p.1, (p.2.1, match p.2.2 with | .recv => none | .send w => some w)))
       fun ⟨c, i, x⟩ => by
-        change frame (ctxEnc c) ++ _ = frame (ctxEnc c) ++ _
+        change delimit (ctxEnc c) ++ _ = delimit (ctxEnc c) ++ _
         rw [duplexPartyPort_query]; rfl)).of_enc_eq fun ⟨⟨C, d⟩, i, x⟩ => ?_
     apply congrArg resEnc
     by_cases hm : i ∈ C <;> fin_cases i <;> cases x <;>
@@ -410,8 +410,8 @@ theorem computable_duplexRouted :
   have hback : ComputableInPolyTime
       (fun p : (Finset (Fin 2) × DuplexState) × DuplexBackdoor =>
         DuplexState.routed (fun _ _ => true) p.1.1 (.inr p.2) p.1.2)
-      (encPair ctxEnc duplexBackdoorPort.query) resEnc := by
-    let bEnc := encPair ctxEnc (encPair encBool encBool)
+      (encProd ctxEnc duplexBackdoorPort.query) resEnc := by
+    let bEnc := encProd ctxEnc (encProd encBool encBool)
     let B := (Finset (Fin 2) × DuplexState) × (Bool × Bool)
     have ha : ComputableInPolyTime (fun p : B => p.1.2) bEnc encDuplexState := by
       unfold bEnc ctxEnc B; fun_prop
@@ -442,7 +442,7 @@ theorem computable_duplexRouted :
           | .leak i => (false, decide (i = 1))
           | .release i => (true, decide (i = 1))))
       fun ⟨c, q⟩ => by
-        change frame (ctxEnc c) ++ _ = frame (ctxEnc c) ++ _
+        change delimit (ctxEnc c) ++ _ = delimit (ctxEnc c) ++ _
         rw [duplexBackdoorPort_query]; rfl)).of_enc_eq fun ⟨⟨C, d⟩, q⟩ => ?_
     apply congrArg resEnc
     cases q with
@@ -464,14 +464,14 @@ theorem computable_dhFlushSlots (F : DecodablePrimeOrderGroupFamily)
     ComputableInPolyTime
       (fun p : Finset (Fin 2) × F.Desc × DhExps × DuplexState =>
         dhFlushSlots F p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encPair (encFinite (Finset (Fin 2)))
-        (encPair F.encDesc (encPair encDhExps encDuplexState)))
-      (encPair (encOption (keBackdoorPort F descDecoder).query)
+      (encProd (encFinite (Finset (Fin 2)))
+        (encProd F.encDesc (encProd encDhExps encDuplexState)))
+      (encProd (encOption (keBackdoorPort F descDecoder).query)
         (encOption (keBackdoorPort F descDecoder).query)) := by
-  let enc := encPair (encFinite (Finset (Fin 2)))
-    (encPair F.encDesc (encPair encDhExps encDuplexState))
+  let enc := encProd (encFinite (Finset (Fin 2)))
+    (encProd F.encDesc (encProd encDhExps encDuplexState))
   let optEnc := encOption (keBackdoorPort F descDecoder).query
-  let outEnc := encPair optEnc optEnc
+  let outEnc := encProd optEnc optEnc
   let P := Finset (Fin 2) × F.Desc × DhExps × DuplexState
   have hC : ComputableInPolyTime (fun p : P => p.1) enc (encFinite (Finset (Fin 2))) := by
     unfold enc P; fun_prop
@@ -501,7 +501,7 @@ theorem computable_dhFlushSlots (F : DecodablePrimeOrderGroupFamily)
         (fun p : P => (slotF p).msg.bind (deriveKey F p.2.1 (expF p))) enc (encOption encBits) := by
       have hbody : ComputableInPolyTime
           (fun q : P × List Bool => deriveKey F q.1.2.1 (expF q.1) q.2)
-          (encPair enc encBits) (encOption encBits) :=
+          (encProd enc encBits) (encOption encBits) :=
         (computable_deriveKey F).comp
           ((hd.comp (ComputableInPolyTime.fst enc encBits)).prod
             ((hexp.comp (ComputableInPolyTime.fst enc encBits)).prod
@@ -510,7 +510,7 @@ theorem computable_dhFlushSlots (F : DecodablePrimeOrderGroupFamily)
         (body := fun p w => deriveKey F p.2.1 (expF p) w) (.const none) hbody).of_enc_eq
         fun p => by cases (slotF p).msg <;> rfl
     have hsomeDel : ComputableInPolyTime
-        (fun _ : P × List Bool => some (KeBackdoor.deliver j)) (encPair enc encBits) optEnc :=
+        (fun _ : P × List Bool => some (KeBackdoor.deliver j)) (encProd enc encBits) optEnc :=
       .const (some (KeBackdoor.deliver j))
     have hpair := hdk.optionElimWithInput (fallback := fun _ => emptyPair)
       (body := fun _ k => (some (KeBackdoor.setKey k), some (KeBackdoor.deliver j)))
@@ -560,30 +560,30 @@ theorem computable_dhFlushSlots (F : DecodablePrimeOrderGroupFamily)
       simp only [dhFlushSlots, h0, h1, decide_false, Bool.not_false, Bool.and_true, ↓reduceIte]
 
 private theorem isPPTOn_dhSampleExps (F : DecodablePrimeOrderGroupFamily) :
-    IsPPTOn (encPair encUnary F.encDesc) encDhExps (fun p : ℕ × F.Desc => do
+    IsPPTOn (encProd encUnary F.encDesc) encDhExps (fun p : ℕ × F.Desc => do
       let x0 ← F.sampleExp p.1 p.2
       let x1 ← F.sampleExp p.1 p.2
       return { exp0 := x0 % F.order p.2, exp1 := x1 % F.order p.2 }) := by
-  have hs0 : IsPPTOn (encPair encUnary F.encDesc) encNat
+  have hs0 : IsPPTOn (encProd encUnary F.encDesc) encNat
       (fun p : ℕ × F.Desc => F.sampleExp p.1 p.2) :=
     F.toPrimeOrderGroupFamily.isPPTOn_sampleExp
       (ComputableInPolyTime.fst encUnary F.encDesc)
       (ComputableInPolyTime.snd encUnary F.encDesc)
-  have hs1 : IsPPTOn (encPair (encPair encUnary F.encDesc) encNat) encNat
+  have hs1 : IsPPTOn (encProd (encProd encUnary F.encDesc) encNat) encNat
       (fun q : (ℕ × F.Desc) × ℕ => F.sampleExp q.1.1 q.1.2) :=
-    hs0.preprocess (ComputableInPolyTime.fst (encPair encUnary F.encDesc) encNat)
+    hs0.preprocess (ComputableInPolyTime.fst (encProd encUnary F.encDesc) encNat)
   have hfin : ComputableInPolyTime
       (fun q : ((ℕ × F.Desc) × ℕ) × ℕ =>
         ({ exp0 := q.1.2 % F.order q.1.1.2, exp1 := q.2 % F.order q.1.1.2 } : DhExps))
-      (encPair (encPair (encPair encUnary F.encDesc) encNat) encNat) encDhExps := by
-    have hf1 := ComputableInPolyTime.fst (encPair (encPair encUnary F.encDesc) encNat) encNat
-    have hkd := (ComputableInPolyTime.fst (encPair encUnary F.encDesc) encNat).comp hf1
+      (encProd (encProd (encProd encUnary F.encDesc) encNat) encNat) encDhExps := by
+    have hf1 := ComputableInPolyTime.fst (encProd (encProd encUnary F.encDesc) encNat) encNat
+    have hkd := (ComputableInPolyTime.fst (encProd encUnary F.encDesc) encNat).comp hf1
     have hq := F.computableInPolyTime_order_comp
       ((ComputableInPolyTime.snd encUnary F.encDesc).comp hkd)
-    have hx0 := (ComputableInPolyTime.snd (encPair encUnary F.encDesc) encNat).comp hf1
-    have hx1 := ComputableInPolyTime.snd (encPair (encPair encUnary F.encDesc) encNat) encNat
+    have hx0 := (ComputableInPolyTime.snd (encProd encUnary F.encDesc) encNat).comp hf1
+    have hx1 := ComputableInPolyTime.snd (encProd (encProd encUnary F.encDesc) encNat) encNat
     exact encDhExps_mk_polyTime (hx0.binary_mod' hq) (hx1.binary_mod' hq)
-  have hstep1 : IsPPTOn (encPair (encPair encUnary F.encDesc) encNat) encDhExps
+  have hstep1 : IsPPTOn (encProd (encProd encUnary F.encDesc) encNat) encDhExps
       (fun q : (ℕ × F.Desc) × ℕ => do
         let x1 ← F.sampleExp q.1.1 q.1.2
         pure ({ exp0 := q.2 % F.order q.1.2, exp1 := x1 % F.order q.1.2 } : DhExps)) :=
@@ -599,10 +599,10 @@ private theorem isPPTOn_dhSampleExps (F : DecodablePrimeOrderGroupFamily) :
 
 /-- `dhResolveExps` is uniform strict PPT. -/
 theorem isPPTOn_dhResolveExps (F : DecodablePrimeOrderGroupFamily) :
-    IsPPTOn (encPair (encPair encUnary F.encDesc) (encOption encDhExps)) encDhExps
+    IsPPTOn (encProd (encProd encUnary F.encDesc) (encOption encDhExps)) encDhExps
       (fun p : (ℕ × F.Desc) × Option DhExps => dhResolveExps F p.1.1 p.1.2 p.2) := by
-  let encKD := encPair encUnary F.encDesc
-  let enc := encPair encKD (encOption encDhExps)
+  let encKD := encProd encUnary F.encDesc
+  let enc := encProd encKD (encOption encDhExps)
   let zeroExps : DhExps := ⟨0, 0⟩
   have hkd := ComputableInPolyTime.fst encKD (encOption encDhExps)
   have hox := ComputableInPolyTime.snd encKD (encOption encDhExps)

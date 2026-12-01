@@ -135,6 +135,20 @@ theorem Realizes.rotationInterval_iff_of_direction_embedding {H : Graph} {A : Po
   rw [hdir a rfl, hdir b hab.symm, hdir c hca] at h
   exact (hr.clockwise a b c hab hbc hneab hnebc hneac).symm.trans h
 
+/-- An embedding of darts that covers the target vertex fiber and retains its
+outgoing directions carries the literal clockwise successor at that vertex. -/
+theorem Realizes.rotate_eq_of_embedding {H : Graph} {A : PolygonalDrawing H}
+    {r : RotationSystem G} {s : RotationSystem H} (hr : D.Realizes r) (hs : A.Realizes s)
+    (e : Dart G ↪ Dart H) (a : Dart G)
+    (hfiber : ∀ d, d.vertex = a.vertex ↔ (e d).vertex = (e a).vertex)
+    (hcover : ∀ d, d.vertex = (e a).vertex → d ∈ Set.range e)
+    (hdir : ∀ d, d.vertex = a.vertex → A.direction (e d) = D.direction d) :
+    e (r.rotate a) = s.rotate (e a) := by
+  apply r.rotate_eq_of_embedding_incident_intervals s e a hfiber hcover
+  intro b c hab hbc hneab hnebc hneac
+  exact hr.rotationInterval_iff_of_direction_embedding hs e
+    (fun d => (hfiber d).mp) hdir hab hbc hneab hnebc hneac
+
 /-- Reading the clockwise rotation of an embedding recovers its literal geometric order.
 The nonzero and distinct-ray conditions follow from full route simplicity and contacts. -/
 theorem IsEmbedding.realizes_rotation (hD : D.IsEmbedding) : D.Realizes hD.rotation :=
@@ -147,11 +161,8 @@ theorem Realizes.rotate_eq_of_equiv {H : Graph} {A : PolygonalDrawing H}
     (e : Dart G ≃ Dart H) (a : Dart G)
     (hfiber : ∀ d, d.vertex = a.vertex ↔ (e d).vertex = (e a).vertex)
     (hdir : ∀ d, d.vertex = a.vertex → A.direction (e d) = D.direction d) :
-    e (r.rotate a) = s.rotate (e a) := by
-  apply r.rotate_eq_of_equiv_incident_intervals s e a hfiber
-  intro b c hab hbc hneab hnebc hneac
-  exact hr.rotationInterval_iff_of_direction_embedding hs e.toEmbedding
-    (fun d => (hfiber d).mp) hdir hab hbc hneab hnebc hneac
+    e (r.rotate a) = s.rotate (e a) :=
+  hr.rotate_eq_of_embedding hs e.toEmbedding a hfiber (fun d _ => e.surjective d) hdir
 
 /-- A drawing realizes at most one literal clockwise successor at each dart. -/
 theorem Realizes.rotate_eq {r s : RotationSystem G} (hr : D.Realizes r) (hs : D.Realizes s)

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.GroupTheory.OrderOfElement
 public import Mathlib.RingTheory.AdjoinRoot
+public import Mathlib.RingTheory.Polynomial.Basic
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.Fin.VecNotation
@@ -37,6 +38,8 @@ part of that construction.
 
 * `Cslib.PCP.wrappedDeBruijnEmbedding_injective`: injectivity of the packed vertices.
 * `Cslib.PCP.wrappedDeBruijnEmbedding_step`: the two neighbors use explicitly indexed shifts.
+* `Cslib.PCP.wrappedDeBruijnEmbedding_evaluationDomain`: the packed vertices and their disjoint
+  translate form the subspace of one wider coefficient block in the target quotient.
 -/
 
 public section
@@ -264,6 +267,110 @@ theorem wrappedDeBruijnEmbedding_injective {p q : (ZMod 2)[X]} [Fact (Irreducibl
       (modByMonic_eq_self_iff hq).2 (degree_lt_degree
         ((wrappedDeBruijnPolynomial_natDegree_le g v').trans_lt hdeg))] using hmod
   exact hpacked
+
+private theorem wrappedDeBruijnPolynomial_mem_degreeLT {p : (ZMod 2)[X]}
+    [Fact (Irreducible p)] (g : (AdjoinRoot p)ˣ) {k : ℕ}
+    (v : (Fin (k + 1) → ZMod 2) × Fin (orderOf g + 1)) :
+    wrappedDeBruijnPolynomial g v ∈ degreeLT (ZMod 2) (p.natDegree + k + 1) :=
+  mem_degreeLT.mpr (degree_le_natDegree.trans_lt (Nat.cast_lt.mpr
+    ((wrappedDeBruijnPolynomial_natDegree_le g v).trans_lt (Nat.lt_succ_self _))))
+
+private theorem wrappedDeBruijnPolynomial_surjective {p : (ZMod 2)[X]}
+    [Fact (Irreducible p)] (g : (AdjoinRoot p)ˣ) {k : ℕ}
+    (horder : orderOf g + 1 = 2 ^ p.natDegree) :
+    Function.Surjective (fun v : (Fin (k + 1) → ZMod 2) × Fin (orderOf g + 1) =>
+      (⟨wrappedDeBruijnPolynomial g v, wrappedDeBruijnPolynomial_mem_degreeLT g v⟩ :
+        degreeLT (ZMod 2) (p.natDegree + k + 1))) := by
+  let n := p.natDegree + k + 1
+  let f : ((Fin (k + 1) → ZMod 2) × Fin (orderOf g + 1)) → degreeLT (ZMod 2) n :=
+    fun v => ⟨wrappedDeBruijnPolynomial g v, wrappedDeBruijnPolynomial_mem_degreeLT g v⟩
+  let e := degreeLTEquiv (ZMod 2) n
+  have : Finite (degreeLT (ZMod 2) n) := Finite.of_injective e e.injective
+  apply ((Nat.bijective_iff_injective_and_card f).mpr ⟨?_, ?_⟩).surjective
+  · intro v v' h
+    exact packedPolynomial_injective (Cslib.monic_of_ne_zero
+      (Fact.out : Irreducible p).ne_zero) (Fact.out : Irreducible p).natDegree_pos.ne'
+      g (k + 1) (congrArg Subtype.val h)
+  · rw [Nat.card_congr e.toEquiv, Nat.card_eq_fintype_card, Nat.card_eq_fintype_card]
+    simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, ZMod.card, horder]
+    rw [← pow_add]
+    congr 1
+    omega
+
+/-- With a full clock and a spare coefficient, the wrapped vertex image and its translate
+by the first unused power of the root are disjoint. Together they form the image of the
+submodule of polynomials with one additional coefficient. This supplies the evaluation
+domain step in the proof of Theorem 3.7 of [BenSassonSudan2008], §5.2. -/
+theorem wrappedDeBruijnEmbedding_evaluationDomain {p q : (ZMod 2)[X]}
+    [Fact (Irreducible p)] (g : (AdjoinRoot p)ˣ) {k : ℕ}
+    (horder : orderOf g + 1 = 2 ^ p.natDegree)
+    (hdeg : p.natDegree + k + 1 < q.natDegree) :
+    let n := p.natDegree + k + 1
+    let e := wrappedDeBruijnEmbedding q g (k := k)
+    let I := Set.range e
+    let J := Set.range (fun v => e v + AdjoinRoot.root q ^ n)
+    Disjoint I J ∧ I ∪ J = ↑((degreeLT (ZMod 2) (n + 1)).map
+      (AdjoinRoot.mkₐ q).toLinearMap) := by
+  dsimp only
+  let n := p.natDegree + k + 1
+  let e := wrappedDeBruijnEmbedding q g (k := k)
+  have hq := Cslib.monic_of_ne_zero (show q ≠ 0 by rintro rfl; simp at hdeg)
+  have hlow (v) : (wrappedDeBruijnPolynomial g v).degree < (n : WithBot ℕ) :=
+    mem_degreeLT.mp (wrappedDeBruijnPolynomial_mem_degreeLT g v)
+  have hqdegree : (n : WithBot ℕ) < q.degree := by
+    rwa [degree_eq_natDegree hq.ne_zero, Nat.cast_lt]
+  have hhigh (v) : (wrappedDeBruijnPolynomial g v + X ^ n).degree < q.degree :=
+    (degree_add_le _ _).trans_lt (max_lt ((hlow v).trans hqdegree)
+      ((degree_X_pow_le n).trans_lt hqdegree))
+  have htranslate (v) : e v + AdjoinRoot.root q ^ n =
+      AdjoinRoot.mk q (wrappedDeBruijnPolynomial g v + X ^ n) := by
+    simp only [e, wrappedDeBruijnEmbedding, map_add, map_pow, AdjoinRoot.mk_X]
+  constructor
+  · rw [Set.disjoint_left]
+    rintro x ⟨v, rfl⟩ ⟨w, hw⟩
+    change e w + AdjoinRoot.root q ^ n = e v at hw
+    rw [htranslate] at hw
+    have he := congrArg (AdjoinRoot.modByMonicHom hq) hw
+    have he' : wrappedDeBruijnPolynomial g w + X ^ n = wrappedDeBruijnPolynomial g v := by
+      simpa only [e, wrappedDeBruijnEmbedding, AdjoinRoot.modByMonicHom_mk,
+        (modByMonic_eq_self_iff hq).mpr (hhigh w),
+        (modByMonic_eq_self_iff hq).mpr ((hlow v).trans hqdegree)] using he
+    have hc (u) := (degree_lt_iff_coeff_zero _ n).mp (hlow u) n le_rfl
+    have h := congrArg (fun r : (ZMod 2)[X] => r.coeff n) he'
+    simp [hc] at h
+  · ext x
+    constructor
+    · rintro (⟨v, rfl⟩ | ⟨v, rfl⟩)
+      · exact ⟨_, mem_degreeLT.mpr ((hlow v).trans (by exact_mod_cast Nat.lt_succ_self n)), rfl⟩
+      · refine ⟨_, mem_degreeLT.mpr ?_, (htranslate v).symm⟩
+        have hsucc : (n : WithBot ℕ) < ((n + 1 : ℕ) : WithBot ℕ) :=
+          Nat.cast_lt.mpr (Nat.lt_succ_self n)
+        exact (degree_add_le _ _).trans_lt
+          (max_lt ((hlow v).trans hsucc) ((degree_X_pow_le n).trans_lt hsucc))
+    · rintro ⟨r, hr, rfl⟩
+      let a := r.coeff n
+      have hr' : r - C a * X ^ n ∈ degreeLT (ZMod 2) n := by
+        apply mem_degreeLT.mpr
+        rw [degree_lt_iff_coeff_zero]
+        intro j hj
+        rcases eq_or_lt_of_le hj with rfl | hj
+        · simp [a]
+        · have hrj := (degree_lt_iff_coeff_zero _ _).mp
+            (mem_degreeLT.mp hr) j (Nat.succ_le_of_lt hj)
+          rw [coeff_sub, coeff_C_mul_X_pow, ite_eq_right hj.ne', hrj, sub_zero]
+      obtain ⟨v, hv⟩ := wrappedDeBruijnPolynomial_surjective g horder ⟨_, hr'⟩
+      have hp : wrappedDeBruijnPolynomial g v = r - C a * X ^ n := congrArg Subtype.val hv
+      have heq : r = wrappedDeBruijnPolynomial g v + C a * X ^ n := by
+        rw [hp, sub_add_cancel]
+      have hab : ∀ b : ZMod 2, b = 0 ∨ b = 1 := by decide
+      rcases hab a with ha | ha
+      · left
+        exact ⟨v, by simp [wrappedDeBruijnEmbedding, heq, ha]⟩
+      · right
+        refine ⟨v, ?_⟩
+        change e v + AdjoinRoot.root q ^ n = AdjoinRoot.mk q r
+        rw [htranslate]
+        simp [heq, ha]
 
 /-- Algebraic step toward the short PCP arithmetization tracked in #8457.
 The successor uses one of sixteen shifts because the clock includes zero. This repairs

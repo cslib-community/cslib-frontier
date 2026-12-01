@@ -10,7 +10,9 @@ module
 public import CslibFrontier.GameTheory.Market.HomogeneousFisher
 import CslibFrontier.GameTheory.Market.Welfare
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
+import CslibFrontier.Foundations.Analysis.Berge
 import CslibFrontier.Foundations.Analysis.Kakutani
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -213,253 +215,173 @@ theorem IsNegishiOptimal.eq_of_strictConcaveOn {E : ExchangeMarket I G}
   simp only [weightedWelfare_eq_sum] at hmx hmy
   linarith
 
-/-- Helper: if `S` is a closed set and `g ≤ h` are continuous on `S`, then
-`S ∩ {q | g q ≤ h q}` is closed. -/
-private theorem isClosed_inter_le_of_continuousOn {X : Type*} [TopologicalSpace X]
-    {S : Set X} (hS : IsClosed S) {g h : X → ℝ}
-    (hg : ContinuousOn g S) (hh : ContinuousOn h S) :
-    IsClosed (S ∩ {q | g q ≤ h q}) := by
-  have hsub : IsClosed {q : S | g q ≤ h q} := isClosed_le hg.domRestrict hh.domRestrict
-  have heq : S ∩ {q | g q ≤ h q} = ((↑) : S → X) '' {q : S | g q ≤ h q} := by
-    ext x
-    constructor
-    · rintro ⟨hx, hle⟩; exact ⟨⟨x, hx⟩, hle, rfl⟩
-    · rintro ⟨⟨y, hy⟩, hle, rfl⟩; exact ⟨hy, hle⟩
-  rw [heq]
-  exact hS.isClosedMap_subtypeVal _ hsub
+/-- The box `∏ g, [0, 2 · E.totalSupply g]` of bundles over which the Negishi fixed-point argument
+maximizes: it contains every bundle of a feasible allocation, with room to perturb it. -/
+private def bbox : Set (G → ℝ) :=
+  Set.pi Set.univ fun g => Icc 0 (2 * E.totalSupply g)
 
+private theorem isCompact_bbox : IsCompact E.bbox :=
+  isCompact_univ_pi fun _ => isCompact_Icc
+
+private theorem bbox_subset : E.bbox ⊆ {b : G → ℝ | ∀ g, 0 ≤ b g} :=
+  fun _ hb g => (hb g (mem_univ g)).1
+
+private theorem zero_mem_bbox : (0 : G → ℝ) ∈ E.bbox :=
+  fun g _ => ⟨le_rfl, mul_nonneg zero_le_two (E.totalSupply_nonneg g)⟩
+
+/-- A nonnegative bundle exceeding trader `i`'s bundle in a feasible allocation by at most the total
+supply lies in the box. -/
+private theorem IsFeasibleAllocation.mem_bbox_of_le {E : ExchangeMarket I G}
+    {x : I → G → ℝ} (hx : E.IsFeasibleAllocation x) {i : I} {b : G → ℝ} (hb : ∀ g, 0 ≤ b g)
+    (hle : ∀ g, b g ≤ x i g + E.totalSupply g) : b ∈ E.bbox := fun g _ =>
+  ⟨hb g, by linarith [hle g, (single_le_sum (fun k _ => hx.1 k g) (mem_univ i)).trans (hx.2 g)]⟩
+
+private theorem IsFeasibleAllocation.mem_bbox {E : ExchangeMarket I G}
+    {x : I → G → ℝ} (hx : E.IsFeasibleAllocation x) (i : I) : x i ∈ E.bbox :=
+  hx.mem_bbox_of_le (hx.1 i) fun g => le_add_of_nonneg_right (E.totalSupply_nonneg g)
+
+/-- The welfare Lagrangian `∑ i, (α i * u_i (x i) - lam · x i)`, maximized over the box in the
+Negishi fixed-point argument. -/
+private def negishiLagrangian [Fintype G] (α : I → ℝ) (lam : G → ℝ) (x : I → G → ℝ) : ℝ :=
+  ∑ i : I, (α i * E.utility i (x i) - expenditure lam (x i))
+
+/-- A maximizer of the welfare Lagrangian over the box maximizes each trader's term over the box:
+compare with the allocation that changes only trader `i`'s bundle. -/
+private theorem negishiLagrangian_term_le [Fintype G] {α : I → ℝ} {lam : G → ℝ}
+    {x : I → G → ℝ} (hx : ∀ i, x i ∈ E.bbox)
+    (hmax : ∀ z : I → G → ℝ, (∀ i, z i ∈ E.bbox) →
+      E.negishiLagrangian α lam z ≤ E.negishiLagrangian α lam x)
+    (i : I) {b : G → ℝ} (hb : b ∈ E.bbox) :
+    α i * E.utility i b - expenditure lam b ≤ α i * E.utility i (x i) - expenditure lam (x i) := by
+  classical
+  have h := hmax (Function.update x i b)
+    ((Function.forall_update_iff x fun _ v => v ∈ E.bbox).2 ⟨hb, fun k _ => hx k⟩)
+  rw [negishiLagrangian, negishiLagrangian, sum_apply_update_of_mem (mem_univ i)
+    (fun j v => α j * E.utility j v - expenditure lam v), ← add_sum_erase _ _ (mem_univ i)] at h
+  linarith
+
+/-- The nonnegative vectors with coordinate sum at most `c` form a compact set. -/
+private theorem isCompact_nonneg_sum_le {ι : Type*} [Fintype ι] (c : ℝ) :
+    IsCompact {v : ι → ℝ | (∀ i, 0 ≤ v i) ∧ ∑ i, v i ≤ c} :=
+  (isCompact_univ_pi fun _ => isCompact_Icc).of_isClosed_subset
+    (isClosed_Ici.inter
+      (isClosed_le (continuous_finsetSum _ fun i _ => continuous_apply i) continuous_const))
+    fun _ hv i _ => ⟨hv.1 i, (single_le_sum (fun k _ => hv.1 k) (mem_univ i)).trans hv.2⟩
+
+/-- States `(α, x, lam)` of the Negishi fixed-point argument: welfare weights, an allocation and
+multipliers on goods. -/
+private abbrev NegishiState (I G : Type*) := (I → ℝ) × (I → G → ℝ) × (G → ℝ)
+
+open Cslib.Berge in
 /-- Kakutani fixed-point step for Negishi's theorem: produces a triple `(α, x, lam)` on
-`Δ_I × [0, 2 W]^I × {lam ≥ 0 | ∑ lam ≤ B}` that simultaneously maximizes the welfare Lagrangian
-over `[0, 2 W]^I`, maximizes excess-demand value over bounded multipliers, and fixes the
+`Δ_I × box^I × {lam ≥ 0 | ∑ lam ≤ B}` that simultaneously maximizes the welfare Lagrangian
+over `box^I`, maximizes excess-demand value over bounded multipliers, and fixes the
 surplus-adjusted welfare weights `α`. -/
 private theorem exists_negishi_fixedPt [Nonempty I] [Fintype G]
-    (E : ExchangeMarket I G) (hW_pos : ∀ g : G, 0 < E.totalSupply g)
+    (E : ExchangeMarket I G)
     (hconc : ∀ i : I, ConcaveOn ℝ {b : G → ℝ | ∀ g, 0 ≤ b g} (E.utility i))
     (hcont : ∀ i : I, ContinuousOn (E.utility i) {b : G → ℝ | ∀ g, 0 ≤ b g})
     {B : ℝ} (hB_pos : 0 < B) :
-    let Bbox : Set (G → ℝ) := Set.pi Set.univ fun g => Icc 0 (2 * E.totalSupply g)
-    let X₂ : Set (I → G → ℝ) := {x | ∀ i : I, x i ∈ Bbox}
     let Λ : Set (G → ℝ) := {lam | (∀ g, 0 ≤ lam g) ∧ ∑ g : G, lam g ≤ B}
-    let L : (I → ℝ) → (G → ℝ) → (I → G → ℝ) → ℝ := fun α lam x' =>
-      ∑ i : I, (α i * E.utility i (x' i) - expenditure lam (x' i))
     ∃ (α : I → ℝ) (x : I → G → ℝ) (lam : G → ℝ),
-      ((∀ i, 0 ≤ α i) ∧ ∑ i : I, α i = 1) ∧
-      x ∈ X₂ ∧ lam ∈ Λ ∧
+      ((∀ i, 0 ≤ α i) ∧ ∑ i : I, α i = 1) ∧ (∀ i, x i ∈ E.bbox) ∧ lam ∈ Λ ∧
       (∀ i : I, α i = (α i + max 0 (E.income lam i - expenditure lam (x i))) /
         (1 + ∑ k : I, max 0 (E.income lam k - expenditure lam (x k)))) ∧
-      (∀ z ∈ X₂, L α lam z ≤ L α lam x) ∧
+      (∀ z : I → G → ℝ, (∀ i, z i ∈ E.bbox) →
+        E.negishiLagrangian α lam z ≤ E.negishiLagrangian α lam x) ∧
       (∀ l ∈ Λ, expenditure l (E.excessDemand x) ≤ expenditure lam (E.excessDemand x)) := by
-  intro Bbox X₂ Λ L
-  have hBbox_comp : IsCompact Bbox := isCompact_univ_pi fun _ => isCompact_Icc
-  have hBbox_sub_nn : Bbox ⊆ {b : G → ℝ | ∀ g, 0 ≤ b g} := fun b hb g => (hb g (mem_univ g)).1
-  have h0_Bbox : (0 : G → ℝ) ∈ Bbox := fun g _ => by
-    simp only [Pi.zero_apply]; exact ⟨le_rfl, by linarith [hW_pos g]⟩
+  intro Λ
+  let X₂ : Set (I → G → ℝ) := {x | ∀ i, x i ∈ E.bbox}
   let ΔI : Set (I → ℝ) := {α | (∀ i, 0 ≤ α i) ∧ ∑ i : I, α i = 1}
   have hΔI_ne : ΔI.Nonempty := by
     have hm : (0 : ℝ) < Fintype.card I := Nat.cast_pos.2 Fintype.card_pos
     exact ⟨fun _ => 1 / (Fintype.card I : ℝ), fun _ => by positivity, by simp [hm.ne']⟩
-  have hΔI_conv : Convex ℝ ΔI := by
-    intro α₁ h₁ α₂ h₂ a b ha hb hab
-    refine ⟨fun i => add_nonneg (mul_nonneg ha (h₁.1 i)) (mul_nonneg hb (h₂.1 i)), ?_⟩
-    simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, sum_add_distrib, ← mul_sum, h₁.2, h₂.2,
-      mul_one, hab]
-  have hΔI_comp : IsCompact ΔI := by
-    have heq : ΔI = (Set.pi Set.univ fun _ : I => Icc (0 : ℝ) 1) ∩ {α | ∑ i : I, α i = 1} := by
-      ext α; constructor
-      · rintro ⟨hnn, hsum⟩
-        exact ⟨fun i _ => ⟨hnn i, hsum ▸ single_le_sum (fun k _ => hnn k) (mem_univ i)⟩, hsum⟩
-      · rintro ⟨hpi, hsum⟩; exact ⟨fun i => (hpi i (mem_univ i)).1, hsum⟩
-    rw [heq]
-    exact (isCompact_univ_pi fun _ => isCompact_Icc).inter_right
-      (isClosed_eq (continuous_finsetSum univ fun i _ => continuous_apply i) continuous_const)
-  have hX₂_ne : X₂.Nonempty := ⟨0, fun _ => h0_Bbox⟩
+  have hΔI_conv : Convex ℝ ΔI := fun α₁ h₁ α₂ h₂ a b ha hb hab =>
+    ⟨fun i => add_nonneg (mul_nonneg ha (h₁.1 i)) (mul_nonneg hb (h₂.1 i)), by
+      simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, sum_add_distrib, ← mul_sum, h₁.2, h₂.2,
+        mul_one, hab]⟩
+  have hΔI_comp : IsCompact ΔI := (isCompact_nonneg_sum_le 1).of_isClosed_subset
+    (isClosed_Ici.inter (isClosed_eq (by fun_prop) continuous_const)) fun _ h => ⟨h.1, h.2.le⟩
+  have hX₂_ne : X₂.Nonempty := ⟨0, fun _ => E.zero_mem_bbox⟩
   have hX₂_conv : Convex ℝ X₂ := fun x₁ h₁ x₂ h₂ a b ha hb hab i g _ =>
     convex_Icc (0 : ℝ) (2 * E.totalSupply g) (h₁ i g (mem_univ g)) (h₂ i g (mem_univ g)) ha hb hab
   have hX₂_comp : IsCompact X₂ := by
-    have heq : X₂ = Set.pi Set.univ fun _ : I => Bbox := by ext x; simp [X₂]
-    rw [heq]
-    exact isCompact_univ_pi fun _ => hBbox_comp
+    convert isCompact_univ_pi fun _ : I => E.isCompact_bbox using 1
+    ext; simp [X₂]
   have hΛ_ne : Λ.Nonempty := ⟨0, fun _ => le_rfl, by simp [hB_pos.le]⟩
-  have hΛ_conv : Convex ℝ Λ := by
-    intro l₁ h₁ l₂ h₂ a b ha hb hab
+  have hΛ_conv : Convex ℝ Λ := fun l₁ h₁ l₂ h₂ a b ha hb hab => by
     refine ⟨fun g => add_nonneg (mul_nonneg ha (h₁.1 g)) (mul_nonneg hb (h₂.1 g)), ?_⟩
     simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, sum_add_distrib, ← mul_sum]
     nlinarith [h₁.2, h₂.2]
-  have hΛ_comp : IsCompact Λ := by
-    have heq : Λ = (Set.pi Set.univ fun _ : G => Icc (0 : ℝ) B) ∩ {lam | ∑ g : G, lam g ≤ B} := by
-      ext lam; constructor
-      · rintro ⟨hnn, hsum⟩
-        exact ⟨fun g _ => ⟨hnn g, (single_le_sum (fun k _ => hnn k) (mem_univ g)).trans hsum⟩, hsum⟩
-      · rintro ⟨hpi, hsum⟩; exact ⟨fun g => (hpi g (mem_univ g)).1, hsum⟩
-    rw [heq]
-    exact (isCompact_univ_pi fun _ => isCompact_Icc).inter_right
-      (isClosed_le (continuous_finsetSum univ fun g _ => continuous_apply g) continuous_const)
-  let K : Set ((I → ℝ) × (I → G → ℝ) × (G → ℝ)) := ΔI ×ˢ (X₂ ×ˢ Λ)
-  let surplus : (I → G → ℝ) → (G → ℝ) → I → ℝ := fun x lam i =>
-    E.income lam i - expenditure lam (x i)
-  let gα : (I → ℝ) × (I → G → ℝ) × (G → ℝ) → I → ℝ := fun q i =>
-    (q.1 i + max 0 (surplus q.2.1 q.2.2 i)) / (1 + ∑ k : I, max 0 (surplus q.2.1 q.2.2 k))
-  let F : ((I → ℝ) × (I → G → ℝ) × (G → ℝ)) → Set ((I → ℝ) × (I → G → ℝ) × (G → ℝ)) := fun q =>
-    {q' | q'.1 = gα q ∧
-      (q'.2.1 ∈ X₂ ∧ ∀ z ∈ X₂, L q.1 q.2.2 z ≤ L q.1 q.2.2 q'.2.1) ∧
-      (q'.2.2 ∈ Λ ∧ ∀ lam' ∈ Λ,
-        expenditure lam' (E.excessDemand q.2.1) ≤ expenditure q'.2.2 (E.excessDemand q.2.1))}
-  have hL_cont : ContinuousOn (fun p : ((I → ℝ) × (G → ℝ)) × (I → G → ℝ) =>
-      L p.1.1 p.1.2 p.2) ((ΔI ×ˢ Λ) ×ˢ X₂) := by
-    refine continuousOn_finsetSum univ fun i _ => ContinuousOn.sub ?_ ?_
-    · exact (((continuous_apply i).comp (continuous_fst.comp continuous_fst)).continuousOn).mul
-        ((hcont i).comp ((continuous_apply i).comp continuous_snd).continuousOn
-          fun p hp => hBbox_sub_nn (hp.2 i))
-    · simp_rw [expenditure_eq_sum]
-      exact (continuous_finsetSum univ fun g _ =>
-        ((continuous_apply g).comp (continuous_snd.comp continuous_fst)).mul
-          ((continuous_apply g).comp ((continuous_apply i).comp continuous_snd))).continuousOn
-  have hgα_maps : ∀ q ∈ K, gα q ∈ ΔI := fun q hq => by
-    have hden_pos : 0 < 1 + ∑ k : I, max 0 (surplus q.2.1 q.2.2 k) := by
-      have : 0 ≤ ∑ k : I, max 0 (surplus q.2.1 q.2.2 k) := sum_nonneg fun _ _ => le_max_left 0 _
-      linarith
-    refine ⟨fun i => div_nonneg (add_nonneg (hq.1.1 i) (le_max_left 0 _)) hden_pos.le, ?_⟩
-    dsimp only [gα]
-    rw [← sum_div, sum_add_distrib, hq.1.2, div_self hden_pos.ne']
-  have hgα_cont : Continuous gα := by
-    have hsurp_cont : ∀ i : I, Continuous fun q : (I → ℝ) × (I → G → ℝ) × (G → ℝ) =>
-        surplus q.2.1 q.2.2 i := fun i => by
-      simp_rw [surplus, ExchangeMarket.income_eq, expenditure_eq_sum]
-      exact (continuous_finsetSum univ fun g _ =>
-          ((continuous_apply g).comp (continuous_snd.comp continuous_snd)).mul continuous_const).sub
-        (continuous_finsetSum univ fun g _ =>
-          ((continuous_apply g).comp (continuous_snd.comp continuous_snd)).mul
-            ((continuous_apply g).comp ((continuous_apply i).comp
-              (continuous_fst.comp continuous_snd))))
-    refine continuous_pi fun i =>
-      (((continuous_apply i).comp continuous_fst).add
-        (continuous_const.max (hsurp_cont i))).div
-      (continuous_const.add (continuous_finsetSum univ fun k _ =>
-        continuous_const.max (hsurp_cont k)))
-      fun q => by
-        have : 0 ≤ ∑ k : I, max 0 (surplus q.2.1 q.2.2 k) := sum_nonneg fun _ _ => le_max_left 0 _
-        linarith
-  have hexp_ex_cont : Continuous fun p : (I → G → ℝ) × (G → ℝ) =>
-      expenditure p.2 (E.excessDemand p.1) := by
-    simp_rw [expenditure_eq_sum, ExchangeMarket.excessDemand_eq]
-    exact continuous_finsetSum univ fun g _ =>
-      ((continuous_apply g).comp continuous_snd).mul
-        ((continuous_finsetSum univ fun i _ =>
-          (continuous_apply g).comp ((continuous_apply i).comp continuous_fst)).sub
-            continuous_const)
-  have hF_ne : ∀ q ∈ K, (F q).Nonempty := fun q hq => by
-    have hL_q : ContinuousOn (fun z : I → G → ℝ => L q.1 q.2.2 z) X₂ :=
-      hL_cont.comp (f := fun z => ((q.1, q.2.2), z))
-        (continuous_const.prodMk continuous_id).continuousOn
-        fun z hz => ⟨⟨hq.1, hq.2.2⟩, hz⟩
-    obtain ⟨x', hx'_mem, hx'_max⟩ := hX₂_comp.exists_isMaxOn hX₂_ne hL_q
-    have hE_q : ContinuousOn (fun lam' : G → ℝ => expenditure lam' (E.excessDemand q.2.1)) Λ :=
-      (hexp_ex_cont.comp (continuous_const.prodMk continuous_id)).continuousOn
-    obtain ⟨lam', hlam'_mem, hlam'_max⟩ := hΛ_comp.exists_isMaxOn hΛ_ne hE_q
-    exact ⟨(gα q, x', lam'), rfl, ⟨hx'_mem, fun z hz => hx'_max hz⟩,
-      ⟨hlam'_mem, fun l hl => hlam'_max hl⟩⟩
-  have hF_sub : ∀ q ∈ K, F q ⊆ K := fun q hq q' hq' =>
-    ⟨hq'.1 ▸ hgα_maps q hq, hq'.2.1.1, hq'.2.2.1⟩
-  have hF_conv : ∀ q ∈ K, Convex ℝ (F q) := by
-    intro q hq q₁ h₁ q₂ h₂ a b ha hb hab
-    refine ⟨?_, ⟨hX₂_conv h₁.2.1.1 h₂.2.1.1 ha hb hab, fun z hz => ?_⟩,
-      ⟨hΛ_conv h₁.2.2.1 h₂.2.2.1 ha hb hab, fun l hl => ?_⟩⟩
-    · simp only [Prod.fst_add, Prod.smul_fst, h₁.1, h₂.1, ← add_smul, hab, one_smul]
-    · have hconc_L : a * L q.1 q.2.2 q₁.2.1 + b * L q.1 q.2.2 q₂.2.1 ≤
-          L q.1 q.2.2 (a • q₁.2.1 + b • q₂.2.1) := by
-        simp only [L, mul_sum, ← sum_add_distrib]
-        refine sum_le_sum fun i _ => ?_
-        have hu_c := (hconc i).2 (hBbox_sub_nn (h₁.2.1.1 i)) (hBbox_sub_nn (h₂.2.1.1 i)) ha hb hab
-        simp only [smul_eq_mul] at hu_c
-        have hxi : (a • q₁.2.1 + b • q₂.2.1) i = a • q₁.2.1 i + b • q₂.2.1 i := rfl
-        have hexp_c : expenditure q.2.2 (a • q₁.2.1 i + b • q₂.2.1 i) =
-            a * expenditure q.2.2 (q₁.2.1 i) + b * expenditure q.2.2 (q₂.2.1 i) := by
-          rw [expenditure_add, expenditure_smul_right, expenditure_smul_right]
-        rw [hxi, hexp_c]
-        have hmul_u := mul_le_mul_of_nonneg_left hu_c (hq.1.1 i)
-        linarith
-      have h1z : a * L q.1 q.2.2 z ≤ a * L q.1 q.2.2 q₁.2.1 :=
-        mul_le_mul_of_nonneg_left (h₁.2.1.2 z hz) ha
-      have h2z : b * L q.1 q.2.2 z ≤ b * L q.1 q.2.2 q₂.2.1 :=
-        mul_le_mul_of_nonneg_left (h₂.2.1.2 z hz) hb
-      have hsumz : (a + b) * L q.1 q.2.2 z = L q.1 q.2.2 z := by rw [hab, one_mul]
-      change L q.1 q.2.2 z ≤ L q.1 q.2.2 (a • q₁.2.1 + b • q₂.2.1)
-      linarith
-    · change expenditure l (E.excessDemand q.2.1) ≤
-        expenditure (a • q₁.2.2 + b • q₂.2.2) (E.excessDemand q.2.1)
-      have hexp_lin : expenditure (a • q₁.2.2 + b • q₂.2.2) (E.excessDemand q.2.1) =
-          a * expenditure q₁.2.2 (E.excessDemand q.2.1) +
-            b * expenditure q₂.2.2 (E.excessDemand q.2.1) := by
-        simp only [expenditure_eq_sum, Pi.add_apply, Pi.smul_apply, smul_eq_mul, add_mul,
-          sum_add_distrib, mul_assoc, ← mul_sum]
-      rw [hexp_lin]
-      have h1l : a * expenditure l (E.excessDemand q.2.1) ≤
-          a * expenditure q₁.2.2 (E.excessDemand q.2.1) :=
-        mul_le_mul_of_nonneg_left (h₁.2.2.2 l hl) ha
-      have h2l : b * expenditure l (E.excessDemand q.2.1) ≤
-          b * expenditure q₂.2.2 (E.excessDemand q.2.1) :=
-        mul_le_mul_of_nonneg_left (h₂.2.2.2 l hl) hb
-      have hsuml : (a + b) * expenditure l (E.excessDemand q.2.1) =
-          expenditure l (E.excessDemand q.2.1) := by rw [hab, one_mul]
-      linarith
+  have hΛ_comp : IsCompact Λ := isCompact_nonneg_sum_le B
+  let K : Set (NegishiState I G) := ΔI ×ˢ (X₂ ×ˢ Λ)
   have hK_comp : IsCompact K := hΔI_comp.prod (hX₂_comp.prod hΛ_comp)
-  have hF_graph : IsClosed {p : ((I → ℝ) × (I → G → ℝ) × (G → ℝ)) ×
-      ((I → ℝ) × (I → G → ℝ) × (G → ℝ)) | p.1 ∈ K ∧ p.2 ∈ F p.1} := by
-    have hKK_closed : IsClosed (K ×ˢ K) := hK_comp.isClosed.prod hK_comp.isClosed
-    have h1 : IsClosed {p : ((I → ℝ) × (I → G → ℝ) × (G → ℝ)) ×
-        ((I → ℝ) × (I → G → ℝ) × (G → ℝ)) | p.2.1 = gα p.1} :=
-      isClosed_eq (continuous_fst.comp continuous_snd) (hgα_cont.comp continuous_fst)
-    have h2 : IsClosed (⋂ z ∈ X₂, ((K ×ˢ K) ∩
-        {p : ((I → ℝ) × (I → G → ℝ) × (G → ℝ)) × ((I → ℝ) × (I → G → ℝ) × (G → ℝ)) |
-          L p.1.1 p.1.2.2 z ≤ L p.1.1 p.1.2.2 p.2.2.1})) := by
-      refine isClosed_biInter fun z hz => isClosed_inter_le_of_continuousOn hKK_closed ?_ ?_
-      · exact hL_cont.comp
-          (f := fun p : ((I → ℝ) × (I → G → ℝ) × (G → ℝ)) ×
-              ((I → ℝ) × (I → G → ℝ) × (G → ℝ)) => ((p.1.1, p.1.2.2), z))
-          (((continuous_fst.comp continuous_fst).prodMk
-            (continuous_snd.comp (continuous_snd.comp continuous_fst))).prodMk
-            continuous_const).continuousOn
-          fun p hp => ⟨⟨hp.1.1, hp.1.2.2⟩, hz⟩
-      · exact hL_cont.comp
-          (f := fun p : ((I → ℝ) × (I → G → ℝ) × (G → ℝ)) ×
-              ((I → ℝ) × (I → G → ℝ) × (G → ℝ)) => ((p.1.1, p.1.2.2), p.2.2.1))
-          (((continuous_fst.comp continuous_fst).prodMk
-            (continuous_snd.comp (continuous_snd.comp continuous_fst))).prodMk
-            (continuous_fst.comp (continuous_snd.comp continuous_snd))).continuousOn
-          fun p hp => ⟨⟨hp.1.1, hp.1.2.2⟩, hp.2.2.1⟩
-    have h3 : IsClosed (⋂ l ∈ Λ,
-        {p : ((I → ℝ) × (I → G → ℝ) × (G → ℝ)) × ((I → ℝ) × (I → G → ℝ) × (G → ℝ)) |
-          expenditure l (E.excessDemand p.1.2.1) ≤
-            expenditure p.2.2.2 (E.excessDemand p.1.2.1)}) :=
-      isClosed_biInter fun l _ => isClosed_le
-        (hexp_ex_cont.comp ((continuous_fst.comp (continuous_snd.comp continuous_fst)).prodMk
-          continuous_const))
-        (hexp_ex_cont.comp ((continuous_fst.comp (continuous_snd.comp continuous_fst)).prodMk
-          (continuous_snd.comp (continuous_snd.comp continuous_snd))))
-    have hgraph_eq :
-        {p : ((I → ℝ) × (I → G → ℝ) × (G → ℝ)) × ((I → ℝ) × (I → G → ℝ) × (G → ℝ)) |
-          p.1 ∈ K ∧ p.2 ∈ F p.1} =
-        (⋂ z ∈ X₂, ((K ×ˢ K) ∩
-          {p | L p.1.1 p.1.2.2 z ≤ L p.1.1 p.1.2.2 p.2.2.1})) ∩
-        ({p | p.2.1 = gα p.1} ∩ ⋂ l ∈ Λ,
-          {p | expenditure l (E.excessDemand p.1.2.1) ≤
-            expenditure p.2.2.2 (E.excessDemand p.1.2.1)}) := by
-      ext ⟨q, q'⟩
-      constructor
-      · rintro ⟨hq, hq'⟩
-        exact ⟨mem_iInter₂.2 fun z hz => ⟨⟨hq, hF_sub q hq hq'⟩, hq'.2.1.2 z hz⟩,
-          hq'.1, mem_iInter₂.2 hq'.2.2.2⟩
-      · rintro ⟨hLmax, hαeq, hlammax⟩
-        obtain ⟨z₀, hz₀⟩ := hX₂_ne
-        obtain ⟨⟨hq, hq'⟩, _⟩ := mem_iInter₂.1 hLmax z₀ hz₀
-        exact ⟨hq, hαeq, ⟨hq'.2.1, fun z hz => (mem_iInter₂.1 hLmax z hz).2⟩,
-          ⟨hq'.2.2, mem_iInter₂.1 hlammax⟩⟩
-    rw [hgraph_eq]
-    exact h2.inter (h1.inter h3)
+  let gα : NegishiState I G → I → ℝ := fun q i =>
+    (q.1 i + max 0 (E.income q.2.2 i - expenditure q.2.2 (q.2.1 i))) /
+      (1 + ∑ k : I, max 0 (E.income q.2.2 k - expenditure q.2.2 (q.2.1 k)))
+  let uX : NegishiState I G → (I → G → ℝ) → ℝ := fun q z =>
+    E.negishiLagrangian q.1 q.2.2 z
+  let uΛ : NegishiState I G → (G → ℝ) → ℝ := fun q l =>
+    expenditure l (E.excessDemand q.2.1)
+  let F : NegishiState I G → Set (NegishiState I G) := fun q =>
+    {gα q} ×ˢ (argmaxSet (fun _ => X₂) uX q ×ˢ argmaxSet (fun _ => Λ) uΛ q)
+  have huX_cont : ContinuousOn (fun p : NegishiState I G × (I → G → ℝ) => uX p.1 p.2)
+      (K ×ˢ X₂) := by
+    simp only [uX, negishiLagrangian, expenditure_eq_sum]
+    refine continuousOn_finsetSum univ fun i _ => ContinuousOn.sub ?_ (by fun_prop)
+    exact (Continuous.continuousOn (by fun_prop)).mul ((hcont i).comp
+      (Continuous.continuousOn (by fun_prop)) fun p hp => E.bbox_subset (hp.2 i))
+  have huΛ_cont : Continuous fun p : NegishiState I G × (G → ℝ) => uΛ p.1 p.2 := by
+    simp only [uΛ, expenditure_eq_sum, excessDemand_eq]
+    fun_prop
+  have hgα_cont : Continuous gα := by
+    simp only [gα, income_eq, expenditure_eq_sum]
+    fun_prop (disch := intro; positivity)
+  have hF_ne : ∀ q ∈ K, (F q).Nonempty := fun q hq =>
+    (Set.singleton_nonempty _).prod
+      ((argmaxSet_nonempty (Γ := fun _ => X₂) (u := uX) hX₂_ne hX₂_comp
+        (huX_cont.comp (continuous_const.prodMk continuous_id).continuousOn
+          fun _ hz => ⟨hq, hz⟩)).prod
+      (argmaxSet_nonempty (Γ := fun _ => Λ) (u := uΛ) hΛ_ne hΛ_comp
+        (huΛ_cont.comp (continuous_const.prodMk continuous_id)).continuousOn))
+  have hF_sub : ∀ q ∈ K, F q ⊆ K := fun q hq q' hq' =>
+    ⟨(mem_singleton_iff.1 hq'.1).symm ▸ ⟨fun i => div_nonneg (add_nonneg (hq.1.1 i)
+      (le_max_left 0 _)) (by positivity), by
+        rw [← sum_div, sum_add_distrib, hq.1.2, div_self (by positivity)]⟩,
+      hq'.2.1.1, hq'.2.2.1⟩
+  have huX_conc : ∀ q ∈ K, ConcaveOn ℝ X₂ (uX q) := fun q hq =>
+    ⟨hX₂_conv, fun z₁ h₁ z₂ h₂ a b ha hb hab => by
+      simp only [uX, negishiLagrangian, smul_eq_mul, mul_sum, ← sum_add_distrib]
+      refine sum_le_sum fun i _ => ?_
+      have hu := (hconc i).2 (E.bbox_subset (h₁ i)) (E.bbox_subset (h₂ i)) ha hb hab
+      simp only [Pi.add_apply, Pi.smul_apply, expenditure_add, expenditure_smul_right,
+        smul_eq_mul] at hu ⊢
+      nlinarith [mul_le_mul_of_nonneg_left hu (hq.1.1 i)]⟩
+  have huΛ_conc : ∀ q, ConcaveOn ℝ Λ (uΛ q) := fun q =>
+    ⟨hΛ_conv, fun l₁ _ l₂ _ a b _ _ _ => le_of_eq <| by
+      simp only [uΛ, expenditure_eq_sum, Pi.add_apply, Pi.smul_apply, smul_eq_mul, add_mul,
+        sum_add_distrib, mul_assoc, ← mul_sum]⟩
+  have hF_conv : ∀ q ∈ K, Convex ℝ (F q) := fun q hq =>
+    (convex_singleton _).prod
+      ((convex_argmaxSet (Γ := fun _ => X₂) hX₂_conv (huX_conc q hq).quasiconcaveOn).prod
+        (convex_argmaxSet (Γ := fun _ => Λ) hΛ_conv (huΛ_conc q).quasiconcaveOn))
+  have hF_graph : IsClosed {p : NegishiState I G × NegishiState I G | p.1 ∈ K ∧ p.2 ∈ F p.1} := by
+    have hX := isClosed_graph_argmaxSet_const hK_comp.isClosed hX₂_comp.isClosed huX_cont
+    have hΛ := isClosed_graph_argmaxSet_const hK_comp.isClosed hΛ_comp.isClosed
+      huΛ_cont.continuousOn
+    have hα : IsClosed {p : NegishiState I G × NegishiState I G | p.2.1 = gα p.1} :=
+      isClosed_eq (by fun_prop) (hgα_cont.comp continuous_fst)
+    convert hα.inter ((hX.preimage (by fun_prop : Continuous fun p :
+      NegishiState I G × NegishiState I G => (p.1, p.2.2.1))).inter (hΛ.preimage (by fun_prop :
+        Continuous fun p : NegishiState I G × NegishiState I G => (p.1, p.2.2.2)))) using 1
+    ext p
+    simp only [F, mem_ofPred_eq, mem_inter_iff, Set.mem_preimage, mem_prod, mem_singleton_iff]
+    tauto
   obtain ⟨⟨α, x, lam⟩, hmem, hfix⟩ := Cslib.Kakutani.exists_mem_of_isClosed_graph
     (hΔI_ne.prod (hX₂_ne.prod hΛ_ne)) hK_comp (hΔI_conv.prod (hX₂_conv.prod hΛ_conv))
     hF_ne hF_sub hF_conv hF_graph
-  exact ⟨α, x, lam, hmem.1, hmem.2.1, hmem.2.2, fun i => congrFun hfix.1 i, hfix.2.1.2, hfix.2.2.2⟩
+  exact ⟨α, x, lam, hmem.1, hmem.2.1, hmem.2.2, fun i => congrFun (mem_singleton_iff.1 hfix.1) i,
+    hfix.2.1.2, hfix.2.2.2⟩
 
 /-- **Negishi's Theorem (Theorem 6.3)** (Negishi 1960; [CodenottiVaradarajan2007], Section 6.1.6,
 pp. 139–140): in a finite Arrow–Debreu exchange economy where every trader holds a strictly
@@ -478,258 +400,152 @@ theorem exists_negishi_equilibrium [Nonempty I] [Fintype G]
       E.IsNegishiOptimal α x ∧ E.IsCompetitiveEquilibrium x π := by
   classical
   have hG_ne : Nonempty G := by
-    by_contra hEmp
-    rw [not_nonempty_iff] at hEmp
-    obtain ⟨i₀⟩ := ‹Nonempty I›
-    obtain ⟨b', -, -, hlt⟩ := hlns i₀ 0 (fun g => isEmptyElim g) 1 one_pos
-    have : b' = 0 := funext isEmptyElim
-    rw [this] at hlt
-    exact lt_irrefl _ hlt
+    by_contra hG
+    have := not_nonempty_iff.1 hG
+    obtain ⟨b', -, -, hlt⟩ := hlns (Classical.arbitrary I) 0 isEmptyElim 1 one_pos
+    exact hlt.ne (congrArg _ (Subsingleton.elim _ _))
   have hW_pos : ∀ g : G, 0 < E.totalSupply g := fun g =>
     E.totalSupply_eq_sum g ▸ sum_pos (fun i _ => hw i g) univ_nonempty
   obtain ⟨gMin, hgMin⟩ := Finite.exists_min E.totalSupply
   set Wmin : ℝ := E.totalSupply gMin
   have hWmin_pos : 0 < Wmin := hW_pos gMin
-  let Bbox : Set (G → ℝ) := Set.pi Set.univ fun g => Icc 0 (2 * E.totalSupply g)
-  have hBbox_comp : IsCompact Bbox := isCompact_univ_pi fun _ => isCompact_Icc
-  have hBbox_sub_nn : Bbox ⊆ {b : G → ℝ | ∀ g, 0 ≤ b g} := fun b hb g => (hb g (mem_univ g)).1
-  have h0_Bbox : (0 : G → ℝ) ∈ Bbox := fun g _ => by
-    simp only [Pi.zero_apply]; exact ⟨le_rfl, by linarith [hW_pos g]⟩
-  have hex_max : ∀ i : I, ∃ M : ℝ, 0 ≤ M ∧ ∀ b ∈ Bbox, E.utility i b - E.utility i 0 ≤ M := by
-    intro i
-    obtain ⟨bMax, -, hbMax⟩ := hBbox_comp.exists_isMaxOn ⟨0, h0_Bbox⟩
-      ((hcont i).mono hBbox_sub_nn)
-    exact ⟨max 0 (E.utility i bMax - E.utility i 0), le_max_left _ _, fun b hb =>
-      (sub_le_sub_right (hbMax hb) _).trans (le_max_right _ _)⟩
-  choose M_i hM_nn hM_le using hex_max
-  set Umax : ℝ := ∑ i : I, M_i i
-  have hUmax_nn : 0 ≤ Umax := sum_nonneg fun i _ => hM_nn i
-  have hUmax_le : ∀ (i : I) (b : G → ℝ), b ∈ Bbox → E.utility i b - E.utility i 0 ≤ Umax :=
-    fun i b hb => (hM_le i b hb).trans (single_le_sum (fun k _ => hM_nn k) (mem_univ i))
+  -- A bound `Umax` on every trader's utility gain over `0` within the box.
+  choose M hM using fun i => (E.isCompact_bbox.image_of_continuousOn
+    (((hcont i).mono E.bbox_subset).sub continuousOn_const)).bddAbove
+  obtain ⟨Umax, hUmax⟩ := Finite.exists_le M
+  have hUmax_le : ∀ i, ∀ b ∈ E.bbox, E.utility i b - E.utility i 0 ≤ Umax :=
+    fun i b hb => (hM i ⟨b, hb, rfl⟩).trans (hUmax i)
+  have hUmax_nn : 0 ≤ Umax := by
+    simpa using hUmax_le (Classical.arbitrary I) 0 E.zero_mem_bbox
   set B : ℝ := (Umax + 1) / Wmin
   have hB_pos : 0 < B := div_pos (by linarith) hWmin_pos
   obtain ⟨α, x, lam, hα_mem, hx_mem, hlam_mem, hα_fix, hx_max, hlam_max⟩ :=
-    exists_negishi_fixedPt E hW_pos hconc hcont hB_pos
-  let L : (I → ℝ) → (G → ℝ) → (I → G → ℝ) → ℝ := fun α lam x' =>
-    ∑ i : I, (α i * E.utility i (x' i) - expenditure lam (x' i))
-  let surplus : (I → G → ℝ) → (G → ℝ) → I → ℝ := fun x lam i =>
-    E.income lam i - expenditure lam (x i)
+    exists_negishi_fixedPt E hconc hcont hB_pos
+  have hterm := E.negishiLagrangian_term_le hx_mem hx_max
+  have hsum_exp : ∑ i : I, expenditure lam (x i) =
+      expenditure lam E.totalSupply + expenditure lam (E.excessDemand x) := by
+    rw [E.expenditure_excessDemand, sum_sub_distrib, E.sum_income]
+    ring
   -- Step 1: Total expenditure bound `∑ i, expenditure lam (x i) ≤ Umax` via `z = 0`.
   have hsum_exp_le : ∑ i : I, expenditure lam (x i) ≤ Umax := by
-    have h0le := hx_max 0 (fun _ => h0_Bbox)
-    simp only [Pi.zero_apply, expenditure_zero_right, sub_zero] at h0le
-    have hdiff : ∑ i : I, expenditure lam (x i) ≤
-        ∑ i : I, α i * (E.utility i (x i) - E.utility i 0) := by
-      have h1 : (∑ i : I, α i * E.utility i (x i)) - (∑ i : I, expenditure lam (x i)) =
-          ∑ i : I, (α i * E.utility i (x i) - expenditure lam (x i)) := (sum_sub_distrib _ _).symm
-      have h2 : ∑ i : I, α i * (E.utility i (x i) - E.utility i 0) =
-          (∑ i : I, α i * E.utility i (x i)) - ∑ i : I, α i * E.utility i 0 := by
-        simp only [mul_sub, sum_sub_distrib]
-      linarith
-    calc ∑ i : I, expenditure lam (x i)
-        ≤ ∑ i : I, α i * (E.utility i (x i) - E.utility i 0) := hdiff
-      _ ≤ ∑ i : I, α i * Umax :=
-          sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (hUmax_le i (x i) (hx_mem i)) (hα_mem.1 i)
-      _ = Umax := by rw [← sum_mul, hα_mem.2, one_mul]
+    have h0 := hx_max 0 fun _ => E.zero_mem_bbox
+    have hgain : ∑ i : I, α i * (E.utility i (x i) - E.utility i 0) ≤ ∑ i : I, α i * Umax :=
+      sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (hUmax_le i _ (hx_mem i)) (hα_mem.1 i)
+    simp only [negishiLagrangian, Pi.zero_apply, expenditure_zero_right, sub_zero, mul_sub,
+      sum_sub_distrib, ← sum_mul, hα_mem.2, one_mul] at h0 hgain
+    linarith
   -- Step 2: Market clearing `∀ g, E.excessDemand x g ≤ 0` and complementary slackness.
   have hclear : ∀ g : G, E.excessDemand x g ≤ 0 := by
-    by_contra hnot
-    push Not at hnot
+    by_contra! hnot
     obtain ⟨g₀, hg₀⟩ := hnot
     obtain ⟨gMax, hgMax⟩ := Finite.exists_max (E.excessDemand x)
-    set Mex : ℝ := E.excessDemand x gMax
-    have hMex_pos : 0 < Mex := lt_of_lt_of_le hg₀ (hgMax g₀)
-    let lamTest : G → ℝ := B • Pi.single gMax 1
-    have hlamTest_mem : (∀ g, 0 ≤ lamTest g) ∧ ∑ g : G, lamTest g ≤ B := by
-      refine ⟨fun g => ?_, ?_⟩
-      · simp only [lamTest, Pi.smul_apply, Pi.single_apply, smul_eq_mul]
-        split_ifs <;> positivity
-      · simp only [lamTest, Pi.smul_apply, smul_eq_mul]
-        rw [Finset.sum_eq_single gMax (fun g _ hg => by simp [Pi.single_eq_of_ne hg])
-          (fun h => (h (mem_univ _)).elim)]
-        simp
-    have hge : B * Mex ≤ expenditure lam (E.excessDemand x) := by
-      have h := hlam_max lamTest hlamTest_mem
-      have hval : expenditure lamTest (E.excessDemand x) = B * Mex := by
-        rw [expenditure_eq_sum]
-        simp only [lamTest, Pi.smul_apply, smul_eq_mul, Pi.single_apply]
-        rw [Finset.sum_eq_single gMax (fun g _ hg => by simp [hg]) (fun h => (h (mem_univ _)).elim)]
-        simp [Mex]
-      linarith
-    have hle : expenditure lam (E.excessDemand x) ≤ (∑ g : G, lam g) * Mex := by
+    have hMex_pos : 0 < E.excessDemand x gMax := hg₀.trans_le (hgMax g₀)
+    -- Testing `lam` against `B` on the most over-demanded good shows that `lam` spends all of `B`.
+    have hge : B * E.excessDemand x gMax ≤ expenditure lam (E.excessDemand x) := by
+      simpa [expenditure_eq_sum, Pi.single_apply] using
+        hlam_max (Pi.single gMax B) ⟨(Pi.single_nonneg.2 hB_pos.le : (0 : G → ℝ) ≤ _), by simp⟩
+    have hle : expenditure lam (E.excessDemand x) ≤ (∑ g : G, lam g) * E.excessDemand x gMax := by
       rw [expenditure_eq_sum, sum_mul]
       exact sum_le_sum fun g _ => mul_le_mul_of_nonneg_left (hgMax g) (hlam_mem.1 g)
-    have hsum_lam : ∑ g : G, lam g = B := le_antisymm hlam_mem.2 (by nlinarith)
-    have hsup_ge : Umax + 1 ≤ expenditure lam E.totalSupply := by
-      calc Umax + 1 = B * Wmin := by dsimp only [B]; field_simp [hWmin_pos.ne']
-        _ = (∑ g : G, lam g) * Wmin := by rw [hsum_lam]
-        _ ≤ ∑ g : G, lam g * E.totalSupply g := by
-            rw [sum_mul]
-            exact sum_le_sum fun g _ => mul_le_mul_of_nonneg_left (hgMin g) (hlam_mem.1 g)
-        _ = expenditure lam E.totalSupply := (expenditure_eq_sum _ _).symm
-    have hident : ∑ i : I, expenditure lam (x i) =
-        expenditure lam E.totalSupply + expenditure lam (E.excessDemand x) := by
-      have h1 := E.expenditure_excessDemand lam x
-      have h2 := E.sum_income lam
-      rw [sum_sub_distrib] at h1
-      linarith
-    have hBM_pos : 0 < B * Mex := mul_pos hB_pos hMex_pos
-    linarith
+    have hsum_lam : ∑ g : G, lam g = B :=
+      le_antisymm hlam_mem.2 (le_of_mul_le_mul_right (hge.trans hle) hMex_pos)
+    have hsup_ge : B * Wmin ≤ expenditure lam E.totalSupply := by
+      rw [← hsum_lam, sum_mul, expenditure_eq_sum]
+      exact sum_le_sum fun g _ => mul_le_mul_of_nonneg_left (hgMin g) (hlam_mem.1 g)
+    have hBW : B * Wmin = Umax + 1 := div_mul_cancel₀ _ hWmin_pos.ne'
+    linarith [mul_pos hB_pos hMex_pos]
   have hx_feas : E.IsFeasibleAllocation x :=
-    ⟨fun i g => (hx_mem i g (mem_univ g)).1,
-      fun g => sub_nonpos.1 (E.excessDemand_eq x g ▸ hclear g)⟩
+    ⟨fun i => E.bbox_subset (hx_mem i), fun g => sub_nonpos.1 (E.excessDemand_eq x g ▸ hclear g)⟩
   have hexp_ex0 : expenditure lam (E.excessDemand x) = 0 := by
-    refine le_antisymm ?_ ?_
-    · rw [expenditure_eq_sum]
-      exact sum_nonpos fun g _ => mul_nonpos_of_nonneg_of_nonpos (hlam_mem.1 g) (hclear g)
-    · simpa only [expenditure_zero_left] using
-        hlam_max 0 ⟨fun _ => le_rfl, by simp [hB_pos.le]⟩
-  have hcs : ∀ g : G, lam g * E.excessDemand x g = 0 := fun g =>
-    (sum_eq_zero_iff_of_nonpos fun k _ =>
-      mul_nonpos_of_nonneg_of_nonpos (hlam_mem.1 k) (hclear k)).1
-      ((expenditure_eq_sum _ _).symm.trans hexp_ex0) g (mem_univ g)
+    refine le_antisymm ?_ (by simpa using hlam_max 0 ⟨fun _ => le_rfl, by simp [hB_pos.le]⟩)
+    rw [expenditure_eq_sum]
+    exact sum_nonpos fun g _ => mul_nonpos_of_nonneg_of_nonpos (hlam_mem.1 g) (hclear g)
   -- Step 3: `lam` is nonzero (`∃ g, 0 < lam g`), so every trader has positive income.
   have hlam_pos : ∃ g : G, 0 < lam g := by
-    by_contra hzero
-    push Not at hzero
+    by_contra! hzero
     have hlam0 : lam = 0 := funext fun g => le_antisymm (hzero g) (hlam_mem.1 g)
     obtain ⟨i₀, -, hi₀⟩ := Finset.exists_lt_of_sum_lt (s := univ) (f := fun _ => (0 : ℝ)) (g := α)
-      (by rw [sum_const_zero, hα_mem.2]; exact zero_lt_one)
+      (by simp [hα_mem.2])
     obtain ⟨b', hb'_nn, hb'_dist, hb'_gt⟩ := hlns i₀ (x i₀) (hx_feas.1 i₀) Wmin hWmin_pos
-    have hb'_box : b' ∈ Bbox := fun g _ => by
-      refine ⟨hb'_nn g, ?_⟩
-      have hx_le_W : x i₀ g ≤ E.totalSupply g :=
-        (single_le_sum (fun k _ => hx_feas.1 k g) (mem_univ i₀)).trans (hx_feas.2 g)
-      have hdiff : b' g - x i₀ g < Wmin := (le_abs_self _).trans_lt (hb'_dist g)
-      linarith [hgMin g]
-    let z : I → G → ℝ := Function.update x i₀ b'
-    have hz_mem : ∀ i : I, z i ∈ Bbox := fun i => by
-      by_cases hi : i = i₀
-      · subst hi; simpa [z] using hb'_box
-      · dsimp only [z]; rw [Function.update_of_ne hi]; exact hx_mem i
-    have hle := hx_max z hz_mem
-    have hdiff_L : L α lam z - L α lam x = α i₀ * (E.utility i₀ b' - E.utility i₀ (x i₀)) := by
-      simp only [L, hlam0, expenditure_zero_left, sub_zero, ← sum_sub_distrib]
-      rw [Finset.sum_eq_single i₀ (fun i _ hi => by simp [z, hi]) (fun h => (h (mem_univ _)).elim)]
-      simp only [z, Function.update_self]; ring
-    nlinarith
+    have h := hterm i₀ (hx_feas.mem_bbox_of_le hb'_nn fun g => by
+      linarith [le_abs_self (b' g - x i₀ g), hb'_dist g, hgMin g])
+    simp only [hlam0, expenditure_zero_left, sub_zero] at h
+    exact (mul_lt_mul_of_pos_left hb'_gt hi₀).not_ge h
   have hinc_pos : ∀ i : I, 0 < E.income lam i := fun i => by
     obtain ⟨g₀, hg₀⟩ := hlam_pos
-    rw [ExchangeMarket.income_eq, expenditure_eq_sum]
-    exact lt_of_lt_of_le (mul_pos hg₀ (hw i g₀))
-      (single_le_sum (fun g _ => mul_nonneg (hlam_mem.1 g) (hw i g).le) (mem_univ g₀))
+    rw [income_eq, expenditure_eq_sum]
+    exact sum_pos' (fun g _ => mul_nonneg (hlam_mem.1 g) (hw i g).le)
+      ⟨g₀, mem_univ _, mul_pos hg₀ (hw i g₀)⟩
   -- Step 4: Budget balance `∀ i, expenditure lam (x i) = E.income lam i` and `∀ i, 0 < α i`.
-  have hsum_surp0 : ∑ i : I, surplus x lam i = 0 := by
-    have h1 := E.expenditure_excessDemand lam x
-    simp only [surplus, sum_sub_distrib] at h1 ⊢
+  let surplus : I → ℝ := fun i => E.income lam i - expenditure lam (x i)
+  have hsum_surp0 : ∑ i : I, surplus i = 0 := by
+    simp only [surplus, sum_sub_distrib, E.sum_income]
     linarith
   have hα0_exp0 : ∀ i : I, α i = 0 → expenditure lam (x i) = 0 := fun i hα0 => by
-    let z : I → G → ℝ := Function.update x i 0
-    have hz_mem : ∀ k : I, z k ∈ Bbox := fun k => by
-      by_cases hk : k = i
-      · subst hk; simpa [z] using h0_Bbox
-      · dsimp only [z]; rw [Function.update_of_ne hk]; exact hx_mem k
-    have hle := hx_max z hz_mem
-    have hdiff_L : L α lam z - L α lam x = expenditure lam (x i) := by
-      simp only [L, ← sum_sub_distrib]
-      rw [Finset.sum_eq_single i (fun k _ hk => by simp [z, hk]) (fun h => (h (mem_univ _)).elim)]
-      simp [z, hα0]
+    have h := hterm i E.zero_mem_bbox
+    simp only [hα0, zero_mul, expenditure_zero_right, sub_zero, zero_sub] at h
     exact le_antisymm (by linarith) (expenditure_nonneg hlam_mem.1 (hx_feas.1 i))
-  set S : ℝ := ∑ k : I, max 0 (surplus x lam k)
+  set S : ℝ := ∑ k : I, max 0 (surplus k)
   have hS_nn : 0 ≤ S := sum_nonneg fun _ _ => le_max_left 0 _
-  have hα_mul_S : ∀ i : I, α i * S = max 0 (surplus x lam i) := fun i => by
-    have hfix_i := hα_fix i
-    have hden_pos : 0 < 1 + S := by linarith
-    have hmul := (eq_div_iff hden_pos.ne').1 hfix_i
+  have hα_mul_S : ∀ i : I, α i * S = max 0 (surplus i) := fun i => by
+    have hmul := (eq_div_iff (by linarith : 1 + S ≠ 0)).1 (hα_fix i)
     linarith
   have hS0 : S = 0 := by
     by_contra hne
     have hS_pos : 0 < S := lt_of_le_of_ne hS_nn (Ne.symm hne)
-    have hall_pos : ∀ i : I, 0 < surplus x lam i := fun i => by
-      by_contra hle
-      push Not at hle
-      have hmax0 : max 0 (surplus x lam i) = 0 := max_eq_left hle
-      have hαi0 : α i = 0 := (mul_eq_zero.1 ((hα_mul_S i).trans hmax0)).resolve_right hS_pos.ne'
-      have hexp0 := hα0_exp0 i hαi0
-      have hs_pos : 0 < surplus x lam i := by
-        dsimp only [surplus]; rw [hexp0, sub_zero]; exact hinc_pos i
-      linarith
-    have hsum_pos : 0 < ∑ i : I, surplus x lam i := sum_pos (fun i _ => hall_pos i) univ_nonempty
-    linarith
-  have hsurp0 : ∀ i : I, surplus x lam i = 0 := by
-    have hle0 : ∀ i : I, surplus x lam i ≤ 0 := fun i => by
-      have hm0 : max 0 (surplus x lam i) = 0 := by rw [← hα_mul_S i, hS0, mul_zero]
-      linarith [le_max_right 0 (surplus x lam i)]
-    exact fun i => (sum_eq_zero_iff_of_nonpos fun k _ => hle0 k).1 hsum_surp0 i (mem_univ i)
+    have hall_pos : ∀ i : I, 0 < surplus i := fun i => by
+      by_contra! hle
+      have hαi0 : α i = 0 :=
+        (mul_eq_zero.1 ((hα_mul_S i).trans (max_eq_left hle))).resolve_right hS_pos.ne'
+      dsimp only [surplus] at hle
+      linarith [hα0_exp0 i hαi0, hinc_pos i]
+    linarith [sum_pos (fun i _ => hall_pos i) univ_nonempty]
   have hexp_eq_inc : ∀ i : I, expenditure lam (x i) = E.income lam i := fun i => by
-    have := hsurp0 i; dsimp only [surplus] at this; linarith
-  have hα_pos : ∀ i : I, 0 < α i := fun i => by
-    refine lt_of_le_of_ne (hα_mem.1 i) fun h0 => ?_
-    have hexp0 := hα0_exp0 i h0.symm
-    linarith [hinc_pos i, hexp_eq_inc i]
+    have hle0 : ∀ k : I, surplus k ≤ 0 := fun k =>
+      max_eq_left_iff.1 (by rw [← hα_mul_S k, hS0, mul_zero])
+    have := (sum_eq_zero_iff_of_nonpos fun k _ => hle0 k).1 hsum_surp0 i (mem_univ i)
+    dsimp only [surplus] at this
+    linarith
+  have hα_pos : ∀ i : I, 0 < α i := fun i =>
+    (hα_mem.1 i).lt_of_ne fun h0 =>
+      (hinc_pos i).ne' ((hexp_eq_inc i).symm.trans (hα0_exp0 i h0.symm))
   -- Step 5: Negishi optimality of `x` for `α` and competitive equilibrium `(x, lam)`.
   have hneg_opt : E.IsNegishiOptimal α x := by
     refine ⟨hx_feas, fun y hy => ?_⟩
-    have hy_mem : ∀ i : I, y i ∈ Bbox := fun i g _ =>
-      ⟨hy.1 i g, ((single_le_sum (fun k _ => hy.1 k g) (mem_univ i)).trans (hy.2 g)).trans
-        (by linarith [hW_pos g])⟩
-    have hL_le := hx_max y hy_mem
-    have hx_sum : ∑ i : I, expenditure lam (x i) = expenditure lam E.totalSupply := by
-      have h1 := E.expenditure_excessDemand lam x
-      have h2 := E.sum_income lam
-      rw [sum_sub_distrib] at h1
-      linarith
-    have hy_sum : ∑ i : I, expenditure lam (y i) ≤ expenditure lam E.totalSupply :=
-      ExchangeMarket.IsFeasibleAllocation.sum_expenditure_le_totalSupply hy hlam_mem.1
-    simp only [sum_sub_distrib] at hL_le
+    have hL_le := hx_max y hy.mem_bbox
+    have hy_sum := hy.sum_expenditure_le_totalSupply hlam_mem.1
+    simp only [negishiLagrangian, sum_sub_distrib] at hL_le
     simp only [weightedWelfare_eq_sum]
     linarith
   have hdem : ∀ i : I, x i ∈ E.demandSet lam i := by
     intro i
     rw [E.mem_demandSet, Market.mem_demandSet]
     refine ⟨⟨hx_feas.1 i, (hexp_eq_inc i).le⟩, fun b hb => ?_⟩
+    -- Move from `x i` towards `b` by a step `t` small enough to stay in the box.
     set Mb : ℝ := ∑ g : G, b g
     have hMb_nn : 0 ≤ Mb := sum_nonneg fun g _ => hb.1 g
     set t : ℝ := min 1 (Wmin / (1 + Mb))
     have ht_pos : 0 < t := lt_min zero_lt_one (div_pos hWmin_pos (by positivity))
-    have ht_le1 : t ≤ 1 := min_le_left _ _
-    have h1t_nn : 0 ≤ 1 - t := sub_nonneg.2 ht_le1
-    let y : G → ℝ := (1 - t) • x i + t • b
-    have hy_box : y ∈ Bbox := fun g _ => by
-      refine ⟨add_nonneg (mul_nonneg h1t_nn (hx_feas.1 i g)) (mul_nonneg ht_pos.le (hb.1 g)), ?_⟩
-      have hx_le : x i g ≤ E.totalSupply g :=
-        (single_le_sum (fun k _ => hx_feas.1 k g) (mem_univ i)).trans (hx_feas.2 g)
-      have hbg_le : b g ≤ Mb := single_le_sum (fun k _ => hb.1 k) (mem_univ g)
-      have htb_le : t * b g ≤ Wmin := by
-        calc t * b g ≤ (Wmin / (1 + Mb)) * Mb :=
-              mul_le_mul (min_le_right _ _) hbg_le (hb.1 g) (by positivity)
-          _ ≤ Wmin := by
-              rw [div_mul_eq_mul_div, div_le_iff₀ (by positivity)]; nlinarith
-      simp only [y, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-      nlinarith [hgMin g, hx_feas.1 i g]
-    let z : I → G → ℝ := Function.update x i y
-    have hz_mem : ∀ k : I, z k ∈ Bbox := fun k => by
-      by_cases hk : k = i
-      · subst hk; simpa [z] using hy_box
-      · dsimp only [z]; rw [Function.update_of_ne hk]; exact hx_mem k
-    have hL_le := hx_max z hz_mem
-    have hdiff_L : L α lam z - L α lam x =
-        (α i * E.utility i y - expenditure lam y) -
-          (α i * E.utility i (x i) - expenditure lam (x i)) := by
-      simp only [L, ← sum_sub_distrib]
-      rw [Finset.sum_eq_single i (fun k _ hk => by simp [z, hk]) (fun h => (h (mem_univ _)).elim)]
-      simp [z]
-    have hexp_y_le : expenditure lam y ≤ expenditure lam (x i) := by
-      simp only [y, expenditure_add, expenditure_smul_right]
+    have h1t_nn : 0 ≤ 1 - t := sub_nonneg.2 (min_le_left _ _)
+    have htb_le : ∀ g, t * b g ≤ Wmin := fun g => calc
+      t * b g ≤ Wmin / (1 + Mb) * (1 + Mb) := mul_le_mul (min_le_right _ _)
+          (by linarith [single_le_sum (fun k _ => hb.1 k) (mem_univ g)]) (hb.1 g) (by positivity)
+      _ = Wmin := div_mul_cancel₀ _ (by positivity)
+    have hy := hterm i (b := (1 - t) • x i + t • b) (hx_feas.mem_bbox_of_le
+      (fun g => add_nonneg (mul_nonneg h1t_nn (hx_feas.1 i g)) (mul_nonneg ht_pos.le (hb.1 g)))
+      fun g => by
+        simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
+        nlinarith [htb_le g, hgMin g, mul_nonneg ht_pos.le (hx_feas.1 i g)])
+    have hexp_y_le : expenditure lam ((1 - t) • x i + t • b) ≤ expenditure lam (x i) := by
+      simp only [expenditure_add, expenditure_smul_right]
       nlinarith [hb.2, hexp_eq_inc i]
-    have hu_conc := (hconc i).2 (hx_feas.1 i) hb.1 h1t_nn ht_pos.le (by ring)
-    simp only [smul_eq_mul] at hu_conc
-    have hmul : α i * (t * (E.utility i b - E.utility i (x i))) ≤ 0 := by
-      nlinarith [hα_pos i]
-    have : E.utility i b - E.utility i (x i) ≤ 0 :=
-      nonpos_of_mul_nonpos_right (by linarith) (mul_pos (hα_pos i) ht_pos)
-    linarith
-  exact ⟨α, x, lam, hα_pos, hα_mem.2, hneg_opt, hlam_mem.1, hdem, hclear, hcs⟩
+    have hu := (hconc i).2 (hx_feas.1 i) hb.1 h1t_nn ht_pos.le (by ring)
+    simp only [smul_eq_mul] at hu
+    have hmul : α i * t * (E.utility i b - E.utility i (x i)) ≤ 0 := by
+      nlinarith [mul_le_mul_of_nonneg_left hu (hα_pos i).le]
+    exact sub_nonpos.1 (nonpos_of_mul_nonpos_right hmul (mul_pos (hα_pos i) ht_pos))
+  exact ⟨α, x, lam, hα_pos, hα_mem.2, hneg_opt, hlam_mem.1, hdem, hclear,
+    hx_feas.price_mul_excessDemand_eq_zero hlam_mem.1 hexp_ex0⟩
 
 /-- **Strictly concave Negishi's Theorem (Theorem 6.3, universal form)**
 ([CodenottiVaradarajan2007], Section 6.1.6, pp. 139–140): when every trader's utility function is
