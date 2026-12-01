@@ -725,13 +725,6 @@ section BinaryOps
 
 variable [Field F]
 
-private theorem sum_fin_add_eq {M : Type*} [AddCommMonoid M] {m₁ m₂ : ℕ}
-    (f : Fin (m₁ + m₂) → M) :
-    ∑ r : Fin (m₁ + m₂), f r =
-      (∑ r₁ : Fin m₁, f (finSumFinEquiv (Sum.inl r₁))) +
-        (∑ r₂ : Fin m₂, f (finSumFinEquiv (Sum.inr r₂))) := by
-  rw [← finSumFinEquiv.sum_comp, Fintype.sum_sum_type]
-
 /-- OR-composition `P₁.or P₂` of two monotone span programs (Karchmer–Wigderson, 1993):
 party `i` receives `P₁.rowDim i + P₂.rowDim i` rows, sharing target coordinate `0` and using
 disjoint auxiliary columns `Fin (P₁.tailDim + P₂.tailDim)`. -/
