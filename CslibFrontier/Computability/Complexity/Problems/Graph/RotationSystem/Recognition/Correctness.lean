@@ -57,55 +57,45 @@ private theorem reference_next {I : FixedRotationInput} (hI : Valid I)
   let lift := subdivisionDartEquiv I v hvlt
   have center (d : Dart I.graph) (hd : d.index ∈ word) : (J d).vertex = v :=
     (subdivisionDart_endpoints I d).1.trans (fixedWord_dart_vertex hI hw hd)
-  have same (d e : Dart I.graph) (hd : d.index ∈ word) (he : e.index ∈ word) :
-      (J d).vertex = (J e).vertex := (center d hd).trans (center e he).symm
-  have inj : Function.Injective J := subdivisionDart_injective I
-  let successorPreimage := lift.symm ⟨r.rotate (J a), (r.vertex_rotate _).trans (center a ham)⟩
-  let c := successorPreimage.val
-  have hc : J c = r.rotate (J a) := subdivisionDart_subdivisionDartEquiv_symm I v hvlt _
-  have hcv : c.vertex = v := successorPreimage.property
-  have hcm : c.index ∈ word := (hword _).mpr (hcv ▸ index_mem_fiber c)
+  let preimage (d : Dart (subdivisionGraph I)) (hd : d.vertex = (J a).vertex) :=
+    lift.symm ⟨d, hd.trans (center a ham)⟩
+  have preimage_spec (d) (hd) :
+      J (preimage d hd).val = d ∧ (preimage d hd).val.index ∈ word := by
+    refine ⟨subdivisionDart_subdivisionDartEquiv_symm I v hvlt _, (hword _).mpr ?_⟩
+    simpa only [(preimage d hd).property] using index_mem_fiber (preimage d hd).val
   have idxA : word.idxOf a.index = i := by
     rw [ha, List.getD_eq_getElem _ _ hi, hnodup.idxOf_getElem _ hi]
   have idxB : word.idxOf b.index = j := hb ▸ hnodup.idxOf_getElem _ hj
-  have idxC := List.idxOf_lt_length_of_mem hcm
   refine ⟨b, hb.trans (List.getD_eq_getElem _ _ hj).symm, ?_⟩
-  by_cases heq : c = b
-  · exact hc.symm.trans (congrArg J heq)
-  have idxCB : word.idxOf c.index ≠ word.idxOf b.index := by
-    intro h
-    exact heq ((Dart.indexEquiv I.graph).injective (Fin.ext ((List.idxOf_inj hcm).mp h)))
-  have hab : a ≠ b := by
-    intro h
-    rw [h, idxB] at idxA
-    dsimp only [j] at idxA
-    split at idxA <;> omega
-  have hca : c ≠ a := by
-    intro h
-    have hfix : r.rotate (J a) = J a := hc.symm.trans (congrArg J h)
-    have hf := r.pow_rotationDistance (J a) (J b) (same a b ham hbm)
-    rw [Equiv.Perm.pow_apply_eq_self_of_apply_eq_self hfix] at hf
-    exact hab (inj hf)
-  have hdist : r.rotationDistance (J a) (J c) = 1 := by
-    rw [hc, r.rotationDistance_rotate_of_ne _ _ rfl (fun h => hca (inj (hc.trans h))),
-      r.rotationDistance_self, zero_add]
-  have hpos := r.rotationDistance_pos_of_ne (J a) (J b) (same a b ham hbm)
-    (fun h => hab (inj h.symm))
-  have hne := (r.rotationDistance_eq_iff_eq (J a) (J c) (J b)
-    (same a c ham hcm) (same a b ham hbm)).not.mpr (fun h => heq (inj h))
-  have hint : J c ∈ r.rotationInterval (J a) (J b) := by
-    apply (r.mem_rotationInterval_iff_lt_distance (J a) (J c) (J b)
-      (same a c ham hcm) (same a b ham hbm)
-      (fun h => hca (inj h).symm) (fun h => heq (inj h)) (fun h => hab (inj h))).mpr
-    omega
-  have hang := (hr.clockwise (J a) (J c) (J b) (same a c ham hcm) (same c b hcm hbm)
-    (fun h => hca (inj h).symm) (fun h => heq (inj h)) (fun h => hab (inj h))).mpr hint
-  simp only [hdir] at hang
-  have hord := (referenceDrawing_fixedWord_clockwise_iff hI hw ham hcm hbm
-    (Ne.symm hca) heq hab).mp hang
-  rw [idxA, idxB] at hord
-  dsimp only [j] at hord
-  split at hord <;> omega
+  by_cases hab : a = b
+  · have hij : i = j := idxA.symm.trans ((congrArg (fun d => word.idxOf d.index) hab).trans idxB)
+    have hlen : word.length = 1 := by
+      dsimp only [j] at hij
+      split at hij <;> omega
+    obtain ⟨hc, hcm⟩ := preimage_spec _ (r.vertex_rotate (J a))
+    have hidx : word.idxOf (preimage _ (r.vertex_rotate (J a))).val.index = word.idxOf b.index := by
+      have := List.idxOf_lt_length_of_mem hcm
+      omega
+    exact hc.symm.trans (congrArg J ((Dart.indexEquiv I.graph).injective
+      (Fin.ext ((List.idxOf_inj hcm).mp hidx))))
+  · apply (r.rotate_eq_iff_no_intermediate _ _ ((center a ham).trans (center b hbm).symm)
+      ((subdivisionDart_injective I).ne hab)).mpr
+    intro d hd hda hdb hint
+    let c := (preimage d hd).val
+    obtain ⟨hc, hcm⟩ := preimage_spec d hd
+    have hca : c ≠ a := fun he => hda (hc.symm.trans (congrArg J he))
+    have hcb : c ≠ b := fun he => hdb (hc.symm.trans (congrArg J he))
+    have inj := subdivisionDart_injective I
+    have hang := (hr.clockwise (J a) (J c) (J b)
+      ((center a ham).trans (center c hcm).symm) ((center c hcm).trans (center b hbm).symm)
+      (inj.ne hca.symm) (inj.ne hcb) (inj.ne hab)).mpr (hc.symm ▸ hint)
+    simp only [hdir] at hang
+    have hord :=
+      (referenceDrawing_fixedWord_clockwise_iff hI hw ham hcm hbm hca.symm hcb hab).mp hang
+    have := List.idxOf_lt_length_of_mem hcm
+    rw [idxA, idxB] at hord
+    dsimp only [j] at hord
+    split at hord <;> omega
 
 /-- The native parity query accepts precisely the valid listed graphs admitting a genus-zero
 rotation with every prescribed indexed word. Subdividing each indexed occurrence twice

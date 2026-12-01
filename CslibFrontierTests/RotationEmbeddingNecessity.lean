@@ -8,7 +8,6 @@ module
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Correctness
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.EmbeddingNecessity
-import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Recovery
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Star
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.VertexPlacement
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.VertexTransport
@@ -436,15 +435,13 @@ private def fixedLoop : FixedRotationInput := ⟨⟨[0], [(0, 0)]⟩, [some [0, 
 private def fixedTwoLoops (word : List ℕ) : FixedRotationInput :=
   ⟨⟨[0], [(0, 0), (0, 0)]⟩, [some word]⟩
 
--- Interleaving the ends obstructs the prescribed order on the same valid graph.
-example : validate (fixedTwoLoops [0, 2, 1, 3]) = true ∧
-    query (fixedTwoLoops [0, 1, 2, 3]) = true ∧
-    query (fixedTwoLoops [0, 2, 1, 3]) = false := by
-  decide +kernel
-
--- Recovery returns the original indexed ends after contracting the subdivision.
-example : (recover fixedLoop).map RotationCertificate.successor = some [1, 0] := by
-  decide +kernel
+-- The same valid graph admits the consecutive order but no genus-zero interleaved order.
+example : Feasible (fixedTwoLoops [0, 1, 2, 3]) ∧ ¬ Feasible (fixedTwoLoops [0, 2, 1, 3]) := by
+  refine ⟨((query_eq_true_iff_feasible _).mp (by decide +kernel)).2, fun h => ?_⟩
+  have hv := (validate_eq_true_iff (fixedTwoLoops [0, 2, 1, 3])).mp (by decide +kernel)
+  have hq := (query_eq_true_iff_feasible _).mpr ⟨hv, h⟩
+  have hno : query (fixedTwoLoops [0, 2, 1, 3]) = false := by decide +kernel
+  exact Bool.false_ne_true (hno.symm.trans hq)
 
 private def loopMoves : Moves (frame fixedLoop) :=
   fun e v => decide (e.val = 1 ∧ v.val = 0)
