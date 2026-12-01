@@ -1,18 +1,23 @@
 /-
-Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Christian Reitwiessner
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.IP
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Foundations.Data.BitString.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Foundations.Data.List.OfFnGetD
 
 /-!
 # Interactive oracle proofs
@@ -35,11 +40,27 @@ an external oracle operation. The prover remains unrestricted. This follows
 [BenSassonChiesaSpooner2016, full version, §§4.1–4.2]. The NEXP characterization
 in Appendix A is a separate theorem.
 
+As a first validation of the commitment-and-bit-query protocol, `PromiseNP ⊆ PromiseIOP`
+(`Cslib.Complexity.PromiseNP_subset_PromiseIOP`) and `NP ⊆ IOP`
+(`Cslib.Complexity.NP_subset_IOP`) embed an `NP` certificate verifier into a one-round IOP:
+the verifier sends an empty challenge to commit one proof word of the polynomial witness length,
+reads every bit of that committed word with `.read` queries, and evaluates the `NP` verifier on
+the reconstructed witness, giving completeness `1` and soundness error `0`.
+
 ## Main definitions
 
 * `Cslib.Complexity.InteractiveOracleProof.proverOracle`: a prover with persistent commitments.
 * `Cslib.Complexity.InteractiveOracleProof.acceptProb`: the probability of a valid accepting run.
 * `Cslib.Complexity.PromiseIOP` and `Cslib.Complexity.IOP`: the promise and language classes.
+
+## Main results
+
+* `Cslib.Complexity.PromiseNP_subset_PromiseIOP`, `Cslib.Complexity.NP_subset_IOP`:
+  one-round IOPs decide every problem in `PromiseNP` and `NP`.
+
+## References
+
+* [E. Ben-Sasson, A. Chiesa, N. Spooner, *Interactive Oracle Proofs*][BenSassonChiesaSpooner2016]
 -/
 
 public section
@@ -65,11 +86,13 @@ instance : Fintype Request :=
 /-- The challenge and proof lengths for each round. -/
 abbrev Shape := List (ℕ × ℕ)
 
-/-- Challenge lengths are unary. Proof lengths are binary. -/
+/-- Framed list encoding of a protocol shape: each round is encoded as a framed pair of its unary
+challenge length followed by its binary proof length. -/
 abbrev encShape : Shape ↪ List Bool :=
   encList (encPair encUnary encNat)
 
-/-- The round number is framed, and the bit position is binary in the remaining word. -/
+/-- Framed pair of binary natural numbers encoding `(round, pos)` for a read query: the round
+number is framed, and the bit position is binary in the remaining word. -/
 abbrev encAddress : (ℕ × ℕ) ↪ List Bool := encPair encNat encNat
 
 /-- Decode the address supplied to a read operation. -/
@@ -90,7 +113,7 @@ theorem decodeAddress_encAddress (q : ℕ × ℕ) : decodeAddress (encAddress q)
 
 /-- Deliver each challenge to the prover and retain its reply as the next oracle word.
 Read operations leave the prover and all commitments unchanged. -/
-@[expose] noncomputable def proverOracle (shape : Shape) (P : Prover Unit) : Prover Request where
+noncomputable abbrev proverOracle (shape : Shape) (P : Prover Unit) : Prover Request where
   State := P.State × List (List Bool)
   init := (P.init, [])
   respond
@@ -109,6 +132,96 @@ Read operations leave the prover and all commitments unchanged. -/
   ((O.run V O.init).map fun (verdict, _, words) =>
     verdict && decide (words.length = shape.length)) true
 
+/-! ### `PromiseNP ⊆ PromiseIOP` and `NP ⊆ IOP` -/
+
+/-- Read bit `w.length` of round `0`'s committed proof word and append it to `w`. -/
+private def readProofBit (w : List Bool) : WordOracleComp Request (List Bool) :=
+  (fun reply => w ++ [reply.headD false]) <$>
+    (List.take 1 <$> ProbOracleComp.query (.read, encAddress (0, w.length)))
+
+/-- One-round IOP verifier for an `NP` verifier `(p, V)`: send an empty challenge to commit one
+proof word, read its `p (enc a).length` bits via `.read`, and evaluate `V`. -/
+private def npVerifier {α : Type} (enc : α ↪ List Bool) (p : Polynomial ℕ)
+    (V : α × List Bool → Bool) (a : α) : WordOracleComp Request Bool := do
+  let _ ← List.take 0 <$> ProbOracleComp.query (.challenge, [])
+  let w ← OracleComp.iterate (p.eval (enc a).length) readProofBit []
+  pure (V (a, w))
+
+private theorem isOraclePPTOn_readProofBit :
+    IsOraclePPTOn encBits encBits readProofBit := by
+  unfold readProofBit
+  have haddr : ComputableInPolyTime (fun w : List Bool => encAddress (0, w.length))
+      encBits encBits :=
+    ComputableInPolyTime.encoding_comp (output := encAddress)
+      ((ComputableInPolyTime.const 0).prod
+        (ComputableInPolyTime.unary_to_binary.comp ComputableInPolyTime.length_bits))
+  have hbit : ComputableInPolyTime (fun p : List Bool × List Bool => [p.2.headD false])
+      (encPair encBits encBits) encBits :=
+    (ComputableInPolyTime.of_finite (encIn := encBool) (encOut := encBits)
+      (fun b : Bool => [b])).comp
+      ((ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
+        (ComputableInPolyTime.snd encBits encBits))
+  exact IsOraclePPTOn.map_with
+    (IsOraclePPTOn.query_take Request.read haddr (ComputableInPolyTime.const 1))
+    (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.fst encBits encBits) hbit)
+
+private theorem isOraclePPTOn_npVerifier {α : Type} {enc : α ↪ List Bool}
+    {p : Polynomial ℕ} {V : α × List Bool → Bool}
+    (hV : ComputableInPolyTime V (encPair enc encBits) encBool) :
+    IsOraclePPTOn enc encBool (npVerifier enc p V) := by
+  unfold npVerifier
+  have hloop : IsOraclePPTOn enc encBits
+      (fun a => OracleComp.iterate (p.eval (enc a).length) readProofBit []) :=
+    IsOraclePPTOn.iterate_of_bounded_growth
+      ((ComputableInPolyTime.unary_eval p).comp (ComputableInPolyTime.encoding_length enc))
+      (ComputableInPolyTime.const []) isOraclePPTOn_readProofBit (growth := 1) fun w next hnext =>
+        by
+          simp only [readProofBit, OracleComp.support, OracleComp.mem_supportWith_map_iff] at hnext
+          rcases hnext with ⟨reply, -, rfl⟩
+          simp [encBits]
+  have hsecond : IsOraclePPTOn enc encBool (fun a => do
+      let w ← OracleComp.iterate (p.eval (enc a).length) readProofBit []
+      pure (V (a, w))) :=
+    IsOraclePPTOn.bind_with hloop (by simpa only [Prod.mk.eta] using hV.isOraclePPTOn)
+  exact IsOraclePPTOn.bind_with
+    (IsOraclePPTOn.query_take Request.challenge
+      (ComputableInPolyTime.const []) (ComputableInPolyTime.const 0))
+    (hsecond.preprocess (ComputableInPolyTime.fst enc encBits))
+
+private theorem run_iterate_readProofBit (m : ℕ) (P : Prover Unit) (state : P.State)
+    (reply : List Bool) : ∀ k ≤ m,
+    (proverOracle [(0, m)] P).run (OracleComp.iterate k readProofBit []) (state, [reply]) =
+      PMF.pure (List.ofFn (fun i : Fin k => reply.getD i false), (state, [reply]))
+  | 0, _ => by simp
+  | k + 1, hk => by
+    simp only [OracleComp.iterate_succ, Prover.run_bind,
+      run_iterate_readProofBit m P state reply k (Nat.le_of_succ_le hk), PMF.pure_bind]
+    have hlt : k < m := hk
+    simp only [readProofBit, Prover.run_map, Prover.run_query, proverOracle, StateT.run,
+      decodeAddress_encAddress, proofBit, List.length_ofFn, List.getElem?_cons_zero,
+      Option.getD_some, hlt, ↓reduceIte, PMF.pure_map, Prod.map_apply, id_eq, List.take_succ_cons,
+      List.take_zero, List.headD_cons, List.getD_eq_getElem?_getD, List.ofFn_succ',
+      List.concat_eq_append, Fin.val_castSucc, Fin.val_last]
+
+private theorem acceptProb_npVerifier {α : Type} (enc : α ↪ List Bool) (p : Polynomial ℕ)
+    (V : α × List Bool → Bool) (a : α) (P : Prover Unit) :
+    acceptProb [(0, p.eval (enc a).length)] (npVerifier enc p V a) P =
+      (((P.respond ((), [])).run P.init).map fun x =>
+        V (a, List.ofFn fun i : Fin (p.eval (enc a).length) => x.1.getD i false)) true := by
+  dsimp only [acceptProb, npVerifier]
+  set m := p.eval (enc a).length
+  have hchal :
+      (proverOracle [(0, m)] P).run (List.take 0 <$> ProbOracleComp.query (.challenge, []))
+        (P.init, []) =
+      ((P.respond ((), [])).run P.init).map fun x => ([], x.2, [x.1]) := by
+    simp only [Prover.run_map, Prover.run_query, proverOracle, StateT.run, List.length_nil,
+      List.getElem?_cons_zero, Option.getD_some, List.ofFn_zero, List.nil_append, PMF.map_comp,
+      Function.comp_def, Prod.map_apply, List.take_zero, id_eq]
+  simp only [Prover.run_bind, hchal, PMF.bind_map, PMF.map_bind, Function.comp_def,
+    fun s r => run_iterate_readProofBit m P s r m le_rfl, PMF.pure_bind, Prover.run_pure,
+    PMF.pure_map, List.length_singleton, decide_true, Bool.and_true]
+  rfl
+
 end InteractiveOracleProof
 
 /-- Polynomial-time interactive oracle proofs with perfect completeness and soundness 1/3. -/
@@ -123,5 +236,39 @@ end InteractiveOracleProof
 /-- Interactive oracle proof systems for languages. -/
 @[expose] def IOP {α : Type} (enc : α ↪ List Bool) : Set (Set α) :=
   {A | PromiseProblem.ofSet A ∈ PromiseIOP enc}
+
+/-- **`PromiseNP ⊆ PromiseIOP`**: a one-round IOP commits the polynomial-length witness on an
+empty challenge, reads each bit of the committed word with `.read`, and evaluates the `NP`
+verifier, achieving completeness `1` and soundness error `0`. -/
+theorem PromiseNP_subset_PromiseIOP {α : Type} {enc : α ↪ List Bool} :
+    PromiseNP enc ⊆ PromiseIOP enc := by
+  intro X hX
+  obtain ⟨p, V, hV, hyes, hno⟩ := mem_PromiseNP_iff.mp hX
+  have hshape : ComputableInPolyTime (fun a => [(0, p.eval (enc a).length)]) enc
+      InteractiveOracleProof.encShape :=
+    (ComputableInPolyTime.cons (encPair encUnary encNat)).comp
+      (((ComputableInPolyTime.const 0).prod
+        (ComputableInPolyTime.unary_to_binary.comp
+          ((ComputableInPolyTime.unary_eval p).comp
+            (ComputableInPolyTime.encoding_length enc)))).prod
+        (ComputableInPolyTime.const []))
+  refine ⟨fun a => [(0, p.eval (enc a).length)], InteractiveOracleProof.npVerifier enc p V,
+    hshape, InteractiveOracleProof.isOraclePPTOn_npVerifier hV, fun a ha => ?_, fun a ha P => ?_⟩
+  · obtain ⟨w, hw, hVw⟩ := hyes a ha
+    refine ⟨Prover.const w, ?_⟩
+    rw [InteractiveOracleProof.acceptProb_npVerifier]
+    simp only [Prover.const, StateT.run, PMF.pure_map, List.ofFn_getD_eq_of_length false hw, hVw]
+    exact PMF.pure_apply_self true
+  · rw [InteractiveOracleProof.acceptProb_npVerifier]
+    have hfalse : (fun x : List Bool × P.State =>
+        V (a, List.ofFn fun i : Fin (p.eval (enc a).length) => x.1.getD i false)) =
+        Function.const _ false :=
+      funext fun _ => hno a ha _ List.length_ofFn
+    rw [hfalse, PMF.map_const, PMF.pure_apply_of_ne _ _ (by decide)]
+    exact bot_le
+
+/-- **`NP ⊆ IOP`**: every problem in `NP` has a one-round interactive oracle proof. -/
+theorem NP_subset_IOP {α : Type} {enc : α ↪ List Bool} : NP enc ⊆ IOP enc :=
+  fun _ hA => PromiseNP_subset_PromiseIOP (ofSet_mem_PromiseNP.mpr hA)
 
 end Cslib.Complexity
