@@ -1205,7 +1205,7 @@ for the front end of version 2.0 (`Cslib.Logic.PL.VeriPB.Elab.toVersion3`), whic
 operations of a `p` or `pol` step of version 2.0. The text `s` has no `;`. -/
 def polOpsOf (s : String) : Except String (List AOp) :=
   runST fun _ => do
-    let L ← Lexer.new (s ++ " ;") ⟨[], 0⟩
+    let L ← Lexer.new (s ++ "\n;") ⟨[], 0⟩
     (polOps L).run
 
 end Parse
