@@ -3,7 +3,7 @@
 # Authors: Samuel Schlesinger
 """An atlas of the library: the import graph drawn as a map of sub-area territories.
 
-Each library module keeps its place in the import-graph layout of `evolution.py`. Every point of
+Each library module keeps its place in a nested sub-area layout (`nested_layout`). Every point of
 the picture belongs to the sub-area (`<Area>/<Sub>`) of its nearest module, up to a coastline
 distance, so sub-areas become territories: a Voronoi diagram of the modules, coloured by sub-area.
 Territories take their area's palette colour in a few lightness steps, with borders between
@@ -15,8 +15,9 @@ imported one.
 from __future__ import annotations
 
 import colorsys
+import hashlib
+import json
 import math
-import shutil
 import subprocess
 from collections import Counter
 from pathlib import Path
@@ -30,15 +31,26 @@ import history as h
 import style as s
 
 GRID = 2  # territory raster step in pixels at 1080p
+ATLAS_LAYOUT_VERSION = 2
 
 
 def nested_layout(H: h.History, seed: int = 7) -> dict[str, tuple[float, float]]:
-    """Positions for every library module that ever existed, nested by sub-area.
+    """Positions for every library module that ever existed, nested by area and sub-area, cached.
 
-    Sub-areas are laid out first, as a graph weighted by the imports between them with an extra
-    pull between sub-areas of the same area; each gets a disc sized by its module count, and the
-    discs are pushed apart until they do not overlap. Each sub-area's modules are then laid out
-    by their own imports (and folders) inside its disc. Territories come out contiguous."""
+    Within each area, sub-areas are laid out as discs weighted by inter-sub-area imports and pushed
+    apart; the areas are then packed as discs weighted by cross-area imports, and each sub-area's
+    modules are laid out by their own imports and folders inside its disc. Territories come out
+    contiguous."""
+    if not H.commits:
+        return {}
+    use_sfdp = ev.has_sfdp()
+    cache = None
+    if hasattr(H.blobs, "fingerprint"):
+        key = f"{ATLAS_LAYOUT_VERSION}:{int(use_sfdp)}:{seed}:{H.blobs.fingerprint}:{H.commits[-1].sha}"
+        fp = hashlib.sha256(key.encode()).hexdigest()[:16]
+        cache = h.HERE / ".cache" / f"atlas-layout-{fp}.json"
+        if cache.exists():
+            return {m: tuple(p) for m, p in json.loads(cache.read_text()).items()}
     import networkx as nx
 
     latest: dict[str, str] = {}
@@ -47,6 +59,8 @@ def nested_layout(H: h.History, seed: int = 7) -> dict[str, tuple[float, float]]
             if b and h.is_library(p):
                 latest[p] = b
     graph = h.import_graph(H.blobs, latest)
+    if not graph:
+        return {}
     sub = {m: _sub_of(m) for m in graph}
     members: dict[str, list[str]] = {}
     for m, sb in sub.items():
@@ -112,6 +126,14 @@ def nested_layout(H: h.History, seed: int = 7) -> dict[str, tuple[float, float]]
         if len(ms) <= 3:
             local = {m: (math.cos(2 * math.pi * k / len(ms)) * 0.4,
                          math.sin(2 * math.pi * k / len(ms)) * 0.4) for k, m in enumerate(ms)}
+        elif not use_sfdp:
+            # Folder-sorted golden-angle phyllotaxis fallback when Graphviz lacks the `sfdp` plugin.
+            golden = math.pi * (3.0 - math.sqrt(5.0))
+            local = {}
+            for k, m in enumerate(ms):
+                rad = 0.90 * math.sqrt((k + 0.5) / len(ms))
+                ang = k * golden
+                local[m] = (math.cos(ang) * rad, math.sin(ang) * rad)
         else:
             inner = {m: {d for d in graph[m] if d in sub and sub[d] == sb} for m in ms}
             edges = ev._layout_edges(inner)
@@ -139,6 +161,11 @@ def nested_layout(H: h.History, seed: int = 7) -> dict[str, tuple[float, float]]
         c, r = centers[sb], radius[sb]
         for m, (x, y) in local.items():
             out[m] = (float(c[0] + x * r), float(c[1] + y * r))
+    if cache is not None:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        for old in cache.parent.glob("atlas-layout-*.json"):
+            old.unlink()
+        cache.write_text(json.dumps(out))
     return out
 
 
@@ -159,13 +186,7 @@ def _sub_of(module: str) -> str:
 
 class Atlas(ev.Renderer):
     def __init__(self, H: h.History, width: int, height: int):
-        super().__init__(H, width, height)
-        pos = nested_layout(H)
-        self.mods = sorted(pos)
-        self.mid = {m: i for i, m in enumerate(self.mods)}
-        self.P = np.array([pos[m] for m in self.mods])
-        self.area = np.array([s.ALL_AREAS.index(h.area_of(m.replace(".", "/") + ".lean"))
-                              for m in self.mods])
+        super().__init__(H, width, height, pos=nested_layout(H))
         self.sub_names = sorted({_sub_of(m) for m in self.mods})
         self.sub_idx = {n: i for i, n in enumerate(self.sub_names)}
         self.sub = np.array([self.sub_idx[_sub_of(m)] for m in self.mods])
@@ -226,6 +247,7 @@ class Atlas(ev.Renderer):
         edge[:, 1:] |= lab[:, 1:] != lab[:, :-1]
         edge[1:, :] |= lab[1:, :] != lab[:-1, :]
         owner = np.where(lab == len(self.sub_names), np.roll(lab, 1, axis=1), lab)
+        owner = np.where(owner == len(self.sub_names), np.roll(lab, 1, axis=0), owner)
         rgb[edge] = self.border[owner[edge]]
         img = Image.fromarray(rgb, "RGB").resize((gw * g, gh * g), Image.NEAREST).crop((0, 0, W, Hh))
         d = ImageDraw.Draw(img, "RGBA")
@@ -320,6 +342,7 @@ class Atlas(ev.Renderer):
         img.paste(layer, (0, 0), layer)
 
     def _core(self, pts):
+        # The densest cell, so the label sits on the territory rather than between parts.
         cell = 36 * self.u
         k, c = np.unique(np.floor(pts / cell).astype(int), axis=0, return_counts=True)
         return (k[np.argmax(c)] + 0.5) * cell
@@ -334,7 +357,7 @@ class Atlas(ev.Renderer):
                        reverse=True)
         for n, ai, a in sized:
             sel = sp[self.area[vis] == ai]
-            if n < 40 or a == h.OTHER:
+            if n < 12 or a == h.OTHER:
                 continue
             text = " ".join(a.upper())
             x = float(np.median(sel[:, 0]))
@@ -348,8 +371,8 @@ class Atlas(ev.Renderer):
         img.paste(layer, (0, 0), layer)
 
     def labels(self, d, sp, vis):
-        """Countries (areas) large and faint; regions (sub-areas) sized by module count. A label
-        is dropped when it would overlap one already placed, largest first."""
+        """Regions (sub-areas) sized by module count. A label is dropped when it would overlap
+        one already placed, largest first."""
         u = self.u
         placed: list[tuple[float, float, float, float]] = []
 
@@ -359,13 +382,6 @@ class Atlas(ev.Renderer):
                 return False
             return all(x1 < a0 or x0 > a1 or y1 < b0 or y0 > b1 for a0, b0, a1, b1 in placed)
 
-        def core(pts):
-            # The densest cell, so the label sits on the territory rather than between parts.
-            cell = 36 * u
-            k, c = np.unique(np.floor(pts / cell).astype(int), axis=0, return_counts=True)
-            return (k[np.argmax(c)] + 0.5) * cell
-
-        self._placed = placed
         regions = Counter(self.sub[vis])
         for si, n in regions.most_common():
             if n < 12:
@@ -373,7 +389,7 @@ class Atlas(ev.Renderer):
             name = self.sub_names[si]
             text = name.split("/", 1)[-1]
             sel = sp[self.sub[vis] == si]
-            x, y = core(sel)
+            x, y = self._core(sel)
             f = self.f_region[min(3, int(math.log2(max(n, 12) / 12) / 1.3))]
             box = d.textbbox((x, y), text, font=f, anchor="mm")
             box = (box[0] - 4, box[1] - 2, box[2] + 4, box[3] + 2)
@@ -398,7 +414,7 @@ def video(H: h.History, out: Path, seconds: float = 60, fps: int = 30, width: in
     ff = subprocess.Popen(
         ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
          "-s", f"{width}x{height}", "-r", str(fps), "-i", "-", "-c:v", "libx264",
-         "-preset", "slow", "-crf", "23", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+         "-preset", "slow", "-crf", "26", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
          str(path)], stdin=subprocess.PIPE)
     ci = 0
     touched: dict[str, float] = {}
@@ -439,6 +455,10 @@ def video(H: h.History, out: Path, seconds: float = 60, fps: int = 30, width: in
         recent = {m: (t - tt) / glow_span for m, tt in touched.items() if t - tt < glow_span}
         img = R.draw(t, st, smooth=1 if f == 0 else 0.06, recent=recent, comets=comets)
         ff.stdin.write(img.tobytes())
+    while ci < len(H.commits):
+        st.apply(H.commits[ci])
+        ci += 1
+    st.refresh()
     for f in range(int(hold * fps)):
         img = R.draw(t1, st, smooth=0.06, recent={})
         ff.stdin.write(img.tobytes())
@@ -459,3 +479,104 @@ def poster(H: h.History, out: Path, width: int = 3840, height: int = 2160):
     p = out / "atlas-poster.png"
     img.save(p, optimize=True)
     return [p]
+
+
+def interactive_data(H: h.History, modules_payload: dict, max_arcs: int = 220,
+                     max_mod_deps: int = 6) -> dict:
+    """Compact layout + dependency payload for the interactive HTML5 `<canvas>` `atlas.html`.
+
+    Reuses `nested_layout(H)` coordinates so every module sits inside its sub-area province and
+    top-level area territory. Module names strip their `<Area>.<Sub>.` prefix (recoverable from
+    `sub_idx`), keeping the full 11K+ module payload well under 1 MB."""
+    pos = nested_layout(H)
+    fields = {f: i for i, f in enumerate(modules_payload["fields"])}
+    rows = modules_payload["rows"]
+    raw_imports = modules_payload["imports"]
+    area_index = {a: i for i, a in enumerate(s.ALL_AREAS)}
+
+    sub_names = sorted({r[fields["subarea"]] for r in rows})
+    sub_idx = {sb: i for i, sb in enumerate(sub_names)}
+    sub_pts: list[list[tuple[float, float]]] = [[] for _ in sub_names]
+    sub_code = [0] * len(sub_names)
+    sub_thms = [0] * len(sub_names)
+    sub_res = [0] * len(sub_names)
+
+    mods: list[list] = []
+    init_idx: int | None = None
+    for idx, r in enumerate(rows):
+        short_mod = r[fields["name"]]
+        if short_mod == "Init":
+            init_idx = idx
+        full_mod = f"CslibFrontier.{short_mod}"
+        x, y = pos.get(full_mod, (0.0, 0.0))
+        sb = r[fields["subarea"]]
+        si = sub_idx[sb]
+        sub_pts[si].append((x, y))
+        code = int(r[fields["code"]])
+        thms = int(r[fields["theorems"]])
+        commits = int(r[fields["commits"]])
+        depth = int(r[fields["depth"]])
+        rch = int(r[fields["reach"]])
+        n_imp = int(r[fields["imports"]])
+        n_imr = int(r[fields["importers"]])
+        res_decl = len(r[fields["results_declared"]])
+        res_rest = int(r[fields["results_resting"]])
+        sub_code[si] += code
+        sub_thms[si] += thms
+        sub_res[si] += res_decl
+        prefix = "" if sb == "(root)" else sb.replace("/", ".") + "."
+        compact_name = short_mod[len(prefix):] if (prefix and short_mod.startswith(prefix)) else "=" + short_mod
+        mods.append([
+            compact_name, si, round(x, 2), round(y, 2),
+            code, thms, commits, depth, rch, res_decl, res_rest, n_imp, n_imr,
+        ])
+
+    subs: list[list] = []
+    for si, sb in enumerate(sub_names):
+        pts = sub_pts[si]
+        if pts:
+            arr = np.array(pts, dtype=float)
+            cx, cy = float(arr[:, 0].mean()), float(arr[:, 1].mean())
+            dists = np.hypot(arr[:, 0] - cx, arr[:, 1] - cy)
+            rad = float(np.percentile(dists, 95)) + 0.65 if len(pts) > 1 else 0.75
+        else:
+            cx, cy, rad = 0.0, 0.0, 0.5
+        a_name = h.OTHER if sb == "(root)" else h.area_of(f"CslibFrontier/{sb}/x.lean")
+        subs.append([
+            sb, area_index.get(a_name, len(s.ALL_AREAS) - 1),
+            round(cx, 2), round(cy, 2), round(rad, 2),
+            len(pts), sub_code[si], sub_thms[si], sub_res[si],
+        ])
+
+    # Directed cross-subarea import summary + top per-module direct imports (for hover/click arcs).
+    arc_counts: Counter[tuple[int, int]] = Counter()
+    reach_col = fields["reach"]
+    mod_deps: list[list[int]] = []
+    for i, deps in enumerate(raw_imports):
+        if i == init_idx:
+            mod_deps.append([])
+            continue
+        si = mods[i][1]
+        non_init = [d for d in deps if d != init_idx]
+        for d in non_init:
+            sd_i = mods[d][1]
+            if si != sd_i:
+                arc_counts[(si, sd_i)] += 1
+        top_d = sorted(non_init, key=lambda d: -int(rows[d][reach_col]))[:max_mod_deps]
+        mod_deps.append(top_d)
+
+    arcs = [[a, b, n] for (a, b), n in arc_counts.most_common(max_arcs)]
+
+    return {
+        "schema_version": 1,
+        "mod_fields": [
+            "name", "sub", "x", "y", "code", "theorems", "commits",
+            "depth", "reach", "results_declared", "results_resting", "imports", "importers",
+        ],
+        "sub_fields": ["name", "area", "cx", "cy", "r", "modules", "code", "theorems", "results"],
+        "subs": subs,
+        "arcs": arcs,
+        "mods": mods,
+        "deps": mod_deps,
+        "lean": bool(modules_payload.get("lean")),
+    }
