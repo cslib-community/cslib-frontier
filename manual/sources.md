@@ -394,6 +394,7 @@ With Lemma 10 it gives, for a syntactically multilinear circuit with `s` gates (
 [Dictionary.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Dictionary.lean) proves Lemma 16 for a syntactically multilinear circuit with `s` gates whose inputs carry pairwise disjoint sets of at most `t` of the `ν` variables, under every specialization of the inputs to multilinear polynomials in their variables, with explicit constants: at most `(n + s)(s + 1) + ν` labels for `n` inputs and at most `(2 s + 2)^(2 ⌊ν / t⌋)` terms.
 The proof stops the expansion of a large gate when the level `⌊|scope| / t⌋` drops, a gate-independent form of the manuscript's stopping rule, and counts terms by induction on the level instead of by charging.
 [LampGraph.lean](../CslibFrontier/Foundations/Geometry/LampGraph.lean) defines the graph of lists as lamp reports in the proof of Theorem 17 (arrays of digits and list labels, label changes and digit moves by an element of the current list) and proves that it is connected when the lists contain every increment, that every move changes the label or one digit, and that the budgets with a one-bit hold satisfy the Kraft inequality, the condition for the prefix code of the proof.
+[VandermondeDictionary.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeDictionary.lean) defines one dictionary writing every Vandermonde minor table as a sum of products of its factors (the decomposition of Section 7.1, with the label sets, their scopes and the products fixed before the parameters), and [IncidenceCNF/Vandermonde.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/Vandermonde.lean) derives it from Lemma 16 and Corollary 8 for a circuit with `s` gates and `N` inputs, with at most `(N + s)(s + 1) + d` labels and `(2 s + 2)^(2 ⌊d / t⌋)` products, which gives the counts of Section 7.1.
 [CAT0/CheapCenter.lean](../CslibFrontier/Foundations/Geometry/CAT0/CheapCenter.lean) proves the geometric core of the step from the placement to a supplier for each list in the proof of Theorem 17 in a complete CAT(0) space: a point of a ball that is the barycenter of its nearest points on the cheap sets of a family of isometries, with the projection inequality and the bound `κ₀ - s ≤ 2σ` from the spread; it uses the cheap sets of the isometries in place of the closed convex hulls of the report points.
 [BranchingProgram/Algebraic.lean](../CslibFrontier/Computability/BranchingProgram/Algebraic.lean) defines the syntactic read-once algebraic branching programs of Section 10.1, with edges labelled by constants or by univariate polynomials in one coordinate, and [BranchingProgram/AlgebraicArithmetic.lean](../CslibFrontier/Computability/BranchingProgram/AlgebraicArithmetic.lean) proves the simulation in the proof of Corollary 4: reducing every label modulo `z² - z` and computing, at each node, the sum over the paths from the node to the target, a read-once program over any commutative ring with `s` edges agreeing with a Boolean function on the cube gives a syntactically multilinear circuit with at most `2 + 6 s` gates computing its multilinear representative.
 This is the source tracked by #8623; its Theorem 1 and the remaining steps are not formalized here.
@@ -5083,6 +5084,19 @@ The numerical prime-window corollary uses the existing elementary prime-count es
 `CountingHierarchy.ResidueSign` formalizes Proposition 2.6's computational sign conclusion for one uniform residue evaluator, binary magnitude/exclusion bounds and the disclosed strict oracle/majority-verifier levels.
 Its checked clients illustrate 8 → 13 → 21 arithmetic bookkeeping and the 21 → 24 → 25 → 26 sign/choice/language compatibility chain; characteristic coefficients, real geometry and the ETR theorem remain outside this development.
 
+<a id="openai-cuts26"></a>
+## openai-cuts26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Lemma 3.3 (balanced cuts).
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[BalancedProducts.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Separation/Flat/BalancedProducts.lean) proves the lemma's claim for exact circuit size, as a step of the lemma (`Flat.exists_balanced_products`, which is also Lemma E.4 of *VP ≠ VNP over every field*).
+With the paper's rows as the blocks, the coefficients of a polynomial computed within `s` nodes over a commutative semiring that use one variable from each of `k ≥ 2` rows form a sum, over the at most `2^k` balanced row sets, of `s` products across each cut; the paper has `d ≥ 4` rows and rank at most `2^{O(d)} (s + 1)`.
+Every variable lies in a row there, where the paper first sets the other variables to zero, and `ComputedWithin` counts every node, inputs and constants included, without subtraction, where the paper counts binary `+`, `-` and `×` gates; the two sizes agree up to a constant factor.
+The lemma's claim for degree-component border size (closures) is not formalized; it remains open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[Balanced cuts](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/comparison.tex#L63-L98).
+
 <a id="openai-distinctness26"></a>
 ## openai-distinctness26
 
@@ -5117,6 +5131,17 @@ Bibliography key `OpenAI2026FiniteFourier`; source revision `3344da59991ed94f9ba
 [`FourierSize.lean`](../CslibFrontier/Computability/Circuit/Linear/FourierSize.lean) defines `Cslib.Circuits.FourierSizeBounds`, packaging the acyclic specialization at `ε = 1/2` over `Cslib.Circuits.linearComplexity` (minimum `Circuit.multiarySize` over fan-in-two circuits on `affineSignature K`, which coincides over every field with the binary linear circuit gate count of the release by taking homogeneous parts `w(x) - w(0)` and encoding readouts with free arity-`0`/`1` gates).
 Theorem 1.1 itself is not proved in `CslibFrontier` and remains open in [#8463](https://github.com/cslib-community/cslib-frontier/issues/8463); [`ToeplitzLowerBound.lean`](../CslibFrontier/Computability/Circuit/Linear/ToeplitzLowerBound.lean) formalizes the conditional reduction step from `FourierSizeBounds` to `Ω(m √(log₂ m))` gate lower bounds for `binaryToeplitz m`.
 
+<a id="openai-lamps26"></a>
+## openai-lamps26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, proof of Lemma 7.2 (barycentric separation).
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[BalancedHash.lean](../CslibFrontier/Probability/BalancedHash.lean) proves the existence of the hash maps between successive batches: a map whose fibers on every prescribed cell are within a factor `1 ± ε` of their means, by the multiplicative Chernoff bound and a union bound, as in the paper.
+The reports, the lamp graph of Lemma 7.2 and the rest of Theorem 7.1 are not formalized there.
+[Hash maps between batches](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L121-L131), in [Identifying a word from its reports](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L84-L152).
+
 <a id="openai-logspace26"></a>
 ## openai-logspace26
 
@@ -5138,6 +5163,18 @@ This gives the explicit integer bound `n < (8d)^(2 ⌈7000(1+b)⌉)` on the orde
 It is not the predicate of Section 2.2, whose class is defined with spectral points additive on direct sums (Section 2.1): library ports give the paper's ports, but failure of the library test does not give the paper's no-ports case, and that comparison, like the paper's fact that the class depends only on the characteristic, is not formalized.
 [Graph amplification](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/entropy.tex#L54-L117).
 [Ports](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/build/port-graphs.tex#L10-L36).
+
+<a id="openai-packing26"></a>
+## openai-packing26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, proof of Theorem 11.2 (packed binary witness).
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[PowerNodes.lean](../CslibFrontier/Foundations/Data/Code/LowDegreeExtension/PowerNodes.lean) proves the identity behind "one binary tensor for all Vandermonde matrices": with nodes `u₀^a` and Lagrange interpolation in each variable, every value of an integral polynomial of degree at most `D` in each variable is a combination of the integers `[t^k] P(t^{a_1}, …, t^{a_N})` with coefficients that factor over the variables and the exponent.
+The interpolation is the low-degree extension of [LowDegreeExtension.lean](../CslibFrontier/Foundations/Data/Code/LowDegreeExtension.lean), which now also proves that a polynomial of degree at most `|H| - 1` in each variable is the low-degree extension of its values on the grid.
+The tensor itself, its binary encoding and the rest of Theorem 11.2 are not formalized there.
+[Packed binary witness](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/packing.tex#L100-L292).
 
 <a id="openai-random-insertion26"></a>
 ## openai-random-insertion26

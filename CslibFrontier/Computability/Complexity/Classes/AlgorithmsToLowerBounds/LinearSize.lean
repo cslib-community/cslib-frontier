@@ -137,19 +137,19 @@ theorem witnessLanguage_not_mem_SIZE {H : Set (List Bool)} (R : LinearReduction 
   have hsmall : ∀ x, x ∈ H → ∃ W : Circuit signature (R.variableBits x) 1, W.size ≤ s x ∧
       (SuccinctVerifier.toCNF (R.decoder x)).eval (fun y => W.eval interpretation y 0) = true := by
     intro x hx
-    have h1 := hwit ((frame x).length + R.variableBits x)
+    have h1 := hwit ((delimit x).length + R.variableBits x)
     obtain ⟨Cf, hCf, hCfsize⟩ := complexity_le_iff.mp h1
-    refine ⟨prefixCircuit (frame x) Cf, ?_, ?_⟩
+    refine ⟨prefixCircuit (delimit x) Cf, ?_, ?_⟩
     · rw [size_prefixCircuit, hs_def]
-      have hCfsize' : Cf.size ≤ C * ((frame x).length + R.variableBits x) + C := hCfsize
-      have hfl : (frame x).length = 2 * x.length + 1 := length_frame x
-      have e1 : C * ((frame x).length + R.variableBits x) =
+      have hCfsize' : Cf.size ≤ C * ((delimit x).length + R.variableBits x) + C := hCfsize
+      have hfl : (delimit x).length = 2 * x.length + 1 := length_delimit x
+      have e1 : C * ((delimit x).length + R.variableBits x) =
           C * (2 * x.length + 1 + R.variableBits x) := by rw [hfl]
       omega
     · have hsat := SAT.eval_witnessBit (R.expand_mem_SAT hx)
       rw [R.expand_eq_relabel, CNF.eval_relabel] at hsat
       rw [← R.expand_eq_relabel] at hsat
-      have hW : (fun y => (prefixCircuit (frame x) Cf).eval interpretation y 0) =
+      have hW : (fun y => (prefixCircuit (delimit x) Cf).eval interpretation y 0) =
           (fun v => SAT.witnessBit (R.expand x, v)) ∘ (Fin.val ∘ Cslib.BitString.equivFin _) := by
         funext y
         exact R.eval_prefixCircuit_witnessLanguage x Cf hCf y

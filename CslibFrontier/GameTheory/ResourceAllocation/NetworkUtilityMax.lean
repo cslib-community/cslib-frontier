@@ -14,7 +14,7 @@ public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 public import Mathlib.Order.Filter.AtTopBot.Defs
 public import Mathlib.Topology.Defs.Filter
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
+import CslibFrontier.Foundations.Analysis.Convex.PolyhedralKKT
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
@@ -687,6 +687,22 @@ theorem isSocialOptimum_of_priceTaking [Fintype R] [Finite L] [DecidableEq L]
   change ∑ r, M.utility r (y r) ≤ ∑ r, M.utility r (x r)
   linarith
 
+/-- Price-taking optimality from the KKT stationarity conditions for one source: a concave utility
+`u` differentiable on `[0, ∞)` with `u'(x) ≤ q`, and `u'(x) = q` when `x > 0`, has
+`u t - q t ≤ u x - q x` for all `t ≥ 0`. -/
+private theorem priceTaking_optimal_of_derivWithin {u : ℝ → ℝ} {x q t : ℝ}
+    (hconc : ConcaveOn ℝ (Ici 0) u) (hdiff : DifferentiableOn ℝ u (Ici 0)) (hx : 0 ≤ x)
+    (hle : derivWithin u (Ici 0) x ≤ q) (heq : 0 < x → derivWithin u (Ici 0) x = q)
+    (ht : 0 ≤ t) :
+    u t - q * t ≤ u x - q * x := by
+  have htan := hconc.le_add_mul_of_hasDerivWithinAt hx ht (hdiff x hx).hasDerivWithinAt
+  have hprod : (derivWithin u (Ici 0) x - q) * (t - x) ≤ 0 := by
+    rcases eq_or_lt_of_le hx with hx0 | hxpos
+    · rw [← hx0, sub_zero]
+      exact mul_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr (hx0 ▸ hle)) ht
+    · rw [heq hxpos, sub_self, zero_mul]
+  linarith
+
 /-- **Price-taking decentralization** ([OzdaglarSrikant2007], §22.1, Eqs. (22.6)–(22.7),
 pp. 573–574): at any KKT pair `(x, p)` for concave utilities differentiable on `[0, ∞)`, each
 source `r` maximizes its price-taking net utility `U_r(t) - q_r t` over `t ≥ 0` at `t = x_r`. -/
@@ -695,15 +711,9 @@ theorem IsKKT.priceTaking_optimal [Fintype R] [DecidableEq L] {M : NetworkUtilit
     (hconc : ∀ r, ConcaveOn ℝ (Ici 0) (M.utility r))
     (hdiff : ∀ r, DifferentiableOn ℝ (M.utility r) (Ici 0))
     (r : R) {t : ℝ} (ht : 0 ≤ t) :
-    M.utility r t - M.routePrice p r * t ≤ M.utility r (x r) - M.routePrice p r * x r := by
-  have htan := (hconc r).le_add_mul_of_hasDerivWithinAt (hkkt.feasible.1 r) ht
-    ((hdiff r (x r) (hkkt.feasible.1 r)).hasDerivWithinAt)
-  have hprod : (derivWithin (M.utility r) (Ici 0) (x r) - M.routePrice p r) * (t - x r) ≤ 0 := by
-    rcases eq_or_lt_of_le (hkkt.feasible.1 r) with hx0 | hxpos
-    · rw [← hx0, sub_zero]
-      exact mul_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr (hx0 ▸ hkkt.deriv_le r)) ht
-    · rw [hkkt.deriv_eq_of_pos r hxpos, sub_self, zero_mul]
-  linarith
+    M.utility r t - M.routePrice p r * t ≤ M.utility r (x r) - M.routePrice p r * x r :=
+  priceTaking_optimal_of_derivWithin (hconc r) (hdiff r) (hkkt.feasible.1 r) (hkkt.deriv_le r)
+    (hkkt.deriv_eq_of_pos r) ht
 
 /-- **KKT sufficiency** ([OzdaglarSrikant2007], §22.1, Eqs. (22.1)–(22.5), p. 573): every KKT pair
 `(x, p)` for concave differentiable utilities is socially optimal. -/
@@ -715,115 +725,62 @@ theorem IsKKT.isSocialOptimum [Fintype R] [Finite L] [DecidableEq L] {M : Networ
   M.isSocialOptimum_of_priceTaking hkkt.feasible hkkt.price_nonneg hkkt.comp_slack
     fun r _ ht => hkkt.priceTaking_optimal hconc hdiff r ht
 
-/-- Core Farkas' lemma step for polyhedral KKT multipliers on `{x ≥ 0 | R x ≤ c}`: if every
-feasible first-order direction `d` has nonpositive directional derivative `∑_r g_r d_r ≤ 0`, then
-nonnegative link prices `p` exist satisfying complementary slackness and `g_r ≤ q_r` (with equality
-whenever `x_r > 0`). -/
-private theorem exists_prices_of_no_improving_dir [Fintype R] [Finite L] [DecidableEq L]
-    {x g : R → ℝ}
-    (hno : ∀ d : R → ℝ,
-      (∀ r, x r = 0 → 0 ≤ d r) →
-      (∀ l, M.linkLoad x l = M.capacity l → M.linkLoad d l ≤ 0) →
-      ∑ r, g r * d r ≤ 0) :
+/-- The constraints `R x ≤ c` and `x ≥ 0` of multi-link NUM as one linear map: the link loads
+`R x` followed by the negated rates `-x`, so that `M.IsFeasible x ↔ M.constraintMap x ≤ (c, 0)`. -/
+private def constraintMap [Fintype R] [DecidableEq L] : (R → ℝ) →ₗ[ℝ] (L ⊕ R → ℝ) where
+  toFun x := Sum.elim (M.linkLoad x) (-x)
+  map_add' x y := by ext (l | r) <;> simp [linkLoad, Finset.sum_add_distrib, add_comm]
+  map_smul' c x := by ext (l | r) <;> simp [linkLoad, Finset.mul_sum]
+
+private theorem isFeasible_iff_constraintMap_le [Fintype R] [DecidableEq L] {x : R → ℝ} :
+    M.IsFeasible x ↔ M.constraintMap x ≤ Sum.elim M.capacity 0 := by
+  simp [IsFeasible, constraintMap, Pi.le_def, and_comm]
+
+/-- Rate stationarity read off a multiplier identity `p ⬝ᵥ R d - ν ⬝ᵥ d = g ⬝ᵥ d` (tested on
+the unit directions `d = Pi.single r 1`): with `ν ≥ 0` and `ν r * x r = 0`, `g r ≤ q_r`, with
+equality when `x r > 0`. -/
+private theorem le_routePrice_of_forall_dotProduct [Fintype R] [Fintype L] [DecidableEq L]
+    {x g ν : R → ℝ} {p : L → ℝ} (hν : ∀ r, 0 ≤ ν r) (hνx : ∀ r, ν r * x r = 0)
+    (h : ∀ d, ∑ l, p l * M.linkLoad d l - ν ⬝ᵥ d = g ⬝ᵥ d) :
+    (∀ r, g r ≤ M.routePrice p r) ∧ ∀ r, 0 < x r → g r = M.routePrice p r := by
+  classical
+  have hg : ∀ r, g r = M.routePrice p r - ν r := fun r => by
+    simpa [← M.sum_routePrice_mul_eq_sum_price_mul_linkLoad, dotProduct_single, Pi.single_apply]
+      using (h (Pi.single r 1)).symm
+  exact ⟨fun r => by linarith [hg r, hν r], fun r hr => by
+    rw [hg r, (mul_eq_zero.1 (hνx r)).resolve_right hr.ne', sub_zero]⟩
+
+/-- Polyhedral KKT multipliers on `{x ≥ 0 | R x ≤ c}`: if every direction `d` keeping `x + t • d`
+feasible for small `t ≥ 0` has `g ⬝ᵥ d ≤ 0`, then nonnegative link prices `p` exist satisfying
+complementary slackness and `g_r ≤ q_r` (with equality whenever `x_r > 0`). -/
+private theorem exists_prices_of_forall_eventually_le [Fintype R] [Finite L] [DecidableEq L]
+    {x g : R → ℝ} (hx : M.IsFeasible x)
+    (h : ∀ d, (∀ᶠ t in 𝓝[≥] (0 : ℝ), M.IsFeasible (x + t • d)) → g ⬝ᵥ d ≤ 0) :
     ∃ p : L → ℝ, (∀ l, 0 ≤ p l) ∧
       (∀ l, p l * (M.linkLoad x l - M.capacity l) = 0) ∧
       (∀ r, g r ≤ M.routePrice p r) ∧
       (∀ r, 0 < x r → g r = M.routePrice p r) := by
-  classical
   let : Fintype L := Fintype.ofFinite L
-  let A : Matrix R (L ⊕ R) ℝ := Matrix.of fun r j =>
-    match j with
-    | Sum.inl l => if l ∈ M.route r ∧ M.linkLoad x l = M.capacity l then 1 else 0
-    | Sum.inr r' => if r' = r ∧ x r = 0 then -1 else 0
-  have hfarkas : ∀ y : R → ℝ, 0 ≤ y ᵥ* A → 0 ≤ y ⬝ᵥ g := by
-    intro y hy
-    have hd_nonneg : ∀ r, x r = 0 → 0 ≤ -y r := by
-      intro r hr0
-      have h1 : 0 ≤ (y ᵥ* A) (Sum.inr r) := hy (Sum.inr r)
-      have hcalc : (y ᵥ* A) (Sum.inr r) = -y r := by
-        simp only [Matrix.vecMul, dotProduct, A, Matrix.of_apply]
-        rw [Finset.sum_eq_single r]
-        · simp [hr0]
-        · intro r' _ hne; simp [hne.symm]
-        · intro h; exact absurd (Finset.mem_univ r) h
-      rw [hcalc] at h1
-      exact h1
-    have hd_cap : ∀ l, M.linkLoad x l = M.capacity l → M.linkLoad (fun r => -y r) l ≤ 0 := by
-      intro l hl
-      have h1 : 0 ≤ (y ᵥ* A) (Sum.inl l) := hy (Sum.inl l)
-      have hcalc : (y ᵥ* A) (Sum.inl l) = M.linkLoad y l := by
-        simp only [Matrix.vecMul, dotProduct, A, Matrix.of_apply, hl, and_true]
-        rw [linkLoad, Finset.sum_filter]
-        refine Finset.sum_congr rfl fun r _ => ?_
-        by_cases hmem : l ∈ M.route r <;> simp [hmem]
-      rw [hcalc] at h1
-      have hneg : M.linkLoad (fun r => -y r) l = -M.linkLoad y l := by
-        simp only [linkLoad, Finset.sum_neg_distrib]
-      linarith
-    have hdir := hno (fun r => -y r) hd_nonneg hd_cap
-    have hdot : y ⬝ᵥ g = -(∑ r, g r * (-y r)) := by
-      simp only [dotProduct, ← Finset.sum_neg_distrib]
-      refine Finset.sum_congr rfl fun r _ => by ring
-    linarith
-  obtain ⟨u, hu0, hAu⟩ := (Matrix.exists_nonneg_mulVec_eq_iff A g).mpr hfarkas
-  let p : L → ℝ := fun l => if M.linkLoad x l = M.capacity l then u (Sum.inl l) else 0
-  have hp0 : ∀ l, 0 ≤ p l := fun l => by
-    dsimp only [p]; split_ifs
-    · exact hu0 (Sum.inl l)
-    · exact le_rfl
-  have hcs : ∀ l, p l * (M.linkLoad x l - M.capacity l) = 0 := fun l => by
-    dsimp only [p]; split_ifs with hl
-    · rw [hl, sub_self, mul_zero]
-    · rw [zero_mul]
-  have hrow : ∀ r, M.routePrice p r - (if x r = 0 then u (Sum.inr r) else 0) = g r := by
-    intro r
-    have h1 := congrFun hAu r
-    simp only [Matrix.mulVec, dotProduct, Fintype.sum_sum_type, A, Matrix.of_apply] at h1
-    have hL : (∑ l : L, (if l ∈ M.route r ∧ M.linkLoad x l = M.capacity l then (1 : ℝ) else 0) *
-        u (Sum.inl l)) = M.routePrice p r := by
-      have hfilt : M.routePrice p r = ∑ l : L, if l ∈ M.route r then p l else 0 := by
-        rw [routePrice, ← Finset.sum_filter (s := Finset.univ) (p := fun l => l ∈ M.route r)
-          (f := p)]
-        congr 1
-        ext l
-        simp
-      rw [hfilt]
-      refine Finset.sum_congr rfl fun l _ => ?_
-      dsimp only [p]
-      by_cases h1l : l ∈ M.route r <;> by_cases h2l : M.linkLoad x l = M.capacity l <;>
-        simp [h1l, h2l]
-    have hR : (∑ r' : R, (if r' = r ∧ x r = 0 then (-1 : ℝ) else 0) * u (Sum.inr r')) =
-        -(if x r = 0 then u (Sum.inr r) else 0) := by
-      rw [Finset.sum_eq_single r]
-      · by_cases hr0 : x r = 0 <;> simp [hr0]
-      · intro r' _ hne; simp [hne]
-      · intro h; exact absurd (Finset.mem_univ r) h
-    rw [hL, hR] at h1
-    linarith
-  refine ⟨p, hp0, hcs, fun r => ?_, fun r hr => ?_⟩
-  · have h1 := hrow r
-    by_cases hr0 : x r = 0
-    · simp only [hr0, ↓reduceIte] at h1
-      have hu_r : 0 ≤ u (Sum.inr r) := hu0 (Sum.inr r)
-      linarith
-    · simp only [hr0, ↓reduceIte, sub_zero] at h1
-      exact h1.ge
-  · have h1 := hrow r
-    simp only [hr.ne', ↓reduceIte, sub_zero] at h1
-    exact h1.symm
+  obtain ⟨μ, hμ0, hcs, hμ⟩ := M.constraintMap.exists_kkt_of_forall_eventually_le
+    (M.isFeasible_iff_constraintMap_le.1 hx) fun d hd =>
+      h d (hd.mono fun _ => M.isFeasible_iff_constraintMap_le.2)
+  refine ⟨μ ∘ Sum.inl, fun l => hμ0 _, fun l => hcs (.inl l),
+    M.le_routePrice_of_forall_dotProduct (fun r => hμ0 (.inr r))
+      (fun r => by simpa [constraintMap] using hcs (.inr r)) fun d => ?_⟩
+  simpa [constraintMap, dotProduct, Fintype.sum_sum_type, sub_eq_add_neg] using hμ d
 
-private theorem eventually_isFeasible_add_mul [Fintype R] [Finite L] [DecidableEq L]
-    {x d : R → ℝ} (hx : M.IsFeasible x) (hd_r : ∀ r, x r = 0 → 0 ≤ d r)
-    (hd_l : ∀ l, M.linkLoad x l = M.capacity l → M.linkLoad d l ≤ 0) :
-    ∀ᶠ t in 𝓝[≥] (0 : ℝ), M.IsFeasible (fun r => x r + t * d r) := by
-  have h1 : ∀ r : R, ∀ᶠ t in 𝓝[≥] (0 : ℝ), 0 ≤ x r + t * d r :=
-    fun r => eventually_add_mul_nonneg_nhdsGE (hx.1 r) (hd_r r)
-  have h2 : ∀ l : L, ∀ᶠ t in 𝓝[≥] (0 : ℝ),
-      M.linkLoad (fun r => x r + t * d r) l ≤ M.capacity l := fun l =>
-    (eventually_add_mul_le_nhdsGE (hx.2 l) (hd_l l)).mono fun t ht => by
-      rwa [M.linkLoad_add, M.linkLoad_smul]
-  filter_upwards [eventually_all.mpr h1, eventually_all.mpr h2] with t ht1 ht2
-  exact ⟨ht1, ht2⟩
+/-- First-order condition for welfare maximization along a direction `d` keeping the rates
+nonnegative: if `x + t • d` is nonnegative and no better than `x` for small `t ≥ 0`, then the
+directional derivative `∑_r U'_r(x_r) d_r` is nonpositive. -/
+private theorem derivWithin_dotProduct_nonpos [Fintype R] {x d : R → ℝ}
+    (hdiff : ∀ r, DifferentiableOn ℝ (M.utility r) (Ici 0)) (hx : ∀ r, 0 ≤ x r)
+    (hev : ∀ᶠ t in 𝓝[≥] (0 : ℝ),
+      (∀ r, 0 ≤ (x + t • d) r) ∧ M.welfare (x + t • d) ≤ M.welfare x) :
+    (fun r => derivWithin (M.utility r) (Ici 0) (x r)) ⬝ᵥ d ≤ 0 :=
+  hasDerivWithinAt_nonpos_of_eventually_le
+    (HasDerivWithinAt.fun_sum fun r _ => hasDerivWithinAt_comp_add_mul
+      (hdiff r (x r) (hx r)).hasDerivWithinAt (hev.mono fun t ht => by simpa using ht.1 r))
+    (hev.mono fun t ht => by simpa [welfare] using ht.2)
 
 /-- **KKT necessity** ([OzdaglarSrikant2007], §22.1, Eqs. (22.2)–(22.5), p. 573): every socially
 optimal rate vector `x` for utilities differentiable on `[0, ∞)` admits nonnegative link Lagrange
@@ -832,24 +789,8 @@ theorem IsSocialOptimum.exists_isKKT [Fintype R] [Finite L] [DecidableEq L]
     {M : NetworkUtilityModel R L} {x : R → ℝ} (hopt : M.IsSocialOptimum x)
     (hdiff : ∀ r, DifferentiableOn ℝ (M.utility r) (Ici 0)) :
     ∃ p : L → ℝ, M.IsKKT x p := by
-  have hno : ∀ d : R → ℝ,
-      (∀ r, x r = 0 → 0 ≤ d r) →
-      (∀ l, M.linkLoad x l = M.capacity l → M.linkLoad d l ≤ 0) →
-      ∑ r, derivWithin (M.utility r) (Ici 0) (x r) * d r ≤ 0 := by
-    intro d hd_r hd_l
-    have hfeas_ev := M.eventually_isFeasible_add_mul hopt.1 hd_r hd_l
-    have hmax_ev : ∀ᶠ t in 𝓝[≥] (0 : ℝ),
-        M.welfare (fun r => x r + t * d r) ≤ M.welfare (fun r => x r + 0 * d r) :=
-      hfeas_ev.mono fun t ht => by simpa only [zero_mul, add_zero] using hopt.2 _ ht
-    have hderiv_r : ∀ r : R, HasDerivWithinAt (fun t => M.utility r (x r + t * d r))
-        (derivWithin (M.utility r) (Ici 0) (x r) * d r) (Ici 0) 0 := fun r =>
-      hasDerivWithinAt_comp_add_mul ((hdiff r (x r) (hopt.1.1 r)).hasDerivWithinAt)
-        (hfeas_ev.mono fun t ht => ht.1 r)
-    have hderiv_sum : HasDerivWithinAt (fun t => M.welfare (fun r => x r + t * d r))
-        (∑ r, derivWithin (M.utility r) (Ici 0) (x r) * d r) (Ici 0) 0 :=
-      HasDerivWithinAt.fun_sum fun r _ => hderiv_r r
-    exact hasDerivWithinAt_nonpos_of_eventually_le hderiv_sum hmax_ev
-  obtain ⟨p, hp0, hcs, hle, heq⟩ := M.exists_prices_of_no_improving_dir hno
+  obtain ⟨p, hp0, hcs, hle, heq⟩ := M.exists_prices_of_forall_eventually_le hopt.1 fun d hd =>
+    M.derivWithin_dotProduct_nonpos hdiff hopt.1.1 (hd.mono fun _ ht => ⟨ht.1, hopt.2 _ ht⟩)
   exact ⟨p, hopt.1, hp0, hcs, hle, heq⟩
 
 /-- **KKT characterization of multi-link NUM** ([OzdaglarSrikant2007], §22.1, Eqs. (22.1)–(22.5),
@@ -861,28 +802,26 @@ theorem isSocialOptimum_iff_exists_isKKT [Fintype R] [Finite L] [DecidableEq L]
     M.IsSocialOptimum x ↔ ∃ p : L → ℝ, M.IsKKT x p :=
   ⟨fun hopt => hopt.exists_isKKT hdiff, fun ⟨_, hkkt⟩ => hkkt.isSocialOptimum hconc hdiff⟩
 
+/-- On nonempty routes with nonnegative capacities, a nonnegative rate vector within the link
+capacities sends at most `∑_{l ∈ r} c_l` on each route `r`. -/
+private theorem le_sum_capacity_of_linkLoad_le [Fintype R] [DecidableEq L]
+    (hroute : ∀ r, (M.route r).Nonempty) (hcap : ∀ l, 0 ≤ M.capacity l) {x : R → ℝ}
+    (hx0 : ∀ r, 0 ≤ x r) (hload : ∀ l, M.linkLoad x l ≤ M.capacity l) (r : R) :
+    x r ≤ ∑ l ∈ M.route r, M.capacity l := by
+  obtain ⟨l, hl⟩ := hroute r
+  have h1 : x r ≤ M.linkLoad x l :=
+    Finset.single_le_sum (f := x) (fun r' _ => hx0 r')
+      (Finset.mem_filter.mpr ⟨Finset.mem_univ r, hl⟩)
+  exact (h1.trans (hload l)).trans (Finset.single_le_sum (fun l' _ => hcap l') hl)
+
 private theorem isCompact_isFeasible [Fintype R] [DecidableEq L]
     (hroute : ∀ r, (M.route r).Nonempty) (hcap : ∀ l, 0 ≤ M.capacity l) :
-    IsCompact {x : R → ℝ | M.IsFeasible x} := by
-  have hbound : ∀ x, M.IsFeasible x → ∀ r, x r ≤ ∑ l ∈ M.route r, M.capacity l := by
-    intro x hx r
-    obtain ⟨l, hl⟩ := hroute r
-    have h1 : x r ≤ M.linkLoad x l :=
-      Finset.single_le_sum (f := x) (fun r' _ => hx.1 r')
-        (Finset.mem_filter.mpr ⟨Finset.mem_univ r, hl⟩)
-    have h2 : M.capacity l ≤ ∑ l' ∈ M.route r, M.capacity l' :=
-      Finset.single_le_sum (fun l' _ => hcap l') hl
-    exact (h1.trans (hx.2 l)).trans h2
-  refine (isCompact_univ_pi fun r : R => isCompact_Icc (a := (0 : ℝ))
-    (b := ∑ l ∈ M.route r, M.capacity l)).of_isClosed_subset ?_
-    (fun x hx r _ => ⟨hx.1 r, hbound x hx r⟩)
-  have h1 : IsClosed {x : R → ℝ | ∀ r, 0 ≤ x r} := by
-    simpa only [Set.ofPred_forall] using
-      isClosed_iInter fun r => isClosed_le continuous_const (continuous_apply r)
-  have h2 : IsClosed {x : R → ℝ | ∀ l, M.linkLoad x l ≤ M.capacity l} := by
-    simpa only [Set.ofPred_forall, linkLoad] using isClosed_iInter fun l =>
-      isClosed_le (continuous_finsetSum _ fun r _ => continuous_apply r) continuous_const
-  exact h1.inter h2
+    IsCompact {x : R → ℝ | M.IsFeasible x} :=
+  (isCompact_univ_pi fun r : R => isCompact_Icc (a := (0 : ℝ))
+    (b := ∑ l ∈ M.route r, M.capacity l)).of_isClosed_subset
+    (by simpa only [M.isFeasible_iff_constraintMap_le] using
+      isClosed_le M.constraintMap.continuous_of_finiteDimensional continuous_const)
+    fun x hx r _ => ⟨hx.1 r, M.le_sum_capacity_of_linkLoad_le hroute hcap hx.1 hx.2 r⟩
 
 /-- Existence of a socially optimal rate allocation when every source uses at least one link, link
 capacities are nonnegative, and utilities are continuous on `[0, ∞)`. -/
@@ -1070,23 +1009,22 @@ theorem isWeightedPropFair_iff_exists_kkt [Fintype R] [Finite L] [DecidableEq L]
   let : Fintype L := Fintype.ofFinite L
   constructor
   · intro hpf
-    have hno : ∀ d : R → ℝ,
-        (∀ r, x r = 0 → 0 ≤ d r) →
-        (∀ l, M.linkLoad x l = M.capacity l → M.linkLoad d l ≤ 0) →
-        ∑ r, (w r / x r) * d r ≤ 0 := by
-      intro d hd_r hd_l
-      have hfeas_ev := M.eventually_isFeasible_add_mul hpf.1 hd_r hd_l
+    have hno : ∀ d, (∀ᶠ t in 𝓝[≥] (0 : ℝ), M.IsFeasible (x + t • d)) →
+        (fun r => w r / x r) ⬝ᵥ d ≤ 0 := by
+      intro d hfeas_ev
       obtain ⟨t, ht_feas, ht_pos⟩ :=
         ((hfeas_ev.filter_mono (nhdsWithin_mono 0 Ioi_subset_Ici_self)).and
           self_mem_nhdsWithin).exists
-      have hpf_t := hpf.2.2 (fun r => x r + t * d r) ht_feas
-      have hfactor : ∑ r, w r * (x r + t * d r - x r) / x r =
+      have hpf_t := hpf.2.2 _ ht_feas
+      have hfactor : ∑ r, w r * ((x + t • d) r - x r) / x r =
           t * ∑ r, (w r / x r) * d r := by
         rw [Finset.mul_sum]
-        refine Finset.sum_congr rfl fun r _ => by ring
+        refine Finset.sum_congr rfl fun r _ => ?_
+        simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
+        ring
       rw [hfactor] at hpf_t
       exact nonpos_of_mul_nonpos_right hpf_t (mem_Ioi.mp ht_pos)
-    obtain ⟨p, hp0, hcs, _, heq⟩ := M.exists_prices_of_no_improving_dir hno
+    obtain ⟨p, hp0, hcs, _, heq⟩ := M.exists_prices_of_forall_eventually_le hpf.1 hno
     exact ⟨p, hpf.1, hpf.2.1, hp0, hcs, fun r => heq r (hpf.2.1 r)⟩
   · rintro ⟨p, hkkt⟩
     refine ⟨hkkt.feasible, hkkt.rate_pos, fun y hy => ?_⟩
@@ -2002,16 +1940,9 @@ theorem IsWirelessKKT.isWirelessOptimum [Fintype R] [Fintype L] [Fintype S] [Dec
     W.IsWirelessOptimum x f := by
   refine ⟨hkkt.feasible, fun x' f' hfeas' => ?_⟩
   have hpt : ∀ r, W.utility r (x' r) - W.routePrice p r * x' r ≤
-      W.utility r (x r) - W.routePrice p r * x r := fun r => by
-    have htan := (hconc r).le_add_mul_of_hasDerivWithinAt (hkkt.feasible.1 r) (hfeas'.1 r)
-      ((hdiff r (x r) (hkkt.feasible.1 r)).hasDerivWithinAt)
-    have hprod : (derivWithin (W.utility r) (Ici 0) (x r) - W.routePrice p r) *
-        (x' r - x r) ≤ 0 := by
-      rcases eq_or_lt_of_le (hkkt.feasible.1 r) with hx0 | hxpos
-      · rw [← hx0, sub_zero]
-        exact mul_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr (hx0 ▸ hkkt.deriv_le r)) (hfeas'.1 r)
-      · rw [hkkt.deriv_eq_of_pos r hxpos, sub_self, zero_mul]
-    linarith
+      W.utility r (x r) - W.routePrice p r * x r := fun r =>
+    NetworkUtilityModel.priceTaking_optimal_of_derivWithin (hconc r) (hdiff r) (hkkt.feasible.1 r)
+      (hkkt.deriv_le r) (hkkt.deriv_eq_of_pos r) (hfeas'.1 r)
   have hsum := Finset.sum_le_sum fun r (_ : r ∈ Finset.univ) => hpt r
   simp only [Finset.sum_sub_distrib] at hsum
   rw [W.toNetworkUtilityModel.sum_routePrice_mul_eq_sum_price_mul_linkLoad p x',
@@ -2027,6 +1958,28 @@ theorem IsWirelessKKT.isWirelessOptimum [Fintype R] [Fintype L] [Fintype S] [Dec
   change ∑ r, W.utility r (x' r) ≤ ∑ r, W.utility r (x r)
   linarith
 
+/-- The wireless constraints on `z = (x, f)` as one linear map: the link slack `R x - C f`, the
+total schedule time `∑_s f_s`, and the negated coordinates `-z`, so that
+`W.IsWirelessFeasible x f ↔ W.constraintMap (x, f) ≤ (0, 1, 0)`. -/
+private def constraintMap [Fintype R] [Fintype S] [DecidableEq L] :
+    (R ⊕ S → ℝ) →ₗ[ℝ] (L ⊕ Unit ⊕ (R ⊕ S) → ℝ) where
+  toFun z := Sum.elim (fun l => W.linkLoad (z ∘ Sum.inl) l - W.scheduledCapacity (z ∘ Sum.inr) l)
+    (Sum.elim (fun _ => ∑ s, z (Sum.inr s)) (-z))
+  map_add' z z' := by
+    ext (l | _ | i) <;>
+      simp [NetworkUtilityModel.linkLoad, scheduledCapacity, Finset.sum_add_distrib, add_mul] <;>
+      ring
+  map_smul' c z := by
+    ext (l | _ | i) <;>
+      simp [NetworkUtilityModel.linkLoad, scheduledCapacity, Finset.mul_sum, mul_assoc, mul_sub]
+
+private theorem isWirelessFeasible_iff_constraintMap_le [Fintype R] [Fintype S] [DecidableEq L]
+    {x : R → ℝ} {f : S → ℝ} :
+    W.IsWirelessFeasible x f ↔
+      W.constraintMap (Sum.elim x f) ≤ (Sum.elim 0 (Sum.elim 1 0) : L ⊕ Unit ⊕ (R ⊕ S) → ℝ) := by
+  simp [IsWirelessFeasible, IsScheduleDist, constraintMap, Pi.le_def]
+  tauto
+
 /-- **Wireless KKT necessity via Farkas' lemma** ([OzdaglarSrikant2007], §22.1,
 Eqs. (22.16)–(22.20), pp. 577–578): every wireless optimum `(x, f)` for utilities differentiable on
 `[0, ∞)` admits nonnegative link prices `p` satisfying `W.IsWirelessKKT x f p`. -/
@@ -2036,241 +1989,39 @@ theorem IsWirelessOptimum.exists_isWirelessKKT [Fintype R] [Fintype L] [Fintype 
     (hdiff : ∀ r, DifferentiableOn ℝ (W.utility r) (Ici 0)) :
     ∃ p : L → ℝ, W.IsWirelessKKT x f p := by
   classical
-  let g : R → ℝ := fun r => derivWithin (W.utility r) (Ici 0) (x r)
-  have hsched_add : ∀ a b : S → ℝ, ∀ l,
-      W.scheduledCapacity (fun s => a s + b s) l =
-        W.scheduledCapacity a l + W.scheduledCapacity b l := fun a b l => by
-    simp only [scheduledCapacity, add_mul, Finset.sum_add_distrib]
-  have hsched_smul : ∀ c : ℝ, ∀ a : S → ℝ, ∀ l,
-      W.scheduledCapacity (fun s => c * a s) l = c * W.scheduledCapacity a l := fun c a l => by
-    simp only [scheduledCapacity, mul_assoc, Finset.mul_sum]
-  have hno : ∀ (dx : R → ℝ) (df : S → ℝ),
-      (∀ r, x r = 0 → 0 ≤ dx r) →
-      (∀ s, f s = 0 → 0 ≤ df s) →
-      (∑ s, f s = 1 → ∑ s, df s ≤ 0) →
-      (∀ l, W.linkLoad x l = W.scheduledCapacity f l →
-        W.linkLoad dx l ≤ W.scheduledCapacity df l) →
-      ∑ r, g r * dx r ≤ 0 := by
-    intro dx df hdx hdf hsum_f hcap_l
-    have hfeas_ev : ∀ᶠ t in 𝓝[≥] (0 : ℝ),
-        W.IsWirelessFeasible (fun r => x r + t * dx r) (fun s => f s + t * df s) := by
-      have h1 : ∀ r : R, ∀ᶠ t in 𝓝[≥] (0 : ℝ), 0 ≤ x r + t * dx r :=
-        fun r => eventually_add_mul_nonneg_nhdsGE (hopt.1.1 r) (hdx r)
-      have h2 : ∀ s : S, ∀ᶠ t in 𝓝[≥] (0 : ℝ), 0 ≤ f s + t * df s :=
-        fun s => eventually_add_mul_nonneg_nhdsGE (hopt.1.2.1.1 s) (hdf s)
-      have h3 : ∀ᶠ t in 𝓝[≥] (0 : ℝ), ∑ s, (f s + t * df s) ≤ 1 :=
-        (eventually_add_mul_le_nhdsGE hopt.1.2.1.2 hsum_f).mono fun t ht => by
-          rwa [Finset.sum_add_distrib, ← Finset.mul_sum]
-      have h4 : ∀ l : L, ∀ᶠ t in 𝓝[≥] (0 : ℝ),
-          W.linkLoad (fun r => x r + t * dx r) l ≤
-            W.scheduledCapacity (fun s => f s + t * df s) l := fun l =>
-        (eventually_add_mul_le_nhdsGE (a := W.linkLoad x l - W.scheduledCapacity f l)
-          (b := W.linkLoad dx l - W.scheduledCapacity df l) (c := 0)
-          (sub_nonpos.mpr (hopt.1.2.2 l))
-          (fun h0 => sub_nonpos.mpr (hcap_l l (sub_eq_zero.mp h0)))).mono fun t ht => by
-            rw [W.toNetworkUtilityModel.linkLoad_add, W.toNetworkUtilityModel.linkLoad_smul,
-              hsched_add, hsched_smul]
-            linarith
-      filter_upwards [eventually_all.mpr h1, eventually_all.mpr h2, h3, eventually_all.mpr h4]
-        with t ht1 ht2 ht3 ht4
-      exact ⟨ht1, ⟨ht2, ht3⟩, ht4⟩
-    have hmax_ev : ∀ᶠ t in 𝓝[≥] (0 : ℝ),
-        W.welfare (fun r => x r + t * dx r) ≤ W.welfare (fun r => x r + 0 * dx r) :=
-      hfeas_ev.mono fun t ht => by simpa only [zero_mul, add_zero] using hopt.2 _ _ ht
-    have hderiv_r : ∀ r : R, HasDerivWithinAt (fun t => W.utility r (x r + t * dx r))
-        (g r * dx r) (Ici 0) 0 := fun r =>
-      hasDerivWithinAt_comp_add_mul ((hdiff r (x r) (hopt.1.1 r)).hasDerivWithinAt)
-        (hfeas_ev.mono fun t ht => ht.1 r)
-    exact hasDerivWithinAt_nonpos_of_eventually_le
-      (HasDerivWithinAt.fun_sum fun r _ => hderiv_r r) hmax_ev
-  -- Encode KKT multipliers `(p : L → ℝ, lam : Unit → ℝ, sx : R → ℝ, sf : S → ℝ) ≥ 0` via Farkas.
-  let A : Matrix (R ⊕ S) (L ⊕ Unit ⊕ R ⊕ S) ℝ := Matrix.of fun i j =>
-    match i, j with
-    | Sum.inl r, Sum.inl l =>
-        if l ∈ W.route r ∧ W.linkLoad x l = W.scheduledCapacity f l then 1 else 0
-    | Sum.inl _, Sum.inr (Sum.inl ()) => 0
-    | Sum.inl r, Sum.inr (Sum.inr (Sum.inl r')) => if r' = r ∧ x r = 0 then -1 else 0
-    | Sum.inl _, Sum.inr (Sum.inr (Sum.inr _)) => 0
-    | Sum.inr s, Sum.inl l =>
-        if l ∈ W.schedule s ∧ W.linkLoad x l = W.scheduledCapacity f l then -W.capacity l else 0
-    | Sum.inr _, Sum.inr (Sum.inl ()) => if ∑ s', f s' = 1 then 1 else 0
-    | Sum.inr _, Sum.inr (Sum.inr (Sum.inl _)) => 0
-    | Sum.inr s, Sum.inr (Sum.inr (Sum.inr s')) => if s' = s ∧ f s = 0 then -1 else 0
-  let b : R ⊕ S → ℝ := Sum.elim g 0
-  have hfarkas : ∀ y : R ⊕ S → ℝ, 0 ≤ y ᵥ* A → 0 ≤ y ⬝ᵥ b := by
-    intro y hy
-    let dx : R → ℝ := fun r => -y (Sum.inl r)
-    let df : S → ℝ := fun s => -y (Sum.inr s)
-    have hdx : ∀ r, x r = 0 → 0 ≤ dx r := fun r hr0 => by
-      have h1 : 0 ≤ (y ᵥ* A) (Sum.inr (Sum.inr (Sum.inl r))) := hy _
-      have hcalc : (y ᵥ* A) (Sum.inr (Sum.inr (Sum.inl r))) = dx r := by
-        simp only [Matrix.vecMul, dotProduct, Fintype.sum_sum_type, A, Matrix.of_apply,
-          mul_zero, Finset.sum_const_zero, add_zero, dx]
-        rw [Finset.sum_eq_single r]
-        · simp [hr0]
-        · intro r' _ hne; simp [hne.symm]
-        · intro h; exact absurd (Finset.mem_univ r) h
-      rwa [hcalc] at h1
-    have hdf : ∀ s, f s = 0 → 0 ≤ df s := fun s hs0 => by
-      have h1 : 0 ≤ (y ᵥ* A) (Sum.inr (Sum.inr (Sum.inr s))) := hy _
-      have hcalc : (y ᵥ* A) (Sum.inr (Sum.inr (Sum.inr s))) = df s := by
-        simp only [Matrix.vecMul, dotProduct, Fintype.sum_sum_type, A, Matrix.of_apply,
-          mul_zero, Finset.sum_const_zero, zero_add, df]
-        rw [Finset.sum_eq_single s]
-        · simp [hs0]
-        · intro s' _ hne; simp [hne.symm]
-        · intro h; exact absurd (Finset.mem_univ s) h
-      rwa [hcalc] at h1
-    have hsum_f : ∑ s, f s = 1 → ∑ s, df s ≤ 0 := fun hfeq => by
-      have h1 : 0 ≤ (y ᵥ* A) (Sum.inr (Sum.inl ())) := hy _
-      have hcalc : (y ᵥ* A) (Sum.inr (Sum.inl ())) = -(∑ s, df s) := by
-        simp only [Matrix.vecMul, dotProduct, Fintype.sum_sum_type, A, Matrix.of_apply,
-          mul_zero, Finset.sum_const_zero, zero_add, hfeq, ↓reduceIte, mul_one, df,
-          Finset.sum_neg_distrib, neg_neg]
-      rw [hcalc] at h1
-      linarith
-    have hcap_l : ∀ l, W.linkLoad x l = W.scheduledCapacity f l →
-        W.linkLoad dx l ≤ W.scheduledCapacity df l := fun l hleq => by
-      have h1 : 0 ≤ (y ᵥ* A) (Sum.inl l) := hy _
-      have hcalc : (y ᵥ* A) (Sum.inl l) = W.scheduledCapacity df l - W.linkLoad dx l := by
-        simp only [Matrix.vecMul, dotProduct, Fintype.sum_sum_type, A, Matrix.of_apply,
-          hleq, and_true]
-        have hL : (∑ r : R, y (Sum.inl r) * if l ∈ W.route r then (1 : ℝ) else 0) =
-            -W.linkLoad dx l := by
-          rw [NetworkUtilityModel.linkLoad, Finset.sum_filter, ← Finset.sum_neg_distrib]
-          refine Finset.sum_congr rfl fun r _ => ?_
-          dsimp only [dx]
-          by_cases hmem : l ∈ W.route r <;> simp [hmem]
-        have hS : (∑ s : S, y (Sum.inr s) * if l ∈ W.schedule s then -W.capacity l else 0) =
-            W.scheduledCapacity df l := by
-          rw [scheduledCapacity, Finset.sum_filter]
-          refine Finset.sum_congr rfl fun s _ => ?_
-          dsimp only [df]
-          by_cases hmem : l ∈ W.schedule s <;> simp [hmem]
-        rw [hL, hS]
-        ring
-      rw [hcalc] at h1
-      linarith
-    have hdir := hno dx df hdx hdf hsum_f hcap_l
-    have hdot : y ⬝ᵥ b = -(∑ r, g r * dx r) := by
-      simp only [dotProduct, Fintype.sum_sum_type, b, Sum.elim_inl, Sum.elim_inr,
-        Pi.zero_apply, mul_zero, Finset.sum_const_zero, add_zero, ← Finset.sum_neg_distrib, dx]
-      refine Finset.sum_congr rfl fun r _ => by ring
+  obtain ⟨μ, hμ0, hcs, hμ⟩ := W.constraintMap.exists_kkt_of_forall_eventually_le
+    (g := Sum.elim (fun r => derivWithin (W.utility r) (Ici 0) (x r)) 0)
+    (W.isWirelessFeasible_iff_constraintMap_le.1 hopt.1) fun d hd => by
+      rw [← Sum.elim_comp_inl_inr d, sumElim_dotProduct_sumElim, zero_dotProduct, add_zero]
+      refine W.derivWithin_dotProduct_nonpos hdiff hopt.1.1 (hd.mono fun t ht => ?_)
+      have hfeas : W.IsWirelessFeasible (x + t • (d ∘ Sum.inl)) (f + t • (d ∘ Sum.inr)) :=
+        W.isWirelessFeasible_iff_constraintMap_le.2 <| by
+          convert ht using 2
+          ext (r | s) <;> rfl
+      exact ⟨hfeas.1, hopt.2 _ _ hfeas⟩
+  -- `μ = (p, λ, ν)`: link prices `p`, total-time multiplier `λ`, nonnegativity multipliers `ν`
+  have hcs_s : ∀ s, μ (.inr (.inr (.inr s))) * f s = 0 := fun s => by
+    simpa [constraintMap] using hcs (.inr (.inr (.inr s)))
+  have hlam : μ (.inr (.inl ())) * ∑ s, f s = μ (.inr (.inl ())) := by
+    linarith [show μ (.inr (.inl ())) * (∑ s, f s - 1) = 0 by
+      simpa [constraintMap] using hcs (.inr (.inl ()))]
+  -- testing the multiplier identity on schedule directions `(0, f')`
+  have hsched : ∀ f' : S → ℝ, ∑ l, μ (.inl l) * W.scheduledCapacity f' l =
+      μ (.inr (.inl ())) * ∑ s, f' s - ∑ s, μ (.inr (.inr (.inr s))) * f' s := fun f' => by
+    have := hμ (Sum.elim 0 f')
+    simp [constraintMap, dotProduct, Fintype.sum_sum_type, NetworkUtilityModel.linkLoad] at this
     linarith
-  obtain ⟨u, hu0, hAu⟩ := (Matrix.exists_nonneg_mulVec_eq_iff A b).mpr hfarkas
-  let p : L → ℝ := fun l =>
-    if W.linkLoad x l = W.scheduledCapacity f l then u (Sum.inl l) else 0
-  let lam : ℝ := if ∑ s, f s = 1 then u (Sum.inr (Sum.inl ())) else 0
-  have hp0 : ∀ l, 0 ≤ p l := fun l => by
-    dsimp only [p]; split_ifs
-    · exact hu0 (Sum.inl l)
-    · exact le_rfl
-  have hlam0 : 0 ≤ lam := by
-    dsimp only [lam]; split_ifs
-    · exact hu0 (Sum.inr (Sum.inl ()))
-    · exact le_rfl
-  have hcs : ∀ l, p l * (W.linkLoad x l - W.scheduledCapacity f l) = 0 := fun l => by
-    dsimp only [p]; split_ifs with hl
-    · rw [hl, sub_self, mul_zero]
-    · rw [zero_mul]
-  have hcs_lam : lam * (∑ s, f s - 1) = 0 := by
-    dsimp only [lam]; split_ifs with hf1
-    · rw [hf1, sub_self, mul_zero]
-    · rw [zero_mul]
-  have hrow_r : ∀ r, W.routePrice p r - (if x r = 0 then u (Sum.inr (Sum.inr (Sum.inl r))) else 0) =
-      g r := by
-    intro r
-    have h1 := congrFun hAu (Sum.inl r)
-    simp only [Matrix.mulVec, dotProduct, Fintype.sum_sum_type, A, Matrix.of_apply, b,
-      Sum.elim_inl, zero_mul, Finset.sum_const_zero, add_zero] at h1
-    have hL : (∑ l : L, (if l ∈ W.route r ∧ W.linkLoad x l = W.scheduledCapacity f l
-        then (1 : ℝ) else 0) * u (Sum.inl l)) = W.routePrice p r := by
-      have hfilt : W.routePrice p r = ∑ l : L, if l ∈ W.route r then p l else 0 := by
-        rw [NetworkUtilityModel.routePrice,
-          ← Finset.sum_filter (s := Finset.univ) (p := fun l => l ∈ W.route r) (f := p)]
-        congr 1; ext l; simp
-      rw [hfilt]
-      refine Finset.sum_congr rfl fun l _ => ?_
-      dsimp only [p]
-      by_cases h1l : l ∈ W.route r <;> by_cases h2l : W.linkLoad x l = W.scheduledCapacity f l <;>
-        simp [h1l, h2l]
-    have hR : (∑ r' : R, (if r' = r ∧ x r = 0 then (-1 : ℝ) else 0) *
-        u (Sum.inr (Sum.inr (Sum.inl r')))) =
-        -(if x r = 0 then u (Sum.inr (Sum.inr (Sum.inl r))) else 0) := by
-      rw [Finset.sum_eq_single r]
-      · by_cases hr0 : x r = 0 <;> simp [hr0]
-      · intro r' _ hne; simp [hne]
-      · intro h; exact absurd (Finset.mem_univ r) h
-    rw [hL, hR] at h1
-    linarith
-  have hrow_s : ∀ s, lam - W.scheduleWeight p s -
-      (if f s = 0 then u (Sum.inr (Sum.inr (Sum.inr s))) else 0) = 0 := by
-    intro s
-    have h1 := congrFun hAu (Sum.inr s)
-    simp only [Matrix.mulVec, dotProduct, Fintype.sum_sum_type, Fintype.sum_unique, A,
-      Matrix.of_apply, b, Sum.elim_inr, Pi.zero_apply, zero_mul, Finset.sum_const_zero,
-      zero_add] at h1
-    have hL : (∑ l : L, (if l ∈ W.schedule s ∧ W.linkLoad x l = W.scheduledCapacity f l
-        then -W.capacity l else 0) * u (Sum.inl l)) = -W.scheduleWeight p s := by
-      have hfilt : -W.scheduleWeight p s =
-          ∑ l : L, if l ∈ W.schedule s then -(p l * W.capacity l) else 0 := by
-        rw [scheduleWeight, ← Finset.sum_neg_distrib, ← Finset.sum_filter]
-        congr 1; ext l; simp
-      rw [hfilt]
-      refine Finset.sum_congr rfl fun l _ => ?_
-      dsimp only [p]
-      by_cases h1l : l ∈ W.schedule s <;>
-        by_cases h2l : W.linkLoad x l = W.scheduledCapacity f l <;>
-        simp [h1l, h2l, mul_comm]
-    have hU : (if ∑ s', f s' = 1 then (1 : ℝ) else 0) * u (Sum.inr (Sum.inl ())) = lam := by
-      dsimp only [lam]; split_ifs <;> simp
-    have hS : (∑ s' : S, (if s' = s ∧ f s = 0 then (-1 : ℝ) else 0) *
-        u (Sum.inr (Sum.inr (Sum.inr s')))) =
-        -(if f s = 0 then u (Sum.inr (Sum.inr (Sum.inr s))) else 0) := by
-      rw [Finset.sum_eq_single s]
-      · by_cases hs0 : f s = 0 <;> simp [hs0]
-      · intro s' _ hne; simp [hne]
-      · intro h; exact absurd (Finset.mem_univ s) h
-    rw [hL, hU, hS] at h1
-    linarith
-  have hsched_opt : ∀ f', IsScheduleDist f' →
-      ∑ l, p l * W.scheduledCapacity f' l ≤ ∑ l, p l * W.scheduledCapacity f l := by
-    intro f' hf'
-    rw [W.sum_price_mul_scheduledCapacity_eq p f', W.sum_price_mul_scheduledCapacity_eq p f]
-    have hle_lam : ∀ s, W.scheduleWeight p s ≤ lam := fun s => by
-      have h1 := hrow_s s
-      by_cases hs0 : f s = 0
-      · simp only [hs0, ↓reduceIte] at h1
-        have hu_s : 0 ≤ u (Sum.inr (Sum.inr (Sum.inr s))) := hu0 _
-        linarith
-      · simp only [hs0, ↓reduceIte, sub_zero] at h1
-        linarith
-    have heq_lam : ∀ s, f s * W.scheduleWeight p s = f s * lam := fun s => by
-      rcases eq_or_lt_of_le (hopt.1.2.1.1 s) with hs0 | hspos
-      · rw [← hs0, zero_mul, zero_mul]
-      · have h1 := hrow_s s
-        simp only [hspos.ne', ↓reduceIte, sub_zero] at h1
-        rw [show W.scheduleWeight p s = lam by linarith]
-    calc ∑ s, f' s * W.scheduleWeight p s
-        ≤ ∑ s, f' s * lam :=
-          Finset.sum_le_sum fun s _ => mul_le_mul_of_nonneg_left (hle_lam s) (hf'.1 s)
-      _ = (∑ s, f' s) * lam := (Finset.sum_mul ..).symm
-      _ ≤ 1 * lam := mul_le_mul_of_nonneg_right hf'.2 hlam0
-      _ = (∑ s, f s) * lam := by linarith [hcs_lam]
-      _ = ∑ s, f s * lam := Finset.sum_mul ..
-      _ = ∑ s, f s * W.scheduleWeight p s := Finset.sum_congr rfl fun s _ => (heq_lam s).symm
-  refine ⟨p, hopt.1, hp0, hcs, fun r => ?_, fun r hr => ?_, hsched_opt⟩
-  · have h1 := hrow_r r
-    by_cases hr0 : x r = 0
-    · simp only [hr0, ↓reduceIte] at h1
-      have hu_r : 0 ≤ u (Sum.inr (Sum.inr (Sum.inl r))) := hu0 _
-      change g r ≤ W.routePrice p r
-      linarith
-    · simp only [hr0, ↓reduceIte, sub_zero] at h1
-      exact h1.ge
-  · have h1 := hrow_r r
-    simp only [hr.ne', ↓reduceIte, sub_zero] at h1
-    exact h1.symm
+  obtain ⟨hle, heq⟩ := W.le_routePrice_of_forall_dotProduct (fun r => hμ0 (.inr (.inr (.inl r))))
+    (fun r => by simpa [constraintMap] using hcs (.inr (.inr (.inl r)))) fun dx => by
+      simpa [constraintMap, dotProduct, Fintype.sum_sum_type, scheduledCapacity, sub_eq_add_neg]
+        using hμ (Sum.elim dx 0)
+  refine ⟨fun l => μ (.inl l), hopt.1, fun l => hμ0 _,
+    fun l => by simpa [constraintMap] using hcs (.inl l), hle, heq,
+    fun f' hf' => ?_⟩
+  have hν : 0 ≤ ∑ s, μ (.inr (.inr (.inr s))) * f' s :=
+    Finset.sum_nonneg fun s _ => mul_nonneg (hμ0 _) (hf'.1 s)
+  rw [hsched f', hsched f, Finset.sum_eq_zero fun s _ => hcs_s s, hlam]
+  linarith [mul_le_mul_of_nonneg_left hf'.2 (hμ0 (.inr (.inl ())))]
 
 /-- Existence of a wireless KKT primal-dual optimal triple `(x, f, p)` when every route is
 nonempty, capacities are nonnegative, and utilities are differentiable on `[0, ∞)`
@@ -2279,64 +2030,28 @@ theorem exists_isWirelessKKT [Fintype R] [Fintype L] [Fintype S] [DecidableEq L]
     (hroute : ∀ r, (W.route r).Nonempty) (hcap : ∀ l, 0 ≤ W.capacity l)
     (hdiff : ∀ r, DifferentiableOn ℝ (W.utility r) (Ici 0)) :
     ∃ x f p, W.IsWirelessKKT x f p ∧ W.IsWirelessOptimum x f := by
-  let K : Set ((R → ℝ) × (S → ℝ)) := {z | W.IsWirelessFeasible z.1 z.2}
-  have hK_compact : IsCompact K := by
-    have hbox : IsCompact ((Set.pi Set.univ fun r : R =>
-        Icc (0 : ℝ) (∑ l ∈ W.route r, W.capacity l)) ×ˢ
-        (Set.pi Set.univ fun _ : S => Icc (0 : ℝ) 1)) :=
-      (isCompact_univ_pi fun _ => isCompact_Icc).prod (isCompact_univ_pi fun _ => isCompact_Icc)
-    refine hbox.of_isClosed_subset ?_ ?_
-    · have hcont_fst : ∀ r : R, Continuous fun z : (R → ℝ) × (S → ℝ) => z.1 r := fun r =>
-        (continuous_apply r).comp continuous_fst
-      have hcont_snd : ∀ s : S, Continuous fun z : (R → ℝ) × (S → ℝ) => z.2 s := fun s =>
-        (continuous_apply s).comp continuous_snd
-      have h1 : IsClosed {z : (R → ℝ) × (S → ℝ) | ∀ r, 0 ≤ z.1 r} := by
-        simpa only [Set.ofPred_forall] using isClosed_iInter fun r =>
-          isClosed_le continuous_const (hcont_fst r)
-      have h2 : IsClosed {z : (R → ℝ) × (S → ℝ) | ∀ s, 0 ≤ z.2 s} := by
-        simpa only [Set.ofPred_forall] using isClosed_iInter fun s =>
-          isClosed_le continuous_const (hcont_snd s)
-      have h3 : IsClosed {z : (R → ℝ) × (S → ℝ) | ∑ s, z.2 s ≤ 1} :=
-        isClosed_le (continuous_finsetSum _ fun s _ => hcont_snd s) continuous_const
-      have hcont_mul : ∀ s l, Continuous fun z : (R → ℝ) × (S → ℝ) => z.2 s * W.capacity l :=
-        fun s l => (hcont_snd s).mul continuous_const
-      have h4 : IsClosed {z : (R → ℝ) × (S → ℝ) |
-          ∀ l, W.linkLoad z.1 l ≤ W.scheduledCapacity z.2 l} := by
-        simpa only [Set.ofPred_forall, NetworkUtilityModel.linkLoad, scheduledCapacity] using
-          isClosed_iInter fun l => isClosed_le
-            (continuous_finsetSum _ fun r _ => hcont_fst r)
-            (continuous_finsetSum _ fun s _ => hcont_mul s l)
-      have hKeq : K = {z : (R → ℝ) × (S → ℝ) | ∀ r, 0 ≤ z.1 r} ∩
-          (({z : (R → ℝ) × (S → ℝ) | ∀ s, 0 ≤ z.2 s} ∩ {z : (R → ℝ) × (S → ℝ) | ∑ s, z.2 s ≤ 1}) ∩
-            {z : (R → ℝ) × (S → ℝ) | ∀ l, W.linkLoad z.1 l ≤ W.scheduledCapacity z.2 l}) := by
-        ext ⟨x, f⟩
-        simp only [K, IsWirelessFeasible, IsScheduleDist, mem_inter_iff, mem_ofPred_eq,
-          and_assoc]
-      rw [hKeq]
-      exact h1.inter ((h2.inter h3).inter h4)
-    · rintro ⟨x, f⟩ ⟨hx0, hf, hcap_l⟩
-      refine ⟨fun r _ => ⟨hx0 r, ?_⟩, fun s _ => ⟨hf.1 s, ?_⟩⟩
-      · obtain ⟨l, hl⟩ := hroute r
-        have h1 : x r ≤ W.linkLoad x l :=
-          Finset.single_le_sum (f := x) (fun r' _ => hx0 r')
-            (Finset.mem_filter.mpr ⟨Finset.mem_univ r, hl⟩)
-        have h2 : W.capacity l ≤ ∑ l' ∈ W.route r, W.capacity l' :=
-          Finset.single_le_sum (fun l' _ => hcap l') hl
-        exact ((h1.trans (hcap_l l)).trans (W.scheduledCapacity_le_capacity hcap hf l)).trans h2
-      · exact (Finset.single_le_sum (fun s' _ => hf.1 s') (Finset.mem_univ s)).trans hf.2
-  have hK_ne : K.Nonempty := ⟨(0, 0), fun _ => le_rfl, ⟨fun _ => le_rfl, by simp⟩, fun l => by
-    simp [NetworkUtilityModel.linkLoad, scheduledCapacity]⟩
-  have hcont : ContinuousOn (fun z : (R → ℝ) × (S → ℝ) => W.welfare z.1) K :=
-    continuousOn_finsetSum _ fun r _ =>
-      (hdiff r).continuousOn.comp
-        ((continuous_apply r).comp
-          (continuous_fst : Continuous fun z : (R → ℝ) × (S → ℝ) => z.1)).continuousOn
-        fun z hz => hz.1 r
-  obtain ⟨⟨x, f⟩, hxf_mem, hxf_max⟩ := hK_compact.exists_isMaxOn hK_ne hcont
-  have hopt : W.IsWirelessOptimum x f :=
-    ⟨hxf_mem, fun x' f' h' => hxf_max (show (x', f') ∈ K from h')⟩
+  let K := {z : R ⊕ S → ℝ |
+    W.constraintMap z ≤ (Sum.elim 0 (Sum.elim 1 0) : L ⊕ Unit ⊕ (R ⊕ S) → ℝ)}
+  have hfeas : ∀ z ∈ K, W.IsWirelessFeasible (z ∘ Sum.inl) (z ∘ Sum.inr) := fun z hz =>
+    W.isWirelessFeasible_iff_constraintMap_le.2 (by rwa [Sum.elim_comp_inl_inr])
+  have hK : IsCompact K := by
+    refine (isCompact_univ_pi fun i => isCompact_Icc (a := 0)
+      (b := Sum.elim (fun r => ∑ l ∈ W.route r, W.capacity l) 1 i)).of_isClosed_subset
+      (isClosed_le W.constraintMap.continuous_of_finiteDimensional continuous_const)
+      fun z hz => ?_
+    obtain ⟨hx0, hf, hload⟩ := hfeas z hz
+    rintro (r | s) -
+    · exact ⟨hx0 r, W.le_sum_capacity_of_linkLoad_le hroute hcap hx0
+        (fun l => (hload l).trans (W.scheduledCapacity_le_capacity hcap hf l)) r⟩
+    · exact ⟨hf.1 s, (Finset.single_le_sum (fun s' _ => hf.1 s') (Finset.mem_univ s)).trans hf.2⟩
+  obtain ⟨z, hz, hmax⟩ := hK.exists_isMaxOn (f := fun z => W.welfare (z ∘ Sum.inl))
+    ⟨0, by simp [K, Pi.le_def]⟩ <| continuousOn_finsetSum _ fun r _ =>
+      (hdiff r).continuousOn.comp (continuous_apply (Sum.inl r)).continuousOn
+        fun z hz => (hfeas z hz).1 r
+  have hopt : W.IsWirelessOptimum (z ∘ Sum.inl) (z ∘ Sum.inr) := ⟨hfeas z hz, fun x' f' h' =>
+    hmax (show Sum.elim x' f' ∈ K from W.isWirelessFeasible_iff_constraintMap_le.1 h')⟩
   obtain ⟨p, hkkt⟩ := hopt.exists_isWirelessKKT hdiff
-  exact ⟨x, f, p, hkkt, hopt⟩
+  exact ⟨_, _, p, hkkt, hopt⟩
 
 private theorem wireless_lyapunov_integrand_le [Fintype R] [Fintype L] [Fintype S]
     [DecidableEq L] {x xStar : R → ℝ} {f fStar : S → ℝ} {p pStar : L → ℝ}

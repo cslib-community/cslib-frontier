@@ -1132,6 +1132,17 @@ strictly smaller surplus than buyer `i`, there is no path from `j` to `i` in `R(
     (f : G → I → ℝ) : Prop :=
   ∀ j i : I, M.surplus f j < M.surplus f i → ¬ M.ResidualReachable p f j i
 
+/-- `sum_pathArcs_sign` read in `ℝ`: along a duplicate-free path from `s` to `t`, the out-arcs minus
+the in-arcs at `u` count `[s = u] - [t = u]`. -/
+private theorem sum_pathArcs_sign_real {V : Type*} [Fintype V] [DecidableEq V] {p : List V}
+    {s t : V} (hp : p.Nodup) (hs : p.head? = some s) (ht : p.getLast? = some t) (u : V) :
+    (∑ v : V, ((if (u, v) ∈ p.consecutivePairs then (1 : ℝ) else 0) -
+      (if (v, u) ∈ p.consecutivePairs then 1 else 0))) =
+      (if s = u then 1 else 0) - (if t = u then 1 else 0) := by
+  have h := congrArg (Int.cast : ℤ → ℝ) (sum_pathArcs_sign hp hs ht u)
+  push_cast [apply_ite (Int.cast : ℤ → ℝ)] at h
+  simpa using h
+
 /-- Generic augmentation along a simple buyer residual chain `b₀ → … → bₖ` in `R(f) - {s, t}`:
 transfers `ε > 0` units of spending from `b₀` to `bₖ` while preserving every good's outflow and
 every intermediate buyer's spending. -/
@@ -1144,232 +1155,80 @@ private theorem exists_shift_along_resChain {E : G → I → Prop} {a : G → �
   classical
   obtain ⟨path, hnodup, hhead, hlast, harcs⟩ := exists_nodup_list_of_reflTransGen hreach
   have hne_ji : j ≠ i := fun h => lt_irrefl _ (h ▸ hsurp)
-  let w : I × I → G := fun e =>
-    if h : ∃ g : G, 0 < f g e.1 ∧ E g e.2 then h.choose else
-      (show Nonempty G from by
-        have hne_arcs := List.consecutivePairs_ne_nil_of_head?_ne_getLast? hne_ji hhead hlast
-        rcases hpa : path.consecutivePairs with _ | ⟨e₀, _⟩
-        · exact absurd hpa hne_arcs
-        · obtain ⟨g₀, -, -⟩ := harcs e₀ (by rw [hpa]; exact List.mem_cons_self)
-          exact ⟨g₀⟩).some
-  have hw_spec : ∀ e ∈ path.consecutivePairs, 0 < f (w e) e.1 ∧ E (w e) e.2 := by
-    intro e he
-    have hex : ∃ g : G, 0 < f g e.1 ∧ E g e.2 := harcs e he
-    simp only [w, hex, ↓reduceDIte]
-    exact hex.choose_spec
-  let d : G → I → ℝ := fun g x =>
-    ((path.consecutivePairs).map fun e =>
-      if w e = g then (if x = e.2 then (1 : ℝ) else 0) - (if x = e.1 then 1 else 0) else 0).sum
-  have hd_good (g : G) : ∑ x : I, d g x = 0 := by
-    have hswap : ∀ L : List (I × I),
-        ∑ x : I, (L.map fun e =>
-          if w e = g then (if x = e.2 then (1 : ℝ) else 0) - (if x = e.1 then 1 else 0) else 0).sum
-        = 0 := by
-      intro L
-      induction L with
-      | nil => simp
-      | cons e es ih =>
-        simp only [List.map_cons, List.sum_cons, Finset.sum_add_distrib, ih, add_zero]
-        split_ifs
-        · simp [Finset.sum_sub_distrib]
-        · simp
-    exact hswap (path.consecutivePairs)
-  have hd_buyer (x : I) : ∑ g : G, d g x =
-      (if x = i then (1 : ℝ) else 0) - (if x = j then 1 else 0) := by
-    have hsum_g : ∀ L : List (I × I),
-        ∑ g : G, (L.map fun e =>
-          if w e = g then (if x = e.2 then (1 : ℝ) else 0) - (if x = e.1 then 1 else 0) else 0).sum
-        = (L.map fun e =>
-          (if x = e.2 then (1 : ℝ) else 0) - (if x = e.1 then 1 else 0)).sum := by
-      intro L
-      induction L with
-      | nil => simp
-      | cons e es ih =>
-        simp only [List.map_cons, List.sum_cons, Finset.sum_add_distrib, ih]
-        congr 1
-        rw [Finset.sum_eq_single (w e) (fun g _ hg => by simp [hg.symm]) (by simp)]
-        simp
-    rw [hsum_g]
-    have htele : ∀ (L : List I) (a₀ b₀ : I), L.head? = some a₀ → L.getLast? = some b₀ →
-        ((L.consecutivePairs).map fun e =>
-          (if x = e.2 then (1 : ℝ) else 0) - (if x = e.1 then 1 else 0)).sum =
-        (if x = b₀ then (1 : ℝ) else 0) - (if x = a₀ then 1 else 0) := by
-      intro L
-      induction L with
-      | nil => intro _ _ h; simp at h
-      | cons u rest ih =>
-        intro a₀ b₀ hh hl
-        simp only [List.head?_cons, Option.some.injEq] at hh
-        subst hh
-        cases rest with
-        | nil =>
-          simp only [List.getLast?_singleton, Option.some.injEq] at hl
-          subst hl
-          simp [List.consecutivePairs_singleton]
-        | cons v tl =>
-          have hl' : (v :: tl).getLast? = some b₀ := by simpa using hl
-          rw [List.consecutivePairs_cons_cons, List.map_cons, List.sum_cons, ih v b₀ rfl hl']
-          ring
-    exact htele path j i hhead hlast
-  have hcard_fst (x : I) : ((path.consecutivePairs).filter fun e => e.1 = x).length ≤ 1 := by
-    have hnodup_fst : ((path.consecutivePairs).map Prod.fst).Nodup :=
-      hnodup.sublist (List.map_fst_consecutivePairs path ▸ List.dropLast_sublist path)
-    have hcount := List.nodup_iff_count_le_one.mp hnodup_fst x
-    rw [List.count_eq_length_filter, List.filter_map, List.length_map] at hcount
-    simpa only [Function.comp_def, Bool.beq_eq_decide_eq] using hcount
-  have hd_pos_edge : ∀ g x, 0 < d g x → E g x := by
-    intro g x hpos
-    by_contra hnotE
-    have hle : d g x ≤ 0 := by
-      have hterm : ∀ e ∈ path.consecutivePairs,
-          (if w e = g then (if x = e.2 then (1 : ℝ) else 0) - (if x = e.1 then 1 else 0) else 0)
-            ≤ 0 := by
-        intro e he
-        by_cases hwg : w e = g
-        · by_cases hx2 : x = e.2
-          · exfalso; exact hnotE (hwg ▸ hx2 ▸ (hw_spec e he).2)
-          · split_ifs <;> linarith
-        · simp [hwg]
-      have hlist : ∀ L : List (I × I), (∀ e ∈ L,
-          (if w e = g then (if x = e.2 then (1 : ℝ) else 0) - (if x = e.1 then 1 else 0) else 0)
-            ≤ 0) →
-          (L.map fun e =>
-            if w e = g then
-              (if x = e.2 then (1 : ℝ) else 0) - (if x = e.1 then 1 else 0)
-            else 0).sum ≤ 0 := by
-        intro L
-        induction L with
-        | nil => intro _; simp
-        | cons e es ih =>
-          intro h
-          simp only [List.map_cons, List.sum_cons]
-          linarith [h e List.mem_cons_self, ih fun e' he' => h e' (List.mem_cons_of_mem _ he')]
-      exact hlist _ hterm
+  set L := path.consecutivePairs
+  -- Route each arc `(u, v)` of the chain through a good `w (u, v)` paid by `u` and adjacent to `v`.
+  obtain ⟨g₀⟩ : Nonempty G := by
+    rcases hreach.cases_head with rfl | ⟨_, ⟨g₀, -⟩, -⟩
+    exacts [absurd rfl hne_ji, ⟨g₀⟩]
+  have hw : ∀ e : I × I, ∃ g, e ∈ L → 0 < f g e.1 ∧ E g e.2 := fun e =>
+    if he : e ∈ L then (harcs e he).imp fun _ h _ => h else ⟨g₀, fun h => absurd h he⟩
+  choose w hw using hw
+  -- A buyer has at most one out-arc on the chain.
+  have hsucc {x v v' : I} (h : (x, v) ∈ L) (h' : (x, v') ∈ L) : v = v' :=
+    congrArg Prod.snd (List.inj_on_of_nodup_map (f := Prod.fst)
+      (hnodup.sublist (List.map_fst_consecutivePairs path ▸ List.dropLast_sublist path)) h h' rfl)
+  -- `d g x`: arcs into `x` minus arcs out of `x` routed through `g`.
+  let arc (g : G) (u v : I) : ℝ := if (u, v) ∈ L ∧ w (u, v) = g then 1 else 0
+  let d (g : G) (x : I) : ℝ := ∑ v, arc g v x - ∑ v, arc g x v
+  have hd_good (g : G) : ∑ x, d g x = 0 := by
+    simp only [d, Finset.sum_sub_distrib]
+    rw [Finset.sum_comm, sub_self]
+  have hd_buyer (x : I) : ∑ g, d g x = (if i = x then 1 else 0) - (if j = x then 1 else 0) := by
+    have harc (u v : I) : ∑ g, arc g u v = if (u, v) ∈ L then 1 else 0 := by
+      by_cases h : (u, v) ∈ L <;> simp [arc, h]
+    have h := sum_pathArcs_sign_real hnodup hhead hlast x
+    simp only [d, Finset.sum_sub_distrib] at h ⊢
+    rw [Finset.sum_comm, Finset.sum_comm (f := fun g v => arc g x v)]
+    simp only [harc]
     linarith
-  have hd_neg_lower : ∀ g x, d g x < 0 → -1 ≤ d g x ∧ 0 < f g x := by
-    intro g x hneg
-    have hex : ∃ e ∈ path.consecutivePairs, w e = g ∧ e.1 = x := by
-      by_contra hall
-      push Not at hall
-      have hge : 0 ≤ d g x := by
-        have hlist : ∀ L : List (I × I), (∀ e ∈ L, w e = g → e.1 ≠ x) →
-            0 ≤ (L.map fun e =>
-              if w e = g then (if x = e.2 then (1 : ℝ) else 0) - (if x = e.1 then 1 else 0)
-              else 0).sum := by
-          intro L
-          induction L with
-          | nil => intro _; simp
-          | cons e es ih =>
-            intro h
-            simp only [List.map_cons, List.sum_cons]
-            have h0 : 0 ≤ if w e = g then
-                (if x = e.2 then (1 : ℝ) else 0) - (if x = e.1 then 1 else 0) else 0 := by
-              by_cases hwg : w e = g
-              · have hne1 : x ≠ e.1 := (h e List.mem_cons_self hwg).symm
-                simp only [hwg, hne1, ↓reduceIte, sub_zero]
-                split_ifs <;> linarith
-              · simp [hwg]
-            linarith [ih fun e' he' => h e' (List.mem_cons_of_mem _ he')]
-        exact hlist _ hall
-      linarith
-    obtain ⟨e₀, he₀, hwg₀, hfst₀⟩ := hex
-    refine ⟨?_, hwg₀ ▸ hfst₀ ▸ (hw_spec e₀ he₀).1⟩
-    have hlb : ∀ L : List (I × I),
-        -((L.filter fun e => e.1 = x).length : ℝ) ≤
-        (L.map fun e =>
-          if w e = g then
-            (if x = e.2 then (1 : ℝ) else 0) - (if x = e.1 then 1 else 0)
-          else 0).sum := by
-      intro L
-      induction L with
-      | nil => simp
-      | cons e es ih =>
-        simp only [List.filter_cons, List.map_cons, List.sum_cons]
-        by_cases h1 : e.1 = x
-        · simp only [h1, decide_true, ↓reduceIte, List.length_cons, Nat.cast_add, Nat.cast_one]
-          have hterm : (-1 : ℝ) ≤ if w e = g then
-              (if x = e.2 then (1 : ℝ) else 0) - 1 else 0 := by
-            split_ifs <;> linarith
-          linarith
-        · simp only [h1, decide_false, Bool.false_eq_true, ↓reduceIte]
-          have hterm : (0 : ℝ) ≤ if w e = g then
-              (if x = e.2 then (1 : ℝ) else 0) - (if x = e.1 then 1 else 0) else 0 := by
-            have hne1 : x ≠ e.1 := fun h => h1 h.symm
-            simp only [hne1, ↓reduceIte, sub_zero]
-            split_ifs <;> linarith
-          linarith
-    have hcard_r : (((path.consecutivePairs).filter fun e => e.1 = x).length : ℝ) ≤ 1 := by
-      exact_mod_cast hcard_fst x
-    linarith [hlb (path.consecutivePairs)]
-  let negPairs : Finset (G × I) := Finset.univ.filter fun p => d p.1 p.2 < 0
-  have hneg_pos : ∀ p ∈ negPairs, 0 < f p.1 p.2 := fun p hp =>
-    (hd_neg_lower p.1 p.2 (Finset.mem_filter.1 hp).2).2
+  -- The step size: at most half the surplus gap and at most the flow on any chain arc.
   set γj : ℝ := b j - ∑ g, f g j
   set γi : ℝ := b i - ∑ g, f g i
-  set gap : ℝ := (γi - γj) / 2
-  have hgap_pos : 0 < gap := half_pos (sub_pos.2 hsurp)
-  let ε : ℝ := if h : negPairs.Nonempty then
-    min gap (negPairs.inf' h fun p => f p.1 p.2) else gap
-  have hε_pos : 0 < ε := by
-    dsimp only [ε]
-    split_ifs with h
-    · refine lt_min hgap_pos ?_
-      rw [Finset.lt_inf'_iff]
-      exact hneg_pos
-    · exact hgap_pos
-  have hε_le_gap : ε ≤ gap := by
-    dsimp only [ε]
-    split_ifs
-    · exact min_le_left _ _
-    · exact le_rfl
-  have hε_le_f : ∀ g x, d g x < 0 → ε ≤ f g x := by
-    intro g x hneg
-    have hmem : (g, x) ∈ negPairs := Finset.mem_filter.2 ⟨Finset.mem_univ _, hneg⟩
-    have hne : negPairs.Nonempty := ⟨(g, x), hmem⟩
-    dsimp only [ε]
-    rw [dite_eq_left hne]
-    exact (min_le_right _ _).trans (Finset.inf'_le (fun p : G × I => f p.1 p.2) hmem)
+  have hL_ne : L.toFinset.Nonempty := List.toFinset_nonempty_iff _ |>.2
+    (List.consecutivePairs_ne_nil_of_head?_ne_getLast? hne_ji hhead hlast)
+  let ε : ℝ := min ((γi - γj) / 2) (L.toFinset.inf' hL_ne fun e => f (w e) e.1)
+  have hε_pos : 0 < ε := lt_min (half_pos (sub_pos.2 hsurp))
+    ((Finset.lt_inf'_iff _).2 fun e he => (hw e (List.mem_toFinset.1 he)).1)
+  have hε_le_gap : ε ≤ (γi - γj) / 2 := min_le_left _ _
+  have harc_nn (g : G) (x : I) : 0 ≤ ε * ∑ v, arc g v x ∧ 0 ≤ ε * ∑ v, arc g x v := by
+    constructor <;> exact mul_nonneg hε_pos.le
+      (Finset.sum_nonneg fun v _ => by dsimp only [arc]; split_ifs <;> simp)
+  have hout (g : G) (x : I) : ε * ∑ v, arc g x v ≤ f g x := by
+    by_cases h : ∃ v, (x, v) ∈ L ∧ w (x, v) = g
+    · obtain ⟨v, hv, rfl⟩ := h
+      rw [Finset.sum_eq_single v (fun v' _ hv' => ite_eq_right_iff.2 fun h' => absurd
+        (hsucc h'.1 hv) hv') (by simp)]
+      have hε : ε ≤ f (w (x, v)) x :=
+        (min_le_right _ _).trans (Finset.inf'_le (fun e => f (w e) e.1) (List.mem_toFinset.2 hv))
+      simpa [arc, hv] using hε
+    · rw [Finset.sum_eq_zero fun v _ => ite_eq_right_iff.2 fun h' => absurd ⟨v, h'⟩ h, mul_zero]
+      exact hf.1 g x
   let f' : G → I → ℝ := fun g x => f g x + ε * d g x
-  have hf'_nn : ∀ g x, 0 ≤ f' g x := by
-    intro g x
-    dsimp only [f']
-    by_cases hneg : d g x < 0
-    · have hlb := (hd_neg_lower g x hneg).1
-      have hle := hε_le_f g x hneg
-      nlinarith
-    · push Not at hneg
-      linarith [hf.1 g x, mul_nonneg hε_pos.le hneg]
+  have hf'_nn (g : G) (x : I) : 0 ≤ f' g x := by
+    simp only [f', d, mul_sub]
+    linarith [hout g x, (harc_nn g x).1]
   have hf'_supp : ∀ g x, 0 < f' g x → g ∈ Finset.univ ∧ x ∈ Finset.univ ∧ E g x := by
-    intro g x hpos
-    refine ⟨Finset.mem_univ _, Finset.mem_univ _, ?_⟩
-    dsimp only [f'] at hpos
-    by_cases hfg : 0 < f g x
+    refine fun g x hpos => ⟨Finset.mem_univ _, Finset.mem_univ _, ?_⟩
+    rcases (hf.1 g x).lt_or_eq with hfg | hfg
     · exact (hf.2.1 g x hfg).2.2
-    · have hfg0 : f g x = 0 := le_antisymm (not_lt.1 hfg) (hf.1 g x)
-      rw [hfg0, zero_add] at hpos
-      exact hd_pos_edge g x (pos_of_mul_pos_right hpos hε_pos.le)
+    by_contra hE
+    have hin : ∑ v, arc g v x = 0 :=
+      Finset.sum_eq_zero fun v _ => ite_eq_right_iff.2 fun h => absurd (h.2 ▸ (hw _ h.1).2) hE
+    simp only [f', d, hin, ← hfg] at hpos
+    linarith [(harc_nn g x).2]
   have hf'_good : ∀ g ∈ (Finset.univ : Finset G), ∑ x ∈ Finset.univ, f' g x ≤ a g := by
-    intro g _
+    intro g hg
     simp only [f', Finset.sum_add_distrib, ← Finset.mul_sum, hd_good g, mul_zero, add_zero]
-    exact hf.2.2.1 g (Finset.mem_univ g)
+    exact hf.2.2.1 g hg
   have hf'_sum (x : I) : ∑ g : G, f' g x =
-      (∑ g : G, f g x) + ε * ((if x = i then 1 else 0) - (if x = j then 1 else 0)) := by
+      (∑ g : G, f g x) + ε * ((if i = x then 1 else 0) - (if j = x then 1 else 0)) := by
     simp only [f', Finset.sum_add_distrib, ← Finset.mul_sum, hd_buyer x]
   have hf'_buyer : ∀ x ∈ (Finset.univ : Finset I), ∑ g ∈ Finset.univ, f' g x ≤ b x := by
-    intro x _
+    intro x hx
+    have hj := hf.2.2.2 j (Finset.mem_univ j)
+    have hx := hf.2.2.2 x hx
     rw [hf'_sum x]
-    by_cases hxi : x = i
-    · subst hxi
-      simp only [↓reduceIte, hne_ji.symm, sub_zero, mul_one]
-      have hgj_nn : 0 ≤ γj := sub_nonneg.2 (hf.2.2.2 j (Finset.mem_univ j))
-      dsimp only [γj, γi, gap] at hgj_nn hε_le_gap
-      linarith
-    · by_cases hxj : x = j
-      · subst hxj
-        simp only [hne_ji, ↓reduceIte, zero_sub, mul_neg, mul_one]
-        linarith [hf.2.2.2 x (Finset.mem_univ x), hε_pos]
-      · simp only [hxi, hxj, ↓reduceIte, sub_self, mul_zero, add_zero]
-        exact hf.2.2.2 x (Finset.mem_univ x)
+    split_ifs <;> subst_vars <;> first | exact absurd rfl hne_ji | linarith
   refine ⟨f', ⟨hf'_nn, hf'_supp, hf'_good, hf'_buyer⟩, ?_⟩
   have hdiff : (∑ x : I, (b x - ∑ g, f' g x) ^ 2) - ∑ x : I, (b x - ∑ g, f g x) ^ 2 =
       ((γj + ε) ^ 2 - γj ^ 2) + ((γi - ε) ^ 2 - γi ^ 2) := by
@@ -1378,12 +1237,8 @@ private theorem exists_shift_along_resChain {E : G → I → Prop} {a : G → �
         γj, γi]
       ring
     · intro x hx
-      simp only [hf'_sum, hx.1, hx.2, ↓reduceIte, sub_self, mul_zero, add_zero, sub_self]
-  have hlt_diff : ((γj + ε) ^ 2 - γj ^ 2) + ((γi - ε) ^ 2 - γi ^ 2) < 0 := by
-    have hsurp' : γj < γi := hsurp
-    dsimp only [gap] at hε_le_gap
-    nlinarith
-  linarith
+      simp only [hf'_sum, Ne.symm hx.1, Ne.symm hx.2, ↓reduceIte, sub_self, mul_zero, add_zero]
+  nlinarith
 
 /-- Every balanced flow in `N(p)` is a maximum flow in `N(p)` ([Vazirani2007], Section 5.7,
 p. 112). -/
@@ -1457,24 +1312,8 @@ theorem IsBalancedFlow.isMaxEqualityFlow {M : LinearFisherMarket I G} {p : G →
       (if v = .source then (1 : ℝ) else 0) - (if v = .sink then 1 else 0) := by
     rw [realNetOut, ← Finset.sum_sub_distrib]
     simp_rw [hd_antisym]
-    have hZ := sum_pathArcs_sign hnodup hhead hlast v
-    have hR : (∑ w : FlowVertex I G,
-        ((if (v, w) ∈ path.consecutivePairs then (1 : ℝ) else 0) -
-          (if (w, v) ∈ path.consecutivePairs then 1 else 0))) =
-        ((∑ w : FlowVertex I G,
-          ((if (v, w) ∈ path.consecutivePairs then (1 : ℤ) else 0) -
-            (if (w, v) ∈ path.consecutivePairs then 1 else 0)) : ℤ) : ℝ) := by
-      push_cast
-      refine Finset.sum_congr rfl fun w _ => ?_
-      split_ifs <;> simp
-    rw [hR, hZ]
-    by_cases hs : v = .source
-    · subst hs; simp
-    · by_cases ht : v = .sink
-      · subst ht; simp
-      · have hs' : FlowVertex.source ≠ v := Ne.symm hs
-        have ht' : FlowVertex.sink ≠ v := Ne.symm ht
-        simp [hs, ht, hs', ht']
+    simp only [sum_pathArcs_sign_real hnodup hhead hlast v, @eq_comm _ FlowVertex.source,
+      @eq_comm _ FlowVertex.sink]
   let margin : FlowVertex I G × FlowVertex I G → ℝ := fun e =>
     if F e < W e.1 e.2 then W e.1 e.2 - F e else F (e.2, e.1)
   have hmargin_pos : ∀ e ∈ path.consecutivePairs, 0 < margin e := by

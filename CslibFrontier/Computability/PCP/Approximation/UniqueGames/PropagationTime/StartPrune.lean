@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Layout
 import all CslibFrontier.Computability.PCP.Approximation.UniqueGames.Propagation
 import CslibFrontier.Computability.WordRAM.CountingLoop
-import Mathlib.Data.List.GetD
 
 /-!
 # Seed initialization (`startCode`) and candidate pruning (`pruneCode`)
@@ -94,7 +93,7 @@ def pruneCode : Code .standard 34 := ram[
 /-- Specification for `startCode`. -/
 theorem startCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fin L))
     (x : Data 34) (s : ℕ) (hT : TableStateAt g S x) (hs_reg : x.regs rSrc = s)
-    (hs : s < slots g) (hnone : S.get s = none) (hw : Fits w (wordBound g)) :
+    (hs : s < slots g) (hw : Fits w (wordBound g)) :
     ∃ y, ExecWithin w startCode x y (7 * L + 12) ∧
       StateAt g (start S s) y ∧ y.regs rOuterIdx = x.regs rOuterIdx := by
   have hcb := tabRow_hi_le_candBase (g := g) hs
@@ -156,13 +155,16 @@ theorem startCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fin
         y.mem = Function.update (Function.update x2.mem (visBase g + s) 1) (stackBase g) s := by
     wram_exec [startPost, hc2.zero, hc2.one, hc2.visB, hc2.stackB, hs2]
     exact ⟨by wram_simp [hc2], by wram_simp, by wram_simp, by wram_simp [hidx2], by wram_simp⟩
-  have hfr_low : ∀ a < visBase g, y.mem a = x.mem a := fun a ha => by
-    rw [hym, Function.update_of_ne (by wram_omega), Function.update_of_ne (by omega)]
-    exact hfr2 a (by wram_omega) (by wram_omega)
   refine ⟨y, (hx1.seq (hx2.seq hx3)).mono (by omega), ?_, hidx3⟩
-  refine ⟨⟨hc3, hT.inp.frame (fun a ha => hfr_low a (by wram_omega)),
-      hT.bkt.frame hfr_low, by simp only [start, List.length_set, hT.len_table], fun v hv hvn => ?_,
-      fun v hv fn hvf => ?_⟩,
+  refine ⟨hT.set_slot hs hc3 rfl nofun (fun _ h => by
+      cases h
+      refine ⟨by rw [hym, Function.update_of_ne (by wram_omega), Function.update_self],
+        fun a ha => ?_⟩
+      rw [hym, Function.update_of_ne (by wram_omega), Function.update_of_ne (by wram_omega)]
+      exact htab2 a ha)
+      fun a ha hrow hvis => by
+        rw [hym, Function.update_of_ne (by wram_omega), Function.update_of_ne hvis]
+        exact hfr2 a hrow (by omega),
     potential_start hT.len_table (hT.len_table ▸ hs),
     fun a ha => by
       rw [hym, Function.update_of_ne (by wram_omega),
@@ -172,31 +174,6 @@ theorem startCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fin
     by simp only [start, List.reverse_singleton, holdsList_cons_iff, holdsList_nil, and_true, hym,
       Function.update_self],
     hcmp3, Nat.zero_le _, fun _ h => by simp only [start, List.not_mem_nil] at h, holdsList_nil _ _⟩
-  · have hvs : v ≠ s := fun heq =>
-      nomatch (heq ▸ hvn).symm.trans (List.getD_set_self (hT.len_table ▸ hs))
-    rw [hym, Function.update_of_ne (by wram_omega), Function.update_of_ne (by omega),
-      hfr2 _ (by wram_omega) (by wram_omega)]
-    exact hT.vis_none v hv
-      (by rwa [show (start S s).get v = S.get v from List.getD_set_ne hvs.symm] at hvn)
-  · by_cases hvs : v = s
-    · subst hvs
-      rw [show (start S v).get v = some id from List.getD_set_self (hT.len_table ▸ hs)] at hvf
-      cases hvf
-      exact ⟨by rw [hym, Function.update_of_ne (by wram_omega), Function.update_self],
-        fun a ha => by
-          rw [hym, Function.update_of_ne (by wram_omega), Function.update_of_ne (by wram_omega)]
-          exact htab2 a ha⟩
-    · obtain ⟨hv1, hvtab⟩ := hT.vis_some v hv fn
-        (by rwa [show (start S s).get v = S.get v from List.getD_set_ne (Ne.symm hvs)] at hvf)
-      have hv_cb := tabRow_hi_le_candBase (g := g) hv
-      exact ⟨by
-          rw [hym, Function.update_of_ne (by wram_omega), Function.update_of_ne (by omega),
-            hfr2 _ (by wram_omega) (by wram_omega)]
-          exact hv1,
-        fun a ha => by
-          rw [hym, Function.update_of_ne (by wram_omega), Function.update_of_ne (by wram_omega),
-            hfr2 _ (not_in_tabRow hvs ha) (by omega)]
-          exact hvtab a ha⟩
 
 /-- Specification for `pruneCode`. -/
 theorem pruneCode_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fin L))

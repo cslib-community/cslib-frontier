@@ -49,6 +49,8 @@ frame/transition lemmas, and shared edge-header / row-pointer subroutines (`edge
 
 * `Cslib.Complexity.UniqueGames.Propagation.inputAt_init`: `Data.init (encode g)` satisfies
   `InputAt g` with zeroed cells from `headBase g` upward.
+* `Cslib.Complexity.UniqueGames.Propagation.TableStateAt.set_slot`: invariant preservation across
+  storing one slot's table.
 * `Cslib.Complexity.UniqueGames.Propagation.StateAt.push_slot`,
   `Cslib.Complexity.UniqueGames.Propagation.StateAt.frame_inv`: invariant preservation across slot
   pushes and scratch-inversion writes.
@@ -531,6 +533,39 @@ theorem TableStateAt.of_eq {L : ℕ} {g : Graph (Fin L → Fin L)} {S : State (F
     TableStateAt g S y :=
   h.frame hc rfl (tabBase g + slots g * L) le_rfl fun _ _ => congrFun hm _
 
+/-- Transport `TableStateAt` across storing the entry `o` at slot `v`: the visited flag of `v`, and
+its row when `o = some f`, hold the new entry, and memory below `candBase g` is otherwise
+unchanged. -/
+theorem TableStateAt.set_slot {L : ℕ} {g : Graph (Fin L → Fin L)} {S S' : State (Fin L)}
+    {x y : Data 34} {v : ℕ} {o : Option (Fin L → Fin L)} (h : TableStateAt g S x)
+    (hv : v < slots g) (hc : ConstRegs g y) (htab : S'.table = S.table.set v o)
+    (hnone : o = none → y.mem (visBase g + v) = 0)
+    (hsome : ∀ f, o = some f → y.mem (visBase g + v) = 1 ∧
+      ∀ a (ha : a < L), y.mem (tabBase g + v * L + a) = (f ⟨a, ha⟩).val)
+    (hfr : ∀ a < candBase g, ¬(tabBase g + v * L ≤ a ∧ a < tabBase g + v * L + L) →
+      a ≠ visBase g + v → y.mem a = x.mem a) :
+    TableStateAt g S' y := by
+  have hlen := h.len_table
+  have hget_v : S'.get v = o := by
+    simp only [State.get, htab, List.getD_set_self (hlen ▸ hv)]
+  have hget (u : ℕ) (hu : u ≠ v) : S'.get u = S.get u := by
+    simp only [State.get, htab, List.getD_set_ne (Ne.symm hu)]
+  have hlow (a : ℕ) (ha : a < visBase g) : y.mem a = x.mem a :=
+    hfr a (by wram_omega) (by wram_omega) (by omega)
+  refine ⟨hc, h.inp.frame fun a ha => hlow a (by wram_omega), h.bkt.frame hlow,
+    by rw [htab, List.length_set, hlen], fun u hu hun => ?_, fun u hu f huf => ?_⟩ <;>
+    by_cases huv : u = v
+  · subst huv
+    exact hnone (hget_v.symm.trans hun)
+  · rw [hfr _ (by wram_omega) (by wram_omega) (by omega)]
+    exact h.vis_none u hu (hget u huv ▸ hun)
+  · subst huv
+    exact hsome f (hget_v.symm.trans huf)
+  · obtain ⟨hu1, hutab⟩ := h.vis_some u hu f (hget u huv ▸ huf)
+    have := tabRow_hi_le_candBase (g := g) hu
+    exact ⟨by rw [hfr _ (by wram_omega) (by wram_omega) (by omega)]; exact hu1, fun a ha => by
+      rw [hfr _ (by wram_omega) (not_in_tabRow huv ha) (by wram_omega)]; exact hutab a ha⟩
+
 /-- Transport `StateAt` across scratch-register updates that preserve `rStackLen`, `rCompLen`,
 and memory. -/
 theorem StateAt.of_eq {L : ℕ} {g : Graph (Fin L → Fin L)} {S : State (Fin L)}
@@ -575,49 +610,17 @@ theorem StateAt.push_slot {L : ℕ} {g : Graph (Fin L → Fin L)} {S : State (Fi
     have hpot : S.potential ≤ slots g := hS.pot_le
     unfold State.potential at hpot
     omega
-  have hfr_low : ∀ a < visBase g, y.mem a = x.mem a := fun a ha =>
-    hframe a (by wram_omega) (by omega) (by wram_omega)
-  refine ⟨⟨hc, hS.inp.frame (fun a ha => hfr_low a (by wram_omega)),
-      hS.bkt.frame hfr_low, length_push S u f ▸ hS.len_table, fun v hv hvn => ?_,
-      fun v hv fn hvf => ?_⟩,
+  refine ⟨hS.toTableStateAt.set_slot hu hc rfl nofun (fun _ h => by cases h; exact ⟨hvis, hrow⟩)
+      fun a _ hrow hvis => hframe a hrow hvis (by wram_omega),
     (step_push (hS.len_table ▸ hu) hnone f).potential_le.trans hS.pot_le,
-    fun a ha => ?_, by simpa only [push, List.length_cons] using hstk_len,
+    fun a ha => (hframe _ (by omega) (by wram_omega) (by wram_omega)).trans (hS.cand_mem a ha),
+    by simpa only [push, List.length_cons] using hstk_len,
     fun v hv => (List.mem_cons.mp hv).elim (fun h => h ▸ hu) (hS.stack_lt v),
     by simpa only [push, List.reverse_cons] using hstk_mem, hcmp_len, hS.comp_le, hS.comp_lt,
     hS.comp_mem.frame fun a _ ha2 => by
       have hcl := hS.comp_le
       rw [List.length_reverse] at ha2
-      exact hframe a
-        (by wram_omega)
-        (by wram_omega)
-        (by wram_omega)⟩
-  · have hne : u ≠ v := by
-      rintro rfl
-      rw [get_push_self (hS.len_table ▸ hu)] at hvn
-      nomatch hvn
-    rw [get_push_ne S hne] at hvn
-    exact (hframe _
-      (by wram_omega)
-      (by omega)
-      (by wram_omega)).trans (hS.vis_none v hv hvn)
-  · by_cases huv : u = v
-    · subst huv
-      rw [get_push_self (hS.len_table ▸ hu)] at hvf
-      cases hvf
-      exact ⟨hvis, hrow⟩
-    · rw [get_push_ne S huv] at hvf
-      obtain ⟨hv1, hvtab⟩ := hS.vis_some v hv fn hvf
-      refine ⟨(hframe _
-          (by wram_omega)
-          (by omega)
-          (by wram_omega)).trans hv1, fun a ha => ?_⟩
-      have := tabRow_hi_le_candBase (g := g) hv
-      exact (hframe _ (not_in_tabRow (Ne.symm huv) ha)
-        (by wram_omega)
-        (by wram_omega)).trans (hvtab a ha)
-  · exact (hframe _ (by omega)
-      (by wram_omega)
-      (by wram_omega)).trans (hS.cand_mem a ha)
+      exact hframe a (by wram_omega) (by wram_omega) (by wram_omega)⟩
 
 /-- Load visited flags `vis[rSrc]` and `vis[rDst]` into `rTmp1` and `rTmp2`. -/
 def edgeVisLoad : Code .standard 34 := ram[
