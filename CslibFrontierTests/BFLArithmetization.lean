@@ -295,21 +295,21 @@ example :
     ∃ (k : ℕ) (State : Type) (_ : Fintype State) (_ : DecidableEq State)
       (tm : MultiTapeTM k Bool State) (n T : NEXPBoundedAcceptanceInstance → ℕ),
       ComputableInPolyTime (fun a =>
-        Tableau.Decoder.decoderCode tm (frame (encNEXPBoundedAcceptanceInstance a), n a, T a))
+        Tableau.Decoder.decoderCode tm (delimit (encNEXPBoundedAcceptanceInstance a), n a, T a))
         encNEXPBoundedAcceptanceInstance encCode ∧
       ComputableInPolyTime (fun a => Tableau.clauseBits k State (T a))
         encNEXPBoundedAcceptanceInstance encUnary ∧
       ComputableInPolyTime (fun a => Tableau.labelBits k State (T a))
         encNEXPBoundedAcceptanceInstance encUnary ∧
-      (Tableau.succinctCNF tm (frame (encNEXPBoundedAcceptanceInstance aAcc))
+      (Tableau.succinctCNF tm (delimit (encNEXPBoundedAcceptanceInstance aAcc))
           (n aAcc) (T aAcc)).Satisfiable ∧
-      ¬ (Tableau.succinctCNF tm (frame (encNEXPBoundedAcceptanceInstance aRej))
+      ¬ (Tableau.succinctCNF tm (delimit (encNEXPBoundedAcceptanceInstance aRej))
           (n aRej) (T aRej)).Satisfiable ∧
       (∃ cAcc : Circuit signature (Tableau.clauseBits k State (T aAcc))
           (3 * (Tableau.labelBits k State (T aAcc) + 1)),
         cAcc.size ≤ Tableau.Decoder.sizeConst tm *
           (Tableau.colBits (T aAcc) + Tableau.timeBits (T aAcc) +
-            (frame (encNEXPBoundedAcceptanceInstance aAcc)).length + 1)) := by
+            (delimit (encNEXPBoundedAcceptanceInstance aAcc)).length + 1)) := by
   dsimp only
   obtain ⟨k, State, hfin, hdecEq, tm, n, T, hcode, hQ, hL, hmem⟩ :=
     exists_succinctDecoder_of_mem_NEXP NEXPBoundedAcceptance.mem_NEXP
@@ -326,12 +326,12 @@ example :
     ∃ (k : ℕ) (State : Type) (_ : Fintype State) (_ : DecidableEq State)
       (tm : MultiTapeTM k Bool State) (n T : NEXPBoundedAcceptanceInstance → ℕ),
       ComputableInPolyTime (fun a =>
-        Tableau.Decoder.decoderCode tm (frame (encNEXPBoundedAcceptanceInstance a), n a, T a))
+        Tableau.Decoder.decoderCode tm (delimit (encNEXPBoundedAcceptanceInstance a), n a, T a))
         encNEXPBoundedAcceptanceInstance encCode ∧
       (∃ cAcc : Circuit signature (Tableau.clauseBits k State (T ⟨acceptDesc, [true], 1⟩))
           (3 * (Tableau.labelBits k State (T ⟨acceptDesc, [true], 1⟩) + 1)),
         (SuccinctVerifier.toCNF cAcc).Satisfiable) ∧
-      ¬ (Tableau.succinctCNF tm (frame (encNEXPBoundedAcceptanceInstance ⟨acceptDesc, [true], 0⟩))
+      ¬ (Tableau.succinctCNF tm (delimit (encNEXPBoundedAcceptanceInstance ⟨acceptDesc, [true], 0⟩))
           (n ⟨acceptDesc, [true], 0⟩) (T ⟨acceptDesc, [true], 0⟩)).Satisfiable := by
   obtain ⟨k, State, hfin, hdecEq, tm, n, T, hn_pt, hT_pt, -, hmem⟩ :=
     exists_succinctCNF_of_mem_NEXP NEXPBoundedAcceptance.mem_NEXP
@@ -341,11 +341,11 @@ example :
   obtain ⟨_, _, hsat_rej⟩ := hmem aRej
   obtain ⟨cAcc, _, _, hcAcc⟩ :=
     @Tableau.Decoder.exists_decoder k State hfin hdecEq tm
-      (frame (encNEXPBoundedAcceptanceInstance aAcc)) (n aAcc) (T aAcc) hlt_acc hlen_acc
+      (delimit (encNEXPBoundedAcceptanceInstance aAcc)) (n aAcc) (T aAcc) hlt_acc hlen_acc
   have henc : ComputableInPolyTime encNEXPBoundedAcceptanceInstance
       encNEXPBoundedAcceptanceInstance encBits := of_eq fun _ => rfl
   have hframe : ComputableInPolyTime
-      (fun a => frame (encNEXPBoundedAcceptanceInstance a))
+      (fun a => delimit (encNEXPBoundedAcceptanceInstance a))
       encNEXPBoundedAcceptanceInstance encBits := by fun_prop
   have harg := hframe.prod (hn_pt.prod hT_pt)
   refine ⟨k, State, hfin, hdecEq, tm, n, T,

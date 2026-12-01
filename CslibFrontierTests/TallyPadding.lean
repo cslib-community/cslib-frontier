@@ -21,13 +21,13 @@ example {α : Type} (enc : α ↪ List Bool)
 
 -- The encoder and decoder are inverse on exponentially padded words.
 example (u : List Bool) (m : ℕ) (hm : 2 ^ u.length ≤ m) :
-    tallyDecode (tallyEncode (frame u ++ List.replicate m true)) =
-      frame u ++ List.replicate m true := by
-  rw [tallyEncode_frame_append hm, tallyDecode_pair_tallyCode]
+    tallyDecode (tallyEncode (delimit u ++ List.replicate m true)) =
+      delimit u ++ List.replicate m true := by
+  rw [tallyEncode_delimit_append hm, tallyDecode_pair_tallyCode]
 
 -- A concrete word: `[false]` padded with two ones.
-example : tallyEncode (frame [false] ++ List.replicate 2 true) = Nat.pair (tallyCode [false]) 2 :=
-  tallyEncode_frame_append (by norm_num)
+example : tallyEncode (delimit [false] ++ List.replicate 2 true) = Nat.pair (tallyCode [false]) 2 :=
+  tallyEncode_delimit_append (by norm_num)
 
 -- The tally problem of an `NP` problem is a tally language in `NP`.
 example (B : Set (List Bool)) (hB : B ∈ NP encBits) :

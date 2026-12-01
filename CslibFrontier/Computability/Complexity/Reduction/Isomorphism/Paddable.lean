@@ -134,13 +134,13 @@ theorem polyTimeInvertibleLengthIncreasingOneOneReducible (hA : Paddable encA A)
   obtain ⟨r, hr, hrBA⟩ := h
   obtain ⟨c, d, hcd⟩ := hunpad.polyBounded_length.exists_le
   let k : β → ℕ := fun b => c * ((encB b).length + 1) ^ d
-  let w : β → List Bool := fun b => frame (encB b) ++ List.replicate (k b) true
+  let w : β → List Bool := fun b => delimit (encB b) ++ List.replicate (k b) true
   have hk : ComputableInPolyTime k encB encUnary := by
     dsimp only [k]
     fun_prop
   have hw : ComputableInPolyTime w encB encBits :=
     ComputableInPolyTime.bitsAppend
-      (ComputableInPolyTime.frame.comp (ComputableInPolyTime.id'.of_enc_eq fun _ => rfl))
+      (ComputableInPolyTime.delimit.comp (ComputableInPolyTime.id'.of_enc_eq fun _ => rfl))
       (hk.of_enc_eq fun _ => rfl)
   refine ⟨fun b => pad (r b) (w b),
     ⟨fun a => D.decode (undelimit (unpad a)), hpad.comp (hr.prod hw),
@@ -152,7 +152,7 @@ theorem polyTimeInvertibleLengthIncreasingOneOneReducible (hA : Paddable encA A)
   have h1 : (w b).length ≤ c * ((encA (pad (r b) (w b))).length + 1) ^ d := by
     simpa only [encBits_apply, hdec] using hcd (pad (r b) (w b))
   have h2 : (w b).length = 2 * (encB b).length + 1 + k b := by
-    simp only [w, List.length_append, length_frame, List.length_replicate]
+    simp only [w, List.length_append, length_delimit, List.length_replicate]
   have h3 : c * ((encA (pad (r b) (w b))).length + 1) ^ d ≤ k b :=
     Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d)
   omega

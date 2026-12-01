@@ -171,7 +171,7 @@ lemma length_eTape_apply (t : Tape) (a : Option (Option ℕ) × SignType) :
   have := length_encIntUnary_sub_one_le h
   rcases w with _ | o <;> rcases m with _ | _ | _ <;>
     simp only [Tape.apply, Tape.move, Tape.write, Tape.read, Option.elim, eTape_apply,
-      length_encPair, encList_cons, List.length_append, length_frame, encOption_some,
+      length_encPair, encList_cons, List.length_append, length_delimit, encOption_some,
       List.length_cons, List.headD_cons, List.tail_cons] <;> omega
 
 /-- An integer's unary encoding is nonempty. Its natural home is the `Primitives` module, next to
@@ -198,7 +198,7 @@ lemma length_applyTapes (ts : List Tape) (as : List TapeAct) :
       have := ih as
       have := length_eTape_apply t a
       have := four_le_length_eTape t
-      simp only [applyTapes, encList_cons, List.length_append, length_frame] at *
+      simp only [applyTapes, encList_cons, List.length_append, length_delimit] at *
       omega
 
 /-- The symbol under the head is no longer than the work tape. -/
@@ -214,7 +214,7 @@ lemma length_encList_map_read_le (ts : List Tape) :
   | nil => simp
   | cons t ts ih =>
     have := length_eSym_read_le t
-    simp only [List.map_cons, encList_cons, List.length_append, length_frame] at *
+    simp only [List.map_cons, encList_cons, List.length_append, length_delimit] at *
     omega
 
 /-! ### All work tapes -/

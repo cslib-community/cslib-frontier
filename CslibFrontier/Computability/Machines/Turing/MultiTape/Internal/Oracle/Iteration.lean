@@ -150,7 +150,7 @@ theorem iterate_spec {initial : α → σ} {count : α → ℕ}
         have hnext' := ProbOracleComp.mem_support_of_mem oracle hnext
         obtain ⟨final, hfinal, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext'
         refine ⟨⟨final, by rw [Nat.sub_sub], hpreserve a n state hn hstate final hfinal⟩, ?_⟩
-        simp [encode, encPair_apply, frame]
+        simp [encode, encPair_apply, delimit]
       · rintro word ⟨state, rfl, hstate⟩
         have hlength := hencode (count a - count a, state)
         have hsize := hbound a (count a) state le_rfl hstate

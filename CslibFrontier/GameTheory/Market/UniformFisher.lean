@@ -654,28 +654,12 @@ theorem cutGoods_maxMinCut_eq_maxTightSet {M : UniformFisherMarket I G}
     exact hSStar_max T hT_tight
   · -- `mkCut S* (Γ_B(S*))` is a min-cut, hence `⊆ X`, giving `S* ⊆ cutGoods A X`.
     set Y := LinearFisherMarket.mkCut SStar (M.nbr B SStar)
-    have hcutG_Y : LinearFisherMarket.cutGoods A Y = SStar := by
-      ext g
-      simp only [LinearFisherMarket.cutGoods, Finset.mem_filter, Y,
-        LinearFisherMarket.good_mem_mkCut_iff, and_iff_right_iff_imp]
-      exact fun hg => hSStar_sub hg
-    have hcutB_Y : LinearFisherMarket.cutBuyers B Y = M.nbr B SStar := by
-      ext i
-      simp only [LinearFisherMarket.cutBuyers, Finset.mem_filter, Y,
-        LinearFisherMarket.buyer_mem_mkCut_iff, and_iff_right_iff_imp]
-      exact fun hi => M.nbr_subset B SStar hi
-    have hnc_Y : ∀ g ∈ LinearFisherMarket.cutGoods A Y,
-        ∀ i ∈ B \ LinearFisherMarket.cutBuyers B Y, ¬ M.desires i g := by
-      intro g hg i hi hdes
-      rw [hcutG_Y] at hg
-      rw [Finset.mem_sdiff, hcutB_Y, mem_nbr] at hi
-      exact hi.2 ⟨hi.1, g, hg, hdes⟩
     have hcw_Y : cutWeight W Y = minRealCutBetween W .source .sink := by
       have hW_bip : W = LinearFisherMarket.bipCap A B (fun g => xStar * M.supply g) M.budget
           (fun g i => M.desires i g) := rfl
-      rw [hmin_eq, hW_bip, LinearFisherMarket.cutWeight_bipCap_of_no_cross
-        (LinearFisherMarket.source_mem_mkCut _ _) (LinearFisherMarket.sink_notMem_mkCut _ _) hnc_Y,
-        hcutG_Y, hcutB_Y]
+      rw [hmin_eq, hW_bip, LinearFisherMarket.cutWeight_bipCap_mkCut hSStar_sub
+        (M.nbr_subset B SStar) fun g hg i hi hdes => (Finset.mem_sdiff.1 hi).2
+          (mem_nbr.2 ⟨(Finset.mem_sdiff.1 hi).1, g, hg, hdes⟩)]
       have hsplit : xStar * M.supplySum A =
           (∑ g ∈ A \ SStar, xStar * M.supply g) + xStar * M.supplySum SStar := by
         rw [supplySum, supplySum, Finset.mul_sum, Finset.mul_sum,

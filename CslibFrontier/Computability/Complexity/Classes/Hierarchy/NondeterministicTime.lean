@@ -138,7 +138,7 @@ theorem lazyDiagonal_notMem_NTIME (d : ℕ) :
     (fun c => (exists_le_certLen_clock d c 0).imp fun _ h m hm => (h m hm).1)
     (fun c₂ => (exists_le_certLen_clock d 0 c₂).imp fun _ h y v hy hv => by
       have := (h y.length hy).2
-      simp only [encPair_apply, encBits_apply, List.length_append, length_frame, hv]
+      simp only [encPair_apply, encBits_apply, List.length_append, length_delimit, hv]
       omega)
     fun P => (Nat.le_self_pow (by omega) (P + 1)).trans_lt Nat.lt_two_pow_self
 
@@ -206,14 +206,14 @@ private theorem exists_computableInO_verifier (d : ℕ) :
           cheap d p + accBound d D (undelimit (undelimit p.1), p.1 ++ [false], p.2)
         else (cheap d p + if Nat.size p.1.length ≤ clock d (2 * (undelimit p.1).length + 1) then
           cheap d p + 2 ^ (K * ((encPair encBits encBits (undelimit (undelimit p.1),
-            frame (undelimit p.1))).length + certLen d (2 * (undelimit p.1).length + 1)))
+            delimit (undelimit p.1))).length + certLen d (2 * (undelimit p.1).length + 1)))
           else cheap d p))
         else cheap d p) S := by
   obtain ⟨D, hacc⟩ := exists_computableInO_accepts d
   obtain ⟨K, hbrute⟩ := exists_computableInO_brute d
   have hE := (ComputableInO.natToUnary.mono_time 1 (T' := fun n => (n + 1) ^ 2)
     fun n => by nlinarith).comp ((timeConstructible_succ_pow (d + 3)).computableInO.comp
-      (by fun_prop : ComputableInO (fun p : List Bool × List Bool => frame (undelimit p.1))
+      (by fun_prop : ComputableInO (fun p : List Bool × List Bool => delimit (undelimit p.1))
         (encPair encBits encBits) encBits _ _))
   -- the numeric facts about the tests
   set G := 2 ^ (d + 3)
@@ -231,18 +231,18 @@ private theorem exists_computableInO_verifier (d : ℕ) :
     obtain ⟨hc, hs, _⟩ := hfacts p
     have hz := Nat.le_self_pow two_ne_zero
       ((2 * (undelimit p.1).length + 1 + 1) ^ (d + 3) + 1)
-    simp only [Function.comp_apply, length_frame]
+    simp only [Function.comp_apply, length_delimit]
     have he : (4 + 2 * (G + 4) ^ 2) * (cheap d p + 1) =
         4 * cheap d p + 2 * ((G + 4) ^ 2 * cheap d p) + (4 + 2 * (G + 4) ^ 2) := by ring
     omega
   obtain ⟨S₀, S₁, S₂, hc₀, hc₁', hc₂'⟩ := Diagonal.exists_computableInO_lazyTests
     (H := clock d) (hE'.of_enc_eq fun p => by
-      simp only [Function.comp_apply, clock, length_frame])
+      simp only [Function.comp_apply, clock, length_delimit])
     (fun p => (hfacts p).1) (fun p => (hfacts p).2.2)
   obtain ⟨S, h⟩ := Diagonal.exists_computableInO_lazyVerifier
     (β := fun y _ => clock d y.length) (L := certLen d) (H := clock d) hacc hbrute hc₀ hc₁' hc₂'
     (fun p => (hfacts p).1)
-  exact ⟨D, K, S, by simpa only [verifier, length_frame] using h⟩
+  exact ⟨D, K, S, by simpa only [verifier, length_delimit] using h⟩
 
 /-- **The lazy diagonal is decidable in nondeterministic time `O((n + 1) ^ (6 * d + 14))`.** Guess
 a certificate of length `(n + 2) ^ (d + 2)` and run the verifier
@@ -330,16 +330,16 @@ theorem lazyDiagonal_mem_NTIME (d : ℕ) :
       _ = A₂ * M := by rw [hA₂]; ring
   -- the brute force, at the end of an interval
   have hbrute (h₁ : ¬Nat.size (n + 1) ≤ clock d (2 * (undelimit x).length + 1)) :
-      2 ^ (K * ((encPair encBits encBits (undelimit (undelimit x), frame (undelimit x))).length +
+      2 ^ (K * ((encPair encBits encBits (undelimit (undelimit x), delimit (undelimit x))).length +
         certLen d (2 * (undelimit x).length + 1))) ≤ n + 1 + 2 ^ B₀ := by
     set P := 2 * (undelimit x).length + 1 with hP
     have hE : 2 ^ clock d P ≤ n + 1 := not_lt.mp (mt Nat.size_le.mpr h₁)
     have hc := length_undelimit_le (undelimit x)
     have hlen : K * ((encPair encBits encBits (undelimit (undelimit x),
-      frame (undelimit x))).length +
+      delimit (undelimit x))).length +
         certLen d P) ≤ 3 * K * (P + 1) ^ (d + 2) := by
       refine (Nat.mul_le_mul_left K (?_ : _ ≤ 3 * (P + 1) ^ (d + 2))).trans_eq (by ring)
-      simp only [length_encPair, encBits_apply, length_frame, certLen]
+      simp only [length_encPair, encBits_apply, length_delimit, certLen]
       have : P + 1 ≤ (P + 1) ^ (d + 2) := Nat.le_self_pow (Nat.succ_ne_zero _) _
       omega
     rcases le_or_gt (3 * K) (P + 1) with hK | hK

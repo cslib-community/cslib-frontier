@@ -507,19 +507,21 @@ theorem append_paramReg_ne_frontier {k : ℕ} (srcD : Fin k → Fin rSuccinct)
     (fun i₀ => by fin_index [val_paramReg, frontierReg, val_sReg])
     (fun i₁ => by have := hf i₁; fin_index [frontierReg, val_sReg])
 
-/-- Composing `x.regs` with `Fin.append paramReg srcD` yields `WordEncoding.encode (dp, d)`. -/
-theorem regs_comp_append_paramReg {D : Type} [WordEncoding D]
+/-- Composing `x.regs` with `Fin.append paramReg srcD` yields
+`appendWords (WordEncoding.encode (α := DictParams)) encD (dp, d)`. -/
+theorem regs_comp_append_paramReg {D : Type} {k : ℕ}
+    (encD : D ↪ (Fin k → ℕ))
     {x : Data rSuccinct} {dp : DictParams} (d : D)
-    (srcD : Fin (WordEncoding.width D) → Fin rSuccinct)
+    (srcD : Fin k → Fin rSuccinct)
     (hp : ∀ i : Fin 36, x.regs (paramReg i) = dp i)
-    (hd : ∀ i : Fin (WordEncoding.width D), x.regs (srcD i) = WordEncoding.encode d i) :
+    (hd : ∀ i : Fin k, x.regs (srcD i) = encD d i) :
     x.regs ∘ Fin.append paramReg srcD =
-      WordEncoding.encode (α := DictParams × D) (dp, d) :=
+      appendWords (WordEncoding.encode (α := DictParams)) encD (dp, d) :=
   funext fun i => i.addCases
     (fun j => (congrArg x.regs (Fin.append_left _ _ j)).trans
-      ((hp j).trans (Fin.append_left (WordEncoding.encode dp) (WordEncoding.encode d) j).symm))
+      ((hp j).trans (Fin.append_left (WordEncoding.encode dp) (encD d) j).symm))
     (fun j => (congrArg x.regs (Fin.append_right _ _ j)).trans
-      ((hd j).trans (Fin.append_right (WordEncoding.encode dp) (WordEncoding.encode d) j).symm))
+      ((hd j).trans (Fin.append_right (WordEncoding.encode dp) (encD d) j).symm))
 
 /-- Layout characterization for `tmp*` scratch/output register wirings: outputs occupy distinct
 registers below `256` in `outs`, and remaining indices map to `292 + j.val`. -/
@@ -946,7 +948,8 @@ private theorem exec_extCode {U V w n_max base : ℕ}
         x₁.regs (sReg i) = x.regs (sReg i) := by
   let dp := mkDictParams U V w n_max (hashSpace U w n_max)
   have hin : x.regs ∘ srcExt = WordEncoding.encode (α := DictParams × ℕ) (dp, u.val) :=
-    regs_comp_append_paramReg u.val srcExtD hparam (fun i => by fin_cases i; exact hu_reg)
+    regs_comp_append_paramReg (WordEncoding.encode (α := ℕ)) u.val srcExtD hparam
+      (fun i => by fin_cases i; exact hu_reg)
   have hsafe : ExtractQuotGenPre w (dp, u.val) (memoryState frontierReg x) :=
     ⟨u.isLt.trans hwf.2.2.1, (fits_bucketBits_and_mask henv hwf.1 hwf.2.1 hwf.2.2.1).1⟩
   obtain ⟨x₁, hex, hm, hout, hframe⟩ :=
@@ -1196,12 +1199,13 @@ private theorem exec_opCode_query {U V w n_max base : ℕ}
   rcases hrep with ⟨hx_bdd, _, hfr, htab, hseed, hdict⟩
   have hms₃ := hs₃.memoryState_eq hfr
   let dp := mkDictParams U V w n_max (hashSpace U w n_max)
-  let d_qry := ((base, u.val), hValOfSeed U n_max θ (keyQuotient (bucketBits n_max) u.val))
+  let d_qry : HashKeyArgs :=
+    ⟨base, u.val, hValOfSeed U n_max θ (keyQuotient (bucketBits n_max) u.val)⟩
   obtain ⟨hpre_qry, hst_qry, hres_qry, hcost_qry⟩ :=
     queryWithHashProg_dict_spec hwf (dictEnvGen_mk hwf hfit) θ (hms₃.symm ▸ hdict) u
   have hin_qry : x₃.regs ∘ srcQry =
-      WordEncoding.encode (α := DictParams × ((ℕ × ℕ) × ℕ)) (dp, d_qry) :=
-    regs_comp_append_paramReg d_qry srcQryD hs₃.params
+      appendWords (WordEncoding.encode (α := DictParams)) hashKeyArgsWords (dp, d_qry) :=
+    regs_comp_append_paramReg hashKeyArgsWords d_qry srcQryD hs₃.params
       (fun | 0 => hs₃.base_reg | 1 => hs₃.argU | 2 => hs₃.hashOut)
   obtain ⟨y, hex_qry, hm_qry, hout_qry, hframe_qry⟩ :=
     (realizes_queryWithHashGen.code_spec frontierReg srcQry tmpQry
@@ -1260,13 +1264,14 @@ private theorem exec_opCode_insert {U V w n_max base : ℕ}
     exec_opPrefix_ne_zero hwf hV_fit hfit θ u hrep hu_reg (by rw [htag]; exact one_ne_zero)
   rcases hrep with ⟨hx_bdd, _, hfr, htab, hseed, hdict⟩
   let dp := mkDictParams U V w n_max (hashSpace U w n_max)
-  let d_ins := (((base, u.val), v), hValOfSeed U n_max θ (keyQuotient (bucketBits n_max) u.val))
+  let d_ins : HashInsertArgs :=
+    ⟨base, u.val, v, hValOfSeed U n_max θ (keyQuotient (bucketBits n_max) u.val)⟩
   obtain ⟨hpre_ins, hfr_ins, hout_ins, hdict_ins, hcost_ins⟩ :=
     insertWithHashProg_dict_spec hwf (dictEnvGen_mk hwf hfit) θ
       ((hs₄.memoryState_eq hfr).symm ▸ hdict) u v hval
   have hin_ins : x₄.regs ∘ srcIns =
-      WordEncoding.encode (α := DictParams × (((ℕ × ℕ) × ℕ) × ℕ)) (dp, d_ins) :=
-    regs_comp_append_paramReg d_ins srcInsD hs₄.params
+      appendWords (WordEncoding.encode (α := DictParams)) hashInsertArgsWords (dp, d_ins) :=
+    regs_comp_append_paramReg hashInsertArgsWords d_ins srcInsD hs₄.params
       (fun | 0 => hs₄.base_reg | 1 => hs₄.argU | 2 => hs₄.argV.trans hv_reg | 3 => hs₄.hashOut)
   obtain ⟨y, hex_ins, hm_ins, _, hframe_ins⟩ :=
     (realizes_insertWithHashGen.code_spec frontierReg srcIns tmpIns
@@ -1303,17 +1308,17 @@ private theorem exec_delPrepCode {U V w n_max base : ℕ}
     {θ : QuotHashSeed U n_max} {u : Fin U} {x x₅ : Data rSuccinct}
     (hs₅ : OpState U V w n_max base θ u x x₅)
     (h_q found j_del phys_del q_last : ℕ) (hhq : x₅.regs hqReg = h_q)
-    (hpre : QueryWithHashPre U V w n_max w ((base, u.val), h_q) (memoryState frontierReg x₅))
+    (hpre : QueryWithHashPre U V w n_max w ⟨base, u.val, h_q⟩ (memoryState frontierReg x₅))
     (hst : (Memory.spec 0).clientState (memoryState frontierReg x₅)
-      (deletePrepWithHashProg U V w n_max ((base, u.val), h_q)) = memoryState frontierReg x₅)
+      (deletePrepWithHashProg U V w n_max ⟨base, u.val, h_q⟩) = memoryState frontierReg x₅)
     (hres : (Memory.spec 0).clientResult (memoryState frontierReg x₅)
-      (deletePrepWithHashProg U V w n_max ((base, u.val), h_q)) =
+      (deletePrepWithHashProg U V w n_max ⟨base, u.val, h_q⟩) =
       (((found, j_del), phys_del), q_last)) :
     ∃ x₆ : Data rSuccinct,
       ExecWithin w delPrepCode x₅ x₆
         (realizes_deletePrepWithHashGen.factor *
           (memoryCost (deletePrepWithHashGenProg
-            (mkDictParams U V w n_max (hashSpace U w n_max), ((base, u.val), h_q)))
+            (mkDictParams U V w n_max (hashSpace U w n_max), ⟨base, u.val, h_q⟩))
             (memoryState frontierReg x₅) + 0 + 1)) ∧
       x₆.Bounded w ∧ x₆.mem = x.mem ∧
       x₆.regs frontierReg = base + space U V w n_max ∧
@@ -1323,10 +1328,10 @@ private theorem exec_delPrepCode {U V w n_max base : ℕ}
       x₆.regs foundReg = found ∧ x₆.regs jDelReg = j_del ∧
       x₆.regs physDelReg = phys_del ∧ x₆.regs hashKeyReg = q_last := by
   let dp := mkDictParams U V w n_max (hashSpace U w n_max)
-  let d_prep := ((base, u.val), h_q)
+  let d_prep : HashKeyArgs := ⟨base, u.val, h_q⟩
   have hin : x₅.regs ∘ srcDelPrep =
-      WordEncoding.encode (α := DictParams × ((ℕ × ℕ) × ℕ)) (dp, d_prep) :=
-    regs_comp_append_paramReg d_prep srcDelPrepD hs₅.params
+      appendWords (WordEncoding.encode (α := DictParams)) hashKeyArgsWords (dp, d_prep) :=
+    regs_comp_append_paramReg hashKeyArgsWords d_prep srcDelPrepD hs₅.params
       (fun | 0 => hs₅.base_reg | 1 => hs₅.argU | 2 => hhq)
   obtain ⟨x₆, hex, hm, hout, hframe⟩ :=
     (realizes_deletePrepWithHashGen.code_spec frontierReg srcDelPrep tmpDelPrep
@@ -1395,10 +1400,11 @@ private theorem exec_opCode_delete {U V w n_max base : ℕ}
   have hms₇ : memoryState frontierReg x₇ = s₅ :=
     Memory.State.ext ((hmem₇.trans hmem₆).trans hs₅.mem.symm)
       (((hhigh₇ 240 (by decide)).trans hfr₆).trans hs₅.frontier.symm)
-  let d_fin := ((((base, u.val), h_q), ((found, j_del), phys_del)), hValOfSeed U n_max θ q_last)
+  let d_fin : DeleteFinishHashArgs :=
+    ⟨base, u.val, h_q, found, j_del, phys_del, hValOfSeed U n_max θ q_last⟩
   have hin_fin : x₇.regs ∘ srcDelFin =
-      WordEncoding.encode (α := DictParams × ((((ℕ × ℕ) × ℕ) × ((ℕ × ℕ) × ℕ)) × ℕ)) (dp, d_fin) :=
-    regs_comp_append_paramReg d_fin srcDelFinD
+      appendWords (WordEncoding.encode (α := DictParams)) deleteFinishHashArgsWords (dp, d_fin) :=
+    regs_comp_append_paramReg deleteFinishHashArgsWords d_fin srcDelFinD
       (fun j => (hhigh₇ ⟨256 + j.val, by omega⟩ (by dsimp; omega)).trans (hparam₆ j))
       (fun
         | 0 => hbase₇ | 1 => (hhigh₇ 245 (by decide)).trans hu₆
@@ -1428,7 +1434,7 @@ private theorem exec_opCode_delete {U V w n_max base : ℕ}
   dsimp only [ReducedKWise.evalBound] at hH_le
   rw [deletePrepWithHashGenProg_mk, deleteFinishWithHashGenProg_mk, hms₇]
   have hmul_prep := factor_mul_cost_add_one_le
-    (c := memoryCost (deletePrepWithHashProg U V w n_max ((base, u.val), h_q)) s₅)
+    (c := memoryCost (deletePrepWithHashProg U V w n_max ⟨base, u.val, h_q⟩) s₅)
     factor_deletePrepWithHash_le
   have hmul_fin := factor_mul_cost_add_one_le
     (c := memoryCost (deleteFinishWithHashProg U V w n_max d_fin) s₅)

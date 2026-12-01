@@ -17,7 +17,7 @@ public import Mathlib.Algebra.Polynomial.Eval.Defs
 
 `NP` is defined through polynomial-time verifiers [Arora and Barak, Definition 2.1][AroraBarak09]:
 `A ∈ NP enc` when there are a polynomial `p` and a function `V : α × List Bool → Bool`, computable
-in polynomial time on inputs `encPair enc encBits (a, w) = frame (enc a) ++ w`, such that `a ∈ A`
+in polynomial time on inputs `encPair enc encBits (a, w) = delimit (enc a) ++ w`, such that `a ∈ A`
 exactly when some certificate `w` of length `p (enc a).length` makes `V (a, w)` true.
 
 Two details follow the textbook and matter for reductions. The certificate length is fixed, so the

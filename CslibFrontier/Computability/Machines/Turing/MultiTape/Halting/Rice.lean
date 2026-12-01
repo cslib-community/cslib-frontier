@@ -83,7 +83,7 @@ def behavior (w x : List Bool) (o : List ℕ) : Prop :=
 /-- Building the description of a word into itself, as an input prefix, is computable in
 polynomial time. -/
 theorem computableInPolyTime_selfHardwire :
-    ComputableInPolyTime (fun y : List Bool => eDesc (hardwire (decodeDesc y) (frame y)))
+    ComputableInPolyTime (fun y : List Bool => eDesc (hardwire (decodeDesc y) (delimit y)))
       encBits encBits := by
   obtain ⟨_, _, hdec⟩ := exists_computableInDegree_decodeDesc
   exact (ComputableInPolyTime.of_eq (f := fun d : Desc => eDesc d) (encIn := eDesc)
@@ -101,7 +101,7 @@ description of the machine itself. -/
 theorem exists_behavior_eq {f : List Bool → Bool} (hf : IsComputable f encBits encBool)
     (d : Bool → Desc) : ∃ e : List Bool, ∀ (x : List Bool) (o : List ℕ),
       (decodeDesc e).Computes (x.map eBit) o ↔ (d (f e)).Computes (x.map eBit) o := by
-  set s : List Bool → List Bool := fun y => eDesc (hardwire (decodeDesc y) (frame y))
+  set s : List Bool → List Bool := fun y => eDesc (hardwire (decodeDesc y) (delimit y))
   have hs : IsComputable s encBits encBits := computableInPolyTime_selfHardwire.isComputable
   have hg : IsComputable (fun p : List Bool × List Bool => f (s p.1) :: p.2)
       (encPair encBits encBits) encBits :=
@@ -112,11 +112,11 @@ theorem exists_behavior_eq {f : List Bool → Bool} (hf : IsComputable f encBits
   have := Fintype.ofFinite State
   set eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
   set T := dispatch eS tm d
-  have hsT : s (eDesc T) = eDesc (hardwire T (frame (eDesc T))) := by
+  have hsT : s (eDesc T) = eDesc (hardwire T (delimit (eDesc T))) := by
     simp only [s, decodeDesc_eDesc]
   refine ⟨s (eDesc T), fun x o => ?_⟩
   rw [hsT, decodeDesc_eDesc, Desc.computes_hardwire, ← hsT]
-  exact Desc.computes_dispatch (w := frame (eDesc T) ++ x) (b := f (s (eDesc T))) (v := x) eS
+  exact Desc.computes_dispatch (w := delimit (eDesc T) ++ x) (b := f (s (eDesc T))) (v := x) eS
     tm d (htm (eDesc T, x)) o
 
 /-- **Rice's theorem.** Every nontrivial property of the behavior of machines is undecidable on

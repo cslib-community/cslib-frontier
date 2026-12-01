@@ -15,6 +15,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Redundant
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
@@ -963,65 +964,55 @@ private theorem draftToMV_runWith_bad_le {d sdLen comLen rowLen : ℕ}
           prog ((([], []), srv₀), false) := by
     refine ProbOracleComp.runWith_map_state _ _ repState (fun q ⟨srv, roSt, b⟩ => ?_)
       prog (srv₀, (([], []), false))
-    have hbind_eq : ∀ {α β : Type} (m : PMF α) (k : α → PMF β), (m >>= k) = m.bind k :=
-      fun _ _ => rfl
-    have hpure_eq : ∀ {α : Type} (a : α), (pure a : PMF α) = PMF.pure a := fun _ => rfl
-    rcases q with (⟨ctx, hint⟩ | req | req) | qRO
-    · simp only [draftToMVInner, romDraftServerStep, StateT.run, repState, romDraftStepAux,
-        OracleComp.withBadFlag, ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_sample, PMF.map, hbind_eq, hpure_eq, PMF.bind_bind,
-        Function.comp_def, PMF.pure_bind]
-      refine congrArg (PMF.bind _) (funext fun x => ?_)
-      rcases x with ⟨amt?, pst'⟩
-      cases amt? <;> simp [ProbOracleComp.runWith_pure, PMF.pure_bind, Prod.map]
-    · rcases hpen : srv.pending[req.ticket]? with _ | agreed
-      · simp [draftToMVInner, romDraftServerStep, hpen, StateT.run, repState, romDraftStepAux,
-          OracleComp.withBadFlag, ProbOracleComp.runWith_pure, PMF.map, PMF.pure_bind,
-          Function.comp_def, Prod.map, id_eq]
-      · simp only [draftToMVInner, romDraftServerStep, hpen, StateT.run, repState, romDraftStepAux,
-          OracleComp.withBadFlag]
-        by_cases hcond : req.ticket ∉ srv.consumed ∧ 1 ≤ agreed.amount ∧ agreed.amount < bound
-        · simp only [ite_eq_left_of_eq_true _ _ (eq_true hcond), ProbOracleComp.runWith_map,
-            ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, voleithMultiVerifyHandler,
-            PMF.map, hbind_eq, hpure_eq, PMF.bind_bind, Function.comp_def, PMF.pure_bind]
-          refine congrArg (PMF.bind _) (funext fun x => ?_)
-          rcases x with ⟨ok, roSt'⟩
-          cases ok
-          · simp [ProbOracleComp.runWith_pure, PMF.pure_bind, Prod.map, Bool.or_false]
-          · simp [ProbOracleComp.runWith_sample, PMF.bind_bind, PMF.pure_bind, Function.comp_def,
-              Prod.map]
-        · simp only [ite_eq_right_of_eq_false _ _ (eq_false hcond), ProbOracleComp.runWith_map,
-            ProbOracleComp.runWith_pure, PMF.map, hbind_eq, hpure_eq, PMF.pure_bind,
-            Function.comp_def, Prod.map, id_eq, Bool.or_false]
-    · simp only [draftToMVInner, romDraftServerStep, StateT.run, repState, romDraftStepAux,
+    rcases q with (⟨ctx, hint⟩ | req | req) | qRO <;>
+      simp only [draftToMVInner, romDraftServerStep, StateT.run, repState, romDraftStepAux,
         OracleComp.withBadFlag]
-      by_cases hcond :
-          req.debit < bound && !romHasSpentNullifier srv.accepted req.ctx req.nullifier
-      · simp only [ite_eq_left_of_eq_true _ _ (eq_true hcond), ProbOracleComp.runWith_map,
-          ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, voleithMultiVerifyHandler,
-          PMF.map, hbind_eq, hpure_eq, PMF.bind_bind, Function.comp_def, PMF.pure_bind]
-        refine congrArg (PMF.bind _) (funext fun x => ?_)
-        rcases x with ⟨ok, roSt'⟩
+    · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
+        ProbOracleComp.runWith_sample, PMF.map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+        PMF.bind_bind, Function.comp_def, PMF.pure_bind]
+      refine congrArg (PMF.bind _) (funext fun ⟨amt?, pst'⟩ => ?_)
+      cases amt? <;> simp [ProbOracleComp.runWith_pure, PMF.pure_bind, Prod.map]
+    · rcases srv.pending[req.ticket]? with _ | agreed
+      · simp [ProbOracleComp.runWith_pure, PMF.map, PMF.pure_bind, Function.comp_def, Prod.map,
+          id_eq]
+      dsimp only
+      split_ifs
+      · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
+          ProbOracleComp.runWith_query, voleithMultiVerifyHandler, PMF.map,
+          PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, Function.comp_def,
+          PMF.pure_bind]
+        refine congrArg (PMF.bind _) (funext fun ⟨ok, roSt'⟩ => ?_)
         cases ok
         · simp [ProbOracleComp.runWith_pure, PMF.pure_bind, Prod.map, Bool.or_false]
-        · simp only [ite_true, Bool.false_and, Bool.not_false, ProbOracleComp.runWith_bind,
-            ProbOracleComp.runWith_pure, ProbOracleComp.runWith_sample, PMF.map,
-            Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-          refine congrArg (PMF.bind _) (funext fun y => ?_)
-          rcases y with ⟨refund?, pst'⟩
-          cases refund?
-          · simp [ProbOracleComp.runWith_pure, PMF.pure_bind, Prod.map, id_eq]
-          · dsimp only
-            split_ifs <;> simp [ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure,
-              PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, Prod.map, id_eq]
-      · simp only [ite_eq_right_of_eq_false _ _ (eq_false hcond), ProbOracleComp.runWith_map,
-          ProbOracleComp.runWith_pure, PMF.map, hbind_eq, hpure_eq, PMF.pure_bind,
-          Function.comp_def, Prod.map, id_eq, Bool.or_false]
-    · simp only [draftToMVInner, romDraftServerStep, StateT.run, repState, romDraftStepAux,
-        OracleComp.withBadFlag, ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
+        · simp [ProbOracleComp.runWith_sample, PMF.bind_bind, PMF.pure_bind, Function.comp_def,
+            Prod.map]
+      · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_pure, PMF.map,
+          PMF.monad_pure_eq_pure, PMF.pure_bind, Function.comp_def, Prod.map, id_eq,
+          Bool.or_false]
+    · split_ifs
+      · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
+          ProbOracleComp.runWith_query, voleithMultiVerifyHandler, PMF.map,
+          PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, Function.comp_def,
+          PMF.pure_bind]
+        refine congrArg (PMF.bind _) (funext fun ⟨ok, roSt'⟩ => ?_)
+        cases ok
+        · simp [ProbOracleComp.runWith_pure, PMF.pure_bind, Prod.map, Bool.or_false]
+        simp only [ite_true, Bool.false_and, Bool.not_false, ProbOracleComp.runWith_bind,
+          ProbOracleComp.runWith_pure, ProbOracleComp.runWith_sample, PMF.map,
+          Function.comp_def, PMF.bind_bind, PMF.pure_bind]
+        refine congrArg (PMF.bind _) (funext fun ⟨refund?, pst'⟩ => ?_)
+        cases refund?
+        · simp [ProbOracleComp.runWith_pure, PMF.pure_bind, Prod.map, id_eq]
+        dsimp only
+        split_ifs <;> simp [ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure,
+          PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, Prod.map, id_eq]
+      · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_pure, PMF.map,
+          PMF.monad_pure_eq_pure, PMF.pure_bind, Function.comp_def, Prod.map, id_eq,
+          Bool.or_false]
+    · simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind,
         ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, voleithMultiVerifyHandler,
-        PMF.map, hbind_eq, hpure_eq, PMF.bind_bind, Function.comp_def, PMF.pure_bind, Prod.map,
-        id_eq, Bool.or_false]
+        PMF.map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, Function.comp_def,
+        PMF.pure_bind, Prod.map, id_eq, Bool.or_false]
   have hbad_eq :
       ((ProbOracleComp.runWith
           (voleithMultiVerifyHandler expand decWit chalToIdx
@@ -1127,57 +1118,42 @@ private theorem romDraftStepAux_eval_rom {d sdLen comLen rowLen : ℕ}
         romDraftUnflaggedStep expand decWit chalToIdx com tag S policy checkRel bound keys
           false := by
     funext q ⟨roSt, srv⟩
-    have hbind_eq : ∀ {α β : Type} (m : PMF α) (k : α → PMF β), (m >>= k) = m.bind k :=
-      fun _ _ => rfl
-    have hpure_eq : ∀ {α : Type} (a : α), (pure a : PMF α) = PMF.pure a := fun _ => rfl
-    rcases q with (⟨ctx, hint⟩ | req | req) | qRO
-    · simp only [romDraftOracleProg, romDraftUnflaggedStep, romDraftStepAux, romDraftServerStep,
-        ProbComp.eval_map, ProbComp.eval_bind, PMF.map, hbind_eq, hpure_eq, PMF.bind_bind,
-        Function.comp_def]
-      refine congrArg (PMF.bind _) (funext fun x => ?_)
-      rcases x with ⟨amt?, pst'⟩
+    rcases q with (⟨ctx, hint⟩ | req | req) | qRO <;>
+      simp only [romDraftOracleProg, romDraftUnflaggedStep, romDraftStepAux, romDraftServerStep]
+    · simp only [ProbComp.eval_map, ProbComp.eval_bind, PMF.map, PMF.monad_bind_eq_bind,
+        PMF.monad_pure_eq_pure, PMF.bind_bind, Function.comp_def]
+      refine congrArg (PMF.bind _) (funext fun ⟨amt?, pst'⟩ => ?_)
       cases amt? <;> simp [ProbComp.eval_pure, PMF.pure_bind, Prod.map, id_eq]
-    · rcases hpen : srv.pending[req.ticket]? with _ | agreed
-      · simp [romDraftOracleProg, hpen, romDraftUnflaggedStep, romDraftStepAux,
-          romDraftServerStep, ProbComp.eval_pure, PMF.map, PMF.pure_bind, Function.comp_def,
-          Prod.map, id_eq]
-      · simp only [romDraftOracleProg, hpen, romDraftUnflaggedStep, romDraftStepAux,
-          romDraftServerStep]
-        by_cases hcond : req.ticket ∉ srv.consumed ∧ 1 ≤ agreed.amount ∧ agreed.amount < bound
-        · simp only [ite_eq_left_of_eq_true _ _ (eq_true hcond), ProbComp.eval_map,
-            ProbComp.eval_bind, ProbOracleComp.eval_runState, eval_voleithMemoizeProg,
-            PMF.map, hbind_eq, hpure_eq, PMF.bind_bind, Function.comp_def]
-          refine congrArg (PMF.bind _) (funext fun x => ?_)
-          rcases x with ⟨ok, roSt'⟩
-          cases ok
-          · simp [ProbComp.eval_pure, PMF.pure_bind, Prod.map, id_eq]
-          · simp [ProbComp.eval_pure, PMF.pure_bind, Function.comp_def, Prod.map]
-        · simp only [ite_eq_right_of_eq_false _ _ (eq_false hcond), ProbComp.eval_map,
-            ProbComp.eval_pure, PMF.map, hbind_eq, hpure_eq, PMF.pure_bind, Function.comp_def,
-            Prod.map, id_eq]
-    · simp only [romDraftOracleProg, romDraftUnflaggedStep, romDraftStepAux, romDraftServerStep]
-      by_cases hcond : req.debit < bound && !romHasSpentNullifier srv.accepted req.ctx req.nullifier
-      · simp only [ite_eq_left_of_eq_true _ _ (eq_true hcond), ProbComp.eval_map,
-          ProbComp.eval_bind, ProbOracleComp.eval_runState, eval_voleithMemoizeProg,
-          PMF.map, hbind_eq, hpure_eq, PMF.bind_bind, Function.comp_def]
-        refine congrArg (PMF.bind _) (funext fun x => ?_)
-        rcases x with ⟨ok, roSt'⟩
+    · rcases srv.pending[req.ticket]? with _ | agreed
+      · simp [ProbComp.eval_pure, PMF.map, PMF.pure_bind, Function.comp_def, Prod.map, id_eq]
+      dsimp only
+      split_ifs
+      · simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbOracleComp.eval_runState,
+          eval_voleithMemoizeProg, PMF.map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+          PMF.bind_bind, Function.comp_def]
+        refine congrArg (PMF.bind _) (funext fun ⟨ok, roSt'⟩ => ?_)
+        cases ok <;> simp [ProbComp.eval_pure, PMF.pure_bind, Function.comp_def, Prod.map]
+      · simp only [ProbComp.eval_map, ProbComp.eval_pure, PMF.map, PMF.monad_pure_eq_pure,
+          PMF.pure_bind, Function.comp_def, Prod.map, id_eq]
+    · split_ifs
+      · simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbOracleComp.eval_runState,
+          eval_voleithMemoizeProg, PMF.map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+          PMF.bind_bind, Function.comp_def]
+        refine congrArg (PMF.bind _) (funext fun ⟨ok, roSt'⟩ => ?_)
         cases ok
         · simp [ProbComp.eval_pure, PMF.pure_bind, Prod.map, id_eq]
-        · simp only [ite_true, Bool.false_and, Bool.not_false, ProbComp.eval_pure,
-            ProbComp.eval_bind, PMF.bind_bind, PMF.pure_bind]
-          refine congrArg (PMF.bind _) (funext fun y => ?_)
-          rcases y with ⟨refund?, pst'⟩
-          cases refund?
-          · simp [ProbComp.eval_pure, PMF.pure_bind, Prod.map, id_eq]
-          · dsimp only
-            split_ifs <;> simp [ProbComp.eval_pure, PMF.map, PMF.bind_bind, PMF.pure_bind,
-              Function.comp_def, Prod.map, id_eq]
-      · simp only [ite_eq_right_of_eq_false _ _ (eq_false hcond), ProbComp.eval_map,
-          ProbComp.eval_pure, PMF.map, hbind_eq, hpure_eq, PMF.pure_bind, Function.comp_def,
-          Prod.map, id_eq]
-    · simp only [romDraftOracleProg, romDraftUnflaggedStep, romDraftStepAux, romDraftServerStep,
-        ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, hbind_eq, hpure_eq]
+        simp only [ite_true, Bool.false_and, Bool.not_false, ProbComp.eval_pure,
+          ProbComp.eval_bind, PMF.bind_bind, PMF.pure_bind]
+        refine congrArg (PMF.bind _) (funext fun ⟨refund?, pst'⟩ => ?_)
+        cases refund?
+        · simp [ProbComp.eval_pure, PMF.pure_bind, Prod.map, id_eq]
+        dsimp only
+        split_ifs <;> simp [ProbComp.eval_pure, PMF.map, PMF.bind_bind, PMF.pure_bind,
+          Function.comp_def, Prod.map, id_eq]
+      · simp only [ProbComp.eval_map, ProbComp.eval_pure, PMF.map, PMF.monad_pure_eq_pure,
+          PMF.pure_bind, Function.comp_def, Prod.map, id_eq]
+    · simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map,
+        PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
       erw [eval_voleithMemoizeProg]
   simp only [hstep, PMF.map, Function.comp_def, PMF.pure_bind, romConservationAccept,
     romDraftAcceptPred]
@@ -1227,14 +1203,6 @@ private theorem romDraftStepAux_eval_ext {d sdLen comLen rowLen : ℕ}
     fun ((roSt, _), ist) =>
       (roSt, ⟨ist.policyState, ist.pending, ist.consumed,
         ist.accepted.map romConservationToPublicQuery⟩)
-  let inv :
-      (VOLEITHTraceState d sdLen comLen rowLen
-        (ROMDraftStmt PK Nullifier Context Commitment) Seed IV PreMsg Chal ×
-        ROMDraftShadowState Nullifier Context Commitment) ×
-        IssuerState Nullifier Context Opening Commitment Sig PolicyState → Prop :=
-    fun ((_, sh), ist) =>
-      sh.pending = ist.pending ∧ sh.consumed = ist.consumed ∧
-        sh.accepted = ist.accepted.map romConservationToPublicQuery
   let draftEval : (q : DraftQuery Nullifier Context Opening Commitment Sig IssueHint) →
       StateT (IssuerState Nullifier Context Opening Commitment Sig PolicyState) PMF
         (draftReply Sig q) :=
@@ -1248,291 +1216,83 @@ private theorem romDraftStepAux_eval_ext {d sdLen comLen rowLen : ℕ}
       (ProbOracleComp.runWith draftEval
         (consDraftToExtractedInner expand decWit chalToIdx checkRel bound keys.1 q st.1)
         st.2)
-  have hbind_eq : ∀ {α β : Type} (m : PMF α) (k : α → PMF β), (m >>= k) = m.bind k :=
-    fun _ _ => rfl
-  have hpure_eq : ∀ {α : Type} (a : α), (pure a : PMF α) = PMF.pure a := fun _ => rfl
   have hrun := ProbOracleComp.runWith_run_interpret
     (consDraftToExtractedInner expand decWit chalToIdx checkRel bound keys.1)
     draftEval (A keys.1) (([], []), sh₀) ist₀
-  have hAgreeStep : ∀ ctx hint roSt (sh : ROMDraftShadowState Nullifier Context Commitment) ist,
-      inv ((roSt, sh), ist) →
-      (∀ a s', (a, s') ∈ (jointH (.inl (.agreeIssue ctx hint)) ((roSt, sh), ist)).support →
-        inv s') ∧
-      (jointH (.inl (.agreeIssue ctx hint)) ((roSt, sh), ist)).map (Prod.map id drop) =
-        romDraftUnflaggedStep expand decWit chalToIdx com tag S policy checkRel bound keys true
-          (.inl (.agreeIssue ctx hint)) (drop ((roSt, sh), ist)) := by
-    rintro ctx hint roSt sh ist ⟨hpen, hcons, hacc⟩
-    refine ⟨?_, ?_⟩
-    · rintro a ⟨⟨roSt', sh'⟩, ist'⟩ hmem
-      simp only [jointH, PMF.mem_support_map_iff, Prod.mk.injEq] at hmem
-      obtain ⟨⟨⟨a', _⟩, _⟩, hstep, rfl, rfl, rfl⟩ := hmem
-      simp only [consDraftToExtractedInner, draftEval, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure] at hstep
-      erw [run_draftIssuerOracle_agreeIssue] at hstep
-      simp only [ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-      obtain ⟨⟨ans, ist_m⟩, ⟨⟨amt?, pst'⟩, _, hopt⟩, ⟨rfl, rfl, rfl⟩, rfl⟩ := hstep
-      cases amt? <;>
-        · dsimp only at hopt
-          obtain ⟨rfl, rfl⟩ := hopt
-          simp [inv, hpen, hcons, hacc]
-    · simp only [jointH, drop, romDraftUnflaggedStep, romDraftStepAux, romDraftServerStep,
-        consDraftToExtractedInner, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-        ProbOracleComp.runWith_pure, draftEval, PMF.map, hbind_eq, hpure_eq, PMF.bind_bind,
-        Function.comp_def, PMF.pure_bind]
+  let shadowOf : ROMDraftServerState Nullifier Context Commitment PolicyState →
+      ROMDraftShadowState Nullifier Context Commitment :=
+    fun srv => ⟨srv.pending, srv.consumed, srv.accepted⟩
+  have hstep : ∀ q s, s.1.2 = shadowOf (drop s).2 →
+      (jointH q s).map (fun (a, s') => (a, drop s', s'.1.2)) =
+        (romDraftUnflaggedStep expand decWit chalToIdx com tag S policy checkRel bound keys true
+          q (drop s)).map (fun (a, t) => (a, t, shadowOf t.2)) := by
+    intro q ⟨⟨roSt, sh⟩, ist⟩ hs
+    obtain rfl : sh = ⟨ist.pending, ist.consumed, ist.accepted.map romConservationToPublicQuery⟩ :=
+      hs
+    rcases q with (⟨ctx, hint⟩ | req | req) | qRO <;>
+      simp only [jointH, drop, shadowOf, romDraftUnflaggedStep, romDraftStepAux,
+        romDraftServerStep, consDraftToExtractedInner]
+    · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+        ProbOracleComp.runWith_pure, draftEval, PMF.map, PMF.monad_bind_eq_bind,
+        PMF.monad_pure_eq_pure, PMF.bind_bind, Function.comp_def, PMF.pure_bind]
       erw [run_draftIssuerOracle_agreeIssue]
       simp only [ProbComp.eval_bind, PMF.bind_bind]
       refine congrArg (PMF.bind _) (funext fun ⟨amt?, pst'⟩ => ?_)
-      cases amt? <;>
-        · simp only [ProbComp.eval_pure, PMF.pure_bind]
-          simp [← hpen]
-  have hIssueStep : ∀ req roSt (sh : ROMDraftShadowState Nullifier Context Commitment) ist,
-      inv ((roSt, sh), ist) →
-      (∀ a s', (a, s') ∈ (jointH (.inl (.issue req)) ((roSt, sh), ist)).support → inv s') ∧
-      (jointH (.inl (.issue req)) ((roSt, sh), ist)).map (Prod.map id drop) =
-        romDraftUnflaggedStep expand decWit chalToIdx com tag S policy checkRel bound keys true
-          (.inl (.issue req)) (drop ((roSt, sh), ist)) := by
-    rintro req roSt sh ist ⟨hpen, hcons, hacc⟩
-    have hinv_fn :
-        ∀ a s', (a, s') ∈ (jointH (.inl (.issue req)) ((roSt, sh), ist)).support → inv s' := by
-      rintro a ⟨⟨roSt', sh'⟩, ist'⟩ hmem
-      simp only [jointH, PMF.mem_support_map_iff, Prod.mk.injEq] at hmem
-      obtain ⟨⟨⟨a', _⟩, _⟩, hstep, rfl, rfl, rfl⟩ := hmem
-      rcases hsh_pen : sh.pending[req.ticket]? with _ | agreed
-      · simp only [consDraftToExtractedInner, hsh_pen, ProbOracleComp.runWith_pure,
-          PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-        obtain ⟨⟨_, rfl, rfl⟩, rfl⟩ := hstep
-        exact ⟨hpen, hcons, hacc⟩
-      · by_cases hcond : req.ticket ∉ sh.consumed ∧ 1 ≤ agreed.amount ∧ agreed.amount < bound
-        · simp only [consDraftToExtractedInner, hsh_pen, hcond, not_false_eq_true, and_true,
-            ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-            PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hstep
-          obtain ⟨⟨⟨ok, roSt''⟩, _⟩, ⟨⟨ok', roSt_s⟩, _, heq⟩, htail⟩ := hstep
-          simp only [Prod.mk.injEq] at heq
-          rcases heq with ⟨⟨rfl, rfl⟩, rfl⟩
-          cases ok'
-          · simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure,
-              PMF.mem_support_pure_iff, Prod.mk.injEq] at htail
-            obtain ⟨⟨_, rfl, rfl⟩, rfl⟩ := htail
-            exact ⟨hpen, hcons, hacc⟩
-          · simp only [ite_true] at htail
-            cases hwit : extractWitnessFromTrace expand decWit roSt.1 req.proof with
-            | spend _ =>
-              simp only [hwit, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff,
-                Prod.mk.injEq] at htail
-              obtain ⟨⟨_, rfl, rfl⟩, rfl⟩ := htail
-              exact ⟨hpen, hcons, hacc⟩
-            | issue w =>
-              simp only [hwit, draftEval, ProbOracleComp.runWith_bind,
-                ProbOracleComp.runWith_query] at htail
-              erw [run_draftIssuerOracle_issue] at htail
-              have hpen_ist : ist.pending[req.ticket]? = some agreed := hpen ▸ hsh_pen
-              by_cases hcom :
-                  com w.nullifier agreed.ctx agreed.amount w.opening = req.commitment
-              · have hacc_req :
-                    acceptDraftIssue com bound
-                        ⟨req.ticket, req.commitment, w.nullifier, w.opening⟩ ist =
-                      some (.issue ⟨agreed.ctx, agreed.amount, req.commitment, w.nullifier,
-                        w.opening⟩) := by
-                  simp [acceptDraftIssue, hpen_ist, ← hcons, hcond, hcom]
-                simp only [hacc_req, ProbComp.eval_bind, ProbComp.eval_pure,
-                  PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at htail
-                obtain ⟨⟨sig?, _⟩, ⟨σ, _, rfl, rfl⟩, hmatch⟩ := htail
-                simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff,
-                  Prod.mk.injEq] at hmatch
-                obtain ⟨⟨_, rfl, rfl⟩, rfl⟩ := hmatch
-                simp [inv, hpen, hcons, hacc, romConservationToPublicQuery]
-              · have hacc_none :
-                    acceptDraftIssue com bound
-                        ⟨req.ticket, req.commitment, w.nullifier, w.opening⟩ ist = none := by
-                  simp [acceptDraftIssue, hpen_ist, hcom]
-                simp only [hacc_none, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-                  PMF.mem_support_pure_iff] at htail
-                obtain ⟨⟨sig?, _⟩, ⟨rfl, rfl⟩, hmatch⟩ := htail
-                simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff,
-                  Prod.mk.injEq] at hmatch
-                obtain ⟨⟨_, rfl, rfl⟩, rfl⟩ := hmatch
-                exact ⟨hpen, hcons, hacc⟩
-        · simp only [consDraftToExtractedInner, hsh_pen, hcond, ↓reduceIte,
-            ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-          obtain ⟨⟨_, rfl, rfl⟩, rfl⟩ := hstep
-          exact ⟨hpen, hcons, hacc⟩
-    refine ⟨hinv_fn, ?_⟩
-    simp only [jointH, drop, romDraftUnflaggedStep, romDraftStepAux, romDraftServerStep,
-      consDraftToExtractedInner, ← hpen, ← hcons]
-    rcases hsh_pen : sh.pending[req.ticket]? with _ | agreed
-    · simp [ProbOracleComp.runWith_pure, PMF.map, PMF.pure_bind, hpen, hcons]
-    · by_cases hcond : req.ticket ∉ sh.consumed ∧ 1 ≤ agreed.amount ∧ agreed.amount < bound
-      · simp only [ite_eq_left_of_eq_true _ _ (eq_true hcond), ProbOracleComp.runWith_bind,
+      cases amt? <;> simp [ProbComp.eval_pure, PMF.pure_bind]
+    · rcases hpen : ist.pending[req.ticket]? with _ | agreed
+      · simp [ProbOracleComp.runWith_pure, PMF.map, PMF.pure_bind]
+      dsimp only
+      split_ifs with hcond
+      · simp only [ProbOracleComp.runWith_bind,
           ProbOracleComp.runWith_sample, ProbOracleComp.eval_runState, eval_voleithMemoizeProg,
-          PMF.map, hbind_eq, hpure_eq, PMF.bind_bind, Function.comp_def, PMF.pure_bind]
+          PMF.map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
+          Function.comp_def, PMF.pure_bind]
         refine congrArg (PMF.bind _) (funext fun ⟨ok, roSt'⟩ => ?_)
         cases ok
-        · simp [ProbOracleComp.runWith_pure, PMF.pure_bind, hpen, hcons]
-        · dsimp only
-          cases hwit : extractWitnessFromTrace expand decWit roSt.1 req.proof with
-          | spend wit =>
-            have hrel : romDraftConservationRel com tag S bound
-                ⟨keys.1, .issue ⟨agreed.ctx, agreed.amount, req.commitment⟩⟩ (.spend wit) =
-                  false :=
-              rfl
-            simp [hrel, ProbOracleComp.runWith_pure, PMF.pure_bind, hpen, hcons]
-          | issue w =>
-            simp only [draftEval, ite_true, ProbOracleComp.runWith_bind,
-              ProbOracleComp.runWith_query]
-            erw [run_draftIssuerOracle_issue]
-            have hpen_ist : ist.pending[req.ticket]? = some agreed := hpen ▸ hsh_pen
-            by_cases hcom : com w.nullifier agreed.ctx agreed.amount w.opening = req.commitment
-            · have hacc_req :
-                  acceptDraftIssue com bound
-                      ⟨req.ticket, req.commitment, w.nullifier, w.opening⟩ ist =
-                    some (.issue ⟨agreed.ctx, agreed.amount, req.commitment, w.nullifier,
-                      w.opening⟩) := by
-                simp [acceptDraftIssue, hpen_ist, ← hcons, hcond, hcom]
-              have hrel : romDraftConservationRel com tag S bound
-                  ⟨keys.1, .issue ⟨agreed.ctx, agreed.amount, req.commitment⟩⟩ (.issue w) = true :=
-                decide_eq_true hcom
-              simp only [hacc_req, hrel, Bool.not_true, Bool.not_false, Bool.and_false, ↓reduceIte,
-                Conservation.Request.signedMessage, ProbComp.eval_bind, ProbComp.eval_pure,
-                PMF.bind_bind, PMF.pure_bind, Prod.map, id_eq, ProbOracleComp.runWith_pure]
-              refine congrArg (PMF.bind _) (funext fun σ => ?_)
-              simp [romConservationToPublicQuery, List.map_append, ← hacc, ← hpen, ← hcons]
-            · have hacc_none :
-                  acceptDraftIssue com bound
-                      ⟨req.ticket, req.commitment, w.nullifier, w.opening⟩ ist = none := by
-                simp [acceptDraftIssue, hpen_ist, hcom]
-              have hrel : romDraftConservationRel com tag S bound
-                  ⟨keys.1, .issue ⟨agreed.ctx, agreed.amount, req.commitment⟩⟩ (.issue w) =
-                    false :=
-                decide_eq_false hcom
-              simp only [hacc_none, hrel, Bool.not_false, Bool.and_true, ProbComp.eval_pure,
-                PMF.pure_bind, ProbOracleComp.runWith_pure]
-              simp [PMF.pure_bind, ← hacc, ← hpen, ← hcons]
-      · simp only [ite_eq_right_of_eq_false _ _ (eq_false hcond)]
-        simp [PMF.map, PMF.pure_bind, ProbOracleComp.runWith_pure, hpen, hcons, ← hacc]
-  have hSpendStep : ∀ req roSt (sh : ROMDraftShadowState Nullifier Context Commitment) ist,
-      inv ((roSt, sh), ist) →
-      (∀ a s', (a, s') ∈ (jointH (.inl (.spend req)) ((roSt, sh), ist)).support → inv s') ∧
-      (jointH (.inl (.spend req)) ((roSt, sh), ist)).map (Prod.map id drop) =
-        romDraftUnflaggedStep expand decWit chalToIdx com tag S policy checkRel bound keys true
-          (.inl (.spend req)) (drop ((roSt, sh), ist)) := by
-    rintro req roSt sh ist ⟨hpen, hcons, hacc⟩
-    have hpre_eq : ∀ w : ROMSpendWitness Nullifier Opening Sig,
-        acceptDraftSpendPre com tag S bound keys.1 ist
-            ⟨req.ctx, req.nullifier, req.debit, req.changeCommitment,
-              w.oldCredit, w.oldOpening, w.oldRefund, w.signature,
-              w.newNullifier, w.newCredit, w.newOpening⟩ =
-          ((req.debit < bound && !romHasSpentNullifier sh.accepted req.ctx req.nullifier) &&
-            romDraftConservationRel com tag S bound
-              ⟨keys.1, .spend ⟨req.ctx, req.nullifier, req.debit, req.changeCommitment⟩⟩
-              (.spend w)) := by
-      intro w
-      have hbool : ∀ a b : Bool, (a = true ↔ b = true) → a = b := fun a b h => by
-        cases a <;> cases b <;> simp_all
-      refine hbool _ _ ?_
-      simp only [acceptDraftSpendPre, DraftSpendRequest.withinRange, Conservation.acceptRequest,
-        Conservation.acceptLocal, Conservation.SpendRequest.inputNote, romDraftConservationRel,
-        hacc, ← romHasSpentNullifier_map]
-      dsimp only [DraftSpendRequest.toSpendRequest]
-      simp only [Bool.and_eq_true, Bool.not_eq_true']
-      repeat erw [decide_eq_true_eq]
-      tauto
-    have hinv_fn :
-        ∀ a s', (a, s') ∈ (jointH (.inl (.spend req)) ((roSt, sh), ist)).support → inv s' := by
-      rintro a ⟨⟨roSt', sh'⟩, ist'⟩ hmem
-      simp only [jointH, PMF.mem_support_map_iff, Prod.mk.injEq] at hmem
-      obtain ⟨⟨⟨a', _⟩, _⟩, hstep, rfl, rfl, rfl⟩ := hmem
-      by_cases hcond : req.debit < bound && !romHasSpentNullifier sh.accepted req.ctx req.nullifier
-      · simp only [consDraftToExtractedInner, hcond, ↓reduceIte, ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_sample, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hstep
-        obtain ⟨⟨⟨ok, roSt''⟩, _⟩, ⟨⟨ok', roSt_s⟩, _, heq⟩, htail⟩ := hstep
-        simp only [Prod.mk.injEq] at heq
-        rcases heq with ⟨⟨rfl, rfl⟩, rfl⟩
-        cases ok'
-        · simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure,
-            PMF.mem_support_pure_iff, Prod.mk.injEq] at htail
-          obtain ⟨⟨_, rfl, rfl⟩, rfl⟩ := htail
-          exact ⟨hpen, hcons, hacc⟩
-        · simp only [ite_true] at htail
-          cases hwit : extractWitnessFromTrace expand decWit roSt.1 req.proof with
-          | issue _ =>
-            simp only [hwit, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff,
-              Prod.mk.injEq] at htail
-            obtain ⟨⟨_, rfl, rfl⟩, rfl⟩ := htail
-            exact ⟨hpen, hcons, hacc⟩
-          | spend w =>
-            simp only [hwit, draftEval, ProbOracleComp.runWith_bind,
-              ProbOracleComp.runWith_query] at htail
-            erw [run_draftIssuerOracle_spend] at htail
-            rw [hpre_eq w, hcond, Bool.true_and] at htail
-            cases hrel : romDraftConservationRel com tag S bound
-                ⟨keys.1, .spend ⟨req.ctx, req.nullifier, req.debit, req.changeCommitment⟩⟩
-                (.spend w)
-            · simp only [hrel, Bool.false_eq_true, ↓reduceIte] at htail
-              erw [ProbComp.eval_pure, PMF.mem_support_bind_iff] at htail
-              obtain ⟨⟨rep?, _⟩, h1, hmatch⟩ := htail
-              erw [PMF.mem_support_pure_iff] at h1
-              injection h1 with h1a h1b
-              subst h1a
-              subst h1b
-              simp only [ProbOracleComp.runWith_pure] at hmatch
-              erw [PMF.mem_support_pure_iff] at hmatch
-              simp only [Prod.mk.injEq] at hmatch
-              obtain ⟨⟨_, rfl, rfl⟩, rfl⟩ := hmatch
-              exact ⟨hpen, hcons, hacc⟩
-            · simp only [hrel, ↓reduceIte] at htail
-              erw [ProbComp.eval_bind] at htail
-              simp only [PMF.mem_support_bind_iff] at htail
-              obtain ⟨⟨rep?, _⟩, ⟨⟨refund?, pst'⟩, _, hopt⟩, hpure⟩ := htail
-              cases refund? with
-              | none =>
-                dsimp only at hopt
-                erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hopt
-                obtain ⟨rfl, rfl⟩ := hopt
-                erw [PMF.mem_support_pure_iff] at hpure
-                obtain ⟨⟨_, rfl, rfl⟩, rfl⟩ := hpure
-                exact ⟨hpen, hcons, hacc⟩
-              | some refund =>
-                by_cases href : refund < bound
-                · simp only [href, ↓reduceIte] at hopt
-                  erw [ProbComp.eval_bind] at hopt
-                  simp only [PMF.mem_support_bind_iff] at hopt
-                  obtain ⟨σ, _, hoptp⟩ := hopt
-                  erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hoptp
-                  injection hoptp with h1a h1b
-                  subst h1a
-                  subst h1b
-                  erw [PMF.mem_support_pure_iff] at hpure
-                  obtain ⟨⟨_, rfl, rfl⟩, rfl⟩ := hpure
-                  simp [inv, hpen, hcons, hacc, romConservationToPublicQuery,
-                    DraftSpendRequest.toSpendRequest]
-                · simp only [href, ↓reduceIte] at hopt
-                  erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hopt
-                  obtain ⟨rfl, rfl⟩ := hopt
-                  erw [PMF.mem_support_pure_iff] at hpure
-                  obtain ⟨⟨_, rfl, rfl⟩, rfl⟩ := hpure
-                  exact ⟨hpen, hcons, hacc⟩
-      · simp only [consDraftToExtractedInner, hcond, Bool.false_eq_true, ↓reduceIte,
-          ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-        obtain ⟨⟨_, rfl, rfl⟩, rfl⟩ := hstep
-        exact ⟨hpen, hcons, hacc⟩
-    refine ⟨hinv_fn, ?_⟩
-    simp only [jointH, drop, romDraftUnflaggedStep, romDraftStepAux, romDraftServerStep,
-      consDraftToExtractedInner, ← hacc]
-    by_cases hcond : req.debit < bound && !romHasSpentNullifier sh.accepted req.ctx req.nullifier
-    · simp only [ite_eq_left_of_eq_true _ _ (eq_true hcond), ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_sample, ProbOracleComp.eval_runState, eval_voleithMemoizeProg,
-        PMF.map, hbind_eq, hpure_eq, PMF.bind_bind, Function.comp_def, PMF.pure_bind]
-      refine congrArg (PMF.bind _) (funext fun ⟨ok, roSt'⟩ => ?_)
-      cases ok
-      · simp [ProbOracleComp.runWith_pure, PMF.pure_bind, ← hacc]
-      · dsimp only
+        · simp [ProbOracleComp.runWith_pure, PMF.pure_bind]
+        dsimp only
         cases hwit : extractWitnessFromTrace expand decWit roSt.1 req.proof with
-        | issue wit =>
-          have hrel : romDraftConservationRel com tag S bound
-              ⟨keys.1, .spend ⟨req.ctx, req.nullifier, req.debit, req.changeCommitment⟩⟩
-              (.issue wit) = false := rfl
-          simp [hrel, ProbOracleComp.runWith_pure, PMF.pure_bind, ← hacc]
+        | spend wit => simp [romDraftConservationRel, ProbOracleComp.runWith_pure, PMF.pure_bind]
+        | issue w =>
+          simp only [draftEval, ite_true, ProbOracleComp.runWith_bind,
+            ProbOracleComp.runWith_query]
+          erw [run_draftIssuerOracle_issue]
+          by_cases hcom : com w.nullifier agreed.ctx agreed.amount w.opening = req.commitment <;>
+            simp [acceptDraftIssue, hpen, hcond, hcom, romDraftConservationRel,
+              Conservation.Request.signedMessage, ProbComp.eval_pure,
+              PMF.bind_bind, PMF.pure_bind, ProbOracleComp.runWith_pure,
+              romConservationToPublicQuery]
+      · simp [PMF.map, PMF.pure_bind, ProbOracleComp.runWith_pure]
+    · have hpre_eq : ∀ w : ROMSpendWitness Nullifier Opening Sig,
+          acceptDraftSpendPre com tag S bound keys.1 ist
+              ⟨req.ctx, req.nullifier, req.debit, req.changeCommitment,
+                w.oldCredit, w.oldOpening, w.oldRefund, w.signature,
+                w.newNullifier, w.newCredit, w.newOpening⟩ =
+            ((req.debit < bound && !romHasSpentNullifier
+                (ist.accepted.map romConservationToPublicQuery) req.ctx req.nullifier) &&
+              romDraftConservationRel com tag S bound
+                ⟨keys.1, .spend ⟨req.ctx, req.nullifier, req.debit, req.changeCommitment⟩⟩
+                (.spend w)) := by
+        intro w
+        refine Bool.eq_iff_iff.2 ?_
+        simp only [acceptDraftSpendPre, DraftSpendRequest.withinRange, Conservation.acceptRequest,
+          Conservation.acceptLocal, Conservation.SpendRequest.inputNote, romDraftConservationRel,
+          ← romHasSpentNullifier_map]
+        dsimp only [DraftSpendRequest.toSpendRequest]
+        simp only [Bool.and_eq_true, Bool.not_eq_true']
+        repeat erw [decide_eq_true_eq]
+        tauto
+      split_ifs with hcond
+      · simp only [ProbOracleComp.runWith_bind,
+          ProbOracleComp.runWith_sample, ProbOracleComp.eval_runState, eval_voleithMemoizeProg,
+          PMF.map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
+          Function.comp_def, PMF.pure_bind]
+        refine congrArg (PMF.bind _) (funext fun ⟨ok, roSt'⟩ => ?_)
+        cases ok
+        · simp [ProbOracleComp.runWith_pure, PMF.pure_bind]
+        dsimp only
+        cases hwit : extractWitnessFromTrace expand decWit roSt.1 req.proof with
+        | issue wit => simp [romDraftConservationRel, ProbOracleComp.runWith_pure, PMF.pure_bind]
         | spend w =>
           simp only [draftEval, ite_true, ProbOracleComp.runWith_bind,
             ProbOracleComp.runWith_query]
@@ -1541,65 +1301,41 @@ private theorem romDraftStepAux_eval_ext {d sdLen comLen rowLen : ℕ}
           cases hrel : romDraftConservationRel com tag S bound
               ⟨keys.1, .spend ⟨req.ctx, req.nullifier, req.debit, req.changeCommitment⟩⟩
               (.spend w)
-          · simp only [Bool.false_eq_true, Bool.not_false, Bool.and_true, ↓reduceIte]
-            erw [ProbComp.eval_pure, PMF.pure_bind]
-            simp [ProbOracleComp.runWith_pure, Prod.map, id_eq, ← hacc]
-          · erw [ProbComp.eval_bind]
-            simp only [Bool.not_true, Bool.and_false, Bool.not_false, PMF.bind_bind,
-              PMF.pure_bind, Prod.map, id_eq]
-            simp only [↓reduceIte, PMF.bind_bind]
-            refine congrArg (PMF.bind _) (funext fun ⟨refund?, pst'⟩ => ?_)
-            cases refund? with
-            | none =>
-              erw [ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_pure]
-              simp [← hacc]
-            | some refund =>
-              by_cases href : refund < bound
-              · simp only [href, ↓reduceIte, Conservation.Request.signedMessage,
-                  DraftSpendRequest.toSpendRequest, PMF.bind_bind, PMF.pure_bind]
-                erw [ProbComp.eval_bind]
-                simp only [PMF.bind_bind]
-                refine congrArg (PMF.bind _) (funext fun σ => ?_)
-                erw [ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_pure]
-                simp [romConservationToPublicQuery, List.map_append, ← hacc, hpen, hcons]
-              · simp only [href, ↓reduceIte]
-                erw [ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_pure]
-                simp [← hacc]
-    · simp only [ite_eq_right_of_eq_false _ _ (eq_false hcond)]
-      simp [PMF.map, PMF.pure_bind, ProbOracleComp.runWith_pure, ← hacc]
-  have hinv_pres : ∀ q s, inv s → ∀ a s', (a, s') ∈ (jointH q s).support → inv s' := by
-    rintro q ⟨⟨roSt, sh⟩, ist⟩ hs a s' hmem
-    rcases q with (⟨ctx, hint⟩ | req | req) | qRO
-    · exact (hAgreeStep ctx hint roSt sh ist hs).1 a s' hmem
-    · exact (hIssueStep req roSt sh ist hs).1 a s' hmem
-    · exact (hSpendStep req roSt sh ist hs).1 a s' hmem
-    · simp only [jointH, PMF.mem_support_map_iff, Prod.mk.injEq] at hmem
-      obtain ⟨⟨⟨a', _⟩, _⟩, hstep, rfl, rfl, rfl⟩ := hmem
-      simp only [consDraftToExtractedInner, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure, PMF.mem_support_bind_iff,
-        PMF.mem_support_map_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-      obtain ⟨⟨⟨_, _⟩, _⟩, ⟨⟨_, _⟩, _, heq⟩, ⟨_, rfl, rfl⟩, rfl⟩ := hstep
-      rcases heq with ⟨⟨rfl, rfl⟩, rfl⟩
-      exact hs
+          · erw [ProbComp.eval_pure, PMF.pure_bind]
+            simp [ProbOracleComp.runWith_pure]
+          erw [ProbComp.eval_bind]
+          simp only [Bool.not_true, Bool.and_false, Bool.not_false, ↓reduceIte, PMF.bind_bind,
+            PMF.pure_bind]
+          refine congrArg (PMF.bind _) (funext fun ⟨refund?, pst'⟩ => ?_)
+          rcases refund? with _ | refund
+          · erw [ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_pure]
+            simp
+          by_cases href : refund < bound
+          · simp only [href, ↓reduceIte, Conservation.Request.signedMessage,
+              DraftSpendRequest.toSpendRequest, PMF.bind_bind, PMF.pure_bind]
+            erw [ProbComp.eval_bind]
+            simp only [PMF.bind_bind]
+            refine congrArg (PMF.bind _) (funext fun σ => ?_)
+            erw [ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_pure]
+            simp [romConservationToPublicQuery]
+          · simp only [href, ↓reduceIte]
+            erw [ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_pure]
+            simp
+      · simp [PMF.map, PMF.pure_bind, ProbOracleComp.runWith_pure]
+    · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+        ProbOracleComp.runWith_pure, PMF.map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+        PMF.bind_bind, Function.comp_def, PMF.pure_bind]
+      erw [eval_voleithMemoizeProg]
+      rfl
   have hmap_ext :
       (ProbOracleComp.runWith jointH (A keys.1) ((([], []), sh₀), ist₀)).map
           (Prod.map id drop) =
         ProbOracleComp.runWith
           (romDraftUnflaggedStep expand decWit chalToIdx com tag S policy checkRel bound keys
             true)
-          (A keys.1) (([], []), ⟨pst₀, [], [], []⟩) := by
-    refine ProbOracleComp.runWith_map_state_of_invariant _ _ drop inv hinv_pres
-      (fun q ⟨⟨roSt, sh⟩, ist⟩ hs => ?_) (A keys.1) ((([], []), sh₀), ist₀) ⟨rfl, rfl, rfl⟩
-    rcases q with (⟨ctx, hint⟩ | req | req) | qRO
-    · exact (hAgreeStep ctx hint roSt sh ist hs).2
-    · exact (hIssueStep req roSt sh ist hs).2
-    · exact (hSpendStep req roSt sh ist hs).2
-    · simp only [jointH, drop, romDraftUnflaggedStep, romDraftStepAux, romDraftServerStep,
-        consDraftToExtractedInner, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-        ProbOracleComp.runWith_pure, PMF.map, hbind_eq, hpure_eq, PMF.bind_bind,
-        Function.comp_def, PMF.pure_bind]
-      erw [eval_voleithMemoizeProg]
-      rfl
+          (A keys.1) (([], []), ⟨pst₀, [], [], []⟩) :=
+    ProbOracleComp.runWith_map_state_of_redundant _ _ drop (fun s => s.1.2)
+      (fun t => shadowOf t.2) hstep (A keys.1) ((([], []), sh₀), ist₀) rfl
   have hrun' :
       ProbOracleComp.runWith draftEval
           (Prod.fst <$> (OracleComp.interpret (OracleComp.sumHandler
@@ -1648,9 +1384,6 @@ private theorem identicalUntilBad_romDraftStep {d sdLen comLen rowLen : ℕ}
   classical
   have hne : ∀ {α β : Type} {x y : α} {s₁ s₂ : β}, ¬((x, (s₁, false)) = (y, (s₂, true))) :=
     fun h => Bool.false_ne_true (congrArg (fun z => z.2.2) h)
-  have hbind_eq : ∀ {α β : Type} (m : PMF α) (k : α → PMF β), (m >>= k) = m.bind k :=
-    fun _ _ => rfl
-  have hpure_eq : ∀ {α : Type} (a : α), (pure a : PMF α) = PMF.pure a := fun _ => rfl
   refine ProbOracleComp.identicalUntilBad_withBadFlag _ _ fun q ⟨roSt, srv⟩ a ⟨roSt', srv'⟩ => ?_
   rcases q with (⟨ctx, hint⟩ | req | req) | qRO
   · rfl
@@ -1659,8 +1392,8 @@ private theorem identicalUntilBad_romDraftStep {d sdLen comLen rowLen : ℕ}
     rcases srv.pending[req.ticket]? with _ | agreed
     · rfl
     · dsimp only
-      by_cases hcond : req.ticket ∉ srv.consumed ∧ 1 ≤ agreed.amount ∧ agreed.amount < bound
-      · simp only [ite_eq_left_of_eq_true _ _ (eq_true hcond), hbind_eq, hpure_eq, PMF.bind_bind]
+      split_ifs
+      · simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind]
         rw [PMF.bind_apply]
         refine tsum_congr fun ⟨ok, roSt_m⟩ => congrArg (_ * ·) ?_
         cases ok
@@ -1675,11 +1408,11 @@ private theorem identicalUntilBad_romDraftStep {d sdLen comLen rowLen : ℕ}
               simp only [PMF.pure_apply, ite_eq_right_of_eq_false _ _ (eq_false hne), mul_zero])
               tsum_zero
           · simp only [Bool.and_false, Bool.not_true, Bool.not_false, ↓reduceIte, PMF.pure_bind]
-      · simp only [ite_eq_right_of_eq_false _ _ (eq_false hcond)]
+      · rfl
   · change Option (SpendReply Sig) at a
     simp only [romDraftStepAux, romDraftServerStep]
-    by_cases hcond : req.debit < bound && !romHasSpentNullifier srv.accepted req.ctx req.nullifier
-    · simp only [ite_eq_left_of_eq_true _ _ (eq_true hcond), hbind_eq, hpure_eq, PMF.bind_bind]
+    split_ifs
+    · simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind]
       rw [PMF.bind_apply]
       refine tsum_congr fun ⟨ok, roSt_m⟩ => congrArg (_ * ·) ?_
       cases ok
@@ -1704,7 +1437,7 @@ private theorem identicalUntilBad_romDraftStep {d sdLen comLen rowLen : ℕ}
             · simp only [href, ↓reduceIte]
               exact PMF.pure_apply _ _ ▸ ite_eq_right_of_eq_false _ _ (eq_false hne)
         · simp only [Bool.and_false, Bool.not_true, Bool.not_false, ↓reduceIte, PMF.pure_bind]
-    · simp only [ite_eq_right_of_eq_false _ _ (eq_false hcond)]
+    · rfl
   · rfl
 
 private theorem romDraft_perKey_conservation_le {d sdLen comLen rowLen : ℕ}

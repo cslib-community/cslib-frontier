@@ -100,8 +100,8 @@ theorem unaryFrameExpand_seed (count : ℕ) :
         simp only [unaryFrameSeed, List.replicate_succ, List.flatten_cons]
       have hexpand :
           unaryFrameExpand ([true, false] ++ unaryFrameSeed count) =
-            frame (encBool true) ++ unaryFrameExpand (unaryFrameSeed count) := by
-        simp [unaryFrameExpand, frame]
+            delimit (encBool true) ++ unaryFrameExpand (unaryFrameSeed count) := by
+        simp [unaryFrameExpand, delimit]
       rw [hseed, hexpand, ih, List.replicate_succ, encList_cons]
 
 /-- Retained conversion from unary count to a standard framed list of true tokens. -/
