@@ -110,7 +110,7 @@ is not replaced by the input's occurring support or its binary bit length. -/
 theorem polyBounded_countingDepthCoeff_numGroups_encPair {α β : Type}
     (encC : α ↪ List Bool) (encInput : β ↪ List Bool) {k : ℕ} (hk : 2 ≤ k) :
     PolyBounded (fun x : α × ℕ × β => (encPair encC (encPair encUnary encInput) x).length)
-      (fun x => countingDepthCoeff k (countingThresholdBase k (max 1 (numGroups x.2.1)))) :=
+      (fun (_, n, _) => countingDepthCoeff k (countingThresholdBase k (max 1 (numGroups n)))) :=
   polyBounded_countingDepthCoeff_numGroups hk (by growth_poly)
 
 end Cslib.Complexity.SubexponentialSAT.SparseCountingScale

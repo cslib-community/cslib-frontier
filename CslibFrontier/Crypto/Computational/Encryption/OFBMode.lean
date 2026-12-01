@@ -17,19 +17,31 @@ import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.ENNRealToReal
 /-!
-# CPA Security of Output Feedback (OFB) Mode
+# Output feedback (OFB) mode with a random IV: typed random-function and keyed bounds
 
 Output Feedback mode ([KatzLindell2020], Section 3.6.3, Figure 3.8) encrypts a message of `k`
 blocks under a block function `f` and a uniform initialization vector `iv` by adding the keystream
-`f iv, f (f iv), …` to the message blocks. [KatzLindell2020] (Section 3.6.3, p. 92) states that
-OFB mode is CPA-secure whenever `f` is a pseudorandom function; this file proves a concrete
-version of that statement.
+`f iv, f (f iv), …` to the message blocks. [KatzLindell2020] (Section 3.6.3, p. 92, following the
+proof of Theorem 3.33, p. 93) and [BonehShoup2023] (Exercise 5.15(b), p. 212) state that OFB mode
+is CPA-secure whenever `f` is a pseudorandom function.
+
+This file proves the concrete finite-instance typed steps toward that result, not the asymptotic
+theorem: the real-PRF correspondence and oracle-call bound for `ofbReduction`, the random-function
+chain-collision bound `K (K + ℓ) / 2 ^ n` (`advantage_idealExperiment_ofbReduction_le`), and the
+concrete keyed PRF bound (`advantage_ofbCpaGame_le`). The reductions here are typed
+`ProbOracleComp` programs that bound oracle queries without a running-time certificate (tracked in
+#5293 section 2). The word-level cipher, the certified oracle-PPT distinguisher
+`ofbToPrfDistinguisher`, and the asymptotic theorem
+`Cslib.Crypto.PseudorandomFunction.indcpa_ofbWordEncrypt` are in
+`CslibFrontier/Crypto/Computational/Encryption/OFBMode/Uniform.lean`, which reuses
+`advantage_idealExperiment_ofbReduction_le`.
 
 The security notion is the left-or-right multiple-encryption experiment of [KatzLindell2020],
 Definition 3.22, using the shared block-mode query/cost/ideal-experiment interface
 (`BlockModeQuery`, `BlockModeAdversary`, `blockModeSelect`, `blockModeBlocks`, `blockModeCost`,
-`blockModeIdealExperiment`) from `RandomFunctionHybrid.lean`. By [KatzLindell2020], Theorem 3.23,
-this is equivalent to CPA security.
+`blockModeIdealExperiment`) from `RandomFunctionHybrid.lean`, with the concrete finite-type PRF
+experiments of `Cslib.Crypto.PRF` ([BonehShoup2023], Chapter 4). By [KatzLindell2020], Theorem
+3.23, this is equivalent to CPA security.
 
 The proof follows the template of [KatzLindell2020], Theorem 3.33 (CTR mode):
 1. The OFB experiment is the real PRF experiment for a reduction that encrypts with its oracle
@@ -41,14 +53,7 @@ The proof follows the template of [KatzLindell2020], Theorem 3.33 (CTR mode):
    `K (K + ℓ) / 2 ^ n` when the queries ask at most `K` blocks in total and at most `ℓ` blocks
    each (`advantage_idealExperiment_ofbReduction_le`).
 3. Fresh uniform ciphertexts do not depend on the challenge bit, so the hybrids and the two PRF
-   advantages give the final bound (`advantage_ofbCpaGame_le`).
-
-The PRF experiments are the concrete ones of `Cslib.Crypto.PRF` ([BonehShoup2023], Chapter 4). The
-reductions here are typed `ProbOracleComp` programs without an efficiency certificate. The uniform
-statement, with a certified word-level reduction and the asymptotic theorem
-`PseudorandomFunction.indcpa_ofbWordEncrypt`, is in
-`CslibFrontier/Crypto/Computational/Encryption/OFBMode/Uniform.lean`, which reuses
-`advantage_idealExperiment_ofbReduction_le`.
+   advantages give the concrete keyed bound (`advantage_ofbCpaGame_le`).
 
 ## Main definitions
 
@@ -66,15 +71,18 @@ statement, with a certified word-level reduction and the asymptotic theorem
   reduction's view is within `K (K + ℓ) / 2 ^ n` of `blockModeIdealExperiment`.
 * `Cslib.Crypto.advantage_ofbCpaGame_randomFunction_le`: OFB mode with a uniform random function has
   left-or-right advantage at most `2 K (K + ℓ) / 2 ^ n`.
-* `Cslib.Crypto.advantage_ofbCpaGame_le`: OFB mode with a keyed function `F` has left-or-right
-  advantage at most the PRF advantages of two reductions plus `2 K (K + ℓ) / 2 ^ n`.
+
+## Steps toward OFB CPA security
+
+* `Cslib.Crypto.advantage_ofbCpaGame_le`: concrete finite-instance keyed PRF bound for OFB mode.
 
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
   Section 3.6.3 (Figure 3.8, p. 92), Definition 3.22 (p. 74), Theorem 3.23 (p. 75) and
   Theorem 3.33 (p. 93).
-* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Chapter 4.
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
+  Chapter 4 and Exercise 5.15(b) (p. 212).
 -/
 public section
 namespace Cslib.Crypto
@@ -307,7 +315,7 @@ private theorem toOuterMeasure_bad_fresh_le (ℓ : ℕ) (b : Bool) {adversary : 
   · exact fun _ _ _ _ _ _ => zero_le
   · simp only [List.length_nil, Nat.cast_mul, Nat.cast_add, Nat.cast_zero]; ring
 
-/-! ### Section 4: Security of OFB Mode -/
+/-! ### Section 4: Concrete OFB Mode Bounds -/
 
 /-- **The reduction against a uniform random function.** If the queries of `adversary` ask at
 most `K` blocks in total, then with a uniform random function the output of the reduction
@@ -345,12 +353,17 @@ theorem advantage_ofbCpaGame_randomFunction_le (ℓ : ℕ) {adversary : BlockMod
   linarith [advantage_idealExperiment_ofbReduction_le ℓ false h,
     advantage_idealExperiment_ofbReduction_le ℓ true h]
 
-/-- **OFB mode is CPA-secure for a pseudorandom function** ([KatzLindell2020], Section 3.6.3,
-following the proof of Theorem 3.33). If the queries of `adversary` ask at most `K` blocks in
-total and at most `ℓ` blocks each, its left-or-right advantage against OFB mode with the keyed
-function `F` is at most the PRF advantages of the reductions `ofbReduction ℓ false adversary` and
-`ofbReduction ℓ true adversary`, each making at most `K` oracle calls
-(`isQueryBounded_ofbReduction`), plus `2 K (K + ℓ) / 2 ^ n`. -/
+/-- **Concrete finite-instance keyed PRF step toward OFB CPA security ([KatzLindell2020],
+Section 3.6.3, p. 92, following the proof of Theorem 3.33; [BonehShoup2023], Exercise 5.15(b)),
+not the asymptotic theorem** (typed reduction bounding oracle queries without a running-time
+certificate, tracked in #5293 section 2; see
+`Cslib.Crypto.PseudorandomFunction.indcpa_ofbWordEncrypt` in
+`CslibFrontier/Crypto/Computational/Encryption/OFBMode/Uniform.lean` for the certified uniform
+theorem). If the queries of `adversary` ask at most `K` blocks in total and at most `ℓ` blocks
+each, its left-or-right advantage against OFB mode with the keyed function `F` is at most the PRF
+advantages of the reductions `ofbReduction ℓ false adversary` and `ofbReduction ℓ true adversary`,
+each making at most `K` oracle calls (`isQueryBounded_ofbReduction`), plus
+`2 K (K + ℓ) / 2 ^ n`. -/
 theorem advantage_ofbCpaGame_le {Key : Type} [Fintype Key] [Nonempty Key]
     (F : Key → BitString n → BitString n) (ℓ : ℕ) {adversary : BlockModeAdversary n} {K : ℕ}
     (h : OracleComp.IsCostBounded (blockModeCost ℓ) adversary K) :

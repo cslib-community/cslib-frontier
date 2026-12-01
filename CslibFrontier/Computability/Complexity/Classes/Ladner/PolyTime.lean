@@ -125,7 +125,7 @@ private theorem computableInPolyTime_capPow_pair :
     (bound := fun p => (encPair encUnary (encPair encUnary encUnary) p).length) .self
     (fun p i _ => by
       simp only [iterate_min_mul, encUnary_apply, List.length_replicate, encPair_apply,
-        List.length_append, length_frame]
+        List.length_append, length_delimit]
       have := min_le_right (1 * p.1 ^ i) p.2.2
       omega)
   simpa only [iterate_min_mul, one_mul, capPow] using h

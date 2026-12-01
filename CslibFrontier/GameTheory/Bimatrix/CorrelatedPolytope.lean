@@ -14,6 +14,7 @@ public import CslibFrontier.GameTheory.Strategic.Correlated
 public import Mathlib.Analysis.Convex.Extreme
 public import Mathlib.Analysis.Convex.Hull
 public import Mathlib.LinearAlgebra.Matrix.Notation
+import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import Mathlib.Algebra.BigOperators.Finsupp.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -311,9 +312,7 @@ theorem isCorrelated_iff_toCostGame (G : BimatrixGame M N) (P : Matrix M N ℝ) 
         using hcol j j'
   · rintro ⟨hw, hsw⟩
     let σ : StdSimplex ℝ (∀ b, PureStrategy M N b) :=
-      { weights := Finsupp.equivFunOnFinite.symm (jointWeight P)
-        nonneg := hw.nonneg
-        total := (Finsupp.sum_fintype _ _ (fun _ => rfl)).trans hw.sum_eq_one }
+      .ofFintype (jointWeight P) hw.nonneg hw.sum_eq_one
     exact (G.isCorrelated_jointMatrix_iff σ).2 fun b δ => by
       rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _),
         Finsupp.sum_fintype _ _ (fun _ => zero_mul _)]

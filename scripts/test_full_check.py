@@ -49,9 +49,11 @@ SOURCE_CHECK_NAMES = frozenset({
     "Projection chain ratchet (changed modules)",
     "Projection chain report",
     "Documentation pins",
+    "Playground Lean declaration links",
 })
 PR_NOTICE_NAMES = frozenset({
     "Repeated-proof-block notice (advisory)",
+    "Long-proof notice (advisory)",
     "High-fan-in module impact (advisory)",
     "PR description names (advisory)",
 })
@@ -261,13 +263,26 @@ class WorkflowParityTests(unittest.TestCase):
         for audit in ("Tidy statement ratchet", "Result registry references", "Changed-file lints"):
             self.assertGreater(names.index(audit), names.index("lake build"))
 
-    def test_pr_and_full_lint_steps_are_complementary(self):
+    def test_only_pull_requests_and_manual_runs_lint(self):
+        # Merge groups and `main` pushes skip `lake lint`; daily-lint.yml lints `main` daily.
         lean = {step["name"]: step for step in self.named_by_job["lean-checks"]}
         self.assertEqual(lean["lake lint (affected modules)"]["if"], "github.event_name == 'pull_request'")
-        self.assertEqual(lean["lake lint"]["if"], "github.event_name != 'pull_request'")
+        self.assertEqual(lean["lake lint"]["if"], "github.event_name == 'workflow_dispatch'")
         self.assertIn("python3 -B scripts/quick_check.py --lint-only --base \"$BASE\"",
                       lean["lake lint (affected modules)"]["run"])
         self.assertEqual(lean["lake lint"]["run"], "lake lint")
+
+    def test_daily_workflow_lints_main_and_reports_failures(self):
+        text = (REPO / ".github/workflows/daily-lint.yml").read_text()
+        self.assertRegex(text, r'(?m)^  schedule:\n    - cron: "\d+ \d+ \* \* \*"$')
+        steps = {step["name"]: step for step in job_steps(text, "lint") if "name" in step}
+        self.assertEqual(steps["lake build"]["run"], "lake build @cslib-frontier")
+        self.assertEqual(steps["lake lint"]["run"], "lake lint")
+        names = list(steps)
+        self.assertLess(names.index("lake build"), names.index("lake lint"))
+        report = steps["Open or update the failure issue"]
+        self.assertEqual(report["if"], "failure() && github.event_name == 'schedule'")
+        self.assertGreater(names.index(report["name"]), names.index("lake lint"))
 
     def test_fused_build_tooling_gates_and_push_only_advisory_reports(self):
         select_header = "\n".join(job_lines(self.text, "select-checks"))
@@ -503,6 +518,95 @@ class HandoffOrderingTests(unittest.TestCase):
         self.assertIn("steps.pr-handoff.outputs.restored != 'true'", remote_step["if"])
         self.assertIn("steps.main-handoff.outputs.restored != 'true'", remote_step["if"])
         self.assertNotIn("steps.ancestor-handoff", remote_step["if"])
+
+
+class SplitLakeRestoreTests(unittest.TestCase):
+    """The packages-first restore of #9913: opt-in, and a miss returns to the snapshot restore."""
+
+    PACKAGES_KEY = ("lake-packages-${{ env.CACHE_RECOVERY_GENERATION }}-${{ runner.os }}-"
+                    "${{ runner.arch }}-${{ hashFiles('./lean-toolchain') }}-"
+                    "${{ hashFiles('./lake-manifest.json') }}")
+
+    def setUp(self):
+        self.steps = job_steps(WORKFLOW.read_text(), "lean-checks")
+        self.names = [step.get("name") for step in self.steps]
+
+    def step(self, name):
+        return self.steps[self.names.index(name)]
+
+    def test_packages_restore_is_optional_and_needs_the_variable(self):
+        step = self.step("Restore .lake/packages from the Actions cache")
+        self.assertEqual(step.get("id"), "packages-cache")
+        self.assertEqual(step["continue-on-error"], "true")
+        condition = step["if"]
+        for required in ("vars.DISABLE_CACHE_RESTORE != 'true'", "vars.DISABLE_CACHE_RESTORE != '1'",
+                         "(vars.SPLIT_LAKE_RESTORE == 'pr' || vars.SPLIT_LAKE_RESTORE == 'all')",
+                         "github.event_name == 'merge_group' && vars.SPLIT_LAKE_RESTORE == 'all'"):
+            self.assertIn(required, condition)
+        # A job whose handoff step cannot run would restore the packages and then the whole
+        # snapshot, so the step requires what `ancestor-handoff` and `pr-handoff` require.
+        ancestor = self.step("Restore nearest ancestor merge-group build outputs")["if"]
+        pr = self.step("Restore PR base merge-group build outputs")["if"]
+        for guard in ("vars.DISABLE_BUILD_HANDOFF != 'true'", "vars.DISABLE_BUILD_HANDOFF != '1'"):
+            for handoff in (ancestor, pr):
+                self.assertIn(guard, handoff)
+            self.assertIn(guard, condition.split("(github.event_name", 1)[0])
+        pull_request = condition.split("(github.event_name == 'pull_request' &&", 1)[1].split(
+            "github.event_name == 'merge_group'", 1)[0]
+        for guard in ("github.base_ref == 'main'", "vars.DISABLE_PR_BUILD_HANDOFF != 'true'",
+                      "vars.DISABLE_PR_BUILD_HANDOFF != '1'"):
+            self.assertIn(guard, pr)
+            self.assertIn(guard, pull_request)
+        self.assertNotIn("push", condition)
+        self.assertIn("path: ./.lake/packages", step["with"])
+        self.assertIn(f"key: {self.PACKAGES_KEY}", step["with"])
+        self.assertNotIn("restore-keys", step["with"])
+        self.assertNotIn("github.sha", step["with"])
+
+    def test_snapshot_restore_runs_unless_the_packages_restore_hit(self):
+        snapshot = self.step("Restore .lake from the Actions cache")
+        self.assertLess(self.names.index("Restore .lake/packages from the Actions cache"),
+                        self.names.index("Restore .lake from the Actions cache"))
+        self.assertEqual(
+            snapshot["if"],
+            "vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' && "
+            "steps.packages-cache.outputs.cache-hit != 'true'")
+
+    def test_snapshot_fallback_follows_the_handoffs_and_never_replaces_an_installed_build(self):
+        snapshot = self.step("Restore .lake from the Actions cache")
+        fallback = self.step("Restore .lake after a build handoff miss")
+        index = self.names.index("Restore .lake after a build handoff miss")
+        for handoff in ("Restore nearest ancestor merge-group build outputs",
+                        "Stop after an unconfirmed ancestor-handoff shutdown",
+                        "Restore PR base merge-group build outputs"):
+            self.assertLess(self.names.index(handoff), index)
+        self.assertLess(index, self.names.index("Restore build outputs from the remote cache"))
+        self.assertEqual(
+            fallback["if"],
+            "steps.packages-cache.outputs.cache-hit == 'true' && "
+            "steps.ancestor-handoff.outputs.restored != 'true' && "
+            "steps.pr-handoff.outputs.restored != 'true'")
+        self.assertEqual(fallback["with"], snapshot["with"])
+        self.assertEqual(fallback["uses"], snapshot["uses"])
+
+    def test_only_main_pushes_save_the_packages_entry_once_per_pins(self):
+        lookup = self.step("Look up the .lake/packages entry")
+        save = self.step("Save .lake/packages to the Actions cache")
+        self.assertEqual(lookup.get("id"), "packages-lookup")
+        self.assertIn("lookup-only: true", lookup["with"])
+        self.assertIn(f"key: {self.PACKAGES_KEY}", lookup["with"])
+        for step in (lookup, save):
+            self.assertEqual(step["continue-on-error"], "true")
+            self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", step["if"])
+            self.assertIn("vars.DISABLE_CACHE_RESTORE != 'true'", step["if"])
+            self.assertIn("path: ./.lake/packages", step["with"])
+        for required in ("!cancelled()", "steps.packages-lookup.outcome == 'success'",
+                         "steps.packages-lookup.outputs.cache-hit != 'true'",
+                         "steps.build.outcome == 'success'"):
+            self.assertIn(required, save["if"])
+        self.assertIn("key: ${{ steps.packages-lookup.outputs.cache-primary-key }}", save["with"])
+        self.assertLess(self.names.index('lake build'),
+                        self.names.index("Save .lake/packages to the Actions cache"))
 
 
 TIDY = "          python3 -B scripts/check_tidy_surface.py\n"

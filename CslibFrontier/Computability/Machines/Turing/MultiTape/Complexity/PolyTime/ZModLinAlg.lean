@@ -1026,7 +1026,7 @@ theorem enc_length_insertBasis_le (p : ℕ) (B : PivotBasis) (v : List ℕ) :
       (encList encPivotRow B).length +
         (2 * (2 * v.length + 1 + v.length * (2 * (encNat p).length + 1)) + 1)
     simp only [encList_append, List.length_append, encList_cons, encList_nil,
-      List.append_nil, length_frame]
+      List.append_nil, length_delimit]
     omega
 
 /-- Inserting a list of candidate vectors sequentially into a pivot basis is polynomial-time. -/

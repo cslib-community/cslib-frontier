@@ -31,8 +31,8 @@ step test of codes is polynomial-time (`Cslib.Complexity.TQBF.computableInPolyTi
 so some tidy machine computes, on `encPair enc encBits (a, x ++ y)`, the Boolean
 `Cslib.Reachability.reach e w 0 x y` for the edge test `e` of the codes, within a polynomial time
 bound `T`. Its Cook–Levin tableau (`Cslib.Complexity.CookLevin.tableau`) on the inputs
-`frame (enc a) ++ z` with `|z| = 2 * w`, unrolled for `T` steps, has a satisfying assignment with
-certificate bits `z` exactly when the machine accepts `frame (enc a) ++ z`
+`delimit (enc a) ++ z` with `|z| = 2 * w`, unrolled for `T` steps, has a satisfying assignment with
+certificate bits `z` exactly when the machine accepts `delimit (enc a) ++ z`
 (`Cslib.Complexity.CookLevin.exists_eval_tableau_iff`). The formula of level `0`
 (`Cslib.Complexity.TQBF.baseFormula`) numbers the variables of the tableau by odd numbers, links
 its certificate variables to the source and target blocks of level `0`, and quantifies all of them
@@ -286,7 +286,7 @@ machine `tmV` computing the test of one step or none as its formula of level `0`
 noncomputable def reduce {kV : ℕ} {StateV : Type} [Fintype StateV] [DecidableEq StateV]
     (tmV : MultiTapeTM kV Bool StateV) (cV dV : ℕ) (a : α) : QBF ℕ :=
   savitchFormula (ntm.viewCodeWidth c d (enc a)) (ntm.viewCodeWidth c d (enc a))
-    (baseFormula (CookLevin.tableau tmV (frame (enc a)) (2 * ntm.viewCodeWidth c d (enc a))
+    (baseFormula (CookLevin.tableau tmV (delimit (enc a)) (2 * ntm.viewCodeWidth c d (enc a))
       (edgeTime enc ntm c d cV dV a)) (ntm.viewCodeWidth c d (enc a)))
     (MultiTapeNTM.viewCode (ntm.codeWidth c d (enc a)) (ntm.initView (enc a)))
     (MultiTapeNTM.acceptCode (ntm.codeWidth c d (enc a)))
@@ -306,7 +306,7 @@ theorem reduce_mem_TQBF_iff {kV : ℕ} {StateV : Type} [Fintype StateV] [Decidab
   set W := ntm.codeWidth c d (enc a)
   set w := ntm.viewCodeWidth c d (enc a) with hw_def
   -- the formula of level `0` is the test of one step or none
-  have hbase (σ : ℕ → Bool) : (baseFormula (CookLevin.tableau tmV (frame (enc a)) (2 * w)
+  have hbase (σ : ℕ → Bool) : (baseFormula (CookLevin.tableau tmV (delimit (enc a)) (2 * w)
       (edgeTime enc ntm c d cV dV a)) w).eval σ =
         reach ntm.codeEdge w 0 (block σ w 0 0) (block σ w 1 0) := by
     set z := block σ w 0 0 ++ block σ w 1 0

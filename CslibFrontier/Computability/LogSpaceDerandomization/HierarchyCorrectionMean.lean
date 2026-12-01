@@ -252,12 +252,7 @@ theorem split_usage_pair (hD : D ≠ 0) (hid : Function.Injective ident)
     (#{A | splitUsage D ident r A y ∧ splitTerminal D ident r A w} : ℝ) ≤
       32 * r.terminal.rate * #{A | splitUsage D ident r A y} := by
   have hne := ((CopyPadding.identifier_injective hD r.terminal.suffix).comp hid).ne hwy
-  have hp := mixed_pair_density (P := P) (J := 1) 0 H hk (side P u) (side_le P u) hne
-  rw [dens_filter_pi_eval (0 : Fin 1) (fun A : FrameChannel P 4 1 =>
-    frameRetains P 4 (side P k) A ((CopyPadding.identifier D r.terminal.suffix ∘ ident) w) ∧
-    frameRetains P 4 (side P u) A ((CopyPadding.identifier D r.terminal.suffix ∘ ident) y)),
-    dens_filter_pi_eval (0 : Fin 1) (fun A : FrameChannel P 4 1 =>
-    frameRetains P 4 (side P u) A ((CopyPadding.identifier D r.terminal.suffix ∘ ident) y))] at hp
+  have hp := frame_pair_density H hk (side P u) (side_le P u) hne
   apply card_filter_and_le_of_dens_le
   simpa only [splitUsage, splitTerminal, coordinate, hu, ht, hr.2.2,
     semanticSide_grid, Function.comp_apply, and_comm] using hp

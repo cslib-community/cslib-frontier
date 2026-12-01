@@ -82,7 +82,7 @@ theorem MA_subset_NP_of_PromiseBPP_subset_PromiseP
     set K := p.eval (encPair enc encBits z).length
     set k := p.eval (enc z.1).length
     have hkK : k ≤ K := Polynomial.monotone_eval p (by
-      simp only [encPair_apply, List.length_append, length_frame]
+      simp only [encPair_apply, List.length_append, length_delimit]
       omega)
     simp only [BoundedErrorAt]
     change 2 * 2 ^ K ≤ 3 * #{r : Fin K → Bool |

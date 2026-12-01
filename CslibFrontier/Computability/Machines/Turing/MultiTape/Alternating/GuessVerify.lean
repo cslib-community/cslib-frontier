@@ -25,7 +25,7 @@ The machine is assembled from one deterministic machine for each move
 (`Turing.MultiTapeATM.GuessVerify.machine`) runs, in sequence (`Turing.MultiTapeTM.seq`):
 
 1. a deterministic machine `prep`, which writes on work tape `B` the frame of `L` bits `true`
-   (`Turing.MultiTapeTM.frame`) followed by the input;
+   (`Cslib.Encoding.delimit`) followed by the input;
 2. the guessing machine (`Turing.MultiTapeATM.GuessVerify.guess`), which walks along the pairs
    `true, true` of the frame and writes the move `b` over the second cell of each pair; its states
    record which player is to move, and the states of the universal player's moves are the
@@ -463,29 +463,29 @@ theorem next_lift {c : Cfg k Bool GuessState input} (h : c.state ≠ none) (b : 
 /-- At the terminator of the frame, the guessing phase ends. -/
 theorem next_lift_halt (zd : List Bool) (u b : Bool) :
     (guessVerify B prep verify).next b (lift S₁ B verify (cfg (input := input) B
-      (some (.tag u)) (frame zd ++ input) (2 * zd.length))) =
-      lift S₁ B verify (cfg (input := input) B none (frame zd ++ input)
+      (some (.tag u)) (delimit zd ++ input) (2 * zd.length))) =
+      lift S₁ B verify (cfg (input := input) B none (delimit zd ++ input)
         (2 * zd.length)) := by
   rw [next_lift (by simp [cfg]), step_guess_halt]
-  simp [getElem?_frame_append_length]
+  simp [getElem?_delimit_append_length]
 
 /-- At the tag of a pair, the head moves to its second cell. -/
 theorem next_lift_tag (zd v : List Bool) (c u b : Bool) :
     (guessVerify B prep verify).next b (lift S₁ B verify (cfg (input := input) B
-      (some (.tag u)) (frame (zd ++ c :: v) ++ input) (2 * zd.length))) =
+      (some (.tag u)) (delimit (zd ++ c :: v) ++ input) (2 * zd.length))) =
       lift S₁ B verify (cfg (input := input) B (some (.move u))
-        (frame (zd ++ c :: v) ++ input) (2 * zd.length + 1)) := by
+        (delimit (zd ++ c :: v) ++ input) (2 * zd.length + 1)) := by
   rw [next_lift (by simp [cfg]),
-    step_guess_tag _ _ _ (getElem?_frame_append_cons zd _ input c)]
+    step_guess_tag _ _ _ (getElem?_delimit_append_cons zd _ input c)]
 
 /-- The second cell of a pair receives the move. -/
 theorem next_lift_move (zd v : List Bool) (c u b : Bool) :
     (guessVerify B prep verify).next b (lift S₁ B verify (cfg (input := input) B
-      (some (.move u)) (frame (zd ++ c :: v) ++ input) (2 * zd.length + 1))) =
+      (some (.move u)) (delimit (zd ++ c :: v) ++ input) (2 * zd.length + 1))) =
       lift S₁ B verify (cfg (input := input) B (some (.tag !u))
-        (frame (zd ++ b :: v) ++ input) (2 * (zd.length + 1))) := by
+        (delimit (zd ++ b :: v) ++ input) (2 * (zd.length + 1))) := by
   rw [next_lift (by simp [cfg]), step_guess_move _ _ _
-    (lt_length_frame_append_cons _ _ _ _), set_frame_append_cons]
+    (lt_length_delimit_append_cons _ _ _ _), set_delimit_append_cons]
   congr 2
 
 /-- **The guessing phase halts** within `2 * r + 1 + n` moves from the tag of the first of `r` pairs
@@ -494,9 +494,9 @@ configuration halting within `n` moves. -/
 theorem haltsWithin_lift_tag (r : ℕ) : ∀ (zd : List Bool) (u : Bool) (n : ℕ),
     (guessVerify B prep verify).HaltsWithin (2 * r + 1 + n)
       (lift S₁ B verify (cfg (input := input) B (some (.tag u))
-        (frame (zd ++ List.replicate r true) ++ input) (2 * zd.length))) ↔
+        (delimit (zd ++ List.replicate r true) ++ input) (2 * zd.length))) ↔
     ∀ zr : List Bool, zr.length = r → (guessVerify B prep verify).HaltsWithin n
-      (lift S₁ B verify (cfg (input := input) B none (frame (zd ++ zr) ++ input)
+      (lift S₁ B verify (cfg (input := input) B none (delimit (zd ++ zr) ++ input)
         (2 * (zd.length + r)))) := by
   induction r with
   | zero =>

@@ -23,7 +23,7 @@ import Mathlib.Data.Fintype.BigOperators
 machines that read a random string, but with one-sided error
 [Arora and Barak, Section 7.3][AroraBarak09]: `A ∈ RP enc` when there are a polynomial `p` and
 a function `V : α × List Bool → Bool`, computable in polynomial time on inputs
-`frame (enc a) ++ r`, such that for every member `a` of `A` at least half of the random strings
+`delimit (enc a) ++ r`, such that for every member `a` of `A` at least half of the random strings
 `r` of length `p (enc a).length` are accepted, and for every non-member none is. `coRP` contains
 the complements of problems in `RP`.
 

@@ -129,7 +129,7 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold {α σ : Type u} {γ
         sMax x + lMax x + 1)) := by
   -- the parts, on framed states
   obtain ⟨cfr, hfr⟩ := Internal.NormalForm.linear <|
-    ComputableInDegree.of_frame (f := id) (encIn := encS)
+    ComputableInDegree.of_delimit (f := id) (encIn := encS)
     (encMid := encDelimited encS) fun _ => rfl
   obtain ⟨cuf, huf⟩ := Internal.NormalForm.linear <| ComputableInDegree.of_undelimit (f := id)
     (encIn := encDelimited encS) (encMid := encS) fun s => by simp
@@ -215,8 +215,8 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold {α σ : Type u} {γ
   have hpass : ∀ i ≤ passes x, TransformsTapes (passTM r ((tmE.inputFromWord true).extendTapes eE)
       ((tmN.onWords true).extendTapes eN) ((tmPE.inputFromWord true).extendTapes ePE)
       ((tmPN.onWords true).extendTapes ePN) ((tmC.onWords true).extendTapes eC) V N F C hVN hVF hNF)
-      (fun inp ws => inp = encIn x ∧ ws = passTapes V C (frame (encS (ps i))) (cs i))
-      (fun _ _ ws' em => ws' = passTapes V C (frame (encS (ps (i + 1)))) (cs (i + 1)) ∧
+      (fun inp ws => inp = encIn x ∧ ws = passTapes V C (delimit (encS (ps i))) (cs i))
+      (fun _ _ ws' em => ws' = passTapes V C (delimit (encS (ps (i + 1)))) (cs (i + 1)) ∧
         em = streamEmit next (fun p => encE (emit p)) (ps i) l ++ encE' (passEmit (ms i n)))
       tP sP := by
     intro i hi
@@ -239,7 +239,7 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold {α σ : Type u} {γ
         have hm₁ := hmul cfr (by omega) _ h₁
         have hm₂ := hmul cN (by omega) _ h₁
         dsimp only [ms] at h₀ h₁ ht hm₁ hm₂
-        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_frame,
+        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit,
           ← streamState_succ (ps i) next l hj]
         omega)
       (by
@@ -251,7 +251,7 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold {α σ : Type u} {γ
         have hm₁ := hmul cfr (by omega) _ h₁
         have hm₂ := hmul cN (by omega) _ h₁
         dsimp only [ms] at h₀ h₁ hs hm₁ hm₂
-        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_frame,
+        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit,
           ← streamState_succ (ps i) next l hj, encPair_apply, List.length_append]
         omega) (hmsS i hi) hAj
     simp only [Finset.sum_const, Finset.card_range, smul_eq_mul] at hloop
@@ -263,27 +263,27 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold {α σ : Type u} {γ
     have hn₀ := hmsS i hi n le_rfl
     have hn₁ := hpsS (i + 1) (by omega)
     have hEe : TransformsTapes ((tmPE.inputFromWord true).extendTapes ePE)
-        (fun _ ws => ws = Function.update (fun _ => []) V (frame (encS (ms i n))))
+        (fun _ ws => ws = Function.update (fun _ => []) V (delimit (encS (ms i n))))
         (fun _ ws ws' em => ws' = ws ∧ em = encE' (passEmit (ms i n)))
         (T + 3 * (D * (L + 1)) + 4) (Sm + 3 * (D * (L + 1)) + 4 * L + 3 * (M + 4) + 12) := by
       refine (hPE (ms i n)).imp (fun _ _ h => h) (fun _ _ _ _ _ h => h) ?_ ?_ <;>
       · have := hmul₂ cuf (by omega) _ hn₀
         have := hmul cPE (by omega) _ hn₀
-        simp only [id_eq, encDelimited_apply, length_frame]
+        simp only [id_eq, encDelimited_apply, length_delimit]
         omega
     have hNe : TransformsTapes ((tmPN.onWords true).extendTapes ePN)
-        (fun _ ws => ws = Function.update (fun _ => []) V (frame (encS (ms i n))))
-        (fun _ ws ws' em => ws' = Function.update ws N (frame (encS (ps (i + 1)))) ∧ em = [])
+        (fun _ ws => ws = Function.update (fun _ => []) V (delimit (encS (ms i n))))
+        (fun _ ws ws' em => ws' = Function.update ws N (delimit (encS (ps (i + 1)))) ∧ em = [])
         (T + 10 * (D * (L + 1)) + 7) (Sm + 20 * (D * (L + 1)) + 4 * (M + 4) + 20) := by
       refine (hPN (ms i n)).imp (fun _ _ h => h) (fun _ _ _ _ _ h => h) ?_ ?_ <;>
       · have := hmul₂ cuf (by omega) _ hn₀
         have := hmul cPN₁ (by omega) _ hn₀
         have := hmul cfr (by omega) _ hn₁
         have := hmul cPN (by omega) _ hn₁
-        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_frame, hendS]
+        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit, hendS]
         omega
     have hCm : TransformsTapes ((tmC.onWords true).extendTapes eC)
-        (fun _ ws => ws = Function.update (fun _ => []) V (frame (encS (ps (i + 1)))))
+        (fun _ ws => ws = Function.update (fun _ => []) V (delimit (encS (ps (i + 1)))))
         (fun _ ws ws' em => ws' = Function.update ws C (cs (i + 1)) ∧ em = [])
         (T + 10 * (D * (L + 1)) + 7) (Sm + 20 * (D * (L + 1)) + 4 * (M + 4) + 20) := by
       have hfl1 : (flagWord (cont (ps (i + 1)))).length ≤ 1 := by
@@ -294,46 +294,46 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold {α σ : Type u} {γ
         have := hmul cC₁ (by omega) _ hn₁
         have := hc2 cfl (by omega) 1 le_rfl
         have := hc2 cC (by omega) 1 le_rfl
-        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_frame, encBool_apply,
+        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit, encBool_apply,
           List.length_singleton, encBits_apply]
         omega
     have hcs (i : ℕ) : (cs i).length ≤ 1 := by
       simp only [cs, flagWord]
       split_ifs <;> simp
     refine (transformsTapes_passTM (r := r) hVN hVF hNF hVC (encIn x)
-      (frame (encS (ps i))) (frame (encS (ms i n)))
+      (delimit (encS (ps i))) (delimit (encS (ms i n)))
       (streamEmit next (fun p => encE (emit p)) (ps i) l) (encE' (passEmit (ms i n)))
-      (frame (encS (ps (i + 1)))) (cs i) (cs (i + 1)) hloop' hEe hNe hCm).imp
+      (delimit (encS (ps (i + 1)))) (cs i) (cs (i + 1)) hloop' hEe hNe hCm).imp
       (fun _ _ h => h) (fun _ _ _ _ _ h => h) ?_ ?_
     · have := hcs i
       have hnR : n * (2 * T + 4 * (D * (L + 1))) ≤ n * R := Nat.mul_le_mul_left _ (by omega)
       have hR : (n + 1) * R = n * R + R := by ring
-      simp only [length_frame, tP, hR]
+      simp only [length_delimit, tP, hR]
       omega
     · have := hcs i
-      simp only [length_frame, sP]
+      simp only [length_delimit, sP]
       omega
   -- the initial state and the final emission
   have hP0 : (encS (init x)).length ≤ L := hpsS 0 (Nat.zero_le _)
   have hPl := hpsS (passes x + 1) le_rfl
   have hI₀ : TransformsTapes (tmI.outputToWord.extendTapes eI)
       (fun inp ws => inp = encIn x ∧ ws = fun _ => [])
-      (fun _ _ ws' em => ws' = Function.update (fun _ => []) V (frame (encS (ps 0))) ∧ em = [])
+      (fun _ _ ws' em => ws' = Function.update (fun _ => []) V (delimit (encS (ps 0))) ∧ em = [])
       (tI x + 4 * (D * (L + 1))) (sI x + 4 * (D * (L + 1)) + 2 * (M + 4)) := by
     refine (hI x).imp (fun _ _ h => h) (fun _ _ _ _ _ h => h) ?_ ?_ <;>
     · have := hmul cfr (by omega) _ hP0
       have := hmul cI (by omega) _ hP0
-      simp only [Function.comp_apply, id_eq, encDelimited_apply, length_frame]
+      simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit]
       omega
   have hF₀ : TransformsTapes ((tmF.inputFromWord true).extendTapes eF)
-      (fun _ ws => ws = Function.update (fun _ => []) V (frame (encS (ps (passes x + 1)))))
+      (fun _ ws => ws = Function.update (fun _ => []) V (delimit (encS (ps (passes x + 1)))))
       (fun _ ws ws' em => ws' = ws ∧ em = encF (finish (ps (passes x + 1))))
       (tF (ps (passes x + 1)) + 4 * (D * (L + 1)))
       (sF (ps (passes x + 1)) + 4 * (D * (L + 1)) + 3 * (M + 4) + 10) := by
     refine (hF (ps (passes x + 1))).imp (fun _ _ h => h) (fun _ _ _ _ _ h => h) ?_ ?_ <;>
     · have := hmul₂ cuf (by omega) _ hPl
       have := hmul cF (by omega) _ hPl
-      simp only [id_eq, encDelimited_apply, length_frame]
+      simp only [id_eq, encDelimited_apply, length_delimit]
       omega
   have hcs : ∀ i < passes x, cs (i + 1) ≠ [] := fun i hi => by
     have : cont (ps (i + 1)) = decide (i < passes x) := hpasses x i hi.le
@@ -341,7 +341,7 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold {α σ : Type u} {γ
   have hlast : cs (passes x + 1) = [] := by
     have : cont (ps (passes x + 1)) = decide (passes x < passes x) := hpasses x _ le_rfl
     simp [cs, this, flagWord]
-  have h := computesTidily_multiPassTM hVC (encIn x) (passes x) (fun i => frame (encS (ps i))) cs
+  have h := computesTidily_multiPassTM hVC (encIn x) (passes x) (fun i => delimit (encS (ps i))) cs
     (fun i => streamEmit next (fun p => encE (emit p)) (ps i) l ++ encE' (passEmit (ms i n)))
     (encF (finish (ps (passes x + 1)))) hI₀ hpass rfl hcs hlast hF₀
   rw [hg x]
@@ -353,7 +353,8 @@ public theorem ComputableTidilyInTimeAndSpace.multiPassFold {α σ : Type u} {γ
   have hD1 : 1 ≤ D := by omega
   have hDE : D ≤ D * D * D := Nat.le_mul_of_pos_left _ (Nat.mul_pos hD1 hD1)
   have hE1 : 1 ≤ D * D * D := hD1.trans hDE
-  have hPl' : (frame (encS (ps (passes x + 1)))).length ≤ 2 * L + 1 := by rw [length_frame]; omega
+  have hPl' : (delimit (encS (ps (passes x + 1)))).length ≤ 2 * L + 1 := by
+    rw [length_delimit]; omega
   refine h.mono ?_ ?_
   · beta_reduce
     rw [← hTdef, ← hLdef]

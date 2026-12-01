@@ -187,62 +187,49 @@ private theorem upperConcaveEnvelope_zero_of_continuous {R : ℝ → ℝ} {M B :
     abs_of_nonneg ((hRnn q hq).trans (le_upperConcaveEnvelope hRB hq))]
   linarith [hle q hq hqdist]
 
+private theorem upperConcaveEnvelope_reflect {R : ℝ → ℝ} {M q : ℝ} :
+    upperConcaveEnvelope (fun t => R (M - t)) M (M - q) = upperConcaveEnvelope R M q := by
+  let e : AffineMajorant R M ≃ AffineMajorant (fun t => R (M - t)) M :=
+    { toFun := fun p =>
+        ⟨-p.slope, p.slope * M + p.intercept, fun t ht => by
+          have h := p.le (M - t) ⟨sub_nonneg.2 ht.2, sub_le_self M ht.1⟩
+          linarith⟩
+      invFun := fun p =>
+        ⟨-p.slope, p.slope * M + p.intercept, fun t ht => by
+          have h := p.le (M - t) ⟨sub_nonneg.2 ht.2, sub_le_self M ht.1⟩
+          have heq : M - (M - t) = t := sub_sub_cancel M t
+          rw [heq] at h
+          linarith⟩
+      left_inv := fun p => by
+        cases p
+        simp only [neg_neg, neg_mul, neg_add_cancel_left]
+      right_inv := fun p => by
+        cases p
+        simp only [neg_neg, neg_mul, neg_add_cancel_left] }
+  refine (e.iInf_congr fun p => ?_).symm
+  change (-p.slope) * (M - q) + (p.slope * M + p.intercept) = p.slope * q + p.intercept
+  ring
+
 private theorem upperConcaveEnvelope_right_of_continuous {R : ℝ → ℝ} {M B : ℝ} (hM : 0 < M)
     (hcont : ContinuousOn R (Icc 0 M)) (hRM : R M = 0) (hRnn : ∀ t ∈ Icc 0 M, 0 ≤ R t)
     (hRB : ∀ t ∈ Icc 0 M, R t ≤ B) :
     upperConcaveEnvelope R M M = 0 ∧
       ContinuousWithinAt (upperConcaveEnvelope R M) (Icc 0 M) M := by
-  have hB0 : 0 ≤ B := (hRnn 0 ⟨le_rfl, hM.le⟩).trans (hRB 0 ⟨le_rfl, hM.le⟩)
-  have hbound : ∀ ε > 0, ∃ δ > 0, ∀ q ∈ Icc 0 M, M - q < δ → upperConcaveEnvelope R M q ≤ ε := by
-    intro ε hε
-    have hcontM : ContinuousWithinAt R (Icc 0 M) M := hcont M ⟨hM.le, le_rfl⟩
-    rw [Metric.continuousWithinAt_iff] at hcontM
-    obtain ⟨δ, hδ, hclose⟩ := hcontM (ε / 2) (half_pos hε)
-    refine ⟨min δ (ε / 2 * δ / (B + 1)), lt_min hδ (by positivity), fun q hq hqδ => ?_⟩
-    have hL : ∀ t ∈ Icc 0 M, R t ≤ (-(B + 1) / δ) * t + (((B + 1) / δ) * M + ε / 2) := by
-      intro t ht
-      have hrw : (-(B + 1) / δ) * t + (((B + 1) / δ) * M + ε / 2) =
-          ((B + 1) / δ) * (M - t) + ε / 2 := by ring
-      rw [hrw]
-      by_cases htδ : M - t < δ
-      · have hdist : dist t M < δ := by
-          rw [Real.dist_eq, abs_sub_comm, abs_of_nonneg (sub_nonneg.2 ht.2)]
-          exact htδ
-        have hR := hclose ht hdist
-        rw [Real.dist_eq, hRM, sub_zero, abs_of_nonneg (hRnn t ht)] at hR
-        have hterm : 0 ≤ ((B + 1) / δ) * (M - t) :=
-          mul_nonneg (by positivity) (sub_nonneg.2 ht.2)
-        linarith
-      · have htge : δ ≤ M - t := le_of_not_gt htδ
-        have h1 : B + 1 ≤ ((B + 1) / δ) * (M - t) := by
-          rw [div_mul_eq_mul_div, le_div_iff₀ hδ]
-          exact mul_le_mul_of_nonneg_left htge (by linarith)
-        linarith [hRB t ht]
-    have hle := upperConcaveEnvelope_le hq hL
-    have hq2 : M - q < ε / 2 * δ / (B + 1) := lt_of_lt_of_le hqδ (min_le_right _ _)
-    have hprod : ((B + 1) / δ) * (M - q) ≤ ε / 2 := by
-      rw [div_mul_eq_mul_div, div_le_iff₀ hδ]
-      have hB1 : (0 : ℝ) < B + 1 := by linarith
-      have := (lt_div_iff₀ hB1).1 hq2
-      linarith
-    have hrw : (-(B + 1) / δ) * q + (((B + 1) / δ) * M + ε / 2) =
-        ((B + 1) / δ) * (M - q) + ε / 2 := by ring
-    rw [hrw] at hle
-    linarith
-  have hvalM : upperConcaveEnvelope R M M = 0 := by
-    refine le_antisymm ?_ (by simpa only [hRM] using le_upperConcaveEnvelope hRB ⟨hM.le, le_rfl⟩)
-    refine le_of_forall_pos_le_add fun ε hε => ?_
-    obtain ⟨δ, hδ, hle⟩ := hbound ε hε
-    simpa only [zero_add] using hle M ⟨hM.le, le_rfl⟩ (by simpa only [sub_self] using hδ)
-  refine ⟨hvalM, ?_⟩
-  rw [Metric.continuousWithinAt_iff]
-  intro ε hε
-  obtain ⟨δ, hδ, hle⟩ := hbound (ε / 2) (half_pos hε)
-  refine ⟨δ, hδ, fun q hq hqdist => ?_⟩
-  rw [Real.dist_eq, abs_sub_comm, abs_of_nonneg (sub_nonneg.2 hq.2)] at hqdist
-  rw [Real.dist_eq, hvalM, sub_zero,
-    abs_of_nonneg ((hRnn q hq).trans (le_upperConcaveEnvelope hRB hq))]
-  linarith [hle q hq hqdist]
+  have hmaps : MapsTo (fun t : ℝ => M - t) (Icc 0 M) (Icc 0 M) := fun t ht =>
+    ⟨sub_nonneg.2 ht.2, sub_le_self M ht.1⟩
+  have hzero := upperConcaveEnvelope_zero_of_continuous (R := fun t => R (M - t)) hM
+    (hcont.comp (continuous_const.sub continuous_id).continuousOn hmaps) (by simp [hRM])
+    (fun t ht => hRnn (M - t) (hmaps ht)) (fun t ht => hRB (M - t) (hmaps ht))
+  refine ⟨?_, ?_⟩
+  · rw [← upperConcaveEnvelope_reflect (q := M), sub_self]
+    exact hzero.1
+  · have h0 : ContinuousWithinAt (upperConcaveEnvelope (fun s => R (M - s)) M) (Icc 0 M)
+        (M - M) := by
+      simpa only [sub_self] using hzero.2
+    have hcomp : ContinuousWithinAt (fun t => upperConcaveEnvelope (fun s => R (M - s)) M (M - t))
+        (Icc 0 M) M :=
+      h0.comp (continuous_const.sub continuous_id).continuousWithinAt hmaps
+    simpa only [upperConcaveEnvelope_reflect] using hcomp
 
 private theorem continuousOn_upperConcaveEnvelope {R : ℝ → ℝ} {M B : ℝ} (hM : 0 < M)
     (hcont : ContinuousOn R (Icc 0 M)) (hR0 : R 0 = 0) (hRM : R M = 0)
@@ -1240,6 +1227,33 @@ theorem monotoneOn_ironedVirtualValue_Ioi [IsFiniteMeasure μ] (hμ : HasValueDe
   · simp only [ironedVirtualValue, hv₁0, hv₂0, h1h, h2h, ↓reduceIte]
     exact h12
 
+private theorem setIntegral_Ioi_eq_setIntegral_Ioo_quantile [IsFiniteMeasure μ]
+    (hμ : HasValueDensity μ f h) (hh : 0 ≤ h) {g ψ : ℝ → ℝ} (hψ_meas : Measurable ψ)
+    (hmatch : ∀ z ∈ Ioo 0 h, g z = ψ (μ.real (Ioi z))) {w : ℝ} (hw : w ∈ Icc 0 h) :
+    ∫ z in Ioi w, g z ∂μ = ∫ t in Ioo 0 (μ.real (Ioi w)), ψ t := by
+  set qw : ℝ := μ.real (Ioi w)
+  have hqw : qw ∈ Icc 0 (μ.real univ) := ⟨measureReal_nonneg, measureReal_mono (subset_univ _)⟩
+  have hmp := hμ.measurePreserving_measureReal_Ioi hh
+  have hnull := hμ.nullSingletonClass
+  have hae : (Ioi w).indicator g =ᵐ[μ] fun z => (Ioo 0 qw).indicator ψ (μ.real (Ioi z)) := by
+    filter_upwards [hμ.ae_mem, μ.ae_ne 0, μ.ae_ne h, μ.ae_ne w] with z hz hz0 hzh hzw
+    have hz_Ioo : z ∈ Ioo 0 h := ⟨lt_of_le_of_ne hz.1 hz0.symm, lt_of_le_of_ne hz.2 hzh⟩
+    have hqz := hμ.measureReal_Ioi_mem_Ioo hz_Ioo
+    rcases lt_or_gt_of_ne hzw with hlt | hgt
+    · have hnot : μ.real (Ioi z) ∉ Ioo 0 qw := fun hm =>
+        not_lt.2 hm.2.le (hμ.strictAntiOn_measureReal_Ioi hz hw hlt)
+      rw [indicator_of_notMem (not_lt.2 hlt.le), indicator_of_notMem hnot]
+    · have hmem : μ.real (Ioi z) ∈ Ioo 0 qw :=
+        ⟨hqz.1, hμ.strictAntiOn_measureReal_Ioi hw hz hgt⟩
+      rw [indicator_of_mem hgt, indicator_of_mem hmem, hmatch z hz_Ioo]
+  rw [← integral_indicator measurableSet_Ioi, integral_congr_ae hae,
+    ← integral_map hmp.measurable.aemeasurable
+      (hψ_meas.indicator measurableSet_Ioo).aestronglyMeasurable,
+    hmp.map_eq, integral_indicator measurableSet_Ioo, Measure.restrict_restrict measurableSet_Ioo]
+  have hinter : Ioo 0 qw ∩ Icc 0 (μ.real univ) = Ioo 0 qw :=
+    inter_eq_left.2 fun t ht => ⟨ht.1.le, ht.2.le.trans hqw.2⟩
+  rw [hinter]
+
 /-- Tail integral of `ironedVirtualValue μ h` over `(v, ∞)` equals the upper concave envelope
 `revenueEnvelope μ h (μ.real (Ioi v))`. -/
 theorem setIntegral_Ioi_ironedVirtualValue_eq [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h)
@@ -1248,32 +1262,10 @@ theorem setIntegral_Ioi_ironedVirtualValue_eq [IsFiniteMeasure μ] (hμ : HasVal
   obtain ⟨_, hconc, _, _, _, _, _, hr_set⟩ := hμ.revenueEnvelope_props hh
   set q₀ : ℝ := μ.real (Ioi v)
   have hq₀ : q₀ ∈ Icc 0 (μ.real univ) := ⟨measureReal_nonneg, measureReal_mono (subset_univ _)⟩
-  have hmp := hμ.measurePreserving_measureReal_Ioi hh.le
-  have hnull := hμ.nullSingletonClass
   set ψ : ℝ → ℝ := (Ioo 0 (μ.real univ)).indicator (rightSlope (revenueEnvelope μ h) (μ.real univ))
-  have hψ_meas : Measurable ψ := measurable_rightSlope_Ioo hconc
-  have hae_eq : (Ioi v).indicator (ironedVirtualValue μ h) =ᵐ[μ]
-      fun z => (Ioo 0 q₀).indicator ψ (μ.real (Ioi z)) := by
-    filter_upwards [hμ.ae_mem, μ.ae_ne 0, μ.ae_ne h, μ.ae_ne v] with z hz hz0 hzh hzv
-    have hz_Ioo : z ∈ Ioo 0 h := ⟨lt_of_le_of_ne hz.1 hz0.symm, lt_of_le_of_ne hz.2 hzh⟩
-    have hqz := hμ.measureReal_Ioi_mem_Ioo hz_Ioo
-    have hval : ironedVirtualValue μ h z = ψ (μ.real (Ioi z)) := by
-      simp only [ironedVirtualValue, not_le.2 hz_Ioo.1, hz_Ioo.2, ↓reduceIte, ψ,
-        indicator_of_mem hqz]
-    rcases lt_or_gt_of_ne hzv with hlt | hgt
-    · have hnot : μ.real (Ioi z) ∉ Ioo 0 q₀ := fun hm =>
-        not_lt.2 hm.2.le (hμ.strictAntiOn_measureReal_Ioi hz hv hlt)
-      rw [indicator_of_notMem (not_lt.2 hlt.le), indicator_of_notMem hnot]
-    · have hmem : μ.real (Ioi z) ∈ Ioo 0 q₀ :=
-        ⟨hqz.1, hμ.strictAntiOn_measureReal_Ioi hv hz hgt⟩
-      rw [indicator_of_mem hgt, indicator_of_mem hmem, hval]
-  rw [← integral_indicator measurableSet_Ioi, integral_congr_ae hae_eq,
-    ← integral_map hmp.measurable.aemeasurable
-      (hψ_meas.indicator measurableSet_Ioo).aestronglyMeasurable,
-    hmp.map_eq, integral_indicator measurableSet_Ioo, Measure.restrict_restrict measurableSet_Ioo]
-  have hinter : Ioo 0 q₀ ∩ Icc 0 (μ.real univ) = Ioo 0 q₀ :=
-    inter_eq_left.2 fun t ht => ⟨ht.1.le, ht.2.le.trans hq₀.2⟩
-  rw [hinter]
+  rw [hμ.setIntegral_Ioi_eq_setIntegral_Ioo_quantile hh.le (measurable_rightSlope_Ioo hconc)
+    (fun z hz => by simp only [ironedVirtualValue, not_le.2 hz.1, hz.2, ↓reduceIte,
+      indicator_of_mem (hμ.measureReal_Ioi_mem_Ioo hz)]) hv]
   have hcongr : ∫ t in Ioo 0 q₀, ψ t =
       ∫ t in Ioo 0 q₀, rightSlope (revenueEnvelope μ h) (μ.real univ) t :=
     setIntegral_congr_fun measurableSet_Ioo fun t ht =>
@@ -1411,26 +1403,10 @@ private theorem IsIronedVirtualValue.quantilePullback_props {μ : Measure ℝ} [
     rw [h_eq_ind]
     exact (h_int_map.mono_set Ioo_subset_Icc_self).integrable_indicator measurableSet_Ioo
   refine ⟨hψ_meas, hψ_int, fun w hw => ?_⟩
-  set qw : ℝ := μ.real (Ioi w)
-  have hqw : qw ∈ Icc 0 (μ.real univ) := ⟨measureReal_nonneg, measureReal_mono (subset_univ _)⟩
-  have hae : (Ioi w).indicator φBar =ᵐ[μ] fun z => (Ioo 0 qw).indicator ψ (μ.real (Ioi z)) := by
-    filter_upwards [hμ.ae_mem, μ.ae_ne 0, μ.ae_ne h, μ.ae_ne w] with z hz hz0 hzh hzw
-    have hqz := hμ.measureReal_Ioi_mem_Ioo ⟨lt_of_le_of_ne hz.1 hz0.symm, lt_of_le_of_ne hz.2 hzh⟩
-    rcases lt_or_gt_of_ne hzw with hlt | hgt
-    · have hnot : μ.real (Ioi z) ∉ Ioo 0 qw := fun hm =>
-        not_lt.2 hm.2.le (hμ.strictAntiOn_measureReal_Ioi hz hw hlt)
-      rw [indicator_of_notMem (not_lt.2 hlt.le), indicator_of_notMem hnot]
-    · have hmem : μ.real (Ioi z) ∈ Ioo 0 qw :=
-        ⟨hqz.1, hμ.strictAntiOn_measureReal_Ioi hw hz hgt⟩
-      rw [indicator_of_mem hgt, indicator_of_mem hmem]
-      simp [ψ, indicator_of_mem hqz, hμ.quantileValue_measureReal_Ioi hz]
-  rw [← integral_indicator measurableSet_Ioi, integral_congr_ae hae,
-    ← integral_map hmp.measurable.aemeasurable
-      (hψ_meas.indicator measurableSet_Ioo).aestronglyMeasurable,
-    hmp.map_eq, integral_indicator measurableSet_Ioo, Measure.restrict_restrict measurableSet_Ioo]
-  have hinter : Ioo 0 qw ∩ Icc 0 (μ.real univ) = Ioo 0 qw :=
-    inter_eq_left.2 fun t ht => ⟨ht.1.le, ht.2.le.trans hqw.2⟩
-  rw [hinter, ← integral_Ioc_eq_integral_Ioo, ← intervalIntegral.integral_of_le hqw.1]
+  rw [hμ.setIntegral_Ioi_eq_setIntegral_Ioo_quantile hh.le hψ_meas (fun z hz => by
+    simp [ψ, indicator_of_mem (hμ.measureReal_Ioi_mem_Ioo hz),
+      hμ.quantileValue_measureReal_Ioi ⟨hz.1.le, hz.2.le⟩]) hw,
+    ← integral_Ioc_eq_integral_Ioo, ← intervalIntegral.integral_of_le measureReal_nonneg]
 
 /-- **Uniqueness of cumulative tail integrals for any continuous `IsIronedVirtualValue`:** every
 `φBar` satisfying `IsIronedVirtualValue μ f h φBar` has tail integral
@@ -1967,6 +1943,28 @@ private theorem sum_ironedVirtualValue_Ici (k : Fin (m + 1)) :
   simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.val_succ, Fin.val_rev, Fin.le_def]
   omega
 
+private theorem upperTailProb_succ_sub_castSucc (s : Fin (m + 1)) :
+    D.upperTailProb s.succ - D.upperTailProb s.castSucc = D.prob (Fin.rev s) := by
+  rw [D.upperTailProb_succ s, add_sub_cancel_left]
+
+private theorem ironedVirtualValue_castSucc_eq (i : Fin m) :
+    D.ironedVirtualValue i.castSucc =
+      (D.discreteRevenueEnvelope (Fin.rev i).succ.succ -
+        D.discreteRevenueEnvelope (Fin.rev i).succ.castSucc) /
+      (D.upperTailProb (Fin.rev i).succ.succ - D.upperTailProb (Fin.rev i).succ.castSucc) := by
+  rw [ironedVirtualValue, Fin.rev_castSucc, D.upperTailProb_succ_sub_castSucc, ← Fin.rev_castSucc,
+    Fin.rev_rev]
+
+private theorem ironedVirtualValue_succ_eq (i : Fin m) :
+    D.ironedVirtualValue i.succ =
+      (D.discreteRevenueEnvelope (Fin.rev i).succ.castSucc -
+        D.discreteRevenueEnvelope (Fin.rev i).castSucc.castSucc) /
+      (D.upperTailProb (Fin.rev i).succ.castSucc -
+        D.upperTailProb (Fin.rev i).castSucc.castSucc) := by
+  have hmid : (Fin.rev i).castSucc.succ = (Fin.rev i).succ.castSucc := by ext; simp
+  rw [ironedVirtualValue, Fin.rev_succ, ← hmid, D.upperTailProb_succ_sub_castSucc, ← Fin.rev_succ,
+    Fin.rev_rev]
+
 /-- **Constructive discrete Myerson ironing theorem** ([Myerson1981]; [HartlineKarlin2007],
 Exercise 13.3, p. 360): for every `DiscretePrior m`, `D.ironedVirtualValue` unconditionally
 satisfies `IsDiscreteIronedVirtualValue D D.ironedVirtualValue`. -/
@@ -1974,25 +1972,10 @@ theorem isDiscreteIronedVirtualValue_ironedVirtualValue :
     IsDiscreteIronedVirtualValue D D.ironedVirtualValue where
   monotone := by
     refine Fin.monotone_iff_le_succ.2 fun i => ?_
-    set s : Fin m := Fin.rev i
-    have hrev_succ : Fin.rev i.succ = s.castSucc := by
-      ext; simp only [s, Fin.val_rev, Fin.val_succ, Fin.val_castSucc]; omega
-    have hrev_cast : Fin.rev i.castSucc = s.succ := by
-      ext; simp only [s, Fin.val_rev, Fin.val_succ, Fin.val_castSucc]; omega
-    have hprob1 : D.upperTailProb s.succ.succ - D.upperTailProb s.succ.castSucc =
-        D.prob i.castSucc := by
-      rw [D.upperTailProb_succ s.succ, ← hrev_cast, Fin.rev_rev]; ring
-    have hprob2 : D.upperTailProb s.castSucc.succ - D.upperTailProb s.castSucc.castSucc =
-        D.prob i.succ := by
-      rw [D.upperTailProb_succ s.castSucc, ← hrev_succ, Fin.rev_rev]; ring
-    have hslope := D.discreteRevenueEnvelope_slope_anti
-      (show s.castSucc.castSucc < s.succ.castSucc by
-        simp only [Fin.lt_def, Fin.val_castSucc, Fin.val_succ]; omega)
-      (show s.succ.castSucc < s.succ.succ by
-        simp only [Fin.lt_def, Fin.val_castSucc, Fin.val_succ]; omega)
-    have hmid : s.castSucc.succ = s.succ.castSucc := by ext; simp
-    rw [ironedVirtualValue, ironedVirtualValue, hrev_cast, hrev_succ, hmid, ← hprob1, ← hprob2]
-    exact hslope
+    rw [D.ironedVirtualValue_castSucc_eq, D.ironedVirtualValue_succ_eq]
+    exact D.discreteRevenueEnvelope_slope_anti
+      (by simp only [Fin.lt_def, Fin.val_castSucc, Fin.val_succ]; omega)
+      (by simp only [Fin.lt_def, Fin.val_castSucc, Fin.val_succ]; omega)
   tail_le k := by
     rw [D.sum_ironedVirtualValue_Ici k, ← D.upperTailVirtualSurplus_rev_succ k]
     exact D.upperTailVirtualSurplus_le_envelope _
@@ -2005,23 +1988,11 @@ theorem isDiscreteIronedVirtualValue_ironedVirtualValue :
       ext; simp [Fin.val_last]
     rw [hlast, D.discreteRevenueEnvelope_last, D.upperTailVirtualSurplus_last]
   eq_of_lt i hlt := by
-    set s : Fin m := Fin.rev i
-    have hrev_succ : Fin.rev i.succ = s.castSucc := by
-      ext; simp only [s, Fin.val_rev, Fin.val_succ, Fin.val_castSucc]; omega
-    have hrev_cast : Fin.rev i.castSucc = s.succ := by
-      ext; simp only [s, Fin.val_rev, Fin.val_succ, Fin.val_castSucc]; omega
-    have hmid : s.castSucc.succ = s.succ.castSucc := by ext; simp
+    have hmid : (Fin.rev i).castSucc.succ = (Fin.rev i).succ.castSucc := by ext; simp
     rw [D.sum_ironedVirtualValue_Ici i.succ, ← D.upperTailVirtualSurplus_rev_succ i.succ,
-      hrev_succ, hmid] at hlt
-    have heq := D.discreteRevenueEnvelope_eq_chord_of_lt s hlt
-    have hprob1 : D.upperTailProb s.succ.succ - D.upperTailProb s.succ.castSucc =
-        D.prob i.castSucc := by
-      rw [D.upperTailProb_succ s.succ, ← hrev_cast, Fin.rev_rev]; ring
-    have hprob2 : D.upperTailProb s.succ.castSucc - D.upperTailProb s.castSucc.castSucc =
-        D.prob i.succ := by
-      rw [← hmid, D.upperTailProb_succ s.castSucc, ← hrev_succ, Fin.rev_rev]; ring
-    rw [ironedVirtualValue, ironedVirtualValue, hrev_cast, hrev_succ, hmid, ← hprob1, ← hprob2]
-    exact heq
+      Fin.rev_succ, hmid] at hlt
+    rw [D.ironedVirtualValue_castSucc_eq, D.ironedVirtualValue_succ_eq]
+    exact D.discreteRevenueEnvelope_eq_chord_of_lt (Fin.rev i) hlt
 
 end DiscretePrior
 
@@ -2165,9 +2136,9 @@ theorem IsDiscreteIronedVirtualValue.eq_ironedVirtualValue {m : ℕ} {D : Discre
     have ht_mid : sStar = t.succ.castSucc := by ext; simp [t]; omega
     set i : Fin m := Fin.rev t
     have hrev_succ : Fin.rev i.succ = t.castSucc := by
-      ext; simp only [i, Fin.val_rev, Fin.val_succ, Fin.val_castSucc]; omega
+      rw [Fin.rev_succ, Fin.rev_rev]
     have hrev_cast : Fin.rev i.castSucc = t.succ := by
-      ext; simp only [i, Fin.val_rev, Fin.val_succ, Fin.val_castSucc]; omega
+      rw [Fin.rev_castSucc, Fin.rev_rev]
     have hlt_tail : ∑ j with i.succ ≤ j, D.prob j * D.virtualValue j <
         ∑ j with i.succ ≤ j, D.prob j * φBar j := by
       have hmid_eq : (Fin.rev i.succ).succ = sStar := by
@@ -2418,21 +2389,29 @@ theorem myerson_isInterimIR_id (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
     (fun i _ hv => (myerson_integrable_update hμ hmono hxm hx01 i hv.1).1)
     (fun i _ hv => (myerson_integrable_update hμ hmono hxm hx01 i hv.1).2)
 
-private theorem integrable_ironed_mul_comp (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
-    {M : Mechanism ι} {β : ι → ℝ → ℝ} (hM : M.IsBayesNash μ h β) (i : ι)
-    (hx : Measurable fun v : ι → ℝ => M.allocation (fun j => β j (v j)) i) {B : ℝ}
-    (hB : ∀ b, 0 ≤ b → |M.allocation b i| ≤ B) :
-    Integrable (fun v => ironedVirtualValue (μ i) (h i) (v i) *
-      M.allocation (fun j => β j (v j)) i) (Measure.pi μ) := by
+omit [DecidableEq ι] in
+private theorem integrable_ironed_mul_ae (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) (i : ι)
+    {y : (ι → ℝ) → ι → ℝ} (hy : Measurable fun v => y v i) {B : ℝ}
+    (hB : ∀ᵐ v ∂Measure.pi μ, |y v i| ≤ B) :
+    Integrable (fun v => ironedVirtualValue (μ i) (h i) (v i) * y v i) (Measure.pi μ) := by
   have hφi :=
     (hμ i).isIronedVirtualValue_ironedVirtualValue (FirstPrice.hasValueDensity_h_pos (hμ i))
   have hcomp : Integrable (fun v : ι → ℝ => ironedVirtualValue (μ i) (h i) (v i)) (Measure.pi μ) :=
     integrable_comp_eval hφi.integrable
   refine Integrable.mono' (hcomp.norm.mul_const B)
-    ((hφi.measurable.comp (measurable_pi_apply i)).mul hx).aestronglyMeasurable ?_
-  filter_upwards [ae_mem_box hμ] with v hv
-  rw [norm_mul, Real.norm_eq_abs (M.allocation _ _)]
-  exact mul_le_mul_of_nonneg_left (hB _ fun j => hM.nonneg (hv j)) (norm_nonneg _)
+    ((hφi.measurable.comp (measurable_pi_apply i)).mul hy).aestronglyMeasurable ?_
+  filter_upwards [hB] with v hv
+  rw [norm_mul, Real.norm_eq_abs (y v i)]
+  exact mul_le_mul_of_nonneg_left hv (norm_nonneg _)
+
+private theorem integrable_ironed_mul_comp (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
+    {M : Mechanism ι} {β : ι → ℝ → ℝ} (hM : M.IsBayesNash μ h β) (i : ι)
+    (hx : Measurable fun v : ι → ℝ => M.allocation (fun j => β j (v j)) i) {B : ℝ}
+    (hB : ∀ b, 0 ≤ b → |M.allocation b i| ≤ B) :
+    Integrable (fun v => ironedVirtualValue (μ i) (h i) (v i) *
+      M.allocation (fun j => β j (v j)) i) (Measure.pi μ) :=
+  integrable_ironed_mul_ae hμ i hx
+    ((ae_mem_box hμ).mono fun _ hv => hB _ fun j => hM.nonneg (hv j))
 
 /-- **Expected revenue of any Bayes–Nash equilibrium (in particular any BIC direct mechanism) with
 interim IR is at most its expected ironed virtual welfare** ([Myerson1981]). -/
@@ -2478,6 +2457,39 @@ theorem Mechanism.IsBayesNash.integral_sum_payment_le_ironed {M : Mechanism ι} 
     simp only [Function.update_self, hupd, Mechanism.interimAllocation, integral_const_mul]
   linarith
 
+private theorem integral_sum_ironed_mul_le_myerson
+    (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
+    {X : Set (ι → ℝ)} (hX : ∀ y ∈ X, ∀ i, 0 ≤ y i ∧ y i ≤ 1) {x : (ι → ℝ) → ι → ℝ}
+    (hx_max : ∀ v, (∀ i, 0 < v i) → x v ∈ X ∧
+      ∀ y ∈ X, ∑ i, ironedVirtualValue (μ i) (h i) (v i) * y i ≤
+        ∑ i, ironedVirtualValue (μ i) (h i) (v i) * x v i)
+    (hmono : IsMonotone x) (hxm : ∀ i, Measurable fun v => x v i)
+    (hx_mem : ∀ v, 0 ≤ v → x v ∈ X)
+    (hpool : ∀ i v, 0 ≤ v → ∀ z₁ ∈ Ioc 0 (h i), ∀ z₂ ∈ Ioc 0 (h i),
+      ironedVirtualValue (μ i) (h i) z₁ = ironedVirtualValue (μ i) (h i) z₂ →
+        x (Function.update v i z₁) i = x (Function.update v i z₂) i)
+    {y : (ι → ℝ) → ι → ℝ} (hy_ae : ∀ᵐ v ∂Measure.pi μ, y v ∈ X)
+    (hym : ∀ i, Measurable fun v => y v i) :
+    ∫ v, ∑ i, ironedVirtualValue (μ i) (h i) (v i) * y v i ∂Measure.pi μ ≤
+      ∫ v, ∑ i, (myerson x).payment v i ∂Measure.pi μ := by
+  have hφ : ∀ i, IsIronedVirtualValue (μ i) (f i) (h i) (ironedVirtualValue (μ i) (h i)) :=
+    fun i =>
+      (hμ i).isIronedVirtualValue_ironedVirtualValue (FirstPrice.hasValueDensity_h_pos (hμ i))
+  have hbound : ∀ z ∈ X, ∀ i, |z i| ≤ 1 := fun z hz i => by
+    rw [abs_of_nonneg (hX z hz i).1]; exact (hX z hz i).2
+  have hxB : ∀ v, 0 ≤ v → ∀ i, |x v i| ≤ 1 := fun v hv => hbound _ (hx_mem v hv)
+  change _ ≤ ∫ v, ∑ i, myersonPayment x v i ∂Measure.pi μ
+  rw [integral_sum_myersonPayment_eq_ironed hμ hφ hmono hxm hxB hpool]
+  refine integral_mono_ae
+    (integrable_finsetSum _ fun i _ =>
+      integrable_ironed_mul_ae hμ i (hym i) (hy_ae.mono fun _ hv => hbound _ hv i))
+    (integrable_finsetSum _ fun i _ =>
+      integrable_ironed_mul hμ hφ i (hxm i) fun v hv => hxB v hv i) ?_
+  have hae_pos : ∀ᵐ v ∂Measure.pi μ, ∀ i, 0 < v i :=
+    ae_all_iff.mpr fun i => (Measure.quasiMeasurePreserving_eval μ i).ae (hμ i).ae_pos
+  filter_upwards [hy_ae, hae_pos] with v hv hvpos
+  exact (hx_max v hvpos).2 _ hv
+
 /-- **Unconditional Myerson (1981) optimal irregular auction theorem over all Bayes–Nash equilibria
 and BIC mechanisms** ([Myerson1981]; [HartlineKarlin2007], §13.2.2, p. 337).
 
@@ -2505,25 +2517,11 @@ theorem Mechanism.IsBayesNash.integral_sum_payment_le_ironed_myerson
     (hMm : ∀ i, Measurable fun v : ι → ℝ => M.allocation (fun j => β j (v j)) i) :
     ∫ v, ∑ i, M.payment (fun j => β j (v j)) i ∂Measure.pi μ ≤
       ∫ v, ∑ i, (myerson x).payment v i ∂Measure.pi μ := by
-  have hφ : ∀ i, IsIronedVirtualValue (μ i) (f i) (h i) (ironedVirtualValue (μ i) (h i)) :=
-    fun i =>
-      (hμ i).isIronedVirtualValue_ironedVirtualValue (FirstPrice.hasValueDensity_h_pos (hμ i))
-  have hbound : ∀ y ∈ X, ∀ i, |y i| ≤ 1 := fun y hy i => by
-    rw [abs_of_nonneg (hX y hy i).1]; exact (hX y hy i).2
-  have hMB : ∀ b, 0 ≤ b → ∀ i, |M.allocation b i| ≤ 1 := fun b hb => hbound _ (hMX b hb)
-  have hxB : ∀ v, 0 ≤ v → ∀ i, |x v i| ≤ 1 := fun v hv => hbound _ (hx_mem v hv)
-  refine (hM.integral_sum_payment_le_ironed hμ hIR hp hMm hMB).trans ?_
-  change _ ≤ ∫ v, ∑ i, myersonPayment x v i ∂Measure.pi μ
-  rw [integral_sum_myersonPayment_eq_ironed hμ hφ hmono hxm hxB hpool]
-  refine integral_mono_ae
-    (integrable_finsetSum _ fun i _ =>
-      integrable_ironed_mul_comp hμ hM i (hMm i) fun b hb => hMB b hb i)
-    (integrable_finsetSum _ fun i _ =>
-      integrable_ironed_mul hμ hφ i (hxm i) fun v hv => hxB v hv i) ?_
-  have hae_pos : ∀ᵐ v ∂Measure.pi μ, ∀ i, 0 < v i :=
-    ae_all_iff.mpr fun i => (Measure.quasiMeasurePreserving_eval μ i).ae (hμ i).ae_pos
-  filter_upwards [ae_mem_box hμ, hae_pos] with v hv hvpos
-  exact (hx_max v hvpos).2 _ (hMX _ fun j => hM.nonneg (hv j))
+  refine (hM.integral_sum_payment_le_ironed (B := 1) hμ hIR hp hMm fun b hb i => ?_).trans
+    (integral_sum_ironed_mul_le_myerson hμ hX hx_max hmono hxm hx_mem hpool
+      ((ae_mem_box hμ).mono fun _ hv => hMX _ fun j => hM.nonneg (hv j)) hMm)
+  rw [abs_of_nonneg (hX _ (hMX b hb) i).1]
+  exact (hX _ (hMX b hb) i).2
 
 /-- **Unconditional Myerson (1981) optimal irregular auction theorem over DSIC, IR mechanisms**
 ([Myerson1981]; [HartlineKarlin2007], §13.2.2, p. 337), superseding the conditional
@@ -2545,21 +2543,11 @@ theorem integral_sum_payment_le_ironed_myerson
   have hφ : ∀ i, IsIronedVirtualValue (μ i) (f i) (h i) (ironedVirtualValue (μ i) (h i)) :=
     fun i =>
       (hμ i).isIronedVirtualValue_ironedVirtualValue (FirstPrice.hasValueDensity_h_pos (hμ i))
-  have hbound : ∀ y ∈ X, ∀ i, |y i| ≤ 1 := fun y hy i => by
-    rw [abs_of_nonneg (hX y hy i).1]; exact (hX y hy i).2
-  have hMB : ∀ v, 0 ≤ v → ∀ i, |M.allocation v i| ≤ 1 := fun v hv => hbound _ (hMX v hv)
-  have hxB : ∀ v, 0 ≤ v → ∀ i, |x v i| ≤ 1 := fun v hv => hbound _ (hx_mem v hv)
-  refine (hM.integral_sum_payment_le_ironed hIR hμ hφ hMm hMB).trans ?_
-  change _ ≤ ∫ v, ∑ i, myersonPayment x v i ∂Measure.pi μ
-  rw [integral_sum_myersonPayment_eq_ironed hμ hφ hmono hxm hxB hpool]
-  refine integral_mono_ae
-    (integrable_finsetSum _ fun i _ => integrable_ironed_mul hμ hφ i (hMm i) fun v hv => hMB v hv i)
-    (integrable_finsetSum _ fun i _ => integrable_ironed_mul hμ hφ i (hxm i) fun v hv => hxB v hv i)
-    ?_
-  have hae_pos : ∀ᵐ v ∂Measure.pi μ, ∀ i, 0 < v i :=
-    ae_all_iff.mpr fun i => (Measure.quasiMeasurePreserving_eval μ i).ae (hμ i).ae_pos
-  filter_upwards [ae_nonneg hμ, hae_pos] with v hv hvpos
-  exact (hx_max v hvpos).2 _ (hMX v hv)
+  refine (hM.integral_sum_payment_le_ironed (B := 1) hIR hμ hφ hMm fun v hv i => ?_).trans
+    (integral_sum_ironed_mul_le_myerson hμ hX hx_max hmono hxm hx_mem hpool
+      ((ae_nonneg hμ).mono fun _ hv => hMX _ hv) hMm)
+  rw [abs_of_nonneg (hX _ (hMX v hv) i).1]
+  exact (hX _ (hMX v hv) i).2
 
 /-! ### Unconditional single-item and seller-reserve irregular + BIC optimal auctions -/
 
@@ -2636,12 +2624,18 @@ theorem myerson_ironedSellerReserve_isDSIC [Finite ι]
     (myerson (ironedSellerReserveAllocation μ h v₀)).IsDSIC :=
   myerson_isDSIC (isMonotone_ironedSellerReserveAllocation hμ v₀)
 
+private theorem ironedSellerReserveAllocation_nonneg_le_one [Finite ι]
+    (μ : ι → Measure ℝ) (h : ι → ℝ) (v₀ : ℝ) (b : ι → ℝ) (i : ι) :
+    0 ≤ ironedSellerReserveAllocation μ h v₀ b i ∧
+      ironedSellerReserveAllocation μ h v₀ b i ≤ 1 := by
+  cases nonempty_fintype ι
+  rcases (ironedSellerReserveAllocation_mem_singleItemFeasible μ h v₀ b).1 i with h0 | h1 <;>
+    [rw [h0]; rw [h1]] <;> norm_num
+
 theorem myerson_ironedSellerReserve_isIR [Finite ι] (μ : ι → Measure ℝ) (h : ι → ℝ) (v₀ : ℝ) :
     (myerson (ironedSellerReserveAllocation μ h v₀)).IsIR := by
   cases nonempty_fintype ι
-  exact myerson_isIR fun b _ i => by
-    rcases (ironedSellerReserveAllocation_mem_singleItemFeasible μ h v₀ b).1 i with h0 | h1 <;>
-      [rw [h0]; rw [h1]] <;> norm_num
+  exact myerson_isIR fun b _ i => (ironedSellerReserveAllocation_nonneg_le_one μ h v₀ b i).1
 
 theorem myerson_ironedSellerReserve_isNormalized (μ : ι → Measure ℝ) (h : ι → ℝ) (v₀ : ℝ) :
     (myerson (ironedSellerReserveAllocation μ h v₀)).IsNormalized :=
@@ -2652,18 +2646,14 @@ theorem myerson_ironedSellerReserve_isBayesNash_id [Fintype ι]
     (myerson (ironedSellerReserveAllocation μ h v₀)).IsBayesNash μ h (fun _ v => v) :=
   myerson_isBayesNash_id hμ (isMonotone_ironedSellerReserveAllocation hμ v₀)
     (measurable_ironedSellerReserveAllocation hμ v₀)
-    fun b _ i => by
-      rcases (ironedSellerReserveAllocation_mem_singleItemFeasible μ h v₀ b).1 i with h0 | h1 <;>
-        [rw [h0]; rw [h1]] <;> norm_num
+    fun b _ i => ironedSellerReserveAllocation_nonneg_le_one μ h v₀ b i
 
 theorem myerson_ironedSellerReserve_isInterimIR_id [Fintype ι]
     (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) (v₀ : ℝ) :
     (myerson (ironedSellerReserveAllocation μ h v₀)).IsInterimIR μ h (fun _ v => v) :=
   myerson_isInterimIR_id hμ (isMonotone_ironedSellerReserveAllocation hμ v₀)
     (measurable_ironedSellerReserveAllocation hμ v₀)
-    fun b _ i => by
-      rcases (ironedSellerReserveAllocation_mem_singleItemFeasible μ h v₀ b).1 i with h0 | h1 <;>
-        [rw [h0]; rw [h1]] <;> norm_num
+    fun b _ i => ironedSellerReserveAllocation_nonneg_le_one μ h v₀ b i
 
 private theorem clampPosThreshold_max_singleItem [Fintype ι] {φ : ι → ℝ → ℝ} (t : ℝ) {v : ι → ℝ}
     (hv : ∀ i, 0 < v i) {y : ι → ℝ} (hy : y ∈ singleItemSimplex) :
@@ -2762,6 +2752,31 @@ private theorem integral_profit_myerson_ironedSellerReserve_eq [Fintype ι]
     integral_sum_myersonPayment_eq_ironed hμ hφ (isMonotone_ironedSellerReserveAllocation hμ v₀)
       hIm hB_I hpool]
 
+private theorem integral_profit_ironed_mul_le_sellerReserve [Fintype ι]
+    (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) {v₀ : ℝ} (hv₀ : 0 ≤ v₀)
+    {y : (ι → ℝ) → ι → ℝ} (hy_ae : ∀ᵐ v ∂Measure.pi μ, y v ∈ singleItemSimplex)
+    (hym : ∀ i, Measurable fun v => y v i) :
+    (∫ v, ∑ i, ironedVirtualValue (μ i) (h i) (v i) * y v i ∂Measure.pi μ) -
+        ∫ v, v₀ * ∑ i, y v i ∂Measure.pi μ ≤
+      ∫ v, ((∑ i, (myerson (ironedSellerReserveAllocation μ h v₀)).payment v i) -
+        v₀ * ∑ i, ironedSellerReserveAllocation μ h v₀ v i) ∂Measure.pi μ := by
+  have hc_y : Integrable (fun v => v₀ * ∑ i, y v i) (Measure.pi μ) :=
+    integrable_sellerCost_comp hv₀ hym
+      (hy_ae.mono fun _ hv => abs_le_one_of_mem_singleItemSimplex hv)
+  have hint_ir_y : Integrable (fun v => ∑ i, ironedVirtualValue (μ i) (h i) (v i) * y v i)
+      (Measure.pi μ) :=
+    integrable_finsetSum _ fun i _ =>
+      integrable_ironed_mul_ae hμ i (hym i)
+        (hy_ae.mono fun _ hv => abs_le_one_of_mem_singleItemSimplex hv i)
+  obtain ⟨hint_RHS, hRHS_eq⟩ := integral_profit_myerson_ironedSellerReserve_eq hμ hv₀
+  rw [hRHS_eq, ← integral_sub hint_ir_y hc_y]
+  refine integral_mono_ae (hint_ir_y.sub hc_y) hint_RHS ?_
+  have hae_pos : ∀ᵐ v ∂Measure.pi μ, ∀ i, 0 < v i :=
+    ae_all_iff.mpr fun i => (Measure.quasiMeasurePreserving_eval μ i).ae (hμ i).ae_pos
+  filter_upwards [hy_ae, hae_pos] with v hv hvpos
+  rw [sum_mul_sub_const_mul_sum, sum_mul_sub_const_mul_sum]
+  exact clampPosThreshold_max_singleItem (φ := fun i => ironedVirtualValue (μ i) (h i)) v₀ hvpos hv
+
 /-- **Unconditional single-item irregular optimal auction with seller reservation value `v₀ ≥ 0`
 over pure-strategy Bayes–Nash equilibria and BIC mechanisms with randomized allocations**
 ([Myerson1981], §3 eq. (3.3); [HartlineKarlin2007], §13.1.2 p. 334 and Exercise 13.1 p. 360).
@@ -2787,29 +2802,15 @@ theorem IsBayesNash.integral_profit_le_ironed_sellerReserve [Fintype ι]
         v₀ * ∑ i, ironedSellerReserveAllocation μ h v₀ v i) ∂Measure.pi μ := by
   have hB_M : ∀ b, 0 ≤ b → ∀ i, |M.allocation b i| ≤ 1 :=
     fun b hb => abs_le_one_of_mem_singleItemSimplex (hMX b hb)
-  have hc_M : Integrable (fun v => v₀ * ∑ i, M.allocation (fun j => β j (v j)) i) (Measure.pi μ) :=
+  have hy_ae : ∀ᵐ v ∂Measure.pi μ, M.allocation (fun j => β j (v j)) ∈ singleItemSimplex :=
+    (ae_mem_box hμ).mono fun _ hv => hMX _ fun j => hM.nonneg (hv j)
+  have hc_M : Integrable (fun v => v₀ * ∑ i, M.allocation (fun j => β j (v j)) i)
+      (Measure.pi μ) :=
     integrable_sellerCost_comp hv₀ hMm
-      ((ae_mem_box hμ).mono fun v hv i => hB_M _ (fun j => hM.nonneg (hv j)) i)
-  have hint_ir_M : Integrable (fun v => ∑ i, ironedVirtualValue (μ i) (h i) (v i) *
-      M.allocation (fun j => β j (v j)) i) (Measure.pi μ) :=
-    integrable_finsetSum _ fun i _ =>
-      integrable_ironed_mul_comp hμ hM i (hMm i) fun b hb => hB_M b hb i
-  obtain ⟨hint_RHS, hRHS_eq⟩ := integral_profit_myerson_ironedSellerReserve_eq hμ hv₀
-  rw [hRHS_eq, integral_sub (integrable_finsetSum _ fun i _ => hp i) hc_M]
-  have hLHS_le : (∫ v, ∑ i, M.payment (fun j => β j (v j)) i ∂Measure.pi μ) -
-        ∫ v, v₀ * ∑ i, M.allocation (fun j => β j (v j)) i ∂Measure.pi μ ≤
-      ∫ v, ((∑ i, ironedVirtualValue (μ i) (h i) (v i) *
-          M.allocation (fun j => β j (v j)) i) -
-        v₀ * ∑ i, M.allocation (fun j => β j (v j)) i) ∂Measure.pi μ := by
-    rw [integral_sub hint_ir_M hc_M]
-    exact sub_le_sub_right (hM.integral_sum_payment_le_ironed hμ hIR hp hMm hB_M) _
-  refine hLHS_le.trans (integral_mono_ae (hint_ir_M.sub hc_M) hint_RHS ?_)
-  have hae_pos : ∀ᵐ v ∂Measure.pi μ, ∀ i, 0 < v i :=
-    ae_all_iff.mpr fun i => (Measure.quasiMeasurePreserving_eval μ i).ae (hμ i).ae_pos
-  filter_upwards [ae_mem_box hμ, hae_pos] with v hv hvpos
-  rw [sum_mul_sub_const_mul_sum, sum_mul_sub_const_mul_sum]
-  exact clampPosThreshold_max_singleItem (φ := fun i => ironedVirtualValue (μ i) (h i)) v₀ hvpos
-    (hMX _ fun j => hM.nonneg (hv j))
+      (hy_ae.mono fun _ hv => abs_le_one_of_mem_singleItemSimplex hv)
+  rw [integral_sub (integrable_finsetSum _ fun i _ => hp i) hc_M]
+  exact (sub_le_sub_right (hM.integral_sum_payment_le_ironed hμ hIR hp hMm hB_M) _).trans
+    (integral_profit_ironed_mul_le_sellerReserve hμ hv₀ hy_ae hMm)
 
 /-- **Unconditional single-item irregular optimal auction with seller reservation value `v₀ ≥ 0`
 over all (possibly randomized) DSIC, IR mechanisms in `Vickrey.singleItemSimplex`** ([Myerson1981];
@@ -2828,35 +2829,25 @@ theorem integral_profit_le_ironed_sellerReserve [Fintype ι]
       (hμ i).isIronedVirtualValue_ironedVirtualValue (FirstPrice.hasValueDensity_h_pos (hμ i))
   have hB_M : ∀ v, 0 ≤ v → ∀ i, |M.allocation v i| ≤ 1 :=
     fun v hv => abs_le_one_of_mem_singleItemSimplex (hMX v hv)
-  have hc_M := integrable_sellerCost_comp hv₀ hMm ((ae_nonneg hμ).mono fun v hv => hB_M v hv)
-  obtain ⟨hint_RHS, hRHS_eq⟩ := integral_profit_myerson_ironedSellerReserve_eq hμ hv₀
-  rw [hRHS_eq]
-  have hae_pos : ∀ᵐ v ∂Measure.pi μ, ∀ i, 0 < v i :=
-    ae_all_iff.mpr fun i => (Measure.quasiMeasurePreserving_eval μ i).ae (hμ i).ae_pos
+  have hy_ae : ∀ᵐ v ∂Measure.pi μ, M.allocation v ∈ singleItemSimplex :=
+    (ae_nonneg hμ).mono fun _ hv => hMX _ hv
+  have hc_M := integrable_sellerCost_comp hv₀ hMm
+    (hy_ae.mono fun _ hv => abs_le_one_of_mem_singleItemSimplex hv)
   by_cases hp : Integrable (fun v => ∑ i, M.payment v i) (Measure.pi μ)
-  · have hint_ir_M : Integrable (fun v => ∑ i, ironedVirtualValue (μ i) (h i) (v i) *
-        M.allocation v i) (Measure.pi μ) :=
-      integrable_finsetSum _ fun i _ =>
-        integrable_ironed_mul hμ hφ i (hMm i) fun v hv => hB_M v hv i
-    have hLHS_le : ∫ v, ((∑ i, M.payment v i) - v₀ * ∑ i, M.allocation v i) ∂Measure.pi μ ≤
-        ∫ v, ((∑ i, ironedVirtualValue (μ i) (h i) (v i) * M.allocation v i) -
-          v₀ * ∑ i, M.allocation v i) ∂Measure.pi μ := by
-      rw [integral_sub hp hc_M, integral_sub hint_ir_M hc_M]
-      exact sub_le_sub_right (hM.integral_sum_payment_le_ironed hIR hμ hφ hMm hB_M) _
-    refine hLHS_le.trans (integral_mono_ae (hint_ir_M.sub hc_M) hint_RHS ?_)
-    filter_upwards [ae_nonneg hμ, hae_pos] with v hv hvpos
-    rw [sum_mul_sub_const_mul_sum, sum_mul_sub_const_mul_sum]
-    exact clampPosThreshold_max_singleItem (φ := fun i => ironedVirtualValue (μ i) (h i)) v₀ hvpos
-      (hMX v hv)
+  · rw [integral_sub hp hc_M]
+    exact (sub_le_sub_right (hM.integral_sum_payment_le_ironed hIR hμ hφ hMm hB_M) _).trans
+      (integral_profit_ironed_mul_le_sellerReserve hμ hv₀ hy_ae hMm)
   · have hnot_int : ¬ Integrable (fun v => (∑ i, M.payment v i) - v₀ * ∑ i, M.allocation v i)
         (Measure.pi μ) :=
       fun hsub => hp ((hsub.add hc_M).congr (Eventually.of_forall fun _ => sub_add_cancel _ _))
-    rw [integral_undef hnot_int]
+    have hae_pos : ∀ᵐ v ∂Measure.pi μ, ∀ i, 0 < v i :=
+      ae_all_iff.mpr fun i => (Measure.quasiMeasurePreserving_eval μ i).ae (hμ i).ae_pos
+    obtain ⟨_, hRHS_eq⟩ := integral_profit_myerson_ironedSellerReserve_eq hμ hv₀
+    rw [integral_undef hnot_int, hRHS_eq]
     refine integral_nonneg_of_ae ?_
     filter_upwards [hae_pos] with v hvpos
     rw [sum_mul_sub_const_mul_sum]
-    have h0_mem : (0 : ι → ℝ) ∈ singleItemSimplex :=
-      ⟨fun _ => le_rfl, by simp⟩
+    have h0_mem : (0 : ι → ℝ) ∈ singleItemSimplex := ⟨fun _ => le_rfl, by simp⟩
     have h0 := clampPosThreshold_max_singleItem (φ := fun i => ironedVirtualValue (μ i) (h i)) v₀
       hvpos h0_mem
     simpa only [ironedSellerReserveAllocation, Pi.zero_apply, mul_zero,

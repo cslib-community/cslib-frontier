@@ -306,6 +306,22 @@ theorem density (role : Fin J) (L : ℕ) (hL : L ≤ P) (a : ZMod P) :
   rw [dens_filter_pi_eval role (fun A : FrameChannel P 4 1 => frameRetains P 4 L A a),
     dens_frame hL]
 
+open Classical in
+/-- The mixed rank / usage pair law of one frame, at any usage side. -/
+theorem frame_pair_density (H : Horizon P) {k : ℕ} (hk : k ≤ H.maxExponent) (Lt : ℕ)
+    (hLt : Lt ≤ P) {w y : ZMod P} (hwy : w ≠ y) :
+    (dens {A : FrameChannel P 4 1 | frameRetains P 4 (side P k) A w ∧ frameRetains P 4 Lt A y} :
+      ℝ) ≤ 32 * rate k * dens {A : FrameChannel P 4 1 | frameRetains P 4 Lt A y} := by
+  rw [dens_frame hLt]
+  refine (dens_eval_mem_and_eval_mem_le (P := P) (H := 4) (r := 1)
+    (by decide) (side_le P k) hLt hwy).trans ?_
+  rw [div_le_iff₀ (by positivity)]
+  have h32 : 0 ≤ 32 * rate k * ((Lt : ℝ) / P) ^ 4 := by positivity
+  nlinarith [mul_le_mul_of_nonneg_right (side_div_pow_four_le H hk)
+      (pow_nonneg (div_nonneg (Nat.cast_nonneg Lt) (Nat.cast_nonneg P)) 4),
+    mul_le_mul_of_nonneg_left (one_div_two_le_frameDensity (P := P) (H := 4) (r := 1) (by decide))
+      h32]
+
 /-- Concrete mixed rank / usage pair law from frame conditioning, not unrestricted
 seed independence. Usage may have any other positive side; only rank's admissible
 source-grid exponent contributes 32 * rate(k). -/
@@ -316,15 +332,9 @@ theorem mixed_pair_density (role : Fin J) (H : Horizon P) {k : ℕ}
       32 * rate k * dens {σ : Environment P J | frameRetains P 4 Lt (σ role) y} := by
   classical
   rw [dens_filter_pi_eval role (fun A : FrameChannel P 4 1 =>
-    frameRetains P 4 (side P k) A w ∧ frameRetains P 4 Lt A y), density role Lt hLt]
-  refine (dens_eval_mem_and_eval_mem_le (P := P) (H := 4) (r := 1)
-    (by decide) (side_le P k) hLt hwy).trans ?_
-  rw [div_le_iff₀ (by positivity)]
-  have h32 : 0 ≤ 32 * rate k * ((Lt : ℝ) / P) ^ 4 := by positivity
-  nlinarith [mul_le_mul_of_nonneg_right (side_div_pow_four_le H hk)
-      (pow_nonneg (div_nonneg (Nat.cast_nonneg Lt) (Nat.cast_nonneg P)) 4),
-    mul_le_mul_of_nonneg_left (one_div_two_le_frameDensity (P := P) (H := 4) (r := 1) (by decide))
-      h32]
+    frameRetains P 4 (side P k) A w ∧ frameRetains P 4 Lt A y),
+    dens_filter_pi_eval role (fun A : FrameChannel P 4 1 => frameRetains P 4 Lt A y)]
+  exact frame_pair_density H hk Lt hLt hwy
 
 /-- The mixed rank/usage density bound as a count bound, with injective copy padding. -/
 theorem mixed_pair_count (role : Fin J) (H : Horizon P) {k : ℕ}
@@ -406,6 +416,16 @@ theorem copy_admissible {k : ℕ} (R : RoleProfile J) (l bin : ℕ)
     Admissible r ∧ r.source.suffix = i :: ss ∧ r.terminal.suffix = j :: st := by
   simp only [HierarchyTask.routedCopyRequests, List.mem_cons, List.not_mem_nil, or_false] at hr
   rcases hr with rfl | rfl <;> exact ⟨⟨R.source_terminal, rfl, rfl⟩, rfl, rfl⟩
+
+/-- Remove copy padding from a retention test by permuting the frame seed. -/
+theorem frameRetains_identifier {H r : ℕ} {D : ZMod P} (hD : D ≠ 0) (L : ℕ)
+    (suffix : List (ZMod P)) (A : FrameChannel P H r) (v : ZMod P) :
+    frameRetains P H L A (CopyPadding.identifier D suffix v) ↔
+      frameRetains P H L (FrameChannel.affineSubstEquiv (CopyPadding.identifier D suffix 0)
+        (pow_ne_zero suffix.length hD) A) v := by
+  unfold frameRetains
+  rw [FrameChannel.affineSubstEquiv_apply, FrameChannel.eval_affineSubst,
+    ← CopyPadding.identifier_affine D suffix v]
 
 /-- Local channel predicate for the existing source / terminal product normalization. -/
 @[expose] noncomputable def coordinate (D : ZMod P) (ch : Channel P J)
