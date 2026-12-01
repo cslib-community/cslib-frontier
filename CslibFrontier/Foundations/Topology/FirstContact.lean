@@ -20,6 +20,9 @@ A continuous path entering a closed set has a first contact time. Its prefix
 in the complement reaches every neighborhood of that contact. A continuous real
 function has a last crossing of a level between a lower starting value and a
 higher ending value.
+
+A path starting in a closed ball and ending outside it can stop at the
+sphere while staying inside the closed ball.
 -/
 
 public section

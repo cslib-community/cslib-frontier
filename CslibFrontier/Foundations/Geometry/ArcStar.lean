@@ -42,93 +42,72 @@ theorem contractibleSpace_insert_iUnion_range_of_paths
   let point (i : ι) (t : unitInterval) : ↥A :=
     ⟨p i t, mem_insert_of_mem _ (mem_iUnion.mpr ⟨i, mem_range_self t⟩)⟩
   have hpoint (i : ι) : point i 0 = center := Subtype.ext (p i).source
-  let shrink (s t : unitInterval) : unitInterval :=
-    ⟨(unitInterval.symm s : ℝ) * t,
-      mul_nonneg (unitInterval.symm s).property.1 t.property.1,
-      (mul_le_of_le_one_left t.property.1 (unitInterval.symm s).property.2).trans t.property.2⟩
-  have hshrink : Continuous (fun st : unitInterval × unitInterval => shrink st.1 st.2) :=
-    (((continuous_subtypeVal.comp unitInterval.continuous_symm).comp continuous_fst).mul
-      (continuous_subtypeVal.comp continuous_snd)).subtype_mk _
-  have hzero (s : unitInterval) : shrink s 0 = 0 := Subtype.ext (mul_zero _)
-  have hstart (t : unitInterval) : shrink 0 t = t := by
-    apply Subtype.ext
-    change (unitInterval.symm 0 : ℝ) * t = t
-    rw [unitInterval.symm_zero]
-    exact one_mul _
-  have hfinish (t : unitInterval) : shrink 1 t = 0 := by
-    apply Subtype.ext
-    change (unitInterval.symm 1 : ℝ) * t = 0
-    rw [unitInterval.symm_one]
-    exact zero_mul _
+  rcases isEmpty_or_nonempty ι with hι | hι
+  · have hA : A = {a} := by simp [A]
+    change ContractibleSpace ↥A
+    rw [hA]
+    let : Nonempty ↥({a} : Set X) := (singleton_nonempty a).coe_sort
+    let : Subsingleton ↥({a} : Set X) := subsingleton_singleton.coe_sort
+    infer_instance
   let : TopologicalSpace ι := ⊥
   let : DiscreteTopology ι := ⟨rfl⟩
-  let T := unitInterval ⊕ (ι × (unitInterval × unitInterval))
-  let q : T → unitInterval × ↥A :=
-    Sum.elim (fun s => (s, center)) (fun ist => (ist.2.1, point ist.1 ist.2.2))
-  let f : T → ↥A := Sum.elim (fun _ => center)
-    (fun ist => point ist.1 (shrink ist.2.1 ist.2.2))
+  let T := ι × (unitInterval × unitInterval)
+  let q : T → unitInterval × ↥A := fun (i, s, t) => (s, point i t)
+  let f : T → ↥A := fun (i, s, t) => point i (unitInterval.symm s * t)
+  have hscale : Continuous (fun st : unitInterval × unitInterval =>
+      unitInterval.symm st.1 * st.2) :=
+    (((continuous_subtypeVal.comp unitInterval.continuous_symm).comp continuous_fst).mul
+      (continuous_subtypeVal.comp continuous_snd)).subtype_mk _
   have hpointc (i : ι) : Continuous (point i) := (p i).continuous.subtype_mk _
-  have hq : Continuous q := continuous_sumElim.mpr
-    ⟨continuous_id.prodMk continuous_const, continuous_prod_of_discrete_left.mpr
-      fun i => continuous_fst.prodMk ((hpointc i).comp continuous_snd)⟩
-  have hf : Continuous f := continuous_sumElim.mpr
-    ⟨continuous_const, continuous_prod_of_discrete_left.mpr fun i => (hpointc i).comp hshrink⟩
-  have hsurj : Function.Surjective q := by
-    rintro ⟨s, z, hz⟩
+  have hq : Continuous q := continuous_prod_of_discrete_left.mpr
+    fun i => continuous_fst.prodMk ((hpointc i).comp continuous_snd)
+  have hf : Continuous f := continuous_prod_of_discrete_left.mpr
+    fun i => (hpointc i).comp hscale
+  have hrepresent (z : ↥A) : ∃ i t, point i t = z := by
+    obtain ⟨z, hz⟩ := z
     rcases hz with rfl | hz
-    · exact ⟨Sum.inl s, rfl⟩
+    · obtain ⟨i⟩ := hι
+      exact ⟨i, 0, hpoint i⟩
     · obtain ⟨i, t, rfl⟩ := mem_iUnion.mp hz
-      exact ⟨Sum.inr (i, s, t), rfl⟩
-  have hat (i : ι) {t : unitInterval} (ht : p i t = a) : t = 0 :=
-    hinj i (ht.trans (p i).source.symm)
+      exact ⟨i, t, rfl⟩
+  let Q : C(T, unitInterval × ↥A) := ⟨q, hq⟩
+  have hquot : Topology.IsQuotientMap Q :=
+    Topology.IsQuotientMap.of_surjective_continuous (by
+      rintro ⟨s, z⟩
+      obtain ⟨i, t, rfl⟩ := hrepresent z
+      exact ⟨(i, s, t), rfl⟩) hq
   have hfactor : f.FactorsThrough q := by
-    rintro (s | ⟨i, s, t⟩) (r | ⟨j, r, u⟩) he
-    · rfl
-    · have hu : u = 0 := hat j (congrArg (fun st => st.2.val) he).symm
-      change center = point j (shrink r u)
-      rw [hu, hzero, hpoint]
-    · have ht : t = 0 := hat i (congrArg (fun st => st.2.val) he)
-      change point i (shrink s t) = center
-      rw [ht, hzero, hpoint]
-    · have hsr : s = r := congrArg Prod.fst he
-      subst r
-      have heq : p i t = p j u := congrArg (fun st => st.2.val) he
-      change point i (shrink s t) = point j (shrink s u)
-      by_cases hij : i = j
-      · subst j
-        rw [hinj i heq]
-      · have ht := hmeet i j hij t u heq
-        rw [hat i ht, hat j (heq.symm.trans ht), hzero, hpoint, hpoint]
-  obtain ⟨F, hF⟩ := (Function.factorsThrough_iff f).mp hfactor
-  have hc : Continuous F :=
-    (Topology.IsQuotientMap.of_surjective_continuous hsurj hq).continuous_iff.mpr (hF ▸ hf)
-  have hval (w : T) : f w = F (q w) := congrFun hF w
+    rintro ⟨i, s, t⟩ ⟨j, r, u⟩ he
+    have hsr : s = r := congrArg Prod.fst he
+    subst r
+    have heq : p i t = p j u := congrArg (fun st => st.2.val) he
+    change point i (unitInterval.symm s * t) = point j (unitInterval.symm s * u)
+    by_cases hij : i = j
+    · subst j
+      rw [hinj i heq]
+    · have ht := hmeet i j hij t u heq
+      have hat (k : ι) {v : unitInterval} (hv : p k v = a) : v = 0 :=
+        hinj k (hv.trans (p k).source.symm)
+      rw [hat i ht, hat j (heq.symm.trans ht), mul_zero, hpoint, hpoint]
+  let F := hquot.lift (f := Q) ⟨f, hf⟩ hfactor
+  have hval (w : T) : F (q w) = f w :=
+    DFunLike.congr_fun (hquot.lift_comp (f := Q) ⟨f, hf⟩ hfactor) w
   apply (contractible_iff_id_nullhomotopic ↥A).mpr
   refine ⟨center, ⟨{
     toFun := F
-    continuous_toFun := hc
+    continuous_toFun := F.continuous
     map_zero_left := ?_
     map_one_left := ?_ }⟩⟩
   · intro z
-    obtain ⟨w, hw⟩ := hsurj (0, z)
-    change F (0, z) = z
-    rw [← hw, ← hval]
-    rcases w with s | ⟨i, s, t⟩
-    · exact (congrArg Prod.snd hw)
-    · have hs : s = 0 := congrArg Prod.fst hw
-      subst s
-      change point i (shrink 0 t) = z
-      exact (congrArg (point i) (hstart t)).trans (congrArg Prod.snd hw)
+    obtain ⟨i, t, rfl⟩ := hrepresent z
+    change F (q (i, 0, t)) = point i t
+    rw [hval (i, 0, t)]
+    simp [f]
   · intro z
-    obtain ⟨w, hw⟩ := hsurj (1, z)
-    change F (1, z) = center
-    rw [← hw, ← hval]
-    rcases w with s | ⟨i, s, t⟩
-    · rfl
-    · have hs : s = 1 := congrArg Prod.fst hw
-      subst s
-      change point i (shrink 1 t) = center
-      rw [hfinish, hpoint]
+    obtain ⟨i, t, rfl⟩ := hrepresent z
+    change F (q (i, 1, t)) = center
+    rw [hval (i, 1, t)]
+    simp [f, hpoint]
 
 /-- If the part of a support inside a closed disk is covered by a bounded subset
 with path-connected complement, a complementary point can reach the circle
