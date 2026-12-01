@@ -22,13 +22,12 @@ testing `x i = false` becomes `1 - X i`, and a rectifier becomes `1`. Summing ov
 node to the target the products of these *literals* gives, at a point of the Boolean cube, the
 number of paths that the point switches on [Volk, Section 2][Volk2026].
 
-`Cslib.BranchingPrograms.NBP.toArith` computes these sums with the arithmetic circuit of the
-labelled branching program of `P` (`Cslib.BranchingPrograms.NBP.toLabelled`,
-`Cslib.BranchingPrograms.LabelledBP.toArith`), one node after the other: the value of a node is,
-starting from a `0` shared by all nodes, the sum over its wires of the literal of the wire times
-the value of its head. A wire is *kept* when some path leads from its head to the target and the
-coordinate it tests is tested on no such path. Dropping the other wires makes the circuit
-syntactically multilinear
+`Cslib.BranchingPrograms.NBP.toArith` computes these sums node by node with the arithmetic circuit
+(`Cslib.BranchingPrograms.LabelledBP.toArith`) of the labelled branching program of `P`, in which
+each wire is an edge labelled by its test: the value of a node is, starting from a `0` shared by
+all nodes, the sum over its wires of the literal of the wire times the value of its head. A wire is
+*kept* when some path leads from its head to the target and the coordinate it tests is tested on no
+such path. Dropping the other wires makes the circuit syntactically multilinear
 (`Cslib.BranchingPrograms.NBP.isSyntacticallyMultilinear_toArith`), and drops nothing that matters
 in a read-once program: there the source computes the number of paths an input switches on
 (`Cslib.BranchingPrograms.NBP.eval_toArith_bitPoint`). So the circuit computes the multilinear
@@ -45,7 +44,6 @@ circuit directly, combining the two steps.
 
 ## Main definitions
 
-* `Cslib.BranchingPrograms.NBP.toLabelled`: the labelled branching program of a program.
 * `Cslib.BranchingPrograms.NBP.toArith`: the arithmetic circuit of a branching program.
 
 ## Main results
@@ -86,18 +84,19 @@ variable {ι α : Type*}
 
 /-- The labelled branching program of a program: each wire becomes an edge to its head, labelled by
 its test. -/
-def toLabelled : {n : ℕ} → NBP ι α n → LabelledBP (Option (ι × α)) n
+private def toLabelled : {n : ℕ} → NBP ι α n → LabelledBP (Option (ι × α)) n
   | _, target => .target
   | _, node P wires => .node P.toLabelled (wires.map fun w => (w.label, w.head))
 
 /-- The labelled program has an edge for each wire. -/
-theorem edgeCount_toLabelled : ∀ {n : ℕ} (P : NBP ι α n), P.toLabelled.edgeCount = P.wireCount
+private theorem edgeCount_toLabelled :
+    ∀ {n : ℕ} (P : NBP ι α n), P.toLabelled.edgeCount = P.wireCount
   | _, target => rfl
   | _, node P wires => by
     simp [toLabelled, LabelledBP.edgeCount, wireCount, edgeCount_toLabelled P]
 
 /-- The labelled program tests the coordinates of the tests of the program. -/
-theorem tests_toLabelled : ∀ {n : ℕ} (P : NBP ι α n) (v : Fin n),
+private theorem tests_toLabelled : ∀ {n : ℕ} (P : NBP ι α n) (v : Fin n),
     P.toLabelled.tests (Option.map Prod.fst) v = (P.tests v).map (List.map Prod.fst)
   | _, target, v => by simp [toLabelled, tests]
   | _, node P wires, v => by
@@ -116,7 +115,7 @@ theorem tests_toLabelled : ∀ {n : ℕ} (P : NBP ι α n) (v : Fin n),
       exact tests_toLabelled P v
 
 /-- A program is read-once exactly when its labelled program is. -/
-theorem isReadOnce_iff_toLabelled {n : ℕ} {P : NBP ι α n} :
+private theorem isReadOnce_iff_toLabelled {n : ℕ} {P : NBP ι α n} :
     P.IsReadOnce ↔ P.toLabelled.IsReadOnce (Option.map Prod.fst) := by
   have h : P.toLabelled.routes (Option.map Prod.fst) = P.routes.map (List.map Prod.fst) := by
     cases P with
@@ -222,7 +221,7 @@ private theorem decomposesOver_termCircuit {n' : ℕ} (l : Option (Fin N × Bool
 
 /-- The term gadget of the wire labels: the term circuits of the literals, which test the
 coordinates of the contacts. -/
-def gadget : LabelledBP.TermGadget R N (Option (Fin N × Bool)) where
+private def gadget : LabelledBP.TermGadget R N (Option (Fin N × Bool)) where
   term := termCircuit R
   var := Option.map Prod.fst
   size := 5
@@ -232,8 +231,8 @@ def gadget : LabelledBP.TermGadget R N (Option (Fin N × Bool)) where
 
 variable {n : ℕ}
 
-/-- The arithmetic circuit of a branching program: the circuit of its labelled branching program
-(`Cslib.BranchingPrograms.NBP.toLabelled`) with the term circuits of the literals. -/
+/-- The arithmetic circuit of a branching program: the circuit of its labelled branching program,
+each wire an edge labelled by its test, with the term circuits of the literals. -/
 def toArith (P : NBP (Fin N) Bool n) : Circuit (arithSignature R) N 1 :=
   LabelledBP.toArith (gadget R) P.toLabelled
 

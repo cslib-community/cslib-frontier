@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear
-public import Mathlib.Data.Fin.VecNotation
+import Mathlib.Data.Fin.VecNotation
 
 /-!
 # Sums of labelled terms in arithmetic programs
@@ -59,17 +59,19 @@ abbrev headIn : Fin (N + 2) := Fin.natAdd N 1
 
 /-- The wires feeding a term circuit: the inputs for the variables, then the sum so far and the
 head. -/
-def feed {g : ℕ} (acc head : Wire N g) : Fin (N + 2) → Wire N g :=
+private def feed {g : ℕ} (acc head : Wire N g) : Fin (N + 2) → Wire N g :=
   Fin.addCases (fun i => Wire.input i) ![acc, head]
 
-@[simp] theorem feed_varIn {g : ℕ} (acc head : Wire N g) (i : Fin N) :
+@[simp] private theorem feed_varIn {g : ℕ} (acc head : Wire N g) (i : Fin N) :
     feed acc head (varIn i) = Wire.input i := by
   simp [feed, varIn]
 
-@[simp] theorem feed_accIn {g : ℕ} (acc head : Wire N g) : feed acc head accIn = acc := by
+@[simp] private theorem feed_accIn {g : ℕ} (acc head : Wire N g) :
+    feed acc head accIn = acc := by
   simp [feed, accIn]
 
-@[simp] theorem feed_headIn {g : ℕ} (acc head : Wire N g) : feed acc head headIn = head := by
+@[simp] private theorem feed_headIn {g : ℕ} (acc head : Wire N g) :
+    feed acc head headIn = head := by
   simp [feed, headIn]
 
 /-- A program continuing a program with `g` gates: its gates, the wire carrying a sum, and the

@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.BranchingProgram.Algebraic
-public import CslibFrontier.Computability.BranchingProgram.LabelledArithmetic
+public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear
+import CslibFrontier.Computability.BranchingProgram.LabelledArithmetic
 
 /-!
 # Arithmetizing read-once algebraic branching programs
@@ -19,17 +20,17 @@ values at `0` and `1`, and a constant stays a constant. Summing over the paths f
 target the products of these affine labels agrees with the program at the Boolean points.
 
 `Cslib.BranchingPrograms.ABP.toArith` computes these sums with the arithmetic circuit of the
-labelled branching program (`Cslib.BranchingPrograms.LabelledBP.toArith`), with a term circuit of
-at most six gates for each affine label (`Cslib.BranchingPrograms.ABP.gadget`): the value of a node
-is, starting from a `0` shared by all nodes, the sum over its edges of the affine label of the edge
-times the value of its head. An edge is *kept* when some path leads from its head to the target and
-the coordinate it tests is tested on no such path. Dropping the other edges makes the circuit
-syntactically multilinear (`Cslib.BranchingPrograms.ABP.isSyntacticallyMultilinear_toArith`) and
-drops nothing that matters in a read-once program, where a path that tests a coordinate twice never
-reaches the source [Anonymous, Section 10.1][Anonymous2026MonotoneCNF]. So a read-once program
-agreeing with a Boolean function gives a syntactically multilinear circuit computing its
-multilinear representative (`Cslib.BranchingPrograms.ABP.exists_syntacticallyMultilinear`), with two
-gates for the constants and at most six for each edge.
+labelled branching program (`Cslib.BranchingPrograms.LabelledBP.toArith`), with a term circuit of at
+most six gates for each affine label: the value of a node is, starting from a `0` shared by all
+nodes, the sum over its edges of the affine label of the edge times the value of its head. An edge
+is *kept* when some path leads from its head to the target and the coordinate it tests is tested on
+no such path. Dropping the other edges makes the circuit syntactically multilinear
+(`Cslib.BranchingPrograms.ABP.isSyntacticallyMultilinear_toArith`) and drops nothing that matters in
+a read-once program, where a path that tests a coordinate twice never reaches the source
+[Anonymous, Section 10.1][Anonymous2026MonotoneCNF]. So a read-once program agreeing with a Boolean
+function gives a syntactically multilinear circuit computing its multilinear representative
+(`Cslib.BranchingPrograms.ABP.exists_syntacticallyMultilinear`), with two gates for the constants
+and at most six for each edge.
 
 ## Main definitions
 
@@ -44,6 +45,8 @@ gates for the constants and at most six for each edge.
   program at the Boolean points.
 * `Cslib.BranchingPrograms.ABP.eval_toArith_X`: it computes the multilinear extension of the
   program on the cube.
+* `Cslib.BranchingPrograms.ABP.computesMultilinear_toArith`: for a read-once program agreeing with a
+  Boolean function it computes the multilinear representative of the function.
 * `Cslib.BranchingPrograms.ABP.exists_syntacticallyMultilinear`: syntactically multilinear circuits
   simulate read-once algebraic branching programs agreeing with Boolean functions.
 
@@ -164,12 +167,13 @@ private theorem decomposesOver_termCircuit {n' : ℕ} (l : Label R N)
     have hi := hS i rfl
     simp [termCircuit, Program.decomposesOver_gate_iff, Pairwise, Fin.forall_fin_two, h0, h3, hi,
       hi.symm]
+
 /-! ### The circuit of a branching program -/
 
-variable (R N) in
+variable (R) in
 /-- The term gadget of the labels: the term circuits computing the affine labels, which test the
 coordinates of the labels. -/
-noncomputable def gadget : LabelledBP.TermGadget R N (Label R N) where
+private noncomputable def gadget : LabelledBP.TermGadget R N (Label R N) where
   term := termCircuit R
   var := Label.var
   size := 6
@@ -182,7 +186,7 @@ variable {n : ℕ}
 /-- The *arithmetic circuit* of an algebraic branching program, with every label reduced to its
 affine label (`Cslib.BranchingPrograms.LabelledBP.toArith`). -/
 noncomputable def toArith (P : ABP R N n) : Circuit (arithSignature R) N 1 :=
-  LabelledBP.toArith (gadget N R) P
+  LabelledBP.toArith (gadget R) P
 
 /-- The arithmetic circuit has two gates for the constants and at most six for each edge. -/
 theorem size_toArith_le (P : ABP R N n) : P.toArith.size ≤ 2 + 6 * P.edgeCount :=
@@ -199,7 +203,7 @@ theorem eval_toArith_bitPoint (P : ABP R N n) (hP : P.IsReadOnce) (A : Type*) [C
     [Algebra R A] (x : Fin N → Bool) :
     P.toArith.eval (arithInterpretationWith R (algebraMap R A)) (bitPoint x) 0 =
       P.eval (bitPoint x : Fin N → A) := by
-  rw [toArith, LabelledBP.eval_toArith (gadget N R) P hP A (fun l y => litValue y l)
+  rw [toArith, LabelledBP.eval_toArith (gadget R) P hP A (fun l y => litValue y l)
     (eval_termCircuit A)]
   exact congrArg (fun w => LabelledBP.value w P) (funext (litValue_bitPoint x))
 
@@ -209,13 +213,10 @@ cube. -/
 theorem eval_toArith_X (P : ABP R N n) (hP : P.IsReadOnce) :
     P.toArith.eval (arithInterpretationWith R C) X 0 =
       multilinearExtension fun x => P.eval (bitPoint x : Fin N → R) := by
-  refine (P.toArith.program.trace_eq_multilinearExtension
-    (isSyntacticallyMultilinear_toArith P) id (P.toArith.outputs 0)).trans ?_
+  rw [(isSyntacticallyMultilinear_toArith P).eval_X]
   congr 1
   funext x
-  have := P.eval_toArith_bitPoint hP R x
-  rw [Algebra.algebraMap_self] at this
-  exact this
+  exact P.eval_toArith_bitPoint hP R x
 
 /-- The arithmetic circuit of a read-once program agreeing with a Boolean function computes the
 multilinear representative of the function. -/

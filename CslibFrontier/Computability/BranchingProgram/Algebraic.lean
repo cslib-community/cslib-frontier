@@ -27,10 +27,14 @@ order, from the target to the source, and its size is its number of edges (`Labe
 It *agrees with* a Boolean function when its value at every Boolean point is the value of the
 function, `0` or `1` (`ABP.AgreesWith`).
 
-A read-once parity branching program (`Cslib.BranchingPrograms.NBP` with parity acceptance) is the
-case of `F₂` with labels `z`, `1 + z` and the constant `1`. Mod-`p` programs whose path count is the
-Boolean output in `F_p` also agree with the function they compute. Unlike the oblivious programs of
-`Cslib.Circuits.Arithmetic.IsROABP`, the order of the coordinates may change from path to path.
+Unlike the oblivious programs of `Cslib.Circuits.Arithmetic.IsROABP`, the order of the coordinates
+may change from path to path.
+
+Mathematically, a read-once parity branching program is the case of `F₂` with labels `z`, `1 + z`
+and the constant `1`, and a mod-`p` program whose path count is the Boolean output in `F_p` also
+agrees with the function it computes. This file does not map these programs to `ABP`:
+`Cslib.BranchingPrograms.NBP` stays a separate type, with its own arithmetic circuit
+(`Cslib.BranchingPrograms.NBP.toArith`) built on the same labelled programs.
 
 ## Main definitions
 
