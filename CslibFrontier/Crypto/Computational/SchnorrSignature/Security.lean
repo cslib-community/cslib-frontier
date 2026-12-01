@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -504,10 +503,14 @@ theorem succProbability_oneWayGame_schnorrWordROMSchemeReduction_le (n : ℕ) (d
     unfold oneWayGame
     simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
     refine CloseTo.bind_right _ fun key _ => CloseTo.bind_left ?_ _
-    simpa only [ENNReal.coe_mul, ENNReal.coe_natCast] using
-      closeTo_schnorrWordROMSchemeReduction n d hm A Qs Qro key.2
-  game_trans using h
-  exact le_of_eq (by push_cast; ring)
+    have := closeTo_schnorrWordROMSchemeReduction n d hm A Qs Qro key.2
+    simpa only [ENNReal.coe_mul, ENNReal.coe_natCast] using this
+  have hle := Game.coe_succProbability_le_add_of_advantage_le
+    (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp h))
+  have hδ : ((((Qs + Qro : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) : ℝ≥0) : ℝ) = (Qs + Qro) / 2 ^ n := by
+    push_cast
+    ring
+  rwa [hδ] at hle
 
 /-- **The native adversary's discrete-log game is the typed one-way game** of the forking
 reduction with the strict-PPT simulator's law, at a deterministic group description. -/
@@ -580,6 +583,8 @@ theorem DiscreteLog.eufCma_schnorrNativeROMScheme {description : ℕ → F.Desc}
         (savedCoinBudget c e keyC keyD n + 1) / 2 ^ n := by
     intro n
     obtain ⟨hcall, hclose⟩ := hgame n
+    have hworld := Game.coe_succProbability_le_add_of_advantage_le
+      (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp hclose))
     have hforgery := F.succProbability_eufCmaGame_schnorrWordROMScheme_le (description n) (hwq n)
       _ (F.callBounded_schnorrDecodedForger (description n) hcall)
     have hstat := succProbability_oneWayGame_schnorrWordROMSchemeReduction_le n (description n)
@@ -597,12 +602,12 @@ theorem DiscreteLog.eufCma_schnorrNativeROMScheme {description : ℕ → F.Desc}
       exact_mod_cast hwq n
     have hsqrt := Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left hstat
       (by positivity : (0 : ℝ) ≤ savedCoinBudget c e keyC keyD n + 1))
-    rw [← ENNReal.coe_natCast, ← ENNReal.coe_mul] at hclose
-    game_trans [eufCmaGame (F.schnorrWordROMScheme (description n) (hwq n))
-      (F.schnorrDecodedForger (description n)
-        (savedCoinForger machine (encBitString (width n)) c e keyC keyD n))]
-      using [hclose, hforgery.trans (add_le_add (add_le_add hq le_rfl) hsqrt)]
-    exact le_of_eq (by push_cast; ring)
+    have hδ : ((((savedCoinBudget c e keyC keyD n + 1 : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) : ℝ≥0) : ℝ) =
+        (savedCoinBudget c e keyC keyD n + 1) / 2 ^ n := by
+      push_cast
+      ring
+    rw [hδ] at hworld
+    linarith
   negligible using hbound
 
 end Cslib.Crypto.PrimeOrderGroupFamily

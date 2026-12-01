@@ -37,12 +37,13 @@ This module eliminates both sources of per-proof boilerplate:
    transitions into `(s', false)`; `run_interpret_map_fst_of_flag` drops a flag whose marginal on
    `(a, s')` is independent of the flag bit; and `withBadFlag` packages a per-step `(a, (s', b'))`
    kernel into a monotone flagged handler automatically.
-3. **`ProbOracleComp.IdenticalUntilBad` and `ProbOracleComp.runWith` bad-event bounds**: lifts
+3. **`ProbOracleComp.IdenticalUntilBad`, bad-event bounds, and cost-bounded liftings**: lifts
    `run_apply`, `symm`, `bind_apply_le`, `bad_eq`, `abs_sub_le`, `closeTo_run`, `closeTo_bind`,
-   `runWith_map_fst`, `toOuterMeasure_bad_le`, `toOuterMeasure_bad_choose_two_cost_le`, and
-   `toOuterMeasure_bad_choose_two_le` directly to `ProbOracleComp.runWith` under external query
-   budgets (`ProbOracleComp.IsQueryBounded` / `OracleComp.IsCostBounded`), with no manual `Sum.inl`
-   case splits.
+   `runWith_map_fst`, `toOuterMeasure_bad_le`, `toOuterMeasure_bad_choose_two_cost_le`,
+   `toOuterMeasure_bad_choose_two_le`, `IsCostBounded.measure_runWith_le`, and
+   `IsCostBounded.run_interpret` directly to `ProbOracleComp.runWith` / stateful `ProbOracleComp`
+   interpretation under external query budgets (`ProbOracleComp.IsQueryBounded` /
+   `OracleComp.IsCostBounded`), with no manual `Sum.inl` case splits.
 
 ## Main definitions
 

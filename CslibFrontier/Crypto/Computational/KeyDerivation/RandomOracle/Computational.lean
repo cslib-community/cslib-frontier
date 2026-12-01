@@ -35,7 +35,6 @@ import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -388,10 +387,12 @@ theorem roAdvantage_toRODistinguisher_le_listGuessAdvantage_add {X S T : ℕ →
     CloseTo.bind_right (sample n) fun s hs =>
       (closeTo_idealLazyListLaw_eval_lazyROToListGuess decS encT sampleT D n Q (info n s)
         hcloseT (hQ s hs)).bind_left fun l => PMF.pure (decide (s ∈ l))
-  rw [idealLazy_listGuessOutput_eq_eager hdecS encT sample info D n, ← ENNReal.coe_natCast,
-    ← ENNReal.coe_mul] at hclose
-  unfold listGuessAdvantage
-  game_trans using hclose
+  have hpt := hclose {true}
+  rw [idealLazy_listGuessOutput_eq_eager hdecS encT sample info D n,
+    PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply_singleton] at hpt
+  simp only [listGuessAdvantage, Game.succProbability, ← ENNReal.coe_le_coe]
+  push_cast [ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] at hpt ⊢
+  exact hpt
 
 /-- **Exact lazy list-guessing inequality of Theorem 8.10** ([BonehShoup2023], §8.10.2,
 pp. 331–332): when `sampleT n` samples `uniformOfFintype (T n)` exactly, the random-oracle KDF
