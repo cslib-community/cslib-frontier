@@ -93,9 +93,9 @@ theorem computableInSpace_eval : ∃ t, ComputableInBigO
       stateBudget_le (bounds_of_inv (inv_run (T := I.tree) j))
     have hs : (encState (machine.run (encInstance I) j).state).length ≤
         stateBudget (machine.run (encInstance I) j).state := by
-      simp only [stateBudget, stepBudget, encStepInT, length_encPair, encState_apply]; omega
+      simp only [stateBudget, stepBudget, encStepInT, length_encProd, encState_apply]; omega
     have hp := length_encNat_mono hpos
-    simp only [ReadMachine.stateS, length_encPair]
+    simp only [ReadMachine.stateS, length_encProd]
     change _ + 2 * (2 * (encState (machine.run (encInstance I) j).state).length + 1 + _) + 4 ≤ _
     omega
 

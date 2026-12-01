@@ -103,19 +103,19 @@ abbrev encTable : List (Option Bool) ↪ List Bool :=
 /-- Instances of `PartialMCSP` encoded by the framed list of `Option Bool` truth-table entries
 followed by the threshold in unary [Hirahara2022, ECCC TR22-119, Definition 8.4, p. 30]. -/
 def enc : Instance ↪ List Bool :=
-  toRaw.trans (encPair encTable encUnary)
+  toRaw.trans (encProd encTable encUnary)
 
 theorem enc_apply (x : Instance) :
-    enc x = encPair encTable encUnary (List.ofFn x.table, x.threshold) :=
+    enc x = encProd encTable encUnary (List.ofFn x.table, x.threshold) :=
   rfl
 
 /-- Instances of `PartialMCSP` encoded by the framed list of `Option Bool` truth-table entries
 followed by the threshold in binary [Ilango2020FOCS, Section II.B; ECCC TR20-183, Section 2.2]. -/
 def encBinary : Instance ↪ List Bool :=
-  toRaw.trans (encPair encTable encNat)
+  toRaw.trans (encProd encTable encNat)
 
 theorem encBinary_apply (x : Instance) :
-    encBinary x = encPair encTable encNat (List.ofFn x.table, x.threshold) :=
+    encBinary x = encProd encTable encNat (List.ofFn x.table, x.threshold) :=
   rfl
 
 private theorem two_pow_le_length_encList_table (x : Instance) :
@@ -123,9 +123,9 @@ private theorem two_pow_le_length_encList_table (x : Instance) :
   simp
 
 private theorem two_pow_le_length_enc_of_encT (encT : ℕ ↪ List Bool) (x : Instance) :
-    2 ^ x.arity ≤ (encPair encTable encT (toRaw x)).length := by
+    2 ^ x.arity ≤ (encProd encTable encT (toRaw x)).length := by
   have h := two_pow_le_length_encList_table x
-  rw [toRaw_apply, length_encPair]
+  rw [toRaw_apply, length_encProd]
   dsimp only
   omega
 
@@ -150,7 +150,7 @@ def verifier (p : Instance × List Bool) : Bool :=
 
 private theorem certLength_le_enc_of_encT (encT : ℕ ↪ List Bool) (x : Instance) :
     certLength x.arity (MCSP.budget x.arity x.threshold) ≤
-      MCSP.certPolynomial.eval (encPair encTable encT (toRaw x)).length :=
+      MCSP.certPolynomial.eval (encProd encTable encT (toRaw x)).length :=
   have hT := two_pow_le_length_enc_of_encT encT x
   MCSP.certLength_sampleBudget_le ((Nat.lt_two_pow_self).le.trans hT) hT
 
@@ -220,7 +220,7 @@ theorem verifier_eq_tableVerifier (p : Instance × List Bool) :
 theorem computableInPolyTime_tableEntry :
     ComputableInPolyTime
       (fun p : List (Option Bool) × List Bool => tableEntry p.1 p.2)
-      (encPair encTable encBits) (encOption encBool) := by
+      (encProd encTable encBits) (encOption encBool) := by
   unfold tableEntry
   exact listGetDWithInput (fst _ _)
     (bitsBoundedBinaryValueWithInput
@@ -231,12 +231,12 @@ theorem computableInPolyTime_tableEntry :
 /-- The verifier on raw data is computable in polynomial time. -/
 theorem computableInPolyTime_tableVerifier :
     ComputableInPolyTime tableVerifier
-      (encPair (encPair encTable encNat) encBits) encBool := by
-  let encP := encPair encTable encBits
+      (encProd (encProd encTable encNat) encBits) encBool := by
+  let encP := encProd encTable encBits
   have haccept : ComputableInPolyTime
       (fun p : (List (Option Bool) × List Bool) × Bool =>
         (tableEntry p.1.1 p.1.2).getD p.2 == p.2)
-      (encPair encP encBool) encBool := by
+      (encProd encP encBool) encBool := by
     have hentry := computableInPolyTime_tableEntry.comp
       (((fst encP encBool).fst').prod ((fst encP encBool).snd'))
     have hval := optionGetDWithInput hentry (snd encP encBool)
@@ -249,11 +249,11 @@ theorem computableInPolyTime_tableVerifier :
 
 /-- The `PartialMCSP` verifier is computable in polynomial time under `encBinary`. -/
 theorem computableInPolyTime_verifier_encBinary :
-    ComputableInPolyTime verifier (encPair encBinary encBits) encBool := by
+    ComputableInPolyTime verifier (encProd encBinary encBits) encBool := by
   have hraw : ComputableInPolyTime
       (fun p : Instance × List Bool => ((List.ofFn p.1.table, p.1.threshold), p.2))
-      (encPair encBinary encBits)
-      (encPair (encPair encTable encNat) encBits) :=
+      (encProd encBinary encBits)
+      (encProd (encProd encTable encNat) encBits) :=
     .of_eq fun _ => rfl
   rw [funext verifier_eq_tableVerifier]
   exact computableInPolyTime_tableVerifier.comp hraw
@@ -264,18 +264,18 @@ theorem computableInPolyTime_id_enc_encBinary :
     ComputableInPolyTime id enc encBinary := by
   have hraw : ComputableInPolyTime
       (fun x : Instance => (List.ofFn x.table, x.threshold))
-      enc (encPair encTable encUnary) :=
+      enc (encProd encTable encUnary) :=
     .of_eq fun _ => rfl
   have hconv : ComputableInPolyTime
       (fun r : List (Option Bool) × ℕ => (r.1, r.2))
-      (encPair encTable encUnary)
-      (encPair encTable encNat) :=
+      (encProd encTable encUnary)
+      (encProd encTable encNat) :=
     (fst _ _).prod (unary_to_binary.comp (snd _ _))
   exact (hconv.comp hraw).of_enc_eq fun _ => rfl
 
 /-- The `PartialMCSP` verifier is computable in polynomial time under `enc` (unary threshold). -/
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair enc encBits) encBool :=
+    ComputableInPolyTime verifier (encProd enc encBits) encBool :=
   computableInPolyTime_verifier_encBinary.comp
     ((computableInPolyTime_id_enc_encBinary.comp (fst enc encBits)).prod (snd enc encBits))
 
@@ -297,11 +297,11 @@ theorem computableInPolyTime_ofTotal_encBinary :
     ComputableInPolyTime Instance.ofTotal MCSP.encInstance encBinary := by
   have hraw : ComputableInPolyTime
       (fun x : MCSP.Instance => (List.ofFn x.table, x.threshold))
-      MCSP.encInstance (encPair encBits encNat) :=
+      MCSP.encInstance (encProd encBits encNat) :=
     .of_eq fun _ => rfl
   have hmap : ComputableInPolyTime
       (fun p : List Bool × ℕ => (p.1.map some, p.2))
-      (encPair encBits encNat) (encPair encTable encNat) :=
+      (encProd encBits encNat) (encProd encTable encNat) :=
     (((map (optionSome encBool)).comp bitsToList).comp (fst encBits encNat)).prod
       (snd encBits encNat)
   refine (hmap.comp hraw).of_enc_eq fun x => ?_

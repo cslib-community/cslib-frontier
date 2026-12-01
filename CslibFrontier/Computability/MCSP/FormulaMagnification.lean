@@ -283,7 +283,7 @@ def frameWord {N : ℕ} (fs : List (Formula signature N)) : List (Formula signat
     have hcons : frameWord (F :: fs) = Formula.const true :: F :: frameWord fs := rfl
     rw [hcons, evalWord_cons, evalWord_cons, Formula.eval_const, ih, evalWord_cons, delimit_cons]
 
-/-- Lift `Turing.MultiTapeTM.encPair` to two lists of De Morgan formulas. -/
+/-- Lift `Cslib.Encoding.encProd` to two lists of De Morgan formulas. -/
 def pairWord {N : ℕ} (fs₁ fs₂ : List (Formula signature N)) : List (Formula signature N) :=
   frameWord fs₁ ++ fs₂
 
@@ -300,9 +300,9 @@ def sampleWord (n : ℕ) (y : BitString n) : List (Formula signature (2 ^ n)) :=
 
 @[simp] theorem evalWord_sampleWord (n : ℕ) (y : BitString n) (T : BitString (2 ^ n)) :
     evalWord (sampleWord n y) T =
-      encPair encBits encBool (List.ofFn y, ((MCSP.truthTable n).symm T) y) := by
+      encProd encBits encBool (List.ofFn y, ((MCSP.truthTable n).symm T) y) := by
   simp only [sampleWord, evalWord_pairWord, evalWord_constWord, evalWord_cons, evalWord_nil,
-    Formula.eval_input, encPair_apply, encBits_apply, encBool_apply, MCSP.truthTable_symm_apply]
+    Formula.eval_input, encProd_apply, encBits_apply, encBool_apply, MCSP.truthTable_symm_apply]
 
 /-- The formula word on `2 ^ n` variables whose evaluation on a truth table `T` equals
 `SuccinctMCSP.enc (SuccinctMCSP.Instance.ofFunction ((MCSP.truthTable n).symm T) S s)`. -/
@@ -315,7 +315,7 @@ def succinctWord (n : ℕ) (S : Finset (BitString n)) (s : ℕ) : List (Formula 
 private theorem evalWord_flatMap_sampleWord (n : ℕ) (l : List (BitString n))
     (T : BitString (2 ^ n)) :
     evalWord (l.flatMap fun y => frameWord (sampleWord n y)) T =
-      encList (encPair encBits encBool)
+      encList (encProd encBits encBool)
         (l.map fun y => (List.ofFn y, ((MCSP.truthTable n).symm T) y)) := by
   induction l with
   | nil => rfl
@@ -332,7 +332,7 @@ encoding `SuccinctMCSP.enc (SuccinctMCSP.Instance.ofFunction ((MCSP.truthTable n
         (SuccinctMCSP.Instance.ofFunction ((MCSP.truthTable n).symm T) S s) := by
   rw [SuccinctMCSP.enc_apply, SuccinctMCSP.toRaw_apply, SuccinctMCSP.rawSamples_ofFunction]
   simp only [succinctWord, evalWord_pairWord, evalWord_constWord, evalWord_flatMap_sampleWord,
-    encPair_apply, SuccinctMCSP.Instance.ofFunction]
+    encProd_apply, SuccinctMCSP.Instance.ofFunction]
 
 private theorem leafSize_le_one_of_mem_constWord {N : ℕ} {w : List Bool}
     {F : Formula signature N} (hF : F ∈ constWord N w) : F.leafSize ≤ 1 := by
