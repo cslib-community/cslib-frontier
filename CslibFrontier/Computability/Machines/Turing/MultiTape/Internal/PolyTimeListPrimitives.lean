@@ -65,23 +65,23 @@ private def snocTransducer : Transducer Bool (Option Bool) where
   length_final_le _ := by decide
 
 private theorem snocRunTail (word : List Bool) :
-    snocTransducer.run (some true) word = frame word := by
+    snocTransducer.run (some true) word = delimit word := by
   induction word with
   | nil => rfl
   | cons bit word ih =>
-    change [true, bit] ++ snocTransducer.run (some true) word = true :: bit :: frame word
+    change [true, bit] ++ snocTransducer.run (some true) word = true :: bit :: delimit word
     rw [ih]
     rfl
 
 private theorem snocRun (left right : List Bool) :
-    snocTransducer.run none (frame left ++ right) = left ++ frame right := by
+    snocTransducer.run none (delimit left ++ right) = left ++ delimit right := by
   induction left with
   | nil =>
-    change snocTransducer.run (some true) right = frame right
+    change snocTransducer.run (some true) right = delimit right
     exact snocRunTail right
   | cons bit left ih =>
-    change [bit] ++ snocTransducer.run none (frame left ++ right) =
-      (bit :: left) ++ frame right
+    change [bit] ++ snocTransducer.run none (delimit left ++ right) =
+      (bit :: left) ++ delimit right
     rw [ih]
     rfl
 
@@ -107,12 +107,12 @@ private theorem rangeEncodingSize (n : ℕ) :
   | zero => rfl
   | succ n ih =>
     rw [List.range_succ]
-    change ((List.range n ++ [n]).flatMap (frame ∘ encUnary)).length = (n + 1) * (n + 1)
+    change ((List.range n ++ [n]).flatMap (delimit ∘ encUnary)).length = (n + 1) * (n + 1)
     rw [List.flatMap_append, List.length_append]
     simp only [List.flatMap_cons, List.flatMap_nil, Function.comp_apply, List.append_nil]
-    change (encList encUnary (List.range n)).length + (frame (encUnary n)).length =
+    change (encList encUnary (List.range n)).length + (delimit (encUnary n)).length =
       (n + 1) * (n + 1)
-    rw [ih, length_frame]
+    rw [ih, length_delimit]
     simp only [encUnary_apply, List.length_replicate]
     nlinarith
 
@@ -123,13 +123,6 @@ private theorem rangeStateSize (n : ℕ) :
   simp only [encUnary_apply, List.length_replicate, rangeEncodingSize]
 
 private def rangeOutputBound (n : ℕ) : ℕ := n * (2 * n + 1)
-
-/-- Appending mapped elements in a left fold retains the initial output prefix. -/
-theorem foldlMap {α β : Type} (f : α → β) (list : List α) (acc : List β) :
-    list.foldl (fun mapped value => mapped ++ [f value]) acc = acc ++ list.map f := by
-  induction list generalizing acc with
-  | nil => simp
-  | cons a list ih => simp [ih, List.append_assoc]
 
 namespace ComputableInPolyTime
 
@@ -151,10 +144,10 @@ theorem snoc {α : Type} (enc : α ↪ List Bool) :
   apply ofTransducer snocTransducer
   intro p
   change encList enc (p.1 ++ [p.2]) =
-    snocTransducer.run none (Turing.MultiTapeTM.frame (encList enc p.1) ++ enc p.2)
+    snocTransducer.run none (Cslib.Encoding.delimit (encList enc p.1) ++ enc p.2)
   rw [snocRun]
-  change ((p.1 ++ [p.2]).flatMap (Turing.MultiTapeTM.frame ∘ enc)) =
-    p.1.flatMap (Turing.MultiTapeTM.frame ∘ enc) ++ Turing.MultiTapeTM.frame (enc p.2)
+  change ((p.1 ++ [p.2]).flatMap (Cslib.Encoding.delimit ∘ enc)) =
+    p.1.flatMap (Cslib.Encoding.delimit ∘ enc) ++ Cslib.Encoding.delimit (enc p.2)
   simp only [List.flatMap_append, List.flatMap_cons, List.flatMap_nil,
     Function.comp_apply, List.append_nil]
 
@@ -289,7 +282,7 @@ theorem map {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool} {
     (PolyBounded.of_polynomiallyBounded (fun list : List α => (encList encA list).length) hb)
     (by
       intro list i _
-      simp only [foldlMap, List.nil_append, id_eq]
+      simp only [List.foldl_append_singleton_eq_append_map, List.nil_append, id_eq]
       let n := (encList encA list).length
       have heach : ∀ b ∈ (list.take i).map f, (encB b).length ≤ c * (n + 1) ^ d := by
         intro b hb
@@ -305,7 +298,7 @@ theorem map {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool} {
       simp only [List.length_map, List.length_take]
       exact (Nat.min_le_right i list.length).trans
         (SizedListEncoding.length_le (encA := encA) (encL := encList encA) list))
-  simpa only [foldlMap, List.nil_append, id_eq] using hfold
+  simpa only [List.foldl_append_singleton_eq_append_map, List.nil_append, id_eq] using hfold
 
 /-- Reverse a computed word, fixing its raw intermediate encoding before proof search.
 The input certificate may itself convert from another representation. -/
@@ -323,7 +316,7 @@ theorem cons' {γ α : Type} {encIn : γ ↪ List Bool} {encA : α ↪ List Bool
     (hhead : ComputableInPolyTime head encIn encA)
     (htail : ComputableInPolyTime tail encIn (encList encA)) :
     ComputableInPolyTime (fun x => head x :: tail x) encIn (encList encA) := by
-  have hframe : ComputableInPolyTime (fun a : α => a) encA (encFramed encA) :=
+  have hframe : ComputableInPolyTime (fun a : α => a) encA (encDelimited encA) :=
     ofTransducer Encodings.frameT fun a => (Encodings.frameT_run (encA a)).symm
   exact appendEncoded (hframe.comp hhead) htail fun _ => rfl
 
@@ -336,9 +329,9 @@ theorem listAppend' {γ α : Type} {encIn : γ ↪ List Bool} {encA : α ↪ Lis
     ComputableInPolyTime (fun x => left x ++ right x) encIn (encList encA) := by
   apply appendEncoded hleft hright
   intro x
-  change ((left x ++ right x).flatMap (Turing.MultiTapeTM.frame ∘ encA)) =
-    (left x).flatMap (Turing.MultiTapeTM.frame ∘ encA) ++
-      (right x).flatMap (Turing.MultiTapeTM.frame ∘ encA)
+  change ((left x ++ right x).flatMap (Cslib.Encoding.delimit ∘ encA)) =
+    (left x).flatMap (Cslib.Encoding.delimit ∘ encA) ++
+      (right x).flatMap (Cslib.Encoding.delimit ∘ encA)
   exact List.flatMap_append
 
 /-- Reverse a computed framed list, inferring its element encoding from the result. -/
@@ -353,11 +346,11 @@ theorem listReverseWithInput {γ α : Type} {encIn : γ ↪ List Bool} {encA : �
       (B := fun l => (encList encA l).length) .self (fun l i _ => by
         rw [List.foldl_flip_cons_eq_append']
         simp only [List.append_nil]
-        have hp := (List.reverse_perm (l.take i)).flatMap_right (Turing.MultiTapeTM.frame ∘ encA)
-        change (((l.take i).reverse).flatMap (Turing.MultiTapeTM.frame ∘ encA)).length ≤
-          (l.flatMap (Turing.MultiTapeTM.frame ∘ encA)).length
+        have hp := (List.reverse_perm (l.take i)).flatMap_right (Cslib.Encoding.delimit ∘ encA)
+        change (((l.take i).reverse).flatMap (Cslib.Encoding.delimit ∘ encA)).length ≤
+          (l.flatMap (Cslib.Encoding.delimit ∘ encA)).length
         rw [hp.length_eq]
-        exact ((List.take_sublist i l).flatMap (Turing.MultiTapeTM.frame ∘ encA)).length_le)
+        exact ((List.take_sublist i l).flatMap (Cslib.Encoding.delimit ∘ encA)).length_le)
     simpa only [List.foldl_flip_cons_eq_append', List.append_nil, id_eq] using hfold
   exact hreverse.comp hlist
 

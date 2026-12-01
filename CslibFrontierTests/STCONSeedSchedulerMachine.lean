@@ -229,8 +229,8 @@ example {α σ : Type} {enc : α ↪ List Bool} {S : α → ℕ} (encScan : σ �
     (hhalt : ComputableInSpace call.halted encScan encBool (fun s => (encScan s).length))
     (hreply : ComputableInSpace readVerdict encScan
       (encOption Turing.DoubleCounting.SourceRoundLoop.encVerdict) (fun s => (encScan s).length))
-    (hnext : ComputableInSpace call.next (encPair encScan encReadChoice) encScan
-      (fun p => (encPair encScan encReadChoice p).length))
+    (hnext : ComputableInSpace call.next (encProd encScan encReadChoice) encScan
+      (fun p => (encProd encScan encReadChoice p).length))
     {current : α → State σ} {readChoice : α → Option Bool × Bool}
     (hcurrent : ComputableInSpace current enc (encState encScan) S)
     (hread : ComputableInSpace readChoice enc encReadChoice S) :

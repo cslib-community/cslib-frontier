@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.Commuting
 public import CslibFrontier.Foundations.Quantum.POVM.Restriction
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
+import CslibFrontier.Foundations.Quantum.POVM.DirectSum
 
 /-!
 # Symmetrizing a tensor strategy
@@ -33,27 +33,6 @@ open scoped BigOperators ComplexOrder Kronecker MatrixOrder
 variable {Q A B ι κ : Type*} [Fintype A] [Fintype B]
   [Fintype ι] [Fintype κ] [DecidableEq ι] [DecidableEq κ]
 
-private def roleMeasurement (M : POVM A ι) (N : POVM A κ) : POVM A (ι ⊕ κ) where
-  effect a := fromBlocks (M.effect a) 0 0 (N.effect a)
-  posSemidef a := fromBlocks_posSemidef_diagonal _ _ (M.posSemidef a) (N.posSemidef a)
-  sum_effect := by
-    rw [← fromBlocks_one]
-    ext (i | i) (j | j)
-    · simpa only [Matrix.sum_apply, fromBlocks_apply₁₁] using congr_fun (congr_fun M.sum_effect i) j
-    · simp
-    · simp
-    · simpa only [Matrix.sum_apply, fromBlocks_apply₂₂] using congr_fun (congr_fun N.sum_effect i) j
-
-private theorem roleMeasurement_projective (M : POVM A ι) (N : POVM A κ)
-    (hM : M.toMeasurement.IsProjective) (hN : N.toMeasurement.IsProjective) :
-    (roleMeasurement M N).toMeasurement.IsProjective := by
-  intro a
-  change fromBlocks (M.effect a) 0 0 (N.effect a) * fromBlocks (M.effect a) 0 0 (N.effect a) =
-    fromBlocks (M.effect a) 0 0 (N.effect a)
-  simp only [fromBlocks_multiply, Matrix.mul_zero, Matrix.zero_mul, add_zero, zero_add,
-    show M.effect a * M.effect a = M.effect a from hM a,
-    show N.effect a * N.effect a = N.effect a from hN a]
-
 private def roleVec (v : ι × κ → ℂ) : (ι ⊕ κ) × (ι ⊕ κ) → ℂ
   | (.inl i, .inr j) => v (i, j)
   | (.inr j, .inl i) => v (i, j)
@@ -66,29 +45,25 @@ private noncomputable def roleState (ψ : EuclideanSpace ℂ (ι × κ)) :
 omit [DecidableEq ι] [DecidableEq κ] in
 private theorem norm_roleState (ψ : EuclideanSpace ℂ (ι × κ)) (hψ : ‖ψ‖ = 1) :
     ‖roleState ψ‖ = 1 := by
-  have hsum : (∑ p : ι × κ, ‖ψ.ofLp p‖ ^ 2) = 1 := by
-    have h := congrArg (· ^ 2) hψ
-    rw [EuclideanSpace.norm_eq, Real.sq_sqrt (by positivity), one_pow] at h
-    exact h
-  have hnorm : ‖WithLp.toLp 2 (roleVec ψ.ofLp)‖ = √(2 : ℝ) := by
-    rw [EuclideanSpace.norm_eq]
-    congr 1
-    simp only [Fintype.sum_prod_type, Fintype.sum_sum_type, roleVec,
-      norm_zero, zero_pow (by decide : (2 : ℕ) ≠ 0), sum_const_zero, zero_add, add_zero]
-    rw [Finset.sum_comm (γ := κ) (α := ι)]
-    rw [Fintype.sum_prod_type] at hsum
-    rw [hsum]
-    norm_num
+  have hsum : (∑ i, ∑ j, ‖ψ.ofLp (i, j)‖ ^ 2) = 1 := by
+    rw [EuclideanSpace.norm_eq] at hψ
+    have h1 : (∑ p, ‖ψ.ofLp p‖ ^ 2) = 1 := by
+      rw [← Real.sq_sqrt (Finset.sum_nonneg fun _ _ => sq_nonneg _), hψ, one_pow]
+    rwa [Fintype.sum_prod_type] at h1
   rw [roleState, norm_smul, norm_inv, Complex.norm_real, Real.norm_eq_abs,
-    abs_of_nonneg (Real.sqrt_nonneg _), hnorm, inv_mul_cancel₀ (by positivity)]
+    abs_of_nonneg (Real.sqrt_nonneg _), EuclideanSpace.norm_eq]
+  simp only [Fintype.sum_prod_type, Fintype.sum_sum_type, roleVec, norm_zero,
+    zero_pow (by decide : (2 : ℕ) ≠ 0), sum_const_zero, zero_add, add_zero]
+  rw [Finset.sum_comm (γ := κ) (α := ι), hsum, show (1 + 1 : ℝ) = 2 by norm_num,
+    inv_mul_cancel₀ (by positivity)]
 
 /-- Add the two possible assignments of player roles on disjoint local summands. -/
 noncomputable def symmetrize (S : QuantumStrategy Q Q A A ι κ) :
     QuantumStrategy Q Q A A (ι ⊕ κ) (ι ⊕ κ) where
   state := roleState S.state
   norm_state := norm_roleState S.state S.norm_state
-  alice q := roleMeasurement (S.alice q) (S.bob q)
-  bob q := roleMeasurement (S.alice q) (S.bob q)
+  alice q := (S.alice q).directSum (S.bob q)
+  bob q := (S.alice q).directSum (S.bob q)
 
 theorem symmetrize_bob_eq_alice (S : QuantumStrategy Q Q A A ι κ) :
     S.symmetrize.bob = S.symmetrize.alice := by
@@ -103,7 +78,7 @@ theorem symmetrize_isProjective (S : QuantumStrategy Q Q A A ι κ)
     (hA : ∀ q, (S.alice q).toMeasurement.IsProjective)
     (hB : ∀ q, (S.bob q).toMeasurement.IsProjective) (q : Q) :
     (S.symmetrize.alice q).toMeasurement.IsProjective :=
-  roleMeasurement_projective _ _ (hA q) (hB q)
+  fun a => (S.alice q).directSum_effect_mul_self (S.bob q) a (hA q a) (hB q a)
 
 omit [DecidableEq ι] [DecidableEq κ] in
 private theorem roleVec_mulVec_inl_inr (v : ι × κ → ℂ)
@@ -133,13 +108,9 @@ private theorem roleVec_coeff (v : ι × κ → ℂ)
       star v ⬝ᵥ ((X ⊗ₖ R.toBlocks₂₂) *ᵥ v) +
       star v ⬝ᵥ ((R.toBlocks₁₁ ⊗ₖ Y) *ᵥ v) := by
   simp only [dotProduct, Fintype.sum_prod_type, Fintype.sum_sum_type, Pi.star_apply, roleVec,
-    star_zero, zero_mul, sum_const_zero, zero_add, add_zero]
+    star_zero, zero_mul, sum_const_zero, zero_add, add_zero, roleVec_mulVec_inl_inr,
+    roleVec_mulVec_inr_inl]
   rw [Finset.sum_comm (γ := κ) (α := ι)]
-  congr 1
-  · exact sum_congr rfl fun i _ => sum_congr rfl fun j _ => by
-      rw [roleVec_mulVec_inl_inr]
-  · exact sum_congr rfl fun i _ => sum_congr rfl fun j _ => by
-      rw [roleVec_mulVec_inr_inl]
 
 /-- An observable on the other side of one symmetrized measurement is read through
 its two diagonal blocks. Each block contributes half of the corresponding
@@ -149,18 +120,20 @@ theorem symmetrize_expectation (S : QuantumStrategy Q Q A A ι κ) (q : Q) (a : 
     S.symmetrize.toCommuting.state ((S.symmetrize.alice q).effect a ⊗ₖ R) =
       (S.toCommuting.state ((S.alice q).effect a ⊗ₖ R.toBlocks₂₂) +
         S.toCommuting.state (R.toBlocks₁₁ ⊗ₖ (S.bob q).effect a)) / 2 := by
-  let t := ((Real.sqrt 2 : ℂ)⁻¹)
-  have ht : star t * t = (2 : ℂ)⁻¹ := by
-    dsimp only [t]
+  let t : ℂ := (Real.sqrt 2 : ℂ)⁻¹
+  have ht : star t * t = 2⁻¹ := by
     rw [star_inv₀, Complex.star_def, Complex.conj_ofReal, ← mul_inv, ← pow_two,
       ← Complex.ofReal_pow, Real.sq_sqrt (by norm_num)]
     norm_num
+  have heff : (S.symmetrize.alice q).effect a =
+      fromBlocks ((S.alice q).effect a) 0 0 ((S.bob q).effect a) :=
+    POVM.directSum_effect (S.alice q) (S.bob q) a
+  rw [heff]
   change star (t • roleVec S.state.ofLp) ⬝ᵥ
       ((fromBlocks (S.alice q |>.effect a) 0 0 (S.bob q |>.effect a) ⊗ₖ R) *ᵥ
         (t • roleVec S.state.ofLp)) = _
-  rw [star_smul, mulVec_smul, smul_dotProduct, dotProduct_smul]
-  simp only [smul_eq_mul]
-  rw [← mul_assoc, ht, roleVec_coeff, ← div_eq_inv_mul]
+  rw [star_smul, mulVec_smul, smul_dotProduct, dotProduct_smul, smul_eq_mul, smul_eq_mul,
+    ← mul_assoc, ht, roleVec_coeff, ← div_eq_inv_mul]
   rfl
 
 /-- The correlation of the symmetrized strategy is the mean of the original
@@ -168,7 +141,7 @@ correlation and the correlation obtained by exchanging both players' roles. -/
 theorem symmetrize_prob (S : QuantumStrategy Q Q A A ι κ) (x y : Q) (a b : A) :
     S.symmetrize.prob x y a b = (S.prob x y a b + S.prob y x b a) / 2 := by
   have h := congrArg Complex.re (symmetrize_expectation S x a ((S.symmetrize.bob y).effect b))
-  simpa only [symmetrize, roleMeasurement, toBlocks_fromBlocks₁₁, toBlocks_fromBlocks₂₂,
+  simpa only [symmetrize, POVM.directSum_effect, toBlocks_fromBlocks₁₁, toBlocks_fromBlocks₂₂,
     toCommuting, AlgState.vector_apply, prob_eq, Complex.div_ofNat_re, Complex.add_re] using h
 
 /-- The agreement between decoded outcomes of the symmetric strategy's question
@@ -185,37 +158,29 @@ theorem symmetrize_agreement {V : Type*} [Fintype V] [DecidableEq V]
         Measurement.agreement S.toCommuting.state
           ((leftMeasurement (κ := κ) (G.restrictBasis Function.Embedding.inl)).map g)
           ((S.toCommuting.bob q).map f)) / 2 := by
-  classical
-  let C := S.toCommuting
-  let T := S.symmetrize.toCommuting
-  let R := rightMeasurement (ι := ι ⊕ κ) G
-  let L₀ := leftMeasurement (κ := κ) (G.restrictBasis Function.Embedding.inl)
-  let R₀ := rightMeasurement (ι := ι) (G.restrictBasis Function.Embedding.inr)
+  set C := S.toCommuting
+  set T := S.symmetrize.toCommuting
+  set R := rightMeasurement (ι := ι ⊕ κ) G
+  set L₀ := leftMeasurement (κ := κ) (G.restrictBasis Function.Embedding.inl)
+  set R₀ := rightMeasurement (ι := ι) (G.restrictBasis Function.Embedding.inr)
   have h (a : A) (b : B) :
       (T.state ((T.alice q).effect a * R.effect b)).re =
         ((C.state ((C.alice q).effect a * R₀.effect b)).re +
           (C.state (L₀.effect b * (C.bob q).effect a)).re) / 2 := by
-    change (T.state (((S.symmetrize.alice q).effect a ⊗ₖ 1) * (1 ⊗ₖ G.effect b))).re =
-      ((C.state (((S.alice q).effect a ⊗ₖ 1) *
-          (1 ⊗ₖ (G.restrictBasis Function.Embedding.inr).effect b))).re +
-        (C.state ((((G.restrictBasis Function.Embedding.inl).effect b) ⊗ₖ 1) *
-          (1 ⊗ₖ (S.bob q).effect a))).re) / 2
-    dsimp only [T]
-    rw [← mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul, symmetrize_expectation]
-    simp only [← mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul,
-      POVM.restrictBasis_effect, Complex.div_ofNat_re, Complex.add_re]
+    dsimp only [T, C, R, L₀, R₀]
+    erw [← mul_kronecker_mul, ← mul_kronecker_mul, ← mul_kronecker_mul]
+    simp only [Matrix.mul_one, Matrix.one_mul, symmetrize_expectation, POVM.restrictBasis_effect,
+      Complex.div_ofNat_re, Complex.add_re]
     rfl
-  change Measurement.agreement T.state ((T.alice q).map f) (R.map g) =
-    (Measurement.agreement C.state ((C.alice q).map f) (R₀.map g) +
-      Measurement.agreement C.state (L₀.map g) ((C.bob q).map f)) / 2
+  classical
   simp only [Measurement.agreement_map_map]
   rw [Finset.sum_comm (γ := B) (α := A), ← sum_add_distrib, sum_div]
   refine sum_congr rfl fun a _ => ?_
   rw [← sum_add_distrib, sum_div]
   refine sum_congr rfl fun b _ => ?_
   by_cases he : f a = g b
-  · simp only [he, ite_true, h]
-  · simp only [he, Ne.symm he, ite_false, zero_add, zero_div]
+  · simp [he, h]
+  · simp [he, Ne.symm he]
 
 end Cslib.PCP.QuantumStrategy
 
@@ -240,16 +205,13 @@ theorem quantumWinProb_symmetrize (G : TwoProverGame Q Q A A)
       if G.accepts x y a b then p x y a b else 0
   let rev x y a b := S.prob y x b a
   have hrev : score rev = score S.prob := by
-    unfold score rev
+    dsimp only [score, rev]
     rw [Finset.sum_comm]
     refine sum_congr rfl fun x _ => sum_congr rfl fun y _ => ?_
-    rw [hquestions]
-    congr 1
-    rw [Finset.sum_comm]
-    exact sum_congr rfl fun a _ => sum_congr rfl fun b _ => by rw [haccepts]
-  have hmean (x y : Q) (a b : A) :
-      (if G.accepts x y a b then S.symmetrize.prob x y a b else 0) =
-        (if G.accepts x y a b then S.prob x y a b else 0) / 2 +
+    rw [hquestions, Finset.sum_comm]
+    exact congrArg _ (sum_congr rfl fun a _ => sum_congr rfl fun b _ => by rw [haccepts])
+  have hmean (x y a b) : (if G.accepts x y a b then S.symmetrize.prob x y a b else 0) =
+      (if G.accepts x y a b then S.prob x y a b else 0) / 2 +
         (if G.accepts x y a b then rev x y a b else 0) / 2 := by
     rw [QuantumStrategy.symmetrize_prob]
     split_ifs <;> (try dsimp only [rev]) <;> ring

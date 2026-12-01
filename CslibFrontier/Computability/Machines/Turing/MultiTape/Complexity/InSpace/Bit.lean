@@ -115,8 +115,8 @@ theorem lowBits_inSpace :
     .of_le fun _ => by dsimp only [B]; omega
   have hwidth := (fst encNat encNat).weaken hin
   have hvalue := (snd encNat encNat).weaken hin
-  have hinit := encLowBitsState_mk_budget hvalue (budget_const (encB := encNat) 0 hin)
-    (budget_const (encB := encList encBool) [] hin)
+  have hinit := encLowBitsState_mk_budget hvalue (budget_const (encB := encNat) 0)
+    (budget_const (encB := encList encBool) [])
   let : Inhabited LowBitsState := ⟨⟨0, 0, []⟩⟩
   have hstate (p : ℕ × ℕ) (i : ℕ) (hi : i ≤ p.1) :
       (encLowBitsState (lowBitsStep^[i] ⟨p.2, 0, []⟩)).length ≤ 8 * B p := by
@@ -132,6 +132,15 @@ theorem lowBits_inSpace :
   have h := budget_iterate hwidth hinit lowBitsStep_inSpace hstate
     (.of_le_linear 8 0 fun _ => le_rfl)
   exact (encLowBitsState_output_budget h).of_enc_eq fun p => by rw [iterate_lowBitsStep]
+
+/-- Form a fixed-width little-endian word when the workspace pays for the whole width. -/
+theorem budget_lowBits {α : Type} {enc : α ↪ List Bool} {width value budget : α → ℕ}
+    (hw : ComputableInSpace width enc encNat budget)
+    (hv : ComputableInSpace value enc encNat budget) (hWidth : width ≼ budget) :
+    ComputableInSpace (fun x => Cslib.BitString.lowBits (width x) (value x))
+      enc (encList encBool) budget := by
+  have hargs := budget_prod hw hv
+  exact budget_comp lowBits_inSpace hargs (hWidth.add hargs.length_le)
 
 end ComputableInSpace
 

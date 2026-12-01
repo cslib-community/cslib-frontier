@@ -81,7 +81,7 @@ theorem eqWords :
       rw [show ((p.1.take i).foldl EqWords.step (p.2, true)) =
         ((p.2.drop (p.1.take i).length), ((p.1.take i).foldl EqWords.step (p.2, true)).2) from
           Prod.ext (EqWords.foldl_fst _ _ _) rfl]
-      simp only [encPair_apply, encBits_apply, encBool_apply, List.length_append, length_frame,
+      simp only [encPair_apply, encBits_apply, encBool_apply, List.length_append, length_delimit,
         List.length_drop, List.length_singleton]
       omega)
   have h : ComputableInDegree (_ ∘ _) _ encBool 2 0 := (eqWordsResult.comp hfold).mono

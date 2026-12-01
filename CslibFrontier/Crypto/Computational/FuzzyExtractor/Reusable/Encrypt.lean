@@ -197,16 +197,12 @@ theorem decodeThresholdBit_intCast_add_encodeHalfBit (b : Bool) (z : ℤ)
       decide_eq_false_iff_not, not_and_or, not_le]
     by_cases hnonneg : 0 ≤ z
     · exact Or.inl (by have := hmod z hnonneg (by omega); omega)
-    · have hcast : ((z + (q : ℤ) : ℤ) : ZMod q) = (z : ZMod q) := by simp
-      have hval := hmod (z + q) (by omega) (by omega)
-      rw [hcast] at hval
+    · have hval := hmod (z + q) (by omega) (by omega)
+      simp only [Int.cast_add, Int.cast_natCast, CharP.cast_eq_zero, add_zero] at hval
       exact Or.inr (by omega)
   · simp only [encodeHalfBit, ↓reduceIte, decodeThresholdBit, decide_eq_true_eq]
-    have hcast : (z : ZMod q) + ((q / 2 : ℕ) : ZMod q) =
-        ((z + ((q / 2 : ℕ) : ℤ) : ℤ) : ZMod q) := by
-      rw [Int.cast_add, Int.cast_natCast]
     have hval := hmod (z + ((q / 2 : ℕ) : ℤ)) (by omega) (by omega)
-    rw [hcast]
+    rw [← Int.cast_natCast (q / 2), ← Int.cast_add]
     omega
 
 /-- If a residue `e : ZMod q` has centered representative `e.valMinAbs` satisfying
@@ -250,9 +246,7 @@ theorem symDecrypt_symEncrypt_eq (s : Fin n → ZMod q)
     (B : Matrix (Fin l) (Fin n) (ZMod q)) (e : Fin l → ZMod q) (r : Fin l → Bool)
     (he : ∀ i : Fin l, 8 * (e i).valMinAbs.natAbs + 4 ≤ q) :
     symDecrypt s B (B.mulVec s + e + encodeHalfBits q r) = r := by
-  have hsub : B.mulVec s + e + encodeHalfBits q r - B.mulVec s = e + encodeHalfBits q r := by
-    abel
-  rw [symDecrypt, hsub, decodeThresholdBits_add_encodeHalfBits r e he]
+  rw [symDecrypt, add_assoc, add_sub_cancel_left, decodeThresholdBits_add_encodeHalfBits r e he]
 
 /-- Helper data `P = (c, B, h)` for the Section 5 encryption-based reusable fuzzy extractor
 ([AponChoEldefrawyKatz2017], Section 5), consisting of:
@@ -317,10 +311,9 @@ theorem setupCorrect_lweEncryptFuzzyExtractor_of_decoderCorrectWithError
   intro w w' hdis
   rw [hammingDist_comm, hammingDist_eq_hammingNorm, neg_add_eq_sub] at hdis
   rw [← ENNReal.coe_le_coe]
-  simp only [Game.failProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    setupReproduceGame, FuzzyExtractor.reproduceGame, FuzzyExtractor.reproduceCheck,
-    lweEncryptFuzzyExtractor, symEncrypt, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind]
+  simp only [Game.failProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), setupReproduceGame,
+    FuzzyExtractor.reproduceGame, FuzzyExtractor.reproduceCheck, lweEncryptFuzzyExtractor,
+    symEncrypt, ProbComp.eval_uniform, pmf_norm]
   pmf_hoist (PMF.uniformOfFintype (Fin n → ZMod q))
   pmf_hoist (PMF.uniformOfFintype (Fin l → Bool))
   pmf_hoist (PMF.uniformOfFintype (Matrix (Fin l) (Fin n) (ZMod q)))
@@ -524,18 +517,16 @@ theorem encryptLWEErrorLaw_pi (χ : PMF (ZMod q)) (Q : ℕ) :
       ((Probability.PMF.pi fun _ : Fin m => χ).bind fun w =>
         (E.bind fun e₀ => (Probability.PMF.pi fun _ : Fin Q => E).map (e₀, ·)).map (w, ·)).map
           (splitRowsEquiv m l Q (ZMod q)) := by
-    simp only [encryptLWEErrorLaw, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    rfl
+    simp only [encryptLWEErrorLaw, PMF.map_bind, PMF.map_comp, Function.comp_def]; rfl
   rw [hlaw]
   ext f
   rw [Probability.PMF.map_equiv_apply, Probability.PMF.bind_map_prodMk_apply,
     Probability.PMF.bind_map_prodMk_apply]
   change (∏ i, χ (headRows f i)) * ((∏ i, χ (challengeRows f i)) *
       ∏ k, ∏ i, χ (queryRows f k i)) = ∏ r, χ (f r)
-  rw [← Fintype.prod_equiv (rowIndexEquiv m l Q) (fun x => χ (f (rowIndexEquiv m l Q x)))
-    (fun r => χ (f r)) fun _ => rfl, Fintype.prod_sum_type, Fintype.prod_sum_type,
-    Fintype.prod_prod_type]
-  rfl
+  simpa only [Fintype.prod_sum_type, Fintype.prod_prod_type, headRows, challengeRows,
+    queryRows] using Fintype.prod_equiv (rowIndexEquiv m l Q)
+      (fun x => χ (f (rowIndexEquiv m l Q x))) (fun r => χ (f r)) fun _ => rfl
 
 /-- The shift oracle of the Section 5 reduction ([AponChoEldefrawyKatz2017], Section 5, step 2 of
 the simulation on p. 12), answering a shift `δ` from one `l`-row LWE block `(B_k, b_k)`: sample a
@@ -614,7 +605,7 @@ private theorem eval_encryptShiftOracle_eq {m n l q : ℕ} [NeZero q]
       encryptShiftOracle t A (A.mulVec s + w) B (B.mulVec s + e) δ) =
       ProbComp.eval (strongReuseOracle (lweEncryptFuzzyExtractor m n l q E decode) t A w δ) := by
   simp only [encryptShiftOracle, strongReuseOracle, lweEncryptFuzzyExtractor, symEncrypt,
-    ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind]
+    ProbComp.eval_uniform, pmf_norm]
   conv_rhs => rw [← Probability.PMF.uniformOfFintype_bind_equiv (Equiv.addLeft s)]
   pmf_swap
   simp only [Equiv.coe_addLeft, Matrix.mulVec_add]
@@ -647,37 +638,31 @@ private theorem eval_encryptSimRun_eq {m n l q : ℕ} [NeZero q] {σ : Type}
     return (B', B'.mulVec s + e)
   let oracle : Matrix (Fin l) (Fin n) (ZMod q) × (Fin l → ZMod q) → (Fin m → ZMod q) →
       StateT Unit ProbComp (EncryptHelper m n l q × (Fin l → Bool)) :=
-    fun (B', b) δ => StateT.lift (encryptShiftOracle t A (A.mulVec s + w) B' b δ)
+    fun x δ => StateT.lift (encryptShiftOracle t A (A.mulVec s + w) x.1 x.2 δ)
   have hpresample := congrArg (PMF.map Prod.fst) (hQ.eval_presample block (0, 0) oracle ())
-  have hblock : ProbComp.eval block =
-      (PMF.uniformOfFintype (Matrix (Fin l) (Fin n) (ZMod q))).bind fun B' =>
-        (ProbComp.eval E).map fun e => (B', B'.mulVec s + e) := by
-    simp only [block, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]; rfl
   have hhonest (δ : Fin m → ZMod q) : ProbComp.eval (block >>= fun value =>
       encryptShiftOracle t A (A.mulVec s + w) value.1 value.2 δ) =
       ProbComp.eval (strongReuseOracle (lweEncryptFuzzyExtractor m n l q E decode) t A w δ) := by
     rw [← eval_encryptShiftOracle_eq E decode t A s w δ]; simp only [block, bind_assoc, pure_bind]
-  have hblocks : ((PMF.uniformOfFintype (Fin Q → Matrix (Fin l) (Fin n) (ZMod q))).bind
-      fun B_vec => (Probability.PMF.pi (fun _ : Fin Q => ProbComp.eval E)).bind fun e_vec =>
-        ProbComp.eval (encryptSimRun t A ⟨A.mulVec s + w, B, h⟩ adv
-          (List.ofFn fun k => (B_vec k, (B_vec k).mulVec s + e_vec k)))) =
-      (ProbComp.eval (OracleComp.replicate Q block)).bind
-        fun values => ProbComp.eval (encryptSimRun t A ⟨A.mulVec s + w, B, h⟩ adv values) := by
-    rw [ProbComp.eval_replicate, hblock, Probability.PMF.pi_bind]
-    rw [← Probability.PMF.pi_uniformOfFintype]
-    simp only [Probability.PMF.pi_map, PMF.bind_map, PMF.map_bind, PMF.bind_bind, Function.comp_def]
-  have hfresh : (fun δ (u : Unit) => block >>= fun value => oracle value δ u) = fun δ =>
-      StateT.lift (block >>= fun value =>
-        encryptShiftOracle t A (A.mulVec s + w) value.1 value.2 δ) := by
-    funext δ u; simp only [oracle, StateT.lift, bind_assoc]
-  rw [hblocks]
-  simp only [ProbComp.eval_bind, ProbComp.eval_map, PMF.map_bind, PMF.map_comp] at hpresample
-  simp only [encryptSimRun, ProbComp.eval_bind, ProbComp.eval_pure]
-  refine hpresample.trans ?_
-  change PMF.map Prod.fst (ProbComp.eval ((ProbOracleComp.runState _ fun δ (u : Unit) =>
-    block >>= fun value => oracle value δ u).run ())) = _
-  rw [hfresh, ProbOracleComp.runState_lift, ProbComp.eval_map, PMF.map_comp]
-  simp only [Function.comp_def, ProbOracleComp.eval_run, hhonest]; exact PMF.map_id _
+  have hblock : ProbComp.eval block =
+      (PMF.uniformOfFintype (Matrix (Fin l) (Fin n) (ZMod q))).bind fun B' =>
+        (ProbComp.eval E).map fun e => (B', B'.mulVec s + e) := by simp [block, PMF.map]
+  simp only [pmf_norm] at hpresample
+  refine Eq.trans ?_ (hpresample.trans ?_)
+  · symm
+    rw [ProbComp.eval_replicate, hblock, Probability.PMF.pi_bind,
+      ← Probability.PMF.pi_uniformOfFintype]
+    simp only [Probability.PMF.pi_map, pmf_norm]
+    simp only [encryptSimRun, oracle, ProbOracleComp.runState, PMF.map, Function.comp_def, pmf_norm]
+  · change PMF.map Prod.fst (ProbComp.eval ((ProbOracleComp.runState _ fun δ (u : Unit) =>
+      block >>= fun value => oracle value δ u).run ())) = _
+    have hfresh : (fun δ (u : Unit) => block >>= fun value => oracle value δ u) = fun δ =>
+        StateT.lift (block >>= fun value =>
+          encryptShiftOracle t A (A.mulVec s + w) value.1 value.2 δ) :=
+      funext₂ fun _ _ => by simp only [oracle, StateT.lift, bind_assoc]
+    rw [hfresh, ProbOracleComp.runState_lift, ProbComp.eval_map, PMF.map_comp]
+    simp only [Function.comp_def, ProbOracleComp.eval_run, hhonest]
+    exact PMF.map_id _
 
 private theorem realGame_encrypt_embed {St : Type}
     (E : ProbComp (Fin l → ZMod q))
@@ -717,10 +702,9 @@ private theorem realGame_encrypt_embed {St : Type}
     queryMatrixRows_joinMatrixRows]
   pmf_swap with A w s rStar B e₀
   rw [PMF.bind_comm (Probability.PMF.pi (fun _ : Fin Q => ProbComp.eval E))]
-  have hloop := congrArg (fun p : PMF St => p.bind fun st => K st rStar)
+  simpa only [PMF.bind_bind] using congrArg (fun p : PMF St => p.bind fun st => K st rStar)
     (eval_encryptSimRun_eq E decode t A s w B (B.mulVec s + e₀ + encodeHalfBits q rStar) adv Q
       (hQ _ _))
-  simpa only [PMF.bind_bind] using hloop
 
 /-- The real LWE game against `encryptRealReduction t Q adv` is identically distributed to
 the strong-reusability real game `strongReuseRealGame` of `lweEncryptFuzzyExtractor`, for an
@@ -739,16 +723,11 @@ theorem realGame_encryptRealReduction {St : Type}
       strongReuseRealGame
         (ProbComp.uniform (Matrix (Fin m) (Fin n) (ZMod q)))
         (lweEncryptFuzzyExtractor m n l q E decode) W t adv := by
-  have h := realGame_encrypt_embed E decode W t Q adv hQ fun st rStar =>
-    ProbComp.eval (adv.guess st rStar)
   simp only [LWE.realGame, LWE.eval_realExperiment, encryptLWEErrorLaw, encryptRealReduction,
-    ProbComp.eval_bind, ProbComp.eval_uniform, PMF.monad_bind_eq_bind,
-    PMF.bind_bind, PMF.pure_bind]
-  refine h.trans ?_
-  simp only [strongReuseRealGame, Game.withSetup, strongReuseRealExperiment,
-    lweEncryptFuzzyExtractor, symEncrypt,
-    ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
-    PMF.bind_bind, PMF.pure_bind]
+    strongReuseRealGame, Game.withSetup, strongReuseRealExperiment, lweEncryptFuzzyExtractor,
+    symEncrypt, ProbComp.eval_uniform, pmf_norm]
+  exact realGame_encrypt_embed E decode W t Q adv hQ fun st rStar =>
+    ProbComp.eval (adv.guess st rStar)
 
 /-- The real LWE game against `encryptIdealReduction t Q adv` is identically distributed to
 the strong-reusability ideal game `strongReuseIdealGame` of `lweEncryptFuzzyExtractor`, for an
@@ -767,16 +746,11 @@ theorem realGame_encryptIdealReduction {St : Type}
       strongReuseIdealGame
         (ProbComp.uniform (Matrix (Fin m) (Fin n) (ZMod q)))
         (lweEncryptFuzzyExtractor m n l q E decode) W t adv := by
-  have h := realGame_encrypt_embed E decode W t Q adv hQ fun st _ =>
-    (PMF.uniformOfFintype (Fin l → Bool)).bind fun u => ProbComp.eval (adv.guess st u)
   simp only [LWE.realGame, LWE.eval_realExperiment, encryptLWEErrorLaw, encryptIdealReduction,
-    ProbComp.eval_bind, ProbComp.eval_uniform, PMF.monad_bind_eq_bind,
-    PMF.bind_bind, PMF.pure_bind]
-  refine h.trans ?_
-  simp only [strongReuseIdealGame, Game.withSetup, strongReuseIdealExperiment,
-    lweEncryptFuzzyExtractor, symEncrypt,
-    ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
-    PMF.bind_bind, PMF.pure_bind]
+    strongReuseIdealGame, Game.withSetup, strongReuseIdealExperiment, lweEncryptFuzzyExtractor,
+    symEncrypt, ProbComp.eval_uniform, pmf_norm]
+  exact realGame_encrypt_embed E decode W t Q adv hQ fun st _ =>
+    (PMF.uniformOfFintype (Fin l → Bool)).bind fun u => ProbComp.eval (adv.guess st u)
 
 private theorem uniform_mask_encodeHalfBits_eq {l q : ℕ} [NeZero q] {St α : Type}
     (G : (Fin l → ZMod q) → PMF St) (H : St → (Fin l → Bool) → PMF α) :
@@ -851,10 +825,7 @@ theorem strongReuseAdvantage_lweEncryptFuzzyExtractor_le {St : Type}
     ← realGame_encryptRealReduction E decode W t Q adv hQ,
     ← realGame_encryptIdealReduction E decode W t Q adv hQ,
     ← randomGame_encryptRealReduction_eq_ideal t Q adv]
-  rw [Game.advantage_comm
-    (LWE.realGame (PMF.uniformOfFintype (Fin n → ZMod q))
-      (encryptLWEErrorLaw W (ProbComp.eval E) Q) (encryptIdealReduction t Q adv))]
-  exact Game.advantage_triangle _ _ _
+  exact (Game.advantage_triangle _ _ _).trans_eq (congrArg _ (Game.advantage_comm _ _))
 
 end Cslib.Crypto.FuzzyExtractor
 
@@ -884,21 +855,21 @@ namespace LWEFamily
 /-! ### The reductions at every parameter -/
 
 /-- The typed adversary that a word adversary `A` plays at parameter `κ` against the Section 5
-scheme: it reads the view `(A, p*)` as `encPair (Cslib.Matrix.encBinary …) (encEncryptHelper …)`,
-each leakage `(p, r)` as `encPair (encEncryptHelper …) (encBitString …)` and keys as
+scheme: it reads the view `(A, p*)` as `encProd (Cslib.Matrix.encBinary …) (encEncryptHelper …)`,
+each leakage `(p, r)` as `encProd (encEncryptHelper …) (encBitString …)` and keys as
 `encBitString (l κ)`. -/
 private abbrev typedAdversary (m n l w : ℕ → ℕ) (A : WordReuseAdversary) (κ : ℕ) :
     StrongReuseAdversary (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))) (m κ)
       (2 ^ w κ) (Fin (l κ) → Bool) (EncryptHelper (m κ) (n κ) (l κ) (2 ^ w κ)) (List Bool) :=
   A.toReuseAdversary (m κ) (w κ)
-    (encPair (Cslib.Matrix.encBinary (m κ) (n κ) (w κ)) (encEncryptHelper (m κ) (n κ) (l κ) (w κ)))
-    (encPair (encEncryptHelper (m κ) (n κ) (l κ) (w κ)) (encBitString (l κ)))
+    (encProd (Cslib.Matrix.encBinary (m κ) (n κ) (w κ)) (encEncryptHelper (m κ) (n κ) (l κ) (w κ)))
+    (encProd (encEncryptHelper (m κ) (n κ) (l κ) (w κ)) (encBitString (l κ)))
     (encBitString (l κ)) κ
 
 /-- `encryptRealReduction` at every security parameter: an LWE distinguisher with `n κ` secret
 coordinates and `m κ + (Q κ + 1) * l κ` samples. At `κ` it runs the typed adversary that the word
-adversary `A` plays, reading the view `(A, p*)` as `encPair (Cslib.Matrix.encBinary …)
-(encEncryptHelper …)`, each leakage `(p, r)` as `encPair (encEncryptHelper …) (encBitString …)`
+adversary `A` plays, reading the view `(A, p*)` as `encProd (Cslib.Matrix.encBinary …)
+(encEncryptHelper …)`, each leakage `(p, r)` as `encProd (encEncryptHelper …) (encBitString …)`
 and keys as `encBitString (l κ)`. -/
 noncomputable def encryptRealReduction {m n l w : ℕ → ℕ} (t Q : ℕ → ℕ) (A : WordReuseAdversary) :
     LWE.Distinguisher n (fun κ => m κ + (Q κ + 1) * l κ) w := fun κ =>
@@ -937,7 +908,7 @@ private def cipherRowsWord (rows n w : ℕ) (word : List Bool) (offset : ℕ) (c
 adversary, from the LWE word `[b | M]` and the key bits of `r*`: `A` and `c*` are rows
 `0, …, m - 1` and `B` and `b₁` rows `m, …, m + l - 1`. -/
 private def viewWordOf (m n l w : ℕ) (word key : List Bool) : List Bool :=
-  encPair encBits (encPair encBits (encPair encBits encBits))
+  encProd encBits (encProd encBits (encProd encBits encBits))
     (matrixRowsWord m n w word 0, cipherRowsWord m n w word 0 [] [], matrixRowsWord l n w word m,
       cipherRowsWord l n w word m [] key)
 
@@ -946,7 +917,7 @@ answers a shift request from block `k`, rows `m + l + l * k, …, m + l + l * k 
 word, with the coins of `s'` and the key bits of `r`. -/
 private def leakWordOf (m n l w t k : ℕ) (word : List Bool) (coins : List ℕ)
     (key request : List Bool) : List Bool :=
-  encPair (encPair encBits (encPair encBits encBits)) encBits
+  encProd (encProd encBits (encProd encBits encBits)) encBits
     ((replyWordOf m n w t word coins request,
       matrixRowsWord l n w word (m + l + l * k),
         cipherRowsWord l n w word (m + l + l * k) coins key),
@@ -1022,15 +993,9 @@ private theorem keyWord_eq_cipherRowsWord {rows n w : ℕ} (b : Fin rows → ZMo
       cipherRowsWord rows n w word offset coins key := by
   simp only [keyWord, cipherRowsWord, Cslib.Matrix.toBinary_eq, _root_.Matrix.of_apply,
     List.ofFn_succ, List.ofFn_zero, List.flatten_cons, List.flatten_nil, List.append_nil,
-    List.flatMap_def, List.map_range_eq_ofFn, BitString.lowBits_eq_ofFn_val]
-  congr 1
-  apply congrArg List.ofFn
-  funext i
-  congr 2
-  funext k
-  congr 2
-  simp only [Pi.add_apply, Nat.cast_add, Nat.cast_sum, List.sum_ofFn, Nat.cast_mul, hb, hB, hx,
-    hr, natCast_halfOf, _root_.Matrix.mulVec, dotProduct, encodeHalfBits]
+    List.flatMap_def, List.map_range_eq_ofFn, BitString.lowBits_eq_ofFn_val, Pi.add_apply,
+    Nat.cast_add, Nat.cast_sum, List.sum_ofFn, Nat.cast_mul, hb, hB, hx, hr, natCast_halfOf,
+    _root_.Matrix.mulVec, dotProduct, encodeHalfBits]
 
 /-- Row `row` of the word of `[b | M]` reads `b r` in column `0` and `M r j` in column `j + 1`,
 where `r` is the row with index `row`. -/
@@ -1050,26 +1015,23 @@ private theorem viewWordOf_eq {m n l Q w : ℕ}
     (M : _root_.Matrix (Fin (m + (Q + 1) * l)) (Fin n) (ZMod (2 ^ w)))
     (b : Fin (m + (Q + 1) * l) → ZMod (2 ^ w)) (r : Fin l → Bool) :
     viewWordOf m n l w (Cslib.Matrix.toBinary (LWE.augmentedMatrix M b)) (List.ofFn r) =
-      encPair (Cslib.Matrix.encBinary m n w) (encEncryptHelper m n l w)
+      encProd (Cslib.Matrix.encBinary m n w) (encEncryptHelper m n l w)
         (headMatrixRows M,
           ⟨headRows b, challengeMatrixRows M, challengeRows b + encodeHalfBits (2 ^ w) r⟩) := by
   have hhead (i : Fin m) := rowEntries M b (rowIndexEquiv m l Q (Sum.inl i)) (row := 0 + i.val)
     (by simp [rowIndexEquiv])
   have hchal (i : Fin l) := rowEntries M b (rowIndexEquiv m l Q (Sum.inr (Sum.inl i)))
     (row := m + i.val) (by simp [rowIndexEquiv, finSumFinEquiv_apply_right])
-  have hzero : encodeHalfBits (2 ^ w) (fun _ : Fin m => false) = 0 := by
-    funext i
-    simp [encodeHalfBits, encodeHalfBit]
+  have h0 : encodeHalfBits (2 ^ w) (fun _ : Fin m => false) = 0 := funext fun _ => rfl
   have hc := keyWord_eq_cipherRowsWord (headRows b) (headMatrixRows M) 0 (fun _ => false) _ 0 []
     [] (fun i => (hhead i).1) (fun i j => (hhead i).2 j) (by simp) (by simp)
-  rw [_root_.Matrix.mulVec_zero, add_zero, hzero, add_zero] at hc
+  rw [_root_.Matrix.mulVec_zero, add_zero, h0, add_zero] at hc
   rw [viewWordOf, ← toBinary_eq_matrixRowsWord (headMatrixRows M) _ 0 fun i j => (hhead i).2 j,
     ← hc, ← toBinary_eq_matrixRowsWord (challengeMatrixRows M) _ m fun i j => (hchal i).2 j,
     ← keyWord_eq_cipherRowsWord (challengeRows b) (challengeMatrixRows M) 0 r _ m [] (List.ofFn r)
       (fun i => (hchal i).1) (fun i j => (hchal i).2 j) (by simp)
       (fun i => List.getD_ofFn r i false)]
-  simp only [_root_.Matrix.mulVec_zero, add_zero]
-  rfl
+  simp only [_root_.Matrix.mulVec_zero, add_zero]; rfl
 
 /-- The block that `withSampleList` supplies after `k` queries: block `k` of the query rows, or
 the zero block once they are used up. -/
@@ -1091,21 +1053,17 @@ private theorem blockAt_entries {m n l Q w : ℕ}
       (Cslib.Matrix.toBinary (LWE.augmentedMatrix M b)) (m + l + l * k + i.val) (j.val + 1) :
         ZMod (2 ^ w)) = (blockAt M b k).1 i j) := by
   by_cases hk : k < Q
-  · rw [show blockAt M b k = (queryMatrixRows M ⟨k, hk⟩, queryRows b ⟨k, hk⟩) by simp [blockAt, hk]]
-    exact ⟨fun i => (rowEntries M b _ (val_rowIndexEquiv_query ⟨k, hk⟩ i)).1,
+  · have hblk : blockAt M b k = (queryMatrixRows M ⟨k, hk⟩, queryRows b ⟨k, hk⟩) := by
+      simp [blockAt, hk]
+    exact hblk.symm ▸ ⟨fun i => (rowEntries M b _ (val_rowIndexEquiv_query ⟨k, hk⟩ i)).1,
       fun i j => (rowEntries M b _ (val_rowIndexEquiv_query ⟨k, hk⟩ i)).2 j⟩
-  · rw [show blockAt M b k = (0, 0) by simp [blockAt, hk]]
-    have hzero (i : Fin l) (j : ℕ) : Cslib.Matrix.binaryEntry (n + 1) w
-        (Cslib.Matrix.toBinary (LWE.augmentedMatrix M b)) (m + l + l * k + i.val) j = 0 := by
-      apply Cslib.Matrix.binaryEntry_eq_zero_of_length_le
-      rw [Cslib.Matrix.length_toBinary]
-      have hmul := Nat.mul_le_mul_left l (not_lt.mp hk)
-      have hrow : m + (Q + 1) * l ≤ m + l + l * k + i.val := by
-        rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm Q l]
-        omega
-      exact Nat.mul_le_mul_right w
-        ((Nat.mul_le_mul_right (n + 1) hrow).trans (Nat.le_add_right _ _))
-    exact ⟨fun i => by simp [hzero], fun i j => by simp [hzero]⟩
+  · have hzero (i : Fin l) (j : ℕ) : Cslib.Matrix.binaryEntry (n + 1) w
+        (Cslib.Matrix.toBinary (LWE.augmentedMatrix M b)) (m + l + l * k + i.val) j = 0 :=
+      Cslib.Matrix.binaryEntry_eq_zero_of_length_le <| by
+        rw [Cslib.Matrix.length_toBinary]
+        exact Nat.mul_le_mul_right w
+          ((Nat.mul_le_mul_right (n + 1) (by nlinarith)).trans (Nat.le_add_right _ _))
+    exact ⟨fun i => by simp [hzero, blockAt, hk], fun i j => by simp [hzero, blockAt, hk]⟩
 
 /-- The leakage word from block `k` is the encoded leakage
 `(⟨c* + A x + clampShift t δ, B_k, b_k + B_k x + ⌊2 ^ w / 2⌋ r⟩, r)`. -/
@@ -1115,7 +1073,7 @@ private theorem leakWordOf_eq {m n l Q w : ℕ} (t k : ℕ)
     (request : List Bool) :
     leakWordOf m n l w t k (Cslib.Matrix.toBinary (LWE.augmentedMatrix M b))
         (List.ofFn fun j => (x j).val) (List.ofFn r) request =
-      encPair (encEncryptHelper m n l w) (encBitString l)
+      encProd (encEncryptHelper m n l w) (encBitString l)
         (⟨headRows b + headMatrixRows M *ᵥ x +
             clampShift t (fun j => Cslib.Matrix.ofBinary 1 m w request 0 j),
           (blockAt M b k).1, (blockAt M b k).2 + (blockAt M b k).1 *ᵥ x +
@@ -1146,7 +1104,7 @@ private theorem eval_queryWords (t Q : ℕ → ℕ) (A : WordReuseAdversary)
   rw [viewWordOf_eq]
   generalize A.query κ _ = P
   set c := shiftCodec (m κ) (w κ)
-    (encPair (encEncryptHelper (m κ) (n κ) (l κ) (w κ)) (encBitString (l κ)))
+    (encProd (encEncryptHelper (m κ) (n κ) (l κ) (w κ)) (encBitString (l κ)))
   set blocks := List.ofFn fun k => (queryMatrixRows M k, queryRows b k)
   set O := OracleComp.withSampleList (m := ProbComp) (0, 0) fun x δ =>
     StateT.lift (encryptShiftOracle (t κ) (headMatrixRows M) (headRows b) x.1 x.2 δ)
@@ -1160,9 +1118,8 @@ private theorem eval_queryWords (t Q : ℕ → ℕ) (A : WordReuseAdversary)
     by_cases hlen : word.length = m κ * w κ
     · simp only [OracleCodec.wordOracle, c, shiftCodec, hlen, ↓reduceIte, StateT.run_map]
       simp only [blockOracle, StateT.run, hlen, ↓reduceIte, O, OracleComp.withSampleList,
-        StateT.lift, encryptShiftOracle, ProbComp.eval_map, ProbComp.eval_bind,
-        ProbComp.eval_pure, ProbComp.eval_replicate_sampleBinaryNat, ProbComp.eval_uniform,
-        PMF.map_bind, PMF.bind_map, PMF.pure_map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+        StateT.lift, encryptShiftOracle, ProbComp.eval_replicate_sampleBinaryNat,
+        ProbComp.eval_uniform, pmf_norm]
       congr 1 with x : 1; congr 1 with r' : 1
       rw [encBitString_apply, leakWordOf_eq, List.tail_drop]; rfl
     · simp only [blockOracle, StateT.run, hlen, ↓reduceIte, OracleCodec.wordOracle, c, shiftCodec,
@@ -1173,10 +1130,9 @@ private theorem eval_queryWords (t Q : ℕ → ℕ) (A : WordReuseAdversary)
       (Cslib.Matrix.toBinary (LWE.augmentedMatrix M b)) q).run k))
     (fun q s => ProbComp.eval ((c.wordOracle O q).run s)) (fun k => ((), blocks.drop k)) hstep P 0
   simp only [StateT.run, List.drop_zero] at h
-  rw [hadapt]
-  simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbOracleComp.eval_runState]
-  rw [← h, PMF.bind_map]; rfl
+  simp only [hadapt, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
+    ProbOracleComp.eval_runState, ← h, PMF.bind_map]
+  rfl
 
 /-- The word program of `LWEFamily.encryptRealReduction` has its law. -/
 private theorem eval_realWords (t Q : ℕ → ℕ) (A : WordReuseAdversary)
@@ -1184,11 +1140,9 @@ private theorem eval_realWords (t Q : ℕ → ℕ) (A : WordReuseAdversary)
     ProbComp.eval (realWords t Q A x) =
       ProbComp.eval (encryptRealReduction t Q A x.secParam x.matrix x.target) := by
   simp only [realWords, encryptRealReduction, FuzzyExtractor.encryptRealReduction,
-    ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_uniform, PMF.bind_map,
-    Function.comp_def, encBitString_apply]
+    ProbComp.eval_uniform, encBitString_apply, pmf_norm]
   congr 1 with r : 1
-  rw [eval_queryWords]
-  rfl
+  rw [eval_queryWords]; rfl
 
 /-- The word program of `LWEFamily.encryptIdealReduction` has its law. -/
 private theorem eval_idealWords (t Q : ℕ → ℕ) (A : WordReuseAdversary)
@@ -1196,11 +1150,9 @@ private theorem eval_idealWords (t Q : ℕ → ℕ) (A : WordReuseAdversary)
     ProbComp.eval (idealWords t Q A x) =
       ProbComp.eval (encryptIdealReduction t Q A x.secParam x.matrix x.target) := by
   simp only [idealWords, encryptIdealReduction, FuzzyExtractor.encryptIdealReduction,
-    ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_uniform, PMF.bind_map,
-    Function.comp_def, encBitString_apply]
+    ProbComp.eval_uniform, encBitString_apply, pmf_norm]
   congr 1 with r : 1
-  rw [eval_queryWords]
-  rfl
+  rw [eval_queryWords]; rfl
 
 /-! ### Polynomial-time computation of the words -/
 
@@ -1247,7 +1199,7 @@ private theorem computableInPolyTime_cipherRowsWord {rows n w offset : α → �
       (fun p : α × ℕ => ((List.range (n p.1)).map fun j =>
         Cslib.Matrix.binaryEntry (n p.1 + 1) (w p.1) (word p.1) (offset p.1 + p.2) (j + 1) *
           (coins p.1).getD j 0).sum)
-      (encPair input encUnary) encNat :=
+      (encProd input encUnary) encNat :=
     (show ComputableInPolyTime List.sum (encList encNat) encNat by fun_prop).comp
       (mapWithInput (encA := encUnary) (by polytime) (by polytime))
   exact binary_add' (binary_add' (by polytime) hsum)
@@ -1269,14 +1221,14 @@ private theorem isPPTOn_blockOracle {m n l w t : α → ℕ} {word : α → List
     (hl : ComputableInPolyTime l input encUnary) (hw : ComputableInPolyTime w input encUnary)
     (ht : ComputableInPolyTime t input encUnary)
     (hword : ComputableInPolyTime word input encBits) :
-    IsPPTOn (encHandlerCall input (encFinEnum Unit) encUnary) (encPair encBits encUnary)
+    IsPPTOn (encHandlerCall input (encFinEnum Unit) encUnary) (encProd encBits encUnary)
       fun call : α × (Unit × List Bool) × ℕ =>
         blockOracle (m call.1) (n call.1) (l call.1) (w call.1) (t call.1) (word call.1)
           call.2.1 call.2.2 := by
   unfold blockOracle
   refine (IsPPTOn.ite (by polytime) ?_ (by ppt)).congr fun _ => rfl
   let encKeyed :=
-    encPair (encPair (encHandlerCall input (encFinEnum Unit) encUnary) (encList encNat)) encBits
+    encProd (encProd (encHandlerCall input (encFinEnum Unit) encUnary) (encList encNat)) encBits
   have hrep := computableInPolyTime_replyWordOf (input := encKeyed)
     (m := fun p => m p.1.1.1) (n := fun p => n p.1.1.1) (w := fun p => w p.1.1.1)
     (t := fun p => t p.1.1.1) (helper := fun p => word p.1.1.1) (coins := fun p => p.1.2)
@@ -1294,7 +1246,7 @@ private theorem length_leakWordOf_le (m n l w t k : ℕ) (word : List Bool) (coi
     (r : Fin l → Bool) (request : List Bool) :
     (leakWordOf m n l w t k word coins (List.ofFn r) request).length ≤
       4 * (m * w) + 4 * (l * (n * w)) + 2 * (l * w) + l + 5 := by
-  simp only [leakWordOf, encPair_apply, List.length_append, length_frame, encBits_apply,
+  simp only [leakWordOf, encProd_apply, List.length_append, length_delimit, encBits_apply,
     replyWordOf, matrixRowsWord, cipherRowsWord, List.length_flatMap, BitString.length_lowBits,
     List.length_ofFn, List.map_const', List.length_range, List.sum_replicate, smul_eq_mul]
   exact le_of_eq (by ring)
@@ -1309,11 +1261,11 @@ private theorem isPPTOn_queryWords (hm : ComputableInPolyTime m encUnary encUnar
     (hw : ComputableInPolyTime w encUnary encUnary)
     {t : ℕ → ℕ} (ht : ComputableInPolyTime t encUnary encUnary) {Q : ℕ → ℕ}
     {A : WordReuseAdversary} (hA : A.IsPPT) :
-    IsPPTOn (encPair (LWE.encInput n (fun κ => m κ + (Q κ + 1) * l κ) w) encBits) encBits
+    IsPPTOn (encProd (LWE.encInput n (fun κ => m κ + (Q κ + 1) * l κ) w) encBits) encBits
       fun p => queryWords t Q A p.1 p.2 := by
   let R : ℕ → ℕ := fun κ => m κ + (Q κ + 1) * l κ
   let encIn := LWE.encInput n R w
-  let input := encPair encIn encBits
+  let input := encProd encIn encBits
   let bound (κ : ℕ) := 4 * (m κ * w κ) + 4 * (l κ * (n κ * w κ)) + 2 * (l κ * w κ) + l κ + 5
   have hκ : ComputableInPolyTime (fun p : LWE.Input n R w × List Bool => p.1.secParam)
       input encUnary := by polytime
@@ -1334,14 +1286,13 @@ private theorem isPPTOn_queryWords (hm : ComputableInPolyTime m encUnary encUnar
       simp only [blockOracle] at hresult
       split_ifs at hresult
       · simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, ProbComp.eval_uniform,
-          PMF.support_bind, PMF.support_map, PMF.support_pure, Set.mem_iUnion, Set.mem_image,
-          Set.mem_singleton_iff] at hresult
+          PMF.mem_support_bind_iff, PMF.mem_support_map_iff, PMF.mem_support_pure_iff] at hresult
         obtain ⟨coins, _, key, ⟨r, _, rfl⟩, rfl⟩ := hresult
         have := length_leakWordOf_le (m p.1.secParam) (n p.1.secParam) (l p.1.secParam)
           (w p.1.secParam) (t p.1.secParam) k
           (Cslib.Matrix.toBinary (LWE.augmentedMatrix p.1.matrix p.1.target)) coins r request.2
         simp only [encBitString_apply, encUnary_apply, List.length_replicate, bound]; omega
-      · simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hresult
+      · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
         subst hresult; simp only [List.length_nil, encUnary_apply, List.length_replicate]; omega⟩
   exact (hrun.map (ComputableInPolyTime.fst encBits encUnary)).congr fun _ => rfl
 
@@ -1421,20 +1372,17 @@ theorem stronglyReusable_lweEncryptFuzzyExtractor {m n l w : ℕ → ℕ}
       (fun κ => ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
       (fun κ => lweEncryptFuzzyExtractor (m κ) (n κ) (l κ) (2 ^ w κ) (E κ) (decode κ)) t
       {fun κ => PMF.pi fun _ => χ κ}
-      (fun κ => encPair (Cslib.Matrix.encBinary (m κ) (n κ) (w κ))
+      (fun κ => encProd (Cslib.Matrix.encBinary (m κ) (n κ) (w κ))
         (encEncryptHelper (m κ) (n κ) (l κ) (w κ)))
       (fun κ => encEncryptHelper (m κ) (n κ) (l κ) (w κ)) (fun κ => encBitString (l κ))
       (fun A => A.IsPPT ∧ ∀ κ view, (A.query κ view).IsQueryBounded (Q κ)) := by
-  intro source hsource A ⟨hA, hQ⟩
-  rw [Set.mem_singleton_iff] at hsource
-  subst hsource
-  have hreal := hLWE _ (LWEFamily.isPPT_encryptRealReduction hm hn hl hw ht (Q := Q) hA)
-  have hideal := hLWE _ (LWEFamily.isPPT_encryptIdealReduction hm hn hl hw ht (Q := Q) hA)
-  refine negligible_of_le (hreal.add hideal) fun κ => ?_
+  rintro _ rfl A ⟨hA, hQ⟩
+  refine negligible_of_le
+    ((hLWE _ (LWEFamily.isPPT_encryptRealReduction hm hn hl hw ht (Q := Q) hA)).add
+      (hLWE _ (LWEFamily.isPPT_encryptIdealReduction hm hn hl hw ht (Q := Q) hA))) fun κ => ?_
   have h := strongReuseAdvantage_lweEncryptFuzzyExtractor_le (E κ) (decode κ)
     (PMF.pi fun _ => χ κ) (t κ) (Q κ) (LWEFamily.typedAdversary m n l w A κ)
     fun _ _ => OracleCodec.isQueryBounded_adapt _ (hQ κ _)
-  rw [hE, encryptLWEErrorLaw_pi] at h
-  exact h
+  rwa [hE, encryptLWEErrorLaw_pi] at h
 
 end Cslib.Crypto.FuzzyExtractor

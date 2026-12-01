@@ -34,7 +34,7 @@ def sampleSem : SampleRel → List Bool → Bool
   | _, _ => false
 
 def encSampleRel : SampleRel ↪ List Bool :=
-  encPair encBool encBool
+  encProd encBool encBool
 
 /-- Sample CSP instance with non-contiguous variable labels (`2, 5, 9, 12`), a repeated variable
 in a constraint scope (`(5, 5)`), and a tautological constraint on `(9, 12)` that emits 0 clauses
@@ -84,41 +84,47 @@ def taggedSem (r : Bool × List Bool) (_w : List Bool) : Bool := r.1
 
 theorem computableInPolyTime_taggedSem :
     ComputableInPolyTime (fun p : (Bool × List Bool) × List Bool => taggedSem p.1 p.2)
-      (encPair (encPair encBool encBits) encBits) encBool :=
+      (encProd (encProd encBool encBits) encBits) encBool :=
   (ComputableInPolyTime.fst encBool encBits).comp (ComputableInPolyTime.fst _ _)
 
 example :
     ComputableInPolyTime (CSP.toCNFBounded 3 sampleSem)
       (encCSP encSampleRel encNat) encCNF ∧
     ComputableInPolyTime (CSP.toCNFBounded 3 taggedSem)
-      (encCSP (encPair encBool encBits) encNat) encCNF :=
+      (encCSP (encProd encBool encBits) encNat) encCNF :=
   ⟨CSP.computableInPolyTime_toCNFBounded_of_finite encSampleRel encNat 3 sampleSem,
-   CSP.computableInPolyTime_toCNFBounded (encPair encBool encBits) encNat 3 taggedSem
+   CSP.computableInPolyTime_toCNFBounded (encProd encBool encBits) encNat 3 taggedSem
      computableInPolyTime_taggedSem⟩
+
+-- Encoded words unchanged: a declared CSP instance keeps the former `(numVars, formula)` pair
+-- encoding, with `numVars` in unary and the CSP framed after it.
+example {Rel : Type} (encRel : Rel ↪ List Bool) (x : DeclaredCSP Rel) :
+    encDeclaredCSP encRel x = encProd encUnary (encCSP encRel encNat) (x.numVars, x.formula) :=
+  rfl
 
 -- Non-vacuity of declared-variable exact `#CSP` counter.
 example :
-    ∃ (count : ℕ × CSP SampleRel ℕ → ℕ) (T S : ℕ × CSP SampleRel ℕ → ℕ) (A c e a b : ℕ),
-      ComputableInO count (encPair encUnary (encCSP encSampleRel encNat)) encNat T S ∧
-      (∀ x, count x = if CSP.validDeclaredCSP 3 x.1 x.2 then
-        x.2.modelCountOn sampleSem (Finset.range x.1) else 0) ∧
-      (∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale x.1) *
-        (((encPair encUnary (encCSP encSampleRel encNat) x).length : ℝ) + 1) ^ e) + c) ∧
-      (∀ x, S x ≤ a * ((encPair encUnary (encCSP encSampleRel encNat) x).length + 1) ^ b) :=
+    ∃ (count : DeclaredCSP SampleRel → ℕ) (T S : DeclaredCSP SampleRel → ℕ) (A c e a b : ℕ),
+      ComputableInO count (encDeclaredCSP encSampleRel) encNat T S ∧
+      (∀ x, count x = if CSP.validDeclaredCSP 3 x.numVars x.formula then
+        x.formula.modelCountOn sampleSem (Finset.range x.numVars) else 0) ∧
+      (∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale x.numVars) *
+        (((encDeclaredCSP encSampleRel x).length : ℝ) + 1) ^ e) + c) ∧
+      (∀ x, S x ≤ a * ((encDeclaredCSP encSampleRel x).length + 1) ^ b) :=
   CSP.exists_declaredCounter_of_finite encSampleRel 3 sampleSem
 
 -- Non-vacuity of occurring-variable exact `#CSP` counter (general polynomial-time `sem`).
 example :
     ∃ (count : CSP (Bool × List Bool) ℕ → ℕ) (T S : CSP (Bool × List Bool) ℕ → ℕ) (A c e a b : ℕ),
-      ComputableInO count (encCSP (encPair encBool encBits) encNat) encNat T S ∧
+      ComputableInO count (encCSP (encProd encBool encBits) encNat) encNat T S ∧
       (∀ F : CSP (Bool × List Bool) ℕ,
         (∀ c ∈ F, c.scope.length ≤ 3) → count F = F.modelCount taggedSem) ∧
       (∀ F : CSP (Bool × List Bool) ℕ,
         (T F : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale F.numVars) *
-          (((encCSP (encPair encBool encBits) encNat F).length : ℝ) + 1) ^ e) + c) ∧
+          (((encCSP (encProd encBool encBits) encNat F).length : ℝ) + 1) ^ e) + c) ∧
       (∀ F : CSP (Bool × List Bool) ℕ,
-        S F ≤ a * ((encCSP (encPair encBool encBits) encNat F).length + 1) ^ b) :=
-  CSP.exists_modelCounter (encPair encBool encBits) encNat 3 taggedSem
+        S F ≤ a * ((encCSP (encProd encBool encBits) encNat F).length + 1) ^ b) :=
+  CSP.exists_modelCounter (encProd encBool encBits) encNat 3 taggedSem
     computableInPolyTime_taggedSem
 
 -- Non-vacuity of subexponential decision for bounded-arity Boolean CSP.

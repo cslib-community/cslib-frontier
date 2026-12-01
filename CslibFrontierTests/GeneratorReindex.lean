@@ -84,7 +84,7 @@ example : Game.advantage
 
 -- One bound controls every allowed index without a program computing the chosen index.
 example (adversary : ℕ → ℕ → List Bool → ProbComp Bool)
-    (hadversary : IsPPTOn (encPair (encPair encUnary encUnary) encBits) encBool
+    (hadversary : IsPPTOn (encProd (encProd encUnary encUnary) encBits) encBool
       (fun p => adversary p.1.1 p.1.2 p.2)) :
     ∃ ε : ℕ → ℝ≥0, Negligible ε ∧ ∀ n index, index ≤ n + 2 →
       Game.advantage (ProbComp.eval (sampleList n >>= adversary n index))
@@ -94,7 +94,7 @@ example (adversary : ℕ → ℕ → List Bool → ProbComp Bool)
       adversary hadversary
 
 -- The uniform test accepts captured data and a computed challenge in ordinary functional form.
-example : IsPPTOn (encPair encUnary encBits) encBool (fun p =>
+example : IsPPTOn (encProd encUnary encBits) encBool (fun p =>
     UniformChoice.test (p.1 + p.2.length) (sampleList p.1) (pure p.2)
       (fun index word => pure (decide (index ≤ word.length))) p.2.reverse) := by
   ppt

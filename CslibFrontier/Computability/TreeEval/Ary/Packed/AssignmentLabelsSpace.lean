@@ -30,14 +30,14 @@ open Turing.MultiTapePTM.BlockComputation.Encoding
 
 /-- Actual binary assignment limit, counter, stride, requested width and child index. -/
 @[expose] noncomputable def encArgs : Args ↪ List Bool :=
-  encPair encNat (encPair encNat (encPair encNat (encPair encNat encNat)))
+  encProd encNat (encProd encNat (encProd encNat (encProd encNat encNat)))
 
 /-- Extract a child label in native space linear in its actual encoded arguments. The binary
 limit pays the source word; binary widths alone cannot allocate a list of their numeric size. -/
 theorem label_inSpace : ComputableInSpace label encArgs (encList encBool)
     (fun a => (encArgs a).length) := by
-  have hlimit := fst encNat (encPair encNat (encPair encNat (encPair encNat encNat)))
-  have hrest := snd encNat (encPair encNat (encPair encNat (encPair encNat encNat)))
+  have hlimit := fst encNat (encProd encNat (encProd encNat (encProd encNat encNat)))
+  have hrest := snd encNat (encProd encNat (encProd encNat (encProd encNat encNat)))
   have hcounter := hrest.fst'
   have hstride := hrest.snd'.fst'
   have hwidth := hrest.snd'.snd'.fst'
