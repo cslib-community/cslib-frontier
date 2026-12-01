@@ -18,7 +18,8 @@ most `B` elements and whose internal nodes cache their length and height. This f
 raw tree, its three independent well-formedness predicates and the basic API, and proves that
 every operation agrees with the `List` model given by `toList`. Bulk construction is
 well-formed. Rotations and the height bound are in `Rope.Balance`, join is in `Rope.Join`, split
-is in `Rope.Split` and the derived edits are in `Rope.Edit`.
+is in `Rope.Split`, the derived edits are in `Rope.Edit`, compaction is in `Rope.Compact` and the
+`String` conversions are in `Rope.String`.
 
 `Rope α` is a plain inductive type with no proof fields, so malformed trees can be written down.
 Well-formedness `IsWF B t` is a hypothesis of theorems, never part of the type, and splits into
@@ -54,6 +55,8 @@ other modules.
   agree with the `List` model. Membership is membership in `toList` (`Rope.mem_toList`).
 * `Rope.toList_ofList`, `Rope.isWF_ofList`: bulk construction represents its input and, for
   `1 ≤ B`, is well-formed.
+* `Rope.chunks_ofList`, `Rope.height_ofList`: the leaves of bulk construction are the chunks
+  `xs.toChunks (max 1 B)`, and its height is `⌈log₂⌉` of their number.
 * `Rope.isWF_map`: mapping preserves well-formedness.
 * `Rope.IsWF.left`, `Rope.IsWF.right`: the children of a well-formed node are well-formed.
 * `Rope.isWF_node_iff`: inversion of well-formedness at a node, on cached heights.
@@ -469,6 +472,18 @@ private theorem balanced_ofList_aux (B : ℕ) (xs : List α) :
 /-- Bulk construction is balanced. -/
 theorem balanced_ofList (B : ℕ) (xs : List α) : Balanced (ofList B xs) :=
   (balanced_ofList_aux B xs).1
+
+/-- The leaves of bulk construction are the chunks of its input, in order. -/
+@[simp] theorem chunks_ofList (B : ℕ) (xs : List α) :
+    (ofList B xs).chunks = xs.toChunks (max 1 B) :=
+  List.balancedFold_induction (op := mkNode) (e := .empty) (f := leaf)
+    (p := fun cs (t : Rope α) => t.chunks = cs) rfl (fun _ => rfl)
+    (fun _ _ _ _ _ _ hx hy => by simp [hx, hy]) _
+
+/-- Bulk construction has height `⌈log₂ k⌉` for its `k` chunks. -/
+theorem height_ofList (B : ℕ) (xs : List α) :
+    (ofList B xs).height = Nat.clog 2 (xs.toChunks (max 1 B)).length := by
+  rw [height_eq_structuralHeight (cacheCorrect_ofList B xs), (balanced_ofList_aux B xs).2]
 
 /-- Bulk construction is well-formed. -/
 theorem isWF_ofList {B : ℕ} (hB : 1 ≤ B) (xs : List α) : IsWF B (ofList B xs) :=
