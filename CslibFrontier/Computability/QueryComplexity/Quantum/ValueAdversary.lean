@@ -320,12 +320,24 @@ theorem one_sub_mul_sum_le_two_mul_sqrt_of_sq_le_value [DecidableEq α]
     (hu : ∀ p ∈ R, ∀ i, p.1 i ≠ p.2 i → 0 ≤ u p i)
     (hv : ∀ p ∈ R, ∀ i, p.1 i ≠ p.2 i → 0 ≤ v p i)
     (hγsq : ∀ p ∈ R, ∀ i, p.1 i ≠ p.2 i → γ p ^ 2 ≤ u p i * v p i)
-    (hα0 : 0 ≤ ∑ x ∈ R.image Prod.fst, α_b x)
-    (hβ0 : 0 ≤ ∑ y ∈ R.image Prod.snd, β_b y)
     (hα : ∀ x ∈ R.image Prod.fst, ∀ i, ∑ p ∈ R with p.1 i ≠ p.2 i ∧ p.1 = x, u p i ≤ α_b x)
     (hβ : ∀ y ∈ R.image Prod.snd, ∀ i, ∑ p ∈ R with p.1 i ≠ p.2 i ∧ p.2 = y, v p i ≤ β_b y) :
     (1 - δ) * ∑ p ∈ R, γ p ≤
       2 * T * √((∑ x ∈ R.image Prod.fst, α_b x) * (∑ y ∈ R.image Prod.snd, β_b y)) := by
+  rcases isEmpty_or_nonempty ι with hι | hne
+  · rcases R.eq_empty_or_nonempty with rfl | ⟨p, hp⟩
+    · simp only [sum_empty, mul_zero]; positivity
+    · have h1 : 1 ≤ δ := by
+        have hpδ := hδ p hp
+        rw [show p.1 = p.2 from funext fun i => hι.elim i, inner_self_eq_norm_sq_to_K,
+          norm_runValue, hψ₀] at hpδ
+        simpa using hpδ
+      exact (mul_nonpos_of_nonpos_of_nonneg (by linarith) (sum_nonneg hγ)).trans (by positivity)
+  obtain ⟨i₀⟩ := hne
+  have hα0 : 0 ≤ ∑ x ∈ R.image Prod.fst, α_b x := sum_nonneg fun x hx =>
+    (sum_nonneg fun p hp => hu p (mem_filter.1 hp).1 i₀ (mem_filter.1 hp).2.1).trans (hα x hx i₀)
+  have hβ0 : 0 ≤ ∑ y ∈ R.image Prod.snd, β_b y := sum_nonneg fun y hy =>
+    (sum_nonneg fun p hp => hv p (mem_filter.1 hp).1 i₀ (mem_filter.1 hp).2.1).trans (hβ y hy i₀)
   set A := ∑ x ∈ R.image Prod.fst, α_b x
   set B := ∑ y ∈ R.image Prod.snd, β_b y
   have hpos : ∀ c : ℝ, 0 < c → (1 - δ) * ∑ p ∈ R, γ p ≤ T * (c * A + B / c) := fun c hc => by
@@ -365,7 +377,8 @@ theorem one_sub_mul_sum_le_two_mul_sqrt_of_sq_le_value [DecidableEq α]
           rw [Real.sq_sqrt hApos.le, Real.sq_sqrt hBpos.le]
           ring
 
-private theorem sum_le_of_eq_div_card {γ : Type*} {S : Finset γ} {C : ℝ} (hC : 0 ≤ C)
+/-- A sum over `S` of terms equal to `C / #S` is at most `C` (including when `S` is empty). -/
+theorem sum_le_of_eq_div_card {γ : Type*} {S : Finset γ} {C : ℝ} (hC : 0 ≤ C)
     {f : γ → ℝ} (hf : ∀ p ∈ S, f p = C / (#S : ℝ)) : ∑ p ∈ S, f p ≤ C := by
   rw [sum_congr rfl hf, sum_const, nsmul_eq_mul]
   rcases eq_or_ne #S 0 with h0 | h0
@@ -415,7 +428,6 @@ theorem one_sub_mul_sqrt_le_two_mul_mul_sqrt_value [DecidableEq α]
       rw [one_pow, div_mul_div_comm, le_div_iff₀ (mul_pos hl₁ hl₂), one_mul,
         Real.mul_self_sqrt (Nat.cast_nonneg L)]
       exact hll)
-    (sum_nonneg fun _ _ => Real.sqrt_nonneg _) (sum_nonneg fun _ _ => Real.sqrt_nonneg _)
     (fun _ _ _ =>
       sum_le_of_eq_div_card (Real.sqrt_nonneg L) fun _ hp => (mem_filter.1 hp).2.2 ▸ rfl)
     (fun _ _ _ =>

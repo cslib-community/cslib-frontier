@@ -36,9 +36,8 @@ adversary schemes:
   (`Cslib.Quantum.one_sub_mul_opNorm_le_general_boolean_value` and
   `Cslib.Quantum.one_sub_mul_generalAdversary_le_boolean_value`), and
   `(1 - 2√(ε(1-ε)) - ε) ‖Γ‖ ≤ 2 T · maxDiffNorm Γ` for arbitrary output alphabets and relational
-  problems (`Cslib.Quantum.one_sub_mul_opNorm_le_generalRel_value`,
+  problems (`Cslib.Quantum.one_sub_mul_opNorm_le_general_value`,
   `Cslib.Quantum.one_sub_mul_generalAdversaryRel_le_value`,
-  `Cslib.Quantum.one_sub_mul_opNorm_le_general_value`,
   `Cslib.Quantum.one_sub_mul_generalAdversary_le_value`). Specializing `step := phaseStep` via
   `Cslib.Quantum.runValue_phaseStep` yields the bit-query bounds
   `Cslib.Quantum.one_sub_mul_generalAdversary_le_boolean`,
@@ -322,20 +321,6 @@ private theorem bddAbove_spectralAdversaryRel (P : (ι → α) → Prop) (R : (�
       Γ.IsSymm ∧ (∀ x y, 0 ≤ Γ x y) ∧ IsRelAdversaryMatrix P R Γ ∧
         r = ‖Matrix.toEuclideanCLM (𝕜 := ℝ) Γ‖ / maxDiffNorm Γ} :=
   ⟨Fintype.card (ι → α), fun _ ⟨_, _, _, hΓ, h⟩ => h ▸ norm_div_maxDiffNorm_le_card_rel hΓ⟩
-
-theorem bddAbove_generalAdversary (P : (ι → α) → Prop) (f : (ι → α) → β) :
-    BddAbove {r : ℝ | ∃ Γ : Matrix (ι → α) (ι → α) ℝ,
-      Γ.IsSymm ∧ IsAdversaryMatrix P f Γ ∧
-        r = ‖Matrix.toEuclideanCLM (𝕜 := ℝ) Γ‖ / maxDiffNorm Γ} :=
-  ⟨Fintype.card (ι → α), fun _ ⟨_, _, hΓ, h⟩ =>
-    h ▸ norm_div_maxDiffNorm_le_card_rel (isAdversaryMatrix_iff_isRelAdversaryMatrix.1 hΓ)⟩
-
-theorem bddAbove_spectralAdversary (P : (ι → α) → Prop) (f : (ι → α) → β) :
-    BddAbove {r : ℝ | ∃ Γ : Matrix (ι → α) (ι → α) ℝ,
-      Γ.IsSymm ∧ (∀ x y, 0 ≤ Γ x y) ∧ IsAdversaryMatrix P f Γ ∧
-        r = ‖Matrix.toEuclideanCLM (𝕜 := ℝ) Γ‖ / maxDiffNorm Γ} :=
-  ⟨Fintype.card (ι → α), fun _ ⟨_, _, _, hΓ, h⟩ =>
-    h ▸ norm_div_maxDiffNorm_le_card_rel (isAdversaryMatrix_iff_isRelAdversaryMatrix.1 hΓ)⟩
 
 theorem spectralAdversaryRel_nonneg (P : (ι → α) → Prop) (R : (ι → α) → β → Prop) :
     0 ≤ spectralAdversaryRel P R :=
@@ -708,31 +693,28 @@ private theorem c_mul_spectralAdversaryRel_le {P : (ι → α) → Prop} {R : (�
     refine (spectralAdversaryRel_le_iff (by positivity)).2 fun Γ hsym hnonneg hΓ => ?_
     simpa only [div_mul_eq_mul_div, le_div_iff₀' hcpos] using hc_mat Γ hsym hnonneg hΓ
 
-/-- **Negative-weight adversary bound for relational problems on arbitrary unitary value oracles**
-(extending [HoyerLeeSpalek2007], Section 1.1, Theorem 2): if a `T`-query value-query algorithm
-`(step, U, ψ₀)` with readout `out` lands in valid acceptance sets `S_acc x` (`∀ q ∈ S_acc x,
-R x (out q)`) with probability at least `1 - ε` (`ε ≤ 1/2`), then
+/-- **Negative-weight adversary matrix bound for arbitrary unitary value oracles**
+(extending [HoyerLeeSpalek2007], Section 1.1, Theorem 2): for any real matrix `Γ` supported on
+pairs `(x, y)` of inputs in `P` whose acceptance sets `S_acc x` and `S_acc y` are disjoint, if a
+`T`-query value-query algorithm `(step, U, ψ₀)` accepts every `x ∈ P` in `S_acc x` with probability
+at least `1 - ε` (`0 ≤ ε ≤ 1/2`), then
 `(1 - 2√(ε(1-ε)) - ε) ‖Γ‖ ≤ 2 T · maxDiffNorm Γ`. -/
-theorem one_sub_mul_opNorm_le_generalRel_value {P : (ι → α) → Prop} {R : (ι → α) → β → Prop}
-    {Γ : Matrix (ι → α) (ι → α) ℝ} (hΓ : IsRelAdversaryMatrix P R Γ)
+theorem one_sub_mul_opNorm_le_general_value {P : (ι → α) → Prop}
+    {Γ : Matrix (ι → α) (ι → α) ℝ} (hsupp : ∀ x y, Γ x y ≠ 0 → P x ∧ P y)
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W)
     {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
-    (out : ι × V × W → β) (S_acc : (ι → α) → Finset (ι × V × W))
-    (hvalid : ∀ x, P x → ∀ q ∈ S_acc x, R x (out q))
+    (S_acc : (ι → α) → Finset (ι × V × W))
+    (hdisj : ∀ x y, Γ x y ≠ 0 → Disjoint (S_acc x) (S_acc y))
     {ε : ℝ} (hε0 : 0 ≤ ε) (hε : 2 * ε ≤ 1)
     (herr : ∀ x, P x → 1 - ε ≤ measureProb (runValue step U ψ₀ x T) (S_acc x)) :
     (1 - 2 * √(ε * (1 - ε)) - ε) * ‖Matrix.toEuclideanCLM (𝕜 := ℝ) Γ‖ ≤
       2 * T * maxDiffNorm Γ := by
   rw [sub_sub]
-  refine one_sub_mul_opNorm_le_of_advForm_value Γ step U hψ₀ T
+  exact one_sub_mul_opNorm_le_of_advForm_value Γ step U hψ₀ T
     (add_nonneg (mul_nonneg zero_le_two (Real.sqrt_nonneg _)) hε0) fun u v hu hv =>
-    (abs_advForm_final_le_of_proj (fun x y hxy => ⟨(hΓ x y hxy).1, (hΓ x y hxy).2.1⟩)
-      u v hu hv _ (fun x => by rw [norm_runValue, hψ₀]) S_acc
-      (fun x y hxy => Finset.disjoint_left.2 fun q hqx hqy =>
-        (hΓ x y hxy).2.2.2 (out q) ⟨hvalid x (hΓ x y hxy).1 q hqx,
-          hvalid y (hΓ x y hxy).2.1 q hqy⟩)
-      hε0 hε herr).1
+    (abs_advForm_final_le_of_proj hsupp u v hu hv _
+      (fun x => by rw [norm_runValue, hψ₀]) S_acc hdisj hε0 hε herr).1
 
 /-- **Negative-weight adversary lower bound `ADV±(P, R)` for relational problems on value oracles**:
 `(1 - 2√(ε(1-ε)) - ε) ADV±(P, R) ≤ 2 T`. -/
@@ -746,7 +728,12 @@ theorem one_sub_mul_generalAdversaryRel_le_value {P : (ι → α) → Prop} {R :
     (herr : ∀ x, P x → 1 - ε ≤ measureProb (runValue step U ψ₀ x T) (S_acc x)) :
     (1 - 2 * √(ε * (1 - ε)) - ε) * generalAdversaryRel P R ≤ 2 * T :=
   c_mul_generalAdversaryRel_le fun _ _ hΓ =>
-    one_sub_mul_opNorm_le_generalRel_value hΓ step U hψ₀ T out S_acc hvalid hε0 hε herr
+    one_sub_mul_opNorm_le_general_value (fun x y hxy => ⟨(hΓ x y hxy).1, (hΓ x y hxy).2.1⟩)
+      step U hψ₀ T S_acc
+      (fun x y hxy => Finset.disjoint_left.2 fun q hqx hqy =>
+        (hΓ x y hxy).2.2.2 (out q) ⟨hvalid x (hΓ x y hxy).1 q hqx,
+          hvalid y (hΓ x y hxy).2.1 q hqy⟩)
+      hε0 hε herr
 
 /-- **Negative-weight adversary bound for Boolean functions on arbitrary unitary value oracles**
 (extending [HoyerLeeSpalek2007], Section 1.1, Theorem 2):
@@ -797,27 +784,6 @@ theorem one_sub_mul_generalAdversary_le_boolean_value {P : (ι → α) → Prop}
     one_sub_mul_opNorm_le_general_boolean_value
       (isAdversaryMatrix_iff_isRelAdversaryMatrix.2 hΓ) step U hψ₀ T S_acc hε0 hε h₁ h₀
 
-/-- **Negative-weight adversary bound for arbitrary output alphabets on value oracles**: if a
-`T`-query value-query algorithm outputs `f x` with probability at least `1 - ε` (`ε ≤ 1/2`) via
-pairwise disjoint outcome regions `S_out b`, then
-`(1 - 2√(ε(1-ε)) - ε) ‖Γ‖ ≤ 2 T · maxDiffNorm Γ`. -/
-theorem one_sub_mul_opNorm_le_general_value {P : (ι → α) → Prop} {f : (ι → α) → β}
-    {Γ : Matrix (ι → α) (ι → α) ℝ} (hΓ : IsAdversaryMatrix P f Γ)
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W)
-    {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
-    (S_out : β → Finset (ι × V × W)) (hdisj : Pairwise (Disjoint on S_out))
-    {ε : ℝ} (hε0 : 0 ≤ ε) (hε : 2 * ε ≤ 1)
-    (herr : ∀ x, P x → 1 - ε ≤ measureProb (runValue step U ψ₀ x T) (S_out (f x))) :
-    (1 - 2 * √(ε * (1 - ε)) - ε) * ‖Matrix.toEuclideanCLM (𝕜 := ℝ) Γ‖ ≤
-      2 * T * maxDiffNorm Γ := by
-  rw [sub_sub]
-  exact one_sub_mul_opNorm_le_of_advForm_value Γ step U hψ₀ T
-    (add_nonneg (mul_nonneg zero_le_two (Real.sqrt_nonneg _)) hε0) fun u v hu hv =>
-    (abs_advForm_final_le_of_proj (fun x y hxy => ⟨(hΓ x y hxy).1, (hΓ x y hxy).2.1⟩)
-      u v hu hv _ (fun x => by rw [norm_runValue, hψ₀]) (fun x => S_out (f x))
-      (fun x y hxy => hdisj (hΓ x y hxy).2.2) hε0 hε herr).1
-
 /-- **Negative-weight adversary bound `ADV±(f)` for arbitrary output alphabets on value oracles**:
 `(1 - 2√(ε(1-ε)) - ε) ADV±(f) ≤ 2 T`. -/
 theorem one_sub_mul_generalAdversary_le_value {P : (ι → α) → Prop} {f : (ι → α) → β}
@@ -829,8 +795,9 @@ theorem one_sub_mul_generalAdversary_le_value {P : (ι → α) → Prop} {f : (�
     (herr : ∀ x, P x → 1 - ε ≤ measureProb (runValue step U ψ₀ x T) (S_out (f x))) :
     (1 - 2 * √(ε * (1 - ε)) - ε) * generalAdversary P f ≤ 2 * T :=
   c_mul_generalAdversaryRel_le fun _ _ hΓ =>
-    one_sub_mul_opNorm_le_general_value
-      (isAdversaryMatrix_iff_isRelAdversaryMatrix.2 hΓ) step U hψ₀ T S_out hdisj hε0 hε herr
+    let hΓ' := isAdversaryMatrix_iff_isRelAdversaryMatrix.2 hΓ
+    one_sub_mul_opNorm_le_general_value (fun x y hxy => ⟨(hΓ' x y hxy).1, (hΓ' x y hxy).2.1⟩)
+      step U hψ₀ T (fun x => S_out (f x)) (fun x y hxy => hdisj (hΓ' x y hxy).2.2) hε0 hε herr
 
 /-- **Nonnegative spectral adversary matrix bound for arbitrary unitary value oracles**
 ([BarnumSaksSzegedy2003], as reviewed in [HoyerLeeSpalek2007], Section 1.1, Theorem 1): when
@@ -896,18 +863,6 @@ theorem one_sub_mul_spectralAdversaryRel_le_value {P : (ι → α) → Prop} {R 
       (Finset.disjoint_left.2 fun q hqx hqy => hrel (out q) ⟨hvalid x hx q hqx, hvalid y hy q hqy⟩)
       (herr x hx) (herr y hy) hε
 
-/-- **Nonnegative spectral adversary lower bound `ADV(f)` on value oracles** from an overlap bound
-`δ`: `(1 - δ) ADV(f) ≤ 2 T`. -/
-theorem one_sub_mul_spectralAdversary_le_of_inner_value {P : (ι → α) → Prop} {f : (ι → α) → β}
-    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W)
-    {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ) {δ : ℝ}
-    (hδ : ∀ x y, P x → P y → f x ≠ f y →
-      ‖inner ℂ (runValue step U ψ₀ x T) (runValue step U ψ₀ y T)‖ ≤ δ) :
-    (1 - δ) * spectralAdversary P f ≤ 2 * T :=
-  one_sub_mul_spectralAdversaryRel_le_of_inner_value step U hψ₀ T fun x y hx hy _ hrel =>
-    hδ x y hx hy fun hf => hrel (f x) ⟨rfl, hf.symm⟩
-
 /-- **Nonnegative spectral adversary lower bound `ADV(f)` on value oracles** for arbitrary output
 alphabets with error probability at most `ε ≤ 1/2`: `(1 - 2√(ε(1-ε))) ADV(f) ≤ 2 T`. -/
 theorem one_sub_mul_spectralAdversary_le_value {P : (ι → α) → Prop} {f : (ι → α) → β}
@@ -918,9 +873,9 @@ theorem one_sub_mul_spectralAdversary_le_value {P : (ι → α) → Prop} {f : (
     {ε : ℝ} (hε : 2 * ε ≤ 1)
     (herr : ∀ x, P x → 1 - ε ≤ measureProb (runValue step U ψ₀ x T) (S_out (f x))) :
     (1 - 2 * √(ε * (1 - ε))) * spectralAdversary P f ≤ 2 * T :=
-  one_sub_mul_spectralAdversary_le_of_inner_value step U hψ₀ T fun x y hx hy hf =>
+  one_sub_mul_spectralAdversaryRel_le_of_inner_value step U hψ₀ T fun x y hx hy _ hrel =>
     norm_inner_le_two_mul_sqrt_of_disjoint (by rw [norm_runValue, hψ₀]) (by rw [norm_runValue, hψ₀])
-      (hdisj hf) (herr x hx) (herr y hy) hε
+      (hdisj fun hf => hrel (f x) ⟨rfl, hf.symm⟩) (herr x hx) (herr y hy) hε
 
 end ProgressCore
 
@@ -969,7 +924,8 @@ theorem one_sub_mul_opNorm_le_general {α : Type*} {P : BitString N → Prop}
     (herr : ∀ x, P x → 1 - ε ≤ measureProb (run U ψ₀ x T) (S_out (f x))) :
     (1 - 2 * √(ε * (1 - ε)) - ε) * ‖Matrix.toEuclideanCLM (𝕜 := ℝ) Γ‖ ≤
       2 * T * maxDiffNorm Γ :=
-  one_sub_mul_opNorm_le_general_value hΓ phaseStep U hψ₀ T S_out hdisj hε0 hε
+  one_sub_mul_opNorm_le_general_value (fun x y hxy => ⟨(hΓ x y hxy).1, (hΓ x y hxy).2.1⟩)
+    phaseStep U hψ₀ T (fun x => S_out (f x)) (fun x y hxy => hdisj (hΓ x y hxy).2.2) hε0 hε
     (by simpa only [runValue_phaseStep] using herr)
 
 /-- Weakened form matching [HoyerLeeSpalek2007], Theorem 2:
@@ -1033,8 +989,8 @@ theorem one_sub_mul_spectralAdversary_le_of_inner {α : Type*} {P : BitString N 
     {ψ₀ : State N W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ) {δ : ℝ}
     (hδ : ∀ x y, P x → P y → f x ≠ f y → ‖inner ℂ (run U ψ₀ x T) (run U ψ₀ y T)‖ ≤ δ) :
     (1 - δ) * spectralAdversary P f ≤ 2 * T :=
-  one_sub_mul_spectralAdversary_le_of_inner_value phaseStep U hψ₀ T
-    (by simpa only [runValue_phaseStep] using hδ)
+  one_sub_mul_spectralAdversaryRel_le_of_inner_value phaseStep U hψ₀ T fun x y hx hy _ hrel => by
+    simpa only [runValue_phaseStep] using hδ x y hx hy fun hf => hrel (f x) ⟨rfl, hf.symm⟩
 
 /-- **Nonnegative spectral adversary lower bound `ADV(f)`** for finite-output algorithms with
 error probability at most `ε ≤ 1/2`: `(1 - 2√(ε(1-ε))) ADV(f) ≤ 2 T`. -/

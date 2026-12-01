@@ -970,6 +970,32 @@ and `2`). -/
 example : missingSym (fun _ => 0) 1 ∧ missingSym (fun _ => 0) 2 := by
   decide
 
+/-- Negative boundary witness for `IsRelAdversaryMatrix`: a nonzero diagonal entry on a dead
+input (`∀ b, ¬ R x b`, where every clause of `IsRelAdversaryMatrix` except `x ≠ y` holds) is
+rejected solely by the `x ≠ y` guard. -/
+example :
+    ¬ IsRelAdversaryMatrix (fun _ : Fin 2 → ZMod 3 => True) (fun _ (_ : ZMod 3) => False)
+        (1 : Matrix (Fin 2 → ZMod 3) (Fin 2 → ZMod 3) ℝ) := by
+  intro h
+  have hne : (1 : Matrix (Fin 2 → ZMod 3) (Fin 2 → ZMod 3) ℝ) (fun _ => 0) (fun _ => 0) ≠ 0 := by
+    simp
+  exact (h (fun _ => 0) (fun _ => 0) hne).2.2.1 rfl
+
+/-- Negative boundary witness for `IsRelAdversaryMatrix`: distinct inputs `(fun _ => 0)` and
+`z3Vec 0` share the valid `missingSym` output `2`, so a symmetric matrix with nonzero entry
+between them is rejected. -/
+example :
+    ¬ IsRelAdversaryMatrix (fun _ => True) missingSym
+        (Matrix.of fun x y : Fin 2 → ZMod 3 =>
+          if (x = (fun _ => 0) ∧ y = z3Vec 0) ∨ (x = z3Vec 0 ∧ y = (fun _ => 0)) then (1 : ℝ)
+          else 0) := by
+  intro h
+  have hne : (Matrix.of fun x y : Fin 2 → ZMod 3 =>
+      if (x = (fun _ => 0) ∧ y = z3Vec 0) ∨ (x = z3Vec 0 ∧ y = (fun _ => 0)) then (1 : ℝ)
+      else 0) (fun _ => 0) (z3Vec 0) ≠ 0 := by
+    simp
+  exact (h (fun _ => 0) (z3Vec 0) hne).2.2.2 2 (by decide)
+
 /-- Signed symmetric adversary matrix on `Fin 2 → ZMod 3` supported on `{![0,1], ![0,2], ![1,2]}`
 with entries `1` on `(0, 1)` and `(1, 2)` and `-1` on `(0, 2)`. -/
 def missingSymMat : Matrix (Fin 2 → ZMod 3) (Fin 2 → ZMod 3) ℝ :=
@@ -1360,7 +1386,6 @@ example : (1 - 2 * √((0 : ℝ) * (1 - 0))) * √((1 : ℝ) * 1) ≤ 2 * (2 : �
         dsimp only [Rz3]
         rw [filter_singleton, ite_eq_left rfl, card_singleton, Nat.cast_one]
       simpa [S, hw] using hl)
-
 
 end
 end CslibFrontierTests.QuantumGeneralAdversary
