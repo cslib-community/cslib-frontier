@@ -309,6 +309,7 @@ public import CslibFrontier.Algorithms.Lean.LubyMIS
 public import CslibFrontier.Foundations.Computability.KleenePostJump
 public import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 public import CslibFrontier.Probability.IID.FirstAccepted
+public import CslibFrontier.Foundations.Algebra.MvPolynomial.GridInterpolation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
 public import CslibFrontier.Crypto.Computational.DiffieHellman.BlindedFamily
 public import CslibFrontier.Algorithms.Lean.Scheduling.IdenticalMachines
