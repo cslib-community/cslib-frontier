@@ -151,36 +151,63 @@ theorem numericalGenusZero_mergeVertices_of_not_sameComponent {G : Graph}
   rw [card_componentFaceIndices, s.count_faceRepresentatives_eq_card_componentFace hH]
   split_ifs at hsource hv hf <;> omega
 
-/-- Joining corners in different components preserves numerical genus zero in any
-reversal-preserving dart coordinates. The new endpoint fibers are determined by the
-conjugated successor permutation. -/
-theorem numericalGenusZero_of_join_swap {G H : Graph} (r : RotationSystem G)
+/-- Rejoin two components at the prescribed corners after replacing their rotations by
+a genus-zero choice. Agreement at the split copies of marked vertices gives agreement
+at the corresponding vertices of the joined rotation, including both swapped successors. -/
+theorem exists_numericalGenusZero_agreeing_on_of_join_swap {G H : Graph} (r t : RotationSystem G)
     (s : RotationSystem H) (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
-    (hH : ∀ v ∈ H.incidenceVertices, v ∈ H.vertices) (hr : r.NumericalGenusZero)
+    (hH : ∀ v ∈ H.incidenceVertices, v ∈ H.vertices) (ht : t.NumericalGenusZero)
     (a b : Dart G) (hsep : ¬SameComponent G a.vertex b.vertex) (e : Dart G ≃ Dart H)
     (hrev : ∀ d, e d.reverse = (e d).reverse)
-    (hjoin : ∀ d, e ((r.rotate * swap a b) d) = s.rotate (e d)) :
-    s.NumericalGenusZero := by
+    (hjoin : ∀ d, e ((r.rotate * swap a b) d) = s.rotate (e d))
+    (marked : ℕ → Prop) (hagree : ∀ d, marked (e d).vertex → t.rotate d = r.rotate d) :
+    ∃ u : RotationSystem H, u.NumericalGenusZero ∧
+      ∀ d, marked d.vertex → u.rotate d = s.rotate d := by
   have hne : a.vertex ≠ b.vertex := fun h => hsep (h ▸ .refl (vertex_mem hG a))
-  let t := r.mergeVertices a b hne
   let m := mergeDartEquiv a b
   let f := m.symm.trans e
-  have hperm (d : Dart (mergeGraph a b)) : f (t.rotate d) = s.rotate (f d) := by
+  have hfm (d : Dart G) : f (m d) = e d := by
+    change e (m.symm (m d)) = e d
+    rw [m.symm_apply_apply]
+  have hswap (q : RotationSystem G) (d : Dart G) :
+      (q.mergeVertices a b hne).rotate (m d) = m ((q.rotate * swap a b) d) := by
+    rw [rotate_mergeVertices, permCongr_apply, m.symm_apply_apply]
+  have hperm (d : Dart (mergeGraph a b)) :
+      f ((r.mergeVertices a b hne).rotate d) = s.rotate (f d) := by
     obtain ⟨d, rfl⟩ := m.surjective d
-    simpa only [t, m, f, rotate_mergeVertices, Equiv.permCongr_apply, Equiv.trans_apply,
-      Equiv.symm_apply_apply] using hjoin d
+    rw [hswap, hfm, hfm, hjoin]
   have hv (d g : Dart (mergeGraph a b)) : (f d).vertex = (f g).vertex ↔ d.vertex = g.vertex := by
-    rw [← s.sameCycle_iff, ← t.sameCycle_iff]
-    exact Perm.sameCycle_equiv_iff f t.rotate s.rotate hperm d g
+    rw [← s.sameCycle_iff, ← (r.mergeVertices a b hne).sameCycle_iff]
+    exact Perm.sameCycle_equiv_iff f (r.mergeVertices a b hne).rotate s.rotate hperm d g
   have hf (d : Dart (mergeGraph a b)) : f d.reverse = (f d).reverse := by
     obtain ⟨d, rfl⟩ := m.surjective d
-    simpa only [f, m, Equiv.trans_apply, ← mergeDartEquiv_reverse, Equiv.symm_apply_apply]
-      using hrev d
-  have ht : (t.transport f hv : RotationSystem H) = s :=
-    ext_rotate (Equiv.ext fun d => by
-      change f (t.rotate (f.symm d)) = s.rotate d
-      simpa only [Equiv.apply_symm_apply] using hperm (f.symm d))
-  exact ht ▸ t.numericalGenusZero_transport f hv hf (mergeGraph_endpoints_declared a b hG) hH
-    (r.numericalGenusZero_mergeVertices_of_not_sameComponent hG hr a b hne hsep)
+    have hd : (m d).reverse = m d.reverse := (mergeDartEquiv_reverse a b d).symm
+    rw [hd, hfm, hfm]
+    exact hrev d
+  have hcorner : (e a).vertex = (e b).vertex := by
+    rw [← hfm a, ← hfm b, hv]
+    simp [m, hne]
+  let q := t.mergeVertices a b hne
+  refine ⟨q.transport f hv,
+    q.numericalGenusZero_transport f hv hf (mergeGraph_endpoints_declared a b hG) hH
+      (t.numericalGenusZero_mergeVertices_of_not_sameComponent hG ht a b hne hsep), ?_⟩
+  intro d hd
+  obtain ⟨d, rfl⟩ := e.surjective d
+  have hm : marked (e (swap a b d)).vertex := by
+    by_cases ha : d = a
+    · subst d
+      rwa [swap_apply_left, ← hcorner]
+    by_cases hb : d = b
+    · subst d
+      rwa [swap_apply_right, hcorner]
+    · rwa [swap_apply_of_ne_of_ne ha hb]
+  calc
+    (q.transport f hv).rotate (e d) = e ((t.rotate * swap a b) d) := by
+      change f.permCongr q.rotate (e d) = _
+      rw [← hfm d, permCongr_apply, f.symm_apply_apply]
+      exact (congrArg f (hswap t d)).trans (hfm _)
+    _ = s.rotate (e d) := by
+      rw [← hjoin]
+      simp only [Perm.mul_apply, hagree _ hm]
 
 end Cslib.Complexity.Graph.RotationSystem

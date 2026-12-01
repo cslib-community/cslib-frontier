@@ -958,24 +958,8 @@ private theorem exists_spanningTree_le_two_mul_steiner [Finite V] {G : SimpleGra
     Cslib.Algorithms.Lean.SteinerTree.eqvGen_filter_component
       (hreach_eqv (hFconn u hu)) (hreach_eqv (hFconn u hu))
   let H_mult : List (V × V) := T' ++ T'.map Prod.swap
-  have hswap : ((T'.map Prod.swap).map undirected).Perm (T'.map undirected) := by
-    rw [List.map_map]
-    exact List.Perm.of_eq (List.map_congr_left fun ⟨_, _⟩ _ => Sym2.eq_swap)
-  have heven : ∀ x, Even (degree H_mult x) := fun x => by
-    rw [degree_append, degree_eq_of_perm hswap x]
-    exact ⟨_, rfl⟩
-  have hmono : ∀ a b, Relation.EqvGen (fun x y => (x, y) ∈ T') a b →
-      Relation.EqvGen (fun x y => (x, y) ∈ H_mult) a b :=
-    fun a b h => Relation.EqvGen.mono (fun x y hxy => List.mem_append_left _ hxy) a b h
-  have hHconn : ∀ e ∈ H_mult, Relation.EqvGen (fun x y => (x, y) ∈ H_mult) e.1 sink := by
-    intro e he
-    rcases List.mem_append.mp he with he | he
-    · exact hmono _ _ (hT'_u e he)
-    · obtain ⟨f, hf, rfl⟩ := List.mem_map.mp he
-      exact .trans _ _ _ (.symm _ _ (.rel _ _ (List.mem_append_left _ hf)))
-        (hmono _ _ (hT'_u f hf))
   let ew := eulerCircuit H_mult sink
-  have hew : IsEulerCircuit H_mult sink ew := isEulerCircuit_eulerCircuit heven hHconn
+  have hew : IsEulerCircuit H_mult sink ew := isEulerCircuit_double hT'_u
   have hew_reach : ∀ v ∈ ew, G.Reachable v sink := by
     intro v hv
     have hH_adj : ∀ e ∈ H_mult, G.Adj e.1 e.2 := by
@@ -1009,10 +993,7 @@ private theorem exists_spanningTree_le_two_mul_steiner [Finite V] {G : SimpleGra
     rw [sum_map_consecutivePairs_eq (graphDist_symm hc) hew]
     have hH_sum : (H_mult.map fun e => graphDist G edgeCost e.1 e.2).sum =
         2 * (T'.map fun e => graphDist G edgeCost e.1 e.2).sum := by
-      simp only [H_mult, List.map_append, List.sum_append, List.map_map, Function.comp_def,
-        Prod.fst_swap, Prod.snd_swap]
-      rw [List.map_congr_left (f := fun e : V × V => graphDist G edgeCost e.2 e.1)
-        fun e _ => graphDist_symm hc e.2 e.1, ← two_mul]
+      rw [sum_map_double (graphDist_symm hc), two_nsmul, two_mul]
     linarith [hT'_cost, hT_all_cost]
   -- Shortcut `ew` to the duplicate-free sublist `L_raw` of terminals in `U`.
   let L_raw : List V := ew.dedup.filter fun x => decide (x ∈ U)
@@ -1020,7 +1001,8 @@ private theorem exists_spanningTree_le_two_mul_steiner [Finite V] {G : SimpleGra
   have hL_nd : L_raw.Nodup := (List.nodup_dedup ew).sublist List.filter_sublist
   have hL_memU : ∀ x ∈ L_raw, x ∈ U := fun x hx => of_decide_eq_true (List.mem_filter.mp hx).2
   have hU_memL : ∀ u ∈ U, u ∈ L_raw := fun u hu =>
-    List.mem_filter.mpr ⟨List.mem_dedup.mpr (mem_of_isEulerCircuit hew (hmono _ _ (hU_T' u hu))),
+    List.mem_filter.mpr ⟨List.mem_dedup.mpr (mem_of_isEulerCircuit hew
+      ((hU_T' u hu).mono fun _ _ hxy => List.mem_append_left _ hxy)),
       decide_eq_true hu⟩
   let L : List ↥U := L_raw.pmap (fun x hx => ⟨x, hx⟩) hL_memU
   have hL_map : L.map Subtype.val = L_raw := by

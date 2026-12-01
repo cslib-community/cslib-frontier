@@ -27,6 +27,16 @@ sphere while staying inside the closed ball.
 
 public section
 
+/-- Interpolation between ordered endpoints is strictly increasing in the path parameter. -/
+theorem Set.Icc.strictMono_convexComb {a b : ℝ} {x y : Set.Icc a b} (h : x < y) :
+    StrictMono (Set.Icc.convexComb x y) := by
+  intro s t hst
+  change (Set.Icc.convexComb x y s : ℝ) < (Set.Icc.convexComb x y t : ℝ)
+  rw [Set.Icc.coe_convexComb, Set.Icc.coe_convexComb]
+  have hs := mul_pos (sub_pos.mpr (show (s : ℝ) < t from hst))
+    (sub_pos.mpr (show (x : ℝ) < y from h))
+  nlinarith only [hs]
+
 /-- The first time on a compact interval that a continuous function reaches a closed
 set, starting outside the set and ending in it. -/
 theorem Continuous.exists_first_mem_closed {X : Type*} [TopologicalSpace X]
@@ -58,6 +68,37 @@ theorem Continuous.exists_last_level_before {f : ℝ → ℝ} (hf : Continuous f
   exact (hafter u ⟨hut, hu.2⟩).ne he.symm
 
 open Set in
+/-- The first time on a compact interval at which a continuous real function
+reaches a level, starting strictly above it and ending at or below it. -/
+theorem Continuous.exists_first_level_after {f : ℝ → ℝ} (hf : Continuous f) {a b r : ℝ}
+    (hab : a ≤ b) (ha : r < f a) (hb : f b ≤ r) :
+    ∃ t ∈ Ioc a b, f t = r ∧ ∀ u ∈ Ico a t, r < f u := by
+  obtain ⟨t, ht, he, hafter⟩ := (hf.comp continuous_neg).exists_last_level_before
+    (neg_le_neg hab) (by simpa using hb) (by simpa using ha)
+  exact ⟨-t, ⟨by linarith [ht.2], by linarith [ht.1]⟩, by simpa using he, fun u hu => by
+    simpa using hafter (-u) ⟨by linarith [hu.2], neg_le_neg hu.1⟩⟩
+
+open Set in
+/-- The first contact with a sphere of a path starting inside the ball and
+ending on the sphere or outside it. -/
+theorem Path.exists_first_sphere_contact {X : Type*} [PseudoMetricSpace X]
+    {a b c : X} (p : Path a b) {r : ℝ} (ha : dist a c < r) (hb : r ≤ dist b c) :
+    ∃ t : unitInterval, t ≠ 0 ∧ dist (p t) c = r ∧
+      ∀ s : unitInterval, s < t → dist (p s) c < r := by
+  have hf : Continuous (fun u : ℝ => -dist (p.extend u) c) :=
+    (p.continuous_extend.dist continuous_const).neg
+  obtain ⟨u, hu, he, hpre⟩ := hf.exists_first_level_after (r := -r) zero_le_one
+    (by simpa only [Path.extend_zero] using neg_lt_neg ha)
+    (by simpa only [Path.extend_one] using neg_le_neg hb)
+  let t : unitInterval := ⟨u, hu.1.le, hu.2⟩
+  refine ⟨t, fun h => hu.1.ne' (congrArg Subtype.val h), ?_, fun s hs => ?_⟩
+  · rw [p.extend_apply t.property] at he
+    exact neg_injective he
+  · have hlt := hpre (s : ℝ) ⟨s.property.1, hs⟩
+    rw [p.extend_apply s.property] at hlt
+    exact neg_lt_neg_iff.mp hlt
+
+open Set in
 /-- A path from inside a closed ball to a point outside can be stopped on the
 sphere, with its entire initial portion staying in the closed ball. -/
 theorem JoinedIn.exists_joinedIn_closedBall_sphere {X : Type*} [PseudoMetricSpace X]
@@ -68,34 +109,18 @@ theorem JoinedIn.exists_joinedIn_closedBall_sphere {X : Type*} [PseudoMetricSpac
   · exact ⟨x, Metric.mem_sphere.mpr he,
       JoinedIn.refl ⟨h.source_mem, Metric.mem_closedBall.mpr he.le⟩⟩
   let p := h.somePath
-  let distance (t : ℝ) := dist (p.extend t) c
-  have hf : Continuous distance := p.continuous_extend.dist continuous_const
-  have hstart : distance 0 ∉ Ici r := by
-    simpa only [distance, mem_Ici, Path.extend_zero] using hx.not_ge
-  have hend : distance 1 ∈ Ici r := by
-    simpa only [distance, mem_Ici, Path.extend_one] using hy.le
-  obtain ⟨t, ht, hhit, hbefore⟩ :=
-    hf.exists_first_mem_closed zero_le_one isClosed_Ici hstart hend
-  have hprefix : Ico 0 t ⊆ distance ⁻¹' Iic r :=
-    fun u hu => (lt_of_not_ge (hbefore u hu)).le
-  have hclosed : Icc 0 t ⊆ distance ⁻¹' Iic r := by
-    rw [← closure_Ico ht.1.ne]
-    exact closure_minimal hprefix (isClosed_Iic.preimage hf)
-  let s : unitInterval := ⟨t, ht.1.le, ht.2⟩
-  have hdist : dist (p s) c = r := by
-    have he : dist (p.extend (s : ℝ)) c = r := le_antisymm (hclosed ⟨ht.1.le, le_rfl⟩) hhit
-    rwa [p.extend_apply s.property] at he
+  obtain ⟨s, _, hdist, hpre⟩ := p.exists_first_sphere_contact hx hy.le
   let q := (p.subpath 0 s).cast p.source.symm rfl
-  refine ⟨p s, Metric.mem_sphere.mpr hdist, q, fun u => ?_⟩
-  have hm : q u ∈ range q := mem_range_self u
-  change q u ∈ range ((p.subpath 0 s).cast p.source.symm rfl) at hm
+  refine ⟨p s, Metric.mem_sphere.mpr hdist, ⟨q, fun u => ?_⟩⟩
+  have hm : q u ∈ range ((p.subpath 0 s).cast p.source.symm rfl) := mem_range_self u
   rw [Path.cast_coe, Path.range_subpath_of_le p 0 s s.property.1] at hm
   obtain ⟨w, hw, heq⟩ := hm
-  have heq' : p w = q u := heq
-  rw [← heq']
+  change p w = q u at heq
+  rw [← heq]
   refine ⟨h.somePath_mem w, Metric.mem_closedBall.mpr ?_⟩
-  have hle : dist (p.extend (w : ℝ)) c ≤ r := hclosed ⟨w.property.1, hw.2⟩
-  rwa [p.extend_apply w.property] at hle
+  rcases hw.2.eq_or_lt with rfl | hlt
+  · exact hdist.le
+  · exact (hpre w hlt).le
 
 /-- A continuous prefix avoiding a set can reach a point in any open neighborhood
 of its terminal value while still avoiding the set. -/

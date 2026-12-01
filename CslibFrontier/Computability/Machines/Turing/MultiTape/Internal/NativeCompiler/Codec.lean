@@ -236,7 +236,7 @@ private lemma unaryListT_step_symbol_true :
 the remaining framed word. -/
 theorem unaryListT_run_symbol : ∀ word : List Bool,
     unaryListT.run .symbol word =
-      frame (encUnary (undelimit word).length) ++ unaryListT.run .between (dropDelimited word)
+      delimit (encUnary (undelimit word).length) ++ unaryListT.run .between (dropDelimited word)
   | [] => rfl
   | [true] => rfl
   | false :: word => by
@@ -246,7 +246,7 @@ theorem unaryListT_run_symbol : ∀ word : List Bool,
     rw [Transducer.run_cons, unaryListT_step_symbol_true, Transducer.run_cons,
       unaryListT_step_marker, unaryListT_run_symbol word]
     simp only [List.nil_append, undelimit_true_cons_cons, dropDelimited_true_cons_cons,
-      List.length_cons, encUnary_apply, List.replicate_succ, frame_cons, List.cons_append]
+      List.length_cons, encUnary_apply, List.replicate_succ, delimit_cons, List.cons_append]
 
 /-- The streaming decoder emits the standard encoded list of all decoded unary lengths. -/
 theorem unaryListT_run (word : List Bool) :
@@ -265,7 +265,7 @@ theorem unaryListT_run (word : List Bool) :
       · rw [Transducer.run_cons, unaryListT_step_between_true, Transducer.run_cons,
           unaryListT_step_marker, unaryListT_run_symbol rest]
         simp only [List.nil_append, undelimit_true_cons_cons, dropDelimited_true_cons_cons,
-          List.length_cons, encUnary_apply, List.replicate_succ, frame_cons, List.cons_append]
+          List.length_cons, encUnary_apply, List.replicate_succ, delimit_cons, List.cons_append]
 
 /-- The first projection of the standard framed pair encoding, using the frame parser directly. -/
 @[expose] def first {Alpha : Type u} {Beta : Type v}

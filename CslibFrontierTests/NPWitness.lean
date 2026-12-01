@@ -56,9 +56,10 @@ example : encUnary '' {n | ∃ m, m + m = n} ∈ NP encBits :=
 -- In: the framed witness `2` for `4`, padded to the certificate length `2 * 4 + 1`; bits after
 -- the framed witness are ignored.
 example :
-    (frame (encUnary 2) ++ List.replicate 4 false).length = 2 * 4 + 1 ∧
-    witnessVerifier Decoder.unary isHalf (4, frame (encUnary 2) ++ List.replicate 4 false) = true ∧
-    witnessVerifier Decoder.unary isHalf (4, frame (encUnary 2) ++ [true, true, false, true]) =
+    (delimit (encUnary 2) ++ List.replicate 4 false).length = 2 * 4 + 1 ∧
+    witnessVerifier Decoder.unary isHalf (4, delimit (encUnary 2) ++ List.replicate 4 false) =
+      true ∧
+    witnessVerifier Decoder.unary isHalf (4, delimit (encUnary 2) ++ [true, true, false, true]) =
       true :=
   ⟨rfl, rfl, rfl⟩
 
@@ -83,7 +84,7 @@ example :
 
 -- In general a certificate is accepted only if it is a framed witness followed by any bits.
 example (n : ℕ) (w : List Bool) (h : witnessVerifier Decoder.unary isHalf (n, w) = true) :
-    ∃ m v, w = frame (encUnary m) ++ v ∧ m + m = n := by
+    ∃ m v, w = delimit (encUnary m) ++ v ∧ m + m = n := by
   obtain ⟨m, v, hw, hm⟩ := witnessVerifier_eq_true_iff.1 h
   exact ⟨m, v, hw, (isHalf_iff n m).1 hm⟩
 

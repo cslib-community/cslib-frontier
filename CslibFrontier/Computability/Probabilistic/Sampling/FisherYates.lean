@@ -291,7 +291,7 @@ abbrev encPermList : List ℕ ↪ List Bool := encList encUnary
 private theorem length_encPermList_cons (a : ℕ) (t : List ℕ) :
     (encPermList (a :: t)).length = 2 * a + 1 + (encPermList t).length := by
   change (encList encUnary (a :: t)).length = _
-  rw [encList_cons, List.length_append, length_frame, encUnary_apply, List.length_replicate]
+  rw [encList_cons, List.length_append, length_delimit, encUnary_apply, List.length_replicate]
 
 /-- Framing of `FYBatchState`. -/
 private enc_structure encFYBatchState : FYBatchState where

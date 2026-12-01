@@ -304,7 +304,7 @@ private theorem length_encList_ofFn_le {n : ℕ} (u v : Fin n → List Bool) (d 
   | succ n ih =>
     have h0 := h 0
     have hs := ih (fun i => u i.succ) (fun i => v i.succ) (fun i => h i.succ)
-    simp only [List.ofFn_succ, encList_cons, List.length_append, length_frame,
+    simp only [List.ofFn_succ, encList_cons, List.length_append, length_delimit,
       encBits_apply, Nat.add_mul, Nat.one_mul]
     omega
 
@@ -585,7 +585,7 @@ private theorem length_encStep2Acc_appendStep2Acc_le (m : ℕ) (acc delta : Step
       2 * (m * (2 * 1)) + 2 * (m * (2 * (orderedPairs m).length)) +
         m * (2 * (orderedPairs m).length) := by
     ring
-  simp only [encStep2Acc, appendStep2Acc, encPair_apply, List.length_append, length_frame, hr]
+  simp only [encStep2Acc, appendStep2Acc, encPair_apply, List.length_append, length_delimit, hr]
   omega
 
 /-- Extract `(op, x)` from `(gate, acc)` for Step 2 gate evaluation. -/
@@ -848,7 +848,7 @@ private theorem length_encStep3Acc_appendStep3Acc_le (m : ℕ) (acc delta : Step
         2 * (m * (2 * m)) +
         m * (2 * 1) := by
     ring
-  simp only [encStep3Acc, appendStep3Acc, encPair_apply, List.length_append, length_frame, hr]
+  simp only [encStep3Acc, appendStep3Acc, encPair_apply, List.length_append, length_delimit, hr]
   omega
 
 /-- Build the list of `m * k` Step 3 items `(r_party, a_shares, y_bit)` from the designated output

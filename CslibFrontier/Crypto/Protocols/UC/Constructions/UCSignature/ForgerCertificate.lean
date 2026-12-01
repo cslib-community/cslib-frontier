@@ -160,13 +160,6 @@ theorem sigForgeCodec_enc (slots : SigSlots) (pk : List Bool) (forge : ForgeStat
 
 /-! ### Named-field transitions and bounded word-level activation -/
 
-private abbrev InputSum : Type :=
-  Unit ⊕ Unit ⊕ List Bool ⊕ Unit ⊕ (List Bool × List Bool × List Bool) ⊕ Unit
-
-private abbrev encInputSum : InputSum ↪ List Bool :=
-  encSum encUnit (encSum encUnit (encSum encBits (encSum encUnit
-    (encSum (encPair encBits (encPair encBits encBits)) encUnit))))
-
 /-- Party-input transition of `sigForgeFamily`: queries `ForgeState.getKey` and updates the slots
 via `SigSlots.onInput`. -/
 private def sigForgeOnInput (i : Fin 2) (x : SigInput) (s : ForgeFull) :
@@ -226,36 +219,6 @@ private def sigForgeWord (S : WordSignatureScheme) (limit : ℕ) (channel : Unit
 
 /-! ### Polynomial-time certificates for the shared transitions -/
 
-/-- `Option.isNone` in the form that `polytime` meets after unfolding. -/
-@[local fun_prop]
-private theorem computable_optionIsNone {α β : Type} {encIn : α ↪ List Bool}
-    {enc : β ↪ List Bool} {o : α → Option β}
-    (ho : ComputableInPolyTime o encIn (encOption enc)) :
-    ComputableInPolyTime (fun a => (o a).isNone) encIn encBool :=
-  (ComputableInPolyTime.bool_not.comp ho.optionIsSome).of_enc_eq fun a => by
-    cases h : o a <;> simp [h]
-
-@[local fun_prop]
-private theorem computable_sigOutput_key {α : Type} {encIn : α ↪ List Bool}
-    {f : α → List Bool} (hf : ComputableInPolyTime f encIn encBits) :
-    ComputableInPolyTime (fun a => SigOutput.key (f a)) encIn sigIOPort.reply :=
-  ((ComputableInPolyTime.sumInl encBits (encSum encBits encBool)).comp hf).of_enc_eq
-    fun _ => rfl
-
-@[local fun_prop]
-private theorem computable_sigOutput_signature {α : Type} {encIn : α ↪ List Bool}
-    {f : α → List Bool} (hf : ComputableInPolyTime f encIn encBits) :
-    ComputableInPolyTime (fun a => SigOutput.signature (f a)) encIn sigIOPort.reply :=
-  ((ComputableInPolyTime.sumInr encBits (encSum encBits encBool)).comp
-    ((ComputableInPolyTime.sumInl encBits encBool).comp hf)).of_enc_eq fun _ => rfl
-
-@[local fun_prop]
-private theorem computable_sigOutput_verified {α : Type} {encIn : α ↪ List Bool}
-    {f : α → Bool} (hf : ComputableInPolyTime f encIn encBool) :
-    ComputableInPolyTime (fun a => SigOutput.verified (f a)) encIn sigIOPort.reply :=
-  ((ComputableInPolyTime.sumInr encBits (encSum encBits encBool)).comp
-    ((ComputableInPolyTime.sumInr encBits encBool).comp hf)).of_enc_eq fun _ => rfl
-
 @[local fun_prop]
 private theorem computable_forgeState_getKey :
     ComputableInPolyTime (fun p : List Bool × ForgeState => p.2.getKey p.1)
@@ -275,76 +238,6 @@ private theorem computable_forgeState_verify (S : WordSignatureScheme) :
       (encPair (encPair encBits encForgeState) (encPair encBits (encPair encBits encBits)))
       (encPair encBool encForgeState) := by
   polytime [ForgeState.verify]
-
-private theorem computable_sigInput_cases {α β : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
-    (f : α → SigInput → β)
-    (h1 : ComputableInPolyTime (fun p : α × Unit => f p.1 .keyGen) (encPair ea encUnit) eb)
-    (h2 : ComputableInPolyTime (fun p : α × Unit => f p.1 .pollKey) (encPair ea encUnit) eb)
-    (h3 : ComputableInPolyTime (fun p : α × List Bool => f p.1 (.sign p.2))
-      (encPair ea encBits) eb)
-    (h4 : ComputableInPolyTime (fun p : α × Unit => f p.1 .pollSign) (encPair ea encUnit) eb)
-    (h5 : ComputableInPolyTime
-      (fun p : α × (List Bool × List Bool × List Bool) => f p.1 (.verify p.2.1 p.2.2.1 p.2.2.2))
-      (encPair ea (encPair encBits (encPair encBits encBits))) eb)
-    (h6 : ComputableInPolyTime (fun p : α × Unit => f p.1 .pollVerify) (encPair ea encUnit) eb) :
-    ComputableInPolyTime (fun p : α × SigInput => f p.1 p.2) (encPair ea sigIOPort.query) eb := by
-  have hsum := ComputableInPolyTime.sumElimSnd
-    (left := fun (c : α) (_ : Unit) => f c .keyGen)
-    (right := fun (c : α) => Sum.elim (fun _ => f c .pollKey)
-      (Sum.elim (fun m => f c (.sign m))
-        (Sum.elim (fun _ => f c .pollSign)
-          (Sum.elim (fun (r : List Bool × List Bool × List Bool) => f c (.verify r.1 r.2.1 r.2.2))
-            fun _ => f c .pollVerify))))
-    h1
-    (ComputableInPolyTime.sumElimSnd
-      (left := fun (c : α) (_ : Unit) => f c .pollKey)
-      (right := fun (c : α) => Sum.elim (fun m => f c (.sign m))
-        (Sum.elim (fun _ => f c .pollSign)
-          (Sum.elim (fun (r : List Bool × List Bool × List Bool) => f c (.verify r.1 r.2.1 r.2.2))
-            fun _ => f c .pollVerify)))
-      h2
-      (ComputableInPolyTime.sumElimSnd
-        (left := fun (c : α) (m : List Bool) => f c (.sign m))
-        (right := fun (c : α) => Sum.elim (fun _ => f c .pollSign)
-          (Sum.elim (fun (r : List Bool × List Bool × List Bool) => f c (.verify r.1 r.2.1 r.2.2))
-            fun _ => f c .pollVerify))
-        h3
-        (ComputableInPolyTime.sumElimSnd
-          (left := fun (c : α) (_ : Unit) => f c .pollSign)
-          (right := fun (c : α) =>
-            Sum.elim (fun (r : List Bool × List Bool × List Bool) => f c (.verify r.1 r.2.1 r.2.2))
-              fun _ => f c .pollVerify)
-          h4
-          (ComputableInPolyTime.sumElimSnd
-            (left := fun (c : α) (r : List Bool × List Bool × List Bool) =>
-              f c (.verify r.1 r.2.1 r.2.2))
-            (right := fun (c : α) (_ : Unit) => f c .pollVerify)
-            h5 h6))))
-  have heq : ComputableInPolyTime (fun x : α × SigInput => (x.1, sigInputEquiv x.2))
-      (encPair ea sigIOPort.query) (encPair ea encInputSum) :=
-    (ComputableInPolyTime.fst ea sigIOPort.query).prod
-      ((ComputableInPolyTime.of_eq (fun _ => rfl) :
-        ComputableInPolyTime (sigInputEquiv : SigInput → InputSum) sigIOPort.query
-          encInputSum).comp (ComputableInPolyTime.snd ea sigIOPort.query))
-  exact (hsum.comp heq).of_enc_eq fun ⟨c, x⟩ => by cases x <;> rfl
-
-private theorem computable_sigSlots_onSigner :
-    ComputableInPolyTime
-      (fun x : (SigSlots × Option (List Bool)) × SigInput => x.1.1.onSigner x.1.2 x.2)
-      (encPair (encPair encSigSlots (encOption encBits)) sigIOPort.query)
-      (encPair (encOption sigIOPort.reply) encSigSlots) :=
-  computable_sigInput_cases (fun (c : SigSlots × Option (List Bool)) x => c.1.onSigner c.2 x)
-    (by polytime [SigSlots.onSigner]) (by polytime [SigSlots.onSigner])
-    (by polytime [SigSlots.onSigner]) (by polytime [SigSlots.onSigner])
-    (by polytime [SigSlots.onSigner]) (by polytime [SigSlots.onSigner])
-
-private theorem computable_sigSlots_onVerifier :
-    ComputableInPolyTime (fun x : SigSlots × SigInput => x.1.onVerifier x.2)
-      (encPair encSigSlots sigIOPort.query) (encPair (encOption sigIOPort.reply) encSigSlots) :=
-  computable_sigInput_cases SigSlots.onVerifier
-    (by polytime [SigSlots.onVerifier]) (by polytime [SigSlots.onVerifier])
-    (by polytime [SigSlots.onVerifier]) (by polytime [SigSlots.onVerifier])
-    (by polytime [SigSlots.onVerifier]) (by polytime [SigSlots.onVerifier])
 
 private theorem computable_sigForgeOnInput :
     ComputableInPolyTime (fun x : (Fin 2 × SigInput) × ForgeFull => sigForgeOnInput x.1.1 x.1.2 x.2)
@@ -375,7 +268,14 @@ private theorem computable_sigForgeTickKeyGen :
 
 private theorem computable_sigForgeNeedsSign :
     ComputableInPolyTime sigForgeNeedsSign encForgeFull encBool := by
-  polytime [sigForgeNeedsSign]
+  have h1 : ComputableInPolyTime (fun s : ForgeFull => s.1.pendingSign.isSome) encForgeFull
+      encBool := by polytime
+  have h2 : ComputableInPolyTime (fun s : ForgeFull => s.2.2.latch.isSome) encForgeFull
+      encBool := by polytime
+  have h3 : ComputableInPolyTime (fun s : ForgeFull => s.2.2.reg) encForgeFull encBool := by
+    polytime
+  unfold sigForgeNeedsSign
+  fun_prop
 
 private theorem computable_sigForgeAfterSign :
     ComputableInPolyTime (fun p : ForgeFull × List Bool => sigForgeAfterSign p.1 p.2)
@@ -595,9 +495,9 @@ private theorem length_encForgeFull (s : ForgeFull) :
 
 /-- The encoded input is part of the encoded party query. -/
 private theorem length_inputSum_le_query (q : Fin 2 × SigInput) :
-    (encInputSum (sigInputEquiv q.2)).length ≤ (sigPartyPort.query q).length := by
+    (sigIOPort.query q.2).length ≤ (sigPartyPort.query q).length := by
   have h : (sigPartyPort.query q).length =
-      2 * (encFinEnum (Fin 2) q.1).length + 1 + (encInputSum (sigInputEquiv q.2)).length :=
+      2 * (encFinEnum (Fin 2) q.1).length + 1 + (sigIOPort.query q.2).length :=
     length_encPair q
   omega
 
@@ -605,7 +505,7 @@ private theorem length_inputSum_le_query (q : Fin 2 × SigInput) :
 message or a pending verification request is stored inside two frames. -/
 private theorem length_sigForgeOnInput_le (i : Fin 2) (x : SigInput) (s : ForgeFull) :
     (encForgeFull (sigForgeOnInput i x s).2).length ≤
-      (encForgeFull s).length + 4 * (encInputSum (sigInputEquiv x)).length := by
+      (encForgeFull s).length + 4 * (sigIOPort.query x).length := by
   obtain ⟨p, pk, f⟩ := s
   by_cases hi : i = 0
   · rcases x with _ | _ | msg | _ | ⟨pk', msg, sig⟩ | _ <;>
@@ -616,7 +516,8 @@ private theorem length_sigForgeOnInput_le (i : Fin 2) (x : SigInput) (s : ForgeF
     · exact Nat.le_add_right _ _
     · split_ifs
       · rw [length_encForgeFull, length_encForgeFull]; dsimp only
-        simp only [sigInputEquiv, Equiv.coe_fn_mk, encSum_inr, encSum_inl, encOption_some,
+        simp only [sigIOPort, Function.Embedding.trans_apply, Equiv.toEmbedding_apply,
+          sigInputEquiv, Equiv.coe_fn_mk, encSum_inr, encSum_inl, encOption_some,
           encOption_none, List.length_cons, List.length_nil, encBits_apply]
         omega
       · exact Nat.le_add_right _ _
@@ -631,7 +532,8 @@ private theorem length_sigForgeOnInput_le (i : Fin 2) (x : SigInput) (s : ForgeF
     · exact Nat.le_add_right _ _
     · split_ifs
       · rw [length_encForgeFull, length_encForgeFull]; dsimp only
-        simp only [sigInputEquiv, Equiv.coe_fn_mk, encSum_inr, encSum_inl, encOption_some,
+        simp only [sigIOPort, Function.Embedding.trans_apply, Equiv.toEmbedding_apply,
+          sigInputEquiv, Equiv.coe_fn_mk, encSum_inr, encSum_inl, encOption_some,
           encOption_none, List.length_cons, List.length_nil, encBits_apply, length_encPair]
         omega
       · exact Nat.le_add_right _ _

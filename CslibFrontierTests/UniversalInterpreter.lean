@@ -107,7 +107,7 @@ example :
       ([0, 0], true) := by
   calc
     _ = ((eOut (universal
-        (readFirstProgramBit, (frame (eDesc oneTapeProgram)).map eBit, 0))).map eBit, true) := by
+        (readFirstProgramBit, (delimit (eDesc oneTapeProgram)).map eBit, 0))).map eBit, true) := by
       simpa using universal_encodedUniversalInterpreter_specialize
         readFirstProgramBit oneTapeProgram [] 0
     _ = ([0, 0], true) := by decide

@@ -458,263 +458,104 @@ theorem canonicalDatalog_complete_of_treewidth_le (C : Type) [L.Structure C]
   let _ := orbitFintype C holig
   let _ : Fintype (Σ n, L.Relations n) := Fintype.ofFinite _
   obtain ⟨R, hR⟩ := hreal
-  have hR' : ∀ cl : ESO.Horn.Clause L (datalogArity L C k),
-      cl ∈ initUnivClauses C holig k ++ initEqClauses C holig k ++ initRelClauses C holig k ++
-        meetClauses C holig k ++ pullClauses C holig k ++ pushClauses C holig k ++
-        [goalClause C k] → cl.Holds R := hR
-  have hUniv : ∀ (m : Fin (k + 2)) (v : Fin m.val → A), v ∈ R ⟨m, Finset.univ⟩ := fun m v => by
-    let cl : ESO.Horn.Clause L (datalogArity L C k) :=
-      ⟨m.val, ⊤, [], some (datalogAtomId C k m Finset.univ)⟩
-    have hcl := (mem_clauses_aux C holig k cl).mpr
-      (Or.inl ((mem_initUnivClauses C holig k cl).mpr ⟨m, rfl⟩))
-    exact hR' cl hcl v (Formula.realize_top.mpr True.intro) (fun _ h => nomatch h)
-  have hRelRule : ∀ (m : Fin (k + 2)) (r : Σ n, L.Relations n) (π : Fin r.1 → Fin m.val)
-      (v : Fin m.val → A), RelMap r.2 (v ∘ π) →
-      v ∈ R ⟨m, Finset.univ.filter (orbitRel r.2 π)⟩ := fun m r π v hrel => by
-    let cl : ESO.Horn.Clause L (datalogArity L C k) :=
-      ⟨m.val, Relations.formula r.2 (Term.var ∘ π), [],
-        some (datalogAtomId C k m (Finset.univ.filter (orbitRel r.2 π)))⟩
-    have hcl := (mem_clauses_aux C holig k cl).mpr
-      (Or.inr (Or.inr (Or.inl ((mem_initRelClauses C holig k cl).mpr ⟨m, r, π, rfl⟩))))
-    have hguard : (Relations.formula r.2 (Term.var ∘ π)).Realize v := by
-      simp only [Relations.formula, Formula.Realize, BoundedFormula.realize_rel,
-        Term.realize_relabel, Sum.elim_inl, Function.comp_apply, Term.realize_var]
-      exact hrel
-    exact hR' cl hcl v hguard (fun _ h => nomatch h)
-  have hMeet : ∀ (m : Fin (k + 2)) (S₁ S₂ : Finset (OrbitSpace L C m.val)) (v : Fin m.val → A),
-      v ∈ R ⟨m, S₁⟩ → v ∈ R ⟨m, S₂⟩ → v ∈ R ⟨m, S₁ ∩ S₂⟩ := fun m S₁ S₂ v h1 h2 => by
-    let cl : ESO.Horn.Clause L (datalogArity L C k) :=
-      ⟨m.val, ⊤, [datalogAtomId C k m S₁, datalogAtomId C k m S₂],
-        some (datalogAtomId C k m (S₁ ∩ S₂))⟩
-    have hcl := (mem_clauses_aux C holig k cl).mpr
-      (Or.inr (Or.inr (Or.inr (Or.inl ((mem_meetClauses C holig k cl).mpr ⟨m, (S₁, S₂), rfl⟩)))))
-    exact hR' cl hcl v (Formula.realize_top.mpr True.intro) fun a ha => by
-      simp only [cl, List.mem_cons, List.not_mem_nil, or_false] at ha
-      rcases ha with rfl | rfl <;> assumption
-  have hPull : ∀ (m₁ m₂ : Fin (k + 2)) (f : Fin m₁.val → Fin m₂.val)
-      (S₁ : Finset (OrbitSpace L C m₁.val)) (v : Fin m₂.val → A),
-      v ∘ f ∈ R ⟨m₁, S₁⟩ →
-      v ∈ R ⟨m₂, Finset.univ.filter fun o => orbitComp f o ∈ S₁⟩ := fun m₁ m₂ f S₁ v hv => by
-    let cl : ESO.Horn.Clause L (datalogArity L C k) :=
-      ⟨m₂.val, ⊤, [⟨⟨m₁, S₁⟩, f⟩],
-        some (datalogAtomId C k m₂ (Finset.univ.filter fun o => orbitComp f o ∈ S₁))⟩
-    have hcl := (mem_clauses_aux C holig k cl).mpr
-      (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
-        ((mem_pullClauses C holig k cl).mpr ⟨(m₁, m₂), (f, S₁), rfl⟩))))))
-    exact hR' cl hcl v (Formula.realize_top.mpr True.intro) fun a ha => by
-      cases ha with
-      | head => exact hv
-      | tail _ h => cases h
-  have hPush : ∀ (m₁ m₂ : Fin (k + 2)) (f : Fin m₁.val → Fin m₂.val)
-      (S₂ : Finset (OrbitSpace L C m₂.val)) (v : Fin m₂.val → A),
-      v ∈ R ⟨m₂, S₂⟩ →
-      v ∘ f ∈ R ⟨m₁, S₂.image (orbitComp f)⟩ := fun m₁ m₂ f S₂ v hv => by
-    let cl : ESO.Horn.Clause L (datalogArity L C k) :=
-      ⟨m₂.val, ⊤, [datalogAtomId C k m₂ S₂],
-        some ⟨⟨m₁, S₂.image (orbitComp f)⟩, f⟩⟩
-    have hcl := (mem_clauses_aux C holig k cl).mpr
-      (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
-        ((mem_pushClauses C holig k cl).mpr ⟨(m₁, m₂), (f, S₂), rfl⟩)))))))
-    exact hR' cl hcl v (Formula.realize_top.mpr True.intro) fun a ha => by
-      cases ha with
-      | head => exact hv
-      | tail _ h => cases h
-  have hGoal : ∀ v : Fin 0 → A, v ∉ R ⟨⟨0, Nat.zero_lt_succ _⟩, ∅⟩ := fun v hv => by
-    have hcl := (mem_clauses_aux C holig k (goalClause C k)).mpr
-      (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl))))))
-    exact hR' (goalClause C k) hcl v (Formula.realize_top.mpr True.intro) fun a ha => by
-      cases ha with
-      | head => exact hv
-      | tail _ h => cases h
+  have htop {m : ℕ} (v : Fin m → A) : (⊤ : L.Formula (Fin m)).Realize v :=
+    Formula.realize_top.mpr trivial
+  -- The derived relations are closed under the rules of the program.
+  have hUniv (m : Fin (k + 2)) (v : Fin m.val → A) : v ∈ R ⟨m, Finset.univ⟩ :=
+    hR _ ((mem_clauses_aux C holig k _).mpr <| .inl <|
+      (mem_initUnivClauses C holig k _).mpr ⟨m, rfl⟩) v (htop v) nofun
+  have hRelRule (m : Fin (k + 2)) (r : Σ n, L.Relations n) (π : Fin r.1 → Fin m.val)
+      (v : Fin m.val → A) (hrel : RelMap r.2 (v ∘ π)) :
+      v ∈ R ⟨m, Finset.univ.filter (orbitRel r.2 π)⟩ :=
+    hR _ ((mem_clauses_aux C holig k _).mpr <| .inr <| .inr <| .inl <|
+      (mem_initRelClauses C holig k _).mpr ⟨m, r, π, rfl⟩) v (by
+        simp only [Relations.formula, Formula.Realize, BoundedFormula.realize_rel,
+          Term.realize_relabel, Sum.elim_inl, Function.comp_apply, Term.realize_var]
+        exact hrel) nofun
+  have hMeet (m : Fin (k + 2)) (S₁ S₂ : Finset (OrbitSpace L C m.val)) (v : Fin m.val → A)
+      (h₁ : v ∈ R ⟨m, S₁⟩) (h₂ : v ∈ R ⟨m, S₂⟩) : v ∈ R ⟨m, S₁ ∩ S₂⟩ :=
+    hR _ ((mem_clauses_aux C holig k _).mpr <| .inr <| .inr <| .inr <| .inl <|
+      (mem_meetClauses C holig k _).mpr ⟨m, (S₁, S₂), rfl⟩) v (htop v)
+      (List.forall_mem_cons.mpr ⟨h₁, List.forall_mem_singleton.mpr h₂⟩)
+  have hPull (m₁ m₂ : Fin (k + 2)) (f : Fin m₁.val → Fin m₂.val)
+      (S₁ : Finset (OrbitSpace L C m₁.val)) (v : Fin m₂.val → A) (hv : v ∘ f ∈ R ⟨m₁, S₁⟩) :
+      v ∈ R ⟨m₂, Finset.univ.filter fun o => orbitComp f o ∈ S₁⟩ :=
+    hR _ ((mem_clauses_aux C holig k _).mpr <| .inr <| .inr <| .inr <| .inr <| .inl <|
+      (mem_pullClauses C holig k _).mpr ⟨(m₁, m₂), (f, S₁), rfl⟩) v (htop v)
+      (List.forall_mem_singleton.mpr hv)
+  have hPush (m₁ m₂ : Fin (k + 2)) (f : Fin m₁.val → Fin m₂.val)
+      (S₂ : Finset (OrbitSpace L C m₂.val)) (v : Fin m₂.val → A) (hv : v ∈ R ⟨m₂, S₂⟩) :
+      v ∘ f ∈ R ⟨m₁, S₂.image (orbitComp f)⟩ :=
+    hR _ ((mem_clauses_aux C holig k _).mpr <| .inr <| .inr <| .inr <| .inr <| .inr <| .inl <|
+      (mem_pushClauses C holig k _).mpr ⟨(m₁, m₂), (f, S₂), rfl⟩) v (htop v)
+      (List.forall_mem_singleton.mpr hv)
+  have hGoal (v : Fin 0 → A) : v ∉ R ⟨⟨0, Nat.zero_lt_succ _⟩, ∅⟩ := fun hv =>
+    hR _ ((mem_clauses_aux C holig k _).mpr <| .inr <| .inr <| .inr <| .inr <| .inr <| .inr rfl)
+      v (htop v) (List.forall_mem_singleton.mpr hv)
+  -- The orbits allowed for a tuple: the least set derived for it.
   let Allowed (m : Fin (k + 2)) (v : Fin m.val → A) : Finset (OrbitSpace L C m.val) :=
     (Finset.univ.filter fun S : Finset (OrbitSpace L C m.val) => v ∈ R ⟨m, S⟩).inf id
-  have hAllowed_sub : ∀ (m : Fin (k + 2)) (v : Fin m.val → A) (S : Finset (OrbitSpace L C m.val)),
-      v ∈ R ⟨m, S⟩ → Allowed m v ⊆ S := fun m v S hS =>
+  have hAllowed_sub (m : Fin (k + 2)) (v : Fin m.val → A) (S : Finset (OrbitSpace L C m.val))
+      (hS : v ∈ R ⟨m, S⟩) : Allowed m v ⊆ S :=
     Finset.inf_le (f := id) (Finset.mem_filter.mpr ⟨Finset.mem_univ S, hS⟩)
-  have hAllowed_mem : ∀ (m : Fin (k + 2)) (v : Fin m.val → A), v ∈ R ⟨m, Allowed m v⟩ :=
-    fun m v => by
-    have hfold : ∀ (T : Finset (Finset (OrbitSpace L C m.val))),
-        (∀ S ∈ T, v ∈ R ⟨m, S⟩) → v ∈ R ⟨m, T.inf id⟩ := by
-      intro T
-      refine Finset.induction_on T (fun _ => hUniv m v) fun S T _ ih hT => ?_
-      rw [Finset.inf_insert]
-      exact hMeet m S (T.inf id) v (hT S (Finset.mem_insert_self S T))
-        (ih fun S' hS' => hT S' (Finset.mem_insert_of_mem hS'))
-    exact hfold _ fun S hS => (Finset.mem_filter.mp hS).2
-  have hAllowed_nonempty : ∀ (m : Fin (k + 2)) (v : Fin m.val → A), (Allowed m v).Nonempty := by
-    intro m v
-    rw [Finset.ne_empty_iff_nonempty.symm]
+  have hAllowed_mem (m : Fin (k + 2)) (v : Fin m.val → A) : v ∈ R ⟨m, Allowed m v⟩ :=
+    Finset.inf_induction (hUniv m v) (fun S₁ h₁ S₂ h₂ => hMeet m S₁ S₂ v h₁ h₂)
+      fun S hS => (Finset.mem_filter.mp hS).2
+  have hAllowed_nonempty (m : Fin (k + 2)) (v : Fin m.val → A) : (Allowed m v).Nonempty := by
+    rw [← Finset.ne_empty_iff_nonempty]
     intro hemp
     have hp := hPush ⟨0, Nat.zero_lt_succ _⟩ m Fin.elim0 (Allowed m v) v (hAllowed_mem m v)
     rw [hemp, Finset.image_empty] at hp
     exact hGoal (v ∘ Fin.elim0) hp
-  have hAllowed_pull : ∀ (m₁ m₂ : Fin (k + 2)) (f : Fin m₁.val → Fin m₂.val)
-      (v : Fin m₂.val → A) (o : OrbitSpace L C m₂.val),
-      o ∈ Allowed m₂ v → orbitComp f o ∈ Allowed m₁ (v ∘ f) := fun m₁ m₂ f v o ho => by
-    have hsub := hAllowed_sub m₂ v _
-      (hPull m₁ m₂ f (Allowed m₁ (v ∘ f)) v (hAllowed_mem m₁ (v ∘ f)))
-    exact (Finset.mem_filter.mp (hsub ho)).2
-  have hAllowed_push : ∀ (m₁ m₂ : Fin (k + 2)) (f : Fin m₁.val → Fin m₂.val)
-      (v : Fin m₂.val → A) (o₁ : OrbitSpace L C m₁.val),
-      o₁ ∈ Allowed m₁ (v ∘ f) → ∃ o₂ ∈ Allowed m₂ v, orbitComp f o₂ = o₁ :=
-    fun m₁ m₂ f v o₁ ho₁ => by
-      have hsub := hAllowed_sub m₁ (v ∘ f) _
-        (hPush m₁ m₂ f (Allowed m₂ v) v (hAllowed_mem m₂ v))
-      exact Finset.mem_image.mp (hsub ho₁)
+  have hAllowed_pull (m₁ m₂ : Fin (k + 2)) (f : Fin m₁.val → Fin m₂.val) (v : Fin m₂.val → A)
+      (o : OrbitSpace L C m₂.val) (ho : o ∈ Allowed m₂ v) : orbitComp f o ∈ Allowed m₁ (v ∘ f) :=
+    (Finset.mem_filter.mp (hAllowed_sub m₂ v _
+      (hPull m₁ m₂ f _ v (hAllowed_mem m₁ (v ∘ f))) ho)).2
+  -- An allowed assignment of a subtuple extends to an allowed assignment of the whole tuple.
+  have hExtend (m₁ m₂ : Fin (k + 2)) (f : Fin m₁.val → Fin m₂.val) (v : Fin m₂.val → A)
+      (c : Fin m₁.val → C) (hc : Quotient.mk _ c ∈ Allowed m₁ (v ∘ f)) :
+      ∃ c' : Fin m₂.val → C, Quotient.mk _ c' ∈ Allowed m₂ v ∧ c' ∘ f = c := by
+    obtain ⟨o, ho, hoc⟩ := Finset.mem_image.mp
+      (hAllowed_sub m₁ (v ∘ f) _ (hPush m₁ m₂ f _ v (hAllowed_mem m₂ v)) hc)
+    obtain ⟨c₀, rfl⟩ := Quotient.exists_rep o
+    obtain ⟨α, hα⟩ := Quotient.exact hoc
+    refine ⟨α ∘ c₀, ?_, hα⟩
+    rwa [← Quotient.sound (s := sameOrbitSetoid L C m₂.val) ⟨α, rfl⟩]
+  -- Glue allowed assignments of the bags of a rooted tree decomposition of width at most `k`.
   obtain ⟨N, T, hTwidth⟩ := SimpleGraph.treewidth_le_iff_exists_rooted.mp htw
-  have hbag_le : ∀ i : Fin (N + 1), (T.bag i).card < k + 2 := fun i =>
-    Nat.lt_succ_of_le (T.width_le_iff.mp hTwidth i)
-  let bagLen (i : Fin (N + 1)) : Fin (k + 2) := ⟨(T.bag i).card, hbag_le i⟩
-  let bagEnum (i : Fin (N + 1)) : Fin (bagLen i).val ≃ {a : A // a ∈ T.bag i} :=
-    (Fintype.equivFinOfCardEq (Fintype.card_coe (T.bag i))).symm
+  have hcard_lt {s : Finset A} (i : Fin (N + 1)) (hs : s ⊆ T.bag i) : s.card < k + 2 :=
+    Nat.lt_succ_of_le ((Finset.card_le_card hs).trans (T.width_le_iff.mp hTwidth i))
+  let bagLen (i : Fin (N + 1)) : Fin (k + 2) := ⟨(T.bag i).card, hcard_lt i subset_rfl⟩
+  let bagEnum (i : Fin (N + 1)) : Fin (bagLen i).val ≃ T.bag i := (T.bag i).equivFin.symm
   let bagTuple (i : Fin (N + 1)) : Fin (bagLen i).val → A := fun t => (bagEnum i t).val
-  have hloc_exists : ∀ n ≤ N + 1,
-      ∃ loc : ∀ i : Fin (N + 1), i.val < n → {a : A // a ∈ T.bag i} → C,
-        (∀ (i : Fin (N + 1)) (hi : i.val < n),
-          Quotient.mk (sameOrbitSetoid L C (bagLen i).val) (loc i hi ∘ bagEnum i) ∈
-            Allowed (bagLen i) (bagTuple i)) ∧
-        (∀ (i : Fin (N + 1)) (hi : i.val < n) (hp : (T.parent i).val < n)
-          (a : A) (hai : a ∈ T.bag i) (hap : a ∈ T.bag (T.parent i)),
-            loc i hi ⟨a, hai⟩ = loc (T.parent i) hp ⟨a, hap⟩) := by
-    intro n
-    induction n with
-    | zero =>
-      intro _
-      exact ⟨fun _ hi => absurd hi (Nat.not_lt_zero _),
-        fun _ hi => absurd hi (Nat.not_lt_zero _),
-        fun _ hi => absurd hi (Nat.not_lt_zero _)⟩
-    | succ n ih =>
-      intro hn
-      obtain ⟨locPrev, hPrevOrb, hPrevAgree⟩ := ih (Nat.le_of_succ_le hn)
-      let i₀ : Fin (N + 1) := ⟨n, hn⟩
-      have hf₀_exists : ∃ f₀ : {a : A // a ∈ T.bag i₀} → C,
-          Quotient.mk (sameOrbitSetoid L C (bagLen i₀).val) (f₀ ∘ bagEnum i₀) ∈
-            Allowed (bagLen i₀) (bagTuple i₀) ∧
-          (∀ (hp : (T.parent i₀).val < n) (a : A) (hai : a ∈ T.bag i₀)
-            (hap : a ∈ T.bag (T.parent i₀)),
-              f₀ ⟨a, hai⟩ = locPrev (T.parent i₀) hp ⟨a, hap⟩) := by
-        by_cases hzero : i₀ = 0
-        · obtain ⟨o₀, ho₀⟩ := hAllowed_nonempty (bagLen i₀) (bagTuple i₀)
-          obtain ⟨c₀, rfl⟩ := Quotient.exists_rep o₀
-          refine ⟨fun x => c₀ ((bagEnum i₀).symm x), ?_, fun hp => ?_⟩
-          · have hcomp : (fun x => c₀ ((bagEnum i₀).symm x)) ∘ bagEnum i₀ = c₀ :=
-              funext fun t => congrArg c₀ ((bagEnum i₀).symm_apply_apply t)
-            rwa [hcomp]
-          · have h0 : n = 0 := congrArg Fin.val hzero
-            have hlt0 : (T.parent i₀).val < 0 := h0 ▸ hp
-            exact False.elim (Nat.not_lt_zero _ hlt0)
-        · have hplt : (T.parent i₀).val < n := T.parent_lt i₀ hzero
-          let p := T.parent i₀
-          let I : Finset A := T.bag i₀ ∩ T.bag p
-          have hI_le : I.card < k + 2 :=
-            Nat.lt_of_le_of_lt (Finset.card_le_card Finset.inter_subset_left) (hbag_le i₀)
-          let mI : Fin (k + 2) := ⟨I.card, hI_le⟩
-          let enumI : Fin mI.val ≃ {a : A // a ∈ I} :=
-            (Fintype.equivFinOfCardEq (Fintype.card_coe I)).symm
-          let fIi : Fin mI.val → Fin (bagLen i₀).val := fun t =>
-            (bagEnum i₀).symm ⟨(enumI t).val, (Finset.mem_inter.mp (enumI t).property).1⟩
-          let fIp : Fin mI.val → Fin (bagLen p).val := fun t =>
-            (bagEnum p).symm ⟨(enumI t).val, (Finset.mem_inter.mp (enumI t).property).2⟩
-          have htuple_eq : bagTuple i₀ ∘ fIi = bagTuple p ∘ fIp := funext fun t => by
-            simp only [Function.comp_apply, bagTuple, fIi, fIp, Equiv.apply_symm_apply]
-          have hoI : orbitComp fIp (Quotient.mk (sameOrbitSetoid L C (bagLen p).val)
-              (locPrev p hplt ∘ bagEnum p)) ∈ Allowed mI (bagTuple i₀ ∘ fIi) := by
-            rw [htuple_eq]
-            exact hAllowed_pull mI (bagLen p) fIp (bagTuple p) _ (hPrevOrb p hplt)
-          obtain ⟨o_i, ho_i, horb_eq⟩ :=
-            hAllowed_push mI (bagLen i₀) fIi (bagTuple i₀) _ hoI
-          obtain ⟨c_i, rfl⟩ := Quotient.exists_rep o_i
-          have hsame : (sameOrbitSetoid L C mI.val).r (c_i ∘ fIi)
-              (locPrev p hplt ∘ bagEnum p ∘ fIp) :=
-            Quotient.exact (by simpa only [orbitComp_mk, Function.comp_assoc] using horb_eq)
-          obtain ⟨α, hα⟩ := hsame
-          let f₀ : {a : A // a ∈ T.bag i₀} → C := fun x => α (c_i ((bagEnum i₀).symm x))
-          refine ⟨f₀, ?_, fun hp a hai hap => ?_⟩
-          · have hcomp : Quotient.mk (sameOrbitSetoid L C (bagLen i₀).val) (f₀ ∘ bagEnum i₀) =
-                Quotient.mk (sameOrbitSetoid L C (bagLen i₀).val) c_i := by
-              symm
-              exact Quotient.sound ⟨α, funext fun t => by
-                simp only [Function.comp_apply, f₀, Equiv.symm_apply_apply]⟩
-            rwa [hcomp]
-          · have haI : a ∈ I := Finset.mem_inter.mpr ⟨hai, hap⟩
-            let t := enumI.symm ⟨a, haI⟩
-            have ht : (enumI t).val = a := congrArg Subtype.val (enumI.apply_symm_apply ⟨a, haI⟩)
-            have h1 := congrFun hα t
-            simp only [Function.comp_apply, fIi, fIp, Equiv.apply_symm_apply] at h1
-            have hsub1 : (⟨(enumI t).val, (Finset.mem_inter.mp (enumI t).property).1⟩ :
-                {x : A // x ∈ T.bag i₀}) = ⟨a, hai⟩ := Subtype.ext ht
-            have hsub2 : (⟨(enumI t).val, (Finset.mem_inter.mp (enumI t).property).2⟩ :
-                {x : A // x ∈ T.bag p}) = ⟨a, hap⟩ := Subtype.ext ht
-            rw [hsub1, hsub2] at h1
-            exact h1
-      obtain ⟨f₀, hf₀Orb, hf₀Agree⟩ := hf₀_exists
-      let locNew : ∀ i : Fin (N + 1), i.val < n + 1 → {a : A // a ∈ T.bag i} → C :=
-        fun i hi => if hlt : i.val < n then locPrev i hlt else
-          have heq : i = i₀ := Fin.ext (Nat.eq_of_le_of_lt_succ (Nat.not_lt.mp hlt) hi)
-          heq ▸ f₀
-      refine ⟨locNew, fun i hi => ?_, fun i hi hp a hai hap => ?_⟩
-      · by_cases hlt : i.val < n
-        · simp only [locNew, hlt, ↓reduceDIte]
-          exact hPrevOrb i hlt
-        · have heq : i = i₀ := Fin.ext (Nat.eq_of_le_of_lt_succ (Nat.not_lt.mp hlt) hi)
-          subst heq
-          have hnlt : ¬ i₀.val < n := Nat.lt_irrefl n
-          simp only [locNew, hnlt, ↓reduceDIte]
-          exact hf₀Orb
-      · by_cases hlt : i.val < n
-        · have hplt : (T.parent i).val < n := lt_of_le_of_lt (T.parent_le i) hlt
-          simp only [locNew, hlt, hplt, ↓reduceDIte]
-          exact hPrevAgree i hlt hplt a hai hap
-        · have heq : i = i₀ := Fin.ext (Nat.eq_of_le_of_lt_succ (Nat.not_lt.mp hlt) hi)
-          subst heq
-          by_cases hzero : i₀ = 0
-          · have hp0 : T.parent i₀ = i₀ := by rw [hzero, T.parent_zero]
-            revert hp hap
-            rw [hp0]
-            intro _ _
-            rfl
-          · have hplt : (T.parent i₀).val < n := T.parent_lt i₀ hzero
-            have hnlt : ¬ i₀.val < n := Nat.lt_irrefl n
-            simp only [locNew, hnlt, hplt, ↓reduceDIte]
-            exact hf₀Agree hplt a hai hap
-  obtain ⟨locAll, hAllOrb, hAllAgree⟩ := hloc_exists (N + 1) le_rfl
-  let loc (i : Fin (N + 1)) : {a : A // a ∈ T.bag i} → C := locAll i i.isLt
-  let hFun (a : A) : C := loc (T.top a) ⟨a, T.mem_bag_top a⟩
-  have hloc_eq_hFun : ∀ (i : Fin (N + 1)) (a : A) (ha : a ∈ T.bag i),
-      loc i ⟨a, ha⟩ = hFun a := fun i a ha => by
-    obtain ⟨steps, hsteps⟩ := T.exists_iterate_eq_top ha
-    have hiter : ∀ (s : ℕ), s ≤ steps →
-        ∀ (hs : a ∈ T.bag (T.parent^[s] i)),
-          loc i ⟨a, ha⟩ = loc (T.parent^[s] i) ⟨a, hs⟩ := by
-      intro s
-      induction s with
-      | zero => intro _ _; rfl
-      | succ s ih =>
-        intro hs_le hs_mem
-        have hprev_mem : a ∈ T.bag (T.parent^[s] i) :=
-          T.mem_bag_parent_iterate ha hsteps (Nat.le_of_succ_le hs_le)
-        rw [ih (Nat.le_of_succ_le hs_le) hprev_mem]
-        have hs_mem' : a ∈ T.bag (T.parent (T.parent^[s] i)) := by
-          rwa [Function.iterate_succ_apply' T.parent s i] at hs_mem
-        have hstep := hAllAgree (T.parent^[s] i) (T.parent^[s] i).isLt
-          (T.parent (T.parent^[s] i)).isLt a hprev_mem hs_mem'
-        change loc (T.parent^[s] i) ⟨a, hprev_mem⟩ =
-          loc (T.parent (T.parent^[s] i)) ⟨a, hs_mem'⟩ at hstep
-        rw [hstep]
-        clear hstep
-        revert hs_mem hs_mem'
-        rw [Function.iterate_succ_apply' T.parent s i]
-        intro _ _
-        rfl
-    have hfin := hiter steps le_rfl (hsteps ▸ T.mem_bag_top a)
-    rw [hfin]
-    change loc (T.parent^[steps] i) ⟨a, _⟩ = loc (T.top a) ⟨a, T.mem_bag_top a⟩
-    generalize_proofs hp1
-    revert hp1
-    rw [hsteps]
-    intro _
-    rfl
-  refine ⟨{ toFun := hFun, map_fun' := fun fn => isEmptyElim fn, map_rel' := fun {n} r x hx => ?_ }⟩
+  obtain ⟨g, hg⟩ := T.exists_forall_of_extend
+    (P := fun i f => Quotient.mk _ (f ∘ bagEnum i) ∈ Allowed (bagLen i) (bagTuple i))
+    (by
+      obtain ⟨o, ho⟩ := hAllowed_nonempty (bagLen 0) (bagTuple 0)
+      obtain ⟨c, rfl⟩ := Quotient.exists_rep o
+      exact ⟨c ∘ (bagEnum 0).symm, by rwa [Function.comp_assoc, Equiv.symm_comp_self,
+        Function.comp_id]⟩)
+    (fun i _ fp hfp => by
+      -- The bags of `i` and its parent `p` share the tuple enumerating `I = bag i ∩ bag p`.
+      let p := T.parent i
+      let I := T.bag i ∩ T.bag p
+      let mI : Fin (k + 2) := ⟨I.card, hcard_lt i Finset.inter_subset_left⟩
+      let enumI : Fin mI.val ≃ I := I.equivFin.symm
+      let fIi : Fin mI.val → Fin (bagLen i).val := fun t =>
+        (bagEnum i).symm ⟨(enumI t).val, (Finset.mem_inter.mp (enumI t).property).1⟩
+      let fIp : Fin mI.val → Fin (bagLen p).val := fun t =>
+        (bagEnum p).symm ⟨(enumI t).val, (Finset.mem_inter.mp (enumI t).property).2⟩
+      have htuple : bagTuple i ∘ fIi = bagTuple p ∘ fIp := funext fun t => by
+        simp only [Function.comp_apply, bagTuple, fIi, fIp, Equiv.apply_symm_apply]
+      have hc := hAllowed_pull mI (bagLen p) fIp (bagTuple p) _ hfp
+      rw [← htuple] at hc
+      obtain ⟨c', hc', hc'f⟩ := hExtend mI (bagLen i) fIi (bagTuple i) _ hc
+      refine ⟨c' ∘ (bagEnum i).symm, by rwa [Function.comp_assoc, Equiv.symm_comp_self,
+        Function.comp_id], fun a hai hap => ?_⟩
+      have h := congrFun hc'f (enumI.symm ⟨a, Finset.mem_inter.mpr ⟨hai, hap⟩⟩)
+      simpa only [Function.comp_apply, fIi, fIp, p, Equiv.apply_symm_apply] using h)
+  -- Every relation tuple of `A` is a clique of the Gaifman graph, hence lies in a single bag.
+  refine ⟨{ toFun := g, map_fun' := fun fn => isEmptyElim fn, map_rel' := fun {n} r x hx => ?_ }⟩
   let K : Finset A := Finset.univ.image x
   have hKclique : (FO.Locality.gaifmanGraph L A).IsClique (K : Set A) := by
     intro u hu v hv huv
@@ -723,21 +564,13 @@ theorem canonicalDatalog_complete_of_treewidth_le (C : Type) [L.Structure C]
     obtain ⟨t₂, _, rfl⟩ := hv
     exact FO.Locality.gaifmanGraph_adj.mpr ⟨huv, n, r, x, hx, ⟨t₁, rfl⟩, ⟨t₂, rfl⟩⟩
   obtain ⟨i, hiK⟩ := T.exists_subset_bag_of_isClique hKclique
-  have hx_mem : ∀ t : Fin n, x t ∈ T.bag i := fun t =>
-    hiK (Finset.mem_image.mpr ⟨t, Finset.mem_univ t, rfl⟩)
+  have hx_mem (t : Fin n) : x t ∈ T.bag i := hiK (Finset.mem_image_of_mem x (Finset.mem_univ t))
   let π : Fin n → Fin (bagLen i).val := fun t => (bagEnum i).symm ⟨x t, hx_mem t⟩
-  have hcomp_x : bagTuple i ∘ π = x := funext fun t => by
-    simp only [Function.comp_apply, bagTuple, π, Equiv.apply_symm_apply]
-  have hsub := hAllowed_sub (bagLen i) (bagTuple i) _
-    (hRelRule (bagLen i) ⟨n, r⟩ π (bagTuple i) (by rwa [hcomp_x]))
-  have horb_rel : orbitRel r π
-      (Quotient.mk (sameOrbitSetoid L C (bagLen i).val) (loc i ∘ bagEnum i)) :=
-    (Finset.mem_filter.mp (hsub (hAllOrb i i.isLt))).2
-  have hrel_loc : RelMap r ((loc i ∘ bagEnum i) ∘ π) := horb_rel
-  have hfun_eq : (loc i ∘ bagEnum i) ∘ π = hFun ∘ x := funext fun t => by
-    simp only [Function.comp_apply, π, Equiv.apply_symm_apply]
-    exact hloc_eq_hFun i (x t) (hx_mem t)
-  rwa [hfun_eq] at hrel_loc
+  have hsub := hAllowed_sub (bagLen i) (bagTuple i) _ (hRelRule (bagLen i) ⟨n, r⟩ π (bagTuple i)
+    (by simpa only [Function.comp_def, bagTuple, π, Equiv.apply_symm_apply] using hx))
+  have hrel : RelMap r (((fun a : T.bag i => g a) ∘ bagEnum i) ∘ π) :=
+    (Finset.mem_filter.mp (hsub (hg i))).2
+  simpa only [Function.comp_def, π, Equiv.apply_symm_apply] using hrel
 
 /-- Core-treewidth characterization: if a finite `L`-structure `A` is homomorphically equivalent to
 a finite `L`-structure `A'` of treewidth at most `k`, then `canonicalDatalog C holig k` holds in `A`

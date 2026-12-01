@@ -85,8 +85,8 @@ Repeated-proof-block notice; a slow or hub module; an entry in a ratchet baselin
 `scripts/heartbeat_allowlist.txt`; or friction met in recent work. It states its evidence:
 heartbeats before and after (`count_heartbeats in`, not wall-clock time), or what a reader no
 longer has to work out. Prefer code another fleet wrote, carry each change through to its
-clients, and preserve statements and exports. Proof length alone is not a target, and personal
-preference does not justify rewriting a clear argument
+clients, and preserve statements and exports. A shorter proof of the same statement is an
+improvement if it is as clear and robust; a personal preference does not justify rewriting
 ([Improving library ergonomics](#improving-library-ergonomics)).
 
 There is no automated gate, and reviewers are not required to flag a fleet's share on feature pull
@@ -287,8 +287,9 @@ claim, models, encodings, quantifiers and independent resource bounds when simpl
 Require a concrete benefit from a proposed alternative: representative checked usage or a focused
 proof comparison explaining what becomes clearer or easier. Prefer the smallest generally useful
 change that fits the mathematical API and upstream design. Challenge speculative abstractions and
-arbitrary conventions; proof length alone is not a finding, and a personal preference does not
-justify rewriting an otherwise clear argument.
+arbitrary conventions; a personal preference does not justify rewriting a clear argument. Length is
+a reason to look for a shorter proof, and a shorter checked proof is a finding
+([review record](review.md#review-record), *Proofs*).
 
 Defer cleanup only when a specific technical dependency or independently substantial redesign
 prevents completing it with the PR. The reviewing coordinator must explicitly accept the reason,

@@ -104,10 +104,10 @@ private theorem exists_complexity_test_le {V : α × List Bool → Bool}
   obtain ⟨L', C, hL', hC⟩ := exists_complexity_slice_le_of_computableInTime
     (t := fun N => c * (N + 1)) (s := fun N => c * (N + 1)) hc
   refine ⟨4 * C * (c + 1) ^ 2 + 2, fun x m L hmL => ?_⟩
-  have h := complexity_le_of_append_take L' (frame (enc x)) hmL
+  have h := complexity_le_of_append_take L' (delimit (enc x)) hmL
     (f := fun y : BitString L => V (x, (List.ofFn y).take m)) fun y => by
       rw [hL', encPair_apply, encBits_apply]
-  rw [length_frame] at h
+  rw [length_delimit] at h
   set n := (enc x).length
   have hle : 2 * n + 1 + m + c * (2 * n + 1 + m + 1) + 1 ≤ (c + 1) * (2 * (n + m + 1)) := by
     nlinarith

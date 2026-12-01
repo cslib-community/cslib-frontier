@@ -157,10 +157,10 @@ private theorem encDeclaredCNF_ne_malformed :
   cases n with
   | zero =>
     have hc := congrArg List.head? h
-    simp [Turing.MultiTapeTM.frame] at hc
+    simp [Cslib.Encoding.delimit] at hc
   | succ k =>
     have htail := congrArg (List.getD · 1 true) h
-    simp [Turing.MultiTapeTM.frame, List.replicate_succ] at htail
+    simp [Cslib.Encoding.delimit, List.replicate_succ] at htail
 
 example : declaredCNFDecoder.decode (encDeclaredCNF goodDeclared) = goodDeclared :=
   declaredCNFDecoder_decode_enc goodDeclared

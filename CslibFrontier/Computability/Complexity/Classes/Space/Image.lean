@@ -51,10 +51,10 @@ theorem bounded_image_mem_PSPACE {L : Set (List Bool)} {f : List Bool → List B
   simp only [Set.mem_image, Set.mem_ofPred_eq, Set.mem_inter_iff]
   refine ⟨?_, fun ⟨w, _, hw, he⟩ => ⟨undelimit w, hw, he⟩⟩
   rintro ⟨w, hw, rfl⟩
-  refine ⟨frame w ++ List.replicate (2 * bound (f w) - 2 * w.length) false, ?_,
+  refine ⟨delimit w ++ List.replicate (2 * bound (f w) - 2 * w.length) false, ?_,
     by simpa only [undelimit_delimit_append] using hw, by simp only [undelimit_delimit_append]⟩
   have := hbalance w hw
-  simp only [List.length_append, length_frame, List.length_replicate]
+  simp only [List.length_append, length_delimit, List.length_replicate]
   omega
 
 end Cslib.Complexity

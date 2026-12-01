@@ -65,7 +65,7 @@ private theorem computableInPolyTime_cascadeOracleValid {width hops : ℕ → �
   have hLength := ComputableInPolyTime.length_bits.comp (.snd encUnary encBits)
   have hBlockWidth := hWidth.comp (.fst encUnary encBits)
   have hCap := (hHops.comp (.fst encUnary encBits)).unary_add' (.const 1)
-  exact ((hLength.unary_mod' hBlockWidth).unary_beq' (.const 0)).bool_and'
+  exact ((hLength.unary_mod' hBlockWidth).unary_beq (.const 0)).bool_and'
     (hLength.unary_le' (hCap.unary_mul' hBlockWidth))
 
 private theorem cascadeOracleValid_spec {width hops : ℕ → ℕ} {n : ℕ} {word : List Bool}

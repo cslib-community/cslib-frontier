@@ -125,7 +125,7 @@ theorem run_initializing (δ : Bool × Bool → Bool) (p : Runtime.Input) {t : �
 theorem read_loaded (δ : Bool × Bool → Bool) (p : Runtime.Input) (k : ℕ) (a : Bool) :
     (machine δ).read (Runtime.encInput p) ⟨loaded p, k, a⟩ =
       p.original[k % width p.data]? := by
-  change (frame (encData p.data) ++ p.original)[(machine δ).query ⟨loaded p, k, a⟩]? = _
+  change (delimit (encData p.data) ++ p.original)[(machine δ).query ⟨loaded p, k, a⟩]? = _
   simp only [machine, loaded, Runtime.machine, Option.isSome_some, ↓reduceIte, address, data,
     List.reverse_reverse, Runtime.decode_encData]
   rw [List.getElem?_append_right (by simp)]

@@ -42,7 +42,7 @@ Exercises:
 
 namespace CslibFrontierTests.WordRAMSuccinctDictionary
 
-open Cslib Cslib.WordRAM Cslib.Probability
+open Cslib Cslib.WordRAM Cslib.WordRAM.Realization Cslib.Probability
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.WordRAM Cslib.DataStructure.WordRAM.Randomized
 open Cslib.DataStructure.HashFamily.WordRAM
@@ -365,5 +365,23 @@ theorem nonvacuous_seq_expected_amortized_multi :
     sampleDictOps hx₀ hfr₀ (fun _ _ => rfl) validHistory_sampleDictOps_multi
   rcases hmain with ⟨ν₀, ν_final, T_ops, hinit, hsteps, _, hrep, hamort⟩
   exact ⟨ν₀, ν_final, T_ops, hinit, hsteps, hrep, hamort⟩
+
+/-! ## 6. Encoding-preservation witnesses for Feistel-dispatched argument records -/
+
+theorem hashKeyArgsWords_eq_tuple (base key hashVal : ℕ) :
+    hashKeyArgsWords ⟨base, key, hashVal⟩ =
+      WordEncoding.encode (α := (ℕ × ℕ) × ℕ) ((base, key), hashVal) := rfl
+
+theorem hashInsertArgsWords_eq_tuple (base key val hashVal : ℕ) :
+    hashInsertArgsWords ⟨base, key, val, hashVal⟩ =
+      WordEncoding.encode (α := ((ℕ × ℕ) × ℕ) × ℕ) (((base, key), val), hashVal) := rfl
+
+theorem deleteFinishHashArgsWords_eq_tuple
+    (base key hashVal found delIdx delPhys lastHashVal : ℕ) :
+    deleteFinishHashArgsWords ⟨base, key, hashVal, found, delIdx, delPhys, lastHashVal⟩ =
+      WordEncoding.encode (α := (((ℕ × ℕ) × ℕ) × ((ℕ × ℕ) × ℕ)) × ℕ)
+        ((((base, key), hashVal), ((found, delIdx), delPhys)), lastHashVal) := by
+  funext i
+  fin_cases i <;> rfl
 
 end CslibFrontierTests.WordRAMSuccinctDictionary
