@@ -169,6 +169,12 @@ From the repository root, check it with
 These are finite probability bounds; they assert no machine uniformity, running time,
 or Exercise 8.44 concentration endpoint.
 
+## Chordal graphs
+
+Import `CslibFrontier.Foundations.Combinatorics.SimpleGraph.Chordal` ([source](../../CslibFrontier/Foundations/Combinatorics/SimpleGraph/Chordal.lean)). `SimpleGraph.IsChordal G` says that every `G.Walk v v` which is an `IsCycle` and has length at least four fails `IsChordless`: it has a chord ([Golumbic][golumbic04]). The predicate applies to finite and infinite graphs and reuses Mathlib's walk notions.
+
+`IsChordal.of_embedding` transfers chordality to a graph with an induced embedding into `G`. `IsChordal.induce` restricts it to `G.induce s` for any vertex subset `s`. `Iso.isChordal_iff` transfers it across graph isomorphisms. The [checked examples](../../CslibFrontierTests/Chordal.lean) exhibit a chordless four-cycle, prove it is not chordal, and prove that a triangle and its induced subgraphs are chordal.
+
 ## Continuous metric graphs
 
 Import `CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Basic` ([Basic.lean](../../CslibFrontier/Foundations/Combinatorics/SimpleGraph/MetricGraph/Basic.lean)), along with [Geodesic.lean](../../CslibFrontier/Foundations/Combinatorics/SimpleGraph/MetricGraph/Geodesic.lean), [Maps.lean](../../CslibFrontier/Foundations/Combinatorics/SimpleGraph/MetricGraph/Maps.lean), [Subdivision.lean](../../CslibFrontier/Foundations/Combinatorics/SimpleGraph/MetricGraph/Subdivision.lean), [Realization.lean](../../CslibFrontier/Foundations/Combinatorics/SimpleGraph/MetricGraph/Realization.lean), [NearVertex.lean](../../CslibFrontier/Foundations/Combinatorics/SimpleGraph/MetricGraph/NearVertex.lean) and [Bipartite.lean](../../CslibFrontier/Foundations/Combinatorics/SimpleGraph/MetricGraph/Bipartite.lean). Public declarations live in `SimpleGraph` and `SimpleGraph.MetricGraph`.
@@ -254,3 +260,5 @@ Limitations:
 [vww18]: ../sources.md#vww18
 [tutte48]: ../sources.md#tutte48
 [vanaardenneehrenfestdebruijn51]: ../sources.md#vanaardenneehrenfestdebruijn51
+
+[golumbic04]: ../sources.md#golumbic04

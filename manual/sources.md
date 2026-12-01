@@ -2650,6 +2650,15 @@ Printed page numbers run continuously across the four files.
 Read on 2026-11-15: Definitions 2.2.1 (strong one-way functions, p. 29), 2.2.6 (non-uniformly one-way functions, with the remark that follows it, p. 36) and 2.5.1 (hard-core predicates, p. 54); Definitions 3.2.2 (polynomial-time indistinguishability, p. 78) and 3.3.2 (pseudorandom generators, p. 85), the description of one-way permutations as length-preserving one-to-one one-way functions in Section 3.4.1 (p. 91), and the definition of indistinguishability by polynomial-size circuits in Exercise 8 of Chapter 3 (p. 121); Definition 4.2.6 (generalized interactive proofs with a soundness bound, p. 136), the remark that probabilistic polynomial time means a strict bound on the running time (p. 145), and Definition 4.3.8 (auxiliary-input zero knowledge, with the discussion of its clocks that follows it, pp. 151–152).
 The published volume was not inspected, so its numbering is not claimed to match the draft's.
 
+<a id="golumbic04"></a>
+## golumbic04
+
+Martin Charles Golumbic.
+*Algorithmic Graph Theory and Perfect Graphs*, second edition.
+Annals of Discrete Mathematics 57, Elsevier, 2004.
+The definition for Chordal Graphs (also called Triangulated Graphs in the book) is given on page 281.
+The chordal-graph module cites it as a reference for the definition of chordality.
+
 <a id="gomoryhu61"></a>
 ## gomoryhu61
 
