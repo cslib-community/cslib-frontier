@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.Resolution.LRAT
+public import CslibFrontier.Logics.Propositional.CNF.LRATRat
 public import CslibFrontier.Logics.Propositional.CNF.UnitPropagation
+public import CslibFrontier.Foundations.Data.List.EraseDups
 
 /-! # A DPLL solver with LRAT certificates
 
@@ -36,13 +38,15 @@ structural on a bound on the number of open variables, which provably never runs
 always ends with an outcome; there is no `partial`. The kernel can run it, so `decide` evaluates the
 solver on small formulas.
 
-From the empty partial assignment, a derivation is a refutation, which compiles to an LRAT
-certificate (`Cslib.Logic.PL.CNF.Derivation.toLRAT`). `Cslib.Algorithms.Lean.DPLL.solve` returns a
-model or a certificate. Models are models (`Cslib.Algorithms.Lean.DPLL.solve_sat`), certificates
-are accepted by `Cslib.Logic.PL.CNF.checkLRAT` (`Cslib.Algorithms.Lean.DPLL.solve_unsat`), and so
-the solver answers `sat` exactly on satisfiable formulas
-(`Cslib.Algorithms.Lean.DPLL.isSat_solve_iff`). As a corollary, every unsatisfiable formula has a
-certificate that the checker accepts (`Cslib.Algorithms.Lean.DPLL.exists_checkLRAT_iff`).
+From the empty partial assignment, a derivation is a refutation, which compiles to a RUP-only
+LRAT (LRUP) certificate (`Cslib.Logic.PL.CNF.Derivation.toLRAT`).
+`Cslib.Algorithms.Lean.DPLL.solve` returns a model or a certificate. Models are models
+(`Cslib.Algorithms.Lean.DPLL.solve_sat`), certificates are accepted by
+`Cslib.Logic.PL.CNF.checkLRUP` (`Cslib.Algorithms.Lean.DPLL.solve_unsat`), and so the solver
+answers `sat` exactly on satisfiable formulas (`Cslib.Algorithms.Lean.DPLL.isSat_solve_iff`). As a
+corollary, every unsatisfiable formula has a RUP-only certificate that `checkLRUP` accepts
+(`Cslib.Algorithms.Lean.DPLL.exists_checkLRUP_iff`), and therefore one that full LRAT
+`checkLRATRat` accepts (`Cslib.Algorithms.Lean.DPLL.exists_checkLRATRat_iff`).
 
 This solver learns no clauses: a certificate has one step per resolution of the search tree, which
 can be exponentially longer than what clause learning needs.
@@ -50,15 +54,19 @@ can be exponentially longer than what clause learning needs.
 ## Main definitions
 
 * `Cslib.Algorithms.Lean.DPLL.search`: the search from a partial assignment.
-* `Cslib.Algorithms.Lean.DPLL.solve`: a model or an LRAT certificate.
+* `Cslib.Algorithms.Lean.DPLL.solve`: a model or an LRUP (RUP-only LRAT) certificate.
 
 ## Main results
 
 * `Cslib.Algorithms.Lean.DPLL.solve_sat`, `Cslib.Algorithms.Lean.DPLL.solve_unsat`: both answers
   are correct.
+* `Cslib.Algorithms.Lean.DPLL.Result.isSat_iff`: an answer whose model satisfies the formula and
+  whose certificate `CNF.checkLRUP` accepts decides satisfiability.
 * `Cslib.Algorithms.Lean.DPLL.isSat_solve_iff`: the solver decides satisfiability.
 * `Cslib.Algorithms.Lean.DPLL.OpenVars.fresh`: the search branches only on unassigned variables.
-* `Cslib.Algorithms.Lean.DPLL.exists_checkLRAT_iff`: the checker is complete.
+* `Cslib.Algorithms.Lean.DPLL.exists_checkLRUP_iff`: the LRUP (RUP-only LRAT) checker is complete.
+* `Cslib.Algorithms.Lean.DPLL.exists_checkLRATRat_iff`: so is the full LRAT checker with RAT
+  steps.
 
 ## References
 
@@ -196,7 +204,7 @@ theorem OpenVars.erase {φ : CNF ℕ} {π : List (Literal ℕ)} {vs : List ℕ}
 theorem OpenVars.fresh {φ : CNF ℕ} {π : List (Literal ℕ)} {x : ℕ} {xs : List ℕ}
     (h : OpenVars φ π (x :: xs)) {v : ℕ} {b : Bool} (hl : (branchLiteral φ π x xs).val = (v, b)) :
     (v, true) ∉ π ∧ (v, false) ∉ π := by
-  have := (branchLiteral φ π x xs).2
+  have := (branchLiteral φ π x xs).property
   rw [hl] at this
   exact h.unassigned v this
 
@@ -238,10 +246,11 @@ def search (φ : CNF ℕ) : (fuel : ℕ) → (π : List (Literal ℕ)) → (vs :
               else .unsat c₁ d₁ fun l hl =>
                 Literal.negate_mem_of_mem_cons (h₁ l hl) (by rintro rfl; exact hc₁ hl)
 
-/-- The search from the empty partial assignment, with the variables of the formula open. -/
+/-- The search from the empty partial assignment, with the variables of the formula open, in the
+order of their first occurrences. -/
 def dpll (φ : CNF ℕ) : Outcome φ [] :=
-  search φ φ.vars.dedup.length [] φ.vars.dedup
-    ⟨fun _ hx => .inl (List.mem_dedup.2 hx), by simp, List.nodup_dedup _⟩ le_rfl
+  search φ φ.vars.eraseDups.length [] φ.vars.eraseDups
+    ⟨fun _ hx => .inl (List.mem_eraseDups.2 hx), by simp, List.nodup_eraseDups _⟩ le_rfl
 
 /-! ### The solver -/
 
@@ -257,6 +266,19 @@ def Result.isSat : Result → Bool
   | .sat _ => true
   | .unsat _ => false
 
+/-- **A sound answer decides satisfiability**: if a model in the answer satisfies `φ` and a
+certificate in it is accepted by `CNF.checkLRUP` on `φ`, the answer is a model exactly when `φ` is
+satisfiable. -/
+theorem Result.isSat_iff {φ : CNF ℕ} {r : Result}
+    (hsat : ∀ σ, r = .sat σ → φ.eval σ = true)
+    (hunsat : ∀ cert, r = .unsat cert → φ.checkLRUP cert = true) :
+    r.isSat = true ↔ φ.Satisfiable := by
+  cases r with
+  | sat σ => exact ⟨fun _ => ⟨σ, hsat σ rfl⟩, fun _ => rfl⟩
+  | unsat cert =>
+    exact ⟨fun h => absurd h Bool.false_ne_true,
+      fun h => absurd h (not_satisfiable_of_checkLRUP (hunsat cert rfl))⟩
+
 /-- A derivation of a clause falsified by the empty partial assignment derives the empty
 clause. -/
 def refutationOf {φ : CNF ℕ} : (c : Clause ℕ) → φ.Derivation c →
@@ -264,7 +286,8 @@ def refutationOf {φ : CNF ℕ} : (c : Clause ℕ) → φ.Derivation c →
   | [], d, _ => d
   | l :: _, _, h => absurd (h l List.mem_cons_self) List.not_mem_nil
 
-/-- **The DPLL solver**: a model, or the LRAT certificate of the refutation found by the search. -/
+/-- **The DPLL solver**: a model, or the RUP-only LRAT (LRUP) certificate of the refutation found
+by the search. -/
 def solve (φ : CNF ℕ) : Result :=
   match dpll φ with
   | .sat σ _ => .sat σ
@@ -279,35 +302,35 @@ theorem solve_sat {φ : CNF ℕ} {σ : ℕ → Bool} (h : solve φ = .sat σ) : 
     exact hσ
   · cases h
 
-/-- **The certificates returned by the solver are accepted by the LRAT checker.** -/
+/-- **The certificates returned by the solver are accepted by the LRUP (RUP-only LRAT) checker.** -/
 theorem solve_unsat {φ : CNF ℕ} {cert : Array LRAT.IntAction} (h : solve φ = .unsat cert) :
-    φ.checkLRAT cert = true := by
+    φ.checkLRUP cert = true := by
   unfold solve at h
   split at h
   · cases h
   · rename_i c d hc _
     cases h
-    exact (refutationOf c d hc).checkLRAT_toLRAT
+    exact (refutationOf c d hc).checkLRUP_toLRAT
 
 /-- **The solver decides satisfiability.** -/
-theorem isSat_solve_iff (φ : CNF ℕ) : (solve φ).isSat = true ↔ φ.Satisfiable := by
-  constructor
-  · intro h
-    cases hs : solve φ with
-    | sat σ => exact ⟨σ, solve_sat hs⟩
-    | unsat cert => simp [hs, Result.isSat] at h
-  · intro h
-    cases hs : solve φ with
-    | sat σ => rfl
-    | unsat cert => exact absurd h (not_satisfiable_of_checkLRAT (solve_unsat hs))
+theorem isSat_solve_iff (φ : CNF ℕ) : (solve φ).isSat = true ↔ φ.Satisfiable :=
+  Result.isSat_iff (fun _ => solve_sat) (fun _ => solve_unsat)
 
-/-- **The LRAT checker is complete**: a formula has a certificate that the checker accepts exactly
-when it is unsatisfiable. -/
-theorem exists_checkLRAT_iff (φ : CNF ℕ) :
-    (∃ cert, φ.checkLRAT cert = true) ↔ ¬ φ.Satisfiable := by
-  refine ⟨fun ⟨_, h⟩ => not_satisfiable_of_checkLRAT h, fun h => ?_⟩
+/-- **The LRUP (RUP-only LRAT) checker is complete**: a formula has a RUP-only certificate that
+`CNF.checkLRUP` accepts exactly when it is unsatisfiable. -/
+theorem exists_checkLRUP_iff (φ : CNF ℕ) :
+    (∃ cert, φ.checkLRUP cert = true) ↔ ¬ φ.Satisfiable := by
+  refine ⟨fun ⟨_, h⟩ => not_satisfiable_of_checkLRUP h, fun h => ?_⟩
   cases hs : solve φ with
   | sat σ => exact absurd ⟨σ, solve_sat hs⟩ h
   | unsat cert => exact ⟨cert, solve_unsat hs⟩
+
+/-- **The full LRAT checker with RAT steps is complete**: a formula has a certificate that it
+accepts exactly when it is unsatisfiable. -/
+theorem exists_checkLRATRat_iff (φ : CNF ℕ) :
+    (∃ cert, φ.checkLRATRat cert = true) ↔ ¬ φ.Satisfiable :=
+  ⟨fun ⟨_, h⟩ => not_satisfiable_of_checkLRATRat h, fun h =>
+    let ⟨cert, hc⟩ := (exists_checkLRUP_iff φ).2 h
+    ⟨cert, checkLRATRat_of_checkLRUP hc⟩⟩
 
 end Cslib.Algorithms.Lean.DPLL

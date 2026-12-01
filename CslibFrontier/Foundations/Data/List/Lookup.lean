@@ -37,9 +37,13 @@ import Mathlib.Data.List.OfFn
   `ys.length = xs.length`.
 * `List.find?_range_getD_eq_sInf`: the least index below `m` passing a test, or `m`, as a search
   over a range.
+* `List.find?_range_getD_le`, `List.find?_range_succ_getD`: a first hit below `N` (or `N`) is at
+  most `N`, and the first hit below `k + 1` from the first hit below `k`.
 * `List.lookup_map_snd`, `List.lookup_map_of_injective`: mapping stored values, and re-encoding
   keys injectively, commute with `List.lookup`.
 * `List.lookup_eq_map_find?`: `List.lookup` is the value of the first entry with a matching key.
+* `List.lookup_cons_eq_ite`, `List.lookup_filter_not_contains`: looking up in an association list
+  extended by an entry, or with the entries of some keys removed.
 -/
 
 public section
@@ -152,6 +156,25 @@ theorem List.map_getD_zipIdx {α β : Type*} (xs : List α) (ys : List β) (fall
     simp only [List.getElem_map, List.getElem_zipIdx, Nat.zero_add]
     rw [List.getD_eq_getElem _ _ hj]
 
+/-- A first hit below `N`, or `N` when there is none, is at most `N`. -/
+theorem List.find?_range_getD_le (N : ℕ) (p : ℕ → Bool) :
+    ((List.range N).find? p).getD N ≤ N := by
+  cases h : (List.range N).find? p with
+  | none => simp
+  | some u => exact (List.mem_range.1 (List.mem_of_find?_eq_some h)).le
+
+/-- The first hit below `k + 1` (or the bound `N`) from the first hit below `k`. -/
+theorem List.find?_range_succ_getD (p : ℕ → Bool) {k N : ℕ} (hk : k < N) :
+    ((List.range (k + 1)).find? p).getD N =
+      if p k && (((List.range k).find? p).getD N == N) then k
+      else ((List.range k).find? p).getD N := by
+  rw [List.range_succ, List.find?_append]
+  cases h : (List.range k).find? p with
+  | none => cases hp : p k <;> simp [hp]
+  | some j =>
+    have hj : j < k := List.mem_range.1 (List.mem_of_find?_eq_some h)
+    simp [show j ≠ N by omega]
+
 /-- The least index below `m` passing a test, or `m`, as a search over `List.range m`. -/
 theorem List.find?_range_getD_eq_sInf (m : ℕ) (p : ℕ → Bool) :
     ((List.range m).find? p).getD m = sInf {i | i = m ∨ p i = true} := by
@@ -208,3 +231,32 @@ theorem List.lookup_eq_map_find? {α β : Type*} [BEq α] (k : α) (l : List (α
   simp only [List.lookup_eq_findSome?, List.find?_eq_findSome?_guard, List.map_findSome?]
   congr 1 with e : 1
   cases h : k == e.1 <;> simp [Option.guard, h]
+
+/-- Looking up in an association list extended by an entry. -/
+theorem List.lookup_cons_eq_ite {α β : Type*} [BEq α] [LawfulBEq α] [DecidableEq α] (k a : α)
+    (b : β) (l : List (α × β)) :
+    ((k, b) :: l).lookup a = if a = k then some b else l.lookup a := by
+  by_cases h : a = k
+  · subst h
+    simp
+  · simp [List.lookup_cons, h, beq_eq_false_iff_ne.mpr h]
+
+/-- Looking up in an association list with the entries of the keys `ks` removed. -/
+theorem List.lookup_filter_not_contains {α β : Type*} [BEq α] [LawfulBEq α] (l : List (α × β))
+    (ks : List α) (a : α) :
+    (l.filter fun e => !ks.contains e.1).lookup a = if ks.contains a then none else l.lookup a := by
+  induction l with
+  | nil => simp
+  | cons e l ih =>
+    rcases e with ⟨k, b⟩
+    by_cases hk : k ∈ ks
+    · rw [List.filter_cons_of_neg (by simpa using hk), ih]
+      by_cases h : a = k
+      · subst h
+        simp [hk]
+      · simp [List.lookup_cons, beq_eq_false_iff_ne.mpr h]
+    · rw [List.filter_cons_of_pos (by simpa using hk), List.lookup_cons, List.lookup_cons, ih]
+      by_cases h : a = k
+      · subst h
+        simp [hk]
+      · simp [beq_eq_false_iff_ne.mpr h]
