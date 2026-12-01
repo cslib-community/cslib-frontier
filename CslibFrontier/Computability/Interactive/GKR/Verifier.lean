@@ -19,6 +19,7 @@ public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -28,6 +29,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
@@ -39,6 +41,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Nat.Prime.Basic
 public import Mathlib.Algebra.Field.ZMod
 
@@ -436,44 +439,13 @@ private lemma bitsBinaryValue_mod_pt {γ : Type} {encIn : γ ↪ List Bool}
 private lemma elemWidth_pt {γ : Type} {encIn : γ ↪ List Bool} {p : γ → ℕ}
     (hp : ComputableInPolyTime p encIn encNat) :
     ComputableInPolyTime (fun x => elemWidth (p x)) encIn encUnary := by
-  unfold elemWidth
-  have hlog : ComputableInPolyTime (fun x => Nat.log 2 (p x)) encIn encUnary :=
-    binary_log_two.comp hp
-  exact hlog.unary_add' (const 1)
+  unfold elemWidth; polytime
 
 private lemma polyLimit_pt {γ : Type} {encIn : γ ↪ List Bool} {p D : γ → ℕ}
     (hp : ComputableInPolyTime p encIn encNat)
     (hD : ComputableInPolyTime D encIn encUnary) :
     ComputableInPolyTime (fun x => polyLimit (p x) (D x)) encIn encUnary := by
-  unfold polyLimit
-  have h1 := hD.unary_add' (const 1)
-  have hw := elemWidth_pt hp
-  exact unary_mul.comp (h1.prod hw)
-
-private lemma unary_sum_pt : ComputableInPolyTime List.sum (encList encUnary) encUnary := by
-  have hfold := foldl' (encA := encUnary) (encL := encList encUnary) (encB := encUnary)
-    (list := fun l => l) (init := fun _ => 0) (step := (· + ·))
-    id' (const 0) unary_add
-    (B := fun l => (encList encUnary l).length) .self fun l i _ => by
-      have htake : ((l.take i).foldl (· + ·) 0) = (l.take i).sum :=
-        (List.sum_eq_foldl_nat (xs := l.take i)).symm
-      rw [htake]
-      simp only [encUnary_apply, List.length_replicate]
-      have hsub : (l.take i).sum ≤ l.sum := by
-        calc (l.take i).sum ≤ (l.take i).sum + (l.drop i).sum := Nat.le_add_right _ _
-          _ = ((l.take i) ++ l.drop i).sum := (List.sum_append).symm
-          _ = l.sum := by rw [List.take_append_drop]
-      have hlen : ∀ xs : List ℕ, xs.sum ≤ (encList encUnary xs).length := by
-        intro xs
-        rw [length_encList]
-        induction xs with
-        | nil => simp
-        | cons a xs ih =>
-          rw [List.sum_cons, List.map_cons, List.sum_cons]
-          have ha : (encUnary a).length = a := by simp [encUnary_apply]
-          omega
-      exact hsub.trans (hlen l)
-  simpa only [← List.sum_eq_foldl_nat, id_eq] using hfold
+  unfold polyLimit elemWidth; polytime
 
 private lemma challengeCount_pt {I : Type} {encI : I ↪ List Bool}
     (F : UniformGKRFamily I encI) :
@@ -481,13 +453,9 @@ private lemma challengeCount_pt {I : Type} {encI : I ↪ List Bool}
   unfold challengeCount
   have hd := F.uniform.depth_polyTime
   have hw := F.uniform.width_polyTime
-  have hwd := hw.comp (id'.prod hd)
-  have hrng : ComputableInPolyTime (fun ι => List.range (F.circuit ι).depth)
-      encI (encList encUnary) := range.comp hd
-  have hterm : ComputableInPolyTime (fun q : I × ℕ => 2 * (F.circuit q.1).width q.2 + 1)
-      (encProd encI encUnary) encUnary :=
-    ((const 2).unary_mul' hw).unary_add' (const 1)
-  exact hwd.unary_add' (unary_sum_pt.comp (mapWith hterm id' hrng))
+  exact (hw.comp (id'.prod hd)).unary_add'
+    (unary_sum.comp (mapWith (f := fun q : I × ℕ => 2 * (F.circuit q.1).width q.2 + 1)
+      (by polytime) id' (range.comp hd)))
 
 private lemma layerCost_pt {I : Type} {encI : I ↪ List Bool}
     (F : UniformGKRFamily I encI) :
@@ -495,28 +463,20 @@ private lemma layerCost_pt {I : Type} {encI : I ↪ List Bool}
   unfold layerCost
   have hd := F.uniform.depth_polyTime
   have hw := F.uniform.width_polyTime
-  have hwd := hw.comp (id'.prod hd)
-  have hrng : ComputableInPolyTime (fun ι => List.range (F.circuit ι).depth)
-      encI (encList encUnary) := range.comp hd
-  have hterm : ComputableInPolyTime (fun q : I × ℕ => 5 * (F.circuit q.1).width q.2)
-      (encProd encI encUnary) encUnary :=
-    (const 5).unary_mul' hw
-  exact ((const 1).unary_add' hwd).unary_add' (unary_sum_pt.comp (mapWith hterm id' hrng))
+  exact ((const 1).unary_add' (hw.comp (id'.prod hd))).unary_add'
+    (unary_sum.comp (mapWith (f := fun q : I × ℕ => 5 * (F.circuit q.1).width q.2)
+      (by polytime) id' (range.comp hd)))
 
 private lemma minModulus_pt {I : Type} {encI : I ↪ List Bool}
     (F : UniformGKRFamily I encI) :
-    ComputableInPolyTime (fun ι => minModulus (F.circuit ι)) encI encUnary := by
-  unfold minModulus
-  exact (const 3).unary_mul' (layerCost_pt F)
+    ComputableInPolyTime (fun ι => minModulus (F.circuit ι)) encI encUnary :=
+  (const 3).unary_mul' (layerCost_pt F)
 
 private lemma coinBits_pt {γ : Type} {encIn : γ ↪ List Bool} {p M : γ → ℕ}
     (hp : ComputableInPolyTime p encIn encNat)
     (hM : ComputableInPolyTime M encIn encUnary) :
     ComputableInPolyTime (fun x => coinBits (p x) (M x)) encIn encUnary := by
-  unfold coinBits
-  have h1 := ((const 2).unary_mul' ((binary_log_two.comp hp).unary_add' (const 1)))
-  have h2 := (unary_log_two.comp (hM.unary_add' (const 1))).unary_add' (const 1)
-  exact h1.unary_add' h2
+  unfold coinBits; polytime
 
 private lemma lineMod_pt {γ : Type} {encIn : γ ↪ List Bool}
     {p k t : γ → ℕ} {y w : γ → List ℕ}
@@ -760,54 +720,21 @@ private lemma evalTableMLEMod_size_le {p k : ℕ} {vals r : List ℕ} :
   · have hlt := evalTableMLEMod_lt hp k vals r
     exact (Nat.size_le_size hlt.le).trans (Nat.le_succ _)
 
-private lemma length_encNatList_of_forall_size {xs : List ℕ} {B : ℕ}
-    (hxs : ∀ v ∈ xs, (encNat v).length ≤ B) :
-    (encNatList xs).length ≤ xs.length * (2 * B + 1) := by
-  rw [length_encList]
-  calc (xs.map fun a => 2 * (encNat a).length + 1).sum
-      ≤ (xs.map fun _ => 2 * B + 1).sum :=
-        List.sum_le_sum fun a ha => by have := hxs a ha; omega
-    _ = xs.length * (2 * B + 1) := by simp
-
 private lemma uniform_width_polyBounded {I : Type} {encI : I ↪ List Bool}
     (F : UniformGKRFamily I encI) :
     ∃ cW dW : ℕ, ∀ (ι : I) (i : ℕ), i ≤ (F.circuit ι).depth →
       (F.circuit ι).width i ≤ cW * ((encI ι).length + 1) ^ dW := by
-  obtain ⟨cD, dD, hD⟩ := F.uniform.depth_polyTime.polyBounded.exists_le
-  obtain ⟨cW, dW, hW⟩ := F.uniform.width_polyTime.polyBounded.exists_le
-  refine ⟨cW * (2 * cD + 5) ^ dW, dD * dW + dW, fun ι i hi => ?_⟩
-  have hwi := hW (ι, i)
-  have hid : i ≤ cD * ((encI ι).length + 1) ^ dD := hi.trans (hD ι)
-  have hpair : (encProd encI encUnary (ι, i)).length = 2 * (encI ι).length + 1 + i := by
-    simp [encUnary_apply, List.length_replicate]
-  rw [hpair] at hwi
-  set n := (encI ι).length + 1
-  have hn1 : 1 ≤ n := Nat.succ_le_succ (Nat.zero_le _)
-  have hpowD : 1 ≤ n ^ dD := Nat.one_le_pow _ _ hn1
-  have hlen : 2 * (encI ι).length + 1 + i + 1 ≤ (2 * cD + 5) * n ^ max 1 dD := by
-    have hn_le : n ≤ n ^ max 1 dD := Nat.le_self_pow (by omega) n
-    have hD_le : n ^ dD ≤ n ^ max 1 dD := Nat.pow_le_pow_right hn1 (le_max_right _ _)
-    have hone : 1 ≤ n ^ max 1 dD := Nat.one_le_pow _ _ hn1
-    have hc : 2 * n + cD * n ^ dD ≤ 2 * n ^ max 1 dD + cD * n ^ max 1 dD := by
-      gcongr
-    have hi' : i ≤ cD * n ^ dD := hid
-    have hn' : (encI ι).length + 1 = n := rfl
-    calc 2 * (encI ι).length + 1 + i + 1
-        ≤ 2 * n + cD * n ^ dD := by omega
-      _ ≤ 2 * n ^ max 1 dD + cD * n ^ max 1 dD := hc
-      _ = (2 + cD) * n ^ max 1 dD := by ring
-      _ ≤ (2 * cD + 5) * n ^ max 1 dD := Nat.mul_le_mul_right _ (by omega)
-  have hw' := hwi.trans (Nat.mul_le_mul_left cW (Nat.pow_le_pow_left hlen dW))
-  rw [Nat.mul_pow, ← Nat.pow_mul] at hw'
-  have hexp : max 1 dD * dW ≤ dD * dW + dW := by
-    rcases Nat.eq_zero_or_pos dD with rfl | hpos
-    · simp
-    · rw [max_eq_right hpos]; exact Nat.le_add_right _ _
-  calc (F.circuit ι).width i
-      ≤ cW * ((2 * cD + 5) ^ dW * n ^ (max 1 dD * dW)) := hw'
-    _ = cW * (2 * cD + 5) ^ dW * n ^ (max 1 dD * dW) := by ring
-    _ ≤ cW * (2 * cD + 5) ^ dW * n ^ (dD * dW + dW) :=
-        Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hn1 hexp)
+  have hD := F.uniform.depth_polyTime.polyBounded
+  have hW := F.uniform.width_polyTime.polyBounded
+  have hsub : PolyBounded
+      (fun p : {q : I × ℕ // q.2 ≤ (F.circuit q.1).depth} => (encI p.val.1).length)
+      (fun p => (F.circuit p.val.1).width p.val.2) := by
+    refine hW.comp (g := fun p : {q : I × ℕ // q.2 ≤ (F.circuit q.1).depth} => p.val) ?_
+    have hle : ∀ p : {q : I × ℕ // q.2 ≤ (F.circuit q.1).depth},
+        p.val.2 ≤ (F.circuit p.val.1).depth := fun p => p.property
+    growth_poly [hle]
+  obtain ⟨cW, dW, hle⟩ := hsub.exists_le
+  exact ⟨cW, dW, fun ι i hi => hle ⟨(ι, i), hi⟩⟩
 
 private lemma sumcheckStep_ppt :
     IsOraclePPTOn (encProd (encProd encNat encUnary) encWordState) encWordState
@@ -1005,15 +932,6 @@ private lemma layerExec_sumcheckLoop_ppt {I : Type} {encI : I ↪ List Bool}
       have hc := hcw.comp (fst encOuter encWordState)
       exact (hp.prod hc).prod (snd encOuter encWordState)
     exact sumcheckStep_ppt.preprocess hPre
-  obtain ⟨cK, dK, hK⟩ := hkIn.polyBounded.exists_le
-  let scSizeFun : ℕ → ℕ := fun n =>
-    2 * (2 * (cK * (n + 1) ^ dK) * (2 * (2 * n + 1) + 1)) + 2 * (2 * n + 1) + 16
-  have hSizeFun : PolynomiallyBounded scSizeFun := by
-    dsimp only [scSizeFun]
-    fun_prop
-  have hSize : PolyBounded (fun p => (encOuter p).length)
-      (fun p => scSizeFun (encOuter p).length) :=
-    PolyBounded.of_polynomiallyBounded (fun p => (encOuter p).length) hSizeFun
   let scInv (p : (Instance I × ℕ) × LayerState) (j : ℕ) (sc : WordState) : Prop :=
     sc.challenges.length = j ∧
       (∀ v ∈ sc.challenges, (encNat v).length ≤ (encNat p.1.1.modulus).length + p.1.2 + 1) ∧
@@ -1034,29 +952,18 @@ private lemma layerExec_sumcheckLoop_ppt {I : Type} {encI : I ↪ List Bool}
         · exact hsc.2.1 v hv
         · exact sampleModNat_support_size_le hr
       · exact (evalCoeffListMod_size_le).trans (by omega))
-    hSize
+    (size := fun p =>
+      2 * (2 * (F.circuit p.1.1.index).width (p.2.remaining - 1) *
+        (2 * ((encNat p.1.1.modulus).length + p.1.2 + 1) + 1)) +
+      2 * ((encNat p.1.1.modulus).length + (encLayerState p.2).length + 1) + 16)
+    (by
+      have hMod : PolyBounded (fun p => (encOuter p).length)
+          (fun p => (encNat p.1.1.modulus).length) :=
+        (encInstance_modulus_polyTime I encI hInst).polyBounded_length
+      growth_poly)
     (fun p j sc hj hsc => by
-      have hOuterLen : (encProd (encInstance I encI) encUnary p.1).length ≤
-          (encOuter p).length :=
-        length_le_encProd_left _ _ p
-      have hInstLen : (encInstance I encI p.1.1).length ≤ (encOuter p).length :=
-        (length_le_encProd_left _ _ p.1).trans hOuterLen
-      have hcwLen : p.1.2 ≤ (encOuter p).length := by
-        refine le_trans ?_ ((length_le_encProd_right _ _ p.1).trans hOuterLen)
-        simp [encUnary_apply]
-      have hModLen : (encNat p.1.1.modulus).length ≤ (encOuter p).length :=
-        (encInstance_modulus_length_le I encI p.1.1).trans hInstLen
-      have hStLen : (encLayerState p.2).length ≤ (encOuter p).length :=
-        length_le_encProd_right _ _ p
-      have hchLen := length_encNatList_of_forall_size hsc.2.1
-      have hj' : j ≤ 2 * (cK * ((encOuter p).length + 1) ^ dK) :=
-        hj.trans (Nat.mul_le_mul_left 2 (hK p))
-      rw [hsc.1] at hchLen
-      have hB1 : (encList encNat sc.challenges).length ≤
-          2 * (cK * ((encOuter p).length + 1) ^ dK) * (2 * (2 * (encOuter p).length + 1) + 1) :=
-        hchLen.trans (Nat.mul_le_mul (Nat.le_of_eq rfl |>.trans hj') (by omega))
-      have hB2 : (encNat sc.claim).length ≤ 2 * (encOuter p).length + 1 := by omega
-      dsimp only [scSizeFun]
+      have hB1 := length_encList_le_mul encNat (hsc.1.le.trans hj) hsc.2.1
+      have hB2 := hsc.2.2
       enc_len [Sumcheck.encWordState_apply, Sumcheck.encWordStateFields])).1
 
 private lemma layerExec_ppt {I : Type} {encI : I ↪ List Bool}
@@ -1064,28 +971,19 @@ private lemma layerExec_ppt {I : Type} {encI : I ↪ List Bool}
     IsOraclePPTOn (encProd (encProd (encInstance I encI) encUnary) encLayerState) encLayerState
       (fun pair => layerExec F pair.1.1 pair.1.2 pair.2) := by
   let encOuter := encProd (encProd (encInstance I encI) encUnary) encLayerState
-  have h1 : ComputableInPolyTime (fun q : ((Instance I × ℕ) × LayerState) × WordState =>
-      q.1.1) (encProd encOuter encWordState) (encProd (encInstance I encI) encUnary) :=
-    (fst (encProd (encInstance I encI) encUnary) encLayerState).comp
-      (fst encOuter encWordState)
-  have h2 : ComputableInPolyTime (fun q : ((Instance I × ℕ) × LayerState) × WordState =>
-      q.1.2) (encProd encOuter encWordState) encLayerState :=
-    (snd (encProd (encInstance I encI) encUnary) encLayerState).comp
-      (fst encOuter encWordState)
-  have h3 : ComputableInPolyTime (fun q : ((Instance I × ℕ) × LayerState) × WordState =>
-      q.2) (encProd encOuter encWordState) encWordState :=
-    snd encOuter encWordState
-  have hLinePre := h1.prod (h2.prod h3)
+  have hLinePre : ComputableInPolyTime
+      (fun q : ((Instance I × ℕ) × LayerState) × WordState => (q.1.1, (q.1.2, q.2)))
+      (encProd encOuter encWordState)
+      (encProd (encProd (encInstance I encI) encUnary) (encProd encLayerState encWordState)) := by
+    polytime
   have hLine : IsOraclePPTOn (encProd encOuter encWordState) encLayerState
-      (fun q => lineStepExec F q.1.1.1 q.1.1.2 q.1.2 q.2) := by
-    refine ((lineStepExec_ppt F).preprocess hLinePre).congr fun q State oracle s =>
-      congrArg (fun p => ProbOracleComp.runWith oracle p s) ?_
-    dsimp only [Function.comp_def]
-  have hBound := (layerExec_sumcheckLoop_ppt F).bind_with
-    (second := fun pair sc => lineStepExec F pair.1.1 pair.1.2 pair.2 sc) hLine
-  refine hBound.congr fun pair State oracle s =>
-    congrArg (fun p => ProbOracleComp.runWith oracle p s) ?_
-  dsimp only [layerExec]
+      (fun q => lineStepExec F q.1.1.1 q.1.1.2 q.1.2 q.2) :=
+    ((lineStepExec_ppt F).preprocess hLinePre).congr fun _ _ oracle s =>
+      congrArg (fun p => ProbOracleComp.runWith oracle p s) (by dsimp only [Function.comp_def])
+  exact ((layerExec_sumcheckLoop_ppt F).bind_with
+    (second := fun pair sc => lineStepExec F pair.1.1 pair.1.2 pair.2 sc) hLine).congr
+    fun _ _ oracle s =>
+      congrArg (fun p => ProbOracleComp.runWith oracle p s) (by dsimp only [layerExec])
 
 private lemma verifier_layerLoop_ppt {I : Type} {encI : I ↪ List Bool}
     (F : UniformGKRFamily I encI) :
@@ -1131,18 +1029,7 @@ private lemma verifier_layerLoop_ppt {I : Type} {encI : I ↪ List Bool}
       (((h1.comp (fst encA encLayerState)).prod
           (hcw.comp (fst encA encLayerState))).prod
         (snd encA encLayerState))
-  obtain ⟨cD, dD, hD⟩ := F.uniform.depth_polyTime.polyBounded.exists_le
   obtain ⟨cW, dW, hW⟩ := uniform_width_polyBounded F
-  let layerSizeFun : ℕ → ℕ := fun n =>
-    2 * (cD * (n + 1) ^ dD) +
-      2 * ((cW * (n + 1) ^ dW + n) * (2 * (n + 1) + 1)) +
-      2 * (n + 1) + 16
-  have hLayerSizeFun : PolynomiallyBounded layerSizeFun := by
-    dsimp only [layerSizeFun]
-    fun_prop
-  have hLayerSize : PolyBounded (fun a => (encA a).length)
-      (fun a => layerSizeFun (encA a).length) :=
-    PolyBounded.of_polynomiallyBounded (fun a => (encA a).length) hLayerSizeFun
   let lInv (a : (Instance I × List ℕ) × List Bool) (_ : ℕ) (st : LayerState) : Prop :=
     st.remaining ≤ (F.circuit a.1.1.index).depth ∧
       st.point.length ≤ (F.circuit a.1.1.index).width st.remaining + a.1.2.length ∧
@@ -1196,26 +1083,24 @@ private lemma verifier_layerLoop_ppt {I : Type} {encI : I ↪ List Bool}
           (l := decodeResidues a.1.1.modulus ((F.circuit a.1.1.index).width (st.remaining - 1)) raw)
         dsimp only
         exact hSz.trans (by omega))
-    hLayerSize
+    (size := fun a =>
+      2 * (F.circuit a.1.1.index).depth +
+        2 * ((cW * ((encA a).length + 1) ^ dW + (encA a).length) *
+          (2 * ((encA a).length + 1) + 1)) +
+        2 * ((encA a).length + 1) + 16)
+    (by growth_poly)
     (fun a stepIdx st _ hst => by
-      obtain ⟨hIdx, hMod, hrLen, _⟩ := haBounds a
-      have hdLe : st.remaining ≤ cD * ((encA a).length + 1) ^ dD :=
-        hst.1.trans ((hD a.1.1.index).trans (Nat.mul_le_mul_left cD
-          (Nat.pow_le_pow_left (by omega) dD)))
+      obtain ⟨hIdx, _, hrLen, _⟩ := haBounds a
       have hwLe : st.point.length ≤ cW * ((encA a).length + 1) ^ dW + (encA a).length := by
-        have hW' := hW a.1.1.index st.remaining hst.1
-        have hPow : ((encI a.1.1.index).length + 1) ^ dW ≤ ((encA a).length + 1) ^ dW :=
-          Nat.pow_le_pow_left (by omega) dW
-        have := hW'.trans (Nat.mul_le_mul_left cW hPow)
+        have hW' := (hW a.1.1.index st.remaining hst.1).trans
+          (Nat.mul_le_mul_left cW (Nat.pow_le_pow_left (Nat.add_le_add_right hIdx 1) dW))
+        have hpLen := hst.2.1
         omega
       have hptLen : (encNatList st.point).length ≤
           (cW * ((encA a).length + 1) ^ dW + (encA a).length) * (2 * ((encA a).length + 1) + 1) :=
-        (length_encNatList_of_forall_size hst.2.2.1).trans
-          (Nat.mul_le_mul_right (2 * ((encA a).length + 1) + 1) hwLe)
-      have hremLen : (encUnary st.remaining).length ≤ cD * ((encA a).length + 1) ^ dD := by
-        simpa [encUnary_apply] using hdLe
-      have hvalLen : (encNat st.value).length ≤ (encA a).length + 1 := hst.2.2.2
-      dsimp only [layerSizeFun]
+        length_encList_le_mul encNat hwLe hst.2.2.1
+      have hremLen : st.remaining ≤ (F.circuit a.1.1.index).depth := hst.1
+      have hvalLen := hst.2.2.2
       enc_len [encLayerState_apply, encLayerStateFields])).1
 
 /-- A verifier-side, efficient-wiring-MLE (`HasPolyTimeWiringMLE`) step toward

@@ -1019,6 +1019,7 @@ public import CslibFrontier.Foundations.Data.BranchingVector
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.BlockNetwork
 public import CslibFrontier.Computability.PCP.Encoded.Cloud
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperserCore.Operations
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 public import CslibFrontier.Computability.Circuit.Frontier.Witness
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.ShapeBounds
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Update
