@@ -114,18 +114,25 @@ theorem npComplete_of_hasComplement_of_badCyclicDifference [Finite Rel]
 
 /-- The dichotomy for fixed finite Boolean languages with ordered polygonal incidence.
 The algebraic criterion is that of [KazdaKolmogorovRolinek2018], arXiv:1602.03124v6,
-§3, Theorem 16. The face order in Definition 12 is represented by indexed boundary
-walks. By `mem_iff_continuousScopeFaceDrawing`, membership can equivalently be
-stated using a continuous drawing on the occurring variables, with each nonempty
-scope assigned its own complement component and marked boundary sides.
+§3, Definitions 13–14 and Theorem 16, pp. 6–7. The six Schaefer polymorphisms
+state the ordinary tractable cases. The planar case requires that each nonempty
+relation is self-complementary and has an even-delta-matroid cyclic difference.
 
-The six Schaefer polymorphisms state the ordinary tractable cases. The planar case requires
-that each nonempty relation is self-complementary and has an even-delta-matroid cyclic difference.
+The geometric restriction uses the injective constraint-to-face assignment of
+[DvorakKupec2015], p. 434, for the face convention of Definition 12. Faces without
+a constraint are allowed.
+`mem_iff_continuousScopeFaceDrawing` gives this interpretation using continuous
+complement components and marked boundary sides on the occurring variables.
+`CSP.admitsContinuousScopeFaceDrawing_iff_declared` allows unused declared variables.
+The drawing is connected whenever this declaration is nonempty. Boundary walks are read clockwise
+as in [DvorakKupec2015], p. 434, with the reversed order around the corresponding
+incidence star.
 
-The framed input contains binary names without a drawing or certificate. A scope retains
-its indexed argument positions, including repeats, and a nullary constraint needs no
-face. Exact arities and constraint satisfaction are checked on input, including rejection
-of any constraint whose relation is empty. -/
+The native input is a framed list of constraint records with binary variable names.
+A scope retains each argument position, including repeated variables. Each list row
+is a separate constraint, including duplicate records. Nullary constraints require
+no designated face and still contribute to satisfaction. Exact arities are checked,
+and any constraint whose relation is empty causes rejection. -/
 theorem dichotomy [Finite Rel] (encRel : Rel ↪ List Bool)
     (arity : Rel → ℕ) (sem : Rel → List Bool → Bool) :
     let tractable := HasSchaeferPolymorphism arity sem ∨
@@ -201,8 +208,9 @@ private theorem reduces_distinctRows (encRel : Rel ↪ List Bool) (arity : Rel �
       fun hm => h ((mem_iff_recover arity sem F).mp hm).1
     exact ⟨fun hm => (hn hm).elim, fun hm => hm.1⟩
 
-/-- The dichotomy also holds for planar CSPs given as enumerations of sets of distinct
-constraint records. The encoded reduction checks planarity before erasing duplicate rows.
+/-- The dichotomy for planar CSPs given as enumerations of the constraint sets in
+[DvorakKupec2015], pp. 432 and 434. The encoded reduction checks planarity before
+erasing duplicate rows.
 Each retained row keeps its cyclic argument order, including repeated argument positions.
 Nullary constraints still contribute to satisfaction and require no designated face. -/
 theorem dichotomy_distinctRows [Finite Rel] (encRel : Rel ↪ List Bool)
