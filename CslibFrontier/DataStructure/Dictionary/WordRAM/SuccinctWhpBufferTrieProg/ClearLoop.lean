@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTr
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Helpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Tables
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -342,12 +343,12 @@ private theorem bufClearOneRtProg_spec {c U V w n_max base ep : ℕ}
     have hpc := hpar u (by omega) (by omega)
     obtain ⟨me, hedge, hedge_fr, hedge_T⟩ := bufClearEdgeRtProg_step (ch := tr.nodeChar u) henv hep
       hT (show tr.nodeParent u < maxTrieNodesWhp c n_max by omega)
-    refine CostBoundedStep.runSpec (.mono ((CostBoundedStep.memRead hna_lt_sp hhna).bind
+    refine CostBoundedStep.runSpec ((CostBoundedStep.memRead hna_lt_sp hhna).bind
       (.if_pos hgt ((CostBoundedStep.readPackedGen hw hiP hm_seg hpc.1).bind
       ((CostBoundedStep.readPackedGen hw hiC hm_seg hpc.2).bind
       (hedge.bind ((CostBoundedStep.writePackedGen hw hgk hi2 hm_seg).bind
       ((CostBoundedStep.memWrite hna_lt_sp hu_fit).bind
-        (CostBoundedStep.memWrite hia_lt_sp h0_fit)))))))) le_rfl) ?_
+        (CostBoundedStep.memWrite hia_lt_sp h0_fit)))))))) le_rfl ?_
       (((hedge_fr.trans (bufEpFrame_writeMeta hw hep hi2)).trans
         (bufEpFrame_write_hdrNA hw hep)).trans (bufEpFrame_write_hdrIA hw hep))
     refine BufTables.bufTrieMemRep (((hedge_T.writeMeta hd hw hi2 h0_g).writeHdrNA hd hw
@@ -362,10 +363,10 @@ private theorem bufClearOneRtProg_spec {c U V w n_max base ep : ℕ}
   · -- Reset to the root alone.
     rw [ite_eq_right hgt]
     have hi2 : 2 < 6 * maxTrieNodesWhp c n_max := by unfold maxTrieNodesWhp; omega
-    refine CostBoundedStep.runSpec (.mono ((CostBoundedStep.memRead hna_lt_sp hhna).bind
+    refine CostBoundedStep.runSpec ((CostBoundedStep.memRead hna_lt_sp hhna).bind
       (.if_neg hgt ((CostBoundedStep.writePackedGen hw hgk hi2 hm_seg).bind
       ((CostBoundedStep.memWrite hna_lt_sp (henv.fits_const (by decide))).bind
-        (CostBoundedStep.memWrite hia_lt_sp h0_fit))))) (by norm_num)) ?_
+        (CostBoundedStep.memWrite hia_lt_sp h0_fit))))) (by norm_num) ?_
       (((bufEpFrame_writeMeta hw hep hi2).trans (bufEpFrame_write_hdrNA hw hep)).trans
         (bufEpFrame_write_hdrIA hw hep))
     refine BufTables.bufTrieMemRep (((hT.writeMeta hd hw hi2 h0_g).writeHdrNA hd hw 1).writeHdrIA

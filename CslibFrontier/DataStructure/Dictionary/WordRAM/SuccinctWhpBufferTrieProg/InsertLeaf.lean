@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Rt
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Helpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Tables
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -337,12 +338,12 @@ theorem bufInsertLeafRtProg_spec {c U V w n_max base ep leaf b loc : ℕ}
     have hid1_g : id + 1 < 2 ^ globalPtrBits n_max :=
       lt_two_pow_globalPtrBits_of_le_n_max (by omega)
     have hlf_g : leaf < 2 ^ globalPtrBits n_max := lt_two_pow_globalPtrBits_of_le_n_max (by omega)
-    refine CostBoundedStep.runSpec (.mono (hrd.bind (.if_pos hid1
+    refine CostBoundedStep.runSpec (hrd.bind (.if_pos hid1
       ((CostBoundedStep.memRead hia_lt_sp hhia).bind
       ((CostBoundedStep.memWrite hia_lt_sp hid1_fit).bind
       ((CostBoundedStep.writePackedGen hw hgk hidx2 hm_seg).bind
       ((CostBoundedStep.writePackedGen hw hgk hidx3 hm_seg).bind
-        (bufWriteItemTripleRtProg_step henv hep hia_lt))))))) (by norm_num)) ?_
+        (bufWriteItemTripleRtProg_step henv hep hia_lt))))))) (by norm_num) ?_
       ((((bufEpFrame_write_hdrIA hw hep).trans (bufEpFrame_writeMeta hw hep hidx2)).trans
         (bufEpFrame_writeMeta hw hep hidx3)).trans
         (((bufEpFrame_writeItems_lt3q hw hep (by omega)).trans
@@ -371,10 +372,10 @@ theorem bufInsertLeafRtProg_spec {c U V w n_max base ep leaf b loc : ℕ}
     have hiB : qEpochWhp n_max + (tr1.nodeLeafItem leaf - 1) < 6 * qEpochWhp n_max + 6 := by omega
     have hiL : 2 * qEpochWhp n_max + (tr1.nodeLeafItem leaf - 1) < 6 * qEpochWhp n_max + 6 := by
       omega
-    refine CostBoundedStep.runSpec (.mono (hrd.bind (.if_neg hid1
+    refine CostBoundedStep.runSpec (hrd.bind (.if_neg hid1
       ((CostBoundedStep.writePackedGen hw hgk hidx3 hm_seg).bind
       ((CostBoundedStep.writePackedGen hw hgk hiB hi_seg).bind
-        (CostBoundedStep.writePackedGen hw hgk hiL hi_seg))))) (by norm_num)) ?_
+        (CostBoundedStep.writePackedGen hw hgk hiL hi_seg))))) (by norm_num) ?_
       (((bufEpFrame_writeMeta hw hep hidx3).trans (bufEpFrame_writeItems_lt3q hw hep hiB3)).trans
         (bufEpFrame_writeItems_lt3q hw hep hiL3))
     rw [show brQEp rt = qEpochWhp n_max from rfl]
