@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Interactive.Debate.Machine
+import CslibFrontier.Computability.Interactive.Debate.Attack
 public import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Probability.PMF.Bind
@@ -485,18 +486,6 @@ private theorem signedBound_le (ha : 2 * a ≤ 1) : signedBound m s a δ bits �
 
 end Bound
 
-/-- One more copy of the lie block. -/
-private theorem signedBound_step {s a δ : ℝ≥0∞} (hδ : δ ≤ 1) (j : ℕ) :
-    s * (a + a * (1 - (1 - δ) ^ (j + 1))) ≤
-      δ * (s * (2 * a)) + (1 - δ) * (s * (a + a * (1 - (1 - δ) ^ j))) := by
-  have h1 : 1 - δ + δ = 1 := tsub_add_cancel_of_le hδ
-  calc s * (a + a * (1 - (1 - δ) ^ (j + 1)))
-      ≤ s * (a * (1 - δ + δ) + a * ((1 - δ) * (1 - (1 - δ) ^ j) + δ)) := by
-        rw [h1, mul_one]
-        gcongr
-        exact ENNReal.one_sub_pow_succ_le hδ j
-    _ = _ := by ring
-
 section Claim
 
 variable {N : ℕ} {kX k κ₀ κ₁ : Fin (N + 1)} {bits : List Bool}
@@ -651,7 +640,7 @@ private theorem signedBound_le_evalWith_runFrom {law : List Bool → PMF Bool} (
         refine le_trans ?_ (key (hpure false hlaw _ hclosek))
         rw [hT, hF, List.length_cons,
           show m + 2 - bits.length = (m + 2 - (bits.length + 1)) + 1 by omega]
-        exact signedBound_step hδ _
+        exact attackBound_step hδ _
       · simp only [hX, Bool.false_eq_true, ↓reduceIte] at hclaim hF ⊢
         rw [hclaim] at key
         refine le_trans ?_ (key (hpure false hlaw _ hclose0))
@@ -715,7 +704,7 @@ private theorem signedBound_le_evalWith_runFrom {law : List Bool → PMF Bool} (
       refine le_trans ?_ (key (hpure false hlaw _ hclosek))
       rw [hT, hF, List.length_cons,
         show 2 * m + 3 - bits.length = (2 * m + 3 - (bits.length + 1)) + 1 by omega]
-      exact signedBound_step hδ _
+      exact attackBound_step hδ _
     · -- The final query: the claim is the probability of `true` given by the bound.
       have hlen' : bits.length = 2 * m + 3 := by omega
       have key := key fun bit => (signedBound_le ha2).trans (hverF bits hlen')

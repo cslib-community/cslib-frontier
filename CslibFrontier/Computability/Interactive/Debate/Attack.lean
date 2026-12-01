@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Interactive.Debate
+import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 
@@ -24,6 +25,8 @@ the bit of the round is `true` with exactly the claimed probability.
 * `Cslib.Interactive.Debate.le_evalWith_runFrom_succ`: if a bound `g` on the acceptance
   probability holds after the round for each value of the bit, and an abort in this round is
   accepted at least as often, then the round is worth the mean of `g` under the claimed probability.
+* `Cslib.Interactive.Debate.attackBound_step`: one round of a block in which the proposer claims
+  `δ` where the true probability is `0`, for the potential of the two-block attacks.
 -/
 
 public section
@@ -72,5 +75,20 @@ theorem le_evalWith_runFrom_succ {law : List Bool → PMF Bool} (P : Params)
     exact hab _
   · simp only [hr]
     exact hnext coinA coinB r.2
+
+/-- One more round of a block in which a proposer claims `δ` where the true probability is `0`:
+the bound `s (a + a (1 - (1 - δ) ^ (j + 1)))` with `j + 1` rounds left is at most its value after
+the round, `s (2 a)` if the bit is `true` and the bound with `j` rounds left if not. The attacks on
+the two-block machine and on the signed two-block machine use it. -/
+theorem attackBound_step {s a δ : ℝ≥0∞} (hδ : δ ≤ 1) (j : ℕ) :
+    s * (a + a * (1 - (1 - δ) ^ (j + 1))) ≤
+      δ * (s * (2 * a)) + (1 - δ) * (s * (a + a * (1 - (1 - δ) ^ j))) := by
+  have h1 : 1 - δ + δ = 1 := tsub_add_cancel_of_le hδ
+  calc s * (a + a * (1 - (1 - δ) ^ (j + 1)))
+      ≤ s * (a * (1 - δ + δ) + a * ((1 - δ) * (1 - (1 - δ) ^ j) + δ)) := by
+        rw [h1, mul_one]
+        gcongr
+        exact ENNReal.one_sub_pow_succ_le hδ j
+    _ = _ := by ring
 
 end Cslib.Interactive.Debate

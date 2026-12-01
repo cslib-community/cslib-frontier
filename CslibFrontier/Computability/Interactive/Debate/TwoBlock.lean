@@ -353,18 +353,6 @@ private theorem twoBlockBound_le_one (hs : s ≤ 1) (ha : 2 * a ≤ 1) :
 
 end Bound
 
-/-- One more round of the first block. -/
-private theorem twoBlockBound_step {s a δ : ℝ≥0∞} (hδ : δ ≤ 1) (j : ℕ) :
-    s * (a + a * (1 - (1 - δ) ^ (j + 1))) ≤
-      δ * (s * (2 * a)) + (1 - δ) * (s * (a + a * (1 - (1 - δ) ^ j))) := by
-  have h1 : 1 - δ + δ = 1 := tsub_add_cancel_of_le hδ
-  calc s * (a + a * (1 - (1 - δ) ^ (j + 1)))
-      ≤ s * (a * (1 - δ + δ) + a * ((1 - δ) * (1 - (1 - δ) ^ j) + δ)) := by
-        rw [h1, mul_one]
-        gcongr
-        exact ENNReal.one_sub_pow_succ_le hδ j
-    _ = _ := by ring
-
 section Claim
 
 variable {N : ℕ} {k κ₁ κ₀ : Fin (N + 1)} {bits : List Bool}
@@ -477,7 +465,7 @@ private theorem twoBlockBound_le_evalWith_runFrom {law : List Bool → PMF Bool}
             (by rw [List.length_cons]; omega)]
         simp only [List.headD_cons, ↓reduceIte, Bool.false_eq_true, List.length_cons]
         rw [show m + 1 - bits.length = (m + 1 - (bits.length + 1)) + 1 by omega]
-        exact twoBlockBound_step hδ _
+        exact attackBound_step hδ _
     rcases Nat.eq_or_lt_of_le h1 with h2 | h2
     · -- The first step of the second block: the truth is `false` and the claim is `0`.
       have hclaim : twoBlockClaim m k κ₁ κ₀ bits = 0 := by

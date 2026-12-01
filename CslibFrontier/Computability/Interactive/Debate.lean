@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Languages.Probabilistic.Oracle.Lipschitz
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.ZMod.Defs
+import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.Bind
