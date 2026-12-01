@@ -29,7 +29,7 @@ This original shared infrastructure unifies three mechanism-design models in thi
   ordered by reverse bundle inclusion `S₂ ⊆ S₁` ([BlumrosenNisan2007], Lemma 11.9).
 * **Online mechanisms** (`CslibFrontier.GameTheory.Mechanism.Online.Basic`): `Q` is the preorder of
   valid time windows `[a, d]` ordered by interval inclusion `[a₁, d₁] ⊆ [a₂, d₂]`
-  ([Parkes2007], §16.3.1).
+  ([Parkes2007], §16.3.1, locator not verified against primary PDF).
 
 The real critical value `criticalVal served q : ℝ` is the infimum of nonnegative winning values
 (defaulting to `0` when empty), while `ecriticalVal served q : ℝ≥0∞` is the extended critical value
@@ -47,8 +47,8 @@ unconditionally, and coincide via `ENNReal.ofReal` whenever `q` can win.
 
 ## Main results
 
-* `criticalVal_nonneg`, `criticalVal_le`, `criticalVal_eq_of_threshold`, `ecriticalVal_toReal`,
-  `ecriticalVal_eq_of_threshold`: core threshold properties and the `ℝ≥0∞` → `ℝ` bridge.
+* `criticalVal_eq_of_threshold`, `ecriticalVal_toReal`, `ecriticalVal_eq_of_threshold`: threshold
+  characterizations and the `ℝ≥0∞` → `ℝ` bridge.
 * `served_of_ecriticalVal_lt`, `served_of_criticalVal_lt`, `ecriticalVal_antitone`: threshold
   crossing and antitonicity in the qualifying parameter `q`.
 * `isNPT_of_hasCriticalPay`, `isIR_of_hasCriticalPay`, `isDSIC_of_isMonotone`,

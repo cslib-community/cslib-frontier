@@ -110,8 +110,9 @@ private theorem utility_critBidMechanism_eq {x : (ι → ℝ) → ι → ℝ} (h
         () v () z := by
   simp only [Mechanism.utility, criticalBidMechanism, criticalBid_update,
     CriticalValue.utility, CriticalValue.criticalPay, servedAt, le_refl, and_true]
-  rcases hbin _ (update_nonneg hb i hz) i with h | h <;> simp [h]
-  rfl
+  rcases hbin _ (update_nonneg hb i hz) i with h | h
+  · simp [h]
+  · simp only [h, mul_one, ↓reduceIte]; rfl
 
 theorem criticalBid_nonneg (x : (ι → ℝ) → ι → ℝ) (b : ι → ℝ) (i : ι) :
     0 ≤ criticalBid x b i :=
