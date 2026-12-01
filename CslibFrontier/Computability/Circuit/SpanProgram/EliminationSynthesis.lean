@@ -106,8 +106,7 @@ theorem full_recombination (tailDim : ℕ) (rowDim : Fin N → ℕ)
   let build := build.add (full_const (k := 2) (s := build.wires) (0 : F))
   let build := build.add (full_const (k := 2) (s := build.wires) (1 : F))
   synthesis_step build using full_stack tailDim rowDim M χ
-  have hb : ∀ c, b c ∈ build.wires := by
-    intro c
+  have hb : ∀ c, b c ∈ build.wires := fun c => by
     dsimp only [b]
     split_ifs <;> synthesis_available
   synthesis_step build using full_vecMulSolve A b
@@ -189,10 +188,7 @@ theorem full_normalForm (tailDim : ℕ) (rowDim : Fin N → ℕ)
       exact MonotoneSpanProgram.normalForm_matrix_succ
         (MonotoneSpanProgram.mk tailDim rowDim fun i row c => M i row c x) _ i row c
   · have hmul : (∑ i, rowDim i) * (3 * tailDim + 4) =
-        (∑ i, rowDim i) * (tailDim + 1) + (∑ i, rowDim i) * (2 * (tailDim + 1) + 1) := by
-      rw [← Nat.mul_add]
-      congr 1
-      omega
+        (∑ i, rowDim i) * (tailDim + 1) + (∑ i, rowDim i) * (2 * (tailDim + 1) + 1) := by ring
     dsimp +zetaDelta [Builder.add, Builder.start]
     simp only [sum_const, card_univ, Fintype.card_sigma, Fintype.card_fin, smul_eq_mul]
     omega
