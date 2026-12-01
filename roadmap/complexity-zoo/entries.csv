@@ -529,7 +529,7 @@ S,sqg,SQG,20307,1,unassessed,,,
 S,stoqma,StoqMA,20307,1,unassessed,,,
 S,subexp,SUBEXP,20307,1,unassessed,,,
 S,symp,symP,20307,1,alias,,,S:s2p
-S,szk,SZK,20307,1,main,SZK,CslibFrontier/Computability/Complexity/Classes/SZK.lean,
+S,szk,SZK,20307,1,main,SZK,CslibFrontier/Computability/Complexity/Classes/SZK.lean,"Via polynomial-time many-one reducibility to Statistical Difference. The equivalence with the interactive definition is cited, not proved. After the pinned revision, #9172 renamed the class ReducibleToSD."
 S,szkh,SZK_(h),20307,1,unassessed,,,
 Symbols,01npc,0-1-NP_(C),10138,1,unassessed,,,
 Symbols,1nauxpdap,1NAuxPDA^(p),10138,1,unassessed,,,
