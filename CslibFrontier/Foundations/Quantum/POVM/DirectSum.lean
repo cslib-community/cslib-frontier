@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Quantum.POVM
-import Mathlib.Analysis.Matrix.Order
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
 import Mathlib.Data.Matrix.Block
 
 /-!
@@ -20,25 +20,16 @@ If their effects are projections, so are the effects of the direct sum.
 
 public section
 
-open Matrix Finset
-open scoped MatrixOrder ComplexOrder
+open Matrix
 
 namespace Cslib.Quantum.POVM
 
 variable {A ι κ : Type*} [Fintype A] [Fintype ι] [Fintype κ] [DecidableEq ι] [DecidableEq κ]
 
 /-- A measurement that acts as `M` and `N` on the two summands. -/
-noncomputable def directSum (M : POVM A ι) (N : POVM A κ) : POVM A (ι ⊕ κ) where
+def directSum (M : POVM A ι) (N : POVM A κ) : POVM A (ι ⊕ κ) where
   effect a := fromBlocks (M.effect a) 0 0 (N.effect a)
-  posSemidef a := by
-    obtain ⟨U, hU⟩ := CStarAlgebra.nonneg_iff_eq_star_mul_self.mp (M.posSemidef a).nonneg
-    obtain ⟨V, hV⟩ := CStarAlgebra.nonneg_iff_eq_star_mul_self.mp (N.posSemidef a).nonneg
-    have h := posSemidef_conjTranspose_mul_self (fromBlocks U 0 0 V)
-    rw [fromBlocks_conjTranspose, conjTranspose_zero, conjTranspose_zero, fromBlocks_multiply]
-      at h
-    simp only [Matrix.zero_mul, Matrix.mul_zero, zero_add, add_zero] at h
-    rw [star_eq_conjTranspose] at hU hV
-    rwa [← hU, ← hV] at h
+  posSemidef a := fromBlocks_posSemidef_diagonal _ _ (M.posSemidef a) (N.posSemidef a)
   sum_effect := by
     have h : ∑ a, fromBlocks (M.effect a) 0 0 (N.effect a) =
         fromBlocks (∑ a, M.effect a) 0 0 (∑ a, N.effect a) := by
