@@ -256,8 +256,8 @@ def PPTCertificate.compOfReachable (a : PPTCertificate A iJ iE)
 
 /-- A received reply that fits the prefix is among the outcomes of the isolated
 caller's lowered query. The word oracle can supply that very encoding. -/
-private theorem supported_reply (iJ : WordInterface J) (q : ιJ) (r : J q) (L : ℕ)
-    (hr : (iJ.reply q r).length ≤ L) :
+theorem WordInterface.mem_support_lowerWith_query (iJ : WordInterface J) (q : ιJ) (r : J q)
+    (L : ℕ) (hr : (iJ.reply q r).length ≤ L) :
     r ∈ OracleComp.support (ProbOracleComp.lowerWith iJ L (ProbOracleComp.query q)) := by
   simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_query, WordInterface.lowerQuery]
   refine OracleComp.mem_supportWith_map_iff.mpr ⟨iJ.reply q r,
@@ -308,7 +308,8 @@ private theorem runFrom_bounds {α : Type} (m : Machine I J)
       change x.1 ∈ OracleComp.support
         (ProbOracleComp.lowerWith iJ L (ProbOracleComp.query q >>= cont))
       simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
-      exact OracleComp.mem_supportWith_bind_iff.mpr ⟨y.1, supported_reply iJ q y.1 L hq, hout⟩
+      exact OracleComp.mem_supportWith_bind_iff.mpr
+        ⟨y.1, WordInterface.mem_support_lowerWith_query iJ q y.1 L hq, hout⟩
 
 section BoundedState
 
@@ -563,7 +564,7 @@ private theorem runFrom_cost_bounds {α : Type} (m : Machine I J) (iI : WordInte
         (ProbOracleComp.lowerWith iJ M (ProbOracleComp.query q >>= cont))
       simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
       exact OracleComp.mem_supportWith_bind_iff.mpr
-        ⟨y.1, supported_reply iJ q y.1 M (hq.trans hrep), hout⟩
+        ⟨y.1, WordInterface.mem_support_lowerWith_query iJ q y.1 M (hq.trans hrep), hout⟩
 
 /-- A strict polynomial-time certificate for a composite whose callee has no bound on its state.
 The callee `D`, with certificate `d`, answers a request with a reply that exceeds its encoded

@@ -25,7 +25,6 @@ an access route. An external clause uses this access and the terminal's remainin
 ## Main definitions
 
 * `Cslib.Logic.PL.CNF.Crossover.clausePosition`: indexed positions of clause vertices.
-* `Cslib.Logic.PL.CNF.Crossover.commonEndpoints`: permitted contacts of incidence routes.
 * `Cslib.Logic.PL.CNF.Crossover.geometry`: the same drawing as a shared `SAT.LocalGeometry`.
 
 ## Main results
@@ -97,11 +96,6 @@ theorem clausePositions_nodup : clausePositions.Nodup := by decide +kernel
 theorem variablePosition_not_mem_clauses :
     ∀ v, variablePosition v ∉ clausePositions := by decide +kernel
 
-/-- The only allowed contacts between two distinct incidence routes are shared graph endpoints. -/
-def commonEndpoints (e f : IncidenceRoute) : List Point :=
-  (if e.clause = f.clause then [clausePosition e.clause] else []) ++
-    (if e.var = f.var then [variablePosition e.var] else [])
-
 /-- The same drawing indexed by the explicit variable list. Only vertex labels change;
 routes, clause order and the 20-unit margin are unchanged. -/
 def geometry : LocalGeometry where
@@ -114,13 +108,8 @@ def geometry : LocalGeometry where
   boundaryPorts := (List.finRange 4).map fun i => boundaryPort i
   accessRoutes := (List.finRange 4).map fun i => accessRoute i
 
-private theorem commonEndpoints_comm (e f : IncidenceRoute) :
-    commonEndpoints e f = commonEndpoints f e := by
-  unfold commonEndpoints
-  split_ifs <;> simp_all [eq_comm]
-
 -- Reduce arithmetic on native labels; transport the decoded facts only once.
-private def LocalSpec (e : IncidenceRoute) : Prop :=
+private def LocalSpec (e : IncidenceRoute SplitVariable) : Prop :=
   (e.clause < 74 ∧ e.route.head? = some (clausePosition e.clause) ∧
     e.route.getLast? = some (variablePosition e.var)) ∧
   IsOrthogonal e.route ∧
@@ -129,20 +118,21 @@ private def LocalSpec (e : IncidenceRoute) : Prop :=
   ∀ a ∈ e.route.consecutivePairs, ∀ b ∈ e.route.consecutivePairs, a ≠ b →
     segmentContactCheck (consecutiveContact a b) a.1 a.2 b.1 b.2 = true
 
-private instance (e : IncidenceRoute) : Decidable (LocalSpec e) :=
+private instance (e : IncidenceRoute SplitVariable) : Decidable (LocalSpec e) :=
   inferInstanceAs (Decidable (_ ∧ _))
 
-private def rowCheck (e : IncidenceRoute) : Bool :=
+private def rowCheck (e : IncidenceRoute SplitVariable) : Bool :=
   decide (LocalSpec e) &&
     (incidenceRoutes.all (fun f =>
       decide (f.clause < e.clause) || e == f ||
-        routeContactCheck (commonEndpoints e f) e.route f.route) &&
+        routeContactCheck (e.commonEndpoints clausePosition variablePosition f)
+          e.route f.route) &&
     (splitVariables.all (fun v =>
       v == e.var || routeContactCheck [] e.route [variablePosition v]) &&
     (List.finRange 74).all (fun i =>
       i.val == e.clause || routeContactCheck [] e.route [clausePosition i])))
 
-private theorem row_checked (e : IncidenceRoute) (he : e ∈ incidenceRoutes) :
+private theorem row_checked (e : IncidenceRoute SplitVariable) (he : e ∈ incidenceRoutes) :
     rowCheck e = true := by
   suffices checked : incidenceRoutes.all rowCheck = true from List.all_eq_true.mp checked e he
   -- Four rows per kernel reduction bound the peak memory of each certificate.
@@ -151,15 +141,17 @@ private theorem row_checked (e : IncidenceRoute) (he : e ∈ incidenceRoutes) :
 
 /-- Exhaustive finite contact certificate for the fixed route table. -/
 theorem routes_contact_check : ∀ e ∈ incidenceRoutes, ∀ f ∈ incidenceRoutes,
-    e ≠ f → routeContactCheck (commonEndpoints e f) e.route f.route = true := by
+    e ≠ f →
+      routeContactCheck (e.commonEndpoints clausePosition variablePosition f)
+        e.route f.route = true := by
   apply routeContactCheck_of_ordered (key := IncidenceRoute.clause) (route := IncidenceRoute.route)
-    commonEndpoints_comm
+    (IncidenceRoute.commonEndpoints_comm clausePosition variablePosition)
   intro e he
   have h := row_checked e he
   simp only [rowCheck, Bool.and_eq_true] at h
   exact h.2.1
 
-private theorem local_checked (e : IncidenceRoute) (he : e ∈ incidenceRoutes) :
+private theorem local_checked (e : IncidenceRoute SplitVariable) (he : e ∈ incidenceRoutes) :
     LocalSpec e := by
   have h := row_checked e he
   simp only [rowCheck, Bool.and_eq_true, decide_eq_true_eq] at h

@@ -106,7 +106,10 @@ on the enqueue. These refusals are a backstop, not the reviewer's check of the d
 For a PR that changes modules under `CslibFrontier/`, the approval must also lead to a
 [review record](../../policy/review.md#review-record): an `**APPROVE**` at the head with
 `Scope: whole` and all five answers, or with `Scope: delta from <sha>` or `Scope: restack of <sha>`
-naming a head whose verdict does. Verdicts posted before 2026-12-07 are exempt. When a restack keeps
+naming a head whose verdict does. Verdicts posted before 2026-12-07 are exempt. The `Proofs:` answers
+on the way must name every proof over 60 lines that the PR adds or lengthens, unless the whole
+verdict was posted before 2026-12-14; `python3 -B scripts/proof_lengths.py --base origin/main` lists
+them. When a restack keeps
 an approval, the non-author who ran `check_restack.py` posts the `Scope: restack of` verdict.
 
 For a dependency upgrade, a tender holding several approved heads can start one watcher at the

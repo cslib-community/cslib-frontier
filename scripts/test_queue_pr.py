@@ -933,6 +933,82 @@ class RecordRefusalTests(unittest.TestCase):
             REAL_CHANGES_LIBRARY("o", "r", 12)
 
 
+    def test_the_proofs_answers_on_the_way_name_each_long_proof(self) -> None:
+        late = "2026-12-14T00:00:00Z"
+        whole = self.verdict(self.OLD, f"Scope: whole\n{self.ANSWERS}", posted=late)
+        delta = self.verdict(SHA, f"Scope: delta from {self.OLD}\nProofs: `Foo.b'` by induction")
+        problem, answers = queue_pr.read_record([whole, delta], SHA)
+        self.assertIsNone(problem)
+        rows = [{"full_name": name, "body_lines": 70} for name in ("N.x", "Foo.b'", "Foo.b", "Bar.y")]
+        with patch.object(queue_pr, "pr_long_proofs", return_value=rows):
+            refusal = queue_pr.unnamed_proofs_refusal("o", "r", 12, SHA, answers)
+        self.assertIn("does not name `Foo.b` (70 lines), `Bar.y` (70 lines); see", refusal)
+        # Another verdict at the same head, outside the chain, does not supply a missing name.
+        stray = self.verdict(SHA, "Scope: partly\nProofs: `Foo.b` and `Bar.y`", posted=late)
+        self.assertEqual(queue_pr.read_record([whole, stray, delta], SHA), (None, answers))
+        early = self.verdict(self.OLD, f"Scope: whole\n{self.ANSWERS}")
+        self.assertEqual(queue_pr.read_record([early, delta], SHA), (None, None))
+        with patch.object(queue_pr, "fetch_pr", return_value=pr(check_run())), \
+             patch.object(queue_pr, "fetch_review_posts", return_value=[whole, delta]), \
+             patch.object(queue_pr, "check_queue_prefix", return_value=None), \
+             patch.object(queue_pr, "pr_long_proofs", return_value=rows), \
+             patch.object(queue_pr, "utc_now", return_value=datetime.datetime(
+                 2026, 12, 15, tzinfo=datetime.timezone.utc)), \
+             patch.object(queue_pr, "gh_graphql") as api, \
+             contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(queue_pr.main(["12", SHA]), 1)
+        api.assert_not_called()
+        self.assertIn("does not name `Foo.b`", out.getvalue())
+
+
+    def test_names_denote_one_listed_proof(self) -> None:
+        for listed, text, expected in (
+                ("A.step B.C.step", "`B.C.step`", "B.C.step"),
+                ("A.step B.A.step", "`B.A.step`", "B.A.step"),
+                ("A.step B.A.step", "A.step, step", "A.step"),
+                ("A.step B.C.step", "`step` and `C.step`.", "B.C.step"),
+                ("T.loopWith", "`_root_.T.loopWith`", "T.loopWith"),
+                ("N.ces N.other", "ces.{u}: by cases; another", "N.ces"),
+                ("N.b N.b'", "b' by induction", "N.b'")):
+            with self.subTest(listed=listed, text=text):
+                self.assertEqual(queue_pr._named(set(listed.split()), text), {expected})
+
+    def test_pr_long_proofs_reads_the_changed_modules(self) -> None:
+        def proof(name: str, lines: int) -> str:
+            return f"theorem {name} : True := by\n" + f"  {name}_step\n" * lines
+
+        sources = {
+            ("New.lean", SHA): proof("fresh", 70), ("Mod.lean", "base"): proof("grown", 61),
+            ("Mod.lean", SHA): proof("grown", 72), ("Old.lean", "base"): proof("moved", 80),
+            ("Ren.lean", SHA): proof("moved", 81), ("Gone.lean", "base"): proof("gone", 90)}
+
+        def run(command: list[str], **_: object) -> subprocess.CompletedProcess:
+            if "compare" in command[2]:
+                return subprocess.CompletedProcess(command, 0, "base\n", "")
+            path, ref = command[-1].split("/contents/CslibFrontier/")[1].split("?ref=")
+            return subprocess.CompletedProcess(command, 0, sources[path, ref], "")
+
+        items = [{"filename": f"CslibFrontier/{path}", "status": status, "changes": changes, **more}
+                 for path, status, changes, more in (
+                     ("New.lean", "added", 71, {}), ("Mod.lean", "modified", 11, {}),
+                     ("Ren.lean", "renamed", 2, {"previous_filename": "CslibFrontier/Old.lean"}),
+                     ("Same.lean", "renamed", 0, {"previous_filename": "CslibFrontier/Was.lean"}),
+                     ("Gone.lean", "removed", 91, {}), ("notes.md", "added", 5, {}))]
+        with patch.object(queue_pr, "gh_rest_items", return_value=items), \
+             patch.object(queue_pr.subprocess, "run", side_effect=run):
+            rows = queue_pr.pr_long_proofs("o", "r", 12, SHA)
+            self.assertEqual([(row["full_name"], row["body_lines"]) for row in rows],
+                             [("grown", 72), ("fresh", 70)])
+            with patch.dict(sys.modules, {"proof_lengths": None}), \
+                 self.assertRaisesRegex(queue_pr.GhError, "without `scripts/proof_lengths.py`"):
+                queue_pr.pr_long_proofs("o", "r", 12, SHA)
+        for item in ({}, None, {"filename": None, "status": "modified", "changes": 1},
+                     {**items[0], "changes": 1, "status": "modified", "previous_filename": 3}):
+            with self.subTest(item=item), self.assertRaisesRegex(queue_pr.GhError, "malformed"), \
+                 patch.object(queue_pr, "gh_rest_items", return_value=[item]):
+                queue_pr.pr_long_proofs("o", "r", 12, SHA)
+
+
 class FetchReviewPostsTests(unittest.TestCase):
     def test_comments_and_submitted_reviews_are_read_over_rest_oldest_first(self) -> None:
         comments = [{"id": 1, "html_url": "u1", "created_at": "2026-11-25T04:10:00Z",

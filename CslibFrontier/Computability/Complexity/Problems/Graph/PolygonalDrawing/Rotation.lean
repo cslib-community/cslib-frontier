@@ -117,6 +117,24 @@ theorem realizes_rotationOfDirections (D : PolygonalDrawing G) (hnz : ∀ d, D.g
 noncomputable def IsEmbedding.rotation (hD : D.IsEmbedding) : RotationSystem G :=
   D.rotationOfDirections hD.directions_injective
 
+/-- Embedding the darts of one vertex into another fiber preserves clockwise intervals
+when the outgoing directions agree. -/
+theorem Realizes.rotationInterval_iff_of_direction_embedding {H : Graph} {A : PolygonalDrawing H}
+    {r : RotationSystem G} {s : RotationSystem H} (hr : D.Realizes r) (hs : A.Realizes s)
+    (e : Dart G ↪ Dart H) {a b c : Dart G}
+    (hfiber : ∀ d, d.vertex = a.vertex → (e d).vertex = (e a).vertex)
+    (hdir : ∀ d, d.vertex = a.vertex → A.direction (e d) = D.direction d)
+    (hab : a.vertex = b.vertex) (hbc : b.vertex = c.vertex)
+    (hneab : a ≠ b) (hnebc : b ≠ c) (hneac : a ≠ c) :
+    b ∈ r.rotationInterval a c ↔ e b ∈ s.rotationInterval (e a) (e c) := by
+  have hca := (hab.trans hbc).symm
+  have hb := hfiber b hab.symm
+  have hc := hfiber c hca
+  have h := hs.clockwise (e a) (e b) (e c) hb.symm (hb.trans hc.symm)
+    (e.injective.ne hneab) (e.injective.ne hnebc) (e.injective.ne hneac)
+  rw [hdir a rfl, hdir b hab.symm, hdir c hca] at h
+  exact (hr.clockwise a b c hab hbc hneab hnebc hneac).symm.trans h
+
 /-- Reading the clockwise rotation of an embedding recovers its literal geometric order.
 The nonzero and distinct-ray conditions follow from full route simplicity and contacts. -/
 theorem IsEmbedding.realizes_rotation (hD : D.IsEmbedding) : D.Realizes hD.rotation :=
@@ -132,13 +150,8 @@ theorem Realizes.rotate_eq_of_equiv {H : Graph} {A : PolygonalDrawing H}
     e (r.rotate a) = s.rotate (e a) := by
   apply r.rotate_eq_of_equiv_incident_intervals s e a hfiber
   intro b c hab hbc hneab hnebc hneac
-  have hca := (hab.trans hbc).symm
-  have hb := (hfiber b).mp hab.symm
-  have hc := (hfiber c).mp hca
-  have h := hs.clockwise (e a) (e b) (e c) hb.symm (hb.trans hc.symm)
-    (e.injective.ne hneab) (e.injective.ne hnebc) (e.injective.ne hneac)
-  rw [hdir a rfl, hdir b hab.symm, hdir c hca] at h
-  exact (hr.clockwise a b c hab hbc hneab hnebc hneac).symm.trans h
+  exact hr.rotationInterval_iff_of_direction_embedding hs e.toEmbedding
+    (fun d => (hfiber d).mp) hdir hab hbc hneab hnebc hneac
 
 /-- A drawing realizes at most one literal clockwise successor at each dart. -/
 theorem Realizes.rotate_eq {r s : RotationSystem G} (hr : D.Realizes r) (hs : D.Realizes s)

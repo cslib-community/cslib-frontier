@@ -74,6 +74,36 @@ structure SeparatorSideDrawing {G : Graph} (D : PolygonalDrawing G) (marked : �
   lift_vertex_direction (d : Dart (G.separatorSideWithMarker a.vertex b.vertex S)) :
     (liftDart d).vertex = d.vertex ∧ drawing.direction d = D.direction (liftDart d)
 
+/-- Lifting the non-marker darts at a marker endpoint gives exactly the original side
+darts incident to that vertex. -/
+theorem SeparatorSideDrawing.lift_covers {G : Graph} {D : PolygonalDrawing G}
+    {marked : ℕ → Prop} {a b : Dart G} {S : Finset ℕ}
+    (side : SeparatorSideDrawing D marked a b S) (tag : Bool) (d : Dart G) :
+    let J := G.separatorSideWithMarker a.vertex b.vertex S
+    d.vertex = Dart.vertex (G := J) (0, tag) ∧ d.1 ∈ G.separatorSideEdges a.vertex b.vertex S ↔
+      ∃ x : Dart J, x.vertex = Dart.vertex (G := J) (0, tag) ∧
+        x ≠ (0, tag) ∧ side.liftDart x = d := by
+  intro J
+  let index := G.separatorSideEdgeEquiv a.vertex b.vertex S
+  constructor
+  · rintro ⟨hd, he⟩
+    let e := index.symm ⟨d.1, he⟩
+    have hindex : (index e).val = d.1 := congrArg Subtype.val (index.apply_symm_apply _)
+    have hlift : side.liftDart (e.succ, d.2) = d := by
+      rw [side.lift_retained, hindex]
+    refine ⟨(e.succ, d.2), ?_, fun h => Fin.succ_ne_zero e (congrArg Prod.fst h), hlift⟩
+    exact (side.lift_vertex_direction _).1.symm.trans
+      ((congrArg Dart.vertex hlift).trans hd)
+  · rintro ⟨⟨e, t⟩, hv, hne, rfl⟩
+    refine ⟨(side.lift_vertex_direction _).1.trans hv, ?_⟩
+    rcases Fin.eq_zero_or_eq_succ e with rfl | ⟨i, rfl⟩
+    · have ht : t = !tag := by
+        cases t <;> cases tag <;> first | rfl | exact (hne rfl).elim
+      subst t
+      exact (side.regular.reverse_vertex_ne ((0, tag) : Dart J) hv).elim
+    · rw [side.lift_retained]
+      exact (index i).property
+
 /-- Draw one separator side with a simple marker whose rays come from two darts into
 a disjoint interior. An induced path connects their inner ends. The marker consumes
 one edge, and the two distinct terminal edges of the path lie outside the retained side,

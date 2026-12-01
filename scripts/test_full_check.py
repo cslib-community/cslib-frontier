@@ -52,6 +52,7 @@ SOURCE_CHECK_NAMES = frozenset({
 })
 PR_NOTICE_NAMES = frozenset({
     "Repeated-proof-block notice (advisory)",
+    "Long-proof notice (advisory)",
     "High-fan-in module impact (advisory)",
     "PR description names (advisory)",
 })
