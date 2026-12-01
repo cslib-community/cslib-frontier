@@ -31,6 +31,7 @@ This module provides:
 ## Main definitions
 
 * `Cslib.WordRAM.WordStack.Holds`: top-first `k`-word stack representation at `base`.
+* `Cslib.WordRAM.WordStack.wordSpec`: one-word entries.
 * `Cslib.WordRAM.WordStack.push`, `Cslib.WordRAM.WordStack.pop`: inline `2 * k + 2`-instruction
   push and pop programs.
 * `Cslib.WordRAM.WordStack.PushLocal`, `Cslib.WordRAM.WordStack.PopLocal`: modified-register
@@ -50,6 +51,13 @@ This module provides:
 public section
 
 namespace Cslib.WordRAM.WordStack
+
+/-- One-word entries: each entry is a single word, such as an address. -/
+def wordSpec : RecordSpec ℕ 1 where
+  toWords a := ![a]
+
+@[simp] theorem wordSpec_toWords (a : ℕ) : wordSpec.toWords a = ![a] := by
+  simp only [wordSpec]
 
 /-! ## Top-first `k`-word stack invariant -/
 
@@ -171,6 +179,12 @@ instance (top cursor i : Fin r) : Decidable (PushLocal top cursor i) :=
 instance {k : ℕ} (top cursor : Fin r) (fields : Fin k → Fin r) (i : Fin r) :
     Decidable (PopLocal top cursor fields i) :=
   inferInstanceAs (Decidable (i = top ∨ LoadRecordLocal cursor fields i))
+
+/-- A register other than `top`, `cursor` and the loaded fields is outside `PopLocal`. -/
+theorem not_popLocal {k : ℕ} {top cursor i : Fin r} {fields : Fin k → Fin r} (htop : i ≠ top)
+    (hcur : i ≠ cursor) (hfields : ∀ j, i ≠ fields j) : ¬PopLocal top cursor fields i := by
+  simp only [PopLocal, LoadRecordLocal, not_or, not_exists]
+  exact ⟨htop, hcur, hfields⟩
 
 /-- `WordStack.push` preserves every register outside `PushLocal top cursor`. -/
 theorem push_preserves {k : ℕ} [NeZero k] (base top cursor width one : Fin r)
