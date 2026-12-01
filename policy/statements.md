@@ -188,7 +188,7 @@ encoding-readability lint checks rule 1 against a per-module baseline that may o
 
 1. **Name repeated compound encodings.** A *compound encoding* is a term of type
    `α ↪ List Bool` in which one of the generic combinators `encPair`, `encList`, `encOption`,
-   `encSum`, `encSigma`, `encFramed`, `encPi` or `encDPi` is applied to another application of
+   `encSum`, `encSigma`, `encDelimited`, `encPi` or `encDPi` is applied to another application of
    one of them, such as `encPair encS (encOption encBool)`. When the same compound encoding, up
    to the names of local variables, occurs in the types of three or more public declarations of a
    module, give it a named `abbrev` and write the name in those statements. Occurrences inside
@@ -323,10 +323,11 @@ to an honestly named and documented helper, and updates its ROADMAP, maintained 
 [results inventory](../results/README.md) mentions ([Faithful headlines](#faithful-headlines); #5293).
 
 `scripts/check_hardness_assumptions.py` checks that named assumptions are listed in the inventory
-and documented. `scripts/check_security_premises.py` and `scripts/check_reduction_witnesses.py`
-are advisory searches: after a build they point a reviewer at premises about a constructed object
-and at reductions with no efficiency certificate, and CI prints what they find in a pull request's
-changed modules without failing ([details](../CONTRIBUTING.md#library-quality-standard)). A
+and documented. After a build, `scripts/check_security_premises.py` points a reviewer at premises
+about a constructed object (printed as an advisory report in a pull request's changed modules
+without failing), and `scripts/check_reduction_witnesses.py` enforces the reduction-witness
+baseline in a pull request's changed modules while keeping merge groups non-blocking and printing
+the full report on pushes to `main` ([details](../CONTRIBUTING.md#library-quality-standard)). A
 flagged item is a prompt to open the statement, not a debt. An entry in either baseline is a note
 that the item is known, not a clearance, and the number of entries is not a measure of progress.
 Do not open a pull request whose purpose is to move entries between kinds; the work is on the
