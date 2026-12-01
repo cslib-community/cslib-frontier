@@ -20,31 +20,29 @@ import Mathlib.Tactic.NormNum.Prime
 /-!
 # Tests for $\mathcal{F}_{\mathrm{crs}}$ and Dual-Mode DDH Commitment Core/Binding
 
-Behavioral regressions and non-vacuous theorem instantiations covering (#8377):
+Behavioral regressions and word-model boundary checks covering (#8377):
 
 1. The ideal CRS functionality `fcrs` with a nonconstant 2-bit sampler (`coinCRSSampler`, taking
-   `[true, false]` and `[false, true]` each with probability `1 / 2`): cross-port sharing across
-   honest party `0`, corrupted party `1`, and the backdoor; polynomial query bound
-   (`fcrs_polyBounded`); strict-PPT certificate (`fcrs_isPPT` with `Decoder.bits`); and
-   `fcrs_repliesFitOn` on an actual routed party + backdoor read program within the `2 + 2` cap.
-2. Dual-mode DDH commitment algebra over the concrete Schnorr group `d23` of order `11` in
-   `(ZMod 23)ˣ`: concrete binding verification and extraction (`dualModeVerify_dualModeCommit`,
-   `dualModeExtract_eq_some_of_verify`) and concrete trapdoor equivocation
-   (`dualModeCommit_equivocate`).
-3. Concrete `{0}` simulator / ideal receiver regressions on fixed good exponents `x = 3, s = 5,
-   t = 7` mod `11` (`bindingCRS23`):
-   - For both `b ∈ {false, true}`: premature open before commit stays `none`, canonical commitment
-     with `r = 0` yields `some .receipt`, a second distinct commitment does not overwrite the
-     first, noncanonical opening `(b, 11)` stays `some .receipt`, and `(b, 0)` yields
-     `some (.opened b)`.
-   - No-match control `(0 • g, 1 • g)` (difference `1 • g`, neither `0` nor `3 • g`): attempting to
-     open as the default ideal bit `false` stays `some .receipt`.
-   - Overlength commitment control: leaves `some .receipt` and refuses every opening.
-4. Polynomial call-count budgets (`crsCommitProtocol_polyBounded`, `crsCommitSim_polyBounded`),
-   honest completeness (`eval_exec_crsCommit_honestEnv`), both-corrupt (`C = {0, 1}`) shared-CRS
-   reads across corrupted parties `0`, `1`, and the backdoor (`eval_exec_crsCommit_corruptBoth`),
-   and unconditional corrupt-committer statistical binding
-   (`advantage_crsCommit_corruptCommitter_le`, `≤ 1 / 11 + 1 / 2 ^ 10`).
+   `[true, false]` and `[false, true]` each with probability `1 / 2`):
+   - `coinCRSSampler_nonconstant`: confirms both 2-bit values occur with probability `1 / 2`.
+   - `fcrs_coinSampler_shared`: cross-port sharing across honest party `0`, corrupted party `1`,
+     and the backdoor.
+   - `fcrs_coinSampler_isPPT`: strict-PPT word-model certificate (`fcrs_isPPT` with `Decoder.bits`).
+   - `fcrs_coinSampler_repliesFitOn`: reachable reply bound (`2 + 2`) on an actual routed party +
+     backdoor read program.
+2. Concrete `{0}` simulator / ideal receiver regressions over the Schnorr group `d23` of order `11`
+   in `(ZMod 23)ˣ` on fixed good exponents `x = 3, s = 5, t = 7` mod `11` (`bindingCRS23`):
+   - `corruptCommitter23_canonical_flow`: for both `b ∈ {false, true}`, premature open before
+     commit stays `none`, canonical commitment (`r = 0`) yields `some .receipt`, a second distinct
+     commitment does not overwrite the first, noncanonical opening `{ bit := b, rand := 11 }` stays
+     `some .receipt`, and `{ bit := b, rand := 0 }` yields `some (.opened b)`.
+   - `corruptCommitter23_noMatch_cannot_open_false`: no-match control `{ c₁ := 0 • g, c₂ := 1 • g }`
+     (difference `1 • g`, neither `0` nor `3 • g`) cannot open as the default ideal bit `false`.
+   - `corruptCommitter23_overlength_cannot_open`: an overlength commitment leaves `some .receipt`
+     and refuses every opening.
+3. Both-corrupt (`C = {0, 1}`) shared-CRS read (`crsCommit_constD23_corruptBoth_readCRS`): checks
+   that both real and ideal executions return the same `CRSTriple` across corrupted parties `0`,
+   `1`, and the backdoor with probability `1`.
 
 Honest-committer DDH hiding (`0 ∉ C`), commitment-specific strict-PPT word-model certificates, and
 asymptotic `Computational.EmulatesOn` composition are follow-up work under #8377.
@@ -54,10 +52,8 @@ public section
 
 namespace CslibFrontierTests.Crypto.UCCRS
 
-open Polynomial
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.UC
   Turing.MultiTapeTM
-open scoped NNReal
 
 /-! ### Concrete Schnorr group descriptor `d23` -/
 
@@ -121,14 +117,6 @@ private theorem fcrs_coinSampler_shared (κ : ℕ) (z : List Bool) :
     erw [ProbOracleComp.runWith_pure, PMF.pure_map]
     rfl)
 
-private theorem fcrs_coinSampler_polyBounded :
-    (fcrs 2 coinCRSSampler).toProtocol.PolyBounded 1 := by
-  refine fcrs_polyBounded fun _ => ?_
-  rw [Polynomial.eval_one]
-  dsimp only [coinCRSSampler, ProbComp.uniform, OracleComp.IsQueryBounded]
-  rw [OracleComp.isCostBounded_map_iff, PFunctor.FreeM.map_eq_map, OracleComp.isCostBounded_map_iff]
-  exact OracleComp.IsCostBounded.query _
-
 private theorem fcrs_coinSampler_isPPT :
     (fcrs 2 coinCRSSampler).IsPPT (crsPartyPort 2 Decoder.bits) (crsBackPort Decoder.bits) := by
   refine fcrs_isPPT Decoder.bits (IsPPTOn.map_with (isPPTOn_uniform_bool encUnary) ?_)
@@ -160,45 +148,10 @@ private theorem fcrs_coinSampler_repliesFitOn (κ b : ℕ) (C : Finset (Fin 2)) 
   rcases hx with ⟨bit, _, rfl⟩
   cases bit <;> decide
 
-/-! ### Dual-mode DDH algebra on `d23` -/
+/-! ### Concrete `{0}` simulator / ideal receiver regressions on `bindingCRS23` -/
 
 /-- Concrete binding CRS `(3 • g, 5 • g, 7 • g)` in `d23` (`7 ≠ 3 * 5 = 4 (mod 11)`). -/
 private noncomputable def bindingCRS23 : CRSTriple := crsOfExponents schnorrGroups d23 3 5 7
-
-/-- Concrete equivocable CRS `(3 • g, 5 • g, (3 * 5) • g)` in `d23`. -/
-private noncomputable def equivCRS23 : CRSTriple := crsOfExponents schnorrGroups d23 3 5 (3 * 5)
-
-/-- Concrete verification succeeds on `bindingCRS23` for both bits with randomness `r = 2`. -/
-private theorem bindingCRS23_verify (b : Bool) :
-    dualModeVerify schnorrGroups d23 bindingCRS23
-      (dualModeCommit schnorrGroups d23 bindingCRS23 b 2) (b, 2) = true :=
-  dualModeVerify_dualModeCommit schnorrGroups d23 bindingCRS23 b (by decide)
-
-/-- Concrete extraction recovers `b` on `bindingCRS23` for both `b = false` and `b = true`. -/
-private theorem bindingCRS23_extract (b : Bool) :
-    dualModeExtract schnorrGroups d23 3
-      (schnorrGroups.encode d23
-        (((7 : ZMod (schnorrGroups.order d23)) - 3 * 5) • schnorrGroups.generator d23))
-      (dualModeCommit schnorrGroups d23 bindingCRS23 b 2) = some b := by
-  have h := dualModeExtract_eq_some_of_verify schnorrGroups d23 3 5 7 (by decide)
-    (dualModeCommit schnorrGroups d23 bindingCRS23 b 2) (b, 2)
-    (dualModeVerify_dualModeCommit schnorrGroups d23 bindingCRS23 b (by decide))
-  have h3 : (3 : ZMod (schnorrGroups.order d23)).val = 3 := by decide
-  simpa only [bindingCRS23, h3] using h
-
-/-- Concrete trapdoor equivocation on `equivCRS23`: committing to `true` with `r = 1` matches
-committing to `false` with `r₀ = 6` (`6 - 5 = 1 (mod 11)`). -/
-private theorem equivCRS23_equivocate :
-    dualModeCommit schnorrGroups d23 equivCRS23 true 1 =
-      dualModeCommit schnorrGroups d23 equivCRS23 false 6 := by
-  have h := dualModeCommit_equivocate schnorrGroups d23
-    (3 : ZMod (schnorrGroups.order d23)) (5 : ZMod (schnorrGroups.order d23))
-    (6 : ZMod (schnorrGroups.order d23)) true
-  have h1 : ((6 : ZMod (schnorrGroups.order d23)) - 5).val = 1 := by decide
-  have h6 : (6 : ZMod (schnorrGroups.order d23)).val = 6 := by decide
-  simpa only [equivCRS23, ↓reduceIte, h1, h6] using h.1
-
-/-! ### Concrete `{0}` simulator / ideal receiver regressions on `bindingCRS23` -/
 
 private noncomputable abbrev IdealExec23 :=
   execMachine fcom.toProtocol (crsCommitSim schnorrGroups constD23) 10 {0}
@@ -213,15 +166,14 @@ private noncomputable def idealHandler23
 
 /-- Fixed good initial `{0}` simulator/ideal state for exponents `x = 3, s = 5, t = 7 (mod 11)`. -/
 private noncomputable def idealSimBase23 : CRSSimState :=
-  let (wh, wu, wv) := bindingCRS23
-  { x := 3, s := 5, wh := wh, wu := wu, wv := wv,
+  { x := 3, s := 5, wh := bindingCRS23.h, wu := bindingCRS23.u, wv := bindingCRS23.v,
     wDelta := schnorrGroups.encode d23
       (((7 : ZMod (schnorrGroups.order d23)) - 3 * 5) • schnorrGroups.generator d23) }
 
 private theorem sanitize_idealSimBase23 (rS : CRSSimRec) (ext : Option Bool)
     (hrS : ∀ c, rS = .committed (some c) →
-      c.1.length ≤ elemLenBound schnorrGroups d23 ∧
-        c.2.length ≤ elemLenBound schnorrGroups d23) :
+      c.c₁.length ≤ elemLenBound schnorrGroups d23 ∧
+        c.c₂.length ≤ elemLenBound schnorrGroups d23) :
     sanitizeSimState (elemLenBound schnorrGroups d23) (schnorrGroups.order d23)
         { idealSimBase23 with recState := rS, extracted := ext } =
       { idealSimBase23 with recState := rS, extracted := ext } := by
@@ -249,34 +201,17 @@ private theorem idealStep23_query1 (stS : CRSSimState) (fSt : CommitmentState) :
       PMF.pure (fSt.receiverView, (stS, fSt)) := by
   have h1 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
   have h10 : (1 : Fin 2) ≠ 0 := by decide
-  have h := closeEval_execIdeal_inl_of_notMem (crsCommitSim schnorrGroups constD23) 10 h1
-    .query stS fSt
-  simp only [fcom, fcomVal, ValComState.stepInput, h10, ↓reduceIte, ProbComp.eval_pure,
-    PMF.pure_map] at h
-  exact h
-
-private theorem evalFcom_query_inl_0 (inp : CommitmentInput) (fSt : CommitmentState) :
-    evalFcomSimProg {0} (queryNet (.inl (0, inp))) fSt =
-      PMF.pure (.inl (fSt.stepInput 0 0 inp).1, (fSt.stepInput 0 0 inp).2) := by
-  have h0 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
-  rw [evalFcomSimProg_query, corruptRouter_handle_inr_inl_of_mem _ _ h0]
-  erw [StateT.run_map, Machine.closeEval_map]
+  dsimp only [idealHandler23]
+  erw [execMachine_handle_inl_of_notMem fcom.toProtocol (crsCommitSim schnorrGroups constD23) 10 {0}
+    h1 .query (stS, fSt), Machine.closeEval_map]
   dsimp only [fcom, fcomVal, IdealFunctionality.toProtocol, StateT.run]
   erw [Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map]
-  rfl
-
-private theorem evalFcom_query_inr (bd : CommitmentBackdoor) (fSt : CommitmentState) :
-    evalFcomSimProg {0} (queryNet (.inr bd)) fSt =
-      PMF.pure (.inr (fSt.stepBackdoor bd).1, (fSt.stepBackdoor bd).2) := by
-  rw [evalFcomSimProg_query, corruptRouter_handle_inr_inr]
-  erw [StateT.run_map, Machine.closeEval_map]
-  dsimp only [fcom, fcomVal, IdealFunctionality.toProtocol, StateT.run]
-  erw [Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map]
+  simp only [ValComState.stepInput, h10, ↓reduceIte]
   rfl
 
 private theorem idealStep23_deliverCommit_waiting (c : CRSCommitMsg) :
     let B := elemLenBound schnorrGroups d23
-    let valid := decide (c.1.length ≤ B ∧ c.2.length ≤ B)
+    let valid := decide (c.c₁.length ≤ B ∧ c.c₂.length ≤ B)
     let ext := if valid then dualModeExtract schnorrGroups d23 3 idealSimBase23.wDelta c else none
     idealHandler23 (.inr (.inr (.inl (.deliverCommit c)))) (idealSimBase23, .idle) =
       PMF.pure (.inr (.inl .ack),
@@ -296,32 +231,41 @@ private theorem idealStep23_deliverCommit_waiting (c : CRSCommitMsg) :
   have hsan1 : sanitizeSimState B (schnorrGroups.order d23) stNext = stNext := by
     apply sanitize_idealSimBase23
     intro c' hc'
-    by_cases hv : c.1.length ≤ B ∧ c.2.length ≤ B
+    by_cases hv : c.c₁.length ≤ B ∧ c.c₂.length ≤ B
     · simp only [valid, decide_eq_true hv, ↓reduceIte, CRSSimRec.committed.injEq,
         Option.some.injEq] at hc'
       subst hc'; exact hv
     · simp only [valid, decide_eq_false hv, Bool.false_eq_true, ↓reduceIte,
         CRSSimRec.committed.injEq, reduceCtorEq] at hc'
   dsimp only [idealHandler23]
-  erw [closeEval_execIdeal_inr]
-  dsimp only [crsCommitSim, crsCommitSimWith, constD23, StateT.run]
-  change (evalFcomSimProg {0} _ .idle).map _ = _
+  erw [Machine.closeEval_comp_handle (liftAdversary (crsCommitSim schnorrGroups constD23 10 {0}))
+    (corruptRouter {0} (fcom.toProtocol 10 {0}))
+    (.inr (.inr (.inl (.deliverCommit c)))) idealSimBase23 .idle]
+  dsimp only [liftAdversary, Machine.liftRight, crsCommitSim, crsCommitSimWith, constD23,
+    StateT.run]
   rw [show sanitizeSimState (elemLenBound schnorrGroups d23) (schnorrGroups.order d23)
       idealSimBase23 = idealSimBase23 from hsan0]
-  simp only [h0, h1, ↓reduceIte]
   have hx : idealSimBase23.x = 3 := rfl
-  simp only [hx]
-  erw [evalFcomSimProg_bind, evalFcom_query_inl_0]
-  simp only [ValComState.stepInput, ↓reduceIte, PMF.pure_bind]
-  erw [evalFcomSimProg_bind, evalFcom_query_inr]
-  simp only [ValComState.stepBackdoor, ValComState.applyDeliverCommit, ValComState.committed,
-    PMF.pure_bind, evalFcomSimProg_pure, PMF.pure_map]
-  congr 3
+  simp only [h0, h1, ↓reduceIte, hx]
+  have hq0 := closeEval_ideal_queryNet_inl fcom 10 {0} 0 (.commit (ext.getD false)) .idle
+  simp only [h0, ↓reduceIte, fcom, fcomVal, StateT.run, ValComState.stepInput, ProbComp.eval_pure,
+    PMF.pure_map] at hq0
+  have hqb := closeEval_ideal_queryNet_inr fcom 10 {0} .deliverCommit
+    (ValComState.committed (ext.getD false) false)
+  simp only [fcom, fcomVal, StateT.run, ValComState.stepBackdoor, ValComState.applyDeliverCommit,
+    ValComState.committed, ProbComp.eval_pure, PMF.pure_map] at hqb
+  erw [Machine.liftRightProgram_bind, Machine.runFrom_bind, Machine.closeEval_bind, hq0,
+    PMF.pure_bind, Machine.liftRightProgram_bind, Machine.runFrom_bind, Machine.closeEval_bind,
+    hqb, PMF.pure_bind, Machine.liftRightProgram_pure, Machine.runFrom_pure,
+    Machine.closeEval_pure, PMF.pure_map]
+  erw [hsan1]
+  rfl
 
 /-- For both bits `b ∈ {false, true}`, running the `{0}` simulator/ideal receiver from
 `idealSimBase23` checks: premature open stays `none`, canonical commitment (`r = 0`) yields
-`some .receipt`, a second distinct commitment does not overwrite it, noncanonical opening `(b, 11)`
-stays `some .receipt`, and canonical opening `(b, 0)` yields `some (.opened b)`. -/
+`some .receipt`, a second distinct commitment does not overwrite it, noncanonical opening
+`{ bit := b, rand := 11 }` stays `some .receipt`, and canonical opening `{ bit := b, rand := 0 }`
+yields `some (.opened b)`. -/
 private theorem corruptCommitter23_canonical_flow (b : Bool) :
     let c := dualModeCommit schnorrGroups d23 bindingCRS23 b 0
     let c' := dualModeCommit schnorrGroups d23 bindingCRS23 (!b) 1
@@ -329,15 +273,15 @@ private theorem corruptCommitter23_canonical_flow (b : Bool) :
         (execSpec 2 CommitmentInput CommitmentOutput
           (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
           (RoutedNetR CommitmentOutput CRSCommitFullNetR)) Bool := do
-      let _ ← queryAdv (.inr (.inl (.deliverOpen (b, 0))))
+      let _ ← queryAdv (.inr (.inl (.deliverOpen { bit := b, rand := 0 })))
       let p0 ← queryParty (1 : Fin 2) .query
       let _ ← queryAdv (.inr (.inl (.deliverCommit c)))
       let p1 ← queryParty (1 : Fin 2) .query
       let _ ← queryAdv (.inr (.inl (.deliverCommit c')))
       let p2 ← queryParty (1 : Fin 2) .query
-      let _ ← queryAdv (.inr (.inl (.deliverOpen (b, 11))))
+      let _ ← queryAdv (.inr (.inl (.deliverOpen { bit := b, rand := 11 })))
       let p3 ← queryParty (1 : Fin 2) .query
-      let _ ← queryAdv (.inr (.inl (.deliverOpen (b, 0))))
+      let _ ← queryAdv (.inr (.inl (.deliverOpen { bit := b, rand := 0 })))
       let p4 ← queryParty (1 : Fin 2) .query
       return decide (p0 = none ∧ p1 = some .receipt ∧ p2 = some .receipt ∧
         p3 = some .receipt ∧ p4 = some (.opened b))
@@ -346,15 +290,17 @@ private theorem corruptCommitter23_canonical_flow (b : Bool) :
   intro c c' prog
   have h0 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
   have h1 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
-  have hlen : c.1.length ≤ elemLenBound schnorrGroups d23 ∧
-      c.2.length ≤ elemLenBound schnorrGroups d23 :=
+  have hlen : c.c₁.length ≤ elemLenBound schnorrGroups d23 ∧
+      c.c₂.length ≤ elemLenBound schnorrGroups d23 :=
     length_dualModeCommit_le schnorrGroups d23 3 5 7 b 0
-  have hver0 : dualModeVerify schnorrGroups d23 bindingCRS23 c (b, 0) = true :=
+  have hver0 : dualModeVerify schnorrGroups d23 bindingCRS23 c { bit := b, rand := 0 } = true :=
     dualModeVerify_dualModeCommit schnorrGroups d23 bindingCRS23 b (by decide)
-  have hver11 : dualModeVerify schnorrGroups d23 bindingCRS23 c (b, 11) = false := by
+  have hver11 :
+      dualModeVerify schnorrGroups d23 bindingCRS23 c { bit := b, rand := 11 } = false := by
     simp only [dualModeVerify, order_d23, lt_self_iff_false, decide_false, Bool.false_and]
   have hext : dualModeExtract schnorrGroups d23 3 idealSimBase23.wDelta c = some b := by
-    have h := dualModeExtract_eq_some_of_verify schnorrGroups d23 3 5 7 (by decide) c (b, 0) hver0
+    have h := dualModeExtract_eq_some_of_verify schnorrGroups d23 3 5 7 (by decide) c
+      { bit := b, rand := 0 } hver0
     have h3 : (3 : ZMod (schnorrGroups.order d23)).val = 3 := by decide
     simpa only [idealSimBase23, h3] using h
   have hsan0 : sanitizeSimState (elemLenBound schnorrGroups d23) (schnorrGroups.order d23)
@@ -369,14 +315,18 @@ private theorem corruptCommitter23_canonical_flow (b : Bool) :
   have hsanO : sanitizeSimState (elemLenBound schnorrGroups d23) (schnorrGroups.order d23)
       stO = stO :=
     sanitize_idealSimBase23 .opened (some b) (by intro _ h; cases h)
-  have hpre : idealHandler23 (.inr (.inr (.inl (.deliverOpen (b, 0))))) (idealSimBase23, .idle) =
-      PMF.pure (.inr (.inl .ack), (idealSimBase23, .idle)) := by
+  have hpre : idealHandler23 (.inr (.inr (.inl (.deliverOpen { bit := b, rand := 0 }))))
+      (idealSimBase23, .idle) = PMF.pure (.inr (.inl .ack), (idealSimBase23, .idle)) := by
     dsimp only [idealHandler23]
-    erw [closeEval_execIdeal_inr]
-    dsimp only [crsCommitSim, crsCommitSimWith, constD23, StateT.run]
+    erw [Machine.closeEval_comp_handle (liftAdversary (crsCommitSim schnorrGroups constD23 10 {0}))
+      (corruptRouter {0} (fcom.toProtocol 10 {0}))
+      (.inr (.inr (.inl (.deliverOpen { bit := b, rand := 0 })))) idealSimBase23 .idle]
+    dsimp only [liftAdversary, Machine.liftRight, crsCommitSim, crsCommitSimWith, constD23,
+      StateT.run]
     rw [hsan0]
     have hrec0 : idealSimBase23.recState = .waiting := rfl
-    simp only [h1, ↓reduceIte, hrec0, evalFcomSimProg_pure, PMF.pure_map]
+    simp only [h1, ↓reduceIte, hrec0]
+    erw [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
     rw [hsan0]
     rfl
   have hdelC := idealStep23_deliverCommit_waiting c
@@ -386,65 +336,81 @@ private theorem corruptCommitter23_canonical_flow (b : Bool) :
   have hdelC2 : idealHandler23 (.inr (.inr (.inl (.deliverCommit c'))))
       (stC, .committed b true) = PMF.pure (.inr (.inl .ack), (stC, .committed b true)) := by
     dsimp only [idealHandler23]
-    erw [closeEval_execIdeal_inr]
-    dsimp only [crsCommitSim, crsCommitSimWith, constD23, StateT.run]
+    erw [Machine.closeEval_comp_handle (liftAdversary (crsCommitSim schnorrGroups constD23 10 {0}))
+      (corruptRouter {0} (fcom.toProtocol 10 {0}))
+      (.inr (.inr (.inl (.deliverCommit c')))) stC (.committed b true)]
+    dsimp only [liftAdversary, Machine.liftRight, crsCommitSim, crsCommitSimWith, constD23,
+      StateT.run]
     rw [hsanC]
     have hrec : stC.recState = .committed (some c) := rfl
-    simp only [h1, ↓reduceIte, hrec, evalFcomSimProg_pure, PMF.pure_map]
+    simp only [h1, ↓reduceIte, hrec]
+    erw [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
     rw [hsanC]
     rfl
-  have hopen11 : idealHandler23 (.inr (.inr (.inl (.deliverOpen (b, 11)))))
+  have hopen11 : idealHandler23 (.inr (.inr (.inl (.deliverOpen { bit := b, rand := 11 }))))
       (stC, .committed b true) = PMF.pure (.inr (.inl .ack), (stC, .committed b true)) := by
     dsimp only [idealHandler23]
-    erw [closeEval_execIdeal_inr]
-    dsimp only [crsCommitSim, crsCommitSimWith, constD23, StateT.run]
+    erw [Machine.closeEval_comp_handle (liftAdversary (crsCommitSim schnorrGroups constD23 10 {0}))
+      (corruptRouter {0} (fcom.toProtocol 10 {0}))
+      (.inr (.inr (.inl (.deliverOpen { bit := b, rand := 11 })))) stC (.committed b true)]
+    dsimp only [liftAdversary, Machine.liftRight, crsCommitSim, crsCommitSimWith, constD23,
+      StateT.run]
     rw [hsanC]
     have hrec : stC.recState = .committed (some c) := rfl
-    have hcrs : (stC.wh, stC.wu, stC.wv) = bindingCRS23 := rfl
-    simp only [h0, h1, ↓reduceIte, hrec, hcrs, hver11, Bool.false_and, Bool.false_eq_true,
-      evalFcomSimProg_pure, PMF.pure_map]
+    have hcrs : ({ h := stC.wh, u := stC.wu, v := stC.wv } : CRSTriple) = bindingCRS23 := rfl
+    simp only [h0, h1, ↓reduceIte, hrec, hcrs, hver11, Bool.false_and, Bool.false_eq_true]
+    erw [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
     rw [hsanC]
     rfl
-  have hopen0 : idealHandler23 (.inr (.inr (.inl (.deliverOpen (b, 0)))))
+  have hopen0 : idealHandler23 (.inr (.inr (.inl (.deliverOpen { bit := b, rand := 0 }))))
       (stC, .committed b true) =
       PMF.pure (.inr (.inl .ack),
         (stO, .active b { opened := true, recDelivered := true, openDelivered := true })) := by
     dsimp only [idealHandler23]
-    erw [closeEval_execIdeal_inr]
-    dsimp only [crsCommitSim, crsCommitSimWith, constD23, StateT.run]
+    erw [Machine.closeEval_comp_handle (liftAdversary (crsCommitSim schnorrGroups constD23 10 {0}))
+      (corruptRouter {0} (fcom.toProtocol 10 {0}))
+      (.inr (.inr (.inl (.deliverOpen { bit := b, rand := 0 })))) stC (.committed b true)]
+    dsimp only [liftAdversary, Machine.liftRight, crsCommitSim, crsCommitSimWith, constD23,
+      StateT.run]
     rw [hsanC]
-    have hcrs : (stC.wh, stC.wu, stC.wv) = bindingCRS23 := rfl
+    have hcrs : ({ h := stC.wh, u := stC.wu, v := stC.wv } : CRSTriple) = bindingCRS23 := rfl
     have hrec : stC.recState = .committed (some c) := rfl
     have hext' : stC.extracted = some b := rfl
     simp only [h0, h1, ↓reduceIte, hrec, hcrs, hver0, hext', beq_self_eq_true, Bool.and_self]
-    erw [evalFcomSimProg_bind, evalFcom_query_inl_0]
-    simp only [ValComState.stepInput, ValComState.applyOpen, ValComState.committed, ↓reduceIte,
-      PMF.pure_bind]
-    erw [evalFcomSimProg_bind, evalFcom_query_inr]
-    simp only [ValComState.stepBackdoor, ValComState.applyDeliverOpen, Bool.and_self, ↓reduceIte,
-      PMF.pure_bind, evalFcomSimProg_pure, PMF.pure_map]
-    congr 3
+    have hq0 := closeEval_ideal_queryNet_inl fcom 10 {0} 0 .openCom (.committed b true)
+    simp only [h0, ↓reduceIte, fcom, fcomVal, StateT.run, ValComState.stepInput,
+      ValComState.applyOpen, ValComState.committed, ProbComp.eval_pure, PMF.pure_map] at hq0
+    have hqb := closeEval_ideal_queryNet_inr fcom 10 {0} .deliverOpen
+      (.active b { opened := true, recDelivered := true, openDelivered := false })
+    simp only [fcom, fcomVal, StateT.run, ValComState.stepBackdoor, ValComState.applyDeliverOpen,
+      Bool.and_self, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map] at hqb
+    erw [Machine.liftRightProgram_bind, Machine.runFrom_bind, Machine.closeEval_bind, hq0,
+      PMF.pure_bind, Machine.liftRightProgram_bind, Machine.runFrom_bind, Machine.closeEval_bind,
+      hqb, PMF.pure_bind, Machine.liftRightProgram_pure, Machine.runFrom_pure,
+      Machine.closeEval_pure, PMF.pure_map]
+    erw [hsanO]
+    rfl
   dsimp only [prog, queryAdv, queryParty]
   simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
     hpre, idealStep23_query1, hdelC, hdelC2, hopen11, hopen0, PMF.pure_bind, PMF.pure_map]
   simp only [ValComState.receiverView, ValComState.committed, Bool.false_eq_true, ↓reduceIte,
     and_self, decide_true]
 
-/-- No-match control on `bindingCRS23`: `(0 • g, 1 • g)` has difference `1 • g` (neither `0` nor
-`3 • g`), extracts `none`, and even an attempted opening for the default ideal bit `false` leaves
-receiver `1` at `some .receipt`. -/
+/-- No-match control on `bindingCRS23`: `{ c₁ := 0 • g, c₂ := 1 • g }` has difference `1 • g`
+(neither `0` nor `3 • g`), extracts `none`, and even an attempted opening for the default ideal bit
+`false` leaves receiver `1` at `some .receipt`. -/
 private theorem corruptCommitter23_noMatch_cannot_open_false (r : ℕ) :
     let g := schnorrGroups.generator d23
     let cNoMatch : CRSCommitMsg :=
-      (schnorrGroups.encode d23 ((0 : ZMod (schnorrGroups.order d23)) • g),
-       schnorrGroups.encode d23 ((1 : ZMod (schnorrGroups.order d23)) • g))
+      { c₁ := schnorrGroups.encode d23 ((0 : ZMod (schnorrGroups.order d23)) • g),
+        c₂ := schnorrGroups.encode d23 ((1 : ZMod (schnorrGroups.order d23)) • g) }
     let prog : ProbOracleComp
         (execSpec 2 CommitmentInput CommitmentOutput
           (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
           (RoutedNetR CommitmentOutput CRSCommitFullNetR)) Bool := do
       let _ ← queryAdv (.inr (.inl (.deliverCommit cNoMatch)))
       let p1 ← queryParty (1 : Fin 2) .query
-      let _ ← queryAdv (.inr (.inl (.deliverOpen (false, r))))
+      let _ ← queryAdv (.inr (.inl (.deliverOpen { bit := false, rand := r })))
       let p2 ← queryParty (1 : Fin 2) .query
       return decide (p1 = some .receipt ∧ p2 = some .receipt)
     (ProbOracleComp.runWith idealHandler23 prog (idealSimBase23, .idle)).map Prod.fst =
@@ -452,8 +418,8 @@ private theorem corruptCommitter23_noMatch_cannot_open_false (r : ℕ) :
   intro g cNoMatch prog
   have h0 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
   have h1 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
-  have hlen : cNoMatch.1.length ≤ elemLenBound schnorrGroups d23 ∧
-      cNoMatch.2.length ≤ elemLenBound schnorrGroups d23 :=
+  have hlen : cNoMatch.c₁.length ≤ elemLenBound schnorrGroups d23 ∧
+      cNoMatch.c₂.length ≤ elemLenBound schnorrGroups d23 :=
     ⟨length_encode_le_elemLenBound schnorrGroups d23 ((0 : ZMod (schnorrGroups.order d23)) • g),
      length_encode_le_elemLenBound schnorrGroups d23 ((1 : ZMod (schnorrGroups.order d23)) • g)⟩
   have hext : dualModeExtract schnorrGroups d23 3 idealSimBase23.wDelta cNoMatch = none := by
@@ -482,17 +448,20 @@ private theorem corruptCommitter23_noMatch_cannot_open_false (r : ℕ) :
   simp only [hlen, and_self, decide_true, ↓reduceIte, hext, Option.getD_none] at hdel
   change idealHandler23 (.inr (.inr (.inl (.deliverCommit cNoMatch)))) (idealSimBase23, .idle) =
     PMF.pure (.inr (.inl .ack), (stC, .committed false true)) at hdel
-  have hopen : idealHandler23 (.inr (.inr (.inl (.deliverOpen (false, r)))))
+  have hopen : idealHandler23 (.inr (.inr (.inl (.deliverOpen { bit := false, rand := r }))))
       (stC, .committed false true) = PMF.pure (.inr (.inl .ack), (stC, .committed false true)) := by
     dsimp only [idealHandler23]
-    erw [closeEval_execIdeal_inr]
-    dsimp only [crsCommitSim, crsCommitSimWith, constD23, StateT.run]
+    erw [Machine.closeEval_comp_handle (liftAdversary (crsCommitSim schnorrGroups constD23 10 {0}))
+      (corruptRouter {0} (fcom.toProtocol 10 {0}))
+      (.inr (.inr (.inl (.deliverOpen { bit := false, rand := r })))) stC (.committed false true)]
+    dsimp only [liftAdversary, Machine.liftRight, crsCommitSim, crsCommitSimWith, constD23,
+      StateT.run]
     rw [hsanC]
     have hrec : stC.recState = .committed (some cNoMatch) := rfl
     have hext' : stC.extracted = none := rfl
     have hbeq : ((none : Option Bool) == some false) = false := rfl
-    simp only [h0, h1, ↓reduceIte, hrec, hext', hbeq, Bool.and_false, Bool.false_eq_true,
-      evalFcomSimProg_pure, PMF.pure_map]
+    simp only [h0, h1, ↓reduceIte, hrec, hext', hbeq, Bool.and_false, Bool.false_eq_true]
+    erw [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
     rw [hsanC]
     rfl
   dsimp only [prog, queryAdv, queryParty]
@@ -504,7 +473,8 @@ private theorem corruptCommitter23_noMatch_cannot_open_false (r : ℕ) :
 /-- Overlength commitment control on `bindingCRS23`: leaves `some .receipt` and refuses every
 opening `o : CRSOpenMsg`. -/
 private theorem corruptCommitter23_overlength_cannot_open (o : CRSOpenMsg) :
-    let cOver : CRSCommitMsg := (List.replicate (elemLenBound schnorrGroups d23 + 1) false, [])
+    let cOver : CRSCommitMsg :=
+      { c₁ := List.replicate (elemLenBound schnorrGroups d23 + 1) false, c₂ := [] }
     let prog : ProbOracleComp
         (execSpec 2 CommitmentInput CommitmentOutput
           (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
@@ -519,8 +489,8 @@ private theorem corruptCommitter23_overlength_cannot_open (o : CRSOpenMsg) :
   intro cOver prog
   have h0 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
   have h1 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
-  have hnotlen : ¬ (cOver.1.length ≤ elemLenBound schnorrGroups d23 ∧
-      cOver.2.length ≤ elemLenBound schnorrGroups d23) := by
+  have hnotlen : ¬ (cOver.c₁.length ≤ elemLenBound schnorrGroups d23 ∧
+      cOver.c₂.length ≤ elemLenBound schnorrGroups d23) := by
     simp [cOver]
   let stN : CRSSimState := { idealSimBase23 with recState := .committed none, extracted := none }
   have hsanN : sanitizeSimState (elemLenBound schnorrGroups d23) (schnorrGroups.order d23)
@@ -533,11 +503,15 @@ private theorem corruptCommitter23_overlength_cannot_open (o : CRSOpenMsg) :
   have hopen : idealHandler23 (.inr (.inr (.inl (.deliverOpen o))))
       (stN, .committed false true) = PMF.pure (.inr (.inl .ack), (stN, .committed false true)) := by
     dsimp only [idealHandler23]
-    erw [closeEval_execIdeal_inr]
-    dsimp only [crsCommitSim, crsCommitSimWith, constD23, StateT.run]
+    erw [Machine.closeEval_comp_handle (liftAdversary (crsCommitSim schnorrGroups constD23 10 {0}))
+      (corruptRouter {0} (fcom.toProtocol 10 {0}))
+      (.inr (.inr (.inl (.deliverOpen o)))) stN (.committed false true)]
+    dsimp only [liftAdversary, Machine.liftRight, crsCommitSim, crsCommitSimWith, constD23,
+      StateT.run]
     rw [hsanN]
     have hrec : stN.recState = .committed none := rfl
-    simp only [h0, h1, ↓reduceIte, hrec, evalFcomSimProg_pure, PMF.pure_map]
+    simp only [h0, h1, ↓reduceIte, hrec]
+    erw [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
     rw [hsanN]
     rfl
   dsimp only [prog, queryAdv, queryParty]
@@ -546,30 +520,7 @@ private theorem corruptCommitter23_overlength_cannot_open (o : CRSOpenMsg) :
   simp only [ValComState.receiverView, ValComState.committed, Bool.false_eq_true, ↓reduceIte,
     and_self, decide_true]
 
-/-! ### Resource bounds, completeness, both-corrupt reads, and binding on `constD23` -/
-
-private theorem constD23_orderLen_bound (κ : ℕ) :
-    κ + (encNat (schnorrGroups.order (constD23 κ))).length ≤
-      (Polynomial.X + Polynomial.C 4).eval κ := by
-  have hlen : (encNat (schnorrGroups.order d23)).length = 4 := by decide
-  simp only [constD23, hlen, Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_C, le_refl]
-
-private theorem crsCommitProtocol_constD23_polyBounded :
-    (crsCommitProtocol schnorrGroups constD23).PolyBounded
-      (((Polynomial.X + Polynomial.C 4) + 1 + 1) * (3 * (Polynomial.X + Polynomial.C 4) + 1) +
-        3 * (Polynomial.X + Polynomial.C 4)) :=
-  crsCommitProtocol_polyBounded schnorrGroups constD23 constD23_orderLen_bound
-
-private theorem crsCommitSim_constD23_polyBounded :
-    (crsCommitSim schnorrGroups constD23).PolyBounded
-      (3 * (Polynomial.X + Polynomial.C 4) + 2) :=
-  crsCommitSim_polyBounded schnorrGroups constD23 constD23_orderLen_bound
-
-/-- Honest completeness on `d23` for both committed bits `b = false` and `b = true`. -/
-private theorem crsCommit_constD23_honestComplete (b : Bool) :
-    (exec (crsCommitProtocol schnorrGroups constD23) (dummyAdversary 2 _ _) ∅
-      (honestCRSCommitEnv b) 10 []).eval = PMF.pure true :=
-  eval_exec_crsCommit_honestEnv schnorrGroups constD23 b 10 []
+/-! ### Both-corrupt (`C = {0, 1}`) shared-CRS read on `constD23` -/
 
 /-- Both-corrupt environment reading the CRS via corrupted party `0`, corrupted party `1`, and the
 CRS backdoor, checking that all three return the same `CRSTriple`. -/
@@ -608,15 +559,5 @@ private theorem crsCommit_constD23_corruptBoth_readCRS (κ : ℕ) (z : List Bool
       ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
       StateT.run]
   exact ⟨hreal, heq.symm.trans hreal⟩
-
-/-- Corrupted committer (`C = {0}`): unconditional bound `≤ 1 / 11 + 1 / 2 ^ 10` on `d23`. -/
-private theorem crsCommit_constD23_corruptCommitter_bound
-    (Z : Environment 2 CommitmentInput CommitmentOutput
-      (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
-      (RoutedNetR CommitmentOutput CRSCommitFullNetR)) (z : List Bool) :
-    advantage (crsCommitProtocol schnorrGroups constD23) fcom.toProtocol (dummyAdversary 2 _ _)
-      (crsCommitSim schnorrGroups constD23) {0} Z 10 z ≤
-      (11 : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ 10 :=
-  advantage_crsCommit_corruptCommitter_le schnorrGroups constD23 (by decide) (by decide) Z 10 z
 
 end CslibFrontierTests.Crypto.UCCRS

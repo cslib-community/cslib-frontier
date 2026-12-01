@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.CRS
+import CslibFrontier.Foundations.Data.ZMod.Basic
 
 /-!
 # Dual-Mode DDH UC Bit Commitment Core in the `F_crs`-Hybrid Model
@@ -56,14 +57,17 @@ certificates, and asymptotic `Computational.EmulatesOn` composition are follow-u
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.CRSReceiverState`, `Cslib.Crypto.Protocols.UC.crsSample`,
-  `Cslib.Crypto.Protocols.UC.dualModeCommit`, `Cslib.Crypto.Protocols.UC.dualModeVerify`,
-  `Cslib.Crypto.Protocols.UC.dualModeExtract`: Dual-Mode DDH commitment primitives.
+* `Cslib.Crypto.Protocols.UC.CRSTriple`, `Cslib.Crypto.Protocols.UC.CRSCommitMsg`,
+  `Cslib.Crypto.Protocols.UC.CRSOpenMsg`, `Cslib.Crypto.Protocols.UC.CRSReceiverState`,
+  `Cslib.Crypto.Protocols.UC.crsSample`, `Cslib.Crypto.Protocols.UC.dualModeCommit`,
+  `Cslib.Crypto.Protocols.UC.dualModeVerify`, `Cslib.Crypto.Protocols.UC.dualModeExtract`:
+  Dual-Mode DDH commitment records and primitives.
 * `Cslib.Crypto.Protocols.UC.crsCommitHybridAt`, `Cslib.Crypto.Protocols.UC.crsCommitHybrid`,
   `Cslib.Crypto.Protocols.UC.crsCommitProtocol`: the `F_crs`-hybrid UC bit-commitment protocol.
-* `Cslib.Crypto.Protocols.UC.CRSSimRec`, `Cslib.Crypto.Protocols.UC.CRSSimState`,
-  `Cslib.Crypto.Protocols.UC.sanitizeSimState`, `Cslib.Crypto.Protocols.UC.crsCommitSim`: the
-  unified dummy-adversary simulator for all static corruption sets `C ⊆ Fin 2`.
+* `Cslib.Crypto.Protocols.UC.CRSSimCommit`, `Cslib.Crypto.Protocols.UC.CRSSimRec`,
+  `Cslib.Crypto.Protocols.UC.CRSSimState`, `Cslib.Crypto.Protocols.UC.sanitizeSimState`,
+  `Cslib.Crypto.Protocols.UC.crsCommitSim`: the unified dummy-adversary simulator for all static
+  corruption sets `C ⊆ Fin 2`.
 * `Cslib.Crypto.Protocols.UC.fixedCRSMachineWith`, `Cslib.Crypto.Protocols.UC.fixedCRSMachine`:
   fixed-CRS execution machines.
 
@@ -101,13 +105,30 @@ open scoped ENNReal NNReal
 /-! ### Types, length bounds, CRS sampler, and Dual-Mode DDH primitives -/
 
 /-- Word encoding of a Dual-Mode DDH CRS triple `(h, u, v)`. -/
-abbrev CRSTriple : Type := List Bool × List Bool × List Bool
+structure CRSTriple : Type where
+  /-- Encoded group element `h = x • g`. -/
+  h : List Bool
+  /-- Encoded group element `u = s • g`. -/
+  u : List Bool
+  /-- Encoded group element `v = t • g`. -/
+  v : List Bool
+  deriving DecidableEq, Repr
 
 /-- Word encoding of a Dual-Mode DDH commitment `(c₁, c₂)`. -/
-abbrev CRSCommitMsg : Type := List Bool × List Bool
+structure CRSCommitMsg : Type where
+  /-- First commitment component `c₁ = r • g + b • u`. -/
+  c₁ : List Bool
+  /-- Second commitment component `c₂ = r • h + b • v`. -/
+  c₂ : List Bool
+  deriving DecidableEq, Repr
 
-/-- Opening message `(b, r)` for a Dual-Mode DDH bit commitment. -/
-abbrev CRSOpenMsg : Type := Bool × ℕ
+/-- Opening message `(bit, rand)` for a Dual-Mode DDH bit commitment. -/
+structure CRSOpenMsg : Type where
+  /-- Committed bit. -/
+  bit : Bool
+  /-- Commitment randomness exponent (canonical openings satisfy `rand < F.order desc`). -/
+  rand : ℕ
+  deriving DecidableEq, Repr
 
 /-- Local state of honest receiver `1`. Unlike `PlainCommitmentScheme`'s `ReceiverState.finished
 none`, an invalid `deliverOpen` keeps `.committed c` so `some .receipt` is never retracted. -/
@@ -155,47 +176,46 @@ theorem clampWord_of_le {bound : ℕ} {w : List Bool} (h : w.length ≤ bound) :
 
 /-- Clamp each component of a `CRSTriple` to length at most `bound`. -/
 def clampCRS (bound : ℕ) (crs : CRSTriple) : CRSTriple :=
-  let (h, u, v) := crs
-  (clampWord bound h, clampWord bound u, clampWord bound v)
+  { h := clampWord bound crs.h, u := clampWord bound crs.u, v := clampWord bound crs.v }
 
 /-- Real-mode CRS sampler: draws `x, s, t ← F.sampleExp κ (d κ)` and publishes
-`(encode (x • g), encode (s • g), encode (t • g))`. -/
+`{ h := encode (x • g), u := encode (s • g), v := encode (t • g) }`. -/
 noncomputable def crsSample (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ) :
     ProbComp CRSTriple := do
   let x ← F.sampleExp κ (d κ)
   let s ← F.sampleExp κ (d κ)
   let t ← F.sampleExp κ (d κ)
   let wg := F.encode (d κ) (F.generator (d κ))
-  return (F.smul (d κ, x, wg), F.smul (d κ, s, wg), F.smul (d κ, t, wg))
+  return { h := F.smul (d κ, x, wg), u := F.smul (d κ, s, wg), v := F.smul (d κ, t, wg) }
 
-/-- Dual-Mode DDH commit: `(r • g + b • u, r • h + b • v)` in encoded word form. -/
+/-- Dual-Mode DDH commit: `{ c₁ := r • g + b • u, c₂ := r • h + b • v }` in encoded word form. -/
 def dualModeCommit (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (crs : CRSTriple) (b : Bool) (r : ℕ) : CRSCommitMsg :=
-  let (h, u, v) := crs
   let wg := F.encode desc (F.generator desc)
   let rG := F.smul (desc, r, wg)
-  let rH := F.smul (desc, r, h)
-  if b then (F.add (desc, rG, u), F.add (desc, rH, v)) else (rG, rH)
+  let rH := F.smul (desc, r, crs.h)
+  if b then { c₁ := F.add (desc, rG, crs.u), c₂ := F.add (desc, rH, crs.v) }
+  else { c₁ := rG, c₂ := rH }
 
-/-- Verify canonical opening `(b, r)` (`r < F.order desc`) against `c` under `crs`. -/
+/-- Verify canonical opening `o` (`o.rand < F.order desc`) against `c` under `crs`. -/
 def dualModeVerify (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (crs : CRSTriple) (c : CRSCommitMsg) (o : CRSOpenMsg) : Bool :=
-  decide (o.2 < F.order desc) && (c == dualModeCommit F desc crs o.1 o.2)
+  decide (o.rand < F.order desc) && (c == dualModeCommit F desc crs o.bit o.rand)
 
 /-- Straight-line extraction knowing `x` (`h = x • g`) and `wDelta = encode ((t - x * s) • g)`.
 Works over any `PrimeOrderGroupFamily` without `Decodable`. -/
 def dualModeExtract (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (x : ℕ) (wDelta : List Bool) (c : CRSCommitMsg) : Option Bool :=
-  let xC1 := F.smul (desc, x, c.1)
-  if c.2 == xC1 then some false
-  else if c.2 == F.add (desc, xC1, wDelta) then some true
+  let xC1 := F.smul (desc, x, c.c₁)
+  if c.c₂ == xC1 then some false
+  else if c.c₂ == F.add (desc, xC1, wDelta) then some true
   else none
 
 /-- Canonical group-element CRS triple for exponents `x, s, t : ZMod (F.order desc)`. -/
 def crsOfExponents (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (x s t : ZMod (F.order desc)) : CRSTriple :=
   let g := F.generator desc
-  (F.encode desc (x • g), F.encode desc (s • g), F.encode desc (t • g))
+  { h := F.encode desc (x • g), u := F.encode desc (s • g), v := F.encode desc (t • g) }
 
 /-- Clamping is the identity on every canonical exponent-generated CRS triple. -/
 theorem clampCRS_crsOfExponents (F : PrimeOrderGroupFamily) (desc : F.Desc)
@@ -210,16 +230,16 @@ theorem dualModeCommit_crsOfExponents (F : PrimeOrderGroupFamily) (desc : F.Desc
     dualModeCommit F desc (crsOfExponents F desc x s t) b r =
       let g := F.generator desc
       let ρ : ZMod (F.order desc) := (r : ZMod (F.order desc))
-      if b then (F.encode desc ((ρ + s) • g), F.encode desc ((ρ * x + t) • g))
-      else (F.encode desc (ρ • g), F.encode desc ((ρ * x) • g)) := by
+      if b then { c₁ := F.encode desc ((ρ + s) • g), c₂ := F.encode desc ((ρ * x + t) • g) }
+      else { c₁ := F.encode desc (ρ • g), c₂ := F.encode desc ((ρ * x) • g) } := by
   cases b <;> simp only [dualModeCommit, crsOfExponents, Bool.false_eq_true, ↓reduceIte,
     F.smul_encode, F.add_encode, smul_smul, add_smul]
 
 /-- Both components of a commitment under a canonical CRS triple fit within `elemLenBound`. -/
 theorem length_dualModeCommit_le (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (x s t : ZMod (F.order desc)) (b : Bool) (r : ℕ) :
-    (dualModeCommit F desc (crsOfExponents F desc x s t) b r).1.length ≤ elemLenBound F desc ∧
-      (dualModeCommit F desc (crsOfExponents F desc x s t) b r).2.length ≤
+    (dualModeCommit F desc (crsOfExponents F desc x s t) b r).c₁.length ≤ elemLenBound F desc ∧
+      (dualModeCommit F desc (crsOfExponents F desc x s t) b r).c₂.length ≤
         elemLenBound F desc := by
   rw [dualModeCommit_crsOfExponents]
   cases b <;> exact ⟨length_encode_le_elemLenBound F desc _, length_encode_le_elemLenBound F desc _⟩
@@ -227,17 +247,18 @@ theorem length_dualModeCommit_le (F : PrimeOrderGroupFamily) (desc : F.Desc)
 /-- Algebraic completeness: every canonical commitment with `r < F.order desc` verifies. -/
 theorem dualModeVerify_dualModeCommit (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (crs : CRSTriple) (b : Bool) {r : ℕ} (hr : r < F.order desc) :
-    dualModeVerify F desc crs (dualModeCommit F desc crs b r) (b, r) = true := by
+    dualModeVerify F desc crs (dualModeCommit F desc crs b r) { bit := b, rand := r } = true := by
   simp only [dualModeVerify, hr, decide_true, beq_self_eq_true, Bool.and_self]
 
 /-- Straight-line extraction soundness: on any non-DDH CRS (`t ≠ x * s`), any message `c` that
-accepts opening `o` extracts `some o.1`, including when `x = 0`, `s = 0`, or `t = 0`. (This proves
-verified opening implies matching extraction, not that extraction implies a valid opening.) -/
+accepts opening `o` extracts `some o.bit`, including when `x = 0`, `s = 0`, or `t = 0`. (This
+proves verified opening implies matching extraction, not that extraction implies a valid
+opening.) -/
 theorem dualModeExtract_eq_some_of_verify (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (x s t : ZMod (F.order desc)) (ht : t ≠ x * s) (c : CRSCommitMsg) (o : CRSOpenMsg)
     (hver : dualModeVerify F desc (crsOfExponents F desc x s t) c o = true) :
     dualModeExtract F desc x.val (F.encode desc ((t - x * s) • F.generator desc)) c =
-      some o.1 := by
+      some o.bit := by
   rcases o with ⟨b, r⟩
   simp only [dualModeVerify, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hver
   obtain ⟨_, rfl⟩ := hver
@@ -260,14 +281,6 @@ theorem dualModeExtract_eq_some_of_verify (F : PrimeOrderGroupFamily) (desc : F.
       rw [← add_smul]; congr 2; ring
     simp only [hadd', beq_self_eq_true, ↓reduceIte]
 
-private theorem val_sub_eq_add_sub_mod (q : ℕ) [NeZero q] (a b : ZMod q) :
-    (a - b).val = (a.val + q - b.val) % q := by
-  have hlt : (a.val + q - b.val) % q < q := Nat.mod_lt _ (NeZero.pos q)
-  have hcast : (((a.val + q - b.val) % q : ℕ) : ZMod q) = a - b := by
-    rw [ZMod.natCast_mod, Nat.cast_sub (by have := b.val_lt; omega), Nat.cast_add,
-      ZMod.natCast_zmod_val, ZMod.natCast_self, add_zero, ZMod.natCast_zmod_val]
-  rw [← hcast, ZMod.val_natCast_of_lt hlt]
-
 /-- Straight-line equivocation (algebraic equality, not computational hiding): on a DDH CRS
 `(x • g, s • g, (x * s) • g)`, committing to `b` with `r := if b then r₀ - s else r₀` produces the
 exact same commitment as committing to `false` with `r₀`, and its canonical representative is
@@ -280,7 +293,7 @@ theorem dualModeCommit_equivocate (F : PrimeOrderGroupFamily) (desc : F.Desc)
       r.val = if b then (r₀.val + F.order desc - s.val) % F.order desc else r₀.val := by
   cases b
   · exact ⟨rfl, rfl⟩
-  · refine ⟨?_, val_sub_eq_add_sub_mod (F.order desc) r₀ s⟩
+  · refine ⟨?_, ZMod.val_sub_eq_mod r₀ s⟩
     simp only [dualModeCommit_crsOfExponents, ↓reduceIte, Bool.false_eq_true,
       ZMod.natCast_zmod_val]
     congr 1 <;> congr 1 <;> congr 1 <;> ring
@@ -306,7 +319,7 @@ noncomputable def crsCommitHybridAt (F : PrimeOrderGroupFamily) (desc : F.Desc)
             let r ← ProbOracleComp.sample (F.sampleExp κ desc)
             let r' := r % F.order desc
             let c := dualModeCommit F desc (clampCRS (elemLenBound F desc) crs) b r'
-            return (none, (.committed c (b, r'), st.2))
+            return (none, (.committed c { bit := b, rand := r' }, st.2))
           | none => return (none, st)
         | .openCom, .committed c o => pure (none, (.opened c o, st.2))
         | _, _ => pure (none, st)
@@ -349,7 +362,7 @@ noncomputable def crsCommitHybridAt (F : PrimeOrderGroupFamily) (desc : F.Desc)
           match crs? with
           | some crs =>
             if dualModeVerify F desc (clampCRS (elemLenBound F desc) crs) c o then
-              pure (.ack, (st.1, .opened o.1))
+              pure (.ack, (st.1, .opened o.bit))
             else pure (.ack, st)
           | none => pure (.ack, st)
         else pure (.ack, st)
@@ -368,6 +381,14 @@ noncomputable def crsCommitProtocol (F : PrimeOrderGroupFamily) (d : ℕ → F.D
   compose (crsCommitHybrid F d) (fcrs 2 (crsSample F d)).toProtocol
 
 /-! ### Unified dummy-adversary simulator `crsCommitSim` -/
+
+/-- Lazily sampled equivocable commitment and randomness stored by `crsCommitSim` when `0 ∉ C`. -/
+structure CRSSimCommit : Type where
+  /-- Equivocable commitment message `(r₀ • g, (r₀ * x) • g)`. -/
+  msg : CRSCommitMsg
+  /-- Canonical randomness exponent `r₀` (`r₀ < F.order desc` on reachable states). -/
+  rand : ℕ
+  deriving DecidableEq, Repr
 
 /-- Simulator's tracking of honest receiver `1`'s phase. -/
 inductive CRSSimRec : Type
@@ -393,8 +414,8 @@ structure CRSSimState : Type where
   wv : List Bool := []
   /-- Encoded extraction delta `(t - x * s) • g` (empty when `0 ∉ C`). -/
   wDelta : List Bool := []
-  /-- Lazily sampled equivocable commitment `(wc₁, wc₂, r₀)` when `0 ∉ C`. -/
-  simCommit : Option (List Bool × List Bool × ℕ) := none
+  /-- Lazily sampled equivocable commitment when `0 ∉ C`. -/
+  simCommit : Option CRSSimCommit := none
   /-- Receiver `1`'s phase as tracked by the simulator. -/
   recState : CRSSimRec := .waiting
   /-- Straight-line extracted bit for `C = {0}`, if extraction succeeded. -/
@@ -413,11 +434,11 @@ def sanitizeSimState (B q : ℕ) (st : CRSSimState) : CRSSimState :=
     wu := clampWord B st.wu
     wv := clampWord B st.wv
     wDelta := clampWord B st.wDelta
-    simCommit := st.simCommit.map fun (wc₁, wc₂, r₀) =>
-      (clampWord B wc₁, clampWord B wc₂, r₀ % q)
+    simCommit := st.simCommit.map fun sc =>
+      { msg := { c₁ := clampWord B sc.msg.c₁, c₂ := clampWord B sc.msg.c₂ }, rand := sc.rand % q }
     recState := match st.recState with
-      | .committed (some (c₁, c₂)) =>
-        if c₁.length ≤ B ∧ c₂.length ≤ B then .committed (some (c₁, c₂)) else .committed none
+      | .committed (some c) =>
+        if c.c₁.length ≤ B ∧ c.c₂.length ≤ B then .committed (some c) else .committed none
       | other => other
     extracted := st.extracted }
 
@@ -457,27 +478,28 @@ noncomputable def crsCommitSimWith (F : PrimeOrderGroupFamily) (desc : F.Desc)
     let B := elemLenBound F desc
     let wg := F.encode desc (F.generator desc)
     let st := sanitizeSimState B q stRaw
+    let crs : CRSTriple := { h := st.wh, u := st.wu, v := st.wv }
     let ret (r : RoutedNetR CommitmentOutput CRSCommitFullNetR) (st' : CRSSimState) :=
       pure (r, sanitizeSimState B q st')
     match qIn with
     | .inl _ => ret (.inl none) st
     | .inr (.inr (.inl (i, ()))) =>
-      if i ∈ C then ret (.inr (.inr (.inl (some (st.wh, st.wu, st.wv))))) st
+      if i ∈ C then ret (.inr (.inr (.inl (some crs)))) st
       else ret (.inr (.inr (.inl none))) st
-    | .inr (.inr (.inr ())) => ret (.inr (.inr (.inr (st.wh, st.wu, st.wv)))) st
+    | .inr (.inr (.inr ())) => ret (.inr (.inr (.inr crs))) st
     | .inr (.inl .readCommit) =>
       if (0 : Fin 2) ∈ C then ret (.inr (.inl (.commitMsg none))) st
       else match st.simCommit with
-      | some (wc₁, wc₂, _) => ret (.inr (.inl (.commitMsg (some (wc₁, wc₂))))) st
+      | some sc => ret (.inr (.inl (.commitMsg (some sc.msg)))) st
       | none => do
         let res ← queryNet (.inr .query)
         match res with
         | .inr (some _) =>
           let r₀ ← ProbOracleComp.sample sampleR
-          let wc₁ := F.smul (desc, r₀, wg)
-          let wc₂ := F.smul (desc, (r₀ * st.x) % q, wg)
-          ret (.inr (.inl (.commitMsg (some (wc₁, wc₂)))))
-            { st with simCommit := some (wc₁, wc₂, r₀ % q) }
+          let msg : CRSCommitMsg :=
+            { c₁ := F.smul (desc, r₀, wg), c₂ := F.smul (desc, (r₀ * st.x) % q, wg) }
+          ret (.inr (.inl (.commitMsg (some msg))))
+            { st with simCommit := some { msg := msg, rand := r₀ % q } }
         | _ => ret (.inr (.inl (.commitMsg none))) st
     | .inr (.inl .readOpen) =>
       if (0 : Fin 2) ∈ C then ret (.inr (.inl (.openMsg none))) st
@@ -486,32 +508,32 @@ noncomputable def crsCommitSimWith (F : PrimeOrderGroupFamily) (desc : F.Desc)
         match res with
         | .inr (some (.opened b)) =>
           match st.simCommit with
-          | some (_, _, r₀) =>
-            let rOpen := if b then (r₀ + q - st.s) % q else r₀
-            ret (.inr (.inl (.openMsg (some (b, rOpen))))) st
+          | some sc =>
+            let rOpen := if b then (sc.rand + q - st.s) % q else sc.rand
+            ret (.inr (.inl (.openMsg (some { bit := b, rand := rOpen })))) st
           | none =>
             let r₀ ← ProbOracleComp.sample sampleR
             let r₀' := r₀ % q
-            let wc₁ := F.smul (desc, r₀', wg)
-            let wc₂ := F.smul (desc, (r₀' * st.x) % q, wg)
+            let msg : CRSCommitMsg :=
+              { c₁ := F.smul (desc, r₀', wg), c₂ := F.smul (desc, (r₀' * st.x) % q, wg) }
             let rOpen := if b then (r₀' + q - st.s) % q else r₀'
-            ret (.inr (.inl (.openMsg (some (b, rOpen)))))
-              { st with simCommit := some (wc₁, wc₂, r₀') }
+            ret (.inr (.inl (.openMsg (some { bit := b, rand := rOpen }))))
+              { st with simCommit := some { msg := msg, rand := r₀' } }
         | _ => ret (.inr (.inl (.openMsg none))) st
     | .inr (.inl (.deliverCommit c)) =>
       if (1 : Fin 2) ∈ C then ret (.inr (.inl .ack)) st
       else match st.recState with
       | .waiting =>
         if (0 : Fin 2) ∈ C then do
-          let validLen := decide (c.1.length ≤ B ∧ c.2.length ≤ B)
+          let validLen := decide (c.c₁.length ≤ B ∧ c.c₂.length ≤ B)
           let ext := if validLen then dualModeExtract F desc st.x st.wDelta c else none
           let _ ← queryNet (.inl (0, .commit (ext.getD false)))
           let _ ← queryNet (.inr .deliverCommit)
           ret (.inr (.inl .ack))
             { st with recState := .committed (if validLen then some c else none), extracted := ext }
         else match st.simCommit with
-        | some (wc₁, wc₂, _) =>
-          if c = (wc₁, wc₂) then do
+        | some sc =>
+          if c = sc.msg then do
             let _ ← queryNet (.inr .deliverCommit)
             ret (.inr (.inl .ack)) { st with recState := .committed none }
           else ret (.inr (.inl .ack)) st
@@ -521,10 +543,10 @@ noncomputable def crsCommitSimWith (F : PrimeOrderGroupFamily) (desc : F.Desc)
           | .inr (some _) =>
             let r₀ ← ProbOracleComp.sample sampleR
             let r₀' := r₀ % q
-            let wc₁ := F.smul (desc, r₀', wg)
-            let wc₂ := F.smul (desc, (r₀' * st.x) % q, wg)
-            let st1 := { st with simCommit := some (wc₁, wc₂, r₀') }
-            if c = (wc₁, wc₂) then do
+            let msg : CRSCommitMsg :=
+              { c₁ := F.smul (desc, r₀', wg), c₂ := F.smul (desc, (r₀' * st.x) % q, wg) }
+            let st1 := { st with simCommit := some { msg := msg, rand := r₀' } }
+            if c = msg then do
               let _ ← queryNet (.inr .deliverCommit)
               ret (.inr (.inl .ack)) { st1 with recState := .committed none }
             else ret (.inr (.inl .ack)) st1
@@ -537,19 +559,19 @@ noncomputable def crsCommitSimWith (F : PrimeOrderGroupFamily) (desc : F.Desc)
         if (0 : Fin 2) ∈ C then
           match c? with
           | some c =>
-            if dualModeVerify F desc (st.wh, st.wu, st.wv) c o && (st.extracted == some o.1) then do
+            if dualModeVerify F desc crs c o && (st.extracted == some o.bit) then do
               let _ ← queryNet (.inl (0, .openCom))
               let _ ← queryNet (.inr .deliverOpen)
               ret (.inr (.inl .ack)) { st with recState := .opened }
             else ret (.inr (.inl .ack)) st
           | none => ret (.inr (.inl .ack)) st
         else match st.simCommit with
-        | some (_, _, r₀) => do
+        | some sc => do
           let res ← queryNet (.inr .query)
           match res with
           | .inr (some (.opened b')) =>
-            let rOpen := if b' then (r₀ + q - st.s) % q else r₀
-            if o = (b', rOpen) then do
+            let rOpen := if b' then (sc.rand + q - st.s) % q else sc.rand
+            if o = { bit := b', rand := rOpen } then do
               let _ ← queryNet (.inr .deliverOpen)
               ret (.inr (.inl .ack)) { st with recState := .opened }
             else ret (.inr (.inl .ack)) st
@@ -577,8 +599,7 @@ private theorem sampleList_isQueryBounded (n : ℕ) :
     exact (hbit.bind fun _ => (ih.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono
       (Nat.add_zero k).le).mono (Nat.add_comm 1 k).le
 
-/-- `F.sampleExp κ desc` makes at most `κ + (encNat (F.order desc)).length` coin flips. -/
-theorem sampleExp_isQueryBounded (F : PrimeOrderGroupFamily) (κ : ℕ) (desc : F.Desc) :
+private theorem sampleExp_isQueryBounded (F : PrimeOrderGroupFamily) (κ : ℕ) (desc : F.Desc) :
     (F.sampleExp κ desc).IsQueryBounded (κ + (encNat (F.order desc)).length) := by
   dsimp only [PrimeOrderGroupFamily.sampleExp, ProbComp.sampleModNat, ProbComp.sampleBinaryNat,
     OracleComp.IsQueryBounded]
@@ -805,7 +826,7 @@ noncomputable def fixedCRSMachineWith (F : PrimeOrderGroupFamily) (desc : F.Desc
           let r ← ProbOracleComp.sample sampleR
           let r' := r % qOrd
           let c := dualModeCommit F desc crs' b r'
-          return (none, (.committed c (b, r'), st.2))
+          return (none, (.committed c { bit := b, rand := r' }, st.2))
         | .openCom, .committed c o => pure (none, (.opened c o, st.2))
         | _, _ => pure (none, st)
       else
@@ -819,10 +840,12 @@ noncomputable def fixedCRSMachineWith (F : PrimeOrderGroupFamily) (desc : F.Desc
       match st.1 with
       | .idle => pure (.inr (.inl (.commitMsg none)), st)
       | .committed c _ | .opened c _ =>
-        pure (.inr (.inl (.commitMsg (some (clampWord B c.1, clampWord B c.2)))), st)
+        pure (.inr (.inl (.commitMsg
+          (some { c₁ := clampWord B c.c₁, c₂ := clampWord B c.c₂ }))), st)
     | .inr (.inr (.inl .readOpen)) =>
       match st.1 with
-      | .opened _ o => pure (.inr (.inl (.openMsg (some (o.1, o.2 % qOrd)))), st)
+      | .opened _ o =>
+        pure (.inr (.inl (.openMsg (some { bit := o.bit, rand := o.rand % qOrd }))), st)
       | _ => pure (.inr (.inl (.openMsg none)), st)
     | .inr (.inr (.inl (.deliverCommit c))) =>
       if (1 : Fin 2) ∈ C then pure (.inr (.inl .ack), st)
@@ -845,7 +868,7 @@ noncomputable def fixedCRSMachineWith (F : PrimeOrderGroupFamily) (desc : F.Desc
             | .opened _ o' => decide (o = o')
             | _ => false
         if allow && dualModeVerify F desc crs' c o then
-          pure (.inr (.inl .ack), (st.1, .opened o.1))
+          pure (.inr (.inl .ack), (st.1, .opened o.bit))
         else pure (.inr (.inl .ack), st)
       | _ => pure (.inr (.inl .ack), st)
     | .inr (.inr (.inr (.inl (i, ())))) =>
