@@ -1047,9 +1047,9 @@ private theorem exp_neg_six_le : Real.exp (-6) ≤ 1 / 400 := by
     _ ≤ 1 / 400 := by norm_num
 
 /-- With at least `192 d ^ 2` samples and tolerance `1 / (4 d)`, as at `Params.figure1`
-(`Params.figure1_bounds`), the verifier accepts a claim within `1 / (8 d)` of the probability the
-step law gives with probability at least `1 - 1 / 200`: Hoeffding's bound with margin `1 / (8 d)`
-is `2 exp (-6)`. -/
+(`Params.figure1_verifierSamples_ge_sq`), the verifier accepts a claim within `1 / (8 d)` of the
+probability the step law gives with probability at least `1 - 1 / 200`: Hoeffding's bound with
+margin `1 / (8 d)` is `2 exp (-6)`. -/
 theorem one_sub_le_evalWith_verdict_true (law : List Bool → PMF Bool) (P : Params) {d : ℝ}
     (hd : 0 < d) (hs : 192 * d ^ 2 ≤ (P.verifierSamples : ℝ))
     (htol : P.verifierTolerance = 1 / (4 * d)) (bits : List Bool) (claim : Fin (P.grid + 1))

@@ -784,7 +784,10 @@ private theorem exists_proposer_two_fifths_lt_signed (K : ℝ≥0) (d : ℕ)
   have hdR : (150 : ℝ) ≤ d := by exact_mod_cast hd150
   have hd0 : (0 : ℝ) < d := by linarith
   -- The grid and the verifier's sample count are large.
-  obtain ⟨hgrid, hr, htol⟩ := Params.figure1_bounds K (T := 2 * m + 4) (by omega)
+  have hgrid := Params.figure1_grid_ge_sq K (T := 2 * m + 4) (by omega)
+  have hr := Params.figure1_verifierSamples_ge_sq K (2 * m + 4)
+  have htol : (Params.figure1 K (2 * m + 4)).verifierTolerance =
+      1 / (4 * (⌈150 * (K : ℝ)⌉₊ : ℝ)) := rfl
   rw [hd] at hgrid hr htol
   have hrounds : (Params.figure1 K (2 * m + 4)).rounds = 2 * m + 4 := rfl
   generalize Params.figure1 K (2 * m + 4) = P at hgrid hr htol hrounds ⊢
