@@ -1571,6 +1571,15 @@ Section 15.5 ("Optimal binary search trees": the recurrence for `e[i, j]` and th
 Section 21.4 ("Analysis of union by rank with path compression", pp. 573–581, Lemmas 21.11–21.13 and Theorem 21.14, together with Exercise 21.4-2) gives the `(j + 1)`-fold Ackermann recurrence and `level`/`iter` node potential adapted (with an explicit `+ d` rank shift) in [InverseAckermann.lean](../CslibFrontier/Foundations/Data/Nat/InverseAckermann.lean), [UnionFind.lean](../CslibFrontier/DataStructure/DisjointSet/UnionFind.lean), and [Tarjan.lean](../CslibFrontier/DataStructure/DisjointSet/Tarjan.lean); the Section 21.4 statement numbers and page span were checked against secondary course material, not the printed book.
 Kosaraju's two-pass strongly connected components algorithm in [DFS/SCC.lean](../CslibFrontier/Algorithms/Lean/DFS/SCC.lean) cites the book without attributing a section or theorem number, as the corresponding section has not been checked against the printed book.
 
+<a id="codenottihallhofscheier2021"></a>
+## codenottihallhofscheier2021
+
+Giulia Codenotti, Thomas Hall and Johannes Hofscheier.
+*Generalised Flatness Constants: A Framework Applied in Dimension 2*.
+Preprint arXiv:2110.02770 (bibliography key `CodenottiHallHofscheier2021`), https://arxiv.org/abs/2110.02770.
+PDF of arXiv:2110.02770v1 (2021-09-21) checked on 2026-12-01 at https://arxiv.org/pdf/2110.02770v1 : Section 1 ("Introduction", p. 1) defines convex bodies `𝒦^d` as nonempty compact convex sets in `ℝ^d`, defines the lattice width `width_u(K) := sup_{x, y ∈ K} |u(x) - u(y)|` and `width(K) := min_{u ∈ (ℤ^d)* \ {0}} width_u(K)`, and states Khinchin's flatness theorem ([khinchin1948](#khinchin1948)): for every dimension `d` there exists a constant bounding the width of convex bodies disjoint from `ℤ^d` (defining `Flt_d = sup { width(K) : K ∈ 𝒦^d, K ∩ ℤ^d = ∅ }`).
+Cited in [Flatness.lean](../CslibFrontier/Foundations/Geometry/Flatness.lean) and [KhinchinFlatness.lean](../CslibFrontierResults/Entries/KhinchinFlatness.lean) as the inspected secondary formulation of Khinchin's dimension-only flatness theorem.
+
 <a id="codenottivaradarajan2007"></a>
 ## codenottivaradarajan2007
 
@@ -3610,7 +3619,7 @@ Khinchin.
 Seriya Matematicheskaya* 12(2), 113–122, 1948 (bibliography key `Khinchin1948`).
 Math-Net.Ru bibliographic record checked on 2026-12-01: https://www.mathnet.ru/eng/im3022 (MR24925, Zbl 0030.02002).
 The Russian full text was not inspected locally, so no internal theorem or section locator in the 1948 paper is asserted here.
-Cited in [Flatness.lean](../CslibFrontier/Foundations/Geometry/Flatness.lean) as the origin of Khinchin's flatness theorem; that module proves an elementary explicit dimension-only bound (`2 * n^2 * (n + 1) * 2^(n - 1) * (n - 1)!`) for all compact convex sets `K ⊆ ℝⁿ` disjoint from `ℤⁿ` (`n ≥ 1`), compared against [reisrothvoss2023](#reisrothvoss2023).
+Cited in [Flatness.lean](../CslibFrontier/Foundations/Geometry/Flatness.lean) and [KhinchinFlatness.lean](../CslibFrontierResults/Entries/KhinchinFlatness.lean) as the origin of Khinchin's flatness theorem (inspected secondary formulation in [codenottihallhofscheier2021](#codenottihallhofscheier2021), Section 1, p. 1); that module proves an elementary explicit dimension-only bound (`2 * n^2 * (n + 1) * 2^(n - 1) * (n - 1)!`) for all compact convex sets `K ⊆ ℝⁿ` disjoint from `ℤⁿ` (`n ≥ 1`), compared against [reisrothvoss2023](#reisrothvoss2023).
 
 <a id="khot10"></a>
 ## khot10

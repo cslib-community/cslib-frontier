@@ -36,10 +36,10 @@ import Mathlib.Tactic.Ring
 # Khinchin's Flatness Theorem
 
 This module gives a self-contained classical existence proof of Khinchin's flatness theorem
-([Khinchin1948]): every compact convex set `K ⊆ ℝⁿ` (`n ≥ 1`) disjoint from the standard integer
-lattice `ℤⁿ` admits a nonzero integer direction `w ∈ ℤⁿ \ {0}` along which `K` has lattice width
-at most an explicit dimension-only constant
-`flatnessConst n = 2 * n^2 * (n + 1) * 2^(n - 1) * (n - 1)!`.
+([Khinchin1948]; inspected secondary formulation in [CodenottiHallHofscheier2021, Section 1]):
+every compact convex set `K ⊆ ℝⁿ` (`n ≥ 1`) disjoint from the standard integer lattice `ℤⁿ` admits
+a nonzero integer direction `w ∈ ℤⁿ \ {0}` along which `K` has lattice width at most an explicit
+dimension-only constant `flatnessConst n = 2 * n^2 * (n + 1) * 2^(n - 1) * (n - 1)!`.
 
 The proof combines:
 1. unimodular completion of primitive integer vectors to `GL_n(ℤ)` by induction on dimension;
@@ -79,6 +79,8 @@ The proof combines:
 
 * [A. Ya. Khinchin, *A quantitative formulation of the approximation theory of
   Kronecker*][Khinchin1948] (Izv. Akad. Nauk SSSR Ser. Mat. 12(2), 113–122, 1948).
+* [G. Codenotti, T. Hall, and J. Hofscheier, *Generalised Flatness Constants: A Framework Applied
+  in Dimension 2*][CodenottiHallHofscheier2021], Section 1 (arXiv:2110.02770v1, p. 1).
 * [V. Reis and T. Rothvoss, *The Subspace Flatness Conjecture and Faster Integer
   Programming*][ReisRothvoss2023], Corollary 9.
 -/
@@ -825,15 +827,17 @@ private lemma exists_simplex_sandwich {n : ℕ} (hn : 1 ≤ n) {K' : Set (Fin n 
       linarith
     rwa [← hcomb_eq]
 
-/-- **Khinchin's Flatness Theorem** ([Khinchin1948]): for every positive dimension `n ≥ 1` and
-every compact convex set `K ⊆ ℝⁿ` disjoint from `ℤⁿ` (`K ∩ intLattice n = ∅`), there exists a
-nonzero integer vector `w ∈ ℤⁿ \ {0}` such that `⟨w, x⟩ - ⟨w, y⟩ ≤ flatnessConst n` for all
-`x, y ∈ K`, where `flatnessConst n = 2 * n^2 * (n + 1) * 2^(n - 1) * (n - 1)!`.
+/-- **Khinchin's Flatness Theorem** ([Khinchin1948]; inspected secondary formulation in
+[CodenottiHallHofscheier2021, Section 1], arXiv:2110.02770v1, p. 1): for every positive dimension
+`n ≥ 1` and every compact convex set `K ⊆ ℝⁿ` disjoint from `ℤⁿ` (`K ∩ intLattice n = ∅`), there
+exists a nonzero integer vector `w ∈ ℤⁿ \ {0}` such that `⟨w, x⟩ - ⟨w, y⟩ ≤ flatnessConst n` for
+all `x, y ∈ K`, where `flatnessConst n = 2 * n^2 * (n + 1) * 2^(n - 1) * (n - 1)!`.
 
 This states an explicit dimension-only flatness bound for all compact convex lattice-free sets
-(including empty and lower-dimensional ones); compare [ReisRothvoss2023, Corollary 9], which under
-the same disjointness condition for convex bodies bounds the number of intersecting integer
-hyperplanes by `O(n log² (2n))`. -/
+(including empty and lower-dimensional ones); for asymptotic scale comparison (not a source of this
+factorial bound), compare [ReisRothvoss2023, Corollary 9], which under the same disjointness
+condition for convex bodies bounds the number of intersecting integer hyperplanes by
+`O(n log² (2n))`. -/
 theorem khinchin_flatness {n : ℕ} (hn : 1 ≤ n) {K : Set (Fin n → ℝ)}
     (hK_cpt : IsCompact K) (hK_conv : Convex ℝ K) (hK_free : K ∩ intLattice n = ∅) :
     ∃ w : Fin n → ℤ, w ≠ 0 ∧

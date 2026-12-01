@@ -20,27 +20,27 @@ register_result "khinchin-flatness-theorem" where
     { paper := Khinchin1948,
       theorem := unverified,
       locator := unverified },
-    { paper := ReisRothvoss2023,
-      theorem := "Corollary 9 (lattice-free convex-body flatness formulation)",
-      locator := "arXiv:2303.14605v5 (2026-03-27), Section 1.1 and Section 7" }
+    { paper := CodenottiHallHofscheier2021,
+      theorem := "Khinchin's flatness theorem (unnumbered, Section 1)",
+      locator := "arXiv:2110.02770v1 (2021-09-21), Section 1, p. 1" }
   ]
   theorems := [Cslib.Geometry.khinchin_flatness]
-  review := .agentReviewed
-  reviewNote := "Non-author agent reviewer-neon-6a8b-pr9389 checked khinchin_flatness, \
-    intLattice, and flatnessConst at 60f4dadbf6e7b172b169c03c66dd2e2047a41fa2 on \
-    https://github.com/cslib-community/cslib-frontier/pull/9389 (2026-12-01) against \
-    ReisRothvoss2023 Corollary 9 (arXiv:2303.14605v5); Khinchin1948 Russian full text not \
-    inspected firsthand (consistent with manual/sources.md)."
+  review := .recorded
   scope := "For every dimension n ≥ 1 and every compact convex set K ⊆ ℝⁿ (IsCompact K, \
     Convex ℝ K) disjoint from the standard integer lattice Cslib.Geometry.intLattice n = ℤⁿ, \
     produces a nonzero integer vector w : Fin n → ℤ such that \
     (fun i => (w i : ℝ)) ⬝ᵥ x - (fun i => (w i : ℝ)) ⬝ᵥ y ≤ flatnessConst n for all x, y ∈ K, \
     where flatnessConst n = 2 * n^2 * (n + 1) * 2^(n - 1) * (n - 1)! (flatnessConst 1 = 4). \
-    Establishes Khinchin's dimension-only flatness theorem (Khinchin1948) for all compact convex \
-    lattice-free sets in ℝⁿ (including empty and lower-dimensional sets, not only convex bodies \
-    with nonempty interior). Unlike ReisRothvoss2023 Corollary 9 (arXiv:2303.14605v5, Section 1.1 \
-    and Section 7), which bounds the number of intersecting integer hyperplanes ⟨c, x⟩ = δ \
-    (at most lattice width + 1) by O(n log² (2n)) for convex bodies, this elementary proof \
+    Matches the unnumbered statement of Khinchin's flatness theorem in \
+    CodenottiHallHofscheier2021 (arXiv:2110.02770v1, Section 1, p. 1), which defines convex \
+    bodies 𝒦^d as nonempty compact convex sets in ℝ^d, lattice width \
+    width_u(K) = sup_{x, y ∈ K} |u(x) - u(y)| for u ∈ (ℤ^d)* \\ {0}, and \
+    Flt_d = sup { width(K) : K ∈ 𝒦^d, K ∩ ℤ^d = ∅ } < ∞; by symmetry of (x, y), the Lean \
+    inequality is equivalent to width_w(K) ≤ flatnessConst n, and the Lean statement also handles \
+    empty K and witnesses finiteness with the explicit elementary bound flatnessConst n. For \
+    asymptotic comparison (not a source of this theorem), ReisRothvoss2023 Corollary 9 \
+    (arXiv:2303.14605v5, Section 1.1 and Section 7) bounds the number of intersecting integer \
+    hyperplanes ⟨c, x⟩ = δ by O(n log² (2n)) for convex bodies, whereas this elementary proof \
     yields a factorial dimension-only constant via unimodular completion, Minkowski's first \
     theorem in the supremum norm, inductive primal–dual transference, and a maximum-volume \
     simplex sandwich. Classical existence proof (standard Lean axioms only); no algorithmic or \
