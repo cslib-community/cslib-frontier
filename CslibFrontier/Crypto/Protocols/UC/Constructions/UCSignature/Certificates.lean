@@ -75,7 +75,7 @@ open Turing.MultiTapeTM Cslib.Probability
 /-- The state codec of `sigSim`: a key pair `(pk, sk)` as the framed public key followed by the
 secret key. -/
 private def sigKeyCodec : WordCodec (List Bool × List Bool) where
-  enc := encPair encBits encBits
+  enc := encProd encBits encBits
   decode := (Decoder.pair Decoder.bits Decoder.bits).decode
   decode_enc := (Decoder.pair Decoder.bits Decoder.bits).decode_enc
 
@@ -229,7 +229,7 @@ private theorem isOraclePPTOn_simCall {α : Type} {input : α ↪ List Bool} {q 
 oracle polynomial time in the parameter, the request word and the state word. -/
 private theorem isOraclePPTOn_simWord (S : WordSignatureScheme) :
     IsOraclePPTOn (encHandlerCall (encPPTParam 2) (encFinite Unit) encBits)
-      (encPair encBits encBits)
+      (encProd encBits encBits)
       (fun x : PPTParam 2 × (Unit × List Bool) × List Bool =>
         (fun r => (sigRealNetPort.reply r, sigKeyCodec.enc (sigKeyCodec.decode x.2.2))) <$>
           simWord S x.1.replyBound (sigKeyCodec.decode x.2.2)
@@ -243,23 +243,23 @@ private theorem isOraclePPTOn_simWord (S : WordSignatureScheme) :
   let out := fun (x : T) (r : SigRealR) => (sigRealNetPort.reply r, sigKeyCodec.enc (keys x))
   have hreq : ComputableInPolyTime req E sigRealNetPort.query :=
     sigRealNetPort.queryDecoder.computableInPolyTime.comp (by unfold E T encHandlerCall; fun_prop)
-  have hkeys : ComputableInPolyTime keys E (encPair encBits encBits) :=
+  have hkeys : ComputableInPolyTime keys E (encProd encBits encBits) :=
     (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime.comp
       (by unfold E T encHandlerCall; fun_prop)
   have hlim : ComputableInPolyTime lim E encUnary := by unfold lim E T encHandlerCall; fun_prop
   have hout : ComputableInPolyTime (fun x : T => out x (Sum.inr ())) E
-      (encPair encBits encBits) :=
+      (encProd encBits encBits) :=
     (ComputableInPolyTime.const (sigRealNetPort.reply (Sum.inr ()))).prod hkeys.encoding_comp
   have hunit : ComputableInPolyTime (fun _ : SigIdealR => ()) rE encUnit :=
     ComputableInPolyTime.const ()
-  have hparty : IsOraclePPTOn E (encPair encBits encBits)
+  have hparty : IsOraclePPTOn E (encProd encBits encBits)
       (fun x : T => (fun r => out x (simPartyReply r)) <$>
         simCall (lim x) (simForward (req x))) :=
     (isOraclePPTOn_simCall (computable_simForward.comp hreq) hlim).map_with
       (f := fun x r => out x (simPartyReply r))
       (((computable_simPartyReply.comp (ComputableInPolyTime.snd E rE)).encoding_comp).prod
         ((hkeys.comp (ComputableInPolyTime.fst E rE)).encoding_comp))
-  have hkeyGen : IsOraclePPTOn E (encPair encBits encBits)
+  have hkeyGen : IsOraclePPTOn E (encProd encBits encBits)
       (fun x : T => (fun _ => out x (Sum.inr ())) <$>
         simTick S (lim x) (keys x) SigNetQ.tickKeyGen) :=
     ((isOraclePPTOn_simCall (computable_deliverKeyGen.comp
@@ -267,9 +267,9 @@ private theorem isOraclePPTOn_simWord (S : WordSignatureScheme) :
       (f := fun x _ => out x (Sum.inr ())) (hout.comp (ComputableInPolyTime.fst E encUnit))
   have hpoll : ∀ (poll : SigIdealQ) {c : T × SigIdealR → Bool}
       {yes : T × SigIdealR → WordOracleComp Unit Unit},
-      ComputableInPolyTime c (encPair E rE) encBool →
-      IsOraclePPTOn (encPair E rE) encUnit yes →
-      IsOraclePPTOn E (encPair encBits encBits)
+      ComputableInPolyTime c (encProd E rE) encBool →
+      IsOraclePPTOn (encProd E rE) encUnit yes →
+      IsOraclePPTOn E (encProd encBits encBits)
         (fun x : T => (fun _ => out x (Sum.inr ())) <$> (do
           let r ← simCall (lim x) poll
           if c (x, r) then yes (x, r) else pure () : WordOracleComp Unit Unit)) :=
@@ -278,17 +278,17 @@ private theorem isOraclePPTOn_simWord (S : WordSignatureScheme) :
         (IsOraclePPTOn.cond hc hyes
           (ComputableInPolyTime.const (encOut := encUnit) ()).isOraclePPTOn)).map_with
         (f := fun x _ => out x (Sum.inr ())) (hout.comp (ComputableInPolyTime.fst E encUnit))
-  have hsign : IsOraclePPTOn E (encPair encBits encBits)
+  have hsign : IsOraclePPTOn E (encProd encBits encBits)
       (fun x : T => (fun _ => out x (Sum.inr ())) <$>
         simTick S (lim x) (keys x) SigNetQ.tickSign) := by
-    have hdeliver : IsOraclePPTOn (encPair (encPair E rE) encBits) encUnit
+    have hdeliver : IsOraclePPTOn (encProd (encProd E rE) encBits) encUnit
         (fun a : (T × SigIdealR) × List Bool =>
           (fun _ => ()) <$> simCall (lim a.1.1) (Sum.inr (SigBackQ.deliverSign a.2))) :=
       (isOraclePPTOn_simCall
-        (computable_deliverSign.comp (ComputableInPolyTime.snd (encPair E rE) encBits))
+        (computable_deliverSign.comp (ComputableInPolyTime.snd (encProd E rE) encBits))
         (hlim.comp ((ComputableInPolyTime.fst E rE).comp
-          (ComputableInPolyTime.fst (encPair E rE) encBits)))).map hunit
-    have hyes : IsOraclePPTOn (encPair E rE) encUnit
+          (ComputableInPolyTime.fst (encProd E rE) encBits)))).map hunit
+    have hyes : IsOraclePPTOn (encProd E rE) encUnit
         (fun a : T × SigIdealR => do
           let sig ← ProbOracleComp.sample (S.sign (keys a.1).2 ((signRequest a.2).getD []))
           (fun _ => ()) <$> simCall (lim a.1) (Sum.inr (SigBackQ.deliverSign sig))) :=
@@ -302,25 +302,25 @@ private theorem isOraclePPTOn_simWord (S : WordSignatureScheme) :
         hdeliver
     exact hpoll (Sum.inr SigBackQ.pollSign)
       (computable_signRequest.comp (ComputableInPolyTime.snd E rE)).optionIsSome hyes
-  have hverify : IsOraclePPTOn E (encPair encBits encBits)
+  have hverify : IsOraclePPTOn E (encProd encBits encBits)
       (fun x : T => (fun _ => out x (Sum.inr ())) <$>
         simTick S (lim x) (keys x) SigNetQ.tickVerify) := by
-    have htrip : ComputableInPolyTime (fun a : T × SigIdealR => verifyTriple a.2) (encPair E rE)
-        (encPair encBits (encPair encBits encBits)) :=
+    have htrip : ComputableInPolyTime (fun a : T × SigIdealR => verifyTriple a.2) (encProd E rE)
+        (encProd encBits (encProd encBits encBits)) :=
       (ComputableInPolyTime.optionGetD _).comp
         ((computable_verifyRequest.comp (ComputableInPolyTime.snd E rE)).prod
           (ComputableInPolyTime.const ([], [], [])))
-    have hrest := (ComputableInPolyTime.snd encBits (encPair encBits encBits)).comp htrip
+    have hrest := (ComputableInPolyTime.snd encBits (encProd encBits encBits)).comp htrip
     have hverdict : ComputableInPolyTime
         (fun a : T × SigIdealR =>
           let (pk, msg, sig) := verifyTriple a.2
           S.verify pk msg sig)
-        (encPair E rE) encBool :=
+        (encProd E rE) encBool :=
       S.computableInPolyTime_verify_comp
-        ((ComputableInPolyTime.fst encBits (encPair encBits encBits)).comp htrip)
+        ((ComputableInPolyTime.fst encBits (encProd encBits encBits)).comp htrip)
         ((ComputableInPolyTime.fst encBits encBits).comp hrest)
         ((ComputableInPolyTime.snd encBits encBits).comp hrest)
-    have hyes : IsOraclePPTOn (encPair E rE) encUnit
+    have hyes : IsOraclePPTOn (encProd E rE) encUnit
         (fun a : T × SigIdealR =>
           let (pk, msg, sig) := verifyTriple a.2
           (fun _ => ()) <$> simCall (lim a.1)

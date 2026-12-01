@@ -214,9 +214,9 @@ wrapper coins, Step 1 coins, $\text{OT}_1^4$ sender coins, Step 1 received share
 $\text{OT}_1^4$ answers and Step 3 received shares. -/
 private def gmwViewWord
     (input coins circuitCoins otCoins inShares otAnswers outShares : List Bool) : List Bool :=
-  encPair
-    (encPair (encPair encBits encBits) (encPair encBits encBits))
-    (encPair encBits (encPair encBits encBits))
+  encProd
+    (encProd (encProd encBits encBits) (encProd encBits encBits))
+    (encProd encBits (encProd encBits encBits))
     (((input, coins), (circuitCoins, otCoins)), (inShares, (otAnswers, outShares)))
 
 /-- Serialize party `i`'s complete `PartyView` in `gmwOT14RandomizedProtocol m coins n k C` to a

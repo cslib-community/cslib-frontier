@@ -13,7 +13,7 @@ public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Calculus.FDeriv.Defs
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
+import CslibFrontier.Foundations.Analysis.Convex.PolyhedralKKT
 import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -60,7 +60,7 @@ hypothesis:
    because the constraints `x ≥ 0`, `∑_i x_{ij} ≤ q_j` are polyhedral, any maximizer `x̄` of
    `M.eisenbergObjective` over positive-utility feasible allocations at which each `u_i` is
    differentiable within `ℝ_+^G` admits nonnegative KKT multipliers `(π, λ)` satisfying
-   `(6.2)`–`(6.4)` via `Matrix.exists_nonneg_mulVec_eq_iff`. Conversely, every positive-utility
+   `(6.2)`–`(6.4)` via `LinearMap.exists_kkt_of_forall_tight_le`. Conversely, every positive-utility
    Fisher equilibrium for homogeneous utilities maximizes `M.eisenbergObjective`.
 4. **Concrete instances:** `LinearFisherMarket` (recovering the Eisenberg–Gale program) and CES
    Fisher markets (`cesUtility (α i) (ρ i)` with `α > 0`, `ρ < 1`, `ρ ≠ 0`), where every Eisenberg
@@ -388,62 +388,19 @@ theorem exists_polyhedralAllocation_kkt_multipliers [Fintype G] {x : I → G →
       (∀ (i : I) (g : G), lam i g * x i g = 0) ∧
       ∀ (i : I) (g : G), c i g = π g - lam i g := by
   classical
-  let cVec : I × G → ℝ := fun ig => c ig.1 ig.2
-  let A : Matrix (I × G) (G ⊕ (I × G)) ℝ := Matrix.of fun ig col =>
-    match col with
-    | Sum.inl g => if ig.2 = g ∧ ∑ i : I, x i g = supply g then 1 else 0
-    | Sum.inr ig' => if ig' = ig ∧ x ig.1 ig.2 = 0 then -1 else 0
-  have hfarkas : ∀ y : I × G → ℝ, 0 ≤ y ᵥ* A → 0 ≤ y ⬝ᵥ cVec := by
-    intro y hy
-    have hd_nn : ∀ i g, x i g = 0 → 0 ≤ -y (i, g) := fun i g hx0 => by
-      have h1 : 0 ≤ (y ᵥ* A) (Sum.inr (i, g)) := hy (Sum.inr (i, g))
-      have hcalc : (y ᵥ* A) (Sum.inr (i, g)) = -y (i, g) := by
-        simp only [Matrix.vecMul, dotProduct, A, Matrix.of_apply]
-        rw [Finset.sum_eq_single (i, g) (fun ig' _ hne => by simp [hne.symm])
-          (fun h => (h (mem_univ (i, g))).elim)]
-        simp [hx0]
-      linarith
-    have hd_sup : ∀ g, ∑ i : I, x i g = supply g → ∑ i : I, (-y (i, g)) ≤ 0 := fun g hsup => by
-      have h1 : 0 ≤ (y ᵥ* A) (Sum.inl g) := hy (Sum.inl g)
-      have hcalc : (y ᵥ* A) (Sum.inl g) = ∑ i : I, y (i, g) := by
-        simp only [Matrix.vecMul, dotProduct, A, Matrix.of_apply, hsup, and_true]
-        rw [Fintype.sum_prod_type]
-        refine sum_congr rfl fun i _ => ?_
-        rw [Finset.sum_eq_single g (fun g' _ hne => by simp [hne]) (fun h => (h (mem_univ g)).elim)]
-        simp
-      rw [hcalc] at h1
-      rw [sum_neg_distrib]
-      linarith
-    have hdir := hno (fun i g => -y (i, g)) hd_nn hd_sup
-    have hdot : y ⬝ᵥ cVec = -(∑ i : I, ∑ g : G, c i g * (-y (i, g))) := by
-      simp only [dotProduct, cVec, Fintype.sum_prod_type, ← sum_neg_distrib]
-      exact sum_congr rfl fun i _ => sum_congr rfl fun g _ => by ring
-    linarith
-  obtain ⟨u, hu0, hAu⟩ := (Matrix.exists_nonneg_mulVec_eq_iff A cVec).2 hfarkas
-  let π : G → ℝ := fun g => if ∑ i : I, x i g = supply g then u (Sum.inl g) else 0
-  let lam : I → G → ℝ := fun i g => if x i g = 0 then u (Sum.inr (i, g)) else 0
-  refine ⟨π, lam,
-    fun g => by dsimp only [π]; split_ifs; exacts [hu0 (Sum.inl g), le_rfl],
-    fun i g => by dsimp only [lam]; split_ifs; exacts [hu0 (Sum.inr (i, g)), le_rfl],
-    fun g => by
-      dsimp only [π]; split_ifs with h; exacts [by rw [h, sub_self, mul_zero], zero_mul _],
-    fun i g => by
-      dsimp only [lam]; split_ifs with h; exacts [by rw [h, mul_zero], zero_mul _],
+  -- the supply rows `∑ i, d (i, g)` followed by the negated allocations `-d`
+  let A : (I × G → ℝ) →ₗ[ℝ] G ⊕ I × G → ℝ :=
+    LinearMap.pi <| Sum.elim (fun g => ∑ i, LinearMap.proj (i, g)) fun ig => -LinearMap.proj ig
+  obtain ⟨μ, hμ0, hcs, hμ⟩ := A.exists_kkt_of_forall_tight_le (b := Sum.elim supply 0)
+    (z := fun ig => x ig.1 ig.2) (g := fun ig => c ig.1 ig.2) fun d hd => by
+      simpa [dotProduct, Fintype.sum_prod_type] using hno (fun i g => d (i, g))
+        (fun i g h0 => by simpa [A, h0] using hd (.inr (i, g)))
+        fun g hg => by simpa [A, hg] using hd (.inl g)
+  refine ⟨μ ∘ .inl, fun i g => μ (.inr (i, g)), fun g => hμ0 _, fun i g => hμ0 _,
+    fun g => by simpa [A] using hcs (.inl g), fun i g => by simpa [A] using hcs (.inr (i, g)),
     fun i g => ?_⟩
-  have h1 := congrFun hAu (i, g)
-  simp only [Matrix.mulVec, dotProduct, Fintype.sum_sum_type, A, Matrix.of_apply, cVec] at h1
-  have hLsum : (∑ g' : G, (if g = g' ∧ ∑ k : I, x k g' = supply g' then (1 : ℝ) else 0) *
-      u (Sum.inl g')) = π g := by
-    rw [Finset.sum_eq_single g (fun g' _ hne => by simp [hne.symm])
-      (fun h => (h (mem_univ g)).elim)]
-    dsimp only [π]; by_cases h : ∑ k : I, x k g = supply g <;> simp [h]
-  have hRsum : (∑ ig' : I × G, (if ig' = (i, g) ∧ x i g = 0 then (-1 : ℝ) else 0) *
-      u (Sum.inr ig')) = -lam i g := by
-    rw [Finset.sum_eq_single (i, g) (fun ig' _ hne => by simp [hne])
-      (fun h => (h (mem_univ (i, g))).elim)]
-    dsimp only [lam]; by_cases h : x i g = 0 <;> simp [h]
-  rw [hLsum, hRsum] at h1
-  linarith
+  simpa [A, dotProduct, Fintype.sum_sum_type, Pi.single_apply, ite_and, sub_eq_add_neg]
+    using (hμ (Pi.single (i, g) 1)).symm
 
 /-- **Polyhedral allocation Farkas KKT extraction from Fréchet derivatives**: given a feasible
 allocation `x` (`0 ≤ x`, `∑ i, x i g ≤ supply g`) maximizing `∑ i, φ i (y i)` over feasible `y`
@@ -476,36 +433,22 @@ theorem exists_polyhedralAllocation_kkt_multipliers_of_hasFDerivWithinAt [Finite
     eventually_all.2 fun g =>
       (eventually_add_mul_le_nhdsGE (hx_sup g) (hd_sup g)).mono fun t ht => by
         simpa only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, sum_add_distrib, ← mul_sum] using ht
-  have hS_ev : ∀ i : I, ∀ᶠ t in 𝓝[≥] (0 : ℝ), x i + t • d i ∈ S i := fun i => by
-    have hcont : ContinuousWithinAt (fun t : ℝ => x i + t • d i) (Ici 0) 0 :=
-      (continuous_const.add (continuous_id.smul continuous_const)).continuousWithinAt
-    have htend : Tendsto (fun t : ℝ => x i + t • d i) (𝓝[≥] (0 : ℝ))
-        (𝓝[{b : G → ℝ | ∀ g, 0 ≤ b g}] (x i)) := by
-      rw [tendsto_nhdsWithin_iff]
-      exact ⟨by simpa only [zero_smul, add_zero] using hcont.tendsto, hnn_ev i⟩
-    exact htend.eventually (hS i)
+  have htend : ∀ i : I, Tendsto (fun t : ℝ => x i + t • d i) (𝓝[≥] (0 : ℝ))
+      (𝓝[{b : G → ℝ | ∀ g, 0 ≤ b g}] (x i)) := fun i =>
+    tendsto_nhdsWithin_iff.2 ⟨((continuous_const.add (continuous_id.smul continuous_const)).tendsto'
+      _ _ (by simp)).mono_left nhdsWithin_le_nhds, hnn_ev i⟩
   have hmax_ev : ∀ᶠ t in 𝓝[≥] (0 : ℝ),
       (∑ i : I, φ i (x i + t • d i)) ≤ ∑ i : I, φ i (x i + (0 : ℝ) • d i) := by
-    filter_upwards [eventually_all.2 hnn_ev, hsup_ev, eventually_all.2 hS_ev] with t h1 h2 h3
+    filter_upwards [eventually_all.2 hnn_ev, hsup_ev,
+      eventually_all.2 fun i => (htend i).eventually (hS i)] with t h1 h2 h3
     simpa only [zero_smul, add_zero] using hmax (fun i => x i + t • d i) h1 h2 h3
   have hderiv_i : ∀ i : I, HasDerivWithinAt (fun t : ℝ => φ i (x i + t • d i))
       (D i (d i)) (Ici 0) 0 := fun i => by
-    obtain ⟨δ, hδ, hsub⟩ := Metric.mem_nhdsWithin_iff.1 (hnn_ev i)
-    have hlin : HasDerivWithinAt (fun t : ℝ => x i + t • d i) (d i) (Icc 0 (δ / 2)) 0 := by
-      simpa only [one_smul] using
-        (((hasDerivAt_id' (0 : ℝ)).smul_const (d i)).const_add (x i)).hasDerivWithinAt
-          (s := Icc 0 (δ / 2))
-    have hmaps : MapsTo (fun t : ℝ => x i + t • d i) (Icc 0 (δ / 2))
-        {b : G → ℝ | ∀ g, 0 ≤ b g} := fun t ht g => by
-      have hmem : t ∈ Metric.ball (0 : ℝ) δ ∩ Ici (0 : ℝ) := by
-        refine ⟨?_, ht.1⟩
-        rw [Metric.mem_ball, Real.dist_eq, sub_zero, abs_of_nonneg ht.1]
-        linarith [ht.2]
-      exact hsub hmem g
-    have hD0 : HasFDerivWithinAt (φ i) (D i) {b : G → ℝ | ∀ g, 0 ≤ b g}
-        (x i + (0 : ℝ) • d i) := by simpa only [zero_smul, add_zero] using hD i
-    exact (hD0.comp_hasDerivWithinAt 0 hlin hmaps).mono_of_mem_nhdsWithin
-      (Icc_mem_nhdsGE (half_pos hδ))
+    have hline : HasDerivWithinAt (fun t : ℝ => x i + t • d i) (d i) (Ici 0) 0 := by
+      simpa using (((hasDerivAt_id (0 : ℝ)).smul_const (d i)).const_add (x i)).hasDerivWithinAt
+    simpa [Function.comp_def] using (HasFDerivWithinAt.comp_of_tendsto
+      (f := fun t : ℝ => x i + t • d i) 0 (by simpa using hD i) hline.hasFDerivWithinAt
+      (by simpa using htend i)).hasDerivWithinAt
   have hnonpos := hasDerivWithinAt_nonpos_of_eventually_le
     (HasDerivWithinAt.fun_sum fun i _ => hderiv_i i) hmax_ev
   have heq : (∑ i : I, D i (d i)) = ∑ i : I, ∑ g : G, D i (Pi.single g 1) * d i g :=

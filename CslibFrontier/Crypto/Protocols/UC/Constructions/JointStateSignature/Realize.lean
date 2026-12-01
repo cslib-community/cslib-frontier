@@ -136,12 +136,12 @@ theorem isPPT_compSim_jucSigSim (m : ℕ) [NeZero m] {Q R : Type} {control : Wor
   obtain ⟨⟨a, hsteady⟩, c, k, hsends⟩ := hA
   obtain ⟨K, hK, hstep⟩ := jucSigSim_activation_le m
   have hsec : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => x.1.secParam)
-      (encPair (encPPTParam 2) encBits) encUnary := by
+      (encProd (encPPTParam 2) encBits) encUnary := by
     fun_prop
   have hlen : ComputableInPolyTime
       (fun x : PPTParam 2 × List Bool =>
         (control.query (control.queryDecoder.decode x.2)).length)
-      (encPair (encPPTParam 2) encBits) encUnary :=
+      (encProd (encPPTParam 2) encBits) encUnary :=
     (ComputableInPolyTime.length_bits).comp
       (control.queryDecoder.computableInPolyTime.encoding_comp.comp
         (ComputableInPolyTime.snd (encPPTParam 2) encBits))

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Model
 public import CslibFrontier.Computability.WordRAM.SymbolicExec
+public import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 import all CslibFrontier.Computability.PCP.Approximation.UniqueGames.Propagation
 import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Data.List.GetD
@@ -54,9 +55,8 @@ frame/transition lemmas, and shared edge-header / row-pointer subroutines (`edge
 * `Cslib.Complexity.UniqueGames.Propagation.StateAt.push_slot`,
   `Cslib.Complexity.UniqueGames.Propagation.StateAt.frame_inv`: invariant preservation across slot
   pushes and scratch-inversion writes.
-* `Cslib.Complexity.UniqueGames.Propagation.edgeVisLoad_spec`,
-  `Cslib.Complexity.UniqueGames.Propagation.extendPrep_spec`: `ExecWithin` specifications for
-  `edgeVisLoad` and `extendPrep`.
+* `Cslib.Complexity.UniqueGames.Propagation.guessLoop_fill`: a loop over the guesses that fills one
+  `L`-word array.
 -/
 
 public section
@@ -248,9 +248,9 @@ structure InputAt {L : ℕ} (g : Graph (Fin L → Fin L)) (mem : ℕ → ℕ) : 
   edge_src : ∀ j (hj : j < g.edges.length), mem (4 + j * (L + 2)) = g.edges[j].src
   /-- Destination endpoint of edge `j`. -/
   edge_dst : ∀ j (hj : j < g.edges.length), mem (4 + j * (L + 2) + 1) = g.edges[j].dst
-  /-- Constraint entry `a` of edge `j`. -/
+  /-- Constraint entry `a` of edge `j`, at offset `a + 2` of its record. -/
   edge_val : ∀ j (hj : j < g.edges.length) a (ha : a < L),
-    mem (4 + j * (L + 2) + 2 + a) = (g.edges[j].constraint ⟨a, ha⟩).val
+    mem (4 + j * (L + 2) + (a + 2)) = (g.edges[j].constraint ⟨a, ha⟩).val
 
 /-- `InputAt g` depends only on addresses below `headBase g`. -/
 theorem InputAt.frame {L : ℕ} {g : Graph (Fin L → Fin L)} {mem mem' : ℕ → ℕ}
@@ -296,7 +296,6 @@ theorem inputAt_init {L : ℕ} (g : Graph (Fin L → Fin L)) :
         hedge j hj 1 (by omega),
     fun j hj a ha => ?_⟩, fun a ha => ?_⟩
   · have h := hedge j hj (a + 2) (by omega)
-    rw [show 4 + j * (L + 2) + (a + 2) = 4 + j * (L + 2) + 2 + a by omega] at h
     simpa only [encodeEdge, List.getElem_cons_succ, List.getElem_map, List.getElem_finRange,
       Fin.cast_mk] using h
   · rw [show a = (a - 1) + 1 by simp only [headBase] at ha; omega, Data.init_mem_succ]
@@ -339,92 +338,40 @@ structure ConstRegs {L : ℕ} (g : Graph (Fin L → Fin L)) (x : Data 34) : Prop
   /-- `outBase = outBaseAddr g`. -/
   outB : x.regs outBase = outBaseAddr g
 
+/-- `ConstRegs` reads only the registers below `17`. -/
+theorem ConstRegs.of_regs_eq {L : ℕ} {g : Graph (Fin L → Fin L)} {x y : Data 34}
+    (h : ConstRegs g x) (hr : ∀ i : Fin 34, i.val < 17 → y.regs i = x.regs i) : ConstRegs g y :=
+  ⟨(hr 0 (by decide)).trans h.zero, (hr 1 (by decide)).trans h.one,
+    (hr 2 (by decide)).trans h.two, (hr 3 (by decide)).trans h.regL,
+    (hr 4 (by decide)).trans h.stride, (hr 5 (by decide)).trans h.regN,
+    (hr 6 (by decide)).trans h.regE, (hr 7 (by decide)).trans h.edgeB,
+    (hr 8 (by decide)).trans h.headB, (hr 9 (by decide)).trans h.nodeB,
+    (hr 10 (by decide)).trans h.visB, (hr 11 (by decide)).trans h.tabB,
+    (hr 12 (by decide)).trans h.candB, (hr 13 (by decide)).trans h.invB,
+    (hr 14 (by decide)).trans h.stackB, (hr 15 (by decide)).trans h.compB,
+    (hr 16 (by decide)).trans h.outB⟩
+
 /-- Memory writes preserve `ConstRegs`. -/
 @[wram_simps] theorem ConstRegs.write_iff {L : ℕ} {g : Graph (Fin L → Fin L)}
-    (x : Data 34) (a v : ℕ) : ConstRegs g (x.write a v) ↔ ConstRegs g x := by
-  simp only [Data.write]
-  exact ⟨fun h => ⟨h.zero, h.one, h.two, h.regL, h.stride, h.regN, h.regE, h.edgeB, h.headB,
-      h.nodeB, h.visB, h.tabB, h.candB, h.invB, h.stackB, h.compB, h.outB⟩,
-    fun h => ⟨h.zero, h.one, h.two, h.regL, h.stride, h.regN, h.regE, h.edgeB, h.headB,
-      h.nodeB, h.visB, h.tabB, h.candB, h.invB, h.stackB, h.compB, h.outB⟩⟩
+    (x : Data 34) (a v : ℕ) : ConstRegs g (x.write a v) ↔ ConstRegs g x :=
+  ⟨fun h => h.of_regs_eq fun _ _ => rfl, fun h => h.of_regs_eq fun _ _ => rfl⟩
 
 /-- Updating any scratch/mutable register `17 ≤ r.val` preserves `ConstRegs`. -/
 @[wram_simps] theorem ConstRegs.set_iff {L : ℕ} {g : Graph (Fin L → Fin L)}
     (x : Data 34) {r : Fin 34} (v : ℕ) (hr : 17 ≤ r.val) :
     ConstRegs g (x.set r v) ↔ ConstRegs g x := by
-  have ne (i : Fin 34) (hi : i.val < 17) : i ≠ r := fun h => by rw [h] at hi; omega
-  constructor <;> intro h <;> exact
-    { zero := by simpa only [Data.set_regs_of_ne (ne rZero (by decide))] using h.zero
-      one := by simpa only [Data.set_regs_of_ne (ne rOne (by decide))] using h.one
-      two := by simpa only [Data.set_regs_of_ne (ne rTwo (by decide))] using h.two
-      regL := by simpa only [Data.set_regs_of_ne (ne rL (by decide))] using h.regL
-      stride := by simpa only [Data.set_regs_of_ne (ne rStride (by decide))] using h.stride
-      regN := by simpa only [Data.set_regs_of_ne (ne rN (by decide))] using h.regN
-      regE := by simpa only [Data.set_regs_of_ne (ne rE (by decide))] using h.regE
-      edgeB := by simpa only [Data.set_regs_of_ne (ne rEdgeBase (by decide))] using h.edgeB
-      headB := by simpa only [Data.set_regs_of_ne (ne rHeadBase (by decide))] using h.headB
-      nodeB := by simpa only [Data.set_regs_of_ne (ne rNodeBase (by decide))] using h.nodeB
-      visB := by simpa only [Data.set_regs_of_ne (ne rVisBase (by decide))] using h.visB
-      tabB := by simpa only [Data.set_regs_of_ne (ne rTabBase (by decide))] using h.tabB
-      candB := by simpa only [Data.set_regs_of_ne (ne rCandBase (by decide))] using h.candB
-      invB := by simpa only [Data.set_regs_of_ne (ne rInvBase (by decide))] using h.invB
-      stackB := by simpa only [Data.set_regs_of_ne (ne rStackBase (by decide))] using h.stackB
-      compB := by simpa only [Data.set_regs_of_ne (ne rCompBase (by decide))] using h.compB
-      outB := by simpa only [Data.set_regs_of_ne (ne outBase (by decide))] using h.outB }
+  have h (i : Fin 34) (hi : i.val < 17) : (x.set r v).regs i = x.regs i :=
+    Data.set_regs_of_ne (fun h => by rw [h] at hi; omega) v
+  exact ⟨fun hx => hx.of_regs_eq fun i hi => (h i hi).symm, fun hx => hx.of_regs_eq h⟩
 
-/-- Preserved Phase 3 state registers `17 .. 27` (`rStackLen`, `rCompLen`, `rOuterIdx`,
-`rCurNode`, `rRem`, `rEdgeIdx`, `rSrc`, `rDst`) across scratch operations. -/
-structure Phase3Regs (x y : Data 34) : Prop where
-  /-- `rEdgeIdx` is preserved. -/
-  edgeIdx : y.regs rEdgeIdx = x.regs rEdgeIdx
-  /-- `rSrc` is preserved. -/
-  src : y.regs rSrc = x.regs rSrc
-  /-- `rDst` is preserved. -/
-  dst : y.regs rDst = x.regs rDst
-  /-- `rStackLen` is preserved. -/
-  stackLen : y.regs rStackLen = x.regs rStackLen
-  /-- `rCompLen` is preserved. -/
-  compLen : y.regs rCompLen = x.regs rCompLen
-  /-- `rCurNode` is preserved. -/
-  curNode : y.regs rCurNode = x.regs rCurNode
-  /-- `rRem` is preserved. -/
-  rem : y.regs rRem = x.regs rRem
-  /-- `rOuterIdx` is preserved. -/
-  outerIdx : y.regs rOuterIdx = x.regs rOuterIdx
-
-/-- Reflexivity of `Phase3Regs`. -/
-theorem Phase3Regs.refl (x : Data 34) : Phase3Regs x x :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-/-- Transitivity of `Phase3Regs`. -/
-theorem Phase3Regs.trans {x y z : Data 34}
-    (h2 : Phase3Regs y z) (h1 : Phase3Regs x y) : Phase3Regs x z :=
-  ⟨h2.edgeIdx.trans h1.edgeIdx, h2.src.trans h1.src, h2.dst.trans h1.dst,
-    h2.stackLen.trans h1.stackLen, h2.compLen.trans h1.compLen, h2.curNode.trans h1.curNode,
-    h2.rem.trans h1.rem, h2.outerIdx.trans h1.outerIdx⟩
-
-/-- Memory writes preserve `Phase3Regs`. -/
-@[wram_simps] theorem Phase3Regs.write_iff (x y : Data 34) (a v : ℕ) :
-    Phase3Regs x (y.write a v) ↔ Phase3Regs x y := by
-  simp only [Data.write]
-  exact ⟨fun h => ⟨h.edgeIdx, h.src, h.dst, h.stackLen, h.compLen, h.curNode, h.rem, h.outerIdx⟩,
-    fun h => ⟨h.edgeIdx, h.src, h.dst, h.stackLen, h.compLen, h.curNode, h.rem, h.outerIdx⟩⟩
-
-/-- Updating registers outside `17 .. 27` preserves `Phase3Regs`. -/
-@[wram_simps] theorem Phase3Regs.set_iff (x y : Data 34) {r : Fin 34} (v : ℕ)
-    (hr : r.val ≤ 16 ∨ 28 ≤ r.val) :
-    Phase3Regs x (y.set r v) ↔ Phase3Regs x y := by
-  have ne (i : Fin 34) (hi : 17 ≤ i.val ∧ i.val ≤ 27) : i ≠ r := fun h => by
-    rw [h] at hi; omega
-  constructor <;> intro h <;> exact
-    { edgeIdx := by simpa only [Data.set_regs_of_ne (ne rEdgeIdx (by decide))] using h.edgeIdx
-      src := by simpa only [Data.set_regs_of_ne (ne rSrc (by decide))] using h.src
-      dst := by simpa only [Data.set_regs_of_ne (ne rDst (by decide))] using h.dst
-      stackLen := by simpa only [Data.set_regs_of_ne (ne rStackLen (by decide))] using h.stackLen
-      compLen := by simpa only [Data.set_regs_of_ne (ne rCompLen (by decide))] using h.compLen
-      curNode := by simpa only [Data.set_regs_of_ne (ne rCurNode (by decide))] using h.curNode
-      rem := by simpa only [Data.set_regs_of_ne (ne rRem (by decide))] using h.rem
-      outerIdx := by simpa only [Data.set_regs_of_ne (ne rOuterIdx (by decide))] using h.outerIdx }
+/-- A run of a program that writes no register below `17` preserves `ConstRegs`. -/
+@[wram_simps] theorem ConstRegs.havoc_iff {L : ℕ} {g : Graph (Fin L → Fin L)}
+    {c : Code .standard 34} (x : Data 34) (v : Fin 34 → ℕ) (m : ℕ → ℕ)
+    (hc : ∀ i : Fin 34, i.val < 17 → c.Preserves i) :
+    ConstRegs g (x.havoc c v m) ↔ ConstRegs g x := by
+  have h (i : Fin 34) (hi : i.val < 17) : (x.havoc c v m).regs i = x.regs i :=
+    Data.havoc_regs_of_preserves (hc i hi) x v m
+  exact ⟨fun hx => hx.of_regs_eq fun i hi => (h i hi).symm, fun hx => hx.of_regs_eq h⟩
 
 /-- Null-terminated linked list in `[nodeBase g, top)` representing a list of edges of `g`. -/
 inductive AdjChain {L : ℕ} (g : Graph (Fin L → Fin L)) (mem : ℕ → ℕ) (top : ℕ) :
@@ -622,59 +569,51 @@ theorem StateAt.push_slot {L : ℕ} {g : Graph (Fin L → Fin L)} {S : State (Fi
       rw [List.length_reverse] at ha2
       exact hframe a (by wram_omega) (by wram_omega) (by wram_omega)⟩
 
+/-- A loop over the guesses, `rLabIdx` from `0` while `rLabIdx < rL = L`, whose body at the guess
+`k` stores `e k` at `d + k` and writes no other cell, fills `[d, d + L)` with `e` and leaves the
+rest of memory alone. The body may read the cells not yet stored, which hold their entry values. -/
+theorem guessLoop_fill {L w T d : ℕ} {body : Code .standard 34} {x : Data 34} (e : Fin L → ℕ)
+    (hL : x.regs rL = L) (h0 : x.regs rLabIdx = 0) (hpres : body.Preserves rL)
+    (hidx : ¬body.Preserves rLabIdx)
+    (step : ∀ v m (hk : v rLabIdx < L), (∀ a, ¬(d ≤ a ∧ a < d + v rLabIdx) → m a = x.mem a) →
+      WP w body (x.havoc body v m) fun z t => t ≤ T ∧ z.regs rLabIdx = v rLabIdx + 1 ∧
+        z.mem = Function.update m (d + v rLabIdx) (e ⟨_, hk⟩)) :
+    ∃ y, ExecWithin w (.loop (.lt rLabIdx rL) body) x y (L * (T + 2) + 2) ∧
+      (∀ a (ha : a < L), y.mem (d + a) = e ⟨a, ha⟩) ∧
+      ∀ a, ¬(d ≤ a ∧ a < d + L) → y.mem a = x.mem a := by
+  apply WP.exists_execWithin
+  wram_fold (fun rest z => z.regs rLabIdx + rest.length = L ∧
+      (∀ a (ha : a < L), a < z.regs rLabIdx → z.mem (d + a) = e ⟨a, ha⟩) ∧
+      ∀ a, ¬(d ≤ a ∧ a < d + z.regs rLabIdx) → z.mem a = x.mem a)
+    over (List.replicate L ()) cost (fun _ => T)
+  case init => simp [h0]
+  case exit => rintro v m ⟨hk, -⟩; omega
+  case step =>
+    rintro _ as v m ⟨hk, hpre, hfr⟩
+    have hk' : v rLabIdx < L := by omega
+    refine ⟨hL ▸ hk', (step v m hk' hfr).mono fun z t ⟨ht, hz, hm⟩ =>
+      ⟨ht, by omega, fun a ha hlt => ?_, fun a ha => ?_⟩⟩ <;> rw [hm]
+    · rcases eq_or_ne a (v rLabIdx) with rfl | hne
+      · exact Function.update_self ..
+      · rw [Function.update_of_ne (by omega)]; exact hpre a ha (by omega)
+    · rw [Function.update_of_ne (by omega)]; exact hfr a (by omega)
+  case post =>
+    rintro v m ⟨hk, hpre, hfr⟩
+    exact ⟨by simp, fun a ha => hpre a ha (by omega), fun a ha => hfr a (by omega)⟩
+
 /-- Load visited flags `vis[rSrc]` and `vis[rDst]` into `rTmp1` and `rTmp2`. -/
-def edgeVisLoad : Code .standard 34 := ram[
+@[expose] def edgeVisLoad : Code .standard 34 := ram[
   rTmp1 ← rVisBase + rSrc;
   rTmp1 ← *rTmp1;
   rTmp2 ← rVisBase + rDst;
   rTmp2 ← *rTmp2 ]
 
 /-- Set `rTmp2 := tabBase + fromReg * L`, `rTmp3 := tabBase + toReg * L`, and `rLabIdx := 0`. -/
-def extendPrep (fromReg toReg : Fin 34) : Code .standard 34 := ram[
+@[expose] def extendPrep (fromReg toReg : Fin 34) : Code .standard 34 := ram[
   rTmp2 ← fromReg * rL;
   rTmp2 ← rTabBase + rTmp2;
   rTmp3 ← toReg * rL;
   rTmp3 ← rTabBase + rTmp3;
   rLabIdx ← rZero ]
-
-/-- Specification for `edgeVisLoad`. -/
-theorem edgeVisLoad_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (S : State (Fin L))
-    (x : Data 34) (j : ℕ) (hj : j < g.edges.length)
-    (hS : StateAt g S x)
-    (hsrc_reg : x.regs rSrc = g.edges[j].src)
-    (hdst_reg : x.regs rDst = g.edges[j].dst)
-    (hw : Fits w (wordBound g)) :
-    ∃ x1, ExecWithin w edgeVisLoad x x1 4 ∧ ConstRegs g x1 ∧
-      x1.regs rTmp1 = x.mem (visBase g + g.edges[j].src) ∧
-      x1.regs rTmp2 = x.mem (visBase g + g.edges[j].dst) ∧
-      Phase3Regs x x1 ∧ x1.mem = x.mem := by
-  have hs_lt : g.edges[j].src < slots g := src_lt_slots (List.getElem_mem hj)
-  have hd_lt : g.edges[j].dst < slots g := dst_lt_slots (List.getElem_mem hj)
-  have : Fits w (visBase g + g.edges[j].src) := fits_top hw (by wram_omega)
-  have : Fits w (visBase g + g.edges[j].dst) := fits_top hw (by wram_omega)
-  wram_exec [edgeVisLoad, hS.consts.visB, hsrc_reg, hdst_reg]
-  exact ⟨by wram_simp [hS.consts], by wram_simp, by wram_simp,
-    by wram_simp [Phase3Regs.refl], by wram_simp⟩
-
-/-- Specification for `extendPrep`. -/
-theorem extendPrep_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (fromReg toReg : Fin 34)
-    (x1 : Data 34) (u v : ℕ)
-    (hregs : (fromReg = rSrc ∧ toReg = rDst) ∨ (fromReg = rDst ∧ toReg = rSrc))
-    (hc1 : ConstRegs g x1) (hu : u < slots g) (hv : v < slots g)
-    (hfrom : x1.regs fromReg = u) (hto : x1.regs toReg = v)
-    (hw : Fits w (wordBound g)) :
-    ∃ x2, ExecWithin w (extendPrep fromReg toReg) x1 x2 5 ∧ ConstRegs g x2 ∧
-      x2.regs rTmp2 = tabBase g + u * L ∧ x2.regs rTmp3 = tabBase g + v * L ∧
-      x2.regs rLabIdx = 0 ∧ Phase3Regs x1 x2 ∧ x2.mem = x1.mem := by
-  have hcb_u := tabRow_hi_le_candBase (g := g) hu
-  have hcb_v := tabRow_hi_le_candBase (g := g) hv
-  have : Fits w (u * L) := fits_top hw (by wram_omega)
-  have : Fits w (v * L) := fits_top hw (by wram_omega)
-  have : Fits w (tabBase g + u * L) := fits_top hw (by wram_omega)
-  have : Fits w (tabBase g + v * L) := fits_top hw (by wram_omega)
-  rcases hregs with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
-  · wram_exec [extendPrep, hc1.zero, hc1.regL, hc1.tabB, hfrom, hto]
-    exact ⟨by wram_simp [hc1], by wram_simp, by wram_simp, by wram_simp,
-      by wram_simp [Phase3Regs.refl], by wram_simp⟩
 
 end Cslib.Complexity.UniqueGames.Propagation
