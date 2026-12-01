@@ -4234,7 +4234,6 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicCost.Asymptot
 public import CslibFrontier.Foundations.Data.Nat.MultiplyHigh
 public import CslibFrontier.Computability.MCSP.HardnessConsequences
 public import CslibFrontier.Logics.Propositional.QBF.Blocks
-public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.BoxProd
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ShortDesc
 public import CslibFrontier.Probability.SaksZhou.SweepNisan
 public import CslibFrontier.Foundations.Combinatorics.Words.SquareFree
@@ -11554,6 +11553,7 @@ public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.BFS
 public import CslibFrontier.Computability.Complexity.Classes.PP.Bit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Clock
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.MaxSAT
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Path
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.MigrateSetupParams
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SelfImprovementSDP
 public import CslibFrontier.Foundations.Quantum.Fourier

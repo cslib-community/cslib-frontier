@@ -6,6 +6,8 @@ Authors: Edward Lockhart
 
 module
 -- upstream: candidate
+public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Path
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Rooted
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Subtree
 public import Mathlib.Combinatorics.SimpleGraph.Finite
@@ -16,37 +18,77 @@ import Mathlib.Data.Fintype.Sort
 import Mathlib.Tactic.Linarith
 
 /-!
-# Bounded-depth treewidth and bounded-length pathwidth
+# Bounded-Depth Treewidth and Bounded-Length Pathwidth
 
-This module develops bounded-depth treewidth `tw_Δ(G)` and bounded-length pathwidth `pw_Δ(G)` on
-top of `SimpleGraph.RootedTreeDecomposition`, measuring the minimum decomposition width achievable
-by rooted tree decompositions of height at most `Δ` or path-shaped decompositions of length at
-most `Δ`.
+This module formalizes bounded-depth treewidth `tw_Δ(G)` and bounded-length pathwidth `pw_Δ(G)` on
+top of `SimpleGraph.RootedTreeDecomposition` and the shared `Cslib.SimpleGraph.PathDecomposition`
+interface, following Section 3 of [BhargavChenCurticapeanDwivedi2025].
+
+## Conventions and Source Mapping
+
+Following [BhargavChenCurticapeanDwivedi2025, Section 3.1], a rooted tree with a single node has
+**height `1`** (`nodeDepth R 0 = 1`), and more generally `nodeDepth R i` counts the number of nodes
+on the path from `i` to the root `0`, so `treeHeight R = sup_i (nodeDepth R i) ≥ 1`. Likewise, a
+`PathDecomposition G m` has `m + 1` bags, so its underlying path has **length `m + 1 ≥ 1`** (a
+single-bag path has length `1`, matching `treeHeight P.toRootedTreeDecomposition = m + 1`).
+
+* **Definition 13** ([BhargavChenCurticapeanDwivedi2025, Section 3.1], `Δ`-treewidth `tw_Δ(G)`):
+  formalized by `boundedTreewidth G Δ` (defined as `boundedBagWidth G Δ - 1`, where
+  `boundedBagWidth G Δ` takes `sInf` over maximum bag sizes of height-`≤ Δ` rooted tree
+  decompositions). For finite `V` and `1 ≤ Δ`, the infimum is attained and agrees with the standard
+  width `max_t |X_t| - 1`. At `Δ = 0`, no decomposition exists because every tree has height at
+  least `1`, so the eligible width set is empty and `sInf ∅ = 0` yields the junk value `0` (and
+  similarly for infinite `V`, where no finite-node finite-bag decomposition exists).
+* **Section 3.1 graph-parameter bounds** ([BhargavChenCurticapeanDwivedi2025, Section 3.1]):
+  `boundedTreewidth_one` gives `tw_1(G) = |V(G)| - 1` (and `boundedBagWidth_one` gives
+  `boundedBagWidth G 1 = |V(G)|`; note the prose of Section 3.1 writes `|V(H)|` for `1`-treewidth
+  whereas Section 3.2 uses the standard `max_t |X_t| - 1` width convention, which this module
+  follows uniformly); `boundedTreewidth_two_le_of_vertexCover` gives `tw_2(G) ≤ |C|` for any vertex
+  cover `C`, and `boundedTreewidth_two_le_card_edgeFinset` specializes this to `|E(G)|`.
+* **Definition 15** ([BhargavChenCurticapeanDwivedi2025, Section 3.1], `Δ`-pathwidth `pw_Δ(G)`):
+  formalized by `boundedPathwidth G Δ` (via `boundedPathBagWidth G Δ`) over `PathDecomposition G m`
+  with `m + 1 ≤ Δ`, proved equivalent via `hasBoundedPathBagWidth_iff_exists_isPathRooted` to
+  path-shaped rooted tree decompositions (`IsPathRooted`) of height at most `Δ`. The same `Δ = 0`
+  empty-set convention applies.
+* **Lemma 18** ([BhargavChenCurticapeanDwivedi2025, Section 3.2]): formalized by
+  `subgraph_treewidth_lemma`, taking `1 ≤ Δ` and assuming the `(Δ - 1)`-treewidth lower bound when
+  `2 ≤ Δ` (for `Δ = 1`, the root bag already hits all `d` nonempty disjoint subgraphs).
+* **Theorem 17** ([BhargavChenCurticapeanDwivedi2025, Section 3.2]): formalized by
+  `boundedTreewidth_fullDaryTree` for `1 ≤ d` and `2 ≤ Δ`. Although the paper's theorem statement
+  writes "positive integers `Δ, d`", its proof begins its induction at the base case `Δ = 2`: at
+  `Δ = 1`, the height-`1` full `d`-ary tree `T_1` is a single isolated vertex (edgeless), so
+  `tw_1(T_1) = 0 ≠ 1`, and `Δ - 1 = 0` lies in the empty-set boundary where `boundedTreewidth T_1 0`
+  takes the junk value `0`, violating `d - 1 ≤ tw_0(T_1)` for `d ≥ 2`.
 
 ## Main definitions
 
-* `nodeDepth`, `treeHeight`, `maxBagSize`: root-to-node depth, tree height, and maximum bag size of
-  a rooted tree decomposition.
-* `IsPathRooted`, `IsLinearPath`: path-shaped and canonically ordered linear rooted tree
-  decompositions.
+* `nodeDepth`, `treeHeight`, `maxBagSize`: root-to-node depth (root at depth `1`), tree height, and
+  maximum bag size of a `SimpleGraph.RootedTreeDecomposition`.
+* `IsPathRooted`: predicate for path-shaped rooted tree decompositions (each node has at most one
+  child).
 * `HasBoundedBagWidth`, `HasBoundedPathBagWidth`, `boundedBagWidth`, `boundedTreewidth`,
   `boundedPathBagWidth`, `boundedPathwidth`: bounded-depth treewidth and bounded-length pathwidth.
 * `DaryVert`, `daryParent`, `fullDaryTree`: full `d`-ary trees of fixed height `h`.
 
 ## Main results
 
-* `IsPathRooted.exists_isLinearPath`: every path-shaped rooted tree decomposition reindexes to a
-  linear path decomposition with identical height and maximum bag size.
+* `IsPathRooted.exists_pathDecomposition` and `hasBoundedPathBagWidth_iff_exists_isPathRooted`:
+  equivalence between path-shaped rooted tree decompositions and
+  `Cslib.SimpleGraph.PathDecomposition`.
 * `boundedBagWidth_le_of_hom`, `boundedTreewidth_eq_of_iso`, `boundedTreewidth_le_boundedPathwidth`:
   monotonicity under injective graph homomorphisms, isomorphism invariance, and comparison with
   bounded-length pathwidth.
 * `boundedTreewidth_one`, `boundedTreewidth_two_le_of_vertexCover`,
-  `boundedTreewidth_two_le_card_edgeFinset`: exact height-1 width and vertex-cover / edge-count
-  height-2 upper bounds.
-* `subgraph_treewidth_lemma`: a graph containing `d` pairwise disjoint connected subgraphs of
-  `(Δ - 1)`-treewidth at least `d - 1` has `Δ`-treewidth at least `d - 1`.
-* `boundedTreewidth_fullDaryTree`: for `d ≥ 1` and `Δ ≥ 2`, the full `d`-ary tree of height `Δ`
-  has `Δ`-treewidth `1` and `(Δ - 1)`-treewidth at least `d - 1`.
+  `boundedTreewidth_two_le_card_edgeFinset`: exact height-`1` width and vertex-cover / edge-count
+  height-`2` upper bounds.
+* `subgraph_treewidth_lemma`: [BhargavChenCurticapeanDwivedi2025, Section 3.2, Lemma 18].
+* `boundedTreewidth_fullDaryTree`: [BhargavChenCurticapeanDwivedi2025, Section 3.2, Theorem 17]
+  for `1 ≤ d` and `2 ≤ Δ`.
+
+## References
+
+* [C. S. Bhargav, S. Chen, R. Curticapean, and P. Dwivedi, *Monotone Bounded-Depth Complexity of
+  Homomorphism Polynomials*, MFCS 2025, Section 3][BhargavChenCurticapeanDwivedi2025]
 -/
 
 public section
@@ -83,7 +125,7 @@ theorem one_le_nodeDepth {n : ℕ} (R : G.RootedTreeDecomposition n) (i : Fin (n
   · rw [nodeDepth_of_ne_zero R hi]; omega
 
 /-- The height of a rooted tree decomposition `R`: the maximum number of vertices on a root-to-leaf
-path. A single-node tree has height `1`. -/
+path. Under this convention, a single-node tree has height `1` (`one_le_treeHeight`). -/
 def treeHeight {n : ℕ} (R : G.RootedTreeDecomposition n) : ℕ :=
   Finset.univ.sup (nodeDepth R)
 
@@ -98,8 +140,8 @@ theorem treeHeight_le_iff {n : ℕ} (R : G.RootedTreeDecomposition n) {Δ : ℕ}
 theorem one_le_treeHeight {n : ℕ} (R : G.RootedTreeDecomposition n) : 1 ≤ treeHeight R :=
   (one_le_nodeDepth R 0).trans (nodeDepth_le_treeHeight R 0)
 
-theorem nodeDepth_le_val_add_one {n : ℕ} (R : G.RootedTreeDecomposition n) (i : Fin (n + 1)) :
-    nodeDepth R i ≤ i.val + 1 := by
+private theorem nodeDepth_le_val_add_one {n : ℕ} (R : G.RootedTreeDecomposition n)
+    (i : Fin (n + 1)) : nodeDepth R i ≤ i.val + 1 := by
   induction i using WellFoundedLT.induction with
   | ind i ih =>
     by_cases hi : i = 0
@@ -153,62 +195,45 @@ underlying tree is a path starting at the root `0`. -/
 def IsPathRooted {n : ℕ} (R : G.RootedTreeDecomposition n) : Prop :=
   ∀ i : Fin (n + 1), (R.children i).card ≤ 1
 
-theorem IsPathRooted.card_children_le_one {n : ℕ} {R : G.RootedTreeDecomposition n}
-    (h : IsPathRooted R) (i : Fin (n + 1)) : (R.children i).card ≤ 1 := h i
-
 theorem isPathRooted_iff {n : ℕ} (R : G.RootedTreeDecomposition n) :
     IsPathRooted R ↔ ∀ i : Fin (n + 1), (R.children i).card ≤ 1 :=
   Iff.rfl
 
-/-- The canonical linear-chain rooted tree decomposition has `parent (i + 1) = i`. -/
-def IsLinearPath {n : ℕ} (R : G.RootedTreeDecomposition n) : Prop :=
-  ∀ i : Fin (n + 1), i ≠ 0 → R.parent i = ⟨i.val - 1, by omega⟩
+/-- The rooted tree decomposition associated to a `PathDecomposition` is path-shaped. -/
+theorem isPathRooted_toRootedTreeDecomposition {m : ℕ} (P : PathDecomposition G m) :
+    IsPathRooted P.toRootedTreeDecomposition :=
+  P.card_children_toRootedTreeDecomposition_le_one
 
-theorem IsLinearPath.parent_eq {n : ℕ} {R : G.RootedTreeDecomposition n}
-    (hL : IsLinearPath R) {i : Fin (n + 1)} (hi : i ≠ 0) :
-    R.parent i = ⟨i.val - 1, by omega⟩ :=
-  hL i hi
-
-theorem isLinearPath_iff {n : ℕ} (R : G.RootedTreeDecomposition n) :
-    IsLinearPath R ↔ ∀ i : Fin (n + 1), i ≠ 0 → R.parent i = ⟨i.val - 1, by omega⟩ :=
-  Iff.rfl
-
-theorem IsLinearPath.isPathRooted {n : ℕ} {R : G.RootedTreeDecomposition n}
-    (hL : IsLinearPath R) : IsPathRooted R := by
-  intro i
-  refine Finset.card_le_one.2 fun a ha b hb => ?_
-  rw [mem_children] at ha hb
-  have ha' := hL a ha.1
-  have hb' := hL b hb.1
-  rw [ha.2] at ha'
-  rw [hb.2] at hb'
-  have hav : a.val ≠ 0 := fun h => ha.1 (Fin.ext h)
-  have hbv : b.val ≠ 0 := fun h => hb.1 (Fin.ext h)
-  have heq : a.val - 1 = b.val - 1 := by
-    have h1 := congrArg Fin.val ha'
-    have h2 := congrArg Fin.val hb'
-    dsimp only at h1 h2
-    omega
-  exact Fin.ext (by omega)
-
-theorem IsLinearPath.nodeDepth_eq {n : ℕ} {R : G.RootedTreeDecomposition n}
-    (hL : IsLinearPath R) (i : Fin (n + 1)) : nodeDepth R i = i.val + 1 := by
+/-- Node `i` in `P.toRootedTreeDecomposition` has depth `i.val + 1`. -/
+@[simp]
+theorem nodeDepth_toRootedTreeDecomposition {m : ℕ} (P : PathDecomposition G m)
+    (i : Fin (m + 1)) : nodeDepth P.toRootedTreeDecomposition i = i.val + 1 := by
   induction i using WellFoundedLT.induction with
   | ind i ih =>
     by_cases hi : i = 0
     · subst hi; simp
-    · rw [nodeDepth_of_ne_zero R hi, ih _ (R.parent_lt i hi), hL i hi]
+    · rw [nodeDepth_of_ne_zero _ hi, ih _ (P.toRootedTreeDecomposition.parent_lt i hi)]
+      simp only [PathDecomposition.toRootedTreeDecomposition_parent]
       have : i.val ≠ 0 := fun h => hi (Fin.ext h)
-      dsimp only
       omega
 
-theorem IsLinearPath.treeHeight_eq {n : ℕ} {R : G.RootedTreeDecomposition n}
-    (hL : IsLinearPath R) : treeHeight R = n + 1 := by
-  refine le_antisymm (treeHeight_le_succ R) ?_
-  have := nodeDepth_le_treeHeight R (Fin.last n)
-  rwa [hL.nodeDepth_eq, Fin.val_last] at this
+/-- A `PathDecomposition G m` induces a rooted tree decomposition of height `m + 1`. -/
+@[simp]
+theorem treeHeight_toRootedTreeDecomposition {m : ℕ} (P : PathDecomposition G m) :
+    treeHeight P.toRootedTreeDecomposition = m + 1 := by
+  refine le_antisymm (treeHeight_le_succ _) ?_
+  have := nodeDepth_le_treeHeight P.toRootedTreeDecomposition (Fin.last m)
+  rwa [nodeDepth_toRootedTreeDecomposition, Fin.val_last] at this
 
-theorem IsPathRooted.nodeDepth_injective {n : ℕ} {R : G.RootedTreeDecomposition n}
+/-- Converting a `PathDecomposition` to a rooted tree decomposition preserves maximum bag size. -/
+@[simp]
+theorem maxBagSize_toRootedTreeDecomposition {m : ℕ} (P : PathDecomposition G m) :
+    maxBagSize P.toRootedTreeDecomposition = P.maxBagSize := by
+  refine le_antisymm ((maxBagSize_le_iff _).2 fun i => ?_) (P.maxBagSize_le_iff.2 fun i => ?_)
+  · simpa using P.card_bag_le_maxBagSize i
+  · simpa using card_bag_le_maxBagSize P.toRootedTreeDecomposition i
+
+private theorem IsPathRooted.nodeDepth_injective {n : ℕ} {R : G.RootedTreeDecomposition n}
     (hP : IsPathRooted R) : Function.Injective (nodeDepth R) := by
   intro a b hab
   suffices h : ∀ d : ℕ, ∀ x y : Fin (n + 1),
@@ -254,13 +279,12 @@ theorem IsPathRooted.treeHeight_eq {n : ℕ} {R : G.RootedTreeDecomposition n}
     Nat.card_Icc] at hcard
   omega
 
-/-- Every path-shaped rooted tree decomposition can be reindexed into a canonical linear-chain
-decomposition with the same number of nodes and the same maximum bag size. -/
-theorem IsPathRooted.exists_isLinearPath {n : ℕ} {R : G.RootedTreeDecomposition n}
+/-- Every path-shaped rooted tree decomposition reindexes to a `PathDecomposition` on the same
+number of nodes with the same bags and maximum bag size. -/
+theorem IsPathRooted.exists_pathDecomposition {n : ℕ} {R : G.RootedTreeDecomposition n}
     (hP : IsPathRooted R) :
-    ∃ R' : G.RootedTreeDecomposition n, IsLinearPath R' ∧
-      maxBagSize R' = maxBagSize R ∧ ∃ e : Fin (n + 1) ≃ Fin (n + 1),
-        ∀ i, R'.bag i = R.bag (e i) := by
+    ∃ (P : PathDecomposition G n) (e : Fin (n + 1) ≃ Fin (n + 1)),
+      (∀ i, P.bag i = R.bag (e i)) ∧ P.maxBagSize = maxBagSize R := by
   classical
   have hht : treeHeight R = n + 1 := hP.treeHeight_eq
   have hbd : ∀ i, nodeDepth R i - 1 < n + 1 := fun i => by
@@ -285,7 +309,7 @@ theorem IsPathRooted.exists_isLinearPath {n : ℕ} {R : G.RootedTreeDecompositio
     ext
     change 0 = nodeDepth R 0 - 1
     simp
-  have hpar : ∀ j : Fin (n + 1), j ≠ 0 → e ⟨j.val - 1, by omega⟩ = R.parent (e j) := by
+  have hpar : ∀ j : Fin (n + 1), j ≠ 0 → R.parent (e j) = e ⟨j.val - 1, by omega⟩ := by
     intro j hj
     apply e.symm.injective
     rw [Equiv.symm_apply_apply]
@@ -297,71 +321,41 @@ theorem IsPathRooted.exists_isLinearPath {n : ℕ} {R : G.RootedTreeDecompositio
       have h3 := one_le_nodeDepth R (e j)
       omega
     ext
-    change j.val - 1 = nodeDepth R (R.parent (e j)) - 1
+    change nodeDepth R (R.parent (e j)) - 1 = j.val - 1
     have h4 := nodeDepth_of_ne_zero R hej0
     have h5 := one_le_nodeDepth R (R.parent (e j))
     omega
-  let R' : G.RootedTreeDecomposition n :=
-    { parent := fun i => if i = 0 then 0 else ⟨i.val - 1, by omega⟩
-      parent_zero := by simp
-      parent_lt := fun i hi => by
-        simp only [hi, ↓reduceIte]
-        have : i.val ≠ 0 := fun h => hi (Fin.ext h)
-        exact Fin.mk_lt_mk.2 (by omega)
-      bag := fun i => R.bag (e i)
+  have hdesc : ∀ {a b : Fin (n + 1)}, a ≤ b → R.IsDescendant (e b) (e a) := by
+    intro a b hab
+    suffices h : ∀ d : ℕ, ∀ x y : Fin (n + 1), y.val = x.val + d →
+        R.IsDescendant (e y) (e x) from
+      h (b.val - a.val) a b (by have : a.val ≤ b.val := hab; omega)
+    intro d
+    induction d with
+    | zero =>
+      intro x y hxy
+      have : y = x := Fin.ext (by omega)
+      subst this
+      exact R.isDescendant_refl _
+    | succ d ih =>
+      intro x y hxy
+      have hy0 : y ≠ 0 := fun h => by rw [h] at hxy; simp at hxy
+      have hy_pred : R.IsDescendant (e y) (e ⟨y.val - 1, by omega⟩) :=
+        hpar y hy0 ▸ R.isDescendant_parent (e y)
+      exact hy_pred.trans (ih x ⟨y.val - 1, by omega⟩ (by dsimp only; omega))
+  let P : PathDecomposition G n :=
+    { bag := fun i => R.bag (e i)
       exists_mem_bag := fun v => let ⟨i, hi⟩ := R.exists_mem_bag v; ⟨e.symm i, by simpa using hi⟩
       exists_adj_mem_bag := fun u v huv =>
         let ⟨i, hu, hv⟩ := R.exists_adj_mem_bag huv
         ⟨e.symm i, by simpa using hu, by simpa using hv⟩
-      top_unique := fun v i j hi hit hj hjt => by
-        have hit' : e i = 0 ∨ v ∉ R.bag (R.parent (e i)) := by
-          rcases hit with rfl | hni
-          · exact Or.inl he0
-          · by_cases hi0 : i = 0
-            · exact Or.inl (hi0 ▸ he0)
-            · right
-              simp only [hi0, ↓reduceIte] at hni
-              rwa [← hpar i hi0]
-        have hjt' : e j = 0 ∨ v ∉ R.bag (R.parent (e j)) := by
-          rcases hjt with rfl | hnj
-          · exact Or.inl he0
-          · by_cases hj0 : j = 0
-            · exact Or.inl (hj0 ▸ he0)
-            · right
-              simp only [hj0, ↓reduceIte] at hnj
-              rwa [← hpar j hj0]
-        exact e.injective (R.top_unique v (e i) (e j) hi hit' hj hjt') }
-  refine ⟨R', fun i hi => by simp [R', hi], ?_, e, fun _ => rfl⟩
-  refine le_antisymm ((maxBagSize_le_iff R').2 fun i => card_bag_le_maxBagSize R (e i))
+      mem_bag_of_le := fun hab hbc ha hc =>
+        R.mem_bag_of_isDescendant hc (hdesc hbc) ((hdesc hab).trans (R.isDescendant_top ha)) }
+  refine ⟨P, e, fun _ => rfl, ?_⟩
+  refine le_antisymm (P.maxBagSize_le_iff.2 fun i => card_bag_le_maxBagSize R (e i))
     ((maxBagSize_le_iff R).2 fun i => ?_)
-  have := card_bag_le_maxBagSize R' (e.symm i)
-  simpa [R'] using this
-
-/-- The single-bag rooted tree decomposition of a finite graph (height `1`, width `|V| - 1`). -/
-def singleBagRooted [Fintype V] (G : SimpleGraph V) : G.RootedTreeDecomposition 0 where
-  parent _ := 0
-  parent_zero := rfl
-  parent_lt i hi := absurd (Fin.eq_zero i) hi
-  bag _ := Finset.univ
-  exists_mem_bag _ := ⟨0, Finset.mem_univ _⟩
-  exists_adj_mem_bag _ _ _ := ⟨0, Finset.mem_univ _, Finset.mem_univ _⟩
-  top_unique _ i j _ _ _ _ := (Fin.eq_zero i).trans (Fin.eq_zero j).symm
-
-@[simp]
-theorem treeHeight_singleBagRooted [Fintype V] (G : SimpleGraph V) :
-    treeHeight (singleBagRooted G) = 1 := by
-  refine le_antisymm ((treeHeight_le_iff _).2 fun i => ?_) (one_le_treeHeight _)
-  rw [Fin.eq_zero i, nodeDepth_zero]
-
-@[simp]
-theorem maxBagSize_singleBagRooted [Fintype V] (G : SimpleGraph V) :
-    maxBagSize (singleBagRooted G) = Fintype.card V := by
-  refine le_antisymm ((maxBagSize_le_iff _).2 fun _ => by simp [singleBagRooted]) ?_
-  have := card_bag_le_maxBagSize (singleBagRooted G) 0
-  simpa [singleBagRooted] using this
-
-theorem isLinearPath_singleBagRooted [Fintype V] (G : SimpleGraph V) :
-    IsLinearPath (singleBagRooted G) := fun i hi => absurd (Fin.eq_zero i) hi
+  have := P.card_bag_le_maxBagSize (e.symm i)
+  simpa [P] using this
 
 /-- Pull back a rooted tree decomposition along an injective graph homomorphism `f : H →g G`. -/
 noncomputable def comapRooted {n : ℕ} (R : G.RootedTreeDecomposition n) (f : H →g G)
@@ -380,7 +374,7 @@ noncomputable def comapRooted {n : ℕ} (R : G.RootedTreeDecomposition n) (f : H
       (Finset.mem_preimage.1 hj)
       (hjt.imp id fun h => mt Finset.mem_preimage.2 h)
 
-theorem nodeDepth_comapRooted {n : ℕ} (R : G.RootedTreeDecomposition n) (f : H →g G)
+private theorem nodeDepth_comapRooted {n : ℕ} (R : G.RootedTreeDecomposition n) (f : H →g G)
     (hf : Function.Injective f) (i : Fin (n + 1)) :
     nodeDepth (comapRooted R f hf) i = nodeDepth R i := by
   induction i using WellFoundedLT.induction with
@@ -405,45 +399,52 @@ theorem maxBagSize_comapRooted_le {n : ℕ} (R : G.RootedTreeDecomposition n) (f
       Finset.card_le_card_of_injOn f (fun _ hx => Finset.mem_preimage.1 hx) hf.injOn
     exact hcard.trans (card_bag_le_maxBagSize R i)
 
-theorem isPathRooted_comapRooted {n : ℕ} {R : G.RootedTreeDecomposition n} (hP : IsPathRooted R)
-    (f : H →g G) (hf : Function.Injective f) : IsPathRooted (comapRooted R f hf) := by
-  intro i
-  have hch : (comapRooted R f hf).children i = R.children i := by
-    ext c
-    simp only [mem_children]
-    rfl
-  rw [hch]
-  exact hP i
-
 end HeightAndWidth
 
 section BoundedParameters
 
 variable {V W : Type*}
 
-/-- `G` admits a rooted tree decomposition of height at most `Δ` and maximum bag size at most
-`w`. -/
+/-- `G` admits a rooted tree decomposition of height at most `Δ` (with a single-node tree having
+height `1`) and maximum bag size at most `w`. -/
 def HasBoundedBagWidth (G : SimpleGraph V) (Δ w : ℕ) : Prop :=
   ∃ (n : ℕ) (R : G.RootedTreeDecomposition n), treeHeight R ≤ Δ ∧ maxBagSize R ≤ w
 
-theorem HasBoundedBagWidth.exists_decomp {G : SimpleGraph V} {Δ w : ℕ}
-    (h : HasBoundedBagWidth G Δ w) :
-    ∃ (n : ℕ) (R : G.RootedTreeDecomposition n), treeHeight R ≤ Δ ∧ maxBagSize R ≤ w := h
+theorem hasBoundedBagWidth_iff {G : SimpleGraph V} {Δ w : ℕ} :
+    HasBoundedBagWidth G Δ w ↔
+      ∃ (n : ℕ) (R : G.RootedTreeDecomposition n), treeHeight R ≤ Δ ∧ maxBagSize R ≤ w :=
+  Iff.rfl
 
-/-- `G` admits a path-shaped rooted tree decomposition of length at most `Δ` and maximum bag size
-at most `w`. -/
+/-- `G` admits a `PathDecomposition` of length at most `Δ` (i.e., `m + 1 ≤ Δ` bags) and maximum bag
+size at most `w`. -/
 def HasBoundedPathBagWidth (G : SimpleGraph V) (Δ w : ℕ) : Prop :=
-  ∃ (n : ℕ) (R : G.RootedTreeDecomposition n),
-    IsPathRooted R ∧ treeHeight R ≤ Δ ∧ maxBagSize R ≤ w
+  ∃ (m : ℕ) (P : PathDecomposition G m), m + 1 ≤ Δ ∧ P.maxBagSize ≤ w
 
-theorem HasBoundedPathBagWidth.exists_decomp {G : SimpleGraph V} {Δ w : ℕ}
-    (h : HasBoundedPathBagWidth G Δ w) :
-    ∃ (n : ℕ) (R : G.RootedTreeDecomposition n),
-      IsPathRooted R ∧ treeHeight R ≤ Δ ∧ maxBagSize R ≤ w := h
+theorem hasBoundedPathBagWidth_iff {G : SimpleGraph V} {Δ w : ℕ} :
+    HasBoundedPathBagWidth G Δ w ↔
+      ∃ (m : ℕ) (P : PathDecomposition G m), m + 1 ≤ Δ ∧ P.maxBagSize ≤ w :=
+  Iff.rfl
+
+/-- `HasBoundedPathBagWidth` is equivalent to admitting a path-shaped rooted tree decomposition of
+height at most `Δ` and maximum bag size at most `w`. -/
+theorem hasBoundedPathBagWidth_iff_exists_isPathRooted {G : SimpleGraph V} {Δ w : ℕ} :
+    HasBoundedPathBagWidth G Δ w ↔
+      ∃ (n : ℕ) (R : G.RootedTreeDecomposition n),
+        IsPathRooted R ∧ treeHeight R ≤ Δ ∧ maxBagSize R ≤ w := by
+  constructor
+  · rintro ⟨m, P, hm, hW⟩
+    exact ⟨m, P.toRootedTreeDecomposition, isPathRooted_toRootedTreeDecomposition P,
+      by rwa [treeHeight_toRootedTreeDecomposition],
+      by rwa [maxBagSize_toRootedTreeDecomposition]⟩
+  · rintro ⟨n, R, hP, hH, hW⟩
+    obtain ⟨P, _, _, hbag⟩ := hP.exists_pathDecomposition
+    exact ⟨n, P, hP.treeHeight_eq ▸ hH, hbag.trans_le hW⟩
 
 theorem HasBoundedPathBagWidth.hasBoundedBagWidth {G : SimpleGraph V} {Δ w : ℕ}
     (h : HasBoundedPathBagWidth G Δ w) : HasBoundedBagWidth G Δ w :=
-  let ⟨n, R, _, hH, hW⟩ := h; ⟨n, R, hH, hW⟩
+  let ⟨m, P, hm, hW⟩ := h
+  ⟨m, P.toRootedTreeDecomposition, by rwa [treeHeight_toRootedTreeDecomposition],
+    by rwa [maxBagSize_toRootedTreeDecomposition]⟩
 
 theorem HasBoundedBagWidth.mono_height {G : SimpleGraph V} {Δ₁ Δ₂ w : ℕ}
     (h : HasBoundedBagWidth G Δ₁ w) (hΔ : Δ₁ ≤ Δ₂) : HasBoundedBagWidth G Δ₂ w :=
@@ -455,19 +456,30 @@ theorem HasBoundedBagWidth.mono_width {G : SimpleGraph V} {Δ w₁ w₂ : ℕ}
 
 theorem HasBoundedPathBagWidth.mono_length {G : SimpleGraph V} {Δ₁ Δ₂ w : ℕ}
     (h : HasBoundedPathBagWidth G Δ₁ w) (hΔ : Δ₁ ≤ Δ₂) : HasBoundedPathBagWidth G Δ₂ w :=
-  let ⟨n, R, hP, hH, hW⟩ := h; ⟨n, R, hP, hH.trans hΔ, hW⟩
+  let ⟨m, P, hm, hW⟩ := h; ⟨m, P, hm.trans hΔ, hW⟩
 
 theorem HasBoundedPathBagWidth.mono_width {G : SimpleGraph V} {Δ w₁ w₂ : ℕ}
     (h : HasBoundedPathBagWidth G Δ w₁) (hw : w₁ ≤ w₂) : HasBoundedPathBagWidth G Δ w₂ :=
-  let ⟨n, R, hP, hH, hW⟩ := h; ⟨n, R, hP, hH, hW.trans hw⟩
+  let ⟨m, P, hm, hW⟩ := h; ⟨m, P, hm, hW.trans hw⟩
+
+theorem hasBoundedPathBagWidth_of_singleBag [Fintype V] (G : SimpleGraph V) {Δ : ℕ}
+    (hΔ : 1 ≤ Δ) : HasBoundedPathBagWidth G Δ (Fintype.card V) :=
+  ⟨0, PathDecomposition.singleBag G, hΔ, by simp⟩
 
 theorem hasBoundedBagWidth_of_singleBag [Fintype V] (G : SimpleGraph V) {Δ : ℕ} (hΔ : 1 ≤ Δ) :
     HasBoundedBagWidth G Δ (Fintype.card V) :=
-  ⟨0, singleBagRooted G, by simp [hΔ], by simp⟩
+  (hasBoundedPathBagWidth_of_singleBag G hΔ).hasBoundedBagWidth
 
-theorem hasBoundedPathBagWidth_of_singleBag [Fintype V] (G : SimpleGraph V) {Δ : ℕ} (hΔ : 1 ≤ Δ) :
-    HasBoundedPathBagWidth G Δ (Fintype.card V) :=
-  ⟨0, singleBagRooted G, (isLinearPath_singleBagRooted G).isPathRooted, by simp [hΔ], by simp⟩
+theorem not_hasBoundedBagWidth_zero (G : SimpleGraph V) (w : ℕ) :
+    ¬ HasBoundedBagWidth G 0 w := by
+  rintro ⟨_, R, hH, _⟩
+  have := one_le_treeHeight R
+  omega
+
+theorem not_hasBoundedPathBagWidth_zero (G : SimpleGraph V) (w : ℕ) :
+    ¬ HasBoundedPathBagWidth G 0 w := by
+  rintro ⟨m, _, hm, _⟩
+  omega
 
 theorem HasBoundedBagWidth.comap {G : SimpleGraph V} {H : SimpleGraph W} {Δ w : ℕ}
     (h : HasBoundedBagWidth G Δ w) (f : H →g G) (hf : Function.Injective f) :
@@ -479,29 +491,76 @@ theorem HasBoundedBagWidth.comap {G : SimpleGraph V} {H : SimpleGraph W} {Δ w :
 theorem HasBoundedPathBagWidth.comap {G : SimpleGraph V} {H : SimpleGraph W} {Δ w : ℕ}
     (h : HasBoundedPathBagWidth G Δ w) (f : H →g G) (hf : Function.Injective f) :
     HasBoundedPathBagWidth H Δ w :=
-  let ⟨n, R, hP, hH, hW⟩ := h
-  ⟨n, comapRooted R f hf, isPathRooted_comapRooted hP f hf, by rwa [treeHeight_comapRooted],
-    (maxBagSize_comapRooted_le R f hf).trans hW⟩
+  let ⟨m, P, hm, hW⟩ := h
+  ⟨m, P.comap f hf, hm, (P.maxBagSize_comap_le f hf).trans hW⟩
 
-/-- The minimum maximum bag size over all height-`≤ Δ` tree decompositions of a finite graph `G`.
-For nonempty `V`, this equals `boundedTreewidth G Δ + 1`; for empty `V`, it is `0`. -/
+/-- The minimum maximum bag size over all height-`≤ Δ` rooted tree decompositions of `G`.
+
+For finite `V` and positive height bound `1 ≤ Δ`, the infimum is attained
+(`hasBoundedBagWidth_boundedBagWidth`): for nonempty `V` it equals `boundedTreewidth G Δ + 1`
+(`boundedTreewidth_add_one`), and for empty `V` it is `0` (`boundedBagWidth_of_isEmpty`).
+
+At `Δ = 0`, even a single-bag tree has height `1`, so `{w | HasBoundedBagWidth G 0 w}` is empty and
+`sInf ∅ = 0` yields the junk value `0` (`boundedBagWidth_zero`); the same junk value `0` occurs for
+infinite `V`, where no finite-node finite-bag decomposition exists. -/
 noncomputable def boundedBagWidth (G : SimpleGraph V) (Δ : ℕ) : ℕ :=
   sInf {w : ℕ | HasBoundedBagWidth G Δ w}
 
-/-- The `Δ`-treewidth `tw_Δ(G)` of a finite graph `G`: the minimum width `max_t |X_t| - 1` over
-all tree decompositions of `G` of height at most `Δ`. -/
+/-- The `Δ`-treewidth `tw_Δ(G)` of `G`
+([BhargavChenCurticapeanDwivedi2025, Section 3.1, Definition 13]): the minimum width
+`max_t |X_t| - 1` over all rooted tree decompositions of `G` of height at most `Δ` (where a
+single-node tree has height `1`).
+
+For finite `V` and `1 ≤ Δ`, the infimum in `boundedBagWidth G Δ` is attained, and for nonempty `V`
+satisfies `boundedTreewidth G Δ + 1 = boundedBagWidth G Δ` (`boundedTreewidth_add_one`). At `Δ = 0`
+(or infinite `V`), the eligible width set is empty, so `boundedBagWidth` and `boundedTreewidth`
+both return the `sInf ∅ = 0` junk value `0` (`boundedTreewidth_zero`). -/
 noncomputable def boundedTreewidth (G : SimpleGraph V) (Δ : ℕ) : ℕ :=
   boundedBagWidth G Δ - 1
 
-/-- The minimum maximum bag size over all length-`≤ Δ` path decompositions of a finite graph `G`.
-For nonempty `V`, this equals `boundedPathwidth G Δ + 1`; for empty `V`, it is `0`. -/
+/-- The minimum maximum bag size over all length-`≤ Δ` path decompositions of `G`.
+
+For finite `V` and positive length bound `1 ≤ Δ`, the infimum is attained
+(`hasBoundedPathBagWidth_boundedPathBagWidth`): for nonempty `V` it equals
+`boundedPathwidth G Δ + 1` (`boundedPathwidth_add_one`), and for empty `V` it is `0`.
+
+At `Δ = 0`, even a single-bag path has length `1`, so `{w | HasBoundedPathBagWidth G 0 w}` is empty
+and `sInf ∅ = 0` yields the junk value `0` (`boundedPathBagWidth_zero`); the same junk value `0`
+occurs for infinite `V`. -/
 noncomputable def boundedPathBagWidth (G : SimpleGraph V) (Δ : ℕ) : ℕ :=
   sInf {w : ℕ | HasBoundedPathBagWidth G Δ w}
 
-/-- The `Δ`-pathwidth `pw_Δ(G)` of a finite graph `G`: the minimum width `max_t |X_t| - 1` over
-all path decompositions of `G` of length at most `Δ`. -/
+/-- The `Δ`-pathwidth `pw_Δ(G)` of `G`
+([BhargavChenCurticapeanDwivedi2025, Section 3.1, Definition 15]): the minimum width
+`max_t |X_t| - 1` over all path decompositions of `G` of length at most `Δ` (where a single-bag
+path has length `1`).
+
+For finite `V` and `1 ≤ Δ`, the infimum in `boundedPathBagWidth G Δ` is attained, and for nonempty
+`V` satisfies `boundedPathwidth G Δ + 1 = boundedPathBagWidth G Δ` (`boundedPathwidth_add_one`).
+At `Δ = 0` (or infinite `V`), the eligible width set is empty, so `boundedPathBagWidth` and
+`boundedPathwidth` both return the `sInf ∅ = 0` junk value `0` (`boundedPathwidth_zero`). -/
 noncomputable def boundedPathwidth (G : SimpleGraph V) (Δ : ℕ) : ℕ :=
   boundedPathBagWidth G Δ - 1
+
+@[simp]
+theorem boundedBagWidth_zero (G : SimpleGraph V) : boundedBagWidth G 0 = 0 := by
+  have hempty : {w : ℕ | HasBoundedBagWidth G 0 w} = ∅ :=
+    Set.eq_empty_iff_forall_notMem.2 (not_hasBoundedBagWidth_zero G)
+  simp [boundedBagWidth, hempty]
+
+@[simp]
+theorem boundedTreewidth_zero (G : SimpleGraph V) : boundedTreewidth G 0 = 0 := by
+  simp [boundedTreewidth]
+
+@[simp]
+theorem boundedPathBagWidth_zero (G : SimpleGraph V) : boundedPathBagWidth G 0 = 0 := by
+  have hempty : {w : ℕ | HasBoundedPathBagWidth G 0 w} = ∅ :=
+    Set.eq_empty_iff_forall_notMem.2 (not_hasBoundedPathBagWidth_zero G)
+  simp [boundedPathBagWidth, hempty]
+
+@[simp]
+theorem boundedPathwidth_zero (G : SimpleGraph V) : boundedPathwidth G 0 = 0 := by
+  simp [boundedPathwidth]
 
 theorem hasBoundedBagWidth_boundedBagWidth [Finite V] (G : SimpleGraph V) {Δ : ℕ} (hΔ : 1 ≤ Δ) :
     HasBoundedBagWidth G Δ (boundedBagWidth G Δ) := by
@@ -589,17 +648,16 @@ theorem boundedPathBagWidth_le_iff [Finite V] {G : SimpleGraph V} {Δ w : ℕ} (
 
 theorem le_boundedPathBagWidth_iff [Finite V] {G : SimpleGraph V} {Δ w : ℕ} (hΔ : 1 ≤ Δ) :
     w ≤ boundedPathBagWidth G Δ ↔
-      ∀ (n : ℕ) (R : G.RootedTreeDecomposition n),
-        IsPathRooted R → treeHeight R ≤ Δ → w ≤ maxBagSize R := by
-  refine ⟨fun h n R hP hH => h.trans ((boundedPathBagWidth_le_iff hΔ).2 ⟨n, R, hP, hH, le_rfl⟩),
+      ∀ (m : ℕ) (P : PathDecomposition G m), m + 1 ≤ Δ → w ≤ P.maxBagSize := by
+  refine ⟨fun h m P hm => h.trans ((boundedPathBagWidth_le_iff hΔ).2 ⟨m, P, hm, le_rfl⟩),
     fun h => ?_⟩
-  obtain ⟨n, R, hP, hH, hW⟩ := hasBoundedPathBagWidth_boundedPathBagWidth G hΔ
-  exact (h n R hP hH).trans hW
+  obtain ⟨m, P, hm, hW⟩ := hasBoundedPathBagWidth_boundedPathBagWidth G hΔ
+  exact (h m P hm).trans hW
 
 theorem one_le_boundedPathBagWidth [Finite V] [Nonempty V] (G : SimpleGraph V) {Δ : ℕ}
     (hΔ : 1 ≤ Δ) : 1 ≤ boundedPathBagWidth G Δ := by
-  obtain ⟨n, R, _, _, hW⟩ := hasBoundedPathBagWidth_boundedPathBagWidth G hΔ
-  exact (one_le_maxBagSize R).trans hW
+  obtain ⟨m, P, _, hW⟩ := hasBoundedPathBagWidth_boundedPathBagWidth G hΔ
+  exact P.one_le_maxBagSize.trans hW
 
 theorem boundedPathwidth_add_one [Finite V] [Nonempty V] (G : SimpleGraph V) {Δ : ℕ}
     (hΔ : 1 ≤ Δ) : boundedPathwidth G Δ + 1 = boundedPathBagWidth G Δ := by
@@ -616,8 +674,8 @@ theorem boundedTreewidth_le_boundedPathwidth [Finite V] (G : SimpleGraph V) {Δ 
     (hΔ : 1 ≤ Δ) : boundedTreewidth G Δ ≤ boundedPathwidth G Δ :=
   Nat.sub_le_sub_right (boundedBagWidth_le_boundedPathBagWidth G hΔ) 1
 
-/-- The `1`-treewidth of a finite graph `G` is `|V(G)| - 1`, because a height-`1` tree decomposition
-has a single bag containing all vertices. -/
+/-- The height-`1` maximum bag size of a finite graph `G` is `|V(G)|`, because a height-`1` tree
+decomposition has a single bag containing all vertices. -/
 theorem boundedBagWidth_one [Fintype V] (G : SimpleGraph V) :
     boundedBagWidth G 1 = Fintype.card V := by
   refine le_antisymm (boundedBagWidth_le_card G le_rfl) ((le_boundedBagWidth_iff le_rfl).2 ?_)
@@ -637,12 +695,15 @@ theorem boundedBagWidth_one [Fintype V] (G : SimpleGraph V) :
     _ ≤ (R.bag 0).card := Finset.card_le_card hall
     _ ≤ maxBagSize R := card_bag_le_maxBagSize R 0
 
+/-- The `1`-treewidth of a finite graph `G` is `|V(G)| - 1`
+([BhargavChenCurticapeanDwivedi2025, Section 3.1], using the standard `max_t |X_t| - 1` width
+convention). -/
 theorem boundedTreewidth_one [Fintype V] (G : SimpleGraph V) :
     boundedTreewidth G 1 = Fintype.card V - 1 := by
   rw [boundedTreewidth, boundedBagWidth_one]
 
 /-- Every edge forces at least one bag of size `≥ 2`, so any graph with an edge has
-`boundedTreewidth G Δ ≥ 1`. -/
+`boundedTreewidth G Δ ≥ 1` for every `1 ≤ Δ`. -/
 theorem one_le_boundedTreewidth_of_adj [Finite V] {G : SimpleGraph V} {u v : V}
     (huv : G.Adj u v) {Δ : ℕ} (hΔ : 1 ≤ Δ) : 1 ≤ boundedTreewidth G Δ := by
   classical
@@ -658,7 +719,8 @@ theorem one_le_boundedTreewidth_of_adj [Finite V] {G : SimpleGraph V} {u v : V}
   rw [width_eq_maxBagSize_sub_one]
   omega
 
-/-- A vertex cover `C` of `G` yields a height-`2` tree decomposition of width at most `|C|`. -/
+/-- A vertex cover `C` of `G` yields a height-`2` tree decomposition of width at most `|C|`
+([BhargavChenCurticapeanDwivedi2025, Section 3.1]). -/
 theorem boundedTreewidth_two_le_of_vertexCover [Finite V] {G : SimpleGraph V}
     {C : Finset V} (hC : ∀ ⦃u v : V⦄, G.Adj u v → u ∈ C ∨ v ∈ C) :
     boundedTreewidth G 2 ≤ C.card := by
@@ -668,59 +730,53 @@ theorem boundedTreewidth_two_le_of_vertexCover [Finite V] {G : SimpleGraph V}
   let rest : Finset V := Finset.univ \ C
   let e : Fin rest.card ≃ {v : V // v ∈ rest} :=
     (Fintype.equivFinOfCardEq (Fintype.card_coe rest)).symm
+  let bagFn : Fin (rest.card + 1) → Finset V := fun i =>
+    if hi : i = 0 then C else insert (e ⟨i.val - 1, by omega⟩).val C
+  have hmem_leaf : ∀ {x : V} (hx : x ∉ C),
+      ∃ i : Fin (rest.card + 1), x ∈ bagFn i ∧ C ⊆ bagFn i := by
+    intro x hx
+    have hxr : x ∈ rest := Finset.mem_sdiff.2 ⟨Finset.mem_univ x, hx⟩
+    let idx := e.symm ⟨x, hxr⟩
+    refine ⟨⟨idx.val + 1, by omega⟩, ?_, ?_⟩
+    · have hne : (⟨idx.val + 1, by omega⟩ : Fin (rest.card + 1)) ≠ 0 := by
+        intro h; exact Nat.succ_ne_zero _ (congrArg Fin.val h)
+      have heq : e ⟨idx.val, by omega⟩ = ⟨x, hxr⟩ := e.apply_symm_apply ⟨x, hxr⟩
+      simp only [bagFn, hne, ↓reduceDIte, Nat.add_sub_cancel, heq]
+      exact Finset.mem_insert_self x C
+    · have hne : (⟨idx.val + 1, by omega⟩ : Fin (rest.card + 1)) ≠ 0 := by
+        intro h; exact Nat.succ_ne_zero _ (congrArg Fin.val h)
+      simp only [bagFn, hne, ↓reduceDIte]
+      exact Finset.subset_insert _ _
+  have hpair_cover : ∀ {a b : V}, a ∈ C → ∃ i : Fin (rest.card + 1), a ∈ bagFn i ∧ b ∈ bagFn i := by
+    intro a b ha
+    by_cases hb : b ∈ C
+    · exact ⟨0, by simp [bagFn, ha], by simp [bagFn, hb]⟩
+    · obtain ⟨i, hbi, hCi⟩ := hmem_leaf hb
+      exact ⟨i, hCi ha, hbi⟩
   let R : G.RootedTreeDecomposition rest.card :=
     { parent := fun _ => 0
       parent_zero := rfl
       parent_lt := fun i hi => Fin.pos_iff_ne_zero.2 hi
-      bag := fun i =>
-        if hi : i = 0 then C
-        else insert (e ⟨i.val - 1, by omega⟩).val C
+      bag := bagFn
       exists_mem_bag := fun v => by
         by_cases hv : v ∈ C
-        · exact ⟨0, by simp [hv]⟩
-        · have hvr : v ∈ rest := Finset.mem_sdiff.2 ⟨Finset.mem_univ v, hv⟩
-          let idx := e.symm ⟨v, hvr⟩
-          refine ⟨⟨idx.val + 1, by omega⟩, ?_⟩
-          have hne : (⟨idx.val + 1, by omega⟩ : Fin (rest.card + 1)) ≠ 0 := by
-            intro h; exact Nat.succ_ne_zero _ (congrArg Fin.val h)
-          have heq : e ⟨idx.val, by omega⟩ = ⟨v, hvr⟩ := e.apply_symm_apply ⟨v, hvr⟩
-          simp only [hne, ↓reduceDIte, Nat.add_sub_cancel, heq]
-          exact Finset.mem_insert_self v C
+        · exact ⟨0, by simp [bagFn, hv]⟩
+        · obtain ⟨i, hvi, _⟩ := hmem_leaf hv
+          exact ⟨i, hvi⟩
       exists_adj_mem_bag := fun u v huv => by
         rcases hC huv with hu | hv
-        · by_cases hv' : v ∈ C
-          · exact ⟨0, by simp [hu], by simp [hv']⟩
-          · have hvr : v ∈ rest := Finset.mem_sdiff.2 ⟨Finset.mem_univ v, hv'⟩
-            let idx := e.symm ⟨v, hvr⟩
-            have hne : (⟨idx.val + 1, by omega⟩ : Fin (rest.card + 1)) ≠ 0 := by
-              intro h; exact Nat.succ_ne_zero _ (congrArg Fin.val h)
-            have heq : e ⟨idx.val, by omega⟩ = ⟨v, hvr⟩ := e.apply_symm_apply ⟨v, hvr⟩
-            refine ⟨⟨idx.val + 1, by omega⟩, ?_, ?_⟩
-            · simp only [hne, ↓reduceDIte]
-              exact Finset.mem_insert_of_mem hu
-            · simp only [hne, ↓reduceDIte, Nat.add_sub_cancel, heq]
-              exact Finset.mem_insert_self v C
-        · by_cases hu' : u ∈ C
-          · exact ⟨0, by simp [hu'], by simp [hv]⟩
-          · have hur : u ∈ rest := Finset.mem_sdiff.2 ⟨Finset.mem_univ u, hu'⟩
-            let idx := e.symm ⟨u, hur⟩
-            have hne : (⟨idx.val + 1, by omega⟩ : Fin (rest.card + 1)) ≠ 0 := by
-              intro h; exact Nat.succ_ne_zero _ (congrArg Fin.val h)
-            have heq : e ⟨idx.val, by omega⟩ = ⟨u, hur⟩ := e.apply_symm_apply ⟨u, hur⟩
-            refine ⟨⟨idx.val + 1, by omega⟩, ?_, ?_⟩
-            · simp only [hne, ↓reduceDIte, Nat.add_sub_cancel, heq]
-              exact Finset.mem_insert_self u C
-            · simp only [hne, ↓reduceDIte]
-              exact Finset.mem_insert_of_mem hv
+        · exact hpair_cover hu
+        · obtain ⟨i, hvi, hui⟩ := hpair_cover (b := u) hv
+          exact ⟨i, hui, hvi⟩
       top_unique := fun v i j hi hit hj hjt => by
         by_cases hv : v ∈ C
-        · have hi0 : i = 0 := hit.elim id fun hn => absurd (by simpa using hv) hn
-          have hj0 : j = 0 := hjt.elim id fun hn => absurd (by simpa using hv) hn
+        · have hi0 : i = 0 := hit.elim id fun hn => absurd (by simpa [bagFn] using hv) hn
+          have hj0 : j = 0 := hjt.elim id fun hn => absurd (by simpa [bagFn] using hv) hn
           exact hi0.trans hj0.symm
-        · have hi0 : i ≠ 0 := fun h => hv (by simpa [h] using hi)
-          have hj0 : j ≠ 0 := fun h => hv (by simpa [h] using hj)
-          simp only [hi0, ↓reduceDIte, Finset.mem_insert, hv, or_false] at hi
-          simp only [hj0, ↓reduceDIte, Finset.mem_insert, hv, or_false] at hj
+        · have hi0 : i ≠ 0 := fun h => hv (by simpa [bagFn, h] using hi)
+          have hj0 : j ≠ 0 := fun h => hv (by simpa [bagFn, h] using hj)
+          simp only [bagFn, hi0, ↓reduceDIte, Finset.mem_insert, hv, or_false] at hi
+          simp only [bagFn, hj0, ↓reduceDIte, Finset.mem_insert, hv, or_false] at hj
           have hsub : (e ⟨i.val - 1, by omega⟩) = (e ⟨j.val - 1, by omega⟩) :=
             Subtype.ext (hi.symm.trans hj)
           have hidx := e.injective hsub
@@ -734,8 +790,8 @@ theorem boundedTreewidth_two_le_of_vertexCover [Finite V] {G : SimpleGraph V}
     · subst hi; simp
     · rw [nodeDepth_of_ne_zero R hi]; change nodeDepth R 0 + 1 ≤ 2; simp
   · by_cases hi : i = 0
-    · simp [R, hi]
-    · simp only [R, hi, ↓reduceDIte]
+    · simp [R, bagFn, hi]
+    · simp only [R, bagFn, hi, ↓reduceDIte]
       exact Finset.card_insert_le _ _
 
 /-- Every finite graph satisfies `boundedTreewidth G 2 ≤ |E(G)|` (picking one endpoint of each
@@ -892,8 +948,8 @@ private theorem exists_subtree_rootedTD {G : SimpleGraph V} {W : Type*} {G₁ : 
       Finset.card_le_card_of_injOn φ (fun _ hx => Finset.mem_preimage.1 hx) hφ.injOn
     exact hc'.trans (card_bag_le_maxBagSize R (e j).val)
 
-/-- Subgraph treewidth lower bound:
-If a finite graph `G` contains `d` pairwise disjoint connected subgraphs `G_1, ..., G_d` such that
+/-- Subgraph treewidth lower bound ([BhargavChenCurticapeanDwivedi2025, Section 3.2, Lemma 18]):
+if a finite graph `G` contains `d` pairwise disjoint connected subgraphs `G_1, ..., G_d` such that
 each `G_i` has `(Δ - 1)`-treewidth at least `d - 1` (for `Δ ≥ 2`, or vacuously for `Δ = 1`), then
 the `Δ`-treewidth of `G` is at least `d - 1`. -/
 theorem subgraph_treewidth_lemma [Finite V] {G : SimpleGraph V} {d Δ : ℕ} (hΔ : 1 ≤ Δ)
@@ -971,7 +1027,8 @@ def daryParent {d h : ℕ} (v : DaryVert d h) : DaryVert d h :=
   | ⟨⟨0, h0⟩, _⟩ => ⟨⟨0, h0⟩, Fin.elim0⟩
   | ⟨⟨k + 1, hk⟩, f⟩ => ⟨⟨k, Nat.lt_of_succ_lt hk⟩, fun i => f i.castSucc⟩
 
-/-- The full `d`-ary tree of height `h` (`h ≥ 1`), defined as the parent graph of `daryParent`. -/
+/-- The full `d`-ary tree of height `h` (`h ≥ 1`, where a single-node tree has height `1`),
+defined as the parent graph of `daryParent`. -/
 def fullDaryTree (d h : ℕ) : SimpleGraph (DaryVert d h) :=
   parentGraph (daryParent (d := d) (h := h))
 
@@ -986,38 +1043,36 @@ theorem card_daryVert (d h : ℕ) :
     Fintype.card (DaryVert d h) = ∑ k : Fin h, d ^ k.val := by
   simp [DaryVert]
 
-/-- The root vertex of `fullDaryTree d h` when `1 ≤ h`. -/
-def daryRoot (d : ℕ) {h : ℕ} (hh : 1 ≤ h) : DaryVert d h :=
+private def daryRoot (d : ℕ) {h : ℕ} (hh : 1 ≤ h) : DaryVert d h :=
   ⟨⟨0, hh⟩, Fin.elim0⟩
 
-theorem daryParent_root (d : ℕ) {h : ℕ} (hh : 1 ≤ h) :
+private theorem daryParent_root (d : ℕ) {h : ℕ} (hh : 1 ≤ h) :
     daryParent (daryRoot d hh) = daryRoot d hh := by
   simp [daryRoot, daryParent]
 
-theorem daryParent_level_lt {d h : ℕ} {v : DaryVert d h} (hv : v.1.val ≠ 0) :
+private theorem daryParent_level_lt {d h : ℕ} {v : DaryVert d h} (hv : v.1.val ≠ 0) :
     (daryParent v).1.val < v.1.val := by
   rcases v with ⟨⟨k, hk⟩, f⟩
   rcases k with _ | k
   · exact absurd rfl hv
   · exact Nat.lt_succ_self k
 
-theorem eq_daryRoot_of_level_zero {d h : ℕ} (hh : 1 ≤ h) {v : DaryVert d h} (hv : v.1.val = 0) :
-    v = daryRoot d hh := by
+private theorem eq_daryRoot_of_level_zero {d h : ℕ} (hh : 1 ≤ h) {v : DaryVert d h}
+    (hv : v.1.val = 0) : v = daryRoot d hh := by
   rcases v with ⟨⟨k, hk⟩, f⟩
   dsimp only at hv
   subst hv
   refine Sigma.ext rfl (heq_of_eq (funext fun i => i.elim0))
 
-theorem daryParent_ne_self {d h : ℕ} {v : DaryVert d h} (hv : v.1.val ≠ 0) :
+private theorem daryParent_ne_self {d h : ℕ} {v : DaryVert d h} (hv : v.1.val ≠ 0) :
     daryParent v ≠ v := fun heq =>
   Nat.ne_of_lt (daryParent_level_lt hv) (congrArg (fun x => x.1.val) heq)
 
-theorem fullDaryTree_adj_parent {d h : ℕ} {v : DaryVert d h} (hv : v.1.val ≠ 0) :
+private theorem fullDaryTree_adj_parent {d h : ℕ} {v : DaryVert d h} (hv : v.1.val ≠ 0) :
     (fullDaryTree d h).Adj v (daryParent v) :=
   fullDaryTree_adj_iff.2 ⟨(daryParent_ne_self hv).symm, Or.inl rfl⟩
 
-/-- Every vertex of `fullDaryTree d h` (`h ≥ 1`) reaches the root by climbing `daryParent`. -/
-theorem fullDaryTree_reachable_root {d h : ℕ} (hh : 1 ≤ h) (v : DaryVert d h) :
+private theorem fullDaryTree_reachable_root {d h : ℕ} (hh : 1 ≤ h) (v : DaryVert d h) :
     (fullDaryTree d h).Reachable v (daryRoot d hh) := by
   rcases v with ⟨⟨k, hk⟩, f⟩
   induction k with
@@ -1035,9 +1090,7 @@ theorem fullDaryTree_connected {d h : ℕ} (hh : 1 ≤ h) : (fullDaryTree d h).C
   have : Nonempty (DaryVert d h) := ⟨daryRoot d hh⟩
   ⟨fun u v => (fullDaryTree_reachable_root hh u).trans (fullDaryTree_reachable_root hh v).symm⟩
 
-/-- For `h ≥ 1`, `fullDaryTree d h` admits a rooted tree decomposition on
-`|V(fullDaryTree d h)|` nodes of height at most `h` and maximum bag size at most `2`. -/
-theorem exists_rootedTD_fullDaryTree (d : ℕ) {h : ℕ} (hh : 1 ≤ h) :
+private theorem exists_rootedTD_fullDaryTree (d : ℕ) {h : ℕ} (hh : 1 ≤ h) :
     ∃ R : (fullDaryTree d h).RootedTreeDecomposition (Fintype.card (DaryVert d h) - 1),
       treeHeight R ≤ h ∧ maxBagSize R ≤ 2 := by
   classical
@@ -1111,74 +1164,52 @@ theorem exists_rootedTD_fullDaryTree (d : ℕ) {h : ℕ} (hh : 1 ≤ h) :
   · rw [hdepth i]; exact (e i).1.isLt
   · exact Finset.card_insert_le _ _
 
-/-- For `h ≥ 1`, `fullDaryTree d h` admits a rooted tree decomposition of height `h` and maximum
-bag size at most `2` (width at most `1`). -/
-theorem hasBoundedBagWidth_fullDaryTree (d : ℕ) {h : ℕ} (hh : 1 ≤ h) :
-    HasBoundedBagWidth (fullDaryTree d h) h 2 :=
-  let ⟨R, hH, hW⟩ := exists_rootedTD_fullDaryTree d hh
-  ⟨_, R, hH, hW⟩
+private def darySubtreeMap {d k : ℕ} (a : Fin d) (v : DaryVert d k) : DaryVert d (k + 1) :=
+  ⟨⟨v.1.val + 1, Nat.succ_lt_succ v.1.isLt⟩, Fin.cons a v.2⟩
 
-/-- Embedding of the `a`-th child subtree `fullDaryTree d k` into `fullDaryTree d (k + 1)`. -/
-def darySubtreeHom {d k : ℕ} (a : Fin d) :
-    fullDaryTree d k →g fullDaryTree d (k + 1) where
-  toFun v := ⟨⟨v.1.val + 1, Nat.succ_lt_succ v.1.isLt⟩, Fin.cons a v.2⟩
-  map_rel' {u v} huv := by
-    have hcomm : ∀ x : DaryVert d k, x.1.val ≠ 0 →
-        daryParent
-          (⟨⟨x.1.val + 1, Nat.succ_lt_succ x.1.isLt⟩, Fin.cons a x.2⟩ : DaryVert d (k + 1)) =
-        ⟨⟨(daryParent x).1.val + 1, Nat.succ_lt_succ (daryParent x).1.isLt⟩,
-          Fin.cons a (daryParent x).2⟩ := by
-      rintro ⟨⟨m, hm⟩, f⟩ hne
-      rcases m with _ | m
-      · exact absurd rfl hne
-      · refine Sigma.ext rfl (heq_of_eq (funext fun i => ?_))
-        refine Fin.cases ?_ (fun j => ?_) i <;> rfl
-    have hinj_aux : ∀ u' v' : DaryVert d k,
-        (⟨⟨u'.1.val + 1, Nat.succ_lt_succ u'.1.isLt⟩, Fin.cons a u'.2⟩ : DaryVert d (k + 1)) =
-        ⟨⟨v'.1.val + 1, Nat.succ_lt_succ v'.1.isLt⟩, Fin.cons a v'.2⟩ → u' = v' := by
-      rintro ⟨⟨mu, hmu⟩, fu⟩ ⟨⟨mv, hmv⟩, fv⟩ heq
-      dsimp only at heq
-      have hlen : mu = mv := Nat.succ.inj (congrArg (fun x => x.1.val) heq)
-      subst hlen
-      have hheq := (Sigma.mk.inj_iff.1 heq).2
-      have hf : (Fin.cons a fu : Fin (mu + 1) → Fin d) =
-          (Fin.cons a fv : Fin (mu + 1) → Fin d) := eq_of_heq hheq
-      refine Sigma.ext rfl (heq_of_eq (funext fun i => ?_))
-      simpa using congrFun hf i.succ
-    rcases fullDaryTree_adj_iff.1 huv with ⟨hne, hp | hp⟩
-    · have hu0 : u.1.val ≠ 0 := by
-        intro h0
-        apply hne
-        rw [← hp]
-        rcases u with ⟨⟨m, hm⟩, f⟩
-        dsimp only at h0; subst h0
-        exact Sigma.ext rfl (heq_of_eq (funext fun i => i.elim0))
-      rw [fullDaryTree_adj_iff]
-      exact ⟨fun heq => hne (hinj_aux u v heq), Or.inl (by rw [hcomm u hu0, hp])⟩
-    · have hv0 : v.1.val ≠ 0 := by
-        intro h0
-        apply hne
-        rw [← hp]
-        rcases v with ⟨⟨m, hm⟩, f⟩
-        dsimp only at h0; subst h0
-        exact Sigma.ext rfl (heq_of_eq (funext fun i => i.elim0))
-      rw [fullDaryTree_adj_iff]
-      exact ⟨fun heq => hne (hinj_aux u v heq), Or.inr (by rw [hcomm v hv0, hp])⟩
-
-theorem darySubtreeHom_injective {d k : ℕ} (a : Fin d) :
-    Function.Injective (darySubtreeHom (d := d) (k := k) a) := by
+private theorem darySubtreeMap_injective {d k : ℕ} (a : Fin d) :
+    Function.Injective (darySubtreeMap (d := d) (k := k) a) := by
   rintro ⟨⟨mu, hmu⟩, fu⟩ ⟨⟨mv, hmv⟩, fv⟩ heq
-  change (⟨⟨mu + 1, Nat.succ_lt_succ hmu⟩, Fin.cons a fu⟩ : DaryVert d (k + 1)) =
-    ⟨⟨mv + 1, Nat.succ_lt_succ hmv⟩, Fin.cons a fv⟩ at heq
+  dsimp only [darySubtreeMap] at heq
   have hlen : mu = mv := Nat.succ.inj (congrArg (fun x => x.1.val) heq)
   subst hlen
-  have hheq := (Sigma.mk.inj_iff.1 heq).2
   have hf : (Fin.cons a fu : Fin (mu + 1) → Fin d) =
-      (Fin.cons a fv : Fin (mu + 1) → Fin d) := eq_of_heq hheq
+      (Fin.cons a fv : Fin (mu + 1) → Fin d) := eq_of_heq (Sigma.mk.inj_iff.1 heq).2
   refine Sigma.ext rfl (heq_of_eq (funext fun i => ?_))
   simpa using congrFun hf i.succ
 
-theorem darySubtreeHom_disjoint {d k : ℕ} :
+private theorem daryParent_darySubtreeMap {d k : ℕ} (a : Fin d) {x : DaryVert d k}
+    (hne : x.1.val ≠ 0) :
+    daryParent (darySubtreeMap a x) = darySubtreeMap a (daryParent x) := by
+  rcases x with ⟨⟨m, hm⟩, f⟩
+  rcases m with _ | m
+  · exact absurd rfl hne
+  · refine Sigma.ext rfl (heq_of_eq (funext fun i => ?_))
+    refine Fin.cases ?_ (fun j => ?_) i <;> rfl
+
+private theorem level_ne_zero_of_daryParent_ne {d k : ℕ} {x y : DaryVert d k}
+    (hne : x ≠ y) (hp : daryParent x = y) : x.1.val ≠ 0 := by
+  intro h0
+  apply hne
+  rw [← hp]
+  rcases x with ⟨⟨m, hm⟩, f⟩
+  dsimp only at h0; subst h0
+  exact Sigma.ext rfl (heq_of_eq (funext fun i => i.elim0))
+
+private def darySubtreeHom {d k : ℕ} (a : Fin d) :
+    fullDaryTree d k →g fullDaryTree d (k + 1) where
+  toFun := darySubtreeMap a
+  map_rel' {u v} huv := by
+    rcases fullDaryTree_adj_iff.1 huv with ⟨hne, hp | hp⟩
+    · rw [fullDaryTree_adj_iff]
+      exact ⟨fun heq => hne (darySubtreeMap_injective a heq),
+        Or.inl (by rw [daryParent_darySubtreeMap a (level_ne_zero_of_daryParent_ne hne hp), hp])⟩
+    · rw [fullDaryTree_adj_iff]
+      exact ⟨fun heq => hne (darySubtreeMap_injective a heq),
+        Or.inr (by
+          rw [daryParent_darySubtreeMap a (level_ne_zero_of_daryParent_ne hne.symm hp), hp])⟩
+
+private theorem darySubtreeHom_disjoint {d k : ℕ} :
     Pairwise fun a b : Fin d =>
       Disjoint (Set.range (darySubtreeHom (d := d) (k := k) a))
         (Set.range (darySubtreeHom (d := d) (k := k) b)) := by
@@ -1189,24 +1220,27 @@ theorem darySubtreeHom_disjoint {d k : ℕ} :
   rcases u with ⟨⟨mu, hmu⟩, fu⟩
   rcases v with ⟨⟨mv, hmv⟩, fv⟩
   dsimp only at hlen; subst mv
-  change (⟨⟨mu + 1, Nat.succ_lt_succ hmv⟩, Fin.cons b fv⟩ : DaryVert d (k + 1)) =
-    ⟨⟨mu + 1, Nat.succ_lt_succ hmu⟩, Fin.cons a fu⟩ at hv
-  have hheq := (Sigma.mk.inj_iff.1 hv).2
+  change darySubtreeMap b ⟨⟨mu, hmv⟩, fv⟩ = darySubtreeMap a ⟨⟨mu, hmu⟩, fu⟩ at hv
   have hf : (Fin.cons b fv : Fin (mu + 1) → Fin d) =
-      (Fin.cons a fu : Fin (mu + 1) → Fin d) := eq_of_heq hheq
+      (Fin.cons a fu : Fin (mu + 1) → Fin d) := eq_of_heq (Sigma.mk.inj_iff.1 hv).2
   have h0 := congrFun hf 0
   simp only [Fin.cons_zero] at h0
   exact hab h0.symm
 
-/-- Height-width separation for full `d`-ary trees:
-For integers `Δ ≥ 2` and `d ≥ 1`, the full `d`-ary tree `T_Δ` of height `Δ` satisfies
-`tw_Δ(T_Δ) = 1` and `tw_{Δ-1}(T_Δ) ≥ d - 1`. -/
+/-- Height-width separation for full `d`-ary trees
+([BhargavChenCurticapeanDwivedi2025, Section 3.2, Theorem 17]):
+for integers `d ≥ 1` and `Δ ≥ 2`, the full `d`-ary tree `T_Δ` of height `Δ` satisfies
+`tw_Δ(T_Δ) = 1` and `tw_{Δ-1}(T_Δ) ≥ d - 1`.
+
+The hypothesis `2 ≤ Δ` is necessary (matching the `Δ = 2` base case of the paper's induction):
+at `Δ = 1`, `fullDaryTree d 1` is a single isolated vertex so `tw_1(T_1) = 0 ≠ 1`, and `Δ - 1 = 0`
+falls into the empty-set boundary where `boundedTreewidth (fullDaryTree d 1) 0 = 0`. -/
 theorem boundedTreewidth_fullDaryTree {d Δ : ℕ} (hd : 1 ≤ d) (hΔ : 2 ≤ Δ) :
     boundedTreewidth (fullDaryTree d Δ) Δ = 1 ∧
       d - 1 ≤ boundedTreewidth (fullDaryTree d Δ) (Δ - 1) := by
   constructor
-  · refine le_antisymm ((boundedTreewidth_le_iff (by omega)).2
-      (hasBoundedBagWidth_fullDaryTree d (by omega))) ?_
+  · obtain ⟨R, hH, hW⟩ := exists_rootedTD_fullDaryTree d (by omega : 1 ≤ Δ)
+    refine le_antisymm ((boundedTreewidth_le_iff (by omega)).2 ⟨_, R, hH, hW⟩) ?_
     let c0 : DaryVert d Δ := ⟨⟨1, by omega⟩, fun _ => ⟨0, hd⟩⟩
     exact one_le_boundedTreewidth_of_adj
       (fullDaryTree_adj_parent (v := c0) (by simp [c0])) (by omega)
@@ -1224,7 +1258,7 @@ theorem boundedTreewidth_fullDaryTree {d Δ : ℕ} (hd : 1 ≤ d) (hΔ : 2 ≤ �
       rw [hstep]
       exact subgraph_treewidth_lemma (by omega)
         (fun a : Fin d => darySubtreeHom (d := d) (k := 2 + m) a)
-        (fun a => darySubtreeHom_injective a)
+        (fun a => darySubtreeMap_injective a)
         darySubtreeHom_disjoint
         (fun _ => fullDaryTree_connected (by omega))
         (fun _ _ => ih)

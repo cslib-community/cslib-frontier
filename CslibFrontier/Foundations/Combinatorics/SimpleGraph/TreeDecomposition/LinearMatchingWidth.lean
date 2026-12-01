@@ -7,8 +7,7 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Basic
-public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Rooted
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Path
 public import Mathlib.Combinatorics.SimpleGraph.Basic
 public import Mathlib.Data.Finset.Basic
 
@@ -18,157 +17,37 @@ import Mathlib.Data.Fintype.Card
 import Mathlib.Tactic.Linarith
 
 /-!
-# Path Decompositions and Linear Cut-Matching Width
+# Linear Cut-Matching Width and Path Decompositions
 
-A *path decomposition* of a graph `G` is a linear sequence of finite vertex bags
-`bag : Fin (m + 1) → Finset V` covering all vertices and edges of `G` such that the indices whose
-bags contain any given vertex form a contiguous interval. Every path decomposition yields a
-`SimpleGraph.RootedTreeDecomposition` (and hence a `SimpleGraph.TreeDecomposition`) of the same
-width, so its width upper-bounds `SimpleGraph.treewidth G`.
+Given a finite simple graph `H` and a linear vertex ordering `π : Fin n ≃ V`, a *cut matching*
+across prefix cut `t` is a vertex-disjoint collection `M : Finset (V × V)` of directed edges
+crossing from `{π i | i < t}` to `{π j | t ≤ j}`. Maintaining a maximal cut matching incrementally
+across all prefix cuts yields a `Cslib.SimpleGraph.PathDecomposition` of `H` of width at most
+`2 * M.card` for the largest matching `M` encountered, and hence bounds `SimpleGraph.treewidth H`
+by `2 * M.card`.
 
-Given any finite graph `H` and linear vertex ordering `π : Fin n ≃ V`, a *cut matching* across
-prefix cut `t` is a vertex-disjoint collection of edges crossing from `{π i | i < t}` to
-`{π j | t ≤ j}`. Maintaining a maximal cut matching incrementally across all prefix cuts yields
-a path decomposition of width at most twice the maximum crossing matching size encountered.
+This is a self-contained combinatorial construction built directly on the shared
+`Cslib.SimpleGraph.PathDecomposition` interface.
 
 ## Main definitions
 
-* `Cslib.PathDecomposition`: finite-bag path decomposition indexed by `Fin (m + 1)`.
-* `Cslib.PathDecomposition.width`: largest bag cardinality minus one.
-* `Cslib.PathDecomposition.toRootedTreeDecomposition`: canonical rooted tree decomposition
-  associated to a path decomposition.
-* `Cslib.IsCutMatching`: crossing matching of a graph across a prefix of a vertex ordering.
+* `Cslib.SimpleGraph.IsCutMatching`: crossing matching of a graph across a prefix of a vertex
+  ordering.
 
 ## Main results
 
-* `Cslib.PathDecomposition.treewidth_le_width`: every path decomposition upper-bounds
-  `SimpleGraph.treewidth`.
-* `Cslib.exists_pathDecomposition_and_cutMatching`: for every finite graph `H` and linear
-  vertex ordering `π : Fin n ≃ V`, there exist a prefix cut `t ≤ n`, a crossing matching `M`, and
-  a path decomposition of `H` of width at most `2 * M.card`.
-* `Cslib.exists_cutMatching_treewidth_le`: corollary bounding `SimpleGraph.treewidth H`
+* `Cslib.SimpleGraph.exists_pathDecomposition_and_cutMatching`: for every finite graph `H` and
+  linear vertex ordering `π : Fin n ≃ V`, there exist a prefix cut `t ≤ n`, a crossing matching `M`,
+  and a `PathDecomposition` of `H` of width at most `2 * M.card`.
+* `Cslib.SimpleGraph.exists_cutMatching_treewidth_le`: corollary bounding `SimpleGraph.treewidth H`
   by `2 * M.card` for some prefix cut matching `M`.
 -/
 
 public section
 
-namespace Cslib
+namespace Cslib.SimpleGraph
 
-open SimpleGraph
-
-section PathDecomposition
-
-universe uV
-
-variable {V : Type uV} {G : SimpleGraph V}
-
-/-- A finite-bag path decomposition of `G` indexed by `Fin (m + 1)`: a linear sequence of finite
-bags covering every vertex and edge of `G` with the interval property. -/
-@[ext]
-structure PathDecomposition (G : SimpleGraph V) (m : ℕ) where
-  /-- The bag of vertices at each position along the path. -/
-  bag : Fin (m + 1) → Finset V
-  /-- Every vertex lies in at least one bag. -/
-  exists_mem_bag (v : V) : ∃ i, v ∈ bag i
-  /-- Both endpoints of every edge lie in a common bag. -/
-  exists_adj_mem_bag ⦃u v : V⦄ : G.Adj u v → ∃ i, u ∈ bag i ∧ v ∈ bag i
-  /-- Vertices occur on contiguous intervals of bag indices. -/
-  mem_bag_of_le {v : V} {a b c : Fin (m + 1)} :
-    a ≤ b → b ≤ c → v ∈ bag a → v ∈ bag c → v ∈ bag b
-
-namespace PathDecomposition
-
-variable {m : ℕ} (P : PathDecomposition G m)
-
-/-- The width of a path decomposition: the largest bag size minus one. -/
-def width : ℕ :=
-  (Finset.univ.sup fun i : Fin (m + 1) ↦ (P.bag i).card) - 1
-
-/-- Width characterization via per-bag cardinality. -/
-theorem width_le_iff {k : ℕ} : P.width ≤ k ↔ ∀ i : Fin (m + 1), (P.bag i).card ≤ k + 1 := by
-  rw [width, Nat.sub_le_iff_le_add, Finset.sup_le_iff]
-  simp only [Finset.mem_univ, true_implies]
-
-/-- Every bag of a path decomposition has size at most `P.width + 1`. -/
-theorem card_bag_le (i : Fin (m + 1)) : (P.bag i).card ≤ P.width + 1 :=
-  P.width_le_iff.mp le_rfl i
-
-/-- The canonical rooted tree decomposition underlying a path decomposition, with parent `i ↦ i - 1`
-for `i ≠ 0`. -/
-def toRootedTreeDecomposition : G.RootedTreeDecomposition m where
-  parent i := ⟨i.val - 1, by omega⟩
-  parent_zero := Fin.ext (by simp)
-  parent_lt i hi := by
-    change i.val - 1 < i.val
-    have hpos : 0 < i.val := Nat.pos_of_ne_zero fun h ↦ hi (Fin.ext h)
-    omega
-  bag := P.bag
-  exists_mem_bag := P.exists_mem_bag
-  exists_adj_mem_bag := P.exists_adj_mem_bag
-  top_unique v i j hi hti hj htj := by
-    by_contra hne
-    rcases lt_or_gt_of_ne hne with hlt | hgt
-    · have hj0 : j ≠ 0 := fun h ↦ by rw [h] at hlt; exact Nat.not_lt_zero _ hlt
-      have hnot : v ∉ P.bag ⟨j.val - 1, by omega⟩ := htj.resolve_left hj0
-      have hij : i ≤ (⟨j.val - 1, by omega⟩ : Fin (m + 1)) := by
-        change i.val ≤ j.val - 1
-        have : i.val < j.val := hlt
-        omega
-      have hjp : (⟨j.val - 1, by omega⟩ : Fin (m + 1)) ≤ j := by
-        change j.val - 1 ≤ j.val; omega
-      exact hnot (P.mem_bag_of_le hij hjp hi hj)
-    · have hi0 : i ≠ 0 := fun h ↦ by rw [h] at hgt; exact Nat.not_lt_zero _ hgt
-      have hnot : v ∉ P.bag ⟨i.val - 1, by omega⟩ := hti.resolve_left hi0
-      have hji : j ≤ (⟨i.val - 1, by omega⟩ : Fin (m + 1)) := by
-        change j.val ≤ i.val - 1
-        have : j.val < i.val := hgt
-        omega
-      have hip : (⟨i.val - 1, by omega⟩ : Fin (m + 1)) ≤ i := by
-        change i.val - 1 ≤ i.val; omega
-      exact hnot (P.mem_bag_of_le hji hip hj hi)
-
-/-- The `SimpleGraph.TreeDecomposition` associated to a path decomposition. -/
-def toTreeDecomposition : G.TreeDecomposition (Fin (m + 1)) :=
-  P.toRootedTreeDecomposition.toTreeDecomposition
-
-/-- Converting a path decomposition to a tree decomposition preserves bags. -/
-@[simp]
-theorem toTreeDecomposition_bag : P.toTreeDecomposition.bag = P.bag := by
-  simp [toTreeDecomposition, toRootedTreeDecomposition]
-
-/-- Converting a path decomposition to a tree decomposition preserves width. -/
-@[simp]
-theorem width_toTreeDecomposition : P.toTreeDecomposition.width = P.width := by
-  refine le_antisymm ?_ ?_
-  · rw [TreeDecomposition.width_le_iff]
-    intro i
-    rw [toTreeDecomposition_bag]
-    exact P.card_bag_le i
-  · rw [P.width_le_iff]
-    intro i
-    have h := P.toTreeDecomposition.card_bag_le i
-    rwa [toTreeDecomposition_bag] at h
-
-/-- Every path decomposition of a finite graph upper-bounds its treewidth. -/
-theorem treewidth_le_width [Finite V] : G.treewidth ≤ P.width := by
-  rw [← P.width_toTreeDecomposition]
-  exact SimpleGraph.treewidth_le_width P.toTreeDecomposition
-
-/-- A single-bag path decomposition containing all vertices of a finite graph. -/
-def singleBag [Fintype V] (G : SimpleGraph V) : PathDecomposition G 0 where
-  bag _ := Finset.univ
-  exists_mem_bag _ := ⟨0, Finset.mem_univ _⟩
-  exists_adj_mem_bag _ _ _ := ⟨0, Finset.mem_univ _, Finset.mem_univ _⟩
-  mem_bag_of_le _ _ _ _ := Finset.mem_univ _
-
-/-- The single-bag path decomposition has width `card V - 1`. -/
-theorem width_singleBag [Fintype V] (G : SimpleGraph V) :
-    (singleBag G).width = Fintype.card V - 1 := by
-  simp [width, singleBag]
-
-end PathDecomposition
-
-end PathDecomposition
+open _root_.SimpleGraph
 
 section LinearMatchingWidth
 
@@ -178,18 +57,51 @@ variable {V : Type uV}
 
 /-- A finset of directed vertex pairs `M : Finset (V × V)` is a *cut matching* of `H` across
 prefix `t` of linear ordering `π : Fin n ≃ V` if every `(u, v) ∈ M` is an edge of `H` with
-`(π.symm u).val < t ≤ (π.symm v).val`, and endpoints are pairwise distinct. -/
-def IsCutMatching {n : ℕ} (H : SimpleGraph V) (π : Fin n ≃ V) (t : ℕ)
-    (M : Finset (V × V)) : Prop :=
-  (∀ e ∈ M, H.Adj e.1 e.2 ∧ (π.symm e.1).val < t ∧ t ≤ (π.symm e.2).val) ∧
-  (∀ e₁ ∈ M, ∀ e₂ ∈ M, e₁.1 = e₂.1 → e₁ = e₂) ∧
-  (∀ e₁ ∈ M, ∀ e₂ ∈ M, e₁.2 = e₂.2 → e₁ = e₂)
+`(π.symm u).val < t ≤ (π.symm v).val`, and left and right endpoints are each pairwise distinct. -/
+structure IsCutMatching {n : ℕ} (H : SimpleGraph V) (π : Fin n ≃ V) (t : ℕ)
+    (M : Finset (V × V)) : Prop where
+  /-- Every `(u, v) ∈ M` is an edge of `H` crossing from `< t` to `≥ t`. -/
+  mem_edge_crossing : ∀ e ∈ M, H.Adj e.1 e.2 ∧ (π.symm e.1).val < t ∧ t ≤ (π.symm e.2).val
+  /-- Left endpoints are pairwise distinct. -/
+  fst_inj : ∀ e₁ ∈ M, ∀ e₂ ∈ M, e₁.1 = e₂.1 → e₁ = e₂
+  /-- Right endpoints are pairwise distinct. -/
+  snd_inj : ∀ e₁ ∈ M, ∀ e₂ ∈ M, e₁.2 = e₂.2 → e₁ = e₂
 
-private def IsMaximalCutMatching {n : ℕ} [DecidableEq V] (H : SimpleGraph V) (π : Fin n ≃ V)
-    (t : ℕ) (M : Finset (V × V)) : Prop :=
-  IsCutMatching H π t M ∧
-    ∀ u v : V, H.Adj u v → (π.symm u).val < t → t ≤ (π.symm v).val →
-      u ∈ M.image Prod.fst ∨ v ∈ M.image Prod.snd
+private structure IsMaximalCutMatching {n : ℕ} [DecidableEq V] (H : SimpleGraph V)
+    (π : Fin n ≃ V) (t : ℕ) (M : Finset (V × V)) : Prop where
+  isCutMatching : IsCutMatching H π t M
+  maximal : ∀ u v : V, H.Adj u v → (π.symm u).val < t → t ≤ (π.symm v).val →
+    u ∈ M.image Prod.fst ∨ v ∈ M.image Prod.snd
+
+private lemma inj_insert_of_notMem_image {α β : Type*} [DecidableEq α] [DecidableEq β]
+    {s : Finset α} {f : α → β} {a : α}
+    (hs : ∀ x ∈ s, ∀ y ∈ s, f x = f y → x = y) (ha : f a ∉ s.image f) :
+    ∀ x ∈ insert a s, ∀ y ∈ insert a s, f x = f y → x = y := by
+  intro x hx y hy hxy
+  rcases Finset.mem_insert.mp hx with rfl | hx' <;>
+    rcases Finset.mem_insert.mp hy with rfl | hy'
+  · rfl
+  · exact (ha (Finset.mem_image.mpr ⟨y, hy', hxy.symm⟩)).elim
+  · exact (ha (Finset.mem_image.mpr ⟨x, hx', hxy⟩)).elim
+  · exact hs x hx' y hy' hxy
+
+private lemma IsCutMatching.insert {n : ℕ} [DecidableEq V] {H : SimpleGraph V}
+    {π : Fin n ≃ V} {t : ℕ} {M : Finset (V × V)} (hM : IsCutMatching H π t M)
+    {u w : V} (hadj : H.Adj u w) (hu_lt : (π.symm u).val < t) (hw_ge : t ≤ (π.symm w).val)
+    (hu_not : u ∉ M.image Prod.fst) (hw_not : w ∉ M.image Prod.snd) :
+    IsCutMatching H π t (insert (u, w) M) where
+  mem_edge_crossing e he := by
+    rcases Finset.mem_insert.mp he with rfl | heM
+    · exact ⟨hadj, hu_lt, hw_ge⟩
+    · exact hM.mem_edge_crossing e heM
+  fst_inj := inj_insert_of_notMem_image hM.fst_inj hu_not
+  snd_inj := inj_insert_of_notMem_image hM.snd_inj hw_not
+
+private lemma isCutMatching_empty {n : ℕ} (H : SimpleGraph V) (π : Fin n ≃ V) (t : ℕ) :
+    IsCutMatching H π t ∅ where
+  mem_edge_crossing _ h := (Finset.notMem_empty _ h).elim
+  fst_inj _ h := (Finset.notMem_empty _ h).elim
+  snd_inj _ h := (Finset.notMem_empty _ h).elim
 
 private lemma isCutMatching_card_verts {n : ℕ} [DecidableEq V] {H : SimpleGraph V}
     {π : Fin n ≃ V} {t : ℕ} {M : Finset (V × V)} (hM : IsCutMatching H π t M) :
@@ -199,35 +111,53 @@ private lemma isCutMatching_card_verts {n : ℕ} [DecidableEq V] {H : SimpleGrap
     intro x hx₁ hx₂
     obtain ⟨e₁, he₁, rfl⟩ := Finset.mem_image.mp hx₁
     obtain ⟨e₂, he₂, h2⟩ := Finset.mem_image.mp hx₂
-    have hlt := (hM.1 e₁ he₁).2.1
-    have hge := (hM.1 e₂ he₂).2.2
+    have hlt := (hM.mem_edge_crossing e₁ he₁).2.1
+    have hge := (hM.mem_edge_crossing e₂ he₂).2.2
     rw [h2] at hge
     omega
   have h1 : (M.image Prod.fst).card = M.card :=
-    Finset.card_image_of_injOn fun e₁ he₁ e₂ he₂ heq ↦ hM.2.1 e₁ he₁ e₂ he₂ heq
+    Finset.card_image_of_injOn fun e₁ he₁ e₂ he₂ heq ↦ hM.fst_inj e₁ he₁ e₂ he₂ heq
   have h2 : (M.image Prod.snd).card = M.card :=
-    Finset.card_image_of_injOn fun e₁ he₁ e₂ he₂ heq ↦ hM.2.2 e₁ he₁ e₂ he₂ heq
+    Finset.card_image_of_injOn fun e₁ he₁ e₂ he₂ heq ↦ hM.snd_inj e₁ he₁ e₂ he₂ heq
   rw [Finset.card_union_of_disjoint hdisj, h1, h2, two_mul]
 
+open Classical in
 private noncomputable def cutStepMid {n : ℕ} [Fintype V] [DecidableEq V] (H : SimpleGraph V)
-    (π : Fin n ≃ V) (t : Fin n) (M : Finset (V × V)) : Finset (V × V) := by
-  classical
+    (π : Fin n ≃ V) (t : Fin n) (M : Finset (V × V)) : Finset (V × V) :=
   let v := π t
   let M₁ := M.filter fun e ↦ e.2 ≠ v
-  exact if hu : ∃ u : V, (u, v) ∈ M then
+  if hu : ∃ u : V, (u, v) ∈ M then
     if hw : ∃ w : V, t.val + 1 ≤ (π.symm w).val ∧ H.Adj hu.choose w ∧ w ∉ M₁.image Prod.snd then
       insert (hu.choose, hw.choose) M₁
     else M₁
   else M₁
 
+open Classical in
 private noncomputable def cutStepNext {n : ℕ} [Fintype V] [DecidableEq V] (H : SimpleGraph V)
-    (π : Fin n ≃ V) (t : Fin n) (M : Finset (V × V)) : Finset (V × V) := by
-  classical
+    (π : Fin n ≃ V) (t : Fin n) (M : Finset (V × V)) : Finset (V × V) :=
   let v := π t
   let M₂ := cutStepMid H π t M
-  exact if hw : ∃ w : V, t.val + 1 ≤ (π.symm w).val ∧ H.Adj v w ∧ w ∉ M₂.image Prod.snd then
+  if hw : ∃ w : V, t.val + 1 ≤ (π.symm w).val ∧ H.Adj v w ∧ w ∉ M₂.image Prod.snd then
     insert (v, hw.choose) M₂
   else M₂
+
+private lemma filter_subset_cutStepMid {n : ℕ} [Fintype V] [DecidableEq V] {H : SimpleGraph V}
+    {π : Fin n ≃ V} {t : Fin n} {M : Finset (V × V)} :
+    (M.filter fun e ↦ e.2 ≠ π t) ⊆ cutStepMid H π t M := by
+  classical
+  unfold cutStepMid
+  dsimp only
+  split_ifs <;> first | exact Finset.subset_insert _ _ | exact Finset.Subset.rfl
+
+private lemma cutStepMid_subset_cutStepNext {n : ℕ} [Fintype V] [DecidableEq V] {H : SimpleGraph V}
+    {π : Fin n ≃ V} {t : Fin n} {M : Finset (V × V)} :
+    cutStepMid H π t M ⊆ cutStepNext H π t M := by
+  classical
+  unfold cutStepNext
+  dsimp only
+  split_ifs
+  · exact Finset.subset_insert _ _
+  · exact Finset.Subset.rfl
 
 private lemma cutStepMid_isCutMatching {n : ℕ} [Fintype V] [DecidableEq V] {H : SimpleGraph V}
     {π : Fin n ≃ V} {t : Fin n} {M : Finset (V × V)} (hM : IsCutMatching H π t.val M) :
@@ -235,16 +165,17 @@ private lemma cutStepMid_isCutMatching {n : ℕ} [Fintype V] [DecidableEq V] {H 
   classical
   let v := π t
   let M₁ := M.filter fun e ↦ e.2 ≠ v
-  have hM₁ : IsCutMatching H π (t.val + 1) M₁ := by
-    refine ⟨fun e he ↦ ?_, fun e₁ he₁ e₂ he₂ ↦ hM.2.1 e₁ (Finset.mem_of_mem_filter _ he₁) e₂
-        (Finset.mem_of_mem_filter _ he₂),
-      fun e₁ he₁ e₂ he₂ ↦ hM.2.2 e₁ (Finset.mem_of_mem_filter _ he₁) e₂
-        (Finset.mem_of_mem_filter _ he₂)⟩
-    obtain ⟨heM, hne⟩ := Finset.mem_filter.mp he
-    obtain ⟨hadj, hlt, hge⟩ := hM.1 e heM
-    have hne_val : (π.symm e.2).val ≠ t.val := fun h ↦
-      hne (by have : π.symm e.2 = t := Fin.ext h; exact π.symm_apply_eq.mp this)
-    exact ⟨hadj, Nat.lt_succ_of_lt hlt, by omega⟩
+  have hM₁ : IsCutMatching H π (t.val + 1) M₁ :=
+    { mem_edge_crossing := fun e he ↦ by
+        obtain ⟨heM, hne⟩ := Finset.mem_filter.mp he
+        obtain ⟨hadj, hlt, hge⟩ := hM.mem_edge_crossing e heM
+        have hne_val : (π.symm e.2).val ≠ t.val := fun h ↦
+          hne (by have : π.symm e.2 = t := Fin.ext h; exact π.symm_apply_eq.mp this)
+        exact ⟨hadj, Nat.lt_succ_of_lt hlt, by omega⟩
+      fst_inj := fun e₁ he₁ e₂ he₂ ↦
+        hM.fst_inj e₁ (Finset.mem_of_mem_filter _ he₁) e₂ (Finset.mem_of_mem_filter _ he₂)
+      snd_inj := fun e₁ he₁ e₂ he₂ ↦
+        hM.snd_inj e₁ (Finset.mem_of_mem_filter _ he₁) e₂ (Finset.mem_of_mem_filter _ he₂) }
   unfold cutStepMid
   dsimp only
   split_ifs with hu hw
@@ -253,30 +184,12 @@ private lemma cutStepMid_isCutMatching {n : ℕ} [Fintype V] [DecidableEq V] {H 
       intro hmem
       obtain ⟨e, heM₁, he1⟩ := Finset.mem_image.mp hmem
       obtain ⟨heM, hne⟩ := Finset.mem_filter.mp heM₁
-      have heq : e = (hu.choose, v) := hM.2.1 e heM (hu.choose, v) hu_in he1
+      have heq : e = (hu.choose, v) := hM.fst_inj e heM (hu.choose, v) hu_in he1
       exact hne (congrArg Prod.snd heq)
     obtain ⟨hw_ge, hw_adj, hw_not⟩ := hw.choose_spec
     have hu_lt : (π.symm hu.choose).val < t.val + 1 :=
-      Nat.lt_succ_of_lt (hM.1 (hu.choose, v) hu_in).2.1
-    refine ⟨?_, ?_, ?_⟩
-    · intro e he
-      rcases Finset.mem_insert.mp he with rfl | he₁
-      · exact ⟨hw_adj, hu_lt, hw_ge⟩
-      · exact hM₁.1 e he₁
-    · intro e₁ he₁ e₂ he₂ heq
-      rcases Finset.mem_insert.mp he₁ with rfl | h1 <;>
-        rcases Finset.mem_insert.mp he₂ with rfl | h2
-      · rfl
-      · exact (hu_not_M₁ (Finset.mem_image.mpr ⟨e₂, h2, heq.symm⟩)).elim
-      · exact (hu_not_M₁ (Finset.mem_image.mpr ⟨e₁, h1, heq⟩)).elim
-      · exact hM₁.2.1 e₁ h1 e₂ h2 heq
-    · intro e₁ he₁ e₂ he₂ heq
-      rcases Finset.mem_insert.mp he₁ with rfl | h1 <;>
-        rcases Finset.mem_insert.mp he₂ with rfl | h2
-      · rfl
-      · exact (hw_not (Finset.mem_image.mpr ⟨e₂, h2, heq.symm⟩)).elim
-      · exact (hw_not (Finset.mem_image.mpr ⟨e₁, h1, heq⟩)).elim
-      · exact hM₁.2.2 e₁ h1 e₂ h2 heq
+      Nat.lt_succ_of_lt (hM.mem_edge_crossing (hu.choose, v) hu_in).2.1
+    exact hM₁.insert hw_adj hu_lt hw_ge hu_not_M₁ hw_not
   · exact hM₁
   · exact hM₁
 
@@ -302,27 +215,46 @@ private lemma cutStepMid_right_mono {n : ℕ} [Fintype V] [DecidableEq V] {H : S
     (hmem : y ∈ M.image Prod.snd) : y ∈ (cutStepMid H π t M).image Prod.snd := by
   classical
   obtain ⟨e, heM, rfl⟩ := Finset.mem_image.mp hmem
-  have heM₁ : e ∈ M.filter fun e' ↦ e'.2 ≠ π t := Finset.mem_filter.mpr ⟨heM, hy⟩
-  unfold cutStepMid
-  dsimp only
-  split_ifs
-  · exact Finset.mem_image.mpr ⟨e, Finset.mem_insert_of_mem heM₁, rfl⟩
-  · exact Finset.mem_image.mpr ⟨e, heM₁, rfl⟩
-  · exact Finset.mem_image.mpr ⟨e, heM₁, rfl⟩
+  exact Finset.mem_image.mpr ⟨e, filter_subset_cutStepMid (Finset.mem_filter.mpr ⟨heM, hy⟩), rfl⟩
+
+/-- If `x` is matched on the left in `M` and has an available neighbor `y` across cut `t + 1`
+unused on the right in `M \ {(_, π t)}`, then `x` stays matched on the left in `cutStepMid`. -/
+private lemma cutStepMid_left_mem_of_adj {n : ℕ} [Fintype V] [DecidableEq V] {H : SimpleGraph V}
+    {π : Fin n ≃ V} {t : Fin n} {M : Finset (V × V)} (hM : IsCutMatching H π t.val M)
+    {x y : V} (hxM : x ∈ M.image Prod.fst) (hxy : H.Adj x y) (hy_ge : t.val + 1 ≤ (π.symm y).val)
+    (hy_not : y ∉ (M.filter fun e' ↦ e'.2 ≠ π t).image Prod.snd) :
+    x ∈ (cutStepMid H π t M).image Prod.fst := by
+  classical
+  obtain ⟨e, heM, he1⟩ := Finset.mem_image.mp hxM
+  by_cases he2 : e.2 = π t
+  · have hxvM : (x, π t) ∈ M := by
+      have : e = (x, π t) := Prod.ext he1 he2
+      rwa [← this]
+    have hu : ∃ u : V, (u, π t) ∈ M := ⟨x, hxvM⟩
+    have hux : hu.choose = x :=
+      congrArg Prod.fst (hM.snd_inj (hu.choose, π t) hu.choose_spec (x, π t) hxvM rfl)
+    have hw : ∃ w : V, t.val + 1 ≤ (π.symm w).val ∧ H.Adj hu.choose w ∧
+        w ∉ (M.filter fun e' ↦ e'.2 ≠ π t).image Prod.snd := ⟨y, hy_ge, hux.symm ▸ hxy, hy_not⟩
+    unfold cutStepMid
+    dsimp only
+    simp only [hu, hw, ↓reduceDIte]
+    exact Finset.mem_image.mpr ⟨(hu.choose, hw.choose), Finset.mem_insert_self _ _, hux⟩
+  · exact Finset.mem_image.mpr
+      ⟨e, filter_subset_cutStepMid (Finset.mem_filter.mpr ⟨heM, he2⟩), he1⟩
 
 private lemma cutStepNext_isMaximalCutMatching {n : ℕ} [Fintype V] [DecidableEq V]
     {H : SimpleGraph V} {π : Fin n ≃ V} {t : Fin n} {M : Finset (V × V)}
     (hM : IsMaximalCutMatching H π t.val M) :
     IsMaximalCutMatching H π (t.val + 1) (cutStepNext H π t M) := by
   classical
-  have hM₂ := cutStepMid_isCutMatching hM.1
+  have hM₂ := cutStepMid_isCutMatching hM.isCutMatching
   let v := π t
   let M₂ := cutStepMid H π t M
   have hv_not_M₂ : v ∉ M₂.image Prod.fst := by
     intro hmem
     have hvM : v ∈ M.image Prod.fst := cutStepMid_left_subset hmem
     obtain ⟨e, heM, he1⟩ := Finset.mem_image.mp hvM
-    have hlt := (hM.1.1 e heM).2.1
+    have hlt := (hM.isCutMatching.mem_edge_crossing e heM).2.1
     rw [he1, Equiv.symm_apply_apply] at hlt
     omega
   have hcut : IsCutMatching H π (t.val + 1) (cutStepNext H π t M) := by
@@ -330,31 +262,9 @@ private lemma cutStepNext_isMaximalCutMatching {n : ℕ} [Fintype V] [DecidableE
     dsimp only
     split_ifs with hw
     · obtain ⟨hw_ge, hw_adj, hw_not⟩ := hw.choose_spec
-      refine ⟨?_, ?_, ?_⟩
-      · intro e he
-        rcases Finset.mem_insert.mp he with rfl | he₂
-        · exact ⟨hw_adj, by simp, hw_ge⟩
-        · exact hM₂.1 e he₂
-      · intro e₁ he₁ e₂ he₂ heq
-        rcases Finset.mem_insert.mp he₁ with rfl | h1 <;>
-          rcases Finset.mem_insert.mp he₂ with rfl | h2
-        · rfl
-        · exact (hv_not_M₂ (Finset.mem_image.mpr ⟨e₂, h2, heq.symm⟩)).elim
-        · exact (hv_not_M₂ (Finset.mem_image.mpr ⟨e₁, h1, heq⟩)).elim
-        · exact hM₂.2.1 e₁ h1 e₂ h2 heq
-      · intro e₁ he₁ e₂ he₂ heq
-        rcases Finset.mem_insert.mp he₁ with rfl | h1 <;>
-          rcases Finset.mem_insert.mp he₂ with rfl | h2
-        · rfl
-        · exact (hw_not (Finset.mem_image.mpr ⟨e₂, h2, heq.symm⟩)).elim
-        · exact (hw_not (Finset.mem_image.mpr ⟨e₁, h1, heq⟩)).elim
-        · exact hM₂.2.2 e₁ h1 e₂ h2 heq
+      exact hM₂.insert hw_adj (by simp) hw_ge hv_not_M₂ hw_not
     · exact hM₂
-  have hsub_M₂ : M₂ ⊆ cutStepNext H π t M := by
-    unfold cutStepNext; dsimp only
-    split_ifs
-    · exact Finset.subset_insert _ _
-    · exact Finset.Subset.rfl
+  have hsub_M₂ : M₂ ⊆ cutStepNext H π t M := cutStepMid_subset_cutStepNext
   refine ⟨hcut, fun x y hxy hx_lt hy_ge ↦ ?_⟩
   by_cases hxv : x = v
   · subst hxv
@@ -374,43 +284,13 @@ private lemma cutStepNext_isMaximalCutMatching {n : ℕ} [Fintype V] [DecidableE
       omega
     have hy_ne : y ≠ v := fun h ↦ by
       rw [h, Equiv.symm_apply_apply] at hy_ge; omega
-    rcases hM.2 x y hxy hx_lt' (by omega) with hxM | hyM
-    · obtain ⟨e, heM, he1⟩ := Finset.mem_image.mp hxM
-      by_cases he2 : e.2 = v
-      · let M₁ := M.filter fun e' ↦ e'.2 ≠ v
-        have hxvM : (x, v) ∈ M := by
-          have : e = (x, v) := Prod.ext he1 he2
-          rwa [← this]
-        have hu : ∃ u : V, (u, v) ∈ M := ⟨x, hxvM⟩
-        have hux : hu.choose = x :=
-          congrArg Prod.fst (hM.1.2.2 (hu.choose, v) hu.choose_spec (x, v) hxvM rfl)
-        by_cases hy1 : y ∈ M₁.image Prod.snd
-        · right
-          have hy2 : y ∈ M₂.image Prod.snd := by
-            obtain ⟨e', he', rfl⟩ := Finset.mem_image.mp hy1
-            have : M₁ ⊆ M₂ := by
-              dsimp only [M₂, M₁, v, cutStepMid]
-              split_ifs <;> first | exact Finset.subset_insert _ _ | exact Finset.Subset.rfl
-            exact Finset.mem_image.mpr ⟨e', this he', rfl⟩
-          exact Finset.image_subset_image hsub_M₂ hy2
-        · left
-          have hw : ∃ w : V, t.val + 1 ≤ (π.symm w).val ∧ H.Adj hu.choose w ∧
-              w ∉ M₁.image Prod.snd := ⟨y, hy_ge, hux.symm ▸ hxy, hy1⟩
-          have hx2 : x ∈ M₂.image Prod.fst := by
-            dsimp only [M₂, cutStepMid]
-            simp only [v, M₁] at hu hw ⊢
-            simp only [hu, hw, ↓reduceDIte]
-            exact Finset.mem_image.mpr ⟨(hu.choose, hw.choose), Finset.mem_insert_self _ _, hux⟩
-          exact Finset.image_subset_image hsub_M₂ hx2
+    rcases hM.maximal x y hxy hx_lt' (by omega) with hxM | hyM
+    · by_cases hy1 : y ∈ (M.filter fun e' ↦ e'.2 ≠ v).image Prod.snd
+      · right
+        exact Finset.image_subset_image (filter_subset_cutStepMid.trans hsub_M₂) hy1
       · left
-        have heM₁ : e ∈ M.filter fun e' ↦ e'.2 ≠ v := Finset.mem_filter.mpr ⟨heM, he2⟩
-        have heM₂ : e ∈ M₂ := by
-          dsimp only [M₂, cutStepMid]
-          split_ifs
-          · exact Finset.mem_insert_of_mem heM₁
-          · exact heM₁
-          · exact heM₁
-        exact Finset.mem_image.mpr ⟨e, hsub_M₂ heM₂, he1⟩
+        exact Finset.image_subset_image hsub_M₂
+          (cutStepMid_left_mem_of_adj hM.isCutMatching hxM hxy hy_ge hy1)
     · right
       exact Finset.image_subset_image hsub_M₂ (cutStepMid_right_mono hy_ne hyM)
 
@@ -430,13 +310,8 @@ private lemma cutStepNext_left_subset {n : ℕ} [Fintype V] [DecidableEq V] {H :
 
 private lemma cutStepNext_right_mono {n : ℕ} [Fintype V] [DecidableEq V] {H : SimpleGraph V}
     {π : Fin n ≃ V} {t : Fin n} {M : Finset (V × V)} :
-    (cutStepMid H π t M).image Prod.snd ⊆ (cutStepNext H π t M).image Prod.snd := by
-  classical
-  apply Finset.image_subset_image
-  unfold cutStepNext; dsimp only
-  split_ifs
-  · exact Finset.subset_insert _ _
-  · exact Finset.Subset.rfl
+    (cutStepMid H π t M).image Prod.snd ⊆ (cutStepNext H π t M).image Prod.snd :=
+  Finset.image_subset_image cutStepMid_subset_cutStepNext
 
 private noncomputable def cutSeq {n : ℕ} [Fintype V] [DecidableEq V] (H : SimpleGraph V)
     (π : Fin n ≃ V) : ℕ → Finset (V × V)
@@ -451,18 +326,15 @@ private lemma cutSeq_succ {n : ℕ} [Fintype V] [DecidableEq V] (H : SimpleGraph
 
 private lemma cutSeq_isMaximal {n : ℕ} [Fintype V] [DecidableEq V] (H : SimpleGraph V)
     (π : Fin n ≃ V) : ∀ t : ℕ, t ≤ n → IsMaximalCutMatching H π t (cutSeq H π t)
-  | 0, _ => ⟨⟨fun _ h ↦ (Finset.notMem_empty _ h).elim,
-      fun _ h ↦ (Finset.notMem_empty _ h).elim,
-      fun _ h ↦ (Finset.notMem_empty _ h).elim⟩,
-      fun _ _ _ hlt _ ↦ by omega⟩
+  | 0, _ => ⟨isCutMatching_empty H π 0, fun _ _ _ hlt _ ↦ by omega⟩
   | t + 1, hle => by
     have ht : t < n := Nat.lt_of_succ_le hle
     rw [cutSeq_succ H π ht]
-    exact cutStepNext_isMaximalCutMatching (cutSeq_isMaximal H π t (Nat.le_of_lt ht))
+    exact cutStepNext_isMaximalCutMatching (t := ⟨t, ht⟩) (cutSeq_isMaximal H π t (Nat.le_of_lt ht))
 
 /-- For every finite graph `H` and linear vertex ordering `π : Fin n ≃ V`, there exist a prefix
-cut `t ≤ n`, a crossing matching `M` across `(P_t, Q_t)`, and a finite-bag path decomposition of
-`H` of width at most `2 * M.card`. -/
+cut `t ≤ n`, a crossing matching `M` across `(P_t, Q_t)`, and a `PathDecomposition` of `H` of
+width at most `2 * M.card`. -/
 theorem exists_pathDecomposition_and_cutMatching [Finite V] {n : ℕ} (H : SimpleGraph V)
     (π : Fin n ≃ V) :
     ∃ (t : ℕ) (_ : t ≤ n) (M : Finset (V × V)),
@@ -472,9 +344,7 @@ theorem exists_pathDecomposition_and_cutMatching [Finite V] {n : ℕ} (H : Simpl
   let _ : Fintype V := Fintype.ofFinite V
   by_cases hn : n = 0
   · subst hn
-    refine ⟨0, le_rfl, ∅, ⟨fun _ h ↦ (Finset.notMem_empty _ h).elim,
-      fun _ h ↦ (Finset.notMem_empty _ h).elim,
-      fun _ h ↦ (Finset.notMem_empty _ h).elim⟩, 0, PathDecomposition.singleBag H, ?_⟩
+    refine ⟨0, le_rfl, ∅, isCutMatching_empty H π 0, 0, PathDecomposition.singleBag H, ?_⟩
     rw [PathDecomposition.width_singleBag, Fintype.card_congr π.symm, Fintype.card_fin]
     simp
   · have hn_pos : 1 ≤ n := Nat.one_le_iff_ne_zero.mpr hn
@@ -486,14 +356,27 @@ theorem exists_pathDecomposition_and_cutMatching [Finite V] {n : ℕ} (H : Simpl
       else cutStepMid H π t (cutSeq H π t.val)
     let halfCut : Fin (k + 1) → ℕ := fun idx ↦
       if idx.val % 2 = 0 then idx.val / 2 else idx.val / 2 + 1
+    have hhalfM_even : ∀ (s : ℕ) (hs : 2 * s < k + 1),
+        halfM ⟨2 * s, hs⟩ = cutSeq H π s := fun s hs ↦ by
+      dsimp only [halfM]
+      have hp : (2 * s) % 2 = 0 := by omega
+      have hd : (2 * s) / 2 = s := by omega
+      simp only [hp, ↓reduceIte, hd]
+    have hhalfM_odd : ∀ (t : Fin n) (ht : 2 * t.val + 1 < k + 1),
+        halfM ⟨2 * t.val + 1, ht⟩ = cutStepMid H π t (cutSeq H π t.val) := fun t ht ↦ by
+      dsimp only [halfM]
+      have hp : (2 * t.val + 1) % 2 ≠ 0 := by omega
+      have hd : (2 * t.val + 1) / 2 = t.val := by omega
+      simp only [hp, ↓reduceIte, hd]
     have hhalf_cut_le : ∀ idx : Fin (k + 1), halfCut idx ≤ n := fun idx ↦ by
       dsimp only [halfCut]; split_ifs <;> omega
     have hhalf_isCut : ∀ idx : Fin (k + 1), IsCutMatching H π (halfCut idx) (halfM idx) := by
       intro idx
       dsimp only [halfM, halfCut]
       split_ifs with hpar
-      · exact (cutSeq_isMaximal H π (idx.val / 2) (by omega)).1
-      · exact cutStepMid_isCutMatching (cutSeq_isMaximal H π (idx.val / 2) (by omega)).1
+      · exact (cutSeq_isMaximal H π (idx.val / 2) (by omega)).isCutMatching
+      · exact cutStepMid_isCutMatching (t := ⟨idx.val / 2, Nat.div_lt_of_lt_mul (by omega)⟩)
+          (cutSeq_isMaximal H π (idx.val / 2) (by omega)).isCutMatching
     have hne_idx : (Finset.univ : Finset (Fin (k + 1))).Nonempty :=
       ⟨0, Finset.mem_univ _⟩
     obtain ⟨idx_max, _, hidx_max⟩ :=
@@ -506,51 +389,50 @@ theorem exists_pathDecomposition_and_cutMatching [Finite V] {n : ℕ} (H : Simpl
         halfCut ⟨a.val + 1, ha⟩ ≤ (π.symm z).val →
         z ∈ (halfM a).image Prod.snd → z ∈ (halfM ⟨a.val + 1, ha⟩).image Prod.snd := by
       intro a ha z hz_ge hmem
-      by_cases hpar : a.val % 2 = 0
-      · have hpar1 : (a.val + 1) % 2 ≠ 0 := by omega
-        have hdiv : (a.val + 1) / 2 = a.val / 2 := by omega
-        have hne : z ≠ π ⟨a.val / 2, Nat.div_lt_of_lt_mul (by omega)⟩ := by
+      have hdiv_lt : a.val / 2 < n := Nat.div_lt_of_lt_mul (by omega)
+      rcases Nat.even_or_odd' a.val with ⟨q, hq | hq⟩
+      · have hne : z ≠ π ⟨q, by omega⟩ := by
           intro heq
           dsimp only [halfCut] at hz_ge
-          simp only [hpar1, ↓reduceIte, hdiv] at hz_ge
+          have hp1 : (a.val + 1) % 2 ≠ 0 := by omega
+          have hd1 : (a.val + 1) / 2 = q := by omega
+          simp only [hp1, ↓reduceIte, hd1] at hz_ge
           rw [heq, Equiv.symm_apply_apply] at hz_ge
           dsimp only at hz_ge
           omega
-        dsimp only [halfM] at hmem ⊢
-        simp only [hpar, ↓reduceIte] at hmem
-        simp only [hpar1, ↓reduceIte, hdiv]
+        have ha_eq : a = ⟨2 * q, by omega⟩ := Fin.ext hq
+        have ha1_eq : (⟨a.val + 1, ha⟩ : Fin (k + 1)) = ⟨2 * q + 1, by omega⟩ :=
+          Fin.ext (by dsimp only; omega)
+        rw [ha_eq, hhalfM_even] at hmem
+        rw [ha1_eq, hhalfM_odd ⟨q, by omega⟩]
         exact cutStepMid_right_mono hne hmem
-      · have hpar1 : (a.val + 1) % 2 = 0 := by omega
-        have hdiv : (a.val + 1) / 2 = a.val / 2 + 1 := by omega
-        dsimp only [halfM] at hmem ⊢
-        simp only [hpar, ↓reduceIte] at hmem
-        simp only [hpar1, ↓reduceIte, hdiv]
-        have hlt_n : a.val / 2 < n := Nat.div_lt_of_lt_mul (by omega)
-        rw [cutSeq_succ H π hlt_n]
+      · have ha_eq : a = ⟨2 * q + 1, by omega⟩ := Fin.ext hq
+        have ha1_eq : (⟨a.val + 1, ha⟩ : Fin (k + 1)) = ⟨2 * (q + 1), by omega⟩ :=
+          Fin.ext (by dsimp only; omega)
+        rw [ha_eq, hhalfM_odd ⟨q, by omega⟩] at hmem
+        rw [ha1_eq, hhalfM_even, cutSeq_succ H π (by omega : q < n)]
         exact cutStepNext_right_mono hmem
     have hleft_step : ∀ (a : Fin (k + 1)) (ha : a.val + 1 < k + 1) (z : V),
         (π.symm z).val < a.val / 2 →
         z ∈ (halfM ⟨a.val + 1, ha⟩).image Prod.fst → z ∈ (halfM a).image Prod.fst := by
       intro a ha z hz_lt hmem
-      by_cases hpar : a.val % 2 = 0
-      · have hpar1 : (a.val + 1) % 2 ≠ 0 := by omega
-        have hdiv : (a.val + 1) / 2 = a.val / 2 := by omega
-        dsimp only [halfM] at hmem ⊢
-        simp only [hpar, ↓reduceIte]
-        simp only [hpar1, ↓reduceIte, hdiv] at hmem
+      rcases Nat.even_or_odd' a.val with ⟨q, hq | hq⟩
+      · have ha_eq : a = ⟨2 * q, by omega⟩ := Fin.ext hq
+        have ha1_eq : (⟨a.val + 1, ha⟩ : Fin (k + 1)) = ⟨2 * q + 1, by omega⟩ :=
+          Fin.ext (by dsimp only; omega)
+        rw [ha1_eq, hhalfM_odd ⟨q, by omega⟩] at hmem
+        rw [ha_eq, hhalfM_even]
         exact cutStepMid_left_subset hmem
-      · have hpar1 : (a.val + 1) % 2 = 0 := by omega
-        have hdiv : (a.val + 1) / 2 = a.val / 2 + 1 := by omega
-        have hne : z ≠ π ⟨a.val / 2, Nat.div_lt_of_lt_mul (by omega)⟩ := by
+      · have hne : z ≠ π ⟨q, by omega⟩ := by
           intro heq
           rw [heq, Equiv.symm_apply_apply] at hz_lt
           dsimp only at hz_lt
           omega
-        dsimp only [halfM] at hmem ⊢
-        simp only [hpar, ↓reduceIte]
-        simp only [hpar1, ↓reduceIte, hdiv] at hmem
-        have hlt_n : a.val / 2 < n := Nat.div_lt_of_lt_mul (by omega)
-        rw [cutSeq_succ H π hlt_n] at hmem
+        have ha_eq : a = ⟨2 * q + 1, by omega⟩ := Fin.ext hq
+        have ha1_eq : (⟨a.val + 1, ha⟩ : Fin (k + 1)) = ⟨2 * (q + 1), by omega⟩ :=
+          Fin.ext (by dsimp only; omega)
+        rw [ha1_eq, hhalfM_even, cutSeq_succ H π (by omega : q < n)] at hmem
+        rw [ha_eq, hhalfM_odd ⟨q, by omega⟩]
         exact cutStepNext_left_subset hne hmem
     have hright_mono : ∀ (a b : Fin (k + 1)), a ≤ b → ∀ z : V,
         halfCut b ≤ (π.symm z).val →
@@ -608,11 +490,7 @@ theorem exists_pathDecomposition_and_cutMatching [Finite V] {n : ℕ} (H : Simpl
             · refine ⟨⟨2 * i.val, by omega⟩, Finset.mem_insert.mpr (Or.inl ?_),
                 Finset.mem_insert.mpr (Or.inr (Finset.mem_union.mpr (Or.inr ?_)))⟩
               · exact congrArg π (Fin.ext (by change i.val = (2 * i.val) / 2; omega))
-              · dsimp only [halfM]
-                have hp : (2 * i.val) % 2 = 0 := by omega
-                have hd : (2 * i.val) / 2 = i.val := by omega
-                simp only [hp, ↓reduceIte, hd]
-                exact hji
+              · rwa [hhalfM_even]
             · by_cases hjj : π j ∈ (cutSeq H π j.val).image Prod.snd
               · let S := Finset.univ.filter fun s : Fin (n + 1) ↦
                   π j ∈ (cutSeq H π s.val).image Prod.snd
@@ -635,17 +513,10 @@ theorem exists_pathDecomposition_and_cutMatching [Finite V] {n : ℕ} (H : Simpl
                     have : i.val < j.val := hij
                     omega
                   have h2s_mem : π j ∈ (halfM ⟨2 * s.val, by omega⟩).image Prod.snd := by
-                    dsimp only [halfM]
-                    have hp : (2 * s.val) % 2 = 0 := by omega
-                    have hd : (2 * s.val) / 2 = s.val := by omega
-                    simp only [hp, ↓reduceIte, hd]
-                    exact hs_mem
+                    rwa [hhalfM_even]
                   have h2i_mem := hright_mono ⟨2 * s.val, by omega⟩ ⟨2 * i.val, by omega⟩
                     h2s_le (π j) hcut_i h2s_mem
-                  dsimp only [halfM] at h2i_mem
-                  have hp : (2 * i.val) % 2 = 0 := by omega
-                  have hd : (2 * i.val) / 2 = i.val := by omega
-                  simp only [hp, ↓reduceIte, hd] at h2i_mem
+                  rw [hhalfM_even] at h2i_mem
                   exact hji h2i_mem
                 let t : Fin n := ⟨s.val - 1, by omega⟩
                 have hts : t.val + 1 = s.val := by dsimp only [t]; omega
@@ -666,11 +537,7 @@ theorem exists_pathDecomposition_and_cutMatching [Finite V] {n : ℕ} (H : Simpl
                       Finset.mem_insert.mpr (Or.inr (Finset.mem_union.mpr (Or.inr ?_)))⟩
                     · rw [hpi]
                       exact congrArg π (Fin.ext (by change t.val = (2 * t.val + 1) / 2; omega))
-                    · dsimp only [halfM]
-                      have hp : (2 * t.val + 1) % 2 ≠ 0 := by omega
-                      have hd : (2 * t.val + 1) / 2 = t.val := by omega
-                      simp only [hp, ↓reduceIte, hd]
-                      exact hjmid
+                    · rwa [hhalfM_odd]
                   · have hw : ∃ w : V, t.val + 1 ≤ (π.symm w).val ∧ H.Adj (π t) w ∧
                         w ∉ (cutStepMid H π t (cutSeq H π t.val)).image Prod.snd :=
                       ⟨π j, by rw [Equiv.symm_apply_apply]; omega, hti.symm ▸ hadj, hjmid⟩
@@ -682,83 +549,36 @@ theorem exists_pathDecomposition_and_cutMatching [Finite V] {n : ℕ} (H : Simpl
                     refine ⟨⟨2 * s.val, by omega⟩,
                       Finset.mem_insert.mpr (Or.inr (Finset.mem_union.mpr (Or.inl ?_))),
                       Finset.mem_insert.mpr (Or.inr (Finset.mem_union.mpr (Or.inr ?_)))⟩
-                    · rw [hpi]
-                      dsimp only [halfM]
-                      have hp : (2 * s.val) % 2 = 0 := by omega
-                      have hd : (2 * s.val) / 2 = s.val := by omega
-                      simp only [hp, ↓reduceIte, hd]
-                      exact hti_in
-                    · dsimp only [halfM]
-                      have hp : (2 * s.val) % 2 = 0 := by omega
-                      have hd : (2 * s.val) / 2 = s.val := by omega
-                      simp only [hp, ↓reduceIte, hd]
-                      exact hs_mem
+                    · rw [hpi, hhalfM_even]; exact hti_in
+                    · rwa [hhalfM_even]
                 · have hit : i.val < t.val := by
                     have hne : t.val ≠ i.val := fun h ↦ hti (Fin.ext h)
                     omega
                   have hmax_t := cutSeq_isMaximal H π t.val (le_of_lt t.isLt)
                   have hi_in_t : π i ∈ (cutSeq H π t.val).image Prod.fst :=
-                    (hmax_t.2 (π i) (π j) hadj (by simpa using hit)
+                    (hmax_t.maximal (π i) (π j) hadj (by simpa using hit)
                       (by rw [Equiv.symm_apply_apply]; omega)).resolve_right ht_not
-                  obtain ⟨e, he_t, he1⟩ := Finset.mem_image.mp hi_in_t
-                  have hi_in_mid : π i ∈ (cutStepMid H π t (cutSeq H π t.val)).image Prod.fst := by
-                    by_cases he2 : e.2 = π t
-                    · have hpair : (π i, π t) ∈ cutSeq H π t.val := by
-                        have : e = (π i, π t) := Prod.ext he1 he2
-                        rwa [← this]
-                      have hu : ∃ u : V, (u, π t) ∈ cutSeq H π t.val := ⟨π i, hpair⟩
-                      have hux : hu.choose = π i := congrArg Prod.fst
-                        (hmax_t.1.2.2 (hu.choose, π t) hu.choose_spec (π i, π t) hpair rfl)
-                      have hj_not_M₁ :
-                          π j ∉ ((cutSeq H π t.val).filter fun e' ↦ e'.2 ≠ π t).image Prod.snd :=
-                        fun hm ↦ ht_not (Finset.image_subset_image (Finset.filter_subset _ _) hm)
-                      have hw : ∃ w : V, t.val + 1 ≤ (π.symm w).val ∧ H.Adj hu.choose w ∧
-                          w ∉ ((cutSeq H π t.val).filter fun e' ↦ e'.2 ≠ π t).image Prod.snd :=
-                        ⟨π j, by rw [Equiv.symm_apply_apply]; omega, hux.symm ▸ hadj, hj_not_M₁⟩
-                      unfold cutStepMid; dsimp only
-                      simp only [hu, hw, ↓reduceDIte]
-                      exact Finset.mem_image.mpr
-                        ⟨(hu.choose, hw.choose), Finset.mem_insert_self _ _, hux⟩
-                    · have heM₁ : e ∈ (cutSeq H π t.val).filter fun e' ↦ e'.2 ≠ π t :=
-                        Finset.mem_filter.mpr ⟨he_t, he2⟩
-                      unfold cutStepMid; dsimp only
-                      split_ifs
-                      · exact Finset.mem_image.mpr ⟨e, Finset.mem_insert_of_mem heM₁, he1⟩
-                      · exact Finset.mem_image.mpr ⟨e, heM₁, he1⟩
-                      · exact Finset.mem_image.mpr ⟨e, heM₁, he1⟩
+                  have hj_not_M₁ :
+                      π j ∉ ((cutSeq H π t.val).filter fun e' ↦ e'.2 ≠ π t).image Prod.snd :=
+                    fun hm ↦ ht_not (Finset.image_subset_image (Finset.filter_subset _ _) hm)
+                  have hi_in_mid : π i ∈ (cutStepMid H π t (cutSeq H π t.val)).image Prod.fst :=
+                    cutStepMid_left_mem_of_adj hmax_t.isCutMatching hi_in_t hadj
+                      (by rw [Equiv.symm_apply_apply]; omega) hj_not_M₁
                   have hi_in_s : π i ∈ (cutSeq H π s.val).image Prod.fst := by
                     rw [hcs_eq]
-                    have hsub : cutStepMid H π t (cutSeq H π t.val) ⊆
-                        cutStepNext H π t (cutSeq H π t.val) := by
-                      unfold cutStepNext; dsimp only
-                      split_ifs
-                      · exact Finset.subset_insert _ _
-                      · exact Finset.Subset.rfl
-                    exact Finset.image_subset_image hsub hi_in_mid
+                    exact Finset.image_subset_image cutStepMid_subset_cutStepNext hi_in_mid
                   refine ⟨⟨2 * s.val, by omega⟩,
                     Finset.mem_insert.mpr (Or.inr (Finset.mem_union.mpr (Or.inl ?_))),
                     Finset.mem_insert.mpr (Or.inr (Finset.mem_union.mpr (Or.inr ?_)))⟩
-                  · dsimp only [halfM]
-                    have hp : (2 * s.val) % 2 = 0 := by omega
-                    have hd : (2 * s.val) / 2 = s.val := by omega
-                    simp only [hp, ↓reduceIte, hd]
-                    exact hi_in_s
-                  · dsimp only [halfM]
-                    have hp : (2 * s.val) % 2 = 0 := by omega
-                    have hd : (2 * s.val) / 2 = s.val := by omega
-                    simp only [hp, ↓reduceIte, hd]
-                    exact hs_mem
+                  · rwa [hhalfM_even]
+                  · rwa [hhalfM_even]
               · have hmax_j := cutSeq_isMaximal H π j.val (le_of_lt j.isLt)
                 have hi_in_j : π i ∈ (cutSeq H π j.val).image Prod.fst :=
-                  (hmax_j.2 (π i) (π j) hadj (by simpa using hij) (by simp)).resolve_right hjj
+                  (hmax_j.maximal (π i) (π j) hadj (by simpa using hij) (by simp)).resolve_right hjj
                 refine ⟨⟨2 * j.val, by omega⟩,
                   Finset.mem_insert.mpr (Or.inr (Finset.mem_union.mpr (Or.inl ?_))),
                   Finset.mem_insert.mpr (Or.inl ?_)⟩
-                · dsimp only [halfM]
-                  have hp : (2 * j.val) % 2 = 0 := by omega
-                  have hd : (2 * j.val) / 2 = j.val := by omega
-                  simp only [hp, ↓reduceIte, hd]
-                  exact hi_in_j
+                · rwa [hhalfM_even]
                 · exact congrArg π (Fin.ext (by change j.val = (2 * j.val) / 2; omega))
           have hne_uv : π.symm u ≠ π.symm v := fun h ↦ H.ne_of_adj huv (π.symm.injective h)
           rcases lt_or_gt_of_ne hne_uv with hlt | hgt
@@ -787,7 +607,7 @@ theorem exists_pathDecomposition_and_cutMatching [Finite V] {n : ℕ} (H : Simpl
                 · rcases Finset.mem_union.mp h2 with hfst | hsnd
                   · exfalso
                     obtain ⟨e, he, he1⟩ := Finset.mem_image.mp hfst
-                    have hlt_e := ((hhalf_isCut a).1 e he).2.1
+                    have hlt_e := ((hhalf_isCut a).mem_edge_crossing e he).2.1
                     rw [he1] at hlt_e
                     dsimp only [halfCut] at hlt_e
                     split_ifs at hlt_e <;> omega
@@ -810,7 +630,7 @@ theorem exists_pathDecomposition_and_cutMatching [Finite V] {n : ℕ} (H : Simpl
                   · exact hfst
                   · exfalso
                     obtain ⟨e, he, he2⟩ := Finset.mem_image.mp hsnd
-                    have hge_e := ((hhalf_isCut c).1 e he).2.2
+                    have hge_e := ((hhalf_isCut c).mem_edge_crossing e he).2.2
                     rw [he2] at hge_e
                     dsimp only [halfCut] at hge_e
                     split_ifs at hge_e <;> omega
@@ -838,4 +658,4 @@ theorem exists_cutMatching_treewidth_le [Finite V] {n : ℕ} (H : SimpleGraph V)
 
 end LinearMatchingWidth
 
-end Cslib
+end Cslib.SimpleGraph
