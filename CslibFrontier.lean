@@ -9865,6 +9865,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.CyclicConvol
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Diamond.Soundness
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Rename
 public import CslibFrontier.Foundations.Data.BitString.List.Rows
+public import CslibFrontier.Logics.ScopedVar
 public import CslibFrontier.Foundations.BooleanAnalysis.LightPatterns
 public import CslibFrontier.Logics.Propositional.CNF
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile

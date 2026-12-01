@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import CslibFrontier.Logics.ScopedVar
 public import CslibFrontier.Logics.SecondOrder.Basic
 public import Mathlib.Order.FixedPoints
 
@@ -17,10 +18,11 @@ SO(LFP) extends relational second-order logic by a least-fixed-point operator on
 A fixed-point application binds a recursive predicate, whose arguments are a block of elements
 and a block of relations, and tests membership of a specified mixed tuple in the least fixed
 point of its body. It is the least-fixed-point counterpart of the transitive-closure operator of
-`CslibFrontier.Logics.SecondOrder.Basic` and shares its `MixedTuple` arguments. The syntax, with
-recursive predicates typed by the `Shape` of their arguments, is this library's formulation and
-is not transcribed from a source. Second-order quantification continues to range over ordinary
-relations on elements, as in plain SO [Immerman, Chapter 7][Immerman1999].
+`CslibFrontier.Logics.SecondOrder.Basic` and shares its `MixedTuple` arguments; recursive
+predicate variables and environments reuse `Cslib.Logic.ScopedVar` and `Cslib.Logic.ScopedEnv`.
+The syntax, with recursive predicates typed by the `Shape` of their arguments, is this library's
+formulation and is not transcribed from a source. Second-order quantification continues to range
+over ordinary relations on elements, as in plain SO [Immerman, Chapter 7][Immerman1999].
 
 `BoundedFormula` is unchecked syntax. Its satisfaction relation interprets every fixed-point
 binder by the intersection of the pre-fixed sets of the body, which need not be a fixed point
@@ -38,7 +40,8 @@ separate result.
 * `Cslib.Logic.SO.LFP.BoundedFormula.Positive`, `BoundedFormula.WellFormed`: the syntactic
   polarity check.
 * `Cslib.Logic.SO.LFP.BoundedFormula.Realize`: satisfaction for the raw syntax.
-* `Cslib.Logic.SO.LFP.BoundedFormula.operator`: the monotone operator of a positive body.
+* `Cslib.Logic.SO.LFP.BoundedFormula.operator`, `BoundedFormula.realize_lfp`: the monotone
+  operator of a positive body and the interface lemma bridging `Realize` to `OrderHom.lfp`.
 * `Cslib.Logic.SO.LFP.Sentence`, `Cslib.Logic.SO.LFPDefinable`: checked sentences and
   definability of classes of finite structures.
 
@@ -46,8 +49,6 @@ separate result.
 
 * `Cslib.Logic.SO.LFP.BoundedFormula.Positive.realize_mono`: satisfaction is monotone in the
   predicates a formula uses positively and antitone in those it uses negatively.
-* `Cslib.Logic.SO.LFP.BoundedFormula.realize_lfp`: a positive fixed-point application is
-  membership in Mathlib's `OrderHom.lfp` of `operator`, so the fixed-point laws apply.
 * `Cslib.Logic.SO.LFPDefinable.of_so`: every SO-definable class is SO(LFP)-definable.
 -/
 
@@ -71,31 +72,18 @@ structure Shape where
 /-- The mixed tuples on which a predicate of this shape is interpreted. -/
 abbrev Shape.Value (s : Shape) (M : Type w') := MixedTuple M s.elements s.arity
 
-/-- A recursive predicate variable of shape `s` in the context `Γ`. -/
-inductive Var : List Shape → Shape → Type where
-  /-- The most recently bound recursive predicate. -/
-  | head {Γ s} : Var (s :: Γ) s
-  /-- A predicate already in scope before the most recent binder. -/
-  | tail {Γ s t} : Var Γ s → Var (t :: Γ) s
-
 /-- Assignments of interpretations to the recursive predicates in a context. -/
-abbrev Env (Γ : List Shape) (M : Type w') := ∀ {s}, Var Γ s → Set (s.Value M)
+abbrev Env (Γ : List Shape) (M : Type w') := ScopedEnv (fun s => Set (s.Value M)) Γ
 
 /-- Requested polarity of occurrences of a predicate. `none` permits either sign. -/
-abbrev Polarities (Γ : List Shape) := ∀ {s}, Var Γ s → Option Bool
+abbrev Polarities (Γ : List Shape) := ScopedEnv (fun _ => Option Bool) Γ
 
 namespace Env
-
-/-- Extend an environment by one recursive predicate. -/
-@[expose] def cons {Γ : List Shape} {s : Shape} {M : Type w'}
-    (e : Env Γ M) (S : Set (s.Value M)) : Env (s :: Γ) M
-  | _, .head => S
-  | _, .tail p => e p
 
 /-- A pair of interpretations varies in the direction prescribed by each polarity.
 Unrestricted variables have the same interpretation in the two environments. -/
 @[expose] def Below {Γ : List Shape} {M : Type w'} (p : Polarities Γ) (e e' : Env Γ M) : Prop :=
-  ∀ {s} (r : Var Γ s), match p r with
+  ∀ {s} (r : ScopedVar Γ s), match p r with
     | some true => e r ⊆ e' r
     | some false => e' r ⊆ e r
     | none => e r = e' r
@@ -105,16 +93,15 @@ end Env
 namespace Polarities
 
 /-- The polarity assignment that permits either sign for every variable in scope. -/
-@[expose] def unrestricted (Γ : List Shape) : Polarities Γ := fun _ => none
+@[expose] def unrestricted (Γ : List Shape) : Polarities Γ := ⟨fun _ => none⟩
 
 /-- Reverse all specified polarities. -/
 @[expose] def flip {Γ : List Shape} (p : Polarities Γ) : Polarities Γ :=
-  fun r => (p r).map (! ·)
+  ⟨fun r => (p r).map (! ·)⟩
 
 /-- A fixed-point body requires positive occurrences of its newly bound predicate. -/
-@[expose] def bind {Γ : List Shape} (p : Polarities Γ) (s : Shape) : Polarities (s :: Γ)
-  | _, .head => some true
-  | _, .tail r => p r
+@[expose] def bind {Γ : List Shape} (p : Polarities Γ) (s : Shape) : Polarities (s :: Γ) :=
+  ScopedEnv.cons (some true) p
 
 end Polarities
 
@@ -132,18 +119,18 @@ theorem Below.flip (h : Below p e e') : Below p.flip e' e := by
 
 /-- Paired extensions respect the new positive binder when its relation grows. -/
 theorem Below.cons (h : Below p e e') {s : Shape} {S S' : Set (s.Value M)} (hS : S ⊆ S') :
-    Below (p.bind s) (e.cons S) (e'.cons S') := by
+    Below (p.bind s) (ScopedEnv.cons S e) (ScopedEnv.cons S' e') := by
   intro t r
   cases r with
-  | head => exact hS
-  | tail r => exact h r
+  | here => exact hS
+  | there r => exact h r
 
 /-- Every environment compares to itself at any polarity. -/
 theorem Below.refl (p : Polarities Γ) (e : Env Γ M) : Below p e e := by
   intro s r
-  cases hp : p r with
-  | none => simp [hp]
-  | some b => cases b <;> simp [hp]
+  cases p r with
+  | none => rfl
+  | some b => cases b <;> exact Set.Subset.rfl
 
 end Env
 
@@ -154,7 +141,7 @@ inductive BoundedFormula (α : Type w) :
   /-- Use a plain second-order formula, independent of the recursive predicates. -/
   | ofSO {Γ L n} (φ : SO.Formula α L n) : BoundedFormula α Γ L n
   /-- Apply a recursive predicate to element terms and relation symbols. -/
-  | atom {Γ L n s} (r : Var Γ s) (terms : Fin s.elements → L.Term (α ⊕ Fin n))
+  | atom {Γ L n s} (r : ScopedVar Γ s) (terms : Fin s.elements → L.Term (α ⊕ Fin n))
       (relations : ∀ i, L.Relations (s.arity i)) : BoundedFormula α Γ L n
   /-- Implication, which reverses polarity in the antecedent. -/
   | imp {Γ L n} (φ ψ : BoundedFormula α Γ L n) : BoundedFormula α Γ L n
@@ -207,7 +194,7 @@ intersection of pre-fixed relations, which is the least fixed point for a monoto
   | _, _, _, .lfp (s := s) terms relations body, _, e, free, bound =>
     let F (S : Set (s.Value M)) : Set (s.Value M) := {x |
       letI := ESO.varLanguage.structure x.relations
-      body.Realize (e.cons S) free (Fin.append bound x.elements)}
+      body.Realize (ScopedEnv.cons S e) free (Fin.append bound x.elements)}
     MixedTuple.realize terms relations (Sum.elim free bound) ∈ sInf {S | F S ⊆ S}
 
 /-- Positive occurrences are monotone under the specified changes of interpretation. -/
@@ -260,7 +247,7 @@ theorem Positive.realize_mono {φ : BoundedFormula α Γ L n} {p : Polarities Γ
     Set (s.Value M) →o Set (s.Value M) where
   toFun S := {x |
     letI := ESO.varLanguage.structure x.relations
-    body.Realize (e.cons S) free (Fin.append bound x.elements)}
+    body.Realize (ScopedEnv.cons S e) free (Fin.append bound x.elements)}
   monotone' S S' hSS' x hx := by
     let _ := ESO.varLanguage.structure x.relations
     exact h.realize_mono (Env.Below.cons (Env.Below.refl p e) hSS') free
@@ -286,7 +273,7 @@ abbrev Sentence (L : Language.{u, v}) :=
 /-- Satisfaction of a closed SO(LFP) formula. -/
 @[expose] def Sentence.Realize {L : Language.{u, v}} (φ : Sentence L) (M : Type w')
     [L.Structure M] : Prop :=
-  φ.val.Realize (M := M) (fun r => nomatch r) default default
+  φ.val.Realize (M := M) ScopedEnv.empty default default
 
 /-- Regard a plain SO sentence as an SO(LFP) sentence. -/
 @[expose] def Sentence.ofSO {L : Language.{u, v}} (φ : SO.Sentence L) : Sentence L :=
