@@ -7,10 +7,10 @@ Authors: Ryan Anderson
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCase5aCode
+public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedDispatchCode
 -- `import all`: runs the private `pairFilterCode` (the filter of the pair records) on its own
 import all CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedOpsCode
-public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCase5aCode
+public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedDispatchCode
 
 /-!
 # Tests for the Word-RAM code of the packed state of the `4n - 9d` refuter
@@ -62,7 +62,11 @@ from `CodeOK`, and Cases 2, 3 and 4 and `.swapAuxIn G` from `Rep`. Module client
 `Stored`, the execution theorems of the state operations at any layout (`exec_dropTrivialEqnCode`,
 `exec_dropEqnCode`, `exec_deleteGateCode`, `exec_deleteEqnCode`, `exec_addPairCode`,
 `exec_swapCode`, `exec_moveAffineCode`), and `exec_substStateCode` and `exec_restrictCode` on the
-image `Stored` of a represented state.
+image `Stored` of a represented state. The step program `stepCode` of `PackedDispatchCode` is run
+for every step choice with arguments within range (every tag, every name and equation name) on
+three states and compared with `pApplyStep`, with the instruction bound `stepTime`, the four kept
+registers and the memory frame; module clients apply `exec_stepCode` from `CodeOK` and
+`Rep.exec_stepCode` from `Rep`.
 -/
 
 set_option linter.hashCommand false
@@ -1322,5 +1326,95 @@ example {n w b N E G p : ℕ} {f : _} {S : Cslib.Circuits.Boolean.AffineDisperse
   exact ⟨y, hy, hI'⟩
 
 end RepClient
+
+/-! ### The step program -/
+
+section Dispatch
+
+open Cslib.Circuits.Boolean.AffineDisperser4n
+
+/-- The tag and the two argument registers of the step `c` (`StepRegs`); the second argument
+register holds junk for a step with one argument. -/
+def tagArgs : StepChoice → ℕ × ℕ × ℕ
+  | .deleteConstantGate J => (0, J, 77)
+  | .deleteDeadGate J => (1, J, 78)
+  | .deleteShortEqn e => (2, e, 79)
+  | .deleteUnitParam x e => (3, x, e)
+  | .moveAffine J => (4, J, 80)
+  | .degeneratePair p => (5, p, 81)
+  | .partnersShareChild p => (6, p, 82)
+  | .pairInSystem p => (7, p, 83)
+  | .andOnPair G p => (8, G, p)
+  | .swapAuxIn G => (9, G, 84)
+  | .pairCreation G => (10, G, 85)
+
+/-- Every step choice with names below `4` and equation names below `3`. -/
+def allChoices : List StepChoice :=
+  (List.range 4).flatMap (fun J => [.deleteConstantGate J, .deleteDeadGate J, .moveAffine J,
+    .degeneratePair J, .partnersShareChild J, .pairInSystem J, .swapAuxIn J, .pairCreation J]) ++
+  (List.range 3).map .deleteShortEqn ++
+  (List.range 4).flatMap (fun x => (List.range 3).map (.deleteUnitParam x)) ++
+  (List.range 4).flatMap fun G => (List.range 4).map (.andOnPair G)
+
+/-- Run `stepCode` with the tag `t` and the arguments of the step `c` on the image of `P` at
+`b = 10` (nonzero junk in every register from `14` on that is not an input) and check the image of
+`pApplyStep 4 3 P c`, the instruction bound `stepTime`, the registers `Reg.base`, `Reg.argN`,
+`Reg.numE`, `Reg.numIn`, and every cell below `b = 10` or from `Z + 11 = 51` on (the end `48` of
+the scratch window of the oracle is below it). -/
+def okDispatchTag (t : ℕ) (P : PackedState) (c : StepChoice) : Bool :=
+  okRun stepCode 50 (fun i => if i = Reg.argA then t
+      else if i = Reg.passVar then (tagArgs c).2.1 else if i = Reg.argQ then (tagArgs c).2.2
+      else opRegs 0 91 92 93 94 95 i) P (stepTime 4 3 2 P.pairs.length c) (pApplyStep 4 3 P c)
+    (!layoutRegs.contains ·) fun a => 10 ≤ a && a < 51
+
+/-- `okDispatchTag` with the tag of the step `c`. -/
+def okDispatch (P : PackedState) (c : StepChoice) : Bool := okDispatchTag (tagArgs c).1 P c
+
+/-- The states of the sweep of the step program: `P₃` (an auxiliary name with a nonzero
+representation, one pair record), a state with four pair records where every name is a
+parameter and a gate, and a state on which Case 4 changes the state. -/
+def dispatchStates : List PackedState :=
+  [P₃, { P₂ with params := 0b1111, gates := 0b1111 }, { P₆ with gates := 4 }]
+
+-- the fresh equation name of a move is below `E = 3` on every state
+#guard dispatchStates.all fun P => pFreshEqn 4 3 P < 3
+-- the step program for every step choice (`11` tags, `63` choices) on every state
+#guard dispatchStates.all fun P => allChoices.all fun c => okDispatch P c
+-- for every tag, some step with that tag changes some state of the sweep
+#guard (List.range 11).all fun t => (allChoices.filter fun c => (tagArgs c).1 == t).any fun c =>
+  dispatchStates.any fun P => pApplyStep 4 3 P c != P
+-- the last alternative: a tag above `10` runs pair creation
+#guard [11, 500].all fun t => (List.range 4).all fun G => okDispatchTag t P₃ (.pairCreation G)
+/-- Module client: one step from the width-free bounds, within `stepTimeBound` at the largest
+number `N` of pair records. -/
+example {w b N E n : ℕ} {P : PackedState} {c : StepChoice} (x : Data 32)
+    (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
+    (hn : x.regs Reg.numIn = n) (hr : StepRegs x.regs c) (hc : StepArgsOK N E P c)
+    (hw : N + 2 ≤ w) (haddr : Fits w (Layout.top ⟨b, N, E, n⟩ + E + N + 11))
+    (hI : Stored ⟨b, N, E, n⟩ P x.mem)
+    (hP : CodeOK N E n P) (hk : P.pairs.length ≤ N) :
+    ∃ y, ExecWithin w stepCode x y (stepTimeBound N E n N) ∧
+      Stored ⟨b, N, E, n⟩ (pApplyStep N E P c) y.mem ∧ y.regs Reg.base = b := by
+  obtain ⟨y, hy, hI', hb', -⟩ := exec_stepCode x hb hN hE hn hr hc hw (haddr.of_le (by omega))
+    (haddr.of_le (by omega)) hI hP hk
+  exact ⟨y, hy.mono ((stepTime_le N E n _ c).trans (stepTimeBound_mono N E n hk)), hI', hb'⟩
+
+/-- Module client: one step of the refuter on the image of a represented state; the tag and
+argument registers of a two-argument step are those of `StepRegs`. -/
+example {n w b N E G p : ℕ} {f : _}
+    {S : Cslib.Circuits.Boolean.AffineDisperser4n.State n} {P : PackedState} (x : Data 32)
+    (hR : Rep N E P S) (hS : S.Valid f) (hch : chooseStep? S = some (.andOnPair G p))
+    (hfresh : S.freshEqn < E) (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N)
+    (hE : x.regs Reg.numE = E) (hn : x.regs Reg.numIn = n) (ht : x.regs Reg.argA = 8)
+    (hG : x.regs Reg.passVar = G) (hp : x.regs Reg.argQ = p) (hw : N + 2 ≤ w)
+    (haddr : Fits w (Layout.top ⟨b, N, E, n⟩ + E + N + 1))
+    (hspill : Fits w (Layout.top ⟨b, N, E, n⟩ + 11)) (hI : Stored ⟨b, N, E, n⟩ P x.mem) :
+    ∃ y P', ExecWithin w stepCode x y (andOnPairTime N E n P.pairs.length + 29) ∧
+      Stored ⟨b, N, E, n⟩ P' y.mem ∧ Rep N E P' (applyStep S (.andOnPair G p)) := by
+  obtain ⟨y, P', hy, hI', hR', -⟩ := hR.exec_stepCode x hS hch hfresh hb hN hE hn ⟨ht, hG, hp⟩
+    hw haddr hspill hI
+  exact ⟨y, P', hy, hI', hR'⟩
+
+end Dispatch
 
 end CslibFrontierTests.Refuter4nPackedCode

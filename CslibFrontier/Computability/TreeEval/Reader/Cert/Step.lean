@@ -50,7 +50,7 @@ def regLen (x : Tuple) : ℕ :=
   (x.regs.get 0).length + (x.regs.get 1).length + (x.regs.get 2).length + x.ctl.acc.length
 
 /-- The encoding of the inputs of a step. -/
-abbrev encStepInT : Tuple × Bool ↪ List Bool := encPair encTuple encBool
+abbrev encStepInT : Tuple × Bool ↪ List Bool := encProd encTuple encBool
 
 /-- **The space budget of a step**, on the tuple and the bit read. -/
 def stepBudget (y : Tuple × Bool) : ℕ :=
@@ -177,7 +177,7 @@ private theorem mkFrame_inSpace {β : Type} {encIn : β ↪ List Bool} {Bs : β 
 section Branches
 
 /-- The encoding of the results of a step. -/
-abbrev encStepOut : Tuple × List Bool ↪ List Bool := encPair encTuple encBits
+abbrev encStepOut : Tuple × List Bool ↪ List Bool := encProd encTuple encBits
 
 private theorem out_inSpace {T : Tuple × Bool → Tuple}
     (hT : ComputableInSpace T encStepInT encTuple stepBudget) :
@@ -232,7 +232,7 @@ private theorem hReplicate :
       (encList encNat) stepBudget := by
   refine budget_comp replicate (budget_prod ell_inSpace (hConstNat 0)) (.const_mul 64 ?_)
   exact mul_le_stepBudget (fun y => by dsimp only; omega) fun y => by
-    simp only [length_encPair]; have : (encNat 0).length = 0 := rfl; omega
+    simp only [length_encProd]; have : (encNat 0).length = 0 := rfl; omega
 
 /-- The search for the prime. -/
 private theorem branch2_inSpace :

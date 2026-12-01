@@ -82,7 +82,7 @@ theorem generated_consumer : ComputableInLogSpace
       cases x with
       | nil => decide
       | cons b xs => cases b <;> norm_num [cut, encNat_apply]
-    simp only [data, encData_apply, encDataFields, length_encPair, encBits_apply]
+    simp only [data, encData_apply, encDataFields, length_encProd, encBits_apply]
     nlinarith
   · intro x
     change (word x (cut x) (suffix x)).length ≤ _
@@ -95,7 +95,7 @@ theorem generated_consumer : ComputableInLogSpace
 /-- A satisfiable local-query instance: the first bit is retained and the last bit strictly
 falls. The caller encoding is the ordinary pair encoding, with no artificial padding. -/
 theorem local_client : ComputableInLogSpace
-    (fun p : Bool × Bool => delimit [p.1, false]) (encPair encBool encBool) encBits := by
+    (fun p : Bool × Bool => delimit [p.1, false]) (encProd encBool encBool) encBits := by
   apply consume_localQuery
     (x := fun p : Bool × Bool => [p.1, true]) (cut := fun _ => 1)
     (ComputableInLogSpace.of_finite _) (ComputableInLogSpace.of_finite _)

@@ -5,6 +5,7 @@ import argparse
 from contextlib import closing
 import gzip
 import html
+from html.parser import HTMLParser
 import json
 from pathlib import Path
 import posixpath
@@ -91,36 +92,15 @@ GENERATED_RECURSOR_SUFFIXES = frozenset({
     "noConfusionType",
 })
 HREF_RE = re.compile(r'href="([^"]*)"')
-TAG_HREF_RE = re.compile(r'<(?!base\b)[a-zA-Z][^>]*?\bhref="([^"]*)"', re.IGNORECASE)
-TAG_SRC_RE = re.compile(
-    r'<(?:script|img|iframe|source|video|audio)\b[^>]*?(?<![\w.-])src=(?:"([^"]*)"|\'([^\']*)\')',
+INLINE_FORM_ACTION_VALUE_RE = re.compile(
+    r'\bform\.action\s*=\s*(?:"([^"]*)"|\'([^\']*)\')(?![ \t]*\+)',
     re.IGNORECASE,
 )
-FORM_ACTION_RE = re.compile(
-    r'<form\b[^>]*?(?<![\w.-])action=(?:"([^"]*)"|\'([^\']*)\')',
-    re.IGNORECASE,
-)
-INLINE_FORM_ACTION_RE = re.compile(
-    r'<[a-zA-Z][^>]*?\bform\.action\s*=\s*(?:"([^"]*)"|\'([^\']*)\')(?![ \t]*\+)',
-    re.IGNORECASE,
-)
+ASSET_SRC_TAGS = frozenset({"script", "img", "iframe", "source", "video", "audio"})
 REL_URL_ATTR_RE = re.compile(r'\b(href|src)="([^"]*)"')
-BASE_HREF_RE = re.compile(r'<base\b[^>]*?\bhref="([^"]*)"', re.IGNORECASE)
 NON_MARKUP_RE = re.compile(
     r'<!--.*?-->|<(script|style)\b[^>]*>.*?</\1>',
     re.IGNORECASE | re.DOTALL,
-)
-MARKUP_WITH_SCRIPT_TAGS_RE = re.compile(
-    r'<!--.*?-->|(<script\b[^>]*>).*?</script>|<style\b[^>]*>.*?</style>',
-    re.IGNORECASE | re.DOTALL,
-)
-TAG_ID_ATTR_RE = re.compile(
-    r'<[a-zA-Z][^>]*?(?<![\w.-])id=(?:"([^"]*)"|\'([^\']*)\')',
-    re.IGNORECASE,
-)
-A_NAME_ATTR_RE = re.compile(
-    r'<a\b[^>]*?(?<![\w.-])name=(?:"([^"]*)"|\'([^\']*)\')',
-    re.IGNORECASE,
 )
 EMPTY_INSTANCES_FOR_RE = re.compile(
     r'<details id="instances-for-list-([^"]*)" class="instances-for-list">'
@@ -354,23 +334,68 @@ def checkpoint_cache():
         checkpoint_wal(db)
 
 
-def strip_non_markup(text):
-    return NON_MARKUP_RE.sub("", text)
+class _HTMLPageScanner(HTMLParser):
+    """Single-pass HTML attribute collector handling quoted `>` (e.g. SICI DOIs in `title`)."""
+
+    # Treat raw/RCDATA elements uniformly across Python 3.11–3.13 so tags inside them are ignored.
+    CDATA_CONTENT_ELEMENTS = (
+        "script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes",
+    )
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.anchors = set()
+        self.hrefs = []
+        self.srcs = []
+        self.actions = []
+        self.inline_actions = []
+        self.base_href = None
+        self._in_head = True
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "body":
+            self._in_head = False
+        for key, value in attrs:
+            if value is None:
+                continue
+            if (key == "id" and tag not in ("script", "style")) or (tag == "a" and key == "name"):
+                self.anchors.add(value)
+            elif key == "href":
+                if tag == "base":
+                    if self._in_head and self.base_href is None:
+                        self.base_href = value
+                else:
+                    self.hrefs.append(value)
+            elif key == "src" and tag in ASSET_SRC_TAGS:
+                self.srcs.append(value)
+            elif key == "action" and tag == "form":
+                self.actions.append(value)
+            elif key.startswith("on") and "form.action" in value:
+                for match in INLINE_FORM_ACTION_VALUE_RE.finditer(value):
+                    self.inline_actions.append(
+                        match.group(1) if match.group(1) is not None else match.group(2)
+                    )
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+
+    def handle_endtag(self, tag):
+        if tag == "head":
+            self._in_head = False
 
 
-def strip_non_markup_keep_script_tags(text):
-    return MARKUP_WITH_SCRIPT_TAGS_RE.sub(lambda m: m.group(1) or "", text)
+def _scan_html_page(text):
+    scanner = _HTMLPageScanner()
+    scanner.feed(text)
+    scanner.close()
+    return scanner
 
 
-def effective_page_dir(rel_page, markup):
-    """Return the directory against which browsers resolve relative links on `rel_page`."""
+def _resolve_base_dir(rel_page, base_href):
     page_dir = posixpath.dirname(rel_page)
-    head_end = markup.lower().find("</head>")
-    head = markup[:head_end] if head_end != -1 else markup[:4096]
-    base_match = BASE_HREF_RE.search(head)
-    if base_match is None:
+    if base_href is None:
         return page_dir
-    split = urlsplit(html.unescape(base_match.group(1)))
+    split = urlsplit(base_href)
     if split.scheme or split.netloc or not split.path:
         return page_dir
     raw_base = unquote(split.path)
@@ -382,6 +407,19 @@ def effective_page_dir(rel_page, markup):
     else:
         norm = posixpath.normpath(posixpath.dirname(joined))
     return "" if norm == "." else norm
+
+
+def strip_non_markup(text):
+    return NON_MARKUP_RE.sub("", text)
+
+
+def effective_page_dir(rel_page, markup):
+    """Return the directory against which browsers resolve relative links on `rel_page`."""
+    head_end = markup.lower().find("</head>")
+    head = markup[:head_end] if head_end != -1 else markup[:4096]
+    if "<base" not in head.lower():
+        return posixpath.dirname(rel_page)
+    return _resolve_base_dir(rel_page, _scan_html_page(head).base_href)
 
 
 def resolve_relative_href(rel_page, href, base_dir=None):
@@ -460,21 +498,10 @@ def is_local_doc_module_relpath(norm):
     return top in LOCAL_DOC_ROOTS
 
 
-def quoted_match_value(match):
-    return match.group(1) if match.group(1) is not None else match.group(2)
-
-
-def extract_markup_anchors(markup):
-    anchors = {html.unescape(quoted_match_value(m)) for m in TAG_ID_ATTR_RE.finditer(markup)}
-    if "name=" in markup or "NAME=" in markup:
-        anchors.update(html.unescape(quoted_match_value(m)) for m in A_NAME_ATTR_RE.finditer(markup))
-    return anchors
-
-
 def page_anchors(page_path, cache=None):
     if cache is not None and page_path in cache:
         return cache[page_path]
-    anchors = extract_markup_anchors(strip_non_markup(page_path.read_text()))
+    anchors = _scan_html_page(page_path.read_text()).anchors
     if cache is not None:
         cache[page_path] = anchors
     return anchors
@@ -1190,14 +1217,14 @@ def check_internal_links(docs):
     for page in pages:
         rel_page = page.relative_to(docs).as_posix()
         page_resolved = page.resolve()
-        raw_text = page.read_text()
-        markup = strip_non_markup(raw_text)
-        base_dir = effective_page_dir(rel_page, markup)
+        scanned = _scan_html_page(page.read_text())
+        anchor_cache[page_resolved] = scanned.anchors
+        base_dir = _resolve_base_dir(rel_page, scanned.base_href)
 
-        def check_target(raw_value, label, *, check_fragment=False):
-            unescaped = html.unescape(raw_value).strip()
+        def check_target(value, label, *, check_fragment=False):
+            cleaned = value.strip()
             resolved = resolve_site_target(
-                rel_page, unescaped, base_dir, site_path_root,
+                rel_page, cleaned, base_dir, site_path_root,
                 allow_fragment_only=check_fragment,
             )
             if resolved is None:
@@ -1216,13 +1243,7 @@ def check_internal_links(docs):
                 or (anchor.isascii() and anchor.lower() == "top")
             ):
                 return
-            anchors = anchor_cache.get(target)
-            if anchors is None:
-                if target == page_resolved:
-                    anchors = extract_markup_anchors(markup)
-                    anchor_cache[target] = anchors
-                else:
-                    anchors = page_anchors(target, anchor_cache)
+            anchors = page_anchors(target, anchor_cache)
             if anchor not in anchors and fragment not in anchors:
                 target_rel = target.relative_to(docs_root).as_posix()
                 parent, _, suffix = anchor.rpartition(".")
@@ -1234,26 +1255,22 @@ def check_internal_links(docs):
                 ):
                     raise ValueError(f"Broken internal anchor in {rel_page}: {norm}#{anchor}")
 
-        for raw in TAG_HREF_RE.findall(markup):
-            unescaped = html.unescape(raw).strip()
-            if unescaped.startswith(MATHLIB_DOCS_URL):
+        for href in scanned.hrefs:
+            cleaned = href.strip()
+            if cleaned.startswith(MATHLIB_DOCS_URL):
                 verify_external_doc_target(
-                    unescaped[len(MATHLIB_DOCS_URL):],
+                    cleaned[len(MATHLIB_DOCS_URL):],
                     external_targets, context_page=rel_page,
                 )
                 continue
-            check_target(raw, "link", check_fragment=True)
+            check_target(href, "link", check_fragment=True)
 
-        if "action=" in markup or "ACTION=" in markup:
-            for match in FORM_ACTION_RE.finditer(markup):
-                check_target(quoted_match_value(match), "form action")
-        if "form.action" in markup:
-            for match in INLINE_FORM_ACTION_RE.finditer(markup):
-                check_target(quoted_match_value(match), "form action")
-        if "src=" in raw_text or "SRC=" in raw_text:
-            markup_with_scripts = strip_non_markup_keep_script_tags(raw_text)
-            for match in TAG_SRC_RE.finditer(markup_with_scripts):
-                check_target(quoted_match_value(match), "asset")
+        for action in scanned.actions:
+            check_target(action, "form action")
+        for action in scanned.inline_actions:
+            check_target(action, "form action")
+        for src in scanned.srcs:
+            check_target(src, "asset")
 
 
 def check_module_inventory(names, expected, label):
@@ -1328,17 +1345,16 @@ def check_guide_links():
     docs = ROOT / "docbuild/.lake/build/doc"
     pages = sorted((ROOT / "guide/.lake/build/site/html-multi").rglob("*.html"))
     require(pages, "Missing guide output")
-    local_link_re = re.compile(r'<[a-zA-Z][^>]*?\bhref="' + re.escape(API_DOCS_URL) + r'([^"]*)"')
-    external_link_re = re.compile(
-        r'<[a-zA-Z][^>]*?\bhref="' + re.escape(MATHLIB_DOCS_URL) + r'([^"]*)"'
-    )
     anchors = {}
     local_links = set()
     external_links = set()
     for page in pages:
-        markup = strip_non_markup(page.read_text())
-        local_links.update(html.unescape(target) for target in local_link_re.findall(markup))
-        external_links.update(html.unescape(target) for target in external_link_re.findall(markup))
+        for href in _scan_html_page(page.read_text()).hrefs:
+            cleaned = href.strip()
+            if cleaned.startswith(API_DOCS_URL):
+                local_links.add(cleaned[len(API_DOCS_URL):])
+            elif cleaned.startswith(MATHLIB_DOCS_URL):
+                external_links.add(cleaned[len(MATHLIB_DOCS_URL):])
     for target in sorted(local_links):
         path, _, fragment = split_href_target(target)
         rel_path = unquote(path) or "index.html"
@@ -1347,10 +1363,7 @@ def check_guide_links():
         require(file is not None and file.is_file(),
                 f"Guide links to a missing documentation page: {path}")
         if fragment:
-            if file not in anchors:
-                ids = re.findall(r'id="([^"]*)"', file.read_text())
-                anchors[file] = {html.unescape(i) for i in ids}
-            require(unquote(fragment) in anchors[file],
+            require(unquote(fragment) in page_anchors(file, anchors),
                     f"Guide links to a missing documentation anchor: {target}")
     external_targets = load_external_targets(docs)
     for target in sorted(external_links):

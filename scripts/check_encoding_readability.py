@@ -7,10 +7,10 @@ Usage: python3 scripts/check_encoding_readability.py
            [--update-baseline [--allow-increase]] [--summary [N]] [--root DIR] [--baseline FILE]
 
 This checks rules 1 and 3 of "Encodings in statements" in AGENTS.md. A *compound encoding* is an
-application of one of the generic combinators `encPair`, `encList`, `encOption`, `encSum`,
+application of one of the generic combinators `encProd`, `encList`, `encOption`, `encSum`,
 `encSigma`, `encDelimited`, `encPi` or `encDPi` (`COMBINATORS`) with an application of one of them
-as an argument, such as `encPair encS (encOption encBool)`. `encPair encNat encNat` is not compound, and
-neither is `encPair encNat (encCSP (encOption e) encNat)`, whose inner combinator is an argument of
+as an argument, such as `encProd encS (encOption encBool)`. `encProd encNat encNat` is not compound, and
+neither is `encProd encNat (encCSP (encOption e) encNat)`, whose inner combinator is an argument of
 another function. A compound encoding
 that the signatures of three or more public declarations of a module spell out is a violation
 (rule 1): give it a documented, reducible `abbrev` (or use one that already exists with the same
@@ -29,11 +29,11 @@ for a field the structure's parameters and earlier fields, and the names bound i
 signature by `∀`, `∃`, `fun`, `λ`, the big operators, `let`, `have`, `(x : T) → …` and
 `{x | …}`. Each of these is visible from the end of its binder (after the type in `(x : T)`, after
 the value in `let x := v`) to the end of its enclosing brackets, and an inner binder shadows an
-outer one of the same name. So `encPair encS (encOption encBool)` and
-`encPair encT (encOption encBool)` are the same term `encPair ?1 (encOption encBool)` when `encS`
+outer one of the same name. So `encProd encS (encOption encBool)` and
+`encProd encT (encOption encBool)` are the same term `encProd ?1 (encOption encBool)` when `encS`
 and `encT` are local, and `enc.index` is `?1.index` when `enc` is. Everything else is compared
-verbatim: `Turing.encPair` differs from `encPair`. Occurrences inside larger terms count, such as
-the restated input encoding in `fun p => (encPair encS (encOption encBool) p).length`.
+verbatim: `Turing.encProd` differs from `encProd`. Occurrences inside larger terms count, such as
+the restated input encoding in `fun p => (encProd encS (encOption encBool) p).length`.
 
 Only public declarations count: in a `module`, those inside a `public section` or marked `public`,
 and not `private` or `local`. Declarations in a namespace with an `Internal` component, and modules

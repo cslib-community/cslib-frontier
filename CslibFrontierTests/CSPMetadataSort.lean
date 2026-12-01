@@ -210,7 +210,7 @@ example (I : State Unit) (ks : List ℕ) :
 
 -- Encoding layout and generated projection certificates are used through ordinary imports.
 example (r : Result) : encResult r =
-    encPair (encList encNat) (encList encNat) (r.sortedKeys,r.requests) := by rfl
+    encProd (encList encNat) (encList encNat) (r.sortedKeys,r.requests) := by rfl
 
 example : ComputableInPolyTime Result.sortedKeys encResult (encList encNat) := by fun_prop
 
@@ -218,14 +218,14 @@ example : ComputableInPolyTime Result.sortedKeys encResult (encList encNat) := b
 theorem computableInPolyTime_anyRel {Rel : Type} {ar : Rel → ℕ} {sem : Rel → List Bool → Bool}
     (g : PPGadget ar sem cross) (w : GadgetWitness g) (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (fun p : State Rel × List ℕ => sortBoundaryMetadata g w p.1 p.2)
-      (encPair (encState encRel) (encList encNat)) (encState encRel) :=
+      (encProd (encState encRel) (encList encNat)) (encState encRel) :=
   computableInPolyTime_sortBoundaryMetadata g w encRel
 
 example {Rel : Type} {ar : Rel → ℕ} {sem : Rel → List Bool → Bool}
     (g : PPGadget ar sem cross) (w : GadgetWitness g) (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime
       (fun p : State Rel × List ℕ => (sortBoundaryMetadata g w p.1 p.2).ports)
-      (encPair (encState encRel) (encList encNat)) (encList encNat) :=
+      (encProd (encState encRel) (encList encNat)) (encList encNat) :=
   encState_ports_polyTime encRel (computableInPolyTime_sortBoundaryMetadata g w encRel)
 
 end CslibFrontierTests.CSPMetadataSort

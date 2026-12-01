@@ -211,9 +211,9 @@ private abbrev ModEvalArgs : Type :=
   ℕ × ℕ × List (Op × List ℕ) × List ℕ × List ℕ × List ℕ × List ℕ
 
 private abbrev encModEvalArgs : ModEvalArgs ↪ List Bool :=
-  encPair encNat (encPair encNat (encPair (encList encGate)
-    (encPair (encList encNat) (encPair (encList encNat)
-      (encPair (encList encNat) (encList encNat))))))
+  encProd encNat (encProd encNat (encProd (encList encGate)
+    (encProd (encList encNat) (encProd (encList encNat)
+      (encProd (encList encNat) (encList encNat))))))
 
 example :
     ComputableInPolyTime
@@ -222,27 +222,27 @@ example :
       encModEvalArgs encNat := by
   have hp : ComputableInPolyTime (fun a : ModEvalArgs => a.1) encModEvalArgs encNat := fst _ _
   have hr1 : ComputableInPolyTime (fun a : ModEvalArgs => a.2) encModEvalArgs
-      (encPair encNat (encPair (encList encGate)
-        (encPair (encList encNat) (encPair (encList encNat)
-          (encPair (encList encNat) (encList encNat)))))) := snd _ _
+      (encProd encNat (encProd (encList encGate)
+        (encProd (encList encNat) (encProd (encList encNat)
+          (encProd (encList encNat) (encList encNat)))))) := snd _ _
   have hQ : ComputableInPolyTime (fun a : ModEvalArgs => a.2.1) encModEvalArgs encNat :=
     (fst _ _).comp hr1
   have hr2 : ComputableInPolyTime (fun a : ModEvalArgs => a.2.2) encModEvalArgs
-      (encPair (encList encGate) (encPair (encList encNat) (encPair (encList encNat)
-        (encPair (encList encNat) (encList encNat))))) := (snd _ _).comp hr1
+      (encProd (encList encGate) (encProd (encList encNat) (encProd (encList encNat)
+        (encProd (encList encNat) (encList encNat))))) := (snd _ _).comp hr1
   have hgates : ComputableInPolyTime (fun a : ModEvalArgs => a.2.2.1)
       encModEvalArgs (encList encGate) := (fst _ _).comp hr2
   have hr3 : ComputableInPolyTime (fun a : ModEvalArgs => a.2.2.2) encModEvalArgs
-      (encPair (encList encNat) (encPair (encList encNat)
-        (encPair (encList encNat) (encList encNat)))) := (snd _ _).comp hr2
+      (encProd (encList encNat) (encProd (encList encNat)
+        (encProd (encList encNat) (encList encNat)))) := (snd _ _).comp hr2
   have hrVec : ComputableInPolyTime (fun a : ModEvalArgs => a.2.2.2.1)
       encModEvalArgs (encList encNat) := (fst _ _).comp hr3
   have hr4 : ComputableInPolyTime (fun a : ModEvalArgs => a.2.2.2.2) encModEvalArgs
-      (encPair (encList encNat) (encPair (encList encNat) (encList encNat))) := (snd _ _).comp hr3
+      (encProd (encList encNat) (encProd (encList encNat) (encList encNat))) := (snd _ _).comp hr3
   have hz : ComputableInPolyTime (fun a : ModEvalArgs => a.2.2.2.2.1)
       encModEvalArgs (encList encNat) := (fst _ _).comp hr4
   have hr5 : ComputableInPolyTime (fun a : ModEvalArgs => a.2.2.2.2.2) encModEvalArgs
-      (encPair (encList encNat) (encList encNat)) := (snd _ _).comp hr4
+      (encProd (encList encNat) (encList encNat)) := (snd _ _).comp hr4
   have hsign : ComputableInPolyTime (fun a : ModEvalArgs => a.2.2.2.2.2.1)
       encModEvalArgs (encList encNat) := (fst _ _).comp hr5
   have hlit : ComputableInPolyTime (fun a : ModEvalArgs => a.2.2.2.2.2.2)

@@ -11,7 +11,7 @@ import CslibFrontier.Tactic.PPT
 /-!
 # Tests for stateless tree signatures
 
-A toy indexed scheme `echo` whose signature on `(u, msg)` is the word `encPair encUnary encBits
+A toy indexed scheme `echo` whose signature on `(u, msg)` is the word `encProd encUnary encBits
 (u, msg)` itself, with empty keys: insecure, but deterministic, so its seeded algorithms are
 concrete. The tree scheme over `echo` with all-`false` coins, depth `n + 1`, is run at `n = 2` on
 the leaf `[true, false, true]`: the signature has two certificates and verifies; a message, leaf
@@ -27,15 +27,15 @@ open Cslib Cslib.Crypto Cslib.Crypto.TreeSignature Cslib.Probability Turing.Mult
 noncomputable def echo : IndexedSignatureScheme where
   capacity _ := 2
   keyGen _ := pure ([], [])
-  sign _ u msg := pure (encPair encUnary encBits (u, msg))
-  verify _ u msg sig := sig == encPair encUnary encBits (u, msg)
+  sign _ u msg := pure (encProd encUnary encBits (u, msg))
+  verify _ u msg sig := sig == encProd encUnary encBits (u, msg)
   capacity_polyTime := ComputableInPolyTime.const _
   keyGen_ppt := (ComputableInPolyTime.const _).isPPTOn
   sign_ppt := by
-    exact (ComputableInPolyTime.snd encBits (encPair encUnary encBits)).encoding_comp.isPPTOn
+    exact (ComputableInPolyTime.snd encBits (encProd encUnary encBits)).encoding_comp.isPPTOn
   verify_polyTime := by
     have hp := ComputableInPolyTime.id'
-      (encIn := encPair encBits encIndexedSignedMessage)
+      (encIn := encProd encBits encIndexedSignedMessage)
     exact hp.snd'.snd'.snd'.beq (hp.snd'.fst'.prod hp.snd'.snd'.fst').encoding_comp
   verify_sign _ _ _ _ _ _ sig hsig := by
     simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsig
@@ -45,7 +45,7 @@ noncomputable def echo : IndexedSignatureScheme where
 noncomputable def echoSeeded : echo.Seeded where
   keyGenWith _ _ := ([], [])
   keyGenBudget _ := 0
-  signWith _ u msg _ := encPair encUnary encBits (u, msg)
+  signWith _ u msg _ := encProd encUnary encBits (u, msg)
   signBudget _ _ _ := 0
   keyGenWith_polyTime := ComputableInPolyTime.const _
   keyGenBudget_polyTime := ComputableInPolyTime.const _
@@ -65,7 +65,7 @@ def zeroCoins (_ _ : List Bool) (L : ℕ) : List Bool := List.replicate L false
 
 theorem computableInPolyTime_zeroCoins :
     ComputableInPolyTime (fun p : List Bool × List Bool × ℕ => zeroCoins p.1 p.2.1 p.2.2)
-      (encPair encBits (encPair encBits encUnary)) encBits := by
+      (encProd encBits (encProd encBits encUnary)) encBits := by
   unfold zeroCoins
   polytime
 
@@ -81,12 +81,12 @@ def leaf : List Bool := [true, false, true]
 def msg : List Bool := [true, true]
 
 /-- The public key: the parameter and the root's (empty) public key. -/
-def pk : List Bool := encPair encUnary encBits (2, [])
+def pk : List Bool := encProd encUnary encBits (2, [])
 
 -- The certification chain visits the nodes `[true]` and `[true, false]`, each certified by its
 -- parent at the matching index.
 example : (certify echo echoSeeded zeroCoins 2 key [true, false]).certificates =
-    [([], encPair encUnary encBits (1, [])), ([], encPair encUnary encBits (0, []))] := by
+    [([], encProd encUnary encBits (1, [])), ([], encProd encUnary encBits (0, []))] := by
   decide +kernel
 
 -- The honest signature at the leaf verifies.
@@ -106,7 +106,7 @@ example : verify echo (· + 1) pk msg
 
 -- Replaying an internal certificate as the final signature is rejected by the depth check.
 example : verify echo (· + 1) pk []
-    (encodeSignature [true] [] (encPair encUnary encBits (1, []))) = false := by
+    (encodeSignature [true] [] (encProd encUnary encBits (1, []))) = false := by
   decide +kernel
 
 -- Completeness and the packaged scheme, as instances.
@@ -119,7 +119,7 @@ noncomputable example (S : IndexedSignatureScheme) : S.Seeded := S.seeded
 -- Exact word-layout preservation (`rfl`), `Inhabited`, `ext`, and `fun_prop` for `CertState`.
 example (s : CertState) :
     encCertState s =
-      encPair encBits (encPair (encPair encBits encBits) (encList (encPair encBits encBits)))
+      encProd encBits (encProd (encProd encBits encBits) (encList (encProd encBits encBits)))
         (s.node, s.keyPair, s.certificates) :=
   rfl
 

@@ -28,8 +28,8 @@ open ComputableInPolyTime
 private def captured (p : Bool × List Bool) : List (Bool × Bool) :=
   p.2.reverse.map (fun bit => (p.1, bit))
 
-example : ComputableInPolyTime captured (encPair encBool (encList encBool))
-    (encList (encPair encBool encBool)) := by
+example : ComputableInPolyTime captured (encProd encBool (encList encBool))
+    (encList (encProd encBool encBool)) := by
   unfold captured
   apply mapWithInput
   · exact listReverseWithInput (snd _ _)
@@ -44,7 +44,7 @@ example : captured (false, [false, true, true]) =
 private def selected (p : Bool × List Bool) : List Bool :=
   p.2.filter (fun bit => bit == p.1)
 
-example : ComputableInPolyTime selected (encPair encBool encBits) encBits := by
+example : ComputableInPolyTime selected (encProd encBool encBits) encBits := by
   unfold selected
   apply bitsFilterWithInput (snd _ _)
   fun_prop
@@ -52,28 +52,28 @@ example : ComputableInPolyTime selected (encPair encBool encBits) encBits := by
 example : selected (true, [false, true, false, true]) = [true, true] := rfl
 
 example : ComputableInPolyTime
-    (fun p : Bool × List Bool => p.2.count p.1) (encPair encBool encBits) encUnary := by
+    (fun p : Bool × List Bool => p.2.count p.1) (encProd encBool encBits) encUnary := by
   exact bitsCountWithInput (snd _ _) (fst _ _)
 
 example : ComputableInPolyTime
-    (fun p : List Bool × ℕ => p.1.getD p.2 false) (encPair encBits encNat) encBool := by
+    (fun p : List Bool × ℕ => p.1.getD p.2 false) (encProd encBits encNat) encBool := by
   exact listGetD_binary false (fst _ _) (snd _ _)
 
 example : ([true, false, true] : List Bool).getD (2 ^ 100) false = false := by decide
 
 example : ComputableInPolyTime
     (fun p : ℕ × List Bool => Cslib.BitString.boundedBinaryValue p.1 p.2)
-    (encPair encUnary encBits) encUnary := by
+    (encProd encUnary encBits) encUnary := by
   exact bitsBoundedBinaryValueWithInput (fst _ _) (snd _ _)
 
 example : Cslib.BitString.boundedBinaryValue 2 [true, false, true] = 2 := by decide
 
 example : ∃ t s : ℕ → ℕ, Cslib.PolynomiallyBounded t ∧ Cslib.PolynomiallyBounded s ∧
-    ComputableInTimeAndSpace selected (encPair encBool encBits) encBits
-      (fun p => t (encPair encBool encBits p).length)
-      (fun p => s (encPair encBool encBits p).length +
-        ((encPair encBool encBits p).length + 1) ^ 7) := by
-  have hc : ComputableInPolyTime selected (encPair encBool encBits) encBits := by
+    ComputableInTimeAndSpace selected (encProd encBool encBits) encBits
+      (fun p => t (encProd encBool encBits p).length)
+      (fun p => s (encProd encBool encBits p).length +
+        ((encProd encBool encBits p).length + 1) ^ 7) := by
+  have hc : ComputableInPolyTime selected (encProd encBool encBits) encBits := by
     unfold selected
     apply bitsFilterWithInput (snd _ _)
     fun_prop

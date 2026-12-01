@@ -12,6 +12,7 @@ public import Mathlib.Algebra.MvPolynomial.Degrees
 import CslibFrontier.Computability.PCP.ColoringPolynomial
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fin.VecNotation
+import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.Logic.Embedding.Set
 import Mathlib.Tactic.FinCases
 
@@ -45,7 +46,9 @@ local predicate is the vertex's color, followed by its zero and one successors. 
 polynomial uses the eighteen queried values and the address. Its last-variable degree
 is at most the size of the evaluation subspace minus one. Its query degrees depend
 only on the alphabet size. The affine query maps have nonzero slopes, so each is
-a permutation of the field. An encoded construction and a proximity bound remain part of #8457. -/
+a permutation of the field. An accepted coloring exists exactly when there is a univariate
+labeling polynomial of degree below the vertex count satisfying the constraints.
+An encoded construction and a proximity bound remain part of #8457. -/
 theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
     [Fact (Irreducible p)] [Fact (Irreducible q)] {A : Type*} [Fintype A]
     (alphabet : A ↪ AdjoinRoot q) (g : (AdjoinRoot p)ˣ)
@@ -57,17 +60,22 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
     let embed := wrappedDeBruijnEmbedding q g (k := k)
     let H : Set (AdjoinRoot q) :=
       ↑((degreeLT (ZMod 2) (p.natDegree + k + 2)).map (AdjoinRoot.mkₐ q).toLinearMap)
+    let valid (color : V → A) (v : V) :=
+      accepts v ![color v, color (wrappedDeBruijnWordStep 0 v.1, v.2 + 1),
+        color (wrappedDeBruijnWordStep 1 v.1, v.2 + 1)]
     ∃ scale offset : Fin 18 → AdjoinRoot q, ∃ constraint : MvPolynomial (Fin 19) (AdjoinRoot q),
       (∀ i, scale i ≠ 0) ∧
       constraint.degreeOf (Fin.last 18) ≤ Fintype.card (V ⊕ V) - 1 ∧
       (∀ i : Fin 18, constraint.degreeOf i.castSucc ≤ max (3 * (Fintype.card A - 1))
         (Fintype.card A)) ∧
-      ∀ f : AdjoinRoot q → AdjoinRoot q,
-        (∀ x ∈ H, MvPolynomial.eval
-          (Fin.snoc (fun i => f (scale i * x + offset i)) x) constraint = 0) ↔
-          ∃ color : V → A, ∀ v, f (embed v) = alphabet (color v) ∧
-            accepts v ![color v, color (wrappedDeBruijnWordStep 0 v.1, v.2 + 1),
-              color (wrappedDeBruijnWordStep 1 v.1, v.2 + 1)] := by
+      let vanishes (f : AdjoinRoot q → AdjoinRoot q) :=
+        ∀ x ∈ H, MvPolynomial.eval
+          (Fin.snoc (fun i => f (scale i * x + offset i)) x) constraint = 0
+      (∀ f, vanishes f ↔ ∃ color : V → A, ∀ v,
+        f (embed v) = alphabet (color v) ∧ valid color v) ∧
+      ((∃ witness : (AdjoinRoot q)[X],
+        witness.degree < Fintype.card V ∧ vanishes witness.eval) ↔
+        ∃ color : V → A, ∀ v, valid color v) := by
   classical
   dsimp only
   let V := (Fin (k + 1) → ZMod 2) × Fin (orderOf g + 1)
@@ -124,14 +132,27 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
       ↑((degreeLT (ZMod 2) (p.natDegree + k + 2)).map (AdjoinRoot.mkₐ q).toLinearMap) := by
     change Set.range (Function.Embedding.sumSet hdisjoint ∘ copies) = _
     rw [EquivLike.range_comp, Function.Embedding.sumSet_range, hdomain]
-  refine ⟨scale, offset, constraint, hscale, hlast, hquery, fun f => ?_⟩
-  rw [← hrange, Set.forall_mem_range]
+  refine ⟨scale, offset, constraint, hscale, hlast, hquery, ?_⟩
+  rw [← hrange]
+  simp only [Set.forall_mem_range]
   have htuple (color : V → A) (v : V) :
       color ∘ neighbor v = ![color v, color (successor v 0), color (successor v 1)] := by
     funext i
     fin_cases i <;> rfl
-  have h := hvanish f
-  simp only [hinl, htuple] at h
-  simpa only [Function.comp_def, query, e, successor] using h
+  simp only [hinl, htuple] at hvanish
+  simp only [Function.comp_def, query, e, successor] at hvanish
+  refine ⟨hvanish, ?_⟩
+  constructor
+  · rintro ⟨witness, -, hwitness⟩
+    obtain ⟨color, hcolor⟩ := (hvanish witness.eval).mp hwitness
+    exact ⟨color, fun v => (hcolor v).2⟩
+  · rintro ⟨color, hcolor⟩
+    let values := alphabet ∘ color
+    let witness := Lagrange.interpolate Finset.univ e values
+    have hdegree : witness.degree < Fintype.card V := by
+      simpa only [witness, Finset.card_univ] using
+        Lagrange.degree_interpolate_lt values (s := Finset.univ) he.injOn
+    refine ⟨witness, hdegree, (hvanish witness.eval).mpr ⟨color, fun v => ⟨?_, hcolor v⟩⟩⟩
+    exact Lagrange.eval_interpolate_at_node values he.injOn (Finset.mem_univ v)
 
 end Cslib.PCP

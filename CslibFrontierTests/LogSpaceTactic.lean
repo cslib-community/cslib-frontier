@@ -16,13 +16,13 @@ open Turing.MultiTapeTM
 
 -- Existing compositional coverage remains available.
 example : ComputableInLogSpace (fun p : List Bool × List Bool => p.2 ++ p.1)
-    (encPair encBits encBits) encBits := by
+    (encProd encBits encBits) encBits := by
   logspace
 
 -- The constant bound selects a recipe which fun_prop alone does not provide.
 example {α : Type} {enc : α ↪ List Bool} {r : α → ℕ} {f : α × ℕ → Bool}
     (k : ℕ) (hr : ComputableInLogSpace r enc encUnary) (hk : ∀ a, r a ≤ k)
-    (hf : ComputableInLogSpace f (encPair enc encUnary) encBool) :
+    (hf : ComputableInLogSpace f (encProd enc encUnary) encBool) :
     ComputableInLogSpace (fun a => (List.range (r a)).map fun i => f (a, i)) enc encBits := by
   fail_if_success fun_prop
   logspace
@@ -31,7 +31,7 @@ example {α : Type} {enc : α ↪ List Bool} {r : α → ℕ} {f : α × ℕ →
 example {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {r : α → ℕ} {q : α × ℕ → β} {f : β → Bool} (k : ℕ)
     (hr : ComputableInLogSpace r encA encUnary) (hk : ∀ a, r a ≤ k)
-    (hq : ComputableInLogSpace q (encPair encA encUnary) encB)
+    (hq : ComputableInLogSpace q (encProd encA encUnary) encB)
     (hf : ComputableInLogSpace f encB encBool) :
     ComputableInLogSpace (fun a => (List.range (r a)).map fun i => f (q (a, i)))
       encA encBits := by
@@ -41,8 +41,8 @@ example {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
 example {α : Type} {enc : α ↪ List Bool} {r : α → ℕ}
     {f : α × ℕ → Bool} {d : α × List Bool → Bool} (k : ℕ)
     (hr : ComputableInLogSpace r enc encUnary) (hk : ∀ a, r a ≤ k)
-    (hf : ComputableInLogSpace f (encPair enc encUnary) encBool)
-    (hd : ComputableInLogSpace d (encPair enc encBits) encBool) :
+    (hf : ComputableInLogSpace f (encProd enc encUnary) encBool)
+    (hd : ComputableInLogSpace d (encProd enc encBits) encBool) :
     ComputableInLogSpace (fun a => d (a, (List.range (r a)).map fun i => f (a, i)))
       enc encBool := by
   logspace
@@ -56,17 +56,17 @@ example : ComputableInLogSpace
 -- A supplied bound is specialized to the argument at which the count is taken, here `p.1`.
 example {α : Type} {enc : α ↪ List Bool} {r : α → ℕ} {f : (α × List Bool) × ℕ → Bool} (k : ℕ)
     (hr : ComputableInLogSpace r enc encUnary) (hk : ∀ a, r a ≤ k)
-    (hf : ComputableInLogSpace f (encPair (encPair enc encBits) encUnary) encBool) :
+    (hf : ComputableInLogSpace f (encProd (encProd enc encBits) encUnary) encBool) :
     ComputableInLogSpace
       (fun p : α × List Bool => (List.range (r p.1)).map fun i => f (p, i))
-      (encPair enc encBits) encBits := by
+      (encProd enc encBits) encBits := by
   logspace
 
 /-- A program definition without a certificate of its own. -/
 def swapAppend (p : List Bool × List Bool) : List Bool := p.2 ++ p.1
 
 -- `logspace [f]` unfolds `f` in the goal before the search; a name must occur at its turn.
-example : ComputableInLogSpace swapAppend (encPair encBits encBits) encBits := by
+example : ComputableInLogSpace swapAppend (encProd encBits encBits) encBits := by
   fail_if_success logspace
   fail_if_success logspace [swapAppend, swapAppend]
   logspace [swapAppend]
@@ -89,7 +89,7 @@ example (R : BundledRoutine) :
 -- A bound varying with the input cannot be used as a constant, even when stated uniformly.
 example {α : Type} {enc : α ↪ List Bool} {r s : α → ℕ} {f : α × ℕ → Bool}
     (_hk : ∀ a, r a ≤ s a) (_hr : ComputableInLogSpace r enc encUnary)
-    (_hf : ComputableInLogSpace f (encPair enc encUnary) encBool)
+    (_hf : ComputableInLogSpace f (encProd enc encUnary) encBool)
     (h : ComputableInLogSpace (fun a => (List.range (r a)).map fun i => f (a, i)) enc encBits) :
     ComputableInLogSpace (fun a => (List.range (r a)).map fun i => f (a, i)) enc encBits := by
   fail_if_success (clear h; logspace)
@@ -99,14 +99,14 @@ example {α : Type} {enc : α ↪ List Bool} {r s : α → ℕ} {f : α × ℕ �
 example {α : Type} {enc : α ↪ List Bool} {r s : α → ℕ} {f : α × ℕ → Bool}
     (k j : ℕ) (_hs : ∀ a, s a ≤ j)
     (hr : ComputableInLogSpace r enc encUnary) (hk : ∀ a, r a ≤ k)
-    (hf : ComputableInLogSpace f (encPair enc encUnary) encBool) :
+    (hf : ComputableInLogSpace f (encProd enc encUnary) encBool) :
     ComputableInLogSpace (fun a => (List.range (r a)).map fun i => f (a, i)) enc encBits := by
   logspace
 
 -- Bounds are essential. Failure leaves the original goal available for an explicit proof.
 example {α : Type} {enc : α ↪ List Bool} {r : α → ℕ} {f : α × ℕ → Bool}
     (_hr : ComputableInLogSpace r enc encUnary)
-    (_hf : ComputableInLogSpace f (encPair enc encUnary) encBool)
+    (_hf : ComputableInLogSpace f (encProd enc encUnary) encBool)
     (h : ComputableInLogSpace (fun a => (List.range (r a)).map fun i => f (a, i)) enc encBits) :
     ComputableInLogSpace (fun a => (List.range (r a)).map fun i => f (a, i)) enc encBits := by
   fail_if_success (clear h; logspace)
@@ -116,7 +116,7 @@ example {α : Type} {enc : α ↪ List Bool} {r : α → ℕ} {f : α × ℕ →
 example {α : Type} {enc : α ↪ List Bool} {indexEncoding : ℕ ↪ List Bool}
     {r : α → ℕ} {f : α × ℕ → Bool} (k : ℕ)
     (_hr : ComputableInLogSpace r enc encUnary) (_hk : ∀ a, r a ≤ k)
-    (_hf : ComputableInLogSpace f (encPair enc indexEncoding) encBool)
+    (_hf : ComputableInLogSpace f (encProd enc indexEncoding) encBool)
     (h : ComputableInLogSpace (fun a => (List.range (r a)).map fun i => f (a, i)) enc encBits) :
     ComputableInLogSpace (fun a => (List.range (r a)).map fun i => f (a, i)) enc encBits := by
   fail_if_success (clear h; logspace)
@@ -131,7 +131,7 @@ example {f : List Bool → Bool} (_hf : ComputableInPolyTime f encBits encBool)
 
 example {f : List Bool → Bool} (hf : ComputableInLogSpace f encBits encBool) :
     ComputableInPolyTime (fun p : List Bool × List Bool => f (p.1 ++ p.2))
-      (encPair encBits encBits) encBool := by
+      (encProd encBits encBits) encBool := by
   fail_if_success logspace
   fun_prop
 

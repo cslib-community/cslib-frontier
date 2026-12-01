@@ -85,7 +85,7 @@ its prefix set reduces to `{n : ℕ | 2 ≤ n}` itself, which is P-selective via
 `WitnessTree.mem_P_of_mem_PSel` on a non-SAT problem. -/
 example : {n : ℕ | 2 ≤ n} ∈ P encUnary := by
   let V : ℕ × List Bool → Bool := fun p => decide (2 ≤ p.2.count true)
-  have hV : ComputableInPolyTime V (encPair encUnary encBits) encBool := by
+  have hV : ComputableInPolyTime V (encProd encUnary encBits) encBool := by
     dsimp only [V]
     fun_prop
   have hmem : ∀ n : ℕ, n ∈ ({n : ℕ | 2 ≤ n} : Set ℕ) ↔
@@ -96,7 +96,7 @@ example : {n : ℕ | 2 ≤ n} ∈ P encUnary := by
   let T : WitnessTree encUnary {n : ℕ | 2 ≤ n} :=
     ⟨id, V, .id', hV, hmem⟩
   have hred :
-      PolyTimeReducible (encPair encUnary encBits) encUnary T.prefixSet {n : ℕ | 2 ≤ n} := by
+      PolyTimeReducible (encProd encUnary encBits) encUnary T.prefixSet {n : ℕ | 2 ≤ n} := by
     refine ⟨fun p => if p.2.length ≤ p.1 then p.2.count true + (p.1 - p.2.length) else 0,
       by fun_prop, fun ⟨n, u⟩ => ?_⟩
     simp only [WitnessTree.prefixSet, T, V, id_eq, decide_eq_true_eq, Set.mem_ofPred_eq]

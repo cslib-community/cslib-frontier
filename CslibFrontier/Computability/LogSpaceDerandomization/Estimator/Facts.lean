@@ -344,14 +344,12 @@ theorem shape_truth (B : HierarchyBase HP) (τ : RowTask P HP) : Shape τ (τ.tr
   have hζ : 0 < p.ζ := one_pos
   have h := shape_of_state p hζ τ (fun σ x => ⟨0, twoSignalTarget τ.frame.terminal
     (side P τ.frame.t) (copyBase P HP) τ.frame.st τ.frame.a (τ.matrix B)
-    (conditionalTableMean (τ.frame.X (copyBase P HP)) (τ.frame.Y (copyBase P HP) τ.frame.t)
-      (prepTrue B τ)) p.ζ σ x⟩) (w := fun _ => trueMult B τ) fun _ => trueMult_mem B τ
+    (secondTrue B τ) p.ζ σ x⟩) (w := fun _ => trueMult B τ) fun _ => trueMult_mem B τ
   convert h using 1
   funext σ x y
   rw [truth_eq p B τ hζ.ne']
   have hr (σ : Environment P 3) (x : ZMod P) := firstRank_target τ.frame (copyBase P HP) HP.K
-    (τ.matrix B) (conditionalTableMean (τ.frame.X (copyBase P HP))
-      (τ.frame.Y (copyBase P HP) τ.frame.t) (prepTrue B τ)) p.ζ σ x
+    (τ.matrix B) (secondTrue B τ) p.ζ σ x
   simp only [hr]
   refine congrArg₂ (· * ·) ?_ ?_
   · rfl

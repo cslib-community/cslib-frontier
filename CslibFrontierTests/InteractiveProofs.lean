@@ -62,7 +62,7 @@ example : ComputableInPolyTime (fun x : GraphIsomorphismInstance => x.second)
 
 example :
     ComputableInPolyTime (fun p : Graph × Graph => (⟨p.1, p.2⟩ : GraphIsomorphismInstance))
-      (encPair encGraph encGraph) encGraphIsomorphism := by
+      (encProd encGraph encGraph) encGraphIsomorphism := by
   fun_prop
 
 example : (default : GraphIsomorphismInstance) = ⟨default, default⟩ := rfl

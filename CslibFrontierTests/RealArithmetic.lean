@@ -333,7 +333,7 @@ example :
 example :
     ComputableInPolySpace (fun p : List Bool × List SignType =>
       formulaWordGateValuesWithSignature p.1 (fun index : Fin p.2.length => p.2[index.val]))
-      (encPair encBits (encList encSign)) encBits :=
+      (encProd encBits (encList encSign)) encBits :=
   formulaWordGateValuesWithSignature_polySpace (ComputableInPolyTime.fst _ _)
     (ComputableInPolyTime.snd _ _)
 
@@ -373,13 +373,13 @@ example : encFormula 1 (Formula.eqZero
   nlinarith [sq_nonneg (x 0)]
 
 -- The language-level two-block criterion retains the quantifier order.
-example : encPair encUnary encBits (1, encFormula 2
+example : encProd encUnary encBits (1, encFormula 2
     (Formula.eqZero (.var 0))) ∈ ExistsForallTheory := by
   rw [encFormula_mem_ExistsForallTheory (r := 1) (s := 1)]
   refine ⟨fun _ => 0, ?_⟩
   simp [Formula.existsForallSolutionSet, Formula.solutionSet, Term.eval, Fin.addCases]
 
-example : encPair encUnary encBits (0, encFormula 1
+example : encProd encUnary encBits (0, encFormula 1
     (Formula.eqZero (.var 0))) ∉ ExistsForallTheory := by
   rw [encFormula_mem_ExistsForallTheory (r := 0) (s := 1)]
   rintro ⟨x, hx⟩
@@ -391,12 +391,12 @@ example : ([] : List Bool) ∉ ExistsForallTheory := by
   have h : existsForallWordDecoder.decode [] = none := by
     rw [PartialDecoder.decode_eq_none_iff]
     rintro ⟨⟨r, matrix⟩, h⟩
-    simp [encPair, delimit] at h
+    simp [encProd, delimit] at h
   rw [mem_ExistsForallTheory_iff_decode, h]
   exact id
 
 -- A canonical frame containing an empty matrix still rejects.
-example : encPair encUnary encBits (0, []) ∉ ExistsForallTheory := by
+example : encProd encUnary encBits (0, []) ∉ ExistsForallTheory := by
   rw [mem_ExistsForallTheory_iff_decode, existsForallWordDecoder.decode_enc]
   simp [existsForallWordMatrix_of_not_valid 0 empty_formula_word_invalid,
     Formula.existsForallSolutionSet, Formula.solutionSet]
@@ -437,7 +437,7 @@ example : delimit [false] ++ encFormula 1 (.eqZero (.var 0)) ∉ ExistsForallThe
   exact id
 
 -- A canonical outer frame does not excuse a trailing bit in the matrix.
-example : encPair encUnary encBits (1, encFormula 1 (.eqZero (.var 0)) ++ [true]) ∉
+example : encProd encUnary encBits (1, encFormula 1 (.eqZero (.var 0)) ++ [true]) ∉
     ExistsForallTheory := by
   have h : validFormulaWord (encFormula 1 (.eqZero (.var 0)) ++ [true]) ≠ true := by
     intro hvalid

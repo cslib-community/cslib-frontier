@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Helpers
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 
 /-!
 # Buffer-Trie Table Views
@@ -22,7 +22,8 @@ show that the final memory represents the updated `BufTrie`. `BufTables` records
 holds in each of the five regions of the trie (two header words, child table, metadata table and
 item table) as plain functions; each write updates exactly one of them by `Function.update`
 (`BufTables.writeHdrNA`, …, `BufTables.writeItems`), and `BufTables.bufTrieMemRep` reads the
-representation of the final trie off the final functions.
+representation of the final trie off the final functions. `bufReadItemPairRtProg_step` is the
+matching read of one item's bucket and local coordinate.
 
 ## Main definitions
 
@@ -34,6 +35,7 @@ representation of the final trie off the final functions.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.BufTables.writeHdrNA`,
   `BufTables.writeHdrIA`, `BufTables.writeChild`, `BufTables.writeMeta`, `BufTables.writeItems`
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.BufTables.bufTrieMemRep`
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.bufReadItemPairRtProg_step`
 -/
 
 public section
@@ -187,6 +189,25 @@ theorem bufTrieMemRep {U V ep : ℕ} {tr : BufTrie}
     exact hit j hj
 
 end BufTables
+
+/-! ## Reading an item's payload -/
+
+/-- `bufReadItemPairRtProg` reads item `id`'s bucket and local coordinate from the item table
+without changing the state. -/
+theorem bufReadItemPairRtProg_step {c U V w n_max base ep id b loc : ℕ} {s : Memory.State}
+    (henv : WhpLargeEnv c U V w n_max w base) (hep : ep = 0 ∨ ep = 1)
+    (hid : id < qEpochWhp n_max)
+    (hb : readPacked (base + brOffItems (mkBufRt c U V w n_max base ep)) (globalPtrBits n_max) w
+      s.mem (qEpochWhp n_max + id) = b)
+    (hloc : readPacked (base + brOffItems (mkBufRt c U V w n_max base ep)) (globalPtrBits n_max) w
+      s.mem (2 * qEpochWhp n_max + id) = loc) :
+    CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
+      (bufReadItemPairRtProg (mkBufRt c U V w n_max base ep, id)) s (1, (b, loc)) 4 := by
+  have hi_seg := (rt_seg_le c U V w n_max base ep hep).items_le
+  rw [bufReadItemPairRtProg_eq]
+  simp only [pure_bind]
+  exact .mono ((CostBoundedStep.readPackedGen henv.2.1 (by omega) hi_seg hb).bind
+    ((CostBoundedStep.readPackedGen henv.2.1 (by omega) hi_seg hloc).bind (.pure s _))) le_rfl
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.F
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.OriginalFaces
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Polygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.RadialHomotopy
+import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorChains
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorEscapes
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorTransport
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexSectors
@@ -767,3 +768,33 @@ example : ∃ (r : ℝ) (x : {d : oneLoop.Dart // d.vertex = 0} → ℂ)
       (mem_ball.mp hz).ne ((dist_zero_right z).trans (loopDrawing_norm z hz'))
   exact not_joinedIn_loopDrawing_compl_of_norm hnb.le
     (hpath'.trans (((hj a ha b hb).mpr hab).mono (fun _ hz => hz.2)))
+
+-- One choice of cuts assigns original inside and outside accesses to loop sectors.
+example : ∃ (cuts : loopDrawing.DiskCuts) (r : oneLoop.RotationSystem)
+    (d e : oneLoop.Dart) (a b : ℂ) (p : Path (loopDrawing.vertex d.vertex) a)
+    (q : Path (loopDrawing.vertex e.vertex) b) (s t : unitInterval),
+    d ≠ e ∧ JoinedIn loopDrawing.supportᶜ 0 a ∧ JoinedIn loopDrawing.supportᶜ 2 b ∧
+      p s ∈ sphere (loopDrawing.vertex d.vertex) (cuts.radius d.vertex) ∧
+      q t ∈ sphere (loopDrawing.vertex e.vertex) (cuts.radius e.vertex) ∧
+      cuts.InVertexSector r d ((p s - loopDrawing.vertex d.vertex).arg : Real.Angle) ∧
+      cuts.InVertexSector r e ((q t - loopDrawing.vertex e.vertex).arg : Real.Angle) := by
+  have hdecl : ∀ v ∈ oneLoop.incidenceVertices, v ∈ oneLoop.vertices := by decide
+  obtain ⟨cuts, r, _, f, x, p, _, hsmall, _, _, hsurj, _, hfree, hsector, hface⟩ :=
+    loopDrawing_embedding.exists_face_map_with_sector_accesses hdecl (by decide)
+  have hside (z : ℂ) (hz : z ∉ loopDrawing.support) :
+      ∃ d, JoinedIn loopDrawing.supportᶜ z (x d) := by
+    let C : {C : Set ℂ | ∃ w ∉ loopDrawing.support,
+        connectedComponentIn loopDrawing.supportᶜ w = C} := ⟨_, z, hz, rfl⟩
+    obtain ⟨F, hF⟩ := hsurj C
+    obtain ⟨d, rfl⟩ := Quotient.exists_rep F
+    have hopen := loopDrawing.isCompact_support.isClosed.isOpen_compl
+    refine ⟨d, (hopen.joinedIn_iff_connectedComponentIn_eq hz ?_).mpr ?_⟩
+    · simpa only [mem_compl_iff, Path.target] using hfree d 1 one_ne_zero
+    · exact (congrArg Subtype.val hF).symm.trans (hface d)
+  obtain ⟨d, hd⟩ := hside 0 (by rw [loopDrawing_support, mem_sphere_zero_iff_norm]; norm_num)
+  obtain ⟨e, he⟩ := hside 2 (by rw [loopDrawing_support, mem_sphere_zero_iff_norm]; norm_num)
+  obtain ⟨s, hs, _, hsd⟩ := hsector cuts hsmall d
+  obtain ⟨t, ht, _, hte⟩ := hsector cuts hsmall e
+  refine ⟨cuts, r, d, e, x d, x e, p d, p e, s, t, ?_, hd, he, hs, ht, hsd, hte⟩
+  intro hde
+  exact not_joinedIn_loopDrawing_compl (hd.trans (hde.symm ▸ he.symm))

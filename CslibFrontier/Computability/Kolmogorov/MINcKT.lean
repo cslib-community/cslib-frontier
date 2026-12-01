@@ -72,7 +72,7 @@ As with `MINKT` and `MINKTAt`, both threshold conventions are provided and bridg
   `Cslib.Kolmogorov.MINcKTAt.polyTimeReducible_MINcKT`: equivalence and polynomial-time reduction
   between `MINcKTAt t s` and `MINcKT`.
 * `Cslib.Kolmogorov.MINcKTAt.mem_NP`, `Cslib.Kolmogorov.MINcKTAt.mem_NP_polynomial₂`:
-  `MINcKTAt t s ∈ NP (encPair encBits encBits)` for polynomial-time unary threshold functions.
+  `MINcKTAt t s ∈ NP (encProd encBits encBits)` for polynomial-time unary threshold functions.
 * `Cslib.Kolmogorov.GapMINcKT.disjoint_yesSet_noSet`, `Cslib.Kolmogorov.GapMINcKT.id_eq`:
   disjointness of the `GapMINcKT` promise sets and specialization to `PromiseProblem.ofSet MINcKT`
   when `σ` and `τ` are the identity on the threshold parameter.
@@ -126,12 +126,12 @@ def enc : Instance ↪ List Bool :=
     simp only [Prod.mk.injEq, Instance.mk.injEq] at h ⊢
     exact ⟨h.1.1, h.1.2, h.2.1, h.2.2⟩⟩ :
       Instance ↪ (List Bool × List Bool) × (ℕ × ℕ)).trans
-    (encPair (encPair encBits encBits) (encPair encUnary encUnary))
+    (encProd (encProd encBits encBits) (encProd encUnary encUnary))
 
-/-- Applying `MINcKT.enc` encodes `((i.string, i.cond), (i.time, i.size))` via `encPair`. -/
+/-- Applying `MINcKT.enc` encodes `((i.string, i.cond), (i.time, i.size))` via `encProd`. -/
 @[simp]
 theorem enc_apply (i : Instance) :
-    enc i = encPair (encPair encBits encBits) (encPair encUnary encUnary)
+    enc i = encProd (encProd encBits encBits) (encProd encUnary encUnary)
       ((i.string, i.cond), (i.time, i.size)) :=
   rfl
 
@@ -174,7 +174,7 @@ theorem mem_of_time_le {x y : List Bool} {t₁ t₂ s : ℕ}
 
 private theorem Instance.computableInPolyTime_toTuple :
     ComputableInPolyTime (fun i : Instance => ((i.string, i.cond), (i.time, i.size))) enc
-      (encPair (encPair encBits encBits) (encPair encUnary encUnary)) :=
+      (encProd (encProd encBits encBits) (encProd encUnary encUnary)) :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
 /-- Constructing a `MINcKT.Instance` from `((x, y), (t, s))` is computable in polynomial time. -/
@@ -182,7 +182,7 @@ private theorem Instance.computableInPolyTime_toTuple :
 theorem Instance.computableInPolyTime_mk :
     ComputableInPolyTime
       (fun q : (List Bool × List Bool) × (ℕ × ℕ) => Instance.mk q.1.1 q.1.2 q.2.1 q.2.2)
-      (encPair (encPair encBits encBits) (encPair encUnary encUnary)) enc :=
+      (encProd (encProd encBits encBits) (encProd encUnary encUnary)) enc :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
 /-- The witness check for `MINcKT`: given an instance `i` and a candidate program `p`, checks that
@@ -201,10 +201,10 @@ theorem check_eq_true_iff {i : Instance} {p : List Bool} :
 /-- Checking a candidate program for `MINcKT` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_check :
-    ComputableInPolyTime check (encPair enc encBits) encBool := by
+    ComputableInPolyTime check (encProd enc encBits) encBool := by
   open ComputableInPolyTime in
-  let encPairBits := encPair encBits encBits
-  let encPairUnary := encPair encUnary encUnary
+  let encPairBits := encProd encBits encBits
+  let encPairUnary := encProd encUnary encUnary
   have htuple := Instance.computableInPolyTime_toTuple.comp (fst enc encBits)
   have hxy := (fst encPairBits encPairUnary).comp htuple
   have hts := (snd encPairBits encPairUnary).comp htuple
@@ -218,7 +218,7 @@ theorem computableInPolyTime_check :
   have hsome := (optionSome encBits).comp hstr
   have hle : ComputableInPolyTime
       (fun ip : Instance × List Bool => decide (ip.2.length ≤ ip.1.size))
-      (encPair enc encBits) encBool :=
+      (encProd enc encBits) encBool :=
     unary_le.comp (hlen.prod hsize)
   exact bool_and.comp (hle.prod (hrun.decide_eq' hsome))
 
@@ -237,7 +237,7 @@ end MINcKT
 /-! ### Fixed-threshold formulation (`MINcKTAt`) -/
 
 /-- **Fixed-threshold `MINcKT`** (`MINcKTAt t s`): the language of string pairs `(x, y)` (encoded
-by `encPair encBits encBits`) such that `condTimeBounded t x y ≤ s x.length`. -/
+by `encProd encBits encBits`) such that `condTimeBounded t x y ≤ s x.length`. -/
 def MINcKTAt (t s : ℕ → ℕ) : Set (List Bool × List Bool) :=
   {xy | condTimeBounded t xy.1 xy.2 ≤ s xy.1.length}
 
@@ -265,12 +265,12 @@ in polynomial time. -/
 theorem computableInPolyTime_toInstance {t s : ℕ → ℕ}
     (ht : ComputableInPolyTime t encUnary encUnary)
     (hs : ComputableInPolyTime s encUnary encUnary) :
-    ComputableInPolyTime (toInstance t s) (encPair encBits encBits) MINcKT.enc := by
+    ComputableInPolyTime (toInstance t s) (encProd encBits encBits) MINcKT.enc := by
   open ComputableInPolyTime in
   have hx := fst encBits encBits
   have hlen := length_bits_comp hx
   have hid : ComputableInPolyTime (fun xy : List Bool × List Bool => xy)
-      (encPair encBits encBits) (encPair encBits encBits) := id'
+      (encProd encBits encBits) (encProd encBits encBits) := id'
   have h := MINcKT.Instance.computableInPolyTime_mk.comp
     (hid.prod ((ht.comp hlen).prod (hs.comp hlen)))
   exact h
@@ -280,7 +280,7 @@ polynomial-time many-one reducible to `MINcKT`. -/
 theorem polyTimeReducible_MINcKT {t s : ℕ → ℕ}
     (ht : ComputableInPolyTime t encUnary encUnary)
     (hs : ComputableInPolyTime s encUnary encUnary) :
-    PolyTimeReducible (encPair encBits encBits) MINcKT.enc (MINcKTAt t s) MINcKT :=
+    PolyTimeReducible (encProd encBits encBits) MINcKT.enc (MINcKTAt t s) MINcKT :=
   ⟨toInstance t s, computableInPolyTime_toInstance ht hs, fun _ => Iff.rfl⟩
 
 /-- **Fixed-threshold `MINcKTAt t s` is in `NP`** whenever `t` and `s` are computable in polynomial
@@ -288,12 +288,12 @@ time in unary. -/
 theorem mem_NP {t s : ℕ → ℕ}
     (ht : ComputableInPolyTime t encUnary encUnary)
     (hs : ComputableInPolyTime s encUnary encUnary) :
-    MINcKTAt t s ∈ NP (encPair encBits encBits) :=
+    MINcKTAt t s ∈ NP (encProd encBits encBits) :=
   (polyTimeReducible_MINcKT ht hs).mem_NP MINcKT.mem_NP
 
 /-- When both `p.eval` and `q.eval` are polynomials, `MINcKTAt p.eval q.eval ∈ NP`. -/
 theorem mem_NP_polynomial₂ (p q : Polynomial ℕ) :
-    MINcKTAt p.eval q.eval ∈ NP (encPair encBits encBits) :=
+    MINcKTAt p.eval q.eval ∈ NP (encProd encBits encBits) :=
   mem_NP (ComputableInPolyTime.unary_eval p) (ComputableInPolyTime.unary_eval q)
 
 end MINcKTAt

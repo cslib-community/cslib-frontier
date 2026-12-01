@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Rt
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Helpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Walk
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -38,7 +39,6 @@ open Finset
 open scoped BigOperators
 open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
-open Cslib.DataStructure.StateTransitionSpec (clientState_bind clientResult_bind)
 open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
@@ -107,36 +107,21 @@ theorem bufEverPresentGenProg_spec {c U V w n_max base ep rKey : ℕ}
   have hw := henv.2.1
   obtain ⟨hnone, hsome⟩ :=
     bufWalkLoop_root_bind_spec (rKey := rKey) 0 bufEverLeafRtProg henv hep hrep hv
-  set rt := mkBufRt c U V w n_max base ep
   have hm_seg := (rt_seg_le c U V w n_max base ep hep).meta_le
-  have hrep_li : ∀ u < tr.nodeAlloc,
-      readPacked (base + brOffMeta rt) (globalPtrBits n_max) w s.mem (4 * u + 2) =
-        tr.nodeLeafItem u := by
-    have h := hrep.2.2.2.2.2.2.1
-    rcases hep with rfl | rfl <;> exact fun u hu => (h u hu).1
+  obtain ⟨hna_max, -, -, -, -, -, hlf, -⟩ := bufTrieMemRep_iff_rt.mp hrep
   unfold bufEverPresentGenProg bufEverPresent
   simp only [pure_bind]
   rcases hwk : bufWalk (bCharWhp n_max) tr.trieChild rKey (cTabWhp c) 0 0 with _ | leaf
   · obtain ⟨hst, hres, hmc, hvp⟩ := hnone hwk
     exact ⟨hst, hres, hmc.trans_le (Nat.le_add_right _ _), hvp⟩
+  -- The walk hands over to the leaf program at the unchanged state.
   obtain ⟨hlf_lt, hst, hres, hmc, hvp⟩ := hsome leaf hwk
   unfold bufEverLeafRtProg at hst hres hmc hvp
   simp only [pure_bind] at hst hres hmc hvp
-  refine ⟨hst.trans ?_, hres.trans ?_, hmc.trans_le ?_, hvp ?_⟩
-  · rw [clientState_bind, clientState_readPackedGen]
-    split_ifs <;> rfl
-  · rw [clientResult_bind, clientState_readPackedGen,
-      clientResult_readPackedGen, show brBase rt = base from rfl,
-      show brGBits rt = globalPtrBits n_max from rfl, show brW rt = w from rfl,
-      hrep_li leaf hlf_lt]
-    by_cases hli : tr.nodeLeafItem leaf = 0 <;> simp [hli]
-  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_readPackedGen]
-    split_ifs <;> (change 2 * cTabWhp c + (2 + 0) ≤ _; omega)
-  · have hidx_lt : 4 * leaf + 2 < 6 * maxTrieNodesWhp c n_max := by
-      have := hrep.1; omega
-    refine validProg_bind (validProg_readPacked hw hidx_lt hm_seg) ?_
-    rw [clientState_readPackedGen]
-    split_ifs <;> exact validProg_pure _
+  exact (CostBoundedStep.of_run hst hres hmc hvp ((CostBoundedStep.readPackedGen hw
+    (show 4 * leaf + 2 < 6 * maxTrieNodesWhp c n_max by omega) hm_seg (hlf leaf hlf_lt).1).bind
+    (.ite (.pure s 0) (.pure s 1)))).toSpec
+    (by by_cases hli : tr.nodeLeafItem leaf = 0 <;> simp [hli]) (by omega)
 
 theorem realizes_bufEverPresentGen :
     Realizes .exact bufEverPresentGenProg

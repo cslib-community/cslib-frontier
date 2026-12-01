@@ -27,8 +27,8 @@ example : moduleLWEKeyGen matrix (fun j i => (secret j i : ZMod 6))
 /-- All five canonical calls use the same obtained runtime function and certificate. -/
 example : ∃ run : (((ℕ × ℕ) × ℕ) × List Bool × List Bool × List Bool) → List Bool,
     ComputableInPolyTime run
-      (encPair (encPair (encPair encUnary encUnary) encNat)
-        (encPair encBits (encPair encBits encBits))) encBits ∧
+      (encProd (encProd (encProd encUnary encUnary) encNat)
+        (encProd encBits (encProd encBits encBits))) encBits ∧
     run (((2, 2), 6), (ModuleSIS.encodeMatrix matrix,
       (ModuleSIS.encodeVec secret, ModuleSIS.encodeVec error))) =
       ModuleLWE.encodeSample (matrix, ![![1, 2], ![5, 1]]) ∧

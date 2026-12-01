@@ -38,28 +38,28 @@ tests the resulting child for sparseness with base `2 * M`, for every runtime `M
 example : ComputableInPolyTime
     (fun x : ℕ × CNF ℕ =>
       isSparse (countingThreshold (2 * x.1)) 2 (countingNext (countingThreshold x.1) 2 x.2 true))
-    (encPair encNat (encList (encList (encPair encNat encBool)))) encBool := by
+    (encProd encNat (encList (encList (encProd encNat encBool)))) encBool := by
   have hs := computableInPolyTime_isSparse_countingThreshold encNat 2
   have hn := computableInPolyTime_countingNext_countingThreshold encNat 2
   have harg : ComputableInPolyTime
       (fun x : ℕ × CNF ℕ => (x.1, x.2, true))
-      (encPair encNat (encList (encList (encPair encNat encBool))))
-      (encPair encNat (encPair (encList (encList (encPair encNat encBool))) encBool)) := by
+      (encProd encNat (encList (encList (encProd encNat encBool))))
+      (encProd encNat (encProd (encList (encList (encProd encNat encBool))) encBool)) := by
     fun_prop
   have hchild : ComputableInPolyTime
       (fun x : ℕ × CNF ℕ => countingNext (countingThreshold x.1) 2 x.2 true)
-      (encPair encNat (encList (encList (encPair encNat encBool))))
-      (encList (encList (encPair encNat encBool))) := by
+      (encProd encNat (encList (encList (encProd encNat encBool))))
+      (encList (encList (encProd encNat encBool))) := by
     simpa only [Function.comp_def] using hn.comp harg
   have hbase : ComputableInPolyTime (fun x : ℕ × CNF ℕ => 2 * x.1)
-      (encPair encNat (encList (encList (encPair encNat encBool)))) encNat := by
+      (encProd encNat (encList (encList (encProd encNat encBool)))) encNat := by
     fun_prop
   simpa only [Function.comp_def] using hs.comp (hbase.prod hchild)
 
 /-- A runtime parameter of another type: a pair `(M, a)` selecting the thresholds `M ^ j + a`. -/
 example : ComputableInPolyTime
     (fun x : (ℕ × ℕ) × CNF ℕ => isSparse (fun j => x.1.1 ^ j + x.1.2) 2 x.2)
-    (encPair (encPair encNat encNat) (encList (encList (encPair encNat encBool)))) encBool := by
+    (encProd (encProd encNat encNat) (encList (encList (encProd encNat encBool)))) encBool := by
   refine computableInPolyTime_isSparseWith encNat (θ := fun (p : ℕ × ℕ) j => p.1 ^ j + p.2) ?_ 2
   fun_prop
 

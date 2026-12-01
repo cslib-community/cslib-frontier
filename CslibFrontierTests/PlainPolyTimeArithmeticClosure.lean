@@ -15,7 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 open Turing.MultiTapeTM
 
 example : ComputableInPolyTime (fun p : ℕ × ℕ => (p.1 / p.2, p.1 % p.2))
-    (encPair encNat encNat) (encPair encNat encNat) := by
+    (encProd encNat encNat) (encProd encNat encNat) := by
   exact ComputableInPolyTime.binary_div.prod ComputableInPolyTime.binary_mod
 
 example : ((13 : ℕ) / 5, (13 : ℕ) % 5) = (2, 3) := by decide
@@ -25,7 +25,7 @@ example : ((-13 : ℤ) % (5 : ℤ)).toNat = 2 := by decide
 
 example : ComputableInPolyTime
     (fun p : ℤ × ℕ => ((p.1 % (p.2 : ℤ)).toNat) + p.2)
-    (encPair encIntBin encNat) encNat := by
+    (encProd encIntBin encNat) encNat := by
   exact ComputableInPolyTime.binary_add.comp
     (ComputableInPolyTime.intBin_emodNat.prod (ComputableInPolyTime.snd _ _))
 

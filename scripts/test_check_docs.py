@@ -1152,6 +1152,88 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
                     check_docs.check_internal_links(self.docs)
                 self.assertEqual(str(error.exception), expected_msg)
 
+    def test_check_internal_links_handles_angle_brackets_in_quoted_attributes(self):
+        # Regression for doc-gen4 citation anchors whose `title` contains Wiley SICI DOIs
+        # with literal `<` and `>` before `id="_backref_0"` (docs.yml run 46675012675).
+        self.write(self.docs / "search.html", "<main></main>")
+        self.write(self.docs / "app.js", "console.log(1);")
+        self.write(
+            self.docs / "CslibFrontier/Algorithms/PlantedClique/Eigenvector.html",
+            '<a href="../../../references.html#ref_AKS98" '
+            'title="doi:10.1002/(SICI)1098-2418(199810/12)13:3/4<457::AID-RSA14>3.0.CO;2-W." '
+            'id="_backref_0">[AKS98]</a>'
+            '<a title="x > y" name="named-gt"></a>'
+            '<div id="a&amp;quot;b"></div>'
+            '<script id="data" type="application/json">{}</script>',
+        )
+        self.write(
+            self.docs / "references.html",
+            '<html><head>'
+            '<title>Refs <a href="missing-in-title.html"></title>'
+            '<script data-expr="1>0" src="app.js"></script>'
+            '</head><body>'
+            '<li id="ref_AKS98">'
+            '<a title="a > b" href="CslibFrontier/Algorithms/PlantedClique/Eigenvector.html#_backref_0">[1]</a>'
+            '<a href="CslibFrontier/Algorithms/PlantedClique/Eigenvector.html#named-gt">[2]</a>'
+            '<a href="CslibFrontier/Algorithms/PlantedClique/Eigenvector.html#a&amp;quot;b">[3]</a>'
+            '</li>'
+            '<form title="a > b" action="search.html">'
+            '<button title="form.action=\'missing.html\'" '
+            'onclick="if (x > 0) form.action=\'search.html\';">Go</button>'
+            '</form>'
+            '<textarea><a href="missing-in-textarea.html"></a></textarea>'
+            '</body></html>',
+        )
+        self.write(
+            self.docs / "guide/Chap/index.html",
+            '<html><head><base data-x="1>0" href="./../"/></head>'
+            '<body><a href="../search.html">Search</a></body></html>',
+        )
+        check_docs.check_internal_links(self.docs)
+        self.assertEqual(
+            check_docs.effective_page_dir(
+                "guide/Chap/index.html",
+                '<html><head><base data-x="1>0" href="./../"/></head><body></body></html>',
+            ),
+            "guide",
+        )
+        self.assertNotIn(
+            "data",
+            check_docs.page_anchors(
+                self.docs / "CslibFrontier/Algorithms/PlantedClique/Eigenvector.html"
+            ),
+        )
+
+        # Broken targets that appear after a quoted `>` must still be reported.
+        for html_body, expected_msg in (
+            (
+                '<a title="a > b" href="missing.html">bad</a>',
+                "Broken internal link in references.html: missing.html",
+            ),
+            (
+                '<script data-expr="1>0" src="missing.js"></script>',
+                "Broken internal asset in references.html: missing.js",
+            ),
+            (
+                '<form title="a > b" action="missing-search.html"></form>',
+                "Broken internal form action in references.html: missing-search.html",
+            ),
+            (
+                '<button title="a > b" onclick="if (x > 0) form.action=\'missing.html\';">Go</button>',
+                "Broken internal form action in references.html: missing.html",
+            ),
+            (
+                '<a href="CslibFrontier/Algorithms/PlantedClique/Eigenvector.html#data">script-id</a>',
+                "Broken internal anchor in references.html: "
+                "CslibFrontier/Algorithms/PlantedClique/Eigenvector.html#data",
+            ),
+        ):
+            with self.subTest(expected=expected_msg):
+                self.write(self.docs / "references.html", f'<li id="ref_AKS98"></li>{html_body}')
+                with self.assertRaises(ValueError) as error:
+                    check_docs.check_internal_links(self.docs)
+                self.assertEqual(str(error.exception), expected_msg)
+
     def test_trim_compacts_docgen_html_preserves_links_and_is_idempotent(self):
         self.write(self.docs / "style.css", ":root { --header-height: 3em; }\n")
         self.write(self.docs / "favicon.svg", "<svg/>")

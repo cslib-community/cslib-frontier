@@ -11,10 +11,10 @@ import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Metadata.PolyTi
 open Cslib.Complexity Cslib.Complexity.NCL Turing.MultiTapeTM
 open SelectorNetwork.AndOr
 
-example (r : WireRef) : encWireRef r = encPair encBool encUnary (r.boundary, r.index) := rfl
+example (r : WireRef) : encWireRef r = encProd encBool encUnary (r.boundary, r.index) := rfl
 
 example (C : TemplateContext) : encTemplateContext C =
-    encPair (encList encUnary) (encPair encUnary (encPair encBool encUnary))
+    encProd (encList encUnary) (encProd encUnary (encProd encBool encUnary))
       (C.boundaryNames, C.privateBase, C.reverse, C.anchor) := rfl
 
 example {q : ℕ} (H : Digraph (Fin q)) [DecidableRel H.Adj] (hq : 0 < q) :

@@ -36,9 +36,9 @@ private theorem challenge_bound : 2 ^ 3 ≤ schnorrGroups.order d23 := by decide
 -- A malformed outer word can decode to a valid commitment and zero response.
 example : (Decoder.bits.pair Decoder.bits).decode [true, true] = ([true], []) := by decide
 
-example : ¬ ∃ p, encPair encBits encBits p = [true, true] := by
+example : ¬ ∃ p, encProd encBits encBits p = [true, true] := by
   rintro ⟨p, hp⟩
-  have hfalse : false ∈ encPair encBits encBits p := by simp [encPair_apply, delimit_eq]
+  have hfalse : false ∈ encProd encBits encBits p := by simp [encProd_apply, delimit_eq]
   rw [hp] at hfalse
   simp at hfalse
 
@@ -60,7 +60,7 @@ private def forger (finalMsg : List Bool) :
     let _ ← query (.inr [])
     let _ ← query (.inr [true])
     let _ ← query (.inr [])
-    return (finalMsg, if sig == encPair encBits encBits ([true], []) then [true, true] else [true])
+    return (finalMsg, if sig == encProd encBits encBits ([true], []) then [true, true] else [true])
 
 private theorem forger_bound (msg : List Bool) : (forger msg).CallBounded 2 3 := by
   intro _ _
@@ -87,7 +87,7 @@ private def c5 : BitString 3 := ![true, false, true]
 private def c6 : BitString 3 := ![false, true, true]
 
 private def cache : List (List Bool × BitString 3) :=
-  [(encPair encBits encBits ([], [true]), c5), ([], c5), ([true], c6)]
+  [(encProd encBits encBits ([], [true]), c5), ([], c5), ([true], c6)]
 
 -- The ideal law also retains an already populated junk cache and nonempty signing log.
 example (msg : List Bool) :
@@ -112,7 +112,7 @@ private theorem cache_hit (word : List Bool) (value : BitString 3)
 
 private theorem fixture_sign (log : List (List Bool)) :
     handler fixture [] (Sum.inl []) (cache, log) =
-      PMF.pure (encPair encBits encBits ([true], []), (cache, [] :: log)) := by
+      PMF.pure (encProd encBits encBits ([true], []), (cache, [] :: log)) := by
   have hcommit : schnorrGroups.schnorrCommitBits (d23, []) = [true] := by decide
   have hscalar : schnorrGroups.encScalar d23 (0 : ZMod (schnorrGroups.order d23)) = [] := by
     decide
@@ -120,7 +120,7 @@ private theorem fixture_sign (log : List (List Bool)) :
     PMF.monad_bind_eq_bind, PMF.pure_bind]
   rw [interpret_map, interpret_query, StateT.run_map]
   simp only [hscalar, hcommit, StateT.run]
-  rw [cache_hit (encPair encBits encBits ([], [true])) c5 (by decide)]
+  rw [cache_hit (encProd encBits encBits ([], [true])) c5 (by decide)]
   simp [PrimeOrderGroupFamily.schnorrSignCoins, PrimeOrderGroupFamily.schnorrRespondBits,
     hcommit, ofBits]
 
