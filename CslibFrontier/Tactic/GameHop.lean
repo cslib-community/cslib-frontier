@@ -25,10 +25,11 @@ This module provides two focused, deterministic tactics that keep intermediate g
 couplings explicit in the proof script while removing routine triangle, symmetry, coercion, and
 bind-coupling plumbing:
 
-* `game_trans`: split a distinguishing-advantage, success-probability, or `CloseTo` bound along an
-  explicit list of intermediate games or distributions, with optional `using [...]` hop discharge
-  handling symmetry (`Game.advantage_comm`, `CloseTo.symm`), equality (`Game.advantage_self`,
-  `CloseTo.refl`), and `ℝ≥0 → ℝ` coercion.
+* `game_trans`: split a distinguishing-advantage, success-probability, or `CloseTo` bound (including
+  `Experiment.advantage` and `Experiment.succProbability`) along an explicit list of intermediate
+  games or distributions, with optional `using [...]` hop discharge handling symmetry
+  (`Game.advantage_comm`, `CloseTo.symm`), equality (`Game.advantage_self`, `CloseTo.refl`),
+  `CloseTo`-to-advantage conversion (`Game.closeTo_iff_advantage_le`), and `ℝ≥0 → ℝ` coercion.
 * `peel_binds`: normalize visible monadic sampling chains and peel shared `PMF.bind` and
   `Game.runStatelessOracle` stages on `Game.advantage`, `CloseTo`, or `PMF` equality goals,
   introducing each draw `x` together with `x_mem : x ∈ μ.support`. A leading draw can align with
@@ -204,10 +205,17 @@ private structure BinaryPMFTarget where
   /-- Rebuild the proposition with updated `(lhs', rhs')`. -/
   rebuild : Expr → Expr → MetaM Expr
 
+/-- Unfold reducible game/experiment advantage and success-probability abbreviations. -/
+private meta def expandGameAbbrevs (e : Expr) : MetaM Expr :=
+  deltaExpand e fun n =>
+    n == ``Cslib.Crypto.Encryption.advantage ||
+    n == ``Cslib.Crypto.Experiment.advantage ||
+    n == ``Cslib.Crypto.Experiment.succProbability
+
 /-- Decompose a proposition into `(L, R, rebuild)` for `Game.advantage`, `Encryption.advantage`,
-`CloseTo`, or `PMF` equality. -/
+`Experiment.advantage`, `CloseTo`, or `PMF` equality. -/
 private meta def decomposePMFTarget? (prop : Expr) : MetaM (Option BinaryPMFTarget) := do
-  let p0 ← deltaExpand prop (· == ``Cslib.Crypto.Encryption.advantage)
+  let p0 ← expandGameAbbrevs prop
   let p := p0.cleanupAnnotations
   if p.isAppOfArity ``CloseTo 4 then
     let args := p.getAppArgs
@@ -297,7 +305,7 @@ private inductive PeelMode where
 
 private meta def classifyPeelGoal? (prop : Expr) :
     MetaM (Option (PeelMode × BinaryPMFTarget)) := do
-  let p0 ← deltaExpand prop (· == ``Cslib.Crypto.Encryption.advantage)
+  let p0 ← expandGameAbbrevs prop
   let some dec ← decomposePMFTarget? p0 | return none
   let p := p0.cleanupAnnotations
   if p.isAppOfArity ``CloseTo 4 then
@@ -349,8 +357,7 @@ private meta def peelOneStageCore? (goal : MVarId) (reqName? : Option Name) :
   let mut curGoal := goal
   let mut curL := LNorm
   let mut curR := RNorm
-  if hLNorm?.isSome || hRNorm?.isSome || (← deltaExpand origTarget
-      (· == ``Cslib.Crypto.Encryption.advantage)) != origTarget then
+  if hLNorm?.isSome || hRNorm?.isSome || (← expandGameAbbrevs origTarget) != origTarget then
     let (normProp, hNormEq) ← mkRebuildEq origTarget dec LNorm RNorm hLNorm? hRNorm?
     curGoal ← curGoal.replaceTargetEq normProp hNormEq
   let some sLInit ← parseStage? ctx curL | return none
@@ -516,7 +523,7 @@ and return the transformed `MVarId`. -/
 private meta def prepareGameTransGoal (goal : MVarId) : MetaM (MVarId × ParsedHopGoal) :=
   goal.withContext do
     let orig ← instantiateMVars (← goal.getType)
-    let unfolded ← deltaExpand orig (· == ``Cslib.Crypto.Encryption.advantage)
+    let unfolded ← expandGameAbbrevs orig
     let mut curGoal := goal
     let mut converted := false
     if unfolded != orig then
@@ -718,7 +725,7 @@ private meta def matchHopEndpoints (x y targetA targetB : Expr) : MetaM Bool := 
 unfolding `def` game bodies. -/
 private meta def tryAssignElaboratedHop (hopGoal : MVarId) (mode : HopMode)
     (a b εMVar uExpr uTy : Expr) : MetaM Bool := do
-  let tc := (← whnfR uTy).cleanupAnnotations
+  let tc := (← whnfR (← expandGameAbbrevs uTy)).cleanupAnnotations
   if tc.isAppOfArity ``Eq 3 then
     let args := tc.getAppArgs
     let x := args[1]!
@@ -731,20 +738,35 @@ private meta def tryAssignElaboratedHop (hopGoal : MVarId) (mode : HopMode)
       return true
     return false
   if tc.isAppOfArity ``CloseTo 4 then
-    if let .closeTo _ := mode then
-      let args := tc.getAppArgs
-      let x := args[1]!
-      let y := args[2]!
-      let epsRhs := args[3]!
-      if ← matchHopEndpoints x y a b then
-        let _ ← isDefEq εMVar epsRhs
-        hopGoal.assign uExpr
+    let args := tc.getAppArgs
+    let x := args[1]!
+    let y := args[2]!
+    let epsRhs := args[3]!
+    let aligned? : Option Expr ← do
+      if ← matchHopEndpoints x y a b then pure (some uExpr)
+      else if ← matchHopEndpoints x y b a then pure (some (← mkAppM ``CloseTo.symm #[uExpr]))
+      else pure none
+    let some hClose := aligned? | return false
+    match mode with
+    | .closeTo _ =>
+      let _ ← isDefEq εMVar epsRhs
+      hopGoal.assign hClose
+      return true
+    | .advNNReal | .advReal =>
+      let epsC := epsRhs.cleanupAnnotations
+      if !epsC.isAppOfArity ``ENNReal.ofNNReal 1 then return false
+      let epsNN := epsC.getAppArgs[0]!
+      let hIff ← mkAppOptM ``Game.closeTo_iff_advantage_le #[some a, some b, some epsNN]
+      let hAdv ← mkAppM ``Iff.mp #[hIff, hClose]
+      if let .advNNReal := mode then
+        let _ ← isDefEq εMVar epsNN
+        hopGoal.assign hAdv
         return true
-      if ← matchHopEndpoints x y b a then
-        let _ ← isDefEq εMVar epsRhs
-        hopGoal.assign (← mkAppM ``CloseTo.symm #[uExpr])
-        return true
-    return false
+      let _ ← isDefEq εMVar (mkApp (mkConst ``NNReal.toReal) epsNN)
+      let advAB ← mkAppM ``Game.advantage #[a, b]
+      let hCoeIff ← mkAppOptM ``NNReal.coe_le_coe #[some advAB, some epsNN]
+      hopGoal.assign (← mkAppM ``Iff.mpr #[hCoeIff, hAdv])
+      return true
   if tc.isAppOfArity ``LE.le 4 then
     let args := tc.getAppArgs
     let leTy := (← whnfR args[0]!).cleanupAnnotations

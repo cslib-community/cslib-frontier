@@ -18,6 +18,7 @@ import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Rewinding
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -275,16 +276,9 @@ theorem succProbability_schnorrPoKGame_le (setup : ℕ → PMF F.Desc)
     refine CloseTo.bind_right _ fun d _ => CloseTo.bind_right _ fun α _ => ?_
     simp only [acceptanceGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
     exact CloseTo.bind_right _ fun _ _ => (F.closeTo_schnorrSampleChallenge (n, d)).bind_left _
-  have hswap := Game.coe_succProbability_le_add_of_advantage_le
-    (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp hclose_game))
-  calc (Game.succProbability (F.schnorrPoKGame setup A n) : ℝ)
-      ≤ Game.succProbability ((setup n).bind G) + δ := hswap
-    _ ≤ (κ + √(Game.succProbability (F.discreteLogGame setup (F.schnorrPoKToDLogSolver A) n))) +
-        δ := by gcongr
-    _ = 1 / m + 2 / 2 ^ n +
-        √(Game.succProbability (F.discreteLogGame setup (F.schnorrPoKToDLogSolver A) n)) := by
-      simp only [hκ_def, δ, NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow, NNReal.coe_ofNat]
-      ring
+  game_trans [(setup n).bind G] using [hclose_game, hsampled]
+  exact le_of_eq (by
+    simp only [hκ_def, δ, NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow, NNReal.coe_ofNat]; ring)
 
 /-- **Average-key proof-of-knowledge security of `schnorrFamily` under `DiscreteLog`.** When every
 group in the support of `setup n` has order at least `m n > 0` with `1 / m n` negligible, every

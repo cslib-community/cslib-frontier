@@ -126,6 +126,18 @@ example (μ₀ μ₁ μ₂ μ₃ : PMF ℕ) (ε₀ ε₂ : ℝ≥0∞)
     CloseTo μ₀ μ₃ (ε₂ + ε₀) := by
   game_trans [μ₁, μ₂] using [h₀, heq, h₂]
 
+/-- `CloseTo` (with an `ℝ≥0` bound) and `Experiment.advantage` / `Experiment.succProbability`
+compose directly in `game_trans`. -/
+example (e₀ e₁ e₂ : Experiment) (δ B : ℝ≥0)
+    (h₀ : CloseTo (ProbComp.eval e₁) (ProbComp.eval e₀) δ)
+    (h₂ : Experiment.succProbability e₂ ≤ B) :
+    Experiment.succProbability e₀ ≤ B + Experiment.advantage e₁ e₂ + δ := by
+  game_trans [ProbComp.eval e₁, ProbComp.eval e₂] using [h₀, le_rfl, h₂]
+
+example (e₀ e₁ e₂ : Experiment) (ε : ℝ≥0) (h₀ : Experiment.advantage e₁ e₀ ≤ ε) :
+    Experiment.advantage e₀ e₂ ≤ Experiment.advantage e₁ e₂ + ε := by
+  game_trans [ProbComp.eval e₁] using [h₀, le_rfl]
+
 -- Sibling goals remain untouched when `game_trans` closes the active goal.
 set_option linter.style.multiGoal false in
 example (g₀ g₁ g₂ : Game) (ε : ℝ≥0)
