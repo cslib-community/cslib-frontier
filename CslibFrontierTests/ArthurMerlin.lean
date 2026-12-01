@@ -82,11 +82,11 @@ example :
 example (e : Polynomial ℕ) :
     (∃ q : Polynomial ℕ, ∀ e : Polynomial ℕ, ∃ (p : Polynomial ℕ)
       (V : List Bool × List Bool → Bool),
-      ComputableInPolyTime V (encPair encBits encBits) encBool ∧
+      ComputableInPolyTime V (encProd encBits encBits) encBool ∧
         IsMerlinArthurVerifierWithErrorExponent encBits e q p V
           {w : List Bool | w.headD false = true}) ∧
     (∃ (p q : Polynomial ℕ) (V : _ × List Bool → Bool),
-      ComputableInPolyTime V (encPair encCNF encBits) encBool ∧
+      ComputableInPolyTime V (encProd encCNF encBits) encBool ∧
         IsArthurMerlinVerifierWithErrorExponent encCNF e p q V SAT) :=
   ⟨mem_MA_iff_exists_forall_errorExponent.mp head_mem_MA_direct,
    mem_AM_iff_forall_errorExponent.mp (NP_subset_AM SAT.mem_NP) e⟩
@@ -121,13 +121,13 @@ example (h : PolyTimeReducible encCNF encGraphIsomorphism SAT GraphIsomorphism) 
 /-- `IsArthurMerlinVerifier` and `IsArthurMerlinVerifierWithErrorExponent` reduce to `BPP`'s
 bounded-error and error-exponent predicates on `arthurMerlinSlice`. -/
 example : ∃ (p q : Polynomial ℕ) (V : _ × List Bool → Bool),
-    ComputableInPolyTime V (encPair encCNF encBits) encBool ∧
+    ComputableInPolyTime V (encProd encCNF encBits) encBool ∧
       DecidesWithBoundedError encCNF p (arthurMerlinSlice encCNF q V) SAT := by
   obtain ⟨p, q, V, hV, hAM⟩ := NP_subset_AM SAT.mem_NP
   exact ⟨p, q, V, hV, isArthurMerlinVerifier_iff_decidesWithBoundedError.mp hAM⟩
 
 example (e : Polynomial ℕ) : ∃ (p q : Polynomial ℕ) (V : _ × List Bool → Bool),
-    ComputableInPolyTime V (encPair encCNF encBits) encBool ∧
+    ComputableInPolyTime V (encProd encCNF encBits) encBool ∧
       DecidesWithErrorExponent encCNF e p (arthurMerlinSlice encCNF q V) SAT := by
   obtain ⟨p, q, V, hV, hAM⟩ :=
     mem_AM_iff_forall_errorExponent.mp (NP_subset_AM SAT.mem_NP) e

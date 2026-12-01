@@ -214,9 +214,9 @@ wrapper coins, Step 1 coins, $\text{OT}_1^4$ sender coins, Step 1 received share
 $\text{OT}_1^4$ answers and Step 3 received shares. -/
 private def gmwViewWord
     (input coins circuitCoins otCoins inShares otAnswers outShares : List Bool) : List Bool :=
-  encPair
-    (encPair (encPair encBits encBits) (encPair encBits encBits))
-    (encPair encBits (encPair encBits encBits))
+  encProd
+    (encProd (encProd encBits encBits) (encProd encBits encBits))
+    (encProd encBits (encProd encBits encBits))
     (((input, coins), (circuitCoins, otCoins)), (inShares, (otAnswers, outShares)))
 
 /-- Serialize party `i`'s complete `PartyView` in `gmwOT14RandomizedProtocol m coins n k C` to a
@@ -263,7 +263,7 @@ by listing `encView i (vI ⟨i, hi⟩)` for `i ∈ I` and `[]` for `i ∉ I`. -/
 @[expose] def encodeCoalitionView {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
     {In Coins : Fin m → Type}
     (encView : (i : Fin m) → PartyView In Coins sc i → List Bool)
-    (I : Finset (Fin m)) (vI : (i : I) → PartyView In Coins sc i.1) : List Bool :=
+    (I : Finset (Fin m)) (vI : (i : I) → PartyView In Coins sc i.val) : List Bool :=
   encList encBits
     ((List.finRange m).map fun i => if hi : i ∈ I then encView i (vI ⟨i, hi⟩) else [])
 

@@ -231,7 +231,7 @@ example : (∀ d d' : ℤ, |d| < zeroDivisor.w → |d'| < zeroDivisor.w →
 
 /-- The test, on the parameters and a challenge `(r, s')`, all in binary. -/
 example : ComputableInPolyTime (fun x : LinearCongruential × ℕ × ℕ => x.1.test x.2.1 x.2.2)
-    (encPair encLinearCongruential (encPair encNat encNat)) encBool :=
+    (encProd encLinearCongruential (encProd encNat encNat)) encBool :=
   computableInPolyTime_test (by fun_prop) (by fun_prop) (by fun_prop)
 
 /-- An input of the search: the divisor in unary, the other parameters and the three observed

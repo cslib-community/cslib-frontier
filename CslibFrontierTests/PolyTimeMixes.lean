@@ -28,22 +28,22 @@ example {f : α → ℤ} (hf : ComputableInPolyTime f enc encIntBin) :
 example {f : α → ℤ} (hf : ComputableInPolyTime f enc encIntBin)
     {k : α → ℕ} {V W W' : α × List Bool → Bool}
     (hk : ComputableInPolyTime k enc encUnary)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool)
-    (hW : ComputableInPolyTime W (encPair enc encBits) encBool)
-    (hW' : ComputableInPolyTime W' (encPair enc encBits) encBool)
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
+    (hW : ComputableInPolyTime W (encProd enc encBits) encBool)
+    (hW' : ComputableInPolyTime W' (encProd enc encBits) encBool)
     {kNat : α → ℕ} (hkNat : ComputableInPolyTime kNat enc encNat) (q : Polynomial ℕ)
     {VToda : (α × List Bool) × List Bool → Bool}
-    (hVToda : ComputableInPolyTime VToda (encPair (encPair enc encBits) encBits) encBool)
+    (hVToda : ComputableInPolyTime VToda (encProd (encProd enc encBits) encBits) encBool)
     (R Z : Polynomial ℕ) :
     ComputableInPolyTime (fun a => [f a]) enc (encList encIntBin) ∧
-    ComputableInPolyTime (andVerifier k V W) (encPair enc encBits) encBool ∧
-    ComputableInPolyTime (orVerifier k V W) (encPair enc encBits) encBool ∧
-    ComputableInPolyTime (selectVerifier V W) (encPair enc encBits) encBool ∧
-    ComputableInPolyTime (selectVerifier V W') (encPair enc encBits) encBool ∧
+    ComputableInPolyTime (andVerifier k V W) (encProd enc encBits) encBool ∧
+    ComputableInPolyTime (orVerifier k V W) (encProd enc encBits) encBool ∧
+    ComputableInPolyTime (selectVerifier V W) (encProd enc encBits) encBool ∧
+    ComputableInPolyTime (selectVerifier V W') (encProd enc encBits) encBool ∧
     ComputableInPolyTime (fun a => 3 * (kNat a * 2 ^ q.eval (enc a).length)) enc encNat ∧
     ComputableInPolyTime (fun x : α × List Bool =>
       Toda.sharpTest (fun r z => VToda ((x.1, r), z)) (R.eval (enc x.1).length)
-        (Z.eval (enc x.1).length) x.2) (encPair enc encBits) encBool :=
+        (Z.eval (enc x.1).length) x.2) (encProd enc encBits) encBool :=
   ⟨by polytime, by fun_prop, by fun_prop, by fun_prop, by fun_prop, by polytime, by polytime⟩
 
 end CslibFrontierTests.PolyTimeMixes

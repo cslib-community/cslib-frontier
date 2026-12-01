@@ -122,7 +122,7 @@ example (m : List Bool) :
 
 example (m : List Bool) :
     (Forger.counterRelay 1 ((), m)).run 0 =
-      (fun r => (encPair encUnary encBits r, 1)) <$> ProbOracleComp.query m := by
+      (fun r => (encProd encUnary encBits r, 1)) <$> ProbOracleComp.query m := by
   rw [Forger.counterRelay_run, ite_eq_left Nat.zero_lt_one]
 
 -- The typed indexed scheme keeps the capacity at the parameter.

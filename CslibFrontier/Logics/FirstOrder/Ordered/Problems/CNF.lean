@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Reduction
 public import CslibFrontier.Logics.FirstOrder.Problems.CNF
 import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Tagged
+import CslibFrontier.Tactic.FirstOrder
 
 /-!
 # Canonical ordered CNF satisfiability and the `SAT ≤_qfp 3SAT` projection
@@ -151,42 +152,9 @@ private noncomputable def isVarNegMax : qfNumericLanguage.Formula (Fin 2 × Fin 
   hasBinaryTag 2 (tagCode .bridge) 1 ⊓
     (QFNumeric.varEq (0, pay0) (1, pay0) ⊓ QFNumeric.isMax (1, pay1))
 
-private theorem isQF_isVarXZero : isVarXZero.IsQF :=
-  (isQF_hasBinaryTag 2 _ 1).inf ((QFNumeric.isQF_isZero _).inf (QFNumeric.isQF_isZero _))
-
-private theorem isQF_isVarXSucc : isVarXSucc.IsQF :=
-  (isQF_hasBinaryTag 2 _ 1).inf ((QFNumeric.isQF_isZero _).inf (QFNumeric.isQF_varSucc _ _))
-
-private theorem isQF_isVarPosZero : isVarPosZero.IsQF :=
-  (isQF_hasBinaryTag 2 _ 1).inf ((QFNumeric.isQF_varEq _ _).inf (QFNumeric.isQF_isZero _))
-
-private theorem isQF_isVarPosSame : isVarPosSame.IsQF :=
-  (isQF_hasBinaryTag 2 _ 1).inf ((QFNumeric.isQF_varEq _ _).inf (QFNumeric.isQF_varEq _ _))
-
-private theorem isQF_isVarPosSucc : isVarPosSucc.IsQF :=
-  (isQF_hasBinaryTag 2 _ 1).inf ((QFNumeric.isQF_varEq _ _).inf (QFNumeric.isQF_varSucc _ _))
-
-private theorem isQF_isVarPosMax : isVarPosMax.IsQF :=
-  (isQF_hasBinaryTag 2 _ 1).inf ((QFNumeric.isQF_varEq _ _).inf (QFNumeric.isQF_isMax _))
-
-private theorem isQF_isVarNegZero : isVarNegZero.IsQF :=
-  (isQF_hasBinaryTag 2 _ 1).inf ((QFNumeric.isQF_varEq _ _).inf (QFNumeric.isQF_isZero _))
-
-private theorem isQF_isVarNegSame : isVarNegSame.IsQF :=
-  (isQF_hasBinaryTag 2 _ 1).inf ((QFNumeric.isQF_varEq _ _).inf (QFNumeric.isQF_varEq _ _))
-
-private theorem isQF_isVarNegSucc : isVarNegSucc.IsQF :=
-  (isQF_hasBinaryTag 2 _ 1).inf ((QFNumeric.isQF_varEq _ _).inf (QFNumeric.isQF_varSucc _ _))
-
-private theorem isQF_isVarNegMax : isVarNegMax.IsQF :=
-  (isQF_hasBinaryTag 2 _ 1).inf ((QFNumeric.isQF_varEq _ _).inf (QFNumeric.isQF_isMax _))
-
 private noncomputable def tautHalf :
     ProjectionFormula qfNumericLanguage FO.cnf (Fin 2 × Fin (3 + 2)) :=
   .guardAnd isVarXZero (.const true)
-
-private theorem isQF_tautHalf : tautHalf.IsQF :=
-  ProjectionFormula.IsQF.guardAnd isQF_isVarXZero (ProjectionFormula.isQF_const true)
 
 private noncomputable def posBranch : ThreeSATTag →
     ProjectionFormula qfNumericLanguage FO.cnf (Fin 2 × Fin (3 + 2))
@@ -253,42 +221,11 @@ noncomputable def satToThreeSATInterpretation : FullTupleInterpretation FO.cnf F
 theorem isQFProjection_satToThreeSATInterpretation :
     satToThreeSATInterpretation.IsQFProjection := by
   refine FullTupleInterpretation.isQFProjection_ofQFProjection satToThreeSATFormula fun R => ?_
-  cases R
-  · refine isQF_dispatchBinaryTag (m := 2) 0 tagCode allThreeSATTags (fun t _ => ?_) isQF_tautHalf
-    cases t
-    · exact ⟨QFNumeric.isQF_isZero _,
-        ProjectionFormula.IsQF.guardAnd isQF_isVarXZero (ProjectionFormula.isQF_posLit _ _),
-        isQF_tautHalf⟩
-    · exact ⟨(QFNumeric.isQF_isMax _).not,
-        ⟨isQF_isVarPosSame, ProjectionFormula.isQF_const true,
-          ProjectionFormula.IsQF.guardAnd isQF_isVarXSucc (ProjectionFormula.isQF_posLit _ _)⟩,
-        isQF_tautHalf⟩
-    · exact ⟨QFNumeric.isQF_isZero _,
-        ProjectionFormula.IsQF.guardAnd isQF_isVarPosMax (ProjectionFormula.isQF_const true),
-        isQF_tautHalf⟩
-    · exact ⟨(QFNumeric.isQF_isMax _).not,
-        ProjectionFormula.IsQF.guardAnd isQF_isVarNegSame (ProjectionFormula.isQF_const true),
-        isQF_tautHalf⟩
-    · exact ⟨QFNumeric.isQF_isZero _,
-        ProjectionFormula.IsQF.guardAnd isQF_isVarNegMax (ProjectionFormula.isQF_const true),
-        isQF_tautHalf⟩
-  · refine isQF_dispatchBinaryTag (m := 2) 0 tagCode allThreeSATTags (fun t _ => ?_) isQF_tautHalf
-    cases t
-    · exact ⟨QFNumeric.isQF_isZero _,
-        ProjectionFormula.IsQF.guardAnd isQF_isVarPosZero (ProjectionFormula.isQF_const true),
-        isQF_tautHalf⟩
-    · exact ⟨(QFNumeric.isQF_isMax _).not,
-        ProjectionFormula.IsQF.guardAnd isQF_isVarPosSucc (ProjectionFormula.isQF_const true),
-        isQF_tautHalf⟩
-    · exact ⟨QFNumeric.isQF_isZero _,
-        ⟨isQF_isVarNegZero, ProjectionFormula.isQF_const true,
-          ProjectionFormula.IsQF.guardAnd isQF_isVarXZero (ProjectionFormula.isQF_posLit _ _)⟩,
-        isQF_tautHalf⟩
-    · exact ⟨(QFNumeric.isQF_isMax _).not,
-        ⟨isQF_isVarNegSucc, ProjectionFormula.isQF_const true,
-          ProjectionFormula.IsQF.guardAnd isQF_isVarXSucc (ProjectionFormula.isQF_posLit _ _)⟩,
-        isQF_tautHalf⟩
-    · exact ⟨QFNumeric.isQF_isZero _, ProjectionFormula.isQF_const false, isQF_tautHalf⟩
+  cases R <;> refine isQF_dispatchBinaryTag (m := 2) 0 tagCode allThreeSATTags (fun t _ => ?_)
+    (by fo_qf [tautHalf, isVarXZero])
+  all_goals cases t <;> fo_qf [posBranch, negBranch, tautHalf, isVarXZero, isVarXSucc,
+    isVarPosZero, isVarPosSame, isVarPosSucc, isVarPosMax,
+    isVarNegZero, isVarNegSame, isVarNegSucc, isVarNegMax]
 
 /-! ### Tuple-level variable and clause semantics -/
 
@@ -331,122 +268,67 @@ private theorem val_eq_succ_iff_eq_nextFin {n : ℕ} [Fact (2 ≤ n)] {x y : Fin
     (hx : x ≠ QFNumeric.maxFin n) : x.val + 1 = y.val ↔ y = nextFin x hx :=
   ⟨fun h => Fin.ext h.symm, fun h => h ▸ rfl⟩
 
-private theorem realize_pair_arg00 {n : ℕ} (u v : Fin (3 + 2) → Fin n) :
-    (fun i : Fin 2 =>
-      (![u, v] (![((0 : Fin 2), pay0), (0, pay1)] i).1)
-        (![((0 : Fin 2), pay0), (0, pay1)] i).2) = ![u pay0, u pay1] := by
-  funext i
-  cases i using Fin.cases with
-  | zero => rfl
-  | succ i' => have hi : i' = 0 := Subsingleton.elim _ _; subst hi; rfl
-
-private theorem realize_pair_arg01 {n : ℕ} (u v : Fin (3 + 2) → Fin n) :
-    (fun i : Fin 2 =>
-      (![u, v] (![((0 : Fin 2), pay0), (1, pay1)] i).1)
-        (![((0 : Fin 2), pay0), (1, pay1)] i).2) = ![u pay0, v pay1] := by
-  funext i
-  cases i using Fin.cases with
-  | zero => rfl
-  | succ i' => have hi : i' = 0 := Subsingleton.elim _ _; subst hi; rfl
-
 private theorem mem_allThreeSATTags (t : ThreeSATTag) : t ∈ allThreeSATTags := by
   cases t <;> simp [allThreeSATTags]
-
-private theorem valuation_vecCons_eq {n : ℕ} (u v : Fin (3 + 2) → Fin n) :
-    (fun p : Fin 2 × Fin (3 + 2) =>
-      Matrix.vecCons (u p.2) (fun _ => v p.2) p.1) =
-      fun p => (![u, v] p.1) p.2 := by
-  funext ⟨i, j⟩
-  fin_cases i <;> rfl
 
 private theorem realize_tautHalf {n : ℕ} [Fact (2 ≤ n)] [FO.cnf.Structure (Fin n)]
     (u v : Fin (3 + 2) → Fin n) :
     tautHalf.toFormula.Realize (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔ v = varX 0 := by
-  simp only [tautHalf, ProjectionFormula.realize_guardAnd, isVarXZero, Formula.realize_inf,
-    realize_hasBinaryTag, QFNumeric.realize_isZero, Matrix.cons_val_one, Matrix.cons_val_fin_one,
-    ProjectionFormula.realize_const_true, and_true]
-  exact eq_mkTagged_two
+  fo_simp [tautHalf, isVarXZero, varX, eq_mkTagged_two]
 
 private theorem realize_isVarXZero {n : ℕ} [Fact (2 ≤ n)] (u v : Fin (3 + 2) → Fin n) :
     isVarXZero.Realize (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔ v = varX 0 := by
-  simp only [isVarXZero, Formula.realize_inf, realize_hasBinaryTag, QFNumeric.realize_isZero,
-    Matrix.cons_val_one, Matrix.cons_val_fin_one]
-  exact eq_mkTagged_two
+  fo_simp [isVarXZero, varX, eq_mkTagged_two]
 
 private theorem realize_isVarXSucc {n : ℕ} [Fact (2 ≤ n)] {u v : Fin (3 + 2) → Fin n}
     (hx : u pay1 ≠ QFNumeric.maxFin n) :
     isVarXSucc.Realize (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔
       v = varX (nextFin (u pay1) hx) := by
-  simp only [isVarXSucc, Formula.realize_inf, realize_hasBinaryTag, QFNumeric.realize_isZero,
-    QFNumeric.realize_varSucc, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one,
-    val_eq_succ_iff_eq_nextFin hx]
-  exact eq_mkTagged_two
+  fo_simp [isVarXSucc, varX, val_eq_succ_iff_eq_nextFin hx, eq_mkTagged_two]
 
 private theorem realize_isVarPosZero {n : ℕ} [Fact (2 ≤ n)] (u v : Fin (3 + 2) → Fin n) :
     isVarPosZero.Realize (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔
       v = varPos (u pay0) 0 := by
-  simp only [isVarPosZero, Formula.realize_inf, realize_hasBinaryTag, QFNumeric.realize_varEq,
-    QFNumeric.realize_isZero, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one,
-    eq_comm (a := u pay0)]
-  exact eq_mkTagged_two
+  fo_simp [isVarPosZero, varPos, eq_comm (a := u pay0), eq_mkTagged_two]
 
 private theorem realize_isVarPosSame {n : ℕ} [Fact (2 ≤ n)] (u v : Fin (3 + 2) → Fin n) :
     isVarPosSame.Realize (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔
       v = varPos (u pay0) (u pay1) := by
-  simp only [isVarPosSame, Formula.realize_inf, realize_hasBinaryTag, QFNumeric.realize_varEq,
-    Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one,
-    eq_comm (a := u pay0), eq_comm (a := u pay1)]
-  exact eq_mkTagged_two
+  fo_simp [isVarPosSame, varPos, eq_comm (a := u pay0), eq_comm (a := u pay1), eq_mkTagged_two]
 
 private theorem realize_isVarPosSucc {n : ℕ} [Fact (2 ≤ n)] {u v : Fin (3 + 2) → Fin n}
     (hx : u pay1 ≠ QFNumeric.maxFin n) :
     isVarPosSucc.Realize (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔
       v = varPos (u pay0) (nextFin (u pay1) hx) := by
-  simp only [isVarPosSucc, Formula.realize_inf, realize_hasBinaryTag, QFNumeric.realize_varEq,
-    QFNumeric.realize_varSucc, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one,
-    eq_comm (a := u pay0), val_eq_succ_iff_eq_nextFin hx]
-  exact eq_mkTagged_two
+  fo_simp [isVarPosSucc, varPos, eq_comm (a := u pay0), val_eq_succ_iff_eq_nextFin hx,
+    eq_mkTagged_two]
 
 private theorem realize_isVarPosMax {n : ℕ} [Fact (2 ≤ n)] (u v : Fin (3 + 2) → Fin n) :
     isVarPosMax.Realize (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔
       v = varPos (u pay0) (QFNumeric.maxFin n) := by
-  simp only [isVarPosMax, Formula.realize_inf, realize_hasBinaryTag, QFNumeric.realize_varEq,
-    QFNumeric.realize_isMax, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one,
-    eq_comm (a := u pay0)]
-  exact eq_mkTagged_two
+  fo_simp [isVarPosMax, varPos, eq_comm (a := u pay0), eq_mkTagged_two]
 
 private theorem realize_isVarNegZero {n : ℕ} [Fact (2 ≤ n)] (u v : Fin (3 + 2) → Fin n) :
     isVarNegZero.Realize (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔
       v = varNeg (u pay0) 0 := by
-  simp only [isVarNegZero, Formula.realize_inf, realize_hasBinaryTag, QFNumeric.realize_varEq,
-    QFNumeric.realize_isZero, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one,
-    eq_comm (a := u pay0)]
-  exact eq_mkTagged_two
+  fo_simp [isVarNegZero, varNeg, eq_comm (a := u pay0), eq_mkTagged_two]
 
 private theorem realize_isVarNegSame {n : ℕ} [Fact (2 ≤ n)] (u v : Fin (3 + 2) → Fin n) :
     isVarNegSame.Realize (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔
       v = varNeg (u pay0) (u pay1) := by
-  simp only [isVarNegSame, Formula.realize_inf, realize_hasBinaryTag, QFNumeric.realize_varEq,
-    Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one,
-    eq_comm (a := u pay0), eq_comm (a := u pay1)]
-  exact eq_mkTagged_two
+  fo_simp [isVarNegSame, varNeg, eq_comm (a := u pay0), eq_comm (a := u pay1), eq_mkTagged_two]
 
 private theorem realize_isVarNegSucc {n : ℕ} [Fact (2 ≤ n)] {u v : Fin (3 + 2) → Fin n}
     (hx : u pay1 ≠ QFNumeric.maxFin n) :
     isVarNegSucc.Realize (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔
       v = varNeg (u pay0) (nextFin (u pay1) hx) := by
-  simp only [isVarNegSucc, Formula.realize_inf, realize_hasBinaryTag, QFNumeric.realize_varEq,
-    QFNumeric.realize_varSucc, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one,
-    eq_comm (a := u pay0), val_eq_succ_iff_eq_nextFin hx]
-  exact eq_mkTagged_two
+  fo_simp [isVarNegSucc, varNeg, eq_comm (a := u pay0), val_eq_succ_iff_eq_nextFin hx,
+    eq_mkTagged_two]
 
 private theorem realize_isVarNegMax {n : ℕ} [Fact (2 ≤ n)] (u v : Fin (3 + 2) → Fin n) :
     isVarNegMax.Realize (fun p : Fin 2 × Fin (3 + 2) => (![u, v] p.1) p.2) ↔
       v = varNeg (u pay0) (QFNumeric.maxFin n) := by
-  simp only [isVarNegMax, Formula.realize_inf, realize_hasBinaryTag, QFNumeric.realize_varEq,
-    QFNumeric.realize_isMax, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one,
-    eq_comm (a := u pay0)]
-  exact eq_mkTagged_two
+  fo_simp [isVarNegMax, varNeg, eq_comm (a := u pay0), eq_mkTagged_two]
 
 private theorem varPos_ne_varX {n : ℕ} [Fact (2 ≤ n)] (c x y : Fin n) :
     varPos c x ≠ varX y := by
@@ -519,26 +401,16 @@ private theorem isThreeCNF_tupleStructure (M : Structure FO.cnf) :
         rintro ⟨b, v⟩ hbv
         rw [FO.cnf.mem_literals, relMap_on_tagged M b .posStart u v hm] at hbv
         cases b
-        · simp only [Bool.false_eq_true, ↓reduceIte, negBranch,
-            ProjectionFormula.realize_toFormula_branch, QFNumeric.realize_isZero,
-            Matrix.cons_val_zero, hz, true_and, not_true_eq_false, false_and, or_false,
-            ProjectionFormula.realize_guardAnd, realize_isVarPosZero,
-            ProjectionFormula.realize_const_true, and_true] at hbv
+        · fo_simp [negBranch, hz, realize_isVarPosZero] at hbv
           simp [hbv]
-        · simp only [↓reduceIte, posBranch,
-            ProjectionFormula.realize_toFormula_branch, QFNumeric.realize_isZero,
-            Matrix.cons_val_zero, hz, true_and, not_true_eq_false, false_and, or_false,
-            ProjectionFormula.realize_guardAnd, realize_isVarXZero] at hbv
+        · fo_simp [posBranch, hz, realize_isVarXZero] at hbv
           simp [hbv.1]
       · refine encard_le_three_of_subset_triple
           (true, varX 0) (false, varX 0) (false, varX 0) ?_
         rintro ⟨b, v⟩ hbv
         rw [FO.cnf.mem_literals, relMap_on_tagged M b .posStart u v hm] at hbv
         cases b <;>
-        · simp only [Bool.false_eq_true, ↓reduceIte, posBranch, negBranch,
-            ProjectionFormula.realize_toFormula_branch, QFNumeric.realize_isZero,
-            Matrix.cons_val_zero, hz, false_and, not_false_eq_true, true_and, false_or,
-            realize_tautHalf] at hbv
+        · fo_simp [posBranch, negBranch, hz, realize_tautHalf] at hbv
           simp [hbv]
     · by_cases hx : u pay1 ≠ QFNumeric.maxFin M.size
       · refine encard_le_three_of_subset_triple
@@ -548,18 +420,9 @@ private theorem isThreeCNF_tupleStructure (M : Structure FO.cnf) :
         rintro ⟨b, v⟩ hbv
         rw [FO.cnf.mem_literals, relMap_on_tagged M b .posStep u v hm] at hbv
         cases b
-        · simp only [Bool.false_eq_true, ↓reduceIte, negBranch,
-            ProjectionFormula.realize_toFormula_branch, Formula.realize_not,
-            QFNumeric.realize_isMax, Matrix.cons_val_zero, hx, not_false_eq_true, true_and,
-            not_true_eq_false, false_and, or_false, ProjectionFormula.realize_guardAnd,
-            realize_isVarPosSucc hx, ProjectionFormula.realize_const_true, and_true] at hbv
+        · fo_simp [negBranch, hx, realize_isVarPosSucc hx] at hbv
           simp [hbv]
-        · simp only [↓reduceIte, posBranch,
-            ProjectionFormula.realize_toFormula_branch, Formula.realize_not,
-            QFNumeric.realize_isMax, Matrix.cons_val_zero, hx, not_false_eq_true, true_and,
-            not_true_eq_false, false_and, or_false, realize_isVarPosSame,
-            ProjectionFormula.realize_const_true, and_true,
-            ProjectionFormula.realize_guardAnd, realize_isVarXSucc hx] at hbv
+        · fo_simp [posBranch, hx, realize_isVarPosSame, realize_isVarXSucc hx] at hbv
           rcases hbv with rfl | ⟨_, rfl, -⟩ <;> simp
       · push Not at hx
         refine encard_le_three_of_subset_triple
@@ -567,10 +430,7 @@ private theorem isThreeCNF_tupleStructure (M : Structure FO.cnf) :
         rintro ⟨b, v⟩ hbv
         rw [FO.cnf.mem_literals, relMap_on_tagged M b .posStep u v hm] at hbv
         cases b <;>
-        · simp only [Bool.false_eq_true, ↓reduceIte, posBranch, negBranch,
-            ProjectionFormula.realize_toFormula_branch, Formula.realize_not,
-            QFNumeric.realize_isMax, Matrix.cons_val_zero, hx, not_true_eq_false, false_and,
-            not_false_eq_true, true_and, false_or, realize_tautHalf] at hbv
+        · fo_simp [posBranch, negBranch, hx, realize_tautHalf] at hbv
           simp [hbv]
     · by_cases hz : u pay1 = 0
       · refine encard_le_three_of_subset_triple
@@ -580,27 +440,16 @@ private theorem isThreeCNF_tupleStructure (M : Structure FO.cnf) :
         rintro ⟨b, v⟩ hbv
         rw [FO.cnf.mem_literals, relMap_on_tagged M b .bridge u v hm] at hbv
         cases b
-        · simp only [Bool.false_eq_true, ↓reduceIte, negBranch,
-            ProjectionFormula.realize_toFormula_branch, QFNumeric.realize_isZero,
-            Matrix.cons_val_zero, hz, true_and, not_true_eq_false, false_and, or_false,
-            realize_isVarNegZero, ProjectionFormula.realize_const_true, and_true,
-            ProjectionFormula.realize_guardAnd, realize_isVarXZero] at hbv
+        · fo_simp [negBranch, hz, realize_isVarNegZero, realize_isVarXZero] at hbv
           rcases hbv with rfl | ⟨_, rfl, -⟩ <;> simp
-        · simp only [↓reduceIte, posBranch,
-            ProjectionFormula.realize_toFormula_branch, QFNumeric.realize_isZero,
-            Matrix.cons_val_zero, hz, true_and, not_true_eq_false, false_and, or_false,
-            ProjectionFormula.realize_guardAnd, realize_isVarPosMax,
-            ProjectionFormula.realize_const_true, and_true] at hbv
+        · fo_simp [posBranch, hz, realize_isVarPosMax] at hbv
           simp [hbv]
       · refine encard_le_three_of_subset_triple
           (true, varX 0) (false, varX 0) (false, varX 0) ?_
         rintro ⟨b, v⟩ hbv
         rw [FO.cnf.mem_literals, relMap_on_tagged M b .bridge u v hm] at hbv
         cases b <;>
-        · simp only [Bool.false_eq_true, ↓reduceIte, posBranch, negBranch,
-            ProjectionFormula.realize_toFormula_branch, QFNumeric.realize_isZero,
-            Matrix.cons_val_zero, hz, false_and, not_false_eq_true, true_and, false_or,
-            realize_tautHalf] at hbv
+        · fo_simp [posBranch, negBranch, hz, realize_tautHalf] at hbv
           simp [hbv]
     · by_cases hx : u pay1 ≠ QFNumeric.maxFin M.size
       · refine encard_le_three_of_subset_triple
@@ -610,18 +459,9 @@ private theorem isThreeCNF_tupleStructure (M : Structure FO.cnf) :
         rintro ⟨b, v⟩ hbv
         rw [FO.cnf.mem_literals, relMap_on_tagged M b .negStep u v hm] at hbv
         cases b
-        · simp only [Bool.false_eq_true, ↓reduceIte, negBranch,
-            ProjectionFormula.realize_toFormula_branch, Formula.realize_not,
-            QFNumeric.realize_isMax, Matrix.cons_val_zero, hx, not_false_eq_true, true_and,
-            not_true_eq_false, false_and, or_false, realize_isVarNegSucc hx,
-            ProjectionFormula.realize_const_true, and_true,
-            ProjectionFormula.realize_guardAnd, realize_isVarXSucc hx] at hbv
+        · fo_simp [negBranch, hx, realize_isVarNegSucc hx, realize_isVarXSucc hx] at hbv
           rcases hbv with rfl | ⟨_, rfl, -⟩ <;> simp
-        · simp only [↓reduceIte, posBranch,
-            ProjectionFormula.realize_toFormula_branch, Formula.realize_not,
-            QFNumeric.realize_isMax, Matrix.cons_val_zero, hx, not_false_eq_true, true_and,
-            not_true_eq_false, false_and, or_false, ProjectionFormula.realize_guardAnd,
-            realize_isVarNegSame, ProjectionFormula.realize_const_true, and_true] at hbv
+        · fo_simp [posBranch, hx, realize_isVarNegSame] at hbv
           simp [hbv]
       · push Not at hx
         refine encard_le_three_of_subset_triple
@@ -629,10 +469,7 @@ private theorem isThreeCNF_tupleStructure (M : Structure FO.cnf) :
         rintro ⟨b, v⟩ hbv
         rw [FO.cnf.mem_literals, relMap_on_tagged M b .negStep u v hm] at hbv
         cases b <;>
-        · simp only [Bool.false_eq_true, ↓reduceIte, posBranch, negBranch,
-            ProjectionFormula.realize_toFormula_branch, Formula.realize_not,
-            QFNumeric.realize_isMax, Matrix.cons_val_zero, hx, not_true_eq_false, false_and,
-            not_false_eq_true, true_and, false_or, realize_tautHalf] at hbv
+        · fo_simp [posBranch, negBranch, hx, realize_tautHalf] at hbv
           simp [hbv]
     · by_cases hz : u pay1 = 0
       · refine encard_le_three_of_subset_triple
@@ -642,25 +479,15 @@ private theorem isThreeCNF_tupleStructure (M : Structure FO.cnf) :
         rintro ⟨b, v⟩ hbv
         rw [FO.cnf.mem_literals, relMap_on_tagged M b .goal u v hm] at hbv
         cases b
-        · simp only [Bool.false_eq_true, ↓reduceIte, negBranch,
-            ProjectionFormula.realize_toFormula_branch, QFNumeric.realize_isZero,
-            Matrix.cons_val_zero, hz, true_and, ProjectionFormula.realize_const_false,
-            not_true_eq_false, false_and, or_self] at hbv
-        · simp only [↓reduceIte, posBranch,
-            ProjectionFormula.realize_toFormula_branch, QFNumeric.realize_isZero,
-            Matrix.cons_val_zero, hz, true_and, not_true_eq_false, false_and, or_false,
-            ProjectionFormula.realize_guardAnd, realize_isVarNegMax,
-            ProjectionFormula.realize_const_true, and_true] at hbv
+        · fo_simp [negBranch, hz] at hbv
+        · fo_simp [posBranch, hz, realize_isVarNegMax] at hbv
           simp [hbv]
       · refine encard_le_three_of_subset_triple
           (true, varX 0) (false, varX 0) (false, varX 0) ?_
         rintro ⟨b, v⟩ hbv
         rw [FO.cnf.mem_literals, relMap_on_tagged M b .goal u v hm] at hbv
         cases b <;>
-        · simp only [Bool.false_eq_true, ↓reduceIte, posBranch, negBranch,
-            ProjectionFormula.realize_toFormula_branch, QFNumeric.realize_isZero,
-            Matrix.cons_val_zero, hz, false_and, not_false_eq_true, true_and, false_or,
-            realize_tautHalf] at hbv
+        · fo_simp [posBranch, negBranch, hz, realize_tautHalf] at hbv
           simp [hbv]
   · push Not at htag
     refine encard_le_three_of_subset_triple
@@ -722,22 +549,15 @@ private theorem satisfiable_satToThreeSAT_of_satisfiable (M : Structure FO.cnf)
           subst hy
           refine ⟨varX 0, .inl ⟨?_, (hB_varX 0).mpr hAy⟩⟩
           rw [← FO.cnf.lit_true, relMap_on_tagged M true .posStart u (varX 0) hm]
-          simp only [↓reduceIte, posBranch, ProjectionFormula.realize_toFormula_branch,
-            QFNumeric.realize_isZero, Matrix.cons_val_zero, hz,
-            ProjectionFormula.realize_guardAnd, realize_isVarXZero,
-            ProjectionFormula.realize_posLit, realize_pair_arg00, hpos, and_self, true_or]
+          fo_simp [posBranch, hz, realize_isVarXZero, hpos]
         · refine ⟨varPos (u pay0) 0, .inr ⟨?_, hp0⟩⟩
           rw [← FO.cnf.lit_false, relMap_on_tagged M false .posStart u (varPos (u pay0) 0) hm]
-          simpa [negBranch, ProjectionFormula.realize_toFormula_branch, hz,
-            valuation_vecCons_eq] using
-            (realize_isVarPosZero u (varPos (u pay0) 0)).2 rfl
+          fo_simp [negBranch, hz, realize_isVarPosZero]
       · refine tautology_clauseSatisfied M B u ?_ ?_
         · rw [← FO.cnf.lit_true, relMap_on_tagged M true .posStart u (varX 0) hm]
-          simpa [posBranch, ProjectionFormula.realize_toFormula_branch, hz,
-            valuation_vecCons_eq] using (realize_tautHalf u (varX 0)).2 rfl
+          fo_simp [posBranch, hz, realize_tautHalf]
         · rw [← FO.cnf.lit_false, relMap_on_tagged M false .posStart u (varX 0) hm]
-          simpa [negBranch, ProjectionFormula.realize_toFormula_branch, hz,
-            valuation_vecCons_eq] using (realize_tautHalf u (varX 0)).2 rfl
+          fo_simp [negBranch, hz, realize_tautHalf]
     · by_cases hx : u pay1 ≠ QFNumeric.maxFin M.size
       · let x' := nextFin (u pay1) hx
         by_cases hnext : B (varPos (u pay0) x')
@@ -747,9 +567,7 @@ private theorem satisfiable_satToThreeSAT_of_satisfiable (M : Structure FO.cnf)
               (hB_varPos (u pay0) (u pay1)).mpr ⟨y, hyle, hpos, hAy⟩⟩⟩
             rw [← FO.cnf.lit_true,
               relMap_on_tagged M true .posStep u (varPos (u pay0) (u pay1)) hm]
-            simpa [posBranch, ProjectionFormula.realize_toFormula_branch, hx,
-              valuation_vecCons_eq] using
-              Or.inl ((realize_isVarPosSame u (varPos (u pay0) (u pay1))).2 rfl)
+            fo_simp [posBranch, hx, realize_isVarPosSame]
           · have hy_eq : y = x' := by
               apply Fin.ext
               change y.val ≤ (u pay1).val + 1 at hy_le
@@ -762,59 +580,38 @@ private theorem satisfiable_satToThreeSAT_of_satisfiable (M : Structure FO.cnf)
             have hne : varX x' ≠ varPos (u pay0) (u pay1) := (varPos_ne_varX _ _ _).symm
             have hpay : (varX x') pay1 = x' := mkTagged_payload (tagCode .posStart) ![0, x'] 1
             dsimp only [x'] at hne hpay ⊢
-            simp only [↓reduceIte, posBranch, ProjectionFormula.realize_toFormula_branch,
-              Formula.realize_not, QFNumeric.realize_isMax, Matrix.cons_val_zero, hx,
-              not_false_eq_true, true_and, not_true_eq_false, false_and, or_false,
-              realize_isVarPosSame, hne, false_or,
-              ProjectionFormula.realize_guardAnd, realize_isVarXSucc hx,
-              ProjectionFormula.realize_posLit, realize_pair_arg01, hpay]
+            fo_simp [posBranch, hx, realize_isVarPosSame, hne, realize_isVarXSucc hx, hpay]
             exact hpos
         · refine ⟨varPos (u pay0) x', .inr ⟨?_, hnext⟩⟩
           rw [← FO.cnf.lit_false, relMap_on_tagged M false .posStep u (varPos (u pay0) x') hm]
-          simpa [negBranch, ProjectionFormula.realize_toFormula_branch, hx, x',
-            valuation_vecCons_eq] using
-            (realize_isVarPosSucc (u := u) (v := varPos (u pay0) x') hx).2 rfl
+          fo_simp [negBranch, hx, x', realize_isVarPosSucc hx]
       · push Not at hx
         refine tautology_clauseSatisfied M B u ?_ ?_
         · rw [← FO.cnf.lit_true, relMap_on_tagged M true .posStep u (varX 0) hm]
-          simpa [posBranch, ProjectionFormula.realize_toFormula_branch, hx,
-            valuation_vecCons_eq] using (realize_tautHalf u (varX 0)).2 rfl
+          fo_simp [posBranch, hx, realize_tautHalf]
         · rw [← FO.cnf.lit_false, relMap_on_tagged M false .posStep u (varX 0) hm]
-          simpa [negBranch, ProjectionFormula.realize_toFormula_branch, hx,
-            valuation_vecCons_eq] using (realize_tautHalf u (varX 0)).2 rfl
+          fo_simp [negBranch, hx, realize_tautHalf]
     · by_cases hz : u pay1 = 0
       · by_cases hn0 : B (varNeg (u pay0) 0)
         · rcases (hB_varNeg (u pay0) 0).mp hn0 with ⟨y, hpos, hAy⟩ | ⟨y, hy0, hneg, hnAy⟩
           · refine ⟨varPos (u pay0) (QFNumeric.maxFin M.size), .inl ⟨?_,
               (hB_varPos _ _).mpr ⟨y, hle_max y, hpos, hAy⟩⟩⟩
             rw [← FO.cnf.lit_true, relMap_on_tagged M true .bridge u _ hm]
-            simpa [posBranch, ProjectionFormula.realize_toFormula_branch, hz,
-              valuation_vecCons_eq] using (realize_isVarPosMax u
-              (varPos (u pay0) (QFNumeric.maxFin M.size))).2 rfl
+            fo_simp [posBranch, hz, realize_isVarPosMax]
           · have hy : y = 0 := Fin.ext (Nat.eq_zero_of_le_zero hy0)
             subst hy
             refine ⟨varX 0, .inr ⟨?_, fun hA0 => hnAy ((hB_varX 0).mp hA0)⟩⟩
             rw [← FO.cnf.lit_false, relMap_on_tagged M false .bridge u (varX 0) hm]
             have hne : varX 0 ≠ varNeg (u pay0) 0 := (varNeg_ne_varX _ _ _).symm
-            simp only [Bool.false_eq_true, ↓reduceIte, negBranch,
-              ProjectionFormula.realize_toFormula_branch, QFNumeric.realize_isZero,
-              Matrix.cons_val_zero, hz, true_and, not_true_eq_false, false_and, or_false,
-              not_false_eq_true, realize_isVarNegZero, hne, false_or,
-              ProjectionFormula.realize_guardAnd, realize_isVarXZero,
-              ProjectionFormula.realize_posLit, realize_pair_arg00]
-            exact hneg
+            fo_simp [negBranch, hz, realize_isVarNegZero, hne, realize_isVarXZero, hneg]
         · refine ⟨varNeg (u pay0) 0, .inr ⟨?_, hn0⟩⟩
           rw [← FO.cnf.lit_false, relMap_on_tagged M false .bridge u (varNeg (u pay0) 0) hm]
-          simpa [negBranch, ProjectionFormula.realize_toFormula_branch, hz,
-            valuation_vecCons_eq] using
-            Or.inl ((realize_isVarNegZero u (varNeg (u pay0) 0)).2 rfl)
+          fo_simp [negBranch, hz, realize_isVarNegZero]
       · refine tautology_clauseSatisfied M B u ?_ ?_
         · rw [← FO.cnf.lit_true, relMap_on_tagged M true .bridge u (varX 0) hm]
-          simpa [posBranch, ProjectionFormula.realize_toFormula_branch, hz,
-            valuation_vecCons_eq] using (realize_tautHalf u (varX 0)).2 rfl
+          fo_simp [posBranch, hz, realize_tautHalf]
         · rw [← FO.cnf.lit_false, relMap_on_tagged M false .bridge u (varX 0) hm]
-          simpa [negBranch, ProjectionFormula.realize_toFormula_branch, hz,
-            valuation_vecCons_eq] using (realize_tautHalf u (varX 0)).2 rfl
+          fo_simp [negBranch, hz, realize_tautHalf]
     · by_cases hx : u pay1 ≠ QFNumeric.maxFin M.size
       · let x' := nextFin (u pay1) hx
         by_cases hnext : B (varNeg (u pay0) x')
@@ -823,17 +620,13 @@ private theorem satisfiable_satToThreeSAT_of_satisfiable (M : Structure FO.cnf)
               (hB_varNeg _ _).mpr (.inl ⟨y, hpos, hAy⟩)⟩⟩
             rw [← FO.cnf.lit_true,
               relMap_on_tagged M true .negStep u (varNeg (u pay0) (u pay1)) hm]
-            simpa [posBranch, ProjectionFormula.realize_toFormula_branch, hx,
-              valuation_vecCons_eq] using
-              (realize_isVarNegSame u (varNeg (u pay0) (u pay1))).2 rfl
+            fo_simp [posBranch, hx, realize_isVarNegSame]
           · by_cases hyle : y ≤ u pay1
             · refine ⟨varNeg (u pay0) (u pay1), .inl ⟨?_,
                 (hB_varNeg _ _).mpr (.inr ⟨y, hyle, hneg, hnAy⟩)⟩⟩
               rw [← FO.cnf.lit_true,
                 relMap_on_tagged M true .negStep u (varNeg (u pay0) (u pay1)) hm]
-              simpa [posBranch, ProjectionFormula.realize_toFormula_branch, hx,
-                valuation_vecCons_eq] using
-                (realize_isVarNegSame u (varNeg (u pay0) (u pay1))).2 rfl
+              fo_simp [posBranch, hx, realize_isVarNegSame]
             · have hy_eq : y = x' := by
                 apply Fin.ext
                 change y.val ≤ (u pay1).val + 1 at hy_le
@@ -846,48 +639,32 @@ private theorem satisfiable_satToThreeSAT_of_satisfiable (M : Structure FO.cnf)
               have hne : varX x' ≠ varNeg (u pay0) x' := (varNeg_ne_varX _ _ _).symm
               have hpay : (varX x') pay1 = x' := mkTagged_payload (tagCode .posStart) ![0, x'] 1
               dsimp only [x'] at hne hpay ⊢
-              simp only [Bool.false_eq_true, ↓reduceIte, negBranch,
-                ProjectionFormula.realize_toFormula_branch, Formula.realize_not,
-                QFNumeric.realize_isMax, Matrix.cons_val_zero, hx, not_false_eq_true, true_and,
-                not_true_eq_false, false_and, or_false,
-                realize_isVarNegSucc hx, hne, false_or,
-                ProjectionFormula.realize_guardAnd, realize_isVarXSucc hx,
-                ProjectionFormula.realize_posLit, realize_pair_arg01, hpay]
+              fo_simp [negBranch, hx, realize_isVarNegSucc hx, hne, realize_isVarXSucc hx, hpay]
               exact hneg
         · refine ⟨varNeg (u pay0) x', .inr ⟨?_, hnext⟩⟩
           rw [← FO.cnf.lit_false, relMap_on_tagged M false .negStep u (varNeg (u pay0) x') hm]
-          simpa [negBranch, ProjectionFormula.realize_toFormula_branch, hx, x',
-            valuation_vecCons_eq] using Or.inl
-            ((realize_isVarNegSucc (u := u) (v := varNeg (u pay0) x') hx).2 rfl)
+          fo_simp [negBranch, hx, x', realize_isVarNegSucc hx]
       · push Not at hx
         refine tautology_clauseSatisfied M B u ?_ ?_
         · rw [← FO.cnf.lit_true, relMap_on_tagged M true .negStep u (varX 0) hm]
-          simpa [posBranch, ProjectionFormula.realize_toFormula_branch, hx,
-            valuation_vecCons_eq] using (realize_tautHalf u (varX 0)).2 rfl
+          fo_simp [posBranch, hx, realize_tautHalf]
         · rw [← FO.cnf.lit_false, relMap_on_tagged M false .negStep u (varX 0) hm]
-          simpa [negBranch, ProjectionFormula.realize_toFormula_branch, hx,
-            valuation_vecCons_eq] using (realize_tautHalf u (varX 0)).2 rfl
+          fo_simp [negBranch, hx, realize_tautHalf]
     · by_cases hz : u pay1 = 0
       · obtain ⟨y, ⟨hpos, hAy⟩ | ⟨hneg, hnAy⟩⟩ := hA (u pay0)
         · refine ⟨varNeg (u pay0) (QFNumeric.maxFin M.size), .inl ⟨?_,
             (hB_varNeg _ _).mpr (.inl ⟨y, hpos, hAy⟩)⟩⟩
           rw [← FO.cnf.lit_true, relMap_on_tagged M true .goal u _ hm]
-          simpa [posBranch, ProjectionFormula.realize_toFormula_branch, hz,
-            valuation_vecCons_eq] using (realize_isVarNegMax u
-            (varNeg (u pay0) (QFNumeric.maxFin M.size))).2 rfl
+          fo_simp [posBranch, hz, realize_isVarNegMax]
         · refine ⟨varNeg (u pay0) (QFNumeric.maxFin M.size), .inl ⟨?_,
             (hB_varNeg _ _).mpr (.inr ⟨y, hle_max y, hneg, hnAy⟩)⟩⟩
           rw [← FO.cnf.lit_true, relMap_on_tagged M true .goal u _ hm]
-          simpa [posBranch, ProjectionFormula.realize_toFormula_branch, hz,
-            valuation_vecCons_eq] using (realize_isVarNegMax u
-            (varNeg (u pay0) (QFNumeric.maxFin M.size))).2 rfl
+          fo_simp [posBranch, hz, realize_isVarNegMax]
       · refine tautology_clauseSatisfied M B u ?_ ?_
         · rw [← FO.cnf.lit_true, relMap_on_tagged M true .goal u (varX 0) hm]
-          simpa [posBranch, ProjectionFormula.realize_toFormula_branch, hz,
-            valuation_vecCons_eq] using (realize_tautHalf u (varX 0)).2 rfl
+          fo_simp [posBranch, hz, realize_tautHalf]
         · rw [← FO.cnf.lit_false, relMap_on_tagged M false .goal u (varX 0) hm]
-          simpa [negBranch, ProjectionFormula.realize_toFormula_branch, hz,
-            valuation_vecCons_eq] using (realize_tautHalf u (varX 0)).2 rfl
+          fo_simp [negBranch, hz, realize_tautHalf]
   · push Not at htag
     exact tautology_clauseSatisfied M B u
       ((relMap_on_untagged M true u (varX 0) htag).mpr rfl)
@@ -939,16 +716,10 @@ private theorem satisfiable_of_satisfiable_satToThreeSAT (M : Structure FO.cnf)
       intro hk hBp
       obtain ⟨u, hu0, hu1, v, ⟨hp, hBv⟩ | ⟨hn, hnBv⟩⟩ :=
         exists_branch_of_satisfies M hB .posStart c 0
-      · simp only [posBranch, ProjectionFormula.realize_toFormula_branch,
-          QFNumeric.realize_isZero, Matrix.cons_val_zero, hu1, true_and, not_true_eq_false,
-          false_and, or_false, ProjectionFormula.realize_guardAnd, realize_isVarXZero,
-          ProjectionFormula.realize_posLit, realize_pair_arg00, hu0] at hp
+      · fo_simp [posBranch, hu0, hu1, realize_isVarXZero] at hp
         obtain ⟨rfl, hrel⟩ := hp
         exact ⟨0, .inl ⟨hrel, hBv⟩⟩
-      · simp only [negBranch, ProjectionFormula.realize_toFormula_branch,
-          QFNumeric.realize_isZero, Matrix.cons_val_zero, hu1, true_and, not_true_eq_false,
-          false_and, or_false, ProjectionFormula.realize_guardAnd, realize_isVarPosZero, hu0,
-          ProjectionFormula.realize_const_true, and_true] at hn
+      · fo_simp [negBranch, hu0, hu1, realize_isVarPosZero] at hn
         subst hn
         exact False.elim (hnBv hBp)
     | succ k ih =>
@@ -956,12 +727,7 @@ private theorem satisfiable_of_satisfiable_satToThreeSAT (M : Structure FO.cnf)
       obtain ⟨u, hu0, hu1, v, hlit⟩ := exists_branch_of_satisfies M hB .posStep c ⟨k, by omega⟩
       obtain ⟨hx_u, hnext_eq⟩ := exists_nextFin_eq hk (congrArg Fin.val hu1)
       rcases hlit with ⟨hp, hBv⟩ | ⟨hn, hnBv⟩
-      · simp only [posBranch, ProjectionFormula.realize_toFormula_branch,
-          Formula.realize_not, QFNumeric.realize_isMax, Matrix.cons_val_zero, hx_u,
-          not_false_eq_true, true_and, not_true_eq_false, false_and, or_false,
-          realize_isVarPosSame, ProjectionFormula.realize_const_true, and_true,
-          ProjectionFormula.realize_guardAnd, realize_isVarXSucc hx_u,
-          ProjectionFormula.realize_posLit, realize_pair_arg01, hu0] at hp
+      · fo_simp [posBranch, hu0, hx_u, realize_isVarPosSame, realize_isVarXSucc hx_u] at hp
         rcases hp with rfl | ⟨_, rfl, hrel⟩
         · rw [hu1] at hBv
           exact ih (by omega) hBv
@@ -970,11 +736,7 @@ private theorem satisfiable_of_satisfiable_satToThreeSAT (M : Structure FO.cnf)
             mkTagged_payload (tagCode .posStart) ![0, ⟨k + 1, hk⟩] 1
           rw [hpay] at hrel
           exact ⟨⟨k + 1, hk⟩, .inl ⟨hrel, hBv⟩⟩
-      · simp only [negBranch, ProjectionFormula.realize_toFormula_branch, Formula.realize_not,
-          QFNumeric.realize_isMax, Matrix.cons_val_zero, hx_u, not_false_eq_true, true_and,
-          not_true_eq_false, false_and, or_false, ProjectionFormula.realize_guardAnd,
-          realize_isVarPosSucc hx_u, hu0, hnext_eq,
-          ProjectionFormula.realize_const_true, and_true] at hn
+      · fo_simp [negBranch, hu0, hx_u, realize_isVarPosSucc hx_u, hnext_eq] at hn
         subst hn
         exact False.elim (hnBv hBp)
   have hneg_chain : ∀ k : ℕ, (hk : k < M.size) → B (varNeg c ⟨k, hk⟩) →
@@ -985,17 +747,10 @@ private theorem satisfiable_of_satisfiable_satToThreeSAT (M : Structure FO.cnf)
       intro hk hBn
       obtain ⟨u, hu0, hu1, v, ⟨hp, hBv⟩ | ⟨hn, hnBv⟩⟩ :=
         exists_branch_of_satisfies M hB .bridge c 0
-      · simp only [posBranch, ProjectionFormula.realize_toFormula_branch,
-          QFNumeric.realize_isZero, Matrix.cons_val_zero, hu1, true_and, not_true_eq_false,
-          false_and, or_false, ProjectionFormula.realize_guardAnd, realize_isVarPosMax, hu0,
-          ProjectionFormula.realize_const_true, and_true] at hp
+      · fo_simp [posBranch, hu0, hu1, realize_isVarPosMax] at hp
         subst hp
         exact hpos_chain (M.size - 1) (NumericFunction.index_lt M.size_ge_two .max) hBv
-      · simp only [negBranch, ProjectionFormula.realize_toFormula_branch,
-          QFNumeric.realize_isZero, Matrix.cons_val_zero, hu1, true_and, not_true_eq_false,
-          false_and, or_false, realize_isVarNegZero, ProjectionFormula.realize_const_true,
-          and_true, ProjectionFormula.realize_guardAnd, realize_isVarXZero,
-          ProjectionFormula.realize_posLit, realize_pair_arg00, hu0] at hn
+      · fo_simp [negBranch, hu0, hu1, realize_isVarNegZero, realize_isVarXZero] at hn
         rcases hn with rfl | ⟨_, rfl, hrel⟩
         · exact False.elim (hnBv hBn)
         · exact ⟨0, .inr ⟨hrel, hnBv⟩⟩
@@ -1004,20 +759,12 @@ private theorem satisfiable_of_satisfiable_satToThreeSAT (M : Structure FO.cnf)
       obtain ⟨u, hu0, hu1, v, hlit⟩ := exists_branch_of_satisfies M hB .negStep c ⟨k, by omega⟩
       obtain ⟨hx_u, hnext_eq⟩ := exists_nextFin_eq hk (congrArg Fin.val hu1)
       rcases hlit with ⟨hp, hBv⟩ | ⟨hn, hnBv⟩
-      · simp only [posBranch, ProjectionFormula.realize_toFormula_branch,
-          Formula.realize_not, QFNumeric.realize_isMax, Matrix.cons_val_zero, hx_u,
-          not_false_eq_true, true_and, not_true_eq_false, false_and, or_false,
-          ProjectionFormula.realize_guardAnd, realize_isVarNegSame, hu0,
-          ProjectionFormula.realize_const_true, and_true] at hp
+      · fo_simp [posBranch, hu0, hx_u, realize_isVarNegSame] at hp
         subst hp
         rw [hu1] at hBv
         exact ih (by omega) hBv
-      · simp only [negBranch, ProjectionFormula.realize_toFormula_branch, Formula.realize_not,
-          QFNumeric.realize_isMax, Matrix.cons_val_zero, hx_u, not_false_eq_true, true_and,
-          not_true_eq_false, false_and, or_false, realize_isVarNegSucc hx_u,
-          ProjectionFormula.realize_const_true, and_true,
-          ProjectionFormula.realize_guardAnd, realize_isVarXSucc hx_u,
-          ProjectionFormula.realize_posLit, realize_pair_arg01, hu0, hnext_eq] at hn
+      · fo_simp [negBranch, hu0, hx_u, realize_isVarNegSucc hx_u, realize_isVarXSucc hx_u,
+          hnext_eq] at hn
         rcases hn with rfl | ⟨_, rfl, hrel⟩
         · exact False.elim (hnBv hBn)
         · have hpay : (varX (⟨k + 1, hk⟩ : Fin M.size)) pay1 = ⟨k + 1, hk⟩ :=
@@ -1025,15 +772,10 @@ private theorem satisfiable_of_satisfiable_satToThreeSAT (M : Structure FO.cnf)
           rw [hpay] at hrel
           exact ⟨⟨k + 1, hk⟩, .inr ⟨hrel, hnBv⟩⟩
   obtain ⟨u, hu0, hu1, v, ⟨hp, hBv⟩ | ⟨hn, -⟩⟩ := exists_branch_of_satisfies M hB .goal c 0
-  · simp only [posBranch, ProjectionFormula.realize_toFormula_branch,
-      QFNumeric.realize_isZero, Matrix.cons_val_zero, hu1, true_and, not_true_eq_false,
-      false_and, or_false, ProjectionFormula.realize_guardAnd, realize_isVarNegMax, hu0,
-      ProjectionFormula.realize_const_true, and_true] at hp
+  · fo_simp [posBranch, hu0, hu1, realize_isVarNegMax] at hp
     subst hp
     exact hneg_chain (M.size - 1) (NumericFunction.index_lt M.size_ge_two .max) hBv
-  · simp only [negBranch, ProjectionFormula.realize_toFormula_branch, QFNumeric.realize_isZero,
-      Matrix.cons_val_zero, hu1, true_and, ProjectionFormula.realize_const_false,
-      not_true_eq_false, false_and, or_self] at hn
+  · fo_simp [negBranch, hu1] at hn
 
 end SatToThreeSAT
 

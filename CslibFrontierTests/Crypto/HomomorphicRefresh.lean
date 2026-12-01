@@ -15,7 +15,7 @@ open CslibFrontierTests.HomomorphicExample
 
 -- The functional instance also inhabits every efficiency hypothesis of NAND refresh.
 example : IsPPTOn
-    (encPair encUnary (encPair encBits (encPair (encList encBits) (encPair encBits encBits))))
+    (encProd encUnary (encProd encBits (encProd (encList encBits) (encProd encBits encBits))))
     encBits (fun p =>
       Scheme.refreshNand decryptionCircuits p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2) := by
   apply Scheme.isPPTOn_refreshNand encrypt_ppt

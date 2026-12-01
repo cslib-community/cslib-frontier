@@ -33,16 +33,16 @@ example {α : Type} {enc : α ↪ List Bool}
 
 example : ComputableInDegree eMessage_triple_matches eMessage encBool 1 0 := by fun_prop
 example : ComputableInDegree eMessage_triple_payload? eMessage
-    (encOption (encPair encUnary (encPair encBits encBool))) 1 1 := by fun_prop
+    (encOption (encProd encUnary (encProd encBits encBool))) 1 1 := by fun_prop
 example : ComputableInDegree eMessage_triple_field0? eMessage (encOption encUnary) 1 1 := by
   fun_prop
 example : ComputableInDegree eMessage_triple_field1? eMessage (encOption encBits) 1 1 := by
   fun_prop
--- Field 2 requires two dropFrame operations, unlike the two-field regression.
+-- Field 2 requires two dropDelimited operations, unlike the two-field regression.
 example : ComputableInDegree eMessage_triple_field2? eMessage (encOption encBool) 1 1 := by
   fun_prop
 example : ComputableInPolyTime (fun p : Unit × Message => eMessage_triple_field2? p.2)
-    (encPair encUnit eMessage) (encOption encBool) :=
+    (encProd encUnit eMessage) (encOption encBool) :=
   eMessage_triple_field2?_polyTime.comp
     (ComputableInDegree.snd encUnit eMessage).computableInPolyTime
 
@@ -78,13 +78,13 @@ example (n : ℕ) (bits : List Bool) (b : Bool) :
 example {π ε : Type} {encP : π ↪ List Bool} {encE : ε ↪ List Bool}
     {f : π × Unit → ε} {g : π × List Bool → ε}
     {h : π × (ℕ × List Bool × Bool) → ε}
-    (hf : ComputableInPolyTime f (encPair encP encUnit) encE)
-    (hg : ComputableInPolyTime g (encPair encP encBits) encE)
+    (hf : ComputableInPolyTime f (encProd encP encUnit) encE)
+    (hg : ComputableInPolyTime g (encProd encP encBits) encE)
     (hh : ComputableInPolyTime h
-      (encPair encP (encPair encUnary (encPair encBits encBool))) encE) :
+      (encProd encP (encProd encUnary (encProd encBits encBool))) encE) :
     ComputableInPolyTime (fun p : π × Message =>
       eMessage_elim p.2 (fun a => f (p.1, a)) (fun a => g (p.1, a)) (fun a => h (p.1, a)))
-      (encPair encP eMessage) encE := eMessage_elim_polyTime hf hg hh
+      (encProd encP eMessage) encE := eMessage_elim_polyTime hf hg hh
 
 -- An actual imported environment lookup guards the complete exported family.
 run_cmd do

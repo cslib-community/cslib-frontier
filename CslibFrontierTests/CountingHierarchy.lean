@@ -24,7 +24,7 @@ def selected (x : List Bool × List Bool) : Bool :=
   x.2.headD false && !x.1.headD false
 
 private theorem selected_level (a : ℕ) :
-    selected ∈ CountingFunction a (encPair encBits encBits) encBool :=
+    selected ∈ CountingFunction a (encProd encBits encBits) encBool :=
   CountingFunction.of_polyTime (by unfold selected; fun_prop)
 
 /-- Tags select different fixed languages, including the documented empty-word behavior. -/
@@ -66,11 +66,11 @@ private def inRange (x : List Bool × List Bool) : Bool :=
 private def indexValue (x : List Bool × List Bool) : ℕ := BitString.binaryValue x.2
 
 private theorem range_level (a : ℕ) :
-    inRange ∈ CountingFunction a (encPair encBits encBits) encBool :=
+    inRange ∈ CountingFunction a (encProd encBits encBits) encBool :=
   CountingFunction.of_polyTime (by unfold inRange; fun_prop)
 
 private theorem index_level (a : ℕ) :
-    indexValue ∈ CountingFunction a (encPair encBits encBits) encNat :=
+    indexValue ∈ CountingFunction a (encProd encBits encBits) encNat :=
   CountingFunction.of_polyTime (by unfold indexValue; fun_prop)
 
 /-- A binary interval restriction shares the fixed evaluator oracle with the summand. -/
@@ -91,7 +91,7 @@ private def signed (x : List Bool × List Bool) : ℤ :=
   if x.2.headD false then 1 else -1
 
 private theorem signed_level (a : ℕ) :
-    signed ∈ CountingFunction a (encPair encBits encBits) encIntBin :=
+    signed ∈ CountingFunction a (encProd encBits encBits) encIntBin :=
   CountingFunction.of_polyTime (by unfold signed; fun_prop)
 
 /-- Signed sums count the two parts and subtract at the same successor level. -/

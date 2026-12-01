@@ -169,12 +169,12 @@ def directReplyPrefixFreeAdv : OracleDistinguisher := fun n _ => do
   return tag2.headD false
 
 theorem isOraclePPT_directReplyPrefixFreeAdv : IsOraclePPT encBool directReplyPrefixFreeAdv := by
-  let EIn := encPair encUnary encBits
+  let EIn := encProd encUnary encBits
   have hq1 : IsOraclePPTOn EIn encBits
       (fun p : ℕ × List Bool =>
         List.take (2 * p.1) <$> ProbOracleComp.query ((), List.replicate p.1 false)) :=
     IsOraclePPTOn.query_take () (by dsimp only [EIn]; polytime) (by dsimp only [EIn]; polytime)
-  let EPost := encPair EIn encBits
+  let EPost := encProd EIn encBits
   have hnPost : ComputableInPolyTime (fun x : (ℕ × List Bool) × List Bool => x.1.1)
       EPost encUnary := by dsimp only [EPost, EIn]; fun_prop
   have hmsg2 : ComputableInPolyTime
@@ -292,12 +292,12 @@ def adaptivePrefixFreeAdv : OracleDistinguisher := fun n _ => do
   return tag2.headD false
 
 theorem isOraclePPT_adaptivePrefixFreeAdv : IsOraclePPT encBool adaptivePrefixFreeAdv := by
-  let EIn := encPair encUnary encBits
+  let EIn := encProd encUnary encBits
   have hq1 : IsOraclePPTOn EIn encBits
       (fun p : ℕ × List Bool =>
         List.take p.1 <$> ProbOracleComp.query ((), List.replicate p.1 true)) :=
     IsOraclePPTOn.query_take () (by dsimp only [EIn]; polytime) (by dsimp only [EIn]; fun_prop)
-  let EPost := encPair EIn encBits
+  let EPost := encProd EIn encBits
   have hnPost : ComputableInPolyTime (fun x : (ℕ × List Bool) × List Bool => x.1.1)
       EPost encUnary := by dsimp only [EPost, EIn]; fun_prop
   have hmsg2 : ComputableInPolyTime
@@ -422,8 +422,8 @@ example {family : List Bool → List Bool → List Bool}
         (ProbComp.eval
           (prfIdealGame id id
             (cbcMacToPrfDistinguisher (fun _ => 2) adaptivePrefixFreeAdv) 16)) +
-      (2 : ℝ≥0) ^ 2 * (2 : ℝ≥0) ^ 2 / 2 ^ 16 ∧
-    (2 : ℝ≥0) ^ 2 * (2 : ℝ≥0) ^ 2 / 2 ^ 16 < 1 :=
+      (2 : ℝ≥0) ^ 2 * (2 : ℝ≥0) ^ 2 / (2 * 2 ^ 16) ∧
+    (2 : ℝ≥0) ^ 2 * (2 : ℝ≥0) ^ 2 / (2 * 2 ^ 16) < 1 :=
   ⟨advantage_cbcMac_le hlen (fun _ => 2) adaptivePrefixFreeAdv
       (isQueryBounded_adaptivePrefixFreeAdv 16)
       (isPrefixFreeOn_adaptivePrefixFreeAdv 16),
@@ -447,8 +447,8 @@ example {family : List Bool → List Bool → List Bool}
         (ProbComp.eval
           (prfIdealGame id id
             (lengthPrependedToPrfDistinguisher (fun _ => 3) adaptivePrefixFreeAdv) 16)) +
-      (2 : ℝ≥0) ^ 2 * ((3 : ℝ≥0) + 1) ^ 2 / 2 ^ 16 ∧
-    (2 : ℝ≥0) ^ 2 * ((3 : ℝ≥0) + 1) ^ 2 / 2 ^ 16 < 1 :=
+      (2 : ℝ≥0) ^ 2 * ((3 : ℝ≥0) + 1) ^ 2 / (2 * 2 ^ 16) ∧
+    (2 : ℝ≥0) ^ 2 * ((3 : ℝ≥0) + 1) ^ 2 / (2 * 2 ^ 16) < 1 :=
   ⟨advantage_lengthPrependedCbcMac_le hlen (fun _ => 3) adaptivePrefixFreeAdv (by decide)
       (isQueryBounded_adaptivePrefixFreeAdv 16),
     by norm_num⟩

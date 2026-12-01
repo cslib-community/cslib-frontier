@@ -33,7 +33,7 @@ example : ComputableInPolyTime (fun φ : CNF ℕ => SAT.verifier (φ, [true, fal
   fun_prop
 
 example : ComputableInPolyTime (fun p => (SAT.verifier p, !SAT.verifier p))
-    (encPair encCNF encBits) (encPair encBool encBool) := by
+    (encProd encCNF encBits) (encProd encBool encBool) := by
   fun_prop
 
 example : SAT.verifier ([], []) = true := rfl
