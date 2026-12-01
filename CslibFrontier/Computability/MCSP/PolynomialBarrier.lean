@@ -12,36 +12,44 @@ public import CslibFrontier.Computability.MCSP.CommunicationCut
 public import CslibFrontier.Computability.MCSP.Restrictions
 public import CslibFrontier.Foundations.Data.BitString.Affine
 public import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
+public import CslibFrontier.Foundations.Data.BitString.ZModTwo
+public import CslibFrontier.Foundations.Data.Code.ReedMuller
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
+import Mathlib.Algebra.MvPolynomial.CommRing
+import Mathlib.Algebra.MvPolynomial.Rename
+import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Bounded-degree `𝔽₂`-polynomial barrier for quadratic MCSP
+# Fixed-degree Reed–Muller test and linear-size circuits
 
-The Reed–Muller degree test `isDeg d m` and its linear-size De Morgan circuit/formula constructions
-for quadratic MCSP are original to this formalization, while [KabanetsCai2000] and
+The computable Reed–Muller degree test `isDeg d m` and its linear-size De Morgan circuit/formula
+constructions are original to this formalization, while [KabanetsCai2000] and
 [OliveiraPichSanthanam2019] are cited for MCSP/GapMCSP and [Reed1954] and [Muller1954] for
 Reed–Muller polynomial spaces over `𝔽₂`.
 
-We define the computable `𝔽₂`-algebraic-degree-`≤ d` decider `isDegFn d m` (and its `2 ^ m`-bit
-truth-table form `isDeg d m`) and prove that it:
-1. Is closed under XOR, complement, and degree addition under AND, and accepts every constant,
-   linear (`a ⬝ᵥ z`), and rank-1 quadratic function (`isDegFn_two_rankOneQuad`);
-2. Is invariant under every invertible `𝔽₂`-affine bijection `e : BitString m ≃ BitString m` with
-   `IsAffine e` (`isDeg_agl_invariant`), output complement (`isDeg_notTable`), and De Morgan
-   truth-table duality (`isDeg_dualTable`);
-3. Accepts exactly `2 ^ rmDim d m` truth tables (`card_accepting_isDeg`), and at `d = 2` satisfies
-   the quadratic-MCSP sparsity bound
-   `(acceptingTables (isDeg 2 m)).card ≤ 2 ^ descriptionBitBound m`
+We define the computable `𝔽₂`-algebraic-degree-`≤ d` test `isDegFn d m` (and its `2 ^ m`-bit
+truth-table form `isDeg d m`) and prove that for fixed `d`:
+1. Via `Cslib.BitString.bitEquiv`, `isDegFn d m f = true` holds if and only if the `ZMod 2`
+   evaluation table of `f` belongs to `Cslib.Code.reedMuller (ZMod 2) m d`
+   (`isDegFn_eq_true_iff_mem_reedMuller`, `isDeg_eq_true_iff_mem_reedMuller`);
+2. `isDegFn d m` is closed under XOR, complement, and degree addition under AND, and accepts every
+   constant, linear (`a ⬝ᵥ z`), and rank-1 quadratic function (`isDegFn_two_rankOneQuad`);
+3. `isDeg d m` is invariant under every invertible `𝔽₂`-affine bijection
+   `e : BitString m ≃ BitString m` with `IsAffine e` (`isDeg_agl_invariant`), output complement
+   (`isDeg_notTable`), and De Morgan truth-table duality (`isDeg_dualTable`);
+4. `isDeg d m` accepts `2 ^ rmDim d m` truth tables (`card_accepting_isDeg`), and at `d = 2`
+   satisfies `(acceptingTables (isDeg 2 m)).card ≤ 2 ^ descriptionBitBound m`
    (`card_accepting_isDeg2_le_mcspBound`);
-4. Yet has explicit linear-size De Morgan circuits (`complexity_isDeg_le`:
+5. `isDeg d m` has De Morgan circuits of size linear in `2 ^ m` (`complexity_isDeg_le`:
    `≤ (4 * d + 2) * 2 ^ m + d * (m + 1) ^ d`, hence `≤ 10 * 2 ^ m + m ^ 2` at `d = 2`) and
-   explicit linear-size De Morgan formulas (`formulaSize_isDeg_le`: `≤ 2 * 4 ^ d * 2 ^ m`, hence
-   `≤ 32 * 2 ^ m` at `d = 2`).
+   De Morgan formulas of leaf size linear in `2 ^ m` (`formulaSize_isDeg_le`:
+   `≤ 2 * 4 ^ d * 2 ^ m`, hence `≤ 32 * 2 ^ m` at `d = 2`).
 
-We also exhibit explicit low-complexity separation witnesses (`pointFn`, `monomial3`, and 9-bit
-prefix `CommunicationCut.probe`) accepted by `mcspSquare` and rejected by `isDeg 2`.
+We also exhibit explicit point (`pointFn` for `d < m` and `3 ≤ m`), cubic (`monomial3`), and
+9-bit prefix (`CommunicationCut.probe`) witnesses accepted by `mcspSquare` and rejected by
+`isDeg 2` (or `isDeg d`).
 
 ## Main definitions
 
@@ -49,10 +57,13 @@ prefix `CommunicationCut.probe`) accepted by `mcspSquare` and rejected by `isDeg
   `𝔽₂`-degree-`≤ d` test on `BooleanFunction m` and `2 ^ m`-bit truth tables.
 * `Cslib.MCSP.PolynomialBarrier.rmDim`: Reed–Muller `𝔽₂`-dimension `∑ j ≤ d, m.choose j`.
 * `Cslib.MCSP.PolynomialBarrier.pointFn`, `Cslib.MCSP.PolynomialBarrier.monomial3`: explicit
-  high-degree low-complexity separation functions against `isDeg 2`.
+  separation functions against fixed-degree tests.
 
 ## Main results
 
+* `Cslib.MCSP.PolynomialBarrier.isDegFn_eq_true_iff_mem_reedMuller`,
+  `Cslib.MCSP.PolynomialBarrier.isDeg_eq_true_iff_mem_reedMuller`: equivalence between the
+  computable cofactor test and `Cslib.Code.reedMuller (ZMod 2) m d`.
 * `Cslib.MCSP.PolynomialBarrier.isDegFn_two_rankOneQuad`: rank-1 quadratic functions have degree
   at most `2`.
 * `Cslib.MCSP.PolynomialBarrier.isDeg_agl_invariant`,
@@ -106,6 +117,240 @@ open Cslib.MCSP.Restrictions Cslib.MCSP.CommunicationCut
 @[simp] theorem isDeg_truthTable (d m : ℕ) (f : BooleanFunction m) :
     isDeg d m (MCSP.truthTable m f) = isDegFn d m f := by
   simp [isDeg]
+
+private theorem bitEquiv_comp_cons {m : ℕ} (a : ZMod 2) (y : Fin m → ZMod 2) :
+    bitEquiv ∘ Fin.cons a y = Fin.cons (bitEquiv a) (bitEquiv ∘ y) := by
+  ext i
+  exact Fin.cases rfl (fun _ => rfl) i
+
+private theorem bitEquiv_symm_xor (a b : Bool) :
+    bitEquiv.symm (a ^^ b) = bitEquiv.symm a + bitEquiv.symm b := by
+  cases a <;> cases b <;> decide
+
+private theorem zmod2_add_self (a : ZMod 2) : a + a = 0 := by
+  fin_cases a <;> decide
+
+private theorem zmod2_eq_zero_or_one (a : ZMod 2) : a = 0 ∨ a = 1 := by
+  fin_cases a
+  · exact Or.inl rfl
+  · exact Or.inr rfl
+
+private noncomputable def tailDegExp {m : ℕ} (s : Fin (m + 1) →₀ ℕ) : Fin m →₀ ℕ :=
+  Finsupp.equivFunOnFinite.symm (fun i => s i.succ)
+
+private theorem tailDegExp_apply {m : ℕ} (s : Fin (m + 1) →₀ ℕ) (i : Fin m) :
+    tailDegExp s i = s i.succ := rfl
+
+private theorem tailDegExp_sum_add {m : ℕ} (s : Fin (m + 1) →₀ ℕ) :
+    (tailDegExp s).sum (fun _ e => e) + s 0 = s.sum (fun _ e => e) := by
+  rw [Finsupp.sum_fintype _ _ (fun _ => rfl), Finsupp.sum_fintype _ _ (fun _ => rfl),
+    Fin.sum_univ_succ]
+  simp [tailDegExp_apply, add_comm]
+
+private theorem eval_cons_monomial {m : ℕ} (a : ZMod 2) (y : Fin m → ZMod 2)
+    (s : Fin (m + 1) →₀ ℕ) (c : ZMod 2) :
+    MvPolynomial.eval (Fin.cons a y) (MvPolynomial.monomial s c) =
+      c * (a ^ s 0 *
+        MvPolynomial.eval y (MvPolynomial.monomial (tailDegExp s) (1 : ZMod 2))) := by
+  rw [MvPolynomial.eval_monomial, MvPolynomial.eval_monomial, one_mul]
+  rw [Finsupp.prod_fintype _ _ (fun _ => pow_zero _),
+    Finsupp.prod_fintype _ _ (fun _ => pow_zero _), Fin.prod_univ_succ]
+  simp [tailDegExp_apply]
+
+private theorem eval_cons_zero_poly {m : ℕ} (P : MvPolynomial (Fin (m + 1)) (ZMod 2))
+    (y : Fin m → ZMod 2) :
+    MvPolynomial.eval (Fin.cons (0 : ZMod 2) y) P =
+      MvPolynomial.eval y
+        (∑ s ∈ P.support.filter (fun s => s 0 = 0),
+          MvPolynomial.monomial (tailDegExp s) (P.coeff s)) := by
+  conv_lhs => rw [P.as_sum]
+  rw [map_sum, map_sum, ← Finset.sum_filter_add_sum_filter_not P.support (fun s => s 0 = 0)]
+  have hZero :
+      ∑ s ∈ P.support.filter (fun s => ¬s 0 = 0),
+          MvPolynomial.eval (Fin.cons (0 : ZMod 2) y)
+            (MvPolynomial.monomial s (P.coeff s)) = 0 := by
+    refine Finset.sum_eq_zero fun s hs => ?_
+    have hNe : s 0 ≠ 0 := (Finset.mem_filter.mp hs).2
+    rw [eval_cons_monomial, zero_pow hNe, zero_mul, mul_zero]
+  rw [hZero, add_zero]
+  refine Finset.sum_congr rfl fun s hs => ?_
+  have hZ : s 0 = 0 := (Finset.mem_filter.mp hs).2
+  rw [eval_cons_monomial, hZ, pow_zero, one_mul, MvPolynomial.eval_monomial,
+    MvPolynomial.eval_monomial, one_mul]
+
+private theorem eval_cons_one_poly {m : ℕ} (P : MvPolynomial (Fin (m + 1)) (ZMod 2))
+    (y : Fin m → ZMod 2) :
+    MvPolynomial.eval (Fin.cons (1 : ZMod 2) y) P =
+      MvPolynomial.eval y
+        (∑ s ∈ P.support.filter (fun s => s 0 = 0),
+          MvPolynomial.monomial (tailDegExp s) (P.coeff s)) +
+      MvPolynomial.eval y
+        (∑ s ∈ P.support.filter (fun s => ¬s 0 = 0),
+          MvPolynomial.monomial (tailDegExp s) (P.coeff s)) := by
+  conv_lhs => rw [P.as_sum]
+  rw [map_sum, map_sum, map_sum,
+    ← Finset.sum_filter_add_sum_filter_not P.support (fun s => s 0 = 0)]
+  congr 1 <;> refine Finset.sum_congr rfl fun s _ => ?_ <;>
+    rw [eval_cons_monomial, one_pow, one_mul, MvPolynomial.eval_monomial,
+      MvPolynomial.eval_monomial, one_mul]
+
+private theorem totalDegree_sum_tailDegExp_le {m d k : ℕ}
+    (P : MvPolynomial (Fin (m + 1)) (ZMod 2)) (p : (Fin (m + 1) →₀ ℕ) → Prop)
+    [DecidablePred p]
+    (hk : ∀ s ∈ P.support.filter p, k ≤ s 0) (hP : P.totalDegree ≤ d + k) :
+    (∑ s ∈ P.support.filter p, MvPolynomial.monomial (tailDegExp s) (P.coeff s)).totalDegree ≤
+      d := by
+  refine (MvPolynomial.totalDegree_finsetSum _ _).trans (Finset.sup_le fun s hs => ?_)
+  refine (MvPolynomial.totalDegree_monomial_le _ _).trans ?_
+  have hsSupp : s ∈ P.support := (Finset.mem_filter.mp hs).1
+  have hDeg : s.sum (fun _ e => e) ≤ P.totalDegree := MvPolynomial.le_totalDegree hsSupp
+  have hSum : (tailDegExp s).sum (fun _ => id) + s 0 = s.sum (fun _ e => e) :=
+    tailDegExp_sum_add s
+  have hS0 := hk s hs
+  omega
+
+/-- `isDegFn d m f = true` holds if and only if the `ZMod 2` evaluation table of `f` (via
+`bitEquiv`) is a codeword of the Reed–Muller code `Cslib.Code.reedMuller (ZMod 2) m d`. -/
+theorem isDegFn_eq_true_iff_mem_reedMuller {d m : ℕ} {f : BooleanFunction m} :
+    isDegFn d m f = true ↔
+      (fun x : Fin m → ZMod 2 => bitEquiv.symm (f (bitEquiv ∘ x))) ∈
+        Cslib.Code.reedMuller (ZMod 2) m d := by
+  rw [Cslib.Code.mem_reedMuller]
+  induction m generalizing d with
+  | zero =>
+    constructor
+    · intro _
+      refine ⟨MvPolynomial.C (bitEquiv.symm (f 0)), by simp, ?_⟩
+      funext x
+      simp [Subsingleton.elim (bitEquiv ∘ x) (0 : BitString 0)]
+    · intro _
+      cases d with
+      | zero =>
+        simp only [isDegFn, decide_eq_true_eq]
+        intro z
+        exact congrArg f (Subsingleton.elim z 0)
+      | succ d => rfl
+  | succ m ih =>
+    cases d with
+    | zero =>
+      constructor
+      · intro h
+        have hConst : ∀ z, f z = f 0 := decide_eq_true_eq.mp h
+        refine ⟨MvPolynomial.C (bitEquiv.symm (f 0)), by simp, ?_⟩
+        funext x
+        simp [hConst (bitEquiv ∘ x)]
+      · rintro ⟨P, hP, hEval⟩
+        refine decide_eq_true (fun z => ?_)
+        have hConstEval : ∀ x₁ x₂ : Fin (m + 1) → ZMod 2,
+            MvPolynomial.eval x₁ P = MvPolynomial.eval x₂ P := fun x₁ x₂ => by
+          conv_lhs => rw [P.as_sum]
+          conv_rhs => rw [P.as_sum]
+          rw [map_sum, map_sum]
+          refine Finset.sum_congr rfl fun s hs => ?_
+          have hLe : s.sum (fun _ e => e) ≤ P.totalDegree := MvPolynomial.le_totalDegree hs
+          have hS0 : s = 0 := by
+            ext i
+            by_contra hi
+            have hiMem : i ∈ s.support := Finsupp.mem_support_iff.mpr hi
+            have hiLe : s i ≤ s.sum (fun _ e => e) :=
+              Finset.single_le_sum (fun _ _ => Nat.zero_le _) hiMem
+            have hZero : s i = 0 := by omega
+            exact hi hZero
+          simp [hS0]
+        have hz : bitEquiv.symm (f z) = bitEquiv.symm (f 0) := by
+          have hE1 : MvPolynomial.eval (bitEquiv.symm ∘ z) P = bitEquiv.symm (f z) := by
+            simpa [Function.comp_def] using congrFun hEval (bitEquiv.symm ∘ z)
+          have hZeroComp : (bitEquiv ∘ fun _ : Fin (m + 1) => (0 : ZMod 2)) =
+              (0 : BitString (m + 1)) := by
+            funext i
+            rfl
+          have hE0 : MvPolynomial.eval (fun _ : Fin (m + 1) => (0 : ZMod 2)) P =
+              bitEquiv.symm (f 0) := by
+            simpa [hZeroComp] using congrFun hEval (fun _ => (0 : ZMod 2))
+          rw [← hE1, ← hE0]
+          exact hConstEval _ _
+        exact bitEquiv.symm.injective hz
+    | succ d =>
+      let f₀ : BooleanFunction m := fun y => f (Fin.cons false y)
+      let f₁ : BooleanFunction m := fun y => f (Fin.cons false y) ^^ f (Fin.cons true y)
+      change isDegFn (d + 1) m f₀ && isDegFn d m f₁ = true ↔ _
+      rw [Bool.and_eq_true]
+      have hIH₀ := ih (d := d + 1) (f := f₀)
+      have hIH₁ := ih (d := d) (f := f₁)
+      constructor
+      · rintro ⟨h0, h1⟩
+        obtain ⟨P₀, hP₀, hE₀⟩ := hIH₀.mp h0
+        obtain ⟨P₁, hP₁, hE₁⟩ := hIH₁.mp h1
+        refine ⟨MvPolynomial.rename Fin.succ P₀ +
+            MvPolynomial.X 0 * MvPolynomial.rename Fin.succ P₁, ?_, ?_⟩
+        · refine (MvPolynomial.totalDegree_add _ _).trans (max_le ?_ ?_)
+          · exact (MvPolynomial.totalDegree_rename_le Fin.succ P₀).trans hP₀
+          · refine (MvPolynomial.totalDegree_mul _ _).trans ?_
+            have hX : (MvPolynomial.X (0 : Fin (m + 1)) :
+                MvPolynomial (Fin (m + 1)) (ZMod 2)).totalDegree ≤ 1 :=
+              (MvPolynomial.totalDegree_X (0 : Fin (m + 1))).le
+            have hR : (MvPolynomial.rename Fin.succ P₁).totalDegree ≤ d :=
+              (MvPolynomial.totalDegree_rename_le Fin.succ P₁).trans hP₁
+            omega
+        · funext x
+          let y : Fin m → ZMod 2 := Fin.tail x
+          have hxCons : Fin.cons (x 0) y = x := Fin.cons_self_tail x
+          have hXEval : MvPolynomial.eval x
+              (MvPolynomial.rename Fin.succ P₀ +
+                MvPolynomial.X 0 * MvPolynomial.rename Fin.succ P₁) =
+              MvPolynomial.eval y P₀ + x 0 * MvPolynomial.eval y P₁ := by
+            simp only [map_add, map_mul, MvPolynomial.eval_X, MvPolynomial.eval_rename]
+            rfl
+          rcases zmod2_eq_zero_or_one (x 0) with h0 | h1
+          · rw [hXEval, h0, zero_mul, add_zero, congrFun hE₀ y]
+            rw [h0] at hxCons
+            rw [← hxCons, bitEquiv_comp_cons]
+            rfl
+          · rw [hXEval, h1, one_mul, congrFun hE₀ y, congrFun hE₁ y]
+            rw [h1] at hxCons
+            rw [← hxCons, bitEquiv_comp_cons]
+            have hB : bitEquiv (1 : ZMod 2) = true := rfl
+            rw [hB]
+            simp only [f₀, f₁, bitEquiv_symm_xor, ← add_assoc, zmod2_add_self, zero_add]
+      · rintro ⟨P, hP, hEval⟩
+        let P₀ : MvPolynomial (Fin m) (ZMod 2) :=
+          ∑ s ∈ P.support.filter (fun s => s 0 = 0),
+            MvPolynomial.monomial (tailDegExp s) (P.coeff s)
+        let P₁ : MvPolynomial (Fin m) (ZMod 2) :=
+          ∑ s ∈ P.support.filter (fun s => ¬s 0 = 0),
+            MvPolynomial.monomial (tailDegExp s) (P.coeff s)
+        refine ⟨hIH₀.mpr ⟨P₀, ?_, ?_⟩, hIH₁.mpr ⟨P₁, ?_, ?_⟩⟩
+        · exact totalDegree_sum_tailDegExp_le P (fun s => s 0 = 0) (fun _ _ => Nat.zero_le _) hP
+        · funext y
+          change MvPolynomial.eval y P₀ = bitEquiv.symm (f (Fin.cons false (bitEquiv ∘ y)))
+          rw [← eval_cons_zero_poly, congrFun hEval (Fin.cons 0 y), bitEquiv_comp_cons]
+          rfl
+        · refine totalDegree_sum_tailDegExp_le P (fun s => ¬s 0 = 0) (fun s hs => ?_) hP
+          exact Nat.succ_le_of_lt (Nat.pos_of_ne_zero (Finset.mem_filter.mp hs).2)
+        · funext y
+          have h1 := eval_cons_one_poly P y
+          have h0 := eval_cons_zero_poly P y
+          change MvPolynomial.eval (Fin.cons 1 y) P =
+              MvPolynomial.eval y P₀ + MvPolynomial.eval y P₁ at h1
+          change MvPolynomial.eval (Fin.cons 0 y) P = MvPolynomial.eval y P₀ at h0
+          have hP1 : MvPolynomial.eval y P₁ =
+              MvPolynomial.eval (Fin.cons 0 y) P + MvPolynomial.eval (Fin.cons 1 y) P := by
+            rw [h1, h0, ← add_assoc, zmod2_add_self, zero_add]
+          rw [hP1, congrFun hEval (Fin.cons 0 y), congrFun hEval (Fin.cons 1 y),
+            bitEquiv_comp_cons, bitEquiv_comp_cons]
+          change bitEquiv.symm (f (Fin.cons false (bitEquiv ∘ y))) +
+              bitEquiv.symm (f (Fin.cons true (bitEquiv ∘ y))) =
+            bitEquiv.symm (f (Fin.cons false (bitEquiv ∘ y)) ^^
+              f (Fin.cons true (bitEquiv ∘ y)))
+          exact (bitEquiv_symm_xor _ _).symm
+
+/-- `isDeg d m T = true` holds if and only if the `ZMod 2` truth-table function of `T` is a
+codeword of `Cslib.Code.reedMuller (ZMod 2) m d`. -/
+theorem isDeg_eq_true_iff_mem_reedMuller {d m : ℕ} {T : BitString (2 ^ m)} :
+    isDeg d m T = true ↔
+      (fun x : Fin m → ZMod 2 => bitEquiv.symm ((MCSP.truthTable m).symm T (bitEquiv ∘ x))) ∈
+        Cslib.Code.reedMuller (ZMod 2) m d :=
+  isDegFn_eq_true_iff_mem_reedMuller
 
 /-- Degree `≤ 0` means the function is constant. -/
 theorem isDegFn_zero_iff {m : ℕ} {f : BooleanFunction m} :
@@ -904,27 +1149,25 @@ private theorem circBound_le (d m : ℕ) :
           nlinarith
         omega
 
-/-- Explicit linear-size De Morgan circuit upper bound for `isDeg d m`. -/
-theorem complexity_isDeg_le (d m : ℕ) :
-    complexity interpretation (single (isDeg d m)) ≤ (4 * d + 2) * 2 ^ m + d * (m + 1) ^ d := by
+private theorem complexity_isDeg_le_circBound (d m : ℕ) :
+    complexity interpretation (single (isDeg d m)) ≤ circBound d m := by
   have hSyn := isDegOn_synthesis d m (N := 2 ^ m) (s := inputs (2 ^ m))
     (fun z => fun T : BitString (2 ^ m) => T (BitString.equivFin m z))
     (fun z => ⟨BitString.equivFin m z, rfl⟩)
   have hEq : isDegOn d m (fun z => fun T : BitString (2 ^ m) => T (BitString.equivFin m z)) =
       isDeg d m := rfl
   rw [hEq] at hSyn
-  exact hSyn.complexity_le.trans (circBound_le d m)
+  exact hSyn.complexity_le
+
+/-- Explicit linear-size De Morgan circuit upper bound for `isDeg d m`. -/
+theorem complexity_isDeg_le (d m : ℕ) :
+    complexity interpretation (single (isDeg d m)) ≤ (4 * d + 2) * 2 ^ m + d * (m + 1) ^ d :=
+  (complexity_isDeg_le_circBound d m).trans (circBound_le d m)
 
 /-- At `d = 2`, `isDeg 2 m` has De Morgan circuit complexity at most `10 * 2 ^ m + m ^ 2`. -/
 theorem complexity_isDeg2_le (m : ℕ) :
-    complexity interpretation (single (isDeg 2 m)) ≤ 10 * 2 ^ m + m ^ 2 := by
-  have hSyn := isDegOn_synthesis 2 m (N := 2 ^ m) (s := inputs (2 ^ m))
-    (fun z => fun T : BitString (2 ^ m) => T (BitString.equivFin m z))
-    (fun z => ⟨BitString.equivFin m z, rfl⟩)
-  have hEq : isDegOn 2 m (fun z => fun T : BitString (2 ^ m) => T (BitString.equivFin m z)) =
-      isDeg 2 m := rfl
-  rw [hEq] at hSyn
-  exact hSyn.complexity_le.trans (circBound_two_le m)
+    complexity interpretation (single (isDeg 2 m)) ≤ 10 * 2 ^ m + m ^ 2 :=
+  (complexity_isDeg_le_circBound 2 m).trans (circBound_two_le m)
 
 /-! ### Explicit linear-size De Morgan formula leaf-size upper bound -/
 

@@ -10,7 +10,7 @@ module
 import CslibFrontier.Computability.MCSP.PolynomialBarrier
 
 /-!
-# Tests for bounded-degree `𝔽₂`-polynomial MCSP barrier
+# Tests for fixed-degree Reed–Muller test and linear-size circuits
 
 Module-encapsulated client tests exercising `isDegFn`, `isDeg`, `rmDim`, `AGL` / duality
 invariance, sparsity and linear circuit/formula bounds at `m = 32`, and separation witnesses
@@ -37,6 +37,18 @@ example : isDegFn 2 3 (monomial3 3 (by decide)) = false := by
 
 example : rmDim 2 32 = 529 := by
   decide
+
+example (f : BooleanFunction 3) :
+    isDegFn 2 3 f = true ↔
+      (fun x : Fin 3 → ZMod 2 => bitEquiv.symm (f (bitEquiv ∘ x))) ∈
+        Cslib.Code.reedMuller (ZMod 2) 3 2 :=
+  isDegFn_eq_true_iff_mem_reedMuller
+
+example (T : BitString (2 ^ 3)) :
+    isDeg 2 3 T = true ↔
+      (fun x : Fin 3 → ZMod 2 => bitEquiv.symm ((MCSP.truthTable 3).symm T (bitEquiv ∘ x))) ∈
+        Cslib.Code.reedMuller (ZMod 2) 3 2 :=
+  isDeg_eq_true_iff_mem_reedMuller
 
 /-! ### Sparsity, linear complexity, and formula size at `m = 32` -/
 
