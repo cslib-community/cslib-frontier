@@ -371,18 +371,18 @@ private theorem lazyInvertWord_step_eq (sys : WordTrapdoorPreimageSystem) (n bou
       (∀ x, xOpt = some x → x.length ≤ bound) ∧
       WordInvCacheInv (sys.targetLen n) bound inv' := by
   let tLen := sys.targetLen n
-  dsimp only [lazyInvertWord, detOuterInv]
+  dsimp only [lazyInvertWord, memoize, detOuterInv]
   rw [lookup_map_bitStringInvCache tLen bound invCache hyLen hInvCacheInv]
   cases hlu : invCache.lookup yWord with
   | some xOpt =>
-    simp only [Option.isSome_some, ↓reduceIte, Option.getD_some, Option.map_some,
+    simp only [Option.map_some,
       ProbComp.eval_pure, PMF.pure_map, PMF.mem_support_pure_iff, Prod.mk.injEq]
     refine ⟨trivial, fun xOpt' inv' ⟨hx, hi⟩ => ?_⟩
     rw [hx, hi]
     have hmem := list_mem_of_lookup_eq_some hlu
     exact ⟨(hInvCacheInv (yWord, xOpt) hmem).2, hInvCacheInv⟩
   | none =>
-    simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Option.map_none,
+    simp only [Option.map_none,
       ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
     have hInvEq :
         ProbComp.eval ((toBoundedTyped sys n bound).invert sk (BitString.ofList tLen yWord)) =

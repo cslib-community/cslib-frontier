@@ -34,3 +34,26 @@ register_result "randomized-carter-wegman-computational-duf" where
     difference from the earliest signing response at the candidate nonce. If the nonce is fresh, \
     it submits equal messages, which Attack Game 7.3 rejects. The concrete bound (7.24) includes \
     the nonce birthday term, the fresh-pad guessing term, and the two reduction advantages."
+
+register_result "nonce-based-carter-wegman-computational-duf" where
+  title := "Nonce-based Carter–Wegman authentication is strongly unforgeable"
+  topic := "cryptography"
+  sources := [
+    { paper := BonehShoup2023, theorem := "Theorem 7.10",
+      locator := "v0.6, Section 7.5.1, printed p. 274 (PDF p. 290)" }
+  ]
+  theorems := [
+    Cslib.Crypto.PseudorandomFunction.sufCma_carterWegmanNonceMAC_of_computationalDUF,
+    Cslib.Crypto.Protocols.CarterWegman.sufCmaGame_carterWegmanNonceMAC_toReal_le_computationalDUF
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent agent reviewer-9785-source-b373d02a checked Boneh–Shoup v0.6, \
+    Sections 7.4–7.5.1, including Attack Games 7.3–7.4 and Theorem 7.10, against both statements \
+    and their defining games, samplers, and reductions at 29d4ed666e. \
+    See https://github.com/cslib-community/cslib-frontier/pull/9785#issuecomment-7303000400."
+  scope := "At parameter n, messages have a fixed polynomial-time computable width, \
+    and nonces and XOR tags are n-bit words. The hash-key sampler is exactly uniform on an \
+    encoded finite key space and runs in strict PPT with fair coins. The SUF-CMA game rejects \
+    repeated signing nonces, and the DUF game uses the security parameter as public setup. \
+    The two certified reductions give the PRF and DUF terms of the bound, with 2⁻ⁿ for \
+    guessing an independent pad at an unused nonce."

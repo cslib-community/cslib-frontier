@@ -5,7 +5,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (Mathlib candidate)
+-- upstream: candidate (Mathlib, zero-extension of matrix blocks)
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Matrix.Mul

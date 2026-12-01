@@ -158,6 +158,16 @@ Saeed Alaei.
 *SIAM Journal on Computing* 43(2), 930–972, 2014 (bibliography key `Alaei2014`). https://doi.org/10.1137/120878422 . Bibliographic metadata was checked via secondary search records on 2026-11-29 UTC; the full journal text was not inspected locally, so no internal theorem, lemma, or section locators are attributed here.
 Cited in [MultiProphet.lean](../CslibFrontier/Probability/OptimalStopping/MultiProphet.lean) for the `γ`-conservative magician and the `1 - 1 / √(k + 3)` multiple-choice `k`-prophet inequality.
 
+<a id="alambardarmeybodipoureidi2024"></a>
+## alambardarmeybodipoureidi2024
+
+Mohsen Alambardar Meybodi and Abolfazl Poureidi.
+"On `[1, 2]`-Domination in Interval and Circle Graphs."
+*Discrete Mathematics & Theoretical Computer Science* 26:3 #6, 1–24, 2024 (bibliography key `AlambardarMeybodiPoureidi2024`). https://doi.org/10.46298/dmtcs.13194 ; published PDF https://dmtcs.episciences.org/articles/14343/download ; preprint arXiv:2403.04694v4.
+Checked firsthand on 2026-12-01 UTC against the published DMTCS PDF (24 pages, SHA-256 `b6ed78eda37533a7026e3c1d18af5e5edbee0bcebd13ed7f4e42caa2e604ca33`): §1.1 (pp. 2–3: `[1, j]`-dominating set and circle-graph definitions), §3 (pp. 18–22: Theorem 2 on p. 18, the 34-vertex clause gadget with literal chords `t_j^l`, `f_j^l`, pairs `a_j^l`, `p_j^l`, selection chords `(u_{12}, w_{12})`, `(u_{13}, w_{13})`, `(u_{23}, w_{23})`, guards `g_1`, `g_2`, and claws `c_1`, `c_2` on pp. 18–20 and Figs. 10–12, the claw-anchored consistency chords `tf`, `ft`, `tt`, `ff` on pp. 20–21 and Fig. 13, Lemma 12 on pp. 21–22, and Lemma 13 on p. 22).
+Cited by [Gadget.lean](../CslibFrontier/Computability/Complexity/Problems/CircleOneTwoDomination/Gadget.lean) and [Proofs.lean](../CslibFrontier/Computability/Complexity/Problems/CircleOneTwoDomination/Proofs.lean) as an intermediate step toward Theorem 2, covering the combinatorial circle-graph gadget construction (§3, pp. 18–21, Figs. 10–13) and the two combinatorial reduction correctness directions on `CNF.IsExactThreeDistinct` (after §3, Lemmas 12–13, pp. 21–22: exact bound `7m + 2t` forward and `≤ 7m + 2t` reverse), not Theorem 2 (`NP`-completeness) itself.
+Those modules work strictly in the combinatorial CNF/graph model and make no claim about bit-string encodings, `ComputableInPolyTime`, or `NP` membership; the separate encoded Theorem 2 direction is recorded in [roadmap/complexity.md](../roadmap/complexity.md).
+
 <a id="akerlof70"></a>
 ## akerlof70
 
@@ -2168,6 +2178,15 @@ Colin J. Fidge.
 *Proceedings of the 11th Australian Computer Science Conference* (*Australian Computer Science Communications* 10(1)), 56–66, 1988; open proceedings scan at https://classpages.cselabs.umn.edu/Spring-2018/csci8980/Papers/Foundations/fidge.pdf . Checked against that 11-page proceedings scan (SHA-256 `dabbb981c6af43431443a8b18ad8e360012d865abeaa597d6b22bbe22bdcc612`, complete printed pp. 56–66) on 2026-11-22 UTC by worker `vector-clocks`: "Asynchronous Communication", pp. 58–59, and Appendix A, pp. 64–65 (timestamp arrays `[c_1, …, c_n]` maintained by Rules RA1–RA5, p. 58, and compared by Equation EA1 `e_p → f_q ↔ T_{e_p}[p] < T_{f_q}[p]`, p. 59); and "Synchronous Communication", pp. 60–62, and Appendix B, pp. 65–66 (CSP bidirectional exchange Rules RS1–RS4 and Equation ES1, not formalized here).
 Note that Fidge's asynchronous Rule RA4 (p. 58) additionally sets `local_array[q] := 1 + other_array[q]` for the sender `q` when `local_array[q] ≤ other_array[q]` so that EA1 uses strict `<`, whereas `Execution.vc` (`vcNext`) in [VectorClock/Clocks.lean](../CslibFrontier/Computability/Distributed/VectorClock/Clocks.lean) implements [mattern1989](#mattern1989)'s pure componentwise-`sup` and owner-only-increment rule, where `e₁ < e₂ ↔ vc e₁ e₁.actor ≤ vc e₂ e₁.actor` for `e₁ ≠ e₂`.
 
+<a id="filliatre2008"></a>
+## filliatre2008
+
+Jean-Christophe Filliâtre.
+"A Functional Implementation of the Garsia–Wachs Algorithm (Functional Pearl)."
+*Proceedings of the 2008 ACM SIGPLAN Workshop on ML (ML '08)*, 91–96, ACM, 2008. https://doi.org/10.1145/1411304.1411317 (`Filliatre2008`).
+Bibliographic metadata only was checked; the full text was not locally inspected and no section or theorem numbers are cited.
+As an unregistered milestone step toward `#9320`, [GarsiaWachs.lean](../CslibFrontier/Algorithms/Lean/Huffman/Alphabetic/GarsiaWachs.lean) implements a pure-list two-phase Garsia–Wachs algorithm with quadratic worst-case comparison count (`gwPhase1Comparisons_le`), matching the functional-list architecture without claiming an `O(n log n)` balanced-tree bound.
+
 <a id="fips1804"></a>
 ## fips1804
 
@@ -2415,6 +2434,15 @@ R. G. Gallager, P. A. Humblet, and P. M. Spira.
 *ACM Transactions on Programming Languages and Systems* 5(1), 66–77, January 1983. https://doi.org/10.1145/357195.357200 . Inspected the typeset ACM TOPLAS PDF (`https://users.ece.utexas.edu/~garg/resources/p66-gallager.pdf`, SHA-256 `fe9ff9f38e79e3e52c7022f6a77b9aaee3d76801ebbc010bc77d7f147c739a6b`) on 2026-11-22: Section 1 (pp. 66–68, connected undirected network of `N` nodes and `E` edges with distinct finite edge weights, asynchronous error-free FIFO links, spontaneous awakening of any nonempty subset of nodes, and worst-case `5 N log_2 N + 2 E` message bound); Section 2 (pp. 68–69, Property 1 cut extension for minimum-weight outgoing edges of MST fragments on p. 68, Property 2 uniqueness of the minimum-weight spanning tree under distinct edge weights on p. 68, and fragment levels with absorption `L < L'` and mutual-MOE merge `L = L' -> L + 1`); Section 3 (pp. 69–73, `Sleeping`/`Find`/`Found` node states, `Branch`/`Rejected`/`Basic` edge states, `Test`/`Accept`/`Reject` with simultaneous dual-`Test` rejection and level-delay `L > LN`, `Report(W)`, `Change-core` / `Change-root`, `Connect(L)`, `Initiate(L, F, S)`, fragment size `>= 2^L` and level bound `<= log_2 N` on p. 72, and deadlock-freedom via the minimum-level fragment with smallest MOE on pp. 72–73); Section 4 (p. 73, communication cost analysis yielding at most `2 E` rejection messages and `5 N log_2 N + 2 E` total messages); Section 5 (pp. 73–74, `5 N log_2 N` timing analysis under synchronous general awakening on p. 74); and the Appendix (pp. 74–77, local node/edge variables and per-node asynchronous event rules (1)–(12) on pp. 75–77).
 Scope note: `Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree` formalizes Section 2 Properties 1 and 2 unconditionally on Mathlib's `SimpleGraph V` (`SimpleGraph.IsMST.exists_sup_edge_of_isMOE`, `SimpleGraph.IsMOE.mem_edgeSet_of_isMST_of_injOn`, `SimpleGraph.IsMST.eq_of_injOn`, `SimpleGraph.existsUnique_isMST_of_injOn`, bridged to sequential Kruskal in `Algorithms.Lean.Kruskal.SimpleGraph.kruskalGraph_isMST`).
 `Computability.Distributed.MinimumSpanningTree.GHS` formalizes an event-driven fragment-phase execution and seven-type message-accounting model (`fragLTS`, `FragReachable`) as a milestone step toward `#7508`, proving MST-subtree and per-fragment tree invariants, internal-chord rejection, fragment size `2^L` and `Nat.log 2 (Fintype.card V)` level bounds, minimum-level smallest-MOE deadlock-freedom, termination at the exact unique MST in `Fintype.card V - 1` combine steps, and `s.msgs.total <= 5 * Fintype.card V * Nat.log 2 (Fintype.card V) + 2 * G.edgeFinset.card`; refining the Appendix per-node FIFO message-queue automaton onto `fragLTS`, the nondistinct-weight tie-breaking modification (§3, p. 73), and the `5 N log_2 N` synchronous-awakening time bound (§5, pp. 73–74) remains open in `#7508`.
+
+<a id="garsiawachs1977"></a>
+## garsiawachs1977
+
+Adriano M. Garsia and Michelle L. Wachs.
+"A New Algorithm for Minimum Cost Binary Trees."
+*SIAM Journal on Computing* 6(4), 622–642, 1977. https://doi.org/10.1137/0206045 (`GarsiaWachs1977`).
+Bibliographic metadata only was checked; the full text was not locally inspected and no section or theorem numbers are cited.
+As an unregistered milestone step toward `#9320`, [Alphabetic/Basic.lean](../CslibFrontier/Algorithms/Lean/Huffman/Alphabetic/Basic.lean) and [Alphabetic/GarsiaWachs.lean](../CslibFrontier/Algorithms/Lean/Huffman/Alphabetic/GarsiaWachs.lean) formalize alphabetic `CodeTree` optimality, the exact bijection and cost equivalence with `OptimalBST.optCost` under zero internal weights, Phase 2 linear-step stack reconstruction (`buildFromDepths`), and exact optimality of the pure-list two-phase Garsia–Wachs algorithm (`garsiaWachs_spec`, `isAlphabeticOptimal_garsiaWachs`); primary-source locator verification/registration and an `O(n log n)` Phase 1 implementation remain open on `#9320`.
 
 <a id="gaspers26"></a>
 ## gaspers26
@@ -3642,6 +3670,15 @@ Section 5.2, Theorem 1 (p. 25) proves EUF-KO security for rVOLEitH.
 [ICMExtractor.lean](../CslibFrontier/Crypto/Protocols/VOLE/ICMExtractor.lean) uses the query-list idea for a different, flat two-block commitment with fixed counter inputs; its loss is not a theorem of Kim, Lee, and Son.
 The author names and title were checked against the paper's title page on 2026-11-28, and the section and theorem references were checked against the statements and Appendix B.1.
 The entry transcribes bibliographic facts rather than claiming to reproduce a publisher-generated BibTeX string byte for byte.
+
+<a id="kingston1988"></a>
+## kingston1988
+
+Jeffrey H. Kingston.
+"A New Proof of the Garsia–Wachs Algorithm."
+*Journal of Algorithms* 9(1), 129–136, 1988. https://doi.org/10.1016/0196-6774(88)90009-0 (`Kingston1988`).
+Bibliographic metadata only was checked; the full text was not locally inspected and no section or theorem numbers are cited.
+As an unregistered milestone step toward `#9320`, [GarsiaWachs.lean](../CslibFrontier/Algorithms/Lean/Huffman/Alphabetic/GarsiaWachs.lean) proves pure-list Garsia–Wachs optimality by a self-contained algebraic level-cut and tree-surgery argument over ordered cancellative additive commutative monoids.
 
 <a id="kirshnersamorodnitsky21"></a>
 ## kirshnersamorodnitsky21

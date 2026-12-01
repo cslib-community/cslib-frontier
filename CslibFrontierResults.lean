@@ -1,5 +1,6 @@
 import CslibFrontierResults.Entries.ODonnellLowDegreePart
 import CslibFrontierResults.Entries.ODonnellKhintchineKahane
+import CslibFrontierResults.Entries.WeightedLeastSquares
 import CslibFrontierResults.Entries.ExtensiveGames
 import CslibFrontierResults.Entries.ODonnellUncertainty
 import CslibFrontierResults.Entries.EvolutionaryGraphESS
@@ -91,6 +92,7 @@ import CslibFrontierResults.Entries.CaiParityCorrelation
 import CslibFrontierResults.Entries.SergeevMonotoneShift
 import CslibFrontierResults.Entries.ODonnellStabilityDerivative
 import CslibFrontierResults.Entries.CombinatorialAuctionQueryComm
+import CslibFrontierResults.Entries.FregePigeonhole
 import CslibFrontierResults.Entries.TwoSATWordRAM
 import CslibFrontierResults.Entries.MultiStructuralGames
 import CslibFrontierResults.Entries.SergeevBkSequence
@@ -108,6 +110,7 @@ import CslibFrontierResults.Entries.NetworkContagion
 import CslibFrontierResults.Entries.BanditRegret
 import CslibFrontierResults.Entries.NetworkUtilityMax
 import CslibFrontierResults.Entries.SamplableNotComputable
+import CslibFrontierResults.Entries.MarkovChainConductance
 import CslibFrontierResults.Entries.DHKEM
 import CslibFrontierResults.Entries.ACC0Simulation
 import CslibFrontierResults.Entries.SecondSmallest

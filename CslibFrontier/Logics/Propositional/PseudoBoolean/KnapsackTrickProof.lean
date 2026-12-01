@@ -1799,7 +1799,7 @@ theorem alive_lt {i : ℕ} (hi : i < I.n) :
   rfl
 
 theorem alive_n : I.alive I.n = (I.lay I.n).filter I.feasible := by
-  simp [alive, aliveAt]
+  simp [alive, DynamicProgramming.liveStates]
 
 /-- What the backward pass returns for a layer `r` before the last: its facts, the alive states
 and the refutations of the layer `next` after it. -/
@@ -2294,40 +2294,15 @@ theorem mem_nextLay {i : ℕ} {st : St} (hst : st ∈ I.lay i) {k : ℕ}
 
 /-- **The alive states are those with a feasible completion.** -/
 theorem mem_alive_iff : ∀ (k : ℕ) {i : ℕ} (_ : i + k = I.n) {st : St},
-    st ∈ I.alive i ↔ st ∈ I.lay i ∧ ∃ c, I.Allowed c i I.n ∧ I.feasible (I.finC c i st) = true
-  | 0, i, hk, st => by
-    simp only [Nat.add_zero] at hk
-    subst hk
-    rw [alive_n, List.mem_filter]
-    have hf : ∀ c : ℕ → ℕ, I.finC c I.n st = st := fun c => by simp [finC, sfx_self]
-    constructor
-    · rintro ⟨h1, h2⟩
-      exact ⟨h1, fun _ => 0, fun (j : ℕ) (h1 : I.n ≤ j) (h2 : j < I.n) =>
-        absurd h2 (Nat.not_lt.2 h1), by rw [hf]; exact h2⟩
-    · rintro ⟨h1, c, -, h2⟩
-      exact ⟨h1, by rw [hf] at h2; exact h2⟩
-  | k + 1, i, hk, st => by
-    have hi : i < I.n := by omega
-    rw [I.alive_lt hi, List.mem_filter]
-    simp only [List.any_eq_true, decide_eq_true_eq]
-    refine and_congr_right fun hst => ⟨?_, ?_⟩
-    · rintro ⟨b, hb, hA⟩
-      obtain ⟨-, c, hc, hfin⟩ := (mem_alive_iff k (i := i + 1) (by omega)).1 hA
-      refine ⟨Function.update c i b, fun j hij hj => ?_, ?_⟩
-      · by_cases hji : j = i
-        · subst hji; simpa using hb
-        · rw [Function.update_of_ne hji]; exact hc j (by omega) hj
-      · rw [finC_succ I _ hi, Function.update_self]
-        rw [← hfin]
-        simp only [finC]
-        rw [sfx_congr (c := Function.update c i b) (d := c) (fun (j : ℕ) (hj : i + 1 ≤ j) _ =>
-            Function.update_of_ne (Nat.ne_of_gt hj) _ _),
-          sfx_congr (c := Function.update c i b) (d := c) (fun (j : ℕ) (hj : i + 1 ≤ j) _ =>
-            Function.update_of_ne (Nat.ne_of_gt hj) _ _)]
-    · rintro ⟨c, hc, hfin⟩
-      refine ⟨c i, hc i le_rfl hi, (mem_alive_iff k (i := i + 1) (by omega)).2
-        ⟨I.mem_nextLay hst (hc i le_rfl hi), c, fun j hj h' => hc j (by omega) h', ?_⟩⟩
-      rw [← finC_succ I _ hi]; exact hfin
+    st ∈ I.alive i ↔ st ∈ I.lay i ∧ ∃ c, I.Allowed c i I.n ∧ I.feasible (I.finC c i st) = true := by
+  intro k i hi st
+  have h := DynamicProgramming.mem_liveStates_iff
+    (layer := I.lay) (choices := fun j => livePos (I.dom j))
+    (step := I.succ) (accept := I.feasible) (n := I.n) (finish := I.finC)
+    (fun _ hs hb => I.mem_nextLay hs hb) (fun _ _ => by simp [finC, sfx])
+    (fun c _ hil st => finC_succ I c hil st)
+    k hi (state := st)
+  simpa only [alive, Allowed, show I.n - i = k by omega] using h
 
 /-- The value at position `k` of item `j` is supported, in the dynamic program's terms. -/
 private def SupN (j k : ℕ) : Prop :=

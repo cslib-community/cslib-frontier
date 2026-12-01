@@ -308,6 +308,13 @@ example :
   · simp [nonceDifferenceGuess, show (4 : ZMod 7) - 1 = 3 by decide]
   · simp [nonceDifferenceGuess]
 
+-- The word predictor takes the first response at the candidate nonce and abstains at a fresh one.
+example :
+    let log : List ((List Bool × List Bool) × List Bool) :=
+      [(([true], [false]), [false]), (([false], [false]), [true])]
+    noncePredictWord 1 1 (([true], [false]), [true]) log = ⟨⟨[false], [true]⟩, [false]⟩ ∧
+      noncePredictWord 1 1 (([], [true]), [true]) log = ⟨⟨[false], [false]⟩, []⟩ := ⟨rfl, rfl⟩
+
 /-! ### Computational `NonceMACScheme` and `MACScheme` Carter–Wegman tests -/
 
 /-- Identity schedule `id : ℕ → ℕ` is computable in plain polynomial time in unary. -/

@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Loop
 -- (and `defill` body), plus `Model`'s `ItemListRep.*`, `TreeMemRep.*`, `SHTree.*` lemmas.
 import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Program
 import all CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Model
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Memory.Frame
 import Mathlib.Data.Rat.Cast.Order
@@ -1139,21 +1140,21 @@ private theorem defillStep_prog_post {w itemBase nodeBase : ℕ} {cur c : SHTree
       s₃.mem (nodeBase + 12 * c.rootId + 8) = cur.rootId ∧
       ∀ a, a ≠ nodeBase + 12 * c.rootId + 8 → s₃.mem a = s₂.mem a) := by
   have hcond_eq := eq_true hcond_mem
-  have hv_step : (Memory.spec w).ValidHistory s
-      ((Memory.spec w).clientHistory s (defillStep ![itemBase, nodeBase, cur.rootId])) := by
-    dsimp only [defillStep]
+  obtain ⟨hv_step, -, -, hres_step, hs_step⟩ := framedTriple_iff_realization.mp (show
+      Memory.FramedTriple w s (defillStep ![itemBase, nodeBase, cur.rootId])
+        (4 + 13 + memoryCost (defillFinish ![nodeBase, cur.rootId, c.rootId]) s₂ + 4) Set.univ
+        fun r t => r = (Memory.spec 0).clientResult s₂
+          (defillFinish ![nodeBase, cur.rootId, c.rootId]) ∧ t = s₃ by
+    have := FramedTriple.univ_of_realization hv_pick hm_pick hres_pick hs₁_eq.symm
+    have := FramedTriple.univ_of_realization hv_sp hm_sp rfl hs₂_eq.symm
+    have := FramedTriple.univ_of_realization hv_fin le_rfl rfl hs₃_eq.symm
+    unfold defillStep
     simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-    refine validHistory_read_bind (by omega) (validHistory_read_bind (by omega)
-      (validHistory_read_bind (by omega) (validHistory_read_bind (by omega) ?_)))
+    refine .read_bind (by omega) (.read_bind (by omega) (.read_bind (by omega) (.read_bind
+      (by omega) ?_)))
     simp only [hcond_eq, ↓reduceIte]
-    refine validHistory_bind_step hv_pick ?_
-    rw [hres_pick, hcur_sz, ← hs₁_eq]
-    change (Memory.spec w).ValidHistory s₁ ((Memory.spec w).clientHistory s₁
-      (defillSplice ![itemBase, nodeBase, cur.rootId, c.rootId, cur.items.length] >>=
-        fun _ => defillFinish ![nodeBase, cur.rootId, c.rootId]))
-    refine validHistory_bind_step hv_sp ?_
-    rw [← hs₂_eq]
-    exact hv_fin
+    rw [hcur_sz]
+    framed_triple)
   have hm_top : memoryCost (defillStep ![itemBase, nodeBase, cur.rootId]) s =
       4 + memoryCost (defillPickChild ![nodeBase, cur.rootId,
         s.mem (nodeBase + 12 * cur.rootId + 6),
@@ -1169,33 +1170,6 @@ private theorem defillStep_prog_post {w itemBase nodeBase : ℕ} {cur c : SHTree
       memoryCost (defillSplice _ >>= fun _ => defillFinish _) s₁)))) = _
     rw [memoryCost_bind', ← hs₂_eq]
     omega
-  have hres_step : (Memory.spec 0).clientResult s
-      (defillStep ![itemBase, nodeBase, cur.rootId]) =
-      (Memory.spec 0).clientResult s₂ (defillFinish ![nodeBase, cur.rootId, c.rootId]) := by
-    dsimp only [defillStep]
-    simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-    repeat rw [clientResult_bind_read]
-    simp only [hcond_eq, ↓reduceIte]
-    change (Memory.spec 0).clientResult s
-      (defillPickChild ![nodeBase, cur.rootId, s.mem (nodeBase + 12 * cur.rootId + 6),
-        s.mem (nodeBase + 12 * cur.rootId + 7)] >>= fun c =>
-        defillSplice ![itemBase, nodeBase, cur.rootId, c, s.mem (nodeBase + 12 * cur.rootId + 3)]
-          >>= fun _ => defillFinish ![nodeBase, cur.rootId, c]) = _
-    rw [StateTransitionSpec.clientResult_bind, hres_pick, hcur_sz, ← hs₁_eq,
-      StateTransitionSpec.clientResult_bind, ← hs₂_eq]
-  have hs_step : (Memory.spec 0).clientState s (defillStep ![itemBase, nodeBase, cur.rootId]) =
-      s₃ := by
-    dsimp only [defillStep]
-    simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-    repeat rw [clientState_bind_read]
-    simp only [hcond_eq, ↓reduceIte]
-    change (Memory.spec 0).clientState s
-      (defillPickChild ![nodeBase, cur.rootId, s.mem (nodeBase + 12 * cur.rootId + 6),
-        s.mem (nodeBase + 12 * cur.rootId + 7)] >>= fun c =>
-        defillSplice ![itemBase, nodeBase, cur.rootId, c, s.mem (nodeBase + 12 * cur.rootId + 3)]
-          >>= fun _ => defillFinish ![nodeBase, cur.rootId, c]) = s₃
-    rw [StateTransitionSpec.clientState_bind, hres_pick, hcur_sz, ← hs₁_eq,
-      StateTransitionSpec.clientState_bind, ← hs₂_eq, ← hs₃_eq]
   have hm_sp_pos : 1 ≤ memoryCost
       (defillSplice ![itemBase, nodeBase, cur.rootId, c.rootId, cur.items.length]) s₁ := by
     dsimp only [defillSplice]; rw [memoryCost_bind', memoryCost_read]; omega
@@ -2366,33 +2340,20 @@ private theorem defillStep_ascend_spec {rt w itemBase nodeBase : ℕ} {t₀ cur 
   have hcur_valid_full := ZipCurValid.toValid (rt := rt) hval
     (zipCurValid_items_ne_empty_of_not_cond hval hc_cond).1
     (zipCurValid_items_ne_empty_of_not_cond hval hc_cond).2
-  have hv_step : (Memory.spec w).ValidHistory s
-      ((Memory.spec w).clientHistory s (defillStep ![itemBase, nodeBase, cur.rootId])) := by
-    dsimp only [defillStep]
+  obtain ⟨hv_step, -, -, hres_eq, hs_eq⟩ := framedTriple_iff_realization.mp (show
+      Memory.FramedTriple w s (defillStep ![itemBase, nodeBase, cur.rootId]) 5 Set.univ
+        fun r t => r = s.mem (nodeBase + 12 * cur.rootId + 8) ∧ t = s by
+    unfold defillStep
     simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-    refine validHistory_read_bind (by omega) (validHistory_read_bind (by omega)
-      (validHistory_read_bind (by omega) (validHistory_read_bind (by omega) ?_)))
+    refine .read_bind (by omega) (.read_bind (by omega) (.read_bind (by omega) (.read_bind
+      (by omega) ?_)))
     simp only [hcond_f, ↓reduceIte]
-    exact validHistory_read (by omega)
+    framed_triple)
   have hcost_eq : memoryCost (defillStep ![itemBase, nodeBase, cur.rootId]) s = 5 := by
     dsimp only [defillStep]
     simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
     repeat (rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read])
     simp only [hcond_f, ↓reduceIte, memoryCost_read]
-  have hs_eq : (Memory.spec 0).clientState s (defillStep ![itemBase, nodeBase, cur.rootId]) =
-      s := by
-    dsimp only [defillStep]
-    simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-    repeat rw [clientState_bind_read]
-    simp only [hcond_f, ↓reduceIte]
-    rfl
-  have hres_eq : (Memory.spec 0).clientResult s (defillStep ![itemBase, nodeBase, cur.rootId]) =
-      s.mem (nodeBase + 12 * cur.rootId + 8) := by
-    dsimp only [defillStep]
-    simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-    repeat rw [clientResult_bind_read]
-    simp only [hcond_f, ↓reduceIte]
-    rfl
   cases ctx with
   | nil =>
     rcases hframes with ⟨h8, rfl⟩
@@ -2735,5 +2696,123 @@ theorem defill_spec {rt w itemBase nodeBase fuel : ℕ} {t₀ : SHTree} {s : Mem
     simp only [zipRebuild, List.length_nil, Nat.cast_zero, mul_zero, add_zero] at hphi_bw
     push_cast
     linarith
+
+/-- `defill_spec` for the middle tree `t₀` of a forest `pre ++ [t₀] ++ suf` whose ids lie in the
+pool slices (`ForestPoolIds`). The tree preconditions of `defill_spec` follow from the pool
+layout, every write stays in the pool, and the forest with `t₀` replaced by the defilled tree `t'`
+keeps `ForestPoolIds`, its items up to non-decreasing keys, the other trees and every root link. -/
+private theorem defill_forest_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase nodeBase fuel B I : ℕ}
+    {pre suf : List SHTree} {t₀ : SHTree} {s : Memory.State}
+    (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
+    (hcap : nc₀ + 2 * (maxItems - ic₀) ≤ maxNodes)
+    (hitem_lt : itemBase + 3 * (maxItems + 1) ≤ s.frontier)
+    (hnode_lt : nodeBase + 12 * (maxNodes + 1) ≤ s.frontier)
+    (hdisj : itemBase + 3 * (maxItems + 1) ≤ nodeBase ∨
+      nodeBase + 12 * (maxNodes + 1) ≤ itemBase)
+    (hB : B ≤ nc₀ + 2 * (maxItems - ic₀)) (hI : I ≤ maxItems)
+    (hids : ForestPoolIds nc₀ B ic₀ I nodeBase (pre ++ [t₀] ++ suf) s.mem)
+    (hval₀ : ZipCurValid rt 0 t₀) (hmem₀ : TreeMemRep rt itemBase nodeBase s.mem t₀)
+    (hother : ∀ t ∈ pre ++ suf, TreeMemRep rt itemBase nodeBase s.mem t)
+    (hfuel : shFuelBound rt maxItems ≤ fuel) (hf_fit : Fits w fuel) :
+    let d : Fin 4 → ℕ := ![itemBase, nodeBase, t₀.rootId, fuel]
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (defill d)) ∧
+    defillSafe w d s ∧
+    let s' := (Memory.spec 0).clientState s (defill d)
+    s'.frontier = s.frontier ∧
+    (∀ a, s'.mem a ≠ s.mem a → InPoolRaw ic₀ nc₀ maxItems maxNodes itemBase nodeBase a) ∧
+    (∀ id ≤ maxNodes, ∀ j, 9 ≤ j → j < 12 →
+      s'.mem (nodeBase + 12 * id + j) = s.mem (nodeBase + 12 * id + j)) ∧
+    (∀ t ∈ pre ++ suf, TreeMemRep rt itemBase nodeBase s'.mem t) ∧
+    ∃ t', t'.rootId = t₀.rootId ∧ t'.rank = t₀.rank ∧ t'.Valid rt 0 ∧ popDeficit rt t' = 0 ∧
+      (∀ k, t'.countRank k ≤ t₀.countRank k) ∧ TreeMemRep rt itemBase nodeBase s'.mem t' ∧
+      ForestPoolIds nc₀ B ic₀ I nodeBase (pre ++ [t'] ++ suf) s'.mem ∧
+      (forestItems (pre ++ [t'] ++ suf)).Perm (forestItems (pre ++ [t₀] ++ suf)) ∧
+      (∀ p ∈ forestEntries (pre ++ [t'] ++ suf),
+        ∃ c₀, (p.1, c₀) ∈ forestEntries (pre ++ [t₀] ++ suf) ∧ c₀ ≤ p.2) ∧
+      (memoryCost (defill d) s : ℚ) + t'.phi rt ≤ t₀.phi rt + 6 := by
+  have hnd₀ : t₀.nodeIds.Nodup := (nodeIds_sub_mid pre t₀ suf).nodup hids.nodeIds_nodup
+  have hid₀ : t₀.itemIds.Nodup := (itemIds_sub_mid pre t₀ suf).nodup hids.itemIds_nodup
+  have hnd_rng : ∀ id ∈ t₀.nodeIds, nc₀ < id ∧ id ≤ nc₀ + 2 * (maxItems - ic₀) := fun id hid => by
+    have := hids.nodeIds_range id ((nodeIds_sub_mid pre t₀ suf).mem hid); omega
+  have hid_rng : ∀ id ∈ t₀.itemIds, ic₀ < id ∧ id ≤ maxItems := fun id hid => by
+    have := hids.itemIds_range id ((itemIds_sub_mid pre t₀ suf).mem hid); omega
+  have hfuel₀ : t₀.phi rt + 5 ≤ 5 * (fuel : ℚ) := by
+    have := tree_phi_le_fuel (rt := rt) hid₀ hid_rng hnd₀ hnd_rng
+    have : ((shFuelBound rt maxItems : ℕ) : ℚ) ≤ fuel := by exact_mod_cast hfuel
+    linarith
+  obtain ⟨hv, hsafe, hfr, hmem, t', hrt, hrk, hval, hpop, -, hnd', hsub', hdead', hcrk, hperm,
+    hck, hmem', hphi⟩ := defill_spec h16 hwf hval₀ hnd₀ hid₀ hmem₀
+    (fun id hid => by have := (hnd_rng id hid).2; omega)
+    (fun it hit => by have := (hid_rng it.id (List.mem_map_of_mem hit)).2; omega)
+    (fun id hid it hit j hj k hk => by
+      have := (hnd_rng id hid).2; have := (hid_rng it.id (List.mem_map_of_mem hit)).2
+      rcases hdisj with hd | hd <;> omega)
+    hf_fit hfuel₀
+  dsimp only
+  generalize (Memory.spec 0).clientState s (defill ![itemBase, nodeBase, t₀.rootId, fuel]) = s'
+    at hfr hmem hdead' hmem' ⊢
+  -- Pool cells outside the node records of `t₀`, or above their `+8` cell, keep their value.
+  have hnode : ∀ id ≤ maxNodes, ∀ j < 12, (id ∉ t₀.nodeIds ∨ 9 ≤ j) →
+      s'.mem (nodeBase + 12 * id + j) = s.mem (nodeBase + 12 * id + j) := by
+    intro id hid j hj hout
+    by_contra hne
+    rcases hmem _ hne with ⟨id', hid', j', hj', heq⟩ | ⟨it, hit, heq⟩
+    · have hid_eq : id = id' := by omega
+      rcases hout with h | h
+      · exact h (hid_eq ▸ hid')
+      · omega
+    · have := (hid_rng it.id (List.mem_map_of_mem hit)).2
+      rcases hdisj with hd | hd <;> omega
+  have hitem : ∀ iid ≤ maxItems, iid ∉ t₀.itemIds → ∀ k < 3,
+      s'.mem (itemBase + 3 * iid + k) = s.mem (itemBase + 3 * iid + k) := by
+    intro iid hiid hout k hk
+    by_contra hne
+    rcases hmem _ hne with ⟨id', hid', j', hj', heq⟩ | ⟨it, hit, heq⟩
+    · have := (hnd_rng id' hid').2
+      rcases hdisj with hd | hd <;> omega
+    · have hiid_eq : iid = it.id := by omega
+      exact hout (hiid_eq ▸ List.mem_map_of_mem hit)
+  have hsub_id : ∀ a ∈ t'.itemIds, a ∈ t₀.itemIds := fun a ha =>
+    (hperm.map SHItem.id).mem_iff.mp ha
+  refine ⟨hv, hsafe, hfr, ?_, fun id hid j h9 hj => hnode id hid j hj (Or.inr h9), ?_, t', hrt,
+    hrk, hval, hpop, hcrk, hmem', ⟨flatMap_replace_mid_nodup hids.nodeIds_nodup hnd' hsub',
+    fun id hid => hids.nodeIds_range id (flatMap_replace_mid_mem hsub' hid),
+    flatMap_replace_mid_nodup hids.itemIds_nodup ((hperm.map SHItem.id).nodup_iff.mpr hid₀)
+      hsub_id,
+    fun id hid => hids.itemIds_range id (flatMap_replace_mid_mem hsub_id hid), ?_⟩, ?_, ?_, hphi⟩
+  · intro a ha
+    unfold InPoolRaw
+    rcases hmem a ha with ⟨id, hid, j, hj, rfl⟩ | ⟨it, hit, rfl⟩
+    · have := hnd_rng id hid; omega
+    · have := hid_rng it.id (List.mem_map_of_mem hit); omega
+  · intro t ht
+    refine TreeMemRep.congr (fun id hid j hj => (hnode id ?_ j (by omega)
+      (Or.inl (flatMap_mid_disjoint hids.nodeIds_nodup ht hid))).symm)
+      (fun it hit k hk => (hitem it.id ?_
+        (flatMap_mid_disjoint hids.itemIds_nodup ht (List.mem_map_of_mem hit)) k hk).symm)
+      (hother t ht)
+    · have := (hids.nodeIds_range id (mem_forestNodeIds (mem_append_mid_of_mem ht) hid)).2
+      omega
+    · have := (hids.itemIds_range it.id (mem_forestItemIds (mem_append_mid_of_mem ht) hit)).2
+      omega
+  · intro idx h1 h2 hnot
+    by_cases hin : idx ∈ t₀.nodeIds
+    · exact hdead' idx hin fun h => hnot (mem_forestNodeIds (by simp) h)
+    · rw [hnode idx (by omega) 4 (by omega) (Or.inl hin)]
+      refine hids.dead_nodes_empty idx h1 h2 fun h => hnot ?_
+      simp only [forestNodeIds_append, forestNodeIds_cons, forestNodeIds_nil, List.append_nil,
+        List.mem_append] at h ⊢
+      rcases h with (h | h) | h
+      exacts [Or.inl (Or.inl h), absurd h hin, Or.inr h]
+  · simp only [forestItems_append, forestItems_cons, forestItems_nil, List.append_nil]
+    exact (hperm.append_left _).append_right _
+  · intro p hp
+    simp only [forestEntries_append, forestEntries_cons, forestEntries_nil, List.append_nil,
+      List.mem_append] at hp ⊢
+    rcases hp with (h | h) | h
+    · exact ⟨p.2, Or.inl (Or.inl h), le_rfl⟩
+    · obtain ⟨c₀, hc₀, hle⟩ := hck p h
+      exact ⟨c₀, Or.inl (Or.inr hc₀), hle⟩
+    · exact ⟨p.2, Or.inr h, le_rfl⟩
 
 end Cslib.DataStructure.PriorityQueue.WordRAM.SoftHeap
