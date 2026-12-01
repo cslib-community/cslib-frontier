@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import CslibFrontier.Logics.Propositional.CNF.ModelCount
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import Mathlib.Data.List.GetD
@@ -145,22 +146,16 @@ private def permProfileEquiv (π : Equiv.Perm ι) : (ι → A) ≃ (ι → A) wh
 /-- Permuting players in a joint profile distribution: `(permuteDist π σ).weights s = σ (s ∘ π)`. -/
 noncomputable def permuteDist [DecidableEq ι] (π : Equiv.Perm ι)
     (σ : Convexity.StdSimplex ℝ (ι → A)) :
-    Convexity.StdSimplex ℝ (ι → A) where
-  weights := Finsupp.equivFunOnFinite.symm fun s => σ.weights (s ∘ π)
-  nonneg s := by
-    simp only [Finsupp.coe_zero, Pi.zero_apply, Finsupp.coe_equivFunOnFinite_symm]
-    exact σ.weights_nonneg (s ∘ π)
-  total := by
-    rw [Finsupp.sum_fintype _ _ (fun _ => rfl)]
-    simp only [Finsupp.coe_equivFunOnFinite_symm]
-    simpa [permProfileEquiv] using (Equiv.sum_comp (permProfileEquiv π) fun s => σ.weights s).trans
-      σ.total_of_fintype
+    Convexity.StdSimplex ℝ (ι → A) :=
+  .ofFintype (fun s => σ.weights (s ∘ π)) (fun s => σ.weights_nonneg _) (by
+    simpa [permProfileEquiv] using
+      (Equiv.sum_comp (permProfileEquiv π) fun s => σ.weights s).trans σ.total_of_fintype)
 
 @[simp]
 theorem permuteDist_weights [DecidableEq ι] (π : Equiv.Perm ι)
     (σ : Convexity.StdSimplex ℝ (ι → A)) (s : ι → A) :
     (permuteDist π σ).weights s = σ.weights (s ∘ π) := by
-  simp [permuteDist]
+  rfl
 
 theorem permuteDist_sum [DecidableEq ι] (π : Equiv.Perm ι) (σ : Convexity.StdSimplex ℝ (ι → A))
     (f : (ι → A) → ℝ) :
@@ -199,31 +194,16 @@ theorem isCorrelatedEquilibrium_permuteDist [DecidableEq ι] {G : CostGame ι (f
 
 /-- Averaging a profile distribution uniformly over all player permutations `Equiv.Perm ι`. -/
 noncomputable def symmetrizeDist [DecidableEq ι] (σ : Convexity.StdSimplex ℝ (ι → A)) :
-    Convexity.StdSimplex ℝ (ι → A) where
-  weights := Finsupp.equivFunOnFinite.symm fun s =>
-    (Fintype.card (Equiv.Perm ι) : ℝ)⁻¹ * ∑ π : Equiv.Perm ι, σ.weights (s ∘ π)
-  nonneg s := by
-    simp only [Finsupp.coe_zero, Pi.zero_apply, Finsupp.coe_equivFunOnFinite_symm]
-    exact mul_nonneg (inv_nonneg.2 (Nat.cast_nonneg _))
-      (sum_nonneg fun π _ => σ.weights_nonneg (s ∘ π))
-  total := by
-    rw [Finsupp.sum_fintype _ _ (fun _ => rfl)]
-    simp only [Finsupp.coe_equivFunOnFinite_symm, ← mul_sum]
-    rw [sum_comm]
-    have hperm : ∀ π : Equiv.Perm ι, ∑ s : ι → A, σ.weights (s ∘ π) = 1 := fun π => by
-      simpa [permProfileEquiv] using
-        (Equiv.sum_comp (permProfileEquiv π) fun s => σ.weights s).trans σ.total_of_fintype
-    simp_rw [hperm]
-    rw [sum_const, card_univ, nsmul_eq_mul, mul_one]
-    have hpos : (0 : ℝ) < Fintype.card (Equiv.Perm ι) := by
-      exact_mod_cast Fintype.card_pos_iff.2 ⟨Equiv.refl ι⟩
-    exact inv_mul_cancel₀ hpos.ne'
+    Convexity.StdSimplex ℝ (ι → A) :=
+  (Convexity.StdSimplex.barycenter (K := ℝ)).iConvexComb (fun π => permuteDist π σ)
 
 @[simp]
 theorem symmetrizeDist_weights [DecidableEq ι] (σ : Convexity.StdSimplex ℝ (ι → A)) (s : ι → A) :
     (symmetrizeDist σ).weights s =
       (Fintype.card (Equiv.Perm ι) : ℝ)⁻¹ * ∑ π : Equiv.Perm ι, σ.weights (s ∘ π) := by
-  simp [symmetrizeDist]
+  classical
+  simp [symmetrizeDist, Convexity.iConvexComb, Finsupp.sum_mapDomain_index, add_smul,
+    Finsupp.sum_fintype, Convexity.StdSimplex.weights_barycenter_apply, Finset.mul_sum]
 
 /-- `symmetrizeDist σ` is invariant under every player permutation. -/
 theorem symmetrizeDist_perm_invariant [DecidableEq ι] (σ : Convexity.StdSimplex ℝ (ι → A))
@@ -517,9 +497,7 @@ theorem exists_isCorrelatedEquilibrium_obj_le_iff_compactLP [DecidableEq ι] [De
       simp only [mul_one] at this
       exact this.trans hq_mix.sum_eq_one
     let σ : Convexity.StdSimplex ℝ (ι → A) :=
-      { weights := Finsupp.equivFunOnFinite.symm w
-        nonneg := fun s => by simpa using hw_nn s
-        total := by simpa [Finsupp.sum_fintype] using hw_total }
+      .ofFintype w hw_nn hw_total
     have hw_perm (π : Equiv.Perm ι) (s : ι → A) : w (s ∘ π) = w s := by
       have heq : profileSym (s ∘ π) = profileSym s :=
         (profileSym_eq_iff_exists_perm _ _).2 ⟨π.symm, funext fun i => by simp⟩

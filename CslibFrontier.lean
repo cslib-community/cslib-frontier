@@ -2846,6 +2846,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Bou
 public import CslibFrontier.Probability.PairwiseIndependentHash.SliceFourthMoment
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Conjunctive
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.NondeterministicBudget
+public import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 public import CslibFrontier.Computability.Complexity.Problems.SharpDNF.KarpLubyMadras.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.CourseOfValues
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.ForestRecordQueries
