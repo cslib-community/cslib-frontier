@@ -9132,6 +9132,7 @@ public import CslibFrontier.Computability.TreeEval.Reader.Size
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.SenderProgram
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayChunkBits
 public import CslibFrontier.Crypto.Computational.SIS.SelfTargetFork
+public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexStars
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ChildCursor
 public import CslibFrontier.Foundations.Analysis.Fourier.ZModMultiples
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Fibonacci.Cost
