@@ -31,7 +31,7 @@ theorem length_truncHash (k x : List Bool) : (truncHash k x).length = k.length :
 
 theorem computableInPolyTime_truncHash :
     ComputableInPolyTime (fun p : List Bool × List Bool => truncHash p.1 p.2)
-      (encPair encBits encBits) encBits := by
+      (encProd encBits encBits) encBits := by
   unfold truncHash
   polytime
 
@@ -121,7 +121,7 @@ noncomputable abbrev twoLeaves : IndexedSignatureScheme :=
   scheme lamportId truncHash (fun _ => 1) computableInPolyTime_truncHash length_truncHash hcapOne
 
 /-- The request word for `msg` at leaf `u`. -/
-def request (u : ℕ) : Unit × List Bool := ((), encPair encUnary encBits (u, msg))
+def request (u : ℕ) : Unit × List Bool := ((), encProd encUnary encBits (u, msg))
 
 -- A fresh leaf is signed, and the request is logged.
 example : twoLeaves.indexedSigningOracle 4 (secretKey key keys) (request 1) [(0, msg)] =

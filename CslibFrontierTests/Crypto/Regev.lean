@@ -114,7 +114,7 @@ private theorem keyAdversary_isPPT : keyAdversary.IsPPT := by
 
 -- The honest encryption and decryption programs are strict PPT / polynomial-time for the
 -- growing parameter family, and decrypt every generated key and ciphertext with zero error.
-example : IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits
+example : IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits
     (fun p => encryptSerialized (Homomorphic.GSW.Parameters.dimension p.1)
       (Homomorphic.GSW.Parameters.samples p.1) (Homomorphic.GSW.Parameters.width p.1)
       p.2.1 p.2.2) :=
@@ -124,7 +124,7 @@ example : ComputableInPolyTime
     (fun p : ℕ × List Bool × List Bool =>
       decryptSerialized (Homomorphic.GSW.Parameters.dimension p.1)
         (Homomorphic.GSW.Parameters.width p.1) p.2.1 p.2.2)
-    (encPair encUnary (encPair encBits encBits)) encBool :=
+    (encProd encUnary (encProd encBits encBits)) encBool :=
   computableInPolyTime_decryptSerialized (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
 
 -- Both bits round-trip on raw serialized keys and noisy ciphertexts via `decryptSerialized`.
@@ -204,7 +204,7 @@ private theorem wordAdaptiveAdversary_isPPT : wordAdaptiveAdversary.IsPPT := by
     subst hchoice
     simp
   · intro _ _ _ _ _
-    simp [Encryption.ChoiceOut.msgs, encPair_apply, encBool_apply]
+    simp [Encryption.ChoiceOut.msgs, encProd_apply, encBool_apply]
 
 -- Both the per-bit and hidden-bit multi-challenge Decision-LWE distinguishers are uniform strict
 -- PPT for any polynomial-time query schedule, and yield asymptotic Q-query security.
@@ -335,13 +335,13 @@ example (μ : Bool) :
 -- Serialized dual-Regev key generation and encryption satisfy strict uniform PPT certificates
 -- on the GSW parameter family.
 example :
-    IsPPTOn encUnary (encPair encBits encBits) (fun k => DualRegev.keyGenSerialized
+    IsPPTOn encUnary (encProd encBits encBits) (fun k => DualRegev.keyGenSerialized
       (Homomorphic.GSW.Parameters.dimension k) (Homomorphic.GSW.Parameters.samples k)
       (Homomorphic.GSW.Parameters.width k)) :=
   DualRegev.isPPTOn_keyGenSerialized (by fun_prop) (by fun_prop) (by fun_prop)
 
 example :
-    IsPPTOn (encPair encUnary (encPair encBits encBool)) encBits (fun p =>
+    IsPPTOn (encProd encUnary (encProd encBits encBool)) encBits (fun p =>
       DualRegev.encryptSerialized (Homomorphic.GSW.Parameters.dimension p.1)
         (Homomorphic.GSW.Parameters.samples p.1) (Homomorphic.GSW.Parameters.width p.1)
         (Homomorphic.GSW.Parameters.noise p.1) p.2.1 p.2.2) :=
@@ -353,7 +353,7 @@ example :
       (fun p : ℕ × List Bool × List Bool =>
         DualRegev.decryptSerialized (Homomorphic.GSW.Parameters.samples p.1)
           (Homomorphic.GSW.Parameters.width p.1) p.2.1 p.2.2)
-      (encPair encUnary (encPair encBits encBits)) encBool :=
+      (encProd encUnary (encProd encBits encBits)) encBool :=
   DualRegev.computableInPolyTime_decryptSerialized (by fun_prop) (by fun_prop) (by fun_prop)
     (by fun_prop)
 

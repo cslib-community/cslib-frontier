@@ -402,6 +402,7 @@ Theorem 17 and Lemma 15 are results of the manuscript itself, and are hypotheses
 It computes the saving of a product by the second-order expansion of the transport cost instead of Corollary 18.
 [IncidenceCNF/AllCharacteristics.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/AllCharacteristics.lean) derives the `2^{N^δ}` bound for syntactically multilinear circuits, in every characteristic, and the corresponding bound for d-Ds, from the bound of the ports case or the dictionary bound of the no-ports case over an infinite field; these case bounds are hypotheses, so this is a step of Theorem 1 and Corollary 2, not those results.
 It chooses `d ≈ √n / 4` sites instead of the manuscript's `d ≈ n / (2a)`, so its exponent is smaller than `α / (6 + 3α)`.
+[IncidenceCNF/OtherModels.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/OtherModels.lean) transfers that bound, from the same two case bounds as hypotheses, to read-once algebraic branching programs and decomposable probabilistic circuits through the simulations of Section 10; this is a step of Corollaries 4 and 5, not those results, and the probabilistic bound counts units where Corollary 5 counts edges.
 [VandermondeDictionary/Exterior.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeDictionary/Exterior.lean) defines the exterior form `Ω_h(C)` of Section 4.4 (from Section 8 of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*) on the wedge monomials, as the determinant of the occupied vectors `c_l ⊗ e_e` in column order, in the basis of `K^k ⊗ K^h` listed copy by copy, and proves the algebraic identity in the proof of Lemma 15: on each wedge monomial the exterior form is a sign times the product of the minor tables of the `h` copies, and with the columns grouped into `d` sites of `a` slots the sign is a sign for each site, from its own word, times a sign of the parities of the numbers of occupied slots of the sites in the copies.
 The price inequality of Lemma 15 is not formalized there; it remains open in #8623.
 [BranchingProgram/Algebraic.lean](../CslibFrontier/Computability/BranchingProgram/Algebraic.lean) defines the syntactic read-once algebraic branching programs of Section 10.1, with edges labelled by constants or by univariate polynomials in one coordinate, and [BranchingProgram/AlgebraicArithmetic.lean](../CslibFrontier/Computability/BranchingProgram/AlgebraicArithmetic.lean) proves the simulation in the proof of Corollary 4: reducing every label modulo `z² - z` and computing, at each node, the sum over the paths from the node to the target, a read-once program over any commutative ring with `s` edges agreeing with a Boolean function on the cube gives a syntactically multilinear circuit with at most `2 + 6 s` gates computing its multilinear representative.
@@ -5110,6 +5111,20 @@ With the paper's rows as the blocks, the coefficients of a polynomial computed w
 Every variable lies in a row there, where the paper first sets the other variables to zero, and `ComputedWithin` counts every node, inputs and constants included, without subtraction, where the paper counts binary `+`, `-` and `×` gates; the two sizes agree up to a constant factor.
 The lemma's claim for degree-component border size (closures) is not formalized; it remains open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 [Balanced cuts](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/comparison.tex#L63-L98).
+
+<a id="openai-diagonal26"></a>
+## openai-diagonal26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Lemma 2.2 (diagonal price in a ball).
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`; the companion paper it cites for submodularity and the flat law has key `OpenAI2026EuclideanSpectrum`.
+[DiagonalRate.lean](../CslibFrontier/Foundations/Geometry/DiagonalRate.lean) proves a step of the lemma, conditional on three hypotheses (`DiagonalRate.Axioms.le_of_dist_le`).
+For any function `δ` on the finite sets of `Y × E` that is monotone, submodular on intersecting sets and equal to the Gaussian mean width on isometric copies of finite subsets of convex Euclidean sets (the paper's patch formula), `n ≥ 1` sites within distance `r` of a point of a geodesic space `Y`, placed at coordinate zero of a real normed space `E` that contains every `ℝ^k`, have `δ(A) ≤ r (2 √(π log n) + 1)`.
+This is the lemma's order bound `O(r √(log n))`, from the paper's choice `t = √(2 log n)`; its sharper bound `√(2π) r n φ(Φ⁻¹(1 - 1/n))` is not formalized.
+The proof is the second half of the paper's, with the vertices of a cube `{-c, c}^j` as the base set in place of a finite net of a ball, before letting `j → ∞`.
+The first half, which derives the patch formula from the flat law of *Euclidean Geometry in the Asymptotic Spectrum of Tensors*, the submodularity taken from that paper, and the connection between `δ` and spectral prices are not formalized; they remain open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[Diagonal price in a ball](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/prices.tex#L183-L267).
 
 <a id="openai-distinctness26"></a>
 ## openai-distinctness26

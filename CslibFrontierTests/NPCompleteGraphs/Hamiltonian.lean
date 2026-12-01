@@ -54,20 +54,20 @@ example :
         encPathInstance encPathInstance := by
   refine ⟨?_, ?_, ?_, ?_⟩ <;> fun_prop
 
-example : ComputableInPolyTime DirHamPath.verifier (encPair encPathInstance encBits) encBool := by
+example : ComputableInPolyTime DirHamPath.verifier (encProd encPathInstance encBits) encBool := by
   fun_prop
 
-example : ComputableInPolyTime DirHamCycle.verifier (encPair encGraph encBits) encBool := by
+example : ComputableInPolyTime DirHamCycle.verifier (encProd encGraph encBits) encBool := by
   fun_prop
 
-example : ComputableInPolyTime HamPath.verifier (encPair encPathInstance encBits) encBool := by
+example : ComputableInPolyTime HamPath.verifier (encProd encPathInstance encBits) encBool := by
   fun_prop
 
-example : ComputableInPolyTime HamCycle.verifier (encPair encGraph encBits) encBool := by
+example : ComputableInPolyTime HamCycle.verifier (encProd encGraph encBits) encBool := by
   fun_prop
 
 example : ComputableInPolyTime (fun x : List ℕ × List Bool => Graph.decodeVertexList x.1 x.2)
-    (encPair (encList encNat) encBits) (encList encNat) := by
+    (encProd (encList encNat) encBits) (encList encNat) := by
   fun_prop
 
 /-! ### Decoding certificates -/

@@ -24,8 +24,9 @@ moments used by the Invariance Principle [O'Donnell, Section 11.6][ODonnell2014]
 Cauchy–Schwarz, the third absolute moment is at most `√3 ≤ 2`; the book's exact value is
 `2 √(2/π)` [O'Donnell, Section 11.5, proof of the Variant Berry–Esseen Theorem][ODonnell2014].
 The mean of `z` on the tail `z > t` is the density there, `E[z · 1{z > t}] = φ(t)`, since `-φ` is
-an antiderivative of `z φ(z)` (`hasDerivAt_gaussianPDFReal`); by symmetry the first absolute
-moment is `E[|z|] = 2 φ(0) = √(2 / π)` [O'Donnell, Section 5.2, equation (5.4)][ODonnell2014].
+an antiderivative of `z φ(z)` (`hasDerivAt_gaussianPDFReal`), so the expected excess over `t` is
+`E[(z - t)₊] = φ(t) - t P(z > t)`; by symmetry the first absolute moment is
+`E[|z|] = 2 φ(0) = √(2 / π)` [O'Donnell, Section 5.2, equation (5.4)][ODonnell2014].
 
 ## Main results
 
@@ -39,6 +40,7 @@ moment is `E[|z|] = 2 φ(0) = √(2 / π)` [O'Donnell, Section 5.2, equation (5.
   `ProbabilityTheory.HasLaw.integral_pow_three_eq_zero_of_gaussianReal`: the moments of a random
   variable with standard Gaussian law.
 * `ProbabilityTheory.setIntegral_Ioi_id_gaussianReal`: `E[z · 1{z > t}] = φ(t)`.
+* `ProbabilityTheory.integral_max_sub_gaussianReal`: `E[(z - t)₊] = φ(t) - t P(z > t)`.
 * `ProbabilityTheory.integral_abs_gaussianReal`: `E[|z|] = √(2 / π)`.
 
 ## References
@@ -148,6 +150,21 @@ theorem setIntegral_Ioi_id_gaussianReal (t : ℝ) :
   rw [hind, integral_indicator measurableSet_Ioi,
     integral_Ioi_of_hasDerivAt_of_tendsto' (fun z _ => hφ z) hint.integrableOn hlim]
   ring
+
+/-- The expected excess of the standard Gaussian over a threshold `t` is
+`E[(z - t)₊] = φ(t) - t P(z > t)`, by `E[z · 1{z > t}] = φ(t)`. -/
+theorem integral_max_sub_gaussianReal (t : ℝ) :
+    ∫ z, max (z - t) 0 ∂gaussianReal 0 1 =
+      gaussianPDFReal 0 1 t - t * (gaussianReal 0 1).real (Ioi t) := by
+  have hmax : (fun z => max (z - t) 0) = (Ioi t).indicator fun z => z - t := by
+    ext z
+    by_cases hz : t < z
+    · simp [hz, hz.le]
+    · simp [hz, not_lt.1 hz]
+  have hint : IntegrableOn (fun z => z) (Ioi t) (gaussianReal 0 1) :=
+    (memLp_id_gaussianReal 1).integrable le_rfl |>.integrableOn
+  rw [hmax, integral_indicator measurableSet_Ioi, integral_sub hint (integrable_const t),
+    setIntegral_const, setIntegral_Ioi_id_gaussianReal, smul_eq_mul, mul_comm]
 
 /-- The first absolute moment of the standard Gaussian is `E[|z|] = √(2 / π)`
 [O'Donnell, Section 5.2, equation (5.4)][ODonnell2014]: by symmetry it is `2 E[z · 1{z > 0}]`,

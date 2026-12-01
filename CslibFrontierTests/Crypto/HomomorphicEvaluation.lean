@@ -108,8 +108,8 @@ example (outputs : List (List Bool))
 -- The native certificate covers the complete public input, including arbitrary raw source
 -- codes, mismatched key-list lengths, malformed references and ciphertexts of any width.
 example : IsPPTOn
-    (encPair encUnary (encPair (encList encBits) (encPair (encList (encList encBits))
-      (encPair (encList encBits) (encPair encUnary Boolean.encCode))))) (encList encBits)
+    (encProd encUnary (encProd (encList encBits) (encProd (encList (encList encBits))
+      (encProd (encList encBits) (encProd encUnary Boolean.encCode))))) (encList encBits)
     (fun p => Scheme.evaluateCircuit decryptionCircuits p.1 p.2.1 p.2.2.1
       p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2) := by
   apply Scheme.isPPTOn_evaluateCircuit decryptionCircuits encrypt_ppt evaluate_ppt

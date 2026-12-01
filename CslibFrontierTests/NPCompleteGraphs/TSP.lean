@@ -38,19 +38,19 @@ example {x : TSPInstance} (hx : x ∈ TSP) :
 
 example : ComputableInPolyTime HamCycle.toTSP encGraph encTSP := by fun_prop
 
-example : ComputableInPolyTime TSP.verifier (encPair encTSP encBits) encBool := by fun_prop
+example : ComputableInPolyTime TSP.verifier (encProd encTSP encBits) encBool := by fun_prop
 
 example : ComputableInPolyTime (fun x : TSPInstance => (⟨x.dist, x.bound + 1⟩ : TSPInstance))
     encTSP encTSP := by fun_prop
 
 example : ComputableInPolyTime (fun x : List (List ℕ) × List ℕ => TSP.tourLength x.1 x.2)
-    (encPair (encList (encList encNat)) (encList encNat)) encNat := by
+    (encProd (encList (encList encNat)) (encList encNat)) encNat := by
   fun_prop
 
 -- Tour lengths compose with the binary comparison and sum certificates.
 example : ComputableInPolyTime
     (fun x : (List (List ℕ) × List ℕ) × ℕ => decide (TSP.tourLength x.1.1 x.1.2 + x.2 ≤ x.2 * 2))
-    (encPair (encPair (encList (encList encNat)) (encList encNat)) encNat) encBool := by
+    (encProd (encProd (encList (encList encNat)) (encList encNat)) encNat) encBool := by
   fun_prop
 
 /-- Non-membership in `TSP`, checked over the permutations of the cities. -/

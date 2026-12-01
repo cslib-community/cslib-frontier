@@ -25,12 +25,12 @@ def stage (n t : ℕ) : Option ℕ :=
   if t == 1 || t == 2 then some (n + t) else none
 
 theorem stage_polyTime :
-    ComputableInPolyTime (fun p : ℕ × ℕ => stage p.1 p.2) (encPair encUnary encUnary)
+    ComputableInPolyTime (fun p : ℕ × ℕ => stage p.1 p.2) (encProd encUnary encUnary)
       (encOption encUnary) := by
   have hc : ComputableInPolyTime (fun p : ℕ × ℕ => p.2 == 1 || p.2 == 2)
-      (encPair encUnary encUnary) encBool := by fun_prop
+      (encProd encUnary encUnary) encBool := by fun_prop
   have hadd : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + p.2)
-      (encPair encUnary encUnary) encUnary := by fun_prop
+      (encProd encUnary encUnary) encUnary := by fun_prop
   exact hc.ite' ((ComputableInPolyTime.optionSome encUnary).comp hadd) (.const none)
 
 /-- The search returns the value of stage `1`, the first that succeeds, within the certified

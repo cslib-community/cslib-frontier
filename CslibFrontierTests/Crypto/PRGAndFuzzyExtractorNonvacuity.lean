@@ -125,9 +125,9 @@ private def headZeroDist : Distinguisher :=
 
 private theorem headZeroDist_isPPT : IsPPT encBool headZeroDist := by
   have hy : ComputableInPolyTime (fun p : ℕ × List Bool => p.2)
-      (encPair encUnary encBits) encBits := by fun_prop
+      (encProd encUnary encBits) encBits := by fun_prop
   have hhead : ComputableInPolyTime (fun p : ℕ × List Bool => p.2.headD true)
-      (encPair encUnary encBits) encBool :=
+      (encProd encUnary encBits) encBool :=
     (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) true).comp hy
   exact (ComputableInPolyTime.bool_not.comp hhead).isPPTOn.isPPT
 

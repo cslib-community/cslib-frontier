@@ -52,8 +52,8 @@ example : wordStep (ready (pathChild 0)) 3 [false, false, false] [true, true, fa
 
 /-- The child of the path map, in space linear in its arguments. -/
 private theorem pathChild_inSpace (a : Fin 1) :
-    ComputableInSpace (fun (p, i) => pathChild p i a) (encPair encNat encNat) encNat
-      fun q => (encPair encNat encNat q).length :=
+    ComputableInSpace (fun (p, i) => pathChild p i a) (encProd encNat encNat) encNat
+      fun q => (encProd encNat encNat q).length :=
   budget_natPred (snd _ _)
 
 /-- A pebble bound one above the parameter, in space linear in it. -/
@@ -63,22 +63,22 @@ private theorem succ_inSpace :
 
 /-- Readiness on the path map, in linear space. -/
 example : ComputableInSpace (fun (p, w, i) => ready (pathChild p) w i)
-    (encPair encNat (encPair encBits encNat)) encBool
-    fun (p, w, i) => (encPair encNat (encPair encBits encNat) (p, w, i)).length +
-      (encPair encNat encNat (p, i)).length :=
+    (encProd encNat (encProd encBits encNat)) encBool
+    fun (p, w, i) => (encProd encNat (encProd encBits encNat) (p, w, i)).length +
+      (encProd encNat encNat (p, i)).length :=
   ready_inSpace pathChild_inSpace
 
 /-- A move on the path map with `p + 1` pebbles, in linear space, as an edge test. -/
 example : ∃ T, ComputableInO (fun (p, u, v) => wordStep (ready (pathChild p)) (p + 1) u v)
-    (encPair encNat (encPair encBits encBits)) encBool T
-    fun (p, u, v) => (encPair encNat (encPair encBits encBits) (p, u, v)).length +
-      (encPair encNat encNat (p, diffIndex u v)).length + (encNat p).length :=
+    (encProd encNat (encProd encBits encBits)) encBool T
+    fun (p, u, v) => (encProd encNat (encProd encBits encBits) (p, u, v)).length +
+      (encProd encNat encNat (p, diffIndex u v)).length + (encNat p).length :=
   (wordStep_inSpace pathChild_inSpace succ_inSpace).exists_inO
 
 /-- The space of a move on the path map with the parameter `p`, on the words `u` and `v`. -/
 private def moveSpace : ℕ × List Bool × List Bool → ℕ := fun (p, u, v) =>
-  (encPair encNat (encPair encBits encBits) (p, u, v)).length +
-    (encPair encNat encNat (p, diffIndex u v)).length + (encNat p).length
+  (encProd encNat (encProd encBits encBits) (p, u, v)).length +
+    (encProd encNat encNat (p, diffIndex u v)).length + (encNat p).length
 
 /-- Savitch's midpoint recursion decides reachability along moves on the path map, in the space of
 its frames plus that of one move test on words of the given width. -/
@@ -93,7 +93,7 @@ example {γ : Type} {encIn : γ ↪ List Bool} {par width depth : γ → ℕ} {s
       encIn encBool fun x => S x + (depth x + 1) * (width x + Nat.log2 (depth x) + 1) +
         (6 * width x + 3 + (encIn x).length + S x +
           Reachability.edgeMax moveSpace (par x) (width x)) + Nat.log2 (encIn x).length := by
-  let encQ := encPair (encPair encBits encBits) encIn
+  let encQ := encProd (encProd encBits encBits) encIn
   have hidQ : ComputableInSpace (fun q : (List Bool × List Bool) × γ => q) encQ encQ
       fun q => (encQ q).length + S q.2 := budget_id (.of_le fun _ => Nat.le_add_right _ _)
   have hpq : ComputableInSpace (fun q : (List Bool × List Bool) × γ => par q.2) encQ encNat
@@ -104,17 +104,17 @@ example {γ : Type} {encIn : γ ↪ List Bool} {par width depth : γ → ℕ} {s
     hw hd hu hv hctx (fun x a b ha hb => ?_) hlen
   have h₁ := Reachability.le_edgeMax moveSpace (par x) ha hb
   have h₂ : moveSpace (par x, a, b) =
-      (encPair encNat (encPair encBits encBits) (par x, a, b)).length +
-        (encPair encNat encNat (par x, diffIndex a b)).length + (encNat (par x)).length := rfl
-  simp only [encQ, length_encPair, encBits_apply, ha, hb] at h₂ ⊢
+      (encProd encNat (encProd encBits encBits) (par x, a, b)).length +
+        (encProd encNat encNat (par x, diffIndex a b)).length + (encNat (par x)).length := rfl
+  simp only [encQ, length_encProd, encBits_apply, ha, hb] at h₂ ⊢
   omega
 
 /-- The stored values of the children on the path map, in linear space. -/
 example : ComputableInSpace
     (fun (p, t, i) => (List.finRange 1).map fun a => (t.lookup (pathChild p i a)).getD [])
-    (encPair encNat (encPair encTable encNat)) (encList encBits)
-    fun (p, t, i) => (encPair encNat (encPair encTable encNat) (p, t, i)).length +
-      (encPair encNat encNat (p, i)).length :=
+    (encProd encNat (encProd encTable encNat)) (encList encBits)
+    fun (p, t, i) => (encProd encNat (encProd encTable encNat) (p, t, i)).length +
+      (encProd encNat encNat (p, i)).length :=
   childValues_inSpace pathChild_inSpace
 
 /-! ### Table updates within a budget -/

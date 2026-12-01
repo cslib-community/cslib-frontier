@@ -199,7 +199,7 @@ example : (closeMetadataRuns colliding [1,1,2,2]).body.WellFormed (fun _ => 3) �
 example : closeMetadataRuns (⟨[],[9,4],⟨[]⟩⟩ : State Empty) [0,0] = ⟨[],[],⟨[]⟩⟩ := by rfl
 
 example {Rel : Type} (encRel : Rel ↪ List Bool) (p : State Rel × List ℕ) :
-    encStateMetadata encRel p = encPair (encState encRel) (encList encNat) p := rfl
+    encStateMetadata encRel p = encProd (encState encRel) (encList encNat) p := rfl
 
 example {Rel : Type} (_encRel : Rel ↪ List Bool) (p : State Rel × List ℕ) :
     (closeMetadataRuns p.1 p.2).body = (State.body (closeMetadataRuns p.1 p.2)) := rfl

@@ -39,8 +39,9 @@ after the size constant. A single polynomial saving would not suffice
 
 **This is a step, not the cited result.** The theorems assume a `LinearReduction` for every
 language in `NTIME (2 ^ n)`, which is the construction a faithful proof must supply. The reduction
-itself, from the succinct tableau, is the remaining part of
-[#1539](https://github.com/cslib-community/cslib-frontier/issues/1539) (Corollary C.1).
+itself is built from the succinct tableau in `AlgorithmsToLowerBounds.nonempty_linearReduction`,
+which gives the hypothesis-free `Cslib.Complexity.exists_mem_ENP_forall_not_mem_SIZE_linear`
+([#1539](https://github.com/cslib-community/cslib-frontier/issues/1539), Corollary C.1).
 
 ## Main results
 
@@ -253,9 +254,10 @@ end LinearReduction
 /-- **A step, not the cited result: `E ^ NP ⊄ SIZE (O (n))` given linear-size reductions.** If every
 language in `NTIME (2 ^ n)` has a `LinearReduction`, then one language in `E ^ NP` has, for every
 `C`, no circuits of size `C * n + C`: it is the witness language of a reduction of a language
-outside `NTIME (2 ^ n / (n + 1) ^ k)`, fixed before `C`. Constructing the reductions from the
-succinct tableau, which removes the hypothesis, is the remaining part of
-[#1539](https://github.com/cslib-community/cslib-frontier/issues/1539). -/
+outside `NTIME (2 ^ n / (n + 1) ^ k)`, fixed before `C`. The reductions are constructed from the
+succinct tableau in `AlgorithmsToLowerBounds.nonempty_linearReduction`, which removes the
+hypothesis: `Cslib.Complexity.exists_mem_ENP_forall_not_mem_SIZE_linear`
+([#1539](https://github.com/cslib-community/cslib-frontier/issues/1539), Corollary C.1). -/
 theorem exists_mem_ENP_forall_not_mem_SIZE_of_linearReduction
     (hred : ∀ H ∈ NTIME encBits (fun n => 2 ^ n), Nonempty (LinearReduction H)) :
     ∃ L : Language Bool, (L : Set (List Bool)) ∈ ENP encBits ∧
