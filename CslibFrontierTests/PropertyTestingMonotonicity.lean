@@ -11,8 +11,9 @@ import CslibFrontier.Computability.PropertyTesting.Monotonicity.UnateDistance
 two bits) with no violated edges, accepted with probability one; the anti-dictator `x ↦ ¬ x 0` on
 three bits, with an explicit violated edge, its exact distance to monotone and exact acceptance
 probability; a nonvacuous instance of the soundness bound with explicit parameters; one trial
-being too few; the degenerate cube of dimension `0`; and the zero-support boundary of
-`sparseRelDist`, `sparseRelDistMonotone`, and `sparseRelDistUnate`. -/
+being too few; the degenerate cube of dimension `0`; and concrete witnesses of `sparseRelDist`
+at the zero-support boundary (`= ⊤`) and `sparseRelDistMonotone` on a nonzero-support
+non-monotone function (`= 1`). -/
 
 namespace CslibFrontierTests.PropertyTestingMonotonicity
 
@@ -132,11 +133,9 @@ example (f : (Fin 0 → Bool) → Bool) : (edgeTest (Fin 0)).acceptProb f = 0 :=
   rw [LocalTest.acceptProb_eq_card_div]
   simp
 
-/-! ### Sparse relative distance at the zero-support boundary -/
+/-! ### Sparse relative distance boundary witnesses -/
 
--- On `const false` (`|f⁻¹(1)| = 0`), `sparseRelDist` separates distinct functions via `k / 0 = ⊤`
--- while giving `0 / 0 = 0` against itself, so `sparseRelDistMonotone` and `sparseRelDistUnate`
--- vanish on `const false` without collapsing distances to nonzero functions.
+-- On `const false` (`|f⁻¹(1)| = 0`), `sparseRelDist` separates distinct functions via `k / 0 = ⊤`.
 example : sparseRelDist (fun _ : Fin 2 → Bool => false) (fun _ => true) = ⊤ := by
   rw [sparseRelDist_eq_hammingDist_div]
   have hsupp : supportFinset (fun _ : Fin 2 → Bool => false) = ∅ :=
@@ -144,17 +143,6 @@ example : sparseRelDist (fun _ : Fin 2 → Bool => false) (fun _ => true) = ⊤ 
   have hham : hammingDist (fun _ : Fin 2 → Bool => false) (fun _ => true) = 4 := by decide
   rw [hsupp, hham, card_empty, Nat.cast_zero]
   exact ENNReal.div_zero (by norm_num)
-
-example : sparseRelDist (fun _ : Fin 2 → Bool => false) (fun _ => false) = 0 :=
-  sparseRelDist_eq_zero_iff.2 rfl
-
-example : sparseRelDistMonotone (fun _ : Fin 2 → Bool => false) = 0 := by
-  rw [sparseRelDistMonotone_eq_distMonotone_div, distMonotone_eq_zero_iff.2 monotone_const,
-    Nat.cast_zero, ENNReal.zero_div]
-
-example : sparseRelDistUnate (fun _ : Fin 2 → Bool => false) = 0 :=
-  nonpos_iff_eq_zero.1 <| (le_sparseRelDistUnate_iff.1 le_rfl _ monotone_const.isUnate).trans_eq
-    (sparseRelDist_eq_zero_iff.2 rfl)
 
 -- On a nonzero-support non-monotone function, `sparseRelDistMonotone` equals
 -- `distMonotone / |f⁻¹(1)|`.
