@@ -535,21 +535,8 @@ theorem dpTable_eq_rfmoOpt (ω : V → ℝ) {t : EdgeNiceTree V} (ht : t.Valid)
       have hi_range : i ∈ Finset.range (g.length + 1) :=
         Finset.mem_range.mpr (hlen_gc ▸ hi_lt)
       have hins_gc : g.insertIdx i v = g_c := by
-        rw [← herase_gc]
-        dsimp only [i]
-        suffices ∀ (xs : List V), xs.Nodup → v ∈ xs →
-            (xs.erase v).insertIdx (xs.idxOf v) v = xs from this g_c hg_c_nd hv_gc
-        intro xs
-        induction xs with
-        | nil => intro _ hmem; simp at hmem
-        | cons a gs ih_ins =>
-          intro hnd_xs hmem_xs
-          obtain ⟨_, hgs_nd⟩ := List.nodup_cons.mp hnd_xs
-          by_cases hav : a = v
-          · subst hav; simp
-          · have hv_gs : v ∈ gs := (List.mem_cons.mp hmem_xs).resolve_left fun h => hav h.symm
-            have her : (a :: gs).erase v = a :: gs.erase v := by simp [hav]
-            rw [List.idxOf_cons_ne _ hav, her, List.insertIdx_succ_cons, ih_ins hgs_nd hv_gs]
+        rw [← herase_gc, ← List.eraseIdx_idxOf_eq_erase]
+        simpa only [i, List.getElem_idxOf hi_lt] using List.insertIdx_eraseIdx_getElem hi_lt
       refine (Finset.inf_le hi_range).trans ?_
       by_cases hv_mat : MorseDigraph.IsMatched (listBackwardArcs c.processedGraph π) v
       · refine (min_le_right _ _).trans ?_
@@ -587,23 +574,26 @@ theorem dpTable_eq_rfmoOpt (ω : V → ℝ) {t : EdgeNiceTree V} (ht : t.Valid)
         refine (add_le_add (rfmoOpt_le_of_consistent hcons_c) le_rfl).trans ?_
         rw [← WithTop.coe_add, hcost]
     · -- Soundness
-      refine Finset.le_inf fun i hi => le_min ?_ ?_
+      refine Finset.le_inf fun i hi => ?_
+      have hle_i : i ≤ g.length := Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)
+      have hfil_of_child : ∀ {π : List V}, π.filter (· ∈ c.bag) = g.insertIdx i v →
+          π.filter (· ∈ c.bag.erase v) = g := by
+        intro π hfil_c
+        have h1 : (π.filter (· ∈ c.bag)).filter (· ≠ v) = g := by
+          rw [hfil_c]
+          exact filter_ne_insertIdx hv_not_g hle_i
+        rw [← h1, List.filter_filter]
+        refine List.filter_congr fun x _ => ?_
+        by_cases hxv : x = v <;> simp [hxv]
+      refine le_min ?_ ?_
       · by_cases htop :
             rfmoOpt c.subtreeVerts c.processedGraph ω c.bag (g.insertIdx i v) U = ⊤
         · simp [htop]
         obtain ⟨π, hcons_c, hmin⟩ := exists_consistent_eq_rfmoOpt htop
         rw [hmin]
         obtain ⟨⟨hvo, hmatch⟩, hfil_c, hmask_c⟩ := hcons_c
-        have hle_i : i ≤ g.length := Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)
-        have hfil_p : π.filter (· ∈ c.bag.erase v) = g := by
-          have h1 : (π.filter (· ∈ c.bag)).filter (· ≠ v) = g := by
-            rw [hfil_c]
-            exact filter_ne_insertIdx hv_not_g hle_i
-          rw [← h1, List.filter_filter]
-          refine List.filter_congr fun x _ => ?_
-          by_cases hxv : x = v <;> simp [hxv]
         have hcons_p : IsConsistentRFMO c.subtreeVerts c.processedGraph (c.bag.erase v) g U π := by
-          refine ⟨⟨hvo, hmatch⟩, hfil_p, fun x hx => ?_⟩
+          refine ⟨⟨hvo, hmatch⟩, hfil_of_child hfil_c, fun x hx => ?_⟩
           exact hmask_c x (Finset.erase_subset v c.bag hx)
         have hunm_v : MorseDigraph.IsUnmatched (listBackwardArcs c.processedGraph π) v :=
           fun hmat => hv_not_U ((hmask_c v hv_bag).mpr hmat)
@@ -619,16 +609,8 @@ theorem dpTable_eq_rfmoOpt (ω : V → ℝ) {t : EdgeNiceTree V} (ht : t.Valid)
         rw [hcost, WithTop.coe_add]
       · refine le_rfmoOpt_iff.mpr fun π hπ => ?_
         obtain ⟨⟨hvo, hmatch⟩, hfil_c, hmask_c⟩ := hπ
-        have hle_i : i ≤ g.length := Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)
-        have hfil_p : π.filter (· ∈ c.bag.erase v) = g := by
-          have h1 : (π.filter (· ∈ c.bag)).filter (· ≠ v) = g := by
-            rw [hfil_c]
-            exact filter_ne_insertIdx hv_not_g hle_i
-          rw [← h1, List.filter_filter]
-          refine List.filter_congr fun x _ => ?_
-          by_cases hxv : x = v <;> simp [hxv]
         have hcons_p : IsConsistentRFMO c.subtreeVerts c.processedGraph (c.bag.erase v) g U π := by
-          refine ⟨⟨hvo, hmatch⟩, hfil_p, fun x hx => ?_⟩
+          refine ⟨⟨hvo, hmatch⟩, hfil_of_child hfil_c, fun x hx => ?_⟩
           obtain ⟨hxv, hxc⟩ := Finset.mem_erase.mp hx
           have hmem_ins : x ∈ insert v U ↔ x ∈ U := by simp [hxv]
           rw [← hmem_ins]

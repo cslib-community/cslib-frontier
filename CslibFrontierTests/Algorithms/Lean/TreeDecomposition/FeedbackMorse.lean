@@ -20,107 +20,72 @@ open Cslib.Algorithms.Lean.TreeDecomposition.FeedbackMorse
 
 private abbrev sharedBag : Finset (Fin 4) := {0, 1}
 
-private def leftChild : EdgeNiceTree (Fin 4) :=
-  .forgetVertex 2 <|
-    .introduceVertex 2 <|
-      .introduceEdge 1 0 <|
-        .introduceVertex 1 <|
-          .introduceVertex 0 .leaf
-
-private def rightChild : EdgeNiceTree (Fin 4) :=
-  .forgetVertex 3 <|
-    .introduceVertex 3 <|
+private def child (v : Fin 4) : EdgeNiceTree (Fin 4) :=
+  .forgetVertex v <|
+    .introduceVertex v <|
       .introduceEdge 1 0 <|
         .introduceVertex 1 <|
           .introduceVertex 0 .leaf
 
 private def sharedBackwardArcJoinTree : EdgeNiceTree (Fin 4) :=
-  .join leftChild rightChild
+  .join (child 2) (child 3)
 
-private theorem leftChild_valid : leftChild.Valid := by
-  simp only [leftChild, EdgeNiceTree.valid_forgetVertex_iff, EdgeNiceTree.valid_introduceVertex_iff,
+private theorem child_valid {v : Fin 4} (hv : v ∉ sharedBag) : (child v).Valid := by
+  have hv0 : v ≠ 0 := fun h => hv (by simp [sharedBag, h])
+  have hv1 : v ≠ 1 := fun h => hv (by simp [sharedBag, h])
+  simp only [child, EdgeNiceTree.valid_forgetVertex_iff, EdgeNiceTree.valid_introduceVertex_iff,
     EdgeNiceTree.valid_introduceEdge_iff, EdgeNiceTree.valid_leaf,
     EdgeNiceTree.bag_introduceVertex, EdgeNiceTree.bag_introduceEdge, EdgeNiceTree.bag_leaf,
     EdgeNiceTree.subtreeVerts_introduceVertex, EdgeNiceTree.subtreeVerts_introduceEdge,
     EdgeNiceTree.subtreeVerts_leaf, EdgeNiceTree.processedGraph_introduceVertex,
     EdgeNiceTree.processedGraph_leaf]
-  decide
-
-private theorem rightChild_valid : rightChild.Valid := by
-  simp only [rightChild, EdgeNiceTree.valid_forgetVertex_iff,
-    EdgeNiceTree.valid_introduceVertex_iff, EdgeNiceTree.valid_introduceEdge_iff,
-    EdgeNiceTree.valid_leaf, EdgeNiceTree.bag_introduceVertex, EdgeNiceTree.bag_introduceEdge,
-    EdgeNiceTree.bag_leaf, EdgeNiceTree.subtreeVerts_introduceVertex,
-    EdgeNiceTree.subtreeVerts_introduceEdge, EdgeNiceTree.subtreeVerts_leaf,
-    EdgeNiceTree.processedGraph_introduceVertex, EdgeNiceTree.processedGraph_leaf]
-  decide
+  simp [hv0, hv1]
 
 private theorem sharedBackwardArcJoinTree_valid : sharedBackwardArcJoinTree.Valid := by
   rw [sharedBackwardArcJoinTree, EdgeNiceTree.valid_join_iff]
-  refine ⟨?_, ?_, ?_, leftChild_valid, rightChild_valid⟩
+  refine ⟨?_, ?_, ?_, child_valid (by decide), child_valid (by decide)⟩
   · decide
   · decide
   · intro u _ v _
-    simp [leftChild, rightChild]
+    simp [child]
 
 private theorem isVertexOrder_sharedBag :
     IsVertexOrder sharedBackwardArcJoinTree.bag ([0, 1] : List (Fin 4)) := by
   refine ⟨by decide, fun x => ?_⟩
-  simp [sharedBackwardArcJoinTree, leftChild]
+  simp [sharedBackwardArcJoinTree, child]
   omega
 
 private theorem bagInternalMatched_shared :
-    bagInternalMatched leftChild.processedGraph leftChild.bag ([0, 1] : List (Fin 4)) =
+    bagInternalMatched (child 2).processedGraph (child 2).bag ([0, 1] : List (Fin 4)) =
       sharedBag := by
   ext x
   unfold bagInternalMatched
-  simp only [Finset.mem_filter, sharedBag, leftChild, EdgeNiceTree.bag_forgetVertex,
+  simp only [Finset.mem_filter, sharedBag, child, EdgeNiceTree.bag_forgetVertex,
     EdgeNiceTree.bag_introduceVertex, EdgeNiceTree.bag_introduceEdge, EdgeNiceTree.bag_leaf,
     EdgeNiceTree.processedGraph_forgetVertex, EdgeNiceTree.processedGraph_introduceVertex,
     EdgeNiceTree.processedGraph_introduceEdge, EdgeNiceTree.processedGraph_leaf,
     bot_sup_eq, EdgeNiceTree.singleArc_adj]
   fin_cases x <;> simp
 
-private theorem dpTable_leftChild (ω : Fin 4 → ℝ) :
-    dpTable ω leftChild [0, 1] sharedBag = ((ω 2 : ℝ) : WithTop ℝ) := by
+private theorem dpTable_child {v : Fin 4} (hv : v ∉ sharedBag) (ω : Fin 4 → ℝ) :
+    dpTable ω (child v) [0, 1] sharedBag = ((ω v : ℝ) : WithTop ℝ) := by
+  have hv0 : v ≠ 0 := fun h => hv (by simp [sharedBag, h])
+  have hv1 : v ≠ 1 := fun h => hv (by simp [sharedBag, h])
   have hchild : ∀ i ∈ Finset.range 3,
-      min (dpTable ω (.introduceVertex 2 (.introduceEdge 1 0
+      min (dpTable ω (.introduceVertex v (.introduceEdge 1 0
             (.introduceVertex 1 (.introduceVertex 0 .leaf))))
-            (([0, 1] : List (Fin 4)).insertIdx i 2) sharedBag + (ω 2 : WithTop ℝ))
-          (dpTable ω (.introduceVertex 2 (.introduceEdge 1 0
+            (([0, 1] : List (Fin 4)).insertIdx i v) sharedBag + (ω v : WithTop ℝ))
+          (dpTable ω (.introduceVertex v (.introduceEdge 1 0
             (.introduceVertex 1 (.introduceVertex 0 .leaf))))
-            (([0, 1] : List (Fin 4)).insertIdx i 2) (insert 2 sharedBag)) =
-        ((ω 2 : ℝ) : WithTop ℝ) := by
+            (([0, 1] : List (Fin 4)).insertIdx i v) (insert v sharedBag)) =
+        ((ω v : ℝ) : WithTop ℝ) := by
     intro i hi
     have hi' : i = 0 ∨ i = 1 ∨ i = 2 := by
       simp only [Finset.mem_range] at hi
       omega
     rcases hi' with rfl | rfl | rfl <;>
-      simp [dpTable, dpIntroVertex, dpIntroEdge, dpLeaf, sharedBag]
-  unfold leftChild
-  rw [dpTable, dpForgetVertex]
-  change (Finset.range 3).inf _ = _
-  rw [Finset.inf_congr rfl hchild]
-  exact le_antisymm (Finset.inf_le (show 0 ∈ Finset.range 3 by decide))
-    (Finset.le_inf fun _ _ => le_rfl)
-
-private theorem dpTable_rightChild (ω : Fin 4 → ℝ) :
-    dpTable ω rightChild [0, 1] sharedBag = ((ω 3 : ℝ) : WithTop ℝ) := by
-  have hchild : ∀ i ∈ Finset.range 3,
-      min (dpTable ω (.introduceVertex 3 (.introduceEdge 1 0
-            (.introduceVertex 1 (.introduceVertex 0 .leaf))))
-            (([0, 1] : List (Fin 4)).insertIdx i 3) sharedBag + (ω 3 : WithTop ℝ))
-          (dpTable ω (.introduceVertex 3 (.introduceEdge 1 0
-            (.introduceVertex 1 (.introduceVertex 0 .leaf))))
-            (([0, 1] : List (Fin 4)).insertIdx i 3) (insert 3 sharedBag)) =
-        ((ω 3 : ℝ) : WithTop ℝ) := by
-    intro i hi
-    have hi' : i = 0 ∨ i = 1 ∨ i = 2 := by
-      simp only [Finset.mem_range] at hi
-      omega
-    rcases hi' with rfl | rfl | rfl <;>
-      simp [dpTable, dpIntroVertex, dpIntroEdge, dpLeaf, sharedBag]
-  unfold rightChild
+      simp [dpTable, dpIntroVertex, dpIntroEdge, dpLeaf, sharedBag, hv0, hv1, hv0.symm, hv1.symm]
+  unfold child
   rw [dpTable, dpForgetVertex]
   change (Finset.range 3).inf _ = _
   rw [Finset.inf_congr rfl hchild]
@@ -136,7 +101,9 @@ theorem rfmoOpt_sharedBackwardArcJoinTree_eq (ω : Fin 4 → ℝ) :
   rw [← dpTable_eq_rfmoOpt ω sharedBackwardArcJoinTree_valid isVertexOrder_sharedBag hU]
   simp only [sharedBackwardArcJoinTree, dpTable, dpJoin, bagInternalMatched_shared,
     subset_rfl, ↓reduceIte, sdiff_self, Finset.bot_eq_empty, Finset.powerset_empty,
-    Finset.inf_singleton, Finset.union_empty, dpTable_leftChild, dpTable_rightChild]
+    Finset.inf_singleton, Finset.union_empty,
+    dpTable_child (show (2 : Fin 4) ∉ sharedBag by decide),
+    dpTable_child (show (3 : Fin 4) ∉ sharedBag by decide)]
   norm_cast
 
 /-- Omitting the shared backward arc's endpoints from the boundary mask yields `⊤`. -/
