@@ -400,7 +400,7 @@ theorem computable_duplexRouted :
       (f := fun p : (Finset (Fin 2) × DuplexState) × (Fin 2 × AuthInput) =>
         (p.1, (p.2.1, match p.2.2 with | .recv => none | .send w => some w)))
       fun ⟨c, i, x⟩ => by
-        change frame (ctxEnc c) ++ _ = frame (ctxEnc c) ++ _
+        change delimit (ctxEnc c) ++ _ = delimit (ctxEnc c) ++ _
         rw [duplexPartyPort_query]; rfl)).of_enc_eq fun ⟨⟨C, d⟩, i, x⟩ => ?_
     apply congrArg resEnc
     by_cases hm : i ∈ C <;> fin_cases i <;> cases x <;>
@@ -442,7 +442,7 @@ theorem computable_duplexRouted :
           | .leak i => (false, decide (i = 1))
           | .release i => (true, decide (i = 1))))
       fun ⟨c, q⟩ => by
-        change frame (ctxEnc c) ++ _ = frame (ctxEnc c) ++ _
+        change delimit (ctxEnc c) ++ _ = delimit (ctxEnc c) ++ _
         rw [duplexBackdoorPort_query]; rfl)).of_enc_eq fun ⟨⟨C, d⟩, q⟩ => ?_
     apply congrArg resEnc
     cases q with

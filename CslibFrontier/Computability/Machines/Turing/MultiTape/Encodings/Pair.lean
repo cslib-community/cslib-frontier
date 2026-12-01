@@ -47,7 +47,8 @@ public lemma encDelimited_apply (enc : α ↪ List Bool) (a : α) :
 
 variable {enc₁ : α ↪ List Bool} {enc₂ : β ↪ List Bool}
 
-@[simp, nolint simpNF]
+-- Below the default priority, so that `simp [encPair_apply]` uses the lemma it names.
+@[simp 500, nolint simpNF]
 public lemma encProd_apply (p : α × β) : encProd enc₁ enc₂ p = delimit (enc₁ p.1) ++ enc₂ p.2 :=
   rfl
 
