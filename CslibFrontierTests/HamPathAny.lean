@@ -54,7 +54,7 @@ example : (⟨[0, 1], [(0, 0)]⟩ : Graph) ∉ HamPathAny := by
     simp at hch
     omega
 
-/-- A pendant vertex is an end of every path through it: in the path `2 - 0 - 1` of `0 - 1 - 2`, the
+/-- A pendant vertex is an end of every path through it: in the path `2 - 1 - 0` of `0 - 1 - 2`, the
 pendant vertex `2` comes first. The shared chain lemma gives this without inspecting the list. -/
 example : [2, 1, 0].head? = some 2 ∨ [2, 1, 0].getLast? = some 2 :=
   List.IsChain.head?_eq_or_getLast?_eq_of_rel_eq

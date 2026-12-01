@@ -79,7 +79,6 @@ namespace Cslib.Complexity
 
 open Turing.MultiTapeTM ComputableInPolyTime
 
-
 /-! ### Verifiers for paths between unspecified endpoints
 
 The verifiers for `DirHamPathAny` and `HamPathAny` differ only in their edge test. -/
@@ -142,7 +141,6 @@ theorem notMem_of_vertices_eq_nil {G : Graph} (h : G.vertices = []) : G ∉ DirH
   rintro ⟨p, -, hcov, hne, -⟩
   obtain ⟨v, hv⟩ := List.exists_mem_of_ne_nil p hne
   simpa [h] using (hcov v).1 hv
-
 
 /-- The verifier for `DirHamPathAny`: decode a list of vertices from the certificate
 (`Graph.decodeVertexList`) and check that it is nonempty, lists every declared vertex exactly
