@@ -10,8 +10,6 @@ Containments, separations, closure properties, complete problems and reductions 
 
 ### Structure, time and space
 
-- **Real-algebraic counting bounds** ([#6560](https://github.com/cslib-community/cslib-frontier/issues/6560)): port lean-canny's ETR/∃ℝ containment in C₂₆P and existential–universal real truth in C₆₀P, with PSPACE corollaries.
-  Extract reusable implicit-polynomial, coefficient and trace algorithms while preserving uniformity, encodings and full evaluator costs.
 - **Planar Boolean CSP dichotomy** ([#3091](https://github.com/cslib-community/cslib-frontier/issues/3091)): extend the native Boolean classification to ordered planar instances of arbitrary fixed relation arity, preserving individual incidence occurrences and cyclic argument order.
   The endpoint must prove the embedding and recognition interface, the cyclic-difference reduction, the even delta-matroid edge-CSP algorithm and planar hardness transfer internally, including the additional self-complementary tractable family.
   Supplied-embedding or matching-realizable-only milestones leave it open.
@@ -34,7 +32,7 @@ Containments, separations, closure properties, complete problems and reductions 
 - **Robust catalytic extensions** ([#2521](https://github.com/cslib-community/cslib-frontier/issues/2521)): the Koucký–Mertz–Sami [robust catalytic extensions](https://arxiv.org/abs/2605.09648) beyond KMPS.
   Their broader collapse is conditional on an explicit circuit-hardness assumption, and their resetting-error and time regimes are kept distinct from the unconditional KMPS results.
 - **Classical randomized-space proof reuse** ([#7602](https://github.com/cslib-community/cslib-frontier/issues/7602)): derive `NSPACE_subset_DSPACE_sq` and `RL ⊆ NL ⊆ DSPACE(log² n)` through the space calculus's midpoint recursion rule, replacing the hand-built Savitch stack machines while preserving encodings and workspace bounds.
-- **Further classical randomized logspace** ([#459](https://github.com/cslib-community/cslib-frontier/issues/459)): two-sided `BPL` amplification, the random-walk proof of `USTCON ∈ RL`, and Saks–Zhou's `BPL ⊆ DSPACE(log^{3/2} n)`.
+- **Further classical randomized logspace** ([#459](https://github.com/cslib-community/cslib-frontier/issues/459)): two-sided `BPL` amplification and the random-walk proof of `USTCON ∈ RL`.
 - **Reingold:** a symmetric-machine model of SL, and the edge-list encoding of USTCON by a logspace reduction.
 - **Cook–Mertz Tree Evaluation refinements** ([#2855](https://github.com/cslib-community/cslib-frontier/issues/2855)): Cook–Mertz malformed-input handling for Tree Evaluation and the refined `O(ℓ + H log(ℓ + 2))` space bound.
 - **Time–space lower bounds for nondeterministic linear time** ([#2896](https://github.com/cslib-community/cslib-frontier/issues/2896)): the Arora–Barak bound `NTIME(n) ⊄ TISP(n^1.2, n^0.2)` by virtual padding and the Lipton–Viglas `n^(√2 − ε)` form, from the speedup and slowdown lemmas for `TISP` and `Σ₂TIME`.
@@ -83,13 +81,13 @@ Containments, separations, closure properties, complete problems and reductions 
 
 ### Interactive proofs
 
-- **MIP = NEXP** ([#892](https://github.com/cslib-community/cslib-frontier/issues/892)): `NEXP ⊆ MIP₂` through the BFL multilinearity test and arithmetization of exponential-time tableaux; an efficient GKR verifier under log-space uniformity.
+- **GKR verifier under log-space uniformity** ([#892](https://github.com/cslib-community/cslib-frontier/issues/892)): certify the running time of the uniform verifier.
 - **Arthur–Merlin classes:** the Babai–Moran speedup `AM[2 t(n)] = AM[t(n)]` for polynomially many rounds (patterns that depend on the input length), interactive-machine characterizations of Arthur–Merlin classes, and perfect zero knowledge.
 - **Debate protocols** ([#7579](https://github.com/cslib-community/cslib-frontier/issues/7579)): competing provers with bounded honest strategies, starting from doubly-efficient debate with a stochastic oracle (Brown-Cohen, Irving and Piliouras, arXiv:2311.14125, Section 6).
   The endpoint is the cross-examination protocol for encoded machines, with prover time, verifier time and verifier query bounds, under a Lipschitz hypothesis whose exact form is settled in the issue.
   Correctness for a prefix-indexed step law alone leaves it open.
   Then prover-estimator debate (arXiv:2506.13609).
-- **Statistical zero knowledge** ([#3205](https://github.com/cslib-community/cslib-frontier/issues/3205)): interactive honest-verifier and general SZK with simulators and equivalence with `PromiseSZK`, giving `SD` membership and completeness in the interactive sense, Entropy Difference (Goldreich–Vadhan), closure under complement (Okamoto), and `SZK ⊆ AM ∩ coAM` (Fortnow; Aiello–Håstad).
+- **Statistical zero knowledge** ([#3205](https://github.com/cslib-community/cslib-frontier/issues/3205)): interactive honest-verifier and general `PromiseSZK`/`SZK` with simulators and equivalence with `PromiseReducibleToSD`, giving `SD` membership and completeness in the interactive sense, `SZK ⊆ AM ∩ coAM`, Entropy Difference (Goldreich–Vadhan), and closure under complement (Okamoto). Current AM and coAM protocols cover `ReducibleToSD`.
   Instances are pairs of De Morgan circuits, with general pairs padded to common input and output counts.
 
 ### Descriptive complexity and first-order reductions
@@ -159,7 +157,7 @@ Define logspace and DLOGTIME uniformity with explicit gate-address, direct-conne
 - **Tree-like resolution**: the asymptotic `2 ^ Θ(n log n)` tree-like size of `PHP^m_n`, `m > n`, with the matching `2 ^ O(n log n)` upper bound (Dantchev–Riis), the functional pigeonhole principle, and a tree-like versus general resolution separation (Ben-Sasson–Impagliazzo–Wigderson).
 - **Polynomial calculus** ([#3542](https://github.com/cslib-community/cslib-frontier/issues/3542), [#3569](https://github.com/cslib-community/cslib-frontier/issues/3569)): Nullstellensatz and polynomial-calculus bounds: the completeness degree `max(D, n + 1)` and the matching `⌈n/2⌉ + 1` subset-sum upper bound (Impagliazzo–Pudlák–Sgall), size and degree bounds for converting polynomial calculus to Nullstellensatz, and Cook–Reckhow packaging with encodings.
   Also a uniform bound in resolution line count alone for the squarefree PCR translation, degree-controlled translation to the original-variable PC encoding, pigeonhole degree lower bounds, and size lower bounds.
-- **Frege**: implicational completeness of the Hilbert-style system (Kalmár); formula-size measures; the simulation of resolution as a p-simulation of Cook–Reckhow proof systems, with encodings and translation time; the mutual p-simulation of Frege systems; and Extended Frege.
+- **Frege**: the simulation of resolution as a p-simulation of Cook–Reckhow proof systems, with encodings and translation time; polynomial-size Frege refutations of `PHP^{n+1}_n` and exponential separation from resolution ([#9447](https://github.com/cslib-community/cslib-frontier/issues/9447)); the mutual p-simulation of Frege systems; and Extended Frege.
 - **Cutting planes:** the bounded-coefficient clique–colouring bound via Krajíček's feasible interpolation (Corollary 7.3, [#2019](https://github.com/cslib-community/cslib-frontier/issues/2019)), and monotone interpolation for shared variables with only nonpositive coefficients in `Γ_B`.
   Pudlák's unrestricted-coefficient lower bound via monotone real circuits, coefficient-size measures, Buss–Clote cutting planes with division by 2 only, and the p-simulation of resolution, with encodings and translation time.
 - **Feasible interpolation** ([#2019](https://github.com/cslib-community/cslib-frontier/issues/2019)): further clients of Krajíček's interpolation theorem for semantic derivations, namely resolution through Theorem 6.1, the linear equational calculus, and the monotone case for the `ℬ` side.

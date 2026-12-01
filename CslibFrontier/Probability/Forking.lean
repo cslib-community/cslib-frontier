@@ -120,10 +120,8 @@ theorem bad_reply_le [DecidableEq H] (first : PMF S)
     ((fork first A).map (fun r => r.any fun (_, a, b) => bad (reply a) (reply b)) true) ≤
       Finset.univ.sup (fun c => (PMF.uniformOfFintype H).map (bad c) true) := by
   simp only [fork, onTapes, pmf_norm]
-  apply Probability.PMF.bind_apply_le_on_support
-  intro s _
-  apply Probability.PMF.bind_apply_le_on_support
-  intro h _
+  refine Probability.PMF.bind_apply_le_on_support _ fun s _ =>
+    Probability.PMF.bind_apply_le_on_support _ fun h _ => ?_
   cases hj : (A s h).1 with
   | none => simp
   | some j =>
@@ -131,8 +129,7 @@ theorem bad_reply_le [DecidableEq H] (first : PMF S)
       (Finset.mem_univ (h j)))
     rw [← Probability.PMF.pi_map_eval (fun _ : Fin q => PMF.uniformOfFintype H) j,
       Probability.PMF.pi_uniformOfFintype, PMF.map_comp, ← PMF.bind_pure_comp]
-    apply Probability.PMF.bind_apply_mono_on_support
-    intro h' _
+    refine Probability.PMF.bind_apply_mono_on_support _ _ fun h' _ => ?_
     by_cases hf : (A s (splice j h h')).1 = some j ∧ h j ≠ h' j
     · simp [hf, named s h j hj, named s (splice j h h') j hf.1, splice, Function.comp_def]
     · simp [hf]
@@ -154,18 +151,16 @@ private theorem bind_glue {γ : Type} (j : Fin q) (k : (Fin q → H) → PMF γ)
   relabel_uniform (fun (x : (Fin q → H) × H × (Fin q → H)) =>
     (glue j x.1 x.2.1 x.2.2, fun i => if i < j then x.2.2 i else x.1 i, x.2.2 j))
   rintro ⟨b₁, t₁, r₁⟩ ⟨b₂, t₂, r₂⟩ h
-  simp only [Prod.mk.injEq] at h
-  rcases h with ⟨hg, hbr, hrj⟩
+  obtain ⟨hg, hbr, hrj⟩ : glue j b₁ t₁ r₁ = _ ∧ _ ∧ _ := by simpa using h
   refine Prod.ext (funext fun i => ?_) (Prod.ext ?_ (funext fun i => ?_))
   · by_cases hi : i < j
     · simpa [glue, hi] using congrFun hg i
     · simpa [hi] using congrFun hbr i
   · simpa [glue] using congrFun hg j
-  · by_cases hi : i < j
+  · rcases lt_trichotomy i j with hi | rfl | hi
     · simpa [hi] using congrFun hbr i
-    · by_cases heq : i = j
-      · exact heq ▸ hrj
-      · simpa [glue, hi, heq] using congrFun hg i
+    · exact hrj
+    · simpa [glue, hi.not_gt, hi.ne'] using congrFun hg i
 
 omit [Fintype H] [Nonempty H] in
 private theorem glue_self (j : Fin q) (b : Fin q → H) (t : H) (r : Fin q → H) :
@@ -300,8 +295,7 @@ theorem sq_div_sub_le_fork (first : PMF S) (A : S → (Fin q → H) → Option (
       simpa using sq_sum_le_card_mul_sum_sq (s := Finset.univ) (f := a)
   calc (∑ j, a j) ^ 2 / q - (∑ j, a j) / Fintype.card H
       ≤ ∑ j, a j ^ 2 - ∑ j, a j / Fintype.card H := by
-        rw [Finset.sum_div]
-        linarith
+        linarith [Finset.sum_div Finset.univ a (Fintype.card H : ℝ)]
     _ = ∑ j, (a j ^ 2 - a j / Fintype.card H) := by rw [Finset.sum_sub_distrib]
     _ ≤ _ := Finset.sum_le_sum fun j _ => by
         simpa only [a, acceptAt_eq_once, forkAt_eq_twice] using Rewinding.sq_sub_le_twice _ _ _
@@ -314,16 +308,13 @@ theorem le_add_sqrt_fork (first : PMF S) (A : S → (Fin q → H) → Option (Fi
   set N : ℝ := (Fintype.card H : ℝ)
   by_cases hε : ε ≤ q / N
   · exact hε.trans (le_add_of_nonneg_right (Real.sqrt_nonneg _))
-  · have hq : (0 : ℝ) < q := by
-      rcases Nat.eq_zero_or_pos q with rfl | hq0
-      · exact absurd (by simp [hεdef, toReal_accept]) hε
-      · exact Nat.cast_pos.2 hq0
+  · have hq : (0 : ℝ) < q := Nat.cast_pos.2 <| Nat.pos_of_ne_zero fun hq0 =>
+      hε (by simp [hq0, hεdef, toReal_accept])
     have hsq : (ε - q / N) ^ 2 ≤ q * ((fork first A).map Option.isSome true).toReal :=
       calc (ε - q / N) ^ 2
           ≤ (ε - q / N) ^ 2 + (ε - q / N) * (q / N) :=
             le_add_of_nonneg_right (mul_nonneg (by linarith) (by positivity))
         _ = q * (ε ^ 2 / q - ε / N) := by
-            have := hq.ne'
             field_simp
             ring
         _ ≤ _ := mul_le_mul_of_nonneg_left (sq_div_sub_le_fork first A) hq.le

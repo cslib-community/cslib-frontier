@@ -41,14 +41,17 @@ private theorem branches_eq : branches q n = (PortGraph.network H n).branches.ma
     List.map_flatMap, List.flatMap_map, List.flatMap_assoc, List.map_map, Function.comp_def,
     List.map_cons, List.map_nil, lowerBranch]
 
+private theorem endpoint_lowerBranch (e : RelationSite q n × Bool) :
+    endpointRow n (lowerBranch e) = ((PortGraph.network H n).endpoint e.1 e.2).1.val ∧
+      endpointSymbol (lowerBranch e) = ((PortGraph.network H n).endpoint e.1 e.2).2 :=
+  ⟨(PortGraph.network_endpoint_row H e.1 e.2).symm,
+    (PortGraph.network_endpoint_symbol H e.1 e.2).symm⟩
+
 private theorem incident_eq (c : Fin n × Fin q) :
     incident n c.1.val c.2 = ((PortGraph.network H n).incident c).map lowerBranch := by
   rw [incident, SelectorNetwork.incident, branches_eq H, List.filter_map]
   refine congrArg (List.map lowerBranch) (List.filter_congr fun e _ => ?_)
-  have hr : endpointRow n (lowerBranch e) = ((PortGraph.network H n).endpoint e.1 e.2).1.val :=
-    (PortGraph.network_endpoint_row H e.1 e.2).symm
-  have hs : endpointSymbol (lowerBranch e) = ((PortGraph.network H n).endpoint e.1 e.2).2 :=
-    (PortGraph.network_endpoint_symbol H e.1 e.2).symm
+  obtain ⟨hr, hs⟩ := endpoint_lowerBranch H e
   simp only [Function.comp_def, hr, hs, Prod.ext_iff, Fin.ext_iff]
 
 private theorem filter_product_left {α β : Type*} [DecidableEq α] (xs : List α)
@@ -156,10 +159,8 @@ private theorem block_eq
   refine ⟨Subtype.ext (shape_eq H hq v), ⟨boundaryNames_eq H hq v, name_eq H v 2, ?_, ?_⟩,
     ownedNames_eq H hq v, rfl⟩
   · rcases v with i | (c | r) <;> rfl
-  · rcases v with i | (c | r)
-    · exact selector_eq H hq (i, ⟨0, hq⟩)
-    · rfl
-    · rfl
+  · rcases v with i | (_ | _) <;>
+      first | exact selector_eq H hq (i, ⟨0, hq⟩) | rfl
 
 private theorem scan_eq_source {α : Type*} (f : ℕ → Tag q → α)
     (g : SelectorNetwork.Vert (Fin n) (Fin n × Fin q) (RelationSite q n) → α)
@@ -199,10 +200,7 @@ private theorem branchBit_eq (word : List (Fin q)) (w : Fin n → Fin q)
     (hw : ∀ i, word.getD i.val ⟨0, hq⟩ = w i) (e : RelationSite q n × Bool) :
     branchBit hq n word (lowerBranch e) =
       (PortGraph.network H n).encode (oneHot w) (.inr e) := by
-  have hr : endpointRow n (lowerBranch e) = ((PortGraph.network H n).endpoint e.1 e.2).1.val :=
-    (PortGraph.network_endpoint_row H e.1 e.2).symm
-  have hs : endpointSymbol (lowerBranch e) = ((PortGraph.network H n).endpoint e.1 e.2).2 :=
-    (PortGraph.network_endpoint_symbol H e.1 e.2).symm
+  obtain ⟨hr, hs⟩ := endpoint_lowerBranch H e
   change decide (word.getD (endpointRow n (lowerBranch e)) ⟨0, hq⟩ =
       endpointSymbol (lowerBranch e)) =
     decide (w ((PortGraph.network H n).endpoint e.1 e.2).1 =
@@ -249,18 +247,15 @@ private theorem boundaryBits_eq (word : List (Fin q)) (w : Fin n → Fin q)
   · simp only [PortGraph.vertexRow, PortGraph.rowTag, Equiv.coe_fn_mk, boundaryBits,
       boundaryList, rowInputs_eq H hq, List.map_append, List.map_map, List.map_cons, List.map_nil,
       Function.comp_def]
-    apply congrArg₂ (fun a b : List Bool => a ++ b)
-    · apply List.map_congr_left
-      intro a ha
-      have hne : a ≠ ⟨0, hq⟩ := fun he =>
+    refine congrArg₂ (· ++ ·) (List.map_congr_left fun a ha => ?_) ?_
+    · have hne : a ≠ ⟨0, hq⟩ := fun he =>
         (of_decide_eq_true (List.mem_filter.mp ha).2) (congrArg Fin.val he)
       simp only [f, s, rowSelector_bit H hq word w hw, ite_eq_right hne]
     · change [!selected hq word i.val ⟨0, hq⟩] = [f (.inl (i, ⟨0, hq⟩))]
       simp only [f, s, rowSelector_bit H hq word w hw, ite_true]
   · simp only [PortGraph.vertexRow, PortGraph.rowTag, Equiv.coe_fn_mk, boundaryBits,
       boundaryList, incident_eq H, List.map_append, List.map_map, List.map_cons, List.map_nil,
-      Function.comp_def]
-    simp only [branchBit_eq H hq word w hw, selected_eq H hq word w hw,
+      Function.comp_def, branchBit_eq H hq word w hw, selected_eq H hq word w hw,
       f, polarity, Pi.add_apply, Bool.add_eq_xor, Bool.false_xor, s]
   · change [branchBit hq n word (lowerBranch (r, false)),
       branchBit hq n word (lowerBranch (r, true))] = _

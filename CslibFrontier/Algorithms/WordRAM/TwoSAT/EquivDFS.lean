@@ -61,13 +61,9 @@ private theorem getElem_literalList {V : Type*} :
   | v :: vs, 1, _ => rfl
   | v :: vs, k + 2, hk => by
     simp only [literalList, List.length_cons] at hk
-    have hk' : k < (literalList vs).length := by omega
     have hdiv : (k + 2) / 2 = k / 2 + 1 := by omega
     have hmod : (k + 2) % 2 = k % 2 := by omega
-    change (literalList vs)[k] = _
-    rw [getElem_literalList vs k hk']
-    simp only [hmod, Prod.mk.injEq, and_true]
-    simp [hdiv]
+    simpa [literalList, hmod, hdiv] using getElem_literalList vs k (by omega)
 
 private theorem map_litEquiv_literalList_finRange (n : ℕ) :
     (literalList (List.finRange n)).map (litEquiv n) = List.finRange (2 * n) := by
@@ -115,14 +111,9 @@ private theorem visit_mapAdj {α β : Type*} [DecidableEq α] [DecidableEq β] (
       simp only [visit, hu, heu, ↓reduceIte]
     · have heu : e u ∉ s.visited.map e.toEmbedding := by
         simpa only [Finset.mem_map_equiv, Equiv.symm_apply_apply] using hu
-      have hins : insert (e u) (s.visited.map e.toEmbedding) =
-          (insert u s.visited).map e.toEmbedding :=
-        (Finset.map_insert e.toEmbedding u s.visited).symm
-      have hstep := foldl_visit_mapAdj e g (visit_mapAdj e g k) (g u)
-        ⟨insert u s.visited, s.finished⟩
+      have hins : insert (e u) _ = _ := (Finset.map_insert e.toEmbedding u s.visited).symm
       simp only [visit, hu, heu, ↓reduceIte, mapAdj_apply, hins]
-      rw [hstep]
-      rfl
+      rw [foldl_visit_mapAdj e g (visit_mapAdj e g k) (g u) ⟨insert u s.visited, s.finished⟩]; rfl
 
 private theorem dfs_mapAdj {α β : Type*} [DecidableEq α] [DecidableEq β] (e : α ≃ β)
     (g : α → List α) (k : ℕ) (rs : List α) :
@@ -151,22 +142,15 @@ private theorem transposeAdj_mapAdj {α β : Type*} [DecidableEq α] [DecidableE
     (g : α → List α) (vs : List α) :
     transposeAdj (mapAdj e g) (vs.map e) = mapAdj e (transposeAdj g vs) := by
   unfold transposeAdj
-  have hinner (u : α) (l : List α) : ∀ rev : α → List α,
+  have hinner (u : α) (l : List α) (rev : α → List α) :
       (l.map e).foldl (fun r w => Function.update r w (e u :: r w)) (mapAdj e rev) =
         mapAdj e (l.foldl (fun r v => Function.update r v (u :: r v)) rev) := by
-    induction l with
-    | nil => exact fun _ => rfl
-    | cons v l ih => exact fun rev => by simp [mapAdj_update_cons, ih]
-  have houter (l : List α) : ∀ rev : α → List α,
-      (l.map e).foldl
-          (fun r u => (mapAdj e g u).foldl (fun r w => Function.update r w (u :: r w)) r)
-          (mapAdj e rev) =
-        mapAdj e (l.foldl
-          (fun r u => (g u).foldl (fun r v => Function.update r v (u :: r v)) r) rev) := by
-    induction l with
-    | nil => exact fun _ => rfl
-    | cons u l ih => exact fun rev => by simp [mapAdj_apply, hinner, ih]
-  exact houter vs (fun _ => [])
+    rw [List.foldl_map]
+    exact List.foldl_hom (mapAdj e) fun r v => mapAdj_update_cons e r v u
+  rw [List.foldl_map]
+  refine List.foldl_hom (mapAdj e) (init := fun _ => []) ?_
+  intro r u
+  simpa only [mapAdj_apply] using hinner u (g u) r
 
 private theorem peelSCCs_mapAdj {α β : Type*} [DecidableEq α] [DecidableEq β] (e : α ≃ β)
     (rev : α → List α) (k : ℕ) :

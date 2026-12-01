@@ -82,10 +82,9 @@ def wfStep (s : Bool × ℕ) (t : QBF.Kind × ℕ) : Bool × ℕ :=
   (s.1 && decide (s.2 ≠ 0) && tokenOk t, s.2 - 1 + arity t.1)
 
 private theorem foldl_wfStep_false (ts : List (QBF.Kind × ℕ)) (n : ℕ) :
-    (ts.foldl wfStep (false, n)).1 = false := by
-  induction ts generalizing n with
-  | nil => rfl
-  | cons t ts ih => exact ih _
+    (ts.foldl wfStep (false, n)).1 = false :=
+  ts.foldlRecOn (motive := fun (s : Bool × ℕ) => s.1 = false) wfStep rfl
+    (fun s hs t _ => by simp [wfStep, hs])
 
 /-- Reading the tokens of a formula consumes one expected formula. -/
 private theorem foldl_wfStep_tokens (φ : QBF ℕ) (n : ℕ) (rest : List (QBF.Kind × ℕ)) :
@@ -238,14 +237,10 @@ def isCode (w : List Bool) : Bool :=
 
 /-- A word passes `isCode` exactly when it encodes a formula. -/
 theorem isCode_iff (w : List Bool) : isCode w = true ↔ ∃ φ, encQBF φ = w := by
-  unfold isCode
-  rw [Bool.and_eq_true, wellFormed_iff, decide_eq_true_iff]
-  constructor
-  · rintro ⟨⟨φ, hφ⟩, he⟩
-    exact ⟨φ, by rw [encQBF_apply, hφ, he]⟩
-  · rintro ⟨φ, rfl⟩
-    rw [encQBF_apply, tokensDecoder.decode_enc]
-    exact ⟨⟨φ, rfl⟩, rfl⟩
+  rw [isCode, Bool.and_eq_true, wellFormed_iff, decide_eq_true_iff]
+  exact ⟨fun ⟨⟨φ, hφ⟩, he⟩ => ⟨φ, by rw [encQBF_apply, hφ, he]⟩,
+    fun ⟨φ, h⟩ => h ▸ ⟨⟨φ, by rw [encQBF_apply, tokensDecoder.decode_enc]⟩,
+      by rw [encQBF_apply, tokensDecoder.decode_enc]⟩⟩
 
 /-- Whether a word encodes a formula is decidable in polynomial time. -/
 theorem isCode_pt : Turing.MultiTapeTM.ComputableInPolyTime isCode encBits encBool := by

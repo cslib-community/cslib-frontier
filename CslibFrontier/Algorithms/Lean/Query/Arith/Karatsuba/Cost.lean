@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.Lean.Query.Arith.Karatsuba.Defs
 public import CslibFrontier.Algorithms.Lean.Query.Arith.Lemmas
 public import CslibFrontier.Foundations.Data.Nat.HalvingRecurrence
 public import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
+public import CslibFrontier.Foundations.Data.Nat.MasterTheoremAsymptotics
 public import Cslib.Algorithms.Lean.Query.Bounds
 
 /-!
@@ -29,7 +30,9 @@ These counts satisfy
 * `mulCount n < n ^ 2` for `n ≥ 2`: fewer multiplications than the `n ^ 2` coefficient products
   of the schoolbook method.
 
-The upper bounds come from the halving recurrence `Nat.add_mul_two_pow_clog_le_of_halving`.
+The multiplication bounds come from the master theorem (`Nat.DivideConquerEq`, case 1); the
+addition bound uses the sharper halving recurrence `Nat.add_mul_two_pow_clog_le_of_halving` for
+its subtracted `2 ^ ⌈log₂ n⌉` term.
 The query bounds are packaged as `Cslib.Query.karatsuba_upperBound` and, since every input of
 length `n` attains the exact count, `Cslib.Query.karatsuba_lowerBound`.
 
@@ -44,7 +47,8 @@ length `n` attains the exact count, `Cslib.Query.karatsuba_lowerBound`.
 * `Cslib.Query.Karatsuba.mulCount_two_pow`, `Cslib.Query.Karatsuba.addCount_two_pow`: closed
   forms at powers of two.
 * `Cslib.Query.Karatsuba.mulCount_le_rpow`, `Cslib.Query.Karatsuba.rpow_le_three_mul_mulCount`,
-  `Cslib.Query.Karatsuba.mulCount_add_addCount_le_rpow`: real-exponent bounds.
+  `Cslib.Query.Karatsuba.mulCount_isTheta`,
+  `Cslib.Query.Karatsuba.mulCount_add_addCount_le_rpow`: real-exponent and `Θ` bounds.
 * `Cslib.Query.Karatsuba.mulCount_lt_sq`: fewer than `n ^ 2` multiplications for `n ≥ 2`.
 
 ## References
@@ -84,8 +88,7 @@ theorem mulCount_of_two_le {n : ℕ} (hn : 2 ≤ n) :
 theorem addCount_of_two_le {n : ℕ} (hn : 2 ≤ n) :
     addCount n = addCount (n / 2) + 2 * addCount (n - n / 2) + (4 * n - 3) := by
   obtain ⟨n, rfl⟩ : ∃ n', n = n' + 2 := ⟨n - 2, by omega⟩
-  rw [addCount]
-  omega
+  rw [addCount]; omega
 
 /-! ### Exact costs -/
 
@@ -140,8 +143,7 @@ theorem cost_mulFit [Zero α] (n : ℕ) (p q : List α) :
 private theorem two_pow_succ_facts (k : ℕ) :
     2 ≤ 2 ^ (k + 1) ∧ 2 ^ (k + 1) / 2 = 2 ^ k ∧ 2 ^ (k + 1) - 2 ^ (k + 1) / 2 = 2 ^ k := by
   have := Nat.one_le_two_pow (n := k)
-  rw [pow_succ]
-  omega
+  rw [pow_succ]; omega
 
 /-- Karatsuba multiplies `2 ^ k` coefficients with `3 ^ k` multiplications. -/
 theorem mulCount_two_pow (k : ℕ) : mulCount (2 ^ k) = 3 ^ k := by
@@ -149,8 +151,7 @@ theorem mulCount_two_pow (k : ℕ) : mulCount (2 ^ k) = 3 ^ k := by
   | zero => simp
   | succ k ih =>
     obtain ⟨h2, h1, h3⟩ := two_pow_succ_facts k
-    rw [mulCount_of_two_le h2, h3, h1, ih, pow_succ]
-    ring
+    rw [mulCount_of_two_le h2, h3, h1, ih, pow_succ]; ring
 
 /-- Karatsuba multiplies `2 ^ k` coefficients with `(13 · 3 ^ k - 16 · 2 ^ k + 3) / 2` additions
 and subtractions. -/
@@ -167,14 +168,24 @@ theorem addCount_two_pow (k : ℕ) : 2 * addCount (2 ^ k) + 16 * 2 ^ k = 13 * 3 
 
 /-! ### Upper bounds -/
 
+private theorem mulCount_dcEq :
+    Nat.DivideConquerEq mulCount 3 2 1 1 1 fun n => 0 * n ^ 0 :=
+  ⟨⟨fun n hn => by rcases (by omega : n = 0 ∨ n = 1) with rfl | rfl <;> simp,
+    fun n hn S hS => by
+      rw [mulCount_of_two_le (by omega)]
+      have h1 := hS (n / 2) (by omega); have h2 := hS (n - n / 2) (by omega)
+      simp only [zero_mul, add_zero]; omega⟩,
+   ⟨fun n hn1 hn2 => by obtain rfl : n = 1 := (by omega); simp,
+    fun n hn S hS => by
+      rw [mulCount_of_two_le (by omega)]
+      have h1 := hS (n / 2) (by omega) (by omega); have h2 := hS (n - n / 2) (by omega) (by omega)
+      simp only [zero_mul, add_zero]; omega⟩⟩
+
 /-- At most `3 ^ ⌈log₂ n⌉` multiplications. -/
 theorem mulCount_le_pow_clog (n : ℕ) : mulCount n ≤ 3 ^ Nat.clog 2 n := by
-  simpa using Nat.add_mul_two_pow_clog_le_of_halving (T := mulCount) (a := 3) (c := 0) (α := 1)
-    (β := 0) (by norm_num) (by norm_num)
-    (fun | 0, _ | 1, _ => by simp)
-    (fun n hn S hS => by
-      rw [mulCount_of_two_le hn]
-      linarith [hS (n / 2) (by omega), hS (n - n / 2) (by omega)]) n
+  have h := mulCount_dcEq.upper.sub_mul_le_pow_clog (by norm_num) (by norm_num) le_rfl n
+  simp only [pow_zero, zero_mul, add_zero] at h
+  omega
 
 /-- `addCount n + 8 · 2 ^ ⌈log₂ n⌉ ≤ 8 · 3 ^ ⌈log₂ n⌉`. -/
 theorem addCount_add_le_pow_clog (n : ℕ) :
@@ -195,25 +206,14 @@ theorem addCount_le_pow_clog (n : ℕ) : addCount n ≤ 8 * 3 ^ Nat.clog 2 n :=
 /-- At most `9 · 3 ^ ⌈log₂ n⌉` arithmetic operations in total. -/
 theorem mulCount_add_addCount_le (n : ℕ) :
     mulCount n + addCount n ≤ 9 * 3 ^ Nat.clog 2 n := by
-  have := mulCount_le_pow_clog n
-  have := addCount_add_le_pow_clog n
-  omega
+  linarith [mulCount_le_pow_clog n, addCount_le_pow_clog n]
 
 /-! ### Lower bound and comparison with the schoolbook method -/
 
 /-- At least `3 ^ ⌊log₂ n⌋` multiplications for `n ≠ 0`. -/
 theorem pow_log_le_mulCount {n : ℕ} (hn : n ≠ 0) : 3 ^ Nat.log 2 n ≤ mulCount n := by
-  fun_induction mulCount n with
-  | case1 => exact absurd rfl hn -- 0
-  | case2 => simp -- 1
-  | case3 n ih₁ ih₂ => -- n + 2
-    have hlog : Nat.log 2 (n + 2) = Nat.log 2 ((n + 2) / 2) + 1 := by
-      have := Nat.log_pos (b := 2) (by norm_num) (by omega : 2 ≤ n + 2)
-      rw [Nat.log_div_base]; omega
-    have hmono : 3 ^ Nat.log 2 ((n + 2) / 2) ≤ 3 ^ Nat.log 2 (n + 2 - (n + 2) / 2) :=
-      Nat.pow_le_pow_right (by norm_num) (Nat.log_mono_right (by omega))
-    rw [hlog, pow_succ]
-    linarith [ih₁ (by omega), ih₂ (by omega), hmono]
+  simpa only [Nat.div_one, mul_one] using
+    mulCount_dcEq.lower.pow_log_mul_le (by norm_num) (by norm_num) (by norm_num) (by omega)
 
 /-- At most `n ^ 2` multiplications. -/
 theorem mulCount_le_sq (n : ℕ) : mulCount n ≤ n ^ 2 := by
@@ -229,20 +229,18 @@ theorem mulCount_le_sq (n : ℕ) : mulCount n ≤ n ^ 2 := by
 
 /-- Fewer than the `n ^ 2` coefficient products of the schoolbook method, for `n ≥ 2`. -/
 theorem mulCount_lt_sq {n : ℕ} (hn : 2 ≤ n) : mulCount n < n ^ 2 := by
-  rw [mulCount_of_two_le hn]
-  set m := n / 2
-  set k := n - m
-  have h1 := mulCount_le_sq m
-  have h2 := mulCount_le_sq k
-  have hkm : k ≤ m + 1 := by omega
-  have hm1 : 1 ≤ m := by omega
-  have hkm' : m ≤ k := by omega
-  rw [show n = m + k by omega]
-  rcases Nat.lt_or_ge m 2 with hm2 | hm2
-  · have hm' : m = 1 := by omega
-    rcases (by omega : k = 1 ∨ k = 2) with hk' | hk' <;>
-      simp [hm', hk', show mulCount 2 = 3 by simpa using mulCount_two_pow 1]
-  · nlinarith
+  rcases lt_or_ge n 4 with hn4 | hn4
+  · rcases (by omega : n = 2 ∨ n = 3) with rfl | rfl <;> simp [mulCount]
+  · rw [mulCount_of_two_le hn]
+    set m := n / 2
+    set k := n - m
+    have h1 := mulCount_le_sq m
+    have h2 := mulCount_le_sq k
+    have hm2 : 2 ≤ m := by omega
+    have hmk : m ≤ k := by omega
+    have hkm : k ≤ m + 1 := by omega
+    rw [show n = m + k by omega]
+    nlinarith
 
 /-! ### Real-exponent bounds -/
 
@@ -250,9 +248,7 @@ theorem mulCount_lt_sq {n : ℕ} (hn : 2 ≤ n) : mulCount n < n ^ 2 := by
 theorem mulCount_le_rpow (n : ℕ) : (mulCount n : ℝ) ≤ 3 * (n : ℝ) ^ Real.logb 2 3 := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp only [mulCount_zero, Nat.cast_zero]; positivity
-  · have h := Nat.pow_clog_two_le_mul_rpow_logb (a := 3) (by norm_num) hn.ne'
-    have h' : (mulCount n : ℝ) ≤ ((3 ^ Nat.clog 2 n : ℕ) : ℝ) := mod_cast mulCount_le_pow_clog n
-    push_cast at h h' ⊢; linarith
+  · simpa using mulCount_dcEq.upper.le_mul_rpow (by norm_num) le_rfl (by norm_num) hn.ne'
 
 /-- At most `27 n ^ log₂ 3` arithmetic operations in total. -/
 theorem mulCount_add_addCount_le_rpow (n : ℕ) :
@@ -267,11 +263,14 @@ theorem mulCount_add_addCount_le_rpow (n : ℕ) :
 /-- At least `n ^ log₂ 3 / 3` multiplications. -/
 theorem rpow_le_three_mul_mulCount (n : ℕ) :
     (n : ℝ) ^ Real.logb 2 3 ≤ 3 * mulCount n := by
-  have h := Nat.rpow_logb_le_mul_pow_log_two (a := 3) (by norm_num) n
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · rw [Nat.cast_zero, Real.zero_rpow (Real.logb_pos one_lt_two (by norm_num)).ne']; positivity
-  · have hle : ((3 ^ Nat.log 2 n : ℕ) : ℝ) ≤ mulCount n := mod_cast pow_log_le_mulCount hn.ne'
-    push_cast at h hle; linarith
+  · simpa using mulCount_dcEq.lower.rpow_le_mul (by norm_num) (by norm_num) (by norm_num) hn
+
+/-- Karatsuba's multiplication count is `Θ(n ^ log₂ 3)`. -/
+theorem mulCount_isTheta :
+    (fun n => (mulCount n : ℝ)) =Θ[Filter.atTop] fun n => (n : ℝ) ^ Real.logb 2 3 :=
+  mulCount_dcEq.isTheta_rpow (by norm_num) (by norm_num) le_rfl (by norm_num)
 
 end Karatsuba
 
@@ -291,8 +290,7 @@ theorem cost_karatsuba [Zero α] (o : {ι : Type} → ArithQuery α ι → ι) (
 theorem countQueries_karatsuba [Zero α] (o : {ι : Type} → ArithQuery α ι → ι) (p q : List α) :
     (karatsuba p q).countQueries o =
       Karatsuba.mulCount (max p.length q.length) + Karatsuba.addCount (max p.length q.length) := by
-  rw [ArithQuery.countQueries_eq_cost_weight_one, cost_karatsuba]
-  ring
+  rw [ArithQuery.countQueries_eq_cost_weight_one, cost_karatsuba]; ring
 
 /-- **Karatsuba multiplication in `O(N ^ log₂ 3)` weighted operations**: at most
 `(c_mul + 8 c_add) 3 ^ ⌈log₂ N⌉`, `N = max(|p|, |q|)`, under every oracle. -/
@@ -309,8 +307,8 @@ theorem cost_karatsuba_le [Zero α] (o : {ι : Type} → ArithQuery α ι → ι
 most `n`, under every oracle. -/
 theorem karatsuba_upperBound [Zero α] :
     UpperBound (fun pq : List α × List α => karatsuba pq.1 pq.2)
-      (fun pq => max pq.1.length pq.2.length) (fun n => 9 * 3 ^ Nat.clog 2 n) := by
-  exact UpperBound.of_pointwise
+      (fun pq => max pq.1.length pq.2.length) (fun n => 9 * 3 ^ Nat.clog 2 n) :=
+  UpperBound.of_pointwise
     (fun _ _ hab => Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num)
       (Nat.clog_mono_right 2 hab)))
     fun o _ => countQueries_karatsuba o _ _ ▸ Karatsuba.mulCount_add_addCount_le _
