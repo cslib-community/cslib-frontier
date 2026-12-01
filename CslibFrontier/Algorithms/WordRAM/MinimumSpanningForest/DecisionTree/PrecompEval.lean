@@ -512,14 +512,6 @@ private theorem realizes_dtEvalSkelWalkStep : Realizes .exact
       StateTransitionSpec.stepFn, Memory.read, Memory.step_read, Memory.valid] at hv
     first | exact hpw | exact hpa | exact hpb | omega | fits [h2n]
 
-/-- A framed triple meets any safety predicate that its admissible history implies. -/
-private theorem safe_and_framedTriple {α : Type} {w c : ℕ} {s : Memory.State}
-    {p : Memory.Prog α} {S : Set ℕ} {Q : α → Memory.State → Prop} {P : Prop}
-    (h : Memory.FramedTriple w s p c S Q)
-    (hP : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s p) → P) :
-    P ∧ Memory.FramedTriple w s p c S Q :=
-  ⟨hP h.validHistory, h⟩
-
 private theorem dtEvalSkelWalk_loop_spec {w powSkelArr allPairA allPairB powEArr e d skelCode
     code : ℕ} {s : Memory.State} (h2 : Fits w 2)
     (he2 : 2 ≤ e) (h2d1_fit : Fits w (2 ^ (d + 1)))
@@ -568,7 +560,7 @@ private theorem dtEvalSkelWalk_loop_spec {w powSkelArr allPairA allPairB powEArr
     rw [hpowe _ ha_lt.le]; positivity
   have hpb0 : t.mem (powEArr + t.mem (allPairB + pk)) ≠ 0 := by
     rw [hpowe _ hb_lt.le]; positivity
-  refine safe_and_framedTriple ?_ fun hv => ⟨h2, h1, hnp_pos, (by omega : 1 ≤ e),
+  refine Memory.FramedTriple.safe_and ?_ fun hv => ⟨h2, h1, hnp_pos, (by omega : 1 ≤ e),
     h2d1_fit.of_le (by rw [Nat.pow_succ]; omega), hpw0, hpa0, hpb0, hv⟩
   unfold dtEvalSkelWalkStep
   framed_walk
@@ -627,7 +619,7 @@ private theorem dtLeafUpdate_spec {w : ℕ} {cenv : DTCheckPermEnv} {idx l pa : 
       (s.mem (cenv.env.bufB.leafSeen + l) ≠ 0 →
         s' = s ∧ res = if s.mem (cenv.env.bufB.leafAns + l) = pa - 1
           then (idx + 1, 1) else (idx + 1, 0)) := by
-  refine safe_and_framedTriple ?_ fun hv => ⟨h2, hpa1, hidx_fit, hv⟩
+  refine Memory.FramedTriple.safe_and ?_ fun hv => ⟨h2, hpa1, hidx_fit, hv⟩
   unfold dtLeafUpdate
   framed_walk
   · exact ⟨rfl, fun _ => ⟨rfl, by simp [Function.update_of_ne hdisj.symm], by simp⟩,
@@ -974,7 +966,7 @@ private theorem dtWriteIntNodes_loop_spec {w intBase allPairA allPairB powSkelAr
   have hpb_eq : t.mem (allPairB + pk) = s.mem (allPairB + pk) :=
     htm.mem_eq_of_not_mem (by omega) (by region_omega)
   have hpw0 : t.mem (powSkelArr + k) ≠ 0 := by rw [hpw]; positivity
-  refine safe_and_framedTriple ?_ fun hv => ⟨h2, hnp_pos, hlen.of_le (by omega), hpw0, hv⟩
+  refine Memory.FramedTriple.safe_and ?_ fun hv => ⟨h2, hnp_pos, hlen.of_le (by omega), hpw0, hv⟩
   unfold dtWriteIntNodesStep
   framed_walk
   · exact hwt.mem_fits _

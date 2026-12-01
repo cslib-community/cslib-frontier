@@ -59,7 +59,7 @@ def addLoops (truth : C) (g : Graph C) : Graph C :=
 theorem isPolyTime_addTrivial (enc : C ↪ List Bool) (truth : C) :
     ComputableInPolyTime (fun p : Graph C × List (ℕ × ℕ) =>
       p.1.addTrivial truth p.2)
-      (encPair (encoding enc) (encList (encPair encUnary encUnary))) (encoding enc) := by
+      (encProd (encoding enc) (encList (encProd encUnary encUnary))) (encoding enc) := by
   fun_prop [addTrivial]
 
 /-- Constructing all self-loops, including enumerating their endpoints, is polynomial-time. -/

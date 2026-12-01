@@ -403,12 +403,15 @@ The hypothesis states Lemma 7.3 with the prefix code by which the manuscript che
 It takes as hypotheses the pointwise certificate (Theorem 17), the lower price from Theorem 14 and the parity correction (Lemma 15), and the weighted price rules for the upper price.
 Theorem 17 and Lemma 15 are results of the manuscript itself, and are hypotheses here too.
 It computes the saving of a product by the second-order expansion of the transport cost instead of Corollary 18.
+[IncidenceCNF/AllCharacteristics.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/AllCharacteristics.lean) derives the `2^{N^δ}` bound for syntactically multilinear circuits, in every characteristic, and the corresponding bound for d-Ds, from the bound of the ports case or the dictionary bound of the no-ports case over an infinite field; these case bounds are hypotheses, so this is a step of Theorem 1 and Corollary 2, not those results.
+It chooses `d ≈ √n / 4` sites instead of the manuscript's `d ≈ n / (2a)`, so its exponent is smaller than `α / (6 + 3α)`.
 [BranchingProgram/Algebraic.lean](../CslibFrontier/Computability/BranchingProgram/Algebraic.lean) defines the syntactic read-once algebraic branching programs of Section 10.1, with edges labelled by constants or by univariate polynomials in one coordinate, and [BranchingProgram/AlgebraicArithmetic.lean](../CslibFrontier/Computability/BranchingProgram/AlgebraicArithmetic.lean) proves the simulation in the proof of Corollary 4: reducing every label modulo `z² - z` and computing, at each node, the sum over the paths from the node to the target, a read-once program over any commutative ring with `s` edges agreeing with a Boolean function on the cube gives a syntactically multilinear circuit with at most `2 + 6 s` gates computing its multilinear representative.
 [Matrix/HamiltonianCycleSplit.lean](../CslibFrontier/Foundations/Data/Matrix/HamiltonianCycleSplit.lean) proves the padding step of Section 11: splitting a vertex along a forced arc of weight one keeps the Hamiltonian cycle sum.
 [Arithmetic/Homogenization.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Homogenization.lean) proves that homogenization keeps a circuit syntactically multilinear, as Section 11 uses.
 [IncidenceCNF/SingleCycle.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/SingleCycle.lean) proves the Section 11 transfer to the single-cycle predicate `B_m` behind Corollary 6, conditional on the two hypotheses that supply its missing steps: the projection of `HC_m` with one variable per arc onto `P_n` that Section 11 obtains from a Boolean verifier and Lemma 3.4 of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent* (`VerifierProjection`), and the bound of Theorem 1 with some exponent `δ` (`SMLBound`).
 The component of degree `m` of `B_m`, the padding, the substitution and the count are proved, with sizes counted in gates where the manuscript counts wires.
 [BooleanAnalysis/IndicatorComponent.lean](../CslibFrontier/Foundations/BooleanAnalysis/IndicatorComponent.lean) proves that the homogeneous component of an indicator polynomial at its number of ones is the product of the variables where the point is one, which Section 11 uses to read `HC_m` off the multilinear representative of `B_m`.
+[IncidenceCNF/UpperBound.lean](../CslibFrontier/Computability/Circuit/Boolean/IncidenceCNF/UpperBound.lean) proves the `2 ^ O(√N)` upper bound of Remark 20 (at most `2 ^ n (5 N + 3)` gates over every commutative ring) by a formula that adds up the `2 ^ n` terms of the value of `P` at every point, rather than through the remark's read-once branching programs and the prefix simulation of Section 10.1 (the branching programs and their bound are not formalized), and concludes, as an immediate consequence not stated in the manuscript, that a `2 ^ (N ^ δ)` lower bound for every large `n` has `δ ≤ 1 / 2`.
 This is the source tracked by #8623; its Theorem 1 and the remaining steps are not formalized here.
 
 <a id="anshelevichdktwr08"></a>
@@ -5166,16 +5169,18 @@ Accompanying Lean file at revision `7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a`: h
 ## openai-metric-ports26
 
 OpenAI.
-*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Lemma 4.1, Theorem 4.2 and Equations (5.3), (6.2) and (7.1), and *Euclidean Geometry in the Asymptotic Spectrum of Tensors*, Definition 11.1.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Lemma 3.4 (Section 3.3.1), Lemma 4.1, Theorem 4.2 and Equations (5.3), (6.2) and (7.1), and *Euclidean Geometry in the Asymptotic Spectrum of Tensors*, Definition 11.1.
 AI-authored, unrefereed preprints dated 24 November 2026.
 Bibliography keys `OpenAI2026HamiltonianPermanent` and `OpenAI2026EuclideanSpectrum`.
 The [graph obstruction](../CslibFrontier/Probability/MarkovChain/PortObstruction.lean) smooths a walk by barycentric averaging, realizes it with a finite set of labels and replaces each vertex by a copy of the candidate graph.
 This gives the explicit integer bound `n < (8d)^(2 ⌈7000(1+b)⌉)` on the order of a degree-`d` graph with uniform squared Poincaré constant `b` in a family of complete CAT(0) spaces without ports.
 [CharacteristicPorts.lean](../CslibFrontier/Computability/Circuit/Frontier/TensorNetwork/CharacteristicPorts.lean) states the library's ports predicate of a characteristic (`HasCharPorts`: the complete CAT(0) spaces whose distances are library prices over fields of that characteristic admit ports), proves that it is uniform library field ports over those fields, and so implies `HasPorts K` for each.
 It is not the predicate of Section 2.2, whose class is defined with spectral points additive on direct sums (Section 2.1): library ports give the paper's ports, but failure of the library test does not give the paper's no-ports case, and that comparison, like the paper's fact that the class depends only on the characteristic, is not formalized.
+[SparseCompleteness.lean](../CslibFrontier/Computability/Circuit/Arithmetic/SparseCompleteness.lean) and [SparseCompleteness/](../CslibFrontier/Computability/Circuit/Arithmetic/SparseCompleteness/Gadget.lean) prove the Hamiltonian-cycle step toward Lemma 3.4 of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent* for Boolean circuits of fan-in two, with each weight on exactly one arc: exactly-one clauses with one indicator per row of each gate, and the paper's graph of bidirectional variable paths with gaps detouring through shared clause vertices and connectors in cyclic order, whose Hamiltonian cycles are the satisfying assignments; the weights sit on the output wires' paths rather than on private copies, and the degree bound (long-clause splitting), the disjoint endpoints of the weighted arcs, the permanent part and the polynomial-time construction are not proved.
 [CAT0/Exchange.lean](../CslibFrontier/Foundations/Geometry/CAT0/Exchange.lean) proves the coordinate-exchange inequality, Equation (5.3) of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent* (restated as Equations (6.2) and (7.1)), for maps of finite products into complete CAT(0) spaces, with independent exchangeable coordinate pairs given by symmetric nonnegative weights, by the paper's quadrilateral argument; the uniform case is stated with means.
 [Graph amplification](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/entropy.tex#L54-L117).
 [Coordinate exchange](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/entropy.tex#L327-L341).
+[Sparse completeness projections](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/gadgets.tex#L12-L20).
 [Ports](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/build/port-graphs.tex#L10-L36).
 
 <a id="openai-packing26"></a>
@@ -5189,6 +5194,19 @@ Bibliography key `OpenAI2026HamiltonianPermanent`.
 The interpolation is the low-degree extension of [LowDegreeExtension.lean](../CslibFrontier/Foundations/Data/Code/LowDegreeExtension.lean), which now also proves that a polynomial of degree at most `|H| - 1` in each variable is the low-degree extension of its values on the grid.
 The tensor itself, its binary encoding and the rest of Theorem 11.2 are not formalized there.
 [Packed binary witness](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/packing.tex#L100-L292).
+
+<a id="openai-parse26"></a>
+## openai-parse26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Lemma 16.1 (parse tables).
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[ParseTable.lean](../CslibFrontier/Computability/Circuit/Arithmetic/ParseTable.lean) builds the table of the lemma by the paper's recursion, with `s + 1` gate slots for a polynomial computed within `s` nodes (`ComputedWithin`), the last slot copying the output.
+It proves, over every commutative ring, that some specialization of the parameters gives the homogeneous component of degree `n`, that each coordinate has total degree at most `2n - 1` in the parameters, and that its coefficient `ℓ¹`-norm (`MvPolynomial.coeffNorm1`) is at most `B^{2n - 1}` for `B ≥ max(m, n (s + 1)²)`.
+The paper's lemma is over a field with `2n` variables, and its size counts binary addition, subtraction and multiplication gates with variables and scalars free ([circuit size](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/intro.tex#L42-L49)).
+`ComputedWithin` counts inputs and constants as nodes as well; a circuit of the paper's size `s` in `m` variables is computed within `m + 5s` nodes, so the parameter count `(s + 1) m + (s + 1)³ (n + 1)²` and the norm bound keep the paper's `(n + s)^{O(1)}` and `O(n log (n + s + 2))`.
+[Parse tables](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/parse.tex#L31-L67).
 
 <a id="openai-random-insertion26"></a>
 ## openai-random-insertion26
