@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.FineGrained.Sparsification
 import CslibFrontier.Computability.Complexity.FineGrained.Bounds
+import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
@@ -30,17 +31,15 @@ More generally, subexponential time transfers along **$2^{O(m(a))}$-time reducti
 linearly in $m(a) \log_2 m(a)$ and the $2^{O(m(a))}$ runtime is absorbed into
 $2^{(\varepsilon / 2) m(a) \log_2 m(a)}$.
 
-Under the exponential time hypothesis, 3SAT is not decidable in subexponential time in the number
-of clauses (`Cslib.Complexity.ETH_iff_not_decidableInSubexpTime_length`, by the sparsification
-lemma). So a polynomial-time reduction from 3SAT whose output measure is linear in the number of
-clauses shows that the target problem is not decidable in subexponential time in that measure
-(`Cslib.Complexity.ETH.not_decidableInSubexpTime_of_reduction`)
-[ImpagliazzoPaturiZane2001] [CyganEtAl2015, Chapter 14]. Lower bounds for larger measures are
-stronger: a lower bound for a measure gives one for every measure at most linear in it
-(`Cslib.Complexity.DecidableInSubexpTime.mono_measure`).
+Subexponential time in a smaller measure transfers to every measure that bounds it up to a linear
+factor (`Cslib.Complexity.DecidableInSubexpTime.mono_measure`).
 
-`Cslib.Complexity.CountingNativeEndpoint.not_ETH` proves that `ETH` is false, so lower bounds
-obtained this way hold vacuously. The transfer theorems are unconditional.
+These transfers are how linear-size reductions from 3SAT give the classical lower bounds under the
+exponential time hypothesis [ImpagliazzoPaturiZane2001] [CyganEtAl2015, Chapter 14].
+`Cslib.Complexity.CountingNativeEndpoint.not_ETH` refutes that hypothesis, and with it
+`Cslib.Complexity.ETH_iff_not_decidableInSubexpTime_length` proves that `ThreeSAT` is decidable in
+subexponential time in the number of clauses, so a transfer whose conclusion is that statement
+carries no information and is not stated here.
 
 The scalar estimates for measure rescaling and reduction-time composition are shared with
 function-time and randomized transfers through
@@ -55,8 +54,6 @@ function-time and randomized transfers through
   size.
 * `Cslib.Complexity.DecidableInSubexpTime.of_expReduction`: subexponential-time transfer along
   $2^{O(m)}$-time reductions into parameter $m \log_2 m$.
-* `Cslib.Complexity.ETH.not_decidableInSubexpTime_of_reduction`: lower bounds from the exponential
-  time hypothesis through reductions of linear size from 3SAT.
 
 ## References
 
@@ -81,23 +78,16 @@ variable {α : Type*} {enc : α ↪ List Bool} {A : Set α} {μ μ' : α → ℕ
 /-- A decider within time `2 ^ (δ * μ a)` times a polynomial, for a measure `μ ≤ c * μ' + c`,
 decides within time `2 ^ (c * δ * μ' a)` times a polynomial. -/
 theorem DecidableInExpTime.mono_measure {c : ℕ} (hμ : ∀ a, μ a ≤ c * μ' a + c) {δ : ℝ}
-    (hδ : 0 ≤ δ) (h : DecidableInExpTime A enc μ δ) : DecidableInExpTime A enc μ' (c * δ) := by
-  obtain ⟨e, h⟩ := h
-  refine ⟨e, h.mono ⌈(2 : ℝ) ^ (δ * c)⌉₊ (fun a => ?_) fun a => by positivity⟩
-  have h₂ := two_rpow_le_natCeil_mul_of_le_mul_add hδ (hμ a)
-  have h₃ := mul_le_mul_of_nonneg_right h₂ (by positivity :
-    (0 : ℝ) ≤ ((enc a).length + 1) ^ e)
-  have h₄ : (0 : ℝ) ≤ ⌈(2 : ℝ) ^ (δ * c)⌉₊ := Nat.cast_nonneg _
-  nlinarith
+    (hδ : 0 ≤ δ) (h : DecidableInExpTime A enc μ δ) : DecidableInExpTime A enc μ' (c * δ) :=
+  let ⟨e, h⟩ := h
+  ⟨e, h.mono _ (fun a => two_rpow_mul_pow_le_natCeil_mul_add hδ (hμ a)) fun a => by positivity⟩
 
 /-- Subexponential time in a measure `μ ≤ c * μ' + c` gives subexponential time in `μ'`. So a lower
 bound for `μ'` gives the lower bound for `μ`. -/
 theorem DecidableInSubexpTime.mono_measure {c : ℕ} (hμ : ∀ a, μ a ≤ c * μ' a + c)
-    (h : DecidableInSubexpTime A enc μ) : DecidableInSubexpTime A enc μ' := by
-  intro δ hδ
-  refine ((h (δ / (c + 1)) (by positivity)).mono_measure hμ (by positivity)).mono ?_
-  rw [mul_div_assoc', div_le_iff₀ (by positivity)]
-  nlinarith
+    (h : DecidableInSubexpTime A enc μ) : DecidableInSubexpTime A enc μ' := fun δ hδ =>
+  ((h (δ / (c + 1)) (by positivity)).mono_measure hμ (by positivity)).mono
+    (natCast_mul_div_add_one_le hδ.le c)
 
 end Measure
 
@@ -123,11 +113,8 @@ theorem DecidableInExpTime.of_reduction {f : α → β}
   -- run the reduction, then the decider on its output
   refine DecidableInExpTime.of_computableInO (hg.comp hf.inO) (fun a => (hfA a).trans (hgB (f a)))
     ⌈(1 + k * 2 ^ (δ * c) * (2 * l + 1) ^ e + k : ℝ)⌉₊ (d * (e + 1)) fun a => ?_
-  have hexp : (2 : ℝ) ^ (δ * μB (f a)) ≤ 2 ^ (δ * c) * 2 ^ (c * δ * μA a) := by
-    rw [← Real.rpow_add (by norm_num)]
-    refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
-    have : (μB (f a) : ℝ) ≤ c * μA a + c := by exact_mod_cast hμ a
-    nlinarith
+  have hexp : (2 : ℝ) ^ (δ * μB (f a)) ≤ 2 ^ (δ * c) * 2 ^ (c * δ * μA a) :=
+    two_rpow_le_two_rpow_mul_of_le_mul_add hδ (hμ a)
   have key := reduction_add_time_le (P := ((encA a).length + 1 : ℝ) ^ d)
     (C := (2 : ℝ) ^ (δ * c))
     (one_le_pow₀ (le_add_of_nonneg_left (Nat.cast_nonneg _)))
@@ -143,42 +130,9 @@ decidable in subexponential time in `μA`. -/
 theorem DecidableInSubexpTime.of_reduction {f : α → β}
     (hf : ComputableInPolyTime f encA encB) (hfA : ∀ a, a ∈ A ↔ f a ∈ B) {c : ℕ}
     (hμ : ∀ a, μB (f a) ≤ c * μA a + c) (h : DecidableInSubexpTime B encB μB) :
-    DecidableInSubexpTime A encA μA := by
-  intro δ hδ
-  refine ((h (δ / (c + 1)) (by positivity)).of_reduction hf hfA hμ (by positivity)).mono ?_
-  rw [mul_div_assoc', div_le_iff₀ (by positivity)]
-  nlinarith
-
-/-- **Lower bounds from the exponential time hypothesis** [ImpagliazzoPaturiZane2001]
-[CyganEtAl2015, Chapter 14]. Under `ETH`, if `f` is computable in polynomial time and, on formulas
-`φ` in conjunctive normal form with `m` clauses of at most three literals, maps `φ` to an instance
-of `B` exactly when `φ` is satisfiable, with `μB (f φ) ≤ k * m + k`, then `B` is not decidable in
-subexponential time in `μB`: for some `δ > 0`, no decider runs within time `2 ^ (δ * μB b)` times a
-polynomial in the length of the encoded instance. -/
-theorem ETH.not_decidableInSubexpTime_of_reduction (hETH : ETH) {f : CNF ℕ → β}
-    (hf : ComputableInPolyTime f encCNF encB)
-    (hfB : ∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ 3) → (f φ ∈ B ↔ φ ∈ SAT)) {k : ℕ}
-    (hμ : ∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ 3) → μB (f φ) ≤ k * φ.length + k) :
-    ¬DecidableInSubexpTime B encB μB := by
-  intro h
-  -- formulas with a clause of more than three literals go to the image of the empty clause
-  refine ETH_iff_not_decidableInSubexpTime_length.mp hETH
-    (h.of_reduction (f := fun φ => if φ.all (fun c => decide (c.length ≤ 3)) then f φ
-      else f [[]]) (ComputableInPolyTime.ite' (computableInPolyTime_all_length_le 3)
-        hf (ComputableInPolyTime.const _)) (fun φ => ?_) (c := 2 * k) fun φ => ?_)
-  · by_cases hφ : ∀ c ∈ φ, c.length ≤ 3
-    · have hw : (φ.all fun c => decide (c.length ≤ 3)) = true := by simpa using hφ
-      simp only [hw, ite_true, hfB φ hφ]
-      exact ⟨fun h => h.2, fun h => ⟨hφ, h⟩⟩
-    · have hw : (φ.all fun c => decide (c.length ≤ 3)) = false := by simpa using hφ
-      simp only [hw, Bool.false_eq_true, ite_false, hfB [[]] (by simp)]
-      exact ⟨fun h => (hφ h.1).elim, fun ⟨σ, hσ⟩ => by simp at hσ⟩
-  · split_ifs with hw
-    · have := hμ φ (by simpa using hw)
-      nlinarith
-    · have := hμ [[]] (by simp)
-      simp only [List.length_singleton, mul_one] at this
-      nlinarith
+    DecidableInSubexpTime A encA μA := fun δ hδ =>
+  ((h (δ / (c + 1)) (by positivity)).of_reduction hf hfA hμ (by positivity)).mono
+    (natCast_mul_div_add_one_le hδ.le c)
 
 /-! ### Exponential-time reductions into $m \log_2 m$ -/
 
@@ -254,9 +208,7 @@ theorem DecidableInSubexpTime.of_expReduction {f : α → β} {m : α → ℕ}
     rfl
   have hexp : (2 : ℝ) ^ (δ * μB (f a)) ≤ 2 ^ (δ * c) * X₁ := by
     have hcδ : (c : ℝ) * δ ≤ ε / 2 := by
-      simp only [δ]
-      rw [mul_div_assoc', div_le_iff₀ (by positivity)]
-      nlinarith
+      simpa only [δ, div_div] using natCast_mul_div_add_one_le (half_pos hε).le c
     rw [← Real.rpow_add (by norm_num)]
     refine Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_
     have hμ' : (μB (f a) : ℝ) ≤ c * (m a * Nat.log 2 (m a) : ℕ) + c := by

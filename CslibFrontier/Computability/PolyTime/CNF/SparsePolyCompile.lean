@@ -16,6 +16,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import CslibFrontier.Logics.Propositional.CNF.Encoding
 public import CslibFrontier.Logics.Propositional.CNF.ParityTests
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ComponentBounds
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -25,6 +26,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
+import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Data.List.GetD
 
 /-!
@@ -618,23 +620,6 @@ def compileParityRow (φ : CNF ℕ) (row : List Bool) : List (List ℕ) :=
 def compileParitySystem (φ : CNF ℕ) (rows : List (List Bool)) : List (List (List ℕ)) :=
   rows.map (compileParityRow φ)
 
-private theorem countP_range_getD_eq_count_take (row : List Bool) (n : ℕ) :
-    ((List.range n).countP fun e => row.getD e false) = (row.take n).count true := by
-  induction n with
-  | zero => simp only [List.range_zero, List.countP_nil, List.take_zero, List.count_nil]
-  | succ n ih =>
-    rw [List.range_succ, List.countP_append, List.countP_cons, List.countP_nil, Nat.add_zero, ih]
-    by_cases hn : n < row.length
-    · rw [List.take_succ_eq_append_getElem hn, List.count_append, List.count_cons, List.count_nil,
-        List.getD_eq_getElem _ _ hn]
-      cases row[n] <;> simp only [↓reduceIte, Bool.false_eq_true,
-        show (false == true) = false from rfl, show (true == true) = true from rfl,
-        Nat.zero_add, Nat.add_zero]
-    · have hge : row.length ≤ n := Nat.le_of_not_lt hn
-      rw [List.take_of_length_le hge, List.take_of_length_le (Nat.le_succ_of_le hge),
-        List.getD_eq_default _ _ hge]
-      simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
-
 private theorem compileParityRow_prefix_props (φ : CNF ℕ) (row : List Bool) (k : ℕ)
     (hφ : ∀ c ∈ φ, c.length ≤ k) :
     ∀ n ≤ φ.length,
@@ -696,20 +681,31 @@ theorem length_compileParityRow_le {k : ℕ} {φ : CNF ℕ} (hφ : ∀ c ∈ φ,
     (row : List Bool) :
     (compileParityRow φ row).length ≤ row.count true * 2 ^ k := by
   have h := (compileParityRow_prefix_props φ row k hφ φ.length le_rfl).2.2
-  rw [countP_range_getD_eq_count_take] at h
-  exact h.trans (Nat.mul_le_mul_right _ ((List.take_sublist φ.length row).count_le true))
+  refine h.trans (Nat.mul_le_mul_right _ ?_)
+  rw [List.countP_range_eq_card_filter, List.count_eq_countP, List.countP_eq_card_filter_getElem]
+  have valid (i : ℕ) (hi : row.getD i false = true) : i < row.length := by
+    by_contra! hle
+    rw [List.getD_eq_default _ _ hle] at hi
+    exact Bool.false_ne_true hi
+  refine Finset.card_le_card_of_injective (f := fun i =>
+    ⟨⟨i.val.val, valid _ (Finset.mem_filter.mp i.prop).2⟩, ?_⟩) ?_
+  · have hi := (Finset.mem_filter.mp i.prop).2
+    exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
+      simpa only [List.getD_eq_getElem _ _ (valid _ hi), beq_true] using! hi⟩
+  · intro i j hij
+    exact Subtype.ext (Fin.ext (congrArg (fun x => x.val.val) hij))
 
 /-- **Exact parity-row semantics (§6 eq. (6.1))**: `compileParityRow φ row` evaluates to the `𝔽₂`
 dot product of `row` with `φ.violations σ`. -/
 theorem evalMonomialList_compileParityRow_eq_dotProduct (φ : CNF ℕ) (row : List Bool)
     (σ : ℕ → Bool) :
     evalMonomialList (compileParityRow φ row) σ =
-      (fun e : Fin φ.length => row.getD e.1 false) ⬝ᵥ φ.violations σ := by
+      (fun e : Fin φ.length => row.getD e.val false) ⬝ᵥ φ.violations σ := by
   have hprefix : ∀ n (hn : n ≤ φ.length),
       evalMonomialList ((List.range n).foldl
         (fun acc e =>
           if row.getD e false then xorEquation acc (compileClause (φ.getD e [])) else acc) []) σ =
-        ∑ i : Fin n, row.getD i.1 false * !(φ[i.1]'(Nat.lt_of_lt_of_le i.2 hn)).eval σ := by
+        ∑ i : Fin n, row.getD i.val false * !(φ[i.val]'(Nat.lt_of_lt_of_le i.isLt hn)).eval σ := by
     intro n hn
     induction n with
     | zero =>
@@ -734,7 +730,7 @@ theorem evalMonomialList_compileParityRow_eq_dotProduct (φ : CNF ℕ) (row : Li
 theorem evalSystem_compileParitySystem_iff_passesTests (φ : CNF ℕ) (rows : List (List Bool))
     (σ : ℕ → Bool) :
     evalSystem (compileParitySystem φ rows) σ = true ↔
-      PassesTests φ.violations (rows.map fun row (e : Fin φ.length) => row.getD e.1 false) σ := by
+      PassesTests φ.violations (rows.map fun row (e : Fin φ.length) => row.getD e.val false) σ := by
   simp only [evalSystem_eq_true_iff, compileParitySystem, PassesTests, List.mem_map,
     forall_exists_index, and_imp, forall_apply_eq_imp_iff₂,
     evalMonomialList_compileParityRow_eq_dotProduct]
@@ -902,7 +898,6 @@ theorem evalMonomialList_restrictEquation (v : ℕ) (val : Bool) (eq : List (Lis
 section PolyTime
 
 open ComputableInPolyTime
-attribute [local irreducible] ComputableInPolyTime
 
 /-- Sparse `𝔽₂` equations with variable indices in binary: the concatenation of the framed
 monomials, each monomial the concatenation of its framed variable indices, each encoded by
@@ -936,7 +931,8 @@ theorem computableInPolyTime_reduceEquation :
     (growth := fun eq => 2 * (eEq eq).length + 1)
     (((PolyBounded.const 2).mul .self).add (.const 1))
     (fun eq state m hm => by
-      have hmem := SizedListEncoding.length_elem_le (encA := eM) (encL := eEq) eq m hm
+      have hmem : (eM m).length ≤ (eEq eq).length := by
+        simp only [enc_component, hm]
       unfold toggleMonomial; split_ifs
       · exact (length_encList_sublist eM List.filter_sublist).trans (Nat.le_add_right _ _)
       · simp only [eEq, eM, encList_append, encList_cons, encList_nil, List.append_nil,
@@ -957,8 +953,8 @@ private theorem computableInPolyTime_insertSorted :
 private theorem length_encM_sortDedup_le (vs : List ℕ) :
     (encList encNat (sortDedup vs)).length ≤ vs.length * (2 * (encList encNat vs).length + 1) :=
   (length_encList_le encNat (sortDedup vs) fun u hu =>
-    SizedListEncoding.length_elem_le (encA := encNat) (encL := encList encNat)
-      vs u (mem_sortDedup.mp hu)).trans (Nat.mul_le_mul_right _ (length_sortDedup_le vs))
+    by simp only [enc_component, mem_sortDedup.mp hu]).trans
+      (Nat.mul_le_mul_right _ (length_sortDedup_le vs))
 
 private theorem computableInPolyTime_sortDedup :
     ComputableInPolyTime sortDedup (encList encNat) (encList encNat) := by
@@ -989,10 +985,10 @@ private theorem computableInPolyTime_negVars :
   exact computableInPolyTime_sortDedup.comp (by fun_prop)
 
 private theorem length_encNat_le_of_mem_clause {c : Clause ℕ} {v : ℕ} {b : Bool}
-    (h : (v, b) ∈ c) : (encNat v).length ≤ (encList (encPair encNat encBool) c).length :=
-  (length_le_encPair_left encNat encBool (v, b)).trans
-    (SizedListEncoding.length_elem_le
-      (encA := encPair encNat encBool) (encL := encList (encPair encNat encBool)) c (v, b) h)
+    (h : (v, b) ∈ c) : (encNat v).length ≤ (encList (encPair encNat encBool) c).length := by
+  have hpair : (encNat v).length ≤ (encPair encNat encBool (v, b)).length :=
+    length_le_encPair_left encNat encBool (v, b)
+  exact hpair.trans (by simp only [enc_component, h])
 
 private theorem foldl_expand_bounds (l : List ℕ) (B : ℕ) (hl : ∀ u ∈ l, (encNat u).length ≤ B) :
     ∀ (acc : List (List ℕ)) (d : ℕ),
@@ -1190,9 +1186,9 @@ theorem computableInPolyTime_compileParityRowBounded (k : ℕ)
       · have he_lt : e < p.1.length := List.mem_range.mp he
         have hc_sz : (eC (p.1.getD e [])).length ≤ (encPair (encList eC) encRow p).length := by
           rw [List.getD_eq_getElem _ _ he_lt]
-          exact (SizedListEncoding.length_elem_le (encA := eC) (encL := encList eC)
-            p.1 p.1[e] (List.getElem_mem he_lt)).trans
-            (length_le_encPair_left (encList eC) encRow p)
+          have hmem : (eC p.1[e]).length ≤ (encList eC p.1).length := by
+            simp only [enc_component, List.getElem_mem he_lt]
+          exact hmem.trans (by simp only [enc_component])
         have hcb := (length_encEq_compileClauseBounded_le k (p.1.getD e [])).trans
           (Nat.mul_le_mul_left (2 ^ k) (Nat.add_le_add_right (Nat.mul_le_mul_left 2
             (Nat.mul_le_mul_left k (Nat.add_le_add_right (Nat.mul_le_mul_left 2 hc_sz) 1))) 1))
@@ -1217,7 +1213,7 @@ theorem computableInPolyTime_compileParitySystemBounded (k : ℕ)
 @[fun_prop]
 theorem computableInPolyTime_equationVars :
     ComputableInPolyTime equationVars encSparseEquation (encList encNat) := by
-  exact computableInPolyTime_sortDedup.comp (.of_tidy (ComputableTidilyInPolyTime.flatten encNat))
+  exact computableInPolyTime_sortDedup.comp ((ComputableInPolyTime.flatten encNat))
 
 /-- Computing `varDegree v sys` (returned in unary) is polynomial-time. -/
 @[fun_prop]

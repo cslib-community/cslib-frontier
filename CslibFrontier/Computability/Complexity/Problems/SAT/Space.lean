@@ -78,10 +78,10 @@ theorem acceptCount_distinctVerifier (φ : CNF ℕ) :
   have hnd : vs.Nodup := CNF.nodup_distinctVars φ
   have hlen : vs.length = φ.numVars := CNF.length_distinctVars φ
   refine CNF.modelCount_eq_card_filter
-    (fun σ (i : Fin φ.numVars) => σ (vs[i.1]'(by rw [hlen]; exact i.2)))
+    (fun σ (i : Fin φ.numVars) => σ (vs[i.val]'(by rw [hlen]; exact i.isLt)))
     (fun w => distinctVerifier (φ, List.ofFn w) = true)
     (fun σ τ _ _ => ⟨fun h v hv => ?_, fun h => funext fun i => h _ (by
-      exact CNF.mem_distinctVars.1 (List.getElem_mem (by rw [hlen]; exact i.2)))⟩)
+      exact CNF.mem_distinctVars.1 (List.getElem_mem (by rw [hlen]; exact i.isLt)))⟩)
     fun w => ⟨fun hw => ?_, ?_⟩
   · have hmem : v ∈ vs := CNF.mem_distinctVars.2 hv
     have hlt : vs.idxOf v < φ.numVars := by
@@ -90,10 +90,11 @@ theorem acceptCount_distinctVerifier (φ : CNF ℕ) :
     have hcon := congrFun h ⟨vs.idxOf v, hlt⟩
     simpa only [List.getElem_idxOf] using hcon
   · refine ⟨fun v => (List.ofFn w).getD (vs.idxOf v) false, hw, funext fun i => ?_⟩
-    have hlt : i.1 < vs.length := by rw [hlen]; exact i.2
+    have hlt : i.val < vs.length := by rw [hlen]; exact i.isLt
     dsimp only
-    rw [hnd.idxOf_getElem i.1 hlt]
-    simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, i.2, ↓reduceDIte, Option.getD_some]
+    rw [hnd.idxOf_getElem i.val hlt]
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, i.isLt, ↓reduceDIte,
+        Option.getD_some]
   · rintro ⟨σ, hσ, rfl⟩
     refine (CNF.eval_congr fun v hv => ?_).trans hσ
     have hmem : v ∈ vs := CNF.mem_distinctVars.2 hv
@@ -127,7 +128,7 @@ theorem computableInPolySpace_numVars :
   have h : (fun φ : CNF ℕ => acceptCount SAT.distinctVerifier φ φ.numVars) = SharpSAT :=
     funext SAT.acceptCount_distinctVerifier
   rw [← h]
-  exact computableInPolySpace_acceptCount SAT.computableInPolyTime_distinctVerifier
+  exact computableInPolySpace_acceptCount (.of_polyTime SAT.computableInPolyTime_distinctVerifier)
     SAT.computableInPolyTime_numVars
 
 /-- Explicit space certificate for `SharpSAT`: there is a polynomially bounded space bound `S`
@@ -142,8 +143,8 @@ end SharpSAT
 /-- `SAT` lies in `PSPACE encCNF` by deterministic polynomial-space enumeration of all
 `2 ^ φ.numVars` assignments. -/
 theorem SAT.mem_PSPACE_of_enumeration : SAT ∈ PSPACE encCNF := by
-  refine mem_PSPACE_of_computableInPolySpace (f := fun φ : CNF ℕ => decide (0 < SharpSAT φ))
-    ?_ fun φ => by rw [SharpSAT.mem_SAT_iff, decide_eq_true_eq]
+  refine ⟨fun φ => decide (0 < SharpSAT φ), ?_, fun φ => by
+    rw [SharpSAT.mem_SAT_iff, decide_eq_true_eq]⟩
   have hpos : ComputableInPolyTime (fun n : ℕ => decide (0 < n)) encNat encBool := by fun_prop
   exact (ComputableInPolySpace.of_polyTime hpos).comp SharpSAT.computableInPolySpace_numVars
 
@@ -154,10 +155,9 @@ theorem UNSAT.mem_PSPACE_of_enumeration : UNSAT ∈ PSPACE encCNF :=
 /-- `USAT` lies in `PSPACE encCNF` by deterministic polynomial-space enumeration and checking
 `#SAT = 1`. -/
 theorem USAT.mem_PSPACE_of_enumeration : USAT ∈ PSPACE encCNF := by
-  refine mem_PSPACE_of_computableInPolySpace
-    (f := fun φ : CNF ℕ => decide (0 < SharpSAT φ) && decide (SharpSAT φ < 2)) ?_ fun φ => by
+  refine ⟨fun φ => decide (0 < SharpSAT φ) && decide (SharpSAT φ < 2), ?_, fun φ => by
     rw [SharpSAT.mem_USAT_iff, Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq]
-    omega
+    omega⟩
   have heq1 : ComputableInPolyTime (fun n : ℕ => decide (0 < n) && decide (n < 2))
       encNat encBool := by fun_prop
   exact (ComputableInPolySpace.of_polyTime heq1).comp SharpSAT.computableInPolySpace_numVars

@@ -24,7 +24,7 @@ quantified Boolean formula [Sipser, Theorem 8.9][Sipser2013]
 (`Cslib.Complexity.TQBF.savitchFormula`) on the codes, of width `w = 2 * W + 2` for the width `W`
 of the codes, at depth `w`. Each of its `w` levels has `O(w)` tokens, so it has `O(w ^ 2)` tokens
 besides those of its formula of level `0`; it is computed in polynomial time in
-`Cslib.Computability.Complexity.Classes.Space.TQBF.PolyTime`.
+`CslibFrontier.Computability.Complexity.Classes.Space.TQBF.PolyTime`.
 
 Its formula of level `0` must express one step or none between the words held by two blocks. The
 step test of codes is polynomial-time (`Cslib.Complexity.TQBF.computableInPolyTime_edgeTest`),
@@ -41,6 +41,7 @@ existentially (`Cslib.Complexity.TQBF.eval_baseFormula`); its free variables are
 ## Main definitions
 
 * `Cslib.Complexity.TQBF.tabVar`: the numbering of the tableau variables by odd numbers.
+* `Cslib.Complexity.TQBF.baseMatrix`: the shared quantifier-free tableau matrix.
 * `Cslib.Complexity.TQBF.baseFormula`: a tableau as a formula on the blocks of level `0`.
 * `Cslib.Complexity.TQBF.edgeTest`: the test of one step or none between codes.
 * `Cslib.Complexity.TQBF.reduce`: the reduction.
@@ -108,11 +109,78 @@ noncomputable def certLinks (k : ℕ) (State : Type) [Fintype State] (w : ℕ) :
   QBF.conj ((List.range (2 * w)).map fun j =>
     QBF.iff (.var (tabVar (CookLevin.Var.cert (k := k) (State := State) j))) (.var (certVar w j)))
 
+/-- The quantifier-free matrix linking the certificate variables to the source and target
+blocks and asserting the tableau. The auxiliary variables are quantified by `baseFormula`. -/
+noncomputable def baseMatrix (tab : CNF (CookLevin.Var k State)) (w : ℕ) : QBF ℕ :=
+  .and (certLinks k State w) (QBF.ofCNF (tab.relabel tabVar))
+
+/-- Two width-two clauses express equality of the two certificate wires. -/
+def linkCNF (a b : Nat) : CNF Nat :=
+  [[(a, false), (b, true)], [(a, true), (b, false)]]
+
+/-- The links of the certificate variables to the blocks of level `0` (`certLinks`) as clauses:
+`¬a ∨ b` and `a ∨ ¬b` for each link `a ↔ b`. -/
+noncomputable def certLinkCNF (k : ℕ) (State : Type) [Fintype State] (w : ℕ) : CNF ℕ :=
+  (List.range (2 * w)).flatMap fun j =>
+    linkCNF (tabVar (CookLevin.Var.cert (k := k) (State := State) j)) (certVar w j)
+
+/-- The certificate clauses express the same equalities as the formula of links. -/
+theorem eval_certLinkCNF (w : ℕ) (σ : ℕ → Bool) :
+    CNF.eval σ (certLinkCNF k State w) = (certLinks k State w).eval σ := by
+  rw [Bool.eq_iff_iff, certLinkCNF, CNF.eval_flatMap_eq_true_iff, certLinks, QBF.eval_conj,
+    List.all_map, List.all_eq_true]
+  refine forall₂_congr fun j _ => ?_
+  simp only [linkCNF, CNF.eval_cons, CNF.eval_nil, Clause.eval_cons, Clause.eval_nil, Literal.eval,
+    Function.comp_apply, QBF.eval_iff, QBF.eval_var]
+  cases σ (tabVar (CookLevin.Var.cert (k := k) (State := State) j)) <;>
+    cases σ (certVar w j) <;> rfl
+
+private theorem link_freeVars (σ : Nat) (pairs : List (Nat × Nat)) :
+    σ ∈ (QBF.ofCNF (pairs.flatMap fun p => linkCNF p.1 p.2)).freeVars ↔
+      σ ∈ (QBF.conj (pairs.map fun p => QBF.iff (.var p.1) (.var p.2))).freeVars := by
+  induction pairs with
+  | nil => simp [QBF.ofCNF, QBF.conj]
+  | cons p pairs ih =>
+    rw [List.flatMap_cons, QBF.mem_freeVars_ofCNF]
+    have varsAppend (a b : CNF Nat) : (a ++ b).vars = a.vars ++ b.vars := by
+      simp [CNF.vars]
+    rw [varsAppend, List.mem_append, ← QBF.mem_freeVars_ofCNF
+      (φ := pairs.flatMap fun p => linkCNF p.1 p.2), ih]
+    change (_ ∨ _) ↔ σ ∈
+      ((QBF.iff (.var p.1) (.var p.2)).and
+        (QBF.conj (pairs.map fun a => QBF.iff (.var a.1) (.var a.2)))).freeVars
+    simp [CNF.vars, linkCNF, or_assoc, or_left_comm, or_comm]
+
+/-- The matrix of the normal form of the formula of a game: the links of the certificate variables
+as clauses, then the tableau. -/
+noncomputable def prenexMatrix (tab : CNF (CookLevin.Var k State)) (w : ℕ) : CNF ℕ :=
+  certLinkCNF k State w ++ tab.relabel tabVar
+
+/-- The conjunctive normal form and the original tableau matrix agree on every assignment. -/
+theorem eval_prenexMatrix (tab : CNF (CookLevin.Var k State)) (w : ℕ) (σ : ℕ → Bool) :
+    (QBF.ofCNF (prenexMatrix tab w)).eval σ = (baseMatrix tab w).eval σ := by
+  rw [prenexMatrix, baseMatrix, QBF.eval_ofCNF, CNF.eval_append, eval_certLinkCNF,
+    QBF.eval_and, QBF.eval_ofCNF]
+
+/-- Converting the tableau matrix to CNF preserves its free variables. -/
+theorem freeVars_prenexMatrix (tab : CNF (CookLevin.Var k State)) (w : ℕ) :
+    (QBF.ofCNF (prenexMatrix tab w)).freeVars = (baseMatrix tab w).freeVars := by
+  ext v
+  have hlinks := link_freeVars v ((List.range (2 * w)).map fun j =>
+    (tabVar (CookLevin.Var.cert (k := k) (State := State) j), certVar w j))
+  have eq : v ∈ (certLinkCNF k State w).vars ↔ v ∈ (certLinks k State w).freeVars := by
+    simpa [QBF.mem_freeVars_ofCNF, certLinkCNF, certLinks, List.flatMap_map,
+      Function.comp_def] using hlinks
+  simp [prenexMatrix, baseMatrix, QBF.mem_freeVars_ofCNF,
+    show ∀ (a b : CNF ℕ), (a ++ b).vars = a.vars ++ b.vars by
+      intro a b
+      simp [CNF.vars], eq]
+
 /-- **A tableau as the formula of level `0`**: its variables numbered by odd numbers, its first
 `2 * w` certificate variables linked to the source and target blocks of level `0`, and all of them
 quantified existentially. -/
 noncomputable def baseFormula (tab : CNF (CookLevin.Var k State)) (w : ℕ) : QBF ℕ :=
-  QBF.exs (baseVars tab w) (.and (certLinks k State w) (QBF.ofCNF (tab.relabel tabVar)))
+  QBF.exs (baseVars tab w) (baseMatrix tab w)
 
 /-- Block variables are not quantified in the formula of level `0`. -/
 private theorem certVar_notMem_baseVars (tab : CNF (CookLevin.Var k State)) (w j : ℕ) :
@@ -128,7 +196,7 @@ theorem eval_baseFormula (tab : CNF (CookLevin.Var k State)) (w : ℕ) (σ : ℕ
     (baseFormula tab w).eval σ = true ↔ ∃ τ : CookLevin.Var k State → Bool,
       CookLevin.certWord τ (2 * w) = block σ w 0 0 ++ block σ w 1 0 ∧ tab.eval τ = true := by
   classical
-  rw [baseFormula, QBF.eval_exs_eq_true_iff]
+  rw [baseFormula, baseMatrix, QBF.eval_exs_eq_true_iff]
   constructor
   · rintro ⟨σ', hσ', h⟩
     simp only [QBF.eval_and, Bool.and_eq_true, certLinks, QBF.eval_conj, List.all_map,
@@ -167,7 +235,8 @@ level `0`. -/
 theorem mem_freeVars_baseFormula (tab : CNF (CookLevin.Var k State)) (w : ℕ) :
     ∀ x ∈ (baseFormula tab w).freeVars, x ∈ blockVars w 0 0 ∨ x ∈ blockVars w 1 0 := by
   intro x hx
-  simp only [baseFormula, QBF.freeVars_exs, QBF.freeVars_and, Finset.mem_sdiff, Finset.mem_union,
+  simp only [baseFormula, baseMatrix, QBF.freeVars_exs, QBF.freeVars_and,
+    Finset.mem_sdiff, Finset.mem_union,
     List.mem_toFinset] at hx
   obtain ⟨hx, hbase⟩ := hx
   rcases hx with hx | hx
@@ -263,7 +332,7 @@ theorem reduce_mem_TQBF_iff {kV : ℕ} {StateV : Type} [Fintype StateV] [Decidab
   have hdst : (MultiTapeNTM.acceptCode W).length = w := List.length_replicate ..
   rw [reduce, ← hw_def, mem_TQBF_iff_of_closed (closed_savitchFormula
     (mem_freeVars_baseFormula _ _) _ _ _) (fun _ => false), eval_savitchFormula hbase _ hsrc hdst,
-    ← savitch_eq, ← MultiTapeNTM.savitchDecide_eq_true_iff hs hsc]
+    ← MultiTapeNTM.savitchDecide_eq_true_iff hs hsc]
   rfl
 
 end Reduction

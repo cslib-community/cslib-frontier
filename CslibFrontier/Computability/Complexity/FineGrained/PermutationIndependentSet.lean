@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.FineGrained.GraphProblems
+public import CslibFrontier.Computability.Complexity.FineGrained.Reduction
 import CslibFrontier.Computability.Complexity.FineGrained.ExhaustiveSearch
 import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Foundations.Data.BitString.List.Binary
@@ -21,13 +22,23 @@ import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Bitwise
 
 /-!
-# Bipartite Permutation Independent Set and its ETH lower bound
+# Bipartite Permutation Independent Set and the block-sorting reduction from 3-coloring
 
-This module defines the `$2n \times 2n$ Bipartite Permutation Independent Set` problem and proves
-the Lokshtanov–Marx–Saurabh lower bound under the Exponential Time Hypothesis (`ETH`): the problem
-cannot be decided in time $2^{o(n \log n)}$ [LokshtanovMarxSaurabh2018, Theorem 2.11], as used in
-Ilango's reduction to partial-function MCSP [Ilango2020FOCS, Section III.B, p. 427; ECCC TR20-183,
-Section 3, Theorem 10, p. 20].
+This module defines the `$2n \times 2n$ Bipartite Permutation Independent Set` problem and
+formalizes the reduction from 3-coloring behind the Lokshtanov–Marx–Saurabh lower bound
+[LokshtanovMarxSaurabh2018, Theorem 2.11], as used in Ilango's reduction to partial-function MCSP
+[Ilango2020FOCS, Section III.B, p. 427; ECCC TR20-183, Section 3, Theorem 10, p. 20]: if for every
+$\delta > 0$ `BipartitePermutationIndependentSet` is decidable within time $2^{\delta n \log_2 n}$
+times a polynomial, then for every $\delta > 0$ `ThreeColoring` is decidable within time
+$2^{\delta |V|}$ times a polynomial
+(`DecidableInSubexpTime.threeColoring_of_bipartitePermutationIndependentSet`). As in
+`DecidableInSubexpTime`, the machine and the polynomial may depend on $\delta$.
+The source uses this transfer under the exponential time hypothesis, which
+`Cslib.Complexity.CountingNativeEndpoint.not_ETH` refutes in this model.
+
+Under the Satisfiability Hypothesis (`Cslib.Complexity.SH`), the threshold-table reduction
+rules out fixed powers below one in the exponent of the running time for both encodings.
+On a 3-coloring input with `|V|` vertices, its threshold tables use `O((|V| + 1) ^ (3/4))` bits.
 
 ## Formulations and faithfulness
 
@@ -51,11 +62,10 @@ Two equivalent presentations appear in the literature:
 `BipartitePermutationIndependentSet.mem_iff_exists_satisfiesUndirected` prove that the two
 formulations define the exact same language.
 
-## Proof of the ETH lower bound
+## Proof of the subexponential transfer
 
-To prove [LokshtanovMarxSaurabh2018, Theorem 2.11], this library gives a direct Turing reduction
-from `ThreeColoring` on $N$-vertex graphs (which has no $2^{o(N)}$-time algorithm under `ETH` by
-`ETH.not_decidableInSubexpTime_ThreeColoring_vertices`) to subexponentially many instances of
+To prove the transfer behind [LokshtanovMarxSaurabh2018, Theorem 2.11], this library gives a direct
+Turing reduction from `ThreeColoring` on $N$-vertex graphs to subexponentially many instances of
 `BipartitePermutationIndependentSet` of parameter $n = \Theta(N / \log N)$, for which
 $n \log_2 n \le 10 N + 5$ (`BipartitePermutationIndependentSet.fst_bpisOfColoring_mul_log_le`),
 using a library proof based on monotone threshold enumeration (`Tuple.sort` and
@@ -74,12 +84,10 @@ using a library proof based on monotone threshold enumeration (`Tuple.sort` and
   `Tuple.lt_card_le_iff_apply_le_of_monotone`, encoded in $B \cdot (\lfloor \log_2 n \rfloor + 1) =
   o(N)$ bits.
 * Branching over all $2^{B \cdot (\lfloor \log_2 n \rfloor + 1)} = 2^{o(N)}$ threshold encodings
-  and querying a purported $2^{o(n \log n)}$ decider for `BipartitePermutationIndependentSet`
-  decides `ThreeColoring` in time $2^{o(N)}$, contradicting `ETH`.
-
-**The hypothesis is refuted.** `Cslib.Complexity.CountingNativeEndpoint.not_ETH` proves that `ETH`
-is false, so the `ETH`-conditional lower bound of this module holds vacuously. It is kept as a
-conditional statement; the Turing reduction from `ThreeColoring` behind it is unconditional.
+  and querying a decider for `BipartitePermutationIndependentSet` within time
+  $2^{\delta n \log_2 n}$ times a polynomial decides `ThreeColoring` within time
+  $2^{(1 / M + 10 \delta) N}$ times a polynomial, for every $M \ge 1$
+  (`BipartitePermutationIndependentSet.decidableInExpTime_ThreeColoring_of_bpis`).
 
 ## Main definitions
 
@@ -101,20 +109,15 @@ conditional statement; the Turing reduction from `ThreeColoring` behind it is un
 * `Cslib.Complexity.BipartitePermutationGraph.exists_satisfies_iff_exists_satisfiesUndirected`,
   `Cslib.Complexity.BipartitePermutationIndependentSet.mem_iff_exists_satisfiesUndirected`:
   equivalence of Ilango's and Lokshtanov–Marx–Saurabh's formulations.
-* `Cslib.Complexity.ETH.not_decidableInSubexpTime_ThreeColoring_vertices`: under `ETH`,
-  `ThreeColoring` is not decidable in time $2^{o(|V|)}$.
 * `Cslib.Complexity.BipartitePermutationIndependentSet.mem_ThreeColoring_iff_exists_bpisOfColoring`:
   correctness of the block-sorting reduction from `ThreeColoring` to
   `BipartitePermutationIndependentSet`.
-* `Cslib.Complexity.ETH.not_decidableInSubexpTime_BipartitePermutationIndependentSet`: under `ETH`,
-  `BipartitePermutationIndependentSet` is not decidable in time $2^{o(n \log n)}$
+* `Cslib.Complexity.BipartitePermutationIndependentSet.decidableInExpTime_ThreeColoring_of_bpis`,
+  `Cslib.Complexity.DecidableInSubexpTime.threeColoring_of_bipartitePermutationIndependentSet`:
+  exponential- and subexponential-time transfers from `BipartitePermutationIndependentSet` in
+  $n \log_2 n$ to `ThreeColoring` in $|V|$ along the block-sorting reduction
   ([LokshtanovMarxSaurabh2018, Theorem 2.11]; [Ilango2020FOCS, Section III.B, p. 427; ECCC
   TR20-183, Section 3, Theorem 10, p. 20]).
-* `Cslib.Complexity.ETH.not_decidableInSubexpTime_BipartitePermutationIndependentSet_binary`,
-  `Cslib.Complexity.ETH.not_decidableInSubexpTime_BipartitePermutationIndependentSet_clog`,
-  `Cslib.Complexity.ETH.not_decidableInSubexpTime_BipartitePermutationIndependentSet_two_mul`:
-  variants for binary encoding, ceiling logarithm $n \lceil \log_2 n \rceil$, and parameter
-  $2n \log_2(2n)$.
 
 ## References
 
@@ -298,42 +301,35 @@ theorem BipartitePermutationIndependentSet.mem_iff_exists_satisfiesUndirected
       ∃ π : Equiv.Perm (Fin (2 * G.1)), G.SatisfiesUndirected π :=
   G.exists_satisfies_iff_exists_satisfiesUndirected
 
-/-! ### Three-coloring indexed by vertex positions and ETH lower bound in `|V|` -/
+/-! ### Three-coloring indexed by vertex positions -/
 
 /-- Membership in `ThreeColoring` is equivalent to a proper 3-coloring of the vertex positions
 `Fin G.1.length` with respect to `G.adjBool`. -/
 theorem mem_ThreeColoring_iff_fin (G : Graph) :
-    G ∈ ThreeColoring ↔ ∃ f : Fin G.1.length → Fin 3,
-      ∀ p q : Fin G.1.length, G.adjBool G.1[p] G.1[q] = true → f p ≠ f q := by
+    G ∈ ThreeColoring ↔ ∃ f : Fin G.vertices.length → Fin 3,
+      ∀ p q : Fin G.vertices.length, G.adjBool G.vertices[p] G.vertices[q] = true → f p ≠ f q := by
   classical
   rw [ThreeColoring, mem_KColoring_iff]
   constructor
   · rintro ⟨c, hc, hadj⟩
-    refine ⟨fun p => ⟨c G.1[p], hc G.1[p] (List.getElem_mem p.isLt)⟩, fun p q hpq h => ?_⟩
+    refine ⟨fun p => ⟨c G.vertices[p], hc G.vertices[p] (List.getElem_mem p.isLt)⟩,
+      fun p q hpq h => ?_⟩
     rw [Graph.adjBool_eq_true_iff] at hpq
-    exact hadj G.1[p] (List.getElem_mem p.isLt) G.1[q] (List.getElem_mem q.isLt) hpq
+    exact hadj G.vertices[p] (List.getElem_mem p.isLt) G.vertices[q] (List.getElem_mem q.isLt) hpq
       (congrArg Fin.val h)
   · rintro ⟨f, hf⟩
     refine ⟨fun u =>
-        if hu : u ∈ G.1 then (f ⟨G.1.idxOf u, List.idxOf_lt_length_iff.2 hu⟩).val else 0,
+        if hu : u ∈ G.vertices then
+          (f ⟨G.vertices.idxOf u, List.idxOf_lt_length_iff.2 hu⟩).val
+        else 0,
       fun v hv => by simp only [hv, ↓reduceDIte]; exact (f _).isLt,
       fun u hu v hv huv h => ?_⟩
     simp only [hu, hv, ↓reduceDIte] at h
     have hu' := List.idxOf_lt_length_iff.2 hu
     have hv' := List.idxOf_lt_length_iff.2 hv
-    have hpq : G.adjBool G.1[G.1.idxOf u] G.1[G.1.idxOf v] = true := by
+    have hpq : G.adjBool G.vertices[G.vertices.idxOf u] G.vertices[G.vertices.idxOf v] = true := by
       simpa only [List.getElem_idxOf, Graph.adjBool_eq_true_iff] using huv
-    exact hf ⟨G.1.idxOf u, hu'⟩ ⟨G.1.idxOf v, hv'⟩ hpq (Fin.ext h)
-
-/-- **No $2^{o(|V|)}$ algorithm for 3-coloring under ETH** [CyganEtAl2015, Chapter 14]:
-for some $\delta > 0$, `ThreeColoring` is not decidable within time $2^{\delta |V|}$ times any
-polynomial in the length of the encoded graph, for graphs with $|V|$ declared vertices. -/
-theorem ETH.not_decidableInSubexpTime_ThreeColoring_vertices (h : ETH) :
-    ¬DecidableInSubexpTime ThreeColoring encGraph fun G => G.1.length :=
-  h.not_decidableInSubexpTime_of_reduction SAT.computableInPolyTime_toThreeColoring
-    (fun φ _ => SAT.toThreeColoring_mem_iff φ) (k := 93) fun φ hφ => by
-      have := SAT.length_toThreeColoring_le hφ
-      omega
+    exact hf ⟨G.vertices.idxOf u, hu'⟩ ⟨G.vertices.idxOf v, hv'⟩ hpq (Fin.ext h)
 
 /-! ### Block parameters and arithmetic bounds for the LMS reduction -/
 
@@ -422,10 +418,8 @@ private theorem wordLen_le (N : ℕ) : wordLen N ≤ 6 * blockSize N := by
   unfold wordLen
   omega
 
-/-- **Sublinear search-exponent bound**: for every $M \ge 1$, the number of threshold bits is at
-most $N / M + 48 \cdot (48 M)^3$. -/
-theorem searchBits_le_div_add (N : ℕ) {M : ℕ} (hM : 0 < M) :
-    searchBits N ≤ N / M + 48 * (48 * M) ^ 3 := by
+private theorem searchBits_le_block_power (N : ℕ) :
+    searchBits N ≤ 48 * (2 ^ (Nat.log 2 N / 4)) ^ 3 := by
   set k := Nat.log 2 N / 4
   have hA : numAssignments N = 4 * (2 ^ k) ^ 2 := by
     unfold numAssignments blockSize
@@ -437,23 +431,49 @@ theorem searchBits_le_div_add (N : ℕ) {M : ℕ} (hM : 0 < M) :
     calc wordLen N ≤ 6 * (k + 1) := h1
       _ ≤ 6 * 2 ^ (k + 1) := Nat.mul_le_mul_left 6 h2
       _ = 12 * 2 ^ k := by rw [pow_succ]; ring
-  have hSB : searchBits N ≤ 48 * (2 ^ k) ^ 3 := by
-    calc searchBits N = numAssignments N * wordLen N := rfl
-      _ ≤ 4 * (2 ^ k) ^ 2 * (12 * 2 ^ k) := by rw [hA]; exact Nat.mul_le_mul_left _ hW
-      _ = 48 * (2 ^ k) ^ 3 := by ring
+  calc
+    searchBits N = numAssignments N * wordLen N := rfl
+    _ ≤ 4 * (2 ^ k) ^ 2 * (12 * 2 ^ k) := by rw [hA]; exact Nat.mul_le_mul_left _ hW
+    _ = 48 * (2 ^ k) ^ 3 := by ring
+
+private theorem block_fourth_power_le (N : ℕ) (hN : N ≠ 0) :
+    (2 ^ (Nat.log 2 N / 4)) ^ 4 ≤ N := by
+  rw [← pow_mul, Nat.mul_comm]
+  exact (Nat.pow_le_pow_right two_pos (by omega)).trans (Nat.pow_log_le_self 2 hN)
+
+/-- **Sublinear search-exponent bound**: for every $M \ge 1$, the number of threshold bits is at
+most $N / M + 48 \cdot (48 M)^3$. -/
+theorem searchBits_le_div_add (N : ℕ) {M : ℕ} (hM : 0 < M) :
+    searchBits N ≤ N / M + 48 * (48 * M) ^ 3 := by
+  set k := Nat.log 2 N / 4
+  have hSB : searchBits N ≤ 48 * (2 ^ k) ^ 3 := searchBits_le_block_power N
   by_cases hk : 2 ^ k ≤ 48 * M
   · exact (hSB.trans (Nat.mul_le_mul_left 48 (Nat.pow_le_pow_left hk 3))).trans
       (Nat.le_add_left _ _)
   · have hN0 : N ≠ 0 := by rintro rfl; simp [k] at hk; omega
-    have h4k : 4 * k ≤ Nat.log 2 N := by omega
-    have hpow4 : (2 ^ k) ^ 4 ≤ N := by
-      rw [← pow_mul, Nat.mul_comm]
-      exact (Nat.pow_le_pow_right two_pos h4k).trans (Nat.pow_log_le_self 2 hN0)
+    have hpow4 : (2 ^ k) ^ 4 ≤ N := block_fourth_power_le N hN0
     have hmul : 48 * (2 ^ k) ^ 3 * M ≤ N := by
       rw [Nat.mul_right_comm]
       exact (Nat.mul_le_mul_right _ (Nat.le_of_not_le hk)).trans
         ((pow_succ' (2 ^ k) 3).symm.trans_le hpow4)
     exact (hSB.trans ((Nat.le_div_iff_mul_le hM).2 hmul)).trans (Nat.le_add_right _ _)
+
+private theorem searchBits_le_three_quarters (N : ℕ) :
+    (searchBits N : ℝ) ≤ ((48 : ℕ) : ℝ) * (N + 1 : ℝ) ^ (3 / 4 : ℝ) := by
+  let s : ℕ := 2 ^ (Nat.log 2 N / 4)
+  have hs : s ^ 4 ≤ N + 1 := by
+    rcases eq_or_ne N 0 with rfl | hN
+    · decide
+    · exact (block_fourth_power_le N hN).trans (Nat.le_succ N)
+  have hpow : (s : ℝ) ^ 3 ≤ (N + 1 : ℝ) ^ (3 / 4 : ℝ) := by
+    calc
+      (s : ℝ) ^ 3 = ((s : ℝ) ^ 4) ^ (3 / 4 : ℝ) := by
+        rw [← Real.rpow_natCast (s : ℝ) 4, ← Real.rpow_mul (by positivity)]
+        rw [show ((4 : ℕ) : ℝ) * (3 / 4) = (3 : ℕ) by norm_num, Real.rpow_natCast]
+      _ ≤ _ := Real.rpow_le_rpow (by positivity) (by exact_mod_cast hs) (by norm_num)
+  have hsize : (searchBits N : ℝ) ≤ ((48 : ℕ) : ℝ) * (s : ℝ) ^ 3 := by
+    exact_mod_cast searchBits_le_block_power N
+  exact hsize.trans (mul_le_mul_of_nonneg_left hpow (by norm_num))
 
 /-! ### Block-coloring extraction, threshold decoding, and `bpisOfColoring` -/
 
@@ -526,29 +546,30 @@ private def pairConflictEdges (N r p q : ℕ) : List ((ℕ × ℕ) × (ℕ × �
 
 /-- Conflict edges incident to vertex position $p$ across all adjacent vertex positions $q$. -/
 private def vertexConflictEdges (H : Graph) (r p : ℕ) : List ((ℕ × ℕ) × (ℕ × ℕ)) :=
-  let N := H.1.length
-  ((List.range N).filter fun q => H.adjBool (H.1.getD p 0) (H.1.getD q 0)).flatMap fun q =>
+  let N := H.vertices.length
+  ((List.range N).filter fun q =>
+      H.adjBool (H.vertices.getD p 0) (H.vertices.getD q 0)).flatMap fun q =>
     pairConflictEdges N r p q
 
 /-- Edges forbidding adjacent vertices $p, q < N$ of $H$ from receiving the same color under the
 block assignments selected by $\pi_1(p / b) = j_1$ and $\pi_2(q / b) = j_2$. -/
 private def conflictEdges (H : Graph) (r : ℕ) : List ((ℕ × ℕ) × (ℕ × ℕ)) :=
-  (List.range H.1.length).flatMap fun p => vertexConflictEdges H r p
+  (List.range H.vertices.length).flatMap fun p => vertexConflictEdges H r p
 
 /-- The instance of `BipartitePermutationIndependentSet` corresponding to a graph $H$ and a
 threshold-table number $r$. -/
 def bpisOfColoring (x : Graph × ℕ) : BipartitePermutationGraph :=
-  let N := x.1.1.length
+  let N := x.1.vertices.length
   (numBlocks N, consistencyEdges (numBlocks N) ++ invalidBucketEdges N x.2 ++ conflictEdges x.1 x.2)
 
 /-- **Parameter bound**: the output parameter $n = (\mathrm{bpisOfColoring}\,(H, r)).1$ satisfies
 $n \log_2 n \le 10 |V| + 5$. -/
 theorem fst_bpisOfColoring_mul_log_le (H : Graph) (r : ℕ) :
-    (bpisOfColoring (H, r)).1 * Nat.log 2 (bpisOfColoring (H, r)).1 ≤ 10 * H.1.length + 5 :=
-  numBlocks_mul_log_le H.1.length
+    (bpisOfColoring (H, r)).1 * Nat.log 2 (bpisOfColoring (H, r)).1 ≤ 10 * H.vertices.length + 5 :=
+  numBlocks_mul_log_le H.vertices.length
 
 @[simp] theorem bpisOfColoring_empty_zero :
-    bpisOfColoring (([], []), 0) = (1, [((0, 0), (0, 0))]) := by
+    bpisOfColoring (⟨[], []⟩, 0) = (1, [((0, 0), (0, 0))]) := by
   decide
 
 /-! ### Correctness of the reduction -/
@@ -685,9 +706,9 @@ if and only if some $r < 2^{\mathrm{searchBits}\, |V|}$ yields a satisfiable ins
 `bpisOfColoring (H, r)`. -/
 theorem mem_ThreeColoring_iff_exists_bpisOfColoring (H : Graph) :
     H ∈ ThreeColoring ↔
-      ∃ r < 2 ^ searchBits H.1.length,
+      ∃ r < 2 ^ searchBits H.vertices.length,
         bpisOfColoring (H, r) ∈ BipartitePermutationIndependentSet := by
-  set N := H.1.length
+  set N := H.vertices.length
   set b := blockSize N
   set B := numAssignments N
   set n := numBlocks N
@@ -794,8 +815,6 @@ theorem mem_ThreeColoring_iff_exists_bpisOfColoring (H : Graph) :
     exact hG _ he i₁.isLt (π₁ i₁).isLt i₂.isLt (π₁ i₂).isLt rfl (hπ_eq i₂).symm
 
 /-! ### Polynomial-time computability of the reduction -/
-
-attribute [local irreducible] ComputableInPolyTime
 
 @[local fun_prop]
 private theorem computableInPolyTime_unary_log_two :
@@ -985,9 +1004,9 @@ private theorem computableInPolyTime_vertexConflictEdges
     ComputableInPolyTime
       (fun x => vertexConflictEdges (H x) (r x) (p x))
       encIn (encList (encPair (encPair encUnary encUnary) (encPair encUnary encUnary))) := by
-  have hverts : ComputableInPolyTime (fun x => (H x).1) encIn (encList encNat) :=
-    (fst (encList encNat) (encList (encPair encNat encNat))).comp hH
-  have hlen : ComputableInPolyTime (fun x => (H x).1.length) encIn encUnary :=
+  have hverts : ComputableInPolyTime (fun x => (H x).vertices) encIn (encList encNat) :=
+    encGraph_vertices_polyTime hH
+  have hlen : ComputableInPolyTime (fun x => (H x).vertices.length) encIn encUnary :=
     (length_list encNat).comp hverts
   unfold vertexConflictEdges
   fun_prop
@@ -997,9 +1016,9 @@ private theorem computableInPolyTime_conflictEdges :
       (encPair encGraph encNat)
       (encList (encPair (encPair encUnary encUnary) (encPair encUnary encUnary))) := by
   have hH := fst encGraph encNat
-  have hlen : ComputableInPolyTime (fun p : Graph × ℕ => p.1.1.length)
+  have hlen : ComputableInPolyTime (fun p : Graph × ℕ => p.1.vertices.length)
       (encPair encGraph encNat) encUnary :=
-    (length_list encNat).comp ((fst (encList encNat) (encList (encPair encNat encNat))).comp hH)
+    (length_list encNat).comp (encGraph_vertices_polyTime hH)
   exact flatMapWithInput (range.comp hlen)
     (computableInPolyTime_vertexConflictEdges (hH.comp (fst _ _))
       ((snd encGraph encNat).comp (fst _ _)) (snd _ _))
@@ -1009,10 +1028,9 @@ private theorem computableInPolyTime_conflictEdges :
 theorem computableInPolyTime_bpisOfColoring :
     ComputableInPolyTime bpisOfColoring (encPair encGraph encNat)
       encBipartitePermutationGraph := by
-  have hN : ComputableInPolyTime (fun x : Graph × ℕ => x.1.1.length)
+  have hN : ComputableInPolyTime (fun x : Graph × ℕ => x.1.vertices.length)
       (encPair encGraph encNat) encUnary :=
-    (length_list encNat).comp
-      ((fst (encList encNat) (encList (encPair encNat encNat))).comp (fst encGraph encNat))
+    (length_list encNat).comp (encGraph_vertices_polyTime (fst encGraph encNat))
   have hn := computableInPolyTime_numBlocks.comp hN
   have hc1 := computableInPolyTime_consistencyEdges.comp hn
   have hc2 := computableInPolyTime_invalidBucketEdges.comp (hN.prod (snd encGraph encNat))
@@ -1040,16 +1058,15 @@ theorem computableInPolyTime_bpisOfColoring_binary :
       encBipartitePermutationGraphBinary :=
   computableInPolyTime_toBinary.comp computableInPolyTime_bpisOfColoring
 
-/-- Computing `searchBits H.1.length` from a graph `H` is polynomial-time in the plain machine
-model. -/
+/-- Computing `searchBits H.vertices.length` from a graph `H` is polynomial-time in the plain
+machine model. -/
 @[fun_prop]
 theorem computableInPolyTime_searchBits_length :
-    ComputableInPolyTime (fun H : Graph => searchBits H.1.length) encGraph encUnary := by
+    ComputableInPolyTime (fun H : Graph => searchBits H.vertices.length) encGraph encUnary := by
   refine computableInPolyTime_searchBits.comp ?_
-  unfold encGraph
   fun_prop
 
-/-! ### Exhaustive search over threshold tables and the ETH lower bound -/
+/-! ### Exhaustive search over threshold tables -/
 
 /-- **Transfer of exponential-time deciders along the block-sorting reduction**: for every
 $M \ge 1$ and $\delta \ge 0$, a decider for `BipartitePermutationIndependentSet` within time
@@ -1058,95 +1075,65 @@ $2^{(1 / M + 10 \delta) |V|} \cdot \mathrm{poly}(|H|)$. -/
 theorem decidableInExpTime_ThreeColoring_of_bpis {M : ℕ} (hM : 0 < M) {δ : ℝ} (hδ : 0 ≤ δ)
     (h : DecidableInExpTime BipartitePermutationIndependentSet encBipartitePermutationGraph
       (fun G => G.1 * Nat.log 2 G.1) δ) :
-    DecidableInExpTime ThreeColoring encGraph (fun H => H.1.length) (1 / M + 10 * δ) := by
+    DecidableInExpTime ThreeColoring encGraph (fun H => H.vertices.length) (1 / M + 10 * δ) := by
   simpa using h.of_exhaustiveSearch computableInPolyTime_bpisOfColoring
     computableInPolyTime_searchBits_length mem_ThreeColoring_iff_exists_bpisOfColoring (c := 10)
     (fun H r => by have := fst_bpisOfColoring_mul_log_le H r; omega)
-    (fun H => searchBits_le_div_add H.1.length hM) hδ
+    (fun H => searchBits_le_div_add H.vertices.length hM) hδ
+
+private theorem not_decidableInPowerExpTime_of_SH (h : SH) {p : ℝ}
+    (hp : 0 < p) (hp1 : p < 1) {enc : BipartitePermutationGraph ↪ List Bool}
+    (hf : ComputableInPolyTime bpisOfColoring (encPair encGraph encNat) enc) :
+    ¬DecidableInPowerExpTime BipartitePermutationIndependentSet enc (fun G => G.1) p := by
+  intro hFast
+  apply h.not_decidableInPowerExpTime_ThreeColoring_vertices
+    (hp.trans_le (le_max_right (3 / 4 : ℝ) p)) (max_lt_iff.mpr ⟨by norm_num, hp1⟩)
+  simpa only [one_mul] using hFast.of_exhaustiveSearch hf computableInPolyTime_searchBits_length
+    mem_ThreeColoring_iff_exists_bpisOfColoring (C := 48) (K := 1) (q := 3 / 4) (b := 1)
+    (fun H => searchBits_le_three_quarters H.vertices.length) (fun H r => by
+      rw [Real.rpow_one]
+      norm_num only [Nat.cast_one, one_add_one_eq_two]
+      have hN := numBlocks_le H.vertices.length
+      exact_mod_cast (show (bpisOfColoring (H, r)).1 + 1 ≤ 2 * (H.vertices.length + 1) by
+        change numBlocks H.vertices.length + 1 ≤ _
+        omega)) hp.le
 
 end BipartitePermutationIndependentSet
 
+/-- Under SH, the unary-encoded Bipartite Permutation Independent Set problem admits no fixed
+power saving in the exponent measured in the size of one permutation block. The reduction from
+3-coloring enumerates threshold tables with `O((|V| + 1) ^ (3/4))` bits. -/
+theorem SH.not_decidableInPowerExpTime_BipartitePermutationIndependentSet (h : SH) {p : ℝ}
+    (hp : 0 < p) (hp1 : p < 1) :
+    ¬DecidableInPowerExpTime BipartitePermutationIndependentSet encBipartitePermutationGraph
+      (fun G => G.1) p :=
+  BipartitePermutationIndependentSet.not_decidableInPowerExpTime_of_SH h hp hp1
+    BipartitePermutationIndependentSet.computableInPolyTime_bpisOfColoring
+
+/-- Under SH, the same block-size lower bound holds with binary coordinates. -/
+theorem SH.not_decidableInPowerExpTime_BipartitePermutationIndependentSet_binary (h : SH) {p : ℝ}
+    (hp : 0 < p) (hp1 : p < 1) :
+    ¬DecidableInPowerExpTime BipartitePermutationIndependentSet encBipartitePermutationGraphBinary
+      (fun G => G.1) p :=
+  BipartitePermutationIndependentSet.not_decidableInPowerExpTime_of_SH h hp hp1
+    BipartitePermutationIndependentSet.computableInPolyTime_bpisOfColoring_binary
+
 open BipartitePermutationIndependentSet in
-/-- **Subexponential-time transfer from `BipartitePermutationIndependentSet` to `ThreeColoring`**:
-if `BipartitePermutationIndependentSet` is decidable in time $2^{o(n \log n)}$, then
-`ThreeColoring` is decidable in time $2^{o(|V|)}$. -/
+/-- **Subexponential-time transfer from `BipartitePermutationIndependentSet` to `ThreeColoring`**,
+along the block-sorting reduction behind [LokshtanovMarxSaurabh2018, Theorem 2.11]: if for every
+$\delta > 0$ `BipartitePermutationIndependentSet` is decidable within time $2^{\delta n \log_2 n}$
+times a polynomial, then for every $\delta > 0$ `ThreeColoring` is decidable within time
+$2^{\delta |V|}$ times a polynomial; the machine and the polynomial may depend on $\delta$. This
+transfers an upper bound and proves no lower bound; the source uses the reduction to prove a lower
+bound under the exponential time hypothesis. -/
 theorem DecidableInSubexpTime.threeColoring_of_bipartitePermutationIndependentSet
     (h : DecidableInSubexpTime BipartitePermutationIndependentSet encBipartitePermutationGraph
       fun G => G.1 * Nat.log 2 G.1) :
-    DecidableInSubexpTime ThreeColoring encGraph fun H => H.1.length :=
+    DecidableInSubexpTime ThreeColoring encGraph fun H => H.vertices.length :=
   h.of_exhaustiveSearch computableInPolyTime_bpisOfColoring computableInPolyTime_searchBits_length
     mem_ThreeColoring_iff_exists_bpisOfColoring (c := 10)
     (fun H r => by have := fst_bpisOfColoring_mul_log_le H r; omega)
-    (fun M hM => ⟨48 * (48 * M) ^ 3, fun H => searchBits_le_div_add H.1.length hM⟩)
-
-/-- **Lokshtanov–Marx–Saurabh ETH Lower Bound for $2n \times 2n$ Bipartite Permutation Independent
-Set** [LokshtanovMarxSaurabh2018, Theorem 2.11] [Ilango2020FOCS, Section III.B, p. 427; ECCC
-TR20-183, Section 3, Theorem 10, p. 20]: under `ETH`,
-`BipartitePermutationIndependentSet` is not decidable within time $2^{o(n \log n)}$, i.e., for some
-$\delta > 0$, no algorithm decides `BipartitePermutationIndependentSet` within time
-$2^{\delta n \log_2 n}$ times a polynomial in the length of the encoded instance. -/
-theorem ETH.not_decidableInSubexpTime_BipartitePermutationIndependentSet (h : ETH) :
-    ¬DecidableInSubexpTime BipartitePermutationIndependentSet encBipartitePermutationGraph
-      fun G => G.1 * Nat.log 2 G.1 :=
-  fun hsub => h.not_decidableInSubexpTime_ThreeColoring_vertices
-    hsub.threeColoring_of_bipartitePermutationIndependentSet
-
-/-- **Binary-encoded variant of the Lokshtanov–Marx–Saurabh ETH lower bound**
-[LokshtanovMarxSaurabh2018, Theorem 2.11] [Ilango2020FOCS, Section III.B, p. 427; ECCC TR20-183,
-Section 3, Theorem 10, p. 20]: under `ETH`,
-`BipartitePermutationIndependentSet` is not decidable in time $2^{o(n \log n)}$ under binary
-coordinate encoding. -/
-theorem ETH.not_decidableInSubexpTime_BipartitePermutationIndependentSet_binary (h : ETH) :
-    ¬DecidableInSubexpTime BipartitePermutationIndependentSet encBipartitePermutationGraphBinary
-      fun G => G.1 * Nat.log 2 G.1 := by
-  intro hsub
-  refine h.not_decidableInSubexpTime_BipartitePermutationIndependentSet ?_
-  exact hsub.of_reduction BipartitePermutationIndependentSet.computableInPolyTime_toBinary
-    (fun _ => Iff.rfl) (c := 1) fun G => by dsimp only [id]; omega
-
-/-- **Ceiling-logarithm variant of the Lokshtanov–Marx–Saurabh ETH lower bound**
-[LokshtanovMarxSaurabh2018, Theorem 2.11] [Ilango2020FOCS, Section III.B, p. 427; ECCC TR20-183,
-Section 3, Theorem 10, p. 20]: under `ETH`,
-`BipartitePermutationIndependentSet` is not decidable in time $2^{o(n \lceil \log_2 n \rceil)}$. -/
-theorem ETH.not_decidableInSubexpTime_BipartitePermutationIndependentSet_clog (h : ETH) :
-    ¬DecidableInSubexpTime BipartitePermutationIndependentSet encBipartitePermutationGraph
-      fun G => G.1 * Nat.clog 2 G.1 := by
-  intro hsub
-  refine h.not_decidableInSubexpTime_BipartitePermutationIndependentSet ?_
-  refine hsub.mono_measure (c := 2) fun G => ?_
-  rcases le_or_gt G.1 1 with hG | hG
-  · have : Nat.clog 2 G.1 = 0 := Nat.clog_of_right_le_one hG 2
-    simp [this]
-  · have hclog : Nat.clog 2 G.1 ≤ 2 * Nat.log 2 G.1 := by
-      have h1 : Nat.clog 2 G.1 ≤ Nat.log 2 G.1 + 1 := by
-        rw [Nat.clog_le_iff_le_pow Nat.one_lt_two]
-        exact (Nat.lt_pow_succ_log_self Nat.one_lt_two G.1).le
-      have h2 : 1 ≤ Nat.log 2 G.1 := Nat.log_pos Nat.one_lt_two hG
-      omega
-    calc G.1 * Nat.clog 2 G.1 ≤ G.1 * (2 * Nat.log 2 G.1) := Nat.mul_le_mul_left G.1 hclog
-      _ ≤ 2 * (G.1 * Nat.log 2 G.1) + 2 := by rw [Nat.mul_left_comm]; omega
-
-/-- **$2n \log_2(2n)$-parameterized variant of the Lokshtanov–Marx–Saurabh ETH lower bound**
-[LokshtanovMarxSaurabh2018, Theorem 2.11]: under `ETH`, `BipartitePermutationIndependentSet` is not
-decidable in time $2^{o(k \log k)}$ where $k = 2n$. -/
-theorem ETH.not_decidableInSubexpTime_BipartitePermutationIndependentSet_two_mul (h : ETH) :
-    ¬DecidableInSubexpTime BipartitePermutationIndependentSet encBipartitePermutationGraph
-      fun G => (2 * G.1) * Nat.log 2 (2 * G.1) := by
-  intro hsub
-  refine h.not_decidableInSubexpTime_BipartitePermutationIndependentSet ?_
-  refine hsub.mono_measure (c := 4) fun G => ?_
-  rcases le_or_gt G.1 1 with hG | hG
-  · interval_cases G.1 <;> decide
-  · have hlog : Nat.log 2 (2 * G.1) ≤ 2 * Nat.log 2 G.1 := by
-      have h1 : Nat.log 2 (2 * G.1) = Nat.log 2 G.1 + 1 := by
-        rw [Nat.mul_comm, Nat.log_mul_base Nat.one_lt_two (by omega)]
-      have h2 : 1 ≤ Nat.log 2 G.1 := Nat.log_pos Nat.one_lt_two hG
-      omega
-    calc (2 * G.1) * Nat.log 2 (2 * G.1)
-        ≤ (2 * G.1) * (2 * Nat.log 2 G.1) := Nat.mul_le_mul_left _ hlog
-      _ ≤ 4 * (G.1 * Nat.log 2 G.1) + 4 := by
-        rw [show (2 * G.1) * (2 * Nat.log 2 G.1) = 4 * (G.1 * Nat.log 2 G.1) by ring]
-        omega
+    (fun M hM => ⟨48 * (48 * M) ^ 3, fun H => searchBits_le_div_add H.vertices.length hM⟩)
 
 end
 end Cslib.Complexity

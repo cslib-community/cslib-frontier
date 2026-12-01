@@ -28,11 +28,13 @@ example : verify (atom 3).body (List.ofFn Sum.inl) (atomBoundaryCertificate 3) =
 example (n : ℕ) : verify (atom n).body (List.ofFn Sum.inl) (atomBoundaryCertificate n) = true :=
   atomBoundaryCertificate_accepted (fun (_ : Unit) => n) (fun _ _ => false) ()
 
+example : (atomBoundaryCertificate 2).successor = [6, 3, 4, 1, 2, 7, 0, 5] := by decide
+
 example : bodyCertificate (atom 3).body (atomBoundaryCertificate 3) = ⟨[0, 3, 2, 5, 4, 1]⟩ := by
   decide +kernel
 
-private abbrev repeated : CSP Unit (Fin 3) := [((), [0, 1, 2]), ((), [0, 1, 2])]
-private abbrev reversed : CSP Unit (Fin 3) := [((), [0, 1, 2]), ((), [0, 2, 1])]
+private abbrev repeated : CSP Unit (Fin 3) := [⟨(), [0, 1, 2]⟩, ⟨(), [0, 1, 2]⟩]
+private abbrev reversed : CSP Unit (Fin 3) := [⟨(), [0, 1, 2]⟩, ⟨(), [0, 2, 1]⟩]
 
 -- Both literal constraint positions survive. Their fixed forward argument rotations
 -- produce a positive-genus rotation when the two ternary words have the same chirality.

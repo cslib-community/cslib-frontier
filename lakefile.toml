@@ -33,7 +33,7 @@ autoImplicit = false
 [[require]]
 name = "cslib"
 git = "https://github.com/leanprover/cslib"
-rev = "ee99dd30bd1a9f466c25a51b39a5cb0bfe4d2342"
+rev = "5d861be63267a0680e6123f6a0e90a56b4c9fc22"
 
 [[lean_lib]]
 name = "CslibFrontier"
@@ -50,6 +50,79 @@ globs = ["CslibFrontierTests.+"]
 leanOptions = {weak.linter.style.header = false}
 # The test files do not use the module system, but they import Mathlib, whose package sets
 # `requiresModuleSystem`.
+allowNonModules = true
+
+# Lightweight domain slice targets for contributors and downstream users who want one self-contained
+# area without compiling the full `CslibFrontier` aggregate. None is in `defaultTargets` and none
+# overrides package options, so CI, `lake lint`, `mk_all` and artifact-cache keys are unchanged.
+[[lean_lib]]
+name = "CslibFrontierSQL"
+roots = []
+globs = ["CslibFrontier.Languages.SQL.+"]
+
+[[lean_lib]]
+name = "CslibFrontierSAT"
+roots = []
+globs = ["CslibFrontier.Algorithms.Lean.CDCL.+", "CslibFrontier.Logics.Propositional.CNF.*"]
+
+[[lean_lib]]
+name = "CslibFrontierStreaming"
+roots = []
+globs = ["CslibFrontier.DataStructure.CountMin.+", "CslibFrontier.Computability.Streaming.+"]
+
+[[lean_lib]]
+name = "CslibFrontierCryptoMLDSA"
+roots = []
+globs = ["CslibFrontier.Crypto.Computational.MLDSA.+"]
+
+[[lean_lib]]
+name = "CslibFrontierCryptoMLKEM"
+roots = []
+globs = ["CslibFrontier.Crypto.Computational.SIS.MLKEM.+"]
+
+[[lean_lib]]
+name = "CslibFrontierBooleanAnalysis"
+roots = []
+globs = ["CslibFrontier.Foundations.BooleanAnalysis.+"]
+
+# The verified CDCL solver on DIMACS files (`scripts/Cdcl.lean`); not a default target.
+[[lean_exe]]
+name = "cdcl"
+srcDir = "scripts"
+root = "Cdcl"
+allowNonModules = true
+
+# The LRAT checker on DIMACS and LRAT files (`scripts/LratCheck.lean`), the counterpart of
+# `cake_lpr` and drat-trim's `lrat-check`; not a default target.
+[[lean_exe]]
+name = "lrat_check"
+srcDir = "scripts"
+root = "LratCheck"
+allowNonModules = true
+
+# The VeriPB elaborator and kernel checker on files (`scripts/VeriPBElab.lean`); not a default
+# target.
+[[lean_exe]]
+name = "veripb_elab"
+srcDir = "scripts"
+root = "VeriPBElab"
+allowNonModules = true
+
+# The verified subgraph isomorphism and clique checkers on graph and proof files
+# (`scripts/PBGraph.lean`), the counterparts of CakePB's `cake_pb_iso` and `cake_pb_clique`; not a
+# default target.
+[[lean_exe]]
+name = "pb_graph"
+srcDir = "scripts"
+root = "PBGraph"
+allowNonModules = true
+
+# The verified SQL evaluator and query simplifier on JSON files (`scripts/SqlEval.lean`); not a
+# default target.
+[[lean_exe]]
+name = "sql_eval"
+srcDir = "scripts"
+root = "SqlEval"
 allowNonModules = true
 
 [[lean_exe]]

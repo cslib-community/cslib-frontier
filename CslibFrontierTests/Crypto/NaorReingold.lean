@@ -120,9 +120,9 @@ example :
 /-- Every element of `schnorrGroups.Carrier d23` has binary encoding length at most `6`. -/
 theorem encode_d23_length_le (x : schnorrGroups.Carrier d23) :
     (schnorrGroups.encode d23 x).length ≤ 6 := by
-  have : NeZero d23.1.1 := ⟨by decide⟩
+  have : NeZero d23.val.1 := ⟨by decide⟩
   have hfin : ∀ i : Fin 23, i.val.bits.length ≤ 6 := by decide
-  exact hfin ⟨((Additive.toMul x).1 : ZMod d23.1.1).val, ZMod.val_lt _⟩
+  exact hfin ⟨((Additive.toMul x).val : ZMod d23.val.1).val, ZMod.val_lt _⟩
 
 /-- One-query `IsOraclePPT` distinguisher testing whether the oracle reply on `[true, true]` has
 head bit `true`. -/
@@ -134,9 +134,9 @@ def singleQueryDistinguisher : OracleDistinguisher :=
 theorem isOraclePPT_singleQueryDistinguisher : IsOraclePPT encBool singleQueryDistinguisher := by
   have hq : IsOraclePPTOn (encPair encUnary encBits) encBits
       (fun _ : ℕ × List Bool => List.take 1 <$> ProbOracleComp.query ((), [true, true])) :=
-    IsOraclePPTOn.query_take' () (by fun_prop) (by fun_prop)
+    IsOraclePPTOn.query_take () (by fun_prop) (by fun_prop)
   unfold singleQueryDistinguisher
-  exact (hq.map_with' (by fun_prop)).isOraclePPT
+  exact (hq.map_with (by fun_prop)).isOraclePPT
 
 theorem isQueryBounded_singleQueryDistinguisher (n : ℕ) (aux : List Bool) :
     (singleQueryDistinguisher n aux).IsQueryBounded 1 := by
@@ -149,14 +149,8 @@ theorem isQueryBounded_singleQueryDistinguisher (n : ℕ) (aux : List Bool) :
 /-- Uniform strict-PPT certificate for the lazy-sampling DDH distinguisher built from
 `singleQueryDistinguisher` on `schnorrGroups`. -/
 example :
-    IsPPTOn
-      (encPair encUnary
-        (encPair schnorrGroups.encDesc (encPair encBits (encPair encBits encBits))))
-      encBool
-      (fun input =>
-        schnorrGroups.naorReingoldToDDHDistinguisher (fun _ => 2) singleQueryDistinguisher
-          input.1 input.2) :=
-  schnorrGroups.isPPTOn_naorReingoldToDDHDistinguisher
+    (schnorrGroups.naorReingoldToDDHDistinguisher (fun _ => 2) singleQueryDistinguisher).IsPPT :=
+  schnorrGroups.isPPT_naorReingoldToDDHDistinguisher
     (ComputableInPolyTime.const 2) isOraclePPT_singleQueryDistinguisher
 
 /-- Concrete finite quantitative Leftover Hash Lemma bound on `d23` (`order d23 = 11`, `B = 6`,
@@ -191,12 +185,12 @@ example (n : ℕ) :
         (Game.advantage
           (schnorrGroups.ddhRealGame (fun _ => PMF.pure d23)
             (schnorrGroups.naorReingoldToDDHDistinguisher (fun _ => 2) singleQueryDistinguisher) n)
-          (schnorrGroups.ddhIdealGame (fun _ => PMF.pure d23)
+          (schnorrGroups.ddhRandomGame (fun _ => PMF.pure d23)
             (schnorrGroups.naorReingoldToDDHDistinguisher (fun _ => 2) singleQueryDistinguisher) n)
           + 2 * (4 / (2 : ℝ≥0) ^ n) +
           (∑' d, (PMF.pure d23 : PMF schnorrGroups.Desc) d *
             (schnorrGroups.order d : ℝ≥0∞)⁻¹).toNNReal) :=
-  schnorrGroups.advantage_naorReingoldWordGame_le
+  schnorrGroups.advantage_naorReingoldWordGame_le_ideal
     (fun _ => PMF.pure d23) (fun _ => 2) singleQueryDistinguisher n (fun _ => 1)
     (fun _ _ => isQueryBounded_singleQueryDistinguisher n _)
     (fun d _ => by

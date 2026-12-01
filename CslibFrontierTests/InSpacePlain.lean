@@ -43,7 +43,7 @@ theorem modSum_inSpace :
     exact ComputableInSpace.budget_natMod
       (ComputableInSpace.budget_natAdd (ComputableInSpace.snd' hma) hx)
       (ComputableInSpace.budget_natAdd (ComputableInSpace.fst' hma)
-        (ComputableInSpace.budget_const 1 hin))
+        (ComputableInSpace.budget_const 1))
   have hlen (p : ℕ × List ℕ) (i : ℕ) :
       (encNat ((p.2.take i).foldl (fun acc x => (acc + x) % (p.1 + 1)) 0)).length ≤
         (encNat p.1).length := by
@@ -121,7 +121,7 @@ theorem fill_inSpace :
     ComputableInSpace fill (encPair encBool (encList encBool)) (encList encBool)
       fun p => 8 * ((encPair encBool (encList encBool) p).length + 1) := by
   have hlen (xs : List Bool) : (encList encBool xs).length = 3 * xs.length := by
-    simp [length_encList, encBool_apply, Nat.mul_comm]
+    simp; omega
   apply (ComputableInSpace.mapWith (ComputableInSpace.fst encBool encBool)
     (ComputableInSpace.fst encBool (encList encBool))
     (ComputableInSpace.snd encBool (encList encBool))).mono_le

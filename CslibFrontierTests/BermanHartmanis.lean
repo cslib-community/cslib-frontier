@@ -27,11 +27,11 @@ namespace CslibFrontierTests.BermanHartmanis
 
 theorem computableInPolyTime_cons_true :
     ComputableInPolyTime (fun w : List Bool => true :: w) encBits encBits :=
-  (ComputableTidilyInPolyTime.bitsCons (ComputableTidilyInPolyTime.const true)
-    ComputableTidilyInPolyTime.id').computableInPolyTime
+  (ComputableInPolyTime.bitsCons (ComputableInPolyTime.const true)
+    ComputableInPolyTime.id')
 
 theorem computableInPolyTime_tail : ComputableInPolyTime List.tail encBits encBits :=
-  ComputableTidilyInPolyTime.bitsTail.computableInPolyTime
+  ComputableInPolyTime.bitsTail
 
 /-- Words of even length. -/
 def EvenWords : Set (List Bool) := {w | Even w.length}
@@ -76,9 +76,9 @@ example : ∃ e : List Bool ≃ List Bool, e [] = [true] := by
 /-- The words of even length are paddable: append the doubled framed padding, `frame y ++ frame y`,
 whose length is even. -/
 theorem evenWords_paddable : Paddable encBits EvenWords := by
-  refine ⟨fun w y => frame y ++ frame y ++ w, fun w => unframe w, ?_,
-    ComputableInPolyTime.unframe, fun w y => by simp only [List.append_assoc,
-      unframe_frame_append], fun w y => ?_⟩
+  refine ⟨fun w y => frame y ++ frame y ++ w, fun w => undelimit w, ?_,
+    ComputableInPolyTime.undelimit, fun w y => by simp only [List.append_assoc,
+      undelimit_delimit_append], fun w y => ?_⟩
   · have hy : ComputableInPolyTime (fun p : List Bool × List Bool => frame p.2)
         (encPair encBits encBits) encBits :=
       ComputableInPolyTime.frame.comp (ComputableInPolyTime.snd encBits encBits)

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.MCSP.Multi
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding.Certificate
 public import CslibFrontier.Computability.Complexity.Classes.NP
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Computability.MCSP.NP
 import CslibFrontier.Computability.Circuit.Encoding.Layer
 import CslibFrontier.Computability.Circuit.Encoding.MapOp
@@ -17,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Foundations.Data.BitString.Block
 import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Tactic.EncLen
@@ -192,9 +194,9 @@ private theorem length_certificate_code_fst {n m s : ℕ} (c : Circuit signature
 /-- The certificate of a circuit with at most `s` gates has length `certLength n s + m (n + s)`. -/
 theorem length_multiCertificate {n m s : ℕ} (c : Circuit signature n m) (hs : c.size ≤ s) :
     (multiCertificate s c).length = certLength n s + m * (n + s) := by
-  rw [multiCertificate, List.length_append, length_certificate_code_fst c hs, List.length_flatMap,
-    List.map_congr_left fun o ho => length_unaryField _ _ (le_of_mem_code_snd hs ho).2,
-    List.map_const', List.sum_replicate, smul_eq_mul]
+  rw [multiCertificate, List.length_append, length_certificate_code_fst c hs,
+    List.length_flatMap_of_forall_length_eq (fun o ho =>
+      length_unaryField _ _ (le_of_mem_code_snd hs ho).2)]
   simp [Circuit.code]
 
 private theorem readCertificate_multiCertificate_append {n m s : ℕ} (c : Circuit signature n m)
@@ -339,8 +341,6 @@ private theorem certLength_le (x : Instance) :
 
 open ComputableInPolyTime
 
-attribute [local irreducible] ComputableInPolyTime
-
 /-- `accepts`, with its arguments computed in polynomial time, is polynomial-time when the
 enumeration of `2 ^ testArity n m` inputs is polynomially bounded in the input length. -/
 private theorem computableInPolyTime_accepts {γ : Type} {encIn : γ ↪ List Bool}
@@ -356,8 +356,7 @@ private theorem computableInPolyTime_accepts {γ : Type} {encIn : γ ↪ List Bo
       encIn encBool := by
   have hk : ComputableInPolyTime (fun a => testArity (n a) (m a)) encIn encUnary := by
     unfold testArity
-    exact unary_mul' hn ((ComputableInPolyTime.of_tidy
-      ComputableTidilyInPolyTime.unary_min).comp (hm.prod (const 1)))
+    exact unary_mul' hn (unary_min' hm (const 1))
   have henum := bitsEnumList hk hsize hbudget
   have hwidth : ComputableInPolyTime (fun a => 2 ^ testArity (n a) (m a)) encIn encUnary := by
     simpa only [Function.comp_def, BitString.length_enumList] using (length_list encBits).comp henum

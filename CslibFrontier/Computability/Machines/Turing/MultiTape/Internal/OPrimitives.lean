@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Nor
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelComp
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ConditionalMachine
 
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+public import Mathlib.Tactic.FunProp
+import Mathlib.Tactic.TypeStar
 
 /-!
 # Asymptotic composition with explicit intermediate storage
@@ -76,6 +76,8 @@ end Turing.MultiTapeTM
 
 namespace Turing.MultiTapeTM.ComputableInO
 
+attribute [fun_prop] ComputableInO
+
 variable {α β γ : Type*} {encIn : α ↪ List Bool} {encMid : β ↪ List Bool}
   {encOut : γ ↪ List Bool}
 
@@ -110,7 +112,7 @@ theorem ite {encC : Bool ↪ List Bool} {c : α → Bool} {f g : α → β}
     (tc := fun a => c₀ * (Tc a + 1)) (sc := fun a => c₀ * (Sc a + 1))
     (tf := fun a => c₁ * (Tf a + 1)) (sf := fun a => c₁ * (Sf a + 1))
     (tg := fun a => c₂ * (Tg a + 1)) (sg := fun a => c₂ * (Sg a + 1))
-    h₀ (fun x => h₁ x.1) (fun x => h₂ x.1)
+    h₀ (fun x => h₁ x.val) (fun x => h₂ x.val)
   -- each bound is a sum of two terms, each at most a constant times their sum plus one
   have key (c' d' X Y : ℕ) (u : ℕ) (hu : u ≤ c₀ * (X + 1) + c' * (Y + 1) + d')
       (hc' : c' + d' ≤ c₁ + c₂ + k) : u ≤ (c₀ + c₁ + c₂ + k) * (X + Y + 1) := by

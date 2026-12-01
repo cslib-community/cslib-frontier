@@ -17,10 +17,10 @@ namespace CslibFrontierTests.RotationIntersection
 
 open Cslib Cslib.Complexity Cslib.Complexity.Graph
 
-private abbrev bridge : Graph := ([0, 1], [(0, 1)])
-private abbrev loopGraph : Graph := ([0], [(0, 0)])
-private abbrev digon : Graph := ([0, 1], [(0, 1), (0, 1)])
-private abbrev bouquet : Graph := ([0], [(0, 0), (0, 0)])
+private abbrev bridge : Graph := ⟨[0, 1], [(0, 1)]⟩
+private abbrev loopGraph : Graph := ⟨[0], [(0, 0)]⟩
+private abbrev digon : Graph := ⟨[0, 1], [(0, 1), (0, 1)]⟩
+private abbrev bouquet : Graph := ⟨[0], [(0, 0), (0, 0)]⟩
 
 private def bridgeRotation : RotationSystem bridge where
   rotate := Equiv.refl _
@@ -48,7 +48,7 @@ private def torusRotation : RotationSystem bouquet where
   sameCycle_iff := by decide
 
 private theorem genus_of_verify {G : Graph} (r : RotationSystem G)
-    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.1)
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
     (h : RotationCertificate.verifyEuler G (RotationCertificate.ofRotation r) = true) :
     r.NumericalGenusZero := by
   have he := (RotationCertificate.verifyEuler_eq_true_iff
@@ -83,8 +83,8 @@ example (q : bridgeRotation.Face → Bool) : bridgeRotation.faceBoundary q 0 = f
   simp [RotationSystem.faceBoundary, hf]
 
 private theorem loops_even {G : Graph}
-    (h : ∀ i : Fin G.2.length, Dart.vertex (G := G) (i, false) = Dart.vertex (i, true))
-    (x : Fin G.2.length → Bool) : G.VertexEven x := by
+    (h : ∀ i : Fin G.edges.length, Dart.vertex (G := G) (i, false) = Dart.vertex (i, true))
+    (x : Fin G.edges.length → Bool) : G.VertexEven x := by
   intro v
   simp only [vertexParity, Dart, Fintype.sum_prod_type, Fintype.sum_bool]
   apply Finset.sum_eq_zero
@@ -105,14 +105,14 @@ example : Nat.card loopRotation.Face = 2 := by
   rw [← loopRotation.card_dual_vertices]
   decide
 
-private def digonPassages : ClosedPassages digon (fun _ => true) where
-  count := 2
-  ports :=
-    { toFun := fun p => ⟨(if p.2 then 1 else 0, decide (p.1 = 1)), rfl⟩
-      invFun := fun d => (if d.val.2 then 1 else 0, decide (d.val.1 = 1))
-      left_inv := by decide
-      right_inv := by decide }
-  vertex_eq := by decide
+private def digonPassages : ClosedPassages digon (fun _ => true) :=
+  ClosedPassages.ofCyclicEdges (Equiv.subtypeUnivEquiv (fun _ => rfl)).symm
+    (fun i => decide (i = 1)) (by decide)
+
+-- Two parallel occurrences keep separate ports even though they have the same endpoint pair.
+example : digonPassages.dart (0 : Fin 2) false = (0, false) ∧
+    digonPassages.dart (0 : Fin 2) true = (1, false) ∧
+    digonPassages.dart (1 : Fin 2) true = (0, true) := by decide
 
 private theorem digonEven : digon.VertexEven (fun _ => true) := digonPassages.vertexEven
 
@@ -169,10 +169,8 @@ private theorem torusAlternates :
 
 private theorem torusOdd : torusRotation.intersectionParity firstLoop secondLoop = true := by
   classical
-  unfold RotationSystem.intersectionParity
-  change (∑ _ : Fin 1, ∑ _ : Fin 1,
-    decide (torusRotation.Alternates (0, false) (0, true) (1, false) (1, true))) = true
-  simp only [Fin.sum_univ_one]
+  rw [torusRotation.intersectionParity_eq_decide_alternates_of_unique_shared_passages
+    firstLoop secondLoop (0 : Fin 1) (0 : Fin 1) (fun i j _ => ⟨Fin.eq_zero i, Fin.eq_zero j⟩)]
   exact decide_eq_true_eq.mpr torusAlternates
 
 -- The torus also refutes face-boundary exactness without its numerical genus hypothesis.
@@ -202,7 +200,7 @@ example : torusRotation.intersectionParity firstLoop (emptyPassages bouquet) = f
   exact Finset.sum_eq_zero (fun (j : Fin 0) _ => Fin.elim0 j)
 
 -- Degree eight, with two visits per system and a self-crossing pairing of the first support.
-private abbrev fourLoops : Graph := ([0], [(0, 0), (0, 0), (0, 0), (0, 0)])
+private abbrev fourLoops : Graph := ⟨[0], [(0, 0), (0, 0), (0, 0), (0, 0)]⟩
 
 private def degreeEightRotation : RotationSystem fourLoops where
   rotate := ((Dart.indexEquiv fourLoops).trans (finRotate 8)).trans
@@ -280,7 +278,7 @@ example : degreeEightRotation.intersectionParity evenLoopPassages oddLoopPassage
 
 -- Sparse disconnected components, duplicate declared vertices, and two isolated points.
 private abbrev sparseGraph : Graph :=
-  ([2 ^ 100, 7, 2 ^ 100, 19, 23], [(2 ^ 100, 2 ^ 100), (7, 7)])
+  ⟨[2 ^ 100, 7, 2 ^ 100, 19, 23], [(2 ^ 100, 2 ^ 100), (7, 7)]⟩
 
 private def sparseRotation : RotationSystem sparseGraph where
   rotate := Dart.reversal sparseGraph
@@ -299,7 +297,7 @@ example : sparseRotation.intersectionParity
 
 -- Two disjoint length-two cycles retain their parallel edge occurrences and four vertices.
 private abbrev twoDigons : Graph :=
-  ([0, 1, 2, 3], [(0, 1), (0, 1), (2, 3), (2, 3)])
+  ⟨[0, 1, 2, 3], [(0, 1), (0, 1), (2, 3), (2, 3)]⟩
 
 private def twoDigonRotation : RotationSystem twoDigons where
   rotate := Equiv.prodCongr
@@ -328,7 +326,7 @@ example : twoDigonRotation.intersectionParity leftDigonPassages rightDigonPassag
   twoDigonRotation.intersectionParity_eq_false (by decide)
     (genus_of_verify twoDigonRotation (by decide) (by decide)) _ _ (by decide)
 
-private abbrev pointsGraph : Graph := ([13, 13, 2 ^ 100], [])
+private abbrev pointsGraph : Graph := ⟨[13, 13, 2 ^ 100], []⟩
 
 private def pointsRotation : RotationSystem pointsGraph where
   rotate := Equiv.refl _
@@ -340,15 +338,15 @@ example : pointsRotation.NumericalGenusZero :=
 example (x : Fin 0 → Bool) : ∃ q, pointsRotation.faceBoundary q = x :=
   ⟨fun _ => false, funext fun i => Fin.elim0 i⟩
 
-private def emptyRotation : RotationSystem ([], []) where
+private def emptyRotation : RotationSystem ⟨[], []⟩ where
   rotate := Equiv.refl _
   sameCycle_iff := by decide
 
 example : emptyRotation.NumericalGenusZero :=
   genus_of_verify emptyRotation (by decide) (by decide)
 
-example : emptyRotation.intersectionParity (emptyPassages ([], []))
-    (emptyPassages ([], [])) = false :=
+example : emptyRotation.intersectionParity (emptyPassages ⟨[], []⟩)
+    (emptyPassages ⟨[], []⟩) = false :=
   emptyRotation.intersectionParity_eq_false (by decide)
     (genus_of_verify emptyRotation (by decide) (by decide)) _ _ (by decide)
 

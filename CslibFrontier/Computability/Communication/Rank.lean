@@ -59,6 +59,7 @@ It is open.
 
 * `Cslib.Communication.Protocol.rank_communicationMatrix_le`: the rank of the communication matrix
   is at most the number of leaves labelled `true`.
+* `Cslib.Communication.rank_communicationMatrix_le_tilingNumber`: the arbitrary tiling bound.
 * `Cslib.Communication.Protocol.rank_add_rank_not_le_leafCount`: the ranks of the matrices of `f`
   and of `!f` add up to at most the number of leaves.
 * `Cslib.Communication.clog_rank_le_ecomplexity`: the rank bound.
@@ -102,6 +103,56 @@ def communicationMatrix (R : Type*) [Zero R] [One R] (f : X → Y → Bool) : Ma
     (y : Y) : communicationMatrix R f x y = if f x y then 1 else 0 :=
   rfl
 
+namespace RectanglePartition
+
+variable {R : Type*} [CommSemiring R] [StrongRankCondition R]
+
+/-- **The rank bound for arbitrary tilings.** For a partition `p`, maps `a` and `b` into Alice's
+and Bob's inputs and a relabelling `g` of the outputs, the matrix with entry `g (p.run (a x) (b y))`
+at `x` and `y` has rank at most the size of any set `T` of pieces outside which `g` vanishes on the
+labels: it is the sum, over the pieces in `T`, of matrices of rank at most one supported on their
+rectangles. -/
+theorem rank_comp_run_le {X' Y' : Type*} [Finite Y'] (p : RectanglePartition X Y Z) (a : X' → X)
+    (b : Y' → Y) (g : Z → R) {T : Finset (Fin p.size)}
+    (hT : ∀ i ∉ T, g (p.output i) = 0) :
+    (Matrix.of fun x y => g (p.run (a x) (b y))).rank ≤ #T := by
+  classical
+  let U : Matrix X' T R := Matrix.of fun x i => if a x ∈ p.alice i then 1 else 0
+  let V : Matrix T Y' R :=
+    Matrix.of fun i y => if b y ∈ p.bob i then g (p.output i) else 0
+  have hUV : (Matrix.of fun x y => g (p.run (a x) (b y))) = U * V := by
+    ext x y
+    simp only [Matrix.mul_apply, U, V, Matrix.of_apply, ite_mul, one_mul, zero_mul, ← ite_and]
+    rw [sum_coe_sort T fun i =>
+      if a x ∈ p.alice i ∧ b y ∈ p.bob i then g (p.output i) else 0]
+    simp only [← part_eq_iff, sum_ite_eq]
+    split_ifs with h
+    · rw [run_eq_output_part]
+    · rw [run_eq_output_part, hT _ h]
+  rw [hUV]
+  exact (Matrix.rank_mul_le_left U V).trans ((Matrix.rank_le_card_width U).trans_eq
+    (Fintype.card_coe T))
+
+/-- The zero/one communication matrix has rank at most the number of true-labelled pieces. -/
+theorem rank_communicationMatrix_le [Finite Y] {p : RectanglePartition X Y Bool}
+    {f : X → Y → Bool} (hp : p.run = f) :
+    (communicationMatrix R f).rank ≤ #{i | p.output i = true} := by
+  subst hp
+  exact rank_comp_run_le p id id (fun b => if b then 1 else 0)
+    fun i hi => by simpa using hi
+
+end RectanglePartition
+
+/-- The rank of the zero/one matrix bounds the minimum arbitrary tiling number
+[AroraBarak07, Theorem 12.10]. -/
+theorem rank_communicationMatrix_le_tilingNumber [Finite Y] (R : Type*) [CommSemiring R]
+    [StrongRankCondition R] (f : X → Y → Bool) :
+    ((communicationMatrix R f).rank : ℕ∞) ≤ tilingNumber f := by
+  classical
+  refine le_tilingNumber_iff.mpr fun p hp => ?_
+  exact_mod_cast (p.rank_communicationMatrix_le hp).trans
+    ((card_le_univ _).trans_eq (card_fin p.size))
+
 namespace Protocol
 
 variable {R : Type*} [CommSemiring R] [StrongRankCondition R]
@@ -111,44 +162,31 @@ and Bob's inputs and a relabelling `g` of the outputs, the matrix with entry `g 
 at `x` and `y` has rank at most the size of any set `T` of leaves outside which `g` vanishes on the
 labels: it is the sum, over the leaves in `T`, of rank-one matrices supported on their
 rectangles. -/
-theorem rank_comp_run_le {X' Y' : Type*} [Fintype Y'] (p : Protocol X Y Z) (a : X' → X)
+theorem rank_comp_run_le {X' Y' : Type*} [Finite Y'] (p : Protocol X Y Z) (a : X' → X)
     (b : Y' → Y) (g : Z → R) {T : Finset (Fin p.leafCount)}
     (hT : ∀ i ∉ T, g (p.leafOutput i) = 0) :
     (Matrix.of fun x y => g (p.run (a x) (b y))).rank ≤ #T := by
-  classical
-  let U : Matrix X' T R := Matrix.of fun x i => if a x ∈ p.leafAlice i then 1 else 0
-  let V : Matrix T Y' R :=
-    Matrix.of fun i y => if b y ∈ p.leafBob i then g (p.leafOutput i) else 0
-  have hUV : (Matrix.of fun x y => g (p.run (a x) (b y))) = U * V := by
-    ext x y
-    simp only [Matrix.mul_apply, U, V, Matrix.of_apply, ite_mul, one_mul, zero_mul, ← ite_and]
-    rw [sum_coe_sort T fun i =>
-      if a x ∈ p.leafAlice i ∧ b y ∈ p.leafBob i then g (p.leafOutput i) else 0]
-    simp only [← leaf_eq_iff, sum_ite_eq]
-    split_ifs with h
-    · rw [run_eq_leafOutput_leaf]
-    · rw [run_eq_leafOutput_leaf, hT _ h]
-  rw [hUV]
-  exact (Matrix.rank_mul_le_left U V).trans ((Matrix.rank_le_card_width U).trans_eq
-    (Fintype.card_coe T))
+  have h := p.toRectanglePartition.rank_comp_run_le a b g hT
+  rw [run_toRectanglePartition] at h
+  simpa only [toRectanglePartition] using h
 
 /-- **The rank bound on a rectangle.** If a protocol computes `f` on `A × B`, the rank of the
 communication matrix of `f` restricted to `A × B` is at most the number of leaves labelled
 `true`. -/
 theorem Solves.rank_communicationMatrix_le {p : Protocol X Y Bool}
-    {f : X → Y → Bool} {A : Set X} {B : Set Y} [Fintype B]
+    {f : X → Y → Bool} {A : Set X} {B : Set Y} [Finite B]
     (hp : p.Solves (fun x y b => f x y = b) A B) :
     (communicationMatrix R fun (x : A) (y : B) => f x y).rank ≤
       #{i | p.leafOutput i = true} := by
   have h : (communicationMatrix R fun (x : A) (y : B) => f x y) =
-      Matrix.of fun x y => (fun b => if b then (1 : R) else 0) (p.run x.1 y.1) := by
+      Matrix.of fun x y => (fun b => if b then (1 : R) else 0) (p.run x.val y.val) := by
     ext x y
-    simp [(hp x.1 x.2 y.1 y.2 :)]
+    simp [(hp x.val x.property y.val y.property :)]
   rw [h]
   exact rank_comp_run_le p Subtype.val Subtype.val (fun b => if b then (1 : R) else 0)
     fun i hi => by simpa using hi
 
-variable [Fintype Y]
+variable [Finite Y]
 
 /-- If a protocol computes `f`, then for every set of outputs, given by its indicator `g`, the rank
 of the communication matrix of `g ∘ f` is at most the number of leaves labelled in the set. -/
@@ -224,7 +262,7 @@ end Protocol
 /-- **The rank bound** [Mehlhorn and Schmidt][MehlhornSchmidt1982]: the communication complexity
 of a Boolean function is at least `⌈log₂ r⌉`, for `r` the rank of its communication matrix over any
 commutative ring with the strong rank condition, such as `ℝ`. -/
-theorem clog_rank_le_ecomplexity [Fintype Y] (R : Type*) [CommSemiring R]
+theorem clog_rank_le_ecomplexity [Finite Y] (R : Type*) [CommSemiring R]
     [StrongRankCondition R] (f : X → Y → Bool) :
     (Nat.clog 2 (communicationMatrix R f).rank : ℕ∞) ≤
       Protocol.ecomplexity (fun x y b => f x y = b) Set.univ Set.univ :=
@@ -266,13 +304,13 @@ theorem signMatrix_eq_sub (R : Type*) [Ring R] (f : X → Y → Bool) :
   by_cases h : f x y <;> norm_num [h]
 
 /-- The all-ones matrix has rank at most one. -/
-private theorem rank_of_one_le [Fintype Y] (R : Type*) [CommSemiring R] [StrongRankCondition R] :
+private theorem rank_of_one_le [Finite Y] (R : Type*) [CommSemiring R] [StrongRankCondition R] :
     (Matrix.of fun (_ : X) (_ : Y) => (1 : R)).rank ≤ 1 := by
   simpa [Matrix.vecMulVec] using Matrix.rank_vecMulVec_le (fun _ : X => (1 : R)) fun _ : Y => 1
 
 section Field
 
-variable [Fintype Y] {R : Type*} [Field R]
+variable [Finite Y] {R : Type*} [Field R]
 
 /-- The rank of the sign matrix exceeds that of the communication matrix by at most one, over any
 field. -/
@@ -297,7 +335,7 @@ end Field
 
 namespace Protocol
 
-variable [Fintype Y] {R : Type*} [CommRing R] [StrongRankCondition R] {f : X → Y → Bool}
+variable [Finite Y] {R : Type*} [CommRing R] [StrongRankCondition R] {f : X → Y → Bool}
   {p : Protocol X Y Bool}
 
 /-- The rank of the sign matrix of a function computed by a protocol is at most the number of

@@ -71,6 +71,25 @@ theorem _root_.Nat.demo_root : True := trivial
 theorem Iff.mp : True := trivial
 """
 
+ENCODINGS = """\
+namespace Cslib.Crypto.VOLE
+
+enc_structure Native.encShare (eF : Encoding F) : Share F where
+  key : eF
+  tags : encList eF
+
+enc_structure
+  Native.encView
+  (eF : Encoding F) (eResult : Encoding R) : View F R where
+  share : Native.encShare eF
+  result : eResult
+
+end Cslib.Crypto.VOLE
+"""
+
+ENCODING_NAMES = ["Native.encShare", "Native.encView", "encViewFields", "encShare_apply",
+                  "encView_apply", "Cslib.Crypto.VOLE.Native.encShareFields"]
+
 
 class CheckPrNamesTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -200,6 +219,61 @@ class CheckPrNamesTests(unittest.TestCase):
         cpn.parse_source('syntax "demo_keyword" : tactic\n', decls)
         self.assertIn("demo_keyword", decls.keywords)
 
+    def test_enc_structure_names_find_the_command_individually(self) -> None:
+        self.write("CslibFrontier/Crypto/VOLE/Encoding.lean", ENCODINGS)
+        for name in ENCODING_NAMES:
+            with self.subTest(name=name):
+                self.assertEqual(self.check(f"`{name}`"), {})
+        self.assertEqual(cpn.search_words("Native.encViewFields"),
+                         {"encViewFields", "encView"})
+        self.assertEqual(list(self.check("`Native.encViewFieldz`")), ["Native.encViewFieldz"])
+
+    def test_enc_structure_ignores_comments_literals_and_ordinary_defs(self) -> None:
+        self.write("CslibFrontier/Demo/Encoding.lean", '''\
+/- enc_structure commentedEncoder : Pair where -/
+def text : String := r#"
+enc_structure literalEncoder : Pair where
+"#
+def ordinaryEncoder : Nat := 0
+''')
+        names = ["commentedEncoder", "literalEncoder", "literalEncoderFields",
+                 "ordinaryEncoderFields"]
+        self.assertEqual(list(self.check(" ".join(f"`{name}`" for name in names))), names)
+
+    def test_enc_structure_root_name_ignores_the_current_namespace(self) -> None:
+        self.write("CslibFrontier/Demo/Encoding.lean", "namespace Inner\n"
+                   "enc_structure _root_.Outer.encPair : Pair where\n"
+                   "  first : encUnary\nend Inner\n")
+        for name in ["Outer.encPair", "Outer.encPairFields", "Outer.encPair_apply"]:
+            self.assertEqual(self.check(f"`{name}`"), {})
+        self.assertEqual(list(self.check("`Inner.Outer.encPairFields`")),
+                         ["Inner.Outer.encPairFields"])
+
+    def test_enc_structure_field_is_not_a_command(self) -> None:
+        self.write("CslibFrontier/Demo/State.lean", "structure ToolState where\n"
+                   "  enc_structure : Nat\n  next : Nat\n")
+        self.assertEqual(list(self.check("`ToolState.enc_structure` `ToolState.next` "
+                                         "`nextFields`")), ["nextFields"])
+
+    def test_enc_structure_multiple_fields_preserve_the_member_context(self) -> None:
+        self.write("CslibFrontier/Demo/State.lean", "structure ToolState where\n"
+                   "  enc_structure next : Nat\n  tail : Nat\n")
+        self.assertEqual(list(self.check("`ToolState.enc_structure` `ToolState.next` "
+                                         "`ToolState.tail` `nextFields`")), ["nextFields"])
+
+    def test_enc_structure_continued_field_preserves_following_fields(self) -> None:
+        self.write("CslibFrontier/Demo/State.lean", "structure ToolState where\n"
+                   "  enc_structure\n    : Nat\n  next : Nat\n")
+        self.assertEqual(list(self.check("`ToolState.next` `nextFields`")), ["nextFields"])
+
+    def test_enc_structure_in_a_quoted_body_is_not_a_declaration(self) -> None:
+        self.write("CslibFrontier/Demo/Quotation.lean", "def quotedCommand := by\n"
+                   "  exact `(command|\n"
+                   "    enc_structure phantomEncoder : Share where\n"
+                   "      key : encUnary)\n")
+        names = ["phantomEncoder", "phantomEncoderFields", "phantomEncoder_apply"]
+        self.assertEqual(list(self.check(" ".join(f"`{name}`" for name in names))), names)
+
     # --- Base revision and CLI ----------------------------------------------------------------
 
     def git(self, *args: str) -> str:
@@ -226,6 +300,25 @@ class CheckPrNamesTests(unittest.TestCase):
         report = cpn.Report(["Cslib.Old.old_lemma", "brandNew"], list(found.values()), base)
         self.assertEqual([f.token for f in report.unexplained], ["brandNew"])
 
+    def test_enc_structure_replacement_does_not_report_generated_names_removed(self) -> None:
+        path = "CslibFrontier/Crypto/VOLE/Encoding.lean"
+        self.write(path, "namespace Cslib.Crypto.VOLE\n"
+                   "def Native.encShare := 0\ndef Native.encView := 0\n"
+                   "abbrev Native.encViewFields := Nat\n"
+                   "theorem Native.encShare_apply : True := trivial\n"
+                   "theorem Native.encView_apply : True := trivial\n"
+                   "def Native.legacyEncoder := 0\nend Cslib.Crypto.VOLE\n")
+        self.git("init", "-q")
+        self.git("add", ".")
+        self.commit("-m", "handwritten encodings")
+        base = self.git("rev-parse", "HEAD")
+        self.write(path, ENCODINGS)
+        names = ENCODING_NAMES + ["Native.legacyEncoder", "Native.encViewFieldz"]
+        found = self.check(" ".join(f"`{name}`" for name in names), base=base)
+        self.assertEqual(list(found), ["Native.legacyEncoder", "Native.encViewFieldz"])
+        self.assertTrue(found["Native.legacyEncoder"].removed)
+        self.assertFalse(found["Native.encViewFieldz"].removed)
+
     def test_cli_event_payload_strict_and_github_summary(self) -> None:
         event = self.root / "event.json"
         event.write_text(json.dumps({"pull_request": {"body": "Adds `nonceSignOracle`."}}),
@@ -249,6 +342,87 @@ class CheckPrNamesTests(unittest.TestCase):
             self.assertEqual(cpn.main(["--file", str(clean), "--strict", "--no-core", "--root",
                                        str(self.root)], root=self.root), 0)
         self.assertIn("All 1 backticked names", out.getvalue())
+
+    def test_fetch_deps_skips_network_when_local_sources_resolve_all_tokens(self) -> None:
+        with mock.patch.object(cpn, "fetch_dependency_sources") as fetch:
+            report = cpn.check("Uses `Cslib.Demo.Pair` and `Cslib.Demo.pair_first_eq`.",
+                               self.root, core=False, fetch_deps=True)
+        self.assertEqual(report.findings, [])
+        fetch.assert_not_called()
+
+    def test_fetch_deps_resolves_manifest_packages_and_core_sources_and_skips_bad_entries(self) -> None:
+        def make_git_repo(rel: str, files: dict[str, str], tag: str | None = None) -> tuple[str, str]:
+            repo = self.root / rel
+            repo.mkdir(parents=True)
+            for path, content in files.items():
+                target = repo / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content, encoding="utf-8")
+            env = {**cpn.os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+                   "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+            subprocess.run(["git", "init", "-q"], cwd=repo, check=True, env=env)
+            subprocess.run(["git", "add", "."], cwd=repo, check=True, env=env)
+            subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "init"],
+                           cwd=repo, check=True, env=env)
+            rev = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+            if tag:
+                subprocess.run(["git", "tag", tag], cwd=repo, check=True, env=env)
+            return repo.as_uri(), rev
+
+        pkg_url, pkg_rev = make_git_repo(
+            "remotes/extpkg",
+            {"ExtPkg/Basic.lean": "namespace ExtPkg\ntheorem ext_bridge : True := trivial\nend ExtPkg\n"},
+        )
+        sub_url, sub_rev = make_git_repo(
+            "remotes/subpkg",
+            {"nested/SubPkg/Basic.lean": "namespace SubPkg\ntheorem sub_bridge : True := trivial\nend SubPkg\n",
+             "outside/Ignored.lean": "namespace Ignored\ntheorem not_in_subdir : True := trivial\nend Ignored\n"},
+        )
+        core_url, _ = make_git_repo(
+            "remotes/lean4",
+            {"src/Init/CoreDemo.lean": "namespace Init\ntheorem core_refl : True := trivial\nend Init\n"},
+            tag="v4.99.0-test",
+        )
+        manifest = {
+            "version": "1.3.0",
+            "packages": [
+                42,
+                {"type": "git", "name": "nonsub", "url": pkg_url, "rev": pkg_rev, "subDir": 123},
+                {"type": "git", "name": "listsub", "url": pkg_url, "rev": pkg_rev, "subDir": ["nested"]},
+                {"type": "git", "name": "extpkg", "url": pkg_url, "rev": pkg_rev, "subDir": None},
+                {"type": "git", "name": "extpkg", "url": pkg_url, "rev": pkg_rev, "subDir": "../escape"},
+                {"type": "git", "name": "subpkg", "url": sub_url, "rev": sub_rev, "subDir": "nested"},
+                {"type": "git", "name": "../escape", "url": pkg_url, "rev": pkg_rev, "subDir": None},
+                {"type": "git", "name": "badrev", "url": pkg_url, "rev": "not-a-sha", "subDir": None},
+                {"type": "git", "name": "badurl", "url": "-oProxyCommand=evil", "rev": pkg_rev, "subDir": None},
+            ],
+        }
+        (self.root / "lake-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        (self.root / "lean-toolchain").write_text("leanprover/lean4:v4.99.0-test\n", encoding="utf-8")
+        body = ("Combines `Cslib.Demo.Pair`, `ExtPkg.ext_bridge`, `SubPkg.sub_bridge`, "
+                "`Init.core_refl`, `Ignored.not_in_subdir`, and `missingSlip`.")
+        with mock.patch.object(cpn.shutil, "which", side_effect=lambda cmd: None if cmd == "lean"
+                               else shutil_which(cmd)), \
+                mock.patch.dict(cpn.os.environ, {"LEAN_CORE_GIT_URL": core_url}):
+            without_fetch = cpn.check(body, self.root, core=True, fetch_deps=False)
+            with_fetch = cpn.check(body, self.root, core=True, fetch_deps=True)
+        self.assertEqual([f.token for f in without_fetch.findings],
+                         ["ExtPkg.ext_bridge", "SubPkg.sub_bridge", "Init.core_refl",
+                          "Ignored.not_in_subdir", "missingSlip"])
+        self.assertEqual([f.token for f in with_fetch.findings],
+                         ["Ignored.not_in_subdir", "missingSlip"])
+
+        for malformed in ('{"packages": 123}', '{"packages": null}', '[]', '{not-json'):
+            with self.subTest(malformed=malformed):
+                (self.root / "lake-manifest.json").write_text(malformed, encoding="utf-8")
+                with mock.patch.object(cpn.shutil, "which", side_effect=lambda cmd: None if cmd == "lean"
+                                       else shutil_which(cmd)):
+                    report = cpn.check("Uses `Cslib.Demo.Pair` and `missingSlip`.",
+                                       self.root, core=False, fetch_deps=True)
+                self.assertEqual([f.token for f in report.findings], ["missingSlip"])
+
+
+shutil_which = cpn.shutil.which
 
 
 if __name__ == "__main__":

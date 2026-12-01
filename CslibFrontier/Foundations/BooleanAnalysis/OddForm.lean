@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+public import CslibFrontier.Foundations.Data.BitString.Single
 import Mathlib.Tactic.LinearCombination
 
 /-!
@@ -18,7 +19,8 @@ over the points whose parity on `S` is odd. Writing `[S · c odd] = (1 - χ_S(c)
 characters over all sets gives the identities
 `2 ∑_S L_f(S) = 2 ^ |ι| (∑ f - f 0)` and
 `4 ∑_S L_f(S) L_h(S) = 2 ^ |ι| ((F - f 0)(H - h 0) + ∑_c f c h c - f 0 h 0)`.
-The functions `onSingles a`, supported on the unit vectors `Pi.single i true`, have
+The functions `onSingles a`, supported on the unit vectors recognized by `BitString.IsSingle`,
+have
 `oddForm (onSingles a) S = ∑_{i ∈ S} a i`.
 
 These are used for the sharper score of Andreev's function
@@ -27,8 +29,8 @@ These are used for the sharper score of Andreev's function
 ## Main definitions
 
 * `Cslib.BitString.oddForm`: odd-parity forms.
-* `Cslib.BitString.IsSingle`, `Cslib.BitString.onSingles`: unit vectors and functions supported
-  on them; `Cslib.BitString.not_isSingle_zero`.
+* `Cslib.BitString.onSingles`: functions supported on unit vectors;
+  `Cslib.BitString.not_isSingle_zero`.
 
 ## Main results
 
@@ -107,11 +109,8 @@ theorem two_mul_sum_oddForm (f : (ι → Bool) → ℝ) :
     rw [sum_comm]
     exact sum_congr rfl fun c _ => sum_congr rfl fun S _ => by ring
   rw [hexp]
-  simp_rw [two_mul_sum_toNat_parityOn]
-  have h (c : ι → Bool) : f c * (2 ^ Fintype.card ι * (1 - if c = 0 then (1 : ℝ) else 0)) =
-      2 ^ Fintype.card ι * f c - if c = 0 then 2 ^ Fintype.card ι * f 0 else 0 := by
-    split_ifs with hc <;> [subst hc; skip] <;> ring
-  simp_rw [h, sum_sub_distrib, sum_ite_eq', mem_univ, ite_true, ← mul_sum]
+  simp_rw [two_mul_sum_toNat_parityOn, mul_sub, mul_ite, mul_one, mul_zero, sum_sub_distrib,
+    sum_ite_eq', mem_univ, ite_true, ← sum_mul]
   ring
 
 /-- **Bilinear character sum.** For functions `f, h` on the cube,
@@ -145,8 +144,7 @@ theorem four_mul_sum_oddForm_mul_oddForm (f h : (ι → Bool) → ℝ) :
     simp only [eq_comm (a := (0 : ι → Bool))]
     split_ifs <;> ring
   simp_rw [h1, sum_add_distrib, sum_sub_distrib, sum_ite_eq, mem_univ, ite_true]
-  simp only [sum_ite_irrel, sum_const_zero, sum_ite_eq, mem_univ, ite_true]
-  simp only [← mul_sum, ← sum_mul]
+  simp only [sum_ite_irrel, sum_const_zero, sum_ite_eq, mem_univ, ite_true, ← mul_sum, ← sum_mul]
   ring
 
 end OddForm
@@ -168,13 +166,6 @@ theorem parityOn_single (S : Finset ι) (i : ι) :
     by_cases hji : j = i <;> split_ifs with hi <;> simp [Pi.single_apply, hji] <;> grind
   rw [parityOn, hf]
   split_ifs with hi <;> simp [hi]
-
-/-- A bit string is a unit vector if it is `Pi.single i true` for some `i`. -/
-def IsSingle (c : ι → Bool) : Prop :=
-  ∃ i, c = Pi.single i true
-
-instance (c : ι → Bool) : Decidable (IsSingle c) :=
-  inferInstanceAs (Decidable (∃ i, c = Pi.single i true))
 
 /-- The function that takes the value `a i` at the unit vector `Pi.single i true` and `0`
 elsewhere. -/
@@ -220,9 +211,7 @@ theorem ite_isSingle_eq_onSingles (c : ι → Bool) :
 theorem oddForm_onSingles (a : ι → ℝ) (S : Finset ι) :
     oddForm (onSingles a) S = ∑ i ∈ S, a i := by
   rw [oddForm, sum_onSingles_mul]
-  have h (i : ι) : a i * ((decide (i ∈ S)).toNat : ℝ) = if i ∈ S then a i else 0 := by
-    split_ifs <;> simp [*]
-  simp only [parityOn_single, h, sum_ite_mem, univ_inter]
+  simp [parityOn_single, Bool.toNat]
 
 end Single
 
