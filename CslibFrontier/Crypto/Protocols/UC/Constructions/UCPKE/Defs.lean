@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.PKE
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Probability.PMF.Map
 
 /-!
 # UC Public-Key Encryption: Scheme Interface, Protocol, and Simulator
@@ -51,10 +52,8 @@ corrupted (`eval_exec_pkeProtocol_of_mem`).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.WordPKEScheme`, `Cslib.Crypto.Protocols.UC.WordPKEScheme.validPair`,
-  `Cslib.Crypto.Protocols.UC.WordPKEScheme.IsPPT`,
-  `Cslib.Crypto.Protocols.UC.WordPKEScheme.Correct`: word-level PKE family, challenge-pair
-  admissibility, uniform strict-PPT efficiency, and perfect decryption correctness.
+* `Cslib.Crypto.Protocols.UC.WordPKEScheme`, `Cslib.Crypto.Protocols.UC.WordPKEScheme.IsPPT`:
+  word-level PKE family and uniform strict polynomial time of its three algorithms.
 * `Cslib.Crypto.Protocols.UC.RealPending0`, `Cslib.Crypto.Protocols.UC.RealReady0`,
   `Cslib.Crypto.Protocols.UC.RealPKEState`, `Cslib.Crypto.Protocols.UC.pkeProtocol`: two-party UC
   public-key encryption protocol for the pull-port variant.
@@ -62,9 +61,8 @@ corrupted (`eval_exec_pkeProtocol_of_mem`).
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.pkeSim_isQueryBounded`, `Cslib.Crypto.Protocols.UC.pkeSim_isBounded`,
-  `Cslib.Crypto.Protocols.UC.pkeSim_polyBounded`: external (`≤ 2`) and total call budgets for
-  `pkeSim E`.
+* `Cslib.Crypto.Protocols.UC.pkeSim_isBounded`, `Cslib.Crypto.Protocols.UC.pkeSim_polyBounded`:
+  total call budgets for `pkeSim E`.
 * `Cslib.Crypto.Protocols.UC.eval_exec_pkeProtocol_of_mem`: exact distribution equality between
   `exec (pkeProtocol E) A C Z` and
   `exec (fpke E.validMsg E.dummy).toProtocol (compSim (pkeSim E) A) C Z` whenever `(0 : Fin 2) ∈ C`.
@@ -98,12 +96,9 @@ structure WordPKEScheme : Type where
   /-- Leakage representative exposed by `fpke` for honest-key encryptions when `0 ∉ C`. -/
   dummy : ℕ → List Bool → List Bool := fun _ m => List.replicate m.length false
 
-/-- Challenge-pair admissibility induced by `E.validMsg` and `E.dummy`: a pair `(m₀, m₁)` is
-admissible when both messages are valid and share the same leakage representative `E.dummy κ`. -/
-@[expose] def WordPKEScheme.validPair (E : WordPKEScheme) (κ : ℕ) (_pk m₀ m₁ : List Bool) : Bool :=
-  E.validMsg κ m₀ && E.validMsg κ m₁ && decide (E.dummy κ m₀ = E.dummy κ m₁)
-
-/-- Uniform strict-PPT efficiency and leakage-consistency properties for a `WordPKEScheme`. -/
+/-- Uniform strict polynomial time for the three algorithms of a `WordPKEScheme`: key generation
+and encryption are strict PPT, and decryption is computable in polynomial time. The predicate
+`E.validMsg` and the leakage representative `E.dummy` are not constrained. -/
 structure WordPKEScheme.IsPPT (E : WordPKEScheme) : Prop where
   /-- `E.keyGen` is uniform strict PPT on unary `κ`. -/
   keyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen
@@ -112,26 +107,6 @@ structure WordPKEScheme.IsPPT (E : WordPKEScheme) : Prop where
   /-- `E.decrypt` is computable in polynomial time on `(κ, sk, c)`. -/
   decrypt : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => E.decrypt p.1 p.2.1 p.2.2)
     (encKeyedInput encBits) (encOption encBits)
-  /-- `E.validMsg` is computable in polynomial time on `(κ, m)`. -/
-  validMsg : ComputableInPolyTime (fun p : ℕ × List Bool => E.validMsg p.1 p.2)
-    (encPair encUnary encBits) encBool
-  /-- `E.dummy` is computable in polynomial time on `(κ, m)`. -/
-  dummy : ComputableInPolyTime (fun p : ℕ × List Bool => E.dummy p.1 p.2)
-    (encPair encUnary encBits) encBits
-  /-- Every valid message maps to a valid dummy representative. -/
-  dummy_valid : ∀ κ m, E.validMsg κ m = true → E.validMsg κ (E.dummy κ m) = true
-  /-- `E.dummy` is idempotent on valid messages. -/
-  dummy_idem : ∀ κ m, E.validMsg κ m = true → E.dummy κ (E.dummy κ m) = E.dummy κ m
-
-/-- Perfect decryption correctness of `E` on valid messages: for every key pair `(pk, sk)` in the
-support of `E.keyGen κ`, every valid message `m`, and every ciphertext `c` in the support of
-`E.encrypt κ pk m`, `E.decrypt κ sk c = some m`. -/
-@[expose] def WordPKEScheme.Correct (E : WordPKEScheme) : Prop :=
-  ∀ κ pk sk m c,
-    (pk, sk) ∈ (E.keyGen κ).eval.support →
-    E.validMsg κ m = true →
-    c ∈ (E.encrypt κ pk m).eval.support →
-    E.decrypt κ sk c = some m
 
 /-! ### Canonical UC public-key encryption protocol -/
 
@@ -267,31 +242,6 @@ key. -/
             (NetR := RoutedNetR PKEOutput PKEBackR) (.inr (.deliverEncrypt c))
           pure (.inr (), s)
         | _ => pure (.inr (), s) }
-
-/-- Every activation of `pkeSim E` makes at most `2` external calls to the ideal routed network,
-regardless of how many private coins `E.keyGen` and `E.encrypt` draw. -/
-theorem pkeSim_isQueryBounded (E : WordPKEScheme) (κ : ℕ) (C : Finset (Fin 2))
-    (q : RoutedNetQ 2 PKEInput PKENetQ) (s : Option (List Bool × List Bool)) :
-    ProbOracleComp.IsQueryBounded (((pkeSim E κ C).handle q).run s) 2 := by
-  have hq (x : RoutedNetQ 2 PKEInput PKEBackQ) :
-      ProbOracleComp.IsQueryBounded
-        (queryNet (NetR := RoutedNetR PKEOutput PKEBackR) x) 1 :=
-    OracleComp.IsCostBounded.query (Sum.inr x)
-  rcases q with ⟨i, x⟩ | (_ | _) <;> dsimp only [pkeSim, StateT.run]
-  · refine ((hq _).bind (m := 0) fun r => ?_).mono (by decide)
-    rcases r with o? | _ <;> exact OracleComp.IsCostBounded.pure _ 0
-  · refine ((hq _).bind (m := 1) fun r => ?_).mono (by decide)
-    rcases r with _ | ((_ | (_ | _ | _)) | _ | _) <;> try exact OracleComp.IsCostBounded.pure _ 1
-    · refine ((ProbOracleComp.isCostBounded_sample (fun _ => 1) _).bind (m := 1) fun keys =>
-        ?_).mono (by decide)
-      exact ((hq _).bind (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by decide)
-    · exact ((hq _).bind (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by decide)
-    · exact ((hq _).bind (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by decide)
-  · refine ((hq _).bind (m := 1) fun r => ?_).mono (by decide)
-    rcases r with _ | (_ | (_ | ⟨_, _⟩) | _) <;> try exact OracleComp.IsCostBounded.pure _ 1
-    refine ((ProbOracleComp.isCostBounded_sample (fun _ => 1) _).bind (m := 1) fun c => ?_).mono
-      (by decide)
-    exact ((hq _).bind (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by decide)
 
 /-- Total call budget (private coins plus external queries) of `pkeSim E` given coin-draw budgets
 for `E.keyGen κ` and `E.encrypt κ`. -/
@@ -699,16 +649,6 @@ private theorem closeEval_runFrom_liftNet {Q R α : Type}
         ProbOracleComp.runWith_query]
       congr 1; funext ⟨r, t⟩; exact ih r t
 
-private theorem pmf_map_congr_on_support {α β : Type} (p : PMF α) (f g : α → β)
-    (h : ∀ a ∈ p.support, f a = g a) : p.map f = p.map g := by
-  refine PMF.ext fun b => ?_
-  simp only [PMF.map_apply]
-  refine tsum_congr fun a => ?_
-  by_cases ha : a ∈ p.support
-  · rw [h a ha]
-  · have h0 : p a = 0 := Classical.byContradiction fun hne => ha ((PMF.mem_support_iff p a).mpr hne)
-    simp [h0]
-
 private noncomputable def fpkeNetOracle (validMsg : ℕ → List Bool → Bool)
     (dummy : ℕ → List Bool → List Bool) (C : Finset (Fin 2)) :
     RoutedNetQ 2 PKEInput PKEBackQ → StateT PKEState PMF (RoutedNetR PKEOutput PKEBackR) :=
@@ -808,7 +748,7 @@ private theorem deferred_to_ideal_step (E : WordPKEScheme) (κ : ℕ) {C : Finse
           (fun p => (p.1, (deferredToIdeal E κ p.2).2))).map
           (fun p => (p.1, (deferredToIdeal E κ d).1, p.2))
       rw [PMF.map_comp]
-      refine pmf_map_congr_on_support _ _ _ fun ⟨r, t⟩ ht => ?_
+      refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun ⟨r, t⟩ ht => ?_
       simp only [Function.comp_def, deferredToIdeal, hkeys i x r t ht]
   · by_cases hi : i ∈ C
     · refine (congrArg (PMF.map (fun p : RoutedNetR PKEOutput Unit × DeferredPKEState =>
@@ -824,7 +764,7 @@ private theorem deferred_to_ideal_step (E : WordPKEScheme) (κ : ℕ) {C : Finse
         (Machine.closeEval_sample _).symm.trans (deferred_to_ideal_party_step E κ C i x d).symm
       simp only [fpkeNetOracle_inl_mem _ _ hi, hStep, PMF.map_bind, PMF.bind_map,
         ProbOracleComp.runWith_pure, PMF.pure_map, PMF.map_comp, Function.comp_def]
-      refine pmf_map_congr_on_support _ _ _ fun ⟨r, t⟩ ht => ?_
+      refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun ⟨r, t⟩ ht => ?_
       simp only [deferredToIdeal, hkeys i x r t ht]
     · refine (congrArg (PMF.map (fun p : RoutedNetR PKEOutput Unit × DeferredPKEState =>
           (p.1, deferredToIdeal E κ p.2)))

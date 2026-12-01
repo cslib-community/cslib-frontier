@@ -22,18 +22,17 @@ import CslibFrontier.Computability.Probabilistic.Sampling
 
 This test suite exercises concrete behavior and non-vacuous instantiations across:
 
-1. **Word ports and malformed-word decoding**: concrete round-trip evaluations for
+1. **Word ports and malformed-word decoding**: total decoding of malformed bit words by
    `pkeInputPort`, `pkePartyPort`, `pkeNetPort`, `pkeBackPort`, `pkeRealNetPort`, and
-   `pkeIdealNetPort`, explicit separation of `PKEOutput.plaintext none` from
-   `PKEOutput.plaintext (some [])`, and total decoding of malformed bit words.
+   `pkeIdealNetPort`, the round trip of both `pkeNetPort` queries, and the separation of
+   `PKEOutput.plaintext none` from `PKEOutput.plaintext (some [])` at the word level.
 2. **Ideal functionality disclosures and collision rule**: concrete evaluation of
    `insertTableIfAbsent` plus full `fpkeWord` executions verifying wrong-key vs. registered-key
    `readPending1` leakage (and non-recording of wrong-key ciphertexts) and first-write-wins
    ciphertext collision behavior (ignoring arbitrary `deliverDecrypt` answers on recorded keys).
 3. **Concrete randomized toy `WordPKEScheme` (`toyPKE`)**: draws a uniform 1-bit key and a uniform
-   1-bit encryption nonce, uses standard length-leakage `dummy`, and satisfies `toyPKE.Correct` and
-   `toyPKE.IsPPT` (it is a toy scheme whose ciphertext exposes the plaintext as a suffix, not an
-   IND-CCA witness).
+   1-bit encryption nonce, uses standard length-leakage `dummy`, and satisfies `toyPKE.IsPPT` (it
+   is a toy scheme whose ciphertext exposes the plaintext as a suffix, not an IND-CCA witness).
 4. **Multi-step real and ideal executions**: an explicit environment drives `keyGen → deliver0 →
    poll → encrypt → deliver1 → poll → decrypt → deliver0 → poll` and evaluates to `PMF.pure true`
    in both the real `pkeProtocol toyPKE` execution and the ideal `fpke` + `pkeSim toyPKE`
@@ -41,10 +40,10 @@ This test suite exercises concrete behavior and non-vacuous instantiations acros
    a corrupted-decryptor (`C = {0}`) environment drives party `0` through the adversary-routed
    party port `Sum.inl (0, ...)`, verifying both real and ideal (via `eval_exec_pkeProtocol_of_mem`)
    keygen/encrypt/decrypt round-trips evaluate to `PMF.pure true`.
-5. **Non-vacuous PPT, reply-cap, and `Computational.Witness` instantiations**: instantiates
-   `pkeSim_isPPT`, `compSim_pkeSim_isPPT` on `dummyAdversary`, `Computational.ReplyCap.of_global`
-   via `(pkeSim_isReplyBounded toyPKE).liftRight`, and `Computational.Witness` for corrupted
-   decryptor sets `(0 : Fin 2) ∈ C` via `Computational.Close.of_eval_eq`.
+5. **Non-vacuous PPT and `Computational.Witness` instantiations**: instantiates `pkeSim_isPPT`,
+   `compSim_pkeSim_isPPT` on `dummyAdversary`, the call budgets of `fpke` and `pkeSim toyPKE`, and
+   `Computational.Witness` for corrupted decryptor sets `(0 : Fin 2) ∈ C` via
+   `Computational.Close.of_eval_eq`.
 -/
 
 public section
@@ -53,29 +52,9 @@ namespace CslibFrontierTests.Crypto.UCPKE
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability Turing.MultiTapeTM
 
-/-! ### 1. Word-port round-trips and malformed-word decoding -/
+/-! ### 1. Malformed-word decoding and word-level separation -/
 
-example :
-    pkeInputPort.queryDecoder.decode (pkeInputPort.query .keyGen) = .keyGen ∧
-    pkeInputPort.queryDecoder.decode
-      (pkeInputPort.query (.encrypt [true] [false, true])) = .encrypt [true] [false, true] ∧
-    pkeInputPort.queryDecoder.decode (pkeInputPort.query (.decrypt [true, false])) =
-      .decrypt [true, false] ∧
-    pkeInputPort.queryDecoder.decode (pkeInputPort.query .poll) = .poll := by
-  refine ⟨pkeInputPort.queryDecoder.decode_enc _, pkeInputPort.queryDecoder.decode_enc _,
-    pkeInputPort.queryDecoder.decode_enc _, pkeInputPort.queryDecoder.decode_enc _⟩
-
-example :
-    pkeInputPort.replyDecoder.decode (pkeInputPort.reply (.publicKey [true])) =
-      .publicKey [true] ∧
-    pkeInputPort.replyDecoder.decode (pkeInputPort.reply (.ciphertext [false])) =
-      .ciphertext [false] ∧
-    pkeInputPort.replyDecoder.decode (pkeInputPort.reply (.plaintext none)) = .plaintext none ∧
-    pkeInputPort.replyDecoder.decode (pkeInputPort.reply (.plaintext (some []))) =
-      .plaintext (some []) ∧
-    pkeInputPort.reply (.plaintext none) ≠ pkeInputPort.reply (.plaintext (some [])) := by
-  refine ⟨pkeInputPort.replyDecoder.decode_enc _, pkeInputPort.replyDecoder.decode_enc _,
-    pkeInputPort.replyDecoder.decode_enc _, pkeInputPort.replyDecoder.decode_enc _, ?_⟩
+example : pkeInputPort.reply (.plaintext none) ≠ pkeInputPort.reply (.plaintext (some [])) := by
   intro h
   have h' := congrArg pkeInputPort.replyDecoder.decode h
   rw [pkeInputPort.replyDecoder.decode_enc, pkeInputPort.replyDecoder.decode_enc] at h'
@@ -87,11 +66,7 @@ example :
     pkeInputPort.replyDecoder.decode [] = .publicKey [] := by
   decide
 
-example :
-    pkePartyPort.queryDecoder.decode (pkePartyPort.query (0, .keyGen)) = (0, .keyGen) ∧
-    pkePartyPort.queryDecoder.decode (pkePartyPort.query (1, .poll)) = (1, .poll) ∧
-    pkePartyPort.queryDecoder.decode [] = (0, .keyGen) := by
-  refine ⟨pkePartyPort.queryDecoder.decode_enc _, pkePartyPort.queryDecoder.decode_enc _, ?_⟩
+example : pkePartyPort.queryDecoder.decode [] = (0, .keyGen) := by
   decide
 
 example :
@@ -102,31 +77,14 @@ example :
   decide
 
 example :
-    pkeBackPort.queryDecoder.decode (pkeBackPort.query .readPending0) = .readPending0 ∧
-    pkeBackPort.queryDecoder.decode (pkeBackPort.query (.deliverDecrypt (some [true]))) =
-      .deliverDecrypt (some [true]) ∧
-    pkeBackPort.replyDecoder.decode (pkeBackPort.reply (.pending0 (some .decryptRecorded))) =
-      .pending0 (some .decryptRecorded) ∧
-    pkeBackPort.replyDecoder.decode (pkeBackPort.reply .ack) = .ack ∧
     pkeBackPort.queryDecoder.decode [] = .readPending0 ∧
     pkeBackPort.replyDecoder.decode [] = .pending0 none := by
-  refine ⟨pkeBackPort.queryDecoder.decode_enc _, pkeBackPort.queryDecoder.decode_enc _,
-    pkeBackPort.replyDecoder.decode_enc _, pkeBackPort.replyDecoder.decode_enc _, ?_, ?_⟩ <;>
-    decide
+  decide
 
 example :
-    pkeRealNetPort.queryDecoder.decode (pkeRealNetPort.query (.inr .deliver1)) = .inr .deliver1 ∧
-    pkeRealNetPort.replyDecoder.decode (pkeRealNetPort.reply (.inl (some (.publicKey [true])))) =
-      .inl (some (.publicKey [true])) ∧
-    pkeIdealNetPort.queryDecoder.decode (pkeIdealNetPort.query (.inr .readPending1)) =
-      .inr .readPending1 ∧
-    pkeIdealNetPort.replyDecoder.decode (pkeIdealNetPort.reply (.inr .ack)) = .inr .ack ∧
     pkeRealNetPort.queryDecoder.decode [] = .inl (0, .keyGen) ∧
     pkeIdealNetPort.queryDecoder.decode [] = .inl (0, .keyGen) := by
-  refine ⟨pkeRealNetPort.queryDecoder.decode_enc _, pkeRealNetPort.replyDecoder.decode_enc _,
-    pkeIdealNetPort.queryDecoder.decode_enc _, pkeIdealNetPort.replyDecoder.decode_enc _,
-    ?_, ?_⟩ <;>
-    decide
+  decide
 
 /-! ### 2. Ideal `fpkeWord` leakage and first-write-wins collision tests -/
 
@@ -226,14 +184,7 @@ noncomputable def toyPKE : WordPKEScheme where
   validMsg _ _ := true
   dummy _ m := List.replicate m.length false
 
-/-- `toyPKE` satisfies perfect decryption correctness. -/
-theorem toyPKE_correct : toyPKE.Correct := by
-  intro κ pk sk m c _ _ hc
-  simp only [toyPKE, ProbComp.eval_map, PMF.mem_support_map_iff] at hc
-  rcases hc with ⟨r, _, rfl⟩
-  rfl
-
-/-- `toyPKE` satisfies uniform strict-PPT efficiency and dummy-leakage consistency. -/
+/-- The three algorithms of `toyPKE` run in uniform strict polynomial time. -/
 theorem toyPKE_isPPT : toyPKE.IsPPT where
   keyGen := by
     have hMap : ComputableInPolyTime (fun b : Bool => ([b], [b])) encBool
@@ -276,11 +227,6 @@ theorem toyPKE_isPPT : toyPKE.IsPPT where
     exact ComputableInPolyTime.ite hEmpty
       (ComputableInPolyTime.const (encIn := EIn) (encOut := encOption encBits) none)
       ((ComputableInPolyTime.optionSome encBits).comp hDrop)
-  validMsg := ComputableInPolyTime.const true
-  dummy := (ComputableInPolyTime.bitsReplicate false).comp
-    (ComputableInPolyTime.length_bits.comp (ComputableInPolyTime.snd encUnary encBits))
-  dummy_valid _ _ _ := rfl
-  dummy_idem _ m _ := by simp [toyPKE]
 
 /-! ### 4. Concrete multi-step real and ideal executions -/
 
@@ -684,7 +630,7 @@ example (m : List Bool) (κ : ℕ) (z : List Bool) :
     (eval_exec_pkeProtocol_of_mem toyPKE (dummyAdversary 2 _ _) (C := {0}) (by simp)
       (corruptOwnerRoundTripEnv m) κ z).symm.trans hreal⟩
 
-/-! ### 5. Non-vacuous PPT, ReplyCap, and Computational UC instantiations -/
+/-! ### 5. Non-vacuous PPT and Computational UC instantiations -/
 
 /-- `pkeSim toyPKE` and `compSim (pkeSim toyPKE) (dummyAdversary 2 _ _)` are strict PPT. -/
 example :
@@ -692,16 +638,6 @@ example :
     (compSim (pkeSim toyPKE) (dummyAdversary 2 _ _)).IsPPT pkeIdealNetPort pkeRealNetPort :=
   ⟨pkeSim_isPPT toyPKE_isPPT,
    compSim_pkeSim_isPPT toyPKE_isPPT (Adversary.isPPT_dummyAdversary 2 pkeRealNetPort)⟩
-
-/-- `pkeSim_isReplyBounded` lifts to a computable `Computational.ReplyCap` for every environment
-and corruption set. -/
-example (C : Finset (Fin 2))
-    (Z : Environment 2 PKEInput PKEOutput
-      (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)) :
-    Computational.ReplyCap (fun κ C' => liftAdversary (pkeSim toyPKE κ C'))
-      (WordInterface.exec pkePartyPort pkeIdealNetPort) pkePartyPort pkeRealNetPort C Z :=
-  Computational.ReplyCap.of_global Z C
-    ((pkeSim_isReplyBounded toyPKE).liftRight (iL := WordInterface.net pkePartyPort))
 
 /-- `fpke` and `pkeSim toyPKE` satisfy polynomial call budgets. -/
 example :

@@ -74,8 +74,8 @@ validity `validMsg` and leakage function `dummy`. Static corruptions (`0 ∈ C`)
   public-key encryption functionality and its bit-string specialization.
 * `Cslib.Crypto.Protocols.UC.pkeInputPort`, `Cslib.Crypto.Protocols.UC.pkePartyPort`,
   `Cslib.Crypto.Protocols.UC.pkeNetPort`, `Cslib.Crypto.Protocols.UC.pkeRealNetPort`,
-  `Cslib.Crypto.Protocols.UC.pkeBackPort`, `Cslib.Crypto.Protocols.UC.pkeIdealNetPort`,
-  `Cslib.Crypto.Protocols.UC.pkeExecWire`: total binary word ports and execution wire.
+  `Cslib.Crypto.Protocols.UC.pkeBackPort`, `Cslib.Crypto.Protocols.UC.pkeIdealNetPort`: total
+  binary word ports.
 
 ## Main results
 
@@ -84,7 +84,6 @@ validity `validMsg` and leakage function `dummy`. Static corruptions (`0 ∈ C`)
   properties of `insertTableIfAbsent`.
 * `Cslib.Crypto.Protocols.UC.fpke_isBounded`, `Cslib.Crypto.Protocols.UC.fpke_polyBounded`: zero
   oracle call budget for `fpke`.
-* `Cslib.Crypto.Protocols.UC.computable_pkePartyIndex`: polynomial-time party index extraction.
 
 ## References
 
@@ -308,28 +307,6 @@ theorem fpke_polyBounded (validMsg : ℕ → List Bool → Bool) (dummy : ℕ �
 
 /-! ### Total `WordPort` codecs -/
 
-/-- Equivalence presenting `PKEInput` as a sum of standard encoded types. -/
-def pkeInputEquiv : PKEInput ≃ Unit ⊕ (List Bool × List Bool) ⊕ List Bool ⊕ Unit where
-  toFun
-    | .keyGen => .inl () | .encrypt pk m => .inr (.inl (pk, m))
-    | .decrypt c => .inr (.inr (.inl c)) | .poll => .inr (.inr (.inr ()))
-  invFun
-    | .inl () => .keyGen | .inr (.inl (pk, m)) => .encrypt pk m
-    | .inr (.inr (.inl c)) => .decrypt c | .inr (.inr (.inr ())) => .poll
-  left_inv x := by cases x <;> rfl
-  right_inv x := by rcases x with ⟨⟩ | ⟨_, _⟩ | _ | ⟨⟩ <;> rfl
-
-/-- Equivalence presenting `PKEOutput` as a sum of standard encoded types. -/
-def pkeOutputEquiv : PKEOutput ≃ List Bool ⊕ List Bool ⊕ Option (List Bool) where
-  toFun
-    | .publicKey pk => .inl pk | .ciphertext c => .inr (.inl c)
-    | .plaintext m? => .inr (.inr m?)
-  invFun
-    | .inl pk => .publicKey pk | .inr (.inl c) => .ciphertext c
-    | .inr (.inr m?) => .plaintext m?
-  left_inv x := by cases x <;> rfl
-  right_inv x := by rcases x with _ | _ | _ <;> rfl
-
 /-- Equivalence presenting `PKENetQ` as `Bool`. -/
 def pkeNetQEquiv : PKENetQ ≃ Bool where
   toFun | .deliver0 => false | .deliver1 => true
@@ -366,21 +343,42 @@ def pkeBackREquiv : PKEBackR ≃ Option PKEBackPending0 ⊕ Option (List Bool ×
   left_inv x := by cases x <;> rfl
   right_inv x := by rcases x with _ | _ | ⟨⟩ <;> rfl
 
-/-- Total binary word port for individual `PKEInput` / `PKEOutput` messages. -/
+/-- Total binary word port for individual `PKEInput` / `PKEOutput` messages. An input is coded as
+a value of `Unit ⊕ (List Bool × List Bool) ⊕ List Bool ⊕ Unit` (key generation, encryption,
+decryption, poll) and an output as a value of `List Bool ⊕ List Bool ⊕ Option (List Bool)` (public
+key, ciphertext, plaintext). -/
 def pkeInputPort : WordPort PKEInput PKEOutput :=
+  let inputEquiv : PKEInput ≃ Unit ⊕ (List Bool × List Bool) ⊕ List Bool ⊕ Unit :=
+    { toFun := fun
+        | .keyGen => .inl () | .encrypt pk m => .inr (.inl (pk, m))
+        | .decrypt c => .inr (.inr (.inl c)) | .poll => .inr (.inr (.inr ()))
+      invFun := fun
+        | .inl () => .keyGen | .inr (.inl (pk, m)) => .encrypt pk m
+        | .inr (.inr (.inl c)) => .decrypt c | .inr (.inr (.inr ())) => .poll
+      left_inv := fun x => by cases x <;> rfl
+      right_inv := fun x => by rcases x with ⟨⟩ | ⟨_, _⟩ | _ | ⟨⟩ <;> rfl }
+  let outputEquiv : PKEOutput ≃ List Bool ⊕ List Bool ⊕ Option (List Bool) :=
+    { toFun := fun
+        | .publicKey pk => .inl pk | .ciphertext c => .inr (.inl c)
+        | .plaintext m? => .inr (.inr m?)
+      invFun := fun
+        | .inl pk => .publicKey pk | .inr (.inl c) => .ciphertext c
+        | .inr (.inr m?) => .plaintext m?
+      left_inv := fun x => by cases x <;> rfl
+      right_inv := fun x => by rcases x with _ | _ | _ <;> rfl }
   let encIn := encSum encUnit (encSum (encPair encBits encBits) (encSum encBits encUnit))
   let decIn := Decoder.sum Decoder.unit
     (Decoder.sum (Decoder.pair Decoder.bits Decoder.bits)
       (Decoder.sum Decoder.bits Decoder.unit))
   let encOut := encSum encBits (encSum encBits (encOption encBits))
   let decOut := Decoder.sum Decoder.bits (Decoder.sum Decoder.bits (Decoder.option Decoder.bits))
-  { query := pkeInputEquiv.toEmbedding.trans encIn
-    queryDecoder := decIn.mapEquiv pkeInputEquiv
-    reply := pkeOutputEquiv.toEmbedding.trans encOut
-    replyDecoder := decOut.mapEquiv pkeOutputEquiv }
+  { query := inputEquiv.toEmbedding.trans encIn
+    queryDecoder := decIn.mapEquiv inputEquiv
+    reply := outputEquiv.toEmbedding.trans encOut
+    replyDecoder := decOut.mapEquiv outputEquiv }
 
 /-- Total binary word port for two-party `PKEInput` / `Option PKEOutput` party ports. -/
-def pkePartyPort : WordPort (Fin 2 × PKEInput) (Option PKEOutput) :=
+abbrev pkePartyPort : WordPort (Fin 2 × PKEInput) (Option PKEOutput) :=
   WordPort.party pkeInputPort
 
 /-- Total binary word port for `pkeProtocol`'s delivery-scheduling network queries. -/
@@ -414,18 +412,5 @@ def pkeBackPort : WordPort PKEBackQ PKEBackR :=
 /-- Routed ideal network word port combining corrupted party inputs and `fpke` backdoor queries. -/
 def pkeIdealNetPort : WordPort (RoutedNetQ 2 PKEInput PKEBackQ) (RoutedNetR PKEOutput PKEBackR) :=
   WordPort.sum pkePartyPort pkeBackPort
-
-/-- Word execution interface for environments interacting with `pkeProtocol` and its dummy
-adversary. -/
-def pkeExecWire : WordInterface (execSpec 2 PKEInput PKEOutput
-    (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)) :=
-  WordInterface.exec pkePartyPort pkeRealNetPort
-
-/-- `pkePartyPort` exposes the decoded party index in polynomial time (for
-`Computational.innerTester_ppt_of_cuts`). -/
-theorem computable_pkePartyIndex :
-    ComputableInPolyTime (fun w => (pkePartyPort.queryDecoder.decode w).1)
-      encBits (encFinite (Fin 2)) :=
-  WordPort.computable_partyIndex (n := 2) pkeInputPort
 
 end Cslib.Crypto.Protocols.UC
