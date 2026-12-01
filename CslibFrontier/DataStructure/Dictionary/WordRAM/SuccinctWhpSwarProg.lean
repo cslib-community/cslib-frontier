@@ -745,12 +745,11 @@ theorem realizes_wordInsertAtGen :
     rcases d with ⟨⟨⟨W, j⟩, v⟩, word⟩
     obtain ⟨m, hj, hmW, hv, hword⟩ := h
     have hsh : j * W < w := (Nat.mul_le_mul_right _ (hj.trans (Nat.le_succ m))).trans_lt hmW
-    dsimp only
-    first
-    | exact Nat.one_shiftLeft _ ▸ Nat.two_pow_pos _
-    | fits
-    | (simp only [Nat.one_shiftLeft]
-       exact (wordInsertAt_lt hj hv hword).trans (Nat.pow_lt_pow_right (by decide) hmW))
+    simp only [Fits, Nat.one_shiftLeft]
+  · exact hsh.trans Nat.lt_two_pow_self
+  · exact Nat.two_pow_pos _
+  · exact Nat.pow_lt_pow_right (by decide) hsh
+  · exact (wordInsertAt_lt hj hv hword).trans (Nat.pow_lt_pow_right (by decide) hmW)
 
 /-- Parameter-free `wordDeleteAt` (`d = ((W, j), word)`). -/
 @[expose] def wordDeleteAtGenProg : (ℕ × ℕ) × ℕ → Memory.Prog ℕ

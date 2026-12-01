@@ -329,8 +329,7 @@ private theorem realizesBounded_initTableStepGen :
   · refine ⟨w₀, b, b', k, hc_lt, rfl, hidx, hfr, ?_,
         clmulTab_prev_limb (w := w) (tBase := ReducedKWise.tabBase hashBase w₀ b b' k) hidx hentry⟩
     change (s.mem _ &&& ((1 <<< _) - 1)) < _
-    dsimp only [hpMaskP_mk, hpTwoC_mk]
-    fits
+    rw [Nat.shiftLeft_eq, one_mul]; exact and_two_pow_sub_one_lt _ _
 
 private theorem initTableGenProg_aux {w w₀ b b' k hashBase : ℕ} {s₀ : Memory.State}
     (hc_lt : 2 * rChunk w₀ b b' < w)
