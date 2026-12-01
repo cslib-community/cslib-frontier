@@ -403,7 +403,8 @@ theorem exists_numericalGenusZero_glueMarkerEdges {G : Graph} (r : RotationSyste
 source summands and indices, with precisely the two right marker darts omitted. Rotation
 successors at interior vertices stay in their original summands. At the retained marker the
 left tail precedes the right tail, with the block order reversed at the other end. -/
-theorem exists_numericalGenusZero_glueDisjointMarkerEdges {G H : Graph} (r : RotationSystem G)
+private theorem exists_numericalGenusZero_glueDisjointMarkerEdges {G H : Graph}
+    (r : RotationSystem G)
     (s : RotationSystem H) (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
     (hH : ∀ v ∈ H.incidenceVertices, v ∈ H.vertices)
     (hr : r.NumericalGenusZero) (hs : s.NumericalGenusZero)
