@@ -6,14 +6,14 @@ Authors: Christian Reitwiessner
 
 module
 
-public import CslibFrontier.Crypto.Multiparty.Tetrahedral
-import CslibFrontier.Crypto.Multiparty.TetrahedralChosen
+public import CslibFrontier.Crypto.Protocols.OT.Tetrahedral
+import CslibFrontier.Crypto.Protocols.OT.TetrahedralChosen
 import CslibFrontier.Crypto.Protocols.OT.CorrelatedBound.DealClient
 import CslibFrontier.Probability.PMF.Uniform
 
 /-! # Exact regression examples for tetrahedral oblivious transfer -/
 
-open Cslib.Crypto.Tetrahedral
+open Cslib.Crypto.Protocols.OT.Tetrahedral
 open Cslib.Probability.PMF (uniformOfFintype)
 
 -- Figure 4: shuffle 1230, message Y, Alice 01, Bob receives the second bit 1.
@@ -26,7 +26,7 @@ example : bobView 10 = bobView 14 ∧ senderOutput 10 ≠ senderOutput 14 := by
 
 -- Chosen input 10, choice 1, and the actual Figure 4 shuffle: Bob recovers 0.
 example : choiceOffset 9 true = false ∧
-    chosenMasks 9 (true, false) false = (true, true) ∧
+    chosenMasks (senderOutput 9) (true, false) false = (true, true) ∧
     chosenOutput 9 (true, false) true = false := by decide
 
 -- The finite table enumerates the same ordered deal as the library's PMF API.

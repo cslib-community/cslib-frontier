@@ -27,7 +27,8 @@ The checked client identifies this input law with
 The public message is deterministic. The views record every local input, message and
 output. Probability is count divided by 24. These counts establish the finite
 correctness and privacy identities for a single forward table experiment.
-The typed `beaverOTProtocol_private` uses a different construction with local random bits.
+The typed protocol realization of Theorem 4.1 is tracked in
+[#2529](https://github.com/cslib-community/cslib-frontier/issues/2529).
 
 ## Main definitions
 
@@ -46,7 +47,7 @@ The typed `beaverOTProtocol_private` uses a different construction with local ra
 
 public section
 
-namespace Cslib.Crypto.Tetrahedral
+namespace Cslib.Crypto.Protocols.OT.Tetrahedral
 
 /-- The 24 possible full shuffles, in lexicographic order (Figure 5). -/
 @[expose] def shuffle (k : Fin 24) : Fin 4 → Fin 4 :=
@@ -176,4 +177,4 @@ theorem bob_privacy : ∀ (v : BobView) (b : Bool),
       otSelect (senderOutput k) (!(receiverOutput k).1) = b).card
       = (Finset.univ.filter fun k => bobView k = v).card := by decide
 
-end Cslib.Crypto.Tetrahedral
+end Cslib.Crypto.Protocols.OT.Tetrahedral
