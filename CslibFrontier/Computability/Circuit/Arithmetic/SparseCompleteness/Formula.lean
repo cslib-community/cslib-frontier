@@ -84,26 +84,26 @@ of a variable its occurrences, in some order. -/
 noncomputable abbrev vnum : V ≃ Fin Φ.toSpec.n := Fintype.equivFin V
 
 /-- The numbering of the clauses. -/
-noncomputable abbrev cnum : K ≃ Fin Φ.toSpec.k := Fintype.equivFin K
+private noncomputable abbrev cnum : K ≃ Fin Φ.toSpec.k := Fintype.equivFin K
 
 /-- The occurrences of the spec are those of the formula. -/
 @[expose] noncomputable def occEquiv : Φ.toSpec.Occ ≃ Φ.Occ :=
   (Equiv.sigmaCongrRight fun x => (Fintype.equivFin (Φ.Fibre x)).symm).trans
     (Equiv.sigmaFiberEquiv fun o => Fintype.equivFin V (Φ.varOf o))
 
-theorem item_eq (p : Φ.toSpec.Occ) : Φ.toSpec.item p.1 p.2 = Φ.kindOf (Φ.occEquiv p) :=
+private theorem item_eq (p : Φ.toSpec.Occ) : Φ.toSpec.item p.1 p.2 = Φ.kindOf (Φ.occEquiv p) :=
   rfl
 
-theorem fst_eq (p : Φ.toSpec.Occ) : p.1 = Φ.vnum (Φ.varOf (Φ.occEquiv p)) := by
+private theorem fst_eq (p : Φ.toSpec.Occ) : p.1 = Φ.vnum (Φ.varOf (Φ.occEquiv p)) := by
   exact (((Equiv.sigmaCongrRight fun x : Fin (Fintype.card V) =>
     (Fintype.equivFin (Φ.Fibre x)).symm) p).snd.property).symm
 
-theorem kindOf_inl (c : K) (l : {l // l ∈ Φ.clause c}) :
+private theorem kindOf_inl (c : K) (l : {l // l ∈ Φ.clause c}) :
     Φ.kindOf (.inl ⟨c, l⟩) = .gap (Φ.cnum c) l.val.snd :=
   rfl
 
 omit [Fintype V] in
-theorem kindOf_inr (j : Fin Φ.L) : Φ.kindOf (.inr j) = .weight j :=
+private theorem kindOf_inr (j : Fin Φ.L) : Φ.kindOf (.inr j) = .weight j :=
   rfl
 
 /-- Counting the true literals of a clause through the occurrences. -/

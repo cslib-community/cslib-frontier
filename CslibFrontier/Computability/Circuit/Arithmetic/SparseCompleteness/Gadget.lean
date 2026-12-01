@@ -121,7 +121,7 @@ namespace PV
 instance (m : ℕ) : Fintype (PV m) := Fintype.ofEquiv _ (equiv m).symm
 
 /-- A path with `m` items has `3 m + 3` vertices. -/
-theorem card (m : ℕ) : Fintype.card (PV m) = 3 * m + 3 := by
+private theorem card (m : ℕ) : Fintype.card (PV m) = 3 * m + 3 := by
   rw [Fintype.card_congr (equiv m)]
   simp only [Fintype.card_sum, Fintype.card_unit, Fintype.card_fin]
   omega
@@ -279,7 +279,7 @@ replaced by `u → c → v`. A weight item is an ordinary edge. Connector `x` jo
 variable {z : Fin S.n → Bool}
 
 /-- Under a satisfying assignment, each clause has only one occurrence whose literal holds. -/
-theorem trueIn_unique (hz : S.Sat z) {c : Fin S.k} {o o' : S.Occ} (h : S.TrueIn z c o)
+private theorem trueIn_unique (hz : S.Sat z) {c : Fin S.k} {o o' : S.Occ} (h : S.TrueIn z c o)
     (h' : S.TrueIn z c o') : o = o' := by
   obtain ⟨a, ha⟩ := Finset.card_eq_one.1 (hz c)
   have h1 : o ∈ univ.filter (S.TrueIn z c) := by simpa using h
@@ -292,7 +292,7 @@ private theorem choose_eq (hz : S.Sat z) {c : Fin S.k} {o : S.Occ} (h : S.TrueIn
   trueIn_unique hz (⟨o, h⟩ : ∃ o, S.TrueIn z c o).choose_spec h
 
 /-- The successor of a clause is the `v` end of its true occurrence. -/
-theorem next_clause (hz : S.Sat z) {c : Fin S.k} {x : Fin S.n} {t : Fin (S.items x)}
+private theorem next_clause (hz : S.Sat z) {c : Fin S.k} {x : Fin S.n} {t : Fin (S.items x)}
     (h : S.TrueIn z c ⟨x, t⟩) :
     next z (.clause c) = .path x (if z x then .right t else .left t) := by
   classical
@@ -302,7 +302,7 @@ theorem next_clause (hz : S.Sat z) {c : Fin S.k} {x : Fin S.n} {t : Fin (S.items
   rw [dite_eq_left_of_eq_true (eq_true he), hc]
 
 /-- The predecessor of a clause is the `u` end of its true occurrence. -/
-theorem prev_clause (hz : S.Sat z) {c : Fin S.k} {x : Fin S.n} {t : Fin (S.items x)}
+private theorem prev_clause (hz : S.Sat z) {c : Fin S.k} {x : Fin S.n} {t : Fin (S.items x)}
     (h : S.TrueIn z c ⟨x, t⟩) :
     prev z (.clause c) = .path x (if z x then .left t else .right t) := by
   classical
@@ -401,12 +401,12 @@ theorem next_prev (hz : S.Sat z) (w : S.Vtx) : next z (prev z w) = w := by
   rfl
 
 /-- Under a satisfying assignment every clause has an occurrence whose literal holds. -/
-theorem exists_trueIn (hz : S.Sat z) (c : Fin S.k) : ∃ o, S.TrueIn z c o := by
+private theorem exists_trueIn (hz : S.Sat z) (c : Fin S.k) : ∃ o, S.TrueIn z c o := by
   obtain ⟨a, ha⟩ := Finset.card_eq_one.1 (hz c)
   exact ⟨a, by simpa using (Finset.ext_iff.1 ha a).2 (Finset.mem_singleton_self a)⟩
 
 /-- The `u` end of a true occurrence leads to its clause. -/
-theorem next_u {c : Fin S.k} {x : Fin S.n} {t : Fin (S.items x)} (h : S.TrueIn z c ⟨x, t⟩) :
+private theorem next_u {c : Fin S.k} {x : Fin S.n} {t : Fin (S.items x)} (h : S.TrueIn z c ⟨x, t⟩) :
     next z (.path x (if z x then .left t else .right t)) = .clause c := by
   have hi : S.item x t = .gap c (z x) := h
   cases hx : z x <;> simp [next, hx, show S.item x t = .gap c (z x) from hi]
@@ -562,25 +562,27 @@ abbrev PV.lnb {m : ℕ} (t : Fin (m + 1)) : PV m := Fin.cases .start (fun s => .
 /-- The right neighbour of an inner vertex. -/
 abbrev PV.rnb {m : ℕ} (t : Fin (m + 1)) : PV m := Fin.lastCases .stop (fun s => .left s) t
 
-theorem PV.lnb_cases {m : ℕ} (t : Fin (m + 1)) : PV.lnb t = .start ∨ ∃ s, PV.lnb t = .right s := by
+private theorem PV.lnb_cases {m : ℕ} (t : Fin (m + 1)) :
+    PV.lnb t = .start ∨ ∃ s, PV.lnb t = .right s := by
   induction t using Fin.cases <;> simp
 
-theorem PV.rnb_cases {m : ℕ} (t : Fin (m + 1)) : PV.rnb t = .stop ∨ ∃ s, PV.rnb t = .left s := by
+private theorem PV.rnb_cases {m : ℕ} (t : Fin (m + 1)) :
+    PV.rnb t = .stop ∨ ∃ s, PV.rnb t = .left s := by
   induction t using Fin.lastCases <;> simp
 
-theorem PV.lnb_ne_rnb {m : ℕ} (t : Fin (m + 1)) : PV.lnb t ≠ PV.rnb t := by
+private theorem PV.lnb_ne_rnb {m : ℕ} (t : Fin (m + 1)) : PV.lnb t ≠ PV.rnb t := by
   intro h
   rcases PV.lnb_cases t with h1 | ⟨s, h1⟩ <;> rcases PV.rnb_cases t with h2 | ⟨s', h2⟩ <;>
     rw [h1, h2] at h <;> cases h
 
-
-@[simp] theorem PV.lnb_zero {m : ℕ} : PV.lnb (0 : Fin (m + 1)) = .start := rfl
-@[simp] theorem PV.lnb_succ {m : ℕ} (t : Fin m) : PV.lnb t.succ = .right t := by simp [PV.lnb]
-theorem PV.rnb_last {m : ℕ} : PV.rnb (Fin.last m) = .stop := by simp [PV.rnb]
-theorem PV.rnb_castSucc {m : ℕ} (t : Fin m) : PV.rnb t.castSucc = .left t := by
+@[simp] private theorem PV.lnb_zero {m : ℕ} : PV.lnb (0 : Fin (m + 1)) = .start := rfl
+@[simp] private theorem PV.lnb_succ {m : ℕ} (t : Fin m) : PV.lnb t.succ = .right t := by
+  simp [PV.lnb]
+private theorem PV.rnb_last {m : ℕ} : PV.rnb (Fin.last m) = .stop := by simp [PV.rnb]
+private theorem PV.rnb_castSucc {m : ℕ} (t : Fin m) : PV.rnb t.castSucc = .left t := by
   simp [PV.rnb]
 
-theorem path_inj {x : Fin S.n} {a b : PV (S.items x)} (h : Vtx.path x a = Vtx.path x b) :
+private theorem path_inj {x : Fin S.n} {a b : PV (S.items x)} (h : Vtx.path x a = Vtx.path x b) :
     a = b := by
   cases h
   rfl
@@ -615,29 +617,7 @@ private theorem no_two (x : Fin S.n) (a : S.Vtx) : σ (σ a) ≠ a := by
     · rw [← h1] at h; cases h
 
 omit hσ in
-/-- The graph has no loops. -/
-private theorem ne_of_adj {a b : S.Vtx} (h : Adj a b) : a ≠ b := by
-  rintro rfl
-  rcases a with ⟨x, v⟩ | c | x
-  · rcases v with _ | t | t | t | _
-    · simp [Adj] at h
-    · simp only [Adj] at h
-      rcases h with ⟨s, rfl, h⟩ | ⟨-, h⟩ | ⟨s, rfl, h⟩ | ⟨-, h⟩ <;> cases h
-    · simp only [Adj] at h
-      rcases h with h | h
-      · cases h
-      · rcases hi : S.item x t with ⟨c, _ | _⟩ | j <;> simp [hi] at h
-    · simp only [Adj] at h
-      rcases h with h | h
-      · cases h
-      · rcases hi : S.item x t with ⟨c, _ | _⟩ | j <;> simp [hi] at h
-    · simp [Adj] at h
-  · obtain ⟨o, p, -, h⟩ := h
-    cases h
-  · simp [Adj] at h
-
-omit hσ in
-theorem adj_inner_iff {x : Fin S.n} {t : Fin (S.items x + 1)} {b : S.Vtx} :
+private theorem adj_inner_iff {x : Fin S.n} {t : Fin (S.items x + 1)} {b : S.Vtx} :
     Adj (.path x (.inner t)) b ↔ b = .path x (PV.lnb t) ∨ b = .path x (PV.rnb t) := by
   simp only [Adj]
   constructor
@@ -648,7 +628,7 @@ theorem adj_inner_iff {x : Fin S.n} {t : Fin (S.items x + 1)} {b : S.Vtx} :
 
 omit hσ in
 /-- The arcs into an inner vertex come from its neighbours. -/
-theorem adj_to_inner {x : Fin S.n} {t : Fin (S.items x + 1)} {a : S.Vtx}
+private theorem adj_to_inner {x : Fin S.n} {t : Fin (S.items x + 1)} {a : S.Vtx}
     (h : Adj a (.path x (.inner t))) : a = .path x (PV.lnb t) ∨ a = .path x (PV.rnb t) := by
   rcases a with ⟨y, v⟩ | c | y
   · rcases v with _ | s | s | s | _
@@ -677,7 +657,7 @@ theorem adj_to_inner {x : Fin S.n} {t : Fin (S.items x + 1)} {a : S.Vtx}
 
 omit hσ in
 /-- The arcs into the left end of an item. -/
-theorem adj_to_left {x : Fin S.n} {t : Fin (S.items x)} {a : S.Vtx}
+private theorem adj_to_left {x : Fin S.n} {t : Fin (S.items x)} {a : S.Vtx}
     (h : Adj a (.path x (.left t))) :
     a = .path x (.inner t.castSucc) ∨ a = .path x (.right t) ∨
       ∃ c, S.item x t = .gap c false ∧ a = .clause c := by
@@ -715,7 +695,7 @@ theorem adj_to_left {x : Fin S.n} {t : Fin (S.items x)} {a : S.Vtx}
 
 omit hσ in
 /-- The arcs into the right end of an item. -/
-theorem adj_to_right {x : Fin S.n} {t : Fin (S.items x)} {a : S.Vtx}
+private theorem adj_to_right {x : Fin S.n} {t : Fin (S.items x)} {a : S.Vtx}
     (h : Adj a (.path x (.right t))) :
     a = .path x (.inner t.succ) ∨ a = .path x (.left t) ∨
       ∃ c, S.item x t = .gap c true ∧ a = .clause c := by
@@ -752,62 +732,8 @@ theorem adj_to_right {x : Fin S.n} {t : Fin (S.items x)} {a : S.Vtx}
     rcases h with h | h <;> cases h
 
 omit hσ in
-theorem adj_to_start {x : Fin S.n} {a : S.Vtx} (h : Adj a (.path x .start)) :
-    a = .path x (.inner 0) ∨ ∃ y, a = .conn y := by
-  rcases a with ⟨y, v⟩ | c | y
-  · rcases v with _ | s | s | s | _
-    · simp only [Adj] at h
-      rcases h with h | h <;> cases h
-    · rw [adj_inner_iff] at h
-      rcases h with h | h
-      · induction s using Fin.cases with
-        | zero => simp only [PV.lnb, Fin.cases_zero] at h; cases h; exact .inl rfl
-        | succ s => simp only [PV.lnb, Fin.cases_succ] at h; cases h
-      · rcases PV.rnb_cases s with h' | ⟨s', h'⟩ <;> rw [h'] at h <;> cases h
-    · simp only [Adj] at h
-      rcases h with h | h
-      · cases h
-      · rcases hi : S.item y s with ⟨c, _ | _⟩ | j <;> simp only [hi] at h <;> cases h
-    · simp only [Adj] at h
-      rcases h with h | h
-      · cases h
-      · rcases hi : S.item y s with ⟨c, _ | _⟩ | j <;> simp only [hi] at h <;> cases h
-    · simp only [Adj] at h
-      rcases h with h | h <;> cases h
-  · obtain ⟨o, p, -, h⟩ := h
-    cases p <;> cases h
-  · exact .inr ⟨y, rfl⟩
-
-omit hσ in
-theorem adj_to_stop {x : Fin S.n} {a : S.Vtx} (h : Adj a (.path x .stop)) :
-    a = .path x (.inner (Fin.last _)) ∨ ∃ y, a = .conn y := by
-  rcases a with ⟨y, v⟩ | c | y
-  · rcases v with _ | s | s | s | _
-    · simp only [Adj] at h
-      rcases h with h | h <;> cases h
-    · rw [adj_inner_iff] at h
-      rcases h with h | h
-      · rcases PV.lnb_cases s with h' | ⟨s', h'⟩ <;> rw [h'] at h <;> cases h
-      · induction s using Fin.lastCases with
-        | last => simp only [PV.rnb, Fin.lastCases_last] at h; cases h; exact .inl rfl
-        | cast s => simp only [PV.rnb, Fin.lastCases_castSucc] at h; cases h
-    · simp only [Adj] at h
-      rcases h with h | h
-      · cases h
-      · rcases hi : S.item y s with ⟨c, _ | _⟩ | j <;> simp only [hi] at h <;> cases h
-    · simp only [Adj] at h
-      rcases h with h | h
-      · cases h
-      · rcases hi : S.item y s with ⟨c, _ | _⟩ | j <;> simp only [hi] at h <;> cases h
-    · simp only [Adj] at h
-      rcases h with h | h <;> cases h
-  · obtain ⟨o, p, -, h⟩ := h
-    cases p <;> cases h
-  · exact .inr ⟨y, rfl⟩
-
-omit hσ in
 /-- The arcs into a clause come from the `u` ends of its occurrences. -/
-theorem adj_to_clause {c : Fin S.k} {a : S.Vtx} (h : Adj a (.clause c)) :
+private theorem adj_to_clause {c : Fin S.k} {a : S.Vtx} (h : Adj a (.clause c)) :
     ∃ x t, (S.item x t = .gap c true ∧ a = .path x (.left t)) ∨
       (S.item x t = .gap c false ∧ a = .path x (.right t)) := by
   rcases a with ⟨y, v⟩ | c' | y
@@ -828,32 +754,6 @@ theorem adj_to_clause {c : Fin S.k} {a : S.Vtx} (h : Adj a (.clause c)) :
         exact ⟨y, s, .inr ⟨hi, rfl⟩⟩
     · simp only [Adj] at h
       rcases h with h | h <;> cases h
-  · obtain ⟨o, p, -, h⟩ := h
-    cases p <;> cases h
-  · simp only [Adj] at h
-    rcases h with h | h <;> cases h
-
-omit hσ in
-theorem adj_to_conn {x : Fin S.n} {a : S.Vtx} (h : Adj a (.conn x)) :
-    a = .path x .start ∨ a = .path x .stop := by
-  rcases a with ⟨y, v⟩ | c | y
-  · rcases v with _ | s | s | s | _
-    · simp only [Adj] at h
-      rcases h with h | h <;> cases h
-      exact .inl rfl
-    · rw [adj_inner_iff] at h
-      rcases h with h | h <;> cases h
-    · simp only [Adj] at h
-      rcases h with h | h
-      · cases h
-      · rcases hi : S.item y s with ⟨c, _ | _⟩ | j <;> simp only [hi] at h <;> cases h
-    · simp only [Adj] at h
-      rcases h with h | h
-      · cases h
-      · rcases hi : S.item y s with ⟨c, _ | _⟩ | j <;> simp only [hi] at h <;> cases h
-    · simp only [Adj] at h
-      rcases h with h | h <;> cases h
-      exact .inr rfl
   · obtain ⟨o, p, -, h⟩ := h
     cases p <;> cases h
   · simp only [Adj] at h
@@ -1151,7 +1051,7 @@ open Classical in
   fun a b => if Adj a b then arcWeight w a b else 0
 
 /-- The left ends of the items. -/
-@[expose] def leftEmb : S.Occ ↪ S.Vtx where
+private def leftEmb : S.Occ ↪ S.Vtx where
   toFun o := .path o.1 (.left o.2)
   inj' := by
     rintro ⟨x, t⟩ ⟨y, s⟩ h
@@ -1202,7 +1102,7 @@ theorem prod_matrix_cyc {z : Fin S.n → Bool} (hz : S.Sat z) :
   rw [dite_eq_left_of_eq_true (eq_true he), leftEmb.injective he.choose_spec]
 
 omit [CommSemiring R] in
-theorem next_inner (z : Fin S.n → Bool) (x : Fin S.n) (t : Fin (S.items x + 1)) :
+private theorem next_inner (z : Fin S.n → Bool) (x : Fin S.n) (t : Fin (S.items x + 1)) :
     next z (.path x (.inner t)) = .path x (if z x then PV.rnb t else PV.lnb t) := by
   cases hx : z x
   · simp only [next, hx, Bool.false_eq_true, ite_false]
@@ -1212,7 +1112,7 @@ theorem next_inner (z : Fin S.n → Bool) (x : Fin S.n) (t : Fin (S.items x + 1)
 
 omit [CommSemiring R] in
 /-- The directions of the cycle of `z` are `z`. -/
-theorem dirOf_cyc {z : Fin S.n → Bool} (hz : S.Sat z) : dirOf (cyc hz) = z := by
+private theorem dirOf_cyc {z : Fin S.n → Bool} (hz : S.Sat z) : dirOf (cyc hz) = z := by
   funext x
   have hne := PV.lnb_ne_rnb (0 : Fin (S.items x + 1))
   simp only [dirOf, cyc_apply, next_inner]

@@ -64,7 +64,7 @@ inductive GKind where
 
 instance : Fintype GKind := Fintype.ofEquiv _ GKind.equiv.symm
 
-theorem GKind.card : Fintype.card GKind = 8 := by
+private theorem GKind.card : Fintype.card GKind = 8 := by
   rw [Fintype.card_congr GKind.equiv]
   simp
 
@@ -113,17 +113,17 @@ and the weights on the wires of the other outputs. -/
 /-! ### Counting true literals -/
 
 /-- The number of literals of `s` true under `z`. -/
-abbrev tc {α : Type*} (z : α → Bool) (s : Finset (α × Bool)) : ℕ :=
+private abbrev tc {α : Type*} (z : α → Bool) (s : Finset (α × Bool)) : ℕ :=
   (s.filter fun l => z l.1 = l.2).card
 
-theorem tc_taut (z : Var C → Bool) (v : Var C) : tc z (taut C v) = 1 := by
+private theorem tc_taut (z : Var C → Bool) (v : Var C) : tc z (taut C v) = 1 := by
   cases h : z v <;> simp [tc, taut, Finset.filter_insert, Finset.filter_singleton, h]
 
-theorem tc_singleton {α : Type*} (z : α → Bool) (l : α × Bool) :
+private theorem tc_singleton {α : Type*} (z : α → Bool) (l : α × Bool) :
     tc z {l} = if z l.1 = l.2 then 1 else 0 := by
   by_cases h : z l.1 = l.2 <;> simp [tc, Finset.filter_singleton, h]
 
-theorem tc_insert {α : Type*} [DecidableEq α] (z : α → Bool) {l : α × Bool}
+private theorem tc_insert {α : Type*} [DecidableEq α] (z : α → Bool) {l : α × Bool}
     {s : Finset (α × Bool)} (hl : l ∉ s) :
     tc z (insert l s) = (if z l.1 = l.2 then 1 else 0) + tc z s := by
   rw [tc, Finset.filter_insert]
@@ -131,14 +131,14 @@ theorem tc_insert {α : Type*} [DecidableEq α] (z : α → Bool) {l : α × Boo
   · rw [Finset.card_insert_of_notMem (fun h' => hl (Finset.mem_filter.1 h').1), add_comm]
   · simp
 
-theorem tc_rows (z : Var C → Bool) (j : Fin C.size) (P : (Fin 2 → Bool) → Prop)
+private theorem tc_rows (z : Var C → Bool) (j : Fin C.size) (P : (Fin 2 → Bool) → Prop)
     [DecidablePred P] :
     tc z ((univ.filter P).map (rowLit C j)) =
       (univ.filter fun r => P r ∧ z (.inr (j, r)) = true).card := by
   rw [tc, Finset.filter_map, Finset.card_map, Finset.filter_filter]
   rfl
 
-theorem wire_notMem_rows (j : Fin C.size) (w : Wire G C.size) (p : Bool)
+private theorem wire_notMem_rows (j : Fin C.size) (w : Wire G C.size) (p : Bool)
     (s : Finset (Fin 2 → Bool)) : ((.inl w, p) : Var C × Bool) ∉ s.map (rowLit C j) := by
   rw [Finset.mem_map]
   rintro ⟨r, -, h⟩
@@ -169,15 +169,17 @@ private theorem val_gate (g : Fin G → Bool) (j : Fin C.size) :
       (C.program.eval fullInterpretation g) :=
   (Program.lines_eval _ _ _ j).symm
 
-private theorem elim_eval (g : Fin G → Bool) (w : Wire G C.size) :
-    Wire.elim g (C.program.eval fullInterpretation g) w = val C g w := by
-  cases w <;> rfl
-
-/-- Among the rows, only `r₀` is equal to `r₀`. -/
-private theorem card_filter_and_eq (P : (Fin 2 → Bool) → Prop) [DecidablePred P]
-    (r₀ : Fin 2 → Bool) : (univ.filter fun r => P r ∧ r = r₀).card = if P r₀ then 1 else 0 := by
+/-- An argument or output clause, "the wire `w` is false or the selected row `ρ` satisfies `P`",
+has exactly one true literal exactly when `P ρ` is the value of `w`. -/
+private theorem tc_wire_rows_eq_one_iff {z : Var C → Bool} {j : Fin C.size} {ρ : Fin 2 → Bool}
+    (hρ : ∀ r, z (.inr (j, r)) = true ↔ r = ρ) (w : Wire G C.size) (P : (Fin 2 → Bool) → Prop)
+    [DecidablePred P] :
+    tc z (insert (.inl w, false) ((univ.filter P).map (rowLit C j))) = 1 ↔
+      (P ρ ↔ z (.inl w) = true) := by
+  rw [tc_insert _ (wire_notMem_rows C j _ _ _), tc_rows]
+  simp_rw [hρ]
   rw [← Finset.filter_filter, Finset.filter_eq']
-  by_cases h : P r₀ <;> simp [h]
+  cases z (.inl w) <;> by_cases h : P ρ <;> simp [h]
 
 /-- **The computation of a guess satisfies every gate clause.** -/
 private theorem tc_gate_enc (g : Fin G → Bool) (j : Fin C.size) (k : GKind) :
@@ -189,6 +191,9 @@ private theorem tc_gate_enc (g : Fin G → Bool) (j : Fin C.size) (k : GKind) :
   rcases op with f | b
   · have hr (r : Fin 2 → Bool) : isRow C g j r = decide (r = fun a : Fin 2 => val C g (ws a)) := by
       simp only [isRow, hl]
+    have hρ (r : Fin 2 → Bool) :
+        enc C g (.inr (j, r)) = true ↔ r = fun a : Fin 2 => val C g (ws a) := by
+      rw [hrow, hr, decide_eq_true_iff]
     have hgate : val C g (.gate j) = f fun a : Fin 2 => val C g (ws a) := by
       rw [hv]
       simp only [Line.eval]
@@ -201,23 +206,11 @@ private theorem tc_gate_enc (g : Fin G → Bool) (j : Fin C.size) (k : GKind) :
       exact Finset.card_eq_one.2 ⟨fun a : Fin 2 => val C g (ws a), Finset.ext fun r => by
         simp only [mem_filter, mem_univ, true_and, mem_singleton]⟩
     · simp only [gateClause]
-      rw [tc_insert _ (wire_notMem_rows C j _ _ _), tc_rows]
-      simp only [hrow, hr, decide_eq_true_eq]
-      have := card_filter_and_eq (fun r : Fin 2 → Bool => r a = true)
-        (fun a : Fin 2 => val C g (ws a))
-      beta_reduce at this
-      rw [this]
-      change (if val C g (ws a) = false then 1 else 0) + _ = 1
-      cases val C g (ws a) <;> simp
+      exact (tc_wire_rows_eq_one_iff C hρ (ws a) fun r => r a = true).2 Iff.rfl
     · simp only [gateClause]
-      rw [tc_insert _ (wire_notMem_rows C j _ _ _), tc_rows]
-      simp only [hrow, hr, decide_eq_true_eq]
-      have := card_filter_and_eq (fun r : Fin 2 → Bool => f r = true)
-        (fun a : Fin 2 => val C g (ws a))
-      rw [← hgate] at this
-      rw [this]
-      change (if val C g (.gate j) = false then 1 else 0) + _ = 1
-      cases val C g (.gate j) <;> simp
+      refine (tc_wire_rows_eq_one_iff C hρ (.gate j) fun r => f r = true).2 ?_
+      change _ ↔ val C g (.gate j) = true
+      rw [hgate]
     · exact tc_taut C _ _
   · have hgate : val C g (.gate j) = b := hv
     rcases k with _ | a | _ | r
@@ -262,12 +255,6 @@ private theorem exists_row {z : Var C → Bool} (hz : (formula C).Sat z) (j : Fi
   have := Finset.ext_iff.1 hr₀ r
   simpa using this
 
-private theorem card_rows {z : Var C → Bool} {j : Fin C.size} {r₀ : Fin 2 → Bool}
-    (hr₀ : ∀ r, z (.inr (j, r)) = true ↔ r = r₀) (P : (Fin 2 → Bool) → Prop) [DecidablePred P] :
-    (univ.filter fun r => P r ∧ z (.inr (j, r)) = true).card = if P r₀ then 1 else 0 := by
-  rw [← card_filter_and_eq P r₀]
-  exact congrArg Finset.card (Finset.filter_congr fun r _ => by rw [hr₀])
-
 /-- A function gate under a satisfying assignment: the selected row is given by the arguments and
 the output is the function of it. -/
 private theorem fn_gate {z : Var C → Bool} (hz : (formula C).Sat z) (j : Fin C.size)
@@ -280,17 +267,16 @@ private theorem fn_gate {z : Var C → Bool} (hz : (formula C).Sat z) (j : Fin C
     change tc z (gateClause C j (C.program.lines j) (.arg a)) = 1 at h
     rw [hl] at h
     simp only [gateClause] at h
-    rw [tc_insert _ (wire_notMem_rows C j _ _ _), tc_rows, card_rows C hr₀] at h
-    cases h1 : z (.inl (ws a)) <;> cases h2 : r₀ a <;> simp [h1, h2] at h ⊢
+    exact (Bool.eq_iff_iff.2 ((tc_wire_rows_eq_one_iff C hr₀ (ws a) fun r => r a = true).1 h)).symm
   have hr : r₀ = fun a : Fin 2 => z (.inl (ws a)) := funext fun a => (harg a).symm
   refine ⟨?_, fun r => ?_⟩
   · have h := hz (.inl (j, .out))
     change tc z (gateClause C j (C.program.lines j) .out) = 1 at h
     rw [hl] at h
     simp only [gateClause] at h
-    rw [tc_insert _ (wire_notMem_rows C j _ _ _), tc_rows, card_rows C hr₀] at h
     rw [← hr]
-    cases h1 : z (.inl (.gate j)) <;> cases h2 : f r₀ <;> simp [h1, h2] at h ⊢
+    exact (Bool.eq_iff_iff.2
+      ((tc_wire_rows_eq_one_iff C hr₀ (.gate j) fun r => f r = true).1 h)).symm
   · rw [← hr]
     rw [Bool.eq_iff_iff, decide_eq_true_iff]
     exact hr₀ r
