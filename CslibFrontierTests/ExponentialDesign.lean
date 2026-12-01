@@ -20,7 +20,7 @@ namespace CslibFrontierTests.ExponentialDesign
 open Cslib.Crypto.PRG.NisanWigderson Finset Turing.MultiTapeTM
 
 example : ∃ (S : ℕ × ℕ → List Bool) (ℓ m : ℕ → ℕ) (δ c : ℝ) (k₀ : ℕ),
-    Cslib.Complexity.ComputableInExpTime S (encPair encUnary encNat) encBits (fun p => p.1) δ ∧
+    Cslib.Complexity.ComputableInExpTime S (encProd encUnary encNat) encBits (fun p => p.1) δ ∧
     (∀ k i, i < ℓ k → (S (k, i)).length = k ∧ #(maskBlock k (S (k, i))) = m k) ∧
     (∀ k i j, i < ℓ k → j < ℓ k → i ≠ j →
       (#(maskBlock k (S (k, i)) ∩ maskBlock k (S (k, j))) : ℝ) ≤ 1 / 4 * m k) ∧

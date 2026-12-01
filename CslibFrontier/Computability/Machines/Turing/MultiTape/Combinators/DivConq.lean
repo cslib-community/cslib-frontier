@@ -267,7 +267,7 @@ private lemma sums_le {A B R : ℕ → ℕ} {m X : ℕ} (h : ∀ i < m, A i + B 
 
 private lemma length_encList_toList_le {δ : Type} (enc : δ ↪ List Bool) (o : Option δ) :
     (encList enc o.toList).length ≤ 2 * (encOption enc o).length := by
-  cases o <;> simp [length_frame]
+  cases o <;> simp [length_delimit]
 
 variable (D : DivConq α β γ) {Tt St Tb Sb Tl Sl : α → ℕ} {Tm Sm : α × β → ℕ}
   {Tj Sj : γ × β → ℕ}
@@ -484,7 +484,7 @@ theorem ComputableInO.divConq {δ α β γ : Type} {encIn : δ ↪ List Bool}
     have h₂ := DivConq.length_encList_toList_le encF o
     simp only [R, RB, fsize, DivConq.loop, DivConq.roundCall, ha, Sum.elim_inl,
       Bool.false_eq_true, ite_false, length_encPair, hencV, hencF, encSum_inl,
-      List.length_cons, encList_cons, List.length_append, length_frame] at h₂ ⊢
+      List.length_cons, encList_cons, List.length_append, length_delimit] at h₂ ⊢
     omega
   have hm' : ∀ a b₁ b₂, D.isBase a = false →
       R (some (.inl a), .inr (.inl b₁)) ≤ 64 * (6 * cn a b₁ b₂) := by
@@ -492,7 +492,7 @@ theorem ComputableInO.divConq {δ α β γ : Type} {encIn : δ ↪ List Bool}
     have h₁ := hcn a b₁ b₂ ha
     simp only [R, RB, DivConq.loop, DivConq.roundRet, Sum.elim_inl, Sum.elim_inr,
       Option.elim_some, length_encPair, hencV, hencF, encSum_inl, encSum_inr, List.length_cons,
-      encOption_some, encList_cons, encList_nil, List.append_nil, length_frame]
+      encOption_some, encList_cons, encList_nil, List.append_nil, length_delimit]
     omega
   have hj' : ∀ a b₁ b₂, D.isBase a = false →
       R (some (.inr (D.mid (a, b₁)).2), .inr (.inl b₂)) ≤ 64 * (6 * cn a b₁ b₂) := by

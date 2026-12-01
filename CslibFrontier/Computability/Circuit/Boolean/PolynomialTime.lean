@@ -24,15 +24,15 @@ A problem decided in polynomial time has circuits of polynomial size
 polynomially many steps exactly on the encoded members, and the inputs on which a machine does so
 form a language in `P/poly` (`MachineSimulation.acceptedWithin_mem_PPoly`). With Adleman's theorem
 (`PPoly.of_boundedError`), the same holds for problems decided with bounded error
-[Arora and Barak, Theorem 7.14][AroraBarak09]: the verifier's circuits read `frame x ++ r`, whose
+[Arora and Barak, Theorem 7.14][AroraBarak09]: the verifier's circuits read `delimit x ++ r`, whose
 bits are bits of `x`, bits of `r` or constants (`frameWiring`), so they are circuits for a function
 of `x ++ r` of the same size up to two gates.
 
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.frameWiring`, `Cslib.Circuits.Boolean.framedSlice`: the input-and-constant
-  substitution building `frame x ++ r` from `x ++ r`, and the slice of a language pulled back along
-  that framing.
+  substitution building `delimit x ++ r` from `x ++ r`, and the slice of a language pulled back
+  along that framing.
 
 ## Main results
 
@@ -74,8 +74,7 @@ theorem exists_complexity_slice_le_of_computableInTime {α : Type*} {enc : α �
   classical
   obtain ⟨C, hC⟩ := complexity_slice_acceptedWithin_le tm
   refine ⟨acceptedWithin tm t, C, fun a => ?_, hC t⟩
-  obtain ⟨-, hout⟩ := (htm a).runFrom_of_le le_rfl
-  rw [mem_acceptedWithin_iff, hout, encBool_apply]
+  rw [mem_acceptedWithin_iff, ((htm a).runFrom_of_le le_rfl).2, encBool_apply]
   simp [OutView.ofList]
 
 /-- The instances on which a Boolean function computable in polynomial time is true are the
@@ -98,7 +97,7 @@ theorem P_subset_PPolyOn {α : Type*} {enc : α ↪ List Bool} :
 
 /-! ### Randomised classes -/
 
-/-- The substitution feeding a function of `2 n + 1 + P` variables with `frame x ++ r`, from the
+/-- The substitution feeding a function of `2 n + 1 + P` variables with `delimit x ++ r`, from the
 variables `x ++ r`. -/
 def frameWiring (n P : ℕ) (j : Fin (2 * n + 1 + P)) : Fin (n + P) ⊕ Bool :=
   if h : j.val < 2 * n then
@@ -107,14 +106,14 @@ def frameWiring (n P : ℕ) (j : Fin (2 * n + 1 + P)) : Fin (n + P) ⊕ Bool :=
   else .inl (Fin.natAdd n ⟨j.val - (2 * n + 1), by have := j.isLt; omega⟩)
 
 /-- Substituting `Fin.append x r` along `frameWiring n P` produces the word
-`frame (List.ofFn x) ++ List.ofFn r`. -/
+`delimit (List.ofFn x) ++ List.ofFn r`. -/
 theorem ofFn_substitute_frameWiring {n P : ℕ} (x : Fin n → Bool) (r : Fin P → Bool) :
     List.ofFn (substitute (frameWiring n P) (Fin.append x r)) =
-      frame (List.ofFn x) ++ List.ofFn r := by
+      delimit (List.ofFn x) ++ List.ofFn r := by
   refine List.ext_getElem (by simp) fun j h₁ h₂ => ?_
   simp only [List.getElem_ofFn, List.length_ofFn] at h₁ ⊢
   by_cases hj : j < 2 * n + 1
-  · rw [List.getElem_append_left (by simpa using hj), getElem_frame]
+  · rw [List.getElem_append_left (by simpa using hj), getElem_delimit]
     simp only [substitute, frameWiring, List.length_ofFn]
     by_cases h : j < 2 * n
     · simp only [h, dite_true]
@@ -126,16 +125,16 @@ theorem ofFn_substitute_frameWiring {n P : ℕ} (x : Fin n → Bool) (r : Fin P 
       simp
   · rw [List.getElem_append_right (by simpa using hj)]
     simp only [substitute, frameWiring, show ¬j < 2 * n by omega, dite_false,
-      show j ≠ 2 * n by omega, length_frame, List.length_ofFn, List.getElem_ofFn, Sum.elim_inl]
+      show j ≠ 2 * n by omega, length_delimit, List.length_ofFn, List.getElem_ofFn, Sum.elim_inl]
     exact Fin.append_right x r ⟨j - (2 * n + 1), by omega⟩
 
-/-- The function of `x ++ r` that tests `frame x ++ r ∈ L`. -/
+/-- The function of `x ++ r` that tests `delimit x ++ r ∈ L`. -/
 noncomputable def framedSlice (L : Language Bool) (n P : ℕ) : BooleanFunction (n + P) :=
   fun y => L.slice (2 * n + 1 + P) (substitute (frameWiring n P) y)
 
 theorem framedSlice_append_eq_true {L : Language Bool} {n P : ℕ} (x : Fin n → Bool)
     (r : Fin P → Bool) :
-    framedSlice L n P (Fin.append x r) = true ↔ frame (List.ofFn x) ++ List.ofFn r ∈ L := by
+    framedSlice L n P (Fin.append x r) = true ↔ delimit (List.ofFn x) ++ List.ofFn r ∈ L := by
   rw [framedSlice, Language.slice_eq_true_iff, ofFn_substitute_frameWiring]
 
 /-- Framing costs at most two gates. -/
@@ -170,15 +169,15 @@ theorem BPP_subset_PPolyOn : Complexity.BPP enc ⊆ PPolyOn enc := by
       have h := hdec a
       dsimp only [Complexity.BoundedErrorAt] at h
       rw [ha, List.length_ofFn] at h
+      have hv (r : Fin (p.eval n) → Bool) := verifier_eq_true_iff hVL ha _ r rfl
       by_cases haA : a ∈ A
       · rw [(encodesMember_eq_true_iff ha).2 haA]
         exact (h.1 haA).trans_eq (congrArg (3 * ·) (congrArg Finset.card
-          (Finset.filter_congr fun r _ => verifier_eq_true_iff hVL ha _ r rfl)))
-      · rw [show encodesMember enc A n x = false from
-          Bool.eq_false_iff.2 fun e => haA ((encodesMember_eq_true_iff ha).1 e)]
-        refine (h.2 haA).trans_eq (congrArg (3 * ·) (congrArg Finset.card
-          (Finset.filter_congr fun r _ => ?_)))
-        rw [← Bool.not_eq_true, verifier_eq_true_iff hVL ha _ r rfl, Bool.not_eq_true]
+          (Finset.filter_congr fun r _ => hv r)))
+      · rw [Bool.eq_false_iff.2 (mt (encodesMember_eq_true_iff ha).1 haA)]
+        exact (h.2 haA).trans_eq (congrArg (3 * ·) (congrArg Finset.card
+          (Finset.filter_congr fun r _ => by
+            simpa only [← Bool.not_eq_true] using not_congr (hv r))))
   exact ⟨L, hL, mem_iff_of_slice_eq_encodesMember hLg⟩
 
 /-- **RP ⊆ P/poly.** A problem in `RP`, with any encoding `enc` of its instances, is the preimage
@@ -194,12 +193,10 @@ theorem RP_subset_PPolyOn : Complexity.RP enc ⊆ PPolyOn enc := by
       exact h.trans_eq (congrArg (2 * ·) (congrArg Finset.card
         (Finset.filter_congr fun r _ => verifier_eq_true_iff hVL ha _ r rfl))))
     fun n x ⟨a, ha⟩ hx r => by
-      have h := (hdec a).2 fun haA => by
-        rw [(encodesMember_eq_true_iff ha).2 haA] at hx
-        exact Bool.noConfusion hx
+      have h := (hdec a).2 fun haA => Bool.noConfusion (hx.symm.trans
+        ((encodesMember_eq_true_iff ha).2 haA))
       rw [ha, List.length_ofFn] at h
-      rw [← Bool.not_eq_true, ← verifier_eq_true_iff hVL ha _ r rfl, Bool.not_eq_true]
-      exact h r
+      simpa only [← Bool.not_eq_true, ← verifier_eq_true_iff hVL ha _ r rfl] using h r
   exact ⟨L, hL, mem_iff_of_slice_eq_encodesMember hLg⟩
 
 /-- **coRP ⊆ P/poly.** A problem in `coRP`, with any encoding `enc` of its instances, is the

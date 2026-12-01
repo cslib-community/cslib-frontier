@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Geometry.Polygonal.Route
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.Arg
 
 /-!
@@ -27,6 +28,15 @@ parameters; no disk or isotopy provider is assumed.
 public section
 
 namespace Cslib.Polygonal
+
+/-- A point of a straight radial segment away from its base has the segment's direction. -/
+theorem arg_sub_eq_of_mem_segment_left {z q w : ℂ}
+    (hw : w ∈ segment ℝ z q) (hne : w ≠ z) : (w - z).arg = (q - z).arg := by
+  rw [segment_eq_image_lineMap] at hw
+  obtain ⟨s, hs, rfl⟩ := hw
+  have hp : 0 < s := hs.1.lt_of_ne (fun h => hne (by rw [← h, AffineMap.lineMap_apply_zero]))
+  rw [AffineMap.lineMap_apply_module', add_sub_cancel_right, Complex.real_smul,
+    Complex.arg_ofReal_mul hp]
 
 /-- Two nonzero complex vectors with the same argument have equal positive scalar multiples
 with both scalars smaller than any prescribed positive bound. -/
@@ -82,10 +92,9 @@ theorem position_near_end (b : Bool) (t : ℝ) :
 /-- A strictly internal outgoing time is strictly internal to the entire chain. -/
 theorem position_near_end_mem (b : Bool) {t : ℝ} (ht : t ∈ Set.Ioo 0 1) :
     p.position (p.endSegment b) (endTime b t) ∈ Set.Ioo 0 (p.segments : ℝ) := by
-  have hn : (1 : ℝ) ≤ p.segments := by exact_mod_cast Nat.le_add_left 1 p.bends
   rw [position_near_end]
   cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
-    constructor <;> linarith [ht.1, ht.2]
+    constructor <;> cast_linarith [Nat.le_add_left 1 p.bends, ht.1, ht.2]
 
 /-- Strictly internal outgoing parameters are neither end of the entire route. -/
 theorem not_atEnd_near_end (b c : Bool) {t : ℝ} (ht : t ∈ Set.Ioo 0 1) :

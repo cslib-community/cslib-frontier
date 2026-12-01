@@ -13,9 +13,6 @@ import CslibFrontier.Tactic.PolyTime
 
 namespace CslibFrontierTests.FiniteTables
 
--- Search the table programs without unfolding existential machine witnesses.
-attribute [local irreducible] Turing.MultiTapeTM.ComputableInPolyTime
-
 open Cslib.Turing Turing.MultiTapeTM
 
 -- All three words may grow with the input; the fixed table length does not bound their sizes.
@@ -54,7 +51,7 @@ example (count : ℕ) : ComputableInPolyTime
 -- Runtime replication computes its count in unary and charges every copy of an unbounded value.
 example : ComputableInPolyTime
     (fun pair : ℕ × List Bool => List.replicate pair.1 pair.2)
-    (encPair encUnary encBits) (encList encBits) := by polytime
+    (encProd encUnary encBits) (encList encBits) := by polytime
 
 private def encEmpty : Empty ↪ List Bool := ⟨Empty.elim, fun value => value.elim⟩
 
@@ -71,7 +68,7 @@ example {Index Value : Type} [Fintype Index] [DecidableEq Index]
     (enc : Value ↪ List Bool) (i : Index) :
     ComputableInPolyTime
       (fun pair : (Index → Value) × Value => Function.update pair.1 i pair.2)
-      (encPair (encPi enc) enc) (encPi enc) := by fun_prop
+      (encProd (encPi enc) enc) (encPi enc) := by fun_prop
 
 -- Unary ranks are bounded for each fixed finite type; no efficient growing enumeration is claimed.
 example (tag : Fin 7) : (encFinEnum (Fin 7) tag).length < 7 := by

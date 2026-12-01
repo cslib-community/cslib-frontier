@@ -106,14 +106,14 @@ example : 3 * #{T : Fin (2 ^ arity S₂) → Bool |
 /-! ### The randomized reduction, given its running time -/
 
 open Turing.MultiTapeTM in
-example (h : ComputableInPolyTime reduce (encPair encSetCover encBits) encInstance) :
+example (h : ComputableInPolyTime reduce (encProd encSetCover encBits) encInstance) :
     PromiseProblem.RPReducible encSetCover encInstance (GapSetCover 3)
       ((PromiseProblem.ofSet (MultiMCSP Boolean.DeMorgan.interpretation)).restrict
         {x | x.Positive}) :=
   rpReducible_of_computableInPolyTime h
 
 open Turing.MultiTapeTM in
-example (h : ComputableInPolyTime reduce (encPair encSetCover encBits) encInstance) :
+example (h : ComputableInPolyTime reduce (encProd encSetCover encBits) encInstance) :
     PromiseProblem.RPReducible encSetCover encInstance (GapSetCover 3)
       ((PromiseProblem.ofSet (MultiMCSP Boolean.interpretation)).restrict {x | x.Positive}) :=
   rpReducible_of_computableInPolyTime h

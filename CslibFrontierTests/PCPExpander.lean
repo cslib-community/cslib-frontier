@@ -44,7 +44,7 @@ example : ComputableInPolyTime (TowerTable.build base coordinates (by decide))
 -- Equivalent call spellings and captured inputs use the same uniform certificate.
 example : ComputableInPolyTime
     (fun p : Bool × ℕ => TowerTable.build base coordinates (by decide) (p.2 + 1))
-    (encPair encBool encUnary) (TowerTable.encoding (encFinEnum (Fin 2))) := by
+    (encProd encBool encUnary) (TowerTable.encoding (encFinEnum (Fin 2))) := by
   have h := TowerTable.polytime_build base coordinates (by decide) (encFinEnum (Fin 2))
   polytime
 
@@ -75,9 +75,9 @@ example :
   TowerTable.lookup_build base coordinates (Equiv.refl _) (by decide) 17 ⟨0, by decide⟩ (0, 1)
 
 example : ComputableInPolyTime (TowerTable.rotateFamily base coordinates (by decide))
-    (encPair encUnary (encPair encUnary
+    (encProd encUnary (encProd encUnary
       (encFinEnum ((Fin 16 × (Fin 2 × Fin 2)) ⊕ (Fin 16 × (Fin 2 × Fin 2))))))
-    (encPair encUnary (encFinEnum ((Fin 16 × (Fin 2 × Fin 2)) ⊕
+    (encProd encUnary (encFinEnum ((Fin 16 × (Fin 2 × Fin 2)) ⊕
       (Fin 16 × (Fin 2 × Fin 2))))) :=
   TowerTable.polytime_rotateFamily base coordinates (by decide) _
 
@@ -106,9 +106,9 @@ local instance : FinEnum (ZMod 257) :=
   FinEnum.ofEquiv (Fin 257) (ZMod.finEquiv 257).toEquiv.symm
 
 example : ComputableInPolyTime arithmeticExpanderRotate
-    (encPair encUnary (encPair encUnary
+    (encProd encUnary (encProd encUnary
       (encFinEnum (AffinePlaneFamilyLabel (ZMod 257) 257))))
-    (encPair encUnary (encFinEnum (AffinePlaneFamilyLabel (ZMod 257) 257))) :=
+    (encProd encUnary (encFinEnum (AffinePlaneFamilyLabel (ZMod 257) 257))) :=
   polytime_arithmeticExpanderRotate _
 
 end CslibFrontierTests.PCPExpander
