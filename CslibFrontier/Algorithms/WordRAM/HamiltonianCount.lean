@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.WordRAM.Function
 public import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.DataStructure.StateTransition
 import CslibFrontier.Foundations.Data.Matrix.PairChunks
@@ -20,7 +19,6 @@ import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
 import CslibFrontier.Tactic.Realize
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Karp–Bax inclusion–exclusion Hamiltonian path counting on the word RAM
@@ -84,11 +82,6 @@ open Cslib.DataStructure
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
 open Finset
-
-attribute [local client_simps] StateTransitionSpec.clientState
-  StateTransitionSpec.runClient_pure'
-  runClient_read runClient_write runClient_allocDirty runClient_ite
-  prog_clientState_ite
 
 private def finPrefSum {n : ℕ} (f : Fin n → ℕ) (k : ℕ) : ℕ :=
   ∑ v : Fin n, if v.val < k then f v else 0
@@ -180,8 +173,6 @@ theorem inputFits (I : Instance) {w : ℕ} (hfit : I.FitsWidth w) : InputFits w 
       split_ifs
       · exact hfit.of_le (by unfold wordBound; nlinarith)
       · exact fits_zero w)
-
-private theorem init_mem_n (I : Instance) : (Memory.State.init I.encode).mem 1 = I.n := rfl
 
 private theorem init_mem_adj (I : Instance) (u v : Fin I.n) :
     (Memory.State.init I.encode).mem (2 + u.val * I.n + v.val) = if I.adj u v then 1 else 0 := by
@@ -372,11 +363,6 @@ private theorem evenPart_sub_oddPart_nat (I : Instance) :
   omega
 
 /-! ## Word-size envelope arithmetic helpers -/
-
-private theorem n_le_wordBound (I : Instance) : I.n ≤ I.wordBound := by
-  have h1 := Instance.one_le_word_prod I.n
-  unfold Instance.wordBound
-  nlinarith
 
 private theorem sq_add_three_n_add_two_le_wordBound (I : Instance) :
     I.n * I.n + 2 + 3 * I.n ≤ I.wordBound := by
