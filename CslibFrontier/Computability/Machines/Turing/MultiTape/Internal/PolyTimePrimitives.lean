@@ -62,9 +62,6 @@ private theorem of_computesPlain {f : α → β} {k : ℕ} {State : Type} [Finit
 theorem delimit : ComputableInPolyTime Cslib.Encoding.delimit encBits encBits :=
   (ComputableInDegree.of_delimit (fun _ => rfl)).computableInPolyTime
 
-/-- The former name of `ComputableInPolyTime.delimit`, removed by the next part of #7738. -/
-alias frame := ComputableInPolyTime.delimit
-
 /-- Read the first framed word, including incomplete or malformed inputs. -/
 @[fun_prop]
 theorem undelimit : ComputableInPolyTime Cslib.Encoding.undelimit encBits encBits :=

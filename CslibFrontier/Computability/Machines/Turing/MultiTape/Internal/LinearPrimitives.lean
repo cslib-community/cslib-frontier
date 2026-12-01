@@ -48,9 +48,6 @@ theorem of_delimit {f : α → β} (h : ∀ a, encMid (f a) = delimit (encIn a))
     ComputableInDegree f encIn encMid 1 1 :=
   of_transducer Encodings.frameT fun a => (h a).trans (Encodings.frameT_run _).symm
 
-/-- The former name of `of_delimit`, removed by the next part of #7738. -/
-alias of_frame := of_delimit
-
 /-- Read the first framed word, including the prescribed behavior on incomplete frames. -/
 theorem of_undelimit {f : α → β} (h : ∀ a, encMid (f a) = undelimit (encIn a)) :
     ComputableInDegree f encIn encMid 1 1 :=

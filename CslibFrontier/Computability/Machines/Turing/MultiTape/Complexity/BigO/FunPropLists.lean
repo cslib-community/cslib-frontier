@@ -195,9 +195,6 @@ theorem delimit' {w : γ → List Bool} (hw : ComputableInO w encIn encBits T S)
   (of_linear (ComputableInDegree.of_delimit (encIn := encBits) (encMid := encBits)
     fun _ => rfl)).comp_linear hw
 
-/-- The former name of `delimit'`, removed by the next part of #7738. -/
-alias frame' := delimit'
-
 /-- Read the first framed word of a computed bit string, within its bounds. -/
 @[fun_prop]
 theorem undelimit' {w : γ → List Bool} (hw : ComputableInO w encIn encBits T S) :
