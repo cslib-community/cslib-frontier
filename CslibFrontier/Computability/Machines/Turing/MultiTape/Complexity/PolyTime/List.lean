@@ -94,6 +94,13 @@ namespace Turing.MultiTapeTM.ComputableInPolyTime
 variable {α β γ π : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
   {encIn : γ ↪ List Bool} {encP : π ↪ List Bool}
 
+/-- Change the element encoding of a computed framed list using a polynomial-time conversion. -/
+theorem reencodeList {encA' : α ↪ List Bool} {f : γ → List α}
+    (hf : ComputableInPolyTime f encIn (encList encA))
+    (convert : ComputableInPolyTime id encA encA') :
+    ComputableInPolyTime f encIn (encList encA') := by
+  simpa using (map convert).comp hf
+
 /-- Concatenate raw bit strings, charging for both computed words. -/
 @[fun_prop]
 theorem bitsAppend {left right : γ → List Bool}
@@ -242,7 +249,7 @@ private theorem length_encList_flatten_le (enc : α ↪ List Bool) (l : List (Li
   induction l with
   | nil => simp
   | cons a l ih =>
-    simp only [List.flatten_cons, encList_append, List.length_append, encList_cons, length_frame]
+    simp only [List.flatten_cons, encList_append, List.length_append, encList_cons, length_delimit]
     lia
 
 /-- Concatenating a list of lists is polynomial-time. -/

@@ -106,7 +106,7 @@ example : ComputableInPolyTime
 /-- Recovery arithmetic is uniform polynomial-time on `(RSAInput, List Bool)`. -/
 example : ComputableInPolyTime
     (fun p : RSAInput × List Bool => lsbRecover p.1.publicKey.N p.1.publicKey.N.size p.2)
-    (encPair encRSAInput (encList encBool)) encNat :=
+    (encProd encRSAInput (encList encBool)) encNat :=
   computableInPolyTime_lsbRecover (by fun_prop)
     (ComputableInPolyTime.binary_size.comp (by fun_prop)) (by fun_prop)
 

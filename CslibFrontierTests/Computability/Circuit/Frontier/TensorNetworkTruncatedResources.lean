@@ -66,7 +66,7 @@ example : ∃ c d : ℕ, ∀ y : List ℕ × ℕ × ℕ × ℕ × DescribedNetwo
 
 /-- The entry certificate of descriptors that are their own entry. -/
 noncomputable def constCert :
-    NativeCertificate (fun q : List ℕ × List Bool => q.1) (encPair (encList encNat) encBits)
+    NativeCertificate (fun q : List ℕ × List Bool => q.1) (encProd (encList encNat) encBits)
       (encList encNat) :=
   NativeCertificate.ofPolyTime (ComputableInPolyTime.fst _ _)
 
@@ -74,7 +74,7 @@ noncomputable def constCert :
 example : ∃ K : ℕ, ∀ (t : List ℕ) (P ℓ : ℕ) (fl ζ : List ℕ) (bs : List Bool),
     (specEntryCertificate (fun t _ => t) constCert).time ((t, P, ℓ, fl, ζ), bs) ≤
       constCert.time (t, bs) +
-        K * ((encPair (encSpecDesc (encList encNat)) encBits ((t, P, ℓ, fl, ζ), bs)).length +
+        K * ((encProd (encSpecDesc (encList encNat)) encBits ((t, P, ℓ, fl, ζ), bs)).length +
           (encList encNat t).length + 1) ^ K := by
   obtain ⟨K, hK⟩ := specEntryCertificate_le (encT := encList encNat)
   exact ⟨K, fun t P ℓ fl ζ bs => (hK (fun t _ => t) constCert t P ℓ fl ζ bs).1⟩

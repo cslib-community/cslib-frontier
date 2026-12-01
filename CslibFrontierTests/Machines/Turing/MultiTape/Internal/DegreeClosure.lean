@@ -35,8 +35,8 @@ example {α β γ : Type u} {a : α ↪ List Bool} {b : β ↪ List Bool}
     (hf₀ : ComputableInDegree f a b 0 0) (hg₀ : ComputableInDegree g a c 0 0)
     (hf₂ : ComputableInDegree f a b 2 0) (hg₃ : ComputableInDegree g a c 0 3) :
     ComputableInDegree (fun x => (f x, g x)) a p (max d₁ d₂) (max d₁ d₂) ∧
-    ComputableInDegree (fun x => (f x, g x)) a (encPair b c) 0 0 ∧
-    ComputableInDegree (fun x => (f x, g x)) a (encPair b c) 2 3 :=
+    ComputableInDegree (fun x => (f x, g x)) a (encProd b c) 0 0 ∧
+    ComputableInDegree (fun x => (f x, g x)) a (encProd b c) 2 3 :=
   ⟨hf.pair hg, hf₀.prod hg₀, hf₂.prod hg₃⟩
 
 example {α β : Type*} {a : α ↪ List Bool} {b : β ↪ List Bool}

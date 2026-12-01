@@ -61,24 +61,24 @@ theorem isPolyTime_cloudRotation {graph : Input → Graph C}
     {halfEdge : Input → (ℕ × Bool) × D} {rotate : ℕ × (ℕ × D) → ℕ × D}
     (hgraph : ComputableInPolyTime graph input (encoding enc))
     (hhalfEdge : ComputableInPolyTime halfEdge input
-      (encPair (encPair encUnary encBool) labelEncoding))
+      (encProd (encProd encUnary encBool) labelEncoding))
     (hrotate : ComputableInPolyTime rotate
-      (encPair encUnary (encPair encUnary labelEncoding)) (encPair encUnary labelEncoding))
+      (encProd encUnary (encProd encUnary labelEncoding)) (encProd encUnary labelEncoding))
     (fallback : C) :
     ComputableInPolyTime
       (fun x => (graph x).cloudRotation fallback rotate (halfEdge x))
-      input (encPair (encPair encUnary encBool) labelEncoding) := by
+      input (encProd (encProd encUnary encBool) labelEncoding) := by
   have hhalf := hhalfEdge.fst'
   have hvertex := isPolyTime_endpoint hgraph hhalf fallback
   have hmembers := isPolyTime_cloud hgraph hvertex fallback
-  have hlength := (ComputableInPolyTime.length_list (encPair encUnary encBool)).comp hmembers
-  have hindex := (ComputableInPolyTime.idxOf (encPair encUnary encBool)).comp
+  have hlength := (ComputableInPolyTime.length_list (encProd encUnary encBool)).comp hmembers
+  have hindex := (ComputableInPolyTime.idxOf (encProd encUnary encBool)).comp
     (hmembers.prod hhalf)
   have hnext := hrotate.comp (hlength.prod (hindex.prod hhalfEdge.snd'))
-  have hdrop := (ComputableInPolyTime.dropUnary (encA := encPair encUnary encBool)).comp
+  have hdrop := (ComputableInPolyTime.dropUnary (encA := encProd encUnary encBool)).comp
     (hmembers.prod hnext.fst')
-  have hget := (ComputableInPolyTime.head? (encPair encUnary encBool)).comp hdrop
-  have hresult := (ComputableInPolyTime.optionGetD (encPair encUnary encBool)).comp
+  have hget := (ComputableInPolyTime.head? (encProd encUnary encBool)).comp hdrop
+  have hresult := (ComputableInPolyTime.optionGetD (encProd encUnary encBool)).comp
     (hget.prod hhalf)
   simpa only [cloudRotation, Function.comp_def, List.head?_drop] using hresult.prod hnext.snd'
 

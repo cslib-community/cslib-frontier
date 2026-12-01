@@ -238,7 +238,7 @@ def encInput : P.Input ↪ List Bool :=
 
 /-- The SIS input layout. -/
 theorem encInput_apply (x : P.Input) :
-    P.encInput x = frame (encUnary x.secParam) ++ SIS.encodeMatrix x.matrix := by
+    P.encInput x = delimit (encUnary x.secParam) ++ SIS.encodeMatrix x.matrix := by
   simp [encInput, Input.words, encPair, encBits]
 
 variable {P} in

@@ -72,7 +72,7 @@ example (d : ExplicitTensorNetwork ℕ) :
 
 /-- Table lookup is polynomial-time. -/
 theorem entry_polyTime : ComputableInPolyTime (fun q : List ℕ × List Bool =>
-    ExplicitTensorNetwork.entry q.1 q.2) (encPair (encList encNat) encBits) encNat := by
+    ExplicitTensorNetwork.entry q.1 q.2) (encProd (encList encNat) encBits) encNat := by
   have hindex := ComputableInPolyTime.bitsBinaryValue.comp
     (ComputableInPolyTime.bitsReverse.comp (ComputableInPolyTime.snd (encList encNat) encBits))
   refine (ComputableInPolyTime.listGetD_binary (encA := encNat) (encL := encList encNat) 0
@@ -108,7 +108,7 @@ example : ∃ K : ℕ, ∀ (q : ℕ × DescribedNetwork (List ℕ)) (E ES Ev : �
   exact h
 
 -- Coefficient lists are polynomial-time operations, with `p` in unary.
-example : SumOps.galois.PolyTime (encPair encUnary (encList encNat)) (encList encNat) :=
+example : SumOps.galois.PolyTime (encProd encUnary (encList encNat)) (encList encNat) :=
   SumOps.galois_polyTime
 
 end CslibFrontierTests.DescribedContraction

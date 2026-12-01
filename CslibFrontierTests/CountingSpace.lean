@@ -24,7 +24,7 @@ namespace CountingSpaceTests
 def firstBit (x : List Bool × List Bool) : Bool := x.2.headD false
 
 theorem firstBit_polyTime :
-    ComputableInPolyTime firstBit (encPair encBits encBits) encBool := by
+    ComputableInPolyTime firstBit (encProd encBits encBits) encBool := by
   unfold firstBit
   fun_prop
 

@@ -126,16 +126,16 @@ private theorem edgeNext_inSpace :
 private theorem routines : Nonempty (Routines (machine edge start verdict 1 moving)
     (fun _ : List Bool => (machine edge start verdict 1 moving).init) encBits budget) := by
   have hstart : ComputableInSpace (fun p : Fin 3 × Fin 3 => start p.1 p.2)
-      (encPair (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat))
+      (encProd (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat))
       (encOption encBool) (fun p =>
-        (encPair (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat) p).length) :=
-    budget_const none (.refl _)
+        (encProd (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat) p).length) :=
+    budget_const none
   have hresult : ComputableInSpace id (encOption encBool) (encOption encBool)
       (fun s => (encOption encBool s).length) := of_inO ComputableInDegree.id'.inO_one
   refine Turing.DoubleCounting.BoundedWalk.exists_routines edge start verdict 1 moving
-    (encOption encBool) hstart (budget_const 0 (.refl _)) edgeNext_inSpace
+    (encOption encBool) hstart (budget_const 0) edgeNext_inSpace
     (budget_optionIsSome hresult) (budget_optionGetD false hresult) (fun _ => moving) ?_ ?_ ?_ ?_
-  · exact (ComputableInSpace.constZero moving).mono_le fun _ => Nat.zero_le _
+  · exact (ComputableInSpace.budget_const moving)
   · intro input
     rw [budget, encBits_apply]
     omega
@@ -234,7 +234,7 @@ private def runtimeRegisters (p : Bool × ℕ) : Registers (runtimeDimension p) 
 
 /-- A single native entry routine loads a two- or four-vertex graph and the supplied fuel. -/
 example :
-    let enc := encPair encBool encNat
+    let enc := encProd encBool encNat
     ComputableInSpace (fun p => Runtime.entry edge runtimeStart verdict 1 p.1 (runtimeRegisters p))
       enc (Runtime.encState encBool (encOption encBool)) (fun p => (enc p).length) := by
   intro enc
@@ -242,7 +242,7 @@ example :
   refine Runtime.entry_budget edge runtimeStart verdict 1 encBool (encOption encBool)
     hcontext (budget_finite (fun b : Bool => if b then 4 else 2) hcontext)
     ?_ ?_ (snd encBool encNat)
-  · exact budget_const 0 (.refl _)
+  · exact budget_const 0
   · exact budget_finite (fun b : Bool => if b then 3 else 1) hcontext
 
 private theorem runtimeDimension_pos (p : Bool × ℕ) : 0 < runtimeDimension p := by
@@ -251,14 +251,14 @@ private theorem runtimeDimension_pos (p : Bool × ℕ) : 0 < runtimeDimension p 
 
 /-- The binary entry accepts a caller-supplied rank and fuel at either runtime dimension. -/
 example :
-    let enc := encPair encBool (encPair encNat encNat)
+    let enc := encProd encBool (encProd encNat encNat)
     ComputableInSpace
       (fun (enabled, rank, fuel) => Runtime.entryRanks edge runtimeStart verdict 1 enabled
         (runtimeDimension_pos (enabled, 0)) rank (if enabled then 3 else 1) fuel)
       enc (Runtime.encState encBool (encOption encBool)) (fun p => (enc p).length) := by
   intro enc
-  have hcontext := fst encBool (encPair encNat encNat)
-  have hdata := snd encBool (encPair encNat encNat)
+  have hcontext := fst encBool (encProd encNat encNat)
+  have hdata := snd encBool (encProd encNat encNat)
   exact Runtime.entryRanks_budget edge runtimeStart verdict 1 encBool (encOption encBool)
     (fun p => runtimeDimension_pos (p.1, 0)) hcontext
     (budget_finite (fun b : Bool => if b then 4 else 2) hcontext) (fst' hdata)
@@ -277,7 +277,7 @@ example :
 
 /-- The same native call update works at two dimensions with a runtime clock remainder. -/
 example :
-    let enc := encPair encBool encNat
+    let enc := encProd encBool encNat
     let dest (p : Bool × ℕ) := (runtimeRegisters p).target
     let callee (p : Bool × ℕ) := if p.1 then some true else none
     let initial := Runtime.entry edge runtimeStart verdict 1 false moving
@@ -292,7 +292,7 @@ example :
   have hdim := budget_finite (encC := encNat) (fun b : Bool => if b then 4 else 2) hflag
   have hdest := budget_finite (encC := encNat) (fun b : Bool => if b then 3 else 1) hflag
   have hregisters := registersWord_budget (r := runtimeRegisters)
-    (budget_const 0 (.refl _)) hdest hclock
+    (budget_const 0) hdest hclock
   have hresult : ComputableInSpace id (encOption encBool) (encOption encBool)
       (fun s => (encOption encBool s).length) := of_inO ComputableInDegree.id'.inO_one
   have hcallee := budget_finite (encC := encOption encBool)
@@ -300,7 +300,7 @@ example :
   have hwalk := advanceCall_budget (r := runtimeRegisters) (v := dest)
     edgeNext_inSpace (budget_optionIsSome hresult) (budget_optionGetD false hresult)
     hdim hregisters hdest hclock hcallee (budget_optionSome hflag)
-    (budget_const false (.refl _))
+    (budget_const false)
   refine (Runtime.state_budget (positive := fun p => Nat.zero_lt_of_lt (dest p).isLt)
     encBool (encOption encBool) hflag hdim hwalk).of_enc_eq fun p => ?_
   dsimp only [M]
@@ -310,7 +310,7 @@ example :
 /-- One choice certificate covers a valid rank at width three and an out-of-range rank
 at width two, with fuel and adjacency context supplied by the caller. -/
 example :
-    let enc := encPair encBool encNat
+    let enc := encProd encBool encNat
     let reader (p : Bool × ℕ) : Turing.DoubleCounting.NondeterministicChoice.State :=
       let width := if p.1 then 3 else 2
       ⟨true, false, ⟨runtimeDimension p, width, width, width, false⟩⟩
@@ -326,12 +326,12 @@ example :
   have hwidth := budget_finite (encC := encNat) (fun b : Bool => if b then 3 else 2) hctx
   have hdest := budget_finite (encC := encNat) (fun b : Bool => if b then 3 else 1) hctx
   have hregisters := registersWord_budget (r := runtimeRegisters)
-    (budget_const 0 (.refl _)) hdest (snd encBool encNat)
+    (budget_const 0) hdest (snd encBool encNat)
   have hreader : ComputableInSpace reader enc Turing.DoubleCounting.NondeterministicChoice.encState
       (fun p => (enc p).length) := Turing.DoubleCounting.NondeterministicChoice.encState_mk_budget
-    (budget_const true (.refl _)) (budget_const false (.refl _))
+    (budget_const true) (budget_const false)
     (Turing.DoubleCounting.VertexReader.encState_mk_budget hdim hwidth hwidth hwidth
-      (budget_const false (.refl _)))
+      (budget_const false))
   have hstart (v : (p : Bool × ℕ) → Fin (runtimeDimension p))
       (_ : ComputableInSpace (fun p => (v p).val) enc encNat (fun p => (enc p).length)) :
       ComputableInSpace (fun p => runtimeStart p.1 (runtimeRegisters p).current.val (v p).val)
@@ -339,7 +339,7 @@ example :
     budget_finite (fun b : Bool => if b then none else some false) hctx
   have hwalk := advanceChoice_budget (dimension := runtimeDimension) (r := runtimeRegisters)
     (reader := reader) (start := fun p u v => runtimeStart p.1 u.val v.val) 1
-    hdim hregisters hreader (budget_const false (.refl _)) hstart
+    hdim hregisters hreader (budget_const false) hstart
   refine (Runtime.state_budget
     (positive := fun p => Nat.zero_lt_of_lt (runtimeRegisters p).current.isLt)
     encBool (encOption encBool) hctx hdim hwalk).of_enc_eq fun p => ?_
@@ -358,7 +358,7 @@ example :
       (fun s => (encOption encBool s).length) := of_inO ComputableInDegree.id'.inO_one
   exact Runtime.next_inSpace edge runtimeStart verdict 1 initial encBool (encOption encBool)
     (budget_finite (fun b : Bool => if b then none else some false)
-      (fst encBool (encPair encNat encNat)))
+      (fst encBool (encProd encNat encNat)))
     edgeNext_inSpace (budget_optionIsSome hresult) (budget_optionGetD false hresult)
 
 end CslibFrontierTests.DoubleCountingBoundedWalk

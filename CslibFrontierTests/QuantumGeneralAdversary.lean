@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.QueryComplexity.Quantum.SpectralAdvers
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 public import CslibFrontierTests.QuantumAmbainisAdversary
 public import CslibFrontierTests.QuantumAdversary
+public import Mathlib.Data.ZMod.Basic
 
 /-! Kernel-checked clients for `WeightedAdversary` and `SpectralAdversary`:
 - recovery of the unweighted adversary bound via `WeightScheme.ofUnweighted`;
@@ -19,7 +20,10 @@ public import CslibFrontierTests.QuantumAdversary
   `WeightScheme.le_spectralAdversary` and `BitString.spectralSensitivity_le_sensitivity`;
 - Høyer–Lee–Špalek's 6-bit Hamming-weight-3 partial function separating nonnegative and
   negative-weight adversaries (`ADV ≤ 3 < 16/5 ≤ ADV±`);
-- a non-Boolean `Fin 3` instance of `one_sub_mul_generalAdversary_le` and `generalAdversary`. -/
+- a non-Boolean `Fin 3` output instance of `one_sub_mul_generalAdversary_le` and `generalAdversary`;
+- a non-Boolean ternary (`ZMod 3`) `ValueState` relational and functional `ADV±` instance with a
+  negative-entry adversary matrix (`√2 ≤ ADV±`), `0`-query impossibility, and a `2`-query
+  `addStep` realization. -/
 
 namespace CslibFrontierTests.QuantumGeneralAdversary
 
@@ -180,7 +184,7 @@ private theorem amb4_ne_dec :
       ambainis4 (vec4 j) ≠ ambainis4 (vec4 k) := by
   decide
 
-noncomputable def ambainis4WeightScheme : WeightScheme 4 where
+noncomputable def ambainis4WeightScheme : WeightScheme (Fin 4) Bool where
   R := amb4R
   w p := (amb4WInt p : ℝ) / 3
   u p i := (amb4UInt p i : ℝ) / 3
@@ -437,6 +441,7 @@ theorem spectralAdversary_hls_le_three : spectralAdversary hlsPromise hlsFun ≤
       have h1y : hlsFun (hlsOneVec k') = true := decide_eq_true ⟨k', rfl⟩
       exact absurd (h1x.trans h1y.symm) hne
   have hbd := spectralAdversary_le_div_of_hammingDist_ge (by decide : 0 < 2) hhd
+  rw [Fintype.card_fin] at hbd
   linarith
 
 /-- Integer-scaled entries `(5 * Γ)[x, y]` with `(a, b, c) = (3, -1, 1) / 5` on distinguishing pairs
@@ -947,6 +952,440 @@ theorem generalAdversary_ternary2_ge_one : 1 ≤ generalAdversary (fun _ => True
           div_le_div_of_nonneg_left (norm_nonneg _) hm_pos hmax
       _ ≤ generalAdversary (fun _ => True) ternary2 := le_generalAdversary hsym hΓ
 
+/-! ### Non-Boolean ternary (`ZMod 3`) `ValueState` relational & negative-weight `ADV±` tests -/
+
+/-- The three inputs `![0, 1]`, `![0, 2]`, `![1, 2]` in `Fin 2 → ZMod 3`. -/
+def z3Vec : Fin 3 → (Fin 2 → ZMod 3)
+  | 0 => ![0, 1]
+  | 1 => ![0, 2]
+  | 2 => ![1, 2]
+
+/-- Relational problem on ternary inputs `Fin 2 → ZMod 3`: output a symbol missing from
+`{x 0, x 1}`. Constant inputs have two valid outputs, so this is genuinely relational. -/
+abbrev missingSym (x : Fin 2 → ZMod 3) (b : ZMod 3) : Prop :=
+  x 0 ≠ b ∧ x 1 ≠ b
+
+/-- Boundary witness: `missingSym` is not functional (constant input `0, 0` accepts both `1`
+and `2`). -/
+example : missingSym (fun _ => 0) 1 ∧ missingSym (fun _ => 0) 2 := by
+  decide
+
+/-- Negative boundary witness for `IsRelAdversaryMatrix`: a nonzero diagonal entry on a dead
+input (`∀ b, ¬ R x b`, where every clause of `IsRelAdversaryMatrix` except `x ≠ y` holds) is
+rejected solely by the `x ≠ y` guard. -/
+example :
+    ¬ IsRelAdversaryMatrix (fun _ : Fin 2 → ZMod 3 => True) (fun _ (_ : ZMod 3) => False)
+        (1 : Matrix (Fin 2 → ZMod 3) (Fin 2 → ZMod 3) ℝ) := by
+  intro h
+  have hne : (1 : Matrix (Fin 2 → ZMod 3) (Fin 2 → ZMod 3) ℝ) (fun _ => 0) (fun _ => 0) ≠ 0 := by
+    simp
+  exact (h (fun _ => 0) (fun _ => 0) hne).2.2.1 rfl
+
+/-- Negative boundary witness for `IsRelAdversaryMatrix`: distinct inputs `(fun _ => 0)` and
+`z3Vec 0` share the valid `missingSym` output `2`, so a symmetric matrix with nonzero entry
+between them is rejected. -/
+example :
+    ¬ IsRelAdversaryMatrix (fun _ => True) missingSym
+        (Matrix.of fun x y : Fin 2 → ZMod 3 =>
+          if (x = (fun _ => 0) ∧ y = z3Vec 0) ∨ (x = z3Vec 0 ∧ y = (fun _ => 0)) then (1 : ℝ)
+          else 0) := by
+  intro h
+  have hne : (Matrix.of fun x y : Fin 2 → ZMod 3 =>
+      if (x = (fun _ => 0) ∧ y = z3Vec 0) ∨ (x = z3Vec 0 ∧ y = (fun _ => 0)) then (1 : ℝ)
+      else 0) (fun _ => 0) (z3Vec 0) ≠ 0 := by
+    simp
+  exact (h (fun _ => 0) (z3Vec 0) hne).2.2.2 2 (by decide)
+
+/-- Signed symmetric adversary matrix on `Fin 2 → ZMod 3` supported on `{![0,1], ![0,2], ![1,2]}`
+with entries `1` on `(0, 1)` and `(1, 2)` and `-1` on `(0, 2)`. -/
+def missingSymMat : Matrix (Fin 2 → ZMod 3) (Fin 2 → ZMod 3) ℝ :=
+  Matrix.of fun x y =>
+    if (x = z3Vec 0 ∧ y = z3Vec 1) ∨ (x = z3Vec 1 ∧ y = z3Vec 0) ∨
+        (x = z3Vec 1 ∧ y = z3Vec 2) ∨ (x = z3Vec 2 ∧ y = z3Vec 1) then 1
+    else if (x = z3Vec 0 ∧ y = z3Vec 2) ∨ (x = z3Vec 2 ∧ y = z3Vec 0) then -1
+    else 0
+
+/-- `missingSymMat` has a strictly negative entry (`-1 < 0`), lying outside the nonnegative
+`ADV` cone. -/
+theorem missingSymMat_neg_entry : missingSymMat (z3Vec 0) (z3Vec 2) < 0 := by
+  have h01 : z3Vec 0 ≠ z3Vec 1 := by decide
+  have h02 : z3Vec 0 ≠ z3Vec 2 := by decide
+  have h12 : z3Vec 1 ≠ z3Vec 2 := by decide
+  simp [missingSymMat, h01, h02, h02.symm, h12.symm]
+
+theorem missingSymMat_isSymm : missingSymMat.IsSymm := by
+  ext x y
+  simp only [Matrix.transpose_apply, missingSymMat, Matrix.of_apply]
+  have h1 : ((y = z3Vec 0 ∧ x = z3Vec 1) ∨ (y = z3Vec 1 ∧ x = z3Vec 0) ∨
+      (y = z3Vec 1 ∧ x = z3Vec 2) ∨ (y = z3Vec 2 ∧ x = z3Vec 1)) ↔
+      ((x = z3Vec 0 ∧ y = z3Vec 1) ∨ (x = z3Vec 1 ∧ y = z3Vec 0) ∨
+      (x = z3Vec 1 ∧ y = z3Vec 2) ∨ (x = z3Vec 2 ∧ y = z3Vec 1)) := by tauto
+  have h2 : ((y = z3Vec 0 ∧ x = z3Vec 2) ∨ (y = z3Vec 2 ∧ x = z3Vec 0)) ↔
+      ((x = z3Vec 0 ∧ y = z3Vec 2) ∨ (x = z3Vec 2 ∧ y = z3Vec 0)) := by tauto
+  simp only [h1, h2]
+
+private theorem missingSymMat_support {x y : Fin 2 → ZMod 3} (hne : missingSymMat x y ≠ 0) :
+    (x = z3Vec 0 ∧ y = z3Vec 1) ∨ (x = z3Vec 1 ∧ y = z3Vec 0) ∨
+    (x = z3Vec 1 ∧ y = z3Vec 2) ∨ (x = z3Vec 2 ∧ y = z3Vec 1) ∨
+    (x = z3Vec 0 ∧ y = z3Vec 2) ∨ (x = z3Vec 2 ∧ y = z3Vec 0) := by
+  by_contra h
+  have h1 : ¬((x = z3Vec 0 ∧ y = z3Vec 1) ∨ (x = z3Vec 1 ∧ y = z3Vec 0) ∨
+      (x = z3Vec 1 ∧ y = z3Vec 2) ∨ (x = z3Vec 2 ∧ y = z3Vec 1)) := fun h1 => by
+    rcases h1 with h1 | h1 | h1 | h1
+    · exact h (Or.inl h1)
+    · exact h (Or.inr (Or.inl h1))
+    · exact h (Or.inr (Or.inr (Or.inl h1)))
+    · exact h (Or.inr (Or.inr (Or.inr (Or.inl h1))))
+  have h2 : ¬((x = z3Vec 0 ∧ y = z3Vec 2) ∨ (x = z3Vec 2 ∧ y = z3Vec 0)) := fun h2 =>
+    h (Or.inr (Or.inr (Or.inr (Or.inr h2))))
+  exact hne (by simp only [missingSymMat, Matrix.of_apply, h1, h2, ↓reduceIte])
+
+theorem missingSymMat_isRelAdversary :
+    IsRelAdversaryMatrix (fun _ => True) missingSym missingSymMat := by
+  intro x y hne
+  have hdec : ∀ j k : Fin 3, j ≠ k →
+      z3Vec j ≠ z3Vec k ∧ ∀ b : ZMod 3, ¬(missingSym (z3Vec j) b ∧ missingSym (z3Vec k) b) := by
+    decide
+  rcases missingSymMat_support hne with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
+    ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · exact ⟨trivial, trivial, hdec 0 1 (by decide)⟩
+  · exact ⟨trivial, trivial, hdec 1 0 (by decide)⟩
+  · exact ⟨trivial, trivial, hdec 1 2 (by decide)⟩
+  · exact ⟨trivial, trivial, hdec 2 1 (by decide)⟩
+  · exact ⟨trivial, trivial, hdec 0 2 (by decide)⟩
+  · exact ⟨trivial, trivial, hdec 2 0 (by decide)⟩
+
+private theorem missingSymMat_row_zero_of_not_mem (x : Fin 2 → ZMod 3)
+    (hx : x ∉ ({z3Vec 0, z3Vec 1, z3Vec 2} : Finset (Fin 2 → ZMod 3))) (y : Fin 2 → ZMod 3) :
+    missingSymMat x y = 0 := by
+  simp only [mem_insert, mem_singleton, not_or] at hx
+  simp [missingSymMat, hx.1, hx.2.1, hx.2.2]
+
+private theorem missingSymMat_col_zero_of_not_mem (x y : Fin 2 → ZMod 3)
+    (hy : y ∉ ({z3Vec 0, z3Vec 1, z3Vec 2} : Finset (Fin 2 → ZMod 3))) :
+    missingSymMat x y = 0 := by
+  have hsym : missingSymMat x y = missingSymMat y x := missingSymMat_isSymm.apply y x
+  rw [hsym]
+  exact missingSymMat_row_zero_of_not_mem y hy x
+
+private theorem sum_z3_support {f : (Fin 2 → ZMod 3) → ℝ}
+    (hf : ∀ x ∉ ({z3Vec 0, z3Vec 1, z3Vec 2} : Finset (Fin 2 → ZMod 3)), f x = 0) :
+    ∑ x : Fin 2 → ZMod 3, f x = f (z3Vec 0) + f (z3Vec 1) + f (z3Vec 2) := by
+  have hsub : ∑ x : Fin 2 → ZMod 3, f x =
+      ∑ x ∈ ({z3Vec 0, z3Vec 1, z3Vec 2} : Finset (Fin 2 → ZMod 3)), f x := by
+    symm
+    exact sum_subset (subset_univ _) fun x _ hx => hf x hx
+  rw [hsub]
+  have h01 : z3Vec 0 ≠ z3Vec 1 := by decide
+  have h02 : z3Vec 0 ≠ z3Vec 2 := by decide
+  have h12 : z3Vec 1 ≠ z3Vec 2 := by decide
+  rw [sum_insert (by simp [h01, h02]), sum_insert (by simp [h12]), sum_singleton]
+  ring
+
+theorem missingSymMat_opNorm_ge :
+    (2 : ℝ) ≤ ‖Matrix.toEuclideanCLM (𝕜 := ℝ) missingSymMat‖ := by
+  let u : EuclideanSpace ℝ (Fin 2 → ZMod 3) := WithLp.toLp 2 fun x =>
+    if x = z3Vec 0 then 1 / √3
+    else if x = z3Vec 1 then -(1 / √3)
+    else if x = z3Vec 2 then 1 / √3
+    else 0
+  have h01 : z3Vec 0 ≠ z3Vec 1 := by decide
+  have h02 : z3Vec 0 ≠ z3Vec 2 := by decide
+  have h12 : z3Vec 1 ≠ z3Vec 2 := by decide
+  have hu_sq : ‖u‖ ^ 2 = 1 := by
+    rw [EuclideanSpace.real_norm_sq_eq, sum_z3_support (fun x hx => by
+      simp only [mem_insert, mem_singleton, not_or] at hx
+      simp [u, hx.1, hx.2.1, hx.2.2])]
+    simp only [u, h01.symm, h02.symm, h12.symm, ↓reduceIte, neg_sq, one_div_pow,
+      Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 3)]
+    norm_num
+  have hu : ‖u‖ = 1 := by nlinarith [norm_nonneg u]
+  have hray : inner ℝ u (Matrix.toEuclideanCLM (𝕜 := ℝ) missingSymMat u) = -2 := by
+    rw [Matrix.inner_toEuclideanCLM]
+    simp only [dotProduct, Matrix.mulVec]
+    rw [sum_z3_support (fun x hx => by
+      simp only [mem_insert, mem_singleton, not_or] at hx
+      simp [u, hx.1, hx.2.1, hx.2.2])]
+    have hrow (x : Fin 2 → ZMod 3) :
+        ∑ y : Fin 2 → ZMod 3, missingSymMat x y * u.ofLp y =
+          missingSymMat x (z3Vec 0) * u.ofLp (z3Vec 0) +
+          missingSymMat x (z3Vec 1) * u.ofLp (z3Vec 1) +
+          missingSymMat x (z3Vec 2) * u.ofLp (z3Vec 2) :=
+      sum_z3_support fun y hy => by rw [missingSymMat_col_zero_of_not_mem x y hy, zero_mul]
+    rw [hrow (z3Vec 0), hrow (z3Vec 1), hrow (z3Vec 2)]
+    simp only [u, missingSymMat, Matrix.of_apply, h01, h02, h12, h01.symm, h02.symm,
+      h12.symm, ↓reduceIte, or_false, and_false, and_true, or_true]
+    have hs : (1 / √3 : ℝ) * (1 / √3) = 1 / 3 := by
+      rw [one_div_mul_one_div, Real.mul_self_sqrt (by norm_num)]
+    nlinarith [hs]
+  have habs := Matrix.abs_inner_toEuclideanCLM_le_opNorm missingSymMat hu.le hu.le
+  rw [hray] at habs
+  norm_num at habs
+  exact habs
+
+theorem missingSymMat_maxDiffNorm_le : maxDiffNorm missingSymMat ≤ √2 := by
+  have h01 : z3Vec 0 ≠ z3Vec 1 := by decide
+  have h02 : z3Vec 0 ≠ z3Vec 2 := by decide
+  have h12 : z3Vec 1 ≠ z3Vec 2 := by decide
+  refine (maxDiffNorm_le_iff (Real.sqrt_nonneg 2)).2 fun i => ?_
+  refine ContinuousLinearMap.opNorm_le_bound _ (Real.sqrt_nonneg 2) fun v => ?_
+  rw [← sq_le_sq₀ (norm_nonneg _) (by positivity), mul_pow, Real.sq_sqrt (by norm_num),
+    EuclideanSpace.real_norm_sq_eq, EuclideanSpace.real_norm_sq_eq]
+  set A := missingSymMat.hadamard (diffMatrix i)
+  have hAval (x : Fin 2 → ZMod 3) :
+      (Matrix.toEuclideanCLM (𝕜 := ℝ) A v).ofLp x =
+        A x (z3Vec 0) * v.ofLp (z3Vec 0) +
+        A x (z3Vec 1) * v.ofLp (z3Vec 1) +
+        A x (z3Vec 2) * v.ofLp (z3Vec 2) := by
+    change ∑ y : Fin 2 → ZMod 3, A x y * v.ofLp y = _
+    exact sum_z3_support fun y hy => by
+      simp [A, Matrix.hadamard_apply, missingSymMat_col_zero_of_not_mem x y hy]
+  have hsum_v : v.ofLp (z3Vec 0) ^ 2 + v.ofLp (z3Vec 1) ^ 2 + v.ofLp (z3Vec 2) ^ 2 ≤
+      ∑ x : Fin 2 → ZMod 3, v.ofLp x ^ 2 := by
+    have h3 : v.ofLp (z3Vec 0) ^ 2 + v.ofLp (z3Vec 1) ^ 2 + v.ofLp (z3Vec 2) ^ 2 =
+        ∑ x ∈ ({z3Vec 0, z3Vec 1, z3Vec 2} : Finset (Fin 2 → ZMod 3)), v.ofLp x ^ 2 := by
+      rw [sum_insert (by simp [h01, h02]), sum_insert (by simp [h12]), sum_singleton]
+      ring
+    rw [h3]
+    exact sum_le_univ_sum_of_nonneg fun _ => sq_nonneg _
+  rw [sum_z3_support (fun x hx => by
+    change (∑ y : Fin 2 → ZMod 3, A x y * v.ofLp y) ^ 2 = 0
+    have h0 : ∑ y : Fin 2 → ZMod 3, A x y * v.ofLp y = 0 := sum_eq_zero fun y _ => by
+      simp [A, Matrix.hadamard_apply, missingSymMat_row_zero_of_not_mem x hx y]
+    rw [h0, zero_pow two_ne_zero])]
+  rw [hAval (z3Vec 0), hAval (z3Vec 1), hAval (z3Vec 2)]
+  simp only [A, Matrix.hadamard_apply, missingSymMat, diffMatrix_apply, Matrix.of_apply,
+    h01, h02, h12, h01.symm, h02.symm, h12.symm, ↓reduceIte, and_false, or_false,
+    and_true, or_true]
+  have hi : i = 0 ∨ i = 1 := by fin_cases i <;> simp
+  rcases hi with rfl | rfl
+  · have hd01 : ¬(z3Vec 0 0 ≠ z3Vec 1 0) := by decide
+    have hd10 : ¬(z3Vec 1 0 ≠ z3Vec 0 0) := by decide
+    have hd02 : z3Vec 0 0 ≠ z3Vec 2 0 := by decide
+    have hd20 : z3Vec 2 0 ≠ z3Vec 0 0 := by decide
+    have hd12 : z3Vec 1 0 ≠ z3Vec 2 0 := by decide
+    have hd21 : z3Vec 2 0 ≠ z3Vec 1 0 := by decide
+    rw [ite_eq_right hd01, ite_eq_right hd10, ite_eq_left hd02, ite_eq_left hd20,
+      ite_eq_left hd12, ite_eq_left hd21]
+    nlinarith [sq_nonneg (v.ofLp (z3Vec 0) + v.ofLp (z3Vec 1))]
+  · have hd01 : z3Vec 0 1 ≠ z3Vec 1 1 := by decide
+    have hd10 : z3Vec 1 1 ≠ z3Vec 0 1 := by decide
+    have hd02 : z3Vec 0 1 ≠ z3Vec 2 1 := by decide
+    have hd20 : z3Vec 2 1 ≠ z3Vec 0 1 := by decide
+    have hd12 : ¬(z3Vec 1 1 ≠ z3Vec 2 1) := by decide
+    have hd21 : ¬(z3Vec 2 1 ≠ z3Vec 1 1) := by decide
+    rw [ite_eq_left hd01, ite_eq_left hd10, ite_eq_left hd02, ite_eq_left hd20,
+      ite_eq_right hd12, ite_eq_right hd21]
+    nlinarith [sq_nonneg (v.ofLp (z3Vec 1) + v.ofLp (z3Vec 2))]
+
+/-- Concrete negative-weight lower bound on a non-Boolean ternary relational problem:
+`√2 ≤ ADV±(missingSym)` on `Fin 2 → ZMod 3`. -/
+theorem sqrt_two_le_generalAdversaryRel_missingSym :
+    √2 ≤ generalAdversaryRel (fun _ => True) missingSym := by
+  have hm_pos : 0 < maxDiffNorm missingSymMat := (maxDiffNorm_nonneg _).lt_of_ne fun h0 => by
+    have hzero := eq_zero_of_maxDiffNorm_eq_zero_rel missingSymMat_isRelAdversary h0.symm
+    have hge := missingSymMat_opNorm_ge
+    rw [hzero, map_zero, norm_zero] at hge
+    linarith
+  calc √2 = 2 / √2 := by
+        rw [eq_div_iff (Real.sqrt_ne_zero'.2 (by norm_num)), Real.mul_self_sqrt (by norm_num)]
+    _ ≤ ‖Matrix.toEuclideanCLM (𝕜 := ℝ) missingSymMat‖ / √2 :=
+        div_le_div_of_nonneg_right missingSymMat_opNorm_ge (Real.sqrt_nonneg 2)
+    _ ≤ ‖Matrix.toEuclideanCLM (𝕜 := ℝ) missingSymMat‖ / maxDiffNorm missingSymMat :=
+        div_le_div_of_nonneg_left (norm_nonneg _) hm_pos missingSymMat_maxDiffNorm_le
+    _ ≤ generalAdversaryRel (fun _ => True) missingSym :=
+        le_generalAdversaryRel missingSymMat_isSymm missingSymMat_isRelAdversary
+
+/-- Zero-query impossibility via `one_sub_mul_generalAdversaryRel_le_value`: no `0`-query quantum
+value-oracle algorithm (for ANY unitary oracle family `step`) solves `missingSym` exactly. -/
+theorem not_zero_query_missingSym {V W : Type*} [Fintype V] [Fintype W]
+    (step : ZMod 3 → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
+    (U : ℕ → ValueState (Fin 2) V W →ₗᵢ[ℂ] ValueState (Fin 2) V W)
+    {ψ₀ : ValueState (Fin 2) V W} (hψ₀ : ‖ψ₀‖ = 1)
+    (out : Fin 2 × V × W → ZMod 3) (S_acc : (Fin 2 → ZMod 3) → Finset (Fin 2 × V × W))
+    (hvalid : ∀ x, ∀ q ∈ S_acc x, missingSym x (out q))
+    (herr : ∀ x, 1 ≤ measureProb (runValue step U ψ₀ x 0) (S_acc x)) : False := by
+  have hbd := one_sub_mul_generalAdversaryRel_le_value (P := fun _ => True) (R := missingSym)
+    step U hψ₀ 0 out S_acc (fun x _ => hvalid x) le_rfl (by norm_num)
+    (fun x _ => by simpa using herr x)
+  simp only [zero_mul, Real.sqrt_zero, mul_zero, sub_zero, one_mul, Nat.cast_zero] at hbd
+  have hpos : (0 : ℝ) < √2 := Real.sqrt_pos.2 (by norm_num)
+  linarith [sqrt_two_le_generalAdversaryRel_missingSym]
+
+/-- Promise function version on distinct ternary pairs (`x 0 ≠ x 1`): `missingFun x = -(x 0 + x 1)`
+is the unique missing element of `ZMod 3`. -/
+abbrev distinctZMod3 (x : Fin 2 → ZMod 3) : Prop := x 0 ≠ x 1
+def missingFun (x : Fin 2 → ZMod 3) : ZMod 3 := -(x 0 + x 1)
+
+theorem sqrt_two_le_generalAdversary_missingFun :
+    √2 ≤ generalAdversary distinctZMod3 missingFun := by
+  have hΓ : IsAdversaryMatrix distinctZMod3 missingFun missingSymMat := by
+    intro x y hne
+    rcases missingSymMat_support hne with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
+      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> decide
+  have hm_pos : 0 < maxDiffNorm missingSymMat := (maxDiffNorm_nonneg _).lt_of_ne fun h0 => by
+    have hzero := eq_zero_of_maxDiffNorm_eq_zero hΓ h0.symm
+    have hge := missingSymMat_opNorm_ge
+    rw [hzero, map_zero, norm_zero] at hge
+    linarith
+  calc √2 = 2 / √2 := by
+        rw [eq_div_iff (Real.sqrt_ne_zero'.2 (by norm_num)), Real.mul_self_sqrt (by norm_num)]
+    _ ≤ ‖Matrix.toEuclideanCLM (𝕜 := ℝ) missingSymMat‖ / √2 :=
+        div_le_div_of_nonneg_right missingSymMat_opNorm_ge (Real.sqrt_nonneg 2)
+    _ ≤ ‖Matrix.toEuclideanCLM (𝕜 := ℝ) missingSymMat‖ / maxDiffNorm missingSymMat :=
+        div_le_div_of_nonneg_left (norm_nonneg _) hm_pos missingSymMat_maxDiffNorm_le
+    _ ≤ generalAdversary distinctZMod3 missingFun :=
+        le_generalAdversary missingSymMat_isSymm hΓ
+
+/-- Exact `2`-query `addStep` value-oracle algorithm on `ValueState (Fin 2) (ZMod 3) (ZMod 3)`
+reading both coordinates `x 0` and `x 1` into `(v, w)`. -/
+private def swapZ3 : Equiv.Perm (Fin 2 × ZMod 3 × ZMod 3) where
+  toFun | (i, v, w) => (Equiv.swap 0 1 i, w, v)
+  invFun | (i, v, w) => (Equiv.swap 0 1 i, w, v)
+  left_inv | (i, v, w) => by simp
+  right_inv | (i, v, w) => by simp
+
+private noncomputable def z3ReadBoth :
+    ℕ → ValueState (Fin 2) (ZMod 3) (ZMod 3) →ₗᵢ[ℂ] ValueState (Fin 2) (ZMod 3) (ZMod 3)
+  | 1 => (LinearIsometryEquiv.piLpCongrLeft 2 ℂ ℂ swapZ3).toLinearIsometry
+  | _ => LinearIsometry.id
+
+private noncomputable def z3Init : ValueState (Fin 2) (ZMod 3) (ZMod 3) :=
+  ket ((0 : Fin 2), (0 : ZMod 3), (0 : ZMod 3))
+
+private theorem norm_z3Init : ‖z3Init‖ = 1 :=
+  norm_ket _
+
+private theorem valueOracle_addStep_ket (x : Fin 2 → ZMod 3) (i : Fin 2) (v w : ZMod 3) :
+    valueOracle addStep x (ket (i, v, w)) = ket (i, v + x i, w) := by
+  ext ⟨j, u, w'⟩
+  simp only [valueOracle_apply, addStep_apply, ket_apply, Prod.mk.injEq]
+  by_cases h : j = i ∧ w' = w
+  · rcases h with ⟨rfl, rfl⟩
+    simp [sub_eq_iff_eq_add]
+  · have h1 : ¬(j = i ∧ u - x j = v ∧ w' = w) := fun ⟨hj, _, hw⟩ => h ⟨hj, hw⟩
+    have h2 : ¬(j = i ∧ u = v + x i ∧ w' = w) := fun ⟨hj, _, hw⟩ => h ⟨hj, hw⟩
+    simp [h1, h2]
+
+private theorem runValue_z3ReadBoth (x : Fin 2 → ZMod 3) :
+    runValue addStep z3ReadBoth z3Init x 2 = ket ((1 : Fin 2), x 1, x 0) := by
+  have h1 : runValue addStep z3ReadBoth z3Init x 1 = ket ((1 : Fin 2), (0 : ZMod 3), x 0) := by
+    change z3ReadBoth 1 (valueOracle addStep x z3Init) = _
+    rw [z3Init, valueOracle_addStep_ket, zero_add]
+    ext ⟨i, v, w⟩
+    simp only [z3ReadBoth, LinearIsometryEquiv.coe_toLinearIsometry,
+      LinearIsometryEquiv.piLpCongrLeft_apply, swapZ3, ket_apply, Prod.mk.injEq]
+    fin_cases i <;> simp [and_comm]
+  change z3ReadBoth 2 (valueOracle addStep x (runValue addStep z3ReadBoth z3Init x 1)) = _
+  rw [h1, valueOracle_addStep_ket, zero_add]
+  rfl
+
+private def z3MissingOut : Fin 2 × ZMod 3 × ZMod 3 → ZMod 3
+  | (_, v, w) => if v = w then v + 1 else -(v + w)
+
+private theorem z3MissingOut_valid (x : Fin 2 → ZMod 3) :
+    missingSym x (z3MissingOut (1, x 1, x 0)) := by
+  have hdec : ∀ a b : ZMod 3, a ≠ (if b = a then b + 1 else -(b + a)) ∧
+      b ≠ (if b = a then b + 1 else -(b + a)) := by decide
+  exact hdec (x 0) (x 1)
+
+-- Non-vacuous `2`-query `addStep` instantiation of `one_sub_mul_generalAdversaryRel_le_value`.
+example :
+    (1 - 2 * √((0 : ℝ) * (1 - 0)) - 0) * generalAdversaryRel (fun _ => True) missingSym ≤
+      2 * (2 : ℕ) :=
+  one_sub_mul_generalAdversaryRel_le_value addStep z3ReadBoth norm_z3Init 2 z3MissingOut
+    (fun x => univ.filter fun q => missingSym x (z3MissingOut q))
+    (fun _ _ _ hq => (mem_filter.1 hq).2) le_rfl (by norm_num) fun x _ => by
+      have hmem : ((1 : Fin 2), x 1, x 0) ∈ univ.filter fun q => missingSym x (z3MissingOut q) :=
+        mem_filter.2 ⟨mem_univ _, z3MissingOut_valid x⟩
+      rw [runValue_z3ReadBoth, measureProb_ket, ite_eq_left hmem]
+      norm_num
+
+-- Non-vacuous `2`-query `addStep` instantiation of `one_sub_mul_generalAdversary_le_value`
+-- on the ternary promise function `missingFun`.
+example :
+    (1 - 2 * √((0 : ℝ) * (1 - 0)) - 0) * generalAdversary distinctZMod3 missingFun ≤
+      2 * (2 : ℕ) :=
+  one_sub_mul_generalAdversary_le_value addStep z3ReadBoth norm_z3Init 2
+    (fun b => univ.filter fun q => z3MissingOut q = b)
+    (fun b₁ b₂ hne => Finset.disjoint_filter.2 fun _ _ h1 h2 => hne (h1.symm.trans h2))
+    le_rfl (by norm_num) fun x hx => by
+      rw [runValue_z3ReadBoth, measureProb_ket]
+      have hne : x 1 ≠ x 0 := hx.symm
+      simp [z3MissingOut, missingFun, hne, add_comm]
+
+-- Non-vacuous `2`-query `addStep` instantiation of `one_sub_mul_generalAdversary_le_boolean_value`
+-- on ternary equality `decide (x 0 = x 1)`.
+example :
+    (1 - 2 * √((0 : ℝ) * (1 - 0))) *
+      generalAdversary (fun _ => True) (fun x : Fin 2 → ZMod 3 => decide (x 0 = x 1)) ≤
+      2 * (2 : ℕ) :=
+  one_sub_mul_generalAdversary_le_boolean_value addStep z3ReadBoth norm_z3Init 2
+    (univ.filter fun q : Fin 2 × ZMod 3 × ZMod 3 => q.2.1 = q.2.2) le_rfl (by norm_num)
+    (fun x _ htrue => by
+      rw [runValue_z3ReadBoth, measureProb_ket]
+      have heq : x 0 = x 1 := of_decide_eq_true htrue
+      simp [heq])
+    (fun x _ hfalse => by
+      rw [runValue_z3ReadBoth, measureProb_ket]
+      have hne : x 0 ≠ x 1 := of_decide_eq_false hfalse
+      simp [hne.symm])
+
+-- Non-vacuous `2`-query `addStep` instantiation of `one_sub_mul_spectralAdversaryRel_le_value`.
+example :
+    (1 - 2 * √((0 : ℝ) * (1 - 0))) * spectralAdversaryRel (fun _ => True) missingSym ≤
+      2 * (2 : ℕ) :=
+  one_sub_mul_spectralAdversaryRel_le_value addStep z3ReadBoth norm_z3Init 2 z3MissingOut
+    (fun x => univ.filter fun q => missingSym x (z3MissingOut q))
+    (fun _ _ _ hq => (mem_filter.1 hq).2) (by norm_num) fun x _ => by
+      have hmem : ((1 : Fin 2), x 1, x 0) ∈ univ.filter fun q => missingSym x (z3MissingOut q) :=
+        mem_filter.2 ⟨mem_univ _, z3MissingOut_valid x⟩
+      rw [runValue_z3ReadBoth, measureProb_ket, ite_eq_left hmem]
+      norm_num
+
+-- Non-vacuous `2`-query `addStep` instantiation of
+-- `WeightScheme.one_sub_two_mul_sqrt_mul_sqrt_le_of_load_le_value` on a ternary `ZMod 3` pair.
+example : (1 - 2 * √((0 : ℝ) * (1 - 0))) * √((1 : ℝ) * 1) ≤ 2 * (2 : ℕ) := by
+  let Rz3 : Finset ((Fin 2 → ZMod 3) × (Fin 2 → ZMod 3)) := {(z3Vec 0, z3Vec 1)}
+  have hL : ∀ p ∈ Rz3, ∀ i, p.1 i ≠ p.2 i →
+      #{q ∈ Rz3 | q.1 i ≠ q.2 i ∧ q.1 = p.1} * #{q ∈ Rz3 | q.1 i ≠ q.2 i ∧ q.2 = p.2} ≤ 1 := by
+    intro p hp i hne
+    rcases mem_singleton.1 hp with rfl
+    revert i hne; decide
+  let S := WeightScheme.ofUnweighted Rz3 1 hL
+  have hW : 0 < S.weightSum := by simp [S, WeightScheme.weightSum, WeightScheme.ofUnweighted, Rz3]
+  exact S.one_sub_two_mul_sqrt_mul_sqrt_le_of_load_le_value addStep z3ReadBoth norm_z3Init 2 hW
+    z3MissingOut missingFun
+    (fun p hp => by rcases mem_singleton.1 hp with rfl; decide)
+    (fun p hp => by
+      rcases mem_singleton.1 hp with rfl
+      rw [runValue_z3ReadBoth, measureProb_ket]
+      have h : z3MissingOut (1, z3Vec 0 1, z3Vec 0 0) = missingFun (z3Vec 0) := by decide
+      simp [h])
+    (fun p hp => by
+      rcases mem_singleton.1 hp with rfl
+      rw [runValue_z3ReadBoth, measureProb_ket]
+      have h : z3MissingOut (1, z3Vec 1 1, z3Vec 1 0) = missingFun (z3Vec 1) := by decide
+      simp [h])
+    (by norm_num) zero_le_one zero_le_one
+    (fun x hx i => by
+      obtain ⟨p, hp, rfl⟩ := mem_image.1 hx
+      rcases mem_singleton.1 hp with rfl
+      have hl := WeightScheme.ofUnweighted_loadFst_le hL (z3Vec 0) i
+      have hw : S.wtFst (z3Vec 0) = 1 := by
+        rw [WeightScheme.ofUnweighted_wtFst]
+        dsimp only [Rz3]
+        rw [filter_singleton, ite_eq_left rfl, card_singleton, Nat.cast_one]
+      simpa [S, hw] using hl)
+    (fun y hy i => by
+      obtain ⟨p, hp, rfl⟩ := mem_image.1 hy
+      rcases mem_singleton.1 hp with rfl
+      have hl := WeightScheme.ofUnweighted_loadSnd_le hL (z3Vec 1) i
+      have hw : S.wtSnd (z3Vec 1) = 1 := by
+        rw [WeightScheme.ofUnweighted_wtSnd]
+        dsimp only [Rz3]
+        rw [filter_singleton, ite_eq_left rfl, card_singleton, Nat.cast_one]
+      simpa [S, hw] using hl)
 
 end
 end CslibFrontierTests.QuantumGeneralAdversary

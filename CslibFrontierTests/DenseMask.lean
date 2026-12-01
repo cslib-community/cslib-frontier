@@ -31,7 +31,7 @@ example : IsPPTOn (encList encBool) encBool (fun word => do
 
 -- An uncertified callback is still an obligation.
 example (predict : ℕ → List Bool → ProbComp Bool)
-    (hpredict : IsPPTOn (encPair encUnary encBits) encBool (fun pair => predict pair.1 pair.2)) :
+    (hpredict : IsPPTOn (encProd encUnary encBits) encBool (fun pair => predict pair.1 pair.2)) :
     IsPPTOn encBits encBool (fun word =>
       selectPredictor 2 3 (pure (word, false)) predict word) := by
   fail_if_success (clear hpredict; ppt)
@@ -114,8 +114,8 @@ example :
 -- the test itself must be one uniform efficient family, with the full output available.
 example (choose : ℕ → ℕ) (hchoose : ∀ n, choose n < n + 1)
     (test : ℕ → ℕ → List (List Bool) × List Bool × List Bool → ProbComp Bool)
-    (htest : IsPPTOn (encPair (encPair encUnary encUnary)
-      (encPair (encList encBits) (encPair encBits encBits))) encBool
+    (htest : IsPPTOn (encProd (encProd encUnary encUnary)
+      (encProd (encList encBits) (encProd encBits encBits))) encBool
         (fun input => test input.1.1 input.1.2 input.2)) :
     let count := saved.sampleCount (fun _ => 0)
     let bits := saved.sampleSlack (fun _ => 0)

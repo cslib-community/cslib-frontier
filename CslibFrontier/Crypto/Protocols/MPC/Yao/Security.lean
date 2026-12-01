@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
+import CslibFrontier.Crypto.Protocols.MPC.EmptyCoalition
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
@@ -334,8 +335,7 @@ private theorem eval_prvSimExperiment_oneSidedEvaluatorToPrvSim (samp : ℕ → 
         (prvSimExperiment G Φ n (S n) (evaluatorToPrvSim samp (liftEvaluatorEnv Z) n) b) := by
   have hchoose : ProbComp.eval ((oneSidedEvaluatorToPrvSim samp Z n).choose ()) =
       ProbComp.eval ((evaluatorToPrvSim samp (liftEvaluatorEnv Z) n).choose ()) := by
-    simp only [oneSidedEvaluatorToPrvSim, evaluatorToPrvSim, liftEvaluatorEnv, ProbComp.eval_bind,
-      ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_map, Function.comp_def]
+    simp only [oneSidedEvaluatorToPrvSim, evaluatorToPrvSim, liftEvaluatorEnv, pmf_norm]
   have hguess : (oneSidedEvaluatorToPrvSim samp Z n).guess =
       (evaluatorToPrvSim samp (liftEvaluatorEnv Z) n).guess := rfl
   simp only [prvSimExperiment, ProbComp.eval_bind, hchoose, hguess]
@@ -346,13 +346,11 @@ theorem idealGame_evaluator_eq (samp : ℕ → ProbComp (Params G))
     (Z : Environment (family G) {1}) (Φ : SideInfo Fn Λ) (S : ℕ → PrvSimulator Λ) (n : ℕ) :
     (family G).idealGame (fun n => ProbComp.eval (samp n)) {1} (evaluatorSim G Φ S) Z n =
       ProbComp.eval (prvSimExperiment G Φ n (S n) (evaluatorToPrvSim samp Z n) false) := by
-  simp only [ProtocolFamily.idealGame, prvSimExperiment, evaluatorToPrvSim, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.pure_bind]
+  simp only [ProtocolFamily.idealGame, prvSimExperiment, evaluatorToPrvSim, pmf_norm]
   refine congrArg _ (funext fun c => congrArg _ (funext fun ch => ?_))
   simp only [length_circuitInput, ↓reduceIte, Bool.false_eq_true]
   simp only [idealJoint, functionality, Functionality.ofDeterministic, evaluatorSim,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, Option.getD_some,
-    BitString.ofList_ofFn (n := c.evaluatorLen) (ch.inputs 1)]
+    Option.getD_some, BitString.ofList_ofFn (n := c.evaluatorLen) (ch.inputs 1), pmf_norm]
   rfl
 
 /-- At every parameter `n ≥ 1`, the real game against a corrupted evaluator is the experiment
@@ -363,15 +361,13 @@ theorem realGame_evaluator_eq (hproj : G.encode = projectiveEncode) (hcorrect : 
     (Φ : SideInfo Fn Λ) (S : ℕ → PrvSimulator Λ) :
     (family G).realGame (fun n => ProbComp.eval (samp n)) {1} Z n =
       ProbComp.eval (prvSimExperiment G Φ n (S n) (evaluatorToPrvSim samp Z n) true) := by
-  simp only [ProtocolFamily.realGame, prvSimExperiment, evaluatorToPrvSim, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.pure_bind]
+  simp only [ProtocolFamily.realGame, prvSimExperiment, evaluatorToPrvSim, pmf_norm]
   refine congrArg _ (funext fun c => congrArg _ (funext fun ch => ?_))
   simp only [length_circuitInput, ↓reduceIte]
-  simp only [realJoint_evaluator, Scheme.prvView, Scheme.garble, ProbComp.eval_bind,
-    ProbComp.eval_pure, BitString.eval_sampleList, PMF.bind_map, PMF.bind_bind, PMF.pure_bind,
-    Option.getD_some, BitString.ofList_ofFn (n := c.evaluatorLen) (ch.inputs 1)]
+  simp only [realJoint_evaluator, Scheme.prvView, Scheme.garble, BitString.eval_sampleList,
+    Option.getD_some, BitString.ofList_ofFn (n := c.evaluatorLen) (ch.inputs 1), pmf_norm]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun coins hcoins => ?_
-  simp only [Function.comp_apply, viewOfPrvView_gb hproj,
+  simp only [viewOfPrvView_gb hproj,
     runOutput_eq hproj hcorrect hn c ch.inputs (BitString.mem_support_uniformList_iff.mp hcoins)]
 
 /-- In `oneSidedFamily`, the ideal game with `oneSidedEvaluatorSim G Φ S` is the experiment
@@ -384,9 +380,7 @@ theorem idealGame_oneSidedEvaluator_eq (samp : ℕ → ProbComp (Params G))
       ProbComp.eval (prvSimExperiment G Φ n (S n) (oneSidedEvaluatorToPrvSim samp Z n) false) := by
   rw [eval_prvSimExperiment_oneSidedEvaluatorToPrvSim, ← idealGame_evaluator_eq]
   simp only [ProtocolFamily.idealGame, liftEvaluatorEnv, idealJoint, oneSidedFunctionality,
-    functionality, Functionality.ofDeterministic, oneSidedEvaluatorSim, evaluatorSim,
-    ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.monad_bind_eq_bind,
-    PMF.bind_map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+    functionality, Functionality.ofDeterministic, oneSidedEvaluatorSim, evaluatorSim, pmf_norm]
   rfl
 
 /-- At every parameter `n ≥ 1` in `oneSidedFamily`, the real game against a corrupted evaluator is
@@ -399,8 +393,7 @@ theorem realGame_oneSidedEvaluator_eq (hproj : G.encode = projectiveEncode) (hco
       ProbComp.eval (prvSimExperiment G Φ n (S n) (oneSidedEvaluatorToPrvSim samp Z n) true) := by
   rw [eval_prvSimExperiment_oneSidedEvaluatorToPrvSim, ← realGame_evaluator_eq hproj hcorrect hn]
   simp only [ProtocolFamily.realGame, liftEvaluatorEnv, realJoint_oneSided_evaluator,
-    realJoint_evaluator, ProbComp.eval_map, PMF.monad_bind_eq_bind, PMF.bind_map,
-    Function.comp_def]
+    realJoint_evaluator, pmf_norm]
   rfl
 
 /-! ### Efficiency -/
@@ -439,24 +432,13 @@ private theorem viewWordsOfPrvView_polyTime {γ : Type} {enc : γ ↪ List Bool}
     (hV : ComputableInPolyTime V enc encPrvView) :
     ComputableInPolyTime (fun a => viewWordsOfPrvView (N a) (g a) (x₁ a) (V a)) enc
       encEvaluatorViewWords := by
-  have hX : ComputableInPolyTime (fun a => (V a).input) enc encBits :=
-    encPrvView_input_polyTime hV
-  have hL : ComputableInPolyTime (fun a => (V a).input.length / N a) enc encUnary := by
-    fun_prop
-  have hT : ComputableInPolyTime
-      (fun a => BitString.listRows (N a) ((V a).input.length / N a) (V a).input) enc
-      (encList encBits) :=
-    ComputableInPolyTime.bitsRowsWithInput hN hL hX
-  have hrange : ComputableInPolyTime (fun a => List.range (N a - g a)) enc
-      (encList encUnary) := by
-    fun_prop
-  have hget : ComputableInPolyTime (fun p : γ × ℕ =>
-      (BitString.listRows (N p.1) ((V p.1).input.length / N p.1) (V p.1).input).getD
-        (g p.1 + p.2) []) (encPair enc encUnary) encBits := by
-    fun_prop
+  unfold viewWordsOfPrvView
+  dsimp only
   exact encEvaluatorViewWords_mk_polyTime hx (encPrvView_fn_polyTime hV)
-    (ComputableInPolyTime.listTakeWithInput hT hg) (encPrvView_decInfo_polyTime hV)
-    (ComputableInPolyTime.mapWithInput hrange hget)
+    (ComputableInPolyTime.listTakeWithInput
+      (ComputableInPolyTime.bitsRowsWithInput hN (by fun_prop) (encPrvView_input_polyTime hV)) hg)
+    (encPrvView_decInfo_polyTime hV)
+    (ComputableInPolyTime.mapWithInput (by fun_prop) (by fun_prop))
 
 /-- The word that the evaluator's simulator writes: the one-entry table of the evaluator's view
 words. -/
@@ -470,7 +452,7 @@ time (`hinLen`). -/
 theorem isPPT_evaluatorSim {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool} {Φ : SideInfo Fn Λ}
     {S : ℕ → PrvSimulator Λ} (hinLen : ComputableInPolyTime G.inLen encFn encUnary)
     (hΦ : ComputableInPolyTime Φ.phi encFn encΛ)
-    (hS : IsPPTOn (encPair encUnary (encPair encBits encΛ)) encPrvView
+    (hS : IsPPTOn (encProd encUnary (encProd encBits encΛ)) encPrvView
       (fun (k, y, φ) => S k y φ)) :
     (evaluatorSim G Φ S).IsPPT (encoding G encFn) := by
   have hn : ComputableInPolyTime (fun x : SimInput (family G) {1} => x.secParam)
@@ -489,13 +471,13 @@ theorem isPPT_evaluatorSim {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool}
   have hprep : ComputableInPolyTime (fun x : SimInput (family G) {1} =>
       (x.secParam, (encoding G encFn).output.rep x.secParam x.desc 1
         (x.outputs ⟨1, Finset.mem_singleton_self 1⟩), Φ.phi x.desc.fn))
-      (encSimInput (encoding G encFn)) (encPair encUnary (encPair encBits encΛ)) :=
+      (encSimInput (encoding G encFn)) (encProd encUnary (encProd encBits encΛ)) :=
     hn.prod (hy.prod (hΦ.comp hfn))
   have hword : ComputableInPolyTime (fun p : SimInput (family G) {1} × PrvView =>
       evaluatorSimWord (G.inLen p.1.desc.fn) p.1.desc.garblerLen
         ((encoding G encFn).input.rep p.1.secParam p.1.desc 1
           (p.1.inputs ⟨1, Finset.mem_singleton_self 1⟩)) p.2)
-      (encPair (encSimInput (encoding G encFn)) encPrvView) encBits :=
+      (encProd (encSimInput (encoding G encFn)) encPrvView) encBits :=
     (ComputableInPolyTime.pi fun _ => (viewWordsOfPrvView_polyTime
       ((hinLen.comp hfn).comp (.fst _ _)) ((encParams_garblerLen_polyTime hc).comp (.fst _ _))
       (hx₁.comp (.fst _ _)) (.snd _ _)).encoding_comp).encoding_comp
@@ -509,8 +491,7 @@ theorem isPPT_evaluatorSim {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool}
     (hS.preprocess hprep).map_with hword
   refine isPPTOn_iff_encoded.mpr (hprog.congr fun x => ?_)
   obtain ⟨n, c, xs, ys⟩ := x
-  simp only [evaluatorSim, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
-    ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+  simp only [evaluatorSim, ← PMF.bind_pure_comp, pmf_norm]
   refine congrArg _ (funext fun V => congrArg PMF.pure ?_)
   refine Eq.trans ?_ ((encoding G encFn).view.encCoalition_singleton n c 1 _).symm
   exact congrArg (encPi encBits) (funext fun _ => congrArg encEvaluatorViewWords
@@ -523,7 +504,7 @@ theorem isPPT_oneSidedEvaluatorSim {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ Li
     {Φ : SideInfo Fn Λ} {S : ℕ → PrvSimulator Λ}
     (hinLen : ComputableInPolyTime G.inLen encFn encUnary)
     (hΦ : ComputableInPolyTime Φ.phi encFn encΛ)
-    (hS : IsPPTOn (encPair encUnary (encPair encBits encΛ)) encPrvView
+    (hS : IsPPTOn (encProd encUnary (encProd encBits encΛ)) encPrvView
       (fun (k, y, φ) => S k y φ)) :
     (oneSidedEvaluatorSim G Φ S).IsPPT (oneSidedEncoding G encFn) := by
   have htwo := isPPTOn_iff_encoded.mp (isPPT_evaluatorSim (G := G) (encFn := encFn) hinLen hΦ hS)
@@ -533,8 +514,7 @@ theorem isPPT_oneSidedEvaluatorSim {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ Li
       (encSimInput (oneSidedEncoding G encFn)) (encSimInput (encoding G encFn)) :=
     .of_eq fun _ => rfl
   refine isPPTOn_iff_encoded.mpr ((htwo.preprocess hto).congr fun ⟨n, c, xs, ys⟩ => ?_)
-  simp only [evaluatorSim, oneSidedEvaluatorSim, ProbComp.eval_map, ProbComp.eval_bind,
-    ProbComp.eval_pure, ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+  simp only [evaluatorSim, oneSidedEvaluatorSim, ← PMF.bind_pure_comp, pmf_norm]
   refine congrArg _ (funext fun V => congrArg PMF.pure ?_)
   simp only [encDPi_apply]
   refine congrArg (encPi encBits) (funext fun ⟨j, hj⟩ => ?_)
@@ -557,13 +537,13 @@ parameters are drawn by a PPT sampler `samp`, and `G` reads input lengths (`hinL
 `ev` (`hev`) in polynomial time. -/
 theorem isPPT_evaluatorToPrvSim {encFn : Fn ↪ List Bool} {samp : ℕ → ProbComp (Params G)}
     {Z : Environment (family G) {1}} (hinLen : ComputableInPolyTime G.inLen encFn encUnary)
-    (hev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encPair encFn encBits) encBits)
+    (hev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encProd encFn encBits) encBits)
     (hsamp : IsPPTOn encUnary (encParams encFn) samp) (hZ : Z.IsPPT (encoding G encFn)) :
     TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encPrvView) encBool
       (encReductionState (G := G) encFn) (evaluatorToPrvSim samp Z) where
   choose := by
-    let E₁ := encPair (encPair encUnary encUnit) (encParams (G := G) encFn)
-    let E₂ := encPair E₁ (encPair (encDPi (encoding G encFn).input.enc) encBits)
+    let E₁ := encProd (encProd encUnary encUnit) (encParams (G := G) encFn)
+    let E₂ := encProd E₁ (encProd (encDPi (encoding G encFn).input.enc) encBits)
     have hfn : ComputableInPolyTime (fun q : ((ℕ × Unit) × Params G) ×
         (((i : Fin 2) → List Bool) × List Bool) => q.1.2.fn) E₂ encFn :=
       encParams_fn_polyTime ((ComputableInPolyTime.snd _ _).comp (.fst _ _))
@@ -578,13 +558,13 @@ theorem isPPT_evaluatorToPrvSim {encFn : Fn ↪ List Bool} {samp : ℕ → ProbC
         (((i : Fin 2) → List Bool) × List Bool) =>
           ((⟨q.1.2.fn, q.2.1 0 ++ q.2.1 1⟩ : Query Fn),
             (⟨q.1.2, q.2.2, q.2.1 1, G.ev q.1.2.fn (q.2.1 0 ++ q.2.1 1)⟩ : ReductionState G)))
-        E₂ (encPair (encQuery Fn encFn) (encReductionState (G := G) encFn)) :=
+        E₂ (encProd (encQuery Fn encFn) (encReductionState (G := G) encFn)) :=
       (encQuery_mk_polyTime Fn encFn hfn happ).prod (encReductionState_mk_polyTime encFn
         ((ComputableInPolyTime.snd _ _).comp (.fst _ _))
         ((ComputableInPolyTime.snd _ _).comp (.snd _ _)) hx₁
         (hev.comp (hfn.prod happ)))
-    have hprog : IsPPTOn (encPair encUnary encUnit)
-        (encPair (encQuery Fn encFn) (encReductionState (G := G) encFn)) (fun x : ℕ × Unit => do
+    have hprog : IsPPTOn (encProd encUnary encUnit)
+        (encProd (encQuery Fn encFn) (encReductionState (G := G) encFn)) (fun x : ℕ × Unit => do
           let c ← samp x.1
           let cw : ((i : Fin 2) → List Bool) × List Bool ←
             (fun ch => ((fun i => (encoding G encFn).input.rep x.1 c i (ch.inputs i)),
@@ -598,12 +578,11 @@ theorem isPPT_evaluatorToPrvSim {encFn : Fn ↪ List Bool} {samp : ℕ → ProbC
         (((ComputableInPolyTime.fst _ _).comp (.fst _ _)).prod (.snd _ _))) ?_
       exact hout.isPPTOn
     refine hprog.congr fun x => ?_
-    simp only [evaluatorToPrvSim, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
-      PMF.bind_map]
+    simp only [evaluatorToPrvSim, pmf_norm]
     rfl
   guess := by
     obtain ⟨W, hW, hWeq⟩ := hZ.guess.exists_bool_factor (encGuessInput_apply (encoding G encFn))
-    let E := encPair encUnary (encPair (encReductionState (G := G) encFn) (encOption encPrvView))
+    let E := encProd encUnary (encProd (encReductionState (G := G) encFn) (encOption encPrvView))
     have hk : ComputableInPolyTime (fun p : ℕ × ReductionState G × Option PrvView => p.1) E
         encUnary := .fst _ _
     have hst : ComputableInPolyTime (fun p : ℕ × ReductionState G × Option PrvView => p.2.1) E
@@ -690,41 +669,32 @@ private theorem isPPT_liftEvaluatorEnv {encFn : Fn ↪ List Bool}
 input lengths (`hinLen`) and evaluates `ev` (`hev`) in polynomial time. -/
 theorem isPPT_oneSidedEvaluatorToPrvSim {encFn : Fn ↪ List Bool} {samp : ℕ → ProbComp (Params G)}
     {Z : Environment (oneSidedFamily G) {1}} (hinLen : ComputableInPolyTime G.inLen encFn encUnary)
-    (hev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encPair encFn encBits) encBits)
+    (hev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encProd encFn encBits) encBits)
     (hsamp : IsPPTOn encUnary (encParams encFn) samp) (hZ : Z.IsPPT (oneSidedEncoding G encFn)) :
     TwoStage.IsPPT encUnit (encQuery Fn encFn) (encOption encPrvView) encBool
       (encReductionState (G := G) encFn) (oneSidedEvaluatorToPrvSim samp Z) := by
   have h := isPPT_evaluatorToPrvSim hinLen hev hsamp (isPPT_liftEvaluatorEnv hZ)
   refine ⟨h.choose.congr fun ⟨k, ()⟩ => ?_, h.guess⟩
-  simp only [evaluatorToPrvSim, oneSidedEvaluatorToPrvSim, liftEvaluatorEnv, ProbComp.eval_bind,
-    ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_map, Function.comp_def]
+  simp only [evaluatorToPrvSim, oneSidedEvaluatorToPrvSim, liftEvaluatorEnv, pmf_norm]
 
 /-! ### Empty and full coalitions of `oneSidedFamily` -/
 
-/-- Simulator for `I = ∅` (no corrupted parties) in `oneSidedFamily`: returns the unique empty view
-table. -/
-private def oneSidedEmptySim : SimulatorFamily (oneSidedFamily G) ∅ :=
-  fun _ _ _ _ => pure fun i => nomatch i.2
-
-private theorem isPPT_oneSidedEmptySim {encFn : Fn ↪ List Bool} :
-    (oneSidedEmptySim (G := G)).IsPPT (oneSidedEncoding G encFn) :=
-  (ComputableInPolyTime.dpi fun i : (∅ : Finset (Fin 2)) => nomatch i.2).isPPTOn.congr fun _ => rfl
-
-private theorem idealJoint_oneSidedEmptySim (hproj : G.encode = projectiveEncode)
+private theorem idealJoint_oneSided_empty (hproj : G.encode = projectiveEncode)
     (hcorrect : G.Correct) {n : ℕ} (hn : 0 < n) (c : Params G) (x : (i : Fin 2) → Input c i) :
-    ProbComp.eval (idealJoint (oneSidedFunctionality G c) ∅ (oneSidedEmptySim n c) x) =
+    ProbComp.eval (idealJoint (oneSidedFunctionality G c) ∅
+        (SimulatorFamily.empty (oneSidedFamily G) n c) x) =
       (oneSidedProtocol G n c).realJoint (batchOTWorld c.evaluatorLen (List Bool)) ∅ x := by
   rw [realJoint_oneSided, ← PMF.bind_pure_comp]
-  simp only [idealJoint, oneSidedFunctionality, Functionality.ofDeterministic, oneSidedEmptySim,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+  simp only [idealJoint, oneSidedFunctionality, Functionality.ofDeterministic,
+    SimulatorFamily.empty, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
   symm
   refine (Probability.PMF.bind_congr_on_support (BitString.uniformList (G.coins n c.fn)) _
-    (fun _ => PMF.pure ((fun i : (∅ : Finset (Fin 2)) => nomatch i.2),
+    (fun _ => PMF.pure ((fun i : (∅ : Finset (Fin 2)) => isEmptyElim i),
       oneSidedOutputs (G.ev c.fn (circuitInput x)))) fun coins hcoins => ?_).trans
     (PMF.bind_const _ _)
   simp only [Function.comp_apply,
     runOutput_eq hproj hcorrect hn c x (BitString.mem_support_uniformList_iff.mp hcoins)]
-  exact congrArg PMF.pure (Prod.ext (funext fun i => nomatch i.2) rfl)
+  exact congrArg PMF.pure (Prod.ext (funext fun i => nomatch i.property) rfl)
 
 /-- Simulator for `I = Finset.univ` (both parties corrupted) in `oneSidedFamily`: draws `G.coins`
 fair coins and constructs both parties' exact views from their inputs. -/
@@ -753,7 +723,7 @@ private theorem isPPT_oneSidedFullSim {encFn : Fn ↪ List Bool}
     (heff : G.IsEfficient encFn) (hproj : G.encode = projectiveEncode) :
     (oneSidedFullSim G).IsPPT (oneSidedEncoding G encFn) := by
   let E := oneSidedEncoding G encFn
-  let P := encPair (encSimInput (I := Finset.univ) E) encBits
+  let P := encProd (encSimInput (I := Finset.univ) E) encBits
   have hnSim := encSimInput_secParam_polyTime E (I := Finset.univ) .id'
   have hcSim := encSimInput_desc_polyTime E (I := Finset.univ) .id'
   have hfnSim := encParams_fn_polyTime hcSim
@@ -792,15 +762,14 @@ private theorem isPPT_oneSidedFullSim {encFn : Fn ↪ List Bool}
               G.encode (G.gb p.1.secParam p.1.desc.fn p.2).encInfo
                 (List.ofFn (p.1.inputs ⟨0, Finset.mem_univ 0⟩) ++
                   List.ofFn (p.1.inputs ⟨1, Finset.mem_univ 1⟩)),
-              (G.gb p.1.secParam p.1.desc.fn p.2).decInfo⟩) i.1)
+              (G.gb p.1.secParam p.1.desc.fn p.2).decInfo⟩) i.val)
       P (encDPi fun i : (Finset.univ : Finset (Fin 2)) => E.view.enc i) := by
     refine ComputableInPolyTime.dpi fun ⟨j, hj⟩ => ?_
     fin_cases j
     · exact hgarb
     · exact heval
   refine (IsPPTOn.of_seeded hcount hreps).congr fun ⟨n, c, xs, _⟩ => ?_
-  simp only [oneSidedFullSim, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
-    ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+  simp only [oneSidedFullSim, ← PMF.bind_pure_comp, pmf_norm]
   congr 1
   funext coins
   congr 1
@@ -864,8 +833,8 @@ correctness at `n ≥ 1`. -/
 private theorem hybridSemiHonestSecure_oneSided_empty {encFn : Fn ↪ List Bool}
     (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct) (setup : ℕ → PMF (Params G)) :
     (oneSidedFamily G).SemiHonestSecure setup ∅ (oneSidedEncoding G encFn) :=
-  oneSided_semiHonestSecure_of_pos_perfect isPPT_oneSidedEmptySim
-    (fun hn c x => idealJoint_oneSidedEmptySim hproj hcorrect hn c x)
+  oneSided_semiHonestSecure_of_pos_perfect (SimulatorFamily.isPPT_empty _)
+    (fun hn c x => idealJoint_oneSided_empty hproj hcorrect hn c x)
 
 /-- Unconditional semi-honest security of `oneSidedFamily` for `I = Finset.univ` (both parties
 corrupted) from correctness at `n ≥ 1` and polynomial-time scheme algorithms. -/
@@ -899,7 +868,7 @@ theorem Scheme.PrvSimSecureUniversal.yaoOneSidedHybridSemiHonestSecure_evaluator
     {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool}
     {Φ : SideInfo Fn Λ} (hG : G.PrvSimSecureUniversal Φ encFn encΛ)
     (hinLen : ComputableInPolyTime G.inLen encFn encUnary)
-    (hev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encPair encFn encBits) encBits)
+    (hev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encProd encFn encBits) encBits)
     (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct)
     (hΦ : ComputableInPolyTime Φ.phi encFn encΛ) {samp : ℕ → ProbComp (Yao.Params G)}
     (hsamp : IsPPTOn encUnary (Yao.encParams encFn) samp) :
@@ -939,13 +908,8 @@ theorem Scheme.PrvSimSecureUniversal.yaoOneSidedHybridSemiHonestSecure {encFn : 
     (hsamp : IsPPTOn encUnary (Yao.encParams encFn) samp) (I : Finset (Fin 2)) :
     (Yao.oneSidedFamily G).SemiHonestSecure (fun n => ProbComp.eval (samp n)) I
       (Yao.oneSidedEncoding G encFn) := by
-  have hcases : I = ∅ ∨ I = {0} ∨ I = {1} ∨ I = Finset.univ := by
-    by_cases h0 : (0 : Fin 2) ∈ I <;> by_cases h1 : (1 : Fin 2) ∈ I
-    · right; right; right; ext i; fin_cases i <;> simp [h0, h1]
-    · right; left; ext i; fin_cases i <;> simp [h0, h1]
-    · right; right; left; ext i; fin_cases i <;> simp [h0, h1]
-    · left; ext i; fin_cases i <;> simp [h0, h1]
-  rcases hcases with rfl | rfl | rfl | rfl
+  have hcases : ∀ J : Finset (Fin 2), J = ∅ ∨ J = {0} ∨ J = {1} ∨ J = Finset.univ := by decide
+  rcases hcases I with rfl | rfl | rfl | rfl
   · exact Yao.hybridSemiHonestSecure_oneSided_empty hproj hcorrect _
   · exact Yao.hybridSemiHonestSecure_oneSided_garbler heff.coins hproj hcorrect _
   · exact hG.yaoOneSidedHybridSemiHonestSecure_evaluator heff.inLen heff.ev hproj hcorrect hΦ hsamp
@@ -969,7 +933,7 @@ theorem Scheme.PrvSimSecureUniversal.yaoHybridSemiHonestSecure_evaluator
     {encFn : Fn ↪ List Bool} {encΛ : Λ ↪ List Bool}
     {Φ : SideInfo Fn Λ} (hG : G.PrvSimSecureUniversal Φ encFn encΛ)
     (hinLen : ComputableInPolyTime G.inLen encFn encUnary)
-    (hev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encPair encFn encBits) encBits)
+    (hev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encProd encFn encBits) encBits)
     (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct)
     (hΦ : ComputableInPolyTime Φ.phi encFn encΛ) {samp : ℕ → ProbComp (Yao.Params G)}
     (hsamp : IsPPTOn encUnary (Yao.encParams encFn) samp) :

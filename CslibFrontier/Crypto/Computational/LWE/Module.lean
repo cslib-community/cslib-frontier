@@ -378,7 +378,7 @@ def encInput : Input m d n q ↪ List Bool :=
 /-- The decision Module-LWE input layout. -/
 theorem encInput_apply (x : Input m d n q) :
     encInput m d n q x =
-      frame (encUnary x.secParam) ++ encodeSample (x.matrix, x.target) := by
+      delimit (encUnary x.secParam) ++ encodeSample (x.matrix, x.target) := by
   simp [encInput, Input.words, encPair, encBits]
 
 /-- A decision Module-LWE distinguisher: given the security parameter `κ`, a module matrix `A`

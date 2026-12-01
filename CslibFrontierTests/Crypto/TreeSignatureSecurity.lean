@@ -4,7 +4,11 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (test driver)
+
 import CslibFrontier.Crypto.Computational.TreeSignature.Security
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
@@ -35,6 +39,8 @@ the `n`-bit message-domain guard of `TreeSignature.sign`:
    `OneWay.exists_eufCMA_of_hashFamily`.
 -/
 
+set_option linter.privateModule false
+
 namespace CslibFrontierTests.Crypto.TreeSignatureSecurity
 
 open Cslib Cslib.Crypto Cslib.Crypto.TreeSignature Cslib.Probability Turing.MultiTapeTM
@@ -46,15 +52,15 @@ open scoped NNReal
 noncomputable def echo : IndexedSignatureScheme where
   capacity _ := 2
   keyGen _ := pure ([], [])
-  sign _ u msg := pure (encPair encUnary encBits (u, msg))
-  verify _ u msg sig := sig == encPair encUnary encBits (u, msg)
+  sign _ u msg := pure (encProd encUnary encBits (u, msg))
+  verify _ u msg sig := sig == encProd encUnary encBits (u, msg)
   capacity_polyTime := ComputableInPolyTime.const 2
   keyGen_ppt := (ComputableInPolyTime.const ([], [])).isPPTOn
   sign_ppt := by
-    exact (ComputableInPolyTime.snd encBits (encPair encUnary encBits)).encoding_comp.isPPTOn
+    exact (ComputableInPolyTime.snd encBits (encProd encUnary encBits)).encoding_comp.isPPTOn
   verify_polyTime := by
     have hp := ComputableInPolyTime.id'
-      (encIn := encPair encBits encIndexedSignedMessage)
+      (encIn := encProd encBits encIndexedSignedMessage)
     exact hp.snd'.snd'.snd'.beq (hp.snd'.fst'.prod hp.snd'.snd'.fst').encoding_comp
   verify_sign _ _ _ _ _ _ sig hsig := by
     simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsig
@@ -64,7 +70,7 @@ noncomputable def echo : IndexedSignatureScheme where
 noncomputable def echoSeeded : echo.Seeded where
   keyGenWith _ _ := ([], [])
   keyGenBudget _ := 0
-  signWith _ u msg _ := encPair encUnary encBits (u, msg)
+  signWith _ u msg _ := encProd encUnary encBits (u, msg)
   signBudget _ _ _ := 0
   keyGenWith_polyTime := ComputableInPolyTime.const ([], [])
   keyGenBudget_polyTime := ComputableInPolyTime.const 0
@@ -84,7 +90,7 @@ def zeroCoins (_ _ : List Bool) (L : ℕ) : List Bool := List.replicate L false
 
 theorem computableInPolyTime_zeroCoins :
     ComputableInPolyTime (fun ((k, inp, L) : List Bool × List Bool × ℕ) => zeroCoins k inp L)
-      (encPair encBits (encPair encBits encUnary)) encBits := by
+      (encProd encBits (encProd encBits encUnary)) encBits := by
   unfold zeroCoins
   polytime
 
@@ -95,8 +101,8 @@ noncomputable abbrev echoTree : SignatureScheme :=
 
 /-! ### 1. Off-domain signing guard (`msg.length = n`) -/
 
-def sk2 : List Bool := encPair encUnary encBits (2, [true, false])
-def pk2 : List Bool := encPair encUnary encBits (2, [])
+def sk2 : List Bool := encProd encUnary encBits (2, [true, false])
+def pk2 : List Bool := encProd encUnary encBits (2, [])
 
 -- Short (`1 ≠ 2`) and long (`3 ≠ 2`) messages are refused with `pure []` without certifying nodes.
 example : echoTree.sign sk2 [true] = pure [] := by
@@ -179,8 +185,9 @@ private theorem lazySignHandler_depth_one {msg r : List Bool} {s s' : LazyTreeSt
     (hmsg : msg.length = 2)
     (hs : (r, s') ∈
       (ProbComp.eval (lazySignHandler echo (fun _ => 1) 2 ([], []) ((), msg) s)).support) :
-    (r = [] ∧ s'.2.2.2 = true ∧ s'.2.2.1 = s.2.2.1) ∨
-      ∃ b : Bool, [b] ∉ s.2.2.1 ∧ s'.2.2.1 = [b] :: s.2.2.1 := by
+    (r = [] ∧ s'.log.bad = true ∧ s'.log.seenLeaves = s.log.seenLeaves) ∨
+      ∃ b : Bool, [b] ∉ s.log.seenLeaves ∧ s'.log.seenLeaves = [b] :: s.log.seenLeaves := by
+  rcases s with ⟨caches, ⟨queried, seenLeaves, bad⟩⟩
   unfold lazySignHandler at hs
   simp only [hmsg, ↓reduceIte] at hs
   split_ifs at hs with hb
@@ -201,7 +208,7 @@ private theorem lazySignHandler_depth_one {msg r : List Bool} {s s' : LazyTreeSt
       exact Or.inr ⟨b, fun hm => hseen (List.contains_iff_mem.mpr hm), rfl⟩
 
 -- At depth `1`, `threeQueryForger` has exact success probability `0` in `lazyTreeGame` because the
--- 3rd query always hits a leaf collision (`s₃.2.2.2 = true`) and returns `r₃ = []`.
+-- 3rd query always hits a leaf collision (`s₃.log.bad = true`) and returns `r₃ = []`.
 example :
     Game.succProbability (ProbComp.eval (lazyTreeGame echo (fun _ => 1) threeQueryForger 2)) =
       0 := by
@@ -227,7 +234,7 @@ example :
           · unfold lazySignHandler at hs₂
             simp only [List.length_cons, List.length_nil, hb₁, ↓reduceIte, ProbComp.eval_pure,
               PMF.mem_support_pure_iff] at hs₂
-            have hb₂ : s₂.2.2.2 = true := by
+            have hb₂ : s₂.log.bad = true := by
               obtain ⟨_, rfl⟩ := Prod.mk.inj hs₂.symm
               rfl
             unfold lazySignHandler at hs₃
@@ -249,16 +256,16 @@ example :
 /-- A `0`-query tree forger against `echo` at depth `1`: forges on `0^n` at leaf `[false]`. -/
 def zeroQueryEchoForger : Forger := fun n _ =>
   let msg := List.replicate n false
-  pure (msg, encodeSignature [false] [] (encPair encUnary encBits (0, msg)))
+  pure (msg, encodeSignature [false] [] (encProd encUnary encBits (0, msg)))
 
 theorem isOraclePPT_zeroQueryEchoForger :
-    IsOraclePPT (encPair encBits encBits) zeroQueryEchoForger := by
+    IsOraclePPT (encProd encBits encBits) zeroQueryEchoForger := by
   refine IsOraclePPTOn.isOraclePPT ?_
   have hn := ComputableInPolyTime.fst encUnary encBits
   have hmsg := (ComputableInPolyTime.bitsReplicate false).comp hn
   have hlast := ((ComputableInPolyTime.const (encOut := encUnary) 0).prod hmsg).encoding_comp
   have hcerts := ComputableInPolyTime.const
-    (encIn := encPair encUnary encBits) (encOut := encList (encPair encBits encBits))
+    (encIn := encProd encUnary encBits) (encOut := encList (encProd encBits encBits))
     ([] : List (List Bool × List Bool))
   have hsig := ((ComputableInPolyTime.const (encOut := encBits) [false]).prod
     (hcerts.prod hlast)).encoding_comp
@@ -286,7 +293,7 @@ example (n : ℕ) :
     intro keys hkeys u hu msg hmsg σ hσ
     simp only [echo, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hkeys hσ
     subst hσ
-    simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply]
+    simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
     rcases hmsg with hlen | ⟨keys', hk', rfl⟩
     · omega
     · simp only [echo, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hk'
@@ -330,5 +337,49 @@ example {f : List Bool → List Bool} (hf : OneWay f)
     ∃ M : SignatureScheme, M.EUFCMA ∧ M.OneTimeEUFCMA := by
   obtain ⟨M, hM⟩ := hf.exists_eufCMA_of_hashFamily hH
   exact ⟨M, hM, hM.oneTimeEUFCMA⟩
+
+/-! ### 5. Ordinary-import surface checks across split `TreeSignature` modules -/
+
+-- Disjointness of padded node-key and edge-signature requests on a concrete depth-`2` instance.
+example : padRequest 8 (keyInput [true]) ≠ padRequest 8 (signInput [true] 0) :=
+  padRequest_keyInput_ne_signInput (M := 8) (d := 2) (by decide) (by decide) (by decide) (by decide)
+
+-- The public signature-length bound `exists_sigCap_polyTime` yields a concrete polynomial-time cap
+-- on `echo` that bounds the signature of `[true, false]` at `n = 2`, index `1`.
+example : ∃ cap : ℕ → ℕ,
+    ComputableInPolyTime cap encUnary encUnary ∧
+    (encProd encUnary encBits (1, [true, false])).length ≤ cap 2 := by
+  obtain ⟨cap, hpoly, hbound⟩ := exists_sigCap_polyTime echo
+  have hk : (([], []) : List Bool × List Bool) ∈ (ProbComp.eval (echo.keyGen 2)).support := by
+    simp [echo]
+  have hs : encProd encUnary encBits (1, [true, false]) ∈
+      (ProbComp.eval (echo.sign [] 1 [true, false])).support := by
+    simp [echo]
+  exact ⟨cap, hpoly, hbound 2 ([], []) hk 1 (by decide) [true, false] (Or.inl rfl) _ hs⟩
+
+-- Strict oracle-PPT preservation of `indexedForger` on the concrete `zeroQueryEchoForger`.
+example : IsOraclePPT (encProd encUnary (encProd encBits encBits))
+    (indexedForger echo (fun _ => 1) (fun _ => 0) (fun m => m + 5) zeroQueryEchoForger) :=
+  isOraclePPT_indexedForger echo (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 0)
+    (by polytime) isOraclePPT_zeroQueryEchoForger
+
+-- Named fields and `Inhabited` defaults on `TreeState`, `PlantedCaches`, `LazyCaches`,
+-- `LazyCertState`, `SlotCertState`, `PlantedCertState`, and `TreeLog`.
+example : initPlantedState.inner.visited = [([], 0)] ∧ initPlantedState.inner.edges = [] ∧
+    initPlantedState.log.queried = [] ∧ initPlantedState.log.seenLeaves = [] ∧
+    initPlantedState.log.bad = false :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+example : (default : LazyTreeState) = ⟨⟨[], []⟩, ⟨[], [], false⟩⟩ ∧
+    (default : LazyCertState) = ⟨⟨[], ([], []), []⟩, ⟨[], []⟩⟩ ∧
+    (default : PlantedState) = ⟨⟨[], []⟩, ⟨[], [], false⟩⟩ ∧
+    (default : SlotCertState) = ⟨[], 0, []⟩ ∧
+    (default : PlantedCertState) = ⟨⟨[], 0, []⟩, ⟨[], []⟩⟩ :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+example (n : ℕ) (msg : List Bool) :
+    TreeMsg echo n msg =
+      (msg.length = n ∨ ∃ keys' ∈ (ProbComp.eval (echo.keyGen n)).support, msg = keys'.1) :=
+  rfl
 
 end CslibFrontierTests.Crypto.TreeSignatureSecurity

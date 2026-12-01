@@ -110,28 +110,28 @@ example (proof : List Bool) :
 -- Ordinary expressions preserve the raw and framed random-word encodings.
 example : ComputableInPolyTime
     (fun p : Graph Bool × List Bool => p.1.sampleEdge p.2)
-    (encPair (Graph.encoding encBool) encBits) (encOption (Edge.encoding encBool)) := by
+    (encProd (Graph.encoding encBool) encBits) (encOption (Edge.encoding encBool)) := by
   fun_prop
 
 example : ComputableInPolyTime
     (fun p : Graph Bool × List Bool => let graph := p.1; graph.sampleEdge p.2)
-    (encPair (Graph.encoding encBool) encBits) (encOption (Edge.encoding encBool)) := by
+    (encProd (Graph.encoding encBool) encBits) (encOption (Edge.encoding encBool)) := by
   polytime
 
 -- Cross both direct/let spellings with both supported automation tactics.
 example : ComputableInPolyTime
     (fun p : Graph Bool × List Bool => p.1.sampleEdge p.2)
-    (encPair (Graph.encoding encBool) encBits) (encOption (Edge.encoding encBool)) := by
+    (encProd (Graph.encoding encBool) encBits) (encOption (Edge.encoding encBool)) := by
   polytime
 
 example : ComputableInPolyTime
     (fun p : Graph Bool × List Bool => let graph := p.1; graph.sampleEdge p.2)
-    (encPair (Graph.encoding encBool) encBits) (encOption (Edge.encoding encBool)) := by
+    (encProd (Graph.encoding encBool) encBits) (encOption (Edge.encoding encBool)) := by
   fun_prop
 
 example : ComputableInPolyTime
     (fun p : Graph Bool × List Bool => p.1.sampleEdge p.2)
-    (encPair (Graph.encoding encBool) (encList encBool))
+    (encProd (Graph.encoding encBool) (encList encBool))
       (encOption (Edge.encoding encBool)) :=
   Graph.isPolyTime_sampleEdge (by fun_prop)
     (ComputableInPolyTime.listToBits.comp (by fun_prop))
@@ -139,10 +139,10 @@ example : ComputableInPolyTime
 example {C α : Type} (enc : C ↪ List Bool) (alphabet : α ↪ List Bool)
     (decoder : (Fin 2 → Bool) → α) (evaluator : C → α → α → Bool)
     (heval : ComputableInPolyTime (fun p : C × α × α => evaluator p.1 p.2.1 p.2.2)
-      (encPair enc (encPair alphabet alphabet)) encBool) :
+      (encProd enc (encProd alphabet alphabet)) encBool) :
     ComputableInPolyTime
       (fun p : Edge C × List Bool => p.1.proofVerdict 2 decoder evaluator p.2)
-      (encPair (Edge.encoding enc) encBits) encBool := by
+      (encProd (Edge.encoding enc) encBits) encBool := by
   fail_if_success solve | clear heval; fun_prop
   fun_prop
 
