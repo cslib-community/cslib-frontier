@@ -133,19 +133,28 @@ private theorem add_mod_eq_iff {a b c n : ℕ} (ha : a < n) (hb : b < n) (hc : c
   · rw [Nat.mod_eq_of_lt h]; omega
   · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]; omega
 
-/-- If two darts occur in order from a common origin, the distance between
-them is the difference of their first-hit ranks. -/
-theorem rotationDistance_eq_sub_of_le {o a b : Dart G}
-    (hoa : o.vertex = a.vertex) (hob : o.vertex = b.vertex)
-    (hle : r.rotationDistance o a ≤ r.rotationDistance o b) :
-    r.rotationDistance a b = r.rotationDistance o b - r.rotationDistance o a := by
+/-- The directed distance is the difference of the two ranks, with one period
+added when the walk passes through the origin. -/
+theorem rotationDistance_eq_rank_diff {o a b : Dart G}
+    (hoa : o.vertex = a.vertex) (hob : o.vertex = b.vertex) :
+    r.rotationDistance a b = if r.rotationDistance o a ≤ r.rotationDistance o b then
+      r.rotationDistance o b - r.rotationDistance o a
+    else r.rotationDistance o b + Function.minimalPeriod r.rotate o - r.rotationDistance o a := by
   have hab := hoa.symm.trans hob
   have hp := r.rotationDistance_lt_period hab
   rw [r.period_eq o a hoa] at hp
   have h := r.rotationDistance_pow_from o a hoa (r.rotationDistance a b)
   rw [r.pow_rotationDistance a b hab] at h
   rcases (add_mod_eq_iff (r.rotationDistance_lt_period hoa) hp
-    (r.rotationDistance_lt_period hob)).mp h.symm with h | h <;> omega
+    (r.rotationDistance_lt_period hob)).mp h.symm with h | h <;> split_ifs <;> omega
+
+/-- If two darts occur in order from a common origin, the distance between
+them is the difference of their first-hit ranks. -/
+theorem rotationDistance_eq_sub_of_le {o a b : Dart G}
+    (hoa : o.vertex = a.vertex) (hob : o.vertex = b.vertex)
+    (hle : r.rotationDistance o a ≤ r.rotationDistance o b) :
+    r.rotationDistance a b = r.rotationDistance o b - r.rotationDistance o a := by
+  rw [r.rotationDistance_eq_rank_diff hoa hob, ite_eq_left hle]
 
 /-- The actual directed rotation interval is the cyclic order of first-hit ranks at
 any chosen cut. All three darts must be distinct and belong to that vertex cycle. -/

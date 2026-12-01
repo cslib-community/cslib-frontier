@@ -395,29 +395,24 @@ private theorem piece_rank_interval {G : Graph}
     (hconn : G.induced.IsVertexConnected 2)
     {u z : ℕ} (v : {w : ℕ // w ≠ u}) (hu : u ∈ G.vertices) (hv : v.val ∈ G.vertices)
     (hz : z = u ∨ z = v.val) (hm : marked z)
-    (edges : Finset (Fin G.edges.length)) (o w : Dart G) (ho : o.vertex = z) (hw : w.vertex = z)
-    (hout : o.1 ∉ edges) (hin : w.1 ∈ edges)
-    (hshape : edges = {w.1} ∨ ∃ C :
-      (G.toSimpleGraph.induce {w | w ≠ u ∧ w ≠ v.val}).ConnectedComponent,
-        edges = G.separatorSideEdges u v.val (G.separatorComponentVertices u v.val C)) :
+    (piece : G.SeparatorPiece u v) (o w : Dart G) (ho : o.vertex = z) (hw : w.vertex = z)
+    (hout : o.1 ∉ G.separatorPieceEdges u v piece) (hin : w.1 ∈ G.separatorPieceEdges u v piece) :
+    let edges := G.separatorPieceEdges u v piece
     ∃ a b : Dart G, a.vertex = z ∧ b.vertex = z ∧ a.1 ∈ edges ∧ b.1 ∈ edges ∧
       ∀ d : Dart G, d.vertex = z → (d.1 ∈ edges ↔
         r.rotationDistance o a ≤ r.rotationDistance o d ∧
           r.rotationDistance o d ≤ r.rotationDistance o b) := by
-  rcases hshape with hsingle | ⟨C, hside⟩
-  · refine ⟨w, w, hw, hw, hin, hin, fun d hd => ?_⟩
-    rw [hsingle, Finset.mem_singleton, ← le_antisymm_iff,
-      r.rotationDistance_eq_iff_eq o w d (ho.trans hw.symm) (ho.trans hd.symm)]
-    constructor
-    · intro h
-      rcases Dart.eq_or_eq_reverse_of_edge_eq h with he | he
-      · exact he.symm
-      · exact (hD.reverse_vertex_ne w ((congrArg Dart.vertex he).symm.trans
-          (hd.trans hw.symm))).elim
-    · exact fun h => congrArg Prod.fst h.symm
-  · rw [hside] at hout hin ⊢
-    exact hD.exists_separatorSide_rank_interval hsimple hR hvertices hG heven hconn
+  rcases piece with C | e
+  · exact hD.exists_separatorSide_rank_interval hsimple hR hvertices hG heven hconn
       hu hv v.property.symm hz hm C o w ho hw hout hin
+  · refine ⟨w, w, hw, hw, hin, hin, fun d hd => ?_⟩
+    change (d.1 ∈ ({e} : Finset (Fin G.edges.length))) ↔ _
+    have he : w.1 = e := Finset.mem_singleton.mp hin
+    have hinj := Dart.edge_injective_on_vertex (v := z) (fun d _ => hD.reverse_vertex_ne d)
+    rw [← he, Finset.mem_singleton, ← le_antisymm_iff,
+      r.rotationDistance_eq_iff_eq o w d (ho.trans hw.symm) (ho.trans hd.symm)]
+    exact ⟨fun h => congrArg Subtype.val (hinj (a₁ := ⟨w, hw⟩) (a₂ := ⟨d, hd⟩) h.symm),
+      fun h => congrArg Prod.fst h.symm⟩
 
 /-- At a marked terminal, comparing representatives of two disjoint separator pieces
 compares every pair of darts in those pieces, measured from a cut outside both.
@@ -430,25 +425,22 @@ private theorem HasRegularContacts.rotationDistance_lt_iff_of_piece_representati
     (hconn : G.induced.IsVertexConnected 2)
     {u z : ℕ} (v : {w : ℕ // w ≠ u}) (hu : u ∈ G.vertices) (hv : v.val ∈ G.vertices)
     (hz : z = u ∨ z = v.val) (hm : marked z)
-    {ι : Type*} (pieces : ι → Finset (Fin G.edges.length)) (port : ι → Dart G)
-    (hport : ∀ i, (port i).vertex = z ∧ (port i).1 ∈ pieces i)
-    (hpieces : ∀ i, pieces i = {(port i).1} ∨ ∃ C :
-      (G.toSimpleGraph.induce {w | w ≠ u ∧ w ≠ v.val}).ConnectedComponent,
-        pieces i = G.separatorSideEdges u v.val (G.separatorComponentVertices u v.val C))
-    {i j : ι} (hij : Disjoint (pieces i) (pieces j))
-    (o : Dart G) (ho : o.vertex = z) (hoi : o.1 ∉ pieces i) (hoj : o.1 ∉ pieces j)
+    (port : ↥(G.separatorPieces u v) → Dart G)
+    (hport : ∀ i, (port i).vertex = z ∧ (port i).1 ∈ G.separatorPieceEdges u v i.val)
+    {i j : ↥(G.separatorPieces u v)} (hne : i ≠ j)
+    (o : Dart G) (ho : o.vertex = z)
+    (hoi : o.1 ∉ G.separatorPieceEdges u v i.val) (hoj : o.1 ∉ G.separatorPieceEdges u v j.val)
     {x y : Dart G} (hx : x.vertex = z) (hy : y.vertex = z)
-    (hxi : x.1 ∈ pieces i) (hyj : y.1 ∈ pieces j) :
+    (hxi : x.1 ∈ G.separatorPieceEdges u v i.val) (hyj : y.1 ∈ G.separatorPieceEdges u v j.val) :
     r.rotationDistance o x < r.rotationDistance o y ↔
       r.rotationDistance o (port i) < r.rotationDistance o (port j) := by
   let rank := r.rotationDistance o
-  have bounds (k : ι) (hok : o.1 ∉ pieces k) :
-      ∃ a b : Dart G, a.vertex = z ∧ b.vertex = z ∧ a.1 ∈ pieces k ∧ b.1 ∈ pieces k ∧
-        ∀ d : Dart G, d.vertex = z → (d.1 ∈ pieces k ↔ rank a ≤ rank d ∧ rank d ≤ rank b) := by
-    exact piece_rank_interval hD hsimple hR hvertices hG heven hconn v hu hv hz hm
-      (pieces k) o (port k) ho (hport k).1 hok (hport k).2 (hpieces k)
-  obtain ⟨a, b, ha, _, hai, _, hI⟩ := bounds i hoi
-  obtain ⟨c, d, hc, _, hcj, _, hJ⟩ := bounds j hoj
+  have hij := disjoint_separatorPieceEdges v hG i.property j.property
+    (fun h => hne (Subtype.ext h))
+  obtain ⟨a, b, ha, _, hai, _, hI⟩ := piece_rank_interval hD hsimple hR hvertices hG heven
+    hconn v hu hv hz hm i.val o (port i) ho (hport i).1 hoi (hport i).2
+  obtain ⟨c, d, hc, _, hcj, _, hJ⟩ := piece_rank_interval hD hsimple hR hvertices hG heven
+    hconn v hu hv hz hm j.val o (port j) ho (hport j).1 hoj (hport j).2
   have hcOut : ¬(rank a ≤ rank c ∧ rank c ≤ rank b) :=
     fun h => Finset.disjoint_left.mp hij ((hI c hc).mpr h) hcj
   have haOut : ¬(rank c ≤ rank a ∧ rank a ≤ rank d) :=
@@ -457,7 +449,7 @@ private theorem HasRegularContacts.rotationDistance_lt_iff_of_piece_representati
   have hY := (hJ y hy).mp hyj
   have hpi := (hI (port i) (hport i).1).mp (hport i).2
   have hpj := (hJ (port j) (hport j).1).mp (hport j).2
-  change rank x < rank y ↔ rank (port i) < rank (port j)
+  dsimp only [rank] at hcOut haOut
   omega
 
 /-- At a marked terminal, a smaller drawing that retains the original outgoing directions
@@ -547,8 +539,7 @@ private theorem blocks_eq_sourceCycle {G : Graph} (r : RotationSystem G)
     exact ⟨fun ⟨⟨hv, _⟩, hp⟩ => ⟨hv, hp⟩, fun ⟨hv, hp⟩ =>
       ⟨⟨hv, fun h => by rw [h, hout] at hp; contradiction⟩, hp⟩⟩
   have outside_mem (d : Dart G) : d ∈ outside ↔ d.vertex = o.vertex ∧ pick d = false := by
-    have hn : (!pick d) = true ↔ pick d = false := by cases pick d <;> decide
-    simp only [outside, List.mem_filter, r.mem_sourceTail_iff, hn]
+    simp only [outside, List.mem_filter, r.mem_sourceTail_iff, Bool.not_eq_true_eq_eq_false]
     exact ⟨fun ⟨⟨hv, _⟩, hp⟩ => ⟨hv.trans hc, hp⟩, fun ⟨hv, hp⟩ =>
       ⟨⟨hv.trans hc.symm, fun h => by rw [h, hin] at hp; contradiction⟩, hp⟩⟩
   have outside_rank {d : Dart G} (hd : d ∈ outside) : rank d < rank first ∨ last < rank d := by
@@ -556,65 +547,45 @@ private theorem blocks_eq_sourceCycle {G : Graph} (r : RotationSystem G)
     have h := fun hi => Bool.false_ne_true (hp.symm.trans ((hblock d hv).mpr hi))
     change ¬(rank first ≤ rank d ∧ rank d ≤ last) at h
     omega
-  have cyclic (c : Dart G) (hc : c.vertex = o.vertex) (x y : Dart G)
-      (hx : x.vertex = o.vertex) (hy : y.vertex = o.vertex)
-      (hcx : c ≠ x) (hxy : x ≠ y) (hcy : c ≠ y) :
-      r.rotationDistance c x < r.rotationDistance c y ↔
-        (rank c < rank x ∧ rank x < rank y) ∨
-          (rank x < rank y ∧ rank y < rank c) ∨
-          (rank y < rank c ∧ rank c < rank x) := by
-    rw [← r.mem_rotationInterval_iff_lt_distance c x y (hc.trans hx.symm) (hc.trans hy.symm)
-      hcx hxy hcy, r.mem_rotationInterval_iff_ranks o c x y hc.symm hx.symm hy.symm hcx hxy hcy]
+  have hcut := (hblock cut hc).mp hin
+  have hlast := ((hblock first hf).mp hfirst).2
   have hIn : inside.Pairwise
       (fun x y => r.rotationDistance first x < r.rotationDistance first y) := by
     apply ((sourceTail_pairwise r o).filter pick).imp_of_mem
     intro x y hx hy h
-    obtain ⟨hxv, hxp⟩ := (inside_mem _).mp hx
-    obtain ⟨hyv, hyp⟩ := (inside_mem _).mp hy
+    obtain ⟨hxv, hxp⟩ := (inside_mem x).mp hx
+    obtain ⟨hyv, hyp⟩ := (inside_mem y).mp hy
     rw [r.rotationDistance_eq_sub_of_le hf.symm hxv.symm ((hblock x hxv).mp hxp).1,
       r.rotationDistance_eq_sub_of_le hf.symm hyv.symm ((hblock y hyv).mp hyp).1]
     have hlo := ((hblock x hxv).mp hxp).1
-    change rank first ≤ rank x at hlo
-    change rank x < rank y at h
-    change rank x - rank first < rank y - rank first
     omega
   have hOut : outside.Pairwise
       (fun x y => r.rotationDistance first x < r.rotationDistance first y) := by
     apply ((sourceTail_pairwise r cut).filter (fun d => !pick d)).imp_of_mem
     intro x y hx hy h
-    obtain ⟨hxv, hxp⟩ := (outside_mem _).mp hx
-    obtain ⟨hyv, hyp⟩ := (outside_mem _).mp hy
-    have hx' : pick x ≠ true := fun h => Bool.false_ne_true (hxp.symm.trans h)
-    have hy' : pick y ≠ true := fun h => Bool.false_ne_true (hyp.symm.trans h)
-    have hxy : x ≠ y := fun he => by rw [he] at h; exact (lt_irrefl _ h)
-    have cmp := (cyclic cut hc x y hxv hyv (fun he => hx' (he ▸ hin))
-      hxy (fun he => hy' (he ▸ hin))).mp h
-    apply (cyclic first hf x y hxv hyv (fun he => hx' (he ▸ hfirst))
-      hxy (fun he => hy' (he ▸ hfirst))).mpr
-    have hcut := (hblock cut hc).mp hin
-    have hfst := (hblock first hf).mp hfirst
-    change rank first ≤ rank cut ∧ rank cut ≤ last at hcut
-    change rank first ≤ rank first ∧ rank first ≤ last at hfst
-    have hx := outside_rank hx
-    have hy := outside_rank hy
-    omega
+    have hxv := ((outside_mem x).mp hx).1
+    have hyv := ((outside_mem y).mp hy).1
+    have hxr := outside_rank hx
+    have hyr := outside_rank hy
+    have hxp := r.rotationDistance_lt_period hxv.symm
+    have hyp := r.rotationDistance_lt_period hyv.symm
+    rw [r.rotationDistance_eq_rank_diff hc.symm hxv.symm,
+      r.rotationDistance_eq_rank_diff hc.symm hyv.symm] at h
+    rw [r.rotationDistance_eq_rank_diff hf.symm hxv.symm,
+      r.rotationDistance_eq_rank_diff hf.symm hyv.symm]
+    dsimp only [rank] at hxr hyr
+    split_ifs at h ⊢ <;> omega
   have cross (x) (hx : x ∈ inside) (y) (hy : y ∈ outside) :
       r.rotationDistance first x < r.rotationDistance first y := by
-    obtain ⟨hxv, hxp⟩ := (inside_mem _).mp hx
-    obtain ⟨hyv, hyp⟩ := (outside_mem _).mp hy
-    have hy' : pick y ≠ true := fun h => Bool.false_ne_true (hyp.symm.trans h)
-    have hfy : first ≠ y := fun he => hy' (he ▸ hfirst)
-    by_cases hfx : first = x
-    · rw [← hfx, r.rotationDistance_self]
-      exact r.rotationDistance_pos_of_ne first y (hf.trans hyv.symm) hfy.symm
-    · have hxy : x ≠ y := fun he => hy' (he ▸ hxp)
-      apply (cyclic first hf x y hxv hyv hfx hxy hfy).mpr
-      have hxs := (hblock x hxv).mp hxp
-      change rank first ≤ rank x ∧ rank x ≤ last at hxs
-      have hxl : rank first < rank x := lt_of_le_of_ne hxs.1 (fun h =>
-        hfx ((r.rotationDistance_eq_iff_eq o first x hf.symm hxv.symm).mp h))
-      have hy := outside_rank hy
-      omega
+    obtain ⟨hxv, hxp⟩ := (inside_mem x).mp hx
+    have hyv := ((outside_mem y).mp hy).1
+    have hxr := (hblock x hxv).mp hxp
+    have hyr := outside_rank hy
+    have hp := r.rotationDistance_lt_period hxv.symm
+    rw [r.rotationDistance_eq_rank_diff hf.symm hxv.symm,
+      r.rotationDistance_eq_rank_diff hf.symm hyv.symm]
+    dsimp only [rank] at hyr
+    split_ifs <;> omega
   have hCycle : (first :: r.sourceTail first).Pairwise
       (fun x y => r.rotationDistance first x < r.rotationDistance first y) := by
     apply List.pairwise_cons.mpr
@@ -654,17 +625,9 @@ private theorem HasRegularContacts.formPerm_separatorPiece_eq {G : Graph}
     (inside ++ outside).Nodup ∧ ∀ d : Dart G, d.vertex = z →
       (inside ++ outside).formPerm d = r.rotate d := by
   intro edges inside outside
-  have hshape : edges = {cut.1} ∨ ∃ C :
-      (G.toSimpleGraph.induce {w | w ≠ u ∧ w ≠ v.val}).ConnectedComponent,
-        edges = G.separatorSideEdges u v.val (G.separatorComponentVertices u v.val C) := by
-    rcases piece with C | e
-    · exact Or.inr ⟨C, rfl⟩
-    · left
-      change ({e} : Finset (Fin G.edges.length)) = {cut.1}
-      rw [← Finset.mem_singleton.mp hin]
   obtain ⟨a, b, ha, _, hap, _, hI⟩ :=
-    piece_rank_interval hD hsimple hR hvertices hG heven hconn v hu hv hz hm edges
-      o cut ho hc hout hin hshape
+    piece_rank_interval hD hsimple hR hvertices hG heven hconn v hu hv hz hm piece
+      o cut ho hc hout hin
   have hword : inside ++ outside = a :: r.sourceTail a := by
     have h := blocks_eq_sourceCycle r o cut a (hc.trans ho.symm) (ha.trans ho.symm)
       (fun d => decide (d.1 ∈ edges)) (decide_eq_false hout) (decide_eq_true hin)
@@ -731,9 +694,9 @@ theorem HasRegularContacts.separatorSide_tail_eq {G H : Graph}
     obtain ⟨x, hx, hne, he⟩ := (hcover _).mp ⟨hd.trans ho, hdC⟩
     exact ⟨f ⟨x, hx, hne⟩, (congrArg (fun d => lift d.val) (f.symm_apply_apply _)).trans he⟩
 
-/-- Concatenating disjoint separator blocks in representative rank order reconstructs
-the original clockwise tail restricted to the listed pieces. In particular, the piece
-containing the cut dart can be omitted. -/
+open scoped Classical in
+/-- At a marked terminal, sorting the pieces by representative rank and concatenating
+their dart blocks gives the original tail with the reference piece omitted. -/
 private theorem HasRegularContacts.separatorPieces_tail_eq {G : Graph}
     {D : PolygonalDrawing G} {r : RotationSystem G} {marked : ℕ → Prop}
     (hD : D.HasRegularContacts) (hsimple : ∀ e, (D.route e).IsSimple) (hR : D.Realizes r)
@@ -742,41 +705,61 @@ private theorem HasRegularContacts.separatorPieces_tail_eq {G : Graph}
     (hconn : G.induced.IsVertexConnected 2)
     {u z : ℕ} (v : {w : ℕ // w ≠ u}) (hu : u ∈ G.vertices) (hv : v.val ∈ G.vertices)
     (hz : z = u ∨ z = v.val) (hm : marked z)
-    {ι : Type*} (pieces : ι → Finset (Fin G.edges.length)) (port : ι → Dart G)
-    (hport : ∀ i, (port i).vertex = z ∧ (port i).1 ∈ pieces i)
-    (hpieces : ∀ i, pieces i = {(port i).1} ∨ ∃ C :
-      (G.toSimpleGraph.induce {w | w ≠ u ∧ w ≠ v.val}).ConnectedComponent,
-        pieces i = G.separatorSideEdges u v.val (G.separatorComponentVertices u v.val C))
-    (o : Dart G) (ho : o.vertex = z) (order : List ι)
-    (hsorted : order.Pairwise fun i j => Disjoint (pieces i) (pieces j) ∧
-      r.rotationDistance o (port i) < r.rotationDistance o (port j))
-    (hout : ∀ i ∈ order, o.1 ∉ pieces i) :
-    let tail := r.sourceTail o
-    order.flatMap (fun i => tail.filter (fun d => decide (d.1 ∈ pieces i))) =
-      tail.filter (fun d => order.any (fun i => decide (d.1 ∈ pieces i))) := by
-  intro tail
-  let block (i : ι) := tail.filter (fun d => decide (d.1 ∈ pieces i))
+    (o : ↥(G.separatorPieces u v)) (port : ↥(G.separatorPieces u v) → Dart G)
+    (hport : ∀ i, (port i).vertex = z ∧ (port i).1 ∈ G.separatorPieceEdges u v i.val) :
+    let edges (i : ↥(G.separatorPieces u v)) := G.separatorPieceEdges u v i.val
+    let rank (i : ↥(G.separatorPieces u v)) := r.rotationDistance (port o) (port i)
+    let order := (Finset.univ.erase o).toList.mergeSort fun i j => decide (rank i ≤ rank j)
+    let tail := r.sourceTail (port o)
+    order.flatMap (fun i => tail.filter (fun d => decide (d.1 ∈ edges i))) =
+      tail.filter (fun d => decide (d.1 ∉ edges o)) := by
+  classical
+  intro edges rank order tail
+  let block (i : ↥(G.separatorPieces u v)) := tail.filter (fun d => decide (d.1 ∈ edges i))
   have incident (d : Dart G) (hd : d ∈ tail) : d.vertex = z :=
-    ((r.mem_sourceTail_iff o d).mp hd).1.trans ho
-  have memBlock (i : ι) (d : Dart G) : d ∈ block i ↔ d ∈ tail ∧ d.1 ∈ pieces i := by
+    ((r.mem_sourceTail_iff (port o) d).mp hd).1.trans (hport o).1
+  have disjoint {i j : ↥(G.separatorPieces u v)} (hne : i ≠ j) : Disjoint (edges i) (edges j) :=
+    disjoint_separatorPieceEdges v hG i.property j.property (fun h => hne (Subtype.ext h))
+  have perm : order.Perm (Finset.univ.erase o).toList := List.mergeSort_perm _ _
+  have memOrder (i : ↥(G.separatorPieces u v)) : i ∈ order ↔ i ≠ o := by
+    rw [perm.mem_iff]
+    simp
+  have hout (i : ↥(G.separatorPieces u v)) (hi : i ∈ order) : (port o).1 ∉ edges i :=
+    fun h => Finset.disjoint_left.mp (disjoint ((memOrder i).mp hi)) h (hport o).2
+  have hsort : order.Pairwise (fun i j => rank i ≤ rank j) :=
+    pairwise_mergeSort_by_nat _ rank
+  have hnodup := perm.nodup_iff.mpr (Finset.nodup_toList _)
+  have hstrict : order.Pairwise (fun i j => i ≠ j ∧ rank i < rank j) := by
+    apply (hnodup.and hsort).imp
+    rintro i j ⟨hne, hle⟩
+    refine ⟨hne, lt_of_le_of_ne hle fun he => ?_⟩
+    have hp := (r.rotationDistance_eq_iff_eq (port o) (port i) (port j)
+      ((hport o).1.trans (hport i).1.symm) ((hport o).1.trans (hport j).1.symm)).mp he
+    exact Finset.disjoint_left.mp (disjoint hne) (hport i).2 (hp.symm ▸ (hport j).2)
+  have memBlock (i : ↥(G.separatorPieces u v)) (d : Dart G) :
+      d ∈ block i ↔ d ∈ tail ∧ d.1 ∈ edges i := by
     simp [block]
-  have htail := sourceTail_pairwise r o
+  have htail := sourceTail_pairwise r (port o)
   have hflat : (order.flatMap block).Pairwise (fun a b =>
-      r.rotationDistance o a < r.rotationDistance o b) := by
+      r.rotationDistance (port o) a < r.rotationDistance (port o) b) := by
     apply List.pairwise_flatMap.mpr
-    refine ⟨fun i _ => htail.filter _, hsorted.imp_of_mem ?_⟩
+    refine ⟨fun i _ => htail.filter _, hstrict.imp_of_mem ?_⟩
     intro i j hi hj hij x hx y hy
-    obtain ⟨hx', hxi⟩ := (memBlock i x).mp hx
-    obtain ⟨hy', hyj⟩ := (memBlock j y).mp hy
+    obtain ⟨hxt, hxi⟩ := (memBlock i x).mp hx
+    obtain ⟨hyt, hyj⟩ := (memBlock j y).mp hy
     exact (hD.rotationDistance_lt_iff_of_piece_representatives hsimple hR hvertices
-      hG heven hconn v hu hv hz hm pieces port hport hpieces hij.1 o ho (hout i hi) (hout j hj)
-        (incident x hx') (incident y hy') hxi hyj).mpr hij.2
+      hG heven hconn v hu hv hz hm port hport hij.1 (port o) (hport o).1 (hout i hi) (hout j hj)
+      (incident x hxt) (incident y hyt) hxi hyj).mpr hij.2
   apply eq_of_pairwise_rank_and_mem hflat (htail.filter _)
   intro d
-  change d ∈ order.flatMap block ↔ d ∈ tail.filter _
-  simp only [List.mem_flatMap, memBlock, List.mem_filter, List.any_eq_true, decide_eq_true_eq]
-  exact ⟨fun ⟨i, hi, hd, hdi⟩ => ⟨hd, i, hi, hdi⟩,
-    fun ⟨hd, i, hi, hdi⟩ => ⟨i, hi, hd, hdi⟩⟩
+  simp only [List.mem_flatMap, memBlock, List.mem_filter, decide_eq_true_eq]
+  constructor
+  · rintro ⟨i, hi, hd, hdi⟩
+    exact ⟨hd, fun h => Finset.disjoint_left.mp (disjoint ((memOrder i).mp hi)) hdi h⟩
+  · rintro ⟨hd, hdo⟩
+    obtain ⟨piece, ⟨hp, hdp⟩, _⟩ := existsUnique_separatorPiece_of_edge v hG d.1
+    let i : ↥(G.separatorPieces u v) := ⟨piece, hp⟩
+    exact ⟨i, (memOrder i).mpr (fun h => hdo (h ▸ hdp)), hd, hdp⟩
 
 /-- The finite separator pieces other than a reference piece admit a common list for
 gluing. At a marked first terminal the list recovers the clockwise dart blocks, and at
@@ -823,45 +806,11 @@ theorem HasRegularContacts.exists_separatorPiece_order {G : Graph}
   let sorted (port : ι → Dart G) := original.mergeSort fun i j => decide
     (r.rotationDistance (port o) (port i) ≤ r.rotationDistance (port o) (port j))
   have perm (port : ι → Dart G) : (sorted port).Perm original := List.mergeSort_perm _ _
-  have covers (order : List ι) (horder : ∀ i, i ∈ order ↔ i ≠ o) (d : Dart G) :
-      order.any (fun i => decide (d.1 ∈ edges i)) = decide (d.1 ∉ edges o) := by
-    apply Bool.eq_iff_iff.mpr
-    simp only [List.any_eq_true, decide_eq_true_eq]
-    constructor
-    · rintro ⟨i, hi, hd⟩ hdo
-      exact Finset.disjoint_left.mp (disjoint ((horder i).mp hi)) hd hdo
-    · intro hd
-      obtain ⟨p, ⟨hp, hdp⟩, _⟩ := existsUnique_separatorPiece_of_edge v hG d.1
-      let i : ι := ⟨p, hp⟩
-      exact ⟨i, (horder i).mpr (fun h => hd (h ▸ hdp)), hdp⟩
   have read {z : ℕ} (hz : z = u ∨ z = v.val) (hm : marked z) (port : ι → Dart G)
       (hfiber : ∀ i, (port i).vertex = z) (hmem : ∀ i, (port i).1 ∈ edges i) :
-      agrees (port o) (sorted port) := by
-    have hpieces (i : ι) : edges i = {(port i).1} ∨ ∃ C,
-        edges i = G.separatorSideEdges u v.val (G.separatorComponentVertices u v.val C) := by
-      rcases i with ⟨C | e, hi⟩
-      · exact Or.inr ⟨C, rfl⟩
-      · left
-        change ({e} : Finset (Fin G.edges.length)) = {(port ⟨.inr e, hi⟩).1}
-        rw [Finset.mem_singleton.mp (hmem ⟨.inr e, hi⟩)]
-    let rank (i : ι) := r.rotationDistance (port o) (port i)
-    have hsort : (sorted port).Pairwise (fun i j => rank i ≤ rank j) :=
-      pairwise_mergeSort_by_nat original rank
-    have hnodup : (sorted port).Nodup := (perm port).nodup_iff.mpr (Finset.nodup_toList _)
-    have hstrict : (sorted port).Pairwise (fun i j => Disjoint (edges i) (edges j) ∧
-        rank i < rank j) := by
-      apply (hsort.and hnodup).imp
-      intro i j hij
-      refine ⟨disjoint hij.2, lt_of_le_of_ne hij.1 (fun he => hij.2 (inj port hmem ?_))⟩
-      exact congrArg Prod.fst ((r.rotationDistance_eq_iff_eq _ _ _
-        ((hfiber o).trans (hfiber i).symm) ((hfiber o).trans (hfiber j).symm)).mp he)
-    have inOrder (i : ι) : i ∈ sorted port ↔ i ≠ o :=
-      (perm port).mem_iff.trans (memOriginal i)
-    have hout (i : ι) (hi : i ∈ sorted port) : (port o).1 ∉ edges i :=
-      fun h => Finset.disjoint_left.mp (disjoint ((inOrder i).mp hi)) h (hmem o)
-    exact (hD.separatorPieces_tail_eq hsimple hR hvertices hG heven hconn v hu hv hz hm
-      edges port (fun i => ⟨hfiber i, hmem i⟩) hpieces (port o) (hfiber o) (sorted port)
-      hstrict hout).trans (List.filter_congr fun d _ => covers (sorted port) inOrder d)
+      agrees (port o) (sorted port) :=
+    hD.separatorPieces_tail_eq hsimple hR hvertices hG heven hconn v hu hv hz hm o port
+      (fun i => ⟨hfiber i, hmem i⟩)
   let order := if marked u then sorted a else (sorted b).reverse
   have hp : order.Perm original := by
     by_cases hmark : marked u
@@ -879,48 +828,36 @@ theorem HasRegularContacts.exists_separatorPiece_order {G : Graph}
     · let component (i : ι) := i.val.elim some (fun _ => none)
       have hcomponents ⦃i j : ι⦄ ⦃C⦄ (hi : component i = some C) (hj : component j = some C) :
           i = j := by
-        have underlying {k : ι} (hk : component k = some C) : k.val = .inl C := by
-          rcases k with ⟨c | e, _⟩
-          · exact congrArg Sum.inl (Option.some.inj hk)
-          · cases hk
-        exact Subtype.ext ((underlying hi).trans (underlying hj).symm)
-      have hports (i : ι) : match component i with
-        | none => b i = (a i).reverse
-        | some C => (a i).reverse.vertex ∈ Subtype.val '' C.supp ∧
-            (b i).reverse.vertex ∈ Subtype.val '' C.supp := by
-        rcases i with ⟨c | e, hi⟩
-        · exact ports ⟨.inl c, hi⟩
-        · exact ports ⟨.inr e, hi⟩
+        rcases i with ⟨c | e, _⟩ <;> rcases j with ⟨d | f, _⟩
+        · exact Subtype.ext (congrArg Sum.inl
+            ((Option.some.inj hi).trans (Option.some.inj hj).symm))
+        · cases hj
+        · cases hi
+        · cases hi
       simpa only [order, ite_eq_left hmarkU] using
         (hD.mergeSort_eq_reverse_of_separating_components hsimple hR hG heven
           (u := u) (v := v.val) v.property.symm hmarkU hmark a b ha hb (inj a haMem)
           component hcomponents (fun k => by
-            cases hc : component k <;> simpa only [hc] using hports k) o original
+            rcases k with ⟨c | e, hk⟩
+            exacts [ports ⟨.inl c, hk⟩, ports ⟨.inr e, hk⟩]) o original
           (fun h => (memOriginal o).mp h rfl)).symm
     · simp [order, hmarkU]
   refine ⟨a, b, order, fun i => ⟨ha i, hb i, haMem i, hbMem i⟩,
     hp.nodup_iff.mpr (Finset.nodup_toList _), fun i => hp.mem_iff.trans (memOriginal i), ?_, ?_⟩
   · intro hmark ext hext hout
-    have h := hD.formPerm_separatorPiece_eq hsimple hR hvertices hG heven hconn
+    rw [show order.flatMap (block (a o)) = _ from forward hmark]
+    exact hD.formPerm_separatorPiece_eq hsimple hR hvertices hG heven hconn
       v hu hv (Or.inl rfl) hmark o.val ext (a o) hext (ha o) hout (haMem o)
-    change reads (block ext o ++ (r.sourceTail (a o)).filter
-      (fun d => decide (d.1 ∉ edges o))) u at h
-    have hf := forward hmark
-    change order.flatMap (block (a o)) = _ at hf
-    rw [hf]
-    exact h
   · intro hmark ext hext hout
-    have h := hD.formPerm_separatorPiece_eq hsimple hR hvertices hG heven hconn
-      v hu hv (Or.inr rfl) hmark o.val ext (b o) hext (hb o) hout (hbMem o)
     let rest := order.reverse.flatMap (block (b o))
     have specification : reads (block ext o ++ rest) v.val := by
       rw [show rest = _ from backward hmark]
-      exact h
+      exact hD.formPerm_separatorPiece_eq hsimple hR hvertices hG heven hconn
+        v hu hv (Or.inr rfl) hmark o.val ext (b o) hext (hb o) hout (hbMem o)
     have rotated : (rest ++ block ext o).IsRotated (block ext o ++ rest) :=
       List.isRotated_append
     have hn := rotated.nodup_iff.mpr specification.1
     exact ⟨hn, fun d hd => by
-      change (rest ++ block ext o).formPerm d = _
       rw [List.formPerm_eq_of_isRotated hn rotated]
       exact specification.2 d hd⟩
 
