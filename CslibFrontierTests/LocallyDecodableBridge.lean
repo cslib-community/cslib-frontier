@@ -97,7 +97,8 @@ private theorem isLinearWeakLDC_hadamard2 : IsLinearWeakLDC hadamard2 2 (1 / 2) 
       rw [← add_assoc, h2, zero_add]
       rfl
 
-private example : (2 : ℝ) ^ (2 * (1 / 2 : ℝ) * (2 : ℕ)) ≤ (4 : ℕ) :=
-  linear_two_wldc_lower_bound hadamard2 (by decide) isLinearWeakLDC_hadamard2
+private example : (2 : ℝ) ^ (2 * (1 / 2 : ℝ) * (2 : ℕ)) ≤ (4 : ℕ) ∧
+    (2 : ℝ) ^ (2 * (1 / 2 : ℝ) * (2 : ℕ)) = (4 : ℕ) :=
+  ⟨linear_two_wldc_lower_bound hadamard2 (by decide) isLinearWeakLDC_hadamard2, by norm_num⟩
 
 end CslibFrontierTests.LocallyDecodableBridge

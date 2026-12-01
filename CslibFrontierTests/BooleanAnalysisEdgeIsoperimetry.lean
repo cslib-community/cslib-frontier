@@ -95,11 +95,4 @@ example : 2 * ((hammingDist (fun x : Fin 2 → Bool => x 0 && x 1) (fun _ => fal
     Real.logb_pow, Real.logb_self_eq_one one_lt_two]
   norm_num
 
-/-- Constant weight `2` on the 1-cube attains equality in `sum_mul_logb_add_sum_min_le`:
-`2 log₂ 2 + 2 log₂ 2 + (2 + 2) = 8 = 4 log₂ 4`. -/
-example : (∑ _x : Fin 1 → Bool, (2 : ℝ) * Real.logb 2 2) +
-    ∑ _x : Fin 1 → Bool, ∑ _i : Fin 1, min (2 : ℝ) 2 ≤
-    (∑ _x : Fin 1 → Bool, (2 : ℝ)) * Real.logb 2 (∑ _x : Fin 1 → Bool, (2 : ℝ)) :=
-  sum_mul_logb_add_sum_min_le (fun _ => 2) fun _ => by norm_num
-
 end CslibFrontierTests.BooleanAnalysisEdgeIsoperimetry

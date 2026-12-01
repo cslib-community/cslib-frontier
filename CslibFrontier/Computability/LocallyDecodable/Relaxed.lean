@@ -14,7 +14,9 @@ public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.Product
+import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Probability.Product.Event
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.Fintype.Sigma
@@ -66,9 +68,6 @@ daisy-partition constructions of Gur and Lachish, 2021, and Dall'Agnol, Gur, and
   two-condition relaxed locally decodable / correctable code predicates.
 * `Cslib.Code.IsCanonicalRule`, `Cslib.Code.IsCanonicalNonadaptiveDecoder`: canonical form under
   perfect completeness.
-* `Cslib.Code.queryProb`, `Cslib.Code.heavyCoords`, `Cslib.Code.lightCoords`,
-  `Cslib.Code.IsRuleNonsmoothable`: heavy/light coordinate decomposition and truth-table-level
-  nonsmoothability.
 
 ## Main results
 
@@ -78,12 +77,6 @@ daisy-partition constructions of Gur and Lachish, 2021, and Dall'Agnol, Gur, and
 * `Cslib.Code.canonical_nonadaptive_target`, `Cslib.Code.canonical_nonadaptive_rldc`,
   `Cslib.Code.canonical_nonadaptive_rlcc`: every perfect-completeness nonadaptive relaxed decoder
   admits a canonical form.
-* `Cslib.Code.card_heavyCoords_le`: at most `δ * n` coordinates have query probability exceeding
-  `q / (δ * n)`.
-* `Cslib.Code.rule_nonsmoothable_mass_le`: the probability mass of nonsmoothable rules is at most
-  `s * |Γ| ^ q`.
-* `Cslib.Code.corrupted_light_prob_le`: querying a corrupted light coordinate occurs with
-  probability at most `r * q / δ`.
 * `Cslib.Code.nonadaptive_relaxed_to_local_imperfect`,
   `Cslib.Code.rldc_to_ldc_imperfect`, `Cslib.Code.rlcc_to_lcc_imperfect`: exact nonadaptive
   RLDC-to-LDC and RLCC-to-LCC reductions under arbitrary completeness `1 - ε`.
@@ -520,69 +513,57 @@ theorem canonical_nonadaptive_rlcc [DecidableEq Γ] {C : (Fin k → Γ) → (Fin
 /-! ### Heavy/light coordinates, smoothability, and derived local rules -/
 
 /-- Query probability `p_i(j) = Pr_{r ~ D i}[j ∈ r.querySet]`. -/
-noncomputable def queryProb (D : NonadaptiveRelaxedLocalDecoder n m Γ q)
+private noncomputable def queryProb (D : NonadaptiveRelaxedLocalDecoder n m Γ q)
     (i : Fin m) (j : Fin n) : ℝ :=
   ((D i).toOuterMeasure {r | j ∈ r.querySet}).toReal
 
 /-- Heavy coordinates `H_i = {j : Fin n | q / (δ * n) < p_i(j)}`. -/
-noncomputable def heavyCoords (D : NonadaptiveRelaxedLocalDecoder n m Γ q) (δ : ℝ)
+private noncomputable def heavyCoords (D : NonadaptiveRelaxedLocalDecoder n m Γ q) (δ : ℝ)
     (i : Fin m) : Finset (Fin n) := by
   classical
   exact Finset.univ.filter fun j ↦ (q : ℝ) / (δ * (n : ℝ)) < queryProb D i j
 
 /-- Light coordinates `L_i = Fin n \ H_i`. -/
-noncomputable def lightCoords (D : NonadaptiveRelaxedLocalDecoder n m Γ q) (δ : ℝ)
+private noncomputable def lightCoords (D : NonadaptiveRelaxedLocalDecoder n m Γ q) (δ : ℝ)
     (i : Fin m) : Finset (Fin n) :=
   Finset.univ \ heavyCoords D δ i
 
 /-- Membership in `heavyCoords`. -/
-theorem mem_heavyCoords_iff (D : NonadaptiveRelaxedLocalDecoder n m Γ q) (δ : ℝ)
+private theorem mem_heavyCoords_iff (D : NonadaptiveRelaxedLocalDecoder n m Γ q) (δ : ℝ)
     (i : Fin m) (j : Fin n) :
     j ∈ heavyCoords D δ i ↔ (q : ℝ) / (δ * (n : ℝ)) < queryProb D i j := by
   classical
   simp [heavyCoords]
 
 /-- Membership in `lightCoords`. -/
-theorem mem_lightCoords_iff (D : NonadaptiveRelaxedLocalDecoder n m Γ q) (δ : ℝ)
+private theorem mem_lightCoords_iff (D : NonadaptiveRelaxedLocalDecoder n m Γ q) (δ : ℝ)
     (i : Fin m) (j : Fin n) :
     j ∈ lightCoords D δ i ↔ queryProb D i j ≤ (q : ℝ) / (δ * (n : ℝ)) := by
   classical
   simp [lightCoords, mem_heavyCoords_iff]
 
-/-- Indicator-sum expansion of `queryProb D i j` over all rules. -/
-private theorem queryProb_eq_sum [Fintype Γ] (D : NonadaptiveRelaxedLocalDecoder n m Γ q)
-    (i : Fin m) (j : Fin n) :
-    queryProb D i j =
-      ∑ r : NonadaptiveRule n Γ (Option Γ) q,
-        ((D i) r).toReal * if j ∈ r.querySet then (1 : ℝ) else 0 := by
-  classical
-  simpa [queryProb] using
-    Cslib.Probability.PMF.toOuterMeasure_toReal_eq_sum_ite (D i) {r | j ∈ r.querySet}
-
 /-- Sum of query probabilities over all coordinates is at most `q`. -/
-private theorem sum_queryProb_le [Finite Γ] (D : NonadaptiveRelaxedLocalDecoder n m Γ q)
-    (i : Fin m) :
+private theorem sum_queryProb_le (D : NonadaptiveRelaxedLocalDecoder n m Γ q) (i : Fin m) :
     ∑ j : Fin n, queryProb D i j ≤ (q : ℝ) := by
   classical
-  let := Fintype.ofFinite Γ
-  simp_rw [queryProb_eq_sum]
-  rw [Finset.sum_comm]
-  calc
-    ∑ r : NonadaptiveRule n Γ (Option Γ) q,
-        ∑ j : Fin n, ((D i) r).toReal * (if j ∈ r.querySet then (1 : ℝ) else 0)
-        = ∑ r : NonadaptiveRule n Γ (Option Γ) q, ((D i) r).toReal * (r.querySet.card : ℝ) := by
-          refine Finset.sum_congr rfl fun r _ ↦ ?_
-          rw [← Finset.mul_sum]
-          congr 1
-          simp
-    _ ≤ ∑ r : NonadaptiveRule n Γ (Option Γ) q, ((D i) r).toReal * (q : ℝ) := by
-          refine Finset.sum_le_sum fun r _ ↦
-            mul_le_mul_of_nonneg_left (Nat.cast_le.mpr r.card_le) ENNReal.toReal_nonneg
-    _ = (q : ℝ) := by
-          rw [← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
+  have hterm (j : Fin n) :
+      queryProb D i j = (((D i).map fun r ↦ decide (j ∈ r.querySet)) true).toReal := by
+    rw [queryProb, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+    congr 2
+    ext r
+    simp
+  simp_rw [hterm]
+  refine Cslib.Probability.PMF.sum_toReal_indicator_le (D i)
+    (fun r j ↦ decide (j ∈ r.querySet)) q fun r _ ↦ ?_
+  have hfilt : (Finset.univ.filter fun j : Fin n ↦ decide (j ∈ r.querySet) = true) =
+      r.querySet := by
+    ext j
+    simp
+  rw [hfilt]
+  exact r.card_le
 
 /-- The number of heavy coordinates is at most `δ * n`. -/
-theorem card_heavyCoords_le [Finite Γ] (D : NonadaptiveRelaxedLocalDecoder n m Γ q)
+private theorem card_heavyCoords_le (D : NonadaptiveRelaxedLocalDecoder n m Γ q)
     {δ : ℝ} (hδ : 0 < δ) (i : Fin m) :
     ((heavyCoords D δ i).card : ℝ) ≤ δ * (n : ℝ) := by
   classical
@@ -618,21 +599,12 @@ theorem card_heavyCoords_le [Finite Γ] (D : NonadaptiveRelaxedLocalDecoder n m 
 /-- Truth-table-level nonsmoothability (without requiring canonicality or perfect completeness):
 rule `r` admits a completion `z` agreeing with `C b` on `r.querySet ∩ L` whose output `r.table z`
 is a symbol `σ ≠ target b i`. -/
-def IsRuleNonsmoothable (C : (Fin k → Γ) → (Fin n → Γ)) (target : (Fin k → Γ) → (Fin m → Γ))
+private def IsRuleNonsmoothable (C : (Fin k → Γ) → (Fin n → Γ)) (target : (Fin k → Γ) → (Fin m → Γ))
     (L : Finset (Fin n)) (i : Fin m) (b : Fin k → Γ)
     (r : NonadaptiveRule n Γ (Option Γ) q) : Prop :=
   ∃ z : r.querySet → Γ,
     (∀ j : r.querySet, j.val ∈ L → z j = C b j.val) ∧
     ∃ σ : Γ, σ ≠ target b i ∧ r.table z = some σ
-
-/-- Characterization of `IsRuleNonsmoothable`. -/
-theorem isRuleNonsmoothable_iff {C : (Fin k → Γ) → (Fin n → Γ)}
-    {target : (Fin k → Γ) → (Fin m → Γ)} {L : Finset (Fin n)} {i : Fin m} {b : Fin k → Γ}
-    {r : NonadaptiveRule n Γ (Option Γ) q} :
-    IsRuleNonsmoothable C target L i b r ↔
-      ∃ z : r.querySet → Γ,
-        (∀ j : r.querySet, j.val ∈ L → z j = C b j.val) ∧
-        ∃ σ : Γ, σ ≠ target b i ∧ r.table z = some σ := by rfl
 
 /-- A light pattern `a` on `r.querySet ∩ L` is *good* with unique symbol `σ` under local rule `r`
 if at least one completion yields `some σ` and every completion yields `some σ` or `none`. -/
@@ -709,26 +681,6 @@ private theorem hammingDist_le_of_mem_support_heavyResample [Fintype Γ] [Nonemp
   simp only [hjH, ↓reduceIte, PMF.support_pure, Set.mem_singleton_iff] at hsupp
   exact hne hsupp
 
-private theorem pi_toOuterMeasure_pi_toReal_aux {t : ℕ} {Ω : Fin t → Type*} [∀ ℓ, Finite (Ω ℓ)]
-    (p : ∀ ℓ, PMF (Ω ℓ)) (S : ∀ ℓ, Set (Ω ℓ)) :
-    ((Cslib.Probability.PMF.pi p).toOuterMeasure {ω | ∀ ℓ, ω ℓ ∈ S ℓ}).toReal =
-      ∏ ℓ : Fin t, ((p ℓ).toOuterMeasure (S ℓ)).toReal := by
-  classical
-  let (ℓ : Fin t) : Fintype (Ω ℓ) := Fintype.ofFinite (Ω ℓ)
-  rw [Cslib.Probability.PMF.toOuterMeasure_toReal_eq_sum_ite]
-  simp_rw [Cslib.Probability.PMF.toOuterMeasure_toReal_eq_sum_ite]
-  rw [Fintype.prod_sum]
-  refine Finset.sum_congr rfl fun ω _ ↦ ?_
-  rw [Cslib.Probability.PMF.pi_apply, ENNReal.toReal_prod, Finset.prod_mul_distrib]
-  congr 1
-  simp only [Set.mem_ofPred_eq]
-  by_cases hall : ∀ ℓ, ω ℓ ∈ S ℓ
-  · simp [hall]
-  · simp only [hall, ↓reduceIte]
-    push Not at hall
-    obtain ⟨ℓ₀, hℓ₀⟩ := hall
-    exact (Finset.prod_eq_zero (Finset.mem_univ ℓ₀) (by simp only [hℓ₀, ↓reduceIte])).symm
-
 private theorem heavyResample_match_prob [Fintype Γ] [Nonempty Γ]
     (H Q : Finset (Fin n)) (c : Fin n → Γ) (z : Q → Γ)
     (hagree : ∀ j : Q, j.val ∉ H → z j = c j.val) :
@@ -749,7 +701,7 @@ private theorem heavyResample_match_prob [Fintype Γ] [Nonempty Γ]
       · trivial
     · intro h j
       simpa [j.property] using h j.val
-  rw [heavyResample, hset, pi_toOuterMeasure_pi_toReal_aux p S]
+  rw [heavyResample, hset, Cslib.Probability.PMF.toOuterMeasure_pi_forall p S, ENNReal.toReal_prod]
   have hterm (j : Fin n) :
       ((p j).toOuterMeasure (S j)).toReal =
       if j ∈ Q ∩ H then (Fintype.card Γ : ℝ)⁻¹ else 1 := by
@@ -781,7 +733,7 @@ private theorem rule_nonsmoothable_fooled_prob_ge [Fintype Γ] [Nonempty Γ]
     (Fintype.card Γ : ℝ)⁻¹ ^ q ≤
       ((heavyResample H (C b)).toOuterMeasure
         {w | r.eval w ≠ some (target b i) ∧ r.eval w ≠ none}).toReal := by
-  rcases isRuleNonsmoothable_iff.mp hns with ⟨z, hz, σ, hσne, htab⟩
+  rcases hns with ⟨z, hz, σ, hσne, htab⟩
   have hagree : ∀ j : r.querySet, j.val ∉ H → z j = C b j.val := fun j hjH ↦
     hz j (Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hjH⟩)
   have hmatch := heavyResample_match_prob H r.querySet (C b) z hagree
@@ -791,9 +743,8 @@ private theorem rule_nonsmoothable_fooled_prob_ge [Fintype Γ] [Nonempty Γ]
     have hle1 : (Fintype.card Γ : ℝ)⁻¹ ≤ 1 :=
       inv_le_one_of_one_le₀ (Nat.one_le_cast.mpr Fintype.card_pos)
     exact pow_le_pow_of_le_one (by positivity) hle1 hcard_le
-  refine hpow.trans (hmatch.symm.trans_le ?_)
-  refine ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _) ?_
-  refine (heavyResample H (C b)).toOuterMeasure.mono fun w hw ↦ ?_
+  refine hpow.trans (hmatch.symm.trans_le
+    (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ fun w hw ↦ ?_))
   simp only [Set.mem_ofPred_eq] at hw ⊢
   have heval : r.eval w = some σ := by
     change r.table (fun j : r.querySet ↦ w j.val) = some σ
@@ -803,7 +754,7 @@ private theorem rule_nonsmoothable_fooled_prob_ge [Fintype Γ] [Nonempty Γ]
 
 /-- General nonsmoothable-mass bound (for arbitrary completeness `c`, without canonicality):
 `Pr_{r ~ D i}[IsRuleNonsmoothable C target L_i i b r] ≤ s * |Γ| ^ q`. -/
-theorem rule_nonsmoothable_mass_le [Fintype Γ] [Nonempty Γ] [DecidableEq Γ]
+private theorem rule_nonsmoothable_mass_le [Fintype Γ] [Nonempty Γ] [DecidableEq Γ]
     {C : (Fin k → Γ) → (Fin n → Γ)} {target : (Fin k → Γ) → (Fin m → Γ)} {δ c s : ℝ}
     {D : NonadaptiveRelaxedLocalDecoder n m Γ q}
     (hD : IsNonadaptiveRelaxedTargetDecoder C target δ c s D)
@@ -885,74 +836,51 @@ theorem rule_nonsmoothable_mass_le [Fintype Γ] [Nonempty Γ] [DecidableEq Γ]
 
 /-- For any corruption set `Err ⊆ Fin n` with `|Err| ≤ r * n`, the probability that a random
 query set contains a corrupted light coordinate is at most `r * q / δ`. -/
-theorem corrupted_light_prob_le [Finite Γ]
+private theorem corrupted_light_prob_le
     (D : NonadaptiveRelaxedLocalDecoder n m Γ q) {δ r : ℝ} (hδ : 0 < δ) (hr : 0 ≤ r)
     (i : Fin m) (Err : Finset (Fin n)) (hErr : (Err.card : ℝ) ≤ r * (n : ℝ)) :
     ((D i).toOuterMeasure
       {rule | (rule.querySet ∩ lightCoords D δ i ∩ Err).Nonempty}).toReal ≤
         r * (q : ℝ) / δ := by
   classical
-  let := Fintype.ofFinite Γ
-  rcases Nat.eq_zero_or_pos n with rfl | hn_pos
-  · have hEmpty : Err = ∅ := Finset.eq_empty_of_isEmpty Err
-    subst hEmpty
-    have h0 : ({rule : NonadaptiveRule 0 Γ (Option Γ) q |
-        (rule.querySet ∩ lightCoords D δ i ∩ ∅).Nonempty} : Set _) = ∅ := by
-      ext rule
-      simp only [Finset.inter_empty, Finset.not_nonempty_empty, Set.mem_ofPred_eq,
-        Set.mem_empty_iff_false]
-    rw [h0, PMF.toOuterMeasure_apply]
-    simp only [Set.mem_empty_iff_false, not_false_eq_true, Set.indicator_of_notMem, tsum_fintype,
-      Finset.sum_const_zero, ENNReal.toReal_zero]
-    positivity
-  · have hmarkov :
-        ((D i).toOuterMeasure
-          {rule | (rule.querySet ∩ lightCoords D δ i ∩ Err).Nonempty}).toReal ≤
-        ∑ j ∈ lightCoords D δ i ∩ Err, queryProb D i j := by
-      rw [Cslib.Probability.PMF.toOuterMeasure_toReal_eq_sum_ite]
-      simp_rw [queryProb_eq_sum]
-      rw [Finset.sum_comm]
-      refine Finset.sum_le_sum fun rule _ ↦ ?_
-      rw [← Finset.mul_sum]
-      refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-      simp only [Set.mem_ofPred_eq]
-      split_ifs with hne
-      · rcases hne with ⟨j, hj⟩
-        have hj1 : j ∈ rule.querySet :=
-          (Finset.mem_inter.mp (Finset.mem_inter.mp hj).1).1
-        have hj2 : j ∈ lightCoords D δ i ∩ Err :=
-          Finset.mem_inter.mpr ⟨(Finset.mem_inter.mp (Finset.mem_inter.mp hj).1).2,
-            (Finset.mem_inter.mp hj).2⟩
-        calc
-          (1 : ℝ) = if j ∈ rule.querySet then (1 : ℝ) else 0 := by simp only [hj1, ↓reduceIte]
-          _ ≤ ∑ j' ∈ lightCoords D δ i ∩ Err, if j' ∈ rule.querySet then (1 : ℝ) else 0 :=
-            Finset.single_le_sum (f := fun j' ↦ if j' ∈ rule.querySet then (1 : ℝ) else 0)
-              (fun _ _ ↦ by positivity) hj2
-      · exact Finset.sum_nonneg fun _ _ ↦ by positivity
-    have hlight_bound :
-        ∑ j ∈ lightCoords D δ i ∩ Err, queryProb D i j ≤
-        ((lightCoords D δ i ∩ Err).card : ℝ) * ((q : ℝ) / (δ * (n : ℝ))) := by
-      calc
-        ∑ j ∈ lightCoords D δ i ∩ Err, queryProb D i j
-            ≤ ∑ _j ∈ lightCoords D δ i ∩ Err, (q : ℝ) / (δ * (n : ℝ)) :=
-              Finset.sum_le_sum fun j hj ↦
-                (mem_lightCoords_iff D δ i j).mp (Finset.mem_inter.mp hj).1
-        _ = ((lightCoords D δ i ∩ Err).card : ℝ) * ((q : ℝ) / (δ * (n : ℝ))) := by
-              rw [Finset.sum_const, nsmul_eq_mul]
-    have hcard_le : ((lightCoords D δ i ∩ Err).card : ℝ) ≤ (Err.card : ℝ) :=
-      Nat.cast_le.mpr (Finset.card_le_card Finset.inter_subset_right)
-    have hnR : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn_pos
-    have hqdn : 0 ≤ (q : ℝ) / (δ * (n : ℝ)) := by positivity
-    calc
+  have hset : ({rule : NonadaptiveRule n Γ (Option Γ) q |
+      (rule.querySet ∩ lightCoords D δ i ∩ Err).Nonempty} : Set _) =
+      ⋃ j ∈ lightCoords D δ i ∩ Err, {rule | j ∈ rule.querySet} := by
+    ext rule
+    simp only [Set.mem_ofPred_eq, Finset.Nonempty, Finset.mem_inter, Set.mem_iUnion, exists_prop]
+    exact ⟨fun ⟨j, ⟨hjQ, hjL⟩, hjE⟩ ↦ ⟨j, ⟨hjL, hjE⟩, hjQ⟩,
+      fun ⟨j, ⟨hjL, hjE⟩, hjQ⟩ ↦ ⟨j, ⟨hjQ, hjL⟩, hjE⟩⟩
+  have hmarkov :
       ((D i).toOuterMeasure
-        {rule | (rule.querySet ∩ lightCoords D δ i ∩ Err).Nonempty}).toReal
-          ≤ ((lightCoords D δ i ∩ Err).card : ℝ) * ((q : ℝ) / (δ * (n : ℝ))) :=
-            hmarkov.trans hlight_bound
-      _ ≤ (Err.card : ℝ) * ((q : ℝ) / (δ * (n : ℝ))) :=
-            mul_le_mul_of_nonneg_right hcard_le hqdn
-      _ ≤ (r * (n : ℝ)) * ((q : ℝ) / (δ * (n : ℝ))) :=
-            mul_le_mul_of_nonneg_right hErr hqdn
-      _ = r * (q : ℝ) / δ := by field_simp [hnR.ne', hδ.ne']
+        {rule | (rule.querySet ∩ lightCoords D δ i ∩ Err).Nonempty}).toReal ≤
+      ∑ j ∈ lightCoords D δ i ∩ Err, queryProb D i j := by
+    rw [hset]
+    exact Cslib.Probability.PMF.toOuterMeasure_toReal_biUnion_finset_le (D i)
+      (lightCoords D δ i ∩ Err) (fun j ↦ {rule | j ∈ rule.querySet})
+  have hlight_bound :
+      ∑ j ∈ lightCoords D δ i ∩ Err, queryProb D i j ≤
+      ((lightCoords D δ i ∩ Err).card : ℝ) * ((q : ℝ) / (δ * (n : ℝ))) :=
+    (Finset.sum_le_sum fun j hj ↦
+      (mem_lightCoords_iff D δ i j).mp (Finset.mem_inter.mp hj).1).trans_eq
+      (by rw [Finset.sum_const, nsmul_eq_mul])
+  have hcard_le : ((lightCoords D δ i ∩ Err).card : ℝ) ≤ (Err.card : ℝ) :=
+    Nat.cast_le.mpr (Finset.card_le_card Finset.inter_subset_right)
+  have hqdn : 0 ≤ (q : ℝ) / (δ * (n : ℝ)) := by positivity
+  calc
+    ((D i).toOuterMeasure
+      {rule | (rule.querySet ∩ lightCoords D δ i ∩ Err).Nonempty}).toReal
+        ≤ ((lightCoords D δ i ∩ Err).card : ℝ) * ((q : ℝ) / (δ * (n : ℝ))) :=
+          hmarkov.trans hlight_bound
+    _ ≤ (Err.card : ℝ) * ((q : ℝ) / (δ * (n : ℝ))) :=
+          mul_le_mul_of_nonneg_right hcard_le hqdn
+    _ ≤ (r * (n : ℝ)) * ((q : ℝ) / (δ * (n : ℝ))) :=
+          mul_le_mul_of_nonneg_right hErr hqdn
+    _ ≤ r * (q : ℝ) / δ := by
+          rcases Nat.eq_zero_or_pos n with rfl | hn_pos
+          · simp only [Nat.cast_zero, mul_zero, zero_mul]
+            positivity
+          · have hnR : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn_pos
+            exact le_of_eq (by field_simp [hnR.ne', hδ.ne'])
 
 /-! ### Exact nonadaptive RLDC-to-LDC and RLCC-to-LCC reductions -/
 
@@ -977,7 +905,6 @@ private theorem derivedRule_eval_clean
         · exact Or.inl (by rw [hσ])
         · exfalso
           apply hnotns
-          rw [isRuleNonsmoothable_iff]
           refine ⟨z, fun j hjL ↦ ?_, σ, hσ, htab⟩
           have hjinter : j.val ∈ rule.querySet ∩ L := Finset.mem_inter.mpr ⟨j.property, hjL⟩
           exact (hz j.val hjinter).trans (hclean j.val hjinter)
@@ -985,7 +912,7 @@ private theorem derivedRule_eval_clean
   · intro hns
     have hnotgood : ¬ ∃ σ : Γ, IsGoodLightPattern L rule (fun j _ ↦ y j) σ := by
       rintro ⟨σ, hgood⟩
-      rcases isRuleNonsmoothable_iff.mp hns with ⟨z', hz', τ, hτne, htab'⟩
+      rcases hns with ⟨z', hz', τ, hτne, htab'⟩
       have h1 := hgood.2 (fun j ↦ C b j.val) (fun j hj ↦ (hclean j hj).symm)
       have h2 := hgood.2 z' fun j hj ↦ (hz' ⟨j, (Finset.mem_inter.mp hj).1⟩
         (Finset.mem_inter.mp hj).2).trans (hclean j hj).symm
@@ -1050,11 +977,9 @@ theorem nonadaptive_relaxed_to_local_imperfect [Fintype Γ] [Nonempty Γ] [Decid
       (if (rule.querySet ∩ L ∩ Err).Nonempty then (1 : ℝ) else 0) +
       (if rule.eval (C b) ≠ some (target b i) then (1 : ℝ) else 0) := by
     by_cases hfail : (rule.querySet ∩ L ∩ Err).Nonempty ∨ rule.eval (C b) ≠ some (target b i)
-    · have hle1 : (((Cslib.Probability.PMF.uniformOfFintype Γ).map
-          fun u ↦ (derivedRule L rule u).eval y).toOuterMeasure
-            {σ | σ ≠ target b i}).toReal ≤ 1 := by
-        simpa only [ENNReal.toReal_one] using
-          ENNReal.toReal_mono ENNReal.one_ne_top (Cslib.Probability.PMF.toOuterMeasure_le_one _ _)
+    · have hle1 := Cslib.Probability.PMF.toOuterMeasure_toReal_le_one
+        ((Cslib.Probability.PMF.uniformOfFintype Γ).map fun u ↦ (derivedRule L rule u).eval y)
+        {σ | σ ≠ target b i}
       have hge1 : (1 : ℝ) ≤
           (if (rule.querySet ∩ L ∩ Err).Nonempty then (1 : ℝ) else 0) +
           (if rule.eval (C b) ≠ some (target b i) then (1 : ℝ) else 0) := by
@@ -1215,8 +1140,8 @@ theorem nonadaptive_relaxed_target_amplification [Finite Γ] [DecidableEq Γ]
           ≤ ((Cslib.Probability.PMF.pi fun _ : Fin t ↦ D i).toOuterMeasure
               {rs | ∀ ℓ, rs ℓ ∈ Bad}).toReal :=
             ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _) hsub
-      _ = ∏ _ℓ : Fin t, ((D i).toOuterMeasure Bad).toReal :=
-            pi_toOuterMeasure_pi_toReal_aux (fun _ : Fin t ↦ D i) (fun _ ↦ Bad)
+      _ = ∏ _ℓ : Fin t, ((D i).toOuterMeasure Bad).toReal := by
+            rw [Cslib.Probability.PMF.toOuterMeasure_pi_forall, ENNReal.toReal_prod]
       _ ≤ ∏ _ℓ : Fin t, s :=
             Finset.prod_le_prod₀ (fun _ _ ↦ ENNReal.toReal_nonneg) fun _ _ ↦ hbad_le
       _ = s ^ t := by simp

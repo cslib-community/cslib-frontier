@@ -182,39 +182,21 @@ theorem linear_two_wldc_lower_bound {k n : ℕ}
       2 * ∑ x ∈ univ.filter (fun x : Fin k → Bool => x i = false),
           min (w x) (w (Function.update x i true)) =
         ∑ x : Fin k → Bool, min (w x) (w (Function.update x i !x i)) := by
-    rw [← Finset.sum_filter_add_sum_filter_not univ (fun x : Fin k → Bool => x i = false)]
-    have hfalse :
-        ∑ x ∈ univ.filter (fun x : Fin k → Bool => x i = false),
-          min (w x) (w (Function.update x i !x i)) =
-        ∑ x ∈ univ.filter (fun x : Fin k → Bool => x i = false),
-          min (w x) (w (Function.update x i true)) :=
-      Finset.sum_congr rfl fun x hx => by
+    rw [← Finset.sum_filter_add_sum_filter_not univ (fun x : Fin k → Bool => x i = false), two_mul]
+    congr 1
+    · exact Finset.sum_congr rfl fun x hx => by
         simp only [(Finset.mem_filter.mp hx).2, Bool.not_false]
-    have htrue :
-        ∑ x ∈ univ.filter (fun x : Fin k → Bool => ¬ x i = false),
-          min (w x) (w (Function.update x i !x i)) =
-        ∑ x ∈ univ.filter (fun x : Fin k → Bool => x i = false),
-          min (w x) (w (Function.update x i true)) := by
-      refine Finset.sum_bij (fun x _ => Function.update x i false) ?_ ?_ ?_ ?_
-      · intro x _; simp
-      · intro x₁ hx₁ x₂ hx₂ hEq
-        funext j
-        by_cases hji : j = i
-        · subst hji
-          have h1 : x₁ j = true := by simpa using (Finset.mem_filter.mp hx₁).2
-          have h2 : x₂ j = true := by simpa using (Finset.mem_filter.mp hx₂).2
-          exact h1.trans h2.symm
-        · simpa [hji] using congrFun hEq j
-      · intro y hy
-        refine ⟨Function.update y i true, by simp, ?_⟩
-        have hyi : y i = false := (Finset.mem_filter.mp hy).2
-        rw [Function.update_idem, ← hyi, Function.update_eq_self]
+    · let f : (Fin k → Bool) → (Fin k → Bool) := fun x => Function.update x i (!x i)
+      have hf_inv : Function.Involutive f := fun x => by
+        funext j; by_cases hji : j = i <;> simp [f, hji]
+      refine Finset.sum_nbij f ?_ hf_inv.injective.injOn ?_ ?_
+      · intro x hx; simp [f, (Finset.mem_filter.mp hx).2]
+      · intro y hy; exact ⟨f y, by simp [f, (Finset.mem_filter.mp hy).2], hf_inv y⟩
       · intro x hx
-        have hxi : x i = true := by simpa using (Finset.mem_filter.mp hx).2
-        rw [hxi, Bool.not_true, Function.update_idem, min_comm]
-        congr 2
-        exact (Function.update_eq_self i x).symm.trans (by rw [hxi])
-    linarith
+        have hxi : x i = false := (Finset.mem_filter.mp hx).2
+        simp only [f, hxi, Bool.not_false, Function.update_self, Bool.not_true,
+          Function.update_idem]
+        rw [← hxi, Function.update_eq_self, min_comm]
   have hiso := Cslib.BitString.sum_mul_logb_add_sum_min_le w fun _ => Nat.cast_nonneg _
   have hent_nn : 0 ≤ ∑ x : Fin k → Bool, w x * Real.logb 2 (w x) :=
     Finset.sum_nonneg fun x _ =>
