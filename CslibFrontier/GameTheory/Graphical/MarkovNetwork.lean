@@ -11,10 +11,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Graphical.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
 public import Mathlib.Combinatorics.SimpleGraph.CycleGraph
+import CslibFrontier.Foundations.Analysis.Convex.StdSimplex
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeSide
 import CslibFrontier.GameTheory.Graphical.TreeNash
 import Mathlib.Analysis.Calculus.LocalExtr.Basic
 import Mathlib.Analysis.SpecialFunctions.Log.NegMulLog
+import Mathlib.Geometry.Convex.ConvexSpace.Barycenter
 import Mathlib.Geometry.Convex.ConvexSpace.CompactSpaceStdSimplex
 import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.Tactic.FieldSimp
@@ -127,17 +129,6 @@ namespace Cslib.GameTheory
 open Finset Function
 
 /-! ### Private utilities on finite standard simplices -/
-
-private noncomputable def simplexOfFun {X : Type*} [Fintype X] (w : X → ℝ)
-    (hnn : ∀ x, 0 ≤ w x) (hsum : ∑ x, w x = 1) : Convexity.StdSimplex ℝ X where
-  weights := Finsupp.equivFunOnFinite.symm w
-  nonneg x := by simpa using hnn x
-  total := by simpa [Finsupp.sum_fintype] using hsum
-
-@[simp] private theorem simplexOfFun_weights {X : Type*} [Fintype X] (w : X → ℝ)
-    (hnn : ∀ x, 0 ≤ w x) (hsum : ∑ x, w x = 1) (x : X) :
-    (simplexOfFun w hnn hsum).weights x = w x := by
-  simp [simplexOfFun]
 
 private theorem neighborhoodMarginal_eq_sum {ι : Type*} {S : ι → Type*}
     [Fintype ι] [DecidableEq ι] [∀ i, Fintype (S i)] (G : SimpleGraph ι)
@@ -385,15 +376,12 @@ private theorem card_isWeightOne :
   decide
 
 private noncomputable def cycle4UnitDist : Convexity.StdSimplex ℝ (Fin 4 → Bool) :=
-  simplexOfFun (fun s => if isWeightOne s then (1 / 4 : ℝ) else 0)
-    (fun s => by split_ifs <;> norm_num)
-    (by
-      rw [← sum_filter]
-      simp only [sum_const, nsmul_eq_mul]
-      have hc : (univ.filter fun s : Fin 4 → Bool => isWeightOne s = true).card = 4 :=
-        card_isWeightOne
-      rw [hc]
-      norm_num)
+  .subBarycenter (univ.filter fun s => isWeightOne s = true)
+    (Finset.card_pos.mp (by rw [card_isWeightOne]; decide))
+
+private theorem cycle4UnitDist_weights (s : Fin 4 → Bool) :
+    cycle4UnitDist.weights s = if isWeightOne s then 1 / 4 else 0 := by
+  simp [cycle4UnitDist, Convexity.StdSimplex.subBarycenter_weights_apply, card_isWeightOne]
 
 private theorem cycle4UnitGame_payoff_eq_cast (i : Fin 4) (s : Fin 4 → Bool) :
     cycle4UnitGame.payoff i s = (cycle4UnitPayoffNat i s : ℝ) := by
@@ -442,7 +430,8 @@ private theorem cycle4UnitProfile_opp_restrict :
 private theorem cycle4UnitDist_expectedPayoff (i : Fin 4) :
     cycle4UnitDist.weights.sum (fun s w => w * cycle4UnitGame.payoff i s) = 3 / 4 := by
   rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _)]
-  simp only [cycle4UnitDist, simplexOfFun_weights, cycle4UnitGame_payoff_eq_cast, ite_mul, zero_mul,
+  simp only [cycle4UnitDist_weights, cycle4UnitGame_payoff_eq_cast,
+    ite_mul, zero_mul,
     ← sum_filter, ← mul_sum, ← Nat.cast_sum, cycle4UnitPayoff_sum_weightOne i]
   norm_num
 
@@ -472,7 +461,8 @@ theorem exists_ce_not_expectedPayoffEquiv_isLocalMarkovNetwork_cycle4 :
           (if s i = a then -(f s : ℝ) else 0) =
         -((1 / 4 : ℝ) *
           ((∑ s ∈ univ.filter fun s => isWeightOne s = true ∧ s i = a, f s : ℕ) : ℝ)) := by
-      simp only [cycle4UnitDist, simplexOfFun_weights, Nat.cast_sum, mul_sum, ← sum_neg_distrib,
+      simp only [cycle4UnitDist_weights, Nat.cast_sum, mul_sum,
+        ← sum_neg_distrib,
         sum_filter]
       refine sum_congr rfl fun s _ => ?_
       by_cases hw : isWeightOne s = true <;> by_cases hsi : s i = a <;> simp [hw, hsi]
@@ -582,15 +572,15 @@ theorem exists_ce_not_expectedPayoffEquiv_isLocalMarkovNetwork_cycle4 :
     ext s
     by_cases hs : isWeightOne s = true
     · obtain ⟨k, rfl⟩ := (isWeightOne_iff_exists_unitProfile s).mp hs
-      simp [cycle4UnitDist, hs, hunit_val k]
-    · simp [cycle4UnitDist, hs, hzero_of_not s hs]
+      simp [cycle4UnitDist_weights, hs, hunit_val k]
+    · simp [cycle4UnitDist_weights, hs, hzero_of_not s hs]
   · rintro ⟨ψ, Z, hnn, hZ, hfac⟩
     have hpsi_pos : ∀ i : Fin 4, 0 < ψ i (fun _ => false) := by
       intro i
       have hw : 0 < cycle4UnitDist.weights (cycle4UnitProfile (i + 2)) := by
         have hw1 : isWeightOne (cycle4UnitProfile (i + 2)) = true :=
           (isWeightOne_iff_exists_unitProfile _).mpr ⟨i + 2, rfl⟩
-        simp [cycle4UnitDist, hw1]
+        simp [cycle4UnitDist_weights, hw1]
       rw [hfac (cycle4UnitProfile (i + 2))] at hw
       have hprod_pos : 0 < ∏ j : Fin 4, ψ j (fun k => cycle4UnitProfile (i + 2) k.val) :=
         (div_pos_iff_of_pos_right hZ).mp hw
@@ -605,7 +595,7 @@ theorem exists_ce_not_expectedPayoffEquiv_isLocalMarkovNetwork_cycle4 :
       exact div_pos (prod_pos fun i _ => hpsi_pos i) hZ
     have hall_zero : cycle4UnitDist.weights (fun _ => false) = 0 := by
       have hnot : isWeightOne (fun _ : Fin 4 => false) = false := by decide
-      simp [cycle4UnitDist, hnot]
+      simp [cycle4UnitDist_weights, hnot]
     linarith
 
 /-- **Boundary counterexample on `C₄` refuting literal Lemma 7.12** ([Kearns2007], §7.4.2, p. 172):
@@ -825,11 +815,11 @@ theorem exists_isPositiveLocalMarkovNetwork_of_exists_pos (G : SimpleGraph ι)
           linarith [(abs_lt.mp habs).1]
         have hw_sum : ∑ s : X, (τStar.weights s + t * v s) = 1 := by
           rw [sum_add_distrib, τStar.total_of_fintype, ← mul_sum, hv_sum, mul_zero, add_zero]
-        let τt : Convexity.StdSimplex ℝ X := simplexOfFun _ hw_nn hw_sum
+        let τt : Convexity.StdSimplex ℝ X := Convexity.StdSimplex.ofFintype _ hw_nn hw_sum
         have hτt_mem : τt ∈ K := by
           intro i u
           rw [neighborhoodMarginal_eq_sum]
-          simp only [τt, simplexOfFun_weights]
+          simp only [τt, Convexity.StdSimplex.weights_ofFintype]
           have hsplit : (∑ s : X, if (fun j : ClosedNeighborhood G i => s j.val) = u
                 then τStar.weights s + t * v s else 0) =
               (∑ s : X, if (fun j : ClosedNeighborhood G i => s j.val) = u
@@ -842,7 +832,7 @@ theorem exists_isPositiveLocalMarkovNetwork_of_exists_pos (G : SimpleGraph ι)
           rw [hsplit, hv_marg i u, mul_zero, add_zero, ← neighborhoodMarginal_eq_sum]
           exact hτStar_mem i u
         have hle : H τt ≤ H τStar := hτStar_max hτt_mem
-        simpa only [g, H, τt, simplexOfFun_weights, zero_mul, add_zero] using hle
+        simpa only [g, H, τt, Convexity.StdSimplex.weights_ofFintype, zero_mul, add_zero] using hle
       have hg_deriv : HasDerivAt g (φ v) 0 := by
         have hterm (s : X) (_ : s ∈ (univ : Finset X)) :
             HasDerivAt (fun t : ℝ => Real.negMulLog (τStar.weights s + t * v s))
@@ -938,19 +928,6 @@ section ApproxClosure
 
 variable {ι : Type*} {S : ι → Type*} [Fintype ι] [∀ i, Finite (S i)]
 
-private noncomputable def uniformDist {X : Type*} [Fintype X] [Nonempty X] :
-    Convexity.StdSimplex ℝ X :=
-  simplexOfFun (fun _ => (Fintype.card X : ℝ)⁻¹)
-    (fun _ => inv_nonneg.mpr (Nat.cast_nonneg _))
-    (by
-      have hpos : (0 : ℝ) < Fintype.card X := Nat.cast_pos.mpr Fintype.card_pos
-      rw [sum_const, card_univ, nsmul_eq_mul, mul_inv_cancel₀ hpos.ne'])
-
-private theorem uniformDist_weights_pos {X : Type*} [Fintype X] [Nonempty X] (x : X) :
-    0 < (uniformDist (X := X)).weights x := by
-  simp only [uniformDist, simplexOfFun_weights]
-  exact inv_pos.mpr (Nat.cast_pos.mpr Fintype.card_pos)
-
 private theorem exists_posMarkov_mixUniform (G : SimpleGraph ι)
     (σ : Convexity.StdSimplex ℝ (∀ i, S i)) {δ : ℝ} (hδ_pos : 0 < δ) (hδ_le : δ ≤ 1) :
     ∃ (τ : Convexity.StdSimplex ℝ (∀ i, S i)),
@@ -963,29 +940,32 @@ private theorem exists_posMarkov_mixUniform (G : SimpleGraph ι)
   classical
   have := fun i => Fintype.ofFinite (S i)
   have : Nonempty (∀ i, S i) := σ.nonempty
+  let uniform : Convexity.StdSimplex ℝ (∀ i, S i) := .barycenter
   let σδ : Convexity.StdSimplex ℝ (∀ i, S i) :=
-    Convexity.convexCombPair (1 - δ) δ (by linarith) hδ_pos.le (by ring) σ uniformDist
+    Convexity.convexCombPair (1 - δ) δ (by linarith) hδ_pos.le (by ring) σ uniform
   have hσδ_pos : ∀ s, 0 < σδ.weights s := fun s => by
     simp only [σδ, Convexity.StdSimplex.weights_convexCombPair, Finsupp.coe_add,
       Finsupp.coe_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
     have h1 : 0 ≤ (1 - δ) * σ.weights s := mul_nonneg (by linarith) (σ.weights_nonneg s)
-    have h2 : 0 < δ * uniformDist.weights s := mul_pos hδ_pos (uniformDist_weights_pos s)
+    have h2 : 0 < δ * uniform.weights s := by
+      simp only [uniform, Convexity.StdSimplex.weights_barycenter_apply]
+      positivity
     linarith
   obtain ⟨τ, hln, hmk⟩ := exists_isPositiveLocalMarkovNetwork_of_pos G σδ hσδ_pos
-  refine ⟨τ, hmk, fun i u => ?_, uniformDist, hln⟩
+  refine ⟨τ, hmk, fun i u => ?_, uniform, hln⟩
   rw [hln i u, neighborhoodMarginal_convexCombPair]
-  have hrew : (1 - δ) * neighborhoodMarginal G σ i u + δ * neighborhoodMarginal G uniformDist i u -
+  have hrew : (1 - δ) * neighborhoodMarginal G σ i u + δ * neighborhoodMarginal G uniform i u -
       neighborhoodMarginal G σ i u =
-      δ * (neighborhoodMarginal G uniformDist i u - neighborhoodMarginal G σ i u) := by ring
+      δ * (neighborhoodMarginal G uniform i u - neighborhoodMarginal G σ i u) := by ring
   rw [hrew, abs_mul, abs_of_pos hδ_pos]
-  have hdiff : |neighborhoodMarginal G uniformDist i u - neighborhoodMarginal G σ i u| ≤ 1 := by
+  have hdiff : |neighborhoodMarginal G uniform i u - neighborhoodMarginal G σ i u| ≤ 1 := by
     rw [abs_le]
-    have h1 := neighborhoodMarginal_nonneg G uniformDist i u
-    have h2 := neighborhoodMarginal_le_one G uniformDist i u
+    have h1 := neighborhoodMarginal_nonneg G uniform i u
+    have h2 := neighborhoodMarginal_le_one G uniform i u
     have h3 := neighborhoodMarginal_nonneg G σ i u
     have h4 := neighborhoodMarginal_le_one G σ i u
     constructor <;> linarith
-  calc δ * |neighborhoodMarginal G uniformDist i u - neighborhoodMarginal G σ i u|
+  calc δ * |neighborhoodMarginal G uniform i u - neighborhoodMarginal G σ i u|
       ≤ δ * 1 := mul_le_mul_of_nonneg_left hdiff hδ_pos.le
     _ = δ := mul_one δ
 
@@ -1881,16 +1861,16 @@ theorem treeLift_exists_isLocalMarkovNetwork {G : SimpleGraph ι} (hT : G.IsTree
     simp_rw [hinner]
     convert (hloc r₀).2
   let σ : Convexity.StdSimplex ℝ (∀ i, S i) :=
-    simplexOfFun (treeWeight hT q r₀) (treeWeight_nonneg hT hnn r₀) hsum
+    Convexity.StdSimplex.ofFintype (treeWeight hT q r₀) (treeWeight_nonneg hT hnn r₀) hsum
   refine ⟨σ, ⟨treePotential hT q r₀, 1, treePotential_nonneg hT hnn r₀, zero_lt_one, fun s => by
-      simp only [σ, simplexOfFun_weights, div_one, treeWeight]⟩, fun i u => ?_⟩
+      simp only [σ, Convexity.StdSimplex.weights_ofFintype, div_one, treeWeight]⟩, fun i u => ?_⟩
   rw [neighborhoodMarginal_eq_sum]
   have hrew : (∑ s : (∀ k, S k),
         if (fun j : ClosedNeighborhood G i => s j.val) = u then σ.weights s else 0) =
       ∑ s : (∀ k, S k),
         if (fun j : ClosedNeighborhood G i => s j.val) = u then treeWeight hT q i s else 0 :=
     sum_congr rfl fun s _ => by
-      simp only [σ, simplexOfFun_weights, treeWeight_root_indep hT hedge r₀ i s]
+      simp only [σ, Convexity.StdSimplex.weights_ofFintype, treeWeight_root_indep hT hedge r₀ i s]
   rw [hrew]
   exact sum_treeWeight_restrict_root hT i hnn hedge hne u
 

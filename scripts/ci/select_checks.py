@@ -1,10 +1,32 @@
-"""Select expensive CI jobs from the complete diff of the checked-out event revision."""
+"""Select expensive CI jobs from the complete diff of the checked-out event revision.
+
+Pull requests confined to allowlisted prose or non-Lean website/CI files skip `lean-checks`;
+merge groups still run it. Origin and Lean-fixture tooling suites skip on PR and merge-group
+diffs confined to unaffected paths. Unknown, empty, forced, or push/manual events fail closed.
+"""
 
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
+
+_WEB_ONLY_PATHS = frozenset({
+    "docbuild/404.html",
+    "scripts/check_docs.py",
+    "scripts/test_check_docs.py",
+    "scripts/site_shell.py",
+    "scripts/test_site_shell.py",
+    "scripts/check_site_browser.py",
+    "scripts/test_check_site_browser.py",
+})
+_WEB_TOOL_PATH_RE = re.compile(
+    r"tools/(?:class_inclusions|maps|playground|stats|viz)"
+    r"(?:/(?!\.\.?(?:/|\Z))[A-Za-z0-9._-]+)+"
+)
+_WEB_WORKFLOW_PATH_RE = re.compile(
+    r"\.github/workflows/(?:class_inclusions|maps|playground|viz|stats|docs|site-smoke)\.yml"
+)
 
 
 def prose_path(path: str) -> bool:
@@ -19,23 +41,41 @@ def manual_markdown_path(path: str) -> bool:
         r"manual/(?:(?!data/)[a-z][a-z0-9-]*/)?[A-Za-z0-9_-]+\.md", path) is not None
 
 
+def web_only_path(path: str) -> bool:
+    """Non-Lean website, subsite tooling, and site-workflow files (never `*.lean` or `..`).
+
+    Verified in `.github/workflows/lean_action_ci.yml` not to be executed or imported by
+    `lean-checks`, `cache-origin-checks`, or any `outputs.tooling`-gated test step; `source-checks`
+    still runs `scripts/test_*.py` and `scripts/check_docs.py --config-only` unconditionally.
+    """
+    if ".." in path or path.lower().endswith(".lean"):
+        return False
+    return (path in _WEB_ONLY_PATHS
+            or _WEB_TOOL_PATH_RE.fullmatch(path) is not None
+            or _WEB_WORKFLOW_PATH_RE.fullmatch(path) is not None)
+
+
 def classify(event: str, paths: list[str]) -> tuple[bool, bool, bool]:
     """Return whether to run Lean, the origin suite, and Lean-side Python tooling unit tests.
 
-    Unknown, empty, forced, or push/manual changes enable all three (fail-closed)."""
+    On `pull_request`, diffs confined to `prose_path` or `web_only_path` skip `lean`; `merge_group`
+    still runs `lean`. Unknown, empty, forced, or push/manual changes enable all three
+    (fail-closed).
+    """
     if not paths or event not in {"pull_request", "merge_group"}:
         return True, True, True
-    docs_only = all(prose_path(path) for path in paths)
+    lean_unaffected = all(prose_path(path) or web_only_path(path) for path in paths)
     origin_unaffected = all(
-        prose_path(path) or path == "references.bib"
+        prose_path(path) or web_only_path(path) or path == "references.bib"
         or re.fullmatch(r"CslibFrontier(?:Tests|Results)?(?:/[^/]+)*\.lean", path)
         for path in paths)
     tooling_unaffected = all(
-        prose_path(path) or path == "references.bib" or manual_markdown_path(path)
+        prose_path(path) or web_only_path(path) or path == "references.bib"
+        or manual_markdown_path(path)
         or (path != "CslibFrontierResults/Registry.lean"
             and re.fullmatch(r"CslibFrontier(?:Tests|Results)?(?:/[^/]+)*\.lean", path) is not None)
         for path in paths)
-    return (event != "pull_request" or not docs_only,
+    return (event != "pull_request" or not lean_unaffected,
             not origin_unaffected,
             not tooling_unaffected)
 

@@ -9,6 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.ProtectedMiddle
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexSectors
+public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Germs
+public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.TopologicalSupport
+import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.TopologicalSectors
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.IntervalOrder
 import CslibFrontier.Foundations.Geometry.Polygonal.CircleGaps
 import CslibFrontier.Foundations.Geometry.Polygonal.Germs
@@ -23,10 +26,13 @@ at a leaf. Its product with a positive radial interval is convex. The polar imag
 paths to a sector representative that avoid the cut support.
 Near a strict point on either protected boundary tail, the appropriate open side lies
 in the sector, so its points can reach the same representative.
+Local support agreement identifies the sample's polygonal complement component on both
+oriented boundary sides.
 
 ## Main results
 
 * `Cslib.Complexity.Graph.ContinuousDrawing.DiskCuts.exists_vertex_sector_sample`.
+* `Cslib.Complexity.Graph.ContinuousDrawing.DiskCuts.polygonal_side_components_of_inVertexSector`.
 * `Cslib.Complexity.Graph.ContinuousDrawing.DiskCuts.exists_near_protected_tail_inVertexSector`.
 -/
 
@@ -98,6 +104,29 @@ private theorem ne_direction_of_inVertexSector (cuts : D.DiskCuts)
     intro h
     exact hh.2 e hv (h ▸ hh.1)
 
+private theorem notMem_support_of_inVertexSector (cuts : D.DiskCuts)
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
+    {r : RotationSystem G} (horder : cuts.ClockwiseOrder r) {d : G.Dart} {w : ℂ}
+    (hball : w ∈ Metric.closedBall (D.vertex d.vertex) (cuts.radius d.vertex))
+    (hne : w ≠ D.vertex d.vertex)
+    (hsector : cuts.InVertexSector r d ((w - D.vertex d.vertex).arg : Real.Angle)) :
+    w ∉ cuts.support := by
+  intro hm
+  rcases (cuts.mem_support_iff_in_disk hG (vertex_mem hG d) hball).mp hm with he | ⟨e, he, hs⟩
+  · exact hne he
+  · have harg := arg_sub_eq_of_mem_segment_left hs (by simpa only [he] using hne)
+    apply cuts.ne_direction_of_inVertexSector horder he hsector
+    simpa only [direction, he] using congrArg (fun t : ℝ => (t : Real.Angle)) harg
+
+private theorem circlePoint_eq_of_angle {z w : ℂ} {θ : ℝ} (hne : 0 < dist w z)
+    (hθ : (θ : Real.Angle) = ((w - z).arg : Real.Angle)) :
+    circlePoint z (dist w z) θ = w := by
+  suffices circlePoint z (dist w z) θ - z = w - z by exact sub_left_inj.mp this
+  apply Complex.ext_norm_arg
+  · rw [← dist_eq_norm, ← dist_eq_norm]
+    exact circlePoint_mem_sphere z hne.le θ
+  · exact Complex.arg_coe_angle_eq_iff.mp ((arg_circlePoint_sub z hne θ).trans hθ)
+
 /-- A clockwise sector truncated at any positive radius within the vertex disk has a
 representative in the cut complement. Every point of the truncated sector can be joined
 to the representative in that complement. -/
@@ -121,15 +150,10 @@ theorem exists_vertex_sector_sample (cuts : D.DiskCuts) (hD : D.IsEmbedding)
       rw [arg_circlePoint_sub z hρ.1 θ]
       exact (hlifts _).mpr ⟨θ, hθ, rfl⟩
     refine ⟨Metric.mem_ball.mpr (hw.trans_lt hρ.2), ?_⟩
-    intro hm
     have hne : w ≠ z := fun he => hρ.1.ne ((dist_eq_zero.mpr he).symm.trans hw)
     have hball : w ∈ Metric.closedBall z (cuts.radius d.vertex) :=
       Metric.mem_closedBall.mpr (hw.trans_le (hρ.2.le.trans hRle))
-    rcases (cuts.mem_support_iff_in_disk hG (vertex_mem hG d) hball).mp hm with he | ⟨e, he, hs⟩
-    · exact hne he
-    · have harg := arg_sub_eq_of_mem_segment_left hs (by simpa only [he] using hne)
-      apply cuts.ne_direction_of_inVertexSector horder he hsector
-      simpa only [direction, he] using congrArg (fun t : ℝ => (t : Real.Angle)) harg
+    exact cuts.notMem_support_of_inVertexSector hG horder hball hne hsector
   obtain ⟨ρ, hρ⟩ := exists_between hR
   obtain ⟨θ, hθ⟩ := exists_between hab
   let w := circlePoint z ρ θ
@@ -143,14 +167,42 @@ theorem exists_vertex_sector_sample (cuts : D.DiskCuts) (hD : D.IsEmbedding)
   · rw [show w = circlePoint z ρ θ from rfl, arg_circlePoint_sub z hρ.1 θ]
     exact (hlifts _).mpr ⟨θ, hθ, rfl⟩
   · obtain ⟨t, ht, harg⟩ := (hlifts _).mp hs
-    have hdiff : circlePoint z (dist x z) t - z = x - z := by
-      apply Complex.ext_norm_arg
-      · rw [← dist_eq_norm, ← dist_eq_norm]
-        exact Metric.mem_sphere.mp (circlePoint_mem_sphere z hx.1.le t)
-      · exact Complex.arg_coe_angle_eq_iff.mp ((arg_circlePoint_sub z hx.1 t).trans harg)
-    have hpoint := sub_left_inj.mp hdiff
-    exact (hT.joinedIn x ⟨(dist x z, t), ⟨hx, ht⟩, hpoint⟩ w hwT).mono
+    exact (hT.joinedIn x ⟨(dist x z, t), ⟨hx, ht⟩, circlePoint_eq_of_angle hx.1 harg⟩ w hwT).mono
       (fun _ hp => (hTsub hp).2)
+
+/-- When the supports agree in a vertex ball and the two outgoing directions agree,
+a point of the continuous clockwise sector has the polygonal complement component
+incident to both boundary sides. -/
+theorem polygonal_side_components_of_inVertexSector (cuts : D.DiskCuts) (hD : D.IsEmbedding)
+    (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices)
+    {r : RotationSystem G} (horder : cuts.ClockwiseOrder r) (d : G.Dart)
+    {P : PolygonalDrawing G} (hP : P.IsEmbedding) (hvertex : P.vertex = D.vertex)
+    (hd : P.direction d = cuts.direction d)
+    (hs : P.direction (r.rotate d) = cuts.direction (r.rotate d))
+    {R : ℝ} (hRle : R ≤ cuts.radius d.vertex)
+    (hlocal : ∀ p ∈ Metric.ball (D.vertex d.vertex) R, p ∈ P.support ↔ p ∈ cuts.support)
+    {w : ℂ} (hw : dist w (D.vertex d.vertex) ∈ Ioo 0 R)
+    (hsector : cuts.InVertexSector r d ((w - D.vertex d.vertex).arg : Real.Angle)) :
+    let face := connectedComponentIn P.supportᶜ w
+    P.IsSegmentSideComponent (P.segmentEnd (r.rotate d)).1 (if (r.rotate d).2 then -1 else 1) face ∧
+      P.IsSegmentSideComponent (P.segmentEnd d).1 (if d.2 then 1 else -1) face := by
+  obtain ⟨α, β, hab, ha, hb, hlifts⟩ := cuts.exists_sector_lifts hD r d
+  obtain ⟨θ, hθ, hangle⟩ := (hlifts _).mp hsector
+  have hv : (r.rotate d).vertex = d.vertex := r.vertex_rotate d
+  have hcenter : P.vertex (r.rotate d).vertex = D.vertex d.vertex := by rw [hvertex, hv]
+  have havoid (ρ : ℝ) (hρ : ρ ∈ Ioo 0 R) (t : ℝ) (ht : t ∈ Ioo α β) :
+      circlePoint (P.vertex (r.rotate d).vertex) ρ t ∉ P.support := by
+    rw [hcenter]
+    have hdist := circlePoint_mem_sphere (D.vertex d.vertex) hρ.1.le t
+    have hball := Metric.mem_ball.mpr (hdist.trans_lt hρ.2)
+    refine fun hp => cuts.notMem_support_of_inVertexSector hG horder (d := d)
+      (Metric.mem_closedBall.mpr (hdist.trans_le (hρ.2.le.trans hRle)))
+      (dist_pos.mp (hdist.symm ▸ hρ.1)) ?_ ((hlocal _ hball).mp hp)
+    rw [arg_circlePoint_sub _ hρ.1]
+    exact (hlifts _).mpr ⟨t, ht, rfl⟩
+  have hpoint := circlePoint_eq_of_angle hw.1 hangle
+  simpa only [hcenter, hpoint] using hP.vertex_sector_side_components (r.rotate d) d hv.symm
+    (hw.1.trans hw.2) hab (hs.trans ha.symm) (hd.trans hb.symm) havoid hw hθ
 
 /-- Near a strict point of a protected boundary tail, its sector occupies the side
 clockwise from the indexed dart, or counterclockwise from the successor dart.

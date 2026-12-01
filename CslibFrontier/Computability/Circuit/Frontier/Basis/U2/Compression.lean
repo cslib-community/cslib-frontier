@@ -826,12 +826,17 @@ theorem exists_u2_saturated {n k : ℕ} (c : Circuit σ (n + k) 1) {I : Interpre
   -- Initial singleton state.
   let initCmp : (graph c).Compression 3 := Multigraph.Compression.singletons hdeg
   let initDirty : Finset (List (Vertex c)) := Dfin.image fun v => [v]
+  have hblocks : initCmp.blocks = Finset.univ.image (fun v => [v]) :=
+    Multigraph.Compression.blocks_singletons hdeg
   have hinit : U2CompressState c I d₀ :=
     { cmp := initCmp
       dirty := initDirty
-      dirty_sub := Finset.image_subset_image (Finset.filter_subset _ _)
+      dirty_sub := by
+        rw [hblocks]
+        exact Finset.image_subset_image (Finset.filter_subset _ _)
       clean := by
         intro B hB hnot
+        rw [hblocks] at hB
         obtain ⟨v, -, rfl⟩ := Finset.mem_image.mp hB
         have hnotD : ¬IsDirtySingleton c I v := fun hd =>
           hnot (Finset.mem_image_of_mem _ (Finset.mem_filter.mpr ⟨Finset.mem_univ v, hd⟩))
@@ -853,8 +858,8 @@ theorem exists_u2_saturated {n k : ℕ} (c : Circuit σ (n + k) 1) {I : Interpre
         have hc1 : initDirty.card = d₀ :=
           Finset.card_image_of_injective _ List.singleton_injective
         have hc2 : initCmp.blocks.card = Nat.card (Vertex c) := by
-          dsimp only [initCmp, Multigraph.Compression.singletons]
-          rw [Finset.card_image_of_injective _ List.singleton_injective, Finset.card_univ,
+          rw [hblocks,
+            Finset.card_image_of_injective _ List.singleton_injective, Finset.card_univ,
             Nat.card_eq_fintype_card]
         rw [hc1, hc2]
         exact Nat.le_add_right _ _ }
@@ -883,20 +888,24 @@ theorem exists_u2_saturated {n k : ℕ} (c : Circuit σ (n + k) 1) {I : Interpre
       disjoint_left.mpr fun v hv hv' => hne (st.cmp.eq_of_mem B hB B' hB' v hv hv')
     let cmp' : (graph c).Compression 3 := st.cmp.merge hB hB' hne hlen hjoin hcut
     let blocks' := cmp'.blocks
+    have hblocks' : blocks' = insert (B ++ B') ((st.cmp.blocks.erase B).erase B') :=
+      st.cmp.blocks_merge hB hB' hne hlen hjoin hcut
     have hmem {C : List (Vertex c)} : C ∈ blocks' ↔
         C = B ++ B' ∨ (C ≠ B' ∧ C ≠ B ∧ C ∈ st.cmp.blocks) := by
-      simp only [blocks', cmp', Multigraph.Compression.blocks_merge, Finset.mem_insert,
-        Finset.mem_erase]
+      simp only [hblocks', Finset.mem_insert, Finset.mem_erase]
+    have hmerged : B ++ B' ∈ blocks' := hmem.mpr (Or.inl rfl)
     have hnot_app : B ++ B' ∉ st.cmp.blocks := st.cmp.notMem_blocks_append hB hB'
-    have hcard : blocks'.card + 1 = st.cmp.blocks.card :=
-      st.cmp.card_insert_append_erase_add_one hB hB' hne
+    have hcard : blocks'.card + 1 = st.cmp.blocks.card := by
+      rw [hblocks']
+      exact st.cmp.card_insert_append_erase_add_one hB hB' hne
     have happ (L L' : List (Vertex c)) : {v | v ∈ L ++ L'} = {v | v ∈ L} ∪ {v | v ∈ L'} :=
       Set.ext fun _ => List.mem_append
     set E_old : Set (Edge c) := {e | ∃ D ∈ st.cmp.blocks, src e ∈ D ∧ tgt e ∈ D}
     set E_join : Set (Edge c) := (graph c).edgeCut {v | v ∈ B} ∩ (graph c).edgeCut {v | v ∈ B'}
     set E_new : Set (Edge c) := {e | ∃ D ∈ blocks', src e ∈ D ∧ tgt e ∈ D}
-    have hE_inc : E_old.ncard + E_join.ncard ≤ E_new.ncard :=
-      st.cmp.ncard_internal_add_join_le hB hB' hne
+    have hE_inc : E_old.ncard + E_join.ncard ≤ E_new.ncard := by
+      simp only [E_new, hblocks']
+      exact st.cmp.ncard_internal_add_join_le hB hB' hne
     have hm_pos : 1 ≤ E_join.ncard := hjoin.ncard_pos
     have hcount {dirty' : Finset (List (Vertex c))}
         (h : dirty'.card + 1 ≤ st.dirty.card + E_join.ncard) :
@@ -911,7 +920,7 @@ theorem exists_u2_saturated {n k : ℕ} (c : Circuit σ (n + k) 1) {I : Interpre
         intro C hC
         simp only [dirty', Finset.mem_insert, Finset.mem_erase] at hC
         rcases hC with rfl | ⟨h1, h2, h3⟩
-        · exact Finset.mem_insert_self _ _
+        · exact hmerged
         · exact hmem.mpr (Or.inr ⟨h1, h2, st.dirty_sub h3⟩)
       have hd_card' : dirty'.card ≤ st.dirty.card := by
         have hss : (st.dirty.erase B).erase B' ⊂ st.dirty := by
@@ -932,7 +941,7 @@ theorem exists_u2_saturated {n k : ℕ} (c : Circuit σ (n + k) 1) {I : Interpre
         have hd_sub' : dirty' ⊆ blocks' := by
           intro C hC
           rcases Finset.mem_insert.mp hC with rfl | hCd
-          · exact Finset.mem_insert_self _ _
+          · exact hmerged
           · exact hmem.mpr (Or.inr ⟨fun h => hdirty_or.2 (h ▸ hCd),
               fun h => hdirty_or.1 (h ▸ hCd), st.dirty_sub hCd⟩)
         have hd_card' : dirty'.card ≤ st.dirty.card + 1 := Finset.card_insert_le _ _
