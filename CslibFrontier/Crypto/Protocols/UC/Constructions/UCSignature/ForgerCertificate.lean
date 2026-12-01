@@ -160,13 +160,6 @@ theorem sigForgeCodec_enc (slots : SigSlots) (pk : List Bool) (forge : ForgeStat
 
 /-! ### Named-field transitions and bounded word-level activation -/
 
-private abbrev InputSum : Type :=
-  Unit ⊕ Unit ⊕ List Bool ⊕ Unit ⊕ (List Bool × List Bool × List Bool) ⊕ Unit
-
-private abbrev encInputSum : InputSum ↪ List Bool :=
-  encSum encUnit (encSum encUnit (encSum encBits (encSum encUnit
-    (encSum (encPair encBits (encPair encBits encBits)) encUnit))))
-
 /-- Party-input transition of `sigForgeFamily`: queries `ForgeState.getKey` and updates the slots
 via `SigSlots.onInput`. -/
 private def sigForgeOnInput (i : Fin 2) (x : SigInput) (s : ForgeFull) :
@@ -502,9 +495,9 @@ private theorem length_encForgeFull (s : ForgeFull) :
 
 /-- The encoded input is part of the encoded party query. -/
 private theorem length_inputSum_le_query (q : Fin 2 × SigInput) :
-    (encInputSum (sigInputEquiv q.2)).length ≤ (sigPartyPort.query q).length := by
+    (sigIOPort.query q.2).length ≤ (sigPartyPort.query q).length := by
   have h : (sigPartyPort.query q).length =
-      2 * (encFinEnum (Fin 2) q.1).length + 1 + (encInputSum (sigInputEquiv q.2)).length :=
+      2 * (encFinEnum (Fin 2) q.1).length + 1 + (sigIOPort.query q.2).length :=
     length_encPair q
   omega
 
@@ -512,7 +505,7 @@ private theorem length_inputSum_le_query (q : Fin 2 × SigInput) :
 message or a pending verification request is stored inside two frames. -/
 private theorem length_sigForgeOnInput_le (i : Fin 2) (x : SigInput) (s : ForgeFull) :
     (encForgeFull (sigForgeOnInput i x s).2).length ≤
-      (encForgeFull s).length + 4 * (encInputSum (sigInputEquiv x)).length := by
+      (encForgeFull s).length + 4 * (sigIOPort.query x).length := by
   obtain ⟨p, pk, f⟩ := s
   by_cases hi : i = 0
   · rcases x with _ | _ | msg | _ | ⟨pk', msg, sig⟩ | _ <;>
@@ -523,7 +516,8 @@ private theorem length_sigForgeOnInput_le (i : Fin 2) (x : SigInput) (s : ForgeF
     · exact Nat.le_add_right _ _
     · split_ifs
       · rw [length_encForgeFull, length_encForgeFull]; dsimp only
-        simp only [sigInputEquiv, Equiv.coe_fn_mk, encSum_inr, encSum_inl, encOption_some,
+        simp only [sigIOPort, Function.Embedding.trans_apply, Equiv.toEmbedding_apply,
+          sigInputEquiv, Equiv.coe_fn_mk, encSum_inr, encSum_inl, encOption_some,
           encOption_none, List.length_cons, List.length_nil, encBits_apply]
         omega
       · exact Nat.le_add_right _ _
@@ -538,7 +532,8 @@ private theorem length_sigForgeOnInput_le (i : Fin 2) (x : SigInput) (s : ForgeF
     · exact Nat.le_add_right _ _
     · split_ifs
       · rw [length_encForgeFull, length_encForgeFull]; dsimp only
-        simp only [sigInputEquiv, Equiv.coe_fn_mk, encSum_inr, encSum_inl, encOption_some,
+        simp only [sigIOPort, Function.Embedding.trans_apply, Equiv.toEmbedding_apply,
+          sigInputEquiv, Equiv.coe_fn_mk, encSum_inr, encSum_inl, encOption_some,
           encOption_none, List.length_cons, List.length_nil, encBits_apply, length_encPair]
         omega
       · exact Nat.le_add_right _ _
