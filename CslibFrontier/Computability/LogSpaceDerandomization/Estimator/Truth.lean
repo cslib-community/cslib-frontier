@@ -24,7 +24,7 @@ function of the entries.
 
 ## Main results
 
-* `conditionalTableMean_terminal`: the mean of a function of the terminal frame.
+* `expect_terminal`: the mean of a function of the terminal frame.
 * `prepTruth_eq`: the true preparation by a row function.
 * `lineScale_mul_mean_mainTruth`: the true account of a dense line.
 

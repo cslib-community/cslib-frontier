@@ -27,7 +27,7 @@ tail of small entries add up to the matrix.
 ## Main results
 
 * `sum_binFn`: the bins and the tail add up to the entry.
-* `binFn_ne_zero`: the support of a bin.
+* `binFn_zero`, `binFn_mem`: the support and the range of a bin.
 * `exists_bin_rowFunction`: the bins are row functions, with one set of constants.
 -/
 

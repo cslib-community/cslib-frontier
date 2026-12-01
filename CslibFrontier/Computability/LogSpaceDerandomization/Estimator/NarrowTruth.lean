@@ -26,8 +26,7 @@ of its product with a dense table is the product of both matrices.
 
 ## Main results
 
-* `expect_pair`, `expect_triple`: means of functions of two or three frames.
-* `lineScale_mul_mean_narrowTruth`: the true account of a correction line.
+* `expect_pair`: the mean of a function of two frames.
 * `lineScale_mul_mean_product`: the true account of a product line.
 -/
 
@@ -53,7 +52,7 @@ theorem RowFrame.smask_nonempty (F : RowFrame P J) (D : ZMod P) (x : ZMod P) :
   exact ⟨A, mem_filter.2 ⟨mem_univ _, (mem_filter.1 hA).2⟩⟩
 
 /-- The frames of three roles, and the others. -/
-noncomputable def tripleEquiv {s m t : Fin J} (hms : m ≠ s) (hmt : m ≠ t) (hst : s ≠ t) :
+private noncomputable def tripleEquiv {s m t : Fin J} (hms : m ≠ s) (hmt : m ≠ t) (hst : s ≠ t) :
     Environment P J ≃ ((FrameChannel P 4 1 × FrameChannel P 4 1) × FrameChannel P 4 1) ×
       ({j : Fin J // j ≠ s ∧ j ≠ m ∧ j ≠ t} → FrameChannel P 4 1) where
   toFun σ := (((σ s, σ m), σ t), fun j => σ j)
@@ -77,7 +76,7 @@ noncomputable def tripleEquiv {s m t : Fin J} (hms : m ≠ s) (hmt : m ≠ t) (h
 open Classical in
 /-- The mean of a function of the source frame, a midpoint frame and the terminal frame, under
 conditions on the source frame and on the terminal frame. -/
-theorem expect_triple (F : RowFrame P J) (D : ZMod P) {m : Fin J} (hm : m ≠ F.source)
+private theorem expect_triple (F : RowFrame P J) (D : ZMod P) {m : Fin J} (hm : m ≠ F.source)
     (hm' : m ≠ F.terminal) (k : ℕ)
     (f : FrameChannel P 4 1 → FrameChannel P 4 1 → FrameChannel P 4 1 → ℝ) (x y : ZMod P) :
     𝔼 σ ∈ ({σ | F.X D σ x ∧ F.Y D k σ y} : Finset (Environment P J)),
