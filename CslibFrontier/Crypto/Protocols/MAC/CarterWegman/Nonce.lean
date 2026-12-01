@@ -379,8 +379,7 @@ from the two tags. An unused nonce yields no prediction. -/
 /-- Check a transcript prediction against the keyed hash, requiring distinct messages. -/
 @[expose] def checkNonceDifference (hash : K → M → Y) (k : K) (tr : List ((M × N) × Y))
     (out : (M × N) × Y) : Bool :=
-  (nonceDifferenceGuess tr out).any fun g =>
-    decide (g.first ≠ g.second ∧ hash k g.second - hash k g.first = g.difference)
+  (nonceDifferenceGuess tr out).any fun guess => guess.check (hash k)
 
 /-- Nonce-based SUF-CMA verification predicate on a query–tag transcript `tr` and pad function
 `padFn` ([BonehShoup2023], Section 7.5.1, Attack Game 7.4, p. 274): all signing queries in `tr` used
@@ -455,7 +454,8 @@ private theorem checkNonceSUF_imp_checkNonceDifference {hash : K → M → Y} {k
     change x = x' at hnonce
     subst x'
     obtain ⟨hne, hdiff⟩ := difference_of_checkNonceSUF_reusedNonce hash k tr table hmem hcheck
-    simp [checkNonceDifference, nonceDifferenceGuess, hfind, Ne.symm hne, hdiff]
+    simp [checkNonceDifference, nonceDifferenceGuess, hfind, UHF.DifferenceGuess.check,
+      Ne.symm hne, hdiff]
 
 /-- The nonce-based Carter–Wegman SUF-CMA experiment under an arbitrary pad-function distribution
 `rfDist : PMF (N → Y)`. -/
@@ -511,6 +511,20 @@ theorem seed_uniform_checkNonceSUF_freshNonce_le (seed : PMF K) (hash : K → M 
     simpa only [Function.update_self, PMF.bind_const] using
       uniform_bind_verify_apply_true hash k m t
 
+private theorem seed_uniform_checkNonceSUF_reusedNonce_le_prediction (seed : PMF K)
+    (hash : K → M → Y) (tr : List ((M × N) × Y)) (out : (M × N) × Y)
+    (hx : out.1.2 ∈ tr.map (fun e => e.1.2)) :
+    (seed.bind fun k =>
+      (PMF.uniformOfFintype (N → Y)).bind fun table =>
+        PMF.pure (checkNonceSUF hash k (reconstructPadFn hash k tr table) tr out)) true ≤
+      (seed.bind fun k => PMF.pure (checkNonceDifference hash k tr out)) true := by
+  refine bind_apply_mono_on_support seed true fun k _ => ?_
+  have h := map_true_mono (PMF.uniformOfFintype (N → Y))
+    (E := fun table => checkNonceSUF hash k (reconstructPadFn hash k tr table) tr out)
+    (F := fun _ => checkNonceDifference hash k tr out) fun _ _ =>
+      checkNonceSUF_imp_checkNonceDifference hx
+  simpa only [PMF.map, Function.comp_def, PMF.bind_const] using h
+
 /-- Given a fixed transcript and candidate, ideal verification either guesses a fresh pad or
 predicts a digest difference. The prediction is tested under the seed distribution without access
 to the independent pad table. -/
@@ -522,12 +536,8 @@ theorem seed_uniform_checkNonceSUF_le_add_prediction (seed : PMF K) (hash : K �
       (seed.bind fun k => PMF.pure (checkNonceDifference hash k tr out)) true +
         (Fintype.card Y : ℝ≥0∞)⁻¹ := by
   by_cases hx : out.1.2 ∈ tr.map (fun e => e.1.2)
-  · refine (bind_apply_mono_on_support seed true fun k _ => ?_).trans le_self_add
-    have h := map_true_mono (PMF.uniformOfFintype (N → Y))
-      (E := fun table => checkNonceSUF hash k (reconstructPadFn hash k tr table) tr out)
-      (F := fun _ => checkNonceDifference hash k tr out) fun _ _ =>
-        checkNonceSUF_imp_checkNonceDifference hx
-    simpa only [PMF.map, Function.comp_def, PMF.bind_const] using h
+  · exact (seed_uniform_checkNonceSUF_reusedNonce_le_prediction seed hash tr out hx).trans
+      le_self_add
   · exact (seed_uniform_checkNonceSUF_freshNonce_le seed hash tr hx).trans le_add_self
 
 /-- Under `IsDeltaUniversalHash seed hash ε`, for any fixed transcript `tr` and candidate forgery
@@ -542,20 +552,23 @@ theorem seed_uniform_checkNonceSUF_le {seed : PMF K} {hash : K → M → Y} {ε 
       (PMF.uniformOfFintype (N → Y)).bind fun table =>
         PMF.pure (checkNonceSUF hash k (reconstructPadFn hash k tr table) tr out)) true ≤
       max ε (Fintype.card Y : ℝ≥0∞)⁻¹ := by
-  by_cases hnodup : (tr.map (fun e => e.1.2)).Nodup
-  · by_cases hx : out.1.2 ∈ tr.map (fun e => e.1.2)
-    · rcases List.mem_map.mp hx with ⟨⟨⟨m, x⟩, t⟩, he, rfl⟩
-      refine (bind_apply_mono_on_support seed true fun k _ => ?_).trans
-        ((hh.bind_recovered_offset_le m out.1.1 t out.2).trans (le_max_left _ _))
-      have hpoint := map_true_mono (PMF.uniformOfFintype (N → Y))
-        (E := fun table => checkNonceSUF hash k (reconstructPadFn hash k tr table) tr out)
-        (F := fun _ => decide (out.1.1 ≠ m) &&
-          decide (hash k out.1.1 + (-hash k m + t) = out.2)) fun table _ hcheck => by
-        obtain ⟨hne, hdiff⟩ := difference_of_checkNonceSUF_reusedNonce hash k tr table he hcheck
-        simp [hne, (add_recovered_offset_eq_iff (hash k m) (hash k out.1.1) t out.2).mpr hdiff]
-      simpa only [PMF.map, Function.comp_def, PMF.bind_const] using hpoint
-    · exact (seed_uniform_checkNonceSUF_freshNonce_le seed hash tr hx).trans (le_max_right _ _)
-  · simp [checkNonceSUF, hnodup]
+  by_cases hx : out.1.2 ∈ tr.map (fun e => e.1.2)
+  · refine (seed_uniform_checkNonceSUF_reusedNonce_le_prediction seed hash tr out hx).trans
+      (le_trans ?_ (le_max_left ε _))
+    cases hguess : nonceDifferenceGuess tr out with
+    | none => simp [checkNonceDifference, hguess]
+    | some guess =>
+      simp only [checkNonceDifference, hguess, Option.any_some, UHF.DifferenceGuess.check]
+      by_cases hne : guess.first ≠ guess.second
+      · have heq :
+            {k : K | guess.first ≠ guess.second ∧
+              hash k guess.second - hash k guess.first = guess.difference} =
+            {k : K | hash k guess.second - hash k guess.first = guess.difference} :=
+          Set.ext fun _ => and_iff_right hne
+        rw [PMF.bind_pure_decide_apply_true, heq]
+        exact hh guess.second guess.first hne.symm guess.difference
+      · simp [hne]
+  · exact (seed_uniform_checkNonceSUF_freshNonce_le seed hash tr hx).trans (le_max_right _ _)
 
 private theorem seed_uniform_probOracleComp_checkNonceSUF_eq_simulated {α : Type}
     (seed : PMF K) (hash : K → M → Y)

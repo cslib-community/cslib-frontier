@@ -1016,7 +1016,7 @@ private theorem differenceGame_randomNonceToDUF_eq {K : ℕ → Type} [∀ n, Fi
   rcases res with ⟨⟨out, log⟩, tr⟩
   cases hguess : nonceDifferenceGuess tr (toRandomBitTriple msgLen n out) with
   | none => simp [checkNonceDifference, hguess]
-  | some guess => simp [checkNonceDifference, hguess, List.ofFn_inj]
+  | some guess => simp [checkNonceDifference, hguess, UHF.DifferenceGuess.check, List.ofFn_inj]
 
 private theorem isQueryBounded_adaptRandomNonceStep (msgLen : ℕ → ℕ) (n : ℕ)
     {α : Type} {prog : WordOracleComp Unit α} {Q : ℕ} (hprog : prog.IsQueryBounded Q)
