@@ -161,21 +161,17 @@ theorem HoldsUndirCSR.slot {n offBase adjBase : ℕ} {es : List (IndexedEdge n)}
       List.mem_range.mpr (by omega), by dsimp only; rw [Nat.add_sub_cancel' hp₁]⟩)
   exacts [⟨i, _, hv.symm, hi.symm, .inl ⟨hu, rfl⟩⟩, ⟨i, _, hu.symm, hi.symm, .inr ⟨hv, rfl⟩⟩]
 
-/-- Every input edge `i` at vertex `u` occupies a slot of `u`'s CSR adjacency slice. -/
+/-- Every input edge `i` joining `u` and `x` occupies a slot of `u`'s CSR adjacency slice, as the
+half-edge `(x, i)`. -/
 theorem HoldsUndirCSR.exists_slot {n offBase adjBase : ℕ} {es : List (IndexedEdge n)}
-    {mem : ℕ → ℕ} (h : HoldsUndirCSR offBase adjBase es mem) (u : Fin n) (i : Fin es.length)
-    (hi : es[i.val].u = u ∨ es[i.val].v = u) :
+    {mem : ℕ → ℕ} (h : HoldsUndirCSR offBase adjBase es mem) (u x : Fin n) (i : Fin es.length)
+    (hi : (es[i.val].u = u ∧ es[i.val].v = x) ∨ (es[i.val].v = u ∧ es[i.val].u = x)) :
     ∃ p, mem (offBase + u.val) ≤ p ∧ p < mem (offBase + u.val + 1) ∧
-      mem (adjBase + 2 * p + 1) = i.val := by
-  obtain ⟨x, hx⟩ : ∃ x, (x, i.val) ∈ (List.range (mem (offBase + u.val + 1) -
-      mem (offBase + u.val))).map (fun k => let p := mem (offBase + u.val) + k
-        (mem (adjBase + 2 * p), mem (adjBase + 2 * p + 1))) := by
-    rcases hi with hu | hv
-    exacts [⟨_, (h.mem_slice_iff u _ _).mpr ⟨i, rfl, .inl ⟨hu, rfl⟩⟩⟩,
-      ⟨_, (h.mem_slice_iff u _ _).mpr ⟨i, rfl, .inr ⟨hv, rfl⟩⟩⟩]
-  obtain ⟨k, hk, hp⟩ := List.mem_map.mp hx
+      mem (adjBase + 2 * p) = x.val ∧ mem (adjBase + 2 * p + 1) = i.val := by
+  obtain ⟨k, hk, hp⟩ := List.mem_map.mp ((h.mem_slice_iff u x.val i.val).mpr ⟨i, rfl,
+    hi.imp (fun ⟨h1, h2⟩ => ⟨h1, congrArg Fin.val h2⟩) fun ⟨h1, h2⟩ => ⟨h1, congrArg Fin.val h2⟩⟩)
   rw [List.mem_range] at hk
-  exact ⟨_, Nat.le_add_right _ k, by omega, congrArg Prod.snd hp⟩
+  exact ⟨_, Nat.le_add_right _ k, by omega, congrArg Prod.fst hp, congrArg Prod.snd hp⟩
 
 /-! ## Degree-Prefix Helpers and CSR Loop Steps -/
 

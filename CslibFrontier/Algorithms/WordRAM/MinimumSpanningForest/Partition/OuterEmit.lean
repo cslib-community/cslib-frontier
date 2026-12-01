@@ -570,9 +570,13 @@ theorem partEmitComp_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
       (fun b t ⟨hb, emitted, h⟩ _ => ⟨rfl, emitted, h.mono fun e ⟨r, hr, hre⟩ => by
         rcases Nat.lt_succ_iff_lt_or_eq.mp hr with hr | rfl
         · exact .inl ⟨r, hr, hre⟩
-        · obtain ⟨p, h1, h2, h3⟩ := C.csr.exists_slot uk e (hre.imp
-            (fun h' => Fin.ext (h'.symm.trans huk_eq)) fun h' => Fin.ext (h'.symm.trans huk_eq))
-          exact .inr ⟨p, h1, by omega, h3⟩⟩)
+        · have huk' := fun x (h' : s.mem (L.bufBase + 3 * n + a.idx) = Fin.val x) =>
+            (Fin.ext (h'.symm.trans huk_eq) : x = uk)
+          rcases hre with h' | h'
+          · obtain ⟨p, h1, h2, -, h3⟩ := C.csr.exists_slot uk _ e (.inl ⟨huk' _ h', rfl⟩)
+            exact .inr ⟨p, h1, by omega, h3⟩
+          · obtain ⟨p, h1, h2, -, h3⟩ := C.csr.exists_slot uk _ e (.inr ⟨huk' _ h', rfl⟩)
+            exact .inr ⟨p, h1, by omega, h3⟩⟩)
     refine ⟨?_, ?_⟩
     · rw [partEmitVertStepSafe_def]; dsimp only [vertStepD]; rw [hu, hstart, hend]
       exact ⟨h16, L.hfit_end.of_le (by omega), by omega, by omega, C.csr.off_mono uk,

@@ -414,24 +414,14 @@ private theorem ccRelax_spec {w n offBase adjBase compBase queueBase cid startJ 
           hcsr.congr (fun a _ ha => hframe a (by omega)) (fun a _ ha => hframe a (by omega))
         have hs1 : t.mem (offBase + u.val) = startJ := by rw [hframe _ (by omega), hslice_start]
         have hs2 : t.mem (offBase + u.val + 1) = endJ := by rw [hframe _ (by omega), hslice_end]
-        have hmem_slice : (t.mem (adjBase + 2 * (startJ + k)),
-            t.mem (adjBase + 2 * (startJ + k) + 1)) ∈
-            (List.range (t.mem (offBase + u.val + 1) - t.mem (offBase + u.val))).map (fun k' =>
-              let p := t.mem (offBase + u.val) + k'
-              (t.mem (adjBase + 2 * p), t.mem (adjBase + 2 * p + 1))) :=
-          List.mem_map.mpr ⟨k, List.mem_range.mpr (by rw [hs1, hs2]; exact hk), by rw [hs1]⟩
-        obtain ⟨eIdx, _, h_uv⟩ := (hcsr_t.mem_slice_iff u _ _).mp hmem_slice
-        have hv_lt : t.mem (adjBase + 2 * (startJ + k)) < n := by
-          rcases h_uv with ⟨_, hveq⟩ | ⟨_, hueq⟩
-          · rw [← hveq]; exact (es[eIdx.val]'eIdx.isLt).v.isLt
-          · rw [← hueq]; exact (es[eIdx.val]'eIdx.isLt).u.isLt
-        let v : Fin n := ⟨t.mem (adjBase + 2 * (startJ + k)), hv_lt⟩
+        obtain ⟨eIdx, x, hx, -, h_uv⟩ := hcsr_t.slot u (p := startJ + k) (by rw [hs1]; omega)
+          (by rw [hs2]; omega)
+        let v : Fin n := ⟨t.mem (adjBase + 2 * (startJ + k)), hx ▸ x.isLt⟩
         have hrel_uv : (edgePartition (es.map IndexedEdge.toWeighted)).rel u v = true := by
-          rcases h_uv with ⟨rfl, hveq⟩ | ⟨rfl, hueq⟩
-          · rw [show v = (es[eIdx.val]'eIdx.isLt).v from Fin.ext hveq.symm]
-            exact rel_of_indexedEdge _ (List.getElem_mem eIdx.isLt)
-          · rw [show v = (es[eIdx.val]'eIdx.isLt).u from Fin.ext hueq.symm]
-            exact (edgePartition _).symm (rel_of_indexedEdge _ (List.getElem_mem eIdx.isLt))
+          rw [show v = x from Fin.ext hx]
+          rcases h_uv with ⟨hu', hx'⟩ | ⟨hu', hx'⟩ <;> rw [← hu', ← hx']
+          · exact rel_of_indexedEdge _ (List.getElem_mem eIdx.isLt)
+          · exact (edgePartition _).symm (rel_of_indexedEdge _ (List.getElem_mem eIdx.isLt))
         have hrel_rv := (edgePartition _).trans hr_rel hrel_uv
         have hq_len_le : q.length ≤ n := by simpa only [Fintype.card_fin] using hb.nd.length_le_card
         have hnb_eq : t.mem (adjBase + 2 * (startJ + k)) = v.val := rfl
@@ -490,15 +480,12 @@ private theorem ccRelax_spec {w n offBase adjBase compBase queueBase cid startJ 
         ⟨startJ, q₀.length⟩)).mem (adjBase + 2 * (startJ + k)) = w'.val → w' ∈ q₁ :=
     fun w' k hk h =>
       let ⟨v', hv', hv'_q⟩ := hvis₁ k hk; (Fin.ext (hv'.symm.trans h) : v' = w') ▸ hv'_q
-  exact ⟨fun heu => by
-    obtain ⟨k, hk, hp⟩ := List.mem_map.mp
-      ((hcsr'.mem_slice_iff u (es[i]'hi).v.val i).mpr ⟨⟨i, hi⟩, rfl, .inl ⟨heu, rfl⟩⟩)
-    rw [List.mem_range, hs_end, he_end] at hk; rw [hs_end] at hp
-    exact hmem_v _ k hk (congrArg Prod.fst hp), fun hev => by
-    obtain ⟨k, hk, hp⟩ := List.mem_map.mp
-      ((hcsr'.mem_slice_iff u (es[i]'hi).u.val i).mpr ⟨⟨i, hi⟩, rfl, .inr ⟨hev, rfl⟩⟩)
-    rw [List.mem_range, hs_end, he_end] at hk; rw [hs_end] at hp
-    exact hmem_v _ k hk (congrArg Prod.fst hp)⟩
+  have hslot : ∀ x : Fin n, ((es[i]'hi).u = u ∧ (es[i]'hi).v = x) ∨
+      ((es[i]'hi).v = u ∧ (es[i]'hi).u = x) → x ∈ q₁ := fun x hx => by
+    obtain ⟨p, hp₁, hp₂, hp, -⟩ := hcsr'.exists_slot u x ⟨i, hi⟩ hx
+    rw [hs_end] at hp₁; rw [he_end] at hp₂
+    exact hmem_v x (p - startJ) (by omega) (by rwa [Nat.add_sub_cancel' hp₁])
+  exact ⟨fun heu => hslot _ (.inl ⟨heu, rfl⟩), fun hev => hslot _ (.inr ⟨hev, rfl⟩)⟩
 
 private structure BfsCfg where
   offBase : ℕ
