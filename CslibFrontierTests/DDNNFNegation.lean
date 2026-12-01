@@ -197,7 +197,4 @@ example : (parallelPair.cubicReplacement (by norm_num)).toSimpleGraph.IsRegularO
 example := parallelPair.isBalancedCutExpander_cubicReplacement (by norm_num) (by norm_num)
   two_le_edgeExpansion_parallelPair
 
-/-- Theorem 1.1, with no hypotheses. -/
-example := NNF.exponential_separation
-
 end CslibFrontierTests.DDNNFNegation

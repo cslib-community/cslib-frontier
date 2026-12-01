@@ -55,7 +55,7 @@ for positive literals and one gate for each other node), preserving evaluation
 gate), whereas `NNF` pushes negations to leaves, a gap witnessed per-graph for balanced-cut cubic
 `3`-edge-coloured expanders in `CslibFrontier/Computability/Circuit/NNF/Negation/Separation.lean`
 (`CubicEdgeColoring.ddnnf_negation_separation`, conditional exponential family step
-`NNF.exponential_separation_of_expanders`, open unconditionally under #4668).
+`NNF.exponential_separation`).
 
 ## Main definitions
 

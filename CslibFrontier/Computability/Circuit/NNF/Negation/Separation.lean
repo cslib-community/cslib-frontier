@@ -23,21 +23,19 @@ that is a balanced-cut edge expander (`Cslib.CubicEdgeColoring.someButNotAllColo
 This module proves both bounds for every such graph, with explicit constants
 (`CubicEdgeColoring.ddnnf_negation_separation`): on `n ≥ 2` vertices, `f_G` has a d-DNNF with at
 most `150 n + 50` nodes (Proposition 5.1), and every DNNF for `¬f_G`, deterministic or not, has at
-least `(48/47)^(γ n / 126)` nodes (Theorem 5.3, through Theorem 3.1). Theorem 1.1 then follows
-for every family of such expanders on unboundedly many vertices
-(`Cslib.Circuits.NNF.exponential_separation_of_expanders`), and unconditionally
+least `(48/47)^(γ n / 126)` nodes (Theorem 5.3, through Theorem 3.1).
+Theorem 1.1 follows unconditionally
 (`Cslib.Circuits.NNF.exponential_separation`) from the explicit cubic expanders
 `Cslib.RotationMap.cubicArithmeticExpander`, on `8 ⋅ 257 ^ 12 ⋅ m` vertices for every `m ≥ 2`
 (`Cslib.RotationMap.exists_cubicEdgeColoring_isBalancedCutExpander`).
 
 The paper's Proposition 5.2 also gives such expanders on every even number `n ≥ 6` of vertices,
-by a polynomial-time algorithm; Theorem 1.1 needs neither, and neither is proved here.
+by a polynomial-time algorithm. Both claims are tracked in
+[#4668](https://github.com/cslib-community/cslib-frontier/issues/4668).
 
 ## Main results
 
 * `Cslib.CubicEdgeColoring.ddnnf_negation_separation`: both bounds for one expander.
-* `Cslib.Circuits.NNF.exponential_separation_of_expanders`: a conditional step deriving a
-  `2^(c n)` lower bound with `c > 0` from a family of `γ`-expanders with `γ > 0`.
 * `Cslib.Circuits.NNF.exponential_separation`: Theorem 1.1.
 
 ## References
@@ -78,7 +76,7 @@ counts that are balanced-cut `γ`-edge expanders (as `exponential_separation` pr
 Then there is `c > 0` such that for infinitely many `n` there is `f : (Fin n → Bool) → Bool` with a
 d-DNNF of at most `150 n + 50` nodes while every DNNF computing `¬f` has at least `2^(c n)` nodes.
 Here `c = log₂(48/47) γ / 126`. -/
-theorem exponential_separation_of_expanders {γ : ℝ} (hγ : 0 < γ)
+private theorem exponential_separation_of_expanders {γ : ℝ} (hγ : 0 < γ)
     (hfam : ∀ m, ∃ n ≥ m, ∃ M : CubicEdgeColoring (Fin n),
       IsBalancedCutExpander M.toSimpleGraph γ) :
     ∃ c : ℝ, 0 < c ∧ ∀ m : ℕ, ∃ n ≥ m, ∃ f : (Fin n → Bool) → Bool,

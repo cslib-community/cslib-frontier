@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CubicEdgeColoring
-public import CslibFrontier.Foundations.Combinatorics.Expander.AffineFamily
+import CslibFrontier.Foundations.Combinatorics.Expander.AffineFamily
 public import CslibFrontier.Foundations.Combinatorics.Expander.Cheeger
-public import CslibFrontier.Foundations.Combinatorics.Expander.Loops
+import CslibFrontier.Foundations.Combinatorics.Expander.Loops
 
 /-!
 # Cubic edge-coloured expanders
@@ -25,7 +25,8 @@ and `1` (`(j, true)`–`(j + 1, false)`). Colour `2` joins clouds on opposite si
 
 * the *base* point `((b, v), (j, false))` is joined to `((!b, w), (i, false))` when
   `G.rot (v, j) = (w, i)`, which is the replacement product with a cycle
-  [Hoory, Linial and Wigderson, Section 9.4][HooryLinialWigderson2006] of the bipartite double
+  [Hoory, Linial and Wigderson, §§9.3, 9.5][HooryLinialWigderson2006]
+  of the bipartite double
   cover of `G`;
 * the *vertical* point `((b, v), (j, true))` is joined to `((!b, v), (j, true))`.
 
@@ -47,8 +48,8 @@ simple cubic graphs with proper `3`-edge-colourings on `8 ⋅ 257 ^ 12 ⋅ m` ve
 `m ≥ 2`, all balanced-cut `γ`-edge expanders for one `γ > 0`
 (`Cslib.RotationMap.isBalancedCutExpander_cubicArithmeticExpander`). This is the part of
 [ArenasBroadrickLiewVanDenBroeck2026, Proposition 5.2] used by their Theorem 1.1; the proposition
-also asks for every even number of vertices `n ≥ 6` and a polynomial-time algorithm, which are not
-proved here.
+also asks for every even number of vertices `n ≥ 6` and a polynomial-time algorithm, both
+tracked in [#4668](https://github.com/cslib-community/cslib-frontier/issues/4668).
 
 ## Main definitions
 
@@ -192,7 +193,7 @@ private theorem exists_cubicMate_notMem (T : Finset ((Bool × V) × (Fin K × Bo
   · simpa using (h _ hj₁).1
 
 omit [NeZero K] [DecidableEq V] in
-theorem card_cubicVertex :
+private theorem card_cubicVertex :
     Fintype.card ((Bool × V) × (Fin K × Bool)) = 4 * K * Fintype.card V := by
   simp only [Fintype.card_prod, Fintype.card_bool, Fintype.card_fin]
   ring
@@ -436,12 +437,13 @@ theorem isBalancedCutExpander_cubicReplacement (hK : 1 < K) {h : ℝ} (h₀ : 0 
 
 omit [Fintype V] [DecidableEq V] in
 /-- The arithmetic expanders have degree `2 ⋅ 257 ^ 12`. -/
-theorem card_arithmeticExpanderLabel :
+private theorem card_arithmeticExpanderLabel :
     Fintype.card (AffinePlaneFamilyLabel (ZMod 257) 257) = 2 * 257 ^ 12 :=
   card_affinePlaneFamilyLabel (ZMod.finEquiv 257).toEquiv.symm
 
 /-- The cubic replacement (`cubicReplacement`) of the explicit arithmetic expander
-`arithmeticExpander m`, with its labels numbered, on `Fin (8 ⋅ 257 ^ 12 ⋅ m)`. -/
+`arithmeticExpander m`, with its labels numbered, on `Fin (8 ⋅ 257 ^ 12 ⋅ m)`. The relabellings use
+`Fintype.equivFinOfCardEq`, making this definition noncomputable. -/
 noncomputable def cubicArithmeticExpander (m : ℕ) : CubicEdgeColoring (Fin (8 * 257 ^ 12 * m)) :=
   (((arithmeticExpander m).relabel (Fintype.equivFinOfCardEq card_arithmeticExpanderLabel)
     ).cubicReplacement (by norm_num)).map (Fintype.equivFinOfCardEq (by
@@ -473,7 +475,7 @@ theorem isBalancedCutExpander_cubicArithmeticExpander :
 `γ > 0` such that for every `m` there are `n ≥ m` and a simple cubic graph on `Fin n` with a
 proper `3`-edge-colouring that is a balanced-cut `γ`-edge expander. The graphs are
 `cubicArithmeticExpander`; the proposition's polynomial-time construction for every even
-`n ≥ 6` is not proved here. -/
+`n ≥ 6` remains open under [#4668](https://github.com/cslib-community/cslib-frontier/issues/4668). -/
 theorem exists_cubicEdgeColoring_isBalancedCutExpander :
     ∃ γ : ℝ, 0 < γ ∧ ∀ m, ∃ n ≥ m, ∃ M : CubicEdgeColoring (Fin n),
       IsBalancedCutExpander M.toSimpleGraph γ := by
