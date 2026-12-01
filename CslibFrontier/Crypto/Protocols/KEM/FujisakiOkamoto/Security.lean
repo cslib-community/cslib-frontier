@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.KEM
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Foundations.Control.Monad.StateT
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
@@ -833,8 +834,8 @@ theorem indCcaRomAdvantage_eq_eager [Fintype M] [Finite R] [Fintype CT] [Finite 
 /-! ### Section 3: The One-Wayness Experiment and the IND-CPA Reduction -/
 
 omit [DecidableEq CT] in
-/-- Support characterization of `simHashG`: either a cache hit leaving `st` unchanged, or a fresh
-supported coin prepended to `gCache`. -/
+/-- Forward support implication for `simHashG`: either a cache hit leaving `st` unchanged, or a
+fresh supported coin prepended to `gCache`. -/
 theorem mem_support_simHashG {sampleCoins : ProbComp R} {m : M} {st : SimState M R CT K}
     {z : R × SimState M R CT K} (hz : z ∈ (ProbComp.eval (simHashG sampleCoins m st)).support) :
     (st.gCache.lookup m = some z.1 ∧ z.2 = st) ∨
@@ -1023,19 +1024,9 @@ theorem indCcaAdvantage_le_of_simFilter [Fintype M] [Nonempty M]
         2 * ((qG : ℝ) + qH) / Fintype.card M + (2 * e₁ + e₂) := by
   have hcoin (ω : A.Coins) :
       (Experiment.advantage (game (A.run ω) false) (game (A.run ω) true) : ℝ) ≤
-        (2 * e₁ + e₂) + 2 * Pr[S.simFilterOwExperiment d (A.run ω)] := by
-    have h₁ := Game.advantage_triangle (ProbComp.eval (game (A.run ω) false))
-      (mid (A.run ω) false) (ProbComp.eval (game (A.run ω) true))
-    have h₂ := Game.advantage_triangle (mid (A.run ω) false)
-      (mid (A.run ω) true) (ProbComp.eval (game (A.run ω) true))
-    have htri : (Experiment.advantage (game (A.run ω) false) (game (A.run ω) true) : ℝ) ≤
-        (Game.advantage (ProbComp.eval (game (A.run ω) false)) (mid (A.run ω) false) : ℝ) +
-        (Game.advantage (mid (A.run ω) false) (mid (A.run ω) true) : ℝ) +
-        (Game.advantage (ProbComp.eval (game (A.run ω) true)) (mid (A.run ω) true) : ℝ) := by
-      rw [Game.advantage_comm (mid (A.run ω) true)] at h₂
-      have h := h₁.trans (add_le_add le_rfl h₂)
-      exact_mod_cast (by simpa only [← add_assoc] using h)
-    linarith [hside ω false, hside ω true, hmid ω]
+        (2 * e₁ + e₂) + 2 * Pr[S.simFilterOwExperiment d (A.run ω)] :=
+    (Game.advantage_four_le (fun b => ProbComp.eval (game (A.run ω) b)) (mid (A.run ω))
+      (hside ω false) (hmid ω) (hside ω true)).trans_eq (by ring)
   have hmix := A.advantage_play_le game (S.simFilterOwExperiment d) he hcoin
   have how := S.succProbability_simFilterOwExperiment_le d A hq hmsg
   linarith [mul_div_assoc (2 : ℝ) ((qG : ℝ) + qH) (Fintype.card M)]

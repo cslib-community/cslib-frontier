@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Protocols.PKE.ExplicitCoin
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -30,10 +29,6 @@ bounds proportional to the worst-message failure probability average to the exac
 
 * `Cslib.Crypto.Protocols.ExplicitCoinPKE.GoodCache.of_subset`: goodness is inherited by a
   subcache.
-* `Cslib.Crypto.Protocols.ExplicitCoinPKE.ofReal_msgFailProb`: `ENNReal.ofReal` of `msgFailProb`
-  as the outer measure of failing coins.
-* `Cslib.Crypto.Protocols.ExplicitCoinPKE.keyGen_expect_maxFailProb_ne_top`: finiteness of the
-  key-averaged worst-message failure probability.
 * `Cslib.Crypto.Protocols.ExplicitCoinPKE.advantage_bind_keyGen_le`: average a fixed-key
   correctness hop over key generation.
 -/
@@ -59,20 +54,6 @@ theorem GoodCache.of_subset {P : ExplicitCoinPKE PK SK M R CT} {pk : PK} {sk : S
     {cache cache' : List (M × R)} (h : P.GoodCache pk sk cache')
     (hsub : ∀ e ∈ cache, e ∈ cache') : P.GoodCache pk sk cache :=
   fun e he => h e (hsub e he)
-
-/-- `ENNReal.ofReal` of `msgFailProb` is the outer measure of coins failing decryption. -/
-theorem ofReal_msgFailProb (P : ExplicitCoinPKE PK SK M R CT) (pk : PK) (sk : SK) (m : M) :
-    ENNReal.ofReal (P.msgFailProb pk sk m) =
-      (ProbComp.eval P.sampleCoins).toOuterMeasure {r | P.dec sk (P.encDet pk m r) ≠ some m} :=
-  ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _)
-
-/-- The expected worst-message decryption failure probability over key generation is finite. -/
-theorem keyGen_expect_maxFailProb_ne_top [Fintype M] [Nonempty M]
-    (P : ExplicitCoinPKE PK SK M R CT) :
-    P.keyGen.expect (fun keys => ENNReal.ofReal (P.keyPairMaxFailProb keys.1 keys.2)) ≠ ⊤ :=
-  ne_top_of_le_ne_top ENNReal.one_ne_top <|
-    Cslib.Probability.PMF.tsum_mul_le_of_forall_le _ fun keys =>
-      ENNReal.ofReal_le_one.mpr (P.keyPairMaxFailProb_le_one keys.1 keys.2)
 
 /-- **Average a fixed-key FO correctness hop over PKE key generation.** If fixed-key real and
 simulated games are within `loss` times that key pair's worst-message failure probability, then

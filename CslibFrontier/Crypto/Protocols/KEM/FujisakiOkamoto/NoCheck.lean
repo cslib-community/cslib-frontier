@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Security
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Union
@@ -354,7 +353,8 @@ theorem advantage_eagerNoCheckGame_leakAdv [Finite R] [Fintype CT] [Fintype K] [
     ⟨leakyPKE P, sampleMsg, sampleKey⟩
   have h1 : S.eagerNoCheckGame leakAdv true true ≤ (Fintype.card K : ℝ≥0∞)⁻¹ := by
     simp only [S, Scheme.eagerNoCheckGame, Scheme.keyGenNotBot, Scheme.encapsNotBot,
-      Scheme.encapsBot, pmf_norm]
+      Scheme.encapsBot, ProbComp.eval_bind, ProbComp.eval_pure, PMF.monad_bind_eq_bind,
+      PMF.bind_bind, PMF.pure_bind]
     refine bind_apply_le_on_support _ fun ⟨pk, sk⟩ hk => bind_apply_le_on_support _ fun s _ =>
       bind_apply_le_on_support _ fun G hG => bind_apply_le_on_support _ fun H _ =>
         bind_apply_le_on_support _ fun m _ => ?_
@@ -364,7 +364,8 @@ theorem advantage_eagerNoCheckGame_leakAdv [Finite R] [Fintype CT] [Fintype K] [
     rw [hkey, bind_pure_decide_eq_apply_true, uniformOfFintype_apply]
   have h0 : S.eagerNoCheckGame leakAdv false false ≤ n * (Fintype.card K : ℝ≥0∞)⁻¹ := by
     simp only [S, Scheme.eagerNoCheckGame, Scheme.keyTable, Scheme.keyGenNotBot,
-      Scheme.encapsNotBot, Scheme.encapsBot, pmf_norm]
+      Scheme.encapsNotBot, Scheme.encapsBot, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.pure_bind]
     refine bind_apply_le_on_support _ fun ⟨pk, sk⟩ hk => bind_apply_le_on_support _ fun s _ =>
       bind_apply_le_on_support _ fun G hG => ?_
     rw [PMF.bind_comm]
