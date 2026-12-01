@@ -22,7 +22,7 @@ the cube `*x1 *x2` and of `solution_excluding_shrunk_wrong_count`, are checked b
 `decide +kernel`, and the soundness theorem of `ENUMERATION_COMPLETE` is applied to them.
 
 Without shrunk variables, every accepted proof for the clause needs at least `15` `solx` steps,
-as each counts `1` (`Cslib.Logic.PL.VeriPB.TopStep.count_solx`,
+as each counts `1` (`Cslib.Logic.PL.VeriPB.TopStep.count`,
 `Cslib.Logic.PL.VeriPB.logCount_runTop`). -/
 
 set_option linter.privateModule false

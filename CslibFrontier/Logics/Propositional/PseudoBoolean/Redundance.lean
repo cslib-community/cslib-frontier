@@ -2495,7 +2495,7 @@ private theorem coeffSum_filter_le {ts : List (ℕ × Literal ℕ)} {p q : ℕ �
 
 /-- The assignment of a logged solution `ρ` makes each of its literals true: `ρ` lists no literal
 with its negation. -/
-theorem eval_assignOf_of_solves {ρ : List (Literal ℕ)} {cs : List PBConstr}
+private theorem eval_assignOf_of_solves {ρ : List (Literal ℕ)} {cs : List PBConstr}
     (h : solves ρ cs = true) : ∀ l ∈ ρ, Literal.eval (assignOf ρ) l = true := by
   simp only [solves, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at h
   rintro ⟨v, _ | _⟩ hl
@@ -2598,8 +2598,8 @@ theorem holds_exclusion (σ : ℕ → Bool) (P : List ℕ) (ρ : List (Literal �
   simp [proj, List.map_inj_left, List.mem_dedup]
 
 /-- Agreement on `P` gives agreement on the preserved variables outside a shrunk set. -/
-theorem proj_unshrunk_eq {P : List ℕ} (S : List ℕ) {σ τ : ℕ → Bool} (h : proj P σ = proj P τ) :
-    proj (unshrunk P S) σ = proj (unshrunk P S) τ :=
+private theorem proj_unshrunk_eq {P : List ℕ} (S : List ℕ) {σ τ : ℕ → Bool}
+    (h : proj P σ = proj P τ) : proj (unshrunk P S) σ = proj (unshrunk P S) τ :=
   proj_eq_iff.2 fun v hv => proj_eq_iff.1 h v (List.mem_filter.1 hv).1
 
 /-- **The size of a logged subcube** is `2 ^ k` for the number `k` of distinct shrunk variables,
@@ -2621,22 +2621,6 @@ theorem cubeSize_cube {ρ : List (Literal ℕ)} {P S : List ℕ} (h : shrunkOk �
     (List.nodup_dedup S)).2 fun x => ?_)
   simp only [List.mem_filter, List.mem_dedup, List.contains_iff_mem]
   exact ⟨fun h => h.2, fun h => ⟨hS x h, h⟩⟩
-
-/-- A `solx` without shrunk variables logs a single projection, of count `1`. -/
-theorem cubeSize_cube_nil (P : List ℕ) (ρ : List (Literal ℕ)) : cubeSize (cube P [] ρ) = 1 := by
-  simp [cubeSize, cube]
-
-/-- The count of a log grows by the size of the subcube logged last. -/
-theorem logCount_cons (c : List (Option Bool)) (L : List (List (Option Bool))) :
-    logCount (c :: L) = cubeSize c + logCount L := by
-  simp [logCount]
-
-/-- Without shrunk variables, the preserved variables outside the shrunk set are all of them. -/
-theorem unshrunk_nil (P : List ℕ) : unshrunk P [] = P := by
-  simp [unshrunk]
-
-/-- No shrunk variable is always admissible. -/
-theorem shrunkOk_nil (ρ : List (Literal ℕ)) (P : List ℕ) : shrunkOk ρ P [] = true := rfl
 
 /-! ### Soundness of order definitions -/
 
@@ -3930,9 +3914,9 @@ private theorem fwd_improve {f : Objective} {u : ℤ} {s : State} (hf : s.obj = 
 /-- **A step keeps or cuts off each solution of the database**, the forward half of CakePB's
 `check_cstep_correct`: a solution `τ` of the database before the step gives one after it, of no
 larger objective value and with the same projection to the preserved set; or the new bound
-`dbound` is at most the value of `τ`, and then, without an objective, the step is `solx` and has
-logged a subcube (that of `τ`). The order invariant is needed for `dom`, whose repaired solution
-agrees with `τ` only on the preserved set. -/
+`dbound` is at most the value of `τ`, and then, without an objective, the step has logged a
+subcube. The order invariant is needed for `dom`, whose repaired solution agrees with `τ` only on
+the preserved set. -/
 theorem stepTop_fwd {F : List PBConstr} {obj : Option Objective} {s s' : State} {t : TopStep}
     (hinv : Inv F obj s) (hord : OrdInv s) (h : stepTop F obj s t = some s') {τ : ℕ → Bool}
     (hτ : AllHold τ s.db) :
@@ -4080,40 +4064,30 @@ def TopStep.count : TopStep → ℕ
   | .solx _ S => 2 ^ S.dedup.length
   | _ => 0
 
-/-- A `solx` without shrunk variables counts `1`. -/
-theorem TopStep.count_solx (ρ : List (Literal ℕ)) : (TopStep.solx ρ).count = 1 := rfl
-
 /-- **Each step adds its count** to the count of the log. -/
-theorem logCount_stepTop {F : List PBConstr} {obj : Option Objective} {s s' : State}
+private theorem logCount_stepTop {F : List PBConstr} {obj : Option Objective} {s s' : State}
     {t : TopStep} (h : stepTop F obj s t = some s') :
     logCount s'.logged = logCount s.logged + t.count := by
-  rcases (stepTop_frame h).2.1 with ⟨ρ, S, rfl⟩ | hl
-  · simp only [stepTop] at h
+  cases t
+  case solx ρ S =>
+    simp only [stepTop] at h
     split at h
     · split at h
       · rename_i hok
         simp only [Option.some.injEq] at h
         subst h
         simp only [Bool.and_eq_true] at hok
-        rw [logCount_cons, cubeSize_cube hok.1.1.2, TopStep.count, Nat.add_comm]
+        simp only [logCount, List.map_cons, List.sum_cons, cubeSize_cube hok.1.1.2, TopStep.count,
+          Nat.add_comm]
       · cases h
     · cases h
-  · rw [hl]
-    cases t
-    case solx ρ S =>
-      simp only [stepTop] at h
-      split at h
-      · split at h
-        · simp only [Option.some.injEq] at h
-          subst h
-          exact absurd hl (List.cons_ne_self _ _)
-        · cases h
-      · cases h
-    all_goals rfl
+  all_goals
+    rw [(stepTop_frame h).2.1.resolve_left (by rintro ⟨_, _, ⟨⟩⟩)]
+    rfl
 
 /-- **The count of a run** is the count of the log it starts from plus the counts of its steps:
 `2 ^ k` for each `solx` with `k` distinct shrunk variables, and so, without shrunk variables, the
-number of `solx` steps (`Cslib.Logic.PL.VeriPB.TopStep.count_solx`). -/
+number of `solx` steps (`Cslib.Logic.PL.VeriPB.TopStep.count`). -/
 theorem logCount_runTop {F : List PBConstr} {obj : Option Objective} :
     ∀ {s : State} {ss : List TopStep} {s' : State}, runTop F obj s ss = some s' →
       logCount s'.logged = logCount s.logged + (ss.map TopStep.count).sum
@@ -4438,30 +4412,20 @@ theorem stepTop_injInv {F : List PBConstr} {obj : Option Objective} {pres : Opti
         classical
         have hP : s.pres.getD [] = Q := by rw [hQ]; rfl
         -- The holes `H` of the subcube, and the preserved variables `U` outside it.
-        let H := Q.dedup.filter (S.contains ·)
+        let H := S.dedup
         let U := unshrunk Q S
-        have hHQ : ∀ x ∈ H, x ∈ Q := fun x hx => List.mem_dedup.1 (List.mem_filter.1 hx).1
-        have hUH : ∀ x ∈ Q, x ∉ H → x ∈ U := fun x hx hxH => by
-          refine List.mem_filter.2 ⟨hx, ?_⟩
-          by_contra hS
-          exact hxH (List.mem_filter.2 ⟨List.mem_dedup.2 hx, by simpa using hS⟩)
-        have hHU : ∀ x ∈ U, x ∉ H := fun x hx hxH => by
-          have h₁ := (List.mem_filter.1 hx).2
-          have h₂ := (List.mem_filter.1 hxH).2
-          simp_all
+        have hHQ : ∀ x ∈ H, x ∈ Q := fun x hx => by
+          have := List.all_eq_true.1 hsh x (List.mem_dedup.1 hx)
+          simp only [Bool.and_eq_true, List.contains_iff_mem] at this
+          exact this.1.1
+        have hUH : ∀ x ∈ Q, x ∉ H → x ∈ U := fun x hx hxH =>
+          List.mem_filter.2 ⟨hx, by simpa [H] using hxH⟩
+        have hHU : ∀ x ∈ U, x ∉ H := fun x hx => by
+          simpa [H] using (List.mem_filter.1 hx).2
         have hcount : logCount (cube Q S ρ :: s.logged) = 2 ^ H.length + logCount s.logged := by
-          rw [logCount_cons, cubeSize_cube hsh]
-          congr 2
-          refine List.Perm.length_eq ((List.perm_ext_iff_of_nodup (List.nodup_dedup S)
-            ((List.nodup_dedup Q).filter _)).2 fun x => ?_)
-          have hS : ∀ x ∈ S, x ∈ Q := fun x hx => by
-            have := List.all_eq_true.1 hsh x hx
-            simp only [Bool.and_eq_true, List.contains_iff_mem] at this
-            exact this.1.1
-          simp only [List.mem_filter, List.mem_dedup, List.contains_iff_mem]
-          exact ⟨fun h => ⟨hS x h, h⟩, fun h => h.2⟩
+          simp only [logCount, List.map_cons, List.sum_cons, cubeSize_cube hsh, H]
         obtain ⟨enc, dec, henc, hinjc, hdec, hencdec⟩ :=
-          exists_cube_code Q H ((List.nodup_dedup Q).filter _) hHQ (assignOf ρ)
+          exists_cube_code Q H (List.nodup_dedup S) hHQ (assignOf ρ)
         -- The projections of the subcube.
         let C : Set (List Bool) :=
           proj Q '' {τ | proj U τ = proj U (assignOf ρ)}
@@ -4470,10 +4434,8 @@ theorem stepTop_injInv {F : List PBConstr} {obj : Option Objective} {pres : Opti
         have hdecρ : ∀ i, ∀ l ∈ ρ, Literal.eval (dec i) l = true := by
           intro i l hl
           have hlS : l.1 ∉ H := fun hlH => by
-            have hS := (List.mem_filter.1 hlH).2
-            have := List.all_eq_true.1 hsh l.1 (by simpa using hS)
-            rcases l with ⟨v, _ | _⟩ <;>
-              simp_all
+            have := List.all_eq_true.1 hsh l.1 (List.mem_dedup.1 hlH)
+            rcases l with ⟨v, _ | _⟩ <;> simp_all
           have := eval_assignOf_of_solves hsol l hl
           rw [Literal.eval] at this ⊢
           rwa [hdec i _ hlS]

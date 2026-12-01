@@ -557,8 +557,7 @@ private theorem exists_runTop_solx {F : List PBConstr} {Pres vs : List ℕ}
       exact ⟨hσs σ (List.mem_cons_self ..) e he, hs.vars e he⟩
     have ha : assignsAll ρ Pres = true := assignsAll_solutionOf hP
     have hstep : stepTop F none s (.solx ρ) = some s₁ := by
-      simp [stepTop, hs.pres, hs.obj, hs.chk, hs.presChanged, hsol, ha, s₁, unshrunk_nil,
-        shrunkOk_nil]
+      simp [stepTop, hs.pres, hs.obj, hs.chk, hs.presChanged, hsol, ha, s₁, unshrunk, shrunkOk]
     have hexcl : ∀ τ, (exclusion Pres ρ).Holds τ ↔ proj Pres τ ≠ proj Pres σ := fun τ => by
       rw [holds_exclusion, hproj]
     have hs₁ : SolxReady Pres vs s₁ :=
@@ -578,7 +577,7 @@ private theorem exists_runTop_solx {F : List PBConstr} {Pres vs : List ℕ}
     refine ⟨s', by rw [List.map_cons, runTop_cons, hstep, Option.bind_some, hrun], hs', ?_,
       fun τ hτ => ?_⟩
     · rw [hlen]
-      simp [s₁, logCount_cons, cubeSize_cube_nil]
+      simp [s₁, logCount, cubeSize_cube (S := []) rfl]
       omega
     · obtain ⟨hτ₁, hτσs⟩ := hall τ hτ
       refine ⟨fun e he => hτ₁ e (List.mem_cons_of_mem _ he), List.forall_mem_cons.2
