@@ -21,8 +21,7 @@ Small explicit instances for the d-DNNF negation development:
   expander hypothesis of `CubicEdgeColoring.ddnnf_negation_separation` is satisfiable;
 * the cubic replacement of a multigraph with two parallel edges: a simple cubic graph on `16`
   vertices, with a positive expansion constant from
-  `RotationMap.isBalancedCutExpander_cubicReplacement`;
-* the unconditional Theorem 1.1, `NNF.exponential_separation`.
+  `RotationMap.isBalancedCutExpander_cubicReplacement`.
 -/
 
 namespace CslibFrontierTests.DDNNFNegation
