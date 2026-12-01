@@ -946,6 +946,7 @@ theorem validProg_copyLastPayload {U V w n_max h_space : ℕ}
     ValidProg w (dictFrontier U V w n_max h_space (dictArgBase d)) s
       (copyLastPayloadProg U V w n_max h_space d) := by
   rcases hpre with ⟨_, hinv, hb, hbc, hdst⟩
+  dsimp only [dictSlotBase, dictSlotIdx] at hinv hb hbc
   have hsrc : slotOf n_max (gmAt d.1.1 U V w n_max h_space s.mem) d.1.2
       (bCount n_max (gmAt d.1.1 U V w n_max h_space s.mem) d.1.2 - 1) < n_max :=
     (slotOf_lt_and_injective hinv).1 d.1.2 hb _ (by omega)
