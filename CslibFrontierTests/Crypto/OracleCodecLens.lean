@@ -158,7 +158,7 @@ example : ProbOracleComp.IdenticalUntilBad
 -- preserves every encoded bit-word identically.
 example (j : ℕ) (b : Bool) (ct : List Bool) :
     (SymmetricCipher.encCCAToCIState ⟨j, b, ct⟩ : List Bool) =
-      encPair encUnary (encPair encBool encBits) (j, (b, ct)) :=
+      encProd encUnary (encProd encBool encBits) (j, (b, ct)) :=
   rfl
 
 -- Adaptive 2-query planted-index union bound (`toOuterMeasure_bad_le_sum_planted`):
@@ -263,7 +263,7 @@ private theorem isOraclePPTOn_fin2Query :
   · polytime
 
 example :
-    IsOraclePPTOn encBits (encPair encBool encUnary)
+    IsOraclePPTOn encBits (encProd encBool encUnary)
       (fun w : List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler
@@ -273,15 +273,15 @@ example :
           (fin2Codec.queryWord (fun _ => 1) (fun _ r => r.headD false)
             (w.headD false))).run 0) := by
   have hdec : ComputableInPolyTime fin2Codec.decodeQuery
-      (encPair (encFinEnum Unit) encBits) (encOption encBool) := by
+      (encProd (encFinEnum Unit) encBits) (encOption encBool) := by
     rw [funext decode_fin2Codec_eq]
     polytime
   have hencReply : ComputableInPolyTime (fun p : Bool × Bool => fin2Codec.encodeReply p.1 p.2)
-      (encPair encBool encBool) encBits := by
+      (encProd encBool encBool) encBits := by
     dsimp only [fin2Codec]
     polytime
   have htyped :
-      IsOraclePPTOn (encPair encBits (encPair encBool encUnary)) (encPair encBool encUnary)
+      IsOraclePPTOn (encProd encBits (encProd encBool encUnary)) (encProd encBool encUnary)
         (fun ⟨_, q, st⟩ =>
           (pure (!q, st + 1) : WordOracleComp Empty (Bool × ℕ))) := by
     ppt

@@ -90,7 +90,7 @@ example : ((walk.explicitBlockNetwork [true] 2 (scheduleOfNat 1 2 43)
 
 -- The ports are polynomial-time in the schedule number (binary) and the vertex (unary).
 example : MultiTapeTM.ComputableInPolyTime (fun p : ℕ × ℕ => explicitPortsNum 1 2 14 p.1 p.2)
-    (MultiTapeTM.encPair MultiTapeTM.encNat MultiTapeTM.encUnary)
+    (MultiTapeTM.encProd MultiTapeTM.encNat MultiTapeTM.encUnary)
     (MultiTapeTM.encList MultiTapeTM.encNat) :=
   computableInPolyTime_explicitPortsNum (.const _) (.const _)
     (MultiTapeTM.ComputableInPolyTime.fst _ _) (MultiTapeTM.ComputableInPolyTime.snd _ _)

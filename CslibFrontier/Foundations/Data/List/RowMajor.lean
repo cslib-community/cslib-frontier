@@ -26,6 +26,7 @@ import Mathlib.Data.List.GetD
   all have length `M`.
 * `List.take_succ_finRange`: extend a prefix `(finRange n).take k` by one element `⟨k, hk⟩`.
 * `List.mul_add_lt_sq`: row-major index `a * n + b < n * n` for `a < n` and `b < n`.
+* `List.fin_mul_add_inj`: row-major flat-index injectivity for `Fin M × Fin N`.
 -/
 
 public section
@@ -96,5 +97,11 @@ theorem take_succ_finRange {n k : ℕ} (hk : k < n) :
 theorem mul_add_lt_sq {n a b : ℕ} (ha : a < n) (hb : b < n) : a * n + b < n * n := by
   rw [Nat.mul_comm]
   exact Nat.mul_add_lt_mul_of_lt_of_lt ha hb
+
+/-- Two row-major indices agree exactly when their rows and columns do. -/
+theorem fin_mul_add_inj {M N : ℕ} {x₁ x₂ : Fin M} {y₁ y₂ : Fin N} :
+    x₁.val * N + y₁.val = x₂.val * N + y₂.val ↔ x₁ = x₂ ∧ y₁ = y₂ := by
+  simpa [Fin.ext_iff, finProdFinEquiv, Nat.mul_comm, Nat.add_comm] using
+    (finProdFinEquiv.apply_eq_iff_eq (x := (x₁, y₁)) (y := (x₂, y₂)))
 
 end List

@@ -85,7 +85,7 @@ example : Turing.MultiTapeTM.ComputableInPolyTime
 example : Turing.MultiTapeTM.ComputableInPolyTime
     (fun p : CNF ℕ × Graph.OrthogonalDrawing =>
       (⟨p.1, p.2⟩ : DrawnPlanarThreeSATThreeInstance))
-    (Turing.MultiTapeTM.encPair encCNF Graph.encOrthogonalDrawing)
+    (Cslib.Encoding.encProd encCNF Graph.encOrthogonalDrawing)
     encDrawnPlanarThreeSATThree := by
   fun_prop
 
@@ -95,7 +95,17 @@ example : (default : DrawnPlanarThreeSATThreeInstance) = ⟨default, default⟩ 
 example : SAT.ParsimoniousPlanar.encVariable ((0, 0), .inl (0, 0)) ≠
     SAT.ParsimoniousPlanar.encVariable ((0, 0), .inr .center) := by decide +kernel
 
+-- `encPlacedClause` preserves the former right-nested tuple encoding word-for-word.
+example (c : Clause SAT.ParsimoniousPlanar.Variable) (p : Cslib.Orthogonal.Point)
+    (rs : List Cslib.Orthogonal.Route) :
+    SAT.ParsimoniousPlanar.encPlacedClause ⟨c, p, rs⟩ =
+      Cslib.Encoding.encProd
+        (Turing.MultiTapeTM.encList (Cslib.Encoding.encProd
+          SAT.ParsimoniousPlanar.encVariable Turing.MultiTapeTM.encBool))
+        (Cslib.Encoding.encProd Cslib.Orthogonal.encPoint
+          (Turing.MultiTapeTM.encList Cslib.Orthogonal.encRoute)) (c, p, rs) := rfl
+
 example : (SAT.ParsimoniousPlanar.encPlacedClause
-    ([(((0, 0), .inl (0, 0)), true)], (0, 0), [[(0, 0)]])).isEmpty = false := by decide +kernel
+    ⟨[(((0, 0), .inl (0, 0)), true)], (0, 0), [[(0, 0)]]⟩).isEmpty = false := by decide +kernel
 
 end CslibFrontierTests.PlanarThreeSATThree

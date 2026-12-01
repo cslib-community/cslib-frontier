@@ -117,7 +117,7 @@ correctness clause; the protocol `abortProtocol` that immediately aborts every s
 def Protocol.StaticallySecure (P : Protocol) : Prop :=
   ∃ pf : PartnerFunction,
     ComputableInPolyTime (fun input : ℕ × List LogEntry => pf input.1 input.2)
-      (encPair encUnary encLog) encClassification ∧
+      (encProd encUnary encLog) encClassification ∧
     P.StaticallySecureWith pf
 
 end Cslib.Crypto.AKE

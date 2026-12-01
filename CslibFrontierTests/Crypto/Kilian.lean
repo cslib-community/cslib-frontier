@@ -108,7 +108,7 @@ example (o₁ o₂ : MerkleOpening Bool) (hbit : o₁.leaf = o₂.leaf) (hpath :
 
 example : ComputableInPolyTime
     (fun p : Bool × MerkleOpening Bool => (⟨!p.1, p.2.path⟩ : MerkleOpening Bool))
-    (encPair encBool encKilianOpening) encKilianOpening := by
+    (encProd encBool encKilianOpening) encKilianOpening := by
   fun_prop
 
 example : ComputableInPolyTime (fun o : MerkleOpening Bool => o.leaf) encKilianOpening encBool := by
@@ -117,22 +117,22 @@ example : ComputableInPolyTime (fun o : MerkleOpening Bool => o.leaf) encKilianO
 -- Encoded words unchanged: an opening keeps the former `KilianOpening` layout, the framed bit
 -- followed by the framed path.
 example (o : MerkleOpening Bool) :
-    encKilianOpening o = encPair encBool (encList encBits) (o.leaf, o.path) := rfl
+    encKilianOpening o = encProd encBool (encList encBits) (o.leaf, o.path) := rfl
 
 -- Encoded words unchanged: the verifier's view and the honest prover's input keep the former
 -- `encKilianInput` layouts, the framed key, the framed statement and the last word.
 example {α : Type} (enc : α ↪ List Bool) (v : KilianView α) :
-    encKilianView enc v = encPair (encPair encBits (encPair enc encBits))
-      (encPair (encList encBits) encKilianResponse)
+    encKilianView enc v = encProd (encProd encBits (encProd enc encBits))
+      (encProd (encList encBits) encKilianResponse)
       ((v.key, v.stmt, v.root), v.challenges, v.response) := rfl
 example {α : Type} (enc : α ↪ List Bool) (p : KilianProverInput α) :
-    encKilianProverInput enc p = encPair encBits (encPair enc encBits) (p.key, p.stmt, p.table) :=
+    encKilianProverInput enc p = encProd encBits (encProd enc encBits) (p.key, p.stmt, p.table) :=
   rfl
 
 -- The field rules of `encKilianView` read the claim through the parent projection.
 example {α : Type} (enc : α ↪ List Bool) : ComputableInPolyTime
     (fun v : KilianView α => (v.key, v.response)) (encKilianView enc)
-    (encPair encBits encKilianResponse) := by
+    (encProd encBits encKilianResponse) := by
   fun_prop
 
 end CslibFrontierTests.Crypto.Kilian

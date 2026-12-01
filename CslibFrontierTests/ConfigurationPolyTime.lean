@@ -21,7 +21,7 @@ example (action : Action 2 Bool (Fin 2)) : ComputableInPolyTime
       let next := pair.1.receive 0 1 pair.2
       ((next.step action (fun _ => none) (fun _ => .pos)).tapes.output,
         (next.channels 0).2.head))
-    (encPair encFiniteConfig encBits) (encPair encBits (encOption encBool)) := by fun_prop
+    (encProd encFiniteConfig encBits) (encProd encBits (encOption encBool)) := by fun_prop
 
 -- Structure update syntax exposes the same certified constructor.
 example : ComputableInPolyTime
@@ -55,7 +55,7 @@ example : ComputableInPolyTime (FiniteConfig.init (k := 0) (Oracle := Empty) ())
 -- Installing a reply of arbitrary length is charged to the encoded input of the operation.
 example : ComputableInPolyTime
     (fun pair : Config × List Bool => pair.1.receive 1 0 (pair.2 ++ pair.2))
-    (encPair encFiniteConfig encBits) encFiniteConfig := by polytime
+    (encProd encFiniteConfig encBits) encFiniteConfig := by polytime
 
 -- One constant covers every input and every reply, including replies longer than the clock.
 example : ∃ c : ℕ, ∀ word answer : List Bool,

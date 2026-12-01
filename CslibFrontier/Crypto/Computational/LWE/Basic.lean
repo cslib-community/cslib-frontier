@@ -313,7 +313,7 @@ def encInput : Input n m w ↪ List Bool :=
 /-- The decision-LWE input layout. -/
 theorem encInput_apply (x : Input n m w) :
     encInput n m w x =
-      frame (encUnary x.secParam) ++ Matrix.toBinary (augmentedMatrix x.matrix x.target) := by
+      delimit (encUnary x.secParam) ++ Matrix.toBinary (augmentedMatrix x.matrix x.target) := by
   simp [encInput, Input.words, encPair, encBits]
 
 variable {n m w} in

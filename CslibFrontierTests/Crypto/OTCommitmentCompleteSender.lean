@@ -81,16 +81,16 @@ def paddingStep (p : ℕ × Unit) (state : List Bool) :
   return List.replicate p.1 false ++ state
 
 private theorem paddingStep_isOraclePPT :
-    IsOraclePPTOn (encPair (encPair encUnary (encFinite Unit)) encBits) encBits
+    IsOraclePPTOn (encProd (encProd encUnary (encFinite Unit)) encBits) encBits
       (fun p => paddingStep p.1 p.2) := by
-  have hquery : IsOraclePPTOn (encPair (encPair encUnary (encFinite Unit)) encBits) encBits
+  have hquery : IsOraclePPTOn (encProd (encProd encUnary (encFinite Unit)) encBits) encBits
       (fun _ => List.take 0 <$> ProbOracleComp.query
         (SenderOperation.table (table false false), [])) :=
     IsOraclePPTOn.query_take _ (.const []) (.const 0)
   have hout : ComputableInPolyTime
       (fun p : ((ℕ × Unit) × List Bool) × List Bool =>
         List.replicate p.1.1.1 false ++ p.1.2)
-      (encPair (encPair (encPair encUnary (encFinite Unit)) encBits) encBits) encBits := by fun_prop
+      (encProd (encProd (encProd encUnary (encFinite Unit)) encBits) encBits) encBits := by fun_prop
   simpa only [paddingStep, map_eq_pure_bind] using hquery.map_with hout
 
 private theorem paddingStep_support (p : ℕ × Unit) (state next : List Bool)
@@ -106,8 +106,8 @@ def paddingProgram (p : ℕ × Unit) : WordOracleComp SenderOperation (List Bool
   return buffer
 
 private theorem paddingProgram_isOraclePPT :
-    IsOraclePPTOn (encPair encUnary (encFinite Unit)) encBits paddingProgram := by
-  have hloop : IsOraclePPTOn (encPair encUnary (encFinite Unit)) encBits
+    IsOraclePPTOn (encProd encUnary (encFinite Unit)) encBits paddingProgram := by
+  have hloop : IsOraclePPTOn (encProd encUnary (encFinite Unit)) encBits
       (fun p => OracleComp.iterate p.1 (paddingStep p) []) :=
     IsOraclePPTOn.iterateWith_of_bounded_growth (by fun_prop) (.const [])
       paddingStep_isOraclePPT
@@ -124,8 +124,8 @@ private theorem paddingProgram_isOraclePPT :
   exact ComputableInPolyTime.isOraclePPTOn (by fun_prop)
 
 -- Both actual executions, on charged (unary k, unit) input, inherit this global certificate.
-example : IsPPTOn (encPair encUnary (encFinite Unit))
-    (encPair (encFinite Phased.Observation) (encPair (encFinite Phased.Observation) encBits))
+example : IsPPTOn (encProd encUnary (encFinite Unit))
+    (encProd (encFinite Phased.Observation) (encProd (encFinite Phased.Observation) encBits))
     (fun p => completeSenderIdeal p.1 (paddingProgram p)) :=
   (completeSender_isPPT (encFinite Unit) encBits paddingProgram paddingProgram_isOraclePPT).2
 
@@ -139,9 +139,9 @@ example : ¬ ∃ growth : ℕ, ∀ p state next,
 -- The global certificate itself supplies query and payload budgets, with unary k in the input.
 example : ∃ c d : ℕ, ∀ p : ℕ × Unit,
     (paddingProgram p).IsQueryBounded
-      (c * ((encPair encUnary (encFinite Unit) p).length + 1) ^ d) ∧
+      (c * ((encProd encUnary (encFinite Unit) p).length + 1) ^ d) ∧
     (paddingProgram p).QueriesSatisfy fun request => request.2.length ≤
-      c * ((encPair encUnary (encFinite Unit) p).length + 1) ^ d :=
+      c * ((encProd encUnary (encFinite Unit) p).length + 1) ^ d :=
   paddingProgram_isOraclePPT.query_bounds
 
 private def mixedCommands : List (SenderOperation × List Bool) :=

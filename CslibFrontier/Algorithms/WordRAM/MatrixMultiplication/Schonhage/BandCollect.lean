@@ -17,6 +17,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 ## Main results
 
 * `BandPreparation.catalogue_block_le`: each band has one disjoint catalogue block.
+* `BandPreparation.tile_blocks_le`: the two blocks one tile reads, at its loaded pointers.
 * `BandPreparation.exec_collectBand`: the real native encoder-output copy, including
   every address calculation and the unchanged copy kernel's instruction count.
 -/
@@ -35,6 +36,14 @@ theorem catalogue_block_le {L m N β : ℕ} (side : Bool) (hβ : β < numBands L
   unfold catalogueAddress memoryEnd
   cases side <;> simp only [Bool.false_eq_true, ↓reduceIte, Nat.zero_add, Nat.add_zero]
   all_goals nlinarith only [hβ, ht]
+
+/-- The left block of row band `β` and the right block of column band `γ`, at the pointers a
+tile loads, lie in the catalogue allocation. -/
+theorem tile_blocks_le {L m N β γ : ℕ} (hβ : β < numBands L m N) (hγ : γ < numBands L m N) :
+    catalogueBase L m N + β * 10 ^ L + 10 ^ L ≤ memoryEnd L m N ∧
+      catalogueBase L m N + (numBands L m N + γ) * 10 ^ L + 10 ^ L ≤ memoryEnd L m N := by
+  simpa only [catalogueAddress, Bool.false_eq_true, ↓reduceIte, Nat.zero_add, Nat.add_zero] using
+    And.intro (catalogue_block_le false hβ) (catalogue_block_le true hγ)
 
 /-- No band output is placed in the protected snapshot, tables or native workspace. -/
 theorem catalogue_le_address (L m N β : ℕ) (side : Bool) :
@@ -60,22 +69,17 @@ theorem exec_collectBand {w L m N : ℕ} (side : Bool) (β : ℕ) (x : Data 96)
     have h7 := Nat.pow_le_pow_left (by decide : 7 ≤ 10) L
     unfold Encoding.addressBound
     nlinarith only [h7, Nat.zero_le L, Nat.zero_le (10 ^ L)])
+  have hws : 7 ^ L + 2 + 10 ^ L ≤ snapshotBase L m N := by
+    have h := workspace_le_snapshot L m N
+    unfold Encoding.scratchBase Encoding.outputBase at h
+    omega
   have hsrc : Fits w (7 ^ L + 2 + 10 ^ L) :=
-    ((memory_fits hfit).of_le (snapshot_le_memoryEnd L m N)).of_le (by
-      have h := workspace_le_snapshot L m N
-      unfold Encoding.scratchBase Encoding.outputBase at h
-      have := Nat.zero_le (10 ^ L)
-      omega)
+    ((memory_fits hfit).of_le (snapshot_le_memoryEnd L m N)).of_le hws
   have hsep : 7 ^ L + 2 + 10 ^ L ≤ dest := by
-    have hlow := workspace_le_snapshot L m N
-    have hcat : snapshotBase L m N ≤ catalogueBase L m N := by
-      unfold catalogueBase tableBase inverseBase
-      have := Nat.zero_le (2 ^ L)
-      omega
-    unfold Encoding.scratchBase Encoding.outputBase at hlow
-    have := Nat.zero_le (10 ^ L)
-    exact (by omega : 7 ^ L + 2 + 10 ^ L ≤ snapshotBase L m N).trans
-      (hcat.trans (catalogue_le_address L m N β side))
+    have hcat := catalogue_le_address L m N β side
+    have : 0 ≤ 2 ^ L := Nat.zero_le _
+    unfold catalogueBase tableBase inverseBase at hcat
+    omega
   dsimp only [dest, catalogueAddress, b] at hdest hbmul hsep ⊢
   unfold collectBand collectHead
   cases side <;> (
