@@ -23,10 +23,13 @@ import Mathlib.Topology.Order.IntermediateValue
 
 A real polynomial `p` of degree at most `d` bounded by `M` on `[-1, 1]` satisfies
 `|p^{(k)}(x)| ≤ T_d^{(k)}(1) * M` on `[-1, 1]` for every `k : ℕ`, where `T_d` is the `d`-th
-Chebyshev polynomial of the first kind (V. A. Markov; [BorweinErdelyi1995], Section 5.2, p. 248;
-[Shadrin2004], Section 1.1, (1.1)). For `1 ≤ k`, the stronger refinement of Duffin and Schaeffer
-([DuffinSchaeffer1941], Theorem I; [Shadrin2004], Section 5.3, Theorem 5.18) requires `|p| ≤ M`
-only at the `d + 1` Chebyshev extrema `cos (i * π / d)` (`0 ≤ i ≤ d`).
+Chebyshev polynomial of the first kind (V. A. Markov; [Shadrin2004], Section 1.1, (1.1); see
+also [BorweinErdelyi1995], Section 5.2). For `1 ≤ k`, the stronger refinement of Duffin and
+Schaeffer ([Shadrin2004], Section 5.3, Theorem 5.18; see also [DuffinSchaeffer1941]) requires
+`|p| ≤ M` only at the `d + 1` Chebyshev extrema `cos (i * π / d)` (`0 ≤ i ≤ d`); this
+formalizes the uniform real-interval bound on `[-1, 1]` (Theorem 5.18 of [Shadrin2004] also
+records the intermediate pointwise majorant proved internally below, and Section 5.1, Theorem 5.3
+notes the complex-strip extension of [DuffinSchaeffer1941]).
 
 We follow Shadrin's real-algebraic proof ([Shadrin2004], Section 5.3, preprint pp. 49–53):
 
@@ -59,11 +62,12 @@ We follow Shadrin's real-algebraic proof ([Shadrin2004], Section 5.3, preprint p
 ## References
 
 * [P. Borwein, T. Erdélyi, *Polynomials and Polynomial Inequalities*][BorweinErdelyi1995],
-  Section 5.2 (p. 248).
+  Section 5.2.
 * [R. J. Duffin, A. C. Schaeffer, *A Refinement of an Inequality of the Brothers
-  Markoff*][DuffinSchaeffer1941], Theorem I.
-* [A. Shadrin, *Twelve Proofs of the Markov Inequality*][Shadrin2004], Section 1.1 and
-  Section 5.3 (Lemma 5.11, Lemma 5.13, Proposition 5.14, Theorem 5.15, Lemma 5.17, Theorem 5.18).
+  Markoff*][DuffinSchaeffer1941].
+* [A. Shadrin, *Twelve Proofs of the Markov Inequality*][Shadrin2004], Section 1.1 `(1.1)`,
+  Section 5.1 (Theorem 5.3), and Section 5.3 (preprint pp. 49–53: Lemma 5.11, Lemma 5.13,
+  Proposition 5.14, Theorem 5.15, Lemma 5.17 `(5.14)`, Theorem 5.18).
 -/
 
 public section
@@ -514,20 +518,9 @@ private theorem HasSimpleRoots.interlaces_iterate_derivative {u v : ℝ[X]} {m :
 private theorem iterate_derivative_X_add_C_mul (a : ℝ) (f : ℝ[X]) (k : ℕ) :
     derivative^[k + 1] ((X + C a) * f) =
       (X + C a) * derivative^[k + 1] f + C ((k + 1 : ℕ) : ℝ) * derivative^[k] f := by
-  induction k with
-  | zero =>
-    simp [derivative_mul]
-    ring
-  | succ k ih =>
-    have hstep1 : derivative (derivative^[k + 1] f) = derivative^[k + 2] f :=
-      (Function.iterate_succ_apply' derivative (k + 1) f).symm
-    have hstep0 : derivative (derivative^[k] f) = derivative^[k + 1] f :=
-      (Function.iterate_succ_apply' derivative k f).symm
-    rw [Function.iterate_succ_apply', ih, derivative_add, derivative_mul, derivative_add,
-      derivative_X, derivative_C, add_zero, one_mul, derivative_C_mul, hstep1, hstep0]
-    push_cast
-    simp only [map_add, map_one]
-    ring
+  rw [add_mul, iterate_map_add derivative (k + 1), mul_comm X f, iterate_derivative_mul_X,
+    iterate_derivative_C_mul, Nat.add_sub_cancel, nsmul_eq_mul, ← C_eq_natCast]
+  ring
 
 /-- **Shadrin's majorant bound** ([Shadrin2004], Lemma 5.17, (5.14)): for `1 ≤ k` and
 `x ∈ [-1, 1]`, `|k⁻¹ (x² - 1) T_d^{(k+1)}(x) + x T_d^{(k)}(x)| ≤ T_d^{(k)}(1)`. -/
@@ -892,7 +885,7 @@ private theorem shadrin_poly_eq_nodal_deriv {d k : ℕ} (hk1 : 1 ≤ k) (hkd : k
   have hτd : τ (Fin.last d) = 1 := by simp [τ, chebNodeAsc, Chebyshev.node_eq_one]
   have hT'_roots : HasSimpleRoots (derivative (Chebyshev.T ℝ d)) (d - 1)
       (fun j : Fin (d - 1) ↦ τ ⟨j.val + 1, by omega⟩) := by
-    obtain ⟨hdeg, hlc⟩ := natDegree_and_leadingCoeff_iterate_derivative_T d (k := 1) (by omega)
+    obtain ⟨_, hlc⟩ := natDegree_and_leadingCoeff_iterate_derivative_T d (k := 1) (by omega)
     refine ⟨by simp, by simpa using hlc,
       fun i j hij ↦ hτ_mono (Fin.lt_def.mpr (by have := Fin.lt_def.mp hij; simp; omega)),
       fun j ↦ ?_⟩
@@ -1205,13 +1198,15 @@ private theorem abs_eval_iterate_derivative_le_of_forall_node_one {d k : ℕ} (h
 
 /-! ### Main theorems -/
 
-/-- **The Markov–Duffin–Schaeffer inequality** ([DuffinSchaeffer1941], Theorem I; proved via
-[Shadrin2004], Section 5.3, Theorem 5.18): if a real polynomial `p` of degree at most `d`
-satisfies `|p(cos (i * π / d))| ≤ M` at the `d + 1` Chebyshev extrema `i = 0, …, d`, then for
-every `1 ≤ k` and every `x ∈ [-1, 1]`, `|p^{(k)}(x)| ≤ T_d^{(k)}(1) * M`.
+/-- **The Markov–Duffin–Schaeffer inequality** ([Shadrin2004], Section 5.3, Theorem 5.18; see also
+[DuffinSchaeffer1941]): if a real polynomial `p` of degree at most `d` satisfies
+`|p(cos (i * π / d))| ≤ M` at the `d + 1` Chebyshev extrema `i = 0, …, d`, then for every `1 ≤ k`
+and every `x ∈ [-1, 1]`, `|p^{(k)}(x)| ≤ T_d^{(k)}(1) * M`.
 
-The hypothesis `1 ≤ k` is necessary: for `k = 0`, bounding `p` at the Chebyshev extrema alone
-does not bound `|p|` across `[-1, 1]`. -/
+This formalizes the uniform real-interval bound on `[-1, 1]` (Theorem 5.18 of [Shadrin2004] also
+records the intermediate pointwise majorant proved internally above, and Section 5.1, Theorem 5.3
+notes the complex-strip extension of [DuffinSchaeffer1941]). The hypothesis `1 ≤ k` is necessary:
+for `k = 0`, bounding `p` at the Chebyshev extrema alone does not bound `|p|` across `[-1, 1]`. -/
 theorem abs_eval_iterate_derivative_le_of_forall_node {d k : ℕ} (hk : 1 ≤ k) {p : ℝ[X]}
     (hp : p.natDegree ≤ d) {M : ℝ} (hM : ∀ i ≤ d, |p.eval (Chebyshev.node d i)| ≤ M) {x : ℝ}
     (hx : x ∈ Set.Icc (-1 : ℝ) 1) :
@@ -1252,8 +1247,8 @@ theorem abs_eval_iterate_derivative_le_of_forall_node {d k : ℕ} (hk : 1 ≤ k)
     inv_mul_le_iff₀ hM_pos, mul_comm] at hscale
   exact hscale
 
-/-- **V. A. Markov's inequality for higher derivatives** ([BorweinErdelyi1995], Section 5.2,
-p. 248; [Shadrin2004], Section 1.1, (1.1)): a real polynomial `p` of degree at most `d` with
+/-- **V. A. Markov's inequality for higher derivatives** ([Shadrin2004], Section 1.1, (1.1); see
+also [BorweinErdelyi1995], Section 5.2): a real polynomial `p` of degree at most `d` with
 `|p| ≤ M` on `[-1, 1]` satisfies `|p^{(k)}(x)| ≤ T_d^{(k)}(1) * M` on `[-1, 1]` for every
 `k : ℕ`. -/
 theorem abs_eval_iterate_derivative_le {d k : ℕ} {p : ℝ[X]} (hp : p.natDegree ≤ d) {M : ℝ}
