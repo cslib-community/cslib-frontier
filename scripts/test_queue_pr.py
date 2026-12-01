@@ -98,7 +98,59 @@ class AssessTests(unittest.TestCase):
     def test_failed_required_check_is_refused(self) -> None:
         status, reasons = queue_pr.assess(pr(check_run(conclusion="FAILURE")), SHA)
         self.assertEqual(status, "refused")
+        self.assertEqual(len(reasons), 1)
         self.assertIn("ci-checks", reasons[0])
+
+    def test_failed_optional_check_refuses_until_newer_rerun_succeeds(self) -> None:
+        for conclusion in ("FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"):
+            with self.subTest(conclusion=conclusion):
+                status, reasons = queue_pr.assess(
+                    pr(check_run(), check_run("playground", conclusion=conclusion)), SHA)
+                self.assertEqual(status, "refused")
+                self.assertIn("playground", reasons[0])
+        # Non-required check with missing app ID is still refused.
+        no_app = {"name": "playground", "status": "COMPLETED", "conclusion": "FAILURE",
+                  "startedAt": "2026-11-07T10:00:00Z", "checkSuite": None}
+        self.assertEqual(queue_pr.assess(pr(check_run(), no_app), SHA)[0], "refused")
+        # A newer successful rerun of the same (name, app) clears the older failure.
+        failed = check_run("playground", conclusion="FAILURE", started="2026-11-07T10:00:00Z")
+        rerun_ok = check_run("playground", conclusion="SUCCESS", started="2026-11-07T11:00:00Z")
+        self.assertEqual(queue_pr.assess(pr(check_run(), failed, rerun_ok), SHA), ("ready", []))
+        # A success from a different app does not clear app 15368's failure.
+        other_app_ok = check_run("playground", conclusion="SUCCESS",
+                                 started="2026-11-07T11:00:00Z", app=999)
+        self.assertEqual(queue_pr.assess(pr(check_run(), failed, other_app_ok), SHA)[0], "refused")
+        # An in-flight rerun (QUEUED or IN_PROGRESS) does not mask an older completed failure.
+        queued = check_run("playground", status="QUEUED", conclusion=None, started=None)
+        in_prog = check_run("playground", status="IN_PROGRESS", conclusion=None,
+                            started="2026-11-07T11:00:00Z")
+        self.assertEqual(queue_pr.assess(pr(check_run(), failed, queued), SHA)[0], "refused")
+        self.assertEqual(queue_pr.assess(pr(check_run(), failed, in_prog), SHA)[0], "refused")
+        # A completed run with startedAt=None does not outrank a timestamped completed run.
+        unstarted_skip = check_run("playground", conclusion="SKIPPED", started=None)
+        self.assertEqual(queue_pr.assess(pr(check_run(), failed, unstarted_skip), SHA)[0],
+                         "refused")
+        self.assertEqual(queue_pr.assess(pr(check_run(), unstarted_skip, failed), SHA)[0],
+                         "refused")
+        # A startedAt=None STARTUP_FAILURE still refuses until a later timestamped SUCCESS arrives.
+        startup_fail = check_run("playground", conclusion="STARTUP_FAILURE", started=None)
+        self.assertEqual(queue_pr.assess(pr(check_run(), startup_fail), SHA)[0], "refused")
+        self.assertEqual(queue_pr.assess(pr(check_run(), startup_fail, rerun_ok), SHA),
+                         ("ready", []))
+        # An optional failure refuses immediately even while the required check is still running.
+        running_req = check_run(status="IN_PROGRESS", conclusion=None)
+        self.assertEqual(queue_pr.assess(pr(running_req, failed), SHA)[0], "refused")
+
+    def test_skipped_neutral_cancelled_and_running_optional_checks_do_not_block(self) -> None:
+        extras = [
+            check_run("lean-checks", conclusion="SKIPPED"),
+            check_run("pr-notices", conclusion="NEUTRAL"),
+            check_run("playground", conclusion="CANCELLED"),
+            check_run("docs", conclusion="STALE"),
+            check_run("guide", status="IN_PROGRESS", conclusion=None),
+            {},  # non-CheckRun StatusContext placeholder
+        ]
+        self.assertEqual(queue_pr.assess(pr(check_run(), *extras), SHA), ("ready", []))
 
     def test_running_or_missing_required_check_is_pending(self) -> None:
         self.assertEqual(queue_pr.assess(pr(check_run(status="IN_PROGRESS", conclusion=None)),
@@ -228,6 +280,14 @@ class PaginationTests(unittest.TestCase):
             first_page(check_run(conclusion="FAILURE", started="2026-11-07T11:00:00Z")),
             later_page(check_run()))
         self.assertEqual(status, 1)
+        self.assertEqual(len(calls), 2)
+
+    def test_later_page_optional_check_failure_is_refused(self) -> None:
+        status, out, calls = self.run_main(
+            first_page(check_run()),
+            later_page(check_run("playground", conclusion="FAILURE")))
+        self.assertEqual(status, 1, out)
+        self.assertIn("playground", out)
         self.assertEqual(len(calls), 2)
 
     def test_wrong_or_missing_commit_cannot_supply_a_later_page(self) -> None:
@@ -645,13 +705,74 @@ class ReviewRecordTests(unittest.TestCase):
                        "2026-11-25T04:30:00Z", "changes")
         self.assertRefused(self.check(approve(), changes), "**REQUEST_CHANGES**", "changes")
         self.assertRefused(self.check(changes), "**REQUEST_CHANGES**")
-        self.assertEqual(self.check(changes, approve("2026-11-25T04:40:00Z"))[0], [])
+        self.assertEqual(
+            self.check(changes, approve("2026-11-25T04:40:00Z", by="rev-b"))[0], [])
         at_old_head = post(f"**REQUEST_CHANGES** at {'b' * 40}", "2026-11-25T04:30:00Z")
         self.assertEqual(self.check(approve(), at_old_head)[0], [])
         not_first_line = post(f"Note\n**REQUEST_CHANGES** at {SHA}", "2026-11-25T04:30:00Z")
         self.assertEqual(self.check(approve(), not_first_line)[0], [])
         short = post("**REQUEST_CHANGES** at aaaaaa", "2026-11-25T04:30:00Z")
         self.assertEqual(self.check(approve(), short)[0], [])
+
+    def test_cross_reviewer_override_requires_supersedes_with_reason(self) -> None:
+        changes = post(f"**REQUEST_CHANGES** at `{SHA[:12]}` by `rev-b`\n\nThe name overclaims.",
+                       "2026-11-25T04:30:00Z", "https://example.test/rc1")
+        # Plain approval from a different reviewer is refused with URL, reviewer ID and format.
+        self.assertRefused(
+            self.check(changes, approve("2026-11-25T04:40:00Z", by="rev-a")),
+            "https://example.test/rc1", "rev-b", "Supersedes: rev-b — <reason>")
+        # Empty/punctuation reasons, wrong IDs, partial token matches and fenced lines fail.
+        for extra in (
+                "Supersedes: rev-b",
+                "Supersedes: rev-b —",
+                "Supersedes: rev-b — . — - :",
+                "Supersedes: rev-b -   ",
+                "Supersedes: rev-b: ...",
+                "Supersedes: rev-b — ,",
+                "Supersedes: rev-b — \t , ; \t",
+                "**Supersedes: rev-b —**",
+                "Supersedes: rev-c — addressed",
+                "Supersedes: rev-b2 — addressed",
+                "Supersedes: rev-b-2 — addressed",
+                "Supersedes: rev-b.1 — addressed",
+                "Supersedes: old-rev-b — addressed",
+                "Supersedes: rev-c — disagrees with rev-b",
+                "```\nSupersedes: rev-b — addressed\n```",
+                "~~~text\nSupersedes: rev-b — addressed\n~~~"):
+            with self.subTest(rejected=extra):
+                override = post(f"**APPROVE** at {SHA} by rev-a\n\n{extra}",
+                                "2026-11-25T04:40:00Z", "app")
+                self.assertRefused(self.check(changes, override),
+                                   "https://example.test/rc1", "rev-b")
+        # Valid unfenced Supersedes lines (with —, -, :, backticks, bullet/bold) clear it.
+        for extra in (
+                "Supersedes: rev-b — name matches cited theorem",
+                "Supersedes: rev-b - name matches cited theorem",
+                "Supersedes: rev-b: name matches cited theorem",
+                "Supersedes: `rev-b` — name matches cited theorem",
+                "- **Supersedes:** rev-b — name matches cited theorem",
+                "1. **Supersedes**: rev-b — name matches cited theorem"):
+            with self.subTest(accepted=extra):
+                override = post(f"**APPROVE** at {SHA} by rev-a\n\n{extra}",
+                                "2026-11-25T04:40:00Z", "app")
+                self.assertEqual(self.check(changes, override)[0], [])
+
+    def test_unlabelled_request_changes_requires_supersedes_reason(self) -> None:
+        changes = post(f"**REQUEST_CHANGES** at {SHA}\n\nMissing check.",
+                       "2026-11-25T04:30:00Z", "https://example.test/rc-anon")
+        for body in (
+                f"**APPROVE** at {SHA}\n\nLooks fine.",
+                f"**APPROVE** at {SHA} by rev-a\n\nLooks fine.",
+                f"**APPROVE** at {SHA} by rev-a\n\nSupersedes:  .—-:",
+                f"**APPROVE** at {SHA} by rev-a\n\nSupersedes: \t,\t",
+                f"**APPROVE** at {SHA} by rev-a\n\n```\nSupersedes: fixed\n```"):
+            with self.subTest(rejected=body):
+                self.assertRefused(
+                    self.check(changes, post(body, "2026-11-25T04:40:00Z")),
+                    "https://example.test/rc-anon", "Supersedes: <reason>")
+        cleared = post(f"**APPROVE** at {SHA} by rev-a\n\nSupersedes: check already present",
+                       "2026-11-25T04:40:00Z")
+        self.assertEqual(self.check(changes, cleared)[0], [])
 
     def test_free_text_holds_since_the_approval_are_advisories_not_refusals(self) -> None:
         before = post("Hold until #10 lands.", "2026-11-25T03:30:00Z", "before")

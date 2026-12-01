@@ -42,7 +42,7 @@ theorem dens_recover_ne_le_of_noise_degree {n : ℕ} (S : Finset (Fin n)) (hS : 
     (dens ({ω : Coins n | recover ω ≠ S} : Finset _) : ℝ) ≤
       2 * exp (-(n : ℝ)) + n * exp (-(S.card : ℝ) / 32) := by
   classical
-  let N : Finset (Coins n) := {ω | 36 * sqrt n <
+  let N : Finset (Coins n) := {ω | 5 * sqrt n <
     ‖Matrix.toEuclideanCLM (𝕜 := ℝ) (noise S ω)‖}
   let D : Finset (Coins n) := {ω | ∃ v, v ∉ S ∧
     5 * S.card < 8 * (S.filter ((sample S ω).Adj v)).card}
@@ -51,7 +51,8 @@ theorem dens_recover_ne_le_of_noise_degree {n : ℕ} (S : Finset (Fin n)) (hS : 
     by_contra hnot
     rw [mem_union, not_or] at hnot
     simp only [N, D, mem_filter, mem_univ, true_and, not_lt, not_exists, not_and] at hω hnot
-    exact hω (hrecover ω hnot.1 fun v hv => hnot.2 v hv)
+    exact hω (hrecover ω (hnot.1.trans (by nlinarith [sqrt_nonneg (n : ℝ)]))
+      fun v hv => hnot.2 v hv)
   calc
     _ ≤ (dens (N ∪ D) : ℝ) := by exact_mod_cast dens_le_dens hsub
     _ ≤ (dens N : ℝ) + (dens D : ℝ) := by exact_mod_cast dens_union_le N D

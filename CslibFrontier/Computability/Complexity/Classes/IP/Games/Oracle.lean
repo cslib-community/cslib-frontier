@@ -95,14 +95,6 @@ open Finset Cslib.Probability Turing.MultiTapeTM
 
 variable {α : Type}
 
-/-- Problems decided by strict oracle-PPT interactive proof verifiers making at most `q` queries to
-the prover on every instance. -/
-@[expose] def IPQueryBounded (enc : α ↪ List Bool) (q : ℕ) : Set (Set α) :=
-  {A | ∃ verifier : α → WordOracleComp Unit Bool,
-    IsOraclePPTOn enc encBool verifier ∧
-      (∀ a, (verifier a).IsQueryBounded q) ∧
-      IsInteractiveProof verifier A (2 / 3) (1 / 3)}
-
 /-- Problems decided by strict oracle-PPT interactive proof verifiers making at most
 `q (enc a).length` queries to the prover on each instance `a`. -/
 @[expose] def IPPolyQueryBounded (enc : α ↪ List Bool) (q : ℕ → ℕ) : Set (Set α) :=
@@ -111,14 +103,10 @@ the prover on every instance. -/
       (∀ a, (verifier a).IsQueryBounded (q (enc a).length)) ∧
       IsInteractiveProof verifier A (2 / 3) (1 / 3)}
 
-/-- Constant-query `IP` is `IPPolyQueryBounded` for the constant function. -/
-theorem IPQueryBounded_eq_IPPolyQueryBounded (enc : α ↪ List Bool) (q : ℕ) :
-    IPQueryBounded enc q = IPPolyQueryBounded enc (fun _ => q) := rfl
-
-/-- Constant-query oracle-PPT interactive proofs are in `IP`. -/
-theorem IPQueryBounded_subset_IP (enc : α ↪ List Bool) (q : ℕ) :
-    IPQueryBounded enc q ⊆ IP enc :=
-  fun _ ⟨verifier, hV, _, hproof⟩ => ⟨verifier, hV, hproof⟩
+/-- Problems decided by strict oracle-PPT interactive proof verifiers making at most `q` queries to
+the prover on every instance. -/
+abbrev IPQueryBounded (enc : α ↪ List Bool) (q : ℕ) : Set (Set α) :=
+  IPPolyQueryBounded enc (fun _ => q)
 
 /-- Polynomial-query oracle-PPT interactive proofs are in `IP`. -/
 theorem IPPolyQueryBounded_subset_IP (enc : α ↪ List Bool) (q : ℕ → ℕ) :
@@ -144,8 +132,8 @@ theorem IPk_zero_eq_BPP (enc : α ↪ List Bool) : IPk enc 0 = BPP enc := by
         ((ComputableInPolyTime.snd _ _).prod (.const []))), fun a => ?_⟩
     have hbest : IPGame.countAt enc [] ρ msg dec a =
         acceptCount (fun x => dec (x.1, x.2, [])) a (ρ.eval (enc a).length) := by
-      simp [IPGame.countAt, IPGame.evalShape, IPGame.bestCount, IPGame.count,
-        IPGame.acceptedCoins, IPGame.agrees, acceptCount]
+      simp [IPGame.countAt, GameShape.evalShape, IPGame.bestCount, GameShape.evalNat,
+        GameShape.eval, IPGame.acceptedCoins, IPGame.agrees, acceptCount]
     have hA' := hA a
     rw [hbest] at hA'
     exact ⟨hA'.1, fun ha => boundedErrorAt_false_iff.2 (hA'.2 ha)⟩
@@ -155,8 +143,8 @@ theorem IPk_zero_eq_BPP (enc : α ↪ List Bool) : IPk enc 0 = BPP enc := by
       fun a => ?_⟩
     have hbest : IPGame.countAt enc [] p (fun _ => []) (fun x => V (x.1, x.2.1)) a =
         acceptCount V a (p.eval (enc a).length) := by
-      simp [IPGame.countAt, IPGame.evalShape, IPGame.bestCount, IPGame.count,
-        IPGame.acceptedCoins, IPGame.agrees, acceptCount]
+      simp [IPGame.countAt, GameShape.evalShape, IPGame.bestCount, GameShape.evalNat,
+        GameShape.eval, IPGame.acceptedCoins, IPGame.agrees, acceptCount]
     rw [hbest]
     exact ⟨(hA a).1, fun h => boundedErrorAt_false_iff.1 ((hA a).2 h)⟩
 
@@ -583,18 +571,18 @@ private theorem computableInPolyTime_simDec {enc : α ↪ List Bool} {k : ℕ} {
       (encEntry := encPair encBits encBits) (fun _ => .const true) .id').comp
     (hxa.prod (hc.prod hh))).of_enc_eq fun _ => rfl
 
-private noncomputable def simGameShape (t q : ℕ) : List (IPMove × ℕ) :=
+private noncomputable def simGameShape (t q : ℕ) : GameShape :=
   (List.replicate q [(.verifier, t + 2), (.prover, t + 1)]).flatten
 
 private theorem map_fst_replicate_pair {β : Type} (v p : β) (q : ℕ) :
-    ((List.replicate q [(.verifier, v), (.prover, p)]).flatten).map Prod.fst =
-      (alternatingMoves .arthur (2 * q)).map AMMove.toIP := by
+    ((List.replicate q [(GamePlayer.verifier, v), (.prover, p)]).flatten).map Prod.fst =
+      GamePlayer.alternating .verifier (2 * q) := by
   induction q with
   | zero => rfl
   | succ q ih =>
     rw [show 2 * (q + 1) = 2 * q + 2 by omega]
-    simpa [List.replicate_succ, List.flatten_cons, alternatingMoves, AMMove.other,
-      AMMove.toIP] using ih
+    simpa [List.replicate_succ, List.flatten_cons, GamePlayer.alternating,
+      GamePlayer.other] using ih
 
 private def HistLive (t : ℕ) (p : List Bool) (h : Interaction.History) : Prop :=
   ∀ rem, extractHistory t (p ++ rem) =
@@ -941,17 +929,6 @@ private theorem sim_bestCount_eq_value {enc : α ↪ List Bool} {k : ℕ} {Contr
       (simGameShape t_n D) PGame
     rwa [← Nat.cast_injective (hsum.symm.trans (Interaction.sum_acceptFrom_optimalProver hF))]
 
-private theorem evalShape_simShape (tPoly : Polynomial ℕ) (q n : ℕ) :
-    IPGame.evalShape
-        ((List.replicate q [(.verifier, tPoly + 2), (.prover, tPoly + 1)]).flatten) n =
-      simGameShape (tPoly.eval n) q := by
-  induction q with
-  | zero => rfl
-  | succ q ih =>
-    simp only [List.replicate_succ, List.flatten_cons, IPGame.evalShape_append,
-      IPGame.evalShape_cons, IPGame.evalShape_nil, Polynomial.eval_add,
-      Polynomial.eval_ofNat, Polynomial.eval_one, ih, simGameShape]
-
 private theorem two_div_three_le_iff_nat {m k : ℕ} :
     (2 : ENNReal) / 3 ≤ (2 ^ k : ENNReal)⁻¹ * m ↔ 2 * 2 ^ k ≤ 3 * m := by
   have hk : 2 ^ k ≠ 0 := (pow_pos two_pos _).ne'
@@ -1027,40 +1004,29 @@ private theorem sim_verifier_bounds {enc : α ↪ List Bool} {A : Set α}
         (Interaction.optimalProver F t_n (q (enc a).length)).init (some (F r)) ≤ 1 / 3 at hP
     rwa [Interaction.sum_acceptFrom_optimalProver hF] at hP
 
-/-- Every constant-query oracle-PPT interactive proof embeds into `IP[2 * q]`. -/
-theorem IPQueryBounded_subset_IPk (enc : α ↪ List Bool) (q : ℕ) :
-    IPQueryBounded enc q ⊆ IPk enc (2 * q) := by
-  rintro A ⟨verifier, hV, hq, hproof⟩
-  obtain ⟨k, Control, _, MUnit, tPoly, ⟨hmsg, hdec⟩, hbounds⟩ :=
-    sim_verifier_bounds (q := fun _ => q) hV hq hproof
-  refine ⟨(List.replicate q [(.verifier, tPoly + 2), (.prover, tPoly + 1)]).flatten, tPoly,
-    simMsg enc MUnit tPoly.eval, simDec enc MUnit tPoly.eval,
-    map_fst_replicate_pair _ _ q, hmsg, hdec, fun a => ?_⟩
-  simpa only [IPGame.countAt, evalShape_simShape] using hbounds a
-
 /-- Every polynomial-query oracle-PPT interactive proof embeds into `IP[2 * q(n)]` when `q` is
 computable in polynomial time. -/
-theorem IPPolyQueryBounded_subset_IPPolyRounds {enc : α ↪ List Bool} {q : ℕ → ℕ}
+private theorem IPPolyQueryBounded_subset_IPPolyRounds {enc : α ↪ List Bool} {q : ℕ → ℕ}
     (hqPoly : ComputableInPolyTime q encUnary encUnary) :
     IPPolyQueryBounded enc q ⊆ IPPolyRounds enc (fun n => 2 * q n) := by
   rintro A ⟨verifier, hV, hq, hproof⟩
   obtain ⟨k, Control, _, MUnit, tPoly, ⟨hmsg, hdec⟩, hbounds⟩ :=
     sim_verifier_bounds hV hq hproof
   have hflat : ComputableInPolyTime (fun n => simGameShape (tPoly.eval n) (q n))
-      encUnary encIPShape := by
+      encUnary encGameShape := by
     have htv : ComputableInPolyTime (fun x : ℕ × Bool => tPoly.eval x.1)
         (encPair encUnary encBool) encUnary :=
       (ComputableInPolyTime.unary_eval tPoly).comp (.fst _ _)
     have hstep : ComputableInPolyTime
         (fun x : ℕ × Bool => [(.verifier, tPoly.eval x.1 + 2), (.prover, tPoly.eval x.1 + 1)])
-        (encPair encUnary encBool) encIPShape :=
-      ((ComputableInPolyTime.const IPMove.verifier).prod (htv.unary_add' (.const 2))).cons'
-        (((ComputableInPolyTime.const IPMove.prover).prod (htv.unary_add' (.const 1))).cons'
+        (encPair encUnary encBool) encGameShape :=
+      ((ComputableInPolyTime.const GamePlayer.verifier).prod (htv.unary_add' (.const 2))).cons'
+        (((ComputableInPolyTime.const GamePlayer.prover).prod (htv.unary_add' (.const 1))).cons'
           (.const []))
     refine (ComputableInPolyTime.flatMapWithInput
       (f := fun n (_ : Bool) => [(.verifier, tPoly.eval n + 2), (.prover, tPoly.eval n + 1)])
       (ComputableInPolyTime.replicate hqPoly (.const false)) hstep).of_enc_eq fun n =>
-        congrArg encIPShape (by
+        congrArg encGameShape (by
           induction q n with
           | zero => rfl
           | succ _ ih =>
@@ -1078,7 +1044,7 @@ end SimGame
 
 section SimOracle
 
-private noncomputable def oracleStep (enc : α ↪ List Bool) (g : ℕ → List (IPMove × ℕ))
+private noncomputable def oracleStep (enc : α ↪ List Bool) (g : ℕ → GameShape)
     (msg : α × List Bool × ℕ × List Bool → List Bool)
     (ac : α × List Bool) (st : SimState) : WordOracleComp Unit SimState :=
   let n := (enc ac.1).length
@@ -1088,21 +1054,21 @@ private noncomputable def oracleStep (enc : α ↪ List Bool) (g : ℕ → List 
   (fun y => SimState.mk (st.round + 2) (st.transcript ++ m ++ BitString.listRow np 0 y)) <$>
     (List.take np <$> ProbOracleComp.query ((), m))
 
-private noncomputable def oracleVerifier (enc : α ↪ List Bool) (g : ℕ → List (IPMove × ℕ))
+private noncomputable def oracleVerifier (enc : α ↪ List Bool) (g : ℕ → GameShape)
     (ρ q : ℕ → ℕ) (msg : α × List Bool × ℕ × List Bool → List Bool)
     (dec : α × List Bool × List Bool → Bool) (a : α) : WordOracleComp Unit Bool := do
   let c ← ProbOracleComp.sample (BitString.sampleList (ρ (enc a).length))
   let st ← OracleComp.iterate (q (enc a).length) (oracleStep enc g msg (a, c)) (SimState.mk 0 [])
   pure (dec (a, c, st.transcript))
 
-private theorem isQueryBounded_oracleStep (enc : α ↪ List Bool) (g : ℕ → List (IPMove × ℕ))
+private theorem isQueryBounded_oracleStep (enc : α ↪ List Bool) (g : ℕ → GameShape)
     (msg : α × List Bool × ℕ × List Bool → List Bool) (ac : α × List Bool) (st : SimState) :
     (oracleStep enc g msg ac st).IsQueryBounded 1 := by
   unfold oracleStep ProbOracleComp.IsQueryBounded
   rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
   exact ProbOracleComp.IsQueryBounded.query _
 
-private theorem isQueryBounded_oracleVerifier (enc : α ↪ List Bool) (g : ℕ → List (IPMove × ℕ))
+private theorem isQueryBounded_oracleVerifier (enc : α ↪ List Bool) (g : ℕ → GameShape)
     (ρ q : ℕ → ℕ) (msg : α × List Bool × ℕ × List Bool → List Bool)
     (dec : α × List Bool × List Bool → Bool) (a : α) :
     (oracleVerifier enc g ρ q msg dec a).IsQueryBounded (q (enc a).length) := by
@@ -1112,9 +1078,9 @@ private theorem isQueryBounded_oracleVerifier (enc : α ↪ List Bool) (g : ℕ 
       (isQueryBounded_oracleStep enc g msg (a, c)) (q (enc a).length) (SimState.mk 0 []))
       fun _ => .pure _ 0).mono (by omega)
 
-private theorem isOraclePPTOn_oracleStep {enc : α ↪ List Bool} {g : ℕ → List (IPMove × ℕ)}
+private theorem isOraclePPTOn_oracleStep {enc : α ↪ List Bool} {g : ℕ → GameShape}
     {msg : α × List Bool × ℕ × List Bool → List Bool}
-    (hg : ComputableInPolyTime g encUnary encIPShape)
+    (hg : ComputableInPolyTime g encUnary encGameShape)
     (hmsg : ComputableInPolyTime msg (IPGame.encMsgInput enc) encBits) :
     IsOraclePPTOn (encPair (encPair enc encBits) encSimState) encSimState
       (fun arg => oracleStep enc g msg arg.1 arg.2) := by
@@ -1143,10 +1109,10 @@ private theorem isOraclePPTOn_oracleStep {enc : α ↪ List Bool} {g : ℕ → L
   exact (IsOraclePPTOn.query_take () hm hnp).map_with hy
 
 private theorem isOraclePPTOn_oracleVerifier {enc : α ↪ List Bool}
-    {g : ℕ → List (IPMove × ℕ)} {ρ q : ℕ → ℕ}
+    {g : ℕ → GameShape} {ρ q : ℕ → ℕ}
     {msg : α × List Bool × ℕ × List Bool → List Bool} {dec : α × List Bool × List Bool → Bool}
-    (hgmap : ∀ n, (g n).map Prod.fst = (alternatingMoves .arthur (2 * q n)).map AMMove.toIP)
-    (hg : ComputableInPolyTime g encUnary encIPShape)
+    (hgmap : ∀ n, (g n).map Prod.fst = GamePlayer.alternating .verifier (2 * q n))
+    (hg : ComputableInPolyTime g encUnary encGameShape)
     (hρ : ComputableInPolyTime ρ encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encUnary)
     (hmsg : ComputableInPolyTime msg (IPGame.encMsgInput enc) encBits)
@@ -1160,25 +1126,24 @@ private theorem isOraclePPTOn_oracleVerifier {enc : α ↪ List Bool}
   have hcount : ComputableInPolyTime (fun ac : α × List Bool => q (enc ac.1).length)
       encAC encUnary := hq.comp hnAC
   have hgn : ComputableInPolyTime (fun ac : α × List Bool => g (enc ac.1).length)
-      encAC encIPShape := hg.comp hnAC
+      encAC encGameShape := hg.comp hnAC
   have hbound : PolyBounded (fun ac : α × List Bool => (encAC ac).length)
       (fun ac => 4 * (encUnary (q (enc ac.1).length)).length +
-        2 * (encIPShape (g (enc ac.1).length)).length + 3) :=
+        2 * (encGameShape (g (enc ac.1).length)).length + 3) :=
     (((PolyBounded.const 4).mul hcount.polyBounded_length).add
       ((PolyBounded.const 2).mul hgn.polyBounded_length)).add (.const 3)
   have hiter := IsOraclePPTOn.iterateWith_spec (input := encAC) (stateEncoding := encSimState)
     hcount (.const (SimState.mk 0 [])) (isOraclePPTOn_oracleStep hg hmsg)
     (fun ac i st => st.round = 2 * i ∧
-      st.transcript.length = IPGame.transcriptLength ((g (enc ac.1).length).take (2 * i)))
+      st.transcript.length = GameShape.transcriptLength ((g (enc ac.1).length).take (2 * i)))
     (fun _ => ⟨rfl, rfl⟩)
     (fun ac i st hi ⟨hst1, hplen⟩ next hnext => by
       simp only [oracleStep, OracleComp.support, OracleComp.mem_supportWith_map_iff,
         ProbOracleComp.supportWith_query, Set.mem_univ, true_and] at hnext
       obtain ⟨_, _, rfl⟩ := hnext
       have hlenG : (g (enc ac.1).length).length = 2 * q (enc ac.1).length := by
-        have haltLen : ∀ m0 k, (alternatingMoves m0 k).length = k := fun m0 k => by
-          induction k generalizing m0 with | zero => rfl | succ k ih => simp [alternatingMoves, ih]
-        simpa only [List.length_map, haltLen] using congrArg List.length (hgmap (enc ac.1).length)
+        simpa only [List.length_map, GamePlayer.length_alternating] using
+          congrArg List.length (hgmap (enc ac.1).length)
       have htake : (g (enc ac.1).length).take (2 * (i + 1)) =
           (g (enc ac.1).length).take (2 * i) ++
             [(g (enc ac.1).length).getD (2 * i) (.verifier, 0),
@@ -1190,17 +1155,18 @@ private theorem isOraclePPTOn_oracleVerifier {enc : α ↪ List Bool}
           List.getD_eq_getElem?_getD, Option.toList_some, Option.getD_some,
           List.append_assoc, List.singleton_append]
       refine ⟨by dsimp only [SimState.round]; omega, ?_⟩
-      rw [htake, IPGame.transcriptLength, List.map_append, List.sum_append]
+      rw [htake, GameShape.transcriptLength, List.map_append, List.sum_append]
       simp only [hst1, List.length_append, hplen, BitString.listRow_zero, List.length_ofFn,
-        IPGame.transcriptLength, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
+        GameShape.transcriptLength, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
         add_zero, Nat.add_assoc])
     hbound
     (fun ac i st hi ⟨hj, hp⟩ => by
-      have htrB : st.transcript.length ≤ (encIPShape (g (enc ac.1).length)).length := by
+      have htrB : st.transcript.length ≤ (encGameShape (g (enc ac.1).length)).length := by
         rw [hp]
-        refine le_trans ?_ (IPGame.transcriptLength_le_length_encIPShape (g (enc ac.1).length))
+        refine le_trans ?_
+          (GameShape.transcriptLength_le_length_encGameShape (g (enc ac.1).length))
         conv_rhs => rw [← List.take_append_drop (2 * i) (g (enc ac.1).length)]
-        simp only [IPGame.transcriptLength, List.map_append, List.sum_append, Nat.le_add_right]
+        simp only [GameShape.transcriptLength, List.map_append, List.sum_append, Nat.le_add_right]
       simp only [encSimState_apply, encSimStateFields, length_encPair, encUnary_apply,
         List.length_replicate, encBits_apply]
       omega)
@@ -1223,19 +1189,19 @@ private theorem acceptProb_sample_uniformList {k : ℕ} (next : List Bool → Wo
   refine Finset.sum_congr rfl fun c _ => ?_
   simp only [tsum_ite_eq]
 
-private theorem map_fst_two_moves_destr {g' : List (IPMove × ℕ)} {m : ℕ}
-    (hgmap : g'.map Prod.fst = (alternatingMoves .arthur (2 * (m + 1))).map AMMove.toIP) :
+private theorem map_fst_two_moves_destr {g' : GameShape} {m : ℕ}
+    (hgmap : g'.map Prod.fst = GamePlayer.alternating .verifier (2 * (m + 1))) :
     ∃ nv np g'', g' = (.verifier, nv) :: (.prover, np) :: g'' ∧
-      g''.map Prod.fst = (alternatingMoves .arthur (2 * m)).map AMMove.toIP := by
+      g''.map Prod.fst = GamePlayer.alternating .verifier (2 * m) := by
   rw [show 2 * (m + 1) = 2 * m + 2 by omega] at hgmap
   change g'.map Prod.fst = [.verifier, .prover] ++
-    (alternatingMoves .arthur (2 * m)).map AMMove.toIP at hgmap
+    GamePlayer.alternating .verifier (2 * m) at hgmap
   obtain ⟨⟨v, nv⟩, g₁, rfl, hv, hg₁⟩ := List.map_eq_cons_iff.1 hgmap
   obtain ⟨⟨pr, np⟩, g'', rfl, hpr, hg''⟩ := List.map_eq_cons_iff.1 hg₁
   subst hv hpr
   exact ⟨nv, np, g'', rfl, hg''⟩
 
-private theorem execProg_acceptProb_step {enc : α ↪ List Bool} (g : ℕ → List (IPMove × ℕ))
+private theorem execProg_acceptProb_step {enc : α ↪ List Bool} (g : ℕ → GameShape)
     (msg : α × List Bool × ℕ × List Bool → List Bool) (dec : α × List Bool × List Bool → Bool)
     {ρn : ℕ} (a : α) (P : Prover Unit) (c : BitString ρn) (m j nv np : ℕ)
     (p : List Bool) (s : P.State)
@@ -1264,17 +1230,17 @@ private theorem execProg_acceptProb_step {enc : α ↪ List Bool} (g : ℕ → L
   dsimp only [Function.comp_apply, Prod.map, id_eq]
   rw [htake, bind_pure_comp]
 
-private theorem execProg_acceptProb_le {enc : α ↪ List Bool} (g : ℕ → List (IPMove × ℕ))
+private theorem execProg_acceptProb_le {enc : α ↪ List Bool} (g : ℕ → GameShape)
     (msg : α × List Bool × ℕ × List Bool → List Bool) (dec : α × List Bool × List Bool → Bool)
     {ρn : ℕ} (a : α) (P : Prover Unit) :
-    ∀ (m : ℕ) (g' : List (IPMove × ℕ)) (j : ℕ) (p : List Bool) (S : Finset (BitString ρn))
+    ∀ (m : ℕ) (g' : GameShape) (j : ℕ) (p : List Bool) (S : Finset (BitString ρn))
       (s : P.State),
-      g'.map Prod.fst = (alternatingMoves .arthur (2 * m)).map AMMove.toIP →
+      g'.map Prod.fst = GamePlayer.alternating .verifier (2 * m) →
       (∀ k d, g'.getD k d = (g (enc a).length).getD (j + k) d) →
       (∑ c ∈ S, (P.run ((fun st => dec (a, List.ofFn c, st.transcript)) <$>
           OracleComp.iterate m (oracleStep enc g msg (a, List.ofFn c)) (SimState.mk j p)) s).map
             Prod.fst true : ENNReal) ≤
-        IPGame.count g' (fun t => #(S.filter fun c =>
+        GameShape.evalNat g' (fun t => #(S.filter fun c =>
           (IPGame.agrees (fun j' p' => msg (a, List.ofFn c, j', p')) g' j p t &&
             dec (a, List.ofFn c, p ++ t)) = true)) := by
   intro m
@@ -1282,8 +1248,8 @@ private theorem execProg_acceptProb_le {enc : α ↪ List Bool} (g : ℕ → Lis
   | zero =>
     intro g' j p S s hgmap _
     obtain rfl : g' = [] := List.map_eq_nil_iff.1 hgmap
-    simp only [OracleComp.iterate_zero, Functor.map, IPGame.count_nil, IPGame.agrees, Bool.true_and,
-      Finset.card_filter, Nat.cast_sum]
+    simp only [OracleComp.iterate_zero, Functor.map, GameShape.evalNat_nil, IPGame.agrees,
+      Bool.true_and, Finset.card_filter, Nat.cast_sum]
     exact Finset.sum_le_sum fun c _ => by cases dec (a, List.ofFn c, p) <;> simp [Prover.run_pure]
   | succ m ih =>
     intro g' j p S s hgmap hget
@@ -1312,7 +1278,7 @@ private theorem execProg_acceptProb_le {enc : α ↪ List Bool} (g : ℕ → Lis
     simp_rw [hstep_rw]
     rw [← Finset.sum_fiberwise_of_maps_to (s := S) (t := univ)
       (g := fun c => BitString.ofList nv (msg (a, List.ofFn c, j, p))) fun _ _ => mem_univ _,
-      IPGame.count_verifier, Nat.cast_sum]
+      GameShape.evalNat_verifier, Nat.cast_sum]
     refine Finset.sum_le_sum fun m0 _ => ?_
     rw [← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
     have hterm : ∀ ys : List Bool × P.State,
@@ -1336,8 +1302,8 @@ private theorem execProg_acceptProb_le {enc : α ↪ List Bool} (g : ℕ → Lis
       fun ys => ?_
     refine (ih g'' (j + 2) (p ++ List.ofFn m0 ++ List.ofFn (BitString.ofList np ys.1))
       _ ys.2 hg'' hget'').trans ?_
-    rw [IPGame.count_prover]
-    exact_mod_cast le_trans (le_of_eq (IPGame.count_congr_of_length g'' fun t _ => by
+    rw [GameShape.evalNat_prover]
+    exact_mod_cast le_trans (le_of_eq (GameShape.evalNat_congr_of_length g'' fun t _ => by
       rw [Finset.filter_filter]
       refine congrArg _ (Finset.filter_congr fun c _ => ?_)
       rw [IPGame.agrees_verifier_ofFn, IPGame.agrees_prover_ofFn]
@@ -1345,7 +1311,7 @@ private theorem execProg_acceptProb_le {enc : α ↪ List Bool} (g : ℕ → Lis
         show j + 1 + 1 = j + 2 by omega]
       exact ⟨fun ⟨hm, ha, hd⟩ => ⟨⟨hm.symm, ha⟩, hd⟩,
         fun ⟨⟨hm, ha⟩, hd⟩ => ⟨hm.symm, ha, hd⟩⟩))
-      (Finset.le_sup (f := fun y0 : BitString np => IPGame.count g'' fun t =>
+      (Finset.le_sup (f := fun y0 : BitString np => GameShape.evalNat g'' fun t =>
         #(S.filter fun c =>
           (IPGame.agrees (fun j' p' => msg (a, List.ofFn c, j', p'))
             ((.verifier, nv) :: (.prover, np) :: g'') j p
@@ -1354,7 +1320,7 @@ private theorem execProg_acceptProb_le {enc : α ↪ List Bool} (g : ℕ → Lis
         (mem_univ (BitString.ofList np ys.1)))
 
 @[reducible] private noncomputable def proverOfIPGame (enc : α ↪ List Bool)
-    (g : ℕ → List (IPMove × ℕ)) (a : α) (PGame : ℕ → List Bool → List Bool) : Prover Unit where
+    (g : ℕ → GameShape) (a : α) (PGame : ℕ → List Bool → List Bool) : Prover Unit where
   State := SimState
   init := SimState.mk 0 []
   respond q st :=
@@ -1363,11 +1329,11 @@ private theorem execProg_acceptProb_le {enc : α ↪ List Bool} (g : ℕ → Lis
     PMF.pure (y, SimState.mk (st.round + 1) (st.transcript ++ q.2 ++ y))
 
 private theorem execProg_acceptProb_proverOfIPGame {enc : α ↪ List Bool}
-    (g : ℕ → List (IPMove × ℕ)) (msg : α × List Bool × ℕ × List Bool → List Bool)
+    (g : ℕ → GameShape) (msg : α × List Bool × ℕ × List Bool → List Bool)
     (dec : α × List Bool × List Bool → Bool) {ρn : ℕ} (a : α)
     (PGame : ℕ → List Bool → List Bool) (c : BitString ρn) :
-    ∀ (m : ℕ) (g' : List (IPMove × ℕ)) (i : ℕ) (p : List Bool),
-      g'.map Prod.fst = (alternatingMoves .arthur (2 * m)).map AMMove.toIP →
+    ∀ (m : ℕ) (g' : GameShape) (i : ℕ) (p : List Bool),
+      g'.map Prod.fst = GamePlayer.alternating .verifier (2 * m) →
       (∀ k d, g'.getD k d = (g (enc a).length).getD (2 * i + k) d) →
       ((proverOfIPGame enc g a PGame).run ((fun st => dec (a, List.ofFn c, st.transcript)) <$>
           OracleComp.iterate m (oracleStep enc g msg (a, List.ofFn c)) (SimState.mk (2 * i) p))
@@ -1407,7 +1373,7 @@ private theorem execProg_acceptProb_proverOfIPGame {enc : α ↪ List Bool}
 
 /-- Every dynamic `IP[2 * q(n)]` game class is simulated by an oracle-PPT verifier making at most
 `q(n)` queries when `q` is computable in polynomial time. -/
-theorem IPPolyRounds_subset_IPPolyQueryBounded {enc : α ↪ List Bool} {q : ℕ → ℕ}
+private theorem IPPolyRounds_subset_IPPolyQueryBounded {enc : α ↪ List Bool} {q : ℕ → ℕ}
     (hqPoly : ComputableInPolyTime q encUnary encUnary) :
     IPPolyRounds enc (fun n => 2 * q n) ⊆ IPPolyQueryBounded enc q := by
   rintro A ⟨g, ρ, msg, dec, hgmap, hg, hρ, hmsg, hdec, hA⟩
@@ -1455,13 +1421,19 @@ end SimOracle
 
 /-! ### Main equivalences and `IP ⊆ AM[poly]` -/
 
+/-- **Dynamic oracle-model equivalence**: for every polynomial-time query budget `q : ℕ → ℕ`,
+`IPPolyQueryBounded enc q` coincides with `IPPolyRounds enc (fun n => 2 * q n)`. -/
+theorem IPPolyQueryBounded_eq_IPPolyRounds {enc : α ↪ List Bool} {q : ℕ → ℕ}
+    (hq : ComputableInPolyTime q encUnary encUnary) :
+    IPPolyQueryBounded enc q = IPPolyRounds enc (fun n => 2 * q n) :=
+  le_antisymm (IPPolyQueryBounded_subset_IPPolyRounds hq)
+    (IPPolyRounds_subset_IPPolyQueryBounded hq)
+
 /-- **Oracle-model `IP[k]` equals `IP[2 * q]`**: oracle-PPT verifiers making at most `q` queries
 decide exactly `IPk enc (2 * q)`. -/
 theorem IPQueryBounded_eq_IPk (enc : α ↪ List Bool) (q : ℕ) :
     IPQueryBounded enc q = IPk enc (2 * q) :=
-  le_antisymm (IPQueryBounded_subset_IPk enc q)
-    ((IPk_subset_IPPolyRounds (2 * q)).trans
-      (IPPolyRounds_subset_IPPolyQueryBounded (ComputableInPolyTime.const q)))
+  (IPPolyQueryBounded_eq_IPPolyRounds (.const q)).trans (IPk_eq_IPPolyRounds (2 * q)).symm
 
 /-- **Oracle-model `IP[k]` equals `IP[2 * q + 1]`**: appending one final verifier move does not
 change the class. -/
@@ -1479,14 +1451,6 @@ theorem IPQueryBounded_zero (enc : α ↪ List Bool) :
 theorem IPQueryBounded_eq_AM (enc : α ↪ List Bool) {q : ℕ} (hq : 1 ≤ q) :
     IPQueryBounded enc q = AM enc :=
   (IPQueryBounded_eq_IPk enc q).trans (IPk_eq_AM (by omega))
-
-/-- **Dynamic oracle-model equivalence**: for every polynomial-time query budget `q : ℕ → ℕ`,
-`IPPolyQueryBounded enc q` coincides with `IPPolyRounds enc (fun n => 2 * q n)`. -/
-theorem IPPolyQueryBounded_eq_IPPolyRounds {enc : α ↪ List Bool} {q : ℕ → ℕ}
-    (hq : ComputableInPolyTime q encUnary encUnary) :
-    IPPolyQueryBounded enc q = IPPolyRounds enc (fun n => 2 * q n) :=
-  le_antisymm (IPPolyQueryBounded_subset_IPPolyRounds hq)
-    (IPPolyRounds_subset_IPPolyQueryBounded hq)
 
 /-- **Goldwasser–Sipser without round collapse for oracle verifiers**: every `q(n)`-query
 oracle-PPT interactive proof sits in `AM[2 * q(n) + 2]`. -/

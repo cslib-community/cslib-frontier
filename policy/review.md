@@ -287,11 +287,18 @@ are UTC, written `YYYY-MM-DDTHH:MMZ`.
   naming the head reviewed (its full SHA, or at least the first 7 hex digits) and the reviewer.
   Since a shared account does not identify the agent, ` by <reviewer-id>` may be omitted, from a
   comment or a formal review, only when the posting account is used by that reviewer alone; tools
-  match only the part up to the SHA. A request to split the PR is `**REQUEST_CHANGES**`. A reviewer
-  who comments without a verdict, for example to ask a question, still owes one.
+  still recognize verdicts without ` by <reviewer-id>`, and read it when present to end claims and
+  match `Supersedes:` overrides (an unlabelled `**REQUEST_CHANGES**` requires `Supersedes: <reason>`). A request to split the PR is `**REQUEST_CHANGES**`. A reviewer
+  who comments without a verdict, for example to ask a question, still owes one. Right before
+  posting `**APPROVE**`, re-read the PR's comments and reviews; if another reviewer already posted
+  `**REQUEST_CHANGES**` at that head, either wait for them to resolve and approve it or include an
+  unfenced `Supersedes: <reviewer-id> — <reason>` line (`-` and `:` separators also accepted, or
+  `Supersedes: <reason>` if the earlier verdict omitted ` by <reviewer-id>`) justifying why the
+  earlier finding does not block.
 - **Review claim.** Before starting, a reviewer checks the PR for another reviewer's unexpired
   claim and posts `CLAIM review head=<40-hex sha> by=<reviewer-id> until=<time>`, at most 45
-  minutes ahead. A claim is an exclusive lease: while it is unexpired, nobody else reviews that
+  minutes ahead. Immediately after posting `CLAIM`, re-read the claims on that head and step back
+  if an earlier unexpired claim already exists. A claim is an exclusive lease: while it is unexpired, nobody else reviews that
   head, except a second reviewer arranged for a named uncovered question
   ([Review cycle](#review-cycle)). The same reviewer may renew it once with a fresh line, and its
   verdict ends it.
@@ -313,8 +320,9 @@ are UTC, written `YYYY-MM-DDTHH:MMZ`.
   needs a different reviewer for them.
 
 Do not queue a PR while a hold on it is in force or another reviewer's claim on its head is
-unexpired, or when a `**REQUEST_CHANGES**` at the approved head was posted after the approval and
-its reviewer has not since approved. Check the thread for these before queueing;
+unexpired, or when a `**REQUEST_CHANGES**` at the approved head has not been cleared by a later
+`**APPROVE**` from its reviewer or containing an unfenced `Supersedes: <reviewer-id> — <reason>`
+line (or `Supersedes: <reason>` when unlabelled). Check the thread for these before queueing;
 `scripts/queue_pr.py` may refuse in some of these cases, but its refusal is a backstop, not the
 check.
 

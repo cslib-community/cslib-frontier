@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
 import Mathlib.Data.List.GetD
 
 /-!
@@ -164,6 +165,19 @@ theorem exists_of_sameComponent {G : Graph} (d : Dart G) (v : ℕ)
   obtain ⟨_, hw⟩ := hc.nonempty_neighborSet_right fun he => hv (congrArg Subtype.val he)
   obtain ⟨e, he, -⟩ := exists_of_adj hw
   exact ⟨e, he⟩
+
+/-- A vertex reachable from `v` and distinct from it lies in the component of some
+neighbor of `v` after deleting `v`. The neighbor is given by an actual indexed dart. -/
+theorem exists_of_reachable_away {G : Graph} {v x : ℕ} (hx : x ≠ v)
+    (h : G.toSimpleGraph.Reachable v x) :
+    ∃ (d : Dart G), d.vertex = v ∧ ∃ hd : d.reverse.vertex ≠ v,
+      (G.toSimpleGraph.induce {u | u ≠ v}).Reachable ⟨d.reverse.vertex, hd⟩ ⟨x, hx⟩ := by
+  obtain ⟨w, hw, hreach⟩ := h.exists_adj_reachable_after_delete hx
+  obtain ⟨d, hd, hend⟩ := exists_of_adj hw
+  have haway : d.reverse.vertex ≠ v := hend.symm ▸ w.property
+  have hstart : (⟨d.reverse.vertex, haway⟩ : {a : ℕ // a ≠ v}) = w :=
+    Subtype.ext hend
+  exact ⟨d, hd, haway, hstart.symm ▸ hreach⟩
 
 end Dart
 

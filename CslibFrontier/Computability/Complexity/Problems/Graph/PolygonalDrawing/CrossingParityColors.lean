@@ -308,7 +308,7 @@ theorem HasRegularContacts.exists_numericalGenusZero_of_isVertexConnected
             parity_zero o q (Ne.symm hqo), Bool.add_eq_xor, Bool.false_xor]
       rw [ho p q, hzero, ← Bool.zero_eq_false, add_zero, decide_eq_true_eq]
     symm
-    apply r.rotate_eq_of_same_incident_intervals r' a
+    apply r.rotate_eq_of_equiv_incident_intervals r' (Equiv.refl _) a (fun _ => Iff.rfl)
     intro b c hab hbc hneab hnebc hneac
     let v : {d : Dart G // d.vertex = a.vertex} := ⟨b, hab.symm⟩
     let w : {d : Dart G // d.vertex = a.vertex} := ⟨c, (hab.trans hbc).symm⟩
