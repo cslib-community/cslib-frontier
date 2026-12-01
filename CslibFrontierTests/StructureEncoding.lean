@@ -59,7 +59,7 @@ example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f : α → Point}
 example : ComputableInO (fun p : Point => Point.mk p.x p.y p.z.tail) ePoint ePoint
     (fun p => 8 * ((ePoint p).length + 1)) fun p => 8 * ((ePoint p).length + 1) := by
   refine .mono (by fun_prop) 16 (fun p => ?_) fun p => ?_ <;>
-  · simp only [ePoint_apply, length_encPair]
+  · simp only [ePoint_apply, length_encProd]
     have := ((List.tail_sublist p.z).flatMap (delimit ∘ encUnary)).length_le
     omega
 
@@ -87,7 +87,7 @@ enc_structure eDescribedPair (Desc : Type) (encDesc : Desc ↪ List Bool) :
   description : encDesc, left : encBits, right : encBits
 
 example (Desc : Type) (encDesc : Desc ↪ List Bool) (d : Desc) (u v : List Bool) :
-    eDescribedPair Desc encDesc ⟨d, u, v⟩ = encPair encDesc (encPair encBits encBits) (d, u, v) :=
+    eDescribedPair Desc encDesc ⟨d, u, v⟩ = encProd encDesc (encProd encBits encBits) (d, u, v) :=
   rfl
 
 -- Swapping the two words exercises both generated field projections and the constructor rule.
@@ -163,7 +163,7 @@ enc_structure eTaggedTable : TaggedTable n where
   tag : encBool, entries : (encPi (Index := Fin n) encNat)
 
 example (t : TaggedTable n) :
-    eTaggedTable t = encPair encBool (encPi encNat) (t.tag, t.entries) := rfl
+    eTaggedTable t = encProd encBool (encPi encNat) (t.tag, t.entries) := rfl
 
 -- A parameter-independent field still fixes the encoded input type, including at size zero.
 example : ComputableInDegree (TaggedTable.tag (n := 0)) eTaggedTable encBool 1 1 := by
@@ -266,7 +266,7 @@ example :
 enc_structure eFlat : Triple flattened toPair : ePair where
   fst : encNat, snd : encBool, w : encUnary
 
-example (t : Triple) : eFlat t = encPair encNat (encPair encBool encUnary) (t.fst, t.snd, t.w) :=
+example (t : Triple) : eFlat t = encProd encNat (encProd encBool encUnary) (t.fst, t.snd, t.w) :=
   rfl
 
 -- The constructor rule on tuples nests the constructor of the parent.
@@ -314,7 +314,7 @@ enc_structure eElement (F : Family) : Element F where
 
 example (F : Family) (x : Element F) :
     eElement F x =
-      encPair encUnary (encPair F.encDesc encBits) (x.size, x.desc, F.encode x.desc x.elt) :=
+      encProd encUnary (encProd F.encDesc encBits) (x.size, x.desc, F.encode x.desc x.elt) :=
   rfl
 
 example (F : Family) {x y : Element F} (h : eElement F x = eElement F y) : x = y :=
@@ -336,7 +336,7 @@ enc_structure eElementPair (F : Family) : ElementPair F flattened toElement : (e
   other : (F.encode desc) using (F.encode_injective desc)
 
 example (F : Family) (x : ElementPair F) :
-    eElementPair F x = encPair encUnary (encPair F.encDesc (encPair encBits encBits))
+    eElementPair F x = encProd encUnary (encProd F.encDesc (encProd encBits encBits))
       (x.size, x.desc, F.encode x.desc x.elt, F.encode x.desc x.other) :=
   rfl
 
@@ -389,7 +389,7 @@ enc_structure eElementTagged (F : Family) : ElementTagged F where
   other : (F.encode toElement.desc) using (F.encode_injective toElement.desc)
 
 example (F : Family) (x : ElementTagged F) :
-    eElementTagged F x = encPair (eElement F) encBits (x.toElement, F.encode x.desc x.other) :=
+    eElementTagged F x = encProd (eElement F) encBits (x.toElement, F.encode x.desc x.other) :=
   rfl
 
 /-- The injectivity proof may be a lambda: the command supplies its expected type. -/
@@ -413,7 +413,7 @@ enc_structure eSized (Carrier : ℕ → Type) (encode : ∀ n, Carrier n ↪ Lis
   size : encUnary, elt : (encode size) using ((encode size).injective)
 
 example (Carrier : ℕ → Type) (encode : ∀ n, Carrier n ↪ List Bool) (x : Sized Carrier) :
-    eSized Carrier encode x = encPair encUnary encBits (x.size, encode x.size x.elt) :=
+    eSized Carrier encode x = encProd encUnary encBits (x.size, encode x.size x.elt) :=
   rfl
 
 /-- A slot-local `encode` shadows the parameter, which only the word of `elt` uses. -/
@@ -444,7 +444,7 @@ enc_structure eTaggedImage (Image : Type u) (encodeImage : Image ↪ List Bool) 
   image : encodeImage using encodeImage.injective, flag : encBool
 
 example (Image : Type u) (encodeImage : Image ↪ List Bool) (x : TaggedImage Image) :
-    eTaggedImage Image encodeImage x = encPair encBits encBool (encodeImage x.image, x.flag) :=
+    eTaggedImage Image encodeImage x = encProd encBits encBool (encodeImage x.image, x.flag) :=
   rfl
 
 -- Both projections cross from the record's universe to the word/Boolean universe.

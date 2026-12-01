@@ -39,9 +39,9 @@ theorem runDensity_mixedPhase (n : ℕ) (x : List Bool)
     (H : (Fin 1 → Bool) → Fin 1 → Bool) :
     phaseFamily.runDensity n x H mixedPhase =
       (1 / 3 : ℂ) • pureState (ket (inputState (2 * n + 1 + x.length + 1)
-        (encPair encUnary encBits (n, x) ++ [false]))) +
+        (encProd encUnary encBits (n, x) ++ [false]))) +
       (2 / 3 : ℂ) • pureState (ket (inputState (2 * n + 1 + x.length + 1)
-        (encPair encUnary encBits (n, x) ++ [true]))) := by
+        (encProd encUnary encBits (n, x) ++ [true]))) := by
   rw [mixedPhase, map_add, map_smul, map_smul,
     UniformOracleCircuitFamily.runDensity_pureState,
     UniformOracleCircuitFamily.runDensity_pureState, run_phaseFamily, run_phaseFamily]
@@ -55,7 +55,7 @@ theorem runDensity_mixedPhase_diagonal (b : Bool) :
     phaseFamily.runDensity 0 [] (fun _ _ => false) mixedPhase
     (inputState 2 [false, b]) (inputState 2 [false, b]) = if b then 2 / 3 else 1 / 3 := by
   rw [runDensity_mixedPhase,
-    show encPair encUnary encBits (0, []) = [false] from rfl]
+    show encProd encUnary encBits (0, []) = [false] from rfl]
   cases b <;> norm_num [Matrix.add_apply, Matrix.smul_apply, pureState_apply, ket_apply,
     inputState, funext_iff, Fin.forall_fin_succ]
 
@@ -75,7 +75,7 @@ example (b : Bool) :
 example (n : ℕ) (x : List Bool) (H : (Fin 1 → Bool) → Fin 1 → Bool) (b : Bool) :
     phaseFamily.outputDensity n x H (pureState (phaseInput b))
       (isDensityMatrix_pureState (norm_phaseInput b)) =
-      PMF.pure (encPair encUnary encBits (n, x) ++ [b]) := by
+      PMF.pure (encProd encUnary encBits (n, x) ++ [b]) := by
   exact (phaseFamily.outputDensity_pureState n x H (phaseInput b) (norm_phaseInput b)).trans
     (output_phaseFamily n x H b)
 
@@ -108,7 +108,7 @@ abbrev emptyOracle : (Fin 0 → Bool) → Fin 0 → Bool := fun _ => Fin.elim0
 theorem run_idleFamily_ket (p n : ℕ) (x : List Bool) (z : Fin p → Bool) :
     (idleFamily p).run n x emptyOracle (ket z) =
       ket (inputState (2 * n + 1 + x.length + p)
-        (encPair encUnary encBits (n, x) ++ List.ofFn z)) := by
+        (encProd encUnary encBits (n, x) ++ List.ofFn z)) := by
   rw [UniformOracleCircuitFamily.run_apply]
   change Circuit.eval [] ((idleFamily p).initialState n x (ket z)) = _
   rw [Circuit.eval_nil, UniformOracleCircuitFamily.initialState_ket]
@@ -117,7 +117,7 @@ private theorem runMatrix_idleFamily (p n : ℕ) (x : List Bool)
     (y : Fin (2 * n + 1 + x.length + p) → Bool) (z : Fin p → Bool) :
     Matrix.toEuclideanLin.symm ((idleFamily p).run n x emptyOracle).toLinearMap y z =
       if y = inputState (2 * n + 1 + x.length + p)
-        (encPair encUnary encBits (n, x) ++ List.ofFn z) then 1 else 0 := by
+        (encProd encUnary encBits (n, x) ++ List.ofFn z) then 1 else 0 := by
   change (((idleFamily p).run n x emptyOracle) (ket z)).ofLp y = _
   rw [run_idleFamily_ket, ket_apply]
 
@@ -128,9 +128,9 @@ theorem runDensityWithReference_idle_bell_apply (n : ℕ) (x : List Bool)
     (idleFamily 1).runDensityWithReference n x emptyOracle (Fin 1 → Bool)
         (pureState (maxEntangled (Fin 1 → Bool))) (y, b) (y', c) =
       if y = inputState (2 * n + 1 + x.length + 1)
-          (encPair encUnary encBits (n, x) ++ List.ofFn b) ∧
+          (encProd encUnary encBits (n, x) ++ List.ofFn b) ∧
         y' = inputState (2 * n + 1 + x.length + 1)
-          (encPair encUnary encBits (n, x) ++ List.ofFn c)
+          (encProd encUnary encBits (n, x) ++ List.ofFn c)
       then (2 : ℂ)⁻¹ else 0 := by
   let V := Matrix.toEuclideanLin.symm ((idleFamily 1).run n x emptyOracle).toLinearMap
   have hvec : (maxEntangled (Fin 1 → Bool)).ofLp =
@@ -142,7 +142,7 @@ theorem runDensityWithReference_idle_bell_apply (n : ℕ) (x : List Bool)
         (maxEntangled (Fin 1 → Bool))).ofLp (z, b) =
       (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) *
         (if z = inputState (2 * n + 1 + x.length + 1)
-          (encPair encUnary encBits (n, x) ++ List.ofFn b) then 1 else 0) := by
+          (encProd encUnary encBits (n, x) ++ List.ofFn b) then 1 else 0) := by
     rw [Matrix.toLpLin_apply, hvec, Matrix.mulVec_smul, Matrix.kronecker_mulVec_vec,
       Matrix.one_mul, Matrix.one_mul]
     simp only [Pi.smul_apply, Matrix.vec, transpose_apply, smul_eq_mul, V]
@@ -163,9 +163,9 @@ example (n : ℕ) (x : List Bool) :
     (idleFamily 1).runDensityWithReference n x emptyOracle (Fin 1 → Bool)
       (pureState (maxEntangled (Fin 1 → Bool)))
       (inputState (2 * n + 1 + x.length + 1)
-        (encPair encUnary encBits (n, x) ++ [false]), fun _ => false)
+        (encProd encUnary encBits (n, x) ++ [false]), fun _ => false)
       (inputState (2 * n + 1 + x.length + 1)
-        (encPair encUnary encBits (n, x) ++ [true]), fun _ => true) = (2 : ℂ)⁻¹ := by
+        (encProd encUnary encBits (n, x) ++ [true]), fun _ => true) = (2 : ℂ)⁻¹ := by
   rw [runDensityWithReference_idle_bell_apply]
   simp
 
@@ -188,7 +188,7 @@ example (n : ℕ) (x : List Bool) :
 example (n : ℕ) (x : List Bool) :
     (idleFamily 0).runDensityWithReference n x emptyOracle (Fin 0 → Bool)
         (pureState (ket ((Fin.elim0 : Fin 0 → Bool), (Fin.elim0 : Fin 0 → Bool)))) =
-      pureState (ket (inputState (2 * n + 1 + x.length) (encPair encUnary encBits (n, x)),
+      pureState (ket (inputState (2 * n + 1 + x.length) (encProd encUnary encBits (n, x)),
         (Fin.elim0 : Fin 0 → Bool))) := by
   rw [UniformOracleCircuitFamily.runDensityWithReference_apply, densityConj_pureState]
   congr 1

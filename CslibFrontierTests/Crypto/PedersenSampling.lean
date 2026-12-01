@@ -104,15 +104,15 @@ example (continuation : ZMod (schnorrGroups.order d23) → ZMod (schnorrGroups.o
 /-- A complete client samples and verifies, charging the unary accuracy, exact public-key bytes
 and full message word throughout. -/
 example : IsPPTOn
-    (encPair encUnary (encPair schnorrGroups.pedersenScheme.encodeKey encBits)) encBool
+    (encProd encUnary (encProd schnorrGroups.pedersenScheme.encodeKey encBits)) encBool
     (fun p : ℕ × schnorrGroups.PedersenKey × List Bool => do
       let co ← schnorrGroups.pedersenCommitProb p.1 p.2.1 p.2.2
       return schnorrGroups.pedersenScheme.verify p.2.1 p.2.2 co.1 co.2) := by
-  let E := encPair encUnary (encPair schnorrGroups.pedersenScheme.encodeKey encBits)
-  have hp := ComputableInPolyTime.fst E (encPair encBits encBits)
-  have hco := ComputableInPolyTime.snd E (encPair encBits encBits)
+  let E := encProd encUnary (encProd schnorrGroups.pedersenScheme.encodeKey encBits)
+  have hp := ComputableInPolyTime.fst E (encProd encBits encBits)
+  have hco := ComputableInPolyTime.snd E (encProd encBits encBits)
   have hrest := (ComputableInPolyTime.snd encUnary
-    (encPair schnorrGroups.pedersenScheme.encodeKey encBits)).comp hp
+    (encProd schnorrGroups.pedersenScheme.encodeKey encBits)).comp hp
   have hk := (ComputableInPolyTime.fst schnorrGroups.pedersenScheme.encodeKey encBits).comp hrest
   have hm := (ComputableInPolyTime.snd schnorrGroups.pedersenScheme.encodeKey encBits).comp hrest
   have hv := schnorrGroups.pedersenPublicOperations.computableInPolyTime_verify
@@ -120,7 +120,7 @@ example : IsPPTOn
   exact schnorrGroups.isPPTOn_pedersenCommitProb.bind_with hv.isPPTOn
 
 /-- Native fair-coin Pedersen key generation is uniformly strict PPT in `(n, d)`. -/
-example : IsPPTOn (encPair encUnary schnorrGroups.encDesc)
+example : IsPPTOn (encProd encUnary schnorrGroups.encDesc)
     schnorrGroups.pedersenScheme.encodeKey
     (fun p : ℕ × schnorrGroups.Desc => schnorrGroups.pedersenKeyGenProb p.1 p.2) :=
   schnorrGroups.isPPTOn_pedersenKeyGenProb
@@ -181,7 +181,7 @@ example (setup : ℕ → PMF schnorrGroups.Desc)
     (by simpa only [Nat.cast_pow, Nat.cast_ofNat] using negligible_one_div_two_pow)
 
 example (A : Encryption.WordAdversary) (hA : A.IsPPT) (b : Bool) :
-    IsPPTOn (encPair encUnary schnorrGroups.encDesc) encBool
+    IsPPTOn (encProd encUnary schnorrGroups.encDesc) encBool
       (fun p : ℕ × schnorrGroups.Desc =>
         schnorrGroups.pedersenHidingProbExperiment A b p.1 p.2) :=
   schnorrGroups.isPPTOn_pedersenHidingProbExperiment hA b

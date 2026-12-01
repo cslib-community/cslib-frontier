@@ -26,9 +26,9 @@ open Turing Turing.MultiTapeTM
 -- Structure encodings reproduce the exact former tuple encodings (`rfl`).
 example (cut i : ℕ) (suffix : List Bool) (halt : Bool) :
     VirtualWord.encData ⟨cut, suffix, i⟩ =
-      encPair encNat (encPair encBits encNat) (cut, suffix, i) ∧
+      encProd encNat (encProd encBits encNat) (cut, suffix, i) ∧
     VirtualWord.encState ⟨⟨cut, suffix, i⟩, halt⟩ =
-      encPair VirtualWord.encData encBool (⟨cut, suffix, i⟩, halt) :=
+      encProd VirtualWord.encData encBool (⟨cut, suffix, i⟩, halt) :=
   ⟨rfl, rfl⟩
 
 -- Empty input: no suffix and a default read at zero.

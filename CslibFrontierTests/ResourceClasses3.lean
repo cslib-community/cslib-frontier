@@ -102,14 +102,14 @@ example : (Set.univ : Set (List Bool)) ∈ BPP encBits ∧ (∅ : Set (List Bool
 needed for Adleman's theorem. -/
 example :
     ∃ (p : Polynomial ℕ) (V : List Bool × List Bool → Bool),
-      ComputableInPolyTime V (encPair encBits encBits) encBool ∧
+      ComputableInPolyTime V (encProd encBits encBits) encBool ∧
         DecidesWithErrorExponent encBits (Polynomial.X + 1) p V Set.univ :=
   mem_BPP_iff_forall_decidesWithErrorExponent.1 (RP_subset_BPP univ_mem_RP) (Polynomial.X + 1)
 
 /-- Problems in `RP` are decided with one-sided error below `2 ^ (-(n + 1))`. -/
 example :
     ∃ (p : Polynomial ℕ) (V : List Bool × List Bool → Bool),
-      ComputableInPolyTime V (encPair encBits encBits) encBool ∧
+      ComputableInPolyTime V (encProd encBits encBits) encBool ∧
         DecidesWithOneSidedErrorExponent encBits (Polynomial.X + 1) p V Set.univ :=
   mem_RP_iff_forall_decidesWithOneSidedErrorExponent.1 univ_mem_RP (Polynomial.X + 1)
 

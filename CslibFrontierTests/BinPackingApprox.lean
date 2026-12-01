@@ -82,7 +82,7 @@ example : IsPacking 6 [1, 1, 5, 5] [[1, 5], [1, 5]] ∧ (firstFit 6 [1, 1, 5, 5]
 
 /-- `encBinPacking` preserves the former pair encoding `(items, capacity)` word-for-word. -/
 example (x : BinPackingInstance) :
-    encBinPacking x = encPair (encList encNat) encNat (x.items, x.capacity) := rfl
+    encBinPacking x = encProd (encList encNat) encNat (x.items, x.capacity) := rfl
 
 open Classical in
 /-- An exact bin-packing algorithm: a packing with the fewest bins, when one exists. It is not

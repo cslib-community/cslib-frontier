@@ -94,7 +94,7 @@ private theorem isPolyTime_consEdge {k : ℕ} {Input : Type} {input : Input ↪ 
   have hc : ComputableInPolyTime
       (fun p : (β → γ) × ((Fin k → β) → Fin k → γ) =>
         fun a : Fin (k + 1) → β => (Fin.cons (p.1 (a 0)) (p.2 (Fin.tail a)) : Fin (k + 1) → γ))
-      (encPair (encPi encG) (encPi (encPi encG))) (encPi (encPi encG)) := .of_finite _
+      (encProd (encPi encG) (encPi (encPi encG))) (encPi (encPi encG)) := .of_finite _
   exact Edge.isPolyTime_mk
     (hpair.comp ((Edge.isPolyTime_src hd).prod (Edge.isPolyTime_src he)))
     (hpair.comp ((Edge.isPolyTime_dst hd).prod (Edge.isPolyTime_dst he)))
@@ -110,7 +110,7 @@ private theorem isPolyTime_edges_pow (encG : γ ↪ List Bool) (k : ℕ) :
         (Graph.encoding (encPi encG)) (Graph.encoding (encPi encG)) := .id'
     have hinner : ComputableInPolyTime
         (fun p : Graph (β → γ) × Edge (β → γ) => (pow k p.1).edges.map (consEdge p.2))
-        (encPair (Graph.encoding (encPi encG)) (Edge.encoding (encPi encG)))
+        (encProd (Graph.encoding (encPi encG)) (Edge.encoding (encPi encG)))
         (encList (Edge.encoding (encPi (encPi encG)))) :=
       ComputableInPolyTime.mapWithInput (f := fun p e => consEdge p.2 e)
         (ih.comp (.fst _ _))
@@ -202,13 +202,13 @@ perfect completeness, `128^{2k}` left labels (`k`-tuples of pairs of symbols of 
 astronomically large constants [Holenstein2009]. -/
 theorem GapLabelCover_npHard_pow {k : ℕ} (hk : 0 < k) :
     PromiseProblem.NPHard
-      (Graph.encoding (encPi (encPi (encPair encBool (encPi encBool)))))
+      (Graph.encoding (encPi (encPi (encProd encBool (encPi encBool)))))
       (GapLabelCover (Fin k → (Bool × (Fin 6 → Bool)) × (Bool × (Fin 6 → Bool)))
         (Fin k → Bool × (Fin 6 → Bool)) 1
         ((1 - 1 / (6000 * 2 ^ 186)) ^ ((k : ℝ) / 21))) := by
   have hred := polyTimeReducible_GapTwoCSP_GapLabelCover_pow
     (false, fun _ : Fin 6 => false) (true, fun _ : Fin 6 => false) (by decide)
-    (encPair encBool (encPi encBool)) (ε := 1 / 2 ^ 61) (by positivity) (by norm_num) hk
+    (encProd encBool (encPi encBool)) (ε := 1 / 2 ^ 61) (by positivity) (by norm_num) hk
   have hcard : Real.logb 2 (Fintype.card ((Bool × (Fin 6 → Bool)) × (Bool × (Fin 6 → Bool))) *
       Fintype.card (Bool × (Fin 6 → Bool))) = 21 := by
     rw [show (Fintype.card ((Bool × (Fin 6 → Bool)) × (Bool × (Fin 6 → Bool))) *
@@ -226,7 +226,7 @@ NP-hard at completeness `1` and soundness `δ`. The number `k` depends on `δ`: 
 with `n ≥ 1` and `(1 - 2⁻¹⁸⁶ / 6000)^n ≤ δ` works, so `k` is astronomically large. -/
 theorem exists_GapLabelCover_npHard {δ : ℝ} (hδ : 0 < δ) (hδ1 : δ < 1) :
     ∃ k : ℕ, 0 < k ∧ PromiseProblem.NPHard
-      (Graph.encoding (encPi (encPi (encPair encBool (encPi encBool)))))
+      (Graph.encoding (encPi (encPi (encProd encBool (encPi encBool)))))
       (GapLabelCover (Fin k → (Bool × (Fin 6 → Bool)) × (Bool × (Fin 6 → Bool)))
         (Fin k → Bool × (Fin 6 → Bool)) 1 δ) := by
   set c : ℝ := 1 - 1 / (6000 * 2 ^ 186) with hc

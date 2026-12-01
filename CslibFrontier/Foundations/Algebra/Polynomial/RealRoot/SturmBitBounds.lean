@@ -11,11 +11,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BitBounds
 
 import CslibFrontier.Foundations.Data.Rat.Basic
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
 import Mathlib.Data.List.GetD
 import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.Matrix.Adjugate
-import Mathlib.LinearAlgebra.Matrix.AbsoluteValue
 
 /-!
 # Polynomial Coefficient Bit Bounds and Frontier Size Bounds for Rational Sturm Sequences
@@ -26,9 +25,9 @@ denominators to `(F₀, F₁) ∈ ℤ[X]²` and normalizing the `i`-th extended 
 `U_i F₀ + V_i F₁ = E_i` by the leading coefficient `c_i = E_i.leadingCoeff` characterizes the
 normalized Bézout pair `(Ũ_i, Ṽ_i)` as the unique solution of an integer Sylvester linear system of
 width `N ≤ 2 * cs.length`. Extracting a nonsingular `N × N` minor
-(`Matrix.exists_submatrix_det_ne_zero`), solving by Cramer's rule (`Matrix.adjugate_mul`), and
-bounding integer determinants by the Leibniz-expansion bound (`Matrix.det_le`) bounds every
-coefficient of `Ũ_i`, `Ṽ_i`, and `Ẽ_i`, while the recurrence
+(`Matrix.exists_submatrix_det_ne_zero`), solving by Cramer's rule
+(`Matrix.map_cramer_eq_det_smul`), and bounding integer determinants by the Leibniz-expansion
+bound (`Matrix.det_le`) bounds every coefficient of `Ũ_i`, `Ṽ_i`, and `Ẽ_i`, while the recurrence
 `c_i = c_{i-2} * (Ṽ_{i-1}.leadingCoeff / Ṽ_i.leadingCoeff)` telescopes the leading coefficients
 across at most `cs.length` steps.
 
@@ -89,77 +88,53 @@ private theorem rat_mul_div_num_den_le {q u v : ℚ} {K M : ℕ} (hv : v ≠ 0)
   exact ⟨hn.trans (Nat.mul_le_mul (Nat.mul_le_mul hq.1 hu.1) hvB.2),
     hd'.trans (Nat.mul_le_mul (Nat.mul_le_mul hq.2 hu.2) hvB.1)⟩
 
-private theorem int_det_natAbs_le {N H : ℕ} (K : Matrix (Fin N) (Fin N) ℤ)
-    (hK : ∀ i j, Int.natAbs (K i j) ≤ H) :
-    Int.natAbs K.det ≤ (N * H) ^ N := by
+private theorem int_det_natAbs_le {ι : Type*} [Fintype ι] [DecidableEq ι] {H : ℕ}
+    (K : Matrix ι ι ℤ) (hK : ∀ i j, Int.natAbs (K i j) ≤ H) :
+    Int.natAbs K.det ≤ (Fintype.card ι * H) ^ Fintype.card ι := by
   have h := Matrix.det_le (abv := AbsoluteValue.abs) (x := (H : ℤ)) fun i j => by
     simpa only [AbsoluteValue.abs_apply, Int.abs_eq_natAbs, Nat.cast_le] using hK i j
-  simp only [AbsoluteValue.abs_apply, Int.abs_eq_natAbs, Fintype.card_fin, nsmul_eq_mul] at h
-  calc K.det.natAbs ≤ N.factorial * H ^ N := by exact_mod_cast h
-    _ ≤ N ^ N * H ^ N := by gcongr; exact Nat.factorial_le_pow N
-    _ = (N * H) ^ N := (mul_pow _ _ _).symm
+  simp only [AbsoluteValue.abs_apply, Int.abs_eq_natAbs, nsmul_eq_mul] at h
+  calc K.det.natAbs ≤ (Fintype.card ι).factorial * H ^ Fintype.card ι := by exact_mod_cast h
+    _ ≤ _ := by rw [mul_pow]; gcongr; exact Nat.factorial_le_pow _
 
-private theorem exists_cramer_rep_of_inj_mulVec {R N H : ℕ}
-    (S : Matrix (Fin R) (Fin N) ℤ) (rhs : Fin R → ℤ)
+/-- An injective integer system `S *ᵥ x = rhs` (over `ℚ`) with entries bounded by `H` has its
+solution written as `nums / d` with `d ≠ 0` and `|d|, |nums j| ≤ (N * H) ^ N`, `N` the number of
+unknowns: Cramer's rule on a nonsingular square minor. -/
+private theorem exists_cramer_rep_of_inj_mulVec {R H : ℕ} {ι : Type*} [Fintype ι]
+    (S : Matrix (Fin R) ι ℤ) (rhs : Fin R → ℤ)
     (hS : ∀ r j, Int.natAbs (S r j) ≤ H) (hrhs : ∀ r, Int.natAbs (rhs r) ≤ H)
-    (x : Fin N → ℚ) (hx : (S.map (algebraMap ℤ ℚ)) *ᵥ x = (algebraMap ℤ ℚ) ∘ rhs)
-    (hinj : ∀ z : Fin N → ℚ, (S.map (algebraMap ℤ ℚ)) *ᵥ z = 0 → z = 0) :
-    ∃ (d : ℤ) (nums : Fin N → ℤ),
-      d ≠ 0 ∧ Int.natAbs d ≤ (N * H) ^ N ∧
-      (∀ j, Int.natAbs (nums j) ≤ (N * H) ^ N) ∧
+    (x : ι → ℚ) (hx : (S.map (algebraMap ℤ ℚ)) *ᵥ x = (algebraMap ℤ ℚ) ∘ rhs)
+    (hinj : ∀ z : ι → ℚ, (S.map (algebraMap ℤ ℚ)) *ᵥ z = 0 → z = 0) :
+    ∃ (d : ℤ) (nums : ι → ℤ),
+      d ≠ 0 ∧ Int.natAbs d ≤ (Fintype.card ι * H) ^ Fintype.card ι ∧
+      (∀ j, Int.natAbs (nums j) ≤ (Fintype.card ι * H) ^ Fintype.card ι) ∧
       (∀ j, x j = (nums j : ℚ) / (d : ℚ)) := by
-  let SQ : Matrix (Fin R) (Fin N) ℚ := S.map (algebraMap ℤ ℚ)
-  have hker : LinearMap.ker SQ.mulVecLin = ⊥ := LinearMap.ker_eq_bot'.2 hinj
-  have hrank : SQ.rank = N := by
+  classical
+  let SQ : Matrix (Fin R) ι ℚ := S.map (algebraMap ℤ ℚ)
+  have hrank : SQ.rank = Fintype.card ι := by
     have hf := SQ.mulVecLin.finrank_range_add_finrank_ker
-    rwa [hker, finrank_bot, add_zero, Module.finrank_fintype_fun_eq_card,
-      Fintype.card_fin, Matrix.finrank_range_mulVecLin] at hf
-  obtain ⟨r0, c0, _, hc0, hdet0⟩ := Matrix.exists_submatrix_det_ne_zero SQ
-  let e : Fin N ≃ Fin SQ.rank := finCongr hrank.symm
-  let r : Fin N → Fin R := r0 ∘ e
-  let c : Fin N → Fin N := c0 ∘ e
-  have hc_inj : Function.Injective c := hc0.comp e.injective
-  let ec : Fin N ≃ Fin N := Equiv.ofBijective c (Finite.injective_iff_bijective.mp hc_inj)
-  let M : Matrix (Fin N) (Fin N) ℤ := S.submatrix r id
-  let MQ : Matrix (Fin N) (Fin N) ℚ := SQ.submatrix r id
-  have hMQ_sub : MQ.submatrix id ec = (SQ.submatrix r0 c0).submatrix e e := rfl
-  have hMQ_ec_det : (MQ.submatrix id ec).det ≠ 0 := by
-    rw [hMQ_sub, Matrix.det_submatrix_equiv_self e]; exact hdet0
-  have hMQ_det : MQ.det ≠ 0 := fun hzero => hMQ_ec_det <| by
-    rw [Matrix.det_permute' ec MQ, hzero, mul_zero]
-  have hM_map : M.map (algebraMap ℤ ℚ) = MQ := rfl
-  have hd0 : M.det ≠ 0 := fun h0 => hMQ_det <| by
-    rw [← hM_map, show M.map (algebraMap ℤ ℚ) = (algebraMap ℤ ℚ).mapMatrix M from rfl,
-      ← RingHom.map_det (algebraMap ℤ ℚ) M, h0, map_zero]
-  let bSub : Fin N → ℤ := rhs ∘ r
-  have hMx : MQ *ᵥ x = (algebraMap ℤ ℚ) ∘ bSub := by
-    ext i
-    simpa only [MQ, submatrix_apply, id_eq, mulVec, dotProduct, Function.comp_apply, bSub] using
-      congrFun hx (r i)
-  let nums : Fin N → ℤ := M.cramer bSub
-  have hM_bound : ∀ i j, Int.natAbs (M i j) ≤ H := fun i j => hS (r i) j
-  refine ⟨M.det, nums, hd0, int_det_natAbs_le M hM_bound, ?_, ?_⟩
-  · intro j
-    rw [show nums j = (M.updateCol j bSub).det from Matrix.cramer_apply M bSub j]
-    refine int_det_natAbs_le (M.updateCol j bSub) fun i k => ?_
-    by_cases hkj : k = j
-    · subst hkj; rw [updateCol_self]; exact hrhs (r i)
-    · rw [updateCol_ne hkj]; exact hM_bound i k
-  · intro j
-    have hadj : (M.adjugate.map (algebraMap ℤ ℚ)) *ᵥ (MQ *ᵥ x) =
-        (M.adjugate.map (algebraMap ℤ ℚ)) *ᵥ ((algebraMap ℤ ℚ) ∘ bSub) :=
-      congrArg ((M.adjugate.map (algebraMap ℤ ℚ)) *ᵥ ·) hMx
-    rw [← hM_map, mulVec_mulVec, ← Matrix.map_mul, Matrix.adjugate_mul] at hadj
-    have hj := congrFun hadj j
-    have hrhs_j : ((M.adjugate.map (algebraMap ℤ ℚ)) *ᵥ ((algebraMap ℤ ℚ) ∘ bSub)) j =
-        (nums j : ℚ) := by
-      rw [← (algebraMap ℤ ℚ).map_mulVec M.adjugate bSub, ← Matrix.cramer_eq_adjugate_mulVec M bSub,
-        eq_intCast]
-    have hsmul : (((M.det • (1 : Matrix (Fin N) (Fin N) ℤ)).map (algebraMap ℤ ℚ)) *ᵥ x) j =
-        (M.det : ℚ) * x j := by
-      simp [Matrix.map_intCast (f := fun x : ℤ => (x : ℚ)) Int.cast_zero, mulVec_diagonal]
-    rw [hsmul, hrhs_j] at hj
-    exact (eq_div_iff (Int.cast_ne_zero.mpr hd0)).mpr (by rw [mul_comm]; exact hj)
+    rwa [LinearMap.ker_eq_bot'.2 hinj, finrank_bot, add_zero, Module.finrank_fintype_fun_eq_card,
+      Matrix.finrank_range_mulVecLin] at hf
+  obtain ⟨r0, c0, -, hc0, hdet0⟩ := Matrix.exists_submatrix_det_ne_zero SQ
+  let e : Fin SQ.rank ≃ ι := Equiv.ofBijective c0
+    ((Fintype.bijective_iff_injective_and_card c0).2 ⟨hc0, by rw [Fintype.card_fin, hrank]⟩)
+  let M : Matrix ι ι ℤ := S.submatrix (r0 ∘ e.symm) id
+  have hM : ∀ i j, Int.natAbs (M i j) ≤ H := fun i j => hS _ j
+  have hd0 : M.det ≠ 0 := fun h0 => hdet0 <| by
+    have hsub : SQ.submatrix r0 c0 = (M.map (algebraMap ℤ ℚ)).submatrix e e := by
+      ext i j; simp [SQ, M, e]
+    rw [hsub, det_submatrix_equiv_self, ← RingHom.mapMatrix_apply, ← RingHom.map_det, h0,
+      map_zero]
+  have hcr := map_cramer_eq_det_smul (algebraMap ℤ ℚ) (A := M) (b := rhs ∘ r0 ∘ e.symm)
+    (y := x) (funext fun i => congrFun hx (r0 (e.symm i)))
+  refine ⟨M.det, M.cramer (rhs ∘ r0 ∘ e.symm), hd0, int_det_natAbs_le M hM, fun j => ?_,
+    fun j => ?_⟩
+  · rw [cramer_apply]
+    exact int_det_natAbs_le _ fun i k => by
+      rw [updateCol_apply]; split_ifs; exacts [hrhs _, hM i k]
+  · have hj := congrFun hcr j
+    simp only [Pi.smul_apply, smul_eq_mul, eq_intCast] at hj
+    rw [hj, mul_div_cancel_left₀ _ (Int.cast_ne_zero.mpr hd0)]
 
 /-! ### Part 2: Extended signed Sturm sequence and degree/Bézout invariants -/
 
@@ -435,36 +410,22 @@ private theorem coeff_polyFromFin {R : Type*} [CommSemiring R] {k : ℕ} (w : Fi
   · refine Finset.sum_eq_zero fun a _ => ?_
     rw [coeff_C_mul, coeff_X_pow, ite_eq_right fun (h : m = a.val) => hm (h ▸ a.isLt), mul_zero]
 
+private theorem natDegree_polyFromFin_le {R : Type*} [CommSemiring R] {k : ℕ} (w : Fin k → R) :
+    (polyFromFin w).natDegree ≤ k - 1 :=
+  natDegree_le_iff_coeff_eq_zero.2 fun m hm => by rw [coeff_polyFromFin, dite_eq_right (by omega)]
+
+private theorem eq_zero_of_polyFromFin_eq_zero {R : Type*} [CommSemiring R] {k : ℕ}
+    {w : Fin k → R} (h : polyFromFin w = 0) : w = 0 :=
+  funext fun a => by simpa [coeff_polyFromFin] using congrArg (fun p => p.coeff a) h
+
 private theorem polyFromFin_eq_of_natDegree_lt {R : Type*} [CommSemiring R] {k : ℕ} (p : R[X])
-    (hp : p = 0 ∨ p.natDegree < k) :
+    (hp : p.natDegree < k) :
     polyFromFin (fun a : Fin k => p.coeff a.val) = p := by
   ext m
   rw [coeff_polyFromFin]
-  by_cases hm : m < k
-  · rw [dite_eq_left hm]
-  · rw [dite_eq_right hm]
-    rcases hp with rfl | hdeg
-    · simp only [coeff_zero]
-    · exact (coeff_eq_zero_of_natDegree_lt (by omega)).symm
-
-private theorem coeff_polyFromFin_mul {R : Type*} [CommSemiring R] {k : ℕ} (w : Fin k → R)
-    (P : R[X]) (m : ℕ) :
-    (polyFromFin w * P).coeff m =
-      ∑ a : Fin k, w a * (if a.val ≤ m then P.coeff (m - a.val) else 0) := by
-  rw [polyFromFin, Finset.sum_mul, Polynomial.finsetSum_coeff]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  rw [mul_assoc, coeff_C_mul, mul_comm (X ^ a.val) P, coeff_mul_X_pow']
-
-private theorem coeff_polyFromFin_mul_eq_zero_of_gt {R : Type*} [CommSemiring R] {k : ℕ}
-    (w : Fin k → R) (P : R[X]) {D m : ℕ} (hP : P = 0 ∨ P.natDegree ≤ D) (hm : k + D ≤ m) :
-    (polyFromFin w * P).coeff m = 0 := by
-  rw [coeff_polyFromFin_mul]
-  refine Finset.sum_eq_zero fun a _ => ?_
-  split_ifs with ha
-  · rcases hP with rfl | hdeg
-    · simp only [coeff_zero, mul_zero]
-    · rw [coeff_eq_zero_of_natDegree_lt (by omega), mul_zero]
-  · simp only [mul_zero]
+  split_ifs with hm
+  · rfl
+  · exact (coeff_eq_zero_of_natDegree_lt (by omega)).symm
 
 private theorem normalized_bezoutSturm_cramer {F₀ F₁ : ℤ[X]} {H : ℕ} (hH : 1 ≤ H)
     (hF₀ : ∀ m, Int.natAbs (F₀.coeff m) ≤ H) (hF₁ : ∀ m, Int.natAbs (F₁.coeff m) ≤ H)
@@ -486,226 +447,134 @@ private theorem normalized_bezoutSturm_cramer {F₀ F₁ : ℤ[X]} {H : ℕ} (hH
       (∀ r, Int.natAbs (EInt.coeff r) ≤ 2 * n * M * H) ∧
       (∀ r, (C ci⁻¹ * ti.1).coeff r = (EInt.coeff r : ℚ) / (dDet : ℚ)) := by
   dsimp only
-  let FQ₀ := F₀.map (algebraMap ℤ ℚ)
-  let FQ₁ := F₁.map (algebraMap ℤ ℚ)
-  let ti := bezoutSturm FQ₀ FQ₁ i
-  let ti1 := bezoutSturm FQ₀ FQ₁ (i - 1)
-  let d₀ := FQ₀.natDegree
-  let d₁ := FQ₁.natDegree
-  have hd10' : d₁ < d₀ := hd10
-  let d := ti.1.natDegree
-  let δ := ti1.1.natDegree
-  have hti0 : ti.1 ≠ 0 := hpos i hik
-  have hci0 : ti.1.leadingCoeff ≠ 0 := leadingCoeff_ne_zero.mpr hti0
-  have hd_lt_δ : d < δ := bezoutSturm_natDegree_lt hd10 hpos i (by omega) hik
-  have hδ_le_d1 : δ ≤ d₁ := bezoutSturm_natDegree_le_d1 hd10 hpos (i - 1) (by omega) (by omega)
-  obtain ⟨hu0, hu_deg, hv0, hv_deg, _⟩ := bezoutSturm_uv_props hd10 hpos i hi2 hik
-  change ti.2.1 ≠ 0 at hu0
-  change ti.2.1.natDegree = d₁ - δ at hu_deg
-  change ti.2.2 ≠ 0 at hv0
-  change ti.2.2.natDegree = d₀ - δ at hv_deg
-  obtain ⟨_, hbez_cur, hdet_prev⟩ := bezoutSturm_rel FQ₀ FQ₁ (i - 1)
-  rw [show i - 1 + 1 = i by omega] at hbez_cur hdet_prev
-  change ti.2.1 * FQ₀ + ti.2.2 * FQ₁ = ti.1 at hbez_cur
-  change ti1.2.1 * ti.2.2 - ti.2.1 * ti1.2.2 = 1 at hdet_prev
-  let nu := d₁ - δ + 1
-  let nv := d₀ - δ + 1
-  let N := nu + nv
-  let Dtop := d₀ + d₁ - δ
-  let R := Dtop - d + 1
-  let S : Matrix (Fin R) (Fin N) ℤ := fun r =>
-    Fin.addCases
-      (fun a : Fin nu => if a.val ≤ d + r.val then F₀.coeff (d + r.val - a.val) else 0)
-      (fun b : Fin nv => if b.val ≤ d + r.val then F₁.coeff (d + r.val - b.val) else 0)
-  let rhs : Fin R → ℤ := fun r => if r.val = 0 then 1 else 0
-  have hS_bound : ∀ r j, Int.natAbs (S r j) ≤ H := fun r j => by
-    refine Fin.addCases (fun a => ?_) (fun b => ?_) j <;>
-      simp only [S, Fin.addCases_left, Fin.addCases_right] <;> split_ifs <;> simp [hF₀, hF₁]
-  have hrhs_bound : ∀ r, Int.natAbs (rhs r) ≤ H := fun r => by dsimp only [rhs]; split_ifs <;> omega
-  have hmulVec_eq : ∀ (z : Fin N → ℚ) (r : Fin R),
-      ((S.map (algebraMap ℤ ℚ)) *ᵥ z) r =
-        (polyFromFin (fun a : Fin nu => z (Fin.castAdd nv a)) * FQ₀ +
-          polyFromFin (fun b : Fin nv => z (Fin.natAdd nu b)) * FQ₁).coeff (d + r.val) := by
-    intro z r
-    rw [coeff_add, coeff_polyFromFin_mul, coeff_polyFromFin_mul]
-    change ∑ j : Fin (nu + nv), ((S.map (algebraMap ℤ ℚ)) r j) * z j = _
-    rw [Fin.sum_univ_add]
-    congr 1 <;> refine Finset.sum_congr rfl fun a _ => ?_
-    · change algebraMap ℤ ℚ (S r (Fin.castAdd nv a)) * z (Fin.castAdd nv a) = _
-      dsimp only [S, FQ₀]; rw [Fin.addCases_left]
-      split_ifs <;> simp only [coeff_map, mul_comm, map_zero, zero_mul]
-    · change algebraMap ℤ ℚ (S r (Fin.natAdd nu a)) * z (Fin.natAdd nu a) = _
-      dsimp only [S, FQ₁]; rw [Fin.addCases_right]
-      split_ifs <;> simp only [coeff_map, mul_comm, map_zero, zero_mul]
+  obtain ⟨hu0, hu_deg, hv0, hv_deg, -⟩ := bezoutSturm_uv_props hd10 hpos i hi2 hik
+  obtain ⟨-, hbez, hdet_prev⟩ :=
+    bezoutSturm_rel (F₀.map (algebraMap ℤ ℚ)) (F₁.map (algebraMap ℤ ℚ)) (i - 1)
+  rw [show i - 1 + 1 = i by omega] at hbez hdet_prev
+  have hd_lt_δ := bezoutSturm_natDegree_lt hd10 hpos i (by omega) hik
+  have hδ_le_d1 := bezoutSturm_natDegree_le_d1 hd10 hpos (i - 1) (by omega) (by omega)
+  have hci0 := leadingCoeff_ne_zero.mpr (hpos i hik)
+  set FQ₀ := F₀.map (algebraMap ℤ ℚ) with hFQ₀
+  set FQ₁ := F₁.map (algebraMap ℤ ℚ) with hFQ₁
+  set ti := bezoutSturm FQ₀ FQ₁ i
+  set ti1 := bezoutSturm FQ₀ FQ₁ (i - 1)
+  set d₀ := FQ₀.natDegree
+  set d₁ := FQ₁.natDegree
+  set d := ti.1.natDegree
+  set δ := ti1.1.natDegree
+  set M := (2 * (d₀ + 1) * H) ^ (2 * (d₀ + 1))
+  -- Unknowns: the coefficients of `Ũ` (`deg < nu`) and `Ṽ` (`deg < nv`); column `inl a` holds
+  -- the coefficients of `X ^ a * F₀`, column `inr b` those of `X ^ b * F₁`.
+  obtain ⟨nu, hnu⟩ : ∃ nu, nu = d₁ - δ + 1 := ⟨_, rfl⟩
+  obtain ⟨nv, hnv⟩ : ∃ nv, nv = d₀ - δ + 1 := ⟨_, rfl⟩
+  let B : Fin nu ⊕ Fin nv → ℤ[X] :=
+    Sum.elim (fun a => X ^ (a : ℕ) * F₀) (fun b => X ^ (b : ℕ) * F₁)
+  have hB : ∀ j m, Int.natAbs ((B j).coeff m) ≤ H := by
+    rintro (a | b) m <;> simp only [B, Sum.elim_inl, Sum.elim_inr, coeff_X_pow_mul'] <;>
+      split_ifs <;> simp [hF₀, hF₁]
+  have hcomb : ∀ (z : Fin nu ⊕ Fin nv → ℚ) m, ∑ j, algebraMap ℤ ℚ ((B j).coeff m) * z j =
+      (polyFromFin (z ∘ Sum.inl) * FQ₀ + polyFromFin (z ∘ Sum.inr) * FQ₁).coeff m := by
+    intro z m
+    simp only [Fintype.sum_sum_type, polyFromFin, Finset.sum_mul, coeff_add, finsetSum_coeff,
+      mul_assoc, coeff_C_mul, ← coeff_map, B, Sum.elim_inl, Sum.elim_inr, Function.comp_apply,
+      Polynomial.map_mul, Polynomial.map_pow, map_X, ← hFQ₀, ← hFQ₁, mul_comm (z _)]
+  -- Rows: coefficients `d, …, d₀ + d₁ - δ` of `u F₀ + v F₁`, which must be `1, 0, …, 0`.
+  let S : Matrix (Fin (d₀ + d₁ - δ - d + 1)) (Fin nu ⊕ Fin nv) ℤ := fun r j => (B j).coeff (d + r)
+  let rhs : Fin (d₀ + d₁ - δ - d + 1) → ℤ := fun r => if r.val = 0 then 1 else 0
+  have hrhs : ∀ r, Int.natAbs (rhs r) ≤ H := fun r => by dsimp only [rhs]; split_ifs <;> omega
+  -- The normalized Bézout pair solves the system.
   let uTilde : ℚ[X] := C ti.1.leadingCoeff⁻¹ * ti.2.1
   let vTilde : ℚ[X] := C ti.1.leadingCoeff⁻¹ * ti.2.2
   let eTilde : ℚ[X] := C ti.1.leadingCoeff⁻¹ * ti.1
-  have huT_deg : uTilde.natDegree < nu := by
-    dsimp only [uTilde, nu]; rw [natDegree_C_mul (inv_ne_zero hci0), hu_deg]; omega
-  have hvT_deg : vTilde.natDegree < nv := by
-    dsimp only [vTilde, nv]; rw [natDegree_C_mul (inv_ne_zero hci0), hv_deg]; omega
-  let xSol : Fin N → ℚ :=
-    Fin.addCases (fun a : Fin nu => uTilde.coeff a.val) (fun b : Fin nv => vTilde.coeff b.val)
-  have hxSol_u : polyFromFin (fun a : Fin nu => xSol (Fin.castAdd nv a)) = uTilde := by
-    simp only [xSol, Fin.addCases_left]
-    exact polyFromFin_eq_of_natDegree_lt uTilde (Or.inr huT_deg)
-  have hxSol_v : polyFromFin (fun b : Fin nv => xSol (Fin.natAdd nu b)) = vTilde := by
-    simp only [xSol, Fin.addCases_right]
-    exact polyFromFin_eq_of_natDegree_lt vTilde (Or.inr hvT_deg)
-  have heT_bez : uTilde * FQ₀ + vTilde * FQ₁ = eTilde := by
-    dsimp only [uTilde, vTilde, eTilde]
-    linear_combination C ti.1.leadingCoeff⁻¹ * hbez_cur
+  let xSol : Fin nu ⊕ Fin nv → ℚ :=
+    Sum.elim (fun a => uTilde.coeff a) (fun b => vTilde.coeff b)
+  have hxSol : polyFromFin (xSol ∘ Sum.inl) * FQ₀ + polyFromFin (xSol ∘ Sum.inr) * FQ₁ =
+      eTilde := by
+    rw [show polyFromFin (xSol ∘ Sum.inl) = uTilde from polyFromFin_eq_of_natDegree_lt _ <| by
+        rw [natDegree_C_mul (inv_ne_zero hci0), hu_deg]; omega,
+      show polyFromFin (xSol ∘ Sum.inr) = vTilde from polyFromFin_eq_of_natDegree_lt _ <| by
+        rw [natDegree_C_mul (inv_ne_zero hci0), hv_deg]; omega]
+    linear_combination C ti.1.leadingCoeff⁻¹ * hbez
   have hxSol_sys : (S.map (algebraMap ℤ ℚ)) *ᵥ xSol = (algebraMap ℤ ℚ) ∘ rhs := by
     ext r
-    rw [hmulVec_eq, hxSol_u, hxSol_v, heT_bez, Function.comp_apply]
+    refine (hcomb xSol (d + r)).trans ?_
+    rw [hxSol, coeff_C_mul, Function.comp_apply]
     by_cases hr0 : r.val = 0
-    · simp only [rhs, hr0, ↓reduceIte, map_one, add_zero, eTilde, coeff_C_mul]
-      change ti.1.leadingCoeff⁻¹ * ti.1.coeff ti.1.natDegree = 1
-      rw [← leadingCoeff, inv_mul_cancel₀ hci0]
-    · simp only [rhs, hr0, ↓reduceIte, map_zero]
-      have heT_nat : eTilde.natDegree = d := natDegree_C_mul (inv_ne_zero hci0)
-      exact coeff_eq_zero_of_natDegree_lt (by omega)
-  have hinj : ∀ z : Fin N → ℚ, (S.map (algebraMap ℤ ℚ)) *ᵥ z = 0 → z = 0 := by
+    · simp only [rhs, hr0, ↓reduceIte, map_one, add_zero, d, coeff_natDegree,
+        inv_mul_cancel₀ hci0]
+    · simp only [rhs, hr0, ↓reduceIte, map_zero, coeff_eq_zero_of_natDegree_lt
+        (show d < d + r by omega), mul_zero]
+  -- Uniqueness: `u F₀ + v F₁` of degree `< d` with `deg u < nu`, `deg v < nv` forces `u = v = 0`.
+  have hinj : ∀ z, (S.map (algebraMap ℤ ℚ)) *ᵥ z = 0 → z = 0 := by
     intro z hz
-    let u := polyFromFin (fun a : Fin nu => z (Fin.castAdd nv a))
-    let v := polyFromFin (fun b : Fin nv => z (Fin.natAdd nu b))
-    let W := u * FQ₀ + v * FQ₁
-    have hW_coeff_zero : ∀ m, d ≤ m → W.coeff m = 0 := fun m hm => by
-      by_cases hmD : m ≤ Dtop
-      · have hr_lt : m - d < R := by dsimp only [R, Dtop] at *; omega
-        have hzr := congrFun hz ⟨m - d, hr_lt⟩
-        rw [Pi.zero_apply, hmulVec_eq] at hzr
-        simpa only [show d + (m - d) = m by omega] using hzr
-      · dsimp only [W]
-        rw [coeff_add,
-          coeff_polyFromFin_mul_eq_zero_of_gt (D := d₀) _ FQ₀ (Or.inr le_rfl)
-            (by dsimp only [nu, Dtop] at *; omega),
-          coeff_polyFromFin_mul_eq_zero_of_gt (D := d₁) _ FQ₁ (Or.inr le_rfl)
-            (by dsimp only [nv, Dtop] at *; omega),
-          add_zero]
-    have hcross_eq : (u * ti.2.2 - v * ti.2.1) * FQ₀ = ti.2.2 * W - v * ti.1 := by
-      dsimp only [W]
-      linear_combination -v * hbez_cur
-    have hW_deg : W = 0 ∨ W.natDegree < d := or_iff_not_imp_left.2 fun hW0 =>
-      not_le.1 fun hge => leadingCoeff_ne_zero.mpr hW0 (hW_coeff_zero W.natDegree hge)
-    have hv_deg_bound : v = 0 ∨ v.natDegree ≤ d₀ - δ := or_iff_not_imp_left.2 fun hv_z =>
-      not_lt.1 fun hgt => leadingCoeff_ne_zero.mpr hv_z <| by
-        change (polyFromFin (fun b : Fin nv => z (Fin.natAdd nu b))).coeff v.natDegree = 0
-        rw [coeff_polyFromFin, dite_eq_right (not_lt.mpr (hgt : nv ≤ v.natDegree))]
-    have hrhs_lt_d0 : ∀ m, d₀ ≤ m → (ti.2.2 * W - v * ti.1).coeff m = 0 := fun m hm => by
-      have hmul_zero {P Q : ℚ[X]} (hdeg : Q = 0 ∨ P.natDegree + Q.natDegree < m) :
-          (P * Q).coeff m = 0 := by
-        rcases hdeg with rfl | hlt
-        · simp only [mul_zero, coeff_zero]
-        · exact coeff_eq_zero_of_natDegree_lt (natDegree_mul_le.trans_lt hlt)
-      rw [coeff_sub, hmul_zero (P := ti.2.2) (hW_deg.imp id fun h => by omega),
-        mul_comm v ti.1, hmul_zero (P := ti.1) (hv_deg_bound.imp id fun h => by omega), sub_self]
-    have huv_rel : u * ti.2.2 - v * ti.2.1 = 0 := by
+    set u := polyFromFin (z ∘ Sum.inl)
+    set v := polyFromFin (z ∘ Sum.inr)
+    have hu_le : u.natDegree ≤ nu - 1 := natDegree_polyFromFin_le _
+    have hv_le : v.natDegree ≤ nv - 1 := natDegree_polyFromFin_le _
+    have hW_top : (u * FQ₀ + v * FQ₁).natDegree ≤ d₀ + d₁ - δ := natDegree_add_le_of_degree_le
+      (natDegree_mul_le.trans (by omega)) (natDegree_mul_le.trans (by omega))
+    have hW : ∀ m, d ≤ m → (u * FQ₀ + v * FQ₁).coeff m = 0 := fun m hm => by
+      rcases le_or_gt m (d₀ + d₁ - δ) with hmD | hmD
+      · obtain ⟨r, rfl⟩ : ∃ r, m = d + r := ⟨m - d, by omega⟩
+        exact (hcomb z _).symm.trans (congrFun hz ⟨r, by omega⟩)
+      · exact coeff_eq_zero_of_natDegree_lt (hW_top.trans_lt hmD)
+    have hWd : (u * FQ₀ + v * FQ₁).natDegree ≤ d :=
+      natDegree_le_iff_coeff_eq_zero.2 fun m hm => hW m hm.le
+    -- `(u Ṽ - v Ũ) F₀ = Ṽ W - v E` has degree `< d₀`, so `u Ṽ = v Ũ`.
+    have huv : u * ti.2.2 = v * ti.2.1 := by
       by_contra hne
-      have hdeg_ge : d₀ ≤ ((u * ti.2.2 - v * ti.2.1) * FQ₀).natDegree := by
-        rw [natDegree_mul hne h0]; exact Nat.le_add_left _ _
-      have hc := congrArg (fun p => p.coeff ((u * ti.2.2 - v * ti.2.1) * FQ₀).natDegree) hcross_eq
-      exact leadingCoeff_ne_zero.mpr (mul_ne_zero hne h0) (hc.trans (hrhs_lt_d0 _ hdeg_ge))
-    have huv_eq : v * ti.2.1 = u * ti.2.2 := (sub_eq_zero.mp huv_rel).symm
-    let qFactor : ℚ[X] := ti1.2.1 * v - ti1.2.2 * u
-    have hv_fac : v = ti.2.2 * qFactor := by
-      dsimp only [qFactor]
-      linear_combination -v * hdet_prev - ti1.2.2 * huv_eq
-    obtain ⟨c, hc_eq⟩ : ∃ c : ℚ, qFactor = C c := by
-      refine ⟨qFactor.coeff 0, eq_C_of_natDegree_eq_zero ?_⟩
-      by_cases hqF : qFactor = 0
-      · rw [hqF, natDegree_zero]
-      · have hv_ne : v ≠ 0 := by rw [hv_fac]; exact mul_ne_zero hv0 hqF
-        have hdeg_sum : v.natDegree = (d₀ - δ) + qFactor.natDegree := by
-          rw [hv_fac, natDegree_mul hv0 hqF, hv_deg]
-        have := hv_deg_bound.resolve_left hv_ne
-        omega
-    rw [hc_eq] at hv_fac
+      have hdeg := natDegree_mul (sub_ne_zero.2 hne) h0
+      rw [show (u * ti.2.2 - v * ti.2.1) * FQ₀ = ti.2.2 * (u * FQ₀ + v * FQ₁) - v * ti.1 by
+        linear_combination -v * hbez] at hdeg
+      have := (natDegree_sub_le _ _).trans_lt (max_lt (natDegree_mul_le.trans_lt
+          (show ti.2.2.natDegree + (u * FQ₀ + v * FQ₁).natDegree < d₀ by omega))
+        (natDegree_mul_le.trans_lt (show v.natDegree + ti.1.natDegree < d₀ by omega)))
+      omega
+    -- Since `Ũ' Ṽ - Ũ Ṽ' = 1`, `v = Ṽ q` with `deg q ≤ 0`, so `(u, v) = c (Ũ, Ṽ)` and `W = c E`.
+    have hv_fac : v = ti.2.2 * (ti1.2.1 * v - ti1.2.2 * u) := by
+      linear_combination -v * hdet_prev + ti1.2.2 * huv
+    obtain ⟨c, hc⟩ : ∃ c, ti1.2.1 * v - ti1.2.2 * u = C c := ⟨_, eq_C_of_natDegree_eq_zero <| by
+      rcases eq_or_ne (ti1.2.1 * v - ti1.2.2 * u) 0 with h | h
+      · rw [h, natDegree_zero]
+      · have := natDegree_mul hv0 h
+        rw [← hv_fac] at this
+        omega⟩
+    rw [hc] at hv_fac
     have hu_fac : u = ti.2.1 * C c :=
-      mul_right_cancel₀ hv0 (by linear_combination -huv_eq + ti.2.1 * hv_fac)
-    have hW_eq : W = C c * ti.1 := by
-      dsimp only [W]
-      rw [hu_fac, hv_fac]
-      linear_combination C c * hbez_cur
+      mul_right_cancel₀ hv0 (by linear_combination huv + ti.2.1 * hv_fac)
     have hc0 : c = 0 := by
-      simpa only [hW_eq, coeff_C_mul, d, coeff_natDegree, mul_eq_zero, hci0, or_false] using
-        hW_coeff_zero d le_rfl
-    have hu_z : u = 0 := by rw [hu_fac, hc0, C_0, mul_zero]
-    have hv_z : v = 0 := by rw [hv_fac, hc0, C_0, mul_zero]
-    ext j
-    rw [Pi.zero_apply]
-    refine Fin.addCases (fun a => ?_) (fun b => ?_) j
-    · simpa only [u, coeff_polyFromFin, dite_eq_left a.isLt, coeff_zero] using
-        congrArg (·.coeff a.val) hu_z
-    · simpa only [v, coeff_polyFromFin, dite_eq_left b.isLt, coeff_zero] using
-        congrArg (·.coeff b.val) hv_z
+      simpa only [show u * FQ₀ + v * FQ₁ = C c * ti.1 by
+          linear_combination FQ₀ * hu_fac + FQ₁ * hv_fac + C c * hbez,
+        coeff_C_mul, d, coeff_natDegree, mul_eq_zero, hci0, or_false] using hW d le_rfl
+    simp only [hc0, C_0, mul_zero] at hu_fac hv_fac
+    ext (a | b)
+    exacts [congrFun (eq_zero_of_polyFromFin_eq_zero hu_fac) a,
+      congrFun (eq_zero_of_polyFromFin_eq_zero hv_fac) b]
   obtain ⟨dDet, nums, hdDet0, hdDet_le, hnums_le, hxSol_rep⟩ :=
-    exists_cramer_rep_of_inj_mulVec S rhs hS_bound hrhs_bound xSol hxSol_sys hinj
-  let n := d₀ + 1
-  let M := (2 * n * H) ^ (2 * n)
-  have hN_le : N ≤ 2 * n := by dsimp only [N, nu, nv, n]; omega
-  have hNH_le_M : (N * H) ^ N ≤ M :=
-    (Nat.pow_le_pow_left (Nat.mul_le_mul_right H hN_le) N).trans
-      (Nat.pow_le_pow_right (Nat.mul_pos (by omega) hH) hN_le)
-  have hdDet_M : Int.natAbs dDet ≤ M := hdDet_le.trans hNH_le_M
-  have hnums_M : ∀ j, Int.natAbs (nums j) ≤ M := fun j => (hnums_le j).trans hNH_le_M
-  have hvT_lc_eq : ti.2.2.leadingCoeff / ti.1.leadingCoeff = vTilde.coeff (d₀ - δ) := by
-    dsimp only [vTilde]
-    rw [coeff_C_mul, ← hv_deg, ← leadingCoeff, div_eq_inv_mul]
-  have hvT_idx_lt : d₀ - δ < nv := by dsimp only [nv]; omega
-  have hvT_rep : ti.2.2.leadingCoeff / ti.1.leadingCoeff =
-      (nums (Fin.natAdd nu ⟨d₀ - δ, hvT_idx_lt⟩) : ℚ) / (dDet : ℚ) := by
-    rw [hvT_lc_eq]
-    simpa only [xSol, Fin.addCases_right] using hxSol_rep (Fin.natAdd nu ⟨d₀ - δ, hvT_idx_lt⟩)
-  obtain ⟨hv_num_le, hv_den_le⟩ := rat_num_den_le_of_eq_div hdDet0 hvT_rep
-  let UInt : ℤ[X] := polyFromFin (fun a : Fin nu => nums (Fin.castAdd nv a))
-  let VInt : ℤ[X] := polyFromFin (fun b : Fin nv => nums (Fin.natAdd nu b))
-  let EInt : ℤ[X] := UInt * F₀ + VInt * F₁
-  have hmap_part {K : ℕ} (idx : Fin K → Fin N) (p : ℚ[X]) (hp_deg : p.natDegree < K)
-      (hp_eq : ∀ a : Fin K, xSol (idx a) = p.coeff a.val) :
-      (polyFromFin (fun a : Fin K => nums (idx a))).map (algebraMap ℤ ℚ) =
-        C (dDet : ℚ) * p := by
-    ext m
-    rw [coeff_map, coeff_C_mul, coeff_polyFromFin]
-    by_cases hm : m < K
-    · rw [dite_eq_left hm, ← hp_eq ⟨m, hm⟩, hxSol_rep (idx ⟨m, hm⟩),
-        mul_div_cancel₀ _ (Int.cast_ne_zero.mpr hdDet0), eq_intCast]
-    · rw [dite_eq_right hm, map_zero, coeff_eq_zero_of_natDegree_lt (hp_deg.trans_le (by omega)),
-        mul_zero]
-  have hUInt_map : UInt.map (algebraMap ℤ ℚ) = C (dDet : ℚ) * uTilde :=
-    hmap_part (Fin.castAdd nv) uTilde huT_deg fun a => by simp only [xSol, Fin.addCases_left]
-  have hVInt_map : VInt.map (algebraMap ℤ ℚ) = C (dDet : ℚ) * vTilde :=
-    hmap_part (Fin.natAdd nu) vTilde hvT_deg fun b => by simp only [xSol, Fin.addCases_right]
-  have hEInt_map : EInt.map (algebraMap ℤ ℚ) = C (dDet : ℚ) * eTilde := by
-    dsimp only [EInt, FQ₀, FQ₁] at *
-    rw [Polynomial.map_add, Polynomial.map_mul, Polynomial.map_mul, hUInt_map, hVInt_map,
-      ← heT_bez]
-    ring
-  have hsum_int_natAbs : ∀ {s : ℕ} (w : Fin s → ℤ) (P : ℤ[X]) (r : ℕ),
-      (∀ a, Int.natAbs (w a) ≤ M) → (∀ m, Int.natAbs (P.coeff m) ≤ H) →
-      Int.natAbs ((polyFromFin w * P).coeff r) ≤ s * (M * H) := by
-    intro s w P r hw hP
-    rw [coeff_polyFromFin_mul]
-    refine (Int.natAbs_sum_le _ _).trans
-      ((Finset.sum_le_card_nsmul _ _ (M * H) fun a _ => ?_).trans_eq
-        (by simp only [Finset.card_univ, Fintype.card_fin, smul_eq_mul]))
-    rw [Int.natAbs_mul]
-    refine Nat.mul_le_mul (hw a) ?_
-    split_ifs <;> simp [hP]
-  refine ⟨hv_num_le.trans (hnums_M _), hv_den_le.trans hdDet_M, dDet, EInt, hdDet0, hdDet_M,
-    ?_, ?_⟩
-  · intro r
-    dsimp only [EInt]
-    refine (coeff_add (UInt * F₀) (VInt * F₁) r ▸ Int.natAbs_add_le _ _).trans ?_
-    calc _ ≤ nu * (M * H) + nv * (M * H) :=
-          Nat.add_le_add (hsum_int_natAbs _ F₀ r (fun _ => hnums_M _) hF₀)
-            (hsum_int_natAbs _ F₁ r (fun _ => hnums_M _) hF₁)
-      _ = N * (M * H) := (add_mul _ _ _).symm
-      _ ≤ 2 * n * M * H := by rw [← mul_assoc]; gcongr
-  · intro r
-    have hc := congrArg (fun p => p.coeff r) hEInt_map
-    rw [coeff_map, coeff_C_mul, eq_intCast] at hc
-    exact eq_div_of_mul_eq (Int.cast_ne_zero.mpr hdDet0) (by rw [mul_comm]; exact hc.symm)
+    exists_cramer_rep_of_inj_mulVec S rhs (fun r j => hB j _) hrhs xSol hxSol_sys hinj
+  rw [Fintype.card_sum, Fintype.card_fin, Fintype.card_fin] at hdDet_le hnums_le
+  have hN : nu + nv ≤ 2 * (d₀ + 1) := by omega
+  have hNM : ((nu + nv) * H) ^ (nu + nv) ≤ M :=
+    (Nat.pow_le_pow_left (Nat.mul_le_mul_right H hN) _).trans
+      (Nat.pow_le_pow_right (Nat.mul_pos (by omega) hH) hN)
+  have hvT : ti.2.2.leadingCoeff / ti.1.leadingCoeff =
+      nums (Sum.inr ⟨d₀ - δ, by omega⟩) / dDet := by
+    rw [div_eq_inv_mul, ← coeff_natDegree (p := ti.2.2), hv_deg, ← coeff_C_mul]
+    exact hxSol_rep (Sum.inr ⟨d₀ - δ, by omega⟩)
+  obtain ⟨hv_num, hv_den⟩ := rat_num_den_le_of_eq_div hdDet0 hvT
+  refine ⟨hv_num.trans ((hnums_le _).trans hNM), hv_den.trans (hdDet_le.trans hNM),
+    dDet, ∑ j, C (nums j) * B j, hdDet0, hdDet_le.trans hNM, fun r => ?_, fun r => ?_⟩
+  · simp only [finsetSum_coeff, coeff_C_mul]
+    refine (Int.natAbs_sum_le _ _).trans ((Finset.sum_le_card_nsmul _ _ (M * H) fun j _ => ?_).trans
+      ?_)
+    · rw [Int.natAbs_mul]
+      exact Nat.mul_le_mul ((hnums_le j).trans hNM) (hB j r)
+    · simp only [Finset.card_univ, Fintype.card_sum, Fintype.card_fin, smul_eq_mul, ← mul_assoc]
+      exact Nat.mul_le_mul_right H (Nat.mul_le_mul_right M hN)
+  · rw [← show _ = C ti.1.leadingCoeff⁻¹ * ti.1 from hxSol, ← hcomb]
+    simp only [hxSol_rep, finsetSum_coeff, coeff_C_mul, Int.cast_sum, Int.cast_mul,
+      Finset.sum_div]
+    exact Finset.sum_congr rfl fun j _ => by rw [eq_intCast]; ring
 
 /-! ### Part 4: Leading-coefficient telescoping and `hasCoeffBitBound_of_mem_sturmSeqList` -/
 

@@ -26,12 +26,12 @@ open Turing MultiTapeTM Cslib.TreeEval.Ary.Packed.RawController.Output
 /-- `encParams` and `encArgs` preserve the former tuple encoded words. -/
 example (b m p r t : ℕ) :
     encParams ⟨b, m, p, r, t⟩ =
-      encPair encNat (encPair encNat (encPair encNat (encPair encNat encNat)))
+      encProd encNat (encProd encNat (encProd encNat (encProd encNat encNat)))
         (b, m, p, r, t) := rfl
 
 example (b m p r t : ℕ) (bank : List ℕ) :
     encArgs ⟨⟨b, m, p, r, t⟩, bank⟩ =
-      encPair (encPair encNat (encPair encNat (encPair encNat (encPair encNat encNat))))
+      encProd (encProd encNat (encProd encNat (encProd encNat (encProd encNat encNat))))
         (encList encNat) ((b, m, p, r, t), bank) := rfl
 
 example : decode ⟨⟨3, 2, 5, 2, 0⟩, [8, 6]⟩ = [true, true, true] := by decide

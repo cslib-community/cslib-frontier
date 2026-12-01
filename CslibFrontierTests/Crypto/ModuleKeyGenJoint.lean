@@ -28,7 +28,7 @@ private theorem output_eq_iff (z : ℤ) (a e : ZMod 3) :
     change [-1] = [z] at hs
     have hz : z = -1 := (List.cons.inj hs).1.symm
     subst z
-    have hp := (encPair encBits (encList encNat)).injective (congrArg Prod.snd h)
+    have hp := (encProd encBits (encList encNat)).injective (congrArg Prod.snd h)
     have ha := (encList (encList encNat)).injective (congrArg Prod.fst hp)
     change [[1]] = [[a.val]] at ha
     have hva : a.val = 1 := (List.cons.inj (List.cons.inj ha).1).1.symm
@@ -200,8 +200,8 @@ private theorem modNat_one_cast (width : ℕ) :
 /-- The same native witness has actual joint event mass `5/256`, different from ideal `1/48`. -/
 example : ∃ generate : (((ℕ × ℕ) × ℕ × ℕ) × ℕ × ℕ) → ProbComp (List Bool × List Bool),
     IsPPTOn
-      (encPair (encPair (encPair encUnary encUnary) (encPair encUnary encUnary))
-        (encPair encUnary encNat)) (encPair encBits encBits) generate ∧
+      (encProd (encProd (encProd encUnary encUnary) (encProd encUnary encUnary))
+        (encProd encUnary encNat)) (encProd encBits encBits) generate ∧
     eval (generate (((1, 1), 1, 1), 2, 3)) (output (-1) 1 1) = 5 / 256 ∧
     (eval (generate (((1, 1), 1, 1), 2, 3)) (output (-1) 1 1)).toReal =
       1 / 48 - 1 / 768 ∧

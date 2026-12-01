@@ -41,7 +41,7 @@ theorem length_constHash (k x : List Bool) : (constHash k x).length = k.length :
 
 theorem polyTime_constHash :
     ComputableInPolyTime (fun p : List Bool × List Bool => constHash p.1 p.2)
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
   ComputableInPolyTime.fst encBits encBits
 
 /-- A one-coin, one-query PCP verifier matching `KilianSuccinct.toyVerifier`. -/
@@ -133,13 +133,13 @@ theorem headTrueRel_not_mem_false : [false] ∉ headTrueRel.language := by
 example {H : List Bool → List Bool → List Bool} (hH : HashFamily H) :
     ∃ (V : PCPVerifier (List Bool)) (compile : List Bool × List Bool → List Bool),
       V.PolyTime encBits ∧
-      ComputableInPolyTime compile (encPair encBits encBits) encBits ∧
+      ComputableInPolyTime compile (encProd encBits encBits) encBits ∧
       ComputableInPolyTime
         (fun p : List Bool × List Bool × List Bool =>
           let (key, state) := p
           let (x, w) := state
           kilianCommit H V key x (compile (x, w)))
-        (encPair encBits (encPair encBits encBits)) encBits ∧
+        (encProd encBits (encProd encBits encBits)) encBits ∧
       (∀ n, ProbComp.eval (kilianHonestGame H V [true] (compile ([true], [true])) n) =
         PMF.pure true) ∧
       KilianSound H V encBits headTrueRel.language ∧
@@ -175,7 +175,7 @@ example {H : List Bool → List Bool → List Bool} (hH : HashFamily H) :
 example :
     ∃ (V : PCPVerifier (List Bool)) (compile : List Bool × List Bool → List Bool),
       V.PolyTime encBits ∧
-      ComputableInPolyTime compile (encPair encBits encBits) encBits ∧
+      ComputableInPolyTime compile (encProd encBits encBits) encBits ∧
       (∀ σ m, micaliHonestGame V [true] (compile ([true], [true])) σ m = PMF.pure true) ∧
       (∀ table, V.tableVerifier ([false], table) = false) := by
   obtain ⟨V, compile, _, _, hV, _, _, hcompile, hmem, _, hcomplete, -, -⟩ :=

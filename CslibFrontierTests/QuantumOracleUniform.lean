@@ -37,7 +37,7 @@ and preserves the encoded classical input, including the security parameter. -/
 theorem run_phaseFamily (n : ℕ) (x : List Bool) (H : (Fin 1 → Bool) → Fin 1 → Bool) (b : Bool) :
     phaseFamily.run n x H (phaseInput b) =
       ket (inputState (2 * n + 1 + x.length + 1)
-        (encPair encUnary encBits (n, x) ++ [b])) := by
+        (encProd encUnary encBits (n, x) ++ [b])) := by
   rw [UniformOracleCircuitFamily.run_apply]
   rw [OracleCircuit.toCircuit_append, Circuit.eval_append,
     OracleCircuit.eval_toCircuit_replicate_query_pairs, decode_toCircuit]
@@ -51,10 +51,10 @@ The query/unquery sequence cancels for every supplied fixed oracle. -/
 theorem output_phaseFamily (n : ℕ) (x : List Bool)
     (H : (Fin 1 → Bool) → Fin 1 → Bool) (b : Bool) :
     phaseFamily.output n x H (phaseInput b) (norm_phaseInput b) =
-      PMF.pure (encPair encUnary encBits (n, x) ++ [b]) := by
+      PMF.pure (encProd encUnary encBits (n, x) ++ [b]) := by
   rw [UniformOracleCircuitFamily.output_eq]
   trans measureOut (ket (inputState (2 * n + 1 + x.length + 1)
-    (encPair encUnary encBits (n, x) ++ [b]))) (norm_ket _) List.ofFn
+    (encProd encUnary encBits (n, x) ++ [b]))) (norm_ket _) List.ofFn
   · congr 1
     exact run_phaseFamily n x H b
   rw [measureOut_ket]

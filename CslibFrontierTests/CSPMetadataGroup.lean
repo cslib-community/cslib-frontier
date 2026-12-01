@@ -191,7 +191,7 @@ theorem computableInPolyTime_anyRel {Rel : Type} {ar : Rel → ℕ}
   computableInPolyTime_sortAndCloseFirstMetadataRun g w encRel
 
 example {Rel : Type} (encRel : Rel ↪ List Bool) (p : State Rel × List ℕ) :
-    encStateMetadata encRel p=encPair (encState encRel) (encList encNat) p := rfl
+    encStateMetadata encRel p=encProd (encState encRel) (encList encNat) p := rfl
 
 example {Rel : Type} {ar : Rel → ℕ} {sem : Rel → List Bool → Bool}
     (g : PPGadget ar sem cross) (w : GadgetWitness g) (encRel : Rel ↪ List Bool) :

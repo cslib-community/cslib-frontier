@@ -28,9 +28,9 @@ example {Alpha : Type*} (enc : Alpha ↪ List Bool)
 /-- Pair projections retain the direct frame parsers and expose their exact linear clocks. -/
 example :
     (first encUnary encBool).time (3, true) =
-      4 * (encPair encUnary encBool (3, true)).length + 8 ∧
+      4 * (encProd encUnary encBool (3, true)).length + 8 ∧
     (second encUnary encBool).time (3, true) =
-      4 * (encPair encUnary encBool (3, true)).length + 8 :=
+      4 * (encProd encUnary encBool (3, true)).length + 8 :=
   ⟨rfl, rfl⟩
 
 /-- Standard option and sum constructors are direct one-bit prefix transducers. -/
@@ -115,7 +115,7 @@ example :
 /-- Bounded reply decoding can use the retained direct list-prefix kernel. -/
 example :
     (takeUnary encUnary).time ([2, 1, 3], 2) =
-      2 * (3 * (encPair (encList encUnary) encUnary ([2, 1, 3], 2)).length + 2) +
+      2 * (3 * (encProd (encList encUnary) encUnary ([2, 1, 3], 2)).length + 2) +
         3 * (2 + 2) + 2 * 1 + 4 ∧
       (takeUnary encUnary).workspace ([2, 1, 3], 2) =
         2 * (2 + 2) + 2 * 1 * (3 * (2 + 2) + 2 * 1 + 3) :=

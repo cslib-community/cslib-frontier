@@ -38,11 +38,11 @@ example : [false, false, false] ∉ shortInputs := by simp [shortInputs]
 -- The shared search theorem can retain a test's arbitrary time bound. Its space bound is
 -- still the width plus its constant workspace allowance; polynomial-time membership is unused.
 example {test : Unit × List Bool → Bool} {time : Unit × List Bool → ℕ}
-    (htest : ComputableInO test (encPair encUnit encBits) encBool time (fun _ => 1)) :
+    (htest : ComputableInO test (encProd encUnit encBits) encBool time (fun _ => 1)) :
     ∃ overhead : Unit × ℕ → ℕ,
-      PolyBounded (fun p => (encPair encUnit encUnary p).length) overhead ∧
+      PolyBounded (fun p => (encProd encUnit encUnary p).length) overhead ∧
       ComputableInO (fun p => (BitString.enumList p.2).any fun w => test (p.1, w))
-        (encPair encUnit encUnary) encBool
+        (encProd encUnit encUnary) encBool
         (fun p => (2 ^ p.2 + 1) * (overhead p +
           listMax (fun w => time (p.1, w)) (BitString.enumList p.2)))
         (fun p => overhead p + 1) := by

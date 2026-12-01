@@ -11,7 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Rt
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Helpers
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Tables
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Walk
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -38,7 +40,6 @@ open Finset
 open scoped BigOperators
 open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
-open Cslib.DataStructure.StateTransitionSpec (clientState_bind clientResult_bind)
 open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
@@ -63,24 +64,6 @@ attribute [local simp] clientResult_pure_whp clientState_pure_whp
     else
       let zero_v ← pure 0
       writePackedGenProg ((((brBase rt, brOffMeta rt), (brGBits rt, brW rt)), idxAct), zero_v)
-
-private theorem bufDeleteLeafRtProg_eq (d : BufRt × ℕ) :
-    bufDeleteLeafRtProg d = (do
-      let rt := d.1
-      let idxLI ← pure (4 * d.2 + 2)
-      let id1 ← readPackedGenProg (((brBase rt, brOffMeta rt), (brGBits rt, brW rt)), idxLI)
-      if id1 = 0 then
-        pure ()
-      else
-        let idxAct ← pure (4 * d.2 + 3)
-        let act ← readPackedGenProg (((brBase rt, brOffMeta rt), (brGBits rt, brW rt)), idxAct)
-        if act = 0 then
-          pure ()
-        else
-          let zero_v ← pure 0
-          writePackedGenProg
-            ((((brBase rt, brOffMeta rt), (brGBits rt, brW rt)), idxAct), zero_v)) := by
-  unfold bufDeleteLeafRtProg; rfl
 
 private theorem realizes_bufDeleteLeafRt :
     Realizes .exact bufDeleteLeafRtProg
@@ -140,120 +123,49 @@ theorem bufDeleteGenProg_spec {c U V w n_max base ep rKey : ℕ}
   obtain ⟨hnone, hsome⟩ :=
     bufWalkLoop_root_bind_spec (rKey := rKey) () bufDeleteLeafRtProg henv hep hrep hv
   set rt := mkBufRt c U V w n_max base ep
+  have hd : BufRtDisj c w n_max rt := rt_disj_le c U V w n_max base ep hep
   have hm_seg := (rt_seg_le c U V w n_max base ep hep).meta_le
-  obtain ⟨hna32, hia32, _, h32_c, hc_le_m, hm_le_i⟩ : BufRtDisj c w n_max rt :=
-      rt_disj_le c U V w n_max base ep hep
-  have hrep_meta : ∀ u < tr.nodeAlloc,
-      readPacked (base + brOffMeta rt) (globalPtrBits n_max) w s.mem (4 * u + 2) =
-        tr.nodeLeafItem u ∧
-      (tr.nodeLeafItem u ≠ 0 →
-        readPacked (base + brOffMeta rt) (globalPtrBits n_max) w s.mem (4 * u + 3) =
-          tr.nodeActive u) :=
-    (bufTrieMemRep_iff_rt.mp hrep).2.2.2.2.2.2.1
+  obtain ⟨hna, hia, -, -, -, hpar, hlf, hit⟩ := bufTrieMemRep_iff_rt.mp hrep
   dsimp only
-  unfold bufDeleteGenProg
-  simp only [pure_bind]
-  dsimp only [bufDelete]
+  unfold bufDeleteGenProg bufDeleteLeafRtProg
+  unfold bufDeleteLeafRtProg at hnone hsome
+  simp only [pure_bind] at hnone hsome ⊢
   rcases hwk : bufWalk (bCharWhp n_max) tr.trieChild rKey (cTabWhp c) 0 0 with _ | leaf
   · obtain ⟨hst, -, hmc, hvp⟩ := hnone hwk
-    rw [hst]
+    rw [bufDelete, hwk, hst]
     exact ⟨rfl, hmc.trans_le (Nat.le_add_right _ _), hvp, hrep, BufEpFrame.refl _⟩
+  -- The walk hands over to the leaf program at the unchanged state.
   obtain ⟨hlf_lt, hst, -, hmc, hvp⟩ := hsome leaf hwk
-  have hna_max := hrep.1
   have hidx2 : 4 * leaf + 2 < 6 * maxTrieNodesWhp c n_max := by omega
   have hidx3 : 4 * leaf + 3 < 6 * maxTrieNodesWhp c n_max := by omega
-  obtain ⟨hli_eq, hact_eq⟩ := hrep_meta leaf hlf_lt
-  have hleaf_mc : memoryCost (bufDeleteLeafRtProg (rt, leaf)) s ≤ 8 := by
-    rw [bufDeleteLeafRtProg_eq]
-    simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind,
-      memoryCost_readPackedGen]
-    split_ifs with h1
-    · change 2 + 0 ≤ _; omega
-    · simp only [memoryCost_bind, memoryCost_readPackedGen]
-      split_ifs with h2
-      · change 2 + (2 + 0) ≤ _; omega
-      · rw [memoryCost_writePackedGen]
-  have hmc_all := hmc.trans_le (Nat.add_le_add_left hleaf_mc _)
-  have hvp_all := hvp (by
-    rw [bufDeleteLeafRtProg_eq]
-    simp only [pure_bind]
-    refine validProg_bind (validProg_readPacked hw hidx2 hm_seg) ?_
-    rw [clientState_readPackedGen]
-    split_ifs with h1
-    · exact validProg_pure _
-    · refine validProg_bind (validProg_readPacked hw hidx3 hm_seg) ?_
-      rw [clientState_readPackedGen]
-      split_ifs with h2
-      · exact validProg_pure _
-      · exact validProg_writePacked hw hgk hidx3 hm_seg)
-  have hleaf_st : (Memory.spec 0).clientState s (bufDeleteLeafRtProg (rt, leaf)) =
-      if tr.nodeLeafItem leaf = 0 then s
-      else if tr.nodeActive leaf = 0 then s
-      else
-        { mem := writePacked (base + brOffMeta rt) (globalPtrBits n_max) w s.mem (4 * leaf + 3) 0,
-          frontier := s.frontier } := by
-    rw [bufDeleteLeafRtProg_eq]
-    simp only [pure_bind]
-    rw [clientState_bind, clientState_readPackedGen,
-      clientResult_readPackedGen, show brBase rt = base from rfl,
-      show brGBits rt = globalPtrBits n_max from rfl, show brW rt = w from rfl, hli_eq]
-    by_cases hli0 : tr.nodeLeafItem leaf = 0
-    · rw [ite_eq_left hli0, ite_eq_left hli0]; rfl
-    · rw [ite_eq_right hli0, ite_eq_right hli0, clientState_bind,
-        clientState_readPackedGen, clientResult_readPackedGen, hact_eq hli0]
-      by_cases hact0 : tr.nodeActive leaf = 0
-      · rw [ite_eq_left hact0, ite_eq_left hact0]; rfl
-      · rw [ite_eq_right hact0, ite_eq_right hact0, clientState_writePackedGen]
-  rw [hst, hleaf_st]
-  dsimp only
+  obtain ⟨hli, hact⟩ := hlf leaf hlf_lt
+  have hrd := CostBoundedStep.readPackedGen (F := base + largeSpaceWhp c U V w n_max) (s := s) hw
+    hidx2 hm_seg hli
+  simp only [bufDelete, hwk]
   by_cases hli0 : tr.nodeLeafItem leaf = 0
-  · rw [ite_eq_left hli0, ite_eq_left (Or.inl hli0)]
-    exact ⟨rfl, hmc_all, hvp_all, hrep, BufEpFrame.refl _⟩
-  · rw [ite_eq_right hli0]
-    by_cases hact0 : tr.nodeActive leaf = 0
-    · rw [ite_eq_left hact0, ite_eq_left (Or.inr hact0)]
-      exact ⟨rfl, hmc_all, hvp_all, hrep, BufEpFrame.refl _⟩
-    · have hnot_or : ¬(tr.nodeLeafItem leaf = 0 ∨ tr.nodeActive leaf = 0) :=
-        fun h => h.elim hli0 hact0
-      rw [ite_eq_right hact0, ite_eq_right hnot_or]
-      set mem' := writePacked (base + brOffMeta rt) (globalPtrBits n_max) w s.mem
-        (4 * leaf + 3) 0
-      have hfr : BufEpFrame base c U V w n_max ep s.mem mem' :=
-        bufEpFrame_writeMeta hw hep hidx3
-      have h0_lt : 0 < 2 ^ globalPtrBits n_max := Nat.two_pow_pos _
-      refine ⟨rfl, hmc_all, hvp_all, ?_, hfr⟩
-      obtain ⟨hna, hia, hhna, hhia, hch, hpar, hlf, hit⟩ := bufTrieMemRep_iff_rt.mp hrep
-      rw [bufTrieMemRep_iff_rt]
-      dsimp only
-      rw [← show rt = mkBufRt c U V w n_max base ep from rfl] at hhna hhia hch hpar hlf hit ⊢
-      refine ⟨hna, hia,
-        (writePacked_outside hw _ hidx3 _ (by omega)).trans hhna,
-        (writePacked_outside hw _ hidx3 _ (by omega)).trans hhia,
-        fun u hu ch' hch' => ?_,
-        fun u hu1 hu => ⟨(readPacked_writePacked_of_ne hw s.mem (by omega) 0).trans
-          (hpar u hu1 hu).1,
-          (readPacked_writePacked_of_ne hw s.mem (by omega) 0).trans (hpar u hu1 hu).2⟩,
-        fun u hu => ⟨(readPacked_writePacked_of_ne hw s.mem (by omega) 0).trans (hlf u hu).1,
-          fun hnz => by
-            by_cases hul : u = leaf
-            · subst hul
-              rw [Function.update_self]
-              exact readPacked_writePacked_self _ _ _ s.mem (4 * u + 3) h0_lt
-            · rw [Function.update_of_ne hul]
-              exact (readPacked_writePacked_of_ne hw s.mem (by omega) 0).trans
-                ((hlf u hu).2 hnz)⟩,
-        fun id hid => ⟨(readPacked_writePacked_disjoint hw
-            (show id < 6 * qEpochWhp n_max + 6 by omega) hidx3 (Or.inr (by omega))).trans
-            (hit id hid).1,
-          (readPacked_writePacked_disjoint hw
-            (show qEpochWhp n_max + id < 6 * qEpochWhp n_max + 6 by omega) hidx3
-            (Or.inr (by omega))).trans (hit id hid).2.1,
-          (readPacked_writePacked_disjoint hw
-            (show 2 * qEpochWhp n_max + id < 6 * qEpochWhp n_max + 6 by omega) hidx3
-            (Or.inr (by omega))).trans (hit id hid).2.2⟩⟩
-      exact (readPacked_writePacked_disjoint hw
-        (show _ < trieChildEntriesWhp c n_max from mul_add_lt_mul_bound hu hch') hidx3
-        (Or.inl (by omega))).trans (hch u hu ch' hch')
+  · rw [ite_eq_left (Or.inl hli0)]
+    exact CostBoundedStep.runSpec (.of_run hst rfl hmc hvp
+      (hrd.bind (.if_pos hli0 (.pure s ())))) (by omega) hrep (.refl _)
+  have hra := CostBoundedStep.readPackedGen (F := base + largeSpaceWhp c U V w n_max) (s := s) hw
+    hidx3 hm_seg (hact hli0)
+  by_cases hact0 : tr.nodeActive leaf = 0
+  · rw [ite_eq_left (Or.inr hact0)]
+    exact CostBoundedStep.runSpec (.of_run hst rfl hmc hvp
+      (hrd.bind (.if_neg hli0 (hra.bind (.if_pos hact0 (.pure s ())))))) (by omega) hrep (.refl _)
+  rw [ite_eq_right (not_or.mpr ⟨hli0, hact0⟩)]
+  refine CostBoundedStep.runSpec (.of_run hst rfl hmc hvp (hrd.bind (.if_neg hli0
+    (hra.bind (.if_neg hact0 (.writePackedGen hw hgk hidx3 hm_seg)))))) (by omega) ?_
+    (bufEpFrame_writeMeta hw hep hidx3)
+  -- Drop the layout facts so the `omega` calls on the table case splits below stay cheap.
+  clear hm_seg hrd hra hst hmc hvp hnone hsome
+  refine BufTables.bufTrieMemRep ((BufTables.of_rep hrep).writeMeta hd hw hidx3
+    (Nat.two_pow_pos _)) hna hia (fun _ _ _ _ => rfl) (fun u hu1 hu => ?_) (fun u hu => ?_) hit
+  · have := hpar u hu1 hu
+    simp only [Function.update_apply]
+    split_ifs <;> omega
+  · have := hlf u hu
+    simp only [Function.update_apply]
+    split_ifs <;> omega
 
 theorem realizes_bufDeleteGen :
     Realizes .exact bufDeleteGenProg
