@@ -376,15 +376,12 @@ private theorem card_isWeightOne :
   decide
 
 private noncomputable def cycle4UnitDist : Convexity.StdSimplex ℝ (Fin 4 → Bool) :=
-  Convexity.StdSimplex.ofFintype (fun s => if isWeightOne s then (1 / 4 : ℝ) else 0)
-    (fun s => by split_ifs <;> norm_num)
-    (by
-      rw [← sum_filter]
-      simp only [sum_const, nsmul_eq_mul]
-      have hc : (univ.filter fun s : Fin 4 → Bool => isWeightOne s = true).card = 4 :=
-        card_isWeightOne
-      rw [hc]
-      norm_num)
+  .subBarycenter (univ.filter fun s => isWeightOne s = true)
+    (Finset.card_pos.mp (by rw [card_isWeightOne]; decide))
+
+private theorem cycle4UnitDist_weights (s : Fin 4 → Bool) :
+    cycle4UnitDist.weights s = if isWeightOne s then 1 / 4 else 0 := by
+  simp [cycle4UnitDist, Convexity.StdSimplex.subBarycenter_weights_apply, card_isWeightOne]
 
 private theorem cycle4UnitGame_payoff_eq_cast (i : Fin 4) (s : Fin 4 → Bool) :
     cycle4UnitGame.payoff i s = (cycle4UnitPayoffNat i s : ℝ) := by
@@ -433,7 +430,7 @@ private theorem cycle4UnitProfile_opp_restrict :
 private theorem cycle4UnitDist_expectedPayoff (i : Fin 4) :
     cycle4UnitDist.weights.sum (fun s w => w * cycle4UnitGame.payoff i s) = 3 / 4 := by
   rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _)]
-  simp only [cycle4UnitDist, Convexity.StdSimplex.weights_ofFintype, cycle4UnitGame_payoff_eq_cast,
+  simp only [cycle4UnitDist_weights, cycle4UnitGame_payoff_eq_cast,
     ite_mul, zero_mul,
     ← sum_filter, ← mul_sum, ← Nat.cast_sum, cycle4UnitPayoff_sum_weightOne i]
   norm_num
@@ -464,7 +461,7 @@ theorem exists_ce_not_expectedPayoffEquiv_isLocalMarkovNetwork_cycle4 :
           (if s i = a then -(f s : ℝ) else 0) =
         -((1 / 4 : ℝ) *
           ((∑ s ∈ univ.filter fun s => isWeightOne s = true ∧ s i = a, f s : ℕ) : ℝ)) := by
-      simp only [cycle4UnitDist, Convexity.StdSimplex.weights_ofFintype, Nat.cast_sum, mul_sum,
+      simp only [cycle4UnitDist_weights, Nat.cast_sum, mul_sum,
         ← sum_neg_distrib,
         sum_filter]
       refine sum_congr rfl fun s _ => ?_
@@ -575,15 +572,15 @@ theorem exists_ce_not_expectedPayoffEquiv_isLocalMarkovNetwork_cycle4 :
     ext s
     by_cases hs : isWeightOne s = true
     · obtain ⟨k, rfl⟩ := (isWeightOne_iff_exists_unitProfile s).mp hs
-      simp [cycle4UnitDist, hs, hunit_val k]
-    · simp [cycle4UnitDist, hs, hzero_of_not s hs]
+      simp [cycle4UnitDist_weights, hs, hunit_val k]
+    · simp [cycle4UnitDist_weights, hs, hzero_of_not s hs]
   · rintro ⟨ψ, Z, hnn, hZ, hfac⟩
     have hpsi_pos : ∀ i : Fin 4, 0 < ψ i (fun _ => false) := by
       intro i
       have hw : 0 < cycle4UnitDist.weights (cycle4UnitProfile (i + 2)) := by
         have hw1 : isWeightOne (cycle4UnitProfile (i + 2)) = true :=
           (isWeightOne_iff_exists_unitProfile _).mpr ⟨i + 2, rfl⟩
-        simp [cycle4UnitDist, hw1]
+        simp [cycle4UnitDist_weights, hw1]
       rw [hfac (cycle4UnitProfile (i + 2))] at hw
       have hprod_pos : 0 < ∏ j : Fin 4, ψ j (fun k => cycle4UnitProfile (i + 2) k.val) :=
         (div_pos_iff_of_pos_right hZ).mp hw
@@ -598,7 +595,7 @@ theorem exists_ce_not_expectedPayoffEquiv_isLocalMarkovNetwork_cycle4 :
       exact div_pos (prod_pos fun i _ => hpsi_pos i) hZ
     have hall_zero : cycle4UnitDist.weights (fun _ => false) = 0 := by
       have hnot : isWeightOne (fun _ : Fin 4 => false) = false := by decide
-      simp [cycle4UnitDist, hnot]
+      simp [cycle4UnitDist_weights, hnot]
     linarith
 
 /-- **Boundary counterexample on `C₄` refuting literal Lemma 7.12** ([Kearns2007], §7.4.2, p. 172):
