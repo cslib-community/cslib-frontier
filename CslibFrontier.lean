@@ -1001,6 +1001,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPla
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPlan.Moves
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.InsOverwrite
 public import CslibFrontier.Tactic.Fits
+public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.TableauReduction
 public import CslibFrontier.Logics.Propositional.CNF.ExactlyOne
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.TransitiveClosure
 public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.UsedAxioms
@@ -9548,6 +9549,7 @@ public import CslibFrontier.Computability.RAM.Squaring
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoff
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.NodeExec
 public import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitFan
+public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.ENPLinearSize
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildReductionLaw
 public import CslibFrontier.Computability.PointerMachine.Data
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Genus
