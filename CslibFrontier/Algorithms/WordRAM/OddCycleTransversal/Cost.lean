@@ -60,13 +60,13 @@ private theorem memoryCost_bfsProg_le (d : ℕ × ℕ) (s : Memory.State) :
   dsimp only
   let M := splitCount n
   have hM : M = 2 * (n + 1) := by dsimp only [M, splitCount]; omega
-  dsimp only [bfsProg]
+  dsimp only [bfsProg, ResidualBfs.search]
   have hlayer : ∀ l t, memoryCost (bfsLayerStep ((n, m), l)) t ≤ 9 * M * M := fun l t => by
-    dsimp only [bfsLayerStep]
+    dsimp only [bfsLayerStep, ResidualBfs.visitLayer]
     have hmid : ∀ u t', memoryCost (bfsMidStep (((n, m), l), u)) t' ≤ 8 * M := fun u t' => by
-      dsimp only [bfsMidStep]
+      dsimp only [bfsMidStep, ResidualBfs.visitVertex]
       have hinn : ∀ v t4, memoryCost (bfsInnerStep ((((n, m), l), u), v)) t4 ≤ 7 := fun v t4 => by
-        dsimp only [bfsInnerStep]
+        dsimp only [bfsInnerStep, ResidualBfs.visitNeighbor]
         exact le_trans (memoryCost_bind_le (memoryCost_read _ t4).le fun _ t5 =>
           memoryCost_bind_le (memoryCost_readResCap_le (((n, m), u), v) t5) fun _ t6 =>
             memoryCost_ite_le

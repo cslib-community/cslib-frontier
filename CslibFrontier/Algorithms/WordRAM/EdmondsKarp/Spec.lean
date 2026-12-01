@@ -14,6 +14,7 @@ import CslibFrontier.Algorithms.Lean.MaxFlow.EdmondsKarp
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.BfsSemantics
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Bounds
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Internal
+import CslibFrontier.Algorithms.WordRAM.ResidualBfs.Semantics
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
 import Mathlib.Tactic.Linarith
@@ -47,6 +48,7 @@ namespace Cslib.Algorithms.WordRAM.EdmondsKarp
 open Cslib.Algorithms.Lean.MaxFlow Cslib.Algorithms.Lean.GomoryHu Cslib.WeightedCut
 open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.Algorithms.WordRAM.EdmondsKarp.Internal
+open Cslib.Algorithms.WordRAM.ResidualBfs
 open StateTransitionSpec (clientResult_bind clientState_bind clientResult_pure clientState_pure)
 
 /-- `omega` after unfolding the layout abbreviations and reducing projections. -/
@@ -56,85 +58,6 @@ local macro "ek_omega" : tactic => `(tactic| (
   omega))
 
 /-! ### Semantics: the augmenting path, its bottleneck, and the augmentation -/
-
-private def buildPath {M : ℕ} (parOf : Fin M → Fin M) : ℕ → Fin M → List (Fin M)
-  | 0, cur => [cur]
-  | rem + 1, cur => buildPath parOf rem (parOf cur) ++ [cur]
-
-private theorem buildPath_ne_nil {M : ℕ} (parOf : Fin M → Fin M) :
-    ∀ rem cur, buildPath parOf rem cur ≠ []
-  | 0, _ => List.cons_ne_nil _ _
-  | _ + 1, cur => List.append_ne_nil_of_right_ne_nil _ (List.cons_ne_nil cur [])
-
-private theorem buildPath_getLast? {M : ℕ} (parOf : Fin M → Fin M) :
-    ∀ rem cur, (buildPath parOf rem cur).getLast? = some cur
-  | 0, _ => rfl
-  | rem + 1, cur => by
-    unfold buildPath
-    rw [List.getLast?_append_of_ne_nil _ (List.cons_ne_nil cur [])]
-    rfl
-
-private theorem buildPath_props {M : ℕ} {N : Network (Fin M)} (f : N.Flow)
-    (parOf : Fin M → Fin M)
-    (hpar : ∀ x : Fin M, 0 < f.resDist x → f.resDist x < M →
-      f.resDist (parOf x) + 1 = f.resDist x ∧ 0 < f.resCap (parOf x) x) :
-    ∀ rem (cur : Fin M), rem < M → f.resDist cur = rem →
-      (buildPath parOf rem cur).head? = some N.s ∧
-      (∀ z ∈ buildPath parOf rem cur, f.resDist z ≤ rem) ∧
-      (buildPath parOf rem cur).Nodup ∧
-      (∀ e ∈ List.consecutivePairs (buildPath parOf rem cur), 1 ≤ f.resCap e.1 e.2)
-  | 0, cur, _, hcur => by
-    have hs : cur = N.s := f.eq_source_of_resDist_eq_zero hcur
-    refine ⟨by simp [buildPath, hs], ?_, List.nodup_singleton cur, by simp [buildPath]⟩
-    intro z hz
-    simp only [buildPath, List.mem_singleton] at hz
-    subst hz
-    exact le_of_eq hcur
-  | rem + 1, cur, hrem, hcur => by
-    obtain ⟨hd_p, hrc_p⟩ := hpar cur (by omega) (by omega)
-    have hp_rem : f.resDist (parOf cur) = rem := by omega
-    obtain ⟨hhead, hle, hnd, harcs⟩ := buildPath_props f parOf hpar rem (parOf cur)
-      (by omega) hp_rem
-    have hne := buildPath_ne_nil parOf rem (parOf cur)
-    have hlast := buildPath_getLast? parOf rem (parOf cur)
-    unfold buildPath
-    refine ⟨by rw [List.head?_append_of_ne_nil _ hne]; exact hhead, ?_, ?_, ?_⟩
-    · intro z hz
-      rcases List.mem_append.mp hz with hz1 | hz2
-      · exact (hle z hz1).trans (Nat.le_succ rem)
-      · simp only [List.mem_singleton] at hz2; subst hz2; omega
-    · refine List.Nodup.append hnd (List.nodup_singleton cur) fun a ha hb => ?_
-      simp only [List.mem_singleton] at hb
-      subst hb
-      have := hle a ha
-      omega
-    · rw [List.consecutivePairs_append_singleton hne hlast]
-      intro e he
-      rcases List.mem_append.mp he with he1 | he2
-      · exact harcs e he1
-      · simp only [List.mem_singleton] at he2; subst he2; exact hrc_p
-
-
-private theorem length_buildPath {M : ℕ} (parOf : Fin M → Fin M) :
-    ∀ rem cur, (buildPath parOf rem cur).length = rem + 1
-  | 0, _ => rfl
-  | rem + 1, cur => by
-    rw [buildPath, List.length_append, length_buildPath parOf rem (parOf cur)]
-    rfl
-
-private theorem length_pathArcs_buildPath {M : ℕ} (parOf : Fin M → Fin M) (rem : ℕ)
-    (cur : Fin M) : (List.consecutivePairs (buildPath parOf rem cur)).length = rem := by
-  have h := List.length_consecutivePairs_add_one (buildPath_ne_nil parOf rem cur)
-  rw [length_buildPath] at h
-  omega
-
-private theorem pathArcs_buildPath_succ {M : ℕ} (parOf : Fin M → Fin M) (rem : ℕ)
-    (cur : Fin M) :
-    List.consecutivePairs (buildPath parOf (rem + 1) cur) =
-      List.consecutivePairs (buildPath parOf rem (parOf cur)) ++ [(parOf cur, cur)] := by
-  rw [buildPath]
-  exact List.consecutivePairs_append_singleton (buildPath_ne_nil parOf rem (parOf cur))
-    (buildPath_getLast? parOf rem (parOf cur))
 
 section Walks
 

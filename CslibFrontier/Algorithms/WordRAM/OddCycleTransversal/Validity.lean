@@ -88,7 +88,7 @@ private theorem validHistory_bfsProg {w : ℕ} {d : ℕ × ℕ} {s : Memory.Stat
   rcases d with ⟨n, m⟩
   dsimp only at hw hs
   have hsq := splitCount_sq n
-  unfold bfsProg
+  unfold bfsProg ResidualBfs.search
   dsimp only
   generalize hL : splitCount n - 1 = L
   refine validHistory_bind_ready hs
@@ -99,14 +99,14 @@ private theorem validHistory_bfsProg {w : ℕ} {d : ℕ × ℕ} {s : Memory.Stat
     (validHistory_iterate_nat (Inv := MemReady w n) L 0 (fun layer hlayer t ht => ⟨?_, ?_⟩)
       (memReady_write (memReady_write hs1 _ 0 (fits_zero w)) _ 0 (fits_zero w)))
     (validHistory_pure _ _ _)
-  · unfold bfsLayerStep
+  · unfold bfsLayerStep ResidualBfs.visitLayer
     dsimp only [GraphStepArgs.n, GraphStepArgs.m]
     refine validHistory_read_bind (by wram_omega [ht.2]) ?_
     refine validHistory_bind_step
       (validHistory_iterate_nat (Inv := MemReady w n) (splitCount n) 0
         (fun u hu t' ht' => ⟨?_, ?_⟩) ht)
       (validHistory_pure _ _ _)
-    · unfold bfsMidStep
+    · unfold bfsMidStep ResidualBfs.visitVertex
       dsimp only [SplitNetArgs.n, SplitNetArgs.m, SplitNetArgs.arg1]
       refine validHistory_read_bind (by wram_omega [ht'.2]) ?_
       refine validHistory_ite (fun _ => ?_) (fun _ => validHistory_pure _ _ _)
@@ -114,7 +114,7 @@ private theorem validHistory_bfsProg {w : ℕ} {d : ℕ × ℕ} {s : Memory.Stat
         (validHistory_iterate_nat (Inv := MemReady w n) (splitCount n) 0
           (fun v hv t'' ht'' => ⟨?_, ?_⟩) ht')
         (validHistory_pure _ _ _)
-      · unfold bfsInnerStep
+      · unfold bfsInnerStep ResidualBfs.visitNeighbor
         dsimp only [BfsInnerArgs.n, BfsInnerArgs.m, BfsInnerArgs.layer, BfsInnerArgs.u]
         have := ht''.2
         refine validHistory_of_framed 7 (Memory.FramedTriple.read_bind (by wram_omega) ?_)
@@ -125,7 +125,7 @@ private theorem validHistory_bfsProg {w : ℕ} {d : ℕ × ℕ} {s : Memory.Stat
         framed_triple
       · exact clientResult_bfsInnerStep _ t''
     · exact clientResult_bfsMidStep _ t'
-  · unfold bfsLayerStep; simp only [client_simps]
+  · unfold bfsLayerStep ResidualBfs.visitLayer; simp only [client_simps]
 
 private theorem validHistory_minSepProg {w : ℕ} {d : ℕ × ℕ} {s : Memory.State}
     (hw : Fits w (octWorkspace d.1)) (hs : MemReady w d.1 s) :
