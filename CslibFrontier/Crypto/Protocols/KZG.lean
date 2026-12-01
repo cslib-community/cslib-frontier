@@ -383,7 +383,7 @@ theorem kzgScheme_evaluationBindingExtract (τ : ZMod (P.G₀.order desc)) :
     (kzgScheme (KZGSRS.setup P desc d τ) :
       PolyCommitScheme _ _ _ _ _ _).EvaluationBindingExtract
       (fun (w : ZMod (P.G₀.order desc) × P.G₀.Carrier desc) =>
-        τ ≠ w.1 ∧ w.2 = (τ - w.1)⁻¹ • P.G₀.generator desc)
+        τ ≠ w.fst ∧ w.snd = (τ - w.fst)⁻¹ • P.G₀.generator desc)
       (fun _ z y₁ π₁ y₂ π₂ => (z, kzgExtractTrapdoor y₁ π₁ y₂ π₂)) := by
   intro comm z y₁ π₁ y₂ π₂ hne hv₁ hv₂
   obtain ⟨hτ, hw, _⟩ := extractTrapdoor_of_equivocation τ comm z y₁ π₁ y₂ π₂ hne hv₁ hv₂

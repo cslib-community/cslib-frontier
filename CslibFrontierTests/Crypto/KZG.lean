@@ -39,7 +39,7 @@ open Cslib.Crypto.Protocols.KZG Polynomial Turing.MultiTapeTM
 open CslibFrontierTests.Crypto.PrimeFieldGroups
 
 def kzgPairEncoded : PrimeDesc × List Bool × List Bool → List Bool
-  | (p, x, y) => ((ofBits x * ofBits y) % p.1).bits
+  | (p, x, y) => ((ofBits x * ofBits y) % p.val).bits
 
 abbrev testPairing : PairingGroupFamily :=
   PairingGroupFamily.ofSmulGenerator primeFields primeFields.self primeFields.self
@@ -47,7 +47,7 @@ abbrev testPairing : PairingGroupFamily :=
     (fun _ α β => by simp [primeFields, self])
     kzgPairEncoded
     (fun p u v => by
-      have : NeZero p.1 := ⟨p.2.ne_zero⟩
+      have : NeZero p.val := ⟨p.property.ne_zero⟩
       simp only [kzgPairEncoded, primeFields, self, ofBits_bits, ZMod.val_mul])
     (by
       have hp := ComputableInPolyTime.id' (encIn := encDescBitsPair encPrime)
@@ -59,7 +59,7 @@ abbrev testPairing : PairingGroupFamily :=
 
 abbrev d11 : PrimeDesc := ⟨11, by norm_num⟩
 
-local instance : Fact (Nat.Prime 11) := ⟨d11.2⟩
+local instance : Fact (Nat.Prime 11) := ⟨d11.property⟩
 
 noncomputable def srs11 : KZGSRS testPairing d11 3 :=
   KZGSRS.setup testPairing d11 3 7
@@ -111,7 +111,7 @@ theorem kzgScheme_properties_zmod11 :
     (kzgScheme srs11).EvalComplete ∧
       (kzgScheme srs11).OpenValueCorrect ∧
       (kzgScheme srs11).EvaluationBindingExtract
-        (fun (w : ZMod 11 × ZMod 11) => (7 : ZMod 11) ≠ w.1 ∧ w.2 = (7 - w.1)⁻¹)
+        (fun (w : ZMod 11 × ZMod 11) => (7 : ZMod 11) ≠ w.fst ∧ w.snd = (7 - w.fst)⁻¹)
         (fun _ z y₁ π₁ y₂ π₂ => (z, kzgExtractTrapdoor y₁ π₁ y₂ π₂)) := by
   refine ⟨kzgScheme_evalComplete (P := testPairing) (desc := d11) (d := 3) 7,
     kzgScheme_openValueCorrect srs11, ?_⟩
