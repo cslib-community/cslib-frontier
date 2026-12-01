@@ -5,11 +5,12 @@ Authors: Edward Lockhart
 -/
 
 module
--- upstream: candidate
+-- upstream: candidate (Mathlib)
 
-public import Cslib.Init
+public import CslibFrontier.Init
 public import Mathlib.Analysis.Complex.Hadamard
 
+import CslibFrontier.Foundations.Data.Polynomial.CoeffSumBounds
 import Mathlib.Analysis.Analytic.Basic
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
@@ -31,18 +32,28 @@ import Mathlib.Tactic.Ring
 /-!
 # Hadamard Three Circles Theorem and Extremal Power Series Bound
 
-This module formalizes:
-1. `Cslib.Analysis.hadamard_three_circles` and
-   `Cslib.Analysis.hadamard_three_circles_rpow`: Hadamard's Three Circles
-   Theorem on complex annuli, derived from Mathlib's
-   `Complex.HadamardThreeLines.norm_le_interp_of_mem_verticalClosedStrip₀₁'` via the exponential
-   strip map `z ↦ r₁ * exp ((log (r₂ / r₁)) * z)`.
-2. `Cslib.Analysis.power_series_sup_lower_bound` and
-   `Cslib.Analysis.power_series_sup_lower_bound_exists`: an extremal
-   `Ω(1 / (log M)^2)` lower bound on the `[0, 1]` supremum norm of complex power series with
-   `c 0 = 0`, `c 1 = 1`, and `ℓ₁` coefficient length `∑' i, ‖c i‖ ≤ M` (`M ≥ 3 / 2`).
-3. `Cslib.Analysis.best_possible_power_series`: the matching `O(1 / (log M)^2)`
-   sharpness upper bound constructed from products of rescaled Chebyshev polynomials.
+This module formalizes Hadamard's Three Circles Theorem on complex annuli (derived from Mathlib's
+`Complex.HadamardThreeLines.norm_le_interp_of_mem_verticalClosedStrip₀₁'` via the exponential strip
+map `z ↦ r₁ * exp ((log (r₂ / r₁)) * z)`), together with a self-contained formalization of the
+sharp `Θ(1 / (log M)^2)` extremal `[0, 1]` supremum-norm bound for complex power series with
+`c 0 = 0`, `c 1 = 1`, and `ℓ₁` coefficient length `∑' i, ‖c i‖ ≤ M` (`M ≥ 3 / 2`).
+
+## Main results
+
+* `Cslib.Analysis.hadamard_three_circles_rpow`, `Cslib.Analysis.hadamard_three_circles`:
+  Hadamard's Three Circles Theorem in multiplicative and logarithmic forms.
+* `Cslib.Analysis.power_series_sup_lower_bound_exists`: universal `Ω(1 / (log M)^2)` pointwise
+  lower bound on `[0, 1]` for power series with `c 0 = 0`, `c 1 = 1`, and `∑' i, ‖c i‖ ≤ M`.
+* `Cslib.Analysis.best_possible_power_series`: matching `O(1 / (log M)^2)` upper bound from
+  products of rescaled Chebyshev polynomials.
+
+## References
+
+* J. Hadamard, *Sur les fonctions entières*, Bulletin de la Société Mathématique de France 24
+  (1896), 186–187 (Three Circles Theorem).
+* The extremal `Θ(1 / (log M)^2)` power-series bounds (`power_series_sup_lower_bound_exists` and
+  `best_possible_power_series`) are proved here in self-contained form from Hadamard's Three
+  Circles Theorem, a Joukowsky map, and products of rescaled Chebyshev polynomials.
 -/
 
 public section
@@ -117,7 +128,6 @@ theorem hadamard_three_circles_rpow {f : ℂ → ℂ} {r₁ r₂ r M₁ M₂ : �
     (hr₁ : 0 < r₁) (hr₁₂ : r₁ < r₂) (hr : r ∈ Set.Icc r₁ r₂)
     (hf_diff : DifferentiableOn ℂ f {z : ℂ | r₁ < ‖z‖ ∧ ‖z‖ < r₂})
     (hf_cont : ContinuousOn f {z : ℂ | r₁ ≤ ‖z‖ ∧ ‖z‖ ≤ r₂})
-    (_hM₁ : 0 ≤ M₁) (_hM₂ : 0 ≤ M₂)
     (hb₁ : ∀ z : ℂ, ‖z‖ = r₁ → ‖f z‖ ≤ M₁)
     (hb₂ : ∀ z : ℂ, ‖z‖ = r₂ → ‖f z‖ ≤ M₂)
     {z : ℂ} (hz : ‖z‖ = r) :
@@ -221,7 +231,7 @@ theorem hadamard_three_circles {f : ℂ → ℂ} {r₁ r₂ r M₁ M₂ : ℝ}
     Real.log (r₂ / r₁) * Real.log ‖f z‖ ≤
       Real.log (r₂ / r) * Real.log M₁ + Real.log (r / r₁) * Real.log M₂ := by
   have hlog_pos : 0 < Real.log (r₂ / r₁) := Real.log_pos ((one_lt_div hr₁).mpr hr₁₂)
-  have hrpow := hadamard_three_circles_rpow hr₁ hr₁₂ hr hf_diff hf_cont hM₁.le hM₂.le hb₁ hb₂ hz
+  have hrpow := hadamard_three_circles_rpow hr₁ hr₁₂ hr hf_diff hf_cont hb₁ hb₂ hz
   have hpos_fz : 0 < ‖f z‖ := norm_pos_iff.mpr hfz
   have hlog_le := Real.log_le_log hpos_fz hrpow
   rw [Real.log_mul (Real.rpow_pos_of_pos hM₁ _).ne' (Real.rpow_pos_of_pos hM₂ _).ne',
@@ -241,7 +251,7 @@ section MainLemma
 
 /-- Divided power series `q(t) = ∑' n, c (n + 1) * t ^ n`.
 When `c 0 = 0`, `p(t) = t * q(t)` on `‖t‖ ≤ 1` and `q(0) = c 1`. -/
-noncomputable def dividedSeries (c : ℕ → ℂ) (t : ℂ) : ℂ :=
+private noncomputable def dividedSeries (c : ℕ → ℂ) (t : ℂ) : ℂ :=
   ∑' n : ℕ, c (n + 1) * t ^ n
 
 private lemma norm_series_le {c : ℕ → ℂ} {M : ℝ}
@@ -264,22 +274,11 @@ private lemma norm_dividedSeries_le {c : ℕ → ℂ} {M : ℝ}
     (hc_sum : Summable (fun i ↦ ‖c i‖)) (hc_le : ∑' i, ‖c i‖ ≤ M)
     {z : ℂ} (hz : ‖z‖ ≤ 1) :
     ‖dividedSeries c z‖ ≤ M := by
-  have hshift : Summable (fun n ↦ ‖c (n + 1)‖) := (summable_nat_add_iff 1).2 hc_sum
-  have hsumm_norm : Summable (fun n ↦ ‖c (n + 1) * z ^ n‖) := by
-    refine Summable.of_nonneg_of_le (fun _ ↦ norm_nonneg _) (fun n ↦ ?_) hshift
-    rw [norm_mul, norm_pow]
-    exact mul_le_of_le_one_right (norm_nonneg _) (pow_le_one₀ (norm_nonneg _) hz)
-  calc
-    ‖dividedSeries c z‖ = ‖∑' n, c (n + 1) * z ^ n‖ := rfl
-    _ ≤ ∑' n, ‖c (n + 1) * z ^ n‖ := norm_tsum_le_tsum_norm hsumm_norm
-    _ ≤ ∑' n, ‖c (n + 1)‖ := by
-      refine Summable.tsum_le_tsum (fun n ↦ ?_) hsumm_norm hshift
-      rw [norm_mul, norm_pow]
-      exact mul_le_of_le_one_right (norm_nonneg _) (pow_le_one₀ (norm_nonneg _) hz)
-    _ ≤ ∑' i, ‖c i‖ := by
-      rw [hc_sum.tsum_eq_zero_add]
-      exact le_add_of_nonneg_left (norm_nonneg _)
-    _ ≤ M := hc_le
+  refine norm_series_le ((summable_nat_add_iff 1).2 hc_sum) ?_ hz
+  have hle : ∑' n, ‖c (n + 1)‖ ≤ ∑' i, ‖c i‖ := by
+    rw [hc_sum.tsum_eq_zero_add]
+    exact le_add_of_nonneg_left (norm_nonneg _)
+  exact hle.trans hc_le
 
 private lemma mul_dividedSeries_eq {c : ℕ → ℂ} (hc0 : c 0 = 0)
     (hc_sum : Summable (fun i ↦ ‖c i‖)) {z : ℂ} (hz : ‖z‖ ≤ 1) :
@@ -343,68 +342,63 @@ private lemma joukowskyMap_continuousOn (δ : ℝ) :
     ContinuousOn (joukowskyMap δ) {z : ℂ | z ≠ 0} :=
   (joukowskyMap_differentiableOn δ).continuousOn
 
-private lemma norm_add_inv_le_of_norm_in_Icc {z : ℂ} (hz1 : 1 ≤ ‖z‖) (hz4 : ‖z‖ ≤ 4) :
-    ‖z + z⁻¹‖ ≤ 17 / 4 := by
-  have hzpos : 0 < ‖z‖ := zero_lt_one.trans_le hz1
-  have hr : ‖z‖ + ‖z‖⁻¹ ≤ 17 / 4 := by
-    have hmul : 4 * ‖z‖ * (‖z‖ + ‖z‖⁻¹) ≤ 4 * ‖z‖ * (17 / 4) := by
-      have : ‖z‖ * (‖z‖ + ‖z‖⁻¹) = ‖z‖ ^ 2 + 1 := by
-        rw [mul_add, mul_inv_cancel₀ hzpos.ne', sq]
-      nlinarith
-    have h4pos : (0 : ℝ) < 4 * ‖z‖ := mul_pos (by norm_num) hzpos
-    exact le_of_mul_le_mul_left hmul h4pos
-  calc
-    ‖z + z⁻¹‖ ≤ ‖z‖ + ‖z⁻¹‖ := norm_add_le _ _
-    _ = ‖z‖ + ‖z‖⁻¹ := by rw [norm_inv]
-    _ ≤ 17 / 4 := hr
-
-private lemma norm_joukowskyMap_le_one {δ : ℝ} (hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1)
-    {z : ℂ} (hz1 : 1 ≤ ‖z‖) (hz4 : ‖z‖ ≤ 4) :
-    ‖joukowskyMap δ z‖ ≤ 1 := by
-  have hsum := norm_add_inv_le_of_norm_in_Icc hz1 hz4
+private lemma norm_joukowskyMap_le {δ : ℝ} (hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1) (z : ℂ) :
+    ‖joukowskyMap δ z‖ ≤ (4 * (1 - δ) / 25) * (‖z‖ + ‖z‖⁻¹) + (8 + 17 * δ) / 25 := by
   have hA : 0 ≤ (4 * (1 - δ) / 25 : ℝ) := by positivity
   have hB : 0 ≤ (8 + 17 * δ) / 25 := by positivity
   calc
     ‖joukowskyMap δ z‖
       ≤ ‖((4 * (1 - δ) / 25 : ℝ) : ℂ) * (z + z⁻¹)‖ + ‖(((8 + 17 * δ) / 25 : ℝ) : ℂ)‖ :=
         norm_add_le _ _
+    _ = (4 * (1 - δ) / 25) * ‖z + z⁻¹‖ + (8 + 17 * δ) / 25 := by
+        rw [norm_mul, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg hA,
+          Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg hB]
+    _ ≤ (4 * (1 - δ) / 25) * (‖z‖ + ‖z‖⁻¹) + (8 + 17 * δ) / 25 := by
+        gcongr
+        exact (norm_add_le z z⁻¹).trans_eq (by rw [norm_inv])
+
+private lemma norm_add_inv_le_of_norm_in_Icc {z : ℂ} (hz1 : 1 ≤ ‖z‖) (hz4 : ‖z‖ ≤ 4) :
+    ‖z‖ + ‖z‖⁻¹ ≤ 17 / 4 := by
+  have hzpos : 0 < ‖z‖ := zero_lt_one.trans_le hz1
+  have hmul : 4 * ‖z‖ * (‖z‖ + ‖z‖⁻¹) ≤ 4 * ‖z‖ * (17 / 4) := by
+    have : ‖z‖ * (‖z‖ + ‖z‖⁻¹) = ‖z‖ ^ 2 + 1 := by
+      rw [mul_add, mul_inv_cancel₀ hzpos.ne', sq]
+    nlinarith
+  exact le_of_mul_le_mul_left hmul (mul_pos (by norm_num) hzpos)
+
+private lemma norm_joukowskyMap_le_one {δ : ℝ} (hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1)
+    {z : ℂ} (hz1 : 1 ≤ ‖z‖) (hz4 : ‖z‖ ≤ 4) :
+    ‖joukowskyMap δ z‖ ≤ 1 := by
+  have hA : 0 ≤ (4 * (1 - δ) / 25 : ℝ) := by positivity
+  calc
+    ‖joukowskyMap δ z‖
+      ≤ (4 * (1 - δ) / 25) * (‖z‖ + ‖z‖⁻¹) + (8 + 17 * δ) / 25 :=
+        norm_joukowskyMap_le hδ0 hδ1 z
     _ ≤ (4 * (1 - δ) / 25) * (17 / 4) + (8 + 17 * δ) / 25 := by
-      rw [norm_mul, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg hA,
-        Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg hB]
-      exact add_le_add (mul_le_mul_of_nonneg_left hsum hA) le_rfl
+        gcongr
+        exact norm_add_inv_le_of_norm_in_Icc hz1 hz4
     _ = 1 := by ring
 
 private lemma norm_joukowskyMap_lt_one_of_lt {δ : ℝ} (hδ0 : 0 ≤ δ) (hδ1 : δ < 1)
     {z : ℂ} (hz1 : 1 ≤ ‖z‖) (hz4 : ‖z‖ < 4) :
     ‖joukowskyMap δ z‖ < 1 := by
   have hzpos : 0 < ‖z‖ := zero_lt_one.trans_le hz1
-  have hsum : ‖z + z⁻¹‖ < 17 / 4 := by
-    have hr : ‖z‖ + ‖z‖⁻¹ < 17 / 4 := by
-      have hmul : 4 * ‖z‖ * (‖z‖ + ‖z‖⁻¹) < 4 * ‖z‖ * (17 / 4) := by
-        have : ‖z‖ * (‖z‖ + ‖z‖⁻¹) = ‖z‖ ^ 2 + 1 := by
-          rw [mul_add, mul_inv_cancel₀ hzpos.ne', sq]
-        nlinarith
-      have h4pos : (0 : ℝ) < 4 * ‖z‖ := mul_pos (by norm_num) hzpos
-      exact lt_of_mul_lt_mul_left hmul h4pos.le
-    calc
-      ‖z + z⁻¹‖ ≤ ‖z‖ + ‖z⁻¹‖ := norm_add_le _ _
-      _ = ‖z‖ + ‖z‖⁻¹ := by rw [norm_inv]
-      _ < 17 / 4 := hr
-  have hA : 0 < (4 * (1 - δ) / 25 : ℝ) := by
-    apply div_pos _ (by norm_num)
-    linarith
-  have hB : 0 ≤ (8 + 17 * δ) / 25 := by positivity
+  have hr : ‖z‖ + ‖z‖⁻¹ < 17 / 4 := by
+    have hmul : 4 * ‖z‖ * (‖z‖ + ‖z‖⁻¹) < 4 * ‖z‖ * (17 / 4) := by
+      have : ‖z‖ * (‖z‖ + ‖z‖⁻¹) = ‖z‖ ^ 2 + 1 := by
+        rw [mul_add, mul_inv_cancel₀ hzpos.ne', sq]
+      nlinarith
+    exact lt_of_mul_lt_mul_left hmul (mul_pos (by norm_num) hzpos).le
+  have hA : 0 < (4 * (1 - δ) / 25 : ℝ) := div_pos (by linarith) (by norm_num)
   calc
     ‖joukowskyMap δ z‖
-      ≤ ‖((4 * (1 - δ) / 25 : ℝ) : ℂ) * (z + z⁻¹)‖ + ‖(((8 + 17 * δ) / 25 : ℝ) : ℂ)‖ :=
-        norm_add_le _ _
+      ≤ (4 * (1 - δ) / 25) * (‖z‖ + ‖z‖⁻¹) + (8 + 17 * δ) / 25 :=
+        norm_joukowskyMap_le hδ0 hδ1.le z
     _ < (4 * (1 - δ) / 25) * (17 / 4) + (8 + 17 * δ) / 25 := by
-      rw [norm_mul, Complex.norm_real, Real.norm_eq_abs, abs_of_pos hA,
-        Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg hB]
-      exact add_lt_add_of_lt_of_le (mul_lt_mul_of_pos_left hsum hA) le_rfl
+        exact add_lt_add_of_lt_of_le (mul_lt_mul_of_pos_left hr hA) le_rfl
     _ = 1 := by ring
 
-private lemma joukowskyMap_unit_circle {δ : ℝ} (_hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1)
+private lemma joukowskyMap_unit_circle {δ : ℝ} (hδ1 : δ ≤ 1)
     {z : ℂ} (hz : ‖z‖ = 1) :
     ∃ t : ℝ, t ∈ Set.Icc δ ((16 + 9 * δ) / 25) ∧ joukowskyMap δ z = (t : ℂ) := by
   have hz_inv : z⁻¹ = star z := by
@@ -529,21 +523,10 @@ private lemma exists_neg_root_joukowskyMap {δ : ℝ} (hδ0 : 0 < δ) (hδ1 : δ
     linarith
   exact ⟨r, ⟨hr_lb, hr_ub⟩, hroot⟩
 
-private lemma bddAbove_series_norm_Icc {c : ℕ → ℂ} {M : ℝ} (_hM : 0 ≤ M)
-    (hc_sum : Summable (fun i ↦ ‖c i‖)) (hc_le : ∑' i, ‖c i‖ ≤ M) :
-    BddAbove ((fun t : ℝ ↦ ‖∑' i : ℕ, c i * (t : ℂ) ^ i‖) '' Set.Icc 0 1) := by
-  refine ⟨M, ?_⟩
-  rintro y ⟨t, ht, rfl⟩
-  have hnorm : ‖(t : ℂ)‖ ≤ 1 := by
-    rw [Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg ht.1]
-    exact ht.2
-  exact norm_series_le hc_sum hc_le hnorm
-
 /-- **Extremal Power-Series Sup-Norm Lower Bound**:
 For any sequence of complex coefficients `c : ℕ → ℂ` with `c 0 = 0`, `c 1 = 1`, and total length
-`∑' i, ‖c i‖ ≤ M` where `M ≥ 3 / 2`, there is an explicit universal constant `c₀ > 0` such that
-`c₀ / (Real.log M) ^ 2 ≤ ⨆ t ∈ Set.Icc (0 : ℝ) 1, ‖∑' i : ℕ, c i * (t : ℂ) ^ i‖`. We also provide
-the witness-form `power_series_sup_lower_bound_exists`. -/
+`∑' i, ‖c i‖ ≤ M` where `M ≥ 3 / 2`, there is a universal constant `c₀ > 0` such that some
+`t ∈ [0, 1]` satisfies `c₀ / (Real.log M) ^ 2 ≤ ‖∑' i : ℕ, c i * (t : ℂ) ^ i‖`. -/
 theorem power_series_sup_lower_bound_exists :
     ∃ c₀ : ℝ, 0 < c₀ ∧ ∀ (c : ℕ → ℂ) (M : ℝ),
       c 0 = 0 → c 1 = 1 → Summable (fun i ↦ ‖c i‖) → ∑' i, ‖c i‖ ≤ M → (3 / 2 : ℝ) ≤ M →
@@ -613,7 +596,7 @@ theorem power_series_sup_lower_bound_exists :
   have hM₁_nonneg : 0 ≤ M₁ := norm_nonneg _
   have hb₁ : ∀ w : ℂ, ‖w‖ = 1 → ‖ψ w‖ ≤ M₁ := by
     intro w hw
-    obtain ⟨t, ht, hjw⟩ := joukowskyMap_unit_circle hδ_pos.le hδ_lt_one.le hw
+    obtain ⟨t, ht, hjw⟩ := joukowskyMap_unit_circle hδ_lt_one.le hw
     have ht_sub : t ∈ Set.Icc δ 1 := ⟨ht.1, ht.2.trans (by linarith)⟩
     change ‖dividedSeries c (joukowskyMap δ w)‖ ≤ ‖dividedSeries c (t₀ : ℂ)‖
     rw [hjw]
@@ -628,7 +611,7 @@ theorem power_series_sup_lower_bound_exists :
     dsimp [ψ]
     rw [hroot, dividedSeries_zero, hc1, norm_one]
   have hHTC := hadamard_three_circles_rpow (one_pos) (by norm_num : (1 : ℝ) < 4) hr_mem
-    hψ_diff hψ_cont hM₁_nonneg (by linarith) hb₁ hb₂ hz_norm
+    hψ_diff hψ_cont hb₁ hb₂ hz_norm
   rw [hψ_root] at hHTC
   set α : ℝ := Real.log (4 / r) / Real.log 4
   set β : ℝ := Real.log r / Real.log 4
@@ -703,115 +686,30 @@ theorem power_series_sup_lower_bound_exists :
         ring
     _ ≤ t₀ * M₁ := mul_le_mul ht₀_mem.1 (hM_ge_exp.trans hM₁_lb) (by positivity) ht₀_Icc.1
 
-theorem power_series_sup_lower_bound :
-    ∃ c₀ : ℝ, 0 < c₀ ∧ ∀ (c : ℕ → ℂ) (M : ℝ),
-      c 0 = 0 → c 1 = 1 → Summable (fun i ↦ ‖c i‖) → ∑' i, ‖c i‖ ≤ M → (3 / 2 : ℝ) ≤ M →
-        c₀ / (Real.log M) ^ 2 ≤ ⨆ t ∈ Set.Icc (0 : ℝ) 1, ‖∑' i : ℕ, c i * (t : ℂ) ^ i‖ := by
-  obtain ⟨c₀, hc₀, h⟩ := power_series_sup_lower_bound_exists
-  refine ⟨c₀, hc₀, ?_⟩
-  intro c M hc0 hc1 hc_sum hc_le hM
-  obtain ⟨t₀, ht₀, hval⟩ := h c M hc0 hc1 hc_sum hc_le hM
-  have hbdd_outer : BddAbove (Set.range fun t : ℝ ↦ ⨆ (_ : t ∈ Set.Icc (0 : ℝ) 1),
-      ‖∑' i : ℕ, c i * (t : ℂ) ^ i‖) := by
-    refine ⟨max M 0, ?_⟩
-    rintro y ⟨t, rfl⟩
-    dsimp only
-    by_cases ht : t ∈ Set.Icc (0 : ℝ) 1
-    · rw [ciSup_pos ht]
-      have hnorm : ‖(t : ℂ)‖ ≤ 1 := by
-        rw [Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg ht.1]
-        exact ht.2
-      exact (norm_series_le hc_sum hc_le hnorm).trans (le_max_left _ _)
-    · have : IsEmpty (t ∈ Set.Icc (0 : ℝ) 1) := ⟨ht⟩
-      rw [Real.iSup_of_isEmpty]
-      exact le_max_right _ _
-  calc
-    c₀ / (Real.log M) ^ 2 ≤ ‖∑' i : ℕ, c i * (t₀ : ℂ) ^ i‖ := hval
-    _ = ⨆ (_ : t₀ ∈ Set.Icc (0 : ℝ) 1), ‖∑' i : ℕ, c i * (t₀ : ℂ) ^ i‖ := by
-      simp [ht₀]
-    _ ≤ ⨆ t : ℝ, ⨆ (_ : t ∈ Set.Icc (0 : ℝ) 1), ‖∑' i : ℕ, c i * (t : ℂ) ^ i‖ :=
-      le_ciSup hbdd_outer t₀
-
 end MainLemma
 
 section BestPossible
 
 open Polynomial
 
-private lemma norm_chebyshevT_coeff_sum_le (n : ℕ) :
-    ∑ i ∈ Finset.range (n + 1), |(Chebyshev.T ℝ (n : ℤ)).coeff i| ≤ (3 : ℝ) ^ n := by
-  induction n using Nat.twoStepInduction with
-  | zero => simp
-  | one =>
-    rw [Finset.sum_range_succ, Finset.sum_range_one]
-    simp [Chebyshev.T_one]
-  | more k ih0 ih1 =>
-    set T₂ := Chebyshev.T ℝ ((k + 2 : ℕ) : ℤ)
-    set T₁ := Chebyshev.T ℝ ((k + 1 : ℕ) : ℤ)
-    set T₀ := Chebyshev.T ℝ (k : ℤ)
-    have hrec : T₂ = 2 * X * T₁ - T₀ := by
-      simp [T₂, T₁, T₀, Nat.cast_add, Chebyshev.T_add_two]
-    have hcoeff (i : ℕ) : |T₂.coeff i| ≤
-        (if i = 0 then 0 else 2 * |T₁.coeff (i - 1)|) + |T₀.coeff i| := by
-      rw [hrec, coeff_sub]
-      cases i with
-      | zero =>
-        rw [show (2 : Polynomial ℝ) * X * T₁ = C 2 * (X * T₁) by simp [mul_assoc, C_ofNat],
-          coeff_C_mul, coeff_X_mul_zero]
-        simp
-      | succ j =>
-        rw [show (2 : Polynomial ℝ) * X * T₁ = C 2 * (X * T₁) by simp [mul_assoc, C_ofNat],
-          coeff_C_mul, coeff_X_mul]
-        calc
-          |2 * T₁.coeff j - T₀.coeff (j + 1)|
-            ≤ |2 * T₁.coeff j| + |T₀.coeff (j + 1)| := abs_sub _ _
-          _ = 2 * |T₁.coeff j| + |T₀.coeff (j + 1)| := by rw [abs_mul, abs_of_pos (by norm_num)]
-          _ = (if j + 1 = 0 then 0 else 2 * |T₁.coeff (j + 1 - 1)|) + |T₀.coeff (j + 1)| := by
-            simp
-    have hT₀_deg : T₀.natDegree = k := by
-      dsimp [T₀]
-      rw [Chebyshev.natDegree_T, Int.natAbs_natCast]
-    have hT₀_zero : T₀.coeff (k + 1) = 0 := coeff_eq_zero_of_natDegree_lt (by omega)
-    have hT₀_zero2 : T₀.coeff (k + 2) = 0 := coeff_eq_zero_of_natDegree_lt (by omega)
-    calc
-      ∑ i ∈ Finset.range (k + 3), |T₂.coeff i|
-        ≤ ∑ i ∈ Finset.range (k + 3),
-            ((if i = 0 then 0 else 2 * |T₁.coeff (i - 1)|) + |T₀.coeff i|) :=
-          Finset.sum_le_sum fun i _ ↦ hcoeff i
-      _ = (∑ i ∈ Finset.range (k + 3), (if i = 0 then 0 else 2 * |T₁.coeff (i - 1)|)) +
-            ∑ i ∈ Finset.range (k + 3), |T₀.coeff i| := Finset.sum_add_distrib
-      _ = 2 * (∑ i ∈ Finset.range (k + 2), |T₁.coeff i|) +
-            ∑ i ∈ Finset.range (k + 1), |T₀.coeff i| := by
-          have h1 : ∑ i ∈ Finset.range (k + 3), (if i = 0 then 0 else 2 * |T₁.coeff (i - 1)|) =
-              2 * ∑ i ∈ Finset.range (k + 2), |T₁.coeff i| := by
-            rw [Finset.sum_range_succ']
-            simp [Finset.mul_sum]
-          have h0 : ∑ i ∈ Finset.range (k + 3), |T₀.coeff i| =
-              ∑ i ∈ Finset.range (k + 1), |T₀.coeff i| := by
-            rw [Finset.sum_range_succ, Finset.sum_range_succ, hT₀_zero, hT₀_zero2]
-            simp
-          rw [h1, h0]
-      _ ≤ 2 * (3 : ℝ) ^ (k + 1) + (3 : ℝ) ^ k :=
-          add_le_add (mul_le_mul_of_nonneg_left ih1 (by norm_num)) ih0
-      _ = 7 * (3 : ℝ) ^ k := by ring
-      _ ≤ 9 * (3 : ℝ) ^ k := by nlinarith [pow_pos (by norm_num : (0 : ℝ) < 3) k]
-      _ = (3 : ℝ) ^ (k + 2) := by ring
-
 /-- The `ℓ₁` coefficient length of a real polynomial `∑ i, |coeff p i|`. -/
 private noncomputable def polyLength (p : Polynomial ℝ) : ℝ :=
-  ∑ i ∈ p.support, |p.coeff i|
+  p.sum fun _ a ↦ |a|
 
 private lemma polyLength_eq_sum_range {p : Polynomial ℝ} {N : ℕ} (hN : p.natDegree ≤ N) :
     polyLength p = ∑ i ∈ Finset.range (N + 1), |p.coeff i| := by
-  unfold polyLength
+  unfold polyLength Polynomial.sum
   refine Finset.sum_subset (fun i hi ↦ ?_) (fun i _ hni ↦ ?_)
   · simp only [Finset.mem_range, Nat.lt_succ_iff]
     exact (le_natDegree_of_mem_supp i hi).trans hN
-  · rw [notMem_support_iff.mp hni, abs_zero]
+  · simp [notMem_support_iff.mp hni]
 
 private lemma polyLength_eq_sum_natDegree (p : Polynomial ℝ) :
     polyLength p = ∑ i ∈ Finset.range (p.natDegree + 1), |p.coeff i| :=
   polyLength_eq_sum_range le_rfl
+
+private lemma polyLength_zero : polyLength (0 : Polynomial ℝ) = 0 := by
+  simp [polyLength]
 
 private lemma polyLength_one : polyLength (1 : Polynomial ℝ) = 1 := by
   rw [polyLength_eq_sum_range natDegree_one.le, Finset.sum_range_one]
@@ -821,20 +719,15 @@ private lemma polyLength_nonneg (p : Polynomial ℝ) : 0 ≤ polyLength p :=
   Finset.sum_nonneg fun _ _ ↦ abs_nonneg _
 
 private lemma polyLength_add_le (p q : Polynomial ℝ) :
-    polyLength (p + q) ≤ polyLength p + polyLength q := by
-  rw [polyLength_eq_sum_range (natDegree_add_le p q),
-    polyLength_eq_sum_range (le_max_left p.natDegree q.natDegree),
-    polyLength_eq_sum_range (le_max_right p.natDegree q.natDegree), ← Finset.sum_add_distrib]
-  refine Finset.sum_le_sum fun i _ ↦ ?_
-  rw [coeff_add]
-  exact abs_add_le _ _
+    polyLength (p + q) ≤ polyLength p + polyLength q :=
+  Polynomial.sum_add_le_of_subadditive abs_zero abs_add_le p q
 
 private lemma polyLength_sub_le (p q : Polynomial ℝ) :
     polyLength (p - q) ≤ polyLength p + polyLength q := by
   rw [sub_eq_add_neg]
   refine (polyLength_add_le p (-q)).trans_eq ?_
   congr 1
-  unfold polyLength
+  unfold polyLength Polynomial.sum
   simp [support_neg]
 
 private lemma polyLength_C_mul_le (c : ℝ) (p : Polynomial ℝ) :
@@ -852,53 +745,22 @@ private lemma polyLength_X_mul (p : Polynomial ℝ) : polyLength (X * p) = polyL
   simp
 
 private lemma polyLength_sum_le {ι : Type*} (s : Finset ι) (f : ι → Polynomial ℝ) :
-    polyLength (∑ i ∈ s, f i) ≤ ∑ i ∈ s, polyLength (f i) := by
-  classical
-  induction s using Finset.induction with
-  | empty => simp [polyLength]
-  | insert a s ha ih =>
-    rw [Finset.sum_insert ha, Finset.sum_insert ha]
-    exact (polyLength_add_le _ _).trans (add_le_add_right ih _)
-
-private lemma polyLength_X_pow_mul (n : ℕ) (q : Polynomial ℝ) :
-    polyLength (X ^ n * q) = polyLength q := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [pow_succ', mul_assoc, polyLength_X_mul, ih]
+    polyLength (∑ i ∈ s, f i) ≤ ∑ i ∈ s, polyLength (f i) :=
+  Finset.le_sum_of_subadditive polyLength polyLength_zero.le polyLength_add_le s f
 
 private lemma polyLength_mul_le (p q : Polynomial ℝ) :
-    polyLength (p * q) ≤ polyLength p * polyLength q := by
-  conv_lhs => rw [p.as_sum_range_C_mul_X_pow, Finset.sum_mul]
-  refine (polyLength_sum_le _ _).trans ?_
-  calc
-    ∑ i ∈ Finset.range (p.natDegree + 1), polyLength (C (p.coeff i) * X ^ i * q)
-      ≤ ∑ i ∈ Finset.range (p.natDegree + 1), |p.coeff i| * polyLength q := by
-        refine Finset.sum_le_sum fun i _ ↦ ?_
-        rw [mul_assoc]
-        refine (polyLength_C_mul_le _ _).trans_eq ?_
-        rw [polyLength_X_pow_mul]
-    _ = polyLength p * polyLength q := by
-      rw [← Finset.sum_mul, ← polyLength_eq_sum_natDegree p]
+    polyLength (p * q) ≤ polyLength p * polyLength q :=
+  Polynomial.sum_mul_le_of_submultiplicative abs_zero abs_add_le (fun a b ↦ (abs_mul a b).le) p q
 
 private lemma polyLength_prod_le {ι : Type*} (s : Finset ι) (f : ι → Polynomial ℝ) :
-    polyLength (∏ i ∈ s, f i) ≤ ∏ i ∈ s, polyLength (f i) := by
-  classical
-  induction s using Finset.induction with
-  | empty => simp [polyLength_one]
-  | insert a s ha ih =>
-    rw [Finset.prod_insert ha, Finset.prod_insert ha]
-    exact (polyLength_mul_le _ _).trans
-      (mul_le_mul_of_nonneg_left ih (polyLength_nonneg _))
+    polyLength (∏ i ∈ s, f i) ≤ ∏ i ∈ s, polyLength (f i) :=
+  Finset.le_prod_of_submultiplicative_of_nonneg polyLength polyLength_nonneg polyLength_one.le
+    polyLength_mul_le s f
 
 private lemma polyLength_pow_le (p : Polynomial ℝ) (n : ℕ) :
     polyLength (p ^ n) ≤ polyLength p ^ n := by
-  induction n with
-  | zero => simp [polyLength_one]
-  | succ n ih =>
-    rw [pow_succ, pow_succ]
-    exact (polyLength_mul_le _ _).trans
-      (mul_le_mul ih le_rfl (polyLength_nonneg _) (pow_nonneg (polyLength_nonneg _) _))
+  simpa only [Finset.prod_const, Finset.card_range] using
+    polyLength_prod_le (Finset.range n) (fun _ ↦ p)
 
 private lemma polyLength_comp_le (p q : Polynomial ℝ) :
     polyLength (p.comp q) ≤
@@ -910,10 +772,49 @@ private lemma polyLength_comp_le (p q : Polynomial ℝ) :
   exact (polyLength_C_mul_le _ _).trans
     (mul_le_mul_of_nonneg_left (polyLength_pow_le q i) (abs_nonneg _))
 
+private lemma polyLength_comp_le_mul_pow {p q : Polynomial ℝ} {B : ℝ} {d : ℕ}
+    (hdeg : p.natDegree ≤ d) (hB : 1 ≤ B) (hq : polyLength q ≤ B) :
+    polyLength (p.comp q) ≤ polyLength p * B ^ d := by
+  refine (polyLength_comp_le p q).trans ?_
+  calc
+    ∑ i ∈ Finset.range (p.natDegree + 1), |p.coeff i| * polyLength q ^ i
+      ≤ ∑ i ∈ Finset.range (p.natDegree + 1), |p.coeff i| * B ^ d := by
+        refine Finset.sum_le_sum fun i hi ↦ ?_
+        have hi_le : i ≤ d := (Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)).trans hdeg
+        have hpow : polyLength q ^ i ≤ B ^ d :=
+          (pow_le_pow_left₀ (polyLength_nonneg q) hq i).trans (pow_le_pow_right₀ hB hi_le)
+        exact mul_le_mul_of_nonneg_left hpow (abs_nonneg _)
+    _ = polyLength p * B ^ d := by
+        rw [← Finset.sum_mul, polyLength_eq_sum_natDegree]
+
 private lemma polyLength_chebyshevT_le (n : ℕ) :
     polyLength (Chebyshev.T ℝ (n : ℤ)) ≤ (3 : ℝ) ^ n := by
-  rw [polyLength_eq_sum_range (N := n) (by rw [Chebyshev.natDegree_T, Int.natAbs_natCast])]
-  exact norm_chebyshevT_coeff_sum_le n
+  induction n using Nat.twoStepInduction with
+  | zero => simp [polyLength_one]
+  | one =>
+    rw [show ((1 : ℕ) : ℤ) = 1 from rfl, Chebyshev.T_one,
+      polyLength_eq_sum_range natDegree_X_le, Finset.sum_range_succ, Finset.sum_range_one]
+    norm_num
+  | more k ih0 ih1 =>
+    have hrec : Chebyshev.T ℝ ((k + 2 : ℕ) : ℤ) =
+        C 2 * (X * Chebyshev.T ℝ ((k + 1 : ℕ) : ℤ)) - Chebyshev.T ℝ (k : ℤ) := by
+      simp [Nat.cast_add, Chebyshev.T_add_two, mul_assoc, C_ofNat]
+    rw [hrec]
+    calc
+      polyLength (C 2 * (X * Chebyshev.T ℝ ((k + 1 : ℕ) : ℤ)) - Chebyshev.T ℝ (k : ℤ))
+        ≤ polyLength (C 2 * (X * Chebyshev.T ℝ ((k + 1 : ℕ) : ℤ))) +
+            polyLength (Chebyshev.T ℝ (k : ℤ)) := polyLength_sub_le _ _
+      _ ≤ |2| * polyLength (X * Chebyshev.T ℝ ((k + 1 : ℕ) : ℤ)) +
+            polyLength (Chebyshev.T ℝ (k : ℤ)) :=
+          add_le_add (polyLength_C_mul_le _ _) le_rfl
+      _ = 2 * polyLength (Chebyshev.T ℝ ((k + 1 : ℕ) : ℤ)) +
+            polyLength (Chebyshev.T ℝ (k : ℤ)) := by
+          rw [abs_of_pos (by norm_num), polyLength_X_mul]
+      _ ≤ 2 * (3 : ℝ) ^ (k + 1) + (3 : ℝ) ^ k :=
+          add_le_add (mul_le_mul_of_nonneg_left ih1 (by norm_num)) ih0
+      _ = 7 * (3 : ℝ) ^ k := by ring
+      _ ≤ 9 * (3 : ℝ) ^ k := by nlinarith [pow_pos (by norm_num : (0 : ℝ) < 3) k]
+      _ = (3 : ℝ) ^ (k + 2) := by ring
 
 private lemma chebyshev_deriv_lb (k : ℕ) (hk : 1 ≤ k) {t : ℝ} (ht : 1 ≤ t) :
     (k ^ 2 : ℝ) ≤ (derivative (Chebyshev.T ℝ (k : ℤ))).eval t := by
@@ -1133,45 +1034,26 @@ private lemma chebyshevBump_polyLength_le (j : ℕ) :
     rw [abs_of_pos (by linarith)]
     exact inv_le_one_of_one_le₀ this
   have hdeg : (Chebyshev.T ℝ m).natDegree = 2 ^ j := by simp [m, Chebyshev.natDegree_T]
-  have hcomp : polyLength ((Chebyshev.T ℝ m).comp (C s * X)) ≤
-      (4 : ℝ) ^ (2 ^ j) * polyLength (Chebyshev.T ℝ m) := by
-    refine (polyLength_comp_le _ _).trans ?_
-    have hsX : polyLength (C s * X) ≤ 4 := by
-      calc
-        polyLength (C s * X) = polyLength (C s) := by rw [mul_comm, polyLength_X_mul]
-        _ = |s| := by
-          rw [polyLength_eq_sum_range (natDegree_C s).le, Finset.sum_range_one]
-          simp
-        _ = s := abs_of_pos (by linarith)
-        _ ≤ 4 := hs_le
+  have hsX : polyLength (C s * X) ≤ 4 := by
     calc
-      ∑ i ∈ Finset.range ((Chebyshev.T ℝ m).natDegree + 1),
-          |(Chebyshev.T ℝ m).coeff i| * polyLength (C s * X) ^ i
-        ≤ ∑ i ∈ Finset.range (2 ^ j + 1), |(Chebyshev.T ℝ m).coeff i| * (4 : ℝ) ^ (2 ^ j) := by
-          rw [hdeg]
-          refine Finset.sum_le_sum fun i hi ↦ ?_
-          have hi_le : i ≤ 2 ^ j := Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)
-          have hpow : polyLength (C s * X) ^ i ≤ (4 : ℝ) ^ (2 ^ j) :=
-            calc
-              polyLength (C s * X) ^ i ≤ (4 : ℝ) ^ i :=
-                pow_le_pow_left₀ (polyLength_nonneg _) hsX i
-              _ ≤ (4 : ℝ) ^ (2 ^ j) :=
-                pow_le_pow_right₀ (by norm_num) hi_le
-          exact mul_le_mul_of_nonneg_left hpow (abs_nonneg _)
-      _ = (4 : ℝ) ^ (2 ^ j) * ∑ i ∈ Finset.range (2 ^ j + 1), |(Chebyshev.T ℝ m).coeff i| := by
-          rw [← Finset.sum_mul, mul_comm]
-      _ = (4 : ℝ) ^ (2 ^ j) * polyLength (Chebyshev.T ℝ m) := by
-          congr 1
-          rw [polyLength_eq_sum_range hdeg.le]
+      polyLength (C s * X) = polyLength (C s) := by rw [mul_comm, polyLength_X_mul]
+      _ = |s| := by
+        rw [polyLength_eq_sum_range (natDegree_C s).le, Finset.sum_range_one]
+        simp
+      _ = s := abs_of_pos (by linarith)
+      _ ≤ 4 := hs_le
+  have hcomp : polyLength ((Chebyshev.T ℝ m).comp (C s * X)) ≤
+      polyLength (Chebyshev.T ℝ m) * (4 : ℝ) ^ (2 ^ j) :=
+    polyLength_comp_le_mul_pow hdeg.le (by norm_num) hsX
   calc
     polyLength (C (1 / (Chebyshev.T ℝ m).eval s) * (Chebyshev.T ℝ m).comp (C s * X))
       ≤ |(1 / (Chebyshev.T ℝ m).eval s)| * polyLength ((Chebyshev.T ℝ m).comp (C s * X)) :=
         polyLength_C_mul_le _ _
-    _ ≤ 1 * ((4 : ℝ) ^ (2 ^ j) * (3 : ℝ) ^ (2 ^ j)) := by
+    _ ≤ 1 * ((3 : ℝ) ^ (2 ^ j) * (4 : ℝ) ^ (2 ^ j)) := by
         refine mul_le_mul (by simpa [one_div, abs_inv] using hc_le) ?_ (polyLength_nonneg _)
           (by positivity)
         exact hcomp.trans
-          (mul_le_mul_of_nonneg_left (polyLength_chebyshevT_le (2 ^ j)) (by positivity))
+          (mul_le_mul_of_nonneg_right (polyLength_chebyshevT_le (2 ^ j)) (by positivity))
     _ = (12 : ℝ) ^ (2 ^ j) := by
         rw [one_mul, ← mul_pow]
         norm_num
@@ -1188,22 +1070,10 @@ private lemma chebyshevBump_comp_one_sub_polyLength_le (j : ℕ) :
       rw [polyLength_eq_sum_range natDegree_X_le, Finset.sum_range_succ, Finset.sum_range_one]
       simp
     linarith
-  refine (polyLength_comp_le _ _).trans ?_
   calc
-    ∑ i ∈ Finset.range ((chebyshevBump j).natDegree + 1),
-        |(chebyshevBump j).coeff i| * polyLength (1 - X) ^ i
-      ≤ ∑ i ∈ Finset.range ((chebyshevBump j).natDegree + 1),
-          |(chebyshevBump j).coeff i| * (2 : ℝ) ^ (2 ^ j) := by
-        refine Finset.sum_le_sum fun i hi ↦ ?_
-        have hi_le : i ≤ 2 ^ j :=
-          (Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)).trans (chebyshevBump_natDegree_le j)
-        have hpow : polyLength (1 - X) ^ i ≤ (2 : ℝ) ^ (2 ^ j) :=
-          calc
-            polyLength (1 - X) ^ i ≤ (2 : ℝ) ^ i := pow_le_pow_left₀ (polyLength_nonneg _) h1X i
-            _ ≤ (2 : ℝ) ^ (2 ^ j) := pow_le_pow_right₀ (by norm_num) hi_le
-        exact mul_le_mul_of_nonneg_left hpow (abs_nonneg _)
-    _ = polyLength (chebyshevBump j) * (2 : ℝ) ^ (2 ^ j) := by
-        rw [← Finset.sum_mul, polyLength_eq_sum_natDegree]
+    polyLength ((chebyshevBump j).comp (1 - X))
+      ≤ polyLength (chebyshevBump j) * (2 : ℝ) ^ (2 ^ j) :=
+        polyLength_comp_le_mul_pow (chebyshevBump_natDegree_le j) (by norm_num) h1X
     _ ≤ (12 : ℝ) ^ (2 ^ j) * (2 : ℝ) ^ (2 ^ j) :=
         mul_le_mul_of_nonneg_right (chebyshevBump_polyLength_le j) (by positivity)
     _ = (24 : ℝ) ^ (2 ^ j) := by
