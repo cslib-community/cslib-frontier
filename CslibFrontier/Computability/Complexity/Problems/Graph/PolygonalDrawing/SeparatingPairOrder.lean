@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.IntersectionParity
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.ThreePathRestriction
+public import CslibFrontier.Computability.Complexity.Problems.Graph.SeparatorSide
+import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.ComponentOrder
 import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
 import Mathlib.Data.Fin.VecNotation
@@ -23,6 +25,10 @@ between the two ends can take the place of any such path.
 comparisons for an arbitrary family of component and direct-edge representatives.
 Sorting a finite list of the other choices at either end therefore gives opposite lists
 when both ranks are measured from the same reference choice.
+
+At a marked terminal, the darts from any one component side form a single clockwise
+interval when the order is cut at a dart outside the side. This is the consecutive
+block assertion of [FulekKynclPalvolgyi2017], §3, Claim B, in first-hit ranks.
 -/
 
 public section
@@ -268,5 +274,92 @@ theorem HasRegularContacts.mergeSort_eq_reverse_of_separating_components {G : Gr
     ((reverseLE (revPerm.mem_iff.mp hj) ((hperm fromB).mem_iff.mp hi)).mpr hij)
   exact haInj (congrArg Prod.fst ((r.rotationDistance_eq_iff_eq _ _ _
     ((ha o).trans (ha i).symm) ((ha o).trans (ha j).symm)).mp hEq))
+
+private theorem separatorSide_rank_interval_at_first {G : Graph}
+    {D : PolygonalDrawing G} {r : RotationSystem G} {marked : ℕ → Prop}
+    (hD : D.HasRegularContacts) (hsimple : ∀ e, (D.route e).IsSimple) (hR : D.Realizes r)
+    (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
+    (hG : ∀ w ∈ G.incidenceVertices, w ∈ G.vertices) (heven : D.EvenCrossings marked)
+    (hconn : G.induced.IsVertexConnected 2)
+    {u : ℕ} (v : {w : ℕ // w ≠ u}) (hu : u ∈ G.vertices) (hv : v.val ∈ G.vertices)
+    (hm : marked u)
+    (C : ((G.toSimpleGraph.induce {w | w ≠ u}).induce {w | w ≠ v}).ConnectedComponent)
+    (o w : Dart G) (ho : o.vertex = u) (hw : w.vertex = u)
+    (hoC : o.1 ∉ G.separatorSideEdges u v.val (G.separatorComponentVertices u v C))
+    (hwC : w.1 ∈ G.separatorSideEdges u v.val (G.separatorComponentVertices u v C)) :
+    let edges := G.separatorSideEdges u v.val (G.separatorComponentVertices u v C)
+    ∃ a b : Dart G, a.vertex = u ∧ b.vertex = u ∧ a.1 ∈ edges ∧ b.1 ∈ edges ∧
+      ∀ d : Dart G, d.vertex = u → (d.1 ∈ edges ↔
+        r.rotationDistance o a ≤ r.rotationDistance o d ∧
+          r.rotationDistance o d ≤ r.rotationDistance o b) := by
+  intro edges
+  let S := G.separatorComponentVertices u v C
+  have enter (d : Dart G) (hd : d.vertex = u) :
+      d.1 ∈ edges ↔ d.reverse.vertex ∈ Subtype.val '' (Subtype.val '' C.supp) := by
+    have hnot : d.vertex ∉ S := by
+      rw [hd]
+      rintro h
+      obtain ⟨x, _, hx⟩ := ((mem_separatorComponentVertices v C _).mp h).2
+      exact x.property hx
+    have hrev : d.reverse.vertex ∈ S ↔
+        d.reverse.vertex ∈ Subtype.val '' (Subtype.val '' C.supp) :=
+      (mem_separatorComponentVertices v C _).trans
+        ⟨And.right, fun h => ⟨RotationSystem.vertex_mem hG d.reverse, h⟩⟩
+    change d.1 ∈ G.separatorSideEdges u v.val S ↔ _
+    refine (mem_separatorSideEdges_component v C hG d.1).trans ?_
+    rcases d with ⟨e, tag⟩
+    cases tag
+    · exact (or_iff_right hnot).trans hrev
+    · exact (or_iff_left hnot).trans hrev
+  have hparity (e f : Fin G.edges.length) (hne : e ≠ f)
+      (hmeet : ∀ i j : Bool, Dart.vertex (G := G) (e, i) = Dart.vertex (f, j) →
+        Dart.vertex (e, i) = u) : (D.route e).intersectionParity (D.route f) = false := by
+    apply heven e f hne
+    by_cases h : ∀ i j : Bool, Dart.vertex (G := G) (e, i) ≠ Dart.vertex (f, j)
+    · exact Or.inl h
+    · push Not at h
+      obtain ⟨i, j, he⟩ := h
+      exact Or.inr ⟨i, j, he, hmeet i j he ▸ hm⟩
+  obtain ⟨a, b, ha, hb, haC, hbC, hinterval⟩ :=
+    ClosedPassages.exists_separating_component_rank_interval hR hD hsimple hvertices
+      (RotationSystem.vertex_mem hG) hparity v C o w ho hw
+      (fun h => hoC ((enter o ho).mpr h)) ((enter w hw).mp hwC)
+      (fun d _ _ hd => reachable_delete_of_isVertexConnected hconn
+        (RotationSystem.vertex_mem hG d.reverse) hv hu hd v.property)
+  exact ⟨a, b, ha, hb, (enter a ha).mpr haC, (enter b hb).mpr hbC,
+    fun d hd => (enter d hd).trans (hinterval d hd)⟩
+
+/-- At either marked terminal of a separating pair, the darts of a component side form
+one inclusive clockwise rank interval based at any dart belonging to another piece. -/
+theorem HasRegularContacts.exists_separatorSide_rank_interval {G : Graph}
+    {D : PolygonalDrawing G} {r : RotationSystem G} {marked : ℕ → Prop}
+    (hD : D.HasRegularContacts) (hsimple : ∀ e, (D.route e).IsSimple) (hR : D.Realizes r)
+    (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
+    (hG : ∀ w ∈ G.incidenceVertices, w ∈ G.vertices) (heven : D.EvenCrossings marked)
+    (hconn : G.induced.IsVertexConnected 2)
+    {u z : ℕ} (v : {w : ℕ // w ≠ u}) (hu : u ∈ G.vertices) (hv : v.val ∈ G.vertices)
+    (hz : z = u ∨ z = v.val) (hm : marked z)
+    (C : ((G.toSimpleGraph.induce {w | w ≠ u}).induce {w | w ≠ v}).ConnectedComponent)
+    (o w : Dart G) (ho : o.vertex = z) (hw : w.vertex = z)
+    (hoC : o.1 ∉ G.separatorSideEdges u v.val (G.separatorComponentVertices u v C))
+    (hwC : w.1 ∈ G.separatorSideEdges u v.val (G.separatorComponentVertices u v C)) :
+    let edges := G.separatorSideEdges u v.val (G.separatorComponentVertices u v C)
+    ∃ a b : Dart G, a.vertex = z ∧ b.vertex = z ∧ a.1 ∈ edges ∧ b.1 ∈ edges ∧
+      ∀ d : Dart G, d.vertex = z → (d.1 ∈ edges ↔
+        r.rotationDistance o a ≤ r.rotationDistance o d ∧
+          r.rotationDistance o d ≤ r.rotationDistance o b) := by
+  rcases hz with rfl | rfl
+  · exact separatorSide_rank_interval_at_first hD hsimple hR hvertices hG heven hconn
+      v hu hv hm C o w ho hw hoC hwC
+  · let u' : {w : ℕ // w ≠ v.val} := ⟨u, v.property.symm⟩
+    let C' := (G.separatorSwapIso u v).connectedComponentEquiv C
+    have edges_eq : G.separatorSideEdges v.val u (G.separatorComponentVertices v.val u' C') =
+        G.separatorSideEdges u v.val (G.separatorComponentVertices u v C) := by
+      rw [G.separatorComponentVertices_swap u v C, G.separatorSideEdges_comm]
+    have h := separatorSide_rank_interval_at_first hD hsimple hR hvertices hG heven hconn
+      u' hv hu hm C' o w ho hw (by rwa [edges_eq]) (by rwa [edges_eq])
+    dsimp only
+    rw [← edges_eq]
+    exact h
 
 end Cslib.Complexity.Graph.PolygonalDrawing

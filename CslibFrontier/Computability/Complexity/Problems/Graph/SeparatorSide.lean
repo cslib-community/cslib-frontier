@@ -192,6 +192,45 @@ theorem separatorSideEdges_partition {G : Graph} {u : ℕ} (v : {w : ℕ // w �
       have hyx : y = x := Subtype.ext (Subtype.ext hyval)
       exact ((E.mem_supp_iff x).mp (hyx ▸ hy)).symm
 
+/-- Swapping the deleted terminals gives the same adjacency on the surviving labels. -/
+def separatorSwapIso (G : Graph) (u : ℕ) (v : {w : ℕ // w ≠ u}) :
+    ((G.toSimpleGraph.induce {w | w ≠ u}).induce {w | w ≠ v}) ≃g
+      ((G.toSimpleGraph.induce {w | w ≠ v.val}).induce
+        {w | w ≠ (⟨u, v.property.symm⟩ : {w : ℕ // w ≠ v.val})}) where
+  toEquiv :=
+    ⟨fun x => ⟨⟨x.val.val, fun h => x.property (Subtype.ext h)⟩,
+        fun h => x.val.property (congrArg Subtype.val h)⟩,
+      fun x => ⟨⟨x.val.val, fun h => x.property (Subtype.ext h)⟩,
+        fun h => x.val.property (congrArg Subtype.val h)⟩,
+      fun _ => Subtype.ext (Subtype.ext rfl), fun _ => Subtype.ext (Subtype.ext rfl)⟩
+  map_rel_iff' := Iff.rfl
+
+/-- Reversing the order of deletion preserves the labeled interior of each component. -/
+theorem separatorComponentVertices_swap (G : Graph) (u : ℕ) (v : {w : ℕ // w ≠ u})
+    (C : ((G.toSimpleGraph.induce {w | w ≠ u}).induce {w | w ≠ v}).ConnectedComponent) :
+    G.separatorComponentVertices v.val ⟨u, v.property.symm⟩
+      ((G.separatorSwapIso u v).connectedComponentEquiv C) =
+        G.separatorComponentVertices u v C := by
+  let e := C.isoEquivSupp (G.separatorSwapIso u v)
+  ext w
+  simp only [mem_separatorComponentVertices, and_congr_right_iff]
+  intro _
+  constructor
+  · rintro ⟨_, ⟨x, hx, rfl⟩, he⟩
+    let y := e.symm ⟨x, hx⟩
+    exact ⟨y.val.val, ⟨y.val, y.property, rfl⟩, he⟩
+  · rintro ⟨_, ⟨x, hx, rfl⟩, he⟩
+    let y := e ⟨x, hx⟩
+    exact ⟨y.val.val, ⟨y.val, y.property, rfl⟩, he⟩
+
+/-- The side retains the same indexed occurrences when the terminal names are exchanged. -/
+theorem separatorSideEdges_comm (G : Graph) (u v : ℕ) (S : Finset ℕ) :
+    G.separatorSideEdges u v S = G.separatorSideEdges v u S := by
+  ext e
+  simp only [mem_separatorSideEdges]
+  constructor <;> intro h <;> exact
+    ⟨h.1, fun b => (h.2 b).elim Or.inl (fun h' => Or.inr (Or.comm.mp h'))⟩
+
 /-- Two-connectivity on declared vertices provides paths between surviving declared
 vertices in the ambient graph with one label deleted. -/
 theorem reachable_delete_of_isVertexConnected {G : Graph}
@@ -237,9 +276,7 @@ theorem Dart.exists_into_separating_component {G : Graph}
   have hx' : x' ≠ u' := fun h => x.val.property (congrArg Subtype.val h)
   obtain ⟨q, hq, hqr⟩ := huReach.exists_adj_reachable_after_delete hx'
   obtain ⟨a, ha, ha'⟩ := Dart.exists_of_adj (show G.toSimpleGraph.Adj u q.val.val from hq)
-  let flip : ((G.toSimpleGraph.induce {w | w ≠ v.val}).induce {w | w ≠ u'}) →g K :=
-    ⟨fun z => ⟨⟨z.val.val, fun h => z.property (Subtype.ext h)⟩,
-        fun h => z.val.property (congrArg Subtype.val h)⟩, fun h => h⟩
+  let flip := (G.separatorSwapIso u v).symm.toHom
   have hqC : flip q ∈ C.supp := by
     have hmap : K.Reachable (flip q) x := hqr.map flip
     exact (SimpleGraph.ConnectedComponent.eq.mpr hmap).trans hx
