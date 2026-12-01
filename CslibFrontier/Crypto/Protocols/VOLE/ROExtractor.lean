@@ -25,10 +25,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
-import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
@@ -838,16 +835,6 @@ private theorem voleithKSBound_coe {Q_leaf Q_FS : ℕ} {ε_rel : ℝ≥0} :
   push_cast
   ring
 
-private theorem toOuterMeasure_mono_on_support {α : Type*} (p : PMF α) {s t : Set α}
-    (h : ∀ x ∈ p.support, x ∈ s → x ∈ t) :
-    p.toOuterMeasure s ≤ p.toOuterMeasure t := by
-  have hzero : p.toOuterMeasure (s \ t) = 0 :=
-    (PMF.toOuterMeasure_apply_eq_zero_iff p _).mpr
-      (Set.disjoint_left.mpr fun x hx ⟨hxs, hxt⟩ => hxt (h x hx hxs))
-  exact (MeasureTheory.measure_mono (μ := p.toOuterMeasure)
-    fun x hx => (Classical.em (x ∈ t)).imp id (⟨hx, ·⟩)).trans
-    ((MeasureTheory.measure_union_le t (s \ t)).trans (by simp [hzero]))
-
 private theorem runWith_measure_le_of_isCostBounded {Query State α : Type} {spec : Query → Type}
     (oracle : (q : Query) → StateT State PMF (spec q)) (cost : Query → ℕ)
     (measure : State → ℕ)
@@ -857,24 +844,12 @@ private theorem runWith_measure_le_of_isCostBounded {Query State α : Type} {spe
     {s : State} {x : α × State}
     (hx : x ∈ (ProbOracleComp.runWith oracle prog s).support) :
     measure x.2 ≤ measure s + k := by
-  induction hk generalizing s with
-  | pure a k =>
-    supp_cases hx [runWith_norm]
-    exact Nat.le_add_right _ _
-  | liftBind q cont k _ ih =>
-    rcases q with m | q
-    · simp only [Sum.elim_inl, Nat.add_zero]
-      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_eq_run_interpret,
-        OracleComp.run_interpret_query, OracleComp.sumHandler_inl] at hx
-      supp_cases hx [StateT.lift]
-      exact ih _ ‹_›
-    · simp only [Sum.elim_inr]
-      supp_cases hx [ProbOracleComp.runWith_bind,
-        show OracleComp.query (Sum.inr q) = ProbOracleComp.query q from rfl,
-        ProbOracleComp.runWith_query] with ⟨⟨a, sm⟩, hsm, hcont⟩
-      have h1 := hstep q s (a, sm) hsm
-      have h2 := ih a hcont
-      omega
+  rcases x with ⟨res, s'⟩
+  rw [ProbOracleComp.runWith_eq_run_interpret] at hx
+  refine hk.measure_le _ measure (fun q t a t' ht => ?_) hx
+  cases q with
+  | inl _ => simp [show t' = t from Probability.PMF.snd_eq_of_mem_support_lift ht]
+  | inr q => exact hstep q t (a, t') ht
 
 /-- Bad event on a fresh `H_FS` query `(stmt, iv, coms, dCorr, preMsg) ↦ Δ`: the witness already
 determined in `tr₁` fails `Rel`, yet `checkRel` accepts `Δ` on `FAEST.verifierRows`. -/
@@ -1664,8 +1639,8 @@ private theorem verifyGatedHandler_transfer
             checkRel hSound (isCostBounded_leaf_voleithVerifyROM _ _ _ (toStmt req) (toProof req))
             (isCostBounded_fs_voleithVerifyROM _ _ _ (toStmt req) (toProof req)) roSt h1 h2
     · simp only [s₁, verifyGatedStickyHandler, Sum.elim_inr, PMF.toOuterMeasure_map_apply]
-      refine (toOuterMeasure_mono_on_support _ (t := {y | OracleComp.FlagBad y.2})
-        fun ⟨ans, st_res⟩ hmem hng => Bool.eq_true_of_not_eq_false fun hc =>
+      refine (PMF.toOuterMeasure_mono _ (t := {y | OracleComp.FlagBad y.2})
+        fun ⟨ans, st_res⟩ ⟨hng, hmem⟩ => Bool.eq_true_of_not_eq_false fun hc =>
           hng ⟨hc, voleithStickyMemoize_preserves_goodInv expand decWit chalToIdx Rel checkRel
             qRO (roSt, false) (fun _ => hinv) ans st_res hmem hc⟩).trans ?_
       exact (toOuterMeasure_voleithStickyMemoize_step_le expand decWit chalToIdx Rel checkRel hSound

@@ -37,12 +37,14 @@ This module eliminates both sources of per-proof boilerplate:
    transitions into `(s', false)`; `run_interpret_map_fst_of_flag` drops a flag whose marginal on
    `(a, s')` is independent of the flag bit; and `withBadFlag` packages a per-step `(a, (s', b'))`
    kernel into a monotone flagged handler automatically.
-3. **`ProbOracleComp.IdenticalUntilBad` and `ProbOracleComp.runWith` bad-event bounds**: lifts
+3. **`ProbOracleComp.IdenticalUntilBad`, bad-event bounds, and invariant-guarded coupling**: lifts
    `run_apply`, `symm`, `bind_apply_le`, `bad_eq`, `abs_sub_le`, `closeTo_run`, `closeTo_bind`,
    `runWith_map_fst`, `toOuterMeasure_bad_le`, `toOuterMeasure_bad_choose_two_cost_le`, and
    `toOuterMeasure_bad_choose_two_le` directly to `ProbOracleComp.runWith` under external query
    budgets (`ProbOracleComp.IsQueryBounded` / `OracleComp.IsCostBounded`), with no manual `Sum.inl`
-   case splits.
+   case splits; adds `toOuterMeasure_runWith_le_of_good` for invariant-guarded two-cost
+   residual-budget coupling (without requiring `¬good` absorption) and
+   `toOuterMeasure_runWith_eq_zero_of_invariant` for zero-measure invariant discharge.
 
 ## Main definitions
 
@@ -81,10 +83,12 @@ This module eliminates both sources of per-proof boilerplate:
   flag combinators.
 * `Cslib.ProbOracleComp.toOuterMeasure_bad_le`,
   `Cslib.ProbOracleComp.toOuterMeasure_bad_choose_two_cost_le`,
-  `Cslib.ProbOracleComp.toOuterMeasure_bad_choose_two_le`,
-  `Cslib.ProbOracleComp.toOuterMeasure_runWith_le_of_good`,
-  `Cslib.ProbOracleComp.toOuterMeasure_runWith_eq_zero_of_invariant`: linear, triangular, and
-  invariant-guarded residual-budget union bounds for `ProbOracleComp.runWith`.
+  `Cslib.ProbOracleComp.toOuterMeasure_bad_choose_two_le`: linear and triangular bad-event union
+  bounds for `ProbOracleComp.runWith`.
+* `Cslib.ProbOracleComp.toOuterMeasure_runWith_le_of_good`: invariant-guarded two-cost
+  residual-budget coupling for `ProbOracleComp.runWith` (without `¬good` absorption).
+* `Cslib.ProbOracleComp.toOuterMeasure_runWith_eq_zero_of_invariant`: zero-measure invariant
+  discharge for `ProbOracleComp.runWith`.
 
 ## References
 
