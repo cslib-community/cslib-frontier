@@ -418,14 +418,10 @@ private theorem exec_saMain {w b N E n G a bb : ℕ} {P : PackedState} (x : Data
     simp only [List.length_singleton] at e₆
     obtain ⟨s₁, s₂, s₃⟩ := R₆ 0 (by simp)
     simp only [List.getD_cons_zero, Nat.mul_zero, Nat.add_zero] at s₁ s₂ s₃
-    obtain ⟨x₇, e₇, m₇, v₇, r₇⟩ : ∃ y, ExecWithin w (ram[ Reg.passVar ← Reg.eqnIdx ] :
-        Code .standard 32) x₆ y 1 ∧ y.mem = x₆.mem ∧ y.regs Reg.passVar = G ∧
-        ∀ i : Fin 32, i ≠ Reg.passVar → y.regs i = x₆.regs i := by
-      have hG₆ : x₆.regs Reg.eqnIdx = G :=
-        (r₆ Reg.eqnIdx (by decide)).trans ((r₅ Reg.eqnIdx (by decide) (by decide) (by decide)
-          (by decide) (by decide)).trans hG₄)
-      exact ⟨_, ExecWithin.copy, Data.set_mem .., by simp [hG₆],
-        fun i h₁ => by rw [Data.set_regs, Function.update_of_ne h₁]⟩
+    have hG₆ : x₆.regs Reg.eqnIdx = G :=
+      (r₆ Reg.eqnIdx (by decide)).trans ((r₅ Reg.eqnIdx (by decide) (by decide) (by decide)
+        (by decide) (by decide)).trans hG₄)
+    obtain ⟨x₇, e₇, m₇, v₇, r₇⟩ := exec_copyReg (w := w) Reg.passVar Reg.eqnIdx x₆ hG₆
     have hb₇ : x₇.regs Reg.base = b :=
       (r₇ Reg.base (by decide)).trans ((r₆ Reg.base (by decide)).trans ((r₅ Reg.base
         (by decide) (by decide) (by decide) (by decide) (by decide)).trans hb₄))
@@ -589,12 +585,8 @@ private theorem exec_saMain {w b N E n G a bb : ℕ} {P : PackedState} (x : Data
     · have hyN : yy < N := List.mem_range.1 (List.mem_of_find?_eq_some hfind)
       have hc₂ : ¬ (Cond.eq Reg.wT Reg.argN).Holds x₇ := by
         rw [Cond.holds_eq, s₇, hfind, Option.getD_some, hN₇]; omega
-      obtain ⟨x₈, e₈, m₈, v₈, r₈⟩ : ∃ y, ExecWithin w (ram[ Reg.passVar ← Reg.wT ] :
-          Code .standard 32) x₇ y 1 ∧ y.mem = x₇.mem ∧ y.regs Reg.passVar = yy ∧
-          ∀ i : Fin 32, i ≠ Reg.passVar → y.regs i = x₇.regs i := by
-        have hs' : x₇.regs Reg.wT = yy := by rw [s₇, hfind, Option.getD_some]
-        exact ⟨_, ExecWithin.copy, Data.set_mem .., by simp [hs'],
-          fun i h₁ => by rw [Data.set_regs, Function.update_of_ne h₁]⟩
+      have hs' : x₇.regs Reg.wT = yy := by rw [s₇, hfind, Option.getD_some]
+      obtain ⟨x₈, e₈, m₈, v₈, r₈⟩ := exec_copyReg (w := w) Reg.passVar Reg.wT x₇ hs'
       have k₈₃ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ [Reg.passVar, Reg.argA, Reg.argB, Reg.passLen,
           Reg.argD, Reg.passBase] → x₈.regs i = x₃.regs i := by
         intro i hi hL
