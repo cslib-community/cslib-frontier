@@ -19,7 +19,6 @@ import CslibFrontier.Tactic.ValidProg
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Zify
 
 /-!
 # Setup, CSR, Dynamic-DJP Tree, and Soft-Heap Expansion Specifications
@@ -721,7 +720,6 @@ private structure ExpandIterInv {w n : ℕ} (L : PartLayout w n)
   hic_ge : hInit.itemCount ≤ st.sh.itemCount
   hic_le : st.sh.itemCount ≤ hInit.itemCount + k
   hsh : SHInv w ic₀ nc₀ (2 * L.es.length) (4 * L.es.length) st.sh roots created s
-  hok : ∀ p ∈ forestEntries roots, p.1.origKey ≤ p.2
   hnd : ((forestItems roots).map SHItem.val).Nodup
   hlen : (forestItems roots).length =
     (forestItems rootsInit).length + (st.sh.itemCount - hInit.itemCount)
@@ -773,7 +771,6 @@ theorem partExpandVertex_iter_spec {w n : ℕ} (L : PartLayout w n)
     (hib : hInit.itemBase = h₀.itemBase) (hnb : hInit.nodeBase = h₀.nodeBase)
     (hrtInit : hInit.rankThreshold = partRankThreshold)
     (hsh : SHInv w ic₀ nc₀ (2 * L.es.length) (4 * L.es.length) hInit rootsInit createdInit sInit)
-    (hok : ∀ p ∈ forestEntries rootsInit, p.1.origKey ≤ p.2)
     (hnd : ((forestItems rootsInit).map SHItem.val).Nodup)
     (hprev : ∀ p ∈ forestEntries rootsInit,
       p.1.val ∈ (forestItems roots₀).map SHItem.val ∨
@@ -823,16 +820,11 @@ theorem partExpandVertex_iter_spec {w n : ℕ} (L : PartLayout w n)
   let S : Set ℕ := {x | InSHPool ic₀ nc₀ (2 * L.es.length) (4 * L.es.length) h₀ x}
   let inv (t : ℕ) (wt : List SHTree × (ℕ → ℕ)) (st : PartExpandState) (s : Memory.State) :=
     ExpandIterInv L cid ic₀ nc₀ u h₀ hInit roots₀ rootsInit s₀ edgeState0 j₀ t st s wt.1 wt.2
-  have hstep : ∀ t < k, ∀ wt st s, inv t wt st s →
-      partExpandStepSafe w (stepD, st) s ∧
-      (Memory.spec w).ValidHistory s
-        ((Memory.spec w).clientHistory s (partExpandStep (stepD, st))) ∧
-      let st' := (Memory.spec 0).clientResult s (partExpandStep (stepD, st))
-      let s' := (Memory.spec 0).clientState s (partExpandStep (stepD, st))
-      ∃ wt', inv (t + 1) wt' st' s' ∧
-        (memoryCost (partExpandStep (stepD, st)) s : ℚ) + totalPhi partRankThreshold wt'.1 ≤
-          totalPhi partRankThreshold wt.1 + 2450 ∧
-        Memory.Modifies S s s' := by
+  have hit := iterate_rat_witness_spec partExpandStep partExpandStepSafe w stepD 2450 k inv
+      (fun _ wt => totalPhi partRankThreshold wt.1) S ?step (rootsInit, createdInit) ⟨j₀, hInit⟩
+      sInit ⟨rfl, hfr, hmod, hib, hnb, hrtInit, le_rfl, le_rfl, hsh, hnd, by simp,
+        fun _ hi => hi, hprev, fun p hp => .inl ⟨p.2, hp, le_rfl⟩, fun t h1 h2 => by omega⟩
+  case step =>
     rintro t ht ⟨roots, created⟩ st s W
     have hj₁ : startJ ≤ j₀ + t := by omega
     have hj₂ : j₀ + t < endJ := by omega
@@ -913,7 +905,7 @@ theorem partExpandVertex_iter_spec {w n : ℕ} (L : PartLayout w n)
     · dsimp only [inv]; rw [hres_eq, hs'_eq]
       refine ⟨by have := W.hidx; dsimp only; omega, htry_fr.trans W.hfr, fun x hx => ?_,
         htry_ib.trans W.hib, htry_nb.trans W.hnb, htry_rt, W.hic_ge.trans hic₁,
-        by have := W.hic_le; dsimp only; omega, hsh₁, fun p hp => hsh₁.origKey_le_ckey _ hp, hnd₁,
+        by have := W.hic_le; dsimp only; omega, hsh₁, hnd₁,
         hlen₁, fun it hit => hkeep_step it (W.hkeep it hit), fun p hp => ?_, fun p hp => ?_, ?_⟩
       · by_cases hx' : s₁.mem x = s.mem x
         · exact W.hmod x (hx' ▸ hx)
@@ -939,11 +931,7 @@ theorem partExpandVertex_iter_spec {w n : ℕ} (L : PartLayout w n)
           exact ⟨(p.1, c₁), hc₁, hp1, hlt, hp2, hsh₁.origKey_le_ckey _ hc₁⟩
     · have hc := (Nat.cast_le (α := ℚ)).2 hcost
       push_cast at hc; linarith
-  obtain ⟨hsafe, hv, -, ⟨roots', created'⟩, I, hpot⟩ :=
-    iterate_rat_witness_spec partExpandStep partExpandStepSafe w stepD 2450 k inv
-      (fun _ wt => totalPhi partRankThreshold wt.1) S hstep (rootsInit, createdInit) ⟨j₀, hInit⟩
-      sInit ⟨rfl, hfr, hmod, hib, hnb, hrtInit, le_rfl, le_rfl, hsh, hok, hnd, by simp,
-        fun _ hi => hi, hprev, fun p hp => .inl ⟨p.2, hp, le_rfl⟩, fun t h1 h2 => by omega⟩
+  obtain ⟨hsafe, hv, -, ⟨roots', created'⟩, I, hpot⟩ := hit
   exact ⟨hsafe, hv, I.hidx, I.hfr, I.hmod, I.hib, I.hnb, I.hrt, I.hic_ge, I.hic_le, roots',
     created', I.hsh, hpot, I.hlen, I.hnd, I.hkeep, I.hent, I.hcov⟩
 
@@ -959,7 +947,6 @@ theorem partExpandVertex_spec {w n : ℕ} (L : PartLayout w n)
     (hcsr₀ : HoldsUndirCSR L.offBase L.adjBase L.es s₀.mem)
     (hin₀ : HoldsIndexedEdges L.edgeBase L.es s₀.mem)
     (hedgeSt₀ : ∀ i < L.es.length, s₀.mem (L.bufBase + 14 * n + i) = edgeState0 i)
-    (hok₀ : ∀ p ∈ forestEntries roots₀, p.1.origKey ≤ p.2)
     (hsimp : ∀ e : Fin L.es.length, (L.es[e.val]'e.isLt).u ≠ (L.es[e.val]'e.isLt).v)
     (hnd₀ : ((forestItems roots₀).map SHItem.val).Nodup)
     (hno_dup₀ : ∀ p ∈ forestEntries roots₀,
@@ -1013,7 +1000,7 @@ theorem partExpandVertex_spec {w n : ℕ} (L : PartLayout w n)
     rw [hfr₀]; omega
   have hind := partExpandVertex_iter_spec L cid ic₀ nc₀ u h₀ roots₀ s₀ edgeState0 hfr₀ hib₀ hnb₀
     hcsr₀ hin₀ hedgeSt₀ hsimp hno_dup₀ deg startJ h₀ roots₀ created₀ s₀ (by omega) le_rfl
-    rfl (fun _ hx => absurd rfl hx) rfl rfl hrt₀ hsh₀ hok₀ hnd₀
+    rfl (fun _ hx => absurd rfl hx) rfl rfl hrt₀ hsh₀ hnd₀
     (fun p hp => .inl (List.mem_map.mpr ⟨p.1, mem_forestItems_iff.mpr ⟨p.2, hp⟩, rfl⟩)) hcap
   rcases hind with ⟨hsafe_it, hv_it, _, hfr_it, hmod_it, hib_it, hnb_it, hrt_it, hic1, hic2,
     roots', created', hsh', hpot_it, hlen_it, hnd_it, hkeep_it, hent_it, hcov_it⟩
