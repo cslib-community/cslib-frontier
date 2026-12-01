@@ -238,10 +238,11 @@ theorem Circuit.matrix_flatMap_mapWires (C : Circuit m) (L : List (Fin m ↪ Fin
       · exact (h₁ j (forall_not_of_not_exists hj)).trans (ite_eq_right hj).symm
     · exact fun h => absurd (mem_univ _) h
 
-/-! ### Shifted gate codes -/
+/-! ### Relabelled and shifted gate codes -/
 
-/-- The gate code `g` with every qubit number relabelled by `ρ`. -/
-def GateCode.relabel (ρ : ℕ → ℕ) (g : GateCode) : GateCode := (g.1, ρ g.2.1, g.2.2.map ρ)
+/-- The gate code with every qubit number relabelled by `ρ`. -/
+def GateCode.relabel (ρ : ℕ → ℕ) : GateCode → GateCode
+  | (h, t, cs) => (h, ρ t, cs.map ρ)
 
 /-- The gate code `g` with every qubit number increased by `o`. -/
 def GateCode.shift (o : ℕ) (g : GateCode) : GateCode := (g.1, g.2.1 + o, g.2.2.map (· + o))
