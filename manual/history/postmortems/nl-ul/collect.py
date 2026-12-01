@@ -2,7 +2,9 @@
 """Collect the public GitHub record behind the NL = UL postmortem (issue #6747).
 
 Requires an authenticated `gh` CLI. Writes JSON caches and the plot tables
-cum.dat and hourly.dat into the output directory (default: current directory).
+cum.dat and hourly.dat into the output directory (default: ignored
+`manual/_generated/history/postmortems/nl-ul`, so the dated snapshots tracked
+in this directory are not overwritten).
 The measurements in postmortem.tex are dated observations taken on 2026-11-22.
 """
 import collections
@@ -17,7 +19,7 @@ REPO = 'cslib-community/cslib-frontier'
 ISSUE = 6747
 T0 = dt.datetime(2026, 11, 20, 14, 57, 3, tzinfo=dt.timezone.utc)
 WINDOW = (dt.datetime(2026, 11, 20, 14), dt.datetime(2026, 11, 22, 15))
-OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path('.')
+DEFAULT_OUTPUT = Path(__file__).resolve().parents[3] / '_generated/history/postmortems/nl-ul'
 
 PR_FIELDS = '''number title state createdAt mergedAt closedAt author{login}
 additions deletions changedFiles headRefName baseRefName bodyText
@@ -41,7 +43,10 @@ def hours(s):
     return (ts(s) - T0).total_seconds() / 3600
 
 
-def main():
+def main(argv=None):
+    args = sys.argv[1:] if argv is None else argv
+    out = Path(args[0]) if args else DEFAULT_OUTPUT
+    out.mkdir(parents=True, exist_ok=True)
     issue = gh('issue', 'view', str(ISSUE), '-R', REPO, '--json', 'body,createdAt,closedAt')
     comments = gh('api', '--paginate', f'repos/{REPO}/issues/{ISSUE}/comments')
     text = issue['body'] + '\n'.join(c['body'] for c in comments)
@@ -77,7 +82,7 @@ def main():
         t = u
 
     for name, obj in (('comments', comments), ('prs', prs), ('runs', list(runs.values()))):
-        (OUT / f'{name}.json').write_text(json.dumps(obj))
+        (out / f'{name}.json').write_text(json.dumps(obj))
 
     heads = {x['headRefName']: x['number'] for x in prs.values()}
 
@@ -90,7 +95,7 @@ def main():
 
     opened = [hours(x['createdAt']) for x in prs.values()]
     merged = [hours(x['mergedAt']) for x in prs.values() if x['mergedAt']]
-    with open(OUT / 'cum.dat', 'w') as f:
+    with open(out / 'cum.dat', 'w') as f:
         f.write('h opened merged\n')
         for h in range(49):
             f.write(f'{h} {sum(v <= h for v in opened)} {sum(v <= h for v in merged)}\n')
@@ -100,8 +105,8 @@ def main():
         if r['name'] == 'Lean Action CI' and run_pr(r) and r['run_started_at']:
             lean[int(hours(r['run_started_at']))] += max(
                 0, (ts(r['updated_at']) - ts(r['run_started_at'])).total_seconds() / 3600)
-    with open(OUT / 'hourly.dat', 'w') as f:
-        f.write('h comments leanmin\n')
+    with open(out / 'hourly.dat', 'w') as f:
+        f.write('h comments leanhr\n')
         for h in range(48):
             f.write(f'{h} {per_hour.get(h, 0)} {lean.get(h, 0):.1f}\n')
     print(f'{len(prs)} PRs, {len(comments)} comments, {len(runs)} runs')

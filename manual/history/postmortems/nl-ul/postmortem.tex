@@ -1,9 +1,15 @@
 % Postmortem of the NL = UL formalization (issue #6747).
-% Build: tectonic postmortem.tex   (or: xelatex postmortem.tex, run twice)
+% Build: tectonic postmortem.tex   (or: xelatex or pdflatex postmortem.tex, run twice)
 % Data: cum.dat and hourly.dat are produced by collect.py from the public GitHub record.
 \documentclass[11pt]{article}
 \usepackage[a4paper,margin=2.3cm]{geometry}
-\usepackage{fontspec}
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec}
+\fi
 \usepackage{microtype}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs,tabularx,array}
@@ -308,7 +314,7 @@ final tail (from \pr{7163} being ready at hour 34.7 to its merge at hour 47.0).}
 \end{axis}
 \begin{axis}[width=0.94\textwidth,height=5cm,xmin=0,xmax=48,ymin=0,
   axis y line*=right,axis x line=none,ylabel={Lean CI run-hours / hour},tick label style={font=\footnotesize},label style={font=\footnotesize}]
-\addplot[c2,thick,mark=none] table[x=h,y=leanmin]{hourly.dat};
+\addplot[c2,thick,mark=none] table[x=h,y=leanhr]{hourly.dat};
 \end{axis}
 \end{tikzpicture}
 \caption{Coordination traffic (bars: comments on \iss{6747} per hour) and CI load (line: Lean
@@ -435,7 +441,7 @@ Share of repository Lean CI & 22\% & 9\,172 of 41\,506 run-minutes in the window
 
 \subsection{Integration was the bottleneck}
 Each layer was a separate PR stacked on the one below it (Figure~\ref{fig:pipeline},
-Table~\ref{tab:process}). When a lower PR merged, every PR above it had to merge \code{main}, rerun
+Table~\ref{tab:process}). When a lower PR merged, every PR above it had to merge \code{main} and rerun
 the restack checker, which carries the approval over if the diff is unchanged. It then
 waited for CI before entering the queue. Each
 queue pass cost a merge-group Lean run of about 17 minutes. With eight or more serial layers on
@@ -610,7 +616,9 @@ verification and proportional CI.
 \section{Reproducing the measurements}
 
 \code{collect.py} in this directory fetches the issue, the linked PRs (mentions in either
-direction) and the Actions runs in the window, and writes \code{cum.dat} and \code{hourly.dat}.
+direction) and the Actions runs in the window, and writes \code{cum.dat} and \code{hourly.dat}
+(by default into the ignored directory \code{manual/\_generated/history/postmortems/nl-ul/}, so the
+dated snapshots in this directory are not overwritten).
 Lines by layer come from \code{git diff --numstat c74b96b5 5a621fa1} over the 228 files touched
 by merged PRs, classified by path:
 \begin{itemize}
