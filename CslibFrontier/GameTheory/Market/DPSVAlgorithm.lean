@@ -176,18 +176,11 @@ private theorem isEquilibrium_of_surplus_eq_zero [Fintype I] [Fintype G]
     (hinv : M.SatisfiesInvariant p) {f : G → I → ℝ}
     (hfmax : M.IsMaxEqualityFlow p f) (hsurp : ∀ i, M.surplus f i = 0) :
     M.IsEquilibrium (moneyFlowToAlloc f p) p := by
-  rw [isEquilibrium_iff_bangPerBuck hbuyer hgood]
-  refine ⟨hp, fun i g => div_nonneg (hfmax.1.1 g i) (hp g).le, fun g => ?_, fun i => ?_,
-    fun i g hpos => hfmax.1.2.1 g i ((div_pos_iff_of_pos_right (hp g)).1 hpos)⟩
-  · simp only [moneyFlowToAlloc, ← Finset.sum_div,
-      hfmax.sum_buyer_eq (fun g' => (hp g').le) hinv g]
-    exact mul_div_cancel_left₀ (M.supply g) (hp g).ne'
-  · simp only [expenditure_eq_sum, moneyFlowToAlloc]
-    have hsum : ∑ g : G, p g * (f g i / p g) = ∑ g : G, f g i :=
-      Finset.sum_congr rfl fun g _ => mul_div_cancel₀ (f g i) (hp g).ne'
-    have hs := hsurp i
-    unfold surplus at hs
-    linarith
+  refine isEquilibrium_moneyFlowToAlloc hp hbuyer hgood hfmax.1.1 hfmax.1.2.1
+    (hfmax.sum_buyer_eq (fun g => (hp g).le) hinv) fun i => ?_
+  have hs := hsurp i
+  unfold surplus at hs
+  linarith
 
 private theorem sum_surplus_eq [Fintype I] [Fintype G] [DecidableEq I] [DecidableEq G]
     {M : LinearFisherMarket I G} {p : G → ℝ} (hp : ∀ g, 0 ≤ p g)

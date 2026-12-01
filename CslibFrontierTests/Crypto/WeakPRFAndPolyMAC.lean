@@ -37,7 +37,7 @@ def keyFamily (key _ : List Bool) : List Bool := key
 
 theorem computableInPolyTime_keyFamily :
     ComputableInPolyTime (fun pair : List Bool × List Bool => keyFamily pair.1 pair.2)
-      (encPair encBits encBits) encBits := by
+      (encProd encBits encBits) encBits := by
   unfold keyFamily
   fun_prop
 

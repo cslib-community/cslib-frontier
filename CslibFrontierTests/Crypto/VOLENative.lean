@@ -20,9 +20,9 @@ abbrev State := Bool × Share Bool × List Bool
 abbrev Result := State × Share Bool
 
 def stateEncoding : State ↪ List Bool :=
-  encPair encBool (encPair (encShare encBool) (encList encBool))
+  encProd encBool (encProd (encShare encBool) (encList encBool))
 
-def resultEncoding : Result ↪ List Bool := encPair stateEncoding (encShare encBool)
+def resultEncoding : Result ↪ List Bool := encProd stateEncoding (encShare encBool)
 
 noncomputable def receiver : Receiver Bool Input (List Bool) State Result where
   init _ share := do
@@ -191,8 +191,8 @@ example :
 abbrev Context := Input × List Bool
 abbrev FirstMessage := List Bool × List Bool
 
-def contextEncoding : Context ↪ List Bool := encPair encInput (encList encBool)
-def firstEncoding : FirstMessage ↪ List Bool := encPair (encList encBool) (encList encBool)
+def contextEncoding : Context ↪ List Bool := encProd encInput (encList encBool)
+def firstEncoding : FirstMessage ↪ List Bool := encProd (encList encBool) (encList encBool)
 
 def contextFirst (input : Context) (share : Share Bool) (d : List Bool) : FirstMessage :=
   (d, input.2 ++ [share.key])
@@ -293,14 +293,14 @@ example : ComputableInPolyTime
 /-! The record encodings keep the former tuple words. -/
 
 example {F : Type} (eF : F ↪ List Bool) (s : Share F) :
-    encShare eF s = encPair eF (encList eF) (s.key, s.tags) :=
+    encShare eF s = encProd eF (encList eF) (s.key, s.tags) :=
   rfl
 
 example {F Result : Type} (eF : F ↪ List Bool) (eResult : Result ↪ List Bool)
     (v : View F Result) :
     encView eF eResult v =
-      encPair (encShare eF) (encPair (encList eF) (encPair (encList eF)
-        (encPair (encPair eF eF) eResult)))
+      encProd (encShare eF) (encProd (encList eF) (encProd (encList eF)
+        (encProd (encProd eF eF) eResult)))
         (v.share, v.corrections, v.weights, v.reply, v.result) :=
   rfl
 

@@ -32,7 +32,7 @@ open Cslib.Logic.PL Cslib.Logic.PL.CNF.Sparsification Turing.MultiTapeTM
 /-- `CountingSparsify.encState` preserves the former right-nested tuple encoding identically. -/
 example (n : ℕ) (stk : List (CNF ℕ)) (acc : ℕ) :
     CountingSparsify.encState ⟨n, stk, acc⟩ =
-      encPair encUnary (encPair (encList encCNF) encNat) (n, (stk, acc)) := rfl
+      encProd encUnary (encProd (encList encCNF) encNat) (n, (stk, acc)) := rfl
 
 /-! ### 1. Step-by-step trace of `CountingSparsify.step` on `flowerWithTautology` -/
 

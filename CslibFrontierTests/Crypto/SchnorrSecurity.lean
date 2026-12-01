@@ -88,7 +88,7 @@ private def nativeForger (_ : ℕ) (_ : List Bool) :
   let digest ← List.take 3 <$> ProbOracleComp.query (true, sig)
   return (digest, sig)
 
-private theorem nativeForger_ppt : IsOraclePPT (encPair encBits encBits) nativeForger := by
+private theorem nativeForger_ppt : IsOraclePPT (encProd encBits encBits) nativeForger := by
   unfold IsOraclePPT nativeForger
   apply IsOraclePPTOn.bind_with (middle := encBits)
   · fun_prop

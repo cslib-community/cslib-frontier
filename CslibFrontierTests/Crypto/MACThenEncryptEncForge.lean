@@ -44,7 +44,7 @@ example (E : SymmetricCipher) (M : MACScheme) (ptLen : ℕ → ℕ)
     (hpairLen : ∀ n km, km ∈ (ProbComp.eval (M.keyGen n)).support →
       ∀ msg, msg.length = n →
       ∀ tag ∈ (ProbComp.eval (M.sign km msg)).support,
-        (encPair encBits encBits (msg, tag)).length = ptLen n)
+        (encProd encBits encBits (msg, tag)).length = ptLen n)
     (hcpa : E.INDCPA) (heuf : M.EUFCMA) :
     (macThenEncrypt E M ptLen hptLenPoly hmsgLen hpairLen).INDCPA ∧
       (macThenEncrypt E M ptLen hptLenPoly hmsgLen hpairLen).EncForge :=
@@ -92,7 +92,7 @@ noncomputable def echoMtE : SymmetricCipher :=
 
 /-- Asks nothing and outputs the pair `(0ⁿ, 0ⁿ)`, which the echo MAC accepts. -/
 def forgeAdv : CIAdversary :=
-  fun n _ => pure (encPair encBits encBits (List.replicate n false, List.replicate n false))
+  fun n _ => pure (encProd encBits encBits (List.replicate n false, List.replicate n false))
 
 theorem isOraclePPT_forgeAdv : IsOraclePPT encBits forgeAdv := by
   unfold forgeAdv
@@ -116,7 +116,7 @@ example : ¬ echoMAC.EUFCMA := fun h =>
     echo_pairLen h)
 
 -- The certificate applies to the forger that the bound is about.
-example : IsOraclePPT (encPair encBits encBits)
+example : IsOraclePPT (encProd encBits encBits)
     (mteToMACForger echoCipher echoMAC (fun n => 3 * n + 1) (fun n => n) forgeAdv) :=
   isOraclePPT_mteToMACForger echoCipher echoMAC ptLen_polyTime (by polytime) isOraclePPT_forgeAdv
 

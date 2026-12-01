@@ -83,16 +83,16 @@ example : count exhaustive 7 sys7 = HeavyBranchFold.rootCount 7 sys7 :=
 -- by `2 ^ n'`, so the counter has a certificate charging `2 ^ |S| + 1` solver calls in time and
 -- one in space.
 example : ∃ K : ℕ, ∃ cs : NativeCertificate (fun p : ℕ × List (List (List ℕ)) =>
-      count exhaustive p.1 p.2) (encPair encUnary (encList (encList (encList encNat)))) encNat,
+      count exhaustive p.1 p.2) (encProd encUnary (encList (encList (encList encNat)))) encNat,
     ∀ (n : ℕ) (sys : List (List (List ℕ))) (R Q : ℕ),
       (∀ n' sys', IsReducedBranch n sys n' sys' →
         ExhaustiveCountFallback.countSystemExhaustiveCertificate.time (n', sys') ≤ R ∧
           ExhaustiveCountFallback.countSystemExhaustiveCertificate.space (n', sys') ≤ Q) →
       cs.time (n, sys) ≤ (2 ^ (branchVars n sys).length + 1) *
-          (K * ((encPair encUnary (encList (encList (encList encNat))) (n, sys)).length + 1) ^ K +
+          (K * ((encProd encUnary (encList (encList (encList encNat))) (n, sys)).length + 1) ^ K +
             R) ∧
         cs.space (n, sys) ≤
-          K * ((encPair encUnary (encList (encList (encList encNat))) (n, sys)).length + 1) ^ K +
+          K * ((encProd encUnary (encList (encList (encList encNat))) (n, sys)).length + 1) ^ K +
             Q := by
   obtain ⟨K, hK⟩ := exists_count_certificate
   exact ⟨K, hK exhaustive ExhaustiveCountFallback.countSystemExhaustiveCertificate

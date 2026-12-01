@@ -53,6 +53,14 @@ theorem Encodes.le {L : ℕ} {mem : ℕ → ℕ} {a : ℕ} {t : Rope ℕ} (h : E
     a + 2 ≤ L := by
   cases t <;> simp only [Encodes] at h <;> omega
 
+/-- An encoding below `L` is an encoding below any larger bound. -/
+theorem Encodes.mono {L L' : ℕ} {mem : ℕ → ℕ} (hL : L ≤ L') :
+    ∀ {a : ℕ} {t : Rope ℕ}, Encodes L mem a t → Encodes L' mem a t
+  | _, .empty, ⟨h, h0, h1⟩ => ⟨by omega, h0, h1⟩
+  | _, .leaf _, ⟨h, h0, h1, hx⟩ => ⟨by omega, h0, h1, hx⟩
+  | _, .node _ _ _ _, ⟨h, h0, h1, h2, hl, hr⟩ =>
+    ⟨by omega, h0, h1, h2, Encodes.mono hL hl, Encodes.mono hL hr⟩
+
 /-- The encoding depends only on memory below the bound. -/
 theorem Encodes.congr {L : ℕ} {mem mem' : ℕ → ℕ} (hm : ∀ b < L, mem b = mem' b) :
     ∀ {a : ℕ} {t : Rope ℕ}, Encodes L mem a t → Encodes L mem' a t
@@ -63,6 +71,14 @@ theorem Encodes.congr {L : ℕ} {mem mem' : ℕ → ℕ} (hm : ∀ b < L, mem b 
       by rw [← hm _ (by omega), h1], by rw [← hm _ (by omega), h2],
       by rw [← hm _ (by omega)]; exact Encodes.congr hm hl,
       by rw [← hm _ (by omega)]; exact Encodes.congr hm hr⟩
+
+/-- A non-empty rope is a leaf, of height `0`, or a node whose height word is its cached height. -/
+theorem Encodes.tag {L : ℕ} {mem : ℕ → ℕ} {a : ℕ} {t : Rope ℕ} (he : Encodes L mem a t)
+    (h0 : t.isEmpty = false) : mem a = 1 ∧ t.height = 0 ∨ mem a = 2 ∧ mem (a + 2) = t.height := by
+  rcases t with _ | _ | _
+  · simp at h0
+  · exact .inl ⟨he.2.1, rfl⟩
+  · exact .inr ⟨he.2.1, he.2.2.2.1⟩
 
 /-- A rope together with the address of its top record, as programs keep it on a stack. -/
 structure Stored where

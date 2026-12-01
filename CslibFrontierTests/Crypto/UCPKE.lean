@@ -188,7 +188,7 @@ noncomputable def toyPKE : WordPKEScheme where
 theorem toyPKE_isPPT : toyPKE.IsPPT where
   keyGen := by
     have hMap : ComputableInPolyTime (fun b : Bool => ([b], [b])) encBool
-        (encPair encBits encBits) :=
+        (encProd encBits encBits) :=
       ComputableInPolyTime.of_finite (fun b : Bool => ([b], [b]))
     exact (isPPTOn_uniform_bool encUnary).map hMap
   encrypt := by
@@ -196,14 +196,14 @@ theorem toyPKE_isPPT : toyPKE.IsPPT where
     have hBase : IsPPTOn EIn encBool (fun _ => ProbComp.uniform Bool) := isPPTOn_uniform_bool EIn
     have hMsg : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.2) EIn encBits :=
       (ComputableInPolyTime.snd encBits encBits).comp
-        (ComputableInPolyTime.snd encUnary (encPair encBits encBits))
+        (ComputableInPolyTime.snd encUnary (encProd encBits encBits))
     have hHead : ComputableInPolyTime (fun p : (ℕ × List Bool × List Bool) × Bool => [p.2])
-        (encPair EIn encBool) encBits :=
+        (encProd EIn encBool) encBits :=
       (ComputableInPolyTime.of_finite (fun b : Bool => [b]) (encIn := encBool)
         (encOut := encBits)).comp (ComputableInPolyTime.snd EIn encBool)
     have hStep : ComputableInPolyTime
         (fun p : (ℕ × List Bool × List Bool) × Bool => [p.2] ++ p.1.2.2)
-        (encPair EIn encBool) encBits :=
+        (encProd EIn encBool) encBits :=
       ComputableInPolyTime.bitsAppend hHead (hMsg.comp (ComputableInPolyTime.fst EIn encBool))
     exact (IsPPTOn.map_with (f := fun p r => [r] ++ p.2.2) hBase hStep).congr fun p => by
       simp only [toyPKE, ProbComp.eval_map]
@@ -211,7 +211,7 @@ theorem toyPKE_isPPT : toyPKE.IsPPT where
     let EIn := encKeyedInput encBits
     have hC : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.2) EIn encBits :=
       (ComputableInPolyTime.snd encBits encBits).comp
-        (ComputableInPolyTime.snd encUnary (encPair encBits encBits))
+        (ComputableInPolyTime.snd encUnary (encProd encBits encBits))
     have hEmpty : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.2.isEmpty)
         EIn encBool := by
       have hLen : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.2.length)

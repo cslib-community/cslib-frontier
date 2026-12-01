@@ -20,7 +20,7 @@ open Turing Turing.CountingAuxPDA Turing.MultiTapeTM Turing.MultiTapeTM.Computab
 private abbrev request : (List Bool × List Bool) × List Bool :=
   (([true, false], [false, true]), [false])
 
-private abbrev encRegisters := encPair encBits encBits
+private abbrev encRegisters := encProd encBits encBits
 
 private abbrev budget (p : (List Bool × List Bool) × List Bool) :=
   (encRegisters p.1).length + Nat.log2 (encBits p.2).length
@@ -113,7 +113,7 @@ example :
       out.Halted ∧ out.stack = [3, 7] ∧ out.tapes.inputPos = pos ∧
         out.tapes.workTapePos 3 < 0 ∧
         (∀ j : ℕ, out.tapes.workTapes 3 (out.tapes.workTapePos 3 + (j : ℤ)) =
-          (encPair encBits encBits (parent, child))[j]?) ∧
+          (encProd encBits encBits (parent, child))[j]?) ∧
         out.tapes.workTapes 1 = fun z => tapeOfList parent (z + 3) := by
   let parent := [true, false]
   let child := [false, true]
@@ -130,7 +130,7 @@ example :
   rw [hrun] at htrace
   refine ⟨trace, _, htrace, rfl, rfl, rfl, by decide, ?_, rfl⟩
   intro j
-  change tapeOfList (encPair encBits encBits (parent, child))
+  change tapeOfList (encProd encBits encBits (parent, child))
       ((1 - (delimit parent).length + (j : ℤ)) - (1 - (delimit parent).length)) = _
   rw [add_sub_cancel_left, tapeOfList_ofNat]
 

@@ -206,93 +206,13 @@ theorem isCorrelatedEquilibrium_iff_ceMatrix_mulVec_le_zero (G : CostGame ι S)
       split_ifs <;> ring
     linarith
 
-/-- Helper: primal feasibility of `A *ᵥ x ≤ 0`, `x ≥ 0`, `∑ j, x j = 1` is equivalent to dual
-infeasibility of `y ≥ 0`, `∀ j, 1 ≤ (y ᵥ* A) j`. -/
-private theorem exists_prob_mulVec_le_zero_iff {m n : Type*} [Fintype m] [Fintype n]
-    (A : Matrix m n ℝ) :
-    (∃ x : n → ℝ, 0 ≤ x ∧ ∑ j, x j = 1 ∧ A *ᵥ x ≤ 0) ↔
-      ¬ ∃ y : m → ℝ, 0 ≤ y ∧ ∀ j, 1 ≤ (y ᵥ* A) j := by
-  classical
-  let M : Matrix (m ⊕ Unit) (n ⊕ m) ℝ :=
-    Matrix.fromBlocks A (1 : Matrix m m ℝ) (Matrix.of fun _ _ => (1 : ℝ)) 0
-  let b : m ⊕ Unit → ℝ := Sum.elim 0 (fun _ => 1)
-  have hMz_inl (z : n ⊕ m → ℝ) (i : m) :
-      (M *ᵥ z) (Sum.inl i) = (A *ᵥ fun j => z (Sum.inl j)) i + z (Sum.inr i) := by
-    simp [M, mulVec, dotProduct, Fintype.sum_sum_type, Matrix.one_apply]
-  have hMz_inr (z : n ⊕ m → ℝ) :
-      (M *ᵥ z) (Sum.inr ()) = ∑ j : n, z (Sum.inl j) := by
-    simp [M, mulVec, dotProduct, Fintype.sum_sum_type]
-  have hwM_inl (w : m ⊕ Unit → ℝ) (j : n) :
-      (w ᵥ* M) (Sum.inl j) = ((fun i => w (Sum.inl i)) ᵥ* A) j + w (Sum.inr ()) := by
-    simp [M, vecMul, dotProduct, Fintype.sum_sum_type]
-  have hwM_inr (w : m ⊕ Unit → ℝ) (i : m) :
-      (w ᵥ* M) (Sum.inr i) = w (Sum.inl i) := by
-    simp [M, vecMul, dotProduct, Fintype.sum_sum_type, Matrix.one_apply]
-  have hprimal : (∃ x : n → ℝ, 0 ≤ x ∧ ∑ j, x j = 1 ∧ A *ᵥ x ≤ 0) ↔
-      ∃ z : n ⊕ m → ℝ, 0 ≤ z ∧ M *ᵥ z = b := by
-    constructor
-    · rintro ⟨x, hx0, hx1, hAx⟩
-      refine ⟨Sum.elim x (-(A *ᵥ x)), fun k => ?_, ?_⟩
-      · rcases k with j | i
-        · exact hx0 j
-        · exact neg_nonneg.2 (hAx i)
-      · ext (i | ⟨⟩)
-        · rw [hMz_inl]
-          simp [b]
-        · rw [hMz_inr]
-          simpa [b] using hx1
-    · rintro ⟨z, hz0, hMz⟩
-      refine ⟨fun j => z (Sum.inl j), fun j => hz0 (Sum.inl j), ?_, fun i => ?_⟩
-      · have h1 := congrFun hMz (Sum.inr ())
-        rw [hMz_inr] at h1
-        simpa [b] using h1
-      · have h0 := congrFun hMz (Sum.inl i)
-        rw [hMz_inl] at h0
-        have hslack : 0 ≤ z (Sum.inr i) := hz0 (Sum.inr i)
-        simp only [b, Sum.elim_inl, Pi.zero_apply] at h0
-        change (A *ᵥ fun j => z (Sum.inl j)) i ≤ 0
-        linarith
-  rw [hprimal, Matrix.exists_nonneg_mulVec_eq_iff]
-  constructor
-  · rintro h ⟨y, hy0, hyA⟩
-    have hdual : 0 ≤ Sum.elim y (fun _ => (-1 : ℝ)) ᵥ* M := by
-      rintro (j | i)
-      · change 0 ≤ (Sum.elim y (fun _ => (-1 : ℝ)) ᵥ* M) (Sum.inl j)
-        rw [hwM_inl]
-        simp only [Sum.elim_inl, Sum.elim_inr]
-        linarith [hyA j]
-      · change 0 ≤ (Sum.elim y (fun _ => (-1 : ℝ)) ᵥ* M) (Sum.inr i)
-        rw [hwM_inr]
-        exact hy0 i
-    have hdot := h (Sum.elim y (fun _ => (-1 : ℝ))) hdual
-    have hval : Sum.elim y (fun _ => (-1 : ℝ)) ⬝ᵥ b = -1 := by
-      simp [b, dotProduct, Fintype.sum_sum_type]
-    linarith
-  · intro h w hw
-    have hw_y : 0 ≤ fun i => w (Sum.inl i) := fun i => by
-      have hi : 0 ≤ (w ᵥ* M) (Sum.inr i) := hw (Sum.inr i)
-      rwa [hwM_inr] at hi
-    have hw_s : ∀ j, 0 ≤ ((fun i => w (Sum.inl i)) ᵥ* A) j + w (Sum.inr ()) := fun j => by
-      have hj : 0 ≤ (w ᵥ* M) (Sum.inl j) := hw (Sum.inl j)
-      rwa [hwM_inl] at hj
-    have hdot : w ⬝ᵥ b = w (Sum.inr ()) := by
-      simp [b, dotProduct, Fintype.sum_sum_type]
-    rw [hdot]
-    by_contra hlt
-    push Not at hlt
-    have hpos : 0 < -w (Sum.inr ()) := neg_pos.2 hlt
-    refine h ⟨(-w (Sum.inr ()))⁻¹ • fun i => w (Sum.inl i),
-      smul_nonneg (inv_nonneg.2 hpos.le) hw_y, fun j => ?_⟩
-    rw [smul_vecMul, Pi.smul_apply, smul_eq_mul, inv_mul_eq_div, le_div_iff₀' hpos, mul_one]
-    linarith [hw_s j]
-
 /-- **Farkas duality for correlated equilibria** ([Papadimitriou2007], Section 2.7.2): a finite game
 `G` has a correlated equilibrium iff there is no nonnegative dual vector `y : Deviation ι S → ℝ`
 satisfying `1 ≤ (y ᵥ* ceMatrix G) s` for every pure strategy profile `s`. -/
 theorem exists_isCorrelatedEquilibrium_iff_not_exists_dual (G : CostGame ι S) :
     (∃ σ : Convexity.StdSimplex ℝ (∀ i, S i), G.IsCorrelatedEquilibrium σ) ↔
       ¬ ∃ y : Deviation ι S → ℝ, 0 ≤ y ∧ ∀ s : ∀ i, S i, 1 ≤ (y ᵥ* ceMatrix G) s := by
-  rw [← exists_prob_mulVec_le_zero_iff (ceMatrix G)]
+  rw [← Matrix.exists_prob_mulVec_le_zero_iff (ceMatrix G)]
   constructor
   · rintro ⟨σ, hσ⟩
     exact ⟨fun s => σ.weights s, fun s => σ.weights_nonneg s, σ.total_of_fintype,
@@ -358,45 +278,12 @@ theorem exists_isCorrelatedEquilibrium_support_subset_and_card_le (G : CostGame 
     rw [Finsupp.mem_support_iff] at hs ⊢
     intro h0
     exact hs (by simpa [σ] using hz_supp (Sum.inl s) (by simpa [z₀] using h0))
-  -- Linear independence of the columns on `σ.weights.support` bounds its size by `|Deviation| + 1`.
-  let embed : (σ.weights.support → ℝ) → (∀ i, S i) ⊕ Deviation ι S → ℝ :=
-    fun u => Sum.elim (fun s => if hs : s ∈ σ.weights.support then u ⟨s, hs⟩ else 0) 0
-  let L : (σ.weights.support → ℝ) →ₗ[ℝ] (Deviation ι S ⊕ Unit → ℝ) :=
-    { toFun := fun u => M *ᵥ embed u
-      map_add' := fun u v => by
-        rw [← mulVec_add]
-        congr 1
-        ext (s | d)
-        · by_cases hs : s ∈ σ.weights.support
-          · simp only [embed, Sum.elim_inl, Pi.add_apply, hs, ↓reduceDIte]
-          · simp only [embed, Sum.elim_inl, Pi.add_apply, hs, ↓reduceDIte, add_zero]
-        · simp [embed]
-      map_smul' := fun c u => by
-        rw [RingHom.id_apply, ← mulVec_smul]
-        congr 1
-        ext (s | d)
-        · by_cases hs : s ∈ σ.weights.support
-          · simp only [embed, Sum.elim_inl, Pi.smul_apply, hs, ↓reduceDIte]
-          · simp only [embed, Sum.elim_inl, Pi.smul_apply, hs, ↓reduceDIte, smul_zero]
-        · simp [embed] }
-  have hL_inj : Function.Injective L := by
-    rw [injective_iff_map_eq_zero]
-    intro u hu
-    have hw_supp : ∀ k, z k = 0 → embed u k = 0 := by
-      rintro (s | d) hk
-      · have hs : s ∉ σ.weights.support := by
-          rw [Finsupp.mem_support_iff, not_not]
-          simpa [σ] using hk
-        simp only [embed, Sum.elim_inl, hs, ↓reduceDIte]
-      · rfl
-    have hw0 := hz_basic (embed u) hw_supp hu
-    ext ⟨s, hs⟩
-    have h1 := congrFun hw0 (Sum.inl s)
-    simp only [embed, Sum.elim_inl, hs, ↓reduceDIte, Pi.zero_apply] at h1
-    exact h1
+  -- A basic solution has at most `|Deviation| + 1` nonzero entries.
   have hcard : σ.weights.support.card ≤ Fintype.card (Deviation ι S) + 1 := by
-    have hfr := LinearMap.finrank_le_finrank_of_injective hL_inj
-    simpa only [Module.finrank_pi, Fintype.card_coe, Fintype.card_sum, Fintype.card_unit] using hfr
+    have h := Matrix.card_support_le_of_forall_mulVec_eq_zero hz_basic
+    rw [Fintype.card_sum, Fintype.card_unit] at h
+    refine (card_le_card_of_injOn Sum.inl (fun s hs => ?_) Sum.inl_injective.injOn).trans h
+    simpa [σ] using hs
   exact ⟨σ, hσ_ce, hsupp_sub, hcard⟩
 
 end MatrixCharacterization
@@ -1729,7 +1616,7 @@ theorem ellipsoidAgainstHope_exact (G : CostGame ι S) {B : ℕ}
   -- Dual infeasibility on `validSteps` yields an exact CE supported on `validSteps` via Farkas.
   have hprimal : ∃ x : validSteps → ℝ, 0 ≤ x ∧ ∑ t, x t = 1 ∧
       (U.map (Int.cast : ℤ → ℝ))ᵀ *ᵥ x ≤ 0 := by
-    rw [exists_prob_mulVec_le_zero_iff]
+    rw [Matrix.exists_prob_mulVec_le_zero_iff]
     rintro ⟨y, hy0, hy1⟩
     refine hQ_empty ⟨y, hy0, fun t => ?_⟩
     simpa [vecMul_transpose] using hy1 t

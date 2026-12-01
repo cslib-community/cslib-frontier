@@ -35,7 +35,8 @@ Constructs an undirected CSR adjacency representation (`UndirCSR`, `HoldsUndirCS
 ## Main results
 
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.HoldsUndirCSR.offset_le_end`,
-  `HoldsUndirCSR.congr`, `HoldsUndirCSR.mem_slice_iff`
+  `HoldsUndirCSR.congr`, `HoldsUndirCSR.mem_slice_iff`, `HoldsUndirCSR.slot`,
+  `HoldsUndirCSR.exists_slot`
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.realizes_buildUndirCSR`, `buildUndirCSR_spec`
 -/
 
@@ -146,6 +147,31 @@ theorem HoldsUndirCSR.mem_slice_iff {n : ℕ} {offBase adjBase : ℕ} {es : List
         Prod.ext hv rfl⟩
     · exact Or.inr ⟨i, List.mem_filter.mpr ⟨List.mem_finRange i, decide_eq_true hv⟩,
         Prod.ext hu rfl⟩
+
+/-- Slot `p` of vertex `u`'s CSR adjacency slice holds the half-edge `(x, i)` of an input edge
+`i` joining `u` and `x`. -/
+theorem HoldsUndirCSR.slot {n offBase adjBase : ℕ} {es : List (IndexedEdge n)} {mem : ℕ → ℕ}
+    (h : HoldsUndirCSR offBase adjBase es mem) (u : Fin n) {p : ℕ}
+    (hp₁ : mem (offBase + u.val) ≤ p) (hp₂ : p < mem (offBase + u.val + 1)) :
+    ∃ (i : Fin es.length) (x : Fin n), mem (adjBase + 2 * p) = x.val ∧
+      mem (adjBase + 2 * p + 1) = i.val ∧
+      ((es[i.val].u = u ∧ es[i.val].v = x) ∨ (es[i.val].v = u ∧ es[i.val].u = x)) := by
+  obtain ⟨i, hi, ⟨hu, hv⟩ | ⟨hv, hu⟩⟩ := (h.mem_slice_iff u (mem (adjBase + 2 * p))
+    (mem (adjBase + 2 * p + 1))).mp (List.mem_map.mpr ⟨p - mem (offBase + u.val),
+      List.mem_range.mpr (by omega), by dsimp only; rw [Nat.add_sub_cancel' hp₁]⟩)
+  exacts [⟨i, _, hv.symm, hi.symm, .inl ⟨hu, rfl⟩⟩, ⟨i, _, hu.symm, hi.symm, .inr ⟨hv, rfl⟩⟩]
+
+/-- Every input edge `i` joining `u` and `x` occupies a slot of `u`'s CSR adjacency slice, as the
+half-edge `(x, i)`. -/
+theorem HoldsUndirCSR.exists_slot {n offBase adjBase : ℕ} {es : List (IndexedEdge n)}
+    {mem : ℕ → ℕ} (h : HoldsUndirCSR offBase adjBase es mem) (u x : Fin n) (i : Fin es.length)
+    (hi : (es[i.val].u = u ∧ es[i.val].v = x) ∨ (es[i.val].v = u ∧ es[i.val].u = x)) :
+    ∃ p, mem (offBase + u.val) ≤ p ∧ p < mem (offBase + u.val + 1) ∧
+      mem (adjBase + 2 * p) = x.val ∧ mem (adjBase + 2 * p + 1) = i.val := by
+  obtain ⟨k, hk, hp⟩ := List.mem_map.mp ((h.mem_slice_iff u x.val i.val).mpr ⟨i, rfl,
+    hi.imp (fun ⟨h1, h2⟩ => ⟨h1, congrArg Fin.val h2⟩) fun ⟨h1, h2⟩ => ⟨h1, congrArg Fin.val h2⟩⟩)
+  rw [List.mem_range] at hk
+  exact ⟨_, Nat.le_add_right _ k, by omega, congrArg Prod.fst hp, congrArg Prod.snd hp⟩
 
 /-! ## Degree-Prefix Helpers and CSR Loop Steps -/
 

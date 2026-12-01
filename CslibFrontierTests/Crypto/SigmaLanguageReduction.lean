@@ -269,18 +269,18 @@ def sumStatement (i : ℕ × F.Desc) (y : F.Carrier i.2 × F.Carrier i.2) : F.Ca
 
 /-- Pairs of group elements as words. -/
 def encSumStatement (i : ℕ × F.Desc) : F.Carrier i.2 × F.Carrier i.2 ↪ List Bool :=
-  encPair (F.encodeEmbedding i.2) (F.encodeEmbedding i.2)
+  encProd (F.encodeEmbedding i.2) (F.encodeEmbedding i.2)
 
 /-- The statement map on words: split the pair and add with the family's word addition. -/
 def sumStatementWord (p : (ℕ × F.Desc) × List Bool) : List Bool :=
   F.add (p.1.2, undelimit p.2, dropDelimited p.2)
 
 theorem computableInPolyTime_sumStatementWord :
-    ComputableInPolyTime F.sumStatementWord (encPair F.schnorrEncoding.index encBits) encBits := by
+    ComputableInPolyTime F.sumStatementWord (encProd F.schnorrEncoding.index encBits) encBits := by
   have hd : ComputableInPolyTime (fun p : (ℕ × F.Desc) × List Bool => p.1.2)
-      (encPair (encPair encUnary F.encDesc) encBits) F.encDesc := by fun_prop
+      (encProd (encProd encUnary F.encDesc) encBits) F.encDesc := by fun_prop
   have hw : ComputableInPolyTime (fun p : (ℕ × F.Desc) × List Bool => p.2)
-      (encPair (encPair encUnary F.encDesc) encBits) encBits := by fun_prop
+      (encProd (encProd encUnary F.encDesc) encBits) encBits := by fun_prop
   exact F.computableInPolyTime_add.comp
     (hd.prod ((ComputableInPolyTime.undelimit.comp hw).prod (ComputableInPolyTime.dropDelimited.comp
       hw)))
@@ -290,7 +290,7 @@ theorem sumStatementWord_encSumStatement (i : ℕ × F.Desc)
     F.sumStatementWord (i, F.encSumStatement i y) =
       F.schnorrEncoding.statement i (F.sumStatement i y) := by
   obtain ⟨u₀, u₁⟩ := y
-  simp only [sumStatementWord, encSumStatement, undelimit_encPair, dropDelimited_encPair,
+  simp only [sumStatementWord, encSumStatement, undelimit_encProd, dropDelimited_encProd,
     schnorrEncoding, encodeEmbedding, Function.Embedding.coeFn_mk, sumStatement]
   exact F.add_encode i.2 u₀ u₁
 
@@ -374,8 +374,8 @@ example :
     EfficientVerifier
       (fun p => (lyubashevskyFamily p).comap (fun x _ => x) (fun y : _ × List Bool => y.1))
       (lyubashevskyEncoding.withStatement fun p =>
-        encPair (lyubashevskyEncoding.statement p) encBits) :=
+        encProd (lyubashevskyEncoding.statement p) encBits) :=
   efficientVerifier_lyubashevsky.comap (fun _ x _ => x) (gw := fun p => undelimit p.2)
-    (by fun_prop) fun _ y => undelimit_encPair _ _ y.1 y.2
+    (by fun_prop) fun _ y => undelimit_encProd _ _ y.1 y.2
 
 end

@@ -58,7 +58,7 @@ private theorem head_mem_MAMA : {w : List Bool | w.headD false = true} ∈
 /-- Every error exponent is achieved by a game verifier with the pattern `M A M A`. -/
 example (e : Polynomial ℕ) : ∃ (G : List (GamePlayer × Polynomial ℕ))
     (V : List Bool × List Bool → Bool), G.map Prod.fst = [.prover, .verifier, .prover, .verifier] ∧
-      ComputableInPolyTime V (encPair encBits encBits) encBool ∧
+      ComputableInPolyTime V (encProd encBits encBits) encBool ∧
         IsAMGameVerifierWithErrorExponent encBits e G V {w : List Bool | w.headD false = true} :=
   mem_AMGameClass_iff_forall_errorExponent.1 head_mem_MAMA e
 

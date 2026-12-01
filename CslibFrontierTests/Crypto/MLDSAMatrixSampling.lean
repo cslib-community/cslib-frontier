@@ -18,7 +18,7 @@ open Cslib Cslib.Probability Cslib.Crypto.MLDSA.FIPS204 Cslib.OracleComp Turing.
 open scoped Cslib.Probability.PMF
 
 -- A nontrivial runtime sampler, with both dimensions of its resource budget supplied as input.
-example (s : Level) : IsPPTOn (encPair encUnary encUnary) (encList (MatrixOracle.encPublicMatrix s))
+example (s : Level) : IsPPTOn (encProd encUnary encUnary) (encList (MatrixOracle.encPublicMatrix s))
     (fun p : ℕ × ℕ => List.ofFn <$> replicateFin p.1 (MatrixOracle.sampleMatrixFair s p.2)) :=
   MatrixOracle.isPPTOn_matrixTapeFair s (ComputableInPolyTime.fst _ _)
     (ComputableInPolyTime.snd _ _)
