@@ -1078,7 +1078,8 @@ discrete-log relation among `gens`. -/
       intro j
       have hfalse := List.find?_eq_none.mp hfind j (List.mem_finRange j)
       simp only [decide_eq_true_eq, not_or, not_not] at hfalse
-      exact IPABasisDecomp.ext hfalse.1 hfalse.2.1 hfalse.2.2
+      obtain ⟨ha, hb, hz⟩ := hfalse
+      exact IPABasisDecomp.ext ha hb hz
     have hP : ipaBasisCommit gens dec.P = P := by
       obtain ⟨_, hP, _⟩ := h3
       exact hP
