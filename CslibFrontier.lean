@@ -7744,6 +7744,7 @@ public import CslibFrontier.Logics.Propositional.CNF.Moser.Compression
 public import CslibFrontier.Crypto.Negligible
 public import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.Cells
+public import CslibFrontier.Computability.PCP.AffineConstraintComposition
 public import CslibFrontier.Computability.Communication.Lifting.DiscrepancyOracle
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Realize
 public import CslibFrontier.Computability.Probabilistic.Sampling
