@@ -58,12 +58,12 @@ def identityPrv1Sim : ℕ → Prv1Simulator ℕ Unit := fun _ =>
 theorem isPPT_identityPrv1Sim : Prv1Simulator.IsPPT encUnary encUnit identityPrv1Sim where
   garble := by
     have h : ComputableInPolyTime (fun p : ℕ × ℕ =>
-        ((⟨[], List.replicate p.2 false⟩ : GarbledFn), ()))
+        ((⟨[], List.replicate p.snd false⟩ : GarbledFn), ()))
         (encPair encUnary encUnary) (encPair encGarbledFn encUnit) := by
       polytime
     exact h.isPPTOn.congr fun ⟨_, _⟩ => rfl
   input := by
-    have h : ComputableInPolyTime (fun p : ℕ × Unit × List Bool => p.2.2)
+    have h : ComputableInPolyTime (fun p : ℕ × Unit × List Bool => p.snd.snd)
         (encPair encUnary (encPair encUnit encBits)) encBits := by
       polytime
     exact h.isPPTOn.congr fun ⟨_, _, _⟩ => rfl
@@ -117,7 +117,8 @@ theorem isPPT_bitGuesser :
     TwoStage.IsPPT encUnit (encQuery ℕ encUnary) (encOption encPrvView) encBool encBits
       bitGuesser where
   choose := by
-    have h : ComputableInPolyTime (fun p : (ℕ × Unit) × List Bool => ((⟨1, p.2⟩ : Query ℕ), p.2))
+    have h : ComputableInPolyTime
+        (fun p : (ℕ × Unit) × List Bool => ((⟨1, p.snd⟩ : Query ℕ), p.snd))
         (encPair (encPair encUnary encUnit) encBits) (encPair (encQuery ℕ encUnary) encBits) := by
       polytime
     refine (IsPPTOn.of_seeded (count := fun _ : ℕ × Unit => 1) (.const 1) h).congr fun x => ?_
@@ -125,13 +126,14 @@ theorem isPPT_bitGuesser :
     exact (PMF.bind_pure_comp _ _).symm
   guess := by
     have hX : ComputableInPolyTime (fun p : ℕ × List Bool × Option PrvView =>
-        (p.2.2.getD ⟨[], [], []⟩).input.getD 0 false)
+        (p.snd.snd.getD ⟨[], [], []⟩).input.getD 0 false)
         (encPair encUnary (encPair encBits (encOption encPrvView))) encBool := by
       fun_prop
-    have hw : ComputableInPolyTime (fun p : ℕ × List Bool × Option PrvView => p.2.1.getD 0 false)
+    have hw : ComputableInPolyTime
+        (fun p : ℕ × List Bool × Option PrvView => p.snd.fst.getD 0 false)
         (encPair encUnary (encPair encBits (encOption encPrvView))) encBool := by
       fun_prop
-    exact ((ComputableInPolyTime.of_finite fun q : Bool × Bool => q.1 == q.2).comp
+    exact ((ComputableInPolyTime.of_finite fun q : Bool × Bool => q.fst == q.snd).comp
       (hX.prod hw)).isPPTOn.congr fun ⟨_, _, _⟩ => rfl
 
 private theorem prvSimAdvantage_bitGuesser (S : PrvSimulator ℕ) (k : ℕ) :
@@ -232,9 +234,9 @@ theorem isPPT_adaptiveSepSelectiveSim :
     IsPPTOn (encPair encUnary (encPair encBits encUnary)) encPrvView
       fun (k, y, φ) => adaptiveSepSelectiveSim k y φ := by
   have hsample : IsPPTOn (encPair encUnary (encPair encBits encUnary)) encBits
-      (fun p : ℕ × List Bool × ℕ => BitString.sampleList p.1) :=
+      (fun p : ℕ × List Bool × ℕ => BitString.sampleList p.fst) :=
     isPPTOn_sampleList.preprocess (middle := encUnary)
-      (prepare := fun p : ℕ × List Bool × ℕ => p.1) (ComputableInPolyTime.fst _ _)
+      (prepare := fun p : ℕ × List Bool × ℕ => p.fst) (ComputableInPolyTime.fst _ _)
   have hpost : ComputableInPolyTime
       (fun r : List Bool => (⟨r, [false], [false]⟩ : PrvView)) encBits encPrvView :=
     encPrvView_mk_polyTime ComputableInPolyTime.id'
@@ -341,48 +343,48 @@ noncomputable def adaptiveSepAdversary : ℕ → Prv1Adversary ℕ Unit (Option 
 private theorem adaptiveSepChooseInputPost_polyTime :
     ComputableInPolyTime
       (fun p : (ℕ × Unit × GarbledFn) × List Bool =>
-        adaptiveSepChooseInputPost p.1.1 p.1.2.2 p.2)
+        adaptiveSepChooseInputPost p.fst.fst p.fst.snd.snd p.snd)
       (encPair (encPair encUnary (encPair encUnit encGarbledFn)) encBits)
       (encPair encBits (encOption encBool)) := by
   have hfn : ComputableInPolyTime
-      (fun p : (ℕ × Unit × GarbledFn) × List Bool => p.1.2.2.fn)
+      (fun p : (ℕ × Unit × GarbledFn) × List Bool => p.fst.snd.snd.fn)
       (encPair (encPair encUnary (encPair encUnit encGarbledFn)) encBits) encBits :=
     encGarbledFn_fn_polyTime ((ComputableInPolyTime.snd _ _).comp
       ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)))
   have hlenFn : ComputableInPolyTime
-      (fun p : (ℕ × Unit × GarbledFn) × List Bool => p.1.2.2.fn.length)
+      (fun p : (ℕ × Unit × GarbledFn) × List Bool => p.fst.snd.snd.fn.length)
       (encPair (encPair encUnary (encPair encUnit encGarbledFn)) encBits) encUnary :=
     ComputableInPolyTime.length_bits_comp hfn
   have hk : ComputableInPolyTime
-      (fun p : (ℕ × Unit × GarbledFn) × List Bool => p.1.1)
+      (fun p : (ℕ × Unit × GarbledFn) × List Bool => p.fst.fst)
       (encPair (encPair encUnary (encPair encUnit encGarbledFn)) encBits) encUnary :=
     (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)
   have hcond : ComputableInPolyTime
-      (fun p : (ℕ × Unit × GarbledFn) × List Bool => decide (p.1.2.2.fn.length = p.1.1))
+      (fun p : (ℕ × Unit × GarbledFn) × List Bool => decide (p.fst.snd.snd.fn.length = p.fst.fst))
       (encPair (encPair encUnary (encPair encUnit encGarbledFn)) encBits) encBool :=
     ComputableInPolyTime.decide_eq' hlenFn hk
   have hbitsArg : ComputableInPolyTime
-      (fun p : (ℕ × Unit × GarbledFn) × List Bool => p.2)
+      (fun p : (ℕ × Unit × GarbledFn) × List Bool => p.snd)
       (encPair (encPair encUnary (encPair encUnit encGarbledFn)) encBits) encBits :=
     ComputableInPolyTime.snd _ _
   have hword : ComputableInPolyTime
-      (fun p : (ℕ × Unit × GarbledFn) × List Bool => p.2 ++ p.1.2.2.fn.tail)
+      (fun p : (ℕ × Unit × GarbledFn) × List Bool => p.snd ++ p.fst.snd.snd.fn.tail)
       (encPair (encPair encUnary (encPair encUnit encGarbledFn)) encBits) encBits :=
     ComputableInPolyTime.bitsAppend hbitsArg (ComputableInPolyTime.bitsTail.comp hfn)
   have hbit0 : ComputableInPolyTime
-      (fun p : (ℕ × Unit × GarbledFn) × List Bool => p.2.headD false)
+      (fun p : (ℕ × Unit × GarbledFn) × List Bool => p.snd.headD false)
       (encPair (encPair encUnary (encPair encUnit encGarbledFn)) encBits) encBool :=
     (ComputableInPolyTime.headD (encL := encBits) false).comp hbitsArg
   have hfn0 : ComputableInPolyTime
-      (fun p : (ℕ × Unit × GarbledFn) × List Bool => p.1.2.2.fn.headD false)
+      (fun p : (ℕ × Unit × GarbledFn) × List Bool => p.fst.snd.snd.fn.headD false)
       (encPair (encPair encUnary (encPair encUnit encGarbledFn)) encBits) encBool :=
     (ComputableInPolyTime.headD (encL := encBits) false).comp hfn
   have hbeq : ComputableInPolyTime
       (fun p : (ℕ × Unit × GarbledFn) × List Bool =>
-        some (p.2.headD false == p.1.2.2.fn.headD false))
+        some (p.snd.headD false == p.fst.snd.snd.fn.headD false))
       (encPair (encPair encUnary (encPair encUnit encGarbledFn)) encBits) (encOption encBool) :=
     (ComputableInPolyTime.optionSome encBool).comp
-      ((ComputableInPolyTime.of_finite fun q : Bool × Bool => q.1 == q.2).comp
+      ((ComputableInPolyTime.of_finite fun q : Bool × Bool => q.fst == q.snd).comp
         (hbit0.prod hfn0))
   exact ComputableInPolyTime.ite' hcond (hword.prod hbeq)
     (ComputableInPolyTime.const (([] : List Bool), (none : Option Bool)))
@@ -395,7 +397,7 @@ private theorem isPPT_adaptiveSepAdversary_chooseInput :
     isPPTOn_sampleList.preprocess (middle := encUnary) (prepare := fun _ => 1)
       (ComputableInPolyTime.const 1)
   have hm := hbits.map_with
-    (f := fun (p : ℕ × Unit × GarbledFn) bits => adaptiveSepChooseInputPost p.1 p.2.2 bits)
+    (f := fun (p : ℕ × Unit × GarbledFn) bits => adaptiveSepChooseInputPost p.fst p.snd.snd bits)
     adaptiveSepChooseInputPost_polyTime
   exact hm.congr fun p => by rcases p with ⟨k, st, garbled⟩; simp only [adaptiveSepAdversary]
 
@@ -403,31 +405,31 @@ private theorem isPPT_adaptiveSepAdversary_guess :
     IsPPTOn (encPair encUnary (encPair (encOption encBool) (encOption encBits))) encBool
       fun ⟨k, st', X⟩ => (adaptiveSepAdversary k).guess st' X := by
   have hval : ComputableInPolyTime
-      (fun p : ℕ × Option Bool × Option (List Bool) => p.2.1)
+      (fun p : ℕ × Option Bool × Option (List Bool) => p.snd.fst)
       (encPair encUnary (encPair (encOption encBool) (encOption encBits))) (encOption encBool) :=
     (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)
   have hX : ComputableInPolyTime
-      (fun q : (ℕ × Option Bool × Option (List Bool)) × Bool => q.1.2.2)
+      (fun q : (ℕ × Option Bool × Option (List Bool)) × Bool => q.fst.snd.snd)
       (encPair (encPair encUnary (encPair (encOption encBool) (encOption encBits))) encBool)
       (encOption encBits) :=
     (ComputableInPolyTime.snd _ _).comp
       ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _))
   have hbits : ComputableInPolyTime
-      (fun q : (ℕ × Option Bool × Option (List Bool)) × Bool => [q.2])
+      (fun q : (ℕ × Option Bool × Option (List Bool)) × Bool => [q.snd])
       (encPair (encPair encUnary (encPair (encOption encBool) (encOption encBits))) encBool)
       encBits :=
     ComputableInPolyTime.bitsCons (ComputableInPolyTime.snd _ _)
       (ComputableInPolyTime.const [])
   have hbody : ComputableInPolyTime
       (fun q : (ℕ × Option Bool × Option (List Bool)) × Bool =>
-        decide (q.1.2.2 = some [q.2]))
+        decide (q.fst.snd.snd = some [q.snd]))
       (encPair (encPair encUnary (encPair (encOption encBool) (encOption encBits))) encBool)
       encBool := by
     simpa only [Function.comp_def] using
       ComputableInPolyTime.decide_eq' hX ((ComputableInPolyTime.optionSome encBits).comp hbits)
   have h := ComputableInPolyTime.optionElimWithInput
     (body := fun (p : ℕ × Option Bool × Option (List Bool)) (b : Bool) =>
-      decide (p.2.2 = some [b]))
+      decide (p.snd.snd = some [b]))
     hval (ComputableInPolyTime.const false) hbody
   exact h.isPPTOn.congr fun ⟨_, _, _⟩ => rfl
 
@@ -487,7 +489,7 @@ private theorem sim_adaptiveSepAdversary_le {ρ : Type} (S : Prv1Simulator ℕ �
       ≤ ∑' p : GarbledFn × ρ, ProbComp.eval (S.garble (k + 1)) p * (2 : ℝ≥0∞)⁻¹ := by
         refine tsum_le_tsum fun p => ?_
         gcongr
-        by_cases hlen : p.1.fn.length = k + 1
+        by_cases hlen : p.fst.fn.length = k + 1
         · obtain ⟨b₀, bs, hbs⟩ := List.exists_cons_of_length_eq_add_one hlen
           have hbslen : bs.length = k := by rw [hbs, List.length_cons] at hlen; omega
           have hlen' : 1 + k = k + 1 := Nat.add_comm 1 k
@@ -499,9 +501,10 @@ private theorem sim_adaptiveSepAdversary_le {ρ : Type} (S : Prv1Simulator ℕ �
             Bool.false_beq, mul_ite, mul_one, mul_zero]
           rw [← mul_add, ← tsum_add]
           have hterm (X : List Bool) :
-              (if true = decide (X = [b₀]) then ProbComp.eval (S.input p.2 [false]) X else 0) +
-                (if true = decide (X = [!b₀]) then ProbComp.eval (S.input p.2 [false]) X else 0) ≤
-                ProbComp.eval (S.input p.2 [false]) X := by
+              (if true = decide (X = [b₀]) then ProbComp.eval (S.input p.snd [false]) X else 0) +
+                (if true = decide (X = [!b₀]) then
+                  ProbComp.eval (S.input p.snd [false]) X else 0) ≤
+                ProbComp.eval (S.input p.snd [false]) X := by
             by_cases hT : X = [b₀] <;> by_cases hF : X = [!b₀]
             · exfalso
               have heq := hT.symm.trans hF
@@ -511,9 +514,10 @@ private theorem sim_adaptiveSepAdversary_le {ρ : Type} (S : Prv1Simulator ℕ �
             · simp [hT, hF]
           calc
             (2 : ℝ≥0∞)⁻¹ * ∑' X,
-                ((if true = decide (X = [b₀]) then ProbComp.eval (S.input p.2 [false]) X else 0) +
-                  (if true = decide (X = [!b₀]) then ProbComp.eval (S.input p.2 [false]) X else 0))
-              ≤ (2 : ℝ≥0∞)⁻¹ * ∑' X, ProbComp.eval (S.input p.2 [false]) X := by
+                ((if true = decide (X = [b₀]) then ProbComp.eval (S.input p.snd [false]) X else 0) +
+                  (if true = decide (X = [!b₀]) then
+                    ProbComp.eval (S.input p.snd [false]) X else 0))
+              ≤ (2 : ℝ≥0∞)⁻¹ * ∑' X, ProbComp.eval (S.input p.snd [false]) X := by
                   gcongr
                   exact hterm _
             _ = (2 : ℝ≥0∞)⁻¹ := by rw [PMF.tsum_coe, mul_one]

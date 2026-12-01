@@ -171,7 +171,7 @@ theorem isPPT_prvSimToPrv1 {Fn σ : Type} {encFn : Fn ↪ List Bool} {encσ : σ
         (fun k => (B k).choose ()) :=
       hB.choose.preprocess (middle := encPair encUnary encUnit) (prepare := fun k => (k, ()))
         (by polytime)
-    have hmap : ComputableInPolyTime (fun p : Query Fn × σ => (p.1.fn, (p.1.input, p.2)))
+    have hmap : ComputableInPolyTime (fun p : Query Fn × σ => (p.fst.fn, (p.fst.input, p.snd)))
         (encPair (encQuery Fn encFn) encσ) (encPair encFn (encPair encBits encσ)) := by
       polytime
     exact (hchoose.map hmap).congr fun k => by
@@ -179,7 +179,7 @@ theorem isPPT_prvSimToPrv1 {Fn σ : Type} {encFn : Fn ↪ List Bool} {encσ : σ
       rfl
   chooseInput := by
     have hdet : ComputableInPolyTime
-        (fun p : ℕ × (List Bool × σ) × GarbledFn => (p.2.1.1, (⟨p.2.1.2, p.2.2⟩ :
+        (fun p : ℕ × (List Bool × σ) × GarbledFn => (p.snd.fst.fst, (⟨p.snd.fst.snd, p.snd.snd⟩ :
           PrvSimToPrv1State σ)))
         (encPair encUnary (encPair (encPair encBits encσ) encGarbledFn))
         (encPair encBits (encPrvSimToPrv1State σ encσ)) := by
@@ -188,15 +188,15 @@ theorem isPPT_prvSimToPrv1 {Fn σ : Type} {encFn : Fn ↪ List Bool} {encσ : σ
   guess := by
     have hlift : ComputableInPolyTime
         (fun p : (ℕ × PrvSimToPrv1State σ × Option (List Bool)) × List Bool =>
-          (⟨p.1.2.1.garbled.fn, p.2, p.1.2.1.garbled.decInfo⟩ : PrvView))
+          (⟨p.fst.snd.fst.garbled.fn, p.snd, p.fst.snd.fst.garbled.decInfo⟩ : PrvView))
         (encPair (encPair encUnary (encPair (encPrvSimToPrv1State σ encσ) (encOption encBits)))
           encBits)
         encPrvView := by
       polytime
     have hprep : ComputableInPolyTime
         (fun p : ℕ × PrvSimToPrv1State σ × Option (List Bool) =>
-          (p.1, p.2.1.state, p.2.2.map fun X =>
-            (⟨p.2.1.garbled.fn, X, p.2.1.garbled.decInfo⟩ : PrvView)))
+          (p.fst, p.snd.fst.state, p.snd.snd.map fun X =>
+            (⟨p.snd.fst.garbled.fn, X, p.snd.fst.garbled.decInfo⟩ : PrvView)))
         (encPair encUnary (encPair (encPrvSimToPrv1State σ encσ) (encOption encBits)))
         (encPair encUnary (encPair encσ (encOption encPrvView))) := by
       refine .prod (by polytime) (.prod (by polytime) ?_)
@@ -211,30 +211,32 @@ theorem isPPT_prv1SimulatorToPrv {Λ ρ : Type} {encΛ : Λ ↪ List Bool} {enc�
       fun (k, y, φ) => prv1SimulatorToPrv (S k) y φ := by
   let encStage1 := encPair (encPair encUnary (encPair encBits encΛ)) (encPair encGarbledFn encρ)
   have h1 : IsPPTOn (encPair encUnary (encPair encBits encΛ)) (encPair encGarbledFn encρ)
-      (fun p : ℕ × List Bool × Λ => (S p.1).garble p.2.2) :=
+      (fun p : ℕ × List Bool × Λ => (S p.fst).garble p.snd.snd) :=
     hS.garble.preprocess (middle := encPair encUnary encΛ)
-      (prepare := fun p : ℕ × List Bool × Λ => (p.1, p.2.2)) (by polytime)
+      (prepare := fun p : ℕ × List Bool × Λ => (p.fst, p.snd.snd)) (by polytime)
   have h2 : IsPPTOn encStage1 encBits
-      (fun p : (ℕ × List Bool × Λ) × (GarbledFn × ρ) => (S p.1.1).input p.2.2 p.1.2.1) :=
+      (fun p : (ℕ × List Bool × Λ) × (GarbledFn × ρ) =>
+        (S p.fst.fst).input p.snd.snd p.fst.snd.fst) :=
     hS.input.preprocess (middle := encPair encUnary (encPair encρ encBits))
-      (prepare := fun p : (ℕ × List Bool × Λ) × (GarbledFn × ρ) => (p.1.1, p.2.2, p.1.2.1))
+      (prepare := fun p : (ℕ × List Bool × Λ) × (GarbledFn × ρ) =>
+        (p.fst.fst, p.snd.snd, p.fst.snd.fst))
       (by polytime)
   have hpost : ComputableInPolyTime
       (fun q : ((ℕ × List Bool × Λ) × (GarbledFn × ρ)) × List Bool =>
-        (⟨q.1.2.1.fn, q.2, q.1.2.1.decInfo⟩ : PrvView))
+        (⟨q.fst.snd.fst.fn, q.snd, q.fst.snd.fst.decInfo⟩ : PrvView))
       (encPair encStage1 encBits) encPrvView := by
     polytime
   have h3 : IsPPTOn encStage1 encPrvView
       (fun p : (ℕ × List Bool × Λ) × (GarbledFn × ρ) =>
-        (fun X => (⟨p.2.1.fn, X, p.2.1.decInfo⟩ : PrvView)) <$>
-          (S p.1.1).input p.2.2 p.1.2.1) :=
+        (fun X => (⟨p.snd.fst.fn, X, p.snd.fst.decInfo⟩ : PrvView)) <$>
+          (S p.fst.fst).input p.snd.snd p.fst.snd.fst) :=
     h2.map_with hpost
   have hcomb : IsPPTOn (encPair encUnary (encPair encBits encΛ)) encPrvView
       (fun p : ℕ × List Bool × Λ => do
-        let g ← (S p.1).garble p.2.2
-        (fun X => (⟨g.1.fn, X, g.1.decInfo⟩ : PrvView)) <$> (S p.1).input g.2 p.2.1) :=
+        let g ← (S p.fst).garble p.snd.snd
+        (fun X => (⟨g.fst.fn, X, g.fst.decInfo⟩ : PrvView)) <$> (S p.fst).input g.snd p.snd.fst) :=
     h1.bind_with (second := fun p g =>
-      (fun X => (⟨g.1.fn, X, g.1.decInfo⟩ : PrvView)) <$> (S p.1).input g.2 p.2.1) h3
+      (fun X => (⟨g.fst.fn, X, g.fst.decInfo⟩ : PrvView)) <$> (S p.fst).input g.snd p.snd.fst) h3
   exact hcomb.congr fun ⟨k, y, φ⟩ => by
     simp only [prv1SimulatorToPrv, ProbComp.eval_bind, bind_pure_comp, Functor.map]
 
