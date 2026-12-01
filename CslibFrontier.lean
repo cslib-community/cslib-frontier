@@ -95,6 +95,7 @@ public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation
 public import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.ProductRank
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.AdviceEval
+public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorChains
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
 public import CslibFrontier.Computability.PCP.TwoProverGame.AveragedConsistency
 public import CslibFrontier.Computability.Communication.DagProtocol

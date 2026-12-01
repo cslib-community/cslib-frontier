@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.F
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.OriginalFaces
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Polygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.RadialHomotopy
+import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorChains
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorEscapes
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorTransport
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexSectors
@@ -767,3 +768,56 @@ example : ∃ (r : ℝ) (x : {d : oneLoop.Dart // d.vertex = 0} → ℂ)
       (mem_ball.mp hz).ne ((dist_zero_right z).trans (loopDrawing_norm z hz'))
   exact not_joinedIn_loopDrawing_compl_of_norm hnb.le
     (hpath'.trans (((hj a ha b hb).mpr hab).mono (fun _ hz => hz.2)))
+
+-- A loop access visits distinct exits and realizes its sector at an actual cut.
+example : ∃ (a b : ℂ) (p : Path (loopDrawing.vertex 0) a),
+    a ≠ b ∧ b ∈ range p ∧ (∀ t : unitInterval, t ≠ 0 → p t ∉ loopDrawing.support) ∧
+    ∃ (η : oneLoop.RotationSystem) (cuts : loopDrawing.DiskCuts)
+      (s : unitInterval) (d : oneLoop.Dart),
+      d.vertex = 0 ∧ p s ∈ sphere (loopDrawing.vertex 0) (cuts.radius 0) ∧
+      cuts.InVertexSector η d ((p s - loopDrawing.vertex 0).arg : Real.Angle) := by
+  have hdecl : ∀ v ∈ oneLoop.incidenceVertices, v ∈ oneLoop.vertices := by decide
+  obtain ⟨η, _, r, _, _, _, _, hr, hstep, _, haccess⟩ :=
+    loopDrawing_embedding.exists_nested_vertex_sector_exits hdecl (v := 0) (by decide)
+  let d : {d : oneLoop.Dart // d.vertex = 0} := ⟨(⟨0, by decide⟩, false), rfl⟩
+  obtain ⟨y, p, hp, _, hvisit, hy, _, _, δ, hδ, hsector⟩ := haccess d
+  refine ⟨y 0, y 1, p, ?_, hvisit 1, hp, ?_⟩
+  · intro he
+    have hrad : r 0 = r 1 := (mem_sphere.mp (hy 0).1).symm.trans
+      (he.symm ▸ mem_sphere.mp (hy 1).1)
+    exact ((hstep 0).trans_lt (half_lt_self (hr 0))).ne hrad.symm
+  · obtain ⟨cuts, _, _, _, hrad, _, _, _, _, _, _, _, _⟩ :=
+      loopDrawing_embedding.exists_diskCuts_preserving_frontiers hdecl hδ isClosed_empty
+        (fun _ _ => notMem_empty _)
+    have hsmall := hrad 0 (by decide)
+    obtain ⟨s, hs, _, hsSector⟩ := hsector cuts (hsmall.1.trans_le hsmall.2)
+    exact ⟨η, cuts, s, d.val, d.property, hs, hsSector⟩
+
+
+-- One choice of cuts assigns original inside and outside accesses to loop sectors.
+example : ∃ (cuts : loopDrawing.DiskCuts) (r : oneLoop.RotationSystem)
+    (d e : oneLoop.Dart) (a b : ℂ) (p : Path (loopDrawing.vertex d.vertex) a)
+    (q : Path (loopDrawing.vertex e.vertex) b) (s t : unitInterval),
+    JoinedIn loopDrawing.supportᶜ 0 a ∧ JoinedIn loopDrawing.supportᶜ 2 b ∧
+      p s ∈ sphere (loopDrawing.vertex d.vertex) (cuts.radius d.vertex) ∧
+      q t ∈ sphere (loopDrawing.vertex e.vertex) (cuts.radius e.vertex) ∧
+      cuts.InVertexSector r d ((p s - loopDrawing.vertex d.vertex).arg : Real.Angle) ∧
+      cuts.InVertexSector r e ((q t - loopDrawing.vertex e.vertex).arg : Real.Angle) := by
+  have hdecl : ∀ v ∈ oneLoop.incidenceVertices, v ∈ oneLoop.vertices := by decide
+  obtain ⟨cuts, r, _, f, x, p, _, hsmall, _, _, hsurj, _, hfree, hsector, hface⟩ :=
+    loopDrawing_embedding.exists_face_map_with_sector_accesses hdecl (by decide)
+  have hside (z : ℂ) (hz : z ∉ loopDrawing.support) :
+      ∃ d, JoinedIn loopDrawing.supportᶜ z (x d) := by
+    let C : {C : Set ℂ | ∃ w ∉ loopDrawing.support,
+        connectedComponentIn loopDrawing.supportᶜ w = C} := ⟨_, z, hz, rfl⟩
+    obtain ⟨F, hF⟩ := hsurj C
+    obtain ⟨d, rfl⟩ := Quotient.exists_rep F
+    have hopen := loopDrawing.isCompact_support.isClosed.isOpen_compl
+    refine ⟨d, (hopen.joinedIn_iff_connectedComponentIn_eq hz ?_).mpr ?_⟩
+    · simpa only [mem_compl_iff, Path.target] using hfree d 1 one_ne_zero
+    · exact (congrArg Subtype.val hF).symm.trans (hface d)
+  obtain ⟨d, hd⟩ := hside 0 (by rw [loopDrawing_support, mem_sphere_zero_iff_norm]; norm_num)
+  obtain ⟨e, he⟩ := hside 2 (by rw [loopDrawing_support, mem_sphere_zero_iff_norm]; norm_num)
+  obtain ⟨s, hs, _, hsd⟩ := hsector cuts hsmall d
+  obtain ⟨t, ht, _, hte⟩ := hsector cuts hsmall e
+  exact ⟨cuts, r, d, e, x d, x e, p d, p e, s, t, hd, he, hs, ht, hsd, hte⟩
