@@ -19,11 +19,15 @@ different parts of the site. The headings include aliases, families, operators, 
 other entries that need classification before they can be counted as distinct classes.
 
 [Source revisions](revisions.csv) pins each page in the snapshot. [Entries](entries.csv)
-records one row per source anchor, its number of index links, and the Lean declaration
-or expression and module where one has been identified. A fixed level of a generic
-definition counts when the bounds and other conventions match. A pure alias points
-to the canonical entry and shares its count. Alternate mathematical presentations
-are included when the cited equivalence applies to the documented model.
+records one row per distinct red-labelled heading, keyed by the heading's first red
+anchor, with its number of index links and the Lean declaration or expression and
+module where one has been identified. The 614 headings carry 615 red anchors, because
+the DP heading has two, `dp` and `Dp`. The DP row's note records the second.
+
+A fixed level of a generic definition counts when the bounds and other conventions
+match. A pure alias points to the canonical entry and shares its count. Alternate
+mathematical presentations are included when the cited equivalence applies to the
+documented model.
 
 | Status | Rows | Meaning |
 | --- | ---: | --- |

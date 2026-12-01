@@ -136,7 +136,7 @@ D,distributionph,DistributionPH,20346,0,unassessed,,,
 D,disnp,DisNP,20346,1,unassessed,,,
 D,distnp,DistNP,20346,1,main,DistNP,CslibFrontier/Computability/Complexity/Classes/AverageCase/Distributional.lean,
 D,docl,DOCL,20346,0,unassessed,,,
-D,dp,DP,20346,1,main,DP,CslibFrontier/Computability/Complexity/Classes/DP.lean,
+D,dp,DP,20346,1,main,DP,CslibFrontier/Computability/Complexity/Classes/DP.lean,"The heading has a second red span anchor, D:Dp."
 D,dqc1,DQC1,20346,1,unassessed,,,
 D,dqp,DQP,20346,1,unassessed,,,
 D,dspace,DSPACE(f(n)),20346,1,main,DSPACE,CslibFrontier/Computability/Complexity/Classes/Space/Basic.lean,
@@ -514,7 +514,7 @@ S,sl,SL,20307,1,main,SL,CslibFrontier/Computability/Complexity/Classes/LogSpace/
 S,slicewisepspace,SLICEWISE PSPACE,20307,1,unassessed,,,
 S,snp,SNP,20307,1,unassessed,,,
 S,so,SO,20307,1,main,Definable,CslibFrontier/Logics/SecondOrder/Basic.lean,
-S,sohorn,SO(Horn),20307,1,main,finite satisfiability by one ESO Horn sentence,CslibFrontier/Logics/SecondOrder/Horn.lean,
+S,sohorn,SO(Horn),20307,1,main,FO.Ordered.HornDefinable,CslibFrontier/Logics/SecondOrder/Horn/Ordered.lean,"Boolean queries defined by one SO∃-Horn sentence on every canonical ordered structure. Guards are quantifier-free over the ordered vocabulary with primitive successor."
 S,sokrom,SO(Krom),20307,1,unassessed,,,
 S,solfp,SO[LFP],20307,1,unassessed,,,
 S,sotc,SO[TC],20307,1,main,TCDefinable,CslibFrontier/Logics/SecondOrder/Basic.lean,Mixed element and relation tuples. Restrict to nonempty relational structures and variable endpoints for the cited source conventions.
