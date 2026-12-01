@@ -1389,14 +1389,14 @@ def dispatchStates : List PackedState :=
 number `N` of pair records. -/
 example {w b N E n : ℕ} {P : PackedState} {c : StepChoice} (x : Data 32)
     (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
-    (hn : x.regs Reg.numIn = n) (hr : StepRegs x.regs c) (hc : StepArgsOK N E P c) (h4 : 4 ≤ w)
-    (hw : N + 2 ≤ w) (h8 : Fits w (8 * N + 1))
-    (haddr : Fits w (Layout.top ⟨b, N, E, n⟩ + E + N + 11)) (hI : Stored ⟨b, N, E, n⟩ P x.mem)
+    (hn : x.regs Reg.numIn = n) (hr : StepRegs x.regs c) (hc : StepArgsOK N E P c)
+    (hw : N + 2 ≤ w) (haddr : Fits w (Layout.top ⟨b, N, E, n⟩ + E + N + 11))
+    (hI : Stored ⟨b, N, E, n⟩ P x.mem)
     (hP : CodeOK N E n P) (hk : P.pairs.length ≤ N) :
     ∃ y, ExecWithin w stepCode x y (stepTimeBound N E n N) ∧
       Stored ⟨b, N, E, n⟩ (pApplyStep N E P c) y.mem ∧ y.regs Reg.base = b := by
-  obtain ⟨y, hy, hI', hb', -⟩ := exec_stepCode x hb hN hE hn hr hc h4 hw h8
-    (haddr.of_le (by omega)) (haddr.of_le (by omega)) hI hP hk
+  obtain ⟨y, hy, hI', hb', -⟩ := exec_stepCode x hb hN hE hn hr hc hw (haddr.of_le (by omega))
+    (haddr.of_le (by omega)) hI hP hk
   exact ⟨y, hy.mono ((stepTime_le N E n _ c).trans (stepTimeBound_mono N E n hk)), hI', hb'⟩
 
 /-- Module client: one step of the refuter on the image of a represented state; the tag and
@@ -1406,13 +1406,13 @@ example {n w b N E G p : ℕ} {f : _}
     (hR : Rep N E P S) (hS : S.Valid f) (hch : chooseStep? S = some (.andOnPair G p))
     (hfresh : S.freshEqn < E) (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N)
     (hE : x.regs Reg.numE = E) (hn : x.regs Reg.numIn = n) (ht : x.regs Reg.argA = 8)
-    (hG : x.regs Reg.passVar = G) (hp : x.regs Reg.argQ = p) (h4 : 4 ≤ w) (hw : N + 2 ≤ w)
-    (h8 : Fits w (8 * N + 1)) (haddr : Fits w (Layout.top ⟨b, N, E, n⟩ + E + N + 1))
+    (hG : x.regs Reg.passVar = G) (hp : x.regs Reg.argQ = p) (hw : N + 2 ≤ w)
+    (haddr : Fits w (Layout.top ⟨b, N, E, n⟩ + E + N + 1))
     (hspill : Fits w (Layout.top ⟨b, N, E, n⟩ + 11)) (hI : Stored ⟨b, N, E, n⟩ P x.mem) :
     ∃ y P', ExecWithin w stepCode x y (andOnPairTime N E n P.pairs.length + 29) ∧
       Stored ⟨b, N, E, n⟩ P' y.mem ∧ Rep N E P' (applyStep S (.andOnPair G p)) := by
   obtain ⟨y, P', hy, hI', hR', -⟩ := hR.exec_stepCode x hS hch hfresh hb hN hE hn ⟨ht, hG, hp⟩
-    h4 hw h8 haddr hspill hI
+    hw haddr hspill hI
   exact ⟨y, P', hy, hI', hR'⟩
 
 end Dispatch

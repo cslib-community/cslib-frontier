@@ -384,15 +384,15 @@ bound `N` and the numbers `E` and `n` of equation words and parameter rows in `R
 `Reg.passVar` and `Reg.argQ` (`StepRegs`), for the image of `P` at `b` with `CodeOK N E n P`, at
 most `N` pair records and the arguments of `c` within range (`StepArgsOK`), `stepCode` turns the
 image of `P` into the image of `pApplyStep N E P c` within `stepTime N E n k c` instructions, `k`
-the number of pair records, at every width `w ≥ max 4 (N + 2)` at which `8 N + 1`, the end
-`Z + E + N + 1` of the scratch window of the oracle and the end `Z + 11` of the spill cells of
-Case 5a fit, `Z = top` (`Layout.top`, the first address past the image). It keeps `Reg.base`,
-`Reg.argN`, `Reg.numE` and `Reg.numIn`, and every cell below `b` or from both ends on. -/
+the number of pair records, at every width `w ≥ N + 2` at which the end `Z + E + N + 1` of the
+scratch window of the oracle and the end `Z + 11` of the spill cells of Case 5a fit, `Z = top`
+(`Layout.top`, the first address past the image); the word bounds `4 ≤ w` and `8 N + 1 < 2 ^ w`
+of the step programs follow from these. It keeps `Reg.base`, `Reg.argN`, `Reg.numE` and
+`Reg.numIn`, and every cell below `b` or from both ends on. -/
 theorem exec_stepCode {w b N E n : ℕ} {P : PackedState} {c : StepChoice} (x : Data 32)
     (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
-    (hn : x.regs Reg.numIn = n) (hr : StepRegs x.regs c) (hc : StepArgsOK N E P c) (h4 : 4 ≤ w)
-    (hw : N + 2 ≤ w) (h8 : Fits w (8 * N + 1))
-    (haddr : Fits w (Layout.top ⟨b, N, E, n⟩ + E + N + 1))
+    (hn : x.regs Reg.numIn = n) (hr : StepRegs x.regs c) (hc : StepArgsOK N E P c)
+    (hw : N + 2 ≤ w) (haddr : Fits w (Layout.top ⟨b, N, E, n⟩ + E + N + 1))
     (hspill : Fits w (Layout.top ⟨b, N, E, n⟩ + 11)) (hI : Stored ⟨b, N, E, n⟩ P x.mem)
     (hP : CodeOK N E n P) (hk : P.pairs.length ≤ N) :
     ∃ y, ExecWithin w stepCode x y (stepTime N E n P.pairs.length c) ∧
@@ -403,6 +403,19 @@ theorem exec_stepCode {w b N E n : ℕ} {P : PackedState} {c : StepChoice} (x : 
   have htop : Layout.top ⟨b, N, E, n⟩ = b + 5 + 3 * N + E + n + 2 * N := by
     dsimp only [Layout.top]; omega
   rw [htop] at haddr hspill ⊢
+  -- the word bounds `4 ≤ w` and `8 N + 1` follow from `N + 2 ≤ w` and the end of the spill cells
+  have h4 : 4 ≤ w := by
+    have h16 : 16 < 2 ^ w := hspill.of_le (by omega)
+    by_contra h
+    have : 2 ^ w ≤ 2 ^ 3 := Nat.pow_le_pow_right (by decide) (by omega)
+    omega
+  have h8 : Fits w (8 * N + 1) := by
+    rcases Nat.lt_or_ge N 6 with hN6 | hN6
+    · exact hspill.of_le (by omega)
+    · have h1 : N - 3 < 2 ^ (N - 3) := Nat.lt_two_pow_self
+      have h2 : 2 ^ (N + 2) = 2 ^ (N - 3) * 32 := by
+        rw [show N + 2 = N - 3 + 5 by omega, Nat.pow_add]
+      exact Fits.mono (show 8 * N + 1 < 2 ^ (N + 2) by rw [h2]; omega) hw
   obtain ⟨y, ey, hy⟩ := exec_dispatch (T := stepTime N E n P.pairs.length c - dispatchTime c) x hr
     h4 fun x' hS => exec_branchCode x' hS hb hN hE hn hr hc h4 hw h8 haddr hspill hI hP hk
   exact ⟨y, ey.mono (Nat.sub_add_cancel (dispatchTime_le N E n _ c)).le, hy⟩
@@ -419,8 +432,8 @@ theorem Rep.exec_stepCode {w b N E n : ℕ} {P : PackedState}
     {c : StepChoice} (x : Data 32) (hR : Rep N E P S)
     (hS : S.Valid f) (hch : chooseStep? S = some c) (hfresh : S.freshEqn < E)
     (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
-    (hn : x.regs Reg.numIn = n) (hr : StepRegs x.regs c) (h4 : 4 ≤ w) (hw : N + 2 ≤ w)
-    (h8 : Fits w (8 * N + 1)) (haddr : Fits w (Layout.top ⟨b, N, E, n⟩ + E + N + 1))
+    (hn : x.regs Reg.numIn = n) (hr : StepRegs x.regs c) (hw : N + 2 ≤ w)
+    (haddr : Fits w (Layout.top ⟨b, N, E, n⟩ + E + N + 1))
     (hspill : Fits w (Layout.top ⟨b, N, E, n⟩ + 11)) (hI : Stored ⟨b, N, E, n⟩ P x.mem) :
     ∃ y P', ExecWithin w stepCode x y (stepTime N E n P.pairs.length c) ∧
       Stored ⟨b, N, E, n⟩ P' y.mem ∧ Rep N E P' (applyStep S c) ∧
@@ -428,7 +441,7 @@ theorem Rep.exec_stepCode {w b N E n : ℕ} {P : PackedState}
       ∀ a, (a < b ∨ (Layout.top ⟨b, N, E, n⟩ + E + N + 1 ≤ a ∧
         Layout.top ⟨b, N, E, n⟩ + 11 ≤ a)) → y.mem a = x.mem a := by
   obtain ⟨y, ey, Iy, hy⟩ := Refuter4n.exec_stepCode x hb hN hE hn hr
-    (hR.stepArgsOK hS hch hfresh) h4 hw h8 haddr hspill hI (hR.codeOK hS)
+    (hR.stepArgsOK hS hch hfresh) hw haddr hspill hI (hR.codeOK hS)
     (hR.length_pairs_le hS)
   exact ⟨y, _, ey, Iy, hR.pApplyStep hS hch hfresh, hy⟩
 
