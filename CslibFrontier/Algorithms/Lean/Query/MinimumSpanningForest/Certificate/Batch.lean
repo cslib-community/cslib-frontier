@@ -63,7 +63,7 @@ Lemma 3.2 (§3.2, p. 15), for a batch `B` on an instance with `n` vertices:
   with `max (w σ(u)) (w σ(v)) ≤ w e`: `Cslib.Query.Certificate.supported_or_spokes_batch`.
 
 The accounting paragraph after Lemma 3.3 (p. 16): `Cslib.Query.Certificate.countQueries_batch_le`
-bounds the comparisons by `468 |B| + n` outside the tests and the exact call, `cs r² √(8 n |B|)`
+bounds the comparisons by `408 |B| + n` outside the tests and the exact call, `cs r² √(8 n |B|)`
 for successful tests, `∑_{e ∈ R'} cf e` for failed tests (each edge of `R'` fails exactly one test),
 and the call itself, on `F ∪ D`.
 
@@ -354,7 +354,7 @@ private theorem countQueries_selectAll_le
     (hcf : ∀ e, ¬adm e → (test e).countQueries (LEQuery.keyOracle w) ≤ cf e)
     (ends : E → Sym2 V) (k : ℕ) (B : Finset E) (L : List V) (hL : L.Nodup) (R : Finset E) :
     (selectAll test ends k B L R).countQueries (LEQuery.keyOracle w) ≤
-      ∑ v ∈ L.toFinset, (234 * #(incident ends B v) +
+      ∑ v ∈ L.toFinset, (204 * #(incident ends B v) +
         cs * (k * (Nat.clog 2 #(incident ends B v) + 1)) +
         (((selectAll test ends k B L R).eval (LEQuery.keyOracle w) v).failed.map cf).sum) := by
   induction L generalizing R with
@@ -387,15 +387,15 @@ private theorem countQueries_selectAll_le
       (incident ends B v \ R).toList (CmpTestQuery.oracleOf w adm) cf
     have hclog := Nat.clog_mono_right 2 hlen
     have hrestsum := ih hvs (R ∪ s.failed.toFinset)
-    have hcongr : ∑ u ∈ vs.toFinset, (234 * #(incident ends B u) +
+    have hcongr : ∑ u ∈ vs.toFinset, (204 * #(incident ends B u) +
         cs * (k * (Nat.clog 2 #(incident ends B u) + 1)) + ((rest u).failed.map cf).sum) =
-        ∑ u ∈ vs.toFinset, (234 * #(incident ends B u) +
+        ∑ u ∈ vs.toFinset, (204 * #(incident ends B u) +
         cs * (k * (Nat.clog 2 #(incident ends B u) + 1)) +
           ((Function.update rest v s u).failed.map cf).sum) :=
       sum_congr rfl fun u hu => by
         rw [Function.update_of_ne (by rintro rfl; exact hv' hu)]
     rw [← hcongr]
-    have h1 : SumQuery.countInl (CmpTestQuery.oracleOf w adm) q ≤ 234 * #(incident ends B v) :=
+    have h1 : SumQuery.countInl (CmpTestQuery.oracleOf w adm) q ≤ 204 * #(incident ends B v) :=
       hin.trans (Nat.mul_le_mul_left _ hlen)
     have h2 : q.cost (CmpTestQuery.oracleOf w adm)
         (CmpTestQuery.passWeight (CmpTestQuery.oracleOf w adm)) ≤
@@ -547,7 +547,7 @@ private theorem clog_add_one_le_two_sqrt {d : ℕ} (hd : 1 ≤ d) :
   have hsq : (Nat.clog 2 d + 1) ^ 2 ≤ 4 * d := by
     rcases Nat.eq_or_lt_of_le hd with rfl | hd2
     · simp
-    · have hlt := Nat.pow_pred_clog_lt_self (b := 2) (by norm_num) hd2
+    · have hlt := Nat.pow_pred_clog_lt_self (b := 2) hd2
       have hpos : 0 < Nat.clog 2 d := Nat.clog_pos (by norm_num) hd2
       obtain ⟨c, hc⟩ : ∃ c, Nat.clog 2 d = c + 1 := ⟨_, (Nat.succ_pred_eq_of_pos hpos).symm⟩
       rw [hc] at hlt ⊢
@@ -1028,11 +1028,10 @@ theorem State.Invariant.batch (h : st.Invariant w adm) (hw : Function.Injective 
 /-- **Comparisons of the batch**, a step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026]
 (the accounting after the paper's Lemma 3.3, §3.2, p. 16). Let each test cost at most `cs`
 comparisons when it succeeds and `cf e` when the test of `e` fails. Then the batch makes at most
-`468 |B| + n`
-comparisons outside the tests and the exact minimum spanning forest call (quota selection at every
-vertex, and one comparison per vertex for the spokes), at most `r² √(8 n |B|)` successful tests
-(`∑_v k (⌈log₂ deg_B v⌉ + 1)` over the vertices with an edge, by Cauchy–Schwarz), exactly one
-failed test for each edge of `R'` (an edge that failed is not tested again), costing
+`408 |B| + n` comparisons outside the tests and the exact minimum spanning forest call (quota
+selection at every vertex, and one comparison per vertex for the spokes), at most `r² √(8 n |B|)`
+successful tests (`∑_v k (⌈log₂ deg_B v⌉ + 1)` over the vertices with an edge, by Cauchy–Schwarz),
+exactly one failed test for each edge of `R'` (an edge that failed is not tested again), costing
 `∑_{e ∈ R'} cf e`, and the one exact call, on `F ∪ D`. A uniform failed-test cost is the case
 `cf = fun _ => c`. -/
 theorem countQueries_batch_le (hw : Function.Injective w)
@@ -1040,7 +1039,7 @@ theorem countQueries_batch_le (hw : Function.Injective w)
     (hcs : ∀ e, adm e → (test e).countQueries (LEQuery.keyOracle w) ≤ cs)
     (hcf : ∀ e, ¬adm e → (test e).countQueries (LEQuery.keyOracle w) ≤ cf e) :
     ((batch test msfSub r st B).countQueries (LEQuery.keyOracle w) : ℝ) ≤
-      468 * #B + #st.vertices + cs * (r ^ 2 * √(8 * #st.vertices * #B)) +
+      408 * #B + #st.vertices + cs * (r ^ 2 * √(8 * #st.vertices * #B)) +
         ∑ e ∈ ((batch test msfSub r st B).eval (LEQuery.keyOracle w)).rejected, (cf e : ℝ) +
         (msfSub (st.forest ∪ ((batch test msfSub r st B).eval
           (LEQuery.keyOracle w)).declared)).countQueries (LEQuery.keyOracle w) := by
@@ -1072,7 +1071,7 @@ theorem countQueries_batch_le (hw : Function.Injective w)
   simp only [eval_batch]
   rw [hdec]
   have hsel' : ((selectAll test st.ends (r ^ 2) B A.toList ∅).countQueries
-      (LEQuery.keyOracle w) : ℝ) ≤ 234 * ∑ v ∈ A, (#(incident st.ends B v) : ℝ) +
+      (LEQuery.keyOracle w) : ℝ) ≤ 204 * ∑ v ∈ A, (#(incident st.ends B v) : ℝ) +
         cs * ((r ^ 2 * ∑ v ∈ A, (Nat.clog 2 #(incident st.ends B v) + 1) : ℕ) : ℝ) +
         ((∑ e ∈ rejOf test r st B (LEQuery.keyOracle w), cf e : ℕ) : ℝ) := by
     exact_mod_cast hsel

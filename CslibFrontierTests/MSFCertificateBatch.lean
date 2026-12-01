@@ -119,7 +119,7 @@ example : 2 ∈ res.rejected ∨ Supported ends w ↑res.state.forest 2 := by
 
 /-- The comparison bound, with tests free of comparisons (`cs = 0`, `cf = fun _ => 0`). -/
 example : ((batch test msfSub 7 st univ).countQueries (LEQuery.keyOracle w) : ℝ) ≤
-    468 * #(univ : Finset (Fin 4)) + #st.vertices +
+    408 * #(univ : Finset (Fin 4)) + #st.vertices +
       ((0 : ℕ) : ℝ) * (7 ^ 2 * √(8 * #st.vertices * #(univ : Finset (Fin 4)))) +
       ∑ _e ∈ res.rejected, ((0 : ℕ) : ℝ) +
       (msfSub (st.forest ∪ res.declared)).countQueries (LEQuery.keyOracle w) :=
