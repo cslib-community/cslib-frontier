@@ -356,9 +356,12 @@ jobs:
         run: lake build --wfail --iofail --fail-fast @cslib-frontier CslibFrontierTests @/mk_all @/checkInitImports @mathlib/lint-style
       # On pull requests, lint only the affected library modules and their local importing clients
       # (#5163), falling back to whole-library `lake lint` on deletions/renames, config/linter edits,
-      # ambiguous imports, or wide changes above quick_check.py's thresholds. Merge groups, pushes to
-      # `main`, and manual runs always run whole-library `lake lint` so non-local linters (`simpNF`,
-      # `simpComm`) check the combined `CslibFrontier` environment before changes land on `main`.
+      # ambiguous imports, or wide changes above quick_check.py's thresholds. Merge groups and pushes
+      # to `main` do not lint: in November 2026 whole-library `lake lint` ran in about 5,000
+      # merge-group jobs, about 90 seconds each, and never failed. The non-local linters (`simpNF`,
+      # `simpComm`) check the combined `CslibFrontier` environment of `main` in the daily
+      # `Daily lint` workflow (daily-lint.yml), which opens an issue on failure. Manual runs of
+      # this workflow still run whole-library `lake lint`.
       - name: "lake lint (affected modules)"
         if: github.event_name == 'pull_request'
         env:
@@ -370,7 +373,7 @@ jobs:
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/quick_check.py --lint-only --base "$BASE"
       - name: "lake lint"
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch'
         run: lake lint
       # Advisory only: public definitions that a pull request adds or changes and that share a
       # large anonymized subterm with an existing definition, or only rename one (AGENTS.md, "New

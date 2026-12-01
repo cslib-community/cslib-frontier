@@ -61,10 +61,12 @@ early source and PR-description advisory notices (`scripts/proof_copies.py`,
 `scripts/proof_lengths.py`, `scripts/check_hub_impact.py`, `scripts/check_pr_names.py`), including
 when a PR modifies an existing module with `>= 500` transitive importers, and the `Guide` workflow
 (`scripts/ci/select_guide.py`) skips `.lake` restoration and compilation when a PR touches nothing
-in `CslibFrontierGuide`'s transitive import closure. Merge groups, pushes to `main`, and manual
-runs continue to run whole-library `lake lint` so non-local linters check the combined library
-environment, while the whole-library advisory security-premise and reduction-witness reports run on
-`main` pushes (PRs check changed modules). Merge groups build the same targets with Lake's
+in `CslibFrontierGuide`'s transitive import closure. Merge groups and pushes to `main` run no
+declaration linting; the `Daily lint` workflow (`.github/workflows/daily-lint.yml`) runs
+whole-library `lake lint` on `main` once a day, so non-local linters check the combined library
+environment, and opens an issue when it fails. Manual runs of `Lean Action CI` still run
+whole-library `lake lint`. The whole-library advisory security-premise and reduction-witness
+reports run on `main` pushes (PRs check changed modules). Merge groups build the same targets with Lake's
 `--fail-fast`, so the first failed module ends the build and a breaking entry is ejected sooner;
 pull requests, pushes and manual runs build every target and report every error.
 

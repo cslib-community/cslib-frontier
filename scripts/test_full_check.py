@@ -262,13 +262,26 @@ class WorkflowParityTests(unittest.TestCase):
         for audit in ("Tidy statement ratchet", "Result registry references", "Changed-file lints"):
             self.assertGreater(names.index(audit), names.index("lake build"))
 
-    def test_pr_and_full_lint_steps_are_complementary(self):
+    def test_only_pull_requests_and_manual_runs_lint(self):
+        # Merge groups and `main` pushes skip `lake lint`; daily-lint.yml lints `main` daily.
         lean = {step["name"]: step for step in self.named_by_job["lean-checks"]}
         self.assertEqual(lean["lake lint (affected modules)"]["if"], "github.event_name == 'pull_request'")
-        self.assertEqual(lean["lake lint"]["if"], "github.event_name != 'pull_request'")
+        self.assertEqual(lean["lake lint"]["if"], "github.event_name == 'workflow_dispatch'")
         self.assertIn("python3 -B scripts/quick_check.py --lint-only --base \"$BASE\"",
                       lean["lake lint (affected modules)"]["run"])
         self.assertEqual(lean["lake lint"]["run"], "lake lint")
+
+    def test_daily_workflow_lints_main_and_reports_failures(self):
+        text = (REPO / ".github/workflows/daily-lint.yml").read_text()
+        self.assertRegex(text, r'(?m)^  schedule:\n    - cron: "\d+ \d+ \* \* \*"$')
+        steps = {step["name"]: step for step in job_steps(text, "lint") if "name" in step}
+        self.assertEqual(steps["lake build"]["run"], "lake build @cslib-frontier")
+        self.assertEqual(steps["lake lint"]["run"], "lake lint")
+        names = list(steps)
+        self.assertLess(names.index("lake build"), names.index("lake lint"))
+        report = steps["Open or update the failure issue"]
+        self.assertEqual(report["if"], "failure() && github.event_name == 'schedule'")
+        self.assertGreater(names.index(report["name"]), names.index("lake lint"))
 
     def test_fused_build_tooling_gates_and_push_only_advisory_reports(self):
         select_header = "\n".join(job_lines(self.text, "select-checks"))
