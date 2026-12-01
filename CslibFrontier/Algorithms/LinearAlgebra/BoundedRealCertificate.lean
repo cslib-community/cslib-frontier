@@ -281,6 +281,19 @@ end BoundedRealCert
 
 /-! ### Multichannel gain witnesses -/
 
+/-- The value `E(ω²) + i ω O(ω²)` at `i ω` of the real polynomial with coefficients `cs`, as its
+real and imaginary parts, computed over `ℚ` from the even and odd parts `evenOdd cs`. -/
+@[expose] def evalImag (cs : List ℚ) (ω : ℚ) : ℚ × ℚ :=
+  (Cslib.RealRoot.evalAt (evenOdd cs).1 (ω * ω), ω * Cslib.RealRoot.evalAt (evenOdd cs).2 (ω * ω))
+
+/-- `evalImag` is the value of the polynomial at `i ω`, over `ℚ(i)`. -/
+theorem aeval_evalImag (cs : List ℚ) (ω : ℚ) :
+    aeval (((ω : ℝ) : ℂ) * I) (ofCoeffList cs) =
+      (((evalImag cs ω).1 : ℝ) : ℂ) + (((evalImag cs ω).2 : ℝ) : ℂ) * I := by
+  rw [aeval_evenOdd, RatLTI.aeval_sq_ratCast, RatLTI.aeval_sq_ratCast, evalImag]
+  push_cast
+  ring
+
 /-- A **multichannel gain witness**: a rational angular frequency `ω` and an input phasor
 `v ∈ ℚ(i)ᵐ`, whose entry `j` is `re[j] + i im[j]` (missing entries are `0`). -/
 structure GainWitness where
@@ -301,9 +314,7 @@ variable {n m p : ℕ} (w : GainWitness) (G : RatLTI n m p)
 
 /-- The value `E(ω²) + i ω O(ω²)` of the numerator `num_ij` at `i ω`, as its real and imaginary
 parts. -/
-@[expose] def numAt (i j : ℕ) : ℚ × ℚ :=
-  ((Cslib.RealRoot.evalAt (evenOdd (G.numCoeffs i j)).1 (w.ω * w.ω)),
-    w.ω * Cslib.RealRoot.evalAt (evenOdd (G.numCoeffs i j)).2 (w.ω * w.ω))
+@[expose] def numAt (i j : ℕ) : ℚ × ℚ := evalImag (G.numCoeffs i j) w.ω
 
 /-- The real part of entry `i` of `χ(i ω) H(i ω) v = Σⱼ num_ij(i ω) vⱼ`. -/
 @[expose] def outRe (i : Fin p) : ℚ :=
@@ -339,6 +350,42 @@ private theorem sq_norm_vec : ‖WithLp.toLp 2 (w.vec m)‖ ^ 2 = (w.inNormSq m 
   rw [Complex.sq_norm, normSq_apply]
   simp [vec]
 
+/-- **The response at a witness point, exactly over `ℚ(i)`.** If `i ω I - A` passes `pointOk`,
+then it is invertible, `χ(i ω) ≠ 0` with `|χ(i ω)|² = Q(ω²)`, and entry `i` of `H(i ω) v` is
+`(outRe i + i outIm i) / χ(i ω)`. -/
+theorem transferFunction_mulVec_apply (h : G.pointOk ⟨0, none⟩ w.ω = true) :
+    IsUnit ((((w.ω : ℝ) : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
+        G.toSystem.A.map (algebraMap ℝ ℂ)) ∧
+      aeval (((w.ω : ℝ) : ℂ) * I) (ofCoeffList G.charCoeffs) ≠ 0 ∧
+      normSq (aeval (((w.ω : ℝ) : ℂ) * I) (ofCoeffList G.charCoeffs)) =
+        (Cslib.RealRoot.evalAt G.gainDen (w.ω * w.ω) : ℝ) ∧
+      ∀ i : Fin p, (G.toSystem.transferFunction (((w.ω : ℝ) : ℂ) * I) *ᵥ w.vec m) i =
+        (((w.outRe G i : ℝ) : ℂ) + ((w.outIm G i : ℝ) : ℂ) * I) /
+          aeval (((w.ω : ℝ) : ℂ) * I) (ofCoeffList G.charCoeffs) := by
+  simp only [RatLTI.pointOk, Bool.and_eq_true, bne_iff_ne, ne_eq] at h
+  obtain ⟨⟨hc, -⟩, hQ⟩ := h
+  set ω' : ℝ := (w.ω : ℝ)
+  have hQ' : aeval (ω' ^ 2) (ofCoeffList G.gainDen) ≠ 0 := by
+    rw [RatLTI.aeval_sq_ratCast]; exact_mod_cast hQ
+  set χ := aeval ((ω' : ℂ) * I) (ofCoeffList G.charCoeffs)
+  have hχQ : normSq χ = (Cslib.RealRoot.evalAt G.gainDen (w.ω * w.ω) : ℝ) := by
+    rw [normSq_aeval, ← RatLTI.aeval_sq_ratCast]; rfl
+  have hχ : χ ≠ 0 := fun h0 => hQ (by
+    have := hχQ; rw [h0, map_zero] at this; exact_mod_cast this.symm)
+  refine ⟨(G.gainDen_ne_zero_iff hc ω').1 hQ', hχ, hχQ, fun i => ?_⟩
+  simp only [mulVec, dotProduct, G.transferFunction_apply_eq hc hχ]
+  have hsum : ∑ j : Fin m, ((((w.numAt G i j).1 : ℝ) : ℂ) + (((w.numAt G i j).2 : ℝ) : ℂ) * I) *
+      w.vec m j = ((w.outRe G i : ℝ) : ℂ) + ((w.outIm G i : ℝ) : ℂ) * I := by
+    simp only [outRe, outIm, ← Fin.sum_univ_def, vec]
+    push_cast
+    rw [Finset.sum_mul, ← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    linear_combination (((w.numAt G i j).2 : ℂ) * ((w.im.getD j 0 : ℚ) : ℂ)) * I_sq
+  rw [← hsum, Finset.sum_div]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [numAt, ← aeval_evalImag]
+  ring
+
 /-- **Exact gain at a witness point.** If `i ω I - A` passes `pointOk`, then it is invertible and
 `‖H(i ω) v‖² = ‖χ(i ω) H(i ω) v‖² / Q(ω²)`, computed exactly over `ℚ(i)`. -/
 theorem sq_norm_transferFunction_mulVec (h : G.pointOk ⟨0, none⟩ w.ω = true) :
@@ -346,38 +393,9 @@ theorem sq_norm_transferFunction_mulVec (h : G.pointOk ⟨0, none⟩ w.ω = true
         G.toSystem.A.map (algebraMap ℝ ℂ)) ∧
       ‖WithLp.toLp 2 (G.toSystem.transferFunction (((w.ω : ℝ) : ℂ) * I) *ᵥ w.vec m)‖ ^ 2 =
         (w.outNormSq G : ℝ) / (Cslib.RealRoot.evalAt G.gainDen (w.ω * w.ω) : ℝ) := by
-  simp only [RatLTI.pointOk, Bool.and_eq_true, bne_iff_ne, ne_eq] at h
-  obtain ⟨⟨hc, -⟩, hQ⟩ := h
+  obtain ⟨hU, -, hχQ, hW⟩ := transferFunction_mulVec_apply h
   set ω' : ℝ := (w.ω : ℝ)
-  have hQ' : aeval (ω' ^ 2) (ofCoeffList G.gainDen) ≠ 0 := by
-    rw [RatLTI.aeval_sq_ratCast]; exact_mod_cast hQ
-  refine ⟨(G.gainDen_ne_zero_iff hc ω').1 hQ', ?_⟩
-  set χ := aeval ((ω' : ℂ) * I) (ofCoeffList G.charCoeffs)
-  have hχQ : normSq χ = (Cslib.RealRoot.evalAt G.gainDen (w.ω * w.ω) : ℝ) := by
-    rw [normSq_aeval, ← RatLTI.aeval_sq_ratCast]; rfl
-  have hχ : χ ≠ 0 := fun h0 => hQ (by
-    have := hχQ; rw [h0, map_zero] at this; exact_mod_cast this.symm)
-  have hnum : ∀ (i : Fin p) (j : Fin m), aeval ((ω' : ℂ) * I) (ofCoeffList (G.numCoeffs i j)) =
-      (((w.numAt G i j).1 : ℝ) : ℂ) + (((w.numAt G i j).2 : ℝ) : ℂ) * I := by
-    intro i j
-    rw [aeval_evenOdd, RatLTI.aeval_sq_ratCast, RatLTI.aeval_sq_ratCast, numAt]
-    simp only [ω']
-    push_cast
-    ring
-  have hW : ∀ i : Fin p, (G.toSystem.transferFunction ((ω' : ℂ) * I) *ᵥ w.vec m) i =
-      (((w.outRe G i : ℝ) : ℂ) + ((w.outIm G i : ℝ) : ℂ) * I) / χ := by
-    intro i
-    simp only [mulVec, dotProduct, G.transferFunction_apply_eq hc hχ, hnum]
-    have hsum : ∑ j : Fin m, ((((w.numAt G i j).1 : ℝ) : ℂ) + (((w.numAt G i j).2 : ℝ) : ℂ) * I) *
-        w.vec m j = ((w.outRe G i : ℝ) : ℂ) + ((w.outIm G i : ℝ) : ℂ) * I := by
-      simp only [outRe, outIm, ← Fin.sum_univ_def, vec]
-      push_cast
-      rw [Finset.sum_mul, ← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      linear_combination (((w.numAt G i j).2 : ℂ) * ((w.im.getD j 0 : ℚ) : ℂ)) * I_sq
-    rw [← hsum, Finset.sum_div]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    ring
+  refine ⟨hU, ?_⟩
   rw [EuclideanSpace.norm_sq_eq, outNormSq, ← Fin.sum_univ_def]
   push_cast
   rw [Finset.sum_div]

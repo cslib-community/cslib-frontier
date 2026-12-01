@@ -2153,6 +2153,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.ThinWidth
 public import CslibFrontier.Probability.MinEntropy.ChainRule
 public import CslibFrontier.Computability.Circuit.Boolean.OracleFormula
+public import CslibFrontier.Foundations.Analysis.ODE.PositiveReal
 public import CslibFrontier.DataStructure.Rope.Balance
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Rotation
 public import CslibFrontier.GameTheory.Strategic.Symmetric
@@ -6149,6 +6150,7 @@ public import CslibFrontier.Algorithms.WordRAM.Kruskal
 public import CslibFrontier.Computability.Complexity.Classes.PP
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Width
 public import CslibFrontier.Foundations.BooleanAnalysis.SpectralSample
+public import CslibFrontier.Foundations.Analysis.ODE.Dissipation
 public import CslibFrontier.Crypto.Protocols.UC.DistributedProtocol
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRouting
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Nullstellensatz
@@ -11093,6 +11095,7 @@ public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalCoord
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayAssignments
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear
 public import CslibFrontier.Tactic.SuppCases
+public import CslibFrontier.Algorithms.LinearAlgebra.PositiveRealCertificate
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.IndexedEdges
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Serialized
 public import CslibFrontier.Computability.QueryComplexity.Connectivity
