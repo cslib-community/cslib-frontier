@@ -5179,7 +5179,10 @@ OpenAI.
 AI-authored, unrefereed preprint dated 24 November 2026.
 Bibliography key `OpenAI2026HamiltonianPermanent`.
 [BalancedHash.lean](../CslibFrontier/Probability/BalancedHash.lean) proves the existence of the hash maps between successive batches: a map whose fibers on every prescribed cell are within a factor `1 ± ε` of their means, by the multiplicative Chernoff bound and a union bound, as in the paper.
-The reports, the lamp graph of Lemma 7.2 and the rest of Theorem 7.1 are not formalized there.
+[HashChain.lean](../CslibFrontier/Probability/HashChain.lean) proves the list bound for a chain of hashed batches: at most the size of the last batch space times the product of the fiber bounds of the hashes on the report cells, by guessing the last batch and working backwards.
+[HashStep.lean](../CslibFrontier/Probability/HashStep.lean) proves one step of the near-uniformity of the chain: for a uniform batch, the joint law of its report and the next batch is within `ε + 2τ` in `L¹` of the report law times a uniform batch, and `L¹` distances do not grow under the deterministic maps that propagate the comparison.
+[HashChainLaw.lean](../CslibFrontier/Probability/HashChainLaw.lean) iterates the steps over the whole chain: the joint law of a batch and the reports before it is within the sum of the one-step errors in `L¹` of a fresh uniform batch and the reports of independent batches.
+The typical reports, the lamp graph of Lemma 7.2 and the rest of Theorem 7.1 are not formalized there.
 [Hash maps between batches](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L121-L131), in [Identifying a word from its reports](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L84-L152).
 
 <a id="openai-logspace26"></a>

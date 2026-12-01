@@ -3833,6 +3833,7 @@ public import CslibFrontier.MachineLearning.SingularLearning.ModularAddition.Net
 public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.Simulation
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.FastDelete
 public import CslibFrontier.Probability.IID.FunctionCollision
+public import CslibFrontier.Probability.HashStep
 public import CslibFrontier.Computability.Circuit.Arithmetic.Gradient
 public import CslibFrontier.Probability.Conditioning
 public import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash
@@ -6473,6 +6474,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Trut
 public import CslibFrontier.Probability.PairwiseIndependentHash.Toeplitz
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Charpoly.EvalDeterminant
 public import CslibFrontier.Algorithms.Lean.Query.Select.Defs
+public import CslibFrontier.Probability.HashChain
 public import CslibFrontier.Foundations.NumberTheory.PrimeCollision
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Size
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler
@@ -7529,6 +7531,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.
 public import CslibFrontier.Privacy.DifferentialPrivacy.Composition
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Setup
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Subdivision
+public import CslibFrontier.Probability.HashChainLaw
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Program
 public import CslibFrontier.Languages.Probabilistic.Presample
 public import CslibFrontier.Crypto.Computational.MLDSA.PriorCommitmentRefresh
