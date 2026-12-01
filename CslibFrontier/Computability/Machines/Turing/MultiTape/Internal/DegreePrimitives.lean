@@ -97,9 +97,9 @@ theorem isEmpty {β : Type*} {enc₁ : β ↪ List Bool} {enc : List β ↪ List
 theorem snoc {α : Type} (enc : α ↪ List Bool) :
     ComputableInDegree (fun p : List α × α => p.1 ++ [p.2]) (encPair (encList enc) enc)
       (encList enc) 1 1 :=
-  ((fst (encList enc) enc).append ((ComputableInDegree.of_frame (f := id) (encIn := enc)
-      (encMid := encFramed enc) fun _ => rfl).comp (snd (encList enc) enc))
-    (enc₂ := encFramed enc) fun _ => by simp).mono
+  ((fst (encList enc) enc).append ((ComputableInDegree.of_delimit (f := id) (encIn := enc)
+      (encMid := encDelimited enc) fun _ => rfl).comp (snd (encList enc) enc))
+    (enc₂ := encDelimited enc) fun _ => by simp).mono
 
 /-- Concatenating two framed lists. -/
 theorem listAppend {α : Type} (enc : α ↪ List Bool) :

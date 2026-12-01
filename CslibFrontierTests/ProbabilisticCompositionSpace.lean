@@ -18,8 +18,8 @@ open Cslib Turing MultiTapeMachine MultiTapePTM MultiTapeTM
 
 private theorem sampler_output_length (y r word : List Bool)
     (h : word ∈ (ProbComp.eval (pairSampler.runClosed
-      ((frame y ++ r).length + 1) (frame y ++ r))).support) :
-    word.length = (frame y).length + r.length := by
+      ((delimit y ++ r).length + 1) (delimit y ++ r))).support) :
+    word.length = (delimit y).length + r.length := by
   rw [eval_pairSampler] at h
   obtain ⟨coins, hcoins, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp h
   rw [List.length_append, BitString.length_of_mem_support_uniformList hcoins]
@@ -28,11 +28,11 @@ private theorem sampler_output_length (y r word : List Bool)
 -- The bound grows with the unary allocation and the framed captured input.
 example (y : List Bool) (budget : ℕ) :
     ((ofDeterministic (MultiTapeTM.copyInput (Symbol := Bool))).comp
-      pairSampler true).toNTM.RunsInSpace (frame y ++ List.replicate budget true)
-        (2 * (2 * ((frame y).length + budget + 2) + 1)) := by
+      pairSampler true).toNTM.RunsInSpace (delimit y ++ List.replicate budget true)
+        (2 * (2 * ((delimit y).length + budget + 2) + 1)) := by
   have h := runsInSpace_toNTM_comp pairSampler
     (ofDeterministic (MultiTapeTM.copyInput (Symbol := Bool))) true
-    (sourceSpace := 0) (consumerSpace := 0) (outputBound := (frame y).length + budget)
+    (sourceSpace := 0) (consumerSpace := 0) (outputBound := (delimit y).length + budget)
     (pairSampler_halted y (List.replicate budget true)) (by simp)
     (fun word hword => by simpa using (sampler_output_length y _ word hword).le)
     (fun _ _ => by simp)
@@ -61,20 +61,20 @@ private theorem copy_halted (word : List Bool) : ∀ final ∈ (ProbComp.eval
 example (y r : List Bool) :
     ProbComp.eval (((ofDeterministic (MultiTapeTM.copyInput (Symbol := Bool))).comp
       pairSampler true).runClosed
-        (((frame y ++ r).length + 1) + ((frame y ++ r).length + 1 + 4 +
-          ((frame y ++ r).length + 1))) (frame y ++ r)) =
-      (BitString.uniformList r.length).map (frame y ++ ·) := by
+        (((delimit y ++ r).length + 1) + ((delimit y ++ r).length + 1 + 4 +
+          ((delimit y ++ r).length + 1))) (delimit y ++ r)) =
+      (BitString.uniformList r.length).map (delimit y ++ ·) := by
   have hcopy (word : List Bool) (hword : word ∈ (ProbComp.eval (pairSampler.runClosed
-      ((frame y ++ r).length + 1) (frame y ++ r))).support) :
-      word.length = (frame y ++ r).length := by
+      ((delimit y ++ r).length + 1) (delimit y ++ r))).support) :
+      word.length = (delimit y ++ r).length := by
     simpa only [List.length_append] using sampler_output_length y r word hword
-  rw [eval_comp pairSampler (ofDeterministic MultiTapeTM.copyInput) true (frame y ++ r)
-    ((frame y ++ r).length + 1) ((frame y ++ r).length + 1) (pairSampler_halted y r)
+  rw [eval_comp pairSampler (ofDeterministic MultiTapeTM.copyInput) true (delimit y ++ r)
+    ((delimit y ++ r).length + 1) ((delimit y ++ r).length + 1) (pairSampler_halted y r)
     (fun word hword => by rw [← hcopy word hword]; exact copy_halted word)]
   rw [Probability.PMF.monad_bind_eq_bind]
   calc
-    _ = (ProbComp.eval (pairSampler.runClosed ((frame y ++ r).length + 1)
-        (frame y ++ r))).bind PMF.pure := by
+    _ = (ProbComp.eval (pairSampler.runClosed ((delimit y ++ r).length + 1)
+        (delimit y ++ r))).bind PMF.pure := by
       apply Probability.PMF.bind_congr_on_support
       intro word hword
       rw [eval_runClosed_ofDeterministic, ← hcopy word hword]
@@ -110,10 +110,10 @@ example (input : List Bool) (coins : List Bool) :
 
 -- No consumer halting premise: this all-prefix bound also covers the endless consumer.
 example (y r : List Bool) :
-    (spin.comp pairSampler false).toNTM.RunsInSpace (frame y ++ r)
-      (2 * (2 * ((frame y).length + r.length + 2) + 1)) := by
+    (spin.comp pairSampler false).toNTM.RunsInSpace (delimit y ++ r)
+      (2 * (2 * ((delimit y).length + r.length + 2) + 1)) := by
   simpa using runsInSpace_toNTM_comp pairSampler spin false
-    (sourceSpace := 0) (consumerSpace := 0) (outputBound := (frame y).length + r.length)
+    (sourceSpace := 0) (consumerSpace := 0) (outputBound := (delimit y).length + r.length)
     (pairSampler_halted y r) (by simp)
     (fun word hword => (sampler_output_length y r word hword).le) (fun _ _ => by simp)
 

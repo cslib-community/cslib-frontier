@@ -11,6 +11,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Sum.Lift
+import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Stateful simulation with private randomness
@@ -40,6 +41,7 @@ from the first by `Cslib.ProbOracleComp.runWith_eq_run_interpret`.
 * `Cslib.ProbOracleComp.runWith_readOnly`, `Cslib.ProbOracleComp.runWith_invariant`,
   `Cslib.ProbOracleComp.runWith_simulation_of_invariant`,
   `Cslib.ProbOracleComp.runWith_simulation`, `Cslib.ProbOracleComp.runWith_map_state_of_invariant`,
+  `Cslib.ProbOracleComp.runWith_map_fst_of_invariant`,
   `Cslib.ProbOracleComp.runWith_map_state`, `Cslib.ProbOracleComp.runWith_map_response_state`,
   `Cslib.ProbOracleComp.runWith_run_interpret`: the same rules for `Cslib.ProbOracleComp.runWith`.
 
@@ -91,8 +93,8 @@ theorem run_interpret_invariant (oracle : (q : Query) → StateT State PMF (spec
   cases q with
   | inl n =>
     change (value, next) ∈ ((ProbComp.unifOracle n).map (·, state)).support at hnext
-    obtain ⟨_, _, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hnext
-    exact (Prod.mk.inj heq).2 ▸ hstate
+    have heq : next = state := Probability.PMF.snd_eq_of_mem_support_map_pair hnext
+    exact heq.symm ▸ hstate
   | inr q => exact step q state hstate value next hnext
 
 /-- An external oracle's invariant holds at every final state of `runWith`. -/
@@ -127,8 +129,8 @@ theorem run_interpret_simulation_of_invariant
     cases q with
     | inl n =>
       change (a, next) ∈ ((ProbComp.unifOracle n).map (·, state)).support at hnext
-      obtain ⟨_, _, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hnext
-      exact (Prod.mk.inj heq).2 ▸ hstate
+      have heq : next = state := Probability.PMF.snd_eq_of_mem_support_map_pair hnext
+      exact heq.symm ▸ hstate
     | inr q => exact preserve q state hstate a next hnext
   · intro q state hstate
     cases q with
@@ -222,6 +224,23 @@ theorem runWith_map_state_of_invariant
   rw [runWith_eq_run_interpret, runWith_eq_run_interpret]
   exact run_interpret_map_state_of_invariant oracle oracle' represent invariant preserve step
     program s hs
+
+/-- Output marginal of `runWith_map_state_of_invariant`: if a state representation commutes with
+external calls on invariant states, then the two `runWith` runs have the same output
+distribution. -/
+theorem runWith_map_fst_of_invariant
+    (oracle : (q : Query) → StateT State PMF (spec q))
+    (oracle' : (q : Query) → StateT State' PMF (spec q))
+    (represent : State → State') (invariant : State → Prop)
+    (preserve : ∀ q s, invariant s → ∀ a s', (a, s') ∈ (oracle q s).support → invariant s')
+    (step : ∀ q s, invariant s →
+      (oracle q s).map (fun (a, s') => (a, represent s')) = oracle' q (represent s))
+    (program : ProbOracleComp spec α) (s : State) (hs : invariant s) :
+    (runWith oracle program s).map Prod.fst =
+      (runWith oracle' program (represent s)).map Prod.fst := by
+  rw [← runWith_map_state_of_invariant oracle oracle' represent invariant preserve step
+    program s hs, PMF.map_comp]
+  rfl
 
 /-- A deterministic state representation commuting with external calls commutes with the whole
 randomized adaptive program, retaining the result and represented private state. -/

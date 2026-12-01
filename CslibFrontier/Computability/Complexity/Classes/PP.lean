@@ -16,8 +16,8 @@ public import CslibFrontier.Computability.Complexity.Classes.SharpP
 `PP` is defined like `BPP` (`Cslib.Complexity.BPP`), through deterministic polynomial-time machines
 that read a random string, but with unbounded error [Gill][Gill1977]: `A ∈ PP enc` when there are
 a polynomial `p` and a function `V : α × List Bool → Bool`, computable in polynomial time on inputs
-`encPair enc encBits (a, r) = frame (enc a) ++ r`, such that `a ∈ A` exactly when more than half of
-the random strings `r` of length `p (enc a).length` give `V (a, r) = true`. The probability is
+`encPair enc encBits (a, r) = delimit (enc a) ++ r`, such that `a ∈ A` exactly when more than half
+of the random strings `r` of length `p (enc a).length` give `V (a, r) = true`. The probability is
 written as a count (`Cslib.Complexity.acceptCount`), as in `BPP` and `#P`, so `PP` consists of the
 problems decided by comparing a function in `#P` with half the number of certificates.
 

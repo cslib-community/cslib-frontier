@@ -88,7 +88,7 @@ example : ComputableInPolyTime
 
 example : ComputableInPolyTime
     (fun p : Parameters × State => p.1.confidence + p.2.threshold)
-    (encPair Parameters.encoding State.encoding) encUnary := by fun_prop
+    (encProd Parameters.encoding State.encoding) encUnary := by fun_prop
 
 -- These are the same functional loop with different input encodings and parameter spellings.
 example : IsPPTOn encBits State.encoding (fun word =>

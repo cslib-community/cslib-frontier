@@ -46,12 +46,12 @@ example :
 example {α : Type} {enc : α ↪ List Bool}
     {f : α → schnorrGroups.Desc × List Bool × List Bool × List Bool × ℕ × ℕ}
     (hf : ComputableInPolyTime f enc
-      (encPair schnorrGroups.encDesc
-        (encPair encBits (encPair encBits (encPair encBits (encPair encNat encNat)))))) :
+      (encProd schnorrGroups.encDesc
+        (encProd encBits (encProd encBits (encProd encBits (encProd encNat encNat)))))) :
     ComputableInPolyTime
       (fun a => schnorrGroups.ddhFixedUWordRerandomize (f a).1 (f a).2.1 (f a).2.2.1
         (f a).2.2.2.1 (f a).2.2.2.2.1 (f a).2.2.2.2.2) enc
-      (encPair encBits encBits) :=
+      (encProd encBits encBits) :=
   schnorrGroups.computableInPolyTime_ddhFixedUWordRerandomize.comp hf
 
 /-- Concrete `DDHDistinguisher` checking whether the first and third group elements match. -/

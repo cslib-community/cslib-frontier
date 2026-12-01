@@ -44,7 +44,7 @@ theorem exists_runFrom_counterGate_bounded {p q r m : ℕ} (M : MultiTapeTM k Bo
     let context : Context := ⟨w.length, b, σ, i.val, m, chunk.val, r * m⟩
     let params := QueryGate.gateParams (s := 2 ^ m) context x
     ∃ T z, (machine M e).runFrom w (initial params) T =
-        .inl (params, (2 ^ m) ^ ((k * 3 + 1) * r), z) ∧
+        .inl ⟨params, (2 ^ m) ^ ((k * 3 + 1) * r), z⟩ ∧
       (z : ZMod p) = Packed.counterGateExtension (by positivity : 0 < 2 ^ m)
         (Packed.packBits hb) (Packed.unpackBits hb) f x chunk ∧
       (machine M e).halted ((machine M e).runFrom w (initial params) T) = true ∧
@@ -57,7 +57,7 @@ theorem exists_runFrom_counterGate_bounded {p q r m : ℕ} (M : MultiTapeTM k Bo
   let params := QueryGate.gateParams (s := 2 ^ m) context x
   let table := QueryGate.gateTable (by positivity : 0 < 2 ^ m)
     (Packed.packBits hb) (Packed.unpackBits hb) f chunk
-  have hsupplier : ∀ j < params.2.2.2, ∃ T,
+  have hsupplier : ∀ j < params.limit, ∃ T,
       (∀ t < T, (SupplierChunk.machine M e).halted ((SupplierChunk.machine M e).runFrom w
         (start e (QueryGate.sumState params table j)) t) = false) ∧
       (SupplierChunk.machine M e).halted ((SupplierChunk.machine M e).runFrom w
@@ -68,34 +68,28 @@ theorem exists_runFrom_counterGate_bounded {p q r m : ℕ} (M : MultiTapeTM k Bo
         (start e (QueryGate.sumState params table j)) t)).length ≤ calleeSpace k s Q context) := by
     intro j hj
     obtain ⟨T, hpre, hhalt, hans⟩ := table_supplier M e w b σ i x hb hm chunk j hj
-    refine ⟨T, hpre, hhalt, hans, ?_⟩
-    intro t _ht
+    refine ⟨T, hpre, hhalt, hans, fun t _ => ?_⟩
     rw [start_sumState]
     exact SupplierChunk.length_runFrom_prepare_le M e w b σ i
       ((2 ^ m) ^ ((k * 3 + 1) * r)) j (r * m) m chunk t
   obtain ⟨T, hrun, hsize⟩ := QueryGate.exists_runFrom_sumState_encoding_le
     encContext (SupplierChunk.encState (k := k) (Q := Q)) params (SupplierChunk.machine M e)
     (start e) (SupplierChunk.answer M e) w table (calleeSpace k s Q context) hp hsupplier
-    params.2.2.2 le_rfl
-  have hfinal : QueryGate.sumState params table params.2.2.2 =
-      (params, params.2.2.2,
-        interpolateGrid p (2 ^ m) ((k * 3 + 1) * r) table params.2.2.1) := by
-    apply Prod.ext
-    · rfl
-    · apply Prod.ext
-      · exact QueryGate.sumState_counter params table params.2.2.2
-      · rfl
+    params.limit le_rfl
+  have hfinal : QueryGate.sumState params table params.limit =
+      ⟨params, params.limit,
+        interpolateGrid p (2 ^ m) ((k * 3 + 1) * r) table params.point⟩ :=
+    QueryGate.State.ext rfl (QueryGate.sumState_counter params table params.limit) rfl
   have hactual : (machine M e).runFrom w (initial params) T =
-      .inl (params, params.2.2.2,
-        interpolateGrid p (2 ^ m) ((k * 3 + 1) * r) table params.2.2.1) := by
+      .inl ⟨params, params.limit,
+        interpolateGrid p (2 ^ m) ((k * 3 + 1) * r) table params.point⟩ := by
     rw [machine_runFrom_eq_params M e params w (initial params) T]
     simpa only [initial, hfinal] using hrun
-  refine ⟨T, _, hactual, rfl, ?_, ?_⟩
+  refine ⟨T, _, hactual, rfl, ?_, fun t ht => ?_⟩
   · rw [hactual]
-    change decide (params.2.2.2 ≤ params.2.2.2) = true
+    change decide (params.limit ≤ params.limit) = true
     simp
-  · intro t ht
-    rw [machine_runFrom_eq_params M e params w (initial params) t]
+  · rw [machine_runFrom_eq_params M e params w (initial params) t]
     exact hsize t ht
 
 /-- The selected-field gate extension and its whole physical execution have the same bound. -/
@@ -111,7 +105,7 @@ theorem exists_runFrom_gateExtension_bounded {p q r m : ℕ} [Fact p.Prime]
     let context : Context := ⟨w.length, b, σ, i.val, m, chunk.val, r * m⟩
     let params := QueryGate.gateParams (s := 2 ^ m) context x
     ∃ T z, (machine M e).runFrom w (initial params) T =
-        .inl (params, (2 ^ m) ^ ((k * 3 + 1) * r), z) ∧
+        .inl ⟨params, (2 ^ m) ^ ((k * 3 + 1) * r), z⟩ ∧
       (z : ZMod p) = Packed.gateExtension h (Packed.packBits hb) (Packed.unpackBits hb)
         f x chunk ∧
       (machine M e).halted ((machine M e).runFrom w (initial params) T) = true ∧
@@ -120,7 +114,7 @@ theorem exists_runFrom_gateExtension_bounded {p q r m : ℕ} [Fact p.Prime]
           calleeSpace k s Q context + 2 := by
   obtain ⟨T, z, hrun, hz, hhalt, hsize⟩ := exists_runFrom_counterGate_bounded M e w b σ i x
     (Fact.out : p.Prime).pos hb hm chunk
-  refine ⟨T, z, hrun, ?_, hhalt, hsize⟩
-  exact hz.trans (Packed.counterGateExtension_eq (by positivity) h hh _ _ _ _ _)
+  exact ⟨T, z, hrun, hz.trans (Packed.counterGateExtension_eq (by positivity) h hh _ _ _ _ _),
+    hhalt, hsize⟩
 
 end Turing.MultiTapePTM.BlockComputation.QueryReplay.Interpolation

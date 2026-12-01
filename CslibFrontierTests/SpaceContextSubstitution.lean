@@ -29,13 +29,13 @@ example : step (flip (⟨1, 2⟩, [false, true, false])) = some ⟨2, 4⟩ := rf
 example : step (flip (⟨2, 4⟩, [false, true, false])) = none := rfl
 
 theorem flip_logSpace :
-    ComputableInLogSpace flip (encPair encPow encBits) (encPair encPow encBits) :=
+    ComputableInLogSpace flip (encProd encPow encBits) (encProd encPow encBits) :=
   ComputableInLogSpace.pair (ComputableInLogSpace.fst encPow encBits)
     ((ComputableInLogSpace.bitsMap not).comp' (ComputableInLogSpace.snd encPow encBits))
 
 /-- The body on the complemented word, within the same budget. -/
 theorem step_flip_inSpace : ComputableInSpace (fun p => step (flip p))
-    (encPair encPow encBits) (encOption encPow) budget :=
+    (encProd encPow encBits) (encOption encPow) budget :=
   step_inSpace.comp_logSpace_context flip_logSpace
     (.of_le fun p => by simp [budget, flip]) fun _ => le_rfl
 
@@ -52,7 +52,7 @@ theorem size_count_false_inSpace :
     (step := fun p => step (flip p)) (init := fun _ => ⟨0, 1⟩)
     (S := fun w => Nat.log2 (encBits w).length) (B := fun w => 4 * Nat.log2 w.length + 7)
     (fun _ j => ⟨j, 2 ^ j⟩) (fun w => Nat.size (w.count false))
-    ((ComputableInSpace.constZero _).mono_le fun _ => Nat.zero_le _) step_flip_inSpace
+    (ComputableInSpace.budget_const _) step_flip_inSpace
     (fun _ => rfl)
     (fun w j hj => by
       have h : ¬w.count false < 2 ^ j := Nat.not_lt.mpr (Nat.lt_size.mp hj)

@@ -4,12 +4,17 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Erik Demaine, OpenAI
 -/
 
-import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.IntervalOrder
+module
+-- upstream: local-only (rotation interval regression tests)
+
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CutInterval
+import Mathlib.Logic.Equiv.Fin.Rotate
+
+set_option linter.privateModule false
 
 /-!
-The generic interval topic alone exposes the original first-hit and port-rank API,
-without the loop realization application. Concrete four-dart intervals check the new
-anchor and cyclic laws in both directions.
+The interval API retains the original first-hit and port ranks without the loop realization
+application. A four-dart rotation checks the cyclic laws and the effect of cutting an interval.
 -/
 
 namespace CslibFrontierTests.RotationIntervalOrder
@@ -58,5 +63,100 @@ example : r.rotationDistance a a = 0 := r.rotationDistance_self a
 
 example : r.portRank a ≠ r.portRank b :=
   fun h => (by decide : a ≠ b) (r.portRank_injective a b rfl h)
+
+private abbrev wide : Graph := ⟨[9], [(9, 9), (9, 9), (9, 9)]⟩
+private abbrev wideSplit : Graph := ⟨[10, 9], [(10, 10), (10, 9), (9, 9)]⟩
+
+private def wideRotation : RotationSystem wide where
+  rotate := ((Dart.indexEquiv wide).trans (finRotate 6)).trans (Dart.indexEquiv wide).symm
+  sameCycle_iff := by decide
+
+private def wideSplitRotation : RotationSystem wideSplit where
+  rotate := Equiv.swap (0, false) (1, false) * Equiv.swap (0, false) (0, true) *
+    Equiv.swap (1, true) (2, true) * Equiv.swap (1, true) (2, false)
+  sameCycle_iff := by decide
+
+-- Both resulting vertex cycles contain three distinct darts in the old clockwise order.
+example :
+    (0, true) ∈ wideSplitRotation.rotationInterval (0, false) (1, false) ∧
+      (2, false) ∈ wideSplitRotation.rotationInterval (1, true) (2, true) := by
+  let e : Dart wide ↪ Dart wideSplit := Function.Embedding.refl _
+  have h := wideRotation.mem_rotationInterval_iff_of_cutInterval wideSplitRotation e
+    (0, false) (1, false) rfl (by decide) (by unfold Function.Semiconj; decide)
+  have old (a b c : Dart wide) (hb : wideRotation.rotate a = b)
+      (hc : (wideRotation.rotate ^ 2) a = c)
+      (hne : a ≠ c) (hne' : b ≠ c) : b ∈ wideRotation.rotationInterval a c := by
+    have hrank : wideRotation.rotationDistance a c = 2 := by
+      have hvertex : ∀ d f : Dart wide, d.vertex = f.vertex := by decide
+      apply wideRotation.rotationDistance_eq a c (hvertex a c) 2 hc
+      intro k hk h
+      have hkcases : k = 0 ∨ k = 1 := by omega
+      rcases hkcases with rfl | rfl
+      · exact hne h
+      · exact hne' (hb.symm.trans h)
+    refine Finset.mem_image.mpr ⟨0, Finset.mem_range.mpr ?_, ?_⟩
+    · rw [hrank]
+      decide
+    · simpa only [zero_add, pow_one] using hb
+  exact ⟨(h (0, false) (0, true) (1, false) rfl rfl (by decide) (by decide) (by decide)).mpr
+    (old (0, false) (0, true) (1, false) (by decide) (by decide) (by decide) (by decide)),
+    (h (1, true) (2, false) (2, true) rfl rfl (by decide) (by decide) (by decide)).mpr
+    (old (1, true) (2, false) (2, true) (by decide) (by decide) (by decide) (by decide))⟩
+
+-- Swapping the two outgoing corners closes the first two darts into a separate orbit.
+example :
+    let split := r.rotate * Equiv.swap b (r.rotate.symm a)
+    split.SameCycle a b ∧ ¬ split.SameCycle a c := by
+  dsimp only
+  have hproper : r.rotate b ≠ a := by decide
+  rw [r.sameCycle_swap_cutInterval_iff a b rfl hproper a b,
+    r.sameCycle_swap_cutInterval_iff a b rfl hproper a c,
+    r.rotationDistance_self, ab_rank, ac_rank]
+  decide
+
+-- The first loop moves intact, and its last dart rotates back to its first dart in H.
+example : ∃ (H : Graph) (E : Fin G.edges.length ≃ Fin H.edges.length) (s : RotationSystem H),
+    H.vertices = [10, 9] ∧ Dart.vertex (E a.1, a.2) = 10 ∧ Dart.vertex (E b.1, b.2) = 10 ∧
+      Dart.vertex (E c.1, c.2) = 9 ∧ s.rotate (E b.1, b.2) = (E a.1, a.2) ∧
+      ¬s.rotate.SameCycle (E a.1, a.2) (E c.1, c.2) := by
+  obtain ⟨H, E, s, hV, hEnds, hRotate⟩ :=
+    r.exists_split_cutInterval a b rfl (by decide) 10 (by decide)
+  have hA : Dart.vertex (G := H) (E a.1, a.2) = 10 := by
+    rw [hEnds a, r.rotationDistance_self, ab_rank, ite_eq_left (by decide)]
+  have hC : Dart.vertex (G := H) (E c.1, c.2) = 9 := by
+    rw [hEnds c, ab_rank, ac_rank, ite_eq_right (by decide)]
+    rfl
+  refine ⟨H, E, s, hV, hA, ?_, hC, ?_, ?_⟩
+  · rw [hEnds b, ite_eq_left ⟨rfl, le_rfl⟩]
+  · let D : Dart G ≃ Dart H := Equiv.prodCongr E (Equiv.refl Bool)
+    change s.rotate (D b) = D a
+    change s.rotate = D.permCongr (r.rotate * Equiv.swap b (r.rotate.symm a)) at hRotate
+    have hswap : (r.rotate * Equiv.swap b (r.rotate.symm a)) b = a := by decide
+    rw [hRotate, Equiv.permCongr_apply, Equiv.symm_apply_apply, hswap]
+  · rw [s.sameCycle_iff, hA, hC]
+    decide
+
+-- A singleton class and its three-dart complement cannot alternate.
+example :
+    ∃ lo hi : Dart G, lo.vertex = 9 ∧ hi.vertex = 9 ∧
+      ((lo = a) ↔ (hi = a)) ∧
+      ∀ d : Dart G, d.vertex = 9 →
+        (((d = a) ↔ (lo = a)) ↔ r.rotationDistance lo d ≤ r.rotationDistance lo hi) := by
+  let color (d : Dart G) := decide (d = a)
+  obtain ⟨lo, hi, hlo, hhi, hcolor, hbetween⟩ :=
+    r.exists_consecutive_class_of_no_alternates color ⟨a, rfl⟩ (by
+      intro p q u v _ hpq huv hdiff hAlt
+      by_cases hp : color p = true
+      · exact hAlt.1 ((of_decide_eq_true hp).trans (of_decide_eq_true (hpq.symm.trans hp)).symm)
+      · have hp' := Bool.eq_false_iff.mpr hp
+        have hu := Bool.eq_true_of_not_eq_false (fun he => hdiff (hp'.trans he.symm))
+        exact hAlt.2.1 ((of_decide_eq_true hu).trans (of_decide_eq_true (huv.symm.trans hu)).symm))
+  have hlohi : r.portRank lo ≤ r.portRank hi := ((hbetween hi hhi).mp hcolor.symm).1
+  refine ⟨lo, hi, hlo, hhi, ?_, ?_⟩
+  · simpa only [color, decide_eq_decide] using hcolor
+  · intro d hd
+    have hdist := r.rotationDistance_le_iff_portRank_between lo hi d
+      (hlo.trans hhi.symm) (hlo.trans hd.symm) hlohi
+    simpa only [color, decide_eq_decide] using (hbetween d hd).trans hdist.symm
 
 end CslibFrontierTests.RotationIntervalOrder
