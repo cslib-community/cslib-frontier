@@ -256,7 +256,8 @@ private theorem exists_of_mem_extractLinearRoots {factors : List (List F)} {x : 
   rcases g with _ | ⟨c₀, _ | ⟨c₁, _ | _⟩⟩ <;>
     simp only [reduceCtorEq, ne_eq, ite_not, Option.ite_none_left_eq_some, Option.some.injEq] at hx
   obtain ⟨hc₁, rfl⟩ := hx
-  simp [ofCoeffList_cons]
+  simp only [ofCoeffList_cons, ofCoeffList_nil, mul_zero, add_zero, X_mul_C, eval_add, eval_C,
+    eval_mul, eval_X, mul_neg]
   field_simp
   ring
 
@@ -269,7 +270,8 @@ private theorem mem_extractLinearRoots {factors : List (List F)} {g : List F} (h
   rcases g with _ | ⟨c₀, _ | ⟨c₁, _ | _⟩⟩ <;> simp at hlen
   have hc₁ : c₁ ≠ 0 := by simpa using htrim.coeff_last_ne_zero (List.cons_ne_nil _ _)
   refine List.mem_filterMap.mpr ⟨_, hg, ?_⟩
-  simp [ofCoeffList_cons, hc₁] at hr ⊢
+  simp only [ofCoeffList_cons, ofCoeffList_nil, mul_zero, add_zero, X_mul_C, eval_add, eval_C,
+    eval_mul, eval_X, ne_eq, hc₁, not_false_eq_true, ↓reduceIte, Option.some.injEq] at hr ⊢
   field_simp
   linear_combination -hr
 
