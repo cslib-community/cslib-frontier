@@ -310,7 +310,7 @@ private theorem eval_detPSDistinguisher_of_oracle
     (hO_bound : ∀ yxWord ∈ (ProbComp.eval O_w).support, yxWord.length ≤ psBound n)
     (hO_eq : ProbComp.eval O_w =
       (ProbComp.eval (O_t ())).map
-        (fun yx => encPair encBits (encOption encBits)
+        (fun yx => encProd encBits (encOption encBits)
           (encBitString (sys.targetLen n) yx.1, yx.2.map Subtype.val))) :
     ProbComp.eval
         ((detPSDistinguisherWord sys psBound keyC keyD c d k Control machine n pk).run
@@ -395,10 +395,10 @@ private theorem eval_detPSDistinguisher_of_oracle
   have hO_bound_yx :
       ∀ yx : BitString (sys.targetLen n) × Option (BoundedWord bound),
         yx ∈ (ProbComp.eval (O_t ())).support →
-        (encPair encBits (encOption encBits)
+        (encProd encBits (encOption encBits)
           (encBitString (sys.targetLen n) yx.1, yx.2.map Subtype.val)).length ≤ psBound n := by
     intro yx hyx
-    have hyxW : encPair encBits (encOption encBits)
+    have hyxW : encProd encBits (encOption encBits)
         (encBitString (sys.targetLen n) yx.1, yx.2.map Subtype.val) ∈
         (ProbComp.eval O_w).support := by
       rw [hO_eq, PMF.mem_support_map_iff]
@@ -427,11 +427,11 @@ private theorem eval_detPSDistinguisher_of_oracle
       obtain ⟨yx, _, rfl⟩ := hrawSup
       have hdec :
           decodeWordPSReplyList (sys.targetLen n)
-            (List.take (psBound n) (encPair encBits (encOption encBits)
+            (List.take (psBound n) (encProd encBits (encOption encBits)
               (encBitString (sys.targetLen n) yx.1, yx.2.map Subtype.val))) =
             (encBitString (sys.targetLen n) yx.1, yx.2.map Subtype.val) := by
         rw [List.take_of_length_le hlen,
-          decodeWordPSReplyList_encPair _ (by simp [encBitString_apply])]
+          decodeWordPSReplyList_encProd _ (by simp [encBitString_apply])]
       have hst2 := congrArg Prod.snd hst
       dsimp only at hst2
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj hst2
@@ -516,7 +516,7 @@ private theorem eval_detPSDistinguisher_of_oracle
           refine PMF.bind_congr_on_support _ _ _ fun yx hyx => ?_
           have hlen := hO_bound_yx yx hyx
           rw [List.take_of_length_le hlen,
-            decodeWordPSReplyList_encPair _ (by simp [encBitString_apply])]
+            decodeWordPSReplyList_encProd _ (by simp [encBitString_apply])]
           rfl
         have hR :
             stepR q (repPS (cacheW, signedW)) =
@@ -576,7 +576,7 @@ private theorem eval_detPSDistinguisher_of_oracle
           refine PMF.bind_congr_on_support _ _ _ fun yx hyx => ?_
           have hlen := hO_bound_yx yx hyx
           rw [List.take_of_length_le hlen,
-            decodeWordPSReplyList_encPair _ (by simp [encBitString_apply])]
+            decodeWordPSReplyList_encProd _ (by simp [encBitString_apply])]
           rfl
         have hR :
             stepR q (repPS (cacheW, signedW)) =
@@ -640,10 +640,10 @@ private theorem eval_wordPsGame_detPSDistinguisherWord_eq
     (sys : WordTrapdoorPreimageSystem) (psBound : ℕ → ℕ) (n bound : ℕ)
     (hpsReal : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
       ∀ p ∈ (ProbComp.eval (sys.wordSampleRealPair n keys.2)).support,
-        (encPair encBits (encOption encBits) p).length ≤ psBound n)
+        (encProd encBits (encOption encBits) p).length ≤ psBound n)
     (hpsSim : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
       ∀ p ∈ (ProbComp.eval (sys.wordSampleSimPair n keys.1)).support,
-        (encPair encBits (encOption encBits) p).length ≤ psBound n)
+        (encProd encBits (encOption encBits) p).length ≤ psBound n)
     (hboundInv : sysInvBound sys n ≤ bound)
     (hboundSample : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
       ∀ s ∈ (ProbComp.eval (sys.samplePreimage n keys.1)).support, s.length ≤ bound)
@@ -711,7 +711,7 @@ private theorem eval_detPSOneDistinguisher_of_oracle
     (hO_bound : ∀ yxWord ∈ (ProbComp.eval O_w).support, yxWord.length ≤ psBound n)
     (hO_eq : ProbComp.eval O_w =
       (ProbComp.eval (O_t ())).map
-        (fun yx => encPair encBits (encOption encBits)
+        (fun yx => encProd encBits (encOption encBits)
           (encBitString (sys.targetLen n) yx.1, yx.2.map Subtype.val))) :
     ProbComp.eval
         ((detPSOneDistinguisherWord sys psBound keyC keyD c d k Control machine n pk).run
@@ -750,11 +750,11 @@ private theorem eval_detPSOneDistinguisher_of_oracle
     exact ⟨yxStar, hyxStar, rfl⟩)
   have hyStarBits_eq :
       (decodeWordPSReplyList (sys.targetLen n)
-        (List.take (psBound n) (encPair encBits (encOption encBits)
+        (List.take (psBound n) (encProd encBits (encOption encBits)
           (encBitString (sys.targetLen n) yxStar.1, yxStar.2.map Subtype.val)))).1 =
         encBitString (sys.targetLen n) yxStar.1 := by
     rw [List.take_of_length_le hyxW_len,
-      decodeWordPSReplyList_encPair _ (by simp [encBitString_apply])]
+      decodeWordPSReplyList_encProd _ (by simp [encBitString_apply])]
   rw [hyStarBits_eq, ProbOracleComp.run_bind, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
     ProbOracleComp.run_sample, ProbComp.eval_bind, ProbComp.eval_bind]
   change (ProbComp.eval (ProbComp.sampleDyadicIndex budget)).bind _ =
@@ -1201,10 +1201,10 @@ private theorem eval_wordPsGame_detPSOneDistinguisherWord_eq
     (sys : WordTrapdoorPreimageSystem) (psBound : ℕ → ℕ) (n bound : ℕ)
     (hpsReal : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
       ∀ p ∈ (ProbComp.eval (sys.wordSampleRealPair n keys.2)).support,
-        (encPair encBits (encOption encBits) p).length ≤ psBound n)
+        (encProd encBits (encOption encBits) p).length ≤ psBound n)
     (hpsSim : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
       ∀ p ∈ (ProbComp.eval (sys.wordSampleSimPair n keys.1)).support,
-        (encPair encBits (encOption encBits) p).length ≤ psBound n)
+        (encProd encBits (encOption encBits) p).length ≤ psBound n)
     (hboundInv : sysInvBound sys n ≤ bound)
     (hboundSample : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
       ∀ s ∈ (ProbComp.eval (sys.samplePreimage n keys.1)).support, s.length ≤ bound)

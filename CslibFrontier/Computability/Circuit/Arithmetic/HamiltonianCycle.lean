@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 public import CslibFrontier.Computability.Circuit.Arithmetic.VNP
 public import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycle
+import CslibFrontier.Foundations.GroupTheory.Perm.MatrixBits
 import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import Mathlib.Algebra.MvPolynomial.CommRing
@@ -114,16 +115,6 @@ private noncomputable def hcWitness : W K n :=
 
 /-! ### Summing the witness over the bits -/
 
-/-- The bit table of an order `π`: position `i` holds `π i`. -/
-private def orderBits (π : Equiv.Perm (Fin n)) : Fin (n * n) → Bool :=
-  fun q => decide (π (finProdFinEquiv.symm q).1 = (finProdFinEquiv.symm q).2)
-
-private theorem orderBits_injective : Function.Injective (orderBits n) := by
-  intro π π' e
-  exact Equiv.ext fun i => Eq.symm (of_decide_eq_true <| by
-    simpa only [orderBits, Equiv.symm_apply_apply, decide_true] using
-      (congrFun e (finProdFinEquiv (i, π i))).symm)
-
 /-- Substituting the bits `e` into a bit. -/
 private theorem projection_pos (e : Fin (n * n) → Bool) (i u : Fin n) :
     projection (booleanAssignment e) (pos (K := K) n i u) =
@@ -136,15 +127,15 @@ private theorem projection_entry (e : Fin (n * n) → Bool) (u v : Fin n) :
   rw [entry, projection_X]
   simp only [booleanAssignment, Fin.append_left, Sum.elim_inl, genericMatrix, Matrix.of_apply]
 
-private theorem projection_pos_orderBits (π : Equiv.Perm (Fin n)) (i u : Fin n) :
-    projection (booleanAssignment (orderBits n π)) (pos (K := K) n i u) =
+private theorem projection_pos_matrixBits (π : Equiv.Perm (Fin n)) (i u : Fin n) :
+    projection (booleanAssignment (π.matrixBits)) (pos (K := K) n i u) =
       if π i = u then 1 else 0 := by
   rw [projection_pos]
-  by_cases h : π i = u <;> simp [orderBits, h]
+  by_cases h : π i = u <;> simp [Equiv.Perm.matrixBits, h]
 
-private theorem projection_orderTest_orderBits (π : Equiv.Perm (Fin n)) :
-    projection (booleanAssignment (orderBits n π)) (orderTest (K := K) n) = 1 := by
-  simp only [orderTest, map_mul, map_prod, map_sub, map_one, map_sum, projection_pos_orderBits]
+private theorem projection_orderTest_matrixBits (π : Equiv.Perm (Fin n)) :
+    projection (booleanAssignment (π.matrixBits)) (orderTest (K := K) n) = 1 := by
+  simp only [orderTest, map_mul, map_prod, map_sub, map_one, map_sum, projection_pos_matrixBits]
   rw [Finset.prod_eq_one, Finset.prod_eq_one, one_mul]
   · simp
   · intro p hp
@@ -156,9 +147,9 @@ private theorem projection_orderTest_orderBits (π : Equiv.Perm (Fin n)) :
 
 /-- Bits pass the test only if they are the table of a bijection between positions and
 vertices. -/
-private theorem exists_orderBits_of_ne_zero (e : Fin (n * n) → Bool)
+private theorem exists_matrixBits_of_ne_zero (e : Fin (n * n) → Bool)
     (h : projection (booleanAssignment e) (orderTest (K := K) n) ≠ 0) :
-    ∃ π, orderBits n π = e := by
+    ∃ π : Equiv.Perm (Fin n), π.matrixBits = e := by
   simp only [orderTest, map_mul, map_prod, map_sub, map_one, map_sum, projection_pos] at h
   have h1 (p) (hp : p ∈ clash n) : ¬ (e (finProdFinEquiv p.1) ∧ e (finProdFinEquiv p.2)) :=
     fun ⟨a, b⟩ => h (mul_eq_zero_of_left (Finset.prod_eq_zero hp (by simp [a, b])) _)
@@ -173,15 +164,16 @@ private theorem exists_orderBits_of_ne_zero (e : Fin (n * n) → Bool)
   refine ⟨Equiv.ofBijective f (Finite.injective_iff_bijective.1 hinj), funext fun q => ?_⟩
   obtain ⟨⟨i, u⟩, rfl⟩ := finProdFinEquiv.surjective q
   rw [Bool.eq_iff_iff]
-  simp only [orderBits, Equiv.symm_apply_apply, decide_eq_true_iff, Equiv.ofBijective_apply]
+  simp only [Equiv.Perm.matrixBits, Equiv.symm_apply_apply, decide_eq_true_iff,
+    Equiv.ofBijective_apply]
   exact ⟨fun hu => hu ▸ hf i, fun hu => by_contra fun hne =>
     h1 ((i, f i), (i, u))
       (mem_filter.2 ⟨mem_univ _, fun q => hne (Prod.mk.inj q).2, .inl rfl⟩) ⟨hf i, hu⟩⟩
 
-private theorem projection_orderEdges_orderBits (π : Equiv.Perm (Fin n)) :
-    projection (booleanAssignment (orderBits n π)) (orderEdges (K := K) n) =
+private theorem projection_orderEdges_matrixBits (π : Equiv.Perm (Fin n)) :
+    projection (booleanAssignment (π.matrixBits)) (orderEdges (K := K) n) =
       ∏ i, genericMatrix K n (π i) (π (finRotate n i)) := by
-  simp only [orderEdges, map_prod, map_sum, map_mul, projection_pos_orderBits, projection_entry]
+  simp only [orderEdges, map_prod, map_sum, map_mul, projection_pos_matrixBits, projection_entry]
   refine Finset.prod_congr rfl fun i _ => ?_
   rw [Finset.sum_eq_single (π i, π (finRotate n i))
     (fun p _ hp => by split_ifs <;> simp_all [Prod.ext_iff])
@@ -201,18 +193,19 @@ private theorem booleanSum_hcWitness :
     simp
   have hsum (g : W K (k + 1)) :
       ∑ e, projection (booleanAssignment e) (orderTest (K := K) (k + 1) * g) =
-        ∑ π, projection (booleanAssignment (orderBits (k + 1) π)) g := by
-    rw [← Finset.sum_subset (subset_univ (univ.image (orderBits (k + 1)))),
-      Finset.sum_image (orderBits_injective (k + 1)).injOn]
-    · exact Finset.sum_congr rfl fun π _ => by rw [map_mul, projection_orderTest_orderBits, one_mul]
+        ∑ π : Equiv.Perm (Fin (k + 1)), projection (booleanAssignment π.matrixBits) g := by
+    rw [← Finset.sum_subset (subset_univ (univ.image (Equiv.Perm.matrixBits (n := k + 1)))),
+      Finset.sum_image (Equiv.Perm.matrixBits_injective (n := k + 1)).injOn]
+    · exact Finset.sum_congr rfl fun π _ => by
+        rw [map_mul, projection_orderTest_matrixBits, one_mul]
     · refine fun e _ he => by_contra fun h => ?_
-      obtain ⟨π, rfl⟩ := exists_orderBits_of_ne_zero (k + 1) e
+      obtain ⟨π, rfl⟩ := exists_matrixBits_of_ne_zero (k + 1) e
         (left_ne_zero_of_mul (by rwa [map_mul] at h))
       exact he (mem_image_of_mem _ (mem_univ _))
   rw [booleanSum, hcWitness, dite_eq_left_of_eq_true (eq_true k.succ_pos)]
   simp only [mul_assoc]
   rw [hsum]
-  simp only [map_mul, projection_pos_orderBits, projection_orderEdges_orderBits, ite_mul, one_mul,
+  simp only [map_mul, projection_pos_matrixBits, projection_orderEdges_matrixBits, ite_mul, one_mul,
     zero_mul, ← Finset.sum_filter, Matrix.hamiltonianCycleSum_eq_sum_orders]
   rfl
 
