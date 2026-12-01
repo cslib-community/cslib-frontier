@@ -10223,6 +10223,7 @@ public import CslibFrontier.GameTheory.FairDivision.Indivisible.EnvyCycle
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Init
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.AltExt
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Size
+public import CslibFrontier.Computability.Interactive.Debate.Attack
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Closed
 public import CslibFrontier.Computability.Probabilistic.Internal.Oracle.BinaryIteration
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.WellFormed
