@@ -7,7 +7,9 @@ Authors: Paulo Matos
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.DataStructure.Rope.Join
+public import CslibFrontier.DataStructure.Rope.Compact
+public import CslibFrontier.DataStructure.Rope.Edit
+public import CslibFrontier.DataStructure.Rope.String
 -- `import all` so that `decide +kernel` can evaluate `Rope.ofList` on concrete inputs through
 -- `List.toChunks`, whose body Batteries does not expose.
 import all Batteries.Data.List.Basic
@@ -20,8 +22,11 @@ of `IsWF` is shown failing on a tree that satisfies the other two parts: a stale
 stale height cache, an oversized leaf, an empty leaf, an empty internal child and a height
 imbalance. `balanceNode` is checked in each rotation case, on both sides, and with an empty side.
 `join` is checked on spines that need a rotation, on both sides, and on equal heights, empty sides
-and small chunks.
-The boundary conventions of the later edit operations are checked on core lists.
+and small chunks. `splitAt` is checked at `0`, at the length, past the length, inside a chunk and
+between chunks. The derived edits are checked inside a chunk, at the length, past the length, on
+reversed ranges and on the empty rope. Compaction is checked on under-full leaves, with a length
+that is not a multiple of `B`, and on the empty rope. The string conversions are checked on a
+short string, through a join and on the empty string.
 -/
 
 public section
@@ -180,16 +185,102 @@ example : (ofList 2 [1, 2, 3] ++ ofList 2 [4, 5, 6, 7, 8]).chunks =
       [[1, 2], [3], [4, 5], [6, 7], [8]] ∧
     IsWF 2 (ofList 2 [1, 2, 3] ++ ofList 2 [4, 5, 6, 7, 8]) := by decide +kernel
 
-/-! ### Boundary conventions of the edit operations, on core lists -/
+/-! ### Split -/
 
-example : [1, 2, 3].splitAt 5 = ([1, 2, 3], []) := rfl
-example : [1, 2, 3].insertIdx 3 0 = [1, 2, 3, 0] := rfl
-example : [1, 2, 3].insertIdx 4 0 = [1, 2, 3] := rfl
-example : [1, 2, 3].set 3 0 = [1, 2, 3] := rfl
-example : [1, 2, 3, 4].extract 1 3 = [2, 3] := rfl
-example : [1, 2, 3, 4].extract 3 1 = [] := rfl
-example : [1, 2, 3, 4].take 1 ++ [1, 2, 3, 4].drop 3 = [1, 4] := rfl
-/-- Reversed erase endpoints would duplicate elements, so erase guards on `i ≤ j`. -/
-example : [1, 2, 3, 4].take 3 ++ [1, 2, 3, 4].drop 1 = [1, 2, 3, 2, 3, 4] := rfl
+/-- `[1, 2, 3, 4, 5]` in the chunks `[1, 2]`, `[3, 4]` and `[5]`. -/
+abbrev fiveInPairs : Rope ℕ := ofList 2 [1, 2, 3, 4, 5]
+
+/-- A cut inside the chunk `[3, 4]` cuts that leaf, and both sides are well-formed. -/
+example : (splitAt fiveInPairs 3).1.chunks = [[1, 2], [3]] ∧
+    (splitAt fiveInPairs 3).2.chunks = [[4], [5]] ∧
+    IsWF 2 (splitAt fiveInPairs 3).1 ∧ IsWF 2 (splitAt fiveInPairs 3).2 := by decide +kernel
+
+/-- A cut between chunks leaves every leaf whole. -/
+example : (splitAt fiveInPairs 2).1.chunks = [[1, 2]] ∧
+    (splitAt fiveInPairs 2).2.chunks = [[3, 4], [5]] ∧
+    IsWF 2 (splitAt fiveInPairs 2).2 := by decide +kernel
+
+/-- A cut after the first element of the first chunk. -/
+example : (splitAt fiveInPairs 1).1.chunks = [[1]] ∧
+    (splitAt fiveInPairs 1).2.chunks = [[2], [3, 4], [5]] ∧
+    IsWF 2 (splitAt fiveInPairs 1).2 := by decide +kernel
+
+/-- The ends: at `0`, at the length and past the length, the split returns the input tree. -/
+example : splitAt rightSpine 0 = (.empty, rightSpine) := rfl
+example : splitAt rightSpine 5 = (rightSpine, .empty) := rfl
+example : splitAt rightSpine 9 = (rightSpine, .empty) := rfl
+example : splitAt (.empty : Rope ℕ) 2 = (.empty, .empty) := rfl
+
+/-- Splitting a rope of height `3` deep on its right spine: the left output is rebuilt with joins
+and stays well-formed, no taller than the input. -/
+example : (splitAt rightSpine 4).1.toList = [0, 1, 2, 3] ∧
+    (splitAt rightSpine 4).2.toList = [4] ∧
+    IsWF 1 (splitAt rightSpine 4).1 ∧ (splitAt rightSpine 4).1.height ≤ 3 := by decide
+
+/-! ### Derived edits -/
+
+/-- Insertion inside the chunk `[3, 4]`, at the length (an append) and past the length (the
+identity). -/
+example : (insertAt fiveInPairs 3 9).toList = [1, 2, 3, 9, 4, 5] ∧
+    IsWF 2 (insertAt fiveInPairs 3 9) ∧
+    (insertAt fiveInPairs 5 9).toList = [1, 2, 3, 4, 5, 9] ∧
+    (insertAt fiveInPairs 6 9).toList = [1, 2, 3, 4, 5] := by decide +kernel
+
+example : insertAt rightSpine 6 9 = rightSpine := rfl
+example : insertAt (.empty : Rope ℕ) 0 9 = singleton 9 := rfl
+
+/-- Extraction across a chunk boundary, past the length, and on a reversed range. -/
+example : (extract fiveInPairs 1 4).toList = [2, 3, 4] ∧ IsWF 2 (extract fiveInPairs 1 4) ∧
+    (extract fiveInPairs 3 9).toList = [4, 5] := by decide +kernel
+
+example : extract rightSpine 3 1 = .empty := rfl
+example : extract (.empty : Rope ℕ) 0 2 = .empty := rfl
+
+/-- Erasure across a chunk boundary and up to past the length. A reversed range is the identity:
+the list `take 3 ++ drop 1` would duplicate elements. -/
+example : (erase fiveInPairs 1 4).toList = [1, 5] ∧ IsWF 2 (erase fiveInPairs 1 4) ∧
+    (erase fiveInPairs 2 9).toList = [1, 2] := by decide +kernel
+
+example : erase rightSpine 3 1 = rightSpine := rfl
+example : erase (.empty : Rope ℕ) 0 2 = .empty := rfl
+
+/-- Replacement inside a chunk and of the last element. At or past the length it is the
+identity. -/
+example : (set fiveInPairs 2 9).toList = [1, 2, 9, 4, 5] ∧ IsWF 2 (set fiveInPairs 2 9) ∧
+    (set fiveInPairs 4 9).toList = [1, 2, 3, 4, 9] := by decide +kernel
+
+example : set rightSpine 5 9 = rightSpine := rfl
+example : set (.empty : Rope ℕ) 0 9 = .empty := rfl
+
+/-- Edits deep on the right spine of a rope of height `3` stay well-formed and within the height
+bounds. -/
+example : (insertAt rightSpine 4 9).toList = [0, 1, 2, 3, 9, 4] ∧
+    IsWF 1 (insertAt rightSpine 4 9) ∧ (insertAt rightSpine 4 9).height ≤ 5 ∧
+    (erase rightSpine 1 4).toList = [0, 4] ∧ IsWF 1 (erase rightSpine 1 4) ∧
+    (set rightSpine 3 9).toList = [0, 1, 2, 9, 4] ∧ IsWF 1 (set rightSpine 3 9) := by decide
+
+/-! ### Compaction -/
+
+example : (compact 2 threeSingletons).chunks = [[1, 2], [3]] ∧
+    (compact 2 threeSingletons).height = 1 ∧ IsWF 2 (compact 2 threeSingletons) := by
+  decide +kernel
+
+example : (compact 3 rightSpine).chunks = [[0, 1, 2], [3, 4]] ∧
+    (compact 3 rightSpine).height = 1 ∧ IsWF 3 (compact 3 rightSpine) := by
+  decide +kernel
+
+example : (compact 1 rightSpine).chunks = [[0], [1], [2], [3], [4]] ∧
+    (compact 1 rightSpine).height = 3 := by
+  decide +kernel
+
+example : (compact 2 (.empty : Rope ℕ)).isEmpty := by decide +kernel
+
+/-! ### Strings -/
+
+example : (ofString 2 "rope").chunks = [['r', 'o'], ['p', 'e']] := by decide +kernel
+
+example : toString (join (ofString 3 "ro") (ofString 1 "pe")) = "rope" := by decide +kernel
+
+example : (ofString 2 "").isEmpty := by decide +kernel
 
 end CslibFrontierTests.Rope
