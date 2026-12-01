@@ -9,6 +9,7 @@ module
 public import Cslib.Foundations.Relation.Defs
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Nice
 public import Mathlib.Combinatorics.Digraph.Basic
+public import Mathlib.Combinatorics.Digraph.Orientation
 public import Mathlib.Basic.Real.Basic
 import Mathlib.Data.Finset.Sort
 import Mathlib.Data.List.Perm.Basic
@@ -26,7 +27,7 @@ and proves `fmmOpt_eq_fmoOpt`.
 * `MorseDigraph.IsLoopless`, `MorseDigraph.IsArcMatching`, `MorseDigraph.reverseArcs`,
   `MorseDigraph.IsFeedbackMorseMatching`, `MorseDigraph.backwardArcs`,
   `MorseDigraph.IsFeedbackMorseOrder`: digraph feedback Morse matchings and orders.
-* `underlyingGraph`, `digraphTreewidth`, `fmmOpt`, `fmoOpt`, `IsConsistentRFMO`, `rfmoOpt`.
+* `digraphTreewidth`, `fmmOpt`, `fmoOpt`, `IsConsistentRFMO`, `rfmoOpt`.
 
 ## Main results
 * `MorseDigraph.isFeedbackMorseMatching_iff_exists_isFeedbackMorseOrder`: matching/order
@@ -48,8 +49,8 @@ variable {V : Type u}
   ∀ v : V, ¬ D.Adj v v
 
 /-- A digraph whose arcs strictly increase a strict order is acyclic. -/
-theorem isAcyclic_of_strictOrder {D : _root_.Digraph V} {lt : V → V → Prop} [IsStrictOrder V lt]
-    (hstep : ∀ ⦃u v : V⦄, D.Adj u v → lt u v) : Relation.Acyclic D.Adj :=
+private theorem isAcyclic_of_strictOrder {D : _root_.Digraph V} {lt : V → V → Prop}
+    [IsStrictOrder V lt] (hstep : ∀ ⦃u v : V⦄, D.Adj u v → lt u v) : Relation.Acyclic D.Adj :=
   ⟨fun v hvv =>
     irrefl_of lt v (Relation.transGen_minimal (r' := lt) (fun _ _ h => hstep h) v v hvv)⟩
 
@@ -147,7 +148,7 @@ structure IsFeedbackMorseOrder (D : _root_.Digraph V) (lt : V → V → Prop) : 
 
 /-- On a loopless digraph, every arc of `reverseArcs D (backwardArcs D lt)` goes strictly forward
 along `lt`. -/
-theorem reverseArcs_backwardArcs_lt {D : _root_.Digraph V} (hD : IsLoopless D)
+private theorem reverseArcs_backwardArcs_lt {D : _root_.Digraph V} (hD : IsLoopless D)
     {lt : V → V → Prop} [IsStrictTotalOrder V lt] {u v : V}
     (h : (reverseArcs D (backwardArcs D lt)).Adj u v) : lt u v := by
   rcases h with ⟨huv, hnot⟩ | ⟨_, hlt⟩
@@ -159,7 +160,7 @@ theorem reverseArcs_backwardArcs_lt {D : _root_.Digraph V} (hD : IsLoopless D)
 
 /-- On a loopless digraph, reversing the backward arcs of any strict total order yields an acyclic
 digraph. -/
-theorem isAcyclic_reverseArcs_backwardArcs {D : _root_.Digraph V} (hD : IsLoopless D)
+private theorem isAcyclic_reverseArcs_backwardArcs {D : _root_.Digraph V} (hD : IsLoopless D)
     (lt : V → V → Prop) [IsStrictTotalOrder V lt] :
     Relation.Acyclic (reverseArcs D (backwardArcs D lt)).Adj :=
   isAcyclic_of_strictOrder fun _ _ h => reverseArcs_backwardArcs_lt hD h
@@ -174,7 +175,8 @@ theorem IsFeedbackMorseOrder.isFeedbackMorseMatching {D : _root_.Digraph V} (hD 
 
 /-- Szpilrajn topological sorting for arbitrary acyclic digraphs: every acyclic digraph has a
 strict total order along which all arcs strictly increase. -/
-theorem exists_strictTotalOrder_of_isAcyclic {H : _root_.Digraph V} (hH : Relation.Acyclic H.Adj) :
+private theorem exists_strictTotalOrder_of_isAcyclic {H : _root_.Digraph V}
+    (hH : Relation.Acyclic H.Adj) :
     ∃ lt : V → V → Prop, IsStrictTotalOrder V lt ∧ ∀ ⦃u v : V⦄, H.Adj u v → lt u v := by
   let _ : PartialOrder V :=
     { le := Relation.ReflTransGen H.Adj
@@ -195,7 +197,7 @@ theorem exists_strictTotalOrder_of_isAcyclic {H : _root_.Digraph V} (hH : Relati
 
 /-- If a strict order `lt` is a topological extension of `reverseArcs D M` for an arc matching `M`,
 then `backwardArcs D lt` coincides identically with `M`. -/
-theorem backwardArcs_eq_of_reverseArcs_lt {D M : _root_.Digraph V} {lt : V → V → Prop}
+private theorem backwardArcs_eq_of_reverseArcs_lt {D M : _root_.Digraph V} {lt : V → V → Prop}
     [IsStrictOrder V lt] (hstep : ∀ ⦃u v : V⦄, (reverseArcs D M).Adj u v → lt u v)
     (hMD : M ≤ D) : backwardArcs D lt = M := by
   ext u v
@@ -236,18 +238,10 @@ section UnderlyingTreewidth
 
 variable {V : Type*}
 
-/-- The underlying undirected simple graph of a digraph `D`, joining distinct vertices connected by
-an arc in either direction. -/
-def underlyingGraph (D : _root_.Digraph V) : SimpleGraph V :=
-  SimpleGraph.fromRel D.Adj
-
-theorem underlyingGraph_adj (D : _root_.Digraph V) (u v : V) :
-    (underlyingGraph D).Adj u v ↔ u ≠ v ∧ (D.Adj u v ∨ D.Adj v u) :=
-  SimpleGraph.fromRel_adj _ _ _
-
-/-- Treewidth of a digraph, measured on its underlying undirected simple graph. -/
+/-- Treewidth of a digraph, measured on its underlying undirected simple graph
+`D.toSimpleGraphInclusive`. -/
 @[expose] noncomputable def digraphTreewidth (D : _root_.Digraph V) : ℕ :=
-  (underlyingGraph D).treewidth
+  D.toSimpleGraphInclusive.treewidth
 
 end UnderlyingTreewidth
 
@@ -275,14 +269,6 @@ theorem mem_vertexOrders {V : Type*} [DecidableEq V] {X : Finset V} {g : List V}
     ext v
     simp [hmem]
 
-/-- The number of vertex orderings of `X` is at most `X.card !` (in fact equal). -/
-theorem card_vertexOrders_le {V : Type*} [DecidableEq V] (X : Finset V) :
-    (vertexOrders X).card ≤ X.card.factorial := by
-  calc (vertexOrders X).card
-      ≤ X.toList.permutations.length := List.toFinset_card_le _
-    _ = X.toList.length.factorial := List.length_permutations _
-    _ = X.card.factorial := by rw [Finset.length_toList]
-
 /-- Given a digraph `G` on `V` and an ordering list `π : List V`, the subdigraph of backward arcs
 `(u, v)` of `G` where `v` precedes `u` in `π`. -/
 @[expose] def listBackwardArcs {V : Type*} [DecidableEq V] (G : _root_.Digraph V) (π : List V) :
@@ -306,9 +292,8 @@ noncomputable def unmatchedWeight {V : Type*} [Fintype V] (ω : V → ℝ) (M : 
   let _ : DecidablePred (MorseDigraph.IsUnmatched M) := Classical.decPred _
   ∑ v ∈ Finset.univ.filter (fun v => MorseDigraph.IsUnmatched M v), ω v
 
-/-- *Feedback
-Morse Matching (FMM)* optimum value on a finite digraph `D` with arbitrary real weights `ω : V → ℝ`
-(`⊤` if no feedback Morse matching exists). -/
+/-- Feedback Morse Matching (FMM) optimum value on a finite digraph `D` with arbitrary real
+weights `ω : V → ℝ` (`⊤` if no feedback Morse matching exists). -/
 noncomputable def fmmOpt {V : Type*} [Fintype V] (D : _root_.Digraph V) (ω : V → ℝ) : WithTop ℝ :=
   let _ : DecidableEq V := Classical.decEq V
   let _ : DecidablePred (MorseDigraph.IsFeedbackMorseMatching D) := Classical.decPred _
@@ -316,8 +301,8 @@ noncomputable def fmmOpt {V : Type*} [Fintype V] (D : _root_.Digraph V) (ω : V 
     MorseDigraph.IsFeedbackMorseMatching D M).inf
     fun M => (unmatchedWeight ω M : WithTop ℝ)
 
-/-- *Feedback Morse Order (FMO)*
-optimum value on a finite digraph `D` with weights `ω : V → ℝ` (`⊤` if infeasible). -/
+/-- Feedback Morse Order (FMO) optimum value on a finite digraph `D` with weights `ω : V → ℝ`
+(`⊤` if infeasible). -/
 noncomputable def fmoOpt {V : Type*} [Fintype V] [DecidableEq V] (D : _root_.Digraph V)
     (ω : V → ℝ) : WithTop ℝ :=
   let _ : DecidablePred (IsSubgraphFMO (Finset.univ : Finset V) D) := Classical.decPred _

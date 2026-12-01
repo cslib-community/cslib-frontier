@@ -8,35 +8,33 @@ module
 -- upstream: candidate
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.FeedbackMorse.EdgeNiceTree
 import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Nat.Factorial.Basic
-import Mathlib.Data.Nat.Log
 import Mathlib.Tactic
 
 /-!
-# Dynamic Programming for Weighted Feedback Morse Matching on Bounded-Treewidth Digraphs
+# Dynamic Programming Specification for Weighted Feedback Morse Matching
 
-Implements and verifies a bottom-up dynamic program over edge-refined nice tree decompositions
-(`EdgeNiceTree`) solving weighted feedback Morse matching and feedback Morse order optimization on
-any finite loopless digraph of underlying treewidth at most $k$ in $2^{O(k \log k)} \cdot n$
-transitions.
+Specifies and verifies the bottom-up dynamic-programming recurrences over directed edge-refined
+nice tree decompositions (`SimpleGraph.EdgeNiceTree`) for weighted feedback Morse matching and
+feedback Morse order optimization on finite loopless digraphs, after
+[Philip and Vågset][PhilipVagset2026].
 
 ## Main definitions
 * `dpLeaf`, `dpIntroVertex`, `dpIntroEdge`, `dpForgetVertex`, `dpJoin`, `dpTable`, `solveFMM`.
-* `bagStateCount`, `nodeTransitions`, `totalTransitions`.
 
 ## Main results
-* `dpTable_eq_rfmoOpt`, `solveFMM_eq_fmoOpt_and_fmmOpt`, `fmo_tw_algorithm`.
+* `dpTable_eq_rfmoOpt`, `solveFMM_eq_fmoOpt_and_fmmOpt`,
+  `exists_niceTreeDecomposition_solveFMM`.
 
-## Provenance, Resource Scope, and Representation Boundary
+## Provenance, Scope, and Representation Boundary
 
-Original formalization of the tree-decomposition dynamic-programming algorithm for Feedback
-Morse (weighted directed feedback / Morse edge selection). `fmo_tw_algorithm` selects a
-width-bounded tree decomposition, proves the two optimum equalities, and bounds
-`totalTransitions` on the refined tree; the resource bound is a candidate-transition budget
-(counting one pair of child lookups per join split as one join transition, and not claiming a
-running-time bound for finding a tree decomposition, comparing real weights, or executing a
-transition). Unlike undirected edge-nice decompositions, the ordered-arc refinement here
-distinguishes opposite directed arcs `(u, v)` and `(v, u)`.
+Pure mathematical dynamic-programming specification and correctness step after
+[Philip and Vågset][PhilipVagset2026] (arXiv:2603.05406, SoCG 2026). `dpTable` and `solveFMM`
+are `noncomputable` real-valued recurrences over `WithTop ℝ`: `dpTable_eq_rfmoOpt` proves exact
+agreement with `rfmoOpt`, and `exists_niceTreeDecomposition_solveFMM` establishes existence of a
+width-`≤ k` nice tree decomposition with a linear refined-tree size bound on which `solveFMM`
+equals `fmmOpt` and `fmoOpt`. No executable FPT program or machine (Word-RAM / Turing-machine)
+running-time bound is proved here. Unlike undirected edge-nice decompositions, the ordered-arc
+refinement distinguishes opposite directed arcs `(u, v)` and `(v, u)`.
 -/
 
 public section
@@ -137,6 +135,26 @@ private theorem listBackwardArcs_sup_singleArc {V : Type*} [DecidableEq V]
       · exact absurd hlt hvu
     · exact fun ⟨hab, hlt⟩ => ⟨Or.inl hab, hlt⟩
 
+private theorem listBackwardArcs_sup {V : Type*} [DecidableEq V]
+    (G₁ G₂ : _root_.Digraph V) (π : List V) :
+    listBackwardArcs (G₁ ⊔ G₂) π = listBackwardArcs G₁ π ⊔ listBackwardArcs G₂ π := by
+  ext a b
+  simp only [listBackwardArcs_adj, Digraph.sup_adj, or_and_right]
+
+private theorem isMatched_sup_singleArc_of_ne {V : Type*}
+    {M : _root_.Digraph V} {u v x : V} (hxu : x ≠ u) (hxv : x ≠ v) :
+    MorseDigraph.IsMatched (M ⊔ singleArc u v) x ↔ MorseDigraph.IsMatched M x := by
+  simp only [MorseDigraph.isMatched_iff, Digraph.sup_adj, singleArc_adj]
+  constructor
+  · rintro (⟨w, hw | ⟨rfl, rfl⟩⟩ | ⟨z, hz | ⟨rfl, rfl⟩⟩)
+    · exact Or.inl ⟨w, hw⟩
+    · exact (hxu rfl).elim
+    · exact Or.inr ⟨z, hz⟩
+    · exact (hxv rfl).elim
+  · rintro (⟨w, hw⟩ | ⟨z, hz⟩)
+    · exact Or.inl ⟨w, Or.inl hw⟩
+    · exact Or.inr ⟨z, Or.inl hz⟩
+
 private theorem listBackwardArcs_sublist_eq {V : Type*} [DecidableEq V]
     {t : EdgeNiceTree V} (ht : DigraphValid t) {π₁ π₂ : List V}
     (hsub : π₁.Sublist π₂) (hnd : π₂.Nodup) (hvo : IsVertexOrder t.subtreeVerts π₁) :
@@ -202,12 +220,7 @@ private theorem rfmoCost_join_eq {V : Type*} [DecidableEq V] (ω : V → ℝ)
       (Finset.mem_sdiff.mp hxR).1
   have hback_sup : listBackwardArcs (processedGraph l ⊔ processedGraph r) π_t =
       listBackwardArcs (processedGraph l) π_l ⊔ listBackwardArcs (processedGraph r) π_r := by
-    ext a b
-    simp only [listBackwardArcs_adj, Digraph.sup_adj, or_and_right]
-    change (listBackwardArcs (processedGraph l) π_t).Adj a b ∨
-      (listBackwardArcs (processedGraph r) π_t).Adj a b ↔ _
-    rw [← hback_l, ← hback_r]
-    rfl
+    rw [listBackwardArcs_sup, hback_l, hback_r]
   have hside : ∀ {t₁ t₂ : EdgeNiceTree V} (ht₂ : DigraphValid t₂)
       (hd : Disjoint (t₁.subtreeVerts \ t₁.bag) t₂.subtreeVerts)
       {M₁ M₂ : _root_.Digraph V} (hM₂ : M₂ ≤ processedGraph t₂)
@@ -452,17 +465,13 @@ private theorem dpTable_eq_rfmoOpt_introduceEdge (ω : V → ℝ) (u v : V) (c :
         refine and_congr_right fun ⟨_, hz_not_bag⟩ => ?_
         have hzu : z ≠ u := fun h => hz_not_bag (h ▸ hu_bag)
         have hzv : z ≠ v := fun h => hz_not_bag (h ▸ hv_bag)
-        simp only [MorseDigraph.isUnmatched_iff_not_isMatched, MorseDigraph.isMatched_iff,
-          listBackwardArcs_adj, Digraph.sup_adj, singleArc_adj]
-        constructor <;> intro hnot hmat <;> apply hnot
-        · rcases hmat with ⟨w, hw | ⟨rfl, rfl⟩, hlt⟩ | ⟨y, hy | ⟨rfl, rfl⟩, hlt⟩
-          · exact Or.inl ⟨w, hw, hlt⟩
-          · exact (hzu rfl).elim
-          · exact Or.inr ⟨y, hy, hlt⟩
-          · exact (hzv rfl).elim
-        · rcases hmat with ⟨w, ⟨hw, hlt⟩⟩ | ⟨y, ⟨hy, hlt⟩⟩
-          · exact Or.inl ⟨w, Or.inl hw, hlt⟩
-          · exact Or.inr ⟨y, Or.inl hy, hlt⟩
+        rw [MorseDigraph.isUnmatched_iff_not_isMatched, MorseDigraph.isUnmatched_iff_not_isMatched]
+        refine not_congr ?_
+        have hsup := listBackwardArcs_sup_singleArc (processedGraph c) u v π
+        by_cases hvu : π.idxOf v < π.idxOf u
+        · simp only [hsup, hvu, ↓reduceIte]
+          exact (isMatched_sup_singleArc_of_ne hzu hzv).symm
+        · simp only [hsup, hvu, ↓reduceIte]
       apply le_antisymm
       · refine le_rfmoOpt_iff.mpr fun π hπ => ?_
         obtain ⟨⟨hvo, hmatch_t⟩, hfil, hmask_t⟩ := hπ
@@ -493,16 +502,7 @@ private theorem dpTable_eq_rfmoOpt_introduceEdge (ω : V → ℝ) (u v : V) (c :
             exact hv_unm
           have hxU_iff : x ∈ (U.erase u).erase v ↔ x ∈ U := by simp [hxu, hxv]
           rw [hxU_iff, hmask_t x hx]
-          simp only [MorseDigraph.isMatched_iff, Digraph.sup_adj, singleArc_adj]
-          constructor
-          · rintro (⟨w, hw | ⟨rfl, rfl⟩⟩ | ⟨z, hz | ⟨rfl, rfl⟩⟩)
-            · exact Or.inl ⟨w, hw⟩
-            · exact (hxu rfl).elim
-            · exact Or.inr ⟨z, hz⟩
-            · exact (hxv rfl).elim
-          · rintro (⟨w, hw⟩ | ⟨z, hz⟩)
-            · exact Or.inl ⟨w, Or.inl hw⟩
-            · exact Or.inr ⟨z, Or.inl hz⟩
+          exact isMatched_sup_singleArc_of_ne hxu hxv
         rw [← hcost_same π]
         exact rfmoOpt_le_of_consistent hcons_s
       · refine le_rfmoOpt_iff.mpr fun π hπ => ?_
@@ -547,17 +547,7 @@ private theorem dpTable_eq_rfmoOpt_introduceEdge (ω : V → ℝ) (u v : V) (c :
               exact ⟨fun _ => Or.inr ⟨u, Or.inr ⟨rfl, rfl⟩⟩, fun _ => huvU.2⟩
             have hxU_iff : x ∈ (U.erase u).erase v ↔ x ∈ U := by simp [hxu, hxv]
             rw [← hxU_iff, hmask_s x hx]
-            simp only [MorseDigraph.isMatched_iff, Digraph.sup_adj,
-              singleArc_adj]
-            constructor
-            · rintro (⟨w, hw⟩ | ⟨z, hz⟩)
-              · exact Or.inl ⟨w, Or.inl hw⟩
-              · exact Or.inr ⟨z, Or.inl hz⟩
-            · rintro (⟨w, hw | ⟨rfl, rfl⟩⟩ | ⟨z, hz | ⟨rfl, rfl⟩⟩)
-              · exact Or.inl ⟨w, hw⟩
-              · exact (hxu rfl).elim
-              · exact Or.inr ⟨z, hz⟩
-              · exact (hxv rfl).elim
+            exact (isMatched_sup_singleArc_of_ne hxu hxv).symm
         rw [hcost_same π]
         exact rfmoOpt_le_of_consistent hcons_t
     · simp only [huvU, ↓reduceIte]
@@ -931,12 +921,7 @@ private theorem dpTable_eq_rfmoOpt_join (ω : V → ℝ) (l r : EdgeNiceTree V)
         (listBackwardArcs_sublist_eq hr_val hsub_r hvo_t.1 hvo_r).symm
       have hback_t : listBackwardArcs ((processedGraph l) ⊔ (processedGraph r)) π_t =
           listBackwardArcs (processedGraph l) π_l ⊔ listBackwardArcs (processedGraph r) π_r := by
-        ext a b
-        simp only [listBackwardArcs_adj, Digraph.sup_adj, or_and_right]
-        change (listBackwardArcs (processedGraph l) π_t).Adj a b ∨
-          (listBackwardArcs (processedGraph r) π_t).Adj a b ↔ _
-        rw [hback_l, hback_r]
-        rfl
+        rw [listBackwardArcs_sup, hback_l, hback_r]
       have hboth_bag : ∀ a ∈ l.bag, ∀ b ∈ l.bag,
           (listBackwardArcs (processedGraph l) π_l).Adj a b ↔
             (listBackwardArcs (processedGraph r) π_r).Adj a b := by
@@ -944,11 +929,6 @@ private theorem dpTable_eq_rfmoOpt_join (ω : V → ℝ) (l r : EdgeNiceTree V)
         rw [← hback_l, ← hback_r]
         simp only [listBackwardArcs_adj]
         exact and_congr_left' (hbag_edges a ha b hb)
-      have hdisj_R : Disjoint (r.subtreeVerts \ r.bag) l.subtreeVerts := by
-        rw [Finset.disjoint_left] at hdisj ⊢
-        intro x hxR hxL
-        exact hdisj (Finset.mem_sdiff.mpr ⟨hxL, hbag_eq ▸ (Finset.mem_sdiff.mp hxR).2⟩)
-          (Finset.mem_sdiff.mp hxR).1
       have hmatch_t : MorseDigraph.IsArcMatching ((processedGraph l) ⊔ (processedGraph r))
           (listBackwardArcs ((processedGraph l) ⊔ (processedGraph r)) π_t) := by
         rw [hback_t]
@@ -1102,23 +1082,21 @@ theorem dpTable_eq_rfmoOpt (ω : V → ℝ) {t : EdgeNiceTree V} (ht : DigraphVa
 
 end DynamicProgram
 
-/-! ### Global Correctness and $2^{O(k \log k)} n$ Transition-Budget Bound -/
+/-! ### Global Correctness -/
 
-section GlobalAndRuntime
+section GlobalCorrectness
 
-/-- Complete algorithm solving **FMM** / **FMO** on `(D, ω)` given a `NiceTreeDecomposition` of
-`underlyingGraph D`. -/
+/-- Dynamic-programming evaluator for **FMM** / **FMO** on `(D, ω)` given a
+`NiceTreeDecomposition` of `D.toSimpleGraphInclusive`. -/
 noncomputable def solveFMM {V : Type*} [DecidableEq V] (D : _root_.Digraph V) (ω : V → ℝ)
-    (N : (underlyingGraph D).NiceTreeDecomposition) : WithTop ℝ :=
+    (N : D.toSimpleGraphInclusive.NiceTreeDecomposition) : WithTop ℝ :=
   dpTable ω (refineNiceTree D N.tree) [] ∅
 
-/-- **Global Correctness**: on any finite loopless
-digraph `D` and nice tree decomposition `N` of `underlyingGraph D`, `solveFMM D ω N` equals both
-`fmoOpt D ω` and `fmmOpt D ω`.
--/
+/-- **Global Correctness**: on any finite loopless digraph `D` and nice tree decomposition `N` of
+`D.toSimpleGraphInclusive`, `solveFMM D ω N` equals both `fmoOpt D ω` and `fmmOpt D ω`. -/
 theorem solveFMM_eq_fmoOpt_and_fmmOpt {V : Type*} [Fintype V] [DecidableEq V]
     {D : _root_.Digraph V} (hD : MorseDigraph.IsLoopless D) (ω : V → ℝ)
-    (N : (underlyingGraph D).NiceTreeDecomposition) :
+    (N : D.toSimpleGraphInclusive.NiceTreeDecomposition) :
     solveFMM D ω N = fmoOpt D ω ∧ solveFMM D ω N = fmmOpt D ω := by
   obtain ⟨hbag, hsub, hproc, hval, _, _⟩ := refineNiceTree_decomposition hD N
   have hg_emp : IsVertexOrder (refineNiceTree D N.tree).bag ([] : List V) := by
@@ -1130,212 +1108,36 @@ theorem solveFMM_eq_fmoOpt_and_fmmOpt {V : Type*} [Fintype V] [DecidableEq V]
   rw [hbag, hsub, hproc, rfmoOpt_empty_eq_fmoOpt] at hroot
   exact ⟨hroot, hroot.trans (fmmOpt_eq_fmoOpt hD ω).symm⟩
 
-/-- Number of DP states `(g, U)` at a bag `X`. -/
-noncomputable def bagStateCount {V : Type*} [DecidableEq V] (X : Finset V) : ℕ :=
-  (vertexOrders X ×ˢ X.powerset).card
-
-/-- **Per-bag state-space bound**: for any bag `X` of cardinality at
-most `k + 1`, `bagStateCount X ≤ (k + 1)! * 2 ^ (k + 1)`. -/
-theorem bagStateCount_le {V : Type*} [DecidableEq V] {X : Finset V} {k : ℕ}
-    (hcard : X.card ≤ k + 1) :
-    bagStateCount X ≤ (k + 1).factorial * 2 ^ (k + 1) := by
-  rw [bagStateCount, Finset.card_product, Finset.card_powerset]
-  exact Nat.mul_le_mul ((card_vertexOrders_le X).trans (Nat.factorial_le hcard))
-    (Nat.pow_le_pow_right (by omega) hcard)
-
-/-- Candidate-transition budget at the root node of an `EdgeNiceTree` (counting one pair of child
-lookups per join split as one join transition, and using a uniform upper bound on splits per
-state). -/
-noncomputable def nodeTransitions {V : Type*} [DecidableEq V] : EdgeNiceTree V → ℕ
-  | .leaf => 1
-  | .introduceVertex v c => bagStateCount (insert v c.bag)
-  | .introduceEdge _ _ c => bagStateCount c.bag
-  | .forget v c => 2 * ((c.bag.erase v).card + 1) * bagStateCount (c.bag.erase v)
-  | .join l _ => 2 ^ l.bag.card * bagStateCount l.bag
-
-/-- Total candidate-transition budget summed over all nodes of an `EdgeNiceTree`. -/
-noncomputable def totalTransitions {V : Type*} [DecidableEq V] : EdgeNiceTree V → ℕ
-  | .leaf => 1
-  | .introduceVertex v c => nodeTransitions (.introduceVertex v c) + totalTransitions c
-  | .introduceEdge u v c => nodeTransitions (.introduceEdge u v c) + totalTransitions c
-  | .forget v c => nodeTransitions (.forget v c) + totalTransitions c
-  | .join l r => nodeTransitions (.join l r) + totalTransitions l + totalTransitions r
-
-private theorem nodeTransitions_le {V : Type*} [DecidableEq V] (t : EdgeNiceTree V) {k : ℕ}
-    (hk : t.maxBagCard ≤ k + 1) :
-    nodeTransitions t ≤ 2 * (k + 2).factorial * 4 ^ (k + 1) := by
-  have hbag_k : t.bag.card ≤ k + 1 := t.card_bag_le_maxBagCard.trans hk
-  have hfac_pos : 1 ≤ (k + 2).factorial := Nat.factorial_pos _
-  have hpow_pos : 1 ≤ 4 ^ (k + 1) := Nat.one_le_pow _ _ (by omega)
-  cases t with
-  | leaf =>
-    dsimp only [nodeTransitions]
-    nlinarith
-  | introduceVertex v c =>
-    dsimp only [nodeTransitions]
-    have hst := bagStateCount_le (X := insert v c.bag) hbag_k
-    have hfac : (k + 1).factorial ≤ (k + 2).factorial := Nat.factorial_le (by omega)
-    have hpow : 2 ^ (k + 1) ≤ 4 ^ (k + 1) := Nat.pow_le_pow_left (by omega) _
-    nlinarith [Nat.mul_le_mul hfac hpow]
-  | introduceEdge u v c =>
-    dsimp only [nodeTransitions]
-    have hst := bagStateCount_le (X := c.bag) hbag_k
-    have hfac : (k + 1).factorial ≤ (k + 2).factorial := Nat.factorial_le (by omega)
-    have hpow : 2 ^ (k + 1) ≤ 4 ^ (k + 1) := Nat.pow_le_pow_left (by omega) _
-    nlinarith [Nat.mul_le_mul hfac hpow]
-  | forget v c =>
-    dsimp only [nodeTransitions]
-    change (c.bag.erase v).card ≤ k + 1 at hbag_k
-    have hst := bagStateCount_le (X := c.bag.erase v) hbag_k
-    have hcard_le : (c.bag.erase v).card + 1 ≤ k + 2 := by omega
-    have h1 : ((c.bag.erase v).card + 1) * (k + 1).factorial ≤ (k + 2).factorial := by
-      calc ((c.bag.erase v).card + 1) * (k + 1).factorial
-          ≤ (k + 2) * (k + 1).factorial := Nat.mul_le_mul_right _ hcard_le
-        _ = (k + 2).factorial := (Nat.factorial_succ (k + 1)).symm
-    have hpow : 2 ^ (k + 1) ≤ 4 ^ (k + 1) := Nat.pow_le_pow_left (by omega) _
-    calc 2 * ((c.bag.erase v).card + 1) * bagStateCount (c.bag.erase v)
-        ≤ 2 * ((c.bag.erase v).card + 1) * ((k + 1).factorial * 2 ^ (k + 1)) :=
-          Nat.mul_le_mul_left _ hst
-      _ = 2 * (((c.bag.erase v).card + 1) * (k + 1).factorial) * 2 ^ (k + 1) := by ring
-      _ ≤ 2 * (k + 2).factorial * 4 ^ (k + 1) :=
-          Nat.mul_le_mul (Nat.mul_le_mul_left 2 h1) hpow
-  | join l r =>
-    dsimp only [nodeTransitions]
-    change l.bag.card ≤ k + 1 at hbag_k
-    have hst := bagStateCount_le (X := l.bag) hbag_k
-    have hfac : (k + 1).factorial ≤ (k + 2).factorial := Nat.factorial_le (by omega)
-    have hpow : 2 ^ l.bag.card * 2 ^ (k + 1) ≤ 4 ^ (k + 1) := by
-      calc 2 ^ l.bag.card * 2 ^ (k + 1)
-          ≤ 2 ^ (k + 1) * 2 ^ (k + 1) :=
-            Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by omega) hbag_k)
-        _ = (2 * 2) ^ (k + 1) := (Nat.mul_pow 2 2 (k + 1)).symm
-        _ = 4 ^ (k + 1) := rfl
-    calc 2 ^ l.bag.card * bagStateCount l.bag
-        ≤ 2 ^ l.bag.card * ((k + 1).factorial * 2 ^ (k + 1)) := Nat.mul_le_mul_left _ hst
-      _ = (k + 1).factorial * (2 ^ l.bag.card * 2 ^ (k + 1)) := by ring
-      _ ≤ (k + 2).factorial * 4 ^ (k + 1) := Nat.mul_le_mul hfac hpow
-      _ ≤ 2 * (k + 2).factorial * 4 ^ (k + 1) := by nlinarith
-
-theorem totalTransitions_le {V : Type*} [DecidableEq V] (t : EdgeNiceTree V) {k : ℕ}
-    (hk : t.maxBagCard ≤ k + 1) :
-    totalTransitions t ≤ (2 * (k + 2).factorial * 4 ^ (k + 1)) * t.size := by
-  induction t with
-  | leaf =>
-    dsimp only [totalTransitions, EdgeNiceTree.size]
-    have := Nat.factorial_pos (k + 2)
-    have : 1 ≤ 4 ^ (k + 1) := Nat.one_le_pow _ _ (by omega)
-    nlinarith
-  | introduceVertex v c ih =>
-    have hkc : c.maxBagCard ≤ k + 1 := (le_max_right _ _).trans hk
-    have hnode := nodeTransitions_le (.introduceVertex v c) hk
-    have hih := ih hkc
-    dsimp only [totalTransitions, EdgeNiceTree.size]
-    nlinarith
-  | introduceEdge u v c ih =>
-    have hkc : c.maxBagCard ≤ k + 1 := hk
-    have hnode := nodeTransitions_le (.introduceEdge u v c) hk
-    have hih := ih hkc
-    dsimp only [totalTransitions, EdgeNiceTree.size]
-    nlinarith
-  | forget v c ih =>
-    have hkc : c.maxBagCard ≤ k + 1 := (le_max_right _ _).trans hk
-    have hnode := nodeTransitions_le (.forget v c) hk
-    have hih := ih hkc
-    dsimp only [totalTransitions, EdgeNiceTree.size]
-    nlinarith
-  | join l r ihL ihR =>
-    have hkl : l.maxBagCard ≤ k + 1 := ((le_max_left _ _).trans (le_max_right _ _)).trans hk
-    have hkr : r.maxBagCard ≤ k + 1 := ((le_max_right _ _).trans (le_max_right _ _)).trans hk
-    have hnode := nodeTransitions_le (.join l r) hk
-    have hihL := ihL hkl
-    have hihR := ihR hkr
-    dsimp only [totalTransitions, EdgeNiceTree.size]
-    nlinarith
-
-/-- Concrete $2^{O(k \log k)}$ upper bound on `(2 * k + 3) * (3 * k + 5) * 2 * (k + 2)! * 4^(k+1)`
-via `m! ≤ m^m ≤ (2 ^ (log_2 m + 1))^m`. -/
-private theorem factorial_exp_bound (k : ℕ) :
-    (2 * k + 3) * (3 * k + 5) * (2 * (k + 2).factorial * 4 ^ (k + 1)) ≤
-      2 ^ (12 * (k + 2) * (Nat.log 2 (k + 2) + 1)) := by
-  set m := k + 2
-  have hm_ge2 : 2 ≤ m := by omega
-  have hlog_pos : 1 ≤ Nat.log 2 m := Nat.log_pos Nat.one_lt_two (by omega)
-  have hm_lt : m ≤ 2 ^ (Nat.log 2 m + 1) := (Nat.lt_pow_succ_log_self Nat.one_lt_two m).le
-  have hfac_pow : m.factorial ≤ m ^ m := Nat.factorial_le_pow m
-  have hfac_2 : m.factorial ≤ 2 ^ ((Nat.log 2 m + 1) * m) := by
-    calc m.factorial ≤ m ^ m := hfac_pow
-      _ ≤ (2 ^ (Nat.log 2 m + 1)) ^ m := Nat.pow_le_pow_left hm_lt m
-      _ = 2 ^ ((Nat.log 2 m + 1) * m) := (Nat.pow_mul 2 (Nat.log 2 m + 1) m).symm
-  have h2k3 : 2 * k + 3 ≤ 2 ^ (2 * m) := by
-    have h1 : 2 * k + 3 ≤ 2 * m := by omega
-    have h2 : 2 * m ≤ 2 ^ (2 * m) := (Nat.lt_two_pow_self (n := 2 * m)).le
-    exact h1.trans h2
-  have h3k5 : 3 * k + 5 ≤ 2 ^ (3 * m) := by
-    have h1 : 3 * k + 5 ≤ 3 * m := by omega
-    have h2 : 3 * m ≤ 2 ^ (3 * m) := (Nat.lt_two_pow_self (n := 3 * m)).le
-    exact h1.trans h2
-  have h4pow : 2 * 4 ^ (k + 1) ≤ 2 ^ (3 * m) := by
-    have heq : 2 * 4 ^ (k + 1) = 2 ^ (2 * k + 3) := by
-      have h4 : 4 ^ (k + 1) = (2 ^ 2) ^ (k + 1) := rfl
-      rw [h4, ← Nat.pow_mul]
-      calc 2 * 2 ^ (2 * (k + 1)) = 2 ^ 1 * 2 ^ (2 * k + 2) := by ring_nf
-        _ = 2 ^ (2 * k + 3) := by rw [← Nat.pow_add]; ring_nf
-    rw [heq]
-    exact Nat.pow_le_pow_right (by omega) (by omega)
-  calc (2 * k + 3) * (3 * k + 5) * (2 * m.factorial * 4 ^ (k + 1))
-      = (2 * k + 3) * (3 * k + 5) * (2 * 4 ^ (k + 1)) * m.factorial := by ring
-    _ ≤ 2 ^ (2 * m) * 2 ^ (3 * m) * 2 ^ (3 * m) * 2 ^ ((Nat.log 2 m + 1) * m) :=
-        Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul h2k3 h3k5) h4pow) hfac_2
-    _ = 2 ^ (2 * m + 3 * m + 3 * m + (Nat.log 2 m + 1) * m) := by
-        simp only [Nat.pow_add]
-    _ ≤ 2 ^ (12 * m * (Nat.log 2 m + 1)) := by
-        refine Nat.pow_le_pow_right (by omega) ?_
-        nlinarith
-
-/-- For any finite loopless digraph `D = (V, E)` whose underlying undirected graph has treewidth
-`≤ k` and any real vertex weights `ω : V → ℝ`, there exists a nice tree decomposition `N` of
-`underlyingGraph D` of width `≤ k` on which `solveFMM D ω N` computes the exact optimum of
-**Feedback Morse Matching** (`fmmOpt D ω`) and **Feedback Morse Order** (`fmoOpt D ω`) with
-candidate-transition budget `totalTransitions` at most
-`2 ^ (12 * (k + 2) * (log_2 (k + 2) + 1)) * (|V| + 1)` (`2^{O(k log k)} * n`, counting one pair of
-child lookups per join split as one join transition). -/
-theorem fmo_tw_algorithm {V : Type*} [Fintype V] [DecidableEq V] {D : _root_.Digraph V}
-    (hD : MorseDigraph.IsLoopless D) {k : ℕ} (htw : digraphTreewidth D ≤ k) (ω : V → ℝ) :
-    ∃ N : (underlyingGraph D).NiceTreeDecomposition,
+/-- For any finite loopless digraph `D = (V, E)` whose underlying undirected graph
+`D.toSimpleGraphInclusive` has treewidth `≤ k` and any real vertex weights `ω : V → ℝ`, there
+exists a nice tree decomposition `N` of width `≤ k` on which `solveFMM D ω N` equals both
+`fmmOpt D ω` and `fmoOpt D ω`, with refined-tree size `(refineNiceTree D N.tree).size ≤
+(2 * k + 3) * (3 * k + 5) * (|V| + 1)`. -/
+theorem exists_niceTreeDecomposition_solveFMM {V : Type*} [Fintype V] [DecidableEq V]
+    {D : _root_.Digraph V} (hD : MorseDigraph.IsLoopless D) {k : ℕ}
+    (htw : digraphTreewidth D ≤ k) (ω : V → ℝ) :
+    ∃ N : D.toSimpleGraphInclusive.NiceTreeDecomposition,
       N.width ≤ k ∧
       solveFMM D ω N = fmmOpt D ω ∧
       solveFMM D ω N = fmoOpt D ω ∧
-      totalTransitions (refineNiceTree D N.tree) ≤
-        2 ^ (12 * (k + 2) * (Nat.log 2 (k + 2) + 1)) * (Fintype.card V + 1) := by
-  obtain ⟨m, TD, hTD_eq⟩ := SimpleGraph.exists_width_eq_treewidth (G := underlyingGraph D)
+      (refineNiceTree D N.tree).size ≤ (2 * k + 3) * (3 * k + 5) * (Fintype.card V + 1) := by
+  obtain ⟨m, TD, hTD_eq⟩ := SimpleGraph.exists_width_eq_treewidth (G := D.toSimpleGraphInclusive)
   have hTD_le : TD.width ≤ k := by
     rw [hTD_eq]
     exact htw
   obtain ⟨N, hNw, hNsz⟩ := TD.exists_niceTreeDecomposition
   have hNw_k : N.width ≤ k := hNw.trans hTD_le
-  obtain ⟨_, _, _, _, hmax, hsz_ref⟩ := refineNiceTree_decomposition hD N
+  obtain ⟨_, _, _, _, _, hsz_ref⟩ := refineNiceTree_decomposition hD N
   obtain ⟨heq_fmo, heq_fmm⟩ := solveFMM_eq_fmoOpt_and_fmmOpt hD ω N
   refine ⟨N, hNw_k, heq_fmm, heq_fmo, ?_⟩
-  have hmax_k : (refineNiceTree D N.tree).maxBagCard ≤ k + 1 := hmax.trans (by omega)
-  have htot := totalTransitions_le (refineNiceTree D N.tree) hmax_k
-  have hsz_bound : (refineNiceTree D N.tree).size ≤
-      (2 * k + 3) * (3 * k + 5) * (Fintype.card V + 1) := by
-    calc (refineNiceTree D N.tree).size
-        ≤ (2 * N.width + 3) * N.size := hsz_ref
-      _ ≤ (2 * k + 3) * ((3 * TD.width + 5) * (Fintype.card V + 1)) :=
-          Nat.mul_le_mul (by omega) hNsz
-      _ ≤ (2 * k + 3) * ((3 * k + 5) * (Fintype.card V + 1)) :=
-          Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ (by omega))
-      _ = (2 * k + 3) * (3 * k + 5) * (Fintype.card V + 1) := by ring
-  calc totalTransitions (refineNiceTree D N.tree)
-      ≤ (2 * (k + 2).factorial * 4 ^ (k + 1)) * (refineNiceTree D N.tree).size := htot
-    _ ≤ (2 * (k + 2).factorial * 4 ^ (k + 1)) *
-          ((2 * k + 3) * (3 * k + 5) * (Fintype.card V + 1)) := Nat.mul_le_mul_left _ hsz_bound
-    _ = ((2 * k + 3) * (3 * k + 5) * (2 * (k + 2).factorial * 4 ^ (k + 1))) *
-          (Fintype.card V + 1) := by ring
-    _ ≤ 2 ^ (12 * (k + 2) * (Nat.log 2 (k + 2) + 1)) * (Fintype.card V + 1) :=
-        Nat.mul_le_mul_right _ (factorial_exp_bound k)
+  calc (refineNiceTree D N.tree).size
+      ≤ (2 * N.width + 3) * N.size := hsz_ref
+    _ ≤ (2 * k + 3) * ((3 * TD.width + 5) * (Fintype.card V + 1)) :=
+        Nat.mul_le_mul (by omega) hNsz
+    _ ≤ (2 * k + 3) * ((3 * k + 5) * (Fintype.card V + 1)) :=
+        Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ (by omega))
+    _ = (2 * k + 3) * (3 * k + 5) * (Fintype.card V + 1) := by ring
 
-end GlobalAndRuntime
+end GlobalCorrectness
 
 end Cslib.Algorithms.Lean.TreeDecomposition.FeedbackMorse

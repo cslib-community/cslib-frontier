@@ -78,7 +78,7 @@ theorem filter_ne_insertIdx {V : Type*} [DecidableEq V] {g : List V} {v : V} (hv
     List.filter_eq_self.mpr fun x hx => decide_eq_true fun h => hv (h ▸ List.mem_of_mem_drop hx)
   rw [htake, hdrop, List.take_append_drop]
 
-/-! ### Directed arc semantics on `SimpleGraph.EdgeNiceTree` and `(T1)`–`(T5)` -/
+/-! ### Directed arc semantics on `SimpleGraph.EdgeNiceTree` -/
 
 section DirectedSemantics
 
@@ -116,8 +116,11 @@ section Decidable
 
 variable [DecidableEq V]
 
-/-- Structural validity of a `SimpleGraph.EdgeNiceTree` for directed feedback Morse DP,
-capturing the nice tree invariants and properties `(T1)`–`(T5)`. -/
+/-- Structural validity of a `SimpleGraph.EdgeNiceTree` for directed feedback Morse DP:
+each introduced vertex is fresh in its child subtree, each introduced arc connects distinct
+vertices in the child bag without duplicating an earlier arc, each forgotten vertex belongs to
+the child bag, and join children share identical bags, disjoint forgotten subtrees, and
+identical induced arcs on their common bag. -/
 @[expose] def DigraphValid : SimpleGraph.EdgeNiceTree V → Prop
   | .leaf => True
   | .introduceVertex v c => v ∉ c.subtreeVerts ∧ DigraphValid c
@@ -256,10 +259,10 @@ noncomputable def refineNiceTree {V : Type*} [DecidableEq V] (D : _root_.Digraph
 private theorem hedge_join_child {V : Type*} [DecidableEq V] {D : _root_.Digraph V}
     {t₁ t₂ : SimpleGraph.NiceTree V}
     (hdisj : Disjoint (t₁.subtreeVerts \ t₁.bag) t₂.subtreeVerts)
-    (hedge : ∀ ⦃a b : V⦄, (underlyingGraph D).Adj a b →
+    (hedge : ∀ ⦃a b : V⦄, (D.toSimpleGraphInclusive).Adj a b →
       a ∈ t₁.subtreeVerts ∪ t₂.subtreeVerts → b ∈ t₁.subtreeVerts ∪ t₂.subtreeVerts →
       t₁.bag ⊇ {a, b} ∨ t₁.CoversFinset {a, b} ∨ t₂.CoversFinset {a, b}) :
-    ∀ ⦃a b : V⦄, (underlyingGraph D).Adj a b →
+    ∀ ⦃a b : V⦄, (D.toSimpleGraphInclusive).Adj a b →
       a ∈ t₁.subtreeVerts → b ∈ t₁.subtreeVerts → t₁.CoversFinset {a, b} := by
   intro a b hab ha hb
   rcases hedge hab (Finset.mem_union_left _ ha) (Finset.mem_union_left _ hb) with
@@ -277,11 +280,11 @@ private theorem hedge_join_child {V : Type*} [DecidableEq V] {D : _root_.Digraph
     exact Finset.disjoint_left.mp hdisj (Finset.mem_sdiff.mpr ⟨hx₁, hnot⟩) hx₂
 
 /-- Inductive correctness of `refineNiceTree`: preserves bags, subtree vertices, and width, bounds
-size by `(2 * maxBagCard + 1) * T.size`, establishes `DigraphValid` (`(T1)`–`(T5)`), and ensures
-`processedGraph` equals the induced subdigraph of `D` on `T.subtreeVerts`. -/
+size by `(2 * maxBagCard + 1) * T.size`, establishes `DigraphValid`, and ensures `processedGraph`
+equals the induced subdigraph of `D` on `T.subtreeVerts`. -/
 private theorem refineNiceTree_props {V : Type*} [DecidableEq V] {D : _root_.Digraph V}
     (hD : MorseDigraph.IsLoopless D) {T : SimpleGraph.NiceTree V} (hloc : T.LocalValid)
-    (hedge : ∀ ⦃a b : V⦄, (underlyingGraph D).Adj a b →
+    (hedge : ∀ ⦃a b : V⦄, (D.toSimpleGraphInclusive).Adj a b →
       a ∈ T.subtreeVerts → b ∈ T.subtreeVerts → T.CoversFinset {a, b}) :
     (refineNiceTree D T).bag = T.bag ∧
     (refineNiceTree D T).subtreeVerts = T.subtreeVerts ∧
@@ -299,7 +302,7 @@ private theorem refineNiceTree_props {V : Type*} [DecidableEq V] {D : _root_.Dig
       SimpleGraph.EdgeNiceTree.size]
   | introduce v child ih =>
     obtain ⟨hv_not_sub, hc_loc⟩ := hloc
-    have hedge_c : ∀ ⦃a b : V⦄, (underlyingGraph D).Adj a b →
+    have hedge_c : ∀ ⦃a b : V⦄, (D.toSimpleGraphInclusive).Adj a b →
         a ∈ child.subtreeVerts → b ∈ child.subtreeVerts → child.CoversFinset {a, b} := by
       intro a b hab ha hb
       rcases hedge hab (Finset.mem_insert_of_mem ha) (Finset.mem_insert_of_mem hb) with hsub | hcov
@@ -362,7 +365,7 @@ private theorem refineNiceTree_props {V : Type*} [DecidableEq V] {D : _root_.Dig
       constructor
       · rintro ⟨w, ⟨hw, hne, hadj⟩, rfl, rfl⟩; exact ⟨rfl, hw, hne, hadj⟩
       · rintro ⟨rfl, ha, hne, hadj⟩; exact ⟨a, ⟨ha, hne, hadj⟩, rfl, rfl⟩
-    have hcov_bag : ∀ {x y : V}, (underlyingGraph D).Adj x y →
+    have hcov_bag : ∀ {x y : V}, (D.toSimpleGraphInclusive).Adj x y →
         x = v → y ∈ child.subtreeVerts → y ∈ child.bag := by
       intro x y hxy hx hy
       subst hx
@@ -402,8 +405,8 @@ private theorem refineNiceTree_props {V : Type*} [DecidableEq V] {D : _root_.Dig
             Finset.mem_insert_self _ _, hab⟩
       · rintro ⟨ha, hb, hab⟩
         have hne_ab : a ≠ b := fun h => hD a (h ▸ hab)
-        have hadj_ug : (underlyingGraph D).Adj a b :=
-          (underlyingGraph_adj D a b).mpr ⟨hne_ab, Or.inl hab⟩
+        have hadj_ug : (D.toSimpleGraphInclusive).Adj a b :=
+          (SimpleGraph.fromRel_adj D.Adj a b).mpr ⟨hne_ab, Or.inl hab⟩
         rcases Finset.mem_insert.mp ha with rfl | ha_c <;>
           rcases Finset.mem_insert.mp hb with rfl | hb_c
         · exact (hne_ab rfl).elim
@@ -424,7 +427,7 @@ private theorem refineNiceTree_props {V : Type*} [DecidableEq V] {D : _root_.Dig
           fun ⟨_, hv_sub, _⟩ => hv_not_sub hv_sub⟩
   | forget v child ih =>
     obtain ⟨hv_bag, hc_loc⟩ := hloc
-    have hedge_c : ∀ ⦃a b : V⦄, (underlyingGraph D).Adj a b →
+    have hedge_c : ∀ ⦃a b : V⦄, (D.toSimpleGraphInclusive).Adj a b →
         a ∈ child.subtreeVerts → b ∈ child.subtreeVerts → child.CoversFinset {a, b} := by
       intro a b hab ha hb
       rcases hedge hab ha hb with hsub | hcov
@@ -489,8 +492,8 @@ private theorem refineNiceTree_props {V : Type*} [DecidableEq V] {D : _root_.Dig
         · exact ⟨Or.inr ha, Or.inr hb, hab⟩
       · rintro ⟨ha, hb, hab⟩
         have hne_ab : a ≠ b := fun h => hD a (h ▸ hab)
-        have hadj_ug : (underlyingGraph D).Adj a b :=
-          (underlyingGraph_adj D a b).mpr ⟨hne_ab, Or.inl hab⟩
+        have hadj_ug : (D.toSimpleGraphInclusive).Adj a b :=
+          (SimpleGraph.fromRel_adj D.Adj a b).mpr ⟨hne_ab, Or.inl hab⟩
         rcases hedge hadj_ug (Finset.mem_union.mpr ha) (Finset.mem_union.mpr hb) with
           hp | hcovL | hcovR
         · exact Or.inl ⟨left.bag_subset_subtreeVerts (hp (Finset.mem_insert_self a {b})),
@@ -513,12 +516,12 @@ private theorem refineNiceTree_props {V : Type*} [DecidableEq V] {D : _root_.Dig
       rw [hadjL, hadjR]
       simp [huL, hvL, huR, hvR]
 
-/-- Root properties when refining a full `SimpleGraph.NiceTreeDecomposition` of `underlyingGraph D`:
-empty root bag, `subtreeVerts = Finset.univ`, `processedGraph = D`, `DigraphValid`,
-`width ≤ N.width`, and `size ≤ (2 * N.width + 3) * N.size`. -/
+/-- Root properties when refining a full `SimpleGraph.NiceTreeDecomposition` of
+`D.toSimpleGraphInclusive`: empty root bag, `subtreeVerts = Finset.univ`, `processedGraph = D`,
+`DigraphValid`, `width ≤ N.width`, and `size ≤ (2 * N.width + 3) * N.size`. -/
 theorem refineNiceTree_decomposition {V : Type*} [Fintype V] [DecidableEq V]
     {D : _root_.Digraph V} (hD : MorseDigraph.IsLoopless D)
-    (N : (underlyingGraph D).NiceTreeDecomposition) :
+    (N : (D.toSimpleGraphInclusive).NiceTreeDecomposition) :
     let t := refineNiceTree D N.tree
     t.bag = ∅ ∧
     t.subtreeVerts = Finset.univ ∧
