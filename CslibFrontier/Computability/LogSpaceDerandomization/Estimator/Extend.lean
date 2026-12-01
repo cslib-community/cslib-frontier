@@ -24,7 +24,7 @@ extensions of those of the matrix.
 ## Main results
 
 * `Matrix.columnDetector_extendZero`: the detector of an extension.
-* `Matrix.pilotCorrection_extendZero`, `Matrix.pilotMax_extendZero`: the pilot.
+* `Matrix.pilot_extendZero`, `Matrix.HierarchyParams.pilot_extendZero`: the pilot.
 * `Matrix.HierarchyParams.correctionIter_extendZero`,
   `Matrix.HierarchyParams.residual_extendZero`: the correction and the residual.
 -/
