@@ -54,12 +54,14 @@ theorem k_sub_valid : HP.k - 1 < HP.k := Nat.sub_lt HP.k_pos one_pos
 
 private theorem stage_le_rate {l : ℕ} (h : B.Fits Hz l) (x y : ZMod P) :
     B.stage P l x y ≤ entryCap HP * rate l :=
-  ((HierarchyBase.stage_bounds h).2.2 x y).trans
+  ((HierarchyBase.stage_bounds h.size_le
+    (Nat.le_succ_of_le h.le_exponent)).2.2 x y).trans
     (le_mul_of_one_le_left (rate_pos l).le (one_le_entryCap HP))
 
 theorem stage_le_cap {l : ℕ} (h : B.Fits Hz l) (x y : ZMod P) :
     B.stage P l x y ≤ entryCap HP :=
-  ((HierarchyBase.stage_bounds h).2.2 x y).trans ((rate_antitone (Nat.zero_le l)).trans (by
+  ((HierarchyBase.stage_bounds h.size_le
+    (Nat.le_succ_of_le h.le_exponent)).2.2 x y).trans ((rate_antitone (Nat.zero_le l)).trans (by
     have h1 : rate 0 = 1 := by simp [rate]
     rw [h1]
     exact one_le_entryCap HP))
@@ -283,7 +285,8 @@ private theorem resid_zero {l : ℕ} (h : B.Fits Hz l) {x y : ZMod P}
 private theorem sum_stage (x y : ZMod P) : ∑ k ∈ range (n + 1),
     binPart (HP := HP) k (fun _ => 1) (B.stage P τ.stage x y) +
       binTail n (fun _ => 1) (B.stage P τ.stage x y) = B.stage P τ.stage x y := by
-  have h := sum_binFn HP ((HierarchyBase.stage_bounds hg.fits).1 x y)
+  have h := sum_binFn HP ((HierarchyBase.stage_bounds h.size_le
+    (Nat.le_succ_of_le h.le_exponent)g.fits).1 x y)
     (stage_le_cap hg.fits x y) n fun _ => 1
   rw [mul_one] at h
   exact h
@@ -458,8 +461,7 @@ private theorem sum_account_bin_succ (hd : 2 * entryCap HP ≤ 16 ^ d) {l : ℕ}
   rw [hset, sum_insert (by simp), account_tail hg, htail, hcopies, hmat, ← add_div]
   congr 1
   by_cases hxy : x.val < B.size (l + 1) ∧ y.val < B.size (l + 1)
-  · rw [ite_eq_left hxy, HierarchyBase.stage_succ hfits hxy.1 hxy.2, ← copyRoute_eq,
-      ← mul_add]
+  · rw [ite_eq_left hxy, HierarchyBase.stage_succ hfits.size_le hxy.1 hxy.2, ← mul_add]
     rw [← detMax_last, mul_assoc]
     congr 1
     rw [add_comm]

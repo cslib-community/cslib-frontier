@@ -90,13 +90,15 @@ include h
 
 theorem isCorrectionSeq_pilotE : IsCorrectionSeq (B.stage P l) (B.pilotE P l) := by
   have hf := rate_pos l
-  refine isCorrectionSeq_pilotCorrection (HierarchyBase.stage_bounds h).1 (HP.cutoff_nonneg hf)
+  refine isCorrectionSeq_pilotCorrection (HierarchyBase.stage_bounds h.size_le
+    (Nat.le_succ_of_le h.le_exponent)).1 (HP.cutoff_nonneg hf)
     (fun t ht => ?_) HP.γ_nonneg HP.γ_le_one
   exact (HP.cutoff_le hf t).trans (max_le (by nlinarith [HP.θ_pos]) ht)
 
 open Classical in
 theorem isCorrectionSeq_corrE : IsCorrectionSeq (B.stage P l) (B.corrE P l) :=
-  HP.isCorrectionSeq_correctionIter (rate_pos l) (HierarchyBase.stage_bounds h).1
+  HP.isCorrectionSeq_correctionIter (rate_pos l) (HierarchyBase.stage_bounds h.size_le
+    (Nat.le_succ_of_le h.le_exponent)).1
 
 /-- The rows and the entries of the inputs of a correction sequence. -/
 private theorem input_bounds {F : ℕ → Matrix (ZMod P) (ZMod P) ℝ}
@@ -104,14 +106,16 @@ private theorem input_bounds {F : ℕ → Matrix (ZMod P) (ZMod P) ℝ}
     (∀ x y, 0 ≤ (B.stage P l + F i * B.stage P l) x y) ∧
       (∀ x, ∑ y, (B.stage P l + F i * B.stage P l) x y ≤ i + 1) ∧
       ∀ x y, (B.stage P l + F i * B.stage P l) x y ≤ (i + 1) * rate l := by
-  obtain ⟨h0, h1, h2⟩ := HierarchyBase.stage_bounds h
+  obtain ⟨h0, h1, h2⟩ := HierarchyBase.stage_bounds h.size_le
+    (Nat.le_succ_of_le h.le_exponent)
   exact ⟨hF.input_nonneg h0 i, fun x => (hF.sum_input_le h1 i x).1,
     hF.input_le_mul h2 (rate_pos l).le h1 i⟩
 
 open Classical in
 theorem resid_bounds : (∀ x y, 0 ≤ B.resid P l x y) ∧ (∀ x, ∑ y, B.resid P l x y ≤ 1) ∧
     ∀ x y, B.resid P l x y ≤ (HP.k + 1) * rate l := by
-  obtain ⟨h0, h1, h2⟩ := HierarchyBase.stage_bounds h
+  obtain ⟨h0, h1, h2⟩ := HierarchyBase.stage_bounds h.size_le
+    (Nat.le_succ_of_le h.le_exponent)
   exact ⟨HP.residual_nonneg (rate_pos l) h0, HP.residual_sum_le_one _ _ (rate_pos l) h1,
     HP.residual_le_mul _ _ (rate_pos l) h0 h2 h1⟩
 
@@ -119,7 +123,8 @@ open Classical in
 /-- The unsigned terms of a residual are dominated by the residual. -/
 theorem resid_dominates (x y : ZMod P) : HP.θ / (2 * HP.k) * (B.stage P l + B.corrE P l HP.k +
     B.corrE P l HP.k * B.stage P l) x y ≤ B.resid P l x y := by
-  obtain ⟨h0, h1, h2⟩ := HierarchyBase.stage_bounds h
+  obtain ⟨h0, h1, h2⟩ := HierarchyBase.stage_bounds h.size_le
+    (Nat.le_succ_of_le h.le_exponent)
   have hf := rate_pos l
   obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero HP.k_pos.ne'
   have hθ1 : HP.θ ≤ 1 := by
@@ -172,7 +177,8 @@ theorem matrix_bounds {τ : RowTask P HP} (h : B.Fits Hz τ.stage) (hv : τ.kind
   obtain ⟨F, l, κ, b⟩ := τ
   cases κ with
   | bin =>
-    obtain ⟨h0, h1, h2⟩ := HierarchyBase.stage_bounds h
+    obtain ⟨h0, h1, h2⟩ := HierarchyBase.stage_bounds h.size_le
+      (Nat.le_succ_of_le h.le_exponent)
     refine ⟨h0, fun x => ?_, fun x y => (h2 x y).trans (le_mul_of_one_le_left hf.le
       (one_le_entryCap HP))⟩
     have := h1 x
@@ -202,7 +208,8 @@ theorem narrowLaw {τ : RowTask P HP} (h : B.Fits Hz τ.stage) (hv : τ.kind.Val
     NarrowLaw τ.frame HP.K (colCap HP) (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff
       HP.toHierarchyParams.atomCutoff (polynomialPrepCutoff4 HP.θ) HP.ρ
       (fun y => HP.γ (B.detMax P τ.stage n y)) (τ.matrix B) HP.k := by
-  obtain ⟨h0, h1, h2⟩ := HierarchyBase.stage_bounds h
+  obtain ⟨h0, h1, h2⟩ := HierarchyBase.stage_bounds h.size_le
+    (Nat.le_succ_of_le h.le_exponent)
   have hf := rate_pos τ.stage
   obtain ⟨hm0, hm1, hm2⟩ := matrix_bounds h hv
   have hcount (y : ZMod P) (hy : HP.γ (B.detMax P τ.stage n y) ≠ 0) :

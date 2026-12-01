@@ -175,31 +175,12 @@ private theorem vertexNormPow_symbol_le {u : ℝ} (hu : 0 ≤ u) (i : Fin (HP.m 
   refine mul_le_mul_of_nonneg_left (expect_le_expect fun σ _ => ?_)
     (inv_nonneg.2 (mul_nonneg (Nat.cast_nonneg _) hu))
   let S : Finset (ZMod P) := {x | retainedMask t (side P k) (copyBase P HP) ss σ x}
-  let S' : Finset (ZMod P) :=
-    {x | retainedMask t (side P k) (copyBase P HP) ((i.val : ZMod P) :: ss) σ x}
-  let A : Finset (ZMod P) := {x ∈ S | HierarchyBase.symbol HP x = i}
-  have hinj : Set.InjOn (HierarchyBase.parent (P := P) HP) (A : Set (ZMod P)) := by
-    intro x hx y hy hxy
-    exact eq_of_parent_eq hxy (((mem_filter.1 (mem_coe.1 hx)).2).trans
-      ((mem_filter.1 (mem_coe.1 hy)).2).symm)
-  have himg : A.image (HierarchyBase.parent HP) ⊆ S' := by
-    intro y hy
-    obtain ⟨x, hx, rfl⟩ := mem_image.1 hy
-    obtain ⟨hx₁, hx₂⟩ := mem_filter.1 hx
-    have := (retainedMask_parent (HP := HP) t k ss σ x).2 (mem_filter.1 hx₁).2
-    rw [hx₂] at this
-    exact mem_filter.2 ⟨mem_univ _, this⟩
-  have hstep : ∑ x ∈ A, |f σ (HierarchyBase.parent HP x)| ^ 4 =
-      ∑ y ∈ A.image (HierarchyBase.parent HP), |f σ y| ^ 4 :=
-    (sum_image (f := fun y => |f σ y| ^ 4) hinj).symm
   calc ∑ x ∈ S, |g σ x| ^ 4 ≤ ∑ x ∈ S, if HierarchyBase.symbol HP x = i then
         |f σ (HierarchyBase.parent HP x)| ^ 4 else 0 := sum_le_sum fun x _ => by
         refine (pow_le_pow_left₀ (abs_nonneg _) (hg σ x) 4).trans (le_of_eq ?_)
         split_ifs <;> simp
-    _ = ∑ x ∈ A, |f σ (HierarchyBase.parent HP x)| ^ 4 := (sum_filter _ _).symm
-    _ = _ := hstep
-    _ ≤ ∑ y ∈ S', |f σ y| ^ 4 :=
-        sum_le_sum_of_subset_of_nonneg himg fun _ _ _ => by positivity
+    _ = _ := (sum_filter _ _).symm
+    _ ≤ _ := sum_parent_le i t k ss σ _ fun _ => by positivity
 
 omit [Fact P.Prime] in
 /-- The weight of a copy is Lipschitz in the maximum of the detectors. -/
