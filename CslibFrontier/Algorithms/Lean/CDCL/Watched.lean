@@ -187,7 +187,8 @@ first unassigned variable of the database); phase saving for its polarity (MiniS
 after `restartFirst * luby restartInc i` more conflicts (MiniSat's `luby_restart`), or
 `restartFirst * restartInc ^ i` without `luby`; the minimization of learned clauses (MiniSat's
 `ccmin_mode`: `0` none, `1` basic, `2` recursive); and the reduction of the learned clauses
-(MiniSat's `reduceDB`; otherwise they are kept). None affects correctness. -/
+(after MiniSat's `reduceDB`, see `WExec.reduceIds`; otherwise they are kept). None affects
+correctness. -/
 structure Options where
   /-- Choose decision variables by VSIDS. -/
   vsids : Bool := true
@@ -2352,11 +2353,13 @@ theorem mem_chooseIds {n : ℕ} {locked cand : List ℕ} {i : ℕ} :
 theorem nodup_chooseIds (n : ℕ) (locked cand : List ℕ) : (chooseIds n locked cand).Nodup :=
   LRATLog.nodup_dedupIds _
 
-/-- **The learned clauses to forget**: binary learned clauses (`≤ 2`), the clauses of `φ`, the
-reasons of the trail (MiniSat's *locked* clauses) and the short clauses are always kept; ternary
-learned clauses (`= 3`) sort above longer ones and are exempt from the upper-half
-`< inc / learnts.length` purge; and longer learned clauses sort by size-weighted activity
-(`(act >>> 10) / size`). -/
+/-- **The learned clauses to forget**, refining MiniSat's `reduceDB`: binary learned clauses
+(`≤ 2`), the clauses of `φ`, the reasons of the trail (MiniSat's *locked* clauses) and the short
+clauses are always kept. Learned clauses in the store are sorted into three tiers — clauses of four
+or more literals, then ternary clauses (`= 3`), then binary clauses (`≤ 2`) — and within each tier
+by increasing size-weighted activity (`(act >>> 10) / size`). Of the lower half, clauses of more
+than two literals are forgotten, together with any clause in the upper half of four or more
+literals whose activity is below `inc / learnts.length`. -/
 @[expose] def WExec.reduceIds (S : WExec φ) : List ℕ :=
   let act := S.red.act
   -- computed once, not in each test
@@ -2560,8 +2563,9 @@ theorem WExec.Inv.reduce {S : WExec φ} (hS : S.Inv) (hq : S.queue = [])
       omega) fun r hr hi => (WExec.mem_reduceIds hi).2.1 hr)
     exact ⟨h₁.withBookkeeping _ _ _, h₂, h₃⟩
 
-/-- **MiniSat's `reduceDB`, when due**: if reduction is on and the learned clauses in the store
-exceed the assigned variables by the limit, reduce. -/
+/-- **Reducing the learned clauses, when due**: if reduction is on and the learned clauses in the
+store exceed the assigned variables by the limit (MiniSat's `reduceDB` trigger), reduce using
+`WExec.reduce`. -/
 @[expose] def WExec.maybeReduce (S : WExec φ) : WExec φ :=
   if S.opts.reduce && S.red.max ≤ 1000 * S.red.learnts &&
       S.red.max + 1000 * S.exec.tr.size ≤ 1000 * S.red.learnts then S.reduce
