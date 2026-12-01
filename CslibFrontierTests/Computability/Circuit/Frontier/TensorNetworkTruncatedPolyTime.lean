@@ -30,7 +30,7 @@ def constEntry (t : List ℕ) (_ : List Bool) : List ℕ := t
 /-- The entry certificate of constant descriptors. -/
 noncomputable def constCert :
     NativeCertificate (fun q : List ℕ × List Bool => constEntry q.1 q.2)
-      (encPair (encList encNat) encBits) (encList encNat) :=
+      (encProd (encList encNat) encBits) (encList encNat) :=
   NativeCertificate.ofPolyTime (ComputableInPolyTime.fst _ _)
 
 /-- **A native machine for the truncated contraction** of constant-entry networks, on every

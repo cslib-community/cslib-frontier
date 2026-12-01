@@ -46,14 +46,14 @@ private theorem rotateLoops_eq (n : ℕ) (v : Fin n) (d : Unit) :
 
 private theorem polytime_rotateLoops :
     ComputableInPolyTime rotateLoops
-      (encPair encUnary (encPair encUnary (encFinEnum Unit)))
-      (encPair encUnary (encFinEnum Unit)) := by
+      (encProd encUnary (encProd encUnary (encFinEnum Unit)))
+      (encProd encUnary (encFinEnum Unit)) := by
   unfold rotateLoops
   fun_prop
 
 private theorem polytime_unitEval : ComputableInPolyTime
     (fun p : Bool × (Unit × Unit) => unitEval p.1 p.2.1 p.2.2)
-      (encPair encBool (encPair (encFinEnum Unit) (encFinEnum Unit))) encBool := by
+      (encProd encBool (encProd (encFinEnum Unit) (encFinEnum Unit))) encBool := by
   unfold unitEval
   fun_prop
 
@@ -74,11 +74,13 @@ example : ((⟨0, [⟨4, 7, false⟩]⟩ : Graph Bool).amplify
 example (g : Graph Bool) :
     (g.amplify unitEval false rotateLoops 1 2).edges.length =
       131941395333120 * g.edges.length := by
-  rw [Graph.length_edges_amplify]
-  simp only [Graph.PowerLabel, Fintype.card_prod, Fintype.card_fun, Fintype.card_fin,
-    ConstraintGraph.PreprocessLabel, Fintype.card_sum, Fintype.card_unique, Fintype.card_bool,
-    Graph.PowerAlphabet]
-  ring
+  have hfactor : Graph.amplifyEdgeFactor Unit Unit 1 2 = 131941395333120 := by
+    have hbool : Nat.card Bool = 2 := Fintype.card_eq_nat_card.symm.trans Fintype.card_bool
+    simp only [Graph.amplifyEdgeFactor, Graph.PowerLabel, Nat.card_prod, Nat.card_fun,
+      Nat.card_fin, ConstraintGraph.PreprocessLabel, Nat.card_sum, Nat.card_unique, hbool,
+      Graph.PowerAlphabet]
+    norm_num
+  rw [Graph.length_edges_amplify, hfactor]
 
 section Arbitrary
 
@@ -89,9 +91,9 @@ variable {C α D Input : Type} [FinEnum α] [FinEnum D]
   (rotate : ℕ × (ℕ × D) → ℕ × D) (fallback : C) (T q : ℕ) [NeZero q]
   (hg : ComputableInPolyTime graph input (Graph.encoding enc))
   (hr : ComputableInPolyTime rotate
-    (encPair encUnary (encPair encUnary labels)) (encPair encUnary labels))
+    (encProd encUnary (encProd encUnary labels)) (encProd encUnary labels))
   (he : ComputableInPolyTime (fun p : C × (α × α) => eval p.1 p.2.1 p.2.2)
-    (encPair enc (encPair alphabet alphabet)) encBool)
+    (encProd enc (encProd alphabet alphabet)) encBool)
 
 example : ComputableInPolyTime
     (fun x => (graph x).amplify eval fallback rotate T q)

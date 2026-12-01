@@ -24,10 +24,10 @@ abbrev State := Bool × List Bool
 abbrev Later := Bool × List Bool
 abbrev Output := Bool × Phased.Observation × Option (List (Bool × Bool))
 
-def stateEncoding : State ↪ List Bool := encPair encBool encBits
+def stateEncoding : State ↪ List Bool := encProd encBool encBits
 noncomputable def outputEncoding : Output ↪ List Bool :=
-  encPair encBool (encPair (encFinite Phased.Observation)
-    (encOption (encList (encPair encBool encBool))))
+  encProd encBool (encProd (encFinite Phased.Observation)
+    (encOption (encList (encProd encBool encBool))))
 
 -- The fresh private coin picks the duplicated slot; the previous selected answer picks parity.
 noncomputable def choose (_ : ℕ) (st : State) : ProbComp (Fin 4 × State) := do
@@ -46,14 +46,14 @@ noncomputable def finish (_ : List (Fin 4 × Bool)) (_ : State) (later : Later)
   let privateCoin ← ProbComp.uniform Bool
   return (privateCoin ^^ later.1, observed, pairs)
 
-theorem choose_isPPT : IsPPTOn (encPair encUnary stateEncoding)
-    (encPair (encFinEnum (Fin 4)) stateEncoding) (fun p => choose p.1 p.2) := by
+theorem choose_isPPT : IsPPTOn (encProd encUnary stateEncoding)
+    (encProd (encFinEnum (Fin 4)) stateEncoding) (fun p => choose p.1 p.2) := by
   have hindex : ComputableInPolyTime boolPairToFin4
-      (encPair encBool encBool) (encFinEnum (Fin 4)) := .of_finite _
+      (encProd encBool encBool) (encFinEnum (Fin 4)) := .of_finite _
   unfold choose stateEncoding
   ppt
 
-theorem receive_isPPT : IsPPTOn (encPair stateEncoding encBool) stateEncoding
+theorem receive_isPPT : IsPPTOn (encProd stateEncoding encBool) stateEncoding
     (fun p => receive p.1 p.2) := by
   unfold receive stateEncoding
   ppt
@@ -76,10 +76,10 @@ theorem receive_growth (st : State) (answer : Bool) (next : State)
 
 -- One machine works for every unary round count and every honestly encoded auxiliary state.
 theorem simulator_isPPT :
-    IsPPTOn (encPair encBool (encPair encUnary stateEncoding))
-      (encPair (encFinite Phased.Observation) (encPair (encFinite Phased.Observation)
-        (encPair (encList (encPair (encFinEnum (Fin 4)) encBool))
-          (encPair stateEncoding (encPair stateEncoding outputEncoding)))))
+    IsPPTOn (encProd encBool (encProd encUnary stateEncoding))
+      (encProd (encFinite Phased.Observation) (encProd (encFinite Phased.Observation)
+        (encProd (encList (encProd (encFinEnum (Fin 4)) encBool))
+          (encProd stateEncoding (encProd stateEncoding outputEncoding)))))
       (fun p => receiverClosedProgram choose receive p.1 p.2.1 p.2.2 plan finish) := by
   apply receiverClosedProgram_isPPT stateEncoding stateEncoding outputEncoding choose receive
     plan finish choose_isPPT receive_isPPT
@@ -144,7 +144,7 @@ theorem selected_answer (j : Fin 4) (b : Bool) :
 -- Each doubling call is strict PPT, but repeated calls may make exponentially large states.
 def doubling (bits : List Bool) (_ : Bool) : ProbComp (List Bool) := pure (bits ++ bits)
 
-theorem doubling_isPPT : IsPPTOn (encPair encBits encBool) encBits
+theorem doubling_isPPT : IsPPTOn (encProd encBits encBool) encBits
     (fun p => doubling p.1 p.2) := by
   unfold doubling
   ppt

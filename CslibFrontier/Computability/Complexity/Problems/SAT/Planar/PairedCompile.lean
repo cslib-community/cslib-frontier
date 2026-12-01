@@ -27,6 +27,8 @@ belong to their cell's implication ring and introduce no independent choices.
 
 ## Main definitions
 
+* `Cslib.Complexity.SAT.ParsimoniousPlanar.PlacedClause`, `.PlacedLiteral`: clause and literal
+  records pairing formula data with geometric positions and incidence routes.
 * `Cslib.Complexity.SAT.ParsimoniousPlanar.placedClauses`: actual clauses and geometric data;
   `mem_placedClauses` splits membership into the four kinds of record, and
   `exists_occurrence_of_mem_originalClauses` traces each literal and route of an original
@@ -48,8 +50,26 @@ open Cslib.Logic.PL Cslib.Logic.PL.CNF Orthogonal
 /-- An ordinary ring port or a local crossover variable, together with its unit-cell index. -/
 abbrev Variable := Point × ((Fin 4 × Fin 2) ⊕ PairedCrossover.Variable)
 
-/-- A clause, its position, and one incidence route per literal, in literal order. -/
-abbrev PlacedClause := Clause Variable × Point × List Route
+/-- A clause, its vertex position, and one incidence route per literal in literal order. -/
+@[ext]
+structure PlacedClause where
+  /-- The clause in structured output variables. -/
+  clause : Clause Variable
+  /-- Grid position of the clause vertex. -/
+  position : Point
+  /-- Clause-to-variable incidence routes, in literal order. -/
+  routes : List Route
+  deriving DecidableEq, Repr
+
+/-- A placed literal of an original clause: the literal and its incidence route from the
+clause center. -/
+@[ext]
+structure PlacedLiteral where
+  /-- The literal in structured output variables. -/
+  lit : Literal Variable
+  /-- Orthogonal incidence route from the clause center to the literal's variable. -/
+  route : Route
+  deriving DecidableEq, Repr
 
 /-- Reuse the already-certified canonical unit paths. -/
 abbrev paths := PlanarCompile.paths
@@ -98,45 +118,46 @@ def link (sites : List Point) (p q : Point) (lane : Fin 2) : PlacedClause :=
   let b := signal sites q p lane
   let ra := access sites p q lane
   let rb := access sites q p lane
-  (if lane = 0 then [(a, false), (b, true)] else [(b, false), (a, true)],
-    boundary p (side p q) lane, if lane = 0 then [ra, rb] else [rb, ra])
+  ⟨if lane = 0 then [(a, false), (b, true)] else [(b, false), (a, true)],
+    boundary p (side p q) lane, if lane = 0 then [ra, rb] else [rb, ra]⟩
 
 /-- Two implication clauses per gap, excluding the final step into the original clause. -/
 def links (sites : List Point) (r : Route) : List PlacedClause :=
   r.dropLast.consecutivePairs.flatMap fun e => [link sites e.1 e.2 0, link sites e.1 e.2 1]
 
 /-- Final literal and its incidence route from the original clause center. -/
-def lastLiteral (sites : List Point) (r : Route) (positive : Bool) : Literal Variable × Route :=
+def lastLiteral (sites : List Point) (r : Route) (positive : Bool) : PlacedLiteral :=
   let p := r.getD (r.length - 2) (0, 0)
   let q := r.getLastD (0, 0)
   let s := side q p
   let lane := PairedPorts.spokeLane s
-  ((signal sites p q lane, positive),
+  ⟨(signal sites p q lane, positive),
     [center q, cellOrigin 120 q + PairedPorts.spokeElbow s, boundary q s lane,
-      variablePosition (signal sites p q lane)])
+      variablePosition (signal sites p q lane)]⟩
 
 /-- Original clauses keep their order, arity and literal signs. -/
 def originalClauses (φ : CNF ℕ) (sites : List Point) : List PlacedClause :=
   φ.zipIdx.map fun (c, i) =>
     let ls := c.zipIdx.map fun (l, j) =>
       lastLiteral sites (occurrencePath φ ⟨i, j, l⟩) l.2
-    (ls.map Prod.fst, center (Layout.center (φ.distinctVars.length + i)), ls.map Prod.snd)
+    ⟨ls.map PlacedLiteral.lit, center (Layout.center (φ.distinctVars.length + i)),
+      ls.map PlacedLiteral.route⟩
 
 /-- The ordinary fixed implication ring in an occupied cell. -/
 def ordinaryClauses (p : Point) : List PlacedClause :=
   OrdinaryRing.formula.zipIdx.map fun (c, i) =>
-    (c.relabel (fun v => (p, .inl v)),
+    ⟨c.relabel (fun v => (p, .inl v)),
       cellOrigin 120 p + OrdinaryRing.clausePositions.getD i (0, 0),
-      (OrdinaryRing.incidenceRoutes.filter fun e => e.1 == i).map fun e =>
-        translate (cellOrigin 120 p) e.2.2)
+      (OrdinaryRing.incidenceRoutes.filter fun e => e.clause == i).map fun e =>
+        translate (cellOrigin 120 p) e.route⟩
 
 /-- The paired-port crossover in a selected crossing cell. -/
 def crossingClauses (p : Point) : List PlacedClause :=
   PairedCrossover.formula.zipIdx.map fun (c, i) =>
-    (c.relabel (fun v => (p, .inr v)),
+    ⟨c.relabel (fun v => (p, .inr v)),
       cellOrigin 120 p + PairedCrossover.clausePositions.getD i (0, 0),
-      (PairedCrossover.incidenceRoutes.filter fun e => e.1 == i).map fun e =>
-        translate (cellOrigin 120 p) e.2.2)
+      (PairedCrossover.incidenceRoutes.filter fun e => e.clause == i).map fun e =>
+        translate (cellOrigin 120 p) e.route⟩
 
 /-- The actual finite output, with no clauses for unoccupied ordinary cells. -/
 def placedClauses (φ : CNF ℕ) : List PlacedClause :=
@@ -146,17 +167,18 @@ def placedClauses (φ : CNF ℕ) : List PlacedClause :=
       (Cslib.Logic.PL.occurrences φ).flatMap fun o => links sites (occurrencePath φ o)
 
 /-- Output formula with structured variable names. -/
-def rawFormula (φ : CNF ℕ) : CNF Variable := (placedClauses φ).map Prod.fst
+def rawFormula (φ : CNF ℕ) : CNF Variable := (placedClauses φ).map PlacedClause.clause
 
 /-- Compact natural-number labels for the actual formula. -/
 def formula (φ : CNF ℕ) : CNF ℕ := (rawFormula φ).compact
 
 /-- Positions ordered by the final formula's distinct variables, then its clauses. -/
 def positions (φ : CNF ℕ) : List Point :=
-  (rawFormula φ).distinctVars.map variablePosition ++ (placedClauses φ).map fun c => c.2.1
+  (rawFormula φ).distinctVars.map variablePosition ++
+    (placedClauses φ).map PlacedClause.position
 
 /-- Incidence routes ordered by clauses and by literal positions. -/
-def routes (φ : CNF ℕ) : List Route := (placedClauses φ).flatMap fun c => c.2.2
+def routes (φ : CNF ℕ) : List Route := (placedClauses φ).flatMap PlacedClause.routes
 
 /-- The seam clauses of a route are the two lane clauses of each step before the final one. -/
 theorem mem_links {sites : List Point} {r : Route} {pc : PlacedClause} :
@@ -174,19 +196,16 @@ theorem mem_placedClauses {φ : CNF ℕ} {pc : PlacedClause} :
         pc = link (crossingSites φ) e.1 e.2 0 ∨ pc = link (crossingSites φ) e.1 e.2 1 := by
   simp only [placedClauses, List.mem_append, List.mem_flatMap, mem_links, or_assoc]
 
-/-- Each literal and each route of an original clause record `(c, p, rs)` is the final literal
+/-- Each literal and each route of an original clause record `pc` is the final literal
 or final incidence of one occurrence `⟨i, j, x⟩` of the source formula, carrying the sign of its
 source literal `x`. -/
 theorem exists_occurrence_of_mem_originalClauses {φ : CNF ℕ} {sites : List Point}
-    {c : Clause Variable} {p : Point} {rs : List Route}
-    (hpc : (c, p, rs) ∈ originalClauses φ sites) :
-    (∀ l ∈ c, ∃ i j x, ⟨i, j, x⟩ ∈ Cslib.Logic.PL.occurrences φ ∧
-      (lastLiteral sites (occurrencePath φ ⟨i, j, x⟩) x.2).1 = l) ∧
-    ∀ r ∈ rs, ∃ i j x, ⟨i, j, x⟩ ∈ Cslib.Logic.PL.occurrences φ ∧
-      (lastLiteral sites (occurrencePath φ ⟨i, j, x⟩) x.2).2 = r := by
-  obtain ⟨⟨d, i⟩, hdi, heq⟩ := List.mem_map.mp hpc
-  simp only [Prod.mk.injEq] at heq
-  obtain ⟨rfl, -, rfl⟩ := heq
+    {pc : PlacedClause} (hpc : pc ∈ originalClauses φ sites) :
+    (∀ l ∈ pc.clause, ∃ i j x, ⟨i, j, x⟩ ∈ Cslib.Logic.PL.occurrences φ ∧
+      (lastLiteral sites (occurrencePath φ ⟨i, j, x⟩) x.2).lit = l) ∧
+    ∀ r ∈ pc.routes, ∃ i j x, ⟨i, j, x⟩ ∈ Cslib.Logic.PL.occurrences φ ∧
+      (lastLiteral sites (occurrencePath φ ⟨i, j, x⟩) x.2).route = r := by
+  obtain ⟨⟨d, i⟩, hdi, rfl⟩ := List.mem_map.mp hpc
   constructor <;> intro y hy <;> obtain ⟨lr, hlr, rfl⟩ := List.mem_map.mp hy <;>
     obtain ⟨⟨x, j⟩, hxj, rfl⟩ := List.mem_map.mp hlr <;>
     exact ⟨i, j, x, mk_mem_occurrences_of_mem_zipIdx hdi hxj, rfl⟩

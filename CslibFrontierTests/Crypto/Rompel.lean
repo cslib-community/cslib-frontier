@@ -233,7 +233,7 @@ theorem isPPT_zeroFlipFinder (G : ShrinkingCollisionGrid) : (zeroFlipFinder G).I
     exact (((ComputableInPolyTime.bitsReplicate false).comp hlen).prod
       (ComputableInPolyTime.const [])).isPPTOn
   find := by
-    have hp := ComputableInPolyTime.fst encUnary (encPair encBits encBits)
+    have hp := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
     have hlen := ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const 2)
       ((computableInPolyTime_rompelBlockLen G).comp hp)
     exact (ComputableInPolyTime.bitsAppend (ComputableInPolyTime.const [true])
@@ -301,29 +301,29 @@ theorem not_exists_eufCMA_of_forall_not_oneWay (hno : ∀ f, ¬ OneWay f)
 /-- Wrap any `SignatureScheme` `S` into a `WordSignatureScheme` that tags `n` into `pk`, delegates
 `n`-bit verification to `S.verify`, and accepts every signature on messages of length `≠ n`. -/
 noncomputable def leakNonNScheme (S : SignatureScheme) : WordSignatureScheme where
-  keyGen n := (fun keys => (encPair encUnary encBits (n, keys.1), keys.2)) <$> S.keyGen n
+  keyGen n := (fun keys => (encProd encUnary encBits (n, keys.1), keys.2)) <$> S.keyGen n
   sign := S.sign
   verify pk msg sig :=
     let parsed := TCRSignature.keyDecoder.decode pk
     if msg.length == parsed.1 then S.verify parsed.2 msg sig else true
   keyGen_ppt := by
     let KIn := ℕ × (List Bool × List Bool)
-    let encKIn : KIn ↪ List Bool := encPair encUnary (encPair encBits encBits)
+    let encKIn : KIn ↪ List Bool := encProd encUnary (encProd encBits encBits)
     have hpost : ComputableInPolyTime
-        (fun q : KIn => (encPair encUnary encBits (q.1, q.2.1), q.2.2))
-        encKIn (encPair encBits encBits) := by
-      have henc : ComputableInPolyTime (encPair encUnary encBits)
-          (encPair encUnary encBits) encBits := .of_eq fun _ => rfl
-      have hqN := ComputableInPolyTime.fst encUnary (encPair encBits encBits)
-      have hqKeys := ComputableInPolyTime.snd encUnary (encPair encBits encBits)
+        (fun q : KIn => (encProd encUnary encBits (q.1, q.2.1), q.2.2))
+        encKIn (encProd encBits encBits) := by
+      have henc : ComputableInPolyTime (encProd encUnary encBits)
+          (encProd encUnary encBits) encBits := .of_eq fun _ => rfl
+      have hqN := ComputableInPolyTime.fst encUnary (encProd encBits encBits)
+      have hqKeys := ComputableInPolyTime.snd encUnary (encProd encBits encBits)
       have hfst := (hqN.prod hqKeys.fst').trans henc
       exact (hfst.prod hqKeys.snd').of_enc_eq fun _ => rfl
     exact S.keyGen_ppt.map_with (f := fun n (keys : List Bool × List Bool) =>
-      (encPair encUnary encBits (n, keys.1), keys.2)) hpost
+      (encProd encUnary encBits (n, keys.1), keys.2)) hpost
   sign_ppt := S.sign_ppt
   verify_polyTime := by
     let VIn := List Bool × List Bool × List Bool
-    let encVIn : VIn ↪ List Bool := encPair encBits (encPair encBits encBits)
+    let encVIn : VIn ↪ List Bool := encProd encBits (encProd encBits encBits)
     have hpk : ComputableInPolyTime (fun q : VIn => q.1) encVIn encBits :=
       ComputableInPolyTime.fst _ _
     have hmsg : ComputableInPolyTime (fun q : VIn => q.2.1) encVIn encBits :=
@@ -332,7 +332,7 @@ noncomputable def leakNonNScheme (S : SignatureScheme) : WordSignatureScheme whe
       (ComputableInPolyTime.snd _ _).snd'
     have hparsed := hpk.trans TCRSignature.keyDecoder.computableInPolyTime
     have hmsgLen := ComputableInPolyTime.length_bits.comp hmsg
-    have hcond := ComputableInPolyTime.unary_beq' hmsgLen hparsed.fst'
+    have hcond := ComputableInPolyTime.unary_beq hmsgLen hparsed.fst'
     have hyes := S.verify_polyTime.comp (hparsed.snd'.prod (hmsg.prod hsig))
     have hno : ComputableInPolyTime (fun _ : VIn => true) encVIn encBool := .const true
     exact (hcond.ite hyes hno).of_enc_eq fun _ => rfl
@@ -352,7 +352,7 @@ signature `[]`. -/
 def longMsgForger : Forger :=
   fun n _ => pure (List.replicate (n + 1) false, [])
 
-theorem isOraclePPT_longMsgForger : IsOraclePPT (encPair encBits encBits) longMsgForger := by
+theorem isOraclePPT_longMsgForger : IsOraclePPT (encProd encBits encBits) longMsgForger := by
   apply IsOraclePPTOn.isOraclePPT
   have hn1 := (ComputableInPolyTime.fst encUnary encBits).unary_add' (.const 1)
   have hmsg := hn1.trans (ComputableInPolyTime.bitsReplicate false)
@@ -401,14 +401,14 @@ theorem eufCMA_toSignatureScheme_leakNonNScheme {S : SignatureScheme} (hS : S.EU
     (leakNonNScheme S).toSignatureScheme.EUFCMA := by
   apply SignatureScheme.EUFCMA.of_negligible
   intro adversary hadversary
-  let wrapped : Forger := fun n pk => adversary n (encPair encUnary encBits (n, pk))
-  have hwrapped : IsOraclePPT (encPair encBits encBits) wrapped := by
+  let wrapped : Forger := fun n pk => adversary n (encProd encUnary encBits (n, pk))
+  have hwrapped : IsOraclePPT (encProd encBits encBits) wrapped := by
     apply IsOraclePPTOn.isOraclePPT
-    have henc : ComputableInPolyTime (encPair encUnary encBits)
-        (encPair encUnary encBits) encBits := .of_eq fun _ => rfl
+    have henc : ComputableInPolyTime (encProd encUnary encBits)
+        (encProd encUnary encBits) encBits := .of_eq fun _ => rfl
     have hprep : ComputableInPolyTime
-        (fun p : ℕ × List Bool => (p.1, encPair encUnary encBits (p.1, p.2)))
-        (encPair encUnary encBits) (encPair encUnary encBits) :=
+        (fun p : ℕ × List Bool => (p.1, encProd encUnary encBits (p.1, p.2)))
+        (encProd encUnary encBits) (encProd encUnary encBits) :=
       (ComputableInPolyTime.fst _ _).prod henc
     exact hadversary.on.preprocess hprep
   have heq : ∀ n,
@@ -445,14 +445,14 @@ noncomputable def testFixedSig : SignatureScheme where
       (ComputableInPolyTime.bitsReplicate false)).of_enc_eq fun _ => rfl).isPPTOn
   sign_ppt := (ComputableInPolyTime.snd encBits encBits).isPPTOn
   verify_polyTime := by
-    let encRest := encPair encBits encBits
+    let encRest := encProd encBits encBits
     have hpkLen :=
       (ComputableInPolyTime.fst encBits encRest).trans ComputableInPolyTime.length_bits
     have hrest := ComputableInPolyTime.snd encBits encRest
     have hmsgLen := hrest.fst'.trans ComputableInPolyTime.length_bits
     have hsigLen := hrest.snd'.trans ComputableInPolyTime.length_bits
-    exact ((ComputableInPolyTime.unary_beq' hpkLen hmsgLen).bool_and'
-      (ComputableInPolyTime.unary_beq' hsigLen hmsgLen)).of_enc_eq fun _ => rfl
+    exact ((ComputableInPolyTime.unary_beq hpkLen hmsgLen).bool_and'
+      (ComputableInPolyTime.unary_beq hsigLen hmsgLen)).of_enc_eq fun _ => rfl
   verify_sign n keys hkeys msg hmsg sig hsig := by
     simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hkeys hsig
     subst hkeys
@@ -460,12 +460,12 @@ noncomputable def testFixedSig : SignatureScheme where
     simp [hmsg]
 
 def sampleWordPk : List Bool :=
-  encPair encUnary encBits
+  encProd encUnary encBits
     (2, List.replicate (TCRSignature.otsParam zeroKeyedHashFamily 2) false)
 
 def sampleWordSig : List Bool :=
   let m := TCRSignature.otsMsg zeroKeyedHashFamily 2 [true, false] [false, false, false]
-  encPair encBits encBits ([true, false], m)
+  encProd encBits encBits ([true, false], m)
 
 -- `TCRSignature.wordScheme` verifies 0-bit, 1-bit, and 5-bit messages at `n = 2`, and rejects
 -- malformed hash-key lengths:
@@ -477,7 +477,7 @@ example :
     (TCRSignature.wordScheme testFixedSig zeroKeyedHashFamily).verify sampleWordPk
       [true, false, true, true, false] sampleWordSig = true ∧
     (TCRSignature.wordScheme testFixedSig zeroKeyedHashFamily).verify sampleWordPk [true]
-      (encPair encBits encBits
+      (encProd encBits encBits
         ([true],
           TCRSignature.otsMsg zeroKeyedHashFamily 2 [true, false] [false, false, false])) =
       false := by
@@ -509,9 +509,9 @@ def adaptiveTwoQueryMachine : MultiTapePTM 0 Bool AdaptiveQueryState Unit where
 
 -- Step-by-step adaptive multi-query check:
 -- 1. After step 0, `queryOf` extracts the first query `some [true]`.
--- 2. When step 1 replies with `(k₁ = [], ots₁ = [])` (`encPair` starts with `false`), step 3's
+-- 2. When step 1 replies with `(k₁ = [], ots₁ = [])` (`encProd` starts with `false`), step 3's
 --    `queryOf` extracts `some [false]`.
--- 3. When step 1 replies with `(k₁ = [true], ots₁ = [])` (`encPair` starts with `true`), step 3's
+-- 3. When step 1 replies with `(k₁ = [true], ots₁ = [])` (`encProd` starts with `true`), step 3's
 --    `queryOf` extracts `some [true]`.
 example :
     TCRSignature.queryOf adaptiveTwoQueryMachine

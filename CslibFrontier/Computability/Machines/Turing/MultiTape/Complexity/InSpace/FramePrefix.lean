@@ -17,7 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceL
 /-!
 # Native extraction of an encoded framed header
 
-A layout equality `encIn x = frame (encOut (f x)) ++ suffix x` identifies the first framed
+A layout equality `encIn x = delimit (encOut (f x)) ++ suffix x` identifies the first framed
 field of an input. `ComputableInTimeAndSpace.framedPrefix` realizes that field projection using
 the existing zero-work-tape frame transducer. Its time bound is twice the complete input length
 plus three, and its workspace is zero. The suffix can be arbitrarily long.
@@ -39,7 +39,7 @@ open ComputableInSpace
 work tapes. The layout premise leaves the remainder of the input unrestricted. -/
 theorem ComputableInTimeAndSpace.framedPrefix {α β : Type*} (f : α → β)
     (encIn : α ↪ List Bool) (encOut : β ↪ List Bool) (suffix : α → List Bool)
-    (layout : ∀ x, encIn x = frame (encOut (f x)) ++ suffix x) :
+    (layout : ∀ x, encIn x = delimit (encOut (f x)) ++ suffix x) :
     ComputableInTimeAndSpace f encIn encOut
       (fun x => 2 * (encIn x).length + 3) (fun _ => 0) := by
   let tr := Internal.FrameMachines.readFrameT true
@@ -53,7 +53,7 @@ theorem ComputableInTimeAndSpace.framedPrefix {α β : Type*} (f : α → β)
 independently of the length of the untouched suffix. -/
 theorem ComputableInSpace.framedPrefix {α β : Type*} (f : α → β)
     (encIn : α ↪ List Bool) (encOut : β ↪ List Bool) (suffix : α → List Bool)
-    (layout : ∀ x, encIn x = frame (encOut (f x)) ++ suffix x) :
+    (layout : ∀ x, encIn x = delimit (encOut (f x)) ++ suffix x) :
     ComputableInSpace f encIn encOut (fun x => (encOut (f x)).length) := by
   exact ComputableInSpace.of_inO (ComputableInO.of_bounds (T := fun x => (encIn x).length)
     (ComputableInTimeAndSpace.framedPrefix f encIn encOut suffix layout) 3
@@ -64,7 +64,7 @@ For a framed prefix, this gives the binary offset of the original payload. -/
 theorem ComputableInSpace.frameLength {α β : Type*} {f : α → β} {encIn : α ↪ List Bool}
     {encHeader : β ↪ List Bool} {budget : α → ℕ}
     (h : ComputableInSpace f encIn encHeader budget) :
-    ComputableInSpace (fun x => (frame (encHeader (f x))).length) encIn encNat budget := by
+    ComputableInSpace (fun x => (delimit (encHeader (f x))).length) encIn encNat budget := by
   have hword : ComputableInSpace (fun x => encHeader (f x)) encIn encBits budget :=
     h.of_enc_eq fun _ => (encBits_apply _).symm
   have hlength : ComputableInSpace List.length encBits encNat
@@ -75,6 +75,6 @@ theorem ComputableInSpace.frameLength {α β : Type*} {f : α → β} {encIn : �
       (fun n => (encNat n).length) := of_inO (ComputableInO.of_eq fun _ => rfl)
   have hoffset := budget_natSucc (budget_natAdd hid hid)
   exact (budget_comp_linear hoffset hlen).of_enc_eq fun _ => by
-    simp only [length_frame, two_mul]
+    simp only [length_delimit, two_mul]
 
 end Turing.MultiTapeTM

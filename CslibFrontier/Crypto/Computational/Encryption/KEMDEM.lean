@@ -13,21 +13,30 @@ public import CslibFrontier.Crypto.Computational.Encryption.Scheme
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
-# KEM–DEM hybrid encryption
+# KEM–DEM hybrid encryption: concrete finite-type scheme and reduction steps
 
 A key encapsulation mechanism `E : KEM PK SK CT K` and a symmetric cipher `D : Cipher K M C` on
 its keys combine into the public-key encryption scheme `E.hybrid D : PKE PK SK M (CT × C)`
-([BonehShoup2023], Exercise 11.9(a)): encryption encapsulates a key and encrypts the message under
-it with `D`, and decryption decapsulates the key and decrypts. `KEM.hybrid_correct` states that
-the hybrid is correct when both components are.
+(finite-type model of [BonehShoup2023], Exercise 11.9(a)): encryption encapsulates a key and
+encrypts the message under it with `D`, and decryption decapsulates the key and decrypts.
+`KEM.hybrid_correct` states that the typed hybrid is correct when both components are.
 
-Chosen-plaintext security of the hybrid reduces to security of the KEM and one-time security of
-the cipher. These are the concrete bounds for a corrected form of Exercise 11.9(b): the KEM
-experiment `KEM.cpaExperiment` gives the distinguisher the public key, which the exercise's printed
-KEM game does not, and under the printed game part (b) is false (`Encryption.KEMINDCPA` gives a
-counterexample). Fix a sampler `sampleKey` for the random KEM key, which is also the
-key distribution of the one-time cipher experiment. For every two-stage adversary `A` against the
-hybrid and every admissibility predicate on message pairs:
+This file proves the concrete finite-instance reduction steps toward the corrected form of
+[BonehShoup2023], Exercise 11.9(b), not the asymptotic theorem: the reductions
+`hybridDistinguisher`, `hybridHiddenBitDistinguisher`, and `hybridCipherAdversary` are typed
+`ProbComp` programs with no running-time certificates here. The word-level scheme, exact decryption
+correctness (`Cslib.Crypto.Encryption.hybridDecrypt_hybridEncrypt`), certified strict-PPT
+reductions (`hybridToKEMDistinguisher`, `hybridToDEMAdversary`), and asymptotic security theorems
+`Cslib.Crypto.Encryption.KEMINDCPA.hybrid_indcpa` and
+`Cslib.Crypto.Encryption.KEMINDCPA.hybrid_indcpaOn` are in
+`CslibFrontier/Crypto/Computational/Encryption/Hybrid.lean`, which derives its concrete word-level
+bounds from `KEM.advantage_hybrid_le` and `KEM.advantage_hybrid_le_two_mul`.
+
+In these bounds, `KEM.cpaExperiment` gives the distinguisher the public key, which the exercise's
+printed KEM game does not; under the printed game part (b) is false
+(`Cslib.Crypto.Encryption.KEMINDCPA` gives a counterexample). Fix a sampler `sampleKey` for the
+random KEM key, which is also the key distribution of the one-time cipher experiment. For every
+two-stage adversary `A` against the hybrid and every admissibility predicate on message pairs:
 
 * `KEM.advantage_hybrid_le`: the hybrid advantage is at most the KEM advantages of the two
   distinguishers `hybridDistinguisher D valid A b`, one for each challenge bit `b`, plus the
@@ -52,8 +61,11 @@ encapsulation itself (`eval_cpaExperiment_hybridDistinguisher_true`).
 ## Main results
 
 * `Cslib.Crypto.KEM.hybrid_correct`: the hybrid of a correct KEM and a correct cipher is correct.
-* `Cslib.Crypto.KEM.advantage_hybrid_le`, `Cslib.Crypto.KEM.advantage_hybrid_le_two_mul`: the
-  concrete bounds for the corrected form of [BonehShoup2023], Exercise 11.9(b).
+
+## Concrete finite steps toward corrected Exercise 11.9(b)
+
+* `Cslib.Crypto.KEM.advantage_hybrid_le`, `Cslib.Crypto.KEM.advantage_hybrid_le_two_mul`: concrete
+  finite-instance reduction bounds for the corrected form of [BonehShoup2023], Exercise 11.9(b).
 
 ## References
 
@@ -164,13 +176,16 @@ theorem eval_cpaExperiment_hybridHiddenBitDistinguisher (c : Bool) :
       pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.map_bind] <;>
     pmf_swap
 
-/-- **Hybrid encryption from two per-bit KEM distinguishers**, the concrete bound for the
-corrected form of [BonehShoup2023], Exercise 11.9(b) (§11.8, pp. 460–461), in a two-distinguisher
-variant: the chosen-plaintext advantage of the hybrid is at most the KEM advantages of
+/-- Concrete finite-instance step (not the cited theorem [BonehShoup2023], Exercise 11.9(b),
+§11.8, pp. 460–461; see `CslibFrontier/Crypto/Computational/Encryption/Hybrid.lean` and
+`Cslib.Crypto.Encryption.KEMINDCPA.hybrid_indcpa` /
+`Cslib.Crypto.Encryption.KEMINDCPA.hybrid_indcpaOn` for the certified uniform strict-PPT theorems).
+Two-distinguisher concrete bound for the corrected form of Exercise 11.9(b) without running-time
+certificates: the chosen-plaintext advantage of the hybrid is at most the KEM advantages of
 `hybridDistinguisher D valid A false` and `hybridDistinguisher D valid A true` plus the one-time
 advantage of `hybridCipherAdversary E A`. `KEM.cpaExperiment` gives the distinguisher the public
-key; the exercise's printed KEM game does not, and under it part (b) is false
-(see `Encryption.KEMINDCPA`). -/
+key; the exercise's printed KEM game does not, and under it part (b) is false (see
+`Cslib.Crypto.Encryption.KEMINDCPA`). -/
 theorem advantage_hybrid_le :
     Experiment.advantage ((E.hybrid D).cpaExperiment (fun _ => valid) A false)
         ((E.hybrid D).cpaExperiment (fun _ => valid) A true) ≤
@@ -191,12 +206,15 @@ theorem advantage_hybrid_le :
     (D.oneTimeExperiment sampleKey valid (hybridCipherAdversary E A) true))]
   ac_rfl
 
-/-- **Hybrid encryption from one KEM distinguisher**, the concrete bound for the corrected form of
-[BonehShoup2023], Exercise 11.9(b) (§11.8, pp. 460–461): the chosen-plaintext advantage of the
-hybrid is at most twice the KEM advantage of `hybridHiddenBitDistinguisher D valid A` plus the
-one-time advantage of `hybridCipherAdversary E A`. `KEM.cpaExperiment` gives the distinguisher the
-public key; the exercise's printed KEM game does not, and under it part (b) is false
-(see `Encryption.KEMINDCPA`). -/
+/-- Concrete finite-instance step (not the cited theorem [BonehShoup2023], Exercise 11.9(b),
+§11.8, pp. 460–461; see `CslibFrontier/Crypto/Computational/Encryption/Hybrid.lean` and
+`Cslib.Crypto.Encryption.KEMINDCPA.hybrid_indcpa` /
+`Cslib.Crypto.Encryption.KEMINDCPA.hybrid_indcpaOn` for the certified uniform strict-PPT theorems).
+Single-distinguisher concrete bound for the corrected form of Exercise 11.9(b) without running-time
+certificates: the chosen-plaintext advantage of the hybrid is at most twice the KEM advantage of
+`hybridHiddenBitDistinguisher D valid A` plus the one-time advantage of `hybridCipherAdversary E A`.
+`KEM.cpaExperiment` gives the distinguisher the public key; the exercise's printed KEM game does
+not, and under it part (b) is false (see `Cslib.Crypto.Encryption.KEMINDCPA`). -/
 theorem advantage_hybrid_le_two_mul :
     Experiment.advantage ((E.hybrid D).cpaExperiment (fun _ => valid) A false)
         ((E.hybrid D).cpaExperiment (fun _ => valid) A true) ≤

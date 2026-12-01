@@ -67,35 +67,35 @@ variable {K : Type} {d r b H : ℕ}
 
 /-- Frames contain only their five control fields, with binary indices. -/
 @[expose] def encFrame (encK : K ↪ List Bool) : Frame K d ↪ List Bool where
-  toFun fr := encPair encNat (encPair (encIndex d)
-    (encPair encBool (encPair encK (encIndex (d + 1)))))
+  toFun fr := encProd encNat (encProd (encIndex d)
+    (encProd encBool (encProd encK (encIndex (d + 1)))))
       (fr.round, fr.child, fr.undo, fr.coeff, fr.target)
   inj' := by
     intro fr fr' h
-    have heq := (encPair encNat (encPair (encIndex d)
-      (encPair encBool (encPair encK (encIndex (d + 1)))))).injective h
+    have heq := (encProd encNat (encProd (encIndex d)
+      (encProd encBool (encProd encK (encIndex (d + 1)))))).injective h
     cases fr
     cases fr'
     simpa only [Prod.mk.injEq, Frame.mk.injEq] using heq
 
 /-- Return is empty; call stores its coefficient and binary target after a tag. -/
 @[expose] def encMode (encK : K ↪ List Bool) : Mode K d ↪ List Bool where
-  toFun mode := encOption (encPair encK (encIndex (d + 1))) (match mode with
+  toFun mode := encOption (encProd encK (encIndex (d + 1))) (match mode with
     | .call c t => some (c, t)
     | .ret => none)
   inj' := by
     intro a b h
-    have heq := (encOption (encPair encK (encIndex (d + 1)))).injective h
+    have heq := (encOption (encProd encK (encIndex (d + 1)))).injective h
     cases a <;> cases b <;> simp_all
 
 /-- The bank is global; the stack and current mode are stored beside it. -/
 @[expose] noncomputable def encCfg (encK : K ↪ List Bool) : Cfg K d r ↪ List Bool where
-  toFun q := encPair (encRegs encK) (encPair (encList (encFrame encK)) (encMode encK))
+  toFun q := encProd (encRegs encK) (encProd (encList (encFrame encK)) (encMode encK))
     (q.regs, q.stack, q.mode)
   inj' := by
     intro q q' h
-    have heq := (encPair (encRegs encK)
-      (encPair (encList (encFrame encK)) (encMode encK))).injective h
+    have heq := (encProd (encRegs encK)
+      (encProd (encList (encFrame encK)) (encMode encK))).injective h
     cases q
     cases q'
     simpa only [Prod.mk.injEq, Cfg.mk.injEq] using heq
@@ -132,10 +132,10 @@ theorem length_encFrame_le (encK : K ↪ List Bool) (fr : Frame K d) {rounds L :
   have hc := Nat.size_le_size fr.child.isLt.le
   have ht := Nat.size_le_size fr.target.isLt.le
   have hk := hK fr.coeff
-  change (encPair encNat (encPair (encIndex d)
-    (encPair encBool (encPair encK (encIndex (d + 1)))))
+  change (encProd encNat (encProd (encIndex d)
+    (encProd encBool (encProd encK (encIndex (d + 1)))))
       (fr.round, fr.child, fr.undo, fr.coeff, fr.target)).length ≤ _
-  simp only [length_encPair, length_encIndex,
+  simp only [length_encProd, length_encIndex,
     encBool_apply, List.length_singleton, encNat_apply, Nat.size_eq_bits_len]
   unfold frameBits
   omega
@@ -148,7 +148,7 @@ theorem length_encMode_le (encK : K ↪ List Bool) (mode : Mode K d) {L : ℕ}
   | call c t =>
     have hk := hK c
     have ht := Nat.size_le_size t.isLt.le
-    change (encOption (encPair encK (encIndex (d + 1))) (some (c, t))).length ≤ _
+    change (encOption (encProd encK (encIndex (d + 1))) (some (c, t))).length ≤ _
     enc_len [length_encIndex]
 
 /-- Every frame and every separator is charged; the register bank is charged only once. -/
@@ -162,8 +162,8 @@ theorem length_encCfg_le (encK : K ↪ List Bool) (q : Cfg K d r) {rounds L : �
   have hstack := length_encList_le (encFrame encK) q.stack
     (fun fr hfr => length_encFrame_le encK fr hK (hq.2 fr hfr))
   have hmul := Nat.mul_le_mul_right (2 * frameBits d rounds L + 1) hq.1
-  change (encPair (encRegs encK)
-    (encPair (encList (encFrame encK)) (encMode encK)) (q.regs, q.stack, q.mode)).length ≤ _
+  change (encProd (encRegs encK)
+    (encProd (encList (encFrame encK)) (encMode encK)) (q.regs, q.stack, q.mode)).length ≤ _
   enc_len
 
 /-- The compact representation bound holds at every clock of a root call. -/
@@ -221,10 +221,10 @@ theorem length_encCfg_packed_le (hd : 0 < d) (hb : 0 < b)
     (fun fr hfr => length_encFrame_le (encPackedField d b) fr hK (hq.2 fr hfr))
   have hmul := Nat.mul_le_mul_right
     (2 * frameBits d rounds (2 * Packed.chunkWidth d b + 2) + 1) hq.1
-  change (encPair (encRegs (encPackedField d b))
-    (encPair (encList (encFrame (encPackedField d b))) (encMode (encPackedField d b)))
+  change (encProd (encRegs (encPackedField d b))
+    (encProd (encList (encFrame (encPackedField d b))) (encMode (encPackedField d b)))
       (q.regs, q.stack, q.mode)).length ≤ _
-  simp only [length_encPair]
+  simp only [length_encProd]
   calc
     _ ≤ 2 * (9 * (d + 1) * (b + Packed.chunkWidth d b)) +
         2 * (H * (2 * frameBits d rounds (2 * Packed.chunkWidth d b + 2) + 1)) +
