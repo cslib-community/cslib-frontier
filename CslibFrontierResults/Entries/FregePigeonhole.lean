@@ -23,7 +23,7 @@ register_result "buss-frege-pigeonhole-separation" where
         §4 Lemmas 5–6 and Main Theorem 7 (pp. 923–925), Theorem 10 (p. 926)" },
     { paper := BeamePitassi1996,
       theorem := "Theorem 2",
-      locator := "FOCS 1996, §2 and §3 Theorem 2 (p. 276)" },
+      locator := "FOCS 1996, §2–§3 (pp. 275–277; Theorem 2 on p. 277)" },
     { paper := Haken1985,
       theorem := unverified,
       locator := unverified }
@@ -31,8 +31,7 @@ register_result "buss-frege-pigeonhole-separation" where
   theorems := [
     Cslib.Logic.PL.CNF.exists_frege_refutation_pigeonhole_poly,
     Cslib.Logic.PL.CNF.two_pow_le_of_forall_frege_refutableInSize_pigeonhole,
-    Cslib.Logic.PL.CNF.not_exists_polynomiallyBounded_frege_to_resolution_pigeonhole,
-    Cslib.Logic.PL.CNF.frege_exponential_separation_resolution
+    Cslib.Logic.PL.CNF.not_exists_polynomiallyBounded_frege_to_resolution_pigeonhole
   ]
   scope := "Buss (1987) counts printed formula symbols including variable-index digits (§2, \
     pp. 917–918) and proves the pigeonhole tautology (§3, p. 918; §4 Lemmas 5–6 and Main \
@@ -48,8 +47,8 @@ register_result "buss-frege-pigeonhole-separation" where
     Frege.proofSize L ≤ 2^92 * (n + 2)^20 is for AST node count. On the resolution side, Lean \
     measures clause lines (CNF.RefutableInSize) and imports \
     CNF.two_pow_le_of_refutableInSize_pigeonhole (2^⌊n/24⌋), which follows the Beame–Pitassi \
-    (FOCS 1996, §2 and §3 Theorem 2, p. 276) bottleneck simplification with a different constant \
-    and floor, retaining Haken (1985) as historical attribution. \
+    (FOCS 1996, §2–§3, pp. 275–277; Theorem 2, p. 277) bottleneck simplification with a different \
+    constant and floor, retaining Haken (1985) as historical attribution. \
     not_exists_polynomiallyBounded_frege_to_resolution_pigeonhole rules out any polynomially \
     bounded translation from Frege AST size to resolution line count on PHP^(n+1)_n; full \
     Cook–Reckhow p-simulation packaging with explicit bit encodings is not included here."

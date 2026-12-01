@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-public import CslibFrontier.Logics.Propositional.Frege.Counting
+public import CslibFrontier.Logics.Propositional.Frege.Completeness
 public import CslibFrontier.Logics.Propositional.Frege.Resolution
 public import CslibFrontier.Logics.Propositional.Resolution.Pigeonhole
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Logics.Propositional.Frege.Counting
 
 /-!
 # Polynomial-size Frege refutations of the pigeonhole principle
@@ -22,7 +23,7 @@ This module proves that the propositional pigeonhole formula `PHP^{n+1}_n`
 [Buss][Buss1987] (§2 pp. 917–918, §3 p. 918, §4 Lemmas 5–6 and Main Theorem 7 pp. 923–925, and
 Theorem 10 p. 926), and pairs this upper bound with the exponential resolution lower bound
 `Cslib.Logic.PL.CNF.two_pow_le_of_refutableInSize_pigeonhole` (proved via the simplified bottleneck
-argument of [Beame and Pitassi, §2 and §3 Theorem 2, p. 276][BeamePitassi1996], after
+argument of [Beame and Pitassi, §2–§3, pp. 275–277; Theorem 2, p. 277][BeamePitassi1996], after
 [Haken][Haken1985]) to establish an unconditional exponential separation between Frege and
 resolution, including ruling out any polynomially bounded translation from Frege AST size to
 resolution line count
@@ -46,9 +47,9 @@ resolution line count
   each atom as one AST node (`Proposition.size`). Variable coordinates add at most a logarithmic
   name-length factor, and the explicit numeric bound `2 ^ 92 * (n + 2) ^ 20` is for AST node count.
   On the resolution side, `CNF.RefutableInSize` counts clause lines; the imported `2 ^ (n / 24)`
-  lower bound uses the [Beame–Pitassi][BeamePitassi1996] simplification (§2 and §3 Theorem 2,
-  p. 276) with a different constant and floor, retaining [Haken][Haken1985] as historical
-  attribution.
+  lower bound uses the [Beame–Pitassi][BeamePitassi1996] simplification (§2–§3, pp. 275–277;
+  Theorem 2, p. 277) with a different constant and floor, retaining [Haken][Haken1985] as
+  historical attribution.
 
 ## Proof outline
 
@@ -82,10 +83,6 @@ polynomial formula size. From the Frege hypotheses
   `Cslib.Logic.PL.CNF.not_exists_polynomiallyBounded_frege_to_resolution_pigeonhole`: quantitative
   and asymptotic separation mirroring `Cslib.Logic.PL.CuttingPlanes.Separation`: no polynomially
   bounded function `f` maps Frege AST refutation size on `PHP^{n+1}_n` to resolution line count.
-* `Cslib.Logic.PL.CNF.frege_exponential_separation_resolution`: for every polynomial bound
-  `c * (n + 2) ^ d`, there exists `n` such that `CNF.pigeonhole (n + 1) n` has a Frege refutation
-  of AST size at most `2 ^ 92 * (n + 2) ^ 20` but no resolution refutation of at most
-  `c * (n + 2) ^ d` lines.
 
 ## References
 
@@ -763,9 +760,9 @@ theorem exists_frege_refutation_pigeonhole_poly (n : ℕ) :
 
 /-- **Quantitative exponential separation of Frege from resolution on `PHP^{n+1}_n`**
 ([Buss, Main Theorem 7 and Theorem 10][Buss1987];
-[Beame and Pitassi, §2 and §3 Theorem 2, p. 276][BeamePitassi1996]; after [Haken][Haken1985]):
-if every Frege refutation of `PHP^{n+1}_n` with AST size at most `s` yields a resolution
-refutation with `f s` lines, then `2 ^ (n / 24) ≤ f (2 ^ 92 * (n + 2) ^ 20)`. -/
+[Beame and Pitassi, §2–§3, pp. 275–277; Theorem 2, p. 277][BeamePitassi1996]; after
+[Haken][Haken1985]): if every Frege refutation of `PHP^{n+1}_n` with AST size at most `s` yields
+a resolution refutation with `f s` lines, then `2 ^ (n / 24) ≤ f (2 ^ 92 * (n + 2) ^ 20)`. -/
 theorem two_pow_le_of_forall_frege_refutableInSize_pigeonhole {f : ℕ → ℕ} {n : ℕ}
     (hf : ∀ s,
       (∃ L, Frege.IsProof ((pigeonhole (n + 1) n).map Clause.toFormula) L ∧
@@ -776,9 +773,9 @@ theorem two_pow_le_of_forall_frege_refutableInSize_pigeonhole {f : ℕ → ℕ} 
 
 /-- **Resolution does not polynomially simulate Frege on `PHP^{n+1}_n`**
 ([Buss, Main Theorem 7 and Theorem 10][Buss1987];
-[Beame and Pitassi, §2 and §3 Theorem 2, p. 276][BeamePitassi1996]; after [Haken][Haken1985]):
-no polynomially bounded `f` turns every Frege refutation of `PHP^{n+1}_n` of AST size at most `s`,
-for every `n`, into a resolution refutation with `f s` clause lines. -/
+[Beame and Pitassi, §2–§3, pp. 275–277; Theorem 2, p. 277][BeamePitassi1996]; after
+[Haken][Haken1985]): no polynomially bounded `f` turns every Frege refutation of `PHP^{n+1}_n` of
+AST size at most `s`, for every `n`, into a resolution refutation with `f s` clause lines. -/
 theorem not_exists_polynomiallyBounded_frege_to_resolution_pigeonhole :
     ¬ ∃ f : ℕ → ℕ, PolynomiallyBounded f ∧ ∀ n s,
       (∃ L, Frege.IsProof ((pigeonhole (n + 1) n).map Clause.toFormula) L ∧
@@ -791,27 +788,6 @@ theorem not_exists_polynomiallyBounded_frege_to_resolution_pigeonhole :
   have := two_pow_le_of_forall_frege_refutableInSize_pigeonhole (hsim (24 * k))
   rw [show 24 * k / 24 = k by omega] at this
   exact absurd hk (not_lt.2 this)
-
-/-- Dominance of `2 ^ (n / 24)` over any polynomial `c * (n + 2) ^ d` at `n = 24 * k`. -/
-private theorem exists_poly_lt_two_pow_div_24 (c d : ℕ) :
-    ∃ n, c * (n + 2) ^ d < 2 ^ (n / 24) := by
-  obtain ⟨k, hk⟩ :=
-    (by fun_prop : PolynomiallyBounded fun k => c * (24 * k + 2) ^ d).eventually_lt_two_pow.exists
-  exact ⟨24 * k, by rwa [show 24 * k / 24 = k by omega]⟩
-
-/-- **Exponential separation of Frege from resolution**: for every polynomial bound
-`c * (n + 2) ^ d`, there exists `n` such that `PHP^{n+1}_n` has a Frege refutation of AST size
-at most `2 ^ 92 * (n + 2) ^ 20`, while resolution has no refutation of at most
-`c * (n + 2) ^ d` clause lines ([Buss, Main Theorem 7 and Theorem 10][Buss1987];
-[Beame and Pitassi, §2 and §3 Theorem 2, p. 276][BeamePitassi1996]; after [Haken][Haken1985]). -/
-theorem frege_exponential_separation_resolution (c d : ℕ) :
-    ∃ n, (∃ L, Frege.IsProof ((pigeonhole (n + 1) n).map Clause.toFormula) L ∧
-        (⊥ : Frege.Formula (Fin (n + 1) × Fin n)) ∈ L ∧
-        Frege.proofSize L ≤ 2 ^ 92 * (n + 2) ^ 20) ∧
-      ∀ s ≤ c * (n + 2) ^ d, ¬ (pigeonhole (n + 1) n).RefutableInSize s := by
-  obtain ⟨n, hn⟩ := exists_poly_lt_two_pow_div_24 c d
-  exact ⟨n, exists_frege_refutation_pigeonhole_poly n,
-    fun _ hs => not_refutableInSize_pigeonhole (lt_of_le_of_lt hs hn)⟩
 
 end CNF
 
