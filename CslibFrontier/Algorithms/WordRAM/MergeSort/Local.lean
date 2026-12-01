@@ -2290,7 +2290,7 @@ section WordRAM
 
 open Cslib.WordRAM
 
-private abbrev FlatCode := Cslib.Program.Code (GenericOp .standard 20) (Cond 20)
+private abbrev WordCode := Cslib.WordRAM.Code .standard 20
 
 private def ptrReg (i : Fin 8) : Fin 20 := i.castLE (by decide)
 
@@ -2298,10 +2298,10 @@ private def scalarReg (i : Fin 11) : Fin 20 := ⟨8 + i.val, by omega⟩
 
 private def fieldAddr : Fin 20 := 19
 
-private def wordOp (o : Cslib.WordRAM.Op .standard 20) : FlatCode := .op (.inl o)
+private def wordOp (o : Cslib.WordRAM.Op .standard 20) : WordCode := Cslib.WordRAM.Code.op o
 
 -- Keys occupy one word each. Buffer entries occupy two adjacent words.
-private def lowerWordOp : Cslib.WordRAM.Local.Op model 8 11 → FlatCode
+private def lowerWordOp : Cslib.WordRAM.Local.Op model 8 11 → WordCode
   | .null dst => wordOp (.const (ptrReg dst) 0)
   | .copyAddr dst src => wordOp (.copy (ptrReg dst) (ptrReg src))
   | .move dir dst src =>
@@ -2329,7 +2329,7 @@ private def lowerWordTest : Cslib.WordRAM.Local.Test model 8 11 → Cond 20
   | .addrEq a b => .eq (ptrReg a) (ptrReg b)
   | .scalar _ a b => .lt (scalarReg a) (scalarReg b)
 
-private def lowerWordCode : SortCode → FlatCode
+private def lowerWordCode : SortCode → WordCode
   | .skip => .skip
   | .op o => lowerWordOp o
   | .seq a b => .seq (lowerWordCode a) (lowerWordCode b)
@@ -2340,7 +2340,7 @@ private def lowerWordCode : SortCode → FlatCode
 /-- Standard word-RAM code for the sorter on interleaved index/reference buffers.
 The halt returns the base address of the active permutation buffer. -/
 def wordRAMProgram : Cslib.WordRAM.Program .standard 20 :=
-  (lowerWordCode code).assemble (flatMachine 0 .standard 20) 0 ++ [.halt (ptrReg resultReg)]
+  (lowerWordCode code).program (ptrReg resultReg)
 
 /-- Prepare the three slices for the ordinary word-RAM program. Each key occupies one
 word, followed by two buffers of two-word entries. -/
@@ -2434,7 +2434,7 @@ theorem wordRAM_offsets {w t : ℕ} {keys : List ℕ} {y : Cslib.WordRAM.State 2
 
 private abbrev WordData := Cslib.WordRAM.Data 20
 
-private abbrev wordWithin (w : ℕ) (c : FlatCode) (x y : WordData) (t : ℕ) :=
+private abbrev wordWithin (w : ℕ) (c : WordCode) (x y : WordData) (t : ℕ) :=
   Cslib.Program.ExecWithin (Cslib.WordRAM.instructionSet w .standard 20) c x y t
 
 private theorem wordPrimitive {w : ℕ} {o : Cslib.WordRAM.Op .standard 20} {x y : WordData}
@@ -3299,7 +3299,7 @@ private theorem wordMergeModel_drain_step {keys : List ℕ} {base : ℕ} {goal :
     refine ⟨⟨[], R, emitted ++ [j], (hy.correct hc.flip).flip, ?_⟩⟩
     simpa only [List.nil_merge, List.append_assoc, List.singleton_append] using he
 
-private theorem wordMergeLoop_exec {w limit : ℕ} (counter : Fin 11) (body : FlatCode)
+private theorem wordMergeLoop_exec {w limit : ℕ} (counter : Fin 11) (body : WordCode)
     (P : WordData → Prop)
     (step : ∀ x, WordMergeRoom limit x → P x → 0 < x.regs (scalarReg counter) →
       ∃ y, wordWithin w body x y 16 ∧ WordMergeRoom limit y ∧
@@ -4098,36 +4098,20 @@ private theorem wordCode_exec {w : ℕ} (keys : List ℕ) (hn : 3 ≤ keys.lengt
   change 3 ≤ n at hn
   omega
 
-private theorem wordAssemble_width (c : FlatCode) (w pc : ℕ) :
-    c.assemble (flatMachine w .standard 20) pc = c.assemble (flatMachine 0 .standard 20) pc := by
-  induction c generalizing pc with
-  | op o => rcases o with _ | ⟨_, _⟩ <;> rfl
-  | _ => simp [Cslib.Program.Code.assemble, flatMachine, *]
-
 /-- The register naming the active interleaved output buffer after sorting. -/
 abbrev wordRAMResultReg : Fin 20 := 1
 
 private theorem wordRAM_finish {w t : ℕ} {keys : List ℕ} {y : WordData}
-    (he : Cslib.Program.Exec (Cslib.WordRAM.instructionSet w .standard 20)
-      (lowerWordCode code) (wordRAMInput keys).data y t) :
+    (he : Cslib.WordRAM.Exec w (lowerWordCode code) (wordRAMInput keys).data y t) :
     ∃ z : Cslib.WordRAM.State 20, z.data = y ∧
       Cslib.WordRAM.Runs w wordRAMProgram (wordRAMInput keys) z t ∧
       Cslib.WordRAM.step w wordRAMProgram z = .halt (z.data.regs wordRAMResultReg) := by
-  let finish := (lowerWordCode code).size
-  let z : Cslib.WordRAM.State 20 := ⟨finish, y⟩
-  have run := he.runs (flatMachine w .standard 20) [] [.halt wordRAMResultReg]
-  have hrun : Cslib.WordRAM.Runs w wordRAMProgram (wordRAMInput keys) z t := by
-    simp only [List.nil_append, List.length_nil, Nat.zero_add, wordAssemble_width] at run
-    exact run.map (r' := Next w wordRAMProgram)
-      (fun a : ℕ × WordData => (⟨a.1, a.2⟩ : Cslib.WordRAM.State 20)) (fun _ _ h => h)
-  have hend : Cslib.WordRAM.step w wordRAMProgram z = .halt (y.regs wordRAMResultReg) := by
-    apply step_halt
-    let ops := (lowerWordCode code).assemble (flatMachine 0 .standard 20) 0
-    have hlen : ops.length = finish := Cslib.Program.Code.length_assemble _ _ _
-    change (ops ++ [.halt wordRAMResultReg])[finish]? = _
-    rw [← hlen, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]
-    rfl
-  exact ⟨z, rfl, hrun, hend⟩
+  let z : Cslib.WordRAM.State 20 := ⟨0 + (lowerWordCode code).size, y⟩
+  have hr : Cslib.WordRAM.Runs w wordRAMProgram (wordRAMInput keys) z t :=
+    he.runs (Cslib.WordRAM.Program.Contains.self wordRAMProgram).append_left
+  refine ⟨z, rfl, hr, step_halt ?_⟩
+  simp [z, wordRAMProgram, Cslib.WordRAM.Code.program, wordRAMResultReg, resultReg, ptrReg]
+
 
 private theorem wordTinyExec {w : ℕ} (keys : List ℕ) (hn : keys.length ≤ 1) :
     ∃ y, wordWithin w (lowerWordCode code) (wordRAMInput keys).data y 6 ∧

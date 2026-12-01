@@ -258,6 +258,12 @@ private noncomputable def loadVecUpTo {m : ℕ} (reg : Fin m → Fin rWhp) (vals
     .seq (loadVecUpTo reg vals k (by omega))
          (.op (.const (reg ⟨k + 1, hk⟩) (vals ⟨k + 1, hk⟩)))
 
+private theorem size_loadVecUpTo {m : ℕ} (reg : Fin m → Fin rWhp) (vals : Fin m → ℕ)
+    (k : ℕ) (hk : k < m) : (loadVecUpTo reg vals k hk).size = k + 1 := by
+  induction k with
+  | zero => rfl
+  | succ k ih => exact congrArg (· + 1) (ih (Nat.lt_of_succ_lt hk))
+
 /-- Load all 68 words of `mkWhpCoreParams c U V w n_max` into `coreParamReg` in 68 instructions. -/
 private noncomputable def loadCoreParamsCode (c U V w n_max : ℕ) : Code .exact rWhp :=
   loadVecUpTo coreParamReg (mkWhpCoreParams c U V w n_max) 67 (by decide)
@@ -363,6 +369,17 @@ noncomputable def subroutineCode (c U V w n_max : ℕ) :
   incCur := .exactBin .add curReg curReg oneReg
   input r := decide (r = tagReg ∨ r = argUReg ∨ r = argVReg)
   output := outReg
+
+/-- The operation starts with 100 parameter loads, and fresh initialization starts with
+three instructions reserving the dictionary's memory span. -/
+theorem subroutineCode_size_lower_bounds (c U V w n_max : ℕ) :
+    100 ≤ (subroutineCode c U V w n_max).code.size ∧
+      3 ≤ (subroutineCode c U V w n_max).initFresh.size := by
+  constructor
+  · change 100 ≤ (loadWhpParamsCode c U V w n_max).size + stepCode.size
+    rw [loadWhpParamsCode, size_loadVecUpTo]
+    exact Nat.le_add_right _ _
+  · exact Nat.le_add_right 3 (initSetupCode c U V w n_max).size
 
 /-! ## Section 2: Register Disjointness, Width Independence (`¬ReadsWidth`), and Cost Budgets -/
 

@@ -131,6 +131,8 @@ end RData
 /-- Rename registers in `RCode B r` along `f : Fin r → Fin r'`. -/
 def RCode.rename (f : Fin r → Fin r') : RCode B r → RCode B r'
   | .op o => .op (o.rename f)
+  | .skip => .skip
+  | .loopUntil c body => .loopUntil (c.rename f) (body.rename f)
   | .seq c₁ c₂ => .seq (c₁.rename f) (c₂.rename f)
   | .branch c pos neg => .branch (c.rename f) (pos.rename f) (neg.rename f)
   | .loop c body => .loop (c.rename f) (body.rename f)
@@ -147,8 +149,8 @@ def RCode.rename (f : Fin r → Fin r') : RCode B r → RCode B r'
   induction c with
   | op o => cases o <;> rfl
   | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ => simp [RCode.rename, RCode.ReadsWidth, ih₁, ih₂]
-  | loop _ _ ih => exact ih
-  | rand _ _ | grow _ | shrink => rfl
+  | loop _ _ ih | loopUntil _ _ ih => exact ih
+  | skip | rand _ _ | grow _ | shrink => rfl
 
 /-- Evaluating a renamed instruction on `RData r'` commutes with `RData.comap` and `RData.extend`.
 -/
@@ -219,6 +221,17 @@ theorem RDemonicExec.rename {f : Fin r → Fin r'} (hf : f.Injective) {w L_peak 
       ⟨x.comap f, hp, (RData.extend_comap hf x).symm⟩
   | loop_iter hc _ _ ihb ihl =>
     refine .loop_iter ((Cond.holds_rename _ _).2 hc) (ihb rfl) fun z ⟨y₁, hy₁, hz⟩ => ?_
+    subst hz
+    refine (ihl y₁ hy₁ (RData.comap_extend hf y₁ x)).mono le_rfl fun w ⟨y₂, hy₂, hw⟩ => ?_
+    rw [RData.extend_extend hf] at hw
+    exact ⟨y₂, hy₂, hw⟩
+  | skip hL hp => exact .skip hL ⟨x.comap f, hp, (RData.extend_comap hf x).symm⟩
+  | loopUntil_exit hL hc hp =>
+    exact .loopUntil_exit hL ((Cond.holds_rename _ _).2 hc)
+      ⟨x.comap f, hp, (RData.extend_comap hf x).symm⟩
+  | loopUntil_iter hc _ _ ihb ihl =>
+    refine .loopUntil_iter (fun h' => hc ((Cond.holds_rename _ _).1 h')) (ihb rfl)
+      fun z ⟨y₁, hy₁, hz⟩ => ?_
     subst hz
     refine (ihl y₁ hy₁ (RData.comap_extend hf y₁ x)).mono le_rfl fun w ⟨y₂, hy₂, hw⟩ => ?_
     rw [RData.extend_extend hf] at hw
