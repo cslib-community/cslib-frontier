@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Equality
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletion
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletionGenus
+import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
 import Mathlib.Data.List.Flatten
 import Mathlib.Data.List.GetD
 
@@ -125,6 +126,18 @@ theorem endpoints_declared_of_edge_sublist {G H : Graph}
     ∀ v ∈ H.incidenceVertices, v ∈ H.vertices := by
   rw [hv]
   exact fun v hv => hG v ((he.flatMap _).subset hv)
+
+/-- Away from both ends of the deleted edge, its skip rule keeps the old successor. -/
+theorem rotate_eq_of_skip_step {G : Graph} (o : Dart G) {d e : Dart G}
+    {next : Dart G → Dart G}
+    (step : d = e ∨ ∃ tag, d = (o.1, tag) ∧ next (o.1, tag) = e)
+    (hfront : d.vertex ≠ o.vertex) (hback : d.vertex ≠ o.reverse.vertex) : d = e := by
+  rcases step with he | ⟨tag, he, _⟩
+  · exact he
+  · have hidx := congrArg Prod.fst he
+    exact (Dart.eq_or_eq_reverse_of_edge_eq (d := d) (e := o) hidx).elim
+      (fun h => (hfront (congrArg Dart.vertex h)).elim)
+      (fun h => (hback (congrArg Dart.vertex h)).elim)
 
 /-- Delete one nonloop occurrence in a genus-zero rotation. The surviving darts lift to
 their original endpoint names and end tags, and the lift covers exactly the unselected

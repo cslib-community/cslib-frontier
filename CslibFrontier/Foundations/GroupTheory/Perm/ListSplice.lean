@@ -115,7 +115,7 @@ theorem formPerm_skip_letter (left right : List α) (b x y : α)
 
 /-- Relabeling a cycle word injectively on its letters transports its successor
 at every letter of that word. -/
-theorem formPerm_map_apply_of_injOn {β : Type*} [DecidableEq β]
+private theorem formPerm_map_apply_of_injOn {β : Type*} [DecidableEq β]
     (word : List α) (hn : word.Nodup) (f : α → β)
     (hf : Set.InjOn f {x | x ∈ word}) {x : α} (hx : x ∈ word) :
     (word.map f).formPerm (f x) = f (word.formPerm x) := by
@@ -125,6 +125,24 @@ theorem formPerm_map_apply_of_injOn {β : Type*} [DecidableEq β]
   have hread : (word.map f)[i] = f word[i] := List.getElem_map f
   rw [← hread, List.formPerm_apply_getElem _ hmap _ hi', List.formPerm_apply_getElem _ hn _ hi]
   simp only [List.length_map, List.getElem_map]
+
+/-- An injective partial relabeling defined on every letter of a repetition-free cycle word
+preserves its successor at each such letter. -/
+theorem formPerm_filterMap_apply_of_injOn {β : Type*} [DecidableEq β]
+    (word : List α) (hn : word.Nodup) (f : α → Option β)
+    (hdefined : ∀ x ∈ word, (f x).isSome = true) (hf : Set.InjOn f {x | x ∈ word})
+    {x : α} (hx : x ∈ word) {y : β} (hy : f x = some y) :
+    some ((word.filterMap f).formPerm y) = f (word.formPerm x) := by
+  let read (a : α) := (f a).getD y
+  have hread (a) (ha : a ∈ word) : f a = some (read a) := by
+    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (hdefined a ha)
+    simp [read, hb]
+  have himage := List.filterMap_eq_map_iff_forall_eq_some.mpr hread
+  have hinj : Set.InjOn read {x | x ∈ word} := fun a ha b hb he =>
+    hf ha hb ((hread a ha).trans ((congrArg some he).trans (hread b hb).symm))
+  have hxy : read x = y := by simp [read, hy]
+  rw [himage, ← hxy, formPerm_map_apply_of_injOn word hn read hinj hx]
+  exact (hread _ (word.formPerm_apply_mem_of_mem hx)).symm
 
 /-- Join two directed cycles at their marked letters and suppress the second marker.
 Swapping immediately before both markers places `left` then `right` after `a`. Swapping

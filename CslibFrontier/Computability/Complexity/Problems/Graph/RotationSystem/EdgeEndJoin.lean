@@ -517,13 +517,9 @@ private theorem exists_numericalGenusZero_glueDisjointMarkerEdges {G H : Graph}
         (ne_of_apply_ne Dart.vertex hBr), swap_apply_of_ne_of_ne hnA hnB]
     apply e.injective
     rw [hEmb, ← rotate_disjointUnion, hEmb]
-    rcases (step d (t.rotate d)).mp rfl with h | ⟨tag, h, _⟩
-    · exact h.symm.trans fixed
-    · rw [fixed] at h
-      have htag : (B.1, tag) = B ∨ (B.1, tag) = B.reverse :=
-        Dart.eq_or_eq_reverse_of_edge_eq rfl
-      exact (htag.elim (fun he => hB (by rw [← q.vertex_rotate x, h, he]))
-        (fun he => hBr (by rw [← q.vertex_rotate x, h, he]))).elim
+    exact (rotate_eq_of_skip_step B ((step d (t.rotate d)).mp rfl)
+      (by rw [fixed, q.vertex_rotate]; exact hB)
+      (by rw [fixed, q.vertex_rotate]; exact hBr)).symm.trans fixed
   have root : lift u = .inl a := e.injective ((hEmb u).trans hu)
   have rootRev : lift u.reverse = .inl a.reverse := (reverse u).trans (congrArg _ root)
   refine ⟨K, t, lift, u, hvK, hK, hz, vertex, reverse, cover, interior, root, ?_, ?_, ?_⟩
