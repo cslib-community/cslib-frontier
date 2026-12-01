@@ -50,6 +50,7 @@ import CslibFrontierResults.Entries.ODonnellDerandomization
 import CslibFrontierResults.Entries.SanthanamWilliams
 import CslibFrontierResults.Entries.HastadInapproximability
 import CslibFrontierResults.Entries.RandomOracleKDF
+import CslibFrontierResults.Entries.CommunicationOneOut
 import CslibFrontierResults.Entries.BoostingMargin
 import CslibFrontierResults.Entries.ODonnellTribes
 import CslibFrontierResults.Entries.NonCooperativeComputation
@@ -123,6 +124,7 @@ import CslibFrontierResults.Entries.CBCMAC
 import CslibFrontierResults.Entries.BiddingLanguage
 import CslibFrontierResults.Entries.TallyEquiv
 import CslibFrontierResults.Entries.LogspaceUniformNC
+import CslibFrontierResults.Entries.PartialSynthesis
 import CslibFrontierResults.Entries.ODonnellHammingBall
 import CslibFrontierResults.Entries.AlmostSynchronous
 import CslibFrontierResults.Entries.StringTableConversions
@@ -138,6 +140,7 @@ import CslibFrontierResults.Entries.ExtensiveSequenceLP
 import CslibFrontierResults.Entries.BranchAndBound
 import CslibFrontierResults.Entries.DigitalGoods
 import CslibFrontierResults.Entries.DistributedConcurrentObjects
+import CslibFrontierResults.Entries.DDNNFNegation
 import CslibFrontierResults.Entries.MatrixRigidity
 import CslibFrontierResults.Entries.CeqPRobustness
 import CslibFrontierResults.Entries.HardTruthTable
