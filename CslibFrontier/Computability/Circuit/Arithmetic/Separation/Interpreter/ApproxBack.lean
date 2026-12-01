@@ -42,6 +42,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.Separation.Interpreter
 
+open Cslib.BitString (lsbValue)
 open Cslib.Circuits.Arithmetic.Separation.Interpreter.Tree LaurentPolynomial
 
 variable {A : Type} [CommRing A] {θ : List Bool → A} {E : Type} [CommRing E] [Algebra A E]
@@ -57,7 +58,7 @@ private theorem finF_kv {κ : List Bool → E} {S : Set (List Bool)} {P z : Tree
     {l : List (Run A)}
     {T H : ℕ} (hP : Ev θ (Fm.ofTree P) z l) (hT : ∀ r ∈ l, r.cost ≤ T) (ht : t.ht ≤ H) :
     KV θ κ S (finF P) (.cons z (.cons t.enc (ofBits o)))
-      ((if KT.val o = 0 then 1 else 0) *
+      ((if lsbValue o = 0 then 1 else 0) *
           algebraMap A E (l.map fun r => if ok t r.bill = true then r.th else 0).sum)
       (40 * (o.length + 1) + MM H * T + 40 * t.nds + 90) := by
   obtain ⟨k, hk, u, hu⟩ := AZ_ev (θ := θ) (.leaf o)
@@ -72,7 +73,7 @@ private theorem finF_kv {κ : List Bool → E} {S : Set (List Bool)} {P z : Tree
     (Dt.tl (Dt.tl (Dt.id x))))) (by rw [hx]; simpa using hu')
   have k1 : KV θ κ S
       (.run (.quote AZ.code) (.cons (.quote AZ.code) (.cons (.quote .nil) (.tl (.tl .id))))) x
-      (if KT.val o = 0 then 1 else 0) (40 * (o.length + 1) + 20) := by
+      (if lsbValue o = 0 then 1 else 0) (40 * (o.length + 1) + 20) := by
     refine ⟨_, eA, ?_, ?_⟩
     · intro r hr
       simp only [Bt.nds] at hk
@@ -83,8 +84,8 @@ private theorem finF_kv {κ : List Bool → E} {S : Set (List Bool)} {P z : Tree
         simp only [Run.delay, Run.det]
         omega
       · simp [hz] at hr
-    · have e : (Bt.leaf o).zero = true ↔ KT.val o = 0 := by rw [Bt.zero]; exact all_not_iff o
-      by_cases hz : KT.val o = 0
+    · have e : (Bt.leaf o).zero = true ↔ lsbValue o = 0 := by rw [Bt.zero]; exact all_not_iff o
+      by_cases hz : lsbValue o = 0
       · simp [e.2 hz, hz, val, wt, Run.delay, Run.det]
       · simp [Bool.eq_false_iff.2 (fun h => hz (e.1 h)), hz, val]
   have k2 := UF_zq_kv (κ := κ) (S := S) hP hT ht
@@ -100,7 +101,7 @@ theorem nds_coefK (J m : ℕ) (K : KT E[T;T⁻¹]) : (coefK J m K).nds ≤ K.nds
   induction K with
   | none => simpa [coefK, KT.nds] using Nat.one_le_two_pow
   | leaf c =>
-    have := KT.nds_full (J + m) fun w => termCoef (c ^ KT.val (w.take J)) (KT.val (w.drop J))
+    have := KT.nds_full (J + m) fun w => termCoef (c ^ lsbValue (w.take J)) (lsbValue (w.drop J))
     simp only [coefK, KT.nds]
     omega
   | node l r ihl ihr =>
@@ -129,7 +130,7 @@ theorem extF_kv {κ : List Bool → E} {S : Set (List Bool)} {P z : Tree} {g : F
         (rg : List.Forall₂ (RelX κ S cg) lg Q)
     (hP : Ev θ (Fm.ofTree P) z l) (hT : ∀ r ∈ l, r.cost ≤ T)
     (hQ : ∀ q ∈ Q, q.budget.ht ≤ H ∧ q.budget.nds ≤ n ∧ q.digits.length = W) :
-    KV θ κ S (extF P g) z (Q.map fun q => q.coef * ((if KT.val q.digits = 0 then 1 else 0) *
+    KV θ κ S (extF P g) z (Q.map fun q => q.coef * ((if lsbValue q.digits = 0 then 1 else 0) *
       algebraMap A E (l.map fun r => if ok q.budget r.bill = true then r.th else 0).sum)).sum
       (cg + 40 * (W + 1) + MM H * T + 40 * n + 110) := by
   have ec := Ev.cons (Dt.id (θ := θ) z) hg
@@ -185,11 +186,11 @@ theorem size_xF (J m W : ℕ) (K : KT E[T;T⁻¹]) (pre : List Bool) :
         (C := 4 * (pre.length + KT.ht (KT.leaf c)) + 8 * (J + m + W) + xcst)
       (f := fun w => .ite (.mul (.quote (ofBits (pre ++ (w ++ [false]))))) .fail
       (.quote (.cons (Bt.leaf (w.take J)).enc
-          (ofBits (expBits W (termExp (c ^ KT.val (w.take J)) (KT.val (w.drop J))))))))
+          (ofBits (expBits W (termExp (c ^ lsbValue (w.take J)) (lsbValue (w.drop J))))))))
       fun w hw => by
         have h1 := size_ofBits (pre ++ (w ++ [false]))
         have h2 := size_ofBits (w.take J)
-        have h3 := size_ofBits (expBits W (termExp (c ^ KT.val (w.take J)) (KT.val (w.drop J))))
+        have h3 := size_ofBits (expBits W (termExp (c ^ lsbValue (w.take J)) (lsbValue (w.drop J))))
         rw [length_expBits] at h3
         have h4 : (w.take J).length ≤ J := List.length_take_le _ _
         simp only [List.length_append, List.length_singleton, hw] at h1

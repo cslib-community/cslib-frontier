@@ -93,7 +93,8 @@ private theorem orderGE_line_coeff {σ : Type} {u : σ → E[T;T⁻¹]} (hu : �
   refine OrderGE.list_sum fun x hx => ?_
   rw [List.mem_map] at hx
   obtain ⟨d, -, rfl⟩ := hx
-  rw [MvPolynomial.line, MvPolynomial.aeval_monomial, Polynomial.algebraMap_eq]
+  simp only [MvPolynomial.line, MvPolynomial.affineLineHom, Pi.zero_apply, map_zero, zero_add,
+    MvPolynomial.aeval_monomial, Polynomial.algebraMap_eq]
   exact ((polyOrdGE_C (hr d)).mul (hprod d)) i
 
 private theorem orderGE_codeB (N : ℕ) (w : List Bool)
@@ -116,8 +117,8 @@ theorem orderGE_sum_coeff_sub {N d n : ℕ} {f : MvPolynomial (Fin N × Option B
   obtain ⟨φ, hφ⟩ : ∃ φ, φ = algebraMap E E[T;T⁻¹] := ⟨_, rfl⟩
   have hdiff : ∀ e, OrderGE 1 ((p - MvPolynomial.map φ f).coeff e) := by
     intro e i hi
-    rw [MvPolynomial.coeff_sub, MvPolynomial.coeff_map, AddMonoidAlgebra.coeff_sub,
-        Finsupp.sub_apply, hp e i (by omega),
+    rw [AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply, MvPolynomial.coeff_map,
+      AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply, hp e i (by omega),
       hφ, coeff_algebraMap, Algebra.algebraMap_self_apply]
     exact sub_self _
   have hu : (codeB E[T;T⁻¹] N w) = φ ∘ codeB E N w := by

@@ -51,6 +51,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.Separation.Interpreter
 
+open Cslib.BitString (lsbValue)
 open Cslib.Circuits.Arithmetic.Separation.Interpreter.Tree LaurentPolynomial
 
 variable {A : Type} [CommRing A] {θ : List Bool → A} {E : Type} [CommRing E] [Algebra A E]
@@ -145,7 +146,7 @@ noncomputable def expBits (W : ℕ) (e : ℤ) : List Bool :=
 theorem length_expBits (W : ℕ) (e : ℤ) : (expBits W e).length = W :=
   (exists_word (ZMod.val_lt (e : ZMod (2 ^ W)))).choose_spec.1
 
-private theorem cast_val_expBits (W : ℕ) (e : ℤ) : ((KT.val (expBits W e) : ℕ) : ZMod (2 ^ W)) =
+private theorem cast_val_expBits (W : ℕ) (e : ℤ) : ((lsbValue (expBits W e) : ℕ) : ZMod (2 ^ W)) =
     e := by
   rw [expBits, (exists_word (ZMod.val_lt (e : ZMod (2 ^ W)))).choose_spec.2, ZMod.natCast_zmod_val]
 
@@ -157,7 +158,7 @@ noncomputable def wrap (A : Type) [CommRing A] {E : Type} [CommRing E] [Algebra 
 /-- A coefficient with the exponent on the counter. -/
 @[expose] noncomputable def mark (W : ℕ) (o : List Bool) (a : E) :
     AddMonoidAlgebra E (ZMod (2 ^ W)) :=
-  AddMonoidAlgebra.single ((KT.val o : ℕ) : ZMod (2 ^ W)) a
+  AddMonoidAlgebra.single ((lsbValue o : ℕ) : ZMod (2 ^ W)) a
 
 private theorem mark_addc {W : ℕ} {o o' : List Bool} (h : o.length = W) (h' : o'.length = W)
     (a a' : E) :
@@ -189,14 +190,14 @@ theorem coeff_wrap_zero {W n : ℕ} {P : E[T;T⁻¹]} (h : Span n P) (hn : n < 2
     simp [Finsupp.notMem_support_iff.1 h0]
 
 private theorem sum_words_range (n : ℕ) {G : Type*} [AddCommMonoid G] (f : ℕ → G) :
-    ((KT.words n).map fun w => f (KT.val w)).sum = ∑ k ∈ Finset.range (2 ^ n), f k := by
+    ((KT.words n).map fun w => f (lsbValue w)).sum = ∑ k ∈ Finset.range (2 ^ n), f k := by
   induction n generalizing f with
-  | zero => simp [KT.words, KT.val]
+  | zero => simp [KT.words, lsbValue]
   | succ n ih =>
-    have e : ((KT.words (n + 1)).map fun w => f (KT.val w)).sum =
-        ((KT.words n).map fun w => f (2 * KT.val w)).sum +
-            ((KT.words n).map fun w => f (1 + 2 * KT.val w)).sum := by
-      simp [KT.words, KT.val, Function.comp_def]
+    have e : ((KT.words (n + 1)).map fun w => f (lsbValue w)).sum =
+        ((KT.words n).map fun w => f (2 * lsbValue w)).sum +
+            ((KT.words n).map fun w => f (1 + 2 * lsbValue w)).sum := by
+      simp [KT.words, lsbValue, Function.comp_def]
     rw [e, ih fun k => f (2 * k), ih fun k => f (1 + 2 * k), pow_succ, mul_comm]
     clear e ih
     induction 2 ^ n with
@@ -220,8 +221,8 @@ private theorem sum_words_split (J m : ℕ)
 
 /-- **All terms of a Laurent polynomial.** -/
 private theorem sum_terms {W m : ℕ} (P : E[T;T⁻¹]) (h : P.coeff.support.card ≤ 2 ^ m) :
-    ((KT.words m).map fun w => mark W (expBits W (termExp P (KT.val w)))
-        (termCoef P (KT.val w))).sum =
+    ((KT.words m).map fun w => mark W (expBits W (termExp P (lsbValue w)))
+        (termCoef P (lsbValue w))).sum =
       wrap A W P := by
   rw [sum_words_range m fun k => mark W (expBits W (termExp P k)) (termCoef P k), wrap_apply]
   simp only [mark, cast_val_expBits]
@@ -230,7 +231,7 @@ private theorem sum_terms {W m : ℕ} (P : E[T;T⁻¹]) (h : P.coeff.support.car
   · conv_rhs => rw [← Finset.sum_map_toList, ← Fin.sum_univ_fun_getElem]
     rw [Finset.sum_range]
     refine Finset.sum_congr rfl fun i _ => ?_
-    rw [termCoef, ite_eq_left i.2, termExp, List.getD_eq_getElem _ _ i.2]
+    rw [termCoef, ite_eq_left i.isLt, termExp, List.getD_eq_getElem _ _ i.isLt]
   · intro k _ hk
     rw [Finset.mem_range] at hk
     rw [termCoef, ite_eq_right hk]
@@ -243,15 +244,15 @@ section Gadget
 /-- The coefficients of the terms of the powers, with names for every choice of digits and term. -/
 @[expose] noncomputable def coefK (J m : ℕ) : KT E[T;T⁻¹] → KT E
   | .none => .none
-  | .leaf c => KT.full (J + m) fun w => termCoef (c ^ KT.val (w.take J)) (KT.val (w.drop J))
+  | .leaf c => KT.full (J + m) fun w => termCoef (c ^ lsbValue (w.take J)) (lsbValue (w.drop J))
   | .node l r => .node (coefK J m l) (coefK J m r)
 
 /-- What the gadget guesses: budgets, a coefficient, the digits of the counter. -/
 noncomputable def xL (J m W : ℕ) : KT E[T;T⁻¹] → List (ExtractTerm E)
   | .none => [⟨.none, 1, List.replicate W false⟩]
   | .leaf c => (KT.words (J + m)).map fun w =>
-      ⟨.leaf (w.take J), termCoef (c ^ KT.val (w.take J)) (KT.val (w.drop J)),
-      expBits W (termExp (c ^ KT.val (w.take J)) (KT.val (w.drop J)))⟩
+      ⟨.leaf (w.take J), termCoef (c ^ lsbValue (w.take J)) (lsbValue (w.drop J)),
+      expBits W (termExp (c ^ lsbValue (w.take J)) (lsbValue (w.drop J)))⟩
   | .node l r => (xL J m W l).flatMap fun p => (xL J m W r).map fun q =>
       ⟨.node p.budget q.budget, p.coef * q.coef, addc false p.digits q.digits⟩
 
@@ -265,7 +266,7 @@ def combF : Fm := .cons (.cons (.cons (.hd (.hd .id)) (.hd (.tl .id))) (.quote .
   | .none, _ => .quote (.cons Bt.none.enc (ofBits (List.replicate W false)))
   | .leaf c, pre => chT (J + m) fun w => .ite (.mul (.quote (ofBits (pre ++ (w ++ [false]))))) .fail
       (.quote (.cons (Bt.leaf (w.take J)).enc
-          (ofBits (expBits W (termExp (c ^ KT.val (w.take J)) (KT.val (w.drop J)))))))
+          (ofBits (expBits W (termExp (c ^ lsbValue (w.take J)) (lsbValue (w.drop J)))))))
   | .node l r, pre => lett (.cons (xF J m W l (pre ++ [false])) (xF J m W r (pre ++ [true]))) combF
 
 theorem length_xL {J m W : ℕ} {K : KT E[T;T⁻¹]} : ∀ q ∈ xL J m W K, q.digits.length = W := by
@@ -321,19 +322,19 @@ theorem sum_xL {J m W : ℕ} {K : KT E[T;T⁻¹]}
         ((K.budg J).map fun q => φ q.1 * wrap A W q.2).sum := by
   induction K generalizing φ with
   | none =>
-    have : KT.val (List.replicate W false) = 0 := (all_not_iff _).1 (by simp)
     simp only
         [xL, KT.budg, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero, mark,
-            this, Nat.cast_zero,
-      map_one]
+          BitString.lsbValue_replicate_false, Nat.cast_zero, map_one]
     rfl
   | leaf c =>
     simp only [xL, KT.budg, List.map_map, Function.comp_def]
     rw [sum_words_split J m fun v w => φ (.leaf v) *
-      mark W (expBits W (termExp (c ^ KT.val v) (KT.val w))) (termCoef (c ^ KT.val v) (KT.val w))]
+      mark W (expBits W (termExp (c ^ lsbValue v) (lsbValue w)))
+        (termCoef (c ^ lsbValue v) (lsbValue w))]
     congr 1
     refine List.map_congr_left fun v hv => ?_
-    rw [List.sum_map_mul_left, sum_terms (A := A) _ (hK _ (val_lt_of_length (KT.length_words hv)))]
+    rw [List.sum_map_mul_left,
+      sum_terms (A := A) _ (hK _ (KT.length_words hv ▸ BitString.lsbValue_lt v))]
   | node l r ihl ihr =>
     simp only [xL, KT.budg, List.sum_map_flatMap, List.map_map, Function.comp_def]
     calc ((xL J m W l).map fun p => ((xL J m W r).map fun q =>
@@ -389,11 +390,11 @@ theorem xF_ev {J m W : ℕ} {κ : List Bool → E} {S : Set (List Bool)} (x : Tr
       (f := fun w =>
           .ite (.mul (.quote (ofBits (pre ++ (w ++ [false]))))) .fail
               (.quote (.cons (Bt.leaf (w.take J)).enc
-        (ofBits (expBits W (termExp (c ^ KT.val (w.take J)) (KT.val (w.drop J))))))))
-      (o := fun w => ⟨.leaf (w.take J), termCoef (c ^ KT.val (w.take J)) (KT.val (w.drop J)),
-        expBits W (termExp (c ^ KT.val (w.take J)) (KT.val (w.drop J)))⟩) fun w hw => by
+        (ofBits (expBits W (termExp (c ^ lsbValue (w.take J)) (lsbValue (w.drop J))))))))
+      (o := fun w => ⟨.leaf (w.take J), termCoef (c ^ lsbValue (w.take J)) (lsbValue (w.drop J)),
+        expBits W (termExp (c ^ lsbValue (w.take J)) (lsbValue (w.drop J)))⟩) fun w hw => by
         have e := Ev.ite (b := .fail) (L := fun _ => [Run.det 1 (.cons (Bt.leaf (w.take J)).enc
-          (ofBits (expBits W (termExp (c ^ KT.val (w.take J)) (KT.val (w.drop J))))))])
+          (ofBits (expBits W (termExp (c ^ lsbValue (w.take J)) (lsbValue (w.drop J))))))])
           (Ev.mul (Ev.quote (θ := θ) (ofBits (pre ++ (w ++ [false]))) x))
               (fun r hr hne => absurd (by
             simp only [List.map_cons, List.map_nil, List.mem_singleton] at hr

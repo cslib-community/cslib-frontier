@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.RingTheory.LaurentPolynomial.OrderSpan
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.BaseChange
-import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.FullTrie
 
 /-!
 # Trees of constants and the spans of their budgets
@@ -113,8 +112,8 @@ theorem span_budg {n J : ℕ} {K : KT E[T;T⁻¹]} (h : K.All (Span n))
     simp only [KT.budg, List.mem_map] at hq
     obtain ⟨w, hw, rfl⟩ := hq
     refine ((show Span n c from h).pow _).mono ?_
-    rw [KT.nds, one_mul]
-    exact Nat.mul_le_mul_right _ (val_lt_of_length (KT.length_words hw)).le
+    rw [KT.nds, one_mul, ← KT.length_words hw]
+    exact Nat.mul_le_mul_right _ (BitString.lsbValue_lt w).le
   | node l r ihl ihr =>
     simp only [KT.budg, List.mem_flatMap, List.mem_map] at hq
     obtain ⟨p, hp, q', hq', rfl⟩ := hq

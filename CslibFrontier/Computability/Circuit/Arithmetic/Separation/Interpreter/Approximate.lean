@@ -45,6 +45,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.Separation.Interpreter
 
+open Cslib.BitString (lsbValue)
 open Cslib.Circuits.Arithmetic.Separation.Interpreter
 open Cslib.Circuits.Arithmetic.Separation.Interpreter.Tree LaurentPolynomial
 
@@ -574,7 +575,7 @@ theorem prop_approx_acc_exact {H v t t' : ℕ} {K : KT E[T;T⁻¹]} {B : ℕ} {D
     omega
   all_goals
     have key : ∀ z : Tree, z.size ≤ v ^ (H - 32) → KV θ K'.lk {p | K'.InB 1 p} (extF D g) z
-        ((xL J m W K₂).map fun q => q.coef * ((if KT.val q.digits = 0 then 1 else 0) *
+        ((xL J m W K₂).map fun q => q.coef * ((if lsbValue q.digits = 0 then 1 else 0) *
           algebraMap A E
               ((evl θ (Fm.ofTree D) z).map fun r => if ok q.budget r.bill =
                   true then r.th else 0).sum)).sum t' := by
@@ -629,14 +630,15 @@ theorem prop_approx_acc_exact {H v t t' : ℕ} {K : KT E[T;T⁻¹]} {B : ℕ} {D
             (s q.budget) *
           mark W q.digits q.coef).sum.coeff 0 =
           (L.map fun q => q.coef *
-              ((if KT.val q.digits = 0 then 1 else 0) * algebraMap A E (s q.budget))).sum := by
+              ((if lsbValue q.digits = 0 then 1 else 0) * algebraMap A E (s q.budget))).sum := by
       intro L hL
       induction L with
       | nil => simp
       | cons q L ih =>
-        have h0 : (((KT.val q.digits : ℕ) : ZMod (2 ^ W)) = 0) ↔ KT.val q.digits = 0 := by
+        have h0 : (((lsbValue q.digits : ℕ) : ZMod (2 ^ W)) = 0) ↔ lsbValue q.digits = 0 := by
           rw [ZMod.natCast_eq_zero_iff]
-          exact ⟨fun h => Nat.eq_zero_of_dvd_of_lt h (val_lt_of_length (hL q List.mem_cons_self)),
+          exact ⟨fun h => Nat.eq_zero_of_dvd_of_lt h
+              (hL q List.mem_cons_self ▸ BitString.lsbValue_lt q.digits),
               fun h => h ▸ dvd_zero _⟩
         simp only [List.map_cons, List.sum_cons, AddMonoidAlgebra.coeff_add, Finsupp.add_apply,
           ih fun x hx => hL x (List.mem_cons_of_mem _ hx)]
@@ -644,7 +646,7 @@ theorem prop_approx_acc_exact {H v t t' : ℕ} {K : KT E[T;T⁻¹]} {B : ℕ} {D
         rw [mark, AddMonoidAlgebra.coe_algebraMap, Function.comp_apply,
             AddMonoidAlgebra.single_mul_single, zero_add,
           AddMonoidAlgebra.coeff_single, Finsupp.single_apply]
-        by_cases h : KT.val q.digits = 0
+        by_cases h : lsbValue q.digits = 0
         · rw [ite_eq_left (h0.2 h), ite_eq_left h, one_mul, mul_comm]
         · rw [ite_eq_right (mt h0.1 h), ite_eq_right h, zero_mul, mul_zero]
     rw [← hL _ length_xL, hsum, hR]
