@@ -9,78 +9,51 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Monoid.Defs
-import Mathlib.Algebra.Order.Group.Defs
 import Mathlib.Data.List.Nodup
 import Mathlib.Data.List.Perm.Subperm
-import Mathlib.Tactic.Abel
 
 /-!
-# Graph Potentials, Johnson Reweighting, and Certifying Bellman–Ford / Gallai Duality
+# Arc Graphs, Feasible Potentials, and Certifying Bellman–Ford
 
-Develops the shared arc-graph theory behind Bellman–Ford negative-cycle detection [Bellman1958],
-Gallai's potential–negative-cycle alternative [Gallai1958] ([Schrijver2003]), Johnson's edge
-reweighting [Johnson1977] ([CLRS2009], Section 25.3, Lemma 25.1), and residual-network
-cycle/potential finding in minimum-cost flows.
+Shared weighted directed multigraph (`ArcGraph`) infrastructure for feasible vertex potentials and
+certifying Bellman–Ford negative-cycle / potential search, extracted from
+`CslibFrontier.Algorithms.Lean.MaxFlow.MinCostFlow`.
 
 ## Model
 
 A weighted directed multigraph is an `ArcGraph V E W` with vertex type `V`, arc identifier type `E`,
 endpoint maps `src, dst : E → V`, and weights `weight : E → W`. Separating arc identifiers `E`
-from vertex pairs `V × V` accommodates parallel edges, self-loops, and tagged residual steps
-(`ResArc V` in `MinCostFlow`, `WeightedArc V W` in `BellmanFord`).
+from vertex pairs `V × V` accommodates parallel edges, self-loops, and tagged residual arcs
+(`ResArc V` in `MinCostFlow`).
 
 Active edges are selected by a predicate `p : E → Prop` (with finite active arc list `arcs : List E`
 and vertex enumeration `vs : List V` for the executable algorithm).
 
-* **Reweighting and potentials:** for `π : V → W`, `G.reweight π` assigns each arc `e` the
-  reweighted cost `G.weight e + π (G.src e) - π (G.dst e)`. Along any walk from `u` to `v`, the
-  reweighted sum telescopes to `G.walkWeight arcs + π u - π v` (`ArcGraph.walkWeight_reweight`,
-  [CLRS2009], Lemma 25.1), so cycle weights and relative walk weights between fixed endpoints are
-  invariant. A potential `π` is feasible (`IsFeasiblePotential G p π`) iff
-  `π (G.dst e) ≤ π (G.src e) + G.weight e` for every active arc `e`, equivalently iff every
-  reweighted active arc has nonnegative weight (`isFeasiblePotential_iff_reweight_nonneg`).
-* **Certifying Bellman–Ford / Gallai alternative (`findNegCycleOrPotential`):** runs `|vs| - 1`
-  synchronous relaxation rounds from `(0, [])` at every vertex, tracking `(bestWeight, arcTrail)`.
-  If no active arc relaxes on the next pass, the estimates form a feasible potential `π`; otherwise
-  simple-cycle peeling (`peelNegCycle`) on the improved trail extracts an explicit simple directed
-  cycle of negative weight (`findNegCycleOrPotential_spec`).
+* **Feasible potentials (`ArcGraph.IsFeasiblePotential`):** a vertex potential `π : V → W` satisfies
+  `π (G.dst e) ≤ π (G.src e) + G.weight e` for every active arc `e`.
+* **Certifying Bellman–Ford (`ArcGraph.findNegCycleOrPotential`):** runs `|vs| - 1` synchronous
+  relaxation rounds from `(0, [])` at every vertex, tracking `(bestWeight, arcTrail)`. If no active
+  arc relaxes on the next pass, the estimates form a feasible potential `π`; otherwise simple-cycle
+  peeling on the improved trail extracts an explicit simple directed cycle of negative weight
+  (`ArcGraph.findNegCycleOrPotential_spec`).
 
 ## Main definitions
 
-* `Cslib.Algorithms.ShortestPaths.ArcGraph`, `WeightedArc`, `WeightedArc.graph`: weighted directed
-  multigraphs and concrete weighted arcs.
+* `Cslib.Algorithms.ShortestPaths.ArcGraph`: weighted directed multigraph with separate arc
+  identifiers.
 * `Cslib.Algorithms.ShortestPaths.ArcGraph.walkWeight`, `ArcGraph.IsWalk`,
   `ArcGraph.IsSimpleCycle`: arc walks, simple directed cycles, and walk weights.
-* `Cslib.Algorithms.ShortestPaths.ArcGraph.IsFeasiblePotential`, `ArcGraph.reweight`: feasible
-  vertex potentials and Johnson's reweighting.
-* `Cslib.Algorithms.ShortestPaths.CycleSplit`, `ArcGraph.splitAtDst`,
-  `ArcGraph.extractSimpleCycleTo`, `ArcGraph.peelNegCycle`: simple-cycle extraction and peeling.
-* `Cslib.Algorithms.ShortestPaths.ArcGraph.dpStep`, `ArcGraph.dpRelax`,
-  `ArcGraph.findNegCycleOrPotential`: certifying Bellman–Ford / Gallai solver.
+* `Cslib.Algorithms.ShortestPaths.ArcGraph.IsFeasiblePotential`: feasible vertex potentials.
+* `Cslib.Algorithms.ShortestPaths.ArcGraph.findNegCycleOrPotential`: certifying Bellman–Ford
+  negative-cycle / potential solver.
 
 ## Main results
 
-* `Cslib.Algorithms.ShortestPaths.ArcGraph.walkWeight_reweight`,
-  `ArcGraph.walkWeight_reweight_cycle`, `ArcGraph.walkWeight_reweight_le_iff`,
-  `ArcGraph.isFeasiblePotential_iff_reweight_nonneg`: Johnson's reweighting telescoping, cycle
-  invariance, shortest-path preservation, and nonnegativity ([CLRS2009], Lemma 25.1; [Johnson1977]).
-* `Cslib.Algorithms.ShortestPaths.ArcGraph.exists_nodup_walk_le`: cycle removal for walks without
-  reachable negative cycles.
-* `Cslib.Algorithms.ShortestPaths.ArcGraph.findNegCycleOrPotential_spec`: certifying Bellman–Ford
-  returns either a negative simple cycle or a feasible potential.
-* `ArcGraph.exists_isFeasiblePotential_iff_not_exists_negSimpleCycle`,
-  `ArcGraph.exists_isFeasiblePotential_iff_not_exists_negClosedWalk`: Gallai's potential /
-  negative-cycle duality theorem ([Gallai1958], [Schrijver2003], locators not re-verified against
-  primary PDF).
-
-## References
-
-* [R. Bellman, *On a Routing Problem*][Bellman1958]
-* [T. H. Cormen, C. E. Leiserson, R. L. Rivest and C. Stein, *Introduction to
-  Algorithms*][CLRS2009], Section 25.3 (Lemma 25.1).
-* [T. Gallai, *Maximum-Minimum Sätze über Graphen*][Gallai1958]
-* [D. B. Johnson, *Efficient Algorithms for Shortest Paths in Sparse Networks*][Johnson1977]
-* [A. Schrijver, *Combinatorial Optimization: Polyhedra and Efficiency*][Schrijver2003]
+* `Cslib.Algorithms.ShortestPaths.ArcGraph.findNegCycleOrPotential_spec`: `findNegCycleOrPotential`
+  returns either a negative-weight simple directed cycle or a feasible vertex potential.
+* `ArcGraph.exists_isFeasiblePotential_iff_not_exists_negSimpleCycle`: a finite weighted arc graph
+  admits a feasible vertex potential if and only if it contains no negative-weight simple directed
+  cycle.
 -/
 
 public section
@@ -99,24 +72,8 @@ structure ArcGraph (V E W : Type*) where
   /-- Weight (cost) of an arc. -/
   weight : E → W
 
-/-- A concrete weighted directed arc `(src, dst, weight)`. -/
-@[ext]
-structure WeightedArc (V W : Type*) where
-  /-- Tail vertex of the arc. -/
-  src : V
-  /-- Head vertex of the arc. -/
-  dst : V
-  /-- Weight of the arc. -/
-  weight : W
-  deriving @[expose] DecidableEq
-
-/-- The canonical `ArcGraph` on `WeightedArc V W`. -/
-@[expose] def WeightedArc.graph {V W : Type*} : ArcGraph V (WeightedArc V W) W where
-  src := WeightedArc.src
-  dst := WeightedArc.dst
-  weight := WeightedArc.weight
-
-/-- A decomposition `pre ++ cyc ++ post` of an arc walk extracting a simple directed cycle `cyc`. -/
+/-- Internal decomposition `pre ++ cyc ++ post` of an arc walk extracting a simple directed cycle
+`cyc` (exposed for kernel reduction of `ArcGraph.findNegCycleOrPotential`). -/
 structure CycleSplit (E : Type*) where
   /-- Prefix walk before the extracted cycle. -/
   pre : List E
@@ -172,18 +129,7 @@ instance instDecidableIsSimpleCycle [DecidableEq V] (G : ArcGraph V E W) (p : E 
     inferInstanceAs (Decidable (G.IsWalk p (G.src a) (G.src a) (a :: rest) ∧
       ((a :: rest).map G.src).Nodup))
 
-theorem isWalk_append {G : ArcGraph V E W} {p : E → Prop} {u w : V} :
-    ∀ {as bs : List E},
-      G.IsWalk p u w (as ++ bs) ↔ ∃ v, G.IsWalk p u v as ∧ G.IsWalk p v w bs
-  | [], bs => by
-    simp only [List.nil_append, IsWalk]
-    exact ⟨fun h => ⟨u, rfl, h⟩, fun ⟨_, huv, h⟩ => huv ▸ h⟩
-  | a :: as, bs => by
-    simp only [List.cons_append, IsWalk, isWalk_append]
-    exact ⟨fun ⟨hsrc, hpa, v, has, hbs⟩ => ⟨v, ⟨hsrc, hpa, has⟩, hbs⟩,
-      fun ⟨v, ⟨hsrc, hpa, has⟩, hbs⟩ => ⟨hsrc, hpa, v, has, hbs⟩⟩
-
-theorem isWalk_split_append {G : ArcGraph V E W} {p : E → Prop} {u w : V} :
+private theorem isWalk_split_append {G : ArcGraph V E W} {p : E → Prop} {u w : V} :
     ∀ {as : List E} {b : E},
       G.IsWalk p u w (as ++ [b]) ↔ G.IsWalk p u (G.src b) as ∧ p b ∧ G.dst b = w
   | [], b => by simp only [List.nil_append, IsWalk, eq_comm]
@@ -217,7 +163,7 @@ theorem IsSimpleCycle.mem {G : ArcGraph V E W} {p : E → Prop} {arcs : List E}
 
 end Walks
 
-/-! ### Feasible potentials and Johnson's reweighting -/
+/-! ### Feasible potentials -/
 
 section Potentials
 
@@ -229,67 +175,7 @@ variable {V E W : Type*}
     (π : V → W) : Prop :=
   ∀ e, p e → π (G.dst e) ≤ π (G.src e) + G.weight e
 
-/-- **Johnson's reweighting** ([Johnson1977], [CLRS2009], Section 25.3): shift each arc weight by
-`π (G.src e) - π (G.dst e)`. -/
-@[expose] def reweight [AddCommGroup W] (G : ArcGraph V E W) (π : V → W) : ArcGraph V E W where
-  src := G.src
-  dst := G.dst
-  weight e := G.weight e + π (G.src e) - π (G.dst e)
-
-@[simp] theorem reweight_src [AddCommGroup W] (G : ArcGraph V E W) (π : V → W) (e : E) :
-    (G.reweight π).src e = G.src e := rfl
-
-@[simp] theorem reweight_dst [AddCommGroup W] (G : ArcGraph V E W) (π : V → W) (e : E) :
-    (G.reweight π).dst e = G.dst e := rfl
-
-@[simp] theorem reweight_weight [AddCommGroup W] (G : ArcGraph V E W) (π : V → W) (e : E) :
-    (G.reweight π).weight e = G.weight e + π (G.src e) - π (G.dst e) := rfl
-
-theorem isWalk_reweight_iff [AddCommGroup W] (G : ArcGraph V E W) (π : V → W) (p : E → Prop)
-    {u v : V} : ∀ {arcs : List E}, (G.reweight π).IsWalk p u v arcs ↔ G.IsWalk p u v arcs
-  | [] => Iff.rfl
-  | _ :: _ => by simp only [IsWalk, reweight_src, reweight_dst, isWalk_reweight_iff]
-
-/-- A potential `π` is feasible iff every active arc has nonnegative reweighted cost. -/
-theorem isFeasiblePotential_iff_reweight_nonneg [AddCommGroup W] [PartialOrder W]
-    [IsOrderedAddMonoid W] (G : ArcGraph V E W) (p : E → Prop) (π : V → W) :
-    G.IsFeasiblePotential p π ↔ ∀ e, p e → 0 ≤ (G.reweight π).weight e := by
-  refine forall₂_congr fun e _ => ?_
-  simp only [reweight_weight, sub_nonneg, add_comm (G.weight e)]
-
-/-- **Walk telescoping** ([CLRS2009], Lemma 25.1; [Johnson1977]): reweighting by `π` shifts the
-weight of every walk from `u` to `v` by `π u - π v`. -/
-theorem walkWeight_reweight [AddCommGroup W] {G : ArcGraph V E W} {p : E → Prop} (π : V → W) :
-    ∀ {u v : V} {arcs : List E}, G.IsWalk p u v arcs →
-      (G.reweight π).walkWeight arcs = G.walkWeight arcs + π u - π v
-  | u, v, [], huv => by
-    subst huv
-    simp
-  | u, v, a :: rest, ⟨hsrc, _, hrest⟩ => by
-    have ih := walkWeight_reweight π hrest
-    simp only [walkWeight_cons, reweight_weight, ih, hsrc]
-    abel
-
-/-- **Cycle weight invariance** ([CLRS2009], Lemma 25.1): reweighting by any potential `π` leaves
-every closed walk's weight unchanged. -/
-theorem walkWeight_reweight_cycle [AddCommGroup W] {G : ArcGraph V E W} {p : E → Prop}
-    (π : V → W) {u : V} {arcs : List E} (h : G.IsWalk p u u arcs) :
-    (G.reweight π).walkWeight arcs = G.walkWeight arcs := by
-  rw [walkWeight_reweight π h, add_sub_cancel_right]
-
-/-- **Shortest-path preservation** ([CLRS2009], Lemma 25.1): reweighting by `π` preserves the
-weight ordering of all walks sharing endpoints `u` and `v`. -/
-theorem walkWeight_reweight_le_iff [AddCommGroup W] [PartialOrder W] [IsOrderedAddMonoid W]
-    {G : ArcGraph V E W} {p : E → Prop} (π : V → W) {u v : V} {arcs₁ arcs₂ : List E}
-    (h₁ : G.IsWalk p u v arcs₁) (h₂ : G.IsWalk p u v arcs₂) :
-    (G.reweight π).walkWeight arcs₁ ≤ (G.reweight π).walkWeight arcs₂ ↔
-      G.walkWeight arcs₁ ≤ G.walkWeight arcs₂ := by
-  rw [walkWeight_reweight π h₁, walkWeight_reweight π h₂, sub_le_sub_iff_right,
-    add_le_add_iff_right]
-
-/-- A feasible potential satisfies `π v ≤ π u + G.walkWeight arcs` along every walk from `u` to `v`.
--/
-theorem le_add_walkWeight_of_isFeasiblePotential [AddCommMonoid W] [PartialOrder W]
+private theorem le_add_walkWeight_of_isFeasiblePotential [AddCommMonoid W] [PartialOrder W]
     [IsOrderedAddMonoid W] {G : ArcGraph V E W} {p : E → Prop} {π : V → W}
     (hπ : G.IsFeasiblePotential p π) :
     ∀ {u v : V} {arcs : List E}, G.IsWalk p u v arcs → π v ≤ π u + G.walkWeight arcs
@@ -303,9 +189,7 @@ theorem le_add_walkWeight_of_isFeasiblePotential [AddCommMonoid W] [PartialOrder
     rw [walkWeight_cons, ← add_assoc]
     exact ih.trans (add_le_add ha le_rfl)
 
-/-- **Weak potential–cycle duality:** if `G` admits a feasible potential, every closed walk has
-nonnegative weight. -/
-theorem nonneg_walkWeight_of_isFeasiblePotential [AddCommMonoid W] [PartialOrder W]
+private theorem nonneg_walkWeight_of_isFeasiblePotential [AddCommMonoid W] [PartialOrder W]
     [IsOrderedCancelAddMonoid W] {G : ArcGraph V E W} {p : E → Prop} {π : V → W}
     (hπ : G.IsFeasiblePotential p π) {u : V} {arcs : List E} (h : G.IsWalk p u u arcs) :
     0 ≤ G.walkWeight arcs :=
@@ -486,34 +370,9 @@ private theorem peelNegCycle_spec [AddCommMonoid W] [LinearOrder W] [IsOrderedAd
     G.IsSimpleCycle p (G.peelNegCycle v arcs) ∧ G.walkWeight (G.peelNegCycle v arcs) < 0 :=
   peelNegCycleAux_spec G hbound arcs.length le_rfl hw hlt
 
-omit [DecidableEq V] in
-/-- **Cycle removal for arc walks.** If no negative-weight cycle is reachable from `u`, every walk
-from `u` to `v` can be shortened to a walk with distinct visited vertices and no larger weight. -/
-theorem exists_nodup_walk_le [AddCommMonoid W] [LinearOrder W] [IsOrderedAddMonoid W]
-    {G : ArcGraph V E W} {p : E → Prop} {u v : V}
-    (hneg : ∀ x pre cyc, G.IsWalk p u x pre → G.IsWalk p x x cyc → 0 ≤ G.walkWeight cyc)
-    {arcs : List E} (hw : G.IsWalk p u v arcs) :
-    ∃ arcs' : List E, G.IsWalk p u v arcs' ∧ (arcs'.map G.src ++ [v]).Nodup ∧
-      G.walkWeight arcs' ≤ G.walkWeight arcs := by
-  classical
-  induction arcs using (_root_.measure List.length).wf.induction with
-  | h arcs ih =>
-    cases hex : G.extractSimpleCycleTo v arcs with
-    | none => exact ⟨arcs, hw, extractSimpleCycleTo_none hw hex, le_rfl⟩
-    | some r =>
-      obtain ⟨_, heq, ⟨x, hpre, hcyc, _⟩, hw', hlt⟩ := extractSimpleCycleTo_some hw hex
-      obtain ⟨arcs', hwa', hnd', hle'⟩ := ih (r.pre ++ r.post) hlt hw'
-      have hge : 0 ≤ G.walkWeight r.cyc := hneg x r.pre r.cyc hpre hcyc
-      have hsplit : G.walkWeight arcs = G.walkWeight r.cyc + G.walkWeight (r.pre ++ r.post) := by
-        rw [← heq, walkWeight_append, walkWeight_append, walkWeight_append, add_assoc,
-          add_left_comm (G.walkWeight r.pre), ← add_assoc]
-      refine ⟨arcs', hwa', hnd', hle'.trans ?_⟩
-      rw [hsplit]
-      exact le_add_of_nonneg_left hge
-
 end CycleExtraction
 
-/-! ### Certifying Bellman–Ford and Gallai's potential / negative-cycle alternative -/
+/-! ### Certifying Bellman–Ford and potential / negative-cycle duality -/
 
 section CertifyingBellmanFord
 
@@ -635,9 +494,9 @@ private theorem dpRelax_le_walkWeight [AddCommMonoid W] [LinearOrder W] [IsOrder
       rw [walkWeight_append, walkWeight_cons, walkWeight_nil, add_zero]
       exact hstep.trans (add_le_add ih le_rfl)
 
-/-- **Certifying Bellman–Ford / Gallai solver:** run `|vs| - 1` synchronous relaxation rounds from
-`(0, [])` at every vertex and return either an explicit negative-weight simple directed cycle
-(`Sum.inl cyc`) or a feasible vertex potential (`Sum.inr π`). -/
+/-- Run `|vs| - 1` synchronous Bellman–Ford relaxation rounds from `(0, [])` at every vertex and
+return either an explicit negative-weight simple directed cycle (`Sum.inl cyc`) or a feasible
+vertex potential (`Sum.inr π`). -/
 @[expose] def findNegCycleOrPotential [AddCommMonoid W] [LinearOrder W] (G : ArcGraph V E W)
     (vs : List V) (arcs : List E) : List E ⊕ (V → W) :=
   let d := G.dpRelax arcs (vs.length - 1)
@@ -645,9 +504,9 @@ private theorem dpRelax_le_walkWeight [AddCommMonoid W] [LinearOrder W] [IsOrder
   | none => Sum.inr fun v => (d v).1
   | some a => Sum.inl (G.peelNegCycle (G.dst a) ((d (G.src a)).2 ++ [a]))
 
-/-- **Correctness of certifying Bellman–Ford / Gallai solver:** given a vertex enumeration `vs`
-covering `V` and an arc list `arcs` matching `p`, `findNegCycleOrPotential` returns either a
-negative simple directed cycle or a feasible vertex potential. -/
+/-- Given a vertex enumeration `vs` covering `V` and an arc list `arcs` matching `p`,
+`findNegCycleOrPotential` returns either a negative-weight simple directed cycle or a feasible
+vertex potential. -/
 theorem findNegCycleOrPotential_spec [AddCommMonoid W] [LinearOrder W] [IsOrderedAddMonoid W]
     {G : ArcGraph V E W} {p : E → Prop} {vs : List V} {arcs : List E}
     (hvs : ∀ v, v ∈ vs) (harcs : ∀ a ∈ arcs, p a) (hall : ∀ a, p a → a ∈ arcs) :
@@ -676,22 +535,9 @@ theorem findNegCycleOrPotential_spec [AddCommMonoid W] [LinearOrder W] [IsOrdere
       exact dpRelax_le_walkWeight hall (vs.length - 1) q hwq (by omega)
     exact peelNegCycle_spec G hbound htrail htrail_cost
 
-/-- **Johnson's non-negative reweighting from certifying Bellman–Ford:** whenever
-`findNegCycleOrPotential` returns a potential `Sum.inr π`, every active arc has nonnegative
-reweighted cost `0 ≤ (G.reweight π).weight e`. -/
-theorem reweight_nonneg_of_findNegCycleOrPotential_eq_inr [AddCommGroup W] [LinearOrder W]
-    [IsOrderedAddMonoid W] {G : ArcGraph V E W} {p : E → Prop} {vs : List V} {arcs : List E}
-    (hvs : ∀ v, v ∈ vs) (harcs : ∀ a ∈ arcs, p a) (hall : ∀ a, p a → a ∈ arcs) {π : V → W}
-    (h : G.findNegCycleOrPotential vs arcs = Sum.inr π) :
-    ∀ e, p e → 0 ≤ (G.reweight π).weight e := by
-  have hspec := findNegCycleOrPotential_spec (G := G) hvs harcs hall
-  rw [h] at hspec
-  exact (isFeasiblePotential_iff_reweight_nonneg G p π).mp hspec
-
 omit [DecidableEq V] in
-/-- **Gallai's potential / negative-cycle alternative** ([Gallai1958], [Schrijver2003]): a finite
-weighted digraph admits a feasible vertex potential if and only if it contains no negative-weight
-simple directed cycle. -/
+/-- A finite weighted arc graph admits a feasible vertex potential if and only if it contains no
+negative-weight simple directed cycle. -/
 theorem exists_isFeasiblePotential_iff_not_exists_negSimpleCycle [AddCommMonoid W] [LinearOrder W]
     [IsOrderedCancelAddMonoid W] {G : ArcGraph V E W} {p : E → Prop} {vs : List V} {arcs : List E}
     (hvs : ∀ v, v ∈ vs) (harcs : ∀ a ∈ arcs, p a) (hall : ∀ a, p a → a ∈ arcs) :
@@ -709,24 +555,6 @@ theorem exists_isFeasiblePotential_iff_not_exists_negSimpleCycle [AddCommMonoid 
     rcases hfind : G.findNegCycleOrPotential vs arcs with cyc | π <;> rw [hfind] at hspec
     · exact absurd ⟨cyc, hspec⟩ hno
     · exact ⟨π, hspec⟩
-
-omit [DecidableEq V] in
-/-- **Gallai's alternative (closed-walk form):** a finite weighted digraph admits a feasible vertex
-potential if and only if it contains no negative-weight closed walk. -/
-theorem exists_isFeasiblePotential_iff_not_exists_negClosedWalk [AddCommMonoid W] [LinearOrder W]
-    [IsOrderedCancelAddMonoid W] {G : ArcGraph V E W} {p : E → Prop} {vs : List V} {arcs : List E}
-    (hvs : ∀ v, v ∈ vs) (harcs : ∀ a ∈ arcs, p a) (hall : ∀ a, p a → a ∈ arcs) :
-    (∃ π : V → W, G.IsFeasiblePotential p π) ↔
-      ¬ ∃ (u : V) (w : List E), G.IsWalk p u u w ∧ G.walkWeight w < 0 := by
-  constructor
-  · rintro ⟨π, hπ⟩ ⟨u, w, hw, hlt⟩
-    exact (nonneg_walkWeight_of_isFeasiblePotential hπ hw).not_gt hlt
-  · intro hno
-    refine (exists_isFeasiblePotential_iff_not_exists_negSimpleCycle (G := G) hvs harcs hall).mpr ?_
-    rintro ⟨cyc, hcyc, hlt⟩
-    cases cyc with
-    | nil => exact hcyc.elim
-    | cons a rest => exact hno ⟨G.src a, a :: rest, hcyc.1, hlt⟩
 
 end CertifyingBellmanFord
 

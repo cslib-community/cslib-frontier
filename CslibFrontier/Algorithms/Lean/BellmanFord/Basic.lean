@@ -8,13 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Algorithms.ShortestPaths.Potential
 public import Mathlib.Combinatorics.Quiver.Path.Vertices
 public import Mathlib.Combinatorics.Quiver.Path.Weight
 public import Mathlib.Algebra.Order.Monoid.Unbundled.WithTop
 public import Mathlib.Algebra.Order.Monoid.WithTop
 public import Mathlib.Order.Bounds.Defs
-import Mathlib.Algebra.Order.Group.Defs
 import Mathlib.Data.List.Perm.Subperm
 import Mathlib.Data.List.Nodup
 import Mathlib.Order.Iterate
@@ -46,12 +44,8 @@ some edge can still be relaxed.
   reachable from the source.
 * `Cslib.Algorithms.Lean.BellmanFord.IsShortestDist`: `d` is the least weight of a walk from `s` to
   `v`, and `⊤` when there is none.
-* `Cslib.Algorithms.Lean.BellmanFord.bellmanFord`: single-source Bellman–Ford, returning the
-  estimates, or `none` when an edge can still be relaxed.
-* `Cslib.Algorithms.Lean.BellmanFord.bellmanFordCertify`, `reweightAdj`: certifying all-pairs
-  potential / negative-cycle finder (instantiating
-  `Cslib.Algorithms.ShortestPaths.ArcGraph.findNegCycleOrPotential`) and Johnson's adjacency-list
-  reweighting.
+* `Cslib.Algorithms.Lean.BellmanFord.bellmanFord`: the algorithm, returning the estimates, or
+  `none` when an edge can still be relaxed.
 
 ## Main results
 
@@ -60,31 +54,22 @@ some edge can still be relaxed.
 * `Cslib.Algorithms.Lean.BellmanFord.isShortestDist_of_bellmanFord_eq_some`: otherwise every
   returned estimate is the shortest-path weight. Together these are [Cormen et al., Theorem
   24.4][CLRS2009] without the predecessor tree.
-* `Cslib.Algorithms.Lean.BellmanFord.bellmanFordCertify_spec`,
-  `bellmanFordCertify_inr_reweight_nonneg`: certifying Bellman–Ford returns either an explicit
-  simple negative cycle or a feasible potential making Johnson's reweighted edge weights
-  nonnegative ([Gallai1958], [Johnson1977], [CLRS2009] Section 25.3).
 * `Cslib.Algorithms.Lean.BellmanFord.iterate_round_le_walkWeight`: after `k` rounds each estimate is
   at most the weight of every walk from the source with at most `k` edges (the path-relaxation
   argument of [Cormen et al., Lemma 24.2][CLRS2009]).
 * `Cslib.Algorithms.Lean.BellmanFord.exists_walk_of_iterate_round_eq`: every finite estimate is the
   weight of a walk from the source.
 * `Cslib.Algorithms.Lean.BellmanFord.exists_nodup_walk_le`: with no negative cycle reachable from
-  the source, every walk from it can be shortened to one without repeated vertices (delegating to
-  `Cslib.Algorithms.ShortestPaths.ArcGraph.exists_nodup_walk_le`).
+  the source, every walk from it can be shortened to one without repeated vertices.
 
 ## References
 
 * [R. Bellman, *On a routing problem*][Bellman1958]
 * [T. H. Cormen, C. E. Leiserson, R. L. Rivest and C. Stein, *Introduction to
   Algorithms*][CLRS2009]
-* [T. Gallai, *Maximum-Minimum Sätze über Graphen*][Gallai1958]
-* [D. B. Johnson, *Efficient Algorithms for Shortest Paths in Sparse Networks*][Johnson1977]
 -/
 
 @[expose] public section
-
-open Cslib.Algorithms.ShortestPaths
 
 namespace Cslib.Algorithms.Lean.BellmanFord
 
@@ -191,89 +176,6 @@ def IsShortestDist [Preorder W] (adj : V → List (V × W)) (s v : V) (d : WithT
   IsLeast (insert ⊤ (Set.range fun p : Walk adj s v => ((walkWeight p : W) : WithTop W))) d
 
 end Defs
-
-section ArcBridge
-
-/-- Predicate selecting arcs present in the adjacency lists `adj`. -/
-def adjPred (adj : V → List (V × W)) (a : WeightedArc V W) : Prop :=
-  (a.dst, a.weight) ∈ adj a.src
-
-instance [DecidableEq V] [DecidableEq W] (adj : V → List (V × W)) : DecidablePred (adjPred adj) :=
-  fun a => inferInstanceAs (Decidable ((a.dst, a.weight) ∈ adj a.src))
-
-/-- All weighted arcs of `adj` originating from vertices in `vs`. -/
-def adjArcs (adj : V → List (V × W)) (vs : List V) : List (WeightedArc V W) :=
-  vs.flatMap fun u => (adj u).map fun e => ⟨u, e.1, e.2⟩
-
-private theorem mem_adjArcs {adj : V → List (V × W)} {vs : List V} {a : WeightedArc V W} :
-    a ∈ adjArcs adj vs ↔ a.src ∈ vs ∧ adjPred adj a := by
-  rcases a with ⟨u, v, w⟩
-  simp only [adjArcs, adjPred, List.mem_flatMap, List.mem_map, WeightedArc.mk.injEq]
-  constructor
-  · rintro ⟨x, hx, ⟨y, z⟩, hyz, rfl, rfl, rfl⟩
-    exact ⟨hx, hyz⟩
-  · rintro ⟨hu, hvw⟩
-    exact ⟨u, hu, (v, w), hvw, rfl, rfl, rfl⟩
-
-/-- Convert a quiver walk `p : Walk adj u v` to its list of `WeightedArc V W` steps. -/
-private def Walk.toArcs {adj : V → List (V × W)} {u : V} :
-    ∀ {v : V}, Walk adj u v → List (WeightedArc V W)
-  | _, .nil => []
-  | _, @Quiver.Path.cons _ _ _ b c p e => Walk.toArcs p ++ [⟨b, c, e.val⟩]
-
-private theorem Walk.isWalk_toArcs {adj : V → List (V × W)} {u v : V} (p : Walk adj u v) :
-    WeightedArc.graph.IsWalk (adjPred adj) u v (Walk.toArcs p) := by
-  induction p using Walk.induction with
-  | nil => rfl
-  | @snoc b c w p hw ih =>
-    exact ArcGraph.isWalk_split_append.mpr ⟨ih, hw, rfl⟩
-
-private theorem Walk.walkWeight_toArcs [AddCommMonoid W] {adj : V → List (V × W)} {u v : V}
-    (p : Walk adj u v) : WeightedArc.graph.walkWeight (Walk.toArcs p) = walkWeight p := by
-  induction p using Walk.induction with
-  | nil => simp [Walk.toArcs]
-  | @snoc b c w p hw ih =>
-    change WeightedArc.graph.walkWeight (Walk.toArcs p ++ [⟨b, c, w⟩]) = walkWeight (p.snoc hw)
-    rw [ArcGraph.walkWeight_append, ArcGraph.walkWeight_cons, ArcGraph.walkWeight_nil, add_zero,
-      ih, walkWeight_snoc]
-    rfl
-
-/-- Reconstruct a quiver walk `Walk adj u v` from an `ArcGraph.IsWalk` in `adj`. -/
-private def Walk.ofArcs {adj : V → List (V × W)} :
-    ∀ {u v : V} {arcs : List (WeightedArc V W)},
-      WeightedArc.graph.IsWalk (adjPred adj) u v arcs → Walk adj u v
-  | _, _, [], huv => huv ▸ .nil
-  | u, _, a :: _, ⟨hsrc, hmem, hrest⟩ =>
-    Quiver.Path.comp
-      (Walk.snoc (.nil : Walk adj u u)
-        ((show a.src = u from hsrc) ▸ (show (a.dst, a.weight) ∈ adj a.src from hmem)))
-      (Walk.ofArcs hrest)
-
-private theorem Walk.support_ofArcs {adj : V → List (V × W)} :
-    ∀ {u v : V} {arcs : List (WeightedArc V W)}
-      (h : WeightedArc.graph.IsWalk (adjPred adj) u v arcs),
-      Walk.support (Walk.ofArcs h) = arcs.map WeightedArc.src ++ [v]
-  | _, _, [], huv => by subst huv; rfl
-  | u, v, a :: rest, ⟨hsrc, hmem, hrest⟩ => by
-    change a.src = u at hsrc
-    subst hsrc
-    simp only [Walk.ofArcs, Walk.support_comp, Walk.support_ofArcs hrest]
-    rfl
-
-private theorem Walk.walkWeight_ofArcs [AddCommMonoid W] {adj : V → List (V × W)} :
-    ∀ {u v : V} {arcs : List (WeightedArc V W)}
-      (h : WeightedArc.graph.IsWalk (adjPred adj) u v arcs),
-      walkWeight (Walk.ofArcs h) = WeightedArc.graph.walkWeight arcs
-  | _, _, [], huv => by subst huv; simp [Walk.ofArcs]
-  | u, v, a :: rest, ⟨hsrc, hmem, hrest⟩ => by
-    change a.src = u at hsrc
-    subst hsrc
-    simp only [Walk.ofArcs, walkWeight_comp, Walk.walkWeight_ofArcs hrest, ArcGraph.walkWeight_cons]
-    have h1 : walkWeight (Walk.snoc (.nil : Walk adj a.src a.src)
-        (show (a.dst, a.weight) ∈ adj a.src from hmem)) = a.weight := by simp
-    exact congrArg (· + WeightedArc.graph.walkWeight rest) h1
-
-end ArcBridge
 
 section Algorithm
 
@@ -441,17 +343,34 @@ theorem iterate_round_le_walkWeight (hvs : ∀ v, v ∈ vs) {v : V} (p : Walk ad
 
 omit [DecidableEq V] in
 /-- With no negative cycle reachable from `s`, every walk from `s` can be shortened to a walk with
-no repeated vertex. Delegates to `ArcGraph.exists_nodup_walk_le`. -/
+no repeated vertex. -/
 theorem exists_nodup_walk_le (hneg : ¬ NegCycleReachable adj s) {v : V} (p : Walk adj s v) :
     ∃ q : Walk adj s v, q.support.Nodup ∧ walkWeight q ≤ walkWeight p := by
-  have hno : ∀ x pre cyc, WeightedArc.graph.IsWalk (adjPred adj) s x pre →
-      WeightedArc.graph.IsWalk (adjPred adj) x x cyc →
-      0 ≤ WeightedArc.graph.walkWeight cyc := fun x pre cyc hpre hcyc =>
-    not_lt.mp fun hlt =>
-      hneg ⟨x, ⟨Walk.ofArcs hpre⟩, Walk.ofArcs hcyc, by rwa [Walk.walkWeight_ofArcs]⟩
-  obtain ⟨arcs', hw', hnd', hle'⟩ := ArcGraph.exists_nodup_walk_le hno (Walk.isWalk_toArcs p)
-  exact ⟨Walk.ofArcs hw', by rwa [Walk.support_ofArcs],
-    by rwa [Walk.walkWeight_ofArcs, ← Walk.walkWeight_toArcs p]⟩
+  induction p using Walk.induction with
+  | nil => exact ⟨.nil, by rw [Walk.support_nil]; exact List.nodup_singleton _, le_rfl⟩
+  | @snoc b c w p hw ih =>
+    obtain ⟨q, hq, hqp⟩ := ih
+    by_cases hc : c ∈ q.support
+    · obtain ⟨q₁, q₂, rfl⟩ := Walk.exists_eq_comp_of_mem_support q hc
+      have hcyc : 0 ≤ walkWeight (Walk.snoc q₂ hw) :=
+        not_lt.1 fun h => hneg ⟨c, ⟨q₁⟩, Walk.snoc q₂ hw, h⟩
+      refine ⟨q₁, ?_, ?_⟩
+      · rw [Walk.support_comp] at hq
+        refine hq.sublist ?_
+        rw [← Walk.dropLast_support_append q₁]
+        exact List.Sublist.append (by rw [Walk.dropLast_support_append])
+          (List.singleton_sublist.2 (Walk.start_mem_support q₂))
+      · rw [walkWeight_snoc] at hcyc
+        rw [walkWeight_comp] at hqp
+        rw [walkWeight_snoc]
+        calc walkWeight q₁ ≤ walkWeight q₁ + (walkWeight q₂ + w) := le_add_of_nonneg_right hcyc
+          _ = walkWeight q₁ + walkWeight q₂ + w := (add_assoc _ _ _).symm
+          _ ≤ walkWeight p + w := add_le_add hqp le_rfl
+    · refine ⟨Walk.snoc q hw, ?_, ?_⟩
+      · rw [Walk.support_snoc]
+        exact hq.concat hc
+      · rw [walkWeight_snoc, walkWeight_snoc]
+        exact add_le_add hqp le_rfl
 
 /-! ### Correctness -/
 
@@ -538,88 +457,8 @@ theorem bellmanFord_eq_some (hvs : ∀ v, v ∈ vs) (hneg : ¬ NegCycleReachable
     bellmanFord adj vs s = some (distances adj vs s) := by
   rw [bellmanFord, ite_eq_left_iff.2 fun h => absurd (check_distances hvs hneg) h]
 
-/-! ### Certifying Bellman–Ford, Gallai duality, and Johnson reweighting -/
-
-/-- **Certifying Bellman–Ford / Gallai solver** on adjacency lists `adj`: delegates to
-`ArcGraph.findNegCycleOrPotential`, returning either an explicit simple negative-weight cycle
-(`Sum.inl cyc`) or a feasible vertex potential (`Sum.inr π`). -/
-def bellmanFordCertify (adj : V → List (V × W)) (vs : List V) :
-    List (WeightedArc V W) ⊕ (V → W) :=
-  WeightedArc.graph.findNegCycleOrPotential vs (adjArcs adj vs)
-
-/-- **Correctness of `bellmanFordCertify`:** returns either a simple negative-weight directed cycle
-in `adj` or a feasible potential `π` with `π v ≤ π u + w` on every edge `(v, w) ∈ adj u`. -/
-theorem bellmanFordCertify_spec (hvs : ∀ v, v ∈ vs) :
-    match bellmanFordCertify adj vs with
-    | Sum.inl cyc =>
-        WeightedArc.graph.IsSimpleCycle (adjPred adj) cyc ∧
-          WeightedArc.graph.walkWeight cyc < 0
-    | Sum.inr π => ∀ u v w, (v, w) ∈ adj u → π v ≤ π u + w := by
-  have harcs : ∀ a ∈ adjArcs adj vs, adjPred adj a := fun a ha => (mem_adjArcs.mp ha).2
-  have hall : ∀ a, adjPred adj a → a ∈ adjArcs adj vs := fun a ha =>
-    mem_adjArcs.mpr ⟨hvs a.src, ha⟩
-  have hspec :=
-    ArcGraph.findNegCycleOrPotential_spec (G := WeightedArc.graph) hvs harcs hall
-  dsimp only [bellmanFordCertify]
-  rcases hfind : WeightedArc.graph.findNegCycleOrPotential vs (adjArcs adj vs) with cyc | π <;>
-    rw [hfind] at hspec
-  · exact hspec
-  · intro u v w hvw
-    exact hspec ⟨u, v, w⟩ hvw
-
-/-- When `bellmanFordCertify` returns `Sum.inl cyc`, `cyc` witnesses a negative closed `Walk` in
-`adj`. -/
-theorem exists_negCycle_of_bellmanFordCertify_eq_inl (hvs : ∀ v, v ∈ vs)
-    {cyc : List (WeightedArc V W)} (h : bellmanFordCertify adj vs = Sum.inl cyc) :
-    ∃ (v : V) (c : Walk adj v v), walkWeight c < 0 := by
-  have hspec := bellmanFordCertify_spec (adj := adj) hvs
-  rw [h] at hspec
-  dsimp only at hspec
-  rcases cyc with _ | ⟨a, rest⟩
-  · exact hspec.1.elim
-  · obtain ⟨hw, -⟩ := hspec.1
-    have hw' : WeightedArc.graph.IsWalk (adjPred adj) a.src a.src (a :: rest) := hw
-    exact ⟨a.src, Walk.ofArcs hw', by rw [Walk.walkWeight_ofArcs]; exact hspec.2⟩
-
-/-- When `bellmanFordCertify` returns a potential `Sum.inr π`, no negative cycle is reachable from
-any source `s`, so `bellmanFord adj vs s` succeeds for every source. -/
-theorem not_negCycleReachable_of_bellmanFordCertify_eq_inr (hvs : ∀ v, v ∈ vs) {π : V → W}
-    (h : bellmanFordCertify adj vs = Sum.inr π) (s : V) : ¬ NegCycleReachable adj s := by
-  have hspec := bellmanFordCertify_spec (adj := adj) hvs
-  rw [h] at hspec
-  have hpot : WeightedArc.graph.IsFeasiblePotential (adjPred adj) π := fun e he =>
-    hspec e.src e.dst e.weight he
-  rintro ⟨v, -, c, hc⟩
-  have hnonneg := ArcGraph.nonneg_walkWeight_of_isFeasiblePotential hpot (Walk.isWalk_toArcs c)
-  rw [Walk.walkWeight_toArcs] at hnonneg
-  exact hnonneg.not_gt hc
-
 end Proof
 
 end Algorithm
-
-section Reweight
-
-variable {V W : Type*} [AddCommGroup W]
-
-/-- **Johnson's edge reweighting** on adjacency lists `adj` ([Johnson1977], [CLRS2009]
-Section 25.3): shifts every edge `(v, w) ∈ adj u` to `(v, w + π u - π v)`. -/
-def reweightAdj (adj : V → List (V × W)) (π : V → W) : V → List (V × W) :=
-  fun u => (adj u).map fun e => (e.1, e.2 + π u - π e.1)
-
-/-- Whenever `bellmanFordCertify` returns a potential `Sum.inr π`, every edge in the Johnson
-reweighted graph `reweightAdj adj π` has nonnegative weight. -/
-theorem bellmanFordCertify_inr_reweight_nonneg [DecidableEq V] [LinearOrder W]
-    [IsOrderedAddMonoid W] {adj : V → List (V × W)} {vs : List V} (hvs : ∀ v, v ∈ vs)
-    {π : V → W} (h : bellmanFordCertify adj vs = Sum.inr π) :
-    ∀ u v w', (v, w') ∈ reweightAdj adj π u → 0 ≤ w' := by
-  have hspec := bellmanFordCertify_spec (adj := adj) hvs
-  rw [h] at hspec
-  intro u v w' hmem
-  simp only [reweightAdj, List.mem_map, Prod.mk.injEq] at hmem
-  obtain ⟨⟨v, w⟩, hvw, rfl, rfl⟩ := hmem
-  exact sub_nonneg.mpr (add_comm w (π u) ▸ hspec u v w hvw)
-
-end Reweight
 
 end Cslib.Algorithms.Lean.BellmanFord
