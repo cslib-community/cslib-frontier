@@ -25,7 +25,6 @@ an access route. An external clause uses this access and the terminal's remainin
 ## Main definitions
 
 * `Cslib.Logic.PL.CNF.PairedCrossover.clausePosition`: indexed positions of clause vertices.
-* `Cslib.Logic.PL.CNF.PairedCrossover.commonEndpoints`: permitted contacts of incidence routes.
 * `Cslib.Logic.PL.CNF.PairedCrossover.geometry`: the same drawing as a shared `SAT.LocalGeometry`.
 
 ## Main results
@@ -63,7 +62,7 @@ theorem mem_variableList : ∀ v, v ∈ variableList := by decide +kernel
 
 /-- The exact literal-incidence list of the ordinary CNF formula. -/
 theorem incidenceRoutes_cover :
-    incidenceRoutes.map (fun e => (e.1, e.2.1)) =
+    incidenceRoutes.map (fun e => (e.clause, e.var)) =
       formula.zipIdx.flatMap (fun ci => ci.1.map fun l => (ci.2, l.1)) := by
   decide +kernel
 
@@ -73,7 +72,7 @@ theorem drawing_sizes : clausePositions.length = 78 ∧ incidenceRoutes.length =
 
 /-- Every literal incidence appears exactly once in the route list. -/
 private theorem incidenceEndpoints_nodup :
-    (incidenceRoutes.map fun e => (e.1, e.2.1)).Nodup := by
+    (incidenceRoutes.map fun e => (e.clause, e.var)).Nodup := by
   rw [incidenceRoutes_cover]
   simpa only [List.map_map, Function.comp_def] using
     List.nodup_flatMap_zipIdx_map (l := formula) (f := List.map Prod.fst) (by decide +kernel)
@@ -93,19 +92,14 @@ theorem clausePositions_nodup : clausePositions.Nodup := by decide +kernel
 theorem variablePosition_not_mem_clauses :
     ∀ v, variablePosition v ∉ clausePositions := by decide +kernel
 
-/-- The only allowed contacts between two distinct incidence routes are shared graph endpoints. -/
-def commonEndpoints (e f : ℕ × Variable × Route) : List Point :=
-  (if e.1 = f.1 then [clausePosition e.1] else []) ++
-    (if e.2.1 = f.2.1 then [variablePosition e.2.1] else [])
-
 /-- The same drawing indexed by the explicit variable list. Only vertex labels change;
 routes, clause order and the 20-unit margin are unchanged. -/
 def geometry : LocalGeometry where
   size := 240
   variablePositions := variableList.map variablePosition
   clausePositions := clausePositions
-  incidenceRoutes := incidenceRoutes.map fun (clause, var, route) =>
-    (clause, variableList.idxOf var, route)
+  incidenceRoutes := incidenceRoutes.map fun e =>
+    (e.clause, variableList.idxOf e.var, e.route)
   terminalVariables :=
     ((List.finRange 4).flatMap (fun s => (List.finRange 2).map (s, ·))).map fun i =>
       variableList.idxOf (Variable.port i.1 i.2)
@@ -114,34 +108,31 @@ def geometry : LocalGeometry where
   accessRoutes := ((List.finRange 4).flatMap (fun s => (List.finRange 2).map (s, ·))).map fun i =>
      accessRoute i.1 i.2
 
-private theorem commonEndpoints_comm (e f : ℕ × Variable × Route) :
-    commonEndpoints e f = commonEndpoints f e := by
-  unfold commonEndpoints
-  split_ifs <;> simp_all [eq_comm]
-
 -- Reduce arithmetic on native labels; transport the decoded facts only once.
-private def LocalSpec (e : ℕ × Variable × Route) : Prop :=
-  (e.1 < 78 ∧ e.2.2.head? = some (clausePosition e.1) ∧
-    e.2.2.getLast? = some (variablePosition e.2.1)) ∧
-  IsOrthogonal e.2.2 ∧
-  (∀ p ∈ e.2.2, 20 ≤ p.1 ∧ p.1 ≤ 220 ∧ 20 ≤ p.2 ∧ p.2 ≤ 220) ∧
-  e.2.2.Nodup ∧
-  ∀ a ∈ e.2.2.consecutivePairs, ∀ b ∈ e.2.2.consecutivePairs, a ≠ b →
+private def LocalSpec (e : IncidenceRoute Variable) : Prop :=
+  (e.clause < 78 ∧ e.route.head? = some (clausePosition e.clause) ∧
+    e.route.getLast? = some (variablePosition e.var)) ∧
+  IsOrthogonal e.route ∧
+  (∀ p ∈ e.route, 20 ≤ p.1 ∧ p.1 ≤ 220 ∧ 20 ≤ p.2 ∧ p.2 ≤ 220) ∧
+  e.route.Nodup ∧
+  ∀ a ∈ e.route.consecutivePairs, ∀ b ∈ e.route.consecutivePairs, a ≠ b →
     segmentContactCheck (consecutiveContact a b) a.1 a.2 b.1 b.2 = true
 
-private instance (e : ℕ × Variable × Route) : Decidable (LocalSpec e) :=
+private instance (e : IncidenceRoute Variable) : Decidable (LocalSpec e) :=
   inferInstanceAs (Decidable (_ ∧ _))
 
-private def rowCheck (e : ℕ × Variable × Route) : Bool :=
+private def rowCheck (e : IncidenceRoute Variable) : Bool :=
   decide (LocalSpec e) &&
     (incidenceRoutes.all (fun f =>
-      decide (f.1 < e.1) || e == f || routeContactCheck (commonEndpoints e f) e.2.2 f.2.2) &&
+      decide (f.clause < e.clause) || e == f ||
+        routeContactCheck (e.commonEndpoints clausePosition variablePosition f)
+          e.route f.route) &&
     (variableList.all (fun v =>
-      v == e.2.1 || routeContactCheck [] e.2.2 [variablePosition v]) &&
+      v == e.var || routeContactCheck [] e.route [variablePosition v]) &&
     (List.finRange 78).all (fun i =>
-      i.val == e.1 || routeContactCheck [] e.2.2 [clausePosition i])))
+      i.val == e.clause || routeContactCheck [] e.route [clausePosition i])))
 
-private theorem row_checked (e : ℕ × Variable × Route) (he : e ∈ incidenceRoutes) :
+private theorem row_checked (e : IncidenceRoute Variable) (he : e ∈ incidenceRoutes) :
     rowCheck e = true := by
   suffices checked : incidenceRoutes.all rowCheck = true from List.all_eq_true.mp checked e he
   -- Four rows per kernel reduction bound the peak memory of each certificate.
@@ -150,15 +141,17 @@ private theorem row_checked (e : ℕ × Variable × Route) (he : e ∈ incidence
 
 /-- Exhaustive finite contact certificate for the fixed route table. -/
 theorem routes_contact_check : ∀ e ∈ incidenceRoutes, ∀ f ∈ incidenceRoutes,
-    e ≠ f → routeContactCheck (commonEndpoints e f) e.2.2 f.2.2 = true := by
-  apply routeContactCheck_of_ordered (key := Prod.fst) (route := fun e => e.2.2)
-    commonEndpoints_comm
+    e ≠ f →
+      routeContactCheck (e.commonEndpoints clausePosition variablePosition f)
+        e.route f.route = true := by
+  apply routeContactCheck_of_ordered (key := IncidenceRoute.clause) (route := IncidenceRoute.route)
+    (IncidenceRoute.commonEndpoints_comm clausePosition variablePosition)
   intro e he
   have h := row_checked e he
   simp only [rowCheck, Bool.and_eq_true] at h
   exact h.2.1
 
-private theorem local_checked (e : ℕ × Variable × Route) (he : e ∈ incidenceRoutes) :
+private theorem local_checked (e : IncidenceRoute Variable) (he : e ∈ incidenceRoutes) :
     LocalSpec e := by
   have h := row_checked e he
   simp only [rowCheck, Bool.and_eq_true, decide_eq_true_eq] at h
@@ -166,38 +159,38 @@ private theorem local_checked (e : ℕ × Variable × Route) (he : e ∈ inciden
 
 /-- Every route starts at its clause and ends at its variable, with a valid clause index. -/
 theorem incidence_endpoints : ∀ e ∈ incidenceRoutes,
-    e.1 < 78 ∧ e.2.2.head? = some (clausePosition e.1) ∧
-      e.2.2.getLast? = some (variablePosition e.2.1) :=
+    e.clause < 78 ∧ e.route.head? = some (clausePosition e.clause) ∧
+      e.route.getLast? = some (variablePosition e.var) :=
   fun e he => (local_checked e he).1
 
 /-- All incidence routes have proper axis-aligned segments. -/
 theorem incidence_orthogonal :
-    ∀ e ∈ incidenceRoutes, IsOrthogonal e.2.2 :=
+    ∀ e ∈ incidenceRoutes, IsOrthogonal e.route :=
   fun e he => (local_checked e he).2.1
 
 /-- All listed core points are inside the smaller rectangle `[20,220]²`. -/
-theorem core_bounds : ∀ e ∈ incidenceRoutes, ∀ p ∈ e.2.2,
+theorem core_bounds : ∀ e ∈ incidenceRoutes, ∀ p ∈ e.route,
     20 ≤ p.1 ∧ p.1 ≤ 220 ∧ 20 ≤ p.2 ∧ p.2 ≤ 220 :=
   fun e he => (local_checked e he).2.2.1
 
 /-- Exactly 407 proper segments and 2192 units of total Manhattan wire length. -/
 theorem route_sizes :
-    (incidenceRoutes.map fun e => e.2.2.consecutivePairs.length).sum = 407 ∧
-      (incidenceRoutes.map fun e => wireLength e.2.2).sum = 2192 := by decide +kernel
+    (incidenceRoutes.map fun e => e.route.consecutivePairs.length).sum = 407 ∧
+      (incidenceRoutes.map fun e => wireLength e.route).sum = 2192 := by decide +kernel
 
 /-- Every incidence route lists each bend only once. -/
-theorem incidence_points_nodup : ∀ e ∈ incidenceRoutes, e.2.2.Nodup :=
+theorem incidence_points_nodup : ∀ e ∈ incidenceRoutes, e.route.Nodup :=
   fun e he => (local_checked e he).2.2.2.1
 
 /-- Finite simplicity certificate: distinct segments are disjoint except at a shared next bend. -/
 theorem incidence_simple_check : ∀ e ∈ incidenceRoutes,
-    ∀ a ∈ e.2.2.consecutivePairs, ∀ b ∈ e.2.2.consecutivePairs, a ≠ b →
+    ∀ a ∈ e.route.consecutivePairs, ∀ b ∈ e.route.consecutivePairs, a ≠ b →
       segmentContactCheck (consecutiveContact a b) a.1 a.2 b.1 b.2 = true :=
   fun e he => (local_checked e he).2.2.2.2
 
 /-- No route visits a nonincident variable vertex. -/
 theorem variable_avoidance_check : ∀ e ∈ incidenceRoutes, ∀ v,
-    v ≠ e.2.1 → routeContactCheck [] e.2.2 [variablePosition v] = true := by
+    v ≠ e.var → routeContactCheck [] e.route [variablePosition v] = true := by
   intro e he v hv
   have h := row_checked e he
   simp only [rowCheck, Bool.and_eq_true] at h
@@ -206,7 +199,7 @@ theorem variable_avoidance_check : ∀ e ∈ incidenceRoutes, ∀ v,
 
 /-- No route visits a nonincident clause vertex. -/
 theorem clause_avoidance_check : ∀ e ∈ incidenceRoutes, ∀ i : Fin 78,
-    i.val ≠ e.1 → routeContactCheck [] e.2.2 [clausePosition i] = true := by
+    i.val ≠ e.clause → routeContactCheck [] e.route [clausePosition i] = true := by
   intro e he i hi
   have h := row_checked e he
   simp only [rowCheck, Bool.and_eq_true] at h
@@ -216,7 +209,7 @@ theorem clause_avoidance_check : ∀ e ∈ incidenceRoutes, ∀ i : Fin 78,
 /-- Complete local certificate, assembled from the checks on the original route labels. -/
 theorem geometry_check : LocalGeometry.Check geometry :=
   LocalGeometry.check_of_labelled (labels := variableList) (routes := incidenceRoutes)
-    (clause := Prod.fst) (label := fun (_, v, _) => v) (route := fun (_, _, r) => r)
+    (clause := IncidenceRoute.clause) (label := IncidenceRoute.var) (route := IncidenceRoute.route)
     rfl rfl mem_variableList
     variablePositions_nodup clausePositions_nodup variablePosition_not_mem_clauses
     incidenceEndpoints_nodup rfl rfl local_checked routes_contact_check
@@ -234,7 +227,7 @@ theorem access_disjoint_check : ∀ p q : PairedPorts.Port, p ≠ q →
 
 /-- Access to a port can meet an incidence route only at that port. -/
 theorem access_contact_check : ∀ s l, ∀ e ∈ incidenceRoutes,
-    routeContactCheck (if e.2.1 = terminal s l then [variablePosition (terminal s l)] else [])
-      (accessRoute s l) e.2.2 = true := by decide +kernel
+    routeContactCheck (if e.var = terminal s l then [variablePosition (terminal s l)] else [])
+      (accessRoute s l) e.route = true := by decide +kernel
 
 end Cslib.Logic.PL.CNF.PairedCrossover

@@ -127,28 +127,30 @@ private theorem imin_eq (a b : Int) : Cert.imin a b = min a b := by
   · rw [if_true_eq ((ible_iff a b).mpr h), min_eq_left h]
   · rw [if_false_eq ((ible_false_iff a b).mpr (by omega)), min_eq_right (by omega)]
 
-private theorem valI_mono {a b : Int} (h : a ≤ b) : valI a ≤ valI b := by
-  unfold valI
-  exact div_le_div_of_nonneg_right (by exact_mod_cast h) (by norm_num)
+private theorem valI_strictMono : StrictMono valI :=
+  fun _ _ h => div_lt_div_of_pos_right (by exact_mod_cast h) (by norm_num)
 
-private theorem valI_lt {a b : Int} (h : a < b) : valI a < valI b := by
-  unfold valI
-  exact div_lt_div_of_pos_right (by exact_mod_cast h) (by norm_num)
+private theorem valI_mono {a b : Int} (h : a ≤ b) : valI a ≤ valI b :=
+  valI_strictMono.monotone h
 
-private theorem valI_pos {b : Int} (h : 0 < b) : 0 < valI b := by
-  unfold valI
-  exact div_pos (by exact_mod_cast h) (by norm_num)
-
-private theorem valI_nonneg {b : Int} (h : 0 ≤ b) : 0 ≤ valI b := by
-  unfold valI
-  exact div_nonneg (by exact_mod_cast h) (by norm_num)
-
-private theorem valI_neg {a : Int} (h : a < 0) : valI a < 0 := by
-  unfold valI
-  exact div_neg_of_neg_of_pos (by exact_mod_cast h) (by norm_num)
+private theorem valI_lt {a b : Int} (h : a < b) : valI a < valI b :=
+  valI_strictMono h
 
 private theorem valI_zero : valI 0 = 0 := by
   unfold valI; simp only [Int.cast_zero, zero_div]
+
+private theorem valI_pos {b : Int} (h : 0 < b) : 0 < valI b :=
+  valI_zero ▸ valI_lt h
+
+private theorem valI_nonneg {b : Int} (h : 0 ≤ b) : 0 ≤ valI b :=
+  valI_zero ▸ valI_mono h
+
+private theorem valI_neg {a : Int} (h : a < 0) : valI a < 0 :=
+  valI_zero ▸ valI_lt h
+
+private theorem valI_neg_eq (a : Int) : valI (Int.neg a) = -valI a := by
+  change valI (-a) = _
+  simp only [valI, Int.cast_neg, neg_div]
 
 private theorem valI_add (a b : Int) : valI (a + b) = valI a + valI b := by
   unfold valI; push_cast; ring
@@ -187,6 +189,34 @@ private theorem le_cdiv_real (a b : Int) (hb : 0 < b) :
     linarith [mul_comm b (Int.ediv (a + b - 1) b)]
   exact_mod_cast hge
 
+-- Transfer the integer rounding inequalities to the fixed-point interpretation.
+private theorem valI_ediv_le (a b : Int) (hb : 0 < b) :
+    valI (a / b) ≤ valI a / (b : ℝ) := by
+  unfold valI
+  rw [div_right_comm (a : ℝ)]
+  exact div_le_div_of_nonneg_right (ediv_real_le a b hb) (by norm_num)
+
+private theorem valI_le_cdiv (a b : Int) (hb : 0 < b) :
+    valI a / (b : ℝ) ≤ valI (Cert.cdiv a b) := by
+  unfold valI
+  rw [div_right_comm (a : ℝ)]
+  exact div_le_div_of_nonneg_right (le_cdiv_real a b hb) (by norm_num)
+
+private theorem valI_mul_scale (a b : Int) :
+    valI (Int.mul a b) / (Cert.certScale : ℝ) = valI a * valI b := by
+  unfold valI Cert.certScale
+  change ((a * b : Int) : ℝ) / 100000000 / 100000000 = _
+  push_cast
+  ring
+
+private theorem valI_div_scale (a b : Int) (hb : 0 < b) :
+    valI (Int.mul a Cert.certScale) / (b : ℝ) = valI a / valI b := by
+  have hb' : (b : ℝ) ≠ 0 := by exact_mod_cast hb.ne'
+  unfold valI Cert.certScale
+  change ((a * 100000000 : Int) : ℝ) / 100000000 / (b : ℝ) = _
+  push_cast
+  field_simp
+
 private theorem memI_const (n : Int) : MemI (valI n) (Cert.ivConst n) :=
   ⟨le_rfl, le_rfl⟩
 
@@ -221,48 +251,30 @@ private theorem memI_neg {x : ℝ} {a : Cert.Ival} (ha : MemI x a) :
 
 private theorem memI_max {x y : ℝ} {a b : Cert.Ival} (ha : MemI x a) (hb : MemI y b) :
     MemI (max x y) (Cert.ivMax a b) := by
-  cases a with | mk alo ahi =>
-  cases b with | mk blo bhi =>
-  rcases ha with ⟨ha0, ha1⟩; rcases hb with ⟨hb0, hb1⟩
-  simp only [Cert.ivMax, imax_eq, MemI]
-  constructor
-  · rcases le_total alo blo with h | h
-    · rw [max_eq_right h]; exact hb0.trans (le_max_right x y)
-    · rw [max_eq_left h]; exact ha0.trans (le_max_left x y)
-  · rcases le_total ahi bhi with h | h
-    · rw [max_eq_right h]; exact max_le (ha1.trans (valI_mono h)) hb1
-    · rw [max_eq_left h]; exact max_le ha1 (hb1.trans (valI_mono h))
+  obtain ⟨alo, ahi⟩ := a
+  obtain ⟨blo, bhi⟩ := b
+  simp only [Cert.ivMax, imax_eq, MemI, valI_strictMono.monotone.map_max]
+  exact ⟨max_le_max ha.1 hb.1, max_le_max ha.2 hb.2⟩
+
+private theorem abs_le_valI_max {x : ℝ} {lo hi : Int} (h : MemI x ⟨lo, hi⟩) :
+    |x| ≤ valI (max (Int.neg lo) hi) := by
+  rw [valI_strictMono.monotone.map_max, valI_neg_eq, abs_le]
+  have hneg := neg_le_neg (le_max_left (-valI lo) (valI hi))
+  rw [neg_neg] at hneg
+  exact ⟨hneg.trans h.1, h.2.trans (le_max_right _ _)⟩
 
 private theorem memI_abs {x : ℝ} {a : Cert.Ival} (ha : MemI x a) :
     MemI |x| (Cert.ivAbs a) := by
-  cases a with | mk alo ahi =>
-  rcases ha with ⟨ha0, ha1⟩
+  obtain ⟨lo, hi⟩ := a
   unfold Cert.ivAbs
   dsimp only
-  by_cases h0 : 0 ≤ alo
-  · rw [if_true_eq ((ible_iff 0 alo).mpr h0)]
-    have hx0 : 0 ≤ x := (valI_nonneg h0).trans ha0
-    rw [abs_of_nonneg hx0]; exact ⟨ha0, ha1⟩
-  · rw [if_false_eq ((ible_false_iff 0 alo).mpr (by omega))]
-    by_cases h1 : ahi ≤ 0
-    · rw [if_true_eq ((ible_iff ahi 0).mpr h1)]
-      have hx1 : x ≤ 0 := ha1.trans <| by
-        unfold valI
-        exact div_nonpos_of_nonpos_of_nonneg (by exact_mod_cast h1) (by norm_num)
-      rw [abs_of_nonpos hx1]
-      simp only [MemI, valI] at ha0 ha1 ⊢
-      change ((-ahi : Int) : ℝ) / _ ≤ -x ∧ -x ≤ ((-alo : Int) : ℝ) / _
-      push_cast; constructor <;> linarith
-    · rw [if_false_eq ((ible_false_iff ahi 0).mpr (by omega))]
-      simp only [imax_eq, MemI]
-      refine ⟨by unfold valI; simp only [Int.cast_zero, zero_div]; exact abs_nonneg x, ?_⟩
-      rw [abs_le]
-      have hmx1 : valI (-alo) ≤ valI (max (Int.neg alo) ahi) :=
-        valI_mono (le_max_left (-alo) ahi)
-      have hmx2 : valI ahi ≤ valI (max (Int.neg alo) ahi) :=
-        valI_mono (le_max_right (-alo) ahi)
-      have hneg : -valI (-alo) = valI alo := by unfold valI; push_cast; ring
-      constructor <;> linarith
+  split_ifs with hlo hhi
+  · simpa only [abs_of_nonneg ((valI_nonneg ((ible_iff _ _).mp hlo)).trans ha.1)] using ha
+  · have hhi' : valI hi ≤ 0 := valI_zero ▸ valI_mono ((ible_iff _ _).mp hhi)
+    rw [abs_of_nonpos (ha.2.trans hhi')]
+    exact memI_neg ha
+  · rw [imax_eq]
+    exact ⟨valI_zero ▸ abs_nonneg x, abs_le_valI_max ha⟩
 
 private theorem memI_scaleInt (k : Int) {x : ℝ} {a : Cert.Ival} (ha : MemI x a) :
     MemI ((k : ℝ) * x) (Cert.ivScaleInt k a) := by
@@ -288,21 +300,11 @@ private theorem memI_scaleInt (k : Int) {x : ℝ} {a : Cert.Ival} (ha : MemI x a
 
 private theorem memI_divInt {k : Int} (hk : 0 < k) {x : ℝ} {a : Cert.Ival} (ha : MemI x a) :
     MemI (x / (k : ℝ)) (Cert.ivDivInt a k) := by
-  cases a with | mk alo ahi =>
-  rcases ha with ⟨ha0, ha1⟩
-  have hkr : (0 : ℝ) < (k : ℝ) := by exact_mod_cast hk
-  simp only [Cert.ivDivInt, MemI, valI] at ha0 ha1 ⊢
-  constructor
-  · calc (Int.ediv alo k : ℝ) / 100000000
-        ≤ ((alo : ℝ) / (k : ℝ)) / 100000000 :=
-          div_le_div_of_nonneg_right (ediv_real_le alo k hk) (by norm_num)
-      _ = ((alo : ℝ) / 100000000) / (k : ℝ) := by ring
-      _ ≤ x / (k : ℝ) := div_le_div_of_nonneg_right ha0 hkr.le
-  · calc x / (k : ℝ)
-        ≤ ((ahi : ℝ) / 100000000) / (k : ℝ) := div_le_div_of_nonneg_right ha1 hkr.le
-      _ = ((ahi : ℝ) / (k : ℝ)) / 100000000 := by ring
-      _ ≤ (Cert.cdiv ahi k : ℝ) / 100000000 :=
-          div_le_div_of_nonneg_right (le_cdiv_real ahi k hk) (by norm_num)
+  have hk' : (0 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk.le
+  cases a with
+  | mk lo hi =>
+    exact ⟨(valI_ediv_le lo k hk).trans (div_le_div_of_nonneg_right ha.1 hk'),
+      (div_le_div_of_nonneg_right ha.2 hk').trans (valI_le_cdiv hi k hk)⟩
 
 private theorem memI_scaleNat (n : ℕ) {x : ℝ} {a : Cert.Ival} (ha : MemI x a) :
     MemI ((n : ℝ) * x) (Cert.ivScaleInt (n : Int) a) := by
@@ -341,11 +343,8 @@ private theorem memI_half_one_sub {x : ℝ} {v : Cert.Ival} (hx : MemI x v) :
 
 private theorem memI_imax_zero_of_nonneg {x : ℝ} {v : Cert.Ival} (hx : 0 ≤ x) (hm : MemI x v) :
     MemI x ⟨Cert.imax 0 v.lo, v.hi⟩ := by
-  rw [imax_eq]
-  refine ⟨?_, hm.2⟩
-  rcases le_total 0 v.lo with h | h
-  · rw [max_eq_right h]; exact hm.1
-  · rw [max_eq_left h, valI_zero]; exact hx
+  simp only [imax_eq, MemI, valI_strictMono.monotone.map_max, valI_zero]
+  exact ⟨max_le hx hm.1, hm.2⟩
 
 private theorem memI_ivMax_zero_of_nonneg {x : ℝ} {v : Cert.Ival} (hx : 0 ≤ x) (hm : MemI x v) :
     MemI x (Cert.ivMax (Cert.ivConst 0) v) := by
@@ -373,196 +372,89 @@ private theorem mul_mem_corners {x0 x1 y0 y1 x y : ℝ}
 
 private theorem memI_mul {x y : ℝ} {a b : Cert.Ival} (ha : MemI x a) (hb : MemI y b) :
     MemI (x * y) (Cert.ivMul a b) := by
-  cases a with | mk alo ahi =>
-  cases b with | mk blo bhi =>
-  rcases ha with ⟨ha0, ha1⟩; rcases hb with ⟨hb0, hb1⟩
+  obtain ⟨alo, ahi⟩ := a
+  obtain ⟨blo, bhi⟩ := b
+  have hs : 0 < Cert.certScale := by decide
   unfold Cert.ivMul
-  simp only [bindIval_eq, bindInt_eq, imin_eq, imax_eq, Cert.certScale]
-  by_cases hnn : (Cert.ible 0 alo && Cert.ible 0 blo) = true
-  · rw [if_true_eq hnn]
-    rw [Bool.and_eq_true, ible_iff, ible_iff] at hnn
-    have ha_nn : (0 : ℝ) ≤ valI alo := valI_nonneg hnn.1
-    have hb_nn : (0 : ℝ) ≤ valI blo := valI_nonneg hnn.2
-    have hx_nn : 0 ≤ x := ha_nn.trans ha0
-    simp only [MemI, valI] at ha0 ha1 hb0 hb1 ⊢
-    constructor
-    · calc (Int.ediv (Int.mul alo blo) 100000000 : ℝ) / 100000000
-          ≤ ((alo * blo : Int) : ℝ) / 100000000 / 100000000 :=
-            div_le_div_of_nonneg_right (ediv_real_le (alo * blo) 100000000 (by norm_num))
-              (by norm_num)
-        _ = ((alo : ℝ) / 100000000) * ((blo : ℝ) / 100000000) := by push_cast; ring
-        _ ≤ x * y := mul_le_mul ha0 hb0 hb_nn hx_nn
-    · calc x * y
-          ≤ ((ahi : ℝ) / 100000000) * ((bhi : ℝ) / 100000000) :=
-            mul_le_mul ha1 hb1 (hb_nn.trans hb0) (hx_nn.trans ha1)
-        _ = ((ahi * bhi : Int) : ℝ) / 100000000 / 100000000 := by push_cast; ring
-        _ ≤ (Cert.cdiv (Int.mul ahi bhi) 100000000 : ℝ) / 100000000 :=
-            div_le_div_of_nonneg_right (le_cdiv_real (ahi * bhi) 100000000 (by norm_num))
-              (by norm_num)
-  · rw [if_false_eq (Bool.eq_false_iff.mpr hnn)]
-    obtain ⟨hlo_c, hhi_c⟩ := mul_mem_corners ha0 ha1 hb0 hb1
-    set mnI : Int := min (min (alo * blo) (alo * bhi)) (min (ahi * blo) (ahi * bhi))
-    set mxI : Int := max (max (alo * blo) (alo * bhi)) (max (ahi * blo) (ahi * bhi))
-    simp only [MemI]
-    change valI (Int.ediv mnI 100000000) ≤ x * y ∧ x * y ≤ valI (Cert.cdiv mxI 100000000)
-    have hmn_eq : (mnI : ℝ) / 100000000 / 100000000 =
-        min (min (valI alo * valI blo) (valI alo * valI bhi))
-          (min (valI ahi * valI blo) (valI ahi * valI bhi)) := by
-      unfold valI; dsimp only [mnI]
-      push_cast
-      have d1 (p q : ℝ) : min p q / (100000000 : ℝ) = min (p / 100000000) (q / 100000000) := by
-        rcases le_total p q with h | h
-        · rw [min_eq_left h, min_eq_left (div_le_div_of_nonneg_right h (by norm_num))]
-        · rw [min_eq_right h, min_eq_right (div_le_div_of_nonneg_right h (by norm_num))]
-      rw [d1, d1, d1, d1, d1, d1]
-      congr 2 <;> ring
-    have hmx_eq : (mxI : ℝ) / 100000000 / 100000000 =
-        max (max (valI alo * valI blo) (valI alo * valI bhi))
-          (max (valI ahi * valI blo) (valI ahi * valI bhi)) := by
-      unfold valI; dsimp only [mxI]
-      push_cast
-      have d1 (p q : ℝ) : max p q / (100000000 : ℝ) = max (p / 100000000) (q / 100000000) := by
-        rcases le_total p q with h | h
-        · rw [max_eq_right h, max_eq_right (div_le_div_of_nonneg_right h (by norm_num))]
-        · rw [max_eq_left h, max_eq_left (div_le_div_of_nonneg_right h (by norm_num))]
-      rw [d1, d1, d1, d1, d1, d1]
-      congr 2 <;> ring
-    constructor
-    · unfold valI at hmn_eq ⊢
-      exact (div_le_div_of_nonneg_right (ediv_real_le mnI 100000000 (by norm_num))
-        (by norm_num)).trans (hmn_eq.trans_le hlo_c)
-    · unfold valI at hmx_eq ⊢
-      exact hhi_c.trans (hmx_eq.symm.trans_le
-        (div_le_div_of_nonneg_right (le_cdiv_real mxI 100000000 (by norm_num)) (by norm_num)))
+  simp only [bindIval_eq, bindInt_eq, imin_eq, imax_eq]
+  split_ifs with h
+  · simp only [Bool.and_eq_true, ible_iff] at h
+    have hx := (valI_nonneg h.1).trans ha.1
+    have hy := (valI_nonneg h.2).trans hb.1
+    refine ⟨(valI_ediv_le _ _ hs).trans ?_, ?_⟩
+    · rw [valI_mul_scale]
+      exact mul_le_mul ha.1 hb.1 (valI_nonneg h.2) hx
+    · refine le_trans ?_ (valI_le_cdiv _ _ hs)
+      rw [valI_mul_scale]
+      exact mul_le_mul ha.2 hb.2 hy (hx.trans ha.2)
+  · obtain ⟨hlo, hhi⟩ := mul_mem_corners ha.1 ha.2 hb.1 hb.2
+    have hm : Monotone (fun a => valI a / (Cert.certScale : ℝ)) :=
+      fun _ _ hab => div_le_div_of_nonneg_right (valI_mono hab) (by exact_mod_cast hs.le)
+    refine ⟨(valI_ediv_le _ _ hs).trans ?_, le_trans ?_ (valI_le_cdiv _ _ hs)⟩
+    · simpa only [hm.map_min, valI_mul_scale] using hlo
+    · simpa only [hm.map_max, valI_mul_scale] using hhi
 
 private theorem memI_sq {x : ℝ} {a : Cert.Ival} (ha : MemI x a) :
     MemI (x ^ 2) (Cert.ivSq a) := by
-  cases a with | mk alo ahi =>
-  rcases ha with ⟨ha0, ha1⟩
+  obtain ⟨lo, hi⟩ := a
+  have hs : 0 < Cert.certScale := by decide
+  have hround {a b : Int} (hl : (valI a) ^ 2 ≤ x ^ 2) (hu : x ^ 2 ≤ (valI b) ^ 2) :
+      MemI (x ^ 2) ⟨(Int.mul a a) / Cert.certScale, Cert.cdiv (Int.mul b b) Cert.certScale⟩ := by
+    refine ⟨(valI_ediv_le _ _ hs).trans ?_, le_trans ?_ (valI_le_cdiv _ _ hs)⟩
+    · rw [valI_mul_scale, ← sq]
+      exact hl
+    · rw [valI_mul_scale, ← sq]
+      exact hu
   unfold Cert.ivSq
-  simp only [bindIval_eq, bindInt_eq, imax_eq, Cert.certScale]
-  by_cases h0 : 0 ≤ alo
-  · rw [if_true_eq ((ible_iff 0 alo).mpr h0)]
-    have ha_nn : 0 ≤ valI alo := valI_nonneg h0
-    simp only [MemI, valI] at ha0 ha1 ⊢
-    constructor
-    · calc (Int.ediv (Int.mul alo alo) 100000000 : ℝ) / 100000000
-          ≤ ((alo * alo : Int) : ℝ) / 100000000 / 100000000 :=
-            div_le_div_of_nonneg_right (ediv_real_le (alo * alo) 100000000 (by norm_num))
-              (by norm_num)
-        _ = ((alo : ℝ) / 100000000) ^ 2 := by push_cast; ring
-        _ ≤ x ^ 2 := pow_le_pow_left₀ ha_nn ha0 2
-    · calc x ^ 2
-          ≤ ((ahi : ℝ) / 100000000) ^ 2 := pow_le_pow_left₀ (ha_nn.trans ha0) ha1 2
-        _ = ((ahi * ahi : Int) : ℝ) / 100000000 / 100000000 := by push_cast; ring
-        _ ≤ (Cert.cdiv (Int.mul ahi ahi) 100000000 : ℝ) / 100000000 :=
-            div_le_div_of_nonneg_right (le_cdiv_real (ahi * ahi) 100000000 (by norm_num))
-              (by norm_num)
-  · rw [if_false_eq ((ible_false_iff 0 alo).mpr (by omega))]
-    by_cases h1 : ahi ≤ 0
-    · rw [if_true_eq ((ible_iff ahi 0).mpr h1)]
-      have ha_np : valI ahi ≤ 0 := by
-        unfold valI
-        exact div_nonpos_of_nonpos_of_nonneg (by exact_mod_cast h1) (by norm_num)
-      simp only [MemI, valI] at ha0 ha1 ha_np ⊢
-      constructor
-      · calc (Int.ediv (Int.mul ahi ahi) 100000000 : ℝ) / 100000000
-            ≤ ((ahi * ahi : Int) : ℝ) / 100000000 / 100000000 :=
-              div_le_div_of_nonneg_right (ediv_real_le (ahi * ahi) 100000000 (by norm_num))
-                (by norm_num)
-          _ = (-(ahi : ℝ) / 100000000) ^ 2 := by push_cast; ring
-          _ ≤ (-x) ^ 2 := pow_le_pow_left₀ (by linarith) (by linarith) 2
-          _ = x ^ 2 := neg_sq x
-      · calc x ^ 2 = (-x) ^ 2 := (neg_sq x).symm
-          _ ≤ (-(alo : ℝ) / 100000000) ^ 2 :=
-              pow_le_pow_left₀ (by linarith) (by linarith) 2
-          _ = ((alo * alo : Int) : ℝ) / 100000000 / 100000000 := by push_cast; ring
-          _ ≤ (Cert.cdiv (Int.mul alo alo) 100000000 : ℝ) / 100000000 :=
-              div_le_div_of_nonneg_right (le_cdiv_real (alo * alo) 100000000 (by norm_num))
-                (by norm_num)
-    · rw [if_false_eq ((ible_false_iff ahi 0).mpr (by omega))]
-      set mx := max (-alo) ahi
-      have hmx_pos : 0 ≤ mx := le_trans (by omega : 0 ≤ ahi) (le_max_right _ _)
-      have habs : |x| ≤ valI mx := by
-        rw [abs_le]
-        have hmx1 : valI (-alo) ≤ valI mx := valI_mono (le_max_left (-alo) ahi)
-        have hmx2 : valI ahi ≤ valI mx := valI_mono (le_max_right (-alo) ahi)
-        have hneg : -valI (-alo) = valI alo := by unfold valI; push_cast; ring
-        constructor <;> linarith
-      refine ⟨by unfold valI; simp only [Int.cast_zero, zero_div]; exact sq_nonneg x, ?_⟩
-      change x ^ 2 ≤ valI (Cert.cdiv (Int.mul mx mx) 100000000)
-      calc x ^ 2 = |x| ^ 2 := (sq_abs x).symm
-        _ ≤ (valI mx) ^ 2 := pow_le_pow_left₀ (abs_nonneg x) habs 2
-        _ = ((mx * mx : Int) : ℝ) / 100000000 / 100000000 := by unfold valI; push_cast; ring
-        _ ≤ (Cert.cdiv (Int.mul mx mx) 100000000 : ℝ) / 100000000 :=
-            div_le_div_of_nonneg_right (le_cdiv_real (mx * mx) 100000000 (by norm_num))
-              (by norm_num)
+  simp only [bindIval_eq, bindInt_eq, imax_eq]
+  split_ifs with hlo hhi
+  · have h0 := valI_nonneg ((ible_iff 0 lo).mp hlo)
+    exact hround (pow_le_pow_left₀ h0 ha.1 _) (pow_le_pow_left₀ (h0.trans ha.1) ha.2 _)
+  · have h0 : valI hi ≤ 0 := by
+      rw [← valI_zero]
+      exact valI_mono ((ible_iff hi 0).mp hhi)
+    refine hround ?_ ?_
+    · simpa only [neg_sq] using pow_le_pow_left₀ (neg_nonneg.mpr h0) (neg_le_neg ha.2) 2
+    · simpa only [neg_sq] using
+        pow_le_pow_left₀ (neg_nonneg.mpr (ha.2.trans h0)) (neg_le_neg ha.1) 2
+  · refine ⟨valI_zero ▸ sq_nonneg x, le_trans ?_ (valI_le_cdiv _ _ hs)⟩
+    rw [valI_mul_scale, ← sq, ← sq_abs x]
+    exact pow_le_pow_left₀ (abs_nonneg _) (abs_le_valI_max ha) _
 
 private theorem memI_divPos {x y : ℝ} {a b : Cert.Ival} (ha : MemI x a) (hb : MemI y b)
     (hblo : 0 < b.lo) :
     MemI (x / y) (Cert.ivDivPos a b) := by
-  cases a with | mk alo ahi =>
-  cases b with | mk blo bhi =>
-  dsimp only at hblo
-  rcases ha with ⟨ha0, ha1⟩; rcases hb with ⟨hb0, hb1⟩
-  have hblo_pos : 0 < valI blo := valI_pos hblo
-  have hy_pos : 0 < y := lt_of_lt_of_le hblo_pos hb0
-  have hbhi_pos_i : 0 < bhi := by
-    have : valI blo ≤ valI bhi := hb0.trans hb1
-    unfold valI at this
-    have : (blo : ℝ) ≤ (bhi : ℝ) := by linarith
-    have hle : blo ≤ bhi := by exact_mod_cast this
-    omega
-  have hbhi_pos : 0 < valI bhi := lt_of_lt_of_le hy_pos hb1
+  obtain ⟨alo, ahi⟩ := a
+  obtain ⟨blo, bhi⟩ := b
+  have hbhi : 0 < bhi := hblo.trans_le (valI_strictMono.le_iff_le.mp (hb.1.trans hb.2))
+  have hy := (valI_pos hblo).trans_le hb.1
+  have lower (a b : Int) (hb : 0 < b) :
+      valI (Int.mul a Cert.certScale / b) ≤ valI a / valI b := by
+    rw [← valI_div_scale a b hb]
+    exact valI_ediv_le _ _ hb
+  have upper (a b : Int) (hb : 0 < b) :
+      valI a / valI b ≤ valI (Cert.cdiv (Int.mul a Cert.certScale) b) := by
+    rw [← valI_div_scale a b hb]
+    exact valI_le_cdiv _ _ hb
+  have div_mono_of_nonpos {a b c : ℝ} (ha : a ≤ 0) (hb : 0 < b) (hbc : b ≤ c) :
+      a / b ≤ a / c := by
+    simpa only [neg_div, neg_le_neg_iff] using div_le_div_of_nonneg_left (neg_nonneg.mpr ha) hb hbc
   unfold Cert.ivDivPos
-  simp only [bindIval_eq, Cert.certScale, MemI]
+  simp only [bindIval_eq, MemI]
   constructor
-  · by_cases h0 : 0 ≤ alo
-    · rw [if_true_eq ((ible_iff 0 alo).mpr h0)]
-      have halo_nn : 0 ≤ valI alo := valI_nonneg h0
-      calc valI (Int.ediv (Int.mul alo 100000000) bhi)
-          ≤ ((alo * 100000000 : Int) : ℝ) / (bhi : ℝ) / 100000000 :=
-            div_le_div_of_nonneg_right (ediv_real_le _ bhi hbhi_pos_i) (by norm_num)
-        _ = valI alo / valI bhi := by
-            unfold valI; push_cast; field_simp [(by exact_mod_cast hbhi_pos_i.ne' : (bhi : ℝ) ≠ 0)]
-        _ ≤ valI alo / y := div_le_div_of_nonneg_left halo_nn hy_pos hb1
-        _ ≤ x / y := div_le_div_of_nonneg_right ha0 hy_pos.le
-    · rw [if_false_eq ((ible_false_iff 0 alo).mpr (by omega))]
-      have halo_neg : valI alo ≤ 0 := by
-        unfold valI
-        exact div_nonpos_of_nonpos_of_nonneg (by exact_mod_cast (le_of_lt (not_le.mp h0)))
-          (by norm_num)
-      calc valI (Int.ediv (Int.mul alo 100000000) blo)
-          ≤ ((alo * 100000000 : Int) : ℝ) / (blo : ℝ) / 100000000 :=
-            div_le_div_of_nonneg_right (ediv_real_le _ blo hblo) (by norm_num)
-        _ = valI alo / valI blo := by
-            unfold valI; push_cast; field_simp [(by exact_mod_cast hblo.ne' : (blo : ℝ) ≠ 0)]
-        _ ≤ valI alo / y := by
-            have := div_le_div_of_nonneg_left (neg_nonneg.mpr halo_neg) hblo_pos hb0
-            linarith [neg_div y (valI alo), neg_div (valI blo) (valI alo)]
-        _ ≤ x / y := div_le_div_of_nonneg_right ha0 hy_pos.le
-  · by_cases h1 : 0 ≤ ahi
-    · rw [if_true_eq ((ible_iff 0 ahi).mpr h1)]
-      have hahi_nn : 0 ≤ valI ahi := valI_nonneg h1
-      calc x / y ≤ valI ahi / y := div_le_div_of_nonneg_right ha1 hy_pos.le
-        _ ≤ valI ahi / valI blo := div_le_div_of_nonneg_left hahi_nn hblo_pos hb0
-        _ = ((ahi * 100000000 : Int) : ℝ) / (blo : ℝ) / 100000000 := by
-            unfold valI; push_cast; field_simp [(by exact_mod_cast hblo.ne' : (blo : ℝ) ≠ 0)]
-        _ ≤ valI (Cert.cdiv (Int.mul ahi 100000000) blo) :=
-            div_le_div_of_nonneg_right (le_cdiv_real _ blo hblo) (by norm_num)
-    · rw [if_false_eq ((ible_false_iff 0 ahi).mpr (by omega))]
-      have hahi_neg : valI ahi ≤ 0 := by
-        unfold valI
-        exact div_nonpos_of_nonpos_of_nonneg (by exact_mod_cast (le_of_lt (not_le.mp h1)))
-          (by norm_num)
-      calc x / y ≤ valI ahi / y := div_le_div_of_nonneg_right ha1 hy_pos.le
-        _ ≤ valI ahi / valI bhi := by
-            have := div_le_div_of_nonneg_left (neg_nonneg.mpr hahi_neg) hy_pos hb1
-            linarith [neg_div y (valI ahi), neg_div (valI bhi) (valI ahi)]
-        _ = ((ahi * 100000000 : Int) : ℝ) / (bhi : ℝ) / 100000000 := by
-            unfold valI; push_cast; field_simp [(by exact_mod_cast hbhi_pos_i.ne' : (bhi : ℝ) ≠ 0)]
-        _ ≤ valI (Cert.cdiv (Int.mul ahi 100000000) bhi) :=
-            div_le_div_of_nonneg_right (le_cdiv_real _ bhi hbhi_pos_i) (by norm_num)
+  · refine le_trans ?_ (div_le_div_of_nonneg_right ha.1 hy.le)
+    split_ifs with h
+    · exact (lower _ _ hbhi).trans
+        (div_le_div_of_nonneg_left (valI_nonneg ((ible_iff _ _).mp h)) hy hb.2)
+    · exact (lower _ _ hblo).trans
+        (div_mono_of_nonpos (valI_neg ((ible_false_iff _ _).mp (Bool.eq_false_iff.mpr h))).le
+          (valI_pos hblo) hb.1)
+  · refine (div_le_div_of_nonneg_right ha.2 hy.le).trans ?_
+    split_ifs with h
+    · exact (div_le_div_of_nonneg_left (valI_nonneg ((ible_iff _ _).mp h))
+          (valI_pos hblo) hb.1).trans (upper _ _ hblo)
+    · exact (div_mono_of_nonpos (valI_neg ((ible_false_iff _ _).mp (Bool.eq_false_iff.mpr h))).le
+          hy hb.2).trans (upper _ _ hbhi)
 
 private theorem memI_qeval (q : Cert.QuadI) {r : ℝ} {rv : Cert.Ival} (hr : MemI r rv) :
     MemI (quadEval q r) (Cert.ivQeval q rv) := by
@@ -717,11 +609,8 @@ omit [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] in
 private theorem box_nonempty_coords {u : Fin 4 → E} {b : Cert.BoxI} (hm : MemBox u b) :
     b.a0 ≤ b.a1 ∧ b.b0 ≤ b.b1 ∧ b.r0 ≤ b.r1 ∧
     b.o10 ≤ b.o11 ∧ b.o20 ≤ b.o21 ∧ b.t0 ≤ b.t1 := by
-  have hle {x : ℝ} {lo hi : Int} (h : MemI x ⟨lo, hi⟩) : lo ≤ hi := by
-    have : valI lo ≤ valI hi := h.1.trans h.2
-    unfold valI at this
-    have hr : (lo : ℝ) ≤ (hi : ℝ) := by linarith
-    exact_mod_cast hr
+  have hle {x : ℝ} {lo hi : Int} (h : MemI x ⟨lo, hi⟩) : lo ≤ hi :=
+    valI_strictMono.le_iff_le.mp (h.1.trans h.2)
   exact ⟨hle hm.1, hle hm.2.1, hle hm.2.2.1, hle hm.2.2.2.1, hle hm.2.2.2.2.1, hle hm.2.2.2.2.2⟩
 
 private theorem intEq_iff (a b : Int) : Cert.intEq a b = true ↔ a = b := by
@@ -764,20 +653,14 @@ private theorem divPos_one_lo_le {y : ℝ} {b : Cert.Ival} (hy : 0 < y) (hb : Me
   cases b with | mk blo bhi =>
   rcases hb with ⟨_, hb1⟩
   have hbhi_pos_r : 0 < valI bhi := lt_of_lt_of_le hy hb1
-  have hbhi_pos : 0 < bhi := by
-    unfold valI at hbhi_pos_r
-    have : (0 : ℝ) < (bhi : ℝ) := by linarith
-    exact_mod_cast this
+  have hbhi_pos : 0 < bhi :=
+    valI_strictMono.lt_iff_lt.mp (valI_zero.symm ▸ hbhi_pos_r)
   unfold Cert.ivDivPos
-  simp only [bindIval_eq, Cert.ivConst, Cert.certScale,
-    show Cert.ible 0 100000000 = true by decide, ↓reduceIte]
-  calc valI (Int.ediv (Int.mul 100000000 100000000) bhi)
-      ≤ ((100000000 * 100000000 : Int) : ℝ) / (bhi : ℝ) / 100000000 :=
-        div_le_div_of_nonneg_right (ediv_real_le _ bhi hbhi_pos) (by norm_num)
-    _ = 1 / valI bhi := by
-        unfold valI; push_cast
-        field_simp [(by exact_mod_cast hbhi_pos.ne' : (bhi : ℝ) ≠ 0)]; ring
-    _ ≤ 1 / y := one_div_le_one_div_of_le hy hb1
+  simp only [bindIval_eq, Cert.ivConst,
+    show Cert.ible 0 Cert.certScale = true by decide, ↓reduceIte]
+  exact (valI_ediv_le _ _ hbhi_pos).trans (by
+    rw [valI_div_scale _ _ hbhi_pos, valI_certScale]
+    exact one_div_le_one_div_of_le hy hb1)
 
 omit [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] in
 private theorem schur_mul2_eq (a b : ℝ) (sig : Int) :
@@ -1010,16 +893,8 @@ private theorem clampStep1_sound {b0 b1 : Cert.BoxI} (h1 : Cert.clampStep1 b0 = 
           valI b0.r0 - valI Cert.certScale + valI dlo := by unfold valI; push_cast; ring
       linarith [hrb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2,
         hrb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hr.1]
-    have hmx : valI (max b0.t0 (max (Cert.cminI - b0.r1 + b0.o10 + o20)
-        (b0.r0 - Cert.certScale + dlo))) =
-        max (valI b0.t0) (max (valI (Cert.cminI - b0.r1 + b0.o10 + o20))
-          (valI (b0.r0 - Cert.certScale + dlo))) := by
-      have m (x y : Int) : valI (max x y) = max (valI x) (valI y) := by
-        rcases le_total x y with h | h
-        · rw [max_eq_right h, max_eq_right (valI_mono h)]
-        · rw [max_eq_left h, max_eq_left (valI_mono h)]
-      rw [m, m]
-    rw [hmx]; exact max_le ht.1 (max_le ht0_1 ht0_2)
+    rw [valI_strictMono.monotone.map_max, valI_strictMono.monotone.map_max]
+    exact max_le ht.1 (max_le ht0_1 ht0_2)
   · have ht1_1 : pairTau u ≤ valI (Cert.certScale - b0.r0 - b0.o10 - o20) := by
       have : valI (Cert.certScale - b0.r0 - b0.o10 - o20) =
           valI Cert.certScale - valI b0.r0 - valI b0.o10 - valI o20 := by
@@ -1031,24 +906,8 @@ private theorem clampStep1_sound {b0 b1 : Cert.BoxI} (h1 : Cert.clampStep1 b0 = 
           valI b0.r1 - valI Cert.cminI - valI dlo := by unfold valI; push_cast; ring
       linarith [hrb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
         hrb.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hr.2]
-    have hmn : valI (min b0.t1 (min (Cert.certScale - b0.r0 - b0.o10 - o20)
-        (b0.r1 - Cert.cminI - dlo))) =
-        min (valI b0.t1) (min (valI (Cert.certScale - b0.r0 - b0.o10 - o20))
-          (valI (b0.r1 - Cert.cminI - dlo))) := by
-      have m (x y : Int) : valI (min x y) = min (valI x) (valI y) := by
-        rcases le_total x y with h | h
-        · rw [min_eq_left h, min_eq_left (valI_mono h)]
-        · rw [min_eq_right h, min_eq_right (valI_mono h)]
-      rw [m, m]
-    rw [hmn]; exact le_min ht.2 (le_min ht1_1 ht1_2)
-
-private theorem valI_cdiv_ge (a b : Int) (hb : 0 < b) :
-    valI a / (b : ℝ) ≤ valI (Cert.cdiv a b) := by
-  unfold valI
-  calc ((a : ℝ) / 100000000) / (b : ℝ)
-      = ((a : ℝ) / (b : ℝ)) / 100000000 := by ring
-    _ ≤ (Cert.cdiv a b : ℝ) / 100000000 :=
-        div_le_div_of_nonneg_right (le_cdiv_real a b hb) (by norm_num)
+    rw [valI_strictMono.monotone.map_min, valI_strictMono.monotone.map_min]
+    exact le_min ht.2 (le_min ht1_1 ht1_2)
 
 omit [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] in
 private theorem clampStep2_sound {b1 : Cert.BoxI} {cs2 : Cert.ClampS2}
@@ -1067,12 +926,12 @@ private theorem clampStep2_sound {b1 : Cert.BoxI} {cs2 : Cert.ClampS2}
     calc (pairSab u + pairScd u) / 2
         ≤ valI (b1.a1 + b1.b1) / (2 : Int) := by
           unfold MemI valI at ha hb; unfold valI; push_cast; linarith [ha.2, hb.2]
-      _ ≤ valI (Cert.cdiv (b1.a1 + b1.b1) 2) := valI_cdiv_ge _ 2 (by norm_num)
+      _ ≤ valI (Cert.cdiv (b1.a1 + b1.b1) 2) := valI_le_cdiv _ 2 (by norm_num)
   have hr_le : 3 / 7 * pairRb u ≤ valI (Cert.cdiv (3 * b1.r1) 7) := by
     calc 3 / 7 * pairRb u
         ≤ valI (3 * b1.r1) / (7 : Int) := by
           unfold MemI valI at hr; unfold valI; push_cast; linarith [hr.2]
-      _ ≤ valI (Cert.cdiv (3 * b1.r1) 7) := valI_cdiv_ge _ 7 (by norm_num)
+      _ ≤ valI (Cert.cdiv (3 * b1.r1) 7) := valI_le_cdiv _ 7 (by norm_num)
   refine ⟨⟨ha, hb, hr, ho1, ho2, ?_⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl⟩
   dsimp only [MemI]
@@ -1088,7 +947,7 @@ private theorem clampStep2_sound {b1 : Cert.BoxI} {cs2 : Cert.ClampS2}
               valI Cert.c2I + valI (Cert.calcSchurRhsHi b1 1)) := by
           unfold valI; push_cast; ring
         rw [hval, valI_c2I]; push_cast at hsch ⊢; linarith
-      have hcdiv := hlin.trans (valI_cdiv_ge _ 16 (by norm_num))
+      have hcdiv := hlin.trans (valI_le_cdiv _ 16 (by norm_num))
       have hneg : valI (-Cert.cdiv (35 * (Cert.cdiv (b1.a1 + b1.b1) 2 +
           Cert.cdiv (3 * b1.r1) 7 - Cert.c2I + Cert.calcSchurRhsHi b1 1)) 16) ≤ pairTau u := by
         unfold valI at hcdiv ⊢; push_cast; linarith
@@ -1108,7 +967,7 @@ private theorem clampStep2_sound {b1 : Cert.BoxI} {cs2 : Cert.ClampS2}
               valI Cert.c2I + valI (Cert.calcSchurRhsHi b1 (-1))) := by
           unfold valI; push_cast; ring
         rw [hval, valI_c2I]; push_cast at hsch ⊢; linarith
-      have hcdiv := hlin.trans (valI_cdiv_ge _ 16 (by norm_num))
+      have hcdiv := hlin.trans (valI_le_cdiv _ 16 (by norm_num))
       rcases le_total b1.t1 (Cert.cdiv (35 * (Cert.cdiv (b1.a1 + b1.b1) 2 +
           Cert.cdiv (3 * b1.r1) 7 - Cert.c2I + Cert.calcSchurRhsHi b1 (-1))) 16) with h | h
       · rw [min_eq_left h]; exact ht.2
@@ -1208,7 +1067,7 @@ private theorem clampStep34_sound {b1 : Cert.BoxI} {cs2 : Cert.ClampS2} {cs3 : C
       have hk0_hi := hk00_m.2; have hk1_hi := hk11_m.2
       refine (show (K00 + K11) / 2 ≤ valI (cs3.k00.hi + cs3.k11.hi) / (2 : Int) by
         unfold valI at hk0_hi hk1_hi ⊢; push_cast; linarith).trans
-        (valI_cdiv_ge _ 2 (by norm_num))
+        (valI_le_cdiv _ 2 (by norm_num))
     have ht1c_ge : pairTau u ≤ valI (sKK - prod.lo) := by
       have habs := (abs_le.mp hK01_abs).2
       have hv : valI (sKK - prod.lo) = valI sKK - valI prod.lo := by
@@ -1232,11 +1091,11 @@ private theorem clampStep34_sound {b1 : Cert.BoxI} {cs2 : Cert.ClampS2} {cs3 : C
       calc 3 / 7 * pairRb u
           ≤ valI (3 * b1.r1) / (7 : Int) := by
             unfold valI at hmr ⊢; push_cast; linarith
-        _ ≤ valI (Cert.cdiv (3 * b1.r1) 7) := valI_cdiv_ge _ 7 (by norm_num)
+        _ ≤ valI (Cert.cdiv (3 * b1.r1) 7) := valI_le_cdiv _ 7 (by norm_num)
     have v1 (sr : Int) : valI (35 * (Cert.cdiv (3 * b1.r1) 7 - Cert.c2I + sr)) =
         35 * (valI (Cert.cdiv (3 * b1.r1) 7) - valI Cert.c2I + valI sr) := by
       unfold valI; push_cast; ring
-    have hcdiv1 (sr : Int) := valI_cdiv_ge
+    have hcdiv1 (sr : Int) := valI_le_cdiv
       (35 * (Cert.cdiv (3 * b1.r1) 7 - Cert.c2I + sr)) 86 (by norm_num)
     refine ⟨ha, hb, hr, ho1, ho2, ?_⟩
     dsimp only [MemI]
@@ -1258,7 +1117,7 @@ private theorem clampStep34_sound {b1 : Cert.BoxI} {cs2 : Cert.ClampS2} {cs3 : C
           rw [v1 cs2.srP, v2, hgramc_eq, valI_c2I, hcs2.2.1]
           push_cast at hsch ⊢
           linarith [huq_m.1, hprod_m.2]
-        have hcdiv2 := valI_cdiv_ge (35 * (gramC + prod.hi)) 43 (by norm_num)
+        have hcdiv2 := valI_le_cdiv (35 * (gramC + prod.hi)) 43 (by norm_num)
         have hlo_comb : valI (-Cert.cdiv (35 * (Cert.cdiv (3 * b1.r1) 7 - Cert.c2I + cs2.srP)) 86 -
             Cert.cdiv (35 * (gramC + prod.hi)) 43) ≤ pairTau u := by
           have hv : valI (-Cert.cdiv (35 * (Cert.cdiv (3 * b1.r1) 7 - Cert.c2I + cs2.srP)) 86 -
@@ -1290,7 +1149,7 @@ private theorem clampStep34_sound {b1 : Cert.BoxI} {cs2 : Cert.ClampS2} {cs3 : C
           rw [v1 cs2.srM, v2, hgramc_eq, valI_c2I, hcs2.1]
           push_cast at hsch ⊢
           linarith [huq_m.1, hprod_m.1]
-        have hcdiv2 := valI_cdiv_ge (35 * (gramC - prod.lo)) 43 (by norm_num)
+        have hcdiv2 := valI_le_cdiv (35 * (gramC - prod.lo)) 43 (by norm_num)
         have hhi_comb : pairTau u ≤
             valI (Cert.cdiv (35 * (Cert.cdiv (3 * b1.r1) 7 - Cert.c2I + cs2.srM)) 86 +
               Cert.cdiv (35 * (gramC - prod.lo)) 43) := by
@@ -2280,11 +2139,7 @@ private theorem boxMid_mem_and_rad {lo hi : Int} {x : ℝ} (h : MemI x ⟨lo, hi
     unfold boxMid
     simpa only [Int.cast_ofNat] using
       memI_divInt (k := 2) (by norm_num) (memI_const (lo + hi))
-  have hle_i : lo ≤ hi := by
-    have hr : valI lo ≤ valI hi := h.1.trans h.2
-    unfold valI at hr
-    have : (lo : ℝ) ≤ (hi : ℝ) := by linarith
-    exact_mod_cast this
+  have hle_i : lo ≤ hi := valI_strictMono.le_iff_le.mp (h.1.trans h.2)
   have habs : |x - boxMid lo hi| ≤ valI (hi - lo) / (2 : Int) := by
     rw [abs_le]
     unfold MemI valI at h
@@ -2294,7 +2149,7 @@ private theorem boxMid_mem_and_rad {lo hi : Int} {x : ℝ} (h : MemI x ⟨lo, hi
     unfold Cert.cdiv; simp only [bindInt_eq]
     change 0 ≤ Int.ediv (hi - lo + 2 - 1) 2
     exact Int.ediv_nonneg (by omega) (by norm_num)
-  exact ⟨hm, habs.trans (valI_cdiv_ge (hi - lo) 2 (by norm_num)), hcdiv_nn⟩
+  exact ⟨hm, habs.trans (valI_le_cdiv (hi - lo) 2 (by norm_num)), hcdiv_nn⟩
 
 private structure PlanarS3Valid (u : Fin 4 → E) (b : Cert.BoxI) (s3 : Cert.PlanarS3) : Prop where
   haM : MemI (boxMid b.a0 b.a1) s3.aM
@@ -2447,11 +2302,7 @@ private theorem planarStage3_sound {b : Cert.BoxI} {st : Cert.PlanarStep} {s1 : 
 private theorem ival_mid_rad {x : ℝ} {v : Cert.Ival} (h : MemI x v) :
     |x - valI ((v.lo + v.hi) / 2)| ≤ valI (Cert.cdiv (v.hi - v.lo) 2) ∧
     0 ≤ Cert.cdiv (v.hi - v.lo) 2 := by
-  have hle_i : v.lo ≤ v.hi := by
-    have hr : valI v.lo ≤ valI v.hi := h.1.trans h.2
-    unfold valI at hr
-    have : (v.lo : ℝ) ≤ (v.hi : ℝ) := by linarith
-    exact_mod_cast this
+  have hle_i : v.lo ≤ v.hi := valI_strictMono.le_iff_le.mp (h.1.trans h.2)
   unfold Cert.cdiv
   simp only [bindInt_eq]
   change |x - valI ((v.lo + v.hi) / 2)| ≤ valI ((v.hi - v.lo + 2 - 1) / 2) ∧

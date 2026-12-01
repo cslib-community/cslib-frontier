@@ -767,8 +767,8 @@ theorem compressProg_spec {n k m L : ℕ} {G : SimpleGraph (Fin n)} [DecidableRe
       ((∃ T : Finset (Fin n), (prefixGraph G m).IsOddCycleTransversal (T : Set (Fin n)) ∧
         T.card ≤ k) → res = 1) := by
   intro res t
-  set s1 := (Memory.spec 0).clientState s (fillRange ((digitBase n, 0), L))
-  have hs1 := fillRange_spec (digitBase n) 0 L s
+  set s1 := (Memory.spec 0).clientState s (fillConstProg (digitBase n) 0 L)
+  have hs1 := fillConstProg_state (digitBase n) 0 L s
   have hbase3_s1 : base3At s1.mem (digitBase n) L = 0 := by
     have hzero_mem : ∀ k, base3At (fun _ => 0) (digitBase n) k = 0 := fun k => by
       induction k with

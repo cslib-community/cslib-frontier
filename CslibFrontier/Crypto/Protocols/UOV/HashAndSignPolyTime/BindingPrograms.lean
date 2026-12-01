@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.ConservationForger
+public import CslibFrontier.Foundations.Control.Monad.Memoize
 -- Reads unexposed target-sampling and binding-reduction bodies (`lookupOrSampleTarget`,
 -- `detCommitmentBindingReduction`, `saltedCommitmentBindingReduction`, `romFindBindingCollision`)
 -- from the unmodified typed `HashAndSign.lean` module.
@@ -33,11 +34,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.List.LookupBEq
+import CslibFrontier.Languages.Probabilistic.Memoize
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
+import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
@@ -293,36 +296,27 @@ private theorem lookup_filterBadWordCache {Q : Type}
 @[expose] noncomputable def lookupOrSampleWord (tLen : ℕ) (q : List Bool)
     (cache : List (List Bool × List Bool)) :
     ProbComp (List Bool × List (List Bool × List Bool)) :=
-  let yOpt := cache.lookup q
-  if yOpt.isSome then pure (yOpt.getD [], cache)
-  else do
-    let y ← BitString.sampleList tLen
-    return (y, (q, y) :: cache)
+  memoize (fun _ => BitString.sampleList tLen) q cache
 
 private theorem isPPTOn_lookupOrSampleWord :
     IsPPTOn
       (encPair encUnary (encPair encBits (encList (encPair encBits encBits))))
       (encPair encBits (encList (encPair encBits encBits)))
       (fun x => lookupOrSampleWord x.1 x.2.1 x.2.2) := by
-  have hlu :
-      ComputableInPolyTime
-        (fun x : ℕ × List Bool × List (List Bool × List Bool) => x.2.2.lookup x.2.1)
-        (encPair encUnary (encPair encBits (encList (encPair encBits encBits))))
-        (encOption encBits) :=
-    computableInPolyTime_listLookup_with encBits encBits (by fun_prop) (by fun_prop)
-  have hsmp := Probability.isPPTOn_sampleList
   unfold lookupOrSampleWord
-  ppt
+  let eRest := encPair encBits (encMemoCache encBits encBits)
+  have hparams := ComputableInPolyTime.snd encUnary eRest
+  exact IsPPTOn.memoize
+    (compute := fun (x : ℕ × List Bool × List (List Bool × List Bool)) _ =>
+      BitString.sampleList x.1)
+    (Probability.isPPTOn_sampleList.preprocess (ComputableInPolyTime.fst encUnary eRest))
+    hparams.fst' hparams.snd'
 
 /-- Lazy memoized `sys.invert` step for deterministic word-level commitment binding. -/
 @[expose] noncomputable def lazyInvertWord (sys : WordTrapdoorPreimageSystem) (n : ℕ)
     (sk y : List Bool) (invCache : List (List Bool × Option (List Bool))) :
     ProbComp (Option (List Bool) × List (List Bool × Option (List Bool))) :=
-  let xOpt := invCache.lookup y
-  if xOpt.isSome then pure (xOpt.getD none, invCache)
-  else do
-    let x ← sys.invert n sk y
-    return (x, (y, x) :: invCache)
+  memoize (sys.invert n sk) y invCache
 
 private theorem isPPTOn_lazyInvertWord (sys : WordTrapdoorPreimageSystem) :
     IsPPTOn
@@ -330,17 +324,14 @@ private theorem isPPTOn_lazyInvertWord (sys : WordTrapdoorPreimageSystem) :
         (encList (encPair encBits (encOption encBits))))
       (encPair (encOption encBits) (encList (encPair encBits (encOption encBits))))
       (fun x => lazyInvertWord sys x.1.1 x.1.2.1 x.1.2.2 x.2) := by
-  have hlu :
-      ComputableInPolyTime
-        (fun x : (ℕ × List Bool × List Bool) × List (List Bool × Option (List Bool)) =>
-          x.2.lookup x.1.2.2)
-        (encPair (encPair encUnary (encPair encBits encBits))
-          (encList (encPair encBits (encOption encBits))))
-        (encOption (encOption encBits)) :=
-    computableInPolyTime_listLookup_with encBits (encOption encBits) (by fun_prop) (by fun_prop)
-  have hinv := sys.invert_ppt
   unfold lazyInvertWord
-  ppt
+  let eCache := encMemoCache encBits (encOption encBits)
+  have hinput := ComputableInPolyTime.fst encTrapdoorInput eCache
+  exact IsPPTOn.memoize
+    (compute := fun (x : (ℕ × List Bool × List Bool) × List (List Bool × Option (List Bool))) y =>
+      sys.invert x.1.1 x.1.2.1 y)
+    (sys.invert_ppt.preprocess hinput) hinput.snd'.snd'
+    (ComputableInPolyTime.snd encTrapdoorInput eCache)
 
 private def reqSignedMsgWord (r : WordConservationRequest) : List Bool × ℕ :=
   if reqIsIssue r then ((reqToIssueDefault r).commitment, 0)
@@ -687,31 +678,6 @@ noncomputable def detCommitmentBindingReductionWord
   return romFindBindingCollision (com n ck) accepted
 
 
-private theorem cacheLookupOrSample_support {V : Type} (comp : ProbComp V)
-    (cache : List (List Bool × V)) (k : List Bool) (d : V)
-    {v : V} {cache' : List (List Bool × V)}
-    (hsupp : (v, cache') ∈
-      (do
-        let opt := cache.lookup k
-        if opt.isSome then return (opt.getD d, cache)
-        else do
-          let v₀ ← comp
-          return (v₀, (k, v₀) :: cache)).eval.support) :
-    (cache.lookup k = some v ∧ cache' = cache) ∨
-      (cache.lookup k = none ∧ v ∈ comp.eval.support ∧ cache' = (k, v) :: cache) := by
-  cases hlu : cache.lookup k with
-  | some v₀ =>
-    simp only [hlu, Option.isSome_some, ↓reduceIte, Option.getD_some,
-      ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hsupp
-    rcases hsupp with ⟨rfl, rfl⟩
-    exact Or.inl ⟨rfl, rfl⟩
-  | none =>
-    simp only [hlu, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-      ProbComp.eval_bind, PMF.mem_support_bind_iff, ProbComp.eval_pure,
-      PMF.mem_support_pure_iff, Prod.mk.injEq] at hsupp
-    rcases hsupp with ⟨v₀, hv₀, rfl, rfl⟩
-    exact Or.inr ⟨rfl, hv₀, rfl⟩
-
 private theorem lookupOrSampleWord_support {tLen : ℕ} {q : List Bool}
     {cache : List (List Bool × List Bool)}
     (hinv : ∀ e ∈ cache, e.2.length ≤ tLen)
@@ -721,18 +687,15 @@ private theorem lookupOrSampleWord_support {tLen : ℕ} {q : List Bool}
       (encList (encPair encBits encBits) cache').length ≤
         (encList (encPair encBits encBits) cache).length +
           (2 * (2 * q.length + 1 + tLen) + 1) := by
-  dsimp only [lookupOrSampleWord] at hsupp
-  rcases cacheLookupOrSample_support (BitString.sampleList tLen) cache q [] hsupp with
-    ⟨hlu, rfl⟩ | ⟨-, hy₀, rfl⟩
-  · exact ⟨hinv _ (list_mem_of_lookup_eq_some hlu), hinv, by omega⟩
-  · have hlen : y.length = tLen := support_sampleList_length hy₀
-    refine ⟨by omega, fun e he => ?_, ?_⟩
-    · rcases List.mem_cons.mp he with rfl | he
-      · exact hlen.le
-      · exact hinv e he
-    · rw [length_encList_cons_eq, length_encPair]
-      simp only [encBits_apply, hlen]
-      omega
+  rw [lookupOrSampleWord, ProbComp.eval_memoize] at hsupp
+  have hvalues : ∀ value ∈ (ProbComp.eval (BitString.sampleList tLen)).support,
+      (encBits value).length ≤ tLen :=
+    fun _ hv => (support_sampleList_length hv).le
+  obtain ⟨hy, hinv', hsize⟩ :=
+    memoize_call_size_le encBits encBits _ q cache tLen hinv hvalues (y, cache') hsupp
+  refine ⟨hy, hinv', ?_⟩
+  simp only [encMemoCache, encBits_apply] at hsize
+  omega
 
 private theorem lazyInvertWord_support {sys : WordTrapdoorPreimageSystem} {n invB : ℕ}
     {sk y : List Bool} {invCache : List (List Bool × Option (List Bool))}
@@ -743,14 +706,11 @@ private theorem lazyInvertWord_support {sys : WordTrapdoorPreimageSystem} {n inv
     (encList (encPair encBits (encOption encBits)) invCache').length ≤
       (encList (encPair encBits (encOption encBits)) invCache).length +
         (2 * (2 * y.length + 1 + invB) + 1) := by
-  dsimp only [lazyInvertWord] at hsupp
-  rcases cacheLookupOrSample_support (sys.invert n sk y) invCache y none hsupp with
-    ⟨-, rfl⟩ | ⟨-, hx₀, rfl⟩
-  · omega
-  · rw [length_encList_cons_eq, length_encPair]
-    simp only [encBits_apply]
-    have hlen := hInvMax xOpt hx₀
-    omega
+  rw [lazyInvertWord, ProbComp.eval_memoize] at hsupp
+  have hsize := memoize_cache_growth_le encBits (encOption encBits) _ y invCache invB
+    hInvMax (xOpt, invCache') hsupp
+  simp only [encMemoCache, encBits_apply] at hsize
+  omega
 
 private def wordTagZero (c : List Bool) : List Bool :=
   AnonymousToken.Conservation.wordTag c 0
@@ -2408,7 +2368,7 @@ private theorem lookupOrSampleWord_map_ofList {Q : Type} [DecidableEq Q]
   cases hp : parse w with
   | some q =>
     dsimp only
-    rw [lookupOrSampleWord, lookupOrSampleTarget,
+    rw [lookupOrSampleWord, memoize, lookupOrSampleTarget,
       lookup_filterGoodWordCache parse embed hiff tLen]
     rw [← (hiff w q).mp hp]
     cases hlu : List.lookup w roCache with
@@ -2416,7 +2376,7 @@ private theorem lookupOrSampleWord_map_ofList {Q : Type} [DecidableEq Q]
       simp [ProbComp.eval_pure, PMF.pure_map]
     | none =>
       dsimp only
-      simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Option.map_none,
+      simp only [Option.map_none,
         ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
         PMF.map_bind, PMF.pure_map]
       simp only [filterGoodWordCache, filterBadWordCache, filterGoodCache, filterBadCache,
@@ -2426,14 +2386,13 @@ private theorem lookupOrSampleWord_map_ofList {Q : Type} [DecidableEq Q]
       rfl
   | none =>
     dsimp only
-    rw [lookupOrSampleWord, lookup_filterBadWordCache parse tLen roCache hp]
+    rw [lookupOrSampleWord, memoize, lookup_filterBadWordCache parse tLen roCache hp]
     cases hlu : List.lookup w roCache with
     | some y =>
       simp [ProbComp.eval_pure, PMF.pure_map]
     | none =>
       dsimp only
-      simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-        ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map,
+      simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map,
         filterGoodWordCache, filterBadWordCache, filterGoodCache, filterBadCache,
         List.filterMap_cons, hp, Option.map_none, Option.isNone_none, ↓reduceIte]
       rw [← eval_sampleList_map_ofList tLen, PMF.map_comp]
@@ -2808,12 +2767,9 @@ private theorem lookupOrSampleWord_support_eq {tLen : ℕ} {q : List Bool}
     {y : List Bool} {cache' : List (List Bool × List Bool)}
     (hsupp : (y, cache') ∈ (lookupOrSampleWord tLen q cache).eval.support) :
     y.length = tLen ∧ WordRoCacheInv tLen cache' := by
-  dsimp only [lookupOrSampleWord] at hsupp
-  rcases cacheLookupOrSample_support (BitString.sampleList tLen) cache q [] hsupp with
-    ⟨hlu, rfl⟩ | ⟨-, hy₀, rfl⟩
-  · exact ⟨hinv _ (list_mem_of_lookup_eq_some hlu), hinv⟩
-  · have hlen : y.length = tLen := support_sampleList_length hy₀
-    exact ⟨hlen, fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ hlen) (hinv e)⟩
+  rw [lookupOrSampleWord, ProbComp.eval_memoize] at hsupp
+  exact RandomOracle.memoize_invariant _ (fun _ (value : List Bool) => value.length = tLen)
+    q cache hinv (fun _ => support_sampleList_length) (y, cache') hsupp
 
 private def WordInvCacheInv (tLen bound : ℕ)
     (invCache : List (List Bool × Option (List Bool))) : Prop :=

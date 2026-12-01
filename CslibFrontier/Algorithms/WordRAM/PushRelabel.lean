@@ -1248,7 +1248,7 @@ private theorem initNonTermCode_spec (inst : Instance) {w : ℕ} (hw : Fits w in
         simp [vk]
       · rw [Function.update_of_ne (fun h => huv <| by
             obtain ⟨hu, hv⟩ :=
-              List.fin_mul_add_inj
+              List.fin_mul_add_inj.mp
                 (by lia : u.val * inst.n + v.val = inst.s.val * inst.n + vk.val)
             exact ⟨hu, congrArg Fin.val hv⟩), hzfl u v]
         by_cases hu : u = inst.s
@@ -1761,7 +1761,7 @@ private theorem pushBody_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.word
       Function.update x.mem (4 + inst.n * inst.n + (v.val * inst.n + u.val)) (s.pr.flow v u - rev)
         (4 + inst.n * inst.n + (u.val * inst.n + v.val)) = s.pr.flow u v := by
     rw [Function.update_of_ne (fun h =>
-      huv (List.fin_mul_add_inj (by omega : u.val * inst.n + v.val = v.val * inst.n + u.val)).1),
+      huv (List.fin_mul_add_inj.mp (by omega : u.val * inst.n + v.val = v.val * inst.n + u.val)).1),
       hxca.hflow u v]
   have hd_ex : ExecWithin w pushDeltaCode x (x.set rDelta δ) 3 := by
     have hmin := min_reg_exec (w := w) rDelta rEx rRc x
@@ -1866,11 +1866,11 @@ private theorem pushBody_spec (inst : Instance) {w : ℕ} (hw : Fits w inst.word
                   by_cases hab : a = u ∧ b = v
                   · obtain ⟨rfl, rfl⟩ := hab
                     rw [Function.update_self]; rfl
-                  · rw [Function.update_of_ne fun h => hab (List.fin_mul_add_inj (by omega))]
+                  · rw [Function.update_of_ne fun h => hab (List.fin_mul_add_inj.mp (by omega))]
                     by_cases hba : a = v ∧ b = u
                     · obtain ⟨rfl, rfl⟩ := hba
                       rw [Function.update_self]; rfl
-                    · rw [Function.update_of_ne fun h => hba (List.fin_mul_add_inj (by omega)),
+                    · rw [Function.update_of_ne fun h => hba (List.fin_mul_add_inj.mp (by omega)),
                         hxca.hflow a b]
                       change s.pr.flow a b = Preflow.pushFun s.pr.flow u v δ a b
                       simp [Preflow.pushFun, hab, hba]
@@ -2772,7 +2772,7 @@ private theorem cutAndOutputCode_spec (inst : Instance) {w : ℕ} (hw : Fits w i
       fun a ha => by rw [Data.set_mem, Data.write_mem_of_ne (by omega)]; exact hslow a ha,
       fun a b hab => ?_⟩, by wram_simp⟩
     by_cases hkeq : a.val * inst.n + b.val = k
-    · obtain ⟨rfl, rfl⟩ := List.fin_mul_add_inj (hkeq.trans hk_eq.symm)
+    · obtain ⟨rfl, rfl⟩ := List.fin_mul_add_inj.mp (hkeq.trans hk_eq.symm)
       rw [Data.set_mem, hk_eq, Data.write_mem_self]
     · rw [Data.set_mem, Data.write_mem_of_ne (by omega)]
       exact hsfl a b (by omega)
