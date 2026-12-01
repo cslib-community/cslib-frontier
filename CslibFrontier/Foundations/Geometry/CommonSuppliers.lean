@@ -7,9 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Geometry.CAT0.CheapCenter
+public import CslibFrontier.Foundations.Geometry.CAT0.Basic
 public import CslibFrontier.Foundations.Geometry.CAT0.Cone
-public import Mathlib.Analysis.InnerProductSpace.PiL2
+import CslibFrontier.Foundations.Geometry.CAT0.CheapCenter
+import Mathlib.Analysis.InnerProductSpace.PiL2
 
 /-!
 # Common suppliers
@@ -35,9 +36,12 @@ of `i` the closed convex hull of the `p_f` with `i ∈ S_f`; the cheap set conta
 Distances in `Y` are not averaged over `G`, unlike the manuscript; the suppliers are dilated by
 `|G|^{-1/2}` at the end.
 
+The coordinate exchange and the tangent cones are hypotheses: their proofs for the spaces of the
+manuscript are open, tracked by #8623.
+
 ## Main definitions
 
-* `Cslib.Placement.CoordinateExchange`: the coordinate exchange inequality for lamp arrays.
+* `Cslib.Placement.CoordinateExchange`: the coordinate exchange inequality for digit arrays.
 * `Cslib.Placement.TangentCone`: a tangent cone at a point, with its logarithm map.
 
 ## Main results
@@ -59,9 +63,9 @@ open Finset Metric Cslib.CAT0
 namespace Cslib.Placement
 
 /-- **Coordinate exchange** [OpenAI2026HamiltonianPermanent, Equation (7.1)] for maps from the
-lamp arrays `(Fin d)^J` into `X`: for independent uniform arrays `g, g'`, the mean of
-`|T(g) T(g')|²` is at most the sum over lamps `r` of the mean of `|T(g) T(g^{(r)})|²`, where
-`g^{(r)}` is `g` with lamp `r` resampled. -/
+arrays `(Fin d)^J` of `J` digits into `X`: for independent uniform arrays `g, g'`, the mean of
+`|T(g) T(g')|²` is at most the sum over digits `r` of the mean of `|T(g) T(g^{(r)})|²`, where
+`g^{(r)}` is `g` with digit `r` resampled. Taken as a hypothesis; its proof is open (#8623). -/
 @[expose] def CoordinateExchange (X : Type) [MetricSpace X] (J d : ℕ) : Prop :=
   ∀ T : (Fin J → Fin d) → X,
     (∑ g, ∑ g', dist (T g) (T g') ^ 2) * d ≤
@@ -70,7 +74,8 @@ lamp arrays `(Fin d)^J` into `X`: for independent uniform arrays `g, g'`, the me
 
 /-- A *tangent cone* at a point `o` [OpenAI2026HamiltonianPermanent, Section 7.4]: a Euclidean cone
 and a logarithm map that sends distances to `o` to norms, does not increase distances, and sends
-points with barycenter `o` to centered points. -/
+points with barycenter `o` to centered points. Taken as a hypothesis; its existence in the spaces of
+the manuscript is open (#8623). -/
 structure TangentCone (Y : Type) [MetricSpace Y] (o : Y) where
   /-- The cone. -/
   C : Type
@@ -108,9 +113,6 @@ private theorem sqrt_sum_sq_le {ι : Type*} [Fintype ι] (a b c e : ι → ℝ) 
 
 /-! ### Common suppliers -/
 
-/-- The lamp arrays `(Fin d)^J`. -/
-abbrev Arrays (J d : ℕ) := Fin J → Fin d
-
 variable {X : Type} [MetricSpace X] [CompleteCAT0Space X] {J d : ℕ} {D : Type}
 
 /-- **Common suppliers.** From a placement `z` of the arrays with the labels `D` and the reference
@@ -121,15 +123,13 @@ exchange in `X` and tangent cones of `X^G`: some cone has centered points `U_i` 
 `∑ |U_i|² = d`, and suppliers `Z_f` with `|Z_f|² ≤ 4 c_rep` and `⟨U_i, Z_f⟩ ≥ β_i` whenever
 `i ∈ S_f`, where `∑ β_i ≥ d (κ / √J - √c_chp) / 2`. -/
 theorem exists_commonSuppliers [NeZero d] [NeZero J] (S : D → Finset (Fin d))
-    (hcover : ∀ i, ∃ f, i ∈ S f) (z : (Arrays J d) × Option D → X) {crep cchp κ : ℝ}
-    (hcrep : 0 ≤ crep)
+    (hcover : ∀ i, ∃ f, i ∈ S f) (z : (Fin J → Fin d) × Option D → X) {crep cchp κ : ℝ}
     (hzrep : ∀ g f, dist (z (g, some f)) (z (g, none)) ^ 2 ≤ crep)
-    (hzchp : ∀ f, ∀ i ∈ S f, ∀ (g : Arrays J d) (r : Fin J),
+    (hzchp : ∀ f, ∀ i ∈ S f, ∀ (g : Fin J → Fin d) (r : Fin J),
       dist (z (g, some f)) (z (g + Pi.single r i, some f)) ^ 2 ≤ cchp)
     (hE2 : CoordinateExchange X J d)
-    (tc : ∀ o : PiLp 2 (fun _ : Arrays J d => X), TangentCone _ o)
-    (hκ0 : 0 ≤ κ)
-    (hspread : (Fintype.card (Arrays J d) : ℝ) * (κ + 2 * √crep) ≤
+    (tc : ∀ o : PiLp 2 (fun _ : Fin J → Fin d => X), TangentCone _ o)
+    (hspread : (Fintype.card (Fin J → Fin d) : ℝ) * (κ + 2 * √crep) ≤
       √(∑ g, ∑ g', dist (z (g, none)) (z (g', none)) ^ 2))
     (hgap : √cchp < κ / √J) :
     ∃ o, ∃ (U : Fin d → (tc o).C) (Z : D → (tc o).C) (β : Fin d → ℝ),
@@ -138,21 +138,27 @@ theorem exists_commonSuppliers [NeZero d] [NeZero J] (S : D → Finset (Fin d))
       (∀ f i, i ∈ S f → β i ≤ pairing (tc o).cone.tip (U i) (Z f)) ∧
       d * (κ / √J - √cchp) / 2 ≤ ∑ i, β i := by
   classical
-  set nG : ℝ := (Fintype.card (Arrays J d) : ℝ) with hnG
+  set nG : ℝ := (Fintype.card (Fin J → Fin d) : ℝ) with hnG
   have hnG0 : 0 < nG := by rw [hnG]; exact_mod_cast Fintype.card_pos
   have hd0 : (0 : ℝ) < d := Nat.cast_pos.2 (Nat.pos_of_ne_zero (NeZero.ne d))
   have hJ0 : (0 : ℝ) < J := Nat.cast_pos.2 (Nat.pos_of_ne_zero (NeZero.ne J))
+  have hcrep : 0 ≤ crep := by
+    obtain ⟨f, -⟩ := hcover 0
+    exact (sq_nonneg _).trans (hzrep 0 f)
+  have hκ0 : 0 ≤ κ :=
+    ((div_pos_iff_of_pos_right (Real.sqrt_pos.2 hJ0)).1
+      ((Real.sqrt_nonneg cchp).trans_lt hgap)).le
   -- The points of the reports and the shifts.
-  set pt : Option D → PiLp 2 (fun _ : (Arrays J d) => X) := fun o' => WithLp.toLp 2 fun g => z (g,
-      o')
-  set shift : Fin J → Fin d → PiLp 2 (fun _ : (Arrays J d) => X) → PiLp 2 (fun _ : (Arrays J d) =>
-      X) :=
+  set pt : Option D → PiLp 2 (fun _ : (Fin J → Fin d) => X) :=
+    fun o' => WithLp.toLp 2 fun g => z (g, o')
+  set shift : Fin J → Fin d → PiLp 2 (fun _ : (Fin J → Fin d) => X) →
+      PiLp 2 (fun _ : (Fin J → Fin d) => X) :=
     fun r i w => WithLp.toLp 2 fun g => w (g + Pi.single r i)
-  have hshift_sq (r : Fin J) (i : Fin d) (w w' : PiLp 2 (fun _ : (Arrays J d) => X)) :
+  have hshift_sq (r : Fin J) (i : Fin d) (w w' : PiLp 2 (fun _ : (Fin J → Fin d) => X)) :
       dist (shift r i w) (shift r i w') ^ 2 = dist w w' ^ 2 := by
     rw [PiLp.dist_sq_eq_sum, PiLp.dist_sq_eq_sum]
     simp only [shift]
-    exact Equiv.sum_comp (Equiv.addRight (Pi.single r i : (Arrays J d))) fun g =>
+    exact Equiv.sum_comp (Equiv.addRight (Pi.single r i : (Fin J → Fin d))) fun g =>
         dist (w g) (w' g) ^ 2
   have hT : ∀ r i, Isometry (shift r i) := fun r i => Isometry.of_dist_eq fun w w' =>
     (pow_left_inj₀ dist_nonneg dist_nonneg two_ne_zero).1 (hshift_sq r i w w')
@@ -164,8 +170,8 @@ theorem exists_commonSuppliers [NeZero d] [NeZero J] (S : D → Finset (Fin d))
     refine Real.sqrt_le_sqrt ?_
     rw [PiLp.dist_sq_eq_sum]
     simp only [pt]
-    calc ∑ g : (Arrays J d), dist (z (g, some f)) (z (g, none)) ^ 2 ≤ ∑ _g : (Arrays J d), crep :=
-          Finset.sum_le_sum fun g _ => hzrep g f
+    calc ∑ g : (Fin J → Fin d), dist (z (g, some f)) (z (g, none)) ^ 2
+        ≤ ∑ _g : (Fin J → Fin d), crep := Finset.sum_le_sum fun g _ => hzrep g f
       _ = nG * crep := by simp [hnG]
   -- Cheap moves put the report points in the cheap sets of their sites.
   have hcheap (f : D) (i : Fin d) (hi : i ∈ S f) (r : Fin J) :
@@ -174,40 +180,38 @@ theorem exists_commonSuppliers [NeZero d] [NeZero J] (S : D → Finset (Fin d))
     refine Real.sqrt_le_sqrt ?_
     rw [PiLp.dist_sq_eq_sum]
     simp only [pt, shift]
-    calc ∑ g : (Arrays J d), dist (z (g, some f)) (z (g + Pi.single r i, some f)) ^ 2
-        ≤ ∑ _g : (Arrays J d), cchp := Finset.sum_le_sum fun g _ => hzchp f i hi g r
+    calc ∑ g : (Fin J → Fin d), dist (z (g, some f)) (z (g + Pi.single r i, some f)) ^ 2
+        ≤ ∑ _g : (Fin J → Fin d), cchp := Finset.sum_le_sum fun g _ => hzchp f i hi g r
       _ = nG * cchp := by simp [hnG]
   have hne (i : Fin d) : (cheapSet (pt none) ρ s shift i).Nonempty := by
     obtain ⟨f, hf⟩ := hcover i
     exact ⟨pt (some f), mem_cheapSet.2 ⟨hrep f, hcheap f i hf⟩⟩
   -- The spread of every point of the ball.
-  set A : PiLp 2 (fun _ : (Arrays J d) => X) → ℝ := fun w => ∑ g, ∑ g',
+  set A : PiLp 2 (fun _ : (Fin J → Fin d) => X) → ℝ := fun w => ∑ g, ∑ g',
       dist (w g) (w g') ^ 2 with hA
-  have hAw (w : PiLp 2 (fun _ : (Arrays J d) => X)) (hw : w ∈ closedBall (pt none) ρ) :
+  have hAw (w : PiLp 2 (fun _ : (Fin J → Fin d) => X)) (hw : w ∈ closedBall (pt none) ρ) :
       nG * κ ≤ √(A w) := by
-    have hmink := sqrt_sum_sq_le (ι := (Arrays J d) × (Arrays J d))
+    have hmink := sqrt_sum_sq_le (ι := (Fin J → Fin d) × (Fin J → Fin d))
       (fun q => dist (pt none q.1) (pt none q.2)) (fun q => dist (pt none q.1) (w q.1))
       (fun q => dist (w q.1) (w q.2)) (fun q => dist (w q.2) (pt none q.2))
       (fun _ => dist_nonneg) (fun q => dist_triangle4 _ _ _ _)
-    have hpair (F : (Arrays J d) → ℝ) : √(∑ q : (Arrays J d) × (Arrays J d),
+    have hpair (F : (Fin J → Fin d) → ℝ) : √(∑ q : (Fin J → Fin d) × (Fin J → Fin d),
         F q.1 ^ 2) = √nG * √(∑ g, F g ^ 2) := by
       rw [Fintype.sum_prod_type, ← Real.sqrt_mul hnG0.le]
       congr 1
       simp [Finset.sum_const, hnG, Finset.mul_sum]
-    have hpair' (F : (Arrays J d) → ℝ) : √(∑ q : (Arrays J d) × (Arrays J d),
+    have hpair' (F : (Fin J → Fin d) → ℝ) : √(∑ q : (Fin J → Fin d) × (Fin J → Fin d),
         F q.2 ^ 2) = √nG * √(∑ g, F g ^ 2) := by
-      rw [Fintype.sum_prod_type, Finset.sum_comm, ← Real.sqrt_mul hnG0.le]
-      congr 1
-      simp [Finset.sum_const, hnG, Finset.mul_sum]
+      rw [← hpair, Fintype.sum_prod_type, Fintype.sum_prod_type, Finset.sum_comm]
     have hd1 : √(∑ g, dist (pt none g) (w g) ^ 2) ≤ ρ := by
       rw [← PiLp.dist_sq_eq_sum, Real.sqrt_sq dist_nonneg, dist_comm]
       exact hw
     have hd2 : √(∑ g, dist (w g) (pt none g) ^ 2) ≤ ρ := by
       rw [← PiLp.dist_sq_eq_sum, Real.sqrt_sq dist_nonneg]
       exact hw
-    have hA' : √(∑ q : (Arrays J d) × (Arrays J d), dist (w q.1) (w q.2) ^ 2) = √(A w) := by
+    have hA' : √(∑ q : (Fin J → Fin d) × (Fin J → Fin d), dist (w q.1) (w q.2) ^ 2) = √(A w) := by
       rw [hA, Fintype.sum_prod_type]
-    have hp : √(∑ q : (Arrays J d) × (Arrays J d), dist (pt none q.1) (pt none q.2) ^ 2) =
+    have hp : √(∑ q : (Fin J → Fin d) × (Fin J → Fin d), dist (pt none q.1) (pt none q.2) ^ 2) =
         √(∑ g, ∑ g', dist (z (g, none)) (z (g', none)) ^ 2) := by
       rw [Fintype.sum_prod_type]
     rw [hpair (fun g => dist (pt none g) (w g)), hpair' (fun g => dist (w g) (pt none g)),
@@ -223,14 +227,11 @@ theorem exists_commonSuppliers [NeZero d] [NeZero J] (S : D → Finset (Fin d))
         ∑ r, ∑ i, dist w (shift r i w) ^ 2 := by
     intro w hw
     have hE := hE2 fun g => w g
-    -- Resampling lamp `r` is shifting it by a uniform site.
-    have hupd (g : (Arrays J d)) (r : Fin J) (i : Fin d) : Function.update g r (g r + i) =
+    -- Resampling digit `r` is shifting it by a uniform site.
+    have hupd (g : (Fin J → Fin d)) (r : Fin J) (i : Fin d) : Function.update g r (g r + i) =
         g + Pi.single r i := by
-      funext r'
-      by_cases h : r' = r
-      · subst h; simp [Pi.add_apply]
-      · simp [Pi.add_apply, h]
-    have hres (r : Fin J) (g : (Arrays J d)) : ∑ a, dist (w g) (w (Function.update g r a)) ^ 2 =
+      rw [Pi.update_eq_sub_add_single, Pi.single_add]; abel
+    have hres (r : Fin J) (g : (Fin J → Fin d)) : ∑ a, dist (w g) (w (Function.update g r a)) ^ 2 =
         ∑ i, dist (w g) (w (g + Pi.single r i)) ^ 2 := by
       rw [← Equiv.sum_comp (Equiv.addLeft (g r)) fun a =>
           dist (w g) (w (Function.update g r a)) ^ 2]
@@ -262,7 +263,7 @@ theorem exists_commonSuppliers [NeZero d] [NeZero J] (S : D → Finset (Fin d))
   have : Nonempty (Fin J) := ⟨⟨0, Nat.pos_of_ne_zero (NeZero.ne J)⟩⟩
   have : Nonempty (Fin d) := ⟨⟨0, Nat.pos_of_ne_zero (NeZero.ne d)⟩⟩
   obtain ⟨o, hoB, v, hvK, hbary, hproj, hσ⟩ := exists_cheapCenter (pt none) ρ s (κ * √(nG / J))
-    (Real.sqrt_nonneg _) shift hT hne hspread'
+    shift hT hne hspread'
   simp only [Fintype.card_fin] at hσ
   set σ := √((∑ i, dist o (v i) ^ 2) / d) with hσdef
   have hσ0 : 0 ≤ σ := Real.sqrt_nonneg _

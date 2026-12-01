@@ -8,18 +8,23 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Geometry.CommonSuppliers
-public import CslibFrontier.Foundations.Geometry.LampGraph
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Foundations.Geometry.LampGraph
 
 /-!
-# The pointwise certificate
+# The pointwise certificate from the lamp sources
 
-The pointwise sparse-support certificate [Anonymous, Theorem 17][Anonymous2026MonotoneCNF]
-(`Cslib.Placement.exists_certificate_eventually`), for a class of spaces without ports
-(`Cslib.Placement.NoPortsClass`): a class of complete CAT(0) spaces, closed under finite `ℓ²`
-powers, with three results of [OpenAI2026HamiltonianPermanent] as hypotheses: the lamp placement
-lemma (Lemma 7.3, `Cslib.Placement.LampPlacement`), the coordinate exchange (Equation (7.1)) and
-tangent cones in the class (Section 7.4).
+A conditional step towards the pointwise sparse-support certificate
+[Anonymous, Theorem 17][Anonymous2026MonotoneCNF]; it is not Theorem 17 itself. Theorem 17 is
+stated for a characteristic without ports. Here the spaces of that characteristic are replaced by a
+class of spaces bundled with the results of [OpenAI2026HamiltonianPermanent] that the proof uses
+(`Cslib.Placement.LampSources`): a class of complete CAT(0) spaces, closed under finite `ℓ²`
+powers, with the lamp placement lemma (Lemma 7.3, `Cslib.Placement.LampPlacement`), the coordinate
+exchange (Equation (7.1)) and tangent cones in the class (Section 7.4) as hypotheses. From these the
+file proves the certificate (`Cslib.Placement.exists_certificate_eventually_of_lampSources`), with
+constants depending on the lamp placement constant `c₀` of the class. Proving the three results for
+the spaces of a characteristic without ports, which connects the class to the ports predicates, is
+open and tracked by #8623.
 
 The proof follows the manuscript. With `m = log₂ d`, `Q = log₂ (2 d² |D|)`, `r = ⌈2 Q / m⌉` and
 `S = r m`, the arrays have `J = B r` digits in `Fin d`, `B` lamps of `r` digits each, so each lamp
@@ -30,7 +35,8 @@ at least `c₀ B S` between independent uniform reference arrays; common supplie
 (`Cslib.Placement.exists_commonSuppliers`) and symmetrization
 (`Cslib.CAT0.EuclideanCone.le_pairing_symmetrize`) give the certificate with pairing at least
 `√(c₀ m) / 8` and `|Z_f|² ≤ 4 S` once `B ≥ 16 / c₀` and `b ≤ c₀ m / 16`
-(`Cslib.Placement.exists_certificate`). For large `d` this holds when `α + η < min(1, c₀) / 32`.
+(`Cslib.Placement.exists_certificate_of_lampSources`). For large `d` this holds when
+`α + η < min(1, c₀) / 32`.
 
 The budgets `Q` and `b` are real numbers here, where the manuscript rounds them up. Lemma 7.3 asks
 that the entropy rate of the padded walk be at most a constant times the mean budget; the manuscript
@@ -40,12 +46,13 @@ that prefix code, through its Kraft inequality.
 ## Main definitions
 
 * `Cslib.Placement.LampPlacement`: the lamp placement lemma, as a proposition about a class.
-* `Cslib.Placement.NoPortsClass`: the class of spaces with the results it is used through.
+* `Cslib.Placement.LampSources`: a class of spaces with the results it is used through.
 
 ## Main results
 
-* `Cslib.Placement.exists_certificate`: the certificate for given parameters.
-* `Cslib.Placement.exists_certificate_eventually`: Theorem 17, with natural logarithms.
+* `Cslib.Placement.exists_certificate_of_lampSources`: the certificate for given parameters.
+* `Cslib.Placement.exists_certificate_eventually_of_lampSources`: the certificate for large `d`,
+  with natural logarithms, from the lamp sources.
 
 ## References
 
@@ -71,7 +78,8 @@ of spaces with constants `c₀` and `B₀`. For `B ≥ B₀` lamps of `r` digits
 reference label, whose moves change the label or one lamp, with symmetric budgets in `[1, S]` and a
 prefix code with one-bit holds (the Kraft inequality), some placement in a member respects the
 budgets and has mean squared distance at least `c₀ B S` between independent uniform arrays with the
-reference label. -/
+reference label. Taken as a hypothesis; its proof for the spaces of the manuscript is open (#8623).
+-/
 @[expose] def LampPlacement (Mem : (Y : Type) → [MetricSpace Y] → Prop) (c₀ : ℝ) (B₀ : ℕ) : Prop :=
   ∀ (B r d : ℕ) (L : Type) [Fintype L]
     (Adj : (Fin (B * r) → Fin d) × Option L → (Fin (B * r) → Fin d) × Option L → Prop)
@@ -88,12 +96,13 @@ reference label. -/
       c₀ * B * (r * logb 2 d) * (Fintype.card (Fin (B * r) → Fin d) : ℝ) ^ 2 ≤
         ∑ g, ∑ g', dist (z (g, none)) (z (g', none)) ^ 2
 
-/-- A class of spaces without ports, with the properties and the results of
+/-- **The lamp sources**: a class of spaces with the properties and the results of
 [OpenAI2026HamiltonianPermanent] that the pointwise certificate uses: its members are complete
 CAT(0) spaces, it is closed under finite `ℓ²` powers, it has the lamp placement lemma with constants
 `c₀ > 0` and `B₀`, the coordinate exchange holds in its members, and its members have tangent cones
-in the class. -/
-structure NoPortsClass where
+in the class. The manuscript uses these results for the spaces of a characteristic without ports;
+their proofs there are open (#8623). -/
+structure LampSources where
   /-- Membership in the class. -/
   Mem : (Y : Type) → [MetricSpace Y] → Prop
   cat0 : ∀ (Y : Type) [MetricSpace Y], Mem Y → CompleteCAT0Space Y
@@ -109,10 +118,10 @@ structure NoPortsClass where
   tangent : ∀ (Y : Type) [MetricSpace Y], Mem Y → ∀ o : Y, ∃ T : TangentCone Y o, Mem T.C
 
 /-- The translate `S + h` of a set of sites. -/
-@[expose] def translate {d : ℕ} (S : Finset (Fin d)) (h : Fin d) : Finset (Fin d) :=
+private def translate {d : ℕ} (S : Finset (Fin d)) (h : Fin d) : Finset (Fin d) :=
   S.image (· + h)
 
-theorem mem_translate {d : ℕ} [NeZero d] {S : Finset (Fin d)} {h i : Fin d} :
+private theorem mem_translate {d : ℕ} [NeZero d] {S : Finset (Fin d)} {h i : Fin d} :
     i ∈ translate S h ↔ i - h ∈ S := by
   simp only [translate, mem_image]
   constructor
@@ -121,22 +130,14 @@ theorem mem_translate {d : ℕ} [NeZero d] {S : Finset (Fin d)} {h i : Fin d} :
   · intro hi
     exact ⟨i - h, hi, by simp⟩
 
-private theorem add_single_eq_update {J d : ℕ} [NeZero d] (g : Fin J → Fin d) (j : Fin J)
-    (i : Fin d) :
-    g + Pi.single j i = Function.update g j (g j + i) := by
-  funext r
-  by_cases hr : r = j
-  · subst hr; simp
-  · simp [Pi.add_apply, hr]
-
-/-- **The pointwise certificate for given parameters.** With `B ≥ B₀` lamps, `16 ≤ c₀ B`, `r ≥ 1`
-digits per lamp, `S = r log₂ d ≥ 1`, a digit budget `b ∈ [1, S]` with `b ≤ c₀ log₂ d / 16`, and the
-Kraft conditions, some cone in the class has unit centered sites `u_i` and suppliers `Z_f` with
-`|Z_f|² ≤ 4 S` and `⟨u_i, Z_f⟩ ≥ √(c₀ log₂ d) / 8` for every `i ∈ S_f`. -/
-theorem exists_certificate (M : NoPortsClass) {d : ℕ} [NeZero d] (hd : 2 ≤ d) {D : Type}
+/-- **The pointwise certificate for given parameters, from the lamp sources.** With `B ≥ B₀`
+lamps, `16 ≤ c₀ B`, `r ≥ 1` digits per lamp, `S = r log₂ d`, a digit budget `b ∈ [1, S]` with
+`b ≤ c₀ log₂ d / 16`, and the Kraft conditions, some cone in the class has unit centered sites `u_i`
+and suppliers `Z_f` with `|Z_f|² ≤ 4 S` and `⟨u_i, Z_f⟩ ≥ √(c₀ log₂ d) / 8` for every `i ∈ S_f`. -/
+theorem exists_certificate_of_lampSources (M : LampSources) {d : ℕ} (hd : 2 ≤ d) {D : Type}
     [Fintype D] (S : D → Finset (Fin d)) (hcover : ∀ i, ∃ f, i ∈ S f) {t : ℕ}
     (hS : ∀ f, (S f).card ≤ t) {B r : ℕ} (hB₀ : M.B₀ ≤ B) (hBc : 16 ≤ M.c₀ * B) (hr : 1 ≤ r)
-    {b : ℝ} (hb1 : 1 ≤ b) (hS1 : 1 ≤ r * logb 2 d) (hbS : b ≤ r * logb 2 d)
+    {b : ℝ} (hb1 : 1 ≤ b) (hbS : b ≤ r * logb 2 d)
     (hk1 : ((Fintype.card (D × Fin d) : ℝ) + 1) * (2 : ℝ) ^ (-(r * logb 2 d)) ≤ 1 / 4)
     (hk2 : (2 * ((B * r : ℕ) : ℝ) * t) * (2 : ℝ) ^ (-b) ≤ 1 / 4)
     (hgap : b ≤ M.c₀ * logb 2 d / 16) :
@@ -151,6 +152,8 @@ theorem exists_certificate (M : NoPortsClass) {d : ℕ} [NeZero d] (hd : 2 ≤ d
   have hdR : (2 : ℝ) ≤ d := by exact_mod_cast hd
   have hm1 : 1 ≤ m := by
     rw [hm, Real.le_logb_iff_rpow_le one_lt_two (by linarith)]; simpa using hdR
+  have : NeZero d := ⟨by omega⟩
+  have hS1 : 1 ≤ Sb := one_le_mul_of_one_le_of_one_le (by exact_mod_cast hr) hm1
   have hB1 : 1 ≤ B := by
     by_contra h
     have : B = 0 := by omega
@@ -178,22 +181,23 @@ theorem exists_certificate (M : NoPortsClass) {d : ℕ} [NeZero d] (hd : 2 ≤ d
     hlamp (Lamp.kraft_hold S' Sb b hS't hk1 (by exact_mod_cast hk2))
   have := M.cat0 Y hY
   -- Common suppliers.
-  set nG : ℝ := (Fintype.card (Arrays (B * r) d) : ℝ) with hnG
+  set nG : ℝ := (Fintype.card (Fin (B * r) → Fin d) : ℝ) with hnG
   have hnG0 : 0 < nG := by rw [hnG]; exact_mod_cast Fintype.card_pos
-  have hSb0 : 0 ≤ Sb := by linarith
   have hzrep : ∀ g q, dist (z (g, some q)) (z (g, none)) ^ 2 ≤ Sb := fun g q => by
     have hadj : Lamp.Adj S' ((g, some q) : Lamp.State d (B * r) (D × Fin d)) (g, none) :=
       ⟨fun h => Option.some_ne_none q (congrArg Prod.snd h), .inl none, trivial, rfl⟩
     refine (hz (g, some q) (g, none) hadj).trans (le_of_eq ?_)
     simp [Lamp.budget]
-  have hzchp : ∀ q, ∀ i ∈ S' q, ∀ (g : Arrays (B * r) d) (j : Fin (B * r)),
+  have hzchp : ∀ q, ∀ i ∈ S' q, ∀ (g : (Fin (B * r) → Fin d)) (j : Fin (B * r)),
       dist (z (g, some q)) (z (g + Pi.single j i, some q)) ^ 2 ≤ b := by
     intro q i hi g j
     by_cases heq : g + Pi.single j i = g
     · rw [heq, dist_self]; simp; linarith
     · refine (hz (g, some q) (g + Pi.single j i, some q) ⟨fun h => heq (congrArg Prod.fst h).symm,
         .inr (j, i, true), hi,
-        Prod.ext (by simp [Lamp.applyMove, add_single_eq_update]) rfl⟩).trans ?_
+        Prod.ext (by
+          simp only [Lamp.applyMove, ↓reduceIte]
+          rw [Pi.update_eq_sub_add_single, Pi.single_add]; abel) rfl⟩).trans ?_
       simp [Lamp.budget]
   set κ := √(M.c₀ * B * Sb) - 2 * √Sb with hκ
   have hBS : 4 * √Sb ≤ √(M.c₀ * B * Sb) := by
@@ -201,9 +205,8 @@ theorem exists_certificate (M : NoPortsClass) {d : ℕ} [NeZero d] (hd : 2 ≤ d
       rw [Real.sqrt_mul (show (0 : ℝ) ≤ 16 by norm_num) Sb, show (16 : ℝ) = 4 ^ 2 by norm_num,
         Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 4)]]
     exact Real.sqrt_le_sqrt (by nlinarith)
-  have hκ0 : 0 ≤ κ := by rw [hκ]; linarith [Real.sqrt_nonneg Sb]
   have hspread' : nG * (κ + 2 * √Sb) ≤
-      √(∑ g : Arrays (B * r) d, ∑ g' : Arrays (B * r) d,
+      √(∑ g : (Fin (B * r) → Fin d), ∑ g' : (Fin (B * r) → Fin d),
         dist (z (g, none)) (z (g', none)) ^ 2) := by
     rw [hκ, sub_add_cancel]
     calc nG * √(M.c₀ * B * Sb) = √(M.c₀ * B * Sb * nG ^ 2) := by
@@ -224,11 +227,11 @@ theorem exists_certificate (M : NoPortsClass) {d : ℕ} [NeZero d] (hd : 2 ≤ d
       rw [Real.sqrt_div' _ (by norm_num), show (16 : ℝ) = 4 ^ 2 by norm_num,
         Real.sqrt_sq (by norm_num)]]
     exact Real.sqrt_le_sqrt hgap
-  have hmemPow := M.pow Y (Arrays (B * r) d) hY
-  set tc : ∀ o : PiLp 2 (fun _ : Arrays (B * r) d => Y), TangentCone _ o :=
+  have hmemPow := M.pow Y (Fin (B * r) → Fin d) hY
+  set tc : ∀ o : PiLp 2 (fun _ : (Fin (B * r) → Fin d) => Y), TangentCone _ o :=
     fun o => (M.tangent _ hmemPow o).choose with htc
   obtain ⟨o, U, Z', β, hU, hUn, hZ', hβ, hβsum⟩ := exists_commonSuppliers S' (fun i => hall i)
-    z hSb0 hzrep hzchp (M.exchange Y hY (B * r) d) tc hκ0 hspread' (by linarith)
+    z hzrep hzchp (M.exchange Y hY (B * r) d) tc hspread' (by linarith)
   -- Symmetrization.
   set K := (tc o).cone with hK
   have hCmem : M.Mem (tc o).C := (M.tangent _ hmemPow o).choose_spec
@@ -396,16 +399,19 @@ private theorem sqrt_log_le {d : ℝ} {c₀ : ℝ} (hc₀ : 0 < c₀) (hdR : 2 �
     _ ≤ √c₀ / 16 * (2 * √(logb 2 d)) := by gcongr
     _ = √(c₀ * logb 2 d) / 8 := by rw [Real.sqrt_mul hc₀.le]; ring
 
-/-- **The pointwise certificate** [Anonymous, Theorem 17][Anonymous2026MonotoneCNF], with natural
-logarithms. For a class without ports there are constants `c_* , c, C > 0` such that for all
+/-- **The pointwise certificate from the lamp sources**, with natural logarithms. This is not
+[Anonymous, Theorem 17][Anonymous2026MonotoneCNF], which is stated for a characteristic without
+ports and uses the results of [OpenAI2026HamiltonianPermanent] themselves; their proofs are open
+(#8623). For a class with the lamp sources there are constants `c_* , c, C > 0` such that for all
 `α, η > 0` with `α + η < c_*` and every `C_η`, for every large `d`, every family of sets `S_f` of at
 most `d ^ α` sites covering `Fin d`, with `log₂ |D| ≤ C_η d ^ η`, has a cone in the class with unit
 centered sites `u_i` and suppliers `Z_f` with `⟨u_i, Z_f⟩ ≥ c √(log (2 d))` for every `i ∈ S_f` and
-`|Z_f|² ≤ C log (2 d |D|)`. Here `c_* = min(1, c₀) / 32`. -/
-theorem exists_certificate_eventually (M : NoPortsClass) :
+`|Z_f|² ≤ C log (2 d |D|)`. Here `c_* = min(1, c₀) / 32` and `c` depend on the constant `c₀` of the
+lamp placement lemma of the class. -/
+theorem exists_certificate_eventually_of_lampSources (M : LampSources) :
     ∃ cstar > 0, ∃ c > 0, ∃ C > 0, ∀ α η Cη : ℝ, 0 < α → 0 < η → α + η < cstar →
-      ∀ᶠ d : ℕ in Filter.atTop, ∀ (D : Type) [Fintype D] (S : D → Finset (Fin d)) (t : ℕ),
-        (∀ i, ∃ f, i ∈ S f) → (∀ f, (S f).card ≤ t) → (t : ℝ) ≤ (d : ℝ) ^ α →
+      ∀ᶠ d : ℕ in Filter.atTop, ∀ (D : Type) [Fintype D] (S : D → Finset (Fin d)),
+        (∀ i, ∃ f, i ∈ S f) → (∀ f, ((S f).card : ℝ) ≤ (d : ℝ) ^ α) →
         logb 2 (Fintype.card D) ≤ Cη * (d : ℝ) ^ η →
         ∃ (Cn : Type) (_ : MetricSpace Cn) (K : EuclideanCone Cn) (u : Fin d → Cn) (Z : D → Cn),
           M.Mem Cn ∧ (∀ i, dist K.tip (u i) = 1) ∧ K.Centered u ∧
@@ -433,8 +439,8 @@ theorem exists_certificate_eventually (M : NoPortsClass) :
       (max (192 / (c' - (α + η)) ^ 2) 3), (le_max_left _ _).trans (le_max_left _ _),
       (le_max_right _ _).trans (le_max_left _ _), (le_max_left _ _).trans (le_max_right _ _),
       (le_max_right _ _).trans (le_max_right _ _)⟩
-  filter_upwards [Filter.eventually_ge_atTop (max 2 ⌈(2 : ℝ) ^ Mth⌉₊)] with d hd D _ S t hcover
-    hS ht hD
+  filter_upwards [Filter.eventually_ge_atTop (max 2 ⌈(2 : ℝ) ^ Mth⌉₊)] with d hd D _ S hcover
+    hSα hD
   have hd2 : 2 ≤ d := le_of_max_le_left hd
   have hdR : (2 : ℝ) ≤ d := by exact_mod_cast hd2
   have : NeZero d := ⟨by omega⟩
@@ -448,6 +454,12 @@ theorem exists_certificate_eventually (M : NoPortsClass) :
   -- The sizes.
   obtain ⟨f₀, hf₀⟩ := hcover ⟨0, by omega⟩
   have : Nonempty D := ⟨f₀⟩
+  -- The largest list.
+  set t := univ.sup fun f => (S f).card with ht_def
+  have hS (f : D) : (S f).card ≤ t := le_sup (f := fun f => (S f).card) (mem_univ f)
+  have ht : (t : ℝ) ≤ (d : ℝ) ^ α := by
+    obtain ⟨f, -, hf⟩ := exists_mem_eq_sup univ univ_nonempty fun f => (S f).card
+    rw [ht_def, hf]; exact hSα f
   obtain ⟨N, hN⟩ : ∃ N, N = Fintype.card D := ⟨_, rfl⟩
   have hN1 : (1 : ℝ) ≤ N := by rw [hN]; exact_mod_cast Fintype.card_pos
   have ht1 : (1 : ℝ) ≤ t := by
@@ -495,7 +507,6 @@ theorem exists_certificate_eventually (M : NoPortsClass) :
   -- The certificate.
   have hmr : m ≤ (r : ℝ) * m := le_mul_of_one_le_left hm0.le hr1'
   have hbS : b ≤ r * m := hbm.trans ((mul_le_of_le_one_left hm0.le (by linarith)).trans hmr)
-  have hS1 : 1 ≤ (r : ℝ) * m := (le_trans (by norm_num) hm3).trans hmr
   have hgap : b ≤ M.c₀ * m / 16 :=
     hbm.trans ((mul_le_mul_of_nonneg_right hc'c hm0.le).trans (le_of_eq (by ring)))
   have hk1 : ((Fintype.card (D × Fin d) : ℝ) + 1) * (2 : ℝ) ^ (-((r : ℝ) * m)) ≤ 1 / 4 := by
@@ -506,9 +517,9 @@ theorem exists_certificate_eventually (M : NoPortsClass) :
   have hk2 : (2 * ((B * r : ℕ) : ℝ) * t) * (2 : ℝ) ^ (-b) ≤ 1 / 4 := by
     rw [hb, mul_two_rpow_neg (by positivity)]
     norm_num
-  rw [hm] at hS1 hbS hgap hk1
-  obtain ⟨Cn, _, K, u, Z, hmem, hu, hcent, hZ, hpair⟩ := exists_certificate M hd2 S hcover hS
-    (B := B) (r := r) (b := b) hB₀ hB16 hr1 hb1 hS1 hbS hk1 hk2 hgap
+  rw [hm] at hbS hgap hk1
+  obtain ⟨Cn, _, K, u, Z, hmem, hu, hcent, hZ, hpair⟩ := exists_certificate_of_lampSources M hd2 S
+    hcover hS (B := B) (r := r) (b := b) hB₀ hB16 hr1 hb1 hbS hk1 hk2 hgap
   refine ⟨Cn, inferInstance, K, u, Z, hmem, hu, hcent, fun f => ?_, fun f i hi => ?_⟩
   · refine (hZ f).trans ?_
     rw [← hN, ← hm]
