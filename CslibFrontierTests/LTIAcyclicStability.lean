@@ -19,8 +19,8 @@ import Mathlib.Analysis.Calculus.Deriv.Prod
   unity-gain Sallen–Key low-pass `H = 5 · 10⁷ / (s² + 10⁴ s + 5 · 10⁷)` of the frequency-certificate
   tests, buffered so that the second does not load the first. Each stage gets its own Lyapunov
   certificate (`LyapunovCert`, by `decide +kernel`); the cascade, computed on rows by
-  `RatLTI.series`, is internally stable and exponentially stable with no certificate of its own,
-  through `RatLTI.toSystem_series` and `LTISystem.isHurwitz_series_A_iff`.
+  `RatLTI.series`, is internally stable (hence exponentially stable) with no certificate of its
+  own, through `RatLTI.toSystem_series` and `LTISystem.isHurwitz_series_A_iff`.
 * **Its decay rate.** Shifted certificates put the spectrum of the RC stage in `re μ < -999` and
   that of the Sallen–Key stage in `re μ < -4999` (the eigenvalues are `-1000` and
   `-5000 ± 5000 i`), so the cascade decays at the rate `999`: `‖x t‖ ≤ M exp (-999 t) ‖x 0‖`.
@@ -29,6 +29,10 @@ import Mathlib.Analysis.Calculus.Deriv.Prod
   `ẋ = -x + u`, `y = x` each decay at the rate `1` with constant `1`, but their cascade has the
   trajectory `(exp (-t), t exp (-t))`, so no bound `M exp (-t)` holds for it. This is why
   `LTISystem.exists_norm_le_series` asks for a rate strictly below the slower one.
+* **A network that is not a cascade.** Three one-state stages with the edges `0 → 1`, `1 → 2`
+  and `0 → 2`: the state matrix is block triangular for `toDual ∘ stage` (and not for `stage`),
+  so it is Hurwitz and decays at the rate `9/10` from its diagonal entries `-1`, `-2`, `-3`
+  (`Matrix.BlockTriangular.isHurwitz_iff`, `Matrix.BlockTriangular.exists_norm_le`).
 -/
 
 set_option linter.privateModule false
@@ -72,15 +76,6 @@ theorem isHurwitz_filter : filter.toSystem.A.IsHurwitz := by
   rw [filter, RatLTI.toSystem_series, LTISystem.isHurwitz_reindexState_A_iff,
     LTISystem.isHurwitz_series_A_iff]
   exact ⟨isHurwitz_rc, isHurwitz_sk⟩
-
-/-- **The cascade is exponentially stable**, in the Euclidean norm of its three states. -/
-example : (toEuclideanCLM (𝕜 := ℝ) filter.toSystem.A).IsExponentiallyStable :=
-  isHurwitz_filter.isExponentiallyStable
-
-/-- The same for the real cascade of the real stages, with states `Fin 1 ⊕ Fin 2`. -/
-example : (toEuclideanCLM (𝕜 := ℝ) (rc.toSystem.series sk.toSystem).A).IsExponentiallyStable :=
-  LTISystem.isExponentiallyStable_series isHurwitz_rc.isExponentiallyStable
-    isHurwitz_sk.isExponentiallyStable
 
 /-! ### The decay rate of the cascade -/
 
@@ -204,11 +199,58 @@ theorem lag_series_norm_le_half (x : ℝ → EuclideanSpace ℝ (Fin 1 ⊕ Fin 1
     ring
   · ring_nf
 
-/-- **The parallel connection of two lags** decays at the rate `1` with constant `1`. -/
-example (x : ℝ → EuclideanSpace ℝ (Fin 1 ⊕ Fin 1))
-    (hx : (toEuclideanCLM (𝕜 := ℝ) (lag.parallel lag).A).IsTrajectoryOn x (Ici 0)) {t : ℝ}
-    (ht : 0 ≤ t) : ‖x t‖ ≤ Real.exp (-t) * ‖x 0‖ := by
-  simpa using LTISystem.norm_le_parallel (by norm_num) (fun x hx _ ht => lag_decay x hx ht)
-    (fun x hx _ ht => lag_decay x hx ht) x hx t ht
+/-! ### A network that is not a cascade -/
+
+/-- Three one-state stages: stage `0` drives stages `1` and `2`, and stage `1` drives stage `2`
+(the edge `0 → 2` bypasses stage `1`, so this is not a cascade). -/
+noncomputable def net : Matrix (Fin 3) (Fin 3) ℝ := !![-1, 0, 0; 2, -2, 0; 3, 4, -3]
+
+/-- The stage map: state `i` is stage `i`. -/
+def stage : Fin 3 → ℕ := fun i => i
+
+/-- Signals flow up `stage`, so the network is block triangular for `toDual ∘ stage`. -/
+theorem net_blockTriangular : net.BlockTriangular (OrderDual.toDual ∘ stage) := by
+  intro i j h
+  change (i : ℕ) < j at h
+  fin_cases i <;> fin_cases j <;> simp_all [net]
+
+/-- The unreversed stage map fails: stage `0` drives stage `1`. -/
+theorem net_not_blockTriangular : ¬ net.BlockTriangular stage := fun h => by
+  have := h (i := 1) (j := 0) (by decide)
+  simp [net] at this
+
+/-- Each stage has one state. -/
+instance (a : ℕᵒᵈ) : Subsingleton {i : Fin 3 // (OrderDual.toDual ∘ stage) i = a} :=
+  ⟨fun i j => Subtype.ext <| Fin.val_injective (i.property.trans j.property.symm)⟩
+
+/-- Every eigenvalue of every stage has real part at most `-1`. -/
+theorem net_stage_re_le (a : ℕᵒᵈ) :
+    ∀ μ ∈ spectrum ℂ ((net.toSquareBlock (OrderDual.toDual ∘ stage) a).map (algebraMap ℝ ℂ)),
+      μ.re ≤ -1 := by
+  intro μ hμ
+  rcases isEmpty_or_nonempty {i : Fin 3 // (OrderDual.toDual ∘ stage) i = a} with he | ⟨⟨i⟩⟩
+  · rw [spectrum.of_subsingleton] at hμ
+    exact absurd hμ (Set.notMem_empty _)
+  · have : Unique {i : Fin 3 // (OrderDual.toDual ∘ stage) i = a} := uniqueOfSubsingleton i
+    have hA : (net.toSquareBlock (OrderDual.toDual ∘ stage) a).map (algebraMap ℝ ℂ) =
+        algebraMap ℂ _ ((net i i : ℝ) : ℂ) := by
+      ext j k
+      rw [Subsingleton.elim j i, Subsingleton.elim k i]
+      simp [algebraMap_eq_diagonal, toSquareBlock_def]
+    rw [hA, spectrum.scalar_eq, Set.mem_singleton_iff] at hμ
+    subst hμ
+    obtain ⟨i, -⟩ := i
+    fin_cases i <;> norm_num [net]
+
+/-- **The network is Hurwitz**, stage by stage (`Matrix.BlockTriangular.isHurwitz_iff`). -/
+theorem isHurwitz_net : net.IsHurwitz :=
+  net_blockTriangular.isHurwitz_iff.2 fun a μ hμ => (net_stage_re_le a μ hμ).trans_lt (by norm_num)
+
+/-- **The network decays at the rate `9/10`** (`Matrix.BlockTriangular.exists_norm_le`). -/
+theorem net_decay : ∃ M : ℝ, ∀ x : ℝ → EuclideanSpace ℝ (Fin 3),
+    (toEuclideanCLM (𝕜 := ℝ) net).IsTrajectoryOn x (Ici 0) →
+      ∀ t ≥ 0, ‖x t‖ ≤ M * Real.exp (-(9 / 10 * t)) * ‖x 0‖ :=
+  net_blockTriangular.exists_norm_le fun a μ hμ =>
+    (net_stage_re_le a μ hμ).trans_lt (by norm_num)
 
 end CslibFrontierTests.LTIAcyclicStability

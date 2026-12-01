@@ -25,23 +25,23 @@ characteristic polynomial is the product of those of the blocks
 (`Matrix.spectrum_fromBlocks_zero₁₂`). With
 `Matrix.isHurwitz_iff_isExponentiallyStable`, a cascade (`LTISystem.series`) or a parallel
 connection (`LTISystem.parallel`) is exponentially stable exactly when both parts are
-(`LTISystem.isHurwitz_series_A_iff`, `LTISystem.isExponentiallyStable_series`, and the parallel
-forms), for every coupling: each stage is certified once, and no certificate for the composite is
-needed.
+(`LTISystem.isHurwitz_series_A_iff`, `LTISystem.isExponentiallyStable_series_iff`, and the
+parallel forms), for every coupling: each stage is certified once, and no certificate for the
+composite is needed.
 
 ## Finite acyclic networks
 
 A finite acyclic network of stages is described by its state matrix `A` on the combined state `ι`
 and a **stage map** `b : ι → α` into a linear order, a topological order of the network: a state
-of stage `b j` may drive a state of stage `b i` only if `b j ≤ b i`. This is exactly
-`Matrix.BlockTriangular Aᵀ b`, or `Matrix.BlockTriangular A (toDual ∘ b)` (signals flow down the
-order); since the order is arbitrary we state the results for `A.BlockTriangular b` and any linear
-order. The linear coupling between stages (the matrices `Bⱼ Kⱼᵢ Cᵢ`, including the paths through
-direct feedthroughs) only fills the off-diagonal blocks, and the diagonal blocks
-`A.toSquareBlock b a` are the stages' own state matrices. The network is Hurwitz iff every stage
-is (`Matrix.BlockTriangular.isHurwitz_iff`): the characteristic polynomial is the product of the
-blocks' (`Matrix.BlockTriangular.charpoly`, proved in Mathlib by induction on the stages in the
-topological order, splitting off the last stage).
+of stage `b j` may drive a state of stage `b i` only if `b j ≤ b i`, so signals flow up `b`. This
+is exactly `Matrix.BlockTriangular Aᵀ b`, or `Matrix.BlockTriangular A (toDual ∘ b)`: signals flow
+down the dual order `toDual ∘ b`. Since the order is arbitrary, we state the results for
+`A.BlockTriangular b` and any linear order. The linear coupling between stages (the matrices
+`Bⱼ Kⱼᵢ Cᵢ`, including the paths through direct feedthroughs) only fills the off-diagonal blocks,
+and the diagonal blocks `A.toSquareBlock b a` are the stages' own state matrices. The network is
+Hurwitz iff every stage is (`Matrix.BlockTriangular.isHurwitz_iff`): the characteristic polynomial
+is the product of the blocks' (`Matrix.BlockTriangular.charpoly`, proved in Mathlib by induction
+on the stages in the topological order, splitting off the last stage).
 
 This representation needs no new data structure: every realization of a network of stages with
 linear couplings, however it was assembled, has this form, and the hypothesis is a decidable
@@ -52,9 +52,9 @@ case of two blocks.
 
 If every eigenvalue of `A` has real part below `-α`, then `ẋ = A x` decays at the rate `α`:
 `‖x t‖ ≤ M exp (-α t) ‖x 0‖` for some `M` and all trajectories
-(`Matrix.exists_norm_le_of_forall_re_lt`), by stability of the shifted matrix `A + α • 1`
-(`Matrix.isHurwitz_sub_smul_one_iff`). For a cascade of stages decaying at the rates `α₁` and
-`α₂`, every eigenvalue of `Aᵢ` has `re μ ≤ -αᵢ` (`Matrix.re_le_of_forall_norm_le`), so the
+(`Matrix.exists_norm_le_of_forall_re_lt` in `Hurwitz.lean`), by stability of the shifted matrix
+`A + α • 1` (`Matrix.isHurwitz_sub_smul_one_iff`). For a cascade of stages decaying at the rates
+`α₁` and `α₂`, every eigenvalue of `Aᵢ` has `re μ ≤ -αᵢ` (`Matrix.re_le_of_forall_norm_le`), so the
 cascade decays at **every rate `α < min α₁ α₂`** (`Matrix.BlockTriangular.exists_norm_le` for
 networks; for two blocks `LTISystem.exists_norm_le_series` follows from the explicit constant
 below).
@@ -77,21 +77,19 @@ and with `t exp (-β t) ≤ exp (-α t) / (e (β - α))`, for every `α < β`,
 The rate `β` itself holds only with the factor `t`: for two equal stages the cascade may have a
 Jordan block and the trajectory `t exp (-β t)`, which no bound `M exp (-β t)` covers (see the
 tests). A parallel connection has no coupling and loses nothing:
-`‖x t‖ ≤ max M₁ M₂ exp (-β t) ‖x 0‖` (`LTISystem.norm_le_parallel`,
-`LTISystem.exists_norm_le_parallel`).
+`‖x t‖ ≤ max M₁ M₂ exp (-β t) ‖x 0‖` (`LTISystem.norm_le_parallel`).
 
 ## Main results
 
 * `Matrix.spectrum_fromBlocks_zero₁₂`, `Matrix.spectrum_fromBlocks_zero₂₁`,
-  `Matrix.BlockTriangular.mem_spectrum_iff`: the spectrum of a block triangular matrix.
+  `Matrix.BlockTriangular.mem_spectrum_iff`, `Matrix.spectrum_submatrix_equiv`: the spectrum of a
+  block triangular or relabelled matrix, and `LTISystem.mem_spectrum_series_A_iff`.
 * `Matrix.isHurwitz_fromBlocks_zero₁₂_iff`, `Matrix.isHurwitz_fromBlocks_zero₂₁_iff`,
   `Matrix.BlockTriangular.isHurwitz_iff`, `Matrix.isHurwitz_submatrix_equiv_iff`.
-* `Matrix.isHurwitz_sub_smul_one_iff`, `Matrix.exists_norm_le_of_forall_re_lt`.
 * `LTISystem.isHurwitz_series_A_iff`, `LTISystem.isHurwitz_parallel_A_iff`,
   `LTISystem.isHurwitz_reindexState_A_iff`.
-* `LTISystem.isExponentiallyStable_series`, `LTISystem.isExponentiallyStable_parallel`.
-* `LTISystem.exists_norm_le_series`, `LTISystem.exists_norm_le_parallel`,
-  `Matrix.BlockTriangular.exists_norm_le`: the decay rates.
+* `LTISystem.isExponentiallyStable_series_iff`, `LTISystem.isExponentiallyStable_parallel_iff`.
+* `LTISystem.exists_norm_le_series`, `Matrix.BlockTriangular.exists_norm_le`: the decay rates.
 * `Matrix.norm_le_of_fromBlocks_zero₁₂`, `Matrix.norm_le_of_fromBlocks_zero₁₂_of_lt`,
   `Matrix.norm_le_of_fromBlocks_diagonal`, `LTISystem.norm_le_series`,
   `LTISystem.norm_le_series_of_lt`, `LTISystem.norm_le_parallel`: explicit constants, with
@@ -158,7 +156,7 @@ variable {m n ι α : Type*} [Fintype m] [DecidableEq m] [Fintype n] [DecidableE
 
 /-- `μ` is an eigenvalue over `ℂ` of the real block matrix `[[A, 0], [C, D]]` iff it is one of
 `A` or of `D`. -/
-theorem mem_spectrum_map_fromBlocks_zero₁₂_iff (A : Matrix m m ℝ) (C : Matrix n m ℝ)
+private theorem mem_spectrum_map_fromBlocks_zero₁₂_iff (A : Matrix m m ℝ) (C : Matrix n m ℝ)
     (D : Matrix n n ℝ) {μ : ℂ} :
     μ ∈ spectrum ℂ ((fromBlocks A 0 C D).map (algebraMap ℝ ℂ)) ↔
       μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ)) ∨ μ ∈ spectrum ℂ (D.map (algebraMap ℝ ℂ)) := by
@@ -166,7 +164,7 @@ theorem mem_spectrum_map_fromBlocks_zero₁₂_iff (A : Matrix m m ℝ) (C : Mat
 
 /-- `μ` is an eigenvalue over `ℂ` of the real block matrix `[[A, B], [0, D]]` iff it is one of
 `A` or of `D`. -/
-theorem mem_spectrum_map_fromBlocks_zero₂₁_iff (A : Matrix m m ℝ) (B : Matrix m n ℝ)
+private theorem mem_spectrum_map_fromBlocks_zero₂₁_iff (A : Matrix m m ℝ) (B : Matrix m n ℝ)
     (D : Matrix n n ℝ) {μ : ℂ} :
     μ ∈ spectrum ℂ ((fromBlocks A B 0 D).map (algebraMap ℝ ℂ)) ↔
       μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ)) ∨ μ ∈ spectrum ℂ (D.map (algebraMap ℝ ℂ)) := by
@@ -191,8 +189,8 @@ theorem isHurwitz_submatrix_equiv_iff {A : Matrix m m ℝ} (e : n ≃ m) :
 
 /-- `μ` is an eigenvalue over `ℂ` of a real block triangular matrix iff it is one of a diagonal
 block. -/
-theorem BlockTriangular.mem_spectrum_map_iff [LinearOrder α] {b : ι → α} {A : Matrix ι ι ℝ}
-    (h : A.BlockTriangular b) {μ : ℂ} :
+private theorem BlockTriangular.mem_spectrum_map_iff [LinearOrder α] {b : ι → α}
+    {A : Matrix ι ι ℝ} (h : A.BlockTriangular b) {μ : ℂ} :
     μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ)) ↔
       ∃ a, μ ∈ spectrum ℂ ((A.toSquareBlock b a).map (algebraMap ℝ ℂ)) :=
   (h.map (algebraMap ℝ ℂ)).mem_spectrum_iff
@@ -206,69 +204,9 @@ theorem BlockTriangular.isHurwitz_iff [LinearOrder α] {b : ι → α} {A : Matr
   simp only [IsHurwitz, h.mem_spectrum_map_iff]
   exact ⟨fun H a μ hμ => H μ ⟨a, hμ⟩, fun H μ ⟨a, hμ⟩ => H a μ hμ⟩
 
-/-- **Shifting the spectrum.** `A - σ • 1` is Hurwitz iff every eigenvalue of `A` over `ℂ` has
-real part less than `σ`. -/
-theorem isHurwitz_sub_smul_one_iff {A : Matrix n n ℝ} {σ : ℝ} :
-    (A - σ • 1).IsHurwitz ↔ ∀ μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ)), μ.re < σ := by
-  refine ⟨IsHurwitz.re_lt_of_sub, fun h μ hμ => ?_⟩
-  have hA : (A - σ • 1).map (algebraMap ℝ ℂ) =
-      A.map (algebraMap ℝ ℂ) + algebraMap ℂ _ (-(σ : ℂ)) := by
-    ext i j
-    rcases eq_or_ne i j with rfl | hij
-    · simp [algebraMap_eq_diagonal, sub_eq_add_neg]
-    · simp [algebraMap_eq_diagonal, one_apply_ne hij, hij]
-  rw [hA, ← spectrum.add_singleton_eq, Set.add_singleton] at hμ
-  obtain ⟨ν, hν, rfl⟩ := hμ
-  have := h ν hν
-  simp only [Complex.add_re, Complex.neg_re, Complex.ofReal_re]
-  linarith
-
-/-- **A spectral bound gives a decay rate.** If every eigenvalue of `A` over `ℂ` has real part
-less than `-α`, then `ẋ = A x` decays at the rate `α` in the Euclidean norm: some `M` has
-`‖x t‖ ≤ M exp (-α t) ‖x 0‖` for every trajectory on `[0, ∞)` and every `t ≥ 0`. The rate `α`
-may have any sign. -/
-theorem exists_norm_le_of_forall_re_lt {A : Matrix n n ℝ} {α : ℝ}
-    (h : ∀ μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ)), μ.re < -α) :
-    ∃ M : ℝ, ∀ x : ℝ → EuclideanSpace ℝ n,
-      (toEuclideanCLM (𝕜 := ℝ) A).IsTrajectoryOn x (Ici 0) →
-        ∀ t ≥ 0, ‖x t‖ ≤ M * Real.exp (-(α * t)) * ‖x 0‖ := by
-  obtain ⟨M, β, hβ, hM⟩ := (isHurwitz_sub_smul_one_iff.2 h).isExponentiallyStable
-  refine ⟨|M|, fun x hx t ht => ?_⟩
-  have hB : toEuclideanCLM (𝕜 := ℝ) (A - (-α) • 1) =
-      toEuclideanCLM (𝕜 := ℝ) A + α • ContinuousLinearMap.id ℝ _ := by
-    rw [map_sub, map_smul, map_one]
-    ext y : 1
-    simp [sub_eq_add_neg]
-  -- `y t = exp (α t) x t` is a trajectory of the shifted system.
-  have hy : (toEuclideanCLM (𝕜 := ℝ) (A - (-α) • 1)).IsTrajectoryOn
-      (fun τ => Real.exp (α * τ) • x τ) (Ici 0) := by
-    intro τ hτ
-    have he : HasDerivWithinAt (fun τ => Real.exp (α * τ)) (Real.exp (α * τ) * α) (Ici 0) τ := by
-      simpa [mul_comm] using
-        ((hasDerivAt_id τ).const_mul α).exp.hasDerivWithinAt (s := Ici (0 : ℝ))
-    convert he.smul (hx τ hτ) using 1
-    rw [hB]
-    simp only [FunLike.coe_add, FunLike.coe_smul, Pi.add_apply, Pi.smul_apply,
-      ContinuousLinearMap.coe_id', id_eq, map_smul]
-    rw [mul_smul, smul_add]
-  have h1 := hM _ hy t ht
-  simp only [mul_zero, Real.exp_zero, one_smul, norm_smul, Real.norm_eq_abs,
-    abs_of_pos (Real.exp_pos _)] at h1
-  have hexp : Real.exp (-(β * t)) ≤ 1 := Real.exp_le_one_iff.2 (by nlinarith)
-  have h2 : Real.exp (α * t) * ‖x t‖ ≤ |M| * ‖x 0‖ :=
-    h1.trans (by
-      calc M * Real.exp (-(β * t)) * ‖x 0‖ ≤ |M| * Real.exp (-(β * t)) * ‖x 0‖ := by
-            gcongr; exact le_abs_self M
-        _ ≤ |M| * 1 * ‖x 0‖ := by gcongr
-        _ = |M| * ‖x 0‖ := by ring)
-  calc ‖x t‖ = Real.exp (-(α * t)) * (Real.exp (α * t) * ‖x t‖) := by
-        rw [← mul_assoc, ← Real.exp_add, neg_add_cancel, Real.exp_zero, one_mul]
-    _ ≤ Real.exp (-(α * t)) * (|M| * ‖x 0‖) := by gcongr
-    _ = |M| * Real.exp (-(α * t)) * ‖x 0‖ := by ring
-
 /-- **The decay rate of a finite acyclic network.** If the state matrix is block triangular for
-the stage map `b` and every eigenvalue of every stage has real part less than `-α`, the network
-decays at the rate `α`. -/
+the stage map `b` and every eigenvalue of every stage has real part less than `-r`, the network
+decays at the rate `r`: `‖x t‖ ≤ M exp (-r t) ‖x 0‖` for some `M`. -/
 theorem BlockTriangular.exists_norm_le [LinearOrder α] {b : ι → α} {A : Matrix ι ι ℝ}
     (h : A.BlockTriangular b) {r : ℝ}
     (hr : ∀ a, ∀ μ ∈ spectrum ℂ ((A.toSquareBlock b a).map (algebraMap ℝ ℂ)), μ.re < -r) :
@@ -428,16 +366,13 @@ theorem norm_le_of_fromBlocks_zero₁₂ {A₁ : Matrix n₁ n₁ ℝ} {K : Matr
     Real.exp_le_exp.2 (neg_le_neg (mul_le_mul_of_nonneg_right (min_le_left α₁ α₂) ht))
   have he₂ : Real.exp (-(α₂ * t)) ≤ Real.exp (-(β * t)) :=
     Real.exp_le_exp.2 (neg_le_neg (mul_le_mul_of_nonneg_right (min_le_right α₁ α₂) ht))
-  have a₁ : M₁ * Real.exp (-(α₁ * t)) * u₀ ≤ M₁ * Real.exp (-(β * t)) * ‖WithLp.toLp 2 (y 0)‖ := by
-    gcongr
-  have a₂ : M₂ * Real.exp (-(α₂ * t)) * ‖WithLp.toLp 2 (y 0 ∘ Sum.inr)‖ ≤
-      M₂ * Real.exp (-(β * t)) * ‖WithLp.toLp 2 (y 0)‖ := by
-    gcongr
-  have a₃ : M₁ * M₂ * k * Real.exp (-(β * t)) * u₀ * t ≤
-      M₁ * M₂ * k * Real.exp (-(β * t)) * ‖WithLp.toLp 2 (y 0)‖ * t := by
-    gcongr
-  have := hd₁ t ht
-  nlinarith
+  set w := ‖WithLp.toLp 2 (y 0)‖
+  calc ‖WithLp.toLp 2 (y t)‖ ≤ M₁ * Real.exp (-(α₁ * t)) * u₀ +
+        (M₂ * Real.exp (-(α₂ * t)) * ‖WithLp.toLp 2 (y 0 ∘ Sum.inr)‖ +
+          M₁ * M₂ * k * Real.exp (-(β * t)) * u₀ * t) := hsplit.trans (add_le_add (hd₁ t ht) hd₂)
+    _ ≤ M₁ * Real.exp (-(β * t)) * w +
+        (M₂ * Real.exp (-(β * t)) * w + M₁ * M₂ * k * Real.exp (-(β * t)) * w * t) := by gcongr
+    _ = (M₁ + M₂ + M₁ * M₂ * k * t) * Real.exp (-(β * t)) * w := by ring
 
 /-- **An explicit decay bound at a lower rate.** Under the hypotheses of
 `Matrix.norm_le_of_fromBlocks_zero₁₂`, for `α < β = min α₁ α₂`, every trajectory of
@@ -469,10 +404,10 @@ theorem norm_le_of_fromBlocks_zero₁₂_of_lt {A₁ : Matrix n₁ n₁ ℝ} {K 
 
 /-- **An explicit decay bound for a block diagonal system.** If `ẋ₁ = A₁ x₁` and `ẋ₂ = A₂ x₂`
 decay as `‖xᵢ t‖ ≤ Mᵢ exp (-αᵢ t) ‖xᵢ 0‖`, every trajectory of `[[A₁, 0], [0, A₂]]` has
-`‖x t‖ ≤ max M₁ M₂ exp (-min α₁ α₂ t) ‖x 0‖`: no loss in the rate or the constant. The
-hypothesis `0 ≤ max M₁ M₂` holds as soon as one stage has a nonzero state. -/
+`‖x t‖ ≤ max M₁ M₂ exp (-min α₁ α₂ t) ‖x 0‖`: no loss in the rate or the constant. (If
+`max M₁ M₂ < 0`, the hypotheses force every trajectory to be `0`.) -/
 theorem norm_le_of_fromBlocks_diagonal {A₁ : Matrix n₁ n₁ ℝ} {A₂ : Matrix n₂ n₂ ℝ}
-    {M₁ M₂ α₁ α₂ : ℝ} (hM : 0 ≤ max M₁ M₂)
+    {M₁ M₂ α₁ α₂ : ℝ}
     (h₁ : ∀ x : ℝ → EuclideanSpace ℝ n₁, (toEuclideanCLM (𝕜 := ℝ) A₁).IsTrajectoryOn x (Ici 0) →
       ∀ t ≥ 0, ‖x t‖ ≤ M₁ * Real.exp (-(α₁ * t)) * ‖x 0‖)
     (h₂ : ∀ x : ℝ → EuclideanSpace ℝ n₂, (toEuclideanCLM (𝕜 := ℝ) A₂).IsTrajectoryOn x (Ici 0) →
@@ -486,26 +421,36 @@ theorem norm_le_of_fromBlocks_diagonal {A₁ : Matrix n₁ n₁ ℝ} {A₂ : Mat
   obtain ⟨hy₁, hy₂⟩ := hasDerivWithinAt_fromBlocks_zero₁₂ (isTrajectoryOn_toEuclideanCLM_iff.1 hx)
   simp only [zero_mulVec, add_zero] at hy₂
   dsimp only
-  have hm : 0 ≤ max M₁ M₂ * Real.exp (-(min α₁ α₂ * t)) :=
-    mul_nonneg hM (Real.exp_pos _).le
-  have hd₁ : ‖WithLp.toLp 2 (y t ∘ Sum.inl)‖ ≤
-      max M₁ M₂ * Real.exp (-(min α₁ α₂ * t)) * ‖WithLp.toLp 2 (y 0 ∘ Sum.inl)‖ :=
-    (h₁ _ (isTrajectoryOn_toEuclideanCLM_iff.2 hy₁) t ht).trans (by
-      gcongr
-      · exact le_max_left _ _
-      · exact min_le_left _ _)
-  have hd₂ : ‖WithLp.toLp 2 (y t ∘ Sum.inr)‖ ≤
-      max M₁ M₂ * Real.exp (-(min α₁ α₂ * t)) * ‖WithLp.toLp 2 (y 0 ∘ Sum.inr)‖ :=
-    (h₂ _ (isTrajectoryOn_toEuclideanCLM_iff.2 hy₂) t ht).trans (by
-      gcongr
-      · exact le_max_right _ _
-      · exact min_le_right _ _)
-  refine (sq_le_sq₀ (norm_nonneg _) (mul_nonneg hm (norm_nonneg _))).1 ?_
-  rw [mul_pow, norm_toLp_sq_sum, norm_toLp_sq_sum]
-  have := (sq_le_sq₀ (norm_nonneg _) (mul_nonneg hm (norm_nonneg _))).2 hd₁
-  have := (sq_le_sq₀ (norm_nonneg _) (mul_nonneg hm (norm_nonneg _))).2 hd₂
-  rw [mul_pow] at *
-  nlinarith
+  have hd₁ := h₁ _ (isTrajectoryOn_toEuclideanCLM_iff.2 hy₁) t ht
+  have hd₂ := h₂ _ (isTrajectoryOn_toEuclideanCLM_iff.2 hy₂) t ht
+  have hsq := norm_toLp_sq_sum (y t)
+  have hsq₀ := norm_toLp_sq_sum (y 0)
+  rcases le_or_gt 0 (max M₁ M₂) with hM | hM
+  · have hm : 0 ≤ max M₁ M₂ * Real.exp (-(min α₁ α₂ * t)) := by positivity
+    replace hd₁ : ‖WithLp.toLp 2 (y t ∘ Sum.inl)‖ ≤
+        max M₁ M₂ * Real.exp (-(min α₁ α₂ * t)) * ‖WithLp.toLp 2 (y 0 ∘ Sum.inl)‖ :=
+      hd₁.trans (by gcongr; exacts [le_max_left _ _, min_le_left _ _])
+    replace hd₂ : ‖WithLp.toLp 2 (y t ∘ Sum.inr)‖ ≤
+        max M₁ M₂ * Real.exp (-(min α₁ α₂ * t)) * ‖WithLp.toLp 2 (y 0 ∘ Sum.inr)‖ :=
+      hd₂.trans (by gcongr; exacts [le_max_right _ _, min_le_right _ _])
+    refine (sq_le_sq₀ (norm_nonneg _) (mul_nonneg hm (norm_nonneg _))).1 ?_
+    have := (sq_le_sq₀ (norm_nonneg _) (mul_nonneg hm (norm_nonneg _))).2 hd₁
+    have := (sq_le_sq₀ (norm_nonneg _) (mul_nonneg hm (norm_nonneg _))).2 hd₂
+    rw [mul_pow] at *
+    nlinarith
+  · -- Then `M₁, M₂ < 0`, and the hypotheses force the trajectory to vanish.
+    have hz {c u v : ℝ} (hc : c < 0) (h : u ≤ c * v) (hu : 0 ≤ u) (hv : 0 ≤ v) :
+        u = 0 ∧ v = 0 :=
+      ⟨by nlinarith, by nlinarith⟩
+    obtain ⟨h₁t, h₁0⟩ := hz (mul_neg_of_neg_of_pos ((le_max_left _ _).trans_lt hM)
+      (Real.exp_pos _)) hd₁ (norm_nonneg _) (norm_nonneg _)
+    obtain ⟨h₂t, h₂0⟩ := hz (mul_neg_of_neg_of_pos ((le_max_right _ _).trans_lt hM)
+      (Real.exp_pos _)) hd₂ (norm_nonneg _) (norm_nonneg _)
+    have ht0 : ‖WithLp.toLp 2 (y t)‖ = 0 :=
+      pow_eq_zero_iff two_ne_zero |>.1 (by rw [hsq, h₁t, h₂t]; norm_num)
+    have h00 : ‖WithLp.toLp 2 (y 0)‖ = 0 :=
+      pow_eq_zero_iff two_ne_zero |>.1 (by rw [hsq₀, h₁0, h₂0]; norm_num)
+    rw [ht0, h00, mul_zero]
 
 end Explicit
 
@@ -526,12 +471,6 @@ theorem mem_spectrum_series_A_iff [Fintype p] (S₁ : LTISystem n₁ m p) (S₂ 
       μ ∈ spectrum ℂ (S₁.A.map (algebraMap ℝ ℂ)) ∨ μ ∈ spectrum ℂ (S₂.A.map (algebraMap ℝ ℂ)) :=
   mem_spectrum_map_fromBlocks_zero₁₂_iff _ _ _
 
-/-- The eigenvalues of a parallel connection are those of its two branches. -/
-theorem mem_spectrum_parallel_A_iff (S₁ : LTISystem n₁ m p) (S₂ : LTISystem n₂ m p) {μ : ℂ} :
-    μ ∈ spectrum ℂ ((S₁.parallel S₂).A.map (algebraMap ℝ ℂ)) ↔
-      μ ∈ spectrum ℂ (S₁.A.map (algebraMap ℝ ℂ)) ∨ μ ∈ spectrum ℂ (S₂.A.map (algebraMap ℝ ℂ)) :=
-  mem_spectrum_map_fromBlocks_zero₁₂_iff _ _ _
-
 /-- **A cascade is internally stable iff both stages are**, for every coupling. -/
 theorem isHurwitz_series_A_iff [Fintype p] (S₁ : LTISystem n₁ m p) (S₂ : LTISystem n₂ p q) :
     (S₁.series S₂).A.IsHurwitz ↔ S₁.A.IsHurwitz ∧ S₂.A.IsHurwitz :=
@@ -547,22 +486,21 @@ theorem isHurwitz_reindexState_A_iff [Fintype n] [DecidableEq n] (e : n₁ ≃ n
     (S : LTISystem n₁ m p) : (S.reindexState e).A.IsHurwitz ↔ S.A.IsHurwitz :=
   isHurwitz_submatrix_equiv_iff e.symm
 
-/-- **A cascade of exponentially stable stages is exponentially stable**, for every coupling,
-in the Euclidean norm of the combined state. -/
-theorem isExponentiallyStable_series [Fintype p] {S₁ : LTISystem n₁ m p}
-    {S₂ : LTISystem n₂ p q} (h₁ : (toEuclideanCLM (𝕜 := ℝ) S₁.A).IsExponentiallyStable)
-    (h₂ : (toEuclideanCLM (𝕜 := ℝ) S₂.A).IsExponentiallyStable) :
-    (toEuclideanCLM (𝕜 := ℝ) (S₁.series S₂).A).IsExponentiallyStable :=
-  isHurwitz_iff_isExponentiallyStable.1 <| (isHurwitz_series_A_iff S₁ S₂).2
-    ⟨isHurwitz_iff_isExponentiallyStable.2 h₁, isHurwitz_iff_isExponentiallyStable.2 h₂⟩
+/-- **A cascade is exponentially stable iff both stages are**, for every coupling, in the
+Euclidean norm of the combined state. -/
+theorem isExponentiallyStable_series_iff [Fintype p] (S₁ : LTISystem n₁ m p)
+    (S₂ : LTISystem n₂ p q) :
+    (toEuclideanCLM (𝕜 := ℝ) (S₁.series S₂).A).IsExponentiallyStable ↔
+      (toEuclideanCLM (𝕜 := ℝ) S₁.A).IsExponentiallyStable ∧
+        (toEuclideanCLM (𝕜 := ℝ) S₂.A).IsExponentiallyStable := by
+  simp only [← isHurwitz_iff_isExponentiallyStable, isHurwitz_series_A_iff]
 
-/-- **A parallel connection of exponentially stable branches is exponentially stable.** -/
-theorem isExponentiallyStable_parallel {S₁ : LTISystem n₁ m p} {S₂ : LTISystem n₂ m p}
-    (h₁ : (toEuclideanCLM (𝕜 := ℝ) S₁.A).IsExponentiallyStable)
-    (h₂ : (toEuclideanCLM (𝕜 := ℝ) S₂.A).IsExponentiallyStable) :
-    (toEuclideanCLM (𝕜 := ℝ) (S₁.parallel S₂).A).IsExponentiallyStable :=
-  isHurwitz_iff_isExponentiallyStable.1 <| (isHurwitz_parallel_A_iff S₁ S₂).2
-    ⟨isHurwitz_iff_isExponentiallyStable.2 h₁, isHurwitz_iff_isExponentiallyStable.2 h₂⟩
+/-- **A parallel connection is exponentially stable iff both branches are.** -/
+theorem isExponentiallyStable_parallel_iff (S₁ : LTISystem n₁ m p) (S₂ : LTISystem n₂ m p) :
+    (toEuclideanCLM (𝕜 := ℝ) (S₁.parallel S₂).A).IsExponentiallyStable ↔
+      (toEuclideanCLM (𝕜 := ℝ) S₁.A).IsExponentiallyStable ∧
+        (toEuclideanCLM (𝕜 := ℝ) S₂.A).IsExponentiallyStable := by
+  simp only [← isHurwitz_iff_isExponentiallyStable, isHurwitz_parallel_A_iff]
 
 /-! ### Decay rates -/
 
@@ -616,7 +554,6 @@ theorem norm_le_series_of_lt [Fintype p] {S₁ : LTISystem n₁ m p} {S₂ : LTI
 `‖xᵢ t‖ ≤ Mᵢ exp (-αᵢ t) ‖xᵢ 0‖`, the parallel connection has
 `‖x t‖ ≤ max M₁ M₂ exp (-min α₁ α₂ t) ‖x 0‖`, at the rate `min α₁ α₂` itself. -/
 theorem norm_le_parallel {S₁ : LTISystem n₁ m p} {S₂ : LTISystem n₂ m p} {M₁ M₂ α₁ α₂ : ℝ}
-    (hM : 0 ≤ max M₁ M₂)
     (h₁ : ∀ x : ℝ → EuclideanSpace ℝ n₁, (toEuclideanCLM (𝕜 := ℝ) S₁.A).IsTrajectoryOn x (Ici 0) →
       ∀ t ≥ 0, ‖x t‖ ≤ M₁ * Real.exp (-(α₁ * t)) * ‖x 0‖)
     (h₂ : ∀ x : ℝ → EuclideanSpace ℝ n₂, (toEuclideanCLM (𝕜 := ℝ) S₂.A).IsTrajectoryOn x (Ici 0) →
@@ -624,13 +561,13 @@ theorem norm_le_parallel {S₁ : LTISystem n₁ m p} {S₂ : LTISystem n₂ m p}
     ∀ x : ℝ → EuclideanSpace ℝ (n₁ ⊕ n₂),
       (toEuclideanCLM (𝕜 := ℝ) (S₁.parallel S₂).A).IsTrajectoryOn x (Ici 0) →
         ∀ t ≥ 0, ‖x t‖ ≤ max M₁ M₂ * Real.exp (-(min α₁ α₂ * t)) * ‖x 0‖ :=
-  fun _ hx _ ht => norm_le_of_fromBlocks_diagonal hM h₁ h₂ hx ht
+  fun _ hx _ ht => norm_le_of_fromBlocks_diagonal h₁ h₂ hx ht
 
 /-- **The decay rate of a cascade.** If the stages decay at the rates `α₁` and `α₂`,
 `‖xᵢ t‖ ≤ Mᵢ exp (-αᵢ t) ‖xᵢ 0‖`, the cascade decays at every rate `α < min α₁ α₂`, for every
 coupling: `‖x t‖ ≤ M exp (-α t) ‖x 0‖` for some `M`. `LTISystem.norm_le_series_of_lt` gives
-`M`, and `LTISystem.norm_le_series` the bound at the rate `min α₁ α₂` with a factor `1 + t`;
-for equal rates that factor cannot be dropped. -/
+`M`, and `LTISystem.norm_le_series` the bound at the rate `min α₁ α₂` itself, with a constant
+`M₁ + M₂ + M₁ M₂ k t` growing linearly in `t`; for equal rates that growth cannot be dropped. -/
 theorem exists_norm_le_series [Fintype p] {S₁ : LTISystem n₁ m p} {S₂ : LTISystem n₂ p q}
     {M₁ M₂ α₁ α₂ α : ℝ}
     (h₁ : ∀ x : ℝ → EuclideanSpace ℝ n₁, (toEuclideanCLM (𝕜 := ℝ) S₁.A).IsTrajectoryOn x (Ici 0) →
@@ -643,19 +580,5 @@ theorem exists_norm_le_series [Fintype p] {S₁ : LTISystem n₁ m p} {S₂ : LT
         ∀ t ≥ 0, ‖x t‖ ≤ M * Real.exp (-(α * t)) * ‖x 0‖ :=
   ⟨_, norm_le_series_of_lt (abs_nonneg M₁) (abs_nonneg M₂) (Real.sqrt_nonneg _)
     (Real.sq_sqrt (by positivity)).ge (decay_abs h₁) (decay_abs h₂) hα⟩
-
-/-- **The decay rate of a parallel connection.** If the branches decay at the rates `α₁` and
-`α₂`, the parallel connection decays at the rate `min α₁ α₂`
-(`LTISystem.norm_le_parallel` gives the constant). -/
-theorem exists_norm_le_parallel {S₁ : LTISystem n₁ m p} {S₂ : LTISystem n₂ m p}
-    {M₁ M₂ α₁ α₂ : ℝ}
-    (h₁ : ∀ x : ℝ → EuclideanSpace ℝ n₁, (toEuclideanCLM (𝕜 := ℝ) S₁.A).IsTrajectoryOn x (Ici 0) →
-      ∀ t ≥ 0, ‖x t‖ ≤ M₁ * Real.exp (-(α₁ * t)) * ‖x 0‖)
-    (h₂ : ∀ x : ℝ → EuclideanSpace ℝ n₂, (toEuclideanCLM (𝕜 := ℝ) S₂.A).IsTrajectoryOn x (Ici 0) →
-      ∀ t ≥ 0, ‖x t‖ ≤ M₂ * Real.exp (-(α₂ * t)) * ‖x 0‖) :
-    ∃ M : ℝ, ∀ x : ℝ → EuclideanSpace ℝ (n₁ ⊕ n₂),
-      (toEuclideanCLM (𝕜 := ℝ) (S₁.parallel S₂).A).IsTrajectoryOn x (Ici 0) →
-        ∀ t ≥ 0, ‖x t‖ ≤ M * Real.exp (-(min α₁ α₂ * t)) * ‖x 0‖ :=
-  ⟨_, norm_le_parallel (le_max_of_le_left (abs_nonneg M₁)) (decay_abs h₁) (decay_abs h₂)⟩
 
 end LTISystem

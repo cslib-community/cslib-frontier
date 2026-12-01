@@ -428,7 +428,6 @@ public import CslibFrontier.Computability.WordRAM.Randomized.Defs
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.EverPresent
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.RatPoly
 public import CslibFrontier.Crypto.Computational.IndexedSignature.Counter
-public import CslibFrontier.Algorithms.LinearAlgebra.DecayCascade
 public import CslibFrontier.Foundations.Control.Monad.IsMonadHom.StateT
 public import CslibFrontier.Foundations.Data.Finset.LowestMax
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partialize

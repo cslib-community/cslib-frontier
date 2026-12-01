@@ -7,7 +7,9 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests of explicit decay bounds for cascades of certified stages)
 
-import CslibFrontier.Algorithms.LinearAlgebra.DecayCascade
+import CslibFrontier.Algorithms.LinearAlgebra.ImpulseCertificate
+import CslibFrontier.Algorithms.LinearAlgebra.RatLTIInterconnection
+import CslibFrontier.Foundations.Analysis.ODE.AcyclicStabilityStages
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-! # Explicit decay bounds for cascades of certified stages
@@ -122,8 +124,9 @@ theorem filter_coupling :
 theorem filter_norm_le_mul (x : ℝ → EuclideanSpace ℝ (Fin 3))
     (hx : (toEuclideanCLM (𝕜 := ℝ) filter.toSystem.A).IsTrajectoryOn x (Ici 0)) {t : ℝ}
     (ht : 0 ≤ t) : ‖x t‖ ≤ (11 / 3 + 40000 / 3 * t) * Real.exp (-(1000 * t)) * ‖x 0‖ := by
-  have h := RatLTI.norm_le_series zero_le_one (by norm_num) (by norm_num) filter_coupling
-    rc_bound sk_bound x hx ht
+  rw [filter, RatLTI.toSystem_series, LTISystem.reindexState_A] at hx
+  have h := norm_le_of_submatrix_equiv finSumFinEquiv.symm (LTISystem.norm_le_series
+    zero_le_one (by norm_num) (by norm_num) filter_coupling rc_bound sk_bound) x hx t ht
   rw [show min (1000 : ℝ) 5000 = 1000 by norm_num] at h
   convert h using 3
   ring
@@ -133,8 +136,10 @@ theorem filter_norm_le_mul (x : ℝ → EuclideanSpace ℝ (Fin 3))
 theorem filter_norm_le (x : ℝ → EuclideanSpace ℝ (Fin 3))
     (hx : (toEuclideanCLM (𝕜 := ℝ) filter.toSystem.A).IsTrajectoryOn x (Ici 0)) {t : ℝ}
     (ht : 0 ≤ t) : ‖x t‖ ≤ 14 * Real.exp (-(500 * t)) * ‖x 0‖ := by
-  have h := RatLTI.norm_le_series_of_lt (α := 500) zero_le_one (by norm_num) (by norm_num)
-    filter_coupling rc_bound sk_bound (by norm_num) x hx t ht
+  rw [filter, RatLTI.toSystem_series, LTISystem.reindexState_A] at hx
+  have h := norm_le_of_submatrix_equiv finSumFinEquiv.symm
+    (LTISystem.norm_le_series_of_lt (α := 500) zero_le_one (by norm_num) (by norm_num)
+      filter_coupling rc_bound sk_bound (by norm_num)) x hx t ht
   rw [show min (1000 : ℝ) 5000 = 1000 by norm_num] at h
   refine h.trans ?_
   have he := Real.exp_one_gt_d9
@@ -201,13 +206,19 @@ theorem chain_coupling : ∀ a : Fin 3, ∑ i : Fin (d a), ∑ j : {j : Σ a, Fi
 /-- The constant `cascadeConst Mq kq (1/675) 2 = 205166/2187 ≈ 93.8`. -/
 theorem chain_const : cascadeConst Mq kq (1 / 675) 2 ≤ 94 := by decide +kernel
 
-/-- A stage bound transported to an equal matrix. -/
-private theorem bound_congr {n : ℕ} {A B : Matrix (Fin n) (Fin n) ℝ} (hAB : A = B) {M α : ℝ}
+/-- A stage bound transported to a matrix with the same entries, as read from a block check. -/
+private theorem bound_congr {n : ℕ} {A : Matrix (Fin n) (Fin n) ℝ} {f g : Fin n → Fin n → ℚ}
+    (hA : ∀ i j, A i j = (f i j : ℝ)) {B : Matrix (Fin n) (Fin n) ℝ}
+    (hB : ∀ i j, B i j = (g i j : ℝ))
+    (hfg : (List.finRange n).all (fun i => (List.finRange n).all fun j => f i j == g i j) = true)
+    {M α : ℝ}
     (h : ∀ x : ℝ → EuclideanSpace ℝ (Fin n), (toEuclideanCLM (𝕜 := ℝ) B).IsTrajectoryOn x (Ici 0) →
       ∀ t ≥ 0, ‖x t‖ ≤ M * Real.exp (-(α * t)) * ‖x 0‖) :
     ∀ x : ℝ → EuclideanSpace ℝ (Fin n), (toEuclideanCLM (𝕜 := ℝ) A).IsTrajectoryOn x (Ici 0) →
-      ∀ t ≥ 0, ‖x t‖ ≤ M * Real.exp (-(α * t)) * ‖x 0‖ :=
-  hAB ▸ h
+      ∀ t ≥ 0, ‖x t‖ ≤ M * Real.exp (-(α * t)) * ‖x 0‖ := by
+  simp only [List.all_eq_true, List.mem_finRange, forall_const, beq_iff_eq] at hfg
+  have hAB : A = B := by ext i j; rw [hA, hB, hfg]
+  exact hAB ▸ h
 
 /-- **The three-stage cascade decays at the rate `500`**: `‖x t‖ ≤ 94 exp (-500 t) ‖x 0‖`,
 from the three stage certificates and the coupling bounds only. -/
@@ -222,23 +233,14 @@ theorem chain_norm_le (x : ℝ → EuclideanSpace ℝ (Fin (1 + 2 + 1)))
     intro a
     match a with
     | ⟨0, _⟩ =>
-      refine bound_congr (B := rc.toSystem.A) ?_ (by simpa [Mq] using rc_bound)
-      have hb := chain_block₀
-      simp only [List.all_eq_true, List.mem_finRange, forall_const, beq_iff_eq] at hb
-      ext i j
-      exact congrArg (fun q : ℚ => (q : ℝ)) (hb i j)
+      refine bound_congr (B := rc.toSystem.A) ?_ ?_ chain_block₀
+        (by simpa [Mq] using rc_bound) <;> intros <;> rfl
     | ⟨1, _⟩ =>
-      refine bound_congr (B := sk.toSystem.A) ?_ (by simpa [Mq] using sk_bound)
-      have hb := chain_block₁
-      simp only [List.all_eq_true, List.mem_finRange, forall_const, beq_iff_eq] at hb
-      ext i j
-      exact congrArg (fun q : ℚ => (q : ℝ)) (hb i j)
+      refine bound_congr (B := sk.toSystem.A) ?_ ?_ chain_block₁
+        (by simpa [Mq] using sk_bound) <;> intros <;> rfl
     | ⟨2, _⟩ =>
-      refine bound_congr (B := rc2.toSystem.A) ?_ (by simpa [Mq] using rc2_bound)
-      have hb := chain_block₂
-      simp only [List.all_eq_true, List.mem_finRange, forall_const, beq_iff_eq] at hb
-      ext i j
-      exact congrArg (fun q : ℚ => (q : ℝ)) (hb i j)
+      refine bound_congr (B := rc2.toSystem.A) ?_ ?_ chain_block₂
+        (by simpa [Mq] using rc2_bound) <;> intros <;> rfl
   have hK : ∀ a : Fin 3, ∑ i : Fin (d a), ∑ j : {j : Σ a, Fin (d a) // j.1 < a},
       chainA ⟨a, i⟩ j ^ 2 ≤ (kq a : ℝ) ^ 2 := fun a => by
     have := chain_coupling a
@@ -253,8 +255,8 @@ theorem chain_norm_le (x : ℝ → EuclideanSpace ℝ (Fin (1 + 2 + 1)))
   have h := norm_le_of_sigma_stages (N := 2) hA (M := fun a => (Mq a : ℝ))
     (α := fun a => ([1000, 5000, 2000].getD a 0 : ℝ))
     (k := fun a => (kq a : ℝ)) (γ := 1000) (δ := 250)
-    (fun a => by rcases a with _ | _ | _ | a <;> norm_num [Mq])
-    (fun a => by rcases a with _ | _ | _ | a <;> norm_num [kq]) ?_ (by norm_num) hc
+    (fun a => by fin_cases a <;> norm_num [Mq])
+    (fun a => by fin_cases a <;> norm_num [kq]) ?_ (by norm_num) hc
     hK hS
   · have hx' : (toEuclideanCLM (𝕜 := ℝ) (chainA.submatrix e.symm e.symm)).IsTrajectoryOn x
         (Ici 0) := by

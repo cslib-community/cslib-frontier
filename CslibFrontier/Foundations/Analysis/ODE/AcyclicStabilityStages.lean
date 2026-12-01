@@ -120,13 +120,16 @@ theorem cascadeConst_map {R S : Type*} [NonAssocSemiring R] [NonAssocSemiring S]
   | zero => rfl
   | succ a ih => simp only [cascadeConst, map_add, map_mul, ih]
 
-theorem cascadeConst_nonneg {M k : ℕ → ℝ} {c : ℝ} (hM : ∀ a, 0 ≤ M a) (hk : ∀ a, 0 ≤ k a)
-    (hc : 0 ≤ c) (a : ℕ) : 0 ≤ cascadeConst M k c a := by
+/-- The constant is nonnegative if the stage constants and coupling bounds up to stage `a` are
+(`k 0` is not used). -/
+theorem cascadeConst_nonneg {M k : ℕ → ℝ} {c : ℝ} {a : ℕ} (hM : ∀ i ≤ a, 0 ≤ M i)
+    (hk : ∀ i ≤ a, 0 ≤ k i) (hc : 0 ≤ c) : 0 ≤ cascadeConst M k c a := by
   induction a with
-  | zero => exact hM 0
+  | zero => exact hM 0 le_rfl
   | succ a ih =>
-    have := hM (a + 1)
-    have := hk (a + 1)
+    have := ih (fun i hi => hM i (by omega)) (fun i hi => hk i (by omega))
+    have := hM (a + 1) le_rfl
+    have := hk (a + 1) le_rfl
     simp only [cascadeConst]
     positivity
 
@@ -165,7 +168,7 @@ private def splitLast (b : ι → ℕ) (a : ℕ) :
 /-- The first `a + 1` stages of a block lower triangular matrix decay at the rate `γ - a δ`
 with the constant `cascadeConst M k c a`. -/
 private theorem norm_le_prefix {A : Matrix ι ι ℝ} {b : ι → ℕ} (hA : ∀ i j, b i < b j → A i j = 0)
-    {N : ℕ} {M α k : ℕ → ℝ} {γ δ c : ℝ} (hM : ∀ a, 0 ≤ M a) (hk : ∀ a, 0 ≤ k a)
+    {N : ℕ} {M α k : ℕ → ℝ} {γ δ c : ℝ} (hM : ∀ a ≤ N, 0 ≤ M a) (hk : ∀ a ≤ N, 0 ≤ k a)
     (hγ : ∀ a ≤ N, γ ≤ α a) (hδ : 0 < δ) (hc : 1 ≤ Real.exp 1 * δ * c)
     (hK : ∀ a ≤ N, ∑ i : {i // b i = a}, ∑ j : {j // b j < a}, A i j ^ 2 ≤ k a ^ 2)
     (hS : ∀ a ≤ N, ∀ x : ℝ → EuclideanSpace ℝ {i // b i = a},
@@ -174,22 +177,16 @@ private theorem norm_le_prefix {A : Matrix ι ι ℝ} {b : ι → ℕ} (hA : ∀
     ∀ a ≤ N, ∀ x : ℝ → EuclideanSpace ℝ {i // b i < a + 1},
       (toEuclideanCLM (𝕜 := ℝ) (A.submatrix (↑) (↑))).IsTrajectoryOn x (Ici 0) →
         ∀ t ≥ 0, ‖x t‖ ≤ cascadeConst M k c a * Real.exp (-((γ - a * δ) * t)) * ‖x 0‖ := by
-  have hc0 : 0 ≤ c := by
-    by_contra h
-    have : Real.exp 1 * δ * c < 0 :=
-      mul_neg_of_pos_of_neg (mul_pos (Real.exp_pos 1) hδ) (lt_of_not_ge h)
-    linarith
+  have hc0 : 0 ≤ c := by nlinarith [mul_pos (Real.exp_pos 1) hδ]
   intro a ha
   induction a with
   | zero =>
     have h0 := hS 0 (Nat.zero_le _)
     let e : {i // b i < 0 + 1} ≃ {i // b i = 0} := Equiv.subtypeEquivRight fun i => by omega
     have hmat : (A.submatrix (↑) (↑) : Matrix {i // b i < 0 + 1} {i // b i < 0 + 1} ℝ) =
-        (A.toSquareBlock b 0).submatrix e e := by
-      ext i j
-      rfl
+        (A.toSquareBlock b 0).submatrix e e := rfl
     rw [hmat]
-    refine norm_le_of_submatrix_equiv e (decay_mono (hM 0) le_rfl ?_ h0)
+    refine norm_le_of_submatrix_equiv e (decay_mono (hM 0 (Nat.zero_le _)) le_rfl ?_ h0)
     have := hγ 0 (Nat.zero_le _)
     simpa using this
   | succ a ih =>
@@ -197,10 +194,11 @@ private theorem norm_le_prefix {A : Matrix ι ι ℝ} {b : ι → ℕ} (hA : ∀
     have hD : ∀ x : ℝ → EuclideanSpace ℝ {i // b i = a + 1},
         (toEuclideanCLM (𝕜 := ℝ) (A.toSquareBlock b (a + 1))).IsTrajectoryOn x (Ici 0) →
           ∀ t ≥ 0, ‖x t‖ ≤ M (a + 1) * Real.exp (-(γ * t)) * ‖x 0‖ :=
-      decay_mono (hM _) le_rfl (hγ _ ha) (hS _ ha)
+      decay_mono (hM _ ha) le_rfl (hγ _ ha) (hS _ ha)
     set K : Matrix {i // b i = a + 1} {i // b i < a + 1} ℝ := A.submatrix (↑) (↑)
     have hK' : ∑ i, ∑ j, K i j ^ 2 ≤ k (a + 1) ^ 2 := hK _ ha
-    have hC := cascadeConst_nonneg hM hk hc0 a
+    have hC : 0 ≤ cascadeConst M k c a :=
+      cascadeConst_nonneg (fun i hi => hM i (by omega)) (fun i hi => hk i (by omega)) hc0
     have hmin : min (γ - a * δ) γ = γ - a * δ :=
       min_eq_left (by have : (0 : ℝ) ≤ a * δ := by positivity
                       linarith)
@@ -213,14 +211,15 @@ private theorem norm_le_prefix {A : Matrix ι ι ℝ} {b : ι → ℕ} (hA : ∀
         ∀ t ≥ 0, ‖x t‖ ≤ cascadeConst M k c (a + 1) *
           Real.exp (-((γ - ((a + 1 : ℕ) : ℝ) * δ) * t)) * ‖x 0‖ := by
       intro x hx t ht
-      refine (norm_le_of_fromBlocks_zero₁₂_of_lt hC (hM _) (hk _) hK' hIH hD hlt hx ht).trans ?_
+      refine (norm_le_of_fromBlocks_zero₁₂_of_lt hC (hM _ ha) (hk _ ha) hK' hIH hD hlt hx
+        ht).trans ?_
       have hd : min (γ - a * δ) γ - (γ - ((a + 1 : ℕ) : ℝ) * δ) = δ := by
         rw [hmin]; push_cast; ring
       rw [hd]
       gcongr
       simp only [cascadeConst]
       have hCMk : 0 ≤ cascadeConst M k c a * M (a + 1) * k (a + 1) :=
-        mul_nonneg (mul_nonneg hC (hM _)) (hk _)
+        mul_nonneg (mul_nonneg hC (hM _ ha)) (hk _ ha)
       have hed : 0 < Real.exp 1 * δ := mul_pos (Real.exp_pos 1) hδ
       have : cascadeConst M k c a * M (a + 1) * k (a + 1) / (Real.exp 1 * δ) ≤
           cascadeConst M k c a * M (a + 1) * k (a + 1) * c := by
@@ -232,12 +231,11 @@ private theorem norm_le_prefix {A : Matrix ι ι ℝ} {b : ι → ℕ} (hA : ∀
           (splitLast b (a + 1)).symm (splitLast b (a + 1)).symm := by
       ext i j
       simp only [submatrix_apply, splitLast, Equiv.coe_fn_symm_mk]
-      by_cases hi : b i.val < a + 1 <;> by_cases hj : b j.val < a + 1
-      · simp only [hi, hj, ↓reduceDIte]; rfl
-      · simp only [hi, hj, ↓reduceDIte, fromBlocks_apply₁₂]
-        exact hA _ _ (by have := j.property; omega)
-      · simp only [hi, hj, ↓reduceDIte]; rfl
-      · simp only [hi, hj, ↓reduceDIte]; rfl
+      by_cases hi : b i.val < a + 1 <;> by_cases hj : b j.val < a + 1 <;>
+        simp only [hi, hj, ↓reduceDIte, fromBlocks_apply₁₂]
+      · rfl
+      · exact hA _ _ (by have := j.property; omega)
+      all_goals rfl
     rw [hmat]
     exact norm_le_of_submatrix_equiv _ h2
 
@@ -245,9 +243,9 @@ private theorem norm_le_prefix {A : Matrix ι ι ℝ} {b : ι → ℕ} (hA : ∀
 block lower triangular for the stage map `b : ι → ℕ` (a state of stage `b j` drives a state of
 stage `b i` only if `b j ≤ b i`), with the stages `0, …, N`. Suppose that
 
-* every stage decays, `‖xₐ t‖ ≤ M a exp (-α a t) ‖xₐ 0‖` for the diagonal block
+* every stage `a ≤ N` decays, `‖xₐ t‖ ≤ M a exp (-α a t) ‖xₐ 0‖` for the diagonal block
   `A.toSquareBlock b a`, with `M a ≥ 0` and `γ ≤ α a`;
-* the couplings into stage `a` have Frobenius norm at most `k a`:
+* the couplings into stage `a ≤ N` have Frobenius norm at most `k a ≥ 0`:
   `∑ i ∈ stage a, ∑ j ∈ stages < a, A i j ^ 2 ≤ k a ^ 2`;
 * `δ > 0` and `1 ≤ e δ c`, i.e. `c ≥ 1 / (e δ)`.
 
@@ -256,7 +254,7 @@ splits off the last stage and applies `Matrix.norm_le_of_fromBlocks_zero₁₂_o
 rate `δ` per stage. -/
 theorem norm_le_of_blockTriangular_stages {A : Matrix ι ι ℝ} {b : ι → ℕ}
     (hA : A.BlockTriangular (OrderDual.toDual ∘ b)) {N : ℕ} (hN : ∀ i, b i ≤ N)
-    {M α k : ℕ → ℝ} {γ δ c : ℝ} (hM : ∀ a, 0 ≤ M a) (hk : ∀ a, 0 ≤ k a)
+    {M α k : ℕ → ℝ} {γ δ c : ℝ} (hM : ∀ a ≤ N, 0 ≤ M a) (hk : ∀ a ≤ N, 0 ≤ k a)
     (hγ : ∀ a ≤ N, γ ≤ α a) (hδ : 0 < δ) (hc : 1 ≤ Real.exp 1 * δ * c)
     (hK : ∀ a ≤ N, ∑ i : {i // b i = a}, ∑ j : {j // b j < a}, A i j ^ 2 ≤ k a ^ 2)
     (hS : ∀ a ≤ N, ∀ x : ℝ → EuclideanSpace ℝ {i // b i = a},
@@ -294,8 +292,9 @@ and `1 ≤ e δ c`, then every trajectory has
 (`Matrix.norm_le_of_blockTriangular_stages` for the stage map `Sigma.fst`). -/
 theorem norm_le_of_sigma_stages {N : ℕ} {κ : Fin (N + 1) → Type*} [∀ a, Fintype (κ a)]
     [∀ a, DecidableEq (κ a)] {A : Matrix (Σ a, κ a) (Σ a, κ a) ℝ}
-    (hA : ∀ i j, i.1 < j.1 → A i j = 0) {M α k : ℕ → ℝ} {γ δ c : ℝ} (hM : ∀ a, 0 ≤ M a)
-    (hk : ∀ a, 0 ≤ k a) (hγ : ∀ a : Fin (N + 1), γ ≤ α a) (hδ : 0 < δ)
+    (hA : ∀ i j, i.1 < j.1 → A i j = 0) {M α k : ℕ → ℝ} {γ δ c : ℝ}
+    (hM : ∀ a : Fin (N + 1), 0 ≤ M a) (hk : ∀ a : Fin (N + 1), 0 ≤ k a)
+    (hγ : ∀ a : Fin (N + 1), γ ≤ α a) (hδ : 0 < δ)
     (hc : 1 ≤ Real.exp 1 * δ * c)
     (hK : ∀ a : Fin (N + 1), ∑ i : κ a, ∑ j : {j : Σ a, κ a // j.1 < a}, A ⟨a, i⟩ j ^ 2 ≤
       k a ^ 2)
@@ -307,7 +306,8 @@ theorem norm_le_of_sigma_stages {N : ℕ} {κ : Fin (N + 1) → Type*} [∀ a, F
         ∀ t ≥ 0, ‖x t‖ ≤ cascadeConst M k c N * Real.exp (-((γ - N * δ) * t)) * ‖x 0‖ := by
   have hA' : A.BlockTriangular (OrderDual.toDual ∘ fun p : (Σ a, κ a) => (p.1 : ℕ)) :=
     fun i j h => hA i j (Fin.lt_def.2 h)
-  refine norm_le_of_blockTriangular_stages hA' (fun p => Nat.le_of_lt_succ p.1.isLt) hM hk
+  refine norm_le_of_blockTriangular_stages hA' (fun p => Nat.le_of_lt_succ p.1.isLt)
+    (fun a ha => hM ⟨a, Nat.lt_succ_of_le ha⟩) (fun a ha => hk ⟨a, Nat.lt_succ_of_le ha⟩)
     (fun a ha => hγ ⟨a, Nat.lt_succ_of_le ha⟩) hδ hc (fun a ha => ?_) (fun a ha => ?_)
   · obtain ⟨a, rfl⟩ : ∃ a' : Fin (N + 1), (a' : ℕ) = a := ⟨⟨a, Nat.lt_succ_of_le ha⟩, rfl⟩
     refine le_trans (le_of_eq ?_) (hK a)
