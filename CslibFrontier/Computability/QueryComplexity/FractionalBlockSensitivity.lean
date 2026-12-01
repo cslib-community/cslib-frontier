@@ -166,16 +166,11 @@ theorem fractionalBlockSensitivityAt_le_card (f : BooleanFunction n) (x : BitStr
 /-- A sensitive block makes `fbs_x(f)` at least `1`. -/
 theorem one_le_fractionalBlockSensitivityAt {f : BooleanFunction n} {x : BitString n}
     {B : Block n} (hB : IsSensitiveBlock f x B) : 1 ≤ fractionalBlockSensitivityAt f x := by
-  have hw : IsFractionalBlockPacking f x fun B' => if B' = B then 1 else 0 := by
-    refine ⟨fun B' => by dsimp only; split_ifs <;> norm_num, fun B' hB' => ?_, fun i => ?_⟩
-    · simp only [ite_eq_right_iff, one_ne_zero, imp_false]
-      exact fun (h : B' = B) => hB' (h ▸ hB)
-    · calc ∑ B' ∈ Finset.univ.filter (fun B' : Block n => i ∈ B'), (if B' = B then (1 : ℝ) else 0)
-          ≤ ∑ B' : Block n, (if B' = B then (1 : ℝ) else 0) :=
-            Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _)
-              fun _ _ _ => by split_ifs <;> norm_num
-        _ = 1 := by simp
-  simpa using sum_le_fractionalBlockSensitivityAt hw
+  have h := card_le_blockSensitivityAt (f := f) (x := x) (F := {B})
+    ⟨fun B' hB' => Finset.mem_singleton.1 hB' ▸ hB, by simp⟩
+  rw [Finset.card_singleton] at h
+  exact (by exact_mod_cast h : (1 : ℝ) ≤ blockSensitivityAt f x).trans
+    (blockSensitivityAt_le_fractionalBlockSensitivityAt f x)
 
 /-- `fbs_x(f)` is `0` exactly when `f` has no sensitive block at `x`, and is at least `1` otherwise
 (`one_le_fractionalBlockSensitivityAt`). -/
@@ -202,18 +197,18 @@ theorem IsMarginallyStableAt.mono {ρ ρ' : ℝ≥0} {f : BooleanFunction n} {z 
     (h : IsMarginallyStableAt ρ f z) (hρ : ρ ≤ ρ') : IsMarginallyStableAt ρ' f z :=
   fun ε p hp => (h ε p hp).trans (mul_le_mul_left (by exact_mod_cast hρ) ε)
 
+private theorem flipBlock_ne_iff {B : Block n} {z : BitString n} {i : Fin n} :
+    flipBlock B z i ≠ z i ↔ i ∈ B := by
+  by_cases hi : i ∈ B <;> simp [hi]
+
 /-- Blocks correspond to points: a block `B` to `z` with `B` flipped. -/
 private def flipEquiv (z : BitString n) : Block n ≃ BitString n where
   toFun B := flipBlock B z
   invFun z' := Finset.univ.filter fun i => z' i ≠ z i
   left_inv B := by
     ext i
-    by_cases hi : i ∈ B <;> simp [hi]
+    simpa using flipBlock_ne_iff
   right_inv z' := flipBlock_filter_ne z z'
-
-private theorem flipBlock_ne_iff {B : Block n} {z : BitString n} {i : Fin n} :
-    flipBlock B z i ≠ z i ↔ i ∈ B := by
-  by_cases hi : i ∈ B <;> simp [hi]
 
 private theorem toOuterMeasure_eq_sum (p : PMF (BitString n)) (z : BitString n)
     (T : Set (BitString n)) :
