@@ -17,8 +17,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 /-!
 # Tests for procedures
 
-The sum of the first `n` answers, as a procedure with a loop, and the value of a complete binary
-tree of `nand` gates, as a system of one procedure and a leaf.
+The sum of the first `n` answers, as a procedure with a loop and as a system, and the value of a
+complete binary tree of `nand` gates, as a system of one procedure and a leaf.
 -/
 
 public section
@@ -64,6 +64,102 @@ theorem length_sum {n i : ℕ} {z : sum.Z} (h : sum.Saves n z (some i)) :
     have h' : some i = some j := h
     simpa using h'
   exact ⟨r, hj, hz⟩
+
+/-- The requests of the system of the loop: a bound of a sum, or the index of a summand. -/
+abbrev encB : Bool × ℕ ↪ List Bool := encPair encBool encNat
+
+/-- The round of the loop: add a summand. -/
+noncomputable def addRound : Proc (encPair encB (encPair encNat encNat)) encB encNat encNat :=
+  Proc.ask (fun (_, _, i) => (false, i)) (fun ((_, r, _), v) => (r + v) % 3)
+    (budget_prod (budget_const false) (snd encB (encPair encNat encNat)).snd')
+    (budget_natMod (budget_natAdd (fst (encPair encB (encPair encNat encNat)) encNat).snd'.fst'
+      (snd _ _)) (budget_const 3))
+
+/-- The remainder of a sum modulo three, with a loop. -/
+noncomputable def residue : Proc encB encB encNat encNat :=
+  addRound.forRange (false, 0) (fun _ => 0) (fun _ => 0) (fun q => q.2)
+    (budget_const 0) (budget_const 0) (snd encBool encNat) (fun _ _ r => r < 3)
+    (fun _ => by norm_num) (fun _ _ _ _ _ _ _ h => by
+      obtain ⟨v, rfl⟩ := h
+      exact Nat.mod_lt _ (by norm_num))
+
+/-- The system of the loop: a summand is the remainder of its index modulo two. -/
+@[expose] noncomputable def residues : ProcSystem encUnary encB encB encNat encUnit where
+  κ := Unit
+  finite := inferInstance
+  kind q := if q.1 then some () else none
+  proc _ := residue
+  leaf := fun ((q, _), s) => (q.2 % 2, s)
+  par := fun (((q, _), _), _) => q
+  kind_space := budget_ite (encB := encOption (encFinite Unit)) (fst encBool encNat)
+    (budget_const (some ())) (budget_const none)
+  leaf_space := budget_prod (budget_natMod (fst (encPair encB encB) encUnit).fst'.snd'
+    (budget_const 2)) (snd _ _)
+  par_space := by
+    have h := budget_registers (encA := encUnary) (encR := encPair (encPair encB (encList
+      (encPair encB (encOption (Cslib.Encoding.encSigma (encFinite Unit) fun _ => residue.enc)))))
+        encUnit) (Bs := fun x => (encPair (encPair encB (encList (encPair encB (encOption
+          (Cslib.Encoding.encSigma (encFinite Unit) fun _ => residue.enc))))) encUnit x.1).length +
+            Nat.log2 (encUnary x.2).length) (.of_le fun _ => le_rfl)
+    exact h.fst'.fst'
+
+/-- A frame that the loop saves holds a remainder and an index below the bound. -/
+theorem length_residue {n : ℕ} {z : residue.Z} {q : Bool × ℕ} (h : residue.Saves (true, n) z q) :
+    (∃ i ≤ n, q = (false, i)) ∧ (residue.enc z).length ≤ 2 * (encNat n).length + 20 := by
+  obtain ⟨r, i, -, hi, hr, h⟩ := Proc.saves_forRange_cases h
+  have hin : i ≤ n := Nat.le_of_lt hi
+  have hi' := length_encNat_mono hin
+  have hr' : (encNat r).length ≤ 2 := by
+    rw [length_encNat_eq_size]
+    exact Nat.size_le.2 (lt_trans hr (by norm_num))
+  rcases h with ⟨hq, h⟩ | ⟨z', h', h⟩
+  · exact ⟨⟨0, Nat.zero_le _, hq⟩, h.le.trans (by omega)⟩
+  · have hz : (addRound.enc z').length = 0 := rfl
+    exact ⟨⟨i, hin, h'⟩, h.le.trans (by omega)⟩
+
+/-- The length of the frames of the system of the loop. -/
+theorem length_residues {b : Bool} {n : ℕ} (z : Option (Σ _ : Unit, residue.Z)) {m : ℕ}
+    (hz : ∀ u z', z = some ⟨u, z'⟩ → (residue.enc z').length ≤ m) :
+    (encPair encB (encOption (Cslib.Encoding.encSigma (encFinite Unit) fun _ => residue.enc))
+      ((b, n), z)).length ≤ 2 * (encNat n).length + m + 20 := by
+  have hb : (encBool b).length = 1 := by cases b <;> rfl
+  have ho : (encOption (Cslib.Encoding.encSigma (encFinite Unit) fun _ => residue.enc)
+      z).length ≤ m + 10 := by
+    rcases z with _ | ⟨u, z⟩
+    · simp [encOption_none]
+    · have h₄ := length_encFinite_lt u
+      rw [Nat.card_eq_one_iff_unique.2 ⟨inferInstance, inferInstance⟩] at h₄
+      have h₅ : (Cslib.Encoding.encSigma (encFinite Unit) (fun _ => residue.enc) ⟨u, z⟩).length =
+        2 * (encFinite Unit u).length + 1 + (residue.enc z).length :=
+          Cslib.Encoding.length_encSigma ..
+      have := hz u z rfl
+      rw [encOption_some, List.length_cons, h₅]
+      omega
+  rw [length_encPair, length_encPair]
+  dsimp only
+  omega
+
+/-- **The run of the loop in the system.** The type of its frames is infinite, and only those that
+are saved have to be short. -/
+theorem calls_residues (n : ℕ) : Calls residues.body residues.encFrame encUnit n
+    (4 * (encNat n).length + 40) [] ((((true, n), none), none), ()) (4 * (encNat n).length + 41)
+      ((residue.script (true, n)).run (fun q s => (q.2 % 2, s)) ()) := by
+  refine residues.calls_proc (q := (true, n)) (k := ()) (p := (true, n)) (Inv := fun _ => True)
+    rfl (fun _ _ => rfl) ((length_residues none (m := 0) (by simp)).trans (by omega))
+    (fun z q' hz => ?_) (fun _ _ => Nat.zero_le _) (fun z q' s hz _ => ⟨trivial, 0, ?_, ?_⟩) trivial
+  · exact (length_residues (some ⟨(), z⟩) (m := 2 * (encNat n).length + 20) (by
+      rintro u z' ⟨⟩
+      exact (length_residue hz).2)).trans (by omega)
+  · have h := length_residues (b := true) (n := n) (some ⟨(), z⟩)
+      (m := 2 * (encNat n).length + 20) (by
+        rintro u z' ⟨⟩
+        exact (length_residue hz).2)
+    have h' : (residues.encFrame ((true, n), some ⟨(), z⟩)).length ≤ _ := h
+    omega
+  · obtain ⟨⟨i, hi, rfl⟩, -⟩ := length_residue hz
+    have hi' := length_encNat_mono hi
+    exact residues.calls_leaf (q := (false, i)) rfl
+      ((length_residues none (m := 0) (by simp)).trans (by omega)) (Nat.zero_le _)
 
 /-! ### A recursion -/
 
@@ -187,7 +283,8 @@ theorem calls_tree (D : ℕ) : ∀ (n i : ℕ) (l : List gates.Frame), n ≤ D �
     rw [← run_gate]
     refine gates.calls_proc (q := (n + 1, i)) (k := ()) (p := (n + 1, i)) (Inv := fun _ => True)
       (oracle := fun q s => (tree q.1 q.2, s)) rfl (fun _ _ => rfl)
-      (fun z _ => length_frame hn hD z) (fun _ _ => Nat.zero_le _) ?_ trivial
+      (length_frame hn hD none) (fun z _ _ => length_frame hn hD (some ⟨(), z⟩))
+      (fun _ _ => Nat.zero_le _) ?_ trivial
     intro z q' s hz _
     refine ⟨trivial, n * (6 * D + 31), ?_, ?_⟩
     · have h : (gates.encFrame ((n + 1, i), some ⟨(), z⟩)).length ≤ _ :=

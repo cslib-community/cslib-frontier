@@ -90,7 +90,7 @@ noncomputable abbrev encFrame : P.Frame ↪ List Bool :=
   encPair encReq (encOption P.encZ)
 
 /-- The answer of a procedure, as that of the system. -/
-@[expose] def wrap (q : Req) (k : P.κ) :
+private def wrap (q : Req) (k : P.κ) :
     (((P.proc k).Z × Req) ⊕ β) → (P.Frame × P.Frame) ⊕ β :=
   Sum.map (fun x => ((q, some ⟨k, x.1⟩), (x.2, none))) id
 
@@ -130,11 +130,12 @@ theorem calls_leaf {q : Req} (hq : P.kind q = none) {s : σ}
   simp only [body, data, ans, ansLeaf, hq, Option.elim_none]
 
 /-- **A request is answered by the run of the script of its procedure**, if the requests of the
-script are answered by `oracle`. The parameters do not depend on the states that occur. -/
+script are answered by `oracle`. The parameters do not depend on the states that occur. Only the
+frames that the procedure saves have to be short. -/
 theorem calls_proc {q : Req} {k : P.κ} (hq : P.kind q = some k) {p : Par} {Inv : σ → Prop}
     {oracle : Req → σ → β × σ} (hp : ∀ s, Inv s → P.par (((q, l), s), a) = p)
-    (hlen : ∀ z : Option (Σ k, (P.proc k).Z), (z = none ∨ ∃ z', z = some ⟨k, z'⟩) →
-      (P.encFrame (q, z)).length ≤ W)
+    (hlen₀ : (P.encFrame (q, none)).length ≤ W)
+    (hlen : ∀ z q', (P.proc k).Saves p z q' → (P.encFrame (q, some ⟨k, z⟩)).length ≤ W)
     (hS : ∀ s, Inv s → (encS s).length ≤ W)
     (hchild : ∀ z q' s, (P.proc k).Saves p z q' → Inv s → Inv (oracle q' s).2 ∧
       ∃ n₁, (P.encFrame (q, some ⟨k, z⟩)).length + 1 + n₁ ≤ n ∧
@@ -143,22 +144,20 @@ theorem calls_proc {q : Req} {k : P.κ} (hq : P.kind q = some k) {p : Par} {Inv 
     {s : σ} (hs : Inv s) :
     Calls P.body P.encFrame encS a W l (((q, none), none), s) n
       (((P.proc k).script p).run oracle s) := by
-  have hrun := ((P.proc k).follows p).calls (body := P.body) (encF := P.encFrame) (encS := encS)
-    (a := a) (W := W) (n := n) (l := l) (frame := fun z => (q, some ⟨k, z⟩))
-    (child := fun q' => (q', none)) (oracle := oracle) (Inv := Inv)
-    (fun c s hs => by
-      simp only [body, data, ans, ansProc, hq, Option.elim_some, hp s hs, Proc.again_eq,
-        Option.bind_some, untag_mk,
-        wrap])
-    (fun c s hs => ⟨hlen _ (.inr ⟨_, rfl⟩), hS s hs⟩)
-    (fun z q' s hz hs => hchild z q' s hz hs) hs
-  -- the first frame and that of the start of the procedure have the same answer
-  have hb : P.body ((((((q, none) : P.Frame), (none : Option β)), l), s), a) =
-      P.body ((((((q, some ⟨k, (P.proc k).start p⟩) : P.Frame), (none : Option β)), l), s), a) := by
-    simp only [body, data, ans, ansProc, hq, Option.elim_some, hp s hs, Proc.again_eq,
-      Option.bind_none,
-      Option.bind_some, untag_mk, Option.elim_none]
-  exact hrun.congr hb (hlen none (.inl rfl))
+  have hbody (z : Option (Σ k, (P.proc k).Z)) (o : Option β) (c : (P.proc k).Z × Option β)
+      (hz : z.bind (untag k) = some c.1 ∧ o = c.2 ∨ z = none ∧ c = ((P.proc k).start p, none))
+      (s : σ) (hs : Inv s) : P.body ((((((q, z) : P.Frame), o), l), s), a) =
+        (((P.proc k).view (p, c)).map (fun q' => (((q, some ⟨k, q'.1⟩) : P.Frame),
+          ((q'.2, none) : P.Frame))) id, s) := by
+    rcases hz with ⟨hz, rfl⟩ | ⟨rfl, rfl⟩
+    · simp only [body, data, ans, ansProc, hq, Option.elim_some, hp s hs, Proc.again_eq, hz, wrap]
+    · simp only [body, data, ans, ansProc, hq, Option.elim_some, hp s hs, Proc.again_eq,
+        Option.bind_none, Option.elim_none, wrap]
+  exact ((P.proc k).follows p).calls (body := P.body) (encF := P.encFrame) (encS := encS)
+    (frame := fun z => (q, some ⟨k, z⟩)) (child := fun q' => (q', none)) (c₀ := ((q, none), none))
+    (hbody _ _ _ (.inr ⟨rfl, rfl⟩))
+    (fun c => hbody _ _ c (.inl ⟨by rw [Option.bind_some, untag_mk], rfl⟩))
+    hlen₀ hlen hS hchild hs
 
 /-! ### The space of the body -/
 

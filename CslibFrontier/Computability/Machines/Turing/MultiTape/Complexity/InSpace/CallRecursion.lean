@@ -58,21 +58,6 @@ namespace Calls
 variable {body : (((φ × Option β) × List φ) × σ) × α → ((φ × φ) ⊕ β) × σ}
   {encF : φ ↪ List Bool} {encB : β ↪ List Bool} {encS : σ ↪ List Bool} {a : α} {W : ℕ}
 
-theorem mono {l : List φ} {c : (φ × Option β) × σ} {n n' : ℕ} {r : β × σ}
-    (h : Calls body encF encS a W l c n r) (hn : n ≤ n') : Calls body encF encS a W l c n' r := by
-  cases h with
-  | ret hb hf hs => exact .ret hb hf hs
-  | call hb hf hs h₁ h₂ hn₁ hn₂ => exact .call hb hf hs h₁ h₂ (by omega) (by omega)
-
-/-- A run depends on the frame in control only through the answer of the body. -/
-theorem congr {l : List φ} {c c' : φ × Option β} {s : σ} {n : ℕ} {r : β × σ}
-    (h : Calls body encF encS a W l (c, s) n r)
-    (hb : body (((c', l), s), a) = body (((c, l), s), a)) (hc : (encF c'.1).length ≤ W) :
-    Calls body encF encS a W l (c', s) n r := by
-  cases h with
-  | ret h _ hs => exact .ret (hb.trans h) hc hs
-  | call h _ hs h₁ h₂ h₃ h₄ => exact .call (hb.trans h) hc hs h₁ h₂ h₃ h₄
-
 private theorem runs {A : ℕ} {T : (((φ × Option β) × List φ) × σ) × α → ℕ} {b N : ℕ}
     (hT : ∀ q, T (q, a) = (encPair (encPair (encPair encF (encOption encB)) (encList encF))
       encS q).length + A) (hb : ∀ v : β, (encB v).length ≤ b) {l : List φ}

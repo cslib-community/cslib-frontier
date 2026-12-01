@@ -32,8 +32,9 @@ is that of one of its parts.
 
 * `Turing.MultiTapeTM.Proc.run_seqScript`, `Turing.MultiTapeTM.Proc.run_forRange`,
   `Turing.MultiTapeTM.Proc.run_forDown`: the runs of composed procedures.
-* `Turing.MultiTapeTM.Proc.saves_forRange`, `Turing.MultiTapeTM.Proc.saves_forDown`: the length of
-  the frames that a loop saves.
+* `Turing.MultiTapeTM.Proc.saves_seq`, `Turing.MultiTapeTM.Proc.saves_forRange_cases`,
+  `Turing.MultiTapeTM.Proc.saves_forDown_cases`: the length of the frames that a composed procedure
+  saves.
 -/
 
 public section
@@ -181,7 +182,7 @@ variable (p : Proc encP encQ encB encR) (k : Proc (encPair encP encR) encQ encB 
   follows x := by
     have hk (r : R) (hr : p.Res x r) (b : β) : Script.Follows (fun c => seqView p k noop (x, c))
         (SeqSaves p k noop x) (k.script (x, r)) (.inr (r, none), some b) := by
-      rw [← (k.script (x, r)).bind_ret]
+      rw [← PFunctor.FreeM.bind_pure (k.script (x, r))]
       refine Script.Follows.bind (fun c c' => ∃ o b, c' = (.inr (r, o), b) ∧
         c = o.elim (k.start (x, r), none) fun z => (z, b)) ?_ ?_ (k.all (x, r))
         ⟨none, some b, rfl, rfl⟩ (k.follows (x, r))
@@ -189,7 +190,8 @@ variable (p : Proc encP encQ encB encR) (k : Proc (encPair encP encR) encQ encB 
         refine ⟨.inr (r, some z), ?_, ⟨hr, .inr ⟨z, rfl, hS⟩⟩, fun b => ⟨some z, some b, rfl, rfl⟩⟩
         simp only [seqView, Sum.elim_inr, seqSnd, again_eq, hz, Sum.elim_inl]
       · rintro _ _ v ⟨o, b, rfl, rfl⟩ - hv
-        simp only [Script.Follows, seqView, Sum.elim_inr, seqSnd, again_eq, hv]
+        change seqView p k noop (x, .inr (r, o), b) = .inr v
+        simp only [seqView, Sum.elim_inr, seqSnd, again_eq, hv]
     refine Script.Follows.bind (fun c c' => c' = (.inl c.1, c.2)) ?_ ?_ (p.all x) rfl (p.follows x)
     · rintro c _ z q rfl hz hS
       refine ⟨.inl z, ?_, hS, fun b => rfl⟩
@@ -228,7 +230,8 @@ section Map
     · rintro c _ z q rfl hz hS
       exact ⟨z, by simp only [hz, Sum.elim_inl], hS, fun _ => rfl⟩
     · rintro c _ r rfl - hv
-      simp only [Script.Follows, hv, Sum.elim_inr]
+      change (p.view (x, c)).elim _ _ = _
+      simp only [hv, Sum.elim_inr]
   all x := (p.all x).bind fun r hr => ⟨r, hr, rfl⟩
 
 /-- A function of the parameters. -/
@@ -297,7 +300,7 @@ variable (p : Proc (encPair encP (encPair encR encI)) encQ encB encR) (noop : Q)
   fun ((x, ri), a) => a.elim (fun (z, q) => .inl (some (ri, some z), q)) fun r =>
     (next (x, ri.2)).elim (.inr r) fun j => .inl (some ((r, j), none), noop)
 
-theorem loopAns_space
+private theorem loopAns_space
     (hnext : ComputableInSpace next (encPair encP encI) (encOption encI)
       fun x => (encPair encP encI x).length) :
     ComputableInSpace (loopAns p noop next)
@@ -414,8 +417,11 @@ theorem loopAns_space
           · rintro _ _ v ⟨o, b, rfl, rfl⟩ hv hv'
             exact hk _ v hv (hview (c := (o, b)) hv')
         rcases L with _ | ⟨j, L⟩
-        · have h := hround (k := .ret) fun c v _ hv => hv.trans (by simp [loopAns, hi])
-          rwa [Script.bind_ret] at h
+        · have h := hround (k := .ret) fun c v _ hv =>
+            (show loopView p noop next init (x, c) = .inr v from hv.trans (by simp [loopAns, hi]))
+          rw [show (p.script (x, r, i)).bind .ret = p.script (x, r, i) from
+            PFunctor.FreeM.bind_pure _] at h
+          exact h
         · refine hround fun c v hv hv' => ⟨some ((v, j), none), hv'.trans (by simp [loopAns, hi]),
             ⟨v, j, _, rfl, by simp [hL₀], hs x L₀ i _ r v hL₀ hr hv, .inl ⟨rfl, rfl⟩⟩, fun b => ?_⟩
           exact ih (L₀ ++ [i]) (by simp [hL₀]) (by simp) v (some b) (hs x L₀ i _ r v hL₀ hr hv)
@@ -550,6 +556,29 @@ variable {p : Proc (encPair encP (encPair encR encNat)) encQ encB encR} {noop q 
   {hlo : ComputableInSpace lo encP encNat fun x => (encP x).length}
   {hhi : ComputableInSpace hi encP encNat fun x => (encP x).length} {Inv : Par → ℕ → R → Prop}
 
+/-- A frame that a loop over a range saves: between two rounds, or at a request of a round. -/
+theorem saves_forRange_cases {hI : ∀ x, Inv x (lo x) (init x)}
+    {hs : ∀ x r i r', lo x ≤ i → i < hi x → Inv x i r → p.Res (x, r, i) r' → Inv x (i + 1) r'}
+    {x : Par} {z : (p.forRange noop init lo hi hinit hlo hhi Inv hI hs).Z}
+    (h : (p.forRange noop init lo hi hinit hlo hhi Inv hI hs).Saves x z q) :
+    ∃ r i, lo x ≤ i ∧ i < hi x ∧ Inv x i r ∧
+      ((q = noop ∧ ((p.forRange noop init lo hi hinit hlo hhi Inv hI hs).enc z).length =
+        4 * (encR r).length + 2 * (encNat i).length + 4) ∨
+      ∃ z', p.Saves (x, r, i) z' q ∧
+        ((p.forRange noop init lo hi hinit hlo hhi Inv hI hs).enc z).length =
+          4 * (encR r).length + 2 * (encNat i).length + (p.enc z').length + 5) := by
+  obtain ⟨r, i, o, rfl, hy, hr, h⟩ := h
+  have hmem : lo x ≤ i ∧ i < lo x + (hi x - lo x) := List.mem_range'_1.1 hy
+  have hlen : (encOption (encPair (encPair encR encNat) (encOption p.enc))
+      (some ((r, i), o))).length = 4 * (encR r).length + 2 * (encNat i).length +
+        (encOption p.enc o).length + 4 := by
+    simp only [encOption_some, List.length_cons, length_encPair]
+    omega
+  refine ⟨r, i, hmem.1, by omega, hr, ?_⟩
+  rcases h with ⟨rfl, rfl⟩ | ⟨z', rfl, h⟩
+  · exact .inl ⟨rfl, hlen⟩
+  · exact .inr ⟨z', h, hlen.trans (by rw [encOption_some, List.length_cons]; omega)⟩
+
 /-- A frame that a loop over a range saves at a request of a round. -/
 theorem saves_forRange {hI : ∀ x, Inv x (lo x) (init x)}
     {hs : ∀ x r i r', lo x ≤ i → i < hi x → Inv x i r → p.Res (x, r, i) r' → Inv x (i + 1) r'}
@@ -558,14 +587,31 @@ theorem saves_forRange {hI : ∀ x, Inv x (lo x) (init x)}
     ∃ r i z', lo x ≤ i ∧ i < hi x ∧ Inv x i r ∧ p.Saves (x, r, i) z' q ∧
       ((p.forRange noop init lo hi hinit hlo hhi Inv hI hs).enc z).length =
         4 * (encR r).length + 2 * (encNat i).length + (p.enc z').length + 5 := by
-  obtain ⟨r, i, _, rfl, hy, hr, ⟨-, h⟩ | ⟨z', rfl, h⟩⟩ := h
+  obtain ⟨r, i, h₁, h₂, h₃, ⟨h, -⟩ | ⟨z', h, hz⟩⟩ := saves_forRange_cases h
   · exact absurd h hq
-  · have hmem : lo x ≤ i ∧ i < lo x + (hi x - lo x) := List.mem_range'_1.1 hy
-    refine ⟨r, i, z', hmem.1, by omega, hr, h, ?_⟩
-    change (encOption (encPair (encPair encR encNat) (encOption p.enc))
-      (some ((r, i), some z'))).length = _
+  · exact ⟨r, i, z', h₁, h₂, h₃, h, hz⟩
+
+/-- A frame that a descending loop saves: between two rounds, or at a request of a round. -/
+theorem saves_forDown_cases {hI : ∀ x, Inv x (hi x) (init x)}
+    {hs : ∀ x r i r', i < hi x → Inv x (i + 1) r → p.Res (x, r, i) r' → Inv x i r'}
+    {x : Par} {z : (p.forDown noop init hi hinit hhi Inv hI hs).Z}
+    (h : (p.forDown noop init hi hinit hhi Inv hI hs).Saves x z q) :
+    ∃ r i, i < hi x ∧ Inv x (i + 1) r ∧
+      ((q = noop ∧ ((p.forDown noop init hi hinit hhi Inv hI hs).enc z).length =
+        4 * (encR r).length + 2 * (encNat i).length + 4) ∨
+      ∃ z', p.Saves (x, r, i) z' q ∧
+        ((p.forDown noop init hi hinit hhi Inv hI hs).enc z).length =
+          4 * (encR r).length + 2 * (encNat i).length + (p.enc z').length + 5) := by
+  obtain ⟨r, i, o, rfl, hy, hr, h⟩ := h
+  have hlen : (encOption (encPair (encPair encR encNat) (encOption p.enc))
+      (some ((r, i), o))).length = 4 * (encR r).length + 2 * (encNat i).length +
+        (encOption p.enc o).length + 4 := by
     simp only [encOption_some, List.length_cons, length_encPair]
     omega
+  refine ⟨r, i, by simpa using hy, hr, ?_⟩
+  rcases h with ⟨rfl, rfl⟩ | ⟨z', rfl, h⟩
+  · exact .inl ⟨rfl, hlen⟩
+  · exact .inr ⟨z', h, hlen.trans (by rw [encOption_some, List.length_cons]; omega)⟩
 
 /-- A frame that a descending loop saves at a request of a round. -/
 theorem saves_forDown {hI : ∀ x, Inv x (hi x) (init x)}
@@ -575,13 +621,35 @@ theorem saves_forDown {hI : ∀ x, Inv x (hi x) (init x)}
     ∃ r i z', i < hi x ∧ Inv x (i + 1) r ∧ p.Saves (x, r, i) z' q ∧
       ((p.forDown noop init hi hinit hhi Inv hI hs).enc z).length =
         4 * (encR r).length + 2 * (encNat i).length + (p.enc z').length + 5 := by
-  obtain ⟨r, i, _, rfl, hy, hr, ⟨-, h⟩ | ⟨z', rfl, h⟩⟩ := h
+  obtain ⟨r, i, h₁, h₂, ⟨h, -⟩ | ⟨z', h, hz⟩⟩ := saves_forDown_cases h
   · exact absurd h hq
-  · refine ⟨r, i, z', by simpa using hy, hr, h, ?_⟩
-    change (encOption (encPair (encPair encR encNat) (encOption p.enc))
-      (some ((r, i), some z'))).length = _
-    simp only [encOption_some, List.length_cons, length_encPair]
-    omega
+  · exact ⟨r, i, z', h₁, h₂, h, hz⟩
+
+/-- A frame that a sequence saves: one of the first part, or at the boundary, or one of the second
+part with the result of the first. -/
+theorem saves_seq {p : Proc encP encQ encB encR} {k : Proc (encPair encP encR) encQ encB encR'}
+    {noop q : Q} {x : Par} {z : (p.seq k noop).Z} (h : (p.seq k noop).Saves x z q) :
+    (∃ z', p.Saves x z' q ∧ ((p.seq k noop).enc z).length = (p.enc z').length + 1) ∨
+    ∃ r, p.Res x r ∧
+      ((q = noop ∧ ((p.seq k noop).enc z).length = 2 * (encR r).length + 2) ∨
+      ∃ z', k.Saves (x, r) z' q ∧
+        ((p.seq k noop).enc z).length = 2 * (encR r).length + (k.enc z').length + 3) := by
+  rcases z with z | ⟨r, o⟩
+  · exact .inl ⟨z, h, by
+      change (encSum p.enc (encPair encR (encOption k.enc)) (.inl z)).length = _
+      rw [encSum_inl, List.length_cons]⟩
+  · obtain ⟨hr, h⟩ := h
+    have hlen : (encSum p.enc (encPair encR (encOption k.enc)) (.inr (r, o))).length =
+        2 * (encR r).length + (encOption k.enc o).length + 2 := by
+      rw [encSum_inr, List.length_cons, length_encPair]
+      dsimp only
+      omega
+    refine .inr ⟨r, hr, ?_⟩
+    rcases h with ⟨h₁, rfl⟩ | ⟨z', h₁, h⟩
+    · obtain rfl : o = none := h₁
+      exact .inl ⟨rfl, hlen⟩
+    · obtain rfl : o = some z' := h₁
+      exact .inr ⟨z', h, hlen.trans (by rw [encOption_some, List.length_cons]; omega)⟩
 
 end Saves
 
@@ -626,8 +694,8 @@ theorem run_mapAsk {Q' : Type} (f : Q → Q') {oracle' : Q' → σ → β × σ}
     (h : ∀ q s, oracle' (f q) s = oracle q s) (s : σ) :
     (p.mapAsk f).run oracle' s = p.run oracle s := by
   induction p generalizing s with
-  | ret r => rfl
-  | ask q next ih => simp only [Script.mapAsk, Script.run, h, ih]
+  | pure r => rfl
+  | liftBind q next ih => simp only [Script.mapAsk, Script.run, h, ih]
 
 /-- The run of a loop whose rounds restore the state. -/
 theorem run_loopScript {p : R → ι → Script Q β R} {g : R → ι → R} {s : σ}
