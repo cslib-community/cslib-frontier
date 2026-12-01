@@ -2902,6 +2902,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.CopyPos
 public import CslibFrontier.Foundations.Data.Nat.Choose.Vandermonde
 public import CslibFrontier.Computability.Communication.Lifting.DangerousParameters
 public import CslibFrontier.Logics.FirstOrder.Trakhtenbrot.Evaln
+public import CslibFrontier.Foundations.Analysis.Convex.PolyhedralKKT
 public import CslibFrontier.Computability.Probabilistic.Selection
 public import CslibFrontier.Computability.Distributed.FailureDetectors.Reduction
 public import CslibFrontier.Algorithms.PlantedClique.EigenvectorBounds
