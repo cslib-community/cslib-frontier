@@ -61,7 +61,7 @@ open Classical in
 
 /-- The inputs of the pilot of a stage. -/
 @[expose] noncomputable def pilotIn : Matrix (ZMod P) (ZMod P) ℝ :=
-  B.stage P l + B.pilotE P l i * B.stage P l
+  pilotInput (HP.cutoff (rate l)) HP.γ (detect (HP := HP) P l) (B.stage P l) i
 
 /-- The detectors of a stage. -/
 @[expose] noncomputable def detVec : ZMod P → ℝ := detect (HP := HP) P l (B.pilotIn P l i)
@@ -75,9 +75,10 @@ open Classical in
 @[expose] noncomputable def corrE : Matrix (ZMod P) (ZMod P) ℝ :=
   HP.correctionIter (frameMask P l) (frameMask P l) (rate l) (B.stage P l) i
 
+open Classical in
 /-- The inputs of the corrections of a stage. -/
 @[expose] noncomputable def corrIn : Matrix (ZMod P) (ZMod P) ℝ :=
-  B.stage P l + B.corrE P l i * B.stage P l
+  HP.correctionInput (frameMask P l) (frameMask P l) (rate l) (B.stage P l) i
 
 end HierarchyBase
 

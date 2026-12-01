@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Task
 /-!
 # The estimates
 
-The estimate of a task at a budget is computed from the estimates of other tasks at smaller budgets.
-A task that its budget does not open has the estimate zero.
+Open tasks compute their estimates from tasks at smaller budgets. Closed tasks return zero,
+except that a stage-zero reward reads the base reward at any positive budget.
 
 ## Main definitions
 

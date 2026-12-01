@@ -308,18 +308,25 @@ private theorem matrix_eq (hb : τ.kind ≠ .bin) (x y : ZMod P) :
       resid_eq]
     rw [Matrix.add_apply, Matrix.sub_apply, Matrix.mul_apply]
     ring
-  · simp only [RowTask.matrix, RowTask.leftKind, HierarchyBase.pilotIn, pilotE_zero]
+  · simp only [RowTask.matrix, RowTask.leftKind, HierarchyBase.pilotIn, Matrix.pilotInput]
+    rw [← HierarchyBase.pilotE, pilotE_zero]
     simp
-  · simp only [RowTask.matrix, RowTask.leftKind, HierarchyBase.pilotIn, RowKind.leftMatrix]
-    rw [Matrix.add_apply, Matrix.mul_apply, sub_zero]
-  · simp only [RowTask.matrix, RowTask.leftKind, HierarchyBase.corrIn, corrE_zero]
+  · simp only [RowTask.matrix, RowTask.leftKind, HierarchyBase.pilotIn, Matrix.pilotInput,
+      RowKind.leftMatrix]
+    rw [← HierarchyBase.pilotE, Matrix.add_apply, Matrix.mul_apply, sub_zero]
+  · simp only [RowTask.matrix, RowTask.leftKind, HierarchyBase.corrIn,
+      HierarchyParams.correctionInput]
+    rw [← HierarchyBase.corrE, corrE_zero]
     simp
-  · simp only [RowTask.matrix, RowTask.leftKind, HierarchyBase.corrIn, RowKind.leftMatrix]
-    rw [Matrix.add_apply, Matrix.mul_apply, sub_zero]
-  · simp only [RowTask.matrix, RowTask.leftKind, HierarchyBase.pilotIn, pilotE_zero]
+  · simp only [RowTask.matrix, RowTask.leftKind, HierarchyBase.corrIn,
+      HierarchyParams.correctionInput, RowKind.leftMatrix]
+    rw [← HierarchyBase.corrE, Matrix.add_apply, Matrix.mul_apply, sub_zero]
+  · simp only [RowTask.matrix, RowTask.leftKind, HierarchyBase.pilotIn, Matrix.pilotInput]
+    rw [← HierarchyBase.pilotE, pilotE_zero]
     simp
-  · simp only [RowTask.matrix, RowTask.leftKind, HierarchyBase.pilotIn, RowKind.leftMatrix]
-    rw [Matrix.add_apply, Matrix.mul_apply, sub_zero]
+  · simp only [RowTask.matrix, RowTask.leftKind, HierarchyBase.pilotIn, Matrix.pilotInput,
+      RowKind.leftMatrix]
+    rw [← HierarchyBase.pilotE, Matrix.add_apply, Matrix.mul_apply, sub_zero]
 
 omit hg in
 /-- The bins of an entry below the range of its stage are empty. -/

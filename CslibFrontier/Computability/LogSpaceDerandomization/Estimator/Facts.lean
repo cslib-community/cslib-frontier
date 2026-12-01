@@ -14,8 +14,9 @@ import Mathlib.Tactic.Positivity
 /-!
 # The shape of the tables
 
-Every table of a task is bounded and sparse, whatever its raw row is: a row has few nonzero entries,
-a column of a narrow table has few nonzero entries, and a main table vanishes off its usage mask.
+Every table of a task is bounded. Its row support is counted among rank-retained terminals, and
+its narrow-column support is counted among retained sources. A masked task vanishes off its
+usage mask.
 
 ## Main definitions
 
@@ -39,22 +40,6 @@ variable {P : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyParams 16 1 16 32 8}
 
 /-! ### General rows -/
 
-/-- A row function has few nonzero values in a row. -/
-private theorem card_rowFunction_lt {ι : Type*} {H : ℝ → ℝ → ℝ → ℝ} {e g η₀ T R₀ L : ℝ}
-    (h : RowFunction H e g η₀ T R₀ L) (S : Finset ι) {K : ℕ} (hK : 0 < K) (a : State ι) :
-    #{y ∈ S | H (a.row y 0) (a.row y 1) (firstRank S K a.defaultValue a.row) ≠ 0} < K := by
-  by_contra hcon
-  rw [not_lt] at hcon
-  have he : 0 ≤ e := by linarith [h.flat_pos, h.flat_lt, h.margin]
-  have hge : g ≤ e := by linarith [h.flat_pos, h.flat_lt, h.margin]
-  have hcard : K ≤ #{y ∈ S | e < a.row y 0} := hcon.trans (card_le_card fun y hy => by
-    obtain ⟨hyS, hy⟩ := mem_filter.1 hy
-    exact mem_filter.2 ⟨hyS, not_le.1 fun hle => hy (h.entry_zero hle)⟩)
-  have hrank : g ≤ firstRank S K a.defaultValue a.row :=
-    hge.trans (((lt_kthLargest_iff hK he).2 hcard).le.trans (le_max_right _ _))
-  obtain ⟨y, hy⟩ := card_pos.1 (hK.trans_le hcon)
-  exact (mem_filter.1 hy).2 (h.gate_zero hrank)
-
 /-- The values of a row function are bounded. -/
 theorem rowFunction_mem {H : ℝ → ℝ → ℝ → ℝ} {e g η₀ T R₀ L : ℝ}
     (h : RowFunction H e g η₀ T R₀ L) (x v q : ℝ) : H x v q ∈ Set.Icc 0 (R₀ ^ 4) := by
@@ -76,12 +61,11 @@ private theorem card_columnGate_lt {Ω V : Type*} [Fintype V] {X : Ω → V → 
     hcon.trans (card_le_card fun x hx => by
       obtain ⟨hxS, hx⟩ := mem_filter.1 hx
       exact mem_filter.2 ⟨hxS, hI x (left_ne_zero_of_mul hx)⟩)
-  have hrank : g ≤ kthLargest k ({x | X σ x} : Finset V) fun x => I σ x y :=
-    hg.trans ((le_kthLargest_iff hk one_pos).2 hcard)
+  have hclosed : columnGate X τ k I σ y = 0 :=
+    Matrix.rankGate_eq_zero_of_card hk one_pos (fun r hr => hτ r (hg.trans hr)) hcard
   obtain ⟨x, hx⟩ := card_pos.1 (hk.trans_le hcon)
   have hne := (mem_filter.1 hx).2
-  rw [columnGate, hτ _ hrank] at hne
-  simp at hne
+  simp [hclosed] at hne
 
 /-! ### The row functions of the tasks -/
 
@@ -216,45 +200,18 @@ theorem truth_eq (hζ : p.ζ ≠ 0) (σ : Environment P 3) (x y : ZMod P) : τ.t
     · rw [ite_eq_right (not_not.2 hy), hmain _ _ _ hy, narrowTruth, ite_eq_left hy]
       ring
     · rw [ite_eq_left hy, narrowTruth, ite_eq_right hy, zero_mul]
-  cases κ with
-  | bin =>
-    cases b with
-    | true => simpa [preTruth, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn] using
-        (hprep _ _ _).symm
-    | false => simpa [preTruth, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn, prepTrue,
-        RowTask.preparation, RowTask.matrix, RowTask.entryFn] using hdense _ _
-  | copyBin j =>
-    cases b with
-    | true => simpa [preTruth, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn] using
-        (hprep _ _ _).symm
-    | false => simpa [preTruth, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn, prepTrue,
-        RowTask.preparation, RowTask.matrix, RowTask.entryFn] using hdense _ _
-  | score i =>
-    cases b with
-    | true => simpa [preTruth, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn] using
-        (hprep _ _ _).symm
-    | false => simpa [preTruth, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn] using
-        (hprep _ _ _).symm
-  | pilotCorr i =>
-    cases b with
-    | true =>
-      simp only [preTruth, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn, trueGate,
-        trueMult, Bool.not_true, Bool.false_eq_true, false_and, ↓reduceIte,
-        Option.isSome_some, mul_one]
-      exact congrArg (· * _) (hprep _ _ _).symm
-    | false => simpa [preTruth, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn, prepTrue,
-        RowTask.preparation, RowTask.matrix, RowTask.entryFn, trueGate, trueMult] using
-        hnarrow _ _ _
-  | corr i =>
-    cases b with
-    | true =>
-      simp only [preTruth, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn, trueGate,
-        trueMult, Bool.not_true, Bool.false_eq_true, false_and, ↓reduceIte,
-        Option.isSome_some, mul_one]
-      exact congrArg (· * _) (hprep _ _ _).symm
-    | false => simpa [preTruth, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn, prepTrue,
-        RowTask.preparation, RowTask.matrix, RowTask.entryFn, trueGate, trueMult] using
-        hnarrow _ _ _
+  cases κ <;> cases b <;> first
+  | simpa [preTruth, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn] using
+      (hprep _ _ _).symm
+  | simpa [preTruth, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn, prepTrue,
+      RowTask.preparation, RowTask.matrix, RowTask.entryFn] using hdense _ _
+  | simp only [preTruth, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn, trueGate,
+      trueMult, Bool.not_true, Bool.false_eq_true, false_and, ↓reduceIte,
+      Option.isSome_some, mul_one]
+    exact congrArg (· * _) (hprep _ _ _).symm
+  | simpa [preTruth, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn, prepTrue,
+      RowTask.preparation, RowTask.matrix, RowTask.entryFn, trueGate, trueMult] using
+      hnarrow _ _ _
 
 end Truth
 
@@ -338,8 +295,8 @@ private theorem shape_of_state (p : EstimatorParams) (hζ : 0 < p.ζ) (τ : RowT
   refine ⟨fun σ x y => ⟨mul_nonneg (hpre σ x y).1 (hgate σ y).1,
     (mul_le_of_le_one_right (hpre σ x y).1 (hgate σ y).2).trans (hpre σ x y).2⟩, fun σ x => ?_,
     fun σ y hτ => ?_, fun σ x y hm hy => ?_⟩
-  · refine (card_le_card fun y hy => ?_).trans (card_rowFunction_lt hH
-      {z | τ.frame.Y (copyBase P HP) τ.frame.a σ z} (rank_pos HP) (st σ x)).le
+  · refine (card_le_card fun y hy => ?_).trans (hH.card_support_lt
+      {z | τ.frame.Y (copyBase P HP) τ.frame.a σ z} (st σ x) (rank_pos HP)).le
     obtain ⟨hy₁, hy₂⟩ := mem_filter.1 hy
     exact mem_filter.2 ⟨hy₁, hne σ x y (left_ne_zero_of_mul hy₂)⟩
   · simp only [hτ, ↓reduceIte]
