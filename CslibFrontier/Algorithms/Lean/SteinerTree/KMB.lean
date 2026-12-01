@@ -958,7 +958,8 @@ private theorem exists_openWalk_of_isTreeEdges {δ : α → α → ℕ} (hsymm :
     hconn e.1 (mem_vertices.mpr ⟨e, he, Or.inl rfl⟩) l₀ hl₀_V
   have hHne : H ≠ [] := fun h0 => hne (List.append_eq_nil_iff.mp h0).1
   have hwCost : pathCost δ (eulerCircuit H l₀) = 2 * edgeCost δ T := by
-    rw [pathCost, sum_map_consecutivePairs_eq hsymm hwE, sum_map_double hsymm]
+    rw [pathCost, sum_map_consecutivePairs_eq hsymm hwE, sum_map_double hsymm, smul_eq_mul]
+    rfl
   obtain ⟨w', hw'⟩ := List.head?_eq_some_iff.mp hwE.head
   obtain ⟨U, hU⟩ : ∃ U, w' = U ++ [l₀] := by
     cases w' with
@@ -1029,10 +1030,10 @@ private theorem exists_openWalk_of_isTreeEdges {δ : α → α → ℕ} (hsymm :
     exact (hperm.map _).sum_eq.symm
   have hw_edges : ∀ e ∈ w.consecutivePairs, e ∈ T ∨ (e.2, e.1) ∈ T := by
     intro ⟨e1, e2⟩ he
-    have hmem := (map_undirected_double_perm T).subset
-      (hwE.perm.subset (List.mem_map_of_mem (hperm.symm.subset (List.mem_append_left _ he))))
+    have hmem := hwE.perm.subset
+      (List.mem_map_of_mem (hperm.symm.subset (List.mem_append_left _ he)))
+    rw [List.map_append, map_undirected_map_swap, List.mem_append, or_self] at hmem
     obtain ⟨⟨f1, f2⟩, hf, hfe⟩ := List.mem_map.mp hmem
-    rw [List.mem_append, or_self] at hf
     simp only [undirected_mk, Sym2.eq_iff] at hfe
     rcases hfe with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp [hf]
   have hw_leaves : ∀ l ∈ leaves T, l ∈ w := by
