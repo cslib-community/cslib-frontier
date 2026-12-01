@@ -397,23 +397,6 @@ a term of `c` on `l` has a coefficient above the slack of `c`. Unit propagation 
 def Forces (ρ : List (Literal ℕ)) (c : PBConstr) (l : Literal ℕ) : Prop :=
   Std.Sat.Literal.negate l ∉ ρ ∧ ∃ a, (a, l) ∈ c.terms ∧ slack ρ c < a
 
-private theorem coeffSum_filter_mono {ts : List (ℕ × Literal ℕ)} {p q : ℕ × Literal ℕ → Bool}
-    (h : ∀ t ∈ ts, p t = true → q t = true) :
-    coeffSum (ts.filter p) ≤ coeffSum (ts.filter q) := by
-  induction ts with
-  | nil => simp
-  | cons t ts ih =>
-    have ih := ih fun u hu => h u (List.mem_cons_of_mem _ hu)
-    have ht := h t List.mem_cons_self
-    by_cases hp : p t = true
-    · rw [List.filter_cons_of_pos hp, List.filter_cons_of_pos (ht hp), coeffSum_cons,
-        coeffSum_cons]
-      omega
-    · rw [List.filter_cons_of_neg hp]
-      by_cases hq : q t = true
-      · rw [List.filter_cons_of_pos hq, coeffSum_cons]; omega
-      · rw [List.filter_cons_of_neg hq]; exact ih
-
 private theorem not_falsified_of_sub {ρ ρ' : List (Literal ℕ)} (h : ∀ l ∈ ρ, l ∈ ρ')
     {t : ℕ × Literal ℕ} (ht : (!falsified ρ' t) = true) : (!falsified ρ t) = true := by
   unfold falsified at *
@@ -421,11 +404,27 @@ private theorem not_falsified_of_sub {ρ ρ' : List (Literal ℕ)} (h : ∀ l �
   · rfl
   · exact absurd (h _ (List.contains_iff_mem.1 h1)) (by simpa using ht)
 
+/-- On a larger trail, the terms the smaller trail does not falsify split into those the larger
+does not falsify and those it does. -/
+private theorem coeffSum_split {ρ ρ' : List (Literal ℕ)} (h : ∀ l ∈ ρ, l ∈ ρ')
+    (ts : List (ℕ × Literal ℕ)) :
+    coeffSum (ts.filter fun t => !falsified ρ t) =
+      coeffSum (ts.filter fun t => !falsified ρ' t) +
+        coeffSum (ts.filter fun t => !falsified ρ t && !!falsified ρ' t) := by
+  have hsplit := coeffSum_filter_add ts (fun t => !falsified ρ t) (fun t => !falsified ρ' t)
+  have h1 : (ts.filter fun t => !falsified ρ t && !falsified ρ' t) =
+      ts.filter fun t => !falsified ρ' t :=
+    List.filter_congr fun t _ => by
+      cases h' : falsified ρ' t
+      · simp [not_falsified_of_sub h (t := t) (by simp [h'])]
+      · simp
+  rwa [h1] at hsplit
+
 /-- **The slack only falls as the trail grows.** -/
 theorem slack_anti {ρ ρ' : List (Literal ℕ)} (h : ∀ l ∈ ρ, l ∈ ρ') (c : PBConstr) :
     slack ρ' c ≤ slack ρ c := by
   unfold slack
-  have := coeffSum_filter_mono (ts := c.terms) fun t _ => not_falsified_of_sub h (t := t)
+  have := coeffSum_split h c.terms
   omega
 
 /-- A term the larger trail falsifies, and the smaller does not, lowers the slack by its
@@ -434,16 +433,9 @@ private theorem slack_add_le {ρ ρ' : List (Literal ℕ)} (h : ∀ l ∈ ρ, l 
     {a : ℕ} {l : Literal ℕ} (hl : (a, l) ∈ c.terms) (hn : Std.Sat.Literal.negate l ∉ ρ)
     (hn' : Std.Sat.Literal.negate l ∈ ρ') : slack ρ' c + a ≤ slack ρ c := by
   unfold slack
-  have hsplit := coeffSum_filter_add c.terms (fun t => !falsified ρ t) (fun t => !falsified ρ' t)
-  have h1 : (c.terms.filter fun t => !falsified ρ t && !falsified ρ' t) =
-      c.terms.filter fun t => !falsified ρ' t :=
-    List.filter_congr fun t _ => by
-      cases h' : falsified ρ' t
-      · simp [not_falsified_of_sub h (t := t) (by simp [h'])]
-      · simp
+  have hsplit := coeffSum_split h c.terms
   have h2 : a ≤ coeffSum (c.terms.filter fun t => !falsified ρ t && !!falsified ρ' t) :=
     le_coeffSum_of_mem (t := (a, l)) (List.mem_filter.2 ⟨hl, by simp [falsified, hn, hn']⟩)
-  rw [h1] at hsplit
   omega
 
 /-- **A forced literal is propagated**: on any larger trail, propagating `c` finds a conflict or
@@ -507,15 +499,14 @@ theorem slack_append_singleton {ρ : List (Literal ℕ)} {m : Literal ℕ} (hm :
     slack (ρ ++ [m]) c = slack ρ c -
       (((c.terms.filter fun t => t.2 == Std.Sat.Literal.negate m).map (·.1)).sum : ℕ) := by
   unfold slack
-  have key : ∀ ts : List (ℕ × Literal ℕ), (∀ t ∈ ts, True) →
+  have key : ∀ ts : List (ℕ × Literal ℕ),
       (coeffSum (ts.filter fun t => !falsified (ρ ++ [m]) t) : ℤ) =
         coeffSum (ts.filter fun t => !falsified ρ t) -
           (((ts.filter fun t => t.2 == Std.Sat.Literal.negate m).map (·.1)).sum : ℕ) := by
-    intro ts _
+    intro ts
     induction ts with
     | nil => simp
     | cons t ts ih =>
-      simp only [forall_const] at ih
       have hneg : Std.Sat.Literal.negate t.2 = m ↔ t.2 = Std.Sat.Literal.negate m := by
         constructor
         · rintro rfl; simp
@@ -536,7 +527,7 @@ theorem slack_append_singleton {ρ : List (Literal ℕ)} {m : Literal ℕ} (hm :
         cases hf : falsified ρ t
         · simp [h1, hf, ht, ih]; omega
         · simp [h1, hf, ht, ih]
-  rw [key c.terms (fun _ _ => trivial)]
+  rw [key c.terms]
   omega
 
 end Cslib.Logic.PL.VeriPB
