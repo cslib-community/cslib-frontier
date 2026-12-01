@@ -44,7 +44,7 @@ private theorem exists_crossing_parity_pairing_of_isVertexConnected {G : Graph}
     (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
     (hdeclared : ∀ e : Dart G, e.vertex ∈ G.vertices)
     (heven : D.EvenCrossings (fun _ => False))
-    (hconn : (G.toSimpleGraph.induce (↑G.vertices.toFinset : Set ℕ)).IsVertexConnected 3)
+    (hconn : G.induced.IsVertexConnected 3)
     {v : ℕ} (ports : Fin 4 → Dart G) (hports : ∀ i, (ports i).vertex = v)
     (haway : ∀ i, (ports i).reverse.vertex ≠ v)
     (hdistinct : Function.Injective fun i => (ports i).reverse.vertex) :
@@ -52,14 +52,12 @@ private theorem exists_crossing_parity_pairing_of_isVertexConnected {G : Graph}
       decide (r.Alternates (ports 0) (ports j) (ports 1) (ports k)) =
         ∑ f ∈ {(ports 1).1, (ports k).1}, ∑ e ∈ {(ports 0).1, (ports j).1},
           (D.route e).intersectionParity (D.route f) := by
-  let names : Set ℕ := ↑G.vertices.toFinset
-  let _ : Fintype names := G.vertices.toFinset.finite_toSet.fintype
-  let center : names := ⟨v, List.mem_toFinset.mpr ((hports 0) ▸ hdeclared (ports 0))⟩
-  let removed : Finset names := {center}
-  let away : Set names := (↑removed : Set names)ᶜ
-  let H := (G.toSimpleGraph.induce names).induce away
+  let center : {u // u ∈ G.vertices} := ⟨v, (hports 0) ▸ hdeclared (ports 0)⟩
+  let removed : Finset {u // u ∈ G.vertices} := {center}
+  let away := (↑removed : Set {u // u ∈ G.vertices})ᶜ
+  let H := G.induced.induce away
   let point (i : Fin 4) : away :=
-    ⟨⟨(ports i).reverse.vertex, List.mem_toFinset.mpr (hdeclared (ports i).reverse)⟩,
+    ⟨⟨(ports i).reverse.vertex, hdeclared (ports i).reverse⟩,
       fun h => haway i (congrArg Subtype.val (Finset.mem_singleton.mp h))⟩
   let forget : H →g G.toSimpleGraph := ⟨fun u => u.val.val, fun h => h⟩
   have hforget : Function.Injective forget := Subtype.val_injective.comp Subtype.val_injective
@@ -69,7 +67,7 @@ private theorem exists_crossing_parity_pairing_of_isVertexConnected {G : Graph}
     hdistinct (congrArg (fun d : Dart G => d.reverse.vertex) eq)
   obtain ⟨x, y, hpair, p, q, _, _, hpq⟩ :=
     exists_two_disjoint_walk_induce_compl_of_isVertexConnected
-      (G := G.toSimpleGraph.induce names) (Z := removed)
+      (G := G.induced) (Z := removed)
       (a := point 0) (b := point 1) (c := point 2) (d := point 3)
       (by simpa only [removed, Finset.card_singleton] using hconn)
       (hpoint.ne (by decide)) (hpoint.ne (by decide))
@@ -136,7 +134,7 @@ private theorem anchoredCrossingParity_eq_of_increasing {r : RotationSystem G}
     (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
     (hdeclared : ∀ e : Dart G, e.vertex ∈ G.vertices)
     (heven : D.EvenCrossings (fun _ => False))
-    (hconn : (G.toSimpleGraph.induce (↑G.vertices.toFinset : Set ℕ)).IsVertexConnected 3)
+    (hconn : G.induced.IsVertexConnected 3)
     {v : ℕ}
     (hopposite : Function.Injective fun d : {d : Dart G // d.vertex = v} =>
       d.val.reverse.vertex)
@@ -158,30 +156,26 @@ private theorem anchoredCrossingParity_eq_of_increasing {r : RotationSystem G}
       d.val ≠ e.val := fun heq => h.ne (congrArg (r.rotationDistance o.val) heq)
   have hindex := Dart.edge_injective_on_vertex (v := v) fun d _ => hreg.reverse_vertex_ne d
   let ports : Fin 4 → {d : Dart G // d.vertex = v} := ![o, b, a, c]
-  have hports : Function.Injective ports := by
-    have hoa' : o ≠ a := fun h => hoa.ne (congrArg rank h)
-    have hob' : o ≠ b := fun h => (hoa.trans hab).ne (congrArg rank h)
-    have hoc' : o ≠ c := fun h => (hoa.trans (hab.trans hbc)).ne (congrArg rank h)
-    have hab' : a ≠ b := fun h => hab.ne (congrArg rank h)
-    have hac' : a ≠ c := fun h => (hab.trans hbc).ne (congrArg rank h)
-    have hbc' : b ≠ c := fun h => hbc.ne (congrArg rank h)
-    intro i j
-    fin_cases i <;> fin_cases j <;>
-      simp [ports, hoa', hob', hoc', hab', hac', hbc', ne_comm]
-  obtain ⟨j, k, hpair, hparity⟩ :=
-    ClosedPassages.exists_crossing_parity_pairing_of_isVertexConnected
-      hR hreg hsimple hvertices hdeclared heven hconn (fun i => (ports i).val)
-      (fun i => (ports i).property)
-      (fun i h => hreg.reverse_vertex_ne (ports i).val (h.trans (ports i).property.symm))
-      (hopposite.comp hports)
   have ha_b : a.val ≠ b.val := ne_of_rank_lt hab
   have ha_c : a.val ≠ c.val := ne_of_rank_lt (hab.trans hbc)
   have hb_c : b.val ≠ c.val := ne_of_rank_lt hbc
   have ho_a : o.val ≠ a.val := ne_of_rank_lt hoa
   have ho_b : o.val ≠ b.val := ne_of_rank_lt (hoa.trans hab)
   have ho_c : o.val ≠ c.val := ne_of_rank_lt (hoa.trans (hab.trans hbc))
+  have subtype_ne {d e : {d : Dart G // d.vertex = v}} (h : d.val ≠ e.val) : d ≠ e :=
+    mt (congrArg Subtype.val) h
+  have hports : Function.Injective ports := by
+    intro i j
+    fin_cases i <;> fin_cases j <;>
+      simp [ports, subtype_ne ho_a, subtype_ne ho_b, subtype_ne ho_c,
+        subtype_ne ha_b, subtype_ne ha_c, subtype_ne hb_c, ne_comm]
+  obtain ⟨j, k, hpair, hparity⟩ :=
+    ClosedPassages.exists_crossing_parity_pairing_of_isVertexConnected
+      hR hreg hsimple hvertices hdeclared heven hconn (fun i => (ports i).val)
+      (fun i => (ports i).property)
+      (fun i h => hreg.reverse_vertex_ne (ports i).val (h.trans (ports i).property.symm))
+      (hopposite.comp hports)
   have hab_index : a.val.1 ≠ b.val.1 := (hindex.comp hports).ne (by decide : (2 : Fin 4) ≠ 1)
-  have hac_index : a.val.1 ≠ c.val.1 := (hindex.comp hports).ne (by decide : (2 : Fin 4) ≠ 3)
   have hbc_index : b.val.1 ≠ c.val.1 := (hindex.comp hports).ne (by decide : (1 : Fin 4) ≠ 3)
   have ho_a_index : o.val.1 ≠ a.val.1 := (hindex.comp hports).ne (by decide : (0 : Fin 4) ≠ 2)
   have ho_c_index : o.val.1 ≠ c.val.1 := (hindex.comp hports).ne (by decide : (0 : Fin 4) ≠ 3)
@@ -199,11 +193,9 @@ private theorem anchoredCrossingParity_eq_of_increasing {r : RotationSystem G}
     r.mem_rotationInterval_iff_ranks o.val d.val e.val f.val
       (hnear d) (hnear e) (hnear f) hde hef hdf
   have crossing_sums_eq {x a b c d : Bool} (h : (b + a) + (d + c) = 0) :
-      a + x + b = c + x + d := by
-    apply (BooleanRing.add_eq_zero' _ _).mp
-    calc
-      _ = ((b + a) + (d + c)) + (x + x) := by abel
-      _ = 0 := by rw [h, BooleanRing.add_self, add_zero]
+      a + x + b = c + x + d :=
+    (by decide : ∀ x a b c d : Bool, (b + a) + (d + c) = 0 → a + x + b = c + x + d)
+      x a b c d h
   rcases hpair with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
   · change decide (r.Alternates o.val a.val b.val c.val) =
       ∑ f ∈ {b.val.1, c.val.1}, ∑ e ∈ {o.val.1, a.val.1},
@@ -251,7 +243,7 @@ private theorem isStrictTotalOrder_crossingParity_of_isVertexConnected {r : Rota
     (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
     (hdeclared : ∀ e : Dart G, e.vertex ∈ G.vertices)
     (heven : D.EvenCrossings (fun _ => False))
-    (hconn : (G.toSimpleGraph.induce (↑G.vertices.toFinset : Set ℕ)).IsVertexConnected 3)
+    (hconn : G.induced.IsVertexConnected 3)
     {v : ℕ}
     (hopposite : Function.Injective fun d : {d : Dart G // d.vertex = v} =>
       d.val.reverse.vertex)
@@ -333,7 +325,7 @@ theorem exists_crossingParity_rank_of_isVertexConnected {r : RotationSystem G}
     (hvertices : Set.InjOn D.vertex {w | w ∈ G.vertices})
     (hdeclared : ∀ e : Dart G, e.vertex ∈ G.vertices)
     (heven : D.EvenCrossings (fun _ => False))
-    (hconn : (G.toSimpleGraph.induce (↑G.vertices.toFinset : Set ℕ)).IsVertexConnected 3)
+    (hconn : G.induced.IsVertexConnected 3)
     {v : ℕ}
     (hopposite : Function.Injective fun d : {d : Dart G // d.vertex = v} =>
       d.val.reverse.vertex)
