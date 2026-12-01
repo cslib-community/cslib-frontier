@@ -197,7 +197,7 @@ example : OrderedPolygonalCSPSAT naeArity naeSem ∈ P (encCSP encUnit encNat) :
   OrderedPolygonalCSPSAT.mem_P_of_cyclicDifference encUnit naeArity naeSem
     (fun r _ => naeSelf r) (fun r _ => naeDelta r)
 
-example : naeInput ∈ OrderedPolygonalCSPSAT naeArity naeSem := by
+private theorem naeInput_planar : naeInput ∈ OrderedPolygonalCSPSAT naeArity naeSem := by
   rw [OrderedPolygonalCSPSAT.mem_iff_recover]
   exact ⟨by decide +kernel, by decide, fun n => decide (n ≠ 2), by decide⟩
 
@@ -205,6 +205,46 @@ example : ¬ naeRepeated ∈ OrderedPolygonalCSPSAT naeArity naeSem := by
   rw [OrderedPolygonalCSPSAT.mem_iff_recover]
   rintro ⟨_, _, σ, hσ⟩
   cases h : σ 7 <;> simp [naeRepeated, CSP.eval, Constraint.eval, naeSem, h] at hσ
+
+private abbrev naeSameOrder : CSP Unit ℕ := naeInput ++ naeInput
+private abbrev naeOppositeOrder : CSP Unit ℕ := naeInput ++ [⟨(), [0, 2, 1]⟩]
+private abbrev naeOppositeCert : Graph.RotationCertificate :=
+  ⟨[6, 3, 10, 5, 8, 1, 0, 9, 4, 11, 2, 7]⟩
+
+private theorem naeSameOrder_reject :
+    (Graph.RotationRecognition.recoverCSP naeSameOrder).isSome = false := by
+  decide +kernel
+
+-- The three shared variables force opposite cyclic orders at the two constraint sites.
+-- The duplicate rows force equal orders. Erasing one before testing planarity would accept.
+example : (incidenceGraph naeSameOrder).edges.toFinset =
+      (incidenceGraph naeOppositeOrder).edges.toFinset ∧
+    naeSameOrder ∈ CSPSAT naeArity naeSem ∧
+    naeSameOrder ∉ OrderedPolygonalCSPSAT naeArity naeSem ∧
+    (naeSameOrder.eraseDupsBy fun a b => decide (a = b)) ∈
+      OrderedPolygonalCSPSAT naeArity naeSem ∧
+    naeOppositeOrder ∈ OrderedPolygonalCSPSAT naeArity naeSem := by
+  refine ⟨by decide, ⟨by decide, fun n => decide (n ≠ 2), by decide⟩, ?_, ?_, ?_⟩
+  · rw [OrderedPolygonalCSPSAT.mem_iff_recover]
+    exact fun h => Bool.false_ne_true (naeSameOrder_reject.symm.trans h.1)
+  · rw [show (naeSameOrder.eraseDupsBy fun a b => decide (a = b)) = naeInput by decide]
+    exact naeInput_planar
+  · apply (OrderedPolygonalCSPSAT.mem_rotationCSPSAT_iff_of_verified
+      ⟨naeOppositeOrder, naeOppositeCert⟩ (by decide)).mp
+    exact ⟨by decide, by decide, fun n => decide (n ≠ 2), by decide⟩
+
+private abbrev naeShortScope : CSP Unit ℕ := [⟨(), [0, 1]⟩]
+private abbrev naeShortCert : Graph.RotationCertificate := ⟨[0, 3, 2, 1]⟩
+
+-- The underlying ordered incidence tree is planar, and the raw two-bit evaluation succeeds.
+-- The declared ternary arity still rules out this instance.
+example : verifyRotationCertificate naeShortScope naeShortCert = true ∧
+    compile naeArity naeSem (naeShortScope, naeShortCert) = rejectEdge ∧
+    naeShortScope.eval naeSem (fun n => decide (n ≠ 0)) = true ∧
+    naeShortScope ∉ OrderedPolygonalCSPSAT naeArity naeSem := by
+  refine ⟨by decide, by decide, by decide, ?_⟩
+  rw [OrderedPolygonalCSPSAT.mem_iff_recover]
+  exact fun h => (by decide : ¬ naeShortScope.WellFormed naeArity) h.2.1
 
 -- Empty symbols are allowed by the static criterion and are rejected only when they occur.
 private def nullaryArity (_ : Bool) : ℕ := 0
