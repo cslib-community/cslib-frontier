@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Tasks
+public import CslibFrontier.Foundations.Data.Fin.Third
 
 /-!
 # The estimates
@@ -71,14 +72,11 @@ variable (τ : RowTask P HP)
 /-- The bin of exponent `k`. -/
 @[expose] def direct (k : ℕ) : RowTask P HP := ⟨τ.childFrame k, τ.stage, .bin, false⟩
 
-/-- The midpoint of a product. -/
-@[expose] def mid : Fin 3 := third τ.frame.source τ.frame.terminal
-
 /-- The frame of the left factor of a product. -/
 @[expose] def leftFrame : RowFrame P 3 where
   source := τ.frame.source
-  terminal := τ.mid
-  ne := (third_ne_left τ.frame.ne).symm
+  terminal := Fin.third τ.frame.source τ.frame.terminal
+  ne := (Fin.third_ne_left τ.frame.ne).symm
   u := τ.frame.u
   a := τ.stage
   t := τ.stage
@@ -88,9 +86,9 @@ variable (τ : RowTask P HP)
 
 /-- The frame of the right factor of a product. -/
 @[expose] def rightFrame (k : ℕ) : RowFrame P 3 where
-  source := τ.mid
+  source := Fin.third τ.frame.source τ.frame.terminal
   terminal := τ.frame.terminal
-  ne := third_ne_right τ.frame.ne
+  ne := Fin.third_ne_right τ.frame.ne
   u := τ.stage
   a := k
   t := max τ.frame.a k
