@@ -103,9 +103,10 @@ no witness and is reported `inconclusive`.
 * `Cslib.LinearAlgebra.RatLTI.numCoeffs`, `RatLTI.gainNum`, `RatLTI.gainDen`.
 * `Cslib.LinearAlgebra.FreqBand`, `RatLTI.gainLe`, `RatLTI.gainGe`, `Cslib.LinearAlgebra.dbLe`,
   `Cslib.LinearAlgebra.dbGe`, `RatLTI.dcGain`, `RatLTI.dcCheck`.
-* `Cslib.LinearAlgebra.GainVerdict`, `GainVerdict.Holds`, `RatLTI.sqGainAt`, `RatLTI.pointOk`,
-  `RatLTI.gainLeVerdict`, `RatLTI.gainGeVerdict`, `RatLTI.dbLeVerdict`, `RatLTI.dbGeVerdict`, and
-  the untrusted search `Cslib.LinearAlgebra.witnessCandidates`.
+* `Cslib.LinearAlgebra.GainVerdict`, `GainVerdict.HoldsWhere`, `GainVerdict.Holds`,
+  `RatLTI.sqGainAt`, `RatLTI.pointOk`, `RatLTI.gainLeVerdict`, `RatLTI.gainGeVerdict`,
+  `RatLTI.dbLeVerdict`, `RatLTI.dbGeVerdict`, and the untrusted searches
+  `Cslib.LinearAlgebra.signSamples` and `Cslib.LinearAlgebra.witnessCandidates`.
 
 ## Main results
 
@@ -877,7 +878,8 @@ namespace FreqBand
 @[expose] def memRat (B : FreqBand) (ω : ℚ) : Bool :=
   decide (B.lo ≤ |ω|) && B.hi.all fun b => decide (|ω| ≤ b)
 
-private theorem mem_of_memRat {B : FreqBand} {ω : ℚ} (h : B.memRat ω = true) :
+/-- An accepted rational frequency is in the band. -/
+theorem mem_of_memRat {B : FreqBand} {ω : ℚ} (h : B.memRat ω = true) :
     B.Mem (ω : ℝ) := by
   simp only [memRat, Bool.and_eq_true, decide_eq_true_eq, Option.all_eq_true] at h
   obtain ⟨h1, h2⟩ := h
@@ -902,18 +904,25 @@ namespace GainVerdict
 
 variable {n m p : ℕ}
 
-/-- What a verdict asserts about a specification `spec ω` of the frequency response of `G` on the
-band `B`. `proved`: `spec` holds on the whole band. `violated ω`: `ω` is in the band,
-`i ω I - A` is invertible (so `H (ω * I)` is the value of the transfer function, not a junk value
-of the matrix inverse), and `spec` fails at `ω`. `inconclusive`: nothing. -/
-@[expose] def Holds (v : GainVerdict) (G : RatLTI n m p) (B : FreqBand) (spec : ℝ → Prop) :
-    Prop :=
+/-- What a verdict asserts about a specification `spec ω` of a frequency response on the band
+`B`, where `defined ω` says that the response at `ω` is a value of the function and not a junk
+value (of a matrix inverse or a division by zero). `proved`: `spec` holds on the whole band.
+`violated ω`: `ω` is in the band, the response is defined there, and `spec` fails at `ω`.
+`inconclusive`: nothing. -/
+@[expose] def HoldsWhere (v : GainVerdict) (B : FreqBand) (defined spec : ℝ → Prop) : Prop :=
   match v with
   | proved => ∀ ω, B.Mem ω → spec ω
-  | violated ω => B.Mem ω ∧
-      IsUnit ((((ω : ℝ) : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
-        G.toSystem.A.map (algebraMap ℝ ℂ)) ∧ ¬ spec ω
+  | violated ω => B.Mem ω ∧ defined ω ∧ ¬ spec ω
   | inconclusive => True
+
+/-- What a verdict asserts about a specification `spec ω` of the frequency response of `G` on the
+band `B` (`HoldsWhere`): for `violated ω`, the response is defined because `i ω I - A` is
+invertible, so `H (ω * I)` is the value of the transfer function, not a junk value of the matrix
+inverse. -/
+@[expose] def Holds (v : GainVerdict) (G : RatLTI n m p) (B : FreqBand) (spec : ℝ → Prop) :
+    Prop :=
+  v.HoldsWhere B (fun ω => IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
+    G.toSystem.A.map (algebraMap ℝ ℂ))) spec
 
 /-- `proved` if the check `ok` accepts, otherwise `violated ω` for a witness `ω` returned by the
 search `w`, otherwise `inconclusive`. The search is a thunk, run only when `ok` is `false`. -/
@@ -941,24 +950,28 @@ steps; the result is the final pair of ends. -/
     else if sm * Cslib.RealRoot.evalAt P b < 0 then bisectSign P fuel m b
     else [a, b]
 
-/-- **Candidate witnesses** (untrusted sampling heuristic). Rational frequencies at which to look
-for a negative value of `P (ω²)` on the band `B`: the band's edges (for a half-line, a point
-beyond the Cauchy bound of `P (ω²)`, past which its sign is constant), the ends inside the band of
-the isolating intervals of the real roots of `P (ω²)` (`Cslib.RealRoot.isolateRoots`), each
-refined by `32` steps of `bisectSign`, and the midpoints of consecutive such points. The refined
-ends lie close to the roots, which matters where the negative values are confined near a pole of
-the gain. The samples need not meet every sign of `P (ω²)` on the band: a rational point never
-attains a zero at an irrational root, such as `ω = √2` for `P (u) = u - 2` on `[0, 2]`, and the
-completeness theorem for `isolateRoots` assumes a separable polynomial, which is not required
-here. Nothing about the list is proved: every candidate is checked by `RatLTI.pointOk`. -/
-@[expose] def witnessCandidates (P : List ℚ) (B : FreqBand) : List ℚ :=
-  let Pω := spreadSq P
+/-- **Sign samples** (untrusted sampling heuristic). Rational frequencies `ω ≥ 0` at which to
+look for a negative value of the polynomial `Pω` in `ω` on the band `B`: the band's edges (for a
+half-line, a point beyond the Cauchy bound of `Pω`, past which its sign is constant), the ends
+inside the band of the isolating intervals of the real roots of `Pω`
+(`Cslib.RealRoot.isolateRoots`), each refined by `32` steps of `bisectSign`, and the midpoints of
+consecutive such points. The refined ends lie close to the roots, which matters where the
+negative values are confined near a pole. The samples need not meet every sign of `Pω` on the
+band: a rational point never attains a zero at an irrational root, such as `ω = √2` for
+`Pω = ω² - 2` on `[0, 2]`, and the completeness theorem for `isolateRoots` assumes a separable
+polynomial, which is not required here. Nothing about the list is proved: every candidate is
+checked exactly by its caller. -/
+@[expose] def signSamples (Pω : List ℚ) (B : FreqBand) : List ℚ :=
   let lo := max B.lo 0
   let hi := B.hi.getD (max (lo + 1) (Cslib.RealRoot.cauchyBoundNat Pω))
   let ends := ((Cslib.RealRoot.isolateRoots Pω).flatMap fun I =>
     bisectSign Pω 32 I.lower I.upper).filter fun x => decide (lo < x ∧ x < hi)
   let pts := lo :: ends ++ [hi]
   lo :: hi :: List.zipWith (fun a b => (a + b) / 2) pts pts.tail ++ ends
+
+/-- **Candidate witnesses** (untrusted): the sign samples (`signSamples`) of `ω ↦ P (ω²)` on the
+band `B`, for a polynomial `P` in `u = ω²`. Every candidate is checked by `RatLTI.pointOk`. -/
+@[expose] def witnessCandidates (P : List ℚ) (B : FreqBand) : List ℚ := signSamples (spreadSq P) B
 
 namespace RatLTI
 
