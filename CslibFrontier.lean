@@ -1696,6 +1696,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.VertexD
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.LocalClass
 public import CslibFrontier.Probability.IID.Occurrence
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelZipTransducer
+public import CslibFrontier.Computability.Complexity.Classes.QIP.QMA
 public import CslibFrontier.Computability.Complexity.CookLevin.Tableau
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph
 public import CslibFrontier.Computability.Complexity.Problems.NCL.PSPACE.Edge

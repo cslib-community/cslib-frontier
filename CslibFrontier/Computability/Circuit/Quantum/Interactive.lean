@@ -27,12 +27,25 @@ prover-first protocol uses an empty initial verifier turn. Padding the message a
 private registers gives fixed widths across turns for each input length. The verifier
 keeps any workspace needed to implement its operations as unitary circuits.
 
+The verifier's circuits are written in the gate codes `Cslib.Quantum.PhaseGateCode`: the
+Hadamard gate, the classical reversible gates NOT, CNOT and Toffoli, and the phase gate
+`diag(1, i)` with at most one control. These include the unitary gates of the universal set of
+[Watrous2008, §III.2] (Toffoli, Hadamard and phase-shift gates). Its ancillary gates are private
+qubits that start in the zero state, and its erasure gates are qubits that the verifier keeps
+(the unitary purification of [Watrous2008, §III.3]).
+
 ## Main definitions
 
 * `Cslib.Quantum.UniformInteractiveVerifier`: polynomial-time generation of a verifier's
   register widths and sequence of circuits.
 * `Cslib.Quantum.UniformInteractiveVerifier.interaction`: alternating verifier and prover
   operations on the joint registers.
+* `Cslib.Quantum.UniformInteractiveVerifier.acceptProb`: the probability that the verifier
+  accepts against a prover strategy.
+
+Embedding a `QMA` verifier family as a one-message prover-first interactive verifier is
+`Cslib.Quantum.UniformInteractiveVerifier.ofVerifierFamily` in
+`CslibFrontier/Computability/Complexity/Classes/QIP/QMA.lean`.
 -/
 
 public section
@@ -41,27 +54,27 @@ namespace Cslib.Quantum
 
 open Turing.MultiTapeTM
 
-/-- Gate-code lists for each verifier turn before a prover response, followed by the final
-verifier turn. The encoding makes the number and lengths of the turns explicit. -/
-abbrev encInteractiveTurns :
-    (List (List PhaseGateCode) × List PhaseGateCode) ↪ List Bool :=
-  encPair (encList (encList encPhaseGateCode)) (encList encPhaseGateCode)
-
 /-- Uniform verifier: widths and all circuit turns are computed in polynomial time from the
-unary input length. Qubit zero belongs to the verifier's private register. -/
+unary input length, so the number of turns is polynomially bounded. Qubit zero belongs to the
+verifier's private register. -/
 structure UniformInteractiveVerifier where
   /-- Verifier-private qubits, including the instance and any ancillas. -/
   privateWidth : ℕ → ℕ
   /-- Qubits exchanged between the parties on every turn. -/
   messageWidth : ℕ → ℕ
-  /-- The verifier turns preceding a prover response and the final verifier turn. -/
-  turns : ℕ → List (List PhaseGateCode) × List PhaseGateCode
+  /-- The verifier turns that are each followed by a prover response, in order. -/
+  exchangeTurns : ℕ → List (List PhaseGateCode)
+  /-- The final verifier turn, after the last prover response. -/
+  finalTurn : ℕ → List PhaseGateCode
   computableInPolyTime_privateWidth : ComputableInPolyTime privateWidth encUnary encUnary
   computableInPolyTime_messageWidth : ComputableInPolyTime messageWidth encUnary encUnary
-  computableInPolyTime_turns : ComputableInPolyTime turns encUnary encInteractiveTurns
+  computableInPolyTime_exchangeTurns :
+    ComputableInPolyTime exchangeTurns encUnary (encList (encList encPhaseGateCode))
+  computableInPolyTime_finalTurn :
+    ComputableInPolyTime finalTurn encUnary (encList encPhaseGateCode)
   le_privateWidth : ∀ n, n ≤ privateWidth n
   privateWidth_pos : ∀ n, 0 < privateWidth n
-  wellFormed : ∀ n, ∀ gates ∈ ((turns n).1 ++ [(turns n).2]),
+  wellFormed : ∀ n, ∀ gates ∈ exchangeTurns n ++ [finalTurn n],
     ∀ g ∈ gates, g.WellFormed (privateWidth n + messageWidth n)
 
 namespace UniformInteractiveVerifier
@@ -70,7 +83,7 @@ variable (V : UniformInteractiveVerifier)
 
 /-- A prover's strategy consists of a unitary for each response, acting only on the message
 and its own `p` qubits. -/
-abbrev Strategy (n p : ℕ) := Fin (V.turns n).1.length → Gate (V.messageWidth n + p)
+abbrev Strategy (n p : ℕ) := Fin (V.exchangeTurns n).length → Gate (V.messageWidth n + p)
 
 /-- Verifier-private and message qubits are the initial block of the joint register. -/
 @[expose] def verifierWires (n p : ℕ) :
@@ -82,20 +95,14 @@ abbrev Strategy (n p : ℕ) := Fin (V.turns n).1.length → Gate (V.messageWidth
     Fin (V.messageWidth n + p) ↪ Fin (V.privateWidth n + V.messageWidth n + p) :=
   blockEmb (V.privateWidth n) (Nat.add_assoc _ _ _).ge
 
-/-- Interleave the verifier turns with already placed response circuits, then append the
-final verifier turn. Each caller supplies the placement allowed by its prover model. -/
-@[expose] noncomputable def composeTurns (n : ℕ) (p : ℕ)
-    (responses : Fin (V.turns n).1.length → Circuit (V.privateWidth n + V.messageWidth n + p)) :
-    Circuit (V.privateWidth n + V.messageWidth n + p) :=
-  let verifierTurn := fun gs => (Circuit.ofPhaseCodes _ gs).mapWires (V.verifierWires n p)
-  (List.ofFn fun i : Fin (V.turns n).1.length =>
-    verifierTurn (V.turns n).1[i] ++ responses i).flatten ++ verifierTurn (V.turns n).2
-
 /-- Execute the protocol using one shared message register. Each earlier verifier circuit
 is followed by the corresponding prover response; the final verifier circuit comes last. -/
 @[expose] noncomputable def interaction (n : ℕ) {p : ℕ} (strategy : V.Strategy n p) :
     Circuit (V.privateWidth n + V.messageWidth n + p) :=
-  V.composeTurns n p fun i => [⟨_, strategy i, V.proverWires n p⟩]
+  let verifierTurn := fun gs => (Circuit.ofPhaseCodes _ gs).mapWires (V.verifierWires n p)
+  (List.ofFn fun i : Fin (V.exchangeTurns n).length =>
+    verifierTurn (V.exchangeTurns n)[i] ++ [⟨_, strategy i, V.proverWires n p⟩]).flatten ++
+    verifierTurn (V.finalTurn n)
 
 /-- Measure the verifier's first private qubit after the interaction. -/
 @[expose] noncomputable def acceptProb (x : List Bool) {p : ℕ}
