@@ -513,16 +513,7 @@ theorem conductance_randomWalk [Nonempty V] :
       ring
     simp_rw [hterm, ← sum_div]
     congr 1
-    norm_cast
-    rw [interedges, card_filter, sum_product]
-    refine sum_congr rfl fun u _ => ?_
-    calc ∑ v ∈ Aᶜ, G.edgeCount u v
-        = ∑ v ∈ Aᶜ, ∑ i : D, if G.neighbor u i = v then 1 else 0 :=
-          sum_congr rfl fun v _ => by rw [edgeCount_eq_card_filter, card_filter]
-      _ = ∑ i : D, ∑ v ∈ Aᶜ, if G.neighbor u i = v then 1 else 0 := sum_comm
-      _ = ∑ i : D, if G.neighbor u i ∈ Aᶜ then 1 else 0 := by
-          refine sum_congr rfl fun i _ => ?_
-          by_cases h : G.neighbor u i ∈ Aᶜ <;> simp [h]
+    exact_mod_cast G.sum_edgeCount_eq_card_interedges A Aᶜ
   refine le_antisymm ?_ ?_
   · rw [le_div_iff₀ hD]
     refine G.le_edgeExpansion_iff.2 fun S hS => ?_

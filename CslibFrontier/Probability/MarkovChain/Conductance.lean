@@ -24,28 +24,31 @@ For a finite Markov chain `P : MarkovChain S` and a reference distribution `π :
 `Q(A, B) = ∑ x ∈ A, ∑ y ∈ B, π(x) P(x, y)` (`edgeFlow`, [LevinPeres2017], Section 7.2, `(7.5)`),
 and the **conductance** (or **bottleneck ratio**) is
 `Φ_* = inf { Q(A, Aᶜ) / π(A) | 0 < π(A) ≤ 1 / 2 }` (`conductance`, [LevinPeres2017], Section 7.2,
-`(7.7)`, and Section 13.3; [LawlerSokal1988]; [SinclairJerrum1989]), with convention `0` when `π`
-is a point mass. Zero-mass states (`π(x) = 0`) are supported cleanly throughout, so degree-weighted
-walks on graphs with isolated vertices satisfy the same theorems without positivity hypotheses.
+`(7.7)`, p. 89, and Section 13.2.2, p. 183; [LawlerSokal1988]; [SinclairJerrum1989]), with
+convention `0` when `π` is a point mass. Zero-mass states (`π(x) = 0`) are supported cleanly
+throughout, so degree-weighted walks on graphs with isolated vertices satisfy the same theorems
+without positivity hypotheses.
 
 For any finite reversible Markov chain `hrev : P.IsReversible π`:
 
 1. **Easy half of Cheeger's inequality**: applying the Poincaré inequality to indicator functions
    yields the one-sided cut bound `γ · π(A) · (1 - π(A)) ≤ Q(A, Aᶜ)`
    (`IsReversible.spectralGap_mul_le_edgeFlow`) and hence `γ ≤ 2 Φ_*`
-   (`IsReversible.spectralGap_le_two_mul_conductance`, [LevinPeres2017], Theorem 13.10;
-   [LawlerSokal1988]).
+   (`IsReversible.spectralGap_le_two_mul_conductance`, [LevinPeres2017], Section 13.2.2,
+   Theorem 13.10, `(13.6)`, p. 183; [LawlerSokal1988]; [SinclairJerrum1989]).
 2. **Sweep-cut rounding and hard half of Cheeger's inequality**: splitting any `π`-mean-zero
    function at a `π`-weighted median, peeling level sets of `φ²` on `π.support`, and applying
    Cauchy–Schwarz produces an explicit threshold sweep cut `A` (`0 < π(A) ≤ 1 / 2`) with
-   `1 - √(1 - (Q(A, Aᶜ) / π(A))²) ≤ 𝓔(f) / Var_π(f)` (`IsReversible.exists_sweep_cut_le`),
-   establishing the strengthened Lawler–Sokal / Sinclair–Jerrum / Chung bound
-   `Φ_*² / 2 ≤ 1 - √(1 - Φ_*²) ≤ γ`
-   (`IsReversible.one_sub_sqrt_one_sub_conductance_sq_le_spectralGap`,
-   `IsReversible.conductance_sq_div_two_le_spectralGap`,
-   `IsReversible.conductance_sq_div_two_lt_spectralGap`; [LawlerSokal1988];
-   [SinclairJerrum1989], Lemma 3.3; [LevinPeres2017], Theorem 13.10), and the resulting lazy
-   conductance mixing-time bound (`IsReversible.mixingTime_lazy_le_of_conductance_pos`).
+   `1 - √(1 - (Q(A, Aᶜ) / π(A))²) ≤ 𝓔(f) / Var_π(f)` (`IsReversible.exists_sweep_cut_le`,
+   generalizing [Chung1997], §2.3, pp. 26–28, to arbitrary reversible chains). Taking the infimum
+   over `f` yields the strengthened quadratic bound `1 - √(1 - Φ_*²) ≤ γ`
+   (`IsReversible.one_sub_sqrt_one_sub_conductance_sq_le_spectralGap`; cf. the proof of
+   [LevinPeres2017], Theorem 13.10, p. 185, and [Chung1997], Theorem 2.3, p. 27;
+   [LawlerSokal1988]; [SinclairJerrum1989]) and hence Cheeger's lower bound `Φ_*² / 2 ≤ γ`
+   (`IsReversible.conductance_sq_div_two_le_spectralGap`, [LevinPeres2017], Section 13.2.2,
+   Theorem 13.10, `(13.6)`, p. 183; [LawlerSokal1988]; [SinclairJerrum1989]), strict when
+   `0 < Φ_*` (`IsReversible.conductance_sq_div_two_lt_spectralGap`), together with the resulting
+   lazy conductance mixing-time bound (`IsReversible.mixingTime_lazy_le_of_conductance_pos`).
 3. **Stationary / reversible expander mixing**: for any `π`-stationary chain and `t : ℕ`,
    `|Q_{P^t}(A, B) - π(A) π(B)| ≤ λ_*^t √(π(A)(1 - π(A)) π(B)(1 - π(B)))`
    (`IsStationary.abs_edgeFlow_pow_sub_le`, `IsStationary.abs_edgeFlow_sub_le`).
@@ -85,12 +88,14 @@ For any finite reversible Markov chain `hrev : P.IsReversible π`:
 
 ## References
 
+* [F. R. K. Chung, *Spectral Graph Theory*][Chung1997], §2.3 (pp. 26–28, Theorem 2.3).
 * [G. F. Lawler and A. D. Sokal, *Bounds on the L² Spectrum for Markov Chains and Markov
   Processes: A Generalization of Cheeger's Inequality*][LawlerSokal1988].
 * [A. Sinclair and M. Jerrum, *Approximate Counting, Uniform Generation and Rapidly Mixing Markov
-  Chains*][SinclairJerrum1989], Lemma 3.3.
-* [D. A. Levin and Y. Peres, *Markov Chains and Mixing Times*][LevinPeres2017], Sections 7.2,
-  12.2, 13.2.1, and 13.3 (Theorem 13.10).
+  Chains*][SinclairJerrum1989].
+* [D. A. Levin and Y. Peres, *Markov Chains and Mixing Times*][LevinPeres2017], Sections 7.2
+  (`(7.5)`, `(7.7)`, p. 89), 12.2 (Theorem 12.4, p. 163), 13.2.1, and 13.2.2 (Theorem 13.10,
+  `(13.6)`, pp. 183–185).
 -/
 
 public section
@@ -150,18 +155,19 @@ theorem edgeFlow_le_sum (P : MarkovChain S) (π : PMF S) (A B : Finset S) :
         ENNReal.toReal_nonneg
     _ = 1 := tsum_toReal (P x)
 
-variable [Fintype S]
-
-/-- Passing to the lazy chain halves cut flows `Q(A, Aᶜ)`. -/
-theorem edgeFlow_lazy_compl [DecidableEq S] (P : MarkovChain S) (π : PMF S) (A : Finset S) :
-    P.lazy.edgeFlow π A Aᶜ = P.edgeFlow π A Aᶜ / 2 := by
+/-- Passing to the lazy chain halves ergodic flow `Q(A, B)` between disjoint sets `A` and `B`. -/
+theorem edgeFlow_lazy_of_disjoint (P : MarkovChain S) (π : PMF S) {A B : Finset S}
+    (hAB : Disjoint A B) :
+    P.lazy.edgeFlow π A B = P.edgeFlow π A B / 2 := by
   rw [edgeFlow_eq_sum, edgeFlow_eq_sum, sum_div]
   refine sum_congr rfl fun x hx => ?_
   rw [sum_div]
   refine sum_congr rfl fun y hy => ?_
-  have hxy : x ≠ y := fun h => (mem_compl.1 hy) (h ▸ hx)
+  have hxy : x ≠ y := fun h => Finset.disjoint_left.1 hAB hx (h ▸ hy)
   rw [lazy_apply_of_ne P hxy, ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
   ring
+
+variable [Fintype S]
 
 /-- For a reversible chain, the Dirichlet form of the indicator `1_A` equals the cut flow
 `Q(A, Aᶜ)`. -/
@@ -184,8 +190,9 @@ theorem IsReversible.dirichletForm_indicator [DecidableEq S] {P : MarkovChain S}
   ring
 
 /-- The **conductance** (or **bottleneck ratio**) `Φ_*` of `(P, π)` ([LevinPeres2017],
-Section 7.2, `(7.7)`, and Section 13.3; [LawlerSokal1988]; [SinclairJerrum1989]): the infimum of
-`Q(A, Aᶜ) / π(A)` over all cuts `A` with `0 < π(A) ≤ 1 / 2`, or `0` when no such cut exists. -/
+Section 7.2, `(7.7)`, p. 89, and Section 13.2.2, p. 183; [LawlerSokal1988]; [SinclairJerrum1989]):
+the infimum of `Q(A, Aᶜ) / π(A)` over all cuts `A` with `0 < π(A) ≤ 1 / 2`, or `0` when no such cut
+exists. -/
 noncomputable def conductance [DecidableEq S] (P : MarkovChain S) (π : PMF S) : ℝ :=
   ⨅ A : {A : Finset S // 0 < (∑ x ∈ A, (π x).toReal) ∧ (∑ x ∈ A, (π x).toReal) ≤ 1 / 2},
     P.edgeFlow π A.val A.valᶜ / ∑ x ∈ A.val, (π x).toReal
@@ -294,8 +301,8 @@ theorem le_conductance_iff [DecidableEq S] (P : MarkovChain S) {π : PMF S}
 theorem conductance_lazy [DecidableEq S] (P : MarkovChain S) (π : PMF S) :
     P.lazy.conductance π = P.conductance π / 2 := by
   unfold conductance
-  simp_rw [edgeFlow_lazy_compl, div_right_comm _ (2 : ℝ), div_eq_mul_inv _ (2 : ℝ),
-    mul_comm _ (2 : ℝ)⁻¹]
+  simp_rw [edgeFlow_lazy_of_disjoint P π disjoint_compl_right, div_right_comm _ (2 : ℝ),
+    div_eq_mul_inv _ (2 : ℝ), mul_comm _ (2 : ℝ)⁻¹]
   rw [← Real.mul_iInf_of_nonneg (by positivity : (0 : ℝ) ≤ 2⁻¹)]
 
 /-! ### Easy half of Cheeger's inequality (`γ ≤ 2 Φ_*`) -/
@@ -333,8 +340,9 @@ theorem IsReversible.spectralGap_mul_le_edgeFlow [DecidableEq S] {P : MarkovChai
   have hpoinc := P.spectralGap_mul_le_dirichletForm π (fun x => if x ∈ A then (1 : ℝ) else 0)
   rwa [hmean, sum_indicator_sub_mean_sq, hrev.dirichletForm_indicator] at hpoinc
 
-/-- **Easy half of Cheeger's inequality** ([LevinPeres2017], Theorem 13.10; [LawlerSokal1988]):
-`γ ≤ 2 Φ_*` for every finite reversible Markov chain. -/
+/-- **Easy half of Cheeger's inequality** ([LevinPeres2017], Section 13.2.2, Theorem 13.10,
+`(13.6)`, p. 183; [LawlerSokal1988]; [SinclairJerrum1989]): `γ ≤ 2 Φ_*` for every finite reversible
+Markov chain. -/
 theorem IsReversible.spectralGap_le_two_mul_conductance [DecidableEq S] {P : MarkovChain S}
     {π : PMF S} (hrev : P.IsReversible π) :
     P.spectralGap π ≤ 2 * P.conductance π := by
@@ -740,11 +748,12 @@ private theorem exists_half_rayleigh_le {P : MarkovChain S} {π : PMF S} {f : S 
         exact ⟨m, fun x => -(f x - m), Or.inr rfl, hsupp_neg, hgtn,
           (div_le_div_iff₀ hgtn hpos).2 (by nlinarith)⟩
 
-/-- **Explicit sweep-cut rounding for reversible Markov chains** ([LawlerSokal1988];
-[SinclairJerrum1989], Lemma 3.3; [LevinPeres2017], Theorem 13.10): for every `f : S → ℝ` with
-`∑ x, π(x) f(x) = 0` and `0 < ∑ x, π(x) f(x)²`, there is a threshold sweep cut
-`A = {x | π x ≠ 0 ∧ t ≤ f x}` or `{x | π x ≠ 0 ∧ f x ≤ t}` satisfying `0 < π(A) ≤ 1 / 2`,
-`1 - √(1 - (Q(A, Aᶜ) / π(A))²) ≤ 𝓔(f) / Var_π(f)`, and
+/-- **Explicit sweep-cut rounding for reversible Markov chains** (generalizing the weighted-median
+sweep-cut argument of [Chung1997], §2.3, pp. 26–28, to arbitrary finite reversible chains; cf.
+[LawlerSokal1988]; [SinclairJerrum1989]; and the proof of [LevinPeres2017], Theorem 13.10,
+pp. 184–185): for every `f : S → ℝ` with `∑ x, π(x) f(x) = 0` and `0 < ∑ x, π(x) f(x)²`, there is a
+threshold sweep cut `A = {x | π x ≠ 0 ∧ t ≤ f x}` or `{x | π x ≠ 0 ∧ f x ≤ t}` satisfying
+`0 < π(A) ≤ 1 / 2`, `1 - √(1 - (Q(A, Aᶜ) / π(A))²) ≤ 𝓔(f) / Var_π(f)`, and
 `Q(A, Aᶜ) / π(A) ≤ √(2 𝓔(f) / Var_π(f))`. -/
 theorem IsReversible.exists_sweep_cut_le [DecidableEq S] {P : MarkovChain S} {π : PMF S}
     (hrev : P.IsReversible π) {f : S → ℝ}
@@ -787,9 +796,9 @@ theorem IsReversible.exists_sweep_cut_le [DecidableEq S] {P : MarkovChain S} {π
       hv_pos, hv_half, h1.trans hray_le,
       h2.trans (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left hray_le zero_le_two))⟩
 
-/-- **Strengthened Lawler–Sokal / Cheeger lower bound** ([LawlerSokal1988];
-[SinclairJerrum1989], Lemma 3.3; [LevinPeres2017], Theorem 13.10):
-`1 - √(1 - Φ_*²) ≤ γ` for every finite reversible Markov chain. -/
+/-- **Strengthened Lawler–Sokal / Cheeger lower bound** (cf. the proof of [LevinPeres2017],
+Theorem 13.10, p. 185, and [Chung1997], Theorem 2.3, p. 27; [LawlerSokal1988];
+[SinclairJerrum1989]): `1 - √(1 - Φ_*²) ≤ γ` for every finite reversible Markov chain. -/
 theorem IsReversible.one_sub_sqrt_one_sub_conductance_sq_le_spectralGap [DecidableEq S]
     {P : MarkovChain S} {π : PMF S} (hrev : P.IsReversible π) :
     1 - Real.sqrt (1 - P.conductance π ^ 2) ≤ P.spectralGap π := by
@@ -808,8 +817,8 @@ theorem IsReversible.one_sub_sqrt_one_sub_conductance_sq_le_spectralGap [Decidab
       Real.sqrt_le_sqrt (by linarith)
     linarith
 
-/-- **Lawler–Sokal / Sinclair–Jerrum Cheeger lower bound** ([LawlerSokal1988];
-[SinclairJerrum1989], Lemma 3.3; [LevinPeres2017], Theorem 13.10): `Φ_*² / 2 ≤ γ`. -/
+/-- **Lawler–Sokal / Sinclair–Jerrum Cheeger lower bound** ([LevinPeres2017], Section 13.2.2,
+Theorem 13.10, `(13.6)`, p. 183; [LawlerSokal1988]; [SinclairJerrum1989]): `Φ_*² / 2 ≤ γ`. -/
 theorem IsReversible.conductance_sq_div_two_le_spectralGap [DecidableEq S]
     {P : MarkovChain S} {π : PMF S} (hrev : P.IsReversible π) :
     P.conductance π ^ 2 / 2 ≤ P.spectralGap π := by

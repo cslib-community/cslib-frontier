@@ -375,9 +375,8 @@ theorem le_edgeExpansion_of_spectralExpansion_le [Nontrivial V] {μ : ℝ}
 
 omit [Fintype V] in
 /-- Summing edge multiplicities over `A × B` counts the darts from `A` to `B`. -/
-private theorem sum_edgeCount_eq_card_interedges (A B : Finset V) :
-    ∑ u ∈ A, ∑ v ∈ B, (G.edgeCount u v : ℝ) = #(G.interedges A B) := by
-  norm_cast
+theorem sum_edgeCount_eq_card_interedges (A B : Finset V) :
+    ∑ u ∈ A, ∑ v ∈ B, G.edgeCount u v = #(G.interedges A B) := by
   rw [interedges, card_filter, sum_product]
   refine sum_congr rfl fun u _ ↦ ?_
   calc ∑ v ∈ B, G.edgeCount u v
@@ -487,7 +486,8 @@ theorem expect_mul_walk_le_of_mul_card_le_card_interedges_compl {c : ℝ} (hc₀
         (#(G.interedges A Aᶜ) : ℝ) / (Fintype.card V * Fintype.card D) := by
       rw [Cslib.Probability.MarkovChain.edgeFlow_ofSymmetricWeights_of_disjoint _ _ _ _ _
         disjoint_compl_right, hW_eq]
-      exact congrArg (· / _) (G.sum_edgeCount_eq_card_interedges A Aᶜ)
+      exact congrArg (· / _) (by
+        dsimp only [cw]; exact_mod_cast G.sum_edgeCount_eq_card_interedges A Aᶜ)
     rw [hA_mass, hflow, div_mul_div_comm, mul_comm (Fintype.card D : ℝ)]
     exact div_le_div_of_nonneg_right (hc A hA2) (by positivity)
   have hgap : c ^ 2 / (2 * Fintype.card D ^ 2) ≤ P.spectralGap π := by

@@ -529,23 +529,27 @@ noncomputable def spectralGap (P : MarkovChain S) (π : PMF S) : ℝ :=
   ⨅ f : {f : S → ℝ // ∑ x, (π x).toReal * f x = 0 ∧ 0 < ∑ x, (π x).toReal * f x ^ 2},
     P.dirichletForm π f.val / ∑ x, (π x).toReal * f.val x ^ 2
 
+private theorem isEmpty_meanZeroPos_of_support_subsingleton {π : PMF S}
+    (hπ : π.support.Subsingleton) :
+    IsEmpty {f : S → ℝ //
+      ∑ x, (π x).toReal * f x = 0 ∧ 0 < ∑ x, (π x).toReal * f x ^ 2} := by
+  classical
+  refine ⟨fun ⟨f, hmean, hpos⟩ => ?_⟩
+  obtain ⟨x₀, hx₀⟩ := π.support_nonempty
+  have hzero : ∀ x, x ≠ x₀ → (π x).toReal = 0 := fun x hx => by
+    have hnot : x ∉ π.support := fun hmem => hx (hπ hmem hx₀)
+    have hpx : π x = 0 := not_not.1 ((PMF.mem_support_iff π x).not.1 hnot)
+    rw [hpx, ENNReal.toReal_zero]
+  rw [← add_sum_erase _ _ (mem_univ x₀),
+    sum_eq_zero fun x hx => by rw [hzero x (ne_of_mem_erase hx), zero_mul], add_zero]
+    at hmean hpos
+  rcases mul_eq_zero.mp hmean with h0 | h0
+  · rw [h0, zero_mul] at hpos; exact lt_irrefl 0 hpos
+  · rw [h0, sq, mul_zero, mul_zero] at hpos; exact lt_irrefl 0 hpos
+
 theorem spectralGap_eq_zero_of_support_subsingleton (P : MarkovChain S) {π : PMF S}
     (hπ : π.support.Subsingleton) : P.spectralGap π = 0 := by
-  classical
-  have hempty : IsEmpty {f : S → ℝ //
-      ∑ x, (π x).toReal * f x = 0 ∧ 0 < ∑ x, (π x).toReal * f x ^ 2} := by
-    refine ⟨fun ⟨f, hmean, hpos⟩ => ?_⟩
-    obtain ⟨x₀, hx₀⟩ := π.support_nonempty
-    have hzero : ∀ x, x ≠ x₀ → (π x).toReal = 0 := fun x hx => by
-      have hnot : x ∉ π.support := fun hmem => hx (hπ hmem hx₀)
-      have hpx : π x = 0 := not_not.1 ((PMF.mem_support_iff π x).not.1 hnot)
-      rw [hpx, ENNReal.toReal_zero]
-    rw [← add_sum_erase _ _ (mem_univ x₀),
-      sum_eq_zero fun x hx => by rw [hzero x (ne_of_mem_erase hx), zero_mul], add_zero]
-      at hmean hpos
-    rcases mul_eq_zero.mp hmean with h0 | h0
-    · rw [h0, zero_mul] at hpos; exact lt_irrefl 0 hpos
-    · rw [h0, sq, mul_zero, mul_zero] at hpos; exact lt_irrefl 0 hpos
+  have := isEmpty_meanZeroPos_of_support_subsingleton hπ
   exact Real.iInf_of_isEmpty _
 
 theorem spectralContraction_nonneg (P : MarkovChain S) (π : PMF S) :
@@ -565,28 +569,16 @@ theorem one_sub_absSpectralGap (P : MarkovChain S) (π : PMF S) :
 theorem spectralGap_nonneg (P : MarkovChain S) (π : PMF S) : 0 ≤ P.spectralGap π :=
   Real.iInf_nonneg fun f => div_nonneg (P.dirichletForm_nonneg π f.val) f.property.2.le
 
-private theorem isEmpty_meanZeroPos_of_subsingleton [Subsingleton S] (π : PMF S) :
-    IsEmpty {f : S → ℝ //
-      ∑ x, (π x).toReal * f x = 0 ∧ 0 < ∑ x, (π x).toReal * f x ^ 2} := by
-  refine ⟨fun ⟨f, hmean, hpos⟩ => ?_⟩
-  obtain ⟨x₀, _⟩ := π.support_nonempty
-  have huniv : (univ : Finset S) = {x₀} := by ext y; simp [Subsingleton.elim y x₀]
-  rw [huniv, sum_singleton] at hmean hpos
-  rcases mul_eq_zero.mp hmean with h0 | h0
-  · rw [h0, zero_mul] at hpos; exact lt_irrefl 0 hpos
-  · rw [h0, sq, mul_zero, mul_zero] at hpos; exact lt_irrefl 0 hpos
-
 @[simp]
 theorem spectralContraction_eq_zero_of_subsingleton [Subsingleton S] (P : MarkovChain S)
     (π : PMF S) : P.spectralContraction π = 0 := by
-  have := isEmpty_meanZeroPos_of_subsingleton π
+  have := isEmpty_meanZeroPos_of_support_subsingleton (π := π) Set.subsingleton_of_subsingleton
   simp [spectralContraction]
 
 @[simp]
 theorem spectralGap_eq_zero_of_subsingleton [Subsingleton S] (P : MarkovChain S) (π : PMF S) :
-    P.spectralGap π = 0 := by
-  have := isEmpty_meanZeroPos_of_subsingleton π
-  simp [spectralGap]
+    P.spectralGap π = 0 :=
+  P.spectralGap_eq_zero_of_support_subsingleton Set.subsingleton_of_subsingleton
 
 private theorem IsStationary.bddAbove_spectralContraction {P : MarkovChain S} {π : PMF S}
     (hπ : P.IsStationary π) :

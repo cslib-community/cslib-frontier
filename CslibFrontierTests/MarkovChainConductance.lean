@@ -232,22 +232,28 @@ private theorem isReversible_zeroMass : zeroMassChain.IsReversible zeroMassStat 
   isReversible_ofSymmetricWeights isoEdge isoWeight isoEdge_nonneg isoEdge_symm
     iso_sum_le iso_total_pos
 
+private theorem zeroMassStat_two : zeroMassStat 2 = 0 := by
+  have h := (stationaryOfWeights_ne_zero_iff isoWeight
+    (fun x => (sum_nonneg fun y _ => isoEdge_nonneg x y).trans (iso_sum_le x))
+    iso_total_pos 2).not.2 (by simp [isoWeight])
+  exact not_not.1 h
+
+private theorem zeroMassStat_toReal :
+    (zeroMassStat 0).toReal = 1 / 2 ∧
+      (zeroMassStat 1).toReal = 1 / 2 ∧
+      (zeroMassStat 2).toReal = 0 := by
+  refine ⟨?_, ?_, by rw [zeroMassStat_two, ENNReal.toReal_zero]⟩ <;>
+    · rw [zeroMassStat, stationaryOfWeights_apply_toReal, iso_total_eq]
+      norm_num [isoWeight]
+
 /-- With zero stationary mass on state `2`, `zeroMassChain` still satisfies tight Cheeger bounds
 `Φ_* = 1` and `γ = 2 = 2 Φ_*` without requiring `[∀ x, π x ≠ 0]`. -/
 example :
     zeroMassStat 2 = 0 ∧
       zeroMassChain.conductance zeroMassStat = 1 ∧
       zeroMassChain.spectralGap zeroMassStat = 2 := by
-  have hπ0 : (zeroMassStat 0).toReal = 1 / 2 := by
-    rw [zeroMassStat, stationaryOfWeights_apply_toReal, iso_total_eq]; norm_num [isoWeight]
-  have hπ1 : (zeroMassStat 1).toReal = 1 / 2 := by
-    rw [zeroMassStat, stationaryOfWeights_apply_toReal, iso_total_eq]; norm_num [isoWeight]
-  have hπ2 : zeroMassStat 2 = 0 := by
-    have h := (stationaryOfWeights_ne_zero_iff isoWeight
-      (fun x => (sum_nonneg fun y _ => isoEdge_nonneg x y).trans (iso_sum_le x))
-      iso_total_pos 2).not.2 (by simp [isoWeight])
-    exact not_not.1 h
-  have hπ2_tr : (zeroMassStat 2).toReal = 0 := by rw [hπ2, ENNReal.toReal_zero]
+  obtain ⟨hπ0, hπ1, hπ2_tr⟩ := zeroMassStat_toReal
+  have hπ2 : zeroMassStat 2 = 0 := zeroMassStat_two
   have hnt : zeroMassStat.support.Nontrivial := by
     refine ⟨0, ?_, 1, ?_, by decide⟩ <;>
       · rw [PMF.mem_support_iff, zeroMassStat, stationaryOfWeights_ne_zero_iff]
@@ -290,6 +296,36 @@ example :
     rw [hf1]
     linarith
   exact ⟨hπ2, hΦ, hγ⟩
+
+/-- `exists_sweep_cut_le` applies to `zeroMassChain` without `[∀ x, π x ≠ 0]`: even when the
+zero-mass state `2` carries a large outlier value `f 2 = 100`, the returned threshold cut `A`
+excludes `2` (`2 ∉ A`) and satisfies non-vacuous sweep-cut rounding bounds. -/
+example :
+    let f : Fin 3 → ℝ := fun | 0 => 1 | 1 => -1 | 2 => 100
+    ∃ A : Finset (Fin 3),
+      (2 : Fin 3) ∉ A ∧
+      0 < (∑ x ∈ A, (zeroMassStat x).toReal) ∧
+      (∑ x ∈ A, (zeroMassStat x).toReal) ≤ 1 / 2 ∧
+      1 - Real.sqrt (1 - (zeroMassChain.edgeFlow zeroMassStat A Aᶜ /
+          ∑ x ∈ A, (zeroMassStat x).toReal) ^ 2) ≤
+        zeroMassChain.dirichletForm zeroMassStat f / ∑ x, (zeroMassStat x).toReal * f x ^ 2 ∧
+      zeroMassChain.edgeFlow zeroMassStat A Aᶜ / ∑ x ∈ A, (zeroMassStat x).toReal ≤
+        Real.sqrt (2 * (zeroMassChain.dirichletForm zeroMassStat f /
+          ∑ x, (zeroMassStat x).toReal * f x ^ 2)) := by
+  intro f
+  obtain ⟨hπ0, hπ1, hπ2_tr⟩ := zeroMassStat_toReal
+  have horth : ∑ x, (zeroMassStat x).toReal * f x = 0 := by
+    rw [Fin.sum_univ_three, hπ0, hπ1, hπ2_tr]
+    norm_num [f]
+  have hpos : 0 < ∑ x, (zeroMassStat x).toReal * f x ^ 2 := by
+    rw [Fin.sum_univ_three, hπ0, hπ1, hπ2_tr]
+    norm_num [f]
+  obtain ⟨A, hthresh, hA_pos, hA_half, h1, h2⟩ :=
+    isReversible_zeroMass.exists_sweep_cut_le horth hpos
+  have h2_not_mem : (2 : Fin 3) ∉ A := by
+    rcases hthresh with ⟨t, rfl⟩ | ⟨t, rfl⟩ <;>
+      simp [zeroMassStat_two]
+  exact ⟨A, h2_not_mem, hA_pos, hA_half, h1, h2⟩
 
 /-! ### 3. Point-mass boundary on a nontrivial state space -/
 
