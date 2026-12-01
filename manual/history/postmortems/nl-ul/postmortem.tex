@@ -257,6 +257,7 @@ E Machine arithmetic & 2\,118 & 5\% & $\mathbb{F}_{2^k}$ multiplication without 
 F Generic machines & 4\,177 & 11\% & Nondeterministic query machines, branch and call replay, counting views, offsets, \code{USPACE}. Broadly reusable.\\
 Tests (clients) & 6\,873 & 17\% & At least one client per public layer.\\
 Registry, docs, imports & 3\,345 & 8\% & Results inventory, references, import aggregates.\\
+Other callers & 29 & $<$1\% & Shared-lemma client updates outside layers A--F (\pr{6757}, \pr{6794}, \pr{6873}, \pr{6877}).\\
 \midrule
 Total & 39\,544 & & 795 public theorems, 439 private declarations, 83 definitions, 55 structures.\\
 \bottomrule
@@ -615,20 +616,19 @@ verification and proportional CI.
 \appendix
 \section{Reproducing the measurements}
 
-\code{collect.py} in this directory fetches the issue, the linked PRs (mentions in either
-direction) and the Actions runs in the window, and writes \code{cum.dat} and \code{hourly.dat}
-(by default into the ignored directory \code{manual/\_generated/history/postmortems/nl-ul/}, so the
-dated snapshots in this directory are not overwritten).
-Lines by layer come from \code{git diff --numstat c74b96b5 5a621fa1} over the 228 files touched
-by merged PRs, classified by path:
+\code{collect.py} fetches the issue, linked PRs (mentions in either direction) and Actions runs in
+the window, writing \code{cum.dat} and \code{hourly.dat} to ignored
+\code{manual/\_generated/history/postmortems/nl-ul/} by default. Layer counts come from
+\code{git diff -\/-numstat c74b96b5 5a621fa1} over the 228 files touched by merged PRs:
 \begin{itemize}
-\item A: \code{MinIsolation}, \code{TwoAdic}, \code{JustesenFamily}, \code{Layered};
+\item A: \code{MinIsolation}, \code{TwoAdic}, \code{JustesenFamily}, \code{Chain}, \code{Layered} outside \code{STCON}/\code{Classes};
 \item B: \code{DoubleCounting} outside \code{MultiTape};
 \item C: \code{DoubleCounting} inside \code{MultiTape};
 \item D: \code{STCON};
 \item E: \code{InSpace}, \code{BinaryField}, \code{FieldTheory}, \code{Justesen};
 \item F: other \code{MultiTape}, \code{Classes}, \code{Control}, \code{Data}, \code{Fin}.
 \end{itemize}
+Ten client files outside layers A--F add the remaining 29 lines (``Other callers'').
 These are dated observations at \code{5a621fa1}; do not update them in place.
 
 \end{document}

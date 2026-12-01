@@ -10,12 +10,14 @@ The measurements in postmortem.tex are dated observations taken on 2026-11-22.
 import collections
 import datetime as dt
 import json
+import math
 import re
 import subprocess
 import sys
 from pathlib import Path
 
 REPO = 'cslib-community/cslib-frontier'
+OWNER, NAME = REPO.split('/', 1)
 ISSUE = 6747
 T0 = dt.datetime(2026, 11, 20, 14, 57, 3, tzinfo=dt.timezone.utc)
 WINDOW = (dt.datetime(2026, 11, 20, 14), dt.datetime(2026, 11, 22, 15))
@@ -35,6 +37,56 @@ def gh(*args):
                                      text=True).stdout)
 
 
+def decode_json_pages(text):
+    """Decode concatenated JSON arrays emitted by `gh api --paginate`."""
+    decoder, index, pages, items = json.JSONDecoder(), 0, 0, []
+    while True:
+        while index < len(text) and text[index].isspace():
+            index += 1
+        if index == len(text):
+            break
+        page, index = decoder.raw_decode(text, index)
+        if not isinstance(page, list):
+            raise ValueError(f'Expected JSON array page, got {type(page).__name__}')
+        pages += 1
+        items.extend(page)
+    if pages == 0:
+        raise ValueError('Expected at least one JSON array page')
+    return items
+
+
+def gh_paginated_list(endpoint):
+    raw = subprocess.run(['gh', 'api', '--paginate', endpoint], check=True,
+                         capture_output=True, text=True).stdout
+    return decode_json_pages(raw)
+
+
+def gh_graphql(query):
+    """Run a GraphQL query, allowing partial data when all errors are NOT_FOUND."""
+    cmd = ['gh', 'api', 'graphql', '-f', f'query={query}']
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    payload = None
+    if res.stdout.strip():
+        try:
+            payload = json.loads(res.stdout)
+        except json.JSONDecodeError:
+            if res.returncode == 0:
+                raise
+    errors = payload.get('errors') if isinstance(payload, dict) else None
+    only_not_found = (isinstance(errors, list) and bool(errors)
+                      and all(isinstance(e, dict) and e.get('type') == 'NOT_FOUND' for e in errors))
+    if res.returncode != 0:
+        if isinstance(payload, dict) and 'data' in payload and only_not_found:
+            return payload.get('data') or {}
+        raise subprocess.CalledProcessError(res.returncode, cmd, output=res.stdout,
+                                            stderr=res.stderr)
+    if not isinstance(payload, dict):
+        raise ValueError(f'Unexpected GraphQL response: {type(payload).__name__}')
+    if errors and not only_not_found:
+        raise RuntimeError(f'GraphQL query failed: {errors}')
+    return payload.get('data') or {}
+
+
 def ts(s):
     return dt.datetime.fromisoformat(s.replace('Z', '+00:00'))
 
@@ -48,8 +100,8 @@ def main(argv=None):
     out = Path(args[0]) if args else DEFAULT_OUTPUT
     out.mkdir(parents=True, exist_ok=True)
     issue = gh('issue', 'view', str(ISSUE), '-R', REPO, '--json', 'body,createdAt,closedAt')
-    comments = gh('api', '--paginate', f'repos/{REPO}/issues/{ISSUE}/comments')
-    text = issue['body'] + '\n'.join(c['body'] for c in comments)
+    comments = gh_paginated_list(f'repos/{REPO}/issues/{ISSUE}/comments?per_page=100')
+    text = '\n'.join([issue.get('body') or '', *(c.get('body') or '' for c in comments)])
     nums = {int(n) for n in re.findall(r'cslib-frontier/(?:pull|issues)/(\d+)', text)}
     nums |= {int(n) for n in re.findall(r'(?<![\w/])#(\d{4})\b', text)}
     nums |= {x['number'] for x in gh('search', 'prs', '--repo', REPO, str(ISSUE),
@@ -58,11 +110,14 @@ def main(argv=None):
 
     prs = {}
     for k in range(0, len(nums), 10):
-        body = ' '.join(f'p{n}:pullRequest(number:{n}){{{PR_FIELDS}}}' for n in nums[k:k + 10])
-        q = f'query{{repository(owner:"cslib-community",name:"cslib-frontier"){{{body}}}}}'
-        data = gh('api', 'graphql', '-f', f'query={q}').get('data') or {}
+        body = ' '.join(
+            f'p{n}:issueOrPullRequest(number:{n}){{__typename ... on PullRequest{{{PR_FIELDS}}}}}'
+            for n in nums[k:k + 10]
+        )
+        q = f'query{{repository(owner:"{OWNER}",name:"{NAME}"){{{body}}}}}'
+        data = gh_graphql(q)
         for v in (data.get('repository') or {}).values():
-            if v:
+            if isinstance(v, dict) and v.get('__typename') == 'PullRequest':
                 prs[v['number']] = v
 
     runs = {}
@@ -99,11 +154,11 @@ def main(argv=None):
         f.write('h opened merged\n')
         for h in range(49):
             f.write(f'{h} {sum(v <= h for v in opened)} {sum(v <= h for v in merged)}\n')
-    per_hour = collections.Counter(int(hours(c['created_at'])) for c in comments)
+    per_hour = collections.Counter(math.floor(hours(c['created_at'])) for c in comments)
     lean = collections.defaultdict(float)
     for r in runs.values():
         if r['name'] == 'Lean Action CI' and run_pr(r) and r['run_started_at']:
-            lean[int(hours(r['run_started_at']))] += max(
+            lean[math.floor(hours(r['run_started_at']))] += max(
                 0, (ts(r['updated_at']) - ts(r['run_started_at'])).total_seconds() / 3600)
     with open(out / 'hourly.dat', 'w') as f:
         f.write('h comments leanhr\n')
