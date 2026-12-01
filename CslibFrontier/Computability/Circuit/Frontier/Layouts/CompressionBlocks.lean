@@ -255,7 +255,7 @@ theorem quotient_loopless : c.quotient.Loopless :=
   fun e => e.property
 
 /-- The cut of a union of whole blocks consists of the edges of the cut of the quotient. -/
-private theorem edgeCut_preimage (T : Set c.blocks) :
+theorem edgeCut_preimage (T : Set c.blocks) :
     G.edgeCut (c.blockOf ⁻¹' T) = Subtype.val '' c.quotient.edgeCut T := by
   ext e
   simp only [mem_edgeCut, mem_preimage, mem_image, Subtype.exists, exists_and_right,

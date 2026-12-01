@@ -132,33 +132,10 @@ private theorem block_edgeCut_sdiff (hM_ne : D.M.Nonempty) (B : D.Q.blocks) (f :
   have := Fintype.ofFinite (Edge c)
   have hspec := Multigraph.outerLow_outerHigh_spec (D.h3 hM_ne) D.score hf
   refine ⟨fun h => hspec.1 (Subtype.ext h), ?_⟩
-  have hpre : D.Q.blockOf ⁻¹' ({B} : Set D.Q.blocks) = {v | v ∈ B.val} := by
-    ext v; simp [D.Q.mem_iff_blockOf_eq]
-  have hcut : (graph c).edgeCut {v | v ∈ B.val} =
-      Subtype.val '' D.Q.quotient.incidenceSet B := by
-    rw [← hpre, ← Multigraph.edgeCut_singleton _ D.Q.quotient_loopless]
-    ext g
-    simp only [Multigraph.mem_edgeCut, mem_preimage, mem_singleton_iff, mem_image,
-      Subtype.exists, exists_and_right, exists_eq_right, Multigraph.CompressionBlocks.quotient_src,
-      Multigraph.CompressionBlocks.quotient_tgt]
-    exact ⟨fun h => ⟨fun heq => h (by rw [heq]), h⟩, fun ⟨_, h⟩ => h⟩
-  rw [hcut]
-  ext g
-  simp only [mem_sdiff, mem_image, mem_singleton_iff, mem_insert_iff]
-  constructor
-  · rintro ⟨⟨x, hx, rfl⟩, hne⟩
-    have hx' : x ∈ D.Q.quotient.incidenceSet B \ {f} := ⟨hx, fun h => hne (congrArg Subtype.val h)⟩
-    rw [hspec.2.1] at hx'
-    rcases hx' with rfl | rfl
-    · exact Or.inl rfl
-    · exact Or.inr rfl
-  · rintro (rfl | rfl)
-    · have hm : D.Q.quotient.outerLow D.score B f ∈ D.Q.quotient.incidenceSet B \ {f} := by
-        rw [hspec.2.1]; simp
-      exact ⟨⟨_, hm.1, rfl⟩, fun h => hm.2 (Subtype.ext h)⟩
-    · have hm : D.Q.quotient.outerHigh D.score B f ∈ D.Q.quotient.incidenceSet B \ {f} := by
-        rw [hspec.2.1]; simp
-      exact ⟨⟨_, hm.1, rfl⟩, fun h => hm.2 (Subtype.ext h)⟩
+  rw [← D.Q.preimage_blockOf_singleton B, D.Q.edgeCut_preimage,
+    Multigraph.edgeCut_singleton _ D.Q.quotient_loopless,
+    ← Set.image_singleton (f := Subtype.val) (a := f),
+    ← Set.image_sdiff Subtype.val_injective, hspec.2.1, Set.image_insert_eq, Set.image_singleton]
 
 private theorem edgeCut_src_inter_tgt (e : D.eqPairs) :
     (graph c).edgeCut {v | v ∈ (D.Q.quotient.src e.val).val} ∩
