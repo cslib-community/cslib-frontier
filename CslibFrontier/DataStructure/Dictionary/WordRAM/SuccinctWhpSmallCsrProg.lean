@@ -91,36 +91,10 @@ private theorem runClient_state_readPackedGen (base offset k w idx : ℕ) (s : M
     ((Memory.spec 0).runClient s (readPackedGenProg (((base, offset), (k, w)), idx))).2.1 = s :=
   rfl
 
-/-- Reading a packed array after writing `val < 2 ^ k` at `idx` gives the represented array
-updated at `idx`. -/
-private theorem readPacked_writePacked_update {base k w idx val i : ℕ} {f : ℕ → ℕ}
-    {mem : ℕ → ℕ} (hw : 0 < w) (hval : val < 2 ^ k) (hf : readPacked base k w mem i = f i) :
-    readPacked base k w (writePacked base k w mem idx val) i = Function.update f idx val i := by
-  rcases eq_or_ne i idx with rfl | hne
-  · rw [readPacked_writePacked_self _ _ _ _ _ hval, Function.update_self]
-  · rw [readPacked_writePacked_of_ne hw _ hne, Function.update_of_ne hne, hf]
-
-/-- A packed read of an entry known to be `val` is a cost-bounded step of cost `2` that leaves
-the state unchanged. -/
-private theorem CostBoundedStep.readPackedGen {N w F base off k idx val : ℕ} {s : Memory.State}
-    (hw : 0 < w) (hidx : idx < N) (hbnd : base + off + packedWords N k w ≤ F)
-    (hval : readPacked (base + off) k w s.mem idx = val) :
-    CostBoundedStep w F s (readPackedGenProg (((base, off), (k, w)), idx)) s val 2 :=
-  ⟨clientState_readPackedGen _ s, (clientResult_readPackedGen _ _ _ _ _ s).trans hval,
-    (memoryCost_readPackedGen _ s).le, validProg_readPacked hw hidx hbnd⟩
-
 /-- A value read from a `k`-bit packed array is below `2 ^ k`. -/
 private theorem lt_two_pow_of_readPacked_eq {base k w idx val : ℕ} {mem : ℕ → ℕ}
     (h : readPacked base k w mem idx = val) : val < 2 ^ k :=
   h ▸ readPacked_lt _ _ _ _ _
-
-/-- A packed write is a cost-bounded step of cost `4`. -/
-private theorem CostBoundedStep.writePackedGen {N w F base off k idx v : ℕ} {s : Memory.State}
-    (hw : 0 < w) (hk : k ≤ w) (hidx : idx < N) (hbnd : base + off + packedWords N k w ≤ F) :
-    CostBoundedStep w F s (writePackedGenProg ((((base, off), (k, w)), idx), v))
-      { mem := writePacked (base + off) k w s.mem idx v, frontier := s.frontier } () 4 :=
-  ⟨clientState_writePackedGen _ _ _ _ _ _ s, rfl, (memoryCost_writePackedGen _ s).le,
-    validProg_writePacked hw hk hidx hbnd⟩
 
 /-- A valid run is a cost-bounded step at its own cost, for specs that state no cost bound. -/
 private theorem CostBoundedStep.of_validProg {α : Type} {w F : ℕ} {s : Memory.State}

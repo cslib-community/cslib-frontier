@@ -7,10 +7,10 @@ Authors: Ryan Anderson
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedSwapAuxCode
+public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCase5aCode
 -- `import all`: runs the private `pairFilterCode` (the filter of the pair records) on its own
 import all CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedOpsCode
-public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedSwapAuxCode
+public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCase5aCode
 
 /-!
 # Tests for the Word-RAM code of the packed state of the `4n - 9d` refuter
@@ -52,12 +52,12 @@ compute the constant of `pFindAffineRep` from `exec_evalAuxCode` through `pEvalu
 the representation of `findAffineRep` off `findAffineRepCode` and apply `exec_rowLitCode` on the
 image. The step programs (`pDeleteEqnCode`, `deleteConstraintCode`, `deleteDeadGateCode`,
 `moveAffineStepCode`, `pUnitDeleteCode`, `pairCreationCode`, `degeneratePairCode`,
-`pairInSystemCode`, `partnersShareChildCode`, `swapAuxInCode`) are run on the image for every
-equation name, child code, gate name and parameter and compared with `pDeleteEqn`,
+`pairInSystemCode`, `partnersShareChildCode`, `swapAuxInCode`, `andOnPairCode`) are run on the image
+for every equation name, child code, gate name and parameter and compared with `pDeleteEqn`,
 `pDeleteConstraint` and `pApplyStep`; module clients perform `.deleteConstantGate J`,
-`.deleteShortEqn e`, `.moveAffine J` and `.deleteUnitParam x e` from `Rep` (two steps also chained
-through `CodeOK`), `.pairCreation G`, `.degeneratePair p` and `.pairInSystem p` from `CodeOK`, and
-Cases 2, 3 and 4 and `.swapAuxIn G` from `Rep`. Module client `example`s apply
+`.deleteShortEqn e`, `.moveAffine J`, `.deleteUnitParam x e` and `.andOnPair G p` from `Rep` (two
+steps also chained through `CodeOK`), `.pairCreation G`, `.degeneratePair p` and `.pairInSystem p`
+from `CodeOK`, and Cases 2, 3 and 4 and `.swapAuxIn G` from `Rep`. Module client `example`s apply
 `exec_substPass`, the execution theorems of the word primitives, `exec_gatePass`, the word lemmas of
 `Stored`, the execution theorems of the state operations at any layout (`exec_dropTrivialEqnCode`,
 `exec_dropEqnCode`, `exec_deleteGateCode`, `exec_deleteEqnCode`, `exec_addPairCode`,
@@ -914,6 +914,78 @@ def okPSC (P : PackedState) (p : ℕ) : Bool :=
         rowPhi ⟨t, 5, 4⟩ pr.fst false pr.sndBias != rowPhi ⟨t, 5, 4⟩ pr.fst true pr.sndBias)].all id
   | none => false
 
+/-- Run `andOnPairCode` for the gate `G` and the parameter `p` on the image of `P` and check the
+image of `pApplyStep 4 3 P (.andOnPair G p)`, the instruction count, the registers `Reg.base`,
+`Reg.argN`, `Reg.numE`, `Reg.numIn`, and every cell below `b = 10` or from `Z + 11 = 51` on. -/
+def okAOP (P : PackedState) (G p : ℕ) : Bool :=
+  okRun andOnPairCode 50 (opRegs p 0 0 0 G 0) P (andOnPairTime 4 3 2 P.pairs.length)
+    (pApplyStep 4 3 P (.andOnPair G p)) (!layoutRegs.contains ·) fun c => 10 ≤ c && c < 51
+
+/-- Which branch of `pAndOnPair` the step `.andOnPair G p` takes: `0` no pair of `p`, `4` no child
+of its partner, `1` no pair of `w`, `2` the value of `rowFixArg` equal to the bias of `w`, `3`
+otherwise. -/
+def aopBranch (P : PackedState) (G p : ℕ) : ℕ :=
+  match pFindPair 4 p P with
+  | some pr =>
+    match pGetChildren 4 3 (pr.partner p) P with
+    | _ :: _ =>
+      let row := P.gateRows.getD G ⟨0, 0, 0⟩
+      let w := rowOtherArg row p
+      match pFindPair 4 w P with
+      | none => 1
+      | some q => if (rowFixArg row w).1 = q.bias w then 2 else 3
+    | [] => 4
+  | none => 0
+
+/-- In the second write sequence of `pAndOnPair` (branch `3` of `aopBranch`): whether the first
+child `Hr` of the partner of `p` is the reader, whether the partner of `w` has no child, and whether
+`G` has a reader. -/
+def aopSecond (P : PackedState) (G p : ℕ) : Option (Bool × Bool × Bool) :=
+  match pFindPair 4 p P with
+  | some pr =>
+    match pGetChildren 4 3 (pr.partner p) P with
+    | Hr :: _ =>
+      let row := P.gateRows.getD G ⟨0, 0, 0⟩
+      let w := rowOtherArg row p
+      match pFindPair 4 w P with
+      | some q => if (rowFixArg row w).1 = q.bias w then none else
+          some (decide (Hr = .inl ((pFindReader 4 G P).getD 0)),
+            (pGetChildren 4 3 (q.partner w) P).isEmpty, (pFindReader 4 G P).isSome)
+      | none => none
+    | [] => none
+  | none => none
+
+/-- The values of `aopSecond` over the Case 5a sweep. -/
+def aopSecondAll (Ps : List PackedState) : List (Bool × Bool × Bool) :=
+  Ps.flatMap fun P => (List.range 4).flatMap fun G =>
+    (List.range 4).filterMap fun p => aopSecond P G p
+
+/-- The states of the Case 5a sweep. In the last one the pairs are `1`, `3` and `0`, `2` (all
+biases `0`), gate `1` reads `0` and `1`, the name `3` has children and the name `2` has none. -/
+def aopStates : List PackedState :=
+  [{ P₆ with gates := 0b1111 }, { P₂ with params := 0b1111, gates := 0b1111 },
+    { P₀ with gates := 0b1000 }, { P₆ with gates := 0b0101 },
+    { P₆ with gates := 0, eqnRows := [0, 0, 0] },
+    { P₆ with gates := 0b1110, eqnRows := [0b100011, 0b101000, 0], pairs := [(2, 6), (0, 4)] }]
+
+-- Case 5a for every gate name and parameter on six states
+#guard aopStates.all fun P => (List.range 4).all fun G => (List.range 4).all fun p => okAOP P G p
+-- every branch of `pAndOnPair` occurs in the sweep
+#guard [0, 1, 2, 3, 4].all fun k => aopStates.any fun P => (List.range 4).any fun G =>
+  (List.range 4).any fun p => aopBranch P G p == k
+-- in the second write sequence: the reader is the first child `Hr` (the second child is selected)
+#guard (aopSecondAll aopStates).any fun v => v.1
+-- the reader is not `Hr`
+#guard (aopSecondAll aopStates).any fun v => !v.1
+-- both at once: the reader is `Hr` and the partner of `w` has a child, which is then selected
+#guard (aopSecondAll aopStates).any fun v => v.1 && !v.2.1
+-- the partner of `w` with a child, and without one (the selected second child is then `Hr`)
+#guard (aopSecondAll aopStates).any fun v => !v.2.1
+#guard (aopSecondAll aopStates).any fun v => v.2.1
+-- `G` with and without a reader
+#guard (aopSecondAll aopStates).any fun v => v.2.2
+#guard (aopSecondAll aopStates).any fun v => !v.2.2
+
 /-- Run `swapAuxInCode` for the gate `G` on the image of `P` and check the image of
 `pApplyStep 4 3 P (.swapAuxIn G)`, the instruction count, the registers `Reg.base`, `Reg.argN`,
 `Reg.numE`, `Reg.numIn`, and every cell below `b = 10` or from the end `48` of the scratch window
@@ -1233,6 +1305,21 @@ example {w b N J : ℕ} {r : GateRow} (x : Data 32) (hb : x.regs Reg.base = b)
     ∃ y, ExecWithin w rowLitCode x y 25 ∧ (y.regs Reg.argB, y.regs Reg.argC) = rowLit r := by
   obtain ⟨y, hy, -, h₁, h₂, -⟩ := exec_rowLitCode_row x hb hJ hJN h4 hw haddr hrowAt hrow
   exact ⟨y, hy, by rw [h₁, h₂]⟩
+
+/-- Module client: the step `.andOnPair G p` (Case 5a) of a valid represented state on the memory
+image. -/
+example {n w b N E G p : ℕ} {f : _} {S : Cslib.Circuits.Boolean.AffineDisperser4n.State n}
+    {P : PackedState} (x : Data 32) (hR : Rep N E P S) (hS : S.Valid f)
+    (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
+    (hn : x.regs Reg.numIn = n) (hv : x.regs Reg.passVar = p) (hq : x.regs Reg.argQ = G)
+    (hp : p < N) (hG : G < N) (h4 : 4 ≤ w) (hw : N + 2 ≤ w) (h8 : Fits w (8 * N + 1))
+    (haddr : Fits w (Layout.top ⟨b, N, E, n⟩ + 11)) (hI : Stored ⟨b, N, E, n⟩ P x.mem) :
+    ∃ y, ExecWithin w andOnPairCode x y (andOnPairTime N E n P.pairs.length) ∧
+      Stored ⟨b, N, E, n⟩ (pApplyStep N E P (.andOnPair G p)) y.mem := by
+  obtain ⟨y, hy, hI', -⟩ :=
+    exec_andOnPairCode (L := ⟨b, N, E, n⟩) x hb hN hE hn hv hq hp hG h4 hw h8 haddr hI
+      (hR.codeOK hS) (hR.length_pairs_le hS)
+  exact ⟨y, hy, hI'⟩
 
 end RepClient
 

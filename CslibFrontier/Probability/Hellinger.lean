@@ -14,6 +14,7 @@ public import CslibFrontier.Probability.Product
 public import CslibFrontier.Probability.StatisticalDistance
 public import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
@@ -73,16 +74,11 @@ open scoped BigOperators Cslib.Probability.PMF ENNReal
 
 variable {α β ι : Type*}
 
-private lemma sqrt_mul_le_add_div_two {u v : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v) :
-    Real.sqrt (u * v) ≤ (u + v) / 2 := by
-  rw [Real.sqrt_mul hu]
-  nlinarith [sq_nonneg (Real.sqrt u - Real.sqrt v), Real.mul_self_sqrt hu, Real.mul_self_sqrt hv]
-
 /-- Summability of the pointwise geometric mean `√((p a).toReal * (q a).toReal)`. -/
 theorem summable_sqrt_toReal_mul (p q : PMF α) :
     Summable (fun a => Real.sqrt ((p a).toReal * (q a).toReal)) :=
   Summable.of_nonneg_of_le (fun _ => Real.sqrt_nonneg _)
-    (fun _ => sqrt_mul_le_add_div_two ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
+    (fun _ => Real.sqrt_mul_le_add_div_two ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
     (((summable_toReal p).add (summable_toReal q)).div_const 2)
 
 private lemma summable_sqrt_toReal_sub_sq (p q : PMF α) :
@@ -158,7 +154,7 @@ theorem bhattacharyya_le_one (p q : PMF α) : bhattacharyya p q ≤ 1 := by
   have hsum : Summable (fun a => ((p a).toReal + (q a).toReal) / 2) :=
     ((summable_toReal p).add (summable_toReal q)).div_const 2
   have hle : bhattacharyya p q ≤ ∑' a, ((p a).toReal + (q a).toReal) / 2 :=
-    Summable.tsum_le_tsum (fun _ => sqrt_mul_le_add_div_two ENNReal.toReal_nonneg
+    Summable.tsum_le_tsum (fun _ => Real.sqrt_mul_le_add_div_two ENNReal.toReal_nonneg
       ENNReal.toReal_nonneg) (summable_sqrt_toReal_mul p q) hsum
   have hrhs : ∑' a, ((p a).toReal + (q a).toReal) / 2 = 1 := by
     rw [tsum_div_const, Summable.tsum_add (summable_toReal p) (summable_toReal q),
