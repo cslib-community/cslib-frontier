@@ -406,7 +406,7 @@
     let mcCache = null;
 
     function getCachedMC(d, w, seed, activeStream, qItem, allowCompute) {
-      const key = `${d}|${w}|${seed}|${qItem}|${activeStream.length}|${state.streamText}`;
+      const key = JSON.stringify([d, w, seed, qItem, activeStream]);
       if (mcCache && mcCache.key === key) return mcCache.res;
       if (!allowCompute) return null;
       const res = sampleErrorRate(d, w, activeStream, qItem, 200, seed + 100);
