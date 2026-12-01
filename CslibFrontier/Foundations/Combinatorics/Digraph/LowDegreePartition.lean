@@ -12,10 +12,6 @@ public import CslibFrontier.Foundations.Combinatorics.Digraph.Layered
 public import CslibFrontier.Foundations.Relation.Acyclic
 public import Mathlib.Combinatorics.Digraph.Basic
 public import Mathlib.Data.Fintype.Basic
-public import Mathlib.Data.Fintype.Fin
-public import Mathlib.Data.Fintype.Prod
-public import Mathlib.Data.Fintype.Sigma
-public import Mathlib.Data.Fintype.Sum
 public import Mathlib.Data.Rat.Defs
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -23,6 +19,10 @@ import Mathlib.Algebra.Order.Field.Rat
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Finset.Sort
 import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Data.Fintype.Fin
+import Mathlib.Data.Fintype.Prod
+import Mathlib.Data.Fintype.Sigma
+import Mathlib.Data.Fintype.Sum
 import Mathlib.Logic.Relation
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -32,9 +32,8 @@ import Mathlib.Tactic.Ring
 /-!
 # Low-Degree Layered DAG Partitioning via Edge-Subdivision Cables
 
-This module formalizes the **combinatorial clauses** of Shalunov's low-degree DAG partition lemma
-([Shalunov2026], §3, Lemma 15, and its `d' = 2` specialization in §1, Lemma 5), together with the
-motivating naive consecutive-interval partition from §1.
+This module formalizes Shalunov's low-degree DAG partition lemma ([Shalunov2026], §1, Lemma 5,
+and the combinatorial clauses (1)–(3) of §3, Lemma 15).
 
 Given a finite acyclic digraph `G` (`Relation.Acyclic G.Adj`) on `s = Fintype.card V` vertices of
 maximum in-degree at most `d > 0`, target quotient in-degree `d' ≤ d + 1`, and block size `b` with
@@ -46,54 +45,53 @@ edges into `d' - 1` parallel cable chains of bandwidth `b` yields a multi-step e
 * every block has cardinality at most `b`;
 * every vertex of the quotient digraph `G' / P` has in-degree at most `d'`;
 * `G' / P` is a strictly layered `Cslib.LayeredDigraph` with layers strictly below
-  `cableNumLayers s d d' b = ⌈s / b₀⌉`.
+  `Digraph.cableNumLayers s d d' b = ⌈s / b₀⌉`.
 
 ## Scope and provenance
 
-Relative to the statement of [Shalunov2026], §3, Lemma 15, this purely combinatorial module has
-two explicit boundaries:
+Relative to [Shalunov2026], §1 Lemma 5 and §3 Lemma 15, this purely combinatorial digraph module
+has two explicit model conventions:
 
 1. **Integer-rounded layer count.** The main theorems state the exact rounded layer count
-   `cableNumLayers s d d' b = ⌈s / ⌊(d' - 1) * b / d⌋⌉` produced by the §3.1 construction rather
-   than the unrounded `(d / (d' - 1)) * (s / b)` written in the paper's statement.
-   `Cslib.Digraph.cableNumLayers_bounds` proves the unconditional bound
-   `cableNumLayers s d d' b ≤ 2 * d * s / ((d' - 1) * b) + 1` as well as exact equality
-   `(d / (d' - 1)) * (s / b)` when `d ∣ (d' - 1) * b` and `b₀ ∣ s`.
-2. **No logspace computability clause.** Lemma 15's fourth clause—that `G'` and `P` can be
-   computed in `O(log s)` space from a topologically sorted input—is outside this graph-theoretic
-   module and left open.
+   `Digraph.cableNumLayers s d d' b = ⌈s / ⌊(d' - 1) * b / d⌋⌉` produced by the §3.1 construction
+   rather than the unrounded `(d / (d' - 1)) * (s / b)` written in the paper's statement.
+   `Digraph.cableNumLayers_le`, `Digraph.cableNumLayers_sub_one_lt`, and
+   `Digraph.cableNumLayers_eq` bridge this exact count to `(d / (d' - 1)) * (s / b)`.
+2. **Purely combinatorial scope.** Lemma 5 in §1 is purely combinatorial and is formalized in full
+   by `Digraph.exists_lowDegree_dag_partition_two`. For Lemma 15 in §3,
+   `Digraph.exists_lowDegree_dag_partition` formalizes the three combinatorial partition clauses
+   and makes no `O(log s)`-space computability claim (deliberate combinatorial boundary of this
+   graph-theoretic module).
 
 Shalunov's separate companion Lean repository
-(`Yakov-Shalunov/space-complexity-circuiteval-formalization`) likewise formalizes only the
+(`Yakov-Shalunov/space-complexity-circuiteval-formalization`) likewise formalizes the
 combinatorial clauses with the rounded layer count `⌈s / b₀⌉`, using a custom predecessor-finset
 DAG representation assumed topologically sorted and direct subdivision maps. The development here
 is an independent formalization built on Mathlib's `Digraph`, `Cslib.LayeredDigraph`,
-`Digraph.inNeighbors`/`Digraph.inDegree`, and `Relation.Acyclic`, proving `exists_topologicalOrder`
-and showing that `multiSubDigraph` realizes the inductive single-edge subdivision predicate
-`IsSubdivision`.
+`Digraph.inNeighbors`/`Digraph.inDegree`, and `Relation.Acyclic`, proving topological ordering
+and showing that the explicit multi-step cable subdivision realizes the inductive single-edge
+subdivision predicate `Digraph.IsSubdivision`.
 
 ## Main definitions
 
-* `Cslib.Digraph.quotientDigraph`: quotient digraph `G / P` with self-loops removed.
-* `Cslib.Digraph.IsSingleSubdivision`, `Cslib.Digraph.IsSubdivision`,
-  `Cslib.Digraph.MultiSubVertex`, `Cslib.Digraph.multiSubDigraph`, `Cslib.Digraph.multiSubEmbed`:
-  single-step and multi-step edge subdivisions preserving original vertex labels via `ι : V ↪ V'`.
-* `Cslib.Digraph.cableSubdivision`, `Cslib.Digraph.cablePartition`,
-  `Cslib.Digraph.cableLayeredDigraph`: cable subdivision and strictly layered quotient.
-* `Cslib.Digraph.naiveBlockPartition`: consecutive-interval partition of a topologically sorted DAG.
+* `Digraph.quotientDigraph`: quotient digraph `G / P` with parallel edges collapsed and self-loops
+  removed.
+* `Digraph.IsSingleSubdivision`, `Digraph.IsSubdivision`: single-step and inductive multi-step
+  edge subdivisions preserving original vertex labels via `ι : V ↪ V'`.
+* `Digraph.initBlockSize`, `Digraph.cableNumLayers`: initial block size `b₀ = ⌊(d' - 1) * b / d⌋`
+  and rounded layer count `⌈s / b₀⌉`.
 
 ## Main results
 
-* `Cslib.Digraph.exists_topologicalOrder`: every finite acyclic digraph admits a topological order.
-* `Cslib.Digraph.isSubdivision_multiSubDigraph`: `multiSubDigraph` is an inductive edge subdivision.
-* `Cslib.Digraph.cableNumLayers_bounds`: general upper bound and divisibility-case exact formula
-  for `cableNumLayers`.
-* `Cslib.Digraph.exists_lowDegree_dag_partition`: combinatorial clauses of [Shalunov2026], §3,
+* `Digraph.IsSubdivision.trans`, `Digraph.IsSubdivision.transGen_lift`: transitivity and directed
+  path lifting for edge subdivisions.
+* `Digraph.cableNumLayers_le`, `Digraph.cableNumLayers_sub_one_lt`, `Digraph.cableNumLayers_eq`:
+  unconditional upper bound and divisibility-case bounds relating `cableNumLayers` to
+  `(d / (d' - 1)) * (s / b)`.
+* `Digraph.exists_lowDegree_dag_partition`: combinatorial clauses (1)–(3) of [Shalunov2026], §3,
   Lemma 15 with rounded layer count `⌈s / ⌊(d' - 1) * b / d⌋⌉`.
-* `Cslib.Digraph.exists_lowDegree_dag_partition_two`: `d' = 2` specialization corresponding to the
-  combinatorial clauses of [Shalunov2026], §1, Lemma 5, with directed path-length bound.
-* `Cslib.Digraph.naiveQuotient_dag_and_inDegree_le`: topological ordering and `d * b` in-degree
-  bound for the naive interval quotient from [Shalunov2026], §1.
+* `Digraph.exists_lowDegree_dag_partition_two`: `d' = 2` specialization formalizing
+  [Shalunov2026], §1, Lemma 5 with directed path-length bound.
 
 ## References
 
@@ -103,7 +101,7 @@ and showing that `multiSubDigraph` realizes the inductive single-edge subdivisio
 
 public section
 
-namespace Cslib.Digraph
+namespace Digraph
 
 universe u
 
@@ -121,7 +119,7 @@ instance instDecidableRelQuotientDigraph {V Q : Type*} [Fintype V] [DecidableEq 
   fun _ _ ↦ inferInstanceAs (Decidable (_ ∧ ∃ _ _, _))
 
 /-- Every finite acyclic digraph admits a topological ordering `V ≃ Fin (Fintype.card V)`. -/
-theorem exists_topologicalOrder {V : Type*} [Fintype V] {G : Digraph V}
+private theorem exists_topologicalOrder {V : Type*} [Fintype V] {G : Digraph V}
     (hDAG : Relation.Acyclic G.Adj) :
     ∃ e : V ≃ Fin (Fintype.card V), ∀ u v, G.Adj u v → e u < e v := by
   classical
@@ -255,14 +253,14 @@ private theorem isSingleSubdivision_subdivideOne {V : Type u} (G : Digraph V) {u
 /-! ### Explicit Edge-Subdivision Graph and Proof of `IsSubdivision` -/
 
 /-- Vertex type obtained by replacing each edge `e = (u, v)` of `G` with a directed chain of
-`len u v` fresh internal vertices (labeled `1, ..., len u v` in reverse order toward `v`). -/
-inductive MultiSubVertex {V : Type u} (G : Digraph V) (len : V → V → ℕ) : Type u
+`len u v` fresh internal vertices (labeled `len u v, ..., 1` from `u` toward `v`). -/
+private inductive MultiSubVertex {V : Type u} (G : Digraph V) (len : V → V → ℕ) : Type u
   | orig (v : V)
   | sub (u v : V) (h : G.Adj u v) (k : ℕ) (hk1 : 1 ≤ k) (hk2 : k ≤ len u v)
 
 /-- Equivalence between `MultiSubVertex G len` and the disjoint union of original vertices and
 subdivision positions along arcs of `G`. -/
-@[expose] def multiSubVertexEquiv {V : Type u} (G : Digraph V) (len : V → V → ℕ) :
+private def multiSubVertexEquiv {V : Type u} (G : Digraph V) (len : V → V → ℕ) :
     MultiSubVertex G len ≃ V ⊕ Σ e : {p : V × V // G.Adj p.1 p.2}, Fin (len e.val.1 e.val.2) where
   toFun
     | .orig v => .inl v
@@ -283,17 +281,17 @@ subdivision positions along arcs of `G`. -/
     · rfl
     · simp
 
-instance instDecidableEqMultiSubVertex {V : Type u} [DecidableEq V]
+private instance instDecidableEqMultiSubVertex {V : Type u} [DecidableEq V]
     (G : Digraph V) (len : V → V → ℕ) : DecidableEq (MultiSubVertex G len) :=
   (multiSubVertexEquiv G len).decidableEq
 
-instance instFintypeMultiSubVertex {V : Type u} [Fintype V]
+private instance instFintypeMultiSubVertex {V : Type u} [Fintype V]
     (G : Digraph V) [DecidableRel G.Adj] (len : V → V → ℕ) :
     Fintype (MultiSubVertex G len) :=
   Fintype.ofEquiv _ (multiSubVertexEquiv G len).symm
 
 /-- The digraph obtained by subdividing each edge `(u, v)` of `G` exactly `len u v` times. -/
-@[expose] def multiSubDigraph {V : Type u} (G : Digraph V) (len : V → V → ℕ) :
+private def multiSubDigraph {V : Type u} (G : Digraph V) (len : V → V → ℕ) :
     Digraph (MultiSubVertex G len) where
   Adj a b :=
     match a, b with
@@ -302,7 +300,7 @@ instance instFintypeMultiSubVertex {V : Type u} [Fintype V]
     | .sub u v _ k _ _, .sub u' v' _ k' _ _ => u = u' ∧ v = v' ∧ k = k' + 1
     | .sub _ v _ k _ _, .orig v' => v = v' ∧ k = 1
 
-instance instDecidableRelMultiSubDigraph {V : Type u} [DecidableEq V]
+private instance instDecidableRelMultiSubDigraph {V : Type u} [DecidableEq V]
     (G : Digraph V) [DecidableRel G.Adj] (len : V → V → ℕ) :
     DecidableRel (multiSubDigraph G len).Adj
   | .orig u, .orig v => inferInstanceAs (Decidable (G.Adj u v ∧ len u v = 0))
@@ -312,49 +310,39 @@ instance instDecidableRelMultiSubDigraph {V : Type u} [DecidableEq V]
   | .sub _ v _ k _ _, .orig v' => inferInstanceAs (Decidable (v = v' ∧ k = 1))
 
 /-- Embedding of original vertices into `MultiSubVertex G len`. -/
-@[expose] def multiSubEmbed {V : Type u} (G : Digraph V) (len : V → V → ℕ) :
+private def multiSubEmbed {V : Type u} (G : Digraph V) (len : V → V → ℕ) :
     V ↪ MultiSubVertex G len :=
   ⟨MultiSubVertex.orig, fun _ _ h ↦ by cases h; rfl⟩
 
 /-- Incrementing `len u₀ v₀` by `1` on an edge `(u₀, v₀)` corresponds to one single-edge
-subdivision step (subdividing the last edge entering `orig v₀`). -/
+subdivision step (subdividing the first edge leaving `orig u₀`, inserting the new vertex at
+index `len u₀ v₀ + 1` so all existing subdivision indices stay unchanged). -/
 private theorem isSubdivision_multiSub_step {V : Type u} [DecidableEq V]
     (G : Digraph V) (len : V → V → ℕ) (u₀ v₀ : V) (h₀ : G.Adj u₀ v₀)
     (hsub : IsSubdivision G (multiSubDigraph G len) (multiSubEmbed G len)) :
     let len' : V → V → ℕ := fun u v ↦ if u = u₀ ∧ v = v₀ then len u v + 1 else len u v
     IsSubdivision G (multiSubDigraph G len') (multiSubEmbed G len') := by
   intro len'
-  let src : MultiSubVertex G len :=
-    if hlen : 0 < len u₀ v₀ then .sub u₀ v₀ h₀ 1 (by omega) hlen else .orig u₀
-  have hsrc_adj : (multiSubDigraph G len).Adj src (.orig v₀) := by
-    dsimp only [src]
+  let dst : MultiSubVertex G len :=
+    if hlen : 0 < len u₀ v₀ then .sub u₀ v₀ h₀ (len u₀ v₀) hlen le_rfl else .orig v₀
+  have hdst_adj : (multiSubDigraph G len).Adj (.orig u₀) dst := by
+    dsimp only [dst]
     split_ifs with hlen
     · exact ⟨rfl, rfl⟩
     · exact ⟨h₀, by omega⟩
-  have h1 : IsSubdivision G (subdivideOneDigraph (multiSubDigraph G len) src (.orig v₀))
+  have h1 : IsSubdivision G (subdivideOneDigraph (multiSubDigraph G len) (.orig u₀) dst)
       ((multiSubEmbed G len).trans ⟨Option.some, Option.some_injective _⟩) :=
-    IsSubdivision.step hsub (isSingleSubdivision_subdivideOne _ hsrc_adj)
+    IsSubdivision.step hsub (isSingleSubdivision_subdivideOne _ hdst_adj)
+  have hlen_le : ∀ u v, len u v ≤ len' u v := fun u v ↦ by dsimp only [len']; split_ifs <;> omega
   have hlen'_eq : len' u₀ v₀ = len u₀ v₀ + 1 := by simp [len']
-  have hlen'_ne : ∀ u v, ¬(u = u₀ ∧ v = v₀) → len' u v = len u v := fun u v h ↦ by
-    simp [len', h]
   let toFun : Option (MultiSubVertex G len) → MultiSubVertex G len'
-    | none => .sub u₀ v₀ h₀ 1 (le_refl 1) (by rw [hlen'_eq]; omega)
+    | none => .sub u₀ v₀ h₀ (len u₀ v₀ + 1) (by omega) (by rw [hlen'_eq])
     | some (.orig v) => .orig v
-    | some (.sub u v h k hk1 hk2) =>
-      if huv : u = u₀ ∧ v = v₀ then
-        .sub u v h (k + 1) (by omega)
-          (by rw [show len' u v = len u v + 1 by simp [len', huv]]; omega)
-      else
-        .sub u v h k hk1 (by rw [hlen'_ne u v huv]; exact hk2)
+    | some (.sub u v h k hk1 hk2) => .sub u v h k hk1 (hk2.trans (hlen_le u v))
   let invFun : MultiSubVertex G len' → Option (MultiSubVertex G len)
     | .orig v => some (.orig v)
     | .sub u v h k hk1 hk2 =>
-      if huv : u = u₀ ∧ v = v₀ then
-        if hk : k = 1 then none
-        else some (.sub u v h (k - 1) (by omega)
-          (by rw [show len' u v = len u v + 1 by simp [len', huv]] at hk2; omega))
-      else
-        some (.sub u v h k hk1 (by rw [hlen'_ne u v huv] at hk2; exact hk2))
+      if hk : k ≤ len u v then some (.sub u v h k hk1 hk) else none
   let e : Option (MultiSubVertex G len) ≃ MultiSubVertex G len' :=
     { toFun := toFun
       invFun := invFun
@@ -363,188 +351,124 @@ private theorem isSubdivision_multiSub_step {V : Type u} [DecidableEq V]
         | none => simp [toFun, invFun]
         | some y =>
           cases y with
-          | orig v => rfl
-          | sub u v h k hk1 hk2 =>
-            dsimp only [toFun]
-            split_ifs with huv
-            · rcases huv with ⟨rfl, rfl⟩
-              have hk0 : ¬ k + 1 = 1 := by omega
-              simp only [invFun, and_self, ↓reduceDIte, hk0, Nat.add_sub_cancel]
-            · simp [invFun, huv]
+          | orig _ => rfl
+          | sub u v h k hk1 hk2 => simp [toFun, invFun, hk2]
       right_inv := fun y ↦ by
         cases y with
-        | orig v => rfl
+        | orig _ => rfl
         | sub u v h k hk1 hk2 =>
           dsimp only [invFun]
-          split_ifs with huv hk
-          · rcases huv with ⟨rfl, rfl⟩
-            subst hk
-            rfl
-          · rcases huv with ⟨rfl, rfl⟩
-            simp only [toFun, and_self, ↓reduceDIte]
-            have hk_eq : k - 1 + 1 = k := by omega
-            congr 1
-          · simp only [toFun, huv, ↓reduceDIte] }
+          split_ifs with hk
+          · rfl
+          · have huv : u = u₀ ∧ v = v₀ := by
+              by_contra hne
+              have : len' u v = len u v := by simp [len', hne]
+              omega
+            rcases huv with ⟨rfl, rfl⟩
+            have hkeq : k = len u v + 1 := by rw [hlen'_eq] at hk2; omega
+            subst hkeq
+            rfl }
   have hcomp : ((multiSubEmbed G len).trans ⟨Option.some, Option.some_injective _⟩).trans
       e.toEmbedding = multiSubEmbed G len' := by
-    ext v
-    rfl
+    ext v; rfl
   rw [← hcomp]
   refine IsSubdivision.iso h1 e fun a b ↦ ?_
-  constructor
-  · intro hab
-    rcases hab with ⟨x, y, rfl, rfl, hxy, hne⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · cases x with
+  cases a with
+  | none =>
+    cases b with
+    | none => simp [subdivideOneDigraph, e, toFun, multiSubDigraph]
+    | some y =>
+      have hlhs : (subdivideOneDigraph (multiSubDigraph G len) (.orig u₀) dst).Adj none (some y) ↔
+          y = dst := by
+        simp [subdivideOneDigraph]
+      rw [hlhs]
+      dsimp only [e, Equiv.coe_fn_mk, toFun]
+      cases y with
+      | orig v =>
+        simp only [multiSubDigraph]
+        by_cases hlen : 0 < len u₀ v₀
+        · simp [dst, hlen]; omega
+        · simp only [dst, hlen, ↓reduceDIte, MultiSubVertex.orig.injEq]
+          exact ⟨fun h ↦ ⟨h.symm, by omega⟩, fun ⟨h, _⟩ ↦ h.symm⟩
+      | sub u v h k hk1 hk2 =>
+        simp only [multiSubDigraph]
+        by_cases hlen : 0 < len u₀ v₀
+        · simp only [dst, hlen, ↓reduceDIte, MultiSubVertex.sub.injEq]
+          exact ⟨fun ⟨h1, h2, h3⟩ ↦ ⟨h1.symm, h2.symm, by omega⟩,
+            fun ⟨h1, h2, h3⟩ ↦ ⟨h1.symm, h2.symm, by omega⟩⟩
+        · simp only [dst, hlen, ↓reduceDIte, reduceCtorEq]
+          exact ⟨False.elim, fun ⟨h1, h2, h3⟩ ↦ by subst h1; subst h2; omega⟩
+  | some x =>
+    cases b with
+    | none =>
+      have hlhs : (subdivideOneDigraph (multiSubDigraph G len) (.orig u₀) dst).Adj (some x) none ↔
+          x = .orig u₀ := by
+        simp [subdivideOneDigraph]
+      rw [hlhs]
+      dsimp only [e, Equiv.coe_fn_mk, toFun]
+      cases x with
+      | orig u => simp [multiSubDigraph, hlen'_eq]
+      | sub u v h k hk1 hk2 =>
+        simp only [multiSubDigraph, reduceCtorEq]
+        exact ⟨False.elim, fun ⟨h1, h2, h3⟩ ↦ by subst h1; subst h2; omega⟩
+    | some y =>
+      have hlhs :
+          (subdivideOneDigraph (multiSubDigraph G len) (.orig u₀) dst).Adj (some x) (some y) ↔
+            (multiSubDigraph G len).Adj x y ∧ ¬(x = .orig u₀ ∧ y = dst) := by
+        simp [subdivideOneDigraph]
+      rw [hlhs]
+      dsimp only [e, Equiv.coe_fn_mk, toFun]
+      cases x with
       | orig u =>
         cases y with
         | orig v =>
-          rcases hxy with ⟨hadj, hlen0⟩
-          have hne_uv : ¬(u = u₀ ∧ v = v₀) := by
-            intro huv
-            rcases huv with ⟨rfl, rfl⟩
-            apply hne
-            refine ⟨?_, rfl⟩
-            simp [src, hlen0]
-          exact ⟨hadj, by rw [hlen'_ne u v hne_uv]; exact hlen0⟩
+          simp only [multiSubDigraph, MultiSubVertex.orig.injEq, len']
+          constructor
+          · rintro ⟨⟨hadj, h0⟩, hne⟩
+            refine ⟨hadj, ?_⟩
+            split_ifs with huv
+            · rcases huv with ⟨rfl, rfl⟩
+              exact absurd ⟨rfl, by simp [dst, h0]⟩ hne
+            · exact h0
+          · rintro ⟨hadj, h0⟩
+            by_cases huv : u = u₀ ∧ v = v₀
+            · rcases huv with ⟨rfl, rfl⟩
+              simp only [and_self, ↓reduceIte] at h0; omega
+            · simp only [huv, ↓reduceIte] at h0
+              refine ⟨⟨hadj, h0⟩, ?_⟩
+              rintro ⟨rfl, hv⟩
+              by_cases hlen : 0 < len u v₀
+              · simp [dst, hlen] at hv
+              · simp only [dst, hlen, ↓reduceDIte, MultiSubVertex.orig.injEq] at hv
+                exact huv ⟨rfl, hv⟩
         | sub u' v' h' k' hk1' hk2' =>
-          rcases hxy with ⟨rfl, rfl⟩
-          dsimp only [e, Equiv.coe_fn_mk, toFun]
-          split_ifs with huv
-          · exact ⟨rfl, by simp [len', huv]⟩
-          · exact ⟨rfl, (hlen'_ne u v' huv).symm⟩
+          simp only [multiSubDigraph, MultiSubVertex.orig.injEq, len']
+          constructor
+          · rintro ⟨⟨rfl, rfl⟩, hne⟩
+            refine ⟨rfl, ?_⟩
+            split_ifs with huv
+            · rcases huv with ⟨rfl, rfl⟩
+              exact absurd ⟨rfl, by simp [dst, show 0 < len u v' by omega]⟩ hne
+            · rfl
+          · rintro ⟨rfl, hk⟩
+            by_cases huv : u = u₀ ∧ v' = v₀
+            · rcases huv with ⟨rfl, rfl⟩
+              simp only [and_self, ↓reduceIte] at hk; omega
+            · simp only [huv, ↓reduceIte] at hk
+              refine ⟨⟨rfl, hk⟩, ?_⟩
+              rintro ⟨rfl, hsub_eq⟩
+              by_cases hlen : 0 < len u v₀
+              · simp only [dst, hlen, ↓reduceDIte, MultiSubVertex.sub.injEq] at hsub_eq
+                exact huv ⟨rfl, hsub_eq.2.1⟩
+              · simp [dst, hlen] at hsub_eq
       | sub u v h k hk1 hk2 =>
         cases y with
-        | orig v' =>
-          rcases hxy with ⟨rfl, rfl⟩
-          have hne_uv : ¬(u = u₀ ∧ v = v₀) := by
-            intro huv
-            rcases huv with ⟨rfl, rfl⟩
-            apply hne
-            refine ⟨?_, rfl⟩
-            simp [src, show 0 < len u v by omega]
-          dsimp only [e, Equiv.coe_fn_mk, toFun]
-          rw [dite_eq_right hne_uv]
-          exact ⟨rfl, rfl⟩
-        | sub u' v' h' k' hk1' hk2' =>
-          rcases hxy with ⟨rfl, rfl, rfl⟩
-          dsimp only [e, Equiv.coe_fn_mk, toFun]
-          split_ifs with huv
-          · exact ⟨rfl, rfl, rfl⟩
-          · exact ⟨rfl, rfl, rfl⟩
-    · by_cases hlen : 0 < len u₀ v₀
-      · simp [src, hlen, e, toFun, multiSubDigraph]
-      · have h0 : len u₀ v₀ = 0 := by omega
-        simp [src, e, toFun, multiSubDigraph, len', h0]
-    · exact ⟨rfl, rfl⟩
-  · intro hab
-    cases a with
-    | none =>
-      cases b with
-      | none => simp [e, toFun, multiSubDigraph] at hab
-      | some y =>
-        cases y with
-        | orig v' =>
-          simp only [e, Equiv.coe_fn_mk, toFun, multiSubDigraph] at hab
-          exact Or.inr (Or.inr
-            ⟨rfl, congrArg Option.some (congrArg MultiSubVertex.orig hab.1.symm)⟩)
-        | sub u' v' h' k' hk1' hk2' =>
-          dsimp only [e, Equiv.coe_fn_mk, toFun] at hab
-          split_ifs at hab with huv
-          · simp only [multiSubDigraph] at hab; omega
-          · simp only [multiSubDigraph] at hab; exact absurd ⟨hab.1.symm, hab.2.1.symm⟩ huv
-    | some x =>
-      cases b with
-      | none =>
-        cases x with
-        | orig u =>
-          simp only [e, Equiv.coe_fn_mk, toFun, multiSubDigraph] at hab
-          rcases hab with ⟨rfl, hlen1⟩
-          rw [hlen'_eq] at hlen1
-          have h0 : len u v₀ = 0 := by omega
-          exact Or.inr (Or.inl ⟨by simp [src, h0], rfl⟩)
-        | sub u v h k hk1 hk2 =>
-          dsimp only [e, Equiv.coe_fn_mk, toFun] at hab
-          split_ifs at hab with huv
-          · rcases huv with ⟨rfl, rfl⟩
-            simp only [multiSubDigraph] at hab
-            have hk1_eq : k = 1 := by omega
-            subst hk1_eq
-            exact Or.inr (Or.inl ⟨by simp [src, show 0 < len u v by omega], rfl⟩)
-          · simp only [multiSubDigraph] at hab
-            exact absurd ⟨hab.1, hab.2.1⟩ huv
-      | some y =>
-        cases x with
-        | orig u =>
-          cases y with
-          | orig v =>
-            simp only [e, Equiv.coe_fn_mk, toFun, multiSubDigraph] at hab
-            rcases hab with ⟨hadj, hlen0⟩
-            have hne_uv : ¬(u = u₀ ∧ v = v₀) := by
-              rintro ⟨rfl, rfl⟩; rw [hlen'_eq] at hlen0; omega
-            rw [hlen'_ne u v hne_uv] at hlen0
-            refine Or.inl ⟨.orig u, .orig v, rfl, rfl, ⟨hadj, hlen0⟩, ?_⟩
-            rintro ⟨hsrc, hv⟩
-            have hv' : v = v₀ := by cases hv; rfl
-            subst hv'
-            by_cases hp : 0 < len u₀ v
-            · simp [src, hp] at hsrc
-            · simp only [src, hp, ↓reduceDIte, MultiSubVertex.orig.injEq] at hsrc
-              exact hne_uv ⟨hsrc, rfl⟩
-          | sub u' v' h' k' hk1' hk2' =>
-            dsimp only [e, Equiv.coe_fn_mk, toFun] at hab
-            split_ifs at hab with huv
-            · rcases huv with ⟨rfl, rfl⟩
-              simp only [multiSubDigraph] at hab
-              rcases hab with ⟨rfl, hk⟩
-              have hk' : k' = len u v' := by simp only [len', and_self, ↓reduceIte] at hk; omega
-              refine Or.inl ⟨.orig u, .sub u v' h' k' hk1' hk2', rfl, rfl, ⟨rfl, hk'⟩, ?_⟩
-              rintro ⟨_, h⟩; cases h
-            · simp only [multiSubDigraph] at hab
-              rcases hab with ⟨rfl, hk⟩
-              rw [hlen'_ne u v' huv] at hk
-              refine Or.inl ⟨.orig u, .sub u v' h' k' hk1' hk2', rfl, rfl, ⟨rfl, hk⟩, ?_⟩
-              rintro ⟨_, h⟩; cases h
-        | sub u v h k hk1 hk2 =>
-          cases y with
-          | orig v' =>
-            dsimp only [e, Equiv.coe_fn_mk, toFun] at hab
-            split_ifs at hab with huv
-            · simp only [multiSubDigraph] at hab; omega
-            · simp only [multiSubDigraph] at hab
-              rcases hab with ⟨rfl, rfl⟩
-              refine Or.inl ⟨.sub u v h 1 hk1 hk2, .orig v, rfl, rfl, ⟨rfl, rfl⟩, ?_⟩
-              rintro ⟨hsrc, hv⟩
-              have hv' : v = v₀ := by cases hv; rfl
-              subst hv'
-              by_cases hp : 0 < len u₀ v
-              · simp only [src, hp, ↓reduceDIte, MultiSubVertex.sub.injEq] at hsrc
-                exact huv ⟨hsrc.1, rfl⟩
-              · simp [src, hp] at hsrc
-          | sub u' v' h' k' hk1' hk2' =>
-            dsimp only [e, Equiv.coe_fn_mk, toFun] at hab
-            by_cases huv : u = u₀ ∧ v = v₀
-            · by_cases huv' : u' = u₀ ∧ v' = v₀
-              · rcases huv with ⟨rfl, rfl⟩; rcases huv' with ⟨rfl, rfl⟩
-                simp only [and_self, ↓reduceDIte, multiSubDigraph] at hab
-                refine Or.inl ⟨.sub _ _ h k hk1 hk2, .sub _ _ h' k' hk1' hk2', rfl, rfl,
-                  ⟨rfl, rfl, by omega⟩, ?_⟩
-                rintro ⟨_, hcon⟩; cases hcon
-              · rcases huv with ⟨rfl, rfl⟩
-                simp only [and_self, huv', ↓reduceDIte, multiSubDigraph] at hab
-                exact absurd ⟨hab.1.symm, hab.2.1.symm⟩ huv'
-            · by_cases huv' : u' = u₀ ∧ v' = v₀
-              · rcases huv' with ⟨rfl, rfl⟩
-                simp only [huv, and_self, ↓reduceDIte, multiSubDigraph] at hab
-                exact absurd ⟨hab.1, hab.2.1⟩ huv
-              · simp only [huv, huv', ↓reduceDIte, multiSubDigraph] at hab
-                rcases hab with ⟨rfl, rfl, hk⟩
-                refine Or.inl ⟨.sub u v h k hk1 hk2, .sub u v h' k' hk1' hk2', rfl, rfl,
-                  ⟨rfl, rfl, hk⟩, ?_⟩
-                rintro ⟨_, hcon⟩; cases hcon
+        | orig v' => simp [multiSubDigraph]
+        | sub u' v' h' k' hk1' hk2' => simp [multiSubDigraph]
 
 /-- For any finite digraph `G` and nonnegative edge-subdivision counts `len : V → V → ℕ`,
 `multiSubDigraph G len` is a subdivision of `G` in the inductive multi-step sense. -/
-theorem isSubdivision_multiSubDigraph {V : Type u} [Finite V]
+private theorem isSubdivision_multiSubDigraph {V : Type u} [Finite V]
     (G : Digraph V) (len : V → V → ℕ)
     (hzero : ∀ u v, ¬ G.Adj u v → len u v = 0) :
     IsSubdivision G (multiSubDigraph G len) (multiSubEmbed G len) := by
@@ -598,27 +522,18 @@ theorem isSubdivision_multiSubDigraph {V : Type u} [Finite V]
       dsimp only [f']
       split_ifs <;> simp [hfzero u v hna]
     have hsum' : ∑ u : V, ∑ v : V, f' u v = N := by
-      have hdiff : ∑ u : V, ∑ v : V, f u v = (∑ u : V, ∑ v : V, f' u v) + 1 := by
-        have hinner : ∀ u : V, ∑ v : V, f u v =
-            (∑ v : V, f' u v) + if u = u₀ then 1 else 0 := by
-          intro u
-          by_cases hu : u = u₀
-          · subst hu
-            simp only [↓reduceIte]
-            rw [← Finset.add_sum_erase _ _ (Finset.mem_univ v₀),
-              ← Finset.add_sum_erase _ _ (Finset.mem_univ v₀)]
-            have hrest : ∑ x ∈ Finset.univ.erase v₀, f u x =
-                ∑ x ∈ Finset.univ.erase v₀, f' u x :=
-              Finset.sum_congr rfl fun x hx ↦ by
-                have hne : x ≠ v₀ := (Finset.mem_erase.mp hx).1
-                simp [f', hne]
-            rw [hrest]
-            have hf'0 : f' u v₀ = f u v₀ - 1 := by simp [f']
-            omega
-          · simp only [hu, ↓reduceIte, Nat.add_zero]
-            exact Finset.sum_congr rfl fun x _ ↦ by simp [f', hu]
-        simp_rw [hinner, Finset.sum_add_distrib]
-        simp
+      have hf_split : ∀ u v,
+          f u v = f' u v + if u = u₀ then (if v = v₀ then 1 else 0) else 0 := by
+        intro u v
+        dsimp only [f']
+        by_cases hu : u = u₀ <;> by_cases hv : v = v₀
+        · subst hu; subst hv; simp only [and_self, ↓reduceIte]; omega
+        · simp [hu, hv]
+        · simp [hu]
+        · simp [hu]
+      simp_rw [hf_split, Finset.sum_add_distrib] at hsum
+      have hdelta : (∑ u : V, ∑ v : V, if u = u₀ then (if v = v₀ then 1 else 0) else 0) = 1 := by
+        simp [Finset.sum_ite_eq']
       omega
     have hstep := isSubdivision_multiSub_step G f' u₀ v₀ hadj0 (ih f' hf'zero hsum')
     have hfeq : (fun u v ↦ if u = u₀ ∧ v = v₀ then f' u v + 1 else f' u v) = f := by
@@ -671,71 +586,6 @@ private theorem pos_of_le_sub_one_mul {d d' b : ℕ} (hd : 0 < d) (hb : d ≤ (d
     rw [this, Nat.mul_zero] at hb
     omega
 
-section CableConstruction
-
-variable {s : ℕ} (G : Digraph (Fin s)) [DecidableRel G.Adj]
-
-/-- Incoming-edge rank of `u` among incoming neighbors of `v` in `G`. -/
-@[expose] def inEdgeRank (u v : Fin s) : ℕ :=
-  ((G.inNeighbors v).filter fun w ↦ w < u).card
-
-private theorem inEdgeRank_lt_of_lt {u₁ u₂ v : Fin s} (h₁ : G.Adj u₁ v) (hlt : u₁ < u₂) :
-    inEdgeRank G u₁ v < inEdgeRank G u₂ v := by
-  apply Finset.card_lt_card
-  rw [Finset.ssubset_iff_of_subset]
-  · exact ⟨u₁, Finset.mem_filter.mpr ⟨_root_.Digraph.mem_inNeighbors.mpr h₁, hlt⟩, by simp⟩
-  · intro w hw
-    simp only [Finset.mem_filter] at hw ⊢
-    exact ⟨hw.1, hw.2.trans hlt⟩
-
-theorem inEdgeRank_lt_inDegree {u v : Fin s} (h : G.Adj u v) :
-    inEdgeRank G u v < G.inDegree v := by
-  rw [← _root_.Digraph.card_inNeighbors]
-  apply Finset.card_lt_card
-  rw [Finset.ssubset_iff_of_subset (Finset.filter_subset _ _)]
-  exact ⟨u, _root_.Digraph.mem_inNeighbors.mpr h, by simp⟩
-
-theorem inEdgeRank_injective {v u₁ u₂ : Fin s} (h₁ : G.Adj u₁ v) (h₂ : G.Adj u₂ v)
-    (heq : inEdgeRank G u₁ v = inEdgeRank G u₂ v) : u₁ = u₂ := by
-  rcases lt_trichotomy u₁ u₂ with hlt | rfl | hgt
-  · exact absurd heq (Nat.ne_of_lt (inEdgeRank_lt_of_lt G h₁ hlt))
-  · rfl
-  · exact absurd heq (Nat.ne_of_gt (inEdgeRank_lt_of_lt G h₂ hgt))
-
-/-- Edge subdivision length in the cable construction: an edge `(u, v)` with `u ∈ B_i`
-and `v ∈ B_j` (`i < j`) is subdivided `j - i - 1` times (0 times if `j ≤ i + 1`). -/
-@[expose] def cableLen (b₀ : ℕ) (u v : Fin s) : ℕ :=
-  if G.Adj u v then v.val / b₀ - u.val / b₀ - 1 else 0
-
-/-- The subdivided graph `G'`. -/
-abbrev cableSubdivision (b₀ : ℕ) :
-    Digraph (MultiSubVertex G (cableLen G b₀)) :=
-  multiSubDigraph G (cableLen G b₀)
-
-/-- `cableSubdivision G b₀` is an `IsSubdivision` of `G`. -/
-theorem isSubdivision_cableSubdivision (b₀ : ℕ) :
-    IsSubdivision G (cableSubdivision G b₀) (multiSubEmbed G (cableLen G b₀)) := by
-  apply isSubdivision_multiSubDigraph
-  intro u v hna
-  simp [cableLen, hna]
-
-/-- Block identifiers of the partition `P`: initial blocks `B_j` (`init j`) and
-cable blocks `B_{j, k}^ℓ` (`cable j k ℓ` with `1 ≤ k < j`, `0 ≤ ℓ < d' - 1`). -/
-inductive CableBlock (numLayers d' : ℕ) where
-  /-- Initial block `B_j` at layer `j`. -/
-  | init (j : Fin numLayers)
-  /-- Cable block `B_{j, k}^ℓ` at layer `j - k`. -/
-  | cable (j k : Fin numLayers) (ℓ : Fin (d' - 1))
-  deriving DecidableEq
-
-instance instFintypeCableBlock (numLayers d' : ℕ) :
-    Fintype (CableBlock numLayers d') :=
-  Fintype.ofEquiv (Fin numLayers ⊕ Fin numLayers × Fin numLayers × Fin (d' - 1))
-    { toFun := fun | .inl j => .init j | .inr (j, k, ℓ) => .cable j k ℓ
-      invFun := fun | .init j => .inl j | .cable j k ℓ => .inr (j, k, ℓ)
-      left_inv := fun x ↦ by rcases x with j | ⟨j, k, ℓ⟩ <;> rfl
-      right_inv := fun b ↦ by cases b <;> rfl }
-
 /-- Initial block size `b₀ = ⌊(d' - 1) * b / d⌋`. -/
 @[expose] def initBlockSize (d d' b : ℕ) : ℕ := (d' - 1) * b / d
 
@@ -744,26 +594,94 @@ instance instFintypeCableBlock (numLayers d' : ℕ) :
   let b₀ := initBlockSize d d' b
   (s + b₀ - 1) / b₀
 
+section CableConstruction
+
+variable {s : ℕ} (G : Digraph (Fin s)) [DecidableRel G.Adj]
+
+/-- Incoming-edge rank of `u` among incoming neighbors of `v` in `G`. -/
+private def inEdgeRank (u v : Fin s) : ℕ :=
+  ((G.inNeighbors v).filter fun w ↦ w < u).card
+
+private theorem inEdgeRank_lt_of_lt {u₁ u₂ v : Fin s} (h₁ : G.Adj u₁ v) (hlt : u₁ < u₂) :
+    inEdgeRank G u₁ v < inEdgeRank G u₂ v := by
+  apply Finset.card_lt_card
+  rw [Finset.ssubset_iff_of_subset]
+  · exact ⟨u₁, Finset.mem_filter.mpr ⟨mem_inNeighbors.mpr h₁, hlt⟩, by simp⟩
+  · intro w hw
+    simp only [Finset.mem_filter] at hw ⊢
+    exact ⟨hw.1, hw.2.trans hlt⟩
+
+private theorem inEdgeRank_lt_inDegree {u v : Fin s} (h : G.Adj u v) :
+    inEdgeRank G u v < G.inDegree v := by
+  rw [← card_inNeighbors]
+  apply Finset.card_lt_card
+  rw [Finset.ssubset_iff_of_subset (Finset.filter_subset _ _)]
+  exact ⟨u, mem_inNeighbors.mpr h, by simp⟩
+
+private theorem inEdgeRank_injective {v u₁ u₂ : Fin s} (h₁ : G.Adj u₁ v) (h₂ : G.Adj u₂ v)
+    (heq : inEdgeRank G u₁ v = inEdgeRank G u₂ v) : u₁ = u₂ := by
+  rcases lt_trichotomy u₁ u₂ with hlt | rfl | hgt
+  · exact absurd heq (Nat.ne_of_lt (inEdgeRank_lt_of_lt G h₁ hlt))
+  · rfl
+  · exact absurd heq (Nat.ne_of_gt (inEdgeRank_lt_of_lt G h₂ hgt))
+
+/-- Edge subdivision length in the cable construction: an edge `(u, v)` with `u ∈ B_i`
+and `v ∈ B_j` (`i < j`) is subdivided `j - i - 1` times (0 times if `j ≤ i + 1`). -/
+private def cableLen (b₀ : ℕ) (u v : Fin s) : ℕ :=
+  if G.Adj u v then v.val / b₀ - u.val / b₀ - 1 else 0
+
+/-- The subdivided graph `G'`. -/
+private abbrev cableSubdivision (b₀ : ℕ) :
+    Digraph (MultiSubVertex G (cableLen G b₀)) :=
+  multiSubDigraph G (cableLen G b₀)
+
+/-- `cableSubdivision G b₀` is an `IsSubdivision` of `G`. -/
+private theorem isSubdivision_cableSubdivision (b₀ : ℕ) :
+    IsSubdivision G (cableSubdivision G b₀) (multiSubEmbed G (cableLen G b₀)) := by
+  apply isSubdivision_multiSubDigraph
+  intro u v hna
+  simp [cableLen, hna]
+
+/-- Block identifiers of the partition `P`: initial blocks `B_j` (`init j`) and
+cable blocks `B_{j, k}^ℓ` (`cable j k ℓ` with `1 ≤ k < j`, `0 ≤ ℓ < d' - 1`). -/
+private inductive CableBlock (numLayers d' : ℕ) where
+  | init (j : Fin numLayers)
+  | cable (j k : Fin numLayers) (ℓ : Fin (d' - 1))
+
+private def cableBlockEquiv (numLayers d' : ℕ) :
+    CableBlock numLayers d' ≃ Fin numLayers ⊕ Fin numLayers × Fin numLayers × Fin (d' - 1) where
+  toFun
+    | .init j => .inl j
+    | .cable j k ℓ => .inr (j, k, ℓ)
+  invFun
+    | .inl j => .init j
+    | .inr (j, k, ℓ) => .cable j k ℓ
+  left_inv b := by cases b <;> rfl
+  right_inv x := by rcases x with j | ⟨j, k, ℓ⟩ <;> rfl
+
+private instance instDecidableEqCableBlock (numLayers d' : ℕ) :
+    DecidableEq (CableBlock numLayers d') :=
+  (cableBlockEquiv numLayers d').decidableEq
+
+private instance instFintypeCableBlock (numLayers d' : ℕ) :
+    Fintype (CableBlock numLayers d') :=
+  Fintype.ofEquiv _ (cableBlockEquiv numLayers d').symm
+
 /-- Layer index of a `CableBlock`: `layer (B_j) = j` and `layer (B_{j, k}^ℓ) = j - k`. -/
-@[expose] def cableBlockLayer {numLayers d' : ℕ} : CableBlock numLayers d' → ℕ
+private def cableBlockLayer {numLayers d' : ℕ} : CableBlock numLayers d' → ℕ
   | .init j => j.val
   | .cable j k _ => j.val - k.val
 
 /-- The partition map `P` assigning every vertex of `G'` to its initial or cable
 block. -/
-@[expose] def cablePartition (d d' b : ℕ) (hd : 0 < d)
+private def cablePartition (d d' b : ℕ) (hd : 0 < d)
     (hdeg : ∀ v, G.inDegree v ≤ d) (hb : d ≤ (d' - 1) * b) :
     MultiSubVertex G (cableLen G (initBlockSize d d' b)) →
       CableBlock (cableNumLayers s d d' b) d' :=
   let b₀ := initBlockSize d d' b
   have hb₀_pos : 0 < b₀ := Nat.div_pos hb hd
-  have hdiv_lt : ∀ v : Fin s, v.val / b₀ < cableNumLayers s d d' b := fun v ↦ by
-    have hq : s ≤ (s + b₀ - 1) / b₀ * b₀ := by
-      have hmod := Nat.div_add_mod (s + b₀ - 1) b₀
-      have hlt_mod := Nat.mod_lt (s + b₀ - 1) hb₀_pos
-      have hmul : (s + b₀ - 1) / b₀ * b₀ = b₀ * ((s + b₀ - 1) / b₀) := Nat.mul_comm _ _
-      omega
-    exact (Nat.div_lt_iff_lt_mul hb₀_pos).mpr (lt_of_lt_of_le v.isLt hq)
+  have hdiv_lt : ∀ v : Fin s, v.val / b₀ < cableNumLayers s d d' b :=
+    fun v ↦ div_lt_ceilDiv v.isLt hb₀_pos
   fun x ↦
     match x with
     | .orig v => .init ⟨v.val / b₀, hdiv_lt v⟩
@@ -777,11 +695,7 @@ block. -/
       have hrank : inEdgeRank G u v < d :=
         lt_of_lt_of_le (inEdgeRank_lt_inDegree G h) (hdeg v)
       have hr_lt : (d * (v.val % b₀) + inEdgeRank G u v) / b < d' - 1 := by
-        have hb_pos : 0 < b := by
-          rcases Nat.eq_zero_or_pos b with rfl | hp
-          · simp at hb; omega
-          · exact hp
-        rw [Nat.div_lt_iff_lt_mul hb_pos]
+        rw [Nat.div_lt_iff_lt_mul (pos_of_le_sub_one_mul hd hb).2]
         have hmod : v.val % b₀ < b₀ := Nat.mod_lt v.val hb₀_pos
         have hmul : d * b₀ ≤ (d' - 1) * b := by
           rw [Nat.mul_comm]
@@ -796,7 +710,7 @@ block. -/
         ⟨(d * (v.val % b₀) + inEdgeRank G u v) / b, hr_lt⟩
 
 /-- Size bound: every part of `cablePartition` has cardinality at most `b`. -/
-theorem card_cablePartition_fiber_le {d d' b : ℕ} (hd : 0 < d)
+private theorem card_cablePartition_fiber_le {d d' b : ℕ} (hd : 0 < d)
     (hdeg : ∀ v, G.inDegree v ≤ d)
     (hd'_le : d' ≤ d + 1) (hb : d ≤ (d' - 1) * b)
     (B : CableBlock (cableNumLayers s d d' b) d') :
@@ -811,32 +725,27 @@ theorem card_cablePartition_fiber_le {d d' b : ℕ} (hd : 0 < d)
   | init j =>
     let S := Finset.univ.filter fun x ↦ cablePartition G d d' b hd hdeg hb x = .init j
     let T := Finset.univ.filter fun v : Fin s ↦ v.val / b₀ = j.val
-    have hcard_eq : S.card = T.card := by
-      refine Finset.card_bij
-        (fun x hx ↦ match x with
-          | .orig v => v
-          | .sub _ _ _ _ _ _ => absurd (Finset.mem_filter.mp hx).2 (by simp [cablePartition]))
-        ?_ ?_ ?_
-      · intro x hx
-        have hx' := (Finset.mem_filter.mp hx).2
-        cases x with
-        | orig v =>
-          simp only [cablePartition, CableBlock.init.injEq] at hx'
-          exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, congrArg Fin.val hx'⟩
-        | sub _ _ _ _ _ _ => simp [cablePartition] at hx'
-      · intro x hx y hy hxy
-        cases x with
-        | sub _ _ _ _ _ _ => exact absurd (Finset.mem_filter.mp hx).2 (by simp [cablePartition])
-        | orig v₁ =>
-          cases y with
-          | sub _ _ _ _ _ _ => exact absurd (Finset.mem_filter.mp hy).2 (by simp [cablePartition])
-          | orig v₂ => exact congrArg MultiSubVertex.orig hxy
-      · intro v hv
-        have hv' : v.val / b₀ = j.val := (Finset.mem_filter.mp hv).2
-        refine ⟨.orig v, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, rfl⟩
-        simp only [cablePartition, CableBlock.init.injEq]
-        exact Fin.ext hv'
-    exact hcard_eq.le.trans ((card_filter_div_eq_le hb₀_pos j.val).trans hb₀_le)
+    let toFin : MultiSubVertex G (cableLen G b₀) → Fin s
+      | .orig v => v
+      | .sub _ v _ _ _ _ => v
+    have hmaps : Set.MapsTo toFin (S : Set _) (T : Set _) := by
+      intro x hx
+      have hx' := (Finset.mem_filter.mp hx).2
+      cases x with
+      | orig v =>
+        simp only [cablePartition, CableBlock.init.injEq] at hx'
+        exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, congrArg Fin.val hx'⟩
+      | sub _ _ _ _ _ _ => simp [cablePartition] at hx'
+    have hinj : Set.InjOn toFin (S : Set _) := by
+      intro x hx y hy hxy
+      cases x with
+      | sub _ _ _ _ _ _ => exact absurd (Finset.mem_filter.mp hx).2 (by simp [cablePartition])
+      | orig v₁ =>
+        cases y with
+        | sub _ _ _ _ _ _ => exact absurd (Finset.mem_filter.mp hy).2 (by simp [cablePartition])
+        | orig v₂ => exact congrArg MultiSubVertex.orig hxy
+    exact (Finset.card_le_card_of_injOn toFin hmaps hinj).trans
+      ((card_filter_div_eq_le hb₀_pos j.val).trans hb₀_le)
   | cable j k ℓ =>
     let S := Finset.univ.filter fun x ↦ cablePartition G d d' b hd hdeg hb x = .cable j k ℓ
     have hb_pos : 0 < b := (pos_of_le_sub_one_mul hd hb).2
@@ -910,7 +819,7 @@ private theorem nat_sub_sub_eq {a b : ℕ} (h : 1 ≤ a - b - 1) :
 /-- Incoming-block characterization:
 every edge in the quotient graph `G' / P` enters either `B_j` from `{B_{j-1}} ∪ {B_{j,1}^ℓ}` or
 `B_{j,k}^ℓ` from `{B_{j-k-1}, B_{j,k+1}^ℓ}`, and strictly increases `cableBlockLayer` by `1`. -/
-theorem cableQuotient_adj_cases {d d' b : ℕ} (hd : 0 < d)
+private theorem cableQuotient_adj_cases {d d' b : ℕ} (hd : 0 < d)
     (htop : ∀ u v : Fin s, G.Adj u v → u < v)
     (hdeg : ∀ v, G.inDegree v ≤ d) (hb : d ≤ (d' - 1) * b)
     {A B : CableBlock (cableNumLayers s d d' b) d'}
@@ -1006,7 +915,7 @@ theorem cableQuotient_adj_cases {d d' b : ℕ} (hd : 0 < d)
 
 /-- The quotient graph `G' / P` is a strict `Cslib.LayeredDigraph` with layers in
 `0, ..., ⌈s / b₀⌉ - 1`. -/
-@[expose] def cableLayeredDigraph (d d' b : ℕ) (hd : 0 < d)
+private def cableLayeredDigraph (d d' b : ℕ) (hd : 0 < d)
     (htop : ∀ u v : Fin s, G.Adj u v → u < v)
     (hdeg : ∀ v, G.inDegree v ≤ d) (hb : d ≤ (d' - 1) * b) :
     Cslib.LayeredDigraph (CableBlock (cableNumLayers s d d' b) d') where
@@ -1015,14 +924,14 @@ theorem cableQuotient_adj_cases {d d' b : ℕ} (hd : 0 < d)
   layer := cableBlockLayer
   layer_adj h := (cableQuotient_adj_cases G hd htop hdeg hb h).1
 
-theorem cableBlockLayer_lt {numLayers d' : ℕ} (B : CableBlock numLayers d') :
+private theorem cableBlockLayer_lt {numLayers d' : ℕ} (B : CableBlock numLayers d') :
     cableBlockLayer B < numLayers := by
   cases B with
   | init j => exact j.isLt
   | cable j k _ => exact lt_of_le_of_lt (Nat.sub_le j.val k.val) j.isLt
 
 /-- In-degree bound: every block in `G' / P` has in-degree `≤ d'`. -/
-theorem inDegree_cableQuotient_le {d d' b : ℕ} (hd : 0 < d)
+private theorem inDegree_cableQuotient_le {d d' b : ℕ} (hd : 0 < d)
     (htop : ∀ u v : Fin s, G.Adj u v → u < v)
     (hdeg : ∀ v, G.inDegree v ≤ d) (hb : d ≤ (d' - 1) * b)
     (B : CableBlock (cableNumLayers s d d' b) d') :
@@ -1031,7 +940,7 @@ theorem inDegree_cableQuotient_le {d d' b : ℕ} (hd : 0 < d)
   have hd' : 2 ≤ d' := (pos_of_le_sub_one_mul hd hb).1
   let Q := quotientDigraph (cableSubdivision G (initBlockSize d d' b))
     (cablePartition G d d' b hd hdeg hb)
-  rw [← _root_.Digraph.card_inNeighbors]
+  rw [← card_inNeighbors]
   cases B with
   | init j =>
     let S₁ : Finset (CableBlock (cableNumLayers s d d' b) d') :=
@@ -1043,7 +952,7 @@ theorem inDegree_cableQuotient_le {d d' b : ℕ} (hd : 0 < d)
     have hsub : Q.inNeighbors (.init j) ⊆ S₁ ∪ S₂ := by
       intro A hA
       have hcases :=
-        (cableQuotient_adj_cases G hd htop hdeg hb (_root_.Digraph.mem_inNeighbors.mp hA)).2
+        (cableQuotient_adj_cases G hd htop hdeg hb (mem_inNeighbors.mp hA)).2
       rcases hcases with ⟨hj, rfl⟩ | ⟨h1, ℓ, rfl⟩
       · exact Finset.mem_union_left _ (by simp [S₁, hj])
       · exact Finset.mem_union_right _ (by simp [S₂, h1])
@@ -1069,7 +978,7 @@ theorem inDegree_cableQuotient_le {d d' b : ℕ} (hd : 0 < d)
     have hsub : Q.inNeighbors (.cable j k ℓ) ⊆ S₁ ∪ S₂ := by
       intro A hA
       have hcases :=
-        (cableQuotient_adj_cases G hd htop hdeg hb (_root_.Digraph.mem_inNeighbors.mp hA)).2
+        (cableQuotient_adj_cases G hd htop hdeg hb (mem_inNeighbors.mp hA)).2
       rcases hcases with ⟨h1, rfl⟩ | ⟨h2, rfl⟩
       · exact Finset.mem_union_left _ (by simp [S₁, h1])
       · exact Finset.mem_union_right _ (by simp [S₂, h2])
@@ -1082,106 +991,95 @@ theorem inDegree_cableQuotient_le {d d' b : ℕ} (hd : 0 < d)
 
 end CableConstruction
 
-/-! ### Arithmetic Bounds on Layer Count and Path Length -/
+/-! ### Arithmetic Bounds on Layer Count -/
 
-/-- Layer-count arithmetic bridging the exact rounded count `cableNumLayers s d d' b = ⌈s / b₀⌉`
-to the unrounded expression `(d / (d' - 1)) * (s / b)` in [Shalunov2026], §3, Lemma 15:
-1. Unconditionally, `cableNumLayers s d d' b ≤ 2 * d * s / ((d' - 1) * b) + 1`.
-2. When `d ∣ (d' - 1) * b` and `s > 0`, `cableNumLayers s d d' b - 1 < (d / (d' - 1)) * (s / b)`.
-3. When also `b₀ ∣ s`, `cableNumLayers s d d' b = (d / (d' - 1)) * (s / b)`. -/
-theorem cableNumLayers_bounds {s d d' b : ℕ} (hd : 0 < d) (hb : d ≤ (d' - 1) * b) :
-    let b₀ := initBlockSize d d' b
-    cableNumLayers s d d' b ≤ 2 * d * s / ((d' - 1) * b) + 1 ∧
-    (d ∣ (d' - 1) * b →
-      ((cableNumLayers s d d' b - 1 : ℕ) : ℚ) < ((d : ℚ) / (d' - 1 : ℚ)) * ((s : ℚ) / (b : ℚ)) ∨
-        s = 0) ∧
-    (d ∣ (d' - 1) * b → b₀ ∣ s →
-      (cableNumLayers s d d' b : ℚ) = ((d : ℚ) / (d' - 1 : ℚ)) * ((s : ℚ) / (b : ℚ))) := by
+/-- Unconditional upper bound on the rounded layer count `cableNumLayers s d d' b = ⌈s / b₀⌉`
+in terms of `(d / (d' - 1)) * (s / b)`. -/
+theorem cableNumLayers_le {s d d' b : ℕ} (hd : 0 < d) (hb : d ≤ (d' - 1) * b) :
+    cableNumLayers s d d' b ≤ 2 * d * s / ((d' - 1) * b) + 1 := by
   set b₀ := initBlockSize d d' b with hb₀_def
   have hb₀_pos : 0 < b₀ := Nat.div_pos hb hd
-  obtain ⟨hd', hb_pos⟩ := pos_of_le_sub_one_mul hd hb
-  have hd'1_pos : (0 : ℚ) < (d' - 1 : ℚ) := by
-    have : (1 : ℕ) < d' := by omega
-    have hq : (1 : ℚ) < (d' : ℚ) := Nat.one_lt_cast.mpr this
-    linarith
-  have hb_q : (0 : ℚ) < (b : ℚ) := Nat.cast_pos.mpr hb_pos
-  refine ⟨?_, ?_, ?_⟩
-  · have h2b₀ : (d' - 1) * b < 2 * d * b₀ := by
-      have hdiv := Nat.div_add_mod ((d' - 1) * b) d
-      have hmod := Nat.mod_lt ((d' - 1) * b) hd
-      have h1 : d * b₀ + d > (d' - 1) * b := by
-        rw [hb₀_def, initBlockSize]; omega
-      nlinarith
-    rcases Nat.eq_zero_or_pos s with rfl | hs
-    · change (0 + b₀ - 1) / b₀ ≤ _
-      rw [Nat.zero_add, Nat.div_eq_of_lt (by omega)]
-      exact Nat.zero_le _
-    · have hceil : cableNumLayers s d d' b ≤ (s - 1) / b₀ + 1 := by
-        change (s + b₀ - 1) / b₀ ≤ _
-        rw [show s + b₀ - 1 = (s - 1) + b₀ by omega, Nat.add_div_right _ hb₀_pos]
-      have hdiv : (s - 1) / b₀ ≤ 2 * d * s / ((d' - 1) * b) := by
-        rw [Nat.le_div_iff_mul_le (by nlinarith)]
-        have h1 : (s - 1) / b₀ * b₀ ≤ s - 1 := Nat.div_mul_le_self (s - 1) b₀
-        have h2 : (s - 1) / b₀ * ((d' - 1) * b) ≤ (s - 1) / b₀ * (2 * d * b₀) :=
-          Nat.mul_le_mul_left _ h2b₀.le
-        have h3 : (s - 1) / b₀ * (2 * d * b₀) = 2 * d * ((s - 1) / b₀ * b₀) := by ring
-        have h4 : 2 * d * ((s - 1) / b₀ * b₀) ≤ 2 * d * s :=
-          Nat.mul_le_mul_left (2 * d) (by omega)
-        exact h2.trans (h3.symm ▸ h4)
-      omega
-  · intro hdvd
-    rcases Nat.eq_zero_or_pos s with rfl | hs
-    · right; rfl
-    · left
-      have hb₀_mul : d * b₀ = (d' - 1) * b := Nat.mul_div_cancel' hdvd
-      have hceil_sub : cableNumLayers s d d' b - 1 = (s - 1) / b₀ := by
-        change (s + b₀ - 1) / b₀ - 1 = (s - 1) / b₀
-        rw [show s + b₀ - 1 = (s - 1) + b₀ by omega, Nat.add_div_right _ hb₀_pos,
-          Nat.add_sub_cancel]
-      rw [hceil_sub]
-      have hmul_lt : ((s - 1) / b₀) * b₀ < s := by
-        have h1 := Nat.div_mul_le_self (s - 1) b₀
-        omega
-      have hmul_d : ((s - 1) / b₀) * ((d' - 1) * b) < d * s := by
-        calc ((s - 1) / b₀) * ((d' - 1) * b)
-            = ((s - 1) / b₀) * (d * b₀) := by rw [hb₀_mul]
-          _ = d * (((s - 1) / b₀) * b₀) := by ring
-          _ < d * s := Nat.mul_lt_mul_of_pos_left hmul_lt hd
-      have hmul_q : (((s - 1) / b₀ : ℕ) : ℚ) * ((d' - 1 : ℚ) * (b : ℚ)) < (d : ℚ) * (s : ℚ) := by
-        have hsub : ((d' - 1 : ℕ) : ℚ) = (d' : ℚ) - 1 := Nat.cast_sub (by omega)
-        have hq : ((((s - 1) / b₀) * ((d' - 1) * b) : ℕ) : ℚ) < ((d * s : ℕ) : ℚ) :=
-          Nat.cast_lt.mpr hmul_d
-        push_cast [hsub] at hq
-        exact hq
-      have hpos_prod : (0 : ℚ) < (d' - 1 : ℚ) * (b : ℚ) := mul_pos hd'1_pos hb_q
-      rw [div_mul_div_comm, lt_div_iff₀ hpos_prod]
-      exact hmul_q
-  · intro hdvd hsb₀
-    have hb₀_mul : d * b₀ = (d' - 1) * b := Nat.mul_div_cancel' hdvd
-    have hceil_eq : cableNumLayers s d d' b = s / b₀ := by
-      obtain ⟨q, rfl⟩ := hsb₀
-      rcases Nat.eq_zero_or_pos q with rfl | hq
-      · change (b₀ * 0 + b₀ - 1) / b₀ = (b₀ * 0) / b₀
-        rw [Nat.mul_zero, Nat.zero_add, Nat.div_eq_of_lt (by omega), Nat.zero_div]
-      · change (b₀ * q + b₀ - 1) / b₀ = (b₀ * q) / b₀
-        rw [show b₀ * q + b₀ - 1 = (b₀ - 1) + b₀ * q by omega,
-          Nat.add_mul_div_left _ _ hb₀_pos,
-          Nat.div_eq_of_lt (by omega : b₀ - 1 < b₀), Nat.zero_add,
-          Nat.mul_div_right _ hb₀_pos]
-    rw [hceil_eq]
-    have hq1 : ((s / b₀ : ℕ) : ℚ) * (b₀ : ℚ) = (s : ℚ) := by
-      exact_mod_cast Nat.div_mul_cancel hsb₀
-    have hq2 : (d : ℚ) * (b₀ : ℚ) = (d' - 1 : ℚ) * (b : ℚ) := by
-      have hsub : ((d' - 1 : ℕ) : ℚ) = (d' : ℚ) - 1 := Nat.cast_sub (by omega)
-      have hcast := congrArg (Nat.cast (R := ℚ)) hb₀_mul
-      push_cast [hsub] at hcast
-      exact hcast
-    field_simp [hd'1_pos.ne', hb_q.ne']
+  have h2b₀ : (d' - 1) * b < 2 * d * b₀ := by
+    have hdiv := Nat.div_add_mod ((d' - 1) * b) d
+    have hmod := Nat.mod_lt ((d' - 1) * b) hd
+    have h1 : d * b₀ + d > (d' - 1) * b := by
+      rw [hb₀_def, initBlockSize]; omega
     nlinarith
+  rcases Nat.eq_zero_or_pos s with rfl | hs
+  · change (0 + b₀ - 1) / b₀ ≤ _
+    rw [Nat.zero_add, Nat.div_eq_of_lt (by omega)]
+    exact Nat.zero_le _
+  · have hceil : cableNumLayers s d d' b ≤ (s - 1) / b₀ + 1 := by
+      change (s + b₀ - 1) / b₀ ≤ _
+      rw [show s + b₀ - 1 = (s - 1) + b₀ by omega, Nat.add_div_right _ hb₀_pos]
+    have hdiv : (s - 1) / b₀ ≤ 2 * d * s / ((d' - 1) * b) := by
+      rw [Nat.le_div_iff_mul_le (by nlinarith)]
+      have h1 : (s - 1) / b₀ * b₀ ≤ s - 1 := Nat.div_mul_le_self (s - 1) b₀
+      have h2 : (s - 1) / b₀ * ((d' - 1) * b) ≤ (s - 1) / b₀ * (2 * d * b₀) :=
+        Nat.mul_le_mul_left _ h2b₀.le
+      have h3 : (s - 1) / b₀ * (2 * d * b₀) = 2 * d * ((s - 1) / b₀ * b₀) := by ring
+      have h4 : 2 * d * ((s - 1) / b₀ * b₀) ≤ 2 * d * s :=
+        Nat.mul_le_mul_left (2 * d) (by omega)
+      exact h2.trans (h3.symm ▸ h4)
+    omega
+
+private theorem cableNumLayers_rat_setup {d d' b : ℕ} (hd : 0 < d) (hb : d ≤ (d' - 1) * b)
+    (hdvd : d ∣ (d' - 1) * b) :
+    (0 : ℚ) < (d' - 1 : ℚ) ∧ (0 : ℚ) < (b : ℚ) ∧
+      (d : ℚ) * (initBlockSize d d' b : ℚ) = (d' - 1 : ℚ) * (b : ℚ) := by
+  obtain ⟨hd', hb_pos⟩ := pos_of_le_sub_one_mul hd hb
+  have hsub : ((d' - 1 : ℕ) : ℚ) = (d' : ℚ) - 1 := Nat.cast_sub (by omega)
+  have hcast := congrArg (Nat.cast (R := ℚ)) (Nat.mul_div_cancel' hdvd)
+  push_cast [hsub] at hcast
+  refine ⟨?_, Nat.cast_pos.mpr hb_pos, hcast⟩
+  have hq : (1 : ℚ) < (d' : ℚ) := Nat.one_lt_cast.mpr (by omega)
+  linarith
+
+/-- When `d ∣ (d' - 1) * b` and `0 < s`, `cableNumLayers s d d' b - 1` is strictly less than
+the unrounded rational `(d / (d' - 1)) * (s / b)` of [Shalunov2026], §3, Lemma 15. -/
+theorem cableNumLayers_sub_one_lt {s d d' b : ℕ} (hs : 0 < s) (hd : 0 < d)
+    (hb : d ≤ (d' - 1) * b) (hdvd : d ∣ (d' - 1) * b) :
+    ((cableNumLayers s d d' b - 1 : ℕ) : ℚ) < ((d : ℚ) / (d' - 1 : ℚ)) * ((s : ℚ) / (b : ℚ)) := by
+  obtain ⟨hd'1_pos, hb_q, hq2⟩ := cableNumLayers_rat_setup hd hb hdvd
+  set b₀ := initBlockSize d d' b
+  have hb₀_pos : 0 < b₀ := Nat.div_pos hb hd
+  have hceil_sub : cableNumLayers s d d' b - 1 = (s - 1) / b₀ := by
+    change (s + b₀ - 1) / b₀ - 1 = (s - 1) / b₀
+    rw [show s + b₀ - 1 = (s - 1) + b₀ by omega, Nat.add_div_right _ hb₀_pos, Nat.add_sub_cancel]
+  rw [hceil_sub, div_mul_div_comm, lt_div_iff₀ (mul_pos hd'1_pos hb_q), ← hq2]
+  have hmul_lt : (((s - 1) / b₀ : ℕ) : ℚ) * (b₀ : ℚ) < (s : ℚ) := by
+    exact_mod_cast show ((s - 1) / b₀) * b₀ < s by
+      have := Nat.div_mul_le_self (s - 1) b₀; omega
+  have hd_q : (0 : ℚ) < (d : ℚ) := Nat.cast_pos.mpr hd
+  nlinarith
+
+/-- When `d ∣ (d' - 1) * b` and `initBlockSize d d' b ∣ s`, `cableNumLayers s d d' b` equals the
+unrounded rational `(d / (d' - 1)) * (s / b)` of [Shalunov2026], §3, Lemma 15. -/
+theorem cableNumLayers_eq {s d d' b : ℕ} (hd : 0 < d) (hb : d ≤ (d' - 1) * b)
+    (hdvd : d ∣ (d' - 1) * b) (hsb₀ : initBlockSize d d' b ∣ s) :
+    (cableNumLayers s d d' b : ℚ) = ((d : ℚ) / (d' - 1 : ℚ)) * ((s : ℚ) / (b : ℚ)) := by
+  obtain ⟨hd'1_pos, hb_q, hq2⟩ := cableNumLayers_rat_setup hd hb hdvd
+  set b₀ := initBlockSize d d' b
+  have hb₀_pos : 0 < b₀ := Nat.div_pos hb hd
+  have hceil_eq : cableNumLayers s d d' b = s / b₀ := by
+    obtain ⟨q, rfl⟩ := hsb₀
+    rcases Nat.eq_zero_or_pos q with rfl | hq
+    · change (b₀ * 0 + b₀ - 1) / b₀ = (b₀ * 0) / b₀
+      rw [Nat.mul_zero, Nat.zero_add, Nat.div_eq_of_lt (by omega), Nat.zero_div]
+    · change (b₀ * q + b₀ - 1) / b₀ = (b₀ * q) / b₀
+      rw [show b₀ * q + b₀ - 1 = (b₀ - 1) + b₀ * q by omega,
+        Nat.add_mul_div_left _ _ hb₀_pos,
+        Nat.div_eq_of_lt (by omega : b₀ - 1 < b₀), Nat.zero_add,
+        Nat.mul_div_right _ hb₀_pos]
+  rw [hceil_eq]
+  have hq1 : ((s / b₀ : ℕ) : ℚ) * (b₀ : ℚ) = (s : ℚ) := by
+    exact_mod_cast Nat.div_mul_cancel hsb₀
+  field_simp [hd'1_pos.ne', hb_q.ne']
+  nlinarith
 
 /-! ### Main Combinatorial Theorems -/
 
-/-- **Combinatorial clauses of the low-degree layered DAG partition** ([Shalunov2026], §3,
+/-- **Combinatorial clauses (1)–(3) of the low-degree layered DAG partition** ([Shalunov2026], §3,
 Lemma 15): for any finite acyclic digraph `G` on `V` of size `s = Fintype.card V` with maximum
 in-degree `≤ d` (`0 < d`), target in-degree `d' ≤ d + 1`, and block size `b` with
 `d ≤ (d' - 1) * b` (automatically implying `2 ≤ d'` and `1 ≤ b`), there exists a subdivision `G'`
@@ -1191,9 +1089,9 @@ of `G` (preserving labels via `ι : V ↪ V'`), a partition `P : V' → Q`, and 
 2. Every vertex of `G' / P` has in-degree at most `d'`.
 3. Every layer of `L` is strictly less than `⌈s / b₀⌉`, where `b₀ = ⌊(d' - 1) * b / d⌋`.
 
-This statement proves the combinatorial clauses with the rounded layer count `⌈s / b₀⌉`
-(see `cableNumLayers_bounds` for the relation to `(d / (d' - 1)) * (s / b)`) and makes no claim
-about the `O(log s)`-space computability clause of [Shalunov2026], Lemma 15. -/
+This theorem formalizes the combinatorial clauses with the exact rounded layer count `⌈s / b₀⌉`
+(see `cableNumLayers_le`, `cableNumLayers_sub_one_lt`, and `cableNumLayers_eq` for the relation to
+`(d / (d' - 1)) * (s / b)`) and makes no `O(log s)`-space computability claim. -/
 theorem exists_lowDegree_dag_partition {V : Type} [Fintype V]
     (G : Digraph V) [DecidableRel G.Adj] (hDAG : Relation.Acyclic G.Adj) {d d' b : ℕ}
     (hd : 0 < d) (hdeg : ∀ v, G.inDegree v ≤ d)
@@ -1217,15 +1115,15 @@ theorem exists_lowDegree_dag_partition {V : Type} [Fintype V]
   have hdeg_s : ∀ v : Fin s, Gs.inDegree v ≤ d := by
     intro v
     have hcard : Gs.inDegree v = G.inDegree (e.symm v) := by
-      rw [← _root_.Digraph.card_inNeighbors, ← _root_.Digraph.card_inNeighbors]
+      rw [← card_inNeighbors, ← card_inNeighbors]
       refine Finset.card_bij (fun u _ ↦ e.symm u) ?_ ?_ ?_
       · intro u hu
-        exact _root_.Digraph.mem_inNeighbors.mpr ((_root_.Digraph.mem_inNeighbors (G := Gs)).mp hu)
+        exact mem_inNeighbors.mpr ((mem_inNeighbors (G := Gs)).mp hu)
       · intro u₁ _ u₂ _ h
         exact e.symm.injective h
       · intro w hw
-        exact ⟨e w, _root_.Digraph.mem_inNeighbors.mpr (by
-            simpa [Gs] using _root_.Digraph.mem_inNeighbors.mp hw), e.symm_apply_apply w⟩
+        exact ⟨e w, mem_inNeighbors.mpr (by
+            simpa [Gs] using mem_inNeighbors.mp hw), e.symm_apply_apply w⟩
     rw [hcard]
     exact hdeg (e.symm v)
   let b₀ := initBlockSize d d' b
@@ -1247,7 +1145,7 @@ theorem exists_lowDegree_dag_partition {V : Type} [Fintype V]
     inDegree_cableQuotient_le Gs hd htop hdeg_s hb,
     fun q ↦ cableBlockLayer_lt q⟩
 
-/-- **Combinatorial `d' = 2` specialization** corresponding to [Shalunov2026], §1, Lemma 5:
+/-- **Low-degree DAG partition (`d' = 2`)** ([Shalunov2026], §1, Lemma 5):
 setting `d' = 2` and `b ≥ d` gives a subdivision `G'` and partition `P` with part size `≤ b`,
 quotient in-degree `≤ 2`, and every directed path of length `< ⌈s / ⌊b / d⌋⌉`. -/
 theorem exists_lowDegree_dag_partition_two {V : Type} [Fintype V]
@@ -1268,64 +1166,4 @@ theorem exists_lowDegree_dag_partition_two {V : Type} [Fintype V]
   have hc := hlayer c
   omega
 
-/-! ### Naive Interval Partition -/
-
-/-- Naive interval partition of a topologically sorted `s`-vertex DAG into `⌈s / b⌉` consecutive
-blocks of size at most `b` ([Shalunov2026], §1). -/
-@[expose] def naiveBlockPartition (s b : ℕ) (hb : 0 < b) :
-    Fin s → Fin ((s + b - 1) / b) :=
-  fun v ↦ ⟨v.val / b, by
-    have hq : s ≤ (s + b - 1) / b * b := by
-      have hmod := Nat.div_add_mod (s + b - 1) b
-      have hlt_mod := Nat.mod_lt (s + b - 1) hb
-      have hmul : (s + b - 1) / b * b = b * ((s + b - 1) / b) := Nat.mul_comm _ _
-      omega
-    exact (Nat.div_lt_iff_lt_mul hb).mpr (lt_of_lt_of_le v.isLt hq)⟩
-
-/-- Every block of the naive interval partition has size at most `b`. -/
-theorem card_naiveBlockPartition_le {s b : ℕ} (hb : 0 < b) (q : Fin ((s + b - 1) / b)) :
-    (Finset.univ.filter fun v : Fin s ↦ naiveBlockPartition s b hb v = q).card ≤ b := by
-  have heq : (Finset.univ.filter fun v : Fin s ↦ naiveBlockPartition s b hb v = q) =
-      Finset.univ.filter fun v : Fin s ↦ v.val / b = q.val := by
-    ext v
-    simp [naiveBlockPartition, Fin.ext_iff]
-  rw [heq]
-  exact card_filter_div_eq_le hb q.val
-
-/-- The naive quotient graph from [Shalunov2026], §1 is topologically ordered and every block has
-in-degree at most `d * b` (in particular, `≤ 2 * b` for binary circuits). -/
-theorem naiveQuotient_dag_and_inDegree_le {s d b : ℕ} (hb : 0 < b)
-    (G : Digraph (Fin s)) [DecidableRel G.Adj]
-    (htop : ∀ u v, G.Adj u v → u < v) (hdeg : ∀ v, G.inDegree v ≤ d) :
-    (∀ p q, (quotientDigraph G (naiveBlockPartition s b hb)).Adj p q → p < q) ∧
-    ∀ q, (quotientDigraph G (naiveBlockPartition s b hb)).inDegree q ≤ d * b := by
-  constructor
-  · intro p q ⟨hne, u, v, hp, hq, huv⟩
-    have hlt : u.val < v.val := htop u v huv
-    have hle : u.val / b ≤ v.val / b := Nat.div_le_div_right hlt.le
-    have hpv : p.val = u.val / b := (congrArg Fin.val hp).symm
-    have hqv : q.val = v.val / b := (congrArg Fin.val hq).symm
-    have hne' : u.val / b ≠ v.val / b := fun h ↦ hne (Fin.ext (hpv.trans (h.trans hqv.symm)))
-    exact Fin.lt_def.mpr (by omega)
-  · intro q
-    let Q := quotientDigraph G (naiveBlockPartition s b hb)
-    let Bq := Finset.univ.filter fun v : Fin s ↦ naiveBlockPartition s b hb v = q
-    let E := Bq.biUnion fun v ↦ G.inNeighbors v
-    have hsub : Q.inNeighbors q ⊆ E.image (naiveBlockPartition s b hb) := by
-      intro p hp
-      obtain ⟨_, u, v, rfl, hvq, huv⟩ := _root_.Digraph.mem_inNeighbors.mp hp
-      refine Finset.mem_image.mpr ⟨u, ?_, rfl⟩
-      exact Finset.mem_biUnion.mpr
-        ⟨v, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hvq⟩, _root_.Digraph.mem_inNeighbors.mpr huv⟩
-    rw [← _root_.Digraph.card_inNeighbors]
-    calc (Q.inNeighbors q).card
-        ≤ (E.image (naiveBlockPartition s b hb)).card := Finset.card_le_card hsub
-      _ ≤ E.card := Finset.card_image_le
-      _ ≤ ∑ v ∈ Bq, (G.inNeighbors v).card := Finset.card_biUnion_le
-      _ ≤ ∑ _v ∈ Bq, d := Finset.sum_le_sum fun v _ ↦ by
-            simpa only [_root_.Digraph.card_inNeighbors] using hdeg v
-      _ = Bq.card * d := by simp [Finset.sum_const]
-      _ ≤ b * d := Nat.mul_le_mul_right d (card_naiveBlockPartition_le hb q)
-      _ = d * b := Nat.mul_comm b d
-
-end Cslib.Digraph
+end Digraph

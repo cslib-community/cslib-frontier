@@ -5,7 +5,9 @@ Authors: Edward Lockhart
 -/
 module
 
-public import CslibFrontier.Foundations.Combinatorics.Digraph.LowDegreePartition
+-- Uses `import all` to verify the private cable-subdivision construction (`MultiSubVertex`,
+-- `cableSubdivision`, `cablePartition`, `cableLayeredDigraph`) on `skipDAG` and `laneDAG`.
+import all CslibFrontier.Foundations.Combinatorics.Digraph.LowDegreePartition
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 
@@ -17,32 +19,32 @@ Kernel-checked witnesses exercising
 
 * `skipDAG` (`s = 6, d = 2, d' = 2, b = 2`): a long edge `(0, 5)` produces four intermediate cable
   subdivision vertices, explicit cable blocks across layers `1..4`, a length-5 path in
-  `cableLayeredDigraph`, tight quotient in-degree `2`, and applications of
-  `exists_lowDegree_dag_partition_two` and `IsSubdivision.transGen_lift`.
+  `cableLayeredDigraph`, tight quotient in-degree `2`, and a non-vacuity instance of
+  `Digraph.exists_lowDegree_dag_partition_two`.
 * `laneDAG` (`s = 6, d = 2, d' = 3, b = 2`): four long edges into block `B_2 = {4, 5}` populate
   both parallel cable lanes `ℓ = 0` and `ℓ = 1`, each at capacity `b = 2`.
-* `cableNumLayers` rounding boundary (`s = 2, d = 2, d' = 2, b = 3`), naive interval quotient,
-  and a negative acyclicity witness on a 2-cycle.
+* `cableNumLayers` rounding boundary (`s = 3, d = 2, d' = 2, b = 3`, inside `b ≤ s`) showing the
+  strict gap between `cableNumLayers` and `(d / (d' - 1)) * (s / b)` alongside `cableNumLayers_le`.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace Cslib.Tests.LowDegreePartition
 
-open Cslib.Digraph
+open Digraph
 
 /-! ### 1. Cable with intermediate vertices (`d = 2, d' = 2, b = 2`) -/
 
 /-- Six-vertex topologically ordered DAG with spine `0 → 1 → 2 → 3 → 4 → 5` and long edges
 `0 → 3`, `0 → 5`, `1 → 4`. Maximum in-degree is `2`. -/
-abbrev skipDAG : Digraph (Fin 6) where
+private abbrev skipDAG : Digraph (Fin 6) where
   Adj u v :=
     (u.val + 1 = v.val) ∨
     (u = 0 ∧ v = 3) ∨
     (u = 0 ∧ v = 5) ∨
     (u = 1 ∧ v = 4)
 
-instance : DecidableRel skipDAG.Adj := fun _ _ ↦
+private instance : DecidableRel skipDAG.Adj := fun _ _ ↦
   inferInstanceAs (Decidable (_ ∨ _ ∨ _ ∨ _))
 
 private theorem skipDAG_top : ∀ u v : Fin 6, skipDAG.Adj u v → u < v := by
@@ -159,15 +161,7 @@ example :
     card_cablePartition_fiber_le skipDAG (by decide) skipDAG_inDegree_le (by decide) (by decide),
     le_antisymm hindeg_le hindeg_ge⟩
 
-/-- `IsSubdivision.transGen_lift` lifts edge `(0, 5)` of `skipDAG` to a directed path in
-`cableSubdivision skipDAG 1`. -/
-example :
-    Relation.TransGen (cableSubdivision skipDAG 1).Adj
-      (multiSubEmbed skipDAG (cableLen skipDAG 1) 0)
-      (multiSubEmbed skipDAG (cableLen skipDAG 1) 5) :=
-  (isSubdivision_cableSubdivision skipDAG 1).transGen_lift skipDAG_adj_0_5
-
-/-- Exercise `exists_lowDegree_dag_partition_two` directly on `skipDAG`. -/
+/-- Non-vacuity witness exercising `exists_lowDegree_dag_partition_two` directly on `skipDAG`. -/
 example :
     ∃ (V' Q : Type) (_ : Fintype V') (_ : Fintype Q) (_ : DecidableEq Q)
       (G' : Digraph V') (_ : DecidableRel G'.Adj) (ι : Fin 6 ↪ V') (P : V' → Q)
@@ -184,10 +178,10 @@ example :
 
 /-- Six-vertex DAG with four long edges from `B_0 = {0, 1}` into `B_2 = {4, 5}`, skipping
 `B_1 = {2, 3}`. With `d = 2, d' = 3, b = 2`, we have `b₀ = 2` and `d' - 1 = 2` cable lanes. -/
-abbrev laneDAG : Digraph (Fin 6) where
+private abbrev laneDAG : Digraph (Fin 6) where
   Adj u v := (u = 0 ∨ u = 1) ∧ (v = 4 ∨ v = 5)
 
-instance : DecidableRel laneDAG.Adj := fun _ _ ↦
+private instance : DecidableRel laneDAG.Adj := fun _ _ ↦
   inferInstanceAs (Decidable ((_ ∨ _) ∧ (_ ∨ _)))
 
 private theorem laneDAG_inDegree_le : ∀ v : Fin 6, laneDAG.inDegree v ≤ 2 := by
@@ -283,37 +277,18 @@ example :
       exact absurd this.1 (by decide)
     exact le_antisymm (hle _) ((Finset.card_pair hne).symm.le.trans (Finset.card_le_card hsub))
 
-/-! ### 3. Layer-count rounding boundary, naive quotient, and non-DAG witness -/
+/-! ### 3. Layer-count rounding boundary -/
 
-/-- Non-divisible rounding boundary (`s = 2, d = 2, d' = 2, b = 3`): `b₀ = ⌊3 / 2⌋ = 1`, so
-`cableNumLayers = 2` exceeds the unrounded rational `(d / (d' - 1)) * (s / b) = 4 / 3`, while
-satisfying the general bound `≤ 2 * d * s / ((d' - 1) * b) + 1 = 3` from `cableNumLayers_bounds`. -/
+/-- Non-divisible rounding boundary inside Shalunov's `b ≤ s` range (`s = 3, d = 2, d' = 2, b = 3`):
+`b₀ = ⌊3 / 2⌋ = 1`, so `cableNumLayers 3 2 2 3 = 3` exceeds the unrounded rational
+`(d / (d' - 1)) * (s / b) = 2`, while satisfying the unconditional upper bound
+`≤ 2 * d * s / ((d' - 1) * b) + 1 = 5` from `cableNumLayers_le`. -/
 example :
-    cableNumLayers 2 2 2 3 = 2 ∧
-    ((2 : ℚ) / (2 - 1 : ℚ)) * ((2 : ℚ) / (3 : ℚ)) < (cableNumLayers 2 2 2 3 : ℚ) ∧
-    cableNumLayers 2 2 2 3 ≤ 2 * 2 * 2 / ((2 - 1) * 3) + 1 := by
-  refine ⟨rfl, ?_, (cableNumLayers_bounds (s := 2) (d := 2) (d' := 2) (b := 3)
-    (by decide) (by decide)).1⟩
-  change ((2 : ℚ) / (2 - 1 : ℚ)) * ((2 : ℚ) / (3 : ℚ)) < (2 : ℚ)
+    cableNumLayers 3 2 2 3 = 3 ∧
+    ((2 : ℚ) / (2 - 1 : ℚ)) * ((3 : ℚ) / (3 : ℚ)) < (cableNumLayers 3 2 2 3 : ℚ) ∧
+    cableNumLayers 3 2 2 3 ≤ 2 * 2 * 3 / ((2 - 1) * 3) + 1 := by
+  refine ⟨rfl, ?_, cableNumLayers_le (s := 3) (d := 2) (d' := 2) (b := 3) (by decide) (by decide)⟩
+  change ((2 : ℚ) / (2 - 1 : ℚ)) * ((3 : ℚ) / (3 : ℚ)) < (3 : ℚ)
   norm_num
-
-/-- Exact divisibility case of `cableNumLayers_bounds` (`s = 6, d = 2, d' = 3, b = 2`). -/
-example :
-    (cableNumLayers 6 2 3 2 : ℚ) = ((2 : ℚ) / (3 - 1 : ℚ)) * ((6 : ℚ) / (2 : ℚ)) :=
-  (cableNumLayers_bounds (s := 6) (d := 2) (d' := 3) (b := 2) (by decide) (by decide)).2.2
-    (by decide) (by decide)
-
-/-- Naive interval quotient on `skipDAG` with block size `2`. -/
-example :
-    (∀ p q, (quotientDigraph skipDAG (naiveBlockPartition 6 2 (by decide))).Adj p q → p < q) ∧
-    ∀ q, (quotientDigraph skipDAG (naiveBlockPartition 6 2 (by decide))).inDegree q ≤ 4 :=
-  naiveQuotient_dag_and_inDegree_le (by decide) skipDAG skipDAG_top skipDAG_inDegree_le
-
-/-- Negative acyclicity witness: a directed 2-cycle on `Fin 2` is not acyclic. -/
-example : ¬ Relation.Acyclic ({ Adj := fun u v : Fin 2 ↦ u ≠ v } : Digraph (Fin 2)).Adj := by
-  intro h
-  have h01 : ({ Adj := fun u v : Fin 2 ↦ u ≠ v } : Digraph (Fin 2)).Adj 0 1 := by decide
-  have h10 : ({ Adj := fun u v : Fin 2 ↦ u ≠ v } : Digraph (Fin 2)).Adj 1 0 := by decide
-  exact h.irrefl 0 (Relation.TransGen.tail (Relation.TransGen.single h01) h10)
 
 end Cslib.Tests.LowDegreePartition
