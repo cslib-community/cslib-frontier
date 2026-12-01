@@ -28,7 +28,7 @@ and `ZMod`:
      (`botProd_le_prod`), while `topProd m k hk` (product of the `k` largest moduli) upper-bounds
      `∏ i ∈ U, m i` for every coalition `U` with `U.card ≤ k` (`prod_le_topProd`).
 
-2. **Mignotte `(t, n)` Threshold Secret Sharing ([Mignotte1982]):**
+2. **Mignotte `(t, n)` Threshold Secret Sharing (Mignotte, 1982/1983):**
    - `MignotteParams n` packages pairwise coprime strictly increasing moduli `m_0 < ⋯ < m_{n-1}`
      with `topProd (t - 1) < botProd t`.
    - `mignotteReconstruct` uses `Nat.chineseRemainderOfFinset` to recover any secret `s < botProd`
@@ -81,7 +81,10 @@ and `ZMod`:
 
 ## References
 
-* [M. Mignotte, *How to Share a Secret* / bounds][Mignotte1982].
+* M. Mignotte, *How to Share a Secret*, Cryptography (Burg Feuerstein 1982), Springer LNCS 149,
+  pp. 371–375, 1983.
+* C. Asmuth and J. Bloom, *A modular approach to key safeguarding*, IEEE Transactions on
+  Information Theory, 29(2), pp. 208–210, 1983.
 -/
 
 public section
@@ -211,7 +214,7 @@ end OrderedModuli
 
 section Mignotte
 
-/-- Parameters for Mignotte `(t, n)` CRT threshold secret sharing ([Mignotte1982]). -/
+/-- Parameters for Mignotte `(t, n)` CRT threshold secret sharing (Mignotte, 1982/1983). -/
 structure MignotteParams (n : ℕ) where
   /-- Threshold `t` of shares required to reconstruct the secret (`1 ≤ t ≤ n`). -/
   threshold : ℕ
