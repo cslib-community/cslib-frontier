@@ -21,7 +21,7 @@ def Bounded (C s : ℕ) (G : ℕ × ExplicitTensorNetwork ℕ) : Prop := G.2.num
 
 /-- Direct summation alone, behind a guard that always fails. -/
 noncomputable example :
-    ContractionAlgorithm (encPair encNat encExplicitNetwork) (fun G => G.2.contraction) Bounded :=
+    ContractionAlgorithm (encProd encNat encExplicitNetwork) (fun G => G.2.contraction) Bounded :=
   ContractionAlgorithm.ofGuarded (guard := fun _ => false) (ComputableInPolyTime.const false)
     directContractionBinaryCertificate (fun _ _ h => absurd h (by simp))
     (fun _ _ => ⟨0, fun _ _ _ _ _ _ _ h => absurd h (by simp)⟩)

@@ -91,10 +91,10 @@ def Basis.encoding (B : Basis) : B.genericModel.Encoding :=
 /-- Input encoding of the word-RAM operation and test primitives: the runtime word width in unary
 (`encUnary`, framed) followed by the `k` operands in binary (`encPi encNat`: a framed list in
 `encPi`'s fixed index order, given by `Fintype.equivFin (Fin k)`). It is
-`encPair B.encoding.config (encPi B.encoding.value)`, the input encoding of
+`encProd B.encoding.config (encPi B.encoding.value)`, the input encoding of
 `GenericRAM.Model.NativePrimitives`, for every basis `B`. -/
 noncomputable abbrev encWidthOperands {k : ℕ} : ℕ × (Fin k → ℕ) ↪ List Bool :=
-  encPair encUnary (encPi encNat)
+  encProd encUnary (encPi encNat)
 
 /-- Check whether a computed natural result fits a runtime unary width `w`, returning `none` on
 overflow. -/
@@ -144,21 +144,21 @@ theorem evalTest_polyTime (B : Basis) (t : Option Bool) :
 @[fun_prop, program_certificate]
 theorem address_polyTime (B : Basis) :
     ComputableInPolyTime (fun p => B.genericModel.address p.1 p.2)
-      (encPair encUnary encNat) (encOption encNat) :=
+      (encProd encUnary encNat) (encOption encNat) :=
   (optionSome encNat).comp (snd encUnary encNat)
 
 /-- Copies, loads, stores and halts move existing words without an extra range check. -/
 @[fun_prop, program_certificate]
 theorem validMove_polyTime (B : Basis) :
     ComputableInPolyTime (fun p => B.genericModel.validMove p.1 p.2)
-      (encPair encUnary encNat) encBool :=
+      (encProd encUnary encNat) encBool :=
   const true
 
 /-- Control labels in `WordRAM` are unbounded natural numbers validated at instruction fetch. -/
 @[fun_prop, program_certificate]
 theorem validPC_polyTime (B : Basis) :
     ComputableInPolyTime (fun p => B.genericModel.validPC p.1 p.2)
-      (encPair encUnary encNat) encBool :=
+      (encProd encUnary encNat) encBool :=
   const true
 
 /-- Left shift fits a `w`-bit word if and only if shifting by `min w y` fits, and when it fits

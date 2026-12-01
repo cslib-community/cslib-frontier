@@ -34,10 +34,10 @@ class WorkflowContractTests(unittest.TestCase):
         text = (REPO / ".github/workflows/lean_action_ci.yml").read_text()
         lean = text.split("  lean-checks:\n", 1)[1].split("\n  ci-checks:\n", 1)[0]
         build = lean.split('      - name: "lake build"', 1)[1].split("      - name:", 1)[0]
-        save = lean.split("      - name: Save .lake to the Actions cache", 1)[1].split(
+        save = lean.split("      - name: Save .lake/build to the Actions cache", 1)[1].split(
             "      - name:", 1)[0]
         stage_at = lean.index("      - name: Stage cache publication")
-        save_at = lean.index("      - name: Save .lake to the Actions cache")
+        save_at = lean.index("      - name: Save .lake/build to the Actions cache")
         upload_at = lean.index("      - name: Hand off staged files to the enabled publishers")
         self.assertIn("id: build", build)
         self.assertLess(stage_at, save_at)
@@ -58,7 +58,7 @@ class WorkflowContractTests(unittest.TestCase):
         # The other save is the once-per-pins `.lake/packages` entry (#9913).
         self.assertEqual(lean.count(action), 2)
         self.assertIn(action, save)
-        self.assertIn("path: ./.lake", save)
+        self.assertIn("path: ./.lake/build\n", save)
         self.assertIn("key: ${{ steps.lake-cache.outputs.cache-primary-key }}", save)
         self.assertNotIn("RETAIN_PUBLICATION_ARCHIVES", text)
 

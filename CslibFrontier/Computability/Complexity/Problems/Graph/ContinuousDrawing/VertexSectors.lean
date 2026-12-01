@@ -47,6 +47,23 @@ theorem eq_contact_of_mem_sphere_of_direction_eq (cuts : D.DiskCuts) (d : G.Dart
   rw [dist_eq_norm, dist_eq_norm] at hd
   exact sub_left_inj.mp (Complex.ext_norm_arg hd (Complex.arg_coe_angle_eq_iff.mp hθ))
 
+/-- An original complement point on a cut circle misses every incident ray. -/
+theorem direction_ne_of_mem_sphere_of_notMem_support (cuts : D.DiskCuts) {v : ℕ} {z : ℂ}
+    (hz : z ∈ Metric.sphere (D.vertex v) (cuts.radius v)) (hfree : z ∉ D.support)
+    (d : G.Dart) (hd : d.vertex = v) : ((z - D.vertex v).arg : Real.Angle) ≠ cuts.direction d := by
+  have hcontact (d : G.Dart) : cuts.contact d ∈ D.support := by
+    obtain ⟨e, side⟩ := d
+    apply cuts.trimmed_subset_support e
+    rw [← cuts.range_trimmedPath]
+    cases side
+    · exact ⟨0, (cuts.trimmedPath e).source⟩
+    · exact ⟨1, (cuts.trimmedPath e).target⟩
+  intro he
+  have hs : z ∈ Metric.sphere (D.vertex d.vertex) (cuts.radius d.vertex) :=
+    by simpa only [hd] using hz
+  exact hfree ((cuts.eq_contact_of_mem_sphere_of_direction_eq d hs
+    (by simpa only [hd] using he)).symm ▸ hcontact d)
+
 /-- Distinct darts at a vertex of an embedding have distinct disk-contact directions. -/
 theorem directions_injective (cuts : D.DiskCuts) (hD : D.IsEmbedding) {a b : G.Dart}
     (hv : a.vertex = b.vertex) (hθ : cuts.direction a = cuts.direction b) : a = b := by

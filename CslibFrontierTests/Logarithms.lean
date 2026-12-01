@@ -21,22 +21,22 @@ open Turing.MultiTapeTM
 
 example (base : ℕ) : ComputableInPolyTime
     (fun n : ℕ => (Nat.clog base n - 1, base ^ Nat.clog base n))
-    encUnary (encPair encUnary encUnary) := by fun_prop
+    encUnary (encProd encUnary encUnary) := by fun_prop
 
 example (base : ℕ) : ComputableInPolyTime
     (fun n : ℕ => let rounds := Nat.clog base n; (rounds - 1, base ^ rounds))
-    encUnary (encPair encUnary encUnary) := by polytime
+    encUnary (encProd encUnary encUnary) := by polytime
 
 -- Explicit let reduction also lets `fun_prop` retain the relation between size and exponent.
 example (base : ℕ) : ComputableInPolyTime
     (fun n : ℕ => let rounds := Nat.clog base n; (rounds - 1, base ^ rounds))
-    encUnary (encPair encUnary encUnary) := by dsimp only; fun_prop
+    encUnary (encProd encUnary encUnary) := by dsimp only; fun_prop
 
 -- A caller may use any encoding with a certified unary size function.
 example {α : Type} {input : α ↪ List Bool} {size : α → ℕ}
     (hsize : ComputableInPolyTime size input encUnary) (base factor : ℕ) :
     ComputableInPolyTime (fun x => (Nat.clog base (size x), factor ^ Nat.clog base (size x)))
-      input (encPair encUnary encUnary) :=
+      input (encProd encUnary encUnary) :=
   by fun_prop
 
 -- Raw and framed words provide different input encodings of the same size-based program.

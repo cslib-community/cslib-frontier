@@ -132,12 +132,12 @@ theorem fcrs_isPPT {n : ℕ} [NeZero n] {CRS : Type} {enc : CRS ↪ List Bool} (
   have hnorm : ComputableInPolyTime (fun w : List Bool => enc (dec.decode w)) encBits encBits :=
     dec.computableInPolyTime.of_enc_eq fun _ => rfl
   have hsnd : ComputableInPolyTime (fun p : List Bool × List Bool => enc (dec.decode p.2))
-      (encPair encBits encBits) encBits :=
+      (encProd encBits encBits) encBits :=
     hnorm.comp (ComputableInPolyTime.snd encBits encBits)
   have honInput : ComputableInPolyTime
       (fun p : List Bool × List Bool =>
         ((crsPartyPort n dec).reply (some (dec.decode p.2)), enc (dec.decode p.2)))
-      (encPair encBits encBits) (encPair encBits encBits) :=
+      (encProd encBits encBits) (encProd encBits encBits) :=
     (ComputableInPolyTime.of_enc_eq (encD := encBits)
       ((ComputableInPolyTime.optionSome encBits).comp hsnd) (fun _ => rfl)).prod hsnd
   refine ⟨{

@@ -42,7 +42,7 @@ open Reader Turing MultiTapeTM ComputableInSpace
 
 /-- Encode the modulus, alphabet size, coordinate count, assignment index and point in binary. -/
 abbrev encGridWeightArgs : (ℕ × ℕ × ℕ × ℕ) × List ℕ ↪ List Bool :=
-  encPair encBasisArgs (encList encNat)
+  encProd encBasisArgs (encList encNat)
 
 /-- All intermediate products fit within the modulus plus one, including malformed zero
 moduli and the empty product. -/

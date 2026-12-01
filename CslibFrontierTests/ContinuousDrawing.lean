@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.F
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.OriginalFaces
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Polygonal
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.RadialHomotopy
+import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorChains
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorEscapes
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorTransport
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexSectors
@@ -717,3 +718,83 @@ example : ∃ (R : ℝ) (cuts : loopDrawing.DiskCuts) (z : ℂ),
   refine ⟨R, cuts, z, ⟨ball_subset_closedBall hz.1, hz.2⟩, hcuts 0 hv, fun r hr => ?_⟩
   exact hescape cuts (fun v hv => (hcuts v hv).le) 0 hv r hr.2 z
     (closedBall_subset_closedBall hr.1 (ball_subset_closedBall hz.1)) hz.2
+
+-- Cropping the loop to its two first-contact arms preserves the two local sides.
+example : ∃ (r : ℝ) (x : {d : oneLoop.Dart // d.vertex = 0} → ℂ)
+    (p : ∀ d, Path (loopDrawing.vertex 0) (x d)) (a b : ℂ),
+    let U := ball (loopDrawing.vertex 0) r \ insert (loopDrawing.vertex 0) (⋃ d, range (p d))
+    a ∈ U ∧ b ∈ U ∧ ¬ JoinedIn U a b := by
+  have hdecl : ∀ v ∈ oneLoop.incidenceVertices, v ∈ oneLoop.vertices := by decide
+  obtain ⟨r, hr, hcrop⟩ :=
+    loopDrawing_embedding.exists_cropped_vertex_star hdecl (v := 0) (by decide)
+  obtain ⟨δ, x, p, hδ, _, _, _, _, hj⟩ := hcrop r ⟨hr, le_rfl⟩
+  let e := min δ 1
+  have he : 0 < e := lt_min hδ.1 zero_lt_one
+  have heδ : e ≤ δ := min_le_left _ _
+  have he₁ : e ≤ 1 := min_le_right _ _
+  let a : ℂ := ((1 - e / 2 : ℝ) : ℂ)
+  let b : ℂ := ((1 + e / 2 : ℝ) : ℂ)
+  have ha : a ∈ ball (loopDrawing.vertex 0) δ := by
+    change dist a ((1 : ℝ) : ℂ) < δ
+    dsimp only [a]
+    rw [Complex.isometry_ofReal.dist_eq, Real.dist_eq, show 1 - e / 2 - 1 = -(e / 2) by ring,
+      abs_neg, abs_of_pos (half_pos he)]
+    linarith
+  have hb : b ∈ ball (loopDrawing.vertex 0) δ := by
+    change dist b ((1 : ℝ) : ℂ) < δ
+    dsimp only [b]
+    rw [Complex.isometry_ofReal.dist_eq, Real.dist_eq, show 1 + e / 2 - 1 = e / 2 by ring,
+      abs_of_pos (half_pos he)]
+    linarith
+  have hna : ‖a‖ < 1 := by
+    change ‖((1 - e / 2 : ℝ) : ℂ)‖ < 1
+    rw [Complex.norm_real, Real.norm_of_nonneg (by linarith)]
+    linarith
+  have hnb : 1 < ‖b‖ := by
+    change 1 < ‖((1 + e / 2 : ℝ) : ℂ)‖
+    rw [Complex.norm_real, Real.norm_of_nonneg (by linarith)]
+    linarith
+  have ha' : a ∈ ball (loopDrawing.vertex 0) r \ loopDrawing.support :=
+    ⟨ball_subset_ball hδ.2 ha, fun h => hna.ne (loopDrawing_norm a h)⟩
+  have hb' : b ∈ ball (loopDrawing.vertex 0) r \ loopDrawing.support :=
+    ⟨ball_subset_ball hδ.2 hb, fun h => hnb.ne' (loopDrawing_norm b h)⟩
+  refine ⟨r, x, p, a, b, ((hj a ha a ha).mp (.refl ha')).source_mem,
+    ((hj b hb b hb).mp (.refl hb')).source_mem, fun hab => ?_⟩
+  have hzero : (0 : ℂ) ∈ ball 0 1 := mem_ball_self zero_lt_one
+  have haUnit : a ∈ ball (0 : ℂ) 1 := mem_ball.mpr (by simpa only [dist_zero_right] using hna)
+  have hpath := ((convex_ball (0 : ℂ) 1).isPathConnected ⟨0, hzero⟩).joinedIn 0 hzero a haUnit
+  have hpath' : JoinedIn loopDrawing.supportᶜ 0 a := hpath.mono fun z hz =>
+    show z ∉ loopDrawing.support from fun hz' =>
+      (mem_ball.mp hz).ne ((dist_zero_right z).trans (loopDrawing_norm z hz'))
+  exact not_joinedIn_loopDrawing_compl_of_norm hnb.le
+    (hpath'.trans (((hj a ha b hb).mpr hab).mono (fun _ hz => hz.2)))
+
+-- One choice of cuts assigns original inside and outside accesses to loop sectors.
+example : ∃ (cuts : loopDrawing.DiskCuts) (r : oneLoop.RotationSystem)
+    (d e : oneLoop.Dart) (a b : ℂ) (p : Path (loopDrawing.vertex d.vertex) a)
+    (q : Path (loopDrawing.vertex e.vertex) b) (s t : unitInterval),
+    d ≠ e ∧ JoinedIn loopDrawing.supportᶜ 0 a ∧ JoinedIn loopDrawing.supportᶜ 2 b ∧
+      p s ∈ sphere (loopDrawing.vertex d.vertex) (cuts.radius d.vertex) ∧
+      q t ∈ sphere (loopDrawing.vertex e.vertex) (cuts.radius e.vertex) ∧
+      cuts.InVertexSector r d ((p s - loopDrawing.vertex d.vertex).arg : Real.Angle) ∧
+      cuts.InVertexSector r e ((q t - loopDrawing.vertex e.vertex).arg : Real.Angle) := by
+  have hdecl : ∀ v ∈ oneLoop.incidenceVertices, v ∈ oneLoop.vertices := by decide
+  obtain ⟨cuts, r, _, f, x, p, _, hsmall, _, _, hsurj, _, hfree, hsector, hface⟩ :=
+    loopDrawing_embedding.exists_face_map_with_sector_accesses hdecl (by decide)
+  have hside (z : ℂ) (hz : z ∉ loopDrawing.support) :
+      ∃ d, JoinedIn loopDrawing.supportᶜ z (x d) := by
+    let C : {C : Set ℂ | ∃ w ∉ loopDrawing.support,
+        connectedComponentIn loopDrawing.supportᶜ w = C} := ⟨_, z, hz, rfl⟩
+    obtain ⟨F, hF⟩ := hsurj C
+    obtain ⟨d, rfl⟩ := Quotient.exists_rep F
+    have hopen := loopDrawing.isCompact_support.isClosed.isOpen_compl
+    refine ⟨d, (hopen.joinedIn_iff_connectedComponentIn_eq hz ?_).mpr ?_⟩
+    · simpa only [mem_compl_iff, Path.target] using hfree d 1 one_ne_zero
+    · exact (congrArg Subtype.val hF).symm.trans (hface d)
+  obtain ⟨d, hd⟩ := hside 0 (by rw [loopDrawing_support, mem_sphere_zero_iff_norm]; norm_num)
+  obtain ⟨e, he⟩ := hside 2 (by rw [loopDrawing_support, mem_sphere_zero_iff_norm]; norm_num)
+  obtain ⟨s, hs, _, hsd⟩ := hsector cuts hsmall d
+  obtain ⟨t, ht, _, hte⟩ := hsector cuts hsmall e
+  refine ⟨cuts, r, d, e, x d, x e, p d, p e, s, t, ?_, hd, he, hs, ht, hsd, hte⟩
+  intro hde
+  exact not_joinedIn_loopDrawing_compl (hd.trans (hde.symm ▸ he.symm))

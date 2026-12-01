@@ -15,13 +15,13 @@ import CslibFrontier.Foundations.Geometry.Polygonal.RayParityDirection
 # Intersection parity of polygonal routes
 
 `Route.intersectionParity` counts pairs of indexed segments whose open interiors meet.
-The count retains both occurrences of any retraced segment. It is symmetric and
-invariant under reversal and nonzero complex multiplication. The parity of a concatenated
-route is the sum of the parities of its two parts. When the listed nodes of each route
-avoid the other route, observing a closed route at the ends of a second route computes
-this parity. Two finite families of routes with nondegenerate segments and even endpoint
-incidence have even total intersection parity when the selected families avoid each other's
-listed points. This also covers two closed routes.
+The count retains both occurrences of any retraced segment. It vanishes for disjoint
+supports, is symmetric, and is invariant under reversal and nonzero complex multiplication.
+The parity of a concatenated route is the sum of the parities of its two parts. When the
+listed nodes of each route avoid the other route, observing a closed route at the ends of a
+second route computes this parity. Two finite families of routes with nondegenerate
+segments and even endpoint incidence have even total intersection parity when the selected
+families avoid each other's listed points. This also covers two closed routes.
 -/
 
 public section
@@ -42,6 +42,15 @@ theorem intersectionParity_symm (p q : Route) :
   unfold intersectionParity
   rw [Finset.sum_comm]
   simp only [Set.inter_comm]
+
+/-- Routes with disjoint supports have no indexed pair of meeting open segments. -/
+theorem intersectionParity_eq_false_of_disjoint {p q : Route}
+    (h : Disjoint p.support q.support) : p.intersectionParity q = false := by
+  classical
+  refine Finset.sum_eq_zero fun i _ => Finset.sum_eq_zero fun j _ => decide_eq_false ?_
+  rintro ⟨z, hp, hq⟩
+  exact Set.disjoint_left.mp h (Set.mem_iUnion.mpr ⟨i, openSegment_subset_segment ℝ _ _ hp⟩)
+    (Set.mem_iUnion.mpr ⟨j, openSegment_subset_segment ℝ _ _ hq⟩)
 
 /-- Reversal permutes the indexed segments and reverses the ends of each one. -/
 theorem intersectionParity_reverse_left (p q : Route) :

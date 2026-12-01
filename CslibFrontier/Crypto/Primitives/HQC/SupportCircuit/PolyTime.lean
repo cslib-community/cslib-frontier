@@ -264,7 +264,7 @@ The separate gate bound is `size_candidateCircuit_le`. -/
   have hhigh : ComputableInPolyTime
       (fun a => ([], (List.range (bits a)).map (width a + ·))) enc encCode := by
     have hi : ComputableInPolyTime (fun p : α × ℕ => width p.1 + p.2)
-        (encPair enc encUnary) encNat := unary_to_binary.comp (by fun_prop)
+        (encProd enc encUnary) encNat := unary_to_binary.comp (by fun_prop)
     exact (const (encOut := encList encGate) []).prod (mapWithInput (range.comp hb) hi)
   have hdiff : ComputableInPolyTime (fun a => n a - offset a) enc encNat :=
     unary_to_binary.comp (by fun_prop)
@@ -313,7 +313,7 @@ private theorem polyBounded_supportCandidateStateBound {α : Type} {enc : α ↪
 
 private theorem length_supportCandidateFold_le (width bits n count i : ℕ)
     (hi : i ≤ ((List.range count).map fun j => candidateCode width bits n j).length) :
-    (encPair encUnary encCode
+    (encProd encUnary encCode
       ((((List.range count).map fun j => candidateCode width bits n j).take i).foldl
         (parallelFamilyCodeStep (width, bits)) (0, ([], [])))).length ≤
       supportCandidateStateBound width bits count := by
@@ -334,7 +334,7 @@ private theorem length_supportCandidateFold_le (width bits n count i : ℕ)
         supportCandidateCodeBound width bits count := hcode.trans (by
     dsimp only [supportCandidateCodeBound, supportCandidateGateBound, B]
     gcongr)
-  rw [length_encPair, encUnary_apply, List.length_replicate]
+  rw [length_encProd, encUnary_apply, List.length_replicate]
   exact Nat.add_le_add (by omega) hcode'
 
 /-- Native uniform generation of an arbitrary finite family of multiply-high candidates from
@@ -348,7 +348,7 @@ unary dimensions. The bounded fold charges the complete encoded prefix circuit. 
     ComputableInPolyTime
       (fun a => (supportCandidateCircuit (width a) (bits a) (n a) (count a)).code)
       enc encCode := by
-  let stateEnc := encPair encUnary encCode
+  let stateEnc := encProd encUnary encCode
   have hlist : ComputableInPolyTime
       (fun a => (List.range (count a)).map fun j =>
         candidateCode (width a) (bits a) (n a) j) enc (encList encCode) := by

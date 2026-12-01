@@ -185,8 +185,8 @@ example : ComputableInPolyTime (fun ports : List ℕ =>
 -- The existing domain encoding and its generated projections remain directly usable.
 example {Rel : Type} (encRel : Rel ↪ List Bool) (I : State Rel) :
     encState encRel (rotateLeft I) =
-      encPair (encCSP encRel encNat)
-        (encPair (encList encNat) Graph.encRotationCertificate)
+      encProd (encCSP encRel encNat)
+        (encProd (encList encNat) Graph.encRotationCertificate)
         ((rotateLeft I).body, (rotateLeft I).ports, (rotateLeft I).rotation) := rfl
 
 -- RIGHT clients use the same production atom and closed-star fixtures as LEFT.

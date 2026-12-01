@@ -7,13 +7,17 @@ Authors: Paulo Matos
 -- upstream: local-only (tests)
 
 import CslibFrontier.DataStructure.Rope.WordRAM.Get
+import CslibFrontier.DataStructure.Rope.WordRAM.ToList
 
 /-!
-# Rope lookup on the word RAM
+# Rope lookup and traversal on the word RAM
 
 `getCode` runs on a height-two rope stored at concrete addresses. A successful lookup that turns
 right at every node takes exactly the proved bound `14 * height + 14`. An index past the end and
 the empty rope report a miss. A stale cached length is followed, as `Rope.get?` follows it.
+
+`toListCode` writes the same rope's elements in order, with a stack of three words, and stays
+within `21 * records + 7 * length + 10`. A stale cached length does not affect the traversal.
 -/
 
 set_option linter.hashCommand false
@@ -69,6 +73,32 @@ example : stale.get? 1 = some 12 ∧ stale.toList[1]? = some 11 := by decide
 -- The program follows the cached length, as `Rope.get?` does.
 #guard match getCode.eval 8 4 (start staleMem 1) with
   | some (y, _) => y.regs GetReg.rFound == 1 && y.regs GetReg.rVal == 12
+  | none => false
+
+/-! ### Traversal -/
+
+private def traversal (mem : List ℕ) : Data 14 :=
+  ⟨![0, 40, 30, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], fun a => mem.getD a 0⟩
+
+-- Five records and five elements: `141` instructions against the bound `21 * 5 + 7 * 5 + 10`.
+#guard match toListCode.eval 8 20 (traversal sampleMem) with
+  | some (y, t) => (List.range 5).map (fun q => y.mem (40 + q)) == sample.toList &&
+      y.regs ToListReg.rOut == 45 && t == 141 && records sample = 5
+  | none => false
+
+-- The stack stays within `structuralHeight + 1 = 3` words below the output.
+#guard match toListCode.eval 8 20 (traversal sampleMem) with
+  | some (y, _) => y.mem 32 == 0 && (List.range 30).all fun b => y.mem b == sampleMem.getD b 0
+  | none => false
+
+-- The stale length cache is not read: all three elements are written in order.
+#guard match toListCode.eval 8 20 (traversal staleMem) with
+  | some (y, _) => (List.range 3).map (fun q => y.mem (40 + q)) == stale.toList
+  | none => false
+
+-- The empty rope writes nothing.
+#guard match toListCode.eval 8 20 (traversal [0, 0]) with
+  | some (y, t) => y.regs ToListReg.rOut == 40 && t == 22
   | none => false
 
 end CslibFrontierTests.RopeWordRAM

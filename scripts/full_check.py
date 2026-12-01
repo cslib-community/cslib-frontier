@@ -155,12 +155,16 @@ CI_ONLY = {
     "Sample runner disk use": "hosted-runner disk telemetry",
     "Report runner disk use": "hosted-runner disk telemetry",
     "Reclaim unused hosted-runner SDK space": "hosted-runner disk cleanup",
-    "Restore .lake from the Actions cache": "CI cache; check.sh runs scripts/cache/ensure.sh",
+    "Restore .lake/build from the Actions cache":
+        "CI cache; check.sh runs scripts/cache/ensure.sh",
+    "Restore the earlier whole .lake snapshot":
+        "CI cache, transition from the single `.lake` entry (#9913)",
+    "Choose the restore order":
+        "CI cache; sets the order of the snapshot and handoff restores (SPLIT_LAKE_RESTORE, #9913)",
     "Restore .lake/packages from the Actions cache":
-        "CI cache, SPLIT_LAKE_RESTORE experiment (#9913); check.sh runs scripts/cache/ensure.sh",
-    "Look up the .lake/packages entry": "main pushes only; CI cache",
-    "Restore .lake after a build handoff miss":
-        "CI cache, SPLIT_LAKE_RESTORE experiment (#9913); check.sh runs scripts/cache/ensure.sh",
+        "CI cache; check.sh runs scripts/cache/ensure.sh",
+    "Restore .lake/build after a build handoff miss":
+        "CI cache, SPLIT_LAKE_RESTORE (#9913); check.sh runs scripts/cache/ensure.sh",
     "Save .lake/packages to the Actions cache": "main pushes only; CI cache",
     "Restore Mathlib cache with retries": "CI cache; check.sh runs scripts/cache/ensure.sh",
     "Restore nearest ancestor merge-group build outputs":
@@ -173,7 +177,9 @@ CI_ONLY = {
         "CI cache; check.sh runs scripts/cache/ensure.sh",
     "Restore validated merge-group build outputs":
         "main pushes only; downloads a merge-group artifact through the GitHub API",
-    "Save .lake to the Actions cache": "main pushes only; CI cache",
+    "Save .lake/build to the Actions cache": "main pushes only; CI cache",
+    "Build the lint driver for the packages entry":
+        "main pushes only; links `runLinter` into the packages entry before it is saved",
     "Parallel-definition and duplicate-statement notices (advisory)":
         "advisory; never fails the job. Run `scripts/parallel_defs.py [--theorems]` to see it",
     "Upload early Lean advisory notices":

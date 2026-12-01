@@ -35,7 +35,7 @@ example {k : ℕ} {State : Type} [Fintype State] (tm : Turing.MultiTapeTM k Bool
 example {k : ℕ} {State : Type} [Fintype State] :
     ComputableInPolyTime
       (fun p : ℕ × ℕ => Feature.groups (k := k) (State := State) p.1 p.2)
-      (encPair encUnary encUnary) (encList (encList encFeature)) := by
+      (encProd encUnary encUnary) (encList (encList encFeature)) := by
   fun_prop
 
 -- Exactly-one constraints compose with the existing binary variable numbering.
@@ -43,13 +43,13 @@ example {k : ℕ} {State : Type} [Fintype State] [DecidableEq State] :
     ComputableInPolyTime
       (fun p : ((List Bool × ℕ) × ℕ) × ℕ =>
         (oneHotClauses (k := k) (State := State) p.1.1.1 p.1.1.2 p.1.2 p.2).relabel Var.index)
-      (encPair (encPair (encPair encBits encUnary) encUnary) encUnary) encCNF := by
+      (encProd (encProd (encProd encBits encUnary) encUnary) encUnary) encCNF := by
   fun_prop
 
 -- The full reducible tuple composes without a specialized `Prod.mk` search rule.
 example {α : Type} (enc : α ↪ List Bool) (p : Polynomial ℕ) (c d : ℕ) :
     ComputableInPolyTime (parameters p c d enc)
-      enc (encPair encBits (encPair encUnary encUnary)) := by
+      enc (encProd encBits (encProd encUnary encUnary)) := by
   fun_prop
 
 -- The input encoding, polynomial and machine are fixed parameters of the reduction.
@@ -86,7 +86,7 @@ example :
       (encList encBool) encCNF ∧
     ComputableInPolyTime (fun q : List Bool × ℕ × ℕ =>
       (tableau finish q.1 q.2.1 q.2.2).relabel Var.index)
-      (encPair encBits (encPair encUnary encUnary)) encCNF :=
+      (encProd encBits (encProd encUnary encUnary)) encCNF :=
   ⟨by polytime, by polytime, by fun_prop⟩
 
 -- Fixed parameter lists need no encoding or finiteness instance for their element type, whether
@@ -109,7 +109,7 @@ example : Turing.moveInputPosNat 0 9 .neg = 1 ∧
 example :
     ComputableInPolyTime
       (fun p : ℕ × ℤ => decide (|p.2 - (-1 : SignType)| ≤ (p.1 : ℤ)))
-      (encPair encUnary encIntUnary) encBool ∧
+      (encProd encUnary encIntUnary) encBool ∧
     PolyTimeReducible encBits encCNF {w : List Bool | w.headD false = true} SAT ∧
     PolyTimeReducible encBits encCNF {w : List Bool | w.headD false = true} UNSAT :=
   ⟨by fun_prop,

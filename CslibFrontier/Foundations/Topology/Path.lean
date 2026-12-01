@@ -12,13 +12,46 @@ public import Mathlib.Topology.Path
 import Mathlib.Tactic.Linarith
 
 /-!
-# Injectivity of concatenated paths
+# Concatenating paths
 
 Two injective paths joined at a common endpoint form an injective path
-when their ranges meet only at that endpoint.
+when their ranges meet only at that endpoint. Set membership away from an
+outer endpoint survives concatenation when the other path lies entirely in the set.
 -/
 
 public section
+
+/-- Concatenation stays in a set away from the source if the first path has this
+property and the second path stays in the set throughout. -/
+theorem Path.trans_mem_of_ne_zero {X : Type*} [TopologicalSpace X] {x y z : X}
+    {p : Path x y} {q : Path y z} {s : Set X}
+    (hp : ∀ u : unitInterval, u ≠ 0 → p u ∈ s) (hq : ∀ u, q u ∈ s)
+    {t : unitInterval} (ht : t ≠ 0) : (p.trans q) t ∈ s := by
+  rw [Path.trans_apply]
+  split
+  · apply hp
+    intro he
+    apply ht
+    apply Subtype.ext
+    have h := congrArg Subtype.val he
+    change 2 * (t : ℝ) = 0 at h
+    change (t : ℝ) = 0
+    linarith only [h]
+  · exact hq _
+
+/-- Concatenation stays in a set away from the target if the second path has this
+property and the first path stays in the set throughout. -/
+theorem Path.trans_mem_of_ne_one {X : Type*} [TopologicalSpace X] {x y z : X}
+    {p : Path x y} {q : Path y z} {s : Set X}
+    (hp : ∀ u, p u ∈ s) (hq : ∀ u : unitInterval, u ≠ 1 → q u ∈ s)
+    {t : unitInterval} (ht : t ≠ 1) : (p.trans q) t ∈ s := by
+  have h : (q.symm.trans p.symm) (unitInterval.symm t) ∈ s :=
+    Path.trans_mem_of_ne_zero
+      (fun u hu => hq (unitInterval.symm u) (fun he => hu (unitInterval.symm_eq_one.mp he)))
+      (fun u => hp (unitInterval.symm u)) (fun he => ht (unitInterval.symm_eq_zero.mp he))
+  rw [← Path.trans_symm] at h
+  change (p.trans q) (unitInterval.symm (unitInterval.symm t)) ∈ s at h
+  rwa [unitInterval.symm_symm] at h
 
 /-- Concatenating injective paths whose ranges meet only at the common endpoint
 gives an injective path. -/

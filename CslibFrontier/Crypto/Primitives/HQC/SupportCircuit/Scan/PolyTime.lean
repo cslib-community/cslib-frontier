@@ -169,10 +169,10 @@ private def collisionScanFoldStep (par : ScanParameters) (acc : Code) (j : ℕ) 
 private theorem computableInPolyTime_collisionScanFoldStep :
     ComputableInPolyTime
       (fun p : (ScanParameters × Code) × ℕ => collisionScanFoldStep p.1.1 p.1.2 p.2)
-      (encPair (encPair (encPair encUnary (encPair encUnary encUnary)) encCode) encNat)
+      (encProd (encProd (encProd encUnary (encProd encUnary encUnary)) encCode) encNat)
         encCode := by
   have hp := ComputableInPolyTime.id' (encIn :=
-    encPair (encPair (encPair encUnary (encPair encUnary encUnary)) encCode) encNat)
+    encProd (encProd (encProd encUnary (encProd encUnary encUnary)) encCode) encNat)
   have hb := hp.fst'.fst'.fst'
   have hc := hp.fst'.fst'.snd'.snd'
   exact computableInPolyTime_compCode (unary_to_binary.comp (unary_add' hb (unary_mul' hc hb)))

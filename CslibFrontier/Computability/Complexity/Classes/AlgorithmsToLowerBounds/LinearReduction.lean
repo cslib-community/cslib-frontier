@@ -37,7 +37,7 @@ variable labels have `O(|x|)` bits. This is the hypothesis that Williams's witne
 needs to turn a subexponential circuit-satisfiability algorithm into a lower bound against
 linear-size circuits ([Williams2010], proof of Theorem 6.1, printed p. 20).
 
-The module also builds the **witness language** of such a reduction: the words `frame x ++ y`
+The module also builds the **witness language** of such a reduction: the words `delimit x ++ y`
 whose witness bit at the variable numbered `y` is true in the formula of `x`, where witness bits are
 those of the `SAT` self-reduction (`Cslib.Complexity.SAT.witnessBit`). It is in `E ^ NP`
 (`LinearReduction.witnessLanguage_mem_ENP`): the formula is written out in time `2 ^ O(|x|)` by
@@ -47,10 +47,11 @@ Labels (variable numbers) are the little-endian value of their bits (`Cslib.BitS
 the convention of `Cslib.Circuits.Boolean.Tableau.Decoder.litBits`.
 
 **The witness language reads every word, through total functions.** A word `w` is read as
-`undelimit w` and `dropDelimited w`, so words that are not `frame x ++ y` are also assigned a query:
-for example `[]` and `frame []` give the same one. Only on words `frame x ++ y` with `y` the bits of
-a variable is membership the witness bit of that variable (`frame_append_mem_witnessLanguage_iff`);
-the language alone does not characterize well-formed framed words.
+`undelimit w` and `dropDelimited w`, so words that are not `delimit x ++ y` are also assigned a
+query: for example `[]` and `delimit []` give the same one. Only on words `delimit x ++ y` with `y`
+the bits of a variable is membership the witness bit of that variable
+(`delimit_append_mem_witnessLanguage_iff`); the language alone does not characterize well-formed
+framed words.
 
 ## Main definitions
 
@@ -67,10 +68,10 @@ the language alone does not characterize well-formed framed words.
 * `Cslib.Complexity.AlgorithmsToLowerBounds.LinearReduction.expand_eq_relabel`,
   `.expand_mem_SAT`: the written-out formula is the succinct 3-CNF with relabeled variables, and is
   satisfiable for an instance of `H`.
-* `Cslib.Complexity.AlgorithmsToLowerBounds.LinearReduction.frame_append_mem_witnessLanguage_iff`:
-  membership of `frame x ++ y` in the witness language.
+* `Cslib.Complexity.AlgorithmsToLowerBounds.LinearReduction.delimit_append_mem_witnessLanguage_iff`:
+  membership of `delimit x ++ y` in the witness language.
 * `Cslib.Complexity.AlgorithmsToLowerBounds.LinearReduction.eval_prefixCircuit_witnessLanguage`: a
-  circuit for the witness language with `frame x` hardwired (`Boolean.prefixCircuit`) computes the
+  circuit for the witness language with `delimit x` hardwired (`Boolean.prefixCircuit`) computes the
   witness bits of `x`.
 
 ## References
@@ -137,15 +138,15 @@ bits read little-endian (`Cslib.BitString.equivFin`). -/
 def expand (x : List Bool) : CNF ℕ :=
   R.expandUpTo x (R.addressBits x)
 
-/-- The witness-bit query of a word `frame x ++ y`: the written-out formula of `x` and the variable
-numbered by `y`. -/
+/-- The witness-bit query of a word `delimit x ++ y`: the written-out formula of `x` and the
+variable numbered by `y`. -/
 private def witnessQuery (w : List Bool) : CNF ℕ × ℕ :=
   (R.expand (undelimit w), ofBits (dropDelimited w))
 
-/-- **The witness language** of the reduction: the words `frame x ++ y` such that the witness bit
+/-- **The witness language** of the reduction: the words `delimit x ++ y` such that the witness bit
 (`Cslib.Complexity.SAT.witnessBit`) of the variable `y` in the written-out formula of `x` is
 `true`. Every word is read through the total functions `undelimit` and `dropDelimited`, so a word
-that is not `frame x ++ y` also gets a query; see `frame_append_mem_witnessLanguage_iff` for the
+that is not `delimit x ++ y` also gets a query; see `delimit_append_mem_witnessLanguage_iff` for the
 well-formed words. -/
 def witnessLanguage : Language Bool :=
   {w | SAT.witnessBit (R.witnessQuery w) = true}
@@ -220,40 +221,40 @@ variable {H : Set (List Bool)} (R : LinearReduction H)
 /-- **Membership in the witness language, for every word**: the witness bit of the variable numbered
 by `dropDelimited w` in the written-out formula of `undelimit w`. Both readers are total, so
 malformed words get a query too; for well-formed words see
-`frame_append_mem_witnessLanguage_iff`. -/
+`delimit_append_mem_witnessLanguage_iff`. -/
 theorem mem_witnessLanguage_iff (w : List Bool) :
     w ∈ R.witnessLanguage ↔
       SAT.witnessBit (R.expand (undelimit w), ofBits (dropDelimited w)) = true := Iff.rfl
 
-/-- **Membership in the witness language of a word `frame x ++ y`**, with `y` the bits of a variable
-`v`: the witness bit of `v` in the written-out formula of `x` is true. Words that are not of this
-form are read through the total functions `undelimit` and `dropDelimited`; for example `[]` and
-`frame []` define the same witness query, so the language alone does not characterize well-formed
-framed words. -/
-theorem frame_append_mem_witnessLanguage_iff (x : List Bool) (v : BitString (R.variableBits x)) :
-    frame x ++ List.ofFn v ∈ R.witnessLanguage ↔
+/-- **Membership in the witness language of a word `delimit x ++ y`**, with `y` the bits of a
+variable `v`: the witness bit of `v` in the written-out formula of `x` is true. Words that are not
+of this form are read through the total functions `undelimit` and `dropDelimited`; for example `[]`
+and `delimit []` define the same witness query, so the language alone does not characterize
+well-formed framed words. -/
+theorem delimit_append_mem_witnessLanguage_iff (x : List Bool) (v : BitString (R.variableBits x)) :
+    delimit x ++ List.ofFn v ∈ R.witnessLanguage ↔
       SAT.witnessBit (R.expand x, (Cslib.BitString.equivFin _ v : ℕ)) = true := by
   rw [mem_witnessLanguage_iff]
   simp only [undelimit_delimit_append, dropDelimited_delimit_append, ofBits_ofFn]
 
-/-- **Circuits for the witness language compute witness bits**: hardwiring `frame x` into a
-circuit for the witness language at length `|frame x| + R.variableBits x` gives a circuit whose
+/-- **Circuits for the witness language compute witness bits**: hardwiring `delimit x` into a
+circuit for the witness language at length `|delimit x| + R.variableBits x` gives a circuit whose
 value at a variable `v` is the witness bit of `v` in the written-out formula of `x`. -/
 theorem eval_prefixCircuit_witnessLanguage (x : List Bool)
-    (C : Circuit signature ((frame x).length + R.variableBits x) 1)
+    (C : Circuit signature ((delimit x).length + R.variableBits x) 1)
     (hC : C.Computes interpretation
-      (single (R.witnessLanguage.slice ((frame x).length + R.variableBits x))))
+      (single (R.witnessLanguage.slice ((delimit x).length + R.variableBits x))))
     (v : BitString (R.variableBits x)) :
-    (prefixCircuit (frame x) C).eval interpretation v 0 =
+    (prefixCircuit (delimit x) C).eval interpretation v 0 =
       SAT.witnessBit (R.expand x, (Cslib.BitString.equivFin _ v : ℕ)) := by
   classical
   rw [eval_prefixCircuit, append_prefix_eq_ofList]
-  have hU := congrFun (hC (BitString.ofList ((frame x).length + R.variableBits x)
-    (frame x ++ List.ofFn v))) 0
+  have hU := congrFun (hC (BitString.ofList ((delimit x).length + R.variableBits x)
+    (delimit x ++ List.ofFn v))) 0
   rw [hU]
   simp only [single, Language.slice]
   rw [BitString.ofFn_ofList (by simp), Bool.eq_iff_iff, decide_eq_true_eq]
-  exact R.frame_append_mem_witnessLanguage_iff x v
+  exact R.delimit_append_mem_witnessLanguage_iff x v
 
 /-! #### The witness language is in `E ^ NP` -/
 
@@ -325,9 +326,9 @@ private theorem computableInPolyTime_paddedQuery :
     (ComputableInPolyTime.dropDelimited.comp (fst encBits encUnary))
   exact (hmap.prod hvar).of_enc_eq fun _ => rfl
 
-/-- **The witness language is in `E ^ NP`**: on a word `frame x ++ y`, write out the formula of `x`
-in time `2 ^ O(|x|)` by padding the polynomial-time expansion with `2 ^ R.addressBits x`, then run
-the `SAT` self-reduction against an `NP` oracle. -/
+/-- **The witness language is in `E ^ NP`**: on a word `delimit x ++ y`, write out the formula of
+`x` in time `2 ^ O(|x|)` by padding the polynomial-time expansion with `2 ^ R.addressBits x`, then
+run the `SAT` self-reduction against an `NP` oracle. -/
 theorem witnessLanguage_mem_ENP : (R.witnessLanguage : Set (List Bool)) ∈ ENP encBits := by
   have hν : ComputableInPolyTime (fun w => R.addressBits (undelimit w)) encBits encUnary :=
     R.addressBits_polyTime.comp ComputableInPolyTime.undelimit

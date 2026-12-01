@@ -67,7 +67,7 @@ example : ¬ IsInstance [[0, 1], [1]] := fun h => by
 
 /-- `encKCenter` preserves the former pair encoding `(dist, k)` word-for-word. -/
 example (x : KCenterInstance) :
-    encKCenter x = encPair encDistMatrix encNat (x.dist, x.k) := rfl
+    encKCenter x = encProd encDistMatrix encNat (x.dist, x.k) := rfl
 
 /-- An algorithm that picks the middle point `1`, plus an out-of-range index. -/
 private def middle : KCenterInstance → List ℕ := fun _ => [1, 7]

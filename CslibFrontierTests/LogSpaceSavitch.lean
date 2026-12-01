@@ -59,18 +59,18 @@ input, within the stored words and the logarithm of the length of the input. -/
 example (mode : Bool) : ComputableInSpace
     (fun q : ((List Bool × List Bool) × SearchState) × List Bool =>
       inputEdge acceptMachine mode q.1.2.radix q.2 q.1.1.1 q.1.1.2)
-    (encPair encEdgeRegisters encBits) encBool
+    (encProd encEdgeRegisters encBits) encBool
     fun q => (encEdgeRegisters q.1).length + Nat.log2 (encBits q.2).length :=
   inputEdge_inSpace acceptMachine encBits mode
 
 /-- The recursion of a round, from the stored radix and the input. -/
 example (mode : Bool) : ComputableInSpace
     (fun p : SearchState × List Bool => sinkReach acceptMachine mode p.1.radix p.2)
-    (encPair encSearch encBits) encBool (roundBudget (k := 0) encBits) :=
+    (encProd encSearch encBits) encBool (roundBudget (k := 0) encBits) :=
   sinkReach_inSpace acceptMachine encBits mode
 
 /-- A round of the search over the radices, within the budget of a round. -/
-example : ComputableInSpace (search acceptMachine encBits) (encPair encSearch encBits)
+example : ComputableInSpace (search acceptMachine encBits) (encProd encSearch encBits)
     (encOption encSearch) (roundBudget (k := 0) encBits) :=
   search_inSpace acceptMachine encBits
 
@@ -146,6 +146,6 @@ example : ∃ c₁ c₂ t, DecidableInTimeAndSpace startsTrue encBits t
 /-! ### Named registers keep the encoded words -/
 
 example (s : SearchState) :
-    encSearch s = encPair encNat (encOption encBool) (s.radix, s.answer) := rfl
+    encSearch s = encProd encNat (encOption encBool) (s.radix, s.answer) := rfl
 
 end CslibFrontierTests.LogSpaceSavitch

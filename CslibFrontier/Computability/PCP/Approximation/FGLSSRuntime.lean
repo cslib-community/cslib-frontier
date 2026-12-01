@@ -54,7 +54,7 @@ open Turing.MultiTapeTM ComputableInPolyTime
 variable {α : Type} {enc : α ↪ List Bool} (V : PCPVerifier α)
 
 private abbrev encWords := encList encBits
-private abbrev encView := encPair encBits encBits
+private abbrev encView := encProd encBits encBits
 
 private def label (word : List Bool × List Bool) : ℕ :=
   ofBits (encView word ++ [true])
@@ -234,7 +234,7 @@ private theorem polyEnumFromBudget :
 
 private theorem polyQueryWidth (hV : V.PolyTime enc) :
     ComputableInPolyTime (fun p : α × List (List Bool) => V.queryWidth p.1 p.2)
-      (encPair enc encWords) encUnary :=
+      (encProd enc encWords) encUnary :=
   (unary_foldl_max 0).comp <|
     ComputableInPolyTime.mapWith ((length_list encNat).comp hV.queries)
       (fst enc encWords) (snd enc encWords)
@@ -242,37 +242,37 @@ private theorem polyQueryWidth (hV : V.PolyTime enc) :
 private theorem polyGraphFrom (hV : V.PolyTime enc) :
     ComputableInPolyTime (fun p : (α × List (List Bool)) × ℕ =>
       V.graphFrom p.1.1 (V.viewsFrom p.1.1 p.1.2 p.2))
-      (encPair (encPair enc encWords) encUnary) encGraph := by
+      (encProd (encProd enc encWords) encUnary) encGraph := by
   have hlabel : ComputableInPolyTime label encView encNat :=
     ComputableInPolyTime.bitsToNat.comp
       (bitsAppend (of_eq fun _ => rfl) (const [true]))
   have hassigned : ComputableInPolyTime (fun p : α × (List Bool × List Bool) =>
-      V.assigned p.1 p.2) (encPair enc encView) (encList (encPair encNat encBool)) := by
+      V.assigned p.1 p.2) (encProd enc encView) (encList (encProd encNat encBool)) := by
     unfold assigned
-    have h := id' (encIn := encPair enc encView)
+    have h := id' (encIn := encProd enc encView)
     exact (zip encNat encBool).comp ((hV.queries.comp (h.fst'.prod h.snd'.fst')).prod
       ((bits_encList_polyTime encBool).1.comp h.snd'.snd'))
   have hkeep : ComputableInPolyTime (fun p : α × (List Bool × List Bool) => V.keep p.1 p.2)
-      (encPair enc encView) encBool := by
-    have h := id' (encIn := encPair enc encView)
+      (encProd enc encView) encBool := by
+    have h := id' (encIn := encProd enc encView)
     exact bool_and' (hV.verdict.comp ((h.fst'.prod h.snd'.fst').prod h.snd'.snd'))
       (SAT.computableInPolyTime_consistentLits.comp (hassigned.prod hassigned))
   have hrow : ComputableInPolyTime (fun p : (α × ℕ) × List Bool =>
       V.viewsForRandom p.1.1 p.1.2 p.2)
-      (encPair (encPair enc encUnary) encBits) (encList encView) := by
+      (encProd (encProd enc encUnary) encBits) (encList encView) := by
     unfold viewsForRandom
-    have h := id' (encIn := encPair (encPair enc encUnary) encBits)
+    have h := id' (encIn := encProd (encProd enc encUnary) encBits)
     have hw := (length_list encNat).comp (hV.queries.comp (h.fst'.fst'.prod h.snd'))
     have hlog := ComputableInPolyTime.unary_log_two.comp h.fst'.snd'
     have henum := bitsEnumList_of_polyBounded (unary_min' hw hlog) (by growth_poly)
     have hmap := ComputableInPolyTime.mapWith
       (ComputableInPolyTime.id' (encIn := encView)) h.snd' henum
     exact ComputableInPolyTime.filterWith hkeep h.fst'.fst' hmap
-  have h := id' (encIn := encPair (encPair enc encWords) encUnary)
+  have h := id' (encIn := encProd (encProd enc encWords) encUnary)
   have hviews := ComputableInPolyTime.flatMapWith hrow
     (h.fst'.fst'.prod h.snd') h.fst'.snd'
   have hgraph : ComputableInPolyTime (fun p : α × List (List Bool × List Bool) =>
-      V.graphFrom p.1 p.2) (encPair enc (encList encView)) encGraph := by
+      V.graphFrom p.1 p.2) (encProd enc (encList encView)) encGraph := by
     unfold graphFrom
     fun_prop
   exact hgraph.comp (h.fst'.fst'.prod hviews)

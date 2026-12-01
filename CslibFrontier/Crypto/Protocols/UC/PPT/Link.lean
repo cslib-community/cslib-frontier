@@ -146,7 +146,7 @@ theorem WordInterface.exists_polyBounded_reply_take {n : ℕ} {ι : Type} {E : �
   have hch := length_encFinite_lt (I.channel q)
   refine (hnorm (I.channel q, List.take p.replyBound w)).trans
     (Nat.mul_le_mul_left c (Nat.pow_le_pow_left ?_ d))
-  simp only [length_encPair, encBits_apply, List.length_take]; omega
+  simp only [length_encProd, encBits_apply, List.length_take]; omega
 
 /-- Every supported output of forwarding a single lowered query and keeping state `s` decodes a
 reply word truncated at `limit`. -/

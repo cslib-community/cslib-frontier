@@ -238,8 +238,70 @@ theorem dotProduct_seqRhs (T : ExtensiveTree ι H Act) (i : ι)
     q ⬝ᵥ seqRhs T i = q none := by
   rw [dotProduct_comm, seqRhs_dotProduct]
 
-private theorem max_sub_max_neg (a : ℝ) : max a 0 - max (-a) 0 = a := by
-  rcases le_total a 0 with h | h <;> simp [h]
+open Classical in
+/-- A realization plan `x` pays `q none` against the dual price vector `(seqMat T i)ᵀ *ᵥ q`. -/
+private theorem ExtensiveTree.IsRealizationPlan.dotProduct_seqMat_transpose_mulVec [DecidableEq ι]
+    [∀ j h, Fintype (Act j h)] {T : ExtensiveTree ι H Act} {i : ι} [Fintype (H i)]
+    {x : SeqVar T i → ℝ} (hx : T.IsRealizationPlan i x)
+    (q : Option {h : H i // T.OccursInfoSet i h} → ℝ) :
+    x ⬝ᵥ ((seqMat T i)ᵀ *ᵥ q) = q none := by
+  rw [dotProduct_mulVec, vecMul_transpose, hx.2, seqRhs_dotProduct]
+
+open Classical in
+/-- **Sequence-form weak duality**: a payoff vector `c ≤ (seqMat T i)ᵀ *ᵥ q` pays a realization
+plan at most `q none`. -/
+private theorem ExtensiveTree.IsRealizationPlan.dotProduct_le [DecidableEq ι]
+    [∀ j h, Fintype (Act j h)] {T : ExtensiveTree ι H Act} {i : ι} [Fintype (H i)]
+    {x c : SeqVar T i → ℝ} {q : Option {h : H i // T.OccursInfoSet i h} → ℝ}
+    (hx : T.IsRealizationPlan i x) (hq : c ≤ (seqMat T i)ᵀ *ᵥ q) : x ⬝ᵥ c ≤ q none :=
+  hx.dotProduct_seqMat_transpose_mulVec q ▸ dotProduct_le_dotProduct_of_nonneg_left hq hx.1
+
+open Classical in
+/-- **Sequence-form weak duality**: a payoff vector `c ≥ (seqMat T i)ᵀ *ᵥ q` pays a realization
+plan at least `q none`. -/
+private theorem ExtensiveTree.IsRealizationPlan.le_dotProduct [DecidableEq ι]
+    [∀ j h, Fintype (Act j h)] {T : ExtensiveTree ι H Act} {i : ι} [Fintype (H i)]
+    {x c : SeqVar T i → ℝ} {q : Option {h : H i // T.OccursInfoSet i h} → ℝ}
+    (hx : T.IsRealizationPlan i x) (hq : (seqMat T i)ᵀ *ᵥ q ≤ c) : q none ≤ x ⬝ᵥ c :=
+  hx.dotProduct_seqMat_transpose_mulVec q ▸ dotProduct_le_dotProduct_of_nonneg_left hq hx.1
+
+open Classical in
+/-- The constraints `x ≥ 0`, `seqMat T i *ᵥ x ≤ seqRhs T i` and `-(seqMat T i *ᵥ x) ≤ -seqRhs T i`
+of a realization plan, stacked as one inequality system `planMat T i *ᵥ x ≤ planRhs T i`. -/
+private noncomputable def planMat [DecidableEq ι] (T : ExtensiveTree ι H Act) (i : ι) :
+    Matrix (SeqVar T i ⊕ Option {h : H i // T.OccursInfoSet i h} ⊕
+      Option {h : H i // T.OccursInfoSet i h}) (SeqVar T i) ℝ :=
+  fromRows (-1) (fromRows (seqMat T i) (-seqMat T i))
+
+/-- The right-hand side of `planMat`. -/
+private def planRhs [DecidableEq ι] (T : ExtensiveTree ι H Act) (i : ι) :
+    SeqVar T i ⊕ Option {h : H i // T.OccursInfoSet i h} ⊕
+      Option {h : H i // T.OccursInfoSet i h} → ℝ :=
+  Sum.elim 0 (Sum.elim (seqRhs T i) (-seqRhs T i))
+
+open Classical in
+private theorem planMat_mulVec_le_iff [DecidableEq ι] [∀ j h, Fintype (Act j h)]
+    {T : ExtensiveTree ι H Act} {i : ι} {x : SeqVar T i → ℝ} :
+    planMat T i *ᵥ x ≤ planRhs T i ↔ T.IsRealizationPlan i x := by
+  rw [planMat, planRhs, fromRows_mulVec, fromRows_mulVec, Sum.elim_le_elim_iff,
+    Sum.elim_le_elim_iff]
+  simp only [neg_mulVec, one_mulVec, neg_le_neg_iff, neg_nonpos, ← le_antisymm_iff]
+  rfl
+
+open Classical in
+/-- A nonnegative combination `w` of the realization-plan constraints is dominated by the dual price
+vector `(seqMat T i)ᵀ *ᵥ q` of a multiplier `q` with `q none = w ⬝ᵥ planRhs T i`. -/
+private theorem exists_vecMul_planMat_le [DecidableEq ι] [∀ j h, Fintype (Act j h)]
+    {T : ExtensiveTree ι H Act} {i : ι} [Fintype (H i)] {w} (hw : 0 ≤ w) :
+    ∃ q : Option {h : H i // T.OccursInfoSet i h} → ℝ,
+      w ᵥ* planMat T i ≤ (seqMat T i)ᵀ *ᵥ q ∧ w ⬝ᵥ planRhs T i = q none := by
+  obtain ⟨s, f, g, rfl⟩ : ∃ s f g, w = Sum.elim s (Sum.elim f g) :=
+    ⟨w ∘ .inl, w ∘ .inr ∘ .inl, w ∘ .inr ∘ .inr, by ext (_ | _ | _) <;> rfl⟩
+  refine ⟨f - g, fun σ => ?_, ?_⟩
+  · simp only [planMat, sumElim_vecMul_fromRows, vecMul_neg, vecMul_one, mulVec_transpose,
+      sub_vecMul, Pi.add_apply, Pi.neg_apply, Pi.sub_apply]
+    linarith [show 0 ≤ s σ from hw (.inl σ)]
+  · simp [planRhs, sumElim_dotProduct_sumElim, sub_eq_add_neg]
 
 open Classical in
 /-- **Sequence-form linear programming strong duality** ([vonStengel2007], Section 3.11, p. 73):
@@ -251,52 +313,23 @@ theorem exists_isGreatest_isLeast_seqLP [DecidableEq ι] [∀ j h, Fintype (Act 
     (hpr : T.PerfectRecall i) (b : SeqVar T i → ℝ) :
     ∃ v, IsGreatest ((b ⬝ᵥ ·) '' {x | T.IsRealizationPlan i x}) v ∧
       IsLeast ((seqRhs T i ⬝ᵥ ·) '' {q | b ≤ (seqMat T i)ᵀ *ᵥ q}) v := by
-  classical
-  let E := seqMat T i
-  let e := seqRhs T i
-  let A := fromRows E (-E)
-  let rhs := Sum.elim e (-e)
-  have hAx_iff : ∀ x, (0 ≤ x ∧ A *ᵥ x ≤ rhs) ↔ T.IsRealizationPlan i x := fun x => by
-    rw [fromRows_mulVec, neg_mulVec, Sum.elim_le_elim_iff]
-    exact ⟨fun ⟨hnn, h1, h2⟩ => ⟨hnn, le_antisymm h1 (neg_le_neg_iff.1 h2)⟩,
-      fun ⟨hnn, heq⟩ => ⟨hnn, heq.le, neg_le_neg heq.symm.le⟩⟩
-  have hvec_elim : ∀ f g : Option {h : H i // T.OccursInfoSet i h} → ℝ,
-      Sum.elim f g ᵥ* A = Eᵀ *ᵥ (f - g) ∧ Sum.elim f g ⬝ᵥ rhs = e ⬝ᵥ (f - g) := fun f g => by
-    refine ⟨?_, ?_⟩
-    · rw [vecMul_fromRows, vecMul_neg, ← sub_eq_add_neg, ← sub_vecMul, ← Matrix.mulVec_transpose]
-      rfl
-    · rw [dotProduct, dotProduct, Fintype.sum_sum_type, ← sum_add_distrib]
-      exact sum_congr rfl fun r _ => by
-        cases r <;> simp only [rhs, e, Sum.elim_inl, Sum.elim_inr, Pi.neg_apply, Pi.sub_apply] <;>
-          ring
-  have hdualLift : ∀ q, b ≤ Eᵀ *ᵥ q → ∃ y, (0 ≤ y ∧ b ≤ y ᵥ* A) ∧ y ⬝ᵥ rhs = e ⬝ᵥ q :=
-    fun q hq => by
-      let f := fun r => max (q r) 0
-      let g := fun r => max (-q r) 0
-      have hfg : f - g = q := funext fun r => max_sub_max_neg (q r)
-      refine ⟨Sum.elim f g, ⟨fun r => by cases r <;> simp [f, g], ?_⟩, ?_⟩
-      · rw [(hvec_elim f g).1, hfg]
-        exact hq
-      · rw [(hvec_elim f g).2, hfg]
-  have hP : ∃ x, 0 ≤ x ∧ A *ᵥ x ≤ rhs :=
-    ⟨_, (hAx_iff _).2 (isRealizationPlan_pureToRealizationPlan hpr fun _ => Classical.arbitrary _)⟩
   obtain ⟨q₀, hq₀⟩ := exists_seqMat_transpose_mulVec_ge hpr b
-  obtain ⟨y₀, hy₀, _⟩ := hdualLift q₀ hq₀
-  obtain ⟨v, ⟨⟨xOpt, hxOpt, hvx⟩, hmax⟩, ⟨⟨yOpt, ⟨_, hyOpt_le⟩, hvy⟩, hmin⟩⟩ :=
-    Matrix.exists_isGreatest_isLeast_dotProduct_of_nonneg A rhs b hP ⟨y₀, hy₀⟩
-  have hyOpt_eq : yOpt = Sum.elim (yOpt ∘ .inl) (yOpt ∘ .inr) := by
-    ext r
-    cases r <;> rfl
-  obtain ⟨hvf, hvo⟩ := hvec_elim (yOpt ∘ .inl) (yOpt ∘ .inr)
-  rw [← hyOpt_eq] at hvf hvo
-  refine ⟨v, ⟨⟨xOpt, (hAx_iff xOpt).1 hxOpt, hvx⟩,
-      fun _ ⟨x, hx, h⟩ => h ▸ hmax ⟨x, (hAx_iff x).2 hx, rfl⟩⟩,
-    ⟨⟨_, show b ≤ Eᵀ *ᵥ _ by rwa [← hvf], hvo.symm.trans hvy⟩,
-      fun _ ⟨q, hq, h⟩ => ?_⟩⟩
-  obtain ⟨y, hy, hyobj⟩ := hdualLift q hq
-  dsimp only at h ⊢
-  rw [← h, ← hyobj]
-  exact hmin ⟨y, hy, rfl⟩
+  obtain ⟨x, w, hx, hw, hwP, hwx⟩ := exists_dual_eq_of_bddAbove (planMat T i) (planRhs T i) b
+    ⟨_, planMat_mulVec_le_iff.2 <|
+      isRealizationPlan_pureToRealizationPlan hpr fun _ => Classical.arbitrary _⟩
+    ⟨q₀ none, Set.forall_mem_image.2 fun x hx => by
+      rw [dotProduct_comm]
+      exact (planMat_mulVec_le_iff.1 hx).dotProduct_le hq₀⟩
+  rw [planMat_mulVec_le_iff] at hx
+  obtain ⟨q, hq, hwq⟩ := exists_vecMul_planMat_le hw
+  rw [hwP] at hq
+  rw [hwq] at hwx
+  refine ⟨q none, ⟨⟨x, hx, hwx.symm⟩, Set.forall_mem_image.2 fun x' hx' => ?_⟩,
+    ⟨⟨q, hq, seqRhs_dotProduct T i q⟩, Set.forall_mem_image.2 fun q' hq' => ?_⟩⟩
+  · rw [dotProduct_comm]
+    exact hx'.dotProduct_le hq
+  · rw [seqRhs_dotProduct, hwx, dotProduct_comm]
+    exact hx.dotProduct_le hq'
 
 open Classical in
 private theorem isRealizationPlan_max_iff_dual [DecidableEq ι] [∀ j h, Fintype (Act j h)]
@@ -307,14 +340,6 @@ private theorem isRealizationPlan_max_iff_dual [DecidableEq ι] [∀ j h, Fintyp
         ∃ q : Option {h : H i // T.OccursInfoSet i h} → ℝ,
           c ≤ (seqMat T i)ᵀ *ᵥ q ∧ ∀ σ, x σ = 0 ∨ ((seqMat T i)ᵀ *ᵥ q) σ = c σ := by
   classical
-  have hxEq : ∀ x' q, T.IsRealizationPlan i x' → x' ⬝ᵥ ((seqMat T i)ᵀ *ᵥ q) = q none :=
-    fun x' q hx' => by
-      rw [Matrix.dotProduct_mulVec, Matrix.vecMul_transpose, hx'.2, seqRhs_dotProduct]
-  have hweak : ∀ x' q, T.IsRealizationPlan i x' → c ≤ (seqMat T i)ᵀ *ᵥ q → c ⬝ᵥ x' ≤ q none :=
-    fun x' q hx' hq =>
-      calc c ⬝ᵥ x' = x' ⬝ᵥ c := dotProduct_comm _ _
-        _ ≤ x' ⬝ᵥ ((seqMat T i)ᵀ *ᵥ q) := dotProduct_le_dotProduct_of_nonneg_left hq hx'.1
-        _ = q none := hxEq x' q hx'
   refine ⟨fun ⟨hx, hbest⟩ => ?_, fun ⟨hx, q, hq, hcs⟩ => ⟨hx, fun x' hx' => ?_⟩⟩
   · obtain ⟨v, ⟨⟨xMax, hxMax, hvx⟩, hmax⟩, ⟨⟨q, hq, hvq⟩, _⟩⟩ :=
       exists_isGreatest_isLeast_seqLP hpr c
@@ -322,15 +347,16 @@ private theorem isRealizationPlan_max_iff_dual [DecidableEq ι] [∀ j h, Fintyp
     have hgap0 : x ⬝ᵥ ((seqMat T i)ᵀ *ᵥ q - c) = 0 := by
       dsimp only at hvq
       rw [seqRhs_dotProduct] at hvq
-      rw [dotProduct_sub, hxEq x q hx, hvq, dotProduct_comm x c, hv_eq, sub_self]
+      rw [dotProduct_sub, hx.dotProduct_seqMat_transpose_mulVec, hvq, dotProduct_comm x c, hv_eq,
+        sub_self]
     refine ⟨hx, q, hq, fun σ => ?_⟩
     have hz := (sum_eq_zero_iff_of_nonneg fun τ _ =>
       mul_nonneg (hx.1 τ) (sub_nonneg.2 (hq τ))).1 hgap0 σ (mem_univ σ)
     exact (mul_eq_zero.1 hz).imp_right sub_eq_zero.1
   · have hmatch : c ⬝ᵥ x = q none := by
-      rw [← hxEq x q hx, dotProduct_comm c x]
+      rw [← hx.dotProduct_seqMat_transpose_mulVec q, dotProduct_comm c x]
       exact sum_congr rfl fun σ _ => (hcs σ).elim (fun h0 => by simp [h0]) fun heq => by rw [heq]
-    exact hmatch ▸ hweak x' q hx' hq
+    exact hmatch ▸ dotProduct_comm c x' ▸ hx'.dotProduct_le hq
 
 end SequenceLP
 
@@ -763,29 +789,8 @@ private theorem seq_weak_duality_lower [∀ i h, Fintype (Act i h)] {T : Extensi
     (hy : T.IsRealizationPlan true y)
     (hq : (seqMat T true)ᵀ *ᵥ q ≤ (T.seqPayoffMat false)ᵀ *ᵥ x) :
     q none ≤ x ⬝ᵥ (T.seqPayoffMat false *ᵥ y) := by
-  calc q none = seqRhs T true ⬝ᵥ q := (seqRhs_dotProduct T true q).symm
-    _ = (seqMat T true *ᵥ y) ⬝ᵥ q := by rw [hy.2]
-    _ = y ⬝ᵥ ((seqMat T true)ᵀ *ᵥ q) := by
-        rw [Matrix.dotProduct_mulVec, Matrix.vecMul_transpose]
-    _ ≤ y ⬝ᵥ ((T.seqPayoffMat false)ᵀ *ᵥ x) :=
-        dotProduct_le_dotProduct_of_nonneg_left hq hy.1
-    _ = x ⬝ᵥ (T.seqPayoffMat false *ᵥ y) := by
-        rw [Matrix.mulVec_transpose, dotProduct_comm, Matrix.dotProduct_mulVec]
-
-open Classical in
-private theorem seq_weak_duality_upper [∀ i h, Fintype (Act i h)] {T : ExtensiveTree Bool H Act}
-    [Fintype (H false)]
-    {x : SeqVar T false → ℝ} {y : SeqVar T true → ℝ}
-    {p : Option {h : H false // T.OccursInfoSet false h} → ℝ}
-    (hx : T.IsRealizationPlan false x)
-    (hp : T.seqPayoffMat false *ᵥ y ≤ (seqMat T false)ᵀ *ᵥ p) :
-    x ⬝ᵥ (T.seqPayoffMat false *ᵥ y) ≤ p none := by
-  calc x ⬝ᵥ (T.seqPayoffMat false *ᵥ y)
-      ≤ x ⬝ᵥ ((seqMat T false)ᵀ *ᵥ p) := dotProduct_le_dotProduct_of_nonneg_left hp hx.1
-    _ = (seqMat T false *ᵥ x) ⬝ᵥ p := by
-        rw [Matrix.dotProduct_mulVec, Matrix.vecMul_transpose]
-    _ = seqRhs T false ⬝ᵥ p := by rw [hx.2]
-    _ = p none := seqRhs_dotProduct T false p
+  rw [dotProduct_mulVec, ← mulVec_transpose, dotProduct_comm]
+  exact hy.le_dotProduct hq
 
 open Classical in
 /-- **Weak duality** between player `false`'s maximin sequence-form LP and player `true`'s
@@ -800,7 +805,7 @@ theorem seq_weak_duality [∀ i h, Fintype (Act i h)] {T : ExtensiveTree Bool H 
     (hp : T.seqPayoffMat false *ᵥ y ≤ (seqMat T false)ᵀ *ᵥ p) :
     q none ≤ x ⬝ᵥ (T.seqPayoffMat false *ᵥ y) ∧
       x ⬝ᵥ (T.seqPayoffMat false *ᵥ y) ≤ p none :=
-  ⟨seq_weak_duality_lower hy hq, seq_weak_duality_upper hx hp⟩
+  ⟨seq_weak_duality_lower hy hq, hx.dotProduct_le hp⟩
 
 open Classical in
 /-- **Zero-sum sequence-form LP minimax theorem** ([vonStengel2007], Theorem 3.13, Section 3.11,
@@ -827,233 +832,52 @@ theorem exists_seq_lp_minimax [∀ i h, Fintype (Act i h)] [∀ i h, Nonempty (A
           w.2 none) '' {w | T.IsRealizationPlan true w.1 ∧
             T.seqPayoffMat false *ᵥ w.1 ≤ (seqMat T false)ᵀ *ᵥ w.2}) v := by
   classical
-  let S₁ := Option {h : H false // T.OccursInfoSet false h}
-  let S₂ := Option {h : H true // T.OccursInfoSet true h}
-  let E₁ := seqMat T false
   let E₂ := seqMat T true
-  let e₁ := seqRhs T false
-  let e₂ := seqRhs T true
   let A₀ := T.seqPayoffMat false
-  let Row := SeqVar T false ⊕ S₁ ⊕ S₁ ⊕ SeqVar T true
-  let Col := SeqVar T false ⊕ S₂
-  let M : Matrix Row Col ℝ := fun r c =>
-    match r, c with
-    | .inl σ₀, .inl σ => if σ₀ = σ then -1 else 0
-    | .inl _, .inr _ => 0
-    | .inr (.inl row₁), .inl σ => E₁ row₁ σ
-    | .inr (.inl _), .inr _ => 0
-    | .inr (.inr (.inl row₁)), .inl σ => -E₁ row₁ σ
-    | .inr (.inr (.inl _)), .inr _ => 0
-    | .inr (.inr (.inr τ)), .inl σ => -A₀ σ τ
-    | .inr (.inr (.inr τ)), .inr row₂ => E₂ row₂ τ
-  let rhs : Row → ℝ
-    | .inl _ => 0
-    | .inr (.inl row₁) => e₁ row₁
-    | .inr (.inr (.inl row₁)) => -e₁ row₁
-    | .inr (.inr (.inr _)) => 0
-  let obj : Col → ℝ := Sum.elim 0 e₂
-  have hM_mulVec : ∀ (x : SeqVar T false → ℝ) (q : S₂ → ℝ),
-      M *ᵥ Sum.elim x q ≤ rhs ↔ T.IsRealizationPlan false x ∧ E₂ᵀ *ᵥ q ≤ A₀ᵀ *ᵥ x := fun x q => by
-    have hl : ∀ σ₀, (M *ᵥ Sum.elim x q) (.inl σ₀) = -x σ₀ := fun σ₀ => by
-      rw [Matrix.mulVec, dotProduct]
-      dsimp only [Col]
-      rw [Fintype.sum_sum_type]
-      dsimp only [M]
-      simp only [Sum.elim_inl, Sum.elim_inr, zero_mul, sum_const_zero, add_zero]
-      rw [sum_eq_single σ₀ (fun _ _ hne => by simp [hne.symm]) (fun h => absurd (mem_univ σ₀) h)]
-      simp
-    have he1 : ∀ row₁, (M *ᵥ Sum.elim x q) (.inr (.inl row₁)) = (E₁ *ᵥ x) row₁ := fun row₁ => by
-      rw [Matrix.mulVec, dotProduct]
-      dsimp only [Col]
-      rw [Fintype.sum_sum_type]
-      dsimp only [M]
-      simp only [Sum.elim_inl, Sum.elim_inr, zero_mul, sum_const_zero, add_zero]; rfl
-    have he1n : ∀ row₁, (M *ᵥ Sum.elim x q) (.inr (.inr (.inl row₁))) = -(E₁ *ᵥ x) row₁ :=
-      fun row₁ => by
-        rw [Matrix.mulVec, dotProduct]
-        dsimp only [Col]
-        rw [Fintype.sum_sum_type]
-        dsimp only [M]
-        simp only [Sum.elim_inl, Sum.elim_inr, zero_mul, sum_const_zero, add_zero, neg_mul,
-          sum_neg_distrib]
-        rfl
-    have hlcp : ∀ τ, (M *ᵥ Sum.elim x q) (.inr (.inr (.inr τ))) =
-        -((A₀ᵀ *ᵥ x) τ) + (E₂ᵀ *ᵥ q) τ := fun τ => by
-      rw [Matrix.mulVec, dotProduct]
-      dsimp only [Col]
-      rw [Fintype.sum_sum_type]
-      dsimp only [M]
-      simp only [Sum.elim_inl, Sum.elim_inr, neg_mul, sum_neg_distrib, Matrix.mulVec, dotProduct,
-        Matrix.transpose_apply]
-      rfl
-    refine ⟨fun hle => ⟨⟨fun σ => ?_, funext fun row₁ => ?_⟩, fun τ => ?_⟩,
-      fun ⟨⟨hxnn, hxeq⟩, hqle⟩ r => ?_⟩
-    · have h := hle (.inl σ)
-      rw [hl] at h
-      dsimp only [rhs] at h
-      linarith
-    · have h1 := hle (.inr (.inl row₁))
-      have h2 := hle (.inr (.inr (.inl row₁)))
-      rw [he1] at h1
-      rw [he1n] at h2
-      dsimp only [rhs] at h1 h2; linarith
-    · have h := hle (.inr (.inr (.inr τ)))
-      rw [hlcp] at h
-      dsimp only [rhs] at h
-      linarith
-    · rcases r with σ₀ | (row₁ | (row₁ | τ))
-      · rw [hl]
-        dsimp only [rhs]
-        linarith [hxnn σ₀]
-      · rw [he1, hxeq]
-      · rw [he1n, hxeq]
-      · rw [hlcp]
-        dsimp only [rhs]
-        linarith [hqle τ]
-  have hM_vecMul : ∀ (s : SeqVar T false → ℝ) (p₁ p₂ : S₁ → ℝ) (y : SeqVar T true → ℝ),
-      Sum.elim s (Sum.elim p₁ (Sum.elim p₂ y)) ᵥ* M = obj ↔
-        s = E₁ᵀ *ᵥ (p₁ - p₂) - A₀ *ᵥ y ∧ E₂ *ᵥ y = e₂ := fun s p₁ p₂ y => by
-    have hL : ∀ σ, (Sum.elim s (Sum.elim p₁ (Sum.elim p₂ y)) ᵥ* M) (.inl σ) =
-        -s σ + (E₁ᵀ *ᵥ (p₁ - p₂)) σ - (A₀ *ᵥ y) σ := fun σ => by
-      rw [vecMul, dotProduct]
-      dsimp only [M, Row]
-      rw [Fintype.sum_sum_type, Fintype.sum_sum_type, Fintype.sum_sum_type]
-      simp only [Sum.elim_inl, Sum.elim_inr]
-      have hs : ∑ σ₀ : SeqVar T false, s σ₀ * (if σ₀ = σ then (-1 : ℝ) else 0) = -s σ := by
-        rw [sum_eq_single σ (fun _ _ hne => by simp [hne]) (fun h => absurd (mem_univ σ) h)]
-        simp
-      rw [hs]
-      simp only [Matrix.mulVec, dotProduct, Matrix.transpose_apply, Pi.sub_apply, mul_neg,
-        sum_neg_distrib, sub_eq_add_neg]
-      have hc1 : ∑ x, p₁ x * E₁ x σ - ∑ x, p₂ x * E₁ x σ = ∑ x, E₁ x σ * (p₁ x + -p₂ x) := by
-        rw [← sum_sub_distrib]
-        exact sum_congr rfl fun _ _ => by ring
-      have hc2 : ∑ x, y x * A₀ σ x = ∑ x, A₀ σ x * y x := sum_congr rfl fun _ _ => mul_comm _ _
-      linarith
-    have hR : ∀ row₂, (Sum.elim s (Sum.elim p₁ (Sum.elim p₂ y)) ᵥ* M) (.inr row₂) =
-        (E₂ *ᵥ y) row₂ := fun row₂ => by
-      rw [vecMul, dotProduct]
-      dsimp only [M, Row]
-      rw [Fintype.sum_sum_type, Fintype.sum_sum_type, Fintype.sum_sum_type]
-      simp only [Sum.elim_inl, Sum.elim_inr, mul_zero, sum_const_zero, zero_add,
-        Matrix.mulVec, dotProduct]
-      exact sum_congr rfl fun _ _ => mul_comm _ _
-    refine ⟨fun heq => ⟨funext fun σ => ?_, funext fun row₂ => ?_⟩,
-      fun ⟨hs, hy⟩ => funext fun c => ?_⟩
-    · have h := congrFun heq (.inl σ)
-      rw [hL] at h
-      dsimp only [obj] at h
-      simp only [Sum.elim_inl, Pi.zero_apply] at h
-      change s σ = (E₁ᵀ *ᵥ (p₁ - p₂)) σ - (A₀ *ᵥ y) σ
-      linarith
-    · have h := congrFun heq (.inr row₂)
-      rwa [hR] at h
-    · rcases c with σ | row₂
-      · rw [hL]
-        have hσ := congrFun hs σ
-        change s σ = (E₁ᵀ *ᵥ (p₁ - p₂)) σ - (A₀ *ᵥ y) σ at hσ
-        dsimp only [obj]
-        simp only [Sum.elim_inl, Pi.zero_apply]; linarith
-      · rw [hR]
-        exact congrFun hy row₂
-  have hobj_eval : ∀ x q, obj ⬝ᵥ Sum.elim x q = q none := fun x q => by
-    dsimp only [obj, dotProduct, Col]
-    rw [Fintype.sum_sum_type]
-    simp only [e₂, Sum.elim_inl, Sum.elim_inr, Pi.zero_apply, zero_mul, sum_const_zero, zero_add]
-    exact seqRhs_dotProduct T true q
-  have hrhs_eval : ∀ s p₁ p₂ y,
-      Sum.elim s (Sum.elim p₁ (Sum.elim p₂ y)) ⬝ᵥ rhs = p₁ none - p₂ none := fun s p₁ p₂ y => by
-    dsimp only [dotProduct, Row]
-    rw [Fintype.sum_sum_type, Fintype.sum_sum_type, Fintype.sum_sum_type]
-    simp only [rhs, e₁, Sum.elim_inl, Sum.elim_inr, mul_zero, sum_const_zero, zero_add, add_zero,
-      mul_neg, sum_neg_distrib]
-    change (p₁ ⬝ᵥ seqRhs T false) + -(p₂ ⬝ᵥ seqRhs T false) = p₁ none - p₂ none
-    rw [dotProduct_seqRhs, dotProduct_seqRhs, sub_eq_add_neg]
-  let liftDual (y : SeqVar T true → ℝ) (p : S₁ → ℝ) : Row → ℝ :=
-    Sum.elim (E₁ᵀ *ᵥ p - A₀ *ᵥ y)
-      (Sum.elim (fun r => max (p r) 0) (Sum.elim (fun r => max (-p r) 0) y))
-  have hliftDual : ∀ y p, T.IsRealizationPlan true y → A₀ *ᵥ y ≤ E₁ᵀ *ᵥ p →
-      (0 ≤ liftDual y p ∧ liftDual y p ᵥ* M = obj) ∧ liftDual y p ⬝ᵥ rhs = p none :=
-    fun y p hy hp => by
-      have hpdiff : (fun r => max (p r) 0) - (fun r => max (-p r) 0) = p :=
-        funext fun r => max_sub_max_neg (p r)
-      refine ⟨⟨fun r => ?_, (hM_vecMul _ _ _ y).2 ⟨by rw [hpdiff], hy.2⟩⟩, ?_⟩
-      · rcases r with σ | (_ | (_ | τ))
-        · exact sub_nonneg.2 (hp σ)
-        · exact le_max_right _ _
-        · exact le_max_right _ _
-        · exact hy.1 τ
-      · dsimp only [liftDual]
-        rw [hrhs_eval]
-        exact max_sub_max_neg (p none)
-  have hP : ∃ u : Col → ℝ, M *ᵥ u ≤ rhs := by
-    let x₀ := T.pureToRealizationPlan false (fun _ => Classical.arbitrary _)
-    obtain ⟨qNeg, hqNeg⟩ := exists_seqMat_transpose_mulVec_ge (hpr true) (-(A₀ᵀ *ᵥ x₀))
-    refine ⟨Sum.elim x₀ (-qNeg), (hM_mulVec x₀ (-qNeg)).2
-      ⟨isRealizationPlan_pureToRealizationPlan (hpr false) _, fun τ => ?_⟩⟩
-    have hτ := hqNeg τ
-    rw [Matrix.mulVec_neg, Pi.neg_apply]
-    linarith [show -((A₀ᵀ *ᵥ x₀) τ) ≤ (E₂ᵀ *ᵥ qNeg) τ from hτ]
-  have hD : ∃ v : Row → ℝ, 0 ≤ v ∧ v ᵥ* M = obj := by
-    let y₀ := T.pureToRealizationPlan true (fun _ => Classical.arbitrary _)
-    obtain ⟨p₀, hp₀⟩ := exists_seqMat_transpose_mulVec_ge (hpr false) (A₀ *ᵥ y₀)
-    exact ⟨liftDual y₀ p₀, (hliftDual y₀ p₀
-      (isRealizationPlan_pureToRealizationPlan (hpr true) _) hp₀).1⟩
-  obtain ⟨val, ⟨⟨uStar, huStar_le, hval_u⟩, hmax⟩,
-      ⟨⟨vStar, ⟨hvStar_nn, hvStar_eq⟩, hval_v⟩, hmin⟩⟩ :=
-    Matrix.exists_isGreatest_isLeast_dotProduct M rhs obj hP hD
-  dsimp only at hval_u hval_v
-  let xStar : SeqVar T false → ℝ := uStar ∘ .inl
-  let qStar : S₂ → ℝ := uStar ∘ .inr
-  have huStar_eq : uStar = Sum.elim xStar qStar := by
-    ext c
-    cases c <;> rfl
-  have hxStar_qStar := (hM_mulVec xStar qStar).1 (huStar_eq ▸ huStar_le)
-  have hqStar_val : qStar none = val := by rw [← hval_u, huStar_eq, hobj_eval]
-  let sStar : SeqVar T false → ℝ := fun σ => vStar (.inl σ)
-  let p₁Star : S₁ → ℝ := fun r => vStar (.inr (.inl r))
-  let p₂Star : S₁ → ℝ := fun r => vStar (.inr (.inr (.inl r)))
-  let yStar : SeqVar T true → ℝ := fun τ => vStar (.inr (.inr (.inr τ)))
-  have hvStar_split : vStar = Sum.elim sStar (Sum.elim p₁Star (Sum.elim p₂Star yStar)) := by
-    ext r
-    rcases r with _ | (_ | (_ | _)) <;> rfl
-  have hvStar_rel := (hM_vecMul sStar p₁Star p₂Star yStar).1 (hvStar_split ▸ hvStar_eq)
-  let pStar : S₁ → ℝ := p₁Star - p₂Star
-  have hyStar_feas : T.IsRealizationPlan true yStar :=
-    ⟨fun τ => hvStar_nn (.inr (.inr (.inr τ))), hvStar_rel.2⟩
-  have hpStar_feas : A₀ *ᵥ yStar ≤ E₁ᵀ *ᵥ pStar := fun σ => by
-    have hsσ : 0 ≤ sStar σ := hvStar_nn (.inl σ)
-    have heq := congrFun hvStar_rel.1 σ
-    change sStar σ = (E₁ᵀ *ᵥ pStar) σ - (A₀ *ᵥ yStar) σ at heq
-    linarith
-  have hpStar_val : pStar none = val := by rw [← hval_v, hvStar_split, hrhs_eval]; rfl
-  have hweak_opt := seq_weak_duality hxStar_qStar.1 hyStar_feas hxStar_qStar.2 hpStar_feas
-  have hmid : xStar ⬝ᵥ (A₀ *ᵥ yStar) = val :=
-    le_antisymm (hpStar_val ▸ hweak_opt.2) (hqStar_val ▸ hweak_opt.1)
-  have hbr0 : T.IsSeqBestResponseFalse xStar yStar :=
-    ⟨hxStar_qStar.1, fun x' hx' => by
-      have hw := seq_weak_duality_upper hx' hpStar_feas
-      rwa [hpStar_val, ← hmid] at hw⟩
-  have hbr1 : T.IsSeqBestResponseTrue yStar xStar :=
-    ⟨hyStar_feas, fun y' hy' => by
-      have hw := seq_weak_duality_lower hy' hxStar_qStar.2
-      rw [hqStar_val, ← hmid] at hw
-      rw [hzs.seqPayoffMat_true_of_perfectRecall hpr, neg_mulVec, dotProduct_neg, neg_mulVec,
-        dotProduct_neg, neg_le_neg_iff]
-      exact hw⟩
-  refine ⟨val, xStar, yStar, qStar, pStar, hxStar_qStar.1, hyStar_feas, hxStar_qStar.2,
-    hpStar_feas, hmid, hqStar_val, hpStar_val, ⟨hbr0, hbr1⟩,
-    ⟨⟨(xStar, qStar), hxStar_qStar, hqStar_val⟩, ?_⟩,
-    ⟨⟨(yStar, pStar), ⟨hyStar_feas, hpStar_feas⟩, hpStar_val⟩, ?_⟩⟩
-  · rintro _ ⟨⟨x, q⟩, hxq, rfl⟩
-    have hle := hmax ⟨Sum.elim x q, (hM_mulVec x q).2 hxq, rfl⟩
-    dsimp only at hle ⊢
-    rwa [hobj_eval] at hle
-  · rintro _ ⟨⟨y, p⟩, ⟨hy, hp⟩, rfl⟩
-    obtain ⟨hfeas, hobj⟩ := hliftDual y p hy hp
-    have hle := hmin ⟨liftDual y p, hfeas, rfl⟩
-    dsimp only at hle ⊢
-    rwa [hobj] at hle
+  -- the maximin LP in the variables `(x, q)`: `x` is a realization plan and `E₂ᵀ q ≤ A₀ᵀ x`
+  let M := fromRows (fromCols (planMat T false) 0) (fromCols (-A₀ᵀ) E₂ᵀ)
+  have hM : ∀ x q, M *ᵥ Sum.elim x q ≤ Sum.elim (planRhs T false) 0 ↔
+      T.IsRealizationPlan false x ∧ E₂ᵀ *ᵥ q ≤ A₀ᵀ *ᵥ x := fun x q => by
+    simp only [M, fromRows_mulVec, fromCols_mulVec_sumElim, Sum.elim_le_elim_iff, zero_mulVec,
+      add_zero, planMat_mulVec_le_iff, neg_mulVec, neg_add_nonpos_iff]
+  have hobj : ∀ (x : SeqVar T false → ℝ) q, Sum.elim 0 (seqRhs T true) ⬝ᵥ Sum.elim x q = q none :=
+      fun x q => by
+    rw [sumElim_dotProduct_sumElim, zero_dotProduct, zero_add, seqRhs_dotProduct]
+  -- a feasible point `(x₀, -q₀)`, and a feasible point `(y₀, p₀)` of the minimax LP bounding it
+  let x₀ := T.pureToRealizationPlan false fun _ => Classical.arbitrary _
+  let y₀ := T.pureToRealizationPlan true fun _ => Classical.arbitrary _
+  have hy₀ : T.IsRealizationPlan true y₀ := isRealizationPlan_pureToRealizationPlan (hpr true) _
+  obtain ⟨q₀, hq₀⟩ := exists_seqMat_transpose_mulVec_ge (hpr true) (-(A₀ᵀ *ᵥ x₀))
+  obtain ⟨p₀, hp₀⟩ := exists_seqMat_transpose_mulVec_ge (hpr false) (A₀ *ᵥ y₀)
+  obtain ⟨u, w, hu, hw, hwM, hwu⟩ := exists_dual_eq_of_bddAbove M _ (Sum.elim 0 (seqRhs T true))
+    ⟨Sum.elim x₀ (-q₀), (hM _ _).2 ⟨isRealizationPlan_pureToRealizationPlan (hpr false) _,
+      by rw [mulVec_neg]; exact neg_le.1 hq₀⟩⟩
+    ⟨p₀ none, Set.forall_mem_image.2 fun u hu => by
+      obtain ⟨hx, hq⟩ := (hM _ _).1 (by rw [Sum.elim_comp_inl_inr]; exact hu)
+      rw [← Sum.elim_comp_inl_inr u, hobj]
+      exact (seq_weak_duality_lower hy₀ hq).trans (hx.dotProduct_le hp₀)⟩
+  -- the optimal `u = (x, q)` and the optimal dual multipliers `w = (w₁, y)`
+  obtain ⟨x, q, rfl⟩ : ∃ x q, u = Sum.elim x q := ⟨_, _, (Sum.elim_comp_inl_inr u).symm⟩
+  obtain ⟨w₁, y, rfl⟩ : ∃ w₁ y, w = Sum.elim w₁ y := ⟨_, _, (Sum.elim_comp_inl_inr w).symm⟩
+  rw [hM] at hu
+  simp only [M, sumElim_vecMul_fromRows, vecMul_fromCols, vecMul_zero, vecMul_neg,
+    vecMul_transpose, ← Sum.elim_add_add, Sum.elim_eq_iff, zero_add] at hwM
+  have hy : T.IsRealizationPlan true y := ⟨fun τ => hw (.inr τ), hwM.2⟩
+  obtain ⟨p, hp, hwp⟩ := exists_vecMul_planMat_le (w := w₁) fun r => hw (.inl r)
+  rw [add_neg_eq_zero.1 hwM.1] at hp
+  simp only [sumElim_dotProduct_sumElim, dotProduct_zero, add_zero, hwp, hobj] at hwu
+  have hmid : x ⬝ᵥ (A₀ *ᵥ y) = q none :=
+    le_antisymm (hwu ▸ hu.1.dotProduct_le hp) (seq_weak_duality_lower hy hu.2)
+  refine ⟨q none, x, y, q, p, hu.1, hy, hu.2, hp, hmid, rfl, hwu,
+    ⟨⟨hu.1, fun x' hx' => hmid ▸ hwu ▸ hx'.dotProduct_le hp⟩, ⟨hy, fun y' hy' => ?_⟩⟩,
+    ⟨⟨(x, q), hu, rfl⟩, ?_⟩, ⟨⟨(y, p), ⟨hy, hp⟩, hwu⟩, ?_⟩⟩
+  · rw [hzs.seqPayoffMat_true_of_perfectRecall hpr, neg_mulVec, dotProduct_neg, neg_mulVec,
+      dotProduct_neg, neg_le_neg_iff, hmid]
+    exact seq_weak_duality_lower hy' hu.2
+  · rintro _ ⟨⟨x', q'⟩, hxq, rfl⟩
+    exact ((seq_weak_duality_lower hy hxq.2).trans (hxq.1.dotProduct_le hp)).trans_eq hwu
+  · rintro _ ⟨⟨y', p'⟩, ⟨hy', hp'⟩, rfl⟩
+    exact (seq_weak_duality_lower hy' hu.2).trans (hu.1.dotProduct_le hp')
 
 /-- In a zero-sum extensive-form game with perfect recall, LP strong duality also constructs an
 explicit minimax behavioral Nash equilibrium profile `β` realizing the minimax game value. -/
