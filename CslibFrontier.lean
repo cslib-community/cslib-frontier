@@ -10559,6 +10559,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTr
 public import CslibFrontier.Crypto.Computational.CramerShoup.Decodable
 public import CslibFrontier.Foundations.Data.List.OfFnPad
 public import CslibFrontier.Computability.Circuit.Rational.IntegralLift
+public import CslibFrontier.Foundations.Geometry.EdgeMinimax
 public import CslibFrontier.Crypto.Computational.Encryption.LoRCPA
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.Convexity
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut
