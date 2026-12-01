@@ -44,6 +44,8 @@ is used.
 * `Matrix.dotProduct_mulVec_exp_smul_sub_sum_le`: the Taylor remainder bound.
 * `LTISystem.IsSolutionOn.output_eq_stepResponse`, `LTISystem.stepResponse_eq`,
   `LTISystem.tendsto_stepResponse`.
+* `LTISystem.IsSolutionOn.eq_add_exp_smul_mulVec`: a solution for a constant input is its
+  equilibrium plus a free response.
 -/
 
 public section
@@ -196,6 +198,23 @@ theorem IsSolutionOn.output_eq_stepResponse {v : m → ℝ} {x : ℝ → n → �
   rw [hx.output_eq_Ici continuousOn_const ht, hx₀, mulVec_zero, mulVec_zero, zero_add,
     stepResponse]
 
+omit [Fintype p] in
+/-- **Solutions for a constant input, from any initial state.** If `A x∞ + B v = 0`, every
+solution on `[0, ∞)` of `ẋ = A x + B v` is `x t = x∞ + exp (t A) (x 0 - x∞)` for `t ≥ 0`: its
+distance from the equilibrium is a free response. -/
+theorem IsSolutionOn.eq_add_exp_smul_mulVec {v : m → ℝ} {xinf : n → ℝ}
+    (h : S.A *ᵥ xinf + S.B *ᵥ v = 0) {x : ℝ → n → ℝ} (hx : S.IsSolutionOn (fun _ => v) x (Ici 0))
+    {t : ℝ} (ht : 0 ≤ t) : x t = xinf + exp (t • S.A) *ᵥ (x 0 - xinf) := by
+  have hz : ∀ τ ∈ Ici (0 : ℝ),
+      HasDerivWithinAt (fun s => x s - xinf) (S.A *ᵥ (x τ - xinf)) (Ici 0) τ := by
+    intro τ hτ
+    have := (hx τ hτ).sub_const xinf
+    convert this using 1
+    change _ = S.A *ᵥ x τ + S.B *ᵥ v
+    rw [mulVec_sub, eq_neg_of_add_eq_zero_right h, sub_eq_add_neg]
+  rw [← eq_exp_smul_mulVec_of_hasDerivWithinAt hz ht]
+  abel
+
 /-- **The step response from an equilibrium.** If `A x∞ + B v = 0`, the step response is
 `C x∞ + D v - C exp (t A) x∞` for `t ≥ 0`: its distance from `C x∞ + D v` is the free response
 from the initial state `-x∞`. -/
@@ -206,17 +225,9 @@ theorem stepResponse_eq {v : m → ℝ} {xinf : n → ℝ} (h : S.A *ᵥ xinf + 
     fun t => exp (t • S.A) *ᵥ 0 + ∫ s in 0..t, exp ((t - s) • S.A) *ᵥ (S.B *ᵥ v) with hxdef
   have hx : S.IsSolutionOn (fun _ => v) x (Ici 0) := S.isSolutionOn_Ici 0 continuousOn_const
   have hx₀ : x 0 = 0 := by simp [hxdef]
-  have hz : ∀ τ ∈ Ici (0 : ℝ),
-      HasDerivWithinAt (fun s => x s - xinf) (S.A *ᵥ (x τ - xinf)) (Ici 0) τ := by
-    intro τ hτ
-    have := (hx τ hτ).sub_const xinf
-    convert this using 1
-    change _ = S.A *ᵥ x τ + S.B *ᵥ v
-    rw [mulVec_sub, eq_neg_of_add_eq_zero_right h, sub_eq_add_neg]
-  have e := eq_exp_smul_mulVec_of_hasDerivWithinAt hz ht
+  have e := hx.eq_add_exp_smul_mulVec h ht
   rw [hx₀, zero_sub, mulVec_neg] at e
-  rw [← hx.output_eq_stepResponse hx₀ ht, show x t = xinf + -(exp (t • S.A) *ᵥ xinf) by
-    rw [← e]; abel, mulVec_add, mulVec_neg]
+  rw [← hx.output_eq_stepResponse hx₀ ht, e, mulVec_add, mulVec_neg]
   abel
 
 /-- **The final value of the step response.** If `ẋ = A x` is exponentially stable and
