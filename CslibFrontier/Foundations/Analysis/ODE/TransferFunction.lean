@@ -40,8 +40,8 @@ such an example. Internal stability is a property of `A`, not of `H`.
 ## Block lower-triangular state matrices
 
 Interconnections without a loop (a cascade, two systems side by side) have a block lower-triangular
-state matrix `A = [[A₁, 0], [C, A₂]]`. Then `s I - A = [[s I - A₁, 0], [-C, s I - A₂]]`
-(`Matrix.smul_one_sub_map_fromBlocks_zero₁₂`), its determinant is
+state matrix `A = [[A₁, 0], [C, A₂]]`. Then `s I - A = [[s I - A₁, 0], [-C, s I - A₂]]`, its
+determinant is
 `det (s I - A₁) det (s I - A₂)` (`Matrix.det_smul_one_sub_map_fromBlocks_zero₁₂`), and off the
 spectra of `A₁` and `A₂` its inverse, the resolvent, is
 `[[(s I - A₁)⁻¹, 0], [(s I - A₂)⁻¹ C (s I - A₁)⁻¹, (s I - A₂)⁻¹]]`
@@ -56,8 +56,8 @@ connections (`CslibFrontier.Foundations.Analysis.ODE.Interconnection`) and the f
 ## Main results
 
 * `Matrix.isUnit_smul_one_sub_map_iff`
-* `Matrix.smul_one_sub_map_fromBlocks_zero₁₂`, `Matrix.det_smul_one_sub_map_fromBlocks_zero₁₂`,
-  `Matrix.inv_smul_one_sub_map_fromBlocks_zero₁₂`: block lower-triangular state matrices.
+* `Matrix.det_smul_one_sub_map_fromBlocks_zero₁₂`, `Matrix.inv_smul_one_sub_map_fromBlocks_zero₁₂`:
+  block lower-triangular state matrices.
 * `LTISystem.differentiableAt_transferFunction`
 * `LTISystem.differentiableOn_transferFunction_of_norm_le`
 * `LTISystem.differentiableOn_transferFunction_of_isExponentiallyStable`
@@ -86,7 +86,7 @@ variable {n₁ n₂ : Type*} [DecidableEq n₁] [DecidableEq n₂] (A₁ : Matri
 
 /-- `s I - [[A₁, 0], [C, A₂]] = [[s I - A₁, 0], [-C, s I - A₂]]`, with the real matrices read over
 `ℂ`. -/
-theorem smul_one_sub_map_fromBlocks_zero₁₂ :
+private theorem smul_one_sub_map_fromBlocks_zero₁₂ :
     s • (1 : Matrix (n₁ ⊕ n₂) (n₁ ⊕ n₂) ℂ) - (fromBlocks A₁ 0 C A₂).map (algebraMap ℝ ℂ) =
       fromBlocks (s • 1 - A₁.map (algebraMap ℝ ℂ)) 0 (-C.map (algebraMap ℝ ℂ))
         (s • 1 - A₂.map (algebraMap ℝ ℂ)) := by

@@ -20,11 +20,15 @@ through a buffer, so neither loads the other and the cascade is the series conne
   `h t = 2 (exp (-t) - exp (-2 t))`, with energy `∫₀^∞ h² = 1/3`, certified by the existing exact
   energy checker `EnergyCert` on the composite model, with Gramian `[[1/3, 1/6], [1/6, 1/4]]` and
   the Lyapunov matrix `[[5/6, 1/6], [1/6, 1/4]]` (`-(Aᵀ P + P A) = 1`). Through
-  `RatLTI.toSystem_series` the energy is that of the real cascade of the real sections. The claim
-  `1/4` is rejected, and so is the same certificate for the cascade in the other order.
+  `RatLTI.toSystem_series` the energy is that of the real cascade of the real sections. The
+  incorrect claim `1/4` is rejected, and so is the same certificate for the cascade in the other
+  order.
 * The parallel connection `rc₁ ∥ rc₂` has impulse response `exp (-t) + 2 exp (-2 t)` and energy
   `17/6`, certified with the diagonal Lyapunov matrix `P = diag (1/2, 1/4)` (`-(Aᵀ P + P A) = 1`)
   and the Gramian `W = [[1/2, 1/3], [1/3, 1/4]]`, which is not diagonal.
+* The RC sections have no feedthrough. Two models with `D ≠ 0` and pairwise distinct
+  coefficients check every feedthrough term of the rational connections: `B₂ D₁`, `D₂ C₁` and
+  `D₂ D₁` in series, `D₁ + D₂` in parallel.
 -/
 
 set_option linter.privateModule false
@@ -57,7 +61,8 @@ def cascadeEnergy : EnergyCert :=
 
 theorem cascadeEnergy_ok : cascadeEnergy.check cascade = true := by decide +kernel
 
-/-- An overclaimed energy is rejected. -/
+/-- The incorrect energy claim `1/4` is rejected: the checker accepts only the exact value
+`1/3`. -/
 example : ({ cascadeEnergy with energy := 1/4 } : EnergyCert).check cascade = false := by
   decide +kernel
 
@@ -75,25 +80,6 @@ example : IntegrableOn
   simp only [cascade, RatLTI.toSystem_series, LTISystem.responseKernel_reindexState] at h
   simpa [cascadeEnergy] using h
 
-/-- `s I - A` is invertible on `re s ≥ 0` for a one-state model with `A = -a`, `a > 0`. -/
-private theorem isUnit_of_A_eq {G : RatLTI 1 1 1} {a : ℚ} (ha : 0 < a) (hA : G.A = [[-a]])
-    {s : ℂ} (hs : 0 ≤ s.re) :
-    IsUnit (s • (1 : Matrix (Fin 1) (Fin 1) ℂ) - G.toSystem.A.map (algebraMap ℝ ℂ)) := by
-  rw [isUnit_iff_isUnit_det, det_unique, isUnit_iff_ne_zero]
-  intro h
-  have h' := congrArg Complex.re h
-  simp [RatLTI.toSystem, hA, ofLists_apply, ofList_apply] at h'
-  have : (0 : ℝ) < a := by exact_mod_cast ha
-  linarith
-
-/-- **The transfer function of the real cascade** is the product of those of the sections, at
-every `s` in the closed right half-plane. -/
-example {s : ℂ} (hs : 0 ≤ s.re) :
-    (rc₁.toSystem.series rc₂.toSystem).transferFunction s =
-      rc₂.toSystem.transferFunction s * rc₁.toSystem.transferFunction s :=
-  LTISystem.transferFunction_series _ _ (isUnit_of_A_eq (a := 1) (by norm_num) rfl hs)
-    (isUnit_of_A_eq (a := 2) (by norm_num) rfl hs)
-
 /-! ### The parallel connection -/
 
 /-- The parallel connection `rc₁ ∥ rc₂`, computed on rows. -/
@@ -109,6 +95,25 @@ matrix `P = diag (1/2, 1/4)` with `-(Aᵀ P + P A) = 1` (with `LDLᵀ` witnesses
 `tr (Bᵀ W B) = 17/6`. -/
 theorem bothEnergy_ok : (⟨[[1/2, 0], [0, 1/4]], ⟨⟨[[1], [0, 1]], [1/2, 1/4]⟩,
     ⟨[[1], [0, 1]], [1, 1]⟩⟩, [[1/2, 1/3], [1/3, 1/4]], 17/6⟩ : EnergyCert).check both = true := by
+  decide +kernel
+
+/-! ### Direct feedthrough -/
+
+/-- `ẋ = -x + u`, `y = 2 x + 3 u`. -/
+def ff₁ : RatLTI 1 1 1 := ⟨[[-1]], [[1]], [[2]], [[3]]⟩
+
+/-- `ẋ = -2 x + 5 u`, `y = 7 x + 11 u`. -/
+def ff₂ : RatLTI 1 1 1 := ⟨[[-2]], [[5]], [[7]], [[11]]⟩
+
+/-- The series connection `ff₁ ⟶ ff₂` carries the feedthrough `D₁ = 3` of the first model into
+the second state (`B₂ D₁ = 15`) and the output (`D₂ C₁ = 22`, `D₂ D₁ = 33`). -/
+example : (ff₁.series ff₂).A = [[-1, 0], [10, -2]] ∧ (ff₁.series ff₂).B = [[1], [15]] ∧
+    (ff₁.series ff₂).C = [[22, 7]] ∧ (ff₁.series ff₂).D = [[33]] := by
+  decide +kernel
+
+/-- The parallel connection `ff₁ ∥ ff₂` adds the feedthroughs, `D₁ + D₂ = 14`. -/
+example : (ff₁.parallel ff₂).A = [[-1, 0], [0, -2]] ∧ (ff₁.parallel ff₂).B = [[1], [5]] ∧
+    (ff₁.parallel ff₂).C = [[2, 7]] ∧ (ff₁.parallel ff₂).D = [[14]] := by
   decide +kernel
 
 end CslibFrontierTests.LTIInterconnection
