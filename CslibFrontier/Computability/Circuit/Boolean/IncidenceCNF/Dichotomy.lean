@@ -102,7 +102,7 @@ private theorem eventually_const_mul_rpow_add_le {β γ : ℝ} (hβ : 0 < β) (h
   nlinarith [le_abs_self D]
 
 /-- For `m = ⌊√n / 8⌋`, every large `n` has `m₀ ≤ m`, `2 ≤ m`, `64 m² ≤ n` and `√n / 16 ≤ m`. -/
-private theorem eventually_floor_sqrt (m₀ : ℕ) :
+theorem eventually_floor_sqrt (m₀ : ℕ) :
     ∀ᶠ n : ℕ in atTop, m₀ ≤ ⌊(n : ℝ) ^ (1 / 2 : ℝ) / 8⌋₊ ∧ 2 ≤ ⌊(n : ℝ) ^ (1 / 2 : ℝ) / 8⌋₊ ∧
       64 * ⌊(n : ℝ) ^ (1 / 2 : ℝ) / 8⌋₊ ^ 2 ≤ n ∧
         (n : ℝ) ^ (1 / 2 : ℝ) / 16 ≤ ⌊(n : ℝ) ^ (1 / 2 : ℝ) / 8⌋₊ := by
