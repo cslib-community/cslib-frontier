@@ -407,6 +407,16 @@ theorem copy_admissible {k : ℕ} (R : RoleProfile J) (l bin : ℕ)
   simp only [HierarchyTask.routedCopyRequests, List.mem_cons, List.not_mem_nil, or_false] at hr
   rcases hr with rfl | rfl <;> exact ⟨⟨R.source_terminal, rfl, rfl⟩, rfl, rfl⟩
 
+/-- Remove copy padding from a retention test by permuting the frame seed. -/
+theorem frameRetains_identifier {H r : ℕ} {D : ZMod P} (hD : D ≠ 0) (L : ℕ)
+    (suffix : List (ZMod P)) (A : FrameChannel P H r) (v : ZMod P) :
+    frameRetains P H L A (CopyPadding.identifier D suffix v) ↔
+      frameRetains P H L (FrameChannel.affineSubstEquiv (CopyPadding.identifier D suffix 0)
+        (pow_ne_zero suffix.length hD) A) v := by
+  unfold frameRetains
+  rw [FrameChannel.affineSubstEquiv_apply, FrameChannel.eval_affineSubst,
+    ← CopyPadding.identifier_affine D suffix v]
+
 /-- Local channel predicate for the existing source / terminal product normalization. -/
 @[expose] noncomputable def coordinate (D : ZMod P) (ch : Channel P J)
     (A : FrameChannel P 4 1) (v : ZMod P) : Prop :=
