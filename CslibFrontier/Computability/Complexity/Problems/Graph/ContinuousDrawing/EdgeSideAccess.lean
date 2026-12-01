@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SubdivisionFaces
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexSectors
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SectorChains
+import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Subdivision
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SubdivisionCuts
 import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexStars
 import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity

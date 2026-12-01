@@ -7,7 +7,9 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Subdivision
+public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing
+public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
+import CslibFrontier.Foundations.Topology.FirstContact
 import CslibFrontier.Foundations.Topology.ClosedBallSeparation
 
 /-!
@@ -48,12 +50,9 @@ theorem IsEmbedding.exists_compatible_subdivision_cuts (h : P.IsEmbedding)
       (∀ v : {v // v ∈ G.vertices}, Q.radius v.val = R.radius (vertex (.inl v))) ∧
       (∀ v ∈ H.vertices, R.radius v < ε) ∧
       ∀ d : G.Dart, Q.contact d = R.contact (edge (d.1, d.2), d.2) := by
-  classical
-  let declared := {v : ℕ | v ∈ H.vertices}
-  let U₀ (v : ℕ) := ball (P.vertex v) ε
   obtain ⟨r, hr, hsep, hsub⟩ := Metric.exists_pairwiseDisjoint_closedBall
-    (s := declared) H.vertices.finite_toSet h.vertices_injective
-    (U := U₀) (fun v _ => isOpen_ball.mem_nhds (mem_ball_self hε))
+    H.vertices.finite_toSet h.vertices_injective
+    (U := fun v => ball (P.vertex v) ε) (fun _ _ => isOpen_ball.mem_nhds (mem_ball_self hε))
   let U (v : ℕ) := ball (P.vertex v) (r v)
   obtain ⟨R, hR, hbegin, hend⟩ := h.exists_diskCuts_within_vertex_neighborhoods hH U
     (fun _ => isOpen_ball) (fun v hv => mem_ball_self (hr v hv))
@@ -61,116 +60,80 @@ theorem IsEmbedding.exists_compatible_subdivision_cuts (h : P.IsEmbedding)
     radius_lt_of_closedBall_subset_ball hε.le
       ((hR v hv).trans (ball_subset_closedBall.trans (hsub v hv)))
   have hdecl (a : {v // v ∈ G.vertices} ⊕ Fin G.edges.length) : vertex a ∈ H.vertices := by
-    have ha := mem_range_self (f := vertex) a
-    rwa [hverts] at ha
+    simpa only [hverts, mem_ofPred_eq] using mem_range_self (f := vertex) a
   let old (v : {v // v ∈ G.vertices}) := vertex (.inl v)
   let middle (e : Fin G.edges.length) := vertex (.inr e)
-  have hmid_ne (e : Fin G.edges.length) (v : {v // v ∈ G.vertices}) : middle e ≠ old v :=
-    fun he => Sum.inr_ne_inl (vertex.injective he)
   let radius (v : ℕ) := if hv : v ∈ G.vertices then R.radius (old ⟨v, hv⟩) else 0
   have hrad (v : {v // v ∈ G.vertices}) : radius v.val = R.radius (old v) :=
     dite_eq_left v.property
-  let L (e : Fin G.edges.length) (t : ℝ) := (m e : ℝ) * t
-  let T (e : Fin G.edges.length) (t : ℝ) := (m e : ℝ) + (1 - (m e : ℝ)) * t
-  have hL (e : Fin G.edges.length) : StrictMono (L e) :=
-    fun _ _ hst => mul_lt_mul_of_pos_left hst (hm e).1
-  have hT (e : Fin G.edges.length) : StrictMono (T e) :=
-    fun _ _ hst => (add_lt_add_iff_left _).mpr
-      (mul_lt_mul_of_pos_left hst (sub_pos.mpr (hm e).2))
-  have hpiece (e : Fin G.edges.length) (b : Bool) {s : ℝ} (hs : s ∈ Icc 0 1) :
-      (P.route (edge (e, b))).extend s = (D.route e).extend (if b then T e s else L e s) := by
-    let time := Icc.convexComb (if b then m e else 0) (if b then 1 else m e) ⟨s, hs⟩
-    have he : (time : ℝ) = if b then T e s else L e s := by
-      dsimp only [time]
-      rw [Icc.coe_convexComb]
-      cases b <;> simp [L, T] <;> ring
-    rw [Path.extend_apply _ hs, hroute, ← he]
-    exact (Path.extend_apply _ time.property).symm
-  let start (e : Fin G.edges.length) := L e (R.start (edge (e, false)))
-  let finish (e : Fin G.edges.length) := T e (R.finish (edge (e, true)))
+  let param (e : Fin G.edges.length) (b : Bool) :=
+    Icc.convexComb (if b then m e else 0) (if b then 1 else m e)
+  have hpiece (e b) (u : unitInterval) :
+      (D.route e).extend (param e b u : ℝ) = (P.route (edge (e, b))).extend (u : ℝ) := by
+    rw [Path.extend_apply _ (param e b u).property, Path.extend_apply _ u.property, hroute]
+  let s (e : Fin G.edges.length) : unitInterval := ⟨R.start (edge (e, false)),
+    (R.start_mem _).1.le, (R.start_mem _).2.le.trans (by norm_num)⟩
+  let f (e : Fin G.edges.length) : unitInterval := ⟨R.finish (edge (e, true)),
+    (by norm_num : (0 : ℝ) ≤ 2 / 3).trans (R.finish_mem _).1.le, (R.finish_mem _).2.le⟩
+  let start (e : Fin G.edges.length) : ℝ := param e false (s e)
+  let finish (e : Fin G.edges.length) : ℝ := param e true (f e)
   have hsMem (e : Fin G.edges.length) : start e ∈ Ioo 0 (1 / 3) := by
-    have hs := R.start_mem (edge (e, false))
-    exact ⟨mul_pos (hm e).1 hs.1, (mul_le_of_le_one_left hs.1.le (m e).property.2).trans_lt hs.2⟩
+    change (Icc.convexComb 0 (m e) (s e) : ℝ) ∈ _
+    rw [Icc.coe_convexComb, show ((0 : unitInterval) : ℝ) = 0 from rfl, mul_zero, zero_add]
+    exact ⟨mul_pos (R.start_mem _).1 (hm e).1,
+      (mul_le_of_le_one_right (s e).property.1 (m e).property.2).trans_lt (R.start_mem _).2⟩
   have hfMem (e : Fin G.edges.length) : finish e ∈ Ioo (2 / 3) 1 := by
-    have hf := R.finish_mem (edge (e, true))
-    have hm₀ : 0 < (m e : ℝ) := (hm e).1
-    have hq : 0 ≤ (m e : ℝ) * (1 - R.finish (edge (e, true))) :=
-      mul_nonneg hm₀.le (sub_nonneg.mpr hf.2.le)
-    refine ⟨hf.1.trans_le ?_, (hT e hf.2).trans_eq (by simp [T])⟩
-    dsimp [finish, T]
-    linarith only [hq]
-  have houter (e : Fin G.edges.length) (b : Bool) :
-      H.edgeEndpoint (edge (e, b)) b = old ⟨_, RotationSystem.vertex_mem hG (e, b)⟩ := by
-    rw [hends, ite_eq_left rfl]
-    rfl
-  have hmiddle (e : Fin G.edges.length) (b : Bool) :
-      H.edgeEndpoint (edge (e, b)) (!b) = middle e := by
-    cases b <;> simp [hends, middle]
+    change (Icc.convexComb (m e) 1 (f e) : ℝ) ∈ _
+    rw [Icc.coe_convexComb, show ((1 : unitInterval) : ℝ) = 1 from rfl, mul_one]
+    exact ⟨(R.finish_mem _).1.trans_le (le_add_of_nonneg_left
+      (mul_nonneg (sub_nonneg.mpr (f e).property.2) (m e).property.1)), by
+        have hf : (f e : ℝ) < 1 := (R.finish_mem (edge (e, true))).2
+        nlinarith only [mul_pos (sub_pos.mpr hf) (sub_pos.mpr (show (m e : ℝ) < 1 from (hm e).2))]⟩
   have hcontact (e : Fin G.edges.length) (b : Bool) :
       (D.route e).extend (if b then finish e else start e) = R.contact (edge (e, b), b) := by
-    cases b
-    · exact (hpiece e false ⟨(R.start_mem _).1.le, (R.start_mem _).2.le.trans (by norm_num)⟩).symm
-    · exact (hpiece e true (Ioo_subset_Icc_self ⟨(by norm_num : (0 : ℝ) < 2 / 3).trans
-        (R.finish_mem _).1, (R.finish_mem _).2⟩)).symm
+    cases b <;> first | exact hpiece e false (s e) | exact hpiece e true (f e)
   have hcontact_sphere (e : Fin G.edges.length) (b : Bool) :
       (D.route e).extend (if b then finish e else start e) ∈
         sphere (D.vertex (G.edgeEndpoint e b)) (radius (G.edgeEndpoint e b)) := by
     let v : {v // v ∈ G.vertices} := ⟨G.edgeEndpoint e b, RotationSystem.vertex_mem hG (e, b)⟩
-    have hs := R.contact_mem_sphere (edge (e, b), b)
-    change _ ∈ sphere (P.vertex (H.edgeEndpoint (edge (e, b)) b))
-      (R.radius (H.edgeEndpoint (edge (e, b)) b)) at hs
-    rw [houter] at hs
-    change _ ∈ sphere (D.vertex v.val) (radius v.val)
     rw [hcontact, hrad v, ← hpoint v]
-    exact hs
+    simpa [Dart.vertex, hends, old, v] using R.contact_mem_sphere (edge (e, b), b)
   have havoid (e : Fin G.edges.length) (v : {v // v ∈ G.vertices}) {z : ℂ}
       (hz : z ∈ U (middle e)) : z ∉ closedBall (P.vertex (old v)) (R.radius (old v)) :=
-    fun hm => Set.disjoint_left.mp (hsep (hdecl (.inr e)) (hdecl (.inl v)) (hmid_ne e v))
-      (ball_subset_closedBall hz) (ball_subset_closedBall (hR _ (hdecl (.inl v)) hm))
+    fun hv => Set.disjoint_left.mp
+      (hsep (hdecl (.inr e)) (hdecl (.inl v)) (fun he => Sum.inr_ne_inl (vertex.injective he)))
+      (ball_subset_closedBall hz) (ball_subset_closedBall (hR _ (hdecl (.inl v)) hv))
   have htrim (e : Fin G.edges.length) (t : ℝ) (ht : t ∈ Ioo (start e) (finish e))
       (v : {v // v ∈ G.vertices}) :
       (D.route e).extend t ∉ closedBall (P.vertex (old v)) (R.radius (old v)) := by
-    have hm₀ : 0 < (m e : ℝ) := (hm e).1
-    have hm₁ : (m e : ℝ) < 1 := (hm e).2
-    by_cases hlt : t ≤ (m e : ℝ)
-    · let s := t / (m e : ℝ)
-      have hs : s ∈ Icc 0 1 :=
-        ⟨div_nonneg ((hsMem e).1.trans ht.1).le hm₀.le, (div_le_one hm₀).mpr hlt⟩
-      have he : L e s = t := mul_div_cancel₀ t hm₀.ne'
-      have hp : (P.route (edge (e, false))).extend s = (D.route e).extend (L e s) :=
-        hpiece e false hs
-      rw [← he, ← hp]
-      have hst : R.start (edge (e, false)) < s := (hL e).lt_iff_lt.mp (he.symm ▸ ht.1)
-      rcases lt_or_ge s (R.finish (edge (e, false))) with hsf | hsf
-      · exact R.outside _ s ⟨hst, hsf⟩ _ (hdecl (.inl v))
+    let t' : unitInterval := ⟨t, ((hsMem e).1.trans ht.1).le, (ht.2.trans (hfMem e).2).le⟩
+    change (D.route e).extend (t' : ℝ) ∉ _
+    by_cases htm : t' ≤ m e
+    · obtain ⟨u, hu⟩ : ∃ u : unitInterval, t' = param e false u :=
+        ⟨_, Icc.eq_convexComb bot_le htm⟩
+      have hsu : s e < u := (Icc.strictMono_convexComb (hm e).1).lt_iff_lt.mp
+        (show param e false (s e) < param e false u from
+          hu ▸ (show param e false (s e) < t' from ht.1))
+      rw [hu, hpiece]
+      rcases lt_or_ge (u : ℝ) (R.finish (edge (e, false))) with huf | huf
+      · exact R.outside _ _ ⟨hsu, huf⟩ _ (hdecl (.inl v))
       · apply havoid e v
-        simpa only [show H.edgeEndpoint (edge (e, false)) true = middle e from hmiddle e false]
-          using hend (edge (e, false)) s ⟨hsf, hs.2⟩
-    · let s := (t - (m e : ℝ)) / (1 - (m e : ℝ))
-      have hm : 0 < 1 - (m e : ℝ) := sub_pos.mpr hm₁
-      have hs : s ∈ Icc 0 1 :=
-        ⟨div_nonneg (sub_nonneg.mpr (le_of_not_ge hlt)) hm.le,
-          (div_le_one hm).mpr (sub_le_sub_right (ht.2.trans (hfMem e).2).le _)⟩
-      have he : T e s = t := by
-        dsimp only [T, s]
-        rw [mul_div_cancel₀ _ hm.ne']
-        ring
-      have hp : (P.route (edge (e, true))).extend s = (D.route e).extend (T e s) :=
-        hpiece e true hs
-      rw [← he, ← hp]
-      have hsf : s < R.finish (edge (e, true)) := (hT e).lt_iff_lt.mp (he.symm ▸ ht.2)
-      rcases lt_or_ge (R.start (edge (e, true))) s with hst | hst
-      · exact R.outside _ s ⟨hst, hsf⟩ _ (hdecl (.inl v))
+        simpa [hends, middle] using hend (edge (e, false)) _ ⟨huf, u.property.2⟩
+    · obtain ⟨u, hu⟩ : ∃ u : unitInterval, t' = param e true u :=
+        ⟨_, Icc.eq_convexComb (le_of_not_ge htm) le_top⟩
+      have huf : u < f e := (Icc.strictMono_convexComb (hm e).2).lt_iff_lt.mp
+        (show param e true u < param e true (f e) from
+          hu ▸ (show t' < param e true (f e) from ht.2))
+      rw [hu, hpiece]
+      rcases lt_or_ge (R.start (edge (e, true))) (u : ℝ) with hsu | hsu
+      · exact R.outside _ _ ⟨hsu, huf⟩ _ (hdecl (.inl v))
       · apply havoid e v
-        simpa only [show H.edgeEndpoint (edge (e, true)) false = middle e from hmiddle e true]
-          using hbegin (edge (e, true)) s ⟨hs.1, hst⟩
+        simpa [hends, middle] using hbegin (edge (e, true)) _ ⟨u.property.1, hsu⟩
   let Q : D.DiskCuts :=
     { radius := radius
       start := start
       finish := finish
-      radius_pos := fun v hv => by
-        rw [hrad ⟨v, hv⟩]
-        exact R.radius_pos _ (hdecl (.inl ⟨v, hv⟩))
+      radius_pos := fun v hv => hrad ⟨v, hv⟩ ▸ R.radius_pos _ (hdecl (.inl ⟨v, hv⟩))
       disks_disjoint := fun v hv w hw hne => by
         have he : old ⟨v, hv⟩ ≠ old ⟨w, hw⟩ := fun he =>
           hne (congrArg Subtype.val (Sum.inl.inj (vertex.injective he)))

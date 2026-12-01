@@ -67,11 +67,8 @@ theorem IsEmbedding.exists_subdivide_edges (h : D.IsEmbedding)
       time e t ∈ Ioo (a e) (b e) :=
     ⟨by simpa only [time, Icc.convexComb_zero] using htime e ht.1,
       by simpa only [time, Icc.convexComb_one] using htime e ht.2⟩
-  have hinner (e : E) (t : unitInterval) (ht : t ∈ Ioo 0 1) :
-      (time e t : ℝ) ∈ Ioo (0 : ℝ) 1 := by
-    have hlo : (a e : ℝ) < (time e t : ℝ) := (hbounds e t ht).1
-    have hhi : (time e t : ℝ) < (b e : ℝ) := (hbounds e t ht).2
-    exact ⟨(a e).property.1.trans_lt hlo, hhi.trans_le (b e).property.2⟩
+  have hinner (e : E) (t : unitInterval) (ht : t ∈ Ioo 0 1) : time e t ∈ Ioo 0 1 :=
+    ⟨bot_le.trans_lt (hbounds e t ht).1, (hbounds e t ht).2.trans_le le_top⟩
   have hstart (e : E) : x (ends e false) = D.route e.1 (a e) := by
     rcases e with ⟨e, _ | _⟩ <;> simp [ends, a, x]
   have hfinish (e : E) : x (ends e true) = D.route e.1 (b e) := by
@@ -79,58 +76,55 @@ theorem IsEmbedding.exists_subdivide_edges (h : D.IsEmbedding)
   let p (e : E) : Path (x (ends e false)) (x (ends e true)) :=
     ((D.route e.1).subpath (a e) (b e)).cast (hstart e) (hfinish e)
   have hp (e : E) (t : unitInterval) : p e t = D.route e.1 (time e t) := rfl
-  have hsub (e : Fin G.edges.length) : (m e : ℝ) ∈ Ioo (0 : ℝ) 1 := ⟨(hm e).1, (hm e).2⟩
+  have interior_eq {e f : Fin G.edges.length} {t u : unitInterval}
+      (ht : t ∈ Ioo 0 1) (hu : u ∈ Ioo 0 1) (he : D.route e t = D.route f u) :
+      e = f ∧ t = u := by
+    have he' : (D.route e).extend (t : ℝ) = (D.route f).extend (u : ℝ) := by
+      simpa only [Path.extend_apply _ t.property, Path.extend_apply _ u.property] using he
+    by_cases hEF : e = f
+    · subst f
+      exact ⟨rfl, Subtype.ext (h.simple e ht hu he')⟩
+    · exact (h.edge_contacts e f hEF _ _ ht hu he').elim
+  have avoid_vertex {e : Fin G.edges.length} {t : unitInterval}
+      (ht : t ∈ Ioo 0 1) (v : {v // v ∈ G.vertices}) : D.route e t ≠ D.vertex v := by
+    simpa only [Path.extend_apply _ t.property] using h.vertex_contacts e _ ht v.val v.property
   have hx : Function.Injective x := by
     intro v w hvw
     rcases v with v | e <;> rcases w with w | f
     · exact congrArg Sum.inl (Subtype.ext (h.vertices_injective v.property w.property hvw))
-    · exact (h.vertex_contacts f _ (hsub f) v.val v.property
-        (((D.route f).extend_apply (m f).property).trans hvw.symm)).elim
-    · exact (h.vertex_contacts e _ (hsub e) w.val w.property
-        (((D.route e).extend_apply (m e).property).trans hvw)).elim
-    · by_contra! hne
-      exact h.edge_contacts e f (fun he => hne (congrArg Sum.inr he)) _ _
-        (hsub e) (hsub f) (((D.route e).extend_apply (m e).property).trans
-          (hvw.trans ((D.route f).extend_apply (m f).property).symm))
-  have hs (e : E) (t u : unitInterval) (ht : t ∈ Ioo 0 1) (hu : u ∈ Ioo 0 1)
-      (he : p e t = p e u) : t = u := by
-    rw [hp, hp, ← (D.route e.1).extend_apply (time e t).property,
-      ← (D.route e.1).extend_apply (time e u).property] at he
-    exact (htime e).injective (Subtype.ext (h.simple e.1 (hinner e t ht) (hinner e u hu) he))
-  have hne_mark (e : E) (t : unitInterval) (ht : t ∈ Ioo 0 1) : time e t ≠ m e.1 := by
-    rcases e with ⟨e, _ | _⟩
-    · exact (hbounds (e, false) t ht).2.ne
-    · exact (hbounds (e, true) t ht).1.ne'
+    · exact (avoid_vertex (hm f) v hvw.symm).elim
+    · exact (avoid_vertex (hm e) w hvw).elim
+    · exact congrArg Sum.inr (interior_eq (hm e) (hm f) hvw).1
+  have hs (e : E) {t u : unitInterval} (ht : t ∈ Ioo 0 1) (hu : u ∈ Ioo 0 1)
+      (he : p e t = p e u) : t = u :=
+    (htime e).injective (interior_eq (hinner e t ht) (hinner e u hu)
+      ((hp e t).symm.trans (he.trans (hp e u)))).2
   have hvertex (e : E) (t : unitInterval) (ht : t ∈ Ioo 0 1) (v : V) : p e t ≠ x v := by
-    rw [hp, ← (D.route e.1).extend_apply (time e t).property]
+    rw [hp]
     rcases v with v | f
-    · exact h.vertex_contacts e.1 _ (hinner e t ht) v.val v.property
-    · change (D.route e.1).extend (time e t) ≠ D.route f (m f)
-      rw [← (D.route f).extend_apply (m f).property]
-      by_cases he : e.1 = f
-      · subst f
-        exact fun heq => hne_mark e t ht (Subtype.ext (h.simple e.1 (hinner e t ht) (hsub e.1) heq))
-      · exact h.edge_contacts e.1 f he _ _ (hinner e t ht) (hsub f)
+    · exact avoid_vertex (hinner e t ht) v
+    · intro he
+      obtain ⟨he, htime⟩ := interior_eq (hinner e t ht) (hm f) he
+      subst f
+      rcases e with ⟨e, _ | _⟩
+      · exact (hbounds (e, false) t ht).2.ne htime
+      · exact (hbounds (e, true) t ht).1.ne' htime
   have hedge (e f : E) (hef : e ≠ f) (t u : unitInterval)
       (ht : t ∈ Ioo 0 1) (hu : u ∈ Ioo 0 1) : p e t ≠ p f u := by
-    rw [hp, hp, ← (D.route e.1).extend_apply (time e t).property,
-      ← (D.route f.1).extend_apply (time f u).property]
-    by_cases he : e.1 = f.1
-    · rcases e with ⟨e, i⟩
-      rcases f with ⟨f, j⟩
-      change e = f at he
-      subst f
-      intro hmeet
-      have hsame : time (e, i) t = time (e, j) u :=
-        Subtype.ext (h.simple e (hinner (e, i) t ht) (hinner (e, j) u hu) hmeet)
-      cases i <;> cases j
-      · exact hef rfl
-      · exact ((hbounds (e, false) t ht).2.trans (hbounds (e, true) u hu).1).ne hsame
-      · exact ((hbounds (e, false) u hu).2.trans (hbounds (e, true) t ht).1).ne hsame.symm
-      · exact hef rfl
-    · exact h.edge_contacts e.1 f.1 he _ _ (hinner e t ht) (hinner f u hu)
+    rw [hp, hp]
+    intro hmeet
+    obtain ⟨he, hsame⟩ := interior_eq (hinner e t ht) (hinner f u hu) hmeet
+    rcases e with ⟨e, i⟩
+    rcases f with ⟨f, j⟩
+    change e = f at he
+    subst f
+    cases i <;> cases j
+    · exact hef rfl
+    · exact ((hbounds (e, false) t ht).2.trans (hbounds (e, true) u hu).1).ne hsame
+    · exact ((hbounds (e, false) u hu).2.trans (hbounds (e, true) t ht).1).ne hsame.symm
+    · exact hef rfl
   obtain ⟨H, P, vi, ei, hP, hdecl, hverts, hends, hx', hp', hsupport⟩ :=
-    exists_numbered_embedding x ends p hx (fun e _ ht _ hu => hs e _ _ ht hu) hvertex hedge
+    exists_numbered_embedding x ends p hx (fun e _ ht _ hu => hs e ht hu) hvertex hedge
   refine ⟨H, P, vi, ei, hP, hdecl, hverts, fun e b c => hends (e, b) c,
     fun v => hx' (.inl v), fun e => hx' (.inr e), fun e b t => (hp' (e, b) t).trans (hp _ _), ?_⟩
   have hpiece (e : E) : range (p e) = D.route e.1 '' Icc (a e) (b e) := by
