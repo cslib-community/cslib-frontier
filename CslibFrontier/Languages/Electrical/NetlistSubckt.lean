@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Electrical.NetlistText
+import CslibFrontier.Foundations.Data.List.Append
 
 /-!
 # Hierarchical netlist text: subcircuits and included files
@@ -60,9 +61,10 @@ Every other line is read as by `Cslib.Electrical.Text.parse`. On a text without 
 (`Cslib.Electrical.Text.parseHier_eq_parse`).
 
 **The ground `gnd`.** ngspice reads the node `gnd`, in any case, as the ground `0` (§2.1.3.5);
-`parse` rejects it. This reader replaces it by `0` on element, probe and subcircuit-call lines
-(`Cslib.Electrical.Text.mapGnd`), since KiCad's standard ground symbol names the ground `GND`.
-A port named `gnd` is still rejected.
+`parse` rejects it. This reader replaces it by `0` in the node positions of element, `.probe v`
+and subcircuit-call lines (`Cslib.Electrical.Text.mapGnd`), since KiCad's standard ground symbol
+names the ground `GND`; a value `gnd` (as in `R1 a b gnd`) is still rejected. A port named `gnd`
+is still rejected.
 
 **KiCad.** The SPICE export of KiCad 10.0.8 (`kicad-cli sch export netlist --format spice`) is
 flat apart from subcircuit-bound symbols: KiCad expands hierarchical sheets itself (nets
@@ -98,7 +100,8 @@ the lemmas about them that serve only `parseHier_eq_parse` are private.
 * `Cslib.Electrical.Text.Env.enter_node_zero`, `Cslib.Electrical.Text.Env.enter_node_port`,
   `Cslib.Electrical.Text.Env.enter_node_internal`,
   `Cslib.Electrical.Text.qualNode_ne_dotFree`, `Cslib.Electrical.Text.qualNode_inj`,
-  `Cslib.Electrical.Text.qualify_inj_instance`: hygiene of the renaming.
+  `Cslib.Electrical.Text.qualify_inj_instance`, `Cslib.Electrical.Text.qualify_ne_dotFree`:
+  hygiene of the renaming.
 
 ## References
 
@@ -185,15 +188,27 @@ def hcards : List (List Char) → Except String (List HLine)
 /-- Whether a word is `gnd`, in any case. -/
 def isGnd (w : List Char) : Bool := lower w == "gnd".toList
 
-/-- **The ground `gnd`**: on an element, probe or subcircuit-call line (not on another directive
-or a comment line), every word after the first that is `gnd`, in any case, is replaced by `0`,
-as ngspice does by default (ngspice treats `gnd` as the ground, §2.1.3.5 of [Vogt2026]). The
-line is then rebuilt from its words, separated by single spaces. Other lines are unchanged. -/
+/-- **The ground `gnd`**: a node `gnd`, in any case, is replaced by `0`, as ngspice does by
+default (ngspice treats `gnd` as the ground, §2.1.3.5 of [Vogt2026]). Only node positions are
+rewritten: the nodes of an element line (its first `arity` words after the name), the nodes of a
+subcircuit call (all words after the name but the last, the subcircuit), and the nodes of a
+`.probe v` line. A value, a subcircuit name or a `.probe i` element named `gnd` is left as it
+is. A line with a word `gnd` after its first is rebuilt from its words, separated by single
+spaces; other lines, directives other than `.probe` and comment lines are unchanged. -/
 def mapGnd (l : List Char) : List Char :=
   match words l with
   | w :: ws =>
     if (w.head? != some '.' || lower w == ".probe".toList) && w.head? != some '*' && ws.any isGnd
-    then ([' '].intercalate (w :: ws.map fun v => if isGnd v then ['0'] else v))
+    then
+      let g (v : List Char) : List Char := if isGnd v then ['0'] else v
+      let n := arity (w.headD ' ').toLower
+      [' '].intercalate (w ::
+        if lower w == ".probe".toList then
+          (match ws with
+          | k :: ps => if lower k == ['v'] then k :: ps.map g else ws
+          | [] => ws)
+        else if isInstWord w then ws.dropLast.map g ++ ws.getLast?.toList
+        else (ws.take n).map g ++ ws.drop n)
     else l
   | [] => l
 
@@ -446,8 +461,9 @@ def parseHier (files : List (List Char × String)) (s : String) : Except String 
 
 /-! ### Agreement with the flat reader -/
 
-theorem hcards_eq_map_cards : ∀ ls : List (List Char), (∀ l ∈ ls, isHierLine l = false) →
-    hcards ls = (cards ls).map (List.map HLine.card)
+private theorem hcards_eq_map_cards :
+    ∀ ls : List (List Char), (∀ l ∈ ls, isHierLine l = false) →
+      hcards ls = (cards ls).map (List.map HLine.card)
   | [], _ => rfl
   | l :: ls, h => by
     have ih := hcards_eq_map_cards ls fun l hl => h l (.tail _ hl)
@@ -488,7 +504,7 @@ private theorem expandIncludes_eq_ok {all} {ls : List (List Char)}
   | 0, _ => includeWith_eq_ok ls h
   | _ + 1, _ => includeWith_eq_ok ls h
 
-theorem mapGnd_eq {l : List Char} (h : isHierLine l = false) : mapGnd l = l := by
+private theorem mapGnd_eq {l : List Char} (h : isHierLine l = false) : mapGnd l = l := by
   unfold isHierLine at h
   unfold mapGnd
   cases hw : words l with
@@ -519,7 +535,7 @@ theorem Env.top_enter (x : List Char) (ns : List (List Char)) (S : Subckt) :
   simp only [Env.enter, Env.top_node, List.map_id]
   simp [Env.top]
 
-theorem expandWith_map_card {rec all D} : ∀ cs : List Card,
+private theorem expandWith_map_card {rec all D} : ∀ cs : List Card,
     expandWith rec all D Env.top (cs.map HItem.card) = .ok cs
   | [] => rfl
   | c :: cs => by simp [expandWith, expandWith_map_card cs, Env.top_card, Except.map]
@@ -547,8 +563,10 @@ theorem parseHier_eq_parse (files : List (List Char × String)) (s : String)
 
 /-! ### Flattening commutes with renaming -/
 
-theorem qualify_qualify (pre q n : List Char) (hq : q ≠ []) :
+theorem qualify_qualify (pre q n : List Char) :
     qualify pre (qualify q n) = qualify (pre ++ q) n := by
+  by_cases hq : q = []
+  · simp [hq, qualify]
   unfold qualify
   by_cases hp : pre = []
   · simp [hp]
@@ -556,9 +574,7 @@ theorem qualify_qualify (pre q n : List Char) (hq : q ≠ []) :
     | nil => simp [hp, hq]
     | cons c r => simp [hp, hq]
 
-theorem dot_mem_qual (x n : List Char) : '.' ∈ x ++ '.' :: n := by simp
-
-theorem not_mem_of_dotFree {ps : List (List Char)} (hp : ∀ p ∈ ps, isDotFree p = true)
+private theorem not_mem_of_dotFree {ps : List (List Char)} (hp : ∀ p ∈ ps, isDotFree p = true)
     (x n : List Char) : x ++ '.' :: n ∉ ps := fun hm => by
   have := hp _ hm
   simp [isDotFree] at this
@@ -580,7 +596,7 @@ theorem Env.node_enter {e : Env} {x : List Char} {ns : List (List Char)} {S : Su
       rfl
     · have hx : x ++ ['.'] ++ m = x ++ '.' :: m := by simp
       have hne : x ++ '.' :: m ≠ ['0'] := fun h => by
-        have := dot_mem_qual x m
+        have : '.' ∈ x ++ '.' :: m := by simp
         rw [h] at this
         simp at this
       simp [hm, hx, hne, not_mem_of_dotFree he]
@@ -594,12 +610,13 @@ theorem Env.card_enter {e : Env} {x : List Char} {ns : List (List Char)} {S : Su
     congr 1
     · rw [Env.top_enter]
       simp only [Env.enter]
-      rw [qualify_qualify _ _ _ (by simp), List.append_assoc]
+      rw [qualify_qualify, List.append_assoc]
     · exact List.map_congr_left fun m _ => Env.node_enter hl he m
   | _ => rfl
 
 /-- One level of flattening commutes with renaming, if the nested level does. -/
-theorem expandWith_eq_map {rec : List Subckt → Env → List HItem → Except String (List Card)}
+private theorem expandWith_eq_map
+    {rec : List Subckt → Env → List HItem → Except String (List Card)}
     (hrec : ∀ D e is, (∀ S ∈ D, ∀ p ∈ S.ports, isDotFree p = true) →
       (∀ p ∈ e.ports, isDotFree p = true) →
       rec D e is = (rec D Env.top is).map (List.map e.card))
@@ -692,21 +709,10 @@ theorem qualNode_ne_dotFree {w : List Char} (hw : isDotFree w = true) (x m : Lis
 
 /-- **Internal nodes of distinct instances are distinct**: for instance names without `.`, the
 qualified name `x.m` determines the instance `x` and the node `m`. -/
-theorem qualNode_inj : ∀ {x y m m' : List Char}, isDotFree x = true → isDotFree y = true →
-    x ++ '.' :: m = y ++ '.' :: m' → x = y ∧ m = m'
-  | [], [], _, _, _, _, h => by simpa using h
-  | [], c :: y, _, _, _, hy, h => by
-    simp only [List.nil_append, List.cons_append, List.cons.injEq] at h
-    simp [isDotFree, ← h.1] at hy
-  | c :: x, [], _, _, hx, _, h => by
-    simp only [List.nil_append, List.cons_append, List.cons.injEq] at h
-    simp [isDotFree, h.1] at hx
-  | c :: x, d :: y, _, _, hx, hy, h => by
-    simp only [List.cons_append, List.cons.injEq] at h
-    have hx' : isDotFree x = true := by simp_all [isDotFree]
-    have hy' : isDotFree y = true := by simp_all [isDotFree]
-    obtain ⟨h1, h2⟩ := qualNode_inj hx' hy' h.2
-    exact ⟨by rw [h.1, h1], h2⟩
+theorem qualNode_inj {x y m m' : List Char} (hx : isDotFree x = true)
+    (hy : isDotFree y = true) (h : x ++ '.' :: m = y ++ '.' :: m') : x = y ∧ m = m' :=
+  (List.append_cons_inj_of_notMem_prefix (by simpa [isDotFree] using hx)
+    (by simpa [isDotFree] using hy)).1 h
 
 /-- **Element names of distinct instances are distinct**: the qualified names
 `c.x.…` of elements of the instance `x` and `d.y.…` of the instance `y` (instance names

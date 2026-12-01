@@ -7,9 +7,9 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Foundations.Control.Except
 import CslibFrontier.Languages.Electrical.NetlistSubckt
 import CslibFrontier.Languages.Electrical.NetlistCertificate
-import CslibFrontierTests.NetlistText
 
 /-! # KiCad exports read as hierarchical netlist text
 
@@ -54,7 +54,6 @@ set_option linter.privateModule false
 namespace CslibFrontierKiCadTests.NetlistSubckt
 
 open Cslib.Electrical Cslib.Electrical.Text
-open CslibFrontierTests.NetlistText (okOf errorOf eq_ok_of_okOf)
 
 /-! ### Two RC stages exported by KiCad -/
 
@@ -80,7 +79,7 @@ abbrev rc2Parsed : ParsedNetlist where
 
 /-- **The reading of the exported text**, with its subcircuits flattened. -/
 theorem rc2Text_parse : parseHier rc2Files rc2Text = .ok rc2Parsed :=
-  eq_ok_of_okOf (by decide +kernel)
+  Except.toOption_eq_some_iff.mp (by decide +kernel)
 
 /-- The certificate of the flattened `rc2Text` (from an untrusted exact generator). -/
 def rc2Cert : NetlistCert where
@@ -125,7 +124,9 @@ example : (match parseHier [("/srv/rc2/rcstage.lib".toList,
   decide +kernel
 
 /-- Without the model file, the text is rejected. -/
-example : errorOf (parseHier [] rc2Text) = some "unknown file: /srv/rc2/rcstage.lib" := by
+example : (match parseHier [] rc2Text with
+    | .ok _ => none
+    | .error e => some e) = some "unknown file: /srv/rc2/rcstage.lib" := by
   decide +kernel
 
 /-! ### A KiCad export with hierarchical sheets -/
@@ -141,7 +142,7 @@ def tinyFiles : List (List Char × String) :=
 
 /-- The export is accepted: the op-amp's internal node is `XU1.n1`, its elements are qualified
 by `XU1`, and the unused ports `vp`, `vn` leave the nodes `/vp`, `/vn` out of the netlist. -/
-example : (okOf (parseHier tinyFiles tinyText)).map (fun P => (P.nodeNames, P.branchNames)) =
+example : (parseHier tinyFiles tinyText).toOption.map (fun P => (P.nodeNames, P.branchNames)) =
     some (["/in", "/mid", "/out1", "/fb", "XU1.n1", "/out2", "/stage1/x", "/stage2/x"].map
       String.toList,
       ["V1", "R1", "R.XU1.Rin", "G.XU1.G1", "R.XU1.R1", "C.XU1.C1", "E.XU1.E1", "R2", "R101",

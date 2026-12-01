@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Languages.Electrical.NetlistSubckt
-import CslibFrontierTests.NetlistText
+import all CslibFrontierTests.NetlistText
 
 /-! # Tests for hierarchical netlist text
 
@@ -17,7 +17,8 @@ which read committed files with `include_str`, are in `CslibFrontierKiCadTests.N
 
 * **ngspice's names**: the nested example of §13.8.3 of the ngspice manual flattens to the
   names ngspice 45 lists for it (`listing e`), up to case, in the same order.
-* **Agreement** with `parse` on a flat text, and the ground `GND` read as `0`.
+* **Agreement** with `parse` on a flat text, and the ground `GND` read as `0` in node positions
+  only: a value `gnd` is rejected, and an element or a subcircuit named `gnd` is not renamed.
 * **Rejections**, with messages: a recursive subcircuit, an undefined subcircuit, a call with
   the wrong number of nodes, a recursive and a missing included file, a `.end` in an included
   file, nested definitions, a missing `.ends`, a `.ends` of another name, a `.probe` inside a
@@ -30,7 +31,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.NetlistSubckt
 
 open Cslib.Electrical Cslib.Electrical.Text
-open CslibFrontierTests.NetlistText (okOf errorOf)
+open CslibFrontierTests.NetlistText (errorOf)
 
 /-! ### ngspice's names -/
 
@@ -65,7 +66,7 @@ example : (flatCards [] nestedText).toOption.map (fun cs => cs.filterMap fun
   decide +kernel
 
 /-- The probe of the internal node is resolved. -/
-example : (okOf (parseHier [] nestedText)).map (·.probes) = some [.voltage 2 0] := by
+example : (parseHier [] nestedText).toOption.map (·.probes) = some [.voltage 2 0] := by
   decide +kernel
 
 /-! ### Agreement with the flat reader, and the ground `GND` -/
@@ -83,10 +84,27 @@ example : parseHier [] rcText = parse rcText :=
   parseHier_eq_parse _ _ (by decide +kernel)
 
 /-- `GND`, in any case, is the ground (as in ngspice); `parse` rejects it. -/
-example : okOf (parseHier [] ".title RC\nV1 /in GND dc 0 ac 1\nR1 /in /out 1k\nC1 /out gnd 1u\n\
-    .probe v /out Gnd\n.end\n") = okOf (parse rcText) := by
+example : (parseHier [] ".title RC\nV1 /in GND dc 0 ac 1\nR1 /in /out 1k\nC1 /out gnd 1u\n\
+    .probe v /out Gnd\n.end\n").toOption = (parse rcText).toOption := by
   decide +kernel
 example : errorOf (parse ".title RC\nV1 /in GND dc 0 ac 1\n.end\n") = some "malformed nodes" := by
+  decide +kernel
+
+/-- `gnd` is the ground only in node positions: a value `gnd` is still rejected. -/
+example : errorOf (parseHier [] "t\nR1 a b gnd\n.end\n") = some "malformed value: gnd" := by
+  decide +kernel
+example : errorOf (parseHier [] "t\nV1 a 0 dc gnd\n.end\n") = some "malformed source" := by
+  decide +kernel
+
+/-- An element named `Gnd` can be probed by its current, as by `parse`. -/
+example : (parseHier [] "t\nGnd a 0 a 0 1m\nR1 a 0 1k\n.probe i Gnd\n.end\n").toOption =
+      (parse "t\nGnd a 0 a 0 1m\nR1 a 0 1k\n.probe i Gnd\n.end\n").toOption ∧
+    (parse "t\nGnd a 0 a 0 1m\nR1 a 0 1k\n.probe i Gnd\n.end\n").toOption.isSome := by
+  decide +kernel
+
+/-- A subcircuit named `gnd` can be called. -/
+example : (parseHier [] "t\nX1 a b gnd\n.subckt gnd p q\nR1 p q 1k\n.ends\n.end\n").toOption.map
+    (·.branchNames) = some ["R.X1.R1".toList] := by
   decide +kernel
 
 /-! ### Rejections -/
