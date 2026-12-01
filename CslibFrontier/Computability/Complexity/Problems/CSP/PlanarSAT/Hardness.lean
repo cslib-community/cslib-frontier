@@ -36,16 +36,9 @@ variable {Rel : Type}
 private theorem guardedConstraints_polyTime (encRel : Rel ↪ List Bool) (bad : CSP Rel ℕ) :
     ComputableInPolyTime (fun I : CSP.RotationInstance Rel =>
       if CSP.verifyRotationCertificate I.constraints I.rotation then I.constraints else bad)
-      (CSP.encRotationInstance encRel) (encCSP encRel encNat) := by
-  have hid := ComputableInPolyTime.id' (encIn := CSP.encRotationInstance encRel)
-  have hconstraints := CSP.encRotationInstance_constraints_polyTime encRel hid
-  have hpair : ComputableInPolyTime
-      (fun I : CSP.RotationInstance Rel => (I.constraints, I.rotation))
-      (CSP.encRotationInstance encRel) (CSP.encCSPRotationCertificate encRel encNat) :=
-    hconstraints.prod (CSP.encRotationInstance_rotation_polyTime encRel hid)
-  have hcheck := (CSP.computableInPolyTime_verifyRotationCertificate encRel encNat).comp hpair
-  exact ComputableInPolyTime.ite' (encC := encBool) hcheck hconstraints
-    (ComputableInPolyTime.const bad)
+      (CSP.encRotationInstance encRel) (encCSP encRel encNat) :=
+  ComputableInPolyTime.ite' (CSP.verifyRotationInstance_polyTime encRel)
+    (CSP.encRotationInstance_constraints_polyTime encRel .id') (ComputableInPolyTime.const bad)
 
 private theorem rotation_reduces (encRel : Rel ↪ List Bool) (arity : Rel → ℕ)
     (sem : Rel → List Bool → Bool) (r₀ : Rel) :
