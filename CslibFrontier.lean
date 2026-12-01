@@ -3381,6 +3381,7 @@ public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.Initia
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Support
 public import CslibFrontier.Foundations.Quantum.Algebra.RelabelAgreement
 public import CslibFrontier.DataStructure.ListUpdate.MoveToFront
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FiniteSigma
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou.SweepCorrectness
 public import CslibFrontier.DataStructure.Queue.WordRAM.RegisterDynamic
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Node.Header

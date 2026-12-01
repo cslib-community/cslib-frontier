@@ -19,13 +19,21 @@ statement about a tree, without the recursion.
 
 ## Main definitions
 
-* `Turing.MultiTapeTM.Script`: scripts, with their runs (`Script.run`) on a shared state, their
-  sequence (`Script.bind`) and their loops (`Script.foldl`).
+* `Turing.MultiTapeTM.Script`: scripts, with their runs (`Script.run`) on a shared state and their
+  sequence (`Script.bind`).
 * `Turing.MultiTapeTM.Script.Follows`: a body follows a script.
 
 ## Main results
 
+* `Turing.MultiTapeTM.Script.Follows.bind`: following a composed script.
 * `Turing.MultiTapeTM.Script.Follows.calls`: the runs of a body that follows a script.
+
+## Implementation notes
+
+Scripts are the trees of the free monad `PFunctor.FreeM` over the constant signature of `Q` and `β`.
+They are a separate inductive type since `Follows` and the scripts of loops recurse over their
+constructors. `Cslib.StreamArithmetic.QueryProg` has two sorts of requests and no shared state, and
+its continuations are not related to frames.
 -/
 
 public section
@@ -55,28 +63,11 @@ variable {Q β R R' σ : Type}
   | ret r, f => f r
   | ask q next, f => ask q fun b => (next b).bind f
 
-/-- A loop over a list. -/
-@[expose] def foldl {ι : Type} (f : R → ι → Script Q β R) : R → List ι → Script Q β R
-  | r, [] => ret r
-  | r, i :: L => (f r i).bind fun r' => foldl f r' L
-
 theorem run_bind (oracle : Q → σ → β × σ) (p : Script Q β R) (f : R → Script Q β R') (s : σ) :
     (p.bind f).run oracle s = (f (p.run oracle s).1).run oracle (p.run oracle s).2 := by
   induction p generalizing s with
   | ret r => rfl
   | ask q next ih => exact ih _ _
-
-/-- The run of a loop whose rounds restore the state. -/
-theorem run_foldl {ι : Type} {oracle : Q → σ → β × σ} {f : R → ι → Script Q β R} {g : R → ι → R}
-    {s : σ} (P : R → Prop) (L : List ι) (hf : ∀ r, P r → ∀ i ∈ L, (f r i).run oracle s = (g r i, s))
-    (hP : ∀ r, P r → ∀ i ∈ L, P (g r i)) {r : R} (hr : P r) :
-    (foldl f r L).run oracle s = (L.foldl g r, s) := by
-  induction L generalizing r with
-  | nil => rfl
-  | cons i L ih =>
-    rw [foldl, run_bind, hf r hr i List.mem_cons_self]
-    exact ih (fun r hr i hi => hf r hr i (List.mem_cons_of_mem _ hi))
-      (fun r hr i hi => hP r hr i (List.mem_cons_of_mem _ hi)) (hP r hr i List.mem_cons_self)
 
 /-- All results of a script, for any answers, have a property. -/
 @[expose] def All (P : R → Prop) : Script Q β R → Prop
@@ -103,6 +94,74 @@ Saved frames and requests satisfy `Ok`. -/
   | ret r, c => view c = .inr r
   | ask q next, c => ∃ z, view c = .inl (z, q) ∧ Ok z q ∧
       ∀ b, Follows view Ok (next b) (z, some b)
+
+theorem bind_ret (p : Script Q β R) : p.bind ret = p := by
+  induction p with
+  | ret r => rfl
+  | ask q next ih => exact congrArg (ask q) (funext ih)
+
+/-- The script with other requests. -/
+@[expose] def mapAsk {Q' : Type} (f : Q → Q') : Script Q β R → Script Q' β R
+  | ret r => ret r
+  | ask q next => ask (f q) fun b => mapAsk f (next b)
+
+theorem mapAsk_id (p : Script Q β R) : p.mapAsk id = p := by
+  induction p with
+  | ret r => rfl
+  | ask q next ih => exact congrArg (ask q) (funext ih)
+
+theorem All.mapAsk {Q' : Type} {f : Q → Q'} {P : R → Prop} {p : Script Q β R} (h : p.All P) :
+    (p.mapAsk f).All P := by
+  induction p with
+  | ret r => exact h
+  | ask q next ih => exact fun b => ih b (h b)
+
+/-- **Following a composed script.** The frames `c'` of a body simulate the frames `c` of a body
+that follows `p`: the body goes on with the same requests, up to their names, and at a result it
+follows the rest of the script. -/
+theorem Follows.mapAsk_bind {Z Z' Q' : Type} {view : Z × Option β → (Z × Q) ⊕ R}
+    {Ok : Z → Q → Prop} {view' : Z' × Option β → (Z' × Q') ⊕ R'} {Ok' : Z' → Q' → Prop}
+    {f : Q → Q'} {Res : R → Prop} {k : R → Script Q' β R'}
+    (Rel : Z × Option β → Z' × Option β → Prop)
+    (hask : ∀ c c' z q, Rel c c' → view c = .inl (z, q) → Ok z q →
+      ∃ z', view' c' = .inl (z', f q) ∧ Ok' z' (f q) ∧ ∀ b, Rel (z, some b) (z', some b))
+    (hret : ∀ c c' r, Rel c c' → Res r → view c = .inr r → Follows view' Ok' (k r) c')
+    {p : Script Q β R} (hres : p.All Res) {c : Z × Option β} {c' : Z' × Option β} (hc : Rel c c')
+    (h : Follows view Ok p c) : Follows view' Ok' ((p.mapAsk f).bind k) c' := by
+  induction p generalizing c c' with
+  | ret r => exact hret c c' r hc hres h
+  | ask q next ih =>
+    obtain ⟨z, hz, hok, hnext⟩ := h
+    obtain ⟨z', hz', hok', hrel⟩ := hask c c' z q hc hz hok
+    exact ⟨z', hz', hok', fun b => ih b (hres b) (hrel b) (hnext b)⟩
+
+/-- Following a script in sequence. -/
+theorem Follows.bind {Z Z' : Type} {view : Z × Option β → (Z × Q) ⊕ R}
+    {Ok : Z → Q → Prop} {view' : Z' × Option β → (Z' × Q) ⊕ R'} {Ok' : Z' → Q → Prop}
+    {Res : R → Prop} {k : R → Script Q β R'} (Rel : Z × Option β → Z' × Option β → Prop)
+    (hask : ∀ c c' z q, Rel c c' → view c = .inl (z, q) → Ok z q →
+      ∃ z', view' c' = .inl (z', q) ∧ Ok' z' q ∧ ∀ b, Rel (z, some b) (z', some b))
+    (hret : ∀ c c' r, Rel c c' → Res r → view c = .inr r → Follows view' Ok' (k r) c')
+    {p : Script Q β R} (hres : p.All Res) {c : Z × Option β} {c' : Z' × Option β} (hc : Rel c c')
+    (h : Follows view Ok p c) : Follows view' Ok' (p.bind k) c' :=
+  p.mapAsk_id ▸ Follows.mapAsk_bind (f := id) Rel hask hret hres hc h
+
+/-- Following a script with other requests. -/
+theorem Follows.mapAsk {Z Q' : Type} {view : Z × Option β → (Z × Q) ⊕ R} {Ok : Z → Q → Prop}
+    {f : Q → Q'} {p : Script Q β R} {c : Z × Option β} (h : Follows view Ok p c) :
+    Follows (fun c => (view c).map (Prod.map id f) id) (fun z q' => ∃ q, Ok z q ∧ q' = f q)
+      (p.mapAsk f) c := by
+  rw [← (p.mapAsk f).bind_ret]
+  refine Follows.mapAsk_bind (Res := fun _ => True) Eq ?_ ?_ ?_ rfl h
+  · rintro c _ z q rfl hz hok
+    exact ⟨z, by rw [hz]; rfl, ⟨q, hok, rfl⟩, fun _ => rfl⟩
+  · rintro c _ r rfl - hr
+    change Sum.map _ _ (view c) = _
+    rw [hr]; rfl
+  · clear h
+    induction p with
+    | ret r => trivial
+    | ask q next ih => exact ih
 
 variable {α φ : Type} {body : (((φ × Option β) × List φ) × σ) × α → ((φ × φ) ⊕ β) × σ}
   {encF : φ ↪ List Bool} {encS : σ ↪ List Bool} {a : α} {W n : ℕ} {l : List φ} {Z : Type}

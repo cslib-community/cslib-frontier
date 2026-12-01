@@ -7,13 +7,18 @@ Authors: Christian Reitwiessner
 module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ProcSystem
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitWord
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 
 /-!
 # Tests for procedures
 
-The sum of the first `n` answers, as a procedure with a loop. A saved frame holds the partial sum
-and the index.
+The sum of the first `n` answers, as a procedure with a loop, and the value of a complete binary
+tree of `nand` gates, as a system of one procedure and a leaf.
 -/
 
 public section
@@ -21,6 +26,8 @@ public section
 namespace CslibFrontierTests.Procedures
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+
+/-! ### A loop -/
 
 /-- The encoding of the requests: an index, or no request. -/
 noncomputable abbrev encQ : Option ℕ ↪ List Bool := encOption encNat
@@ -39,7 +46,7 @@ noncomputable def sum : Proc encNat encQ encNat encNat :=
 /-- The run of the procedure. -/
 theorem run_sum (x : ℕ → ℕ) (n : ℕ) :
     ((sum.script n).run (fun q s => (q.elim 0 x, s)) ()).1 = ∑ i ∈ Finset.range n, x i := by
-  rw [sum, Proc.run_forRange (g := fun r i => r + x i) rfl n fun r i => rfl]
+  rw [sum, Proc.run_forRange (g := fun r i => r + x i) rfl n fun r i _ _ => rfl]
   have h (k : ℕ) : (List.range' 0 k).foldl (fun r i => r + x i) 0 =
       ∑ i ∈ Finset.range k, x i := by
     induction k with
@@ -57,5 +64,151 @@ theorem length_sum {n i : ℕ} {z : sum.Z} (h : sum.Saves n z (some i)) :
     have h' : some i = some j := h
     simpa using h'
   exact ⟨r, hj, hz⟩
+
+/-! ### A recursion -/
+
+/-- The requests: a level and the index of a gate at this level. -/
+abbrev Req : Type := ℕ × ℕ
+
+/-- The encoding of the requests. -/
+abbrev encReq : Req ↪ List Bool := encPair encNat encNat
+
+/-- The value of a gate. The inputs are the parities of their indices. -/
+@[expose] def tree : ℕ → ℕ → Bool
+  | 0, i => decide (i % 2 = 1)
+  | l + 1, i => !(tree l (2 * i) && tree l (2 * i + 1))
+
+/-- The first operand of a gate. -/
+@[expose] noncomputable def first : Proc encReq encReq encBool encBool :=
+  Proc.ask (fun (l, i) => (l - 1, 2 * i)) (fun x => x.2)
+    (by
+      have hl := budget_natSub (fst encNat encNat) (budget_const 1)
+      have hi := budget_natMul (budget_const 2) (snd encNat encNat)
+      exact budget_prod hl hi)
+    (snd encReq encBool)
+
+/-- The value of a gate from its first operand. -/
+@[expose] noncomputable def second : Proc (encPair encReq encBool) encReq encBool encBool :=
+  Proc.ask (fun ((l, i), _) => (l - 1, 2 * i + 1)) (fun ((_, b), b') => !(b && b'))
+    (by
+      have hq := fst encReq encBool
+      exact budget_prod (budget_natSub hq.fst' (budget_const 1))
+        (budget_natAdd (budget_natMul (budget_const 2) hq.snd') (budget_const 1)))
+    (by
+      have hb := (fst (encPair encReq encBool) encBool).snd'
+      exact budget_boolNot (budget_boolAnd hb (snd _ _)))
+
+/-- The value of a gate from those of its operands. -/
+@[expose] noncomputable def gate : Proc encReq encReq encBool encBool := first.seq second (0, 0)
+
+/-- The system of the gates; an input is a leaf. -/
+@[expose] noncomputable def gates : ProcSystem encUnary encReq encReq encBool encUnit where
+  κ := Unit
+  finite := inferInstance
+  kind q := if q.1 = 0 then none else some ()
+  proc _ := gate
+  leaf := fun ((q, _), s) => (decide (q.2 % 2 = 1), s)
+  par := fun (((q, _), _), _) => q
+  kind_space := by
+    have h := budget_ite (budget_natIsZero (fst encNat encNat))
+      (budget_const (encB := encOption (encFinite Unit)) none) (budget_const (some ()))
+    exact h.of_enc_eq fun q => by simp
+  leaf_space := by
+    have hq := fst (encPair encReq encReq) encUnit
+    exact budget_prod (budget_natEq (budget_natMod hq.fst'.snd' (budget_const 2))
+      (budget_const 1)) (snd _ _)
+  par_space := by
+    have h := budget_registers (encA := encUnary) (encR := encPair (encPair encReq (encList
+      (encPair encReq (encOption (Cslib.Encoding.encSigma (encFinite Unit) fun _ => gate.enc)))))
+        encUnit) (Bs := fun x => (encPair (encPair encReq (encList (encPair encReq (encOption
+          (Cslib.Encoding.encSigma (encFinite Unit) fun _ => gate.enc))))) encUnit x.1).length +
+            Nat.log2 (encUnary x.2).length) (.of_le fun _ => le_rfl)
+    exact h.fst'.fst'
+
+/-- The encoding of the frames of the gates. -/
+noncomputable abbrev encZ : (Σ _ : Unit, gate.Z) ↪ List Bool :=
+  Cslib.Encoding.encSigma (encFinite Unit) fun _ => gate.enc
+
+theorem length_gate (z : gate.Z) : (gate.enc z).length ≤ 10 := by
+  change Unit ⊕ Bool × Option Unit at z
+  change (encSum encUnit (encPair encBool (encOption encUnit)) z).length ≤ 10
+  rcases z with z | ⟨b, _ | z⟩ <;>
+    simp [encSum_inl, encSum_inr, encOption_some, encOption_none]
+
+/-- The length of the frames of the depth `D`. -/
+theorem length_frame {D n i : ℕ} (hn : n ≤ D) (hi : i < 2 ^ D) (z : Option (Σ _ : Unit, gate.Z)) :
+    (encPair encReq (encOption encZ) ((n, i), z)).length ≤ 6 * D + 30 := by
+  have h₁ : (encNat n).length ≤ D := (length_encNat_le_self n).trans hn
+  have h₂ : (encNat i).length ≤ D := by
+    rw [length_encNat_eq_size]
+    exact Nat.size_le.2 hi
+  have hz : (encOption encZ z).length ≤ 25 := by
+    rcases z with _ | ⟨u, z⟩
+    · simp [encOption_none]
+    · have h₃ := length_gate z
+      have h₄ := length_encFinite_lt u
+      rw [Nat.card_eq_one_iff_unique.2 ⟨inferInstance, inferInstance⟩] at h₄
+      have h₅ : (encZ ⟨u, z⟩).length = 2 * (encFinite Unit u).length + 1 + (gate.enc z).length :=
+        Cslib.Encoding.length_encSigma ..
+      rw [encOption_some, List.length_cons, h₅]
+      omega
+  rw [length_encPair, length_encPair]
+  dsimp only
+  omega
+
+/-- The script of a gate. -/
+theorem run_gate (n i : ℕ) : (gate.script (n + 1, i)).run (fun q s => (tree q.1 q.2, s)) () =
+    (tree (n + 1) i, ()) := rfl
+
+/-- The frames of a gate make the requests of its operands, and an empty one. -/
+theorem saves_gate {n i : ℕ} {z : gate.Z} {q : Req} (h : gate.Saves (n + 1, i) z q) :
+    q = (n, 2 * i) ∨ q = (n, 2 * i + 1) ∨ q = (0, 0) := by
+  rcases z with z | ⟨b, z⟩
+  · exact .inl h
+  · obtain ⟨-, ⟨-, h⟩ | ⟨z, -, h⟩⟩ := h
+    · exact .inr (.inr h)
+    · exact .inr (.inl h)
+
+/-- **The run of a gate.** -/
+theorem calls_tree (D : ℕ) : ∀ (n i : ℕ) (l : List gates.Frame), n ≤ D → i < 2 ^ (D - n) →
+    Calls gates.body gates.encFrame encUnit D (6 * D + 30) l ((((n, i), none), none), ())
+      (n * (6 * D + 31)) (tree n i, ()) := by
+  intro n
+  induction n with
+  | zero =>
+    intro i l _ hi
+    exact gates.calls_leaf (q := (0, i)) rfl
+      (length_frame (Nat.zero_le _) (by simpa using hi) none) (Nat.zero_le _)
+  | succ n ih =>
+    intro i l hn hi
+    have hD : i < 2 ^ D := hi.trans_le (Nat.pow_le_pow_right two_pos (by omega))
+    have hpow : 2 ^ (D - n) = 2 ^ (D - (n + 1)) * 2 := by
+      rw [← pow_succ]; congr 1; omega
+    rw [← run_gate]
+    refine gates.calls_proc (q := (n + 1, i)) (k := ()) (p := (n + 1, i)) (Inv := fun _ => True)
+      (oracle := fun q s => (tree q.1 q.2, s)) rfl (fun _ _ => rfl)
+      (fun z _ => length_frame hn hD z) (fun _ _ => Nat.zero_le _) ?_ trivial
+    intro z q' s hz _
+    refine ⟨trivial, n * (6 * D + 31), ?_, ?_⟩
+    · have h : (gates.encFrame ((n + 1, i), some ⟨(), z⟩)).length ≤ _ :=
+        length_frame hn hD (some ⟨(), z⟩)
+      rw [Nat.add_mul]
+      omega
+    · rcases saves_gate hz with rfl | rfl | rfl
+      · exact ih _ _ (by omega) (by omega)
+      · exact ih _ _ (by omega) (by omega)
+      · exact (gates.calls_leaf (q := (0, 0)) rfl
+          (length_frame (Nat.zero_le _) (by positivity) none) (Nat.zero_le _))
+
+/-- **The value of a tree** of depth `n` in quadratic space. -/
+theorem tree_space : ComputableInSpace (fun n => (tree n 0, ())) encUnary (encPair encBool encUnit)
+    fun n => n + (6 * n + 30) + n * (6 * n + 31) + Nat.log2 (encUnary n).length := by
+  have hinit : ComputableInSpace (fun n : ℕ => (((n, 0) : Req), ())) encUnary
+      (encPair encReq encUnit) fun n => n :=
+    budget_prod (budget_prod (budget_unaryToNat ((budget_id (.refl _)).mono_le fun n => by simp))
+      (budget_const 0)) (budget_const ())
+  exact gates.computableInSpace (init := fun n => ((n, 0), ())) (W := fun n => 6 * n + 30)
+    (B := fun n => n * (6 * n + 31)) (b := 1) hinit (fun v => by cases v <;> rfl)
+    fun n => calls_tree n n 0 [] le_rfl (by positivity)
 
 end CslibFrontierTests.Procedures
