@@ -1812,9 +1812,11 @@ theorem countInr_knapsackGreedyQuery_eq (xs : List α) (B : β) :
   · simp
   · simp [countInr_scanBestSetM, countInr_densityGreedyLoopM]
 
-/-- **Exact value-oracle query count for `knapsackGreedyQuery`** ([KhullerMossNaor1999]):
-with `m` distinct feasible candidates (`w x ≤ B`), `knapsackGreedyQuery xs B` makes `0` value
-queries when `m = 0` and `(m + 1) * (m + 2) / 2` value queries when `m ≥ 1`. -/
+/-- **Exact value-oracle query count for `knapsackGreedyQuery`** (original bound in the `FreeM`
+query model for the oracle transcription of [KhullerMossNaor1999] Algorithm 1, which the paper
+states in the explicit set-coverage model): with `m` distinct feasible candidates (`w x ≤ B`),
+`knapsackGreedyQuery xs B` makes `0` value queries when `m = 0` and `(m + 1) * (m + 2) / 2` value
+queries when `m ≥ 1`. -/
 theorem two_mul_countInl_knapsackGreedyQuery_eq (xs : List α) (B : β) :
     let m := (xs.eraseDups.filter (fun x => oracle (.inr (.weight x)) ≤ B)).length
     2 * SumQuery.countInl oracle (knapsackGreedyQuery xs B) =

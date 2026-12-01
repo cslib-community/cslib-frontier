@@ -73,7 +73,7 @@ the `n = xs.toFinset.card` distinct ground elements `e₁, …, eₙ`:
 * `doubleGreedyRand_support_subset`, `two_mul_add_add_le_four_mul_expected_doubleGreedyRand`,
   `div_two_le_expected_doubleGreedyRand`: randomized `1/2` approximation in expectation
   (`2 * f OPT + f ∅ + f U ≤ 4 * E[f(S)]` without monotonicity;
-  [BuchbinderFeldmanNaorSchwartz2015], §3 Lemma 3.1 and Proof of Theorem 1.2, pp. 1389–1391).
+  [BuchbinderFeldmanNaorSchwartz2015], §3 Lemma 3.1 and Proof of Theorem 1.2, pp. 1389–1392).
 * `eval_doubleGreedyDetQuery`, `countQueries_doubleGreedyDetQuery_eq`,
   `doubleGreedyDetQuery_upperBound`: exact `2 * xs.toFinset.card` deterministic value-query count.
 * `liftM_doubleGreedyRandQuery`, `countInl_doubleGreedyRandQuery_eq`,
@@ -92,7 +92,7 @@ the `n = xs.toFinset.card` distinct ground elements `e₁, …, eₙ`:
   Roy Schwartz, *A Tight Linear Time (1/2)-Approximation for Unconstrained Submodular
   Maximization*, SIAM J. Comput. 44(5), 1384–1402, 2015 (Theorems 1.1–1.2, p. 1385; oracle-query
   model, §1.1, p. 1386; Algorithm 1 and Lemmas 2.1–2.2, §2, pp. 1387–1388; Theorem 2.3, §2.1,
-  pp. 1388–1389; Algorithm 2 and Lemma 3.1, §3, pp. 1389–1391).
+  pp. 1388–1389; Algorithm 2 and Lemma 3.1, §3, pp. 1389–1392).
 -/
 
 public section
@@ -884,7 +884,7 @@ theorem two_mul_add_add_le_four_mul_expected_doubleGreedyRand {α : Type} [Decid
 
 /-- **Randomized Double Greedy `1/2`-Approximation in Expectation**
 ([BuchbinderFeldmanNaorSchwartz2015], Theorem 1.2, p. 1385; §3, Algorithm 2 and Lemma 3.1,
-pp. 1389–1391): for any submodular `f : Finset α → ℝ` with `0 ≤ f ∅` and `0 ≤ f xs.toFinset`
+pp. 1389–1392): for any submodular `f : Finset α → ℝ` with `0 ≤ f ∅` and `0 ≤ f xs.toFinset`
 (weaker than global nonnegativity, and no monotonicity assumed) and any `OPT ⊆ xs.toFinset`,
 `f OPT / 2 ≤ ∑' S, (doubleGreedyRand f xs S).toReal * f S`. Randomness is exact real-valued
 `Cslib.Probability.PMF.coin` over `PMF (Finset α)`; the `O(n)` per-sample-path value-oracle query
