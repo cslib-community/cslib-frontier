@@ -46,11 +46,11 @@ text depends on a parameter, they follow by `simp` from the frames of its subpro
 * `pm_exec`, `pm_exec [lemmas]` (scoped): on a goal `WP c x Q`, executes the data instructions
   and conditionals of `c`. The state reached is kept in assignment form by the simp set
   `pm_simps` and the given lemmas, which typically say which record a register specifies. A
-  program given by name is a stop, where its specification applies (`WP.call`), unless its name
-  is among the lemmas. A conditional takes the alternative that the simplified test decides,
-  and otherwise splits.
-* `pm_frame` (scoped): decides a frame condition, `c.ptrDests ⊆ ws`, `c.dataDests ⊆ ws` or
-  `c.KeepsHeap`, from the program text.
+  program given by name is a stop, where its specification applies (`WP.call`, `WP.of_execWithin`),
+  unless its name is among the lemmas. A conditional takes the alternative that the simplified
+  test decides, and otherwise splits.
+* `pm_frame` (scoped): decides a frame condition, `c.ptrDests ⊆ ws`, `c.dataDests ⊆ ws`,
+  `f ∉ c.fieldDests`, `c.KeepsSize` or `c.KeepsHeap`, from the program text.
 -/
 
 public section
@@ -73,6 +73,23 @@ theorem WP.op {o : Op M L} {x : State M L} {Q : State M L → ℕ → Prop} (h :
 theorem WP.exists_execWithin {c : Code M L} {x : State M L} {T : ℕ} {P : State M L → Prop}
     (h : WP c x fun y n => n ≤ T ∧ P y) : ∃ y, ExecWithin c x y T ∧ P y :=
   Program.WP.exists_execWithin h
+
+/-- Continue a weakest-precondition proof from an execution witness `run : ExecWithin c x y T`.
+Unlike `Program.WP.call`, this keeps `run` in context for frame lemmas (`ptr_keep`, `data_keep`,
+`heap_eq`, `length_eq`, `field_keep`) and handles specifications with multiple existential
+outputs. -/
+theorem WP.of_execWithin {c : Code M L} {x y : State M L} {T : ℕ} {Q : State M L → ℕ → Prop}
+    (run : ExecWithin c x y T) (h : ∀ n ≤ T, Q y n) : WP c x Q :=
+  let ⟨n, hn, he⟩ := run
+  ⟨y, n, he, h n hn⟩
+
+/-- Supply the execution witness `ExecWithin c x y n` to prove an existential specification
+`∃ y, P y` from a weakest precondition, allowing frame lemmas (`ptr_keep`, `data_keep`, `heap_eq`,
+`length_eq`, `field_keep`) and multi-witness postconditions without repacking. -/
+theorem WP.exists_of {c : Code M L} {x : State M L} {P : State M L → Prop}
+    (h : WP c x fun y n => ExecWithin c x y n → P y) : ∃ y, P y :=
+  let ⟨y, _, he, hP⟩ := h
+  ⟨y, hP he.within⟩
 
 /-! ## Data instructions as assignments -/
 
@@ -129,11 +146,17 @@ theorem State.heap_modify {r : Fin L.ptrRegs} {a : ℕ} (h : x.ptr r = some a)
 
 end Effect
 
+/-- A register holding address `a` specifies the record there. -/
+theorem State.deref_of_ptr {x : State M L} {r : Fin L.ptrRegs} {a : ℕ} (h : x.ptr r = some a) :
+    x.deref r = x.heap[a]? := by
+  simp [State.deref, h]
+
 attribute [pm_simps] State.ptr_setPtr State.data_setPtr State.heap_setPtr State.pc_setPtr
   State.ptr_setData State.data_setData State.heap_setData State.pc_setData State.deref_setData
   State.deref_setPtr_of_ne State.deref_setPtr_some State.deref_setPtr_none
   State.ptr_modify State.data_modify Option.elim_some Option.elim_none
   Function.update_self Function.update_of_ne ne_eq not_false_eq_true not_true_eq_false
+  Bool.false_eq_true Bool.true_eq_false
 
 /-! ## Frames read off the program text -/
 
@@ -378,8 +401,8 @@ end ExecWithin
 
 /-! ## Tactics -/
 
-/-- `pm_frame` decides a frame condition `c.ptrDests ⊆ ws`, `c.dataDests ⊆ ws` or `c.KeepsHeap`
-from the program text, by evaluation. -/
+/-- `pm_frame` decides a frame condition `c.ptrDests ⊆ ws`, `c.dataDests ⊆ ws`,
+`f ∉ c.fieldDests`, `c.KeepsSize` or `c.KeepsHeap` from the program text, by evaluation. -/
 scoped syntax (name := pmFrame) "pm_frame" : tactic
 
 scoped macro_rules
@@ -395,8 +418,10 @@ scoped syntax (name := pmExec) "pm_exec" (" [" Lean.Parser.Tactic.simpArg,* "]")
 
 scoped macro_rules
   | `(tactic| pm_exec) => `(tactic| pm_exec [])
-  | `(tactic| pm_exec [$args,*]) => `(tactic|
-      (try simp only [$args,*]
+  | `(tactic| pm_exec [$args,*]) => do
+    let ht := Lean.mkIdent `ht
+    `(tactic|
+      (try simp only [↓reduceIte, Bool.false_eq_true, Bool.true_eq_false, $args,*]
        repeat' first
         | with_reducible refine Cslib.Program.WP.seq ?_
         | (with_reducible refine Cslib.PointerMachine.WP.op ?_
@@ -407,7 +432,8 @@ scoped macro_rules
            · simp [pm_simps, $args,*])
         | (with_reducible apply Cslib.Program.WP.branch_neg
            · simp [pm_simps, $args,*])
-        | (with_reducible refine Cslib.Program.WP.branch (fun ht => ?_) (fun ht => ?_)
-           all_goals try simp only [pm_simps, $args,*] at ht)))
+        | (with_reducible refine Cslib.Program.WP.branch (fun $ht => ?_) (fun $ht => ?_)
+           all_goals try simp only [pm_simps, ↓reduceIte, Fin.isValue, Fin.reduceEq,
+             $args,*] at $ht:ident)))
 
 end Cslib.PointerMachine
