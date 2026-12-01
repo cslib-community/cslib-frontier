@@ -5890,20 +5890,25 @@ register_result "quantum-weighted-adversaries" where
       locator := "Section 1 and Section 2 (arXiv:quant-ph/0311060v2)" }
   ]
   theorems := [
+    Cslib.Quantum.WeightScheme.one_sub_mul_sum_le_value,
     Cslib.Quantum.WeightScheme.one_sub_mul_sum_le,
     Cslib.Quantum.WeightScheme.one_sub_two_mul_sqrt_mul_sum_le,
+    Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_le_value,
+    Cslib.Quantum.WeightScheme.one_sub_two_mul_sqrt_mul_sqrt_le_of_load_le_value,
     Cslib.Quantum.WeightScheme.one_sub_mul_sqrt_le_of_load_le,
     Cslib.Quantum.WeightScheme.one_sub_two_mul_sqrt_mul_sqrt_le_of_load_le,
     Cslib.Quantum.WeightScheme.ofUnweighted_loadFst_le,
     Cslib.Quantum.WeightScheme.ofUnweighted_loadSnd_le
   ]
-  scope := "T-query bit-query phase-oracle quantum algorithms over finite workspace, for general \
-    promise relations (x, y) with P x ∧ P y ∧ f x ≠ f y and arbitrary finite output alphabets α \
-    (using pairwise disjoint measurement regions S_out : α → Finset _). Covers nonnegative \
-    WeightScheme (Ambainis's weighted adversary and Zhang's strong Alb₃ method), its reduction \
-    from strong to weak load bounds, and the WeightScheme.ofUnweighted embedding used in \
-    AmbainisAdversary.lean to derive the unweighted adversary bound (Alb₂). Spectral matrices \
-    and negative weights are in SpectralAdversary.lean."
+  scope := "T-query quantum value-query algorithms (runValue) over an arbitrary finite index type \
+    ι, arbitrary input alphabet α, finite value register V, finite workspace W, and arbitrary \
+    unitary oracle family step : α → (ℂ^V ≃ₗᵢ[ℂ] ℂ^V), with multi-outcome classical readouts \
+    out : ι × V × W → β, together with their bit-query phase-oracle (run, via phaseStep) \
+    specializations. Covers nonnegative WeightScheme ι α (Ambainis's weighted adversary and \
+    Zhang's strong Alb₃ method, lifted to arbitrary unitary value oracles and input alphabets \
+    with exact constant 2), its reduction from strong to weak load bounds, and the \
+    WeightScheme.ofUnweighted embedding used in AmbainisAdversary.lean to derive the unweighted \
+    adversary bound (Alb₂). Spectral matrices and negative weights are in SpectralAdversary.lean."
 
 register_result "quantum-general-adversaries" where
   title := "Spectral and negative-weight quantum adversary lower bounds (ADV and ADV±)"
@@ -5914,26 +5919,41 @@ register_result "quantum-general-adversaries" where
       locator := "Section 1.1 (arXiv:quant-ph/0611054v2)" }
   ]
   theorems := [
+    Cslib.Quantum.one_sub_mul_opNorm_le_spectral_value,
+    Cslib.Quantum.one_sub_mul_spectralAdversaryRel_le_value,
+    Cslib.Quantum.one_sub_mul_spectralAdversary_le_value,
     Cslib.Quantum.one_sub_mul_opNorm_le_spectral,
     Cslib.Quantum.one_sub_mul_spectralAdversary_le,
+    Cslib.Quantum.one_sub_mul_opNorm_le_general_boolean_value,
+    Cslib.Quantum.one_sub_mul_generalAdversary_le_boolean_value,
+    Cslib.Quantum.one_sub_mul_opNorm_le_general_value,
+    Cslib.Quantum.one_sub_mul_generalAdversaryRel_le_value,
+    Cslib.Quantum.one_sub_mul_generalAdversary_le_value,
     Cslib.Quantum.one_sub_mul_opNorm_le_general_boolean,
     Cslib.Quantum.one_sub_mul_generalAdversary_le_boolean,
     Cslib.Quantum.one_sub_mul_opNorm_le_general,
     Cslib.Quantum.one_sub_mul_generalAdversary_le,
     Cslib.Quantum.spectralSensitivity_le_spectralAdversary,
+    Cslib.Quantum.WeightScheme.le_spectralAdversaryRel,
     Cslib.Quantum.WeightScheme.le_spectralAdversary,
+    Cslib.Quantum.spectralAdversaryRel_le_generalAdversaryRel,
     Cslib.Quantum.spectralAdversary_le_generalAdversary,
+    Cslib.Quantum.spectralAdversaryRel_le_div_of_hammingDist_ge,
     Cslib.Quantum.spectralAdversary_le_div_of_hammingDist_ge
   ]
-  scope := "T-query bit-query phase-oracle quantum algorithms over finite workspace, for general \
-    promise relations (x, y) with P x ∧ P y ∧ f x ≠ f y and arbitrary finite output alphabets α \
-    (using pairwise disjoint measurement regions S_out : α → Finset _). Covers Barnum–Saks–Szegedy \
+  scope := "T-query quantum value-query algorithms (runValue) over an arbitrary finite index type \
+    ι, arbitrary finite input alphabet α, finite value register V, finite workspace W, and \
+    arbitrary unitary oracle family step : α → (ℂ^V ≃ₗᵢ[ℂ] ℂ^V), together with their bit-query \
+    phase-oracle (run, via phaseStep) specializations. Covers total, promise, and relational \
+    problems (P, R) (IsRelAdversaryMatrix, spectralAdversaryRel, generalAdversaryRel) as well as \
+    partial functions (P, f) over arbitrary output types β (using valid acceptance sets S_acc x \
+    with readout out or pairwise disjoint measurement regions S_out b). Covers Barnum–Saks–Szegedy \
     spectral adversary ADV (norm quotient over nonnegative symmetric Γ, cited via HLS07 §1.1 since \
-    CCC'03 was not directly inspected), Høyer–Lee–Špalek negative-weight adversary ADV± \
-    (strengthened to (1 - 2√(ε(1-ε)) - ε) ADV± ≤ 2T and exact Boolean 1 - 2√(ε(1-ε))), the \
-    hierarchy λ(f) ≤ ADV(f) ≤ ADV±(f) and Alb₃ ≤ ADV(f), and the Hamming-distance barrier \
-    ADV(f) ≤ N / k. Non-Boolean input alphabets (value queries / permutation inversion) and \
-    general composition theorems are not formalized here."
+    CCC'03 was not directly inspected), Høyer–Lee–Špalek negative-weight adversary ADV± (lifted to \
+    arbitrary unitary value oracles and relations with exact constant 2: \
+    (1 - 2√(ε(1-ε)) - ε) ADV± ≤ 2T and exact Boolean (1 - 2√(ε(1-ε))) ADV± ≤ 2T), the hierarchy \
+    λ(f) ≤ ADV(f) ≤ ADV±(f) and Alb₃ ≤ ADV(P, R) ≤ ADV±(P, R), and the Hamming-distance barrier \
+    ADV(P, R) ≤ |ι| / k. General composition theorems are not formalized here."
 
 register_result "fujisaki-okamoto-bot-ind-cca" where
   title := "ROM IND-CCA security of the word-level explicit-rejection FO^⊥ KEM from IND-CPA of the \

@@ -37,6 +37,9 @@ of the library share.
   (`Cslib.Logic.PL.VeriPB.chosen`), and the profit `∑ i ∈ S, p i` is the objective
   `∑ -pᵢ xᵢ` (`Cslib.Logic.PL.VeriPB.negProfit`). A formula whose solutions choose exactly the
   feasible sets then encodes the problem (`Cslib.Logic.PL.VeriPB.encodes_negProfit`).
+* **Backward filtering.** `DynamicProgramming.liveStates` retains the states of a layer from
+  which some sequence of allowed choices reaches an accepting state. Both the Boolean and
+  two-equality knapsack propagators use this pass.
 * **Certificates.** `Cslib.Logic.PL.VeriPB.Certificate` is the plain record of a claimed optimum
   and a candidate proof that a certified dynamic program returns. Its type relates neither.
 * **The proof log.** `Cslib.Logic.PL.VeriPB.ProofLog` is a kernel proof being written, with the
@@ -226,6 +229,75 @@ def proof (e : ProofLog) (pre : List TopStep) (c : Conclusion) : RedProof :=
   ⟨pre ++ e.steps.reverse, c⟩
 
 end ProofLog
+
+/-! ### Backward filtering of exact layers -/
+
+namespace DynamicProgramming
+
+/-- Retain the states with an accepting continuation of `k` steps from layer `i`. Every state
+visited along a continuation must occur in its layer. -/
+@[expose] def liveStates {State Choice : Type*} [DecidableEq State] (layer : ℕ → List State)
+    (choices : ℕ → List Choice) (step : ℕ → State → Choice → State) (accept : State → Bool) :
+    ℕ → ℕ → List State
+  | 0, i => (layer i).filter accept
+  | k + 1, i =>
+    let next := liveStates layer choices step accept k (i + 1)
+    (layer i).filter fun state => (choices i).any fun choice => step i state choice ∈ next
+
+/-- On exact layers closed under permitted transitions, backward filtering finds exactly the
+states whose allowed choices give an accepting completion. The completion function is determined
+by its empty-suffix and first-transition laws. -/
+theorem mem_liveStates_iff {State Choice : Type*} [DecidableEq State] [Nonempty Choice]
+    {layer : ℕ → List State} {choices : ℕ → List Choice} {step : ℕ → State → Choice → State}
+    {accept : State → Bool} {n : ℕ} {finish : (ℕ → Choice) → ℕ → State → State}
+    (hstep : ∀ {i state choice}, i < n → state ∈ layer i → choice ∈ choices i →
+      step i state choice ∈ layer (i + 1))
+    (hfinal : ∀ c state, finish c n state = state)
+    (hfirst : ∀ c {i}, i < n → ∀ state, finish c i state =
+      finish c (i + 1) (step i state (c i)))
+    (k : ℕ) {i : ℕ} (hi : i + k = n) {state : State} :
+    state ∈ liveStates layer choices step accept k i ↔
+      state ∈ layer i ∧ ∃ c, (∀ j, i ≤ j → j < n → c j ∈ choices j) ∧
+        accept (finish c i state) = true := by
+  classical
+  have hcongr (len : ℕ) {c d : ℕ → Choice} {i : ℕ} (hlen : i + len = n) {state : State}
+      (h : ∀ j, i ≤ j → j < n → c j = d j) : finish c i state = finish d i state := by
+    induction len generalizing i state with
+    | zero =>
+      have hin : i = n := by simpa only [Nat.add_zero] using hlen
+      rw [hin, hfinal, hfinal]
+    | succ len ih =>
+      have hil : i < n := by omega
+      rw [hfirst c hil, hfirst d hil, h i le_rfl hil]
+      exact ih (by omega) fun j hj => h j (by omega)
+  induction k generalizing i state with
+  | zero =>
+    simp only [Nat.add_zero] at hi
+    subst i
+    simp only [liveStates, List.mem_filter, hfinal]
+    exact and_congr_right fun _ => ⟨fun ha =>
+      ⟨fun _ => Classical.choice inferInstance, fun _ hlo hhi => (hhi.not_ge hlo).elim, ha⟩,
+      fun ⟨_, _, ha⟩ => ha⟩
+  | succ k ih =>
+    have hil : i < n := by omega
+    simp only [liveStates, List.mem_filter, List.any_eq_true, decide_eq_true_eq]
+    refine and_congr_right fun hm => ⟨?_, ?_⟩
+    · rintro ⟨b, hb, hnext⟩
+      obtain ⟨_, c, hc, ha⟩ := (ih (i := i + 1) (by omega)).mp hnext
+      refine ⟨Function.update c i b, fun j hlo hhi => ?_, ?_⟩
+      · rcases eq_or_ne j i with rfl | hne
+        · rwa [Function.update_self]
+        · rw [Function.update_of_ne hne]
+          exact hc j (by omega) hhi
+      · rw [hfirst _ hil, Function.update_self, hcongr k (d := c) (by omega)]
+        · exact ha
+        · exact fun _ hj _ => Function.update_of_ne (by omega) _ _
+    · rintro ⟨c, hc, ha⟩
+      refine ⟨c i, hc i le_rfl hil, (ih (i := i + 1) (by omega)).mpr
+        ⟨hstep hil hm (hc i le_rfl hil), c, fun j hj hhi => hc j (by omega) hhi, ?_⟩⟩
+      exact (hfirst c hil state) ▸ ha
+
+end DynamicProgramming
 
 end Cslib.Logic.PL.VeriPB
 
