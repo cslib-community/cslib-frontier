@@ -245,7 +245,7 @@ theorem correctionAtom_denseAtom_rootDistPow_le
     (hKc : 0 < Kc) (hIQ : ∀ v r, Q v ≠ 0 → ρF r ≠ 0 → I v r = 1)
     {gF : ℝ} (hgF : gF ≤ 1) (hτclose : ∀ r, gF ≤ r → τ r = 0)
     (hYt : ∀ t y, Yt t y → Y t y) (hKB : 0 < KB)
-    {eB gB : ℝ} (heB : 0 ≤ eB) (hkzero : ∀ v, v ≤ eB → k v = 0)
+    {eB gB : ℝ} (hkzero : ∀ v, v ≤ eB → k v = 0)
     (hgB : gB ≤ eB) (hρBclose : ∀ r, gB ≤ r → ρB r = 0) :
     let F := fun σ => correctionAtom I τ KF Kc f (G σ) X Z Zt Q hF ρF (g σ) (drawF σ)
     let F' := fun σ => correctionAtom I τ KF Kc f (G' σ) X Z Zt Q hF ρF (g' σ) (drawF σ)
@@ -269,7 +269,7 @@ theorem correctionAtom_denseAtom_rootDistPow_le
     (by positivity) (by positivity) ?_ ?_
     (fun σ z _ => (card_le_card (filter_subset_filter _ (subset_univ _))).trans
       (card_filter_denseAtom_ne_zero_lt (h := hB) (a := b) (G := H σ)
-        hYt hKB heB hkzero hgB hρBclose (drawB σ) z).le)
+        hYt hKB hkzero hgB hρBclose (drawB σ) z).le)
     (fun σ z _ => (card_filter_correctionAtom_col_ne_zero_lt hKc hIQ hgF hτclose (drawF σ) z).le)
   · intro σ x z
     calc

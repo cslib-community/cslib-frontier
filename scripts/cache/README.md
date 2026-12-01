@@ -231,6 +231,35 @@ pins, so that they do not compile from scratch. The limits and release condition
 `scripts/ci/cold_cache_gate.py`. Set the repository variable `DISABLE_COLD_CACHE_GATE` to `1` or
 `true` (`gh variable set DISABLE_COLD_CACHE_GATE --body 1`) to skip the job without a commit.
 
+## Packages-first restore (experiment)
+
+The `.lake` snapshot in the Actions cache holds the dependencies (`.lake/packages`, about 2.1 GB
+compressed in December 2026) and the root build (the rest of about 6.7 GB). A build handoff
+replaces the root build as a unit, so a job whose handoff restores has downloaded and unpacked
+the snapshot's root build for nothing
+([#9913](https://github.com/cslib-community/cslib-frontier/issues/9913)).
+
+Pushes to `main` save `.lake/packages` alone under a second key,
+`lake-packages-<generation>-<os>-<arch>-<toolchain>-<manifest>`, once for each toolchain and
+manifest: the key has no commit, and the entry is saved only when a lookup finds none. They still
+restore and save the whole snapshot.
+
+The repository variable `SPLIT_LAKE_RESTORE` selects the jobs that read that entry: `pr` for pull
+requests, `all` for pull requests and merge groups (`gh variable set SPLIT_LAKE_RESTORE --body
+pr`). Such a job restores the packages entry, then its build handoff, and restores the whole
+snapshot only when the handoff did not install a build. When the packages entry is missing, as
+after a change of pins, or its restore fails, the job restores the snapshot first, as without the
+variable. Delete the variable (`gh variable delete SPLIT_LAKE_RESTORE`) to return every job to
+that order without a commit. Pushes to `main` and manual runs never read the packages entry.
+Jobs whose handoff step cannot run keep the snapshot-first order as well, since they would
+download the packages twice: pull requests that do not target `main`, every job while
+`DISABLE_BUILD_HANDOFF` is set, and pull requests while `DISABLE_PR_BUILD_HANDOFF` is set.
+`DISABLE_CACHE_RESTORE` disables these steps too, and `CACHE_RECOVERY_GENERATION` is part of the
+key.
+
+The experiment changes neither the snapshot nor the handoffs, and the cold-cache gate still waits
+for the snapshot. It adds one entry to the Actions cache and so does not reduce eviction there.
+
 ## Merge-queue handoff
 
 After all required checks pass, a merge-group run packages its root `.lake/build` outputs in a
@@ -639,6 +668,33 @@ platform/configuration miss. A shorter `main` stage alone does not establish a f
 cycle; unchanged archives, source invalidations and a cold cache can have very different costs.
 Both remote publishers still consume the same staged files, so their upload improvements do not
 remove archive preparation cost.
+
+## Cache canary
+
+`.github/workflows/cache-canary.yml` runs once a day on `main`, on manual dispatch, and on pull
+requests that change it. It is not a required check and publishes nothing. One job for each
+origin (MIT, GCS), with no fallback to the other:
+
+1. restores `.lake/packages` and Mathlib, deletes any root build, and runs
+   `scripts/cache/get-missing.sh`, which then downloads a complete set of root outputs for the
+   nearest published ancestor (Lean CI only tops up a restored build);
+2. checks out the restored revision and builds what the restore left with the targets of Lean
+   CI's `lake build` step, within 30 minutes (both skipped unless the origin completed the
+   restore);
+3. deletes the root build's `.ltar` archives and runs `publish.py stage` with an empty
+   `LAKE_CACHE_DIR`, so that staging packs every archive, as `main` would on each push without
+   the archives its `.lake` snapshot carries over.
+
+The build and staging times are those at the restored revision. They exclude the cost of the
+changes since that revision, which a push to `main` restoring from the remote cache would also
+pay: in the first run, five commits behind, that was more than 1,340 modules. Each job's summary
+gives the outcome of the origin, the matched revision and module counts, the
+number of modules compiled, and the staging report; the step durations are the measurements.
+Every measured step is optional, so a failed origin shows in the summary, not in the job's
+result. Each run downloads about 775 MB from each origin (December 2026). The canary informs
+whether Lean CI can stop saving the root build to the Actions cache
+([#9913](https://github.com/cslib-community/cslib-frontier/issues/9913)); delete the workflow
+when that is decided.
 
 ## Maintainer runbook
 

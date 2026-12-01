@@ -377,9 +377,9 @@ theorem BPP_subset_polyTimeTruthTableReducible_of_expCircuitHard
     rwa [Nat.mul_div_cancel_left _ hc] at h
   set test : BooleanFunction m := fun w => V (x, List.ofFn w) with htest_def
   have htest : complexity interpretation (single test) ≤ Tc N + 2 := by
-    have h := complexity_le_of_append_take L' (frame (enc x)) le_rfl (f := test) fun w => by
+    have h := complexity_le_of_append_take L' (delimit (enc x)) le_rfl (f := test) fun w => by
       rw [htest_def, List.take_of_length_le (by simp), hVL', encPair_apply, encBits_apply]
-    rwa [length_frame] at h
+    rwa [length_delimit] at h
   have hgap := abs_card_div_sub_card_div_lt (Design.greedy _ _ _ _ hlen) hhard hs hεs test htest
   set ans := truthTableAnswers (q ⁻¹' B) r x with hans_def
   have hans_eq : ans = (List.range (2 ^ (M * encBlk x))).map fun i =>

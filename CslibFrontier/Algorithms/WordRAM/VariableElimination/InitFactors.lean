@@ -91,7 +91,8 @@ private theorem initFactorStep_framed {w L k : ℕ} {factors : List (FactorTable
   have hr₁ : t.mem (cur + 1) = factors[k].entries.size := (hpres.2.2 _ h2).trans hm_en
   obtain ⟨hv, hfr₁, hwf₁, -, hout, hhf, hm0, hm2⟩ := writeDesc_spec (w := w) (F := s.frontier)
     ⟨s.frontier + 4 * k, cur + 2, t.mem cur, cur + 2 + t.mem cur, t.mem (cur + 1)⟩ hwf_t
-    (Nat.le_add_right _ _) (by dsimp only; omega) hsc.1 (by dsimp only; omega) hr₀ hr₁
+    (Nat.le_add_right _ _) (by dsimp only; omega) (Or.inl (hsc.1.trans (Nat.le_add_right _ _)))
+    (Or.inl (by dsimp only; omega)) hr₀ hr₁
     (hsc.mono_frontier hpres) (hr₀ ▸ hen.mono_frontier hpres)
   have hwd := writeDesc_framed (F := s.frontier) _ hv (Nat.le_add_right _ _)
   dsimp only at hout hhf hm0 hm2

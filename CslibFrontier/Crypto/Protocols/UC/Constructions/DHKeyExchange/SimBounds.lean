@@ -111,7 +111,7 @@ noncomputable def mkDhSimBounds (F : DecodablePrimeOrderGroupFamily)
 
 private theorem length_encAuthSlot (t : AuthSlot) :
     (encAuthSlot t).length = 2 * (encOption encBits t.msg).length + 2 := by
-  simp only [encAuthSlot_apply, encAuthSlotFields, length_encPair, encBool_apply,
+  simp only [encAuthSlot_apply, encAuthSlotFields, length_encProd, encBool_apply,
     List.length_singleton]
 
 private theorem slotMsg_length_le_encDhSimState (s : DhSimState) (i : Fin 2) :
@@ -168,7 +168,7 @@ theorem length_encDhSimState_of_rel {F : DecodablePrimeOrderGroupFamily}
     rcases h.exps with heq | ⟨e, heq, h0, h1⟩
     · rw [heq]; omega
     · simp only [heq, encOption_some, List.length_cons, encDhExps_apply, encDhExpsFields,
-        length_encPair]
+        length_encProd]
       omega
   have hsp : (encNat s.auth.secParam).length ≤ (encNat s0.auth.secParam).length + p.secParam := by
     rcases h.secParam with heq | heq
@@ -190,7 +190,7 @@ theorem length_encDhSimState_of_rel {F : DecodablePrimeOrderGroupFamily}
         (2 * (encNat st.auth.secParam).length + 1 +
           (2 * (encAuthSlot st.auth.slot0).length + 1 + (encAuthSlot st.auth.slot1).length)) := by
     simp only [encDhSimState_apply, encDhSimStateFields, encDuplexState_apply, encDuplexStateFields,
-      length_encPair]
+      length_encProd]
   rw [hlen s, hlen s0]
   omega
 

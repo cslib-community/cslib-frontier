@@ -108,7 +108,7 @@ private theorem inSize_le (x : SigInput) : inSize x ≤ (sigIOPort.query x).leng
   · have h : (sigIOPort.query (SigInput.verify pk msg sig)).length =
         (encSigVerifyTriple (pk, msg, sig)).length + 5 := rfl
     have hbits : ∀ w : List Bool, encBits w = w := fun _ => rfl
-    rw [h, encSigVerifyTriple, length_encPair, length_encPair]
+    rw [h, encSigVerifyTriple, length_encProd, length_encProd]
     simp only [inSize, hbits]
     omega
   · exact Nat.zero_le _
@@ -143,7 +143,7 @@ private theorem inSize_reported_le (r : RoutedNetR SigOutput SigBackR) (x : SigI
   · simp [jucReported] at hx
   · obtain rfl : SigInput.verify pk msg sig = x := by simpa [jucReported] using hx
     rw [length_idealReply_back, length_back_verifyPending, encOption_some, List.length_cons,
-      encSigVerifyTriple, length_encPair, length_encPair]
+      encSigVerifyTriple, length_encProd, length_encProd]
     simp only [inSize, hbits]
     omega
   · simp [jucReported] at hx
@@ -167,7 +167,7 @@ private theorem length_enc_fsigOnInput_le (i : Fin 2) (x : SigInput) (e : SigSta
       simp only [fsigOnInput_one, SigSlots.onVerifier, inSize] <;>
       (try split_ifs) <;>
       simp only [encOption_some, encOption_none, List.length_cons, List.length_nil,
-        encSigVerifyTriple, length_encPair, hbits] <;>
+        encSigVerifyTriple, length_encProd, hbits] <;>
       omega
 
 /-- The reply to a party input is not longer than the state word. -/
@@ -201,15 +201,15 @@ private theorem length_enc_sigRoutedCall_le (C : Finset (Fin 2)) (i : Fin 2) (x 
   · exact length_enc_fsigOnInput_le i x e
 
 private theorem length_verdict_table_le (e : SigState) (pk msg sig : List Bool) (ok : Bool) :
-    (encList (encPair encBool encSigVerifyTriple) (e.verdict pk msg sig ok).2).length ≤
-      (encList (encPair encBool encSigVerifyTriple) e.verifyTable).length +
+    (encList (encProd encBool encSigVerifyTriple) (e.verdict pk msg sig ok).2).length ≤
+      (encList (encProd encBool encSigVerifyTriple) e.verifyTable).length +
         4 * pk.length + 4 * msg.length + 2 * sig.length + 11 := by
   have hbits : ∀ w : List Bool, encBits w = w := fun _ => rfl
   have hb : ∀ b : Bool, (encBool b).length = 1 := fun b => by cases b <;> rfl
   cases hl : lookupVerify e.verifyTable pk msg sig <;>
     simp only [SigState.verdict, hl] <;> split_ifs <;>
     simp only [encList_cons, List.length_append, length_delimit, encSigVerifyTriple,
-      length_encPair, hbits, hb] <;>
+      length_encProd, hbits, hb] <;>
     omega
 
 /-- A backdoor query lengthens the state word by at most twelve times its word. -/
@@ -237,7 +237,7 @@ private theorem length_enc_fsigOnBackdoor_le (b : SigBackQ) (e : SigState) :
       simp only [fsigOnBackdoor, hp, backSize]
       split_ifs <;>
         simp only [hp, encOption_some, encOption_none, encList_cons, List.length_append,
-          length_delimit, length_encPair, List.length_cons, List.length_nil, hbits] <;>
+          length_delimit, length_encProd, List.length_cons, List.length_nil, hbits] <;>
         omega
   · change (jucSigSimCodec.enc e).length ≤ _
     omega
@@ -253,7 +253,7 @@ private theorem length_enc_fsigOnBackdoor_le (b : SigBackQ) (e : SigState) :
       have hbv := hb (e.verdict pk msg sig ok).1
       rw [length_jucSigSimCodec_enc, length_jucSigSimCodec_enc]
       simp only [fsigOnBackdoor, hp, backSize, encOption_some, encOption_none, List.length_cons,
-        List.length_nil, length_encPair, hbits]
+        List.length_nil, length_encProd, hbits]
       omega
 
 /-- The reply to a backdoor query is not longer than the state word. -/
@@ -273,8 +273,8 @@ private theorem sigRoutedNet_bounds (C : Finset (Fin 2)) (q : RoutedNetQ 2 SigIn
         (jucSigSimCodec.enc e).length + 12 * (sigIdealNetPort.query q).length + 12 := by
   rcases q with ⟨i, x⟩ | b
   · have hq : (sigIOPort.query x).length ≤ (sigIdealNetPort.query (Sum.inl (i, x))).length := by
-      change _ ≤ (false :: encPair (encFinEnum (Fin 2)) sigIOPort.query (i, x)).length
-      simp only [List.length_cons, length_encPair]
+      change _ ≤ (false :: encProd (encFinEnum (Fin 2)) sigIOPort.query (i, x)).length
+      simp only [List.length_cons, length_encProd]
       omega
     have h1 := length_reply_fsigOnInput_le i x e
     have h2 := length_enc_fsigOnInput_le i x e
