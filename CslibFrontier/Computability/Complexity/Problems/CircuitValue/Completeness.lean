@@ -96,12 +96,13 @@ noncomputable def tableauInstance (w : List Bool) : Σ n, Circuit signature n 1 
 
 /-- Gate `i` of the tableau, as the writer emits it. -/
 noncomputable def gateChunk (n i : ℕ) : List Bool :=
-  doubled (doubled (frame (encGate (Tableau.gateCode tm n (timeBound C d n) i))))
+  doubled (doubled (delimit (encGate (Tableau.gateCode tm n (timeBound C d n) i))))
 
 variable (k State) in
 /-- What the writer emits after the gates: the end of the gate list and the output wire. -/
 noncomputable def trailer (n : ℕ) : List Bool :=
-  [true, false] ++ doubled (frame (encNat (Tableau.outWire k State n (timeBound C d n)))) ++ [false]
+  [true, false] ++ doubled (delimit (encNat (Tableau.outWire k State n (timeBound C d n)))) ++
+    [false]
 
 /-- **The encoded instance**: the length in unary, the gates and the output wire, framed twice,
 and the input. -/
@@ -112,26 +113,22 @@ theorem encCircuitValue_tableauInstance (w : List Bool) :
           (gateChunk tm C d w.length)).flatten ++ trailer k State C d w.length ++ w := by
   rw [encCircuitValue_apply]
   simp only [tableauInstance, Tableau.code_circuit, encPair_apply, encUnary_apply, encList_cons,
-    encList_nil, List.append_nil, encBits_apply, frame_eq_doubled, doubled_append, Tableau.gates,
-    trailer]
+    encList_nil, List.append_nil, encBits_apply, delimit_eq_doubled, doubled_append, Tableau.gates,
+    trailer, doubled_doubled_replicate]
   have hw : List.ofFn (fun i : Fin w.length => w[i]) = w := List.ofFn_getElem
-  rw [hw, doubled_doubled_replicate]
+  rw [hw]
   have hl : encList encGate ((List.range (Tableau.numGates k State (timeBound C d w.length))).map
       (Tableau.gateCode tm w.length (timeBound C d w.length))) =
       ((List.range (Tableau.numGates k State (timeBound C d w.length))).map fun i =>
-        frame (encGate (Tableau.gateCode tm w.length (timeBound C d w.length) i))).flatten := by
+        delimit (encGate (Tableau.gateCode tm w.length (timeBound C d w.length) i))).flatten := by
     generalize List.range (Tableau.numGates k State (timeBound C d w.length)) = L
     induction L with
     | nil => rfl
-    | cons i L ih => simp [ih]
-  have hc : gateChunk tm C d w.length = fun i =>
-      doubled (doubled (doubled
-        (encGate (Tableau.gateCode tm w.length (timeBound C d w.length) i)))) ++
-        doubled (doubled [false]) := by
-    funext i
-    simp only [gateChunk, frame_eq_doubled, doubled_append]
-  rw [hl, doubled_flatten, doubled_flatten, List.map_map, List.map_map, hc]
-  simp only [frame_eq_doubled, Function.comp_def, doubled_append, List.append_assoc, doubled_false]
+    | cons _ _ ih => simp [ih]
+  rw [hl, doubled_flatten, doubled_flatten, List.map_map, List.map_map]
+  unfold gateChunk
+  simp only [delimit_eq_doubled, Function.comp_def, doubled_append, List.append_assoc,
+    doubled_false]
 
 /-- The uniform writer specification for tableau circuit instances. -/
 noncomputable def tableauSpec : WriterSpec where
@@ -156,7 +153,7 @@ private theorem tableauSpec_output (w : List Bool) :
 
 /-- The writer halts with the encoded tableau instance. -/
 theorem run_writer (w : List Bool) :
-    (writer tm C d).run (frame w) (writerRounds (k := k) (State := State) C d w.length) =
+    (writer tm C d).run (delimit w) (writerRounds (k := k) (State := State) C d w.length) =
       ⟨(3, w.length, 0), encCircuitValue (tableauInstance tm C d w)⟩ := by
   rw [tableauSpec_output]
   exact (tableauSpec tm C d).run_machine w
@@ -176,35 +173,33 @@ variable {k : ℕ} {State : Type} [Fintype State] [DecidableEq State]
 section Components
 
 variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
-  (hin : (fun x => (encIn x).length) ≼ Bs)
-include hin
 
 /-- Evaluating the fixed polynomial tableau time bound preserves a space budget. -/
 theorem timeBound_inSpace {n : α → ℕ} (hn : ComputableInSpace n encIn encNat Bs) :
     ComputableInSpace (fun x => timeBound C d (n x)) encIn encNat Bs :=
-  budget_natAdd (budget_natAdd (budget_natMul (budget_const C hin)
-    (budget_natPow (budget_natAdd hn (budget_const 1 hin)) hin d)) hn) (budget_const 1 hin)
+  budget_natAdd (budget_natAdd (budget_natMul (budget_const C)
+    (budget_natPow (budget_natAdd hn (budget_const 1)) d)) hn) (budget_const 1)
 
 omit [DecidableEq State] in
 /-- Computing the tableau gate count preserves a space budget. -/
 theorem numGates_inSpace {T : α → ℕ} (hT : ComputableInSpace T encIn encNat Bs) :
     ComputableInSpace (fun x => numGates k State (T x)) encIn encNat Bs :=
-  budget_natAdd (budget_const 2 hin) (budget_natMul (budget_natAdd hT (budget_const 1 hin))
-    (blockSize_inSpace (k := k) (State := State) hT hin))
+  budget_natAdd (budget_const 2) (budget_natMul (budget_natAdd hT (budget_const 1))
+    (blockSize_inSpace (k := k) (State := State) hT))
 
 /-- The end of a gate list, a framed wire number and a fixed suffix preserve a space budget: the
 shape of the trailer emitted by the tableau writers after their gates. -/
 theorem trailerWire_inSpace (suffix : List Bool) {w : α → ℕ}
     (hw : ComputableInSpace w encIn encNat Bs) :
     ComputableInSpace (fun x => [true, false] ++
-      doubled (Turing.MultiTapeTM.frame (encNat (w x))) ++ suffix) encIn encBits Bs := by
+      doubled (Cslib.Encoding.delimit (encNat (w x))) ++ suffix) encIn encBits Bs := by
   have hmid := budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
-    (budget_comp_linear (ComputableInSpace.frame encNat) hw)
-  have h₁ := (budget_const (encB := encBits) [true, false] hin).append hmid
-    (g := fun x => [true, false] ++ doubled (Turing.MultiTapeTM.frame (encNat (w x))))
+    (budget_comp_linear (ComputableInSpace.delimit encNat) hw)
+  have h₁ := (budget_const (Bs := Bs) (encB := encBits) [true, false]).append hmid
+    (g := fun x => [true, false] ++ doubled (Cslib.Encoding.delimit (encNat (w x))))
     (encD := encBits) fun _ => rfl
-  exact ((h₁.weaken (.add (.refl _) (.refl _))).append (budget_const (encB := encBits) suffix hin)
-    (g := fun x => [true, false] ++ doubled (Turing.MultiTapeTM.frame (encNat (w x))) ++ suffix)
+  exact ((h₁.weaken (.add (.refl _) (.refl _))).append (budget_const (encB := encBits) suffix)
+    (g := fun x => [true, false] ++ doubled (Cslib.Encoding.delimit (encNat (w x))) ++ suffix)
     (encD := encBits) fun _ => rfl).weaken (.add (.refl _) (.refl _))
 
 private theorem gateChunk_inSpace {n i : α → ℕ} (hn : ComputableInSpace n encIn encNat Bs)
@@ -212,14 +207,14 @@ private theorem gateChunk_inSpace {n i : α → ℕ} (hn : ComputableInSpace n e
     ComputableInSpace (fun x => gateChunk tm C d (n x) (i x)) encIn encBits Bs :=
   (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
     (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
-      (budget_comp_linear (ComputableInSpace.frame encGate)
-        (gateCode_inSpace tm hn (timeBound_inSpace C d hin hn) hin hi)))).of_enc_eq fun _ => rfl
+      (budget_comp_linear (ComputableInSpace.delimit encGate)
+        (gateCode_inSpace tm hn (timeBound_inSpace C d hn) hi)))).of_enc_eq fun _ => rfl
 
 omit [DecidableEq State] in
 private theorem trailer_inSpace {n : α → ℕ} (hn : ComputableInSpace n encIn encNat Bs) :
     ComputableInSpace (fun x => trailer k State C d (n x)) encIn encBits Bs :=
-  trailerWire_inSpace hin [false]
-    (outWire_inSpace (k := k) (State := State) (timeBound_inSpace C d hin hn) hin hn)
+  trailerWire_inSpace [false]
+    (outWire_inSpace (k := k) (State := State) (timeBound_inSpace C d hn) hn)
 
 end Components
 
@@ -232,7 +227,7 @@ theorem polynomiallyBounded_numGates_timeBound :
 
 /-- **The instances are computable in logarithmic space**, from the framed input. -/
 theorem computableInLogSpace_tableauInstance :
-    ComputableInLogSpace (tableauInstance tm C d) (encFramed encBits) encCircuitValue := by
+    ComputableInLogSpace (tableauInstance tm C d) (encDelimited encBits) encCircuitValue := by
   have hin : (fun p => (WriterSpec.encStepIn p).length) ≼ fun p => wBudget p.1 :=
     .of_le_linear 2 0 fun p => by
       simp only [length_encPair, encBool_apply, wBudget]
@@ -241,9 +236,9 @@ theorem computableInLogSpace_tableauInstance :
   have hn := fst' (snd' hs)
   have hi := snd' (snd' hs)
   exact (tableauSpec tm C d).computableInLogSpace (tableauSpec_output tm C d)
-    (numGates_inSpace (k := k) (State := State) hin (timeBound_inSpace C d hin hn))
-    (gateChunk_inSpace tm C d hin hn hi)
-    (trailer_inSpace (k := k) (State := State) C d hin hn)
+    (numGates_inSpace (k := k) (State := State) (timeBound_inSpace C d hn))
+    (gateChunk_inSpace tm C d hn hi)
+    (trailer_inSpace (k := k) (State := State) C d hn)
     (polynomiallyBounded_numGates_timeBound C d)
 
 end Space
@@ -265,17 +260,18 @@ certified logarithmic-space writer and discards its dummy input assignment. -/
 theorem computableInPolyTime_tableauCode :
     ComputableInPolyTime (tableauCode tm C d) encUnary encCode := by
   have hwriter : ComputableInPolyTime
-      (fun w => encCircuitValue (tableauInstance tm C d w)) (encFramed encBits) encBits :=
+      (fun w => encCircuitValue (tableauInstance tm C d w)) (encDelimited encBits) encBits :=
     (computableInLogSpace_tableauInstance tm C d).computableInPolyTime.of_enc_eq fun _ => rfl
-  have hcode := ComputableInPolyTime.dropFrame.comp
-    (ComputableInPolyTime.unframe.comp hwriter)
+  have hcode := ComputableInPolyTime.dropDelimited.comp
+    (ComputableInPolyTime.undelimit.comp hwriter)
   have hframe : ComputableInPolyTime (fun w : List Bool => w)
-      encBits (encFramed encBits) :=
-    (computableInLogSpace_frame encBits).computableInPolyTime
+      encBits (encDelimited encBits) :=
+    (computableInLogSpace_delimit encBits).computableInPolyTime
   refine (hcode.comp (hframe.comp (ComputableInPolyTime.bitsReplicate false))).of_enc_eq
     fun n => ?_
   simp [tableauCode, tableauInstance, encCircuitValue_apply, encPair_apply,
-    unframe_frame_append, dropFrame_frame_append, Tableau.code_circuit, List.length_replicate]
+    undelimit_delimit_append, dropDelimited_delimit_append, Tableau.code_circuit,
+    List.length_replicate]
 
 /-- **Correctness of the tableau.** If `tm` decides `f` within time `t ≤ C (n + 1) ^ d` on inputs
 of length `n`, the tableau circuit for `timeBound C d |enc a|` steps evaluates to `f a` on the
@@ -285,13 +281,10 @@ theorem eval_tableau_of_computesFun {α : Type} {enc : α ↪ List Bool} {f : α
       (fun a => s (enc a).length)) (ht : ∀ n, t n ≤ C * (n + 1) ^ d) (a : α) :
     (Tableau.circuit tm (enc a).length (timeBound C d (enc a).length)).eval interpretation
       (fun i => (enc a)[i]) 0 = f a := by
-  rw [Tableau.eval_circuit tm (by simp only [timeBound]; omega)]
   have hw : List.ofFn (fun i : Fin (enc a).length => (enc a)[i]) = enc a := List.ofFn_getElem
-  rw [hw]
-  have hle : t (enc a).length ≤ timeBound C d (enc a).length := by
-    have h := ht (enc a).length
-    dsimp only [timeBound]
-    omega
+  rw [Tableau.eval_circuit tm (by simp only [timeBound]; omega), hw]
+  have hle : t (enc a).length ≤ timeBound C d (enc a).length :=
+    ((ht (enc a).length).trans (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _)
   obtain ⟨-, hout⟩ := (htm a).runFrom_of_le hle
   rw [hout, encBool_apply]
   cases f a <;> simp [OutView.ofList]
@@ -327,7 +320,7 @@ theorem logSpaceReducible_of_mem_P {α : Type} {enc : α ↪ List Bool} {A : Set
   classical
   obtain ⟨C, d, htle⟩ := polynomiallyBounded_iff_le.mp ht
   refine ⟨fun a => tableauInstance tm C d (enc a),
-    (computableInLogSpace_tableauInstance tm C d).comp (computableInLogSpace_frame enc),
+    (computableInLogSpace_tableauInstance tm C d).comp (computableInLogSpace_delimit enc),
     fun a => ?_⟩
   rw [hAf a, mem_CircuitValue]
   simp only [tableauInstance]

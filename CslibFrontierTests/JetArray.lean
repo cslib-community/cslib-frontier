@@ -112,7 +112,7 @@ example :
     ComputableInPolyTime
       (fun p : (ℕ × ℕ) × JetRows =>
         tabulateTable p.1.1 p.1.2 fun i j => rowEntry p.2 j i)
-      (encPair (encPair encUnary encUnary) (encList (encList encIntBin)))
+      (encProd (encProd encUnary encUnary) (encList (encList encIntBin)))
       (encList (encList encIntBin)) ∧
     ComputableInPolyTime
       (fun p : ((ℕ × ℕ) × JetRows) × JetRows =>
@@ -122,7 +122,7 @@ example :
         let B := p.2
         convJet J ℓ (addJet J ℓ A (shiftZJet J ℓ B))
           (subJet J ℓ (shiftVJet J ℓ A) (constJet J ℓ 3)))
-      (encPair (encPair (encPair encUnary encUnary) (encList (encList encIntBin)))
+      (encProd (encProd (encProd encUnary encUnary) (encList (encList encIntBin)))
         (encList (encList encIntBin)))
       (encList (encList encIntBin)) :=
   ⟨by fun_prop, by fun_prop⟩

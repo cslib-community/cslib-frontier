@@ -53,19 +53,19 @@ example : exactlyN 5 ![1, 2, 3] = false := by
 
 /-- With `N = 0` every input is `(0, 0, 0)`, so Exactly-0 is constant and needs no bits. -/
 example : NOF.Protocol.ecomplexityFun (exactlyN 0) = 0 := by
-  refine nonpos_iff_eq_zero.mp (NOF.Protocol.ecomplexityFun_le_iff (k := 0) |>.mpr
+  refine nonpos_iff_eq_zero.mp (ViewProtocol.ecomplexityFun_le_iff (k := 0) |>.mpr
     ⟨.output true, funext fun x => ?_, le_rfl⟩)
-  rw [NOF.Protocol.run_output, eq_comm, exactlyN_eq_true_iff]
+  rw [ViewProtocol.run_output, eq_comm, exactlyN_eq_true_iff]
   simp only [Fin.val_eq_zero, add_zero]
 
 /-- Exactly-1 is not constant, so every protocol computing it writes a bit. -/
 example : 1 ≤ NOF.Protocol.ecomplexityFun (exactlyN 1) := by
-  refine NOF.Protocol.le_ecomplexityFun_iff.mpr fun p hp => ?_
+  refine ViewProtocol.le_ecomplexityFun_iff.mpr fun p hp => ?_
   cases p with
   | output z =>
     have h0 := congrFun hp ![0, 0, 0]
     have h1 := congrFun hp ![1, 0, 0]
-    simp only [NOF.Protocol.run_output] at h0 h1
+    simp only [ViewProtocol.run_output] at h0 h1
     have h0' : exactlyN 1 ![0, 0, 0] = false := by
       rw [Bool.eq_false_iff, ne_eq, exactlyN_eq_true_iff]
       decide

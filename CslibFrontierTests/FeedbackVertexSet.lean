@@ -45,7 +45,7 @@ example : ComputableInPolyTime (fun x : FeedbackVertexSetInstance => x.bound)
   fun_prop
 
 example : ComputableInPolyTime (fun p : Graph × ℕ => (⟨p.1, p.2⟩ : FeedbackVertexSetInstance))
-    (encPair encGraph encNat) encFeedbackVertexSet := by
+    (encProd encGraph encNat) encFeedbackVertexSet := by
   fun_prop
 
 example : (default : FeedbackVertexSetInstance) = ⟨default, default⟩ := rfl

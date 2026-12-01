@@ -26,10 +26,10 @@ private def neighbor (_ : Bool × List Bool) : List Bool := [false]
 private def cost (p : Bool × List Bool) : ℕ := if p.2.headD false then 17 else 3
 
 private theorem neighbor_polytime :
-    ComputableInPolyTime neighbor (encPair encBool encBits) encBits := .const _
+    ComputableInPolyTime neighbor (encProd encBool encBits) encBits := .const _
 
 private theorem cost_polytime :
-    ComputableInPolyTime cost (encPair encBool encBits) encNat := by
+    ComputableInPolyTime cost (encProd encBool encBits) encNat := by
   unfold cost
   fun_prop
 

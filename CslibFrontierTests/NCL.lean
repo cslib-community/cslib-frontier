@@ -15,16 +15,16 @@ namespace CslibFrontierTests.NCL
 open Turing.MultiTapeTM
 
 example {E : Type} (encE : E ↪ List Bool) (p : Port E) :
-    encPort encE p = encPair encE encBool (p.edge, p.dir) := rfl
+    encPort encE p = encProd encE encBool (p.edge, p.dir) := rfl
 
 example {E : Type} (encE : E ↪ List Bool) (p : WeightedPort E) :
-    encWeightedPort encE p = encPair (encPort encE) encNat (p.port, p.weight) := rfl
+    encWeightedPort encE p = encProd (encPort encE) encNat (p.port, p.weight) := rfl
 
 example {E : Type} (encE : E ↪ List Bool) (v : Vertex E) :
-    encVertex encE v = encPair (encList (encPair (encPort encE) encNat)) encNat
+    encVertex encE v = encProd (encList (encProd (encPort encE) encNat)) encNat
       (v.ports.map (fun p => (p.port, p.weight)), v.minInflow) := by
-  change frame (v.ports.flatMap _) ++ encNat v.minInflow =
-    frame ((v.ports.map _).flatMap _) ++ encNat v.minInflow
+  change delimit (v.ports.flatMap _) ++ encNat v.minInflow =
+    delimit ((v.ports.map _).flatMap _) ++ encNat v.minInflow
   simp only [List.flatMap_map, Function.comp_def, encWeightedPort_apply]
 
 private def graphData : AndOrGraph :=
@@ -57,9 +57,9 @@ example : ⟨graphData, ⟨0, true⟩, ⟨0, true⟩⟩ ∈ AndOrNCLEdgeToEdge :
     graphData.config [true, false, false], one_move.legal_left, rfl, rfl, .refl⟩
 
 -- Use a checked move to establish search correctness without evaluating the search procedure.
-example : Cslib.Reachability.savitch graphData.checkStep 3 3
+example : Cslib.Reachability.reach graphData.checkStep 3 3
     [true, false, false] [true, true, false] = true :=
-  (AndOrGraph.savitch_eq_true_iff _ valid.1 _ _ rfl rfl).2 (.single one_move)
+  (AndOrGraph.reach_eq_true_iff _ valid.1 _ _ rfl rfl).2 (.single one_move)
 
 -- Reflexive reachability still requires a legal initial configuration in the language.
 example : ⟨graphData, [false, false, false], [false, false, false]⟩ ∉ AndOrNCL := by

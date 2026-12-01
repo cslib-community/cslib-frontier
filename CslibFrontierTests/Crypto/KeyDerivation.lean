@@ -156,7 +156,7 @@ example (encX encZ : ZMod 3 ↪ List Bool) (n : ℕ) :
   unfold realEnsemble idealEnsemble
   simp only [pairLaw, pmf_norm, PMF.bind_const]
   refine congrArg _ (funext fun x => ?_)
-  exact PMF.uniformOfFintype_bind_add_left x fun z => PMF.pure (encPair encX encZ (x, z))
+  exact PMF.uniformOfFintype_bind_add_left x fun z => PMF.pure (encProd encX encZ (x, z))
 
 end ZMod3OTP
 

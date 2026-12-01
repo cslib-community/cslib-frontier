@@ -90,12 +90,12 @@ example {V W D : Type} (G : RotationMap V D) (e : V ≃ W)
     (ev : V ↪ List Bool) (ew : W ↪ List Bool) (ed : D ↪ List Bool)
     (hf : ComputableInPolyTime e ev ew)
     (hb : ComputableInPolyTime e.symm ew ev)
-    (hg : ComputableInPolyTime G.rot (encPair ev ed) (encPair ev ed)) :
+    (hg : ComputableInPolyTime G.rot (encProd ev ed) (encProd ev ed)) :
     ComputableInPolyTime
       (fun p : (W × D) × Bool =>
         let next := (G.reindex e).rot p.1
         (next, !p.2))
-      (encPair (encPair ew ed) encBool) (encPair (encPair ew ed) encBool) := by
+      (encProd (encProd ew ed) encBool) (encProd (encProd ew ed) encBool) := by
   fail_if_success (clear hf; fun_prop)
   fail_if_success (clear hb; fun_prop)
   fail_if_success (clear hg; fun_prop)
@@ -104,11 +104,11 @@ example {V W D : Type} (G : RotationMap V D) (e : V ≃ W)
 -- A concrete equivalence on an unbounded type uses structural encodings in either order.
 example (G : RotationMap (Bool × List Bool) Bool)
     (hg : ComputableInPolyTime G.rot
-      (encPair (encPair encBool encBits) encBool)
-      (encPair (encPair encBool encBits) encBool)) :
+      (encProd (encProd encBool encBits) encBool)
+      (encProd (encProd encBool encBits) encBool)) :
     ComputableInPolyTime (G.reindex (Equiv.prodComm Bool (List Bool))).rot
-      (encPair (encPair encBits encBool) encBool)
-      (encPair (encPair encBits encBool) encBool) := by
+      (encProd (encProd encBits encBool) encBool)
+      (encProd (encProd encBits encBool) encBool) := by
   simp only [Equiv.prodComm, Equiv.coe_fn_mk, Equiv.coe_fn_symm_mk]
   fun_prop [Prod.swap]
 
