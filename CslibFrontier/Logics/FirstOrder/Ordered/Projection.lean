@@ -93,12 +93,6 @@ theorem realize_toOrdered {n : ℕ} [Fact (2 ≤ n)] [L.Structure (Fin n)]
     p.toOrdered.Realize x ↔ (p.select x).Realize x := by
   rw [toOrdered, LHom.realize_onFormula, realize_toFormula]
 
-/-- A conditional between quantifier-free projection formulas is quantifier-free. -/
-@[aesop safe apply (rule_sets := [FirstOrder])]
-theorem IsQF.ite {N : Language} {P : Prop} [Decidable P] {p q : ProjectionFormula N L α}
-    (hp : p.IsQF) (hq : q.IsQF) : (if P then p else q).IsQF := by
-  split_ifs <;> assumption
-
 end ProjectionFormula
 
 namespace Ordered

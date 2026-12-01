@@ -230,10 +230,8 @@ private theorem isQF_templateListGuard (t : Φ.GroundTag)
     (l : List (Template (L.sum ESO.orderLanguage) GroundTag.Coord t)) :
     (templateListGuard Φ t l).IsQF := by
   induction l with
-  | nil => rw [templateListGuard, List.foldr_nil]; fo_qf
-  | cons τ τs ih =>
-    have := isQF_targetCompatGuard Φ t τ.target τ.map
-    rw [templateListGuard, List.foldr_cons]; fo_qf
+  | nil => exact BoundedFormula.isQF_bot
+  | cons τ τs ih => exact (isQF_targetCompatGuard Φ t τ.target τ.map).sup ih
 
 private theorem realize_templateListGuard {n : ℕ} [Fact (2 ≤ n)] (t : Φ.GroundTag)
     (l : List (Template (L.sum ESO.orderLanguage) GroundTag.Coord t))
