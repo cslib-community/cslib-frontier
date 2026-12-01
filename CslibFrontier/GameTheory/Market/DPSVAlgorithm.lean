@@ -1124,10 +1124,8 @@ private theorem one_lt_active_minTightRatio {M : LinearFisherMarket I G} {p : G 
   set J := M.activeGoods p H
   set S := (M.activeMarket H).tightSetAtMinRatio p J hJ
   obtain ⟨hSJ, hSne, hStight⟩ := active_tightSetAtMinRatio_spec (H := H) hp hsup_pos hJ
-  have hgv_pos : 0 < M.goodValue p S := by
-    obtain ⟨g₀, hg₀⟩ := hSne
-    exact (mul_pos (hp g₀) (hsup_pos g₀)).trans_le
-      (Finset.single_le_sum (fun g _ => mul_nonneg (hp g).le (M.supply_nonneg g)) hg₀)
+  have hgv_pos : 0 < M.goodValue p S :=
+    goodValue_pos_of_nonempty (fun g _ => mul_pos (hp g) (hsup_pos g)) Finset.Subset.rfl hSne
   obtain ⟨g₀, hg₀⟩ := hSne
   obtain ⟨i₀, hi₀H, hE₀⟩ := mem_activeGoods.1 (hSJ hg₀)
   have hi₀_mem : i₀ ∈ M.buyerNeighborhood p S ∩ H :=
@@ -1263,10 +1261,8 @@ private theorem surplus_pos_of_event2 {M : LinearFisherMarket I G} {p : G → �
     (fun r hr => (Option.some.inj (hx2_eq.symm.trans hr)).le) S0
   have hle_SJ : M.budgetSum (M.buyerNeighborhood p SJ ∩ H) ≤ x2 * M.goodValue p SJ := by
     linarith
-  have hgv_pos : 0 < M.goodValue p SJ := by
-    obtain ⟨g₀, hg₀⟩ := hSJ_ne
-    exact (mul_pos (hp g₀) (hsup_pos g₀)).trans_le
-      (Finset.single_le_sum (fun g _ => mul_nonneg (hp g).le (M.supply_nonneg g)) hg₀)
+  have hgv_pos : 0 < M.goodValue p SJ :=
+    goodValue_pos_of_nonempty (fun g _ => mul_pos (hp g) (hsup_pos g)) Finset.Subset.rfl hSJ_ne
   have hmin_le := active_minTightRatio_mul_goodValue_le (H := H) hp hsup_pos hJ
     (Finset.inter_subset_right (s₁ := S0) (s₂ := J))
   have hlt_mul := mul_lt_mul_of_pos_right hx2_lt hgv_pos
