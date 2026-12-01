@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
-public import Mathlib.RingTheory.MvPolynomial.WeightedHomogeneous
 
 /-!
 # Homogeneous components of products
@@ -22,8 +21,6 @@ products.
 
 * `MvPolynomial.homogeneousComponent_mul_eq_sum`: the degree-`e` homogeneous component of `P * Q`
   is the antidiagonal sum of `homogeneousComponent ab.1 P * homogeneousComponent ab.2 Q`.
-* `MvPolynomial.weightedHomogeneousComponent_mul_eq_sum`: the same for weighted homogeneous
-  components, with weights in a monoid with antidiagonals.
 -/
 
 public section
@@ -46,25 +43,6 @@ theorem homogeneousComponent_mul_eq_sum (P Q : MvPolynomial σ R) (e : ℕ) :
   have h := DirectSum.coe_mul_apply_eq_sum_antidiagonal (homogeneousSubmodule σ R)
     (DirectSum.decompose (homogeneousSubmodule σ R) P)
     (DirectSum.decompose (homogeneousSubmodule σ R) Q) e
-  rw [← DirectSum.decompose_mul] at h
-  simpa only [key] using h
-
-/-- The weighted component of weight `e` of a product is the sum of the products of the
-weighted components of weights adding up to `e`. -/
-theorem weightedHomogeneousComponent_mul_eq_sum {M : Type*} [AddCommMonoid M]
-    [Finset.HasAntidiagonal M] (w : σ → M) (P Q : MvPolynomial σ R) (e : M) :
-    weightedHomogeneousComponent w e (P * Q) =
-      ∑ ab ∈ Finset.antidiagonal e,
-        weightedHomogeneousComponent w ab.1 P * weightedHomogeneousComponent w ab.2 Q := by
-  classical
-  let _ := MvPolynomial.weightedGradedAlgebra R w
-  have key (φ : MvPolynomial σ R) (i : M) :
-      ((DirectSum.decompose (weightedHomogeneousSubmodule R w) φ i : MvPolynomial σ R)) =
-        weightedHomogeneousComponent w i φ :=
-    weightedDecomposition.decompose'_apply R w φ i
-  have h := DirectSum.coe_mul_apply_eq_sum_antidiagonal (weightedHomogeneousSubmodule R w)
-    (DirectSum.decompose (weightedHomogeneousSubmodule R w) P)
-    (DirectSum.decompose (weightedHomogeneousSubmodule R w) Q) e
   rw [← DirectSum.decompose_mul] at h
   simpa only [key] using h
 

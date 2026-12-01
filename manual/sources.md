@@ -5086,13 +5086,14 @@ Its checked clients illustrate 8 → 13 → 21 arithmetic bookkeeping and the 21
 ## openai-cuts26
 
 OpenAI.
-*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Lemma 3.2 (balanced cuts).
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Lemma 3.3 (balanced cuts).
 AI-authored, unrefereed preprint dated 24 November 2026.
 Bibliography key `OpenAI2026HamiltonianPermanent`.
-[RowCuts.lean](../CslibFrontier/Computability/Circuit/Arithmetic/RowCuts.lean) proves the decomposition for a polynomial computed within `s` nodes (`ComputedWithin`) over a commutative ring, with the row sets of the paper as row multidegrees of weighted homogeneous components.
-The component using one variable from each of `d ≥ 2` rows is a sum, over the at most `2^d` balanced row sets, of at most `s` products across each cut; the paper's bound on the rank is `2^{O(d)} (s + 1)`.
-The parse-tree argument is a forward induction over the nodes, and the statement for border size is not formalized.
-[Balanced cuts](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/comparison.tex#L63-L103).
+[BalancedProducts.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Separation/Flat/BalancedProducts.lean) proves the lemma's claim for exact circuit size, as a step of the lemma (`Flat.exists_balanced_products`, which is also Lemma E.4 of *VP ≠ VNP over every field*).
+With the paper's rows as the blocks, the coefficients of a polynomial computed within `s` nodes over a commutative semiring that use one variable from each of `k ≥ 2` rows form a sum, over the at most `2^k` balanced row sets, of `s` products across each cut; the paper has `d ≥ 4` rows and rank at most `2^{O(d)} (s + 1)`.
+Every variable lies in a row there, where the paper first sets the other variables to zero, and `ComputedWithin` counts every node, inputs and constants included, without subtraction, where the paper counts binary `+`, `-` and `×` gates; the two sizes agree up to a constant factor.
+The lemma's claim for degree-component border size (closures) is not formalized; it remains open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[Balanced cuts](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/comparison.tex#L63-L98).
 
 <a id="openai-distinctness26"></a>
 ## openai-distinctness26
