@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Pol
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
+import CslibFrontier.Tactic.OptionMatch
 
 /-!
 # Strict partial decoders
@@ -120,15 +121,15 @@ The added `true` bit is the existing `encOption` tag and is not part of the scal
 @[expose] def pair (left : PartialDecoder enc) (right : PartialDecoder enc') :
     PartialDecoder (encPair enc enc') :=
   checked
-    (fun word => (left.decode (unframe word)).elim none fun a =>
-      (right.decode (dropFrame word)).map fun b => (a, b))
+    (fun word => (left.decode (undelimit word)).elim none fun a =>
+      (right.decode (dropDelimited word)).map fun b => (a, b))
     (fun value => by
-      simp [unframe_frame_append, dropFrame_frame_append])
+      simp [undelimit_delimit_append, dropDelimited_delimit_append])
     (by
       have hleft := left.computable.comp
-        Internal.DecoderWords.unframe_degree.computableInPolyTime
+        Internal.DecoderWords.undelimit_degree.computableInPolyTime
       have hright := right.computable.comp
-        Internal.DecoderWords.dropFrame_degree.computableInPolyTime
+        Internal.DecoderWords.dropDelimited_degree.computableInPolyTime
       exact hleft.optionPair hright)
 
 /-- Decode the existing one-bit sum tag and the selected scalar payload. -/
@@ -150,14 +151,8 @@ The added `true` bit is the existing `encOption` tag and is not part of the scal
 private theorem optionToList_computable (encoding : α ↪ List Bool) :
     ComputableInPolyTime (fun value : Option α => value.toList) (encOption encoding)
       (encList encoding) := by
-  have h := (ComputableInPolyTime.id' (encIn := encOption encoding)).optionElimWithInput
-    (body := fun (_ : Option α) (value : α) => [value])
-    (ComputableInPolyTime.const ([] : List α))
-    (ComputableInPolyTime.cons' (ComputableInPolyTime.snd (encOption encoding) encoding)
-      (ComputableInPolyTime.const []))
-  convert h using 1
-  funext value
-  cases value <;> rfl
+  option_match_to_elim
+  fun_prop
 
 /-- Decode every framed element with the supplied scalar codec and check the complete list
 word. Empty element types are supported, and malformed final frames are rejected. -/
