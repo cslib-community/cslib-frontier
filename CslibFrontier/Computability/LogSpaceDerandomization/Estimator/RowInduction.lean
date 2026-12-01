@@ -34,14 +34,6 @@ open scoped BigOperators
 
 variable (HP : FourthRootHierarchyParams 16 1 16 32 8)
 
-/-- The true second signal of a task. -/
-@[expose] noncomputable def secondTrue {P : ℕ} [Fact P.Prime]
-    {HP : FourthRootHierarchyParams 16 1 16 32 8} (B : HierarchyBase HP) (τ : RowTask P HP) :
-    Matrix (ZMod P) (ZMod P) ℝ :=
-  open Classical in
-  conditionalTableMean (τ.frame.X (copyBase P HP)) (τ.frame.Y (copyBase P HP) τ.frame.t)
-    (prepTrue B τ)
-
 /-- The preparations are bounded by one, and vanish at light entries. -/
 private theorem prepTrue_mem {P : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyParams 16 1 16 32 8}
     (B : HierarchyBase HP) (τ : RowTask P HP) (σ : Environment P 3) (x y : ZMod P) :
