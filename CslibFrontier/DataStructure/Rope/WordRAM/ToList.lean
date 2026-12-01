@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Structured
-public import CslibFrontier.DataStructure.Rope.Balance
 public import CslibFrontier.DataStructure.Rope.WordRAM.Encoding
+import CslibFrontier.DataStructure.Rope.Balance
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.Copy
 import CslibFrontier.Computability.WordRAM.WordStack
@@ -26,15 +26,17 @@ child. A leaf copies its elements to the output with `Cslib.WordRAM.ArrayCopy`, 
 copied once, not once per level.
 
 Each node costs `21` instructions, each leaf at most `21` plus `7` per element, and the setup and
-exit `11`. On any encoded rope the bound is `21 * records + 7 * length + 11`, where `records`
-counts the constructors. A subtree at stack position `j` has structural height at most `H - j`,
-for `H` the structural height of the root, so the stack never holds more than `H + 1` addresses.
-On a well-formed rope there are fewer internal nodes than leaves and at most `length` leaves, which
-gives `49 * length + 32`. Writing the rope into memory and loading the three address registers
-are not charged.
+exit `11`. Write `m` for `t.toList.length`, the number of elements actually written. On a raw
+rope it can differ from the cached `t.length`, which the traversal never reads. On any encoded rope
+the bound is `21 * records + 7 * m + 11`, where `records` counts the constructors. A subtree at
+stack position `j` has structural height at most `H - j`, for `H` the structural height of the
+root, so the stack never holds more than `H + 1` addresses. On a well-formed rope, `m` is the
+cached length, there are fewer internal nodes than leaves and at most `m` leaves, which gives
+`49 * length + 32`. Writing the rope into memory and loading the three address registers are not
+charged.
 
-The records lie below `L`, the stack occupies `[S, S + H + 1)` and the output `[O, O + length)`,
-with `L ≤ S` and `S + H + 1 ≤ O`. Only the stack and the output are written.
+The records lie below `L`, the stack occupies `[S, S + H + 1)` and the output `[O, O + m)`, with
+`L ≤ S` and `S + H + 1 ≤ O`. Only the stack and the output are written.
 
 ## Main definitions
 
@@ -45,8 +47,8 @@ with `L ≤ S` and `S + H + 1 ≤ O`. Only the stack and the output are written.
 ## Main results
 
 * `Rope.WordRAM.toListCode_spec`: on any encoded rope, the output block holds `t.toList` after at
-  most `21 * records t + 7 * length + 11` instructions, and memory outside the stack and the
-  output is unchanged.
+  most `21 * records t + 7 * t.toList.length + 11` instructions, and memory outside the stack and
+  the output is unchanged.
 * `Rope.WordRAM.toListCode_linear_spec`: on a well-formed rope, at most `49 * length + 32`
   instructions.
 -/
@@ -466,8 +468,8 @@ private theorem toListLoop_spec {w L S O H n : ℕ} {x₀ : Data 15} (hLS : L �
       rwa [hpend] at hIz
 
 /-- On any encoded rope, `toListCode` writes `t.toList` to the output block within
-`21 * records t + 7 * length + 11` instructions. It changes memory only in the output block and
-in a stack of `structuralHeight + 1` words. -/
+`21 * records t + 7 * t.toList.length + 11` instructions. It changes memory only in the output
+block and in a stack of `structuralHeight + 1` words. -/
 theorem toListCode_spec {w L S O a : ℕ} {t : Rope ℕ} {x : Data 15} (hLS : L ≤ S)
     (hSO : S + t.structuralHeight + 1 ≤ O) (hfit : Fits w (O + t.toList.length))
     (he : Encodes L x.mem a t) (hcur : x.regs rCur = a) (hstack : x.regs rStack = S)
