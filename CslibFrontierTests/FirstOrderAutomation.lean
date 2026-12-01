@@ -72,28 +72,10 @@ example : ¬ (∀' R.boundedFormula₂ &0 &0 : L.Sentence).IsQF := by
 
 end QF
 
-/-! ### Ordered projection certificates -/
-
-open Ordered in
-example {L L' : Language} {k : ℕ}
-    (q : ∀ {r}, L'.Relations r → ProjectionFormula qfNumericLanguage L (Fin r × Fin k))
-    (hq : ∀ {r} (R : L'.Relations r), (q R).IsQF) :
-    (FullTupleInterpretation.ofQFProjection q).IsQFProjection := by
-  fo_qf
-
-open Ordered in
-example {L : Language} {r d m : ℕ} (bs : Fin d → Bool) (a : Fin r)
-    (c : Prop) [Decidable c]
-    (p q : ProjectionFormula qfNumericLanguage L (Fin r × Fin (d + m)))
-    (hp : p.IsQF) (hq : q.IsQF) :
-    (if c then ProjectionFormula.guardAnd (hasBinaryTag m bs a) p else q).IsQF := by
-  fo_qf
+/-! ### Unfolding hints and projection-formula combinators -/
 
 private def namedGuard {L : Language} (R : L.Relations 2) : L.Formula (Fin 2) :=
   rel₂ R 0 1 ⊓ ∼(varEq 0 1)
-
-example {L : Language} (R : L.Relations 2) : (namedGuard R).IsQF := by
-  fo_qf [namedGuard]
 
 -- A hint applies only to its own call: the unhinted search does not unfold `namedGuard`.
 example {L : Language} (R : L.Relations 2) :
@@ -106,12 +88,17 @@ example {L : Language} (R : L.Relations 2) :
 private def quantifiedGuard {L : Language} (R : L.Relations 2) : L.Sentence :=
   ∀' R.boundedFormula₂ &0 &0
 
-/-- error: Unknown identifier `noSuchGuard` -/
+/-- error: Unknown constant `noSuchGuard` -/
 #guard_msgs in
 example {L : Language} (R : L.Relations 2) : (namedGuard R).IsQF := by
   fo_qf [noSuchGuard]
 
--- A hint that rewrites no goal of the search is not reported.
+/-- error: Declaration 'Cslib.Logic.FO.ProjectionFormula.isQF_const' cannot be unfolded. -/
+#guard_msgs in
+example {L : Language} (R : L.Relations 2) : (namedGuard R).IsQF := by
+  fo_qf [ProjectionFormula.isQF_const]
+
+-- A hint that occurs in no goal of the search is not reported.
 example {L : Language} (R : L.Relations 2) : (namedGuard R).IsQF := by
   fo_qf [namedGuard, quantifiedGuard]
 

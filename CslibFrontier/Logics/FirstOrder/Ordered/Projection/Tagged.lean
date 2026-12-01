@@ -89,7 +89,6 @@ variable {N L : Language} {α : Type*}
 theorem isQF_const (b : Bool) : (const b : ProjectionFormula N L α).IsQF :=
   trivial
 
-@[aesop safe apply (rule_sets := [FirstOrder])]
 theorem isQF_posLit {r : ℕ} (R : L.Relations r) (args : Fin r → α) :
     (posLit R args : ProjectionFormula N L α).IsQF :=
   trivial
@@ -362,7 +361,6 @@ noncomputable def hasBinaryTag {r d : ℕ} (m : ℕ) (bs : Fin d → Bool) (a : 
     if bs i then QFNumeric.isMax (a, Fin.castAdd m i)
     else QFNumeric.isZero (a, Fin.castAdd m i)
 
-@[aesop safe apply (rule_sets := [FirstOrder])]
 theorem isQF_hasBinaryTag {r d : ℕ} (m : ℕ) (bs : Fin d → Bool) (a : Fin r) :
     (hasBinaryTag m bs a).IsQF := by
   refine Formula.isQF_iInf _ fun i => ?_
@@ -385,7 +383,6 @@ noncomputable def dispatchBinaryTag {L : Language} {T : Type*} {r d m : ℕ}
     ProjectionFormula qfNumericLanguage L (Fin r × Fin (d + m)) :=
   tags.foldr (fun t acc => .branch (hasBinaryTag m (code t) a) (body t) acc) fallback
 
-@[aesop safe apply (rule_sets := [FirstOrder])]
 theorem isQF_dispatchBinaryTag {L : Language} {T : Type*} {r d m : ℕ}
     (a : Fin r) (code : T → Fin d → Bool) (tags : List T)
     {body : T → ProjectionFormula qfNumericLanguage L (Fin r × Fin (d + m))}
