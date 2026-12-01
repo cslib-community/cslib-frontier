@@ -100,9 +100,6 @@ Saved frames and requests satisfy `Ok`. -/
   PFunctor.FreeM.liftM (m := (PFunctor.monomial Q' β).FreeM)
     (fun q : (PFunctor.monomial Q β).A => PFunctor.FreeM.lift (P := PFunctor.monomial Q' β) (f q)) p
 
-theorem mapAsk_ask {Q' : Type} (f : Q → Q') (q : Q) (next : β → Script Q β R) :
-    mapAsk f (ask q next) = ask (f q) fun b => mapAsk f (next b) := rfl
-
 theorem All.mapAsk {Q' : Type} {f : Q → Q'} {P : R → Prop} {p : Script Q β R} (h : p.All P) :
     (p.mapAsk f).All P := by
   induction p with

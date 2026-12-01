@@ -32,9 +32,9 @@ is that of one of its parts.
 
 * `Turing.MultiTapeTM.Proc.run_seqScript`, `Turing.MultiTapeTM.Proc.run_forRange`,
   `Turing.MultiTapeTM.Proc.run_forDown`: the runs of composed procedures.
-* `Turing.MultiTapeTM.Proc.saves_seq`, `Turing.MultiTapeTM.Proc.saves_forRange_cases`,
-  `Turing.MultiTapeTM.Proc.saves_forDown_cases`: the length of the frames that a composed procedure
-  saves.
+* `Turing.MultiTapeTM.Proc.saves_seq`, `Turing.MultiTapeTM.Proc.saves_loop`,
+  `Turing.MultiTapeTM.Proc.saves_forRange_cases`, `Turing.MultiTapeTM.Proc.saves_forDown_cases`: the
+  length of the frames that a composed procedure saves.
 -/
 
 public section
@@ -66,7 +66,8 @@ structure Proc {Par Q β R : Type} (encP : Par ↪ List Bool) (encQ : Q ↪ List
   follows : ∀ p, Script.Follows (fun c => view (p, c)) (Saves p) (script p) (start p, none)
   all : ∀ p, (script p).All (Res p)
 
-/-- The parameters of a round of a loop: those of the loop, its result so far and an item. -/
+/-- The parameters of a round of a loop: those of the loop, framed, its result so far, framed, and
+an item. -/
 abbrev encRound {Par R ι : Type} (encP : Par ↪ List Bool) (encR : R ↪ List Bool)
     (encI : ι ↪ List Bool) : Par × R × ι ↪ List Bool :=
   encPair encP (encPair encR encI)

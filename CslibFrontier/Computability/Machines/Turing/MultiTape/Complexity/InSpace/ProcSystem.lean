@@ -19,8 +19,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 
 Finitely many procedures that call each other, as one recursion. A frame holds the request that it
 answers and the frame of the procedure of this request. The parameters of a procedure are not
-stored: they are computed from the requests of the waiting frames. So only what the procedures save
-at their requests is charged along a chain of calls.
+stored: they are computed from the request, the waiting frames and the input. A leaf reads the
+state as well and may change it. So only what the procedures save at their requests is charged along
+a chain of calls.
 
 To evaluate a system, one gives an answer for every request and shows that the script of its
 procedure, run with these answers, returns it (`ProcSystem.calls_proc`), by induction along the
@@ -129,7 +130,8 @@ theorem calls_leaf {q : Req} (hq : P.kind q = none) {s : σ}
   simp only [body, ans, hq, Option.elim_none]
 
 /-- **A request is answered by the run of the script of its procedure**, if the requests of the
-script are answered by `oracle`. Only the frames that the procedure saves have to be short. -/
+script are answered by `oracle`. Only the frames that the procedure saves have to be short. The
+answer of a request may depend on the request and the state, and not on the frame that waits. -/
 theorem calls_proc {q : Req} {k : P.κ} (hq : P.kind q = some k) {p : Par} {Inv : σ → Prop}
     {oracle : Req → σ → β × σ} (hp : P.par ((q, l), a) = p)
     (hlen₀ : (P.encFrame (q, none)).length ≤ W)
