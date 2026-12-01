@@ -120,6 +120,23 @@ class AssessTests(unittest.TestCase):
         other_app_ok = check_run("playground", conclusion="SUCCESS",
                                  started="2026-11-07T11:00:00Z", app=999)
         self.assertEqual(queue_pr.assess(pr(check_run(), failed, other_app_ok), SHA)[0], "refused")
+        # An in-flight rerun (QUEUED or IN_PROGRESS) does not mask an older completed failure.
+        queued = check_run("playground", status="QUEUED", conclusion=None, started=None)
+        in_prog = check_run("playground", status="IN_PROGRESS", conclusion=None,
+                            started="2026-11-07T11:00:00Z")
+        self.assertEqual(queue_pr.assess(pr(check_run(), failed, queued), SHA)[0], "refused")
+        self.assertEqual(queue_pr.assess(pr(check_run(), failed, in_prog), SHA)[0], "refused")
+        # A completed run with startedAt=None does not outrank a timestamped completed run.
+        unstarted_skip = check_run("playground", conclusion="SKIPPED", started=None)
+        self.assertEqual(queue_pr.assess(pr(check_run(), failed, unstarted_skip), SHA)[0],
+                         "refused")
+        self.assertEqual(queue_pr.assess(pr(check_run(), unstarted_skip, failed), SHA)[0],
+                         "refused")
+        # A startedAt=None STARTUP_FAILURE still refuses until a later timestamped SUCCESS arrives.
+        startup_fail = check_run("playground", conclusion="STARTUP_FAILURE", started=None)
+        self.assertEqual(queue_pr.assess(pr(check_run(), startup_fail), SHA)[0], "refused")
+        self.assertEqual(queue_pr.assess(pr(check_run(), startup_fail, rerun_ok), SHA),
+                         ("ready", []))
         # An optional failure refuses immediately even while the required check is still running.
         running_req = check_run(status="IN_PROGRESS", conclusion=None)
         self.assertEqual(queue_pr.assess(pr(running_req, failed), SHA)[0], "refused")
@@ -711,6 +728,8 @@ class ReviewRecordTests(unittest.TestCase):
                 "Supersedes: rev-b — . — - :",
                 "Supersedes: rev-b -   ",
                 "Supersedes: rev-b: ...",
+                "Supersedes: rev-b — ,",
+                "Supersedes: rev-b — \t , ; \t",
                 "**Supersedes: rev-b —**",
                 "Supersedes: rev-c — addressed",
                 "Supersedes: rev-b2 — addressed",
@@ -745,6 +764,7 @@ class ReviewRecordTests(unittest.TestCase):
                 f"**APPROVE** at {SHA}\n\nLooks fine.",
                 f"**APPROVE** at {SHA} by rev-a\n\nLooks fine.",
                 f"**APPROVE** at {SHA} by rev-a\n\nSupersedes:  .—-:",
+                f"**APPROVE** at {SHA} by rev-a\n\nSupersedes: \t,\t",
                 f"**APPROVE** at {SHA} by rev-a\n\n```\nSupersedes: fixed\n```"):
             with self.subTest(rejected=body):
                 self.assertRefused(

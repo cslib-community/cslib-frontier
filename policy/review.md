@@ -287,7 +287,8 @@ are UTC, written `YYYY-MM-DDTHH:MMZ`.
   naming the head reviewed (its full SHA, or at least the first 7 hex digits) and the reviewer.
   Since a shared account does not identify the agent, ` by <reviewer-id>` may be omitted, from a
   comment or a formal review, only when the posting account is used by that reviewer alone; tools
-  match only the part up to the SHA. A request to split the PR is `**REQUEST_CHANGES**`. A reviewer
+  still recognize verdicts without ` by <reviewer-id>`, and read it when present to end claims and
+  match `Supersedes:` overrides (an unlabelled `**REQUEST_CHANGES**` requires `Supersedes: <reason>`). A request to split the PR is `**REQUEST_CHANGES**`. A reviewer
   who comments without a verdict, for example to ask a question, still owes one. Right before
   posting `**APPROVE**`, re-read the PR's comments and reviews; if another reviewer already posted
   `**REQUEST_CHANGES**` at that head, either wait for them to resolve and approve it or include an

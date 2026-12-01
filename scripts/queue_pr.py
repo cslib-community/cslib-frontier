@@ -354,20 +354,33 @@ def fetch_discussion(pr_id: str) -> tuple:
     return pr["body"], tuple(sorted(comments)), tuple(sorted(reviews)), tuple(sorted(threads))
 
 
-def _latest_check_runs(pr: dict) -> dict[tuple[str, int | None], dict]:
-    """Latest `CheckRun` per `(name, app_id)` on the PR's latest commit."""
+def _latest_check_runs(pr: dict, *, completed_only: bool = False) -> dict[tuple[str, int | None], dict]:
+    """Latest `CheckRun` per `(name, app_id)` on the PR's latest commit.
+
+    With `completed_only=False`, missing `startedAt` sorts newest via `"~"` so an unstarted rerun
+    marks a required check pending. With `completed_only=True`, in-flight runs are ignored so they
+    cannot mask an older completed failure, and missing `startedAt` sorts before real timestamps
+    via `""` (breaking ties by list index).
+    """
     commits = pr["commits"]["nodes"]
     rollup = commits[0]["commit"].get("statusCheckRollup") if commits else None
     contexts = rollup["contexts"]["nodes"] if rollup else []
-    grouped: dict[tuple[str, int | None], list[dict]] = {}
-    for context in contexts:
+    grouped: dict[tuple[str, int | None], list[tuple[int, dict]]] = {}
+    for index, context in enumerate(contexts):
         name = context.get("name")
         if not isinstance(name, str) or not name:
             continue
+        if completed_only and context.get("status") != "COMPLETED":
+            continue
         app = ((context.get("checkSuite") or {}).get("app") or {}).get("databaseId")
-        grouped.setdefault((name, app), []).append(context)
+        grouped.setdefault((name, app), []).append((index, context))
+    if completed_only:
+        return {
+            key: max(runs, key=lambda item: (item[1].get("startedAt") or "", item[0]))[1]
+            for key, runs in grouped.items()
+        }
     return {
-        key: max(runs, key=lambda c: c.get("startedAt") or "~")
+        key: max(runs, key=lambda item: item[1].get("startedAt") or "~")[1]
         for key, runs in grouped.items()
     }
 
@@ -400,10 +413,8 @@ def failed_other_checks(pr: dict) -> list[str]:
     """Sorted names of non-required check runs whose latest completed attempt failed."""
     required = set(REQUIRED_CHECKS.items())
     return sorted({
-        name for (name, app), latest in _latest_check_runs(pr).items()
-        if (name, app) not in required
-        and latest.get("status") == "COMPLETED"
-        and latest.get("conclusion") in FAILED_CONCLUSIONS
+        name for (name, app), latest in _latest_check_runs(pr, completed_only=True).items()
+        if (name, app) not in required and latest.get("conclusion") in FAILED_CONCLUSIONS
     })
 
 
@@ -481,7 +492,6 @@ LEGACY_HOLD = re.compile(r"\bhold(?:ing)?\b", re.IGNORECASE)
 SUPERSEDES_LINE = re.compile(
     r"\s*(?:[-*]\s+|\d+\.\s+)?(?:\*\*)?Supersedes(?::\*\*|\*\*:|:)(.*)")
 SUPERSEDES_SEP = re.compile(r"\s*[—–]\s*|\s*:(?=\s|$)\s*|\s+--?(?=\s|$)\s*")
-SUPERSEDES_STRIP = " .—–-:*`"
 
 
 class ReviewPost(NamedTuple):
@@ -585,6 +595,10 @@ def _verdict(post: ReviewPost) -> tuple[str, str, str | None] | None:
     return match[1], match[2], match[3].rstrip(".,;:)") if match[3] else None
 
 
+def _has_reason(text: str) -> bool:
+    return any(ch.isalnum() for ch in text)
+
+
 def _supersedes(body: str, req_by: str | None) -> bool:
     """Whether an unfenced `Supersedes:` line in `body` clears `req_by` with a non-empty reason."""
     token = (re.compile(rf"(?<![\w.-]){re.escape(req_by)}(?![\w-]|\.\w)")
@@ -595,11 +609,11 @@ def _supersedes(body: str, req_by: str | None) -> bool:
             continue
         value = match[1].strip()
         if token is None:
-            if value.strip(SUPERSEDES_STRIP):
+            if _has_reason(value):
                 return True
             continue
         parts = SUPERSEDES_SEP.split(value, maxsplit=1)
-        if len(parts) == 2 and token.search(parts[0]) and parts[1].strip(SUPERSEDES_STRIP):
+        if len(parts) == 2 and token.search(parts[0]) and _has_reason(parts[1]):
             return True
     return False
 
