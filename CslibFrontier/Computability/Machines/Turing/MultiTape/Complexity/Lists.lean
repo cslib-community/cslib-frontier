@@ -37,12 +37,12 @@ variable {α : Type}
 /-- A prefix is no longer than the list. -/
 public lemma length_encList_take_le (enc : α ↪ List Bool) (l : List α) (i : ℕ) :
     (encList enc (l.take i)).length ≤ (encList enc l).length :=
-  ((List.take_sublist i l).flatMap (frame ∘ enc)).length_le
+  ((List.take_sublist i l).flatMap (delimit ∘ enc)).length_le
 
 /-- An element is no longer than the encoded list. -/
 public lemma length_le_encList_of_mem (enc : α ↪ List Bool) {l : List α} {a : α} (h : a ∈ l) :
     (enc a).length ≤ (encList enc l).length := by
-  induction l <;> grind [encList_cons, length_frame]
+  induction l <;> grind [encList_cons, length_delimit]
 
 /-- The element found in a list is no longer than the encoded list. -/
 public lemma length_encOption_find?_le (enc : α ↪ List Bool) (p : α → Bool) (l : List α) :
@@ -117,7 +117,7 @@ public lemma foldl_filterStep (t : π × α → Bool) (p : π) (l acc : List α)
 
 public lemma length_encList_filter_le (enc : α ↪ List Bool) (f : α → Bool) (l : List α) :
     (encList enc (l.filter f)).length ≤ (encList enc l).length :=
-  (List.filter_sublist.flatMap (frame ∘ enc)).length_le
+  (List.filter_sublist.flatMap (delimit ∘ enc)).length_le
 
 /-- The elements of `list x` passing the test `t` with the parameter `par x`, for a list of linear
 size. -/
@@ -217,7 +217,7 @@ public theorem unary_sub :
     (fst encUnary encUnary) (unary_pred.comp (fst encUnary encBool))
     (B := fun p => (encPair encUnary encUnary p).length) .self (fun p i _ => by
       rw [List.take_replicate, hrep]
-      simp only [encPair_apply, encUnary_apply, List.length_append, length_frame,
+      simp only [encPair_apply, encUnary_apply, List.length_append, length_delimit,
         List.length_replicate]
       omega)
   convert hfold.mono (d' := 2) (e' := 1) using 1

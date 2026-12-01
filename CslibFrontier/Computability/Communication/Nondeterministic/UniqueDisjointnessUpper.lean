@@ -518,12 +518,10 @@ private theorem exists_perm_disjoint_pair {α : Type*} [Finite α]
   · rw [e.extendSubtype_apply_of_mem x (mem_union_right _ hx)]
     simp [e, hx]
 
-/-- Counting `(u, syn) : U × BitString k` where `syn` is uniquely pinned down when `good u`
-holds. -/
-private theorem card_filter_prod_unique_syn {ι : Type*} {U : Finset ι} {k : ℕ}
-    (P : U × BitString k → Prop) [DecidablePred P] (good : ι → Prop) [DecidablePred good]
-    (synOf : ι → BitString k)
-    (hiff : ∀ (u : U) (syn : BitString k), P (u, syn) ↔ good u.val ∧ syn = synOf u.val) :
+/-- Counting `(u, syn) : U × Y` where `syn` is uniquely pinned down when `good u` holds. -/
+private theorem card_filter_prod_unique_syn {ι Y : Type*} [Fintype Y] {U : Finset ι}
+    (P : U × Y → Prop) [DecidablePred P] (good : ι → Prop) [DecidablePred good]
+    (synOf : ι → Y) (hiff : ∀ (u : U) (syn : Y), P (u, syn) ↔ good u.val ∧ syn = synOf u.val) :
     (univ.filter P).card = (U.filter good).card := by
   refine card_bij (fun x _ => x.1.val) (fun x hx => ?_) (fun x hx y hy h => ?_) (fun u hu => ?_)
   · exact mem_filter.2 ⟨x.1.property, ((hiff x.1 x.2).1 (mem_filter.1 hx).2).1⟩
@@ -702,6 +700,52 @@ private theorem exists_coverNumber_weightSlice_le_of_const_hit {α S : Type*} [F
       (Nat.cast_nonneg _))
     (Nat.cast_nonneg M)
 
+/-- A union `s ∪ t` with `s ⊆ u` and `t` disjoint from `u` meets `u` exactly in `s`. -/
+private theorem union_inter_eq_left_of_disjoint {α : Type*} [DecidableEq α] {s t u : Finset α}
+    (hs : s ⊆ u) (ht : Disjoint t u) : (s ∪ t) ∩ u = s := by
+  rw [union_inter_distrib_right, inter_eq_left.2 hs, disjoint_iff_inter_eq_empty.1 ht, union_empty]
+
+/-- The rectangle families of [Sergeev2026UniqueDisjointness, §3] are indexed by `(t, y) ∈ D × Y`:
+a configuration `t` of disjoint blocks and a label `y` (a code syndrome, or nothing). If a disjoint
+weight pair `(a, b)` hits `(t, y)` exactly when `good t a b` holds and `y = synOf t a b`, the
+configurations and `good` are invariant under relabelling `α`, and every configuration is good for
+at least `C > 0` pairs, then every pair is hit equally often and Lovász–Stein covers
+`U_n^{p, q}` by at most `2 (n + 1) |W| |Y| / C` rectangles. -/
+private theorem exists_coverNumber_weightSlice_le_of_perm_invariant {α ι Y : Type*} [Fintype α]
+    [DecidableEq α] [Fintype Y] [Nonempty Y] {p q : ℕ} (hpq : p + q ≤ Fintype.card α)
+    (D : Finset ι) (hD0 : D.Nonempty) (act : Equiv.Perm α → ι → ι)
+    (hD : ∀ σ, ∀ t ∈ D, act σ t ∈ D) (hact : ∀ σ t, act σ.symm (act σ t) = t)
+    (good : ι → Finset α → Finset α → Prop) [∀ t a b, Decidable (good t a b)]
+    (hgood : ∀ σ t a b, good (act σ t) (a.map σ.toEmbedding) (b.map σ.toEmbedding) ↔ good t a b)
+    (row col : D × Y → Finset (Finset α))
+    (hmono : ∀ s, ∀ a ∈ row s, ∀ b ∈ col s, (a ∩ b).card ≠ 1)
+    (synOf : ι → Finset α → Finset α → Y)
+    (hhit : ∀ (t : D) (y : Y) (a b : Finset α), (a, b) ∈ disjointWeightPairs α p q →
+      (a ∈ row (t, y) ∧ b ∈ col (t, y) ↔ good t a b ∧ y = synOf t a b))
+    {C : ℕ} (hC : 0 < C)
+    (hper : ∀ t ∈ D, C ≤ ((disjointWeightPairs α p q).filter fun w => good t w.1 w.2).card) :
+    ∃ r : ℕ,
+      coverNumber true (uniqueDisjointnessRel α) (weightSlice α p) (weightSlice α q) ≤ r ∧
+        (r : ℝ) ≤
+          2 * (Fintype.card α + 1 : ℝ) * (disjointWeightPairs α p q).card * Fintype.card Y / C := by
+  have := hD0.coe_sort
+  have hhit_card : ∀ w ∈ disjointWeightPairs α p q,
+      (univ.filter fun s : D × Y => w.1 ∈ row s ∧ w.2 ∈ col s).card =
+        (D.filter fun t => good t w.1 w.2).card := fun w hw =>
+    card_filter_prod_unique_syn _ _ (fun t => synOf t w.1 w.2) fun t y => hhit t y w.1 w.2 hw
+  obtain ⟨r, hcov, hr⟩ := exists_coverNumber_weightSlice_le_of_const_hit hpq row col hmono
+    (fun w₁ hw₁ w₂ hw₂ => by
+      rw [hhit_card w₁ hw₁, hhit_card w₂ hw₂]
+      exact card_filter_eq_of_perm_invariant D act hD hact good hgood hw₁ hw₂)
+    (Nat.mul_pos hD0.card_pos hC)
+    (mul_le_sum_card_filter_of_card_filter_eq (disjointWeightPairs α p q) D
+      (fun s w => w.1 ∈ row s ∧ w.2 ∈ col s) (fun t w => good t w.1 w.2) hhit_card hper)
+  refine ⟨r, hcov, hr.trans_eq ?_⟩
+  have hD0' : (D.card : ℝ) ≠ 0 := by exact_mod_cast hD0.card_pos.ne'
+  rw [Fintype.card_prod, Fintype.card_coe]
+  push_cast
+  field_simp
+
 /-! #### Case III of [Sergeev2026UniqueDisjointness]: `2 * (p + q) ≤ n` -/
 
 private theorem exists_coverNumber_weightSlice_case3 {α : Type*} [Fintype α] [DecidableEq α]
@@ -728,58 +772,42 @@ private theorem exists_coverNumber_weightSlice_case3 {α : Type*} [Fintype α] [
       have hspq : s = p + q := rfl
       nlinarith
     exact Nat.le_of_mul_le_mul_left hsq hs_pos
-  let S := (univ : Finset α).powersetCard m₁
-  let _ : Nonempty S :=
-    (powersetCard_nonempty.2 (by rw [card_univ]; exact hm₁n)).coe_sort
-  let row (X₁ : S) : Finset (Finset α) := X₁.val.powersetCard p
-  let col (X₁ : S) : Finset (Finset α) := (univ \ X₁.val).powersetCard q
-  have hmono : ∀ X₁ : S, ∀ a ∈ row X₁, ∀ b ∈ col X₁, (a ∩ b).card ≠ 1 := by
-    intro X₁ a ha b hb
+  -- Rectangles `X.powersetCard p × (univ \ X).powersetCard q` over the `m₁`-subsets `X`.
+  let D := (univ : Finset α).powersetCard m₁
+  let C := m₁.choose p * m₂.choose q
+  have hC : 0 < C := Nat.mul_pos (Nat.choose_pos hpm₁) (Nat.choose_pos hqm₂)
+  have hmono : ∀ s : D × Unit, ∀ a ∈ s.1.val.powersetCard p,
+      ∀ b ∈ (univ \ s.1.val).powersetCard q, (a ∩ b).card ≠ 1 := by
+    intro s a ha b hb
     have hd : Disjoint a b :=
       disjoint_sdiff_self_right.mono (mem_powersetCard.1 ha).1 (mem_powersetCard.1 hb).1
     rw [disjoint_iff_inter_eq_empty.1 hd, card_empty]
     decide
-  have hconst : ∀ w₁ ∈ disjointWeightPairs α p q, ∀ w₂ ∈ disjointWeightPairs α p q,
-      (univ.filter fun X₁ : S => w₁.1 ∈ row X₁ ∧ w₁.2 ∈ col X₁).card =
-        (univ.filter fun X₁ : S => w₂.1 ∈ row X₁ ∧ w₂.2 ∈ col X₁).card := by
-    intro ⟨a₁, b₁⟩ hw₁ ⟨a₂, b₂⟩ hw₂
-    refine card_filter_eq_of_perm_invariant (univ : Finset S)
-      (fun σ X₁ => ⟨X₁.val.map σ.toEmbedding,
-        mem_powersetCard.2 ⟨subset_univ _, by rw [card_map, (mem_powersetCard.1 X₁.property).2]⟩⟩)
-      (fun _ _ _ => mem_univ _) (fun σ X₁ => Subtype.ext (by simp [map_map]))
-      (fun X₁ a b => a ∈ row X₁ ∧ b ∈ col X₁) (fun σ X₁ a b => ?_) hw₁ hw₂
-    simp only [row, col, mem_powersetCard, map_subset_map, card_map, subset_sdiff, subset_univ,
-      true_and, disjoint_map]
-  let M : ℕ := n.choose m₁ * (m₁.choose p * m₂.choose q)
-  have hM0 : 0 < M :=
-    Nat.mul_pos (Nat.choose_pos hm₁n) (Nat.mul_pos (Nat.choose_pos hpm₁) (Nat.choose_pos hqm₂))
-  have hM : M ≤ ∑ X₁ : S,
-      ((disjointWeightPairs α p q).filter fun w => w.1 ∈ row X₁ ∧ w.2 ∈ col X₁).card := by
-    have hper : ∀ X₁ : S, m₁.choose p * m₂.choose q ≤
-        ((disjointWeightPairs α p q).filter fun w => w.1 ∈ row X₁ ∧ w.2 ∈ col X₁).card := by
-      intro X₁
-      have hX₁c : X₁.val.card = m₁ := (mem_powersetCard.1 X₁.property).2
-      have hX₂c : (univ \ X₁.val).card = m₂ := by
-        rw [card_sdiff_of_subset (subset_univ _), card_univ, hX₁c]
-      have hprod : (row X₁ ×ˢ col X₁).card = m₁.choose p * m₂.choose q := by
-        rw [card_product, card_powersetCard, card_powersetCard, hX₁c, hX₂c]
-      rw [← hprod]
-      refine card_le_card fun ⟨a, b⟩ hab => ?_
-      rw [mem_product] at hab
-      have hd : Disjoint a b :=
-        disjoint_sdiff_self_right.mono (mem_powersetCard.1 hab.1).1 (mem_powersetCard.1 hab.2).1
-      exact mem_filter.2 ⟨mem_disjointWeightPairs.2
-        ⟨(mem_powersetCard.1 hab.1).2, (mem_powersetCard.1 hab.2).2, hd⟩, hab.1, hab.2⟩
-    have hS_card : Fintype.card S = n.choose m₁ := by
-      simp only [S, Fintype.card_coe, card_powersetCard, card_univ]
-      rfl
-    calc M = ∑ _X₁ : S, m₁.choose p * m₂.choose q := by
-            rw [sum_const, card_univ, hS_card, smul_eq_mul]
-      _ ≤ ∑ X₁ : S, _ := sum_le_sum fun X₁ _ => hper X₁
-  obtain ⟨r, hcov, hr_le⟩ :=
-    exists_coverNumber_weightSlice_le_of_const_hit (by omega) row col hmono hconst hM0 hM
-  refine ⟨r, hcov, hr_le.trans ?_⟩
-  have hhyp : n.choose s ≤ (s + 1) * (m₁.choose p * m₂.choose q) := by
+  have hhit : ∀ (X : D) (y : Unit) (a b : Finset α), (a, b) ∈ disjointWeightPairs α p q →
+      (a ∈ X.val.powersetCard p ∧ b ∈ (univ \ X.val).powersetCard q ↔
+        (a ⊆ X.val ∧ Disjoint b X.val) ∧ y = ()) := by
+    intro X y a b hab
+    obtain ⟨ha, hb, -⟩ := mem_disjointWeightPairs.1 hab
+    simp [mem_powersetCard, subset_sdiff, ha, hb]
+  have hper : ∀ X ∈ D,
+      C ≤ ((disjointWeightPairs α p q).filter fun w => w.1 ⊆ X ∧ Disjoint w.2 X).card := by
+    intro X hX
+    have hXc : X.card = m₁ := (mem_powersetCard.1 hX).2
+    calc C = (X.powersetCard p ×ˢ (univ \ X).powersetCard q).card := by
+          rw [card_product, card_powersetCard, card_powersetCard, card_univ_sdiff, hXc]
+      _ ≤ _ := card_le_card fun ⟨a, b⟩ hab => by
+          simp only [mem_product, mem_powersetCard, subset_sdiff, subset_univ, true_and] at hab
+          exact mem_filter.2 ⟨mem_disjointWeightPairs.2 ⟨hab.1.2, hab.2.2,
+            (hab.2.1.mono_right hab.1.1).symm⟩, hab.1.1, hab.2.1⟩
+  obtain ⟨r, hcov, hr_le⟩ := exists_coverNumber_weightSlice_le_of_perm_invariant (by omega) D
+    (powersetCard_nonempty.2 (by rw [card_univ]; exact hm₁n)) (fun σ X => X.map σ.toEmbedding)
+    (fun σ X hX => by simpa only [D, mem_powersetCard, subset_univ, true_and, card_map] using hX)
+    (fun σ X => by simp [map_map]) (fun X a b => a ⊆ X ∧ Disjoint b X)
+    (fun σ X a b => by simp only [map_subset_map, disjoint_map]) _ _ hmono (fun _ _ _ => ())
+    hhit hC hper
+  refine ⟨r, hcov, hr_le.trans (two_mul_div_le_eight_mul_pow_five hC ?_)⟩
+  have hhyp : n.choose s ≤ (s + 1) * C := by
+    change n.choose s ≤ (s + 1) * (m₁.choose p * m₂.choose q)
     have hks : s - p = q := by omega
     have hspq : s = p + q := rfl
     rw [← hks]
@@ -790,23 +818,13 @@ private theorem exists_coverNumber_weightSlice_case3 {α : Type*} [Fintype α] [
     · rw [hks]
       zify [hpm₁, hqm₂] at hsm₁_gt h2pm₁ hm hspq ⊢
       nlinarith
-  have hS_card : Fintype.card S = n.choose m₁ := by
-    simp only [S, Fintype.card_coe, card_powersetCard, card_univ]
-    rfl
-  have hW_le : (disjointWeightPairs α p q).card * Fintype.card S ≤
-      2 * (n + 1) ^ 2 * 2 ^ (n / 2) * M := by
-    rw [card_disjointWeightPairs_eq_choose_add p q, hS_card]
-    have hsp : s.choose p ≤ 2 ^ (n / 2) :=
-      (Nat.choose_le_two_pow s p).trans (Nat.pow_le_pow_right (by norm_num) (by omega))
-    have hs1 : s + 1 ≤ 2 * (n + 1) ^ 2 := by nlinarith
-    calc n.choose s * s.choose p * n.choose m₁
-        ≤ ((s + 1) * (m₁.choose p * m₂.choose q)) * 2 ^ (n / 2) * n.choose m₁ :=
-            Nat.mul_le_mul_right _ (Nat.mul_le_mul hhyp hsp)
-      _ ≤ (2 * (n + 1) ^ 2 * (m₁.choose p * m₂.choose q)) * 2 ^ (n / 2) * n.choose m₁ :=
-            Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _
-              (Nat.mul_le_mul_right _ hs1))
-      _ = 2 * (n + 1) ^ 2 * 2 ^ (n / 2) * M := by ring
-  exact two_mul_div_le_eight_mul_pow_five hM0 hW_le
+  have hsp : s.choose p ≤ 2 ^ (n / 2) :=
+    (Nat.choose_le_two_pow s p).trans (Nat.pow_le_pow_right (by norm_num) (by omega))
+  have hs1 : s + 1 ≤ 2 * (n + 1) ^ 2 := by nlinarith
+  rw [Fintype.card_unit, mul_one, card_disjointWeightPairs_eq_choose_add]
+  calc n.choose s * s.choose p ≤ (2 * (n + 1) ^ 2 * C) * 2 ^ (n / 2) :=
+        Nat.mul_le_mul (hhyp.trans (Nat.mul_le_mul_right _ hs1)) hsp
+    _ = 2 * (n + 1) ^ 2 * 2 ^ (n / 2) * C := by ring
 
 /-! #### Case II of [Sergeev2026UniqueDisjointness]: `n < 2 * (p + q)` and `2 * p ≤ n` -/
 
@@ -820,338 +838,138 @@ private theorem exists_coverNumber_weightSlice_case2 {α : Type*} [Fintype α] [
   set x₀ : ℕ := p + q - n / 2
   have hx₀_pos : 1 ≤ x₀ := by omega
   have hx₀_q : x₀ ≤ q := by omega
-  have hx₀_p : x₀ ≤ p := hx₀_q.trans hqp
   set m₁ : ℕ := p - x₀
   set m₂ : ℕ := q - x₀
   have hsum_half : x₀ + m₁ + m₂ = n / 2 := by omega
-  have h2sum_le : 2 * x₀ + 2 * m₁ + 2 * m₂ ≤ n := by omega
   set k : ℕ := Nat.clog 2 (2 * x₀ + 1)
+  -- Configurations: pairwise disjoint blocks `(X₀, X₁, X₂)` of sizes `2 x₀, 2 m₁, 2 m₂`.
   let T : Finset (Finset α × Finset α × Finset α) :=
     ((univ : Finset α).powersetCard (2 * x₀) ×ˢ
       ((univ : Finset α).powersetCard (2 * m₁) ×ˢ
         (univ : Finset α).powersetCard (2 * m₂))).filter
       fun t => Disjoint t.1 t.2.1 ∧ Disjoint t.1 t.2.2 ∧ Disjoint t.2.1 t.2.2
+  have mem_T : ∀ {X₀ X₁ X₂ : Finset α}, (X₀, X₁, X₂) ∈ T ↔ X₀.card = 2 * x₀ ∧
+      X₁.card = 2 * m₁ ∧ X₂.card = 2 * m₂ ∧ Disjoint X₀ X₁ ∧ Disjoint X₀ X₂ ∧ Disjoint X₁ X₂ := by
+    intro X₀ X₁ X₂
+    simp only [T, mem_filter, mem_product, mem_powersetCard, subset_univ, true_and, and_assoc]
   have hTne : T.Nonempty := by
-    obtain ⟨X₀, hX₀⟩ := (powersetCard_nonempty (n := 2 * x₀) (s := (univ : Finset α))).2
+    obtain ⟨X₀, -, hX₀⟩ := exists_subset_card_eq (s := (univ : Finset α)) (n := 2 * x₀)
       (by rw [card_univ]; omega)
-    have hX₀c : X₀.card = 2 * x₀ := (mem_powersetCard.1 hX₀).2
-    obtain ⟨X₁, hX₁⟩ := (powersetCard_nonempty (n := 2 * m₁) (s := univ \ X₀)).2
-      (by rw [card_sdiff_of_subset (subset_univ _), card_univ, hX₀c]; omega)
-    have hX₁c : X₁.card = 2 * m₁ := (mem_powersetCard.1 hX₁).2
-    have hd01 : Disjoint X₀ X₁ := disjoint_sdiff_self_right.mono_right (mem_powersetCard.1 hX₁).1
-    obtain ⟨X₂, hX₂⟩ := (powersetCard_nonempty (n := 2 * m₂) (s := univ \ (X₀ ∪ X₁))).2
-      (by rw [card_sdiff_of_subset (subset_univ _), card_univ,
-        card_union_of_disjoint hd01, hX₀c, hX₁c]; omega)
-    have hX₂_sub := (mem_powersetCard.1 hX₂).1
-    have hd02 : Disjoint X₀ X₂ := disjoint_sdiff_self_right.mono subset_union_left hX₂_sub
-    have hd12 : Disjoint X₁ X₂ := disjoint_sdiff_self_right.mono subset_union_right hX₂_sub
-    exact ⟨(X₀, X₁, X₂), mem_filter.2 ⟨mem_product.2 ⟨hX₀, mem_product.2
-      ⟨mem_powersetCard.2 ⟨subset_univ _, hX₁c⟩,
-        mem_powersetCard.2 ⟨subset_univ _, (mem_powersetCard.1 hX₂).2⟩⟩⟩,
-      hd01, hd02, hd12⟩⟩
-  let S := T × BitString k
-  let _ : Nonempty S := ⟨(⟨hTne.choose, hTne.choose_spec⟩, 0)⟩
-  let codeFib (X₀ : Finset α) (syn : BitString k) : Finset (Finset α) :=
-    (X₀.powersetCard x₀).filter fun a₀ => synPad k X₀ a₀ = syn
-  let row (s : S) : Finset (Finset α) :=
-    (codeFib s.1.val.1 s.2).biUnion fun a₀ => (s.1.val.2.1.powersetCard m₁).image (a₀ ∪ ·)
-  let col (s : S) : Finset (Finset α) :=
-    (codeFib s.1.val.1 s.2).biUnion fun b₀' =>
-      (s.1.val.2.2.powersetCard m₂).image ((s.1.val.1 \ b₀') ∪ ·)
-  have hmono : ∀ s : S, ∀ a ∈ row s, ∀ b ∈ col s, (a ∩ b).card ≠ 1 := by
-    rintro ⟨⟨⟨X₀, X₁, X₂⟩, ht⟩, syn⟩ a ha b hb
-    obtain ⟨hmem_prod, hd01, hd02, hd12⟩ := mem_filter.1 ht
-    have hX₀c : X₀.card = 2 * x₀ := (mem_powersetCard.1 (mem_product.1 hmem_prod).1).2
-    obtain ⟨a₀, ha₀, ha₁_im⟩ := mem_biUnion.1 ha
-    obtain ⟨a₁, ha₁, rfl⟩ := mem_image.1 ha₁_im
-    obtain ⟨b₀', hb₀', hb₂_im⟩ := mem_biUnion.1 hb
-    obtain ⟨b₂, hb₂, rfl⟩ := mem_image.1 hb₂_im
-    have ha₀_f := mem_filter.1 ha₀
-    have hb₀'_f := mem_filter.1 hb₀'
-    have ha₀_sub : a₀ ⊆ X₀ := (mem_powersetCard.1 ha₀_f.1).1
-    have hb₀'_sub : b₀' ⊆ X₀ := (mem_powersetCard.1 hb₀'_f.1).1
-    have ha₁_sub : a₁ ⊆ X₁ := (mem_powersetCard.1 ha₁).1
-    have hb₂_sub : b₂ ⊆ X₂ := (mem_powersetCard.1 hb₂).1
-    have hinter : (a₀ ∪ a₁) ∩ (X₀ \ b₀' ∪ b₂) = a₀ ∩ (X₀ \ b₀') := by
+    obtain ⟨X₁, hX₁, hX₁c⟩ := exists_subset_card_eq (s := univ \ X₀) (n := 2 * m₁)
+      (by rw [card_univ_sdiff, hX₀]; omega)
+    have hd01 : Disjoint X₀ X₁ := (subset_sdiff.1 hX₁).2.symm
+    obtain ⟨X₂, hX₂, hX₂c⟩ := exists_subset_card_eq (s := univ \ (X₀ ∪ X₁)) (n := 2 * m₂)
+      (by rw [card_univ_sdiff, card_union_of_disjoint hd01, hX₀, hX₁c]; omega)
+    rw [subset_sdiff, disjoint_union_right] at hX₂
+    exact ⟨_, mem_T.2 ⟨hX₀, hX₁c, hX₂c, hd01, hX₂.2.1.symm, hX₂.2.2.symm⟩⟩
+  -- Rectangle `((X₀, X₁, X₂), y)`: rows inside `X₀ ∪ X₁` whose trace on `X₀` is in the syndrome
+  -- class `y`, columns inside `X₀ ∪ X₂` whose complement in `X₀` is in that class.
+  let codeFib (X₀ : Finset α) (y : BitString k) : Finset (Finset α) :=
+    (X₀.powersetCard x₀).filter fun a₀ => synPad k X₀ a₀ = y
+  let row (s : T × BitString k) : Finset (Finset α) :=
+    univ.filter fun a => a ⊆ s.1.val.1 ∪ s.1.val.2.1 ∧ a ∩ s.1.val.1 ∈ codeFib s.1.val.1 s.2
+  let col (s : T × BitString k) : Finset (Finset α) :=
+    univ.filter fun b => b ⊆ s.1.val.1 ∪ s.1.val.2.2 ∧ s.1.val.1 \ b ∈ codeFib s.1.val.1 s.2
+  have hmono : ∀ s, ∀ a ∈ row s, ∀ b ∈ col s, (a ∩ b).card ≠ 1 := by
+    rintro ⟨⟨⟨X₀, X₁, X₂⟩, ht⟩, y⟩ a ha b hb
+    obtain ⟨hX₀c, -, -, -, -, hd12⟩ := mem_T.1 ht
+    simp only [row, col, codeFib, mem_filter, mem_univ, true_and, mem_powersetCard] at ha hb
+    have hab : a ∩ b = (a ∩ X₀) ∩ (X₀ \ (X₀ \ b)) := by
       ext x
-      simp only [mem_inter, mem_union, mem_sdiff]
-      refine ⟨fun ⟨hx1, hx2⟩ => ?_, fun ⟨hxa₀, hxX₀, hxnb⟩ => ⟨Or.inl hxa₀, Or.inl ⟨hxX₀, hxnb⟩⟩⟩
-      rcases hx1 with hxa₀ | hxa₁
-      · rcases hx2 with ⟨hxX₀, hxnb⟩ | hxb₂
-        · exact ⟨hxa₀, hxX₀, hxnb⟩
-        · exact absurd (hb₂_sub hxb₂) (Finset.disjoint_left.1 hd02 (ha₀_sub hxa₀))
-      · rcases hx2 with ⟨hxX₀, _⟩ | hxb₂
-        · exact absurd hxX₀ (Finset.disjoint_right.1 hd01 (ha₁_sub hxa₁))
-        · exact absurd (hb₂_sub hxb₂) (Finset.disjoint_left.1 hd12 (ha₁_sub hxa₁))
-    rw [hinter]
-    exact card_inter_sdiff_ne_one_of_synPad_eq (by rw [hX₀c]) ha₀_sub hb₀'_sub
-      ((mem_powersetCard.1 ha₀_f.1).2.trans (mem_powersetCard.1 hb₀'_f.1).2.symm)
-      (ha₀_f.2.trans hb₀'_f.2.symm)
-  let goodB (X₀ X₁ X₂ a b : Finset α) : Prop :=
-    (a ∩ X₀).card = x₀ ∧ a ⊆ X₀ ∪ X₁ ∧ X₀ \ (a ∩ X₀) ⊆ b ∧ b ⊆ X₀ ∪ X₂
-  have hhit_iff : ∀ (t : T) (syn : BitString k) (a b : Finset α),
-      (a, b) ∈ disjointWeightPairs α p q →
-      ((a ∈ row (t, syn) ∧ b ∈ col (t, syn)) ↔
-        goodB t.val.1 t.val.2.1 t.val.2.2 a b ∧ syn = synPad k t.val.1 (a ∩ t.val.1)) := by
-    rintro ⟨⟨X₀, X₁, X₂⟩, ht⟩ syn a b hab
-    dsimp only [row, col, goodB]
-    obtain ⟨hmem_prod, hd01, hd02, hd12⟩ := mem_filter.1 ht
-    have hX₀c : X₀.card = 2 * x₀ := (mem_powersetCard.1 (mem_product.1 hmem_prod).1).2
-    obtain ⟨ha_card, hb_card, hdab⟩ := mem_disjointWeightPairs.1 hab
-    refine ⟨fun ⟨har, hbc⟩ => ?_, fun ⟨⟨hax₀, ha_sub, hbX₀, hb_sub⟩, hsyn⟩ => ?_⟩
-    · obtain ⟨a₀, ha₀, ha₁_im⟩ := mem_biUnion.1 har
-      obtain ⟨a₁, ha₁, rfl⟩ := mem_image.1 ha₁_im
-      obtain ⟨b₀', hb₀', hb₂_im⟩ := mem_biUnion.1 hbc
-      obtain ⟨b₂, hb₂, rfl⟩ := mem_image.1 hb₂_im
-      have ha₀_sub : a₀ ⊆ X₀ := (mem_powersetCard.1 (mem_filter.1 ha₀).1).1
-      have ha₁_sub : a₁ ⊆ X₁ := (mem_powersetCard.1 ha₁).1
-      have hb₀'_sub : b₀' ⊆ X₀ := (mem_powersetCard.1 (mem_filter.1 hb₀').1).1
-      have hb₂_sub : b₂ ⊆ X₂ := (mem_powersetCard.1 hb₂).1
-      have ha_inter : (a₀ ∪ a₁) ∩ X₀ = a₀ := by
-        ext x
-        simp only [mem_inter, mem_union]
-        exact ⟨fun ⟨h1, h2⟩ => h1.resolve_right
-          (fun hx1 => Finset.disjoint_right.1 hd01 (ha₁_sub hx1) h2),
-          fun hx => ⟨Or.inl hx, ha₀_sub hx⟩⟩
-      have hb₀'_card : (X₀ \ b₀').card = x₀ := by
-        rw [card_sdiff_of_subset hb₀'_sub, hX₀c, (mem_powersetCard.1 (mem_filter.1 hb₀').1).2]
-        omega
-      have ha₀_card : a₀.card = x₀ := (mem_powersetCard.1 (mem_filter.1 ha₀).1).2
-      have hdisj_a₀_sdiff : Disjoint a₀ (X₀ \ b₀') :=
-        hdab.mono subset_union_left subset_union_left
-      have hsdiff_eq : X₀ \ a₀ = X₀ \ b₀' := by
-        refine (eq_of_subset_of_card_le (subset_sdiff.2 ⟨sdiff_subset, hdisj_a₀_sdiff.symm⟩)
-          ?_).symm
-        rw [card_sdiff_of_subset ha₀_sub, hX₀c, ha₀_card, hb₀'_card]
-        omega
-      rw [ha_inter]
-      refine ⟨⟨ha₀_card, union_subset_union ha₀_sub ha₁_sub, ?_,
-        union_subset_union sdiff_subset hb₂_sub⟩, (mem_filter.1 ha₀).2.symm⟩
-      rw [hsdiff_eq]
-      exact subset_union_left
-    · subst hsyn
-      let a₀ := a ∩ X₀
-      let a₁ := a \ X₀
-      have ha₀_mem : a₀ ∈ codeFib X₀ (synPad k X₀ a₀) :=
-        mem_filter.2 ⟨mem_powersetCard.2 ⟨inter_subset_right, hax₀⟩, rfl⟩
-      have ha₁_sub : a₁ ⊆ X₁ := fun x hx =>
-        (mem_union.1 (ha_sub (mem_sdiff.1 hx).1)).resolve_left (mem_sdiff.1 hx).2
-      have ha₁_card : a₁.card = m₁ := by
-        have h1 := card_sdiff_add_card_inter a X₀
-        change a₁.card + (a ∩ X₀).card = a.card at h1
-        rw [hax₀, ha_card] at h1
-        omega
-      have ha_mem : a ∈ (codeFib X₀ (synPad k X₀ a₀)).biUnion
-          (fun u => (X₁.powersetCard m₁).image (u ∪ ·)) := by
-        refine mem_biUnion.2 ⟨a₀, ha₀_mem, mem_image.2 ⟨a₁,
-          mem_powersetCard.2 ⟨ha₁_sub, ha₁_card⟩, ?_⟩⟩
-        exact union_comm a₀ a₁ ▸ sdiff_union_inter a X₀
-      have hb_inter : b ∩ X₀ = X₀ \ a₀ := by
-        refine eq_of_subset_of_card_le (fun x hx => ?_) ?_
-        · rw [mem_inter] at hx
-          exact mem_sdiff.2 ⟨hx.2, fun hxa₀ =>
-            Finset.disjoint_left.1 hdab (mem_inter.1 hxa₀).1 hx.1⟩
-        · exact card_le_card (subset_inter hbX₀ sdiff_subset)
-      let b₂ := b \ X₀
-      have hb₂_sub : b₂ ⊆ X₂ := fun x hx =>
-        (mem_union.1 (hb_sub (mem_sdiff.1 hx).1)).resolve_left (mem_sdiff.1 hx).2
-      have hb₂_card : b₂.card = m₂ := by
-        have h1 := card_sdiff_add_card_inter b X₀
-        have h2 : (X₀ \ a₀).card = x₀ := by
-          rw [card_sdiff_of_subset inter_subset_right, hX₀c, hax₀]
-          omega
-        change b₂.card + (b ∩ X₀).card = b.card at h1
-        rw [hb_inter, h2] at h1
-        omega
-      have hb_mem : b ∈ (codeFib X₀ (synPad k X₀ a₀)).biUnion
-          (fun v => (X₂.powersetCard m₂).image ((X₀ \ v) ∪ ·)) := by
-        refine mem_biUnion.2 ⟨a₀, ha₀_mem, mem_image.2 ⟨b₂,
-          mem_powersetCard.2 ⟨hb₂_sub, hb₂_card⟩, ?_⟩⟩
-        rw [← hb_inter, union_comm]
-        exact sdiff_union_inter b X₀
-      exact ⟨ha_mem, hb_mem⟩
-  have hhit_card : ∀ w ∈ disjointWeightPairs α p q,
-      (univ.filter fun s : S => w.1 ∈ row s ∧ w.2 ∈ col s).card =
-        (T.filter fun t => goodB t.1 t.2.1 t.2.2 w.1 w.2).card := by
-    rintro ⟨a, b⟩ hw
-    exact card_filter_prod_unique_syn (fun s : S => a ∈ row s ∧ b ∈ col s)
-      (fun t => goodB t.1 t.2.1 t.2.2 a b) (fun t => synPad k t.1 (a ∩ t.1))
-      fun t syn => hhit_iff t syn a b hw
-  have hconst : ∀ w₁ ∈ disjointWeightPairs α p q, ∀ w₂ ∈ disjointWeightPairs α p q,
-      (univ.filter fun s : S => w₁.1 ∈ row s ∧ w₁.2 ∈ col s).card =
-        (univ.filter fun s : S => w₂.1 ∈ row s ∧ w₂.2 ∈ col s).card := by
-    intro ⟨a₁, b₁⟩ hw₁ ⟨a₂, b₂⟩ hw₂
-    rw [hhit_card (a₁, b₁) hw₁, hhit_card (a₂, b₂) hw₂]
-    refine card_filter_eq_of_perm_invariant T
-      (fun σ t => (t.1.map σ.toEmbedding, t.2.1.map σ.toEmbedding, t.2.2.map σ.toEmbedding))
-      (fun σ t ht => ?_) (fun σ t => by simp [map_map]) (fun t a b => goodB t.1 t.2.1 t.2.2 a b)
-      (fun σ t a b => by
-        simp only [goodB, ← map_inter, ← map_union, ← map_sdiff, card_map, map_subset_map])
-      hw₁ hw₂
-    simpa only [T, mem_filter, mem_product, mem_powersetCard, subset_univ, true_and, card_map,
-      disjoint_map] using ht
-  let Cprod : ℕ := (2 * x₀).choose x₀ * (2 * m₁).choose m₁ * (2 * m₂).choose m₂
-  let M : ℕ := T.card * Cprod
-  have hCprod_pos : 0 < Cprod :=
-    Nat.mul_pos (Nat.mul_pos (Nat.choose_pos (by omega)) (Nat.choose_pos (by omega)))
-      (Nat.choose_pos (by omega))
-  have hM0 : 0 < M := Nat.mul_pos hTne.card_pos hCprod_pos
-  have hM : M ≤ ∑ s : S,
-      ((disjointWeightPairs α p q).filter fun w => w.1 ∈ row s ∧ w.2 ∈ col s).card := by
-    classical
-    let W := disjointWeightPairs α p q
-    refine mul_le_sum_card_filter_of_card_filter_eq W T
-      (fun s w => w.1 ∈ row s ∧ w.2 ∈ col s) (fun t w => goodB t.1 t.2.1 t.2.2 w.1 w.2)
-      hhit_card ?_
+      have h1 : x ∈ a → x ∈ X₀ ∪ X₁ := fun h => ha.1 h
+      have h2 : x ∈ b → x ∈ X₀ ∪ X₂ := fun h => hb.1 h
+      have h3 : x ∈ X₁ → x ∉ X₂ := fun h => Finset.disjoint_left.1 hd12 h
+      simp only [mem_inter, mem_sdiff, mem_union] at h1 h2 ⊢
+      tauto
+    rw [hab]
+    exact card_inter_sdiff_ne_one_of_synPad_eq (by rw [hX₀c]) ha.2.1.1 hb.2.1.1
+      (ha.2.1.2.trans hb.2.1.2.symm) (ha.2.2.trans hb.2.2.symm)
+  let good (t : Finset α × Finset α × Finset α) (a b : Finset α) : Prop :=
+    a ⊆ t.1 ∪ t.2.1 ∧ b ⊆ t.1 ∪ t.2.2 ∧ (a ∩ t.1).card = x₀ ∧ t.1 \ b = a ∩ t.1
+  have hhit : ∀ (t : T) (y : BitString k) (a b : Finset α), (a, b) ∈ disjointWeightPairs α p q →
+      (a ∈ row (t, y) ∧ b ∈ col (t, y) ↔ good t a b ∧ y = synPad k t.val.1 (a ∩ t.val.1)) := by
+    rintro ⟨⟨X₀, X₁, X₂⟩, ht⟩ y a b hab
+    have hdab := (mem_disjointWeightPairs.1 hab).2.2
+    simp only [row, col, codeFib, good, mem_filter, mem_univ, true_and, mem_powersetCard,
+      inter_subset_right, sdiff_subset]
+    constructor
+    · rintro ⟨⟨ha, hc, rfl⟩, hb, hc', hy⟩
+      have h : a ∩ X₀ = X₀ \ b := eq_of_subset_of_card_le
+        (subset_sdiff.2 ⟨inter_subset_right, hdab.mono_left inter_subset_left⟩)
+        (hc'.trans hc.symm).le
+      exact ⟨⟨ha, hb, hc, h.symm⟩, rfl⟩
+    · rintro ⟨⟨ha, hb, hc, h⟩, rfl⟩
+      exact ⟨⟨ha, hc, rfl⟩, hb, by rw [h, hc], by rw [h]⟩
+  let C : ℕ := (2 * x₀).choose x₀ * (2 * m₁).choose m₁ * (2 * m₂).choose m₂
+  have hper : ∀ t ∈ T, C ≤ ((disjointWeightPairs α p q).filter fun w => good t w.1 w.2).card := by
     rintro ⟨X₀, X₁, X₂⟩ ht
-    obtain ⟨hp_mem, hd01, hd02, hd12⟩ := mem_filter.1 ht
-    obtain ⟨h0, h12⟩ := mem_product.1 hp_mem
-    obtain ⟨h1, h2⟩ := mem_product.1 h12
-    have hX₀c : X₀.card = 2 * x₀ := (mem_powersetCard.1 h0).2
-    have hX₁c : X₁.card = 2 * m₁ := (mem_powersetCard.1 h1).2
-    have hX₂c : X₂.card = 2 * m₂ := (mem_powersetCard.1 h2).2
-    let src := X₀.powersetCard x₀ ×ˢ (X₁.powersetCard m₁ ×ˢ X₂.powersetCard m₂)
-    have hsrc_card : src.card = Cprod := by
+    obtain ⟨hX₀c, hX₁c, hX₂c, hd01, hd02, hd12⟩ := mem_T.1 ht
+    have hsrc : (X₀.powersetCard x₀ ×ˢ X₁.powersetCard m₁ ×ˢ X₂.powersetCard m₂).card = C := by
       rw [card_product, card_product, card_powersetCard, card_powersetCard, card_powersetCard,
-        hX₀c, hX₁c, hX₂c]
-      dsimp only [Cprod]
-      ring
-    rw [← hsrc_card]
+        hX₀c, hX₁c, hX₂c, ← mul_assoc]
+    rw [← hsrc]
+    -- `(a₀, a₁, b₂) ↦ (a₀ ∪ a₁, (X₀ \ a₀) ∪ b₂)`, inverted by intersecting with the blocks
     refine card_le_card_of_injOn (fun u => (u.1 ∪ u.2.1, (X₀ \ u.1) ∪ u.2.2))
-      (fun ⟨a₀, a₁, b₂⟩ hu => ?_) (fun ⟨a₀, a₁, b₂⟩ hu ⟨a₀', a₁', b₂'⟩ hu' heq => ?_)
-    · rw [mem_coe, mem_product] at hu
-      obtain ⟨ha₀, ha₁b₂⟩ := hu
-      obtain ⟨ha₁, hb₂⟩ := mem_product.1 ha₁b₂
-      have ha₀s : a₀ ⊆ X₀ := (mem_powersetCard.1 ha₀).1
-      have ha₁s : a₁ ⊆ X₁ := (mem_powersetCard.1 ha₁).1
-      have hb₂s : b₂ ⊆ X₂ := (mem_powersetCard.1 hb₂).1
-      have hd_a : Disjoint a₀ a₁ := hd01.mono ha₀s ha₁s
-      have hd_b : Disjoint (X₀ \ a₀) b₂ := hd02.mono sdiff_subset hb₂s
-      have ha_c : (a₀ ∪ a₁).card = p := by
-        rw [card_union_of_disjoint hd_a, (mem_powersetCard.1 ha₀).2, (mem_powersetCard.1 ha₁).2]
+      (fun ⟨a₀, a₁, b₂⟩ hu => ?_) (Set.LeftInvOn.injOn
+        (f₁' := fun w => (w.1 ∩ X₀, w.1 ∩ X₁, w.2 ∩ X₂)) fun ⟨a₀, a₁, b₂⟩ hu => ?_) <;>
+      simp only [coe_product, Set.mem_prod, mem_coe, mem_powersetCard] at hu <;>
+      obtain ⟨⟨ha₀, ha₀c⟩, ⟨ha₁, ha₁c⟩, hb₂, hb₂c⟩ := hu
+    · have ha : (a₀ ∪ a₁) ∩ X₀ = a₀ :=
+        union_inter_eq_left_of_disjoint ha₀ (hd01.mono_right ha₁).symm
+      have hb : X₀ \ (X₀ \ a₀ ∪ b₂) = a₀ := by
+        rw [sdiff_union_distrib, sdiff_sdiff_right_self, inter_eq_right.2 ha₀,
+          sdiff_eq_self_of_disjoint (hd02.mono_right hb₂), inter_eq_left.2 ha₀]
+      simp only [mem_coe, mem_filter, mem_disjointWeightPairs, good, ha, hb, ha₀c]
+      refine ⟨⟨?_, ?_, ?_⟩, union_subset_union ha₀ ha₁, union_subset_union sdiff_subset hb₂,
+        trivial, trivial⟩
+      · rw [card_union_of_disjoint (hd01.mono ha₀ ha₁), ha₀c, ha₁c]
         omega
-      have hb_c : ((X₀ \ a₀) ∪ b₂).card = q := by
-        rw [card_union_of_disjoint hd_b, card_sdiff_of_subset ha₀s, hX₀c,
-          (mem_powersetCard.1 ha₀).2, (mem_powersetCard.1 hb₂).2]
+      · rw [card_union_of_disjoint (hd02.mono sdiff_subset hb₂), card_sdiff_of_subset ha₀, hX₀c,
+          ha₀c, hb₂c]
         omega
-      have hd_ab : Disjoint (a₀ ∪ a₁) ((X₀ \ a₀) ∪ b₂) :=
-        disjoint_union_left.2
-          ⟨disjoint_union_right.2 ⟨disjoint_sdiff_self_right, hd02.mono ha₀s hb₂s⟩,
-           disjoint_union_right.2 ⟨(hd01.mono sdiff_subset ha₁s).symm, hd12.mono ha₁s hb₂s⟩⟩
-      have hw_mem : (a₀ ∪ a₁, (X₀ \ a₀) ∪ b₂) ∈ W :=
-        mem_disjointWeightPairs.2 ⟨ha_c, hb_c, hd_ab⟩
-      have hg : goodB X₀ X₁ X₂ (a₀ ∪ a₁) ((X₀ \ a₀) ∪ b₂) := by
-        have hex :=
-          (hhit_iff ⟨(X₀, X₁, X₂), ht⟩ (synPad k X₀ a₀) (a₀ ∪ a₁) ((X₀ \ a₀) ∪ b₂) hw_mem).1
-        refine (hex ⟨?_, ?_⟩).1
-        · exact mem_biUnion.2 ⟨a₀, mem_filter.2 ⟨ha₀, rfl⟩,
-            mem_image.2 ⟨a₁, ha₁, rfl⟩⟩
-        · exact mem_biUnion.2 ⟨a₀, mem_filter.2 ⟨ha₀, rfl⟩,
-            mem_image.2 ⟨b₂, hb₂, rfl⟩⟩
-      exact mem_coe.2 (mem_filter.2 ⟨hw_mem, hg⟩)
-    · rw [mem_coe, mem_product] at hu hu'
-      have ha₀s := (mem_powersetCard.1 hu.1).1
-      have ha₁s := (mem_powersetCard.1 (mem_product.1 hu.2).1).1
-      have hb₂s := (mem_powersetCard.1 (mem_product.1 hu.2).2).1
-      have ha₀'s := (mem_powersetCard.1 hu'.1).1
-      have ha₁'s := (mem_powersetCard.1 (mem_product.1 hu'.2).1).1
-      have hb₂'s := (mem_powersetCard.1 (mem_product.1 hu'.2).2).1
-      obtain ⟨heq1, heq2⟩ := Prod.mk.inj heq
-      have hinter0 : ∀ u₀ u₁, u₀ ⊆ X₀ → u₁ ⊆ X₁ → (u₀ ∪ u₁) ∩ X₀ = u₀ := by
-        intro u₀ u₁ hu₀ hu₁
-        ext x
-        simp only [mem_inter, mem_union]
-        exact ⟨fun ⟨h1, h2⟩ => h1.resolve_right
-          (fun hx1 => Finset.disjoint_right.1 hd01 (hu₁ hx1) h2),
-          fun hx => ⟨Or.inl hx, hu₀ hx⟩⟩
-      have hinter1 : ∀ u₀ u₁, u₀ ⊆ X₀ → u₁ ⊆ X₁ → (u₀ ∪ u₁) ∩ X₁ = u₁ := by
-        intro u₀ u₁ hu₀ hu₁
-        ext x
-        simp only [mem_inter, mem_union]
-        exact ⟨fun ⟨h1, h2⟩ => h1.resolve_left
-          (fun hx0 => Finset.disjoint_left.1 hd01 (hu₀ hx0) h2),
-          fun hx => ⟨Or.inr hx, hu₁ hx⟩⟩
-      have hinter2 : ∀ v₀ v₂, v₀ ⊆ X₀ → v₂ ⊆ X₂ → (v₀ ∪ v₂) ∩ X₂ = v₂ := by
-        intro v₀ v₂ hv₀ hv₂
-        ext x
-        simp only [mem_inter, mem_union]
-        exact ⟨fun ⟨h1, h2⟩ => h1.resolve_left
-          (fun hx0 => Finset.disjoint_left.1 hd02 (hv₀ hx0) h2),
-          fun hx => ⟨Or.inr hx, hv₂ hx⟩⟩
-      have ha₀_eq : a₀ = a₀' := by
-        have := congrArg (· ∩ X₀) heq1
-        rwa [hinter0 a₀ a₁ ha₀s ha₁s, hinter0 a₀' a₁' ha₀'s ha₁'s] at this
-      have ha₁_eq : a₁ = a₁' := by
-        have := congrArg (· ∩ X₁) heq1
-        rwa [hinter1 a₀ a₁ ha₀s ha₁s, hinter1 a₀' a₁' ha₀'s ha₁'s] at this
-      have hb₂_eq : b₂ = b₂' := by
-        have := congrArg (· ∩ X₂) heq2
-        rwa [hinter2 _ b₂ sdiff_subset hb₂s, hinter2 _ b₂' sdiff_subset hb₂'s] at this
-      exact Prod.ext ha₀_eq (Prod.ext ha₁_eq hb₂_eq)
-  obtain ⟨r, hcov, hr_le⟩ :=
-    exists_coverNumber_weightSlice_le_of_const_hit (by omega) row col hmono hconst hM0 hM
+      · exact disjoint_union_left.2
+          ⟨disjoint_union_right.2 ⟨disjoint_sdiff_self_right, hd02.mono ha₀ hb₂⟩,
+           disjoint_union_right.2 ⟨(hd01.mono sdiff_subset ha₁).symm, hd12.mono ha₁ hb₂⟩⟩
+    · dsimp only
+      rw [union_inter_eq_left_of_disjoint ha₀ (hd01.mono_right ha₁).symm, union_comm,
+        union_inter_eq_left_of_disjoint ha₁ (hd01.mono_left ha₀), union_comm,
+        union_inter_eq_left_of_disjoint hb₂ (hd02.mono_left sdiff_subset)]
+  have hC : 0 < C := Nat.mul_pos (Nat.mul_pos (Nat.choose_pos (by omega))
+    (Nat.choose_pos (by omega))) (Nat.choose_pos (by omega))
+  obtain ⟨r, hcov, hr_le⟩ := exists_coverNumber_weightSlice_le_of_perm_invariant (by omega) T hTne
+    (fun σ t => (t.1.map σ.toEmbedding, t.2.1.map σ.toEmbedding, t.2.2.map σ.toEmbedding))
+    (fun σ t ht => by
+      simpa only [T, mem_filter, mem_product, mem_powersetCard, subset_univ, true_and, card_map,
+        disjoint_map] using ht)
+    (fun σ t => by simp [map_map]) good
+    (fun σ t a b => by
+      simp only [good, ← map_inter, ← map_union, ← map_sdiff, card_map, map_subset_map, map_inj])
+    row col hmono (fun t a _ => synPad k t.1 (a ∩ t.1)) hhit hC hper
   refine ⟨r, hcov, hr_le.trans ?_⟩
-  have htwo_pow : 2 ^ n ≤ 2 * (n + 1) ^ 3 * Cprod := by
-    have hc0 := Nat.four_pow_le_two_mul_add_one_mul_centralBinom x₀
-    have hc1 := Nat.four_pow_le_two_mul_add_one_mul_centralBinom m₁
-    have hc2 := Nat.four_pow_le_two_mul_add_one_mul_centralBinom m₂
-    rw [Nat.centralBinom_eq_two_mul_choose] at hc0 hc1 hc2
-    have hmul : 4 ^ (x₀ + m₁ + m₂) ≤
-        ((2 * x₀ + 1) * (2 * m₁ + 1) * (2 * m₂ + 1)) * Cprod := by
-      calc 4 ^ (x₀ + m₁ + m₂)
-          = 4 ^ x₀ * 4 ^ m₁ * 4 ^ m₂ := by rw [pow_add, pow_add]
-        _ ≤ ((2 * x₀ + 1) * (2 * x₀).choose x₀) *
-              ((2 * m₁ + 1) * (2 * m₁).choose m₁) *
-              ((2 * m₂ + 1) * (2 * m₂).choose m₂) :=
-              Nat.mul_le_mul (Nat.mul_le_mul hc0 hc1) hc2
-        _ = ((2 * x₀ + 1) * (2 * m₁ + 1) * (2 * m₂ + 1)) * Cprod := by ring
-    have h4half : 2 ^ n ≤ 2 * 4 ^ (n / 2) := by
-      have : n ≤ 1 + 2 * (n / 2) := by omega
-      calc 2 ^ n ≤ 2 ^ (1 + 2 * (n / 2)) := Nat.pow_le_pow_right (by norm_num) this
-        _ = 2 * 4 ^ (n / 2) := by rw [pow_add, pow_one, pow_mul]; norm_num
-    have hfactors : (2 * x₀ + 1) * (2 * m₁ + 1) * (2 * m₂ + 1) ≤ (n + 1) ^ 3 := by
-      calc (2 * x₀ + 1) * (2 * m₁ + 1) * (2 * m₂ + 1)
-          ≤ (n + 1) * (n + 1) * (n + 1) :=
-              Nat.mul_le_mul (Nat.mul_le_mul (by omega) (by omega)) (by omega)
-        _ = (n + 1) ^ 3 := by ring
-    rw [hsum_half] at hmul
-    calc 2 ^ n ≤ 2 * 4 ^ (n / 2) := h4half
-      _ ≤ 2 * (((2 * x₀ + 1) * (2 * m₁ + 1) * (2 * m₂ + 1)) * Cprod) :=
-            Nat.mul_le_mul_left 2 hmul
-      _ ≤ 2 * ((n + 1) ^ 3 * Cprod) :=
-            Nat.mul_le_mul_left 2 (Nat.mul_le_mul_right Cprod hfactors)
-      _ = 2 * (n + 1) ^ 3 * Cprod := by ring
-  have hk_le : 2 ^ k ≤ 2 * (n + 1) := by
-    have hk0 : 2 ^ k ≤ 2 * (2 * x₀) := Code.two_pow_clog_succ_le_two_mul (by omega : 1 ≤ 2 * x₀)
-    omega
-  have hS_card : Fintype.card S = T.card * 2 ^ k := by
-    rw [Fintype.card_prod, Fintype.card_coe, BitString.card]
+  -- `2 ^ n ≤ 2 * 4 ^ (x₀ + m₁ + m₂)`, and each `4 ^ m ≤ (2 m + 1) C(2 m, m)`.
+  have hc : ∀ m, 4 ^ m ≤ (2 * m + 1) * (2 * m).choose m := fun m => by
+    simpa only [Nat.centralBinom_eq_two_mul_choose] using
+      Nat.four_pow_le_two_mul_add_one_mul_centralBinom m
+  have htwo_pow : 2 ^ n ≤ 2 * (n + 1) ^ 3 * C :=
+    calc 2 ^ n ≤ 2 ^ (1 + 2 * (x₀ + m₁ + m₂)) := Nat.pow_le_pow_right (by norm_num) (by omega)
+      _ = 2 * (4 ^ x₀ * 4 ^ m₁ * 4 ^ m₂) := by rw [pow_add, pow_mul]; ring
+      _ ≤ 2 * ((2 * x₀ + 1) * (2 * x₀).choose x₀ * ((2 * m₁ + 1) * (2 * m₁).choose m₁) *
+            ((2 * m₂ + 1) * (2 * m₂).choose m₂)) := by gcongr <;> exact hc _
+      _ ≤ 2 * ((n + 1) * (2 * x₀).choose x₀ * ((n + 1) * (2 * m₁).choose m₁) *
+            ((n + 1) * (2 * m₂).choose m₂)) := by gcongr <;> omega
+      _ = 2 * (n + 1) ^ 3 * C := by simp only [C]; ring
+  have hk_le : 2 ^ k ≤ 2 * (n + 1) :=
+    (Code.two_pow_clog_succ_le_two_mul (by omega : 1 ≤ 2 * x₀)).trans (by omega)
   have hW3 : (disjointWeightPairs α p q).card ≤ 3 ^ n := by
-    have hsub := card_le_card (disjointWeightPairs_subset_disjointPairs (α := α) p q)
-    rwa [card_disjointPairs, card_univ] at hsub
-  have hnat_bound :
-      2 * (n + 1) * (disjointWeightPairs α p q).card * Fintype.card S * 2 ^ n ≤
-        8 * (n + 1) ^ 5 * 3 ^ n * M := by
-    rw [hS_card]
-    calc 2 * (n + 1) * (disjointWeightPairs α p q).card * (T.card * 2 ^ k) * 2 ^ n
-        ≤ 2 * (n + 1) * 3 ^ n * (T.card * (2 * (n + 1))) * (2 * (n + 1) ^ 3 * Cprod) :=
-            Nat.mul_le_mul
-              (Nat.mul_le_mul
-                (Nat.mul_le_mul_left _ hW3)
-                (Nat.mul_le_mul_left _ hk_le))
-              htwo_pow
-      _ = 8 * (n + 1) ^ 5 * 3 ^ n * M := by simp only [M]; ring
-  have hreal_bound := (Nat.cast_le (α := ℝ)).2 hnat_bound
-  push_cast at hreal_bound
-  have hM0_real : (0 : ℝ) < M := by exact_mod_cast hM0
-  have h2n_pos : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
-  rw [div_pow, div_le_iff₀ hM0_real]
-  calc 2 * (n + 1 : ℝ) * (disjointWeightPairs α p q).card * Fintype.card S
-      = (2 * (n + 1 : ℝ) * (disjointWeightPairs α p q).card * Fintype.card S * (2 : ℝ) ^ n) /
-          (2 : ℝ) ^ n := by field_simp
-    _ ≤ (8 * (n + 1 : ℝ) ^ 5 * (3 : ℝ) ^ n * M) / (2 : ℝ) ^ n :=
-          div_le_div_of_nonneg_right hreal_bound h2n_pos.le
-    _ = 8 * (n + 1 : ℝ) ^ 5 * ((3 : ℝ) ^ n / (2 : ℝ) ^ n) * M := by ring
+    simpa only [card_disjointPairs, card_univ] using
+      card_le_card (disjointWeightPairs_subset_disjointPairs (α := α) p q)
+  have hnat : 2 * (n + 1) * (disjointWeightPairs α p q).card * 2 ^ k * 2 ^ n ≤
+      8 * (n + 1) ^ 5 * 3 ^ n * C :=
+    calc _ ≤ 2 * (n + 1) * 3 ^ n * (2 * (n + 1)) * (2 * (n + 1) ^ 3 * C) := by gcongr
+      _ = 8 * (n + 1) ^ 5 * 3 ^ n * C := by ring
+  rw [BitString.card, div_le_iff₀ (by exact_mod_cast hC), div_pow, mul_div_assoc',
+    div_mul_eq_mul_div, le_div_iff₀ (by positivity)]
+  exact_mod_cast hnat
 
 /-! #### Case IV of [Sergeev2026UniqueDisjointness]: `n < 2 * p` and `p < n` -/
 
@@ -1188,160 +1006,66 @@ private theorem exists_coverNumber_weightSlice_case4 {α : Type*} [Fintype α] [
   set m₂ : ℕ := n - m₁
   have hpm₂ : p - z₀ ≤ m₂ := by omega
   set k : ℕ := Nat.clog 2 (m₁ + 1)
-  let Xdom := (univ : Finset α).powersetCard m₁
-  let _ : Nonempty Xdom :=
-    (powersetCard_nonempty.2 (by rw [card_univ]; exact hm₁n)).coe_sort
-  let S := Xdom × BitString k
-  let col (s : S) : Finset (Finset α) :=
+  -- Rectangle `(X, y)`: columns are the `q`-subsets of `X` in the syndrome class `y`, rows the
+  -- sets whose complement in `X` is such a column.
+  let D := (univ : Finset α).powersetCard m₁
+  let col (s : D × BitString k) : Finset (Finset α) :=
     (s.1.val.powersetCard q).filter fun b => synPad k s.1.val b = s.2
-  let row (s : S) : Finset (Finset α) :=
-    (col s).biUnion fun b' => ((univ \ s.1.val).powersetCard (p - z₀)).image ((s.1.val \ b') ∪ ·)
-  have hmono : ∀ s : S, ∀ a ∈ row s, ∀ b ∈ col s, (a ∩ b).card ≠ 1 := by
-    rintro ⟨X, syn⟩ a ha b hb
+  let row (s : D × BitString k) : Finset (Finset α) := univ.filter fun a => s.1.val \ a ∈ col s
+  have hmono : ∀ s, ∀ a ∈ row s, ∀ b ∈ col s, (a ∩ b).card ≠ 1 := by
+    rintro ⟨X, y⟩ a ha b hb
     have hXc : X.val.card = m₁ := (mem_powersetCard.1 X.property).2
-    obtain ⟨b', hb', ha₁_im⟩ := mem_biUnion.1 ha
-    obtain ⟨a₁, ha₁, rfl⟩ := mem_image.1 ha₁_im
-    have hb_f := mem_filter.1 hb
-    have hb'_f := mem_filter.1 hb'
-    have hb_sub : b ⊆ X.val := (mem_powersetCard.1 hb_f.1).1
-    have hb'_sub : b' ⊆ X.val := (mem_powersetCard.1 hb'_f.1).1
-    have ha₁_sub : a₁ ⊆ univ \ X.val := (mem_powersetCard.1 ha₁).1
-    have hinter : ((X.val \ b') ∪ a₁) ∩ b = b ∩ (X.val \ b') := by
-      ext x
-      simp only [mem_inter, mem_union, mem_sdiff]
-      refine ⟨fun ⟨hx1, hxb⟩ => ⟨hxb, ?_⟩, fun ⟨hxb, hxXb'⟩ => ⟨Or.inl hxXb', hxb⟩⟩
-      exact hx1.resolve_right fun hxa₁ => (mem_sdiff.1 (ha₁_sub hxa₁)).2 (hb_sub hxb)
-    rw [hinter]
-    exact card_inter_sdiff_ne_one_of_synPad_eq (by rw [hXc]) hb_sub hb'_sub
-      ((mem_powersetCard.1 hb_f.1).2.trans (mem_powersetCard.1 hb'_f.1).2.symm)
-      (hb_f.2.trans hb'_f.2.symm)
-  let goodC (X a b : Finset α) : Prop := b ⊆ X ∧ X \ b ⊆ a
-  have hhit_iff : ∀ (X : Xdom) (syn : BitString k) (a b : Finset α),
-      (a, b) ∈ disjointWeightPairs α p q →
-      ((a ∈ row (X, syn) ∧ b ∈ col (X, syn)) ↔ goodC X.val a b ∧ syn = synPad k X.val b) := by
-    intro X syn a b hab
-    have hXc : X.val.card = m₁ := (mem_powersetCard.1 X.property).2
-    obtain ⟨ha_card, hb_card, hdab⟩ := mem_disjointWeightPairs.1 hab
-    refine ⟨fun ⟨har, hbc⟩ => ?_, fun ⟨⟨hbX, hXba⟩, hsyn⟩ => ?_⟩
-    · obtain ⟨b', hb', ha₁_im⟩ := mem_biUnion.1 har
-      obtain ⟨a₁, _, rfl⟩ := mem_image.1 ha₁_im
-      have hb_f := mem_filter.1 hbc
-      have hb'_f := mem_filter.1 hb'
-      have hb_sub : b ⊆ X.val := (mem_powersetCard.1 hb_f.1).1
-      have hdisj_b : Disjoint (X.val \ b') b := hdab.mono_left subset_union_left
-      have hbb' : b ⊆ b' := fun x hxb => by
-        by_contra hxnb'
-        exact Finset.disjoint_left.1 hdisj_b (mem_sdiff.2 ⟨hb_sub hxb, hxnb'⟩) hxb
-      have hb_eq : b = b' :=
-        eq_of_subset_of_card_le hbb'
-          (by rw [(mem_powersetCard.1 hb'_f.1).2, (mem_powersetCard.1 hb_f.1).2])
-      subst hb_eq
-      exact ⟨⟨hb_sub, subset_union_left⟩, hb_f.2.symm⟩
-    · subst hsyn
-      have hb_col : b ∈ col (X, synPad k X.val b) :=
-        mem_filter.2 ⟨mem_powersetCard.2 ⟨hbX, hb_card⟩, rfl⟩
-      let a₁ := a \ X.val
-      have ha_inter : a ∩ X.val = X.val \ b := by
-        refine (eq_of_subset_of_card_le (subset_inter hXba sdiff_subset) ?_).symm
-        refine card_le_card fun x hx => ?_
-        rw [mem_inter] at hx
-        exact mem_sdiff.2 ⟨hx.2, Finset.disjoint_left.1 hdab hx.1⟩
-      have ha₁_card : a₁.card = p - z₀ := by
-        have h1 := card_sdiff_add_card_inter a X.val
-        have h2 : (X.val \ b).card = z₀ := by
-          rw [card_sdiff_of_subset hbX, hXc, hb_card]
-          omega
-        change a₁.card + (a ∩ X.val).card = a.card at h1
-        rw [ha_inter, h2] at h1
-        omega
-      have ha₁_mem : a₁ ∈ (univ \ X.val).powersetCard (p - z₀) :=
-        mem_powersetCard.2 ⟨subset_sdiff.2 ⟨subset_univ _, disjoint_sdiff_self_left⟩, ha₁_card⟩
-      have ha_row : a ∈ row (X, synPad k X.val b) := by
-        refine mem_biUnion.2 ⟨b, hb_col, mem_image.2 ⟨a₁, ha₁_mem, ?_⟩⟩
-        rw [← ha_inter, union_comm]
-        exact sdiff_union_inter a X.val
-      exact ⟨ha_row, hb_col⟩
-  have hhit_card : ∀ w ∈ disjointWeightPairs α p q,
-      (univ.filter fun s : S => w.1 ∈ row s ∧ w.2 ∈ col s).card =
-        (Xdom.filter fun X => goodC X w.1 w.2).card := by
-    rintro ⟨a, b⟩ hw
-    exact card_filter_prod_unique_syn (fun s : S => a ∈ row s ∧ b ∈ col s)
-      (fun X => goodC X a b) (fun X => synPad k X b) fun X syn => hhit_iff X syn a b hw
-  have hconst : ∀ w₁ ∈ disjointWeightPairs α p q, ∀ w₂ ∈ disjointWeightPairs α p q,
-      (univ.filter fun s : S => w₁.1 ∈ row s ∧ w₁.2 ∈ col s).card =
-        (univ.filter fun s : S => w₂.1 ∈ row s ∧ w₂.2 ∈ col s).card := by
-    intro ⟨a₁, b₁⟩ hw₁ ⟨a₂, b₂⟩ hw₂
-    rw [hhit_card (a₁, b₁) hw₁, hhit_card (a₂, b₂) hw₂]
-    refine card_filter_eq_of_perm_invariant Xdom (fun σ X => X.map σ.toEmbedding)
-      (fun σ X hX =>
-        mem_powersetCard.2 ⟨subset_univ _, by rw [card_map, (mem_powersetCard.1 hX).2]⟩)
-      (fun σ X => by simp [map_map]) goodC (fun σ X a b => ?_) hw₁ hw₂
-    simp only [goodC, ← map_sdiff, map_subset_map]
-  let Cprod : ℕ := m₁.choose z₀ * m₂.choose (p - z₀)
-  let M : ℕ := n.choose m₁ * Cprod
-  have hCprod_pos : 0 < Cprod :=
-    Nat.mul_pos (Nat.choose_pos (by omega)) (Nat.choose_pos hpm₂)
-  have hM0 : 0 < M := Nat.mul_pos (Nat.choose_pos hm₁n) hCprod_pos
-  have hM : M ≤ ∑ s : S,
-      ((disjointWeightPairs α p q).filter fun w => w.1 ∈ row s ∧ w.2 ∈ col s).card := by
-    classical
-    let W := disjointWeightPairs α p q
-    have hXdom_c : Xdom.card = n.choose m₁ := by
-      simp only [Xdom, card_powersetCard, card_univ]
-      rfl
-    rw [show M = Xdom.card * Cprod by simp only [M, hXdom_c]]
-    refine mul_le_sum_card_filter_of_card_filter_eq W Xdom
-      (fun s w => w.1 ∈ row s ∧ w.2 ∈ col s) (fun X w => goodC X w.1 w.2)
-      hhit_card fun X hX => ?_
+    simp only [row, col, mem_filter, mem_univ, true_and, mem_powersetCard] at ha hb
+    have h := card_inter_sdiff_ne_one_of_synPad_eq (by rw [hXc]) hb.1.1 ha.1.1
+      (hb.1.2.trans ha.1.2.symm) (hb.2.trans ha.2.symm)
+    rwa [sdiff_sdiff_right_self, ← inter_assoc, inter_eq_left.2 hb.1.1,
+      inter_comm] at h
+  have hhit : ∀ (X : D) (y : BitString k) (a b : Finset α), (a, b) ∈ disjointWeightPairs α p q →
+      (a ∈ row (X, y) ∧ b ∈ col (X, y) ↔ X.val \ a = b ∧ y = synPad k X.val b) := by
+    intro X y a b hab
+    obtain ⟨-, hb, hdab⟩ := mem_disjointWeightPairs.1 hab
+    simp only [row, col, mem_filter, mem_univ, true_and, mem_powersetCard, sdiff_subset]
+    constructor
+    · rintro ⟨⟨hc, -⟩, ⟨hbX, -⟩, hy⟩
+      exact ⟨(eq_of_subset_of_card_le (subset_sdiff.2 ⟨hbX, hdab.symm⟩) (hc.trans hb.symm).le).symm,
+        hy.symm⟩
+    · rintro ⟨rfl, rfl⟩
+      exact ⟨⟨hb, rfl⟩, ⟨sdiff_subset, hb⟩, rfl⟩
+  let C : ℕ := m₁.choose z₀ * m₂.choose (p - z₀)
+  have hC : 0 < C := Nat.mul_pos (Nat.choose_pos (by omega)) (Nat.choose_pos hpm₂)
+  have hper : ∀ X ∈ D, C ≤ ((disjointWeightPairs α p q).filter fun w => X \ w.1 = w.2).card := by
+    intro X hX
     have hXc : X.card = m₁ := (mem_powersetCard.1 hX).2
-    have hX₂c : (univ \ X).card = m₂ := by
-      rw [card_sdiff_of_subset (subset_univ _), card_univ, hXc]
-    let src := X.powersetCard q ×ˢ (univ \ X).powersetCard (p - z₀)
-    have hsrc_card : src.card = Cprod := by
-      rw [card_product, card_powersetCard, card_powersetCard, hXc, hX₂c]
-      have hsymm : m₁.choose q = m₁.choose z₀ := by
-        have : m₁ - z₀ = q := by omega
-        rw [← this, Nat.choose_symm (by omega)]
-      rw [hsymm]
-    rw [← hsrc_card]
-    refine card_le_card_of_injOn (fun ba => ((X \ ba.1) ∪ ba.2, ba.1))
-      (fun ⟨b, a₁⟩ hba => ?_) (fun ⟨b, a₁⟩ hba ⟨b', a₁'⟩ hba' heq => ?_)
-    · obtain ⟨hb, ha₁⟩ := mem_product.1 (mem_coe.1 hba)
-      have hbs := (mem_powersetCard.1 hb).1
-      have ha₁s := (mem_powersetCard.1 ha₁).1
-      have hd_a : Disjoint (X \ b) a₁ :=
-        disjoint_sdiff_self_right.mono sdiff_subset ha₁s
-      have ha_c : ((X \ b) ∪ a₁).card = p := by
-        rw [card_union_of_disjoint hd_a, card_sdiff_of_subset hbs, hXc,
-          (mem_powersetCard.1 hb).2, (mem_powersetCard.1 ha₁).2]
+    have hsrc : (X.powersetCard q ×ˢ (univ \ X).powersetCard (p - z₀)).card = C := by
+      rw [card_product, card_powersetCard, card_powersetCard, card_univ_sdiff, hXc,
+        Nat.choose_symm_of_eq_add (rfl : m₁ = q + z₀)]
+    rw [← hsrc]
+    -- `(b, a₁) ↦ ((X \ b) ∪ a₁, b)`, inverted by `(a, b) ↦ (b, a \ X)`
+    refine card_le_card_of_injOn (fun u => ((X \ u.1) ∪ u.2, u.1)) (fun ⟨b, a₁⟩ hu => ?_)
+      (Set.LeftInvOn.injOn (f₁' := fun w => (w.2, w.1 \ X)) fun ⟨b, a₁⟩ hu => ?_) <;>
+      simp only [coe_product, Set.mem_prod, mem_coe, mem_powersetCard, subset_sdiff, subset_univ,
+        true_and] at hu <;>
+      obtain ⟨⟨hbX, hbc⟩, ha₁X, ha₁c⟩ := hu
+    · refine mem_filter.2 ⟨mem_disjointWeightPairs.2 ⟨?_, hbc, ?_⟩, ?_⟩
+      · rw [card_union_of_disjoint (ha₁X.symm.mono_left sdiff_subset), card_sdiff_of_subset hbX,
+          hXc, hbc, ha₁c]
         omega
-      have hd_ab : Disjoint ((X \ b) ∪ a₁) b :=
-        disjoint_union_left.2
-          ⟨disjoint_sdiff_self_left, disjoint_sdiff_self_left.mono ha₁s hbs⟩
-      exact mem_coe.2 (mem_filter.2
-        ⟨mem_disjointWeightPairs.2 ⟨ha_c, (mem_powersetCard.1 hb).2, hd_ab⟩,
-         hbs, subset_union_left⟩)
-    · obtain ⟨heq1, rfl⟩ := Prod.mk.inj heq
-      have ha₁s := (mem_powersetCard.1 (mem_product.1 (mem_coe.1 hba)).2).1
-      have ha₁'s := (mem_powersetCard.1 (mem_product.1 (mem_coe.1 hba')).2).1
-      have hsdiffX : ∀ u, u ⊆ univ \ X → ((X \ b) ∪ u) \ X = u := by
-        intro u hu
-        ext x
-        simp only [mem_sdiff, mem_union]
-        exact ⟨fun ⟨h1, h2⟩ => h1.resolve_left (fun hx => h2 hx.1),
-          fun hxu => ⟨Or.inr hxu, (mem_sdiff.1 (hu hxu)).2⟩⟩
-      have ha₁_eq : a₁ = a₁' := by
-        have := congrArg (· \ X) heq1
-        rwa [hsdiffX a₁ ha₁s, hsdiffX a₁' ha₁'s] at this
-      exact Prod.ext rfl ha₁_eq
-  obtain ⟨r, hcov, hr_le⟩ :=
-    exists_coverNumber_weightSlice_le_of_const_hit hpq row col hmono hconst hM0 hM
-  refine ⟨r, hcov, hr_le.trans ?_⟩
+      · exact disjoint_union_left.2 ⟨disjoint_sdiff_self_left, ha₁X.mono_right hbX⟩
+      · rw [sdiff_union_distrib, sdiff_sdiff_right_self, inter_eq_right.2 hbX,
+          sdiff_eq_self_of_disjoint ha₁X.symm, inter_eq_left.2 hbX]
+    · simp [union_sdiff_distrib, sdiff_eq_self_of_disjoint ha₁X]
+  obtain ⟨r, hcov, hr_le⟩ := exists_coverNumber_weightSlice_le_of_perm_invariant hpq D
+    (powersetCard_nonempty.2 (by rw [card_univ]; exact hm₁n)) (fun σ X => X.map σ.toEmbedding)
+    (fun σ X hX => by simpa only [D, mem_powersetCard, subset_univ, true_and, card_map] using hX)
+    (fun σ X => by simp [map_map]) (fun X a b => X \ a = b)
+    (fun σ X a b => by simp only [← map_sdiff, map_inj]) row col hmono (fun X _ b => synPad k X b)
+    hhit hC hper
+  refine ⟨r, hcov, hr_le.trans (two_mul_div_le_eight_mul_pow_five hC ?_)⟩
   have hz₀_le : z₀ * (n - p) ≤ p * q := Nat.div_mul_le_self (p * q) (n - p)
   have hz₀_gt : p * q < (z₀ + 1) * (n - p) := by
     rw [mul_comm (z₀ + 1)]
     exact Nat.lt_mul_div_succ (p * q) hnp_pos
-  have hhyp : n.choose p ≤ (p + 1) * Cprod := by
+  have hhyp : n.choose p ≤ (p + 1) * C := by
     have hm : m₁ + m₂ = n := Nat.add_sub_cancel' hm₁n
     have hm₁z : m₁ - z₀ = q := by omega
     have hm₂pz : m₂ - (p - z₀) = n - p - q := by omega
@@ -1355,23 +1079,13 @@ private theorem exists_coverNumber_weightSlice_case4 {α : Type*} [Fintype α] [
   have hk_le : 2 ^ k ≤ 2 * (n + 1) := by
     have hk0 : 2 ^ k ≤ max 1 (2 * m₁) := Code.two_pow_clog_succ_le_max m₁
     omega
-  have hS_card : Fintype.card S = n.choose m₁ * 2 ^ k := by
-    rw [Fintype.card_prod, Fintype.card_coe, BitString.card]
-    simp only [Xdom, card_powersetCard, card_univ]
-    rfl
   have hnp_choose : (n - p).choose q ≤ 2 ^ (n / 2) :=
     (Nat.choose_le_two_pow (n - p) q).trans (Nat.pow_le_pow_right (by norm_num) (by omega))
-  have hW_le : (disjointWeightPairs α p q).card * Fintype.card S ≤
-      2 * (n + 1) ^ 2 * 2 ^ (n / 2) * M := by
-    rw [card_disjointWeightPairs p q, hS_card]
-    have hp1 : p + 1 ≤ n + 1 := by omega
-    calc n.choose p * (n - p).choose q * (n.choose m₁ * 2 ^ k)
-        ≤ ((p + 1) * Cprod) * 2 ^ (n / 2) * (n.choose m₁ * (2 * (n + 1))) :=
-            Nat.mul_le_mul (Nat.mul_le_mul hhyp hnp_choose) (Nat.mul_le_mul_left _ hk_le)
-      _ ≤ ((n + 1) * Cprod) * 2 ^ (n / 2) * (n.choose m₁ * (2 * (n + 1))) :=
-            Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hp1))
-      _ = 2 * (n + 1) ^ 2 * 2 ^ (n / 2) * M := by simp only [M]; ring
-  exact two_mul_div_le_eight_mul_pow_five hM0 hW_le
+  rw [card_disjointWeightPairs p q, BitString.card]
+  calc n.choose p * (n - p).choose q * 2 ^ k ≤ ((n + 1) * C) * 2 ^ (n / 2) * (2 * (n + 1)) :=
+        Nat.mul_le_mul (Nat.mul_le_mul (hhyp.trans (Nat.mul_le_mul_right _ (by omega)))
+          hnp_choose) hk_le
+    _ = 2 * (n + 1) ^ 2 * 2 ^ (n / 2) * C := by ring
 
 /-! #### Assembling all weight slices `(p, q)` -/
 

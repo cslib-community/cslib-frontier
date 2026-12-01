@@ -1071,7 +1071,7 @@ theorem length_blumPublicKey_le {p q B : ℕ} (hp : p.size ≤ B) (hq : q.size �
     Nat.size_eq_bits_len _ ▸ Nat.size_le.mpr hmul
   have hsizeSub : (p * q - 1).bits.length ≤ 2 * B :=
     Nat.size_eq_bits_len _ ▸ Nat.size_le.mpr (lt_of_le_of_lt (Nat.sub_le _ _) hmul)
-  simp only [blumPublicKey, encPair_apply, List.length_append, length_frame, encNat_apply]
+  simp only [blumPublicKey, encPair_apply, List.length_append, length_delimit, encNat_apply]
   omega
 
 /-- Blum-modulus multi-bit IND-CPA step toward #5293 (after [KatzLindell2020], Section 15.4.4 and

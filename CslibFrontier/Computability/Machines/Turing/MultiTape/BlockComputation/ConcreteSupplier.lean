@@ -53,8 +53,8 @@ abbrev Args := RawController.Query.RequestArgs Context
 /-- Pass the actual stored point to routed interpolation, retaining the supplied alphabet. -/
 @[expose] def gateArgs : Args → QueryReplay.GateReply.Args :=
   fun ((N, b, σ, q, m, alphabet, limit), (p, d, r), (_, path, point, chunk)) =>
-    ((σ, q, path), ((⟨N, b, σ, 0, m, chunk, r * m⟩,
-      (p, alphabet, d * r), point, limit), r))
+    ((σ, q, path), (⟨⟨N, b, σ, 0, m, chunk, r * m⟩,
+      ⟨p, alphabet, d * r⟩, point, limit⟩, r))
 
 /-- Node replies are immediate; gate requests enter the existing concrete gate supplier. -/
 @[expose] def start (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
@@ -102,12 +102,12 @@ theorem gateArgs_inSpace : ComputableInSpace gateArgs encArgs QueryReplay.GateRe
   have hchunk := hn.snd'.snd'.snd'
   have hzero :=
     budget_const (Bs := fun a => (encArgs a).length) (encIn := encArgs) (encB := encNat) 0
-  have hcontext := budget_prod hN (budget_prod hb (budget_prod hσ (budget_prod hzero
-    (budget_prod hm (budget_prod hchunk (budget_natMul hcount hm))))))
-  have hparameters := budget_prod hmodulus (budget_prod halphabet (budget_natMul hd hcount))
+  have hcontext := QueryReplay.Interpolation.encContext_mk_budget
+    hN hb hσ hzero hm hchunk (budget_natMul hcount hm)
+  have hgrid := QueryGate.encGridParams_mk_budget hmodulus halphabet (budget_natMul hd hcount)
   exact (budget_prod (budget_prod hσ (budget_prod hq hpath))
-    (budget_prod (budget_prod hcontext (budget_prod hparameters (budget_prod hpoint hlimit)))
-      hcount)).of_enc_eq fun _ => rfl
+    (budget_prod (QueryGate.encParams_mk_budget QueryReplay.Interpolation.encContext
+      hcontext hgrid hpoint hlimit) hcount)).of_enc_eq fun _ => rfl
 
 variable [Finite Q]
 

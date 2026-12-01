@@ -22,6 +22,7 @@ does not materialize a list of alphabet symbols or polynomial coefficients.
 
 ## Main definitions
 
+* `Cslib.TreeEval.Ary.Packed.BasisState`: counter-loop state for modular Lagrange basis evaluation.
 * `Cslib.TreeEval.Ary.Packed.basisFactor`: one factor, omitting the diagonal symbol.
 * `Cslib.TreeEval.Ary.Packed.basisStep`: one counter step.
 * `Cslib.TreeEval.Ary.Packed.basisWeight`: the complete basis weight.
@@ -51,24 +52,46 @@ def basisFactor (p a j x : ℕ) : ℕ :=
     mulMod p (addMod p x (negMod p j))
       (unitInv p (addMod p a (negMod p j) - 1))
 
-/-- The parameter `(p,a,x)`, counter and accumulator used by basis evaluation. The zero-modulus
-branch makes every noninitial accumulator bounded even on malformed parameters. -/
-def basisStep (s : (ℕ × ℕ × ℕ) × ℕ × ℕ) : (ℕ × ℕ × ℕ) × ℕ × ℕ :=
-  (s.1, s.2.1 + 1,
-    if s.1.1 = 0 then 0 else mulMod s.1.1 s.2.2
-      (basisFactor s.1.1 s.1.2.1 s.2.1 s.1.2.2))
+/-- State of the counter loop evaluating a modular Lagrange basis weight. -/
+@[ext]
+structure BasisState where
+  /-- Field modulus `p`. -/
+  modulus : ℕ
+  /-- Target alphabet symbol `a`. -/
+  symbol : ℕ
+  /-- Evaluation point `x`. -/
+  point : ℕ
+  /-- Current alphabet symbol index `j`. -/
+  counter : ℕ
+  /-- Running modular product accumulator. -/
+  acc : ℕ
+  deriving Inhabited
+
+/-- One counter step of Lagrange basis evaluation. The zero-modulus branch makes every
+noninitial accumulator bounded even on malformed parameters. -/
+def basisStep (s : BasisState) : BasisState :=
+  { s with
+    counter := s.counter + 1
+    acc := if s.modulus = 0 then 0 else
+      mulMod s.modulus s.acc (basisFactor s.modulus s.symbol s.counter s.point) }
 
 /-- Evaluate the basis weight by exactly `s` counter steps. -/
 def basisWeight (p s a x : ℕ) : ℕ :=
-  (basisStep^[s] ((p, a, x), 0, 1 % p)).2.2
+  (basisStep^[s] ⟨p, a, x, 0, 1 % p⟩).acc
 
-/-- The counter enumerates the alphabet without storing its elements. -/
+/-- The counter enumerates the alphabet without storing its elements, while preserving the fixed
+basis parameters. -/
 theorem iterate_basisStep_counter (p a x : ℕ) (n : ℕ) :
-    (basisStep^[n] ((p, a, x), 0, 1 % p)).1 = (p, a, x) ∧
-      (basisStep^[n] ((p, a, x), 0, 1 % p)).2.1 = n := by
-  let init := ((p, a, x), 0, 1 % p)
-  have hcounter : Function.Semiconj (fun s => s.2.1) basisStep (· + 1) := fun _ => rfl
-  refine ⟨congrFun (Function.iterate_invariant (f := basisStep) (g := Prod.fst) rfl n) init, ?_⟩
+    (basisStep^[n] ⟨p, a, x, 0, 1 % p⟩).modulus = p ∧
+      (basisStep^[n] ⟨p, a, x, 0, 1 % p⟩).symbol = a ∧
+      (basisStep^[n] ⟨p, a, x, 0, 1 % p⟩).point = x ∧
+      (basisStep^[n] ⟨p, a, x, 0, 1 % p⟩).counter = n := by
+  let init : BasisState := ⟨p, a, x, 0, 1 % p⟩
+  have hcounter : Function.Semiconj BasisState.counter basisStep (· + 1) := fun _ => rfl
+  refine ⟨congrFun (Function.iterate_invariant (f := basisStep) (g := BasisState.modulus) rfl n)
+      init,
+    congrFun (Function.iterate_invariant (f := basisStep) (g := BasisState.symbol) rfl n) init,
+    congrFun (Function.iterate_invariant (f := basisStep) (g := BasisState.point) rfl n) init, ?_⟩
   simpa only [Nat.zero_add, init] using hcounter.iterate_right_add_one n init
 
 /-- Every intermediate accumulator fits within the modulus plus one, including malformed
@@ -132,9 +155,9 @@ private theorem cast_basisWeight_eq_prod (s a x : ℕ) :
   | zero => simp [basisWeight]
   | succ s ih =>
     rw [basisWeight, Function.iterate_succ_apply']
-    simp only [basisStep, (iterate_basisStep_counter p a x s).1,
-      (iterate_basisStep_counter p a x s).2, (Fact.out : p.Prime).ne_zero, ↓reduceIte,
-      cast_mulMod, Finset.prod_range_succ, ← ih]
+    have hc := iterate_basisStep_counter p a x s
+    simp only [basisStep, hc.1, hc.2.1, hc.2.2.1, hc.2.2.2, (Fact.out : p.Prime).ne_zero,
+      ↓reduceIte, cast_mulMod, Finset.prod_range_succ, ← ih]
     rfl
 
 private theorem cast_basisWeight_prod {s a : ℕ} (ha : a < s) (x : ℕ) :

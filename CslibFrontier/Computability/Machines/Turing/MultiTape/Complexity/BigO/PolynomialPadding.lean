@@ -64,7 +64,7 @@ private theorem computableInO_length_succ_pow (k : ℕ) :
 and space linear in it. -/
 theorem computableInO_polynomialPadding {k : ℕ} (hk : 1 ≤ k) :
     ComputableInO
-      (fun x : List Bool => frame x ++ List.replicate ((x.length + 1) ^ k) true)
+      (fun x : List Bool => delimit x ++ List.replicate ((x.length + 1) ^ k) true)
       encBits encBits (fun x => (x.length + 1) ^ (2 * k))
       (fun x => (x.length + 1) ^ k) := by
   have hu : ComputableInO (fun x : List Bool => List.replicate ((x.length + 1) ^ k) true)
@@ -137,7 +137,7 @@ theorem computableInO_unary_roundedPower {k : ℕ} (hk : 1 ≤ k) (s : ℕ) :
 doubling gives time `O((n + 1) ^ (k + 1))` while the space remains `O((n + 1) ^ k)`. -/
 theorem computableInO_roundedPolynomialPadding {k : ℕ} (hk : 1 ≤ k) :
     ComputableInO
-      (fun x : List Bool => frame x ++
+      (fun x : List Bool => delimit x ++
         List.replicate (2 ^ (k * Nat.size (x.length + 1))) true)
       encBits encBits (fun x => (x.length + 1) ^ (k + 1))
       (fun x => (x.length + 1) ^ k) := by

@@ -176,7 +176,7 @@ theorem computableInPolyTime_wordGenerator {taps : ℕ → List Bool} {ℓ : ℕ
     (htaps.comp ComputableInPolyTime.length_bits) (hℓ.comp ComputableInPolyTime.length_bits)
     ((ComputableInPolyTime.const []).prod ComputableInPolyTime.id') computableInPolyTime_clock
     (growth := fun _ => 2) (.const 2) fun _ _ => by
-      simp only [clock, step, encPair_apply, encBits_apply, List.length_append, length_frame,
+      simp only [clock, step, encPair_apply, encBits_apply, List.length_append, length_delimit,
         List.length_cons, List.length_nil, zero_add, List.length_tail, add_tsub_cancel_right]
       omega
   have h : wordGenerator taps ℓ =

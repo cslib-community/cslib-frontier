@@ -216,12 +216,12 @@ theorem PSPACE_subset_MA_of_PSPACE_subset_PPoly
   refine mem_MA_of_adviceProver hppt (fun a ha P => hproof.sound a ha P) hG' ℓ ρ fun a ha => ?_
   -- the advice of a member
   obtain ⟨w₀, hw₀, hw₀G⟩ := hℓ₀ (Np.eval (encBits a).length)
-  have hw : ∀ h q, G' (frame a ++ w₀, (h, q)) =
+  have hw : ∀ h q, G' (delimit a ++ w₀, (h, q)) =
       (G (w₀, encReplyInput encBits (a, (h, q)))).take (c * ((encBits a).length + 1) ^ d) := by
     intro h q
     rw [hG'eval, undelimit_delimit_append, dropDelimited_delimit_append]
     rfl
-  have hρw (h : History) (q : List Bool) : (G' (frame a ++ w₀, (h, q))).length ≤
+  have hρw (h : History) (q : List Bool) : (G' (delimit a ++ w₀, (h, q))).length ≤
       c * ((encBits a).length + 1) ^ d := by
     rw [hw]
     exact List.length_take_le _ _
@@ -230,18 +230,18 @@ theorem PSPACE_subset_MA_of_PSPACE_subset_PPoly
       (∀ e ∈ h, e.1.length ≤ c₁ * ((encBits a).length + 1) ^ d₁ ∧
         e.2.length ≤ c * ((encBits a).length + 1) ^ d) →
       m.length ≤ c₁ * ((encBits a).length + 1) ^ d₁ →
-      G' (frame a ++ w₀, (h, m)) = bestR (a, (h, m)) := by
+      G' (delimit a ++ w₀, (h, m)) = bestR (a, (h, m)) := by
     intro h m hlen hent hm
     have hN := length_encReplyInput_le a h m hlen.le hent hm
     have hG0 := hw₀G (encReplyInput encBits (a, (h, m))) (hN.trans (le_of_eq (hNp _).symm))
     rw [hw, hG0, Dec.decode_enc]
     exact List.take_of_length_le (hbestlen (a, (h, m)))
-  refine ⟨frame a ++ w₀, ?_, fun h q => (hρw h q).trans_eq (hρ _).symm, ?_⟩
+  refine ⟨delimit a ++ w₀, ?_, fun h q => (hρw h q).trans_eq (hρ _).symm, ?_⟩
   · rw [hℓ]
-    simp only [List.length_append, length_frame, encBits_apply] at hw₀ ⊢
+    simp only [List.length_append, length_delimit, encBits_apply] at hw₀ ⊢
     lia
   · rw [acceptProb_ofHistoryFun_congr M (fun S oracle s => hreal a S oracle s)
-      (c * ((encBits a).length + 1) ^ d) (fun h q => G' (frame a ++ w₀, (h, q)))
+      (c * ((encBits a).length + 1) ^ d) (fun h q => G' (delimit a ++ w₀, (h, q)))
       (fun h q => bestR (a, (h, q))) (fun h q => hρw h q) hgg]
     exact hbestacc a ha
 

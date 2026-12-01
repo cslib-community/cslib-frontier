@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingCSP
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Declared
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -108,20 +109,33 @@ open Cslib.Logic.PL Cslib.Logic.PL.CNF Turing.MultiTapeTM SubexponentialSAT
 /-- A single output coordinate of a local Boolean map: an ordered list `scope` of input variable
 indices and the list `accepts` of local bit patterns on `scope` for which the output bit is
 `true`. -/
-abbrev LocalOutput : Type := List ℕ × List (List Bool)
+structure LocalOutput where
+  /-- Input variable indices inspected by this output coordinate. -/
+  scope : List ℕ
+  /-- Local bit patterns on `scope` for which the output bit is `true`. -/
+  accepts : List (List Bool)
+  deriving DecidableEq, Repr
+
+/-- Framed encoding of a single local output coordinate (`scope`, then `accepts`); encoded words
+match `encPair (encList encNat) (encList (encList encBool))`. -/
+enc_structure encLocalOutput : LocalOutput where
+  scope : (encList encNat),
+  accepts : (encList (encList encBool))
 
 /-- A Boolean map $G : \{0, 1\}^n \to \{0, 1\}^m$ represented by its number of declared input
-variables `numVars = n` and its list of `m` local output coordinates. -/
-abbrev LocalMap : Type := ℕ × List LocalOutput
+variables `numVars = n` and its list of `m` local output coordinates `outputs`. -/
+structure LocalMap where
+  /-- Number of declared input variables $n$ of $G : \{0, 1\}^n \to \{0, 1\}^m$. -/
+  numVars : ℕ
+  /-- List of local output coordinates of $G$. -/
+  outputs : List LocalOutput
+  deriving DecidableEq, Repr
 
-/-- Framed encoding of a single local output coordinate. -/
-abbrev encLocalOutput : LocalOutput ↪ List Bool :=
-  encPair (encList encNat) (encList (encList encBool))
-
-/-- Framed encoding of a local map, with the declared variable count in unary and the output
-coordinates in a framed list. -/
-abbrev encLocalMap : LocalMap ↪ List Bool :=
-  encPair encUnary (encList encLocalOutput)
+/-- Framed encoding of a local map, with the declared variable count `numVars` in unary and
+`outputs` in a framed list; encoded words match `encPair encUnary (encList encLocalOutput)`. -/
+enc_structure encLocalMap : LocalMap where
+  numVars : encUnary,
+  outputs : (encList encLocalOutput)
 
 /-- Framed encoding of a local map inversion / preimage query `(G, target)`. -/
 abbrev encLocalMapQuery : LocalMap × List Bool ↪ List Bool :=
@@ -129,24 +143,18 @@ abbrev encLocalMapQuery : LocalMap × List Bool ↪ List Bool :=
 
 namespace LocalOutput
 
-/-- The input variable indices inspected by a local output coordinate. -/
-abbrev scope (c : LocalOutput) : List ℕ := c.1
-
-/-- The local bit patterns accepted by a local output coordinate. -/
-abbrev accepts (c : LocalOutput) : List (List Bool) := c.2
-
 /-- Evaluate a local output coordinate on a local bit pattern `α`. -/
 def evalLocal (c : LocalOutput) (α : List Bool) : Bool :=
-  c.2.contains α
+  c.accepts.contains α
 
 /-- Evaluate a local output coordinate under a global variable assignment `σ : ℕ → Bool`. -/
 def eval (c : LocalOutput) (σ : ℕ → Bool) : Bool :=
-  c.evalLocal (c.1.map σ)
+  c.evalLocal (c.scope.map σ)
 
 /-- Construct a `LocalOutput` on `scope` from any Boolean predicate `f : List Bool → Bool` by
 tabulating the accepted patterns in `BitString.enumList scope.length`. -/
 def ofFn (scope : List ℕ) (f : List Bool → Bool) : LocalOutput :=
-  (scope, (BitString.enumList scope.length).filter f)
+  ⟨scope, (BitString.enumList scope.length).filter f⟩
 
 /-- Evaluating `ofFn scope f` under `σ` agrees with `f (scope.map σ)`. -/
 @[simp]
@@ -160,11 +168,11 @@ theorem eval_ofFn (scope : List ℕ) (f : List Bool → Bool) (σ : ℕ → Bool
 /-- Validity of a local output coordinate for locality `k` and `N` declared input variables:
 its scope has length at most `k` and every variable index lies in `< N`. -/
 def Valid (k N : ℕ) (c : LocalOutput) : Bool :=
-  decide (c.1.length ≤ k) && c.1.all (fun v => decide (v < N))
+  decide (c.scope.length ≤ k) && c.scope.all (fun v => decide (v < N))
 
 /-- Characterization of `LocalOutput.Valid k N c = true`. -/
 theorem valid_eq_true_iff {k N : ℕ} {c : LocalOutput} :
-    c.Valid k N = true ↔ c.1.length ≤ k ∧ ∀ v ∈ c.1, v < N := by
+    c.Valid k N = true ↔ c.scope.length ≤ k ∧ ∀ v ∈ c.scope, v < N := by
   simp [Valid]
 
 end LocalOutput
@@ -175,18 +183,12 @@ namespace LocalMap
 abbrev encCSPRel : (List (List Bool) × Bool) ↪ List Bool :=
   encPair (encList (encList encBool)) encBool
 
-/-- Number of declared input variables $n$ of $G : \{0, 1\}^n \to \{0, 1\}^m$. -/
-abbrev numVars (G : LocalMap) : ℕ := G.1
-
-/-- List of local output coordinates of $G$. -/
-abbrev outputs (G : LocalMap) : List LocalOutput := G.2
-
 /-- Number of output bits $m$ of $G : \{0, 1\}^n \to \{0, 1\}^m$. -/
-def numOutputs (G : LocalMap) : ℕ := G.2.length
+def numOutputs (G : LocalMap) : ℕ := G.outputs.length
 
 /-- Evaluate a local map under an assignment `σ : ℕ → Bool`. -/
 def eval (G : LocalMap) (σ : ℕ → Bool) : List Bool :=
-  G.2.map fun c => c.eval σ
+  G.outputs.map fun c => c.eval σ
 
 /-- The output list of `G.eval σ` has length `G.numOutputs`. -/
 @[simp]
@@ -207,11 +209,11 @@ theorem length_evalBits (G : LocalMap) (x : List Bool) :
 /-- Validity of a local map for locality bound `k`: every output coordinate has scope length `≤ k`
 and only inspects input variables `< G.numVars`. -/
 def Valid (k : ℕ) (G : LocalMap) : Bool :=
-  G.2.all (LocalOutput.Valid k G.1)
+  G.outputs.all (LocalOutput.Valid k G.numVars)
 
 /-- Characterization of `LocalMap.Valid k G = true`. -/
 theorem valid_eq_true_iff {k : ℕ} {G : LocalMap} :
-    G.Valid k = true ↔ ∀ c ∈ G.2, c.1.length ≤ k ∧ ∀ v ∈ c.1, v < G.1 := by
+    G.Valid k = true ↔ ∀ c ∈ G.outputs, c.scope.length ≤ k ∧ ∀ v ∈ c.scope, v < G.numVars := by
   simp [Valid, LocalOutput.valid_eq_true_iff]
 
 /-- Evaluation of a valid local map depends only on variable values below `G.numVars`. -/
@@ -255,11 +257,11 @@ def cspSem (rel : List (List Bool) × Bool) (w : List Bool) : Bool :=
 alphabet `List (List Bool) × Bool`, emitting one constraint `⟨(c.accepts, target_i), c.scope⟩` per
 output coordinate. -/
 def toCSP (G : LocalMap) (target : List Bool) : CSP (List (List Bool) × Bool) ℕ :=
-  (G.2.zip target).map fun p => ⟨(p.1.2, p.2), p.1.1⟩
+  (G.outputs.zip target).map fun p => ⟨(p.1.accepts, p.2), p.1.scope⟩
 
 private theorem eval_map_zip_toCSP (cs : List LocalOutput) (bs : List Bool)
     (hlen : bs.length = cs.length) (σ : ℕ → Bool) :
-    CSP.eval cspSem σ ((cs.zip bs).map fun p => ⟨(p.1.2, p.2), p.1.1⟩) =
+    CSP.eval cspSem σ ((cs.zip bs).map fun p => ⟨(p.1.accepts, p.2), p.1.scope⟩) =
       decide (cs.map (fun c => c.eval σ) = bs) := by
   induction cs generalizing bs with
   | nil => exact List.eq_nil_of_length_eq_zero hlen ▸ rfl
@@ -267,8 +269,8 @@ private theorem eval_map_zip_toCSP (cs : List LocalOutput) (bs : List Bool)
     rcases bs with _ | ⟨b, bs⟩
     · simp at hlen
     · simp only [List.length_cons, Nat.add_right_cancel_iff] at hlen
-      change (Constraint.eval cspSem σ ⟨(c.2, b), c.1⟩ &&
-          CSP.eval cspSem σ ((cs.zip bs).map fun p => ⟨(p.1.2, p.2), p.1.1⟩)) =
+      change (Constraint.eval cspSem σ ⟨(c.accepts, b), c.scope⟩ &&
+          CSP.eval cspSem σ ((cs.zip bs).map fun p => ⟨(p.1.accepts, p.2), p.1.scope⟩)) =
         decide (c.eval σ :: cs.map (fun c => c.eval σ) = b :: bs)
       rw [ih bs hlen]
       change ((c.eval σ == b) && decide (cs.map (fun c => c.eval σ) = bs)) =
@@ -281,7 +283,7 @@ private theorem eval_map_zip_toCSP (cs : List LocalOutput) (bs : List Bool)
 theorem eval_toCSP {G : LocalMap} {target : List Bool} (hlen : target.length = G.numOutputs)
     (σ : ℕ → Bool) :
     (G.toCSP target).eval cspSem σ = decide (G.eval σ = target) :=
-  eval_map_zip_toCSP G.2 target hlen σ
+  eval_map_zip_toCSP G.outputs target hlen σ
 
 /-- When `target.length = G.numOutputs`, `G.evalBits x = target` holds if and only if the
 assignment `fun v => x.getD v false` satisfies `G.toCSP target`. -/
@@ -356,10 +358,9 @@ private theorem list_contains_eq_any {α : Type*} [BEq α] [LawfulBEq α] (l : L
 theorem computableInPolyTime_localOutput_evalLocal :
     ComputableInPolyTime (fun p : LocalOutput × List Bool => p.1.evalLocal p.2)
       (encPair encLocalOutput (encList encBool)) encBool := by
-  have haccepts := (snd (encList encNat) (encList (encList encBool))).comp
-    (fst encLocalOutput (encList encBool))
+  have haccepts := encLocalOutput_accepts_polyTime (fst encLocalOutput (encList encBool))
   have hany : ComputableInPolyTime
-      (fun p : LocalOutput × List Bool => p.1.2.any fun β => β == p.2)
+      (fun p : LocalOutput × List Bool => p.1.accepts.any fun β => β == p.2)
       (encPair encLocalOutput (encList encBool)) encBool :=
     anyWithInput haccepts (beq (snd _ _) ((snd encLocalOutput (encList encBool)).comp (fst _ _)))
   exact hany.of_enc_eq fun p => by simp only [LocalOutput.evalLocal, list_contains_eq_any]
@@ -391,11 +392,11 @@ theorem computableInPolyTime_localOutput_valid (k : ℕ) :
   have hN : ComputableInPolyTime (fun p : ℕ × LocalOutput => p.1)
       (encPair encUnary encLocalOutput) encNat :=
     unary_to_binary.comp (fst encUnary encLocalOutput)
-  have hscope : ComputableInPolyTime (fun p : ℕ × LocalOutput => p.2.1)
+  have hscope : ComputableInPolyTime (fun p : ℕ × LocalOutput => p.2.scope)
       (encPair encUnary encLocalOutput) (encList encNat) :=
-    (fst (encList encNat) (encList (encList encBool))).comp (snd encUnary encLocalOutput)
+    encLocalOutput_scope_polyTime (snd encUnary encLocalOutput)
   have hall : ComputableInPolyTime
-      (fun p : ℕ × LocalOutput => p.2.1.all fun v => decide (v < p.1))
+      (fun p : ℕ × LocalOutput => p.2.scope.all fun v => decide (v < p.1))
       (encPair encUnary encLocalOutput) encBool :=
     allWithInput hscope (binary_lt.comp ((snd _ _).prod (hN.comp (fst _ _))))
   unfold LocalOutput.Valid
@@ -405,25 +406,24 @@ theorem computableInPolyTime_localOutput_valid (k : ℕ) :
 @[fun_prop]
 theorem computableInPolyTime_localMap_valid (k : ℕ) :
     ComputableInPolyTime (LocalMap.Valid k) encLocalMap encBool :=
-  allWithInput (snd encUnary (encList encLocalOutput))
+  allWithInput (encLocalMap_outputs_polyTime id')
     ((computableInPolyTime_localOutput_valid k).comp
-      (((fst encUnary (encList encLocalOutput)).comp (fst _ _)).prod (snd _ _)))
+      ((encLocalMap_numVars_polyTime (fst _ _)).prod (snd _ _)))
 
 /-- `LocalMap.toCSP` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_localMap_toCSP :
     ComputableInPolyTime (fun q : LocalMap × List Bool => q.1.toCSP q.2)
       encLocalMapQuery (encCSP LocalMap.encCSPRel encNat) :=
-  have hout := (snd encUnary (encList encLocalOutput)).comp (fst encLocalMap encBits)
+  have hout := encLocalMap_outputs_polyTime (fst encLocalMap encBits)
   have hbits := (bits_encList_polyTime encBool).1.comp (snd encLocalMap encBits)
   have hp1 := fst encLocalOutput encBool
   have hentry : ComputableInPolyTime
-      (fun p : LocalOutput × Bool => (⟨(p.1.2, p.2), p.1.1⟩ : Constraint _ ℕ))
+      (fun p : LocalOutput × Bool => (⟨(p.1.accepts, p.2), p.1.scope⟩ : Constraint _ ℕ))
       (encPair encLocalOutput encBool) (encConstraint LocalMap.encCSPRel encNat) :=
     encConstraint_mk_polyTime
-      (((snd (encList encNat) (encList (encList encBool))).comp hp1).prod
-        (snd encLocalOutput encBool))
-      ((fst (encList encNat) (encList (encList encBool))).comp hp1)
+      ((encLocalOutput_accepts_polyTime hp1).prod (snd encLocalOutput encBool))
+      (encLocalOutput_scope_polyTime hp1)
   (map hentry).comp ((zip encLocalOutput encBool).comp (hout.prod hbits))
 
 /-- `LocalMap.evalBits` is computable in polynomial time. -/
@@ -437,16 +437,16 @@ theorem computableInPolyTime_localMap_evalBits :
     listGetD_binary false ((snd encLocalMap encBits).comp (fst _ _)) (snd _ _)
   have hscope : ComputableInPolyTime
       (fun p : (LocalMap × List Bool) × LocalOutput =>
-        p.2.1.map fun v => p.1.2.getD v false)
+        p.2.scope.map fun v => p.1.2.getD v false)
       (encPair encLocalMapQuery encLocalOutput) (encList encBool) :=
-    mapWithInput ((fst (encList encNat) (encList (encList encBool))).comp (snd _ _))
+    mapWithInput (encLocalOutput_scope_polyTime (snd _ _))
       (hget.comp (((fst _ _).comp (fst _ _)).prod (snd _ _)))
   have hcoord : ComputableInPolyTime
       (fun p : (LocalMap × List Bool) × LocalOutput =>
-        p.2.evalLocal (p.2.1.map fun v => p.1.2.getD v false))
+        p.2.evalLocal (p.2.scope.map fun v => p.1.2.getD v false))
       (encPair encLocalMapQuery encLocalOutput) encBool :=
     computableInPolyTime_localOutput_evalLocal.comp ((snd _ _).prod hscope)
-  exact mapWithInput ((snd encUnary (encList encLocalOutput)).comp (fst encLocalMap encBits))
+  exact mapWithInput (encLocalMap_outputs_polyTime (fst encLocalMap encBits))
     hcoord
 
 end PolyTime
@@ -472,9 +472,9 @@ theorem computableInPolyTime_validQuery (k : ℕ) :
   have hval : ComputableInPolyTime (fun q : LocalMap × List Bool => q.1.Valid k)
       encLocalMapQuery encBool :=
     (computableInPolyTime_localMap_valid k).comp (fst encLocalMap encBits)
-  have hout : ComputableInPolyTime (fun q : LocalMap × List Bool => q.1.2)
+  have hout : ComputableInPolyTime (fun q : LocalMap × List Bool => q.1.outputs)
       encLocalMapQuery (encList encLocalOutput) :=
-    (snd encUnary (encList encLocalOutput)).comp (fst encLocalMap encBits)
+    encLocalMap_outputs_polyTime (fst encLocalMap encBits)
   have hlen : ComputableInPolyTime
       (fun q : LocalMap × List Bool => decide (q.2.length = q.1.numOutputs))
       encLocalMapQuery encBool :=
@@ -548,7 +548,7 @@ theorem computableInPolyTime_toDeclaredCNF (k : ℕ) :
     ComputableInPolyTime (toDeclaredCNF k) encLocalMapQuery encDeclaredCNF := by
   have hn : ComputableInPolyTime (fun q : LocalMap × List Bool => q.1.numVars)
       encLocalMapQuery encUnary :=
-    (fst encUnary (encList encLocalOutput)).comp (fst encLocalMap encBits)
+    encLocalMap_numVars_polyTime (fst encLocalMap encBits)
   have hcompile : ComputableInPolyTime
       (fun q : LocalMap × List Bool => (q.1.toCSP q.2).toCNFBounded k LocalMap.cspSem)
       encLocalMapQuery encCNF :=
@@ -763,35 +763,45 @@ private theorem validDeclaredInput_append_prefixUnits {k N : ℕ} {φ : CNF ℕ}
       simp only [List.mem_singleton, Prod.mk.injEq] at hl
       exact Finset.mem_range.mpr (hl.1 ▸ hj.trans_le hu)
 
-/-- State of the prefix self-reduction loop: the fixed declared-variable CNF instance `(N, φ)`
-together with the partial assignment prefix `u : List Bool` constructed so far. -/
-abbrev PreimageSearchState : Type := (ℕ × CNF ℕ) × List Bool
+/-- State of the prefix self-reduction loop: the fixed declared-variable CNF instance `cnf`
+together with the partial assignment prefix `prefixBits : List Bool` constructed so far. -/
+structure PreimageSearchState where
+  /-- The fixed declared-variable CNF instance being solved. -/
+  cnf : DeclaredCNF
+  /-- The partial assignment prefix constructed so far. -/
+  prefixBits : List Bool
+  deriving DecidableEq, Repr
 
-/-- Encoding of `LocalMap.PreimageSearchState`. -/
-private abbrev encPreimageSearchState : PreimageSearchState ↪ List Bool :=
-  encPair (encPair encUnary encCNF) encBits
+instance : Inhabited PreimageSearchState := ⟨⟨⟨0, []⟩, []⟩⟩
 
-/-- Build the declared-variable CNF query testing whether `u ++ [false]` can be extended to a
-satisfying assignment of `st.1.2` on `Finset.range st.1.1`. -/
+/-- Encoding of `LocalMap.PreimageSearchState`; encoded words match the left-grouped tuple
+`encPair (encPair encUnary encCNF) encBits`. -/
+private enc_structure encPreimageSearchState : PreimageSearchState where
+  cnf : encDeclaredCNF,
+  prefixBits : encBits
+
+/-- Build the declared-variable CNF query testing whether `st.prefixBits ++ [false]` can be
+extended to a satisfying assignment of `st.cnf.formula` on `Finset.range st.cnf.numVars`. -/
 def makePreimageQuery (st : PreimageSearchState) : ℕ × CNF ℕ :=
-  (st.1.1, st.1.2 ++ prefixUnits (st.2 ++ [false]))
+  (st.cnf.numVars, st.cnf.formula ++ prefixUnits (st.prefixBits ++ [false]))
 
 /-- One step of prefix self-reduction parameterized by a declared-variable counter `count`:
 append `false` if `u ++ [false]` has at least one extension (`count (...) != 0`), and `true`
 otherwise (`count (...) == 0`). -/
 def preimageStepWith (count : ℕ × CNF ℕ → ℕ) (st : PreimageSearchState) : PreimageSearchState :=
-  (st.1, st.2 ++ [count (makePreimageQuery st) == 0])
+  ⟨st.cnf, st.prefixBits ++ [count (makePreimageQuery st) == 0]⟩
 
 @[simp]
-private theorem iterate_preimageStepWith_fst (count : ℕ × CNF ℕ → ℕ) (i : ℕ)
+private theorem iterate_preimageStepWith_cnf (count : ℕ × CNF ℕ → ℕ) (i : ℕ)
     (st : PreimageSearchState) :
-    ((preimageStepWith count)^[i] st).1 = st.1 :=
-  congrFun (Function.iterate_invariant (f := preimageStepWith count) (g := Prod.fst) rfl i) st
+    ((preimageStepWith count)^[i] st).cnf = st.cnf :=
+  congrFun (Function.iterate_invariant (f := preimageStepWith count)
+    (g := PreimageSearchState.cnf) rfl i) st
 
 @[simp]
-private theorem length_snd_iterate_preimageStepWith (count : ℕ × CNF ℕ → ℕ) (i : ℕ)
+private theorem length_prefixBits_iterate_preimageStepWith (count : ℕ × CNF ℕ → ℕ) (i : ℕ)
     (st : PreimageSearchState) :
-    ((preimageStepWith count)^[i] st).2.length = st.2.length + i := by
+    ((preimageStepWith count)^[i] st).prefixBits.length = st.prefixBits.length + i := by
   induction i generalizing st with
   | zero => simp
   | succ i ih =>
@@ -806,75 +816,60 @@ def canonicalDeclaredCount (p : ℕ × CNF ℕ) : ℕ :=
 private theorem iterate_preimageStepWith_congr {k : ℕ} {count : ℕ × CNF ℕ → ℕ}
     (hcount : ∀ p : ℕ × CNF ℕ, validDeclaredInput (max 1 k) p.1 p.2 = true →
       count p = canonicalDeclaredCount p)
-    {p : ℕ × CNF ℕ} (hp : validDeclaredInput (max 1 k) p.1 p.2 = true) :
-    ∀ (i : ℕ) (u : List Bool), u.length + i ≤ p.1 →
-      (preimageStepWith count)^[i] (p, u) =
-        (preimageStepWith canonicalDeclaredCount)^[i] (p, u)
+    {d : DeclaredCNF} (hd : validDeclaredInput (max 1 k) d.numVars d.formula = true) :
+    ∀ (i : ℕ) (u : List Bool), u.length + i ≤ d.numVars →
+      (preimageStepWith count)^[i] ⟨d, u⟩ =
+        (preimageStepWith canonicalDeclaredCount)^[i] ⟨d, u⟩
   | 0, _, _ => rfl
   | i + 1, u, hu => by
-    have hu1 : (u ++ [false]).length ≤ p.1 := by
+    have hu1 : (u ++ [false]).length ≤ d.numVars := by
       simp only [List.length_append, List.length_singleton]; omega
-    have hstep : preimageStepWith count (p, u) =
-        preimageStepWith canonicalDeclaredCount (p, u) := by
+    have hstep : preimageStepWith count ⟨d, u⟩ =
+        preimageStepWith canonicalDeclaredCount ⟨d, u⟩ := by
       simp only [preimageStepWith, makePreimageQuery,
-        hcount (p.1, _) (validDeclaredInput_append_prefixUnits hp hu1)]
+        hcount (d.numVars, _) (validDeclaredInput_append_prefixUnits hd hu1)]
     rw [Function.iterate_succ_apply, Function.iterate_succ_apply, hstep]
-    exact iterate_preimageStepWith_congr hcount hp i _
+    exact iterate_preimageStepWith_congr hcount hd i _
       (by simp only [List.length_append, List.length_singleton]; omega)
 
-private theorem modelCountOn_pos_preimageStepWith_canonical (p : ℕ × CNF ℕ) (u : List Bool)
-    (hpos : 0 < (p.2 ++ prefixUnits u).modelCountOn (Finset.range p.1)) :
-    0 < (p.2 ++ prefixUnits (preimageStepWith canonicalDeclaredCount (p, u)).2).modelCountOn
-      (Finset.range p.1) := by
-  have hsplit := modelCountOn_append_prefixUnits_split p.2 u (Finset.range p.1)
+private theorem modelCountOn_pos_preimageStepWith_canonical (d : DeclaredCNF) (u : List Bool)
+    (hpos : 0 < (d.formula ++ prefixUnits u).modelCountOn (Finset.range d.numVars)) :
+    0 < (d.formula ++ prefixUnits
+        (preimageStepWith canonicalDeclaredCount ⟨d, u⟩).prefixBits).modelCountOn
+      (Finset.range d.numVars) := by
+  have hsplit := modelCountOn_append_prefixUnits_split d.formula u (Finset.range d.numVars)
   simp only [preimageStepWith, makePreimageQuery, canonicalDeclaredCount]
-  by_cases h0 : (p.2 ++ prefixUnits (u ++ [false])).modelCountOn (Finset.range p.1) = 0
+  by_cases h0 :
+      (d.formula ++ prefixUnits (u ++ [false])).modelCountOn (Finset.range d.numVars) = 0
   · simp only [h0, beq_self_eq_true]
     omega
   · simp only [beq_eq_false_iff_ne.mpr h0]
     omega
 
-private theorem modelCountOn_pos_iterate_preimageStepWith_canonical (p : ℕ × CNF ℕ) (i : ℕ)
-    (u : List Bool) (hpos : 0 < (p.2 ++ prefixUnits u).modelCountOn (Finset.range p.1)) :
-    0 < (p.2 ++ prefixUnits ((preimageStepWith canonicalDeclaredCount)^[i] (p, u)).2).modelCountOn
-      (Finset.range p.1) := by
+private theorem modelCountOn_pos_iterate_preimageStepWith_canonical (d : DeclaredCNF) (i : ℕ)
+    (u : List Bool)
+    (hpos : 0 < (d.formula ++ prefixUnits u).modelCountOn (Finset.range d.numVars)) :
+    0 < (d.formula ++ prefixUnits
+        ((preimageStepWith canonicalDeclaredCount)^[i] ⟨d, u⟩).prefixBits).modelCountOn
+      (Finset.range d.numVars) := by
   induction i generalizing u with
   | zero => exact hpos
   | succ i ih =>
     rw [Function.iterate_succ_apply]
-    exact ih _ (modelCountOn_pos_preimageStepWith_canonical p u hpos)
+    exact ih _ (modelCountOn_pos_preimageStepWith_canonical d u hpos)
 
-/-- Final verification step of prefix self-reduction: check whether the candidate bitstring `st.2`
-satisfies the formula `st.1.2`, returning `some st.2` if so and `none` otherwise. -/
+/-- Final verification step of prefix self-reduction: check whether the candidate bitstring
+`st.prefixBits` satisfies `st.cnf.formula`, returning `some st.prefixBits` if so and `none`
+otherwise. -/
 def finishPreimageSearch (st : PreimageSearchState) : Option (List Bool) :=
-  if st.1.2.eval (fun v => st.2.getD v false) then some st.2 else none
-
-/-- Pair view `(numVars, formula)` of `LocalMap.toDeclaredCNF k q` for the tuple-encoded
-`PreimageSearchState` self-reduction loop. -/
-def declaredPair (k : ℕ) (q : LocalMap × List Bool) : ℕ × CNF ℕ :=
-  ((toDeclaredCNF k q).numVars, (toDeclaredCNF k q).formula)
-
-@[simp]
-private theorem declaredPair_fst (k : ℕ) (q : LocalMap × List Bool) :
-    (declaredPair k q).1 = q.1.numVars := rfl
-
-@[simp]
-private theorem declaredPair_snd (k : ℕ) (q : LocalMap × List Bool) :
-    (declaredPair k q).2 = (toDeclaredCNF k q).formula := rfl
-
-open ComputableInPolyTime in
-@[fun_prop]
-theorem computableInPolyTime_declaredPair (k : ℕ) :
-    ComputableInPolyTime (declaredPair k) encLocalMapQuery (encPair encUnary encCNF) :=
-  (encDeclaredCNF_numVars_polyTime (computableInPolyTime_toDeclaredCNF k)).prod
-    (encDeclaredCNF_formula_polyTime (computableInPolyTime_toDeclaredCNF k))
+  if st.cnf.formula.eval (fun v => st.prefixBits.getD v false) then some st.prefixBits else none
 
 /-- Run `G.numVars` steps of prefix self-reduction with counter `count` and verify the resulting
 candidate bitstring. -/
 def findPreimageWith (k : ℕ) (count : ℕ × CNF ℕ → ℕ) (G : LocalMap) (target : List Bool) :
     Option (List Bool) :=
   finishPreimageSearch
-    ((preimageStepWith count)^[G.numVars] (declaredPair k (G, target), []))
+    ((preimageStepWith count)^[G.numVars] ⟨toDeclaredCNF k (G, target), []⟩)
 
 private theorem eval_toDeclaredCNF_getD (k : ℕ) (q : LocalMap × List Bool) (u : List Bool) :
     (toDeclaredCNF k q).formula.eval (fun v => u.getD v false) =
@@ -902,12 +897,12 @@ theorem findPreimage_eq_some {k : ℕ} {G : LocalMap} {target x : List Bool}
     (h : G.findPreimage k target = some x) :
     G.Valid k = true ∧ x.length = G.numVars ∧ G.evalBits x = target := by
   simp only [findPreimage, findPreimageWith, finishPreimageSearch,
-    iterate_preimageStepWith_fst, declaredPair_snd, eval_toDeclaredCNF_getD] at h
+    iterate_preimageStepWith_cnf, eval_toDeclaredCNF_getD] at h
   split_ifs at h with hcond
   · simp only [Option.some.injEq] at h
     subst h
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-    exact ⟨hcond.1, by simp [length_snd_iterate_preimageStepWith], hcond.2⟩
+    exact ⟨hcond.1, by simp [length_prefixBits_iterate_preimageStepWith], hcond.2⟩
 
 /-- **Completeness of `findPreimage`:** For any valid `k`-local map `G` and target `target` with
 `0 < G.preimageCount target`, `G.findPreimage k target` returns `some x` for an `n`-bit preimage
@@ -915,27 +910,28 @@ theorem findPreimage_eq_some {k : ℕ} {G : LocalMap} {target x : List Bool}
 theorem findPreimage_isSome_of_preimageCount_pos {k : ℕ} {G : LocalMap} (hG : G.Valid k = true)
     {target : List Bool} (hpos : 0 < G.preimageCount target) :
     (G.findPreimage k target).isSome = true := by
-  let p := declaredPair k (G, target)
-  let u := ((preimageStepWith canonicalDeclaredCount)^[G.numVars] (p, [])).2
-  have h0 : 0 < (p.2 ++ prefixUnits []).modelCountOn (Finset.range p.1) := by
-    simpa only [p, declaredPair, prefixUnits_nil, List.append_nil,
+  let d := toDeclaredCNF k (G, target)
+  let u := ((preimageStepWith canonicalDeclaredCount)^[G.numVars] ⟨d, []⟩).prefixBits
+  have h0 : 0 < (d.formula ++ prefixUnits []).modelCountOn (Finset.range d.numVars) := by
+    simpa only [d, prefixUnits_nil, List.append_nil,
       modelCountOn_toDeclaredCNF, hG, ↓reduceIte] using hpos
-  have hfinal := modelCountOn_pos_iterate_preimageStepWith_canonical p G.numVars [] h0
+  have hfinal := modelCountOn_pos_iterate_preimageStepWith_canonical d G.numVars [] h0
   rw [CNF.modelCountOn, Finset.card_pos, Finset.filter_nonempty_iff] at hfinal
   obtain ⟨σ, -, hσ⟩ := hfinal
   simp only [CNF.eval_append, Bool.and_eq_true, eval_prefixUnits] at hσ
-  have hσ1 : G.eval (fun v => if h : v ∈ Finset.range p.1 then σ ⟨v, h⟩ else false) = target := by
+  have hσ1 :
+      G.eval (fun v => if h : v ∈ Finset.range d.numVars then σ ⟨v, h⟩ else false) = target := by
     have h1 := hσ.1
-    dsimp only [p, declaredPair] at h1
+    dsimp only [d] at h1
     rwa [eval_toDeclaredCNF, hG, Bool.true_and, decide_eq_true_eq] at h1
-  have heval_p : p.2.eval (fun v => u.getD v false) = true := by
-    dsimp only [p, declaredPair]
+  have heval_d : d.formula.eval (fun v => u.getD v false) = true := by
+    dsimp only [d]
     rw [eval_toDeclaredCNF_getD, Bool.and_eq_true, decide_eq_true_eq, LocalMap.evalBits, ← hσ1]
     exact ⟨hG, G.eval_congr hG fun v hv => (hσ.2 v (by simpa [u] using hv)).symm⟩
   simp only [findPreimage, findPreimageWith, finishPreimageSearch,
-    iterate_preimageStepWith_fst]
-  change (if p.2.eval (fun v => u.getD v false) then some u else none).isSome = true
-  simp only [heval_p, ↓reduceIte, Option.isSome_some]
+    iterate_preimageStepWith_cnf]
+  change (if d.formula.eval (fun v => u.getD v false) then some u else none).isSome = true
+  simp only [heval_d, ↓reduceIte, Option.isSome_some]
 
 /-- For a valid `k`-local map `G`, `G.findPreimage k target` returns `some x` if and only if
 `0 < G.preimageCount target`. -/
@@ -972,29 +968,33 @@ private theorem computableInPolyTime_prefixUnits :
 private theorem computableInPolyTime_makePreimageQuery :
     ComputableInPolyTime makePreimageQuery encPreimageSearchState (encPair encUnary encCNF) := by
   have hunits : ComputableInPolyTime
-      (fun st : PreimageSearchState => prefixUnits (st.2 ++ [false]))
+      (fun st : PreimageSearchState => prefixUnits (st.prefixBits ++ [false]))
       encPreimageSearchState encCNF :=
-    computableInPolyTime_prefixUnits.comp (bitsAppend (snd _ _) (const [false]))
-  exact ((fst encUnary encCNF).comp (fst _ _)).prod (by fun_prop)
+    computableInPolyTime_prefixUnits.comp
+      (bitsAppend (encPreimageSearchState_prefixBits_polyTime id') (const [false]))
+  exact (encDeclaredCNF_numVars_polyTime (encPreimageSearchState_cnf_polyTime id')).prod
+    (by fun_prop)
 
 private theorem computableInPolyTime_finishPreimageSearch :
     ComputableInPolyTime finishPreimageSearch encPreimageSearchState (encOption encBits) := by
   have hget : ComputableInPolyTime
       (fun p : (PreimageSearchState × Clause ℕ) × Literal ℕ =>
-        (p.1.1.2.getD p.2.1 false) == p.2.2)
+        (p.1.1.prefixBits.getD p.2.1 false) == p.2.2)
       (encPair (encPair encPreimageSearchState (encList (encPair encNat encBool)))
         (encPair encNat encBool))
       encBool :=
     beq (listGetD_binary false
-      ((snd (encPair encUnary encCNF) encBits).comp ((fst _ _).comp (fst _ _)))
+      (encPreimageSearchState_prefixBits_polyTime ((fst _ _).comp (fst _ _)))
       ((fst encNat encBool).comp (snd _ _)))
       ((snd encNat encBool).comp (snd _ _))
   have heval : ComputableInPolyTime
       (fun st : PreimageSearchState =>
-        st.1.2.all fun cl => cl.any fun l => (st.2.getD l.1 false) == l.2)
+        st.cnf.formula.all fun cl => cl.any fun l => (st.prefixBits.getD l.1 false) == l.2)
       encPreimageSearchState encBool :=
-    allWithInput ((snd encUnary encCNF).comp (fst _ _)) (anyWithInput (snd _ _) hget)
-  exact heval.ite ((optionSome encBits).comp (snd _ _)) (const none)
+    allWithInput (encDeclaredCNF_formula_polyTime (encPreimageSearchState_cnf_polyTime id'))
+      (anyWithInput (snd _ _) hget)
+  exact heval.ite
+    ((optionSome encBits).comp (encPreimageSearchState_prefixBits_polyTime id')) (const none)
 
 end SelfReductionPolyTime
 
@@ -1006,8 +1006,8 @@ open SubexponentialSAT ComputableInPolyTime LocalMap
 
 private theorem numVars_le_length_encLocalMapQuery (q : LocalMap × List Bool) :
     q.1.numVars ≤ (encLocalMapQuery q).length := by
-  simp only [encLocalMapQuery, encLocalMap, LocalMap.numVars, length_encPair, encUnary_apply,
-    List.length_replicate]
+  simp only [encLocalMapQuery, encLocalMap_apply, encLocalMapFields, length_encPair,
+    encUnary_apply, List.length_replicate]
   omega
 
 open LocalMap in
@@ -1030,11 +1030,11 @@ public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
     fun p hp => by simp [hspec p, hp, canonicalDeclaredCount]
   -- Step 1: n(q) = q.1.numVars in binary
   obtain ⟨dn, _, hdn⟩ :=
-    (unary_to_binary.comp ((fst encUnary (encList encLocalOutput)).comp
-      (fst encLocalMap encBits))).exists_degree
-  -- Step 2: init(q) = (declaredPair k q, [])
+    (unary_to_binary.comp (encLocalMap_numVars_polyTime (fst encLocalMap encBits))).exists_degree
+  -- Step 2: init(q) = ⟨toDeclaredCNF k q, []⟩
   obtain ⟨di, _, hdi⟩ :=
-    ((computableInPolyTime_declaredPair k).prod (const ([] : List Bool))).exists_degree
+    (encPreimageSearchState_mk_polyTime (computableInPolyTime_toDeclaredCNF k)
+      (const ([] : List Bool))).exists_degree
   -- Step 3: step = preimageStepWith count
   obtain ⟨d_mk, _, hd_mk⟩ := computableInPolyTime_makePreimageQuery.exists_degree
   obtain ⟨p_mk, q_mk, hp_mk⟩ := computableInPolyTime_makePreimageQuery.polyBounded_length.exists_le
@@ -1051,22 +1051,23 @@ public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
         (((encPreimageSearchState st).length + 1) ^ d_mk + S₀ (makePreimageQuery st))) :=
     (ComputableInO.of_eq (encIn := encPreimageSearchState) (encMid := encPreimageSearchState)
       fun _ => rfl).append hnext fun st => by
-        simp [preimageStepWith, encPreimageSearchState, encPair_apply, encBits_apply,
-          encBool_apply, List.append_assoc]
+        simp [preimageStepWith, encPreimageSearchState_apply, encPreimageSearchStateFields,
+          encPair_apply, encBits_apply, encBool_apply, List.append_assoc]
   -- Step 4: Trajectory bounds B, M, R, Q
   let B (q : LocalMap × List Bool) : ℕ :=
-    2 * (encPair encUnary encCNF (declaredPair k q)).length + 1 + q.1.numVars
+    2 * (encDeclaredCNF (toDeclaredCNF k q)).length + 1 + q.1.numVars
   have hstate : ∀ (q : LocalMap × List Bool) (i : ℕ), i ≤ q.1.numVars →
       (encPreimageSearchState
-        ((preimageStepWith count)^[i] (declaredPair k q, []))).length ≤ B q := by
+        ((preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩)).length ≤ B q := by
     intro q i hi
-    simp only [encPreimageSearchState, length_encPair, iterate_preimageStepWith_fst,
-      encBits_apply, length_snd_iterate_preimageStepWith, List.length_nil, Nat.zero_add, B]
+    simp only [encPreimageSearchState_apply, encPreimageSearchStateFields, length_encPair,
+      iterate_preimageStepWith_cnf, encBits_apply, length_prefixBits_iterate_preimageStepWith,
+      List.length_nil, Nat.zero_add, B]
     omega
   let M (q : LocalMap × List Bool) : ℕ := p_mk * (B q + 1) ^ q_mk
   have hM_le : ∀ (q : LocalMap × List Bool) (i : ℕ), i ≤ q.1.numVars →
       (encPair encUnary encCNF
-        (makePreimageQuery ((preimageStepWith count)^[i] (declaredPair k q, [])))).length ≤
+        (makePreimageQuery ((preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩))).length ≤
         M q :=
     fun q i hi => (hp_mk _).trans
       (Nat.mul_le_mul_left p_mk (Nat.pow_le_pow_left (Nat.add_le_add_right (hstate q i hi) 1) q_mk))
@@ -1077,7 +1078,7 @@ public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
   let Q (q : LocalMap × List Bool) : ℕ :=
     B q + ((B q + 1) ^ d_mk + a * (M q + 1) ^ b)
   have hround : ∀ (q : LocalMap × List Bool) (i : ℕ), i ≤ q.1.numVars →
-      (let st := (preimageStepWith count)^[i] (declaredPair k q, [])
+      (let st := (preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩
        (encPreimageSearchState st).length +
         (((encPreimageSearchState st).length + 1) ^ d_mk + T₀ (makePreimageQuery st))) ≤
         R q := by
@@ -1086,23 +1087,24 @@ public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
     have hst_len := hstate q i hi
     have hmk_len := hM_le q i hi
     have hmk_fst :
-        (makePreimageQuery ((preimageStepWith count)^[i] (declaredPair k q, []))).1 =
+        (makePreimageQuery ((preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩)).1 =
           q.1.numVars := by
-      simp [makePreimageQuery, iterate_preimageStepWith_fst]
+      simp [makePreimageQuery, iterate_preimageStepWith_cnf]
     have hT_mk :
-        T₀ (makePreimageQuery ((preimageStepWith count)^[i] (declaredPair k q, []))) ≤
+        T₀ (makePreimageQuery ((preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩)) ≤
           c * N_exp q * (M q + 1) ^ e + c := by
-      have h := hT₀ (makePreimageQuery ((preimageStepWith count)^[i] (declaredPair k q, [])))
+      have h := hT₀ (makePreimageQuery ((preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩))
       rw [hmk_fst] at h
       have hpow :
           (((encPair encUnary encCNF
-            (makePreimageQuery ((preimageStepWith count)^[i] (declaredPair k q, [])))).length : ℝ)
+            (makePreimageQuery
+              ((preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩))).length : ℝ)
               + 1) ^ e ≤ ((M q : ℝ) + 1) ^ e := by
         exact_mod_cast Nat.pow_le_pow_left (Nat.add_le_add_right hmk_len 1) e
       have h1 := mul_le_mul (Nat.le_ceil _) hpow (by positivity) (Nat.cast_nonneg (N_exp q))
       have h2 := mul_le_mul_of_nonneg_left h1 (Nat.cast_nonneg c)
       exact_mod_cast (show
-        (T₀ (makePreimageQuery ((preimageStepWith count)^[i] (declaredPair k q, []))) : ℝ) ≤
+        (T₀ (makePreimageQuery ((preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩)) : ℝ) ≤
           ((c * N_exp q * (M q + 1) ^ e + c : ℕ) : ℝ) by
         push_cast
         rw [mul_assoc]
@@ -1110,7 +1112,7 @@ public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
     have hpow_dmk := Nat.pow_le_pow_left (Nat.add_le_add_right hst_len 1) d_mk
     omega
   have hspace : ∀ (q : LocalMap × List Bool) (i : ℕ), i ≤ q.1.numVars →
-      (let st := (preimageStepWith count)^[i] (declaredPair k q, [])
+      (let st := (preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩
        (encPreimageSearchState st).length +
         (((encPreimageSearchState st).length + 1) ^ d_mk + S₀ (makePreimageQuery st))) ≤
         Q q := by
@@ -1118,7 +1120,7 @@ public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
     dsimp only [Q]
     have hst_len := hstate q i hi
     have hS_mk :=
-      (hS₀ (makePreimageQuery ((preimageStepWith count)^[i] (declaredPair k q, [])))).trans
+      (hS₀ (makePreimageQuery ((preimageStepWith count)^[i] ⟨toDeclaredCNF k q, []⟩))).trans
         (Nat.mul_le_mul_left a (Nat.pow_le_pow_left (Nat.add_le_add_right (hM_le q i hi) 1) b))
     have hpow_dmk := Nat.pow_le_pow_left (Nat.add_le_add_right hst_len 1) d_mk
     omega
@@ -1136,7 +1138,7 @@ public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
     PolyBounded.self.mono numVars_le_length_encLocalMapQuery
   have hB_poly : PolyBounded size B :=
     (((PolyBounded.const 2).mul
-      (computableInPolyTime_declaredPair k).polyBounded_length).add (.const 1)).add hn_poly
+      (computableInPolyTime_toDeclaredCNF k).polyBounded_length).add (.const 1)).add hn_poly
   have hM_poly : PolyBounded size M := by growth_poly
   have hQ_poly : PolyBounded size Q := by growth_poly
   have hencNat_n_le (q : LocalMap × List Bool) :
@@ -1161,7 +1163,7 @@ public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
   obtain ⟨C_S, d_S, hCS⟩ := hS_poly.exists_le
   have hfin_le (q : LocalMap × List Bool) :
       ((encPreimageSearchState
-        ((preimageStepWith count)^[q.1.numVars] (declaredPair k q, []))).length + 1) ^ df ≤
+        ((preimageStepWith count)^[q.1.numVars] ⟨toDeclaredCNF k q, []⟩)).length + 1) ^ df ≤
       (B q + 1) ^ df :=
     Nat.pow_le_pow_left (Nat.add_le_add_right (hstate q q.1.numVars le_rfl) 1) df
   refine ⟨_, _, A, 2 * C_T + 1, d_T, C_S, d_S, hcomp, fun q => ?_,
@@ -1179,7 +1181,7 @@ public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
       ((size q + 1) ^ dn + (size q + 1) ^ di +
         (q.1.numVars + 1) * (R q + B q + ((encNat q.1.numVars).length + 1) ^ 2)) +
         ((encPreimageSearchState
-          ((preimageStepWith count)^[q.1.numVars] (declaredPair k q, []))).length + 1) ^ df ≤
+          ((preimageStepWith count)^[q.1.numVars] ⟨toDeclaredCNF k q, []⟩)).length + 1) ^ df ≤
       N_exp q * T_poly q := by
     have hstep_le : R q + B q + ((encNat q.1.numVars).length + 1) ^ 2 ≤
         N_exp q * (R_poly q + B q + ((encNat q.1.numVars).length + 1) ^ 2) := by
@@ -1206,7 +1208,7 @@ public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
       ((((size q + 1) ^ dn + (size q + 1) ^ di +
         (q.1.numVars + 1) * (R q + B q + ((encNat q.1.numVars).length + 1) ^ 2)) +
         ((encPreimageSearchState
-          ((preimageStepWith count)^[q.1.numVars] (declaredPair k q, []))).length + 1) ^ df :
+          ((preimageStepWith count)^[q.1.numVars] ⟨toDeclaredCNF k q, []⟩)).length + 1) ^ df :
         ℕ) : ℝ) ≤
       (N_exp q : ℝ) * ((C_T : ℝ) * Y ^ d_T) := by
     dsimp only [Y, size]
@@ -1219,7 +1221,7 @@ public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
       2 * X * ((C_T : ℝ) * Y ^ d_T) + X * Y ^ d_T := by
     push_cast; ring
   have hc_nonneg : (0 : ℝ) ≤ ((2 * C_T + 1 : ℕ) : ℝ) := Nat.cast_nonneg _
-  dsimp only [Function.comp_def, encLocalMapQuery, LocalMap.numVars, size] at htotal ⊢
+  dsimp only [Function.comp_def, encLocalMapQuery, size] at htotal ⊢
   linarith only [htotal, hmul1, hZ0, hring, hc_nonneg]
 
 /-- **Subexponential local map preimage finding (Corollary C.2):** For every fixed locality bound

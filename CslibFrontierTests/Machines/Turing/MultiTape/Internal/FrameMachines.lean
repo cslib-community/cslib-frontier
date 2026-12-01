@@ -13,14 +13,14 @@ open Turing.MultiTapeTM Internal.FrameMachines
 example (w u v : List Bool) :
     (readFrameT true).toTM.ComputesInTimeAndSpace w (undelimit w) (2 * w.length + 3) 0 ∧
     (readFrameT false).toTM.ComputesInTimeAndSpace w (dropDelimited w) (2 * w.length + 3) 0 ∧
-    (readFrameT true).run .marker (frame u ++ v) = u ∧
-    (readFrameT false).run .marker (frame u ++ v) = v ∧
+    (readFrameT true).run .marker (delimit u ++ v) = u ∧
+    (readFrameT false).run .marker (delimit u ++ v) = v ∧
     (readFrameT true).run .marker [] = [] ∧
     (readFrameT true).run .marker [true] = [] ∧
     (readFrameT false).run .marker [true] = [] ∧
     (readFrameT true).run .marker [true, false, true] = [false] ∧
     (readFrameT false).run .marker [false, true] = [true] ∧
-    Encodings.frameT.toTM.ComputesInTimeAndSpace w (frame w) (2 * w.length + 3) 0 := by
+    Encodings.frameT.toTM.ComputesInTimeAndSpace w (delimit w) (2 * w.length + 3) 0 := by
   refine ⟨?_, ?_, ?_, ?_, rfl, rfl, rfl, rfl, rfl, ?_⟩
   · simpa only [show (readFrameT true).q₀ = .marker from rfl, readFrameT_run_true] using
       (readFrameT true).computesInTimeAndSpace_toTM w

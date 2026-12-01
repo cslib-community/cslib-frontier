@@ -103,7 +103,7 @@ private theorem malformedClaimWord_not_codeword (claims : List WordClaim) :
       cases c
       obtain ⟨rfl, rfl⟩ := hdec
       have hne : encWordClaimList [⟨0, [false]⟩] ≠ malformedClaimWord := by
-        simp [encWordClaimList, encList_cons, encWordClaim_apply, frame,
+        simp [encWordClaimList, encList_cons, encWordClaim_apply, delimit,
           malformedClaimWord]
       exact hne h
     | cons _ _ => simp at hdec

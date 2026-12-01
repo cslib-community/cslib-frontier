@@ -91,8 +91,8 @@ def cellsTransducer : Transducer Bool (Option (Option Bool) × Bool) where
   length_final_le state := by split_ifs <;> simp
 
 /-- The transducer emits the bits of a framed cell and continues after its frame. -/
-theorem cellsTransducer_run_frame (cell : Option Bool) (rest : List Bool) :
-    cellsTransducer.run (none, false) (frame (encOption encBool cell) ++ rest) =
+theorem cellsTransducer_run_delimit (cell : Option Bool) (rest : List Bool) :
+    cellsTransducer.run (none, false) (delimit (encOption encBool cell) ++ rest) =
       cellBits cell ++ cellsTransducer.run (none, false) rest := by
   rcases cell with _ | _ | _ <;> rfl
 
@@ -103,7 +103,7 @@ theorem cellsTransducer_run_encList (cells : List (Option Bool)) :
   change cellsTransducer.run (none, false) _ = _
   induction cells with
   | nil => rfl
-  | cons cell cells ih => rw [encList_cons, cellsTransducer_run_frame, ih, List.flatMap_cons]
+  | cons cell cells ih => rw [encList_cons, cellsTransducer_run_delimit, ih, List.flatMap_cons]
 
 /-! ### Stack tapes -/
 
@@ -255,8 +255,8 @@ theorem decodeFiniteCfg_encFiniteCfg (finite : FiniteCfg k Bool State) :
   simp only [decodeFiniteCfg, encFiniteCfg_apply, encPair_apply, encBits_apply,
     undelimit_delimit_append, dropDelimited_delimit_append, decodeState_length_encFinite,
     decodeTapes_encPi, encUnary_apply, List.length_replicate]
-  have hinput : undelimit (frame input ++ (frame (encFinite (Option State) state) ++
-      (frame (List.replicate inputPos true) ++ (frame (encPi (encBiTape encBool) workTapes) ++
+  have hinput : undelimit (delimit input ++ (delimit (encFinite (Option State) state) ++
+      (delimit (List.replicate inputPos true) ++ (delimit (encPi (encBiTape encBool) workTapes) ++
         output)))) = input := undelimit_delimit_append _ _
   refine FiniteCfg.ext hinput rfl ((Fin.heq_ext_iff
     (congrArg (fun word => word.length + 2) hinput)).mpr ?_) rfl rfl

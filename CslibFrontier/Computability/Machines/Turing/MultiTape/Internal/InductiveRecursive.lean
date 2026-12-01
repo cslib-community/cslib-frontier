@@ -110,13 +110,13 @@ private def elabRecursiveConstructors (spec : RecursiveSpec) : CommandElabM Unit
       bs := bs.push (← `(bracketedBinder| ($(xs[j]!) : $((checked.fieldTypes[i]!)[j]!))))
     let equation := suffix eT.getId s!"_{cs[i]!.getId}_apply"
     elabCommand (← `(@[simp] public theorem $equation:ident $params* $bs* :
-        $(applied eT) ($value : $T) = frame ($(ref "TokenEncoding") $token) ++ $tail := by
+        $(applied eT) ($value : $T) = delimit ($(ref "TokenEncoding") $token) ++ $tail := by
       simp [$(suffix eT.getId "_apply"):ident, $tokens:ident]))
     elabCommand (← `(public theorem $(suffix eT.getId s!"_{cs[i]!.getId}_length"):ident
         $params* $bs* : ($(applied eT) ($value : $T)).length =
           2 * ($(ref "TokenEncoding") $token).length + 1 + ($tail : List Bool).length := by
       rw [$equation:ident]
-      simp only [List.length_append, length_frame]))
+      simp only [List.length_append, length_delimit]))
     let fn (j : Nat) := binder (Name.mkSimple s!"f{j}")
     let hn (j : Nat) := binder (Name.mkSimple s!"h{j}")
     let tn (j : Nat) := binder (Name.mkSimple s!"T{j}")
@@ -141,7 +141,7 @@ private def elabRecursiveConstructors (spec : RecursiveSpec) : CommandElabM Unit
       htoken ← `(ComputableInO.comp_linear
         (ComputableInO.inr $(payloadEncs[j]!) $(rests[j + 1]!)) $htoken)
     htoken ← `(ComputableInO.comp_linear
-      (ComputableInDegree.of_frame (f := fun token => frame ($(ref "TokenEncoding") token))
+      (ComputableInDegree.of_delimit (f := fun token => delimit ($(ref "TokenEncoding") token))
         (encIn := $(ref "TokenEncoding")) (encMid := encBits) (fun _ => rfl)).inO_one $htoken)
     let mut htail : Term ← `(ComputableInO.const ([] : List Bool) (encMid := encBits))
     for j in childIndices.reverse do

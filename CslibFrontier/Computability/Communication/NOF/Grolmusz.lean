@@ -184,12 +184,12 @@ bit `Grolmusz.chainBit`, and the output is the sum of these `k` bits. -/
 noncomputable def grolmusz (blk : Fin n → Fin B) :
     Protocol (fun _ : Fin (k + 1) => BitString n) Bool :=
   open Classical in
-  sendBits 0 (B * k)
+  ViewProtocol.sendBits 0 (B * k)
     (fun v j => missing (fun l => v ⟨l.succ, Fin.succ_ne_zero l⟩)
       (univ.filter (blk · = (finProdFinEquiv.symm j).1)) (finProdFinEquiv.symm j).2)
-    fun m => sendEach k Fin.succ
+    fun m => ViewProtocol.sendEach k Fin.succ
       (chainBit blk fun b l => m (finProdFinEquiv (b, l)))
-      fun bits => output (∑ t, bits t)
+      fun bits => .output (∑ t, bits t)
 
 end Cslib.Communication.NOF.Protocol
 
@@ -203,8 +203,8 @@ variable {k n B : ℕ}
 theorem run_grolmusz (blk : Fin n → Fin B) (hblk : ∀ b, #(univ.filter (blk · = b)) < 2 ^ k) :
     (Protocol.grolmusz (k := k) blk).run = gip := by
   funext x
-  simp only [Protocol.grolmusz, Protocol.run_sendBits, Protocol.run_sendEach,
-    Protocol.run_output, Equiv.symm_apply_apply]
+  simp only [Protocol.grolmusz, ViewProtocol.run_sendBits, ViewProtocol.run_sendEach,
+    ViewProtocol.run_output, Equiv.symm_apply_apply]
   simp only [chainBit, gip, view_apply]
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun r _ => ?_
@@ -217,13 +217,13 @@ theorem run_grolmusz (blk : Fin n → Fin B) (hblk : ∀ b, #(univ.filter (blk �
 /-- Grolmusz's protocol writes `k B` bits for the patterns and `k` bits for the chain. -/
 theorem depth_grolmusz_le (blk : Fin n → Fin B) :
     (Protocol.grolmusz (k := k) blk).depth ≤ k * (B + 1) := by
-  have h := Protocol.depth_sendBits_le (i := (0 : Fin (k + 1))) (n := B * k) (d := k + 0)
+  have h := ViewProtocol.depth_sendBits_le (i := (0 : Fin (k + 1))) (n := B * k) (d := k + 0)
     (msg := fun v j => missing (fun l => v ⟨l.succ, Fin.succ_ne_zero l⟩)
       (univ.filter (blk · = (finProdFinEquiv.symm j).1)) (finProdFinEquiv.symm j).2)
-    (cont := fun m => Protocol.sendEach k Fin.succ
+    (cont := fun m => ViewProtocol.sendEach k Fin.succ
       (chainBit blk fun b l => m (finProdFinEquiv (b, l)))
-      fun bits => Protocol.output (∑ t, bits t))
-    fun m => Protocol.depth_sendEach_le fun bits => by simp
+      fun bits => ViewProtocol.output (∑ t, bits t))
+    fun m => ViewProtocol.depth_sendEach_le fun bits => by simp
   calc (Protocol.grolmusz (k := k) blk).depth ≤ B * k + (k + 0) := h
     _ = k * (B + 1) := by ring
 
@@ -233,7 +233,7 @@ product of `n`-bit strings with `k (B + 1)` bits. -/
 theorem ecomplexityFun_gip_le_of_block (blk : Fin n → Fin B)
     (hblk : ∀ b, #(univ.filter (blk · = b)) < 2 ^ k) :
     Protocol.ecomplexityFun (gip : (Fin (k + 1) → BitString n) → Bool) ≤ (k * (B + 1) : ℕ) :=
-  Protocol.ecomplexityFun_le_iff.mpr ⟨_, run_grolmusz blk hblk, depth_grolmusz_le blk⟩
+  ViewProtocol.ecomplexityFun_le_iff.mpr ⟨_, run_grolmusz blk hblk, depth_grolmusz_le blk⟩
 
 /-- **Grolmusz's upper bound** [Grolmusz1994]: if `n ≤ B (2 ^ k - 1)`, then `k + 1` players
 compute the generalized inner product of `n`-bit strings with `k (B + 1)` bits. The blocks are

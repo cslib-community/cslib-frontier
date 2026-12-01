@@ -63,7 +63,7 @@ example (n : ℕ) :
 protocol gives `R_{1/3}(GIP) ≤ n + 1`. -/
 example (n : ℕ) :
     PublicCoin.ecomplexityFun (1 / 3) (gip : (Fin 3 → BitString n) → Bool) ≤ n + 1 :=
-  (PublicCoin.ecomplexityFun_le_protocol (by norm_num)).trans
+  (ViewProtocol.PublicCoin.ecomplexity_le_protocol (by norm_num)).trans
     (Protocol.ecomplexityFun_le_succ (X := fun _ : Fin 3 => BitString n) (i := 0) (j := 1)
       (by decide) (fun v => v ⟨0, by decide⟩) id (fun _ => rfl) gip)
 
@@ -73,7 +73,7 @@ example :
       PublicCoin.ecomplexityFun (1 / 3) (gip : (Fin 3 → BitString 1000) → Bool) ≤ 1001 := by
   have hup : PublicCoin.ecomplexityFun (1 / 3) (gip : (Fin 3 → BitString 1000) → Bool) ≤
       1000 + 1 :=
-    (PublicCoin.ecomplexityFun_le_protocol (by norm_num)).trans
+    (ViewProtocol.PublicCoin.ecomplexity_le_protocol (by norm_num)).trans
       (Protocol.ecomplexityFun_le_succ (X := fun _ : Fin 3 => BitString 1000) (i := 0) (j := 1)
         (by decide) (fun v => v ⟨0, by decide⟩) id (fun _ => rfl) gip)
   refine ⟨?_, hup⟩

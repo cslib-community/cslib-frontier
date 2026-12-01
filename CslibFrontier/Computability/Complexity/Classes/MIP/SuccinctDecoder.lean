@@ -208,7 +208,7 @@ theorem polyTimeHard_positiveLabelSuccinct3SAT :
     exists_succinctDecoder_of_mem_NEXP hA
   let f (a : α) : Succinct3CNFInstance :=
     ⟨Tableau.clauseBits k State (T a), Tableau.labelBits k State (T a),
-      Tableau.Decoder.decoderCode tm (frame (enc a), n a, T a)⟩
+      Tableau.Decoder.decoderCode tm (delimit (enc a), n a, T a)⟩
   refine ⟨f, ?_, fun a => ?_⟩
   · exact encSuccinct3CNF_mk_polyTime hQ hL hcode
   · obtain ⟨hx, hn, hsat, c, hc, _, hdecode⟩ := h a

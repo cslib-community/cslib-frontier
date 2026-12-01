@@ -98,7 +98,7 @@ theorem echoMtEExt_ctBound (n : ℕ) :
   obtain ⟨tag, rfl, c, rfl, rfl⟩ := hct
   rw [List.length_append, List.length_singleton, encPair_apply]
   dsimp only
-  rw [length_frame_append, encBits_apply, hmsg]
+  rw [length_delimit_append, encBits_apply, hmsg]
   omega
 
 /-- Concrete `ciOneTimeGame` win (`1`) and `ccaOneTimeGame` advantage `1` at `n = 2`. -/

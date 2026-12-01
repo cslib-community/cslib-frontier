@@ -1297,7 +1297,7 @@ private theorem run_interpret_blockwiseSigningOracle_toAdversary (F : BlockwiseM
 private theorem length_encLog_cons (m : List Bool) (tag : Tag) (log : List (List Bool × Tag)) :
     (encLog ((m, tag) :: log)).length =
       2 * (2 * m.length + (encTag tag).length + 1) + 1 + (encLog log).length := by
-  simp only [encLog, encForgerOutput, encList_cons, List.length_append, length_frame,
+  simp only [encLog, encForgerOutput, encList_cons, List.length_append, length_delimit,
     length_encPair, encBits_apply]
   omega
 

@@ -298,6 +298,23 @@ example :
         (2 + 1) / Fintype.card (ZMod 7) :=
   randomNonceStrongGame_xpolyHash_le 2 isQueryBounded_sampleRandomNonceForger
 
+-- A repeated nonce selects the first reply and subtracts its tag from the candidate tag.
+example :
+    let tr : List ((Bool × Bool) × ZMod 7) := [((false, false), 1), ((true, false), 2)]
+    nonceDifferenceGuess tr ((true, false), 4) = some ⟨⟨false, true⟩, 3⟩ ∧
+      nonceDifferenceGuess tr ((true, true), 4) = none := by
+  dsimp only
+  constructor
+  · simp [nonceDifferenceGuess, show (4 : ZMod 7) - 1 = 3 by decide]
+  · simp [nonceDifferenceGuess]
+
+-- The word predictor takes the first response at the candidate nonce and abstains at a fresh one.
+example :
+    let log : List ((List Bool × List Bool) × List Bool) :=
+      [(([true], [false]), [false]), (([false], [false]), [true])]
+    noncePredictWord 1 1 (([true], [false]), [true]) log = ⟨⟨[false], [true]⟩, [false]⟩ ∧
+      noncePredictWord 1 1 (([], [true]), [true]) log = ⟨⟨[false], [false]⟩, []⟩ := ⟨rfl, rfl⟩
+
 /-! ### Computational `NonceMACScheme` and `MACScheme` Carter–Wegman tests -/
 
 /-- Identity schedule `id : ℕ → ℕ` is computable in plain polynomial time in unary. -/

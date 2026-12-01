@@ -44,14 +44,13 @@ scheme decides `L` exactly, in time polynomial in `2^{|x|}`. So `(L, U) ∈ Heur
 ## Padded instances
 
 `Cslib.Complexity.PaddedFrame.ensemble` collapses the uniform ensemble at the prefix code of framed
-words (`Cslib.Complexity.HeaderParser.ensemble`). The padded word `frame u ++ 1^m` gets probability
-exactly `2^{-(2|u|+1)}` (`Cslib.Complexity.PaddedFrame.ensemble_dist_frame_append`), and the
-ensemble is polynomial-time computable. If `2^{|u|} ≤ m` and `N = 2|u| + 1 + m`, this probability
-is at least `1/(2N²)`. So under `DistNP ⊆ HeurP`, every problem in `NP` paired with this ensemble
-has a polynomial-time decider that is correct on all exponentially padded instances. That is the
-hypothesis `Cslib.Complexity.ExpPaddedNPEasy` of the padding argument
-(`Cslib.Complexity.expPaddedNPEasy_of_DistNP_subset_HeurP`), which gives `NE ⊆ E` and
-`NEXP ⊆ EXP`.
+words (`Cslib.Complexity.HeaderParser.ensemble`). The padded word `delimit u ++ 1^m` gets
+probability exactly `2^{-(2|u|+1)}` (`Cslib.Complexity.PaddedFrame.ensemble_dist_delimit_append`),
+and the ensemble is polynomial-time computable. If `2^{|u|} ≤ m` and `N = 2|u| + 1 + m`, this
+probability is at least `1/(2N²)`. So under `DistNP ⊆ HeurP`, every problem in `NP` paired with this
+ensemble has a polynomial-time decider that is correct on all exponentially padded instances. That
+is the hypothesis `Cslib.Complexity.ExpPaddedNPEasy` of the padding argument
+(`Cslib.Complexity.expPaddedNPEasy_of_DistNP_subset_HeurP`), which gives `NE ⊆ E` and `NEXP ⊆ EXP`.
 
 ## Scope
 
@@ -74,7 +73,7 @@ standard padding argument, and the `HeurP` strengthening is not claimed as new.
 * `Cslib.Complexity.mem_E_of_mem_HeurP_uniform`, `Cslib.Complexity.mem_E_of_mem_AvgP_uniform`:
   `(L, U) ∈ HeurP` or `(L, U) ∈ AvgP` implies `L ∈ E`.
 * `Cslib.Complexity.PaddedFrame.ensemble_pComp`,
-  `Cslib.Complexity.PaddedFrame.ensemble_dist_frame_append`: the padded ensemble.
+  `Cslib.Complexity.PaddedFrame.ensemble_dist_delimit_append`: the padded ensemble.
 * `Cslib.Complexity.NE_subset_E_of_DistNP_subset_HeurP`,
   `Cslib.Complexity.E_eq_NE_of_DistNP_subset_HeurP`: if `DistNP ⊆ HeurP`, then `E = NE`, and
   likewise `EXP = NEXP`; the `AvgP` corollaries
@@ -176,8 +175,8 @@ theorem mem_E_of_mem_AvgP_uniform {L : Set (List Bool)}
 
 namespace PaddedFrame
 
-/-- The framed word at the start of `r`, framed again: `frame (undelimit r)`. -/
-def header (r : List Bool) : List Bool := frame (undelimit r)
+/-- The framed word at the start of `r`, framed again: `delimit (undelimit r)`. -/
+def header (r : List Bool) : List Bool := delimit (undelimit r)
 
 /-- A word **begins with a framed word** if `header r` is a prefix of it. -/
 def valid (r : List Bool) : Bool := decide (r.take (header r).length = header r)
@@ -185,16 +184,16 @@ def valid (r : List Bool) : Bool := decide (r.take (header r).length = header r)
 theorem valid_iff (r : List Bool) : valid r = true ↔ header r <+: r := by
   rw [valid, decide_eq_true_eq, List.prefix_iff_eq_take, eq_comm]
 
-theorem header_frame_append (u s : List Bool) : header (frame u ++ s) = frame u := by
+theorem header_delimit_append (u s : List Bool) : header (delimit u ++ s) = delimit u := by
   rw [header, undelimit_delimit_append]
 
-theorem valid_frame_append (u s : List Bool) : valid (frame u ++ s) = true := by
-  rw [valid_iff, header_frame_append]
+theorem valid_delimit_append (u s : List Bool) : valid (delimit u ++ s) = true := by
+  rw [valid_iff, header_delimit_append]
   exact List.prefix_append _ _
 
-/-- A word begins with a framed word exactly when it is `frame u ++ s` for some `u` and `s`. -/
-theorem valid_iff_exists (r : List Bool) : valid r = true ↔ ∃ u s, r = frame u ++ s := by
-  refine ⟨fun h => ?_, fun ⟨u, s, h⟩ => h ▸ valid_frame_append u s⟩
+/-- A word begins with a framed word exactly when it is `delimit u ++ s` for some `u` and `s`. -/
+theorem valid_iff_exists (r : List Bool) : valid r = true ↔ ∃ u s, r = delimit u ++ s := by
+  refine ⟨fun h => ?_, fun ⟨u, s, h⟩ => h ▸ valid_delimit_append u s⟩
   obtain ⟨s, hs⟩ := (valid_iff r).mp h
   exact ⟨undelimit r, s, hs.symm⟩
 
@@ -205,10 +204,10 @@ def parser : HeaderParser where
   header_isPrefix r hr := (valid_iff r).mp hr
   valid_of_isPrefix r r' hr hp := by
     obtain ⟨s, rfl⟩ := hp
-    exact ⟨valid_frame_append _ _, header_frame_append _ _⟩
+    exact ⟨valid_delimit_append _ _, header_delimit_append _ _⟩
 
 theorem header_polyTime : ComputableInPolyTime header encBits encBits :=
-  ComputableInPolyTime.frame.comp ComputableInPolyTime.undelimit
+  ComputableInPolyTime.delimit.comp ComputableInPolyTime.undelimit
 
 theorem valid_polyTime : ComputableInPolyTime valid encBits encBool := by
   have hh := header_polyTime
@@ -223,23 +222,23 @@ noncomputable def ensemble : Ensemble := parser.ensemble
 theorem ensemble_pComp : ensemble.PComp :=
   parser.pComp_ensemble valid_polyTime header_polyTime
 
-/-- **A padded word `frame u ++ 1^m` has probability `2^{-(2|u|+1)}`** under the padded
+/-- **A padded word `delimit u ++ 1^m` has probability `2^{-(2|u|+1)}`** under the padded
 ensemble. -/
-theorem ensemble_dist_frame_append (u : List Bool) (m : ℕ) :
-    ensemble.dist (frame u ++ List.replicate m true).length (frame u ++ List.replicate m true) =
+theorem ensemble_dist_delimit_append (u : List Bool) (m : ℕ) :
+    ensemble.dist (delimit u ++ List.replicate m true).length (delimit u ++ List.replicate m true) =
       (2 ^ (2 * u.length + 1) : ℝ≥0∞)⁻¹ := by
-  have hv : parser.valid (frame u ++ List.replicate m true) = true := valid_frame_append _ _
+  have hv : parser.valid (delimit u ++ List.replicate m true) = true := valid_delimit_append _ _
   have h := parser.ensemble_dist_collapse hv
   rw [HeaderParser.collapse_of_valid _ hv] at h
-  simpa only [ensemble, parser, header_frame_append, List.length_append, List.length_replicate,
-    Nat.add_sub_cancel_left, length_frame] using h
+  simpa only [ensemble, parser, header_delimit_append, List.length_append, List.length_replicate,
+    Nat.add_sub_cancel_left, length_delimit] using h
 
 end PaddedFrame
 
 /-! ### `NE = E` -/
 
 /-- **If `DistNP ⊆ HeurP`, then `NP` is easy on exponentially padded instances.** For `B ∈ NP`,
-the distributional problem `(B, PaddedFrame.ensemble)` is in `DistNP`. A word `frame u ++ 1^m` of
+the distributional problem `(B, PaddedFrame.ensemble)` is in `DistNP`. A word `delimit u ++ 1^m` of
 length `N` with `2^{|u|} ≤ m` has probability `2^{-(2|u|+1)} ≥ 1/(2N²)`, so the heuristic scheme run
 with confidence `2N²` decides `B` on it. -/
 theorem expPaddedNPEasy_of_DistNP_subset_HeurP (h : DistNP ⊆ HeurP) : ExpPaddedNPEasy := by
@@ -249,9 +248,9 @@ theorem expPaddedNPEasy_of_DistNP_subset_HeurP (h : DistNP ⊆ HeurP) : ExpPadde
   obtain ⟨f, hf, hagree⟩ := exists_agree_of_mem_HeurP (h hD) (2 * Polynomial.X ^ 2)
   refine ⟨{x | f x = true}, ⟨f, hf, fun _ => Iff.rfl⟩, fun u m hm => hagree _ ?_⟩
   change _ ≤ PaddedFrame.ensemble.dist _ _
-  rw [PaddedFrame.ensemble_dist_frame_append]
+  rw [PaddedFrame.ensemble_dist_delimit_append]
   refine ENNReal.inv_le_inv' ?_
-  simp only [List.length_append, length_frame, List.length_replicate, Polynomial.eval_mul,
+  simp only [List.length_append, length_delimit, List.length_replicate, Polynomial.eval_mul,
     Polynomial.eval_pow, Polynomial.eval_X, Polynomial.eval_ofNat]
   exact_mod_cast (show 2 ^ (2 * u.length + 1) = 2 * (2 ^ u.length) ^ 2 by ring).trans_le
     (Nat.mul_le_mul_left 2 (Nat.pow_le_pow_left (hm.trans (by omega)) 2))
